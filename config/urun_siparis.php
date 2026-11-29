@@ -318,8 +318,8 @@ function usip_dogrula(array $in): array
 
 /**
  * Firma · Ürün · Palet cinsi · Kasa cinsi öneri kaynakları.
- *  etiket: hks (HKS ürün kataloğu) · tanim (Tanımlar sayfası) · kayit (önceki siparişlerde kullanılmış)
- * Aynı ad (TR-duyarsız) tek satırdır; öncelik hks > tanim > kayit.
+ *  etiket: hks (HKS ürün kataloğu) · cari (Cari kartları) · stok (Stok kartları) · kayit (önceki siparişlerde kullanılmış)
+ * Aynı ad (TR-duyarsız) tek satırdır; öncelik hks > cari/stok > kayit.
  * @return array{gelen:list<array{ad:string,t:string}>,firma:list<array{ad:string,t:string}>,urun:list<array{ad:string,t:string}>,palet:list<array{ad:string,t:string}>,kasa:list<array{ad:string,t:string}>}
  */
 function usip_referanslar(PDO $pdo): array
@@ -333,10 +333,25 @@ function usip_referanslar(PDO $pdo): array
     };
     try { foreach ((function_exists('bb_katalog') ? (bb_katalog()['urunler'] ?? []) : []) as $u) $ekle('urun', (string)($u['ad'] ?? ''), 'hks'); }
     catch (Throwable $e) { /* katalog yoksa serbest metin çalışır */ }
-    foreach (['firma' => 'firma', 'urun' => 'urun', 'palet' => 'palet_tipi', 'kasa' => 'kasa_cinsi', 'gelen' => 'firma'] as $alan => $tip) {
-        try { foreach (get_definitions_by_type($tip) as $r) $ekle($alan, (string)$r['name'], 'tanim'); }
-        catch (Throwable $e) { /* tanım tablosu okunamazsa sipariş geçmişi yeter */ }
-    }
+    // v612: Cari + Stok kaynakları (yalnız SELECT; tablo/kolon yoksa o kaynak sessizce atlanır). cari_core/stok_core YÜKLENMEZ.
+    try {   // firma: tüm aktif cariler · gelen: yalnız müşteri/ikisi
+        foreach ($pdo->query('SELECT unvan, tip FROM cari_kartlar WHERE aktif = 1 ORDER BY unvan LIMIT 5000')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $ekle('firma', (string)$r['unvan'], 'cari');
+            if (in_array((string)$r['tip'], ['musteri', 'ikisi'], true)) $ekle('gelen', (string)$r['unvan'], 'cari');
+        }
+    } catch (Throwable $e) { /* cari tablosu yok → yalnız kayıt/hks */ }
+    try {   // urun: aktif stok kartı tip=urun
+        foreach ($pdo->query("SELECT ad FROM stok_kartlar WHERE aktif = 1 AND tip = 'urun' ORDER BY ad LIMIT 5000")->fetchAll(PDO::FETCH_COLUMN) as $ad) $ekle('urun', (string)$ad, 'stok');
+    } catch (Throwable $e) { /* stok tablosu yok */ }
+    try {   // palet / kasa: ambalaj tipi kodu (stok ek şeması hazırsa)
+        $pdo->query('SELECT ambalaj_tip_id FROM stok_kartlar LIMIT 0');
+        $st = $pdo->prepare("SELECT k.ad FROM stok_kartlar k JOIN stok_tanimlar t ON t.id = k.ambalaj_tip_id AND t.tur = 'ambalaj_tip'
+                             WHERE k.aktif = 1 AND t.kod = ? ORDER BY k.ad LIMIT 5000");
+        foreach (['palet', 'kasa'] as $kod) {
+            $st->execute([$kod]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $ad) $ekle($kod, (string)$ad, 'stok');
+        }
+    } catch (Throwable $e) { /* ek şema yok → palet/kasa yalnız kayıttan */ }
     $kayitKol = ['firma' => 'firma', 'urun' => 'urun', 'palet' => 'palet_cinsi', 'kasa' => 'kasa_cinsi'];
     if (usip_ek_hazir($pdo)) $kayitKol['gelen'] = 'siparis_firma';   // siparişin geldiği firma: önceki girişlerden öğrenir
     foreach ($kayitKol as $alan => $kol) {
