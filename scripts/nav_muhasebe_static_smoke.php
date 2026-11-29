@@ -96,6 +96,12 @@ foreach ($gruplar as $slug => $g) {
             ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
             ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
             ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
+        } elseif (str_contains($s, 'config/operasyon_tanim.php')) {
+            // v612: Operasyon Tanımları (dosya adı/slug ihracat_tanimlari sabit): çalışan sayfa; fail-soft kurulum notu op_tanim_govde içinde; yalnız GET.
+            ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
+            ok("$dosya: çalışan modül — op_tanim_govde( (tablo yoksa kurulum notu)", str_contains($s, 'op_tanim_govde('));
+            ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
+            ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
         } elseif ($dosya === 'palet_fisleri.php') {
             // v530: Palet Fişleri aktif, yöneticiye açık Excel tarzı tablo sayfası.
             ok("$dosya: yönetim tablosu", str_contains($s, 'id="pfTable"'));
@@ -117,10 +123,12 @@ foreach ($gruplar as $slug => $g) {
 }
 // v555: menüden kaldırılanlar — katalogda YOK; 4 İhracat sayfa dosyası + kantar_fisleri.php YERİNDE (deploy dosya silmez, URL'ler kırılmaz);
 // stok_donusum_fisleri.php 410 tombstone (rol_kapilari_smoke da denetler).
+// v612: ihracat_tanimlari.php = "Operasyon Tanımları" (Operasyon grubunda, çalışan sayfa) — kaldırılanlardan çıktı.
+ok('v612: ihracat_tanimlari.php Operasyon grubunda "Operasyon Tanımları"', ($gruplar['operasyon_fis'][2]['ihracat_tanimlari.php'][0] ?? '') === 'Operasyon Tanımları');
 $katalogDosyalari = [];
 foreach ($gruplar as $__g) foreach ($__g[2] as $__d => $_) $katalogDosyalari[] = $__d;
 ok('v555: "ihracat" (İhracat Programı) grubu katalogda yok', !isset($gruplar['ihracat']));
-foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'ihracat_tanimlari.php', 'kantar_fisleri.php', 'stok_donusum_fisleri.php'] as $__kaldirilan) {
+foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'kantar_fisleri.php', 'stok_donusum_fisleri.php'] as $__kaldirilan) {
     ok("v555: $__kaldirilan menü katalogunda yok", !in_array($__kaldirilan, $katalogDosyalari, true));
 }
 foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'ihracat_tanimlari.php', 'kantar_fisleri.php'] as $__kalan) {

@@ -57,7 +57,7 @@ ok('uç sırası: 405 → require_login → csrf_check → tür → izin (hizli_
     && $p('require_login()') < $p('csrf_check(') && $p('csrf_check(') < $p("'gecersiz_tur'], 400);\nif") && $p("hizli_kart_izin(\$tur, 'create')") > $p('csrf_check(')
     && $p("hizli_kart_izin(\$tur, 'create')") < $p('hizli_kart_sema_hazir($pdo, $tur)') && $p('hizli_kart_sema_hazir($pdo, $tur)') < $p('hizli_kart_ekle($pdo'));
 ok('uç: JSON başlığı + no-store csrf_check\'ten ÖNCE', $p('application/json') < $p('csrf_check(') && $p("Cache-Control: no-store") > 0 && $p("Cache-Control: no-store") < $p('csrf_check('));
-ok('izin kapısı modüllerin mevcut kapısı (cari_can / stok_can); yeni yetki anahtarı YOK', str_contains($cek, "cari_can(\$eylem) : stok_can(\$eylem)") && !preg_match("/can\\('muhasebe\\./", $cek . $uc));
+ok('izin kapısı TEK fonksiyon hizli_kart_izin: modül kapısı (cari_can / stok_can) VEYA hizli_kart.create (v612); muhasebe.* doğrudan sorulmaz', str_contains($cek, "can('hizli_kart.create')") && str_contains($cek, "cari_can(\$eylem) : stok_can(\$eylem)") && substr_count($cek . $ui . $uc, "can('hizli_kart.create')") === 1 && !preg_match("/can\\('muhasebe\\./", $cek . $uc));
 ok('JS: innerHTML / insertAdjacentHTML / outerHTML / document.write YOK (kullanıcı verisi textContent)', !preg_match('/\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/', $jsKod));
 ok('JS API: window.HizliKart = {ac, kapat, kullanilabilir, secenekleriYenile}; istek_id + düğme kilidi', str_contains($js, 'window.HizliKart = { ac: ac') && str_contains($js, 'istek_id: istekId') && str_contains($js, 'if (!acikTur || kilit) return;'));
 preg_match_all('/(?:class|id)="([^"]+)"|data-hk-[a-z-]+/', $ui, $m1);
@@ -109,6 +109,30 @@ $r = ekle(['tur' => 'stok', 'ad' => 'Çapraz', 'tip' => 'urun', 'ana_birim' => '
 ok('cari oluşturma izni stok için geçmez → 403', $r['kod'] === 403 && ($r['j']['kod'] ?? '') === 'yetki', kisa($r));
 $r = ekle(['tur' => 'cari', 'unvan' => 'Rol İzinli Müşteri Örnek', 'tip' => 'musteri'], ['admin' => false, 'perms' => ['muhasebe.cari_kartlari.read', 'muhasebe.cari.create']]);
 ok('rol izni (cari_kartlari.read + cari.create; yönetici değil) → 200', $r['kod'] === 200 && ($r['j']['ok'] ?? false) === true, kisa($r));
+
+// v612 — ayrı "Hızlı Kart Ekle" yetkisi (hizli_kart.create): modül izni olmadan cari + stok ekler; varsayılan kapalı; eski rol türetmez
+$n1 = say('cari_kartlar'); $HK = ['admin' => false, 'perms' => ['hizli_kart.create']];
+$r = ekle(['tur' => 'cari', 'unvan' => 'Yalnız Hızlı Yetkili Cari', 'tip' => 'musteri'], $HK);
+ok('yalnız hizli_kart.create (modül izni YOK) → cari hızlı ekle 200, kart açıldı, hizli=1', $r['kod'] === 200 && ($r['j']['ok'] ?? false) === true && (int)($r['j']['hizli'] ?? 0) === 1 && say('cari_kartlar') === $n1 + 1, kisa($r));
+$r = ekle(['tur' => 'stok', 'ad' => 'Yalnız Hızlı Yetkili Stok', 'tip' => 'urun', 'ana_birim' => 'kg'], $HK);
+ok('yalnız hizli_kart.create → stok hızlı ekle 200 (tek kutucuk iki türü kapsar)', $r['kod'] === 200 && ($r['j']['ok'] ?? false) === true && (int)($r['j']['hizli'] ?? 0) === 1, kisa($r));
+$r = secenek([], $HK);
+ok('yalnız hizli_kart.create → seçenekler 200, iki tür izin=true, liste=false (kart sayfasını göremez), kişisel veri yok', ($r['j']['ok'] ?? false) && ($r['j']['cari']['izin'] ?? false) && ($r['j']['stok']['izin'] ?? false) && ($r['j']['cari']['liste'] ?? true) === false && ($r['j']['stok']['liste'] ?? true) === false && !preg_match('/telefon|tckn|vergi_no/i', $r['govde']), kisa($r));
+$r = secenek([], ['admin' => false, 'perms' => ['muhasebe.cari_kartlari.read', 'muhasebe.stok_kartlari.read']]);
+ok('liste=true: kart sayfasını görebilen kullanıcıda yönlendirme serbest', ($r['j']['cari']['liste'] ?? false) === true && ($r['j']['stok']['liste'] ?? false) === true, kisa($r));
+$r = ekle(['tur' => 'cari', 'unvan' => 'Yetkisiz Cari', 'tip' => 'musteri'], ['admin' => false, 'perms' => ['hizli_maliyet.write', 'hizli_kart.read']]);
+ok('benzer ama farklı anahtar (hizli_kart.read) / başka yetki → 403', $r['kod'] === 403 && ($r['j']['kod'] ?? '') === 'yetki', kisa($r));
+$r = ekle(['tur' => 'cari', 'unvan' => 'Yönetici Cari', 'tip' => 'musteri']);
+ok('yönetici her zaman geçer (hizli_kart.create gerekmez)', $r['kod'] === 200 && ($r['j']['ok'] ?? false) === true, kisa($r));
+require_once $ROOT . '/config/role_permission_matrix.php';
+$eskiRol = role_matrix_expand_permissions(['records.read', 'records.write', 'stok.read', 'stok.write', 'reports.read', 'reports.export', 'siparis.read', 'siparis.write', 'siparis.delete', 'hesap.read', 'muhasebe.cari.create', 'muhasebe.stok.create']);
+$ayrintiliRol = role_matrix_expand_permissions(['role.permissions.detailed', 'role.sections.detailed', 'role.catalog.99', 'records.loading.read', 'records.loading.create', 'muhasebe.cari.create']);
+ok('eski kaydedilmiş / ayrıntılı roller hizli_kart.create\'i OTOMATİK almaz (genişletme türetmez)', !in_array('hizli_kart.create', $eskiRol, true) && !in_array('hizli_kart.create', $ayrintiliRol, true));
+ok('katalog eklerinde (permission_catalog kaynağı) hizli_kart.create etiketi var', isset(role_matrix_catalog_additions()['hizli_kart.create']));
+$satir = null; foreach (role_permission_matrix() as $g) foreach ($g as $r0) if ($r0['key'] === 'hizli_kart') $satir = $r0;
+ok('Roller satırı: ad "Hızlı Kart Ekle", tek Ekle eylemi = hizli_kart.create', is_array($satir) && $satir['label'] === 'Hızlı Kart Ekle' && array_keys($satir['actions']) === ['create'] && $satir['actions']['create']['permission'] === 'hizli_kart.create' && empty($satir['admin_only']));
+$hiz = file_get_contents($ROOT . '/config/helpers.php');
+ok('kurulum tohumu ($all_p/$pdks_p) hizli_kart.create içermez (hiçbir role seed edilmez)', !str_contains($hiz, 'hizli_kart.create'));
 
 echo "\n=== 3. Cari: müstahsil hızlı ekle · tekillik · audit ===\n";
 $TC = t_tckn('2' . substr((string)(100000000 + getmypid() % 89999999), 1, 8)); $VK = t_vkn('3' . substr((string)(100000000 + getmypid() % 89999999), 1, 8)); $TEL = '0 555 000 11 22';

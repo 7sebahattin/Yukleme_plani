@@ -557,7 +557,9 @@ function nav_muhasebe_gruplari(): array {
         // v548: Araç Yükleme / Palet / Mal Kabul fişleri "Operasyon_fis" grubuna taşındı (sidebar'da Operasyon'un İÇİNDE çizilir).
         'operasyon_fis' => ['Operasyon Fişleri', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', [
             'arac_yukleme_fisleri.php' => ['Yükleme Planları', '🚛'], 'palet_fisleri.php' => ['Palet Fişleri', '🧱'],
-            'mal_kabul_fisleri.php' => ['Mal Kabul Fişleri', '📋']]],
+            'mal_kabul_fisleri.php' => ['Mal Kabul Fişleri', '📋'],
+            // v612: Operasyon Tanımları (dosya/slug `ihracat_tanimlari` SABİT; config/operasyon_tanim.php)
+            'ihracat_tanimlari.php' => ['Operasyon Tanımları', '🗂️']]],
         // v555: "İhracat Programı" grubu menüden kaldırıldı (sayfalar başka adlarla kullanılıyor).
         // v593 (ERP Faz 5): Yeni Raporlama & BI Merkezi + Dinamik BI Rapor Tasarımcısı (rapor_tanimlari.php)
         'raporlar_grup' => ['Raporlar', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', [

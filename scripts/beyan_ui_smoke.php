@@ -1042,6 +1042,12 @@ for ($i = 0; $i < 55; $i++) db()->exec("INSERT INTO loading_records (tarih,firma
 $eski_plan = render_beyan($ID_BOS, ['match_q' => 'ESKI-PLAN-1', 'match_open' => '1']);
 ok('[eşleştirme] eski plan tüm tarihlerde bulunuyor',
    strpos($eski_plan, 'data-parti="ESKI-PLAN-1"') !== false && strpos($eski_plan, 'data-parti="YENI-54"') === false);
+// v612: eski material_definitions tablosu karantinaya alınınca (yok) eşleştirme listesi hata vermeden render olur (ürün sahibi adı boş).
+db()->exec('ALTER TABLE material_definitions RENAME TO material_definitions_karantina');
+$tablosuz = render_beyan($ID_BOS, ['match_q' => 'ESKI-PLAN-1', 'match_open' => '1']);
+ok('[eşleştirme] eski tanım tablosu YOKKEN de render olur ve plan bulunur',
+   strpos($tablosuz, '__HATA__') !== 0 && strpos($tablosuz, 'data-parti="ESKI-PLAN-1"') !== false, substr($tablosuz, 0, 200));
+db()->exec('ALTER TABLE material_definitions_karantina RENAME TO material_definitions');
 db()->exec("UPDATE customs_declarations SET status='yuklendi' WHERE id=$ID_BOS");
 $yuklu_bagsiz = render_beyan($ID_BOS);
 ok('[eşleştirme] yüklendi işaretli bağlantısız beyan eşleştirilebilir', strpos($yuklu_bagsiz, 'id="beyanMatchOpenBtn"') !== false);
