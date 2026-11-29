@@ -97,3 +97,8 @@ role_permissions / user_roles) zaten vardı; `roles.php` onun üzerine CRUD koya
 - Yönetici-only kalanlar: Şube/Depo Tanımları (v566), audit, backup, attendance_fis (Fiş Excel), migrate.php kartları.
 - **Yeni sayfa bu gruplara eklenirse:** sayfa kapısı `muhasebe_sayfa_can('<slug>')`; sidebar, ana sayfa kartı ve `first_allowed_page()` AYNI kapıyı kullanır (üçü birden). Seed'e EKLEME.
 - Test: `php scripts/muhasebe_rol_smoke.php`.
+
+**v612 — Hızlı Kart Ekle yetkisi (`hizli_kart.create`, migration YOK, tohum YOK):**
+- Roller matrisinde (Operasyon grubu, Malzeme Stok'un altı) AYRI satır **"Hızlı Kart Ekle"** (`key=hizli_kart`, tek Ekle kutusu); etiketi `role_matrix_catalog_additions()`'ta. Tek kutucuk cari + stok hızlı eklemeyi kapsar (Palet Fişleri, Mal Kabul, Ürün Siparişleri "⚡ Hızlı ekle").
+- **VARSAYILAN KAPALI:** `$all_p`/`$pdks_p` tohumuna GİRMEZ, `role_matrix_expand_permissions` / `legacy_actions` / `role_content_expand` hiçbir eski izinden TÜRETMEZ, `ROLE_CATALOG_VERSION` artmaz; yalnız Roller'de işaretlenen rolde yazılır. Yönetici her zaman geçer.
+- Kapı TEK yerde: `hizli_kart_izin($tur,$eylem)` (`config/hizli_kart.php`) = modül kapısı (`cari_can`/`stok_can`) VEYA `can('hizli_kart.create')`; yeni yetkiyi başka yerde `can()` ile SORMA. Yetki Cari/Stok sayfalarını açmaz. Test: `hizli_kart_smoke` (yalnız yeni yetkili rol 200, yetkisiz 403, eski rol türetmez, admin geçer).

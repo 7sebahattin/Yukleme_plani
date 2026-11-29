@@ -6,8 +6,7 @@
 // Bu dosya modül çekirdeklerini YÜKLEMEZ (çağıran yükler): cari için config/cari_core.php, stok için config/stok_core.php.
 //   Yüklenmeyen modülün türü "kullanılamaz" sayılır (function_exists). Böylece Cari Kartları sayfası stok_core yüklemeden bileşeni basabilir.
 // Yazma YALNIZ Faz 1 çekirdek fonksiyonlarıyla: cari_kart_hizli_ekle() / stok_kart_hizli_ekle() — burada SQL YAZILMAZ.
-// İzin: modüllerin MEVCUT kapısı (cari_can / stok_can) — cari_kaydet.php / stok_kaydet.php kart ekleme dalıyla AYNI eylem ('create');
-//   seçenek listeleri 'read'. Yeni yetki anahtarı YOK.
+// İzin: hizli_kart_izin() TEK kapı — modül kapısı (cari_can / stok_can 'create'; seçenekler 'read') VEYA ayrı Roller yetkisi hizli_kart.create (v612).
 // Şema: cari_hazir + cari_ek_hazir / stok_hazir + stok_ek_hazir false iken tür kullanılamaz (uç `kod: sema_yok`, düğme/pencere çizilmez).
 // Kişisel veri: yanıta ve seçeneklere telefon/TCKN/VKN GİRMEZ; audit çekirdekte (cari_kart_audit_veri TCKN/telefonu bayrağa çevirir).
 // =========================================================
@@ -37,11 +36,24 @@ function hizli_kart_sema_hazir(PDO $pdo, string $tur): bool
     return stok_hazir($pdo) && stok_ek_hazir($pdo);
 }
 
-/** Modül kapısı. $eylem: create (kart ekleme — cari_kaydet/stok_kaydet kart_kaydet yeni kart dalı) | read (seçenek listeleri). */
+/**
+ * Kapı (TEK fonksiyon). $eylem: create (kart ekleme) | read (seçenek listeleri).
+ * create: tür cari → cari_can('create') VEYA hizli_kart.create · tür stok → stok_can('create') VEYA hizli_kart.create.
+ * read: modülün okuma izni VEYA hizli_kart.create (seçenekler kişisel veri içermez). Yönetici her zaman geçer (can() zaten).
+ * hizli_kart.create ayrı Roller kutucuğudur ("Hızlı Kart Ekle", v612): varsayılan KAPALI, eski rollere türetilmez.
+ */
 function hizli_kart_izin(string $tur, string $eylem): bool
 {
     if (!in_array($eylem, ['create', 'read'], true) || !hizli_kart_cekirdek_var($tur)) return false;
+    if (function_exists('can') && can('hizli_kart.create')) return true;
     return $tur === 'cari' ? cari_can($eylem) : stok_can($eylem);
+}
+
+/** Kullanıcı kartlar sayfasını (listeyi) görebiliyor mu — başarı sonrası "Kartlara git" yönlendirmesi yalnız buna göre yapılır. */
+function hizli_kart_liste_gorebilir(string $tur): bool
+{
+    if (!hizli_kart_cekirdek_var($tur)) return false;
+    return $tur === 'cari' ? cari_can('read') : stok_can('read');
 }
 
 /** Düğme/pencere çizilsin mi: oluşturma izni + şema hazır. */
@@ -61,7 +73,7 @@ function hizli_kart_sema_mesaj(string $tur): string
 /**
  * Pencerenin ihtiyaç duyduğu listeler (kişisel veri YOK). Yalnız okuma izni olan ve çekirdeği yüklü türler döner.
  * cari: tipler (yalnız aktif; kod+ad) · stok: kart_tipleri · birimler · ambalaj_tipleri (aktif; id+kod+ad) · gruplar (aktif; id+ad) · hks {var, urunler[id,ad]}.
- * Her tür: hazir (şema) + izin (oluşturma). Şema hazır değilse liste anahtarları boş gelir.
+ * Her tür: hazir (şema) + izin (oluşturma) + liste (Cari/Stok Kartları sayfasını görebilir mi; false ise başarı sonrası `git` yönlendirmesi yapılmaz). Şema hazır değilse liste anahtarları boş gelir.
  * @param list<string> $turler
  * @return array<string,array>
  */
@@ -71,7 +83,7 @@ function hizli_kart_secenekler(PDO $pdo, array $turler = ['cari', 'stok']): arra
     foreach ($turler as $tur) {
         if (!isset(hizli_kart_turler()[$tur]) || !hizli_kart_izin($tur, 'read')) continue;
         $hazir = hizli_kart_sema_hazir($pdo, $tur);
-        $s = ['hazir' => $hazir, 'izin' => hizli_kart_izin($tur, 'create')];
+        $s = ['hazir' => $hazir, 'izin' => hizli_kart_izin($tur, 'create'), 'liste' => hizli_kart_liste_gorebilir($tur)];
         if ($tur === 'cari') {
             $s['tipler'] = [];
             if ($hazir) foreach (cari_tipler($pdo) as $kod => $ad) $s['tipler'][] = ['kod' => (string)$kod, 'ad' => (string)$ad];

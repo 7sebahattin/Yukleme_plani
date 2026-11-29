@@ -299,6 +299,7 @@
     }
     function basari(kart) {
         var tur = acikTur, fn = sonraFn, git = gitSablon;
+        if (secenek[tur] && secenek[tur].liste === false) git = '';   // kart sayfasını göremeyen (yalnız Hızlı Kart Ekle yetkili) kullanıcı yönlendirilmez
         kapat(true);
         var msg = M.basari[tur] || M.basari.cari;
         if (git && /^[a-z_]+\.php(\?[A-Za-z0-9_=&{}%.-]*)?$/.test(git)) {
