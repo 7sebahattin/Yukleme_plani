@@ -166,10 +166,10 @@ $dashboardCatalog = [];
 foreach (nav_muhasebe_gruplari() as [$heading, , $pages]) {
     foreach ($pages as $href => [$label]) $dashboardCatalog[$href] = $label;
 }
-dashboard_check(count(nav_muhasebe_gruplari()) === 9 && count($dashboardCatalog) === 35 && !isset(nav_muhasebe_gruplari()['admin_konsolu']), 'paylaşılan katalog 9 grup/35 hedef (v609: ERP Faz 2/3/4 kaldırıldı)');
+dashboard_check(count(nav_muhasebe_gruplari()) === 9 && count($dashboardCatalog) === 36 && !isset(nav_muhasebe_gruplari()['admin_konsolu']), 'paylaşılan katalog 9 grup/36 hedef (v612: + Operasyon Tanımları) (v609: ERP Faz 2/3/4 kaldırıldı)');
 // v555/v609: kaldırılan grup/sayfalar katalogda YOK.
 foreach (['ihracat', 'erp_operasyon', 'erp_yonetim', 'erp_planlama'] as $removedGroup) dashboard_check(!isset(nav_muhasebe_gruplari()[$removedGroup]), 'kaldırılan grup katalogda yok: ' . $removedGroup);
-foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'ihracat_tanimlari.php', 'stok_donusum_fisleri.php', 'kantar_fisleri.php', 'wms_stok_yonetim.php', 'yukleme_v2.php', 'satinalma_yonetim.php', 'uretim_bom.php', 'onay_merkezi.php', 'banka_yonetim.php', 'ik_bordro.php', 'crm_yonetim.php', 'sabit_kiymet.php', 'finans_planlama.php'] as $removedPage) {
+foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'stok_donusum_fisleri.php', 'kantar_fisleri.php', 'wms_stok_yonetim.php', 'yukleme_v2.php', 'satinalma_yonetim.php', 'uretim_bom.php', 'onay_merkezi.php', 'banka_yonetim.php', 'ik_bordro.php', 'crm_yonetim.php', 'sabit_kiymet.php', 'finans_planlama.php'] as $removedPage) {
     dashboard_check(!isset($dashboardCatalog[$removedPage]), 'katalogda yok: ' . $removedPage);
 }
 dashboard_check(array_keys(nav_eski_esleri()) === ['records', 'cikma', 'kantar'] && array_values(nav_eski_esleri()) === ['arac_yukleme_fisleri', 'palet_fisleri', 'mal_kabul_fisleri'], 'eski → yeni karşılık eşlemesi (records/cikma/kantar)');
@@ -246,7 +246,7 @@ foreach ($dashboardProfiles as $name => $profile) {
         dashboard_check($xpath->query('//details[@data-sb-grup="operasyon_fis"]')->length === 0, $name . ': operasyon_fis ayrı sidebar grubu çizilmez');
         // v555 (a): yönetici sidebar'ında İhracat Programı grubu, Stok Dönüşüm/Kantar Fişleri ve eski Yükleme Planı/Paletleme/Mal Kabul YOK; Raporlar etkilenmez.
         dashboard_check($xpath->query('//details[@data-sb-grup="ihracat"]')->length === 0 && !str_contains($html, 'İhracat Programı'), $name . ': İhracat Programı grubu sidebar\'da yok');
-        foreach (['stok_donusum_fisleri.php', 'kantar_fisleri.php', 'ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'ihracat_tanimlari.php', 'records.php', 'cikmalar.php', 'kantar.php'] as $__gone) {
+        foreach (['stok_donusum_fisleri.php', 'kantar_fisleri.php', 'ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'records.php', 'cikmalar.php', 'kantar.php'] as $__gone) {
             dashboard_check($sbGroupOf($__gone) === null, $name . ': yönetici sidebar\'ında yok ' . $__gone);
         }
         dashboard_check($sbGroupOf('reports.php') === (can('reports.read') ? 'raporlar_grup' : null), $name . ': Eski Raporlar (reports.read ile) Raporlar grubunda kalır');
@@ -317,7 +317,7 @@ foreach ($dashboardProfiles as $name => $profile) {
         dashboard_check($imgNode !== null && str_starts_with($imgNode->getAttribute('src'), $beklenen), $name . ': 3B ikon var ' . $chref);
     }
     if ($name === 'admin') {
-        dashboard_check(count($home) === 51, 'admin: Ana Sayfa hariç 51 benzersiz kart (33 yetkili katalog sayfası [v609: ERP Faz 2/3/4 kaldırıldı] + 1 Depo Tanımları + 1 WhatsApp Veri Çek + 16 modül kartı; WhatsApp Senkron gizli)');
+        dashboard_check(count($home) === 52, 'admin: Ana Sayfa hariç 52 benzersiz kart (34 yetkili katalog sayfası [v612: + Operasyon Tanımları] + 1 Depo Tanımları + 1 WhatsApp Veri Çek + 16 modül kartı; WhatsApp Senkron gizli)');
         dashboard_check(!in_array('whatsapp_yonetim.php', $homeHrefs, true), 'admin: WhatsApp Senkron ana sayfada gizli (v609)');
         dashboard_check(($sidebarGroups[count($sidebarGroups) - 1]['heading'] ?? '') === 'Yönetim', 'admin: Yönetim sidebar\'da EN SON grup (v580)');
         dashboard_check(($homeGroups[count($homeGroups) - 1]['heading'] ?? '') === 'Yönetim', 'admin: Yönetim ana sayfada EN SON grup (v580)');
