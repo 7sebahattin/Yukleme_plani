@@ -7607,6 +7607,12 @@ html[data-theme="dark"] .mk-form { --mk-accent: #5fd39a; --mk-soft: #17332a; --m
 .mk-cb-list li:hover, .mk-cb-list li.mk-cb-aktif { background: var(--primary-soft); color: var(--primary); }
 .mk-cb-list li.mk-cb-son-bitis { border-bottom: 1px dashed var(--border); margin-bottom: 3px; padding-bottom: 8px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .mk-cb-list li.mk-cb-ekle { color: var(--mk-accent, #12824a); font-weight: 800; border-top: 1px dashed var(--border); margin-top: 2px; }
+.mk-cb-list li.mk-cb-ekle + li.mk-cb-hizli { border-top: 0; margin-top: 0; }
+.mk-cb-list li.mk-cb-hizli { color: var(--primary); font-weight: 800; border-top: 1px dashed var(--border); margin-top: 2px; }
+/* v612: Mal Kabul penceresi (.mk-win z-index 850) üstünde ortak "Hızlı ekle" penceresi + bildirimi */
+body:has(#mkWin) .hk-overlay, body:has(#mkWin) .hk-toast { z-index: 900; }
+/* v612: kasa/palet satır girdileri mobilde 16px (iOS yakınlaştırma yok; .kp-cinsi .9rem / .kp-dara .95rem kurallarını ezer) */
+@media (max-width: 767px) { .mk-form .kp-row .kp-cinsi, .mk-form .kp-row .kp-dara { font-size: 16px; } }
 .mk-form .kp-row > .mk-cb { flex: 1 1 100%; min-width: 0; }
 html[data-theme="dark"] .mk-cb-list li:hover, html[data-theme="dark"] .mk-cb-list li.mk-cb-aktif { background: #1c2a40; color: #8ab8ff; }
 

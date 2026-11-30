@@ -4,7 +4,10 @@
  * - TR-duyarsız katlama (İ/I/ı, Ş/ş, Ğ/ğ, Ü/ü, Ö/ö, Ç/ç) ile süzer.
  * - Karşılığı yoksa "+ “…” ekle" satırı çıkar (canAdd); kayıtta tanım olarak eklenir.
  * - canAdd=false (Depo): yalnız listedeki değer kabul edilir, aksi hâlde alan boşaltılır.
- * Kullanım: mkCombo(input, { items: () => [{name, dara?, recent?}], canAdd: true, onPick: (item, yeni) => {} }) */
+ * - hizli (v612): listede olmayan metinde listenin SONUNA "⚡ Hızlı ekle: <metin>" → ortak pencere window.HizliKart.ac(...);
+ *   yalnız HizliKart sayfada varsa ve kullanilabilir(tur) ise çizilir. Başarıda eklendi(kart) → {name, dara?} listeye girer, alan dolar, onPick çağrılır.
+ * Kullanım: mkCombo(input, { items: () => [{name, dara?, recent?}], canAdd: true, onPick: (item, yeni) => {},
+ *                            hizli: {tur:'cari'|'stok', tip?, kartTip?, ambalajKod?, eklendi?: kart => ({name, dara?})} }) */
 (function () {
     'use strict';
 
@@ -32,7 +35,11 @@
         wrap.appendChild(box);
         input.setAttribute('autocomplete', 'off');
         input.setAttribute('role', 'combobox');
-        var items = [], active = -1, kirli = false;
+        var items = [], active = -1, kirli = false, susOdak = false, blurZ = 0;
+        function hizliAcik() {
+            var hk = window.HizliKart;
+            return !!(opt.hizli && opt.hizli.tur && hk && typeof hk.kullanilabilir === 'function' && hk.kullanilabilir(opt.hizli.tur));
+        }
 
         function close() { box.hidden = true; active = -1; }
 
@@ -54,10 +61,11 @@
                 li.setAttribute('role', 'option');
                 var cls = [];
                 if (it.ekle) cls.push('mk-cb-ekle');
+                if (it.hizli) cls.push('mk-cb-hizli');
                 if (it.sonBitis) cls.push('mk-cb-son-bitis');
                 if (i === active) cls.push('mk-cb-aktif');
                 li.className = cls.join(' ');
-                li.textContent = it.ekle ? '+ “' + it.ad + '” ekle' : it.x.name;
+                li.textContent = it.hizli ? '⚡ Hızlı ekle: ' + it.ad : (it.ekle ? '+ “' + it.ad + '” ekle' : it.x.name);
                 li.addEventListener('pointerdown', function (e) { e.preventDefault(); choose(it); });
                 box.appendChild(li);
             });
@@ -107,12 +115,38 @@
                 if (canAdd && !bul(q)) {
                     items.push({ ekle: true, ad: raw.toLocaleUpperCase('tr-TR') });
                 }
+                if (!bul(q) && hizliAcik()) items.push({ hizli: true, ad: raw });
                 active = -1;
             }
             draw();
         }
 
+        function hizliAc(metin) {
+            var h = opt.hizli;
+            susOdak = true;   // pencere kapanınca odak alana döner; liste kendiliğinden yeniden açılmasın
+            var acildi = window.HizliKart.ac({
+                tur: h.tur, ad: metin, tip: h.tip || '', kartTip: h.kartTip || '', ambalajKod: h.ambalajKod || '', acan: input,
+                sonra: function (kart) {
+                    if (!kart) return;
+                    var x = typeof h.eklendi === 'function' ? h.eklendi(kart) : null;
+                    if (!x) x = { name: String(kart.ad || '') };
+                    if (!x.name) return;
+                    input.value = x.name;
+                    kirli = false;
+                    if (opt.onPick) opt.onPick(x, false);
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+            if (!acildi) susOdak = false;
+        }
+
         function choose(it) {
+            if (it.hizli) {
+                kirli = false;
+                close();
+                hizliAc(it.ad);
+                return;
+            }
             if (it.ekle) {
                 input.value = it.ad;
                 if (opt.onPick) opt.onPick(null, true);
@@ -125,11 +159,16 @@
             input.dispatchEvent(new Event('change', { bubbles: true }));
         }
 
-        input.addEventListener('focus', render);
+        input.addEventListener('focus', function () {
+            clearTimeout(blurZ);   // hızlı geri dönüşte önceki blur zamanlayıcısı yeni açılan listeyi kapatmasın
+            if (susOdak) { susOdak = false; return; }
+            render();
+        });
         input.addEventListener('click', function () { if (box.hidden) render(); });
         input.addEventListener('input', function () { kirli = true; render(); });
         input.addEventListener('blur', function () {
-            setTimeout(function () {
+            clearTimeout(blurZ);
+            blurZ = setTimeout(function () {
                 close();
                 if (!kirli) return;
                 kirli = false;
@@ -154,6 +193,7 @@
                 updateActive();
             } else if (e.key === 'Escape') {
                 e.preventDefault();
+                e.stopPropagation();   // açık listeyi kapatan Esc Mal Kabul penceresini de kapatmasın (kantar-pencere.js belge dinleyicisi)
                 close();
             } else if (e.key === 'Enter' && active >= 0 && items[active]) {
                 e.preventDefault();
@@ -171,7 +211,21 @@
         document.querySelectorAll('input[data-mkcb]').forEach(function (inp) {
             var tur = inp.dataset.mkcb;
             var sonSayi = parseInt(sonMap[tur] || 0, 10) || 0;
+            var hizli = null;
+            if (inp.dataset.mkcbHizli) {
+                hizli = {
+                    tur: inp.dataset.mkcbHizli, tip: inp.dataset.mkcbHizliTip || '', kartTip: inp.dataset.mkcbHizliKartTip || '',
+                    eklendi: function (kart) {
+                        var n = String(kart.ad || '');
+                        if (!n) return null;
+                        var l = kaynak[tur] = kaynak[tur] || [];
+                        if (l.indexOf(n) === -1) l.push(n);
+                        return { name: n };
+                    }
+                };
+            }
             mkCombo(inp, {
+                hizli: hizli,
                 items: function () {
                     return (kaynak[tur] || []).map(function (n, idx) {
                         return { name: n, recent: idx < sonSayi };

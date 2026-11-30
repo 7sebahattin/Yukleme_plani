@@ -8,6 +8,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/kullanici_tercih.php';
 require_once __DIR__ . '/config/kantar_alanlari_core.php';
+require_once __DIR__ . '/config/kantar_kaynak.php';   // v612: Mal Kabul öneri/kasa-palet listeleri + Hızlı ekle (eski Tanımlar okunmaz)
 $auth_user = require_login();
 if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('mal_kabul_fisleri')) { require_perm('kantar.read'); }
 
@@ -205,8 +206,6 @@ render_flash();
 </dialog>
 <?php if ($can_create):
     $kantar_window_mode = true;
-    $kasa_list          = get_definitions_by_type('kasa_cinsi');
-    $palet_list         = get_definitions_by_type('palet_tipi');
     $form_action        = 'kantar_create.php';
     $title              = 'Yeni Mal Kabul Fişi';
     $page_title         = $title;
@@ -261,6 +260,7 @@ render_flash();
     </button>
     <button type="button" class="mk-win-dock-close" data-mk-win-close title="Kapat" aria-label="Kapat">✕</button>
 </div>
+<?= kantar_hizli_bilesen($pdo) /* v612: ortak "Hızlı ekle" penceresi — kantarForm DIŞINDA, bir kez; izin/şema yoksa boş */ ?>
 <script src="assets/kantar-pencere.js?v=<?= h(APP_SURUM) ?>" defer></script>
 <?php endif; ?>
 <script>window.KANTAR_LISTE = <?= json_encode(['tercihSunucu' => kt_hazir($pdo), 'tercih' => kt_oku($pdo, (int)($auth_user['id'] ?? 0), $TERCIH_ANAHTAR), 'anahtar' => $TERCIH_ANAHTAR], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
