@@ -6,6 +6,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/kantar_alanlari_core.php';
+// v612: kasa/palet birim darası stok kartlarından, depo yalnız depot_options (eski Tanımlar yok)
+require_once __DIR__ . '/config/kantar_kaynak.php';
 $auth_user = require_login();
 require_perm('kantar.edit');
 
@@ -51,8 +53,9 @@ if (!$fis) {
     header('Location: kantar.php'); exit;
 }
 
-$kasa_list  = get_definitions_by_type('kasa_cinsi');
-$palet_list = get_definitions_by_type('palet_tipi');
+// Kasa/palet birim darası: ambalaj tipi kasa/palet olan aktif stok kartları (stok_kartlar.birim_dara_kg); şema yoksa [] → formdaki dara kullanılır
+$kasa_list  = kantar_ambalaj_listesi(db(), 'kasa');
+$palet_list = kantar_ambalaj_listesi(db(), 'palet');
 
 $errors = [];
 
@@ -60,6 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check($_POST['csrf'] ?? null);
 
     $eski_tarih = (string)($fis['giris_tarih'] ?? '');
+    $eski_depo  = (string)($fis['depo'] ?? '');   // kayıtlı (listede olmayan eski) depo değişmediyse korunur
     $fields = [
         'fis_no', 'plaka', 'firma_adi', 'giris_tarih', 'cikis_tarih', 'operator_adi',
         'malin_cinsi', 'geldigi_yer', 'gittigi_yer',
@@ -88,6 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($fis['firma_adi']   === '') $errors[] = 'Firma adı zorunludur.';
     if ($fis['malin_cinsi'] === '') $errors[] = 'Ürün zorunludur.';
     if ($fis['depo']        === '') $errors[] = 'Depo zorunludur.';
+    elseif (($_depoHata = kantar_depo_hatasi($fis['depo'], $eski_depo)) !== null) $errors[] = $_depoHata;   // serbest depo adı yazılamaz
     $_t1c = num($fis['tartim1']);
     $_t2c = num($fis['tartim2']);
     if (max(0.0, $_t1c - $_t2c) <= 0) {
@@ -109,12 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if (empty($errors)) {
-        ensure_definition('firma', $fis['firma_adi']);
-        ensure_definition('urun',  $fis['malin_cinsi']);
-        ensure_definition('depo',  $fis['depo']);
-        ensure_definition('lokasyon', $fis['geldigi_yer']);
-    }
+    // v612: eski Tanımlar'a otomatik tanım YAZILMAZ — adlar fişte metin olarak saklanır.
 
     if (empty($errors)) try {
         $t1  = num($fis['tartim1']);
@@ -122,8 +122,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $net = max(0, $t1 - $t2);
 
         [$kp_rows, $kasa_tot_dara, $palet_tot_dara, $first_kasa, $first_palet, $tot_kasa_say, $tot_palet_say, $kasa_dara_val, $palet_dara_val] = _parse_kp_rows($_POST['kp_rows'] ?? [], $kasa_list, $palet_list);
-        // Listede olmayan palet/kasa cinsi yazıldıysa tanımlara eklenir
-        foreach ($kp_rows as $_kr) ensure_definition($_kr['tip'] === 'kasa' ? 'kasa_cinsi' : 'palet_tipi', $_kr['cinsi']);
 
         $params = [
             $fis['fis_no'],
@@ -184,13 +182,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($_POST['gruplar'] as $g) {
                 $ga = normalize_firma(trim((string)($g['grup_adi'] ?? '')));
                 if ($ga === '') continue;
-                ensure_definition('firma', $ga);
                 $gst->execute([$id, ++$sira, $ga, (int)($g['palet_sayisi'] ?? 0), (int)($g['kasa_adedi'] ?? 0), num($g['kasa_dara_kg'] ?? '0'), num($g['palet_dara_kg'] ?? '0'), num($g['brut_kg'] ?? '0')]);
             }
         }
         // Ek alanlar: yalnız kolonlar kuruluysa yazılır
         kantar_alanlari_yaz(db(), $id, $_POST);
-        if (trim((string)($fis['sofor'] ?? '')) !== '') ensure_definition('sofor', normalize_suggest_value('sofor_adi', (string)$fis['sofor']));
         audit_log_event('update', 'kantar', $id, null, ['firma' => $fis['firma_adi'], 'tarih' => $fis['giris_tarih'], 'net_kg' => $net]);
         set_flash('success', 'Fiş güncellendi.');
         header('Location: kantar_view.php?id=' . $id);
@@ -214,4 +210,5 @@ foreach ($errors as $e) {
 }
 
 include __DIR__ . '/_kantar_form.php';
+echo kantar_hizli_bilesen(db());   // v612: ortak "Hızlı ekle" penceresi — kantarForm DIŞINDA, bir kez; izin/şema yoksa boş
 render_footer();

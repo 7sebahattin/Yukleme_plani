@@ -6,6 +6,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/kantar_alanlari_core.php';
+// v612: kasa/palet birim darası stok kartlarından, depo yalnız depot_options (eski Tanımlar yok)
+require_once __DIR__ . '/config/kantar_kaynak.php';
 $auth_user = require_login();
 require_perm('kantar.create');
 
@@ -44,8 +46,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $is_ajax = (strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest')
     || str_contains((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json');
 
-$kasa_list  = get_definitions_by_type('kasa_cinsi');
-$palet_list = get_definitions_by_type('palet_tipi');
+// Kasa/palet birim darası: ambalaj tipi kasa/palet olan aktif stok kartları (stok_kartlar.birim_dara_kg); şema yoksa [] → formdaki dara kullanılır
+$kasa_list  = kantar_ambalaj_listesi(db(), 'kasa');
+$palet_list = kantar_ambalaj_listesi(db(), 'palet');
 
 $fis = [
     'fis_no' => '', 'plaka' => '', 'firma_adi' => '',
@@ -85,6 +88,7 @@ if ($fis['giris_tarih'] === '') $errors[] = 'Geçerli bir tarih girin.';
 if ($fis['firma_adi']   === '') $errors[] = 'Firma adı zorunludur.';
 if ($fis['malin_cinsi'] === '') $errors[] = 'Ürün zorunludur.';
 if ($fis['depo']        === '') $errors[] = 'Depo zorunludur.';
+elseif (($_depoHata = kantar_depo_hatasi($fis['depo'])) !== null) $errors[] = $_depoHata;   // serbest depo adı yazılamaz
 $_t1c = num($fis['tartim1']);
 $_t2c = num($fis['tartim2']);
 if (max(0.0, $_t1c - $_t2c) <= 0) {
@@ -102,13 +106,8 @@ if ($foto_raw !== '') {
     }
 }
 
-if (empty($errors)) {
-    // Yeni firma/ürün/depo tanımı yoksa otomatik ekle
-    ensure_definition('firma', $fis['firma_adi']);
-    ensure_definition('urun',  $fis['malin_cinsi']);
-    ensure_definition('depo',  $fis['depo']);
-    ensure_definition('lokasyon', $fis['geldigi_yer']);
-}
+// v612: eski Tanımlar'a otomatik tanım YAZILMAZ — adlar fişte metin olarak saklanır;
+// yeni cari / stok kartı formdaki "⚡ Hızlı ekle" (ortak pencere) ya da ilgili modülden açılır.
 
 if (empty($errors)) try {
     $t1  = num($fis['tartim1']);
@@ -117,8 +116,6 @@ if (empty($errors)) try {
 
     // Kasa/palet satırlarını işle
     [$kp_rows, $kasa_tot_dara, $palet_tot_dara, $first_kasa, $first_palet, $tot_kasa_say, $tot_palet_say, $kasa_dara_val, $palet_dara_val] = _parse_kp_rows($_POST['kp_rows'] ?? [], $kasa_list, $palet_list);
-    // Listede olmayan palet/kasa cinsi yazıldıysa tanımlara eklenir
-    foreach ($kp_rows as $_kr) ensure_definition($_kr['tip'] === 'kasa' ? 'kasa_cinsi' : 'palet_tipi', $_kr['cinsi']);
 
     $pdo = db();
     $txAcildi = !$pdo->inTransaction();
@@ -220,14 +217,12 @@ if (empty($errors)) try {
             foreach ($_POST['gruplar'] as $g) {
                 $ga = normalize_firma(trim((string)($g['grup_adi'] ?? '')));
                 if ($ga === '') continue;
-                ensure_definition('firma', $ga);
                 $gst->execute([$fis_id, ++$sira, $ga, (int)($g['palet_sayisi'] ?? 0), (int)($g['kasa_adedi'] ?? 0), num($g['kasa_dara_kg'] ?? '0'), num($g['palet_dara_kg'] ?? '0'), num($g['brut_kg'] ?? '0')]);
             }
         }
         // Ek alanlar (şoför, malın sahibi, müstahsil, bahçe, ürün fiyatı): yalnız kolonlar kuruluysa yazılır
         kantar_alanlari_yaz($pdo, $fis_id, $_POST);
         if ($txAcildi && $pdo->inTransaction()) $pdo->commit();
-        if (trim($fis['sofor']) !== '') ensure_definition('sofor', normalize_suggest_value('sofor_adi', $fis['sofor']));
         audit_log_event('create', 'kantar', $fis_id, null, ['firma' => $fis['firma_adi'], 'tarih' => $fis['giris_tarih'], 'net_kg' => $net]);
         set_flash('success', 'Mal kabul fişi oluşturuldu (#' . $fis_id . ').');
         if ($is_ajax) {
