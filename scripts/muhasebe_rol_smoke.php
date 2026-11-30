@@ -141,7 +141,7 @@ foreach (['cari_kaydet', 'stok_kaydet', 'fatura_kaydet', 'kasa_kaydet', 'cek_kay
     $s = (string)file_get_contents("$ROOT/$f.php");
     ok("$f.php: hiçbir dal 'write'/'admin' kapısı taşımaz (create|edit|delete)", !preg_match("/_kapi\('(write|admin)'\)/", $s));
 }
-ok('palet_fisleri.php: create/save/delete/duplicate/tanim_ekle işlem kapıları + records.unlock/reports.export korunur', substr_count($pf, 'pf_yetki(') >= 6 && str_contains($pf, "can('records.unlock')") && str_contains($pf, "require_perm('reports.export')"));
+ok('palet_fisleri.php: create/save/delete/duplicate işlem kapıları (v612: tanim_ekle kalktı) + records.unlock/reports.export korunur', substr_count($pf, 'pf_yetki(') >= 5 && !str_contains($pf, "'tanim_ekle'") && str_contains($pf, "can('records.unlock')") && str_contains($pf, "require_perm('reports.export')"));
 $sidebarBas = strpos($helpers, 'function nav_menu_modeli'); $sidebar = substr($helpers, $sidebarBas, 14000);   // v551: sidebar + mobil aynı modelden çizer
 ok('sidebar: muhasebe sayfaları muhasebe_sayfa_can ile çizilir ($p_adm kapısı değil)', str_contains($sidebar, 'muhasebe_sayfa_can(') && !str_contains($sidebar, 'if ($p_adm) foreach ($sayfalar'));
 ok('index.php kartları tek kaynak nav_menu_modeli() (muhasebe_sayfa_can) ile', str_contains((string)file_get_contents($ROOT . '/index.php'), "nav_menu_modeli('')") && str_contains($sidebar, 'muhasebe_sayfa_can('));

@@ -1,0 +1,191 @@
+<?php
+// =========================================================
+// scripts/palet_fisleri_v612_smoke.php — Palet Fişleri v612: eski Tanımlar'dan kopuş (veri kaynakları cari/stok, yeni kolonlar, fail-soft)
+//   php scripts/palet_fisleri_v612_smoke.php        → çıkış kodu 0 = hepsi geçti
+// GERÇEK palet_fisleri.php alt süreçte (scripts/_stok_istek.php) çalışır; DB geçici dosya SQLite + uydurma veri (_stok_test_lib). Canlı DB'ye dokunmaz.
+// Kapsam: eski tabloya INSERT yok (statik + sayım) · öneriler cari/stok'tan · migrate idempotent + ✓ koşulu · yeni kolonlara yazım ·
+//   dara = adet × kasa birim darası + palet birim darası (10 × 1,8 + 25 = 43) · eski satır gösterimi (ESKİ-TANIM, salt okunur) ·
+//   eski tablo YOKKEN render + kayıt · ek şema yokken palet/kasa pasif + yönetici notu · müstahsil tipi · Hızlı ekle izin kapısı.
+// Tarayıcı: STOK_E2E_DB=<dosya> PF_E2E_KUR=1 verilirse yalnız örnek veriyi kurar ve çıkar (scripts/palet_fisleri_v612_smoke.js kullanır).
+// =========================================================
+declare(strict_types=1);
+require_once __DIR__ . '/_stok_test_lib.php';
+require_once $ROOT . '/config/palet_fisleri_core.php';
+
+$db = db();
+function pf_say(string $t, string $w = '1=1', array $p = []): int { return siparis_test_say(db(), $t, $w, $p); }
+/** Alt süreçte tek istek (scripts/_palet_fisleri_istek.php). @return array{govde:string,kod:int,basliklar:list<string>,flash:?array,hata:?string} */
+function pf_istek(array $spec): array
+{
+    global $STOK_T_DB, $ROOT;
+    $spec += ['dosya' => 'palet_fisleri.php', 'get' => [], 'post' => [], 'server' => [], 'admin' => true, 'perms' => ['reports.export', 'records.read'], 'uid' => 1];
+    $spec['db'] = $STOK_T_DB;
+    $cmd = 'PF_T_SPEC=' . escapeshellarg(base64_encode((string)json_encode($spec, JSON_UNESCAPED_UNICODE))) . ' php ' . escapeshellarg($ROOT . '/scripts/_palet_fisleri_istek.php') . ' 2>&1';
+    $cikti = (string)shell_exec($cmd);
+    $p = strrpos($cikti, "\n@@STOK@@");
+    if ($p === false) return ['govde' => $cikti, 'kod' => 0, 'basliklar' => [], 'flash' => null, 'hata' => 'alt süreç çıktısı çözülemedi'];
+    $r = json_decode(substr($cikti, $p + 9), true);
+    if (!is_array($r)) return ['govde' => $cikti, 'kod' => 0, 'basliklar' => [], 'flash' => null, 'hata' => 'alt süreç JSON bozuk'];
+    $r['govde'] = substr($cikti, 0, $p) . (string)$r['govde'];
+    return $r;
+}
+function pf_get(array $get = [], array $ek = []): array { return pf_istek(['get' => $get] + $ek); }
+function pf_post(array $p, array $ek = []): array
+{
+    return pf_istek(['post' => $p + ['csrf' => 'test-csrf-belirteci'], 'server' => ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_ACCEPT' => 'application/json']] + $ek);
+}
+function pf_js(array $r): array { $j = json_decode(trim($r['govde']), true); return is_array($j) ? $j : ['_cozulemedi' => mb_substr($r['govde'], 0, 400)]; }
+function pf_cfg(array $r): array
+{
+    if (!preg_match('#window\.PALET_FISLERI = (.*?);</script>#s', $r['govde'], $m)) return [];
+    $j = json_decode($m[1], true);
+    return is_array($j) ? $j : [];
+}
+function pf_uyari_yok(array $r): bool { return !preg_match('/(Warning|Notice|Deprecated|Fatal error|Parse error|Uncaught):/', $r['govde']) && $r['hata'] === null; }
+function pf_adlar(array $liste): array { return array_map(static fn(array $x): string => (string)$x['name'], $liste); }
+
+// ── Şema: loading_* (v612 öncesi canlı biçimi: palet_stok_id / kasa_stok_id YOK) + stok/cari (gerçek migrate) + eski tanımlar ──
+$db->exec("CREATE TABLE loading_records (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL DEFAULT 'yukleme', tarih TEXT, firma TEXT NOT NULL DEFAULT '', parti_no TEXT NOT NULL DEFAULT '', urun TEXT NOT NULL DEFAULT '', durum TEXT NOT NULL DEFAULT '', locked_at TEXT NULL)");
+$db->exec("CREATE TABLE loading_pallets (id INTEGER PRIMARY KEY AUTOINCREMENT, loading_record_id INTEGER NOT NULL, palet_no TEXT DEFAULT '', kasa_adeti INTEGER DEFAULT 0, size TEXT DEFAULT '',
+    brut_kg REAL DEFAULT 0, dara_kg REAL DEFAULT 0, net_kg REAL DEFAULT 0, kasa_cinsi_id INTEGER NULL, palet_tipi_id INTEGER NULL, urun_cinsi TEXT DEFAULT '', depo TEXT DEFAULT '', sira_no INTEGER DEFAULT 0,
+    islendi INTEGER DEFAULT 0, aciklama1 TEXT NULL, aciklama2 TEXT NULL, mustahsil_id INT NULL, mustahsil_ad TEXT NULL)");
+$db->exec('CREATE TABLE pallet_materials (id INTEGER PRIMARY KEY AUTOINCREMENT, loading_pallet_id INTEGER NOT NULL, material_id INTEGER NOT NULL, quantity REAL NOT NULL DEFAULT 0, total_dara_kg REAL NOT NULL DEFAULT 0)');
+stok_t_sema_kur($db);
+$O = stok_t_ornek_veri($db);   // Kasa 6'lı Plastik = Kasa 1,8 kg · Euro Palet = Palet 25 kg · cari: Deneme Gıda / Örnek İhracat (müşteri), Örnek Tarım (tedarikçi)
+$db->exec('ALTER TABLE material_definitions ADD COLUMN unit_dara_kg REAL DEFAULT 0');   // canlı eski şemanın birim dara kolonu
+$db->prepare("INSERT INTO material_definitions (type, name, is_active, unit_dara_kg) VALUES ('palet_tipi', 'ESKİ PALET', 1, 20), ('kasa_cinsi', 'ESKİ KASA', 1, 2), ('firma', 'ESKİ FİRMA', 1, 0)")->execute();
+$eskiPalet = (int)$db->query("SELECT id FROM material_definitions WHERE name = 'ESKİ PALET'")->fetchColumn();
+$eskiKasa = (int)$db->query("SELECT id FROM material_definitions WHERE name = 'ESKİ KASA'")->fetchColumn();
+$KASA = $O['kart']["Kasa 6'lı Plastik"]; $PALET = $O['kart']['Euro Palet'];
+// Eski satır (v612 öncesi Palet Fişleri / Yükleme Planı'ndan): eski tanım id'leri dolu
+$db->prepare("INSERT INTO loading_records (type, tarih, firma, parti_no, urun) VALUES ('yukleme', ?, 'ESKİ MÜŞTERİ', 'P-ESKI', 'ESKİ ÜRÜN')")->execute([date('Y-m-d')]);
+$eskiRec = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO loading_pallets (loading_record_id, kasa_adeti, brut_kg, dara_kg, net_kg, kasa_cinsi_id, palet_tipi_id, urun_cinsi, depo) VALUES (?, 5, 300, 30, 270, ?, ?, 'ESKİ ÜRÜN', 'Merkez Depo')")->execute([$eskiRec, $eskiKasa, $eskiPalet]);
+$eskiPid = (int)$db->lastInsertId();
+$mdSay = static fn(): int => pf_say('material_definitions');
+$md0 = $mdSay();
+if (getenv('PF_E2E_KUR')) {   // Playwright (scripts/palet_fisleri_v612_smoke.js): STOK_E2E_DB dosyasına örnek veri + v612 kolonları, test YOK
+    palet_fisleri_migrate($db);
+    echo "PF_E2E_KUR ok palet=$PALET kasa=$KASA\n";
+    exit(0);
+}
+
+$php  = (string)file_get_contents($ROOT . '/palet_fisleri.php');
+$core = (string)file_get_contents($ROOT . '/config/palet_fisleri_core.php');
+$jsK  = (string)file_get_contents($ROOT . '/assets/palet-fisleri.js');
+
+echo "=== 1) statik: eski tabloya YAZMA yok, eski okumalar tek yardımcıda ===\n";
+ok('palet_fisleri.php / core / js: INSERT INTO material_definitions YOK', !preg_match('/INSERT\s+INTO\s+`?material_definitions/i', $php . $core . $jsK));
+ok('palet_fisleri.php material_definitions\'a hiç değinmez (öneri de okumaz; get_definitions_by_type yok)', !str_contains($php, 'material_definitions') && !str_contains($php, 'get_definitions_by_type'));
+ok('core: material_definitions YALNIZ palet_fisleri_eski_tanimlar() içinde ve ESKİ-TANIM işaretli', (function () use ($core): bool {
+    $bas = strpos($core, 'function palet_fisleri_eski_tanimlar('); $son = strpos($core, 'function palet_fisleri_satir_adlari(');
+    if ($bas === false || $son === false) return false;
+    $disari = substr($core, 0, $bas) . substr($core, $son);
+    return !preg_match('/FROM\s+material_definitions/i', $disari) && str_contains(substr($core, $bas, 200), 'ESKİ-TANIM: karantina turunda kaldırılacak');
+})());
+ok('sayfa palet_tipi_id / kasa_cinsi_id YAZMAZ (create INSERT + UPDATE\'lerde yok; yalnız Çoğalt birebir kopyalar)', !preg_match('/UPDATE loading_pallets SET[^"\']*(palet_tipi_id|kasa_cinsi_id)/', $php) && substr_count($php, 'kasa_cinsi_id, palet_tipi_id, urun_cinsi') === 1);
+
+echo "=== 2) migrate.php kartı: v612 kolonları + indeksler, idempotent, ✓ koşulu ===\n";
+ok('migrate öncesi kart hazır DEĞİL (yeni kolonlar yok)', !palet_fisleri_hazir($db) && !palet_fisleri_kolon_var($db, 'palet_stok_id'));
+$r0 = pf_get();
+$c0 = pf_cfg($r0);
+ok('kolonlar yokken sayfa render olur, uyarı yok', $r0['kod'] === 200 && pf_uyari_yok($r0) && $c0 !== [], (string)$r0['hata']);
+ok('kolonlar yokken palet/kasa alanı pasif + yöneticiye migrate notu', ($c0['ambalajAktif'] ?? null) === false && preg_match('/name="palet"[^>]*disabled/', $r0['govde']) === 1 && preg_match('/name="kasa"[^>]*disabled/', $r0['govde']) === 1 && str_contains($r0['govde'], 'id="pfSemaNot"') && str_contains($r0['govde'], 'Stok — Ambalaj tipi'));
+$rk = pf_post(['pf_action' => 'create', 'tarih' => date('Y-m-d'), 'firma' => 'Deneme Gıda A.Ş.', 'urun' => 'Domates (Salkım)', 'kasa_adeti' => '4', 'brut_kg' => '200', 'dara_kg' => '0']);
+ok('kolonlar yokken kayıt yapılır (palet/kasa yazılmaz)', (pf_js($rk)['ok'] ?? false) === true, json_encode(pf_js($rk), JSON_UNESCAPED_UNICODE));
+$rk2 = pf_post(['pf_action' => 'create', 'tarih' => date('Y-m-d'), 'firma' => 'X', 'urun' => 'Y', 'brut_kg' => '10', 'dara_kg' => '0', 'palet_stok_id' => (string)$PALET]);
+ok('kolonlar yokken palet id gönderilirse açık hata (422, migrate kartı adı)', $rk2['kod'] === 422 && str_contains((string)(pf_js($rk2)['error'] ?? ''), 'migrate.php › Palet Fişleri'));
+$m1 = palet_fisleri_migrate($db);
+$yeni = array_column(array_filter($m1, static fn($x) => $x['durum'] === 'olusturuldu'), 'tablo');
+ok('migrate: palet_stok_id + kasa_stok_id + 3 indeks eklendi (ADD COLUMN / CREATE INDEX)', in_array('loading_pallets.palet_stok_id', $yeni, true) && in_array('loading_pallets.kasa_stok_id', $yeni, true) && in_array('loading_pallets.idx_lp_palet_stok', $yeni, true) && in_array('loading_pallets.idx_lp_kasa_stok', $yeni, true) && in_array('loading_pallets.idx_lp_mustahsil', $yeni, true), json_encode($m1, JSON_UNESCAPED_UNICODE));
+$m2 = palet_fisleri_migrate($db);
+ok('migrate 2. kez: hiçbir adım eklenmez, hata yok (idempotent)', !array_filter($m2, static fn($x) => $x['durum'] !== 'var'), json_encode($m2, JSON_UNESCAPED_UNICODE));
+ok('kartın ✓ koşulu (palet_fisleri_hazir) yeni kolon + indeksleri de kapsar → artık hazır', palet_fisleri_hazir($db) && palet_fisleri_indeks_var($db, 'idx_lp_kasa_stok'));
+ok('mevcut veri korunur (eski satırın eski id\'leri yerinde)', pf_say('loading_pallets', 'id = ? AND palet_tipi_id = ? AND kasa_cinsi_id = ? AND palet_stok_id IS NULL', [$eskiPid, $eskiPalet, $eskiKasa]) === 1);
+
+echo "=== 3) öneriler cari/stok kartlarından ===\n";
+$r = pf_get();
+$c = pf_cfg($r);
+$L = $c['listeler'] ?? [];
+ok('sayfa render, uyarı yok, ambalaj alanları etkin', $r['kod'] === 200 && pf_uyari_yok($r) && ($c['ambalajAktif'] ?? false) === true && preg_match('/name="palet"[^>]*disabled/', $r['govde']) === 0 && !str_contains($r['govde'], 'id="pfSemaNot"'), (string)$r['hata']);
+ok('müşteri = aktif cari, tip musteri/ikisi (tedarikçi + eski tanım YOK)', in_array('Deneme Gıda A.Ş.', pf_adlar($L['firma'] ?? []), true) && in_array('Örnek İhracat Ltd.', pf_adlar($L['firma'] ?? []), true) && !in_array('Örnek Tarım Ltd.', pf_adlar($L['firma'] ?? []), true) && !in_array('ESKİ FİRMA', pf_adlar($L['firma'] ?? []), true) && !in_array('Firma Örnek', pf_adlar($L['firma'] ?? []), true));
+ok('ürün = aktif stok kartı tip urun (pasif / malzeme / eski tanım YOK)', in_array('Domates (Salkım)', pf_adlar($L['urun'] ?? []), true) && !in_array('Limon (Yerli)', pf_adlar($L['urun'] ?? []), true) && !in_array("Kasa 6'lı Plastik", pf_adlar($L['urun'] ?? []), true) && !in_array('Kayısı', pf_adlar($L['urun'] ?? []), true));
+ok('palet = ambalaj tipi kodu palet (birim dara 25)', pf_adlar($L['palet'] ?? []) === ['Euro Palet'] && (float)($L['palet'][0]['unit'] ?? 0) === 25.0 && (int)$L['palet'][0]['id'] === $PALET);
+ok('kasa = ambalaj tipi kodu kasa (birim dara 1,8)', pf_adlar($L['kasa'] ?? []) === ["Kasa 6'lı Plastik"] && abs((float)($L['kasa'][0]['unit'] ?? 0) - 1.8) < 1e-9);
+ok('ambalaj tipi id\'leri istemciye (hızlı eklenen kartın tipi denetlenir)', (int)($c['ambalajTip']['palet'] ?? 0) > 0 && (int)($c['ambalajTip']['kasa'] ?? 0) > 0 && $c['ambalajTip']['palet'] !== $c['ambalajTip']['kasa']);
+ok('müstahsil tipi: cari ek şema + mustahsil tipi var → mustahsil', ($c['mustahsilTip'] ?? '') === 'mustahsil');
+ok('yönetici: ortak Hızlı ekle penceresi bir kez basılır (cari + stok bölümleri), sayfa betiğinden SONRA', substr_count($r['govde'], 'id="hkModal"') === 1 && str_contains($r['govde'], 'data-hk-bolum="cari"') && str_contains($r['govde'], 'data-hk-bolum="stok"') && strpos($r['govde'], 'assets/palet-fisleri.js') < strpos($r['govde'], 'assets/hizli_kart.js'));
+$ra = pf_get(['musteri_ara' => 'hracat']);   // SQLite LIKE yalnız ASCII'de harf-duyarsız (MySQL ci her harfte)
+ok('musteri_ara: cari müşterilerde arar (tedarikçi dönmez)', pf_adlar(pf_js($ra)['items'] ?? []) === ['Örnek İhracat Ltd.'] && pf_adlar(pf_js(pf_get(['musteri_ara' => 'tarım']))['items'] ?? ['x']) === []);
+
+echo "=== 4) kayıt: yeni kolonlara yazım, dara formülü, doğrulama ===\n";
+$kasaU = (float)$L['kasa'][0]['unit']; $paletU = (float)$L['palet'][0]['unit'];
+$dara = 10 * $kasaU + $paletU;   // istemci formülüyle aynı: adet × kasa birim darası + palet birim darası (tarayıcı testi ayrıca ölçer)
+ok('dara = 10 × 1,8 + 25 = 43', abs($dara - 43.0) < 1e-9);
+$r = pf_post(['pf_action' => 'create', 'tarih' => date('Y-m-d'), 'parti_no' => 'P-612', 'firma' => 'Deneme Gıda A.Ş.', 'urun' => 'Domates (Salkım)', 'palet_stok_id' => (string)$PALET, 'kasa_stok_id' => (string)$KASA, 'kasa_adeti' => '10', 'brut_kg' => '543', 'dara_kg' => (string)$dara]);
+$j = pf_js($r);
+$yid = (int)($j['id'] ?? 0);
+ok('create ok; yanıt satırı stok kartı adlarını + birim daraları taşır', ($j['ok'] ?? false) === true && ($j['row']['palet_adi'] ?? '') === 'Euro Palet' && ($j['row']['kasa_adi'] ?? '') === "Kasa 6'lı Plastik" && (float)($j['row']['palet_birim'] ?? 0) === 25.0 && abs((float)($j['row']['kasa_birim'] ?? 0) - 1.8) < 1e-9 && (int)($j['row']['palet_eski'] ?? 1) === 0, json_encode($j, JSON_UNESCAPED_UNICODE));
+ok('DB: palet_stok_id/kasa_stok_id yazıldı, eski palet_tipi_id/kasa_cinsi_id NULL, dara 43 net 500', pf_say('loading_pallets', 'id = ? AND palet_stok_id = ? AND kasa_stok_id = ? AND palet_tipi_id IS NULL AND kasa_cinsi_id IS NULL AND ABS(dara_kg - 43) < 0.001 AND ABS(net_kg - 500) < 0.001', [$yid, $PALET, $KASA]) === 1);
+$r = pf_post(['pf_action' => 'create', 'tarih' => date('Y-m-d'), 'firma' => 'Deneme Gıda A.Ş.', 'urun' => 'Domates (Salkım)', 'palet_stok_id' => (string)$KASA, 'brut_kg' => '10', 'dara_kg' => '0']);
+ok('palet alanına kasa kartı → 422 (ambalaj tipi Palet değil)', $r['kod'] === 422 && str_contains((string)(pf_js($r)['error'] ?? ''), 'Palet'));
+$r = pf_post(['pf_action' => 'create', 'tarih' => date('Y-m-d'), 'firma' => 'Deneme Gıda A.Ş.', 'urun' => 'Domates (Salkım)', 'kasa_stok_id' => (string)$O['kart']['Domates (Salkım)'], 'brut_kg' => '10', 'dara_kg' => '0']);
+ok('kasa alanına ambalajsız kart → 422', $r['kod'] === 422);
+$r = pf_post(['pf_action' => 'create', 'tarih' => date('Y-m-d'), 'firma' => 'LİSTEDE OLMAYAN ALICI', 'urun' => 'SERBEST ÜRÜN', 'brut_kg' => '10', 'dara_kg' => '0']);
+ok('müşteri/ürün listede yoksa serbest metin kabul (metin olarak saklanır)', (pf_js($r)['ok'] ?? false) === true && pf_say('loading_records', "firma = 'LİSTEDE OLMAYAN ALICI' AND urun = 'SERBEST ÜRÜN'") === 1);
+$r = pf_post(['pf_action' => 'tanim_ekle', 'tur' => 'firma', 'ad' => 'YENİ FİRMA']);
+ok('eski tanim_ekle işlemi yok (422 Geçersiz işlem; tanım açılmaz)', $r['kod'] === 422 && $mdSay() === $md0);
+$r = pf_post(['pf_action' => 'save', 'id' => (string)$yid, 'tam' => '1', 'tarih' => date('Y-m-d'), 'parti_no' => 'P-612', 'firma' => 'Deneme Gıda A.Ş.', 'urun' => 'Domates (Salkım)', 'palet_stok_id' => (string)$PALET, 'kasa_stok_id' => '', 'kasa_adeti' => '0', 'brut_kg' => '543', 'dara_kg' => '25']);
+ok('Düzelt: kasa boşaltılır → kasa_stok_id NULL, palet aynı', (pf_js($r)['ok'] ?? false) === true && pf_say('loading_pallets', 'id = ? AND palet_stok_id = ? AND kasa_stok_id IS NULL', [$yid, $PALET]) === 1, json_encode(pf_js($r), JSON_UNESCAPED_UNICODE));
+$db->prepare('UPDATE stok_kartlar SET aktif = 0 WHERE id = ?')->execute([$PALET]);
+$r = pf_post(['pf_action' => 'save', 'id' => (string)$yid, 'tam' => '1', 'tarih' => date('Y-m-d'), 'parti_no' => 'P-612', 'firma' => 'Deneme Gıda A.Ş.', 'urun' => 'Domates (Salkım)', 'palet_stok_id' => (string)$PALET, 'kasa_adeti' => '0', 'brut_kg' => '600', 'dara_kg' => '25']);
+ok('Düzelt: kayıtlı palet kartı sonradan pasif olsa da değişmeyen seçim kabul', (pf_js($r)['ok'] ?? false) === true);
+$r = pf_post(['pf_action' => 'create', 'tarih' => date('Y-m-d'), 'firma' => 'Deneme Gıda A.Ş.', 'urun' => 'Domates (Salkım)', 'palet_stok_id' => (string)$PALET, 'brut_kg' => '10', 'dara_kg' => '0']);
+ok('yeni kayıtta pasif palet kartı → 422', $r['kod'] === 422);
+$db->prepare('UPDATE stok_kartlar SET aktif = 1 WHERE id = ?')->execute([$PALET]);
+$r = pf_post(['pf_action' => 'duplicate', 'id' => (string)$yid]);
+$dup = (int)(pf_js($r)['id'] ?? 0);
+ok('Çoğalt: yeni kolonlar birebir kopyalanır', $dup > 0 && pf_say('loading_pallets', 'id = ? AND palet_stok_id = ? AND kasa_stok_id IS NULL', [$dup, $PALET]) === 1);
+$r = pf_get();
+$c = pf_cfg($r);
+ok('"Son 3": palet yeni kolondan (Euro Palet recent), müşteri yükleme kaydı metninden', !empty($c['listeler']['palet'][0]['recent']) && ($c['listeler']['palet'][0]['name'] ?? '') === 'Euro Palet' && ($c['listeler']['firma'][0]['name'] ?? '') === 'Deneme Gıda A.Ş.' && !empty($c['listeler']['firma'][0]['recent']));
+
+echo "=== 5) eski satırların gösterimi (ESKİ-TANIM, salt okunur) ===\n";
+ok('eski satır: eski tanım adı gösterilir + data-palet-eski=1 + birim dara satırda', preg_match('#<tr data-id="' . $eskiPid . '"[^>]*data-palet-id="0" data-palet-birim="20" data-palet-eski="1" data-kasa-id="0" data-kasa-birim="2" data-kasa-eski="1"#', $r['govde']) === 1 && str_contains($r['govde'], '>ESKİ PALET</td>') && str_contains($r['govde'], '>ESKİ KASA</td>'));
+ok('yeni satır: stok kartı adı + birim dara', preg_match('#<tr data-id="' . $yid . '"[^>]*data-palet-id="' . $PALET . '" data-palet-birim="25" data-palet-eski="0"#', $r['govde']) === 1);
+$r = pf_post(['pf_action' => 'save', 'id' => (string)$eskiPid, 'tam' => '1', 'tarih' => date('Y-m-d'), 'parti_no' => 'P-ESKI', 'firma' => 'ESKİ MÜŞTERİ', 'urun' => 'ESKİ ÜRÜN', 'palet_stok_id' => '', 'kasa_stok_id' => '', 'kasa_adeti' => '6', 'brut_kg' => '300', 'dara_kg' => '32']);
+ok('eski satır Düzelt (palet/kasa değişmedi): eski id\'ler yerinde, yeni kolon NULL', (pf_js($r)['ok'] ?? false) === true && pf_say('loading_pallets', 'id = ? AND palet_tipi_id = ? AND kasa_cinsi_id = ? AND palet_stok_id IS NULL AND kasa_stok_id IS NULL AND kasa_adeti = 6', [$eskiPid, $eskiPalet, $eskiKasa]) === 1 && (pf_js($r)['row']['palet_adi'] ?? '') === 'ESKİ PALET');
+$r = pf_post(['pf_action' => 'save', 'id' => (string)$eskiPid, 'tam' => '1', 'tarih' => date('Y-m-d'), 'parti_no' => 'P-ESKI', 'firma' => 'ESKİ MÜŞTERİ', 'urun' => 'ESKİ ÜRÜN', 'palet_stok_id' => (string)$PALET, 'kasa_stok_id' => '', 'kasa_adeti' => '6', 'brut_kg' => '300', 'dara_kg' => '35']);
+ok('eski satıra yeni palet seçilir: palet_stok_id yazılır, eski palet_tipi_id DEĞİŞMEZ, ad stok kartından', (pf_js($r)['ok'] ?? false) === true && pf_say('loading_pallets', 'id = ? AND palet_tipi_id = ? AND palet_stok_id = ?', [$eskiPid, $eskiPalet, $PALET]) === 1 && (pf_js($r)['row']['palet_adi'] ?? '') === 'Euro Palet' && (pf_js($r)['row']['kasa_adi'] ?? '') === 'ESKİ KASA');
+ok('tüm işlemler boyunca material_definitions\'a satır eklenmedi', $mdSay() === $md0);
+
+echo "=== 6) Hızlı ekle izin kapısı + müstahsil tipi geri düşüşü ===\n";
+$r = pf_get([], ['admin' => false, 'perms' => ['muhasebe.palet_fisleri.read', 'muhasebe.palet_fisleri.create']]);
+ok('cari/stok oluşturma izni olmayan kullanıcı: sayfa açılır, Hızlı ekle penceresi HİÇ basılmaz, yönetici notu yok', $r['kod'] === 200 && pf_uyari_yok($r) && !str_contains($r['govde'], 'id="hkModal"') && !str_contains($r['govde'], 'id="pfSemaNot"'), (string)$r['hata']);
+$db->exec("UPDATE cari_tanimlar SET aktif = 0 WHERE tur = 'tip' AND kod = 'mustahsil'");
+ok('mustahsil tipi pasifse yeni müstahsil kartı tipi tedarikci', (pf_cfg(pf_get())['mustahsilTip'] ?? '') === 'tedarikci');
+$db->exec("UPDATE cari_tanimlar SET aktif = 1 WHERE tur = 'tip' AND kod = 'mustahsil'");
+
+echo "=== 7) eski tablo YOKKEN (karantina sonrası) ===\n";
+$db->exec('DROP TABLE material_definitions');
+$r = pf_get();
+$c = pf_cfg($r);
+ok('eski tablo yokken sayfa render olur, uyarı yok, öneriler yine dolu', $r['kod'] === 200 && pf_uyari_yok($r) && pf_adlar($c['listeler']['palet'] ?? []) === ['Euro Palet'] && in_array('Deneme Gıda A.Ş.', pf_adlar($c['listeler']['firma'] ?? []), true), (string)$r['hata']);
+ok('eski satır kırılmaz: yeni kolonu olan palet adı stok kartından, eski kasa adı boş', preg_match('#<tr data-id="' . $eskiPid . '"[^>]*data-palet-id="' . $PALET . '"[^>]*data-kasa-id="0" data-kasa-birim="0" data-kasa-eski="0"#', $r['govde']) === 1);
+$r = pf_post(['pf_action' => 'create', 'tarih' => date('Y-m-d'), 'firma' => 'Örnek İhracat Ltd.', 'urun' => 'Domates (Salkım)', 'palet_stok_id' => (string)$PALET, 'kasa_stok_id' => (string)$KASA, 'kasa_adeti' => '10', 'brut_kg' => '100', 'dara_kg' => '43']);
+ok('eski tablo yokken kayıt yapılır (yeni kolonlara)', (pf_js($r)['ok'] ?? false) === true && pf_say('loading_pallets', 'id = ? AND palet_stok_id = ? AND kasa_stok_id = ?', [(int)(pf_js($r)['id'] ?? 0), $PALET, $KASA]) === 1, json_encode(pf_js($r), JSON_UNESCAPED_UNICODE));
+$r = pf_post(['pf_action' => 'save', 'id' => (string)$eskiPid, 'tam' => '1', 'tarih' => date('Y-m-d'), 'parti_no' => 'P-ESKI', 'firma' => 'ESKİ MÜŞTERİ', 'urun' => 'ESKİ ÜRÜN', 'palet_stok_id' => (string)$PALET, 'kasa_stok_id' => '', 'kasa_adeti' => '6', 'brut_kg' => '300', 'dara_kg' => '35']);
+ok('eski tablo yokken eski satır Düzelt çalışır', (pf_js($r)['ok'] ?? false) === true);
+
+echo "=== 8) stok ek şeması yokken (v611 öncesi stok_kartlar) ===\n";
+stok_t_eski_kart_semasi($db);
+$r = pf_get();
+$c = pf_cfg($r);
+ok('ek şema yokken sayfa render; palet/kasa pasif + yönetici notu; listeler boş', $r['kod'] === 200 && pf_uyari_yok($r) && ($c['ambalajAktif'] ?? null) === false && preg_match('/name="palet"[^>]*disabled/', $r['govde']) === 1 && str_contains($r['govde'], 'id="pfSemaNot"') && ($c['listeler']['palet'] ?? ['x']) === [] && ($c['listeler']['kasa'] ?? ['x']) === [], (string)$r['hata']);
+ok('ek şema yokken ürün önerileri yine stok kartlarından (diğer alanlar çalışır)', in_array('Domates (Salkım)', pf_adlar($c['listeler']['urun'] ?? []), true));
+$r = pf_post(['pf_action' => 'create', 'tarih' => date('Y-m-d'), 'firma' => 'Deneme Gıda A.Ş.', 'urun' => 'Domates (Salkım)', 'kasa_adeti' => '3', 'brut_kg' => '90', 'dara_kg' => '0']);
+ok('ek şema yokken kayıt yapılır; palet/kasa yazılmaz', (pf_js($r)['ok'] ?? false) === true && pf_say('loading_pallets', 'id = ? AND palet_stok_id IS NULL AND kasa_stok_id IS NULL', [(int)(pf_js($r)['id'] ?? 0)]) === 1);
+$r = pf_post(['pf_action' => 'create', 'tarih' => date('Y-m-d'), 'firma' => 'X', 'urun' => 'Y', 'brut_kg' => '10', 'dara_kg' => '0', 'kasa_stok_id' => (string)$KASA]);
+ok('ek şema yokken kasa id gönderilirse 422 (sessiz yazım yok)', $r['kod'] === 422);
+
+siparis_test_bitir();

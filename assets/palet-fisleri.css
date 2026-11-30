@@ -546,3 +546,9 @@ html[data-theme="dark"] #pfDialog.pf-win .pf-cb-list li.pf-cb-aktif { background
 }
 
 
+/* v612: şema notu (yalnız yönetici; palet/kasa alanları pasifken) + ortak Hızlı ekle penceresi yüzen pencerenin (.mk-win z 850) ÜSTÜNDE */
+#pfDialog.pf-win .pf-sema-not { margin: 8px 0 0; font-size: .78rem; line-height: 1.35; color: var(--pf-neu-etiket); }
+#hkModal.hk-overlay { z-index: 900; }
+body .hk-toast { z-index: 950; }
+/* v612: iOS yakınlaştırma önleme — pencere girdileri <768'de 16px (v607 .92rem kuralı mobil 16px genel kuralını eziyordu; Brüt/Dara/Net kendi büyük boyutunda kalır) */
+@media (max-width: 767px) { #pfDialog.pf-win input { font-size: 16px; } }

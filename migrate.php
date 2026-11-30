@@ -1419,9 +1419,11 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
   <?php mg_kart_ac('palet-fisleri'); ?>
     <h2 style="margin-top:0;">Palet Fişleri</h2>
     <p style="color:#555;font-size:.9em;">
-      Yalnız ekleyici migrasyon: <code>loading_pallets</code> tablosuna <code>aciklama1</code>, <code>aciklama2</code>, <code>mustahsil_id</code> ve
-      <code>mustahsil_ad</code> kolonlarını (ve <code>idx_lp_mustahsil</code> indeksini) ekler. Mevcut veriye dokunmaz, yabancı anahtar YOK, yeniden
-      çalıştırmak güvenlidir. Çalıştırılmazsa Palet Fişleri sayfasında Müstahsil alanı pasif görünür, diğer her şey aynen çalışır.
+      Yalnız ekleyici migrasyon: <code>loading_pallets</code> tablosuna <code>aciklama1</code>, <code>aciklama2</code>, <code>mustahsil_id</code>,
+      <code>mustahsil_ad</code>, <code>palet_stok_id</code> ve <code>kasa_stok_id</code> kolonlarını (ve <code>idx_lp_mustahsil</code>,
+      <code>idx_lp_palet_stok</code>, <code>idx_lp_kasa_stok</code> indekslerini) ekler. Mevcut veriye dokunmaz, yabancı anahtar YOK, yeniden
+      çalıştırmak güvenlidir. Çalıştırılmazsa Palet Fişleri sayfasında Müstahsil ve Palet / Kasa alanları pasif görünür, diğer her şey aynen çalışır
+      (Palet / Kasa için ayrıca "Stok — Ambalaj tipi" kartı gerekir).
       Çalıştırmadan önce veritabanı yedeği alın.
       <?php if ($pf_ran): ?>
       <br><strong>Son çalıştırma sonucu:</strong>

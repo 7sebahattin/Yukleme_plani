@@ -60,7 +60,7 @@ foreach ($gruplar as $slug => $g) {
             ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
             ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
             ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
-        } elseif (str_contains($s, 'config/stok_core.php')) {
+        } elseif (str_contains($s, 'config/stok_core.php') && $dosya !== 'palet_fisleri.php') {   // v612: palet_fisleri.php stok_core'u yalnız ürün/palet/kasa kartlarını OKUMAK için yükler — kendi dalında denetlenir
             // Çalışan modül (Stok, stok_* sayfaları — v524 Parça A: kartlar + tanımlar): şema kapısı + sayfa kabuğu; is_admin() kapısı yukarıda.
             ok("$dosya: çalışan modül — stok_sayfa_kapisi( (tablo yoksa uyarı kartı)", str_contains($s, 'stok_sayfa_kapisi('));
             ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));

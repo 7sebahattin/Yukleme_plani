@@ -17,7 +17,7 @@
     const izin = ad => (page.dataset['izin' + ad] ?? '1') !== '0';
     const gorHuc = row => Array.from(row.children).filter(c => !gizli.has(c.dataset.col));
     const ilkHucre = row => gorHuc(row)[0] || row.children[0];
-    const editable = new Set(['parti_no', 'palet_adi', 'firma', 'kasa_adeti', 'brut_kg', 'dara_kg', 'aciklama1', 'aciklama2']);
+    const editable = new Set(['parti_no', 'firma', 'kasa_adeti', 'brut_kg', 'dara_kg', 'aciklama1', 'aciklama2']);   // v612: palet yalnız Düzelt penceresinden (stok kartı)
 
     async function send(action, data) {
         const fd = new FormData();
@@ -86,7 +86,7 @@
     }
     function rowData(row) {
         const get = name => row.querySelector(`[data-col="${name}"]`)?.dataset.value ?? '';
-        return { id: row.dataset.id, firma: get('firma'), parti_no: get('parti_no'), palet_tipi_id: get('palet_adi'), kasa_adeti: get('kasa_adeti'), brut_kg: get('brut_kg'), dara_kg: get('dara_kg'), aciklama1: get('aciklama1'), aciklama2: get('aciklama2') };
+        return { id: row.dataset.id, firma: get('firma'), parti_no: get('parti_no'), kasa_adeti: get('kasa_adeti'), brut_kg: get('brut_kg'), dara_kg: get('dara_kg'), aciklama1: get('aciklama1'), aciklama2: get('aciklama2') };
     }
 
     function beginEdit(cell) {
@@ -95,22 +95,11 @@
         const row = cell.parentElement;
         const col = cell.dataset.col;
         const oldValue = getValue(cell);
-        let input;
-        if (col === 'palet_adi') {
-            input = document.createElement('select');
-            const blank = document.createElement('option'); blank.value = ''; blank.textContent = 'Seçiniz'; input.appendChild(blank);
-            (window.PALET_FISLERI?.listeler?.palet || []).forEach(item => {
-                const option = document.createElement('option'); option.value = item.id; option.textContent = item.name;
-                if (String(item.id) === String(oldValue)) option.selected = true;
-                input.appendChild(option);
-            });
-        } else {
-            input = document.createElement('input');
-            input.type = (col === 'kasa_adeti') ? 'number' : 'text';
-            if (col === 'kasa_adeti') { input.min = '0'; input.step = '1'; input.inputMode = 'numeric'; }
-            if (['brut_kg', 'dara_kg'].includes(col)) input.inputMode = 'decimal';
-            input.value = oldValue;
-        }
+        const input = document.createElement('input');
+        input.type = (col === 'kasa_adeti') ? 'number' : 'text';
+        if (col === 'kasa_adeti') { input.min = '0'; input.step = '1'; input.inputMode = 'numeric'; }
+        if (['brut_kg', 'dara_kg'].includes(col)) input.inputMode = 'decimal';
+        input.value = oldValue;
         input.className = 'pf-editor';
         input.setAttribute('aria-label', cell.dataset.col);
         cell.textContent = '';
@@ -133,8 +122,7 @@
         }
         const data = rowData(current.row);
         const value = current.input.value;
-        const columnMap = { palet_adi: 'palet_tipi_id' };
-        data[columnMap[current.col] || current.col] = value;
+        data[current.col] = value;
         current.cell.classList.remove('pf-editing');
         current.cell.textContent = value;
         current.cell.dataset.value = value;
@@ -176,7 +164,6 @@
     function displayValue(col, value) {
         if (['kasa_adeti'].includes(col)) return Number(value || 0).toLocaleString('tr-TR');
         if (['brut_kg', 'dara_kg', 'net_kg'].includes(col)) return Number(value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-        if (col === 'palet_adi') return (window.PALET_FISLERI?.listeler?.palet || []).find(p => String(p.id) === String(value))?.name || '';
         return value;
     }
 
@@ -282,7 +269,17 @@
     // ───────── Ekle penceresi (kantar girişi) ─────────
     const L = () => window.PALET_FISLERI?.listeler || {};
     const trUp = v => String(v ?? '').trim().replace(/\s+/g, ' ').toLocaleUpperCase('tr-TR');
-    const TUR = { palet: 'palet_tipi', firma: 'firma', urun: 'urun', kasa: 'kasa_cinsi' };
+    const PF = () => window.PALET_FISLERI || {};
+    // v612: "⚡ Hızlı ekle" — ortak bileşen (assets/hizli_kart.js; sayfaya izin + şema varsa basılır). Yoksa öğe hiç çizilmez.
+    const HIZLI = { firma: { tur: 'cari', tip: 'musteri' }, urun: { tur: 'stok', kartTip: 'urun' }, palet: { tur: 'stok', kartTip: 'malzeme', ambalajKod: 'palet' }, kasa: { tur: 'stok', kartTip: 'malzeme', ambalajKod: 'kasa' } };
+    function hizliVar(kind) {
+        const h = HIZLI[kind];
+        if (!h || !window.HizliKart || typeof window.HizliKart.kullanilabilir !== 'function') return false;
+        if (h.ambalajKod && !PF().ambalajAktif) return false;
+        try { return !!window.HizliKart.kullanilabilir(h.tur); } catch (_) { return false; }
+    }
+    // Hızlı eklenen stok kartının birim darası ("1,8" biçimi) → sayı
+    const daraSayi = v => { const n = Number(String(v ?? '').replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
     const errorBox = document.getElementById('pfFormError');
     const saveBtn = document.getElementById('pfSave');
     const uyari = document.getElementById('pfUyari');
@@ -295,7 +292,7 @@
     // Müstahsil için yeni cari kartı: yazma, Cari modülünün TEK ucu cari_kaydet.php üzerinden (kendi yetki + audit kapısıyla).
     async function cariKartEkle(ad) {
         const fd = new FormData();
-        fd.append('csrf', page.dataset.csrf || ''); fd.append('islem', 'kart_kaydet'); fd.append('unvan', ad); fd.append('tip', 'tedarikci'); fd.append('aktif', '1');
+        fd.append('csrf', page.dataset.csrf || ''); fd.append('islem', 'kart_kaydet'); fd.append('unvan', ad); fd.append('tip', PF().mustahsilTip || 'tedarikci'); fd.append('aktif', '1');   // v612: cari ek şema + 'mustahsil' tipi varsa mustahsil, yoksa tedarikci
         const response = await fetch('cari_kaydet.php', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } });
         const r = await response.json().catch(() => ({ ok: false, hata: 'Sunucudan geçerli yanıt alınamadı.' }));
         if (!response.ok || !r.ok) throw new Error(r.hata || 'Cari kartı açılamadı.');
@@ -309,10 +306,10 @@
         .replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
         .toLowerCase().trim();
 
-    // İmleç gelince (focus/click) + yazdıkça bul: en son 3 işlem üstte, kalanı alfabetik; yoksa "+ ekle"
+    // İmleç gelince (focus/click) + yazdıkça bul: en son 3 işlem üstte, kalanı alfabetik; listede yoksa müstahsilde "+ ekle", diğerlerinde "⚡ Hızlı ekle"
     function makeCombo(input) {
         const kind = input.dataset.cb;
-        const canAdd = kind !== 'parti' && (kind !== 'mustahsil' || izin('Mus'));   // yeni müstahsil = cari_kaydet (cari Ekle yetkisi)
+        const canAdd = kind === 'mustahsil' && izin('Mus');   // yeni müstahsil = cari_kaydet (cari Ekle yetkisi); müşteri/ürün/palet/kasa → Hızlı ekle
         const box = document.createElement('ul');
         box.className = 'pf-cb-list'; box.hidden = true; box.setAttribute('role', 'listbox');
         input.parentElement.appendChild(box);
@@ -333,11 +330,12 @@
                 const li = document.createElement('li');
                 li.setAttribute('role', 'option');
                 const cls = [];
-                if (it.type === 'ekle') cls.push('pf-cb-ekle');
+                if (it.type === 'ekle' || it.type === 'hizli') cls.push('pf-cb-ekle');
+                if (it.type === 'hizli') cls.push('pf-cb-hizli');
                 if (it.sonBitis) cls.push('pf-cb-son-bitis');
                 if (i === active) cls.push('pf-cb-aktif');
                 li.className = cls.join(' ');
-                li.textContent = it.type === 'ekle' ? `+ “${it.ad}” ekle` : it.x.name;
+                li.textContent = it.type === 'ekle' ? `+ “${it.ad}” ekle` : it.type === 'hizli' ? `⚡ Hızlı ekle: ${it.ad}` : it.x.name;
                 li.addEventListener('pointerdown', e => { e.preventDefault(); choose(it); });
                 box.appendChild(li);
             });
@@ -367,12 +365,38 @@
                 items = matched.map(m => ({ type: 'var', x: m.x }));
                 const tam = all.some(x => fold(x.name) === q);
                 if (canAdd && !tam) items.push({ type: 'ekle', ad: trUp(raw) });
+                else if (!tam && hizliVar(kind)) items.push({ type: 'hizli', ad: raw.replace(/\s+/g, ' ') });
                 active = -1;
             }
             draw();
         }
+        function hizliAc(it) {
+            const h = HIZLI[kind];
+            close();
+            const acildi = window.HizliKart.ac({ tur: h.tur, ad: it.ad, tip: h.tip || '', kartTip: h.kartTip || '', ambalajKod: h.ambalajKod || '', acan: input, sonra: kart => {
+                const tipId = h.ambalajKod ? Number(PF().ambalajTip?.[h.ambalajKod] || 0) : 0;
+                if (h.ambalajKod && tipId && Number(kart.ambalaj_tip_id || 0) !== tipId) { mesaj(`“${kart.ad}” stok kartı açıldı ama ambalaj tipi ${h.ambalajKod === 'palet' ? 'Palet' : 'Kasa'} değil; alana yazılmadı.`); return; }
+                if (kind === 'urun' && kart.tip && kart.tip !== 'urun') { mesaj(`“${kart.ad}” stok kartı açıldı ama kart tipi Ürün değil; alana yazılmadı.`); return; }
+                const x = { id: Number(kart.id), name: String(kart.ad || it.ad) };
+                if (h.ambalajKod) x.unit = daraSayi(kart.birim_dara_kg);
+                const list = L()[kind] || (L()[kind] = []);
+                if (!list.some(y => y.id === x.id)) list.push(x);
+                secimUygula(x);
+                mesaj(`“${x.name}” hızlı eklendi — eksikleri kart ekranından tamamlayın.`, true);
+                setTimeout(() => siradaki(input), 0);   // bileşen odağı alana geri verdikten sonra bir sonraki alana geç
+            } });
+            if (!acildi) mesaj('Hızlı ekleme şu an kullanılamıyor.');
+        }
+        function secimUygula(x) {
+            input.value = x.name;
+            if (x.id) { input.dataset.id = x.id; input.dataset.ad = x.name; } else { delete input.dataset.id; delete input.dataset.ad; }
+            if (x.unit !== undefined) input.dataset.unit = String(Number(x.unit) || 0); else delete input.dataset.unit;
+            delete input.dataset.eski;
+            daraOtomatik();
+        }
         async function choose(it) {
-            if (it.type === 'var') { input.value = it.x.name; if (it.x.id) input.dataset.id = it.x.id; else delete input.dataset.id; close(); daraOtomatik(); return true; }
+            if (it.type === 'var') { secimUygula(it.x); close(); return true; }
+            if (it.type === 'hizli') { hizliAc(it); return false; }
             try {
                 if (kind === 'mustahsil') {
                     const r = await cariKartEkle(it.ad);
@@ -380,22 +404,21 @@
                     input.value = r.name; input.dataset.id = r.id; close(); mesaj(`“${r.name}” cari kartı açıldı (tedarikçi).`, true);
                     return true;
                 }
-                const r = await send('tanim_ekle', { tur: TUR[kind], ad: it.ad });
-                const list = L()[kind]; if (list && !list.some(x => x.id === r.id)) list.push({ id: r.id, name: r.name });
-                input.value = r.name; input.dataset.id = r.id; close(); daraOtomatik(); mesaj(r.yeni ? `“${r.name}” tanımlara eklendi.` : '', true);
-                return true;
+                return false;
             } catch (error) { mesaj(error.message); return false; }
         }
+        // Uzak arama: müstahsil her zaman; müşteri yalnız peşin liste sınırı dolduysa (v612 firmaUzak).
+        const uzak = kind === 'mustahsil' || (kind === 'firma' && !!PF().firmaUzak);
         let mustTimer = null, mustSeq = 0;
         async function mustahsilAra(qRaw) {
             const seq = ++mustSeq;
             try {
-                const res = await fetch('palet_fisleri.php?mustahsil_ara=' + encodeURIComponent(qRaw), {
+                const res = await fetch('palet_fisleri.php?' + (kind === 'firma' ? 'musteri_ara=' : 'mustahsil_ara=') + encodeURIComponent(qRaw), {
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
                 });
                 const r = await res.json().catch(() => null);
                 if (seq !== mustSeq || !r || !r.ok || !Array.isArray(r.items)) return;
-                const list = L().mustahsil || (L().mustahsil = []);
+                const list = L()[kind] || (L()[kind] = []);
                 r.items.forEach(it => {
                     if (!list.some(x => x.id === it.id)) list.push({ id: it.id, name: it.name });
                 });
@@ -407,7 +430,7 @@
         input.addEventListener('input', () => {
             delete input.dataset.id;
             render();
-            if (kind === 'mustahsil') {
+            if (uzak) {
                 clearTimeout(mustTimer);
                 const qRaw = input.value.trim();
                 if (qRaw.length >= 1) mustTimer = setTimeout(() => mustahsilAra(qRaw), 180);
@@ -442,8 +465,11 @@
     function sayi(v) { return parseDecimal(v); }
     // Dara = kasa adedi × kasa darası + palet darası (Yükleme Planı ile aynı formül; tanımlardaki birim dara).
     function tanimBul(kind) {
-        const girilen = trUp(alan(kind).value);
+        const input = alan(kind);
+        const girilen = trUp(input.value);
         if (!girilen) return null;
+        // Seçili kart (pasif olsa da) ya da eski satırın değişmemiş paleti: kendi birim darası (satırdan / seçimden gelir)
+        if ((input.dataset.id || input.dataset.eski) && input.dataset.ad && trUp(input.dataset.ad) === girilen && input.dataset.unit !== undefined) return { unit: Number(input.dataset.unit) || 0 };
         return (L()[kind] || []).find(x => trUp(x.name) === girilen) || null;
     }
     // Seçilen palet / ambalajın birim darası, kutunun yanında gösterilir.
@@ -652,7 +678,7 @@
     function formSifirla() {
         form.reset();
         alan('tarih').value = bugun();
-        form.querySelectorAll('input[data-cb]').forEach(i => { delete i.dataset.id; });
+        form.querySelectorAll('input[data-cb]').forEach(i => { delete i.dataset.id; delete i.dataset.ad; delete i.dataset.unit; delete i.dataset.eski; });
         alan('belge_no').value = String(nextBelge);
         mesaj(''); daraOtomatik();
     }
@@ -660,16 +686,23 @@
         const c = n => tr.querySelector(`[data-col="${n}"]`);
         const v = n => c(n)?.dataset.value ?? '';
         const kg = n => { const x = parseDecimal(v(n)); return x ? String(x) : ''; };
-        const ata = (name, text, id) => { alan(name).value = text; if (id) alan(name).dataset.id = id; else delete alan(name).dataset.id; };
+        const ata = (name, text, id) => { const a = alan(name); a.value = text; delete a.dataset.ad; delete a.dataset.unit; delete a.dataset.eski; if (id) { a.dataset.id = id; a.dataset.ad = text; } else delete a.dataset.id; };
+        // v612: palet / kasa = stok kartı (data-palet-id / data-kasa-id); eski satırda yeni kolon boş → ad yalnız gösterilir (eski), birim dara satırdan.
+        const ambalaj = (name, text, id, birim, eski) => {
+            const a = alan(name); ata(name, a.disabled ? '' : text, a.disabled ? 0 : id);
+            if (a.disabled || !text) return;
+            a.dataset.ad = text; a.dataset.unit = String(Number(birim) || 0);
+            if (!id && eski) a.dataset.eski = '1';
+        };
         alan('tarih').value = tr.dataset.tarih || bugun();
         alan('belge_no').value = v('belge_no');
         alan('parti_no').value = v('parti_no');
-        const paletId = v('palet_adi');
-        ata('palet', paletId ? (c('palet_adi')?.textContent || '') : '', paletId);
+        const paletId = Number(tr.dataset.paletId || 0), paletEski = tr.dataset.paletEski === '1';
+        ambalaj('palet', (paletId || paletEski) ? v('palet_adi') : '', paletId, tr.dataset.paletBirim, paletEski);
         ata('firma', v('firma'), 0);
         ata('urun', tr.dataset.urun || '', 0);
-        const kasaId = Number(tr.dataset.kasaId || 0);
-        ata('kasa', kasaId ? ((L().kasa || []).find(x => x.id === kasaId)?.name || '') : '', kasaId);
+        const kasaId = Number(tr.dataset.kasaId || 0), kasaEski = tr.dataset.kasaEski === '1';
+        ambalaj('kasa', (kasaId || kasaEski) ? v('kasa_adi') : '', kasaId, tr.dataset.kasaBirim, kasaEski);
         alan('kasa_adeti').value = String(parseDecimal(v('kasa_adeti')) || 0);
         const mustId = Number(tr.dataset.mustId || 0);
         ata('mustahsil', mustId ? v('mustahsil_ad') : '', mustId);
@@ -712,27 +745,36 @@
     document.getElementById('pfClose').addEventListener('click', closePfWin);
     document.getElementById('pfCancel').addEventListener('click', closePfWin);
 
-    // Listede yok mu? Tam eşleşme varsa id'yi bul; yoksa hata (kullanıcı "+ ekle" ile tanımlasın).
-    function coz(name, zorunlu, etiket) {
+    // Listede yok mu? Tam eşleşme varsa id'yi bul. Müşteri/ürün metin olarak saklanır: listede yoksa serbest metin kabul (serbest=true).
+    // Palet/kasa stok kartı ister: eski satırın değişmemiş paleti {id:0} (sunucu dokunmaz); aksi halde hata (listeden seç ya da ⚡ Hızlı ekle).
+    function coz(name, zorunlu, etiket, serbest) {
         const input = alan(name);
         const text = input.value.trim();
-        if (!text) { if (zorunlu) throw new Error(`${etiket} zorunludur.`); return null; }
-        if (input.dataset.id) return { id: Number(input.dataset.id), name: text };
+        if (!text) {
+            if (zorunlu) throw new Error(`${etiket} zorunludur.`);
+            if (input.dataset.eski) throw new Error(`${etiket}: eski tanımlı değer bu sayfadan boşaltılamaz; yeni bir ${etiket.toLocaleLowerCase('tr-TR')} seçin.`);
+            return null;
+        }
+        if (input.dataset.id && (!input.dataset.ad || trUp(input.dataset.ad) === trUp(text))) return { id: Number(input.dataset.id), name: text };
+        if (input.dataset.eski && input.dataset.ad && trUp(input.dataset.ad) === trUp(text)) return { id: 0, name: text, eski: true };
         if (mod === 'duzelt' && orijinal[name] !== undefined && trUp(orijinal[name]) === trUp(text)) return { id: 0, name: text };
         const bulunan = (L()[input.dataset.cb] || []).find(x => trUp(x.name) === trUp(text));
-        if (bulunan) { input.dataset.id = bulunan.id; input.value = bulunan.name; return { id: bulunan.id, name: bulunan.name }; }
-        throw new Error(`${etiket}: “${text}” kayıtlı değil. Listeden seçin ya da “+ ekle” ile tanımlayın.`);
+        if (bulunan) { input.dataset.id = bulunan.id; input.dataset.ad = bulunan.name; input.value = bulunan.name; return { id: bulunan.id, name: bulunan.name }; }
+        if (serbest) return { id: 0, name: text };
+        const yol = hizliVar(input.dataset.cb) ? 'Listeden seçin ya da “⚡ Hızlı ekle” ile stok kartı açın.' : (input.dataset.cb === 'mustahsil' && izin('Mus') ? 'Listeden seçin ya da “+ ekle” ile tanımlayın.' : 'Listeden seçin.');
+        throw new Error(`${etiket}: “${text}” kayıtlı değil. ${yol}`);
     }
     function trTarih(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; }
     function degerler(r) {
-        return { belge_no: [r.belge_no, r.belge_no], parti_no: [r.parti_no, r.parti_no], palet_adi: [r.palet_tipi_id || '', r.palet_adi], firma: [r.firma, r.firma], kasa_adi: [r.kasa_adi, r.kasa_adi],
+        return { belge_no: [r.belge_no, r.belge_no], parti_no: [r.parti_no, r.parti_no], palet_adi: [r.palet_adi, r.palet_adi], firma: [r.firma, r.firma], kasa_adi: [r.kasa_adi, r.kasa_adi],
             kasa_adeti: [r.kasa_adeti, fmt0(r.kasa_adeti)], brut_kg: [r.brut_kg, fmt0(r.brut_kg)], dara_kg: [r.dara_kg, fmt0(r.dara_kg)], net_kg: [r.net_kg, fmt0(r.net_kg)],
             mustahsil_ad: [r.mustahsil_ad, r.mustahsil_ad], aciklama1: [r.aciklama1, r.aciklama1], aciklama2: [r.aciklama2, r.aciklama2],
             tarih: [trTarih(r.tarih), trTarih(r.tarih)], islem: [r.islem, r.islem], islem_zaman: [r.islem_zaman, r.islem_zaman], kullanici: [r.kullanici, r.kullanici], sube: [r.sube, r.sube] };
     }
     function satirOznitelik(tr, r) {
         tr.dataset.id = r.id; tr.dataset.recordId = r.loading_record_id;
-        tr.dataset.urun = r.urun || ''; tr.dataset.tarih = r.tarih || ''; tr.dataset.kasaId = r.kasa_cinsi_id || 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0;
+        tr.dataset.urun = r.urun || ''; tr.dataset.tarih = r.tarih || ''; tr.dataset.paletId = r.palet_stok_id || 0; tr.dataset.paletBirim = r.palet_birim || 0; tr.dataset.paletEski = r.palet_eski ? 1 : 0;
+        tr.dataset.kasaId = r.kasa_stok_id || 0; tr.dataset.kasaBirim = r.kasa_birim || 0; tr.dataset.kasaEski = r.kasa_eski ? 1 : 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0;
         tr.dataset.search = [r.belge_no, r.parti_no, r.palet_adi, r.firma, r.urun].join(' ').toLocaleLowerCase('tr-TR');
     }
     function satirEkle(r) {
@@ -766,15 +808,15 @@
             const brut = sayi(alan('brut_kg').value), dara = sayi(alan('dara_kg').value);
             if (!(brut > 0)) { alan('brut_kg').focus(); throw new Error('Brüt ağırlık girin.'); }
             if (dara > brut) throw new Error('Dara, brüt ağırlıktan büyük olamaz.');
-            const firma = coz('firma', true, 'Müşteri');
-            const urun = coz('urun', true, 'Ürün');
-            const palet = coz('palet', false, 'Palet');
-            const kasa = coz('kasa', false, 'Kasa ambalaj');
+            const firma = coz('firma', true, 'Müşteri', true);
+            const urun = coz('urun', true, 'Ürün', true);
+            const palet = alan('palet').disabled ? null : coz('palet', false, 'Palet');
+            const kasa = alan('kasa').disabled ? null : coz('kasa', false, 'Kasa ambalaj');
             const mustahsil = alan('mustahsil').disabled ? null : coz('mustahsil', false, 'Müstahsil');
             if (mod === 'duzelt') {
                 kaydediyor = true; saveBtn.disabled = true;
                 const sonuc = await send('save', { id: duzenlenen.dataset.id, tam: 1, tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name,
-                    palet_tipi_id: palet ? palet.id : '', kasa_cinsi_id: kasa ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', mustahsil_duzenle: alan('mustahsil').disabled ? '' : 1,
+                    palet_stok_id: palet && palet.id ? palet.id : '', kasa_stok_id: kasa && kasa.id ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', mustahsil_duzenle: alan('mustahsil').disabled ? '' : 1,
                     kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara, aciklama1: alan('aciklama1').value, aciklama2: alan('aciklama2').value });
                 satirGuncelle(duzenlenen, sonuc.row);
                 setStatus(`${sonuc.row.belge_no} numaralı palet fişi güncellendi.`);
@@ -783,7 +825,7 @@
             }
             kaydediyor = true; saveBtn.disabled = true;
             const r = await send('create', { tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name,
-                palet_tipi_id: palet ? palet.id : '', kasa_cinsi_id: kasa ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara,
+                palet_stok_id: palet && palet.id ? palet.id : '', kasa_stok_id: kasa && kasa.id ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara,
                 aciklama1: alan('aciklama1').value, aciklama2: alan('aciklama2').value });
             satirEkle(r.row);
             const parti = trUp(alan('parti_no').value);
