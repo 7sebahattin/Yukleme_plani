@@ -17,7 +17,7 @@
 
   var nf0 = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
   var nf2 = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  var TAG = { hks: 'HKS', kayit: 'Kayıtlı', tanim: 'Tanımlı', yeni: 'Yeni' };
+  var TAG = { hks: 'HKS', kayit: 'Kayıtlı', cari: 'Cari', stok: 'Stok', tanim: 'Tanımlı', yeni: 'Yeni' };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function norm(x) { return String(x || '').replace(/İ|I|ı/g, 'i').toLocaleLowerCase('tr').trim(); }
   // usip_num() aynası: virgül varsa TR biçimi; yalnız 1.234.567 deseni binlik; aksi halde nokta ondalık
