@@ -8,7 +8,8 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/kullanici_tercih.php';
 require_once __DIR__ . '/config/kantar_alanlari_core.php';
-require_once __DIR__ . '/config/kantar_kaynak.php';   // v612: Mal Kabul öneri/kasa-palet listeleri + Hızlı ekle (eski Tanımlar okunmaz)
+// v612: Mal Kabul öneri/kasa-palet listeleri + Hızlı ekle (eski Tanımlar okunmaz)
+require_once __DIR__ . '/config/kantar_kaynak.php';
 $auth_user = require_login();
 if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('mal_kabul_fisleri')) { require_perm('kantar.read'); }
 

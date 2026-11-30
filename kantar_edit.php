@@ -6,7 +6,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/kantar_alanlari_core.php';
-require_once __DIR__ . '/config/kantar_kaynak.php';   // v612: kasa/palet birim darası stok kartlarından, depo yalnız depot_options (eski Tanımlar yok)
+// v612: kasa/palet birim darası stok kartlarından, depo yalnız depot_options (eski Tanımlar yok)
+require_once __DIR__ . '/config/kantar_kaynak.php';
 $auth_user = require_login();
 require_perm('kantar.edit');
 
