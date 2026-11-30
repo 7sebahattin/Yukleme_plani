@@ -2,7 +2,7 @@
  * - İmleç gelince (focus / click) ve yazınca açılır.
  * - Boşken en son 3 işlem üstte, kalanı alfabetik sıralı gelir.
  * - TR-duyarsız katlama (İ/I/ı, Ş/ş, Ğ/ğ, Ü/ü, Ö/ö, Ç/ç) ile süzer.
- * - Karşılığı yoksa "+ “…” ekle" satırı çıkar (canAdd); kayıtta tanım olarak eklenir.
+ * - Karşılığı yoksa "+ “…” ekle" satırı çıkar (canAdd); değer serbest metin olarak kaydedilir (v612: tanım tablosuna yazılmaz).
  * - canAdd=false (Depo): yalnız listedeki değer kabul edilir, aksi hâlde alan boşaltılır.
  * - hizli (v612): listede olmayan metinde listenin SONUNA "⚡ Hızlı ekle: <metin>" → ortak pencere window.HizliKart.ac(...);
  *   yalnız HizliKart sayfada varsa ve kullanilabilir(tur) ise çizilir. Başarıda eklendi(kart) → {name, dara?} listeye girer, alan dolar, onPick çağrılır.

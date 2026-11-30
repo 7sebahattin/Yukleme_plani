@@ -126,13 +126,13 @@ function op_tanim_kaydet(PDO $pdo, string $tur, string $ad, int $sira, int $uid,
             $pdo->prepare('INSERT INTO `operasyon_tanimlar` (tur, ad, kod, sira, aktif, created_at, created_by) VALUES (?, ?, NULL, ?, 1, ?, ?)')
                 ->execute([$tur, $ad, $sira, $now, $uid > 0 ? $uid : null]);
             $yid = (int)$pdo->lastInsertId();
-            audit_log_event('create', 'operasyon_tanim', $yid, null, ['tur' => $tur, 'ad' => $ad, 'sira' => $sira]);
+            audit_log_event('create', 'operasyon_tanim', $yid, null, op_tanim_audit_veri(['tur' => $tur, 'ad' => $ad, 'sira' => $sira]));
             return ['ok' => true, 'hata' => null, 'id' => $yid];
         }
         if ($eski === null) return op_tanim_hata('Tanım bulunamadı.');
         $pdo->prepare('UPDATE `operasyon_tanimlar` SET ad = ?, sira = ?, updated_at = ?, updated_by = ? WHERE id = ?')
             ->execute([$ad, $sira, $now, $uid > 0 ? $uid : null, $id]);
-        audit_log_event('update', 'operasyon_tanim', $id, ['tur' => $tur, 'ad' => $eski['ad'], 'sira' => (int)$eski['sira']], ['tur' => $tur, 'ad' => $ad, 'sira' => $sira]);
+        audit_log_event('update', 'operasyon_tanim', $id, op_tanim_audit_veri(['tur' => $tur, 'ad' => $eski['ad'], 'sira' => (int)$eski['sira']]), op_tanim_audit_veri(['tur' => $tur, 'ad' => $ad, 'sira' => $sira]));
         return ['ok' => true, 'hata' => null, 'id' => $id];
     } catch (PDOException $e) {
         // UNIQUE(tur, ad) yarışı (MySQL ci eşleşmesi) → tekil hata; diğerleri günlüğe
@@ -142,13 +142,22 @@ function op_tanim_kaydet(PDO $pdo, string $tur, string $ad, int $sira, int $uid,
     }
 }
 
+/** Audit verisi: şoför adı ve plaka kişisel veridir → değer yazılmaz, yalnız uzunluk (proje kuralı: audit'e kişi adı yazılmaz). */
+function op_tanim_audit_veri(array $v): array
+{
+    if (in_array((string)($v['tur'] ?? ''), ['sofor', 'plaka'], true) && array_key_exists('ad', $v)) {
+        $v['ad'] = '[' . mb_strlen((string)$v['ad'], 'UTF-8') . ' karakter]';
+    }
+    return $v;
+}
+
 function op_tanim_durum(PDO $pdo, int $id, bool $aktif, int $uid): array
 {
     $t = op_tanim_bul($pdo, $id);
     if ($t === null) return op_tanim_hata('Tanım bulunamadı.');
     $pdo->prepare('UPDATE `operasyon_tanimlar` SET aktif = ?, updated_at = ?, updated_by = ? WHERE id = ?')
         ->execute([$aktif ? 1 : 0, date('Y-m-d H:i:s'), $uid > 0 ? $uid : null, $id]);
-    audit_log_event($aktif ? 'activate' : 'deactivate', 'operasyon_tanim', $id, ['tur' => $t['tur'], 'ad' => $t['ad'], 'aktif' => (int)$t['aktif']], ['aktif' => $aktif ? 1 : 0]);
+    audit_log_event($aktif ? 'activate' : 'deactivate', 'operasyon_tanim', $id, op_tanim_audit_veri(['tur' => $t['tur'], 'ad' => $t['ad'], 'aktif' => (int)$t['aktif']]), ['aktif' => $aktif ? 1 : 0]);
     return ['ok' => true, 'hata' => null, 'id' => $id];
 }
 
@@ -158,7 +167,7 @@ function op_tanim_sil(PDO $pdo, int $id, int $uid): array
     $t = op_tanim_bul($pdo, $id);
     if ($t === null) return op_tanim_hata('Tanım bulunamadı.');
     $pdo->prepare('DELETE FROM `operasyon_tanimlar` WHERE id = ?')->execute([$id]);
-    audit_log_event('delete', 'operasyon_tanim', $id, ['tur' => $t['tur'], 'ad' => $t['ad']], null);
+    audit_log_event('delete', 'operasyon_tanim', $id, op_tanim_audit_veri(['tur' => $t['tur'], 'ad' => $t['ad']]), null);
     return ['ok' => true, 'hata' => null, 'id' => $id];
 }
 

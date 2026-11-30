@@ -66,6 +66,15 @@ ok('durum: olmayan id reddedilir', op_tanim_durum($db, 99999, true, 1)['ok'] ===
 $say0 = say('operasyon_tanimlar');
 ok('sil: ok + audit delete + satır gider', op_tanim_sil($db, (int)$b['id'], 1)['ok'] === true && audit_say('delete') === 1 && say('operasyon_tanimlar') === $say0 - 1 && op_tanim_bul($db, (int)$b['id']) === null);
 ok('sil: olmayan id reddedilir', op_tanim_sil($db, 99999, 1)['ok'] === false);
+// v612 kural denetimi: şoför adı / plaka audit'e değer olarak yazılmaz
+$sf = op_tanim_kaydet($db, 'sofor', 'Örnek Şoför Deneme', 1, 1);
+$pl = op_tanim_kaydet($db, 'plaka', '99 ZZZ 999', 1, 1);
+op_tanim_kaydet($db, 'sofor', 'Örnek Şoför Düzelt', 1, 1, (int)$sf['id']);
+op_tanim_durum($db, (int)$sf['id'], false, 1);
+op_tanim_sil($db, (int)$pl['id'], 1);
+$aud = json_encode($db->query("SELECT old_values, new_values FROM audit_log WHERE module = 'operasyon_tanim'")->fetchAll(), JSON_UNESCAPED_UNICODE);
+ok('audit: şoför adı ve plaka değeri yazılmaz (create/update/durum/delete)', $sf['ok'] && $pl['ok'] && !str_contains($aud, 'Örnek Şoför') && !str_contains($aud, '99 ZZZ 999') && str_contains($aud, 'karakter]'), $aud);
+ok('audit: bölge adı yazılmaya devam eder (kişisel veri değil)', str_contains($aud, 'Bölgesi'));
 ok('geçersiz tür için op_tanim_listesi []', op_tanim_listesi($db, 'xx') === []);
 ok('created_by / created_at damgalanır', (int)$db->query("SELECT created_by FROM operasyon_tanimlar WHERE ad = 'Akdeniz Bölgesi' AND tur='bolge'")->fetchColumn() === 1);
 

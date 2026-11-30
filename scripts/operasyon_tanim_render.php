@@ -20,7 +20,7 @@ if (!isset($bayrak['sema'])) {
         foreach ($ix as $x) $p->exec($x);
     };
     op_tanim_migrate($db);
-    foreach ([['bolge', 'Akdeniz'], ['bolge', 'Ege'], ['plaka', '34 ABC 123'], ['plaka', '06 XYZ 789'], ['sofor', 'Ali Veli'], ['ulke', 'Rusya'],
+    foreach ([['bolge', 'Akdeniz'], ['bolge', 'Ege'], ['plaka', '34 ABC 123'], ['plaka', '06 XYZ 789'], ['sofor', 'Örnek Şoför'], ['ulke', 'Rusya'],
         ['gumruk_kapisi', 'Mersin Limanı Gümrük Müdürlüğü ve Çok Uzun Bir Kapı Adı Taşma Denemesi İçin'], ['hat', 'Karayolu'], ['marka', 'Marka A']] as $i => [$t, $a]) {
         op_tanim_kaydet($db, $t, $a, ($i + 1) * 10, 1);
     }
