@@ -162,6 +162,8 @@ ok('tüm işlemler boyunca material_definitions\'a satır eklenmedi', $mdSay() =
 echo "=== 6) Hızlı ekle izin kapısı + müstahsil tipi geri düşüşü ===\n";
 $r = pf_get([], ['admin' => false, 'perms' => ['muhasebe.palet_fisleri.read', 'muhasebe.palet_fisleri.create']]);
 ok('cari/stok oluşturma izni olmayan kullanıcı: sayfa açılır, Hızlı ekle penceresi HİÇ basılmaz, yönetici notu yok', $r['kod'] === 200 && pf_uyari_yok($r) && !str_contains($r['govde'], 'id="hkModal"') && !str_contains($r['govde'], 'id="pfSemaNot"'), (string)$r['hata']);
+$r = pf_get([], ['admin' => false, 'perms' => ['muhasebe.palet_fisleri.read', 'muhasebe.palet_fisleri.create', 'hizli_kart.create']]);
+ok('yalnız "Hızlı Kart Ekle" (hizli_kart.create) izni: pencere basılır (ortak kapı hizli_kart_izin)', $r['kod'] === 200 && pf_uyari_yok($r) && substr_count($r['govde'], 'id="hkModal"') === 1, (string)$r['hata']);
 $db->exec("UPDATE cari_tanimlar SET aktif = 0 WHERE tur = 'tip' AND kod = 'mustahsil'");
 ok('mustahsil tipi pasifse yeni müstahsil kartı tipi tedarikci', (pf_cfg(pf_get())['mustahsilTip'] ?? '') === 'tedarikci');
 $db->exec("UPDATE cari_tanimlar SET aktif = 1 WHERE tur = 'tip' AND kod = 'mustahsil'");
