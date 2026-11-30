@@ -43,6 +43,7 @@ function hizli_kart_dugme_html(string $tur, array $o = [], ?PDO $pdo = null): st
         if ($v !== '') $at .= ' ' . $a . '="' . h(mb_substr($v, 0, 200)) . '"';
     }
     $git = (string)($o['git'] ?? '');
+    if (!hizli_kart_liste_gorebilir($tur)) $git = '';   // yalnız hizli_kart.create'li kullanıcı kart sayfasını göremez → yönlendirme yok (v612)
     if ($git !== '' && preg_match('/^[a-z_]+\.php(\?[A-Za-z0-9_=&{}%.-]*)?$/', $git) === 1) $at .= ' data-hk-git="' . h($git) . '"';
     $etiket = (string)($o['etiket'] ?? 'Hızlı ekle');
     $baslik = $tur === 'cari' ? 'Hızlı cari ekle (asgari bilgiyle; eksikler sonra tamamlanır)' : 'Hızlı stok kartı ekle (asgari bilgiyle; eksikler sonra tamamlanır)';

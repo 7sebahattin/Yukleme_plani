@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v611');
+    define('APP_SURUM', 'v612');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -557,7 +557,9 @@ function nav_muhasebe_gruplari(): array {
         // v548: Araç Yükleme / Palet / Mal Kabul fişleri "Operasyon_fis" grubuna taşındı (sidebar'da Operasyon'un İÇİNDE çizilir).
         'operasyon_fis' => ['Operasyon Fişleri', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', [
             'arac_yukleme_fisleri.php' => ['Yükleme Planları', '🚛'], 'palet_fisleri.php' => ['Palet Fişleri', '🧱'],
-            'mal_kabul_fisleri.php' => ['Mal Kabul Fişleri', '📋']]],
+            'mal_kabul_fisleri.php' => ['Mal Kabul Fişleri', '📋'],
+            // v612: Operasyon Tanımları (dosya/slug `ihracat_tanimlari` SABİT; config/operasyon_tanim.php)
+            'ihracat_tanimlari.php' => ['Operasyon Tanımları', '🗂️']]],
         // v555: "İhracat Programı" grubu menüden kaldırıldı (sayfalar başka adlarla kullanılıyor).
         // v593 (ERP Faz 5): Yeni Raporlama & BI Merkezi + Dinamik BI Rapor Tasarımcısı (rapor_tanimlari.php)
         'raporlar_grup' => ['Raporlar', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', [
@@ -770,7 +772,8 @@ function nav_menu_modeli(string $base): array {
     $o = [];
     if ($p_recw)  $o[] = $ge('halkayit/index.php', '🏛', 'Hal Bildirimi', $a_hks, 'hks');
     if ($p_mail)  $o[] = $ge('mail.php', '📧', 'Mail Merkezi', $a_mail, 'mail', nav_mail_okunmamis());
-    if ($p_beyan) $o[] = $ge('whatsapp_beyan_aktar.php', '💬', 'WhatsApp Veri Çek', basename($_SERVER['PHP_SELF'] ?? '') === 'whatsapp_beyan_aktar.php');
+    // Sayfa kapısı: can_beyan('read') (admin ya da beyan.read) — beyan_sayfa_erisimi()'nden dar (yalnız yukleme_bildir 403 alırdı).
+    if (!$_fn || $p_adm || can('beyan.read')) $o[] = $ge('whatsapp_beyan_aktar.php', '💬', 'WhatsApp Veri Çek', basename($_SERVER['PHP_SELF'] ?? '') === 'whatsapp_beyan_aktar.php');
     // v558: eski Yükleme Planı / Paletleme / Mal Kabul girişleri menüde YOK; eski sayfalarda seçili görünen giriş yeni karşılığıdır.
     $eskiAktif = isset(nav_eski_esleri()[(string)$ak]) ? [nav_eski_esleri()[(string)$ak] => true] : [];
     if (isset($muh['operasyon_fis'])) foreach ($muh['operasyon_fis'][2] as $d => [$et, $em]) {

@@ -94,7 +94,7 @@
 .usip-tag { font-size: .68rem; font-weight: 700; letter-spacing: .04em; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
 .usip-tag-hks { background: var(--success-soft); color: var(--success); }
 .usip-tag-kayit { background: var(--primary-soft); color: var(--primary); }
-.usip-tag-tanim, .usip-tag-yeni { background: var(--warn-soft); color: var(--warn); }
+.usip-tag-cari, .usip-tag-stok, .usip-tag-tanim, .usip-tag-yeni { background: var(--warn-soft); color: var(--warn); }
 
 .usip-ozet { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
 .usip-ozet > div { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface-2); min-width: 0; }

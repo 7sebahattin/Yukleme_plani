@@ -235,6 +235,7 @@ $GATES = [
     'hizli_maliyet.php'     => ['hizli_maliyet.php', "require_hizli_maliyet('read');", fn() => can('hizli_maliyet.read') || is_admin(), 'can_hizli_maliyet(read) = hizli_maliyet.read || is_admin(); maliyet.* does NOT open'],
     'hizli_maliyet_form.php' => ['hizli_maliyet_form.php', "require_hizli_maliyet('read');", fn() => can('hizli_maliyet.read') || is_admin(), 'can_hizli_maliyet(read) = hizli_maliyet.read || is_admin(); maliyet.* does NOT open'],
     'beyanlar.php'          => ['beyanlar.php', "if (!beyan_sayfa_erisimi()) forbidden();", fn() => can('beyan.read') || can('beyan.yukleme_bildir') || is_admin(), 'beyan_sayfa_erisimi() = beyan.read || beyan.yukleme_bildir || is_admin() (v498)'],
+    'whatsapp_beyan_aktar.php' => ['whatsapp_beyan_aktar.php', "if (!can_beyan('read') && !can_beyan('create'))", fn() => is_admin() || can('beyan.read'), 'can_beyan(read) = is_admin() || beyan.read (beyan.yukleme_bildir tek başına YETMEZ)'],
     'kantar.php'            => ['kantar.php', "require_perm('kantar.read');", fn() => can('kantar.read'), 'kantar.read'],
     'malzeme_stok.php'      => ['malzeme_stok.php', "require_perm('stok.read');", fn() => can('stok.read'), 'stok.read'],
     'stok.php'              => ['stok.php', "require_perm('stok.read');", fn() => can('stok.read'), 'stok.read'],

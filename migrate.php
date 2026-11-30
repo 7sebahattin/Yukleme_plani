@@ -74,6 +74,7 @@ require_once __DIR__ . '/config/edonusum_core.php';      // ERP-2 e-Dönüşüm 
 require_once __DIR__ . '/config/erp_mutabakat_core.php'; // ERP-11a Cari Risk Limiti & Kur Farkı Değerleme
 require_once __DIR__ . '/config/whatsapp_core.php';      // WhatsApp Yükleme Planı (v591; v609'da WHATSAPP_SENKRON_AKTIF ile gizli)
 require_once __DIR__ . '/config/bi_rapor_core.php';      // ERP Faz 5 Yeni Raporlama & Dinamik BI Merkezi
+require_once __DIR__ . '/config/operasyon_tanim.php';    // v612 Operasyon Tanımları (yalnız CREATE TABLE kartı)
 
 // Çalıştırılacak migrasyon tanımları: kolon eklemeleri (idempotent)
 // her biri: [tablo, kolon, "ALTER ... SQL"]
@@ -177,6 +178,7 @@ $edonusum_results = []; $edonusum_ran = false;              // ERP-2 e-Dönüş�
 $erp_mut_results = []; $erp_mut_ran = false;                // ERP-11a Cari Risk Limiti & Kur Farkı Değerleme
 $wa_results = []; $wa_ran = false;                          // WhatsApp Yükleme Planı (v591)
 $bi_results = []; $bi_ran = false;                          // ERP Faz 5 Yeni Raporlama & Dinamik BI Merkezi
+$op_tanim_results = []; $op_tanim_ran = false;               // v612 Operasyon Tanımları
 $erp_temizle_results = []; $erp_temizle_ran = false;        // v609: Kaldırılan ERP Faz 2/3/4 tabloları & test verisi temizliği
 
 if (!function_exists('erp_faz234_tablolari')) {
@@ -740,6 +742,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     foreach ($erp_temizle_results as $sr) {
         if ($sr['durum'] === 'silindi') {
             audit_log_event('migrate', 'erp_faz234_temizle', null, null, ['operation' => 'drop_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'operasyon_tanim') {
+    csrf_check($_POST['csrf'] ?? null);
+    $op_tanim_ran     = true;
+    $op_tanim_results = op_tanim_migrate($pdo);
+    foreach ($op_tanim_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'operasyon_tanim', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'bi_raporlama') {
@@ -1419,9 +1430,11 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
   <?php mg_kart_ac('palet-fisleri'); ?>
     <h2 style="margin-top:0;">Palet Fişleri</h2>
     <p style="color:#555;font-size:.9em;">
-      Yalnız ekleyici migrasyon: <code>loading_pallets</code> tablosuna <code>aciklama1</code>, <code>aciklama2</code>, <code>mustahsil_id</code> ve
-      <code>mustahsil_ad</code> kolonlarını (ve <code>idx_lp_mustahsil</code> indeksini) ekler. Mevcut veriye dokunmaz, yabancı anahtar YOK, yeniden
-      çalıştırmak güvenlidir. Çalıştırılmazsa Palet Fişleri sayfasında Müstahsil alanı pasif görünür, diğer her şey aynen çalışır.
+      Yalnız ekleyici migrasyon: <code>loading_pallets</code> tablosuna <code>aciklama1</code>, <code>aciklama2</code>, <code>mustahsil_id</code>,
+      <code>mustahsil_ad</code>, <code>palet_stok_id</code> ve <code>kasa_stok_id</code> kolonlarını (ve <code>idx_lp_mustahsil</code>,
+      <code>idx_lp_palet_stok</code>, <code>idx_lp_kasa_stok</code> indekslerini) ekler. Mevcut veriye dokunmaz, yabancı anahtar YOK, yeniden
+      çalıştırmak güvenlidir. Çalıştırılmazsa Palet Fişleri sayfasında Müstahsil ve Palet / Kasa alanları pasif görünür, diğer her şey aynen çalışır
+      (Palet / Kasa için ayrıca "Stok — Ambalaj tipi" kartı gerekir).
       Çalıştırmadan önce veritabanı yedeği alın.
       <?php if ($pf_ran): ?>
       <br><strong>Son çalıştırma sonucu:</strong>
@@ -2592,6 +2605,26 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="bi_raporlama">
       <button type="submit" class="btn btn-primary">BI Raporlama Tablolarını Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+  <?php mg_kart_ac('operasyon-tanim'); ?>
+    <h2 style="margin-top:0;">Operasyon Tanımları (v612)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>operasyon_tanimlar</code> tablosunu ekler (Bölge, Lokasyon, Şoför, Plaka, Ülke, Gümrük Kapısı, Hat/Ulaşım, Marka, Ürün Çeşidi
+      ad listeleri; ALTER, yabancı anahtar ve tohum YOK). Çalıştırılmazsa Operasyon Tanımları sayfası "kurulmadı" der, diğer sayfalar aynen çalışır.
+      <?php if ($op_tanim_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($op_tanim_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $opTanimHazir = op_tanim_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $opTanimHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $opTanimHazir ? '✓ Tablo var' : '✗ Tablo eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="operasyon_tanim">
+      <button type="submit" class="btn btn-primary">Operasyon Tanımları Tablosunu Oluştur</button>
     </form>
   <?php mg_kart_kapat(); ?>
 </div>
