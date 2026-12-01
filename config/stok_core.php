@@ -527,7 +527,7 @@ function stok_kart_dogrula(PDO $pdo, array $g, ?int $id, array $o = []): array
 
 /**
  * v611 ek alanlar (stok_kart_dogrula'nın parçası; yalnız stok_ek_hazir() iken). $v / $h yerinde doldurulur.
- *  ambalaj_tip_id: boş = yok; aktif 'ambalaj_tip' tanımı (pasif tip yalnız kartın MEVCUT değeriyse kalır).
+ *  ambalaj_tip_id: boş = yok; aktif 'ambalaj_tip' tanımı (pasif tip yalnız kartın MEVCUT değeriyse kalır). Tip urun → ambalaj + dara HEP boş (v614).
  *  birim_dara_kg: stok_dara_coz (0–1.000 kg, ≤3 ondalık). Ambalaj tipi seçiliyse dara > 0 ZORUNLU — hızlı ekleme ve hızlı bayraklı kartta
  *    yumuşak (kayıt yapılır, kart "eksik" kalır: stok_kart_eksikler).
  *  hks_urun_id/hks_urun_ad: yalnız tip=urun; id (ya da JS kapalıyken hks_urun_ara metni) bb_katalog() ürünlerinden doğrulanır, ad KATALOGDAN kopyalanır.
@@ -564,6 +564,12 @@ function stok_kart_ek_dogrula(PDO $pdo, array $g, ?int $id, array $o, array &$v,
             if ($gr === null) $h['birim_dara_kg'] = 'Birim dara 0–1.000 kg arası, en çok 3 ondalık olmalı (ör. 1,8).';
             else $v['birim_dara_kg'] = stok_milli_db($gr);
         }
+    }
+    // v613+ (sahip kararı): ürün kartının ambalaj tipi / birim darası OLMAZ — tip urun ise ikisi de boş kaydedilir (gönderilse bile).
+    $sonTip = $v['tip'] ?? ($eski['tip'] ?? null);
+    if ($sonTip === 'urun') {
+        $v['ambalaj_tip_id'] = null; $v['birim_dara_kg'] = null;
+        unset($h['ambalaj_tip_id'], $h['birim_dara_kg']);
     }
     $esnek = !empty($o['hizli']) || (int)($eski['hizli'] ?? 0) === 1;
     $sonAmb = array_key_exists('ambalaj_tip_id', $v) ? $v['ambalaj_tip_id'] : ($eski['ambalaj_tip_id'] ?? null);
@@ -632,7 +638,7 @@ function stok_kart_eksikler(array $kart): array
     if ((int)($kart['grup_id'] ?? 0) <= 0) $e[] = 'grup_id';
     if (trim((string)($kart['ana_birim'] ?? '')) === '') $e[] = 'ana_birim';
     if ((string)($kart['tip'] ?? '') === 'urun' && trim((string)($kart['hks_urun_id'] ?? '')) === '') $e[] = 'hks_urun_id';
-    if ((int)($kart['ambalaj_tip_id'] ?? 0) > 0 && stok_milli(is_scalar($kart['birim_dara_kg'] ?? null) ? $kart['birim_dara_kg'] : null) <= 0) $e[] = 'birim_dara_kg';
+    if ((string)($kart['tip'] ?? '') !== 'urun' && (int)($kart['ambalaj_tip_id'] ?? 0) > 0 && stok_milli(is_scalar($kart['birim_dara_kg'] ?? null) ? $kart['birim_dara_kg'] : null) <= 0) $e[] = 'birim_dara_kg';
     return $e;
 }
 

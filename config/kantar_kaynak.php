@@ -124,7 +124,7 @@ function kantar_ambalaj_listesi(PDO $pdo, string $kod): array
     try {
         $st = $pdo->prepare("SELECT k.ad, k.birim_dara_kg FROM stok_kartlar k
             INNER JOIN stok_tanimlar t ON t.id = k.ambalaj_tip_id AND t.tur = 'ambalaj_tip'
-            WHERE t.kod = ? AND k.aktif = 1 ORDER BY k.ad, k.id");
+            WHERE t.kod = ? AND k.aktif = 1 AND k.tip <> 'urun' ORDER BY k.ad, k.id");   // v614: ürün kartı ambalaj olamaz
         $st->execute([$kod]);
         $o = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {

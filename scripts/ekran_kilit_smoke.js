@@ -85,6 +85,9 @@ const sunucu = http.createServer((req, res) => {
     const MOBIL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
     // Sabit uyku yerine koşul bekleme (CI yükünde yanıt/olay 150–300 ms'yi aşabiliyordu → aralıklı düşme). En çok 3 sn; koşul gelmezse adım yine düşer.
     const bekleKadar = async (kosul, ms = 3000) => { for (let t = 0; t < ms; t += 50) { if (await kosul()) return true; await bekle(50); } return !!(await kosul()); };
+    // Pencereler açılışta odağı 30 ms GECİKMELİ ilk alana verir (app.js setTimeout). Test o arada hızlıca doldurursa odak kayar ve rakamlar
+    // yanlış kutuya yazılır (ör. mevcut PIN "12345678", yeni PIN boş → istek gitmez). Doldurmadan önce odağın yerleşmesini bekle.
+    const odakBekle = (p, id) => bekleKadar(() => p.evaluate(i => !!document.activeElement && document.activeElement.id === i, id), 3000);
     const acikMi = (p, id = 'ekranKilit') => p.evaluate(i => { const d = document.getElementById(i); return !!d && d.open; }, id);
     const gorunur = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); return !!e && !e.hidden && e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden'; }, sel);
     const kilitle = async p => { await p.evaluate(() => window.__ekranKilitKontrol()); await bekle(250); };
@@ -214,7 +217,7 @@ const sunucu = http.createServer((req, res) => {
     await ctx.close();
 
     // 10) PIN belirle (zorunlu)
-    ({ ctx, p } = await ac('/yok', MASAUSTU));
+    ({ ctx, p } = await ac('/yok', MASAUSTU)); await odakBekle(p, 'ekranPinKurPin');
     ok('10a masaüstü: PIN yoksa pencere otomatik açılır', await acikMi(p, 'ekranPinKur'));
     await p.keyboard.press('Escape');
     ok('10b Esc kapatmaz', await acikMi(p, 'ekranPinKur'));
@@ -227,11 +230,11 @@ const sunucu = http.createServer((req, res) => {
     const kg = S.govdeler[S.istekler.indexOf('kur')] || {};
     ok('10f doğru → kur isteği (pin,pin2; csrf yok), pencere kapanır, sayfa yenilenmez', kg.pin === '1234' && kg.pin2 === '1234' && !('csrf' in kg) && !(await acikMi(p, 'ekranPinKur')));
     await ctx.close();
-    ({ ctx, p } = await ac('/yok', MASAUSTU, 0, 0, () => { S.kurKod = 409; }));
+    ({ ctx, p } = await ac('/yok', MASAUSTU, 0, 0, () => { S.kurKod = 409; })); await odakBekle(p, 'ekranPinKurPin');
     await p.fill('#ekranPinKurPin', '1234'); await p.fill('#ekranPinKurPin2', '1234'); await p.click('#ekranPinKurBtn'); await bekleKadar(async () => S.istekler.includes('kur') && !(await acikMi(p, 'ekranPinKur')));
     ok('10g 409 (var) → pencere kapanır', !(await acikMi(p, 'ekranPinKur')));
     await ctx.close();
-    ({ ctx, p } = await ac('/yok', MASAUSTU, 0, 0, () => { S.kurKod = 503; }));
+    ({ ctx, p } = await ac('/yok', MASAUSTU, 0, 0, () => { S.kurKod = 503; })); await odakBekle(p, 'ekranPinKurPin');
     await p.fill('#ekranPinKurPin', '1234'); await p.fill('#ekranPinKurPin2', '1234'); await p.click('#ekranPinKurBtn'); await bekleKadar(async () => S.istekler.includes('kur') && !(await acikMi(p, 'ekranPinKur')));
     ok('10h 503 (pasif) → pencere kapanır', !(await acikMi(p, 'ekranPinKur')));
     await ctx.close();
@@ -239,7 +242,7 @@ const sunucu = http.createServer((req, res) => {
     // 11) PIN değiştir
     ({ ctx, p } = await ac('/normal', MASAUSTU));
     ok('11a masaüstü: sidebar PIN düğmesi görünür', await gorunur(p, '#btnPinDegistir'));
-    await p.click('#btnPinDegistir');
+    await p.click('#btnPinDegistir'); await odakBekle(p, 'ekranPinDegistirMevcut');
     ok('11b düğme PIN-değiştir penceresini açar', await acikMi(p, 'ekranPinDegistir'));
     ok('11c başta mevcut PIN görünür, şifre alanı gizli', await gorunur(p, '#ekranPinDegistirMevcut') && !(await gorunur(p, '#ekranPinDegistirSifre')));
     const pd = await p.evaluate(() => { const e = document.getElementById('ekranPinDegistirMevcut'); const c = getComputedStyle(e); return { t: e.type, ac: e.getAttribute('autocomplete'), ts: c.webkitTextSecurity || c.textSecurity, sa: document.getElementById('ekranPinDegistirSifre').getAttribute('autocomplete') }; });
@@ -250,7 +253,7 @@ const sunucu = http.createServer((req, res) => {
     ok('11e mevcut PIN yolu: gövdede mevcut+pin+pin2, sifre YOK, csrf YOK', dg.mevcut === '1234' && dg.pin === '5678' && dg.pin2 === '5678' && !('sifre' in dg) && !('csrf' in dg), JSON.stringify(dg));
     ok('11f başarıda pencere kapanır', !(await acikMi(p, 'ekranPinDegistir')));
     // unuttum yolu
-    await p.click('#btnPinDegistir');
+    await p.click('#btnPinDegistir'); await odakBekle(p, 'ekranPinDegistirMevcut');
     ok('11g yeniden açılışta alanlar temiz', (await p.inputValue('#ekranPinDegistirMevcut')) === '' && (await p.inputValue('#ekranPinDegistirYeni')) === '');
     await p.fill('#ekranPinDegistirMevcut', '4321');
     await p.click('#ekranPinUnuttum');
@@ -260,7 +263,7 @@ const sunucu = http.createServer((req, res) => {
     await p.click('#ekranPinDegistirBtn'); await bekle(300);
     dg = S.govdeler[S.istekler.indexOf('degistir')] || {};
     ok('11i şifre yolu: gövdede yalnız sifre (mevcut YOK)', dg.sifre === 'hesapsifre' && !('mevcut' in dg) && dg.pin === '2468', JSON.stringify(dg));
-    await p.click('#btnPinDegistir'); await p.click('#ekranPinUnuttum'); await p.click('#ekranPinUnuttum');
+    await p.click('#btnPinDegistir'); await odakBekle(p, 'ekranPinDegistirMevcut'); await p.click('#ekranPinUnuttum'); await p.click('#ekranPinUnuttum');
     ok('11j "PIN ile doğrula" → mevcut PIN alanı geri gelir', await gorunur(p, '#ekranPinDegistirMevcut') && !(await gorunur(p, '#ekranPinDegistirSifre')));
     await p.fill('#ekranPinDegistirMevcut', '0000'); await p.fill('#ekranPinDegistirYeni', '2468'); await p.fill('#ekranPinDegistirYeni2', '2468');
     await p.click('#ekranPinDegistirBtn'); await bekle(250);

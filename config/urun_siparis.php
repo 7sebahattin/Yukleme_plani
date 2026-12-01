@@ -346,7 +346,7 @@ function usip_referanslar(PDO $pdo): array
     try {   // palet / kasa: ambalaj tipi kodu (stok ek şeması hazırsa)
         $pdo->query('SELECT ambalaj_tip_id FROM stok_kartlar LIMIT 0');
         $st = $pdo->prepare("SELECT k.ad FROM stok_kartlar k JOIN stok_tanimlar t ON t.id = k.ambalaj_tip_id AND t.tur = 'ambalaj_tip'
-                             WHERE k.aktif = 1 AND t.kod = ? ORDER BY k.ad LIMIT 5000");
+                             WHERE k.aktif = 1 AND t.kod = ? AND k.tip <> 'urun' ORDER BY k.ad LIMIT 5000");   // v614: ürün kartı ambalaj olamaz
         foreach (['palet', 'kasa'] as $kod) {
             $st->execute([$kod]);
             foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $ad) $ekle($kod, (string)$ad, 'stok');
