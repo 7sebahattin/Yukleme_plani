@@ -19,7 +19,9 @@ const env = Object.assign({}, process.env, {
 const html = execFileSync('php', [render], { env, encoding: 'utf8' });
 const dosya = path.join(os.tmpdir(), 'rb_smoke_' + process.pid + '.html');
 fs.writeFileSync(dosya, html);
-const php6ay = execFileSync('php', ['-r', "echo date('Y-m-d', strtotime(date('Y-m-d') . ' -6 months'));"], { encoding: 'utf8' }).trim();
+// Uygulama config/db.php'de Europe/Istanbul kullanır; beklenen tarih de AYNI saat diliminde hesaplanmalı
+// (aksi hâlde UTC 21:00–24:00 arası CI'de TR'de gün dönmüş olur → bir gün fark, test aralıklı düşer).
+const php6ay = execFileSync('php', ['-r', "date_default_timezone_set('Europe/Istanbul'); echo date('Y-m-d', strtotime(date('Y-m-d') . ' -6 months'));"], { encoding: 'utf8' }).trim();
 
 (async () => {
   const b = await chromium.launch();
