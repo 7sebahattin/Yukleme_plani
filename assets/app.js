@@ -3326,7 +3326,9 @@ function ekranAlti() {
         if (kilit && (kilit.open || kilit.hasAttribute('data-kilitli'))) return;
         p1.value = ''; p2.value = ''; hataGoster('');
         try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
-        setTimeout(function () { try { p1.focus(); } catch (e) {} }, 30);
+        // Gecikmeli ilk odak: kullanıcı (ya da şifre yöneticisi) bu arada penceredeki BAŞKA bir alana geçtiyse odak geri çekilmez —
+        // aksi hâlde hızlı yazımda rakamlar yanlış kutuya düşer (v614).
+        setTimeout(function () { try { var a = document.activeElement; if (!(a && a !== p1 && a.tagName === 'INPUT' && dlg.contains(a))) p1.focus(); } catch (e) {} }, 30);
     }
     ilkAcilis();
 })();
@@ -3368,7 +3370,7 @@ function ekranAlti() {
         if (kilit && kilit.open) return;
         sifirla();
         try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
-        setTimeout(function () { try { mevcut.focus(); } catch (e) {} }, 30);
+        setTimeout(function () { try { var a = document.activeElement; if (!(a && a !== mevcut && a.tagName === 'INPUT' && dlg.contains(a))) mevcut.focus(); } catch (e) {} }, 30);   // v614: başka alana geçildiyse odağı geri çekme
     }
     function kapat() { sifirla(); if (dlg.open) dlg.close(); }
 
