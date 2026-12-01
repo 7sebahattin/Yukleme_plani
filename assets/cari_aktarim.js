@@ -97,13 +97,13 @@
     var d = li.querySelector('.cak-durum');
     d.className = 'cak-durum cak-durum--' + sinif;
     d.textContent = '';
-    if (cari && cari.id) {
+    if (cari && cari.id && kok.getAttribute('data-kart-bag') === '1') {
       var a = document.createElement('a');
       a.href = 'cari_kartlari.php?id=' + encodeURIComponent(cari.id);
       a.textContent = metin + ' · ' + (cari.kod || '');
       d.appendChild(a);
     } else {
-      d.textContent = metin;
+      d.textContent = metin + (cari && cari.kod ? ' · ' + cari.kod : '');
     }
   }
 

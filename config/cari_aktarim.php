@@ -15,7 +15,7 @@
 //  - Eksik alan kalan kart `hizli=1` açılır (Cari Kartları'nda "eksikleri tamamlayın" renkli satır).
 //  - Audit: her kart cari_kart_kaydet'in kendi `create` kaydı (kişisel veri maskeli) + parti başına tek
 //    `import` özeti (yalnız sayılar; kimlik/ad YAZILMAZ).
-// Yetki KONTROL ETMEZ (uçların işi: cari_kaydet.php `hks_aktar` dalı + cari_aktarim.php sayfası).
+// Yetki: cari_aktarim_izin() / cari_aktarim_kapi() (yönetici + Roller `cari_aktarim.create`, varsayılan kapalı); çekirdek yazıcı KONTROL ETMEZ.
 // =========================================================
 declare(strict_types=1);
 
@@ -39,10 +39,27 @@ function cari_aktarim_hks_kv_tablo(): string
     return (defined('HKS_TABLO_ON') ? (string)HKS_TABLO_ON : 'hks_') . 'kv';
 }
 
-/** Kaynağı okuma izni: yönetici ya da Hal Bildirimi erişimi (havuz o ekranda zaten görünür). Uçlar cari_can('create') ile BİRLİKTE ister. */
-function cari_aktarim_hks_izin(): bool
+/**
+ * TEK kapı (sayfa + cari_kaydet `hks_aktar` + Tanımlar'daki giriş kutusu): yönetici ya da Roller'deki
+ * "Hal Bildirimi kişilerini Cari'ye aktar" kutusu (`cari_aktarim.create`). VARSAYILAN KAPALI: tohuma girmez,
+ * hiçbir eski izinden (cari/hks) türetilmez. Başka yerde can('cari_aktarim.create') SORMA.
+ */
+function cari_aktarim_izin(): bool
 {
-    return (function_exists('is_admin') && is_admin()) || (function_exists('can') && can('hks.access'));
+    return (function_exists('is_admin') && is_admin()) || (function_exists('can') && can('cari_aktarim.create'));
+}
+
+/** Kapı uygulayıcı: yetkisizse JSON'da 403 + JSON, sayfada forbidden. */
+function cari_aktarim_kapi(): void
+{
+    if (cari_aktarim_izin()) return;
+    if (function_exists('cari_json_mi') && cari_json_mi()) {
+        http_response_code(403);
+        if (!headers_sent()) header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'hata' => 'Bu işlem için yetkiniz yok.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    forbidden('Bu sayfa için yetkiniz yok (Roller › Hal Bildirimi kişilerini Cari\'ye aktar).');
 }
 
 /** Havuz tablosu var mı (ucuz yoklama; tablo yaratmaz — HKS paneli ilk açılışta kendisi kurar). */

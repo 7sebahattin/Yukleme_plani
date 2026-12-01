@@ -4,7 +4,7 @@
 //   Tek seferlik toplu aktarım ekranı: firmalar (VKN) ve müstahsiller (TC) listelenir, seçilir, "Aktar" ile cari kart açılır.
 //   Yazma cari_kaydet.php `islem=hks_aktar` (TEK yazma ucu) → config/cari_aktarim.php → cari_kart_kaydet.
 //   Zaten caride olan kimlik atlanır (iki kez çalıştırmak çift kart açmaz); HKS tablolarına hiçbir şey yazılmaz.
-// Kapı: muhasebe_sayfa_can('cari_kartlari') → cari_kapi('create') → cari_aktarim_hks_izin() (yönetici ya da hks.access).
+// Kapı: cari_aktarim_kapi() — yönetici + Roller › "Hal Bildirimi kişilerini Cari'ye aktar" (`cari_aktarim.create`; VARSAYILAN KAPALI).
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
@@ -13,9 +13,7 @@ require_once __DIR__ . '/config/cari_core.php';
 require_once __DIR__ . '/config/cari_aktarim.php';
 require_once __DIR__ . '/config/cari_ui.php';
 $auth_user = require_login();
-if (!muhasebe_sayfa_can('cari_kartlari')) { forbidden(); }
-cari_kapi('create');
-if (!cari_aktarim_hks_izin()) { forbidden('Hal Bildirimi kişi havuzunu okuma yetkiniz yok.'); }
+cari_aktarim_kapi();   // TEK kapı: yönetici + Roller `cari_aktarim.create` (varsayılan kapalı)
 cari_no_store();
 $pdo = db();
 cari_sayfa_kapisi($pdo);
@@ -31,10 +29,12 @@ $tipSecim = static function (string $ad, string $varsayilan) use ($tipler): stri
     foreach ($tipler as $kod => $etiket) $o .= '<option value="' . h($kod) . '"' . ($kod === $varsayilan ? ' selected' : '') . '>' . h($etiket) . '</option>';
     return '<select name="' . h($ad) . '" id="cak_' . h($ad) . '">' . $o . '</select>';
 };
-$durumMetin = static function (array $a): string {
+$kartGor = muhasebe_sayfa_can('cari_kartlari');
+$durumMetin = static function (array $a) use ($kartGor): string {
     if ($a['durum'] === 'mevcut') {
         $m = $a['mevcut'];
-        return '<a href="' . h('cari_kartlari.php?id=' . (int)$m['id']) . '">Zaten caride · ' . h($m['kod']) . '</a>';
+        $t = 'Zaten caride · ' . h($m['kod']);
+        return $kartGor ? '<a href="' . h('cari_kartlari.php?id=' . (int)$m['id']) . '">' . $t . '</a>' : $t;
     }
     return h($a['neden'] !== '' ? $a['neden'] : 'Aktarılabilir');
 };
@@ -44,8 +44,8 @@ cari_assets();
 echo '<link rel="stylesheet" href="assets/cari_aktarim.css?v=' . (int)@filemtime(__DIR__ . '/assets/cari_aktarim.css') . '">' . "\n";
 render_flash();
 ?>
-<div class="cari cak" id="cak" data-parti="<?= CARI_AKTARIM_PARTI ?>">
-  <?= cari_ust_menu('') ?>
+<div class="cari cak" id="cak" data-parti="<?= CARI_AKTARIM_PARTI ?>" data-kart-bag="<?= $kartGor ? '1' : '0' ?>">
+  <?= $kartGor ? cari_ust_menu('') : '' ?>
   <header class="cak-bas">
     <h1>Hal Bildirimi kişilerini Cari'ye aktar</h1>
     <p>Hal Bildirimi'ndeki alıcı/satıcı listesi (Kişi Havuzu). Firmalar (VKN) ve müstahsiller (TC) seçilip tek seferde cari kart olarak açılır.

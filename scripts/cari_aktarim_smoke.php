@@ -115,13 +115,30 @@ ok('her parti tek import özeti (2 başarılı çağrı)', count($imp) === 2 && 
 $tum = implode(' ', $pdo->query("SELECT COALESCE(new_values,'') || COALESCE(old_values,'') FROM audit_log WHERE module = 'cari'")->fetchAll(PDO::FETCH_COLUMN));
 ok('audit\'te TCKN / doğum tarihi / cep DEĞERİ yok', !str_contains($tum, $T1) && !str_contains($tum, '1970-05-06') && !str_contains($tum, '5320000001'));
 
-echo "\n=== 6. Statik: uç + sayfa ===\n";
+echo "\n=== 6. Yetki: yönetici + Roller kutusu, VARSAYILAN KAPALI ===\n";
+$GLOBALS['IS_ADMIN'] = true;  $GLOBALS['PERMS'] = [];
+ok('yönetici: açık', cari_aktarim_izin());
+$GLOBALS['IS_ADMIN'] = false;
+$GLOBALS['PERMS'] = ['muhasebe.cari_kartlari.read', 'muhasebe.cari.create', 'muhasebe.cari.edit', 'hks.access', 'hks.read', 'hks.create', 'hizli_kart.create', 'users.admin'];
+ok('cari + Hal Bildirimi + hızlı kart + users.admin izinleri AÇMAZ (türetme yok)', !cari_aktarim_izin());
+$GLOBALS['PERMS'] = ['cari_aktarim.create'];
+ok('yalnız Roller kutusu (cari_aktarim.create) açar', cari_aktarim_izin());
+$GLOBALS['IS_ADMIN'] = true; $GLOBALS['PERMS'] = [];
+$rpm = (string)file_get_contents($ROOT . '/config/role_permission_matrix.php');
+ok('Roller matrisinde satır + katalog etiketi var', str_contains($rpm, "\$row('cari_aktarim'") && str_contains($rpm, "'cari_aktarim.create'=>"));
+$seed = (string)file_get_contents($ROOT . '/config/helpers.php') . (string)file_get_contents($ROOT . '/config/auth.php');
+ok('kurulum tohumunda / auth türetmesinde cari_aktarim.create YOK', !str_contains($seed, 'cari_aktarim.create'));
+ok('rol genişletme fonksiyonları türetmez (satır tanımı + etiket dışında anahtar geçmez)', substr_count($rpm, 'cari_aktarim.create') === 2);
+$tan = (string)file_get_contents($ROOT . '/cari_tanimlari.php');
+ok('Tanımlar giriş kutusu aynı kapıdan (cari_aktarim_izin)', str_contains($tan, 'if (cari_aktarim_izin())'));
+
+echo "\n=== 7. Statik: uç + sayfa ===\n";
 $kd = (string)file_get_contents($ROOT . '/cari_kaydet.php');
 $dal = preg_match("/case 'hks_aktar':(.*?)(?=default:)/s", $kd, $m) ? $m[1] : '';
-ok('cari_kaydet hks_aktar: cari_kapi(\'create\') + cari_aktarim_hks_izin() + çekirdek çağrısı', str_contains($dal, "cari_kapi('create')") && str_contains($dal, 'cari_aktarim_hks_izin()') && str_contains($dal, 'cari_aktarim_hks_isle('));
+ok('cari_kaydet hks_aktar: ilk ifade cari_aktarim_kapi() + çekirdek çağrısı; cari_kapi YOK', (bool)preg_match('/^\s*\/\/[^\n]*\n\s*cari_aktarim_kapi\(\);|^\s*cari_aktarim_kapi\(\);/', $dal) && str_contains($dal, 'cari_aktarim_hks_isle(') && !str_contains($dal, 'cari_kapi('));
 $sy = (string)file_get_contents($ROOT . '/cari_aktarim.php');
 ok('sayfa: GET-only ($_POST yok, SQL yazma yok, csrf_check yok)', !str_contains($sy, '$_POST') && !preg_match('/\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b/i', $sy) && !str_contains($sy, 'csrf_check('));
-ok('sayfa: kapı sırası muhasebe_sayfa_can → cari_kapi(create) → hks izni', strpos($sy, 'muhasebe_sayfa_can(') < strpos($sy, "cari_kapi('create')") && strpos($sy, "cari_kapi('create')") < strpos($sy, 'cari_aktarim_hks_izin()'));
+ok('sayfa: kapı cari_aktarim_kapi() require_login\'den hemen sonra, DB/şema kapısından ÖNCE', ($pk = strpos($sy, 'cari_aktarim_kapi();')) !== false && $pk > strpos($sy, 'require_login()') && $pk < strpos($sy, 'cari_sayfa_kapisi('));
 ok('sayfa: satır girdileri ad (name) TAŞIMAZ (max_input_vars); seçim JSON tek alanda', !preg_match('/class="cak-(unvan|tur|kutu)"[^>]*name=/', $sy) && str_contains($sy, 'name="secim"'));
 $ck = (string)file_get_contents($ROOT . '/config/cari_aktarim.php');
 ok('çekirdek: hks_ tablolarına yazma YOK; kart yalnız cari_kart_kaydet ile', !preg_match('/\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|REPLACE\s+INTO)\s+[\'"]?\s*\.?\s*(cari_aktarim_hks|hks_)/i', $ck) && !preg_match('/INSERT\s+INTO\s+cari_kartlar/i', $ck) && str_contains($ck, 'cari_kart_kaydet('));

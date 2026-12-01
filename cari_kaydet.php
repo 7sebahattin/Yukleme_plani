@@ -93,8 +93,7 @@ try {
             cari_cevap($s, $geri, 'Tanım silindi', $json);
 
         case 'hks_aktar':   // cari_aktarim.php: Hal Bildirimi kişi havuzu → cari kart (yazma yalnız cari_kart_kaydet üzerinden)
-            cari_kapi('create');
-            if (!cari_aktarim_hks_izin()) cari_cevap(['ok' => false, 'hata' => 'Hal Bildirimi kişi havuzunu okuma yetkiniz yok.'], 'cari_aktarim.php', '', $json);
+            cari_aktarim_kapi();   // yönetici + Roller `cari_aktarim.create` (varsayılan kapalı; cari/hks izinlerinden türemez)
             $secim = json_decode((string)($P['secim'] ?? ''), true);
             $s = cari_aktarim_hks_isle($pdo, is_array($secim) ? array_values($secim) : [], ['firma' => (string)($P['tip_firma'] ?? ''), 'mustahsil' => (string)($P['tip_mustahsil'] ?? '')], $uid);
             $s['uyari'] = !empty($s['ok']) ? ($s['eklenen'] . ' cari açıldı · ' . $s['atlanan'] . ' zaten caride · ' . $s['hatali'] . ' hatalı') : null;
