@@ -65,6 +65,21 @@ function pf_ambalaj_coz(PDO $pdo, string $kod, ?array $eski = null): array
     return ['dokun' => true, 'id' => $kart['id']];
 }
 
+/**
+ * v613 (sahip kararı): ürün = stok kartı (aktif, tip urun) — listeden seçim ZORUNLU; kayda kartın adı (kanonik yazım) yazılır.
+ * POST `urun` (ad) + `urun_stok_id` (varsa). Düzelt'te ürün değişmediyse ($eski) eski metin aynen kabul edilir (eski satırlar).
+ */
+function pf_urun_coz(PDO $pdo, ?string $eski = null): string
+{
+    $ad = pf_input_text('urun', 150);
+    if ($ad === '') throw new RuntimeException('Ürün zorunludur.');
+    if ($eski !== null && palet_fisleri_fold($eski) === palet_fisleri_fold($ad) && (int)($_POST['urun_stok_id'] ?? 0) <= 0) return $eski;
+    if (!stok_hazir($pdo)) throw new RuntimeException('Ürün listesi stok kartlarından gelir; Stok şeması kurulu değil (yönetici: migrate.php › Stok kartı).');
+    $kart = palet_fisleri_urun_kart($pdo, (int)($_POST['urun_stok_id'] ?? 0), $ad);
+    if ($kart === null) throw new RuntimeException('Ürün: “' . $ad . '” stok kartlarında tanımlı (aktif, tipi Ürün) değil. Listeden seçin ya da “⚡ Hızlı ekle” ile stok kartı açın.');
+    return mb_substr($kart['name'], 0, 150, 'UTF-8');
+}
+
 /** Müstahsil (cari kartı) doğrula: [id, ünvan] ya da [null, null]. */
 function pf_mustahsil_coz(PDO $pdo): array
 {
@@ -212,9 +227,9 @@ function pf_save_fields(int $id): void {
     $palet = ['dokun' => false, 'id' => null]; $kasa = ['dokun' => false, 'id' => null];
     if ($tam) {
         global $has_mustahsil;
-        $urun = pf_input_text('urun', 150);
         $tarih = pf_input_text('tarih', 10);
-        if ($urun === '' || !pf_valid_date($tarih)) throw new RuntimeException('Ürün ve geçerli tarih zorunludur.');
+        if (!pf_valid_date($tarih)) throw new RuntimeException('Ürün ve geçerli tarih zorunludur.');
+        $urun = pf_urun_coz($pdo, (string)$old['urun']);   // v613: stok kartı (tip urun); değişmeyen eski metin korunur
         // v612: palet / kasa = stok kartı (yeni kolonlar); eski palet_tipi_id / kasa_cinsi_id DEĞİŞMEZ.
         $palet = pf_ambalaj_coz($pdo, 'palet', $old);
         $kasa = pf_ambalaj_coz($pdo, 'kasa', $old);
@@ -269,6 +284,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
             $aciklama2 = pf_input_text('aciklama2', 2000);
             [$must_id, $must_ad] = pf_mustahsil_coz($pdo);
             if ($firma === '' || $urun === '' || !pf_valid_date($tarih)) throw new RuntimeException('Müşteri, ürün ve geçerli tarih zorunludur.');
+            $urun = pf_urun_coz($pdo);   // v613: ürün = stok kartı (tip urun), listeden seçim zorunlu
             // v612: palet / kasa = stok kartı (palet_stok_id / kasa_stok_id). Eski palet_tipi_id / kasa_cinsi_id YAZILMAZ (NULL kalır).
             $palet = pf_ambalaj_coz($pdo, 'palet');
             $kasa = pf_ambalaj_coz($pdo, 'kasa');

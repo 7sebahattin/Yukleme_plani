@@ -7,6 +7,7 @@
 // Include-only: yalnız fonksiyon/sabit bildirir.
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/muhasebe_roller.php';   // v613: op_tanim_yaz_can → muhasebe_sayfa_islem_can (Roller, varsayılan kapalı; yan etkisiz)
 
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
@@ -171,10 +172,20 @@ function op_tanim_sil(PDO $pdo, int $id, int $uid): array
     return ['ok' => true, 'hata' => null, 'id' => $id];
 }
 
-/** Yazma kapısı: yönetici (sayfa okuma kapısı muhasebe_sayfa_can('ihracat_tanimlari'); Roller'de yalnız "görüntüle" anahtarı vardır). */
-function op_tanim_yaz_can(): bool
+/**
+ * Yazma kapısı (v613): yönetici her zaman; diğer roller Roller › Operasyon Tanımları satırındaki kendi anahtarlarıyla
+ * (`muhasebe.ihracat_tanimlari.create|edit|delete`, varsayılan KAPALI, tohum/türetme yok) + sayfa okuma izni.
+ * $eylem: create (yeni tanım) · edit (ad/sıra düzeltme, aktif/pasif) · delete (silme) · '' = herhangi biri (yazma arayüzü çizilsin mi).
+ */
+function op_tanim_yaz_can(string $eylem = ''): bool
 {
-    return function_exists('is_admin') && is_admin();
+    if (function_exists('is_admin') && is_admin()) return true;
+    if (!function_exists('muhasebe_sayfa_islem_can')) return false;
+    if ($eylem === '') {
+        foreach (['create', 'edit', 'delete'] as $e) if (muhasebe_sayfa_islem_can('ihracat_tanimlari', $e)) return true;
+        return false;
+    }
+    return in_array($eylem, ['create', 'edit', 'delete'], true) && muhasebe_sayfa_islem_can('ihracat_tanimlari', $eylem);
 }
 
 /** Yazma ucunun kabul ettiği dönüş adresi (yalnız bu sayfa). */
