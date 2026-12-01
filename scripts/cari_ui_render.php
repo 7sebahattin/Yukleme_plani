@@ -4,7 +4,7 @@
 // (geçici dosya SQLite + uydurma örnek veri; canlı DB'ye HİÇ dokunmaz; stub auth = admin).
 //
 // Kullanım:  php scripts/cari_ui_render.php <sayfa> [parametre=deger ...] > _test_cari_<sayfa>.html
-//   sayfa: kartlar | fisler | dekontlar | tanimlar | ekstre     (ekstre = yazdır görünümü; xlsx/csv için bicim=xlsx|csv verilirse ham çıktı)
+//   sayfa: kartlar | fisler | dekontlar | tanimlar | ekstre | aktarim     (aktarim = HKS kişi havuzu → cari; ekstre = yazdır görünümü; xlsx/csv için bicim=xlsx|csv verilirse ham çıktı)
 //   Örnekler:
 //     php scripts/cari_ui_render.php kartlar id=1 > _test_cari_kartlar.html           (seçili kart + ekstre; mobilde detay görünür)
 //     php scripts/cari_ui_render.php kartlar > _test_cari_kartlar_liste.html          (seçimsiz: sol liste + "Soldan bir cari seçin")
@@ -29,13 +29,14 @@ foreach ($args as $a) {
     if (str_contains($a, '=')) { [$k, $v] = explode('=', $a, 2); $get[$k] = $v; continue; }
     if ($sayfa === '') $sayfa = $a;
 }
-$dosyalar = ['kartlar' => 'cari_kartlari.php', 'fisler' => 'cari_fisler.php', 'dekontlar' => 'cari_dekontlar.php', 'tanimlar' => 'cari_tanimlari.php', 'tanimlari' => 'cari_tanimlari.php', 'ekstre' => 'cari_ekstre.php'];
+$dosyalar = ['kartlar' => 'cari_kartlari.php', 'fisler' => 'cari_fisler.php', 'dekontlar' => 'cari_dekontlar.php', 'tanimlar' => 'cari_tanimlari.php', 'tanimlari' => 'cari_tanimlari.php', 'ekstre' => 'cari_ekstre.php', 'aktarim' => 'cari_aktarim.php'];
 if (!isset($dosyalar[$sayfa])) { fwrite(STDERR, "Kullanım: php scripts/cari_ui_render.php <kartlar|fisler|dekontlar|tanimlar|ekstre> [parametre=deger ...] [--sema|--bos|--yonetici-degil]\n"); exit(2); }
 
 $db = db();
 if (!isset($bayrak['sema'])) {
     cari_t_sema_kur($db);
     if (!isset($bayrak['bos'])) cari_t_ornek_veri($db);
+    if ($sayfa === 'aktarim' && !isset($bayrak['bos'])) cari_t_hks_havuzu($db);   // Hal Bildirimi kişi havuzu (sentetik)
 }
 $r = cari_t_istek(['dosya' => $dosyalar[$sayfa], 'get' => $get, 'admin' => !isset($bayrak['yonetici-degil']),
     'server' => isset($get['parca']) ? ['HTTP_X_REQUESTED_WITH' => 'fetch'] : []]);
