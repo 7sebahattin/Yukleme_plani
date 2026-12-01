@@ -484,6 +484,8 @@ html[data-theme="dark"] #pfDialog.pf-win .pf-kg.pf-kg-net input[name="net_kg"] {
 #pfDialog.pf-win .pf-cb-list li.pf-cb-aktif { background: var(--primary-soft); color: var(--primary); }
 #pfDialog.pf-win .pf-cb-list li.pf-cb-son-bitis { border-bottom: 1px dashed var(--border); margin-bottom: 3px; padding-bottom: 8px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 #pfDialog.pf-win .pf-cb-list li.pf-cb-ekle { color: var(--mk-accent, #12824a); font-weight: 800; border-top: 1px dashed var(--border); margin-top: 2px; }
+/* v613: liste boş bilgi satırı (seçilemez) */
+#pfDialog.pf-win .pf-cb-list li.pf-cb-bos, .pf-cb-list li.pf-cb-bos { cursor: default; font-weight: 500; font-size: .92rem; color: var(--muted, #667085); background: none; white-space: normal; line-height: 1.35; }
 html[data-theme="dark"] #pfDialog.pf-win .pf-cb-list li:hover,
 html[data-theme="dark"] #pfDialog.pf-win .pf-cb-list li.pf-cb-aktif { background: #1c2a40; color: #8ab8ff; }
 #pfDialog.pf-win .pf-birim { position: static; height: auto; margin-top: 2px; font-size: .74rem; color: var(--mk-accent, #12824a); font-weight: 700; background: none; padding: 0; }

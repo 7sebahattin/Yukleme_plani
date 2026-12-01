@@ -1,7 +1,7 @@
 <?php
 // =========================================================
 // operasyon_tanim_kaydet.php — Operasyon Tanımları: TÜM yazmaların TEK ucu (yalnız POST; GET → 405). stok_kaydet.php aynası.
-// Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → yazma kapısı (op_tanim_yaz_can) → yalnız config/operasyon_tanim.php fonksiyonu.
+// Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → yazma kapısı (op_tanim_yaz_can(eylem), v613 Roller anahtarları) → yalnız config/operasyon_tanim.php fonksiyonu.
 // İşlemler (`islem`): tanim_kaydet (id yoksa ekle, varsa düzenle) · tanim_durum · tanim_sil. Her yazma çekirdekte audit_log_event'li.
 // Yanıt: fetch (X-Requested-With: fetch ya da ajax=1) → JSON {ok, id, hata, alanlar, yonlendir}; klasik form → set_flash + 303 `geri`'ye (yalnız ihracat_tanimlari.php).
 // =========================================================
@@ -39,7 +39,15 @@ function op_tanim_cevap(array $s, string $geri, string $okMesaj, bool $json): ne
 }
 
 $geri = op_tanim_geri_guvenli($_POST['geri'] ?? '');
-if (!op_tanim_yaz_can()) {
+// v613: işlem başına Roller anahtarı — tanim_kaydet (id yok) = create, (id var) / tanim_durum = edit, tanim_sil = delete.
+$op_islem = (string)($_POST['islem'] ?? '');
+$op_eylem = match ($op_islem) {
+    'tanim_kaydet' => (int)($_POST['id'] ?? 0) > 0 ? 'edit' : 'create',
+    'tanim_durum'  => 'edit',
+    'tanim_sil'    => 'delete',
+    default        => 'create',
+};
+if (!op_tanim_yaz_can($op_eylem)) {
     if ($json) { http_response_code(403); echo json_encode(['ok' => false, 'hata' => 'Bu işlem için yetkiniz yok.'], JSON_UNESCAPED_UNICODE); exit; }
     forbidden('Bu işlem için yetkiniz yok.');
 }

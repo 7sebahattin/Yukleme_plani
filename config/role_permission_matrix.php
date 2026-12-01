@@ -86,9 +86,14 @@ function role_permission_matrix(): array {
         $children = [];
         foreach ($g['sayfalar'] as $slug => $title) {
             $acts = ['read' => $a("muhasebe.$slug.read")];
-            if ($slug === 'palet_fisleri') $acts += ['create' => $a('muhasebe.palet_fisleri.create'), 'edit' => $a('muhasebe.palet_fisleri.edit'), 'delete' => $a('muhasebe.palet_fisleri.delete')];
+            if (isset(muhasebe_sayfa_islemli()[$slug])) $acts += ['create' => $a("muhasebe.$slug.create"), 'edit' => $a("muhasebe.$slug.edit"), 'delete' => $a("muhasebe.$slug.delete")];
             $route = $slug . '.php';
-            $children[] = $row($slug, $title, $route, $acts, [], $slug === 'palet_fisleri' ? 'Ekle = yeni ve çoğaltılan fiş; Düzenle = düzeltme; Sil = fiş silme. Kilitli kayıt için ayrıca “Kilit aç” gerekir.' : '');
+            $not = match ($slug) {
+                'palet_fisleri' => 'Ekle = yeni ve çoğaltılan fiş; Düzenle = düzeltme; Sil = fiş silme. Kilitli kayıt için ayrıca “Kilit aç” gerekir.',
+                'ihracat_tanimlari' => 'Ekle = yeni tanım; Düzenle = ad/sıra düzeltme ve aktif/pasif; Sil = tanım silme. Varsayılan kapalı (yalnız yönetici).',
+                default => '',
+            };
+            $children[] = $row($slug, $title, $route, $acts, [], $not);
         }
         $groupActs = $islemli ? ['create' => $a("muhasebe.$key.create"), 'edit' => $a("muhasebe.$key.edit"), 'delete' => $a("muhasebe.$key.delete")] : [];
         $label = $key === 'raporlar_grup' ? $g['etiket'] . ' (menü)' : $g['etiket'];

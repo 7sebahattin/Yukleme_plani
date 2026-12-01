@@ -11,6 +11,7 @@ declare(strict_types=1);
  *  - Sayfa: `muhasebe.<sayfa_slug>.read` (slug = dosya adı, .php'siz).
  *  - İşlem (çalışan modüller cari/kasa/cek_senet/stok/fatura): `muhasebe.<grup>.create|edit|delete`.
  *  - palet_fisleri: kendi `muhasebe.palet_fisleri.create|edit|delete`.
+ *  - ihracat_tanimlari (Operasyon Tanımları, v613): kendi `muhasebe.ihracat_tanimlari.create|edit|delete` (varsayılan kapalı).
  *  - Yer tutucu / yönlendirme sayfaları yalnız `read` alır.
  * KAPSAM DIŞI (hep is_admin): Şube/Depo Tanımları (v566: Admin Konsolu grubu kalktı), audit, backup, attendance_fis.
  */
@@ -108,12 +109,20 @@ function muhasebe_modul_can(string $grup, string $eylem): bool {
     }
 }
 
-/** palet_fisleri: read (sayfa) · create · edit · delete — kendi anahtarları. */
-function muhasebe_palet_can(string $eylem): bool {
-    if (!in_array($eylem, ['read', 'create', 'edit', 'delete'], true)) return false;
+/** Kendi işlem anahtarı (create/edit/delete) taşıyan tekil sayfalar → Roller/katalog etiketi. v613: Operasyon Tanımları eklendi. */
+function muhasebe_sayfa_islemli(): array { return ['palet_fisleri' => 'Palet Fişleri', 'ihracat_tanimlari' => 'Operasyon Tanımları']; }
+
+/** Tekil sayfa işlemi: read (sayfa) · create · edit · delete — kendi anahtarları; işlem için sayfa okuma izni de gerekir. */
+function muhasebe_sayfa_islem_can(string $slug, string $eylem): bool {
+    if (!isset(muhasebe_sayfa_islemli()[$slug]) || !in_array($eylem, ['read', 'create', 'edit', 'delete'], true)) return false;
     if (function_exists('is_admin') && is_admin()) return true;
     if (!function_exists('can')) return false;
-    return can('muhasebe.palet_fisleri.read') && ($eylem === 'read' || can('muhasebe.palet_fisleri.' . $eylem));
+    return can('muhasebe.' . $slug . '.read') && ($eylem === 'read' || can('muhasebe.' . $slug . '.' . $eylem));
+}
+
+/** palet_fisleri: read (sayfa) · create · edit · delete — kendi anahtarları. */
+function muhasebe_palet_can(string $eylem): bool {
+    return muhasebe_sayfa_islem_can('palet_fisleri', $eylem);
 }
 
 function muhasebe_rol_islem_etiketleri(): array { return ['create' => 'ekle', 'edit' => 'düzenle', 'delete' => 'sil']; }
@@ -126,6 +135,6 @@ function muhasebe_rol_katalog(): array {
         foreach ($g['sayfalar'] as $slug => $baslik) $out['muhasebe.' . $slug . '.read'] = $baslik . ' sayfasını görüntüle';
         if (in_array($grup, muhasebe_rol_islemli_gruplar(), true)) foreach ($islem as $e => $ad) $out['muhasebe.' . $grup . '.' . $e] = $g['etiket'] . ' · ' . $ad;
     }
-    foreach ($islem as $e => $ad) $out['muhasebe.palet_fisleri.' . $e] = 'Palet Fişleri · ' . $ad;
+    foreach (muhasebe_sayfa_islemli() as $slug => $baslik) foreach ($islem as $e => $ad) $out['muhasebe.' . $slug . '.' . $e] = $baslik . ' · ' . $ad;
     return $out;
 }

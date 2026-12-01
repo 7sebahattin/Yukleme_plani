@@ -2,7 +2,7 @@
 // =========================================================
 // config/operasyon_tanim_ui.php — Operasyon Tanımları ekranı (include-only; yalnız fonksiyon bildirir; sorgu yok, yazma yok)
 // Görünüm Stok Tanımları ile AYNI: assets/stok.css (kök `.stok`, `st-*` sınıfları) + assets/stok.js (data-st-ajax, sekme, satır içi düzenleme).
-// Yazma düğmeleri yalnız op_tanim_yaz_can() için basılır; yazma ucu operasyon_tanim_kaydet.php.
+// Yazma düğmeleri işlem başına op_tanim_yaz_can(create|edit|delete) için basılır (v613); yazma ucu operasyon_tanim_kaydet.php.
 // =========================================================
 declare(strict_types=1);
 
@@ -34,8 +34,10 @@ function op_tanim_sema_uyari(): string
     return $h . '</div></div></div>';
 }
 
-function op_tanim_panel(PDO $pdo, string $tur, string $panelId, string $tabId, bool $gizli, bool $yaz): string
+function op_tanim_panel(PDO $pdo, string $tur, string $panelId, string $tabId, bool $gizli, array $yaz): string
 {
+    // v613: $yaz = ['create'=>bool,'edit'=>bool,'delete'=>bool] (Roller › Operasyon Tanımları)
+    $yE = !empty($yaz['create']); $yD = !empty($yaz['edit']); $yS = !empty($yaz['delete']);
     $liste = op_tanim_listesi($pdo, $tur, false);
     $csrf = h(csrf_token());
     $geri = 'ihracat_tanimlari.php?sekme=' . $tur;
@@ -44,32 +46,38 @@ function op_tanim_panel(PDO $pdo, string $tur, string $panelId, string $tabId, b
     $oneri = $max + 10;
     $h = '<section class="st-tanim-govde" id="' . $panelId . '" role="tabpanel" aria-labelledby="' . $tabId . '"' . ($gizli ? ' hidden' : '') . '><h2>' . h($ad) . '</h2>'
         . '<p>Operasyon formlarında öneri listesi olarak kullanılır; seçilen ad kayda metin olarak kopyalanır. Pasif tanım listede görünmez, silmek kayıtları etkilemez.</p>';
-    if ($yaz) {
+    if ($yE) {
         $h .= '<form class="st-tanim-ekle" method="post" action="operasyon_tanim_kaydet.php" data-st-ajax data-ok="Tanım eklendi" novalidate><input type="hidden" name="csrf" value="' . $csrf . '">'
             . '<input type="hidden" name="islem" value="tanim_kaydet"><input type="hidden" name="tur" value="' . h($tur) . '"><input type="hidden" name="geri" value="' . h($geri) . '">'
             . '<label class="pm-label"><span>Yeni ' . h(mb_strtolower($ad)) . '</span><input type="text" name="ad" maxlength="150" autocomplete="off" required></label>'
             . '<label class="pm-label st-tanim-sira"><span>Sıra</span><input type="number" name="sira" value="' . $oneri . '" min="0" max="99999" inputmode="numeric"></label>'
             . '<button type="submit" class="btn btn-primary">+ Ekle</button></form>';
     }
-    if (!$liste) return $h . '<div class="st-bos"><h3>Henüz tanım yok</h3><p>' . ($yaz ? 'Yukarıdan ilk kaydı ekleyin.' : 'Yönetici ilk kaydı ekleyebilir.') . '</p></div></section>';
+    if (!$liste) return $h . '<div class="st-bos"><h3>Henüz tanım yok</h3><p>' . ($yE ? 'Yukarıdan ilk kaydı ekleyin.' : 'Yetkili kullanıcı ilk kaydı ekleyebilir.') . '</p></div></section>';
     $h .= '<ul class="st-tanim-liste">';
     foreach ($liste as $t) {
         $id = (int)$t['id']; $aktif = (int)$t['aktif'] === 1;
         $h .= '<li class="st-tanim-satir' . ($aktif ? '' : ' st-tanim-satir--pasif') . '" data-id="' . $id . '"><div class="st-tanim-isim">' . h($t['ad']) . '<small>Sıra ' . (int)$t['sira'] . '</small></div><div class="st-tanim-eylem">';
-        if ($yaz) {
-            $h .= '<form method="post" action="operasyon_tanim_kaydet.php" data-st-ajax data-ok="Tanım güncellendi" class="st-icerik"><input type="hidden" name="csrf" value="' . $csrf . '"><input type="hidden" name="islem" value="tanim_durum">'
-                . '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="geri" value="' . h($geri) . '">'
-                . '<label class="st-aktif"><input type="checkbox" role="switch" data-id="' . $id . '" name="aktif" value="1"' . ($aktif ? ' checked' : '') . ' aria-label="' . h($t['ad']) . ' aktif"><span>Aktif</span></label>'
-                . '<noscript><button type="submit" class="btn btn-sm">Uygula</button></noscript></form>'
-                . '<button type="button" class="btn btn-sm" data-tanim-duzen aria-label="' . h($t['ad']) . ' düzenle">Düzenle</button>'
-                . '<form method="post" action="operasyon_tanim_kaydet.php" data-st-ajax data-ok="Tanım silindi" data-onay="Bu tanım silinecek. Emin misiniz?" class="st-icerik"><input type="hidden" name="csrf" value="' . $csrf . '"><input type="hidden" name="islem" value="tanim_sil">'
-                . '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="geri" value="' . h($geri) . '">'
-                . '<button type="submit" class="btn btn-sm st-tehlike" aria-label="' . h($t['ad']) . ' sil">Sil</button></form>';
+        if ($yD || $yS) {
+            if ($yD) {
+                $h .= '<form method="post" action="operasyon_tanim_kaydet.php" data-st-ajax data-ok="Tanım güncellendi" class="st-icerik"><input type="hidden" name="csrf" value="' . $csrf . '"><input type="hidden" name="islem" value="tanim_durum">'
+                    . '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="geri" value="' . h($geri) . '">'
+                    . '<label class="st-aktif"><input type="checkbox" role="switch" data-id="' . $id . '" name="aktif" value="1"' . ($aktif ? ' checked' : '') . ' aria-label="' . h($t['ad']) . ' aktif"><span>Aktif</span></label>'
+                    . '<noscript><button type="submit" class="btn btn-sm">Uygula</button></noscript></form>'
+                    . '<button type="button" class="btn btn-sm" data-tanim-duzen aria-label="' . h($t['ad']) . ' düzenle">Düzenle</button>';
+            } else {
+                $h .= '<span class="st-rozet ' . ($aktif ? 'st-rozet--aktif' : 'st-rozet--pasif') . '">' . ($aktif ? 'Aktif' : 'Pasif') . '</span>';
+            }
+            if ($yS) {
+                $h .= '<form method="post" action="operasyon_tanim_kaydet.php" data-st-ajax data-ok="Tanım silindi" data-onay="Bu tanım silinecek. Emin misiniz?" class="st-icerik"><input type="hidden" name="csrf" value="' . $csrf . '"><input type="hidden" name="islem" value="tanim_sil">'
+                    . '<input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="geri" value="' . h($geri) . '">'
+                    . '<button type="submit" class="btn btn-sm st-tehlike" aria-label="' . h($t['ad']) . ' sil">Sil</button></form>';
+            }
         } else {
             $h .= '<span class="st-rozet ' . ($aktif ? 'st-rozet--aktif' : 'st-rozet--pasif') . '">' . ($aktif ? 'Aktif' : 'Pasif') . '</span>';
         }
         $h .= '</div></li>';
-        if ($yaz) {
+        if ($yD) {
             $h .= '<li class="st-tanim-satir st-tanim-satir--duzen" hidden><form method="post" action="operasyon_tanim_kaydet.php" data-st-ajax data-ok="Tanım güncellendi" class="st-tanim-duzen-form" novalidate>'
                 . '<input type="hidden" name="csrf" value="' . $csrf . '"><input type="hidden" name="islem" value="tanim_kaydet"><input type="hidden" name="tur" value="' . h($tur) . '"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="geri" value="' . h($geri) . '">'
                 . '<label class="pm-label"><span>Ad</span><input type="text" name="ad" value="' . h($t['ad']) . '" maxlength="150" required></label>'
@@ -84,7 +92,7 @@ function op_tanim_panel(PDO $pdo, string $tur, string $panelId, string $tabId, b
 function op_tanim_govde(PDO $pdo): string
 {
     if (!op_tanim_hazir($pdo)) return op_tanim_sema_uyari();
-    $yaz = op_tanim_yaz_can();
+    $yaz = ['create' => op_tanim_yaz_can('create'), 'edit' => op_tanim_yaz_can('edit'), 'delete' => op_tanim_yaz_can('delete')];
     $sekme = (string)($_GET['sekme'] ?? 'bolge');
     if (!isset(op_tanim_turleri()[$sekme])) $sekme = 'bolge';
     $nav = ''; $paneller = '';

@@ -199,6 +199,38 @@ function palet_fisleri_urun_listesi(PDO $pdo): array
     }
 }
 
+/** TR harf-duyarsız karşılaştırma anahtarı (İ/I/ı → i, Ş → s …). */
+function palet_fisleri_fold(string $s): string
+{
+    static $map = ['İ'=>'i','I'=>'i','Ş'=>'s','Ğ'=>'g','Ü'=>'u','Ö'=>'o','Ç'=>'c','ı'=>'i','ş'=>'s','ğ'=>'g','ü'=>'u','ö'=>'o','ç'=>'c'];
+    return mb_strtolower(trim(preg_replace('/\s+/u', ' ', strtr($s, $map)) ?? ''), 'UTF-8');
+}
+
+/**
+ * v613 (sahip kararı): ürün LİSTEDEN seçilir — aktif stok kartı, tip urun. $id > 0 ise id ile, değilse ada göre (TR harf-duyarsız tam eşleşme).
+ * Kart adı (kanonik yazım) döner; bulunamazsa null. Stok şeması yoksa null.
+ * @return array{id:int,name:string}|null
+ */
+function palet_fisleri_urun_kart(PDO $pdo, int $id, string $ad): ?array
+{
+    if (!function_exists('stok_hazir')) return null;
+    try {
+        if (!stok_hazir($pdo)) return null;
+        if ($id > 0) {
+            $st = $pdo->prepare("SELECT id, ad FROM stok_kartlar WHERE id = ? AND aktif = 1 AND tip = 'urun'");
+            $st->execute([$id]);
+            $r = $st->fetch(PDO::FETCH_ASSOC);
+            return $r ? ['id' => (int)$r['id'], 'name' => (string)$r['ad']] : null;
+        }
+    } catch (Throwable $e) {
+        return null;
+    }
+    $k = palet_fisleri_fold($ad);
+    if ($k === '') return null;
+    foreach (palet_fisleri_urun_listesi($pdo) as $u) if (palet_fisleri_fold($u['name']) === $k) return $u;
+    return null;
+}
+
 /** Müşteri süzgeci: [SQL parçası, parametreler] — cari ek şema hazırsa tip musteri/ikisi, değilse tüm aktif cari. */
 function palet_fisleri_musteri_kosul(PDO $pdo): array
 {

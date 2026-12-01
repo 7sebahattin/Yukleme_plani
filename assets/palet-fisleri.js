@@ -284,6 +284,12 @@
     const saveBtn = document.getElementById('pfSave');
     const uyari = document.getElementById('pfUyari');
     const netBox = document.getElementById('pfNet');
+    // v613: liste boşken açılır kutuda gösterilen bilgi (ürün / palet / kasa = stok kartları)
+    const BOS_NOT = {
+        urun: 'Stok kartlarında tipi “Ürün” olan aktif kart yok.',
+        palet: 'Stok kartlarında ambalaj tipi “Palet” olan aktif kart yok.',
+        kasa: 'Stok kartlarında ambalaj tipi “Kasa” olan aktif kart yok.',
+    };
     const alanSirasi = ['tarih', 'parti_no', 'firma', 'mustahsil', 'palet', 'kasa', 'urun', 'kasa_adeti', 'brut_kg', 'aciklama1', 'aciklama2'];
     let nextBelge = window.PALET_FISLERI?.sonrakiBelge || 1;
 
@@ -335,6 +341,7 @@
                 if (it.sonBitis) cls.push('pf-cb-son-bitis');
                 if (i === active) cls.push('pf-cb-aktif');
                 li.className = cls.join(' ');
+                if (it.type === 'bos') { cls.length = 0; cls.push('pf-cb-bos'); li.className = cls.join(' '); li.setAttribute('aria-disabled', 'true'); li.textContent = it.ad; li.addEventListener('pointerdown', e => e.preventDefault()); box.appendChild(li); return; }
                 li.textContent = it.type === 'ekle' ? `+ “${it.ad}” ekle` : it.type === 'hizli' ? `⚡ Hızlı ekle: ${it.ad}` : it.x.name;
                 li.addEventListener('pointerdown', e => { e.preventDefault(); choose(it); });
                 box.appendChild(li);
@@ -356,6 +363,8 @@
                 if (lastRecentIdx >= 0 && lastRecentIdx < items.length - 1) {
                     items[lastRecentIdx].sonBitis = true;
                 }
+                // v613: liste stok kartlarından gelir — boşsa nedenini söyle (seçilemez bilgi satırı)
+                if (!all.length && BOS_NOT[kind]) items.push({ type: 'bos', ad: BOS_NOT[kind] + (hizliVar(kind) ? ' Adı yazıp “⚡ Hızlı ekle” ile açabilirsiniz.' : '') });
                 active = -1;
             } else {
                 const skor = x => { const n = fold(x.name); return n === q ? 0 : n.startsWith(q) ? 1 : 2; };
@@ -395,6 +404,7 @@
             daraOtomatik();
         }
         async function choose(it) {
+            if (it.type === 'bos') return false;
             if (it.type === 'var') { secimUygula(it.x); close(); return true; }
             if (it.type === 'hizli') { hizliAc(it); return false; }
             try {
@@ -745,7 +755,8 @@
     document.getElementById('pfClose').addEventListener('click', closePfWin);
     document.getElementById('pfCancel').addEventListener('click', closePfWin);
 
-    // Listede yok mu? Tam eşleşme varsa id'yi bul. Müşteri/ürün metin olarak saklanır: listede yoksa serbest metin kabul (serbest=true).
+    // Listede yok mu? Tam eşleşme varsa id'yi bul. Müşteri metin olarak saklanır: listede yoksa serbest metin kabul (serbest=true).
+    // v613: ürün de liste ister (stok kartı, tip Ürün); kayda kartın adı yazılır. Düzelt'te değişmeyen eski ürün metni kabul.
     // Palet/kasa stok kartı ister: eski satırın değişmemiş paleti {id:0} (sunucu dokunmaz); aksi halde hata (listeden seç ya da ⚡ Hızlı ekle).
     function coz(name, zorunlu, etiket, serbest) {
         const input = alan(name);
@@ -809,13 +820,13 @@
             if (!(brut > 0)) { alan('brut_kg').focus(); throw new Error('Brüt ağırlık girin.'); }
             if (dara > brut) throw new Error('Dara, brüt ağırlıktan büyük olamaz.');
             const firma = coz('firma', true, 'Müşteri', true);
-            const urun = coz('urun', true, 'Ürün', true);
+            const urun = coz('urun', true, 'Ürün');   // v613: ürün = stok kartı (tip Ürün), listeden seçim zorunlu
             const palet = alan('palet').disabled ? null : coz('palet', false, 'Palet');
             const kasa = alan('kasa').disabled ? null : coz('kasa', false, 'Kasa ambalaj');
             const mustahsil = alan('mustahsil').disabled ? null : coz('mustahsil', false, 'Müstahsil');
             if (mod === 'duzelt') {
                 kaydediyor = true; saveBtn.disabled = true;
-                const sonuc = await send('save', { id: duzenlenen.dataset.id, tam: 1, tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name,
+                const sonuc = await send('save', { id: duzenlenen.dataset.id, tam: 1, tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name, urun_stok_id: urun.id || '',
                     palet_stok_id: palet && palet.id ? palet.id : '', kasa_stok_id: kasa && kasa.id ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', mustahsil_duzenle: alan('mustahsil').disabled ? '' : 1,
                     kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara, aciklama1: alan('aciklama1').value, aciklama2: alan('aciklama2').value });
                 satirGuncelle(duzenlenen, sonuc.row);
@@ -824,7 +835,7 @@
                 return;
             }
             kaydediyor = true; saveBtn.disabled = true;
-            const r = await send('create', { tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name,
+            const r = await send('create', { tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name, urun_stok_id: urun.id || '',
                 palet_stok_id: palet && palet.id ? palet.id : '', kasa_stok_id: kasa && kasa.id ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara,
                 aciklama1: alan('aciklama1').value, aciklama2: alan('aciklama2').value });
             satirEkle(r.row);

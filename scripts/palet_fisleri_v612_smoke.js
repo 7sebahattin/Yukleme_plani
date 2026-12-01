@@ -134,6 +134,18 @@ async function senaryo(browser, srv, db, vp, dokunmatik) {
   await bekle(400);
   ok(`[${w}] Ekle penceresi açık`, await p.evaluate(() => !document.getElementById('pfDialog').hidden));
 
+  // ── v613: liste boşken açılır kutuda seçilemez bilgi satırı (palet listesi geçici boşaltılır, sonra geri konur)
+  const bosLi = await p.evaluate(async () => {
+    const L = window.PALET_FISLERI.listeler, yedek = L.palet; L.palet = [];
+    const inp = document.querySelector('#pfForm input[name="palet"]'); inp.value = ''; inp.blur(); inp.focus();
+    await new Promise(r => setTimeout(r, 60));
+    const lis = Array.from(inp.parentElement.querySelectorAll('.pf-cb-list li')).map(li => ({ t: li.textContent, c: li.className }));
+    L.palet = yedek; inp.blur();
+    return lis;
+  });
+  ok(`[${w}] v613: palet listesi boşken "ambalaj tipi Palet olan aktif kart yok" bilgi satırı (seçilemez)`, bosLi.length === 1 && /ambalaj tipi “Palet” olan aktif kart yok/.test(bosLi[0].t) && /pf-cb-bos/.test(bosLi[0].c), JSON.stringify(bosLi));
+  await bekle(200);
+
   // ── öneriler stok/cari'den + dara formülü (10 × 1,8 + 25 = 43)
   await yaz(p, 'palet', 'euro palet');   // tam eşleşme (TR-duyarsız) → hızlı ekle öğesi YOK
   const palLi = await liOgeleri(p, 'palet');
@@ -203,6 +215,18 @@ async function senaryo(browser, srv, db, vp, dokunmatik) {
   const hkFont = await p.evaluate(() => { const ov = document.getElementById('hkModal'); return ov.hidden; });
   ok(`[${w}] ortak pencere kapalı (Ekle penceresine dönüldü)`, hkFont);
 
+  // ── v613: ürün listeden seçilmek zorunda (stok kartı, tip Ürün) — listede olmayan metin istemcide reddedilir, istek gitmez
+  await p.fill('#pfForm input[name="brut_kg"]', '600');
+  await p.dispatchEvent('#pfForm input[name="brut_kg"]', 'input');
+  await p.fill('#pfForm input[name="urun"]', 'LİSTEDE OLMAYAN ÜRÜN');
+  await p.keyboard.press('Escape').catch(() => {});
+  const onceU = srv.istekler.length;
+  await p.evaluate(() => document.getElementById('pfSave').click());
+  await kisaBekle(p, () => /kayıtlı değil/.test(document.getElementById('pfFormError').textContent));
+  const uMsg = await p.evaluate(() => document.getElementById('pfFormError').textContent);
+  ok(`[${w}] v613: listede olmayan ürün → "kayıtlı değil" uyarısı, kayıt isteği gitmez`, /Ürün: .*kayıtlı değil/.test(uMsg) && !srv.istekler.slice(onceU).some(i => i.post && i.post.pf_action === 'create'), uMsg);
+  ok(`[${w}] v613: Ekle penceresi açık kalır`, await p.evaluate(() => !document.getElementById('pfDialog').hidden));
+
   // ── Kaydet → yeni kolonlara yazılır
   await p.fill('#pfForm input[name="urun"]', 'Domates (Salkım)');
   await p.fill('#pfForm input[name="brut_kg"]', '600');
@@ -215,6 +239,7 @@ async function senaryo(browser, srv, db, vp, dokunmatik) {
   const yid = post ? (JSON.parse(post.govde || '{}').id || 0) : 0;
   const satir = yid ? dbSor(db, `SELECT p.palet_stok_id, p.kasa_stok_id, p.palet_tipi_id, p.kasa_cinsi_id, p.dara_kg, p.net_kg, r.firma FROM loading_pallets p JOIN loading_records r ON r.id = p.loading_record_id WHERE p.id = ${Number(yid)}`) : [];
   ok(`[${w}] kayıt: palet_stok_id = hızlı kart, kasa_stok_id = Kasa, eski kolonlar NULL, dara 48 net 552, müşteri metni`, satir.length === 1 && Number(satir[0].palet_stok_id) === Number(kart[0]?.id) && Number(satir[0].kasa_stok_id) > 0 && satir[0].palet_tipi_id === null && satir[0].kasa_cinsi_id === null && Number(satir[0].dara_kg) === 48 && Number(satir[0].net_kg) === 552 && satir[0].firma === yeniMus, JSON.stringify({ post: post && post.post, satir }));
+  ok(`[${w}] v613: istek urun_stok_id taşır (stok kartı id)`, !!post && Number(post.post.urun_stok_id) > 0, JSON.stringify(post && post.post));
   ok(`[${w}] tabloda yeni satır stok kartı adını gösterir`, await p.evaluate(a => document.querySelector('#pfBody tr td[data-col="palet_adi"]').textContent === a, yeniPalet));
 
   if (w >= 1024) {
