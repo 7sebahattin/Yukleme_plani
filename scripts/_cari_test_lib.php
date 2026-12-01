@@ -132,3 +132,33 @@ function cari_t_ornek_veri(PDO $db): array
     }
     return ['kart' => $kart, 'hareket' => $hr];
 }
+
+/**
+ * cari_aktarim.php için sentetik Hal Bildirimi kişi havuzu (hks_kisiler + hks_kv sıfat kataloğu). Kişisel veri YOK:
+ * kimlikler algoritmadan üretilir, adlar uydurmadır. Biri bozuk VKN, biri adsız VKN, biri zaten caride (örnek verideki kart 2'nin VKN'si).
+ */
+function cari_t_hks_havuzu(PDO $db, int $adet = 24): void
+{
+    $vkn = static function (string $d9): string {
+        $d = array_map('intval', str_split($d9)); $top = 0;
+        for ($i = 0; $i < 9; $i++) { $t = ($d[$i] + 9 - $i) % 10; $p = ($t * (2 ** (9 - $i))) % 9; if ($t !== 0 && $p === 0) $p = 9; $top += $p; }
+        return $d9 . ((10 - $top % 10) % 10);
+    };
+    $tc = static function (string $d9): string {
+        $d = array_map('intval', str_split($d9));
+        $d10 = ((($d[0] + $d[2] + $d[4] + $d[6] + $d[8]) * 7 - ($d[1] + $d[3] + $d[5] + $d[7])) % 10 + 10) % 10;
+        return $d9 . $d10 . ((array_sum($d) + $d10) % 10);
+    };
+    $db->exec("CREATE TABLE IF NOT EXISTS hks_kisiler (id INTEGER PRIMARY KEY AUTOINCREMENT, tc VARCHAR(11) NOT NULL UNIQUE, ad VARCHAR(200) NOT NULL DEFAULT '', cep VARCHAR(20) NOT NULL DEFAULT '', dogum DATE NULL, sifat_id INT NULL, kullanim_sayisi INT NOT NULL DEFAULT 0, son_kullanim DATETIME NULL, olusturma DATETIME NOT NULL, guncelleme DATETIME NULL, olusturan_id INT NULL)");
+    $db->exec("CREATE TABLE IF NOT EXISTS hks_kv (anahtar VARCHAR(100) PRIMARY KEY, deger TEXT)");
+    $db->prepare('INSERT OR REPLACE INTO hks_kv (anahtar, deger) VALUES (?, ?)')->execute(['listeler_cache', json_encode(['sifatlar' => [['id' => 5, 'ad' => 'Üretici'], ['id' => 7, 'ad' => 'İhracat'], ['id' => 9, 'ad' => 'Tüccar (Hal İçi)']]])]);
+    $ins = $db->prepare("INSERT INTO hks_kisiler (tc, ad, cep, dogum, sifat_id, olusturma) VALUES (?, ?, ?, ?, ?, '2026-01-01 00:00:00')");
+    $mevcut = (string)($db->query("SELECT vergi_no FROM cari_kartlar WHERE vergi_no IS NOT NULL AND LENGTH(vergi_no) = 10 ORDER BY id LIMIT 1")->fetchColumn() ?: '');
+    if ($mevcut !== '') $ins->execute([$mevcut, 'ÖRNEK MEVCUT FİRMA', '', null, 7]);
+    $ins->execute([substr($vkn('987654321'), 0, 9) . (((int)substr($vkn('987654321'), -1) + 1) % 10), 'BOZUK VKN ÖRNEK LTD', '', null, 7]);
+    $ins->execute([$vkn('876543219'), '', '', null, 7]);
+    for ($i = 1; $i <= $adet; $i++) {
+        if ($i % 3 === 0) $ins->execute([$vkn(sprintf('5%08d', $i * 7919)), 'ÖRNEK FİRMA ' . $i . ' TARIM A.Ş.', '', null, 7]);
+        else $ins->execute([$tc(sprintf('3%08d', $i * 104729)), 'ÖRNEK MÜSTAHSİL ' . $i, sprintf('53200000%02d', $i), sprintf('19%02d-0%d-1%d', 50 + $i, 1 + $i % 9, $i % 9), $i % 4 === 0 ? 9 : 5]);
+    }
+}
