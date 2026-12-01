@@ -116,10 +116,10 @@ function hizli_kart_bilesen_html(array $secenek): string
             <label class="pm-label hk-alan" data-hk-alan="ana_birim"><span>Ana birim <b class="hk-zorunlu" aria-hidden="true">*</b></span>
               <select name="ana_birim" required data-hk-liste="stok.birimler"></select>
               <span class="hk-alan-hata" hidden></span></label>
-            <label class="pm-label hk-alan" data-hk-alan="ambalaj_tip_id"><span>Ambalaj tipi</span>
+            <label class="pm-label hk-alan" data-hk-alan="ambalaj_tip_id" data-hk-ambalaj-alan><span>Ambalaj tipi</span>
               <select name="ambalaj_tip_id" data-hk-liste="stok.ambalaj_tipleri"></select>
               <span class="hk-alan-hata" hidden></span></label>
-            <label class="pm-label hk-alan" data-hk-alan="birim_dara_kg"><span>Birim dara (kg) <b class="hk-zorunlu" data-hk-dara-zorunlu hidden aria-hidden="true">*</b></span>
+            <label class="pm-label hk-alan" data-hk-alan="birim_dara_kg" data-hk-ambalaj-alan><span>Birim dara (kg) <b class="hk-zorunlu" data-hk-dara-zorunlu hidden aria-hidden="true">*</b></span>
               <input type="text" name="birim_dara_kg" inputmode="decimal" maxlength="12" autocomplete="off" placeholder="ör. 1,8">
               <span class="hk-ipucu">Bir kasa / palet darası; ambalaj tipi seçiliyse zorunlu</span>
               <span class="hk-alan-hata" hidden></span></label>

@@ -115,6 +115,11 @@ ok('kasa = ambalaj tipi kodu kasa (birim dara 1,8)', pf_adlar($L['kasa'] ?? []) 
 ok('ambalaj tipi id\'leri istemciye (hızlı eklenen kartın tipi denetlenir)', (int)($c['ambalajTip']['palet'] ?? 0) > 0 && (int)($c['ambalajTip']['kasa'] ?? 0) > 0 && $c['ambalajTip']['palet'] !== $c['ambalajTip']['kasa']);
 ok('müstahsil tipi: cari ek şema + mustahsil tipi var → mustahsil', ($c['mustahsilTip'] ?? '') === 'mustahsil');
 ok('yönetici: ortak Hızlı ekle penceresi bir kez basılır (cari + stok bölümleri), sayfa betiğinden SONRA', substr_count($r['govde'], 'id="hkModal"') === 1 && str_contains($r['govde'], 'data-hk-bolum="cari"') && str_contains($r['govde'], 'data-hk-bolum="stok"') && strpos($r['govde'], 'assets/palet-fisleri.js') < strpos($r['govde'], 'assets/hizli_kart.js'));
+// v614: ürün kartının ambalajı olmaz — eski/yanlış veride ambalaj tipi Kasa olan ÜRÜN kartı listeye girmez, seçilemez
+$__dom = (int)$O['kart']['Domates (Salkım)'];
+$db->prepare('UPDATE stok_kartlar SET ambalaj_tip_id = ?, birim_dara_kg = 1 WHERE id = ?')->execute([(int)$c['ambalajTip']['kasa'], $__dom]);
+ok('v614: ambalaj tipi Kasa olan ÜRÜN kartı kasa listesine girmez, kayıtta reddedilir', !in_array('Domates (Salkım)', pf_adlar(palet_fisleri_ambalaj_listesi($db, 'kasa')), true) && palet_fisleri_ambalaj_kart($db, $__dom, 'kasa') === null && palet_fisleri_ambalaj_kart($db, $__dom, 'kasa', $__dom) !== null);
+$db->prepare('UPDATE stok_kartlar SET ambalaj_tip_id = NULL, birim_dara_kg = NULL WHERE id = ?')->execute([$__dom]);
 $ra = pf_get(['musteri_ara' => 'hracat']);   // SQLite LIKE yalnız ASCII'de harf-duyarsız (MySQL ci her harfte)
 ok('musteri_ara: cari müşterilerde arar (tedarikçi dönmez)', pf_adlar(pf_js($ra)['items'] ?? []) === ['Örnek İhracat Ltd.'] && pf_adlar(pf_js(pf_get(['musteri_ara' => 'tarım']))['items'] ?? ['x']) === []);
 

@@ -373,8 +373,8 @@ function stok_modal_kart_ek(array $o): string
             . '<span class="st-ipucu" id="stHksYok">HKS ürün kataloğu okunamadı (Hal Bildirimi listeleri henüz alınmamış); alan şimdilik pasif, kayıt engellenmez.</span>';
     }
     return '<fieldset class="st-bolum" data-st-ek><legend>Ambalaj · HKS</legend><div class="st-form-grid st-form-grid--2">'
-        . '<label class="pm-label"><span>Ambalaj tipi</span><select name="ambalaj_tip_id" data-st-ambalaj>' . $amb . '</select></label>'
-        . '<label class="pm-label"><span>Birim dara (kg) <b class="st-zorunlu" data-dara-zorunlu hidden aria-hidden="true">*</b></span>'
+        . '<label class="pm-label" data-st-ambalaj-alan><span>Ambalaj tipi</span><select name="ambalaj_tip_id" data-st-ambalaj>' . $amb . '</select></label>'
+        . '<label class="pm-label" data-st-ambalaj-alan><span>Birim dara (kg) <b class="st-zorunlu" data-dara-zorunlu hidden aria-hidden="true">*</b></span>'
         . '<input type="text" name="birim_dara_kg" inputmode="decimal" maxlength="12" autocomplete="off" placeholder="ör. 1,8">'
         . '<span class="st-ipucu">Bir kasa / palet darası; ambalaj tipi seçiliyse zorunlu</span></label>'
         . '<label class="pm-label st-span2" data-st-hks-alan><span>HKS ürün <small class="st-ipucu">yalnız Ürün tipi</small></span>' . $hks . '</label>'

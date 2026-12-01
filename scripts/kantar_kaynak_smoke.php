@@ -37,6 +37,12 @@ ok('depo: YALNIZ depot_options (eski Tanımlar deposu + en son fişteki serbest 
 ok('son 3: en son fişin firması en üstte, kalanı TR-duyarsız alfabetik', ($C['firma'][0] ?? '') === 'GEÇMİŞ FİRMA' && ($L['son']['firma'] ?? 0) === 3
     && ($__k = array_slice($C['firma'], 3)) === (function (array $x): array { usort($x, fn($a, $b) => strcmp(kantar_fold($a), kantar_fold($b))); return $x; })($__k), json_encode($C['firma'], JSON_UNESCAPED_UNICODE));
 $kasaAd = array_column($L['kasa'], 'name'); $paletAd = array_column($L['palet'], 'name');
+// v614: ambalaj tipi Kasa verilmiş ÜRÜN kartı (eski/yanlış veri) kasa listesine girmez
+$__kt = (int)$db->query("SELECT id FROM stok_tanimlar WHERE tur = 'ambalaj_tip' AND kod = 'kasa'")->fetchColumn();
+$__uk = (int)$db->query("SELECT id FROM stok_kartlar WHERE tip = 'urun' AND aktif = 1 ORDER BY id LIMIT 1")->fetchColumn();
+$db->prepare('UPDATE stok_kartlar SET ambalaj_tip_id = ?, birim_dara_kg = 1 WHERE id = ?')->execute([$__kt, $__uk]);
+ok('v614: ambalaj tipi Kasa olan ÜRÜN kartı kantar kasa listesine girmez', $__kt > 0 && $__uk > 0 && kantar_ambalaj_listesi($db, 'kasa') === [['name' => "Kasa 6'lı Plastik", 'unit_dara_kg' => 1.8]], json_encode(kantar_ambalaj_listesi($db, 'kasa'), JSON_UNESCAPED_UNICODE));
+$db->prepare('UPDATE stok_kartlar SET ambalaj_tip_id = NULL, birim_dara_kg = NULL WHERE id = ?')->execute([$__uk]);
 ok('kasa: ambalaj tipi kasa olan aktif stok kartı + darası 1,8 (stok_kartlar.birim_dara_kg)', $L['kasa_list'] === [['name' => "Kasa 6'lı Plastik", 'unit_dara_kg' => 1.8]], json_encode($L['kasa_list'], JSON_UNESCAPED_UNICODE));
 ok('palet: ambalaj tipi palet olan aktif stok kartı + darası 25', $L['palet_list'] === [['name' => 'Euro Palet', 'unit_dara_kg' => 25.0]], json_encode($L['palet_list'], JSON_UNESCAPED_UNICODE));
 ok('kasa açılır listesi: önceki fişin cinsi üstte (recent), eski Tanımlar kasası yok', ($L['kasa'][0]['name'] ?? '') === 'GEÇMİŞ KASA' && !empty($L['kasa'][0]['recent']) && in_array("Kasa 6'lı Plastik", $kasaAd, true) && !in_array('ESKİ TANIM KASA', $kasaAd, true) && !in_array('ESKİ TANIM PALET', $paletAd, true));

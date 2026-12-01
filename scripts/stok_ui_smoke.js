@@ -507,6 +507,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await git(v, 'stok_kartlari.php?id=2'); await detayBekle(v, 2);
     ok('[1366] hızlı kart detayı: "Hızlı eklendi" bandı + eksik listesi', /Eksikleri tamamlayın: HKS ürün/.test(await metin(v, '#stDetay .st-hizli-uyari') || ''));
     await v.click('#stDetay [data-st-modal="kart"][data-duzenle="1"]'); await modalAcik(v, 'stModalKart');
+    ok('[1366] v614: ürün kartında Ambalaj tipi + Birim dara alanları GİZLİ', await v.$$eval('#stModalKart [data-st-ambalaj-alan]', ls => ls.length === 2 && ls.every(l => l.hidden && l.offsetParent === null)));
     ok('[1366] Düzenle: Ambalaj · HKS bölümü görünür; eksik HKS alanı VURGULU (aria-invalid + uyarı)', await goster(v, '#stModalKart [data-st-ek]') && await goster(v, '#stModalKart [data-st-hks-alan]')
       && (await v.$eval('#stModalKart [name="hks_urun_ara"]', e => e.getAttribute('aria-invalid'))) === 'true' && /Eksik/.test(await metin(v, '#stModalKart [data-st-hks-alan] .st-hata') || ''));
     await v.fill('#stModalKart [name="hks_urun_ara"]', 'Biber Dolma');
@@ -519,6 +520,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
       && !/st-satir--hizli/.test(await v.$eval('#stListe a.st-satir[data-id="2"]', e => e.className)) && !(await v.$('#stDetay .st-hizli-uyari')), JSON.stringify(D8.kartlar['2']));
     await git(v, 'stok_kartlari.php?id=4'); await detayBekle(v, 4);
     await v.click('#stDetay [data-st-modal="kart"][data-duzenle="1"]'); await modalAcik(v, 'stModalKart');
+    ok('[1366] v614: malzeme (Kasa) kartında Ambalaj tipi + Birim dara alanları görünür', await v.$$eval('#stModalKart [data-st-ambalaj-alan]', ls => ls.length === 2 && ls.every(l => !l.hidden && l.offsetParent !== null)));
     ok('[1366] Kasa kartı: ambalaj tipi Kasa seçili, dara "1,8"; malzeme kartında HKS alanı gizli', (await v.$eval('#stModalKart [name="ambalaj_tip_id"]', e => e.options[e.selectedIndex].text)) === 'Kasa'
       && (await v.inputValue('#stModalKart [name="birim_dara_kg"]')) === '1,8' && !(await goster(v, '#stModalKart [data-st-hks-alan]')) && await goster(v, '#stModalKart [data-dara-zorunlu]'));
     await v.fill('#stModalKart [name="birim_dara_kg"]', '');
@@ -554,7 +556,11 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await vm.tap('#stDetay [data-st-modal="kart"][data-duzenle="1"]'); await modalAcik(vm, 'stModalKart'); await bekle(300);
     const ekM = await vm.evaluate(() => [...document.querySelectorAll('#stModalKart [name="ambalaj_tip_id"], #stModalKart [name="birim_dara_kg"], #stModalKart [name="hks_urun_ara"]')]
       .map(e => ({ n: e.name, fs: parseFloat(getComputedStyle(e).fontSize), h: Math.round(e.getBoundingClientRect().height), g: e.getClientRects().length > 0 })));
-    ok('[390] yeni alanlar (ambalaj/dara/HKS) görünür, font ≥ 16px, yükseklik ≥ 44px', ekM.length === 3 && ekM.every(x => x.g && x.fs >= 16 && x.h >= 44), JSON.stringify(ekM));
+    ok('[390] ürün kartı: HKS alanı görünür (font ≥ 16px, yükseklik ≥ 44px); v614: ambalaj/dara GİZLİ', ekM.length === 3 && ekM.filter(x => x.n === 'hks_urun_ara').every(x => x.g && x.fs >= 16 && x.h >= 44) && ekM.filter(x => x.n !== 'hks_urun_ara').every(x => !x.g), JSON.stringify(ekM));
+    await vm.selectOption('#stModalKart [name="tip"]', 'malzeme'); await bekle(100);   // kaydedilmez; yalnız görünüm denetimi
+    const ekM2 = await vm.evaluate(() => [...document.querySelectorAll('#stModalKart [name="ambalaj_tip_id"], #stModalKart [name="birim_dara_kg"]')]
+      .map(e => ({ n: e.name, fs: parseFloat(getComputedStyle(e).fontSize), h: Math.round(e.getBoundingClientRect().height), g: e.getClientRects().length > 0 })));
+    ok('[390] tip Malzeme → ambalaj/dara alanları görünür, font ≥ 16px, yükseklik ≥ 44px', ekM2.length === 2 && ekM2.every(x => x.g && x.fs >= 16 && x.h >= 44), JSON.stringify(ekM2));
     ok('[390] modal taşmıyor (yatay)', (await tasma(vm)) <= 0);
     await shot(vm, 'v611_modal_mobil');
     await vm.context().close();

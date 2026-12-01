@@ -49,7 +49,7 @@ html[data-theme="dark"] .hk-overlay, html[data-theme="dark"] .hk-toast {
 
 /* HKS ürün: yazınca süzülen liste (pencere içinde; z-index pencerenin kendi yığını) */
 .hk-hks { position: relative; }
-[data-hk-hks-alan][hidden] { display: none !important; }
+[data-hk-hks-alan][hidden], [data-hk-ambalaj-alan][hidden] { display: none !important; }   /* v614: ürün kartında ambalaj/dara gizli */
 .hk-hks-liste {
     position: absolute; left: 0; right: 0; top: calc(100% + 2px); z-index: 5; margin: 0; padding: 4px 0; list-style: none;
     max-height: 220px; overflow-y: auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm, 6px);

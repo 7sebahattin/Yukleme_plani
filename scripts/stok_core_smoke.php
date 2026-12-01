@@ -518,9 +518,14 @@ $KASA = (int)$AMB['kasa']; $PALET = (int)$AMB['palet'];
 $GRUP = (int)stok_tanim_listesi($db, 'grup')[0]['id'];
 stok_t_hks_katalog($db, null);
 ok('HKS kataloğu yokken stok_hks_urunler() = null', stok_hks_urunler(true) === null);
-$r = stok_kart_kaydet($db, ['ad' => 'Ambalajlı Ürün', 'tip' => 'urun', 'ana_birim' => 'kg', 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => '1,8', 'hks_urun_id' => '999'], 1);
+$r = stok_kart_kaydet($db, ['ad' => 'Ambalajlı Malzeme', 'tip' => 'malzeme', 'ana_birim' => 'adet', 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => '1,8', 'hks_urun_id' => '999'], 1);
 $K1 = (int)($r['id'] ?? 0); $k = $K1 ? stok_kart_oku($db, $K1) : [];
 ok('katalog yokken kayıt ENGELLENMEZ: ambalaj Kasa, dara 1.800 (DECIMAL), HKS boş; ambalaj_adi okunur', $r['ok'] && (int)$k['ambalaj_tip_id'] === $KASA && stok_milli($k['birim_dara_kg']) === 1800 && $k['hks_urun_id'] === null && $k['ambalaj_adi'] === 'Kasa', json_encode($r, JSON_UNESCAPED_UNICODE));
+$r = stok_kart_kaydet($db, ['ad' => 'Ambalajlı Ürün', 'tip' => 'urun', 'ana_birim' => 'kg', 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => '1,8', 'hks_urun_id' => '999'], 1);
+$k = !empty($r['id']) ? stok_kart_oku($db, (int)$r['id']) : [];
+ok('v614: ürün kartına ambalaj + dara gönderilse de BOŞ kaydedilir (katalog yokken HKS de boş, kayıt engellenmez)', $r['ok'] && $k['ambalaj_tip_id'] === null && $k['birim_dara_kg'] === null && $k['hks_urun_id'] === null, json_encode([$r, $k['ambalaj_tip_id'] ?? '?', $k['birim_dara_kg'] ?? '?'], JSON_UNESCAPED_UNICODE));
+$r = stok_kart_kaydet($db, ['ad' => 'Ambalajlı Ürün 2', 'tip' => 'urun', 'ana_birim' => 'kg', 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => ''], 1);
+ok('v614: ürün kartında ambalaj seçili + dara boş → hata DEĞİL (alanlar yok sayılır)', $r['ok'] && stok_kart_oku($db, (int)$r['id'])['ambalaj_tip_id'] === null, json_encode($r, JSON_UNESCAPED_UNICODE));
 $hata = [
     'ambalaj seçili + dara boş → zorunlu' => [['ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => ''], 'birim_dara_kg'],
     'ambalaj seçili + dara 0 → zorunlu' => [['ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => '0'], 'birim_dara_kg'],
@@ -584,7 +589,8 @@ foreach ([
     'ambalaj + dara 0' => [['grup_id' => 1, 'ana_birim' => 'adet', 'tip' => 'malzeme', 'ambalaj_tip_id' => 2, 'birim_dara_kg' => '0.000'], ['birim_dara_kg']],
     'ambalaj + dara boş' => [['grup_id' => 1, 'ana_birim' => 'adet', 'tip' => 'malzeme', 'ambalaj_tip_id' => '2', 'birim_dara_kg' => null], ['birim_dara_kg']],
     'ambalaj yok + dara yok' => [['grup_id' => 1, 'ana_birim' => 'adet', 'tip' => 'malzeme', 'ambalaj_tip_id' => null], []],
-    'hepsi eksik' => [['tip' => 'urun', 'ambalaj_tip_id' => 1], ['grup_id', 'ana_birim', 'hks_urun_id', 'birim_dara_kg']],
+    'hepsi eksik (malzeme)' => [['tip' => 'malzeme', 'ambalaj_tip_id' => 1], ['grup_id', 'ana_birim', 'birim_dara_kg']],
+    'v614: ürün kartında ambalaj dara eksiği SAYILMAZ' => [['tip' => 'urun', 'ambalaj_tip_id' => 1], ['grup_id', 'ana_birim', 'hks_urun_id']],
 ] as $ad => [$kart, $bek]) ok("stok_kart_eksikler: $ad → " . json_encode($bek), stok_kart_eksikler($kart) === $bek, json_encode(stok_kart_eksikler($kart)));
 foreach (['ad', 'tip', 'ana_birim'] as $z) {
     $g = ['ad' => 'Hızlı X', 'tip' => 'urun', 'ana_birim' => 'kg']; unset($g[$z]);
@@ -593,23 +599,25 @@ foreach (['ad', 'tip', 'ana_birim'] as $z) {
 }
 stok_t_hks_katalog($db, [['201', 'Domates'], ['204', 'Kayısı']]);
 $ac = audit_say('create'); $oner = stok_kod_oner($db);
-$r = stok_kart_hizli_ekle($db, ['ad' => 'Hızlı Ürün', 'tip' => 'urun', 'ana_birim' => 'kg', 'ambalaj_tip_id' => (string)$KASA], 1);
+$r = stok_kart_hizli_ekle($db, ['ad' => 'Hızlı Kasa', 'tip' => 'malzeme', 'ana_birim' => 'adet', 'ambalaj_tip_id' => (string)$KASA], 1);
 $KZ = (int)($r['id'] ?? 0); $kz = $KZ ? stok_kart_oku($db, $KZ) : [];
-ok('hızlı ekle: hizli=1, aktif, kod otomatik (' . $oner . '), ambalaj var dara yok (esnek) → eksik grup + HKS + dara', $r['ok'] && $r['hizli'] === true && (int)$kz['hizli'] === 1 && (int)$kz['aktif'] === 1 && $r['stok_kod'] === $oner && $kz['kod'] === $oner
-    && $r['eksik_alanlar'] === ['grup_id', 'hks_urun_id', 'birim_dara_kg'], json_encode($r, JSON_UNESCAPED_UNICODE));
-ok('hızlı ekle: audit create + "hizli":1', audit_say('create') === $ac + 1 && say('audit_log', "module = 'stok' AND action = 'create' AND record_id = ? AND new_values LIKE ?", [$KZ, '%"hizli":1%']) === 1);
+ok('hızlı ekle: hizli=1, aktif, kod otomatik (' . $oner . '), ambalaj var dara yok (esnek) → eksik grup + dara', $r['ok'] && $r['hizli'] === true && (int)$kz['hizli'] === 1 && (int)$kz['aktif'] === 1 && $r['stok_kod'] === $oner && $kz['kod'] === $oner
+    && $r['eksik_alanlar'] === ['grup_id', 'birim_dara_kg'], json_encode($r, JSON_UNESCAPED_UNICODE));
+$r = stok_kart_hizli_ekle($db, ['ad' => 'Hızlı Ürün Ambalajlı', 'tip' => 'urun', 'ana_birim' => 'kg', 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => '2'], 1);
+ok('v614: hızlı ekle ürün + ambalaj → ambalaj/dara boş kaydedilir, eksik grup + HKS (dara değil)', $r['ok'] && stok_kart_oku($db, (int)$r['id'])['ambalaj_tip_id'] === null && stok_kart_oku($db, (int)$r['id'])['birim_dara_kg'] === null && $r['eksik_alanlar'] === ['grup_id', 'hks_urun_id'], json_encode($r, JSON_UNESCAPED_UNICODE));
+ok('hızlı ekle: audit create + "hizli":1 (iki hızlı kart: kasa + v614 ürün)', audit_say('create') === $ac + 2 && say('audit_log', "module = 'stok' AND action = 'create' AND record_id = ? AND new_values LIKE ?", [$KZ, '%"hizli":1%']) === 1);
 $r = stok_kart_hizli_ekle($db, ['ad' => 'Hızlı Kayısı', 'tip' => 'urun', 'ana_birim' => 'kg', 'grup_id' => (string)$GRUP, 'hks_urun_ad' => 'Kayısı'], 1);
 ok('hızlı ekle: hks_urun_ad katalogdan ADLA çözülür (204); eksik yok ama bayrak yine 1 (gözden geçirilecek)', $r['ok'] && stok_kart_oku($db, (int)$r['id'])['hks_urun_id'] === '204' && $r['eksik_alanlar'] === [] && (int)stok_kart_oku($db, (int)$r['id'])['hizli'] === 1);
-$r = stok_kart_hizli_ekle($db, ['ad' => 'Hızlı Hatalı', 'tip' => 'urun', 'ana_birim' => 'kg', 'birim_dara_kg' => '5000'], 1);
+$r = stok_kart_hizli_ekle($db, ['ad' => 'Hızlı Hatalı', 'tip' => 'malzeme', 'ana_birim' => 'adet', 'birim_dara_kg' => '5000'], 1);
 ok('hızlı ekle: geçersiz dara yine REDDEDİLİR (yalnız zorunluluk esner)', !$r['ok'] && isset($r['alanlar']['birim_dara_kg']));
 $L = stok_kart_listesi($db); $lz = null; foreach ($L['satirlar'] as $x) if ((int)$x['id'] === $KZ) $lz = $x;
 ok('liste satırı hizli=1 + ambalaj_adi Kasa taşır', $lz !== null && (int)$lz['hizli'] === 1 && $lz['ambalaj_adi'] === 'Kasa');
-$r = stok_kart_kaydet($db, ['ad' => 'Hızlı Ürün', 'kod' => $kz['kod'], 'tip' => 'urun', 'ana_birim' => 'kg', 'grup_id' => (string)$GRUP, 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => ''], 1, $KZ);
-ok('normal formdan kayıt, eksik VAR (HKS + dara) → kayıt YAPILIR (dara esnek), hizli=1 KALIR, uyarı + eksik_alanlar döner', $r['ok'] && (int)stok_kart_oku($db, $KZ)['hizli'] === 1 && (int)stok_kart_oku($db, $KZ)['grup_id'] === $GRUP
-    && ($r['eksik_alanlar'] ?? null) === ['hks_urun_id', 'birim_dara_kg'] && str_contains((string)($r['uyari'] ?? ''), 'HKS ürün') && str_contains((string)$r['uyari'], 'Birim dara'), json_encode($r, JSON_UNESCAPED_UNICODE));
-$r = stok_kart_kaydet($db, ['ad' => 'Hızlı Ürün', 'kod' => $kz['kod'], 'tip' => 'urun', 'ana_birim' => 'kg', 'grup_id' => (string)$GRUP, 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => '1,5', 'hks_urun_id' => '201'], 1, $KZ);
+$r = stok_kart_kaydet($db, ['ad' => 'Hızlı Kasa', 'kod' => $kz['kod'], 'tip' => 'malzeme', 'ana_birim' => 'adet', 'grup_id' => (string)$GRUP, 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => ''], 1, $KZ);
+ok('normal formdan kayıt, eksik VAR (dara) → kayıt YAPILIR (dara esnek), hizli=1 KALIR, uyarı + eksik_alanlar döner', $r['ok'] && (int)stok_kart_oku($db, $KZ)['hizli'] === 1 && (int)stok_kart_oku($db, $KZ)['grup_id'] === $GRUP
+    && ($r['eksik_alanlar'] ?? null) === ['birim_dara_kg'] && str_contains((string)($r['uyari'] ?? ''), 'Birim dara'), json_encode($r, JSON_UNESCAPED_UNICODE));
+$r = stok_kart_kaydet($db, ['ad' => 'Hızlı Kasa', 'kod' => $kz['kod'], 'tip' => 'malzeme', 'ana_birim' => 'adet', 'grup_id' => (string)$GRUP, 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => '1,5'], 1, $KZ);
 ok('eksikler tamamlanınca hizli=0 (renk normale döner), uyarı yok', $r['ok'] && (int)stok_kart_oku($db, $KZ)['hizli'] === 0 && !isset($r['uyari']) && !isset($r['hizli']), json_encode($r, JSON_UNESCAPED_UNICODE));
-$r = stok_kart_kaydet($db, ['ad' => 'Hızlı Ürün', 'kod' => $kz['kod'], 'tip' => 'urun', 'ana_birim' => 'kg', 'grup_id' => (string)$GRUP, 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => ''], 1, $KZ);
+$r = stok_kart_kaydet($db, ['ad' => 'Hızlı Kasa', 'kod' => $kz['kod'], 'tip' => 'malzeme', 'ana_birim' => 'adet', 'grup_id' => (string)$GRUP, 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => ''], 1, $KZ);
 ok('bayrak indikten sonra kart NORMAL: ambalaj seçiliyken dara boş artık hata', !$r['ok'] && isset($r['alanlar']['birim_dara_kg']));
 $r = stok_kart_kaydet($db, ['ad' => 'Normal Eksik', 'tip' => 'urun', 'ana_birim' => 'kg'], 1);
 ok('normal formdan YENİ kart eksikli olsa da hizli=0 (bayrak yalnız hızlı eklemede)', $r['ok'] && (int)stok_kart_oku($db, (int)$r['id'])['hizli'] === 0 && !isset($r['uyari']));

@@ -189,6 +189,7 @@ async function stokAkis(browser, srv, vp, dokunmatik, etiket) {
     await p.evaluate(() => { document.querySelector('#hkModal .pm-body').scrollTop = 0; });
   }
   ok(`[${etiket}] varsayılan: tip Ürün, birim kg, HKS alanı görünür`, await p.evaluate(() => { const b = document.querySelector('#hkModal [data-hk-bolum="stok"]'); return b.querySelector('[name=tip]').value === 'urun' && b.querySelector('[name=ana_birim]').value === 'kg' && !b.querySelector('[data-hk-hks-alan]').hidden; }));
+  ok(`[${etiket}] v614: tip Ürün → Ambalaj tipi + Birim dara alanları GİZLİ`, await p.evaluate(() => { const b = document.querySelector('#hkModal [data-hk-bolum="stok"]'); const a = [...b.querySelectorAll('[data-hk-ambalaj-alan]')]; return a.length === 2 && a.every(l => l.hidden && l.offsetParent === null); }));
   const ad = 'Hızlı E2E Kasa ' + etiket;
   await doldur(p, 'ad', ad);
   // HKS: yazınca süzülen liste → seç
@@ -200,7 +201,7 @@ async function stokAkis(browser, srv, vp, dokunmatik, etiket) {
   // Malzeme tipine geç → HKS gizli; ambalaj Kasa seç → dara zorunlu işareti
   await tipSec(p, 'malzeme');
   await p.selectOption('#hkModal [name=ana_birim]', 'adet');
-  ok(`[${etiket}] tip Malzeme → HKS alanı gizlenir`, await p.evaluate(() => document.querySelector('#hkModal [data-hk-hks-alan]').hidden));
+  ok(`[${etiket}] tip Malzeme → HKS alanı gizlenir; v614: Ambalaj tipi + Birim dara görünür`, await p.evaluate(() => document.querySelector('#hkModal [data-hk-hks-alan]').hidden && [...document.querySelectorAll('#hkModal [data-hk-ambalaj-alan]')].every(l => !l.hidden && l.offsetParent !== null)));
   await p.selectOption('#hkModal [name=ambalaj_tip_id]', { label: 'Kasa' });
   ok(`[${etiket}] ambalaj seçilince dara zorunlu işareti (*) görünür`, await p.evaluate(() => !document.querySelector('[data-hk-dara-zorunlu]').hidden));
   const post0 = srv.sayi(/^POST \/api_hizli_kart/);

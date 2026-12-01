@@ -152,7 +152,11 @@
     }
     function ekGuncelle(f) {
         if (!$('[data-st-ek]', f)) return;
-        var hk = $('[data-st-hks-alan]', f); if (hk) hk.hidden = f.elements.tip.value !== 'urun';
+        var urun = f.elements.tip.value === 'urun';
+        var hk = $('[data-st-hks-alan]', f); if (hk) hk.hidden = !urun;
+        // v614: ürün kartının ambalaj tipi / birim darası olmaz — alanlar gizlenir ve boşaltılır (sunucu da boş kaydeder)
+        Array.prototype.forEach.call(f.querySelectorAll('[data-st-ambalaj-alan]'), function (l) { l.hidden = urun; });
+        if (urun) { if (f.elements.ambalaj_tip_id) f.elements.ambalaj_tip_id.value = ''; if (f.elements.birim_dara_kg) f.elements.birim_dara_kg.value = ''; }
         var z = $('[data-dara-zorunlu]', f), a = f.elements.ambalaj_tip_id; if (z && a) z.hidden = !a.value;
     }
     function eksikVurgula(f, liste) {

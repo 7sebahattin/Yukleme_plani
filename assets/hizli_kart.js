@@ -132,6 +132,9 @@
         var b = bolum('stok'); if (!b) return;
         var tip = (b.querySelector('[name="tip"]') || {}).value || '';
         var hk = $('[data-hk-hks-alan]', b); if (hk) hk.hidden = tip !== 'urun';
+        // v614: ürün kartının ambalaj tipi / birim darası olmaz — alanlar gizlenir ve boşaltılır (sunucu da boş kaydeder)
+        Array.prototype.forEach.call(b.querySelectorAll('[data-hk-ambalaj-alan]'), function (l) { l.hidden = tip === 'urun'; });
+        if (tip === 'urun') { var sa = b.querySelector('[name="ambalaj_tip_id"]'), sd = b.querySelector('[name="birim_dara_kg"]'); if (sa) sa.value = ''; if (sd) sd.value = ''; }
         var amb = (b.querySelector('[name="ambalaj_tip_id"]') || {}).value || '';
         var z = $('[data-hk-dara-zorunlu]', b); if (z) z.hidden = amb === '';
         var inp = b.querySelector('[name="birim_dara_kg"]'); if (inp) { if (amb) inp.setAttribute('aria-required', 'true'); else inp.removeAttribute('aria-required'); }
@@ -250,6 +253,7 @@
         if (acikTur === 'stok') {
             if (g.tip !== 'urun') { delete g.hks_urun_id; delete g.hks_urun_ad; }
             else if (g.hks_urun_id) delete g.hks_urun_ad;
+            if (g.tip === 'urun') { delete g.ambalaj_tip_id; delete g.birim_dara_kg; }   // v614: ürün kartında ambalaj/dara yok
         }
         return g;
     }

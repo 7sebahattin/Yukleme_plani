@@ -158,7 +158,7 @@ function palet_fisleri_ambalaj_listesi(PDO $pdo, string $kod): array
     try {
         $st = $pdo->prepare("SELECT k.id, k.ad, k.birim_dara_kg FROM stok_kartlar k
                              JOIN stok_tanimlar t ON t.id = k.ambalaj_tip_id AND t.tur = 'ambalaj_tip'
-                             WHERE k.aktif = 1 AND t.kod = ? ORDER BY k.ad, k.id LIMIT 2000");
+                             WHERE k.aktif = 1 AND t.kod = ? AND k.tip <> 'urun' ORDER BY k.ad, k.id LIMIT 2000");   // v614: ürün kartı ambalaj olamaz
         $st->execute([$kod]);
         return array_map(static fn(array $r): array => ['id' => (int)$r['id'], 'name' => (string)$r['ad'], 'unit' => palet_fisleri_birim($r['birim_dara_kg'])], $st->fetchAll(PDO::FETCH_ASSOC));
     } catch (PDOException $e) {
@@ -167,14 +167,14 @@ function palet_fisleri_ambalaj_listesi(PDO $pdo, string $kod): array
 }
 
 /**
- * Kayıtta seçilen palet/kasa kartını doğrular: ambalaj tipi kodu tutar ve kart aktif (ya da $mevcutId ise pasif de kabul — Düzelt'te değişmeyen seçim).
+ * Kayıtta seçilen palet/kasa kartını doğrular: ambalaj tipi kodu tutar, kart tipi Ürün değil (v614) ve kart aktif (ya da $mevcutId ise pasif de kabul — Düzelt'te değişmeyen seçim).
  * @return array{id:int,name:string,unit:float}|null
  */
 function palet_fisleri_ambalaj_kart(PDO $pdo, int $id, string $kod, ?int $mevcutId = null): ?array
 {
     if ($id <= 0 || !in_array($kod, ['palet', 'kasa'], true) || !palet_fisleri_ambalaj_hazir($pdo)) return null;
     try {
-        $st = $pdo->prepare("SELECT k.id, k.ad, k.birim_dara_kg, k.aktif FROM stok_kartlar k
+        $st = $pdo->prepare("SELECT k.id, k.ad, k.birim_dara_kg, k.aktif, k.tip FROM stok_kartlar k
                              JOIN stok_tanimlar t ON t.id = k.ambalaj_tip_id AND t.tur = 'ambalaj_tip'
                              WHERE k.id = ? AND t.kod = ?");
         $st->execute([$id, $kod]);
@@ -183,6 +183,7 @@ function palet_fisleri_ambalaj_kart(PDO $pdo, int $id, string $kod, ?int $mevcut
         return null;
     }
     if (!$r || ((int)$r['aktif'] !== 1 && $id !== $mevcutId)) return null;
+    if ((string)$r['tip'] === 'urun' && $id !== $mevcutId) return null;   // v614: ürün kartı palet/kasa olarak seçilemez (Düzelt'te değişmeyen eski seçim hariç)
     return ['id' => (int)$r['id'], 'name' => (string)$r['ad'], 'unit' => palet_fisleri_birim($r['birim_dara_kg'])];
 }
 
