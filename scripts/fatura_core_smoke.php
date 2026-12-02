@@ -142,7 +142,7 @@ ok('TRY dışı para biriminde kur zorunlu', !$d['ok'] && isset($d['alanlar']['k
 $d = $dg('satis', $sat1, ['cari_id' => (string)$MUS, 'kur' => '32,5']);
 ok('TRY\'de kur dolu → hata (TL için kur girilmez)', !$d['ok'] && ($d['alanlar']['kur'] ?? '') === 'TL için kur girilmez.');
 $d = $dg('satis_ihracat', [['kart_id' => $DOM, 'miktar' => '10', 'birim_fiyat' => '1,15', 'kdv_orani' => '20']], ['cari_id' => (string)$YD, 'para_birimi' => 'USD', 'kur' => '34,5678']);
-ok('ihracat: istisna kodu zorunlu + KDV ≠ 0 satır hatası', !$d['ok'] && isset($d['alanlar']['istisna_id']) && isset($d['satir_hatalari'][0]['kdv_orani']), json_encode($d, JSON_UNESCAPED_UNICODE));
+ok('ihracat: istisna kodu zorunlu + fatura_no zorunlu + KDV ≠ 0 satır hatası', !$d['ok'] && isset($d['alanlar']['istisna_id']) && isset($d['alanlar']['fatura_no']) && isset($d['satir_hatalari'][0]['kdv_orani']), json_encode($d, JSON_UNESCAPED_UNICODE));
 $d = $dg('alis_mustahsil', [['kart_id' => $DOM, 'miktar' => '10', 'birim_fiyat' => '1']], ['cari_id' => (string)$TED, 'tevkifat_id' => (string)$TEV7]);
 ok('müstahsilde tevkifat yasak', !$d['ok'] && isset($d['alanlar']['tevkifat_id']));
 $d = $dg('satis', $sat1, ['cari_id' => (string)$MUS, 'stopaj_id' => (string)$STOP]);
@@ -236,11 +236,15 @@ ok('tevkifatlı alış: KDV 2.000, tevkifat 7/10 = 1.400 → dekont 10.600,00; t
     && cari_kurus(cari_hareket_oku($db, (int)$b['cari_hareket_id'])['tutar']) === 1060000 && $b['stok_fis_id'] === null);
 $TEVB = (int)$r['id'];
 $r = $kay('satis_ihracat', [['kart_id' => $DOM, 'miktar' => '2.000', 'birim_fiyat' => '1,15', 'gtip' => '070200000000', 'satir_net_kg' => '2.000']],
-    ['cari_id' => (string)$YD, 'para_birimi' => 'USD', 'kur' => '34,5678', 'istisna_id' => (string)$IST, 'teslim_id' => (string)$FOB, 'teslim_yeri' => 'Mersin Limanı', 'beyanname_no' => 'BYN-1', 'brut_kg' => '2.100', 'net_kg' => '2.000', 'kap_adedi' => '250']);
+    ['cari_id' => (string)$YD, 'fatura_no' => "IHR{$Y}000000001", 'para_birimi' => 'USD', 'kur' => '34,5678', 'istisna_id' => (string)$IST, 'teslim_id' => (string)$FOB, 'teslim_yeri' => 'Mersin Limanı', 'beyanname_no' => 'BYN-1', 'brut_kg' => '2.100', 'net_kg' => '2.000', 'kap_adedi' => '250']);
 $I1 = (int)($r['id'] ?? 0); $b = $I1 ? fatura_ham($db, $I1) : [];
-ok('ihracat USD: IHF, KDV 0, dekont 2.300,00 USD + kur, istisna 301, FOB, kg/kap, seri FTR (fatura grubu)', $r['ok'] && str_starts_with((string)$r['belge_no'], 'IHF-') && cari_kurus($b['genel_toplam']) === 230000
+ok('ihracat USD: IHF, KDV 0, dekont 2.300,00 USD + kur, istisna 301, FOB, kg/kap, gerçek fatura_no IHR (seri_id NULL)', $r['ok'] && str_starts_with((string)$r['belge_no'], 'IHF-') && cari_kurus($b['genel_toplam']) === 230000
     && cari_kurus($b['kdv_toplam']) === 0 && $b['istisna_kod'] === '301' && $b['teslim_sekli'] === 'FOB' && stok_milli($b['brut_kg']) === 2100000 && (int)$b['kap_adedi'] === 250
-    && cari_hareket_oku($db, (int)$b['cari_hareket_id'])['para_birimi'] === 'USD' && cari_kurus(cari_hareket_oku($db, (int)$b['cari_hareket_id'])['tutar']) === 230000 && $r['fatura_no'] === "FTR{$Y}000000003", json_encode($r, JSON_UNESCAPED_UNICODE));
+    && cari_hareket_oku($db, (int)$b['cari_hareket_id'])['para_birimi'] === 'USD' && cari_kurus(cari_hareket_oku($db, (int)$b['cari_hareket_id'])['tutar']) === 230000
+    && $r['fatura_no'] === "IHR{$Y}000000001" && $b['seri_id'] === null, json_encode($r, JSON_UNESCAPED_UNICODE));
+$rDup = $kay('satis_ihracat', [['kart_id' => $DOM, 'miktar' => '10', 'birim_fiyat' => '1,15']],
+    ['cari_id' => (string)$YD, 'fatura_no' => "IHR{$Y}000000001", 'para_birimi' => 'USD', 'kur' => '34,5678', 'istisna_id' => (string)$IST]);
+ok('ihracat mükerrer fatura_no aynı caride reddedilir (kod mukerrer)', !$rDup['ok'] && ($rDup['kod'] ?? '') === 'mukerrer' && isset($rDup['alanlar']['fatura_no']), json_encode($rDup, JSON_UNESCAPED_UNICODE));
 
 echo "\n=== 9. Numara: seri sırası / yıl / geriye tarih / mükerrer ===\n";
 $r = $kay('satis', $sat1, ['cari_id' => (string)$MUS, 'tarih' => "$Y-11-02"]);

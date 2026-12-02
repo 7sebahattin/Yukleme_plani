@@ -155,7 +155,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await p.keyboard.press('Control+s');
     await postBekle(p, n0);
     const D1 = S1.say(), yeni = D1.belgeler[D1.belgeler.length - 1];
-    ok('Ctrl+S kaydeder: yeni satış belgesi + 1 cari dekont (BDK), stok fişi yok (stok etkisi kapalı)', D1.belge === D0.belge + 1 && yeni.tur === 'satis' && Math.abs(Number(yeni.genel_toplam) - 15197.86) < 0.001 && D1.cari_hareket === D0.cari_hareket + 1 && D1.stok_fis === D0.stok_fis && !yeni.stok_fis_id, JSON.stringify(yeni));
+    ok('Ctrl+S kaydeder: yeni satış belgesi + 1 cari dekont (BDK) + 1 stok çıkış fişi (stok_etkisi varsayılan açık)', D1.belge === D0.belge + 1 && yeni.tur === 'satis' && Math.abs(Number(yeni.genel_toplam) - 15197.86) < 0.001 && D1.cari_hareket === D0.cari_hareket + 1 && D1.stok_fis === D0.stok_fis + 1 && !!yeni.stok_fis_id, JSON.stringify(yeni));
     ok('kayıttan sonra detaya yönlendirme (?id=yeni) + toast; sunucu toplamı = canlı önizleme', new RegExp('satis_faturalari\\.php\\?id=' + yeni.id + '$').test(p.url()) && (await top(p, 'genel')).startsWith('15.197,86') && /Kaydedildi · STF-/.test(await metin(p, '.ft-toast')));
     // iptal
     await p.click('.ft-islemler .ft-islem-tehlike [data-ft-modal="iptal"]');
@@ -182,7 +182,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
       && (await top(p, 'cari')) === '97.000,00' && /Net ödenecek/.test(await metin(p, '[data-cari-etiket]')) && (await p.$eval(R(1) + ' [name="kdv_orani[]"]', s => s.options.length === 1 && s.value === '0')));
     await git(p, 'satis_faturalari.php?yeni=1');
     await p.check('#ftTur_satis_ihracat', { force: true }); await bekle(200);
-    ok('tür segmenti → İhracat: istisna görünür, tevkifat gizli, KDV %0 kilitli, başlık "Yeni İhracat Faturası", açıklamaya şablon', await goster(p, '#ftForm [name="istisna_id"]') && !(await goster(p, '#ftForm [name="tevkifat_id"]'))
+    ok('tür segmenti → İhracat: istisna + fatura_no görünür, seri + tevkifat gizli, KDV %0 kilitli, başlık "Yeni İhracat Faturası", açıklamaya şablon', await goster(p, '#ftForm [name="istisna_id"]') && await goster(p, '#ftForm [name="fatura_no"]') && !(await goster(p, '#ftForm [name="seri_id"]')) && !(await goster(p, '#ftForm [name="tevkifat_id"]'))
       && /İhracat Faturası/.test(await metin(p, '[data-form-baslik]')) && /11\/1-a/.test(await p.inputValue('#ftForm [name="aciklama"]')));
     await cariSec(p, 'Örnek İhracat Ltd.');
     ok('USD carisi: para birimi USD\'ye çekilir, kur alanı açılır', (await p.inputValue('#ftForm [name="para_birimi"]')) === 'USD' && !(await p.$eval('#ftForm [name="kur"]', e => e.disabled)));

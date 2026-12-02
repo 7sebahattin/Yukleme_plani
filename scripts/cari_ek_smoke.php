@@ -184,6 +184,17 @@ ok('TCKN değişince farklı değer kaydedilir; boş TCKN/VKN serbest, çoklu bo
 ok('VKN ve TCKN ayrı alanlar: aynı kartta birlikte olur; TCKN k2\'den ayrılınca ($t1) başka kartta kullanılabilir', kart($pdo, ['unvan' => 'Çapraz', 'vergi_no' => $v2, 'tckn' => $t1])['ok'] === true);
 ok('Çapraz karttaki VKN/TCKN artık engel', !kart($pdo, ['unvan' => 'Çapraz 2', 'vergi_no' => $v2])['ok'] && !kart($pdo, ['unvan' => 'Çapraz 3', 'tckn' => $t1])['ok']);
 
+echo "\n=== 7b. Yurt dışı standart VKN (2222222222) istisnası ===\n";
+ok('CARI_YURTDISI_VKN sabiti ve cari_vkn_gecerli(2222222222) true', CARI_YURTDISI_VKN === '2222222222' && cari_vkn_gecerli('2222222222') === true);
+ok('diğer bozuk VKN\'ler (örn. 2222222223 / 1111111111) hâlâ reddedilir', !cari_vkn_gecerli('2222222223') && !cari_vkn_gecerli('1111111111'));
+$yd1 = kart($pdo, ['unvan' => 'Yurt Dışı Alıcı OGL GmbH', 'vergi_no' => CARI_YURTDISI_VKN, 'para_birimi' => 'EUR']);
+$yd2 = kart($pdo, ['unvan' => 'Yurt Dışı Alıcı Frugro Ltd.', 'vergi_no' => CARI_YURTDISI_VKN, 'para_birimi' => 'USD']);
+ok('iki farklı cari kart 2222222222 VKN ile çakışmadan kaydedilir', $yd1['ok'] === true && $yd2['ok'] === true && (string)cari_kart_oku($pdo, (int)$yd1['id'])['vergi_no'] === CARI_YURTDISI_VKN && (string)cari_kart_oku($pdo, (int)$yd2['id'])['vergi_no'] === CARI_YURTDISI_VKN, json_encode([$yd1, $yd2], JSON_UNESCAPED_UNICODE));
+$yd3 = cari_kart_hizli_ekle($pdo, ['unvan' => 'Yurt Dışı Hızlı Alıcı Ltd.', 'tip' => 'musteri', 'vergi_no' => CARI_YURTDISI_VKN], $UID);
+ok('hızlı ekle de 2222222222 VKN ile çakışmadan kaydedilir', $yd3['ok'] === true && (string)cari_kart_oku($pdo, (int)$yd3['id'])['vergi_no'] === CARI_YURTDISI_VKN, json_encode($yd3, JSON_UNESCAPED_UNICODE));
+ok('cari_kimlik_cakisma 2222222222 için null döner, gerçek VKN için çakışma yakalar', cari_kimlik_cakisma($pdo, 'vergi_no', CARI_YURTDISI_VKN) === null && cari_kimlik_cakisma($pdo, 'vergi_no', $v1) !== null);
+ok('gerçek Türk VKN: bozuk sağlama ve yineleme hâlâ reddedilir', !kart($pdo, ['unvan' => 'Bozuk TR VKN', 'vergi_no' => t_bozuk($v2)])['ok'] && !kart($pdo, ['unvan' => 'Yinelenen TR VKN', 'vergi_no' => $v2])['ok']);
+
 echo "\n=== 8. Doğum tarihi yalnız müstahsilde ===\n";
 $ms = kart($pdo, ['unvan' => 'Müstahsil Örnek', 'tip' => 'mustahsil', 'dogum_tarihi' => '1975-04-09', 'telefon' => '0 555 000 00 03']);
 ok('müstahsil: doğum tarihi kaydedilir', $ms['ok'] && (string)cari_kart_oku($pdo, (int)$ms['id'])['dogum_tarihi'] === '1975-04-09');

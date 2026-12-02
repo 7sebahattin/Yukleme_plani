@@ -107,7 +107,7 @@ function stok_kart_eslesir(array $k, array $F): bool
     if ($d === 'kritik' && ($pasif || empty($k['kritik']))) return false;
     if ($F['tip'] !== '' && (string)$k['tip'] !== $F['tip']) return false;
     if ($F['grup'] > 0 && (int)($k['grup_id'] ?? 0) !== $F['grup']) return false;
-    if ($F['ara'] !== '' && !str_contains(stok_kucuk((string)$k['kod'] . ' ' . $k['ad'] . ' ' . ($k['barkod'] ?? '') . ' ' . ($k['grup_adi'] ?? '')), stok_kucuk($F['ara']))) return false;
+    if ($F['ara'] !== '' && !str_contains(stok_kucuk((string)$k['kod'] . ' ' . $k['ad'] . ' ' . ($k['ingilizce_ad'] ?? '') . ' ' . ($k['barkod'] ?? '') . ' ' . ($k['grup_adi'] ?? '')), stok_kucuk($F['ara']))) return false;
     return true;
 }
 
@@ -116,6 +116,12 @@ function stok_kart_ek_var(array $k): bool
 {
     foreach (['ambalaj_tip_id', 'birim_dara_kg', 'hks_urun_id', 'hks_urun_ad', 'hizli'] as $a) if (!array_key_exists($a, $k)) return false;   // yarım kalmış migrasyonda da kapalı
     return true;
+}
+
+/** v615: kart satırı ihracat şemasını taşıyor mu? (stok_ihracat_hazir() iken SELECT k.* bu kolonları getirir) */
+function stok_kart_ihracat_var(array $k): bool
+{
+    return array_key_exists('ingilizce_ad', $k) && array_key_exists('gtip', $k);
 }
 
 /** v611: hızlı eklenmiş (bayraklı) kart mı? */
@@ -147,8 +153,9 @@ function stok_kart_satiri(array $k, bool $secili, bool $gizli): string
     $kritik = !$pasif && !empty($k['kritik']);
     $hizli = stok_kart_hizli_mi($k);
     $grup = (string)($k['grup_adi'] ?? '');
+    $ing = stok_kart_ihracat_var($k) ? trim((string)($k['ingilizce_ad'] ?? '')) : '';
     $ekBilgi = stok_kart_ek_bilgi($k);
-    $ara = stok_kucuk(implode(' ', array_filter([(string)$k['kod'], (string)$k['ad'], (string)($k['barkod'] ?? ''), $grup, ...$ekBilgi], static fn($x) => $x !== '')));
+    $ara = stok_kucuk(implode(' ', array_filter([(string)$k['kod'], (string)$k['ad'], $ing, (string)($k['barkod'] ?? ''), $grup, ...$ekBilgi], static fn($x) => $x !== '')));
     $alt = implode(' · ', array_filter([(string)$k['kod'], $tipler[$k['tip']] ?? '', $grup], static fn($x) => $x !== ''));
     $sag = '<span class="st-miktar' . ((int)$k['bakiye_milli'] < 0 ? ' st-miktar--eksi' : '') . '">' . h(stok_miktar_birim((int)$k['bakiye_milli'], (string)$k['ana_birim'])) . '</span>'
         . ($kritik ? '<span class="st-rozet st-rozet--kritik">Kritik</span>' : '')
@@ -162,7 +169,7 @@ function stok_kart_satiri(array $k, bool $secili, bool $gizli): string
     return '<li' . ($gizli ? ' hidden' : '') . '><a class="st-satir' . ($pasif ? ' st-satir--pasif' : '') . ($hizli ? ' st-satir--hizli' : '') . '" href="stok_kartlari.php?id=' . (int)$k['id'] . '" data-id="' . (int)$k['id'] . '"'
         . ' data-ara="' . h($ara) . '" data-tip="' . h($k['tip']) . '" data-grup="' . (int)($k['grup_id'] ?? 0) . '" data-pasif="' . ($pasif ? '1' : '0') . '" data-kritik="' . ($kritik ? '1' : '0') . '"'
         . ($hizli ? ' data-hizli="1"' : '') . ($secili ? ' aria-current="true"' : '') . '>'
-        . '<span class="st-satir-ust">' . h($k['ad']) . '</span><span class="st-satir-alt">' . h($alt) . '</span>' . $ek . '<span class="st-satir-sag">' . $sag . '</span></a></li>';
+        . '<span class="st-satir-ust">' . h($k['ad']) . ($ing !== '' ? ' <span class="st-ing-isim">(' . h($ing) . ')</span>' : '') . '</span><span class="st-satir-alt">' . h($alt) . '</span>' . $ek . '<span class="st-satir-sag">' . $sag . '</span></a></li>';
 }
 
 /**
@@ -233,6 +240,9 @@ function stok_kart_json(array $k): array
         'birim_dara_kg' => $k['birim_dara_kg'] !== null && $k['birim_dara_kg'] !== '' ? stok_dara_bicim(stok_milli($k['birim_dara_kg'])) : '',
         'hks_urun_id' => (string)($k['hks_urun_id'] ?? ''), 'hks_urun_ad' => (string)($k['hks_urun_ad'] ?? ''),
         'hizli' => (int)$k['hizli'], 'eksikler' => stok_kart_hizli_mi($k) ? stok_kart_eksikler($k) : [],
+    ] : []) + (stok_kart_ihracat_var($k) ? [   // v615 ihracat alanları (yalnız stok_ihracat_hazir)
+        'ingilizce_ad' => (string)($k['ingilizce_ad'] ?? ''),
+        'gtip' => (string)($k['gtip'] ?? ''),
     ] : []);
 }
 
@@ -289,6 +299,12 @@ function stok_detay_html(PDO $pdo, array $k): string
             . ($dara !== '' ? '<span>Birim dara: ' . h($dara) . '</span>' : '')
             . (!empty($k['hks_urun_ad']) ? '<span>HKS ürün: ' . h($k['hks_urun_ad']) . '</span>' : '');
     }
+    $ihrVar = stok_kart_ihracat_var($k);
+    $ing = $ihrVar ? trim((string)($k['ingilizce_ad'] ?? '')) : '';
+    $gtip = $ihrVar && (string)$k['tip'] === 'urun' ? trim((string)($k['gtip'] ?? '')) : '';
+    if ($gtip !== '') {
+        $meta .= '<span>GTİP: ' . h($gtip) . '</span>';
+    }
     $hizliUyari = '';
     if (stok_kart_hizli_mi($k)) {
         $eks = stok_kart_eksik_metin($k);
@@ -324,7 +340,9 @@ function stok_detay_html(PDO $pdo, array $k): string
     $hareketler = stok_kart_hareketleri($pdo, $id, [], 200);
     return '<section class="st-detay" id="stDetay" data-id="' . $id . '" aria-label="Stok kartı detayı"><div class="st-detay-kart">'
         . '<a class="st-geri" href="stok_kartlari.php"><span aria-hidden="true">&#8592;</span> Liste</a>'
-        . '<header class="st-baslik"><div class="st-baslik-satir"><h2 class="st-unvan">' . h($k['ad']) . '</h2><span class="st-rozet ' . ($pasif ? 'st-rozet--pasif' : 'st-rozet--aktif') . '">' . ($pasif ? 'Pasif' : 'Aktif') . '</span></div>'
+        . '<header class="st-baslik"><div class="st-baslik-satir"><div class="st-baslik-sol"><h2 class="st-unvan">' . h($k['ad']) . '</h2>'
+        . ($ing !== '' ? '<div class="st-ing-isim">' . h($ing) . '</div>' : '')
+        . '</div><span class="st-rozet ' . ($pasif ? 'st-rozet--pasif' : 'st-rozet--aktif') . '">' . ($pasif ? 'Pasif' : 'Aktif') . '</span></div>'
         . '<div class="st-meta">' . $meta . '</div></header>'
         . $islemler . $uyari . $hizliUyari
         . '<div class="st-bakiyeler" role="group" aria-label="Bakiye ve maliyet">' . $kutu . '</div>'
@@ -349,14 +367,27 @@ function stok_hks_etiketleri(array $katalog): array
 }
 
 /**
- * v611 kart modalı ek bölümü: Ambalaj tipi · Birim dara · HKS ürün (yalnız $o['ek'] = stok_ek_hazir()). Ek şema yoksa yalnız YÖNETİCİYE kurulum notu.
- * $o: ek (bool), ambalajlar (tüm ambalaj_tip tanımları; pasifler "(pasif)"), hks (?list katalog; null = okunamadı), yonetici (bool).
+ * v611 kart modalı ek bölümü: Ambalaj tipi · Birim dara · HKS ürün (yalnız $o['ek'] = stok_ek_hazir()) + v615 GTİP No (yalnız $o['ihracat'] = stok_ihracat_hazir()).
+ * Eksik şema için yalnız YÖNETİCİYE kurulum notu.
+ * $o: ek (bool), ihracat (bool), ambalajlar (tüm ambalaj_tip tanımları; pasifler "(pasif)"), hks (?list katalog; null = okunamadı), yonetici (bool).
  */
 function stok_modal_kart_ek(array $o): string
 {
-    if (empty($o['ek'])) {
-        return !empty($o['yonetici'])
+    $ek = !empty($o['ek']);
+    $ihracat = !empty($o['ihracat']);
+    $yonetici = !empty($o['yonetici']);
+    $gtipAlan = '<label class="pm-label" data-st-gtip-alan><span>GTİP No <small class="st-ipucu">yalnız Ürün tipi</small></span>'
+        . '<input type="text" name="gtip" maxlength="12" inputmode="numeric" autocomplete="off" placeholder="Örn. 081090750000">'
+        . '<span class="st-ipucu">En çok 12 rakam</span></label>';
+    $ihrNot = !$ihracat && $yonetici
+        ? '<p class="st-not st-ek-kurulum" role="note">' . h(STOK_IHRACAT_SEMA_MESAJ) . ' <a href="migrate.php#stok-ihracat">Şema Migrasyon</a></p>' : '';
+
+    if (!$ek) {
+        $not = $yonetici
             ? '<p class="st-not st-ek-kurulum" role="note">' . h(STOK_EK_SEMA_MESAJ) . ' <a href="migrate.php#stok-ek">Şema Migrasyon</a></p>' : '';
+        $gtipBolum = $ihracat
+            ? '<fieldset class="st-bolum" data-st-gtip-alan><legend>İhracat</legend><div class="st-form-grid st-form-grid--2">' . $gtipAlan . '</div></fieldset>' : '';
+        return $not . $ihrNot . $gtipBolum;
     }
     $amb = '<option value="">— yok —</option>';
     foreach ($o['ambalajlar'] ?? [] as $a) $amb .= '<option value="' . (int)$a['id'] . '">' . h($a['ad'] . ((int)$a['aktif'] === 1 ? '' : ' (pasif)')) . '</option>';
@@ -377,13 +408,15 @@ function stok_modal_kart_ek(array $o): string
         . '<label class="pm-label" data-st-ambalaj-alan><span>Birim dara (kg) <b class="st-zorunlu" data-dara-zorunlu hidden aria-hidden="true">*</b></span>'
         . '<input type="text" name="birim_dara_kg" inputmode="decimal" maxlength="12" autocomplete="off" placeholder="ör. 1,8">'
         . '<span class="st-ipucu">Bir kasa / palet darası; ambalaj tipi seçiliyse zorunlu</span></label>'
-        . '<label class="pm-label st-span2" data-st-hks-alan><span>HKS ürün <small class="st-ipucu">yalnız Ürün tipi</small></span>' . $hks . '</label>'
-        . '</div></fieldset>';
+        . '<label class="pm-label' . ($ihracat ? '' : ' st-span2') . '" data-st-hks-alan><span>HKS ürün <small class="st-ipucu">yalnız Ürün tipi</small></span>' . $hks . '</label>'
+        . ($ihracat ? $gtipAlan : '')
+        . '</div></fieldset>' . $ihrNot;
 }
 
-/** Kart modalı (#stModalKart). @param array{geri:string,gruplar:list<array>,kod_oneri:string,ek?:bool,ambalajlar?:list<array>,hks?:?array,yonetici?:bool} $o */
+/** Kart modalı (#stModalKart). @param array{geri:string,gruplar:list<array>,kod_oneri:string,ek?:bool,ihracat?:bool,ambalajlar?:list<array>,hks?:?array,yonetici?:bool} $o */
 function stok_modal_kart(array $o): string
 {
+    $ihracat = !empty($o['ihracat']);
     $tipOpt = ''; foreach (stok_kart_tipleri() as $v => $ad) $tipOpt .= '<option value="' . h($v) . '">' . h($ad) . '</option>';
     $grpOpt = '<option value="">Seçiniz</option>'; foreach ($o['gruplar'] as $g) $grpOpt .= '<option value="' . (int)$g['id'] . '">' . h($g['ad']) . '</option>';
     $brOpt = ''; foreach (stok_birimler() as $v => $ad) $brOpt .= '<option value="' . h($v) . '">' . h($ad) . '</option>';
@@ -401,8 +434,13 @@ function stok_modal_kart(array $o): string
         <div class="flash flash-error st-form-hata" role="alert" hidden></div>
         <fieldset class="st-bolum"><legend>Temel</legend>
           <div class="st-form-grid st-form-grid--2">
-            <label class="pm-label st-span2"><span>Ad <b class="st-zorunlu" aria-hidden="true">*</b></span>
+            <label class="pm-label<?= $ihracat ? '' : ' st-span2' ?>"><span>Ad <b class="st-zorunlu" aria-hidden="true">*</b></span>
               <input type="text" name="ad" maxlength="200" required autocomplete="off" data-ilk-odak></label>
+            <?php if ($ihracat): ?>
+            <label class="pm-label" data-st-ing-alan><span>İngilizce ad</span>
+              <input type="text" name="ingilizce_ad" maxlength="200" autocomplete="off" placeholder="Örn. Pomegranate Hicaz">
+              <span class="st-ipucu">Ürün ve malzeme kartları için (isteğe bağlı)</span></label>
+            <?php endif; ?>
             <label class="pm-label"><span>Stok kodu</span><input type="text" name="kod" maxlength="30" value="<?= h($o['kod_oneri']) ?>" data-oneri="<?= h($o['kod_oneri']) ?>" autocomplete="off" style="text-transform:uppercase">
               <span class="st-ipucu">Boş bırakılırsa otomatik verilir</span></label>
             <label class="pm-label"><span>Kart tipi</span><select name="tip"><?= $tipOpt ?></select></label>

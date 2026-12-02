@@ -45,6 +45,21 @@ if (!function_exists('muhasebe_kart_referans_kontrol')) {
                 return $mesaj;
             }
         }
+        if ($tur === 'cari') {
+            try {
+                $pdo->query('SELECT 1 FROM `hks_kv` LIMIT 0');
+                $st = $pdo->prepare("SELECT deger FROM `hks_kv` WHERE anahtar IN ('siparis_cari_eslesme', 'frugro_cari_eslesme')");
+                $st->execute();
+                foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $raw) {
+                    $j = json_decode((string)$raw, true);
+                    if (is_array($j) && (int)($j['cari_id'] ?? 0) === $id) {
+                        return 'OGL veya Frugro sipariş ayarlarında eşleştirilmiş cari kart silinemez; önce eşleştirmeyi kaldırın ya da pasifleştirin.';
+                    }
+                }
+            } catch (PDOException $e) {
+                // hks_kv henüz kurulmamış — atlanır
+            }
+        }
         return null;
     }
 }

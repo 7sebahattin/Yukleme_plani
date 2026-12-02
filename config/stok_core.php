@@ -49,6 +49,8 @@ function stok_tablolar(): array
   `hks_urun_id`    VARCHAR(40)    NULL DEFAULT NULL,
   `hks_urun_ad`    VARCHAR(150)   NULL DEFAULT NULL,
   `hizli`          TINYINT(1)     NOT NULL DEFAULT 0,
+  `ingilizce_ad`   VARCHAR(200)   NULL DEFAULT NULL,
+  `gtip`           VARCHAR(12)    NULL DEFAULT NULL,
   `created_at`     DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `created_by`     INT            NULL DEFAULT NULL,
   `updated_at`     DATETIME       NULL DEFAULT NULL,
@@ -430,7 +432,8 @@ function stok_cevap(array $s, string $geri, string $okMesaj, bool $json): never
 // ── Kart ────────────────────────────────────────────────────────────────────
 
 const STOK_KART_ALANLAR = ['kod', 'ad', 'tip', 'grup_id', 'ana_birim', 'cevrim_birim', 'cevrim_katsayi', 'kdv_orani', 'barkod', 'kritik_seviye', 'notlar', 'aktif',
-    'ambalaj_tip_id', 'birim_dara_kg', 'hks_urun_id', 'hks_urun_ad', 'hizli'];   // son 5: v611 ek alanlar (yalnız stok_ek_hazir() iken)
+    'ambalaj_tip_id', 'birim_dara_kg', 'hks_urun_id', 'hks_urun_ad', 'hizli',
+    'ingilizce_ad', 'gtip'];   // v611 ek alanlar + v615 ihracat alanları (yalnız şema hazırken)
 
 /** STK-0001 …: en büyük STK-\d+ + 1. */
 function stok_kod_oner(PDO $pdo): string
@@ -521,6 +524,7 @@ function stok_kart_dogrula(PDO $pdo, array $g, ?int $id, array $o = []): array
     if (array_key_exists('aktif', $g)) $v['aktif'] = !empty($g['aktif']) && (string)$g['aktif'] !== '0' ? 1 : 0;
 
     if (stok_ek_hazir($pdo)) stok_kart_ek_dogrula($pdo, $g, $id, $o, $v, $h);
+    if (stok_ihracat_hazir($pdo)) stok_kart_ihracat_dogrula($pdo, $g, $id, $o, $v, $h);
 
     return $h ? ['ok' => false, 'hatalar' => $h] : ['ok' => true, 'veri' => $v];
 }
@@ -594,6 +598,39 @@ function stok_kart_ek_dogrula(PDO $pdo, array $g, ?int $id, array $o, array &$v,
                 $v['hks_urun_id'] = $u['id']; $v['hks_urun_ad'] = $u['ad'];
             }
         }
+    }
+}
+
+/**
+ * v615 ihracat alanları (stok_kart_dogrula'nın parçası; yalnız stok_ihracat_hazir() iken). $v / $h yerinde doldurulur.
+ *  ingilizce_ad: ürün ve malzeme kartları için (en çok 200 karakter, boş → NULL); tip diger → her zaman NULL.
+ *  gtip: yalnız tip=urun (en çok 12 rakam, boşluklar atılır, boş → NULL); ürün dışı tiplerde her zaman NULL.
+ *  Düzenlemede girdide anahtarı olmayan alanın mevcut DB değeri korunur (tip zorlaması hariç).
+ */
+function stok_kart_ihracat_dogrula(PDO $pdo, array $g, ?int $id, array $o, array &$v, array &$h): void
+{
+    $eski = $o['eski'] ?? null;
+    if ($id !== null && $eski === null) $eski = stok_kart_oku($pdo, $id);
+    $yeni = $id === null;
+    $sonTip = $v['tip'] ?? ($eski['tip'] ?? null);
+    $metin = static fn(mixed $x): string => is_scalar($x) ? trim((string)$x) : '';
+
+    if ($sonTip === 'diger') {
+        $v['ingilizce_ad'] = null;
+    } elseif ($yeni || array_key_exists('ingilizce_ad', $g)) {
+        $ing = $metin($g['ingilizce_ad'] ?? '');
+        if ($ing === '') $v['ingilizce_ad'] = null;
+        elseif (mb_strlen($ing) > 200) $h['ingilizce_ad'] = 'İngilizce ad en çok 200 karakter.';
+        else $v['ingilizce_ad'] = $ing;
+    }
+
+    if ($sonTip !== null && $sonTip !== 'urun') {
+        $v['gtip'] = null;
+    } elseif ($sonTip === 'urun' && ($yeni || array_key_exists('gtip', $g))) {
+        $gt = preg_replace('/\s+/', '', $metin($g['gtip'] ?? '')) ?? '';
+        if ($gt === '') $v['gtip'] = null;
+        elseif (!preg_match('/^\d{1,12}$/', $gt)) $h['gtip'] = 'GTİP kodu en çok 12 rakam olmalıdır.';
+        else $v['gtip'] = $gt;
     }
 }
 
@@ -829,11 +866,16 @@ function stok_depo_filtre(string $col): array
 function stok_kart_listesi(PDO $pdo, array $f = []): array
 {
     $w = ['1=1']; $p = [];
-    $q = trim((string)($f['ara'] ?? ''));
+    $q = trim((string)($f['ara'] ?? $f['q'] ?? ''));
     if ($q !== '') {
-        $w[] = '(k.kod LIKE ? OR k.ad LIKE ? OR k.barkod LIKE ?)';
         $l = '%' . $q . '%';
-        array_push($p, $l, $l, $l);
+        if (stok_ihracat_hazir($pdo)) {
+            $w[] = '(k.kod LIKE ? OR k.ad LIKE ? OR k.ingilizce_ad LIKE ? OR k.barkod LIKE ?)';
+            array_push($p, $l, $l, $l, $l);
+        } else {
+            $w[] = '(k.kod LIKE ? OR k.ad LIKE ? OR k.barkod LIKE ?)';
+            array_push($p, $l, $l, $l);
+        }
     }
     if (!empty($f['grup_id'])) { $w[] = 'k.grup_id = ?'; $p[] = (int)$f['grup_id']; }
     if (!empty($f['tip'])) { $w[] = 'k.tip = ?'; $p[] = (string)$f['tip']; }
@@ -936,9 +978,16 @@ function stok_kart_hareketleri(PDO $pdo, int $kartId, array $f = [], int $limit 
 /** Aktif kartlar (fiş formu JS'i için). @return list<array> */
 function stok_kart_secenekleri(PDO $pdo): array
 {
+    $ihr = stok_ihracat_hazir($pdo);
+    $sql = $ihr
+        ? 'SELECT id, kod, ad, ingilizce_ad, gtip, tip, ana_birim, cevrim_birim, cevrim_katsayi, kdv_orani, barkod FROM stok_kartlar WHERE aktif = 1 ORDER BY ad, id'
+        : 'SELECT id, kod, ad, tip, ana_birim, cevrim_birim, cevrim_katsayi, kdv_orani, barkod FROM stok_kartlar WHERE aktif = 1 ORDER BY ad, id';
     $o = [];
-    foreach ($pdo->query('SELECT id, kod, ad, tip, ana_birim, cevrim_birim, cevrim_katsayi, kdv_orani, barkod FROM stok_kartlar WHERE aktif = 1 ORDER BY ad, id')->fetchAll(PDO::FETCH_ASSOC) as $k) {
-        $o[] = ['id' => (int)$k['id'], 'kod' => (string)$k['kod'], 'ad' => (string)$k['ad'], 'tip' => (string)$k['tip'], 'birim' => (string)$k['ana_birim'],
+    foreach ($pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC) as $k) {
+        $o[] = ['id' => (int)$k['id'], 'kod' => (string)$k['kod'], 'ad' => (string)$k['ad'],
+            'ingilizce_ad' => $ihr ? (string)($k['ingilizce_ad'] ?? '') : '',
+            'gtip' => $ihr ? (string)($k['gtip'] ?? '') : '',
+            'tip' => (string)$k['tip'], 'birim' => (string)$k['ana_birim'],
             'cevrim_birim' => $k['cevrim_birim'], 'cevrim_katsayi' => $k['cevrim_katsayi'] !== null ? (float)$k['cevrim_katsayi'] : null,
             'kdv' => (int)$k['kdv_orani'], 'barkod' => $k['barkod']];
     }
@@ -1859,5 +1908,7 @@ function stok_kantar_oneri(PDO $pdo, int $id): ?array
     return stok_kantar_satir_oneri($r, $kf, $cf, stok_depo_secenekleri($pdo)) + ['aktarildi' => stok_kantar_bagli_fis($pdo, $id)];
 }
 
+// v615: ihracat kart alanları şeması (ingilizce_ad · gtip; stok_ihracat_hazir / stok_ihracat_migrate) — yalnız fonksiyon bildirir.
+require_once __DIR__ . '/stok_ihracat_sema.php';
 // v611: ek kart alanları şeması (stok_ek_hazir / stok_ek_migrate) — yalnız fonksiyon bildirir.
 require_once __DIR__ . '/stok_ek_sema.php';
