@@ -81,7 +81,7 @@ if (!isset($rb_firmalar[$rb_firma])) $rb_firma = '';
 $rb_bas = (string)($_GET['bas'] ?? '');
 $rb_bit = (string)($_GET['bit'] ?? '');
 if ($rb_bit === '') $rb_bit = $rb_bugun;
-if ($rb_bas === '') $rb_bas = date('Y-m-d', strtotime($rb_bugun . ' -6 months'));   // varsayılan: son 6 ay
+if ($rb_bas === '') $rb_bas = hks_rusum_varsayilan_bas($rb_bugun);   // varsayılan: son 6 ay (TEK tanım: lib)
 $rb_durum = in_array((string)($_GET['durum'] ?? ''), ['odenmedi', 'odendi', 'hepsi'], true) ? (string)$_GET['durum'] : 'odenmedi';
 $rb_sorgula = ($_GET['sorgula'] ?? '') === '1' && $rb_firma !== '';
 

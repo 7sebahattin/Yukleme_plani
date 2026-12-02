@@ -243,6 +243,18 @@ function hks_rusum_onbellege_uygun(string $bas, string $bit, ?string $bugun = nu
   if (!$b || !$e || !$t) return false;
   return ((int)$b->diff($e)->days + 1) >= 150 && (int)$e->diff($t)->format('%r%a') <= 3;
 }
+// Varsayılan başlangıç = "son 6 ay" — TEK tanım (sayfa + testler bunu kullanır; formülü başka yerde YAZMA).
+// Ayın aynı günü, 6 takvim ayı önce; o ayda o gün yoksa ayın SON günü (strtotime('-6 months') taşar:
+// 31.08 → 03.03; burada 28.02). $bugun ÇAĞIRANIN günüdür (sayfa: Europe/Istanbul `date('Y-m-d')`) —
+// saat dilimi kararı burada verilmez. Aralık [bas, bugün] en çok 185 gün → HKS_GELEN_MAX_GUN (186) içinde,
+// en az 181 gün → önbellek eşiği (150) üstünde.
+function hks_rusum_varsayilan_bas(string $bugun): string {
+  $t = DateTimeImmutable::createFromFormat('!Y-m-d', $bugun);
+  if (!$t || $t->format('Y-m-d') !== $bugun) throw new InvalidArgumentException('Bugün tarihi geçersiz (YYYY-AA-GG).');
+  $ilk = $t->modify('first day of this month')->modify('-6 months');   // ayın 1'i → taşma yok
+  $gun = min((int)$t->format('j'), (int)$ilk->format('t'));
+  return $ilk->setDate((int)$ilk->format('Y'), (int)$ilk->format('n'), $gun)->format('Y-m-d');
+}
 const HKS_RUSUM_ESKI_GUN = 2;   // önbellek bu kadar günden eskiyse kart "eski veri" der
 // Kart özeti: önbellek yoksa null. vadesiGecmis = vadesi geçmiş ödenmemiş toplam,
 // toplam = ödenmemiş toplam ("toplam borç"), zaman/bas/bit = son sorgu, eski = bayatlamış mı.

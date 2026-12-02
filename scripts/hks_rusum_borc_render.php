@@ -52,6 +52,11 @@ $src = preg_replace('/\bheader\(/', 'rb_header(', $src);
 $src = preg_replace('/\bexit\(/', 'throw new RbExit(', $src);
 $src = preg_replace('/\bexit;/', 'throw new RbExit();', $src);
 $src = str_replace('__DIR__', var_export($H, true), $src);
+// RB_BUGUN=YYYY-AA-GG → sayfanın "bugün"ünü sabitler (varsayılan tarih testleri saatten/saat diliminden bağımsız olsun).
+if (getenv('RB_BUGUN')) {
+    $src = str_replace("\$rb_bugun = date('Y-m-d');", '$rb_bugun = ' . var_export((string)getenv('RB_BUGUN'), true) . ';', $src, $n);
+    if ($n !== 1) { fwrite(STDERR, "\$rb_bugun satırı bulunamadı ($n)\n"); exit(2); }
+}
 parse_str((string)getenv('RB_QS'), $_GET);
 if (getenv('RB_POST') !== false && getenv('RB_POST') !== '') {
     parse_str((string)getenv('RB_POST'), $_POST);

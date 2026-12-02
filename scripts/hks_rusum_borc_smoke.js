@@ -13,20 +13,38 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch (e) { console.log('playwright yok — atlandı'); process.exit(0); }
 
 const render = path.join(__dirname, 'hks_rusum_borc_render.php');
+// "Son 6 ay"ın TEK tanımı hks_rusum_varsayilan_bas() (rusum_borc_lib.php). Test formülü kendisi YAZMAZ:
+// bugünü bir kez (uygulamanın saat dilimi Europe/Istanbul ile) alır, sayfayı AYNI güne sabitler (RB_BUGUN)
+// ve beklenen değeri aynı lib işlevinden ister. Eskiden test `php -r` ile CI'nin UTC'sinde ayrı hesaplıyordu →
+// UTC 21:00–24:00 arası bir gün fark (2026-12-01 CI: beklenen 2026-06-01, sayfa 2026-06-02).
+const lib = path.join(__dirname, '..', 'halkayit', 'rusum_borc_lib.php');
+const [bugun, php6ay] = execFileSync('php', ['-r',
+  "date_default_timezone_set('Europe/Istanbul'); function hks_kv_oku($a,$v=null){return $v;} function hks_kv_yaz($a,$d){}"
+  + " require " + JSON.stringify(lib) + "; $t = date('Y-m-d'); echo $t, ' ', hks_rusum_varsayilan_bas($t);"], { encoding: 'utf8' }).trim().split(' ');
 const env = Object.assign({}, process.env, {
-  RB_INLINE_CSS: '1', RB_PERMS: 'role.sections.detailed,hks.read,hks.edit', RB_QS: 'firma=f1&sorgula=1&durum=odenmedi',
+  RB_INLINE_CSS: '1', RB_PERMS: 'role.sections.detailed,hks.read,hks.edit', RB_QS: 'firma=f1&sorgula=1&durum=odenmedi', RB_BUGUN: bugun,
 });
 const html = execFileSync('php', [render], { env, encoding: 'utf8' });
 const dosya = path.join(os.tmpdir(), 'rb_smoke_' + process.pid + '.html');
 fs.writeFileSync(dosya, html);
-// Uygulama config/db.php'de Europe/Istanbul kullanır; beklenen tarih de AYNI saat diliminde hesaplanmalı
-// (aksi hâlde UTC 21:00–24:00 arası CI'de TR'de gün dönmüş olur → bir gün fark, test aralıklı düşer).
-const php6ay = execFileSync('php', ['-r', "date_default_timezone_set('Europe/Istanbul'); echo date('Y-m-d', strtotime(date('Y-m-d') . ' -6 months'));"], { encoding: 'utf8' }).trim();
 
 (async () => {
   const b = await chromium.launch();
   let hata = 0;
   const ok = (ad, c, i = '') => { if (!c) hata++; console.log((c ? 'OK  ' : 'FAIL') + ' ' + ad + (c ? '' : '  ' + i)); };
+
+  // ── Sabit "bugün"lerde gerçek sayfanın varsayılan başlangıcı (ay sonu / ay başı / yıl dönümü / artık yıl).
+  // Beklenenler ELLE yazılı (formül tekrarı yok); kural: 6 takvim ayı önce aynı gün, yoksa o ayın son günü.
+  for (const [gun, bek] of [
+    ['2026-12-01', '2026-06-01'], ['2026-12-02', '2026-06-02'], ['2026-11-30', '2026-05-30'], ['2026-12-31', '2026-06-30'],
+    ['2026-08-31', '2026-02-28'], ['2028-08-31', '2028-02-29'], ['2027-03-31', '2026-09-30'], ['2027-01-01', '2026-07-01'],
+    ['2027-05-31', '2026-11-30'], ['2027-02-28', '2026-08-28'],
+  ]) {
+    const h = execFileSync('php', [render], { env: Object.assign({}, process.env, { RB_QS: 'firma=f1', RB_BUGUN: gun }), encoding: 'utf8' });
+    const m = h.match(/name="bas" value="([^"]*)"/);
+    const gunSay = m ? Math.round((Date.parse(gun) - Date.parse(m[1])) / 864e5) + 1 : -1;
+    ok('sabit bugün ' + gun + ': varsayılan başlangıç = ' + bek + ' (aralık ' + gunSay + ' gün ≤ 186)', !!m && m[1] === bek && gunSay <= 186, m ? m[1] : 'bas yok');
+  }
   const gorunen = p => p.evaluate(() => [...document.querySelectorAll('#rbTablo tbody tr')].filter(t => t.offsetParent !== null).length);
   for (const [ad, w, tema] of [['mobil 390', 390, 'light'], ['tablet 800', 800, 'light'], ['masaüstü 1280', 1280, 'light'], ['mobil koyu 390', 390, 'dark']]) {
     const ctx = await b.newContext({ viewport: { width: w, height: 800 }, colorScheme: tema });
