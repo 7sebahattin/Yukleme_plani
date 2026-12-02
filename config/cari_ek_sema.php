@@ -193,6 +193,9 @@ function cari_ek_migrate(PDO $pdo): array
 
 // ── Kimlik algoritmaları ────────────────────────────────────────────────────
 
+/** Yurt dışı alıcılar için standart VKN (sağlama ve tekillik istisnası). */
+const CARI_YURTDISI_VKN = '2222222222';
+
 /** T.C. kimlik no: 11 hane, ilk hane 0 değil, 10. ve 11. hane algoritması. */
 function cari_tckn_gecerli(string $t): bool
 {
@@ -204,9 +207,10 @@ function cari_tckn_gecerli(string $t): bool
     return (array_sum(array_slice($d, 0, 10)) % 10) === $d[10];
 }
 
-/** Vergi kimlik no (VKN): 10 hane + GİB sağlama basamağı algoritması. */
+/** Vergi kimlik no (VKN): 10 hane + GİB sağlama basamağı algoritması (yurt dışı standart 2222222222 istisnası). */
 function cari_vkn_gecerli(string $v): bool
 {
+    if ($v === CARI_YURTDISI_VKN) return true;
     if (!preg_match('/^\d{10}$/', $v)) return false;
     $d = array_map('intval', str_split($v));
     $top = 0;
@@ -225,10 +229,11 @@ function cari_tckn_maske(string $t): string
     return strlen($t) === 11 ? substr($t, 0, 2) . '*******' . substr($t, -2) : '***';
 }
 
-/** Aynı VKN/TCKN taşıyan başka kart (pasif dahil). @return ?array{id:int,kod:string,unvan:string} */
-function cari_kimlik_cakisma(PDO $pdo, string $alan, string $deger, ?int $haricId): ?array
+/** Aynı VKN/TCKN taşıyan başka kart (pasif dahil). Yurt dışı standart VKN (2222222222) birden fazla kartta kullanılabilir. @return ?array{id:int,kod:string,unvan:string} */
+function cari_kimlik_cakisma(PDO $pdo, string $alan, string $deger, ?int $haricId = null): ?array
 {
     if (!in_array($alan, ['vergi_no', 'tckn'], true) || $deger === '') return null;
+    if ($alan === 'vergi_no' && $deger === CARI_YURTDISI_VKN) return null;
     $st = $pdo->prepare("SELECT id, kod, unvan FROM cari_kartlar WHERE $alan = ?" . ($haricId !== null ? ' AND id <> ?' : '') . ' ORDER BY id LIMIT 1');
     $st->execute($haricId !== null ? [$deger, $haricId] : [$deger]);
     $r = $st->fetch(PDO::FETCH_ASSOC);

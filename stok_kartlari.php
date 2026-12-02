@@ -45,6 +45,7 @@ $F = [
 $L = stok_kart_listesi($pdo);
 $gruplar = stok_tanim_listesi($pdo, 'grup', true);
 $ekHazir = stok_ek_hazir($pdo);   // v611: ambalaj tipi · birim dara · HKS ürün · hızlı bayrağı (kolonlar yoksa alanlar gizli)
+$ihracatHazir = stok_ihracat_hazir($pdo);   // v615: İngilizce ad · GTİP No (kolonlar yoksa alanlar gizli)
 
 if ($kart !== null) {
     $detay = stok_detay_html($pdo, $kart);
@@ -64,12 +65,13 @@ render_flash();
 <div class="stok st--tek-ekran" id="stok"<?= ($_GET['yeni'] ?? '') === '1' ? ' data-yeni="kart"' : '' ?>>
   <?= stok_ust_menu('kartlar') ?>
   <?= !$ekHazir && is_admin() ? '<p class="st-not st-ek-kurulum" role="note">' . h(STOK_EK_SEMA_MESAJ) . ' <a href="migrate.php#stok-ek">Şema Migrasyon</a></p>' : '' ?>
+  <?= !$ihracatHazir && is_admin() ? '<p class="st-not st-ek-kurulum" role="note">' . h(STOK_IHRACAT_SEMA_MESAJ) . ' <a href="migrate.php#stok-ihracat">Şema Migrasyon</a></p>' : '' ?>
   <div class="st-ana<?= $kart !== null ? ' st-ana--detay' : '' ?>">
     <?= stok_liste_kol_html($L['satirlar'], $gruplar, $F, $kart !== null ? (int)$kart['id'] : null, $L['kesildi'], $hkDugme) ?>
     <?= $detay ?>
   </div>
   <?= stok_modal_kart(['geri' => 'stok_kartlari.php' . ($kart !== null ? '?id=' . (int)$kart['id'] : ''), 'gruplar' => $gruplar, 'kod_oneri' => stok_kod_oner($pdo),
-      'ek' => $ekHazir, 'ambalajlar' => $ekHazir ? stok_tanim_listesi($pdo, 'ambalaj_tip') : [], 'hks' => $ekHazir ? stok_hks_urunler() : null, 'yonetici' => is_admin()]) ?>
+      'ek' => $ekHazir, 'ihracat' => $ihracatHazir, 'ambalajlar' => $ekHazir ? stok_tanim_listesi($pdo, 'ambalaj_tip') : [], 'hks' => $ekHazir ? stok_hks_urunler() : null, 'yonetici' => is_admin()]) ?>
 </div>
 <?php
 stok_scripts();

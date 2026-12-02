@@ -600,7 +600,13 @@ function fatura_form_html(PDO $pdo, string $sinif, array $o, array $cariler): st
     $karsi = array_values(array_filter($turler, static fn($t) => fatura_tur_bilgi($t)['duzenleyen'] === 'karsi'));
     if ($karsi) {
         [$g, $d] = fatura_goster($karsi, $tur);
-        $et = $sinif === 'siparis' ? 'Müşteri sipariş no' : ($sinif === 'alis' ? 'Fatura no (tedarikçinin)' . $z : 'İade faturası no (karşı tarafın)' . $z);
+        if ($sinif === 'satis') {
+            [$gi] = fatura_goster(['satis_ihracat'], $tur);
+            [$gd] = fatura_goster(['satis_iade'], $tur);
+            $et = '<span' . $gi . '>İhracat fatura no (Invoice / e-Fatura)' . $z . '</span><span' . $gd . '>İade faturası no (karşı tarafın)' . $z . '</span>';
+        } else {
+            $et = $sinif === 'siparis' ? 'Müşteri sipariş no' : 'Fatura no (tedarikçinin)' . $z;
+        }
         $bas .= $al($et, '<input type="text" name="fatura_no" maxlength="60" value="' . $v('fatura_no') . '" autocomplete="off"' . $d . '>', '', $g);
     }
     if ($faturaTurleri) { [$g, $d] = fatura_goster($faturaTurleri, $tur); $bas .= $al('Vade', '<input type="date" name="vade_tarihi" value="' . $v('vade_tarihi') . '"' . $d . ' data-vade>', '', $g); }
@@ -613,7 +619,7 @@ function fatura_form_html(PDO $pdo, string $sinif, array $o, array $cariler): st
     if ($sinif === 'irsaliye') {
         $bas .= '<p class="ft-alan ft-not ft-stok-not">Stoktan düşer (her satırda stok kartı zorunlu).</p>';
     } elseif ($sinif !== 'siparis') {
-        $se = array_key_exists('stok_etkisi', $o) ? (int)$o['stok_etkisi'] === 1 : $sinif === 'alis';
+        $se = array_key_exists('stok_etkisi', $o) ? (int)$o['stok_etkisi'] === 1 : in_array($sinif, ['alis', 'satis'], true);
         $et = '';
         foreach ($turler as $t) {
             [$g] = fatura_goster([$t], $tur);
@@ -704,7 +710,7 @@ function fatura_form_html(PDO $pdo, string $sinif, array $o, array $cariler): st
     $onSart = '';
     if (!$cariler) $onSart .= '<div class="ft-uyari ft-uyari--ince" data-ft-on-sart="cari">Önce cari kartı oluşturun — <a href="cari_kartlari.php?yeni=1">Cari Kartları</a></div>';
     if (!$kartlar && $sinif === 'irsaliye') $onSart .= '<div class="ft-uyari ft-uyari--ince" data-ft-on-sart="kart">İrsaliye için stok kartı gerekir — <a href="stok_kartlari.php?yeni=1">Stok Kartları</a></div>';
-    $kapaliBas = $bilgiMetin !== '';
+    $kapaliBas = $bilgiMetin !== '' && empty($o['kopru_kanal']);
 
     // İstemci verisi
     $yil = (int)date('Y'); $seriOn = [];
@@ -714,15 +720,21 @@ function fatura_form_html(PDO $pdo, string $sinif, array $o, array $cariler): st
     $veri = ['sinif' => $sinif, 'sayfa' => $sayfa, 'tur' => $tur, 'turler' => $turBilgi, 'kartlar' => array_values($kartlar), 'cariler' => $cariler, 'bakiye' => (object)stok_bakiye_haritasi($pdo),
         'kdv' => $kdvT, 'tanimlar' => $paket, 'seri_onizleme' => (object)$seriOn, 'satir_max' => FATURA_SATIR_MAX, 'gecisler' => fatura_gecisler(), 'birimler' => array_keys(stok_birimler())];
     $datalist = '<datalist id="ftKartListe">';
-    foreach ($kartlar as $k) $datalist .= '<option value="' . h($k['kod'] . ' — ' . $k['ad']) . '"></option>';
+    foreach ($kartlar as $k) {
+        $eng = !empty($k['ingilizce_ad']) ? ' (' . (string)$k['ingilizce_ad'] . ')' : '';
+        $datalist .= '<option value="' . h($k['kod'] . ' — ' . $k['ad'] . $eng) . '"></option>';
+    }
     $datalist .= '</datalist>';
+    $kopruH = !empty($o['kopru_kanal']) && !empty($o['kopru_id'])
+        ? '<input type="hidden" name="kopru_kanal" value="' . h((string)$o['kopru_kanal']) . '"><input type="hidden" name="kopru_id" value="' . (int)$o['kopru_id'] . '">'
+        : '';
 
     $ozet = '<span class="ft-bas-ozet" data-bas-ozet></span>';
     return '<section class="ft-detay ft-form-detay" id="ftDetay" data-form="' . h($sinif) . '" aria-label="' . h($M['yeni']) . '"><div class="ft-detay-kart">'
         . '<a class="ft-geri" href="' . h($sayfa) . '"><span aria-hidden="true">&#8592;</span> Liste</a>'
         . '<form method="post" action="fatura_kaydet.php" class="ft-form" id="ftForm" data-ft-fatura data-tur="' . h($tur) . '" data-sinif="' . h($sinif) . '" novalidate>'
         . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="belge_kaydet">'
-        . '<input type="hidden" name="istek_anahtari" value="' . h(bin2hex(random_bytes(12))) . '"><input type="hidden" name="eksiye_izin" value="0"><input type="hidden" name="geri" value="' . h($sayfa . '?yeni=1') . '">'
+        . '<input type="hidden" name="istek_anahtari" value="' . h(bin2hex(random_bytes(12))) . '"><input type="hidden" name="eksiye_izin" value="0"><input type="hidden" name="geri" value="' . h($sayfa . '?yeni=1') . '">' . $kopruH
         . '<header class="ft-form-bas"><h2 class="ft-unvan" data-form-baslik>' . h($M['yeni']) . '</h2>' . $seg . $kaynakBtn
         . '<button type="button" class="btn btn-sm ft-daralt" data-bas-daralt aria-expanded="' . ($kapaliBas ? 'false' : 'true') . '" aria-controls="ftBasIc" title="Başlığı daralt / aç (Alt+B)"><span class="ft-daralt-ac">Başlığı aç &#9662;</span><span class="ft-daralt-kapa">Başlığı daralt &#9652;</span></button></header>'
         . '<div class="ft-kaynak-bilgi" data-kaynak-bilgi' . ($bilgiMetin === '' ? ' hidden' : '') . '>' . h($bilgiMetin) . '</div>'
@@ -905,10 +917,28 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
         $sag = fatura_detay_html($b, fatura_kaynak_satir_bilgileri($pdo, array_filter(array_column($b['satirlar'], 'kaynak_satir_id'))));
     } elseif (($yeni || $kopyaId > 0) && fatura_can('create')) {
         $o = ['tur' => (string)($_GET['tur'] ?? '')];
+        $kopruMevcut = null;
         if ($kopyaId > 0) {
             $k = fatura_oku($pdo, $kopyaId);
             if ($k !== null && in_array((string)$k['tur'], $turler, true) && fatura_gorunur($k)) $o = fatura_kopya_eslestir(fatura_kopya($k), fatura_tanimlar_paket($pdo));
             else $not = 'Kopyalanacak belge bulunamadı.';
+        } elseif ($sinif === 'satis' && $yeni && function_exists('fatura_siparis_kopru_on_doldur')) {
+            $kOgl = max(0, (int)($_GET['kaynak_ogl'] ?? 0));
+            $kFrg = max(0, (int)($_GET['kaynak_frugro'] ?? 0));
+            $kKanal = $kOgl > 0 ? 'ogl' : ($kFrg > 0 ? 'frugro' : '');
+            $kSid = $kOgl > 0 ? $kOgl : $kFrg;
+            if ($kKanal !== '' && $kSid > 0) {
+                $kr = fatura_siparis_kopru_on_doldur($pdo, $kKanal, $kSid);
+                if (!empty($kr['ok']) && !empty($kr['veri']) && is_array($kr['veri'])) {
+                    $o = $kr['veri'] + $o;
+                    $o['tur'] = 'satis_ihracat';
+                } elseif (!empty($kr['mevcut']) && is_array($kr['mevcut'])) {
+                    $kopruMevcut = $kr['mevcut'];
+                    $not = (string)($kr['uyari'] ?? 'Bu sevkiyat için zaten geçerli ihracat faturası var.');
+                } elseif (!empty($kr['uyari'])) {
+                    $not = (string)$kr['uyari'];
+                }
+            }
         }
         $kids = fatura_kaynak_idler($_GET['kaynak'] ?? '');
         if ($kids && in_array($o['tur'], $turler, true)) {
@@ -923,18 +953,27 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
                 if ((string)$ilk['tur'] === 'irsaliye') $o += ['plaka' => (string)($ilk['plaka'] ?? ''), 'sofor_adi' => (string)($ilk['sofor_adi'] ?? '')];
             } else $not = 'Kaynak belgede aktarılacak kalan satır yok (iptal, kapalı ya da tamamı karşılanmış).';
         }
-        $sag = fatura_form_html($pdo, $sinif, $o, $cariler);
-        $form = true;
+        if ($kopruMevcut !== null) {
+            $et = (string)($kopruMevcut['fatura_no'] !== '' ? $kopruMevcut['fatura_no'] : $kopruMevcut['belge_no']);
+            $sag = '<section class="ft-detay" id="ftDetay" aria-label="Mevcut ihracat faturası"><div class="ft-detay-bos">'
+                . '<p>' . h($not) . '</p>'
+                . '<p><a class="btn btn-primary" href="satis_faturalari.php?id=' . (int)$kopruMevcut['fatura_id'] . '">Mevcut İhracat Faturasını Aç (' . h($et) . ') →</a></p>'
+                . '</div></section>';
+            $not = '';
+        } else {
+            $sag = fatura_form_html($pdo, $sinif, $o, $cariler);
+            $form = true;
+        }
     } else {
         $M = fatura_sinif_metin($sinif);
         $sag = '<section class="ft-detay" id="ftDetay" aria-label="Belge detayı"><div class="ft-detay-bos">' . h($not !== '' ? $not . ' Soldan bir belge seçin' : 'Soldan bir belge seçin ya da yeni belge oluşturun')
             . '<p><a class="btn btn-primary" href="' . h($sayfa . '?yeni=1') . '">' . h($M['yeni']) . '</a></p></div></section>';
     }
-    $detayAcik = $b !== null || $form;
+    $detayAcik = $b !== null || $form || isset($kopruMevcut);
     $cdl = '<datalist id="ftCariListe">';
     foreach ($cariler as $c) $cdl .= '<option value="' . h($c['kod'] . ' — ' . $c['unvan']) . '"></option>';
     $cdl .= '</datalist>';
-    $tur = $b !== null ? (string)$b['tur'] : ($form ? (in_array((string)($_GET['tur'] ?? ''), $turler, true) ? (string)$_GET['tur'] : ($kopyaId > 0 && isset($o['tur']) ? (string)$o['tur'] : $turler[0])) : ($F['tur'] !== '' ? $F['tur'] : $turler[0]));
+    $tur = $b !== null ? (string)$b['tur'] : ($form ? (in_array((string)($o['tur'] ?? ''), $turler, true) ? (string)$o['tur'] : (in_array((string)($_GET['tur'] ?? ''), $turler, true) ? (string)$_GET['tur'] : $turler[0])) : ($F['tur'] !== '' ? $F['tur'] : $turler[0]));
     return '<div class="fatura ft--tek-ekran" id="fatura" data-sayfa="' . ($form ? 'form' : ($b !== null ? 'detay' : 'liste')) . '" data-sinif="' . h($sinif) . '" data-tur="' . h($tur) . '">' . fatura_ust_menu($sinif)
         . ($not !== '' && $detayAcik ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '')
         . '<div class="ft-ana' . ($detayAcik ? ' ft-ana--detay' : '') . ($form ? ' ft-ana--form' : '') . '">'

@@ -157,7 +157,10 @@ html[data-theme="dark"] .st-toast:not(.st-toast--hata) { background: #e7ecf4; co
 }
 .st-baslik { padding: 12px 14px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 8px; }
 .st-baslik-satir { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.st-baslik-sol { min-width: 0; }
 .st-unvan { margin: 0; font-size: 1.2rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.st-ing-isim { font-weight: 400; color: var(--muted); font-size: .86rem; line-height: 1.3; overflow-wrap: anywhere; }
+.st-satir-ust .st-ing-isim { font-size: .82rem; }
 .st-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; font-size: .85rem; color: var(--muted); }
 .st-pasif-uyari { margin: 0 0 8px; }
 

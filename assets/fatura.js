@@ -384,8 +384,11 @@
             var kod = katla(metin.split(' — ')[0]), i;
             for (i = 0; i < kartlar.length; i++) if (katla(kartlar[i].kod) === kod) return kartlar[i];
             for (i = 0; i < kartlar.length; i++) if (kartlar[i].barkod && String(kartlar[i].barkod) === metin) return kartlar[i];
-            var ad = kartlar.filter(function (k) { return katla(k.ad) === katla(metin); });
-            return ad.length === 1 ? ad[0] : null;
+            var fm = katla(metin);
+            var ad = kartlar.filter(function (k) { return katla(k.ad) === fm; });
+            if (ad.length === 1) return ad[0];
+            var eng = kartlar.filter(function (k) { return k.ingilizce_ad && katla(k.ingilizce_ad) === fm; });
+            return eng.length === 1 ? eng[0] : null;
         }
         function cariBulV(metin) {
             metin = String(metin || '').trim(); if (!metin) return null;
@@ -420,9 +423,17 @@
         function kartVarsayilanKdv(k) { var or = ((V.kdv && V.kdv.oranlar) || []).map(Number); return k && or.indexOf(Number(k.kdv)) >= 0 ? k.kdv : (V.kdv ? V.kdv.varsayilan : ''); }
         function kartSec(tr, k, yaz) {
             var onceki = el(tr, 'kart_id').value;
+            var degistiKart = String(onceki) !== (k ? String(k.id) : '');
             el(tr, 'kart_id').value = k ? String(k.id) : '';
-            if (String(onceki) !== (k ? String(k.id) : '') || !el(tr, 'birim').options.length) birimKur(tr, k, k ? '' : el(tr, 'birim').value);
-            if (k && String(onceki) !== String(k.id)) kdvKur(tr, kartVarsayilanKdv(k));
+            if (degistiKart || !el(tr, 'birim').options.length) birimKur(tr, k, k ? '' : el(tr, 'birim').value);
+            if (k && degistiKart) kdvKur(tr, kartVarsayilanKdv(k));
+            if (degistiKart) {
+                var gt = el(tr, 'gtip');
+                if (gt && (!gt.value.trim() || gt.getAttribute('data-oto-gtip') === '1')) {
+                    if (k && k.gtip) { gt.value = k.gtip; gt.setAttribute('data-oto-gtip', '1'); }
+                    else if (gt.getAttribute('data-oto-gtip') === '1') { gt.value = ''; gt.removeAttribute('data-oto-gtip'); }
+                }
+            }
             if (k && yaz !== false) el(tr, 'kart_ara').value = k.kod + ' — ' + k.ad;
         }
 
@@ -606,7 +617,7 @@
                     var sab = ((V.tanimlar || {}).sablon || []).filter(function (x) { return x.belge_turu === 'satis_ihracat'; })[0];
                     if (sab) { ac.value = sab.metin; ac.setAttribute('data-oto', '1'); }
                 } else if (!b.ihracat && ac && ac.getAttribute('data-oto') === '1') { ac.value = ''; ac.removeAttribute('data-oto'); }
-                if (f.elements.stok_etkisi && !f.elements.stok_etkisi.getAttribute('data-dokundu')) f.elements.stok_etkisi.checked = V.sinif === 'alis';
+                if (f.elements.stok_etkisi && !f.elements.stok_etkisi.getAttribute('data-dokundu')) f.elements.stok_etkisi.checked = (V.sinif === 'alis' || V.sinif === 'satis');
             }
             seriOnizle(); kaynakIpucu(); diSay();
             hepsi();
@@ -796,6 +807,7 @@
             if (t.name === 'cari_ara') { cariGirdi(false); return; }
             if (t.name === 'aciklama') t.removeAttribute('data-oto');
             if (t.name === 'vade_tarihi') t.removeAttribute('data-oto');
+            if (t.name === 'gtip[]') t.removeAttribute('data-oto-gtip');
             hesapla();
         });
         f.addEventListener('change', function (e) {
@@ -1103,6 +1115,7 @@
             sh('miktar').value = el(tr, 'miktar').value; sh('fiyat').value = el(tr, 'birim_fiyat').value; sh('iskonto').value = el(tr, 'iskonto').value;
             sh('lot').value = el(tr, 'lot').value; sh('aciklama').value = el(tr, 'satir_aciklama').value;
             sh('gtip').value = el(tr, 'gtip').value; sh('brut_kg').value = el(tr, 'satir_brut_kg').value; sh('net_kg').value = el(tr, 'satir_net_kg').value; sh('kap').value = el(tr, 'satir_kap').value;
+            if (el(tr, 'gtip').getAttribute('data-oto-gtip') === '1') sh('gtip').setAttribute('data-oto-gtip', '1'); else sh('gtip').removeAttribute('data-oto-gtip');
             $('[data-sh-ihracat]', SM).hidden = !bilgi().ihracat;
             $('[data-sh-pb]', SM).textContent = '(' + pb() + ')';
             shSecenek(el(tr, 'birim'), sh('birim')); shSecenek(el(tr, 'kdv_orani'), sh('kdv'));
@@ -1135,7 +1148,7 @@
             var n = 0;
             kartlar.forEach(function (k) {
                 if (n >= 30) return;
-                if ((katla(k.kod + ' ' + k.ad + ' ' + (k.barkod || ''))).indexOf(q) < 0) return;
+                if ((katla(k.kod + ' ' + k.ad + ' ' + (k.ingilizce_ad || '') + ' ' + (k.barkod || ''))).indexOf(q) < 0) return;
                 n++;
                 var b = yap('button'); b.type = 'button'; b.setAttribute('data-kart-id', String(k.id)); if (SH.kart && SH.kart.id === k.id) b.setAttribute('aria-pressed', 'true');
                 var bk = ((V.bakiye || {})[k.id] || {})[depo()] || 0;
@@ -1150,6 +1163,11 @@
             else { secenek(tmp, '', '—', true); (V.birimler || []).forEach(function (b) { secenek(tmp, b, b, false); }); }
             shSecenek(tmp, sh('birim'));
             if (k && !bilgi().kdv_sifir) sh('kdv').value = String(kartVarsayilanKdv(k));
+            var sgt = sh('gtip');
+            if (sgt && (!sgt.value.trim() || sgt.getAttribute('data-oto-gtip') === '1')) {
+                if (k && k.gtip) { sgt.value = k.gtip; sgt.setAttribute('data-oto-gtip', '1'); }
+                else if (sgt.getAttribute('data-oto-gtip') === '1') { sgt.value = ''; sgt.removeAttribute('data-oto-gtip'); }
+            }
             sh('miktar').setAttribute('inputmode', k && !tam(k.birim) ? 'decimal' : 'numeric');
             bosalt($('[data-sh-sonuc]', SM)); shSeciliYaz(); shHesap();
             sh('miktar').focus();
@@ -1174,6 +1192,7 @@
             kdvKur(tr, bilgi().kdv_sifir ? '0' : sh('kdv').value);
             el(tr, 'lot').value = sh('lot').value; el(tr, 'satir_aciklama').value = sh('aciklama').value;
             el(tr, 'gtip').value = sh('gtip').value; el(tr, 'satir_brut_kg').value = sh('brut_kg').value; el(tr, 'satir_net_kg').value = sh('net_kg').value; el(tr, 'satir_kap').value = sh('kap').value;
+            if (sh('gtip').getAttribute('data-oto-gtip') === '1') el(tr, 'gtip').setAttribute('data-oto-gtip', '1'); else el(tr, 'gtip').removeAttribute('data-oto-gtip');
             tr.classList.remove('ft-fsatir--hata'); $$('.ft-hata', tr).forEach(function (x) { x.remove(); });
             degis(); SH.yeni = false; hesapla();
             return true;
@@ -1184,7 +1203,12 @@
             SH.tr = null; modalKapat(true);
         };
         if (SM) {
-            SM.addEventListener('input', function (e) { var t = e.target; if (t === sh('ara')) { if (SH.kart && t.value !== SH.kart.kod + ' — ' + SH.kart.ad) { SH.kart = null; shSeciliYaz(); } shAra(); } shHesap(); });
+            SM.addEventListener('input', function (e) {
+                var t = e.target;
+                if (t === sh('ara')) { if (SH.kart && t.value !== SH.kart.kod + ' — ' + SH.kart.ad) { SH.kart = null; shSeciliYaz(); } shAra(); }
+                if (t === sh('gtip')) t.removeAttribute('data-oto-gtip');
+                shHesap();
+            });
             SM.addEventListener('change', function () { shHesap(); });
             SM.addEventListener('click', function (e) {
                 var b = e.target.closest ? e.target.closest('button') : null; if (!b) return;
@@ -1221,7 +1245,7 @@
         turUygula(FT.tur, true);
         numarala();
         if (f.elements.cari_ara && f.elements.cari_ara.value.trim()) { var c0 = cariBulV(f.elements.cari_ara.value); if (c0) FT.uyg = c0.id; cariGirdi(false); }
-        if (window.matchMedia('(min-width: 1024px) and (max-height: 760px)').matches && !$('#ftBas', f).classList.contains('ft-bas--ozet') && FT.cari) basDaralt(false);
+        if (window.matchMedia('(min-width: 1024px) and (max-height: 760px)').matches && !$('#ftBas', f).classList.contains('ft-bas--ozet') && FT.cari && !f.elements.kopru_kanal) basDaralt(false);
         hepsi();
         setTimeout(function () {
             if (!masaustu()) return;
