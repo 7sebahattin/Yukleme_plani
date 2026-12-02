@@ -100,6 +100,15 @@ if ($hazir && $_SERVER['REQUEST_METHOD'] === 'POST') {
         set_flash(!empty($r['ok']) ? 'success' : 'error', !empty($r['ok']) ? 'Invoice ayarları kaydedildi.' : (string)($r['hata'] ?? 'Ayar kaydedilemedi.'));
         $git('#invoice-ayar');
     }
+    if ($islem === 'cari_eslestir') {
+        require_siparis('delete');
+        $cariId = (int)($_POST['cari_id'] ?? 0);
+        $r = siparis_cari_bag_kaydet($pdo, $cariId, $uid);
+        set_flash(!empty($r['ok']) ? 'success' : 'error', !empty($r['ok'])
+            ? ($cariId > 0 ? 'Cari kart eşleştirmesi kaydedildi.' : 'Cari kart eşleştirmesi kaldırıldı.')
+            : (string)($r['hata'] ?? 'Cari kart eşleştirmesi kaydedilemedi.'));
+        $git('#cari-eslestir');
+    }
     if ($islem === 'profil_sil') {
         require_siparis('delete');
         $ok = siparis_profil_sil($pdo, (int)($_POST['profil_id'] ?? 0), $uid);
@@ -147,6 +156,12 @@ $invDeger = function (string $k) use ($invAyar): string { return trim((string)($
 $invIskonto = '';
 if (($invAyar['iskonto_varsayilan'] ?? '') !== '' && is_numeric($invAyar['iskonto_varsayilan'])) $invIskonto = rtrim(rtrim(number_format((float)$invAyar['iskonto_varsayilan'], 2, ',', ''), '0'), ',');
 elseif (($invAyar['iskonto_varsayilan'] ?? '') !== '') $invIskonto = trim((string)$invAyar['iskonto_varsayilan']);
+// Cari kartı eşleştirme (aynı hks_kv; cari_kartlar yoksa fail-soft)
+$cariTabloHazir = $evrakKvHazir && siparis_cari_tablo_hazir($pdo);
+$cariBagId = $evrakKvHazir ? siparis_cari_bag_oku($pdo) : 0;
+$cariBagKart = ($cariTabloHazir && $cariBagId > 0) ? siparis_cari_bag_kart($pdo, $cariBagId) : null;
+$cariSecenekler = $cariTabloHazir ? siparis_cari_bag_secenekleri($pdo) : [];
+$cariKartLinkYetki = function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can('cari_kartlari');
 $profilVeri = function (array $p): array {
     $v = ['profil_id' => (int)$p['id'], '_yazi:profil_baslik' => 'Profili düzenle'];
     foreach (array_keys(siparis_profil_alanlari()) as $k) $v[$k] = (string)($p[$k] ?? '');
@@ -290,6 +305,40 @@ $profilVeri = function (array $p): array {
         <?php endforeach; ?>
       </ul>
       <p class="sip-bilgi" role="note">Ayarları görmek ve değiştirmek için siparis.delete yetkisi gerekir.</p>
+    <?php endif; ?>
+  </section>
+  <?php endif; ?>
+
+  <?php if ($evrakKvHazir): ?>
+  <section class="card" id="cari-eslestir" aria-labelledby="sipCariBagBas">
+    <div class="card-head"><h2 id="sipCariBagBas">🔗 Cari kartı eşleştir</h2><span class="sip-soluk">OGL → Cari İşlemler</span></div>
+    <p class="muted">OGL sipariş, fatura ve ödemelerinin Cari İşlemler modülünde bağlanacağı cari kartı seçin.</p>
+    <?php if (!$cariTabloHazir): ?>
+      <p class="sip-soluk" role="note">Cari İşlemler tablosu (cari_kartlar) henüz kurulu değil; tablo kurulduktan sonra cari kartı eşleştirebilirsiniz.</p>
+    <?php else: ?>
+      <?php if ($cariBagKart !== null): ?>
+        <p class="muted">Bağlı cari: <?php if ($cariKartLinkYetki): ?><a href="cari_kartlari.php?id=<?= (int)$cariBagKart['id'] ?>"><strong><?= h($cariBagKart['kod']) ?></strong> — <?= h($cariBagKart['unvan']) ?> (<?= h($cariBagKart['para_birimi']) ?>)</a><?php else: ?><strong><?= h($cariBagKart['kod']) ?></strong> — <?= h($cariBagKart['unvan']) ?> (<?= h($cariBagKart['para_birimi']) ?>)<?php endif; ?><?= (int)$cariBagKart['aktif'] !== 1 ? ' <span class="sip-soluk">(Pasif)</span>' : '' ?></p>
+      <?php elseif ($cariBagId > 0): ?>
+        <p class="sip-bilgi" role="note">Kayıtlı cari kart (#<?= (int)$cariBagId ?>) bulunamadı; yeni bir kart seçin veya eşleştirmeyi kaldırın.</p>
+      <?php else: ?>
+        <p class="sip-soluk">Henüz cari kartı eşleştirilmedi.</p>
+      <?php endif; ?>
+      <?php if ($sil): ?>
+        <form method="post" action="siparis_ayarlar.php#cari-eslestir" class="sip-form" data-sip-tek>
+          <?= sipui_csrf() ?><input type="hidden" name="islem" value="cari_eslestir">
+          <label>Cari kart
+            <select name="cari_id">
+              <option value="0">— Eşleştirme yok —</option>
+              <?php foreach ($cariSecenekler as $ck): ?>
+                <option value="<?= (int)$ck['id'] ?>"<?= (int)$ck['id'] === $cariBagId ? ' selected' : '' ?>><?= h($ck['kod'] . ' — ' . $ck['unvan'] . ' (' . $ck['para_birimi'] . ')') ?></option>
+              <?php endforeach; ?>
+            </select>
+          </label>
+          <div class="sip-yukle-alt"><button type="submit" class="btn btn-primary">Eşleştir</button></div>
+        </form>
+      <?php else: ?>
+        <p class="sip-bilgi" role="note">Cari kartı eşleştirmek için siparis.delete yetkisi gerekir.</p>
+      <?php endif; ?>
     <?php endif; ?>
   </section>
   <?php endif; ?>

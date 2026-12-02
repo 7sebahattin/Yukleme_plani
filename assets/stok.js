@@ -151,8 +151,15 @@
         if (ip) ip.textContent = !ara.value.trim() ? 'Hal Bildirimi ürün kataloğundan seçin' : (o ? 'Seçildi: ' + o.value : 'Katalogda yok — listeden seçin');
     }
     function ekGuncelle(f) {
+        var tip = f.elements.tip ? f.elements.tip.value : 'urun';
+        var urun = tip === 'urun';
+        var diger = tip === 'diger';
+        // v615: İngilizce ad (urun + malzeme; diger'de gizle + temizle), GTİP No (yalnız urun; diğerlerinde gizle + temizle)
+        Array.prototype.forEach.call(f.querySelectorAll('[data-st-ing-alan]'), function (l) { l.hidden = diger; });
+        if (diger && f.elements.ingilizce_ad) f.elements.ingilizce_ad.value = '';
+        Array.prototype.forEach.call(f.querySelectorAll('[data-st-gtip-alan]'), function (l) { l.hidden = !urun; });
+        if (!urun && f.elements.gtip) f.elements.gtip.value = '';
         if (!$('[data-st-ek]', f)) return;
-        var urun = f.elements.tip.value === 'urun';
         var hk = $('[data-st-hks-alan]', f); if (hk) hk.hidden = !urun;
         // v614: ürün kartının ambalaj tipi / birim darası olmaz — alanlar gizlenir ve boşaltılır (sunucu da boş kaydeder)
         Array.prototype.forEach.call(f.querySelectorAll('[data-st-ambalaj-alan]'), function (l) { l.hidden = urun; });
@@ -178,7 +185,7 @@
         var kilit = $('[data-birim-kilit]', m);
         if (v) {
             $('#stKartBaslik', m).textContent = 'Kartı düzenle';
-            ['kod', 'ad', 'tip', 'ana_birim', 'cevrim_birim', 'cevrim_katsayi', 'kdv_orani', 'barkod', 'kritik_seviye', 'notlar', 'ambalaj_tip_id', 'birim_dara_kg', 'hks_urun_id'].forEach(function (k) {
+            ['kod', 'ad', 'ingilizce_ad', 'gtip', 'tip', 'ana_birim', 'cevrim_birim', 'cevrim_katsayi', 'kdv_orani', 'barkod', 'kritik_seviye', 'notlar', 'ambalaj_tip_id', 'birim_dara_kg', 'hks_urun_id'].forEach(function (k) {
                 var el = f.elements[k]; if (el) el.value = v[k] == null ? '' : String(v[k]);
             });
             if (f.elements.hks_urun_ara) {

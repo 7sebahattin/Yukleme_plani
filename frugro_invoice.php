@@ -14,6 +14,7 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/siparis_core.php';
 require_once __DIR__ . '/config/siparis_eslestir.php';
 require_once __DIR__ . '/config/frugro_invoice.php';
+require_once __DIR__ . '/config/fatura_siparis_kopru.php';
 require_once __DIR__ . '/config/frugro_ui.php';         // frgui_yetki (Roller › Frugro Siparişler)
 require_once __DIR__ . '/_siparis_ortak.php';
 $auth_user = require_login();
@@ -261,6 +262,7 @@ render_flash();
           <?php if ($var): ?>
             <a class="btn" href="<?= h($buSayfa) ?>&amp;pdf=1&amp;dl=1">⬇ İndir</a>
             <a class="btn" href="<?= h($buSayfa) ?>&amp;pdf=1" target="_blank" rel="noopener">👁 Yeni sekmede aç</a>
+            <?= fatura_siparis_kopru_buton_html($pdo, 'frugro', $id) ?>
           <?php endif; ?>
         </div>
         <?php if ($var): ?>
