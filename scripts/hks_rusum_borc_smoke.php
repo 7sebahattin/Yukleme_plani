@@ -182,7 +182,31 @@ ok('sayfa: HKS yazma/gönderim fonksiyonu YOK (salt okunur sorgu)', !preg_match(
 ok('sayfa: DDL / migration YOK (şema değişmez)', !preg_match('/CREATE TABLE|ALTER TABLE/i', $sayfa . $lib));
 ok('sayfa: yalnız hks_kv\'ye yazar', str_contains($lib, 'hks_kv_yaz(') && !preg_match('/INSERT INTO|UPDATE \w+ SET|DELETE FROM/i', $sayfa . $lib));
 ok('sayfa: sarı uyarı bandı yok; yalnız "Ödemeleri manuel işaretleyiniz." (sahip kararı v568)', !str_contains($sayfa, 'Resmî borç sorgusu değildir') && str_contains($sayfa, 'Ödemeleri manuel işaretleyiniz.'));
-ok('sayfa: varsayılan başlangıç son 6 ay', str_contains($sayfa, "' -6 months'"));
+ok('sayfa: varsayılan başlangıç son 6 ay = TEK tanım hks_rusum_varsayilan_bas($rb_bugun) (strtotime -6 months YOK)',
+   str_contains($sayfa, 'hks_rusum_varsayilan_bas($rb_bugun)') && !str_contains($sayfa, '-6 months'));
+// "Son 6 ay": 6 takvim ayı önce aynı gün; o ayda yoksa ayın son günü. Sabit tarihler (ay/yıl sınırı, artık yıl).
+foreach ([
+    '2026-12-01' => '2026-06-01', '2026-12-02' => '2026-06-02', '2026-11-30' => '2026-05-30', '2026-12-31' => '2026-06-30',
+    '2026-08-31' => '2026-02-28', '2028-08-31' => '2028-02-29', '2027-03-31' => '2026-09-30', '2027-01-01' => '2026-07-01',
+    '2027-05-31' => '2026-11-30', '2027-02-28' => '2026-08-28', '2026-06-30' => '2025-12-30',
+] as $__t => $__bek) {
+    $__g = hks_rusum_varsayilan_bas($__t);
+    ok("varsayılan başlangıç: bugün $__t → $__bek", $__g === $__bek, $__g);
+}
+// Her gün için (2024-01-01 … 2030-12-31): aralık ≤ HKS_GELEN_MAX_GUN (186) ve ≥ 150 (önbellek eşiği), sayfa doğrulamasından geçer.
+$__d = new DateTimeImmutable('2024-01-01'); $__min = 999; $__max = 0; $__kotu = '';
+while ($__d->format('Y') < '2031') {
+    $__t = $__d->format('Y-m-d'); $__b = hks_rusum_varsayilan_bas($__t);
+    $__n = (int)(new DateTime($__b))->diff(new DateTime($__t))->days + 1;
+    $__min = min($__min, $__n); $__max = max($__max, $__n);
+    try { hks_gelen_aralik_dogrula($__b, $__t, new DateTime($__t)); } catch (Throwable $e) { $__kotu = "$__t: " . $e->getMessage(); }
+    if (!hks_rusum_onbellege_uygun($__b, $__t, $__t)) $__kotu = "$__t: önbelleğe uygun değil";
+    $__d = $__d->modify('+1 day');
+}
+ok("varsayılan aralık her gün 150…186 gün (ölçülen {$__min}…{$__max}) ve hks_gelen_aralik_dogrula'dan geçer", $__min >= 150 && $__max <= HKS_GELEN_MAX_GUN && $__kotu === '', $__kotu);
+$__h = '';
+try { hks_rusum_varsayilan_bas('2026-02-30'); } catch (InvalidArgumentException $e) { $__h = 'ok'; }
+ok('varsayılan başlangıç: geçersiz bugün → InvalidArgumentException', $__h === 'ok');
 ok('sayfa: Sorgula Firma ile aynı satırda (rb-f-btn firma/tarihlerle aynı flex kabında)', preg_match('/rb-izgara.*rb-f-firma.*rb-f-tarih.*rb-f-tarih.*rb-f-btn/s', $sayfa) === 1);
 ok('sayfa: toplu işaret grup[] + tek kv yazımı (hks_rusum_odeme_toplu_yaz)', str_contains($sayfa, 'hks_rusum_odeme_toplu_yaz(') && str_contains($sayfa, "fd.append('grup[]'"));
 ok('sayfa: yazdırma kart düzenini geri alır (table-row !important) ve seçim/Bildirim/grup sütunlarını gizler', str_contains($sayfa, 'display: table-row !important') && str_contains($sayfa, '.rb-tablo .rb-col-sec'));
