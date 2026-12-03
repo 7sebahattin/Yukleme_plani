@@ -17,12 +17,14 @@ if (isset($_GET['xlsx'])) { require_perm('reports.export'); }
 $pdo = db();
 pdks_gunluk_sayfa_kapisi($pdo);
 
-$ay = trim((string)($_GET['ay'] ?? date('Y-m')));
-if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $ay)) {
-    $ay = date('Y-m');
-}
-$start = $ay . '-01';
-$end = date('Y-m-t', strtotime($start));
+// v618: ay varsayılan (ayın tamamı) + isteğe bağlı gün aralığı (bas/bit) — TEK kural pdks_rapor_toplu_dokum_aralik()
+$aralik = pdks_rapor_toplu_dokum_aralik($_GET);
+$ay = $aralik['ay'];
+$start = $aralik['bas'];
+$end = $aralik['bit'];
+$qBas = $aralik['tam_ay'] ? null : $start;   // ayın tamamıysa URL'ye gün yazılmaz
+$qBit = $aralik['tam_ay'] ? null : $end;
+$aralikQ = ['ay' => $ay, 'bas' => $qBas, 'bit' => $qBit];
 
 $cavusId = filter_var(
     $_GET['cavus'] ?? null,
@@ -54,7 +56,9 @@ $satirlar = $faz8aHazir
         $depo !== '' ? $depo : null,
         $cavusId,
         $finansalGosterilebilir,
-        $pdo
+        $pdo,
+        $start,
+        $end
     )
     : [];
 
@@ -162,7 +166,7 @@ if (isset($_GET['xlsx'])) {
         $xs[] = $sat;
     }
     $sayfa = [
-        'ad' => 'Toplu Döküm', 'baslik' => 'Çavuş Toplu Döküm — ' . date('m/Y', strtotime($start)),
+        'ad' => 'Toplu Döküm', 'baslik' => 'Çavuş Toplu Döküm — ' . $aralik['etiket'],
         'aciklama' => ($depo !== '' ? $depo : 'Tüm depolar') . ' · ' . ($cavusId !== null
             ? (string)(current(array_filter($cavuslar, fn($c) => (int)$c['id'] === $cavusId))['name'] ?? 'Çavuş') : 'Tüm çavuşlar'),
         'bloklar' => [[
@@ -170,8 +174,8 @@ if (isset($_GET['xlsx'])) {
             'satir_bant' => $bant, 'bant_dolgu' => 'FFE2ECFA', 'satir_ust_cizgi' => $ust, 'ust_cizgi_renk' => 'FF9DB4D3',
         ]],
     ];
-    export_audit('pdks', 'cavus_toplu_dokum', 'xlsx', count($xs), ['ay' => $ay, 'cavus' => $cavusId, 'depo' => $depo]);
-    xlsx_indir('cavus_toplu_dokum_' . $ay . '.xlsx', [$sayfa]);
+    export_audit('pdks', 'cavus_toplu_dokum', 'xlsx', count($xs), ['ay' => $ay, 'bas' => $start, 'bit' => $end, 'cavus' => $cavusId, 'depo' => $depo]);
+    xlsx_indir('cavus_toplu_dokum_' . ($aralik['tam_ay'] ? $ay : $start . '_' . $end) . '.xlsx', [$sayfa]);
 }
 
 render_header('Çavuş Toplu Döküm');
@@ -185,12 +189,12 @@ render_flash();
     <div>
         <h1>👷 Çavuş Toplu Döküm</h1>
         <p class="muted" style="margin:4px 0 0">
-            Aylık günlük işçi, giriş/çıkış ve hakediş özeti
+            Aylık (ya da seçilen gün aralığı) günlük işçi, giriş/çıkış ve hakediş özeti
         </p>
     </div>
     <div class="page-head-actions">
-        <a href="<?= h('cavus_toplu_dokum_yazdir.php?' . http_build_query(array_filter(['ay' => $ay, 'cavus' => $cavusId], fn($v) => $v !== null && $v !== ''))) ?>" class="btn" target="_blank" rel="noopener">🖨️ Yazdır</a>
-        <?php if (can('reports.export')): ?><a href="<?= h('cavus_toplu_dokum.php?' . http_build_query(array_filter(['ay' => $ay, 'cavus' => $cavusId, 'xlsx' => '1'], fn($v) => $v !== null && $v !== ''))) ?>" class="btn">📊 XLSX İndir</a><?php endif; ?>
+        <a href="<?= h('cavus_toplu_dokum_yazdir.php?' . http_build_query(array_filter(['ay' => $ay, 'bas' => $qBas, 'bit' => $qBit, 'cavus' => $cavusId], fn($v) => $v !== null && $v !== ''))) ?>" class="btn" target="_blank" rel="noopener">🖨️ Yazdır</a>
+        <?php if (can('reports.export')): ?><a href="<?= h('cavus_toplu_dokum.php?' . http_build_query(array_filter(['ay' => $ay, 'bas' => $qBas, 'bit' => $qBit, 'cavus' => $cavusId, 'xlsx' => '1'], fn($v) => $v !== null && $v !== ''))) ?>" class="btn">📊 XLSX İndir</a><?php endif; ?>
         <a href="personel_takip.php" class="btn btn-geri btn-geri-ptak">← Personel Takibi</a>
     </div>
 </div>
@@ -198,7 +202,17 @@ render_flash();
 <form method="get" class="pdks-filter-bar" data-oto-filtre>
     <label>
         <span class="form-label">Ay</span>
-        <input type="month" name="ay" value="<?= h($ay) ?>">
+        <input type="month" name="ay" value="<?= h($ay) ?>" data-ctd-ay>
+    </label>
+
+    <label>
+        <span class="form-label">Başlangıç</span>
+        <input type="date" name="bas" value="<?= h($start) ?>" data-ctd-bas>
+    </label>
+
+    <label>
+        <span class="form-label">Bitiş</span>
+        <input type="date" name="bit" value="<?= h($end) ?>" data-ctd-bit>
     </label>
 
     <label>
@@ -223,8 +237,28 @@ render_flash();
         </select>
     </label>
 
+    <?php if (!$aralik['tam_ay']): ?>
+    <a class="btn btn-ghost ctd-tum-ay" href="<?= h('cavus_toplu_dokum.php?' . http_build_query(array_filter(['ay' => $ay, 'cavus' => $cavusId], fn($v) => $v !== null && $v !== ''))) ?>" title="Seçili ayın tamamına dön">↺ Tüm ay</a>
+    <?php endif; ?>
+
     <?= pdks_oto_filtre_noscript('Göster') ?>
 </form>
+<script>
+// v618: Ay değişince gün aralığı o ayın tamamına çekilir (sonra otomatik filtre gönderir).
+(function () {
+    var ay = document.querySelector('[data-ctd-ay]'),
+        bas = document.querySelector('[data-ctd-bas]'),
+        bit = document.querySelector('[data-ctd-bit]');
+    if (!ay || !bas || !bit) return;
+    ay.addEventListener('change', function () {
+        var m = /^(\d{4})-(\d{2})$/.exec(ay.value);
+        if (!m) return;
+        var son = new Date(+m[1], +m[2], 0).getDate();
+        bas.value = m[1] + '-' + m[2] + '-01';
+        bit.value = m[1] + '-' + m[2] + '-' + (son < 10 ? '0' : '') + son;
+    });
+})();
+</script>
 
 <?php if (!$faz8aHazir): ?>
 <div class="card" style="padding:18px;margin:16px 0">
@@ -236,7 +270,7 @@ render_flash();
 <?php else: ?>
 
 <div class="pdks-kiosk-counters rapor-genis" style="margin-bottom:16px">
-    <h3><?= h(date('m/Y', strtotime($ay . '-01'))) ?> Özeti</h3>
+    <h3><?= h($aralik['etiket']) ?> Özeti</h3>
     <div class="pdks-kiosk-counter-totals">
         <?php foreach ($tipSut as $tc): /* v299: Kadın + Erkek + Rampacı (+ atanmamış Karışık varsa) = Toplam */ ?>
         <div class="pdks-kiosk-counter-box">
@@ -278,7 +312,7 @@ render_flash();
 <?php if (!$satirlar): ?>
 <div class="pdks-empty">
     <span class="pdks-empty-icon">📭</span>
-    <p>Seçilen ay için kayıt bulunamadı.</p>
+    <p>Seçilen <?= $aralik['tam_ay'] ? 'ay' : 'tarih aralığı' ?> için kayıt bulunamadı.</p>
 </div>
 <?php else: ?>
 
@@ -308,7 +342,7 @@ render_flash();
         $gSinif = 'ctd-g' . $gNo . ($gYeni ? ' ctd-gyeni' : '');
         $detayUrl = 'cavus_toplu_dokum_detay.php?' . http_build_query([
             'session_id' => (int)$r['session_id'],
-            'ay' => $ay,
+        ] + $aralikQ + [
             'cavus' => $cavusId,
         ]);
 
@@ -390,8 +424,8 @@ render_flash();
 <?php endif; ?>
 
 <?php if ($bKapanislar): ?>
-<h2 style="font-size:1.05rem;margin-top:24px">🧮 Çavuş Hakedişi (Yöntem B) — <?= h(date('m/Y', strtotime($ay . '-01'))) ?> Kapanışları</h2>
-<p class="muted" style="font-size:.82rem">Kapanış ödeme tarihine göre bu aya düşer; depo filtresi uygulanmaz (dönem birden çok gün/depoyu kapsar).</p>
+<h2 style="font-size:1.05rem;margin-top:24px">🧮 Çavuş Hakedişi (Yöntem B) — <?= h($aralik['etiket']) ?> Kapanışları</h2>
+<p class="muted" style="font-size:.82rem">Kapanış ödeme tarihine göre bu <?= $aralik['tam_ay'] ? 'aya' : 'aralığa' ?> düşer; depo filtresi uygulanmaz (dönem birden çok gün/depoyu kapsar).</p>
 <div class="table-wrap">
 <table class="data-table">
 <thead><tr><th>Kapanış Tarihi</th><th>Çavuş</th><th>Devreden</th><th>Dönem Kişi-Gün</th><th>Hakediş Adedi</th><th>Birim Ücret</th><th>Tutar</th><th>Yeni Devir</th></tr></thead>

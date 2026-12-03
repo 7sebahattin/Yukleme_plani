@@ -25,12 +25,11 @@ require_pdks_rapor();
 $pdo = db();
 pdks_gunluk_sayfa_kapisi($pdo);
 
-$ay = trim((string)($_GET['ay'] ?? date('Y-m')));
-if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $ay)) {
-    $ay = date('Y-m');
-}
-$start = $ay . '-01';
-$end = date('Y-m-t', strtotime($start));
+// v618: ekranla AYNI tarih kuralı (ay varsayılan + isteğe bağlı bas/bit gün aralığı)
+$aralik = pdks_rapor_toplu_dokum_aralik($_GET);
+$ay = $aralik['ay'];
+$start = $aralik['bas'];
+$end = $aralik['bit'];
 
 $cavusId = filter_var($_GET['cavus'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $cavusId = $cavusId === false ? null : (int)$cavusId;
@@ -45,7 +44,7 @@ $finansalGosterilebilir =
     && pdks_hakedis_sema_hazir($pdo);
 
 $satirlar = $faz8aHazir
-    ? pdks_rapor_cavus_toplu_dokum($ay, $depo !== '' ? $depo : null, $cavusId, $finansalGosterilebilir, $pdo)
+    ? pdks_rapor_cavus_toplu_dokum($ay, $depo !== '' ? $depo : null, $cavusId, $finansalGosterilebilir, $pdo, $start, $end)
     : [];
 
 $bKapanislar = ($finansalGosterilebilir && pdks_faz8b_cavus_ucret_b_sema_hazir($pdo))
@@ -88,6 +87,8 @@ $orientation = print_orientation($mode, $kolonSayisi);
 
 $geriUrl = 'cavus_toplu_dokum.php?' . http_build_query(array_filter([
     'ay' => $ay,
+    'bas' => $aralik['tam_ay'] ? null : $start,
+    'bit' => $aralik['tam_ay'] ? null : $end,
     'cavus' => $cavusId,
 ], fn($v) => $v !== null && $v !== ''));
 
@@ -101,7 +102,7 @@ render_print_page_start('Çavuş Toplu Döküm', 'account', $mode, $orientation,
 
     <?= render_print_header_html(
         'ÇAVUŞ TOPLU DÖKÜM',
-        date('m/Y', strtotime($ay . '-01'))
+        $aralik['etiket']
             . ($depo !== '' ? ' · ' . $depo : '')
             . ($cavusAdi !== null ? ' · ' . $cavusAdi : ' · Tüm çavuşlar'),
         'Yazdırma: ' . date('d.m.Y H:i')
@@ -111,7 +112,7 @@ render_print_page_start('Çavuş Toplu Döküm', 'account', $mode, $orientation,
     <p style="font-size:.9rem">Günlük işçi work-period şeması hazır olmadığı için döküm üretilemiyor.</p>
     <?php else: ?>
 
-    <h3 class="pr-section">Ay Özeti</h3>
+    <h3 class="pr-section"><?= $aralik['tam_ay'] ? 'Ay Özeti' : 'Aralık Özeti' ?></h3>
     <div class="print-summary-row">
         <?php foreach ($tipSut as $tc): ?><div class="print-summary-box"><div class="psb-label"><?= h($tc['sayac']) ?></div><div class="psb-value"><?= (int)$toplamTip[$tc['sutun']] ?></div></div><?php endforeach; ?>
         <div class="print-summary-box"><div class="psb-label">Toplam İşçi</div><div class="psb-value"><?= $toplamIsci ?></div></div>
@@ -166,7 +167,7 @@ render_print_page_start('Çavuş Toplu Döküm', 'account', $mode, $orientation,
         </tr>
         <?php endforeach; ?>
         <?php if (empty($satirlar)): ?>
-        <tr><td colspan="<?= $kolonSayisi ?>" class="pr-empty">Seçilen ay için kayıt bulunamadı.</td></tr>
+        <tr><td colspan="<?= $kolonSayisi ?>" class="pr-empty">Seçilen <?= $aralik['tam_ay'] ? 'ay' : 'tarih aralığı' ?> için kayıt bulunamadı.</td></tr>
         <?php endif; ?>
         </tbody>
         <?php if (!empty($satirlar)): ?>
@@ -193,7 +194,7 @@ render_print_page_start('Çavuş Toplu Döküm', 'account', $mode, $orientation,
     <?php endif; ?>
 
     <?php if ($bKapanislar): ?>
-    <h3 class="pr-section">Çavuş Hakedişi (Yöntem B) — <?= h(date('m/Y', strtotime($ay . '-01'))) ?> Kapanışları</h3>
+    <h3 class="pr-section">Çavuş Hakedişi (Yöntem B) — <?= h($aralik['etiket']) ?> Kapanışları</h3>
     <table class="print-table">
         <thead>
         <tr><th>Kapanış Tarihi</th><th>Çavuş</th><th>Devreden</th><th>Dönem Kişi-Gün</th><th>Hakediş Adedi</th><th>Birim Ücret</th><th>Tutar</th><th>Yeni Devir</th></tr>
