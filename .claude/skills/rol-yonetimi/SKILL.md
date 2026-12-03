@@ -105,10 +105,11 @@ role_permissions / user_roles) zaten vardı; `roles.php` onun üzerine CRUD koya
 
 **v615 — KURAL (sahip, 2026-12): yeni sayfa + önemli içerik = yönetici açık, Roller'den aç/kapa, VARSAYILAN KAPALI.** Her yeni sayfada sormadan uygulanır (CLAUDE.md Critical Rules).
 - Sayfa: Roller'de kendi satırı (`role_permission_matrix()` `$row(...)` + `role_matrix_catalog_additions()` etiketi) ya da muhasebe menüsündeyse `nav_muhasebe_gruplari()` → `muhasebe.<slug>.read` (+ işlem varsa `muhasebe_sayfa_islemli()`).
-- İçerik (yazma, toplu işlem, dışa aktarım, kişisel veri gösteren kart/sütun): ayrı kutu ya da `role_content_catalog()` öğesi + `icerik_can()`. Varsayılan kapalı kalsın diye öğenin `since` değeri ≤ mevcut `ROLE_CATALOG_VERSION` olmalı ve sürüm ARTIRILMAZ (artırılırsa `role_content_expand` öğeyi `gerek` izni olan eski rollere kendiliğinden açar).
+- İçerik (yazma, toplu işlem, dışa aktarım, kişisel veri gösteren kart/sütun): ayrı kutu ya da `role_content_catalog()` öğesi + `icerik_can()`. Varsayılan kapalı kalsın diye öğenin `since` değeri **0** olmalı ve sürüm ARTIRILMAZ (`since` > rolün kayıtlı sürümü ise `role_content_expand` öğeyi `gerek` izni olan eski rollere kendiliğinden açar).
 - Tohum (`$all_p`/`$pdks_p`) YOK, türetme (`role_matrix_expand_permissions`/`legacy_actions`/`role_content_expand`) YOK. Kapı TEK fonksiyon (`is_admin() || can(...)`), sayfa + uç + menü/giriş bağlantısı aynı kapıyı çağırır; başka yerde `can('<anahtar>')` sorma.
 - Test her yeni sayfada: yönetici açık · ilgisiz izinli rol (modül izinleri, users.admin dahil) kapalı · yalnız yeni anahtarlı rol açık · seed/genişletmede anahtar yok.
-- Örnekler: `hizli_kart.create` (v612) · `cari_aktarim.create` (v615; Operasyon grubunda "Hal Bildirimi kişilerini Cari'ye aktar" satırı, kapı `cari_aktarim_izin()`).
+- Örnekler: `hizli_kart.create` (v612) · `ui.hks.cari_ekle` / `ui.hks.cari_duzenle` (v620; Hal Bildirimi › İşlemler içerik anahtarları, `since => 0`, kapı `hks_cari_kisi_izin()`). (`cari_aktarim.create` v615'te eklendi, v620'de sayfayla birlikte kaldırıldı.)
+- İçerik anahtarında `since` = **0** yaz: `role_content_expand()` rolün kayıtlı sürümünden BÜYÜK `since`'li öğeyi `gerek` izni olan eski role kendiliğinden açar; `since=2/3` eski (sürüm 0/1/2) rollere açılır, `0` hiçbirine açılmaz.
 
 **v613 — Operasyon Tanımları yazma yetkisi (migration YOK, tohum YOK):**
 - Muhasebe ve operasyon menüsü › Operasyon Fişleri › **Operasyon Tanımları** (`ihracat_tanimlari`) satırı artık Gör + **Ekle / Düzenle / Sil** taşır: `muhasebe.ihracat_tanimlari.create|edit|delete` (varsayılan KAPALI; eski rollere türetilmez; kurulum tohumunda yok).
