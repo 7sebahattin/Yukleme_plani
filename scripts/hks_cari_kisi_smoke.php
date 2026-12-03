@@ -189,6 +189,19 @@ ok('müstahsil tipi pasifken 11 hane → müşteri', $r['kod'] === 200 && kart((
 ok('pasif tip açıkça seçilemez → 422', hks_cari_kisi_kaydet($pdo, ['tc' => t_tckn('135792468'), 'ad' => 'Pasif Tip', 'tip' => 'mustahsil'], 1)['kod'] === 422);
 $pdo->exec("UPDATE cari_tanimlar SET aktif = 1 WHERE tur = 'tip' AND kod = 'mustahsil'"); cari_tipler_onbellek_sifirla();
 
+// Kural denetimi bulgusu: havuzda kaydı olup caride kartı olmayan kişi "Yeni Cari" ile açılınca boş form havuz bilgisini SİLMEMELİ
+$TH1 = t_tckn('246813571'); $TH2 = t_tckn('975318642');
+$h->execute([$TH1, 'HAVUZDA ESKİ TÜCCAR', '5327770001', '1966-06-06', 7]);
+$h->execute([$TH2, 'HAVUZDA ESKİ ÜRETİCİ', '5327770002', '1955-05-05', 5]);
+$r = hks_cari_kisi_kaydet($pdo, ['tc' => $TH1, 'ad' => 'Havuzdan Gelen Tüccar', 'tip' => 'tedarikci', 'cep' => '5327770001', 'dogum' => '', 'sifatId' => null], 1);
+ok('yeni kart (havuzda kayıtlı TC, boş sıfat/doğum): havuz sıfatı ve doğumu KORUNUR, satır onları gösterir', $r['kod'] === 200 && (int)havuz($TH1)['sifat_id'] === 7
+    && havuz($TH1)['dogum'] === '1966-06-06' && $r['kisi']['sifatId'] === 7 && $r['kisi']['dogum'] === '1966-06-06', json_encode([$r, havuz($TH1)], JSON_UNESCAPED_UNICODE));
+$r = hks_cari_kisi_kaydet($pdo, ['tc' => $TH2, 'ad' => 'Havuzdan Gelen Üretici', 'cep' => '5327770002'], 1);
+ok('yeni müstahsil kart (doğum boş): cari doğum havuzdan dolar; havuz sıfatı korunur', $r['kod'] === 200 && kart((int)$r['kisi']['id'])['tip'] === 'mustahsil'
+    && kart((int)$r['kisi']['id'])['dogum_tarihi'] === '1955-05-05' && (int)havuz($TH2)['sifat_id'] === 5 && $r['kisi']['dogum'] === '1955-05-05', json_encode($r, JSON_UNESCAPED_UNICODE));
+$r = hks_cari_kisi_kaydet($pdo, ['tc' => t_tckn('864297531'), 'ad' => 'Havuzsuz Yeni', 'tip' => 'tedarikci', 'sifatId' => 9, 'dogum' => '1990-09-09'], 1);
+ok('yeni kart: formda DOLU sıfat/doğum havuza yazılır', $r['kod'] === 200 && $r['kisi']['sifatId'] === 9 && $r['kisi']['dogum'] === '1990-09-09');
+
 echo "\n=== 5. Düzenleme ===\n";
 $once = kart($F1);
 $satir = array_column(hks_cari_kisi_liste($pdo)['kisiler'], null, 'id')[$F1];

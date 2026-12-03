@@ -160,9 +160,11 @@ function hks_cari_hata_kodu(array $s): int {
 /**
  * Havuza HKS ek bilgisi yaz (sıfat; $dogum !== null ise doğum). Satır yoksa ve yazılacak bilgi varsa INSERT
  * (kullanim_sayisi 0). Tablo yoksa sessizce atlar. Değişiklik yoksa yazmaz.
+ * $sifatBosKoru = true (YENİ kart): boş sıfat mevcut havuz sıfatını SİLMEZ — yeni kart formu sıfatsız açılır,
+ * havuzda kayıtlı kişinin bilgisi kaybolmasın (düzenlemede form sıfatla dolu açılır → form otoritedir).
  * @return array{id:int,islem:string,sifat_degisti:bool,dogum_degisti:bool}|null değişiklik yoksa null
  */
-function hks_cari_havuz_yaz(PDO $pdo, string $tc, string $ad, string $cep, ?string $dogum, ?int $sifat, int $uid): ?array {
+function hks_cari_havuz_yaz(PDO $pdo, string $tc, string $ad, string $cep, ?string $dogum, ?int $sifat, int $uid, bool $sifatBosKoru = false): ?array {
   $t = hks_kisi_tablo();
   try { $mevcut = hks_kisi_tc_ile($pdo, $tc); } catch (PDOException $e) { return null; }   // havuz tablosu yok
   $sifatVar = hks_kisi_sifat_kolonu_var($pdo);
@@ -177,7 +179,7 @@ function hks_cari_havuz_yaz(PDO $pdo, string $tc, string $ad, string $cep, ?stri
   }
   $set = []; $par = [];
   $eskiSifat = isset($mevcut['sifat_id']) && (int)$mevcut['sifat_id'] > 0 ? (int)$mevcut['sifat_id'] : null;
-  $sifatDegisti = $sifatVar && $eskiSifat !== $sifat;
+  $sifatDegisti = $sifatVar && $eskiSifat !== $sifat && !($sifatBosKoru && $sifat === null);
   if ($sifatDegisti) { $set[] = 'sifat_id = ?'; $par[] = $sifat; }
   $eskiDogum = ($d = (string)($mevcut['dogum'] ?? '')) !== '' ? substr($d, 0, 10) : '';
   $dogumDegisti = $dogum !== null && $eskiDogum !== $dogum;
@@ -244,9 +246,12 @@ function hks_cari_kisi_kaydet(PDO $pdo, array $g, int $uid): array {
     }
     $gCari = ['kod' => '', 'unvan' => $ad, 'tip' => $tip, 'para_birimi' => 'TRY', 'aktif' => '1', 'telefon' => $cep, $alan => $tc];
     $tcKisi = $alan === 'tckn';
+    // Havuzda bu kişinin ek bilgisi varsa (eski Kişi Havuzu kaydı) boş form onu SİLMEZ; müstahsil kartına doğum havuzdan gelir.
+    $havuzOnce = hks_cari_havuz_oku($pdo, $tc)[$tc] ?? null;
+    if ($tcKisi && $dogum === '' && $havuzOnce !== null) $dogum = (string)$havuzOnce['dogum'];
     if ($tcKisi && $tip === 'mustahsil') $gCari['dogum_tarihi'] = $dogum;
     $eksikVar = cari_kart_eksik_alanlar($gCari) !== [];
-    $havuzDogum = ($tcKisi && $tip !== 'mustahsil') ? $dogum : null;
+    $havuzDogum = ($tcKisi && $tip !== 'mustahsil' && $dogum !== '') ? $dogum : null;
   } else {
     $kart = cari_kart_oku($pdo, $id);
     if ($kart === null) return ['kod' => 404, 'hata' => 'Cari kart bulunamadı (silinmiş olabilir).'];
@@ -273,7 +278,7 @@ function hks_cari_kisi_kaydet(PDO $pdo, array $g, int $uid): array {
   $sonuc = cari_tx($pdo, static function () use ($pdo, $gCari, $uid, $yeni, $id, $eksikVar, $tc, $ad, $cep, $havuzDogum, $sifat): array {
     $s = cari_kart_kaydet($pdo, $gCari, $uid, $yeni ? null : $id, $eksikVar);
     if (empty($s['ok'])) return ['kod' => hks_cari_hata_kodu($s), 'hata' => (string)($s['hata'] ?? 'Cari kart kaydedilemedi.')];
-    $h = hks_cari_havuz_yaz($pdo, $tc, $ad, $cep, $havuzDogum, $sifat, $uid);
+    $h = hks_cari_havuz_yaz($pdo, $tc, $ad, $cep, $havuzDogum, $sifat, $uid, $yeni);
     if ($h !== null) {
       audit_log_event($h['islem'], 'hks_kisi', $h['id'], null,
         ['ad' => $ad, 'tc' => hks_kisi_tc_maskele($tc), 'sifat_degisti' => $h['sifat_degisti'], 'dogum_degisti' => $h['dogum_degisti']]);
