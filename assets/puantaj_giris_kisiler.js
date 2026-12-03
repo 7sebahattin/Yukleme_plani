@@ -124,7 +124,8 @@
         if (!is) return;
         var tr = b.closest('tr[data-pk-satir]');
         if (!tr) return;
-        if (is === 'duzenle') api.kisiPenceresi({ id: tr.getAttribute('data-pk-satir'), ad: tr.getAttribute('data-isim') || '', gorev: tr.getAttribute('data-gorev') || '', cavusId: tr.getAttribute('data-cavus-id') || '', iban: tr.getAttribute('data-iban') || '' });
+        if (is === 'duzenle') api.kisiPenceresi({ id: tr.getAttribute('data-pk-satir'), ad: tr.getAttribute('data-isim') || '', gorev: tr.getAttribute('data-gorev') || '', cavusId: tr.getAttribute('data-cavus-id') || '', iban: tr.getAttribute('data-iban') || '',
+            tc: tr.getAttribute('data-tc') || '', dogum: tr.getAttribute('data-dogum') || '', cinsiyet: tr.getAttribute('data-cinsiyet') || '', medeni: tr.getAttribute('data-medeni') || '' });   // v620: kimlik (yalnız izinliyse satırda vardır)
         else if (is === 'durum') durumDegistir(tr);
         else if (is === 'sil') silOnayi(tr);
     });
@@ -142,8 +143,15 @@
     var eklendi = false;
     var DURUM = {
         gecerli: ['Eklenecek', 'pk-d-gecerli'], bos: ['Ad boş', 'pk-d-sorun'], uzun: ['Çok uzun', 'pk-d-sorun'],
-        mukerrer_mevcut: ['Zaten var', 'pk-d-mukerrer'], mukerrer_dosya: ['Dosyada tekrar', 'pk-d-mukerrer']
+        mukerrer_mevcut: ['Zaten var', 'pk-d-mukerrer'], mukerrer_dosya: ['Dosyada tekrar', 'pk-d-mukerrer'],
+        guncelle: ['Güncellenecek', 'pk-d-guncelle'], degismedi: ['Değişiklik yok', 'pk-d-ayni'], id_yok: ['ID bulunamadı', 'pk-d-sorun']   // v620
     };
+    function ekleEtiket(o) {   // v620: «Kaydet (n ekle, m güncelle)»
+        var p = [];
+        if (o.gecerli > 0) p.push(o.gecerli + ' ekle');
+        if (o.guncelle > 0) p.push(o.guncelle + ' güncelle');
+        return p.length ? 'Kaydet (' + p.join(', ') + ')' : 'Kaydet';
+    }
 
     function excelHata(m) { api.hataYaz('pkExcelHata', m); }
     function excelSonuc(m) { var e = document.getElementById('pkExcelSonuc'); if (e) { e.textContent = m || ''; e.hidden = !m; } }
@@ -154,7 +162,7 @@
         if (adim1) adim1.hidden = false;
         if (govde) while (govde.firstChild) govde.removeChild(govde.firstChild);
         if (ozetKap) while (ozetKap.firstChild) ozetKap.removeChild(ozetKap.firstChild);
-        if (ekleBtn) { ekleBtn.disabled = true; ekleBtn.textContent = 'Ekle'; ekleBtn.hidden = false; }
+        if (ekleBtn) { ekleBtn.disabled = true; ekleBtn.textContent = 'Kaydet'; ekleBtn.hidden = false; }
         if (vazgecBtn) vazgecBtn.textContent = 'Vazgeç';
         excelHata(''); excelSonuc('');
     }
@@ -191,35 +199,42 @@
         var o = j.ozet || {};
         while (ozetKap.firstChild) ozetKap.removeChild(ozetKap.firstChild);
         chip(ozetKap, 'Toplam', o.toplam || 0, '');
-        chip(ozetKap, 'Geçerli', o.gecerli || 0, 'pk-chip-aktif');
+        chip(ozetKap, 'Yeni', o.gecerli || 0, 'pk-chip-aktif');
+        if (o.guncelle > 0) chip(ozetKap, 'Güncellenecek', o.guncelle, 'pk-chip-aktif');
+        if (o.degismedi > 0) chip(ozetKap, 'Değişmeyen', o.degismedi, '');
+        if (o.id_yok > 0) chip(ozetKap, 'ID yok', o.id_yok, 'pk-chip-pasif');
         chip(ozetKap, 'Boş', o.bos || 0, '');
         chip(ozetKap, 'Çok uzun', o.uzun || 0, '');
         chip(ozetKap, 'Mükerrer', o.mukerrer || 0, 'pk-chip-pasif');
         if (o.cavus_eslesmedi > 0) chip(ozetKap, 'Çavuş eşleşmedi', o.cavus_eslesmedi, '');
         if (o.iban_hatali > 0) chip(ozetKap, 'IBAN hatalı', o.iban_hatali, '');
+        if (o.kimlik_hatali > 0) chip(ozetKap, 'Kimlik hatalı', o.kimlik_hatali, '');
+        var kimlikSut = !!pen.querySelector('.pk-excel-tablo thead [data-pk-kimlik-sut]');   // v620: «Kimlik» sütunu yalnız kolonlar + izin varsa çizilir
         var cavusSut = !!pen.querySelector('.pk-excel-tablo thead [data-pk-cavus-sut]');   // v562: «Çavuş» sütunu yalnız kolon kuruluysa çizilir
         var ibanSut = !!pen.querySelector('.pk-excel-tablo thead [data-pk-iban-sut]');     // v619: «IBAN» sütunu yalnız kolon + izin varsa çizilir
         while (govde.firstChild) govde.removeChild(govde.firstChild);
         (j.ilk || []).forEach(function (r) {
             var tr = document.createElement('tr');
-            var hucreler = [String(r.satir), r.ad, r.gorev];
-            if (ibanSut) hucreler.push(r.iban_durum === 'hatali' ? 'hatalı → IBAN\'sız eklenir' : (r.iban || ''));
-            if (cavusSut) hucreler.push((r.cavus || '') + (r.cavus_durum === 'eslesmedi' ? ' (eşleşmedi → çavuşsuz)' : ''));
+            var guncel = r.durum === 'guncelle' || r.durum === 'degismedi';
+            var hucreler = [String(r.satir), r.id ? String(r.id) : (r.id_ham || '—'), r.ad, r.gorev];
+            if (ibanSut) hucreler.push(r.iban_durum === 'hatali' ? (guncel ? 'hatalı → eski IBAN kalır' : 'hatalı → IBAN\'sız eklenir') : (r.iban || ''));
+            if (cavusSut) hucreler.push((r.cavus || '') + (r.cavus_durum === 'eslesmedi' ? (guncel ? ' (eşleşmedi → eski bağ kalır)' : ' (eşleşmedi → çavuşsuz)') : ''));
+            if (kimlikSut) hucreler.push((r.kimlik || '') + (r.kimlik_hatali && r.kimlik_hatali.length ? (r.kimlik ? ' · ' : '') + 'hatalı: ' + r.kimlik_hatali.join(', ') + (guncel ? ' (eski değer kalır)' : ' (boş eklenir)') : ''));
             hucreler.forEach(function (m) { var td = document.createElement('td'); td.textContent = m; tr.appendChild(td); });
             var d = DURUM[r.durum] || [String(r.durum), ''];
-            var td = document.createElement('td'); td.textContent = d[0]; td.className = d[1]; tr.appendChild(td);
+            var td = document.createElement('td'); td.textContent = d[0] + (r.durum === 'guncelle' && r.degisen && r.degisen.length ? ': ' + r.degisen.join(', ') : ''); td.className = d[1]; tr.appendChild(td);
             govde.appendChild(tr);
         });
-        not.textContent = (o.toplam > (j.gosterilen || 0) ? 'İlk ' + j.gosterilen + ' satır gösteriliyor (toplam ' + o.toplam + '). ' : '') + (j.baslik_bulundu ? '' : 'Başlık satırı bulunamadı: ilk sütun ad, ikinci sütun görev kabul edildi. ') + 'Yalnız "Eklenecek" satırlar eklenir; diğerleri atlanır.';
+        not.textContent = (o.toplam > (j.gosterilen || 0) ? 'İlk ' + j.gosterilen + ' satır gösteriliyor (toplam ' + o.toplam + '). ' : '') + (j.baslik_bulundu ? '' : 'Başlık satırı bulunamadı: ilk sütun ad, ikinci sütun görev kabul edildi. ') + 'Yalnız "Eklenecek" satırlar yeni kişi olarak eklenir, "Güncellenecek" satırlar ID\'deki kişiye yazılır; diğerleri atlanır.';
         onizleme.hidden = false;
-        ekleBtn.disabled = !(o.gecerli > 0);
-        ekleBtn.textContent = o.gecerli > 0 ? 'Ekle (' + o.gecerli + ' kişi)' : 'Ekle';
+        ekleBtn.disabled = !(o.gecerli > 0 || o.guncelle > 0);
+        ekleBtn.textContent = ekleEtiket(o);
     }
     if (dosya) dosya.addEventListener('change', function () {
         var f = dosya.files && dosya.files[0];
         excelHata(''); excelSonuc('');
         if (onizleme) onizleme.hidden = true;
-        if (ekleBtn) { ekleBtn.disabled = true; ekleBtn.textContent = 'Ekle'; }
+        if (ekleBtn) { ekleBtn.disabled = true; ekleBtn.textContent = 'Kaydet'; }
         if (!f) return;
         if (!/\.(xlsx|csv)$/i.test(f.name)) { excelHata('Yalnız .xlsx ya da .csv dosyası seçin.'); return; }
         if (f.size > 2 * 1024 * 1024) { excelHata('Dosya çok büyük (en çok 2 MB).'); return; }
@@ -240,10 +255,10 @@
                 eklendi = true;
                 onizleme.hidden = true; adim1.hidden = true; ekleBtn.disabled = true; ekleBtn.hidden = true;
                 vazgecBtn.textContent = 'Kapat';
-                excelSonuc(j.eklenen + ' kişi eklendi' + (j.atlanan ? ', ' + j.atlanan + ' satır atlandı (boş / çok uzun / mükerrer)' : '') + '.');
+                excelSonuc((j.eklenen || 0) + ' kişi eklendi' + (j.guncellenen ? ', ' + j.guncellenen + ' kişi güncellendi' : '') + (j.degismedi ? ', ' + j.degismedi + ' kişide değişiklik yok' : '') + (j.atlanan ? ', ' + j.atlanan + ' satır atlandı (boş / çok uzun / mükerrer / ID bulunamadı)' : '') + '.');
                 return;
             }
-            excelHata('Eklenemedi: ' + ((j && j.error) || 'bilinmeyen hata'));
+            excelHata('Kaydedilemedi: ' + ((j && j.error) || 'bilinmeyen hata'));
         });
     });
     if (pen) pen.addEventListener('click', function (e) {

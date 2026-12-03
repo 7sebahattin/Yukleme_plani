@@ -10,7 +10,8 @@
 //             v553: isaret_yok (true → puantaj_isaretler tablosu KURULMAZ) · isaretler [[emp, gün, kod, açıklama?],…] (tohum; gün = ayın günü sayısı) ·
 //             post {alan:değer} (→ REQUEST_METHOD=POST, $_POST; Accept JSON) · dump (true → çıkışta tablo içeriği STDERR "ISARETLER: json")
 //             v554: giris (true → puantaj_giris_* tabloları KURULUR; varsayılan KURULMAZ = migrate edilmemiş site) ·
-//             giris_kisiler [[id, ad, gorev, depo, aktif, sira?, cavus_id? (v562), iban? (v619)],…] · iban_yok (true → v619 iban kolonu YOK; cavus_id var) · foremen [[id, ad, aktif],…] (v562) · giris_gunler [[kisi_id, ayın günü, kod],…] ·
+//             giris_kisiler [[id, ad, gorev, depo, aktif, sira?, cavus_id? (v562), iban? (v619), kimlik? {tc,dogum_tarihi,cinsiyet,medeni_hal} (v620)],…] · iban_yok (true → v619 iban kolonu YOK; cavus_id var) ·
+//             kimlik_yok (true → v620 kimlik kolonları YOK; eski_sema / iban_yok da kimlik kolonlarını kaldırır) · dump_giris ayrıca "GIRIS_KIMLIK: json" · foremen [[id, ad, aktif],…] (v562) · giris_gunler [[kisi_id, ayın günü, kod],…] ·
 //             dump_giris (true → çıkışta STDERR "GIRIS_KISILER: json" + "GIRIS_GUNLER: json") · tum_tablolar (true → employees/PDKS tablolarının satır sayıları STDERR "SAYILAR: json")
 //             v556: db_dosya (kalıcı SQLite dosyası; var olan dosyada şema/tohum kurulmaz) · http (true → style.css göreli 'assets/' yoluyla bağlanır)
 //             v555: files {alan:{name,tmp_name}} (→ $_FILES; gerçek HTTP yüklemesi yok → test kancası $GLOBALS['_pg_yukleme_denetimi'] kurulur) ·
@@ -149,17 +150,21 @@ if ($SEMA !== 'yok' && !$KURULU) {
         foreach (pg_tablolar() as $ad => $sql) {
             if (!empty($OPT['eski_sema'])) $sql = preg_replace('/^\s*`(cavus_id|iban)`.*\R/m', '', $sql);   // v562: kolonsuz ESKİ şema (migrate edilmemiş site)
             if (!empty($OPT['iban_yok'])) $sql = preg_replace('/^\s*`iban`.*\R/m', '', $sql);                  // v619: iban kolonu henüz eklenmemiş (v562 şeması)
+            if (!empty($OPT['eski_sema']) || !empty($OPT['iban_yok']) || !empty($OPT['kimlik_yok'])) $sql = preg_replace('/^\s*`(tc|dogum_tarihi|cinsiyet|medeni_hal)`.*\R/m', '', $sql);   // v620: kimlik kolonları yok
             [$create, $ix] = pdks_ddl_sqlite($sql); db()->exec($create); foreach ($ix as $i) db()->exec($i);
         }
         $cavusKol = empty($OPT['eski_sema']);
         $ibanKol = $cavusKol && empty($OPT['iban_yok']);
+        $kimlikKol = $ibanKol && empty($OPT['kimlik_yok']);
+        $kimlikAd = ['tc', 'dogum_tarihi', 'cinsiyet', 'medeni_hal'];
         $gk = db()->prepare($cavusKol
-            ? "INSERT INTO puantaj_giris_kisiler (id, ad, gorev, depo, aktif, sira, cavus_id" . ($ibanKol ? ', iban' : '') . ", created_by, created_at) VALUES (?,?,?,?,?,?,?" . ($ibanKol ? ',?' : '') . ",1,?)"
+            ? "INSERT INTO puantaj_giris_kisiler (id, ad, gorev, depo, aktif, sira, cavus_id" . ($ibanKol ? ', iban' : '') . ($kimlikKol ? ', ' . implode(', ', $kimlikAd) : '') . ", created_by, created_at) VALUES (?,?,?,?,?,?,?" . ($ibanKol ? ',?' : '') . ($kimlikKol ? ',?,?,?,?' : '') . ",1,?)"
             : "INSERT INTO puantaj_giris_kisiler (id, ad, gorev, depo, aktif, sira, created_by, created_at) VALUES (?,?,?,?,?,?,1,?)");
         foreach (($OPT['giris_kisiler'] ?? []) as $r) {
             $v = [(int)$r[0], $r[1], $r[2] === '' ? null : $r[2], $r[3], (int)($r[4] ?? 1), (int)($r[5] ?? 0)];
             if ($cavusKol) $v[] = isset($r[6]) && (int)$r[6] > 0 ? (int)$r[6] : null;
             if ($ibanKol) $v[] = isset($r[7]) && $r[7] !== '' ? (string)$r[7] : null;
+            if ($kimlikKol) foreach ($kimlikAd as $ka) $v[] = isset($r[8][$ka]) && $r[8][$ka] !== '' ? (string)$r[8][$ka] : null;
             $v[] = date('Y-m-d H:i:s');
             $gk->execute($v);
         }
@@ -228,6 +233,7 @@ if (!empty($OPT['dump'])) register_shutdown_function(function () {
 if (!empty($OPT['dump_giris'])) register_shutdown_function(function () {
     try {
         fwrite(STDERR, 'GIRIS_KISILER: ' . json_encode(db()->query('SELECT id, ad, gorev, depo, aktif, sira FROM puantaj_giris_kisiler ORDER BY id')->fetchAll(), JSON_UNESCAPED_UNICODE) . "\n");
+        try { fwrite(STDERR, 'GIRIS_KIMLIK: ' . json_encode(array_map(fn($r) => ['tc' => $r['tc'], 'dogum_tarihi' => $r['dogum_tarihi'], 'cinsiyet' => $r['cinsiyet'], 'medeni_hal' => $r['medeni_hal']], array_column(db()->query('SELECT id, tc, dogum_tarihi, cinsiyet, medeni_hal FROM puantaj_giris_kisiler ORDER BY id')->fetchAll(PDO::FETCH_ASSOC), null, 'id')), JSON_UNESCAPED_UNICODE) . "\n"); } catch (Throwable $e) { fwrite(STDERR, "GIRIS_KIMLIK: yok\n"); }
         try { fwrite(STDERR, 'GIRIS_IBAN: ' . json_encode(db()->query('SELECT id, iban FROM puantaj_giris_kisiler ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR), JSON_UNESCAPED_UNICODE) . "\n"); } catch (Throwable $e) { fwrite(STDERR, "GIRIS_IBAN: yok\n"); }
         fwrite(STDERR, 'GIRIS_GUNLER: ' . json_encode(db()->query('SELECT kisi_id, tarih, kod, user_id FROM puantaj_giris_gunler ORDER BY kisi_id, tarih')->fetchAll(), JSON_UNESCAPED_UNICODE) . "\n");
     } catch (Throwable $e) { fwrite(STDERR, "GIRIS_KISILER: yok\n"); }

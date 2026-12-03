@@ -16,6 +16,10 @@
 // çoklu kişi × gün toplu işaretleme (assets/puantaj_giris.js). ?sablon=1 = Excel'den ekleme şablonu (xlsx) indirir (edit yetkisi).
 // v619: «gayri resmi / göstermelik» bilgi satırı ekrandan, yazdırmadan ve Excel'den KALKTI (sahip kararı). Kişiye IBAN: yalnız Kişiler
 // görünümü + Excel/CSV (Görev ile Çavuş arasında); kapı $ibanGoster = kolon kurulu && pg_iban_can(). Izgara/yazdırma IBAN göstermez.
+// v620: kişiye kimlik bilgileri (TC, doğum tarihi, cinsiyet, medeni hal) — YALNIZ Kişiler görünümü + Kişiler Excel/yazdır + güncelleme listesi
+// ($kimlikGoster = kolon && pg_kimlik_can()); puantaj ızgarası/Excel/yazdırma GÖSTERMEZ. Kişiler ekranında «Excel indir» (gorunum=kisiler&csv|xlsx;
+// reports.export + pg_kisi_disa_can()) ve «Yazdır» (puantaj_cizelgesi_yazdir.php?gorunum=kisiler; pg_kisi_disa_can()). ?guncelleme=1 = Excel güncelleme
+// listesi (kayıtlı AKTİF kişiler + ID; edit + pg_kisi_disa_can() + reports.export). Hiçbiri yazmaz.
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
@@ -49,11 +53,20 @@ $depo = function_exists('active_depot') ? (active_depot() ?? '') : '';
 // v555: Puantaj Girişi şablonu (Excel'den kişi ekleme) — yalnız Düzenle yetkisi; dosya üretir, hiçbir şey yazmaz
 if ($sekme === 'giris' && isset($_GET['sablon'])) {
     if (!role_pdks_can('monthly_timesheet', 'edit')) forbidden('Bu işlem için yetkiniz yok.');
-    xlsx_gonder(pge_sablon_uret(pg_hazir($pdo) && pg_cavus_kolon_var($pdo), pg_hazir($pdo) && pg_iban_kolon_var($pdo) && pg_iban_can()), 'puantaj_kisi_sablonu.xlsx');
+    xlsx_gonder(pge_sablon_uret(pg_hazir($pdo) && pg_cavus_kolon_var($pdo), pg_hazir($pdo) && pg_iban_kolon_var($pdo) && pg_iban_can(), pg_hazir($pdo) && pg_kimlik_kolon_var($pdo) && pg_kimlik_can()), 'puantaj_kisi_sablonu.xlsx');
+}
+// v620: Excel GÜNCELLEME LİSTESİ (kayıtlı aktif kişiler + ID) — Düzenle + Kişiler listesi + Dışa aktar; dosya üretir, hiçbir şey yazmaz
+if ($sekme === 'giris' && isset($_GET['guncelleme'])) {
+    if (!role_pdks_can('monthly_timesheet', 'edit') || !pg_kisi_disa_can() || !can('reports.export')) forbidden('Bu işlem için yetkiniz yok.');
+    if (!pg_hazir($pdo)) forbidden('Puantaj Girişi tabloları henüz kurulmamış.');
+    $gl = pg_kisiler_oku($pdo, false);
+    export_audit('pdks', 'puantaj_giris_guncelleme_listesi', 'xlsx', count($gl), ['depo' => $depo]);
+    xlsx_gonder(pge_guncelleme_listesi_uret($gl, pg_cavus_kolon_var($pdo), pg_iban_kolon_var($pdo) && pg_iban_can(), pg_kimlik_kolon_var($pdo) && pg_kimlik_can()), 'puantaj_kisi_guncelleme_listesi.xlsx');
 }
 
 // v555: Puantaj Girişi iç görünümü: 'puantaj' (çizelge) | 'kisiler' (kişi yönetimi). Dışa aktarım her zaman çizelgedir.
-$gorunum = ($sekme === 'giris' && ($_GET['gorunum'] ?? '') === 'kisiler' && !$csvIst && !$xlsxIst) ? 'kisiler' : 'puantaj';
+$gorunum = ($sekme === 'giris' && ($_GET['gorunum'] ?? '') === 'kisiler') ? 'kisiler' : 'puantaj';   // v620: Kişiler görünümü kendi dışa aktarımını yapar
+if ($gorunum === 'kisiler' && ($csvIst || $xlsxIst) && !pg_kisi_disa_can()) forbidden('Kişiler listesini dışa aktarma yetkiniz yok.');
 $durum = in_array((string)($_GET['durum'] ?? ''), ['aktif', 'pasif'], true) ? (string)$_GET['durum'] : 'hepsi';
 $kisiVeri = null;
 // v562: «bağlı çavuş» (kolon kurulu değilse null → arayüzde hiç görünmez). Süzgeç: '' | 'yok' | çavuş id.
@@ -61,6 +74,9 @@ $cavusListe = ($sekme === 'giris' && pg_hazir($pdo) && pg_cavus_kolon_var($pdo))
 $cavusF = $cavusListe !== null ? pg_cavus_suz_dogrula($_GET['cavus'] ?? '') : '';
 // v619: IBAN (kolon kurulu + IBAN izni). Yalnız Kişiler görünümü ve dışa aktarım kullanır.
 $ibanGoster = $sekme === 'giris' && pg_hazir($pdo) && pg_iban_kolon_var($pdo) && pg_iban_can();
+// v620: kimlik bilgileri (kolonlar kurulu + kimlik izni) — YALNIZ Kişiler görünümü ve Kişiler dışa aktarımı/yazdırması.
+$kimlikGoster = $sekme === 'giris' && pg_hazir($pdo) && pg_kimlik_kolon_var($pdo) && pg_kimlik_can();
+$kisiDisa = $sekme === 'giris' && pg_hazir($pdo) && pg_kisi_disa_can();
 if ($gorunum === 'kisiler') {
     if (!pg_hazir($pdo)) {
         $tablo = ['hata' => 'Puantaj Girişi tabloları henüz kurulmamış.', 'sema' => true];
@@ -90,6 +106,37 @@ if ($kisilerGorunum) $param = ['sekme' => 'giris', 'gorunum' => 'kisiler', 'q' =
 $piHazir = $sekme === 'personel' && $hata === null && pi_hazir($pdo);
 $duzenle = $piHazir && role_pdks_can('monthly_timesheet', 'edit') && role_pdks_can('employees');
 $piSemaNotu = $sekme === 'personel' && $hata === null && !$piHazir && is_admin();
+
+// ── v620: Kişiler listesi dışa aktarımı (ekranla AYNI süzgeç; XLSX kolu CSV'den önce) ──
+if ($kisilerGorunum && ($csvIst || $xlsxIst)) {
+    if ($hata !== null) {
+        set_flash('error', $hata);
+        header('Location: ' . pc_url('puantaj_cizelgesi.php', $param));
+        exit;
+    }
+    $sut = pg_kisi_sutunlar($kimlikGoster, $ibanGoster, $cavusListe !== null);
+    $filtre = ['sekme' => 'giris', 'gorunum' => 'kisiler', 'arama' => $q !== '', 'durum' => $durum, 'cavus' => $cavusF, 'depo' => $depo];
+    $dosya = 'puantaj_kisiler_' . date('Y-m-d');
+    if ($xlsxIst) {
+        export_audit('pdks', 'puantaj_giris_kisiler', 'xlsx', count($kisiVeri['kisiler']), $filtre);
+        $acik = array_filter([$depo !== '' ? 'Depo: ' . $depo : 'Tüm depolar', $q !== '' ? 'Arama: ' . $q : '', $durum !== 'hepsi' ? 'Durum: ' . ($durum === 'aktif' ? 'Aktif' : 'Pasif') : '']);
+        xlsx_indir($dosya . '.xlsx', [pg_kisi_xlsx_sayfa($kisiVeri['kisiler'], $sut, implode(' · ', $acik))], pc_url('puantaj_cizelgesi.php', $param + ['csv' => '1']));
+    }
+    export_audit('pdks', 'puantaj_giris_kisiler', 'csv', count($kisiVeri['kisiler']), $filtre);
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="' . $dosya . '.csv"');
+    $out = fopen('php://output', 'w');
+    fprintf($out, "\xEF\xBB\xBF");
+    fputcsv($out, array_map(static fn($x) => $x['baslik'], $sut), ';', '"', '\\');
+    foreach (pg_kisi_disa_satirlar($kisiVeri['kisiler'], $sut) as $r) {
+        foreach ($r as $i => $v) {
+            if (is_string($v) && $v !== '' && strpos("=+-@\t\r", $v[0]) !== false) $r[$i] = "'" . $v;   // CSV formül enjeksiyonu koruması
+        }
+        fputcsv($out, $r, ';', '"', '\\');
+    }
+    fclose($out);
+    exit;
+}
 
 // ── Dışa aktarım (ekranla AYNI veri; XLSX kolu CSV'den önce) ──
 if ($csvIst || $xlsxIst) {
@@ -189,6 +236,10 @@ $ayUzun = pc_ay_adlari();
     <div class="pc-aksiyon">
         <?php if ($giris && $hata === null): ?><button type="button" class="btn btn-sm btn-primary pg-ekle" data-pg-kisi-ekle>+ Kişi ekle</button><?php endif; ?>
         <?php if ($kisilerGorunum && $hata === null): ?><button type="button" class="btn btn-sm pk-excel-ac" data-pk-excel-ac>Excel'den ekle</button><?php endif; ?>
+        <?php if ($kisilerGorunum && $hata === null && $kisiDisa): ?>
+        <?= export_menu(pc_url('puantaj_cizelgesi.php', $param + ['csv' => '1']), pc_url('puantaj_cizelgesi.php', $param + ['xlsx' => '1']), 'Excel indir') ?>
+        <a class="btn btn-sm btn-ghost pk-yazdir" target="_blank" rel="noopener" href="<?= h(pc_url('puantaj_cizelgesi_yazdir.php', $param)) ?>">🖨️ Yazdır</a>
+        <?php endif; ?>
         <?php if (!$kisilerGorunum): ?>
         <?= $hata === null ? export_menu(pc_url('puantaj_cizelgesi.php', $param + ['csv' => '1']), pc_url('puantaj_cizelgesi.php', $param + ['xlsx' => '1']), 'Excel') : '' ?>
         <?php if ($hata === null): ?><a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="<?= h(pc_url('puantaj_cizelgesi_yazdir.php', $param)) ?>">🖨️ Yazdır</a><?php endif; ?>
@@ -222,7 +273,8 @@ $ayUzun = pc_ay_adlari();
 
 <?php if ($hata !== null): ?>
 <div class="pc-bos" role="status"><span aria-hidden="true">⚠️</span> <?= h($hata) ?><?php if (!empty($tablo['sema'])): ?><br>Önce <a href="migrate.php#puantaj-giris">migrate.php › Puantaj Girişi</a> kartını çalıştırın.<?php endif; ?></div>
-<?php elseif ($kisilerGorunum): pg_kisiler_ekran_ciz($kisiVeri, ['q' => $q, 'durum' => $durum, 'cavuslar' => $cavusListe, 'cavus_suz' => $cavusF, 'iban' => $ibanGoster]); ?>
+<?php elseif ($kisilerGorunum): pg_kisiler_ekran_ciz($kisiVeri, ['q' => $q, 'durum' => $durum, 'cavuslar' => $cavusListe, 'cavus_suz' => $cavusF, 'iban' => $ibanGoster, 'kimlik' => $kimlikGoster,
+    'guncelleme_url' => ($kisiDisa && can('reports.export') && role_pdks_can('monthly_timesheet', 'edit')) ? pc_url('puantaj_cizelgesi.php', ['sekme' => 'giris', 'guncelleme' => '1']) : '']); ?>
 <?php elseif ($giris): pg_ekran_ciz($tablo, ['ay' => $ay, 'q' => $q, 'pasif' => $pasif, 'cavuslar' => $cavusListe]); ?>
 <?php elseif ($say === 0): ?>
 <div class="pc-bos" role="status"><span aria-hidden="true">📭</span> <?= $q !== '' ? 'Aramanıza uyan ' . h(mb_strtolower($kisiEtiket, 'UTF-8')) . ' yok.' : h(pc_ay_basligi($ay)) . ' için ' . ($gunluk ? 'çavuş kaydı' : 'personel') . ' bulunamadı.' ?></div>

@@ -235,7 +235,7 @@ const bekleYenile = async (pg, fn) => { await Promise.all([pg.waitForNavigation(
         await pg.setInputFiles('#pkDosya', { name: 'kisiler.csv', mimeType: 'text/csv', buffer: Buffer.from('Ad Soyad;Görev\nExcel Kişi Bir;Paketçi\nExcel Kişi İki;\nÖrnek Kişi A2;Çavuş\n', 'utf8') });
         await pg.waitForSelector('#pkExcelOnizleme:not([hidden])', { timeout: 8000 });
         const onz = (await pg.locator('#pkExcelOzet').innerText()).replace(/\s+/g, ' ');
-        ok('7h) Excel önizleme (KAYDETMEZ): Geçerli 2 · Mükerrer 1', /Geçerli 2/.test(onz) && /Mükerrer 1/.test(onz), onz);
+        ok('7h) Excel önizleme (KAYDETMEZ): Yeni 2 · Mükerrer 1', /Yeni 2/.test(onz) && /Mükerrer 1/.test(onz), onz);
         const once = await pg.evaluate(() => document.querySelectorAll('tr[data-pk-satir]').length);
         await pg.click('#pkExcelEkle'); await pg.waitForSelector('#pkExcelSonuc:not([hidden])', { timeout: 8000 });
         ok('7i) Excel ekle sonucu "2 kişi eklendi"', /2 kişi eklendi/.test(await pg.locator('#pkExcelSonuc').innerText()) && once === 6);

@@ -1695,8 +1695,9 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     <p style="color:#555;font-size:.9em;">
       Yalnız ekleyici migrasyon: <code>puantaj_giris_kisiler</code> + <code>puantaj_giris_gunler</code> (Aylık Puantaj Çizelgesi › Puantaj Girişi sekmesi:
       kullanıcının kendi tanımladığı kişilere puantaj) tablolarını ekler; v562: kişi tablosuna «bağlı çavuş» için tek kolon
-      <code>cavus_id</code> (INT, boş olabilir), v619: <code>iban</code> (VARCHAR(34), boş olabilir) ekler (yabancı anahtar YOK, mevcut veriye dokunmaz, tekrar çalıştırmak zararsızdır). PDKS/hakediş verisine yazmaz;
-      yalnız çavuş adlarını okur. Çalıştırılmazsa sekme yalnız yöneticiye kurulum notuyla görünür; kolonlar eklenmezse «bağlı çavuş» / IBAN alanları gizli kalır.
+      <code>cavus_id</code> (INT, boş olabilir), v619: <code>iban</code> (VARCHAR(34), boş olabilir), v620: kimlik bilgileri <code>tc</code> (VARCHAR(11)),
+      <code>dogum_tarihi</code> (DATE), <code>cinsiyet</code> (VARCHAR(1)), <code>medeni_hal</code> (VARCHAR(10)) — hepsi boş olabilir — ekler (yabancı anahtar YOK, mevcut veriye dokunmaz, tekrar çalıştırmak zararsızdır). PDKS/hakediş verisine yazmaz;
+      yalnız çavuş adlarını okur. Çalıştırılmazsa sekme yalnız yöneticiye kurulum notuyla görünür; kolonlar eklenmezse «bağlı çavuş» / IBAN / kimlik alanları gizli kalır.
       <?php if ($pg_ran): ?>
       <br><strong>Son çalıştırma sonucu:</strong>
         <?php foreach ($pg_results as $sr): ?>
@@ -1704,10 +1705,11 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
         <?php endforeach; ?>
       <?php endif; ?>
     </p>
-    <?php $pgHazir = pg_hazir($pdo); $pgCavus = $pgHazir && pg_cavus_kolon_var($pdo); $pgIban = $pgHazir && pg_iban_kolon_var($pdo); ?>
+    <?php $pgHazir = pg_hazir($pdo); $pgCavus = $pgHazir && pg_cavus_kolon_var($pdo); $pgIban = $pgHazir && pg_iban_kolon_var($pdo); $pgKimlik = $pgHazir && pg_kimlik_kolon_var($pdo); ?>
     <p style="font-weight:600;color:<?= $pgHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $pgHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
     <?php if ($pgHazir): ?><p style="font-weight:600;color:<?= $pgCavus ? '#1f9d55' : '#c0392b' ?>;"><?= $pgCavus ? '✓ Bağlı çavuş kolonu var' : '✗ Bağlı çavuş kolonu eksik (aşağıdaki düğme ekler)' ?></p>
-    <p style="font-weight:600;color:<?= $pgIban ? '#1f9d55' : '#c0392b' ?>;"><?= $pgIban ? '✓ IBAN kolonu var' : '✗ IBAN kolonu eksik (aşağıdaki düğme ekler)' ?></p><?php endif; ?>
+    <p style="font-weight:600;color:<?= $pgIban ? '#1f9d55' : '#c0392b' ?>;"><?= $pgIban ? '✓ IBAN kolonu var' : '✗ IBAN kolonu eksik (aşağıdaki düğme ekler)' ?></p>
+    <p style="font-weight:600;color:<?= $pgKimlik ? '#1f9d55' : '#c0392b' ?>;"><?= $pgKimlik ? '✓ Kimlik bilgisi kolonları var (TC, doğum tarihi, cinsiyet, medeni hal)' : '✗ Kimlik bilgisi kolonları eksik (aşağıdaki düğme ekler)' ?></p><?php endif; ?>
     <form method="post" style="margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="puantaj_giris">

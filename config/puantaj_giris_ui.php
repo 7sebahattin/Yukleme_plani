@@ -230,7 +230,8 @@ function pg_cavus_secenekleri(array $cavuslar, string $bosEtiket): string
  * v619 $iban: true → kişi penceresinde IBAN kutusu (Görev ile Bağlı çavuş arasında). Yalnız Kişiler görünümü true verir; puantaj ızgarası
  * false verir (orada IBAN görünmez; JS alan yoksa iban göndermez → değişmez).
  */
-function pg_ekran_pencereler(?array $cavuslar = null, bool $iban = false): void
+/** v620: $kimlik = kimlik kolonları kurulu + pg_kimlik_can() → pencerede TC / Doğum tarihi / Cinsiyet / Medeni hal (yalnız Kişiler görünümü geçirir). */
+function pg_ekran_pencereler(?array $cavuslar = null, bool $iban = false, bool $kimlik = false): void
 {
 ?>
 <div class="pi-ovl" id="pgOvl" hidden></div>
@@ -266,6 +267,20 @@ function pg_ekran_pencereler(?array $cavuslar = null, bool $iban = false): void
     <div class="pg-pen-alan" id="pgPenAlan">
         <label for="pgAd">Ad Soyad <span class="pg-zorunlu" aria-hidden="true">*</span></label>
         <input type="text" id="pgAd" maxlength="<?= PG_AD_MAX ?>" autocomplete="off" placeholder="Örnek Kişi A">
+        <?php if ($kimlik): ?>
+        <div class="pg-pen-cift">
+            <div><label for="pgTc">TC Kimlik No</label>
+            <input type="text" id="pgTc" class="pg-tc" maxlength="11" autocomplete="off" inputmode="numeric" pattern="[0-9]*" spellcheck="false" placeholder="11 hane"></div>
+            <div><label for="pgDogum">Doğum tarihi</label>
+            <input type="date" id="pgDogum" min="1900-01-01" max="<?= h(date('Y-m-d')) ?>"></div>
+        </div>
+        <div class="pg-pen-cift">
+            <div><label for="pgCinsiyet">Cinsiyet</label>
+            <select id="pgCinsiyet"><option value="">—</option><?php foreach (pg_cinsiyetler() as $kod => $ad): ?><option value="<?= h($kod) ?>"><?= h($ad) ?></option><?php endforeach; ?></select></div>
+            <div><label for="pgMedeni">Medeni hal</label>
+            <select id="pgMedeni"><option value="">—</option><?php foreach (pg_medeni_haller() as $kod => $ad): ?><option value="<?= h($kod) ?>"><?= h($ad) ?></option><?php endforeach; ?></select></div>
+        </div>
+        <?php endif; ?>
         <label for="pgGorev">Görev <span class="pg-opsiyonel">(isteğe bağlı)</span></label>
         <input type="text" id="pgGorev" maxlength="<?= PG_GOREV_MAX ?>" autocomplete="off" placeholder="Ünvan / not">
         <?php if ($iban): ?>

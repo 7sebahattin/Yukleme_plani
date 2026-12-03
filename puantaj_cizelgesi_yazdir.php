@@ -6,6 +6,8 @@
 // (sidebar/bottomnav yok). AYNI kapılar: role_pdks_require_request() (rota kayıtlı) +
 // monthly_timesheet + sekmenin kaynağı Gör. Veri config/puantaj_cizelgesi.php'den;
 // ekranla aynı filtreler (sekme/ay/q/pasif). GET-only, CSRF/POST yok.
+// v620: ?sekme=giris&gorunum=kisiler → Puantaj Girişi KİŞİLER listesi (ID · Ad · [kimlik] · Görev · [IBAN] · [Çavuş] · Durum · Gün kaydı);
+// kapı pg_kisi_disa_can(); kimlik/IBAN sütunları yalnız kolon + kendi izinleriyle. Ekranla aynı süzgeç (q/durum/cavus).
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
@@ -31,6 +33,51 @@ $ay = pc_ay_dogrula((string)($_GET['ay'] ?? ''));
 $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 60);
 $pasif = in_array($sekme, ['personel', 'giris'], true) && !empty($_GET['pasif']);
 $depo = function_exists('active_depot') ? (active_depot() ?? '') : '';
+
+// ── v620: Kişiler listesi yazdırma ──
+if ($sekme === 'giris' && ($_GET['gorunum'] ?? '') === 'kisiler') {
+    if (!pg_kisi_disa_can()) forbidden('Kişiler listesini yazdırma yetkiniz yok.');
+    $kHata = null; $kisiler = [];
+    $durum = in_array((string)($_GET['durum'] ?? ''), ['aktif', 'pasif'], true) ? (string)$_GET['durum'] : 'hepsi';
+    $cavusVar = pg_hazir($pdo) && pg_cavus_kolon_var($pdo);
+    $cavusF = $cavusVar ? pg_cavus_suz_dogrula($_GET['cavus'] ?? '') : '';
+    if (!pg_hazir($pdo)) $kHata = 'Puantaj Girişi tabloları henüz kurulmamış.';
+    else {
+        try { $kisiler = pg_kisiler_filtrele(pg_kisiler_yonetim($pdo), $q, $durum, $cavusF); }
+        catch (Throwable $e) { error_log('[puantaj_giris] kisiler yazdir: ' . $e->getMessage()); $kHata = 'Kişi listesi şu anda okunamadı.'; }
+    }
+    $sut = $kHata === null ? pg_kisi_sutunlar(pg_kimlik_kolon_var($pdo) && pg_kimlik_can(), pg_iban_kolon_var($pdo) && pg_iban_can(), $cavusVar) : [];
+    $geriUrl = pc_url('puantaj_cizelgesi.php', ['sekme' => 'giris', 'gorunum' => 'kisiler', 'q' => $q, 'durum' => $durum === 'hepsi' ? '' : $durum, 'cavus' => $cavusF]);
+    render_print_page_start('Puantaj Girişi — Kişiler', 'daily', 'detail', 'landscape', ['print_pdks.css', 'print_puantaj_cizelgesi.css']);
+    ?>
+<div class="print-sheet" style="max-width:none">
+    <div class="pr-actions no-print">
+        <button type="button" onclick="window.print()" class="pr-btn pr-btn-primary">🖨️ Yazdır</button>
+        <a href="<?= h($geriUrl) ?>" class="pr-btn">← Kişilere Dön</a>
+    </div>
+    <?= render_print_header_html(
+        'PUANTAJ GİRİŞİ — KİŞİLER',
+        ($depo !== '' ? $depo : 'Tüm depolar') . ($q !== '' ? ' · Arama: ' . $q : '') . ($durum !== 'hepsi' ? ' · ' . ($durum === 'aktif' ? 'Aktif' : 'Pasif') : ''),
+        'Yazdırma: ' . date('d.m.Y H:i')
+    ) ?>
+    <?php if ($kHata !== null): ?><p><?= h($kHata) ?></p>
+    <?php elseif (!$kisiler): ?><p>Listede kişi yok.</p>
+    <?php else: ?>
+    <table class="pcy-kisi-tablo">
+        <thead><tr><?php foreach ($sut as $c): ?><th class="pcy-k-<?= h($c['k']) ?>"><?= h($c['baslik']) ?></th><?php endforeach; ?></tr></thead>
+        <tbody>
+        <?php foreach (pg_kisi_disa_satirlar($kisiler, $sut) as $r): ?>
+        <tr><?php foreach ($sut as $i => $c): ?><td class="pcy-k-<?= h($c['k']) ?>"><?= h((string)($r[$i] ?? '')) ?></td><?php endforeach; ?></tr>
+        <?php endforeach; ?>
+        </tbody>
+        <tfoot><tr><td colspan="<?= count($sut) ?>">Toplam <?= count($kisiler) ?> kişi</td></tr></tfoot>
+    </table>
+    <?php endif; ?>
+</div>
+<?php
+    render_print_page_end();
+    exit;
+}
 
 $tablo = $sekme === 'personel'
     ? pc_tablo_personel($pdo, $ay, $q, $pasif)
