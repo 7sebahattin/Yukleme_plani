@@ -29,8 +29,8 @@ echo "=== 1. Dosya kümesi ve adlar ===\n";
 $kok = array_map('basename', glob($ROOT . '/cari*.php'));
 sort($kok);
 $beklenen = ['cari_aktarim.php', 'cari_dekontlar.php', 'cari_ekstre.php', 'cari_fisler.php', 'cari_kartlari.php', 'cari_kaydet.php', 'cari_tanimlari.php'];
-ok('kökte cari*.php tam 7 dosya (cari_aktarim.php = v620 410 tombstone)', $kok === $beklenen, json_encode($kok));
-$TOMBSTONE = ['cari_aktarim.php'];   // v620: tek seferlik aktarım kaldırıldı (Hal Bildirimi "Kişi Seç" cari kartları listeler)
+ok('kökte cari*.php tam 7 dosya (cari_aktarim.php = v621 410 tombstone)', $kok === $beklenen, json_encode($kok));
+$TOMBSTONE = ['cari_aktarim.php'];   // v621: tek seferlik aktarım kaldırıldı (Hal Bildirimi "Kişi Seç" cari kartları listeler)
 foreach ($TOMBSTONE as $f) {
     $s = (string)file_get_contents($ROOT . '/' . $f);
     ok("$f: 410 tombstone (DB/oturum/require YOK, ≤15 satır, cari_kartlari.php bağlantısı)", str_contains($s, 'http_response_code(410)') && !preg_match('/require|include|db\(|session_|\$_POST|\$_GET/', $s)

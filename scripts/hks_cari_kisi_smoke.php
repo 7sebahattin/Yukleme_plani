@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/hks_cari_kisi_smoke.php — Hal Bildirimi "Kişi Seç" = CARİ liste (v620): halkayit/cari_kisi_lib.php + api.php uçları
+// scripts/hks_cari_kisi_smoke.php — Hal Bildirimi "Kişi Seç" = CARİ liste (v621): halkayit/cari_kisi_lib.php + api.php uçları
 //   php scripts/hks_cari_kisi_smoke.php     → çıkış kodu 0 = hepsi geçti
 // Bellek içi SQLite (siparis harness'i: stub auth + GERÇEK helpers/role/cari çekirdeği). Canlı DB'ye ve ağa dokunmaz.
 // Kimlikler algoritmayla ÜRETİLMİŞ sentetik değerlerdir (gerçek kişi/firma değil); ad/telefon örnekleri uydurmadır.

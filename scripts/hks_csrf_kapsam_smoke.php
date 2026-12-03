@@ -43,10 +43,10 @@ ok('hks_csrf_muaf_eylemler() dizi döndürür', is_array($muaf) && count($muaf) 
 ok("muaf liste 'csrf' (token tazeleme) içerir", in_array('csrf', $muaf, true));
 $yazan = ['taslak_gonder', 'taslak_kaydet', 'taslak_sil', 'firma_kaydet', 'firma_sil', 'listeler_yenile',
           'kisi_kaydet', 'kisi_sil', 'belirsiz_isaret_kapat', 'taslak_fiyat_yaz', 'taslak_kopya_firmaya', 'gonderilen_fatura',
-          'cari_kisi_kaydet'];   // v620: Kişi Seç = cari liste (yeni kart / düzenle)
+          'cari_kisi_kaydet'];   // v621: Kişi Seç = cari liste (yeni kart / düzenle)
 foreach ($yazan as $e) ok("muaf listede DEĞİL (CSRF ister): $e", !in_array($e, $muaf, true));
 ok('muaf liste tekrarsız', count($muaf) === count(array_unique($muaf)));
-ok("v620: salt okunur 'cari_kisiler' muaf listede (yazan eşi cari_kisi_kaydet DEĞİL)", in_array('cari_kisiler', $muaf, true) && !in_array('cari_kisi_kaydet', $muaf, true));
+ok("v621: salt okunur 'cari_kisiler' muaf listede (yazan eşi cari_kisi_kaydet DEĞİL)", in_array('cari_kisiler', $muaf, true) && !in_array('cari_kisi_kaydet', $muaf, true));
 
 // --- case envanteri ------------------------------------------------------------------
 echo "── case envanteri ──\n";

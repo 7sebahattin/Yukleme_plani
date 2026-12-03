@@ -118,7 +118,7 @@ firmalar aynı müstahsil/firma listesini görür.
 
 ---
 
-## Hal Kayıt — v620 — "Kişi Seç" = CARİ liste (migration YOK)
+## Hal Kayıt — v621 — "Kişi Seç" = CARİ liste (migration YOK)
 
 Karşı taraf penceresi (`#kisiPencere`, Alıcı/Satıcı Seç) artık Kişi Havuzu'nu DEĞİL **cari kartları** listeler (sahip kararı; tek seferlik v615 aktarım ekranı kaldırıldı). Kütüphane `halkayit/cari_kisi_lib.php` (include-only, `.htaccess`'te kapalı; `hks_cari_*`).
 - **Uç `cari_kisiler`** (salt okunur → CSRF muaf, sınıf read): `{kisiler:[{id(cari id), kod, ad(unvan), tc(kimlik), tip, tipAd, cep, dogum, sifatId, hizli}], sema, uygunsuz, tipler:[{kod,ad}], izin:{ekle,duzenle}, mesaj?}`. Liste: `aktif=1`, tip `personel` HARİÇ, HKS kimliği geçerli kart (`hks_cari_kimlik`: VKN = `vergi_no` 10 hane + GİB, `2222222222` yurt dışı HARİÇ; TC = `tckn` ya da eski veride `vergi_no` 11 hane + algoritma; müstahsil → TC önce, diğer tipler → VKN önce). Kimliği eksik/geçersiz kart listeye GİRMEZ, `uygunsuz` sayılır (pencere altında not). Şema (`cari_hazir && cari_ek_hazir`) yoksa `sema:false` + mesaj; kullanıcı TC'yi elle yazıp Doğrula'yı yine kullanabilir.

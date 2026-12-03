@@ -1,7 +1,7 @@
 // =========================================================
 // scripts/hks_kisi_pencere_smoke.js — Hal Kayıt "Kişi Seç" penceresi (gerçek tarayıcı)
 //   NODE_PATH=/opt/node-tools/node_modules node scripts/hks_kisi_pencere_smoke.js   → çıkış 0 = geçti
-// v620: kaynak CARİ kartlar — uçlar `cari_kisiler` (salt okunur) + `cari_kisi_kaydet`
+// v621: kaynak CARİ kartlar — uçlar `cari_kisiler` (salt okunur) + `cari_kisi_kaydet`
 // (yazar, CSRF). Silme YOK; Yeni/Düzenle sunucunun izin bayraklarıyla görünür.
 // halkayit/app.html'i yerel http sunucusundan servis eder, api.php isteklerini
 // sahte JSON ile yanıtlar (canlıya/DB'ye dokunmaz). Playwright yoksa ATLAR.

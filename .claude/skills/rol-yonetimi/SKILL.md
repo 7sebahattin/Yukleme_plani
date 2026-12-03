@@ -108,7 +108,7 @@ role_permissions / user_roles) zaten vardı; `roles.php` onun üzerine CRUD koya
 - İçerik (yazma, toplu işlem, dışa aktarım, kişisel veri gösteren kart/sütun): ayrı kutu ya da `role_content_catalog()` öğesi + `icerik_can()`. Varsayılan kapalı kalsın diye öğenin `since` değeri **0** olmalı ve sürüm ARTIRILMAZ (`since` > rolün kayıtlı sürümü ise `role_content_expand` öğeyi `gerek` izni olan eski rollere kendiliğinden açar).
 - Tohum (`$all_p`/`$pdks_p`) YOK, türetme (`role_matrix_expand_permissions`/`legacy_actions`/`role_content_expand`) YOK. Kapı TEK fonksiyon (`is_admin() || can(...)`), sayfa + uç + menü/giriş bağlantısı aynı kapıyı çağırır; başka yerde `can('<anahtar>')` sorma.
 - Test her yeni sayfada: yönetici açık · ilgisiz izinli rol (modül izinleri, users.admin dahil) kapalı · yalnız yeni anahtarlı rol açık · seed/genişletmede anahtar yok.
-- Örnekler: `hizli_kart.create` (v612) · `ui.hks.cari_ekle` / `ui.hks.cari_duzenle` (v620; Hal Bildirimi › İşlemler içerik anahtarları, `since => 0`, kapı `hks_cari_kisi_izin()`). (`cari_aktarim.create` v615'te eklendi, v620'de sayfayla birlikte kaldırıldı.)
+- Örnekler: `hizli_kart.create` (v612) · `ui.hks.cari_ekle` / `ui.hks.cari_duzenle` (v621; Hal Bildirimi › İşlemler içerik anahtarları, `since => 0`, kapı `hks_cari_kisi_izin()`). (`cari_aktarim.create` v615'te eklendi, v621'de sayfayla birlikte kaldırıldı.)
 - İçerik anahtarında `since` = **0** yaz: `role_content_expand()` rolün kayıtlı sürümünden BÜYÜK `since`'li öğeyi `gerek` izni olan eski role kendiliğinden açar; `since=2/3` eski (sürüm 0/1/2) rollere açılır, `0` hiçbirine açılmaz.
 
 **v613 — Operasyon Tanımları yazma yetkisi (migration YOK, tohum YOK):**

@@ -758,7 +758,7 @@
   .kisi-alt { flex:0 0 auto; display:flex; gap:10px; padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));
     border-top:1px solid var(--cizgi); }
   .kisi-alt .btn { margin:0; }
-  /* v620: Kişi Seç alt çubuğu — uygunsuz kart notu (varsa) düğmenin ÜSTÜNDE tam satır */
+  /* v621: Kişi Seç alt çubuğu — uygunsuz kart notu (varsa) düğmenin ÜSTÜNDE tam satır */
   #kisiAltCubuk { flex-wrap:wrap; gap:8px; }
   #kisiAltCubuk .kisi-uygunsuz { flex:1 1 100%; min-width:0; font-size:12.5px; color:var(--soluk); overflow-wrap:anywhere; }
   .kisi-uyari { flex:0 0 auto; margin:0 16px 8px; padding:8px 10px; border-radius:10px; font-size:13px;
@@ -1202,7 +1202,7 @@
       <!-- Karşı Taraf — yurt içi (Sevk Etme / yurt içi Satış / Satın Alım) modunda görünür -->
       <div id="karsiTarafBlok" class="gizli" style="margin-top:14px;padding-top:12px;border-top:1px dashed #d7e2ea">
         <label class="label-vurgu" id="karsiBaslik">Karşı Taraf (Alıcı)</label>
-        <!-- v620: "Kişi Seç" pencere açar — kaynak CARİ kartlar (HKS'e uygun TC/VKN'li;
+        <!-- v621: "Kişi Seç" pencere açar — kaynak CARİ kartlar (HKS'e uygun TC/VKN'li;
              arama, yetkiye göre yeni cari / düzenle; SİLME YOK). Kişiye tıklanınca TC
              dolar ve HKS'e CANLI sorgu gider (saklı bilgi yalnız formu hızlı doldurmak içindir). -->
         <button type="button" class="btn btn-soluk" id="btnKisiSec" aria-haspopup="dialog" style="margin-top:8px">👥 Kişi Seç</button>
@@ -1691,7 +1691,7 @@
   <button class="btn btn-amber" id="btnTaslakKaydet">💾 Taslağa Kaydet</button>
 </div>
 
-<!-- Kişi Seç penceresi (v620: kaynak cari kartlar) -->
+<!-- Kişi Seç penceresi (v621: kaynak cari kartlar) -->
 <div id="kisiPencere" class="kisi-ovl">
   <div class="kisi-dlg" role="dialog" aria-modal="true" aria-labelledby="kisiPencereBaslik">
     <div class="kisi-bas">
@@ -2005,7 +2005,7 @@ function tcAlgoritmaGecerli(tc) {
   return d.slice(0,10).reduce((a,b)=>a+b,0) % 10 === d[10];
 }
 // VKN (10 hane) GİB algoritması — config/cari_ek_sema.php cari_vkn_gecerli()'nin AYNASI
-// (v620, Kişi Seç › Yeni Cari). Yurt dışı standart VKN (2222222222) HKS karşı tarafı
+// (v621, Kişi Seç › Yeni Cari). Yurt dışı standart VKN (2222222222) HKS karşı tarafı
 // olamaz; çağıran ayrıca reddeder. Son söz yine sunucudadır.
 const VKN_YURTDISI = '2222222222';
 function vknAlgoritmaGecerli(v) {
@@ -2076,7 +2076,7 @@ const API_ROTA = {
   'GET /api/kisiler': 'kisiler',
   'POST /api/kisi_kaydet': 'kisi_kaydet',
   'POST /api/kisi_sil': 'kisi_sil',
-  // v620: "Kişi Seç" kaynağı CARİ kartlar (liste salt okunur; kaydet cari kartı açar/düzenler)
+  // v621: "Kişi Seç" kaynağı CARİ kartlar (liste salt okunur; kaydet cari kartı açar/düzenler)
   'GET /api/cari_kisiler': 'cari_kisiler',
   'POST /api/cari_kisi_kaydet': 'cari_kisi_kaydet',
   'POST /api/isyerleri': 'isyerleri',
@@ -4081,7 +4081,7 @@ async function karsiTarafSec(k) {
   kaynakUygula(); // Depo/Tasnif kaynak kuralı (v366)
 }
 
-// ================= KİŞİ SEÇ PENCERESİ (v620: kaynak CARİ kartlar) =================
+// ================= KİŞİ SEÇ PENCERESİ (v621: kaynak CARİ kartlar) =================
 // Liste = cari kartlar (aktif, personel hariç, geçerli TC/VKN'li) — sunucu `cari_kisiler`.
 // Kişiye tıklayınca karsiTarafSec() çalışır: TC dolar + HKS'e CANLI sorgu gider.
 // Cari kart buradan SİLİNMEZ. Yeni/Düzenle yalnız sunucunun verdiği izin bayraklarıyla

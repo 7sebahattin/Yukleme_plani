@@ -1,5 +1,5 @@
 <?php
-// cari_aktarim.php — KALDIRILDI (v620, sahip kararı: Hal Bildirimi "Kişi Seç" artık doğrudan cari kartları listeler).
+// cari_aktarim.php — KALDIRILDI (v621, sahip kararı: Hal Bildirimi "Kişi Seç" artık doğrudan cari kartları listeler).
 // Deploy repodan silinen dosyayı sunucudan SİLMEZ → 410 tombstone. DB/oturum/kabuk erişimi YOK.
 // Kalıcı yol: cari_kartlari.php
 declare(strict_types=1);

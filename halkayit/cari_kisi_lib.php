@@ -1,6 +1,6 @@
 <?php
 // =============================================================================
-// HAL KAYIT — "KİŞİ SEÇ" = CARİ LİSTE (v620) KÜTÜPHANESİ (include-only; .htaccess'te kapalı)
+// HAL KAYIT — "KİŞİ SEÇ" = CARİ LİSTE (v621) KÜTÜPHANESİ (include-only; .htaccess'te kapalı)
 // =============================================================================
 // Bildirim ekranındaki Alıcı / Satıcı Seç penceresi karşı tarafı artık Kişi Havuzu'ndan
 // değil doğrudan CARİ KARTLARDAN listeler (tek kaynak; tek seferlik aktarım ekranı kalktı).

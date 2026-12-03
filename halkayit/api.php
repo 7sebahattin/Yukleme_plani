@@ -73,7 +73,7 @@ require_once __DIR__ . '/kunye_secim_lib.php';
 // Firma ekle/düzenle/sil: DB + audit mantığı (yetki/CSRF kapısı aşağıda, burada).
 require_once __DIR__ . '/firma_yonetim_lib.php';
 require_once __DIR__ . '/rusum_borc_lib.php';   // v568: ana ekran Rüsum Borcu kartı (rusum_ozet; salt okunur)
-// v620: "Kişi Seç" = CARİ liste (cari_kisiler / cari_kisi_kaydet). Cari çekirdeğini + hızlı kart kapısını yükler;
+// v621: "Kişi Seç" = CARİ liste (cari_kisiler / cari_kisi_kaydet). Cari çekirdeğini + hızlı kart kapısını yükler;
 // kapı hks_cari_kisi_izin() (Roller ui.hks.cari_ekle / ui.hks.cari_duzenle ya da Cari modül izni).
 require_once __DIR__ . '/cari_kisi_lib.php';
 // v526: elle girilen parti no'lu gönderimi beyan / beyansız yükleme tarafına işler
@@ -219,7 +219,7 @@ function hks_kisi_havuzuna_isle(PDO $db, $ortak, $kullaniciId) {
 // yeni eklenen ya da bilinmeyen eylem kendiliğinden korunur). Listeye YALNIZ gerçekten
 // salt okunur (DB'ye yazmayan, HKS'e geri alınamaz gönderim yapmayan) eylem eklenir;
 // `kisiler` tek bilinçli istisnadır (idempotent tek seferlik eski-veri içe aktarma).
-// `cari_kisiler` (v620) salt okunurdur; yazan eşi `cari_kisi_kaydet` listede DEĞİLDİR.
+// `cari_kisiler` (v621) salt okunurdur; yazan eşi `cari_kisi_kaydet` listede DEĞİLDİR.
 // tani.php (admin teşhis) token yollamaz — kullandığı eylemlerin hepsi bu listededir.
 function hks_csrf_muaf_eylemler(): array {
   return [
@@ -371,7 +371,7 @@ try {
       hks_json_cikti(['kisiler' => hks_kisi_liste($db)]);
     }
 
-    // ---- KİŞİ SEÇ = CARİ LİSTE (v620) ----
+    // ---- KİŞİ SEÇ = CARİ LİSTE (v621) ----
     // Karşı taraf penceresi cari kartları listeler (aktif, personel hariç, geçerli TC/VKN'li). Salt okunur.
     // Havuz (hks_kisiler) yalnız ek bilgi kaynağıdır (sıfat, doğum, cep). izin: arayüz düğmeleri — asıl kapı cari_kisi_kaydet'te.
     case 'cari_kisiler': {
