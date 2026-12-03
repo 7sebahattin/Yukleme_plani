@@ -58,8 +58,11 @@ $cavusId = $cavusId === false ? null : (int)$cavusId;
 $mode = 'detail';
 $orientation = print_orientation($mode, 5);
 
+// v618: Toplu Döküm gün aralığı (bas/bit) dönüş bağlantısında korunur
+$aralikBas = pdks_rapor_gecerli_gun($_GET['bas'] ?? null) ? (string)$_GET['bas'] : null;
+$aralikBit = pdks_rapor_gecerli_gun($_GET['bit'] ?? null) ? (string)$_GET['bit'] : null;
 $geriUrl = 'cavus_toplu_dokum_detay.php?' . http_build_query(array_filter([
-    'session_id' => $sessionId, 'ay' => $ay, 'cavus' => $cavusId,
+    'session_id' => $sessionId, 'ay' => $ay, 'bas' => $aralikBas, 'bit' => $aralikBit, 'cavus' => $cavusId,
 ], fn($v) => $v !== null && $v !== ''));
 
 render_print_page_start('Çavuş Kart Dökümü', 'account', $mode, $orientation, ['print_pdks.css']);
