@@ -12,7 +12,7 @@
 // =========================================================
 declare(strict_types=1);
 
-const PG_BILGI_METNI = 'Bu alan gayri resmi / göstermeliktir; PDKS, hakediş ve diğer modüllerle ilişkisi yoktur.';
+// v619: eski PG_BILGI_METNI («gayri resmi / göstermeliktir…») sahip kararıyla KALDIRILDI — ekran/yazdırma/Excel'de bu ibare yok; geri ekleme.
 
 /** JS'e verilecek kod sözlüğü (JSON): kod → ad / sinif / grup / agirlik. */
 function pg_kodlar_json(): string
@@ -225,8 +225,12 @@ function pg_cavus_secenekleri(array $cavuslar, string $bosEtiket): string
     return $o;
 }
 
-/** Açılır pencereler (hücre kod menüsü, kişi işlem menüsü, ad/onay penceresi). form elemanı yok. $cavuslar: null = çavuş alanı yok. */
-function pg_ekran_pencereler(?array $cavuslar = null): void
+/**
+ * Açılır pencereler (hücre kod menüsü, kişi işlem menüsü, ad/onay penceresi). form elemanı yok. $cavuslar: null = çavuş alanı yok.
+ * v619 $iban: true → kişi penceresinde IBAN kutusu (Görev ile Bağlı çavuş arasında). Yalnız Kişiler görünümü true verir; puantaj ızgarası
+ * false verir (orada IBAN görünmez; JS alan yoksa iban göndermez → değişmez).
+ */
+function pg_ekran_pencereler(?array $cavuslar = null, bool $iban = false): void
 {
 ?>
 <div class="pi-ovl" id="pgOvl" hidden></div>
@@ -264,6 +268,10 @@ function pg_ekran_pencereler(?array $cavuslar = null): void
         <input type="text" id="pgAd" maxlength="<?= PG_AD_MAX ?>" autocomplete="off" placeholder="Örnek Kişi A">
         <label for="pgGorev">Görev <span class="pg-opsiyonel">(isteğe bağlı)</span></label>
         <input type="text" id="pgGorev" maxlength="<?= PG_GOREV_MAX ?>" autocomplete="off" placeholder="Ünvan / not">
+        <?php if ($iban): ?>
+        <label for="pgIban">IBAN <span class="pg-opsiyonel">(isteğe bağlı)</span></label>
+        <input type="text" id="pgIban" class="pg-iban" maxlength="42" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="characters" placeholder="TR00 0000 0000 0000 0000 0000 00">
+        <?php endif; ?>
         <?php if ($cavuslar !== null): ?>
         <label for="pgCavus">Bağlı çavuş <span class="pg-opsiyonel">(isteğe bağlı)</span></label>
         <select id="pgCavus" class="pg-cavus-sec"><?= pg_cavus_secenekleri($cavuslar, '— Çavuş seçilmedi —') ?></select>

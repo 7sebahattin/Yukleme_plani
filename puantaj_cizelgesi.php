@@ -9,11 +9,13 @@
 // v553: Personel sekmesinde elle gün işareti (D/İ/Ü/R/T) — yalnız 'monthly_timesheet' Düzenle
 // izni + tablo hazırsa (migrate.php › Puantaj İşaretleri) hücreler tıklanır; yazma ucu
 // puantaj_isaret_kaydet.php (fetch POST, CSRF). Tablo yoksa çizelge eskisi gibi, arayüz gizli.
-// v554: üçüncü sekme 'Puantaj Girişi' (sekme=giris) — BAĞIMSIZ, gayri resmi: kullanıcının kendi tanımladığı kişiler
+// v554: üçüncü sekme 'Puantaj Girişi' (sekme=giris) — BAĞIMSIZ: kullanıcının kendi tanımladığı kişiler
 // (puantaj_giris_kisiler/gunler; employees/PDKS ile ilişkisiz). Kapı: monthly_timesheet.edit; yazma ucu
 // puantaj_giris_kaydet.php. v555: Puantaj Girişi İLK sekme + varsayılan açılış (sekme parametresi yoksa; kullanıcı görebiliyorsa);
 // içinde iç görünüm anahtarı [Puantaj] [Kişiler] (gorunum=kisiler: liste, düzenle/pasif/sil, toplu işlem, Excel'den ekle) ve
 // çoklu kişi × gün toplu işaretleme (assets/puantaj_giris.js). ?sablon=1 = Excel'den ekleme şablonu (xlsx) indirir (edit yetkisi).
+// v619: «gayri resmi / göstermelik» bilgi satırı ekrandan, yazdırmadan ve Excel'den KALKTI (sahip kararı). Kişiye IBAN: yalnız Kişiler
+// görünümü + Excel/CSV (Görev ile Çavuş arasında); kapı $ibanGoster = kolon kurulu && pg_iban_can(). Izgara/yazdırma IBAN göstermez.
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
@@ -47,7 +49,7 @@ $depo = function_exists('active_depot') ? (active_depot() ?? '') : '';
 // v555: Puantaj Girişi şablonu (Excel'den kişi ekleme) — yalnız Düzenle yetkisi; dosya üretir, hiçbir şey yazmaz
 if ($sekme === 'giris' && isset($_GET['sablon'])) {
     if (!role_pdks_can('monthly_timesheet', 'edit')) forbidden('Bu işlem için yetkiniz yok.');
-    xlsx_gonder(pge_sablon_uret(pg_hazir($pdo) && pg_cavus_kolon_var($pdo)), 'puantaj_kisi_sablonu.xlsx');
+    xlsx_gonder(pge_sablon_uret(pg_hazir($pdo) && pg_cavus_kolon_var($pdo), pg_hazir($pdo) && pg_iban_kolon_var($pdo) && pg_iban_can()), 'puantaj_kisi_sablonu.xlsx');
 }
 
 // v555: Puantaj Girişi iç görünümü: 'puantaj' (çizelge) | 'kisiler' (kişi yönetimi). Dışa aktarım her zaman çizelgedir.
@@ -57,6 +59,8 @@ $kisiVeri = null;
 // v562: «bağlı çavuş» (kolon kurulu değilse null → arayüzde hiç görünmez). Süzgeç: '' | 'yok' | çavuş id.
 $cavusListe = ($sekme === 'giris' && pg_hazir($pdo) && pg_cavus_kolon_var($pdo)) ? pg_cavuslar_oku($pdo) : null;
 $cavusF = $cavusListe !== null ? pg_cavus_suz_dogrula($_GET['cavus'] ?? '') : '';
+// v619: IBAN (kolon kurulu + IBAN izni). Yalnız Kişiler görünümü ve dışa aktarım kullanır.
+$ibanGoster = $sekme === 'giris' && pg_hazir($pdo) && pg_iban_kolon_var($pdo) && pg_iban_can();
 if ($gorunum === 'kisiler') {
     if (!pg_hazir($pdo)) {
         $tablo = ['hata' => 'Puantaj Girişi tabloları henüz kurulmamış.', 'sema' => true];
@@ -74,6 +78,7 @@ if ($gorunum === 'kisiler') {
     $tablo = $sekme === 'personel'
         ? pc_tablo_personel($pdo, $ay, $q, $pasif)
         : ($sekme === 'giris' ? pg_tablo($pdo, $ay, $q, $pasif, $cavusF) : pc_tablo_gunluk($pdo, $ay, $depo, $q));
+    if ($sekme === 'giris' && !isset($tablo['hata'])) $tablo['iban_goster'] = $ibanGoster;   // dışa aktarım IBAN sütunu (ekran ızgarası kullanmaz)
 }
 $hata = $tablo['hata'] ?? null;
 
@@ -95,7 +100,7 @@ if ($csvIst || $xlsxIst) {
     }
     $filtre = ['sekme' => $sekme, 'ay' => $ay, 'arama' => $q !== '', 'depo' => $depo, 'pasif' => $pasif ? '1' : ''];
     $dosya = 'puantaj_cizelgesi_' . $sekme . '_' . $ay;
-    $acik = array_filter([$depo !== '' ? 'Depo: ' . $depo : 'Tüm depolar', $q !== '' ? 'Arama: ' . $q : '', pc_lejant_metni($tablo['tur'], $piHazir), $sekme === 'giris' ? PG_BILGI_METNI : '']);
+    $acik = array_filter([$depo !== '' ? 'Depo: ' . $depo : 'Tüm depolar', $q !== '' ? 'Arama: ' . $q : '', pc_lejant_metni($tablo['tur'], $piHazir)]);
     if ($xlsxIst) {
         export_audit('pdks', 'puantaj_cizelgesi', 'xlsx', count($tablo['satirlar']), $filtre);
         xlsx_indir($dosya . '.xlsx', [pc_xlsx_sayfa($tablo, implode(' · ', $acik))],
@@ -211,16 +216,13 @@ $ayUzun = pc_ay_adlari();
 <?php if ($piSemaNotu): ?>
 <p class="pc-not">Şema kurulumu: <a href="migrate.php#puantaj-isaret">migrate.php › Puantaj İşaretleri</a> (elle gün işaretleme için tablo henüz kurulmamış; çizelge bu olmadan da çalışır).</p>
 <?php endif; ?>
-<?php if ($giris): ?>
-<p class="pc-not pg-bilgi"><?= h(PG_BILGI_METNI) ?></p>
-<?php endif; ?>
 <?php if ($gunluk): ?>
 <p class="pc-not">Günlük işçide kişi değil <strong>kart / çavuş bazında</strong> sayılır: satır = çavuş, hücre = o gün çavuşun mesaisinde giriş yapan kart sayısı.</p>
 <?php endif; ?>
 
 <?php if ($hata !== null): ?>
 <div class="pc-bos" role="status"><span aria-hidden="true">⚠️</span> <?= h($hata) ?><?php if (!empty($tablo['sema'])): ?><br>Önce <a href="migrate.php#puantaj-giris">migrate.php › Puantaj Girişi</a> kartını çalıştırın.<?php endif; ?></div>
-<?php elseif ($kisilerGorunum): pg_kisiler_ekran_ciz($kisiVeri, ['q' => $q, 'durum' => $durum, 'cavuslar' => $cavusListe, 'cavus_suz' => $cavusF]); ?>
+<?php elseif ($kisilerGorunum): pg_kisiler_ekran_ciz($kisiVeri, ['q' => $q, 'durum' => $durum, 'cavuslar' => $cavusListe, 'cavus_suz' => $cavusF, 'iban' => $ibanGoster]); ?>
 <?php elseif ($giris): pg_ekran_ciz($tablo, ['ay' => $ay, 'q' => $q, 'pasif' => $pasif, 'cavuslar' => $cavusListe]); ?>
 <?php elseif ($say === 0): ?>
 <div class="pc-bos" role="status"><span aria-hidden="true">📭</span> <?= $q !== '' ? 'Aramanıza uyan ' . h(mb_strtolower($kisiEtiket, 'UTF-8')) . ' yok.' : h(pc_ay_basligi($ay)) . ' için ' . ($gunluk ? 'çavuş kaydı' : 'personel') . ' bulunamadı.' ?></div>

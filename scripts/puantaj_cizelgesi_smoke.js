@@ -347,7 +347,7 @@ let srv;
         await page.goto(httpSayfa(sayfalar.giris)); await page.waitForTimeout(300);
         ok(gs + 'JS hatası yok; yatay taşma yok (sayfa); ızgara görünür, mobil liste gizli', gh.length === 0 && await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1) && await page.locator('.pc-grid-wrap').isVisible() && !(await page.locator('.pc-liste').isVisible()), gh.join('|'));
         ok(gs + 'sekme çubuğu (v555): Puantaj Girişi (İLK, aktif) · Personel · Günlük İşçi', (await page.locator('.pc-sekme').allInnerTexts()).join('|') === 'Puantaj Girişi|Personel|Günlük İşçi' && (await page.locator('.pc-sekme.is-aktif').innerText()) === 'Puantaj Girişi');
-        ok(gs + 'bilgi satırı (gayri resmi) görünür + lejant', /gayri resmi \/ göstermeliktir; PDKS, hakediş ve diğer modüllerle ilişkisi yoktur\./.test(await page.locator('.pg-bilgi').innerText()));
+        ok(gs + 'v619: "gayri resmi / göstermeliktir" bilgi satırı YOK', (await page.locator('.pg-bilgi').count()) === 0 && !/gayri resmi|göstermelik/i.test(await page.locator('body').innerText()));
         const kodlar = await page.evaluate(() => {
             const o = {}; document.querySelectorAll('tbody td[data-kod]:not([data-kod=""])').forEach(td => { const k = td.getAttribute('data-kod'); if (!o[k]) o[k] = { bg: getComputedStyle(td).backgroundColor, t: td.innerText.replace(/\s+/g, '') }; });
             return o;
@@ -558,7 +558,7 @@ let srv;
         page = await browser.newPage({ viewport: { width: 1123, height: 794 } });
         await page.goto(sayfalar.girisYazdir); await page.waitForTimeout(200);
         const yg2 = await page.evaluate(() => ({ n: document.querySelectorAll('.pcy-tablo td.pcy-k').length, harf: [...document.querySelectorAll('.pcy-tablo td.pcy-k b')].map(b => b.textContent).join(''), ust: [...document.querySelectorAll('.pcy-tablo thead th')].slice(-4).map(t => t.textContent.trim()).join('/'), tasma: (() => { const t = document.querySelector('.pcy-tablo'); return t.scrollWidth <= t.clientWidth + 1; })(), not: document.body.innerText.includes('gayri resmi / göstermeliktir'), baslik: document.body.innerText.includes('PUANTAJ GİRİŞİ'), yarim: !!document.querySelector('.pcy-tablo td.pcy-k-y i') }));
-        ok('[yazdır giriş] 10 işaretli hücre HARFLE (X Y D İ Ü R T), başlıkta Gün/İzin/Rapor/Devamsız, bilgi satırı + başlık, Y ½, tablo kâğıda sığar', yg2.n === 10 && ['X', 'Y', 'D', 'İ', 'Ü', 'R', 'T'].every(c => yg2.harf.includes(c)) && yg2.ust === 'Gün/İzin/Rapor/Devamsız' && yg2.not && yg2.baslik && yg2.yarim && yg2.tasma, JSON.stringify(yg2));
+        ok('[yazdır giriş] 10 işaretli hücre HARFLE (X Y D İ Ü R T), başlıkta Gün/İzin/Rapor/Devamsız, v619: "gayri resmi" bilgi satırı YOK + başlık, Y ½, tablo kâğıda sığar', yg2.n === 10 && ['X', 'Y', 'D', 'İ', 'Ü', 'R', 'T'].every(c => yg2.harf.includes(c)) && yg2.ust === 'Gün/İzin/Rapor/Devamsız' && !yg2.not && yg2.baslik && yg2.yarim && yg2.tasma, JSON.stringify(yg2));
         const pdf3 = await page.pdf({ format: 'A4', landscape: true, printBackground: true });
         ok('[yazdır giriş] yatay A4, 3 kişilik çizelge 1 sayfa', (pdf3.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length === 1);
         await page.close();

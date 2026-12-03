@@ -31,7 +31,7 @@ function role_permission_matrix(): array {
     foreach (role_pdks_pages() as $key=>$policy) {
         if ($key === 'hub') continue;
         $actions=[];
-        foreach ($policy['actions'] as $action) $actions[$action]=$a('attendance.'.$key.'.'.$action);
+        foreach ($policy['actions'] as $action) $actions[$action]=$a('attendance.'.$key.'.'.$action, (string)($policy['action_labels'][$action] ?? ''));
         $pdks[]=$row('attendance_'.$key,$policy['label'],$policy['route'],$actions,[],$policy['note'] ?? '');
     }
     $pdks[]=$row('attendance_fis','Fiş Excel Yükleme','gunluk_fis_yukle.php',[],[],'Yalnız sistem yöneticisi.',true);

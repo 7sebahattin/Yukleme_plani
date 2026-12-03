@@ -63,7 +63,6 @@ render_print_page_start('Aylık Puantaj Çizelgesi', 'daily', 'detail', 'landsca
         $gunler = $tablo['gunler']; $genel = $tablo['genel']; ?>
     <p class="pcy-lejant"><?= h(pc_lejant_metni($tur, pi_hazir($pdo))) ?></p>
     <?php if ($gunluk): ?><p class="pcy-not">Günlük işçide kişi değil kart / çavuş bazında sayılır.</p><?php endif; ?>
-    <?php if ($giris): ?><p class="pcy-not"><?= h(PG_BILGI_METNI) ?></p><?php endif; ?>
     <table class="pcy-tablo">
         <thead>
         <tr>

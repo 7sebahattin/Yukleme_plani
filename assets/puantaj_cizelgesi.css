@@ -196,11 +196,10 @@ html[data-theme="dark"] .pi-hata { color: #ff9d94; }
 @media print { .pi-menu, .pi-ovl { display: none !important; } }
 @media print { .pc-page .pc-bar, .pc-page .pc-lejant-dugme { display: none !important; } }
 
-/* ── v554 Puantaj Girişi sekmesi (bağımsız, gayri resmi) ──
+/* ── v554 Puantaj Girişi sekmesi (bağımsız) ──
    pc-*/pi-* bileşenleri yeniden kullanılır; yalnız ek parçalar burada. z-index ≥ 600 (pencereler), <form> YOK. */
 .pc-rz[hidden] { display: none; }
 .pg-ekle { white-space: nowrap; }
-.pg-bilgi { font-size: .82rem; }
 .pg-bos { padding: 34px 16px; }
 .pg-bos p { margin: 6px 0 14px; }
 .pg-buyuk { min-height: 48px; padding: 10px 26px; font-size: 1.05rem; }
@@ -450,3 +449,13 @@ html[data-theme="dark"] .pk-d-sorun { color: #ff9d94; }
     .pg-pen-alan select { min-height: 42px; }
 }
 
+/* v619 — Puantaj Girişi › Kişiler: IBAN sütunu (Görev ile Bağlı çavuş arasında) + kişi penceresi alanı */
+.pk-tablo td.pk-iban { white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.pg-pen-alan input.pg-iban { text-transform: uppercase; font-variant-numeric: tabular-nums; letter-spacing: .03em; }
+.pg-pen-alan input.pg-iban::placeholder { text-transform: none; letter-spacing: normal; }
+@media (max-width: 767px) {
+    .pk-tablo tr { grid-template-areas: "c ad durum" "c gorev gun" "c iban iban" "c cavus cavus" "i i i"; }
+    .pk-tablo td.pk-iban { grid-area: iban; font-size: .82rem; white-space: normal; overflow-wrap: anywhere; }
+    .pk-tablo td.pk-iban::before { content: "IBAN: "; color: var(--pc-muted); }
+    .pk-tablo td.pk-iban .pk-yok { display: none; }
+}
