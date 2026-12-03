@@ -261,7 +261,9 @@ $TOMBSTONES = ['admin_db_backup_download.php', 'hesap_sahipsiz.php', 'depo_tasim
                // v609: ERP Faz 2/3/4 (erp_operasyon, erp_yonetim, erp_planlama) kaldırıldı
                'wms_stok_yonetim.php', 'yukleme_v2.php', 'satinalma_yonetim.php', 'uretim_bom.php', 'erp_op_kaydet.php',
                'onay_merkezi.php', 'banka_yonetim.php', 'ik_bordro.php', 'erp_yonetim_kaydet.php',
-               'crm_yonetim.php', 'sabit_kiymet.php', 'finans_planlama.php', 'erp_plan_kaydet.php'];
+               'crm_yonetim.php', 'sabit_kiymet.php', 'finans_planlama.php', 'erp_plan_kaydet.php',
+               // v621: tek seferlik Cari Aktarım kalktı (Hal Bildirimi "Kişi Seç" cari kartları listeler)
+               'cari_aktarim.php'];
 $kaynaklar = array_merge(glob($ROOT . '/*.php'), glob($ROOT . '/config/*.php'), glob($ROOT . '/assets/*.js'));
 foreach ($TOMBSTONES as $t) {
     $src = (string)@file_get_contents($ROOT . '/' . $t);

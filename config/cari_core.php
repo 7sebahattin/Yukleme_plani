@@ -1261,7 +1261,6 @@ function cari_cevap(array $s, string $geri, string $okMesaj, bool $json): never
             'alanlar' => (object)($s['alanlar'] ?? []), 'uyari' => $s['uyari'] ?? null, 'yonlendir' => $geri, 'tekrar' => !empty($s['tekrar']),
             'kod' => $s['kod'] ?? null, 'eklenen' => $s['eklenen'] ?? null, 'atlanan' => $s['atlanan'] ?? null,
             'eksikler' => $s['eksikler'] ?? null, 'eksik_alanlar' => $s['eksik_alanlar'] ?? null,
-            'hatali' => $s['hatali'] ?? null, 'sonuclar' => $s['sonuclar'] ?? null,   // hks_aktar (config/cari_aktarim.php)
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }

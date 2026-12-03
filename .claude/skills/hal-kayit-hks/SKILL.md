@@ -118,6 +118,17 @@ firmalar aynı müstahsil/firma listesini görür.
 
 ---
 
+## Hal Kayıt — v621 — "Kişi Seç" = CARİ liste (migration YOK)
+
+Karşı taraf penceresi (`#kisiPencere`, Alıcı/Satıcı Seç) artık Kişi Havuzu'nu DEĞİL **cari kartları** listeler (sahip kararı; tek seferlik v615 aktarım ekranı kaldırıldı). Kütüphane `halkayit/cari_kisi_lib.php` (include-only, `.htaccess`'te kapalı; `hks_cari_*`).
+- **Uç `cari_kisiler`** (salt okunur → CSRF muaf, sınıf read): `{kisiler:[{id(cari id), kod, ad(unvan), tc(kimlik), tip, tipAd, cep, dogum, sifatId, hizli}], sema, uygunsuz, tipler:[{kod,ad}], izin:{ekle,duzenle}, mesaj?}`. Liste: `aktif=1`, tip `personel` HARİÇ, HKS kimliği geçerli kart (`hks_cari_kimlik`: VKN = `vergi_no` 10 hane + GİB, `2222222222` yurt dışı HARİÇ; TC = `tckn` ya da eski veride `vergi_no` 11 hane + algoritma; müstahsil → TC önce, diğer tipler → VKN önce). Kimliği eksik/geçersiz kart listeye GİRMEZ, `uygunsuz` sayılır (pencere altında not). Şema (`cari_hazir && cari_ek_hazir`) yoksa `sema:false` + mesaj; kullanıcı TC'yi elle yazıp Doğrula'yı yine kullanabilir.
+- **Kişi Havuzu (`hks_kisiler`) = HKS EK BİLGİ deposu:** sıfat (`sifatId`), müstahsil OLMAYAN TC kişinin doğumu, cari telefonu yoksa cep. Gönderimde `hks_kisi_havuzuna_isle` güncellemeye devam eder. Eski `kisiler`/`kisi_kaydet`/`kisi_sil` uçları yerinde (istemci kullanmaz).
+- **Uç `cari_kisi_kaydet`** (CSRF merkezi kapıda, sınıf id>0 ? edit : create, `API_GOVDE_CSRF`'te): yazma YALNIZ `cari_kart_kaydet` (+ havuza sıfat/doğum) tek `cari_tx`. Yeni: 10 hane → `vergi_no`, 11 → `tckn`; tip varsayılanı TC → mustahsil, VKN → musteri (personel yasak); eksikli kart `hizli=1`. Düzenle: kartın TÜM alanları birleştirilir (eksik alan NULL'a düşmesin), yalnız ünvan/telefon (rakamları değiştiyse)/doğum (müstahsil) değişir; **kimlik değişmez** (422). Cari kart HKS'ten SİLİNMEZ (🗑 yok).
+- **Kapı TEK: `hks_cari_kisi_izin('ekle'|'duzenle')`** = Roller › Hal Bildirimi › İşlemler `ui.hks.cari_ekle` / `ui.hks.cari_duzenle` (yöneticiye açık, diğer rollerde VARSAYILAN KAPALI, `since => 0`) VEYA `hizli_kart_izin('cari','create')` / `cari_can('edit')`; ayrıca `role_hks_can(create|edit)`. `hks_eylem_icerigi` bu uçlarda null (içerik kapısı lib'de). İstemci düğmeleri `izin` bayrağına göre çizer (`body.icx-kisi_havuzu` kuralı KALKTI).
+- Seçim akışı DEĞİŞMEDİ: `kisiSec` → `karsiTarafSec({tc, ad, cep, dogum, sifatId})` → canlı HKS Doğrula. İstemcide sınıf `.kisi-isim`, alan `#kfIsim` (`ad` parçası adblock süzgecine takılır).
+- Audit: cari `create/update` (cari çekirdeği, maskeli) + havuz değişince `hks_kisi` (ad + maskeli TC + `sifat_degisti`/`dogum_degisti`; cep/doğum DEĞERİ yok).
+- Test: `php scripts/hks_cari_kisi_smoke.php` · `node scripts/hks_kisi_pencere_smoke.js` · `php scripts/hks_csrf_kapsam_smoke.php`.
+
 ## Hal Kayıt — Gönderilenler Tablosu + Tekrar Gönder (v305)
 
 Gönderilenler ekranı masaüstünde (iframe ≥900px) kompakt TABLO: Tarih+durum · Firma · Plaka ·
