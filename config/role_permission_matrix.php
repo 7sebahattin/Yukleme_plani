@@ -56,8 +56,6 @@ function role_permission_matrix(): array {
             $row('stok','Malzeme Stok','malzeme_stok.php',['read'=>$a('stok.read'),'create'=>$a('stok.create')],[],'Hareket düzenleme, silme ve taşıma yalnız sistem yöneticisine açıktır.'),
             // v612: Hızlı Kart Ekle — operasyon ekranlarındaki ⚡ Hızlı ekle ile cari + stok kartı açar. Varsayılan KAPALI (seed/türetme YOK; legacy_actions'a girmez).
             $row('hizli_kart','Hızlı Kart Ekle','cari_kartlari.php',['create'=>$a('hizli_kart.create','Hızlı Kart Ekle')],[],'Operasyon ekranlarından eksik bilgili cari/stok kartı açar; kart listede ayrı renkte görünür. Varsayılan kapalı; Cari ve Stok modül izinlerinden bağımsızdır.'),
-            // v615: Cari Aktarım (Hal Bildirimi kişi havuzu → cari kart, tek seferlik ekran). Varsayılan KAPALI (seed/türetme YOK); yönetici her zaman.
-            $row('cari_aktarim','Hal Bildirimi kişilerini Cari\'ye aktar','cari_aktarim.php',['create'=>$a('cari_aktarim.create','Aktar')],[],'Hal Bildirimi alıcı/satıcı listesini (TC/VKN, cep, doğum tarihi dahil) gösterir ve seçilenleri cari kart olarak açar. Varsayılan kapalı; Cari ve Hal Bildirimi izinlerinden bağımsızdır.'),
             $row('hesap','Hesap','hesap.php',$crud('hesap')+['approve'=>$a('hesap.approve','Onayla'),'pay'=>$a('hesap.pay','Ödendi işaretle'),'admin'=>$a('hesap.admin','Tüm personelin hesaplarını yönet')],[],'Normal erişim yalnız kendi kayıtlarıdır. Tüm personel için hesap yönetimi gerekir.'),
             $row('uretim','Günlük Üretim','gunluk_uretim.php',['read'=>$a('uretim.read'),'create'=>$a('uretim.write','Veri gir (Excel / toplu / elle)'),'delete'=>$a('uretim.delete')],[],'İşlenen mal ve işçi başı verim raporu. Sayfaya Personel Takibi sayfasından ulaşılır; Personel Takibi için de Gör izni verin. Yönetici her zaman erişir.'),
             $row('attendance','Personel Takibi','personel_takip.php',['read'=>$a('attendance.hub.read')],$pdks,'Gör, genel ekranı açar. Alt sayfa izinleri ayrı seçilir; alt sayfayı gören genel ekrana da ulaşabilir.'),
@@ -191,7 +189,7 @@ function role_sections_fanout(array $p): array {
 
 function role_matrix_catalog_additions(): array {
     $out=['role.permissions.detailed'=>'Sayfa ve işlem matrisi ile ayrıntılı yetkilendirme',
-        'hizli_kart.create'=>'Hızlı Kart Ekle: operasyon ekranlarından eksik bilgili cari ve stok kartı aç (varsayılan kapalı)','cari_aktarim.create'=>'Hal Bildirimi kişilerini Cari\'ye aktar (varsayılan kapalı)','hks.access'=>'Hal Bildirimi erişimi (Gör izninden türetilir)','records.templates'=>'Malzeme şablonlarını yönet','role.sections.detailed'=>'Kart / bölüm bazlı yetkilendirme (OGL, Beyan, Hal Bildirimi)',
+        'hizli_kart.create'=>'Hızlı Kart Ekle: operasyon ekranlarından eksik bilgili cari ve stok kartı aç (varsayılan kapalı)','hks.access'=>'Hal Bildirimi erişimi (Gör izninden türetilir)','records.templates'=>'Malzeme şablonlarını yönet','role.sections.detailed'=>'Kart / bölüm bazlı yetkilendirme (OGL, Beyan, Hal Bildirimi)',
         'hks.read'=>'Hal Bildirimi görüntüle','hks.create'=>'Hal Bildirimi taslak oluştur ve bildirim gönder','hks.edit'=>'Hal Bildirimi taslak / kişi düzenle','hks.delete'=>'Hal Bildirimi taslak / kişi sil',
         'beyan.bek.read'=>'İşlem Bekleyen Beyanlar görüntüle','beyan.bek.edit'=>'İşlem Bekleyen Beyanlar düzenle','beyan.bek.delete'=>'İşlem Bekleyen Beyanlar sil',
         'beyan.kap.read'=>'Kapanan Beyanlar görüntüle','beyan.kap.edit'=>'Kapanan Beyanlar düzenle','beyan.kap.delete'=>'Kapanan Beyanlar sil',

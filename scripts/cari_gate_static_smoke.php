@@ -29,7 +29,14 @@ echo "=== 1. Dosya kümesi ve adlar ===\n";
 $kok = array_map('basename', glob($ROOT . '/cari*.php'));
 sort($kok);
 $beklenen = ['cari_aktarim.php', 'cari_dekontlar.php', 'cari_ekstre.php', 'cari_fisler.php', 'cari_kartlari.php', 'cari_kaydet.php', 'cari_tanimlari.php'];
-ok('kökte cari*.php tam 7 dosya (v615: + cari_aktarim.php — HKS kişi havuzu → cari)', $kok === $beklenen, json_encode($kok));
+ok('kökte cari*.php tam 7 dosya (cari_aktarim.php = v621 410 tombstone)', $kok === $beklenen, json_encode($kok));
+$TOMBSTONE = ['cari_aktarim.php'];   // v621: tek seferlik aktarım kaldırıldı (Hal Bildirimi "Kişi Seç" cari kartları listeler)
+foreach ($TOMBSTONE as $f) {
+    $s = (string)file_get_contents($ROOT . '/' . $f);
+    ok("$f: 410 tombstone (DB/oturum/require YOK, ≤15 satır, cari_kartlari.php bağlantısı)", str_contains($s, 'http_response_code(410)') && !preg_match('/require|include|db\(|session_|\$_POST|\$_GET/', $s)
+        && substr_count($s, "\n") <= 15 && str_contains($s, 'href="cari_kartlari.php"'));
+}
+$beklenen = array_values(array_diff($beklenen, $TOMBSTONE));   // kapı denetimleri yalnız çalışan sayfalara
 ok('hepsi `cari_` ile başlar (sw.js SW_MUHASEBE_RE kapsamı için); api_cari*.php / _cari_*.php kökte YOK', !glob($ROOT . '/api_cari*.php') && !glob($ROOT . '/_cari*.php') && !array_filter($kok, fn($f) => !str_starts_with($f, 'cari_')));
 $sw = (string)file_get_contents($ROOT . '/sw.js');
 ok('sw.js SW_MUHASEBE_RE bulundu', (bool)preg_match('#var SW_MUHASEBE_RE = /(.+)/;#', $sw, $rm));
@@ -43,18 +50,16 @@ foreach ($beklenen as $f) {
     $s = kod($ROOT . '/' . $f);
     ok("$f: <?php ile başlar, strict_types", str_starts_with($s, '<?php') && str_contains($s, 'declare(strict_types=1)'));
     ok("$f: require_login()", str_contains($s, 'require_login()'));
-    if ($f === 'cari_aktarim.php') {   // v615: kendi Roller kutusu (cari_aktarim.create, varsayılan kapalı) — muhasebe sayfa kapısı yerine
-        ok("$f: TEK kapı cari_aktarim_kapi() (yönetici + Roller, varsayılan kapalı)", str_contains($s, 'cari_aktarim_kapi();') && !str_contains($s, 'cari_kapi('));
-    } elseif ($f !== 'cari_kaydet.php') ok("$f: is_admin() kapısı (nav_muhasebe_static_smoke deseni)", (bool)preg_match('/if \(!muhasebe_(?:sayfa|grup_okuma)_can\([^)]+\)\) \{ forbidden\(/', $s));
+    if ($f !== 'cari_kaydet.php') ok("$f: is_admin() kapısı (nav_muhasebe_static_smoke deseni)", (bool)preg_match('/if \(!muhasebe_(?:sayfa|grup_okuma)_can\([^)]+\)\) \{ forbidden\(/', $s));
     ok("$f: cari_no_store()", str_contains($s, 'cari_no_store()'));
     ok("$f: cari_sayfa_kapisi(\$pdo) (tablo yoksa çökmez)", str_contains($s, 'cari_sayfa_kapisi('));
-    if ($f !== 'cari_aktarim.php') ok("$f: cari_kapi( çağrısı", str_contains($s, 'cari_kapi('));
+    ok("$f: cari_kapi( çağrısı", str_contains($s, 'cari_kapi('));
     ok("$f: config/cari_core.php yüklenir", str_contains($s, "config/cari_core.php"));
 }
 $cari_pos = fn(string $s, string $a): int => (int)strpos($s, $a);
 
-echo "\n=== 3. 4 sayfa + ekstre + aktarım: yalnız GET ===\n";
-foreach (['cari_kartlari.php', 'cari_fisler.php', 'cari_dekontlar.php', 'cari_tanimlari.php', 'cari_ekstre.php', 'cari_aktarim.php'] as $f) {
+echo "\n=== 3. 4 sayfa + ekstre: yalnız GET ===\n";
+foreach (['cari_kartlari.php', 'cari_fisler.php', 'cari_dekontlar.php', 'cari_tanimlari.php', 'cari_ekstre.php'] as $f) {
     $s = kod($ROOT . '/' . $f);
     ok("$f: \$_POST YOK", !str_contains($s, '$_POST'));
     ok("$f: header('Location YOK (yönlendirme sayfası değil)", !preg_match("/header\\s*\\(\\s*['\"]Location/i", $s));
@@ -84,11 +89,10 @@ ok('csrf_check(, ilk cari_ yazma çağrısından ÖNCE', $pCsrf > 0 && $pCsrf < 
 ok('csrf_check(, cari_sayfa_kapisi( ve cari_kapi( sırası: csrf → şema kapısı → yetki', $pCsrf < $cari_pos($k, 'cari_sayfa_kapisi(') && $cari_pos($k, 'cari_sayfa_kapisi(') < $cari_pos($k, 'cari_kapi('));
 preg_match_all("/case '([a-z_]+)':(.*?)(?=case '|default:)/s", $k, $cm, PREG_SET_ORDER);
 $isl = array_map(fn($m) => $m[1], $cm);
-ok('10 işlem dalı: kart_kaydet kart_durum kart_sil hareket_ekle virman_ekle hareket_iptal tanim_kaydet tanim_durum tanim_sil hks_aktar (ice_aktar yok)',
-    $isl === ['kart_kaydet', 'kart_durum', 'kart_sil', 'hareket_ekle', 'virman_ekle', 'hareket_iptal', 'tanim_kaydet', 'tanim_durum', 'tanim_sil', 'hks_aktar'], json_encode($isl));
+ok('9 işlem dalı: kart_kaydet kart_durum kart_sil hareket_ekle virman_ekle hareket_iptal tanim_kaydet tanim_durum tanim_sil (ice_aktar / hks_aktar yok)',
+    $isl === ['kart_kaydet', 'kart_durum', 'kart_sil', 'hareket_ekle', 'virman_ekle', 'hareket_iptal', 'tanim_kaydet', 'tanim_durum', 'tanim_sil'], json_encode($isl));
 $yetki = ['kart_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'kart_durum' => "'edit'", 'kart_sil' => "'delete'", 'hareket_ekle' => "'create'", 'virman_ekle' => "'create'", 'hareket_iptal' => "'delete'", 'tanim_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'tanim_durum' => "'edit'", 'tanim_sil' => "'delete'"];  // v550: tam argüman metni (edit/create/delete)
-foreach ($cm as $m) if ($m[1] === 'hks_aktar') ok('dal hks_aktar: cari_aktarim_kapi() ilk ifade; dalda cari_kapi YOK (kendi Roller kutusu)', (bool)preg_match('/^\s*cari_aktarim_kapi\(\);/', $m[2]) && !str_contains($m[2], 'cari_kapi('), substr($m[2], 0, 80));
-foreach ($cm as $m) if ($m[1] !== 'hks_aktar') ok("dal $m[1]: cari_kapi({$yetki[$m[1]]}) ilk ifade; dalda tek cari_kapi", (bool)preg_match("/^\\s*cari_kapi\\(" . preg_quote($yetki[$m[1]], '/') . "\\);/", $m[2]) && substr_count($m[2], 'cari_kapi(') === 1, substr($m[2], 0, 80));
+foreach ($cm as $m) ok("dal $m[1]: cari_kapi({$yetki[$m[1]]}) ilk ifade; dalda tek cari_kapi", (bool)preg_match("/^\\s*cari_kapi\\(" . preg_quote($yetki[$m[1]], '/') . "\\);/", $m[2]) && substr_count($m[2], 'cari_kapi(') === 1, substr($m[2], 0, 80));
 ok('`geri` yerel beyaz liste: cari_geri_guvenli($_POST[\'geri\']) + çekirdekte ^cari_[a-z]+\\.php regex', str_contains($k, "cari_geri_guvenli(\$_POST['geri']") && str_contains((string)file_get_contents($ROOT . '/config/cari_core.php'), '^cari_[a-z]+\\.php'));
 ok('Location yalnız $geri ile (ham $_POST yönlendirmesi YOK)', !preg_match("/Location:\\s*'?\\s*\\.?\\s*\\\$_(POST|GET|REQUEST)/", (string)file_get_contents($ROOT . '/config/cari_core.php') . $k) && str_contains(kod($ROOT . '/config/cari_core.php'), "header('Location: ' . \$geri, true, 303)"));
 ok('cari_kaydet.php: $_GET kullanmaz; hareket tablosuna doğrudan SQL yazmaz', !str_contains($k, '$_GET') && !preg_match('/\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b/i', $k));

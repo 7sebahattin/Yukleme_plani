@@ -3,7 +3,7 @@
 // cari_kaydet.php — Cari İşlemler: TÜM yazmaların TEK ucu (yalnız POST; GET → 405).
 // Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → şema kapısı → işleme göre cari_kapi → yalnız config/cari_core.php fonksiyonu.
 // İşlemler (`islem`): kart_kaydet · kart_durum · kart_sil · hareket_ekle (tur=virman + hedef_id → virman) · virman_ekle · hareket_iptal ·
-//                    tanim_kaydet · tanim_durum · tanim_sil · hks_aktar (cari_aktarim.php; HKS kişi havuzu → cari kart, JSON `secim`).
+//                    tanim_kaydet · tanim_durum · tanim_sil.
 // Yanıt: fetch (X-Requested-With: fetch ya da ajax=1) → JSON {ok, id, belge_no, hata, alanlar{ad:hata}, uyari, yonlendir, ...};
 //        klasik form → set_flash + 303 `geri`'ye (YALNIZ ^cari_[a-z]+\.php(\?…)?$ yerel adres; aksi cari_kartlari.php — açık yönlendirme YOK).
 // Her yazma cari_core'da audit_log_event'li. Hareket tablosuna bu dosya DOĞRUDAN yazmaz.
@@ -12,7 +12,6 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/cari_core.php';
-require_once __DIR__ . '/config/cari_aktarim.php';   // hks_aktar dalı (HKS kişi havuzu → cari)
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -91,13 +90,6 @@ try {
             cari_kapi('delete');
             $s = cari_tanim_sil($pdo, $id, $uid);
             cari_cevap($s, $geri, 'Tanım silindi', $json);
-
-        case 'hks_aktar':   // cari_aktarim.php: Hal Bildirimi kişi havuzu → cari kart (yazma yalnız cari_kart_kaydet üzerinden)
-            cari_aktarim_kapi();   // yönetici + Roller `cari_aktarim.create` (varsayılan kapalı; cari/hks izinlerinden türemez)
-            $secim = json_decode((string)($P['secim'] ?? ''), true);
-            $s = cari_aktarim_hks_isle($pdo, is_array($secim) ? array_values($secim) : [], ['firma' => (string)($P['tip_firma'] ?? ''), 'mustahsil' => (string)($P['tip_mustahsil'] ?? '')], $uid);
-            $s['uyari'] = !empty($s['ok']) ? ($s['eklenen'] . ' cari açıldı · ' . $s['atlanan'] . ' zaten caride · ' . $s['hatali'] . ' hatalı') : null;
-            cari_cevap($s, 'cari_aktarim.php', 'Aktarım tamamlandı', $json);
 
         default:
             cari_cevap($yok, $geri, '', $json);

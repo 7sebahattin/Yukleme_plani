@@ -747,7 +747,8 @@
   .kisi-x { width:40px; height:40px; margin:0; padding:0; border:0; border-radius:12px; flex:0 0 auto;
     background:var(--soluk-bg); color:var(--metin); font-size:18px; cursor:pointer; }
   .kisi-ara { padding:0 16px 10px; flex:0 0 auto; }
-  .kisi-ara input, .kisi-form-govde input { font-size:16px; }
+  .kisi-ara input, .kisi-form-govde input, .kisi-form-govde select { font-size:16px; }
+  .kisi-form-govde input[readonly] { background:var(--soluk-bg); color:var(--soluk); cursor:not-allowed; }
   .kisi-filtre { display:flex; flex-wrap:nowrap; gap:6px; margin-top:8px; }
   .kisi-fbtn { flex:1 1 0; min-width:0; margin:0; padding:8px 6px; border:1.5px solid var(--cizgi); border-radius:10px;
     background:var(--soluk-bg); color:var(--metin); font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap;
@@ -757,6 +758,12 @@
   .kisi-alt { flex:0 0 auto; display:flex; gap:10px; padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));
     border-top:1px solid var(--cizgi); }
   .kisi-alt .btn { margin:0; }
+  /* v621: Kişi Seç alt çubuğu — uygunsuz kart notu (varsa) düğmenin ÜSTÜNDE tam satır */
+  #kisiAltCubuk { flex-wrap:wrap; gap:8px; }
+  #kisiAltCubuk .kisi-uygunsuz { flex:1 1 100%; min-width:0; font-size:12.5px; color:var(--soluk); overflow-wrap:anywhere; }
+  .kisi-uyari { flex:0 0 auto; margin:0 16px 8px; padding:8px 10px; border-radius:10px; font-size:13px;
+    background:#fef3c7; color:#92400e; overflow-wrap:anywhere; }
+  html[data-theme="dark"] .kisi-uyari { background:#78350f; color:#fcd34d; }
   .kisi-durum { padding:18px 6px; text-align:center; color:var(--soluk); font-size:14px; }
   .kisi-durum.hata { color:var(--hata-tx); }
   .kisi-satir { display:flex; align-items:center; gap:8px; padding:10px 8px; border-bottom:1px solid var(--cizgi);
@@ -764,9 +771,9 @@
   .kisi-satir:hover, .kisi-satir:focus-visible { background:var(--satir-cift); outline:none; }
   .kisi-satir.vurgu { background:var(--cip-bg); box-shadow:inset 0 0 0 2px var(--teal); }
   .kisi-bilgi { flex:1 1 auto; min-width:0; }
-  .kisi-ad { font-weight:700; font-size:14.5px; overflow-wrap:anywhere; }
+  .kisi-isim { font-weight:700; font-size:14.5px; overflow-wrap:anywhere; }
   /* VKN'li kayıtlar (firma/müstahsil tüzel kişi) listede koyu kırmızı; TC'liler varsayılan renkte. */
-  .kisi-ad.kisi-vkn { color:var(--plaka); }
+  .kisi-isim.kisi-vkn { color:var(--plaka); }
   .kisi-alt2 { font-size:12.5px; color:var(--soluk); margin-top:2px; overflow-wrap:anywhere; }
   .kisi-rozet { display:inline-block; font-size:10.5px; font-weight:700; padding:1px 6px; border-radius:6px;
     background:var(--cip-bg); color:var(--teal); margin-right:6px; }
@@ -774,7 +781,10 @@
     background:var(--soluk-bg); font-size:15px; cursor:pointer; }
   .kisi-form-govde { padding:4px 16px 12px; overflow-y:auto; flex:1 1 auto; min-height:0; }
   .kisi-form-govde label { margin-top:10px; }
-  .kisi-sifat { background:var(--cip-bg); color:var(--navy); margin-left:4px; }
+  .kisi-sifat { background:var(--cip-bg); color:var(--navy); }
+  .kisi-rozet.kisi-tip { background:var(--soluk-bg); color:var(--metin); }
+  .kisi-rozet.kisi-eksik { background:#fef3c7; color:#b45309; }
+  html[data-theme="dark"] .kisi-rozet.kisi-eksik { background:#78350f; color:#fcd34d; }
   .kisi-not { color:var(--soluk); font-weight:400; font-size:12px; }
   @media (max-width:767px) {
     .kisi-ovl { padding:0; align-items:flex-end; }
@@ -1048,7 +1058,6 @@
   body.icx-gonder [data-gonder],
   body.icx-taslak_kopyala [data-kopyala],
   body.icx-tekrar_gonder .g-btn-tekrar,
-  body.icx-kisi_havuzu #btnKisiYeni,
   body.icx-liste_guncelle #btnListeler { display: none !important; }
 
   /* ── Masaüstü %80 ölçek yoğunluğu (yalnız ≥900px ekran — mobil/print/iframe fixed menüler etkilenmez) ── */
@@ -1193,9 +1202,9 @@
       <!-- Karşı Taraf — yurt içi (Sevk Etme / yurt içi Satış / Satın Alım) modunda görünür -->
       <div id="karsiTarafBlok" class="gizli" style="margin-top:14px;padding-top:12px;border-top:1px dashed #d7e2ea">
         <label class="label-vurgu" id="karsiBaslik">Karşı Taraf (Alıcı)</label>
-        <!-- Kişi havuzu — "Kişi Seç" pencere açar (kayıtlı kişi listesi, arama,
-             yeni ekle/düzenle/sil). Kişiye tıklanınca TC dolar ve HKS'e CANLI
-             sorgu gider (saklı bilgi yalnız formu hızlı doldurmak içindir). -->
+        <!-- v621: "Kişi Seç" pencere açar — kaynak CARİ kartlar (HKS'e uygun TC/VKN'li;
+             arama, yetkiye göre yeni cari / düzenle; SİLME YOK). Kişiye tıklanınca TC
+             dolar ve HKS'e CANLI sorgu gider (saklı bilgi yalnız formu hızlı doldurmak içindir). -->
         <button type="button" class="btn btn-soluk" id="btnKisiSec" aria-haspopup="dialog" style="margin-top:8px">👥 Kişi Seç</button>
         <div id="kisiSecili" class="kisi-secili gizli"></div>
         <div class="satir2">
@@ -1682,7 +1691,7 @@
   <button class="btn btn-amber" id="btnTaslakKaydet">💾 Taslağa Kaydet</button>
 </div>
 
-<!-- Kişi havuzu penceresi -->
+<!-- Kişi Seç penceresi (v621: kaynak cari kartlar) -->
 <div id="kisiPencere" class="kisi-ovl">
   <div class="kisi-dlg" role="dialog" aria-modal="true" aria-labelledby="kisiPencereBaslik">
     <div class="kisi-bas">
@@ -1697,23 +1706,30 @@
         <button type="button" class="kisi-fbtn" data-kisi-tur="mustahsil" aria-pressed="false">Müstahsil</button>
       </div>
     </div>
+    <div class="kisi-uyari gizli" id="kisiUyari" role="status"></div>
     <div class="kisi-govde" id="kisiListe"></div>
-    <div class="kisi-alt">
-      <button type="button" class="btn btn-teal" id="btnKisiYeni">➕ Yeni Ekle</button>
+    <div class="kisi-alt gizli" id="kisiAltCubuk">
+      <div class="kisi-uygunsuz gizli" id="kisiUygunsuz"></div>
+      <button type="button" class="btn btn-teal gizli" id="btnKisiYeni">➕ Yeni Cari</button>
     </div>
   </div>
 </div>
 <div id="kisiForm" class="kisi-ovl">
   <div class="kisi-dlg" role="dialog" aria-modal="true" aria-labelledby="kisiFormBaslik">
     <div class="kisi-bas">
-      <h3 id="kisiFormBaslik">Yeni Kişi</h3>
+      <h3 id="kisiFormBaslik">Yeni Cari Kart</h3>
       <button type="button" class="kisi-x" id="btnKisiFormKapat" aria-label="Kapat">✕</button>
     </div>
     <div class="kisi-form-govde">
       <label for="kfTc">TC / Vergi No</label>
       <input id="kfTc" inputmode="numeric" autocomplete="off" placeholder="10 hane VKN / 11 hane TC">
-      <label for="kfAd" id="kfAdEtiket">Ad / Soyad <span style="color:var(--hata-tx)">*</span></label>
-      <input id="kfAd" autocomplete="off" maxlength="200" placeholder="ad soyad / ünvan">
+      <div class="kisi-not gizli" id="kfTcNot">Kimlik Cari Kartları'ndan değişir.</div>
+      <div id="kfTipKutu">
+        <label for="kfTip">Cari tipi</label>
+        <select id="kfTip"></select>
+      </div>
+      <label for="kfIsim">Ad Soyad / Ünvan <span style="color:var(--hata-tx)">*</span></label>
+      <input id="kfIsim" autocomplete="off" maxlength="200" placeholder="ad soyad / ünvan">
       <label for="kfSifat">Sıfat <span class="kisi-not">(opsiyonel — kişi seçilince otomatik gelir)</span></label>
       <select id="kfSifat"><option value="">— Seçilmedi —</option></select>
       <label for="kfCep">Cep Telefonu <span class="kisi-not">(opsiyonel)</span></label>
@@ -1988,6 +2004,23 @@ function tcAlgoritmaGecerli(tc) {
   if (((tek*7)-cift) % 10 !== d[9]) return false;
   return d.slice(0,10).reduce((a,b)=>a+b,0) % 10 === d[10];
 }
+// VKN (10 hane) GİB algoritması — config/cari_ek_sema.php cari_vkn_gecerli()'nin AYNASI
+// (v621, Kişi Seç › Yeni Cari). Yurt dışı standart VKN (2222222222) HKS karşı tarafı
+// olamaz; çağıran ayrıca reddeder. Son söz yine sunucudadır.
+const VKN_YURTDISI = '2222222222';
+function vknAlgoritmaGecerli(v) {
+  v = tcRakam(v);
+  if (v.length !== 10) return false;
+  const d = v.split('').map(Number);
+  let top = 0;
+  for (let i = 0; i < 9; i++) {
+    const t = (d[i] + 9 - i) % 10;
+    let p = (t * Math.pow(2, 9 - i)) % 9;
+    if (t !== 0 && p === 0) p = 9;
+    top += p;
+  }
+  return ((10 - top % 10) % 10) === d[9];
+}
 const cepGecerli = (s) => { const d = cepRakam(s); return d.length >= 10 && d.length <= 13; };
 
 // Ürün adına göre ikon — bilinen meyve/sebzeler için özel, diğerleri için genel ikon.
@@ -2043,6 +2076,9 @@ const API_ROTA = {
   'GET /api/kisiler': 'kisiler',
   'POST /api/kisi_kaydet': 'kisi_kaydet',
   'POST /api/kisi_sil': 'kisi_sil',
+  // v621: "Kişi Seç" kaynağı CARİ kartlar (liste salt okunur; kaydet cari kartı açar/düzenler)
+  'GET /api/cari_kisiler': 'cari_kisiler',
+  'POST /api/cari_kisi_kaydet': 'cari_kisi_kaydet',
   'POST /api/isyerleri': 'isyerleri',
   'POST /api/iller': 'iller',
   'POST /api/ilceler': 'ilceler',
@@ -2079,7 +2115,7 @@ async function csrfTazele() {
 // hks_csrf_muaf_eylemler) token'ı doğrular ve gövdeden siler — taslak verisine sızmaz.
 // Yeni yazan uç eklenirse BURAYA da ekle (statik test: hks_csrf_kapsam_smoke.php).
 const API_GOVDE_CSRF = {
-  kisi_kaydet: 1, kisi_sil: 1, firma_kaydet: 1, firma_sil: 1, listeler_yenile: 1,
+  kisi_kaydet: 1, kisi_sil: 1, cari_kisi_kaydet: 1, firma_kaydet: 1, firma_sil: 1, listeler_yenile: 1,
   taslak_kaydet: 1, taslak_sil: 1, taslak_gonder: 1, belirsiz_isaret_kapat: 1, taslak_fiyat_yaz: 1, taslak_kopya_firmaya: 1, gonderilen_fatura: 1,
 };
 async function api(yol, metod, govde, tekrar) {
@@ -4045,13 +4081,21 @@ async function karsiTarafSec(k) {
   kaynakUygula(); // Depo/Tasnif kaynak kuralı (v366)
 }
 
-// ================= KİŞİ HAVUZU PENCERESİ =================
-// Tüm firmalar aynı havuzu görür (sunucuda firma bazlı değil). Kişiye tıklayınca
-// karsiTarafSec() çalışır: TC dolar + HKS'e CANLI sorgu gider.
+// ================= KİŞİ SEÇ PENCERESİ (v621: kaynak CARİ kartlar) =================
+// Liste = cari kartlar (aktif, personel hariç, geçerli TC/VKN'li) — sunucu `cari_kisiler`.
+// Kişiye tıklayınca karsiTarafSec() çalışır: TC dolar + HKS'e CANLI sorgu gider.
+// Cari kart buradan SİLİNMEZ. Yeni/Düzenle yalnız sunucunun verdiği izin bayraklarıyla
+// görünür (asıl kapı sunucuda: hks_cari_kisi_izin). Kullanıcı verisi yalnız textContent.
 let kisiHavuz = [];
 let kisiDuzenlenenId = null;
 let kisiVurguId = null;
 let kisiTurFiltre = '';   // '' = Tümü | 'firma' (VKN, 10 hane) | 'mustahsil' (TC)
+let kisiIzin = {};        // { ekle:bool, duzenle:bool } — sunucudan
+let kisiUygunsuz = 0;     // kimliği eksik/geçersiz olduğu için listelenmeyen cari kart sayısı
+let kisiSema = true;      // false → cari şeması kurulu değil (kisiSemaMesaj gösterilir)
+let kisiSemaMesaj = '';
+let kisiTipler = [];      // [{kod, ad}] — yeni kartta seçilebilir cari tipleri (personel hariç)
+let kisiTipElle = false;  // kullanıcı tipi elle seçtiyse TC uzunluğu onu EZMEZ
 
 function kisiEl(tag, sinif, metin) {
   const e = document.createElement(tag);
@@ -4070,12 +4114,18 @@ function kisiTurSec(tur) {
 }
 function kisiPencereAcikMi() { return $('kisiPencere').classList.contains('acik'); }
 function kisiFormAcikMi() { return $('kisiForm').classList.contains('acik'); }
+function kisiUyariGoster(metin) {
+  const u = $('kisiUyari');
+  u.textContent = metin || '';
+  u.classList.toggle('gizli', !metin);
+}
 
 function kisiPencereAc() {
   if (!listeler) listeleriHazirla().then(() => { if (kisiFormAcikMi()) kisiFormSifatDoldur($('kfSifat').value); if (kisiHavuz.length) kisiListeCiz(); });
   $('kisiPencereBaslik').textContent = (satinAlimModuMu() || uretSevkModuMu()) ? 'Satıcı Seç' : 'Alıcı Seç';
   $('kisiAra').value = '';
   kisiTurSec('');
+  kisiUyariGoster('');
   $('kisiPencere').classList.add('acik');
   kisiListeYukle();
   setTimeout(() => $('kisiAra').focus(), 60);
@@ -4085,12 +4135,28 @@ function kisiPencereKapat() {
   $('kisiForm').classList.remove('acik');
   $('btnKisiSec').focus();
 }
+// Alt çubuk: "Yeni Cari" yalnız ekle izniyle; uygunsuz kart notu yalnız N > 0 ise.
+function kisiAltCiz() {
+  const ekle = !!(kisiSema && kisiIzin && kisiIzin.ekle);
+  $('btnKisiYeni').classList.toggle('gizli', !ekle);
+  const n = kisiSema ? kisiUygunsuz : 0;
+  const u = $('kisiUygunsuz');
+  u.textContent = n > 0 ? 'Kimliği (TC/VKN) eksik ya da geçersiz ' + n + ' cari kart listelenmedi.' : '';
+  u.classList.toggle('gizli', !(n > 0));
+  $('kisiAltCubuk').classList.toggle('gizli', !ekle && !(n > 0));
+}
 async function kisiListeYukle() {
   const kap = $('kisiListe');
   kap.replaceChildren(kisiEl('div', 'kisi-durum', '⏳ Yükleniyor…'));
   try {
-    const j = await api('/api/kisiler');
-    kisiHavuz = j.kisiler || [];
+    const j = await api('/api/cari_kisiler');
+    kisiSema = j.sema !== false;
+    kisiSemaMesaj = String(j.mesaj || '');
+    kisiHavuz = kisiSema && Array.isArray(j.kisiler) ? j.kisiler : [];
+    kisiIzin = j.izin || {};
+    kisiUygunsuz = j.uygunsuz | 0;
+    kisiTipler = Array.isArray(j.tipler) ? j.tipler.filter(t => t && t.kod && t.kod !== 'personel') : [];
+    kisiAltCiz();
     kisiListeCiz();
   } catch (e) {
     kap.replaceChildren(kisiEl('div', 'kisi-durum hata', e.message || 'Liste alınamadı'));
@@ -4100,25 +4166,24 @@ function kisiSifatAdi(id) {
   const x = ((listeler && listeler.sifatlar) || []).find(s => String(s.id) === String(id));
   return x ? x.ad : '';
 }
-function kisiFormEtiket() {
-  const n = tcRakam($('kfTc').value).length;
-  $('kfAdEtiket').innerHTML = n === 10
-    ? 'Ad / Ünvan <span class="kisi-not">(opsiyonel — yalnız takip için)</span>'
-    : 'Ad / Soyad <span style="color:var(--hata-tx)">*</span>';
-}
 const KISI_SIRA = new Intl.Collator('tr', { sensitivity: 'base', numeric: true });
 function kisiListeCiz() {
   const kap = $('kisiListe');
+  if (!kisiSema) {
+    kap.replaceChildren(kisiEl('div', 'kisi-durum', kisiSemaMesaj || 'Cari şeması kurulu değil.'));
+    return;
+  }
   const q = trNorm($('kisiAra').value.trim());
   const qRakam = q.replace(/\D/g, '');
   const liste = kisiHavuz.filter(k => (!kisiTurFiltre || (kisiTurFiltre === 'firma') === kisiVknMu(k)) && (!q || trNorm(k.ad).includes(q) || (qRakam && String(k.tc || '').includes(qRakam))));
-  // A→Z (Türkçe sıralama); adı boş olanlar sonda. Sunucunun 'son kullanılan' sırası kullanılmaz.
+  // A→Z (Türkçe sıralama); adı boş olanlar sonda. Sunucunun sırası kullanılmaz.
   liste.sort((a, b) => (!a.ad - !b.ad) || KISI_SIRA.compare(String(a.ad || ''), String(b.ad || '')) || (a.id - b.id));
   if (!liste.length) {
     kap.replaceChildren(kisiEl('div', 'kisi-durum',
-      kisiHavuz.length ? 'Aramaya uyan kişi yok.' : 'Havuzda henüz kişi yok — ➕ Yeni Ekle'));
+      kisiHavuz.length ? 'Aramaya uyan kişi yok.' : 'Caride HKS\'e uygun (geçerli TC/VKN\'li) kart yok.'));
     return;
   }
+  const duzenle = !!(kisiIzin && kisiIzin.duzenle);
   const parca = document.createDocumentFragment();
   liste.forEach(k => {
     const sat = kisiEl('div', 'kisi-satir' + (k.id === kisiVurguId ? ' vurgu' : ''));
@@ -4126,23 +4191,28 @@ function kisiListeCiz() {
     sat.setAttribute('role', 'button');
     sat.dataset.kisiId = String(k.id);
     const bilgi = kisiEl('div', 'kisi-bilgi');
-    bilgi.appendChild(kisiEl('div', 'kisi-ad' + (kisiVknMu(k) ? ' kisi-vkn' : ''), k.ad || String(k.tc || '')));
-    const alt = kisiEl('div', 'kisi-alt2');
-    alt.appendChild(kisiEl('span', 'kisi-rozet', kisiVknMu(k) ? 'VKN' : 'TC'));
+    bilgi.appendChild(kisiEl('div', 'kisi-isim' + (kisiVknMu(k) ? ' kisi-vkn' : ''), k.ad || String(k.tc || '')));
+    const rozet = kisiEl('div', 'kisi-alt2');
+    rozet.appendChild(kisiEl('span', 'kisi-rozet kisi-kimlik', kisiVknMu(k) ? 'VKN' : 'TC'));
+    if (k.tipAd || k.tip) rozet.appendChild(kisiEl('span', 'kisi-rozet kisi-tip', String(k.tipAd || k.tip)));
     if (k.sifatId) {
       const sf = kisiSifatAdi(k.sifatId);
-      if (sf) alt.appendChild(kisiEl('span', 'kisi-rozet kisi-sifat', sf));
+      if (sf) rozet.appendChild(kisiEl('span', 'kisi-rozet kisi-sifat', sf));
     }
-    if (!k.ad) alt.appendChild(kisiEl('span', 'kisi-not', ' ad girilmemiş'));
-    alt.appendChild(document.createTextNode(String(k.tc || '') + (k.cep ? ' · ' + k.cep : '')));
-    bilgi.appendChild(alt);
-    const duz = kisiEl('button', 'kisi-ikon', '✏️');
-    duz.type = 'button'; duz.title = 'Düzenle'; duz.setAttribute('aria-label', 'Düzenle');
-    duz.onclick = (e) => { e.stopPropagation(); kisiFormAc(k); };
-    const sil = kisiEl('button', 'kisi-ikon', '🗑');
-    sil.type = 'button'; sil.title = 'Sil'; sil.setAttribute('aria-label', 'Sil');
-    sil.onclick = (e) => { e.stopPropagation(); kisiSil(k); };
-    sat.append(bilgi, duz, sil);
+    if (k.hizli) rozet.appendChild(kisiEl('span', 'kisi-rozet kisi-eksik', 'eksik bilgili'));
+    if (!kisiVknMu(k) && !k.dogum) rozet.appendChild(kisiEl('span', 'kisi-not kisi-dogum-yok', 'doğum yok'));
+    bilgi.appendChild(rozet);
+    const parcalar = [String(k.tc || '')];
+    if (k.cep) parcalar.push(String(k.cep));
+    if (k.kod) parcalar.push(String(k.kod));
+    bilgi.appendChild(kisiEl('div', 'kisi-alt2 kisi-kunye', parcalar.join(' · ')));
+    sat.appendChild(bilgi);
+    if (duzenle) {
+      const duz = kisiEl('button', 'kisi-ikon', '✏️');
+      duz.type = 'button'; duz.title = 'Cari kartı düzenle'; duz.setAttribute('aria-label', 'Düzenle');
+      duz.onclick = (e) => { e.stopPropagation(); kisiFormAc(k); };
+      sat.appendChild(duz);
+    }
     sat.onclick = () => kisiSec(k);
     sat.onkeydown = (e) => { if (e.target === sat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); kisiSec(k); } };
     parca.appendChild(sat);
@@ -4156,27 +4226,39 @@ async function kisiSec(k) {
   s.classList.remove('gizli');
   await karsiTarafSec({ tc: k.tc, ad: k.ad, cep: k.cep, dogum: k.dogum, sifatId: k.sifatId });
 }
-async function kisiSil(k) {
-  if (!confirm('"' + (k.ad || k.tc) + '" havuzdan silinsin mi?')) return;
-  try {
-    await api('/api/kisi_sil', 'POST', { id: k.id });
-    await kisiListeYukle();
-  } catch (e) {
-    $('kisiListe').prepend(kisiEl('div', 'kisi-durum hata', e.message));
-  }
+// Yeni kartta tip varsayılanı: 11 hane → mustahsil (varsa), aksi hâlde musteri (yoksa ilk tip).
+function kisiTipVarsayilan(tcUzunluk) {
+  const var_ = (kod) => kisiTipler.some(t => t.kod === kod);
+  if (tcUzunluk === 11 && var_('mustahsil')) return 'mustahsil';
+  if (var_('musteri')) return 'musteri';
+  return kisiTipler.length ? kisiTipler[0].kod : '';
+}
+function kisiFormTipDoldur() {
+  const sel = $('kfTip');
+  sel.replaceChildren();
+  kisiTipler.forEach(t => sel.appendChild(new Option(String(t.ad || t.kod), String(t.kod))));
+}
+function kisiFormTcDegisti() {
+  if (kisiDuzenlenenId || kisiTipElle || !kisiTipler.length) return;
+  $('kfTip').value = kisiTipVarsayilan(tcRakam($('kfTc').value).length);
 }
 function kisiFormAc(k) {
   kisiDuzenlenenId = k ? k.id : null;
-  $('kisiFormBaslik').textContent = k ? 'Kişiyi Düzenle' : 'Yeni Kişi';
+  kisiTipElle = false;
+  $('kisiFormBaslik').textContent = k ? 'Cari Kartı Düzenle' : 'Yeni Cari Kart';
   $('kfTc').value = k ? k.tc : '';
-  $('kfAd').value = k ? (k.ad || '') : '';
+  $('kfTc').readOnly = !!k;
+  $('kfTcNot').classList.toggle('gizli', !k);
+  $('kfIsim').value = k ? (k.ad || '') : '';
   $('kfCep').value = k ? (k.cep || '') : '';
   $('kfDogum').value = k ? (k.dogum || '') : '';
   kisiFormSifatDoldur(k && k.sifatId ? String(k.sifatId) : '');
-  kisiFormEtiket();
+  // Cari tipi yalnız YENİ kartta seçilir (düzenlemede tip Cari Kartları'ndan değişir).
+  $('kfTipKutu').classList.toggle('gizli', !!k || !kisiTipler.length);
+  if (!k) { kisiFormTipDoldur(); kisiFormTcDegisti(); }
   $('kisiFormMesaj').className = 'mesaj';
   $('kisiForm').classList.add('acik');
-  setTimeout(() => $(k ? 'kfAd' : 'kfTc').focus(), 60);
+  setTimeout(() => $(k ? 'kfIsim' : 'kfTc').focus(), 60);
 }
 function kisiFormSifatDoldur(deger) {
   const sel = $('kfSifat');
@@ -4186,18 +4268,23 @@ function kisiFormSifatDoldur(deger) {
   if (deger && !tum.some(x => String(x.id) === deger)) sel.appendChild(new Option('Sıfat #' + deger, deger));
   sel.value = deger || '';
 }
-$('kfTc').addEventListener('input', kisiFormEtiket);
+$('kfTc').addEventListener('input', kisiFormTcDegisti);
+$('kfTip').addEventListener('change', () => { kisiTipElle = true; });
 function kisiFormKapat() {
   $('kisiForm').classList.remove('acik');
   if (kisiPencereAcikMi()) $('kisiAra').focus();
 }
 async function kisiFormKaydet() {
-  const tc = tcRakam($('kfTc').value), ad = $('kfAd').value.trim();
+  const tc = tcRakam($('kfTc').value), ad = $('kfIsim').value.trim();
   const cep = cepRakam($('kfCep').value), dogum = $('kfDogum').value;
   const hata = (m) => mesajGoster('kisiFormMesaj', m, 'hata');
   if (tc.length !== 10 && tc.length !== 11) return hata('TC (11 hane) veya Vergi No (10 hane) girin.');
-  if (tc.length === 11 && !tcAlgoritmaGecerli(tc)) return hata('Bu TC Kimlik No doğrulama algoritmasından geçmiyor — rakamları kontrol edin.');
-  if (!ad && tc.length === 11) return hata('TC ile kayıtta Ad / Soyad zorunlu.');
+  if (!kisiDuzenlenenId) {
+    if (tc.length === 11 && !tcAlgoritmaGecerli(tc)) return hata('Bu TC Kimlik No doğrulama algoritmasından geçmiyor — rakamları kontrol edin.');
+    if (tc === VKN_YURTDISI) return hata('2222222222 yurt dışı alıcı vergi numarasıdır — HKS karşı tarafı olamaz.');
+    if (tc.length === 10 && !vknAlgoritmaGecerli(tc)) return hata('Bu Vergi No doğrulama algoritmasından geçmiyor — rakamları kontrol edin.');
+  }
+  if (ad.length < 2) return hata('Ad Soyad / Ünvan zorunlu (en az 2 karakter).');
   if (cep && !cepGecerli(cep)) return hata('Cep telefonu 10–13 haneli olmalı.');
   if (dogum && dogum > new Date().toISOString().slice(0, 10)) return hata('Doğum tarihi ileri bir tarih olamaz.');
   const btn = $('btnKisiFormKaydet');
@@ -4205,11 +4292,13 @@ async function kisiFormKaydet() {
   try {
     const govde = { tc, ad, cep, dogum, sifatId: $('kfSifat').value ? Number($('kfSifat').value) : null };
     if (kisiDuzenlenenId) govde.id = kisiDuzenlenenId;
-    const j = await api('/api/kisi_kaydet', 'POST', govde);
+    else if (kisiTipler.length && $('kfTip').value) govde.tip = $('kfTip').value;
+    const j = await api('/api/cari_kisi_kaydet', 'POST', govde);
     kisiVurguId = j.kisi ? j.kisi.id : kisiDuzenlenenId;
     $('kisiAra').value = '';
     kisiFormKapat();
     await kisiListeYukle();
+    kisiUyariGoster(j.uyari ? String(j.uyari) : '');
     const v = $('kisiListe').querySelector('.kisi-satir.vurgu');
     if (v) v.scrollIntoView({ block: 'nearest' });
   } catch (e) { hata(e.message); }
@@ -4228,7 +4317,7 @@ $('kisiFiltre').addEventListener('click', (e) => {
   kisiTurSec(b.dataset.kisiTur);
   kisiListeCiz();
 });
-$('kfTc').onblur = () => { $('kfTc').value = tcRakam($('kfTc').value); };
+$('kfTc').onblur = () => { if (!$('kfTc').readOnly) $('kfTc').value = tcRakam($('kfTc').value); };
 $('kfCep').onblur = () => { $('kfCep').value = cepRakam($('kfCep').value); };
 $('kisiPencere').addEventListener('mousedown', (e) => { if (e.target === $('kisiPencere')) kisiPencereKapat(); });
 $('kisiForm').addEventListener('mousedown', (e) => { if (e.target === $('kisiForm')) kisiFormKapat(); });

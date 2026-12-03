@@ -8,7 +8,6 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/cari_core.php';
-require_once __DIR__ . '/config/cari_aktarim.php';   // yalnız aktarım bağlantısının kapısı (cari_aktarim_izin)
 require_once __DIR__ . '/config/cari_ui.php';
 $auth_user = require_login();
 if (!muhasebe_sayfa_can('cari_tanimlari')) { forbidden(); }
@@ -21,10 +20,5 @@ render_header('Cari Tanımları');
 cari_assets();
 render_flash();
 echo cari_tanimlari_govde($pdo);
-if (cari_aktarim_izin()) {   // tek seferlik araç: Hal Bildirimi kişi havuzu → cari kart
-    echo '<div class="cari"><div class="cari-bos" style="margin-top:16px;text-align:left"><h2>Toplu aktarım</h2>'
-        . '<p>Hal Bildirimi alıcı/satıcı listesindeki firmaları ve müstahsilleri seçip tek seferde cari kart olarak açın.</p>'
-        . '<div class="cari-bos-eylem"><a class="btn btn-primary" href="cari_aktarim.php">Hal Bildirimi kişilerini aktar</a></div></div></div>';
-}
 cari_scripts();
 render_footer();
