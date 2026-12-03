@@ -42,9 +42,11 @@ if (preg_match('/^function hks_csrf_muaf_eylemler\(\): array \{.*?^\}/ms', $api,
 ok('hks_csrf_muaf_eylemler() dizi döndürür', is_array($muaf) && count($muaf) > 10);
 ok("muaf liste 'csrf' (token tazeleme) içerir", in_array('csrf', $muaf, true));
 $yazan = ['taslak_gonder', 'taslak_kaydet', 'taslak_sil', 'firma_kaydet', 'firma_sil', 'listeler_yenile',
-          'kisi_kaydet', 'kisi_sil', 'belirsiz_isaret_kapat', 'taslak_fiyat_yaz', 'taslak_kopya_firmaya', 'gonderilen_fatura'];
+          'kisi_kaydet', 'kisi_sil', 'belirsiz_isaret_kapat', 'taslak_fiyat_yaz', 'taslak_kopya_firmaya', 'gonderilen_fatura',
+          'cari_kisi_kaydet'];   // v620: Kişi Seç = cari liste (yeni kart / düzenle)
 foreach ($yazan as $e) ok("muaf listede DEĞİL (CSRF ister): $e", !in_array($e, $muaf, true));
 ok('muaf liste tekrarsız', count($muaf) === count(array_unique($muaf)));
+ok("v620: salt okunur 'cari_kisiler' muaf listede (yazan eşi cari_kisi_kaydet DEĞİL)", in_array('cari_kisiler', $muaf, true) && !in_array('cari_kisi_kaydet', $muaf, true));
 
 // --- case envanteri ------------------------------------------------------------------
 echo "── case envanteri ──\n";
@@ -67,7 +69,7 @@ foreach ($adlar as $i => $ad) {
     $son = $pozlar[$i + 1] ?? strpos($api, "    default:", $pozlar[$i]);
     $govdeler[$ad] = yorumsuz(substr($api, $pozlar[$i], ($son === false ? strlen($api) : $son) - $pozlar[$i]));
 }
-$yazmaDeseni = '/\b(INSERT|UPDATE|DELETE|REPLACE)\b|hks_kv_yaz|hks_kv_sil|hks_bildirim_kaydet|hks_taslak_olustur|hks_kisi_kaydet|hks_kisi_sil|hks_belirsiz_temizle|hks_belirsiz_isaretle|audit_log_event/';
+$yazmaDeseni = '/\b(INSERT|UPDATE|DELETE|REPLACE)\b|hks_kv_yaz|hks_kv_sil|hks_bildirim_kaydet|hks_taslak_olustur|hks_kisi_kaydet|hks_kisi_sil|hks_cari_kisi_kaydet|cari_kart_kaydet|hks_belirsiz_temizle|hks_belirsiz_isaretle|audit_log_event/';
 foreach ($muaf as $e) {
     if ($e === 'kisiler' || !isset($govdeler[$e])) continue;
     $g = $govdeler[$e];

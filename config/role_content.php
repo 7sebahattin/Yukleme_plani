@@ -123,6 +123,10 @@ function role_content_catalog(): array {
                 'ui.hks.taslak_kopyala' => $i('Taslağı kopyala / başka firmaya kopyala', 'dugme', 'hks.create'),
                 'ui.hks.tekrar_gonder'  => $i('Gönderileni tekrar gönder (formu doldur)', 'dugme', 'hks.create'),
                 'ui.hks.kisi_havuzu'    => $i('Kişi Havuzu’nu yönet', 'dugme', ['hks.create', 'hks.edit', 'hks.delete']),
+                // v620 (yeni kural: yöneticiye açık, diğer roller VARSAYILAN KAPALI): since = 0 → role_content_expand hiçbir role
+                // kendiliğinden açmaz; ROLE_CATALOG_VERSION ARTIRILMAZ; tohuma / eski izin türetmesine girmez. Kapı: hks_cari_kisi_izin().
+                'ui.hks.cari_ekle'      => $i('Kişi Seç: yeni cari kart aç', 'dugme', 'hks.create', false, 'Hal Bildirimi kişi penceresinden cari kart açar. Cari › Ekle ya da Hızlı Kart Ekle yetkisi olan rol zaten açabilir.', 0),
+                'ui.hks.cari_duzenle'   => $i('Kişi Seç: cari kartı düzenle (ad, cep, doğum, sıfat)', 'dugme', 'hks.edit', false, 'Hal Bildirimi kişi penceresinden cari kartın ünvan, cep ve doğum tarihini, Kişi Havuzu’ndaki sıfatı düzenler; kimlik değişmez. Cari › Düzenle yetkisi olan rol zaten düzenleyebilir.', 0),
                 'ui.hks.liste_guncelle' => $i('HKS listelerini güncelle', 'dugme', 'hks.read', true),
             ],
         ],
