@@ -21,7 +21,7 @@ const KOK = path.dirname(__dirname);
 let fail = 0;
 const ok = (ad, k, ip) => { if (!k) fail++; console.log(ad.padEnd(92) + (k ? 'OK' : '*** FAIL' + (ip ? '\n    → ' + ip : ''))); };
 
-const MUAF = ['firmalar', 'sonlar', 'kisiler', 'csrf', 'listeler', 'kunyeler', 'stok', 'kunye_detay', 'toplu_kunye', 'taslaklar',
+const MUAF = ['firmalar', 'sonlar', 'kisiler', 'cari_kisiler', 'csrf', 'listeler', 'kunyeler', 'stok', 'kunye_detay', 'toplu_kunye', 'taslaklar',
   'gonderilenler', 'gonderilen_tohum', 'urun_listeleri', 'urun_cinsleri', 'sorgu', 'etiket', 'bildirim_onizle', 'iller', 'ilceler',
   'beldeler', 'isyerleri', 'ayni_plaka_bugun', 'kayitli_kisi', 'rusum_ozet'];   // rusum_ozet (v568): ana ekran kartı, salt okunur → api.php muaf listesinde
 const LISTELER = {
