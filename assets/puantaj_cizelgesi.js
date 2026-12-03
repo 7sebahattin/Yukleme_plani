@@ -28,6 +28,39 @@
     var tablo = wrap && wrap.querySelector('table.pc-grid');
     var sayfaKap = document.querySelector('.pc-page');
 
+    /* ── Izgarayı ekrana sığdır (v623) ──
+       ≥768px'te sayfa DEĞİL tablo kayar: ızgaranın yüksekliği = pencere − ızgaranın sayfadaki üstü − altındaki her şey
+       (Puantaj Girişi'nde seçim yapınca açılan toplu işaret çubuğu dahil; çubuk tablonun ALTINDA yer kaplar, son satırların
+       üstüne binmez). Hesap ızgaranın kendi yüksekliğine bağlı DEĞİL (üst + alt boşluk), bu yüzden gözlemci döngüye girmez.
+       Alt boşluk ekranın %45'ini aşarsa (uzun içerik) CSS'teki varsayılana bırakılır. */
+    var cubukEl = document.getElementById('pgCubuk');
+    var kapsayici = wrap && (wrap.closest('main') || document.body);
+    function sigdir() {
+        if (!wrap || !kapsayici) return;
+        if (window.matchMedia('(max-width: 767px)').matches || wrap.offsetParent === null) { if (wrap.style.maxHeight) wrap.style.maxHeight = ''; return; }
+        var wr = wrap.getBoundingClientRect(), kr = kapsayici.getBoundingClientRect();
+        var alt = Math.max(0, kr.bottom - wr.bottom);
+        if (alt > window.innerHeight * 0.45) { if (wrap.style.maxHeight) wrap.style.maxHeight = ''; return; }
+        var ust = wr.top + (window.scrollY || window.pageYOffset || 0);
+        var h = Math.max(220, Math.floor(window.innerHeight - ust - alt - 2));
+        if (Math.abs((parseFloat(wrap.style.maxHeight) || 0) - h) > 1) {
+            wrap.style.maxHeight = h + 'px';
+            var odak = document.activeElement;   // seçim çubuğu açılıp tablo kısalınca tıklanan satır görünür kalsın
+            if (odak && wrap.contains(odak) && odak.scrollIntoView) odak.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+    }
+    sigdir();
+    var sigT = 0;
+    function sigdirSonra() { clearTimeout(sigT); sigT = setTimeout(sigdir, 30); }
+    window.addEventListener('resize', sigdirSonra);
+    window.addEventListener('load', sigdir);
+    if (wrap && window.ResizeObserver) {
+        var ro = new ResizeObserver(sigdirSonra);
+        ro.observe(document.body);
+        if (cubukEl) ro.observe(cubukEl);
+    }
+    if (cubukEl && window.MutationObserver) new MutationObserver(sigdir).observe(cubukEl, { attributes: true, attributeFilter: ['hidden'] });
+
     /* ── Kişi adı sütunu bekçisi (v556) ──
        KÖK NEDEN: yapışkan ad sütununun sınıfı eskiden "pc-ad" idi; EasyList'in genel süzgeci
        (##.pc-ad) reklam engelleyicilerde (uBlock/AdBlock/AdGuard) bu hücreleri display:none yapıyordu
