@@ -161,7 +161,7 @@ const srv = http.createServer((req, res) => {
         await p.goto(KOK + '?sekme=giris&gorunum=kisiler'); await p.waitForTimeout(400);
         await p.evaluate(() => document.querySelector('[data-pk-excel-ac]').click()); await p.waitForTimeout(350);
         const x1 = await p.evaluate(() => ({ th: [...document.querySelectorAll('.pk-excel-tablo thead th')].map(t => t.textContent.trim()), not: document.querySelector('#pkExcelAdim1 .pk-excel-not').textContent }));
-        ok('Excel penceresi: önizleme tablosunda «Çavuş» sütunu; yönerge çavuşu anlatır', x1.th.join() === 'Sıra,Ad Soyad,Görev,Çavuş,Durum' && /Çavuş/.test(x1.not), JSON.stringify(x1));
+        ok('Excel penceresi: önizleme tablosunda «Çavuş» sütunu (v619: yönetici + iban kolonu → IBAN, Görev ile Çavuş arasında); yönerge çavuşu anlatır', x1.th.join() === 'Sıra,Ad Soyad,Görev,IBAN,Çavuş,Durum' && /Çavuş/.test(x1.not), JSON.stringify(x1));
         ok('JS/konsol hatası yok', jsHata.length === 0, jsHata.join(' | '));
         await ctx.close();
     }

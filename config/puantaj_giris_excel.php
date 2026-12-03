@@ -33,6 +33,12 @@ function pge_gorev_basliklari(): array
 }
 
 /** v562: «bağlı çavuş» sütun başlığı takma adları. */
+/** v619: IBAN sütunu başlıkları (katlanmış). */
+function pge_iban_basliklari(): array
+{
+    return ['iban', 'iban no', 'iban numarasi', 'ibanno'];
+}
+
 function pge_cavus_basliklari(): array
 {
     return ['cavus', 'cavusu', 'bagli cavus', 'bagli cavusu', 'cavus adi', 'cavus ad', 'foreman'];
@@ -249,25 +255,27 @@ function pge_dosya_oku(array $dogrulanmis): array
 /**
  * Ham satırlardan başlık satırını bulur (ilk PGE_BASLIK_ARAMA satırda "Ad / Ad Soyad / İsim" + isteğe bağlı "Görev / Ünvan");
  * bulunamazsa başlıksız: 1. sütun ad, 2. sütun görev, ilk satırdan itibaren veri.
- * @return array{baslik:bool,ad:int,gorev:int,cavus:int,bas:int}   bas = ilk veri satırının dizin numarası
+ * @return array{baslik:bool,ad:int,gorev:int,cavus:int,iban:int,bas:int}   bas = ilk veri satırının dizin numarası (v619: iban sütunu, yoksa -1)
  */
 function pge_baslik_bul(array $satirlar): array
 {
     $adS = array_flip(pge_ad_basliklari());
     $gorS = array_flip(pge_gorev_basliklari());
     $cavS = array_flip(pge_cavus_basliklari());
+    $ibS = array_flip(pge_iban_basliklari());
     for ($i = 0, $n = min(count($satirlar), PGE_BASLIK_ARAMA); $i < $n; $i++) {
-        $ad = -1; $gorev = -1; $cavus = -1;
+        $ad = -1; $gorev = -1; $cavus = -1; $iban = -1;
         foreach ($satirlar[$i] as $j => $v) {
             $k = pge_baslik_kat((string)$v);
             if ($k === '') continue;
             if ($ad < 0 && isset($adS[$k])) $ad = (int)$j;
             elseif ($gorev < 0 && isset($gorS[$k])) $gorev = (int)$j;
             elseif ($cavus < 0 && isset($cavS[$k])) $cavus = (int)$j;
+            elseif ($iban < 0 && isset($ibS[$k])) $iban = (int)$j;
         }
-        if ($ad >= 0) return ['baslik' => true, 'ad' => $ad, 'gorev' => $gorev, 'cavus' => $cavus, 'bas' => $i + 1];
+        if ($ad >= 0) return ['baslik' => true, 'ad' => $ad, 'gorev' => $gorev, 'cavus' => $cavus, 'iban' => $iban, 'bas' => $i + 1];
     }
-    return ['baslik' => false, 'ad' => 0, 'gorev' => 1, 'cavus' => -1, 'bas' => 0];
+    return ['baslik' => false, 'ad' => 0, 'gorev' => 1, 'cavus' => -1, 'iban' => -1, 'bas' => 0];
 }
 
 /**
@@ -276,9 +284,11 @@ function pge_baslik_bul(array $satirlar): array
  * Mükerrer anahtarı: TR duyarsız katlanmış ad (aynı depoda zaten görünen kişilerle + dosya içinde). İlk geçerli satır kalır.
  * $mevcutAdlar: katlanmış ad listesi. v562: $cavusHarita (pge_cavus_harita; null = «bağlı çavuş» kurulu değil) verilirse dosyadaki «Çavuş» sütunu
  * adla eşlenir: eşleşirse kişi o çavuşa bağlanır ('cavus_durum'=eslesti), eşleşmezse satır YİNE eklenir ama çavuşsuz ('eslesmedi'; ozet.cavus_eslesmedi). Tamamen boş satırlar sayılmaz. 500'den çok veri satırı → ['hata'].
+ * v619: $iban true (kolon kurulu + pg_iban_can) ise «IBAN» sütunu okunur: geçerliyse kişiye yazılır ('iban_durum'=gecerli), geçersizse satır YİNE
+ * eklenir ama IBAN'sız ('hatali'; ozet.iban_hatali). $iban false iken IBAN sütunu HİÇ okunmaz (önizlemede de görünmez).
  * @return array{hata?:string,satirlar?:list<array>,ozet?:array,baslik?:bool}
  */
-function pge_satirlari_coz(array $ham, array $mevcutAdlar, ?array $cavusHarita = null): array
+function pge_satirlari_coz(array $ham, array $mevcutAdlar, ?array $cavusHarita = null, bool $iban = false): array
 {
     $b = pge_baslik_bul($ham);
     $veri = array_values(array_filter(array_slice($ham, $b['bas']), static fn($r) => implode('', array_map('strval', $r)) !== ''));   // tamamen boş satırlar sayılmaz
@@ -286,7 +296,7 @@ function pge_satirlari_coz(array $ham, array $mevcutAdlar, ?array $cavusHarita =
     $mevcut = array_flip($mevcutAdlar);
     $goruldu = [];
     $satirlar = [];
-    $ozet = ['toplam' => 0, 'gecerli' => 0, 'bos' => 0, 'uzun' => 0, 'mukerrer' => 0, 'mukerrer_mevcut' => 0, 'mukerrer_dosya' => 0, 'cavus_eslesmedi' => 0];
+    $ozet = ['toplam' => 0, 'gecerli' => 0, 'bos' => 0, 'uzun' => 0, 'mukerrer' => 0, 'mukerrer_mevcut' => 0, 'mukerrer_dosya' => 0, 'cavus_eslesmedi' => 0, 'iban_hatali' => 0];
     foreach ($veri as $i => $r) {
         $ad = pge_hucre_metin($r[$b['ad']] ?? '');
         $gorev = $b['gorev'] >= 0 ? pge_hucre_metin($r[$b['gorev']] ?? '') : '';
@@ -295,6 +305,13 @@ function pge_satirlari_coz(array $ham, array $mevcutAdlar, ?array $cavusHarita =
         if ($cavusMetin !== '') {
             $cavusId = $cavusHarita[pc_fold($cavusMetin)] ?? null;
             $cavusDurum = $cavusId !== null ? 'eslesti' : 'eslesmedi';
+        }
+        $ibanHam = ($iban && $b['iban'] >= 0) ? pge_hucre_metin($r[$b['iban']] ?? '') : '';
+        $ibanDeger = ''; $ibanDurum = '';
+        if ($ibanHam !== '') {
+            $iv = pg_iban_dogrula($ibanHam);
+            $ibanDeger = $iv['ok'] ? $iv['deger'] : '';
+            $ibanDurum = $iv['ok'] ? 'gecerli' : 'hatali';
         }
         $satir = $b['bas'] + $i + 1;   // boş satırlar atlandığı için dosyadaki satır no'ya YAKLAŞIK sıra no; yalnız gösterim
         if ($ad === '') $durum = 'bos';
@@ -306,11 +323,11 @@ function pge_satirlari_coz(array $ham, array $mevcutAdlar, ?array $cavusHarita =
             else { $durum = 'gecerli'; $goruldu[$anahtar] = true; }
         }
         $ozet['toplam']++;
-        if ($durum === 'gecerli') { $ozet['gecerli']++; if ($cavusDurum === 'eslesmedi') $ozet['cavus_eslesmedi']++; }
+        if ($durum === 'gecerli') { $ozet['gecerli']++; if ($cavusDurum === 'eslesmedi') $ozet['cavus_eslesmedi']++; if ($ibanDurum === 'hatali') $ozet['iban_hatali']++; }
         elseif ($durum === 'bos') $ozet['bos']++;
         elseif ($durum === 'uzun') $ozet['uzun']++;
         else { $ozet['mukerrer']++; $ozet[$durum]++; }
-        $satirlar[] = ['satir' => $satir, 'ad' => $ad, 'gorev' => $gorev, 'durum' => $durum, 'cavus' => mb_substr($cavusMetin, 0, 150, 'UTF-8'), 'cavus_id' => $cavusId, 'cavus_durum' => $cavusDurum];
+        $satirlar[] = ['satir' => $satir, 'ad' => $ad, 'gorev' => $gorev, 'durum' => $durum, 'cavus' => mb_substr($cavusMetin, 0, 150, 'UTF-8'), 'cavus_id' => $cavusId, 'cavus_durum' => $cavusDurum, 'iban' => $ibanDeger, 'iban_durum' => $ibanDurum];
     }
     return ['satirlar' => $satirlar, 'ozet' => $ozet, 'baslik' => $b['baslik']];
 }
@@ -320,7 +337,7 @@ function pge_onizleme_yaniti(array $cozum): array
 {
     $ilk = [];
     foreach (array_slice($cozum['satirlar'], 0, PGE_ONIZLEME_SATIR) as $s) {
-        $ilk[] = ['satir' => $s['satir'], 'ad' => mb_substr($s['ad'], 0, 150, 'UTF-8'), 'gorev' => mb_substr($s['gorev'], 0, 150, 'UTF-8'), 'durum' => $s['durum'], 'cavus' => (string)($s['cavus'] ?? ''), 'cavus_durum' => (string)($s['cavus_durum'] ?? '')];
+        $ilk[] = ['satir' => $s['satir'], 'ad' => mb_substr($s['ad'], 0, 150, 'UTF-8'), 'gorev' => mb_substr($s['gorev'], 0, 150, 'UTF-8'), 'durum' => $s['durum'], 'cavus' => (string)($s['cavus'] ?? ''), 'cavus_durum' => (string)($s['cavus_durum'] ?? ''), 'iban' => pg_iban_goster((string)($s['iban'] ?? '')), 'iban_durum' => (string)($s['iban_durum'] ?? '')];
     }
     return ['ozet' => $cozum['ozet'], 'baslik_bulundu' => (bool)$cozum['baslik'], 'ilk' => $ilk, 'gosterilen' => count($ilk)];
 }
@@ -334,8 +351,8 @@ function pge_mevcut_adlar(PDO $pdo): array
 // ── Yazma ───────────────────────────────────────────────────
 
 /**
- * Geçerli satırları TEK transaction'da ekler (aktif depo damgası). Dönüş: ['ok','hata','eklenen'].
- * Çağıran audit'i tek özet olarak yazar (ad YOK).
+ * Geçerli satırları TEK transaction'da ekler (aktif depo damgası). Dönüş: ['ok','hata','eklenen','iban' (IBAN yazılan kişi sayısı)].
+ * Çağıran audit'i tek özet olarak yazar (ad ve IBAN YOK).
  */
 function pge_kisileri_ekle(PDO $pdo, array $satirlar, string $depo, ?int $userId): array
 {
@@ -345,46 +362,58 @@ function pge_kisileri_ekle(PDO $pdo, array $satirlar, string $depo, ?int $userId
         if ($tx) $pdo->beginTransaction();
         $simdi = date('Y-m-d H:i:s');
         $kolonVar = pg_cavus_kolon_var($pdo);
-        $ekle = $kolonVar
-            ? $pdo->prepare('INSERT INTO puantaj_giris_kisiler (ad, gorev, cavus_id, depo, aktif, sira, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 0, ?, ?, ?)')
-            : $pdo->prepare('INSERT INTO puantaj_giris_kisiler (ad, gorev, depo, aktif, sira, created_by, created_at, updated_at) VALUES (?, ?, ?, 1, 0, ?, ?, ?)');
+        $ibanKolon = pg_iban_kolon_var($pdo);
+        $kol = ['ad', 'gorev', 'depo', 'aktif', 'sira', 'created_by', 'created_at', 'updated_at'];
+        if ($kolonVar) $kol[] = 'cavus_id';
+        if ($ibanKolon) $kol[] = 'iban';
+        $ekle = $pdo->prepare('INSERT INTO puantaj_giris_kisiler (' . implode(', ', $kol) . ') VALUES (' . implode(', ', array_fill(0, count($kol), '?')) . ')');
+        $ibanSay = 0;
         foreach ($satirlar as $s) {
             if (($s['durum'] ?? '') !== 'gecerli') continue;
             $ad = pg_ad_dogrula($s['ad']); $gorev = pg_gorev_dogrula($s['gorev']);
             if ($ad === null || $gorev === null) continue;   // ayrıştırıcı zaten eler; kemer + askı
-            if ($kolonVar) $ekle->execute([$ad, $gorev === '' ? null : $gorev, isset($s['cavus_id']) && (int)$s['cavus_id'] > 0 ? (int)$s['cavus_id'] : null, $depo, $userId, $simdi, $simdi]);
-            else $ekle->execute([$ad, $gorev === '' ? null : $gorev, $depo, $userId, $simdi, $simdi]);
+            $deg = [$ad, $gorev === '' ? null : $gorev, $depo, 1, 0, $userId, $simdi, $simdi];
+            if ($kolonVar) $deg[] = isset($s['cavus_id']) && (int)$s['cavus_id'] > 0 ? (int)$s['cavus_id'] : null;
+            if ($ibanKolon) {
+                $iv = pg_iban_dogrula((string)($s['iban'] ?? ''));   // ayrıştırıcı doğruladı; yine de yeniden (kemer + askı)
+                $deg[] = $iv['ok'] && $iv['deger'] !== '' ? $iv['deger'] : null;
+                if ($iv['ok'] && $iv['deger'] !== '') $ibanSay++;
+            }
+            $ekle->execute($deg);
             $eklenen++;
         }
         if ($tx) $pdo->commit();
-        return ['ok' => true, 'hata' => null, 'eklenen' => $eklenen];
+        return ['ok' => true, 'hata' => null, 'eklenen' => $eklenen, 'iban' => $ibanSay];
     } catch (Throwable $e) {
         if ($tx && $pdo->inTransaction()) $pdo->rollBack();
         error_log('[puantaj_giris_excel] ekle: ' . $e->getMessage());
-        return ['ok' => false, 'hata' => 'Kişiler eklenemedi.', 'eklenen' => 0];
+        return ['ok' => false, 'hata' => 'Kişiler eklenemedi.', 'eklenen' => 0, 'iban' => 0];
     }
 }
 
 // ── Şablon ──────────────────────────────────────────────────
 
-/** İndirilebilir şablon: "Kişiler" sayfası (başlık + 2 sentetik örnek satır) + "Açıklama" sayfası (okunmaz). */
-function pge_sablon_uret(bool $cavus = false): \PhpOffice\PhpSpreadsheet\Spreadsheet
+/** İndirilebilir şablon: "Kişiler" sayfası (başlık + 2 sentetik örnek satır) + "Açıklama" sayfası (okunmaz). v619: $iban → Görev'den sonra IBAN sütunu. */
+function pge_sablon_uret(bool $cavus = false, bool $iban = false): \PhpOffice\PhpSpreadsheet\Spreadsheet
 {
     xlsx_motor_yukle();
     $ss = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
     $ws = $ss->getActiveSheet();
     $ws->setTitle('Kişiler');
     $metin = \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING;
-    $sablon = $cavus ? [['Ad Soyad', 'Görev', 'Çavuş'], ['Örnek Kişi A', 'Paketçi', ''], ['Örnek Kişi B', '', '']] : [['Ad Soyad', 'Görev'], ['Örnek Kişi A', 'Paketçi'], ['Örnek Kişi B', '']];
+    $sablon = [['Ad Soyad', 'Görev'], ['Örnek Kişi A', 'Paketçi'], ['Örnek Kişi B', '']];
+    if ($iban) { $sablon[0][] = 'IBAN'; $sablon[1][] = ''; $sablon[2][] = ''; }
+    if ($cavus) { $sablon[0][] = 'Çavuş'; $sablon[1][] = ''; $sablon[2][] = ''; }
     foreach ($sablon as $i => $satir) {
         foreach ($satir as $j => $v) $ws->setCellValueExplicit([$j + 1, $i + 1], $v, $metin);
     }
-    $son = $cavus ? 'C' : 'B';
+    $son = chr(ord('A') + count($sablon[0]) - 1);
     $ws->getStyle('A1:' . $son . '1')->getFont()->setBold(true);
     $ws->getStyle('A1:' . $son . '1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB(XLSX_RENK_BASLIK_DOLGU);
     $ws->getColumnDimension('A')->setWidth(36);
     $ws->getColumnDimension('B')->setWidth(28);
-    if ($cavus) $ws->getColumnDimension('C')->setWidth(28);
+    if ($iban) $ws->getColumnDimension('C')->setWidth(34);
+    if ($cavus) $ws->getColumnDimension($iban ? 'D' : 'C')->setWidth(28);
     $ws->freezePane('A2');
     $ac = $ss->createSheet();
     $ac->setTitle('Açıklama');
@@ -396,7 +425,8 @@ function pge_sablon_uret(bool $cavus = false): \PhpOffice\PhpSpreadsheet\Spreads
         '4) En çok 500 satır ve 2 MB. Ad en çok 120, görev en çok 80 karakter. Aynı ad (büyük/küçük harf ve Türkçe harf farkı gözetilmez) zaten varsa atlanır.',
         '5) Formüller hesaplanmaz; hücreler düz metin olarak okunur.',
     ];
-    if ($cavus) $satirlar[] = '6) Çavuş sütunu isteğe bağlıdır: Personel Takibi\'ndeki AKTİF bir çavuşun adını yazın (büyük/küçük harf ve Türkçe harf farkı gözetilmez); eşleşirse kişi o çavuşa bağlanır, eşleşmezse kişi yine eklenir ama çavuşsuz kalır.';
+    if ($iban) $satirlar[] = '6) IBAN sütunu isteğe bağlıdır (ör. TR ile başlayan 26 karakter; boşluk olabilir). Hatalı IBAN\'lı kişi yine eklenir ama IBAN\'sız kalır; önizlemede gösterilir.';
+    if ($cavus) $satirlar[] = ($iban ? '7' : '6') . ') Çavuş sütunu isteğe bağlıdır: Personel Takibi\'ndeki AKTİF bir çavuşun adını yazın (büyük/küçük harf ve Türkçe harf farkı gözetilmez); eşleşirse kişi o çavuşa bağlanır, eşleşmezse kişi yine eklenir ama çavuşsuz kalır.';
     foreach ($satirlar as $i => $m) $ac->setCellValueExplicit([1, $i + 1], $m, $metin);
     $ac->getColumnDimension('A')->setWidth(120);
     $ac->getStyle('A1')->getFont()->setBold(true);

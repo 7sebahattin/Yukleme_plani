@@ -124,7 +124,7 @@
         if (!is) return;
         var tr = b.closest('tr[data-pk-satir]');
         if (!tr) return;
-        if (is === 'duzenle') api.kisiPenceresi({ id: tr.getAttribute('data-pk-satir'), ad: tr.getAttribute('data-isim') || '', gorev: tr.getAttribute('data-gorev') || '', cavusId: tr.getAttribute('data-cavus-id') || '' });
+        if (is === 'duzenle') api.kisiPenceresi({ id: tr.getAttribute('data-pk-satir'), ad: tr.getAttribute('data-isim') || '', gorev: tr.getAttribute('data-gorev') || '', cavusId: tr.getAttribute('data-cavus-id') || '', iban: tr.getAttribute('data-iban') || '' });
         else if (is === 'durum') durumDegistir(tr);
         else if (is === 'sil') silOnayi(tr);
     });
@@ -196,11 +196,14 @@
         chip(ozetKap, 'Çok uzun', o.uzun || 0, '');
         chip(ozetKap, 'Mükerrer', o.mukerrer || 0, 'pk-chip-pasif');
         if (o.cavus_eslesmedi > 0) chip(ozetKap, 'Çavuş eşleşmedi', o.cavus_eslesmedi, '');
-        var cavusSut = pen.querySelectorAll('.pk-excel-tablo thead th').length > 4;   // v562: «Çavuş» sütunu yalnız kolon kuruluysa çizilir
+        if (o.iban_hatali > 0) chip(ozetKap, 'IBAN hatalı', o.iban_hatali, '');
+        var cavusSut = !!pen.querySelector('.pk-excel-tablo thead [data-pk-cavus-sut]');   // v562: «Çavuş» sütunu yalnız kolon kuruluysa çizilir
+        var ibanSut = !!pen.querySelector('.pk-excel-tablo thead [data-pk-iban-sut]');     // v619: «IBAN» sütunu yalnız kolon + izin varsa çizilir
         while (govde.firstChild) govde.removeChild(govde.firstChild);
         (j.ilk || []).forEach(function (r) {
             var tr = document.createElement('tr');
             var hucreler = [String(r.satir), r.ad, r.gorev];
+            if (ibanSut) hucreler.push(r.iban_durum === 'hatali' ? 'hatalı → IBAN\'sız eklenir' : (r.iban || ''));
             if (cavusSut) hucreler.push((r.cavus || '') + (r.cavus_durum === 'eslesmedi' ? ' (eşleşmedi → çavuşsuz)' : ''));
             hucreler.forEach(function (m) { var td = document.createElement('td'); td.textContent = m; tr.appendChild(td); });
             var d = DURUM[r.durum] || [String(r.durum), ''];
