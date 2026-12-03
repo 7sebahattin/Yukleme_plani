@@ -83,7 +83,7 @@ const srv = http.createServer((req, res) => {
             return { tasma: de.scrollWidth > de.clientWidth + 1, th: [...document.querySelectorAll('#pkTablo thead th')].map(t => t.textContent.trim()), gorev: hc('td.pk-gorev'), iban: hc('td.pk-iban'), cavus: hc('td.pk-cavus'), bodyMetin: document.body.innerText };
         });
         ok('Sayfada yatay taşma yok', !l.tasma);
-        ok('Başlık sırası: … Ad Soyad · Görev · IBAN · Bağlı çavuş · Durum …', l.th.slice(1, 6).join('|') === 'Ad Soyad|Görev|IBAN|Bağlı çavuş|Durum', JSON.stringify(l.th));
+        ok('Başlık sırası: … Ad Soyad · [v620 kimlik ×4] · Görev · IBAN · Bağlı çavuş · Durum …', l.th.slice(1).filter(t => !['ID', 'TC Kimlik No', 'Doğum Tarihi', 'Cinsiyet', 'Medeni Hal'].includes(t)).slice(0, 5).join('|') === 'Ad Soyad|Görev|IBAN|Bağlı çavuş|Durum', JSON.stringify(l.th));
         ok("IBAN hücresi görünür, 4'lü gruplu değer", l.iban && l.iban.gor && l.iban.t.includes(IBAN_G), JSON.stringify(l.iban));
         if (w >= 768) {
             ok('Masaüstü/tablet: IBAN sütunu Görev ile Bağlı çavuş ARASINDA (x sırası)', l.gorev.x < l.iban.x && l.iban.x < l.cavus.x, JSON.stringify([l.gorev, l.iban, l.cavus]));

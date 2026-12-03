@@ -74,7 +74,7 @@ ok("pg_iban_goster: 4'lü gruplar, son grup kısa; '' → ''", pg_iban_goster('T
 // ───────────────────────── 2. YETKİ ─────────────────────────
 echo "\n=== 2. Yetki: attendance.monthly_timesheet.iban (varsayılan KAPALI) ===\n";
 $pg = role_pdks_pages()['monthly_timesheet'];
-ok("matris: actions read · edit · iban; iban legacy_actions'ta YOK (eski izinden türemez)", $pg['actions'] === ['read', 'edit', 'iban'] && ($pg['legacy_actions'] ?? null) === ['read'] && !in_array('iban', $pg['legacy_actions'], true));
+ok("matris: actions read · edit · iban (+ v620 kimlik · kisi_disa); iban legacy_actions'ta YOK (eski izinden türemez)", $pg['actions'] === ['read', 'edit', 'iban', 'kimlik', 'kisi_disa'] && ($pg['legacy_actions'] ?? null) === ['read'] && !in_array('iban', $pg['legacy_actions'], true));
 ok('katalog: attendance.monthly_timesheet.iban kayıtlı (Roller POST doğrulaması)', isset(role_pdks_catalog()['attendance.monthly_timesheet.iban']) && isset(permission_catalog_ek_test()['attendance.monthly_timesheet.iban']));
 function permission_catalog_ek_test(): array { return role_pdks_catalog(); }
 $satir = null;
@@ -109,7 +109,7 @@ $cagri = [];
 $GLOBALS['_pg_ddl_calistir'] = function (PDO $pdo, string $ad, string $d) use (&$cagri): void { $cagri[] = $d; $pdo->exec($d); };
 $r1 = pg_migrate($eski); $r2 = pg_migrate($eski);
 unset($GLOBALS['_pg_ddl_calistir']);
-ok('pg_migrate: yalnız TEK "ALTER TABLE … ADD COLUMN `iban` VARCHAR(34) NULL" (tablolar + cavus_id var); 2. çalıştırma hepsi "var"', $cagri === ['ALTER TABLE `puantaj_giris_kisiler` ADD COLUMN `iban` VARCHAR(34) NULL DEFAULT NULL'] && array_column($r2, 'durum') === ['var', 'var', 'var', 'var'] && in_array(['tablo' => 'puantaj_giris_kisiler.iban', 'durum' => 'olusturuldu', 'mesaj' => 'Kolon eklendi.'], $r1, true), json_encode([$cagri, $r1], JSON_UNESCAPED_UNICODE));
+ok('pg_migrate: TEK "ALTER TABLE … ADD COLUMN `iban` VARCHAR(34) NULL" (tablolar + cavus_id var; ardından v620 kimlik kolonları); 2. çalıştırma hepsi "var"', ($cagri[0] ?? '') === 'ALTER TABLE `puantaj_giris_kisiler` ADD COLUMN `iban` VARCHAR(34) NULL DEFAULT NULL' && count(array_filter($cagri, fn($d) => str_contains($d, '`iban`'))) === 1 && count($cagri) === 5 && array_column($r2, 'durum') === array_fill(0, 8, 'var') && in_array(['tablo' => 'puantaj_giris_kisiler.iban', 'durum' => 'olusturuldu', 'mesaj' => 'Kolon eklendi.'], $r1, true), json_encode([$cagri, $r1], JSON_UNESCAPED_UNICODE));
 ok('migrate sonrası mevcut kişi korunur, iban NULL; pg_iban_kolon_var true', pg_iban_kolon_var($eski) && $eski->query('SELECT ad, iban FROM puantaj_giris_kisiler WHERE id = 1')->fetch(PDO::FETCH_ASSOC) === ['ad' => 'Örnek Kişi A', 'iban' => null]);
 $mig = oku('migrate.php');
 ok('migrate.php kartı: iban kolonunu anlatır + "✓ IBAN kolonu var / ✗ IBAN kolonu eksik"; "gayri resmi" YOK', str_contains($mig, '<code>iban</code> (VARCHAR(34)') && str_contains($mig, '✓ IBAN kolonu var') && str_contains($mig, '✗ IBAN kolonu eksik') && !str_contains($mig, 'gayri resmi'));
@@ -142,11 +142,11 @@ $IG = pg_iban_goster($IBAN1);
 
 $p = sayfa_calistir('puantaj_cizelgesi.php', $K, $GB);
 ok('yönetici Kişiler: rc 0, uyarı yok', $p['rc'] === 0 && uyarisiz($p), $p['err'] . substr($p['out'], 0, 200));
-ok('başlık sırası: Ad Soyad · Görev · IBAN · Bağlı çavuş · Durum', (bool)preg_match('/<th scope="col">Ad Soyad<\/th>\s*<th scope="col">Görev<\/th>\s*<th scope="col">IBAN<\/th>\s*<th scope="col">Bağlı çavuş<\/th>\s*<th scope="col">Durum<\/th>/', $p['out']));
+ok('başlık sırası: Ad Soyad · [v620 kimlik] · Görev · IBAN · Bağlı çavuş · Durum', (bool)preg_match('/<th scope="col">Ad Soyad<\/th>\s*(?:<th scope="col">TC Kimlik No<\/th><th scope="col">Doğum Tarihi<\/th><th scope="col">Cinsiyet<\/th><th scope="col">Medeni Hal<\/th>\s*)?<th scope="col">Görev<\/th>\s*<th scope="col">IBAN<\/th>\s*<th scope="col">Bağlı çavuş<\/th>\s*<th scope="col">Durum<\/th>/', $p['out']));
 ok("satır A: td.pk-iban 4'lü gruplu IBAN, Görev ile Bağlı çavuş arasında; data-iban özniteliği", (bool)preg_match('/<td class="pk-gorev"[^>]*>Paketçi<\/td>\s*<td class="pk-iban" data-label="IBAN">' . preg_quote($IG, '/') . '<\/td>\s*<td class="pk-cavus"/', $p['out']) && str_contains($p['out'], 'data-iban="' . $IG . '"'));
 ok('satır B (IBAN yok): "—"', (bool)preg_match('/data-pk-satir="2".*?<td class="pk-iban" data-label="IBAN"><span class="pk-yok">—<\/span><\/td>/s', $p['out']));
 ok('kişi penceresi: #pgIban Görev ile Bağlı çavuş arasında (isteğe bağlı), maxlength 42', (bool)preg_match('/id="pgGorev"[^>]*>\s*<label for="pgIban">IBAN <span class="pg-opsiyonel">\(isteğe bağlı\)<\/span><\/label>\s*<input type="text" id="pgIban" class="pg-iban" maxlength="42"[^>]*>\s*<label for="pgCavus">/', $p['out']));
-ok('Excel\'den ekle: önizleme tablosunda IBAN sütunu (data-pk-iban-sut) + açıklamada "IBAN"', str_contains($p['out'], 'data-pk-iban-sut>IBAN</th>') && (bool)preg_match('/Sütunlar: <strong>Ad Soyad<\/strong> \(zorunlu\), <strong>Görev<\/strong>, <strong>IBAN<\/strong>/', $p['out']));
+ok('Excel\'den ekle: önizleme tablosunda IBAN sütunu (data-pk-iban-sut) + açıklamada "IBAN"', str_contains($p['out'], 'data-pk-iban-sut>IBAN</th>') && (bool)preg_match('/Sütunlar: <strong>Ad Soyad<\/strong> \(zorunlu\)[^<]*(?:<strong>[^<]*<\/strong>[^<]*)*?<strong>Görev<\/strong>, <strong>IBAN<\/strong>/', $p['out']));
 ok('Kişiler: "gayri resmi / göstermelik" yazısı YOK', !str_contains($p['out'], 'gayri') && !str_contains($p['out'], 'göstermelik') && !str_contains($p['out'], 'pg-bilgi'));
 
 $p = sayfa_calistir('puantaj_cizelgesi.php', ['ay' => $bu, 'sekme' => 'giris'], $GB);
@@ -250,7 +250,7 @@ ok("saf: iban_goster → başlıkta IBAN (Görev'den hemen sonra), satırda grup
 // ───────────────────────── 7. EXCEL'DEN EKLEME ─────────────────────────
 echo "\n=== 7. Excel'den kişi ekleme: IBAN sütunu ===\n";
 $bb = pge_baslik_bul([['Ad Soyad', 'Görev', 'IBAN', 'Çavuş'], ['x']]);
-ok("başlık: 'IBAN' sütunu bulunur (iban=2, cavus=3)", $bb === ['baslik' => true, 'ad' => 0, 'gorev' => 1, 'cavus' => 3, 'iban' => 2, 'bas' => 1], json_encode($bb));
+ok("başlık: 'IBAN' sütunu bulunur (iban=2, cavus=3)", $bb == ['baslik' => true, 'ad' => 0, 'gorev' => 1, 'cavus' => 3, 'iban' => 2, 'bas' => 1, 'id' => -1, 'tc' => -1, 'dogum_tarihi' => -1, 'cinsiyet' => -1, 'medeni_hal' => -1], json_encode($bb));
 ok("başlık: 'Iban No' / 'İBAN Numarası' de tanınır", pge_baslik_bul([['Ad', 'Iban No']])['iban'] === 1 && pge_baslik_bul([['Ad', 'İBAN Numarası']])['iban'] === 1);
 $ham = [['Ad Soyad', 'Görev', 'IBAN'], ['Örnek Kişi K', 'Paketçi', pg_iban_goster($IBAN1)], ['Örnek Kişi L', '', $bozuk], ['Örnek Kişi M', '', '']];
 $c = pge_satirlari_coz($ham, [], null, true);
@@ -263,7 +263,7 @@ $mem = new PDO('sqlite::memory:'); $mem->setAttribute(PDO::ATTR_ERRMODE, PDO::ER
 $mem->exec('CREATE TABLE puantaj_giris_kisiler (id INTEGER PRIMARY KEY AUTOINCREMENT, ad TEXT NOT NULL, gorev TEXT NULL, iban TEXT NULL, cavus_id INT NULL, depo TEXT NOT NULL DEFAULT \'\', aktif INT NOT NULL DEFAULT 1, sira INT NOT NULL DEFAULT 0, created_by INT NULL, created_at TEXT, updated_at TEXT)');
 $mem->exec('CREATE TABLE puantaj_giris_gunler (id INTEGER PRIMARY KEY, kisi_id INT, tarih TEXT, kod TEXT)');
 $e = pge_kisileri_ekle($mem, $c['satirlar'], 'Depo A', 1);
-ok('pge_kisileri_ekle: 3 kişi eklenir, IBAN yalnız geçerli satırda (iban sayacı 1)', $e === ['ok' => true, 'hata' => null, 'eklenen' => 3, 'iban' => 1] && $mem->query('SELECT ad, iban FROM puantaj_giris_kisiler ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR) === ['Örnek Kişi K' => $IBAN1, 'Örnek Kişi L' => null, 'Örnek Kişi M' => null], json_encode($e));
+ok('pge_kisileri_ekle: 3 kişi eklenir, IBAN yalnız geçerli satırda (iban sayacı 1)', $e === ['ok' => true, 'hata' => null, 'eklenen' => 3, 'guncellenen' => 0, 'iban' => 1, 'kimlik' => 0] && $mem->query('SELECT ad, iban FROM puantaj_giris_kisiler ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR) === ['Örnek Kişi K' => $IBAN1, 'Örnek Kişi L' => null, 'Örnek Kişi M' => null], json_encode($e));
 require_once $ROOT . '/config/xlsx_export.php';
 $ss = pge_sablon_uret(true, true);
 $ws = $ss->getSheetByName('Kişiler');
