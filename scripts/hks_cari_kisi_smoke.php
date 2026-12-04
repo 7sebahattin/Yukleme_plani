@@ -93,7 +93,7 @@ ok('6 uygun kart listelenir (F1, M1, M2, K1, K2, E1)', count($L['kisiler']) === 
 ok('uygunsuz = 3 (2222222222, kimliksiz, bozuk TC); pasif + personel sayılmaz/listelenmez', $L['uygunsuz'] === 3 && !isset($by[$PS]) && !isset($by[$P1]) && !isset($by[$Y1]) && !isset($by[$G1]) && !isset($by[$G2]), (string)$L['uygunsuz']);
 $f = $by[$F1] ?? [];
 ok('satır sözleşmesi: anahtarlar ve türler', array_keys($f) === ['id', 'kod', 'ad', 'tc', 'tip', 'tipAd', 'cep', 'dogum', 'sifatId', 'hizli'] && is_int($f['id']) && is_bool($f['hizli']) && $f['tipAd'] === 'MÜŞTERİ', json_encode($f, JSON_UNESCAPED_UNICODE));
-ok('VKN satırı: tc = VKN, cep = cari telefon rakamları, doğum BOŞ (havuzda olsa da), sıfat havuzdan', $f['tc'] === $V1 && $f['cep'] === '02425550101' && $f['dogum'] === '' && $f['sifatId'] === 7);
+ok('VKN satırı: tc = VKN, cep = cari telefon rakamları (sıfırsız, v625), doğum BOŞ (havuzda olsa da), sıfat havuzdan', $f['tc'] === $V1 && $f['cep'] === '2425550101' && $f['dogum'] === '' && $f['sifatId'] === 7);
 $m1 = $by[$M1]; $m2 = $by[$M2];
 ok('müstahsil: cari telefon + cari doğum havuzu ezer; sıfat havuzdan', $m1['cep'] === '5320000001' && $m1['dogum'] === '1970-05-06' && $m1['sifatId'] === 5 && $m1['tipAd'] === 'MÜSTAHSİL');
 ok('caride telefon/doğum yoksa havuzdan', $m2['cep'] === '5320000002' && $m2['dogum'] === '1980-01-02' && $m2['sifatId'] === 9);
@@ -151,7 +151,7 @@ $r = hks_cari_kisi_kaydet($pdo, ['tc' => $T5, 'ad' => '  Yeni   Müstahsil  Beş
 $k = $r['kisi'] ?? [];
 $kk = kart((int)($k['id'] ?? 0));
 ok('11 hane, tip verilmedi → müstahsil; tckn; telefon = cep; doğum caride; eksiksiz (hizli=0)', $r['kod'] === 200 && $kk['tip'] === 'mustahsil' && $kk['tckn'] === $T5 && $kk['vergi_no'] === null
-    && $kk['telefon'] === '05320000005' && $kk['dogum_tarihi'] === '1975-03-04' && (int)$kk['hizli'] === 0 && $kk['unvan'] === 'YENİ MÜSTAHSİL BEŞ' && ($r['uyari'] ?? null) === null, json_encode([$r, $kk], JSON_UNESCAPED_UNICODE));
+    && $kk['telefon'] === '5320000005' && $kk['dogum_tarihi'] === '1975-03-04' && (int)$kk['hizli'] === 0 && $kk['unvan'] === 'YENİ MÜSTAHSİL BEŞ' && ($r['uyari'] ?? null) === null, json_encode([$r, $kk], JSON_UNESCAPED_UNICODE));
 ok('dönen kisi = liste satırı biçimi (sıfat havuza yazıldı)', array_keys($k) === ['id', 'kod', 'ad', 'tc', 'tip', 'tipAd', 'cep', 'dogum', 'sifatId', 'hizli'] && $k['sifatId'] === 5 && $k['dogum'] === '1975-03-04' && $k['hizli'] === false);
 $hv = havuz($T5);
 ok('havuz: yeni satır sıfat 5, doğum YAZILMAZ (müstahsilde kaynak cari), kullanım 0', $hv && (int)$hv['sifat_id'] === 5 && $hv['dogum'] === null && (int)$hv['kullanim_sayisi'] === 0);

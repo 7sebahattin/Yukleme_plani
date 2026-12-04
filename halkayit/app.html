@@ -1226,7 +1226,7 @@
         </div>
         <div id="cepTelBlok" class="gizli">
           <label>Cep Telefonu<span id="cepTelNot" hidden></span></label>
-          <input id="oIkCep" inputmode="numeric" autocomplete="off" placeholder="05xxxxxxxxx">
+          <input id="oIkCep" inputmode="numeric" autocomplete="off" placeholder="5xxxxxxxxx">
         </div>
         <!-- Doğum Tarihi — GTB 12.03.2025 duyurusu: kayıtsız kişi bildirimlerinde
              TC ile birlikte ZORUNLU (KPS sorgulaması artık ikisini birden istiyor). -->
@@ -1733,7 +1733,7 @@
       <label for="kfSifat">Sıfat <span class="kisi-not">(opsiyonel — kişi seçilince otomatik gelir)</span></label>
       <select id="kfSifat"><option value="">— Seçilmedi —</option></select>
       <label for="kfCep">Cep Telefonu <span class="kisi-not">(opsiyonel)</span></label>
-      <input id="kfCep" inputmode="numeric" autocomplete="off" placeholder="05xxxxxxxxx">
+      <input id="kfCep" inputmode="numeric" autocomplete="off" placeholder="5xxxxxxxxx">
       <label for="kfDogum">Doğum Tarihi <span class="kisi-not">(opsiyonel — kayıtsız kişide HKS zorunlu tutar)</span></label>
       <input id="kfDogum" type="date">
       <div class="mesaj" id="kisiFormMesaj"></div>
@@ -1985,7 +1985,15 @@ const eHtml = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&
 // Cep telefonu — CANLI servise yalnız RAKAM gider. Kullanıcı "0532 123 45 67" ya da
 // "+90 532 ..." yazabilir; boşluk/tire/parantez temizlenir. (docx: karşı taraf GTB'de
 // kayıtlı değilse CepTel zorunludur.) Sunucu da aynı temizliği/denetimi uygular.
-const cepRakam   = (s) => String(s || '').replace(/\D+/g, '');
+// v625: HKS başında 0 olan cep numarasını KABUL ETMİYOR → rakam + 0'sız 10 hane.
+// Sunucudaki hks_cep_normalize()/hks_cep_gecerli() (hks_soap.php) ile AYNA — ikisini birlikte değiştir.
+const cepRakam   = (s) => {
+  let d = String(s || '').replace(/\D+/g, '');
+  if (d.length >= 13 && d.startsWith('00')) d = d.slice(2);
+  if (d.length === 12 && d.startsWith('90')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return d;
+};
 // TC/VKN yalnız RAKAMDIR. Kullanıcı "213 527 234 54" / "213.527.234.54" gibi
 // biçimlenmiş yazabilir veya kopyalayabilir; bu hâliyle HKS'e giderse KPS kişiyi
 // BULAMAZ ("Tc kimlik numarası Mernis sisteminde bulunamadı"). Üstelik kirli değer
@@ -2021,7 +2029,7 @@ function vknAlgoritmaGecerli(v) {
   }
   return ((10 - top % 10) % 10) === d[9];
 }
-const cepGecerli = (s) => { const d = cepRakam(s); return d.length >= 10 && d.length <= 13; };
+const cepGecerli = (s) => { const d = cepRakam(s); return d.length === 10 && d[0] !== '0'; };
 
 // Ürün adına göre ikon — bilinen meyve/sebzeler için özel, diğerleri için genel ikon.
 // Resmi Unicode karşılığı olmayanlar (nar, incir) için renkli daire kullanılır;
@@ -3519,7 +3527,7 @@ function ihracatUretSevkCakismasi() {
 // HKS (HataKodu 263): karşı taraf sıfatı "Üretici" iken üreticinin GSM numarası
 // KAYITLI kişide/firmada bile zorunlu. Cep yalnız bu durumda (kayıtlı) gösterilir
 // ve gönderilir; ad/doğum gönderilmez (sunucu kısmi kimliği reddeder).
-const URETICI_CEP_UYARI = 'Karşı taraf sıfatı "Üretici": HKS üreticinin cep telefonunu zorunlu istiyor (kişi kayıtlı olsa da). Cep telefonu girin — en az 10 rakam.';
+const URETICI_CEP_UYARI = 'Karşı taraf sıfatı "Üretici": HKS üreticinin cep telefonunu zorunlu istiyor (kişi kayıtlı olsa da). Cep telefonu girin — başında 0 olmadan 10 rakam (örn. 5001112233).';
 function ureticiCepGerekli() {
   if (!yurtIciMi() || !ikDogrulandi || !kayitliMi()) return false;
   const u = ureticiSifati();
@@ -4326,7 +4334,7 @@ async function kisiFormKaydet() {
     if (tc.length === 10 && !vknAlgoritmaGecerli(tc)) return hata('Bu Vergi No doğrulama algoritmasından geçmiyor — rakamları kontrol edin.');
   }
   if (ad.length < 2) return hata('Ad Soyad / Ünvan zorunlu (en az 2 karakter).');
-  if (cep && !cepGecerli(cep)) return hata('Cep telefonu 10–13 haneli olmalı.');
+  if (cep && !cepGecerli(cep)) return hata('Cep telefonu başında 0 olmadan 10 haneli olmalı (örn. 5001112233).');
   if (dogum && dogum > new Date().toISOString().slice(0, 10)) return hata('Doğum tarihi ileri bir tarih olamaz.');
   const btn = $('btnKisiFormKaydet');
   btn.disabled = true;
@@ -4834,7 +4842,7 @@ $('btnMalTaslak').onclick = async () => {
     }
     if (!$('oIkAd').value.trim())  { alert('Kayıtsız üretici için Ad / Soyad zorunludur.'); $('oIkAd').focus(); return; }
     if (!cepGecerli($('oIkCep').value)) {
-      alert('Kayıtsız üretici için Cep Telefonu zorunludur — en az 10 rakam (örn. 05001112233).');
+      alert('Kayıtsız üretici için Cep Telefonu zorunludur — başında 0 olmadan 10 rakam (örn. 5001112233).');
       $('oIkCep').focus(); return;
     }
     // GTB 12.03.2025: kayıtsız kişi bildiriminde TC + doğum tarihi zorunlu.
@@ -4852,7 +4860,7 @@ $('btnMalTaslak').onclick = async () => {
     if (!kayitliMi()) {
       if (!$('oIkAd').value.trim()) { alert('Kayıtsız satıcı için Ad / Ünvan zorunludur.'); $('oIkAd').focus(); return; }
       if (!cepGecerli($('oIkCep').value)) {
-        alert('Kayıtsız satıcı için Cep Telefonu zorunludur — en az 10 rakam (örn. 05001112233).');
+        alert('Kayıtsız satıcı için Cep Telefonu zorunludur — başında 0 olmadan 10 rakam (örn. 5001112233).');
         $('oIkCep').focus(); return;
       }
       if (!$('oIkDogum').value) {
@@ -5007,7 +5015,7 @@ function ortakTopla(fiyatId) {
     if (adresMod) {
       if (!$('oIkAd').value.trim())  { alert('Kayıtsız alıcı için Ad/Ünvan zorunludur.'); return null; }
       if (!cepGecerli($('oIkCep').value)) {
-        alert('Kayıtsız alıcı için Cep Telefonu zorunludur — en az 10 rakam (örn. 05001112233).');
+        alert('Kayıtsız alıcı için Cep Telefonu zorunludur — başında 0 olmadan 10 rakam (örn. 5001112233).');
         $('oIkCep').focus(); return null;
       }
       // GTB 12.03.2025: kayıtsız kişi bildiriminde TC + doğum tarihi zorunlu.

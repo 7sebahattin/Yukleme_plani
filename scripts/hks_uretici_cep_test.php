@@ -89,5 +89,25 @@ $pReval = strpos($api, '$__revalHata = hks_bildirim_dogrula(');
 ok('havuzdan tamamlama var ve yeniden doğrulamadan ÖNCE', $pDoldur !== false && $pReval !== false && $pDoldur < $pReval);
 ok('tamamlama hks_kisi_tc_ile ile (TC eşleşmesi)', str_contains(substr($api, (int)$pDoldur, 500), 'hks_kisi_tc_ile($db'));
 
+echo "\n── v625: cep HKS'e başında 0 OLMADAN 10 hane gider (HKS 0'lı numarayı reddediyor) ──\n";
+foreach ([
+  '0532 123 45 67'     => '5321234567',
+  '05321234567'        => '5321234567',
+  '+90 532 123 45 67'  => '5321234567',
+  '905321234567'       => '5321234567',
+  '0090 532 123 45 67' => '5321234567',
+  '(532) 123-45-67'    => '5321234567',
+  '5321234567'         => '5321234567',
+] as $girdi => $beklenen) {
+  ok("normalize: $girdi → $beklenen", hks_cep_normalize($girdi) === $beklenen, hks_cep_normalize($girdi));
+  ok("geçerli: $girdi", hks_cep_gecerli($girdi));
+}
+foreach (['', '-', '532123456', '053212345678', '0000000000', '1234567890123'] as $kotu) {
+  ok("geçersiz: '$kotu'", !hks_cep_gecerli($kotu));
+}
+ok('hks_cep_rakam = hks_cep_normalize (taslak doğrulaması aynı kuralı kullanır)', hks_cep_rakam('0532 123 45 67') === '5321234567');
+$soap = (string)file_get_contents("$KOK/halkayit/hks_soap.php");
+ok('hks_bildirim_xml CepTel\'i hks_cep_normalize ile yazar', str_contains($soap, "\$cep = hks_cep_normalize(\$ortak['ikinciCep'] ?? '');"));
+
 echo $fail === 0 ? "\n>>> TÜM TESTLER GEÇTİ\n" : "\n>>> $fail TEST BAŞARISIZ\n";
 exit($fail === 0 ? 0 : 1);
