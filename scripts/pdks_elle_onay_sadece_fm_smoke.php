@@ -86,7 +86,7 @@ ok('B9) toplam = 3×1500 + 2×900 + (200+200+600) FM', abs($toplam - (4500 + 180
 
 echo "\n=== C. ‘DAHA ÖNCE EKLEME’ KORUMASI + TARİH + SERVİS ===\n";
 $c0 = pdks_faz8j_toplu_onizle(hz(['tam' => [$kadin => 1]]) + ['foreman_id' => $cA, 'work_date' => $tarih, 'depo' => 'Depo A', 'reason' => 'Test', 'note' => '', 'coklu_grup' => true], 1, db());
-ok('C1) önizleme: onceki_ekleme adet 8 + tip dağılımı + son zaman', ($c0['onceki_ekleme']['adet'] ?? 0) === 8 && ($c0['onceki_ekleme']['tipler']['Kadın'] ?? 0) >= 1 && !empty($c0['onceki_ekleme']['son']), j($c0['onceki_ekleme'] ?? null));
+ok('C1) önizleme: onceki_ekleme adet 8 + tip dağılımı + son zaman', ($c0['onceki_ekleme']['adet'] ?? 0) === 8 && ($c0['onceki_ekleme']['tipler']['KADIN'] ?? 0) >= 1 && !empty($c0['onceki_ekleme']['son']), j($c0['onceki_ekleme'] ?? null));
 $c1 = toplu(hz(['tam' => [$kadin => 1]]) + ['tekrar_kontrol' => true]);
 ok('C2) onay YOK → sunucu REDDEDER, hiçbir şey yazılmadı', empty($c1['ok']) && str_contains(implode(' ', $c1['hatalar'] ?? []), 'Yine de ekle') && (int)db()->query("SELECT COUNT(*) FROM daily_worker_work_periods WHERE session_id = $sidB")->fetchColumn() === 8);
 $c2 = toplu(hz(['tam' => [$kadin => 1]]) + ['tekrar_kontrol' => true, 'onceki_onay' => true, 'servis' => ['buyuk' => 2, 'kucuk' => 1]]);
@@ -141,7 +141,7 @@ echo "\n=== E. ÇAVUŞ LİSTESİ: FM + SERVİS TOPLAMI ===\n";
 $ft = pdks_faz8b_oturum_fm_servis_toplu([$sidB, 900], db());
 ok('E1) oturum başına FM onaylı (5 sa = 1+1+3 + Tam FM 0), sadece_fm 3, servis 2/1', $ft[$sidB]['fm_onayli'] === 5 && $ft[$sidB]['sadece_fm'] === 3 && $ft[$sidB]['servis_buyuk'] === 2 && $ft[$sidB]['servis_kucuk'] === 1, j($ft[$sidB] ?? null));
 ok('E2) ikinci oturum (900): FM 1 sa, servis 0', ($ft[900]['fm_onayli'] ?? -1) === 1 && ($ft[900]['servis_buyuk'] ?? -1) === 0, j($ft[900] ?? null));
-ok('E3) Mesai Özeti: Sadece FM tip sayacı (tanim satır biçimi DEĞİŞMEDİ)', (pdks_faz8b_gun_mesai_ozeti([$sidB], db())['sadece_fm']['Kadın'] ?? 0) === 2 && !array_key_exists('sadece_fm', pdks_faz8b_gun_mesai_ozeti([$sidB], db())['tanim']['Kadın']));
+ok('E3) Mesai Özeti: Sadece FM tip sayacı (tanim satır biçimi DEĞİŞMEDİ)', (pdks_faz8b_gun_mesai_ozeti([$sidB], db())['sadece_fm']['KADIN'] ?? 0) === 2 && !array_key_exists('sadece_fm', pdks_faz8b_gun_mesai_ozeti([$sidB], db())['tanim']['KADIN']));
 
 echo "\n=== F. GÜN ◀ ▶ + STATİK ===\n";
 $ge = pdks_gun_gezin('geri', '2026-11-23', ['cavus' => 5, 'durum' => ''], 'x.php');

@@ -27,8 +27,8 @@ require_once __DIR__ . '/siparis_invoice.php';   // yeniden kullanım: hks_kv ok
 const FRGI_AYAR_KV = 'frugro_invoice_ayar';
 const FRGI_GIRDI_KV_ON = 'frugro_invoice_';
 const FRGI_CARI_BAG_KV = 'frugro_cari_eslesme';
-const FRGI_MENSE_NOTU = 'Unless specified otherwise, these goods are of Türkiye preferential origin';
-const FRGI_ALICI_ADRES = 'Tingdene House, 21-24 Bradfield Rd, NN8 4HB - Wellingborough, Northamptonshire / ENGLAND';
+const FRGI_MENSE_NOTU = 'UNLESS SPECIFIED OTHERWISE, THESE GOODS ARE OF TÜRKİYE PREFERENTIAL ORIGIN';
+const FRGI_ALICI_ADRES = 'TINGDENE HOUSE, 21-24 BRADFIELD RD, NN8 4HB - WELLINGBOROUGH, NORTHAMPTONSHIRE / ENGLAND';
 const FRGI_INCOTERMLER = ['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP', 'DAT'];
 const FRGI_YER_TUTUCU = '______';
 

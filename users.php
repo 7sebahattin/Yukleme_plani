@@ -133,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'create_user') {
         $uname      = trim($_POST['username']     ?? '');
         $email      = trim($_POST['email']        ?? '');
-        $dname      = trim($_POST['display_name'] ?? '');
+        $dname      = tr_buyuk((string)($_POST['display_name'] ?? ''));
         $pass1      = $_POST['password']  ?? '';
         $pass2      = $_POST['password2'] ?? '';
         $roles_post = array_map('intval', (array)($_POST['roles'] ?? []));
@@ -193,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $uid        = (int)($_POST['id']           ?? 0);
         $uname      = trim($_POST['username']      ?? '');
         $email      = trim($_POST['email']         ?? '');
-        $dname      = trim($_POST['display_name']  ?? '');
+        $dname      = tr_buyuk((string)($_POST['display_name']  ?? ''));
         $roles_post = array_map('intval', (array)($_POST['roles'] ?? []));
         // Kendi hesabında is_active checkbox disabled olduğu için POST'ta gelmez;
         // sunucu tarafında 1 olarak zorla — self-lock zaten ayrıca korunuyor.
@@ -689,7 +689,7 @@ render_header('Kullanıcı Yönetimi');
         <div class="usr-form-grid">
             <div>
                 <label class="form-label" for="c_username">Kullanıcı Adı *</label>
-                <input class="form-control" type="text" id="c_username" name="username"
+                <input class="form-control" type="text" id="c_username" name="username" data-buyuk-harf="hayir"
                     required minlength="3" maxlength="60"
                     pattern="[a-zA-Z0-9_.@\-]+" placeholder="ornek_kadi" autocomplete="off"
                     value="<?= $action === 'create_user' ? h(trim($_POST['username'] ?? '')) : '' ?>">
@@ -785,7 +785,7 @@ render_header('Kullanıcı Yönetimi');
         <div class="usr-form-grid">
             <div>
                 <label class="form-label" for="e_username">Kullanıcı Adı *</label>
-                <input class="form-control" type="text" id="e_username" name="username"
+                <input class="form-control" type="text" id="e_username" name="username" data-buyuk-harf="hayir"
                     required minlength="3" maxlength="60"
                     pattern="[a-zA-Z0-9_.@\-]+" autocomplete="off">
             </div>

@@ -65,7 +65,7 @@ function fatura_t_istek(string $tur, array $satirlar, array $ek = []): array
 /** Bir tanımın id'si (tür + ad). */
 function fatura_t_tanim(PDO $db, string $tur, string $ad): int
 {
-    foreach (fatura_tanim_listesi($db, $tur) as $t) if ($t['ad'] === $ad) return (int)$t['id'];
+    foreach (fatura_tanim_listesi($db, $tur) as $t) if ($t['ad'] === tr_buyuk($ad)) return (int)$t['id'];
     return 0;
 }
 

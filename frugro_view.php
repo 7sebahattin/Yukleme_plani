@@ -483,7 +483,7 @@ render_flash();
             <?php endforeach; endforeach; ?>
             <div class="sip-mail-konu"><span class="sip-soluk">Konu:</span> <?= h($mailTaslak['konu']) ?> <button type="button" class="btn btn-sm" data-sip-kopyala="<?= h($mailTaslak['konu']) ?>">Kopyala</button></div>
             <label class="sip-mail-metin">Mail metni <span class="sip-soluk">(düzenleyebilirsiniz)</span>
-              <textarea rows="6" maxlength="<?= (int)SIPARIS_MAIL_GOVDE_MAX ?>" data-sip-govde data-sip-govde-ilk="<?= h($mailTaslak['govde']) ?>" spellcheck="false"><?= h($mailTaslak['govde']) ?></textarea>
+              <textarea rows="6" maxlength="<?= (int)SIPARIS_MAIL_GOVDE_MAX ?>" data-sip-govde data-buyuk-harf="hayir" data-sip-govde-ilk="<?= h($mailTaslak['govde']) ?>" spellcheck="false"><?= h($mailTaslak['govde']) ?></textarea>
             </label>
             <div class="sip-mail-eylem">
               <a class="btn btn-sm btn-primary" href="frugro_eml.php?id=<?= $id ?>&amp;tur=pkl" data-sip-eml data-sip-govde-eml>📎 Ekli mail taslağını indir</a>
@@ -521,7 +521,7 @@ render_flash();
             <?php endforeach; endforeach; ?>
             <div class="sip-mail-konu"><span class="sip-soluk">Konu:</span> <?= h($evrakTaslak['konu']) ?></div>
             <label class="sip-mail-metin">Mail metni <span class="sip-soluk">(düzenleyebilirsiniz)</span>
-              <textarea rows="6" maxlength="<?= (int)SIPARIS_MAIL_GOVDE_MAX ?>" data-sip-govde data-sip-govde-ilk="<?= h($evrakTaslak['govde']) ?>" spellcheck="false"><?= h($evrakTaslak['govde']) ?></textarea>
+              <textarea rows="6" maxlength="<?= (int)SIPARIS_MAIL_GOVDE_MAX ?>" data-sip-govde data-buyuk-harf="hayir" data-sip-govde-ilk="<?= h($evrakTaslak['govde']) ?>" spellcheck="false"><?= h($evrakTaslak['govde']) ?></textarea>
             </label>
             <div class="sip-mail-eylem">
               <a class="btn btn-sm btn-primary" href="frugro_eml.php?id=<?= $id ?>&amp;tur=evrak" data-sip-evrak-eml data-sip-govde-eml>📧 Outlook taslağını indir</a>

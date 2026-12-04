@@ -376,7 +376,7 @@ render_flash();
         <div class="wa-hizli-kutu">
             <label class="form-label" for="waKurulumKod">Hızlı Kurulum Kodu (PC betiğinin panoya kopyaladığı kodu buraya yapıştırın)</label>
             <div class="wa-eylem" style="margin-top:4px;">
-                <input type="text" id="waKurulumKod" placeholder="WA-KURULUM:eyJldm9sdXRpb25fdXJsIjoi…" autocomplete="off" style="flex:1;min-width:220px;">
+                <input type="text" id="waKurulumKod" data-buyuk-harf="hayir" placeholder="WA-KURULUM:eyJldm9sdXRpb25fdXJsIjoi…" autocomplete="off" style="flex:1;min-width:220px;">
                 <button type="button" class="btn btn-ghost" id="waKurulumUygula">Alanları doldur</button>
             </div>
             <p class="wa-ikincil" id="waKurulumNot"></p>
@@ -392,7 +392,7 @@ render_flash();
                 </div>
                 <div>
                     <label class="form-label" for="waInstance">Oturum (Instance) Adı</label>
-                    <input type="text" name="instance_adi" id="waInstance" value="<?= h($ayar['instance_adi']) ?>" placeholder="yukleme_plani_bot" maxlength="80">
+                    <input type="text" name="instance_adi" id="waInstance" data-buyuk-harf="hayir" value="<?= h($ayar['instance_adi']) ?>" placeholder="yukleme_plani_bot" maxlength="80">
                     <p class="wa-ikincil">Boş bırakılırsa <code>yukleme_plani_bot</code> kullanılır.</p>
                 </div>
                 <div>

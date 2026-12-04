@@ -17,6 +17,7 @@
 //   - Yalnız pozisyonel (?) parametreler kullanılır (SQLite + MySQL uyumlu)
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) {
     http_response_code(404);
@@ -145,17 +146,17 @@ function muh_tdhp_tohum(): array
     return [
         // 1 - DÖNEN VARLIKLAR
         ['100', 'KASA', null, 1, 'aktif', 'B', 1],
-        ['100.01', 'TL Kasa', '100', 1, 'aktif', 'B', 1],
-        ['100.02', 'Döviz Kasası', '100', 1, 'aktif', 'B', 1],
+        ['100.01', 'TL KASA', '100', 1, 'aktif', 'B', 1],
+        ['100.02', 'DÖVİZ KASASI', '100', 1, 'aktif', 'B', 1],
         ['101', 'ALINAN ÇEKLER', null, 1, 'aktif', 'B', 1],
         ['102', 'BANKALAR', null, 1, 'aktif', 'B', 1],
-        ['102.01', 'TL Banka Hesapları', '102', 1, 'aktif', 'B', 1],
-        ['102.02', 'Döviz Banka Hesapları', '102', 1, 'aktif', 'B', 1],
+        ['102.01', 'TL BANKA HESAPLARI', '102', 1, 'aktif', 'B', 1],
+        ['102.02', 'DÖVİZ BANKA HESAPLARI', '102', 1, 'aktif', 'B', 1],
         ['103', 'VERİLEN ÇEKLER VE ÖDEME EMİRLERİ (-)', null, 1, 'aktif', 'A', 1],
         ['108', 'DİĞER HAZIR DEĞERLER (POS / K.KARTI)', null, 1, 'aktif', 'B', 1],
         ['120', 'ALICILAR', null, 1, 'aktif', 'B', 1],
-        ['120.01', 'Yurtiçi Alıcılar', '120', 1, 'aktif', 'B', 1],
-        ['120.02', 'Yurtdışı Alıcılar (İhracat)', '120', 1, 'aktif', 'B', 1],
+        ['120.01', 'YURTİÇİ ALICILAR', '120', 1, 'aktif', 'B', 1],
+        ['120.02', 'YURTDIŞI ALICILAR (İHRACAT)', '120', 1, 'aktif', 'B', 1],
         ['121', 'ALACAK SENETLERİ', null, 1, 'aktif', 'B', 1],
         ['126', 'VERİLEN DEPOZİTO VE TEMİNATLAR', null, 1, 'aktif', 'B', 1],
         ['131', 'ORTAKLARDAN ALACAKLAR', null, 1, 'aktif', 'B', 1],
@@ -168,9 +169,9 @@ function muh_tdhp_tohum(): array
         ['180', 'GELECEK AYLARA AİT GİDERLER', null, 1, 'aktif', 'B', 1],
         ['190', 'DEVREDEN KDV', null, 1, 'aktif', 'B', 1],
         ['191', 'İNDİRİLECEK KDV', null, 1, 'aktif', 'B', 1],
-        ['191.01', 'İndirilecek KDV %1', '191', 1, 'aktif', 'B', 1],
-        ['191.10', 'İndirilecek KDV %10', '191', 1, 'aktif', 'B', 1],
-        ['191.20', 'İndirilecek KDV %20', '191', 1, 'aktif', 'B', 1],
+        ['191.01', 'İNDİRİLECEK KDV %1', '191', 1, 'aktif', 'B', 1],
+        ['191.10', 'İNDİRİLECEK KDV %10', '191', 1, 'aktif', 'B', 1],
+        ['191.20', 'İNDİRİLECEK KDV %20', '191', 1, 'aktif', 'B', 1],
         ['192', 'DİĞER KDV (İHRACAT İADE)', null, 1, 'aktif', 'B', 1],
         ['193', 'PEŞİN ÖDENEN VERGİLER VE FONLAR', null, 1, 'aktif', 'B', 1],
         ['195', 'İŞ AVANSLARI', null, 1, 'aktif', 'B', 1],
@@ -189,21 +190,21 @@ function muh_tdhp_tohum(): array
         ['300', 'BANKA KREDİLERİ', null, 3, 'pasif', 'A', 1],
         ['309', 'DİĞER MALİ BORÇLAR (KREDİ KARTLARI)', null, 3, 'pasif', 'A', 1],
         ['320', 'SATICILAR', null, 3, 'pasif', 'A', 1],
-        ['320.01', 'Yurtiçi Satıcılar / Müstahsiller', '320', 3, 'pasif', 'A', 1],
-        ['320.02', 'Nakliye & Lojistik Tedarikçileri', '320', 3, 'pasif', 'A', 1],
+        ['320.01', 'YURTİÇİ SATICILAR / MÜSTAHSİLLER', '320', 3, 'pasif', 'A', 1],
+        ['320.02', 'NAKLİYE & LOJİSTİK TEDARİKÇİLERİ', '320', 3, 'pasif', 'A', 1],
         ['321', 'BORÇ SENETLERİ', null, 3, 'pasif', 'A', 1],
         ['326', 'ALINAN DEPOZİTO VE TEMİNATLAR', null, 3, 'pasif', 'A', 1],
         ['331', 'ORTAKLARA BORÇLAR', null, 3, 'pasif', 'A', 1],
         ['335', 'PERSONELE BORÇLAR', null, 3, 'pasif', 'A', 1],
         ['340', 'ALINAN SİPARİŞ AVANSLARI', null, 3, 'pasif', 'A', 1],
         ['360', 'ÖDENECEK VERGİ VE FONLAR', null, 3, 'pasif', 'A', 1],
-        ['360.01', 'Ödenecek KDV', '360', 3, 'pasif', 'A', 1],
-        ['360.02', 'Ödenecek Muhtasar / Stopaj', '360', 3, 'pasif', 'A', 1],
+        ['360.01', 'ÖDENECEK KDV', '360', 3, 'pasif', 'A', 1],
+        ['360.02', 'ÖDENECEK MUHTASAR / STOPAJ', '360', 3, 'pasif', 'A', 1],
         ['361', 'ÖDENECEK SOSYAL GÜVENLİK KESİNTİLERİ', null, 3, 'pasif', 'A', 1],
         ['391', 'HESAPLANAN KDV', null, 3, 'pasif', 'A', 1],
-        ['391.01', 'Hesaplanan KDV %1', '391', 3, 'pasif', 'A', 1],
-        ['391.10', 'Hesaplanan KDV %10', '391', 3, 'pasif', 'A', 1],
-        ['391.20', 'Hesaplanan KDV %20', '391', 3, 'pasif', 'A', 1],
+        ['391.01', 'HESAPLANAN KDV %1', '391', 3, 'pasif', 'A', 1],
+        ['391.10', 'HESAPLANAN KDV %10', '391', 3, 'pasif', 'A', 1],
+        ['391.20', 'HESAPLANAN KDV %20', '391', 3, 'pasif', 'A', 1],
 
         // 4 - UZUN VADELİ YABANCI KAYNAKLAR
         ['400', 'UZUN VADELİ BANKA KREDİLERİ', null, 4, 'pasif', 'A', 1],
@@ -378,8 +379,8 @@ function muhasebe_migrate(PDO $pdo): array
     // İçinde bulunulan mali yıl açık dönem olarak tohumlanır
     $yil = (int)date('Y');
     $donSql = $sqlite
-        ? "INSERT OR IGNORE INTO `muh_mali_donemler` (yil, baslangic, bitis, durum, notlar) VALUES (?, ?, ?, 'acik', 'Otomatik başlangıç dönemi')"
-        : "INSERT IGNORE INTO `muh_mali_donemler` (yil, baslangic, bitis, durum, notlar) VALUES (?, ?, ?, 'acik', 'Otomatik başlangıç dönemi')";
+        ? "INSERT OR IGNORE INTO `muh_mali_donemler` (yil, baslangic, bitis, durum, notlar) VALUES (?, ?, ?, 'acik', 'OTOMATİK BAŞLANGIÇ DÖNEMİ')"
+        : "INSERT IGNORE INTO `muh_mali_donemler` (yil, baslangic, bitis, durum, notlar) VALUES (?, ?, ?, 'acik', 'OTOMATİK BAŞLANGIÇ DÖNEMİ')";
     $stDon = $pdo->prepare($donSql);
     $stDon->execute([$yil, $yil . '-01-01', $yil . '-12-31']);
 
@@ -469,7 +470,7 @@ function muh_hesap_kaydet(PDO $pdo, array $g, int $uid): array
 {
     $id  = max(0, (int)($g['id'] ?? 0));
     $kod = trim((string)($g['kod'] ?? ''));
-    $ad  = mb_substr(trim((string)($g['ad'] ?? '')), 0, 180, 'UTF-8');
+    $ad  = mb_substr(tr_buyuk((string)($g['ad'] ?? '')), 0, 180, 'UTF-8');
     $ust = trim((string)($g['ust_kod'] ?? ''));
     $pb  = strtoupper(trim((string)($g['para_birimi'] ?? 'TRY')));
     if (!preg_match('/^[A-Z]{3}$/', $pb)) $pb = 'TRY';
@@ -609,7 +610,7 @@ function muh_fis_kaydet(PDO $pdo, array $g, int $uid, bool $kapanisIzni = false)
 {
     $tarih    = trim((string)($g['tarih'] ?? date('Y-m-d')));
     $tur      = trim((string)($g['tur'] ?? 'mahsup'));
-    $aciklama = mb_substr(trim((string)($g['aciklama'] ?? '')), 0, 500, 'UTF-8');
+    $aciklama = mb_substr(tr_buyuk((string)($g['aciklama'] ?? ''), true), 0, 500, 'UTF-8');
     $depo     = trim((string)($g['depo'] ?? (function_exists('active_depot') ? (active_depot() ?? '') : '')));
     $kayMod   = isset($g['kaynak_modul']) && trim((string)$g['kaynak_modul']) !== '' ? mb_substr(trim((string)$g['kaynak_modul']), 0, 40, 'UTF-8') : null;
     $kayId    = isset($g['kaynak_id']) && (int)$g['kaynak_id'] > 0 ? (int)$g['kaynak_id'] : null;
@@ -742,7 +743,7 @@ function muh_fis_kaydet(PDO $pdo, array $g, int $uid, bool $kapanisIzni = false)
  */
 function muh_fis_ters_iptal(PDO $pdo, int $fisId, string $neden, int $uid): array
 {
-    $neden = mb_substr(trim($neden), 0, 500, 'UTF-8');
+    $neden = mb_substr(tr_buyuk($neden), 0, 500, 'UTF-8');
     if ($neden === '') return ['ok' => false, 'hata' => 'İptal nedeni zorunludur.', 'kod' => 422];
 
     return db_tx($pdo, static function (PDO $p) use ($fisId, $neden, $uid): array {

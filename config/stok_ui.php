@@ -438,7 +438,7 @@ function stok_modal_kart(array $o): string
               <input type="text" name="ad" maxlength="200" required autocomplete="off" data-ilk-odak></label>
             <?php if ($ihracat): ?>
             <label class="pm-label" data-st-ing-alan><span>İngilizce ad</span>
-              <input type="text" name="ingilizce_ad" maxlength="200" autocomplete="off" placeholder="Örn. Pomegranate Hicaz">
+              <input type="text" name="ingilizce_ad" data-buyuk-harf="ascii" maxlength="200" autocomplete="off" placeholder="ÖRN. POMEGRANATE HICAZ">
               <span class="st-ipucu">Ürün ve malzeme kartları için (isteğe bağlı)</span></label>
             <?php endif; ?>
             <label class="pm-label"><span>Stok kodu</span><input type="text" name="kod" maxlength="30" value="<?= h($o['kod_oneri']) ?>" data-oneri="<?= h($o['kod_oneri']) ?>" autocomplete="off" style="text-transform:uppercase">

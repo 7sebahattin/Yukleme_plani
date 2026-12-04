@@ -783,7 +783,7 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
               <?php endforeach; endforeach; ?>
               <div class="sip-mail-konu"><span class="sip-soluk">Konu:</span> <?= h($mailTaslak['konu']) ?></div>
               <label class="sip-mail-metin">Mail metni <span class="sip-soluk">(düzenleyebilirsiniz)</span>
-                <textarea rows="6" maxlength="<?= (int)SIPARIS_MAIL_GOVDE_MAX ?>" data-sip-govde data-sip-govde-ilk="<?= h($mailTaslak['govde']) ?>" spellcheck="false"><?= h($mailTaslak['govde']) ?></textarea>
+                <textarea rows="6" maxlength="<?= (int)SIPARIS_MAIL_GOVDE_MAX ?>" data-sip-govde data-buyuk-harf="hayir" data-sip-govde-ilk="<?= h($mailTaslak['govde']) ?>" spellcheck="false"><?= h($mailTaslak['govde']) ?></textarea>
               </label>
               <div class="sip-mail-eylem">
                 <?php if ($icTaslak && $mailPklBelge > 0): ?><a class="btn btn-sm btn-primary" href="siparis_dosya.php?id=<?= $mailPklBelge ?>&amp;eml=1&amp;sid=<?= $id ?>" data-sip-eml data-sip-govde-eml>📎 Ekli mail taslağını indir</a><?php endif; ?>
@@ -825,7 +825,7 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
               <?php if ($evrakAyarBos): ?><p class="sip-soluk sip-mail-ipucu">Customs adresi tanımlı değil — <?php if ((can_siparis('delete') && role_ogl_can((string)$sev['durum'], 'delete'))): ?><a href="siparis_ayarlar.php#evrak-mail">Sipariş ayarları › Evrak takımı mail alıcıları</a><?php else: ?>Sipariş ayarları › Evrak takımı mail alıcıları<?php endif; ?></p><?php endif; ?>
               <div class="sip-mail-konu"><span class="sip-soluk">Konu:</span> <?= h($evrakTaslak['konu']) ?></div>
               <label class="sip-mail-metin">Mail metni <span class="sip-soluk">(düzenleyebilirsiniz)</span>
-                <textarea rows="6" maxlength="<?= (int)SIPARIS_MAIL_GOVDE_MAX ?>" data-sip-govde data-sip-govde-ilk="<?= h($evrakTaslak['govde']) ?>" spellcheck="false"><?= h($evrakTaslak['govde']) ?></textarea>
+                <textarea rows="6" maxlength="<?= (int)SIPARIS_MAIL_GOVDE_MAX ?>" data-sip-govde data-buyuk-harf="hayir" data-sip-govde-ilk="<?= h($evrakTaslak['govde']) ?>" spellcheck="false"><?= h($evrakTaslak['govde']) ?></textarea>
               </label>
               <div class="sip-mail-eylem">
                 <?php if ($icTaslak): ?><a class="btn btn-sm btn-primary" href="siparis_eml.php?sid=<?= $id ?>" data-sip-evrak-eml data-sip-govde-eml>📧 Outlook taslağını indir</a><?php endif; ?>

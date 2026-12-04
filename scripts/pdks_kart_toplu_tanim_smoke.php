@@ -180,7 +180,7 @@ tanimYaz('K003', $cavus['B'], $erkek);
 $K = kartSayisi(); $T = tanimSayisi(); $A = say("SELECT COUNT(*) FROM audit_log");
 $r = toplu([usb('200000010'), usb(uid(3)), usb(uid(4))], $cavus['A'], $kadin);
 $T += 0;
-ok('başka çavuşa tanımlı kart → hatali_satir (baska_cavus), satır bazlı hata', ($r['kod'] ?? '') === 'hatali_satir' && ($r['satirlar'][1]['sinif'] ?? '') === 'baska_cavus' && str_contains((string)$r['satirlar'][1]['hata'], 'Çavuş B / Erkek\'e') && str_contains((string)$r['satirlar'][1]['hata'], 'Tanımı Kaldır'), j($r));
+ok('başka çavuşa tanımlı kart → hatali_satir (baska_cavus), satır bazlı hata', ($r['kod'] ?? '') === 'hatali_satir' && ($r['satirlar'][1]['sinif'] ?? '') === 'baska_cavus' && str_contains((string)$r['satirlar'][1]['hata'], 'ÇAVUŞ B / ERKEK\'e') && str_contains((string)$r['satirlar'][1]['hata'], 'Tanımı Kaldır'), j($r));
 ok('diğer satırlar sınıflanmış: yeni + tanimlanacak', ($r['satirlar'][0]['sinif'] ?? '') === 'yeni' && ($r['satirlar'][2]['sinif'] ?? '') === 'tanimlanacak');
 ok('HİÇBİR kart/tanım/audit yazılmadı; K003 hâlâ Çavuş B', kartSayisi() === $K && tanimSayisi() === $T + 0 && say("SELECT COUNT(*) FROM audit_log") === $A && (int)aktifTanim('K003')['foreman_id'] === $cavus['B'] && aktifTanim('K004') === null);
 

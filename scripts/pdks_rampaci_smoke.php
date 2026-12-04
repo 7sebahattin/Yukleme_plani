@@ -108,13 +108,13 @@ $rampaci = (int)db()->query("SELECT id FROM worker_types WHERE code='RAMPACI'")-
 $kadin = (int)db()->query("SELECT id FROM worker_types WHERE code='KADIN'")->fetchColumn();
 $erkek = (int)db()->query("SELECT id FROM worker_types WHERE code='ERKEK'")->fetchColumn();
 $karisik = (int)db()->query("SELECT id FROM worker_types WHERE code='KARISIK'")->fetchColumn();
-ok('migrate RAMPACI/Rampacı satırını tohumlar', $rampaci > 0 && db()->query("SELECT name FROM worker_types WHERE id=$rampaci")->fetchColumn() === 'Rampacı');
+ok('migrate RAMPACI/Rampacı satırını tohumlar', $rampaci > 0 && db()->query("SELECT name FROM worker_types WHERE id=$rampaci")->fetchColumn() === 'RAMPACI');
 ok('mevcut KADIN/ERKEK sort_order DEĞİŞMEDİ (1, 2); RAMPACI 4', say("SELECT sort_order FROM worker_types WHERE id=$kadin") === 1 && say("SELECT sort_order FROM worker_types WHERE id=$erkek") === 2 && say("SELECT sort_order FROM worker_types WHERE id=$rampaci") === 4);
 pdks_gunluk_migrate(db());
 ok('seed idempotent', say("SELECT COUNT(*) FROM worker_types WHERE code='RAMPACI'") === 1);
 db()->exec("DELETE FROM worker_types WHERE code='RAMPACI'");
 $g = pdks_gunluk_rampaci_tip_garanti(db());
-ok('tembel garanti: yoksa oluşturur', $g !== null && $g['code'] === 'RAMPACI' && $g['name'] === 'Rampacı', j($g));
+ok('tembel garanti: yoksa oluşturur', $g !== null && $g['code'] === 'RAMPACI' && $g['name'] === 'RAMPACI', j($g));
 $g2 = pdks_gunluk_rampaci_tip_garanti(db());
 ok('tembel garanti idempotent (aynı id, tek satır)', (int)$g2['id'] === (int)$g['id'] && say("SELECT COUNT(*) FROM worker_types WHERE code='RAMPACI'") === 1);
 $rampaci = (int)$g['id'];
@@ -133,7 +133,7 @@ ok('renkler kadin/erkek/rampaci/seritci/karisik', array_column($kayit, 'renk') =
 ok('ad → kod: Rampacı / RAMPACI / rampaci → RAMPACI; Karışık → KARISIK; bilinmeyen null',
     pdks_gunluk_tip_kod_adindan('Rampacı') === 'RAMPACI' && pdks_gunluk_tip_kod_adindan('RAMPACI') === 'RAMPACI' && pdks_gunluk_tip_kod_adindan('rampaci') === 'RAMPACI'
     && pdks_gunluk_tip_kod_adindan('Karışık') === 'KARISIK' && pdks_gunluk_tip_kod_adindan('Kadın') === 'KADIN' && pdks_gunluk_tip_kod_adindan('Forklift') === null);
-ok('rapor sistem sütunları = Kadın, Erkek, Rampacı, Şeritçi', array_column(pdks_gunluk_tip_sistem_sutunlari(), 'kisa') === ['Kadın', 'Erkek', 'Rampacı', 'Şeritçi']);
+ok('rapor sistem sütunları = Kadın, Erkek, Rampacı, Şeritçi', array_column(pdks_gunluk_tip_sistem_sutunlari(), 'kisa') === ['KADIN', 'ERKEK', 'RAMPACI', 'ŞERİTÇİ']);
 
 echo "\n=== 2. Kiosk giriş + ortak çıkış ===\n";
 $cavus = [];
@@ -142,24 +142,24 @@ for ($i = 1; $i <= 12; $i++) pdks_gunluk_kart_olustur(['card_no' => sprintf('K%0
 $bugun = date('Y-m-d'); $dun = date('Y-m-d', strtotime('-1 day'));
 $sid = (int)pdks_gunluk_oturum_ac_veya_getir($cavus['A'], 1, db())['session']['id'];
 $gir = pdks_gunluk_faz8a_giris_kaydet('300000001', 'usb_decimal', $sid, $rampaci, 'auto', 1, db());
-ok('kiosk GİRİŞ Rampacı başarılı, tip adı Rampacı', !empty($gir['ok']) && ($gir['card']['worker_type_name'] ?? '') === 'Rampacı', j($gir));
+ok('kiosk GİRİŞ Rampacı başarılı, tip adı Rampacı', !empty($gir['ok']) && ($gir['card']['worker_type_name'] ?? '') === 'RAMPACI', j($gir));
 pdks_gunluk_faz8a_giris_kaydet('300000002', 'usb_decimal', $sid, $rampaci, 'auto', 1, db());
 pdks_gunluk_faz8a_giris_kaydet('300000003', 'usb_decimal', $sid, $kadin, 'auto', 1, db());
 pdks_gunluk_faz8a_giris_kaydet('300000004', 'usb_decimal', $sid, $erkek, 'auto', 1, db());
 pdks_gunluk_faz8a_giris_kaydet('300000005', 'usb_decimal', $sid, $karisik, 'auto', 1, db());
 $oz = pdks_gunluk_oturum_ozet($sid, db());
-ok('özet: Rampacı 2, Kadın 1, Erkek 1, Karışık 1, toplam 5', ($oz['giris']['Rampacı'] ?? 0) === 2 && ($oz['giris']['Kadın'] ?? 0) === 1 && ($oz['giris']['Erkek'] ?? 0) === 1 && ($oz['giris']['Karışık'] ?? 0) === 1 && $oz['giris_toplam'] === 5, j($oz['giris']));
+ok('özet: Rampacı 2, Kadın 1, Erkek 1, Karışık 1, toplam 5', ($oz['giris']['RAMPACI'] ?? 0) === 2 && ($oz['giris']['KADIN'] ?? 0) === 1 && ($oz['giris']['ERKEK'] ?? 0) === 1 && ($oz['giris']['KARIŞIK'] ?? 0) === 1 && $oz['giris_toplam'] === 5, j($oz['giris']));
 $rc = pdks_gunluk_ortak_cikis_kaydet('300000001', 'usb_decimal', 1, db());
-ok('ortak çıkış Rampacı kartı için çalışır, tip Rampacı', !empty($rc['ok']) && ($rc['card']['worker_type_name'] ?? '') === 'Rampacı', j($rc));
+ok('ortak çıkış Rampacı kartı için çalışır, tip Rampacı', !empty($rc['ok']) && ($rc['card']['worker_type_name'] ?? '') === 'RAMPACI', j($rc));
 $oz = pdks_gunluk_oturum_ozet($sid, db());
-ok('ÇIKIŞ "kalan" kaynağı: eksik_tip Rampacı = 1', ($oz['eksik_tip']['Rampacı'] ?? 0) === 1, j($oz['eksik_tip']));
+ok('ÇIKIŞ "kalan" kaynağı: eksik_tip Rampacı = 1', ($oz['eksik_tip']['RAMPACI'] ?? 0) === 1, j($oz['eksik_tip']));
 
 echo "\n=== 3. Tanımlı giriş (Rampacı tanımı) ===\n";
 sqlite_kur(pdks_gunluk_kart_tanim_tablolar()['worker_card_assignments']);
 $t = pdks_gunluk_kart_tanim_kaydet(kartId('K010'), $cavus['B'], $rampaci, 'Depo A', 1, db());
 ok('karta Rampacı tanımı yazılır', !empty($t['ok']), j($t));
 $tg = pdks_gunluk_tanimli_giris_kaydet('300000010', 'usb_decimal', 1, db());
-ok('tanımlı giriş Rampacı olarak girer (source=tanimli)', !empty($tg['ok']) && ($tg['card']['worker_type_name'] ?? '') === 'Rampacı'
+ok('tanımlı giriş Rampacı olarak girer (source=tanimli)', !empty($tg['ok']) && ($tg['card']['worker_type_name'] ?? '') === 'RAMPACI'
     && say("SELECT COUNT(*) FROM daily_worker_work_periods WHERE worker_card_id=" . kartId('K010') . " AND source='tanimli' AND worker_type_id_snapshot=$rampaci") === 1, j($tg));
 $tk = pdks_gunluk_kart_tanim_kaydet(kartId('K011'), $cavus['B'], $karisik, 'Depo A', 1, db());
 ok('Karışık tanımı hâlâ reddedilir', empty($tk['ok']), j($tk));

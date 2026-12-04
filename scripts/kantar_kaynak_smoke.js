@@ -108,7 +108,7 @@ async function senaryo(browser, srv, vp, etiket, dokunmatik, sira) {
   await bekle(80);
   let l = await listeMetinleri(p, FIRMA);
   ok(`[${etiket}] firma öneri listesi cari kartlarından (Örnek Tarım Ltd.), eski Tanımlar adı yok`, !!l && l.includes('Örnek Tarım Ltd.') && !l.some(t => /ESKİ TANIM/.test(t)), JSON.stringify(l));
-  const yeniFirma = 'Hızlı Firma ' + etiket;
+  const yeniFirma = ('HIZLI FİRMA ' + etiket).toLocaleUpperCase('tr-TR');
   await p.fill(FIRMA, yeniFirma);
   await bekle(80);
   l = await listeMetinleri(p, FIRMA);
@@ -143,11 +143,11 @@ async function senaryo(browser, srv, vp, etiket, dokunmatik, sira) {
   const KASA = '#kasaRowList .kp-row:first-child .kp-cinsi', DARA = '#kasaRowList .kp-row:first-child .kp-dara', ADET = '#kasaRowList .kp-row:first-child .kp-sayisi';
   await p.click(KASA); await p.fill(KASA, 'kasa 6'); await bekle(80);
   l = await listeMetinleri(p, KASA);
-  ok(`[${etiket}] kasa listesi ambalaj tipi kasa olan stok kartından`, !!l && l.includes("Kasa 6'lı Plastik") && !l.some(t => /ESKİ TANIM/.test(t)), JSON.stringify(l));
-  await p.locator('#kasaRowList .kp-row:first-child .mk-cb-list li', { hasText: "Kasa 6'lı Plastik" }).first().click();
+  ok(`[${etiket}] kasa listesi ambalaj tipi kasa olan stok kartından`, !!l && l.includes("KASA 6'LI PLASTİK") && !l.some(t => /ESKİ TANIM/.test(t)), JSON.stringify(l));
+  await p.locator('#kasaRowList .kp-row:first-child .mk-cb-list li', { hasText: "KASA 6'LI PLASTİK" }).first().click();
   await p.fill(ADET, '10'); await p.dispatchEvent(ADET, 'input'); await bekle(80);
   ok(`[${etiket}] mevcut kasa kartı: birim dara 1,8 → satır 18 kg`, await p.inputValue(DARA) === '1,8' && /^18 kg$/.test(await p.textContent('#kasaDaraTotal')), (await p.inputValue(DARA)) + ' / ' + (await p.textContent('#kasaDaraTotal')));
-  const yeniKasa = 'Hızlı Kasa ' + etiket;
+  const yeniKasa = ('HIZLI KASA ' + etiket).toLocaleUpperCase('tr-TR');
   await p.click(KASA); await p.fill(KASA, yeniKasa); await bekle(80);
   l = await listeMetinleri(p, KASA);
   ok(`[${etiket}] kasa: "⚡ Hızlı ekle: ${yeniKasa}" son öğe`, !!l && l[l.length - 1] === '⚡ Hızlı ekle: ' + yeniKasa, JSON.stringify(l));

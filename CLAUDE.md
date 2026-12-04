@@ -7,7 +7,7 @@ PHP 8 + MySQL tarım ihracat operasyon yönetim sistemi. Mobil öncelikli, PWA k
 
 **Canlı:** `asya.scai.tr` (2026-09-27'den beri) · **Test:** `test.scai.tr` (ayrı DB; eski `nuverna.derspros.com.tr` artık kullanılmıyor)  
 **Ana Dal:** `main` (özellik dalları PR ile merge edilir)  
-**SW Cache:** `yukleme-plani-v623` (sw.js — değişiklikte artır; `config/helpers.php`'deki `APP_SURUM` ile aynı sayıda tut)
+**SW Cache:** `yukleme-plani-v624` (sw.js — değişiklikte artır; `config/helpers.php`'deki `APP_SURUM` ile aynı sayıda tut)
 
 ## Modül Skill'leri (ayrıntılı kurallar)
 
@@ -39,6 +39,7 @@ Sürüm sürüm modül kuralları token tasarrufu için `.claude/skills/<ad>/SKI
 | `depo-yonetimi` | Depo Tanımları (v574; depolar/depo_kullanicilar/depo_eski_adlar/depo_ayar; eski depo+veri ESKİ defteri, geçiş, kullanıcı ataması) |
 | `kullanici-ayarlari` | Kullanıcı Ayarları grubu (şifre değiştirme, kişisel ajanda, kullanıcı tercihleri; v574) |
 | `whatsapp-modulu` | WhatsApp Yükleme Planı (v582; Evolution API + Groq/Gemini AI, webhook, taslak yükleme planı, `whatsapp_*`) |
+| `buyuk-harf` | Türkçe BÜYÜK HARF kuralı (v624; varsayılan-açık istemci + `config/buyuk_harf.php` + istisnalar + sabitler) |
 
 ---
 
@@ -92,6 +93,7 @@ Eski sistem kaldırılıp yeni yapıya geçiliyor. **Canlıda AKTİF kullanılan
 - **Her POST'ta CSRF** — `csrf_check()` artık JSON-aware (403 + JSON döner).
 - **Her write/delete işleminde** uygun `can()` permission kontrolü.
 - **Yeni sayfa ve sayfa içindeki önemli yerler = YÖNETİCİYE açık, diğer roller için Roller'den aç/kapa, VARSAYILAN KAPALI** (sahip kuralı 2026-12; her yeni sayfada SORMADAN uygula). Her yeni sayfa Roller ekranında kendi satırını/kutusunu alır (`role_permission_matrix()` satırı + `role_matrix_catalog_additions()` etiketi; muhasebe menüsü sayfasıysa `nav_muhasebe_gruplari()` → `muhasebe.<slug>.read`). Sayfa içindeki önemli bölüm/işlemler (yazma, toplu işlem, dışa aktarım, kişisel veri gösteren kart/sütun) da ayrı kutu ya da içerik anahtarıyla (`role_content_catalog()` + `icerik_can()`; otomatik açılmasın diye `since = 0` — `role_content_expand` rol sürümünden BÜYÜK `since`'li öğeyi eski rollere açar, 0 hiçbirine açmaz — sürümü ARTIRMA) açılıp kapanır. Varsayılan kapalı = anahtar kurulum tohumuna (`$all_p`/`$pdks_p`) GİRMEZ, hiçbir eski izinden (`role_matrix_expand_permissions` / `legacy_actions` / `role_content_expand`) TÜRETİLMEZ. Kapı TEK fonksiyonda (`is_admin() || can('<anahtar>')`); sayfa, yazma ucu ve menü/giriş bağlantısı AYNI kapıyı kullanır. Test: yönetici açık · ilgisiz izinli rol kapalı · yalnız yeni kutulu rol açık. Örnek: `hizli_kart.create` (v612), `ui.hks.cari_ekle` / `ui.hks.cari_duzenle` (v621, içerik anahtarı). Ayrıntı: skill `rol-yonetimi`.
+- **Sisteme girilen HER karakter Türkçe BÜYÜK HARF (`tr-TR`: `i→İ`, `ı→I`) — hem istemci hem veritabanı** (sahip kuralı 2026-12, v624; sonradan eklenen TÜM yapılarda SORMADAN uygula). İstemcide `assets/app.js` ve `halkayit/app.html` varsayılan-açık (opt-out) olarak tüm metin/arama/`textarea`/`contenteditable` girdilerini Türkçe büyütür; İngilizce ihracat / ASCII kod alanları `data-buyuk-harf="ascii"` + `tr_buyuk_ascii()` (İngilizce `i→I`) kullanır. **İstisnalar (`data-buyuk-harf="hayir"`):** şifre/PIN, e-posta adresi, giriş kullanıcı adı (`username`), URL/API/SMTP/IMAP/HKS servis ayarları, Mail Merkezi giden e-posta metinleri ve teknik makine/enum anahtarları. Sunucuda her yazma çekirdeği (`*_core.php`, `*_kaydet.php`, `api_*.php`, Excel/CSV aktarım, webhook) DB'ye yazmadan önce `config/buyuk_harf.php` içindeki `tr_buyuk()` / `tr_buyuk_alanlar()` / `tr_buyuk_ascii()` fonksiyonlarını kullanır (Türkçe metinde ham `mb_strtoupper()`/`.toUpperCase()` YASAK). Yeni tohum/sabit listeleri de BÜYÜK HARF yazılır; geçmiş işlem verilerine dokunulmaz. Ayrıntı: skill `buyuk-harf`. Test: `buyuk_harf_core_smoke.php` + `buyuk_harf_static_smoke.php` + `buyuk_harf_ui_smoke.js`.
 - **Kritik write/delete/lock audit'e** — `audit_log_event()` kullan.
 - **Hassas veri audit'e yazma** — password/token/csrf/cookie/foto_data filtrelenir.
 - **`yuklendi` durumu = kilitli** — yalnızca `records.unlock` açabilir, `revision_reason` zorunlu.
@@ -348,6 +350,7 @@ Yeni özellik eklerken:
 - [ ] Yeni DB kolonu/tablosu varsa migrasyon eklendi mi?
 - [ ] Permission kontrolü var mı?
 - [ ] Audit logu var mı?
+- [ ] Türkçe BÜYÜK HARF kuralına uyuyor mu? (Sunucu yazma yolunda `tr_buyuk()`/`tr_buyuk_alanlar()`/`tr_buyuk_ascii()`, yeni tohum/sabitler büyük harf, teknik/Mail Merkezi istisnaları `data-buyuk-harf="hayir"` — skill `buyuk-harf`)
 - [ ] SW cache versiyonu artırıldı mı? (style.css veya kritik dosya değiştiyse) — `config/helpers.php`'deki `APP_SURUM` sabitini de AYNI sayıya çek (sidebar altında gösterilir).
 - [ ] **Sürümü artırmadan önce `origin/main`'deki güncel `APP_SURUM`'a bak** — aynı anda iki oturum/PR açıksa ikisi de aynı numarayı alır (v291 iki ayrı özellikle iki kez çıktı, v292'ye çekildi). Aynı numara = Service Worker önbelleği ikinci deploy'da tazelenmez. İkinci PR merge edilmeden önce `git fetch origin main` + sürümü bir üste al.
 

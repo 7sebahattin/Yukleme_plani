@@ -400,6 +400,17 @@ function hks_taslak_olustur(array $g): array {
   $hata = hks_bildirim_dogrula($g, $planMi, $fiyatsiz, $eksik, !empty($g['ortak']['sifatBekliyor']));
   if ($hata) return ['hata' => $hata, 'kod' => 400];
 
+  if (is_array($g['ortak'] ?? null) && function_exists('tr_buyuk')) {
+    if (isset($g['ortak']['plaka']) && is_string($g['ortak']['plaka'])) {
+      $g['ortak']['plaka'] = tr_buyuk_ascii(preg_replace('/\s+/u', '', $g['ortak']['plaka']) ?? '');
+    }
+    foreach (['aliciAd', 'belgeNo', 'partiNo', 'ikinciKisiAd'] as $_hk) {
+      if (isset($g['ortak'][$_hk]) && is_string($g['ortak'][$_hk])) {
+        $g['ortak'][$_hk] = tr_buyuk($g['ortak'][$_hk]);
+      }
+    }
+  }
+
   $veri = json_encode([
     'satirlar' => $planMi ? [] : $g['satirlar'],
     'ortak'    => $g['ortak'],

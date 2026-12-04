@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($eylem === 'onizle') {
         $cid = (int)($_POST['cavus_id'] ?? 0);
         $bas = trim((string)($_POST['bas'] ?? '')); $bit = trim((string)($_POST['bit'] ?? ''));
-        $gerekce = pdks_fis_metin_duz($_POST['gerekce'] ?? '', PDKS_FIS_USTUNE_GEREKCE_MAX);
+        $gerekce = tr_buyuk(pdks_fis_metin_duz($_POST['gerekce'] ?? '', PDKS_FIS_USTUNE_GEREKCE_MAX));
         $geri = $self . ($cid > 0 ? '?cavus=' . $cid : '');
         if ($depo === '') { set_flash('error', 'Önce bir depo seçmelisiniz.'); header('Location: ' . $self); exit; }
         if ($cavusAd($cid) === null) { set_flash('error', 'Çavuş seçin.'); header('Location: ' . $self); exit; }

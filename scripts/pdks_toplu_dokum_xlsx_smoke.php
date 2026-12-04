@@ -131,7 +131,7 @@ okx('1a) geçerli zip (PK) ve Fatal/Warning yok', $r[0] === 0 && str_starts_with
 $k = tdKitap($r); $sh = $k->getActiveSheet();
 $bs = xlsx_satir_bul($sh, 'Tarih');
 $basliklar = []; foreach ($sh->getRowIterator($bs, $bs) as $row) foreach ($row->getCellIterator() as $c) $basliklar[] = (string)$c->getValue();
-okx('1b) sütun sırası', array_slice($basliklar, -3) === ['İlk Giriş', 'Son Çıkış', 'Eksik Çıkış'] && array_slice($basliklar, 0, 6) === ['Tarih', 'Çavuş', 'Çavuş Kodu', 'Kadın', 'Erkek', 'Rampacı'] && array_slice($basliklar, array_search('Toplam İşçi', $basliklar), 7) === ['Toplam İşçi', '1. Saat', '2. Saat', '3. Saat', '4. Saat', '5+ Saat', 'Toplam FM (saat)'] && array_search('Hakediş', $basliklar) > array_search('Toplam FM (saat)', $basliklar), json_encode($basliklar, JSON_UNESCAPED_UNICODE));
+okx('1b) sütun sırası', array_slice($basliklar, -3) === ['İlk Giriş', 'Son Çıkış', 'Eksik Çıkış'] && array_slice($basliklar, 0, 6) === ['Tarih', 'Çavuş', 'Çavuş Kodu', 'KADIN', 'ERKEK', 'RAMPACI'] && array_slice($basliklar, array_search('Toplam İşçi', $basliklar), 7) === ['Toplam İşçi', '1. Saat', '2. Saat', '3. Saat', '4. Saat', '5+ Saat', 'Toplam FM (saat)'] && array_search('Hakediş', $basliklar) > array_search('Toplam FM (saat)', $basliklar), json_encode($basliklar, JSON_UNESCAPED_UNICODE));
 $kol = fn(string $b) => xlsx_sutun_bul($sh, $bs, $b);
 okx('1c) Hakediş/Para Birimi/Durum sütunları var', $kol('Hakediş') !== '' && $kol('Para Birimi') !== '' && $kol('Durum') !== '');
 $ilk = $bs + 1;
@@ -149,13 +149,13 @@ okx('1h) TOPLAM: SUBTOTAL formülleri sayı sütunlarında', str_starts_with((st
 okx('1i) Hakediş tutarı TOPLANMAZ (para birimleri karışır)', $sh->getCell($hk . $tp)->getValue() === null || $sh->getCell($hk . $tp)->getValue() === '');
 $fill = fn(string $adr) => strtoupper((string)$sh->getStyle($adr)->getFill()->getStartColor()->getARGB());
 okx('1j) başlık koyu (1F3A5F) + beyaz yazı', $fill('A' . $bs) === 'FF1F3A5F' && strtoupper((string)$sh->getStyle('A' . $bs)->getFont()->getColor()->getARGB()) === 'FFFFFFFF');
-okx('1k) tip başlıkları pembe/mavi/turuncu tonları', $fill($kol('Kadın') . $bs) === 'FFF4B6C8' && $fill($kol('Erkek') . $bs) === 'FFAFCDEE' && $fill($kol('Rampacı') . $bs) === 'FFF8C998');
+okx('1k) tip başlıkları pembe/mavi/turuncu tonları', $fill($kol('KADIN') . $bs) === 'FFF4B6C8' && $fill($kol('ERKEK') . $bs) === 'FFAFCDEE' && $fill($kol('RAMPACI') . $bs) === 'FFF8C998');
 okx('1l) FM başlığı yeşil, dağılım amber', $fill($fmS . $bs) === 'FFB7DFB9' && $fill($fmD . $bs) === 'FFFFE082');
 // Veri hücresi dolguları: tip sütunu açık ton (gün bandından öncelikli), FM sütunu yeşil
 $ok = true; $detay = '';
 foreach ($tarihler as $t) {
-    if ($fill($kol('Kadın') . $t) !== 'FFFCE4EC') { $ok = false; $detay .= " kadin@$t=" . $fill($kol('Kadın') . $t); }
-    if ($fill($kol('Erkek') . $t) !== 'FFE3F0FD') { $ok = false; $detay .= " erkek@$t"; }
+    if ($fill($kol('KADIN') . $t) !== 'FFFCE4EC') { $ok = false; $detay .= " kadin@$t=" . $fill($kol('KADIN') . $t); }
+    if ($fill($kol('ERKEK') . $t) !== 'FFE3F0FD') { $ok = false; $detay .= " erkek@$t"; }
     if ($fill($fmS . $t) !== 'FFE8F5E9') { $ok = false; $detay .= " fm@$t"; }
 }
 okx('1m) veri hücrelerinde tip/FM sütun dolgusu', $ok, $detay);

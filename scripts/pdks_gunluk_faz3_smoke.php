@@ -206,27 +206,27 @@ ok('3 oturum döndü (Ayşe/Mehmet/Fatma) — Zeynep (Depo B) ve dünkü (başka
 
 $byName = [];
 foreach ($liste as $row) $byName[$row['session']['foreman_name_snapshot']] = $row;
-ok('Ayşe, Mehmet, Fatma hepsi listede', isset($byName['Ayşe Çavuş'], $byName['Mehmet Çavuş'], $byName['Fatma Çavuş']));
+ok('Ayşe, Mehmet, Fatma hepsi listede', isset($byName['AYŞE ÇAVUŞ'], $byName['MEHMET ÇAVUŞ'], $byName['FATMA ÇAVUŞ']));
 
 echo "\n=== 7. AÇIK OTURUM DURUMU ===\n";
-ok('Ayşe (açık, K002 hâlâ içeride) durumu "acik"', $byName['Ayşe Çavuş']['durum']['kod'] === 'acik', json_encode($byName['Ayşe Çavuş']['durum']));
-ok('etiket "Açık Mesai" (eksik olsa bile — görev talimatı madde 6)', $byName['Ayşe Çavuş']['durum']['etiket'] === 'Açık Mesai');
-ok('Ayşe satırında eksik_toplam=1 (K002) — açık mesaide de görünür kalmalı', $byName['Ayşe Çavuş']['eksik_toplam'] === 1);
+ok('Ayşe (açık, K002 hâlâ içeride) durumu "acik"', $byName['AYŞE ÇAVUŞ']['durum']['kod'] === 'acik', json_encode($byName['AYŞE ÇAVUŞ']['durum']));
+ok('etiket "Açık Mesai" (eksik olsa bile — görev talimatı madde 6)', $byName['AYŞE ÇAVUŞ']['durum']['etiket'] === 'Açık Mesai');
+ok('Ayşe satırında eksik_toplam=1 (K002) — açık mesaide de görünür kalmalı', $byName['AYŞE ÇAVUŞ']['eksik_toplam'] === 1);
 
 echo "\n=== 8. TAMAMLANMIŞ OTURUM DURUMU ===\n";
-ok('Mehmet (kapalı, eksiksiz) durumu "tamamlandi"', $byName['Mehmet Çavuş']['durum']['kod'] === 'tamamlandi');
-ok('etiket "Tamamlandı"', $byName['Mehmet Çavuş']['durum']['etiket'] === 'Tamamlandı');
-ok('Mehmet satırında eksik_toplam=0', $byName['Mehmet Çavuş']['eksik_toplam'] === 0);
+ok('Mehmet (kapalı, eksiksiz) durumu "tamamlandi"', $byName['MEHMET ÇAVUŞ']['durum']['kod'] === 'tamamlandi');
+ok('etiket "Tamamlandı"', $byName['MEHMET ÇAVUŞ']['durum']['etiket'] === 'Tamamlandı');
+ok('Mehmet satırında eksik_toplam=0', $byName['MEHMET ÇAVUŞ']['eksik_toplam'] === 0);
 
 echo "\n=== 9. EKSİK-ÇIKIŞLA KAPANMIŞ OTURUM DURUMU ===\n";
-ok('Fatma (kapalı, eksik) durumu "eksik_cikis"', $byName['Fatma Çavuş']['durum']['kod'] === 'eksik_cikis');
-ok('etiket "Eksik Çıkış"', $byName['Fatma Çavuş']['durum']['etiket'] === 'Eksik Çıkış');
-ok('Fatma satırında eksik_toplam=1 (K003)', $byName['Fatma Çavuş']['eksik_toplam'] === 1);
+ok('Fatma (kapalı, eksik) durumu "eksik_cikis"', $byName['FATMA ÇAVUŞ']['durum']['kod'] === 'eksik_cikis');
+ok('etiket "Eksik Çıkış"', $byName['FATMA ÇAVUŞ']['durum']['etiket'] === 'Eksik Çıkış');
+ok('Fatma satırında eksik_toplam=1 (K003)', $byName['FATMA ÇAVUŞ']['eksik_toplam'] === 1);
 
 echo "\n=== 10/11. İLK GİRİŞ / SON ÇIKIŞ ZAMANI (gün listesi satırında) ===\n";
 $ayseOzet = pdks_gunluk_oturum_ozet($ayseSessionId, db());
-ok('Ayşe oturumu ilk_giris = K001 girişi (ilk kaydedilen)', $byName['Ayşe Çavuş']['ilk_giris'] === $ayseOzet['ilk_giris']);
-ok('Ayşe oturumu son_cikis = son ÇIKIŞ (E001)', $byName['Ayşe Çavuş']['son_cikis'] === $ayseOzet['son_cikis']);
+ok('Ayşe oturumu ilk_giris = K001 girişi (ilk kaydedilen)', $byName['AYŞE ÇAVUŞ']['ilk_giris'] === $ayseOzet['ilk_giris']);
+ok('Ayşe oturumu son_cikis = son ÇIKIŞ (E001)', $byName['AYŞE ÇAVUŞ']['son_cikis'] === $ayseOzet['son_cikis']);
 ok('ilk_giris/son_cikis SUNUCU zaman formatında (Y-m-d H:i:s)', (bool)preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', (string)$ayseOzet['ilk_giris']));
 ok('pdks_gunluk_oturum_ozet() de AYNI ilk_giris/son_cikis alanlarını taşıyor (tek kaynak, tekrar yok)',
     array_key_exists('ilk_giris', $ayseOzet) && array_key_exists('son_cikis', $ayseOzet));
@@ -234,8 +234,8 @@ ok('pdks_gunluk_oturum_ozet() de AYNI ilk_giris/son_cikis alanlarını taşıyor
 echo "\n=== 3/4/5/6. TEPE ÖZET — BENZERSİZ SAYIM (görev talimatının kritik kuralı) ===\n";
 $gunOzeti = pdks_gunluk_gun_ozeti($bugun, 'Depo A', db());
 ok('aktif_cavus = 3 (Ayşe+Mehmet+Fatma — Zeynep Depo B\'de HARİÇ)', $gunOzeti['aktif_cavus'] === 3, json_encode($gunOzeti));
-ok('Kadın işçi = 3 (K001,K002,K003 — BENZERSİZ kart, ham satır sayısı DEĞİL)', ($gunOzeti['giris']['Kadın'] ?? 0) === 3);
-ok('Erkek işçi = 2 (E001,E002)', ($gunOzeti['giris']['Erkek'] ?? 0) === 2);
+ok('Kadın işçi = 3 (K001,K002,K003 — BENZERSİZ kart, ham satır sayısı DEĞİL)', ($gunOzeti['giris']['KADIN'] ?? 0) === 3);
+ok('Erkek işçi = 2 (E001,E002)', ($gunOzeti['giris']['ERKEK'] ?? 0) === 2);
 ok('Toplam işçi = 5', $gunOzeti['giris_toplam'] === 5);
 ok('Tam çıkış = 3 (K001,E001,E002 — çıkışı olan BENZERSİZ kartlar)', $gunOzeti['tam_cikis'] === 3);
 ok('Eksik çıkış = 2 (K002 açık mesaide içeride + K003 eksik-çıkışla kapanmış)', $gunOzeti['eksik_cikis'] === 2);
@@ -243,15 +243,15 @@ ok('Eksik çıkış = 2 (K002 açık mesaide içeride + K003 eksik-çıkışla k
 echo "\n=== 14a. FİLTRE: ÇAVUŞ (tek çavuşun günlük özeti) ===\n";
 $listeAyse = pdks_gunluk_gun_listesi($bugun, 'Depo A', $ayseId, null, db());
 ok('yalnız Ayşe filtrelendiğinde TEK satır döner', count($listeAyse) === 1, json_encode($listeAyse));
-ok('dönen satır gerçekten Ayşe\'ye ait', $listeAyse[0]['session']['foreman_name_snapshot'] === 'Ayşe Çavuş');
+ok('dönen satır gerçekten Ayşe\'ye ait', $listeAyse[0]['session']['foreman_name_snapshot'] === 'AYŞE ÇAVUŞ');
 
 echo "\n=== 14b. FİLTRE: DEPO ===\n";
 $listeDepoA = pdks_gunluk_gun_listesi($bugun, 'Depo A', null, null, db());
 $listeDepoB = pdks_gunluk_gun_listesi($bugun, 'Depo B', null, null, db());
-ok('Depo A listesinde Zeynep YOK', !array_filter($listeDepoA, fn($r) => $r['session']['foreman_name_snapshot'] === 'Zeynep Çavuş'));
-ok('Depo B listesinde YALNIZ Zeynep VAR', count($listeDepoB) === 1 && $listeDepoB[0]['session']['foreman_name_snapshot'] === 'Zeynep Çavuş');
+ok('Depo A listesinde Zeynep YOK', !array_filter($listeDepoA, fn($r) => $r['session']['foreman_name_snapshot'] === 'ZEYNEP ÇAVUŞ'));
+ok('Depo B listesinde YALNIZ Zeynep VAR', count($listeDepoB) === 1 && $listeDepoB[0]['session']['foreman_name_snapshot'] === 'ZEYNEP ÇAVUŞ');
 $ozetDepoB = pdks_gunluk_gun_ozeti($bugun, 'Depo B', db());
-ok('Depo B tepe özeti Depo A\'dan İZOLE (aktif_cavus=1, Erkek=1)', $ozetDepoB['aktif_cavus'] === 1 && ($ozetDepoB['giris']['Erkek'] ?? 0) === 1);
+ok('Depo B tepe özeti Depo A\'dan İZOLE (aktif_cavus=1, Erkek=1)', $ozetDepoB['aktif_cavus'] === 1 && ($ozetDepoB['giris']['ERKEK'] ?? 0) === 1);
 
 echo "\n=== 14c. FİLTRE: TARİH ===\n";
 $listeBugun = pdks_gunluk_gun_listesi($bugun, 'Depo A', null, null, db());
@@ -265,11 +265,11 @@ echo "\n=== 14d. FİLTRE: DURUM (4 seçenek — görev talimatı madde 1, madde 
 $fAcik   = pdks_gunluk_gun_listesi($bugun, 'Depo A', null, 'acik', db());
 $fKapali = pdks_gunluk_gun_listesi($bugun, 'Depo A', null, 'kapali', db());
 $fEksik  = pdks_gunluk_gun_listesi($bugun, 'Depo A', null, 'eksik_cikis', db());
-ok('"Açık" filtresi yalnız Ayşe\'yi döner', count($fAcik) === 1 && $fAcik[0]['session']['foreman_name_snapshot'] === 'Ayşe Çavuş', json_encode($fAcik));
+ok('"Açık" filtresi yalnız Ayşe\'yi döner', count($fAcik) === 1 && $fAcik[0]['session']['foreman_name_snapshot'] === 'AYŞE ÇAVUŞ', json_encode($fAcik));
 ok('"Kapalı" filtresi Mehmet+Fatma\'yı döner (Tamamlandı VE Eksik Çıkış — İKİSİ de "kapalı"dır)', count($fKapali) === 2);
 ok('"Eksik Çıkışlı" filtresi AÇIK/KAPALI FARK ETMEKSİZİN Ayşe+Fatma\'yı döner (çapraz-kesen istisna filtresi)',
-    count($fEksik) === 2 && (bool)array_filter($fEksik, fn($r) => $r['session']['foreman_name_snapshot'] === 'Ayşe Çavuş')
-                          && (bool)array_filter($fEksik, fn($r) => $r['session']['foreman_name_snapshot'] === 'Fatma Çavuş'));
+    count($fEksik) === 2 && (bool)array_filter($fEksik, fn($r) => $r['session']['foreman_name_snapshot'] === 'AYŞE ÇAVUŞ')
+                          && (bool)array_filter($fEksik, fn($r) => $r['session']['foreman_name_snapshot'] === 'FATMA ÇAVUŞ'));
 
 echo "\n=== 12. OTURUM DETAY KART SATIRLARI ===\n";
 $kartlarAyse = pdks_gunluk_oturum_kartlari($ayseSessionId, db());
@@ -281,26 +281,26 @@ ok('K001 çıkış saati DOLU', $byCard['K001']['cikis_saat'] !== null);
 ok('K002 durumu "cikis_yok" (yalnız giriş)', $byCard['K002']['durum']['kod'] === 'cikis_yok' && $byCard['K002']['durum']['etiket'] === '⚠️ Çıkış Yok');
 ok('K002 çıkış saati NULL (UYDURMA zaman YOK)', $byCard['K002']['cikis_saat'] === null);
 ok('E001 durumu "tam"', $byCard['E001']['durum']['kod'] === 'tam');
-ok('kart satırları tip alanında SNAPSHOT metnini taşıyor (worker_type_name_snapshot)', $byCard['K001']['tip'] === 'Kadın');
+ok('kart satırları tip alanında SNAPSHOT metnini taşıyor (worker_type_name_snapshot)', $byCard['K001']['tip'] === 'KADIN');
 
 echo "\n=== 13. GEÇMİŞTE SNAPSHOT İŞÇİ TİPİ KORUNUYOR (Faz 3'ün YENİ sorgularında da) ===\n";
 pdks_gunluk_kart_duzenle((int)$k1['card_id'], ['card_no' => 'K001', 'worker_type_id' => $erkekId], 1, db());   // K001 canlıda Erkek'e alındı
 $kartlarAyseSonra = pdks_gunluk_oturum_kartlari($ayseSessionId, db());
 $byCardSonra = [];
 foreach ($kartlarAyseSonra as $k) $byCardSonra[$k['card_no']] = $k;
-ok('oturum detayı K001\'i HÂLÂ "Kadın" gösteriyor (canlı tip Erkek\'e alınsa da)', $byCardSonra['K001']['tip'] === 'Kadın');
+ok('oturum detayı K001\'i HÂLÂ "Kadın" gösteriyor (canlı tip Erkek\'e alınsa da)', $byCardSonra['K001']['tip'] === 'KADIN');
 $gunOzetiSonra = pdks_gunluk_gun_ozeti($bugun, 'Depo A', db());
 ok('gün özeti de HÂLÂ Kadın=3/Erkek=2 (canlı tip değişikliği geçmiş sayaçları KAYDIRMADI)',
-    ($gunOzetiSonra['giris']['Kadın'] ?? 0) === 3 && ($gunOzetiSonra['giris']['Erkek'] ?? 0) === 2, json_encode($gunOzetiSonra));
+    ($gunOzetiSonra['giris']['KADIN'] ?? 0) === 3 && ($gunOzetiSonra['giris']['ERKEK'] ?? 0) === 2, json_encode($gunOzetiSonra));
 
 echo "\n--- 13a. ÇAVUŞ ADI SNAPSHOT'I DA KORUNUYOR (Faz 3'ün foreman_name_snapshot kararı) ---\n";
 pdks_gunluk_cavus_guncelle($ayseId, ['code' => 'C001', 'name' => 'Ayşe YENİ SOYAD', 'is_active' => 1], 1, db());
 $listeSonra = pdks_gunluk_gun_listesi($bugun, 'Depo A', $ayseId, null, db());
 ok('rapor satırı HÂLÂ "Ayşe Çavuş" gösteriyor (foremen.name SONRADAN değişse de — görev talimatı madde 14)',
-    $listeSonra[0]['session']['foreman_name_snapshot'] === 'Ayşe Çavuş', json_encode($listeSonra[0]['session']));
+    $listeSonra[0]['session']['foreman_name_snapshot'] === 'AYŞE ÇAVUŞ', json_encode($listeSonra[0]['session']));
 $stCanli = db()->prepare("SELECT name FROM foremen WHERE id = ?");
 $stCanli->execute([$ayseId]);
-ok('canlı foremen.name GERÇEKTEN değişti (test verisi doğru kuruldu)', $stCanli->fetchColumn() === 'Ayşe YENİ SOYAD');
+ok('canlı foremen.name GERÇEKTEN değişti (test verisi doğru kuruldu)', $stCanli->fetchColumn() === 'AYŞE YENİ SOYAD');
 
 echo "\n=== 15. İSTİSNA (EKSİK ÇIKIŞ) RAPORU — TÜM oturumlar genelinde ===\n";
 $eksikler = pdks_gunluk_eksik_cikislar($bugun, 'Depo A', null, db());
@@ -336,7 +336,7 @@ $g9 = pdks_gunluk_oturum_kaydet('333444555', 'usb_decimal', $tazeSessionId, 'GIR
 ok('GİRİŞ kaydı başarılı', $g9['ok'] === true, json_encode($g9));
 $g9tekrar = pdks_gunluk_oturum_kaydet('333444555', 'usb_decimal', $tazeSessionId, 'GIRIS', 1, db());
 ok('Faz 2\'nin "bir kart = bir işçi/iş günü" kuralı HÂLÂ çalışıyor (mükerrer_giris)', $g9tekrar['ok'] === false && $g9tekrar['kod'] === 'mukerrer_giris');
-ok('foreman_name_snapshot/foreman_code_snapshot yeni oturumda da DOLU', $oTaze['session']['foreman_name_snapshot'] === 'Zeynep Çavuş' && $oTaze['session']['foreman_code_snapshot'] === 'C004');
+ok('foreman_name_snapshot/foreman_code_snapshot yeni oturumda da DOLU', $oTaze['session']['foreman_name_snapshot'] === 'ZEYNEP ÇAVUŞ' && $oTaze['session']['foreman_code_snapshot'] === 'C004');
 
 echo "\n";
 printf("SONUÇ: %d test geçti, %d hata.\n\n", $gecen, $fail);

@@ -42,7 +42,7 @@ function pf_require_note_columns(): void {
 }
 
 function pf_input_text(string $key, int $limit = 500): string {
-    return mb_substr(trim((string)($_POST[$key] ?? '')), 0, $limit, 'UTF-8');
+    return mb_substr(tr_buyuk((string)($_POST[$key] ?? '')), 0, $limit, 'UTF-8');
 }
 
 /**
@@ -387,9 +387,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['mustahsil_ara'])) {
     if (!$mustahsil_aktif) pf_json(['ok' => true, 'items' => []]);
     $q = mb_substr(trim((string)$_GET['mustahsil_ara']), 0, 100, 'UTF-8');
     if ($q === '') pf_json(['ok' => true, 'items' => []]);
-    $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
-    $st = $pdo->prepare("SELECT id, unvan FROM cari_kartlar WHERE aktif = 1 AND unvan LIKE ? ORDER BY unvan LIMIT 25");
-    $st->execute([$like]);
+    $qEsc = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
+    $mp = [];
+    $mLike = function_exists('tr_arama_like') ? tr_arama_like(['unvan'], $qEsc, $mp) : 'unvan LIKE ?';
+    if (!function_exists('tr_arama_like')) $mp[] = '%' . $qEsc . '%';
+    $st = $pdo->prepare("SELECT id, unvan FROM cari_kartlar WHERE aktif = 1 AND $mLike ORDER BY unvan LIMIT 25");
+    $st->execute($mp);
     $items = array_map(static fn(array $x): array => ['id' => (int)$x['id'], 'name' => (string)$x['unvan']], $st->fetchAll(PDO::FETCH_ASSOC));
     pf_json(['ok' => true, 'items' => $items]);
 }

@@ -653,7 +653,7 @@ render_flash();
                        value="<?= fmt_edit_num($sec['basis_value'], 0) ?>">
             </label>
             <label class="mly-basis-formula" <?= $sec['basis_type'] === 'formula' ? '' : 'hidden' ?>>Baz formülü
-                <input type="text" name="sec[<?= h($skey) ?>][basis_formula]"
+                <input type="text" name="sec[<?= h($skey) ?>][basis_formula]" data-buyuk-harf="hayir"
                        value="<?= h($sec['basis_formula']) ?>" placeholder="[alim_kg]-[cikma_kg]">
             </label>
             <label>Baz etiketi
@@ -812,7 +812,7 @@ include __DIR__ . '/_maliyet_row.php';
                 <input type="text" inputmode="decimal" name="sec[__SEC__][basis_value]" value="">
             </label>
             <label class="mly-basis-formula" hidden>Baz formülü
-                <input type="text" name="sec[__SEC__][basis_formula]" value="" placeholder="[alim_kg]-[cikma_kg]">
+                <input type="text" name="sec[__SEC__][basis_formula]" data-buyuk-harf="hayir" value="" placeholder="[alim_kg]-[cikma_kg]">
             </label>
             <label>Baz etiketi
                 <input type="text" name="sec[__SEC__][basis_label]" value="NET KG">

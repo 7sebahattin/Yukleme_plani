@@ -145,7 +145,7 @@ if (!function_exists('cekirdek_tablo_var')) {
                 $cn_count = (int)$pdo->query("SELECT COUNT(*) FROM material_definitions WHERE type='cikis_nedeni'")->fetchColumn();
                 if ($cn_count === 0) {
                     $ins_cn = $pdo->prepare("INSERT INTO material_definitions (type, name, unit_dara_kg, is_active) VALUES ('cikis_nedeni', ?, 0, 1)");
-                    foreach (['ÇIKMA', 'KÜÇÜK BOY (2.)', 'MEYSU', 'Fire', 'Kötü Ürün', 'Çürük', 'Iskarta', 'Numune', 'İç Kullanım', 'Düzeltme', 'Diğer'] as $_cn) {
+                    foreach (['ÇIKMA', 'KÜÇÜK BOY (2.)', 'MEYSU', 'FİRE', 'KÖTÜ ÜRÜN', 'ÇÜRÜK', 'ISKARTA', 'NUMUNE', 'İÇ KULLANIM', 'DÜZELTME', 'DİĞER'] as $_cn) {
                         $ins_cn->execute([$_cn]);
                     }
                 }

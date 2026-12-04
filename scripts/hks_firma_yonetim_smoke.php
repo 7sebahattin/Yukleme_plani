@@ -51,7 +51,7 @@ ok('id "f…" biçiminde', (bool)preg_match('/^f\d+$/', $id), $id);
 ok('şifreler şifreli saklandı', $bul($id)['password'] === $SIFRE && $bul($id)['servicePassword'] === $SRV);
 ok('create audit yazıldı', count($auditler) === 1 && $auditler[0]['action'] === 'create' && $auditler[0]['old'] === null);
 $n = $auditler[0]['new'];
-ok('audit: firma_id + ad(trim) + renk', $n['firma_id'] === $id && $n['ad'] === 'Örnek Firma' && $n['renk'] === 'blue');
+ok('audit: firma_id + ad(trim) + renk', $n['firma_id'] === $id && $n['ad'] === 'ÖRNEK FİRMA' && $n['renk'] === 'blue');
 ok('audit: vergi no MASKELİ (son 4 hane)', $n['vergi_no'] === '******7890', (string)$n['vergi_no']);
 ok('audit: verildi bayrakları', $n['kullanici_adi_verildi'] === true && $n['sifre_verildi'] === true && $n['servis_sifresi_verildi'] === true);
 
@@ -65,9 +65,9 @@ echo "── Düzenleme ──\n";
 ok('düzenle (boş şifre/kullanıcı) → 200', $k === 200);
 $f = $bul($id);
 ok('boş şifre/servis şifresi/kullanıcı adı ESKİSİNİ korur', $f['password'] === $SIFRE && $f['servicePassword'] === $SRV && $f['userName'] === $USER);
-ok('renk gönderilmezse korunur', $f['renk'] === 'blue' && $f['ad'] === 'Yeni Ad');
+ok('renk gönderilmezse korunur', $f['renk'] === 'blue' && $f['ad'] === 'YENİ AD');
 $a = $auditler[1]; $yn = $a['new'];
-ok('update audit: eski + yeni', $a['action'] === 'update' && $a['old']['ad'] === 'Örnek Firma' && $yn['ad'] === 'Yeni Ad');
+ok('update audit: eski + yeni', $a['action'] === 'update' && $a['old']['ad'] === 'ÖRNEK FİRMA' && $yn['ad'] === 'YENİ AD');
 ok('degisen_alanlar = [ad]', $yn['degisen_alanlar'] === ['ad'], json_encode($yn['degisen_alanlar']));
 ok('şifre bayrakları false', $yn['sifre_degisti'] === false && $yn['servis_sifresi_degisti'] === false && $yn['kullanici_adi_degisti'] === false);
 

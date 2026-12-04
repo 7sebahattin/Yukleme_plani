@@ -18,6 +18,7 @@
 // =============================================================================
 
 require_once __DIR__ . '/kisi_havuzu_lib.php';   // hks_kisi_tc_maskele
+require_once dirname(__DIR__) . '/config/buyuk_harf.php';
 
 // Beyaz listeli audit görünümü (şifre/kullanıcı adı alanı İÇERMEZ).
 function hks_firma_audit_degerleri(array $f): array {
@@ -35,7 +36,7 @@ function hks_firma_audit_degerleri(array $f): array {
 //   $audit($action, ?$eski, ?$yeni): audit yazıcısı (hata yutması çağıranındır)
 function hks_firma_kaydet_uygula(PDO $db, string $tablo, array $g, callable $bul, callable $sifrele, callable $audit): array {
   if (empty($g['ad']) || empty($g['vergiNo'])) return [400, ['hata' => 'Firma adı ve vergi no zorunludur.']];
-  $ad    = trim((string)$g['ad']);
+  $ad    = tr_buyuk(trim((string)$g['ad']));
   $vergi = trim((string)$g['vergiNo']);
 
   if (!empty($g['id'])) {

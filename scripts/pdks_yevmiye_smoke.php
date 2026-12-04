@@ -95,7 +95,7 @@ if (!$KOLONSUZ) {
     $hC = pdks_faz8b_hakedis_hesapla($sidC, 1, db());
     ok('C1) Yarım/Çift/FM fiyatı OLMADAN hesaplanır: 1×1000,00 (Kadın) + 2×1000,00 (Rampacı yevmiye) = 3000.00', !empty($hC['ok']) && $hC['total_amount'] === '3000.00', j($hC));
     $sat = hesapSayi($sidC);
-    $ramp = array_values(array_filter($sat, fn($r) => $r['worker_type_name_snapshot'] === 'Rampacı'));
+    $ramp = array_values(array_filter($sat, fn($r) => $r['worker_type_name_snapshot'] === 'RAMPACI'));
     ok('C2) Rampacı: 2 satır, her biri worker_count=1, unit_rate=1000.00, line_total=1000.00 (y=1,1)', count($ramp) === 2 && array_unique(array_map(fn($r) => (int)$r['worker_count'], $ramp)) === [1] && tutar($ramp[0]['unit_rate']) === '1000.00' && tutar($ramp[0]['line_total']) === '1000.00', j($ramp));
     $cC2 = yeniCavus('Çavuş Y2'); sadeceTamFiyat($cC2, '1000.00');
     $rC2 = yaz1(oku1(['fis_no' => 'Y-002', 'rampaci_kisi' => 1, 'rampaci_yevmiye' => 2], $cC2, $dun3), $sec);

@@ -149,10 +149,10 @@ async function senaryo(browser, srv, db, vp, dokunmatik) {
   // ── öneriler stok/cari'den + dara formülü (10 × 1,8 + 25 = 43)
   await yaz(p, 'palet', 'euro palet');   // tam eşleşme (TR-duyarsız) → hızlı ekle öğesi YOK
   const palLi = await liOgeleri(p, 'palet');
-  ok(`[${w}] palet önerisi stok kartından (Euro Palet), tam eşleşmede hızlı ekle yok`, palLi.some(x => x.t === 'Euro Palet') && !palLi.some(x => /Hızlı ekle/.test(x.t)), JSON.stringify(palLi));
-  await seceTikla(p, 'palet', 'Euro Palet');
+  ok(`[${w}] palet önerisi stok kartından (EURO PALET), tam eşleşmede hızlı ekle yok`, palLi.some(x => x.t === 'EURO PALET') && !palLi.some(x => /Hızlı ekle/.test(x.t)), JSON.stringify(palLi));
+  await seceTikla(p, 'palet', 'EURO PALET');
   await yaz(p, 'kasa', 'kasa 6');
-  await seceTikla(p, 'kasa', "Kasa 6'lı Plastik");
+  await seceTikla(p, 'kasa', "KASA 6'LI PLASTİK");
   await p.fill('#pfForm input[name="kasa_adeti"]', '10');
   await p.dispatchEvent('#pfForm input[name="kasa_adeti"]', 'input');
   await bekle(80);
@@ -160,7 +160,7 @@ async function senaryo(browser, srv, db, vp, dokunmatik) {
   ok(`[${w}] birim dara göstergeleri (Dara 25 kg / Dara 1,8 kg/adet)`, await p.evaluate(() => document.querySelector('[data-birim="palet"]').textContent === 'Dara 25 kg' && document.querySelector('[data-birim="kasa"]').textContent === 'Dara 1,8 kg/adet'));
 
   // ── Palet: listede olmayan metin → "⚡ Hızlı ekle: <metin>" → ortak pencere → Kaydet → alan + dara güncellenir
-  const yeniPalet = 'Test Palet ' + w;
+  const yeniPalet = 'TEST PALET ' + w;
   await yaz(p, 'palet', yeniPalet);
   const li2 = await liOgeleri(p, 'palet');
   ok(`[${w}] listede yoksa sonda "⚡ Hızlı ekle: ${yeniPalet}" öğesi (mevcut öğe stili pf-cb-ekle)`, li2.length > 0 && li2[li2.length - 1].t === '⚡ Hızlı ekle: ' + yeniPalet && /pf-cb-ekle/.test(li2[li2.length - 1].c) && li2[li2.length - 1].g, JSON.stringify(li2));
@@ -190,7 +190,7 @@ async function senaryo(browser, srv, db, vp, dokunmatik) {
   ok(`[${w}] stok kartı hızlı açıldı (hizli=1, ambalaj palet, dara 30)`, kart.length === 1 && Number(kart[0].hizli) === 1 && kart[0].kod === 'palet' && Number(kart[0].birim_dara_kg) === 30, JSON.stringify(kart));
 
   // ── Müşteri: hızlı cari (tip musteri)
-  const yeniMus = 'Test Alıcı ' + w;
+  const yeniMus = 'TEST ALICI ' + w;
   await yaz(p, 'firma', yeniMus);
   const li3 = await liOgeleri(p, 'firma');
   ok(`[${w}] müşteri: "⚡ Hızlı ekle: ${yeniMus}"`, li3.length > 0 && li3[li3.length - 1].t === '⚡ Hızlı ekle: ' + yeniMus, JSON.stringify(li3));
@@ -228,7 +228,7 @@ async function senaryo(browser, srv, db, vp, dokunmatik) {
   ok(`[${w}] v613: Ekle penceresi açık kalır`, await p.evaluate(() => !document.getElementById('pfDialog').hidden));
 
   // ── Kaydet → yeni kolonlara yazılır
-  await p.fill('#pfForm input[name="urun"]', 'Domates (Salkım)');
+  await p.fill('#pfForm input[name="urun"]', 'DOMATES (SALKIM)');
   await p.fill('#pfForm input[name="brut_kg"]', '600');
   await p.dispatchEvent('#pfForm input[name="brut_kg"]', 'input');
   await shot(p, `pf612_${w}_ekle`);

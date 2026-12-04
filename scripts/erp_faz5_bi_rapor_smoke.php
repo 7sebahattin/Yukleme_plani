@@ -120,7 +120,7 @@ $hTanim = bi_rapor_tanimlari_render([
 ], true);
 
 ok('Raporlama Merkezi & Dinamik BI Tasarımcısı sıfır PHP uyarısı ile çizildi',
-    $warnings === [] && str_contains($hMerkez, 'Aylık Yevmiye Raporu') && str_contains($hTanim, 'yonetim@asya.scai.tr'),
+    $warnings === [] && str_contains($hMerkez, 'AYLIK YEVMİYE RAPORU') && str_contains($hTanim, 'yonetim@asya.scai.tr'),
     implode('; ', $warnings)
 );
 

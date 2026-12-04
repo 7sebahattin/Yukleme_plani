@@ -159,11 +159,11 @@ echo "\n=== 1. gunluk_isci_puantaj.php — varsayılan (bugün, filtresiz) ===\n
 $s = renderPage('gunluk_isci_puantaj.php');
 ok('hata sızmadı', !str_starts_with($s, '__ERROR__'), $s);
 ok('PHP Warning/Notice yok', !str_contains($s, 'Warning:') && !str_contains($s, 'Notice:'));
-ok('Ayşe Çavuş listede', str_contains($s, 'Ayşe Çavuş'));
-ok('Mehmet Çavuş listede', str_contains($s, 'Mehmet Çavuş'));
+ok('Ayşe Çavuş listede', str_contains($s, 'AYŞE ÇAVUŞ'));
+ok('Mehmet Çavuş listede', str_contains($s, 'MEHMET ÇAVUŞ'));
 ok('tepe özet kartı "Toplam İşçi" var', str_contains($s, 'Toplam İşçi'));
 ok('tepe özet kartı "Aktif Çavuş" var', str_contains($s, 'Aktif Çavuş'));
-ok('Ayşe satırı "Açık Mesai" rozetiyle render ediliyor', (bool)preg_match('/Ayşe Çavuş.*?Açık Mesai/s', $s) || str_contains($s, 'pdks-badge-acik'));
+ok('Ayşe satırı "Açık Mesai" rozetiyle render ediliyor', (bool)preg_match('/AYŞE ÇAVUŞ.*?Açık Mesai/s', $s) || str_contains($s, 'pdks-badge-acik'));
 ok('Mehmet satırı "Tamamlandı" rozetiyle render ediliyor', str_contains($s, 'Tamamlandı'));
 ok('Detay bağlantısı var (gunluk_isci_puantaj_detay.php)', str_contains($s, 'gunluk_isci_puantaj_detay.php?id='));
 ok('CSV dışa aktar bağlantısı var', str_contains($s, 'csv=1'));
@@ -287,7 +287,7 @@ ok('CSV alt-süreci PHP Fatal/Warning SIZDIRMADI (header() sorunsuz çalıştı)
 ok('CSV başlık satırı Türkçe sütun adlarını taşıyor (Faz 7 — İngilizce başlık YOK)',
     !str_contains($ciktiCsvTam, 'Foreman') && !str_contains($ciktiCsvTam, 'Missing Exit')
     && str_contains($ciktiCsvTam, 'Çavuş') && str_contains($ciktiCsvTam, 'Eksik Çıkış'), $ciktiCsvTam);
-ok('CSV içinde Ayşe Çavuş satırı var', str_contains($ciktiCsvTam, 'Ayşe Çavuş'), $ciktiCsvTam);
+ok('CSV içinde Ayşe Çavuş satırı var', str_contains($ciktiCsvTam, 'AYŞE ÇAVUŞ'), $ciktiCsvTam);
 
 echo "\n=== 4x. gunluk_isci_puantaj.php — XLSX export (ALT SÜREÇ, CSV ile AYNI fikstür) ===\n";
 require_once __DIR__ . '/_xlsx_altsurec.php';
@@ -298,7 +298,7 @@ if ($x['ok']) {
     ok('"Günlük Puantaj" sayfası var', $sh !== null);
     if ($sh) {
         $bs = xlsx_satir_bul($sh, 'Çavuş');
-        $r  = xlsx_satir_bul($sh, 'Ayşe Çavuş');
+        $r  = xlsx_satir_bul($sh, 'AYŞE ÇAVUŞ');
         $kg = $bs ? xlsx_sutun_bul($sh, $bs, 'Toplam Giriş') : '';
         ok('Türkçe başlık satırı + Ayşe Çavuş satırı var', $bs > 0 && $r > 0 && $kg !== '');
         if ($r && $kg) ok('Toplam Giriş SAYI hücresi', $sh->getCell($kg . $r)->getDataType() === 'n', $sh->getCell($kg . $r)->getDataType());
@@ -309,13 +309,13 @@ if ($x['ok']) {
 echo "\n=== 5. gunluk_isci_puantaj.php — geçersiz tarih GÜVENLE bugüne düşer ===\n";
 $sBad = renderPage('gunluk_isci_puantaj.php', ['tarih' => 'not-a-date']);
 ok('hata sızmadı (SQL enjeksiyonu/çökme yok)', !str_starts_with($sBad, '__ERROR__'), $sBad);
-ok('bugünün verisiyle render edildi (Ayşe listede)', str_contains($sBad, 'Ayşe Çavuş'));
+ok('bugünün verisiyle render edildi (Ayşe listede)', str_contains($sBad, 'AYŞE ÇAVUŞ'));
 
 echo "\n=== 6. gunluk_isci_puantaj_detay.php — Ayşe'nin oturumu ===\n";
 $sD = renderPage('gunluk_isci_puantaj_detay.php', ['id' => (string)$ayseSessionId]);
 ok('hata sızmadı', !str_starts_with($sD, '__ERROR__'), $sD);
 ok('PHP Warning/Notice yok', !str_contains($sD, 'Warning:') && !str_contains($sD, 'Notice:'));
-ok('Ayşe Çavuş başlıkta', str_contains($sD, 'Ayşe Çavuş'));
+ok('Ayşe Çavuş başlıkta', str_contains($sD, 'AYŞE ÇAVUŞ'));
 ok('K001 satırı "✅ Çıkış yapıldı" rozetiyle', (bool)preg_match('/K001.*?Çıkış yapıldı/su', $sD));
 ok('K002 satırı "⚠️ Çıkış Yok" rozetiyle', (bool)preg_match('/K002.*?Çıkış Yok/s', $sD));
 ok('Açılış eden kullanıcı adı görünüyor (Test Kullanıcı)', str_contains($sD, 'Test Kullanıcı'));

@@ -59,7 +59,7 @@ function ciz(profil) {
         await bugun.hover(); await p.waitForTimeout(450);
         const b1 = await p.evaluate(() => { const e = document.querySelector('.ka-gun.bugun .ka-balon'); const r = e.getBoundingClientRect(); return { v: getComputedStyle(e).visibility, o: getComputedStyle(e).opacity, l: r.left, r: r.right, t: r.top, b: r.bottom, vw: innerWidth, vh: innerHeight, metin: e.textContent }; });
         ok('bugüne gelince baloncuk görünür', b1.v === 'visible' && b1.o === '1');
-        ok('baloncukta kayıt başlığı + SAAT + NOT içeriği var', b1.metin.includes('OGL hesabını sisteme bağla') && b1.metin.includes('14:00') && b1.metin.includes('iskonto'), b1.metin.slice(0, 120));
+        ok('baloncukta kayıt başlığı + SAAT + NOT içeriği var', b1.metin.includes('OGL HESABINI SİSTEME BAĞLA') && b1.metin.includes('14:00') && b1.metin.includes('İSKONTO'), b1.metin.slice(0, 120));
         ok('baloncuk ekran içinde', b1.l >= 0 && b1.r <= b1.vw && b1.t >= 0 && b1.b <= b1.vh, JSON.stringify(b1));
 
         // Sağ kolon: baloncuk ekran dışına taşmamalı

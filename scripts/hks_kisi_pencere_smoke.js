@@ -300,14 +300,14 @@ const sunucu = http.createServer((q, s) => {
   istekler.length = 0;
   await sayfa.click('#btnKisiFormKaydet'); await bekle();
   const kk = istekler.find(i => i.action === 'cari_kisi_kaydet');
-  ok('cari_kisi_kaydet gövdesi (tc, ad, tip, cep, dogum, sifatId; id YOK)', !!kk && kk.govde.tc === TC_OK && kk.govde.ad === 'Yeni Müstahsil' &&
+  ok('cari_kisi_kaydet gövdesi (tc, ad, tip, cep, dogum, sifatId; id YOK)', !!kk && kk.govde.tc === TC_OK && kk.govde.ad === 'YENİ MÜSTAHSİL' &&
      kk.govde.tip === 'mustahsil' && kk.govde.cep === '05321112233' && kk.govde.dogum === '1990-05-06' && kk.govde.sifatId === 1 && !('id' in kk.govde),
      JSON.stringify(kk && kk.govde));
   // önceki CSRF-403 denemesi token'ı /api/csrf ile tazeledi → artık taze token gider
   ok('X-CSRF-Token başlığı + gövde csrf (tazelenmiş)', !!kk && kk.csrf === 'taze456' && kk.govde.csrf === 'taze456', String(kk && kk.csrf));
   ok('eski kisi_kaydet ucu KULLANILMADI', !istekler.some(i => i.action === 'kisi_kaydet' || i.action === 'kisiler'));
   ok('form kapandı, liste yenilendi, yeni kart vurgulu',
-     !(await sayfa.isVisible('#kisiForm')) && (await sayfa.locator('.kisi-satir.vurgu').textContent()).includes('Yeni Müstahsil'));
+     !(await sayfa.isVisible('#kisiForm')) && (await sayfa.locator('.kisi-satir.vurgu').textContent()).includes('YENİ MÜSTAHSİL'));
   ok('vurgulu satırda tip Müstahsil + eksik bilgili rozeti', (await sayfa.locator('.kisi-satir.vurgu .kisi-tip').textContent()) === 'Müstahsil' &&
      await sayfa.locator('.kisi-satir.vurgu .kisi-eksik').count() === 1);
   ok('uyari pencerede bilgi satırı (textContent)', await sayfa.isVisible('#kisiUyari') &&
@@ -321,9 +321,9 @@ const sunucu = http.createServer((q, s) => {
   ok('VKN yeni kart: tip=tedarikci, sifatId null, id yok', !!vk && vk.govde.tip === 'tedarikci' && vk.govde.sifatId === null && !('id' in vk.govde), JSON.stringify(vk && vk.govde));
 
   // ---- Düzenle ----
-  await satir('Yeni Müstahsil').locator('.kisi-ikon').click(); await bekle();
+  await satir('YENİ MÜSTAHSİL').locator('.kisi-ikon').click(); await bekle();
   ok('Düzenle dolu açılır, satır seçimi tetiklenmez',
-     (await sayfa.inputValue('#kfIsim')) === 'Yeni Müstahsil' && (await sayfa.inputValue('#kfDogum')) === '1990-05-06' &&
+     (await sayfa.inputValue('#kfIsim')) === 'YENİ MÜSTAHSİL' && (await sayfa.inputValue('#kfDogum')) === '1990-05-06' &&
      (await sayfa.inputValue('#kfSifat')) === '1' && await sayfa.isVisible('#kisiPencere'));
   ok('Düzenle: başlık "Cari Kartı Düzenle"', (await sayfa.textContent('#kisiFormBaslik')) === 'Cari Kartı Düzenle');
   ok('Düzenle: #kfTc readonly + not görünür, tip gizli', await sayfa.evaluate(() => document.getElementById('kfTc').readOnly) &&
@@ -333,10 +333,10 @@ const sunucu = http.createServer((q, s) => {
   istekler.length = 0;
   await sayfa.click('#btnKisiFormKaydet'); await bekle();
   const du = istekler.find(i => i.action === 'cari_kisi_kaydet');
-  ok('düzenleme gövdesi: id var, tc aynı, tip YOK', !!du && du.govde.id === 101 && du.govde.tc === TC_OK && !('tip' in du.govde) && du.govde.ad === 'Düzeltilmiş Ad', JSON.stringify(du && du.govde));
-  ok('düzenleme sonrası liste güncel, uyarı satırı temizlendi', (await sayfa.locator('.kisi-satir.vurgu').textContent()).includes('Düzeltilmiş Ad') && !(await sayfa.isVisible('#kisiUyari')));
+  ok('düzenleme gövdesi: id var, tc aynı, tip YOK', !!du && du.govde.id === 101 && du.govde.tc === TC_OK && !('tip' in du.govde) && du.govde.ad === 'DÜZELTİLMİŞ AD', JSON.stringify(du && du.govde));
+  ok('düzenleme sonrası liste güncel, uyarı satırı temizlendi', (await sayfa.locator('.kisi-satir.vurgu').textContent()).includes('DÜZELTİLMİŞ AD') && !(await sayfa.isVisible('#kisiUyari')));
   // kimlik değişimi sunucuda 422 (readonly'ye rağmen betikle değiştirilirse) → formda
-  await satir('Düzeltilmiş Ad').locator('.kisi-ikon').click(); await bekle();
+  await satir('DÜZELTİLMİŞ AD').locator('.kisi-ikon').click(); await bekle();
   await sayfa.evaluate((v) => { document.getElementById('kfTc').value = v; }, TC_YENI2);
   await sayfa.click('#btnKisiFormKaydet'); await sayfa.waitForTimeout(300);
   ok('kimlik değişimi 422 mesajı formda', (await sayfa.textContent('#kisiFormMesaj')).includes('Kimlik buradan değiştirilemez') && await sayfa.isVisible('#kisiForm'));

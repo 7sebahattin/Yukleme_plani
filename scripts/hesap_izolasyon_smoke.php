@@ -22,6 +22,7 @@
 // =========================================================
 declare(strict_types=1);
 require_once dirname(__DIR__) . '/config/role_permission_matrix.php';
+require_once dirname(__DIR__) . '/config/buyuk_harf.php';
 error_reporting(E_ALL);
 ini_set('display_errors', '1');
 

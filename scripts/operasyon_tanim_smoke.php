@@ -46,22 +46,22 @@ ok('9 tür: bolge lokasyon sofor plaka ulke gumruk_kapisi hat marka urun_cesidi'
 
 echo "\n=== 3. Çekirdek CRUD ===\n";
 $a = op_tanim_kaydet($db, 'bolge', '  Akdeniz   Bölgesi ', 20, 1);
-ok('ekle: ok + id, ad boşlukları sadeleşir', $a['ok'] === true && (int)$a['id'] > 0 && op_tanim_bul($db, (int)$a['id'])['ad'] === 'Akdeniz Bölgesi');
+ok('ekle: ok + id, ad boşlukları sadeleşir', $a['ok'] === true && (int)$a['id'] > 0 && op_tanim_bul($db, (int)$a['id'])['ad'] === 'AKDENİZ BÖLGESİ');
 ok('audit create', audit_say('create') === 1);
 ok('aynı ad (TR-duyarsız: AKDENİZ BÖLGESİ) aynı türde reddedilir', ($r = op_tanim_kaydet($db, 'bolge', 'AKDENİZ BÖLGESİ', 5, 1))['ok'] === false && isset($r['alanlar']['ad']));
 ok('aynı ad BAŞKA türde serbest', op_tanim_kaydet($db, 'lokasyon', 'Akdeniz Bölgesi', 10, 1)['ok'] === true);
 ok('boş ad / 151 karakter / geçersiz sıra / geçersiz tür reddedilir', !op_tanim_kaydet($db, 'bolge', '   ', 1, 1)['ok'] && !op_tanim_kaydet($db, 'bolge', str_repeat('a', 151), 1, 1)['ok']
     && op_tanim_kaydet($db, 'bolge', str_repeat('a', 150), 99, 1)['ok'] && !op_tanim_kaydet($db, 'bolge', 'Y', -1, 1)['ok'] && !op_tanim_kaydet($db, 'bolge', 'Y', 100000, 1)['ok'] && !op_tanim_kaydet($db, 'yok', 'Y', 1, 1)['ok']);
 $b = op_tanim_kaydet($db, 'bolge', 'Ege', 10, 1);
-ok('liste sıraya göre (sira, ad): Ege(10) önce, Akdeniz(20)', array_slice(op_tanim_adlari($db, 'bolge'), 0, 2) === ['Ege', 'Akdeniz Bölgesi'], json_encode(op_tanim_adlari($db, 'bolge'), JSON_UNESCAPED_UNICODE));
+ok('liste sıraya göre (sira, ad): Ege(10) önce, Akdeniz(20)', array_slice(op_tanim_adlari($db, 'bolge'), 0, 2) === ['EGE', 'AKDENİZ BÖLGESİ'], json_encode(op_tanim_adlari($db, 'bolge'), JSON_UNESCAPED_UNICODE));
 $d = op_tanim_kaydet($db, 'bolge', 'Ege Bölgesi', 15, 1, (int)$b['id']);
-ok('düzenle: ad + sıra güncellenir, audit update', $d['ok'] === true && op_tanim_bul($db, (int)$b['id'])['ad'] === 'Ege Bölgesi' && audit_say('update') === 1);
+ok('düzenle: ad + sıra güncellenir, audit update', $d['ok'] === true && op_tanim_bul($db, (int)$b['id'])['ad'] === 'EGE BÖLGESİ' && audit_say('update') === 1);
 ok('düzenle: başka kaydın adına çakışırsa reddedilir; kendi adını koruyabilir', op_tanim_kaydet($db, 'bolge', 'akdeniz bölgesi', 15, 1, (int)$b['id'])['ok'] === false && op_tanim_kaydet($db, 'bolge', 'Ege Bölgesi', 5, 1, (int)$b['id'])['ok'] === true);
 ok('düzenle: olmayan id reddedilir', op_tanim_kaydet($db, 'bolge', 'Yok', 5, 1, 99999)['ok'] === false);
 $ps = op_tanim_durum($db, (int)$b['id'], false, 1);
-ok('pasif: ok + audit deactivate; adlar listesinden düşer, tam listede kalır', $ps['ok'] === true && audit_say('deactivate') === 1 && !in_array('Ege Bölgesi', op_tanim_adlari($db, 'bolge'), true)
-    && in_array('Ege Bölgesi', array_column(op_tanim_listesi($db, 'bolge', false), 'ad'), true));
-ok('yeniden aktif: audit activate', op_tanim_durum($db, (int)$b['id'], true, 1)['ok'] === true && audit_say('activate') === 1 && in_array('Ege Bölgesi', op_tanim_adlari($db, 'bolge'), true));
+ok('pasif: ok + audit deactivate; adlar listesinden düşer, tam listede kalır', $ps['ok'] === true && audit_say('deactivate') === 1 && !in_array('EGE BÖLGESİ', op_tanim_adlari($db, 'bolge'), true)
+    && in_array('EGE BÖLGESİ', array_column(op_tanim_listesi($db, 'bolge', false), 'ad'), true));
+ok('yeniden aktif: audit activate', op_tanim_durum($db, (int)$b['id'], true, 1)['ok'] === true && audit_say('activate') === 1 && in_array('EGE BÖLGESİ', op_tanim_adlari($db, 'bolge'), true));
 ok('durum: olmayan id reddedilir', op_tanim_durum($db, 99999, true, 1)['ok'] === false);
 $say0 = say('operasyon_tanimlar');
 ok('sil: ok + audit delete + satır gider', op_tanim_sil($db, (int)$b['id'], 1)['ok'] === true && audit_say('delete') === 1 && say('operasyon_tanimlar') === $say0 - 1 && op_tanim_bul($db, (int)$b['id']) === null);
@@ -73,10 +73,10 @@ op_tanim_kaydet($db, 'sofor', 'Örnek Şoför Düzelt', 1, 1, (int)$sf['id']);
 op_tanim_durum($db, (int)$sf['id'], false, 1);
 op_tanim_sil($db, (int)$pl['id'], 1);
 $aud = json_encode($db->query("SELECT old_values, new_values FROM audit_log WHERE module = 'operasyon_tanim'")->fetchAll(), JSON_UNESCAPED_UNICODE);
-ok('audit: şoför adı ve plaka değeri yazılmaz (create/update/durum/delete)', $sf['ok'] && $pl['ok'] && !str_contains($aud, 'Örnek Şoför') && !str_contains($aud, '99 ZZZ 999') && str_contains($aud, 'karakter]'), $aud);
-ok('audit: bölge adı yazılmaya devam eder (kişisel veri değil)', str_contains($aud, 'Bölgesi'));
+ok('audit: şoför adı ve plaka değeri yazılmaz (create/update/durum/delete)', $sf['ok'] && $pl['ok'] && !str_contains($aud, 'ÖRNEK ŞOFÖR') && !str_contains($aud, '99 ZZZ 999') && str_contains($aud, 'karakter]'), $aud);
+ok('audit: bölge adı yazılmaya devam eder (kişisel veri değil)', str_contains($aud, 'BÖLGESİ'));
 ok('geçersiz tür için op_tanim_listesi []', op_tanim_listesi($db, 'xx') === []);
-ok('created_by / created_at damgalanır', (int)$db->query("SELECT created_by FROM operasyon_tanimlar WHERE ad = 'Akdeniz Bölgesi' AND tur='bolge'")->fetchColumn() === 1);
+ok('created_by / created_at damgalanır', (int)$db->query("SELECT created_by FROM operasyon_tanimlar WHERE ad = 'AKDENİZ BÖLGESİ' AND tur='bolge'")->fetchColumn() === 1);
 
 echo "\n=== 4. Yazma ucu (operasyon_tanim_kaydet.php) ===\n";
 $g405 = stok_t_istek(['dosya' => 'operasyon_tanim_kaydet.php', 'server' => ['REQUEST_METHOD' => 'GET']]);
@@ -97,7 +97,7 @@ ok('geçersiz tür → PRG 303 + flash error, yazılmaz', $pg['kod'] === 303 && 
 $pd = op_t_post(['islem' => 'tanim_durum', 'id' => (string)$j['id'], 'aktif' => '0'], ['server' => $FETCH]);
 ok('JSON durum: aktif gelmezse pasif', $pd['kod'] === 200 && (int)$db->query('SELECT aktif FROM operasyon_tanimlar WHERE id = ' . (int)$j['id'])->fetchColumn() === 0, $pd['govde']);
 $pe = op_t_post(['islem' => 'tanim_kaydet', 'id' => (string)$j['id'], 'tur' => 'ulke', 'ad' => 'Rusya Federasyonu', 'sira' => '30'], ['server' => $FETCH]);
-ok('JSON düzenle: ad güncellenir', $pe['kod'] === 200 && op_tanim_bul($db, (int)$j['id'])['ad'] === 'Rusya Federasyonu');
+ok('JSON düzenle: ad güncellenir', $pe['kod'] === 200 && op_tanim_bul($db, (int)$j['id'])['ad'] === 'RUSYA FEDERASYONU');
 $pk = op_t_post(['islem' => 'tanim_sil', 'id' => (string)$j['id'], 'geri' => 'https://kotu.example/x'], ['server' => $FETCH]);
 $jk = json_decode(substr($pk['govde'], (int)strpos($pk['govde'], '{"ok"')), true);
 ok('JSON sil: satır gider; dış adres geri → ihracat_tanimlari.php', $pk['kod'] === 200 && op_tanim_bul($db, (int)$j['id']) === null && ($jk['yonlendir'] ?? '') === 'ihracat_tanimlari.php', $pk['govde']);
@@ -106,16 +106,16 @@ ok('bilinmeyen işlem → 422', $pb['kod'] === 422);
 // v613: Roller › Operasyon Tanımları — işlem başına anahtar (create / edit / delete), sayfa okuma izniyle birlikte
 $R = 'muhasebe.ihracat_tanimlari.';
 $gx = op_t_post(['islem' => 'tanim_kaydet', 'tur' => 'ulke', 'ad' => 'Mısır'], ['server' => $FETCH, 'admin' => false, 'perms' => [$R . 'create']]);
-ok('v613: create anahtarı tek başına (okuma izni yok) → 403', $gx['kod'] === 403 && say('operasyon_tanimlar', "tur='ulke' AND ad='Mısır'") === 0, $gx['kod'] . ' ' . $gx['govde']);
+ok('v613: create anahtarı tek başına (okuma izni yok) → 403', $gx['kod'] === 403 && say('operasyon_tanimlar', "tur='ulke' AND ad='MISIR'") === 0, $gx['kod'] . ' ' . $gx['govde']);
 $gc1 = op_t_post(['islem' => 'tanim_kaydet', 'tur' => 'ulke', 'ad' => 'Mısır'], ['server' => $FETCH, 'admin' => false, 'perms' => [$R . 'read', $R . 'create']]);
 $jc1 = json_decode(substr($gc1['govde'], (int)strpos($gc1['govde'], '{"ok"')), true); $rid = (int)($jc1['id'] ?? 0);
 ok('v613: read + create → ekler (yönetici değil)', $gc1['kod'] === 200 && $rid > 0, $gc1['kod'] . ' ' . $gc1['govde']);
 $ge1 = op_t_post(['islem' => 'tanim_kaydet', 'id' => (string)$rid, 'tur' => 'ulke', 'ad' => 'Mısır Arap C.'], ['server' => $FETCH, 'admin' => false, 'perms' => [$R . 'read', $R . 'create']]);
-ok('v613: create anahtarı düzenleyemez (id ile kaydet = edit) → 403', $ge1['kod'] === 403 && op_tanim_bul($db, $rid)['ad'] === 'Mısır', $ge1['kod'] . ' ' . $ge1['govde']);
+ok('v613: create anahtarı düzenleyemez (id ile kaydet = edit) → 403', $ge1['kod'] === 403 && op_tanim_bul($db, $rid)['ad'] === 'MISIR', $ge1['kod'] . ' ' . $ge1['govde']);
 $gd1 = op_t_post(['islem' => 'tanim_durum', 'id' => (string)$rid, 'aktif' => '0'], ['server' => $FETCH, 'admin' => false, 'perms' => [$R . 'read', $R . 'create', $R . 'delete']]);
 ok('v613: edit anahtarı yoksa aktif/pasif yapılamaz → 403', $gd1['kod'] === 403 && (int)op_tanim_bul($db, $rid)['aktif'] === 1, $gd1['kod'] . ' ' . $gd1['govde']);
 $ge2 = op_t_post(['islem' => 'tanim_kaydet', 'id' => (string)$rid, 'tur' => 'ulke', 'ad' => 'Mısır Arap C.'], ['server' => $FETCH, 'admin' => false, 'perms' => [$R . 'read', $R . 'edit']]);
-ok('v613: read + edit → düzenler', $ge2['kod'] === 200 && op_tanim_bul($db, $rid)['ad'] === 'Mısır Arap C.', $ge2['kod'] . ' ' . $ge2['govde']);
+ok('v613: read + edit → düzenler', $ge2['kod'] === 200 && op_tanim_bul($db, $rid)['ad'] === 'MISIR ARAP C.', $ge2['kod'] . ' ' . $ge2['govde']);
 $gs1 = op_t_post(['islem' => 'tanim_sil', 'id' => (string)$rid], ['server' => $FETCH, 'admin' => false, 'perms' => [$R . 'read', $R . 'create', $R . 'edit']]);
 ok('v613: delete anahtarı yoksa silemez → 403', $gs1['kod'] === 403 && op_tanim_bul($db, $rid) !== null);
 $gs2 = op_t_post(['islem' => 'tanim_sil', 'id' => (string)$rid], ['server' => $FETCH, 'admin' => false, 'perms' => [$R . 'read', $R . 'delete']]);

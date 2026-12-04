@@ -109,7 +109,7 @@ ok('saat 12:60 geçersiz', ajanda_saat_coz('12:60') === null);
 ok('boş başlık reddedilir', !ajanda_girdi_coz(['baslik' => '   ', 'tarih' => '2026-11-24'])['ok']);
 ok('başlık uzunluk sınırı', !ajanda_girdi_coz(['baslik' => str_repeat('b', AJ_BASLIK_MAX + 1), 'tarih' => '2026-11-24'])['ok']);
 ok('not uzunluk sınırı', !ajanda_girdi_coz(['baslik' => 'x', 'not_metni' => str_repeat('n', AJ_NOT_MAX + 1), 'tarih' => '2026-11-24'])['ok']);
-ok('çok boşluklu başlık sadeleşir', ajanda_girdi_coz(['baslik' => " a \t b  ", 'tarih' => '2026-11-24'])['veri']['baslik'] === 'a b');
+ok('çok boşluklu başlık sadeleşir', ajanda_girdi_coz(['baslik' => " a \t b  ", 'tarih' => '2026-11-24'])['veri']['baslik'] === 'A B');
 
 echo "\n=== 7. Ajanda CRUD + kişiye özel izolasyon ===\n";
 $bugun = '2026-11-24';
@@ -126,7 +126,8 @@ $baskasi = ajanda_ekle($pdo, 2, ['baslik' => 'Mehmet\'in kaydı', 'tarih' => $bu
 ok('7 + 1 kayıt eklendi', say('ajanda_kayitlar') === 8);
 $acik = ajanda_listele($pdo, 1, 'acik');
 ok('açık liste yalnız kendi kayıtları (7)', count($acik) === 7 && !in_array('Mehmet\'in kaydı', array_column($acik, 'baslik'), true));
-ok('sıralama: tarih → saat → saatsiz sonda', array_column($acik, 'baslik') === ['GİZLİ-BAŞLIK-ESKİ', 'bugün sabah', 'bugün öğleden sonra', 'bugün saatsiz', 'yarın', 'hafta içi', 'ay sonu'], implode('|', array_column($acik, 'baslik')));
+ok('sıralama: tarih → saat → saatsiz sonda', array_column($acik, 'baslik') === ['GİZLİ-BAŞLIK-ESKİ', 'BUGÜN SABAH', 'BUGÜN ÖĞLEDEN SONRA', 'BUGÜN SAATSİZ', 'YARIN', 'HAFTA İÇİ', 'AY SONU'], implode('|', array_column($acik, 'baslik')));
+$yarinId = (int)$acik[4]['id'];
 $g = ajanda_grupla($acik, $bugun);
 ok('gruplama: gecikmiş/bugün/yarın/hafta/sonra = 1/3/1/1/1', array_map('count', $g) === ['gecikmis' => 1, 'bugun' => 3, 'yarin' => 1, 'hafta' => 1, 'sonra' => 1], json_encode(array_map('count', $g)));
 $o = ajanda_ozet($pdo, 1, $bugun);
@@ -141,7 +142,7 @@ ok('başkasının listesinde görünmez', count(ajanda_listele($pdo, 2, 'tumu'))
 $r = ajanda_guncelle($pdo, 1, $k['yarin'], ['baslik' => 'yarın (düzeltildi)', 'tarih' => '2026-11-26', 'saat' => '08:00', 'not_metni' => 'not eklendi']);
 ok('sahibi günceller', $r['ok']);
 $satir = $pdo->query("SELECT * FROM ajanda_kayitlar WHERE id = {$k['yarin']}")->fetch();
-ok('güncel değerler yazıldı', $satir['baslik'] === 'yarın (düzeltildi)' && $satir['tarih'] === '2026-11-26' && $satir['saat'] === '08:00' && $satir['not_metni'] === 'not eklendi');
+ok('güncel değerler yazıldı', $satir['baslik'] === 'YARIN (DÜZELTİLDİ)' && $satir['tarih'] === '2026-11-26' && $satir['saat'] === '08:00' && $satir['not_metni'] === 'NOT EKLENDİ');
 ok('aynı değerle güncelleme "bulunamadı" demez', ajanda_guncelle($pdo, 1, $k['yarin'], ['baslik' => 'yarın (düzeltildi)', 'tarih' => '2026-11-26', 'saat' => '08:00', 'not_metni' => 'not eklendi'])['ok']);
 
 ok('tamamlandı işaretlenir', ajanda_durum($pdo, 1, $k['gecmis'], true, '2026-11-24 10:00:00')['ok']);
@@ -191,7 +192,7 @@ ajanda_ekle($pdo, 1, ['baslik' => 'E-aralık dışı', 'tarih' => '2027-03-01'])
 ajanda_ekle($pdo, 2, ['baslik' => 'F-BAŞKASI', 'tarih' => '2026-11-24']);
 $gk = ajanda_aralik_kayitlari($pdo, 1, $tk['basla'], $tk['bitir']);
 ok('aralık: yalnız ızgara içi + kendi kayıtları', array_keys($gk) === ['2026-10-28', '2026-11-24'] && !in_array('F-BAŞKASI', array_column($gk['2026-11-24'], 'baslik'), true));
-ok('gün içi sıra: saatli (erken→geç), saatsiz sonda', array_column($gk['2026-11-24'], 'baslik') === ['C-erken', 'B-geç', 'A-saatsiz'], implode('|', array_column($gk['2026-11-24'], 'baslik')));
+ok('gün içi sıra: saatli (erken→geç), saatsiz sonda', array_column($gk['2026-11-24'], 'baslik') === ['C-ERKEN', 'B-GEÇ', 'A-SAATSİZ'], implode('|', array_column($gk['2026-11-24'], 'baslik')));
 ajanda_durum($pdo, 1, (int)$gk['2026-11-24'][0]['id'], true);
 ok('aralık: tamamlananlar da gelir (takvimde üstü çizili görünür)', count(ajanda_aralik_kayitlari($pdo, 1, '2026-11-24', '2026-11-24')['2026-11-24']) === 3);
 ok('aralık: geçersiz tarih/uid → boş', ajanda_aralik_kayitlari($pdo, 1, 'x', '2026-11-24') === [] && ajanda_aralik_kayitlari($pdo, 0, $tk['basla'], $tk['bitir']) === []);
@@ -202,8 +203,8 @@ for ($i = 1; $i <= 3; $i++) ajanda_ekle($pdo, 1, ['baslik' => "Kalabalık $i", '
 $gk = ajanda_aralik_kayitlari($pdo, 1, $tk['basla'], $tk['bitir']);
 $oz = ['gecikmis' => 1, 'bugun' => 2, 'hafta' => 3];
 $html = ajanda_takvim_html($tk, $gk, '2026-11-24', null, 'acik', $oz);
-ok('HTML: kullanıcı metni kaçışlanır (<script>/onerror ham çıkmaz)', !str_contains($html, '<script') && !str_contains($html, '<img') && str_contains($html, '&lt;script&gt;'));
-ok('HTML: baloncukta not içeriği var', str_contains($html, 'ilk iş') && str_contains($html, 'role="tooltip"'));
+ok('HTML: kullanıcı metni kaçışlanır (<script>/onerror ham çıkmaz)', !str_contains($html, '<script') && !str_contains($html, '<img') && str_contains($html, '&lt;SCRİPT&gt;'));
+ok('HTML: baloncukta not içeriği var', str_contains($html, 'İLK İŞ') && str_contains($html, 'role="tooltip"'));
 ok('HTML: bugün hücresi aria-current="date"', substr_count($html, 'aria-current="date"') === 1 && (bool)preg_match('#class="ka-gun[^"]*\bbugun\b[^"]*"[^>]*aria-current="date"#', $html));
 ok('HTML: 3+ kayıtlı günde çip en çok 2 + "+1 daha"', str_contains($html, '+1 daha') && substr_count($html, 'aria-describedby="kab-2026-11-03"') === 1);
 ok('HTML: gün bağlantısı ay + gün + #ka-secili taşır (JS\'siz çalışır)', str_contains($html, 'href="ajanda.php?ay=2026-11&amp;gun=2026-11-24#ka-secili"'));

@@ -138,30 +138,30 @@ const bekleYenile = async (pg, fn) => { await Promise.all([pg.waitForNavigation(
 
         // ── 2) Ad ekle → sayfa yenilenince GÖRÜNÜR (görünüp kaybolma testi) ──
         await bekleYenile(pg, () => kisiEkle(pg, 'Örnek Kişi A', 'Paketçi'));
-        await adlar(pg, '2a) "Örnek Kişi A" eklendi + sayfa yenilendi', ['Örnek Kişi A']);
+        await adlar(pg, '2a) "Örnek Kişi A" eklendi + sayfa yenilendi', ['ÖRNEK KİŞİ A']);
         for (const [ad, gr] of [['İsmail Şöför ÇĞÜÖ', 'Şoför'], ['😀 Emoji Kişi', ''], ['<b>x</b> & "q" \'t\'', '<i>gorev</i>'], ['Ö'.repeat(120), '']]) {
             await bekleYenile(pg, () => kisiEkle(pg, ad, gr));
         }
-        const hepsi = ['Örnek Kişi A', 'İsmail Şöför ÇĞÜÖ', '😀 Emoji Kişi', '<b>x</b> & "q" \'t\'', 'Ö'.repeat(120)];
+        const hepsi = ['ÖRNEK KİŞİ A', 'İSMAİL ŞÖFÖR ÇĞÜÖ', '😀 EMOJİ KİŞİ', '<B>X</B> & "Q" \'T\'', 'Ö'.repeat(120)];
         const o2 = await adlar(pg, '2b) Türkçe / emoji / HTML özel karakter / 120 karakter adlar eklendi', hepsi);
-        ok('2c) HTML özel karakterli ad ETİKET olarak çıkmaz (b/i öğesi yok), metin olarak görünür', (await pg.locator('table.pc-grid th.pc-isim b, table.pc-grid th.pc-isim i').count()) === 0 && o2.ad.some(a => a.txt === '<b>x</b> & "q" \'t\''));
+        ok('2c) HTML özel karakterli ad ETİKET olarak çıkmaz (b/i öğesi yok), metin olarak görünür', (await pg.locator('table.pc-grid th.pc-isim b, table.pc-grid th.pc-isim i').count()) === 0 && o2.ad.some(a => a.txt === '<B>X</B> & "Q" \'T\''));
         const uzun = await pg.evaluate(() => { const th = [...document.querySelectorAll('tbody th')].find(t => /^Ö{20}/.test(t.textContent.trim())); const m = th.querySelector('.pc-isim-yazi'); const r = th.getBoundingClientRect(); return { w: r.width, sc: th.scrollWidth, tasma: document.documentElement.scrollWidth <= innerWidth + 1, kes: getComputedStyle(m).textOverflow }; });
         ok('2d) 120 karakterlik ad sütunu şişirmez (≤ 260px) ve sayfa yatay taşmaz', uzun.w <= 262 && uzun.tasma, JSON.stringify(uzun));
         await bekleYenile(pg, () => kisiEkle(pg, 'Örnek Kişi A', 'Aynı ad'));
         const o3 = await adlar(pg, '2e) aynı ad tekrar eklenebilir (engel yok → iki satır)', null);
-        ok('2f) "Örnek Kişi A" iki satır', o3.ad.filter(a => a.txt === 'Örnek Kişi A').length === 2);
+        ok('2f) "Örnek Kişi A" iki satır', o3.ad.filter(a => a.txt === 'ÖRNEK KİŞİ A').length === 2);
         ok('2g) oturum boyunca JS hatası yok', hatalar.length === 0, hatalar.join('|'));
 
         // ── 3) Düzenle ──
         const satirNo = async (ad, nth) => pg.evaluate(([a, n]) => { const tr = [...document.querySelectorAll('tr[data-pg-satir]')].filter(t => (t.querySelector('.pc-isim-yazi').firstChild || {}).textContent.trim() === a)[n || 0]; return tr ? tr.getAttribute('data-pg-satir') : null; }, [ad, nth || 0]);
-        const idA = await satirNo('Örnek Kişi A', 0);
+        const idA = await satirNo('ÖRNEK KİŞİ A', 0);
         await pg.locator('tr[data-pg-satir="' + idA + '"] .pg-uc').click(); await pg.waitForSelector('#pgIslem:not([hidden])');
         await pg.locator('#pgIslem [data-pg-islem="duzenle"]').click(); await pg.waitForSelector('#pgPen:not([hidden])');
-        ok('3a) Düzenle penceresi mevcut ad + görev ile dolu açılır', (await pg.inputValue('#pgAd')) === 'Örnek Kişi A' && (await pg.inputValue('#pgGorev')) === 'Paketçi');
+        ok('3a) Düzenle penceresi mevcut ad + görev ile dolu açılır', (await pg.inputValue('#pgAd')) === 'ÖRNEK KİŞİ A' && (await pg.inputValue('#pgGorev')) === 'PAKETÇİ');
         await pg.fill('#pgAd', 'Örnek Kişi A2'); await pg.fill('#pgGorev', 'Çavuş');
         await bekleYenile(pg, () => pg.click('#pgPenTamam'));
         await adlar(pg, '3b) ad düzenlendi + yenilendi', null);
-        ok('3c) yeni ad + görev ızgarada', /Örnek Kişi A2/.test(await pg.locator('tr[data-pg-satir="' + idA + '"] th').innerText()) && /Çavuş/.test(await pg.locator('tr[data-pg-satir="' + idA + '"] th small').innerText()));
+        ok('3c) yeni ad + görev ızgarada', /ÖRNEK KİŞİ A2/.test(await pg.locator('tr[data-pg-satir="' + idA + '"] th').innerText()) && /ÇAVUŞ/.test(await pg.locator('tr[data-pg-satir="' + idA + '"] th small').innerText()));
 
         // ── 4) Hücre işaretleme: ad sütunu kaybolmaz ──
         const hucre = pg.locator('tr[data-pg-satir="' + idA + '"] td[data-tarih]').nth(7);
@@ -178,18 +178,18 @@ const bekleYenile = async (pg, fn) => { await Promise.all([pg.waitForNavigation(
         ok('5a) Kaldır: sayfa içi onay (tarayıcı penceresi değil), mesaj "pasife alınacak"', /pasife alınacak/.test(await pg.locator('#pgPenMesaj').innerText()));
         await bekleYenile(pg, () => pg.click('#pgPenTamam'));
         const o5 = await adlar(pg, '5b) pasife alındı', null);
-        ok('5c) pasif kişi listeden çıktı (varsayılan)', o5.ad.every(a => !/Örnek Kişi A2/.test(a.txt)));
+        ok('5c) pasif kişi listeden çıktı (varsayılan)', o5.ad.every(a => !/ÖRNEK KİŞİ A2/.test(a.txt)));
         await bekleYenile(pg, () => pg.check('input[name="pasif"]'));
         const o5b = await adlar(pg, '5d) "Pasifleri de göster"', null);
-        ok('5e) pasif kişi "(pasif)" etiketiyle görünür, adı yerinde', o5b.ad.some(a => /Örnek Kişi A2/.test(a.txt) && a.pasif) && /\(pasif\)/.test(await pg.locator('tr[data-pg-satir="' + idA + '"] th').innerText()));
+        ok('5e) pasif kişi "(pasif)" etiketiyle görünür, adı yerinde', o5b.ad.some(a => /ÖRNEK KİŞİ A2/.test(a.txt) && a.pasif) && /\(pasif\)/.test(await pg.locator('tr[data-pg-satir="' + idA + '"] th').innerText()));
         await pg.locator('tr[data-pg-satir="' + idA + '"] .pg-uc').click(); await pg.waitForSelector('#pgIslem:not([hidden])');
         await bekleYenile(pg, () => pg.locator('#pgIslem [data-pg-islem="geri"]').click());
         const o5c = await adlar(pg, '5f) Geri al (aktif yap)', null);
-        ok('5g) kişi tekrar aktif (pasif etiketi yok)', o5c.ad.some(a => /Örnek Kişi A2/.test(a.txt) && !a.pasif));
+        ok('5g) kişi tekrar aktif (pasif etiketi yok)', o5c.ad.some(a => /ÖRNEK KİŞİ A2/.test(a.txt) && !a.pasif));
 
         // ── 6) Toplu atama: kişi kutuları + gün seçimi + işlem çubuğu ──
         await git(); await pg.waitForTimeout(300);
-        const idB = await satirNo('İsmail Şöför ÇĞÜÖ');
+        const idB = await satirNo('İSMAİL ŞÖFÖR ÇĞÜÖ');
         await pg.locator('tr[data-pg-satir="' + idA + '"] input[data-pg-sec]').check();
         await pg.locator('tr[data-pg-satir="' + idB + '"] input[data-pg-sec]').check();
         await pg.locator('[data-pg-gunsec="haftaici"]').click(); await pg.waitForTimeout(150);
@@ -215,7 +215,7 @@ const bekleYenile = async (pg, fn) => { await Promise.all([pg.waitForNavigation(
         ok('7b) sayaç: Toplam 6 · Aktif 6 · Pasif 0', (await pg.locator('[data-pk-say="toplam"]').innerText()) === '6' && (await pg.locator('[data-pk-say="aktif"]').innerText()) === '6');
         await bekleYenile(pg, async () => { await pg.fill('input[name="q"]', 'ismail'); await pg.keyboard.press('Enter'); });
         const ar = await pg.evaluate(() => [...document.querySelectorAll('tr[data-pk-satir] .pk-isim')].map(t => t.textContent.trim()));
-        ok('7c) arama "ismail" → büyük/küçük harf + Türkçe İ duyarsız: yalnız İsmail satırı', ar.length === 1 && /İsmail/.test(ar[0]), JSON.stringify(ar));
+        ok('7c) arama "ismail" → büyük/küçük harf + Türkçe İ duyarsız: yalnız İsmail satırı', ar.length === 1 && /İSMAİL/.test(ar[0]), JSON.stringify(ar));
         await pg.goto(base + '/puantaj_cizelgesi.php?sekme=giris&gorunum=kisiler&q=');
         // toplu pasif
         const kidler = await pg.evaluate(() => [...document.querySelectorAll('tr[data-pk-satir]')].slice(0, 2).map(t => t.getAttribute('data-pk-satir')));
@@ -242,13 +242,13 @@ const bekleYenile = async (pg, fn) => { await Promise.all([pg.waitForNavigation(
         await bekleYenile(pg, () => pg.click('#pkExcelVazgec'));
         ok('7j) Kapat → liste yenilendi, 8 kişi', (await pg.locator('tr[data-pk-satir]').count()) === 8);
         // Kişiler görünümünden düzenle + kalıcı sil
-        const idX = await pg.evaluate(() => [...document.querySelectorAll('tr[data-pk-satir]')].find(t => t.querySelector('.pk-isim').textContent.trim() === 'Excel Kişi Bir').getAttribute('data-pk-satir'));
+        const idX = await pg.evaluate(() => [...document.querySelectorAll('tr[data-pk-satir]')].find(t => t.querySelector('.pk-isim').textContent.trim() === 'EXCEL KİŞİ BİR').getAttribute('data-pk-satir'));
         await pg.locator('tr[data-pk-satir="' + idX + '"] [data-pk-islem="sil"]').click(); await pg.waitForSelector('#pgPen:not([hidden])');
         ok('7k) Sil: onay penceresi "kalıcı olarak silinecek" (tarayıcı penceresi yok)', /kalıcı olarak silinecek/.test(await pg.locator('#pgPenMesaj').innerText()));
         await bekleYenile(pg, () => pg.click('#pgPenTamam'));
-        ok('7l) kalıcı silindi: 7 kişi, "Excel Kişi Bir" yok', (await pg.locator('tr[data-pk-satir]').count()) === 7 && (await pg.locator('text=Excel Kişi Bir').count()) === 0);
+        ok('7l) kalıcı silindi: 7 kişi, "Excel Kişi Bir" yok', (await pg.locator('tr[data-pk-satir]').count()) === 7 && (await pg.locator('text=EXCEL KİŞİ BİR').count()) === 0);
         // toplu sil
-        const idler2 = await pg.evaluate(() => [...document.querySelectorAll('tr[data-pk-satir]')].filter(t => /^Excel Kişi/.test(t.querySelector('.pk-isim').textContent.trim())).map(t => t.getAttribute('data-pk-satir')));
+        const idler2 = await pg.evaluate(() => [...document.querySelectorAll('tr[data-pk-satir]')].filter(t => /^EXCEL KİŞİ/.test(t.querySelector('.pk-isim').textContent.trim())).map(t => t.getAttribute('data-pk-satir')));
         for (const k of idler2) await pg.locator('tr[data-pk-satir="' + k + '"] input[data-pk-sec]').check();
         await pg.click('[data-pk-toplu="sil"]'); await pg.waitForSelector('#pgPen:not([hidden])');
         await bekleYenile(pg, () => pg.click('#pgPenTamam'));
@@ -277,7 +277,7 @@ const bekleYenile = async (pg, fn) => { await Promise.all([pg.waitForNavigation(
         ok('10) tüm akış boyunca JS hatası yok', hatalar.length === 0, hatalar.join('|'));
 
         // ── 11) Denetim kaydı: kişi adı YOK ──
-        const adSizi = audits.filter(a => /Örnek Kişi|İsmail|Emoji Kişi|Excel Kişi|&lt;b/.test(a));
+        const adSizi = audits.filter(a => /Örnek Kişi|ÖRNEK KİŞİ|İsmail|İSMAİL|Emoji Kişi|EMOJİ KİŞİ|Excel Kişi|EXCEL KİŞİ|&lt;b|&lt;B/.test(a));
         ok('11) audit kayıtlarında (' + audits.length + ') kişi adı yok', audits.length > 10 && adSizi.length === 0, adSizi.slice(0, 2).join('|'));
         await ctx.close();
     } finally { await browser.close(); srv.close(); }

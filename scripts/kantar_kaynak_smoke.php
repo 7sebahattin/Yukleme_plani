@@ -22,12 +22,12 @@ $mdSayi = say('material_definitions');
 echo "\n=== 1. Öneri listeleri (kantar_oneri_listeleri) ===\n";
 $L = kantar_oneri_listeleri($db);
 $C = $L['combo'];
-ok('firma: aktif cari unvanları (tüm tipler) + önceki fiş', in_array('Örnek Tarım Ltd.', $C['firma'], true) && in_array('Deneme Gıda A.Ş.', $C['firma'], true) && in_array('Örnek Müstahsil Kooperatifi', $C['firma'], true) && in_array('GEÇMİŞ FİRMA', $C['firma'], true), json_encode($C['firma'], JSON_UNESCAPED_UNICODE));
-ok('firma: pasif cari ve eski Tanımlar adı ÖNERİLMEZ', !in_array('Pasif Cari Ltd.', $C['firma'], true) && !in_array('ESKİ TANIM FİRMA', $C['firma'], true) && !in_array('Firma Örnek', $C['firma'], true));
-ok('ürün: aktif stok kartı tip=urun + önceki fiş', in_array('Domates (Salkım)', $C['urun'], true) && in_array('Biber (Dolmalık)', $C['urun'], true) && in_array('GEÇMİŞ ÜRÜN', $C['urun'], true), json_encode($C['urun'], JSON_UNESCAPED_UNICODE));
-ok('ürün: pasif kart, malzeme kartı ve eski Tanımlar ürünü ÖNERİLMEZ', !in_array('Limon (Yerli)', $C['urun'], true) && !in_array("Kasa 6'lı Plastik", $C['urun'], true) && !in_array('ESKİ TANIM ÜRÜN', $C['urun'], true) && !in_array('Kayısı', $C['urun'], true));
-ok('müstahsil: yalnız cari tip=mustahsil (kolon yokken geçmiş okunmaz)', $C['mustahsil'] === ['Örnek Müstahsil Kooperatifi'], json_encode($C['mustahsil'], JSON_UNESCAPED_UNICODE));
-ok('malın sahibi: tüm aktif cari', in_array('Örnek Tarım Ltd.', $C['mal_sahibi'], true) && in_array('Örnek Müstahsil Kooperatifi', $C['mal_sahibi'], true) && !in_array('Pasif Cari Ltd.', $C['mal_sahibi'], true));
+ok('firma: aktif cari unvanları (tüm tipler) + önceki fiş', in_array('Örnek Tarım Ltd.', $C['firma'], true) && in_array('DENEME GIDA A.Ş.', $C['firma'], true) && in_array('ÖRNEK MÜSTAHSİL KOOPERATİFİ', $C['firma'], true) && in_array('GEÇMİŞ FİRMA', $C['firma'], true), json_encode($C['firma'], JSON_UNESCAPED_UNICODE));
+ok('firma: pasif cari ve eski Tanımlar adı ÖNERİLMEZ', !in_array('PASİF CARİ LTD.', $C['firma'], true) && !in_array('ESKİ TANIM FİRMA', $C['firma'], true) && !in_array('Firma Örnek', $C['firma'], true));
+ok('ürün: aktif stok kartı tip=urun + önceki fiş', in_array('DOMATES (SALKIM)', $C['urun'], true) && in_array('Biber (Dolmalık)', $C['urun'], true) && in_array('GEÇMİŞ ÜRÜN', $C['urun'], true), json_encode($C['urun'], JSON_UNESCAPED_UNICODE));
+ok('ürün: pasif kart, malzeme kartı ve eski Tanımlar ürünü ÖNERİLMEZ', !in_array('LİMON (YERLİ)', $C['urun'], true) && !in_array("KASA 6'LI PLASTİK", $C['urun'], true) && !in_array('ESKİ TANIM ÜRÜN', $C['urun'], true) && !in_array('Kayısı', $C['urun'], true));
+ok('müstahsil: yalnız cari tip=mustahsil (kolon yokken geçmiş okunmaz)', $C['mustahsil'] === ['ÖRNEK MÜSTAHSİL KOOPERATİFİ'], json_encode($C['mustahsil'], JSON_UNESCAPED_UNICODE));
+ok('malın sahibi: tüm aktif cari', in_array('ÖRNEK TARIM LTD.', $C['mal_sahibi'], true) && in_array('ÖRNEK MÜSTAHSİL KOOPERATİFİ', $C['mal_sahibi'], true) && !in_array('PASİF CARİ LTD.', $C['mal_sahibi'], true));
 ok('lokasyon: operasyon tanımı (aktif) + önceki fiş; eski Tanımlar yeri yok', in_array('ANTALYA HAL', $C['lokasyon'], true) && in_array('GEÇMİŞ YER', $C['lokasyon'], true) && !in_array('PASİF LOKASYON', $C['lokasyon'], true) && !in_array('ESKİ TANIM YER', $C['lokasyon'], true), json_encode($C['lokasyon'], JSON_UNESCAPED_UNICODE));
 ok('bölge: operasyon tanımı', $L['bolge'] === ['AKDENİZ'], json_encode($L['bolge'], JSON_UNESCAPED_UNICODE));
 ok('şoför: operasyon tanımı normalize_suggest_value ile (TR-büyük, tek boşluk); eski Tanımlar şoförü yok', $C['sofor'] === ['ÖRNEK ŞOFÖR'], json_encode($C['sofor'], JSON_UNESCAPED_UNICODE));
@@ -41,11 +41,11 @@ $kasaAd = array_column($L['kasa'], 'name'); $paletAd = array_column($L['palet'],
 $__kt = (int)$db->query("SELECT id FROM stok_tanimlar WHERE tur = 'ambalaj_tip' AND kod = 'kasa'")->fetchColumn();
 $__uk = (int)$db->query("SELECT id FROM stok_kartlar WHERE tip = 'urun' AND aktif = 1 ORDER BY id LIMIT 1")->fetchColumn();
 $db->prepare('UPDATE stok_kartlar SET ambalaj_tip_id = ?, birim_dara_kg = 1 WHERE id = ?')->execute([$__kt, $__uk]);
-ok('v614: ambalaj tipi Kasa olan ÜRÜN kartı kantar kasa listesine girmez', $__kt > 0 && $__uk > 0 && kantar_ambalaj_listesi($db, 'kasa') === [['name' => "Kasa 6'lı Plastik", 'unit_dara_kg' => 1.8]], json_encode(kantar_ambalaj_listesi($db, 'kasa'), JSON_UNESCAPED_UNICODE));
+ok('v614: ambalaj tipi Kasa olan ÜRÜN kartı kantar kasa listesine girmez', $__kt > 0 && $__uk > 0 && kantar_ambalaj_listesi($db, 'kasa') === [['name' => "KASA 6'LI PLASTİK", 'unit_dara_kg' => 1.8]], json_encode(kantar_ambalaj_listesi($db, 'kasa'), JSON_UNESCAPED_UNICODE));
 $db->prepare('UPDATE stok_kartlar SET ambalaj_tip_id = NULL, birim_dara_kg = NULL WHERE id = ?')->execute([$__uk]);
-ok('kasa: ambalaj tipi kasa olan aktif stok kartı + darası 1,8 (stok_kartlar.birim_dara_kg)', $L['kasa_list'] === [['name' => "Kasa 6'lı Plastik", 'unit_dara_kg' => 1.8]], json_encode($L['kasa_list'], JSON_UNESCAPED_UNICODE));
-ok('palet: ambalaj tipi palet olan aktif stok kartı + darası 25', $L['palet_list'] === [['name' => 'Euro Palet', 'unit_dara_kg' => 25.0]], json_encode($L['palet_list'], JSON_UNESCAPED_UNICODE));
-ok('kasa açılır listesi: önceki fişin cinsi üstte (recent), eski Tanımlar kasası yok', ($L['kasa'][0]['name'] ?? '') === 'GEÇMİŞ KASA' && !empty($L['kasa'][0]['recent']) && in_array("Kasa 6'lı Plastik", $kasaAd, true) && !in_array('ESKİ TANIM KASA', $kasaAd, true) && !in_array('ESKİ TANIM PALET', $paletAd, true));
+ok('kasa: ambalaj tipi kasa olan aktif stok kartı + darası 1,8 (stok_kartlar.birim_dara_kg)', $L['kasa_list'] === [['name' => "KASA 6'LI PLASTİK", 'unit_dara_kg' => 1.8]], json_encode($L['kasa_list'], JSON_UNESCAPED_UNICODE));
+ok('palet: ambalaj tipi palet olan aktif stok kartı + darası 25', $L['palet_list'] === [['name' => 'EURO PALET', 'unit_dara_kg' => 25.0]], json_encode($L['palet_list'], JSON_UNESCAPED_UNICODE));
+ok('kasa açılır listesi: önceki fişin cinsi üstte (recent), eski Tanımlar kasası yok', ($L['kasa'][0]['name'] ?? '') === 'GEÇMİŞ KASA' && !empty($L['kasa'][0]['recent']) && in_array("KASA 6'LI PLASTİK", $kasaAd, true) && !in_array('ESKİ TANIM KASA', $kasaAd, true) && !in_array('ESKİ TANIM PALET', $paletAd, true));
 ok('ambalaj_hazir = true; hızlı ekle (yönetici) cari + stok açık', $L['ambalaj_hazir'] === true && $L['hizli'] === ['cari' => true, 'stok' => true], json_encode($L['hizli']));
 ok('okuma eski tabloya dokunmadı', say('material_definitions') === $mdSayi);
 
@@ -85,7 +85,7 @@ echo "\n=== 5. Render (kantar.php penceresi + kantar_edit.php) ===\n";
 $g = kk_istek(['dosya' => 'kantar.php']);
 $cd = kk_json($g['govde'], 'mkComboData');
 ok('kantar.php render: 200, mkComboData yeni kaynaklardan', $g['hata'] === null && is_array($cd) && in_array('Örnek Tarım Ltd.', $cd['firma'] ?? [], true) && !in_array('ESKİ TANIM FİRMA', $cd['firma'] ?? [], true) && ($cd['depo'] ?? null) === ['Merkez Depo', 'Şube Depo'], (string)$g['hata'] . ' ' . mb_substr($g['govde'], 0, 300));
-$__kl = array_values(array_filter(kk_json($g['govde'], 'kasaListData') ?? [], fn($x) => ($x['name'] ?? '') === "Kasa 6'lı Plastik"));
+$__kl = array_values(array_filter(kk_json($g['govde'], 'kasaListData') ?? [], fn($x) => ($x['name'] ?? '') === "KASA 6'LI PLASTİK"));
 ok('kantar.php: kasaListData stok kartından (1,8)', count($__kl) === 1 && (float)$__kl[0]['dara'] === 1.8, json_encode(kk_json($g['govde'], 'kasaListData'), JSON_UNESCAPED_UNICODE));
 ok('kantar.php: hızlı ekle öznitelikleri (firma cari · ürün stok/urun · müstahsil cari/mustahsil) + _hizli bayrağı', str_contains($g['govde'], 'data-mkcb="firma" data-uppercase="tr" data-mkcb-hizli="cari"')
     && str_contains($g['govde'], 'data-mkcb="urun" data-uppercase="tr" data-mkcb-hizli="stok" data-mkcb-hizli-kart-tip="urun"')

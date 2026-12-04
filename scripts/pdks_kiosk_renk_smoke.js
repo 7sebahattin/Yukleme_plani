@@ -117,7 +117,7 @@ function ton(c) {
             if (SHOT && tema === 'dark' && ekran.k === 'pc') await page.screenshot({ path: path.join(SHOT, 'v299_kiosk_rampaci.png') });
             ok('RAMPACI girişi: sınıf pdks-tip-rampaci, halka + kart TURUNCU; dört renk farklı', gR.sinif === 'pdks-tip-rampaci' && ton(gR.halka) === 'turuncu' && ton(gR.parilti) === 'turuncu' && new Set([gK.halka, gE.halka, gM.halka, gR.halka]).size === 4, JSON.stringify(gR));
             ok('RAMPACI girişinde Kadın⇄Erkek hızlı geçiş düğmesi GİZLİ', await page.evaluate(() => document.getElementById('giTipGecis').hidden));
-            ok('tip rozeti Rampacı: pdks-kiosk-type-badge-rampaci', await page.evaluate(() => { const b = document.getElementById('giTipBadge') || document.querySelector('.pdks-kiosk-type-badge'); return !!b && b.classList.contains('pdks-kiosk-type-badge-rampaci') && b.textContent.trim() === 'Rampacı'; }));
+            ok('tip rozeti Rampacı: pdks-kiosk-type-badge-rampaci', await page.evaluate(() => { const b = document.getElementById('giTipBadge') || document.querySelector('.pdks-kiosk-type-badge'); return !!b && b.classList.contains('pdks-kiosk-type-badge-rampaci') && b.textContent.trim() === 'RAMPACI'; }));
             // v455: ŞERİTÇİ — teal; beş renk birbirinden farklı (Karışık mor, Rampacı turuncu ile karışmaz)
             await page.click('#giModDegistir'); await page.waitForTimeout(250);
             await page.click('[data-gi-mode="GIRIS"]'); await page.waitForTimeout(150);
@@ -126,7 +126,7 @@ function ton(c) {
             if (SHOT && tema === 'dark' && ekran.k === 'pc') await page.screenshot({ path: path.join(SHOT, 'v455_kiosk_seritci.png') });
             ok('SERITCI girişi: sınıf pdks-tip-seritci, halka + kart TEAL; beş renk farklı', gS.sinif === 'pdks-tip-seritci' && ton(gS.halka) === 'teal' && ton(gS.parilti) === 'teal' && new Set([gK.halka, gE.halka, gM.halka, gR.halka, gS.halka]).size === 5, JSON.stringify(gS));
             ok('SERITCI girişinde Kadın⇄Erkek hızlı geçiş düğmesi GİZLİ', await page.evaluate(() => document.getElementById('giTipGecis').hidden));
-            ok('tip rozeti Şeritçi: pdks-kiosk-type-badge-seritci', await page.evaluate(() => { const b = document.getElementById('giTipBadge') || document.querySelector('.pdks-kiosk-type-badge'); return !!b && b.classList.contains('pdks-kiosk-type-badge-seritci') && b.textContent.trim() === 'Şeritçi'; }));
+            ok('tip rozeti Şeritçi: pdks-kiosk-type-badge-seritci', await page.evaluate(() => { const b = document.getElementById('giTipBadge') || document.querySelector('.pdks-kiosk-type-badge'); return !!b && b.classList.contains('pdks-kiosk-type-badge-seritci') && b.textContent.trim() === 'ŞERİTÇİ'; }));
             // ÇIKIŞ: sınıf yok, yeşil
             await page.click('#giModDegistir'); await page.waitForTimeout(250);
             await page.click('[data-gi-mode="CIKIS"]'); await page.waitForTimeout(350);

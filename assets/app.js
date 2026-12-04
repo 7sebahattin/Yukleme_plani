@@ -21,22 +21,104 @@ function ekranAlti() {
 (function () {
     'use strict';
 
-    /* ── Türkçe büyük harf — data-uppercase="tr" ── */
-    // Sayfa yüklenince mevcut değerleri dönüştür (DB'den gelen eski title-case değerler için)
+    /* ── Türkçe BÜYÜK HARF — Varsayılan-Açık (Opt-Out, v624) ──
+       Sistemdeki tüm <input type="text|search">, <textarea> ve contenteditable
+       girdileri (dinamik açılan modallar dahil) otomatik Türkçe BÜYÜK HARF
+       (i→İ, ı→I) olur. İngilizce ihracat/ASCII kod alanları `data-buyuk-harf="ascii"`,
+       teknik/istisna alanlar `data-buyuk-harf="hayir"` taşır. */
+    function asyaTrBuyuk(v) {
+        return String(v == null ? '' : v).replace(/[iI]\u0307/g, 'İ').toLocaleUpperCase('tr-TR');
+    }
+    function asyaAsciiBuyuk(v) {
+        return String(v == null ? '' : v).replace(/[iI]\u0307/g, 'I').replace(/[İı]/g, 'I').toUpperCase();
+    }
+    window.asyaTrBuyuk = asyaTrBuyuk;
+    window.asyaAsciiBuyuk = asyaAsciiBuyuk;
+
+    const BH_HARIC_AD = /(^|[^a-z])(password|pass|sifre|pin|email|eposta|e_posta|reply_to|username|kullanici_adi|imap_[a-z0-9_]*|smtp_[a-z0-9_]*|servis_url|evolution_url|webhook|api_key|secret|token|csrf|instance_adi|kurulumkod|sent_folder|target_lang|body_tr|body_out_manual|pkl_govde|evrak_govde|evrak_kime|pkl_kime|pkl_bilgi|formula|qty_formula|basis_formula|percent_base)([^a-z]|$)/i;
+
+    function buyukHarfModu(el) {
+        if (!el || el.nodeType !== 1 || el.disabled || el.readOnly) return 'hayir';
+        const tag = (el.tagName || '').toUpperCase();
+        if (tag === 'INPUT') {
+            const tp = (el.getAttribute('type') || 'text').toLowerCase();
+            if (tp !== 'text' && tp !== 'search') return 'hayir';
+        } else if (tag !== 'TEXTAREA' && !el.isContentEditable) {
+            return 'hayir';
+        }
+        const acik = el.closest ? el.closest('[data-buyuk-harf]') : null;
+        if (acik) {
+            const m = (acik.getAttribute('data-buyuk-harf') || '').toLowerCase();
+            if (m === 'hayir' || m === 'ascii' || m === 'tr') return m;
+        }
+        if (el.classList && el.classList.contains('ft-buyuk')) return 'ascii';
+        if (el.dataset && el.dataset.uppercase === 'tr') return 'tr';
+        const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+        if (/\b(username|email|current-password|new-password)\b/.test(ac)) return 'hayir';
+        const kimlik = ((el.getAttribute('name') || '') + ' ' + (el.id || ''));
+        if (kimlik.trim() !== '' && BH_HARIC_AD.test(kimlik)) return 'hayir';
+        return 'tr';
+    }
+
+    function buyukHarfUygula(el) {
+        const mod = buyukHarfModu(el);
+        if (mod === 'hayir') return;
+        const cevir = mod === 'ascii' ? asyaAsciiBuyuk : asyaTrBuyuk;
+        const tag = (el.tagName || '').toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA') {
+            const ham = el.value;
+            if (!ham) return;
+            const yeni = cevir(ham);
+            if (yeni === ham) return;
+            let s = null, e = null;
+            try { s = el.selectionStart; e = el.selectionEnd; } catch (_) {}
+            el.value = yeni;
+            if (s !== null && e !== null) {
+                try {
+                    const ns = cevir(ham.slice(0, s)).length;
+                    const ne = cevir(ham.slice(0, e)).length;
+                    el.setSelectionRange(ns, ne);
+                } catch (_) {}
+            }
+            return;
+        }
+        if (el.isContentEditable) {
+            const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            let n;
+            while ((n = w.nextNode())) {
+                const y = cevir(n.nodeValue);
+                if (y !== n.nodeValue) n.nodeValue = y;
+            }
+        }
+    }
+
+    // Geriye uyum: açıkça data-uppercase="tr" taşıyan mevcut alanlar açılışta dönüşür
     document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('[data-uppercase="tr"]').forEach(function(el) {
-            if (el.value) el.value = el.value.toLocaleUpperCase('tr-TR');
+            if (el.value) el.value = asyaTrBuyuk(el.value);
         });
     });
-    // Kullanıcı yazarken anlık dönüştür
+    // Mobil Türkçe klavye (IME) birleşimi sırasında imleci bozma; bitince dönüştür
+    document.addEventListener('compositionstart', function(e) {
+        if (e.target && e.target.nodeType === 1) e.target._bhIme = true;
+    }, true);
+    document.addEventListener('compositionend', function(e) {
+        const el = e.target;
+        if (!el || el.nodeType !== 1) return;
+        el._bhIme = false;
+        buyukHarfUygula(el);
+    }, true);
+    // Yakalama (capture) evresi: modül içi input dinleyicileri okumadan önce büyüt
     document.addEventListener('input', function(e) {
         const el = e.target;
-        if (!el || !el.matches('[data-uppercase="tr"]')) return;
-        const start = el.selectionStart;
-        const end   = el.selectionEnd;
-        el.value = el.value.toLocaleUpperCase('tr-TR');
-        try { el.setSelectionRange(start, end); } catch (_) {}
-    });
+        if (!el || el.nodeType !== 1 || e.isComposing || el._bhIme) return;
+        buyukHarfUygula(el);
+    }, true);
+    document.addEventListener('change', function(e) {
+        const el = e.target;
+        if (!el || el.nodeType !== 1) return;
+        buyukHarfUygula(el);
+    }, true);
 
     /* ── Boşluksuz alan — data-nospace ──
        Plaka gibi alanlarda kullanıcı "34 ABC 123" diye yazar ama hedef sistem

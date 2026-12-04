@@ -126,7 +126,7 @@ const sunucu = http.createServer((req, res) => {
     // 3) Doğru PIN
     await p.fill('#ekranKilitPin', '1234'); await p.keyboard.press('Enter'); await bekle(300);
     ok('3a doğru PIN → pencere kapanır', !(await acikMi(p)));
-    ok('3b yazılan form durumu KORUNDU (sayfa yenilenmedi)', (await p.inputValue('#notAlani')) === 'yarım kalan not');
+    ok('3b yazılan form durumu KORUNDU (sayfa yenilenmedi)', (await p.inputValue('#notAlani')) === 'YARIM KALAN NOT');
     ok('3c içerik tekrar görünür', await p.evaluate(() => getComputedStyle(document.querySelector('main')).visibility === 'visible' && !document.body.classList.contains('ekran-kilitli')));
     await p.evaluate(() => window.__ekranKilitKontrol());
     ok('3d açtıktan hemen sonra tekrar kilitlenmez', !(await acikMi(p)));

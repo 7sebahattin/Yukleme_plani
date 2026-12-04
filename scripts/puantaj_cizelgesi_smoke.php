@@ -295,8 +295,8 @@ $p = sayfa_calistir('puantaj_cizelgesi.php', ['ay' => 'saçma', 'sekme' => 'pers
 ok('geçersiz ay → bu aya düşer (500 yok)', $p['rc'] === 0 && preg_match_all('/class="pc-g[ "]/', $p['out']) === (int)date('t'));
 
 $p = sayfa_calistir('puantaj_cizelgesi.php', ['ay' => $bu, 'sekme' => 'gunluk'], $yon);
-ok('günlük sekme: not "kart / çavuş bazında" + çavuş satırları', $p['rc'] === 0 && str_contains($p['out'], 'kart / çavuş bazında') && satir_adlari($p['out']) === ['Örnek Çavuş 1', 'Örnek Çavuş 2'], json_encode(satir_adlari($p['out']), JSON_UNESCAPED_UNICODE) . substr($p['out'], 0, 200));
-ok('günlük: Çavuş 1 bugün 2 işçi + ! (eksik çıkış), Çavuş 2 bugün 2 işçi', preg_match('/Örnek Çavuş 1.*?<\/tr>/s', $p['out'], $mc1) && str_contains($mc1[0], '<b>2</b><i>!</i>') && preg_match('/Örnek Çavuş 2.*?<\/tr>/s', $p['out'], $mc2) && str_contains($mc2[0], '<b>2</b>') && !str_contains($mc2[0], '<i>!</i>'));
+ok('günlük sekme: not "kart / çavuş bazında" + çavuş satırları', $p['rc'] === 0 && str_contains($p['out'], 'kart / çavuş bazında') && satir_adlari($p['out']) === ['ÖRNEK ÇAVUŞ 1', 'ÖRNEK ÇAVUŞ 2'], json_encode(satir_adlari($p['out']), JSON_UNESCAPED_UNICODE) . substr($p['out'], 0, 200));
+ok('günlük: Çavuş 1 bugün 2 işçi + ! (eksik çıkış), Çavuş 2 bugün 2 işçi', preg_match('/ÖRNEK ÇAVUŞ 1.*?<\/tr>/s', $p['out'], $mc1) && str_contains($mc1[0], '<b>2</b><i>!</i>') && preg_match('/ÖRNEK ÇAVUŞ 2.*?<\/tr>/s', $p['out'], $mc2) && str_contains($mc2[0], '<b>2</b>') && !str_contains($mc2[0], '<i>!</i>'));
 ok('günlük: alt toplam satırı "O gün toplam işçi" = 4, genel 4 işçi-gün', str_contains($p['out'], 'O gün toplam işçi') && preg_match('/pc-bugun">4<\/td>/', $p['out']) === 1);
 $p = sayfa_calistir('puantaj_cizelgesi.php', ['ay' => $bu, 'sekme' => 'gunluk', 'q' => 'zzz'], $yon);
 ok('günlük arama sonucu boş → bilgi kutusu', str_contains($p['out'], 'pc-bos') && !str_contains($p['out'], 'class="pc-grid"'));
@@ -341,7 +341,7 @@ if (is_file($ROOT . '/vendor/autoload.php') && substr($p['out'], 0, 2) === 'PK')
     $tmp = tempnam(sys_get_temp_dir(), 'pcx') . '.xlsx'; file_put_contents($tmp, $p['out']);
     $ws = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp)->getActiveSheet(); @unlink($tmp);
     $v = []; foreach ($ws->getRowIterator() as $row) $v[$ws->getCell('A' . $row->getRowIndex())->getValue()] = $row->getRowIndex();
-    ok('XLSX (günlük) geri okuma: iki çavuş + toplam satırı; Çavuş 1 bugün = 2', isset($v['Örnek Çavuş 1'], $v['Örnek Çavuş 2']) && (int)$ws->getCell([2 + (int)date('j'), $v['Örnek Çavuş 1']])->getValue() === 2);
+    ok('XLSX (günlük) geri okuma: iki çavuş + toplam satırı; Çavuş 1 bugün = 2', isset($v['ÖRNEK ÇAVUŞ 1'], $v['ÖRNEK ÇAVUŞ 2']) && (int)$ws->getCell([2 + (int)date('j'), $v['ÖRNEK ÇAVUŞ 1']])->getValue() === 2);
 }
 $p = sayfa_calistir('puantaj_cizelgesi.php', ['ay' => $bu, 'csv' => '1', 'sekme' => 'gunluk'], ['perms' => $exp, 'ay' => $bu, 'depo' => '', 'sema' => 'personel']);
 ok('şema hazır değilken dışa aktarım: dosya yerine hata + yönlendirme (500 yok)', $p['rc'] === 0 && !str_contains($p['out'], 'Ad Soyad'));
@@ -352,7 +352,7 @@ ok('yazdır: rc 0, pcy-tablo, sidebar/container YOK, @page landscape', $p['rc'] 
 ok('yazdır: thead + tfoot, 4 kişi, lejant', str_contains($p['out'], '<thead>') && str_contains($p['out'], 'GENEL TOPLAM (4)') && str_contains($p['out'], 'pcy-lejant'));
 ok('yazdır: X hücreleri pcy-x, eksik pcy-e (renk + harf)', substr_count($p['out'], 'class="pcy-x') >= 4 && str_contains($p['out'], 'class="pcy-e'));
 $p = sayfa_calistir('puantaj_cizelgesi_yazdir.php', ['ay' => $bu, 'sekme' => 'gunluk'], $yon);
-ok('yazdır (günlük): çavuş satırları + kart bazlı notu', $p['rc'] === 0 && str_contains($p['out'], 'Örnek Çavuş 1') && str_contains($p['out'], 'kart / çavuş bazında'));
+ok('yazdır (günlük): çavuş satırları + kart bazlı notu', $p['rc'] === 0 && str_contains($p['out'], 'ÖRNEK ÇAVUŞ 1') && str_contains($p['out'], 'kart / çavuş bazında'));
 
 echo "\n=== 3e. Şema hazır değil → nazik mesaj, 500 yok ===\n";
 $p = sayfa_calistir('puantaj_cizelgesi.php', ['ay' => $bu, 'sekme' => 'personel'], ['admin' => true, 'ay' => $bu, 'sema' => 'yok']);
@@ -701,9 +701,9 @@ ok('CLAUDE.md: v554 puantaj satırı (Puantaj Girişi, puantaj_giris_kisiler/gun
 echo "\n=== 5b. Saf fonksiyonlar: kodlar, doğrulayıcılar, tablo kurucu, dışa aktarım ===\n";
 ok('pg_kodlar: X=1 Y=0,5 D İ Ü R T=0; sıra X Y D İ Ü R T; mevcut işaret sözlüğüyle (pi_kodlar) uyumlu', array_keys(pg_kodlar()) === ['X', 'Y', 'D', 'İ', 'Ü', 'R', 'T'] && pg_kodlar()['X']['agirlik'] === 1.0 && pg_kodlar()['Y']['agirlik'] === 0.5 && pg_kodlar()['T']['agirlik'] === 0.0 && pg_kodlar()['D']['sinif'] === pi_kodlar()['D']['sinif'] && pg_kodlar()['Ü']['grup'] === 'izin');
 ok('pg_kod_gecerli: 7 kod geçerli; küçük harf / iki harf / boş / dizi / null geçersiz', pg_kod_gecerli('X') && pg_kod_gecerli('Y') && pg_kod_gecerli('İ') && !pg_kod_gecerli('x') && !pg_kod_gecerli('XX') && !pg_kod_gecerli('') && !pg_kod_gecerli(['X']) && !pg_kod_gecerli(null) && !pg_kod_gecerli('i'));
-ok('pg_ad_dogrula: trim + boşluk sadeleştirme + kontrol karakteri atılır', pg_ad_dogrula("  Örnek   Kişi A  ") === 'Örnek Kişi A' && pg_ad_dogrula("Ör\x00nek\tKişi\n") === 'Ör nek Kişi' && pg_ad_dogrula('=HYPERLINK("x")') === '=HYPERLINK("x")');
-ok('pg_ad_dogrula: boş / yalnız boşluk / dizi / null / 121 karakter → null; 120 karakter (çok baytlı) geçerli', pg_ad_dogrula('') === null && pg_ad_dogrula("   \t ") === null && pg_ad_dogrula(['a']) === null && pg_ad_dogrula(null) === null && pg_ad_dogrula(str_repeat('ş', 121)) === null && pg_ad_dogrula(str_repeat('ş', 120)) === str_repeat('ş', 120));
-ok('pg_gorev_dogrula: boş izinli (\'\'), 80 geçerli, 81 → null', pg_gorev_dogrula('') === '' && pg_gorev_dogrula(str_repeat('ü', 80)) === str_repeat('ü', 80) && pg_gorev_dogrula(str_repeat('ü', 81)) === null && pg_gorev_dogrula(null) === '');
+ok('pg_ad_dogrula: trim + boşluk sadeleştirme + kontrol karakteri atılır', pg_ad_dogrula("  Örnek   Kişi A  ") === 'ÖRNEK KİŞİ A' && pg_ad_dogrula("Ör\x00nek\tKişi\n") === 'ÖR NEK KİŞİ' && pg_ad_dogrula('=HYPERLINK("x")') === '=HYPERLINK("X")');
+ok('pg_ad_dogrula: boş / yalnız boşluk / dizi / null / 121 karakter → null; 120 karakter (çok baytlı) geçerli', pg_ad_dogrula('') === null && pg_ad_dogrula("   \t ") === null && pg_ad_dogrula(['a']) === null && pg_ad_dogrula(null) === null && pg_ad_dogrula(str_repeat('ş', 121)) === null && pg_ad_dogrula(str_repeat('ş', 120)) === str_repeat('Ş', 120));
+ok('pg_gorev_dogrula: boş izinli (\'\'), 80 geçerli, 81 → null', pg_gorev_dogrula('') === '' && pg_gorev_dogrula(str_repeat('ü', 80)) === str_repeat('Ü', 80) && pg_gorev_dogrula(str_repeat('ü', 81)) === null && pg_gorev_dogrula(null) === '');
 ok('pi_tarih_dogrula (yeniden kullanılır): gerçek takvim günü ve ±2 yıl', pi_tarih_dogrula('2026-02-30', '2026-11-22') === null && pi_tarih_dogrula('2026-11-22', '2026-11-22') === '2026-11-22' && pi_tarih_dogrula('2029-01-01', '2026-11-22') === null && pi_tarih_dogrula('2024-11-23', '2026-11-22') === '2024-11-23' && pi_tarih_dogrula('2024-11-21', '2026-11-22') === null);
 $kis = [
     ['id' => 1, 'ad' => 'Örnek Kişi A', 'gorev' => 'Paketçi', 'depo' => 'Depo A', 'aktif' => 1, 'sira' => 0],
@@ -897,12 +897,12 @@ foreach ([[], ['action' => ''], ['action' => 'sil'], ['action' => 'KISI_EKLE'], 
 echo "--- kisi_ekle / kisi_duzenle / kisi_durum ---\n";
 $pk = giris_post($T + ['action' => 'kisi_ekle', 'ad' => '  Örnek   Kişi Z ', 'gorev' => ' Depocu ']);
 $yeniZ = end($pk['kisiler']);
-ok('kisi_ekle: ok + kisi_id; satır: ad sadeleşmiş, görev, depo = aktif depo, aktif=1, sira=0', ($pk['json']['ok'] ?? false) === true && ($pk['json']['kisi_id'] ?? 0) === 6 && $yeniZ === ['id' => 6, 'ad' => 'Örnek Kişi Z', 'gorev' => 'Depocu', 'depo' => 'Depo A', 'aktif' => 1, 'sira' => 0], json_encode($yeniZ, JSON_UNESCAPED_UNICODE) . $pk['out']);
+ok('kisi_ekle: ok + kisi_id; satır: ad sadeleşmiş, görev, depo = aktif depo, aktif=1, sira=0', ($pk['json']['ok'] ?? false) === true && ($pk['json']['kisi_id'] ?? 0) === 6 && $yeniZ === ['id' => 6, 'ad' => 'ÖRNEK KİŞİ Z', 'gorev' => 'DEPOCU', 'depo' => 'Depo A', 'aktif' => 1, 'sira' => 0], json_encode($yeniZ, JSON_UNESCAPED_UNICODE) . $pk['out']);
 ok("kisi_ekle audit: create / puantaj_giris / id / eski null / yeni {aktif, depo, ad_uzunluk, gorev_uzunluk}; kişi ADI audit'te YOK", str_contains($pk['err'], 'AUDIT: ["create","puantaj_giris",6,null,{"aktif":1,"depo":"Depo A","ad_uzunluk":12,"gorev_uzunluk":6}]') && !str_contains(aud($pk['err']), 'Örnek Kişi Z') && !str_contains(aud($pk['err']), 'Depocu'), $pk['err']);
 $pk = giris_post($T + ['action' => 'kisi_ekle', 'ad' => 'Örnek Kişi Y'], ['depo' => 'Depo B', 'allowed' => ['Depo B']]);
 ok('yeni kişi AKTİF depo ile damgalanır (Depo B seçiliyken Depo B)', ($pk['json']['ok'] ?? false) === true && end($pk['kisiler'])['depo'] === 'Depo B' && end($pk['kisiler'])['gorev'] === null);
 $pk = giris_post($T + ['action' => 'kisi_ekle', 'ad' => "Ör\x00nek\x07 Kişi\n"]);
-ok('ad kontrol karakterleri atılır (NUL / BEL / satır sonu → boşluk, kırpılır)', ($pk['json']['ok'] ?? false) === true && end($pk['kisiler'])['ad'] === 'Ör nek Kişi');
+ok('ad kontrol karakterleri atılır (NUL / BEL / satır sonu → boşluk, kırpılır)', ($pk['json']['ok'] ?? false) === true && end($pk['kisiler'])['ad'] === 'ÖR NEK KİŞİ');
 foreach ([['ad' => ''], ['ad' => '   '], ['ad' => str_repeat('ş', 121)], ['ad' => ['a']], ['gorev' => str_repeat('ü', 81)], ['gorev' => ['x']]] as $kotu) {
     $pk = giris_post($T + $kotu + ['action' => 'kisi_ekle', 'ad' => 'Örnek Kişi Z']);
     ok('kisi_ekle geçersiz girdi reddedilir (400): ' . mb_substr(json_encode($kotu, JSON_UNESCAPED_UNICODE), 0, 60), ($pk['json']['ok'] ?? null) === false && count($pk['kisiler']) === 5 && !str_contains($pk['err'], 'AUDIT:'), $pk['out']);
@@ -912,9 +912,9 @@ ok('sınır değerler: ad 120 + görev 80 karakter KABUL', ($pk['json']['ok'] ??
 $pk = giris_post($T + ['action' => 'kisi_ekle']);
 ok('ad alanı hiç yok → reddedilir', ($pk['json']['ok'] ?? null) === false && count($pk['kisiler']) === 5);
 $pk = giris_post($T + ['action' => 'kisi_duzenle', 'kisi_id' => '1', 'ad' => 'Örnek Kişi A2', 'gorev' => '']);
-ok('kisi_duzenle: ad değişir, görev silinir (NULL); audit update, eski/yeni YALNIZ uzunluk + ad_degisti, ad metni YOK', ($pk['json']['ok'] ?? false) === true && $pk['json']['islem'] === 'update' && $pk['kisiler'][0]['ad'] === 'Örnek Kişi A2' && $pk['kisiler'][0]['gorev'] === null
+ok('kisi_duzenle: ad değişir, görev silinir (NULL); audit update, eski/yeni YALNIZ uzunluk + ad_degisti, ad metni YOK', ($pk['json']['ok'] ?? false) === true && $pk['json']['islem'] === 'update' && $pk['kisiler'][0]['ad'] === 'ÖRNEK KİŞİ A2' && $pk['kisiler'][0]['gorev'] === null
     && str_contains($pk['err'], 'AUDIT: ["update","puantaj_giris",1,{"ad_uzunluk":12,"gorev_uzunluk":7},{"ad_uzunluk":13,"gorev_uzunluk":0,"ad_degisti":true}]') && !str_contains(aud($pk['err']), 'Örnek Kişi A'), $pk['err']);
-$pk = giris_post($T + ['action' => 'kisi_duzenle', 'kisi_id' => '1', 'ad' => 'Örnek Kişi A', 'gorev' => 'Paketçi']);
+$pk = giris_post($T + ['action' => 'kisi_duzenle', 'kisi_id' => '1', 'ad' => 'Örnek Kişi A', 'gorev' => 'Paketçi'], ['giris_kisiler' => [[1, 'ÖRNEK KİŞİ A', 'PAKETÇİ', 'Depo A', 1, 0]]]);
 ok('kisi_duzenle aynı değerler → islem=degismedi, audit YOK', ($pk['json']['islem'] ?? '') === 'degismedi' && !str_contains($pk['err'], 'AUDIT:'));
 foreach ([['kisi_id' => '1', 'ad' => ''], ['kisi_id' => '1', 'ad' => str_repeat('a', 121)], ['kisi_id' => '1', 'ad' => 'x', 'gorev' => str_repeat('g', 81)]] as $kotu) {
     $pk = giris_post($T + $kotu + ['action' => 'kisi_duzenle', 'gorev' => '']);
@@ -927,7 +927,7 @@ foreach (['abc', '0', '-1', '1.5', '', '999'] as $kid) {
 $pk = giris_post($T + ['action' => 'kisi_duzenle', 'kisi_id' => '3', 'ad' => 'Hacklendi'], ['allowed' => ['Depo A']]);
 ok('BAŞKA DEPO kişisi (Depo B) düzenlenemez → 403 JSON, değişmedi', ($pk['json']['code'] ?? 0) === 403 && $pk['kisiler'][2]['ad'] === 'Örnek Kişi C' && !str_contains($pk['err'], 'AUDIT:'), $pk['out']);
 $pk = giris_post($T + ['action' => 'kisi_duzenle', 'kisi_id' => '2', 'ad' => 'Örnek Kişi B2']);
-ok('atanmamış (boş) depolu kişi her depoda düzenlenebilir', ($pk['json']['ok'] ?? false) === true && $pk['kisiler'][1]['ad'] === 'Örnek Kişi B2');
+ok('atanmamış (boş) depolu kişi her depoda düzenlenebilir', ($pk['json']['ok'] ?? false) === true && $pk['kisiler'][1]['ad'] === 'ÖRNEK KİŞİ B2');
 $pk = giris_post($T + ['action' => 'kisi_durum', 'kisi_id' => '1', 'aktif' => '0']);
 ok('kisi_durum aktif=0 (kaldır): pasife alınır; GÜN KAYITLARI SİLİNMEZ (4 gün); audit update eski {aktif:1} yeni {aktif:0}', ($pk['json']['ok'] ?? false) === true && $pk['kisiler'][0]['aktif'] === 0 && gun_say_kisi($pk['gunler'], 1) === 4 && str_contains($pk['err'], 'AUDIT: ["update","puantaj_giris",1,{"aktif":1},{"aktif":0}]'), $pk['err']);
 $pk = giris_post($T + ['action' => 'kisi_durum', 'kisi_id' => '4', 'aktif' => '1']);
@@ -1484,7 +1484,7 @@ ok('DİSKE KAYDETMEZ: istek boyunca sistem geçici klasöründe YENİ dosya olu�
 $ek = giris_dosya_post('excel_ekle', $xe, 'e.xlsx');
 $je = $ek['json'] ?? [];
 $yeniAdlar = array_slice(array_column($ek['kisiler'], 'ad'), 5);
-ok('excel_ekle: yalnız GEÇERLİ 4 satır eklenir (eklenen 4, atlanan 6); yeni kişiler aktif depo "Depo A" ile damgalı, aktif=1; ad sadeleştirilmiş; formül metni DÜZ METİN olarak saklanır', ($je['ok'] ?? false) === true && $je['eklenen'] === 4 && $je['atlanan'] === 6 && $yeniAdlar === ['Örnek Kişi Ş', 'Örnek Kişi C', '=HYPERLINK("http://x","t")', 'Örnek Kişi Ü'] && array_unique(array_column(array_slice($ek['kisiler'], 5), 'depo')) === ['Depo A'] && array_unique(array_column(array_slice($ek['kisiler'], 5), 'aktif')) === [1] && array_column($ek['kisiler'], 'gorev')[5] === 'Paketçi' && array_column($ek['kisiler'], 'gorev')[7] === '+görev', $ek['out'] . json_encode(array_slice($ek['kisiler'], 5), JSON_UNESCAPED_UNICODE));
+ok('excel_ekle: yalnız GEÇERLİ 4 satır eklenir (eklenen 4, atlanan 6); yeni kişiler aktif depo "Depo A" ile damgalı, aktif=1; ad sadeleştirilmiş; formül metni DÜZ METİN olarak saklanır', ($je['ok'] ?? false) === true && $je['eklenen'] === 4 && $je['atlanan'] === 6 && $yeniAdlar === ['ÖRNEK KİŞİ Ş', 'ÖRNEK KİŞİ C', '=HYPERLINK("HTTP://X","T")', 'ÖRNEK KİŞİ Ü'] && array_unique(array_column(array_slice($ek['kisiler'], 5), 'depo')) === ['Depo A'] && array_unique(array_column(array_slice($ek['kisiler'], 5), 'aktif')) === [1] && array_column($ek['kisiler'], 'gorev')[5] === 'PAKETÇİ' && array_column($ek['kisiler'], 'gorev')[7] === '+GÖREV', $ek['out'] . json_encode(array_slice($ek['kisiler'], 5), JSON_UNESCAPED_UNICODE));
 ok("excel_ekle audit: TEK özet {mod, tur, satir, eklenen, atlanan, cavus_eslesmedi, iban_eklenen, depo}; kişi adı / görev / IBAN YOK", substr_count($ek['err'], 'AUDIT:') === 1 && str_contains($ek['err'], 'AUDIT: ["create","puantaj_giris",null,null,{"mod":"excel_ekle","tur":"xlsx","satir":10,"eklenen":4,"guncellenen":0,"degismedi":0,"atlanan":6,"cavus_eslesmedi":0,"iban_eklenen":0,"kimlik_yazilan":0,"depo":"Depo A"}]') && !preg_match('/Örnek|HYPERLINK|Paketçi/u', aud($ek['err'])), $ek['err']);
 ok('DİSKE KAYDETMEZ: excel_ekle sonrası da geçici klasörde yeni dosya YOK', $ek['tmp_yeni'] === [], json_encode($ek['tmp_yeni']));
 ok('excel_ekle employees / PDKS tablolarına dokunmaz', $ek['sayilar'] === giris_post(['csrf' => 'testcsrf', 'action' => 'sil'])['sayilar']);
@@ -1498,9 +1498,9 @@ $csvP = pg_dosya_yaz("$XDIR/k.csv", "\xEF\xBB\xBFAd Soyad;Görev\r\nÖrnek Kişi
 $cs = giris_dosya_post('excel_onizle', $csvP, 'k.csv');
 ok('CSV önizleme: tur csv; BOM + ; ayraç + tırnaklı alan; toplam 3 · geçerli 2 · mükerrer 1 (mevcut)', ($cs['json']['ok'] ?? false) === true && $cs['json']['tur'] === 'csv' && $cs['json']['ozet']['toplam'] === 3 && $cs['json']['ozet']['gecerli'] === 2 && $cs['json']['ozet']['mukerrer_mevcut'] === 1 && $cs['json']['ilk'][1]['ad'] === 'Örnek; Kişi Ç' && $cs['json']['ilk'][1]['gorev'] === 'iki satır' && $cs['tmp_yeni'] === [], $cs['out']);
 $csk = giris_dosya_post('excel_ekle', pg_dosya_yaz("$XDIR/k2.csv", mb_convert_encoding("Ad,Görev\nÖrnek Kişi İ,Şoför\nÖrnek Kişi Ö,\n", 'Windows-1254', 'UTF-8')), 'k2.csv');
-ok('CSV ekleme: Windows-1254 + virgül ayraç; TR karakterler doğru kaydedilir (İ, Ö, Şoför)', ($csk['json']['ok'] ?? false) === true && $csk['json']['eklenen'] === 2 && array_slice(array_column($csk['kisiler'], 'ad'), 5) === ['Örnek Kişi İ', 'Örnek Kişi Ö'] && array_column($csk['kisiler'], 'gorev')[5] === 'Şoför', $csk['out']);
+ok('CSV ekleme: Windows-1254 + virgül ayraç; TR karakterler doğru kaydedilir (İ, Ö, Şoför)', ($csk['json']['ok'] ?? false) === true && $csk['json']['eklenen'] === 2 && array_slice(array_column($csk['kisiler'], 'ad'), 5) === ['ÖRNEK KİŞİ İ', 'ÖRNEK KİŞİ Ö'] && array_column($csk['kisiler'], 'gorev')[5] === 'ŞOFÖR', $csk['out']);
 $csb = giris_dosya_post('excel_ekle', pg_dosya_yaz("$XDIR/k3.csv", "Örnek Kişi Ğ;Depocu\nÖrnek Kişi Ü\n"), 'k3.csv');
-ok('CSV: başlık satırı YOK → ilk sütun ad, ikinci sütun görev; 2 kişi eklenir', ($csb['json']['ok'] ?? false) === true && $csb['json']['eklenen'] === 2 && array_slice(array_column($csb['kisiler'], 'ad'), 5) === ['Örnek Kişi Ğ', 'Örnek Kişi Ü']);
+ok('CSV: başlık satırı YOK → ilk sütun ad, ikinci sütun görev; 2 kişi eklenir', ($csb['json']['ok'] ?? false) === true && $csb['json']['eklenen'] === 2 && array_slice(array_column($csb['kisiler'], 'ad'), 5) === ['ÖRNEK KİŞİ Ğ', 'ÖRNEK KİŞİ Ü']);
 $sat500 = []; for ($i = 1; $i <= 500; $i++) $sat500[] = 'Örnek Kişi N' . $i;
 $c500 = giris_dosya_post('excel_ekle', pg_dosya_yaz("$XDIR/500.csv", "Ad\n" . implode("\n", $sat500) . "\n"), '500.csv');
 ok('CSV 500 satır: tamamı eklenir (500 kişi, tek transaction; audit tek özet)', ($c500['json']['ok'] ?? false) === true && $c500['json']['eklenen'] === 500 && count($c500['kisiler']) === 505 && substr_count($c500['err'], 'AUDIT:') === 1, substr($c500['out'], 0, 200));

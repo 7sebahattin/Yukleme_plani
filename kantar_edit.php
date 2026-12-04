@@ -19,12 +19,15 @@ if (!function_exists('_parse_kp_rows')) {
         if (is_array($raw)) {
             foreach ($raw as $row) {
                 $tip   = in_array($row['tip'] ?? '', ['kasa','palet']) ? $row['tip'] : 'kasa';
-                $cinsi = trim((string)($row['cinsi'] ?? ''));
+                $cinsi = function_exists('tr_buyuk') ? tr_buyuk((string)($row['cinsi'] ?? '')) : trim((string)($row['cinsi'] ?? ''));
                 $sayisi = max(0, (int)($row['sayisi'] ?? 0));
                 if ($cinsi === '' || $sayisi <= 0) continue;
                 $birim = 0.0;
                 $list  = $tip === 'kasa' ? $kasa_list : $palet_list;
-                foreach ($list as $kd) { if ($kd['name'] === $cinsi) { $birim = (float)$kd['unit_dara_kg']; break; } }
+                foreach ($list as $kd) {
+                    $esl = function_exists('kantar_fold') ? (kantar_fold((string)$kd['name']) === kantar_fold($cinsi)) : ($kd['name'] === $cinsi);
+                    if ($esl) { $cinsi = (string)$kd['name']; $birim = (float)$kd['unit_dara_kg']; break; }
+                }
                 // Birim dara formda düzenlenebilir: dolu gelirse o kullanılır, boşsa tanımdaki değer
                 if (isset($row['birim_dara_kg']) && trim((string)$row['birim_dara_kg']) !== '') $birim = max(0.0, round(num($row['birim_dara_kg']), 3));
                 $rows[] = ['tip' => $tip, 'cinsi' => $cinsi, 'sayisi' => $sayisi, 'birim_dara_kg' => $birim];
@@ -83,9 +86,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fis['malin_cinsi'] = normalize_urun($fis['malin_cinsi']);
     $fis['depo']        = normalize_depo($fis['depo']);
     role_require_depot_value($fis['depo']);
-    foreach (['operator_adi', 'geldigi_yer', 'gittigi_yer', 'parti_no'] as $_tf) {
-        if (isset($fis[$_tf]) && $fis[$_tf] !== '') $fis[$_tf] = tr_upper($fis[$_tf]);
+    foreach (['operator_adi', 'geldigi_yer', 'gittigi_yer', 'parti_no', 'sofor', 'mal_sahibi', 'mustahsil', 'bahce'] as $_tf) {
+        if (isset($fis[$_tf]) && $fis[$_tf] !== '') $fis[$_tf] = tr_buyuk($fis[$_tf]);
     }
+    if (isset($fis['plaka']) && $fis['plaka'] !== '') $fis['plaka'] = tr_buyuk_ascii($fis['plaka']);
+    if (isset($fis['aciklama']) && $fis['aciklama'] !== '') $fis['aciklama'] = tr_buyuk($fis['aciklama'], true);
 
     // ── Zorunlu alan kontrolü ─────────────────────────────
     if ($fis['giris_tarih'] === '') $errors[] = 'Geçerli bir tarih girin.';

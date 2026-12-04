@@ -156,7 +156,8 @@ $css_v = filemtime(__DIR__ . '/assets/style.css');
                    autofocus
                    required
                    spellcheck="false"
-                   autocapitalize="none">
+                   autocapitalize="none"
+                   data-buyuk-harf="hayir">
         </div>
         <div class="lc-pill">
             <label class="lc-sr-only" for="password">Şifre</label>

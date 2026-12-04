@@ -13,11 +13,12 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v623');
+    define('APP_SURUM', 'v624');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
 require_once __DIR__ . '/cache_export_helpers.php';
+require_once __DIR__ . '/buyuk_harf.php';
 
 // --- HTML kaçışı ---
 function h($v): string {
@@ -3034,7 +3035,7 @@ function cikis_nedeni_listesi(): array {
         )->fetchAll(PDO::FETCH_COLUMN);
         if (!empty($rows)) return $cache = $rows;
     } catch (Throwable $e) { /* tanım tablosu yok — fallback */ }
-    return $cache = ['ÇIKMA', 'KÜÇÜK BOY (2.)', 'MEYSU', 'Fire', 'Kötü Ürün', 'Çürük', 'Iskarta', 'Numune', 'İç Kullanım', 'Düzeltme', 'Diğer'];
+    return $cache = ['ÇIKMA', 'KÜÇÜK BOY (2.)', 'MEYSU', 'FİRE', 'KÖTÜ ÜRÜN', 'ÇÜRÜK', 'ISKARTA', 'NUMUNE', 'İÇ KULLANIM', 'DÜZELTME', 'DİĞER'];
 }
 
 // ── Beyan Modülü Yardımcıları (Sprint Beyan-01) ──────────

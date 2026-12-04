@@ -7,6 +7,7 @@
 // Include-only: yalnız fonksiyon/sabit bildirir.
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 require_once __DIR__ . '/muhasebe_roller.php';   // v613: op_tanim_yaz_can → muhasebe_sayfa_islem_can (Roller, varsayılan kapalı; yan etkisiz)
 
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -111,7 +112,7 @@ function op_tanim_kaydet(PDO $pdo, string $tur, string $ad, int $sira, int $uid,
 {
     if (!op_tanim_hazir($pdo)) return op_tanim_hata('Operasyon Tanımları tablosu kurulmamış. Yönetici: Şema Migrasyon › Operasyon Tanımları.');
     if (!isset(op_tanim_turleri()[$tur])) return op_tanim_hata('Geçersiz tanım türü.');
-    $ad = trim((string)preg_replace('/\s+/u', ' ', $ad));
+    $ad = tr_buyuk($ad);
     if ($ad === '' || mb_strlen($ad) > 150) return op_tanim_hata('Ad 1-150 karakter olmalı.', ['alanlar' => ['ad' => 'Ad 1-150 karakter olmalı.']]);
     if ($sira < 0 || $sira > 99999) return op_tanim_hata('Sıra 0-99999 olmalı.', ['alanlar' => ['sira' => 'Sıra 0-99999 olmalı.']]);
     $st = $pdo->prepare('SELECT id, ad, sira FROM `operasyon_tanimlar` WHERE tur = ?');

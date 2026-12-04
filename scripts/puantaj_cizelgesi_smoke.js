@@ -596,7 +596,7 @@ let srv;
         // ── 1) AD SÜTUNU: 3 sekme × 1280 / 1665 — GÖRÜNÜR, dolu, hizalı, yapışkan (önceki test yalnız "position:sticky + zemin" ölçüyordu) ──
         const sekmeBeklenti = {
             personel: { href: sayfalar.personel, n: 4, ad: /Örnek Personel|İsmail Örnek/, alt: /P00\d/, kose: /^Personel/ },
-            gunluk: { href: sayfalar.gunluk, n: 2, ad: /Örnek Çavuş/, alt: /C00\d/, kose: /^Çavuş/ },
+            gunluk: { href: sayfalar.gunluk, n: 2, ad: /ÖRNEK ÇAVUŞ/, alt: /C00\d/, kose: /^Çavuş/ },
             giris: { href: sayfalar.giris, n: 3, ad: /İsmail Örnek|Örnek Kişi/, alt: /Şoför|Paketçi|^$/, kose: /^Kişi/ },
         };
         for (const [sk, bk] of Object.entries(sekmeBeklenti)) {

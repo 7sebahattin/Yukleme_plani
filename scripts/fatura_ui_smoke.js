@@ -120,7 +120,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
       && !(await p.$eval('.ft-kaynak-ipucu', e => e.hidden)) && (await p.inputValue('#ftForm [name="vade_tarihi"]')) !== '');
     // klavye satır girişi
     await p.fill(R(1) + ' [name="kart_ara[]"]', 'STK-0001'); await p.press(R(1) + ' [name="kart_ara[]"]', 'Enter');
-    ok('Enter: kart çözülür ("KOD — Ad"), odak miktara geçer; ipucu "Mevcut … · son 12,3456" + [Uygula]', (await p.inputValue(R(1) + ' [name="kart_ara[]"]')) === 'STK-0001 — Domates (Salkım)'
+    ok('Enter: kart çözülür ("KOD — Ad"), odak miktara geçer; ipucu "Mevcut … · son 12,3456" + [Uygula]', (await p.inputValue(R(1) + ' [name="kart_ara[]"]')) === 'STK-0001 — DOMATES (SALKIM)'
       && await p.evaluate(() => document.activeElement.name === 'miktar[]') && /Mevcut .* son 12,3456/.test(await metin(p, R(1) + ' .ft-fs-ipucu')) && !!(await p.$(R(1) + ' [data-son-fiyat-uygula]')));
     ok('son fiyat OTOMATİK yazılmaz (yalnız placeholder)', (await p.inputValue(R(1) + ' [name="birim_fiyat[]"]')) === '' && (await p.getAttribute(R(1) + ' [name="birim_fiyat[]"]', 'placeholder')) === '12,3456');
     await p.keyboard.type('1250'); await p.keyboard.press('Enter'); await p.keyboard.press('Enter');
@@ -166,14 +166,14 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await postBekle(p, n0);
     const D2 = S1.say(), ip = D2.belgeler.find(b => b.id === yeni.id);
     ok('iptal: belge durum=iptal, cari dekont iptal (kaynak fatura), sayfa İPTAL şeridi', ip.durum === 'iptal' && D2.cari_hareketler.filter(h => h.kaynak_modul === 'fatura' && Number(h.kaynak_id) === yeni.id).every(h => h.durum === 'iptal')
-      && /İptal edildi: Test iptali/.test(await metin(p, '.ft-iptal-serit')));
+      && /İptal edildi: TEST İPTALİ/.test(await metin(p, '.ft-iptal-serit')));
 
     // ───────────────────────────────────────── 2. Plan §4 diğer örnekleri
     console.log('\n=== 2. Plan §4 örnekleri (canlı önizleme) ===');
     await git(p, 'satis_faturalari.php?yeni=1');
     await cariSec(p, 'Örnek Market A.Ş.');
     await satirDoldur(p, 1, { kart: 'Danışmanlık', birim: 'adet', miktar: '1', fiyat: '10.000', kdv: '20' });
-    await p.selectOption('#ftForm [name="tevkifat_id"]', { label: 'Tevkifat 7/10' }); await bekle(200);
+    await p.selectOption('#ftForm [name="tevkifat_id"]', { label: 'TEVKİFAT 7/10' }); await bekle(200);
     ok('tevkifat 7/10: net 10.000,00 · KDV 2.000,00 · tevkifat −1.400,00 · cari 10.600,00 (satır görünür)', (await top(p, 'kdv')) === '2.000,00' && (await top(p, 'tevkifat')) === '−1.400,00' && (await top(p, 'cari')) === '10.600,00' && await goster(p, '[data-satir="tevkifat"]'));
     await git(p, 'alis_faturalari.php?yeni=1&tur=alis_mustahsil');
     await cariSec(p, 'Örnek Üretici Kooperatifi');
@@ -183,7 +183,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await git(p, 'satis_faturalari.php?yeni=1');
     await p.check('#ftTur_satis_ihracat', { force: true }); await bekle(200);
     ok('tür segmenti → İhracat: istisna + fatura_no görünür, seri + tevkifat gizli, KDV %0 kilitli, başlık "Yeni İhracat Faturası", açıklamaya şablon', await goster(p, '#ftForm [name="istisna_id"]') && await goster(p, '#ftForm [name="fatura_no"]') && !(await goster(p, '#ftForm [name="seri_id"]')) && !(await goster(p, '#ftForm [name="tevkifat_id"]'))
-      && /İhracat Faturası/.test(await metin(p, '[data-form-baslik]')) && /11\/1-a/.test(await p.inputValue('#ftForm [name="aciklama"]')));
+      && /İhracat Faturası/.test(await metin(p, '[data-form-baslik]')) && /11\/1-A/.test(await p.inputValue('#ftForm [name="aciklama"]')));
     await cariSec(p, 'Örnek İhracat Ltd.');
     ok('USD carisi: para birimi USD\'ye çekilir, kur alanı açılır', (await p.inputValue('#ftForm [name="para_birimi"]')) === 'USD' && !(await p.$eval('#ftForm [name="kur"]', e => e.disabled)));
     await p.fill('#ftForm [name="kur"]', '34,5678');
@@ -235,7 +235,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     ok('canlı stok uyarısı: ft-fsatir--eksik + "— yetersiz"', await p.$eval(R(1), e => e.classList.contains('ft-fsatir--eksik')) && /yetersiz/.test(await metin(p, R(1) + ' .ft-fs-ipucu')));
     const Y0 = S1.say();
     n0 = postSay(p); await p.click('[data-kaydet]'); await postBekle(p, n0);
-    ok('409 yetersiz_stok → #ftEksik paneli (tablo: Patlıcan), HİÇBİR şey yazılmaz', sonPost(p).kod === 'yetersiz_stok' && await goster(p, '#ftEksik') && /Patlıcan/.test(await metin(p, '#ftEksik tbody')) && S1.say().belge === Y0.belge && S1.say().stok_fis === Y0.stok_fis);
+    ok('409 yetersiz_stok → #ftEksik paneli (tablo: PATLICAN), HİÇBİR şey yazılmaz', sonPost(p).kod === 'yetersiz_stok' && await goster(p, '#ftEksik') && /PATLICAN/.test(await metin(p, '#ftEksik tbody')) && S1.say().belge === Y0.belge && S1.say().stok_fis === Y0.stok_fis);
     const ik = await p.inputValue('#ftForm [name="istek_anahtari"]');
     n0 = postSay(p); await p.click('[data-eksik-kaydet]'); await postBekle(p, n0);
     const Y1 = S1.say(), yb = Y1.belgeler[Y1.belgeler.length - 1];
@@ -299,7 +299,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     ok('alt sayfa: girdiler 16px, hedefler ≥44px', !(await kucukYazi(m, '#ftSatirSheet')).length && !(await kucukHedef(m, '#ftSatirSheet .pm-footer')).length, JSON.stringify(await kucukHedef(m, '#ftSatirSheet .pm-footer')));
     await m.click('[data-sh-uygula]'); await bekle(450);
     const satirSay = (await m.$$('tbody.ft-fsatirlar > tr')).length;
-    ok('Uygula → kart satır özeti "Domates (Salkım) … 1250 kg × 12,3456" + tutar 15.046,20; toplam güncel', /Domates \(Salkım\).*1250 kg × 12,3456/.test(await metin(m, R(satirSay) + ' .ft-fs-ozet')) && (await metin(m, R(satirSay) + ' .ft-fs-tutar-deger')) === '15.046,20' && (await metin(m, '[data-ozet="genel"]')) === '15.196,66 ₺');
+    ok('Uygula → kart satır özeti "DOMATES (SALKIM) … 1250 kg × 12,3456" + tutar 15.046,20; toplam güncel', /DOMATES \(SALKIM\).*1250 kg × 12,3456/.test(await metin(m, R(satirSay) + ' .ft-fs-ozet')) && (await metin(m, R(satirSay) + ' .ft-fs-tutar-deger')) === '15.046,20' && (await metin(m, '[data-ozet="genel"]')) === '15.196,66 ₺');
     const alt = await m.evaluate(() => { const b = document.querySelector('.ft-eylem-bar').getBoundingClientRect(), n = document.querySelector('.bn-dock') || document.querySelector('.bottomnav'); const nr = n.getBoundingClientRect(); return { barAlt: b.bottom, navUst: nr.top, gor: b.top < innerHeight && b.bottom > 0, z: getComputedStyle(document.querySelector('.ft-eylem-bar')).zIndex }; });
     ok('mobil alt çubuk (Genel + Kaydet) bottomnav\'ın ÜSTÜNDE, örtüşme yok, z-index yok', alt.gor && alt.barAlt <= alt.navUst + 0.5 && alt.z === 'auto', JSON.stringify(alt));
     const kay = await m.$eval('[data-kaydet]', b => { const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e === b || b.contains(e); });
