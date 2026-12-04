@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v625');
+    define('APP_SURUM', 'v626');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -533,7 +533,9 @@ function nav_muhasebe_gruplari(): array {
     return [
         'cari' => ['Cari İşlemler', '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.6 5.4-1.6 6 0M14 10h4M14 14h4"/>', [
             'cari_kartlari.php' => ['Cari Kayıt Kartları', '🪪'], 'cari_dekontlar.php' => ['Cari Dekontlar', '🧮'],
-            'cari_fisler.php' => ['Cari Fişler', '🧾'], 'cari_tanimlari.php' => ['Cari Tanımları', '🗂️']]],
+            'cari_fisler.php' => ['Cari Fişler', '🧾'], 'cari_tanimlari.php' => ['Cari Tanımları', '🗂️'],
+            // v626: Logo Go Wings aktarımı (yönetici açık; Roller'de varsayılan kapalı; yazma ayrıca muhasebe.cari_logo_aktarim.create)
+            'cari_logo_aktarim.php' => ['Logo Aktarım', '🔄']]],
         'kasa' => ['Kasa', '<rect x="3" y="7" width="18" height="12" rx="2"/><circle cx="12" cy="13" r="2.5"/><path d="M7 7V5h10v2"/>', [
             'kasa_fisleri.php' => ['Kasa Fişleri', '💵'], 'gunluk_kurlar.php' => ['Günlük Kurlar', '💹'],
             'doviz_tanimlari.php' => ['Döviz Tanımları', '💱'], 'kasa_tanimlari.php' => ['Kasa Tanımları', '🗂️']]],

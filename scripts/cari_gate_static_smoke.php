@@ -28,8 +28,8 @@ function govde(string $kod, string $ad): ?string
 echo "=== 1. Dosya kümesi ve adlar ===\n";
 $kok = array_map('basename', glob($ROOT . '/cari*.php'));
 sort($kok);
-$beklenen = ['cari_aktarim.php', 'cari_dekontlar.php', 'cari_ekstre.php', 'cari_fisler.php', 'cari_kartlari.php', 'cari_kaydet.php', 'cari_tanimlari.php'];
-ok('kökte cari*.php tam 7 dosya (cari_aktarim.php = v621 410 tombstone)', $kok === $beklenen, json_encode($kok));
+$beklenen = ['cari_aktarim.php', 'cari_dekontlar.php', 'cari_ekstre.php', 'cari_fisler.php', 'cari_kartlari.php', 'cari_kaydet.php', 'cari_logo_aktarim.php', 'cari_logo_kaydet.php', 'cari_tanimlari.php'];
+ok('kökte cari*.php tam 9 dosya (cari_aktarim.php = v621 410 tombstone; cari_logo_* = v626 Logo Aktarım)', $kok === $beklenen, json_encode($kok));
 $TOMBSTONE = ['cari_aktarim.php'];   // v621: tek seferlik aktarım kaldırıldı (Hal Bildirimi "Kişi Seç" cari kartları listeler)
 foreach ($TOMBSTONE as $f) {
     $s = (string)file_get_contents($ROOT . '/' . $f);
@@ -50,7 +50,7 @@ foreach ($beklenen as $f) {
     $s = kod($ROOT . '/' . $f);
     ok("$f: <?php ile başlar, strict_types", str_starts_with($s, '<?php') && str_contains($s, 'declare(strict_types=1)'));
     ok("$f: require_login()", str_contains($s, 'require_login()'));
-    if ($f !== 'cari_kaydet.php') ok("$f: is_admin() kapısı (nav_muhasebe_static_smoke deseni)", (bool)preg_match('/if \(!muhasebe_(?:sayfa|grup_okuma)_can\([^)]+\)\) \{ forbidden\(/', $s));
+    if (!in_array($f, ['cari_kaydet.php'], true)) ok("$f: is_admin() kapısı (nav_muhasebe_static_smoke deseni)", (bool)preg_match('/if \(!muhasebe_(?:sayfa|grup_okuma)_can\([^)]+\)\) \{ forbidden\(/', $s));
     ok("$f: cari_no_store()", str_contains($s, 'cari_no_store()'));
     ok("$f: cari_sayfa_kapisi(\$pdo) (tablo yoksa çökmez)", str_contains($s, 'cari_sayfa_kapisi('));
     ok("$f: cari_kapi( çağrısı", str_contains($s, 'cari_kapi('));
@@ -77,6 +77,15 @@ ok('cari_ekstre.php: require_perm, export_audit\'ten ÖNCE; xlsx_indir( kullanı
 ok('cari_ekstre.php: SUBTOTAL/toplam satırı kullanılmaz (para birimleri toplanmaz, iptal toplama girmez)', !str_contains($e, "'toplam' =>") && !str_contains($e, "'topla' =>"));
 ok('cari_ekstre.php: yazdırma otomatik print YOK (render_print_page_end(false))', str_contains($e, 'render_print_page_end(false)') && !str_contains($e, 'window.print'));
 ok('cari_ekstre.php: fputcsv ; " \\\\ ile (PHP 8.4 escape kuralı)', preg_match_all("/fputcsv\\([^;]*';', '\"', '\\\\\\\\'\\)/", $e) >= 3, (string)preg_match_all("/fputcsv\\([^;]*';', '\"', '\\\\\\\\'\\)/", $e));
+
+echo "\n=== 3b. v626 Logo Aktarım: sayfa GET-only, uç POST-only + CSRF + kapı ===\n";
+$lp = kod($ROOT . '/cari_logo_aktarim.php');
+ok('cari_logo_aktarim.php: $_POST YOK, csrf_check YOK, SQL yazma YOK', !str_contains($lp, '$_POST') && !str_contains($lp, 'csrf_check(') && !preg_match('/\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b/i', $lp));
+ok('cari_logo_aktarim.php: render_header( + render_footer()', str_contains($lp, 'render_header(') && str_contains($lp, 'render_footer()'));
+$lk = kod($ROOT . '/cari_logo_kaydet.php');
+ok('cari_logo_kaydet.php: POST dışı 405, csrf_check, yazma kapısı logo_cari_can(yukle|aktar)', str_contains($lk, '405') && str_contains($lk, 'csrf_check(') && str_contains($lk, "logo_cari_can('yukle')") && str_contains($lk, "logo_cari_can('aktar')"));
+ok('cari_logo_kaydet.php: csrf_check kapı/işlemden ÖNCE; SQL yazma YOK (yalnız config/logo_* çekirdeği)', $cari_pos($lk, 'csrf_check(') < $cari_pos($lk, "logo_cari_can('yukle')") && !preg_match('/\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b/i', $lk));
+ok('cari_logo_kaydet.php: $_GET kullanmaz', !str_contains($lk, '$_GET'));
 
 echo "\n=== 4. cari_kaydet.php: tek yazma ucu ===\n";
 $k = kod($ROOT . '/cari_kaydet.php');
