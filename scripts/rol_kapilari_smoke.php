@@ -263,7 +263,9 @@ $TOMBSTONES = ['admin_db_backup_download.php', 'hesap_sahipsiz.php', 'depo_tasim
                'onay_merkezi.php', 'banka_yonetim.php', 'ik_bordro.php', 'erp_yonetim_kaydet.php',
                'crm_yonetim.php', 'sabit_kiymet.php', 'finans_planlama.php', 'erp_plan_kaydet.php',
                // v621: tek seferlik Cari Aktarım kalktı (Hal Bildirimi "Kişi Seç" cari kartları listeler)
-               'cari_aktarim.php'];
+               'cari_aktarim.php',
+               // v626: OGL "Haftalık ödeme" alanı kaldırıldı
+               'siparis_vade.php'];
 $kaynaklar = array_merge(glob($ROOT . '/*.php'), glob($ROOT . '/config/*.php'), glob($ROOT . '/assets/*.js'));
 foreach ($TOMBSTONES as $t) {
     $src = (string)@file_get_contents($ROOT . '/' . $t);

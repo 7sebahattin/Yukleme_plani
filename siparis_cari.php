@@ -160,7 +160,6 @@ table.print-table.sc-tablo .sc-isk { color: #b3261e; }
       <div class="sc-fb-eylem">
         <button type="button" class="pr-btn pr-btn-primary" data-sc-yazdir>🖨 Yazdır</button>
         <a class="pr-btn" href="siparis_denge.php?<?= h(http_build_query(['bas' => $f['bas'], 'bit' => $f['bit'], 'alici' => $f['alici']])) ?>" target="_blank" rel="noopener">📊 Fiyat dengeleme</a>
-        <?php if (icerik_can('siparis.odeme')): ?><a class="pr-btn" href="siparis_vade.php">📅 Haftalık ödeme</a><?php endif; ?>
         <a class="pr-btn" href="siparisler.php">← Siparişler</a>
       </div>
     </div>
