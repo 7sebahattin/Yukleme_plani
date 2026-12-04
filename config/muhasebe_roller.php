@@ -109,12 +109,17 @@ function muhasebe_modul_can(string $grup, string $eylem): bool {
     }
 }
 
-/** Kendi işlem anahtarı (create/edit/delete) taşıyan tekil sayfalar → Roller/katalog etiketi. v613: Operasyon Tanımları eklendi. */
-function muhasebe_sayfa_islemli(): array { return ['palet_fisleri' => 'Palet Fişleri', 'ihracat_tanimlari' => 'Operasyon Tanımları']; }
+/** Kendi işlem anahtarı (create/edit/delete) taşıyan tekil sayfalar → Roller/katalog etiketi. v613: Operasyon Tanımları; v626: Logo Aktarım (create = dosya yükle / cari aktar). */
+function muhasebe_sayfa_islemli(): array { return ['palet_fisleri' => 'Palet Fişleri', 'ihracat_tanimlari' => 'Operasyon Tanımları', 'cari_logo_aktarim' => 'Logo Aktarım']; }
+
+/** v626: tekil sayfanın Roller'de gösterilen işlemleri (varsayılan create/edit/delete). Logo Aktarım yalnız create (= dosya yükle / cari aktar). */
+function muhasebe_sayfa_islem_eylemleri(string $slug): array {
+    return $slug === 'cari_logo_aktarim' ? ['create'] : ['create', 'edit', 'delete'];
+}
 
 /** Tekil sayfa işlemi: read (sayfa) · create · edit · delete — kendi anahtarları; işlem için sayfa okuma izni de gerekir. */
 function muhasebe_sayfa_islem_can(string $slug, string $eylem): bool {
-    if (!isset(muhasebe_sayfa_islemli()[$slug]) || !in_array($eylem, ['read', 'create', 'edit', 'delete'], true)) return false;
+    if (!isset(muhasebe_sayfa_islemli()[$slug]) || !in_array($eylem, ['read', ...muhasebe_sayfa_islem_eylemleri($slug)], true)) return false;
     if (function_exists('is_admin') && is_admin()) return true;
     if (!function_exists('can')) return false;
     return can('muhasebe.' . $slug . '.read') && ($eylem === 'read' || can('muhasebe.' . $slug . '.' . $eylem));
@@ -135,6 +140,6 @@ function muhasebe_rol_katalog(): array {
         foreach ($g['sayfalar'] as $slug => $baslik) $out['muhasebe.' . $slug . '.read'] = $baslik . ' sayfasını görüntüle';
         if (in_array($grup, muhasebe_rol_islemli_gruplar(), true)) foreach ($islem as $e => $ad) $out['muhasebe.' . $grup . '.' . $e] = $g['etiket'] . ' · ' . $ad;
     }
-    foreach (muhasebe_sayfa_islemli() as $slug => $baslik) foreach ($islem as $e => $ad) $out['muhasebe.' . $slug . '.' . $e] = $baslik . ' · ' . $ad;
+    foreach (muhasebe_sayfa_islemli() as $slug => $baslik) foreach ($islem as $e => $ad) if (in_array($e, muhasebe_sayfa_islem_eylemleri($slug), true)) $out['muhasebe.' . $slug . '.' . $e] = $baslik . ' · ' . $ad;
     return $out;
 }

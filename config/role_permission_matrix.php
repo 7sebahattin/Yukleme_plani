@@ -86,11 +86,12 @@ function role_permission_matrix(): array {
         $children = [];
         foreach ($g['sayfalar'] as $slug => $title) {
             $acts = ['read' => $a("muhasebe.$slug.read")];
-            if (isset(muhasebe_sayfa_islemli()[$slug])) $acts += ['create' => $a("muhasebe.$slug.create"), 'edit' => $a("muhasebe.$slug.edit"), 'delete' => $a("muhasebe.$slug.delete")];
+            if (isset(muhasebe_sayfa_islemli()[$slug])) foreach (muhasebe_sayfa_islem_eylemleri($slug) as $__e) $acts[$__e] = $a("muhasebe.$slug.$__e");   // v626: sayfaya özel işlem listesi
             $route = $slug . '.php';
             $not = match ($slug) {
                 'palet_fisleri' => 'Ekle = yeni ve çoğaltılan fiş; Düzenle = düzeltme; Sil = fiş silme. Kilitli kayıt için ayrıca “Kilit aç” gerekir.',
                 'ihracat_tanimlari' => 'Ekle = yeni tanım; Düzenle = ad/sıra düzeltme ve aktif/pasif; Sil = tanım silme. Varsayılan kapalı (yalnız yönetici).',
+                'cari_logo_aktarim' => 'Ekle = Logo dosyası yükleme ve cari kartlara aktarma (aktarma için ayrıca Cari İşlemler Ekle gerekir). Varsayılan kapalı (yalnız yönetici).',
                 default => '',
             };
             $children[] = $row($slug, $title, $route, $acts, [], $not);

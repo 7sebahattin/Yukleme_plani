@@ -1,0 +1,34 @@
+/* Logo Aktarım (cari_logo_aktarim.php) — sayfaya özel; style.css'e dokunmaz. Renkler tema değişkenlerinden. */
+.logo-sayfa { padding-top: 12px; }
+.logo-baslik h1 { margin: 0 0 4px; font-size: 1.4rem; }
+.logo-ipucu { color: var(--muted, #667085); font-size: .9rem; margin: 6px 0; }
+.logo-kart { margin: 12px 0; padding: 14px 16px; }
+.logo-kart h2 { margin: 0 0 8px; font-size: 1.1rem; }
+.logo-kart h3 { margin: 8px 0 4px; font-size: 1rem; }
+.logo-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 8px 0; }
+.logo-form .pm-label { flex: 1 1 260px; min-width: 0; }
+.logo-form input[type="file"] { max-width: 100%; }
+.logo-tablo { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.logo-tablo th, .logo-tablo td { padding: 6px 8px; border-bottom: 1px solid var(--border, #e4e7ec); text-align: left; vertical-align: top; }
+.logo-tablo .sag { text-align: right; white-space: nowrap; }
+.logo-satir-hata td { background: rgba(220, 38, 38, .08); }
+.logo-ozet { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0 12px; }
+.logo-ozet > div { border: 1px solid var(--border, #e4e7ec); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.logo-ozet span { font-size: .8rem; color: var(--muted, #667085); }
+.logo-ozet b { font-size: 1.15rem; }
+.logo-iki { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+.logo-iki > *, .logo-kart, .logo-form .pm-label { min-width: 0; }   /* ızgara/flex öğesi tablonun genişliğiyle büyümesin (mobil taşma) */
+.logo-form select, .logo-form input[type="file"] { max-width: 100%; }
+.logo-liste, .logo-kurallar, .logo-notlar { margin: 4px 0; padding-left: 18px; }
+.logo-notlar { font-size: .85rem; }
+.logo-kirmizi { color: #c0392b; }
+.logo-yesil { color: #1f9d55; font-weight: 600; }
+.logo-sayfalar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.logo-sayfalar a, .logo-sayfalar span { padding: 4px 10px; border: 1px solid var(--border, #e4e7ec); border-radius: 8px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.logo-sayfalar span[aria-current] { background: var(--primary, #2563eb); color: #fff; border-color: transparent; }
+@media (max-width: 767px) {
+  .logo-tablo { font-size: .85rem; }
+  .logo-form .btn { width: 100%; min-height: 44px; }
+  .logo-sayfa input, .logo-sayfa select { font-size: 16px; }   /* iOS yakınlaştırma önleme */
+  .logo-form select { width: 100%; min-height: 44px; }
+}

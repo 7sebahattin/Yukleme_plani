@@ -575,10 +575,10 @@ function cari_kart_oku(PDO $pdo, int $id): ?array
     return $r === false ? null : $r;
 }
 
-/** Audit için kişisel veri alanlarını (TCKN / doğum tarihi / telefon) değer yerine var-yok bayrağına çevirir. */
+/** Audit için kişisel veri alanlarını (TCKN / doğum tarihi / telefon / VKN / IBAN / e-posta) değer yerine var-yok bayrağına çevirir. */
 function cari_kart_audit_veri(array $v): array
 {
-    foreach (['tckn', 'dogum_tarihi', 'telefon', 'vergi_no'] as $k) {   // VKN de: şahıs müstahsilde kişisel kimliktir
+    foreach (['tckn', 'dogum_tarihi', 'telefon', 'vergi_no', 'iban', 'eposta'] as $k) {   // VKN de: şahıs müstahsilde kişisel kimliktir; v626: IBAN + e-posta da (toplu Logo aktarımı)
         if (array_key_exists($k, $v)) $v[$k] = ($v[$k] !== null && $v[$k] !== '') ? '[var]' : '[yok]';
     }
     return $v;
@@ -727,7 +727,9 @@ function cari_kart_listesi(PDO $pdo, array $f = []): array
     $w = ['1=1']; $p = [];
     $q = trim((string)($f['q'] ?? ''));
     if ($q !== '') {
-        $w[] = tr_arama_like(['k.kod', 'k.unvan', 'k.vergi_no', 'k.telefon'], $q, $p);
+        $kosul = tr_arama_like(['k.kod', 'k.unvan', 'k.vergi_no', 'k.telefon'], $q, $p);
+        $logoIds = cari_logo_kod_ara($pdo, $q);   // v626: Logo koduyla da bulunur
+        $w[] = $logoIds ? '(' . $kosul . ' OR k.id IN (' . implode(',', $logoIds) . '))' : $kosul;
     }
     if (!empty($f['tip'])) { $w[] = 'k.tip = ?'; $p[] = (string)$f['tip']; }
     if (!empty($f['grup_id'])) { $w[] = 'k.grup_id = ?'; $p[] = (int)$f['grup_id']; }
@@ -742,8 +744,10 @@ function cari_kart_listesi(PDO $pdo, array $f = []): array
         $bak[(int)$r['cari_id']][(string)$r['para_birimi']] = cari_kurus($r['b']) - cari_kurus($r['a']);
     }
     $bf = (string)($f['bakiye'] ?? '');
+    $logoKod = cari_logo_kodlari($pdo);   // v626: cari → Logo kodları (tablo yoksa [])
     $out = [];
     foreach ($kartlar as $k) {
+        $k['logo_kodlar'] = $logoKod[(int)$k['id']] ?? [];
         $b = $bak[(int)$k['id']] ?? [];
         if ($bf === 'borclu' && !array_filter($b, static fn(int $x): bool => $x > 0)) continue;
         if ($bf === 'alacakli' && !array_filter($b, static fn(int $x): bool => $x < 0)) continue;
@@ -1282,3 +1286,5 @@ function cari_csv_ac(string $ad): mixed
 
 // v611: cari ek şeması (tipler tanımlardan · TCKN / doğum tarihi · hızlı bayrağı); yalnız fonksiyon bildirir
 require_once __DIR__ . '/cari_ek_sema.php';
+// v626: Logo Aktarım şeması + hafif okuyucular (Logo kodu cari kodunun yanında; tablo yoksa boş döner); yalnız fonksiyon bildirir
+require_once __DIR__ . '/logo_aktarim_sema.php';

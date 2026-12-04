@@ -193,9 +193,10 @@ function cari_kart_satiri(array $k, bool $secili): string
     if (!$harfler) $harfler['d'] = true;
     $hs = implode(' ', array_keys(array_intersect_key(['a' => 1, 'b' => 1, 'd' => 1], $harfler)));
     $grup = (string)($k['grup_adi'] ?? '');
-    $ara = cari_kucuk(implode(' ', array_filter([(string)$k['unvan'], (string)$k['kod'], $grup, (string)($k['telefon'] ?? ''), (string)($k['vergi_no'] ?? ''), $tipler[$k['tip']] ?? ''], static fn($x) => $x !== '')));
+    $logoKod = is_array($k['logo_kodlar'] ?? null) ? $k['logo_kodlar'] : [];   // v626: "C00001 - 320.KONK.00049"
+    $ara = cari_kucuk(implode(' ', array_filter([(string)$k['unvan'], (string)$k['kod'], $grup, (string)($k['telefon'] ?? ''), (string)($k['vergi_no'] ?? ''), $tipler[$k['tip']] ?? '', implode(' ', $logoKod)], static fn($x) => $x !== '')));
     $pasif = (int)$k['aktif'] !== 1;
-    $alt = implode(' · ', array_filter([(string)$k['kod'], $tipler[$k['tip']] ?? '', $grup], static fn($x) => $x !== ''));
+    $alt = implode(' · ', array_filter([cari_logo_kod_metni((string)$k['kod'], $logoKod), $tipler[$k['tip']] ?? '', $grup], static fn($x) => $x !== ''));
     $bak = cari_pb_sirala($bak);
     $chip = '';
     foreach ($bak as $pb => $b) $chip .= cari_bk((int)$b, (string)$pb);
@@ -380,7 +381,9 @@ function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre')
     $dis = $pasif ? ' disabled' : '';
     $tipler = cari_tipler($pdo, true);
     $bak = cari_pb_sirala(cari_bakiye($pdo, $id));
-    $meta = '<span>' . h($k['kod']) . '</span><span class="cari-rozet cari-rozet--tip">' . h($tipler[$k['tip']] ?? $k['tip']) . '</span>'
+    $logoKod = cari_logo_kodlari($pdo, [$id])[$id] ?? [];   // v626: Logo kodları (birincil önce)
+    $kodMetni = cari_logo_kod_metni((string)$k['kod'], $logoKod);
+    $meta = '<span>' . h($kodMetni) . '</span><span class="cari-rozet cari-rozet--tip">' . h($tipler[$k['tip']] ?? $k['tip']) . '</span>'
         . (!empty($k['grup_adi']) ? '<span class="cari-rozet">' . h($k['grup_adi']) . '</span>' : '')
         . (!empty($k['telefon']) ? '<a href="tel:' . h(preg_replace('/[^0-9+]/', '', (string)$k['telefon'])) . '">' . h($k['telefon']) . '</a>' : '');
     $kutu = '';
@@ -422,7 +425,8 @@ function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre')
     $iban = (string)($k['iban'] ?? '');
     $ibanGor = trim(chunk_split($iban, 4, ' '));
     $bil = '<dl class="cari-bilgi">'
-        . cari_bilgi_oge('Ünvan', h($k['unvan'])) . cari_bilgi_oge('Cari kodu', h($k['kod']))
+        . cari_bilgi_oge('Ünvan', h($k['unvan'])) . cari_bilgi_oge('Cari kodu', h($kodMetni))
+        . (count($logoKod) > 1 ? cari_bilgi_oge('Logo kodları', h(implode(', ', $logoKod)), true) : '')
         . cari_bilgi_oge('Tip / Grup', h(($tipler[$k['tip']] ?? $k['tip']) . (!empty($k['grup_adi']) ? ' · ' . $k['grup_adi'] : ''))) . cari_bilgi_oge('Varsayılan para birimi', h($k['para_birimi']))
         . cari_bilgi_oge('Yetkili', !empty($k['yetkili']) ? h($k['yetkili']) : $yok)
         . cari_bilgi_oge('Telefon', !empty($k['telefon']) ? '<a href="tel:' . h(preg_replace('/[^0-9+]/', '', (string)$k['telefon'])) . '">' . h($k['telefon']) . '</a>' : $yok)
@@ -432,6 +436,7 @@ function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre')
         . (array_key_exists('tckn', $k) ? cari_bilgi_oge('TCKN', !empty($k['tckn']) ? h((string)$k['tckn']) : $yok) : '')
         . ((($k['tip'] ?? '') === 'mustahsil' && array_key_exists('dogum_tarihi', $k)) ? cari_bilgi_oge('Doğum tarihi', !empty($k['dogum_tarihi']) ? h(cari_tarih_tr((string)$k['dogum_tarihi'])) : $yok) : '')
         . cari_bilgi_oge('Adres', $adres !== '' ? h($adres) : $yok)
+        . ((($eMetin = cari_edonusum_metni(cari_edonusum_oku($pdo, $id))) !== '') ? cari_bilgi_oge('e-Dönüşüm', h($eMetin), true) : '')   // v626 (Logo'dan)
         . cari_bilgi_oge('IBAN', $iban !== '' ? '<span class="cari-bilgi-satir"><span>' . h($ibanGor) . '</span><button type="button" class="cari-kopyala" data-kopyala="' . h($iban) . '">Kopyala</button></span>' : $yok, true)
         . cari_bilgi_oge('Notlar', !empty($k['notlar']) ? nl2br(h($k['notlar'])) : $yok, true)
         . '</dl>';
