@@ -558,9 +558,10 @@ function hks_bildirim_xml($satirlar, $ortak, $varyant = null) {
     // kimlik numarası ve doğum tarihi bilgilerinin girilmesi gerekmektedir."
     // `DogumTarihi` YALNIZ DOLUYSA gönderilir: böylece kayıtlı ikinci kişili ve
     // yurt dışı akışlar (alan hiç doldurulmaz) BİREBİR eskisi gibi kalır.
-    // CepTel yalnız RAKAM olarak gider — kullanıcı "0532 123 45 67" yazmış olabilir.
+    // CepTel yalnız RAKAM ve 0'SIZ 10 hane gider (v625: HKS baştaki 0'ı kabul
+    // etmiyor) — kullanıcı "0532 123 45 67" yazmış olabilir → "5321234567".
     if ($yurtIci) {
-      $cep = preg_replace('/\D+/', '', (string)($ortak['ikinciCep'] ?? ''));
+      $cep = hks_cep_normalize($ortak['ikinciCep'] ?? '');
       $ik = [];
       if (!empty($ortak['ikinciAd']))  $ik[] = '<b:AdSoyad>' . hks_esc(trim($ortak['ikinciAd'])) . '</b:AdSoyad>';
       if ($cep !== '')                 $ik[] = '<b:CepTel>' . $cep . '</b:CepTel>';
@@ -1386,6 +1387,27 @@ function hks_kayitlimi_durumu($ham) {
   if (strcasecmp($v, 'true') === 0)  return HKS_DURUM_REGISTERED;
   if (strcasecmp($v, 'false') === 0) return HKS_DURUM_NOT_REGISTERED;
   return HKS_DURUM_UNKNOWN;
+}
+
+// Cep telefonu → HKS biçimi (v625, sahip bildirimi: HKS başında "0" olan
+// numarayı KABUL ETMİYOR, 0'sız 10 hane sorunsuz). Saf, ağsız. Rakam dışı her
+// şey atılır; "0090…" → "90…", 12 hane "90…" → ülke kodu atılır, 11 hane "0…" →
+// baştaki 0 atılır. Sonuç normalde 10 hanedir ("5321234567"); kurala uymayan
+// numara rakamlarıyla döner ve doğrulama (hks_cep_gecerli) onu reddeder.
+// TEK kural yeri: gönderim (hks_bildirim_xml), doğrulama (taslak_lib), Kişi
+// Havuzu ve cari listesi bunu kullanır; istemcideki ayna app.html cepRakam().
+function hks_cep_normalize($s): string {
+  $d = preg_replace('/\D+/', '', (string)$s);
+  if (strlen($d) >= 13 && strncmp($d, '00', 2) === 0) $d = substr($d, 2);
+  if (strlen($d) === 12 && strncmp($d, '90', 2) === 0) $d = substr($d, 2);
+  if (strlen($d) === 11 && $d[0] === '0') $d = substr($d, 1);
+  return $d;
+}
+
+// Normalize edilmiş cep HKS'e gidebilir mi: tam 10 hane, baştaki 0 yok.
+function hks_cep_gecerli($s): bool {
+  $d = hks_cep_normalize($s);
+  return strlen($d) === 10 && $d[0] !== '0';
 }
 
 // TC/VKN karşılaştırması — YALNIZ format normalizasyonu (boşluk/tire gibi rakam

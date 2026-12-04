@@ -269,5 +269,24 @@ ok('Statik güvenlik: direct-access guard, admin-only ayar kaydı, CURLOPT_SSL_V
     && str_contains($kaydetSrc, 'if (!is_admin()) { forbidden(); }')
     && str_contains($xmlSrc, 'X-Content-Type-Options: nosniff'));
 
+// v-regresyon: alıcı/satır sorguları DDL'de olmayan kolon okumasın (hatalar catch ile yutuluyordu)
+$ednSrc = (string)file_get_contents($ROOT . '/config/edonusum_core.php');
+$ddlSrc = (string)file_get_contents($ROOT . '/config/cari_core.php') . (string)file_get_contents($ROOT . '/config/fatura_core.php');
+$ddlKolon = static function (string $tablo) use ($ddlSrc): array {
+    if (!preg_match('/`' . $tablo . '` \\(\n(.*?)\n\) ENGINE/s', $ddlSrc, $m)) return [];
+    preg_match_all('/^\s*`(\w+)`\s+[A-Z]/m', $m[1], $c);
+    return $c[1];
+};
+foreach (['cari_kartlar', 'fatura_satirlar'] as $tb) {
+    $kol = $ddlKolon($tb);
+    ok("DDL kolonları okundu: $tb", count($kol) > 5);
+    $bulundu = preg_match_all("/SELECT ([a-z_, ]+) FROM `$tb`/", $ednSrc, $mm);
+    ok("edonusum_core $tb SELECT bulundu", $bulundu >= 1);
+    foreach ($mm[1] as $liste) {
+        $yok = array_diff(array_map('trim', explode(',', $liste)), $kol);
+        ok("edonusum_core $tb SELECT kolonları DDL'de var", $yok === [], implode(',', $yok));
+    }
+}
+
 echo "\nÖZET: $pass geçti, $fail kaldı\n";
 exit($fail > 0 ? 1 : 0);

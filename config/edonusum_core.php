@@ -810,19 +810,18 @@ function edonusum_zarf_olustur(PDO $pdo, array $g, int $uid, ?EdonusumProviderIn
 
                 if ($aliciVd === '' && !empty($ft['cari_id']) && db_table_exists($pdo, 'cari_kartlar')) {
                     try {
-                        $stC = $pdo->prepare('SELECT vergi_dairesi, il, ilce, adres FROM `cari_kartlar` WHERE id = ?');
+                        $stC = $pdo->prepare('SELECT vergi_dairesi, il, adres FROM `cari_kartlar` WHERE id = ?');
                         $stC->execute([(int)$ft['cari_id']]);
                         if ($ck = $stC->fetch(PDO::FETCH_ASSOC)) {
                             $aliciVd    = trim((string)($ck['vergi_dairesi'] ?? ''));
                             $aliciIl    = trim((string)($ck['il'] ?? ''));
-                            $aliciIlce  = trim((string)($ck['ilce'] ?? ''));
                             $aliciAdres = trim((string)($ck['adres'] ?? ''));
                         }
                     } catch (PDOException $e) {}
                 }
                 if ($satirlar === [] && db_table_exists($pdo, 'fatura_satirlar')) {
                     try {
-                        $stS = $pdo->prepare('SELECT urun_adi, miktar, birim, birim_fiyat, kdv_orani, net_tutar FROM `fatura_satirlar` WHERE belge_id = ? ORDER BY sira ASC, id ASC');
+                        $stS = $pdo->prepare('SELECT urun_adi, miktar, birim, birim_fiyat, kdv_orani, tutar FROM `fatura_satirlar` WHERE belge_id = ? ORDER BY sira ASC, id ASC');
                         $stS->execute([$faturaId]);
                         foreach ($stS->fetchAll(PDO::FETCH_ASSOC) as $sr) {
                             $satirlar[] = [
@@ -831,7 +830,7 @@ function edonusum_zarf_olustur(PDO $pdo, array $g, int $uid, ?EdonusumProviderIn
                                 'birim'       => (string)($sr['birim'] ?? 'KGM'),
                                 'birim_fiyat' => (float)($sr['birim_fiyat'] ?? 0),
                                 'kdv_oran'    => (float)($sr['kdv_orani'] ?? 0),
-                                'tutar'       => (float)($sr['net_tutar'] ?? 0),
+                                'tutar'       => (float)($sr['tutar'] ?? 0), // KDV hariç net satır tutarı (iskonto sonrası)
                             ];
                         }
                     } catch (PDOException $e) {}
