@@ -2,6 +2,7 @@
 // HESAP_TOKEN_REMOVED_V2
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
+if (!function_exists('tr_buyuk') && is_file(__DIR__ . '/config/buyuk_harf.php')) require_once __DIR__ . '/config/buyuk_harf.php';
 require_once __DIR__ . '/hesap_config.php';
 require_once __DIR__ . '/config/auth.php';
 $auth_user = require_login();
@@ -17,12 +18,12 @@ $errors = [];
 
 // Hızlı giriş ön ayarları
 $quick_defaults = [
-    'yemek'   => ['type'=>'gider',  'category'=>'Yemek gideri',       'payment_method'=>'nakit'],
-    'gider'   => ['type'=>'gider',  'category'=>'Günlük harcama',     'payment_method'=>'nakit'],
-    'gelir'   => ['type'=>'gelir',  'category'=>'Hesabıma gelen para','payment_method'=>'banka'],
-    'havale'  => ['type'=>'havale', 'category'=>'Gönderilen havale',  'payment_method'=>'havale'],
-    'malzeme' => ['type'=>'gider',  'category'=>'Şirket malzemesi',   'payment_method'=>'sirket_karti'],
-    'nakit'   => ['type'=>'nakit',  'category'=>'Elden ödeme',        'payment_method'=>'nakit'],
+    'yemek'   => ['type'=>'gider',  'category'=>'YEMEK GİDERİ',       'payment_method'=>'nakit'],
+    'gider'   => ['type'=>'gider',  'category'=>'GÜNLÜK HARCAMA',     'payment_method'=>'nakit'],
+    'gelir'   => ['type'=>'gelir',  'category'=>'HESABIMA GELEN PARA','payment_method'=>'banka'],
+    'havale'  => ['type'=>'havale', 'category'=>'GÖNDERİLEN HAVALE',  'payment_method'=>'havale'],
+    'malzeme' => ['type'=>'gider',  'category'=>'ŞİRKET MALZEMESİ',   'payment_method'=>'sirket_karti'],
+    'nakit'   => ['type'=>'nakit',  'category'=>'ELDEN ÖDEME',        'payment_method'=>'nakit'],
 ];
 $qd = $quick_defaults[$hizli] ?? [];
 
@@ -98,17 +99,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $record['transaction_time']       = trim($_POST['transaction_time'] ?? '00:00') ?: '00:00';
     if (!hesap_saat_gecerli($record['transaction_time'])) $record['transaction_time'] = '00:00';
     $record['type']                   = trim($_POST['type'] ?? 'gider');
-    $record['category']               = trim($_POST['category'] ?? '');
+    $record['category']               = tr_buyuk((string)($_POST['category'] ?? ''));
     $record['amount']                 = trim($_POST['amount'] ?? '');
     $record['currency']               = trim($_POST['currency'] ?? 'TRY');
     $record['payment_method']         = trim($_POST['payment_method'] ?? 'nakit');
-    $record['person_company']         = trim($_POST['person_company'] ?? '');
-    $record['description']            = trim($_POST['description'] ?? '');
-    $record['document_no']            = trim($_POST['document_no'] ?? '');
+    $record['person_company']         = tr_buyuk((string)($_POST['person_company'] ?? ''));
+    $record['description']            = tr_buyuk((string)($_POST['description'] ?? ''), true);
+    $record['document_no']            = tr_buyuk((string)($_POST['document_no'] ?? ''));
     $record['has_invoice']            = isset($_POST['has_invoice']) ? 1 : 0;
     $record['is_for_company']         = isset($_POST['is_for_company']) ? 1 : 0;
     // is_given_to_accountant artık formdan gelmez — durum makinesi belirler ($legacy_muh)
-    $record['notes']                  = trim($_POST['notes'] ?? '');
+    $record['notes']                  = tr_buyuk((string)($_POST['notes'] ?? ''), true);
 
     if (!in_array($record['type'], ['gelir','gider','havale','nakit'], true)) {
         $errors[] = 'Geçersiz tür.';

@@ -109,13 +109,13 @@ $rampaci = (int)db()->query("SELECT id FROM worker_types WHERE code='RAMPACI'")-
 $kadin = (int)db()->query("SELECT id FROM worker_types WHERE code='KADIN'")->fetchColumn();
 $erkek = (int)db()->query("SELECT id FROM worker_types WHERE code='ERKEK'")->fetchColumn();
 $karisik = (int)db()->query("SELECT id FROM worker_types WHERE code='KARISIK'")->fetchColumn();
-ok('migrate SERITCI/Şeritçi satırını tohumlar (sort_order 5)', $seritci > 0 && db()->query("SELECT name FROM worker_types WHERE id=$seritci")->fetchColumn() === 'Şeritçi' && say("SELECT sort_order FROM worker_types WHERE id=$seritci") === 5);
+ok('migrate SERITCI/Şeritçi satırını tohumlar (sort_order 5)', $seritci > 0 && db()->query("SELECT name FROM worker_types WHERE id=$seritci")->fetchColumn() === 'ŞERİTÇİ' && say("SELECT sort_order FROM worker_types WHERE id=$seritci") === 5);
 ok('mevcut KADIN/ERKEK/RAMPACI sort_order DEĞİŞMEDİ (1, 2, 4)', say("SELECT sort_order FROM worker_types WHERE id=$kadin") === 1 && say("SELECT sort_order FROM worker_types WHERE id=$erkek") === 2 && say("SELECT sort_order FROM worker_types WHERE id=$rampaci") === 4);
 pdks_gunluk_migrate(db());
 ok('seed idempotent', say("SELECT COUNT(*) FROM worker_types WHERE code='SERITCI'") === 1);
 db()->exec("DELETE FROM worker_types WHERE code='SERITCI'");
 $g = pdks_gunluk_seritci_tip_garanti(db());
-ok('tembel garanti: yoksa oluşturur', $g !== null && $g['code'] === 'SERITCI' && $g['name'] === 'Şeritçi' && (int)$g['sort_order'] === 5, j($g));
+ok('tembel garanti: yoksa oluşturur', $g !== null && $g['code'] === 'SERITCI' && $g['name'] === 'ŞERİTÇİ' && (int)$g['sort_order'] === 5, j($g));
 $g2 = pdks_gunluk_seritci_tip_garanti(db());
 ok('tembel garanti idempotent (aynı id, tek satır)', (int)$g2['id'] === (int)$g['id'] && say("SELECT COUNT(*) FROM worker_types WHERE code='SERITCI'") === 1);
 $seritci = (int)$g['id'];
@@ -135,7 +135,7 @@ ok('kayıt defteri sırası KADIN, ERKEK, RAMPACI, SERITCI, KARISIK', array_keys
 ok('renkler kadin/erkek/rampaci/seritci/karisik', array_column($kayit, 'renk') === ['kadin', 'erkek', 'rampaci', 'seritci', 'karisik']);
 ok('ad → kod: Şeritçi / ŞERİTÇİ / seritci / SERITCI → SERITCI',
     pdks_gunluk_tip_kod_adindan('Şeritçi') === 'SERITCI' && pdks_gunluk_tip_kod_adindan('ŞERİTÇİ') === 'SERITCI' && pdks_gunluk_tip_kod_adindan('seritci') === 'SERITCI' && pdks_gunluk_tip_kod_adindan('SERITCI') === 'SERITCI');
-ok('rapor sistem sütunları = Kadın, Erkek, Rampacı, Şeritçi', array_column(pdks_gunluk_tip_sistem_sutunlari(), 'kisa') === ['Kadın', 'Erkek', 'Rampacı', 'Şeritçi']);
+ok('rapor sistem sütunları = Kadın, Erkek, Rampacı, Şeritçi', array_column(pdks_gunluk_tip_sistem_sutunlari(), 'kisa') === ['KADIN', 'ERKEK', 'RAMPACI', 'ŞERİTÇİ']);
 ok('tüm rapor sütunları (Karışık dahil) 5 adet, sutun anahtarları benzersiz', count(pdks_gunluk_tip_sutunlari()) === 5 && count(array_unique(array_column(pdks_gunluk_tip_sutunlari(), 'sutun'))) === 5);
 
 echo "\n=== 2. Kiosk giriş + tanımlı giriş ===\n";
@@ -145,21 +145,21 @@ for ($i = 1; $i <= 12; $i++) pdks_gunluk_kart_olustur(['card_no' => sprintf('K%0
 $bugun = date('Y-m-d'); $dun = date('Y-m-d', strtotime('-1 day'));
 $sid = (int)pdks_gunluk_oturum_ac_veya_getir($cavus['A'], 1, db())['session']['id'];
 $gir = pdks_gunluk_faz8a_giris_kaydet('300000001', 'usb_decimal', $sid, $seritci, 'auto', 1, db());
-ok('kiosk GİRİŞ Şeritçi başarılı, tip adı Şeritçi', !empty($gir['ok']) && ($gir['card']['worker_type_name'] ?? '') === 'Şeritçi', j($gir));
+ok('kiosk GİRİŞ Şeritçi başarılı, tip adı Şeritçi', !empty($gir['ok']) && ($gir['card']['worker_type_name'] ?? '') === 'ŞERİTÇİ', j($gir));
 pdks_gunluk_faz8a_giris_kaydet('300000002', 'usb_decimal', $sid, $seritci, 'auto', 1, db());
 pdks_gunluk_faz8a_giris_kaydet('300000003', 'usb_decimal', $sid, $kadin, 'auto', 1, db());
 $oz = pdks_gunluk_oturum_ozet($sid, db());
-ok('özet: Şeritçi 2, Kadın 1, toplam 3', ($oz['giris']['Şeritçi'] ?? 0) === 2 && ($oz['giris']['Kadın'] ?? 0) === 1 && $oz['giris_toplam'] === 3, j($oz['giris']));
+ok('özet: Şeritçi 2, Kadın 1, toplam 3', ($oz['giris']['ŞERİTÇİ'] ?? 0) === 2 && ($oz['giris']['KADIN'] ?? 0) === 1 && $oz['giris_toplam'] === 3, j($oz['giris']));
 $rc = pdks_gunluk_ortak_cikis_kaydet('300000001', 'usb_decimal', 1, db());
-ok('ortak çıkış Şeritçi kartı için çalışır, tip Şeritçi', !empty($rc['ok']) && ($rc['card']['worker_type_name'] ?? '') === 'Şeritçi', j($rc));
+ok('ortak çıkış Şeritçi kartı için çalışır, tip Şeritçi', !empty($rc['ok']) && ($rc['card']['worker_type_name'] ?? '') === 'ŞERİTÇİ', j($rc));
 $oz = pdks_gunluk_oturum_ozet($sid, db());
-ok('ÇIKIŞ "kalan" kaynağı: eksik_tip Şeritçi = 1', ($oz['eksik_tip']['Şeritçi'] ?? 0) === 1, j($oz['eksik_tip']));
+ok('ÇIKIŞ "kalan" kaynağı: eksik_tip Şeritçi = 1', ($oz['eksik_tip']['ŞERİTÇİ'] ?? 0) === 1, j($oz['eksik_tip']));
 
 sqlite_kur(pdks_gunluk_kart_tanim_tablolar()['worker_card_assignments']);
 $t = pdks_gunluk_kart_tanim_kaydet(kartId('K010'), $cavus['B'], $seritci, 'Depo A', 1, db());
 ok('karta Şeritçi tanımı yazılır', !empty($t['ok']), j($t));
 $tg = pdks_gunluk_tanimli_giris_kaydet('300000010', 'usb_decimal', 1, db());
-ok('tanımlı giriş Şeritçi olarak girer (source=tanimli)', !empty($tg['ok']) && ($tg['card']['worker_type_name'] ?? '') === 'Şeritçi'
+ok('tanımlı giriş Şeritçi olarak girer (source=tanimli)', !empty($tg['ok']) && ($tg['card']['worker_type_name'] ?? '') === 'ŞERİTÇİ'
     && say("SELECT COUNT(*) FROM daily_worker_work_periods WHERE worker_card_id=" . kartId('K010') . " AND source='tanimli' AND worker_type_id_snapshot=$seritci") === 1, j($tg));
 
 echo "\n=== 3. Kartsız + toplu ekleme (geçmiş gün) + önizleme 'fiyat yok' uyarısı ===\n";
@@ -170,7 +170,7 @@ $tp = pdks_faz8j_toplu_onizle(['foreman_id' => $cavus['B'], 'work_date' => $dun,
     'gruplar' => [['worker_type_id' => $seritci, 'entry_clock' => '08:00', 'exit_date' => $dun, 'exit_clock' => '17:00', 'kart_ids' => [kartId('K006')], 'kartsiz_adet' => 2]]], 1, db());
 ok('toplu önizleme Şeritçi grubunu kabul eder', !empty($tp['ok']), j($tp['hatalar'] ?? $tp));
 $fy = array_values(array_filter($tp['uyarilar'] ?? [], fn($u) => str_contains($u, 'geçerli fiyat YOK')));
-ok('önizleme: fiyat tanımsız Şeritçi için UYARI (engel DEĞİL; ok=true)', count($fy) === 1 && str_contains($fy[0], '«Şeritçi»') && str_contains($fy[0], date('d.m.Y', strtotime($dun))), j($tp['uyarilar'] ?? null));
+ok('önizleme: fiyat tanımsız Şeritçi için UYARI (engel DEĞİL; ok=true)', count($fy) === 1 && str_contains($fy[0], '«ŞERİTÇİ»') && str_contains($fy[0], date('d.m.Y', strtotime($dun))), j($tp['uyarilar'] ?? null));
 db()->prepare("INSERT INTO foreman_worker_rates (foreman_id, worker_type_id, daily_rate, half_day_rate, overtime_mode, overtime_rate, currency, valid_from, valid_to, is_active) VALUES (?,?,?,?,?,?,?,?,NULL,1)")
     ->execute([$cavus['B'], $seritci, '1800.00', '900.00', 'hourly', '100.00', 'TRY', '2020-01-01']);
 $tp2 = pdks_faz8j_toplu_onizle(['foreman_id' => $cavus['B'], 'work_date' => $dun, 'depo' => 'Depo A', 'reason' => 'x',

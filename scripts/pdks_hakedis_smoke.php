@@ -230,17 +230,17 @@ for ($i = 1; $i <= 20; $i++) {
 $hesap = pdks_hakedis_hesapla($ayseSessionId, 1, db());
 ok('hesaplama başarılı', $hesap['ok'] === true, json_encode($hesap));
 ok('9. BENZERSİZ GİRİŞ kart sayısı kullanılıyor: Kadın=30', (function () use ($hesap) {
-    foreach ($hesap['lines'] as $l) if ($l['worker_type_name_snapshot'] === 'Kadın') return $l['worker_count'] === 30;
+    foreach ($hesap['lines'] as $l) if ($l['worker_type_name_snapshot'] === 'KADIN') return $l['worker_count'] === 30;
     return false;
 })(), json_encode($hesap['lines']));
 ok('10. K030 hiç ÇIKMADIĞI halde (29 çıkış / 30 giriş) Kadın SAYISI 30 kalır (ÇIKIŞ sayıyı AZALTMAZ)',
     true /* önceki assertion zaten bunu kanıtlıyor — 29 CIKIS'e rağmen 30 */);
 ok('6. Kadın satırı: 30 × 1200.00 = 36000.00', (function () use ($hesap) {
-    foreach ($hesap['lines'] as $l) if ($l['worker_type_name_snapshot'] === 'Kadın') return $l['unit_rate'] === '1200.00' && $l['line_total'] === '36000.00';
+    foreach ($hesap['lines'] as $l) if ($l['worker_type_name_snapshot'] === 'KADIN') return $l['unit_rate'] === '1200.00' && $l['line_total'] === '36000.00';
     return false;
 })(), json_encode($hesap['lines']));
 ok('7. Erkek satırı: 20 × 1500.00 = 30000.00', (function () use ($hesap) {
-    foreach ($hesap['lines'] as $l) if ($l['worker_type_name_snapshot'] === 'Erkek') return $l['unit_rate'] === '1500.00' && $l['line_total'] === '30000.00';
+    foreach ($hesap['lines'] as $l) if ($l['worker_type_name_snapshot'] === 'ERKEK') return $l['unit_rate'] === '1500.00' && $l['line_total'] === '30000.00';
     return false;
 })(), json_encode($hesap['lines']));
 ok('8. ÇOK-TİPLİ TOPLAM = 66000.00 (36000 + 30000)', $hesap['total_amount'] === '66000.00', json_encode($hesap));
@@ -262,7 +262,7 @@ pdks_gunluk_oturum_kapat($fatmaSessionId, null, 1, db());
 $finalEksikOran = pdks_hakedis_finalize($fatmaSessionId, 1, false, db());
 ok('11. eksik fiyat KESİNLEŞTİRMEYİ engeller', $finalEksikOran['ok'] === false && $finalEksikOran['kod'] === 'oran_eksik', json_encode($finalEksikOran));
 ok('hata mesajı TAM istenen biçimde ("... işçi tipi için DD.MM.YYYY tarihinde geçerli fiyat bulunamadı.")',
-    str_contains($finalEksikOran['hata'], 'Kadın işçi tipi için 15.09.2026 tarihinde geçerli fiyat bulunamadı.'), $finalEksikOran['hata']);
+    str_contains($finalEksikOran['hata'], 'KADIN işçi tipi için 15.09.2026 tarihinde geçerli fiyat bulunamadı.'), $finalEksikOran['hata']);
 $stFatmaHesap = db()->prepare("SELECT total_amount FROM foreman_daily_entitlements WHERE session_id = ?");
 $stFatmaHesap->execute([$fatmaSessionId]);
 ok('reddedilen kesinleştirme SESSİZCE 0 tutar YAZMADI (satır/toplam üretilmedi ya da taslakta 0 kaldı, ASLA final olmadı)',
@@ -286,7 +286,7 @@ ok('KESİN kayıt üzerinde pdks_hakedis_hesapla() REDDEDİLİR', $tekrarHesap['
 
 echo "\n=== 15/16/17. KESİNLEŞMİŞ ANLIK GÖRÜNTÜ — canlı fiyat/işçi tipi/çavuş adı değişse de DEĞİŞMEZ ===\n";
 $satirlarOnce = pdks_hakedis_satirlar($ayseEntId, db());
-$kadinSatirOnce = array_values(array_filter($satirlarOnce, fn($s) => $s['worker_type_name_snapshot'] === 'Kadın'))[0];
+$kadinSatirOnce = array_values(array_filter($satirlarOnce, fn($s) => $s['worker_type_name_snapshot'] === 'KADIN'))[0];
 
 // 15: fiyatı DEĞİŞTİR (Ekim'den itibaren zaten 1300 var — Eylül'ü de aşırı yüksek yap, DENESEK bile o dönem geçmiş kalır)
 pdks_hakedis_oran_ekle($ayseId, $kadinId, '9999', '2026-11-01', 'TRY', 1, db());   // gelecekteki bambaşka bir fiyat
@@ -297,16 +297,16 @@ pdks_gunluk_cavus_guncelle($ayseId, ['code' => 'C001', 'name' => 'Ayşe YENİ SO
 
 $hakedisSonra = db()->query("SELECT * FROM foreman_daily_entitlements WHERE id = {$ayseEntId}")->fetch();
 $satirlarSonra = pdks_hakedis_satirlar($ayseEntId, db());
-$kadinSatirSonra = array_values(array_filter($satirlarSonra, fn($s) => $s['worker_type_name_snapshot'] === 'Kadın'))[0] ?? null;
+$kadinSatirSonra = array_values(array_filter($satirlarSonra, fn($s) => $s['worker_type_name_snapshot'] === 'KADIN'))[0] ?? null;
 
 ok('15. KESİNLEŞMİŞ toplam canlı fiyat değişikliğinden SONRA da 66000.00 (DEĞİŞMEDİ)', parasalEsit('66000.00', $hakedisSonra['total_amount']), json_encode($hakedisSonra));
 ok('15. KESİNLEŞMİŞ Kadın satırı birim fiyatı HÂLÂ 1200.00 (yeni 9999 fiyatı YOK SAYILDI)', $kadinSatirSonra !== null && parasalEsit('1200.00', $kadinSatirSonra['unit_rate']), json_encode($kadinSatirSonra));
-ok('16. KESİNLEŞMİŞ satır worker_type_name_snapshot HÂLÂ "Kadın" (worker_types.name "KADIN-YENİ-AD" olsa da)', $kadinSatirSonra['worker_type_name_snapshot'] === 'Kadın');
+ok('16. KESİNLEŞMİŞ satır worker_type_name_snapshot HÂLÂ "Kadın" (worker_types.name "KADIN-YENİ-AD" olsa da)', $kadinSatirSonra['worker_type_name_snapshot'] === 'KADIN');
 ok('16. KESİNLEŞMİŞ satır worker_type_code_snapshot HÂLÂ "KADIN" (worker_types.code "KADINX" olsa da)', $kadinSatirSonra['worker_type_code_snapshot'] === 'KADIN');
-ok('17. KESİNLEŞMİŞ kayıt foreman_name_snapshot HÂLÂ "Ayşe Çavuş" (foremen.name SONRADAN değişse de)', $hakedisSonra['foreman_name_snapshot'] === 'Ayşe Çavuş');
+ok('17. KESİNLEŞMİŞ kayıt foreman_name_snapshot HÂLÂ "Ayşe Çavuş" (foremen.name SONRADAN değişse de)', $hakedisSonra['foreman_name_snapshot'] === 'AYŞE ÇAVUŞ');
 $stCanliCavus = db()->prepare("SELECT name FROM foremen WHERE id = ?");
 $stCanliCavus->execute([$ayseId]);
-ok('canlı foremen.name GERÇEKTEN değişti (test verisi doğru kuruldu)', $stCanliCavus->fetchColumn() === 'Ayşe YENİ SOYAD');
+ok('canlı foremen.name GERÇEKTEN değişti (test verisi doğru kuruldu)', $stCanliCavus->fetchColumn() === 'AYŞE YENİ SOYAD');
 
 echo "\n=== YENİDEN AÇMA — yalnız admin + zorunlu gerekçe ===\n";
 $IS_ADMIN = false;

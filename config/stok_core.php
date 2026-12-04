@@ -16,6 +16,7 @@
 // Depo filtresi yalnız depo_sql_in (stok_depo_filtre) üzerinden; PDO'da yalnız pozisyonel `?`.
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -172,10 +173,10 @@ function stok_hazir(PDO $pdo): bool
 function stok_tanim_tohumu(): array
 {
     return [
-        ['grup', 'Genel', null],
-        ['giris_neden', 'Alış', 'alis'], ['giris_neden', 'Açılış/Devir', 'acilis'], ['giris_neden', 'Sayım Fazlası', 'sayim_fazla'], ['giris_neden', 'Diğer Giriş', 'diger'],
-        ['cikis_neden', 'Satış/Sevk', 'satis'], ['cikis_neden', 'Sarf', 'sarf'], ['cikis_neden', 'Fire', 'fire'], ['cikis_neden', 'Sayım Eksiği', 'sayim_eksik'],
-        ['cikis_neden', 'Numune', 'numune'], ['cikis_neden', 'Diğer Çıkış', 'diger'],
+        ['grup', 'GENEL', null],
+        ['giris_neden', 'ALIŞ', 'alis'], ['giris_neden', 'AÇILIŞ/DEVİR', 'acilis'], ['giris_neden', 'SAYIM FAZLASI', 'sayim_fazla'], ['giris_neden', 'DİĞER GİRİŞ', 'diger'],
+        ['cikis_neden', 'SATIŞ/SEVK', 'satis'], ['cikis_neden', 'SARF', 'sarf'], ['cikis_neden', 'FİRE', 'fire'], ['cikis_neden', 'SAYIM EKSİĞİ', 'sayim_eksik'],
+        ['cikis_neden', 'NUMUNE', 'numune'], ['cikis_neden', 'DİĞER ÇIKIŞ', 'diger'],
     ];
 }
 
@@ -455,7 +456,7 @@ function stok_kod_normalize(string $k): string { return mb_strtoupper(trim(strtr
 function stok_kart_dogrula(PDO $pdo, array $g, ?int $id, array $o = []): array
 {
     $h = []; $v = [];
-    $ad = trim((string)($g['ad'] ?? ''));
+    $ad = tr_buyuk((string)($g['ad'] ?? ''));
     if (mb_strlen($ad) < 2) $h['ad'] = 'Ad en az 2 karakter olmalı.';
     elseif (mb_strlen($ad) > 200) $h['ad'] = 'Ad en çok 200 karakter.';
     else $v['ad'] = $ad;
@@ -505,7 +506,7 @@ function stok_kart_dogrula(PDO $pdo, array $g, ?int $id, array $o = []): array
     if (!preg_match('/^\d{1,2}$/', trim((string)$kdv)) || !in_array((int)$kdv, stok_kdv_oranlari(), true)) $h['kdv_orani'] = 'KDV oranı 0, 1, 10 ya da 20 olmalı.';
     else $v['kdv_orani'] = (int)$kdv;
 
-    $bk = preg_replace('/\s+/', '', (string)($g['barkod'] ?? '')) ?? '';
+    $bk = tr_buyuk_ascii(preg_replace('/\s+/', '', (string)($g['barkod'] ?? '')) ?? '');
     if ($bk === '') $v['barkod'] = null;
     elseif (!preg_match('/^[0-9A-Za-z._-]{1,60}$/', $bk)) $h['barkod'] = 'Barkod 1-60 karakter; harf, rakam, . _ -';
     else $v['barkod'] = $bk;
@@ -518,7 +519,7 @@ function stok_kart_dogrula(PDO $pdo, array $g, ?int $id, array $o = []): array
         else $v['kritik_seviye'] = stok_milli_db($km);
     }
 
-    $not = trim((string)($g['notlar'] ?? ''));
+    $not = tr_buyuk((string)($g['notlar'] ?? ''), true);
     if (mb_strlen($not) > 5000) $h['notlar'] = 'En çok 5000 karakter.'; else $v['notlar'] = $not === '' ? null : $not;
 
     if (array_key_exists('aktif', $g)) $v['aktif'] = !empty($g['aktif']) && (string)$g['aktif'] !== '0' ? 1 : 0;
@@ -618,7 +619,7 @@ function stok_kart_ihracat_dogrula(PDO $pdo, array $g, ?int $id, array $o, array
     if ($sonTip === 'diger') {
         $v['ingilizce_ad'] = null;
     } elseif ($yeni || array_key_exists('ingilizce_ad', $g)) {
-        $ing = $metin($g['ingilizce_ad'] ?? '');
+        $ing = tr_buyuk_ascii($metin($g['ingilizce_ad'] ?? ''));
         if ($ing === '') $v['ingilizce_ad'] = null;
         elseif (mb_strlen($ing) > 200) $h['ingilizce_ad'] = 'İngilizce ad en çok 200 karakter.';
         else $v['ingilizce_ad'] = $ing;
@@ -868,14 +869,10 @@ function stok_kart_listesi(PDO $pdo, array $f = []): array
     $w = ['1=1']; $p = [];
     $q = trim((string)($f['ara'] ?? $f['q'] ?? ''));
     if ($q !== '') {
-        $l = '%' . $q . '%';
-        if (stok_ihracat_hazir($pdo)) {
-            $w[] = '(k.kod LIKE ? OR k.ad LIKE ? OR k.ingilizce_ad LIKE ? OR k.barkod LIKE ?)';
-            array_push($p, $l, $l, $l, $l);
-        } else {
-            $w[] = '(k.kod LIKE ? OR k.ad LIKE ? OR k.barkod LIKE ?)';
-            array_push($p, $l, $l, $l);
-        }
+        $kols = stok_ihracat_hazir($pdo)
+            ? ['k.kod', 'k.ad', 'k.ingilizce_ad', 'k.barkod']
+            : ['k.kod', 'k.ad', 'k.barkod'];
+        $w[] = tr_arama_like($kols, $q, $p);
     }
     if (!empty($f['grup_id'])) { $w[] = 'k.grup_id = ?'; $p[] = (int)$f['grup_id']; }
     if (!empty($f['tip'])) { $w[] = 'k.tip = ?'; $p[] = (string)$f['tip']; }
@@ -1033,7 +1030,7 @@ function stok_tanim_kaydet(PDO $pdo, string $tur, string $ad, int $sira, int $ui
 {
     if (!isset(stok_tanim_turleri()[$tur])) return stok_hata('Geçersiz tanım türü.');
     if ($tur === 'ambalaj_tip' && !stok_ek_hazir($pdo)) return stok_hata(STOK_EK_SEMA_MESAJ);
-    $ad = trim($ad);
+    $ad = tr_buyuk($ad);
     if ($ad === '' || mb_strlen($ad) > 100) return stok_hata('Ad 1-100 karakter olmalı.', ['alanlar' => ['ad' => 'Ad 1-100 karakter olmalı.']]);
     if ($sira < 0 || $sira > 99999) return stok_hata('Sıra 0-99999 olmalı.', ['alanlar' => ['sira' => 'Sıra 0-99999 olmalı.']]);
     $st = $pdo->prepare('SELECT id, ad, kod, sira, tur FROM stok_tanimlar WHERE tur = ?');
@@ -1379,9 +1376,9 @@ function stok_fis_dogrula(PDO $pdo, array $g): array
         }
     }
 
-    $ev = trim((string)($g['evrak_no'] ?? ''));
+    $ev = tr_buyuk((string)($g['evrak_no'] ?? ''));
     if (mb_strlen($ev) > 60) $h['evrak_no'] = 'Evrak no en çok 60 karakter.'; else $v['evrak_no'] = $ev === '' ? null : $ev;
-    $ac = trim((string)($g['aciklama'] ?? ''));
+    $ac = tr_buyuk((string)($g['aciklama'] ?? ''), true);
     if (mb_strlen($ac) > 500) $h['aciklama'] = 'Açıklama en çok 500 karakter.'; else $v['aciklama'] = $ac === '' ? null : $ac;
     $ik = trim((string)($g['istek_anahtari'] ?? ''));
     if ($ik !== '' && !preg_match('/^[A-Za-z0-9_-]{1,40}$/', $ik)) $h['istek_anahtari'] = 'Geçersiz istek anahtarı.';
@@ -1448,9 +1445,9 @@ function stok_fis_dogrula(PDO $pdo, array $g): array
                 $kdvT = $kdv !== null ? (int)round($tut * $kdv / 100) : null;
             }
         }
-        $lot = (string)$r['lot'];
+        $lot = tr_buyuk((string)$r['lot']);
         if (mb_strlen($lot) > 60) $e['lot'] = 'Lot en çok 60 karakter.';
-        $sa = (string)$r['satir_aciklama'];
+        $sa = tr_buyuk((string)$r['satir_aciklama']);
         if (mb_strlen($sa) > 200) $e['aciklama'] = 'Satır açıklaması en çok 200 karakter.';
         if ($e) { $sh[$i] = $e; continue; }
         $satirlar[] = ['sira' => $sira + 1, 'i' => $i, 'kart_id' => (int)$k['id'], 'kod' => (string)$k['kod'], 'ad' => (string)$k['ad'], 'birim' => (string)$k['ana_birim'], 'yon' => $yon, 'milli' => $milli,
@@ -1638,7 +1635,7 @@ function stok_fis_gorunur(array $f): bool
  */
 function stok_fis_iptal(PDO $pdo, int $id, string $neden, int $uid, ?string $kaynakModul = null): array
 {
-    $neden = trim($neden);
+    $neden = tr_buyuk($neden);
     if (mb_strlen($neden) < 3) return stok_hata('İptal nedeni en az 3 karakter olmalı.', ['alanlar' => ['neden' => 'Neden zorunlu (en az 3 karakter).']]);
     if (mb_strlen($neden) > 500) return stok_hata('İptal nedeni en çok 500 karakter.', ['alanlar' => ['neden' => 'Çok uzun.']]);
     $f = stok_fis_ham($pdo, $id);
@@ -1763,9 +1760,9 @@ function stok_fis_listesi(PDO $pdo, string $tur, array $f = [], int $limit = 100
     if (!empty($f['neden_id'])) { $w[] = 'f.neden_id = ?'; $p[] = (int)$f['neden_id']; }
     $q = trim((string)($f['ara'] ?? ''));
     if ($q !== '') {
-        $l = '%' . $q . '%';
-        $or = ['f.fis_no LIKE ?', 'f.evrak_no LIKE ?', 'f.aciklama LIKE ?', 'EXISTS (SELECT 1 FROM stok_fis_satirlar s JOIN stok_kartlar k ON k.id = s.kart_id WHERE s.fis_id = f.id AND (k.ad LIKE ? OR k.kod LIKE ?))'];
-        array_push($p, $l, $l, $l, $l, $l);
+        $or = [tr_arama_like(['f.fis_no', 'f.evrak_no', 'f.aciklama'], $q, $p)];
+        $satLike = tr_arama_like(['k.ad', 'k.kod'], $q, $p);
+        $or[] = "EXISTS (SELECT 1 FROM stok_fis_satirlar s JOIN stok_kartlar k ON k.id = s.kart_id WHERE s.fis_id = f.id AND $satLike)";
         if (cari_hazir($pdo)) {
             $ids = array_slice(array_map(static fn(array $k): int => (int)$k['id'], cari_kart_listesi($pdo, ['q' => $q])['satirlar']), 0, 500);
             if ($ids) { $or[] = 'f.cari_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'; array_push($p, ...$ids); }

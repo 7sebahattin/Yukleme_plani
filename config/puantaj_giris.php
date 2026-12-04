@@ -18,6 +18,7 @@
 // pc_* (ay/gün yardımcıları) ve pi_* (tarih doğrulama) çağrı anında config/puantaj_cizelgesi.php'den gelir.
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 require_once __DIR__ . '/puantaj_giris_kimlik.php';   // v620 kimlik alanları + Kişiler listesi dışa aktarımı
 
 const PG_AD_MAX = 120;
@@ -51,10 +52,10 @@ function pg_metin_temizle($s): string
     return trim(preg_replace('/\s+/u', ' ', $s) ?? '');
 }
 
-/** Ad: 1–120 karakter. Geçersizse (boş / fazla uzun) null. */
+/** Ad: 1–120 karakter (Türkçe BÜYÜK HARF). Geçersizse (boş / fazla uzun) null. */
 function pg_ad_dogrula($s): ?string
 {
-    $a = pg_metin_temizle($s);
+    $a = tr_buyuk(pg_metin_temizle($s));
     if ($a === '' || mb_strlen($a, 'UTF-8') > PG_AD_MAX) return null;
     return $a;
 }
@@ -89,10 +90,10 @@ function pg_iban_goster(?string $i): string
     return $i === '' ? '' : trim(chunk_split($i, 4, ' '));
 }
 
-/** Görev (ünvan/not): en çok 80 karakter; boş '' döner. Fazla uzunsa null. */
+/** Görev (ünvan/not): en çok 80 karakter (Türkçe BÜYÜK HARF); boş '' döner. Fazla uzunsa null. */
 function pg_gorev_dogrula($s): ?string
 {
-    $g = pg_metin_temizle($s);
+    $g = tr_buyuk(pg_metin_temizle($s));
     if (mb_strlen($g, 'UTF-8') > PG_GOREV_MAX) return null;
     return $g;
 }

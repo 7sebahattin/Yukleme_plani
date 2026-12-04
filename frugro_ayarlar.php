@@ -139,7 +139,7 @@ render_flash();
           <?php endforeach; ?>
         </fieldset>
         <label>Frugro sipariş mailleri gönderenleri
-          <textarea name="gonderen" rows="4" maxlength="1500" autocomplete="off" spellcheck="false"><?= h(implode("\n", $ayar['gonderen'])) ?></textarea>
+          <textarea name="gonderen" data-buyuk-harf="hayir" rows="4" maxlength="1500" autocomplete="off" spellcheck="false"><?= h(implode("\n", $ayar['gonderen'])) ?></textarea>
         </label>
         <p class="sip-soluk">Satır başına bir adres; en çok <?= (int)FRGM_GONDEREN_MAX ?>. Boş bırakılırsa düğme pasif kalır.</p>
         <div class="sip-yukle-alt"><button type="submit" class="btn btn-primary">Kaydet</button></div>
@@ -154,7 +154,7 @@ render_flash();
     <?php if (!$kvHazir): ?>
       <p class="sip-bilgi" role="note">Ayar tablosu (hks_kv) yok; Hal Kayıt modülü kurulunca bu ayar kaydedilebilir.</p>
     <?php else: ?>
-    <form method="post" action="frugro_ayarlar.php" class="sip-form" data-sip-tek>
+    <form method="post" action="frugro_ayarlar.php" class="sip-form" data-sip-tek data-buyuk-harf="hayir">
       <?= sipui_csrf() ?><input type="hidden" name="islem" value="pkl_mail">
       <label>Kime
         <textarea name="kime" rows="3" maxlength="2600" autocomplete="off" spellcheck="false"><?= h(implode("\n", $pklAyar['kime'])) ?></textarea></label>

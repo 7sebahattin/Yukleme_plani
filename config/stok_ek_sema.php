@@ -34,7 +34,7 @@ function stok_ek_indeksleri(): array
 /** Ambalaj tipi SİSTEM tohumu (kod dolu = silinemez, adı kilitli; pasifleştirilebilir). @return list<array{0:string,1:string}> [ad, kod] */
 function stok_ambalaj_tohumu(): array
 {
-    return [['Kasa', 'kasa'], ['Palet', 'palet']];
+    return [['KASA', 'kasa'], ['PALET', 'palet']];
 }
 
 function stok_ek_kolon_var(PDO $pdo, string $kolon): bool

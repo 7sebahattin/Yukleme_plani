@@ -16,6 +16,7 @@
 // Başka modüller kasaya YALNIZ kasa_hareket_ekle(..., $kaynak) / kasa_kaynakli_iptal ile bağlanır; bu dosya onları BİLMEZ (bağımlılık tek yönlü).
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -120,8 +121,8 @@ function kasa_hazir(PDO $pdo): bool
 function kasa_tanim_tohumu(): array
 {
     $o = [];
-    foreach (['Diğer Gelir', 'Faiz Geliri'] as $ad) $o[] = ['tur' => 'gelir', 'ad' => $ad];
-    foreach (['Genel Gider', 'Yakıt', 'Yemek', 'Nakliye', 'Kırtasiye', 'Banka Masrafı'] as $ad) $o[] = ['tur' => 'gider', 'ad' => $ad];
+    foreach (['DİĞER GELİR', 'FAİZ GELİRİ'] as $ad) $o[] = ['tur' => 'gelir', 'ad' => $ad];
+    foreach (['GENEL GİDER', 'YAKIT', 'YEMEK', 'NAKLİYE', 'KIRTASİYE', 'BANKA MASRAFI'] as $ad) $o[] = ['tur' => 'gider', 'ad' => $ad];
     return $o;
 }
 
@@ -374,7 +375,7 @@ function kasa_kod_oner(PDO $pdo): string
 function kasa_kart_dogrula(PDO $pdo, array $g, ?int $id, ?array $eski = null): array
 {
     $h = []; $v = [];
-    $ad = trim((string)($g['ad'] ?? ''));
+    $ad = tr_buyuk((string)($g['ad'] ?? ''));
     if (mb_strlen($ad) < 2) $h['ad'] = 'Ad en az 2 karakter olmalı.';
     elseif (mb_strlen($ad) > 150) $h['ad'] = 'Ad en çok 150 karakter.';
     else $v['ad'] = $ad;
@@ -412,7 +413,7 @@ function kasa_kart_dogrula(PDO $pdo, array $g, ?int $id, ?array $eski = null): a
     }
 
     $metin = static function (string $alan, int $max) use (&$h, &$v, $g, $tip): void {
-        $s = trim((string)($g[$alan] ?? ''));
+        $s = tr_buyuk((string)($g[$alan] ?? ''), $alan === 'aciklama');
         if ($s === '' || ($tip !== 'banka' && $alan !== 'aciklama')) { $v[$alan] = null; return; }   // banka alanları yalnız banka tipinde tutulur
         if (mb_strlen($s) > $max) { $h[$alan] = "En çok $max karakter."; return; }
         $v[$alan] = $s;
@@ -540,9 +541,7 @@ function kasa_kart_listesi(PDO $pdo, array $f = []): array
     $w[] = $dw; array_push($p, ...$dp);
     $q = trim((string)($f['ara'] ?? ''));
     if ($q !== '') {
-        $w[] = '(k.kod LIKE ? OR k.ad LIKE ? OR k.banka_adi LIKE ? OR k.iban LIKE ?)';
-        $l = '%' . $q . '%';
-        array_push($p, $l, $l, $l, $l);
+        $w[] = tr_arama_like(['k.kod', 'k.ad', 'k.banka_adi', 'k.iban'], $q, $p);
     }
     if (!empty($f['tip'])) { $w[] = 'k.tip = ?'; $p[] = (string)$f['tip']; }
     if (!empty($f['pb'])) { $w[] = 'k.para_birimi = ?'; $p[] = (string)$f['pb']; }
@@ -714,10 +713,10 @@ function kasa_hareket_ortak(array $g, string $pb, bool $aciklamaZorunlu): array
     if ($kur === false) $h['kur'] = $pb === 'TRY' ? 'TL için kur girilmez.' : 'Geçerli bir kur girin (en çok 6 ondalık).';
     $tarih = kasa_tarih_coz($g['tarih'] ?? '');
     if ($tarih === null) $h['tarih'] = 'Geçerli bir tarih girin.';
-    $ac = trim((string)($g['aciklama'] ?? ''));
+    $ac = tr_buyuk((string)($g['aciklama'] ?? ''), true);
     if ($aciklamaZorunlu && mb_strlen($ac) < 3) $h['aciklama'] = 'Açıklama en az 3 karakter olmalı.';
     elseif (mb_strlen($ac) > 500) $h['aciklama'] = 'Açıklama en çok 500 karakter.';
-    $evrak = trim((string)($g['evrak_no'] ?? ''));
+    $evrak = tr_buyuk((string)($g['evrak_no'] ?? ''));
     if (mb_strlen($evrak) > 60) $h['evrak_no'] = 'Evrak no en çok 60 karakter.';
     $ik = trim((string)($g['istek_anahtari'] ?? ''));
     if ($ik !== '' && !preg_match('/^[A-Za-z0-9_-]{1,40}$/', $ik)) $h['istek_anahtari'] = 'Geçersiz istek anahtarı.';
@@ -929,7 +928,7 @@ function kasa_eksi_uyarisi(PDO $pdo, array $kasaIdler): ?string
  */
 function kasa_hareket_iptal(PDO $pdo, int $id, string $neden, int $uid): array
 {
-    $neden = trim($neden);
+    $neden = tr_buyuk($neden);
     if (mb_strlen($neden) < 3) return kasa_hata('İptal nedeni en az 3 karakter olmalı.', ['alanlar' => ['neden' => 'Neden zorunlu (en az 3 karakter).']]);
     if (mb_strlen($neden) > 500) return kasa_hata('İptal nedeni en çok 500 karakter.', ['alanlar' => ['neden' => 'Çok uzun.']]);
     $r = kasa_hareket_oku($pdo, $id);
@@ -976,7 +975,7 @@ function kasa_hareket_iptal(PDO $pdo, int $id, string $neden, int $uid): array
  */
 function kasa_kaynakli_iptal(PDO $pdo, string $modul, int $kaynakId, string $neden, int $uid): array
 {
-    $neden = trim($neden);
+    $neden = tr_buyuk($neden);
     if (!preg_match('/^[a-z_]{2,30}$/', $modul) || $kaynakId <= 0) return kasa_hata('Geçersiz kaynak bağı.') + ['iptal_idler' => []];
     if (mb_strlen($neden) < 3) return kasa_hata('İptal nedeni en az 3 karakter olmalı.', ['alanlar' => ['neden' => 'Neden zorunlu (en az 3 karakter).']]) + ['iptal_idler' => []];
     if (mb_strlen($neden) > 500) return kasa_hata('İptal nedeni en çok 500 karakter.', ['alanlar' => ['neden' => 'Çok uzun.']]) + ['iptal_idler' => []];
@@ -1042,9 +1041,7 @@ function kasa_hareket_where(PDO $pdo, array $f, string $durum): array
     if ($durum === 'gecerli' || $durum === 'iptal') { $w[] = 'h.durum = ?'; $p[] = $durum; }
     $q = trim((string)($f['ara'] ?? ''));
     if ($q !== '') {
-        $l = '%' . $q . '%';
-        $kosul = 'h.belge_no LIKE ? OR h.evrak_no LIKE ? OR h.aciklama LIKE ? OR h.kalem_ad LIKE ? OR k.ad LIKE ?';
-        array_push($p, $l, $l, $l, $l, $l);
+        $kosul = tr_arama_like(['h.belge_no', 'h.evrak_no', 'h.aciklama', 'h.kalem_ad', 'k.ad'], $q, $p);
         $cids = array_map(static fn(array $c): int => (int)$c['id'], array_slice(cari_kart_listesi($pdo, ['q' => $q])['satirlar'], 0, 200));   // cari unvanı: cari_core fonksiyonuyla çözülür
         if ($cids) { $kosul .= ' OR h.cari_id IN (' . implode(',', array_fill(0, count($cids), '?')) . ')'; array_push($p, ...$cids); }
         $w[] = '(' . $kosul . ')';
@@ -1175,7 +1172,7 @@ function kasa_tanim_kaydet(PDO $pdo, string $tur, string $ad, int $sira, int $ui
         $tur = (string)$eski['tur'];
     }
     if (!isset(kasa_tanim_turleri()[$tur])) return kasa_hata('Geçersiz tanım türü.');
-    $ad = trim($ad);
+    $ad = tr_buyuk($ad);
     if ($ad === '' || mb_strlen($ad) > 100) return kasa_hata('Ad 1-100 karakter olmalı.', ['alanlar' => ['ad' => 'Ad 1-100 karakter olmalı.']]);
     $st = $pdo->prepare('SELECT id, ad FROM kasa_tanimlar WHERE tur = ?');
     $st->execute([$tur]);

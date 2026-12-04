@@ -181,7 +181,7 @@ $k = giris_post(['action' => 'kisi_ekle', 'ad' => 'Örnek Kişi Y', 'iban' => ''
 ok("kisi_ekle + boş IBAN → ok, iban NULL; audit'te iban_var yok", ($k['json']['ok'] ?? false) === true && array_key_exists((string)$k['json']['kisi_id'], $k['iban']) && $k['iban'][(string)$k['json']['kisi_id']] === null && !str_contains($k['audit'], 'iban'));
 $k = giris_post(['action' => 'kisi_duzenle', 'kisi_id' => '2', 'ad' => 'Örnek Kişi B', 'gorev' => '', 'iban' => $IBAN2]);
 ok('kisi_duzenle: IBAN eklenir; audit iban_degisti + iban_var 0→1, değer YOK', ($k['json']['ok'] ?? false) === true && $k['json']['islem'] === 'update' && $k['iban']['2'] === $IBAN2 && str_contains($k['audit'], '"iban_var":0') && str_contains($k['audit'], '"iban_degisti":true') && !str_contains($k['audit'], substr($IBAN2, 4, 10)), $k['out'] . $k['audit']);
-$k = giris_post(['action' => 'kisi_duzenle', 'kisi_id' => '1', 'ad' => 'Örnek Kişi A', 'gorev' => 'Paketçi', 'iban' => pg_iban_goster($IBAN1)]);
+$k = giris_post(['action' => 'kisi_duzenle', 'kisi_id' => '1', 'ad' => 'Örnek Kişi A', 'gorev' => 'Paketçi', 'iban' => pg_iban_goster($IBAN1)], ['giris_kisiler' => [[1, 'ÖRNEK KİŞİ A', 'PAKETÇİ', 'Depo A', 1, 0, 11, $IBAN1]]]);
 ok('kisi_duzenle: aynı IBAN (boşluklu yazım) → "degismedi", audit yok', ($k['json']['islem'] ?? '') === 'degismedi' && $k['audit'] === '' && $k['iban']['1'] === $IBAN1);
 $k = giris_post(['action' => 'kisi_duzenle', 'kisi_id' => '1', 'ad' => 'Örnek Kişi A', 'gorev' => 'Paketçi', 'iban' => '']);
 ok("kisi_duzenle: iban '' → IBAN silinir (NULL); audit iban_var 1→0", ($k['json']['ok'] ?? false) === true && $k['iban']['1'] === null && str_contains($k['audit'], '"iban_var":1') && str_contains($k['audit'], '"iban_var":0'));
@@ -263,7 +263,7 @@ $mem = new PDO('sqlite::memory:'); $mem->setAttribute(PDO::ATTR_ERRMODE, PDO::ER
 $mem->exec('CREATE TABLE puantaj_giris_kisiler (id INTEGER PRIMARY KEY AUTOINCREMENT, ad TEXT NOT NULL, gorev TEXT NULL, iban TEXT NULL, cavus_id INT NULL, depo TEXT NOT NULL DEFAULT \'\', aktif INT NOT NULL DEFAULT 1, sira INT NOT NULL DEFAULT 0, created_by INT NULL, created_at TEXT, updated_at TEXT)');
 $mem->exec('CREATE TABLE puantaj_giris_gunler (id INTEGER PRIMARY KEY, kisi_id INT, tarih TEXT, kod TEXT)');
 $e = pge_kisileri_ekle($mem, $c['satirlar'], 'Depo A', 1);
-ok('pge_kisileri_ekle: 3 kişi eklenir, IBAN yalnız geçerli satırda (iban sayacı 1)', $e === ['ok' => true, 'hata' => null, 'eklenen' => 3, 'guncellenen' => 0, 'iban' => 1, 'kimlik' => 0] && $mem->query('SELECT ad, iban FROM puantaj_giris_kisiler ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR) === ['Örnek Kişi K' => $IBAN1, 'Örnek Kişi L' => null, 'Örnek Kişi M' => null], json_encode($e));
+ok('pge_kisileri_ekle: 3 kişi eklenir, IBAN yalnız geçerli satırda (iban sayacı 1)', $e === ['ok' => true, 'hata' => null, 'eklenen' => 3, 'guncellenen' => 0, 'iban' => 1, 'kimlik' => 0] && $mem->query('SELECT ad, iban FROM puantaj_giris_kisiler ORDER BY id')->fetchAll(PDO::FETCH_KEY_PAIR) === ['ÖRNEK KİŞİ K' => $IBAN1, 'ÖRNEK KİŞİ L' => null, 'ÖRNEK KİŞİ M' => null], json_encode($e));
 require_once $ROOT . '/config/xlsx_export.php';
 $ss = pge_sablon_uret(true, true);
 $ws = $ss->getSheetByName('Kişiler');

@@ -139,11 +139,11 @@ async function gorunurSecKutulari(page) {
             adHref: e.querySelector('.kh-cavus-ad').getAttribute('href') })));
         const sA = satirlar.find(x => x.id === A), sB = satirlar.find(x => x.id === B), sP = satirlar.find(x => x.id === P);
         ok('özet: 3 çavuş satırı (A · B · Pasif)', satirlar.length === 3 && sA && sB && sP, JSON.stringify(satirlar));
-        ok('özet A: toplam 6 · Kadın 4 + Erkek 2 · depo yazılı', sA && sA.toplam === 6 && sA.cipler.length === 2
-            && sA.cipler.some(c => c.t === 'Kadın' && c.n === 4) && sA.cipler.some(c => c.t === 'Erkek' && c.n === 2) && /Depo A/.test(sA.depo), JSON.stringify(sA));
+        ok('özet A: toplam 6 · KADIN 4 + ERKEK 2 · depo yazılı', sA && sA.toplam === 6 && sA.cipler.length === 2
+            && sA.cipler.some(c => c.t === 'KADIN' && c.n === 4) && sA.cipler.some(c => c.t === 'ERKEK' && c.n === 2) && /Depo A/.test(sA.depo), JSON.stringify(sA));
         ok('özet: pasif çavuşa uyarı rozeti, diğerlerine YOK', sP.pasif && !sA.pasif && !sB.pasif);
         ok('özet bağlantıları: çavuş → tanim=tanimli&cavus=ID · çip → …&ttip=TIPID',
-            sA.adHref === `isci_kartlari.php?tanim=tanimli&cavus=${A}` && sA.cipler.find(c => c.t === 'Kadın').href === `isci_kartlari.php?tanim=tanimli&cavus=${A}&ttip=${KADIN}`,
+            sA.adHref === `isci_kartlari.php?tanim=tanimli&cavus=${A}` && sA.cipler.find(c => c.t === 'KADIN').href === `isci_kartlari.php?tanim=tanimli&cavus=${A}&ttip=${KADIN}`,
             JSON.stringify([sA.adHref, sA.cipler]));
 
         // Liste
@@ -172,17 +172,17 @@ async function gorunurSecKutulari(page) {
         if (SHOT) await page.screenshot({ path: path.join(SHOT, `kart_havuzu_${ekran.k}_acik.png`), fullPage: true });
 
         // ── B. Özetten süzme ──
-        await page.click(`#khOzet .kh-cavus[data-cavus="${A}"] .kh-cip >> text=Kadın`);
+        await page.click(`#khOzet .kh-cavus[data-cavus="${A}"] .kh-cip >> text=KADIN`);
         await page.waitForLoadState();
         const u1 = new URL(page.url());
         ok('Kadın çipine tık → ?tanim=tanimli&cavus=A&ttip=KADIN', u1.searchParams.get('tanim') === 'tanimli' && u1.searchParams.get('cavus') === A && u1.searchParams.get('ttip') === KADIN, page.url());
         const f1 = await page.evaluate(() => ({ t: khFTanim.value, c: khFCavus.value, p: khFTtip.value, not: (document.getElementById('khFiltreNot') || {}).textContent || '' }));
-        ok('süzgeç çubuğu güncel: Tanım=tanımlı · Çavuş=A · Tip=Kadın + açıklama satırı', f1.t === 'tanimli' && f1.c === A && f1.p === KADIN && /Çavuş A/.test(f1.not) && /Kadın/.test(f1.not), JSON.stringify(f1));
+        ok('süzgeç çubuğu güncel: Tanım=tanımlı · Çavuş=A · Tip=KADIN + açıklama satırı', f1.t === 'tanimli' && f1.c === A && f1.p === KADIN && /ÇAVUŞ A/.test(f1.not) && /KADIN/.test(f1.not), JSON.stringify(f1));
         const k1 = (await kartNolari(page)).sort();
         ok('liste yalnız A / Kadın kartları (T01 T02 T03 T08)', JSON.stringify(k1) === JSON.stringify(['T01', 'T02', 'T03', 'T08']), JSON.stringify(k1));
         ok('süzgeçli sayfada seçim çubuğu YOK (hepsi tanımlı)', (await page.locator('#khCubuk').count()) === 0);
         ok('sayaçlar süzgeçten bağımsız (tüm havuz)', (await sayi(page, '#khSayacTanimli')) === BEK.tanimli);
-        ok('aktif çip işaretli', await page.$eval(`#khOzet .kh-cavus[data-cavus="${A}"] .kh-cip.kh-aktif`, e => /Kadın/.test(e.textContent)));
+        ok('aktif çip işaretli', await page.$eval(`#khOzet .kh-cavus[data-cavus="${A}"] .kh-cip.kh-aktif`, e => /KADIN/.test(e.textContent)));
         if (SHOT && ekran.k === 'masaustu') await page.screenshot({ path: path.join(SHOT, 'kart_havuzu_masaustu_cip_filtreli.png'), fullPage: true });
 
         await git(page, KOK, '');

@@ -228,7 +228,7 @@ ok('Geçersiz mesai sınıfı reddedildi', $gecersizSinif['ok'] === false && $ge
 
 $g1 = pdks_gunluk_faz8a_giris_kaydet('111000001', 'usb_decimal', $ayseSid, $kadinId, 'tam', 1, $db);
 ok('K001 Kadın/Tam GİRİŞ kabul edildi', $g1['ok'] === true, json_encode($g1));
-ok('Dönen kartın işçi tipi SEÇİLEN tiptir (Kadın)', $g1['card']['worker_type_name'] === 'Kadın');
+ok('Dönen kartın işçi tipi SEÇİLEN tiptir (Kadın)', $g1['card']['worker_type_name'] === 'KADIN');
 $periyotRow = $db->query("SELECT * FROM daily_worker_work_periods WHERE worker_card_id = (SELECT id FROM worker_cards WHERE card_no='K001')")->fetch();
 ok('GİRİŞ, event + period AYNI transaction içinde YAZDI (event + period İKİSİ de var)',
     $periyotRow !== false && (int)$periyotRow['entry_event_id'] === (int)$g1['event_id']);
@@ -243,7 +243,7 @@ $mehmetOturum = pdks_gunluk_oturum_ac_veya_getir((int)$mehmet['id'], 1, $db);
 $mehmetSid = (int)$mehmetOturum['session']['id'];
 $baskaCavus = pdks_gunluk_faz8a_giris_kaydet('111000001', 'usb_decimal', $mehmetSid, $erkekId, 'tam', 1, $db);
 ok('BAŞKA çavuşta (Mehmet) da GİRİŞ reddedildi — kart AYŞE\'de açık', $baskaCavus['ok'] === false && $baskaCavus['kod'] === 'baska_cavusta_acik');
-ok('Ret mesajı iç ID SIZDIRMIYOR, çavuş adını AÇIKÇA söylüyor', str_contains($baskaCavus['hata'], 'Ayşe Çavuş'));
+ok('Ret mesajı iç ID SIZDIRMIYOR, çavuş adını AÇIKÇA söylüyor', str_contains($baskaCavus['hata'], 'AYŞE ÇAVUŞ'));
 
 echo "\n=== 6. ÇIKIŞSIZ KART — ÇIKIŞ REDDİ ===\n";
 $k2 = kartOlustur('K002', '111000002', $db);
@@ -253,14 +253,14 @@ ok('Açık dönemi olmayan kart için ÇIKIŞ reddedildi', $cikissizCikis['ok'] 
 echo "\n=== 7. YANLIŞ ÇAVUŞ ÇIKIŞI — REDDEDİLİR, KAPATILMAZ ===\n";
 $yanlisCavusCikis = pdks_gunluk_faz8a_cikis_kaydet('111000001', 'usb_decimal', $mehmetSid, 1, $db);
 ok('Mehmet ekranından K001 (Ayşe\'de açık) ÇIKIŞI reddedildi', $yanlisCavusCikis['ok'] === false && $yanlisCavusCikis['kod'] === 'yanlis_cavus');
-ok('Ret mesajı doğru çavuşu (Ayşe Çavuş) AÇIKÇA söylüyor', str_contains($yanlisCavusCikis['hata'], 'Ayşe Çavuş'));
+ok('Ret mesajı doğru çavuşu (Ayşe Çavuş) AÇIKÇA söylüyor', str_contains($yanlisCavusCikis['hata'], 'AYŞE ÇAVUŞ'));
 $periyotHalaAcik = $db->query("SELECT status FROM daily_worker_work_periods WHERE worker_card_id = (SELECT id FROM worker_cards WHERE card_no='K001')")->fetch();
 ok('Yanlış çavuş denemesi SONRASI dönem HÂLÂ open (kapatılmadı)', $periyotHalaAcik['status'] === 'open');
 
 echo "\n=== 8. GEÇERLİ ÇIKIŞ — DOĞRU DÖNEMİ KAPATIR ===\n";
 $c1 = pdks_gunluk_faz8a_cikis_kaydet('111000001', 'usb_decimal', $ayseSid, 1, $db);
 ok('K001 Ayşe ekranından ÇIKIŞ kabul edildi', $c1['ok'] === true, json_encode($c1));
-ok('ÇIKIŞ tipi/mesai sınıfı AÇIK DÖNEMDEN türetildi (Kadın/Tam Mesai)', $c1['card']['worker_type_name'] === 'Kadın' && $c1['card']['declared_class'] === 'tam');
+ok('ÇIKIŞ tipi/mesai sınıfı AÇIK DÖNEMDEN türetildi (Kadın/Tam Mesai)', $c1['card']['worker_type_name'] === 'KADIN' && $c1['card']['declared_class'] === 'tam');
 $periyotKapandi = $db->query("SELECT * FROM daily_worker_work_periods WHERE worker_card_id = (SELECT id FROM worker_cards WHERE card_no='K001')")->fetch();
 ok('Dönem status=closed', $periyotKapandi['status'] === 'closed');
 ok('exit_event_id LİNKLİ ÇIKIŞ olayına bağlandı', (int)$periyotKapandi['exit_event_id'] === (int)$c1['event_id']);
@@ -268,7 +268,7 @@ ok('exit_event_id LİNKLİ ÇIKIŞ olayına bağlandı', (int)$periyotKapandi['e
 echo "\n=== 9. ÇIKIŞTAN HEMEN SONRA AYNI KART YENİDEN GİREBİLİR ===\n";
 $g2 = pdks_gunluk_faz8a_giris_kaydet('111000001', 'usb_decimal', $mehmetSid, $erkekId, 'yarim', 1, $db);
 ok('K001 hemen Mehmet\'in oturumunda, FARKLI tip/mesai ile yeniden GİRİŞ yaptı', $g2['ok'] === true, json_encode($g2));
-ok('Yeni dönem FARKLI worker_type taşıyor (Erkek)', $g2['card']['worker_type_name'] === 'Erkek');
+ok('Yeni dönem FARKLI worker_type taşıyor (Erkek)', $g2['card']['worker_type_name'] === 'ERKEK');
 ok('Yeni dönem FARKLI mesai sınıfı taşıyor (Yarım Mesai)', $g2['card']['declared_class'] === 'yarim');
 
 echo "\n=== 10. AYNI KART, AYNI GÜN, AYNI ÇAVUŞTA BİRDEN ÇOK TAMAMLANMIŞ DÖNEM ===\n";

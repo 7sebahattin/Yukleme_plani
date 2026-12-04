@@ -199,7 +199,7 @@ function stok_t_ornek_veri(PDO $db): array
     ];
     $kart = [];
     foreach ($kartlar as [$ad, $tip, $g, $birim, $ek]) {
-        $r = stok_kart_kaydet($db, ['ad' => $ad, 'tip' => $tip, 'grup_id' => $grup[$g], 'ana_birim' => $birim, 'aktif' => '1'] + $ek, 1);
+        $r = stok_kart_kaydet($db, ['ad' => $ad, 'tip' => $tip, 'grup_id' => $grup[tr_buyuk($g)] ?? '', 'ana_birim' => $birim, 'aktif' => '1'] + $ek, 1);
         if (!$r['ok']) throw new RuntimeException('örnek kart: ' . $r['hata']);
         $kart[$ad] = (int)$r['id'];
     }
@@ -261,7 +261,7 @@ function stok_t_ornek_fisler(PDO $db, array $O): array
     global $UID, $IS_ADMIN;
     $UID = 1; $IS_ADMIN = true;
     $K = $O['kart']; $y = date('Y');
-    $nd = static function (string $tur, string $ad) use ($db): int { foreach (stok_tanim_listesi($db, $tur) as $t) if ($t['ad'] === $ad) return (int)$t['id']; return 0; };
+    $nd = static function (string $tur, string $ad) use ($db): int { foreach (stok_tanim_listesi($db, $tur) as $t) if ($t['ad'] === tr_buyuk($ad)) return (int)$t['id']; return 0; };
     $f = [];
     $r = stok_fis_kaydet($db, stok_t_fis_istek('transfer', 'Merkez Depo', [[$K['Domates (Salkım)'], '1.000']], ['tarih' => "$y-11-13", 'hedef_depo' => 'Şube Depo', 'aciklama' => 'Şubeye sevk']), 1);
     if (!$r['ok']) throw new RuntimeException('örnek transfer: ' . $r['hata']);

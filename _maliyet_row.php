@@ -52,7 +52,7 @@ $has_qf = trim((string)($it['qty_formula'] ?? '')) !== '';
             <input type="text" inputmode="decimal" name="item[<?= h($ikey) ?>][percent]" class="mly-percent"
                    value="<?= fmt_edit_num($it['percent'] ?? 0, 2) ?>"><span class="mly-pct-sign">%</span>
         </span>
-        <input type="text" name="item[<?= h($ikey) ?>][formula]" class="mly-formula"
+        <input type="text" name="item[<?= h($ikey) ?>][formula]" class="mly-formula" data-buyuk-harf="hayir"
                value="<?= h($it['formula'] ?? '') ?>" placeholder="[kasa]*2+[net_kg]" <?= $is_fml ? '' : 'hidden' ?>>
     </td>
 
@@ -69,15 +69,15 @@ $has_qf = trim((string)($it['qty_formula'] ?? '')) !== '';
     <td colspan="8">
         <div class="mly-detail-grid">
             <label>Kod <small>formülde <code>[kod]</code></small>
-                <input type="text" name="item[<?= h($ikey) ?>][code]" class="mly-code" value="<?= h($it['code'] ?? '') ?>"
+                <input type="text" name="item[<?= h($ikey) ?>][code]" class="mly-code" data-buyuk-harf="hayir" value="<?= h($it['code'] ?? '') ?>"
                        placeholder="boş bırakılırsa addan üretilir">
             </label>
             <label>Miktar formülü <small>boşsa elle girilir</small>
-                <input type="text" name="item[<?= h($ikey) ?>][qty_formula]" class="mly-qtyf"
+                <input type="text" name="item[<?= h($ikey) ?>][qty_formula]" class="mly-qtyf" data-buyuk-harf="hayir"
                        value="<?= h($it['qty_formula'] ?? '') ?>" placeholder="[kasa.miktar]*2">
             </label>
             <label class="mly-detail-pct" <?= $is_pct ? '' : 'hidden' ?>>Yüzde bazı
-                <input type="text" name="item[<?= h($ikey) ?>][percent_base]" class="mly-pctbase"
+                <input type="text" name="item[<?= h($ikey) ?>][percent_base]" class="mly-pctbase" data-buyuk-harf="hayir"
                        value="<?= h($it['percent_base'] ?? 'ust_toplam') ?>" list="mlyPctBaseList">
             </label>
             <label class="mly-check">

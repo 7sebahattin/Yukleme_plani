@@ -1254,7 +1254,7 @@
     <div class="kart bk-sevk">
       <h2 id="kart2Baslik" data-no="2">Sevkiyat Bilgileri</h2>
       <label class="label-vurgu">Araç Plaka</label>
-      <input id="oPlaka" class="input-turuncu" placeholder="Plaka giriniz.." style="text-transform:uppercase" autocomplete="off">
+      <input id="oPlaka" class="input-turuncu" placeholder="Plaka giriniz.." data-buyuk-harf="ascii" autocomplete="off">
 
       <!-- Yurt dışı: ihracat ülkesi -->
       <div id="ulkeBlok">
@@ -1561,7 +1561,7 @@
       <div class="satir2">
         <div>
           <label class="label-vurgu">Araç Plaka</label>
-          <input id="tkPlaka" class="input-turuncu" placeholder="Plaka giriniz.." style="text-transform:uppercase" autocomplete="off">
+          <input id="tkPlaka" class="input-turuncu" placeholder="Plaka giriniz.." data-buyuk-harf="ascii" autocomplete="off">
         </div>
         <div>
           <label>Tarih</label>
@@ -1662,7 +1662,7 @@
       <div class="satir2">
         <div>
           <label class="label-vurgu">Araç Plaka</label>
-          <input id="etPlaka" class="input-turuncu" placeholder="Plaka giriniz.." style="text-transform:uppercase" autocomplete="off">
+          <input id="etPlaka" class="input-turuncu" placeholder="Plaka giriniz.." data-buyuk-harf="ascii" autocomplete="off">
         </div>
         <div>
           <label>Tarih</label>
@@ -1801,7 +1801,7 @@
     <label>Firma Adı</label>
     <input id="fAd" autocomplete="off" placeholder="Örn: Agronatural A.Ş.">
     <label>HKS Kullanıcı Adı</label>
-    <input id="fUser" autocomplete="off">
+    <input id="fUser" autocomplete="off" data-buyuk-harf="hayir">
     <label>HKS Şifre <span id="fPassNot" style="font-weight:400;color:var(--soluk)"></span></label>
     <input id="fPass" type="password" autocomplete="new-password">
     <label>Web Servis Şifresi <span id="fSrvNot" style="font-weight:400;color:var(--soluk)"></span></label>
@@ -2038,6 +2038,47 @@ function urunIkonu(urunAdi) {
   }
   return '🌱'; // eşleşmeyen ürünler için genel ikon
 }
+
+// ── Türkçe BÜYÜK HARF — Varsayılan-Açık (Opt-Out, v624) ──
+(function () {
+  function trBuyuk(v) { return String(v == null ? '' : v).replace(/[iI]\u0307/g, 'İ').toLocaleUpperCase('tr-TR'); }
+  function asciiBuyuk(v) { return String(v == null ? '' : v).replace(/[iI]\u0307/g, 'I').replace(/[İı]/g, 'I').toUpperCase(); }
+  window.asyaTrBuyuk = trBuyuk;
+  window.asyaAsciiBuyuk = asciiBuyuk;
+  function modBul(el) {
+    if (!el || el.nodeType !== 1 || el.disabled || el.readOnly) return 'hayir';
+    const tag = (el.tagName || '').toUpperCase();
+    if (tag === 'INPUT') {
+      const tp = (el.getAttribute('type') || 'text').toLowerCase();
+      if (tp !== 'text' && tp !== 'search') return 'hayir';
+    } else if (tag !== 'TEXTAREA' && !el.isContentEditable) return 'hayir';
+    const acik = el.closest ? el.closest('[data-buyuk-harf]') : null;
+    if (acik) {
+      const m = (acik.getAttribute('data-buyuk-harf') || '').toLowerCase();
+      if (m === 'hayir' || m === 'ascii' || m === 'tr') return m;
+    }
+    return 'tr';
+  }
+  function uygula(el) {
+    const mod = modBul(el);
+    if (mod === 'hayir') return;
+    const cevir = mod === 'ascii' ? asciiBuyuk : trBuyuk;
+    const ham = el.value;
+    if (typeof ham !== 'string' || !ham) return;
+    const yeni = cevir(ham);
+    if (yeni === ham) return;
+    let s = null, e = null;
+    try { s = el.selectionStart; e = el.selectionEnd; } catch (_) {}
+    el.value = yeni;
+    if (s !== null && e !== null) {
+      try { el.setSelectionRange(cevir(ham.slice(0, s)).length, cevir(ham.slice(0, e)).length); } catch (_) {}
+    }
+  }
+  document.addEventListener('compositionstart', function (e) { if (e.target && e.target.nodeType === 1) e.target._bhIme = true; }, true);
+  document.addEventListener('compositionend', function (e) { const el = e.target; if (!el || el.nodeType !== 1) return; el._bhIme = false; uygula(el); }, true);
+  document.addEventListener('input', function (e) { const el = e.target; if (!el || el.nodeType !== 1 || e.isComposing || el._bhIme) return; uygula(el); }, true);
+  document.addEventListener('change', function (e) { const el = e.target; if (!el || el.nodeType !== 1) return; uygula(el); }, true);
+})();
 
 // PHP sürümü: eski /api/... rotalarını api.php?action=XXX'e eşle.
 // Her istek POST edilir (gövde JSON). Böylece backend tek dosyada toplanır.

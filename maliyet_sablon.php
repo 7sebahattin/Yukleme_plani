@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // ── Mevcut hesaptan şablon üret ──
     if ($action === 'from_sheet') {
         $sid  = (int)($_POST['sheet_id'] ?? 0);
-        $name = trim((string)($_POST['name'] ?? ''));
+        $name = tr_buyuk((string)($_POST['name'] ?? ''));
 
         $st = db()->prepare("SELECT * FROM cost_sheets WHERE id=? AND deleted_at IS NULL");
         $st->execute([$sid]);
@@ -31,13 +31,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (!depot_visible_to_user((string)$sheet['depo'])) {
             set_flash('error', 'Bu hesap aktif deponuzda görünmüyor.');
         } else {
-            if ($name === '') $name = ($sheet['product'] ?: 'Maliyet') . ' Şablonu';
+            if ($name === '') $name = tr_buyuk(($sheet['product'] ?: 'MALİYET') . ' ŞABLONU');
             try {
                 db()->beginTransaction();
                 db()->prepare("INSERT INTO cost_templates (name, product, description, is_active, is_default, created_by)
                                VALUES (?,?,?,1,0,?)")
-                    ->execute([substr($name, 0, 150), (string)$sheet['product'],
-                               'Hesap #' . $sid . ' üzerinden oluşturuldu', (int)$auth_user['id']]);
+                    ->execute([mb_substr($name, 0, 150, 'UTF-8'), tr_buyuk((string)$sheet['product']),
+                               'HESAP #' . $sid . ' ÜZERİNDEN OLUŞTURULDU', (int)$auth_user['id']]);
                 $tid = (int)db()->lastInsertId();
 
                 $st = db()->prepare("SELECT * FROM cost_sheet_sections WHERE sheet_id=? ORDER BY sort_order, id");
@@ -87,11 +87,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'update') {
         $tid = (int)($_POST['id'] ?? 0);
         try {
+            $uName = mb_substr(tr_buyuk((string)($_POST['name'] ?? '')), 0, 150, 'UTF-8') ?: 'ŞABLON';
             db()->prepare("UPDATE cost_templates SET name=?, product=?, description=?, is_active=?, updated_at=NOW() WHERE id=?")
                 ->execute([
-                    substr(trim((string)($_POST['name'] ?? '')), 0, 150) ?: 'Şablon',
-                    substr(trim((string)($_POST['product'] ?? '')), 0, 150),
-                    substr(trim((string)($_POST['description'] ?? '')), 0, 255),
+                    $uName,
+                    mb_substr(tr_buyuk((string)($_POST['product'] ?? '')), 0, 150, 'UTF-8'),
+                    mb_substr(tr_buyuk((string)($_POST['description'] ?? '')), 0, 255, 'UTF-8'),
                     !empty($_POST['is_active']) ? 1 : 0,
                     $tid,
                 ]);
@@ -99,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 db()->exec("UPDATE cost_templates SET is_default=0");
                 db()->prepare("UPDATE cost_templates SET is_default=1 WHERE id=?")->execute([$tid]);
             }
-            audit_log_event('update', 'maliyet_sablon', $tid, null, ['name' => $_POST['name'] ?? '']);
+            audit_log_event('update', 'maliyet_sablon', $tid, null, ['name' => $uName]);
             set_flash('success', 'Şablon güncellendi.');
         } catch (PDOException $e) {
             error_log('[maliyet_sablon update] ' . $e->getMessage());

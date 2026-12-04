@@ -183,7 +183,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     // detay paneli
     const id = (seri) => D0.kayitlar.find(k => k.seri_no === seri).id;
     await p.click('.cs-tablo tbody tr[data-id="' + id('2000012') + '"] td.cs-evrak');
-    ok('satıra tıklayınca sağ panel dolar (fetch ?parca=detay): portföy no, Halkbank, hareket geçmişi; satır işaretli; URL ?id=', await kisaBekle(p, () => { const d = document.getElementById('csDetay'); return d && /Halkbank/.test(d.textContent); }) && await goster(p, '#csDetay .cs-zaman') && /id=\d+/.test(p.url()) && (await p.$$eval('.cs-tablo tbody tr[aria-current="true"]', l => l.length)) === 1);
+    ok('satıra tıklayınca sağ panel dolar (fetch ?parca=detay): portföy no, HALKBANK, hareket geçmişi; satır işaretli; URL ?id=', await kisaBekle(p, () => { const d = document.getElementById('csDetay'); return d && /HALKBANK/.test(d.textContent); }) && await goster(p, '#csDetay .cs-zaman') && /id=\d+/.test(p.url()) && (await p.$$eval('.cs-tablo tbody tr[aria-current="true"]', l => l.length)) === 1);
     ok('panel: izinli işlem düğmeleri portföy durumuna göre (Ciro Et, Tahsile Ver, Teminata Ver, Kasadan Tahsil, Karşılıksız, İade)', (await p.$$eval('#csDetay [data-cs-islem]', l => l.map(e => e.getAttribute('data-cs-islem')))).join() === 'ciro,tahsile_ver,teminata_ver,tahsil_kasa,karsiliksiz,iade');
     await shot(p, 'pc_liste_detay');
     // seçim + ortalama vade
@@ -214,7 +214,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     const S2 = await ortam('ornek'); sunucular.push(S2);
     const E0 = S2.say();
     const C1 = E0.cariler.find(c => /TİCARET/.test(c.unvan)), C2 = E0.cariler.find(c => /TEDARİK/.test(c.unvan)), C3 = E0.cariler.find(c => /NAKLİYAT/.test(c.unvan));
-    const BANKA = Object.keys(E0.kasalar).find(i => E0.kasalar[i].ad === 'Örnek Banka TL');
+    const BANKA = Object.keys(E0.kasalar).find(i => E0.kasalar[i].ad === 'ÖRNEK BANKA TL');
     const q = await sayfa(browser, S2, { width: 1366, height: 800 });
     await git(q, 'cek_dekontu.php');
     ok('kayıt yok: boş durum "Henüz çek kaydı yok" + Yeni giriş bordrosu', /Henüz çek kaydı yok/.test(await metin(q, '.cs-liste-govde')) && await goster(q, '.cs-yeni'));
@@ -275,11 +275,11 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     ok('DB: r1 durum=ciro, yer_cari=NAKLİYAT; cari dekontu BORÇ 10.000,00 NAKLİYAT; hareket ciro', E2.kayitlar.find(k => k.id === r1).durum === 'ciro' && E2.kayitlar.find(k => k.id === r1).yer_cari_id === C3.id && E2.cari_hareketler.some(c => c.cari_id === C3.id && c.yon === 'B' && kr(c.tutar) === 1000000) && E2.hareketler.some(h => h.kayit_id === r1 && h.islem === 'ciro'));
     // 2c. tahsile ver (banka kasası)
     await q.click('.cs-tablo tbody tr[data-id="' + r3 + '"] td.cs-evrak');
-    await kisaBekle(q, () => { const d = document.getElementById('csDetay'); return d && /Akbank/.test(d.textContent); });
+    await kisaBekle(q, () => { const d = document.getElementById('csDetay'); return d && /AKBANK/.test(d.textContent); });
     await q.click('#csDetay [data-cs-islem="tahsile_ver"]');
     await modalAcik(q, 'csModalIslem');
     const kasaSecenek = await q.$$eval('#csIslemForm [name="kasa_id"] option', l => l.filter(o => o.value && !o.disabled && !o.hidden).map(o => o.textContent));
-    ok('Tahsile Ver: kasa alanı görünür; seçenekler yalnız BANKA tipi + aynı para birimi (Örnek Banka TL) ve tek seçenek otomatik seçili', await goster(q, '#csIslemForm [name="kasa_id"]') && kasaSecenek.length === 1 && /Örnek Banka TL/.test(kasaSecenek[0]) && (await q.inputValue('#csIslemForm [name="kasa_id"]')) === BANKA, JSON.stringify(kasaSecenek));
+    ok('Tahsile Ver: kasa alanı görünür; seçenekler yalnız BANKA tipi + aynı para birimi (ÖRNEK BANKA TL) ve tek seçenek otomatik seçili', await goster(q, '#csIslemForm [name="kasa_id"]') && kasaSecenek.length === 1 && /ÖRNEK BANKA TL/.test(kasaSecenek[0]) && (await q.inputValue('#csIslemForm [name="kasa_id"]')) === BANKA, JSON.stringify(kasaSecenek));
     n0 = postSay(q);
     await q.click('#csIslemForm button[type="submit"]');
     await yenilenmeBekle(q, n0);
@@ -297,7 +297,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     ok('DB: r3 durum=tahsil; kasa hareketi GİRİŞ 5.000,00 (kaynak ceksenet); BANKA BAKİYESİ = 5.000 (arttı)', E4.kayitlar.find(k => k.id === r3).durum === 'tahsil' && E4.kasa_hareketler.length === 1 && E4.kasa_hareketler[0].yon === 'G' && kr(E4.kasa_hareketler[0].tutar) === 500000 && E4.kasa_hareketler[0].kaynak_modul === 'ceksenet' && E4.kasalar[BANKA].bakiye === 500000, JSON.stringify([E4.kasa_hareketler, E4.kasalar[BANKA]]));
     // 2e. karşılıksız + son hareket iptali
     await q.click('.cs-tablo tbody tr[data-id="' + r2 + '"] td.cs-evrak');
-    await kisaBekle(q, () => { const d = document.getElementById('csDetay'); return d && /Halkbank/.test(d.textContent); });
+    await kisaBekle(q, () => { const d = document.getElementById('csDetay'); return d && /HALKBANK/.test(d.textContent); });
     await q.click('#csDetay [data-cs-islem="karsiliksiz"]');
     await modalAcik(q, 'csModalIslem');
     n0 = postSay(q);
@@ -316,7 +316,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     await q.click('#csModalIptal [data-iptal-onay]');
     await yenilenmeBekle(q, n0);
     const E6 = S2.say();
-    ok('DB: r2 tekrar PORTFÖY; karşılıksız hareketi iptal; BORÇ dekontu iptal (bakiye geri); neden kayıtlı', E6.kayitlar.find(k => k.id === r2).durum === 'portfoy' && E6.hareketler.some(h => h.kayit_id === r2 && h.islem === 'karsiliksiz' && h.durum === 'iptal' && h.iptal_neden === 'Hatalı işlem') && E6.cari_hareketler.filter(c => c.cari_id === C1.id && c.yon === 'B').every(c => c.durum === 'iptal'));
+    ok('DB: r2 tekrar PORTFÖY; karşılıksız hareketi iptal; BORÇ dekontu iptal (bakiye geri); neden kayıtlı', E6.kayitlar.find(k => k.id === r2).durum === 'portfoy' && E6.hareketler.some(h => h.kayit_id === r2 && h.islem === 'karsiliksiz' && h.durum === 'iptal' && h.iptal_neden === 'HATALI İŞLEM') && E6.cari_hareketler.filter(c => c.cari_id === C1.id && c.yon === 'B').every(c => c.durum === 'iptal'));
     // 2f. mükerrer
     await git(q, 'cek_dekontu.php?yeni=1&yon=alinan');
     await cariSec(q, '#csBordroForm', C1);
@@ -332,7 +332,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     const karneId = await q.$eval('[name="karne_id[]"] option:nth-child(2)', e => e.value);
     await q.locator('.cs-fsatir').nth(0).locator('[name="karne_id[]"]').selectOption(karneId);
     const satir0 = q.locator('.cs-fsatir').nth(0);
-    ok('karne seçilince: sıradaki çek no ÖNERİLİR (1000001), banka alanı kartan dolar + salt okunur, PB karne PB\'si ve kilitli', (await satir0.locator('[name="seri_no[]"]').inputValue()) === '1000001' && (await satir0.locator('[name="banka_ad[]"]').inputValue()) === 'Örnek Banka' && await satir0.locator('[name="banka_ad[]"]').evaluate(e => e.readOnly) && (await satir0.locator('[name="para_birimi[]"]').inputValue()) === 'TRY' && /sıradaki 1000001/.test(await satir0.locator('.cs-fs-ipucu').textContent()));
+    ok('karne seçilince: sıradaki çek no ÖNERİLİR (1000001), banka alanı kartan dolar + salt okunur, PB karne PB\'si ve kilitli', (await satir0.locator('[name="seri_no[]"]').inputValue()) === '1000001' && (await satir0.locator('[name="banka_ad[]"]').inputValue()) === 'ÖRNEK BANKA' && await satir0.locator('[name="banka_ad[]"]').evaluate(e => e.readOnly) && (await satir0.locator('[name="para_birimi[]"]').inputValue()) === 'TRY' && /sıradaki 1000001/.test(await satir0.locator('.cs-fs-ipucu').textContent()));
     await satir0.locator('[name="vade[]"]').fill(tarihGun(bugun, 20));
     await satir0.locator('[name="tutar[]"]').fill('9.000,00');
     await shot(q, 'pc_form_verilen');
@@ -341,7 +341,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     n0 = postSay(q) - 1; await yenilenmeBekle(q, n0);
     const E7 = S2.say();
     const rv = E7.kayitlar.find(k => k.yon === 'verilen');
-    ok('DB: verilen çek durum=verildi, banka_ad Örnek Banka, karne_id dolu; cari TEDARİK BORÇ dekontu 9.000,00', rv && rv.durum === 'verildi' && rv.banka_ad === 'Örnek Banka' && rv.karne_id > 0 && E7.cari_hareketler.some(c => c.cari_id === C2.id && c.yon === 'B' && kr(c.tutar) === 900000));
+    ok('DB: verilen çek durum=verildi, banka_ad ÖRNEK BANKA, karne_id dolu; cari TEDARİK BORÇ dekontu 9.000,00', rv && rv.durum === 'verildi' && rv.banka_ad === 'ÖRNEK BANKA' && rv.karne_id > 0 && E7.cari_hareketler.some(c => c.cari_id === C2.id && c.yon === 'B' && kr(c.tutar) === 900000));
     // 2h. ödendi → yetersiz bakiye
     await q.click('.cs-tablo tbody tr[data-id="' + rv.id + '"] td.cs-evrak');
     await kisaBekle(q, () => !!document.getElementById('csDetay'));
@@ -427,7 +427,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     let nT = postSay(T);
     await T.click('#csModalTanim button[type="submit"]');
     await yenilenmeBekle(T, nT);
-    ok('karne eklendi (DB 2 karne; "Karne B" listede, sıradaki 2000001)', S3.say().tanim.karne === 2 && /Karne B/.test(await metin(T, '#csPanelKarne')) && /Sıradaki: 2000001/.test(await metin(T, '#csPanelKarne')));
+    ok('karne eklendi (DB 2 karne; "KARNE B" listede, sıradaki 2000001)', S3.say().tanim.karne === 2 && /KARNE B/.test(await metin(T, '#csPanelKarne')) && /Sıradaki: 2000001/.test(await metin(T, '#csPanelKarne')));
     await git(T, 'cek_tanimlari.php');
     await T.click('#csPanelBanka .cs-tanim-satir:last-child [data-cs-tanim-ac="banka"]');
     await modalAcik(T, 'csModalTanim');
@@ -436,7 +436,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     nT = postSay(T);
     await T.click('#csModalTanim button[type="submit"]');
     await yenilenmeBekle(T, nT);
-    ok('banka şubesi güncellendi (DB)', S3.say().tanimlar.filter(t => t.tur === 'banka' && t.ad === 'TEB').length === 1 && /Kadıköy/.test(await metin(T, '#csPanelBanka')));
+    ok('banka şubesi güncellendi (DB)', S3.say().tanimlar.filter(t => t.tur === 'banka' && t.ad === 'TEB').length === 1 && /KADIKÖY/.test(await metin(T, '#csPanelBanka')));
     nT = postSay(T);
     await T.uncheck('#csPanelBanka .cs-tanim-satir:last-child input[role="switch"]');
     await yenilenmeBekle(T, nT);

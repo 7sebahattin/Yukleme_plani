@@ -8,6 +8,7 @@
 // PDO'da yalnız pozisyonel `?`. XML çözümü libxml_use_internal_errors(true) + LIBXML_NONET ile güvenlidir.
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -95,14 +96,14 @@ function doviz_eksik_tablolar(PDO $pdo): array
 function doviz_tanim_tohumu(): array
 {
     return [
-        ['kod' => 'TRY', 'ad' => 'Türk Lirası',          'sembol' => '₺',   'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 0, 'aktif' => 1, 'sira' => 10],
-        ['kod' => 'USD', 'ad' => 'ABD Doları',           'sembol' => '$',   'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 1, 'sira' => 20],
-        ['kod' => 'EUR', 'ad' => 'Euro',                 'sembol' => '€',   'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 1, 'sira' => 30],
-        ['kod' => 'GBP', 'ad' => 'İngiliz Sterlini',     'sembol' => '£',   'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 1, 'sira' => 40],
-        ['kod' => 'CHF', 'ad' => 'İsviçre Frangı',       'sembol' => 'CHF', 'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 0, 'sira' => 50],
-        ['kod' => 'RUB', 'ad' => 'Rus Rublesi',          'sembol' => '₽',   'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 0, 'sira' => 60],
-        ['kod' => 'AED', 'ad' => 'BAE Dirhemi',          'sembol' => 'AED', 'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 0, 'sira' => 70],
-        ['kod' => 'SAR', 'ad' => 'Suudi Arabistan Riyali', 'sembol' => 'SAR', 'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 0, 'sira' => 80],
+        ['kod' => 'TRY', 'ad' => 'TÜRK LİRASI',            'sembol' => '₺',   'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 0, 'aktif' => 1, 'sira' => 10],
+        ['kod' => 'USD', 'ad' => 'ABD DOLARI',             'sembol' => '$',   'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 1, 'sira' => 20],
+        ['kod' => 'EUR', 'ad' => 'EURO',                   'sembol' => '€',   'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 1, 'sira' => 30],
+        ['kod' => 'GBP', 'ad' => 'İNGİLİZ STERLİNİ',       'sembol' => '£',   'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 1, 'sira' => 40],
+        ['kod' => 'CHF', 'ad' => 'İSVİÇRE FRANGI',         'sembol' => 'CHF', 'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 0, 'sira' => 50],
+        ['kod' => 'RUB', 'ad' => 'RUS RUBLESİ',            'sembol' => '₽',   'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 0, 'sira' => 60],
+        ['kod' => 'AED', 'ad' => 'BAE DİRHEMİ',            'sembol' => 'AED', 'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 0, 'sira' => 70],
+        ['kod' => 'SAR', 'ad' => 'SUUDİ ARABİSTAN RİYALİ', 'sembol' => 'SAR', 'birim' => 1, 'ondalik' => 4, 'tcmb_aktif' => 1, 'aktif' => 0, 'sira' => 80],
     ];
 }
 
@@ -824,7 +825,7 @@ function doviz_tanim_kaydet(PDO $pdo, array $g, ?int $uid): array
         return ['ok' => false, 'hata' => 'Para birimi kodu 3-10 büyük Latin harf olmalı (örn. USD).', 'alanlar' => ['kod' => 'Geçersiz kod.']];
     }
 
-    $ad = trim((string)($g['ad'] ?? ''));
+    $ad = tr_buyuk((string)($g['ad'] ?? ''));
     if ($ad === '' || mb_strlen($ad) > 100) {
         return ['ok' => false, 'hata' => 'Para birimi adı 1-100 karakter olmalı.', 'alanlar' => ['ad' => 'Ad 1-100 karakter olmalı.']];
     }

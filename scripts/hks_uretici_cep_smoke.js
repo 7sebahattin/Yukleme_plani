@@ -147,7 +147,7 @@ const sunucu = http.createServer((q, s) => {
   istekler.length = 0;
   await sayfa.click('#btnMalTaslak'); await sayfa.waitForTimeout(400);
   const o3 = taslakPost() && taslakPost().govde.ortak;
-  ok('kayıtsız: ad + cep + doğum gönderildi', !!o3 && o3.ikinciAd === 'Deneme Kisi' &&
+  ok('kayıtsız: ad + cep + doğum gönderildi', !!o3 && o3.ikinciAd === 'DENEME KİSİ' &&
      o3.ikinciCep === '05321112233' && o3.ikinciDogumTarihi === '1980-02-11', JSON.stringify(o3));
 
   // ---- Modal: ✕ ve boşluk tıklaması yalnız KAPATIR (yönlendirmez), yalnız sonuç ekranında ----

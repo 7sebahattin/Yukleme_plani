@@ -72,7 +72,7 @@ function pdks_toplu_onay_plan(array $d, bool $kesin, bool $fiyatVar, ?string $si
     if ($kesin) return $r('uygunsuz', null, null, 'Hakediş KESİN — önce yeniden açılmalı');
     if (!empty($f['finans_hazir'])) return $r('atla', null, null, 'Zaten hazır');
     if ((int)($f['yevmiye'] ?? 0) > 0) return $r('atla', null, null, 'Yevmiyeli kayıt (onay gerekmez)');
-    if (($d['worker_type_name_snapshot'] ?? '') === PDKS_GUNLUK_KARISIK_AD) return $r('uygunsuz', null, null, 'Karışık — önce Otomatik Ata');
+    if (pdks_gunluk_tip_kod_adindan((string)($d['worker_type_name_snapshot'] ?? '')) === PDKS_GUNLUK_KARISIK_KOD) return $r('uygunsuz', null, null, 'Karışık — önce Otomatik Ata');
 
     if ($otomatik && !pdks_toplu_onay_elle_mi($d['source'] ?? null)) {
         return $r('karar', null, null, 'Kart okutulmuş kayıt — otomatik onaylanmaz (elle seçip karar verin)');

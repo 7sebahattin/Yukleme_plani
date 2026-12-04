@@ -150,7 +150,7 @@ ok('satışta stopaj yasak (yalnız müstahsil)', !$d['ok'] && isset($d['alanlar
 $d = $dg('irsaliye', [['urun_adi' => 'Serbest hizmet', 'miktar' => '1']], ['cari_id' => (string)$MUS]);
 ok('irsaliyede kartsız satır yasak', !$d['ok'] && isset($d['satir_hatalari'][0]['kart_id']));
 $d = $dg('satis', [['urun_adi' => 'Nakliye hizmeti', 'miktar' => '1', 'birim' => 'adet', 'birim_fiyat' => '500']], ['cari_id' => (string)$MUS, 'stok_etkisi' => '1']);
-ok('satışta serbest (kartsız) satır izinli; stoğa girmez (stoklu 0)', $d['ok'] && $d['veri']['satirlar'][0]['kart_id'] === null && $d['veri']['satirlar'][0]['stoklu'] === 0 && $d['veri']['satirlar'][0]['urun_adi'] === 'Nakliye hizmeti');
+ok('satışta serbest (kartsız) satır izinli; stoğa girmez (stoklu 0)', $d['ok'] && $d['veri']['satirlar'][0]['kart_id'] === null && $d['veri']['satirlar'][0]['stoklu'] === 0 && $d['veri']['satirlar'][0]['urun_adi'] === 'NAKLİYE HİZMETİ');
 $d = $dg('satis', [['miktar' => ''], ['kart_id' => $DOM, 'miktar' => '5', 'birim_fiyat' => '1'], ['kart_id' => $DOM, 'miktar' => '12,5', 'birim_fiyat' => '1']], ['cari_id' => (string)$MUS]);
 ok('satır hatası DOM indeksiyle (boş satır atlanır, hatalı satır i=2: kg kesir)', !$d['ok'] && array_keys($d['satir_hatalari']) === [2] && isset($d['satir_hatalari'][2]['miktar']), json_encode($d['satir_hatalari'] ?? []));
 $d = $dg('satis', [['kart_id' => $PAS, 'miktar' => '5', 'birim_fiyat' => '1'], ['kart_ara' => 'YOK-KOD', 'miktar' => '5', 'birim_fiyat' => '1']], ['cari_id' => (string)$MUS]);
@@ -177,7 +177,7 @@ $d = $dg('satis', $sat1, ['cari_id' => (string)$MUS, 'depo' => 'Olmayan Depo']);
 ok('depo seçeneklerde olmalı', !$d['ok'] && isset($d['alanlar']['depo']));
 $d = $dg('satis', $sat1, ['cari_id' => (string)$MUS, 'odeme_sekli' => 'Havale/EFT']);
 $d2 = $dg('satis', $sat1, ['cari_id' => (string)$MUS, 'odeme_sekli' => 'Kripto']);
-ok('ödeme şekli cari tanımlarından (Havale/EFT geçerli, uydurma ad red)', $d['ok'] && $d['veri']['odeme_sekli'] === 'Havale/EFT' && !$d2['ok'] && isset($d2['alanlar']['odeme_sekli']));
+ok('ödeme şekli cari tanımlarından (Havale/EFT geçerli, uydurma ad red)', $d['ok'] && $d['veri']['odeme_sekli'] === 'HAVALE/EFT' && !$d2['ok'] && isset($d2['alanlar']['odeme_sekli']));
 ok('geçersiz tür', !$dg('fatura', $sat1, ['cari_id' => (string)$MUS])['ok']);
 
 echo "\n=== 6. Satış (stok etkisi 0): yalnız cari dekontu ===\n";
@@ -189,15 +189,15 @@ ok('kaydet: ok, belge_no STF-Y-<id>, fatura_no FTR{Y}000000001 (seri), cari_belg
     && str_starts_with((string)$r['cari_belge_no'], 'BDK-') && $r['stok_fis_no'] === null, json_encode($r, JSON_UNESCAPED_UNICODE));
 ok('toplamlar DB\'de: net 15.047,20 · KDV 150,66 · genel 15.197,86 · cari 15.197,86', cari_kurus($b['net_toplam']) === 1504720 && cari_kurus($b['kdv_toplam']) === 15066 && cari_kurus($b['genel_toplam']) === 1519786 && cari_kurus($b['cari_tutar']) === 1519786
     && cari_kurus($b['brut_toplam']) === 1543300 && cari_kurus($b['iskonto_toplam']) === 38580);
-ok('cari snapshot (kod/unvan) + vade = tarih + 30 + seri sırası 1 + ödeme şekli', $b['cari_unvan'] === 'Örnek Alıcı A.Ş.' && $b['cari_kod'] !== '' && $b['vade_tarihi'] === date('Y-m-d', strtotime("$Y-11-10 +30 days"))
-    && (int)$b['seri_sira'] === 1 && (int)$b['seri_yil'] === (int)$Y && $b['odeme_sekli'] === 'Havale/EFT');
+ok('cari snapshot (kod/unvan) + vade = tarih + 30 + seri sırası 1 + ödeme şekli', $b['cari_unvan'] === 'ÖRNEK ALICI A.Ş.' && $b['cari_kod'] !== '' && $b['vade_tarihi'] === date('Y-m-d', strtotime("$Y-11-10 +30 days"))
+    && (int)$b['seri_sira'] === 1 && (int)$b['seri_yil'] === (int)$Y && $b['odeme_sekli'] === 'HAVALE/EFT');
 $ch = cari_hareket_oku($db, (int)$b['cari_hareket_id']);
 ok('TEK cari satırı: borc_dekont (B), 15.197,86 TRY, kaynak fatura:id, evrak = fatura no', say('cari_hareketler') === $nc + 1 && $ch['tur'] === 'borc_dekont' && $ch['yon'] === 'B' && cari_kurus($ch['tutar']) === 1519786
     && $ch['para_birimi'] === 'TRY' && $ch['kaynak_modul'] === 'fatura' && (int)$ch['kaynak_id'] === $S1 && $ch['evrak_no'] === "FTR{$Y}000000001");
 ok('stok etkisi 0: stok fişi YOK (stok_fis_id NULL, defter değişmedi), satırlar stoklu=0', $b['stok_fis_id'] === null && say('stok_fisler') === $nf && say('stok_hareketler') === $nh && say('fatura_satirlar', 'belge_id = ? AND stoklu = 1', [$S1]) === 0);
 ok('2 satır + audit create +1 (fatura) + cari create', say('fatura_satirlar', 'belge_id = ?', [$S1]) === 2 && audit_say('create') === $ac0 + 1 && say('audit_log', "module = 'cari' AND action = 'create' AND new_values LIKE '%\"kaynak_modul\":\"fatura\"%'") >= 1);
 $sr = $db->query("SELECT * FROM fatura_satirlar WHERE belge_id = $S1 ORDER BY sira")->fetchAll();
-ok('satır snapshot: kart kodu/adı, birim kg, miktar 1250.000, fiyat 12.3456, iskonto 250 bp, KDV 1', $sr[0]['urun_adi'] === 'Fatura Test Domates' && $sr[0]['birim'] === 'kg' && stok_milli($sr[0]['miktar']) === 1250000
+ok('satır snapshot: kart kodu/adı, birim kg, miktar 1250.000, fiyat 12.3456, iskonto 250 bp, KDV 1', $sr[0]['urun_adi'] === 'FATURA TEST DOMATES' && $sr[0]['birim'] === 'kg' && stok_milli($sr[0]['miktar']) === 1250000
     && abs((float)$sr[0]['birim_fiyat'] - 12.3456) < 1e-9 && (int)$sr[0]['iskonto_bp'] === 250 && (int)$sr[0]['kdv_orani'] === 1 && cari_kurus($sr[0]['tutar']) === 1504620);
 
 echo "\n=== 7. Satış (stok etkisi 1): cari'siz stok çıkış fişi + TEK dekont ===\n";
@@ -206,7 +206,7 @@ $r = $kay('satis', [['kart_id' => $DOM, 'miktar' => '100', 'birim_fiyat' => '15,
 $S2 = (int)($r['id'] ?? 0); $b = $S2 ? fatura_ham($db, $S2) : []; $sf = $b ? stok_fis_ham($db, (int)$b['stok_fis_id']) : [];
 ok('kaydet ok; fatura_no FTR{Y}000000002 (ardışık), stok_fis_no CKS-', $r['ok'] && $r['fatura_no'] === "FTR{$Y}000000002" && str_starts_with((string)$r['stok_fis_no'], 'CKS-'), json_encode($r, JSON_UNESCAPED_UNICODE));
 ok('stok fişi: çıkış, cari_id NULL, kaynak fatura:<id>, neden Satış/Sevk, evrak = fatura no, fiyatsız', $sf['tur'] === 'cikis' && $sf['cari_id'] === null && $sf['cari_hareket_id'] === null && $sf['kaynak_modul'] === 'fatura'
-    && (int)$sf['kaynak_id'] === $S2 && $sf['neden_ad'] === 'Satış/Sevk' && $sf['evrak_no'] === "FTR{$Y}000000002" && $sf['toplam_tutar'] === null);
+    && (int)$sf['kaynak_id'] === $S2 && $sf['neden_ad'] === 'SATIŞ/SEVK' && $sf['evrak_no'] === "FTR{$Y}000000002" && $sf['toplam_tutar'] === null);
 ok('defter −100 kg (Merkez), satır stoklu=1', $bak($DOM) === $b0 - 100000 && say('fatura_satirlar', 'belge_id = ? AND stoklu = 1', [$S2]) === 1);
 ok('cari satırı TAM 1 (çift dekont YOK — tuzak #1): 1.515,00 (1.500 + %1)', say('cari_hareketler') === $nc + 1 && say('cari_hareketler', "kaynak_modul = 'fatura' AND kaynak_id = ?", [$S2]) === 1
     && say('cari_hareketler', "kaynak_modul = 'stok' AND kaynak_id = ?", [(int)$b['stok_fis_id']]) === 0 && cari_kurus(cari_hareket_oku($db, (int)$b['cari_hareket_id'])['tutar']) === 151500);
@@ -217,7 +217,7 @@ $A1 = (int)($r['id'] ?? 0); $b = $A1 ? fatura_ham($db, $A1) : [];
 $deger = fn(int $fis): int => cari_kurus($db->query('SELECT COALESCE(SUM(deger),0) FROM stok_hareketler WHERE fis_id = ' . $fis)->fetchColumn());
 ok('alış: fatura_no elle (ALF-), alacak_dekont 5.050,00, giriş fişi değer = net 5.000,00 (iskontosuz birebir)', $r['ok'] && str_starts_with((string)$r['belge_no'], 'ALF-') && $b['fatura_no'] === 'ABC2026000000077'
     && cari_hareket_oku($db, (int)$b['cari_hareket_id'])['tur'] === 'alacak_dekont' && cari_kurus(cari_hareket_oku($db, (int)$b['cari_hareket_id'])['tutar']) === 505000
-    && stok_fis_ham($db, (int)$b['stok_fis_id'])['tur'] === 'giris' && $deger((int)$b['stok_fis_id']) === 500000 && stok_fis_ham($db, (int)$b['stok_fis_id'])['neden_ad'] === 'Alış', json_encode($r, JSON_UNESCAPED_UNICODE));
+    && stok_fis_ham($db, (int)$b['stok_fis_id'])['tur'] === 'giris' && $deger((int)$b['stok_fis_id']) === 500000 && stok_fis_ham($db, (int)$b['stok_fis_id'])['neden_ad'] === 'ALIŞ', json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = $kay('alis', [['kart_id' => $PAT, 'miktar' => '333', 'birim_fiyat' => '7,7777', 'iskonto' => '3,33']], ['cari_id' => (string)$TED, 'fatura_no' => 'ABC-78', 'stok_etkisi' => '1']);
 $b = fatura_ham($db, (int)$r['id']);
 $net = cari_kurus($b['net_toplam']);
@@ -229,7 +229,7 @@ $r = $kay('alis_mustahsil', [['kart_id' => $DOM, 'miktar' => '5.000', 'birim_fiy
 $M1 = (int)($r['id'] ?? 0); $b = $M1 ? fatura_ham($db, $M1) : [];
 ok('müstahsil: MMK seri no, dekont NET 97.000,00 (alacak), stok değeri BRÜT 100.000,00, stopaj/bağkur snapshot', $r['ok'] && $r['fatura_no'] === "MMK{$Y}000000001"
     && cari_kurus(cari_hareket_oku($db, (int)$b['cari_hareket_id'])['tutar']) === 9700000 && $deger((int)$b['stok_fis_id']) === 10000000 && cari_kurus($b['stopaj_tutar']) === 200000
-    && cari_kurus($b['bagkur_tutar']) === 100000 && (int)$b['stopaj_bp'] === 200 && $b['stopaj_ad'] === 'Müstahsil GV stopajı %2' && cari_kurus($b['kdv_toplam']) === 0, json_encode($r, JSON_UNESCAPED_UNICODE));
+    && cari_kurus($b['bagkur_tutar']) === 100000 && (int)$b['stopaj_bp'] === 200 && $b['stopaj_ad'] === 'MÜSTAHSİL GV STOPAJI %2' && cari_kurus($b['kdv_toplam']) === 0, json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = $kay('alis', [['kart_id' => $PAT, 'miktar' => '1.000', 'birim_fiyat' => '10,00', 'kdv_orani' => '20']], ['cari_id' => (string)$TED, 'fatura_no' => 'TEV-1', 'tevkifat_id' => (string)$TEV7]);
 $b = fatura_ham($db, (int)$r['id']);
 ok('tevkifatlı alış: KDV 2.000, tevkifat 7/10 = 1.400 → dekont 10.600,00; tevkifat snapshot', $r['ok'] && cari_kurus($b['tevkifat_tutar']) === 140000 && (int)$b['tevkifat_pay'] === 7 && (int)$b['tevkifat_payda'] === 10
@@ -339,14 +339,14 @@ $r = $kay('satis_iade', [['kart_id' => $DOM, 'miktar' => '50', 'birim_fiyat' => 
 $IA1 = (int)($r['id'] ?? 0); $ia = $IA1 ? fatura_ham($db, $IA1) : [];
 $ort = stok_maliyet_durumu($db, $DOM)['ort'];
 ok('fatura → satış iadesi: alacak_dekont 555,50; stok GİRİŞ fiyatsız (değer ortalamadan), neden Diğer Giriş; fatura satırı kalan 150, akış kısmi', $r['ok'] && cari_hareket_oku($db, (int)$ia['cari_hareket_id'])['tur'] === 'alacak_dekont'
-    && cari_kurus(cari_hareket_oku($db, (int)$ia['cari_hareket_id'])['tutar']) === 55550 && ($isf = stok_fis_ham($db, (int)$ia['stok_fis_id']))['tur'] === 'giris' && $isf['toplam_tutar'] === null && $isf['neden_ad'] === 'Diğer Giriş'
+    && cari_kurus(cari_hareket_oku($db, (int)$ia['cari_hareket_id'])['tutar']) === 55550 && ($isf = stok_fis_ham($db, (int)$ia['stok_fis_id']))['tur'] === 'giris' && $isf['toplam_tutar'] === null && $isf['neden_ad'] === 'DİĞER GİRİŞ'
     && fatura_kalanlar($db, [$fspS]) === [$fspS => 150000] && fatura_oku($db, $FSP)['akis_durum'] === 'kismi', json_encode($r, JSON_UNESCAPED_UNICODE));
 $aS = (int)fatura_oku($db, $A1)['satirlar'][0]['id'];
 $b0 = $bak($PAT);
 $r = $kay('alis_iade', [['kart_id' => $PAT, 'miktar' => '100', 'birim_fiyat' => '5,00', 'kaynak_satir_id' => (string)$aS]], ['cari_id' => (string)$TED, 'stok_etkisi' => '1']);
 $AI1 = (int)($r['id'] ?? 0); $ai = $AI1 ? fatura_ham($db, $AI1) : [];
 ok('alış iadesi: bizim seri (FTR), borc_dekont 505,00, stok çıkış −100 ortalamadan, neden Diğer Çıkış', $r['ok'] && str_starts_with((string)$r['fatura_no'], "FTR{$Y}") && cari_hareket_oku($db, (int)$ai['cari_hareket_id'])['tur'] === 'borc_dekont'
-    && cari_kurus(cari_hareket_oku($db, (int)$ai['cari_hareket_id'])['tutar']) === 50500 && $bak($PAT) === $b0 - 100000 && stok_fis_ham($db, (int)$ai['stok_fis_id'])['neden_ad'] === 'Diğer Çıkış', json_encode($r, JSON_UNESCAPED_UNICODE));
+    && cari_kurus(cari_hareket_oku($db, (int)$ai['cari_hareket_id'])['tutar']) === 50500 && $bak($PAT) === $b0 - 100000 && stok_fis_ham($db, (int)$ai['stok_fis_id'])['neden_ad'] === 'DİĞER ÇIKIŞ', json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = fatura_siparis_kapat($db, $SP1, true, 'ab', 1);
 ok('sipariş kapatma nedeni ≥3', !$r['ok'] && isset($r['alanlar']['neden']));
 $au = audit_say('update');
@@ -380,7 +380,7 @@ ok('iadesi olan fatura → bagli_belge (önce iade)', !$r['ok'] && ($r['kod'] ??
 $sf2 = (int)fatura_ham($db, $S2)['stok_fis_id']; $ch2 = (int)fatura_ham($db, $S2)['cari_hareket_id']; $b0 = $bak($DOM); $cb0 = cari_bakiye($db, $MUS)['TRY']['bakiye'];
 $r = fatura_iptal($db, $S2, 'Müşteri iptal etti', 1);
 ok('stoklu satış iptali: stok fişi iptal + ters (+100), cari iptal, bakiye 1.515,00 azaldı', $r['ok'] && $r['stok_iptal'] === $sf2 && stok_fis_ham($db, $sf2)['durum'] === 'iptal' && $bak($DOM) === $b0 + 100000
-    && cari_hareket_oku($db, $ch2)['durum'] === 'iptal' && cari_bakiye($db, $MUS)['TRY']['bakiye'] === $cb0 - 151500 && str_starts_with((string)stok_fis_ham($db, $sf2)['iptal_neden'], 'Fatura iptali: '), json_encode($r, JSON_UNESCAPED_UNICODE));
+    && cari_hareket_oku($db, $ch2)['durum'] === 'iptal' && cari_bakiye($db, $MUS)['TRY']['bakiye'] === $cb0 - 151500 && str_starts_with((string)stok_fis_ham($db, $sf2)['iptal_neden'], 'FATURA İPTALİ: '), json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = $kay('satis', [['kart_id' => $DOM, 'miktar' => '1', 'birim_fiyat' => '1']], ['cari_id' => (string)$MUS, 'tarih' => $bugun]);
 ok('seride en ileri tarihe EŞİT tarih izinli (yalnız geriye tarih reddedilir)', $r['ok'], json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = $kay('alis', $sat1, ['cari_id' => (string)$TED, 'fatura_no' => 'USD-1']);
@@ -433,8 +433,8 @@ ok('fatura_oku: satırlar + kaynaklar (IRS) + stok fişi yok + cari dekont (ipta
 ok('fatura_oku: siparişin hedefleri (irsaliyeler + fatura, iptaller dahil durumla)', count(fatura_oku($db, $SP1)['hedefler']) >= 3);
 $k = fatura_kopya(fatura_oku($db, $S1));
 ok('fatura_kopya: tarih bugün, numaralar/kaynak düşer, satırlar ekran biçiminde (1.250 · 12,3456 · 2,5)', $k['tarih'] === $bugun && !isset($k['belge_no']) && !isset($k['fatura_no']) && $k['satirlar'][0]['miktar'] === '1.250'
-    && $k['satirlar'][0]['birim_fiyat'] === '12,3456' && $k['satirlar'][0]['iskonto'] === '2,5' && !isset($k['satirlar'][0]['kaynak_satir_id']) && $k['kopya_no'] === fatura_ham($db, $S1)['belge_no'] && $k['odeme_sekli'] === 'Havale/EFT');
-ok('fatura_tanimlar_paket: 8 tür + ödeme şekilleri (cari tanımlarından)', count(array_intersect(array_keys(fatura_tanimlar_paket($db)), array_keys(fatura_tanim_turleri()))) === 8 && in_array('Havale/EFT', fatura_tanimlar_paket($db)['odeme_sekli'], true));
+    && $k['satirlar'][0]['birim_fiyat'] === '12,3456' && $k['satirlar'][0]['iskonto'] === '2,5' && !isset($k['satirlar'][0]['kaynak_satir_id']) && $k['kopya_no'] === fatura_ham($db, $S1)['belge_no'] && $k['odeme_sekli'] === 'HAVALE/EFT');
+ok('fatura_tanimlar_paket: 8 tür + ödeme şekilleri (cari tanımlarından)', count(array_intersect(array_keys(fatura_tanimlar_paket($db)), array_keys(fatura_tanim_turleri()))) === 8 && in_array('HAVALE/EFT', fatura_tanimlar_paket($db)['odeme_sekli'], true));
 ok('fatura_cari_secenekleri: aktif cariler (pasif hariç) + vade_gun', ($cs = fatura_cari_secenekleri($db)) && !in_array($PCARI, array_column($cs, 'id'), true) && array_column($cs, 'vade_gun', 'id')[$MUS] === 30);
 
 echo "\n=== 18. Tanımlar ===\n";
@@ -460,7 +460,7 @@ ok('kullanılan serinin kodu değiştirilemez → kullanimda; adı değişebilir
 ok('fatura_seri_durum: FTR son sıra ≥ 5, sonraki no önizlemesi', ($sd = fatura_seri_durum($db, fatura_tanim_bul($db, $FTR), (int)$Y)) && $sd['son_sira'] >= 5 && $sd['sonraki'] === fatura_seri_no('FTR', (int)$Y, $sd['son_sira'] + 1));
 $ad0 = audit_say('delete');
 $r = fatura_tanim_sil($db, $TEV7, 1);
-ok('kullanılan tevkifat tanımı silinir; eski belge snapshot\'ı bozulmaz; audit delete', $r['ok'] && fatura_tanim_bul($db, $TEV7) === null && fatura_ham($db, $TEVB)['tevkifat_ad'] === 'Tevkifat 7/10' && audit_say('delete') === $ad0 + 1);
+ok('kullanılan tevkifat tanımı silinir; eski belge snapshot\'ı bozulmaz; audit delete', $r['ok'] && fatura_tanim_bul($db, $TEV7) === null && fatura_ham($db, $TEVB)['tevkifat_ad'] === 'TEVKİFAT 7/10' && audit_say('delete') === $ad0 + 1);
 $r = fatura_tanim_durum($db, $ABC, false, 1);
 ok('tanım pasifleştirilir; pasif seri seçilemez (varsayılan FTR\'ye düşmez — ilk aktif)', $r['ok'] && (int)fatura_tanim_bul($db, $ABC)['aktif'] === 0 && fatura_seri_sec($db, 'fatura', $ABC) === null && fatura_seri_sec($db, 'fatura', 0)['kod'] === 'FTR');
 ok('sablon: metin zorunlu, belge_turu tür kodu ya da boş', !$at(['tur' => 'sablon', 'ad' => 'Boş'])['ok'] && !$at(['tur' => 'sablon', 'ad' => 'X', 'metin' => 'y', 'belge_turu' => 'yok'])['ok'] && $at(['tur' => 'sablon', 'ad' => 'Genel not', 'metin' => 'Teşekkürler.'])['ok']);
@@ -542,7 +542,7 @@ echo "\n=== 20. Audit / cari özeti / son fiyat ===\n";
 ok('audit eylemleri (fatura): yalnız create|cancel|update|delete|migrate', !$db->query("SELECT COUNT(*) FROM audit_log WHERE module = 'fatura' AND action NOT IN ('create','cancel','update','delete','migrate')")->fetchColumn()
     && audit_say('create') >= 25 && audit_say('cancel') === 6 && audit_say('update') >= 4 && audit_say('delete') >= 2, json_encode($db->query("SELECT action, COUNT(*) n FROM audit_log WHERE module = 'fatura' GROUP BY action")->fetchAll()));
 ok('audit create belge kaydı: tur, belge_no, cari_id, stok_fis_id, cari_hareket_id', say('audit_log', "module = 'fatura' AND action = 'create' AND record_id = ? AND new_values LIKE '%\"tur\":\"satis\"%' AND new_values LIKE '%stok_fis_id%' AND new_values LIKE '%cari_hareket_id%'", [$S2]) === 1);
-ok('audit cancel: before gecerli → after iptal + neden', say('audit_log', "module = 'fatura' AND action = 'cancel' AND record_id = ? AND old_values LIKE '%gecerli%' AND new_values LIKE '%Müşteri iptal etti%'", [$S2]) === 1);
+ok('audit cancel: before gecerli → after iptal + neden', say('audit_log', "module = 'fatura' AND action = 'cancel' AND record_id = ? AND old_values LIKE '%gecerli%' AND new_values LIKE '%MÜŞTERİ İPTAL ETTİ%'", [$S2]) === 1);
 ok('iç çağrılar kendi audit\'ini yazar (stok create kaynak fatura:, cari cancel kaynak_modul fatura)', say('audit_log', "module = 'stok' AND action = 'create' AND new_values LIKE '%\"kaynak\":\"fatura:%'") >= 5
     && say('audit_log', "module = 'cari' AND action = 'cancel' AND new_values LIKE '%\"kaynak_modul\":\"fatura\"%'") >= 3);
 $oz = fatura_cari_ozet($db, $MUS2, 'satis');

@@ -655,7 +655,7 @@ function ceksenet_tanimlari_govde(PDO $pdo): string
 // ── Bordro çıktısı (cek_cikti.php) ──────────────────────────────────────────
 
 /** Türkçe büyük harf ("Ciro" → "CİRO"). */
-function ceksenet_buyuk(string $s): string { return mb_strtoupper(strtr($s, ['i' => 'İ', 'ı' => 'I']), 'UTF-8'); }
+function ceksenet_buyuk(string $s): string { return tr_buyuk($s); }
 
 /** Bordro başlığı: giriş/çıkış bordroları "ÇEK GİRİŞ BORDROSU" / "ÇEK ÇIKIŞ BORDROSU"; işlem bordroları işlem adıyla ("ÇEK CİRO ET BORDROSU"). */
 function ceksenet_bordro_baslik(array $b): string

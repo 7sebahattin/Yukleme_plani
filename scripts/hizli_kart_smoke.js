@@ -142,7 +142,7 @@ async function cariAkis(browser, srv, vp, dokunmatik, etiket, tcknNo) {
   ok(`[${etiket}] İptal kapatır`, !(await acik(p)));
   // Alan hatası (sunucu): geçersiz TCKN → alanın altında; kayıt yok
   await pencereAc(p, 'cari');
-  const unvan = 'Hızlı E2E Müstahsil ' + etiket;
+  const unvan = ('HIZLI E2E MÜSTAHSİL ' + etiket).toLocaleUpperCase('tr-TR');
   await doldur(p, 'unvan', unvan);
   await tipSec(p, 'mustahsil');
   await doldur(p, 'tckn', '12345678900');
@@ -190,7 +190,7 @@ async function stokAkis(browser, srv, vp, dokunmatik, etiket) {
   }
   ok(`[${etiket}] varsayılan: tip Ürün, birim kg, HKS alanı görünür`, await p.evaluate(() => { const b = document.querySelector('#hkModal [data-hk-bolum="stok"]'); return b.querySelector('[name=tip]').value === 'urun' && b.querySelector('[name=ana_birim]').value === 'kg' && !b.querySelector('[data-hk-hks-alan]').hidden; }));
   ok(`[${etiket}] v614: tip Ürün → Ambalaj tipi + Birim dara alanları GİZLİ`, await p.evaluate(() => { const b = document.querySelector('#hkModal [data-hk-bolum="stok"]'); const a = [...b.querySelectorAll('[data-hk-ambalaj-alan]')]; return a.length === 2 && a.every(l => l.hidden && l.offsetParent === null); }));
-  const ad = 'Hızlı E2E Kasa ' + etiket;
+  const ad = ('HIZLI E2E KASA ' + etiket).toLocaleUpperCase('tr-TR');
   await doldur(p, 'ad', ad);
   // HKS: yazınca süzülen liste → seç
   await p.fill('#hkHksAra', 'doma');
@@ -202,7 +202,7 @@ async function stokAkis(browser, srv, vp, dokunmatik, etiket) {
   await tipSec(p, 'malzeme');
   await p.selectOption('#hkModal [name=ana_birim]', 'adet');
   ok(`[${etiket}] tip Malzeme → HKS alanı gizlenir; v614: Ambalaj tipi + Birim dara görünür`, await p.evaluate(() => document.querySelector('#hkModal [data-hk-hks-alan]').hidden && [...document.querySelectorAll('#hkModal [data-hk-ambalaj-alan]')].every(l => !l.hidden && l.offsetParent !== null)));
-  await p.selectOption('#hkModal [name=ambalaj_tip_id]', { label: 'Kasa' });
+  await p.selectOption('#hkModal [name=ambalaj_tip_id]', { label: 'KASA' });
   ok(`[${etiket}] ambalaj seçilince dara zorunlu işareti (*) görünür`, await p.evaluate(() => !document.querySelector('[data-hk-dara-zorunlu]').hidden));
   const post0 = srv.sayi(/^POST \/api_hizli_kart/);
   await p.click('#hkModal [data-hk-kaydet]'); await bekle(150);
@@ -249,7 +249,7 @@ async function stokAkis(browser, srv, vp, dokunmatik, etiket) {
       setTimeout(() => document.getElementById('hkForm').requestSubmit(), 450);
       setTimeout(() => res({ acti: true, zaman: true }), 7000);
     }));
-    ok('HizliKart.ac({tur, ad, tip, sonra}) → sonra(kart) {ok, tur, id, kod, ad, hizli:1, eksikler}', sonuc.acti && sonuc.k && sonuc.k.ok && sonuc.k.tur === 'cari' && sonuc.k.id > 0 && /^C\d{5}$/.test(sonuc.k.kod) && sonuc.k.ad === 'API Çağrı Örnek Ltd.' && sonuc.k.hizli === 1 && Array.isArray(sonuc.k.eksikler), JSON.stringify(sonuc));
+    ok('HizliKart.ac({tur, ad, tip, sonra}) → sonra(kart) {ok, tur, id, kod, ad, hizli:1, eksikler}', sonuc.acti && sonuc.k && sonuc.k.ok && sonuc.k.tur === 'cari' && sonuc.k.id > 0 && /^C\d{5}$/.test(sonuc.k.kod) && sonuc.k.ad === 'API ÇAĞRI ÖRNEK LTD.' && sonuc.k.hizli === 1 && Array.isArray(sonuc.k.eksikler), JSON.stringify(sonuc));
     ok('ad + tip verilince pencere açılır, kapandıktan sonra bildirim görünür (yönlendirme yok)', /Hızlı eklendi/.test(await bildirim(p)) && /cari_kartlari\.php$/.test(p.url()));
     ok('HizliKart.ac({tur:"stok"}) cari sayfasında false (bileşende stok bölümü yok)', await p.evaluate(() => window.HizliKart.ac({ tur: 'stok' }) === false && window.HizliKart.kullanilabilir('cari') === true));
     await p.context().close();

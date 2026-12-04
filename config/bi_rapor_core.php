@@ -5,6 +5,7 @@
 // · CSV Formula Injection Koruması (B-33)
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) {
     http_response_code(404);
@@ -245,8 +246,8 @@ function bi_yonetici_ozeti(PDO $pdo, string $basTarih, string $bitTarih): array
 function bi_sablon_kaydet(PDO $pdo, array $g, int $uid): array
 {
     $kaynaklar = bi_veri_kaynaklari();
-    $kod  = mb_strtoupper(mb_substr(trim((string)($g['kod'] ?? '')), 0, 40, 'UTF-8'), 'UTF-8');
-    $ad   = mb_substr(trim((string)($g['ad'] ?? '')), 0, 160, 'UTF-8');
+    $kod  = mb_substr(tr_buyuk_ascii((string)($g['kod'] ?? '')), 0, 40, 'UTF-8');
+    $ad   = mb_substr(tr_buyuk((string)($g['ad'] ?? '')), 0, 160, 'UTF-8');
     $src  = (string)($g['veri_kaynagi'] ?? '');
     if (!isset($kaynaklar[$src])) return ['ok' => false, 'hata' => 'Geçersiz veri kaynağı seçildi.', 'kod' => 422];
     if ($ad === '') return ['ok' => false, 'hata' => 'Rapor şablon adı zorunludur.', 'kod' => 422];

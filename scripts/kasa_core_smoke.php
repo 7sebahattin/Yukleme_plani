@@ -46,8 +46,8 @@ $rap = kasa_migrate($db);
 ok('kasa_migrate: 3 tablo oluşturuldu', count($rap) === 3 && !array_filter($rap, fn($x) => $x['durum'] !== 'olusturuldu'), json_encode($rap, JSON_UNESCAPED_UNICODE));
 ok('kasa_hazir() = true; kasa_eksik_semalar boş', kasa_hazir($db) && kasa_eksik_semalar($db) === []);
 ok('tohum: 2 gelir + 6 gider kalemi; kasa kartı tohumu YOK', say('kasa_tanimlar') === 8 && say('kasa_tanimlar', "tur = 'gelir'") === 2 && say('kasa_tanimlar', "tur = 'gider'") === 6 && say('kasa_kartlar') === 0 && count(kasa_tanim_tohumu()) === 8);
-ok('tohum adları: Diğer Gelir, Faiz Geliri / Genel Gider, Yakıt, Yemek, Nakliye, Kırtasiye, Banka Masrafı', array_column(kasa_tanim_listesi($db, 'gelir'), 'ad') === ['Diğer Gelir', 'Faiz Geliri']
-    && array_column(kasa_tanim_listesi($db, 'gider'), 'ad') === ['Genel Gider', 'Yakıt', 'Yemek', 'Nakliye', 'Kırtasiye', 'Banka Masrafı']);
+ok('tohum adları: Diğer Gelir, Faiz Geliri / Genel Gider, Yakıt, Yemek, Nakliye, Kırtasiye, Banka Masrafı', array_column(kasa_tanim_listesi($db, 'gelir'), 'ad') === ['DİĞER GELİR', 'FAİZ GELİRİ']
+    && array_column(kasa_tanim_listesi($db, 'gider'), 'ad') === ['GENEL GİDER', 'YAKIT', 'YEMEK', 'NAKLİYE', 'KIRTASİYE', 'BANKA MASRAFI']);
 $rap2 = kasa_migrate($db);
 ok('ikinci migrate: hepsi "var", tohum çoğalmaz', !array_filter($rap2, fn($x) => $x['durum'] !== 'var') && say('kasa_tanimlar') === 8);
 ok('hazır şemada kasa_sayfa_kapisi sessizce döner', (function () use ($db) { ob_start(); kasa_sayfa_kapisi($db); return ob_get_clean() === ''; })());
@@ -96,7 +96,7 @@ ok('audit create +1 (kayit=kart)', audit_say('create') === $a0 + 1);
 $idD = (int)$r['id'];
 $r = kasa_kart_kaydet($db, ['ad' => 'Banka Hesabı X', 'kod' => 'bnk-x', 'tip' => 'banka', 'para_birimi' => 'EUR', 'banka_adi' => 'Örnek Banka', 'sube' => 'Merkez', 'iban' => 'tr33 0006 1005 1978 6457 8413 26', 'eksi_izin' => '1', 'aciklama' => 'Deneme'], 1);
 $kb = $r['ok'] ? kasa_kart_oku($db, (int)$r['id']) : null;
-ok('banka kartı: kod büyük harf, IBAN boşluksuz büyük, banka alanları tutulur, eksi_izin=1', $kb && $kb['kod'] === 'BNK-X' && $kb['iban'] === 'TR330006100519786457841326' && $kb['banka_adi'] === 'Örnek Banka' && (int)$kb['eksi_izin'] === 1 && $kb['para_birimi'] === 'EUR', json_encode($r, JSON_UNESCAPED_UNICODE));
+ok('banka kartı: kod büyük harf, IBAN boşluksuz büyük, banka alanları tutulur, eksi_izin=1', $kb && $kb['kod'] === 'BNK-X' && $kb['iban'] === 'TR330006100519786457841326' && $kb['banka_adi'] === 'ÖRNEK BANKA' && (int)$kb['eksi_izin'] === 1 && $kb['para_birimi'] === 'EUR', json_encode($r, JSON_UNESCAPED_UNICODE));
 $idBX = (int)$r['id'];
 $r = kasa_kart_kaydet($db, ['ad' => 'Nakit Y', 'tip' => 'nakit', 'banka_adi' => 'Olmamalı', 'sube' => 'Olmamalı', 'iban' => 'TR330006100519786457841326'], 1);
 $ky = $r['ok'] ? kasa_kart_oku($db, (int)$r['id']) : null;
@@ -113,7 +113,7 @@ $r = kasa_kart_kaydet($db, ['ad' => 'Xx Kasa', 'kod' => 'ks-001'], 1);
 ok('kod çakışması: kod=kullanimda (uç 409)', ($r['kod'] ?? '') === 'kullanimda');
 ok('hatalı kayıtlar kart sayısını değiştirmedi (7)', say('kasa_kartlar') === 7);
 $r = kasa_kart_kaydet($db, ['ad' => 'Deneme Kasa 2', 'kod' => 'KS-005', 'tip' => 'nakit', 'para_birimi' => 'TRY'], 1, $idD);
-ok('kendi koduyla güncelleme çakışma sayılmaz + ad değişti', $r['ok'] && kasa_kart_oku($db, $idD)['ad'] === 'Deneme Kasa 2');
+ok('kendi koduyla güncelleme çakışma sayılmaz + ad değişti', $r['ok'] && kasa_kart_oku($db, $idD)['ad'] === 'DENEME KASA 2');
 $u0 = audit_say('update');
 kasa_kart_kaydet($db, ['ad' => 'Deneme Kasa 2', 'kod' => 'KS-005', 'tip' => 'nakit', 'para_birimi' => 'TRY'], 1, $idD);
 ok('değişiklik yoksa audit update yazılmaz', audit_say('update') === $u0);
@@ -140,9 +140,9 @@ ok('satır: yön G, tutar 1000.00, pb TRY (kasadan), durum gecerli, depo = aktif
 ok('audit: hareket create yazıldı (kayit=hareket)', audit_say('create') === $ac + 1);
 $gelirK = (int)kasa_tanim_listesi($db, 'gelir')[0]['id']; $giderK = (int)kasa_tanim_listesi($db, 'gider')[1]['id'];   // Diğer Gelir / Yakıt
 $r = ekle($kY, 'gelir', '250,50', ['kalem_id' => (string)$gelirK]);
-ok('gelir: G, kalem anlık görüntüsü "Diğer Gelir", bakiye 1.250,50', $r['ok'] && kasa_hareket_oku($db, (int)$r['id'])['kalem_ad'] === 'Diğer Gelir' && str_starts_with($r['belge_no'], 'KGL-') && kasa_bakiye($db, $kY) === 125050);
+ok('gelir: G, kalem anlık görüntüsü "Diğer Gelir", bakiye 1.250,50', $r['ok'] && kasa_hareket_oku($db, (int)$r['id'])['kalem_ad'] === 'DİĞER GELİR' && str_starts_with($r['belge_no'], 'KGL-') && kasa_bakiye($db, $kY) === 125050);
 $r = ekle($kY, 'gider', '100,25', ['kalem_id' => (string)$giderK]);
-ok('gider: C, kalem "Yakıt", bakiye 1.150,25', $r['ok'] && kasa_hareket_oku($db, (int)$r['id'])['yon'] === 'C' && kasa_hareket_oku($db, (int)$r['id'])['kalem_ad'] === 'Yakıt' && str_starts_with($r['belge_no'], 'KGD-') && kasa_bakiye($db, $kY) === 115025);
+ok('gider: C, kalem "Yakıt", bakiye 1.150,25', $r['ok'] && kasa_hareket_oku($db, (int)$r['id'])['yon'] === 'C' && kasa_hareket_oku($db, (int)$r['id'])['kalem_ad'] === 'YAKIT' && str_starts_with($r['belge_no'], 'KGD-') && kasa_bakiye($db, $kY) === 115025);
 $n0 = say('kasa_hareketler');
 $hata = [
     'gider kalemi yok' => [['tur' => 'gider'], 'kalem_id'], 'gelir fişine gider kalemi' => [['tur' => 'gelir', 'kalem_id' => (string)$giderK], 'kalem_id'],
@@ -204,7 +204,7 @@ $tahId = (int)$r['id']; $satir = kasa_hareket_oku($db, $tahId);
 $cs = $satir['cari_hareket_id'] !== null ? cari_hareket_oku($db, (int)$satir['cari_hareket_id']) : null;
 ok('cari_tahsilat: kasa G + cari "tahsilat" Alacak satırı (kaynak kasa:id, TRY, aynı tutar, belge TAH-), cari_belge_no döner', $r['ok'] && $cs !== null && $cs['tur'] === 'tahsilat' && $cs['yon'] === 'A' && (float)$cs['tutar'] === 500.0 && $cs['para_birimi'] === 'TRY'
     && $cs['kaynak_modul'] === 'kasa' && (int)$cs['kaynak_id'] === $tahId && str_starts_with($cs['belge_no'], 'TAH-') && $r['cari_belge_no'] === $cs['belge_no'] && $cs['evrak_no'] === 'MKB-1' && $cs['odeme_sekli'] === null && (int)$cs['cari_id'] === $C1, json_encode([$r, $cs], JSON_UNESCAPED_UNICODE));
-ok('cari açıklaması otomatik: etiket + belge no + kasa adı + kullanıcı notu', str_contains($cs['aciklama'], 'Cari Tahsilat') && str_contains($cs['aciklama'], $r['belge_no']) && str_contains($cs['aciklama'], 'Cari Kasası') && str_contains($cs['aciklama'], 'Peşin tahsilat'));
+ok('cari açıklaması otomatik: etiket + belge no + kasa adı + kullanıcı notu', str_contains($cs['aciklama'], 'CARİ TAHSİLAT') && str_contains($cs['aciklama'], $r['belge_no']) && str_contains($cs['aciklama'], 'CARİ KASASI') && str_contains($cs['aciklama'], 'PEŞİN TAHSİLAT'));
 ok('cari bakiyesi: tahsilat C1 bakiyesini tam 500,00 azaltır (Alacak yönü)', cari_bakiye($db, $C1)['TRY']['bakiye'] === $cb0 - 50000);
 $odeId = (int)ekle($kC, 'cari_odeme', '200,00', ['cari_id' => (string)$C2])['id'];
 $co = cari_hareket_oku($db, (int)kasa_hareket_oku($db, $odeId)['cari_hareket_id']);
@@ -222,7 +222,7 @@ ok('rollback sonrası aynı istek anahtarı yeniden kullanılabilir (ilk deneme 
 ok('iptal doğrulama: neden kısa / 501 / bulunamadı', !kasa_hareket_iptal($db, $tahId, 'ab', 1)['ok'] && isset(kasa_hareket_iptal($db, $tahId, 'ab', 1)['alanlar']['neden']) && !kasa_hareket_iptal($db, $tahId, str_repeat('x', 501), 1)['ok'] && !kasa_hareket_iptal($db, 99999, 'Yok böyle', 1)['ok']);
 $i0 = audit_say('cancel');
 $r = kasa_hareket_iptal($db, $tahId, 'Yanlış cari seçildi', 1);
-ok('iptal: kasa satırı + bağlı cari satırı İPTAL (neden/kim/ne zaman), iptal_idler, audit cancel', $r['ok'] && kasa_hareket_oku($db, $tahId)['durum'] === 'iptal' && kasa_hareket_oku($db, $tahId)['iptal_neden'] === 'Yanlış cari seçildi'
+ok('iptal: kasa satırı + bağlı cari satırı İPTAL (neden/kim/ne zaman), iptal_idler, audit cancel', $r['ok'] && kasa_hareket_oku($db, $tahId)['durum'] === 'iptal' && kasa_hareket_oku($db, $tahId)['iptal_neden'] === 'YANLIŞ CARİ SEÇİLDİ'
     && (int)kasa_hareket_oku($db, $tahId)['iptal_by'] === 1 && kasa_hareket_oku($db, $tahId)['iptal_at'] !== null && cari_hareket_oku($db, (int)$cs['id'])['durum'] === 'iptal' && count($r['cari_iptal']) === 1 && audit_say('cancel') === $i0 + 1, json_encode($r, JSON_UNESCAPED_UNICODE));
 ok('iptal sonrası kasa bakiyesi: 500,00 tahsilat düştü → 777,77 tahsilat − 200,00 ödeme = 577,77', kasa_bakiye($db, $kC) === 77777 - 20000);
 $r = kasa_hareket_iptal($db, $tahId, 'Tekrar deneme', 1);
@@ -288,7 +288,7 @@ $r = kasa_hareket_iptal($db, (int)ekle($kK, 'kaynak_giris', '10,00', ['aciklama'
 ok('kasa ekranından kaynaklı satır iptali → 409 kaynakli (kaynak belgesinden iptal edin)', !$r['ok'] && $r['kod'] === 'kaynakli' && str_contains($r['hata'], 'kaynak belgesinden iptal edin'));
 $a1 = audit_say('cancel');
 $r = kasa_kaynakli_iptal($db, 'ceksenet', 7, 'Çek iadesi yapıldı', 1);
-ok('kasa_kaynakli_iptal: satır iptal, iptal_idler, neden damgası, audit cancel +1', $r['ok'] && count($r['iptal_idler']) === 1 && kasa_hareket_oku($db, $r['iptal_idler'][0])['durum'] === 'iptal' && kasa_hareket_oku($db, $r['iptal_idler'][0])['iptal_neden'] === 'Çek iadesi yapıldı' && audit_say('cancel') === $a1 + 1, json_encode($r, JSON_UNESCAPED_UNICODE));
+ok('kasa_kaynakli_iptal: satır iptal, iptal_idler, neden damgası, audit cancel +1', $r['ok'] && count($r['iptal_idler']) === 1 && kasa_hareket_oku($db, $r['iptal_idler'][0])['durum'] === 'iptal' && kasa_hareket_oku($db, $r['iptal_idler'][0])['iptal_neden'] === 'ÇEK İADESİ YAPILDI' && audit_say('cancel') === $a1 + 1, json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = kasa_kaynakli_iptal($db, 'ceksenet', 7, 'Çek iadesi yapıldı', 1);
 ok('kaynaklı iptal IDEMPOTENT: tekrar → ok + boş liste, ek audit YOK', $r['ok'] && $r['iptal_idler'] === [] && audit_say('cancel') === $a1 + 1);
 ok('kaynaklı iptal: kaynağı olmayan → ok + boş', kasa_kaynakli_iptal($db, 'ceksenet', 5555, 'Yok bu kaynak', 1)['iptal_idler'] === []);
@@ -363,13 +363,13 @@ ok('liste: sayfalama limit 2 offset 2 → 2 satır, toplam 5, yurume sayfa baş�
 $o = kasa_hareket_listesi($db, ['kasa_id' => $kF, 'durum' => 'tumu'])['ozet'];
 ok('liste özeti: yalnız GEÇERLİ satırlar; TRY giriş 1.210,00, çıkış 75,00, adet 5', $o['TRY'] === ['giris' => 121000, 'cikis' => 7500, 'adet' => 5], json_encode($o));
 ok('liste: kasa süzgeci yokken pb başına ayrı özet (TRY + USD karışmaz)', (function () use ($db) { $o = kasa_hareket_listesi($db, ['durum' => 'gecerli'])['ozet']; return isset($o['TRY'], $o['USD']) && array_keys($o) === ['TRY', 'USD']; })());
-ok('liste satırı virman eşi kasası: karsi_kasa_ad', (function () use ($db, $vA, $vB) { kasa_virman_ekle($db, ['kaynak_kasa_id' => (string)$vA, 'hedef_kasa_id' => (string)$vB, 'tarih' => gun(0), 'tutar' => '1,00'], 1); $s = kasa_hareket_listesi($db, ['kasa_id' => $vA, 'tur' => 'virman', 'durum' => 'gecerli'])['satirlar']; return $s && $s[0]['karsi_kasa_ad'] === 'Virman B'; })());
+ok('liste satırı virman eşi kasası: karsi_kasa_ad', (function () use ($db, $vA, $vB) { kasa_virman_ekle($db, ['kaynak_kasa_id' => (string)$vA, 'hedef_kasa_id' => (string)$vB, 'tarih' => gun(0), 'tutar' => '1,00'], 1); $s = kasa_hareket_listesi($db, ['kasa_id' => $vA, 'tur' => 'virman', 'durum' => 'gecerli'])['satirlar']; return $s && $s[0]['karsi_kasa_ad'] === 'VİRMAN B'; })());
 ok('liste: bilinmeyen durum → tumu', kasa_hareket_listesi($db, ['kasa_id' => $kF, 'durum' => 'x'])['toplam_satir'] === 6);
 
 echo "\n=== 12. Depo ===\n";
 $DEPOLAR = ['Şube Depo'];
 $ls = array_column(kasa_kart_listesi($db)['satirlar'], 'ad');
-ok('kart listesi: aktif depo (Şube) + boş depolu kasalar; Merkez Depo kasası GİZLİ', in_array('Şube Kasası', $ls, true) && in_array('Örnek Banka TL', $ls, true) && in_array('Döviz Kasası', $ls, true) && !in_array('Merkez Kasa', $ls, true));
+ok('kart listesi: aktif depo (Şube) + boş depolu kasalar; Merkez Depo kasası GİZLİ', in_array('ŞUBE KASASI', $ls, true) && in_array('ÖRNEK BANKA TL', $ls, true) && in_array('DÖVİZ KASASI', $ls, true) && !in_array('MERKEZ KASA', $ls, true));
 ok('kasa_secenekleri aynı süzgeci uygular', !in_array($K, array_column(kasa_secenekleri($db), 'id'), true) && in_array($S, array_column(kasa_secenekleri($db), 'id'), true));
 $n = say('kasa_hareketler');
 $r = ekle($K, 'acilis', '1,00');
@@ -383,7 +383,7 @@ $AKTIF_DEPO = 'Merkez Depo'; $rs2 = ekle($S, 'acilis', '5,00');   // ikinci hare
 ok('kasa_bakiye depo süzgeci UYGULAMAZ: farklı depo damgalı iki hareket de bakiyeye girer (+15,00), bakiye int', $rs1['ok'] && $rs2['ok'] && kasa_hareket_oku($db, (int)$rs1['id'])['depo'] === 'Şube Depo' && kasa_hareket_oku($db, (int)$rs2['id'])['depo'] === 'Merkez Depo'
     && kasa_bakiye($db, $S) === $b0 + 1500 && is_int(kasa_bakiye($db, $S)) && kasa_bakiye_kilitli($db, $S) === kasa_bakiye($db, $S));
 $DEPOLAR = null;
-ok('kısıtsız kullanıcı hepsini görür', in_array('Merkez Kasa', array_column(kasa_kart_listesi($db)['satirlar'], 'ad'), true));
+ok('kısıtsız kullanıcı hepsini görür', in_array('MERKEZ KASA', array_column(kasa_kart_listesi($db)['satirlar'], 'ad'), true));
 ok('hareket deposu = active_depot() damgası (kasa kartı deposundan bağımsız)', (function () use ($db, $S) { global $AKTIF_DEPO; $AKTIF_DEPO = 'Şube Depo'; $r = ekle($S, 'acilis', '2,00'); $d = kasa_hareket_oku($db, (int)$r['id'])['depo']; $AKTIF_DEPO = 'Merkez Depo'; return $d === 'Şube Depo'; })());
 
 echo "\n=== 13. Kart listesi / silme ===\n";
@@ -406,7 +406,7 @@ ok('bakiyesi olan kasa pasife alınır + uyarı', $r['ok'] && str_contains((stri
 
 echo "\n=== 14. Tanımlar (gelir / gider kalemleri) ===\n";
 ekle($K, 'acilis', '100,00');
-ok('kasa_tanim_listesi: geçersiz tür boş; kullanım sayısı (Yakıt kullanımda)', kasa_tanim_listesi($db, 'x') === [] && (int)array_values(array_filter(kasa_tanim_listesi($db, 'gider'), fn($t) => $t['ad'] === 'Yakıt'))[0]['kullanim'] > 0);
+ok('kasa_tanim_listesi: geçersiz tür boş; kullanım sayısı (Yakıt kullanımda)', kasa_tanim_listesi($db, 'x') === [] && (int)array_values(array_filter(kasa_tanim_listesi($db, 'gider'), fn($t) => $t['ad'] === 'YAKIT'))[0]['kullanim'] > 0);
 $r = kasa_tanim_kaydet($db, 'gider', 'Su Faturası', 70, 1);
 ok('tanım ekle: aktif, sıra 70, audit', $r['ok'] && kasa_tanim_bul($db, (int)$r['id'])['sira'] == 70 && (int)kasa_tanim_bul($db, (int)$r['id'])['aktif'] === 1);
 $tid = (int)$r['id'];
@@ -414,10 +414,10 @@ ok('tanım ad TR-duyarsız tekil ("SU FATURASI" / "su faturası")', !kasa_tanim_
 ok('aynı ad FARKLI türde serbest (gelir: Su Faturası)', kasa_tanim_kaydet($db, 'gelir', 'Su Faturası', 1, 1)['ok']);
 ok('tanım doğrulama: boş ad / 101 karakter / geçersiz tür', !kasa_tanim_kaydet($db, 'gider', ' ', 1, 1)['ok'] && !kasa_tanim_kaydet($db, 'gider', str_repeat('a', 101), 1, 1)['ok'] && !kasa_tanim_kaydet($db, 'cari', 'Xyz', 1, 1)['ok']);
 $r = kasa_tanim_kaydet($db, 'gelir', 'Su Gideri', 5, 1, $tid);
-ok('düzenleme: ad + sıra güncellenir, TÜR DEĞİŞMEZ (gider kalır)', $r['ok'] && kasa_tanim_bul($db, $tid)['ad'] === 'Su Gideri' && kasa_tanim_bul($db, $tid)['tur'] === 'gider' && kasa_tanim_bul($db, $tid)['sira'] == 5);
+ok('düzenleme: ad + sıra güncellenir, TÜR DEĞİŞMEZ (gider kalır)', $r['ok'] && kasa_tanim_bul($db, $tid)['ad'] === 'SU GİDERİ' && kasa_tanim_bul($db, $tid)['tur'] === 'gider' && kasa_tanim_bul($db, $tid)['sira'] == 5);
 ok('düzenleme: bulunamadı', !kasa_tanim_kaydet($db, 'gider', 'Abc', 1, 1, 99999)['ok']);
 $hk = ekle($K, 'gider', '0,50', ['kalem_id' => (string)$tid]);
-ok('kullanılan kalemin adı sonradan değişse de hareket anlık görüntüsü KALIR', $hk['ok'] && (function () use ($db, $tid, $hk) { kasa_tanim_kaydet($db, 'gider', 'Su Gideri 2', 5, 1, $tid); return kasa_hareket_oku($db, (int)$hk['id'])['kalem_ad'] === 'Su Gideri'; })());
+ok('kullanılan kalemin adı sonradan değişse de hareket anlık görüntüsü KALIR', $hk['ok'] && (function () use ($db, $tid, $hk) { kasa_tanim_kaydet($db, 'gider', 'Su Gideri 2', 5, 1, $tid); return kasa_hareket_oku($db, (int)$hk['id'])['kalem_ad'] === 'SU GİDERİ'; })());
 $r = kasa_tanim_sil($db, $tid, 1);
 ok('kullanılan kalem silinemez: 409 kodu kullanimda (pasifleştirin)', !$r['ok'] && $r['kod'] === 'kullanimda' && kasa_tanim_bul($db, $tid) !== null);
 ok('tanım durum: pasif kalem yeni harekete SEÇİLEMEZ; yeniden aktifleşince seçilir', (function () use ($db, $tid, $K) { kasa_tanim_durum($db, $tid, false, 1); $r = ekle($K, 'gider', '0,01', ['kalem_id' => (string)$tid]); kasa_tanim_durum($db, $tid, true, 1); return !$r['ok'] && isset($r['alanlar']['kalem_id']) && ekle($K, 'gider', '0,01', ['kalem_id' => (string)$tid])['ok']; })());
@@ -509,7 +509,7 @@ $DEPOLAR = ['Merkez Depo'];
 $r = kasa_hareket_iptal($db, (int)$hS['id'], 'baska depo kasasi', 1);
 ok('depo dışı kasada hareket iptali reddedilir (kod depo; mesaj hangi depo olduğunu söyler); hareket geçerli kalır', !$r['ok'] && ($r['kod'] ?? '') === 'depo' && str_contains((string)$r['hata'], 'Şube Depo') && kasa_hareket_oku($db, (int)$hS['id'])['durum'] === 'gecerli', json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = kasa_kart_kaydet($db, ['ad' => 'Degisti', 'tip' => 'nakit', 'para_birimi' => 'TRY', 'depo' => 'Şube Depo'], 1, $dS);
-ok('depo dışı kasanın kartı düzenlenemez (ad değişmedi)', !$r['ok'] && ($r['kod'] ?? '') === 'depo' && kasa_kart_oku($db, $dS)['ad'] === 'Dz Şube Kasa');
+ok('depo dışı kasanın kartı düzenlenemez (ad değişmedi)', !$r['ok'] && ($r['kod'] ?? '') === 'depo' && kasa_kart_oku($db, $dS)['ad'] === 'DZ ŞUBE KASA');
 ok('depo dışı kasa pasife alınamaz / silinemez (kart değişmedi)', !kasa_kart_durum($db, $dS, false, 1)['ok'] && (int)kasa_kart_oku($db, $dS)['aktif'] === 1 && !kasa_kart_sil($db, $dS, 1)['ok'] && kasa_kart_oku($db, $dS) !== null);
 $r = kasa_hareket_iptal($db, (int)$hB['id'], 'bos depolu kasa serbest', 1);
 ok('boş depolu kasada iptal her depoda serbest', $r['ok']);
@@ -519,7 +519,7 @@ $DEPOLAR = null;
 // kod / tip / para birimi düzenlemede korunur
 $kd = kasa_kart_kaydet($db, ['ad' => 'Kod Koru', 'kod' => 'KORU-1', 'tip' => 'banka', 'para_birimi' => 'USD', 'banka_adi' => 'Örnek'], 1);
 $ku = kasa_kart_kaydet($db, ['ad' => 'Kod Koru 2'], 1, (int)$kd['id']); $ko = kasa_kart_oku($db, (int)$kd['id']);
-ok('düzenleme: kod boş/yok → ESKİ kod korunur (yeni KS-nnn üretilmez); tip + para birimi gelmezse eski değer korunur', $kd['ok'] && $ku['ok'] && $ko['kod'] === 'KORU-1' && $ko['tip'] === 'banka' && $ko['para_birimi'] === 'USD' && $ko['ad'] === 'Kod Koru 2', json_encode([$ku, $ko], JSON_UNESCAPED_UNICODE));
+ok('düzenleme: kod boş/yok → ESKİ kod korunur (yeni KS-nnn üretilmez); tip + para birimi gelmezse eski değer korunur', $kd['ok'] && $ku['ok'] && $ko['kod'] === 'KORU-1' && $ko['tip'] === 'banka' && $ko['para_birimi'] === 'USD' && $ko['ad'] === 'KOD KORU 2', json_encode([$ku, $ko], JSON_UNESCAPED_UNICODE));
 $ku = kasa_kart_kaydet($db, ['ad' => 'Kod Koru 3', 'kod' => '', 'tip' => '', 'para_birimi' => ''], 1, (int)$kd['id']); $ko = kasa_kart_oku($db, (int)$kd['id']);
 ok('düzenleme: kod / tip / para birimi BOŞ metin gelse de korunur', $ku['ok'] && $ko['kod'] === 'KORU-1' && $ko['tip'] === 'banka' && $ko['para_birimi'] === 'USD');
 ok('yeni kartta kod boşsa hâlâ otomatik üretilir', ($ky = kasa_kart_kaydet($db, ['ad' => 'Kodsuz Yeni', 'tip' => 'nakit', 'para_birimi' => 'TRY'], 1))['ok'] && str_starts_with((string)kasa_kart_oku($db, (int)$ky['id'])['kod'], 'KS-'));

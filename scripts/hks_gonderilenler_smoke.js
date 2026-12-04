@@ -785,7 +785,7 @@ async function foto(sayfa, ad) { if (SHOT) await sayfa.screenshot({ path: path.j
     await p.setViewportSize(kipSonra);
     await p.waitForTimeout(400);
     const birim2 = mobil ? '#gonderilenListe tr.g-satir' : '#gonderilenListe .g-kart';
-    ok(et + ' filtre: kip değişince süzgeç korunur (1 sonuç, g1003)', (await p.locator(birim2).count()) === 1 && (await p.$eval(birim2, e => e.dataset.i)) === '2' && (await p.inputValue('#gonderilenAra')) === 'kayısı 06abc' && (await sayac()).trim() === '1 / 5 gönderim');
+    ok(et + ' filtre: kip değişince süzgeç korunur (1 sonuç, g1003)', (await p.locator(birim2).count()) === 1 && (await p.$eval(birim2, e => e.dataset.i)) === '2' && (await p.inputValue('#gonderilenAra')) === 'KAYISI 06ABC' && (await sayac()).trim() === '1 / 5 gönderim');
     await p.setViewportSize(mobil ? { width: 390, height: 844 } : { width: 1280, height: 800 });
     await p.waitForTimeout(400);
 

@@ -114,7 +114,7 @@ dogrula('oluşturuldu',            $r1['ok'], true);
 dogrula('id döndü',               $r1['id'] > 0, true);
 $empA = $r1['id'];
 $satir = db()->query("SELECT * FROM employees WHERE id=$empA")->fetch();
-dogrula('full_name kaydedildi',   $satir['full_name'], 'Ahmet Yılmaz');
+dogrula('full_name kaydedildi',   $satir['full_name'], 'AHMET YILMAZ');
 dogrula('varsayılan durum aktif', $satir['status'], 'aktif');
 dogrula('audit: employee_created', in_array('employee_created', array_column($GLOBALS['AUDIT'], 'action'), true), true);
 
@@ -151,7 +151,7 @@ dogrula('farklı user_id serbest',
 echo "\n=== 6. PERSONEL DÜZENLEME ===\n";
 $rEdit = pdks_personel_guncelle($empA, ['full_name' => 'Ahmet Yılmaz', 'personnel_no' => '101', 'department' => 'Ofis', 'status' => 'aktif'], 1, db());
 dogrula('güncellendi', $rEdit['ok'], true);
-dogrula('departman değişti', db()->query("SELECT department FROM employees WHERE id=$empA")->fetchColumn(), 'Ofis');
+dogrula('departman değişti', db()->query("SELECT department FROM employees WHERE id=$empA")->fetchColumn(), 'OFİS');
 dogrula('KENDİ sicilini koruyabilir (kendisiyle çakışma sayılmaz)',
     pdks_personel_guncelle($empA, ['full_name' => 'Ahmet Yılmaz', 'personnel_no' => '101'], 1, db())['ok'], true);
 dogrula('BAŞKASININ sicilini alamaz',

@@ -217,7 +217,7 @@ $profilVeri = function (array $p): array {
         <div class="sip-mail-gonderenler">
           <?php foreach (['siparis' => ['g_siparis', 'Sipariş + fiyat onayı (PO / Price Confirmation) gönderenleri'], 'lojistik' => ['g_lojistik', 'Lojistik (Loading List) gönderenleri'], 'odeme' => ['g_odeme', 'Ödeme avizosu (Payment advice) gönderenleri']] as $t => [$ad, $et]): ?>
             <label><?= h($et) ?>
-              <textarea name="<?= h($ad) ?>" rows="3" maxlength="1500" autocomplete="off" spellcheck="false"><?= h(implode("\n", $mailAyar['gonderen'][$t] ?? [])) ?></textarea>
+              <textarea name="<?= h($ad) ?>" data-buyuk-harf="hayir" rows="3" maxlength="1500" autocomplete="off" spellcheck="false"><?= h(implode("\n", $mailAyar['gonderen'][$t] ?? [])) ?></textarea>
             </label>
           <?php endforeach; ?>
         </div>
@@ -233,7 +233,7 @@ $profilVeri = function (array $p): array {
     <div class="card-head"><h2 id="sipEvrakMailBas">📦 Evrak takımı mail alıcıları</h2><span class="sip-soluk">En çok <?= (int)SIPARIS_EVRAK_MAIL_MAX ?></span></div>
     <p class="muted">Evrak takımı mail taslağında Kime'ye ilk sırada eklenir (ör. gümrük/customs adresi). PO'daki Packing List adresi (packinglist… hariç) ayrıca eklenir. En çok <?= (int)SIPARIS_EVRAK_MAIL_MAX ?>.</p>
     <?php if ($sil): ?>
-      <form method="post" action="siparis_ayarlar.php#evrak-mail" class="sip-form" data-sip-tek>
+      <form method="post" action="siparis_ayarlar.php#evrak-mail" class="sip-form" data-sip-tek data-buyuk-harf="hayir">
         <?= sipui_csrf() ?><input type="hidden" name="islem" value="evrak_mail_ayar">
         <label>Kime adresleri (satır başına bir adres)
           <textarea name="evrak_kime" rows="3" maxlength="2600" autocomplete="off" spellcheck="false"><?= h(implode("\n", $evrakKime)) ?></textarea>
@@ -254,7 +254,7 @@ $profilVeri = function (array $p): array {
     <div class="card-head"><h2 id="sipPklMailBas">📄 PKL mail ayarları</h2><span class="sip-soluk">Alıcılar ve mail metinleri</span></div>
     <p class="muted">PKL mail taslağında PO'daki Packing List adresine EK olarak her zaman Kime / Bilgi (CC)'ye eklenir; her listede en çok <?= (int)SIPARIS_EVRAK_MAIL_MAX ?> adres. Mail metinleri sevkiyat penceresinde açılan taslağın başlangıç metnidir (orada her seferinde ayrıca düzenlenebilir). Boş bırakırsanız varsayılan metin kullanılır; <code>{ad}</code> yerine gönderenin adı yazılır.</p>
     <?php if ($sil): ?>
-      <form method="post" action="siparis_ayarlar.php#pkl-mail" class="sip-form" data-sip-tek>
+      <form method="post" action="siparis_ayarlar.php#pkl-mail" class="sip-form" data-sip-tek data-buyuk-harf="hayir">
         <?= sipui_csrf() ?><input type="hidden" name="islem" value="pkl_mail_ayar">
         <label>PKL — ek Kime adresleri (satır başına bir adres)
           <textarea name="pkl_kime" rows="3" maxlength="2600" autocomplete="off" spellcheck="false"><?= h(implode("\n", $pklMail['kime'])) ?></textarea>

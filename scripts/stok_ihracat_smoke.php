@@ -83,7 +83,7 @@ ok('2. stok_ihracat_migrate: idempotent (ikisi de "var", hata yok)',
 
 $mevcut = stok_kart_oku($eski, $eskiId);
 ok('migrasyon sonrası eski kart korunur ve yeni kolonlar NULL başlar',
-    $mevcut !== null && $mevcut['ad'] === 'Eski Şema Nar' && $mevcut['ingilizce_ad'] === null && $mevcut['gtip'] === null);
+    $mevcut !== null && $mevcut['ad'] === 'ESKİ ŞEMA NAR' && $mevcut['ingilizce_ad'] === null && $mevcut['gtip'] === null);
 
 echo "\n=== 3. Ürün kartı: ingilizce_ad + gtip doğrulama ===\n";
 $rUrun = stok_kart_kaydet($eski, [
@@ -93,7 +93,7 @@ $rUrun = stok_kart_kaydet($eski, [
 $urunId = (int)($rUrun['id'] ?? 0);
 $urun = $urunId > 0 ? stok_kart_oku($eski, $urunId) : null;
 ok('ürün kartı: ingilizce_ad kırpılır, gtip boşluksuz 12 rakam kaydedilir (başındaki 0 korunur)',
-    $rUrun['ok'] && $urun !== null && $urun['ingilizce_ad'] === 'Pomegranate Hicaz' && $urun['gtip'] === '081090750000',
+    $rUrun['ok'] && $urun !== null && $urun['ingilizce_ad'] === 'POMEGRANATE HICAZ' && $urun['gtip'] === '081090750000',
     json_encode([$rUrun, $urun], JSON_UNESCAPED_UNICODE));
 
 $rGtipUzun = stok_kart_kaydet($eski, [
@@ -132,7 +132,7 @@ $rMalz = stok_kart_kaydet($eski, [
 $malzId = (int)($rMalz['id'] ?? 0);
 $malz = $malzId > 0 ? stok_kart_oku($eski, $malzId) : null;
 ok('malzeme kartı: ingilizce_ad kaydedilir, gtip NULL zorlanır',
-    $rMalz['ok'] && $malz !== null && $malz['ingilizce_ad'] === 'Plastic Crate 30x40' && $malz['gtip'] === null,
+    $rMalz['ok'] && $malz !== null && $malz['ingilizce_ad'] === 'PLASTIC CRATE 30X40' && $malz['gtip'] === null,
     json_encode([$rMalz, $malz], JSON_UNESCAPED_UNICODE));
 
 echo "\n=== 5. Diğer kartı: hem ingilizce_ad hem gtip NULL zorlanır ===\n";
@@ -159,8 +159,8 @@ $secMap = [];
 foreach ($sec as $s) $secMap[$s['id']] = $s;
 ok('stok_kart_secenekleri: ingilizce_ad ve gtip doğru döner (boşlar "")',
     isset($secMap[$urunId], $secMap[$malzId], $secMap[$digerId])
-    && $secMap[$urunId]['ingilizce_ad'] === 'Pomegranate Hicaz' && $secMap[$urunId]['gtip'] === '081090750000'
-    && $secMap[$malzId]['ingilizce_ad'] === 'Plastic Crate 30x40' && $secMap[$malzId]['gtip'] === ''
+    && $secMap[$urunId]['ingilizce_ad'] === 'POMEGRANATE HICAZ' && $secMap[$urunId]['gtip'] === '081090750000'
+    && $secMap[$malzId]['ingilizce_ad'] === 'PLASTIC CRATE 30X40' && $secMap[$malzId]['gtip'] === ''
     && $secMap[$digerId]['ingilizce_ad'] === '' && $secMap[$digerId]['gtip'] === '',
     json_encode($secMap, JSON_UNESCAPED_UNICODE));
 
@@ -170,8 +170,8 @@ $rEdit = stok_kart_kaydet($eski, [
 ], 1, $urunId);
 $urun2 = stok_kart_oku($eski, $urunId);
 ok('düzenlemede ingilizce_ad/gtip gönderilmezse mevcut DB değerleri korunur',
-    $rEdit['ok'] && $urun2['ad'] === 'Hicaz Nar (Güncel)'
-    && $urun2['ingilizce_ad'] === 'Pomegranate Hicaz' && $urun2['gtip'] === '081090750000',
+    $rEdit['ok'] && $urun2['ad'] === 'HİCAZ NAR (GÜNCEL)'
+    && $urun2['ingilizce_ad'] === 'POMEGRANATE HICAZ' && $urun2['gtip'] === '081090750000',
     json_encode($urun2, JSON_UNESCAPED_UNICODE));
 
 $rTipDeg = stok_kart_kaydet($eski, [
@@ -179,7 +179,7 @@ $rTipDeg = stok_kart_kaydet($eski, [
 ], 1, $urunId);
 $urun3 = stok_kart_oku($eski, $urunId);
 ok('tip urun → malzeme olunca gtip NULL olur, ingilizce_ad korunur',
-    $rTipDeg['ok'] && $urun3['ingilizce_ad'] === 'Pomegranate Hicaz' && $urun3['gtip'] === null,
+    $rTipDeg['ok'] && $urun3['ingilizce_ad'] === 'POMEGRANATE HICAZ' && $urun3['gtip'] === null,
     json_encode($urun3, JSON_UNESCAPED_UNICODE));
 
 // Geri ürün yapıp gtip + ingilizce_ad koy ve UI yardımcılarını doğrula
@@ -192,17 +192,17 @@ $urunUi['bakiye_milli'] = 0; $urunUi['kritik'] = false;
 
 $jsonUi = stok_kart_json($urunUi);
 ok('stok_kart_json: ingilizce_ad ve gtip içerir',
-    ($jsonUi['ingilizce_ad'] ?? null) === 'Pomegranate <Hicaz>' && ($jsonUi['gtip'] ?? null) === '081090750000');
+    ($jsonUi['ingilizce_ad'] ?? null) === 'POMEGRANATE <HICAZ>' && ($jsonUi['gtip'] ?? null) === '081090750000');
 
 $satirHtml = stok_kart_satiri($urunUi, true, false);
 ok('stok_kart_satiri: .st-ing-isim kaçışlı basılır ve data-ara ingilizce_ad içerir',
-    str_contains($satirHtml, '<span class="st-ing-isim">(Pomegranate &lt;Hicaz&gt;)</span>')
+    str_contains($satirHtml, '<span class="st-ing-isim">(POMEGRANATE &lt;HICAZ&gt;)</span>')
     && str_contains($satirHtml, 'pomegranate')
     && stok_kart_eslesir($urunUi, ['ara' => 'pomegranate', 'tip' => '', 'grup' => 0, 'durum' => 'aktif']));
 
 $detayHtml = stok_detay_html($eski, $urunUi);
 ok('stok_detay_html: başlık altında .st-ing-isim ve meta içinde GTİP: 081090750000 basılır',
-    str_contains($detayHtml, '<div class="st-ing-isim">Pomegranate &lt;Hicaz&gt;</div>')
+    str_contains($detayHtml, '<div class="st-ing-isim">POMEGRANATE &lt;HICAZ&gt;</div>')
     && str_contains($detayHtml, '<span>GTİP: 081090750000</span>'));
 
 $modalYeni = stok_modal_kart([

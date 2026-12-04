@@ -213,7 +213,7 @@ const gorunur = (page, id) => page.evaluate(i => {
         await page.waitForTimeout(300);
         const r8 = await page.evaluate(() => ({ rozet: document.getElementById('giModeBadge').textContent, ad: document.getElementById('giScanCavusAd').textContent,
                                                modDegistir: !document.getElementById('giModDegistir').hidden, geri: document.getElementById('giCavusDegistir2').textContent }));
-        ok('normal GİRİŞ modu: rozet "GİRİŞ MODU", çavuş adı, Modu Değiştir geri geldi', /^✅ GİRİŞ MODU$/.test(r8.rozet) && r8.ad === 'Çavuş A' && r8.modDegistir && /Çavuşu Değiştir/.test(r8.geri), JSON.stringify(r8));
+        ok('normal GİRİŞ modu: rozet "GİRİŞ MODU", çavuş adı, Modu Değiştir geri geldi', /^✅ GİRİŞ MODU$/.test(r8.rozet) && r8.ad === 'ÇAVUŞ A' && r8.modDegistir && /Çavuşu Değiştir/.test(r8.geri), JSON.stringify(r8));
         istekler.length = 0;
         await okut(page, '100000001');
         const k = istekler.find(i => i.uc === 'kaydet');

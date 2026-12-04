@@ -11,6 +11,7 @@
 // Hareket tablosuna INSERT/UPDATE yazan BAŞKA dosya olmaz.
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -142,7 +143,7 @@ function cari_migrate(PDO $pdo): array
                 $say = (int)$pdo->query('SELECT COUNT(*) FROM `cari_tanimlar`')->fetchColumn();
                 if ($say === 0) {
                     $ins = $pdo->prepare('INSERT INTO `cari_tanimlar` (tur, ad, sira, aktif, created_at) VALUES (?, ?, ?, 1, ?)');
-                    foreach (['Nakit', 'Havale/EFT', 'Çek', 'Senet', 'Kredi Kartı', 'Mahsup/Diğer'] as $i => $o) {
+                    foreach (['NAKİT', 'HAVALE/EFT', 'ÇEK', 'SENET', 'KREDİ KARTI', 'MAHSUP/DİĞER'] as $i => $o) {
                         $ins->execute(['odeme_sekli', $o, ($i + 1) * 10, date('Y-m-d H:i:s')]);
                     }
                 }
@@ -435,13 +436,14 @@ function cari_kart_dogrula(PDO $pdo, array $g, ?int $id): array
 {
     $h = []; $v = [];
     $metin = static function (string $alan, int $max, bool $zorunlu = false) use (&$h, &$v, $g): void {
-        $s = trim((string)($g[$alan] ?? ''));
+        $cokSatir = in_array($alan, ['adres', 'notlar'], true);
+        $s = tr_buyuk((string)($g[$alan] ?? ''), $cokSatir);
         if ($s === '') { if ($zorunlu) $h[$alan] = 'Zorunlu alan.'; $v[$alan] = null; return; }
         if (mb_strlen($s) > $max) { $h[$alan] = "En çok $max karakter."; return; }
         $v[$alan] = $s;
     };
 
-    $unvan = trim((string)($g['unvan'] ?? ''));
+    $unvan = tr_buyuk((string)($g['unvan'] ?? ''));
     if (mb_strlen($unvan) < 2) $h['unvan'] = 'Unvan en az 2 karakter olmalı.';
     elseif (mb_strlen($unvan) > 200) $h['unvan'] = 'Unvan en çok 200 karakter.';
     else $v['unvan'] = $unvan;
@@ -725,9 +727,7 @@ function cari_kart_listesi(PDO $pdo, array $f = []): array
     $w = ['1=1']; $p = [];
     $q = trim((string)($f['q'] ?? ''));
     if ($q !== '') {
-        $w[] = '(k.kod LIKE ? OR k.unvan LIKE ? OR k.vergi_no LIKE ? OR k.telefon LIKE ?)';
-        $l = '%' . $q . '%';
-        array_push($p, $l, $l, $l, $l);
+        $w[] = tr_arama_like(['k.kod', 'k.unvan', 'k.vergi_no', 'k.telefon'], $q, $p);
     }
     if (!empty($f['tip'])) { $w[] = 'k.tip = ?'; $p[] = (string)$f['tip']; }
     if (!empty($f['grup_id'])) { $w[] = 'k.grup_id = ?'; $p[] = (int)$f['grup_id']; }
@@ -786,7 +786,7 @@ function cari_hareket_ortak(array $g, string $sinif, bool $aciklamaZorunlu): arr
     if ($kur === false) $h['kur'] = $pb === 'TRY' ? 'TL için kur girilmez.' : 'Geçerli bir kur girin (en çok 6 ondalık).';
     $tarih = (string)($g['tarih'] ?? '');
     if (!cari_tarih_gecerli($tarih)) $h['tarih'] = 'Geçerli bir tarih girin.';
-    $ac = trim((string)($g['aciklama'] ?? ''));
+    $ac = tr_buyuk((string)($g['aciklama'] ?? ''), true);
     if ($aciklamaZorunlu && mb_strlen($ac) < 3) $h['aciklama'] = 'Açıklama en az 3 karakter olmalı.';
     elseif (mb_strlen($ac) > 500) $h['aciklama'] = 'Açıklama en çok 500 karakter.';
     $ik = trim((string)($g['istek_anahtari'] ?? ''));
@@ -829,15 +829,16 @@ function cari_hareket_ekle(PDO $pdo, array $g, int $uid, ?array $kaynak = null):
     if ((int)$kart['aktif'] !== 1) return cari_hata('Pasif karta yeni hareket girilemez.', ['alanlar' => ['cari_id' => 'Pasif cari.']]);
 
     [$o, $h] = cari_hareket_ortak($g, $bilgi['sinif'], $bilgi['sinif'] === 'dekont' || $tur === 'acilis');
-    $evrak = trim((string)($g['evrak_no'] ?? ''));
+    $evrak = tr_buyuk((string)($g['evrak_no'] ?? ''));
     if (mb_strlen($evrak) > 60) $h['evrak_no'] = 'Evrak no en çok 60 karakter.';
     $odeme = null;
     if ($bilgi['sinif'] === 'fis') {
-        $os = trim((string)($g['odeme_sekli'] ?? ''));
+        $os = tr_buyuk((string)($g['odeme_sekli'] ?? ''));
         if ($os !== '') {
-            $st = $pdo->prepare("SELECT ad FROM cari_tanimlar WHERE tur = 'odeme_sekli' AND aktif = 1 AND ad = ?");
-            $st->execute([$os]);
-            $ad = $st->fetchColumn();
+            $ad = false;
+            foreach ($pdo->query("SELECT ad FROM cari_tanimlar WHERE tur = 'odeme_sekli' AND aktif = 1")->fetchAll(PDO::FETCH_COLUMN) as $oa) {
+                if (cari_fold((string)$oa) === cari_fold($os)) { $ad = (string)$oa; break; }
+            }
             if ($ad === false) $h['odeme_sekli'] = 'Geçersiz ödeme şekli.'; else $odeme = (string)$ad;
         }
     }
@@ -911,7 +912,7 @@ function cari_virman_ekle(PDO $pdo, array $g, int $uid): array
 /** İptal (düzeltme = iptal + yeniden gir). Virmanda bağlı satır birlikte iptal edilir. */
 function cari_hareket_iptal(PDO $pdo, int $id, string $neden, int $uid): array
 {
-    $neden = trim($neden);
+    $neden = tr_buyuk($neden);
     if (mb_strlen($neden) < 3) return cari_hata('İptal nedeni en az 3 karakter olmalı.', ['alanlar' => ['neden' => 'Neden zorunlu.']]);
     if (mb_strlen($neden) > 500) return cari_hata('İptal nedeni en çok 500 karakter.', ['alanlar' => ['neden' => 'Çok uzun.']]);
     $r = cari_hareket_oku($pdo, $id);
@@ -942,7 +943,7 @@ function cari_hareket_iptal(PDO $pdo, int $id, string $neden, int $uid): array
  */
 function cari_kaynakli_iptal(PDO $pdo, string $modul, int $kaynakId, string $neden, int $uid): array
 {
-    $neden = trim($neden);
+    $neden = tr_buyuk($neden);
     if (!preg_match('/^[a-z_]{2,30}$/', $modul) || $kaynakId <= 0) return cari_hata('Geçersiz kaynak bağı.') + ['iptal_idler' => []];
     if (mb_strlen($neden) < 3) return cari_hata('İptal nedeni en az 3 karakter olmalı.', ['alanlar' => ['neden' => 'Neden zorunlu.']]) + ['iptal_idler' => []];
     if (mb_strlen($neden) > 500) return cari_hata('İptal nedeni en çok 500 karakter.', ['alanlar' => ['neden' => 'Çok uzun.']]) + ['iptal_idler' => []];
@@ -971,7 +972,7 @@ function cari_hareket_where(array $f, string $durum): array
     if (!empty($f['tur'])) { $w[] = 'h.tur = ?'; $p[] = (string)$f['tur']; }
     if (!empty($f['cari_id'])) { $w[] = 'h.cari_id = ?'; $p[] = (int)$f['cari_id']; }
     $cq = trim((string)($f['cari_q'] ?? ''));
-    if ($cq !== '') { $w[] = '(k.unvan LIKE ? OR k.kod LIKE ?)'; array_push($p, '%' . $cq . '%', '%' . $cq . '%'); }
+    if ($cq !== '') { $w[] = tr_arama_like(['k.unvan', 'k.kod'], $cq, $p); }
     if (!empty($f['virman_tek'])) $w[] = "NOT (h.tur = 'virman' AND h.yon = 'B')";   // virman çifti listede TEK satır (kaynak/A satırı)
     if (!empty($f['pb'])) { $w[] = 'h.para_birimi = ?'; $p[] = (string)$f['pb']; }
     if (!empty($f['bas'])) { $w[] = 'h.tarih >= ?'; $p[] = (string)$f['bas']; }
@@ -979,9 +980,7 @@ function cari_hareket_where(array $f, string $durum): array
     if ($durum === 'gecerli' || $durum === 'iptal') { $w[] = 'h.durum = ?'; $p[] = $durum; }
     $q = trim((string)($f['q'] ?? ''));
     if ($q !== '') {
-        $w[] = '(h.belge_no LIKE ? OR h.evrak_no LIKE ? OR h.aciklama LIKE ? OR k.unvan LIKE ?)';
-        $l = '%' . $q . '%';
-        array_push($p, $l, $l, $l, $l);
+        $w[] = tr_arama_like(['h.belge_no', 'h.evrak_no', 'h.aciklama', 'k.unvan'], $q, $p);
     }
     return [implode(' AND ', $w), $p];
 }
@@ -1170,7 +1169,7 @@ function cari_tanim_kaydet(PDO $pdo, string $tur, string $ad, int $sira, int $ui
 {
     if (!isset(cari_tanim_turleri()[$tur])) return cari_hata('Geçersiz tanım türü.');
     if ($tur === 'tip' && !cari_ek_hazir($pdo)) return cari_hata('Cari tipleri için Şema Migrasyon › "Cari — Tipler · TCKN/Doğum tarihi · Hızlı ekleme" kartı çalıştırılmalı.');
-    $ad = trim($ad);
+    $ad = tr_buyuk($ad);
     if ($ad === '' || mb_strlen($ad) > 100) return cari_hata('Ad 1-100 karakter olmalı.', ['alanlar' => ['ad' => 'Ad 1-100 karakter olmalı.']]);
     $st = $pdo->prepare('SELECT id, ad FROM cari_tanimlar WHERE tur = ?');
     $st->execute([$tur]);

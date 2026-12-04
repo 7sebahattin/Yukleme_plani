@@ -434,7 +434,7 @@ function ekran_pin_durum_otomatik(?array $user): string {
 
 function ekran_pin_girdi_html(string $id, string $name, string $etiket): string {
     return '<input type="text" id="' . h($id) . '" name="' . h($name) . '" class="ekran-kilit-girdi ekran-pin-girdi" '
-        . 'inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]{4,8}" data-pin-alan="1" '
+        . 'inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]{4,8}" data-pin-alan="1" data-buyuk-harf="hayir" '
         . 'autocapitalize="off" spellcheck="false" placeholder="' . h($etiket) . '" aria-label="' . h($etiket) . '">';
 }
 

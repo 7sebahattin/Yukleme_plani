@@ -164,15 +164,15 @@ ok('müstahsil formu: stopaj + Bağ-Kur görünür (varsayılan seçili) · MMK 
 $r = get('alis_faturalari.php', ['yeni' => '1']); $h = bolge($r['govde']);
 ok('alış formu: fatura_no zorunlu görünür · seri yok (karşı taraf) · stopaj gizli', alan_gorunur($h, 'fatura_no') && !alan_gorunur($h, 'stopaj_id'));
 $r = get('sevk_irsaliyeleri.php', ['yeni' => '1']); $h = bolge($r['govde']);
-ok('irsaliye formu: tek tür (gizli tur=irsaliye) · plaka/şoför/sevk adresi · IRS serisi · stok notu · cari hareketi oluşmaz notu', str_contains($h, 'name="tur" value="irsaliye"') && str_contains($h, 'name="plaka"') && str_contains($h, 'name="sofor_adi"') && str_contains($h, 'IRS — İrsaliye serisi')
+ok('irsaliye formu: tek tür (gizli tur=irsaliye) · plaka/şoför/sevk adresi · IRS serisi · stok notu · cari hareketi oluşmaz notu', str_contains($h, 'name="tur" value="irsaliye"') && str_contains($h, 'name="plaka"') && str_contains($h, 'name="sofor_adi"') && str_contains($h, 'IRS — İRSALİYE SERİSİ')
     && str_contains($h, 'Stoktan düşer') && str_contains($h, 'Cari hareketi oluşmaz'));
 $r = get('alinan_siparis_fisleri.php', ['yeni' => '1']); $h = bolge($r['govde']);
 ok('sipariş formu: termin + müşteri sipariş no + teslim şekli; stok etkisi YOK; kaynaktan getir YOK', str_contains($h, 'name="termin_tarihi"') && str_contains($h, 'Müşteri sipariş no') && str_contains($h, 'name="teslim_id"') && !str_contains($h, 'name="stok_etkisi"') && !str_contains($h, 'data-kaynak-getir'));
 
 echo "\n=== 7. Kopya / kaynak ===\n";
 $r = get('satis_faturalari.php', ['kopya' => (string)$S['satis']]); $h = bolge($r['govde']);
-ok('?kopya=: 2 satır dolu (Domates 1.250 · Nakliye 3), cari seçili, bilgi şeridi "… belgesinden kopyalandı", başlık özet (daraltılmış)', substr_count($h, '<tr class="ft-fsatir') === 2 && str_contains($h, 'value="STK-0001 — Domates (Salkım)"') && str_contains($h, 'value="1.250"')
-    && str_contains($h, 'value="Nakliye hizmeti"') && str_contains($h, 'belgesinden kopyalandı') && str_contains($h, 'ft-bas ft-bas--ozet'));
+ok('?kopya=: 2 satır dolu (Domates 1.250 · Nakliye 3), cari seçili, bilgi şeridi "… belgesinden kopyalandı", başlık özet (daraltılmış)', substr_count($h, '<tr class="ft-fsatir') === 2 && str_contains($h, 'value="STK-0001 — DOMATES (SALKIM)"') && str_contains($h, 'value="1.250"')
+    && str_contains($h, 'value="NAKLİYE HİZMETİ"') && str_contains($h, 'belgesinden kopyalandı') && str_contains($h, 'ft-bas ft-bas--ozet'));
 $r = get('satis_faturalari.php', ['yeni' => '1', 'tur' => 'satis', 'kaynak' => (string)$S['irsaliye']]); $h = bolge($r['govde']);
 ok('?kaynak=IRS (JS kapalı dönüşüm): 1 kaynaklı satır (kaynak_satir_id dolu, data-kalan-milli=400000, kalan 400 kg) + IRS rozeti + bilgi şeridi', substr_count($h, 'class="ft-fsatir ft-fsatir--kaynakli"') === 1 && str_contains($h, 'data-kalan-milli="400000"')
     && str_contains($h, 'kalan 400 kg') && (bool)preg_match('/name="kaynak_satir_id\[\]" value="\d+"/', $h) && str_contains($h, 'ft-rozet--kaynak">IRS-') && str_contains($h, 'satır getirildi'));

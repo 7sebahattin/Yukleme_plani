@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 // =========================================================
 // config/ajanda_core.php — Ajanda: kullanıcıya özel görev / hatırlatma defteri (v574)
 //
@@ -82,11 +83,11 @@ function ajanda_saat_coz(string $s): ?string
  */
 function ajanda_girdi_coz(array $giris): array
 {
-    $baslik = trim((string)preg_replace('/\s+/u', ' ', (string)($giris['baslik'] ?? '')));
+    $baslik = tr_buyuk((string)($giris['baslik'] ?? ''));
     if ($baslik === '') return ['ok' => false, 'mesaj' => 'Başlık boş olamaz.'];
     if (mb_strlen($baslik, 'UTF-8') > AJ_BASLIK_MAX) return ['ok' => false, 'mesaj' => 'Başlık en fazla ' . AJ_BASLIK_MAX . ' karakter olabilir.'];
-    $not = trim(str_replace("\r\n", "\n", (string)($giris['not_metni'] ?? '')));
-    $not = (string)preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $not);
+    $not = (string)preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string)($giris['not_metni'] ?? ''));
+    $not = tr_buyuk($not, true);
     if (mb_strlen($not, 'UTF-8') > AJ_NOT_MAX) return ['ok' => false, 'mesaj' => 'Not en fazla ' . AJ_NOT_MAX . ' karakter olabilir.'];
     $tarih = ajanda_tarih_coz((string)($giris['tarih'] ?? ''));
     if ($tarih === null) return ['ok' => false, 'mesaj' => 'Geçerli bir tarih seçin.'];

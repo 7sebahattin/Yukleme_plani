@@ -19,14 +19,14 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 function cari_ek_sistem_tipleri(): array
 {
     return [
-        'musteri'   => ['Müşteri', 10, false],
-        'tedarikci' => ['Tedarikçi', 20, false],
-        'ikisi'     => ['Müşteri+Tedarikçi', 30, true],
-        'personel'  => ['Personel/Çavuş', 40, true],
-        'diger'     => ['Diğer', 50, true],
-        'mustahsil' => ['Müstahsil', 60, true],
-        'nakliyeci' => ['Nakliyeci', 70, true],
-        'gumrukcu'  => ['Gümrükçü', 80, true],
+        'musteri'   => ['MÜŞTERİ', 10, false],
+        'tedarikci' => ['TEDARİKÇİ', 20, false],
+        'ikisi'     => ['MÜŞTERİ+TEDARİKÇİ', 30, true],
+        'personel'  => ['PERSONEL/ÇAVUŞ', 40, true],
+        'diger'     => ['DİĞER', 50, true],
+        'mustahsil' => ['MÜSTAHSİL', 60, true],
+        'nakliyeci' => ['NAKLİYECİ', 70, true],
+        'gumrukcu'  => ['GÜMRÜKÇÜ', 80, true],
     ];
 }
 

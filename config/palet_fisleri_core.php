@@ -249,7 +249,11 @@ function palet_fisleri_musteri_listesi(PDO $pdo, int $limit = 1000, string $q = 
     try {
         if (!cari_hazir($pdo)) return [];
         [$w, $p] = palet_fisleri_musteri_kosul($pdo);
-        if ($q !== '') { $w .= ' AND unvan LIKE ?'; $p[] = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%'; }
+        if ($q !== '') {
+            $qEsc = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
+            $w .= ' AND ' . (function_exists('tr_arama_like') ? tr_arama_like(['unvan'], $qEsc, $p) : 'unvan LIKE ?');
+            if (!function_exists('tr_arama_like')) $p[] = '%' . $qEsc . '%';
+        }
         $st = $pdo->prepare("SELECT id, unvan FROM cari_kartlar WHERE $w ORDER BY unvan, id LIMIT " . max(1, min(5000, $limit)));
         $st->execute($p);
         return array_map(static fn(array $r): array => ['id' => (int)$r['id'], 'name' => (string)$r['unvan']], $st->fetchAll(PDO::FETCH_ASSOC));

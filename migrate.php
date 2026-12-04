@@ -180,6 +180,7 @@ $erp_mut_results = []; $erp_mut_ran = false;                // ERP-11a Cari Risk
 $wa_results = []; $wa_ran = false;                          // WhatsApp Yükleme Planı (v591)
 $bi_results = []; $bi_ran = false;                          // ERP Faz 5 Yeni Raporlama & Dinamik BI Merkezi
 $op_tanim_results = []; $op_tanim_ran = false;               // v612 Operasyon Tanımları
+$sabit_bh_results = []; $sabit_bh_ran = false;               // v624 Sabitleri Büyüt (mevcut sistem sabitleri)
 $erp_temizle_results = []; $erp_temizle_ran = false;        // v609: Kaldırılan ERP Faz 2/3/4 tabloları & test verisi temizliği
 
 if (!function_exists('erp_faz234_tablolari')) {
@@ -762,6 +763,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
         if ($sr['durum'] === 'olusturuldu') {
             audit_log_event('migrate', 'operasyon_tanim', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'sabit_buyuk_harf') {
+    csrf_check($_POST['csrf'] ?? null);
+    $sabit_bh_ran     = true;
+    $sabit_bh_results = buyuk_harf_sabit_guncelle($pdo);
+    $guncellenen = array_values(array_filter($sabit_bh_results, static fn(array $r): bool => $r['durum'] === 'guncellendi'));
+    if ($guncellenen !== []) {
+        audit_log_event('migrate', 'sabit_buyuk_harf', null, null, ['guncellenen_grup' => count($guncellenen)]);
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'bi_raporlama') {
     csrf_check($_POST['csrf'] ?? null);
@@ -2666,6 +2675,28 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="operasyon_tanim">
       <button type="submit" class="btn btn-primary">Operasyon Tanımları Tablosunu Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+  <?php mg_kart_ac('sabit-buyuk-harf'); ?>
+    <h2 style="margin-top:0;">Sabitleri Büyüt — Türkçe BÜYÜK HARF (v624)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Mevcut veritabanında daha önce tohumlanmış <strong>sistem sabitlerini</strong> (işçi tipleri, çıkış nedenleri,
+      cari/stok/fatura/kasa/çek-senet/döviz tanımları, TDHP sistem hesapları, maliyet varsayılan şablonu) tek seferlik
+      idempotent olarak Türkçe BÜYÜK HARFE (<code>i→İ</code>, <code>ı→I</code>) çeker. <strong>Geçmiş kullanıcı işlem
+      verilerine dokunulmaz.</strong>
+      <?php if ($sabit_bh_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($sabit_bh_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $sabitBhDurum = buyuk_harf_sabit_durum($pdo); ?>
+    <p style="font-weight:600;color:<?= $sabitBhDurum['hazir'] ? '#1f9d55' : '#c0392b' ?>;"><?= $sabitBhDurum['hazir'] ? '✓ Tüm sistem sabitleri büyük harf' : ('✗ ' . (int)$sabitBhDurum['toplam_bekleyen'] . ' sabit satır büyütme bekliyor') ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="sabit_buyuk_harf">
+      <button type="submit" class="btn btn-primary">Sistem Sabitlerini Büyüt</button>
     </form>
   <?php mg_kart_kapat(); ?>
 </div>

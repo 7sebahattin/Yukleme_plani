@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'save') {
         $id    = (int)($_POST['id'] ?? 0);
-        $label = trim((string)($_POST['label'] ?? ''));
+        $label = tr_buyuk((string)($_POST['label'] ?? ''));
         $type  = (string)($_POST['field_type'] ?? 'text');
         if (!array_key_exists($type, cost_field_types())) $type = 'text';
 
@@ -65,14 +65,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $vals = [
             'code'          => $code,
-            'label'         => substr($label, 0, 150),
+            'label'         => mb_substr($label, 0, 150, 'UTF-8'),
             'field_type'    => $type,
-            'options'       => trim((string)($_POST['options'] ?? '')),
-            'default_value' => substr(trim((string)($_POST['default_value'] ?? '')), 0, 255),
-            'suffix'        => substr(trim((string)($_POST['suffix'] ?? '')), 0, 24),
+            'options'       => tr_buyuk((string)($_POST['options'] ?? ''), true),
+            'default_value' => mb_substr(tr_buyuk((string)($_POST['default_value'] ?? '')), 0, 255, 'UTF-8'),
+            'suffix'        => mb_substr(tr_buyuk((string)($_POST['suffix'] ?? '')), 0, 24, 'UTF-8'),
             'formula'       => substr($formula, 0, 500),
             'decimals'      => max(0, min(6, (int)($_POST['decimals'] ?? 2))),
-            'hint'          => substr(trim((string)($_POST['hint'] ?? '')), 0, 255),
+            'hint'          => mb_substr(tr_buyuk((string)($_POST['hint'] ?? '')), 0, 255, 'UTF-8'),
             'sort_order'    => (int)($_POST['sort_order'] ?? 0),
             'is_active'     => !empty($_POST['is_active']) ? 1 : 0,
             'show_in_list'  => !empty($_POST['show_in_list']) ? 1 : 0,
@@ -163,7 +163,7 @@ render_flash();
                        placeholder="Örn: Sigorta Bedeli">
             </label>
             <label>Kod <small>(boş bırakılırsa addan üretilir)</small>
-                <input type="text" name="code" value="<?= h($edit['code'] ?? '') ?>" placeholder="sigorta_bedeli">
+                <input type="text" name="code" data-buyuk-harf="hayir" value="<?= h($edit['code'] ?? '') ?>" placeholder="sigorta_bedeli">
             </label>
             <label>Tip
                 <select name="field_type" id="fldType">
@@ -173,7 +173,7 @@ render_flash();
                 </select>
             </label>
             <label id="fldFormulaWrap">Formül <small>(yalnız “Formül” tipi için)</small>
-                <input type="text" name="formula" value="<?= h($edit['formula'] ?? '') ?>"
+                <input type="text" name="formula" data-buyuk-harf="hayir" value="<?= h($edit['formula'] ?? '') ?>"
                        placeholder="[genel_toplam]/[net_kg]">
             </label>
             <label id="fldOptionsWrap">Seçenekler <small>(her satıra bir seçenek)</small>

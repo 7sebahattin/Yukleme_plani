@@ -104,7 +104,7 @@ ok('lt kartta kesirli kritik seviye kabul (12,5 → 12.500)', $r['ok'] && stok_m
 $id3 = (int)$r['id'];
 $au = audit_say('update');
 $r = stok_kart_kaydet($db, ['ad' => 'Deneme Ürün (güncel)', 'kod' => 'STK-0001', 'tip' => 'urun', 'ana_birim' => 'kg', 'kdv_orani' => '1'], 1, $id1);
-ok('güncelle: ad değişti, audit update +1', $r['ok'] && stok_kart_oku($db, $id1)['ad'] === 'Deneme Ürün (güncel)' && audit_say('update') === $au + 1);
+ok('güncelle: ad değişti, audit update +1', $r['ok'] && stok_kart_oku($db, $id1)['ad'] === 'DENEME ÜRÜN (GÜNCEL)' && audit_say('update') === $au + 1);
 $r = stok_kart_kaydet($db, ['ad' => 'Deneme Ürün (güncel)', 'kod' => 'STK-0001', 'tip' => 'urun', 'ana_birim' => 'kg', 'kdv_orani' => '1'], 1, $id1);
 ok('değişiklik yoksa UPDATE/audit yok', $r['ok'] && audit_say('update') === $au + 1);
 $r = stok_kart_kaydet($db, ['ad' => 'Deneme Ürün (güncel)', 'kod' => 'STK-0001', 'ana_birim' => 'adet'], 1, $id1);
@@ -207,7 +207,7 @@ ok('kesirli küçük miktar (0,003 birim / 0,01 ₺): ort = 333,3333 kuruş', ab
 
 echo "\n=== 9. Tanımlar ===\n";
 $gir = stok_tanim_listesi($db, 'giris_neden');
-ok('giriş nedenleri sıralı: Alış, Açılış/Devir, Sayım Fazlası, Diğer Giriş', array_column($gir, 'ad') === ['Alış', 'Açılış/Devir', 'Sayım Fazlası', 'Diğer Giriş']);
+ok('giriş nedenleri sıralı: Alış, Açılış/Devir, Sayım Fazlası, Diğer Giriş', array_column($gir, 'ad') === ['ALIŞ', 'AÇILIŞ/DEVİR', 'SAYIM FAZLASI', 'DİĞER GİRİŞ']);
 ok('geçersiz tür → []', stok_tanim_listesi($db, 'odeme') === []);
 $r = stok_tanim_kaydet($db, 'grup', 'Ambalaj', 20, 1);
 ok('tanım ekle (grup Ambalaj)', $r['ok'] && say('stok_tanimlar', "tur='grup'") === 2);
@@ -232,7 +232,7 @@ $ad0 = audit_say('delete');
 ok('kullanılmayan tanım silinir + audit', stok_tanim_sil($db, $tamb, 1)['ok'] && say('stok_tanimlar', 'id = ?', [$tamb]) === 0 && audit_say('delete') === $ad0 + 1);
 ok('olmayan tanım: sil/durum reddedilir', !stok_tanim_sil($db, 9999, 1)['ok'] && !stok_tanim_durum($db, 9999, true, 1)['ok']);
 $tu = stok_tanim_kaydet($db, 'cikis_neden', 'Bağış', 70, 1);
-ok('kullanıcı nedeni yeniden adlandırılır', $tu['ok'] && stok_tanim_kaydet($db, 'cikis_neden', 'Bağış/Hibe', 70, 1, (int)$tu['id'])['ok'] && stok_tanim_bul($db, (int)$tu['id'])['ad'] === 'Bağış/Hibe');
+ok('kullanıcı nedeni yeniden adlandırılır', $tu['ok'] && stok_tanim_kaydet($db, 'cikis_neden', 'Bağış/Hibe', 70, 1, (int)$tu['id'])['ok'] && stok_tanim_bul($db, (int)$tu['id'])['ad'] === 'BAĞIŞ/HİBE');
 $db->prepare("UPDATE stok_fisler SET neden_id = ? WHERE id = ?")->execute([(int)$tu['id'], $fid]);   // YALNIZ TEST: nedeni kullanımda yap
 ok('fişte kullanılan neden silinmez', !stok_tanim_sil($db, (int)$tu['id'], 1)['ok']);
 
@@ -248,7 +248,7 @@ ok('audit eylemleri yalnız create|update|activate|deactivate|delete', !$db->que
 
 // ═════════════════════════ PARÇA B — FİŞLER ═════════════════════════
 $bugun = date('Y-m-d');
-$nd = function (string $tur, string $ad) use ($db): int { foreach (stok_tanim_listesi($db, $tur) as $t) if ($t['ad'] === $ad) return (int)$t['id']; return 0; };
+$nd = function (string $tur, string $ad) use ($db): int { foreach (stok_tanim_listesi($db, $tur) as $t) if ($t['ad'] === tr_buyuk($ad)) return (int)$t['id']; return 0; };
 $ALIS = $nd('giris_neden', 'Alış'); $SATIS = $nd('cikis_neden', 'Satış/Sevk');
 $fis = fn(string $tur, string $depo, array $sat, array $ek = []) => stok_fis_kaydet($db, stok_t_fis_istek($tur, $depo, $sat, $ek + ['tarih' => $bugun]), 1);
 $bak = fn(int $k, ?string $depo = null): int => $depo === null ? stok_milli($db->query("SELECT COALESCE(SUM(miktar),0) FROM stok_hareketler WHERE kart_id = $k")->fetchColumn())
@@ -297,7 +297,7 @@ $f0 = say('stok_fisler'); $h0 = say('stok_hareketler'); $ac0 = audit_say('create
 $r = $fis('giris', 'Merkez Depo', [[$A, '100', '10,00']], ['neden_id' => (string)$ALIS, 'istek_anahtari' => 'grs-1', 'evrak_no' => 'IRS-1']);
 $F1 = (int)($r['id'] ?? 0); $fr = $F1 ? stok_fis_ham($db, $F1) : [];
 ok('giriş: ok, fiş no GRS-YYYY-<id>, 1 defter satırı, audit create', $r['ok'] && $r['fis_no'] === stok_fis_no('giris', $bugun, $F1) && say('stok_hareketler') === $h0 + 1 && audit_say('create') === $ac0 + 1, json_encode($r, JSON_UNESCAPED_UNICODE));
-ok('giriş: toplam 1.000,00 ₺ + KDV %1 (kart) 10,00; neden adı saklanır', cari_kurus($fr['toplam_tutar']) === 100000 && cari_kurus($fr['toplam_kdv']) === 1000 && $fr['neden_ad'] === 'Alış' && $fr['durum'] === 'gecerli');
+ok('giriş: toplam 1.000,00 ₺ + KDV %1 (kart) 10,00; neden adı saklanır', cari_kurus($fr['toplam_tutar']) === 100000 && cari_kurus($fr['toplam_kdv']) === 1000 && $fr['neden_ad'] === 'ALIŞ' && $fr['durum'] === 'gecerli');
 ok('giriş: maliyet ort = 10 ₺/kg, bakiye 100 kg (Merkez)', abs(stok_maliyet_durumu($db, $A)['ort'] - 1000.0) < 0.001 && $bak($A, 'Merkez Depo') === 100000);
 $r2 = $fis('giris', 'Merkez Depo', [[$A, '100', '10,00']], ['neden_id' => (string)$ALIS, 'istek_anahtari' => 'grs-1']);
 ok('aynı istek_anahtari → tekrar=true, aynı fiş, yeni satır yok', $r2['ok'] && !empty($r2['tekrar']) && (int)$r2['id'] === $F1 && say('stok_fisler') === $f0 + 1);
@@ -323,7 +323,7 @@ echo "\n=== 15. İptal ===\n";
 $h0 = say('stok_hareketler'); $c0 = audit_say('cancel');
 ok('iptal nedeni < 3 reddedilir', !stok_fis_iptal($db, $FE, 'ab', 1)['ok'] && stok_fis_ham($db, $FE)['durum'] === 'gecerli');
 $r = stok_fis_iptal($db, $FE, 'Yanlış miktar', 1);
-ok('iptal: durum iptal + neden/kim; 1 ters satır (ters_id); bakiye 70\'e döner; audit cancel', $r['ok'] && ($x = stok_fis_ham($db, $FE))['durum'] === 'iptal' && $x['iptal_neden'] === 'Yanlış miktar' && (int)$x['iptal_by'] === 1
+ok('iptal: durum iptal + neden/kim; 1 ters satır (ters_id); bakiye 70\'e döner; audit cancel', $r['ok'] && ($x = stok_fis_ham($db, $FE))['durum'] === 'iptal' && $x['iptal_neden'] === 'YANLIŞ MİKTAR' && (int)$x['iptal_by'] === 1
     && say('stok_hareketler') === $h0 + 1 && say('stok_hareketler', 'fis_id = ? AND ters_id IS NOT NULL', [$FE]) === 1 && $bak($A) === 70000 && audit_say('cancel') === $c0 + 1, json_encode($r, JSON_UNESCAPED_UNICODE));
 ok('iptal sonrası ortalama 10 ₺/kg (ters satır değeriyle)', abs(stok_maliyet_durumu($db, $A)['ort'] - 1000.0) < 0.01, json_encode(stok_maliyet_durumu($db, $A)));
 $r = stok_fis_iptal($db, $FE, 'Tekrar iptal', 1);
@@ -415,7 +415,7 @@ $db->exec('ALTER TABLE cari_hareketler_gecici RENAME TO cari_hareketler');
 ok('cari hareketi yazılamazsa HEPSİ geri alınır (fiş/defter yok)', !$r['ok'] && str_contains((string)$r['hata'], 'Cari hareketi yazılamadı') && say('stok_fisler') === $f0 && say('stok_hareketler') === $h0 && say('cari_hareketler') === $ch0, json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = $fis('transfer', 'Merkez Depo', [[$A, '1']], ['hedef_depo' => 'Şube Depo', 'cari_id' => (string)$CR]);
 ok('transferde cari yasak', !$r['ok'] && isset($r['alanlar']['cari_id']));
-ok('stok_cari_secenekleri: aktif cariler (id/kod/unvan/pb)', ($cs = stok_cari_secenekleri($db)) && $cs[0]['unvan'] === 'Örnek Tedarik Ltd.' && $cs[0]['pb'] === 'TRY');
+ok('stok_cari_secenekleri: aktif cariler (id/kod/unvan/pb)', ($cs = stok_cari_secenekleri($db)) && $cs[0]['unvan'] === 'ÖRNEK TEDARİK LTD.' && $cs[0]['pb'] === 'TRY');
 
 echo "\n=== 19. Defter değişmezliği (B) ===\n";
 ok('her fişin defter satırı fiş satırıyla bağlı (satir_id dolu, ters satırlar dahil)', say('stok_hareketler', 'fis_id IN (SELECT id FROM stok_fisler WHERE istek_anahtari IS NULL OR istek_anahtari IS NOT NULL) AND satir_id IS NULL AND fis_id > ?', [$F1 - 1]) === 0);
@@ -485,8 +485,8 @@ $durumSay = static function (array $rap, string $d): int { return count(array_fi
 ok('stok_ek_migrate (1.): 5 kolon + 3 indeks + 2 tohum eklendi, md_id kaldırıldı, hata yok', $durumSay($m1, 'eklendi') === 10 && $durumSay($m1, 'kaldirildi') === 1 && $durumSay($m1, 'hata') === 0, json_encode($m1, JSON_UNESCAPED_UNICODE));
 ok('migrate sonrası: md_id + idx_stk_md YOK; 5 kolon + idx_stk_ambalaj/hks/hizli VAR', !in_array('md_id', $eKol(), true) && !in_array('idx_stk_md', $eIx(), true)
     && !array_diff(['ambalaj_tip_id', 'birim_dara_kg', 'hks_urun_id', 'hks_urun_ad', 'hizli'], $eKol()) && !array_diff(['idx_stk_ambalaj', 'idx_stk_hks', 'idx_stk_hizli'], $eIx()));
-ok('migrate sonrası: stok_ek_hazir + stok_ek_durum hazır; mevcut kart korunur (hizli=0 varsayılan)', stok_ek_hazir($e) && stok_ek_durum($e)['hazir'] && ($k = stok_kart_oku($e, $eid)) && $k['ad'] === 'Eski Şema Kartı' && (int)$k['hizli'] === 0);
-ok('Ambalaj Tipi sistem tohumu: Kasa (kasa) + Palet (palet), kod dolu', array_column(stok_tanim_listesi($e, 'ambalaj_tip'), 'kod', 'ad') === ['Kasa' => 'kasa', 'Palet' => 'palet']);
+ok('migrate sonrası: stok_ek_hazir + stok_ek_durum hazır; mevcut kart korunur (hizli=0 varsayılan)', stok_ek_hazir($e) && stok_ek_durum($e)['hazir'] && ($k = stok_kart_oku($e, $eid)) && $k['ad'] === 'ESKİ ŞEMA KARTI' && (int)$k['hizli'] === 0);
+ok('Ambalaj Tipi sistem tohumu: Kasa (kasa) + Palet (palet), kod dolu', array_column(stok_tanim_listesi($e, 'ambalaj_tip'), 'kod', 'ad') === ['KASA' => 'kasa', 'PALET' => 'palet']);
 $m2 = stok_ek_migrate($e);
 ok('stok_ek_migrate (2.): idempotent — hepsi "var", hata yok, tohum çoğalmaz', $durumSay($m2, 'var') === count($m2) && count($m2) === 11 && count(stok_tanim_listesi($e, 'ambalaj_tip')) === 2, json_encode($m2, JSON_UNESCAPED_UNICODE));
 $bos = new PDO('sqlite::memory:'); $bos->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -520,7 +520,7 @@ stok_t_hks_katalog($db, null);
 ok('HKS kataloğu yokken stok_hks_urunler() = null', stok_hks_urunler(true) === null);
 $r = stok_kart_kaydet($db, ['ad' => 'Ambalajlı Malzeme', 'tip' => 'malzeme', 'ana_birim' => 'adet', 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => '1,8', 'hks_urun_id' => '999'], 1);
 $K1 = (int)($r['id'] ?? 0); $k = $K1 ? stok_kart_oku($db, $K1) : [];
-ok('katalog yokken kayıt ENGELLENMEZ: ambalaj Kasa, dara 1.800 (DECIMAL), HKS boş; ambalaj_adi okunur', $r['ok'] && (int)$k['ambalaj_tip_id'] === $KASA && stok_milli($k['birim_dara_kg']) === 1800 && $k['hks_urun_id'] === null && $k['ambalaj_adi'] === 'Kasa', json_encode($r, JSON_UNESCAPED_UNICODE));
+ok('katalog yokken kayıt ENGELLENMEZ: ambalaj Kasa, dara 1.800 (DECIMAL), HKS boş; ambalaj_adi okunur', $r['ok'] && (int)$k['ambalaj_tip_id'] === $KASA && stok_milli($k['birim_dara_kg']) === 1800 && $k['hks_urun_id'] === null && $k['ambalaj_adi'] === 'KASA', json_encode($r, JSON_UNESCAPED_UNICODE));
 $r = stok_kart_kaydet($db, ['ad' => 'Ambalajlı Ürün', 'tip' => 'urun', 'ana_birim' => 'kg', 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => '1,8', 'hks_urun_id' => '999'], 1);
 $k = !empty($r['id']) ? stok_kart_oku($db, (int)$r['id']) : [];
 ok('v614: ürün kartına ambalaj + dara gönderilse de BOŞ kaydedilir (katalog yokken HKS de boş, kayıt engellenmez)', $r['ok'] && $k['ambalaj_tip_id'] === null && $k['birim_dara_kg'] === null && $k['hks_urun_id'] === null, json_encode([$r, $k['ambalaj_tip_id'] ?? '?', $k['birim_dara_kg'] ?? '?'], JSON_UNESCAPED_UNICODE));
@@ -575,7 +575,7 @@ ok('tip ürün DEĞİLSE HKS id/ad boşalır', $r['ok'] && stok_kart_oku($db, $K
 stok_kart_kaydet($db, ['ad' => 'HKS Kartı', 'tip' => 'urun', 'ana_birim' => 'kg', 'hks_urun_id' => '201'], 1, $KH);
 stok_t_hks_katalog($db, null);
 $r = stok_kart_kaydet($db, ['ad' => 'HKS Kartı (katalogsuz)', 'tip' => 'urun', 'ana_birim' => 'kg', 'hks_urun_id' => '', 'hks_urun_ara' => ''], 1, $KH);
-ok('katalog okunamıyorsa kayıt yapılır ve mevcut HKS seçimine DOKUNULMAZ', $r['ok'] && stok_kart_oku($db, $KH)['ad'] === 'HKS Kartı (katalogsuz)' && stok_kart_oku($db, $KH)['hks_urun_id'] === '201');
+ok('katalog okunamıyorsa kayıt yapılır ve mevcut HKS seçimine DOKUNULMAZ', $r['ok'] && stok_kart_oku($db, $KH)['ad'] === 'HKS KARTI (KATALOGSUZ)' && stok_kart_oku($db, $KH)['hks_urun_id'] === '201');
 ok('halkayit/HKS tablolarına yazma yok: stok_core/ui/ek_sema\'da hks_ tablosuna INSERT/UPDATE/DELETE yok', !preg_match('/(INSERT\s+INTO|UPDATE|DELETE\s+FROM|REPLACE\s+INTO)\s+`?(hks_|\{\$on\})/i',
     (string)file_get_contents($ROOT . '/config/stok_core.php') . file_get_contents($ROOT . '/config/stok_ui.php') . file_get_contents($ROOT . '/config/stok_ek_sema.php')));
 
@@ -611,7 +611,7 @@ ok('hızlı ekle: hks_urun_ad katalogdan ADLA çözülür (204); eksik yok ama b
 $r = stok_kart_hizli_ekle($db, ['ad' => 'Hızlı Hatalı', 'tip' => 'malzeme', 'ana_birim' => 'adet', 'birim_dara_kg' => '5000'], 1);
 ok('hızlı ekle: geçersiz dara yine REDDEDİLİR (yalnız zorunluluk esner)', !$r['ok'] && isset($r['alanlar']['birim_dara_kg']));
 $L = stok_kart_listesi($db); $lz = null; foreach ($L['satirlar'] as $x) if ((int)$x['id'] === $KZ) $lz = $x;
-ok('liste satırı hizli=1 + ambalaj_adi Kasa taşır', $lz !== null && (int)$lz['hizli'] === 1 && $lz['ambalaj_adi'] === 'Kasa');
+ok('liste satırı hizli=1 + ambalaj_adi Kasa taşır', $lz !== null && (int)$lz['hizli'] === 1 && $lz['ambalaj_adi'] === 'KASA');
 $r = stok_kart_kaydet($db, ['ad' => 'Hızlı Kasa', 'kod' => $kz['kod'], 'tip' => 'malzeme', 'ana_birim' => 'adet', 'grup_id' => (string)$GRUP, 'ambalaj_tip_id' => (string)$KASA, 'birim_dara_kg' => ''], 1, $KZ);
 ok('normal formdan kayıt, eksik VAR (dara) → kayıt YAPILIR (dara esnek), hizli=1 KALIR, uyarı + eksik_alanlar döner', $r['ok'] && (int)stok_kart_oku($db, $KZ)['hizli'] === 1 && (int)stok_kart_oku($db, $KZ)['grup_id'] === $GRUP
     && ($r['eksik_alanlar'] ?? null) === ['birim_dara_kg'] && str_contains((string)($r['uyari'] ?? ''), 'Birim dara'), json_encode($r, JSON_UNESCAPED_UNICODE));

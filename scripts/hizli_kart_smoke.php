@@ -140,12 +140,12 @@ $r = ekle(['tur' => 'cari', 'unvan' => 'Hızlı Müstahsil Deneme', 'tip' => 'mu
 $j = $r['j'] ?? [];
 $c1 = (int)($j['id'] ?? 0);
 ok('müstahsil: 200 {ok, tur=cari, id, kod C…, ad, hizli:1, eksikler[]}', $r['kod'] === 200 && ($j['ok'] ?? false) === true && ($j['tur'] ?? '') === 'cari' && $c1 > 0 && preg_match('/^C\d{5}$/', (string)($j['kod'] ?? '')) === 1
-    && ($j['ad'] ?? '') === 'Hızlı Müstahsil Deneme' && ($j['hizli'] ?? 0) === 1 && is_array($j['eksikler'] ?? null) && temiz($r), kisa($r));
+    && ($j['ad'] ?? '') === 'HIZLI MÜSTAHSİL DENEME' && ($j['hizli'] ?? 0) === 1 && is_array($j['eksikler'] ?? null) && temiz($r), kisa($r));
 $k = cari_kart_oku($db, $c1);
 ok('DB: hizli=1, tip=mustahsil, tckn kayıtlı (çekirdek fonksiyonla)', (int)($k['hizli'] ?? 0) === 1 && ($k['tip'] ?? '') === 'mustahsil' && ($k['tckn'] ?? '') === $TC);
 ok('yanıt TCKN / telefon DEĞERİ taşımaz', !str_contains($r['govde'], $TC) && !str_contains($r['govde'], '555 000 11 22'));
 $aud = implode("\n", array_map(static fn(array $a): string => (string)$a['old_values'] . ' ' . (string)$a['new_values'], $db->query("SELECT old_values, new_values FROM audit_log WHERE module = 'cari'")->fetchAll()));
-ok('audit (cari create) var; TCKN / telefon DEĞERİ audit\'te YOK', $aud !== '' && str_contains($aud, 'Hızlı Müstahsil Deneme') && !str_contains($aud, $TC) && !str_contains($aud, '555 000 11 22'));
+ok('audit (cari create) var; TCKN / telefon DEĞERİ audit\'te YOK', $aud !== '' && str_contains($aud, 'HIZLI MÜSTAHSİL DENEME') && !str_contains($aud, $TC) && !str_contains($aud, '555 000 11 22'));
 $r = ekle(['tur' => 'cari', 'unvan' => 'Aynı TCKN Deneme', 'tip' => 'mustahsil', 'tckn' => $TC]);
 ok('aynı TCKN → 422, alan hatası tckn (Faz 1 mesajı, maskeli), kart açılmaz', $r['kod'] === 422 && ($r['j']['ok'] ?? true) === false && str_contains((string)($r['j']['alanlar']['tckn'] ?? ''), 'başka bir cari kartta kayıtlı')
     && str_contains((string)($r['j']['alanlar']['tckn'] ?? ''), cari_tckn_maske($TC)) && !str_contains($r['govde'], $TC) && say('cari_kartlar', 'unvan = ?', ['Aynı TCKN Deneme']) === 0, kisa($r));
@@ -184,7 +184,7 @@ ok('ambalaj + dara "1,8" → 200 {tur=stok, kod STK-…, birim_dara_kg 1,8, hizl
 $k = stok_kart_oku($db, $s1);
 ok('DB: hizli=1, ambalaj kasa, birim_dara_kg = 1,800 kg (gram 1800)', (int)($k['hizli'] ?? 0) === 1 && (int)($k['ambalaj_tip_id'] ?? 0) === $amb['kasa'] && stok_milli($k['birim_dara_kg'] ?? null) === 1800);
 ok('eksikler: grup boş → "Stok grubu" (etiket) + eksik_alanlar grup_id', in_array('Stok grubu', (array)($j['eksikler'] ?? []), true) && in_array('grup_id', (array)($j['eksik_alanlar'] ?? []), true), json_encode($j, JSON_UNESCAPED_UNICODE));
-$r = ekle(['tur' => 'stok', 'ad' => 'Hızlı Domates Deneme', 'tip' => 'urun', 'ana_birim' => 'kg', 'hks_urun_id' => '101', 'grup_id' => (string)$O['grup']['Taze Ürün']]);
+$r = ekle(['tur' => 'stok', 'ad' => 'Hızlı Domates Deneme', 'tip' => 'urun', 'ana_birim' => 'kg', 'hks_urun_id' => '101', 'grup_id' => (string)$O['grup']['TAZE ÜRÜN']]);
 $j = $r['j'] ?? [];
 ok('HKS id 101 (katalogda) → 200, ad katalogdan "Domates", eksik yok', $r['kod'] === 200 && ($j['hks_urun_id'] ?? '') === '101' && ($j['hks_urun_ad'] ?? '') === 'Domates' && ($j['eksik_alanlar'] ?? [1]) === [], kisa($r));
 $r = ekle(['tur' => 'stok', 'ad' => 'Hızlı Uydurma Ürün', 'tip' => 'urun', 'ana_birim' => 'kg', 'hks_urun_id' => '999']);

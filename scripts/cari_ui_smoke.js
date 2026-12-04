@@ -87,7 +87,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     const p = await sayfa(browser, S1, { width: 1440, height: 900 });
     await git(p, 'cari_kartlari.php?id=1');
     await detayBekle(p, 1);
-    ok('sayfa açıldı: başlık + detay (Örnek Tarım Ltd.)', /Cari Kayıt Kartları/.test(await p.title()) && (await metin(p, '#crDetay .cari-unvan')) === 'Örnek Tarım Ltd.');
+    ok('sayfa açıldı: başlık + detay (ÖRNEK TARIM LTD.)', /Cari Kayıt Kartları/.test(await p.title()) && (await metin(p, '#crDetay .cari-unvan')) === 'ÖRNEK TARIM LTD.');
     ok('yatay taşma yok (1440)', (await tasma(p)) <= 0);
     ok('sidebar görünür; "Cari İşlemler" grubu AÇIK', await p.$eval('details[data-sb-grup="cari"]', d => d.open && d.getClientRects().length > 0).catch(() => false));
     const aktifLinkler = await p.$$eval('details[data-sb-grup="cari"] a.sidebar-link.active', l => l.map(a => a.textContent.trim()));
@@ -109,11 +109,11 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
       if (g !== c.n) tutarsiz.push(`${c.d || 'tümü'}: rozet ${c.n} ≠ görünen ${g}`);
     }
     ok('çip rozet sayıları gerçek sonuçla tutarlı (Tümü/Borçlu/Alacaklı/Pasif)', tutarsiz.length === 0, tutarsiz.join('; '));
-    ok('"Pasif" çipi pasif kartı gösterir (Eski Müşteri)', (await p.click('.cari-cip[data-deger="pasif"]'), (await metin(p, '#crListe li:not([hidden]) .cari-kart-ad')) === 'Eski Müşteri Örnek Ltd.'));
+    ok('"Pasif" çipi pasif kartı gösterir (ESKİ MÜŞTERİ ÖRNEK LTD.)', (await p.click('.cari-cip[data-deger="pasif"]'), (await metin(p, '#crListe li:not([hidden]) .cari-kart-ad')) === 'ESKİ MÜŞTERİ ÖRNEK LTD.'));
     await p.click('.cari-cip[data-deger=""]');
     await p.fill('#crArama', 'cavus');
     await bekle(250);
-    ok('arama: "cavus" (TR-duyarsız) → Deneme Çavuş Grubu', (await say(p, '#crListe li:not([hidden]) .cari-kart')) === 1 && /Çavuş/.test(await metin(p, '#crListe li:not([hidden]) .cari-kart-ad')));
+    ok('arama: "cavus" (TR-duyarsız) → DENEME ÇAVUŞ GRUBU', (await say(p, '#crListe li:not([hidden]) .cari-kart')) === 1 && /ÇAVUŞ/.test(await metin(p, '#crListe li:not([hidden]) .cari-kart-ad')));
     ok('arama: sayaç "1 cari"', (await metin(p, '#crSayi')) === '1 cari');
     await p.fill('#crArama', 'zzzyok'); await bekle(250);
     ok('arama: eşleşme yok → "Eşleşen cari yok" görünür', await goster(p, '#crSonucYok'));
@@ -126,7 +126,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     // — satır seç → detay + menüler + URL + geri —
     const ist0 = S1.sayi(/parca=detay/);
     await p.click('#crListe .cari-kart[data-id="2"]');
-    ok('satır seç → detay yenilenir (Deneme Ambalaj A.Ş.)', await detayBekle(p, 2) && (await metin(p, '#crDetay .cari-unvan')) === 'Deneme Ambalaj A.Ş.');
+    ok('satır seç → detay yenilenir (DENEME AMBALAJ A.Ş.)', await detayBekle(p, 2) && (await metin(p, '#crDetay .cari-unvan')) === 'DENEME AMBALAJ A.Ş.');
     ok('detay parçası sunucudan istendi (parca=detay)', S1.sayi(/parca=detay/) === ist0 + 1);
     ok('URL ?id=2 oldu (pushState)', /[?&]id=2(&|$)/.test(p.url()));
     ok('seçili satır aria-current', (await p.$eval('#crListe .cari-kart[aria-current="true"]', e => e.getAttribute('data-id')).catch(() => null)) === '2');
@@ -137,7 +137,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     const pasifDugme = await metin(p, '#crMenuDiger [data-cr-islem="kart_durum"]');
     ok('⋯ menüsü: Pasifleştir (aktif kart)', pasifDugme === 'Pasifleştir', pasifDugme);
     await p.goBack();
-    ok('geri tuşu → önceki cari (id=1) detayı', await detayBekle(p, 1) && /Örnek Tarım/.test(await metin(p, '#crDetay .cari-unvan')));
+    ok('geri tuşu → önceki cari (id=1) detayı', await detayBekle(p, 1) && /ÖRNEK TARIM/.test(await metin(p, '#crDetay .cari-unvan')));
     await p.goForward(); await detayBekle(p, 2);
     await p.click('#crListe .cari-kart[data-id="1"]'); await detayBekle(p, 1);
 
@@ -159,7 +159,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     ok('ekstre: iptal edilmiş satır varsayılan GİZLİ', (await say(p, '#crPanelEkstre tbody tr.cari-iptal')) === 0);
     await p.check('#crPanelEkstre input[name="iptal"]');
     ok('ekstre: "İptalleri göster" → üstü çizili iptal satırı + gerekçe', await kisaBekle(p, () => document.querySelectorAll('#crPanelEkstre tbody tr.cari-iptal').length === 1)
-      && /Yanlış cari seçildi/.test(await metin(p, '#crPanelEkstre tbody tr.cari-iptal'))
+      && /YANLIŞ CARİ SEÇİLDİ/.test(await metin(p, '#crPanelEkstre tbody tr.cari-iptal'))
       && /line-through/.test(await p.$eval('#crPanelEkstre tbody tr.cari-iptal', r => [...r.querySelectorAll('td')].map(t => getComputedStyle(t).textDecorationLine + getComputedStyle(t.firstElementChild || t).textDecorationLine).join(' '))));
     await p.uncheck('#crPanelEkstre input[name="iptal"]');
     await kisaBekle(p, () => document.querySelectorAll('#crPanelEkstre tbody tr.cari-iptal').length === 0);
@@ -177,7 +177,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
 
     // — Tahsilat: doğrulama hataları —
     await p.click('#crDetay [data-cr-modal="hareket"][data-tur="tahsilat"]');
-    ok('Tahsilat modalı açılır; cari kilitli (Örnek Tarım Ltd.), TRY seçili', await modalAcik(p, 'crModalHareket') && /Örnek Tarım/.test(await metin(p, '#crModalHareket .cari-secili-ad')) && (await p.$eval('#crModalHareket input[name="para_birimi"]:checked', e => e.value)) === 'TRY');
+    ok('Tahsilat modalı açılır; cari kilitli (ÖRNEK TARIM LTD.), TRY seçili', await modalAcik(p, 'crModalHareket') && /ÖRNEK TARIM/.test(await metin(p, '#crModalHareket .cari-secili-ad')) && (await p.$eval('#crModalHareket input[name="para_birimi"]:checked', e => e.value)) === 'TRY');
     await shot(p, 'hareket_modal_1440');
     const istSay0 = S1.sayi(/POST \/cari_kaydet/);
     await p.click('#crModalHareket button[type="submit"]');
@@ -209,7 +209,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     ok('USD ve EUR bakiyeleri DEĞİŞMEDİ (para birimi ayrı)', (await isaretli(p, 'USD')) === usd0 && (await isaretli(p, 'EUR')) === eur0);
     ok('DB gerçeği: cari 1 TRY bakiyesi = 115.400,00 (11540000)', S1.say().bakiye['1'].TRY === 11540000, JSON.stringify(S1.say().bakiye['1']));
     ok('sol listede cari 1 bakiyesi + özet şeridi güncellendi', /115\.400,00/.test(await metin(p, '#crListe .cari-kart[data-id="1"] .cari-kart-bk')) && /115\.400,00/.test(await metin(p, '.cari-ozet')) && !/125\.400,00/.test(await metin(p, '.cari-ozet')));
-    ok('ekstrede yeni tahsilat satırı (E2E tahsilat)', /E2E tahsilat/.test(await metin(p, '#crPanelEkstre tbody')));
+    ok('ekstrede yeni tahsilat satırı (E2E TAHSİLAT)', /E2E TAHSİLAT/.test(await metin(p, '#crPanelEkstre tbody')));
     ok('toast: ekstre tazelenirken açık kalan modal yok, yatay taşma yok', !(await goster(p, '#crModalHareket')) && (await tasma(p)) <= 0);
 
     // — çift tık = tek kayıt —
@@ -238,12 +238,12 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     ok('Virman modalı: başlık + hedef cari alanı görünür', await modalAcik(p, 'crModalHareket') && /Virman/.test(await metin(p, '#crHareketBaslik')) && await goster(p, '#crModalHareket [data-alan="hedef_id"]'));
     ok('virman modalında Ödeme şekli alanı gizli ve gönderilmez', !(await goster(p, '#crModalHareket select[name="odeme_sekli"]')) && await p.$eval('#crModalHareket select[name="odeme_sekli"]', e => e.disabled));
     await p.fill('#crModalHareket [data-alan="hedef_id"] input[role="combobox"]', 'ambalaj');
-    ok('hedef cari seçici: sonuç listesi (kaynak cari hariç)', await goster(p, '#crModalHareket [data-alan="hedef_id"] .cari-secici-liste') && /Ambalaj/.test(await metin(p, '#crModalHareket [data-alan="hedef_id"] .cari-secici-liste')));
+    ok('hedef cari seçici: sonuç listesi (kaynak cari hariç)', await goster(p, '#crModalHareket [data-alan="hedef_id"] .cari-secici-liste') && /AMBALAJ/.test(await metin(p, '#crModalHareket [data-alan="hedef_id"] .cari-secici-liste')));
     await p.fill('#crModalHareket [data-alan="hedef_id"] input[role="combobox"]', 'örnek tarım');
-    ok('hedef seçicide kaynak cari (Örnek Tarım) listelenmez', !/Örnek Tarım/.test(await metin(p, '#crModalHareket [data-alan="hedef_id"] .cari-secici-liste') || ''));
+    ok('hedef seçicide kaynak cari (ÖRNEK TARIM) listelenmez', !/ÖRNEK TARIM/.test(await metin(p, '#crModalHareket [data-alan="hedef_id"] .cari-secici-liste') || ''));
     await p.fill('#crModalHareket [data-alan="hedef_id"] input[role="combobox"]', 'ambalaj');
     await p.keyboard.press('ArrowDown'); await p.keyboard.press('Enter');
-    ok('hedef seçildi (klavye) → seçili ad görünür', /Deneme Ambalaj/.test(await metin(p, '#crModalHareket [data-alan="hedef_id"] .cari-secili-ad')));
+    ok('hedef seçildi (klavye) → seçili ad görünür', /DENEME AMBALAJ/.test(await metin(p, '#crModalHareket [data-alan="hedef_id"] .cari-secili-ad')));
     await p.fill('#crModalHareket input[name="tutar"]', '5.000,00');
     const onizleme = await kisaBekle(p, () => /İşlem sonrası/.test(document.querySelector('#crModalHareket [data-virman-onizleme]').textContent) && /Kaynak/.test(document.querySelector('#crModalHareket [data-virman-onizleme]').textContent) && /110\.399,00/.test(document.querySelector('#crModalHareket [data-virman-onizleme]').textContent));
     ok('virman önizlemesi iki cari bakiyesini + işlem sonrasını gösterir (110.399,00 / 46.320,50)', onizleme && /46\.320,50/.test(await metin(p, '#crModalHareket [data-virman-onizleme]')), await metin(p, '#crModalHareket [data-virman-onizleme]'));
@@ -264,7 +264,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
 
     // — İptal (neden zorunlu) → bakiye geri —
     const iptalOnce = await isaretli(p, 'TRY');
-    await p.click('#crPanelEkstre tbody tr:has-text("Mart sevkiyatı kısmi tahsilat") .cari-iptal-dugme');
+    await p.click('#crPanelEkstre tbody tr:has-text("MART SEVKİYATI KISMİ TAHSİLAT") .cari-iptal-dugme');
     ok('İptal modalı açılır; belge özeti (TAH-… · Tahsilat) görünür', await modalAcik(p, 'crModalIptal') && /TAH-\d{4}-\d{6}/.test(await metin(p, '#crModalIptal .cari-iptal-ozet')) && /120\.000,00/.test(await metin(p, '#crModalIptal .cari-iptal-ozet')), await metin(p, '#crModalIptal .cari-iptal-ozet'));
     await shot(p, 'iptal_1440');
     await p.click('#crModalIptal button[type="submit"]');
@@ -278,20 +278,20 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await kisaBekle(p, o => !document.querySelector('#crDetay .cari-bk-kutu[data-pb="TRY"] .cari-bk-tutar').textContent.startsWith('110.399'), null);
     ok('iptalden sonra bakiye 120.000 geri geldi (110.399,00 → 230.399,00 B); DB aynı', (await isaretli(p, 'TRY')) === iptalOnce + 12000000 && S1.say().bakiye['1'].TRY === iptalOnce + 12000000, `${iptalOnce} → ${await isaretli(p, 'TRY')}`);
     await p.check('#crPanelEkstre input[name="iptal"]');
-    ok('iptal satırı ekstrede üstü çizili + "E2E hatalı giriş"', await kisaBekle(p, () => [...document.querySelectorAll('#crPanelEkstre tbody tr.cari-iptal')].some(r => /E2E hatalı giriş/.test(r.textContent))));
+    ok('iptal satırı ekstrede üstü çizili + "E2E HATALI GİRİŞ"', await kisaBekle(p, () => [...document.querySelectorAll('#crPanelEkstre tbody tr.cari-iptal')].some(r => /E2E HATALI GİRİŞ/.test(r.textContent))));
     ok('iptal edilen satırda tekrar iptal düğmesi YOK', (await say(p, '#crPanelEkstre tbody tr.cari-iptal .cari-iptal-dugme')) === 0);
     await p.uncheck('#crPanelEkstre input[name="iptal"]');
     await kisaBekle(p, () => document.querySelectorAll('#crPanelEkstre tbody tr.cari-iptal').length === 0);
 
     // — "iptal et ve düzelt" —
-    await p.click('#crPanelEkstre tbody tr:has-text("Nisan sevkiyatı tahsilatı") .cari-iptal-dugme');
+    await p.click('#crPanelEkstre tbody tr:has-text("NİSAN SEVKİYATI TAHSİLATI") .cari-iptal-dugme');
     await modalAcik(p, 'crModalIptal');
     await p.fill('#crModalIptal textarea[name="neden"]', 'E2E tutar düzeltme');
     await p.check('#crModalIptal input[name="duzelt"]');
     await p.click('#crModalIptal button[type="submit"]');
-    ok('"iptal et ve düzelt": hareket modalı ESKİ değerlerle açılır (150.000,00 · Nisan sevkiyatı tahsilatı · Tahsilat)',
+    ok('"iptal et ve düzelt": hareket modalı ESKİ değerlerle açılır (150.000,00 · NİSAN SEVKİYATI TAHSİLATI · Tahsilat)',
       await kisaBekle(p, () => { const m = document.getElementById('crModalHareket'); return m && !m.hidden && m.querySelector('input[name="tutar"]').value === '150.000,00'; }, null, 8000)
-      && /Nisan sevkiyatı tahsilatı/.test(await p.inputValue('#crModalHareket textarea[name="aciklama"]')) && (await p.$eval('#crModalHareket input[name="tur"]:checked', e => e.value)) === 'tahsilat' && /Örnek Tarım/.test(await metin(p, '#crModalHareket .cari-secili-ad')));
+      && /NİSAN SEVKİYATI TAHSİLATI/.test(await p.inputValue('#crModalHareket textarea[name="aciklama"]')) && (await p.$eval('#crModalHareket input[name="tur"]:checked', e => e.value)) === 'tahsilat' && /ÖRNEK TARIM/.test(await metin(p, '#crModalHareket .cari-secili-ad')));
     await p.fill('#crModalHareket input[name="tutar"]', '140.000,00');
     const sd = S1.say().tur.tahsilat;
     await p.click('#crModalHareket button[type="submit"]');
@@ -313,7 +313,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await p.click('#crModalKart button[type="submit"]');
     await kisaBekle(p, () => /[?&]id=14(&|$)/.test(location.search));
     await detayBekle(p, 14);
-    ok('yeni cari oluşturuldu → ?id=14 ve detay "Deneme Yeni Cari Ltd."', /id=14/.test(p.url()) && (await metin(p, '#crDetay .cari-unvan')) === 'Deneme Yeni Cari Ltd.');
+    ok('yeni cari oluşturuldu → ?id=14 ve detay "DENEME YENİ CARİ LTD."', /id=14/.test(p.url()) && (await metin(p, '#crDetay .cari-unvan')) === 'DENEME YENİ CARİ LTD.');
     ok('yeni cari listede görünür (13 aktif)', (await say(p, '#crListe .cari-kart')) === 13 && !!(await p.$('#crListe .cari-kart[data-id="14"]')));
     ok('hareketsiz yeni cari: ekstre boş durumu "henüz hareketi yok"', /henüz hareketi yok/.test(await metin(p, '#crPanelEkstre')));
     ok('kayıt sonrası toast gösterildi ("Cari kaydedildi")', /Cari kaydedildi/.test(await toastMetin(p) || ''));
@@ -321,12 +321,12 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await p.click('#crSekmeBilgi');
     ok('Bilgiler sekmesi: telefon görünür', await goster(p, '#crPanelBilgi') && /0555 000 00 00/.test(await metin(p, '#crPanelBilgi')));
     await p.click('#crPanelBilgi [data-cr-modal="kart"][data-duzenle="1"]');
-    ok('Düzenle → kart modalı ÖN-DOLU (ünvan, telefon, başlık "Cariyi düzenle")', await modalAcik(p, 'crModalKart') && (await p.inputValue('#crModalKart input[name="unvan"]')) === 'Deneme Yeni Cari Ltd.' && (await p.inputValue('#crModalKart input[name="telefon"]')) === '0555 000 00 00' && (await metin(p, '#crKartBaslik')) === 'Cariyi düzenle' && (await p.inputValue('#crModalKart input[name="id"]')) === '14');
+    ok('Düzenle → kart modalı ÖN-DOLU (ünvan, telefon, başlık "Cariyi düzenle")', await modalAcik(p, 'crModalKart') && (await p.inputValue('#crModalKart input[name="unvan"]')) === 'DENEME YENİ CARİ LTD.' && (await p.inputValue('#crModalKart input[name="telefon"]')) === '0555 000 00 00' && (await metin(p, '#crKartBaslik')) === 'Cariyi düzenle' && (await p.inputValue('#crModalKart input[name="id"]')) === '14');
     ok('düzenlemede aktif kutusu işaretli geldi', await p.$eval('#crModalKart input[name="aktif"]', e => e.checked));
     await p.fill('#crModalKart input[name="telefon"]', '0555 111 22 33');
     await p.fill('#crModalKart input[name="yetkili"]', 'Örnek Kişi');
     await p.click('#crModalKart button[type="submit"]'); await modalKapali(p, 'crModalKart');
-    ok('düzenleme kaydedildi: Bilgiler paneli yeni telefon/yetkili', await kisaBekle(p, () => /0555 111 22 33/.test(document.getElementById('crPanelBilgi').textContent)) && /Örnek Kişi/.test(await metin(p, '#crPanelBilgi')));
+    ok('düzenleme kaydedildi: Bilgiler paneli yeni telefon/yetkili', await kisaBekle(p, () => /0555 111 22 33/.test(document.getElementById('crPanelBilgi').textContent)) && /ÖRNEK KİŞİ/.test(await metin(p, '#crPanelBilgi')));
     ok('kayıt sonrası Bilgiler sekmesi açık kaldı', await goster(p, '#crPanelBilgi'));
 
     await p.click('#crDetay [data-cari-menu-ac][aria-controls="crMenuDiger"]');
@@ -395,7 +395,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await f.goto(S2.url + '/cari_fisler.php?bas=&bit=&durum=iptal');
     ok('süzgeç: durum=İptal → yalnız iptal satırları (üstü çizili)', await f.$$eval('table.cari-tablo tbody tr', l => l.length === 2 && l.every(r => r.classList.contains('cari-iptal'))));
     await f.goto(S2.url + '/cari_fisler.php?cari_q=nakliyat&bas=&bit=');
-    ok('süzgeç: cari_q=nakliyat → yalnız Test Nakliyat', await f.$$eval('table.cari-tablo tbody tr', l => l.length > 0 && l.every(r => /Nakliyat/.test(r.children[2].textContent))));
+    ok('süzgeç: cari_q=nakliyat → yalnız TEST NAKLİYAT', await f.$$eval('table.cari-tablo tbody tr', l => l.length > 0 && l.every(r => /NAKLİYAT/.test(r.children[2].textContent))));
     await f.goto(S2.url + '/cari_fisler.php');
     const yilSay = await say(f, 'table.cari-tablo tbody tr');
     await f.click('#crFiltre .cari-cip[data-donem="tumu"]');
@@ -408,18 +408,18 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     ok('cari seçilmeden gönderilemez → "Bir cari seçin"', await f.$eval('#crModalHareket [data-alan="cari_id"]', w => !!(w.querySelector('.cari-hata') && /Bir cari seçin/.test(w.querySelector('.cari-hata').textContent))));
     await f.fill('#crModalHareket [data-alan="cari_id"] input[role="combobox"]', 'test nak');
     await f.click('#crModalHareket [data-alan="cari_id"] .cari-secici-oge');
-    ok('combobox: fare ile seçim → Test Nakliyat seçildi, para birimi cari varsayılanı (TRY)', /Test Nakliyat/.test(await metin(f, '#crModalHareket [data-alan="cari_id"] .cari-secili-ad')));
+    ok('combobox: fare ile seçim → TEST NAKLİYAT seçildi, para birimi cari varsayılanı (TRY)', /TEST NAKLİYAT/.test(await metin(f, '#crModalHareket [data-alan="cari_id"] .cari-secili-ad')));
     await f.fill('#crModalHareket input[name="tutar"]', '2.500,00');
-    await f.selectOption('#crModalHareket select[name="odeme_sekli"]', 'Nakit');
+    await f.selectOption('#crModalHareket select[name="odeme_sekli"]', 'NAKİT');
     let n0 = S2.sayi(/POST \/cari_kaydet/);
     await f.click('#crModalHareket button[type="submit"]');
     await yenilenmeBekle(f, n0); await kisaBekle(f, () => !!document.querySelector('.cari-toast:not([hidden])'));
     ok('kayıt sonrası sayfa yenilendi + toast (TAH-…)', /TAH-\d{4}-\d{6}/.test(await toastMetin(f) || ''), await toastMetin(f));
-    ok('yeni fiş listede (Test Nakliyat 2.500,00 ₺ Nakit)', await f.$$eval('table.cari-tablo tbody tr', l => l.some(r => /Nakliyat/.test(r.textContent) && /2\.500,00/.test(r.textContent) && /Nakit/.test(r.textContent))));
+    ok('yeni fiş listede (TEST NAKLİYAT 2.500,00 ₺ NAKİT)', await f.$$eval('table.cari-tablo tbody tr', l => l.some(r => /NAKLİYAT/.test(r.textContent) && /2\.500,00/.test(r.textContent) && /NAKİT/.test(r.textContent))));
     ok('DB: Test Nakliyat (cari 3) TRY bakiyesi 42.000,00 A → 44.500,00 A (tahsilat Alacak yazar)', S2.say().bakiye['3'].TRY === -4450000, S2.say().bakiye['3'].TRY);
     // listeden iptal
-    await f.click('table.cari-tablo tbody tr:has-text("Nakit") .cari-iptal-dugme');
-    ok('listeden İptal: modal özet (cari + tutar)', await modalAcik(f, 'crModalIptal') && /Test Nakliyat/.test(await metin(f, '#crModalIptal .cari-iptal-ozet')) && /2\.500,00/.test(await metin(f, '#crModalIptal .cari-iptal-ozet')), await metin(f, '#crModalIptal .cari-iptal-ozet'));
+    await f.click('table.cari-tablo tbody tr:has-text("NAKİT") .cari-iptal-dugme');
+    ok('listeden İptal: modal özet (cari + tutar)', await modalAcik(f, 'crModalIptal') && /TEST NAKLİYAT/.test(await metin(f, '#crModalIptal .cari-iptal-ozet')) && /2\.500,00/.test(await metin(f, '#crModalIptal .cari-iptal-ozet')), await metin(f, '#crModalIptal .cari-iptal-ozet'));
     await f.fill('#crModalIptal textarea[name="neden"]', 'E2E fiş iptali');
     n0 = S2.sayi(/POST \/cari_kaydet/);
     await f.click('#crModalIptal button[type="submit"]');
@@ -442,7 +442,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await f.click('#crModalHareket button[type="submit"]');
     await yenilenmeBekle(f, n0);
     ok('dekont kaydedildi: DB Ege Soğuk Depo (7) 18.750,00 A → 18.050,00 A (borç dekontu bakiyeyi azaltır)', S2.say().bakiye['7'].TRY === -1805000, JSON.stringify(S2.say().son.slice(0, 1)) + ' | ' + (await f.$$eval('#crModalHareket .cari-hata, #crModalHareket .cari-form-hata', l => l.map(e => e.textContent + e.hidden).join(';')).catch(() => 'modal yok')) + ' | n0=' + n0 + ' post=' + S2.sayi(/POST \/cari_kaydet/));
-    ok('yeni dekont listede + BDK- belge no', await f.$$eval('table.cari-tablo tbody tr', l => l.some(r => /BDK-/.test(r.textContent) && /E2E dekont/.test(r.textContent))));
+    ok('yeni dekont listede + BDK- belge no', await f.$$eval('table.cari-tablo tbody tr', l => l.some(r => /BDK-/.test(r.textContent) && /E2E DEKONT/.test(r.textContent))));
     // yeni= URL parametresi
     await f.goto(S2.url + '/cari_fisler.php?yeni=odeme&bas=&bit=');
     ok('?yeni=odeme → Ödeme modalı otomatik açılır, URL temizlenir', await modalAcik(f, 'crModalHareket') && /Ödeme/.test(await metin(f, '#crHareketBaslik')) && !/yeni=/.test(f.url()));
@@ -464,22 +464,22 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await t.fill('#crPanelGrup form.cari-tanim-ekle input[name="ad"]', 'E2E Grubu');
     let nt = S3.sayi(/POST \/cari_kaydet/);
     await t.click('#crPanelGrup form.cari-tanim-ekle button[type="submit"]');
-    await yenilenmeBekle(t, nt); await kisaBekle(t, () => /E2E Grubu/.test(document.getElementById('crPanelGrup').textContent));
+    await yenilenmeBekle(t, nt); await kisaBekle(t, () => /E2E GRUBU/.test(document.getElementById('crPanelGrup').textContent));
     ok('grup eklendi (8 tanım, liste + DB)', (await say(t, '#crPanelGrup .cari-tanim-satir:not(.cari-tanim-satir--duzen)')) === 8 && S3.say().tanim.grup === 8);
     await t.fill('#crPanelGrup form.cari-tanim-ekle input[name="ad"]', 'e2e grubu');
     await t.click('#crPanelGrup form.cari-tanim-ekle button[type="submit"]');
     ok('aynı ad (harf farkıyla) → sunucu hatası ad alanında/toast', await kisaBekle(t, () => !!document.querySelector('#crPanelGrup form.cari-tanim-ekle .cari-hata') || !!document.querySelector('.cari-toast:not([hidden])')) && S3.say().tanim.grup === 8);
     // düzenle
-    const satirE2E = '#crPanelGrup .cari-tanim-satir:not(.cari-tanim-satir--duzen):has-text("E2E Grubu")';
+    const satirE2E = '#crPanelGrup .cari-tanim-satir:not(.cari-tanim-satir--duzen):has-text("E2E GRUBU")';
     await t.click(satirE2E + ' [data-tanim-duzen]');
-    ok('Düzenle → satır içi düzenleme formu açılır (ad dolu)', (await t.$eval(satirE2E + ' + .cari-tanim-satir--duzen', e => !e.hidden && e.querySelector('input[name="ad"]').value === 'E2E Grubu')));
+    ok('Düzenle → satır içi düzenleme formu açılır (ad dolu)', (await t.$eval(satirE2E + ' + .cari-tanim-satir--duzen', e => !e.hidden && e.querySelector('input[name="ad"]').value === 'E2E GRUBU')));
     await t.fill(satirE2E + ' + .cari-tanim-satir--duzen input[name="ad"]', 'E2E Grubu 2');
     nt = S3.sayi(/POST \/cari_kaydet/);
     await t.click(satirE2E + ' + .cari-tanim-satir--duzen button[type="submit"]');
-    await yenilenmeBekle(t, nt); await kisaBekle(t, () => /E2E Grubu 2/.test(document.getElementById('crPanelGrup').textContent));
-    ok('ad güncellendi (E2E Grubu 2)', /E2E Grubu 2/.test(await metin(t, '#crPanelGrup')));
+    await yenilenmeBekle(t, nt); await kisaBekle(t, () => /E2E GRUBU 2/.test(document.getElementById('crPanelGrup').textContent));
+    ok('ad güncellendi (E2E GRUBU 2)', /E2E GRUBU 2/.test(await metin(t, '#crPanelGrup')));
     // switch
-    const satirE2E2 = '#crPanelGrup .cari-tanim-satir:not(.cari-tanim-satir--duzen):has-text("E2E Grubu 2")';
+    const satirE2E2 = '#crPanelGrup .cari-tanim-satir:not(.cari-tanim-satir--duzen):has-text("E2E GRUBU 2")';
     const istT = S3.sayi(/POST \/cari_kaydet/);
     await t.$eval(satirE2E2 + ' input[role="switch"]', e => e.click());
     ok('aktif switch kapat → satır pasif görünür + DB pasif', await kisaBekle(t, () => document.querySelector('#crPanelGrup .cari-tanim-satir--pasif')) && S3.sayi(/POST \/cari_kaydet/) === istT + 1);
@@ -487,22 +487,22 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await t.click('.cari-toast button');
     ok('"Geri al" → tekrar aktif', await kisaBekle(t, () => !document.querySelector('#crPanelGrup .cari-tanim-satir--pasif')));
     // sil: kullanımdaki grup için Sil düğmesi yok
-    ok('kullanımdaki grup (Yurt Dışı Müşteriler) için Sil düğmesi YOK; kullanılmayan (E2E) için var', !(await t.$('#crPanelGrup .cari-tanim-satir:has-text("Yurt Dışı Müşteriler") [data-ok="Tanım silindi"] button')) && !!(await t.$(satirE2E2 + ' button[aria-label*="sil"]')));
+    ok('kullanımdaki grup (YURT DIŞI MÜŞTERİLER) için Sil düğmesi YOK; kullanılmayan (E2E) için var', !(await t.$('#crPanelGrup .cari-tanim-satir:has-text("YURT DIŞI MÜŞTERİLER") [data-ok="Tanım silindi"] button')) && !!(await t.$(satirE2E2 + ' button[aria-label*="sil"]')));
     // sunucu kullanımdaki grubu silmeyi reddeder (422)
-    const kg = await t.evaluate(async () => { const fd = new FormData(); fd.set('csrf', document.querySelector('input[name=csrf]').value); fd.set('islem', 'tanim_sil'); const satir = [...document.querySelectorAll('#crPanelGrup .cari-tanim-satir')].find(s => /Yurt Dışı Müşteriler/.test(s.textContent)); fd.set('id', satir.getAttribute('data-id')); const r = await fetch('cari_kaydet.php', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } }); return { s: r.status, j: await r.json() }; });
+    const kg = await t.evaluate(async () => { const fd = new FormData(); fd.set('csrf', document.querySelector('input[name=csrf]').value); fd.set('islem', 'tanim_sil'); const satir = [...document.querySelectorAll('#crPanelGrup .cari-tanim-satir')].find(s => /YURT DIŞI MÜŞTERİLER/.test(s.textContent)); fd.set('id', satir.getAttribute('data-id')); const r = await fetch('cari_kaydet.php', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } }); return { s: r.status, j: await r.json() }; });
     ok('sunucu: kullanımdaki grubu silme → 422 + gerekçe', kg.s === 422 && kg.j.ok === false && /kullan|silin/i.test(kg.j.hata), JSON.stringify(kg));
     nt = S3.sayi(/POST \/cari_kaydet/);
     await t.click(satirE2E2 + ' button[aria-label*="sil"]');
-    await yenilenmeBekle(t, nt); await kisaBekle(t, () => !/E2E Grubu 2/.test(document.getElementById('crPanelGrup').textContent));
+    await yenilenmeBekle(t, nt); await kisaBekle(t, () => !/E2E GRUBU 2/.test(document.getElementById('crPanelGrup').textContent));
     ok('kullanılmayan grup SİLİNDİ (7 tanım; DB 7)', (await say(t, '#crPanelGrup .cari-tanim-satir:not(.cari-tanim-satir--duzen)')) === 7 && S3.say().tanim.grup === 7);
     // ödeme şekli sekmesi
     await t.click('#crTabOdeme');
     ok('Ödeme Şekilleri sekmesi: panel değişir, URL #hash', await goster(t, '#crPanelOdeme') && !(await goster(t, '#crPanelGrup')));
-    const odSatir = '#crPanelOdeme .cari-tanim-satir:not(.cari-tanim-satir--duzen):has-text("Havale/EFT")';
+    const odSatir = '#crPanelOdeme .cari-tanim-satir:not(.cari-tanim-satir--duzen):has-text("HAVALE/EFT")';
     nt = S3.sayi(/POST \/cari_kaydet/);
     await t.click(odSatir + ' button[aria-label*="sil"]');
     await yenilenmeBekle(t, nt);
-    ok('ödeme şekli silinebilir (fişe ad saklanır): Havale/EFT satırı kalktı, DB -1', !(await t.$(odSatir)) && S3.say().tanim.odeme_sekli >= 1);
+    ok('ödeme şekli silinebilir (fişe ad saklanır): HAVALE/EFT satırı kalktı, DB -1', !(await t.$(odSatir)) && S3.say().tanim.odeme_sekli >= 1);
     // eski içe aktar sekmesi kaldırıldı
     ok('İçe Aktar sekmesi/paneli kaldırıldı (#crTabIce ve #crPanelIce yok)', !(await t.$('#crTabIce')) && !(await t.$('#crPanelIce')));
     ok('JS/konsol hatası yok (bölüm 3)', hatalar.length === 0, hatalar.join(' | '));
@@ -530,7 +530,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await modalAcik(b, 'crModalKart');
     await b.fill('#crModalKart input[name="unvan"]', 'İlk Deneme Cari');
     await b.click('#crModalKart button[type="submit"]');
-    ok('boş durumdan ilk cari oluşturulur → detay açılır', await kisaBekle(b, () => /id=\d+/.test(location.search)) && await detayBekle(b, 1) && (await metin(b, '#crDetay .cari-unvan')) === 'İlk Deneme Cari');
+    ok('boş durumdan ilk cari oluşturulur → detay açılır', await kisaBekle(b, () => /id=\d+/.test(location.search)) && await detayBekle(b, 1) && (await metin(b, '#crDetay .cari-unvan')) === 'İLK DENEME CARİ');
     await git(b, 'cari_fisler.php');
     ok('boş durum: Fişler "Bu filtreyle kayıt yok"', /kayıt yok/.test(await metin(b, '.cari') || ''));
     await git(b, 'cari_tanimlari.php');
@@ -676,9 +676,9 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     const S8 = await ortam(); sunucular.push(S8);
     const j = await sayfa(browser, S8, { width: 1440, height: 900 }, { js: false });
     await git(j, 'cari_kartlari.php?id=1');
-    ok('JS yok: sayfa + seçili detay sunucudan basılı, ekstre görünür', (await metin(j, '#crDetay .cari-unvan')) === 'Örnek Tarım Ltd.' && (await say(j, '#crPanelEkstre tbody tr[data-id]')) > 5);
+    ok('JS yok: sayfa + seçili detay sunucudan basılı, ekstre görünür', (await metin(j, '#crDetay .cari-unvan')) === 'ÖRNEK TARIM LTD.' && (await say(j, '#crPanelEkstre tbody tr[data-id]')) > 5);
     await git(j, 'cari_kartlari.php?id=2');
-    ok('JS yok: kart satırı bağlantısı çalışır (?id=2 → Deneme Ambalaj)', (await metin(j, '#crDetay .cari-unvan')) === 'Deneme Ambalaj A.Ş.');
+    ok('JS yok: kart satırı bağlantısı çalışır (?id=2 → DENEME AMBALAJ)', (await metin(j, '#crDetay .cari-unvan')) === 'DENEME AMBALAJ A.Ş.');
     await git(j, 'cari_kartlari.php?q=Ambalaj');
     { const qn = await say(j, '#crListe .cari-kart'); ok('JS yok: ?q= ile sunucu tarafı süzme (Ambalaj → az sonuç)', qn >= 1 && qn < 12, qn); }
     await git(j, 'cari_tanimlari.php');
@@ -686,7 +686,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await j.fill('#crPanelGrup form.cari-tanim-ekle input[name="ad"]', 'JS Yok Grubu');
     await j.click('#crPanelGrup form.cari-tanim-ekle button[type="submit"]');
     await j.waitForLoadState('load');
-    ok('JS yok: tanım ekleme klasik POST → 303 → liste + flash', /cari_tanimlari\.php/.test(j.url()) && /JS Yok Grubu/.test(await metin(j, '#crPanelGrup')) && (await say(j, '#crPanelGrup .cari-tanim-satir:not(.cari-tanim-satir--duzen)')) === grupSay0 + 1 && /Tanım eklendi/.test(await metin(j, '.flash') || ''), await metin(j, '.flash'));
+    ok('JS yok: tanım ekleme klasik POST → 303 → liste + flash', /cari_tanimlari\.php/.test(j.url()) && /JS YOK GRUBU/.test(await metin(j, '#crPanelGrup')) && (await say(j, '#crPanelGrup .cari-tanim-satir:not(.cari-tanim-satir--duzen)')) === grupSay0 + 1 && /Tanım eklendi/.test(await metin(j, '.flash') || ''), await metin(j, '.flash'));
     // klasik tahsilat POST (modal JS'siz açılamaz; form yine de çalışmalı) — gerçek tarayıcı form gönderimi
     await git(j, 'cari_kartlari.php?id=1');
     const csrf = await j.$eval('#crModalHareket input[name="csrf"]', e => e.value);
@@ -736,7 +736,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     const [yeniSekme] = await Promise.all([y.context().waitForEvent('page'), y.click('#crDetay a[href*="bicim=yazdir"]')]);
     await yeniSekme.waitForLoadState('load');
     const yg = await yeniSekme.evaluate(() => document.body.innerText);
-    ok('yazdır sayfası: cari ünvanı + TRY bölümü + toplam satırı, sunucu hatası yok', /Örnek Tarım Ltd\./.test(yg) && /TRY/.test(yg) && /(Dönem|Kapanış|Toplam)/i.test(yg), yg.slice(0, 200));
+    ok('yazdır sayfası: cari ünvanı + TRY bölümü + toplam satırı, sunucu hatası yok', /ÖRNEK TARIM LTD\./.test(yg) && /TRY/.test(yg) && /(Dönem|Kapanış|Toplam)/i.test(yg), yg.slice(0, 200));
     ok('yazdır sayfası: sidebar/bottomnav YOK (temiz çıktı), yatay taşma yok', !(await yeniSekme.$('.sidebar, .bottomnav')) && (await tasma(yeniSekme)) <= 0);
     await yeniSekme.screenshot({ path: SHOT ? path.join(SHOT, 'ekstre_yazdir_1440.png') : undefined }).catch(() => {});
     await y.context().close();
@@ -782,12 +782,12 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await e.click('#crModalKart button[type="submit"]');
     await kisaBekle(e, () => { const h = document.querySelector('#crModalKart [name="tckn"]').closest('.pm-label').querySelector('.cari-hata'); return h && /kayıtlı/.test(h.textContent); });
     const tekil = await alanHatasi(e, '#crModalKart', 'tckn') || '';
-    ok('aynı TCKN → ENGEL; mesaj eski kartın kodu + ünvanı, TCKN tam değer YOK (maskeli)', /Normal Müstahsil Örnek/.test(tekil) && /C\d{5}/.test(tekil) && !/10000000146/.test(tekil) && /10\*{7}46/.test(tekil), tekil);
+    ok('aynı TCKN → ENGEL; mesaj eski kartın kodu + ünvanı, TCKN tam değer YOK (maskeli)', /NORMAL MÜSTAHSİL ÖRNEK/.test(tekil) && /C\d{5}/.test(tekil) && !/10000000146/.test(tekil) && /10\*{7}46/.test(tekil), tekil);
     ok('tekillik reddinde kayıt yapılmadı (3 kart)', S9.say().kart === 3, JSON.stringify(S9.say()));
     await e.click('#crModalKart [data-cr-kapat]');
 
     // hızlı kartı düzenle: eksik vurgusu → telefon gir → hızlı bayrağı kalkar
-    await e.click('.cari-kart--hizli:has-text("Hızlı Müstahsil Örnek")');
+    await e.click('.cari-kart--hizli:has-text("HIZLI MÜSTAHSİL ÖRNEK")');
     ok('detay: hızlı bant + eksik listesi', await kisaBekle(e, () => !!document.querySelector('#crDetay .cari-hizli-bant')) && /Eksik: Telefon/.test(await metin(e, '#crDetay .cari-hizli-bant') || ''));
     await e.click('#crDetay .cari-hizli-bant [data-cr-modal="kart"]');
     ok('Düzenle: modal açıldı, doğum alanı görünür, Telefon alanı EKSİK vurgulu', await modalAcik(e, 'crModalKart') && await goster(e, '#crModalKart input[name="dogum_tarihi"]') && await e.$eval('#crModalKart [name="telefon"]', i => i.closest('.pm-label').classList.contains('cari-eksik')));
@@ -797,7 +797,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await e.click('#crModalKart button[type="submit"]');
     await yenilenmeBekle(e, n9);
     await git(e, 'cari_kartlari.php');
-    ok('kaydedilince hızlı bayrağı kalktı (1 hızlı kart kaldı: Hızlı Müşteri Örnek)', (await say(e, '.cari-kart--hizli')) === 1 && /Hızlı Müşteri Örnek/.test(await metin(e, '.cari-kart--hizli') || ''));
+    ok('kaydedilince hızlı bayrağı kalktı (1 hızlı kart kaldı: HIZLI MÜŞTERİ ÖRNEK)', (await say(e, '.cari-kart--hizli')) === 1 && /HIZLI MÜŞTERİ ÖRNEK/.test(await metin(e, '.cari-kart--hizli') || ''));
     await e.click('.cari-kart--hizli');
     await kisaBekle(e, () => !!document.querySelector('#crDetay .cari-hizli-bant'));
     await e.click('#crDetay .cari-hizli-bant [data-cr-modal="kart"]');
@@ -809,17 +809,17 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await git(e, 'cari_tanimlari.php');
     await e.click('#crTabTip');
     ok('Cari Tipi sekmesi: panel açılır, 8 sistem tipi', await goster(e, '#crPanelTip') && !(await goster(e, '#crPanelGrup')) && (await say(e, '#crPanelTip .cari-tanim-satir:not(.cari-tanim-satir--duzen)')) === 8);
-    ok('Müşteri + Tedarikçi aktif anahtarı DEVRE DIŞI; Müstahsil anahtarı açık', await e.$eval('#crPanelTip input[aria-label="Müşteri aktif"]', i => i.disabled) && await e.$eval('#crPanelTip input[aria-label="Tedarikçi aktif"]', i => i.disabled) && !(await e.$eval('#crPanelTip input[aria-label="Müstahsil aktif"]', i => i.disabled)));
+    ok('MÜŞTERİ + TEDARİKÇİ aktif anahtarı DEVRE DIŞI; MÜSTAHSİL anahtarı açık', await e.$eval('#crPanelTip input[aria-label="MÜŞTERİ aktif"]', i => i.disabled) && await e.$eval('#crPanelTip input[aria-label="TEDARİKÇİ aktif"]', i => i.disabled) && !(await e.$eval('#crPanelTip input[aria-label="MÜSTAHSİL aktif"]', i => i.disabled)));
     ok('sistem tiplerinde SİL düğmesi yok; "Sistem tipi" notu 8 satırda', !(await e.$('#crPanelTip button[aria-label$=" sil"]')) && (await e.$$eval('#crPanelTip .cari-tanim-ad small', l => l.filter(x => /Sistem tipi/.test(x.textContent)).length)) === 8);
     const ntp = S9.sayi(/POST \/cari_kaydet/);
     await e.fill('#crPanelTip form.cari-tanim-ekle input[name="ad"]', 'Komisyoncu Örnek');
     await e.click('#crPanelTip form.cari-tanim-ekle button[type="submit"]');
     await yenilenmeBekle(e, ntp);
-    await kisaBekle(e, () => /Komisyoncu Örnek/.test(document.getElementById('crPanelTip').textContent));
-    ok('kullanıcı tipi eklendi (9 satır) ve SİL düğmesi var', (await say(e, '#crPanelTip .cari-tanim-satir:not(.cari-tanim-satir--duzen)')) === 9 && !!(await e.$('#crPanelTip button[aria-label="Komisyoncu Örnek sil"]')));
+    await kisaBekle(e, () => /KOMİSYONCU ÖRNEK/.test(document.getElementById('crPanelTip').textContent));
+    ok('kullanıcı tipi eklendi (9 satır) ve SİL düğmesi var', (await say(e, '#crPanelTip .cari-tanim-satir:not(.cari-tanim-satir--duzen)')) === 9 && !!(await e.$('#crPanelTip button[aria-label="KOMİSYONCU ÖRNEK sil"]')));
     await git(e, 'cari_kartlari.php');
     await e.click('[data-cr-modal="kart"]:not([data-duzenle])'); await modalAcik(e, 'crModalKart');
-    ok('kart modalı tip listesi yeni tipi içerir (9 seçenek)', (await e.$$eval('#crModalKart select[name="tip"] option', o => o.length)) === 9 && await e.$$eval('#crModalKart select[name="tip"] option', o => o.some(x => x.textContent === 'Komisyoncu Örnek')));
+    ok('kart modalı tip listesi yeni tipi içerir (9 seçenek)', (await e.$$eval('#crModalKart select[name="tip"] option', o => o.length)) === 9 && await e.$$eval('#crModalKart select[name="tip"] option', o => o.some(x => x.textContent === 'KOMİSYONCU ÖRNEK')));
     ok('JS/konsol hatası yok (bölüm 9, masaüstü)', hatalar.length === hata0, hatalar.slice(hata0).join(' | '));
     await e.context().close();
 

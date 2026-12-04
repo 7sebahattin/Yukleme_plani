@@ -88,7 +88,7 @@ function cari_t_ornek_veri(PDO $db): array
     ];
     $kart = [];
     foreach ($kartlar as [$unvan, $tip, $g, $pb, $ek]) {
-        $r = cari_kart_kaydet($db, ['unvan' => $unvan, 'tip' => $tip, 'grup_id' => $g !== '' ? $grup[$g] : '', 'para_birimi' => $pb, 'aktif' => '1'] + $ek, 1);
+        $r = cari_kart_kaydet($db, ['unvan' => $unvan, 'tip' => $tip, 'grup_id' => $g !== '' ? ($grup[tr_buyuk($g)] ?? '') : '', 'para_birimi' => $pb, 'aktif' => '1'] + $ek, 1);
         if (!$r['ok']) throw new RuntimeException('örnek kart: ' . $r['hata']);
         $kart[$unvan] = (int)$r['id'];
     }
