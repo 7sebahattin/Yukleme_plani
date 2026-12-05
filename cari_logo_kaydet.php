@@ -2,8 +2,10 @@
 // =========================================================
 // cari_logo_kaydet.php — Logo Aktarım: TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
 // Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → şema kapısı → sayfa kapısı → işleme göre logo_cari_can.
-// İşlemler (`islem`): yukle (XML/zip → hazırlık alanı; dosya diske KALICI yazılmaz) · cari_aktar (2. aşama: cari kartlar).
-// Yazma YALNIZ config/logo_xml.php (logo_dosya_isle) ve config/logo_cari.php (logo_cari_aktar → cari_kart_kaydet) ile.
+// İşlemler (`islem`): yukle (XML/zip → hazırlık alanı; dosya diske KALICI yazılmaz) · cari_aktar (2. aşama: cari kartlar)
+//   · kasa_aktar (3. aşama: banka hesapları + kasalar → kasa kartları; config/logo_kasa.php → kasa_kart_kaydet).
+//   · stok_aktar (4. aşama: dönemde faturalarda kullanılan malzeme kartları → stok kartları; config/logo_stok.php → stok_kart_kaydet).
+// Yazma YALNIZ config/logo_xml.php (logo_dosya_isle), config/logo_cari.php (→ cari_kart_kaydet), config/logo_kasa.php (→ kasa_kart_kaydet) ve config/logo_stok.php (→ stok_kart_kaydet) ile.
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
@@ -71,6 +73,23 @@ switch ((string)($_POST['islem'] ?? '')) {
         $s = logo_cari_aktar($pdo, $firma, $donem, $uid);
         if (!empty($s['hatalar'])) $s['mesaj'] .= ' — ' . implode(' | ', array_slice($s['hatalar'], 0, 5));
         $git('cari', $s['ok'] ? 'success' : 'error', $s['mesaj']);
+
+    case 'kasa_aktar':
+        require_once __DIR__ . '/config/logo_kasa.php';
+        if (!logo_kasa_can()) forbidden('Kasa kartlarına aktarma yetkiniz yok.');
+        if (!kasa_hazir($pdo)) $git('kasa', 'error', 'Önce Şema Migrasyon › "Kasa" kartını çalıştırın.');
+        $s = logo_kasa_aktar($pdo, $firma, $donem, $uid, array_map('strval', (array)($_POST['grup'] ?? [])), ($_POST['pasif'] ?? '') === '1');
+        if (!empty($s['hatalar'])) $s['mesaj'] .= ' — ' . implode(' | ', array_slice($s['hatalar'], 0, 5));
+        $git('kasa', $s['ok'] ? 'success' : 'error', $s['mesaj']);
+
+    case 'stok_aktar':
+        require_once __DIR__ . '/config/logo_stok.php';
+        if (!logo_stok_can()) forbidden('Stok kartlarına aktarma yetkiniz yok.');
+        if (!stok_hazir($pdo)) $git('stok', 'error', 'Önce Şema Migrasyon › "Stok (muhasebe)" kartını çalıştırın.');
+        @set_time_limit(300);
+        $s = logo_stok_aktar($pdo, $firma, $donem, $uid, array_map('strval', (array)($_POST['grup'] ?? [])));
+        if (!empty($s['hatalar'])) $s['mesaj'] .= ' — ' . implode(' | ', array_slice($s['hatalar'], 0, 5));
+        $git('stok', $s['ok'] ? 'success' : 'error', $s['mesaj']);
 
     default:
         $git('yukle', 'error', 'Bilinmeyen işlem.');

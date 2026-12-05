@@ -32,3 +32,9 @@
   .logo-sayfa input, .logo-sayfa select { font-size: 16px; }   /* iOS yakınlaştırma önleme */
   .logo-form select { width: 100%; min-height: 44px; }
 }
+/* v632: Kasa / Banka sekmesi — grup seçimi */
+.logo-onay { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.logo-tablo input[type="checkbox"], .logo-onay input[type="checkbox"] { width: 20px; height: 20px; }
+/* v632: Stok kartları sekmesi — açılır kart listesi */
+.logo-detay { margin-top: 12px; }
+.logo-detay > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
