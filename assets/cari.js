@@ -714,7 +714,7 @@
         return null;
     }
     /* v611: müstahsil vurgusu (TCKN / Telefon / Doğum tarihi), doğum tarihi yalnız müstahsilde, pasif tip seçeneği, hızlı kart eksik vurgusu */
-    var EKSIK_ALAN = { unvan: ['unvan'], tip: ['tip'], kimlik: ['vergi_no', 'tckn'], iletisim: ['telefon', 'adres'], telefon: ['telefon'] };
+    var EKSIK_ALAN = { unvan: ['unvan'], tip: ['tip'], kimlik: ['vergi_no', 'tckn'], iletisim: ['telefon', 'adres'], telefon: ['telefon'], tckn: ['tckn'], dogum_tarihi: ['dogum_tarihi'], vergi_no: ['vergi_no'] };
     function mustahsilUygula(m) {
         var f = m && $('form', m); if (!f || !f.elements.tip) return;
         var must = f.elements.tip.value === 'mustahsil';
@@ -730,7 +730,7 @@
             });
         }
         mustahsilUygula(m);
-        ((v && v.hizli && v.eksik) || []).forEach(function (k) {
+        ((v && v.eksik) || []).forEach(function (k) {
             (EKSIK_ALAN[k] || []).forEach(function (ad) {
                 var e = f.elements[ad]; var l = e && e.closest ? e.closest('.pm-label') : null;
                 if (l) l.classList.add('cari-eksik');

@@ -20,7 +20,10 @@ if ($mod !== 'sema') {
         cari_kart_kaydet(db(), ['unvan' => 'Normal Müstahsil Örnek', 'tip' => 'mustahsil', 'telefon' => '0 555 000 00 02', 'dogum_tarihi' => '1970-01-02', 'tckn' => '10000000146', 'para_birimi' => 'TRY', 'aktif' => '1'], 1);
     } elseif ($mod !== 'bos') {
         cari_t_ornek_veri(db());
-        if ($mod === 'hks') cari_t_hks_veri(db());   // v629: + örnek HKS gönderimleri (HKS Bildirim sekmesi)
+        if ($mod === 'hks') {
+            cari_t_hks_veri(db());   // v629: + örnek HKS gönderimleri (HKS Bildirim sekmesi)
+            db()->exec('UPDATE cari_kartlar SET vergi_no = NULL, tckn = NULL WHERE id = 2');   // v631: örnek kartlar VKN'li; "kimliksiz kart" senaryosu için kart 2
+        }
     }
 }
 echo "hazir $mod\n";
