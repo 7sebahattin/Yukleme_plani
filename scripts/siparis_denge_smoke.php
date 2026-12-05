@@ -154,13 +154,13 @@ $s1 = $bul($v['yuklenen'], 'TC810001.10');
 ok('s1: fatura = fiyat/no/tarih', $s1['fatura'] === ['fiyat' => 13700, 'no' => 'IHR2026000000340', 'tarih' => '2026-10-03', 'net_gram' => null, 'toplam_kurus' => null], json_encode($s1['fatura']));
 ok('s1: karşılaştırma gram 18.200.000, PC 26.390,00 €, fatura 24.934,00 €, fark +1.456,00 € (gelen − kesilen)',
     $s1['karsilastirma'] === ['gram' => 18200000, 'pc_kurus' => 2639000, 'fatura_kurus' => 2493400, 'fark_kurus' => 145600, 'debit_kurus' => 0, 'kalan_fark_kurus' => 145600,
-        'iskonto_100' => 500, 'debit_brut_kurus' => 0, 'pc_net_kurus' => 2507050, 'fatura_net_kurus' => 2368730, 'fark_net_kurus' => 138320, 'kalan_fark_net_kurus' => 138320, 'kg_kaynak' => 'siparis'], json_encode($s1['karsilastirma']));
+        'iskonto_100' => 500, 'debit_brut_kurus' => 0, 'pc_net_kurus' => 2507050, 'fatura_net_kurus' => 2368730, 'fark_net_kurus' => 138320, 'kalan_fark_net_kurus' => 138320, 'kg_kaynak' => 'siparis', 'kismi_fiyat' => false, 'kg_sapma_yuzde' => null], json_encode($s1['karsilastirma']));
 ok('s1 satırı: fatura_kg 13700, fiyat_kg 14500, fark_kg +800 (gelen − kesilen)', $s1['satirlar'][0]['fatura_kg'] === 13700 && $s1['satirlar'][0]['fiyat_kg'] === 14500 && $s1['satirlar'][0]['fark_kg'] === 800);
 $s2 = $bul($v['yuklenen'], 'TC810002.10') ?? $bul($v['yuklenmemis'], 'TC810002.10');
 ok('s2 (yüklenmemiş, çok kalibreli): her satırda fatura 14000; fark_kg 10 → +2000, 12 → +1000', array_map(static fn(array $l): string => $l['kalibre'], $s2['satirlar']) === ['10', '12']
     && $s2['satirlar'][0]['fatura_kg'] === 14000 && $s2['satirlar'][1]['fatura_kg'] === 14000 && $s2['satirlar'][0]['fark_kg'] === 2000 && $s2['satirlar'][1]['fark_kg'] === 1000, json_encode($s2['satirlar']));
 ok('s2: karşılaştırma toplamı (10.500 kg: PC 16.100,00 €, fatura 14.700,00 €, fark +1.400,00 €)', $s2['karsilastirma'] === ['gram' => 10500000, 'pc_kurus' => 1610000, 'fatura_kurus' => 1470000, 'fark_kurus' => 140000, 'debit_kurus' => 0, 'kalan_fark_kurus' => 140000,
-    'iskonto_100' => 0, 'debit_brut_kurus' => 0, 'pc_net_kurus' => 1610000, 'fatura_net_kurus' => 1470000, 'fark_net_kurus' => 140000, 'kalan_fark_net_kurus' => 140000, 'kg_kaynak' => 'siparis'], json_encode($s2['karsilastirma']));
+    'iskonto_100' => 0, 'debit_brut_kurus' => 0, 'pc_net_kurus' => 1610000, 'fatura_net_kurus' => 1470000, 'fark_net_kurus' => 140000, 'kalan_fark_net_kurus' => 140000, 'kg_kaynak' => 'siparis', 'kismi_fiyat' => false, 'kg_sapma_yuzde' => null], json_encode($s2['karsilastirma']));
 $s3 = $bul($v['yuklenen'], 'TC810003.10');
 ok('s3 (USD): fatura bilgisi var, ama satırda fatura_kg/fark_kg null ve karsilastirma null', $s3['fatura'] !== null && $s3['satirlar'][0]['fatura_kg'] === null && $s3['satirlar'][0]['fark_kg'] === null && $s3['karsilastirma'] === null);
 $s4 = $bul($v['yuklenen'], 'TC810004.10');
@@ -172,7 +172,7 @@ ok('s6 (üretilmemiş invoice girdisi): fatura null', $s6['fatura'] === null && 
 $s7 = $bul($v['yuklenmemis'], 'TC810007.10') ?? $bul($v['yuklenen'], 'TC810007.10');
 ok('s7 karışık: yalnız EUR satırı karşılaştırılır (gram 350.000, PC 700,00 €, fatura 665,00 €)', $s7['satirlar'][0]['kalibre'] === '10' && $s7['satirlar'][0]['pb'] === 'USD' && $s7['satirlar'][0]['fatura_kg'] === null && $s7['satirlar'][0]['fark_kg'] === null
     && $s7['satirlar'][1]['pb'] === 'EUR' && $s7['satirlar'][1]['fark_kg'] === 1000 && $s7['karsilastirma'] === ['gram' => 350000, 'pc_kurus' => 70000, 'fatura_kurus' => 66500, 'fark_kurus' => 3500, 'debit_kurus' => 0, 'kalan_fark_kurus' => 3500,
-        'iskonto_100' => 0, 'debit_brut_kurus' => 0, 'pc_net_kurus' => 70000, 'fatura_net_kurus' => 66500, 'fark_net_kurus' => 3500, 'kalan_fark_net_kurus' => 3500, 'kg_kaynak' => 'siparis'], json_encode($s7['karsilastirma']));
+        'iskonto_100' => 0, 'debit_brut_kurus' => 0, 'pc_net_kurus' => 70000, 'fatura_net_kurus' => 66500, 'fark_net_kurus' => 3500, 'kalan_fark_net_kurus' => 3500, 'kg_kaynak' => 'siparis', 'kismi_fiyat' => true, 'kg_sapma_yuzde' => null], json_encode($s7['karsilastirma']));
 $s8 = $bul($v['yuklenmemis'], 'TC810008.10') ?? $bul($v['yuklenen'], 'TC810008.10');
 ok('s8 koli bazlı: PC kg fiyatı 2,00 (20000), fatura 2,10 → fark −1000 (kesilen yüksek → eksi)', $s8['satirlar'][0]['baz'] === 'koli' && $s8['satirlar'][0]['fiyat_kg'] === 20000 && $s8['satirlar'][0]['fark_kg'] === -1000 && $s8['karsilastirma']['fark_kurus'] === -3500, json_encode($s8['karsilastirma']));
 ok('fatura haritası verilmezse alanlar null; mevcut anahtarlar aynı', $bul($v0['yuklenen'], 'TC810001.10')['fatura'] === null && $bul($v0['yuklenen'], 'TC810001.10')['karsilastirma'] === null

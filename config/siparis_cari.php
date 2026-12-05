@@ -33,21 +33,34 @@ function siparis_cari_yuklendi_mi(array $s, string $bugun): bool
     return in_array($d, ['mail_gonderildi', 'evrak_gonderildi'], true);   // yükleme tarihi geçse de mail gönderilmedikçe yüklenmemiş sayılır
 }
 
-/** "3,5 KG" / "3.5kg" → 3.5; ilk sayı, 0 < x < 100; okunamazsa null. */
+/**
+ * Koli ağırlığı (kg): "3,5 KG" / "3.5kg" → 3.5 · "12 PCS 3,5 KG" → 3.5 (kg birimli sayı esas; invoice siparis_inv_koli_kg ile aynı) ·
+ * v628: "10x500g" → 5 · "500 G" → 0,5 · birimsiz yalnız sayı "3,5" → 3.5. Birimsiz başka metin (ör. "12 PCS") TAHMİN EDİLMEZ → null
+ * (eskiden ilk sayı alınıyordu: "12 PCS 3,5 KG" 12 kg, "10x500g" 10 kg oluyordu). 0 < x < 100; okunamazsa null (sayfa 3,5 kg varsayar ve * ile işaretler).
+ */
 function siparis_cari_koli_kg(?string $icerik): ?float
 {
-    if ($icerik === null || !preg_match('/(\d+(?:[.,]\d+)?)/', $icerik, $m)) return null;
-    $v = (float)str_replace(',', '.', $m[1]);
-    return ($v > 0 && $v < 100) ? $v : null;
+    if ($icerik === null) return null;
+    $t = trim($icerik);
+    $sayi = static fn(string $x): float => (float)str_replace(',', '.', $x);
+    $v = null;
+    if (preg_match('/(\d+(?:[.,]\d+)?)\s*kg\b/iu', $t, $m)) $v = $sayi($m[1]);
+    elseif (preg_match('/(\d+)\s*[x×*]\s*(\d+(?:[.,]\d+)?)\s*(?:g|gr|gram)\b/iu', $t, $m)) $v = (int)$m[1] * $sayi($m[2]) / 1000;
+    elseif (preg_match('/(\d+(?:[.,]\d+)?)\s*(?:g|gr|gram)\b/iu', $t, $m)) $v = $sayi($m[1]) / 1000;
+    elseif (preg_match('/^(\d+(?:[.,]\d+)?)$/', $t, $m)) $v = $sayi($m[1]);
+    return ($v !== null && $v > 0 && $v < 100) ? $v : null;
 }
 
-/** Para hesabı miktarı: pc_koli > 0 ise o, yoksa etkin_koli (yoksa 0). */
+/**
+ * Para hesabı miktarı: etkin_koli (sipariş modülünün otoritesi elle > PC > LL > PO; invoice de bunu kullanır — siparis_inv_*), yoksa pc_koli, yoksa 0.
+ * v628: eskiden pc_koli önce geliyordu → sevkiyat sayfasında ELLE düzeltilen koli Cari Döküm'de sessizce yok sayılıyordu.
+ */
 function siparis_cari_kalem_koli(array $k): int
 {
-    $pc = $k['pc_koli'] ?? null;
-    if ($pc !== null && $pc !== '' && is_numeric($pc) && (int)$pc > 0) return (int)$pc;
     $ek = $k['etkin_koli'] ?? null;
-    return ($ek !== null && $ek !== '' && is_numeric($ek)) ? max(0, (int)$ek) : 0;
+    if ($ek !== null && $ek !== '' && is_numeric($ek)) return max(0, (int)$ek);
+    $pc = $k['pc_koli'] ?? null;
+    return ($pc !== null && $pc !== '' && is_numeric($pc)) ? max(0, (int)$pc) : 0;
 }
 
 /** fiyat_birim dolu ve CAR/KOLI/BOX değilse (ör. KG) fiyat kg başınadır. */
@@ -67,10 +80,11 @@ function siparis_cari_satir_tutar(int $koli, float $fiyat, int $koliGram, ?strin
     $f = (int)round($fiyat * 10000);
     $g = max(1, $koliGram);
     if (siparis_cari_kg_bazli($fiyatBirim)) {
-        $k = intdiv($f + 50, 100);   // kg fiyatı kuruşa (2 ondalık) yarım yukarı
-        return ['baz' => 'kg', 'fiyat_koli' => intdiv($f * $g + 500, 1000), 'fiyat_kg' => $k * 100, 'tutar' => intdiv($koli * $g * $k + 500, 1000)];
+        // v628: belgedeki kg fiyatı OLDUĞU GİBİ (4 ondalık) — invoice formülüyle aynı (kuruş = gram × on-binde ÷ 100000). Eskiden kuruşa yuvarlanıyordu:
+        // 1,375 €/kg × 18.200 kg 25.025,00 yerine 25.116,00 çıkıyordu ve aynı satırda fiyat/koli yuvarlanmamış fiyattan hesaplanıyordu.
+        return ['baz' => 'kg', 'fiyat_koli' => intdiv($f * $g + 500, 1000), 'fiyat_kg' => $f, 'tutar' => intdiv($koli * $g * $f + 50000, 100000)];
     }
-    // kg fiyatı = koli fiyatı / koli kg, 2 ondalığa yuvarlanır; tutar yuvarlanmış kg fiyatıyla hesaplanır
+    // KOLİ bazlı (v398 sahip kararı): kg fiyatı = koli fiyatı / koli kg, 2 ondalığa yuvarlanır; tutar yuvarlanmış kg fiyatıyla hesaplanır (invoice kg × kg fiyatıdır)
     $k = intdiv(20 * $f + $g, 2 * $g);   // v627: kuruş/kg = 10·f/g TEK yuvarlama (eskiden önce 4 ondalığa sonra kuruşa: 1,0324 €/koli ÷ 3,5 kg → 0,30 çıkıyordu, doğrusu 0,29)
     return ['baz' => 'koli', 'fiyat_koli' => $f, 'fiyat_kg' => $k * 100, 'tutar' => intdiv($koli * $g * $k + 500, 1000)];
 }
@@ -191,12 +205,14 @@ function siparis_cari_filtre(array $get, string $bugun): array
         $ad = (string)(siparis_yazdir_ulke_haritasi()[$alici]['ad'] ?? '');
         $ozet[] = 'Alıcı: ' . ($ad !== '' ? $ad . ' (' . $alici . ')' : $alici);
     }
-    $ozet[] = 'Tarihsiz siparişler her zaman dahil';
-    return ['bas' => $bas, 'bit' => $bit, 'alici' => $alici, 'ozet' => $ozet];
+    // v628: tarihsiz (planlanmamış) siparişler yalnız dönem bugünü kapsıyorsa dahil — geçmiş bir dönem (bit < bugün) sorgusuna bugünün siparişleri girmez
+    $tarihsiz = $bit === '' || $bit >= $bugun;
+    $ozet[] = $tarihsiz ? 'Tarihsiz siparişler dahil' : 'Tarihsiz siparişler hariç (geçmiş dönem)';
+    return ['bas' => $bas, 'bit' => $bit, 'alici' => $alici, 'tarihsiz' => $tarihsiz, 'ozet' => $ozet];
 }
 
 /**
- * SALT OKUNUR. iptal + silinmiş hariç; tarih filtresi NULL tarihli satırı DIŞLAMAZ; aktif depo süzgeci.
+ * SALT OKUNUR. iptal + silinmiş hariç; tarih filtresi NULL tarihli satırı DIŞLAMAZ (v628: $f['tarihsiz'] === false ise dışlar); aktif depo süzgeci.
  * En çok SIPARIS_CARI_LIMIT sevkiyat (LIMIT +1 → kesildi). Kalemler 500'lük parçalarla.
  */
 function siparis_cari_oku(PDO $pdo, array $f, int $limit = SIPARIS_CARI_LIMIT): array
@@ -204,6 +220,7 @@ function siparis_cari_oku(PDO $pdo, array $f, int $limit = SIPARIS_CARI_LIMIT): 
     $w = ['s.deleted_at IS NULL', "s.durum <> 'iptal'"]; $p = [];
     // v627: devir okuması — yalnız TARİHLİ ve $f['once'] gününden ÖNCE yüklenen sevkiyatlar (tarihsizler dönemde sayılır, devre girmez)
     if (($f['once'] ?? '') !== '') { $w[] = 's.yukleme_tarihi IS NOT NULL AND s.yukleme_tarihi < :co'; $p[':co'] = (string)$f['once']; }
+    if (($f['tarihsiz'] ?? true) === false) $w[] = 's.yukleme_tarihi IS NOT NULL';   // v628: geçmiş dönem sorgusu (siparis_cari_filtre)
     if (($f['bas'] ?? '') !== '') { $w[] = '(s.yukleme_tarihi IS NULL OR s.yukleme_tarihi >= :cb)'; $p[':cb'] = (string)$f['bas']; }
     if (($f['bit'] ?? '') !== '') { $w[] = '(s.yukleme_tarihi IS NULL OR s.yukleme_tarihi <= :ct)'; $p[':ct'] = (string)$f['bit']; }
     if (($f['alici'] ?? '') !== '') { $w[] = 's.alici_kodu = :ca'; $p[':ca'] = (string)$f['alici']; }
@@ -360,13 +377,14 @@ function siparis_cari_fatura_fiyatlari(PDO $pdo, array $sevIds): array
  * Her sevkiyatta `parti` (list<string>, v449) + `ulke` + `plaka` (tüm tablolarda Parti no · Sipariş no · Ülke · Plaka bloğu). Dönüş: yuklenmemis / yuklenen / fiyatli (sevkiyat listeleri, SQL sırası), ozet, cari (para birimi → faturalanan/tahsilat/bakiye),
  * kesilen (v488: invoice'u üretilmiş EUR sevkiyatların sevkiyat/gram/gelen_kurus/kesilen_kurus/fark_kurus toplamı; bilgi amaçlı, bakiyeye girmez),
  * varsayilan_kg, kesildi. Her DB değeri açıkça çevrilir (SQLite/MySQL tip farkı + strict_types).
- * cari[pb] = {faturalanan (NET, iskonto sonrası), tahsilat, bakiye = net − tahsilat, brut, iskonto, yuklenen_net, yuklenmemis_net (v627)}.
+ * cari[pb] = {faturalanan (NET, iskonto sonrası), tahsilat, kesinti (v628: diğer OGL kesintileri), bakiye = net − tahsilat − kesinti, brut, iskonto, yuklenen_net, yuklenmemis_net (v627)}.
  * ozet.bekleyen = yüklenmiş ama en az bir kalemi fiyatsız sevkiyatlar (v627) + fiyatsız kalemlerin koli/kg'ı.
  */
 function siparis_cari_veri(array $okunan, array $ctx): array
 {
     $bugun = (string)($ctx['bugun'] ?? date('Y-m-d'));
     $tahsilat = is_array($ctx['tahsilat'] ?? null) ? $ctx['tahsilat'] : [];
+    $kesinti = is_array($ctx['kesinti'] ?? null) ? $ctx['kesinti'] : [];   // v628: pb → fiyat farkı OLMAYAN OGL kesintisi (siparis_cari_diger_kesinti)
     $faturaH = is_array($ctx['fatura'] ?? null) ? $ctx['fatura'] : [];
     $partiH = is_array($ctx['parti'] ?? null) ? $ctx['parti'] : [];   // sid → list<string> (siparis_cari_parti_haritasi)
     $debitH = is_array($ctx['debit'] ?? null) ? $ctx['debit'] : [];   // v492: sid → {kurus, diger_kurus, liste} (siparis_debit_harita; yalnız EUR + eşleşmiş)
@@ -379,7 +397,8 @@ function siparis_cari_veri(array $okunan, array $ctx): array
         'bekleyen'    => ['sevkiyat' => 0, 'koli' => 0, 'gram' => 0],
     ], 'cari' => [],
         'kesilen' => ['sevkiyat' => 0, 'gram' => 0, 'gelen_kurus' => 0, 'kesilen_kurus' => 0, 'fark_kurus' => 0, 'debit_kurus' => 0, 'kalan_fark_kurus' => 0,
-                      'gelen_net_kurus' => 0, 'kesilen_net_kurus' => 0, 'fark_net_kurus' => 0, 'kalan_fark_net_kurus' => 0],
+                      'gelen_net_kurus' => 0, 'kesilen_net_kurus' => 0, 'fark_net_kurus' => 0, 'kalan_fark_net_kurus' => 0,
+                      'pc_yok' => 0, 'kismi_fiyat' => 0, 'kg_sapma' => 0],   // v628: invoice'u olup EUR gelen fiyatı olmayan · kısmen fiyatlı · invoice kg'ı sipariş kg'ından >%15 sapan
         'iskonto' => ['varsayilan_100' => $iskVars, 'varsayilan_sevkiyat' => 0, 'oranlar' => []],
         'debit' => ['sevkiyat' => 0, 'kurus' => 0, 'diger_kurus' => 0, 'diger_sevkiyat' => 0],
         'varsayilan_kg' => false, 'kesildi' => (bool)($okunan['kesildi'] ?? false)];
@@ -425,7 +444,7 @@ function siparis_cari_veri(array $okunan, array $ctx): array
                 $sat['fiyatli'] = true; $sat['pb'] = $pb; $sat['baz'] = $t['baz'];
                 $sat['fiyat_koli'] = $t['fiyat_koli']; $sat['fiyat_kg'] = $t['fiyat_kg']; $sat['tutar'] = $t['tutar'];
                 if ($fat !== null && $pb === 'EUR') { $sat['fatura_kg'] = $fat['fiyat']; $sat['fark_kg'] = $t['fiyat_kg'] - $fat['fiyat']; }   // gelen (PC) − kesilen fatura (on-binde); kesilen yüksekse eksi. Invoice daima EUR: başka para birimi karşılaştırılmaz
-                $sev['tutar'][$pb] = ($sev['tutar'][$pb] ?? 0) + $t['tutar'];
+                if ($koli > 0) $sev['tutar'][$pb] = ($sev['tutar'][$pb] ?? 0) + $t['tutar'];   // v628: koli 0 kalem (fiyatı olsa da) sevkiyatı 0,00 tutarla "fiyatlı" yapmaz
                 $ft = ($k['fiyat_tarihi'] ?? null) !== null ? siparis_tarih_coz((string)$k['fiyat_tarihi']) : null;
                 if ($ft !== null && ($fiyatTarihi === null || $ft > $fiyatTarihi)) $fiyatTarihi = $ft;
             }
@@ -436,17 +455,22 @@ function siparis_cari_veri(array $okunan, array $ctx): array
         ksort($sev['tutar']);
         foreach ($sev['tutar'] as $pb => $kurus) { $sev['iskonto'][$pb] = siparis_cari_iskonto((int)$kurus, $isk100); $sev['net'][$pb] = (int)$kurus - $sev['iskonto'][$pb]; }
         if ($fat !== null) {   // karşılaştırma: yalnız EUR fiyatlı satırlar; fatura tutarı = toplam gram × fatura fiyatı (siparis_inv_hesapla ile aynı formül)
-            $gr = 0; $pcK = 0; $n = 0;
+            $gr = 0; $pcK = 0; $n = 0; $kismi = false;
             foreach ($sev['satirlar'] as $sa) {
-                if (!$sa['fiyatli'] || $sa['pb'] !== 'EUR') continue;
+                if (!$sa['fiyatli'] || $sa['pb'] !== 'EUR') { if ($sa['gram'] > 0) $kismi = true; continue; }
                 $gr += $sa['gram']; $pcK += (int)$sa['tutar']; $n++;
             }
             if ($n > 0 && $gr > 0) {
                 // v627: invoice'un GERÇEK net kg'ı biliniyorsa (PKL / elle net) karşılaştırma O ağırlıkla yapılır: OGL debit'i invoice kg'ı ile keser;
                 // sipariş kalemlerinden türetilen kg (koli × koli kg) farklıysa eskiden kalan farkta ağırlık artığı kalıyordu. Gelen tutar ağırlıklı
                 // gelen fiyatla invoice kg'ına ölçeklenir; kesilen = invoice tutarı (belge toplamıyla birebir).
-                $kgKaynak = 'siparis';
-                if (($fat['net_gram'] ?? null) !== null) { $pcK = intdiv($pcK * $fat['net_gram'] + intdiv($gr, 2), $gr); $gr = (int)$fat['net_gram']; $kgKaynak = 'invoice'; }
+                // v628: KISMEN fiyatlı sevkiyatta (fiyatsız ya da EUR dışı kalem var) ölçekleme YAPILMAZ — tek kalibrenin fiyatı tüm tırın invoice kg'ına
+                // yayılıyor, fiyatsız kalibre aynı fiyattaymış gibi sayılıyordu; karşılaştırma fiyatlı kalemlerin sipariş kg'ı ile yapılır ve işaretlenir.
+                $kgKaynak = 'siparis'; $sapma = null;
+                if (($fat['net_gram'] ?? null) !== null) {
+                    $sapma = intdiv(abs((int)$fat['net_gram'] - $gr) * 100, $gr);   // invoice kg ↔ sipariş kg (fiyatlı kalemler) farkı, %
+                    if (!$kismi) { $pcK = intdiv($pcK * $fat['net_gram'] + intdiv($gr, 2), $gr); $gr = (int)$fat['net_gram']; $kgKaynak = 'invoice'; }
+                }
                 $faK = intdiv($gr * $fat['fiyat'] + 50000, 100000);
                 // v492: OGL fiyat farkı debit'i kesilen fazlayı kapatır → kalan = (gelen − kesilen) + debit
                 $dk = isset($debitH[$id]) && is_array($debitH[$id]) ? max(0, (int)($debitH[$id]['kurus'] ?? 0)) : 0;
@@ -454,7 +478,7 @@ function siparis_cari_veri(array $okunan, array $ctx): array
                 $pcN = siparis_cari_net($pcK, $isk100); $faN = siparis_cari_net($faK, $isk100); $dkB = siparis_cari_brute($dk, $isk100);
                 $sev['karsilastirma'] = ['gram' => $gr, 'pc_kurus' => $pcK, 'fatura_kurus' => $faK, 'fark_kurus' => $pcK - $faK, 'debit_kurus' => $dk, 'kalan_fark_kurus' => $pcK - $faK + $dkB,
                     'iskonto_100' => $isk100, 'debit_brut_kurus' => $dkB, 'pc_net_kurus' => $pcN, 'fatura_net_kurus' => $faN, 'fark_net_kurus' => $pcN - $faN, 'kalan_fark_net_kurus' => $pcN - $faN + $dk,
-                    'kg_kaynak' => $kgKaynak];
+                    'kg_kaynak' => $kgKaynak, 'kismi_fiyat' => $kismi, 'kg_sapma_yuzde' => $sapma];
             }
         }
         if (isset($debitH[$id]) && is_array($debitH[$id]) && ((int)($debitH[$id]['kurus'] ?? 0) > 0 || (int)($debitH[$id]['diger_kurus'] ?? 0) > 0)) {
@@ -465,6 +489,7 @@ function siparis_cari_veri(array $okunan, array $ctx): array
         }
         $sev['fiyatli'] = $sev['tutar'] !== [];
         $sev['fiyat_tarihi'] = $fiyatTarihi;
+        if ($fat !== null && $sev['karsilastirma'] === null) $out['kesilen']['pc_yok']++;   // v628: invoice üretilmiş ama EUR gelen fiyatı (PC) yok — kartta ayrıca sayılır
         if ($yuklendi) {
             $out['yuklenen'][] = $sev;
             $out['ozet']['yuklenen']['sevkiyat']++;
@@ -505,13 +530,17 @@ function siparis_cari_veri(array $okunan, array $ctx): array
                 $out['kesilen']['kesilen_net_kurus'] += (int)$kk['fatura_net_kurus'];
                 $out['kesilen']['fark_net_kurus'] += (int)$kk['fark_net_kurus'];
                 $out['kesilen']['kalan_fark_net_kurus'] += (int)$kk['kalan_fark_net_kurus'];
+                if (!empty($kk['kismi_fiyat'])) $out['kesilen']['kismi_fiyat']++;
+                if (($kk['kg_sapma_yuzde'] ?? null) !== null && $kk['kg_sapma_yuzde'] > 15) $out['kesilen']['kg_sapma']++;
             }
         }
     }
-    foreach (array_unique(array_merge(array_keys($fatura), array_keys($tahsilat))) as $pb) {
+    foreach (array_unique(array_merge(array_keys($fatura), array_keys($tahsilat), array_keys($kesinti))) as $pb) {
         // v569: faturalanan = iskonto SONRASI (net) gelen fiyat tutarı; bakiye = net − tahsilat (tahsilat OGL'nin net ödemesidir). brut/iskonto bilgi.
-        $br = (int)($fatura[$pb] ?? 0); $fa = (int)($faturaNet[$pb] ?? 0); $ta = (int)($tahsilat[$pb] ?? 0);
-        $out['cari'][(string)$pb] = ['faturalanan' => $fa, 'tahsilat' => $ta, 'bakiye' => $fa - $ta, 'brut' => $br, 'iskonto' => $br - $fa,
+        // v628: − diğer OGL kesintileri (kalite/analiz/hesap düzeltme): OGL bunları ödemeden keser ve gelen fiyat (PC) DEĞİŞMEZ → düşülmezse bakiye
+        // kalıcı olarak kesinti kadar şişiyordu. Fiyat farkı debit'i DÜŞÜLMEZ (bakiye zaten anlaşılan PC fiyatıyla; düşülse çift düşerdi).
+        $br = (int)($fatura[$pb] ?? 0); $fa = (int)($faturaNet[$pb] ?? 0); $ta = (int)($tahsilat[$pb] ?? 0); $ke = (int)($kesinti[$pb] ?? 0);
+        $out['cari'][(string)$pb] = ['faturalanan' => $fa, 'tahsilat' => $ta, 'kesinti' => $ke, 'bakiye' => $fa - $ta - $ke, 'brut' => $br, 'iskonto' => $br - $fa,
             'yuklenen_net' => (int)($faturaAyr[$pb]['y'] ?? 0), 'yuklenmemis_net' => (int)($faturaAyr[$pb]['u'] ?? 0)];
     }
     ksort($out['cari']);
@@ -519,11 +548,14 @@ function siparis_cari_veri(array $okunan, array $ctx): array
 }
 
 /**
- * v627: DEVİR (açılış bakiyesi) — $f['bas'] gününden ÖNCE yüklenen (tarihli) fiyatlı sevkiyatların NET tutarı − bas öncesi tahsilat, para birimi başına.
+ * v627: DEVİR (açılış bakiyesi) — yükleme tarihi $f['bas'] gününden ÖNCE olan fiyatlı sevkiyatların NET tutarı − bas öncesi tahsilat − bas öncesi
+ * diğer OGL kesintileri (v628), para birimi başına. "Yüklenmemiş" görünen (mail adımına gelmemiş) fiyatlı sevkiyatlar da dahildir: gelen fiyat (PC)
+ * OGL malı aldıktan sonra gelir, durum yalnız ilerletilmemiştir — dönem bakiyesiyle aynı kapsam.
  * Bakiye artık dönem hareketiyle sınırlı değil: kapanış = devir + dönem (eskiden Eylül sevkiyatının Ekim'de gelen ödemesi bakiyeyi eksiye düşürüyordu).
  * bas boşsa null (dönem baştan başlar, devir yok). Kapsam ekrandaki alıcı + aktif depo ile aynı (tahsilatta alıcı/depo ayrımı yoktur — sayfa bunu bildirir).
  * Tarihsiz sevkiyatlar her zaman DÖNEMDE sayılır, devre girmez. En çok SIPARIS_CARI_DEVIR_LIMIT sevkiyat (aşılırsa kesildi).
- * @return null|array{cari:array<string,array{faturalanan:int,tahsilat:int,bakiye:int}>,sevkiyat:int,kesildi:bool,tarih:string}
+ * $ctx['kesinti_notlar'] = siparis_debit_hepsi() çıktısı (yoksa diğer kesinti düşülmez).
+ * @return null|array{cari:array<string,array{faturalanan:int,tahsilat:int,kesinti:int,bakiye:int}>,sevkiyat:int,kesildi:bool,tarih:string}
  */
 function siparis_cari_devir(PDO $pdo, array $f, array $ctx = []): ?array
 {
@@ -533,9 +565,47 @@ function siparis_cari_devir(PDO $pdo, array $f, array $ctx = []): ?array
     $ids = array_map(static fn(array $r): int => (int)$r['id'], $okunan['rows']);
     $onceki = (new DateTimeImmutable($bas))->modify('-1 day')->format('Y-m-d');
     $tah = function_exists('siparis_odeme_oku') ? siparis_odeme_toplam(siparis_odeme_oku($pdo, ['bas' => '', 'bit' => $onceki])) : [];
-    $v = siparis_cari_veri($okunan, ['bugun' => (string)($ctx['bugun'] ?? date('Y-m-d')), 'tahsilat' => $tah, 'fatura' => siparis_cari_fatura_fiyatlari($pdo, $ids),
+    $kes = siparis_cari_diger_kesinti((array)($ctx['kesinti_notlar'] ?? []), '', $onceki);
+    $v = siparis_cari_veri($okunan, ['bugun' => (string)($ctx['bugun'] ?? date('Y-m-d')), 'tahsilat' => $tah, 'kesinti' => $kes, 'fatura' => siparis_cari_fatura_fiyatlari($pdo, $ids),
         'iskonto_varsayilan' => (float)($ctx['iskonto_varsayilan'] ?? 0.0)]);
     $cari = [];
-    foreach ($v['cari'] as $pb => $c) $cari[$pb] = ['faturalanan' => (int)$c['faturalanan'], 'tahsilat' => (int)$c['tahsilat'], 'bakiye' => (int)$c['bakiye']];
+    foreach ($v['cari'] as $pb => $c) $cari[$pb] = ['faturalanan' => (int)$c['faturalanan'], 'tahsilat' => (int)$c['tahsilat'], 'kesinti' => (int)$c['kesinti'], 'bakiye' => (int)$c['bakiye']];
     return ['cari' => $cari, 'sevkiyat' => count($v['fiyatli']), 'kesildi' => (bool)$v['kesildi'], 'tarih' => $onceki];
+}
+
+/**
+ * v628 (saf): fiyat farkı OLMAYAN OGL kesintileri (kalite / analiz / hesap düzeltme; siparis_debit_hepsi kayıtları, iptaller zaten yok), belge tarihi
+ * [$bas, $bit] aralığında (boş = sınırsız), para birimi başına kuruş. Sevkiyata eşleşip eşleşmediğine bakılmaz: OGL bunları ödemeden düşer.
+ * @param list<array<string,mixed>> $notlar  @return array<string,int>
+ */
+function siparis_cari_diger_kesinti(array $notlar, string $bas, string $bit): array
+{
+    $t = [];
+    foreach ($notlar as $n) {
+        if (!is_array($n) || !empty($n['fiyat_farki']) || !empty($n['iptal_at'])) continue;
+        $k = (int)($n['amount_kurus'] ?? 0); $tr = (string)($n['tarih'] ?? '');
+        if ($k <= 0 || $tr === '' || ($bas !== '' && $tr < $bas) || ($bit !== '' && $tr > $bit)) continue;
+        $pb = siparis_cari_pb((string)($n['pb'] ?? ''));
+        $t[$pb] = ($t[$pb] ?? 0) + $k;
+    }
+    ksort($t);
+    return $t;
+}
+
+/**
+ * v628: OGL sevkiyatı kullanıcının göremediği başka bir depoda da var mı? OGL ödemeleri ve kesintileri depoya ayrılmaz → tek deponun satışından
+ * TÜM ödemeler düşülürse bakiye yanlış olur; sayfa bu durumda tahsilat/bakiye hesaplamaz. Depo kısıtı yoksa false. Hata → false (fail soft).
+ */
+function siparis_cari_depo_disi_var(PDO $pdo): bool
+{
+    [$dsql, $dprm] = depo_sql_column('s.depo', ':xdm');
+    if ($dsql === '') return false;
+    try {
+        $tum = (int)$pdo->query("SELECT COUNT(*) FROM siparis_sevkiyatlar s WHERE s.deleted_at IS NULL AND s.durum <> 'iptal'")->fetchColumn();
+        $st = $pdo->prepare("SELECT COUNT(*) FROM siparis_sevkiyatlar s WHERE s.deleted_at IS NULL AND s.durum <> 'iptal'" . $dsql);
+        $st->execute($dprm);
+        return $tum > (int)$st->fetchColumn();
+    } catch (Throwable $e) {
+        return false;
+    }
 }

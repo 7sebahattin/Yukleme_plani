@@ -727,13 +727,13 @@ function sipui_odeme_aviz_html(PDO $pdo, int $odemeId): string
  * Cari Döküm / Fiyat Dengeleme'de "kalan fark"a girer. Sevkiyat bağlantısı yalnız bu kullanıcıya GÖRÜNÜR depodaki sevkiyat içindir.
  * Tümü h() ile kaçırılır; yazma YOK.
  */
-function sipui_debit_html(PDO $pdo, int $en = 300, bool $yaz = false): string
+function sipui_debit_html(PDO $pdo, int $en = 300, bool $yaz = false, bool $baslikli = true, ?array $hazirNotlar = null, ?array $hazirEsl = null): string
 {
-    $notlar = siparis_debit_hepsi($pdo);
-    $baslik = '<div class="card-head"><h2>📉 OGL kesintileri (debit note)</h2>'
-        . ($yaz ? '<button type="button" class="btn btn-primary" data-od-ac="odKesintiDlg">➖ OGL kesintisi ekle</button>' : '') . '</div>';
+    $notlar = $hazirNotlar ?? siparis_debit_hepsi($pdo);   // v628: Cari Döküm önceden okunmuş kayıt/eşlemeyi verir (tek okuma)
+    $baslik = !$baslikli ? '' : '<div class="card-head"><h2>📉 OGL kesintileri (debit note)</h2>'
+        . ($yaz ? '<button type="button" class="btn btn-primary" data-od-ac="odKesintiDlg">➖ OGL kesintisi ekle</button>' : '') . '</div>';   // v628: Cari Döküm kendi başlığını basar (başlıksız)
     if (!$notlar) return '<div class="card od-aviz-kart">' . $baslik . '<p class="muted">Kayıtlı debit note yok. Siparişler › Mailden al › «Ödeme sorgula» OGL\'nin debit note PDF\'lerini okur; mailde gelmeyenleri «OGL kesintisi ekle» ile PDF yükleyerek ya da elle girebilirsiniz.</p></div>';
-    $esl = siparis_debit_esle($pdo, $notlar);
+    $esl = $hazirEsl ?? siparis_debit_esle($pdo, $notlar);
     $sids = [];
     foreach ($esl as $e) if ($e['durum'] === 'eslesti' && $e['sid'] !== null) $sids[$e['sid']] = true;
     $sev = [];
@@ -756,7 +756,7 @@ function sipui_debit_html(PDO $pdo, int $en = 300, bool $yaz = false): string
             $x = $sev[$e['sid']] ?? null;
             $es = $x === null ? '<span class="sip-soluk">Sevkiyat artık yok</span>'
                 : (siparis_gorunur($x) ? '<a href="siparis_view.php?id=' . (int)$x['id'] . '">' . h((string)$x['order_ref']) . '</a> <span class="sip-soluk">(' . ($e['yontem'] === 'fatura' ? 'fatura' : ($e['yontem'] === 'elle' ? 'elle' : 'LKW')) . ')</span>' : '<span class="sip-soluk">Başka depo</span>');
-        } else $es = $e['durum'] === 'belirsiz' ? 'Birden çok sevkiyat' : '<span class="sip-soluk">Eşleşmedi</span>';
+        } else $es = $e['durum'] === 'belirsiz' ? 'Birden çok sevkiyat' : ($e['yontem'] === 'iptal' ? '<span class="sip-soluk">İptal sevkiyat (' . h((string)$e['ref']) . ') — bağlayın</span>' : '<span class="sip-soluk">Eşleşmedi</span>');
         $hesap = !empty($n['fiyat_farki']) ? ($e['durum'] === 'eslesti' && strtoupper((string)($n['pb'] ?? '')) === 'EUR' ? '✓ Kalan farka girer' : '<span class="sip-soluk">Eşleşince girer</span>') : '<span class="sip-soluk">Fiyat farkı değil — girmez</span>';
         $o .= '<tr><td class="nowrap">' . h((string)$n['no']) . '</td><td class="nowrap">' . h(sipui_tarih((string)($n['tarih'] ?? ''))) . '</td><td class="nowrap">' . h((string)($n['invoice_no'] ?? '')) . '</td><td>' . $es . '</td>'
             . '<td>' . h((string)($n['neden'] ?? '') !== '' ? (string)$n['neden'] : '—') . '</td><td class="num">' . h($fiyat($n['anlasilan'] ?? null) . ' / ' . $fiyat($n['kesilen'] ?? null)) . '</td>'
@@ -770,7 +770,7 @@ function sipui_debit_html(PDO $pdo, int $en = 300, bool $yaz = false): string
     }
     $o .= '</tbody></table></div>';
     if (count($notlar) > $en) $o .= '<p class="sip-soluk">İlk ' . $en . ' kayıt gösterildi (toplam ' . count($notlar) . ').</p>';
-    return $o . '<p class="sip-soluk">Bilgi amaçlıdır: debit note Ödemeler\'e satır eklemez (çift düşülmesin). Fiyat farkı debit\'leri Cari Döküm B bölümünde ve Fiyat Dengeleme\'de «kalan fark»ı azaltır.</p></div>';
+    return $o . '<p class="sip-soluk">Bilgi amaçlıdır: debit note Ödemeler\'e satır eklemez (çift düşülmesin). Fiyat farkı debit\'leri Cari Döküm › Fiyat farkı sekmesinde ve Fiyat Dengeleme\'de «kalan fark»ı azaltır; diğer nedenli (kalite / analiz / düzeltme) kesintiler Cari Döküm bakiyesinden düşülür.</p></div>';
 }
 
 /**
