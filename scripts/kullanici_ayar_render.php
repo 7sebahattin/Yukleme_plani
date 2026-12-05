@@ -25,6 +25,9 @@ if ($which !== 'ajanda_kurulmamis') {
     ajanda_migrate($pdo);
     $bugun = date('Y-m-d');
     $g = fn(int $d) => date('Y-m-d', strtotime(($d >= 0 ? '+' : '') . $d . ' day'));
+    // Ayın ilk cumartesisi; bugünse ikinci cumartesi (bugünün paneline 5. kayıt düşmesin — 05.12.2026'da test kırılmıştı)
+    $haftaSonu = date('Y-m-d', strtotime('first saturday of ' . date('Y-m')));
+    if ($haftaSonu === $bugun) $haftaSonu = date('Y-m-d', strtotime('second saturday of ' . date('Y-m')));
     foreach ([
         ['Eski beyan evraklarını kontrol et', $g(-2), '10:00', 'Eksik belge varsa çavuşa haber ver.'],
         ['Hal bildirimi gönderimlerini gözden geçir', $g(0), '09:30', ''],
@@ -34,7 +37,7 @@ if ($which !== 'ajanda_kurulmamis') {
         ['Yarınki sevkiyat için palet say', $g(1), '', ''],
         ['Ay sonu stok sayımı', $g(6), '08:00', 'Depo sorumlusu ile birlikte; sayım formunu yazdır.'],
         ['Frugro order log yükle', $g(6), '', 'Sütun sırasını kontrol et'],
-        ['Hafta sonu soğuk hava kontrolü', date('Y-m-d', strtotime('first saturday of ' . date('Y-m'))), '10:30', 'Hafta sonu nöbet notu'],
+        ['Hafta sonu soğuk hava kontrolü', $haftaSonu, '10:30', 'Hafta sonu nöbet notu'],
         ['Çok uzun bir başlık: gümrük müşavirinden alınacak tüm evrakların son durumu', $g(11), '11:15', ''],
     ] as [$b, $t, $s2, $n]) ajanda_ekle($pdo, 1, ['baslik' => $b, 'tarih' => $t, 'saat' => $s2, 'not_metni' => $n]);
     ajanda_durum($pdo, 1, 3, true);

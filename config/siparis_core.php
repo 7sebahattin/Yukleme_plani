@@ -1036,6 +1036,7 @@ function siparis_liste_filtre(array $get): array
     $gecerliDurum = array_merge(['', 'acik', 'evrak_bekleyen', 'kapali', 'arac_bekleyen'], array_keys($durumlar));
     if (!in_array($f_durum, $gecerliDurum, true)) $f_durum = '';
     if (!in_array($f_eksik, ['', 'po', 'll', 'pc', 'pkl'], true)) $f_eksik = '';
+    $f_cw = str_replace(',', '.', $f_cw);   // v627: Türkçe ondalık klavye "43,2026" yazar
     if ($f_cw !== '' && !preg_match('/^\d{1,2}\.\d{4}$/', $f_cw)) $f_cw = '';
     if ($t_bas !== '' && siparis_tarih_coz($t_bas) === null) $t_bas = '';
     if ($t_bit !== '' && siparis_tarih_coz($t_bit) === null) $t_bit = '';
@@ -1043,7 +1044,7 @@ function siparis_liste_filtre(array $get): array
     $where = ['s.deleted_at IS NULL']; $par = [];
     [$dsql, $dprm] = depo_sql_column('s.depo', ':udm');
     if ($q !== '') {
-        $kolonlar = ['s.order_ref', 's.tur_no', 's.navlun_no', 's.plakalar', 's.alici_adi', 's.nakliyeci'];
+        $kolonlar = ['s.order_ref', 's.tur_no', 's.navlun_no', 's.plakalar', 's.alici_adi', 's.nakliyeci', 's.planlanan_plakalar', 's.planlanan_nakliyeci'];   // v627: liste plaka/nakliyeci boşken planlananı gösterir
         $parca = [];
         foreach ($kolonlar as $i => $k) { $parca[] = $k . ' LIKE :q' . ($i + 1); $par[':q' . ($i + 1)] = '%' . $q . '%'; }
         $where[] = '(' . implode(' OR ', $parca) . ')';
