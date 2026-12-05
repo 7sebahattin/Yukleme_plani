@@ -130,6 +130,12 @@ function role_content_catalog(): array {
                 'ui.hks.liste_guncelle' => $i('HKS listelerini güncelle', 'dugme', 'hks.read', true),
             ],
         ],
+        // v629 (yeni kural: yöneticiye açık, diğer roller VARSAYILAN KAPALI): since = 0; kapı cari_hks_can() (config/cari_hks.php).
+        'muhasebe_cari' => [
+            'Cari Kayıt Kartları' => [
+                'ui.cari.hks_bildirim' => $i('HKS Bildirim sekmesi (carinin Hal bildirimleri ve künyeleri)', 'kart', 'muhasebe.cari_kartlari.read', true, 'Carinin VKN / TCKN’siyle yapılmış Hal Bildirimi gönderimlerini tüm HKS firmalarından, künyeleriyle listeler (salt okunur). Hal Bildirimi izni gerekmez.', 0),
+            ],
+        ],
     ];
     return $c;
 }
