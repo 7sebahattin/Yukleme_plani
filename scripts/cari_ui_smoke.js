@@ -791,7 +791,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     ok('detay: hızlı bant + eksik listesi', await kisaBekle(e, () => !!document.querySelector('#crDetay .cari-hizli-bant')) && /Eksik: TCKN, Telefon, Doğum tarihi/.test(await metin(e, '#crDetay .cari-hizli-bant') || ''));
     await e.click('#crDetay .cari-hizli-bant [data-cr-modal="kart"]');
     const eksikVurgu = ad => e.$eval('#crModalKart [name="' + ad + '"]', i => i.closest('.pm-label').classList.contains('cari-eksik'));
-    ok('Düzenle: modal açıldı, doğum alanı görünür; v630: TCKN + Telefon + Doğum tarihi EKSİK vurgulu', await modalAcik(e, 'crModalKart') && await goster(e, '#crModalKart input[name="dogum_tarihi"]') && await eksikVurgu('telefon') && await eksikVurgu('tckn') && await eksikVurgu('dogum_tarihi') && !(await eksikVurgu('vergi_no')));
+    ok('Düzenle: modal açıldı, doğum alanı görünür; v631: TCKN + Telefon + Doğum tarihi EKSİK vurgulu', await modalAcik(e, 'crModalKart') && await goster(e, '#crModalKart input[name="dogum_tarihi"]') && await eksikVurgu('telefon') && await eksikVurgu('tckn') && await eksikVurgu('dogum_tarihi') && !(await eksikVurgu('vergi_no')));
     await e.fill('#crModalKart input[name="telefon"]', '0 555 000 00 09');
     ok('telefon yazılınca eksik vurgusu kalkar', !(await eksikVurgu('telefon')));
     await e.fill('#crModalKart input[name="tckn"]', '10000000214');
@@ -805,7 +805,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await kisaBekle(e, () => !!document.querySelector('#crDetay .cari-hizli-bant'));
     await e.click('#crDetay .cari-hizli-bant [data-cr-modal="kart"]');
     await modalAcik(e, 'crModalKart');
-    ok('hâlâ eksik hızlı kart (v630 firma): yalnız Vergi no vurgulu; TCKN ve Telefon değil', await eksikVurgu('vergi_no') && !(await eksikVurgu('tckn')) && !(await eksikVurgu('telefon')));
+    ok('hâlâ eksik hızlı kart (v631 firma): yalnız Vergi no vurgulu; TCKN ve Telefon değil', await eksikVurgu('vergi_no') && !(await eksikVurgu('tckn')) && !(await eksikVurgu('telefon')));
     await e.click('#crModalKart [data-cr-kapat]');
 
     // tanımlar: Cari Tipi

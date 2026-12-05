@@ -185,7 +185,7 @@ function cari_satir_norm(array $h, string $cariUnvan = ''): array
 function cari_kart_satiri(array $k, bool $secili): string
 {
     $tipler = cari_tipler(null, true);
-    // v630: sarı vurgu = eksik kuralı (cari_kart_eksik_alanlar); hızlı bayrağı yalnız rozet metnini seçer
+    // v631: sarı vurgu = eksik kuralı (cari_kart_eksik_alanlar); hızlı bayrağı yalnız rozet metnini seçer
     $eksikler = array_values(cari_kart_vurgu_eksik($k));
     $hizli = $eksikler !== [];
     $hizliEk = (int)($k['hizli'] ?? 0) === 1;
@@ -285,7 +285,7 @@ function cari_kart_json(array $k): array
         $a[$f] = $k[$f] ?? null;
     }
     $a['hizli'] = (int)($k['hizli'] ?? 0);
-    $a['eksik'] = array_keys(cari_kart_vurgu_eksik($k));   // v630: hızlı bayrağından bağımsız
+    $a['eksik'] = array_keys(cari_kart_vurgu_eksik($k));   // v631: hızlı bayrağından bağımsız
     $a['id'] = (int)$k['id']; $a['aktif'] = (int)$k['aktif'];
     $a['grup_id'] = $k['grup_id'] !== null && $k['grup_id'] !== '' ? (int)$k['grup_id'] : null;
     $a['kayit'] = 'Oluşturma: ' . cari_tarih_tr((string)substr((string)($k['created_at'] ?? ''), 0, 10)) . ' ' . substr((string)($k['created_at'] ?? ''), 11, 5);

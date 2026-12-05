@@ -22,7 +22,7 @@ if ($mod !== 'sema') {
         cari_t_ornek_veri(db());
         if ($mod === 'hks') {
             cari_t_hks_veri(db());   // v629: + örnek HKS gönderimleri (HKS Bildirim sekmesi)
-            db()->exec('UPDATE cari_kartlar SET vergi_no = NULL, tckn = NULL WHERE id = 2');   // v630: örnek kartlar VKN'li; "kimliksiz kart" senaryosu için kart 2
+            db()->exec('UPDATE cari_kartlar SET vergi_no = NULL, tckn = NULL WHERE id = 2');   // v631: örnek kartlar VKN'li; "kimliksiz kart" senaryosu için kart 2
         }
     }
 }

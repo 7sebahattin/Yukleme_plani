@@ -413,14 +413,14 @@ $r = get('cari_kartlari.php');
 $b = bolge($r['govde']);
 ok('liste: hızlı kart ayrı sınıf + data-hizli + rozet + eksik listesi', uyari_yok($r) && (bool)preg_match('/<a class="cari-kart cari-kart--hizli" href="cari_kartlari\.php\?id=' . (int)$hz['id'] . '"[^>]*data-hizli="1"/', $b) && str_contains($b, 'Hızlı eklendi — eksikleri tamamlayın') && str_contains($b, 'Eksik: TCKN, Telefon, Doğum tarihi'), (string)($r['hata'] ?? ''));
 $sariIdler = preg_match_all('/cari-kart--hizli" href="cari_kartlari\.php\?id=(\d+)/', $b, $sm) ? array_map('intval', $sm[1]) : [];
-ok('liste: eksiksiz örnek kartlar sarı DEĞİL (v630: VKN\'li ama telefonsuz firma da sarı değil); hızlı kart sarı', array_intersect($sariIdler, array_values($K)) === [] && in_array((int)$hz['id'], $sariIdler, true)
+ok('liste: eksiksiz örnek kartlar sarı DEĞİL (v631: VKN\'li ama telefonsuz firma da sarı değil); hızlı kart sarı', array_intersect($sariIdler, array_values($K)) === [] && in_array((int)$hz['id'], $sariIdler, true)
     && (bool)preg_match('/<a class="cari-kart" href="cari_kartlari\.php\?id=' . $K['Yeni Hareketsiz Cari'] . '"/', $b), 'sarı: ' . implode(',', $sariIdler));
 $fv = cari_kart_kaydet($db, ['unvan' => 'VKN Yok Firma Örnek', 'tip' => 'musteri', 'telefon' => '0 555 000 00 31', 'adres' => 'Örnek Mah.', 'para_birimi' => 'TRY', 'aktif' => '1'], 1);
 $bv = bolge(get('cari_kartlari.php')['govde']);
-ok('v630 liste: normal formdan VKN\'siz firma (telefon+adres dolu) SARI + "Eksik bilgi" rozeti + Eksik: Vergi no (VKN)', $fv['ok'] && (bool)preg_match('/<a class="cari-kart cari-kart--hizli" href="cari_kartlari\.php\?id=' . (int)$fv['id'] . '"/', $bv)
+ok('v631 liste: normal formdan VKN\'siz firma (telefon+adres dolu) SARI + "Eksik bilgi" rozeti + Eksik: Vergi no (VKN)', $fv['ok'] && (bool)preg_match('/<a class="cari-kart cari-kart--hizli" href="cari_kartlari\.php\?id=' . (int)$fv['id'] . '"/', $bv)
     && str_contains($bv, '>Eksik bilgi</span><span class="cari-hizli-eksik">Eksik: Vergi no (VKN)</span>') && (int)cari_kart_oku($db, (int)$fv['id'])['hizli'] === 0);
 $rv = get('cari_kartlari.php', ['id' => $fv['id']]);
-ok('v630 detay: hızlı olmayan eksik kart → "Eksik bilgi — tamamlayın" bandı', str_contains($rv['govde'], 'cari-hizli-bant') && str_contains($rv['govde'], 'Eksik bilgi — tamamlayın'));
+ok('v631 detay: hızlı olmayan eksik kart → "Eksik bilgi — tamamlayın" bandı', str_contains($rv['govde'], 'cari-hizli-bant') && str_contains($rv['govde'], 'Eksik bilgi — tamamlayın'));
 cari_kart_sil($db, (int)$fv['id'], 1);
 ok('liste: HTML denge / yinelenen id yok (hızlı satır dahil)', html_hata($b) === [], json_encode(html_hata($b)));
 ok('kart modalı: TCKN + Doğum tarihi (gizli, yalnız müstahsilde) + Vergi no (VKN, 10 hane) + vurgu kancaları', str_contains($b, 'name="tckn"') && (bool)preg_match('/data-cr-mustahsil-alan hidden><span>Doğum tarihi<\/span><input type="date" name="dogum_tarihi"/', $b) && str_contains($b, 'name="vergi_no" maxlength="10"') && substr_count($b, 'data-cr-vurgu="mustahsil"') === 3 && substr_count($b, 'HKS için önerilir') === 3);
@@ -448,7 +448,7 @@ ok('cari_kaydet: algoritması geçersiz VKN → 422 + alanlar.vergi_no', $rk['ko
 $rk2 = post(['islem' => 'kart_kaydet', 'id' => (string)$hz['id'], 'unvan' => 'Hızlı Eklenen Örnek', 'tip' => 'mustahsil', 'para_birimi' => 'TRY', 'aktif' => '1']);
 ok('cari_kaydet: hızlı kart eksikli kaydedilir → ok + eksikler + uyarı (JSON)', $rk2['kod'] === 200 && (js($rk2)['eksikler'] ?? null) === ['TCKN', 'Telefon', 'Doğum tarihi'] && str_contains((string)(js($rk2)['uyari'] ?? ''), 'Doğum tarihi'));
 $rk3a = post(['islem' => 'kart_kaydet', 'id' => (string)$hz['id'], 'unvan' => 'Hızlı Eklenen Örnek', 'tip' => 'mustahsil', 'telefon' => '0 555 000 00 07', 'para_birimi' => 'TRY', 'aktif' => '1']);
-ok('v630 cari_kaydet: müstahsilde yalnız telefon yetmez → hizli=1 kalır, eksik TCKN + Doğum tarihi', $rk3a['kod'] === 200 && (js($rk3a)['eksikler'] ?? null) === ['TCKN', 'Doğum tarihi'] && (int)$db->query('SELECT hizli FROM cari_kartlar WHERE id = ' . (int)$hz['id'])->fetchColumn() === 1);
+ok('v631 cari_kaydet: müstahsilde yalnız telefon yetmez → hizli=1 kalır, eksik TCKN + Doğum tarihi', $rk3a['kod'] === 200 && (js($rk3a)['eksikler'] ?? null) === ['TCKN', 'Doğum tarihi'] && (int)$db->query('SELECT hizli FROM cari_kartlar WHERE id = ' . (int)$hz['id'])->fetchColumn() === 1);
 $rk3 = post(['islem' => 'kart_kaydet', 'id' => (string)$hz['id'], 'unvan' => 'Hızlı Eklenen Örnek', 'tip' => 'mustahsil', 'telefon' => '0 555 000 00 07', 'tckn' => cari_t_tckn('523456789'), 'dogum_tarihi' => '1971-02-03', 'para_birimi' => 'TRY', 'aktif' => '1']);
 ok('cari_kaydet: TCKN + telefon + doğum tarihi girilince hizli=0', $rk3['kod'] === 200 && (int)$db->query('SELECT hizli FROM cari_kartlar WHERE id = ' . (int)$hz['id'])->fetchColumn() === 0);
 

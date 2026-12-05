@@ -157,12 +157,12 @@ $hv = havuz($T5);
 ok('havuz: yeni satır sıfat 5, doğum YAZILMAZ (müstahsilde kaynak cari), kullanım 0', $hv && (int)$hv['sifat_id'] === 5 && $hv['dogum'] === null && (int)$hv['kullanim_sayisi'] === 0);
 $r = hks_cari_kisi_kaydet($pdo, ['tc' => $V5, 'ad' => 'Yeni Firma Ltd.'], 1);
 $kv = kart((int)($r['kisi']['id'] ?? 0));
-ok('10 hane, tip verilmedi → müşteri; vergi_no; v630: VKN\'li firma telefon/adres yok diye eksik SAYILMAZ (hizli=0, uyarı yok)', $r['kod'] === 200 && $kv['tip'] === 'musteri' && $kv['vergi_no'] === $V5 && $kv['tckn'] === null && (int)$kv['hizli'] === 0
+ok('10 hane, tip verilmedi → müşteri; vergi_no; v631: VKN\'li firma telefon/adres yok diye eksik SAYILMAZ (hizli=0, uyarı yok)', $r['kod'] === 200 && $kv['tip'] === 'musteri' && $kv['vergi_no'] === $V5 && $kv['tckn'] === null && (int)$kv['hizli'] === 0
     && $r['kisi']['hizli'] === false && ($r['uyari'] ?? null) === null, json_encode($r, JSON_UNESCAPED_UNICODE));
 $T7 = t_tckn('612345678');
 $r = hks_cari_kisi_kaydet($pdo, ['tc' => $T7, 'ad' => 'Doğumsuz Müstahsil Yedi', 'cep' => '0532 000 00 07'], 1);
 $M7 = (int)($r['kisi']['id'] ?? 0);
-ok('v630 müstahsil doğum tarihi yok → hizli=1 + uyarı (Doğum tarihi)', $r['kod'] === 200 && kart($M7)['tip'] === 'mustahsil' && (int)kart($M7)['hizli'] === 1 && $r['kisi']['hizli'] === true
+ok('v631 müstahsil doğum tarihi yok → hizli=1 + uyarı (Doğum tarihi)', $r['kod'] === 200 && kart($M7)['tip'] === 'mustahsil' && (int)kart($M7)['hizli'] === 1 && $r['kisi']['hizli'] === true
     && str_contains((string)($r['uyari'] ?? ''), 'Doğum tarihi'), json_encode($r, JSON_UNESCAPED_UNICODE));
 ok('sıfatsız + doğumsuz VKN: havuza boş satır AÇILMAZ', havuz($V5) === null);
 $r = hks_cari_kisi_kaydet($pdo, ['tc' => $T6, 'ad' => 'Şahıs Tüccar Altı', 'tip' => 'tedarikci', 'cep' => '5320000006', 'dogum' => '1977-07-07', 'sifatId' => 9], 1);

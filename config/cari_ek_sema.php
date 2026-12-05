@@ -244,7 +244,7 @@ function cari_kimlik_cakisma(PDO $pdo, string $alan, string $deger, ?int $haricI
 
 /**
  * Kartın tamamlanması gereken alanları (alan anahtarı → etiket). Boş = eksik yok.
- * v630 (sahip kararı): Cari Kartları'ndaki SARI vurgu bu kuraldan çizilir (hızlı bayrağından bağımsız).
+ * v631 (sahip kararı): Cari Kartları'ndaki SARI vurgu bu kuraldan çizilir (hızlı bayrağından bağımsız).
  *  - Her tip: unvan, tip.
  *  - mustahsil: TCKN + telefon + doğum tarihi.
  *  - Şahıs (tip personel ya da TC'li ve VKN'siz kart): TCKN + telefon.

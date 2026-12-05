@@ -105,7 +105,7 @@ function hks_cari_kisi_satir(array $kart, array $havuz, array $tipAd): ?array {
     'cep'     => $cep,
     'dogum'   => $dogum,
     'sifatId' => $h['sifat_id'] ?? null,
-    'hizli'   => cari_kart_vurgu_eksik($kart) !== [],   // v630: «eksik bilgili» = Cari Kartları'ndaki sarı kuralın aynısı
+    'hizli'   => cari_kart_vurgu_eksik($kart) !== [],   // v631: «eksik bilgili» = Cari Kartları'ndaki sarı kuralın aynısı
   ];
 }
 

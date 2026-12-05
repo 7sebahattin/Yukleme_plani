@@ -64,7 +64,7 @@ function cari_t_sema_kur(PDO $db): void
  * Uydurma örnek veri (kişisel veri YOK): 13 kart (10 = pasif, 13 = hareketsiz), karışık para birimli hareketler, 1 iptal, 1 virman, 7 grup.
  * @return array{kart:array<string,int>,hareket:array<string,int>}
  */
-/** v630: sentetik geçerli VKN (9 haneli tohum + GİB kontrol hanesi) — örnek kartlar sarı (eksik) görünmesin. */
+/** v631: sentetik geçerli VKN (9 haneli tohum + GİB kontrol hanesi) — örnek kartlar sarı (eksik) görünmesin. */
 function cari_t_vkn(string $d9): string
 {
     $d = array_map('intval', str_split($d9));
@@ -78,7 +78,7 @@ function cari_t_vkn(string $d9): string
     return $d9 . (string)((10 - $top % 10) % 10);
 }
 
-/** v630: sentetik geçerli TCKN (9 haneli tohum + iki kontrol hanesi). */
+/** v631: sentetik geçerli TCKN (9 haneli tohum + iki kontrol hanesi). */
 function cari_t_tckn(string $d9): string
 {
     $d = array_map('intval', str_split($d9));
@@ -109,7 +109,7 @@ function cari_t_ornek_veri(PDO $db): array
         ['Yeni Hareketsiz Cari', 'diger', '', 'TRY', []],
     ];
     $kart = [];
-    // v630: eksik kuralı (firma = VKN, şahıs/personel = TCKN + telefon) — örnek kartlar tam olsun; kimlik sentetik
+    // v631: eksik kuralı (firma = VKN, şahıs/personel = TCKN + telefon) — örnek kartlar tam olsun; kimlik sentetik
     $sira = 0;
     foreach ($kartlar as $i => [$unvan, $tip, $g, $pb, $ek]) {
         $sira++;
