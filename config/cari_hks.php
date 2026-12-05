@@ -26,7 +26,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../halkayit/gonderim_rapor_lib.php';   // hks_grapor_tur_coz / hks_grapor_turler (saf)
 
-const CARI_HKS_LIMIT = 300;   // tek carinin ekranında en çok gösterilen gönderim
+const CARI_HKS_LIMIT = 500;   // tek carinin ekranında en çok gösterilen gönderim
 
 /** TEK kapı: sekme + kısmi yanıt + ?sekme=hks. Yönetici her zaman; diğer roller Roller'den. */
 function cari_hks_can(): bool
@@ -198,6 +198,13 @@ function cari_hks_bildirimler(PDO $pdo, array $kart, int $limit = CARI_HKS_LIMIT
 
 // ── İşaretleme ───────────────────────────────────────────────────────────────
 
+/** Plaka eşleştirme anahtarı: boşluk/tire yok, ASCII büyük harf ("34 abc 12" → "34ABC12"; İ/ı → I). */
+function cari_hks_plaka_anahtar(string $p): string
+{
+    $p = strtr($p, ['İ' => 'I', 'ı' => 'I', 'i' => 'I', 'Ş' => 'S', 'ş' => 'S', 'Ğ' => 'G', 'ğ' => 'G', 'Ü' => 'U', 'ü' => 'U', 'Ö' => 'O', 'ö' => 'O', 'Ç' => 'C', 'ç' => 'C']);
+    return (string)preg_replace('/[^A-Z0-9]/', '', strtoupper($p));
+}
+
 /** KG ekranda tam sayı, binlik noktalı (virgülsüz). */
 function cari_hks_kg(?float $n): string
 {
@@ -264,7 +271,11 @@ function cari_hks_satir_html(array $s): string
             . '<thead><tr><th class="cari-tut">#</th><th>Künye no</th><th class="cari-tut">Kg</th><th class="cari-tut">Rüsum (TL)</th><th>Durum</th></tr></thead><tbody>' . $trs . '</tbody></table></div>'
         : '<p class="cari-ipucu cari-hks-yok">Bu gönderimin künye ayrıntısı kayıtlı değil.</p>';
 
-    return '<details class="cari-hks-satir' . ($s['durum'] === 'basarisiz' ? ' cari-hks-satir--hatali' : '') . '" data-hks-firma="' . h($s['firma'] !== '' ? $s['firma'] : '—') . '" data-id="' . h($s['id']) . '">'
+    // Süzgeç + canlı toplam için ham değerler (istemci yalnız GÖRÜNEN satırları toplar)
+    $tarih = preg_match('/^\d{4}-\d{2}-\d{2}/', $s['zaman'], $tm) ? $tm[0] : '';
+    return '<details class="cari-hks-satir' . ($s['durum'] === 'basarisiz' ? ' cari-hks-satir--hatali' : '') . '" data-hks-firma="' . h($s['firma'] !== '' ? $s['firma'] : '—') . '" data-id="' . h($s['id']) . '"'
+        . ' data-tarih="' . h($tarih) . '" data-urun="' . h($s['urun'] !== '' ? $s['urun'] : '—') . '" data-plaka="' . h(cari_hks_plaka_anahtar($s['plaka'])) . '"'
+        . ' data-kg="' . h((string)round((float)$s['kg'], 3)) . '" data-kunye="' . (int)$s['adet'] . '" data-rusum="' . h((string)round((float)$s['rusum'], 2)) . '">'
         . $ozet . '<div class="cari-hks-detay">' . $dl . $kunye . '</div></details>';
 }
 
@@ -296,7 +307,30 @@ function cari_hks_panel_html(PDO $pdo, array $kart, bool $gizli = false, bool $y
         . '<div><span>Bildirim</span><strong data-hks-say>' . (int)$T['adet'] . '</strong></div>'
         . '<div><span>Toplam kg</span><strong data-hks-kg>' . h(cari_hks_kg($T['kg'])) . '</strong></div>'
         . '<div><span>Künye</span><strong data-hks-kunye>' . (int)$T['kunye'] . '</strong></div>'
-        . '<div><span>Rüsum (TL)</span><strong>' . h(cari_hks_tl($T['rusum'])) . '</strong></div></div>';
+        . '<div><span>Rüsum (TL)</span><strong data-hks-rusum>' . h(cari_hks_tl($T['rusum'])) . '</strong></div></div>';
+    // Süzgeç çubuğu (istemcide; tarih aralığı + ürün + plaka — firma çipleriyle birlikte uygulanır, toplamlar yeniden hesaplanır)
+    $urunler = []; $plakaVar = false; $tarihler = [];
+    foreach ($B['satirlar'] as $s) {
+        $u = $s['urun'] !== '' ? $s['urun'] : '—';
+        $urunler[$u] = ($urunler[$u] ?? 0) + 1;
+        if ($s['plaka'] !== '') $plakaVar = true;
+        if (preg_match('/^\d{4}-\d{2}-\d{2}/', $s['zaman'], $tm)) $tarihler[] = $tm[0];
+    }
+    ksort($urunler, SORT_STRING);
+    $min = $tarihler ? min($tarihler) : ''; $max = $tarihler ? max($tarihler) : '';
+    $urunSec = '';
+    if (count($urunler) > 1) {
+        $urunSec = '<label class="pm-label cari-hks-suz-urun"><span>Ürün</span><select data-hks-urun><option value="">Tüm ürünler</option>';
+        foreach ($urunler as $u => $n) $urunSec .= '<option value="' . h((string)$u) . '">' . h((string)$u) . ' (' . (int)$n . ')</option>';
+        $urunSec .= '</select></label>';
+    }
+    $suz = '<div class="cari-hks-suzgec" role="search" aria-label="HKS bildirim süzgeci">'
+        . '<label class="pm-label cari-hks-suz-tarih"><span>Başlangıç</span><input type="date" data-hks-bas min="' . h($min) . '" max="' . h($max) . '"></label>'
+        . '<label class="pm-label cari-hks-suz-tarih"><span>Bitiş</span><input type="date" data-hks-bit min="' . h($min) . '" max="' . h($max) . '"></label>'
+        . $urunSec
+        . ($plakaVar ? '<label class="pm-label cari-hks-suz-plaka"><span>Plaka</span><input type="search" data-hks-plaka data-buyuk-harf="ascii" inputmode="text" autocomplete="off" spellcheck="false" placeholder="34 ABC 12"></label>' : '')
+        . '<button type="button" class="btn cari-hks-temizle" data-hks-temizle hidden>Temizle</button>'
+        . '</div>';
     $cip = '';
     if (count($B['firmalar']) > 1) {
         $cip = '<div class="cari-cipler cari-hks-firmalar" role="group" aria-label="HKS firması">'
@@ -309,10 +343,11 @@ function cari_hks_panel_html(PDO $pdo, array $kart, bool $gizli = false, bool $y
     $not = '<p class="cari-ekstre-ozet cari-hks-not"><span>'
         . ($T['hatali'] ? (int)$T['hatali'] . ' hatalı gönderim toplamlara girmez · ' : '')
         . 'Satıra dokunun: HKS firması ve künyeler açılır.</span>'
-        . ($B['kesildi'] ? '<span>Son ' . CARI_HKS_LIMIT . ' gönderim gösteriliyor.</span>' : '') . '</p>';
+        . ($B['kesildi'] ? '<span>Son ' . CARI_HKS_LIMIT . ' gönderim gösteriliyor.</span>' : '')
+        . '<span class="cari-hks-suz-bilgi" data-hks-suz-bilgi hidden></span></p>';
     $bas = '<div class="cari-hks-bas" aria-hidden="true"><span>Tarih</span><span>Tür</span><span>HKS firması</span><span>Ürün</span><span>Plaka</span><span>Kg</span><span>Künye</span></div>';
     $liste = '';
     foreach ($B['satirlar'] as $s) $liste .= cari_hks_satir_html($s);
-    return $ac . $ozet . $cip . $not . '<div class="cari-hks-liste">' . $bas . $liste . '</div>'
-        . '<p class="cari-ipucu cari-hks-bos" hidden>Seçili firmada bildirim yok.</p></div>';
+    return $ac . $ozet . $suz . $cip . $not . '<div class="cari-hks-liste">' . $bas . $liste . '</div>'
+        . '<p class="cari-ipucu cari-hks-bos" hidden>Seçili süzgeçlerde bildirim yok.</p></div>';
 }

@@ -828,3 +828,18 @@ body.print-cari { color: #000; }
     .cari-hks-bilgi { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 }
 @media print { .cari-hks-firmalar { display: none; } }
+/* v629 — HKS süzgeç çubuğu (tarih aralığı · ürün · plaka; firma çipleriyle birlikte, toplamlar canlı) */
+.cari-hks-suzgec { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 8px; align-items: end; }
+.cari-hks-suzgec .pm-label { margin: 0; min-width: 0; }
+.cari-hks-suzgec input, .cari-hks-suzgec select { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; }
+.cari-hks-temizle { min-height: 44px; }
+.cari-hks-temizle[hidden] { display: none; }
+.cari-hks-suz-bilgi { font-weight: 700; color: var(--primary); }
+.cari-hks-suz-bilgi[hidden] { display: none; }
+@container (min-width: 680px) {
+    .cari-hks-suzgec { display: flex; flex-wrap: wrap; }
+    .cari-hks-suz-tarih { flex: 0 0 150px; }
+    .cari-hks-suz-urun { flex: 1 1 180px; }
+    .cari-hks-suz-plaka { flex: 0 1 160px; }
+}
+@media print { .cari-hks-suzgec { display: none; } }
