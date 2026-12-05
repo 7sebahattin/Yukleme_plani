@@ -1072,8 +1072,9 @@
             yukleniyor(panel, false); yukleHata(panel, hksYukle);
         });
     }
-    /* Süzgeç (firma çipi + tarih aralığı + ürün + plaka; istemcide) — üstteki toplamlar YALNIZ görünen satırlardan yeniden hesaplanır */
-    function hksPlakaAnahtar(v) {
+    /* Süzgeç (tarih aralığı + HKS firması + ürün + plaka + parti no; istemcide) — üstteki toplamlar YALNIZ görünen satırlardan yeniden hesaplanır */
+    var HKS_SUZ = '[data-hks-bas], [data-hks-bit], [data-hks-firma-sec], [data-hks-urun], [data-hks-plaka], [data-hks-parti]';
+    function hksAnahtar(v) {
         return String(v || '').replace(/[İıi]/g, 'I').replace(/[Şş]/g, 'S').replace(/[Ğğ]/g, 'G').replace(/[Üü]/g, 'U')
             .replace(/[Öö]/g, 'O').replace(/[Çç]/g, 'C').toUpperCase().replace(/[^A-Z0-9]/g, '');
     }
@@ -1082,10 +1083,9 @@
         return s[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (ond ? ',' + s[1] : '');
     }
     function hksSuz(panel) {
-        var fc = $('[data-hks-firma-sec][aria-pressed="true"]', panel);
-        var f = fc ? fc.getAttribute('data-hks-firma-sec') : '';
         var g = function (sel) { var el = $(sel, panel); return el ? el.value : ''; };
-        var bas = g('[data-hks-bas]'), bit = g('[data-hks-bit]'), urun = g('[data-hks-urun]'), plaka = hksPlakaAnahtar(g('[data-hks-plaka]'));
+        var bas = g('[data-hks-bas]'), bit = g('[data-hks-bit]'), f = g('[data-hks-firma-sec]'), urun = g('[data-hks-urun]');
+        var plaka = hksAnahtar(g('[data-hks-plaka]')), parti = hksAnahtar(g('[data-hks-parti]'));
         if (bas && bit && bas > bit) { var t = bas; bas = bit; bit = t; }
         var n = 0, kg = 0, ku = 0, ru = 0, hepsi = 0;
         $$('.cari-hks-satir', panel).forEach(function (r) {
@@ -1094,35 +1094,30 @@
             var gor = (f === '' || r.getAttribute('data-hks-firma') === f)
                 && (!bas || (tr !== '' && tr >= bas)) && (!bit || (tr !== '' && tr <= bit))
                 && (urun === '' || r.getAttribute('data-urun') === urun)
-                && (plaka === '' || (r.getAttribute('data-plaka') || '').indexOf(plaka) !== -1);
+                && (plaka === '' || (r.getAttribute('data-plaka') || '').indexOf(plaka) !== -1)
+                && (parti === '' || (r.getAttribute('data-parti') || '').indexOf(parti) !== -1);
             r.hidden = !gor;
             if (!gor) { if (r.open) r.open = false; return; }
             n++; kg += parseFloat(r.getAttribute('data-kg')) || 0; ku += parseInt(r.getAttribute('data-kunye'), 10) || 0; ru += parseFloat(r.getAttribute('data-rusum')) || 0;
         });
         var yaz = function (sel, v) { var el = $(sel, panel); if (el) el.textContent = v; };
         yaz('[data-hks-say]', String(n)); yaz('[data-hks-kg]', hksSayi(kg, 0)); yaz('[data-hks-kunye]', String(ku)); yaz('[data-hks-rusum]', hksSayi(ru, 2));
-        var aktif = !!(bas || bit || urun || plaka || f);
+        var aktif = !!(bas || bit || f || urun || plaka || parti);
         var bil = $('[data-hks-suz-bilgi]', panel);
         if (bil) { bil.hidden = !aktif; bil.textContent = aktif ? 'Süzgeç: ' + n + ' / ' + hepsi + ' bildirim' : ''; }
         var tm = $('[data-hks-temizle]', panel); if (tm) tm.hidden = !aktif;
         var bos = $('.cari-hks-bos', panel); if (bos) bos.hidden = n > 0;
     }
     document.addEventListener('click', function (e) {
-        var c = e.target.closest && e.target.closest('[data-hks-firma-sec], [data-hks-temizle]'); if (!c) return;
+        var c = e.target.closest && e.target.closest('[data-hks-temizle]'); if (!c) return;
         var panel = c.closest('#crPanelHks'); if (!panel) return;
-        if (c.hasAttribute('data-hks-temizle')) {
-            $$('[data-hks-bas], [data-hks-bit], [data-hks-urun], [data-hks-plaka]', panel).forEach(function (el) { el.value = ''; });
-            $$('[data-hks-firma-sec]', panel).forEach(function (x) { x.setAttribute('aria-pressed', String(x.getAttribute('data-hks-firma-sec') === '')); });
-            hksSuz(panel);
-            var ilk = $('[data-hks-bas]', panel); if (ilk) ilk.focus();
-            return;
-        }
-        $$('[data-hks-firma-sec]', panel).forEach(function (x) { x.setAttribute('aria-pressed', String(x === c)); });
+        $$(HKS_SUZ, panel).forEach(function (el) { el.value = ''; });
         hksSuz(panel);
+        var ilk = $('[data-hks-bas]', panel); if (ilk) ilk.focus();
     });
     ['input', 'change'].forEach(function (tur) {
         document.addEventListener(tur, function (e) {
-            var el = e.target; if (!el || !el.matches || !el.matches('[data-hks-bas], [data-hks-bit], [data-hks-urun], [data-hks-plaka]')) return;
+            var el = e.target; if (!el || !el.matches || !el.matches(HKS_SUZ)) return;
             var panel = el.closest('#crPanelHks'); if (panel) hksSuz(panel);
         });
     });

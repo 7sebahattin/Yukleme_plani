@@ -768,13 +768,12 @@ body.print-cari { color: #000; }
 .cari-hks-kartlar span { display: block; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .cari-hks-kartlar strong { display: block; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 @media (min-width: 768px) { .cari-hks-kartlar { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.cari-hks-firmalar { margin: 0 0 6px; }
 .cari-hks-not { margin-top: 4px; }
 .cari-hks-liste { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .cari-hks-bas, .cari-hks-ozet {
     display: grid; align-items: center; gap: 2px 10px;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "tarih tur kg" "urun plaka kunye";
+    grid-template-areas: "tarih tur kg" "urun plaka kunye" "parti fiyat rusum";
 }
 .cari-hks-bas { display: none; }
 .cari-hks-ozet { position: relative; min-height: 44px; padding: 8px 12px 8px 28px; cursor: pointer; list-style: none; font-size: .88rem; }
@@ -798,12 +797,17 @@ body.print-cari { color: #000; }
 .cari-hks-h--plaka { grid-area: plaka; color: var(--muted); font-variant-numeric: tabular-nums; }
 .cari-hks-h--kg { grid-area: kg; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 .cari-hks-h--kunye { grid-area: kunye; text-align: right; font-variant-numeric: tabular-nums; }
+.cari-hks-h--parti { grid-area: parti; color: var(--muted); max-width: 9.5em; }
+.cari-hks-h--fiyat { grid-area: fiyat; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cari-hks-h--rusum { grid-area: rusum; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cari-hks-h--parti::before { content: "Parti "; font-size: .7rem; }
+.cari-hks-h--rusum::before { content: "Rüsum "; font-size: .7rem; }
 .cari-hks-tur, .cari-hks-durum { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .72rem; font-weight: 700; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
 .cari-hks-tur--ihracat { background: var(--primary-soft); border-color: transparent; color: var(--primary); }
 .cari-hks-tur--alim, .cari-hks-tur--uretici { background: var(--cari-vurgu-bg); border-color: var(--cari-vurgu-br); color: var(--cari-vurgu-fg); }
 .cari-hks-durum--basarisiz { background: var(--cari-alacakli-bg); border-color: var(--cari-alacakli-br); color: var(--cari-alacakli); }
 .cari-hks-durum--kismi { background: var(--cari-hizli-bg); border-color: var(--cari-hizli-br); color: var(--cari-hizli-fg); }
-.cari-hks-satir--hatali .cari-hks-h--kg, .cari-hks-satir--hatali .cari-hks-h--kunye { color: var(--muted); text-decoration: line-through; }
+.cari-hks-satir--hatali .cari-hks-h--kg, .cari-hks-satir--hatali .cari-hks-h--kunye, .cari-hks-satir--hatali .cari-hks-h--rusum { color: var(--muted); text-decoration: line-through; }
 .cari-hks-detay { padding: 4px 12px 12px; background: var(--surface-2); border-top: 1px solid var(--border); }
 .cari-hks-bilgi { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .cari-hks-kunyeler { margin-top: 12px; background: var(--card); }
@@ -815,19 +819,42 @@ body.print-cari { color: #000; }
 .cari-hks-yok, .cari-hks-bos, .cari-hks-bekle { margin: 10px 0 0; }
 /* Tek satır düzeni panelin KENDİ genişliğine göre (≥1024'te detay sütunu dar olabilir → kapsayıcı sorgusu) */
 .cari-hks { container-type: inline-size; }
-@container (min-width: 680px) {
+@container (min-width: 820px) {
     .cari-hks-bas, .cari-hks-ozet {
-        grid-template-columns: 118px 132px minmax(0, 1.1fr) minmax(0, 1fr) 92px 74px 58px;
-        grid-template-areas: "tarih tur firma urun plaka kg kunye";
+        grid-template-columns: 100px 118px minmax(0, 1.2fr) minmax(0, 1fr) 76px minmax(0, .8fr) 58px 58px 66px 44px;
+        grid-template-areas: "tarih tur firma urun plaka parti fiyat kg rusum kunye";
+        column-gap: 8px;
     }
     .cari-hks-bas { display: grid; padding: 6px 12px 6px 28px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-    .cari-hks-bas span:nth-child(6), .cari-hks-bas span:nth-child(7) { text-align: right; }
+    .cari-hks-bas span:nth-child(n+7) { text-align: right; }
     .cari-hks-h--firma { display: block; }
     .cari-hks-h--tur { flex-wrap: nowrap; }
-    .cari-hks-h--urun, .cari-hks-h--plaka { color: inherit; max-width: none; }
+    .cari-hks-h--urun, .cari-hks-h--plaka, .cari-hks-h--parti { color: inherit; max-width: none; }
+    .cari-hks-h--fiyat { text-align: right; }
+    .cari-hks-h--rusum { color: inherit; }
+    .cari-hks-h--parti::before, .cari-hks-h--rusum::before { content: none; }
+    .cari-hks-ozet .cari-hks-h > small { display: none; }   /* birim başlıkta (Kg · Fiyat ₺/kg · Rüsum ₺) */
+    .cari-hks-tur, .cari-hks-durum { padding: 1px 6px; font-size: .68rem; }
     .cari-hks-bilgi { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 }
-@media print { .cari-hks-firmalar { display: none; } }
+/* Masaüstü tek ekran: panel yüksekliği sabit → liste KENDİ içinde kayar (başlık satırı yapışkan); kartlar/süzgeç sabit */
+@media (min-width: 1024px) {
+    .cari-hks > * { flex: none; }
+    .cari-hks > .cari-hks-liste { flex: 1 1 auto; min-height: 180px; overflow-y: auto; overscroll-behavior: contain; }
+    .cari-hks-bas { position: sticky; top: 0; z-index: 2; }
+    /* Masaüstünde süzgeç ve kartlar sıkı (Ekstre süzgeciyle aynı ölçü) — listeye yer kalsın */
+    .cari-hks .cari-hks-kartlar { margin: 10px 0 6px; }
+    .cari-hks .cari-hks-kartlar > div { padding: 6px 10px; }
+    .cari-hks .cari-hks-suzgec { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 4px; }
+    .cari-hks .cari-hks-suzgec .pm-label > span { font-size: .72rem; }
+    .cari-hks .cari-hks-suzgec input, .cari-hks .cari-hks-suzgec select { min-height: 34px; padding: 4px 8px; font-size: .86rem; }
+    .cari-hks .cari-hks-suzgec select { padding-right: 28px; }
+    .cari-hks .cari-hks-suz-tarih { flex: 0 0 128px; }
+    .cari-hks .cari-hks-suz-firma, .cari-hks .cari-hks-suz-urun { flex: 1 1 140px; }
+    .cari-hks .cari-hks-suz-plaka, .cari-hks .cari-hks-suz-parti { flex: 0 1 112px; }
+    .cari-hks .cari-hks-temizle { min-height: 34px; }
+}
+.cari-hks-bas span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* v629 — HKS süzgeç çubuğu (tarih aralığı · ürün · plaka; firma çipleriyle birlikte, toplamlar canlı) */
 .cari-hks-suzgec { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 8px; align-items: end; }
 .cari-hks-suzgec .pm-label { margin: 0; min-width: 0; }
@@ -840,6 +867,7 @@ body.print-cari { color: #000; }
     .cari-hks-suzgec { display: flex; flex-wrap: wrap; }
     .cari-hks-suz-tarih { flex: 0 0 150px; }
     .cari-hks-suz-urun { flex: 1 1 180px; }
-    .cari-hks-suz-plaka { flex: 0 1 160px; }
+    .cari-hks-suz-firma { flex: 1 1 180px; }
+    .cari-hks-suz-plaka, .cari-hks-suz-parti { flex: 0 1 150px; }
 }
 @media print { .cari-hks-suzgec { display: none; } }

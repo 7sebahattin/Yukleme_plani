@@ -67,15 +67,18 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
     await p.click('.cari-hks-satir[data-id="g_b1"] > summary');
     ok('ikinci tıklama kapatır', !(await p.$eval('.cari-hks-satir[data-id="g_b1"]', e => e.open)));
     ok('eski kayıt (sonuç ayrıntısız) künye no ile görünür', await p.$eval('.cari-hks-satir[data-id="g_a0"]', e => /2073000000000000301/.test(e.innerHTML)));
-    await p.click('[data-hks-firma-sec="ÖRNEK HKS FİRMA B"]');
-    ok('firma çipi: yalnız FİRMA B satırı görünür, sayaç 1', (await p.$$eval('.cari-hks-satir', l => l.filter(e => !e.hidden).map(e => e.dataset.id).join(','))) === 'g_b1' && (await p.$eval('[data-hks-say]', e => e.textContent)) === '1');
-    await p.click('[data-hks-firma-sec=""]');
+    const sat = await p.$eval('.cari-hks-satir[data-id="g_a1"] > summary', e => ['parti', 'fiyat', 'rusum'].map(k => { const x = e.querySelector('.cari-hks-h--' + k); return getComputedStyle(x).display !== 'none' && x.getBoundingClientRect().width > 0 ? x.innerText.trim() : '(gizli)'; }).join('|'));
+    ok('satırda görünür: parti no · birim fiyat · rüsum', sat === 'P-2026-77|18,50|1.896,25', sat);
+    ok('açılan detayda parti no / birim fiyat / rüsum YOK (satıra taşındı)', await p.$eval('.cari-hks-satir[data-id="g_a1"] .cari-hks-bilgi', e => !/Parti no|Birim fiyat|Rüsum/i.test(e.innerText)));
+    await p.selectOption('[data-hks-firma-sec]', 'ÖRNEK HKS FİRMA B');
+    ok('firma süzgeci: yalnız FİRMA B satırı görünür, sayaç 1', (await p.$$eval('.cari-hks-satir', l => l.filter(e => !e.hidden).map(e => e.dataset.id).join(','))) === 'g_b1' && (await p.$eval('[data-hks-say]', e => e.textContent)) === '1');
+    await p.selectOption('[data-hks-firma-sec]', '');
     ok('Tüm firmalar: 4 satır geri', (await p.$$eval('.cari-hks-satir', l => l.filter(e => !e.hidden).length)) === 4);
     // Süzgeç çubuğu: ürün / tarih / plaka + firma çipi birlikte; üstteki toplamlar YALNIZ görünenlerden
     const yil = new Date().getFullYear();
     const gorunen = () => p.$$eval('.cari-hks-satir', l => l.filter(e => !e.hidden).map(e => e.dataset.id).join(','));
     const ozet = () => p.$eval('#crPanelHks', e => ['say', 'kg', 'kunye', 'rusum'].map(k => e.querySelector('[data-hks-' + k + ']').textContent).join('|'));
-    ok('süzgeç çubuğu görünür (Başlangıç · Bitiş · Ürün · Plaka), Temizle gizli', await p.$eval('.cari-hks-suzgec', e => e.offsetHeight > 0 && !!e.querySelector('[data-hks-bas]') && !!e.querySelector('[data-hks-bit]') && !!e.querySelector('[data-hks-urun]') && !!e.querySelector('[data-hks-plaka]')) && await p.$eval('[data-hks-temizle]', e => e.hidden));
+    ok('süzgeç çubuğu görünür (Başlangıç · Bitiş · Firma · Ürün · Plaka · Parti no), Temizle gizli', await p.$eval('.cari-hks-suzgec', e => e.offsetHeight > 0 && !!e.querySelector('[data-hks-firma-sec]') && !!e.querySelector('[data-hks-parti]') && !!e.querySelector('[data-hks-bas]') && !!e.querySelector('[data-hks-bit]') && !!e.querySelector('[data-hks-urun]') && !!e.querySelector('[data-hks-plaka]')) && await p.$eval('[data-hks-temizle]', e => e.hidden));
     ok('başlangıç toplamları: 4 · 35.200 · 6 · 1.896,25', (await ozet()) === '4|35.200|6|1.896,25', await ozet());
     await p.selectOption('[data-hks-urun]', 'BİBER');
     ok('ürün = BİBER → yalnız g_b1; toplam 1 · 9.000 kg · 2 künye · 0,00', (await gorunen()) === 'g_b1' && (await ozet()) === '1|9.000|2|0,00', (await gorunen()) + ' ' + (await ozet()));
@@ -96,10 +99,13 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
     await p.fill('[data-hks-plaka]', 'YOK999');
     ok('eşleşmeyen plaka: satır yok, toplam 0, "Seçili süzgeçlerde bildirim yok."', (await gorunen()) === '' && (await ozet()) === '0|0|0|0,00' && await p.$eval('.cari-hks-bos', e => !e.hidden && /süzgeç/.test(e.textContent)));
     await p.click('[data-hks-temizle]');
-    await p.click('[data-hks-firma-sec="ÖRNEK HKS FİRMA A"]'); await p.fill('[data-hks-bas]', `${yil}-10-01`);
+    await p.fill('[data-hks-parti]', 'p 2026');
+    ok('parti no "p 2026" (boşluk/küçük harf) → g_a1; kutu ASCII büyük harf', (await gorunen()) === 'g_a1' && (await p.$eval('[data-hks-parti]', e => e.value)) === 'P 2026', await p.$eval('[data-hks-parti]', e => e.value));
+    await p.click('[data-hks-temizle]');
+    await p.selectOption('[data-hks-firma-sec]', 'ÖRNEK HKS FİRMA A'); await p.fill('[data-hks-bas]', `${yil}-10-01`);
     ok('firma A + başlangıç 01.10 birlikte → g_a1, g_a0; 24.700 kg · 3 künye', (await gorunen()) === 'g_a1,g_a0' && (await ozet()) === '2|24.700|3|1.896,25', await ozet());
     await p.click('[data-hks-temizle]');
-    ok('Temizle firma çipini de "Tüm firmalar"a alır', (await p.$eval('[data-hks-firma-sec=""]', e => e.getAttribute('aria-pressed'))) === 'true' && (await gorunen()) === 'g_a1,g_b1,g_a0,g_eski');
+    ok('Temizle firma seçimini de "Tüm firmalar"a alır', (await p.$eval('[data-hks-firma-sec]', e => e.value)) === '' && (await gorunen()) === 'g_a1,g_b1,g_a0,g_eski');
     await p.click('.cari-hks-satir[data-id="g_a0"] > summary'); await p.selectOption('[data-hks-urun]', 'DOMATES');
     ok('süzgeçle gizlenen açık satır kapanır', !(await p.$eval('.cari-hks-satir[data-id="g_a0"]', e => e.open)));
     await p.click('[data-hks-temizle]');
@@ -127,7 +133,8 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
       await q.click('.cari-hks-satir[data-id="g_a1"] > summary'); await bekle(150);
       const et = w + (tema ? ' ' + tema : '');
       const sz = await q.$$eval('.cari-hks-suzgec input, .cari-hks-suzgec select', l => l.map(e => { const r = e.getBoundingClientRect(); return { h: Math.round(r.height), ic: r.left >= 0 && r.right <= document.documentElement.clientWidth + 1, fs: parseFloat(getComputedStyle(e).fontSize) }; }));
-      ok(`${et}: süzgeç kutuları ekranda, ≥44px` + (w < 768 ? ', yazı 16px (iOS yakınlaştırmaz)' : ''), sz.length === 4 && sz.every(x => x.ic && x.h >= 44 && (w >= 768 || x.fs >= 16)), JSON.stringify(sz));
+      const asgari = w >= 1024 ? 32 : 44;   // masaüstü: Ekstre süzgeciyle aynı sıkı ölçü; dokunmatik: ≥44
+      ok(`${et}: süzgeç kutuları ekranda, ≥${asgari}px` + (w < 768 ? ', yazı 16px (iOS yakınlaştırmaz)' : ''), sz.length === 6 && sz.every(x => x.ic && x.h >= asgari && (w >= 768 || x.fs >= 16)), JSON.stringify(sz));
       ok(`${et}: taşma yok (satır açıkken)`, (await tasma(q)) <= 0);
       const m = await q.$$eval('.cari-hks-ozet', l => l.map(e => e.getBoundingClientRect()).map(r => ({ h: Math.round(r.height), w: Math.round(r.width) })));
       ok(`${et}: özet satırı dokunma hedefi ≥44px`, m.every(x => x.h >= 44), JSON.stringify(m));
@@ -136,6 +143,25 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
       if (w < 680) ok(`${et}: dar ekranda başlık satırı gizli, kg görünür`, await q.$eval('.cari-hks-bas', e => getComputedStyle(e).display === 'none') && await q.$eval('.cari-hks-h--kg', e => e.getBoundingClientRect().width > 0));
       if (tema === 'dark') ok(`${et}: koyu temada satır zemini koyu`, await q.$eval('.cari-hks-liste', e => { const c = getComputedStyle(e).backgroundColor.match(/\d+/g).map(Number); return c[0] + c[1] + c[2] < 300; }));
       if (SHOT) await q.screenshot({ path: path.join(SHOT, 'cari_hks_' + w + (tema ? '_' + tema : '') + '.png'), fullPage: false });
+      await q.close();
+    }
+    // ── 2b) Kısa masaüstü ekran: satırlar açılınca liste KENDİ içinde kayar, en alttaki satıra ulaşılır ──
+    for (const [w, h] of [[1440, 640], [1100, 640]]) {
+      const q = await sayfa(browser, srv, { width: w, height: h });
+      await q.goto(srv.url + '/cari_kartlari.php?id=1&sekme=hks', { waitUntil: 'load' });
+      await q.$$eval('.cari-hks-satir', l => l.forEach(e => { e.open = true; }));
+      await bekle(150);
+      const k = await q.$eval('#crPanelHks .cari-hks-liste', e => ({ sh: e.scrollHeight, ch: e.clientHeight, oy: getComputedStyle(e).overflowY }));
+      ok(`${w}×${h}: tüm satırlar açıkken liste kendi içinde kayar (overflow-y auto, içerik > görünen)`, k.oy === 'auto' && k.sh > k.ch + 20, JSON.stringify(k));
+      const sinir = await q.$eval('#crPanelHks .cari-hks-liste', e => { const dk = e.closest('.cari-detay-kart'); dk.scrollTop = dk.scrollHeight; const r = e.getBoundingClientRect(); const d = e.closest('.cari-detay-kart').getBoundingClientRect(); return r.bottom <= d.bottom + 1 && r.bottom <= innerHeight + 1; });
+      ok(`${w}×${h}: liste kartın ve ekranın içinde biter (kart sonuna inince alt kısım kesilmez)`, sinir);
+      await q.$eval('.cari-hks-satir[data-id="g_eski"] .cari-hks-kunyeler', e => e.scrollIntoView({ block: 'end' }));
+      await bekle(100);
+      const son = await q.$eval('.cari-hks-satir[data-id="g_eski"] .cari-hks-kunyeler', e => { const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + 20, r.bottom - 8); return !!hit && e.contains(hit); });
+      ok(`${w}×${h}: en alttaki satırın künye tablosuna kaydırılıp ulaşılır (elementFromPoint)`, son);
+      const bas = await q.$eval('#crPanelHks .cari-hks-bas', e => { if (getComputedStyle(e).display === 'none') return 'gizli'; const r = e.getBoundingClientRect(), l = e.parentElement.getBoundingClientRect(); return Math.abs(r.top - l.top) <= 2 ? 'yapisik' : 'kaydi'; });
+      ok(`${w}×${h}: başlık satırı kaydırınca üstte yapışık kalır (geniş panel)`, bas === 'yapisik' || bas === 'gizli', bas);
+      if (SHOT) await q.screenshot({ path: path.join(SHOT, 'cari_hks_kaydir_' + w + '.png'), fullPage: false });
       await q.close();
     }
   } finally {
