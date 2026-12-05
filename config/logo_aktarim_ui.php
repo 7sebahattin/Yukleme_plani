@@ -1,7 +1,8 @@
 <?php
 // =========================================================
 // config/logo_aktarim_ui.php — Logo Aktarım ekranının işaretlemesi (include-only; SQL YAZMAZ, yalnız çekirdek okuyucularını çağırır)
-// Sekmeler: yukle (dosya yükleme + hazırlık alanı + aktarım günlüğü) · cari (2. aşama: önizleme + aktar) · kontrol (kontrol listesi).
+// Sekmeler: yukle (dosya yükleme + hazırlık alanı + aktarım günlüğü) · cari (2. aşama: önizleme + aktar) · kasa (3. aşama: banka hesapları + kasalar;
+//   config/logo_kasa.php yüklüyken) · kontrol (kontrol listesi).
 // =========================================================
 declare(strict_types=1);
 
@@ -17,7 +18,7 @@ function logo_ui_sayi(int $n): string { return number_format($n, 0, ',', '.'); }
 
 function logo_ui_sekmeler(string $aktif, int $firma, int $donem): string
 {
-    $s = ['yukle' => 'Dosya yükleme', 'cari' => 'Cari kartlar', 'kontrol' => 'Kontrol listesi'];
+    $s = ['yukle' => 'Dosya yükleme', 'cari' => 'Cari kartlar', 'kasa' => 'Kasa / Banka', 'stok' => 'Stok kartları', 'kontrol' => 'Kontrol listesi'];
     $o = '<nav class="cari-sekmeler" aria-label="Logo Aktarım">';
     foreach ($s as $k => $ad) {
         $o .= '<a class="cari-sekme" href="' . h(logo_ui_url(['sekme' => $k, 'firma' => $firma, 'donem' => $donem])) . '"' . ($k === $aktif ? ' aria-current="page"' : '') . '>' . h($ad) . '</a>';
@@ -212,4 +213,112 @@ function logo_ui_kontrol_govde(PDO $pdo, int $firma, int $donem, string $not, in
         $o .= '</nav>';
     }
     return $o . '</div>';
+}
+
+/** Kasa / Banka sekmesi (config/logo_kasa.php yüklü olmalı). Plan küçük (yüzlerce satır): önizleme ayrı adım değil. */
+function logo_ui_kasa_govde(PDO $pdo, int $firma, int $donem, bool $aktarabilir): string
+{
+    if (!kasa_hazir($pdo)) {
+        return '<div class="card logo-kart"><h2>Kasa modülü kurulu değil</h2><p>Önce Şema Migrasyon › <b>Kasa</b> kartı çalıştırılmalı.</p>'
+            . (is_admin() ? '<p><a class="btn btn-primary" href="migrate.php#kasa">Şema Migrasyon › Kasa</a></p>' : '') . '</div>';
+    }
+    $plan = logo_kasa_plan($pdo, $firma, $donem);
+    $o = '<div class="card logo-kart"><h2>Banka hesapları ve kasalar</h2>'
+        . '<ul class="logo-kurallar"><li>Her Logo banka hesabı bir <b>banka</b> kartı, her Logo kasası bir <b>nakit kasa</b> kartı olur (Kasa modülü). Bakiye ve hareket bu adımda <b>gelmez</b>.</li>'
+        . '<li>Kasa kodu Logo kodundan alınır; Logo\'da aynı kodlu birden çok hesap varsa sonuna -2, -3 eklenir. Logo kodu açıklamada da yazar.</li>'
+        . '<li>Kredi, döviz kredi ve kredi kartı hesapları eksi bakiyeye izinli açılır.</li>'
+        . '<li>Para birimi Döviz Tanımları\'nda tanımlı değilse hesap atlanır; tanımı ekleyip yeniden aktarabilirsiniz.</li>'
+        . '<li>Bizde aynı IBAN\'lı banka kartı varsa yeni kart açılmaz, ona bağlanır. Tekrar aktarmak güvenlidir.</li></ul></div>';
+    if (!$plan['var']) return $o . '<div class="card logo-kart"><p>Hazırlık alanında Logo banka hesabı ya da kasa yok. Önce <b>Dosya yükleme</b> sekmesinden banka hesapları ve kasa dosyalarını yükleyin.</p></div>';
+    $z = $plan['ozet'];
+    $o .= '<div class="card logo-kart"><h2>Önizleme</h2><div class="logo-ozet">'
+        . '<div><span>Logo kaydı</span><b>' . logo_ui_sayi($z['toplam']) . '</b></div>'
+        . '<div><span>Aktarılmayı bekleyen</span><b>' . logo_ui_sayi($z['yeni']) . '</b></div>'
+        . '<div><span>Daha önce aktarılmış</span><b>' . logo_ui_sayi($z['zaten']) . '</b></div>'
+        . '<div><span>Para birimi tanımsız</span><b>' . logo_ui_sayi(array_sum($z['pb_yok'])) . '</b></div></div>';
+    if ($z['pb_yok']) {
+        $pbMetin = implode(', ', array_map(static fn(string $pb, int $n): string => ltrim($pb, '?') . ' (' . $n . ')', array_keys($z['pb_yok']), $z['pb_yok']));
+        $o .= '<p class="flash flash-error">Tanımsız para birimi: ' . h($pbMetin) . '. Bu hesaplar atlanır; Kasa › Döviz Tanımları\'ndan ekleyip yeniden aktarın.</p>';
+    }
+    $form = $aktarabilir && $z['yeni'] + array_sum($z['pb_yok']) > 0;
+    $sec = logo_kasa_varsayilan_gruplar();
+    if ($form) $o .= '<form method="post" action="cari_logo_kaydet.php" class="logo-form" data-logo-aktar>' . logo_ui_gizli($firma, $donem, 'kasa_aktar');
+    $o .= '<div class="table-wrap"><table class="logo-tablo"><thead><tr>' . ($form ? '<th>Aktar</th>' : '') . '<th>Grup</th><th class="sag">Toplam</th><th class="sag">Aktif</th><th class="sag">Pasif</th>'
+        . '<th>Para birimi</th><th class="sag">Bekleyen</th><th class="sag">Aktarılmış</th></tr></thead><tbody>';
+    foreach (logo_kasa_gruplari() as $k => $ad) {
+        $G = $z['grup'][$k];
+        if ($G['toplam'] === 0) continue;
+        ksort($G['pb']);
+        $pb = implode(', ', array_map(static fn(string $p, int $n): string => ltrim($p, '?') . ' ' . logo_ui_sayi($n), array_keys($G['pb']), $G['pb']));
+        $bekleyen = $G['yeni'] + $G['pb_yok'];
+        $o .= '<tr>' . ($form ? '<td><input type="checkbox" name="grup[]" value="' . h($k) . '" aria-label="' . h($ad) . ' aktar"' . (in_array($k, $sec, true) && $bekleyen > 0 ? ' checked' : '') . ($bekleyen > 0 ? '' : ' disabled') . '></td>' : '')
+            . '<td>' . h($ad) . ($k === 'konk' ? ' <small>(varsayılan seçili değil)</small>' : '') . '</td><td class="sag">' . logo_ui_sayi($G['toplam']) . '</td><td class="sag">' . logo_ui_sayi($G['aktif'])
+            . '</td><td class="sag">' . logo_ui_sayi($G['pasif']) . '</td><td>' . h($pb) . '</td><td class="sag">' . logo_ui_sayi($bekleyen) . '</td><td class="sag">' . logo_ui_sayi($G['zaten']) . '</td></tr>';
+    }
+    $o .= '</tbody></table></div>';
+    if ($form) {
+        $o .= '<p><label class="logo-onay"><input type="checkbox" name="pasif" value="1" checked> Pasif Logo hesaplarını da aktar (pasif kart olarak)</label></p>'
+            . '<button type="submit" class="btn btn-primary">Kasa / banka kartlarına aktar</button></form>';
+    } elseif ($z['yeni'] === 0 && !$z['pb_yok']) {
+        $o .= '<p class="logo-yesil">Bütün Logo banka hesapları ve kasalar aktarılmış.</p>';
+    }
+    return $o . '</div>';
+}
+
+/** Stok kartları sekmesi (config/logo_stok.php yüklü olmalı). Dönemde kullanılan kartlar (onlarca): önizleme ayrı adım değil. */
+function logo_ui_stok_govde(PDO $pdo, int $firma, int $donem, bool $aktarabilir): string
+{
+    if (!stok_hazir($pdo)) {
+        return '<div class="card logo-kart"><h2>Stok modülü kurulu değil</h2><p>Önce Şema Migrasyon › <b>Stok (muhasebe)</b> kartı çalıştırılmalı.</p>'
+            . (is_admin() ? '<p><a class="btn btn-primary" href="migrate.php#stok">Şema Migrasyon › Stok</a></p>' : '') . '</div>';
+    }
+    $plan = logo_stok_plan($pdo, $firma, $donem);
+    $o = '<div class="card logo-kart"><h2>Malzeme kartları → Stok kartları</h2>'
+        . '<ul class="logo-kurallar"><li>Yalnız bu dönemin <b>faturalarında kullanılan</b> Logo malzeme kartları gelir (satış, satınalma, ihracat kayıtlı ve vade farkı faturaları). Kullanılmayan kartlar ve sabit kıymet kartları gelmez.</li>'
+        . '<li>Kart tipi: GTİP\'li ya da 153.01 kodlu = <b>Ürün</b> · 153.02 kodlu = <b>Malzeme</b> · diğerleri = <b>Diğer</b> (gider/yatırım kalemi; varsayılan seçili değil).</li>'
+        . '<li>Yalnız kart açılır: miktar, maliyet ve hareket bu adımda <b>gelmez</b>. Stok kodu Logo kodudur (bizde doluysa sonuna -2 eklenir); Logo kodu notlarda da yazar.</li>'
+        . '<li>Birim ve KDV Logo\'dan; ürünlerde GTİP ve addaki İngilizce ad da alınır. Ambalaj tipi, birim dara ve HKS ürünü sonra Stok Kartları\'ndan girilir.</li>'
+        . '<li>Bizde aynı adlı ve aynı tipte tek kart varsa yeni kart açılmaz, ona bağlanır. Tekrar aktarmak güvenlidir.</li></ul></div>';
+    if (!$plan['kart_var'] || !$plan['fatura_var']) {
+        return $o . '<div class="card logo-kart"><p>Hazırlık alanında ' . (!$plan['kart_var'] ? 'Logo malzeme kartı' : 'fatura') . ' yok. Önce <b>Dosya yükleme</b> sekmesinden malzeme kartları ve fatura dosyalarını (satış / satınalma) yükleyin.</p></div>';
+    }
+    $z = $plan['ozet'];
+    $birimYok = array_sum($z['birim_yok']);
+    $o .= '<div class="card logo-kart"><h2>Önizleme</h2><div class="logo-ozet">'
+        . '<div><span>Logo malzeme kartı</span><b>' . logo_ui_sayi($z['logo_kart']) . '</b></div>'
+        . '<div><span>Faturalarda kullanılan</span><b>' . logo_ui_sayi($z['toplam']) . '</b></div>'
+        . '<div><span>Aktarılmayı bekleyen</span><b>' . logo_ui_sayi($z['yeni']) . '</b></div>'
+        . '<div><span>Daha önce aktarılmış</span><b>' . logo_ui_sayi($z['zaten']) . '</b></div>'
+        . '<div><span>Kullanılmayan (gelmez)</span><b>' . logo_ui_sayi($z['kullanilmayan']) . '</b></div></div>';
+    if ($birimYok) {
+        $bm = implode(', ', array_map(static fn(string $b, int $n): string => $b . ' (' . $n . ')', array_keys($z['birim_yok']), $z['birim_yok']));
+        $o .= '<p class="flash flash-error">Birimi tanınmayan kart: ' . h($bm) . '. Bu kartlar atlanır.</p>';
+    }
+    if ($z['kartsiz_kod']) $o .= '<p class="logo-ipucu">Faturada geçip malzeme kartı dosyasında bulunmayan kod: ' . logo_ui_sayi($z['kartsiz_kod']) . '.</p>';
+    $form = $aktarabilir && $z['yeni'] > 0;
+    $sec = logo_stok_varsayilan_gruplar();
+    if ($form) $o .= '<form method="post" action="cari_logo_kaydet.php" class="logo-form" data-logo-aktar>' . logo_ui_gizli($firma, $donem, 'stok_aktar');
+    $o .= '<div class="table-wrap"><table class="logo-tablo"><thead><tr>' . ($form ? '<th>Aktar</th>' : '') . '<th>Tip</th><th class="sag">Kart</th><th class="sag">Bekleyen</th>'
+        . '<th class="sag">Bağlanacak</th><th class="sag">Aktarılmış</th><th class="sag">Birim yok</th></tr></thead><tbody>';
+    foreach (logo_stok_gruplari() as $k => $ad) {
+        $G = $z['grup'][$k];
+        if ($G['toplam'] === 0) continue;
+        $o .= '<tr>' . ($form ? '<td><input type="checkbox" name="grup[]" value="' . h($k) . '" aria-label="' . h($ad) . ' aktar"' . (in_array($k, $sec, true) && $G['yeni'] > 0 ? ' checked' : '') . ($G['yeni'] > 0 ? '' : ' disabled') . '></td>' : '')
+            . '<td>' . h($ad) . ($k === 'diger' ? ' <small>(varsayılan seçili değil)</small>' : '') . '</td><td class="sag">' . logo_ui_sayi($G['toplam']) . '</td><td class="sag">' . logo_ui_sayi($G['yeni'])
+            . '</td><td class="sag">' . logo_ui_sayi($G['bagla']) . '</td><td class="sag">' . logo_ui_sayi($G['zaten']) . '</td><td class="sag">' . logo_ui_sayi($G['birim_yok']) . '</td></tr>';
+    }
+    $o .= '</tbody></table></div>';
+    if ($form) $o .= '<button type="submit" class="btn btn-primary">Stok kartlarına aktar</button></form>';
+    elseif ($z['yeni'] === 0 && !$birimYok) $o .= '<p class="logo-yesil">Faturalarda kullanılan bütün Logo malzeme kartları aktarılmış.</p>';
+
+    $durumAd = ['yeni' => 'Bekliyor', 'zaten' => 'Aktarılmış', 'birim_yok' => 'Birim yok'];
+    $tipAd = stok_kart_tipleri();
+    $o .= '<details class="logo-detay"><summary>Kart listesi (' . logo_ui_sayi($z['toplam']) . ')</summary><div class="table-wrap"><table class="logo-tablo"><thead><tr>'
+        . '<th>Logo kodu</th><th>Ad</th><th>Tip</th><th>Birim</th><th class="sag">KDV</th><th>GTİP</th><th class="sag">Fatura satırı</th><th>Durum</th></tr></thead><tbody>';
+    foreach ($plan['satirlar'] as $s) {
+        $d = $s['durum'] === 'yeni' && $s['bagla'] !== null ? 'Bağlanacak (#' . $s['bagla'] . ')' : ($durumAd[$s['durum']] ?? $s['durum']);
+        $o .= '<tr><td>' . h($s['kod']) . '</td><td>' . h($s['g']['ad']) . '</td><td>' . h($tipAd[$s['grup']] ?? $s['grup']) . '</td><td>' . h($s['g']['ana_birim'] !== '' ? $s['g']['ana_birim'] : $s['birim_ham'])
+            . '</td><td class="sag">%' . h($s['g']['kdv_orani']) . '</td><td>' . h((string)($s['g']['gtip'] ?? '')) . '</td><td class="sag">' . logo_ui_sayi($s['kullanim']) . '</td><td>' . h($d) . '</td></tr>';
+    }
+    return $o . '</tbody></table></div></details></div>';
 }
