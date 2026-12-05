@@ -51,7 +51,8 @@ ok("her kapsam içi sayfa ($beklenenSayfa) için .read katalogda", count(array_f
 ok('çalışan 7 modül grup işlemleri + palet_fisleri + ihracat_tanimlari (v613) + cari_logo_aktarim.create (v626) işlemleri (28 anahtar)', count(array_filter(array_keys($kat), fn($k) => !str_ends_with($k, '.read'))) === 28);
 ok('v626: Logo Aktarım yalnız create taşır (edit/delete anahtarı yok)', isset($kat['muhasebe.cari_logo_aktarim.create']) && !isset($kat['muhasebe.cari_logo_aktarim.edit']) && !isset($kat['muhasebe.cari_logo_aktarim.delete']));
 $ozet = array_column(role_ozet_sema(), null, 'key');
-ok('role_ozet_sema: muhasebe_cari satırı Gör sayfaları + Ekle/Düzenle/Sil içerir (v626: + Logo Aktarım Gör/Ekle)', isset($ozet['muhasebe_cari']) && count($ozet['muhasebe_cari']['perms']) === 5 + 3 + 1);
+ok('role_ozet_sema: muhasebe_cari satırı Gör sayfaları + Ekle/Düzenle/Sil içerir (v626: + Logo Aktarım Gör/Ekle · v629: + HKS Bildirim sekmesi içeriği)', isset($ozet['muhasebe_cari']) && count($ozet['muhasebe_cari']['perms']) === 5 + 3 + 1 + 1
+    && in_array('ui.cari.hks_bildirim', array_column($ozet['muhasebe_cari']['perms'], 'p'), true));
 $oz = role_ozet(['muhasebe.cari_kartlari.read']);
 ok('role_ozet: tek sayfa Gör → muhasebe_cari "salt" (kapalı değil)', (array_column($oz, 'duzey', 'key')['muhasebe_cari'] ?? '') === 'salt');
 ok('role_ozet: izin yoksa kapalı', (array_column(role_ozet([]), 'duzey', 'key')['muhasebe_cari'] ?? '') === 'kapali');
