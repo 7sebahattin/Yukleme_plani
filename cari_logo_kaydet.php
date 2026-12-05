@@ -5,7 +5,9 @@
 // İşlemler (`islem`): yukle (XML/zip → hazırlık alanı; dosya diske KALICI yazılmaz) · cari_aktar (2. aşama: cari kartlar)
 //   · kasa_aktar (3. aşama: banka hesapları + kasalar → kasa kartları; config/logo_kasa.php → kasa_kart_kaydet).
 //   · stok_aktar (4. aşama: dönemde faturalarda kullanılan malzeme kartları → stok kartları; config/logo_stok.php → stok_kart_kaydet).
-// Yazma YALNIZ config/logo_xml.php (logo_dosya_isle), config/logo_cari.php (→ cari_kart_kaydet), config/logo_kasa.php (→ kasa_kart_kaydet) ve config/logo_stok.php (→ stok_kart_kaydet) ile.
+//   · bakiye_aktar (5. aşama: 31.08 devir + 01.09 sonrası Logo fiş satırları → cari hareketleri; config/logo_cari_bakiye.php → cari_hareket_ekle).
+// Yazma YALNIZ config/logo_xml.php (logo_dosya_isle), config/logo_cari.php (→ cari_kart_kaydet), config/logo_kasa.php (→ kasa_kart_kaydet),
+// config/logo_stok.php (→ stok_kart_kaydet) ve config/logo_cari_bakiye.php (→ cari_hareket_ekle / cari_kaynakli_iptal) ile.
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
@@ -90,6 +92,15 @@ switch ((string)($_POST['islem'] ?? '')) {
         $s = logo_stok_aktar($pdo, $firma, $donem, $uid, array_map('strval', (array)($_POST['grup'] ?? [])));
         if (!empty($s['hatalar'])) $s['mesaj'] .= ' — ' . implode(' | ', array_slice($s['hatalar'], 0, 5));
         $git('stok', $s['ok'] ? 'success' : 'error', $s['mesaj']);
+
+    case 'bakiye_aktar':
+        require_once __DIR__ . '/config/logo_cari_bakiye.php';
+        if (!logo_bakiye_can()) forbidden('Cari bakiyelerini aktarma yetkiniz yok.');
+        if (($_POST['onay'] ?? '') !== '1') $git('bakiye', 'error', 'Aktarmadan önce onay kutusunu işaretleyin.');
+        @set_time_limit(600);
+        $s = logo_bakiye_aktar($pdo, $firma, $donem, $uid);
+        if (!empty($s['hatalar'])) $s['mesaj'] .= ' — ' . implode(' | ', array_slice(array_unique($s['hatalar']), 0, 5));
+        $git('bakiye', $s['ok'] ? 'success' : 'error', $s['mesaj']);
 
     default:
         $git('yukle', 'error', 'Bilinmeyen işlem.');
