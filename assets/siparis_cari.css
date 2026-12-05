@@ -116,7 +116,14 @@ table.sc-tablo .sc-alt { display: block; margin-top: 2px; font-size: .7rem; font
   table.sc-tablo { font-size: 7.6pt; color: #111; }
   table.sc-tablo th, table.sc-tablo td { padding: 2px 4px; border: 1px solid #bbb; }
   table.sc-tablo thead { display: table-header-group; }
-  table.sc-tablo thead th { position: static; background: #e9edf3 !important; color: #111; }
+  table.sc-tablo thead th { position: static; background: #e9edf3 !important; color: #111; white-space: normal; }   /* v628: 16 sütunlu Fiyat farkı A4 yataya sığsın */
+  table.sc-tablo .num, table.sc-tablo .sc-nw { white-space: nowrap; }
+  .sc-panel .od-aviz-kart { border: 0; box-shadow: none; padding: 0; }
+  .sc-panel .data-table { width: 100%; border-collapse: collapse; font-size: 7.6pt; color: #111; }
+  .sc-panel .data-table th, .sc-panel .data-table td { padding: 2px 4px; border: 1px solid #bbb; }
+  .sc-panel .data-table thead { display: table-header-group; }
+  .sc-panel .data-table thead th { background: #e9edf3 !important; color: #111; }
+  .sc-panel .data-table tr { break-inside: avoid; page-break-inside: avoid; }
   table.sc-tablo tbody.sc-grup, table.sc-tablo tbody.sc-toplam, table.sc-tablo tr { break-inside: avoid; page-break-inside: avoid; }
   .sc-kart { box-shadow: none; border: 1px solid #999; border-left-width: 4px; padding: 5px 8px; break-inside: avoid; }
   .sc-kartlar { grid-template-columns: repeat(3, 1fr); gap: 6px; }

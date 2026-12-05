@@ -181,7 +181,7 @@ ok('A ve C: fatura sütunu/sınıfı yok; A 10, C 8 hücre', !str_contains($A . 
     && count(array_unique(satir_genislikleri($A))) === 1 && satir_genislikleri($A)[0] === 10 && count(array_unique(satir_genislikleri($C))) === 1 && satir_genislikleri($C)[0] === 8);
 ok('dipnot: Fark = gelen − kesilen; kesilen yüksekse EKSİ', str_contains($FF, 'Fark = gelen − kesilen: kesilen fatura gelen fiyattan yüksekse EKSİ'));
 ok('v627 Özet: 8 kart; Gelen fiyat tutarı (net) + Kesilen fatura tutarı + Bakiye + Kalan fiyat farkı; eski "Fiyatlı tutar" yok', preg_match_all($KART_RE, $OZ) === 8 && str_contains($OZ, 'Gelen fiyat tutarı (net)') && str_contains($OZ, 'Kesilen fatura tutarı') && str_contains($OZ, 'Kalan fiyat farkı (net)') && !str_contains($OZ, 'Fiyatlı tutar'));
-ok('v569/v627 Kesilen fatura kartı: net 43.290,24 EUR · 3 sevkiyat · gelen tutarı 45.158,40 (net, net ile yan yana)', str_contains($OZ, '43.290,24 EUR') && str_contains($OZ, '3 sevkiyat · aynı sevkiyatların gelen tutarı 45.158,40 EUR (net)'), $OZ);
+ok('v569/v627 Kesilen fatura kartı: net 43.290,24 EUR · 3 sevkiyat · gelen tutarı 45.158,40 (net, net ile yan yana)', str_contains($OZ, '43.290,24 EUR') && str_contains($OZ, '3 sevkiyat · aynı sevkiyatların gelen tutarı 45.158,40 EUR (net, invoice kg\'ı ile)'), $OZ);
 ok('v569 Gelen fiyat tutarı kartı: net 47.188,40 EUR, brüt 49.070,00 − iskonto %4 1.881,60; invoice\'suz sevkiyatta varsayılan iskonto boş uyarısı', str_contains($OZ, '47.188,40 EUR')
     && str_contains($OZ, 'brüt 49.070,00 EUR − iskonto %4 1.881,60 EUR') && str_contains($g, 'Invoice ayarında varsayılan iskonto boş'), $OZ);
 ok('v627 Cari özet: Devir · Yüklenen (net) · Yüklenmemiş fiyatlı · Dönem satışı 47.188,40 · Kapanış · Brüt 49.070,00 / iskonto −1.881,60 · Kesilen 43.290,24; "Faturalanan" YOK', str_contains($OZ, 'Kapanış bakiyesi') && str_contains($OZ, '43.290,24')
@@ -388,7 +388,7 @@ if ($cikti !== '') file_put_contents($cikti . '/cari_debit.html', $g);
 ok('v492 Cari: 200, hata/uyarı yok, HTML dengeli', temiz($r) && $r['kod'] === 200 && html_dengeli($g) === null, (string)$r['hata'] . ' ' . (string)html_dengeli($g));
 ok('v492/v627 Cari: "OGL kesintileri" kartı 500,00 EUR (yalnız fiyat farkı debit\'i), 8 kart', (bool)preg_match('~OGL kesintileri \(debit note\)</span><span class="sc-kart-deger">500,00 EUR</span>~u', $g) && preg_match_all($KART_RE, $panel($g, 'ozet')) === 8);
 ok('v492/v569 Fiyat farkı: S1 debit 500,00 + belge no; Kalan fark (net, %4) +1.897,76 = +1.397,76 + 500,00', (bool)preg_match('~TC810001\.10.*?500,00<span class="sc-alt">2029-200001</span></td>\s*<td class="num sc-arti"><strong>\+1\.897,76</strong>~su', $FF), substr(strip_tags(kesit($FF, 'TC810001.10', 'TC810002.10')), 0, 300));
-ok('v492 Fiyat farkı: kalite nedenli debit S6\'da "diğer nedenli … (hesaba girmez)", kalan fark = fark (0,00)', str_contains($FF, '+ diğer nedenli 2,00 (hesaba girmez)') && (bool)preg_match('~TC810006\.10.*?<strong>0,00</strong>~su', $FF));
+ok('v492 Fiyat farkı: kalite nedenli debit S6\'da "diğer nedenli … (kalan farka girmez, bakiyeden düşülür)", kalan fark = fark (0,00)', str_contains($FF, 'diğer nedenli 2,00 (kalan farka girmez, bakiyeden düşülür)') && (bool)preg_match('~TC810006\.10.*?<strong>0,00</strong>~su', $FF));
 ok('v492/v627 Fiyat farkı TOPLAM: debit 500,00 · kalan +2.368,16 (= +1.868,16 + 500,00); açıklama notu', (bool)preg_match('~class="sc-toplam".*?<td class="num">500,00</td><td class="num sc-arti">\+2\.368,16</td>~su', $FF) && str_contains($FF, 'Kalan fark = fark + debit'));
 $gen = satir_genislikleri($FF);
 ok('v492 Fiyat farkı: tüm satırlar 16 hücre', $gen !== [] && count(array_unique($gen)) === 1 && $gen[0] === 16, json_encode(array_count_values($gen)));
@@ -403,6 +403,6 @@ ok('v492/v569 Denge: tablo başlığı "OGL debit (EUR)" + "Kümülatif kalan fa
 ok('v492 Denge: tüm satırlar 12 hücre', (function () use ($K): bool { $w = satir_genislikleri($K); return $w !== [] && count(array_unique($w)) === 1 && $w[0] === 12; })());
 $db->exec("DELETE FROM hks_kv WHERE anahtar LIKE 'siparis_debit_%'");
 $r = uc('siparis_cari.php'); $g = $r['govde'];
-ok('v492: debit kaydı yokken kart "debit yok", Fiyat farkında belge yok', temiz($r) && str_contains($g, 'bu dönemin sevkiyatlarında debit yok') && !str_contains($g, '2029-200001'));
+ok('v492: debit kaydı yokken kart "debit yok", Fiyat farkında belge yok', temiz($r) && str_contains($g, 'bu dönemin sevkiyatlarında fiyat farkı debit\'i yok') && !str_contains($g, '2029-200001'));
 
 siparis_test_bitir();

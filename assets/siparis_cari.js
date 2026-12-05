@@ -49,6 +49,14 @@
   window.addEventListener('hashchange', hashten);
   hashten();
 
+  // v628: filtre "Uygula" açık sekmeyi korur (GET formunun action'ına #hash eklenir; sorgu dizesi değişir, fragment kalır)
+  var form = kok.querySelector('form.sc-filtre');
+  if (form) form.addEventListener('submit', function () {
+    var acik = null;
+    sekmeler.forEach(function (s) { if (s.getAttribute('aria-selected') === 'true') acik = s; });
+    if (acik) form.setAttribute('action', (form.getAttribute('action') || '').split('#')[0] + '#' + acik.getAttribute('data-sc-hash'));
+  });
+
   // Rapor içi bağlantılar (Özet kartlarından sekmeye geçiş): data-sc-git="<hash>"
   kok.addEventListener('click', function (e) {
     var a = e.target.closest ? e.target.closest('[data-sc-git]') : null;
