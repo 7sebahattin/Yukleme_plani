@@ -14,6 +14,7 @@
 //     php scripts/cari_ui_render.php fisler | dekontlar [bas= bit= tur= pb= cari_q= durum= q= s= yeni=tahsilat]
 //     php scripts/cari_ui_render.php tanimlari sekme=odeme_sekli                      (sayfa adı "tanimlar" da olur)
 //     php scripts/cari_ui_render.php ekstre id=1                                      (yazdır görünümü)
+//   v629: --hks → örnek HKS gönderimleri (kart 1 = VKN 1234567890); php scripts/cari_ui_render.php kartlar id=1 sekme=hks --hks
 //   Durum anahtarları (parametre yerine ilk/son argüman): --sema (tablolar YOK → şema uyarı kartı) · --bos (tablolar var, veri YOK) · --yonetici-degil (forbidden)
 //   Örnek verideki cari id'leri (13 kart): 1 Örnek Tarım Ltd. (TRY+USD+EUR, iptal + virman) · 2 Ambalaj · 3 Nakliyat (TRY+EUR) · 4 Gıda İhracat (EUR+USD) ·
 //     5 Hal Komisyoncusu (bakiye 0) · 6 Üretici Birliği (virman hedefi) · 7 Soğuk Depo · 8 GmbH (EUR) · 9 Çavuş Grubu · 10 PASİF · 11 Kasa Üretim · 12 Lojistik (USD, iptalli) · 13 hareketsiz.
@@ -36,6 +37,7 @@ $db = db();
 if (!isset($bayrak['sema'])) {
     cari_t_sema_kur($db);
     if (!isset($bayrak['bos'])) cari_t_ornek_veri($db);
+    if (isset($bayrak['hks'])) cari_t_hks_veri($db);   // v629: HKS Bildirim sekmesi örnek gönderimleri
 }
 $r = cari_t_istek(['dosya' => $dosyalar[$sayfa], 'get' => $get, 'admin' => !isset($bayrak['yonetici-degil']),
     'server' => isset($get['parca']) ? ['HTTP_X_REQUESTED_WITH' => 'fetch'] : []]);

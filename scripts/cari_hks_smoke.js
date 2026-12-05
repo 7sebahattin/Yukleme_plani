@@ -1,0 +1,127 @@
+// =========================================================
+// scripts/cari_hks_smoke.js — v629 Cari Kayıt Kartları › "HKS Bildirim" sekmesi TARAYICI testi
+//   node scripts/cari_hks_smoke.js      → çıkış 0 = geçti (Playwright yoksa ATLANIR)
+//   CARI_SHOT=<klasör>                  → ekran görüntüleri (görsel inceleme; repoya konmaz)
+// Gerçek PHP köprüsü (scripts/_cari_e2e_sunucu.js) + gerçek assets/cari.js; veri cari_ui_e2e_setup.php `hks` modu
+// (kart 1 = VKN 1234567890; 4 eşleşen gönderim, 2 HKS firması, 2 tuzak kayıt). Canlı DB'ye dokunmaz.
+// Denetlenen: sekme yalnız seçilince ?parca=hks ile BİR KEZ yüklenir · URL sekme=hks · satır tek satır (geniş panel) ·
+//   tıklayınca firma + künyeler · firma çipi süzer · tazele/yeniden açılışta sekme korunur · 1440/1024/768/390 + koyu tema taşma yok ·
+//   mobil özet ≥44px dokunma hedefi · yetkisiz rolde sekme yok.
+// =========================================================
+'use strict';
+const { execFileSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path');
+let pw;
+try { pw = require(process.env.PW_PATH || 'playwright'); }
+catch (e) {
+  try { pw = require('/opt/node22/lib/node_modules/playwright'); }
+  catch (e2) { console.log('Playwright bulunamadi — test ATLANDI (hata degil).'); process.exit(0); }
+}
+const ROOT = path.resolve(__dirname, '..');
+const { baslat } = require('./_cari_e2e_sunucu.js');
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'cari_hks_'));
+const SHOT = process.env.CARI_SHOT || '';
+let fail = 0, n = 0;
+const ok = (ad, k, ip) => { n++; if (!k) fail++; console.log(ad.padEnd(96) + (k ? 'OK' : '*** FAIL' + (ip !== undefined ? '\n    → ' + ip : ''))); };
+const bekle = ms => new Promise(r => setTimeout(r, ms));
+const hatalar = [];
+
+async function sayfa(browser, srv, vp, tema) {
+  const ctx = await browser.newContext({ viewport: vp, locale: 'tr-TR', serviceWorkers: 'block', deviceScaleFactor: 1 });
+  const p = await ctx.newPage();
+  p.tema = tema;
+  p.on('pageerror', e => hatalar.push('[' + vp.width + '] pageerror: ' + e.message));
+  p.on('console', m => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) hatalar.push('[' + vp.width + '] console: ' + m.text()); });
+  p.on('response', r => { if (r.status() >= 500) hatalar.push('[' + vp.width + '] HTTP ' + r.status() + ' ' + r.url()); });
+  return p;
+}
+const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+(async () => {
+  const db = path.join(TMP, 'hks.sqlite');
+  execFileSync('php', [path.join(__dirname, 'cari_ui_e2e_setup.php'), db, 'hks'], { cwd: ROOT, stdio: 'pipe' });
+  const srv = await baslat({ db, sid: 'cariHks' });
+  const browser = await pw.chromium.launch();
+  const hksIstek = () => srv.istekler.filter(i => /parca=hks/.test(i.url)).length;
+  try {
+    // ── 1) Masaüstü 1440: tembel yükleme + tek satır + aç/kapa + firma süzgeci ──
+    let p = await sayfa(browser, srv, { width: 1440, height: 900 });
+    await p.goto(srv.url + '/cari_kartlari.php?id=1', { waitUntil: 'load' });
+    ok('sekme şeridinde HKS Bildirim var (Ekstre · Bilgiler · HKS Bildirim)', (await p.$$eval('.cari-altsekme', l => l.map(e => e.textContent.trim()).join('|'))) === 'Ekstre|Bilgiler|HKS Bildirim');
+    ok('ilk açılışta HKS verisi İSTENMEZ (yer tutucu, panel gizli)', hksIstek() === 0 && await p.$eval('#crPanelHks', e => e.hidden && e.hasAttribute('data-cr-hks-yukle')));
+    await p.click('#crSekmeHks');
+    await p.waitForSelector('#crPanelHks .cari-hks-satir', { timeout: 8000 });
+    ok('sekme seçilince ?parca=hks BİR KEZ istenir, panel görünür', hksIstek() === 1 && await p.$eval('#crPanelHks', e => !e.hidden && !e.hasAttribute('data-cr-hks-yukle')));
+    ok('URL sekme=hks', /[?&]sekme=hks\b/.test(p.url()), p.url());
+    ok('4 gönderim (tuzak kayıtlar YOK), yeni → eski', (await p.$$eval('.cari-hks-satir', l => l.map(e => e.dataset.id).join(','))) === 'g_a1,g_b1,g_a0,g_eski');
+    ok('özet: 4 bildirim · 35.200 kg · 6 künye', (await p.$eval('[data-hks-say]', e => e.textContent)) === '4' && (await p.$eval('[data-hks-kg]', e => e.textContent)) === '35.200' && (await p.$eval('[data-hks-kunye]', e => e.textContent)) === '6');
+    const ozetH = await p.$$eval('.cari-hks-ozet', l => l.map(e => Math.round(e.getBoundingClientRect().height)));
+    ok('geniş panelde her gönderim TEK satır (özet ≤ 48px)', ozetH.every(h => h <= 48), ozetH.join(','));
+    ok('başlık satırı görünür (Tarih · Tür · HKS firması …)', await p.$eval('.cari-hks-bas', e => getComputedStyle(e).display === 'grid'));
+    ok('satırlar kapalı başlar', await p.$$eval('.cari-hks-satir', l => l.every(e => !e.open)));
+    await p.click('.cari-hks-satir[data-id="g_b1"] > summary');
+    await bekle(150);
+    const det = await p.$eval('.cari-hks-satir[data-id="g_b1"]', e => ({ acik: e.open, txt: e.querySelector('.cari-hks-detay').innerText, kunye: e.querySelectorAll('.cari-hks-kunyeler tbody tr').length, hata: e.querySelectorAll('.cari-hks-kunye--hata').length }));
+    ok('tıklayınca açılır: HKS firması + bildirim türü + karşı taraf (ünvan, numara değil)', det.acik && /ÖRNEK HKS FİRMA B/.test(det.txt) && /Sevk Etme/.test(det.txt) && /ÖRNEK TARIM/i.test(det.txt) && !/1234567890/.test(det.txt), det.txt.slice(0, 200));
+    ok('künye tablosu: 3 satır, 1 hatalı (Hata 108)', det.kunye === 3 && det.hata === 1 && /Hata 108/.test(det.txt));
+    await p.click('.cari-hks-satir[data-id="g_b1"] > summary');
+    ok('ikinci tıklama kapatır', !(await p.$eval('.cari-hks-satir[data-id="g_b1"]', e => e.open)));
+    ok('eski kayıt (sonuç ayrıntısız) künye no ile görünür', await p.$eval('.cari-hks-satir[data-id="g_a0"]', e => /2073000000000000301/.test(e.innerHTML)));
+    await p.click('[data-hks-firma-sec="ÖRNEK HKS FİRMA B"]');
+    ok('firma çipi: yalnız FİRMA B satırı görünür, sayaç 1', (await p.$$eval('.cari-hks-satir', l => l.filter(e => !e.hidden).map(e => e.dataset.id).join(','))) === 'g_b1' && (await p.$eval('[data-hks-say]', e => e.textContent)) === '1');
+    await p.click('[data-hks-firma-sec=""]');
+    ok('Tüm firmalar: 4 satır geri', (await p.$$eval('.cari-hks-satir', l => l.filter(e => !e.hidden).length)) === 4);
+    ok('1440 taşma yok', (await tasma(p)) <= 0);
+    if (SHOT) await p.screenshot({ path: path.join(SHOT, 'cari_hks_1440.png'), fullPage: false });
+    // Ekstreye dönüp yeniden HKS: ikinci istek YOK (panel yüklü kalır)
+    await p.click('#crSekmeEkstre'); await p.click('#crSekmeHks'); await bekle(200);
+    ok('sekmeye dönüşte yeniden istek atılmaz', hksIstek() === 1);
+    // Sayfa yeniden yüklenince (sekme=hks) panel sunucuda dolu gelir
+    await p.reload({ waitUntil: 'load' });
+    ok('?sekme=hks ile açılış: HKS seçili ve dolu (istemci isteği yok)', await p.$eval('#crSekmeHks', e => e.getAttribute('aria-selected') === 'true') && (await p.$$eval('.cari-hks-satir', l => l.length)) === 4 && hksIstek() === 1);
+    // Klavye: Bilgiler'den sağ ok → HKS
+    await p.click('#crSekmeBilgi'); await p.focus('#crSekmeBilgi'); await p.keyboard.press('ArrowRight');
+    ok('klavye (→) ile HKS sekmesine geçilir', await p.$eval('#crSekmeHks', e => e.getAttribute('aria-selected') === 'true' && document.activeElement === e));
+    // Kimliksiz kart: bilgilendirme
+    await p.goto(srv.url + '/cari_kartlari.php?id=2&sekme=hks', { waitUntil: 'load' });
+    ok('VKN/TCKN yok → "kimlik bilgisi yok" kartı', /VKN \/ TCKN bilgisi yok/.test(await p.$eval('#crPanelHks', e => e.textContent)));
+    await p.close();
+
+    // ── 2) Diğer genişlikler + koyu tema ──
+    for (const [w, h, tema] of [[1024, 800], [768, 1000], [390, 844], [390, 844, 'dark'], [1440, 900, 'dark']]) {
+      const q = await sayfa(browser, srv, { width: w, height: h }, tema);
+      await q.goto(srv.url + '/cari_kartlari.php?id=1&sekme=hks', { waitUntil: 'load' });
+      if (tema === 'dark') { await q.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); await bekle(100); }
+      await q.click('.cari-hks-satir[data-id="g_a1"] > summary'); await bekle(150);
+      const et = w + (tema ? ' ' + tema : '');
+      ok(`${et}: taşma yok (satır açıkken)`, (await tasma(q)) <= 0);
+      const m = await q.$$eval('.cari-hks-ozet', l => l.map(e => e.getBoundingClientRect()).map(r => ({ h: Math.round(r.height), w: Math.round(r.width) })));
+      ok(`${et}: özet satırı dokunma hedefi ≥44px`, m.every(x => x.h >= 44), JSON.stringify(m));
+      const kt = await q.$eval('.cari-hks-satir[data-id="g_a1"] .cari-hks-kunyeler', e => { const r = e.getBoundingClientRect(); return r.right <= document.documentElement.clientWidth + 1 && r.width > 0; });
+      ok(`${et}: künye tablosu ekran içinde`, kt);
+      if (w < 680) ok(`${et}: dar ekranda başlık satırı gizli, kg görünür`, await q.$eval('.cari-hks-bas', e => getComputedStyle(e).display === 'none') && await q.$eval('.cari-hks-h--kg', e => e.getBoundingClientRect().width > 0));
+      if (tema === 'dark') ok(`${et}: koyu temada satır zemini koyu`, await q.$eval('.cari-hks-liste', e => { const c = getComputedStyle(e).backgroundColor.match(/\d+/g).map(Number); return c[0] + c[1] + c[2] < 300; }));
+      if (SHOT) await q.screenshot({ path: path.join(SHOT, 'cari_hks_' + w + (tema ? '_' + tema : '') + '.png'), fullPage: false });
+      await q.close();
+    }
+  } finally {
+    await browser.close();
+    await srv.kapat();
+  }
+  // ── 3) Yetkisiz rol (Cari Kartları açık, ui.cari.hks_bildirim kapalı) ──
+  const srv2 = await baslat({ db, sid: 'cariHks2', admin: false, perms: ['muhasebe.cari_kartlari.read'] });
+  const b2 = await pw.chromium.launch();
+  try {
+    const p = await sayfa(b2, srv2, { width: 1440, height: 900 });
+    await p.goto(srv2.url + '/cari_kartlari.php?id=1&sekme=hks', { waitUntil: 'load' });
+    const ad = await p.$$eval('.cari-altsekme', l => l.map(e => e.textContent.trim()).join('|')).catch(() => '');
+    ok('yetkisiz rol: HKS sekmesi YOK, sekme=hks ekstreye düşer', ad === 'Ekstre|Bilgiler' && !(await p.$('#crPanelHks')) && await p.$eval('#crSekmeEkstre', e => e.getAttribute('aria-selected') === 'true'), ad);
+    const r = await p.evaluate(u => fetch(u, { headers: { 'X-Requested-With': 'fetch' } }).then(x => x.status), srv2.url + '/cari_kartlari.php?id=1&parca=hks');
+    ok('yetkisiz rol: ?parca=hks → 403', r === 403, r);
+  } finally { await b2.close(); await srv2.kapat(); }
+
+  const h = hatalar.filter(x => !/403/.test(x));
+  ok('konsol/sayfa hatası yok', h.length === 0, h.join(' | '));
+  console.log(`\n${n - fail}/${n} geçti`);
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

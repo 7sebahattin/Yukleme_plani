@@ -1,10 +1,10 @@
 <?php
 // =========================================================
 // cari_kartlari.php — Cari Kayıt Kartları: master-detail (sol liste + sağ detay/ekstre). YALNIZ GET; yazmalar cari_kaydet.php'de.
-//   ?id=N            seçili kart (mobilde liste yerine detay)      ?sekme=ekstre|bilgiler
+//   ?id=N            seçili kart (mobilde liste yerine detay)      ?sekme=ekstre|bilgiler|hks (hks: cari_hks_can)
 //   ?bas= &bit= &pb= &tur= &iptal=1   ekstre süzgeci               ?yeni=1  kart modalı açık gelir
 //   ?q= &tip= &grup=<slug> &bakiye=borclu|alacakli|sifir &durum=aktif|pasif   (JS'siz süzme; JS açıkken istemci süzer)
-//   ?parca=detay|ekstre|kart  kısmi yanıt (header/footer YOK): detay = #crDetay + yenilenen menüler · ekstre = #crPanelEkstre · kart = JSON
+//   ?parca=detay|ekstre|kart|hks  kısmi yanıt (header/footer YOK): detay = #crDetay + yenilenen menüler · ekstre = #crPanelEkstre · kart = JSON · hks = #crPanelHks (v629, salt okunur)
 // Kapı: muhasebe_sayfa_can (Roller; varsayılan kapalı, yönetici her zaman) → cari_kapi('read'); tablo yoksa şema uyarı kartı. Çekirdek config/cari_core.php, işaretleme config/cari_ui.php.
 // =========================================================
 declare(strict_types=1);
@@ -12,6 +12,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/cari_core.php';
 require_once __DIR__ . '/config/cari_ui.php';
+require_once __DIR__ . '/config/cari_hks.php';        // v629: "HKS Bildirim" sekmesi (salt okunur; kapı cari_hks_can)
 require_once __DIR__ . '/config/hizli_kart.php';      // v611 Faz 2: ortak Hızlı Ekle (yalnız cari türü; stok çekirdeği yüklenmez)
 require_once __DIR__ . '/config/hizli_kart_ui.php';
 $auth_user = require_login();
@@ -24,7 +25,8 @@ cari_sayfa_kapisi($pdo);
 $parca = (string)($_GET['parca'] ?? '');
 $selId = max(0, (int)($_GET['id'] ?? 0));
 $kart  = $selId > 0 ? cari_kart_oku($pdo, $selId) : null;
-$sekme = ($_GET['sekme'] ?? '') === 'bilgiler' ? 'bilgiler' : 'ekstre';
+$sekme = (string)($_GET['sekme'] ?? '');
+$sekme = in_array($sekme, ['bilgiler', 'hks'], true) ? $sekme : 'ekstre';   // 'hks' yetkisizse cari_detay_html ekstreye düşürür
 
 // ── Kısmi yanıtlar (JS master-detail) ──
 if ($parca !== '') {
@@ -37,6 +39,11 @@ if ($parca !== '') {
     if ($parca === 'kart') {
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['ok' => true, 'kart' => cari_kart_json($kart)], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($parca === 'hks') {
+        if (!cari_hks_can()) { http_response_code(403); echo '<div class="flash flash-error" role="alert">HKS Bildirim sekmesi için yetkiniz yok.</div>'; exit; }
+        echo cari_hks_panel_html($pdo, $kart);
         exit;
     }
     $E = cari_ekstre_durum($pdo, $kart, $_GET);

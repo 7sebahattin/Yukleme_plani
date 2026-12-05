@@ -373,7 +373,7 @@ function cari_ekstre_panel_html(PDO $pdo, array $kart, array $E): string
     return $oPanel . '>' . $form . $ozet . $tablo . '<div class="cari-ekstre-kartlar" aria-label="Ekstre satırları">' . $kartlar . '</div>' . $bos . $toplam . '</div>';
 }
 
-/** Detay bölümü (#crDetay). $sekme: ekstre|bilgiler. */
+/** Detay bölümü (#crDetay). $sekme: ekstre|bilgiler|hks (hks yalnız cari_hks_can()). */
 function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre'): string
 {
     $id = (int)$k['id'];
@@ -413,13 +413,21 @@ function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre')
             . ($ekl ? '<span>Eksik: ' . h(implode(', ', $ekl)) . '</span>' : '<span>Eksik alan kalmadı; kartı kaydedince normal renge döner.</span>')
             . '<button type="button" class="btn btn-sm" data-cr-modal="kart" data-duzenle="1">Düzenle</button></div>';
     }
+    // v629: üçüncü sekme "HKS Bildirim" (config/cari_hks.php; kapı cari_hks_can — Roller'de varsayılan kapalı)
+    $hksVar = function_exists('cari_hks_can') && cari_hks_can();
+    if ($sekme === 'hks' && !$hksVar) $sekme = 'ekstre';
     $bilgSek = $sekme === 'bilgiler';
+    $hksSek = $sekme === 'hks';
+    $ekSek = !$bilgSek && !$hksSek;
     $altsekme = '<div class="cari-altsekmeler" role="tablist" aria-label="Cari bölümleri">'
-        . '<button type="button" class="cari-altsekme" role="tab" id="crSekmeEkstre" aria-selected="' . ($bilgSek ? 'false' : 'true') . '" aria-controls="crPanelEkstre">Ekstre</button>'
-        . '<button type="button" class="cari-altsekme" role="tab" id="crSekmeBilgi" aria-selected="' . ($bilgSek ? 'true' : 'false') . '" aria-controls="crPanelBilgi">Bilgiler</button></div>';
+        . '<button type="button" class="cari-altsekme" role="tab" id="crSekmeEkstre" aria-selected="' . ($ekSek ? 'true' : 'false') . '" aria-controls="crPanelEkstre">Ekstre</button>'
+        . '<button type="button" class="cari-altsekme" role="tab" id="crSekmeBilgi" aria-selected="' . ($bilgSek ? 'true' : 'false') . '" aria-controls="crPanelBilgi">Bilgiler</button>'
+        . ($hksVar ? '<button type="button" class="cari-altsekme" role="tab" id="crSekmeHks" aria-selected="' . ($hksSek ? 'true' : 'false') . '" aria-controls="crPanelHks">HKS Bildirim</button>' : '')
+        . '</div>';
 
     $ep = cari_ekstre_panel_html($pdo, $k, $E);
-    if ($bilgSek) $ep = preg_replace('/^<div class="cari-panel" id="crPanelEkstre"/', '<div class="cari-panel" id="crPanelEkstre" hidden', $ep, 1);
+    if (!$ekSek) $ep = preg_replace('/^<div class="cari-panel" id="crPanelEkstre"/', '<div class="cari-panel" id="crPanelEkstre" hidden', $ep, 1);
+    $hksPanel = $hksVar ? cari_hks_panel_html($pdo, $k, !$hksSek, $hksSek) : '';   // seçili değilse yalnız yer tutucu (JS ilk açılışta yükler)
     $adres = implode(', ', array_filter([(string)($k['adres'] ?? ''), (string)($k['il'] ?? ''), (string)($k['ulke'] ?? '')], static fn($v) => $v !== ''));
     $yok = '<span class="cari-ipucu">—</span>';
     $iban = (string)($k['iban'] ?? '');
@@ -454,7 +462,7 @@ function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre')
         . '<header class="cari-baslik"><div class="cari-baslik-satir"><h2 class="cari-unvan">' . h($k['unvan']) . '</h2><span class="cari-rozet ' . ($pasif ? 'cari-rozet--pasif' : 'cari-rozet--aktif') . '">' . ($pasif ? 'Pasif' : 'Aktif') . '</span></div>'
         . '<div class="cari-meta">' . $meta . '</div></header>'
         . '<div class="cari-bakiyeler" role="group" aria-label="Para birimi başına bakiye">' . $kutu . '</div>'
-        . $islemler . $uyari . $altsekme . $ep . $bilgPanel . $islemForm
+        . $islemler . $uyari . $altsekme . $ep . $bilgPanel . $hksPanel . $islemForm
         . cari_json_script('crKartVeri', cari_kart_json($k))
         . '</div></section>';
 }

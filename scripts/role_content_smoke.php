@@ -5,6 +5,9 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $root = dirname(__DIR__);
 require_once $root . '/config/role_permission_matrix.php';
+// v629: muhasebe satırları (ör. Cari İşlemler › ui.cari.hks_bildirim) matrise nav_muhasebe_gruplari()'ndan girer; helpers.php
+// can()/is_admin() tanımladığı için yüklenemez → saf fonksiyon GERÇEK kaynaktan çıkarılıp tanımlanır (uydurma liste yok).
+if (!function_exists('nav_muhasebe_gruplari') && preg_match('/^function nav_muhasebe_gruplari\(\): array \{.*?^\}/ms', (string)file_get_contents($root . '/config/helpers.php'), $__nm)) eval($__nm[0]);
 
 $grants = []; $administrator = false; $ok = 0; $fail = 0;
 function beyan_expand_stub(array $p): array {

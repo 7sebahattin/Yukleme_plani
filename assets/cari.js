@@ -1034,21 +1034,56 @@
         }
     });
 
-    /* Alt sekmeler (Ekstre | Bilgiler) */
+    /* Alt sekmeler (Ekstre | Bilgiler | HKS Bildirim) */
     function sekmeSec(t, odak) {
         var grup = t.parentNode;
         $$('[role=tab]', grup).forEach(function (x) { x.setAttribute('aria-selected', String(x === t)); x.setAttribute('tabindex', x === t ? '0' : '-1'); });
         $$('[role=tabpanel]', grup.parentNode).forEach(function (p) { p.hidden = p.id !== t.getAttribute('aria-controls'); });
         if (odak) t.focus();
+        if (t.id === 'crSekmeHks') hksYukle();
     }
     document.addEventListener('click', function (e) {
         var t = e.target.closest && e.target.closest('.cari-altsekme'); if (!t) return;
         sekmeSec(t);
         try {
             var u = new URL(location.href);
-            if (t.id === 'crSekmeBilgi') u.searchParams.set(SOZLESME.p.sekme, 'bilgiler'); else u.searchParams.delete(SOZLESME.p.sekme);
+            if (t.id === 'crSekmeBilgi') u.searchParams.set(SOZLESME.p.sekme, 'bilgiler');
+            else if (t.id === 'crSekmeHks') u.searchParams.set(SOZLESME.p.sekme, 'hks');
+            else u.searchParams.delete(SOZLESME.p.sekme);
             history.replaceState(history.state, '', u.pathname.replace(/^.*\//, '') + u.search);
         } catch (x) { /* kritik değil */ }
+    });
+
+    /* v629 — HKS Bildirim sekmesi: panel ilk açılışta ?parca=hks ile yüklenir (salt okunur; cari seçimi tabloyu her seferinde taramasın) */
+    var hksSeq = 0;
+    function hksYukle() {
+        var panel = document.getElementById('crPanelHks');
+        if (!panel || !panel.hasAttribute('data-cr-hks-yukle')) return;
+        var url = panel.getAttribute('data-cr-hks-yukle'), seq = ++hksSeq;
+        yukleniyor(panel, true);
+        parcaGetir(url).then(function (html) {
+            if (seq !== hksSeq || !document.body.contains(panel)) return;
+            var pc = parcaCoz(html, '#crPanelHks'); if (!pc) throw new Error('parca');
+            yukleniyor(panel, false);
+            panel.removeAttribute('data-cr-hks-yukle');
+            panel.innerHTML = pc.ic; tekrarFn = null;
+        }).catch(function () {
+            if (seq !== hksSeq) return;
+            yukleniyor(panel, false); yukleHata(panel, hksYukle);
+        });
+    }
+    /* Firma çipleri: yalnız seçili HKS firmasının satırları (istemcide; sayaç güncellenir) */
+    document.addEventListener('click', function (e) {
+        var c = e.target.closest && e.target.closest('[data-hks-firma-sec]'); if (!c) return;
+        var panel = c.closest('#crPanelHks'); if (!panel) return;
+        var f = c.getAttribute('data-hks-firma-sec'), n = 0;
+        $$('[data-hks-firma-sec]', panel).forEach(function (x) { x.setAttribute('aria-pressed', String(x === c)); });
+        $$('.cari-hks-satir', panel).forEach(function (r) {
+            var gor = f === '' || r.getAttribute('data-hks-firma') === f;
+            r.hidden = !gor; if (gor) n++;
+        });
+        var say = $('[data-hks-say]', panel); if (say) say.textContent = String(n);
+        var bos = $('.cari-hks-bos', panel); if (bos) bos.hidden = n > 0;
     });
     document.addEventListener('keydown', function (e) {
         var t = e.target.closest && e.target.closest('.cari-altsekme, .cari-tanim-nav-oge'); if (!t) return;
@@ -1122,6 +1157,7 @@
         if (form) ekstreParams(form).forEach(function (v, k) { p.set(k, v); });
         if (id) p.set(SOZLESME.p.id, id);
         var sb = $('#crSekmeBilgi'); if (sb && sb.getAttribute('aria-selected') === 'true') p.set(SOZLESME.p.sekme, 'bilgiler');
+        var sh = $('#crSekmeHks'); if (sh && sh.getAttribute('aria-selected') === 'true') p.set(SOZLESME.p.sekme, 'hks');
         var qs = p.toString();
         var det = document.getElementById('crDetay');
         yukleniyor(det, true);
