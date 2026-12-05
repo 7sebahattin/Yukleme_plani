@@ -890,6 +890,32 @@ function sipui_mail_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
 }
 
 /**
+ * v634 — arka plan (cron) otomatik mail taramasının durum satırı. $o = siparis_mail_oto_durum() (null = hiç çalışmadı).
+ * Kişisel veri yok: yalnız zaman + sayılar. 3 saatten eski çalışma uyarı olarak gösterilir (zamanlanmış görev durmuş olabilir).
+ */
+function sipui_mail_oto_satir(?array $o, int $simdi, bool $yonetici = false): string
+{
+    if ($o === null || empty($o['zaman'])) {
+        return '<p class="sip-soluk sip-mail-oto-durum" data-sip-oto-durum="yok"'
+            . ($yonetici ? ' title="Sunucudaki mail senkron zamanlanmış görevi (scripts/mail_sync_cron.php) çalışınca başlar."' : '') . '>⏱ Arka plan taraması henüz çalışmadı.</p>';
+    }
+    $z = (int)$o['zaman'];
+    $durum = (string)($o['durum'] ?? '');
+    $sayac = (array)($o['sayac'] ?? []);
+    $p = ['⏱ Arka plan taraması: son ' . h(date('d.m H:i', $z))];
+    if ($durum === 'ayarsiz') $p[] = 'taranacak posta kutusu seçilmedi';
+    else {
+        $p[] = (int)($sayac['alindi'] ?? 0) . ' yeni belge';
+        if ((int)($o['kalan'] ?? 0) > 0) $p[] = (int)$o['kalan'] . ' ek sırada (sonraki çalışmalarda)';
+    }
+    if ((int)($o['birakilan'] ?? 0) > 0) $p[] = (int)$o['birakilan'] . ' ek 3 denemede okunamadı';
+    $uyari = $durum === 'hata' ? '⚠ son çalışmada hata oluştu' : ($simdi - $z > 3 * 3600 ? '⚠ ' . (int)floor(($simdi - $z) / 3600) . ' saattir çalışmadı' : '');
+    if ($uyari !== '') $p[] = $uyari;
+    return '<p class="sip-soluk sip-mail-oto-durum' . ($uyari !== '' ? ' sip-mail-oto-uyari' : '') . '" data-sip-oto-durum="' . h($durum !== '' ? $durum : 'bilinmiyor') . '"'
+        . ' title="Tüm gelen mailler (gönderen fark etmeksizin) OGL belgesi için arka planda taranır.">' . implode(' · ', $p) . '</p>';
+}
+
+/**
  * "📧 Mailden al" bölümü (siparisler.php #yukle kartının üstü). $d:
  *  hazir (bool: kurulu), ayarli (tur → bool), ayar_link (bool: ayar sayfasına bağlantı verilebilir), mail_admin (bool),
  *  yarim (?array siparis_mail_yarim), son (list<array{tur,bitis,html}> yeniden eskiye).
@@ -915,6 +941,7 @@ function sipui_mail_blok_html(array $d): string
         . ($oto ? ' data-sip-mail-oto="' . h(implode(',', $oto)) . '"' : '') . '>';
     $o .= '<div class="sip-mail-baslik"><h2>📧 Mailden al</h2><p class="sip-soluk">Son ' . SIPARIS_MAIL_GUN . ' günün mailleri taranır; belge türü içerikten anlaşılır.'
         . ' <span title="Aynı tür en çok ' . SIPARIS_MAIL_OTO_DK . ' dakikada bir">Sayfa açılınca kendiliğinden sorgulanır; gelenler 🔔 zilde.</span></p></div>';
+    if (array_key_exists('oto_durum', $d)) $o .= sipui_mail_oto_satir(is_array($d['oto_durum']) ? $d['oto_durum'] : null, time(), !empty($d['mail_admin']));
     $o .= '<div class="sip-mail-dugmeler" role="group" aria-label="Mailden belge al">' . $dugmeler . '</div>';
     if (array_key_exists('odeme', $ayarliH)) {
         $o .= '<p class="sip-soluk sip-mail-odeme-not">💶 Ödeme sorgula: OGL ödeme avizolarını (PDF) okur, ödemeyi onay sormadan Ödemeler\'e kaydeder ve fatura numaralarını eşleştirir. Yanlış kayıt Ödemeler sayfasında iptal edilebilir. OGL debit note PDF\'lerini de okur (ödeme eklemez; fiyat farkı debit\'i Cari Döküm ve Fiyat Dengeleme\'de kalan farka girer).</p>';
@@ -969,7 +996,7 @@ function sipui_yukle_ozet_html(array $son, ?array $yarim, bool $mailVar): string
  * istemci yalnız textContent ile çizer. Okundu = cihazda (localStorage asya_sip_zil_<uid>). Boş akışta da zil çizilir (arka plan sorgusu doldurabilir).
  * @param list<array{id:int,t:string,ikon:string,metin:string,link:string}> $liste
  */
-function sipui_zil_html(array $liste, int $uid): string
+function sipui_zil_html(array $liste, int $uid, bool $push = false): string
 {
     $veri = json_encode(array_values($liste), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]';
     return '<div class="sip-zil" data-sip-zil data-sip-zil-uid="' . $uid . '">'
@@ -979,6 +1006,11 @@ function sipui_zil_html(array $liste, int $uid): string
         . '<div class="sip-zil-bas"><strong>Bildirimler</strong><span class="sip-soluk" data-sip-zil-durum></span>'
         . '<button type="button" class="btn btn-sm" data-sip-zil-yenile hidden>↻ Listeyi yenile</button></div>'
         . '<ul class="sip-zil-liste" data-sip-zil-liste></ul>'
-        . '<p class="sip-soluk sip-zil-not">Mail sorgusuyla (otomatik ya da düğmeyle) gelen yeni sipariş, güncelleme, ödeme ve kesintiler. Son 100 olay saklanır.</p></div>'
+        . '<p class="sip-soluk sip-zil-not">Mail sorgusuyla (otomatik ya da düğmeyle) gelen yeni sipariş, güncelleme, ödeme ve kesintiler. Son 100 olay saklanır.</p>'
+        // v634: Chrome bildirimleri (kapı siparis_push_kapi(); düğme JS destek görünce açılır)
+        . ($push ? '<div class="sip-zil-push" data-sip-push data-sip-push-csrf="' . h(csrf_token()) . '">'
+            . '<button type="button" class="btn btn-sm" data-sip-push-dugme hidden>🔔 Chrome bildirimlerini aç</button>'
+            . '<span class="sip-soluk" data-sip-push-not></span></div>' : '')
+        . '</div>'
         . '<script type="application/json" data-sip-zil-veri>' . $veri . '</script></div>';
 }

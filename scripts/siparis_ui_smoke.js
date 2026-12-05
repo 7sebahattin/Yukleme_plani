@@ -598,7 +598,7 @@ function ok(ad, v, detay) { if (v) pass++; else { fail++; console.log('FAIL ' + 
                 return { baslik: (kartlar[0].querySelector('h2') || {}).textContent, kartSay: kartlar.length, onceki: !!document.querySelector('details.sip-mail-onceki'), oncekiAcik: !!(document.querySelector('details.sip-mail-onceki') || {}).open,
                     cipler: Array.from(kartlar[0].querySelectorAll('.sip-mail-chip')).map(c => c.textContent.replace(/\s+/g, ' ').trim()) };
             });
-            ok(`[${w}] mail sonuç: en yeni sorgu üstte ("Mail sorgusu — Sipariş · son 15 gün · …"), önceki sorgu kapalı <details>`, /^Mail sorgusu — Sipariş · son 15 gün · \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} · /.test(o.baslik) && o.onceki && !o.oncekiAcik, JSON.stringify(o));
+            ok(`[${w}] mail sonuç: en yeni sorgu üstte ("Mail sorgusu — Sipariş · son 90 gün · …"), önceki sorgu kapalı <details>`, /^Mail sorgusu — Sipariş · son 90 gün · \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} · /.test(o.baslik) && o.onceki && !o.oncekiAcik, JSON.stringify(o));
             ok(`[${w}] mail sonuç: özet çipleri (Bulunan mail / PDF / Alındı …)`, ['Bulunan mail', 'PDF', 'Alındı', 'Zaten vardı', 'Daha önce alınmış', 'Atlandı', 'Hata'].every((e, i) => o.cipler[i] && o.cipler[i].startsWith(e)), JSON.stringify(o.cipler));
             // önceki sorgu (Lojistik): "Daha önce alınmış" satırları gizli → düğme açar
             await page.click('details.sip-mail-onceki > summary'); await page.waitForTimeout(100);
@@ -658,6 +658,12 @@ function ok(ad, v, detay) { if (v) pass++; else { fail++; console.log('FAIL ' + 
         ok('yarım tarama: "Vazgeç" islem=vazgec + tarama_id yollar', istekler.length === 1 && istekler[0].islem === 'vazgec' && istekler[0].tarama_id === tid, JSON.stringify(istekler));
         await ctx.close();
     }
+    if (varSayfa('mail_ayarli')) {
+        const { ctx, page } = await ac('mail_ayarli', 390, 844, false, null, { yukleAcik: true });
+        const od = await page.evaluate(() => { const e = document.querySelector('[data-sip-oto-durum]'); return e ? { durum: e.getAttribute('data-sip-oto-durum'), metin: e.textContent, gorunur: e.getBoundingClientRect().height > 0 } : null; });
+        ok('[390] v634 Mailden al: arka plan taraması durum satırı görünür (bitti, yeni belge sayısı)', od && od.durum === 'bitti' && od.gorunur && /2 yeni belge/.test(od.metin), JSON.stringify(od));
+        await ctx.close();
+    }
     if (varSayfa('mail_ayar_sayfa')) {
         for (const [w, h] of [[1280, 900], [390, 844]]) {
             const { ctx, page, hatalar } = await ac('mail_ayar_sayfa', w, h);
@@ -669,6 +675,18 @@ function ok(ad, v, detay) { if (v) pass++; else { fail++; console.log('FAIL ' + 
             ok(`[${w}] mail ayar kartı: "X adına Y" yönlendirmesi görünür`, k.yonlendirme);
             ok(`[${w}] mail ayar kartı: kayıtlı adresler alanlara dolu`, k.degerler[0] === 'po@ornek.test' && k.degerler[1] === 'log@ornek.test\nkisi@ornek.test' && k.degerler[2] === 'odeme@ornek.test' && k.degerler.length === 3, JSON.stringify(k.degerler));
             if (w < 768) ok(`[${w}] mail ayar kartı: mobil girdi 16px + düğme ≥44px`, k.taFont.every(x => x >= 16) && k.btn >= 43.5, JSON.stringify([k.taFont, k.btn]));
+            // v634: Keşfedilen adresler (#mail-kesif) — onay bekleyen ödeme adresi üstte, tür başına tek tık ekle formu
+            const ks = await page.evaluate(() => { const kap = document.getElementById('mail-kesif'); if (!kap) return null;
+                const li = Array.from(kap.querySelectorAll('.sip-kesif-liste > li'));
+                const fs = Array.from(kap.querySelectorAll('form'));
+                return { satir: li.length, ilkOnay: li[0] ? li[0].classList.contains('sip-kesif-onay') : false,
+                    formlar: fs.map(f => [(f.querySelector('input[name=islem]') || {}).value, (f.querySelector('input[name=tur]') || {}).value, !!f.querySelector('input[name=csrf]')]),
+                    dugmeH: fs.map(f => f.querySelector('button').getBoundingClientRect().height),
+                    tasanSatir: li.filter(x => x.getBoundingClientRect().right > window.innerWidth + 0.5).length }; });
+            ok(`[${w}] v634 keşfedilen adresler: 2 satır, onay bekleyen üstte, formlar islem=mail_kesif_ekle + tür + CSRF`, ks && ks.satir === 2 && ks.ilkOnay
+                && ks.formlar.length === 2 && ks.formlar.every(f => f[0] === 'mail_kesif_ekle' && f[2]) && ks.formlar.map(f => f[1]).sort().join() === 'lojistik,odeme', JSON.stringify(ks));
+            ok(`[${w}] v634 keşfedilen adresler: uzun adres satırı taşmaz`, ks && ks.tasanSatir === 0, JSON.stringify(ks));
+            if (w < 768) ok(`[${w}] v634 keşfedilen adresler: mobil düğmeler ≥44px`, ks && ks.dugmeH.every(x => x >= 43.5), JSON.stringify(ks && ks.dugmeH));
             ok(`[${w}] mail ayar kartı: yatay taşma yok`, (await tasma(page)) <= 0, String(await tasma(page)));
             ok(`[${w}] mail ayar kartı: konsol hatası yok`, hatalar.length === 0, hatalar.join(' | '));
             await ctx.close();
@@ -817,6 +835,7 @@ function ok(ad, v, detay) { if (v) pass++; else { fail++; console.log('FAIL ' + 
         await page.waitForTimeout(1100);
         ok(`[${w}] v420 yükleme kartı: etkinlik yoksa kendiliğinden kapanır`, await page.evaluate(s => !document.querySelector(s).open, YK0));
         await page.click(YS0); await page.waitForTimeout(150);
+        await page.$eval('summary.sip-dosya-ozet', e => e.scrollIntoView({ block: 'center' }));   // v634: mobilde alt çubuğun altında kalmasın
         await page.click('summary.sip-dosya-ozet'); await page.waitForTimeout(100);
         await (await page.$('form[data-sip-upload] input[type=file]')).setInputFiles([{ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2048, 1) }]);
         await page.waitForTimeout(1500);

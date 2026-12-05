@@ -12,6 +12,8 @@ require_once __DIR__ . '/config/siparis_beyan.php';
 require_once __DIR__ . '/config/siparis_mail.php';
 require_once __DIR__ . '/config/siparis_yazdir.php';   // v395: listede Alıcı ülke = siparis_yazdir_ulke()
 require_once __DIR__ . '/config/siparis_cari.php';   // v397: Cari Döküm düğme kapısı siparis_cari_yetkili()
+require_once __DIR__ . '/config/siparis_push.php';   // v634: Chrome bildirimleri düğmesi kapısı siparis_push_kapi()
+require_once __DIR__ . '/config/siparis_mail_oto.php';   // v634: otomatik mail taraması durum satırı
 require_once __DIR__ . '/_siparis_ortak.php';
 $auth_user = require_login();
 require_siparis('read');
@@ -211,6 +213,7 @@ if ($icMail && siparis_mail_yetkisi()) {
         usort($mSon, static fn(array $a, array $b): int => $b['bitis'] <=> $a['bitis']);
         $mD['son'] = $mSon;
         // v529: sayfa her açılışta arka planda otomatik sorgu — yalnız ayarlı + son SIPARIS_MAIL_OTO_DK dakikada sorgulanmamış türler
+        $mD['oto_durum'] = siparis_mail_oto_durum($pdo);   // v634 arka plan taraması durum satırı
         $mD['oto'] = $mD['yarim'] === null ? siparis_mail_oto_turler($pdo, array_keys(array_filter($mD['ayarli'])), time()) : [];
     }
     $mailBlok = sipui_mail_blok_html($mD);
@@ -301,7 +304,7 @@ $yazdirEk = function (?string $bolumAdi): string {
         </div>
       </div>
       <?php endif; ?>
-      <?= $zilVar ? sipui_zil_html($zilListe, (int)$auth_user['id']) : '' ?>
+      <?= $zilVar ? sipui_zil_html($zilListe, (int)$auth_user['id'], siparis_push_kapi()) : '' ?>
     </div>
   </div>
   <?= sipui_yukleme_sonuc_html($yuklemeSonuc) ?>
