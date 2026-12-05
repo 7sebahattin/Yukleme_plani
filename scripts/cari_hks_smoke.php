@@ -57,19 +57,24 @@ $db->prepare('INSERT INTO hks_gonderilenler (id, zaman, firma_id, firma_ad, plak
     ->execute(['g_xss', date('Y') . '-11-21 10:00:00', 'fX', '<img src=x onerror=alert(1)>', '"><b>', '', 'Yurt içi → 1234567890', '<script>x</script>', 1, 10, 0, 0, 0, '<i>h</i>', 'SATIS', json_encode(['yeniKunyeler' => ['999'], 'sonuclar' => [['yeniKunyeNo' => '999', 'hataKodu' => 0, 'miktar' => 10, 'rusum' => 0]]])]);
 $html = cari_hks_panel_html($db, $kart1);
 ok('XSS: firma/ürün/plaka/hata metni kaçışlı', !str_contains($html, '<img src=x') && !str_contains($html, '<script>x') && !str_contains($html, '"><b>') && str_contains($html, '&lt;img src=x'));
-ok('panel: firma çipleri (2+ firma) + başlık satırı + details/summary', str_contains($html, 'data-hks-firma-sec=""') && str_contains($html, 'class="cari-hks-bas"') && substr_count($html, '<details class="cari-hks-satir') === 5);
+ok('panel: firma seçimi + başlık satırı + details/summary', str_contains($html, '<select data-hks-firma-sec>') && str_contains($html, 'class="cari-hks-bas"') && substr_count($html, '<details class="cari-hks-satir') === 5);
 $db->exec("DELETE FROM hks_gonderilenler WHERE id = 'g_xss'");
 // Süzgeç + canlı toplam: satırda ham değerler, süzgeç çubuğu, rüsum kartı işaretli
 $hp = cari_hks_panel_html($db, $kart1);
 $yil = date('Y');
-ok('satır verisi: tarih (YYYY-AA-GG) · ürün · plaka anahtarı · kg · künye · rüsum', str_contains($hp, 'data-id="g_a1" data-tarih="' . $yil . '-11-20" data-urun="DOMATES" data-plaka="07ABC101" data-kg="20500" data-kunye="2" data-rusum="1896.25"'));
-ok('hatalı/kısmi satırda toplam yalnız başarılı künyelerden (B: 9000 kg · 2 künye)', str_contains($hp, 'data-id="g_b1" data-tarih="' . $yil . '-11-18" data-urun="BİBER" data-plaka="07DEF202" data-kg="9000" data-kunye="2"'));
-ok('süzgeç çubuğu: başlangıç + bitiş tarihi (veri aralığıyla sınırlı) + ürün + plaka + Temizle', str_contains($hp, 'class="cari-hks-suzgec"') && str_contains($hp, '<input type="date" data-hks-bas min="' . $yil . '-09-12" max="' . $yil . '-11-20">')
-    && str_contains($hp, '<input type="date" data-hks-bit') && str_contains($hp, '<select data-hks-urun>') && str_contains($hp, 'data-hks-plaka data-buyuk-harf="ascii"') && str_contains($hp, 'data-hks-temizle hidden'));
-ok('ürün listesi: Tüm ürünler + 4 ürün (adetli, alfabetik)', substr_count(substr($hp, (int)strpos($hp, '<select data-hks-urun>'), (int)strpos($hp, '</select>') - (int)strpos($hp, '<select data-hks-urun>')), '<option') === 5
+ok('satır verisi: tarih (YYYY-AA-GG) · ürün · plaka anahtarı · kg · künye · rüsum', str_contains($hp, 'data-id="g_a1" data-tarih="' . $yil . '-11-20" data-urun="DOMATES" data-plaka="07ABC101" data-parti="P202677" data-kg="20500" data-kunye="2" data-rusum="1896.25"'));
+ok('satıra taşındı: parti no · birim fiyat · rüsum özet satırında, açılan detayda YOK', (bool)preg_match('~data-id="g_a1".*?<summary.*?cari-hks-h--parti" title="Parti no">P-2026-77</span>.*?cari-hks-h--fiyat" title="Birim fiyat">18,50 <small>₺/kg</small></span>.*?cari-hks-h--rusum" title="Rüsum">1.896,25 <small>₺</small></span>.*?</summary>(.*?)</details>~s', $hp, $dm)
+    && !str_contains($dm[1], 'Parti no') && !str_contains($dm[1], 'Birim fiyat') && !str_contains($dm[1], '<dt>Rüsum') && str_contains($dm[1], 'HKS firması'));
+ok('başlık satırı 10 sütun (… Plaka · Parti no · Fiyat · Kg · Rüsum · Künye)', str_contains($hp, '<span>Plaka</span><span>Parti no</span><span title="Birim fiyat (₺/kg)">Fiyat</span><span>Kg</span><span title="Rüsum (₺)">Rüsum</span><span>Künye</span></div>'));
+ok('hatalı/kısmi satırda toplam yalnız başarılı künyelerden (B: 9000 kg · 2 künye)', str_contains($hp, 'data-id="g_b1" data-tarih="' . $yil . '-11-18" data-urun="BİBER" data-plaka="07DEF202" data-parti="" data-kg="9000" data-kunye="2"'));
+ok('süzgeç çubuğu: başlangıç + bitiş tarihi (veri aralığıyla sınırlı) + firma + ürün + plaka + parti no + Temizle', str_contains($hp, 'class="cari-hks-suzgec"') && str_contains($hp, '<input type="date" data-hks-bas min="' . $yil . '-09-12" max="' . $yil . '-11-20">')
+    && str_contains($hp, '<input type="date" data-hks-bit') && str_contains($hp, '<select data-hks-urun>') && str_contains($hp, 'data-hks-plaka data-buyuk-harf="ascii"') && str_contains($hp, 'data-hks-parti data-buyuk-harf="ascii"')
+    && str_contains($hp, '<select data-hks-firma-sec><option value="">Tüm firmalar</option><option value="ÖRNEK HKS FİRMA A">ÖRNEK HKS FİRMA A (3)</option>') && str_contains($hp, 'data-hks-temizle hidden'));
+$u0 = (int)strpos($hp, '<select data-hks-urun>');
+ok('ürün listesi: Tüm ürünler + 4 ürün (adetli, alfabetik)', substr_count(substr($hp, $u0, (int)strpos($hp, '</select>', $u0) - $u0), '<option') === 5
     && str_contains($hp, '<option value="BİBER">BİBER (1)</option>') && strpos($hp, 'value="BİBER"') < strpos($hp, 'value="DOMATES"'));
 ok('rüsum kartı da canlı (data-hks-rusum) + süzgeç bilgisi yeri', str_contains($hp, '<strong data-hks-rusum>1.896,25</strong>') && str_contains($hp, 'data-hks-suz-bilgi hidden'));
-ok('plaka anahtarı: boşluk/tire yok, Türkçe harf ASCII', cari_hks_plaka_anahtar('07 abc-12') === '07ABC12' && cari_hks_plaka_anahtar('34 İŞÇ 9') === '34ISC9' && cari_hks_plaka_anahtar('') === '');
+ok('arama anahtarı (plaka/parti): boşluk/tire yok, Türkçe harf ASCII', cari_hks_ara_anahtar('07 abc-12') === '07ABC12' && cari_hks_ara_anahtar('34 İŞÇ 9') === '34ISC9' && cari_hks_ara_anahtar('P-2026-77') === 'P202677' && cari_hks_ara_anahtar('') === '');
 // Yalnız kopyadan eşleşen kayıt (karşı taraf metninde numara YOK — kayıtsız kişi adıyla): kimlik listesi METİN olmalı (int anahtar tuzağı)
 $db->prepare('INSERT INTO hks_gonderilenler (id, zaman, firma_id, firma_ad, plaka, belge_no, ulke_ad, urun_ad, adet, toplam_kg, fiyat, rusum, hata_sayisi, genel_hata, bildirim_turu, veri) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
     ->execute(['g_kopya', date('Y') . '-11-22 10:00:00', 'fA', 'ÖRNEK HKS FİRMA A', '07 AB 1', '', 'Satın Alım ← ÖRNEK KİŞİ (ANTALYA/KEPEZ)', 'DOMATES', 1, 700, 0, 0, 0, '', 'SATIN_ALIM',
@@ -120,7 +125,7 @@ $seed = (string)file_get_contents($ROOT . '/config/helpers.php') . (string)file_
 ok('Roller: tohum/legacy listelerinde anahtar YOK', !str_contains($seed, 'ui.cari.hks_bildirim') && !str_contains($seed, 'cari.hks_bildirim'));
 ok('Roller kataloğu etiketi (permission_catalog) var', isset(role_matrix_catalog_additions()['ui.cari.hks_bildirim']));
 $js = (string)file_get_contents($ROOT . '/assets/cari.js');
-ok('cari.js: tembel yükleme + sekme=hks + firma çipi', str_contains($js, 'function hksYukle()') && str_contains($js, "u.searchParams.set(SOZLESME.p.sekme, 'hks')") && str_contains($js, 'data-hks-firma-sec'));
+ok('cari.js: tembel yükleme + sekme=hks + firma süzgeci', str_contains($js, 'function hksYukle()') && str_contains($js, "u.searchParams.set(SOZLESME.p.sekme, 'hks')") && str_contains($js, 'data-hks-firma-sec'));
 ok('cari.css: HKS bölümü + kapsayıcı sorgusu', str_contains((string)file_get_contents($ROOT . '/assets/cari.css'), '@container (min-width: 680px)'));
 
 siparis_test_bitir();
