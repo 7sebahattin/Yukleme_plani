@@ -697,7 +697,7 @@ html[data-theme="dark"] .sip-wp-durum--uyari { border-left-color: #fbbf24; }
 .sip-card > .sip-card-etiket { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-right: 44px; margin-bottom: -2px; min-width: 0; }
 .sip-card-etiket > .sip-pkl-ad, .sip-card-etiket > .sip-parti-rozetler { margin-bottom: 0; }
 .sip-card-etiket > .sip-pkl-ad { min-width: 0; align-items: flex-start; }   /* ad kısaltılmaz: <wbr> noktalarından kırılır */
-.sip-card .sip-pkl-ad { position: relative; z-index: 2; }   /* v626: .sip-card-link::after tüm kartı kaplar — PKL bağlantısı üstte kalmalı ki dokunuş dosyayı açsın */
+.sip-card .sip-pkl-ad { position: relative; z-index: 2; }   /* v627: .sip-card-link::after tüm kartı kaplar — PKL bağlantısı üstte kalmalı ki dokunuş dosyayı açsın */
 html[data-theme="dark"] .sip-pkl-ad { color: #bff0cf; background: #133524; border-color: #2c6b45; }
 html[data-theme="dark"] .sip-pkl-ad:hover, html[data-theme="dark"] .sip-pkl-ad:focus-visible { background: #1a4630; }
 .sip-iptal .sip-pkl-ad { opacity: .6; }

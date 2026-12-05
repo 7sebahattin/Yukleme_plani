@@ -174,7 +174,7 @@
         if (btn) {
             btn.disabled = sec.length === 0;
             btn.title = sec.length ? sec.length + ' belge seçili' : 'Önce listeden belge seçin';
-            // v626: seçimde eski sürüm belge varsa "Eski sürümler dahil" işaretsiz olsa da eski=1 gider (siparis_zip yoksa yalnız gecerli=1'i alır)
+            // v627: seçimde eski sürüm belge varsa "Eski sürümler dahil" işaretsiz olsa da eski=1 gider (siparis_zip yoksa yalnız gecerli=1'i alır)
             var eskiSecili = sec.some(function (c) { return c.getAttribute('data-eski') === '1'; });
             btn.setAttribute('data-href', 'siparis_zip.php?id=' + btn.getAttribute('data-id') + sec.map(function (c) { return '&belge[]=' + encodeURIComponent(c.value); }).join('') + (eskiDahil || eskiSecili ? '&eski=1' : ''));
         }

@@ -385,7 +385,7 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
         <div class="card-head">
           <h2 id="sipBelgeBas">Belgeler</h2>
           <div class="sip-zip-eylem">
-            <?php if ($icZip): /* v626: Seçilenleri ZIP + seçim kutuları da siparis.zip kapısında (siparis_zip.php icerik_kapi) */ ?>
+            <?php if ($icZip): /* v627: Seçilenleri ZIP + seçim kutuları da siparis.zip kapısında (siparis_zip.php icerik_kapi) */ ?>
             <label class="sip-onay-satir"><input type="checkbox" data-sip-eski> Eski sürümler dahil</label>
             <a class="btn btn-sm" href="siparis_zip.php?id=<?= $id ?>" data-sip-zip-hepsi<?= $belgeler ? '' : ' aria-disabled="true"' ?>>🗜 Tümünü ZIP</a>
             <button type="button" class="btn btn-sm" data-sip-zip-secili data-id="<?= $id ?>" disabled title="Önce listeden belge seçin">🗜 Seçilenleri ZIP</button>
@@ -407,7 +407,7 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
                 <?php if ($icZip): ?><label class="sip-belge-sec"><input type="checkbox" data-sip-zip value="<?= (int)$b['id'] ?>" data-eski="<?= $eski ? '1' : '0' ?>" aria-label="<?= h((string)$b['orijinal_ad']) ?> seç"></label><?php else: ?><span class="sip-belge-sec" aria-hidden="true"></span><?php endif; ?>
                 <span class="sip-belge-ikon" aria-hidden="true"><?= $ext === 'pdf' ? '📕' : ($ext === 'xlsx' ? '📊' : '🖼') ?></span>
                 <div class="sip-belge-bilgi">
-                  <?php if ($icIndir): ?><a class="sip-kes sip-belge-ad" href="siparis_belge.php?id=<?= (int)$b['id'] ?>" title="<?= h((string)$b['orijinal_ad']) ?>"><?= h((string)$b['orijinal_ad']) ?></a><?php else: /* v626: siparis_belge.php icerik_kapi('siparis.belge_indir') ister */ ?><span class="sip-kes sip-belge-ad" title="<?= h((string)$b['orijinal_ad']) ?>"><?= h((string)$b['orijinal_ad']) ?></span><?php endif; ?>
+                  <?php if ($icIndir): ?><a class="sip-kes sip-belge-ad" href="siparis_belge.php?id=<?= (int)$b['id'] ?>" title="<?= h((string)$b['orijinal_ad']) ?>"><?= h((string)$b['orijinal_ad']) ?></a><?php else: /* v627: siparis_belge.php icerik_kapi('siparis.belge_indir') ister */ ?><span class="sip-kes sip-belge-ad" title="<?= h((string)$b['orijinal_ad']) ?>"><?= h((string)$b['orijinal_ad']) ?></span><?php endif; ?>
                   <span class="sip-belge-meta">
                     <?= sipui_tur_rozeti((string)$b['tur']) ?>
                     <?php if ($eski): ?><span class="sip-eski-rozet">eski sürüm</span><?php endif; ?>
@@ -824,7 +824,7 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
               <?php foreach ($evrakTaslak['kime'] as $em): ?>
                 <div class="sip-mail-satir"><span class="sip-mail-rol">Kime</span> <code><?= h($em) ?></code> <button type="button" class="btn btn-sm" data-sip-kopyala="<?= h($em) ?>">Kopyala</button></div>
               <?php endforeach; ?>
-              <?php if ($evrakAyarBos): ?><p class="sip-soluk sip-mail-ipucu">Customs adresi tanımlı değil — <?php if (can_siparis('delete') && role_ogl_can((string)$sev['durum'], 'delete') && icerik_can('siparis.ayarlar')): /* v626: siparis_ayarlar.php icerik_kapi */ ?><a href="siparis_ayarlar.php#evrak-mail">Sipariş ayarları › Evrak takımı mail alıcıları</a><?php else: ?>Sipariş ayarları › Evrak takımı mail alıcıları<?php endif; ?></p><?php endif; ?>
+              <?php if ($evrakAyarBos): ?><p class="sip-soluk sip-mail-ipucu">Customs adresi tanımlı değil — <?php if (can_siparis('delete') && role_ogl_can((string)$sev['durum'], 'delete') && icerik_can('siparis.ayarlar')): /* v627: siparis_ayarlar.php icerik_kapi */ ?><a href="siparis_ayarlar.php#evrak-mail">Sipariş ayarları › Evrak takımı mail alıcıları</a><?php else: ?>Sipariş ayarları › Evrak takımı mail alıcıları<?php endif; ?></p><?php endif; ?>
               <div class="sip-mail-konu"><span class="sip-soluk">Konu:</span> <?= h($evrakTaslak['konu']) ?></div>
               <label class="sip-mail-metin">Mail metni <span class="sip-soluk">(düzenleyebilirsiniz)</span>
                 <textarea rows="6" maxlength="<?= (int)SIPARIS_MAIL_GOVDE_MAX ?>" data-sip-govde data-buyuk-harf="hayir" data-sip-govde-ilk="<?= h($evrakTaslak['govde']) ?>" spellcheck="false"><?= h($evrakTaslak['govde']) ?></textarea>

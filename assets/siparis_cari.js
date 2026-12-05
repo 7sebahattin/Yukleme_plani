@@ -1,4 +1,4 @@
-/* assets/siparis_cari.js — Sipariş Cari Dökümü rapor önizlemesi (v626)
+/* assets/siparis_cari.js — Sipariş Cari Dökümü rapor önizlemesi (v627)
  * Erişilebilir sekmeler (WAI-ARIA APG tabs: tablist/tab/tabpanel, roving tabindex, ok/Home/End, otomatik etkinleştirme),
  * adres çubuğu hash'i ile sekme (#ozet, #odemeler …; history.replaceState → Geri düğmesi her sekmede birikmez),
  * yazdırma: "Bu sekmeyi yazdır" yalnız açık paneli, "Tümünü yazdır" tüm panelleri ayrı sayfalarda basar.

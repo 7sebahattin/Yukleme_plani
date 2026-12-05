@@ -1,5 +1,5 @@
 <?php
-// siparis_vade.php — KALDIRILDI (v626, sahip kararı: OGL Siparişler'deki "Haftalık ödeme" alanı kaldırıldı).
+// siparis_vade.php — KALDIRILDI (v627, sahip kararı: OGL Siparişler'deki "Haftalık ödeme" alanı kaldırıldı).
 // Deploy repodan silinen dosyayı sunucudan SİLMEZ → 410 tombstone. DB/oturum/kabuk erişimi YOK.
 // Kalıcı yol: siparisler.php
 declare(strict_types=1);

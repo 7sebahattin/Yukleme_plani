@@ -1,7 +1,7 @@
 <?php
 // =========================================================
-// siparis_cari.php — "Sipariş Cari Dökümü" RAPOR ÖNİZLEME (GET; siparis.read + siparis_cari_yetkili(); v397 → v626 sekmeli)
-// v626: yazdır-ekranı tek uzun sayfa yerine uygulama kabuğunda SEKMELİ rapor: Özet · Yüklenmemiş · Yüklenen · Fiyat farkı ·
+// siparis_cari.php — "Sipariş Cari Dökümü" RAPOR ÖNİZLEME (GET; siparis.read + siparis_cari_yetkili(); v397 → v627 sekmeli)
+// v627: yazdır-ekranı tek uzun sayfa yerine uygulama kabuğunda SEKMELİ rapor: Özet · Yüklenmemiş · Yüklenen · Fiyat farkı ·
 //       Fiyatlandırılmış · Ödemeler · Kesintiler. Tüm paneller sunucuda TEK seferde çizilir (sekme geçişi istek atmaz; JS yoksa
 //       paneller alt alta görünür). Yazdırma: "Bu sekmeyi yazdır" / "Tümünü yazdır" (A4 yatay; assets/siparis_cari.css/js).
 // Ad TEK alt çizgili: sw.js bypass regex'i /siparis(ler|_[a-z]+)?\.php/ kapsar (ticari veri SW önbelleğine yazılmaz).
@@ -41,7 +41,7 @@ $partiHarita = siparis_cari_parti_haritasi($pdo, $sevIdler);
 $iskVarsayilan = (float)(siparis_inv_ayar_oku($pdo)['iskonto_varsayilan'] ?? 0.0);   // v569: invoice'u olmayan sevkiyatta OGL iskontosu
 $v = siparis_cari_veri($okunan, ['bugun' => $bugun, 'tahsilat' => siparis_odeme_toplam($odemeler), 'fatura' => $faturaFiyat, 'parti' => $partiHarita, 'debit' => siparis_debit_harita($pdo),
     'iskonto_varsayilan' => $iskVarsayilan]);
-// v626: Bakiye = DEVİR (bas öncesi net satış − bas öncesi tahsilat) + dönem (net satış − tahsilat). Tahsilat kaydında alıcı/depo yoktur →
+// v627: Bakiye = DEVİR (bas öncesi net satış − bas öncesi tahsilat) + dönem (net satış − tahsilat). Tahsilat kaydında alıcı/depo yoktur →
 // alıcı süzgeci varken tahsilat/bakiye HESAPLANMAZ (tek alıcının satışından tüm OGL ödemesi düşülemez). Liste kesildiyse bakiye gösterilmez.
 $aliciSuzgec = $f['alici'] !== '';
 $devir = $aliciSuzgec ? null : siparis_cari_devir($pdo, $f, ['bugun' => $bugun, 'iskonto_varsayilan' => $iskVarsayilan]);

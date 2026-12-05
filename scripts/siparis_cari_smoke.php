@@ -178,7 +178,7 @@ $r = uc('siparis_cari.php');
 $g = $r['govde'];
 if (($out = getenv('SIPARIS_CARI_OUT')) !== false && $out !== '') file_put_contents($out, $g);   // tarayıcı/görsel kontrol için isteğe bağlı döküm
 ok('muhasebe benzeri rol açar: 200, hata yok', $r['hata'] === null && $r['kod'] === 200, (string)$r['hata']);
-// v626: rapor önizleme — uygulama kabuğunda SEKMELİ sayfa (Özet · Yüklenmemiş · Yüklenen · Fiyat farkı · Fiyatlandırılmış · Ödemeler · OGL kesintileri)
+// v627: rapor önizleme — uygulama kabuğunda SEKMELİ sayfa (Özet · Yüklenmemiş · Yüklenen · Fiyat farkı · Fiyatlandırılmış · Ödemeler · OGL kesintileri)
 foreach (['<title>Sipariş Cari Dökümü', 'Yüklenmemiş siparişler', 'Yüklenen sevkiyatlar', 'Fiyatlandırılmış sevkiyatlar', '15.812,00 EUR', '420,00 USD',
     '4,11 EUR / koli', '1,17 EUR / kg', '15.069,60 EUR', '4,20 USD / koli', '1,20 USD / kg', 'Fiyat bekleniyor', 'Yüklenmedi',
     'Kapanış bakiyesi = Devir + Dönem satışı (net) − Tahsilat (dönem)', 'Gelen fiyat tutarı (net)', 'Kesilen fatura tutarı', 'üretilmiş invoice yok', '3,5 kg varsayıldı', 'tutara dahil değil',
@@ -191,10 +191,10 @@ foreach ($scSekme as $i => $id) {
     $scOk = $scOk && str_contains($g, 'id="sc-t-' . $id . '" aria-controls="sc-p-' . $id . '" data-sc-hash="' . $id . '" aria-selected="' . ($i === 0 ? 'true' : 'false') . '" tabindex="' . ($i === 0 ? '0' : '-1') . '"')
         && str_contains($g, '<section class="sc-panel" id="sc-p-' . $id . '" role="tabpanel" aria-labelledby="sc-t-' . $id . '" tabindex="0">');
 }
-ok('v626 sayfa: 7 sekme + 7 panel (ARIA: ilk sekme seçili/tabindex 0, diğerleri -1; panel aria-labelledby)', $scOk && substr_count($g, 'role="tab"') === 7 && substr_count($g, 'role="tabpanel"') === 7);
-ok('v626 sayfa: sunucu hiçbir paneli gizlemez (JS yoksa alt alta okunur)', !preg_match('/<section class="sc-panel"[^>]*hidden/', $g));
-ok('v626 sayfa: Cari özet tek tablo; tfoot yok; onclick yok; print_pdks.css YOK (uygulama kabuğu)', substr_count($g, 'Cari özet (para birimi başına)') === 1 && !str_contains($g, '<tfoot') && !str_contains(substr($g, (int)strpos($g, 'data-sc-rapor')), 'onclick=') && !str_contains($g, 'print_pdks.css'));   // kabuğun tema düğmesi hariç
-ok('v626 sayfa: devir sütunu + kapanış bakiyesi + yüklenen/yüklenmemiş ayrımı', str_contains($g, '<th class="num">Devir (') && str_contains($g, 'Kapanış bakiyesi') && str_contains($g, 'Yüklenmemiş fiyatlı (net)'));
+ok('v627 sayfa: 7 sekme + 7 panel (ARIA: ilk sekme seçili/tabindex 0, diğerleri -1; panel aria-labelledby)', $scOk && substr_count($g, 'role="tab"') === 7 && substr_count($g, 'role="tabpanel"') === 7);
+ok('v627 sayfa: sunucu hiçbir paneli gizlemez (JS yoksa alt alta okunur)', !preg_match('/<section class="sc-panel"[^>]*hidden/', $g));
+ok('v627 sayfa: Cari özet tek tablo; tfoot yok; onclick yok; print_pdks.css YOK (uygulama kabuğu)', substr_count($g, 'Cari özet (para birimi başına)') === 1 && !str_contains($g, '<tfoot') && !str_contains(substr($g, (int)strpos($g, 'data-sc-rapor')), 'onclick=') && !str_contains($g, 'print_pdks.css'));   // kabuğun tema düğmesi hariç
+ok('v627 sayfa: devir sütunu + kapanış bakiyesi + yüklenen/yüklenmemiş ayrımı', str_contains($g, '<th class="num">Devir (') && str_contains($g, 'Kapanış bakiyesi') && str_contains($g, 'Yüklenmemiş fiyatlı (net)'));
 ok('sayfa: iptal / silinmiş / başka depo sevkiyatı yok', !str_contains($g, 'TC800005.10') && !str_contains($g, 'TC800006.10') && !str_contains($g, 'TC800007.10'));
 ok('sayfa: kullanıcı verisi kaçırılır (XSS)', !str_contains($g, '<script>alert(1)') && str_contains($g, '&lt;script&gt;alert(1)&lt;/script&gt;') && str_contains($g, '&lt;img src=x onerror=alert(2)&gt;'));
 $au = $db->query("SELECT new_values FROM audit_log WHERE action = 'siparis_cari_goruntule' ORDER BY id DESC LIMIT 1")->fetchColumn();
@@ -300,7 +300,7 @@ $a8 = $bul($v8['yuklenen'], 'TC800001.10');
 ok('v492 s1: karsilastirma debit_kurus 50.000, kalan_fark = fark(100.800) + debit; fark_kurus DEĞİŞMEDİ', $a8['karsilastirma']['fark_kurus'] === 100800 && $a8['karsilastirma']['debit_kurus'] === 50000 && $a8['karsilastirma']['kalan_fark_kurus'] === 150800, json_encode($a8['karsilastirma']));
 ok('v492 s1: sevkiyat.debit = {kurus 50.000, diger_kurus 1.000, liste}', $a8['debit']['kurus'] === 50000 && $a8['debit']['diger_kurus'] === 1000 && $a8['debit']['liste'] === $dbtL);
 ok('v492 s3 (invoice yok): debit gösterilir ama karsilastirma null (kalan fark üretilmez)', $bul($v8['yuklenen'], 'TC800003.10')['debit']['diger_kurus'] === 500 && $bul($v8['yuklenen'], 'TC800003.10')['karsilastirma'] === null);
-ok('v492 kesilen/debit toplamları: kesilen.debit_kurus 50.000, kalan 150.800; debit {sevkiyat 1 (v626: yalnız fiyat farkı debiti olan), kurus 50.000, diger 1.500 / 2 sevkiyat}', $v8['kesilen']['debit_kurus'] === 50000 && $v8['kesilen']['kalan_fark_kurus'] === 150800 && $v8['debit'] === ['sevkiyat' => 1, 'kurus' => 50000, 'diger_kurus' => 1500, 'diger_sevkiyat' => 2], json_encode([$v8['kesilen'], $v8['debit']]));
+ok('v492 kesilen/debit toplamları: kesilen.debit_kurus 50.000, kalan 150.800; debit {sevkiyat 1 (v627: yalnız fiyat farkı debiti olan), kurus 50.000, diger 1.500 / 2 sevkiyat}', $v8['kesilen']['debit_kurus'] === 50000 && $v8['kesilen']['kalan_fark_kurus'] === 150800 && $v8['debit'] === ['sevkiyat' => 1, 'kurus' => 50000, 'diger_kurus' => 1500, 'diger_sevkiyat' => 2], json_encode([$v8['kesilen'], $v8['debit']]));
 ok('v492: debit bakiyeyi / özeti DEĞİŞTİRMEZ (debit ödemeden zaten düşülmüştür)', $v8['cari'] === $v7['cari'] && $v8['ozet'] === $v7['ozet']);
 ok('v492: debit bağlamı yoksa sevkiyat.debit null, toplamlar 0, kalan = fark', $a7['debit'] === null && $v7['debit'] === ['sevkiyat' => 0, 'kurus' => 0, 'diger_kurus' => 0, 'diger_sevkiyat' => 0] && $a7['karsilastirma']['kalan_fark_kurus'] === $a7['karsilastirma']['fark_kurus'] && $a7['karsilastirma']['debit_kurus'] === 0);
 $v9 = siparis_cari_veri(siparis_cari_oku($db, siparis_cari_filtre([], $bugun)), ['bugun' => $bugun, 'tahsilat' => [], 'fatura' => [$ID['s1'] => ['fiyat' => 11000, 'no' => 'IHR2026000000001', 'tarih' => '2026-10-20', 'iskonto' => 0.0]], 'debit' => [$ID['s1'] => ['kurus' => -5, 'diger_kurus' => -1, 'liste' => []]]]);

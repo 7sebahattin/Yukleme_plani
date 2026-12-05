@@ -136,7 +136,7 @@ try {
     $c->execute($dprm);
     $__say = $c->fetch(PDO::FETCH_ASSOC) ?: [];
     $kapaliSay = $F['okKapali'] ? (int)($__say['kapali'] ?? 0) : 0; $evrakSay = $F['okEvrak'] ? (int)($__say['evrak'] ?? 0) : 0;
-    // v626: "Çatışmalı" çipi tüm bölümleri listeler (catisma=1, durum yok) — sayı da görünen TÜM bölümlerden (yalnız Açık değil)
+    // v627: "Çatışmalı" çipi tüm bölümleri listeler (catisma=1, durum yok) — sayı da görünen TÜM bölümlerden (yalnız Açık değil)
     $kpi['catisma'] = ($F['okAcik'] ? (int)($__say['cat_acik'] ?? 0) : 0) + ($F['okEvrak'] ? (int)($__say['cat_evrak'] ?? 0) : 0) + ($F['okKapali'] ? (int)($__say['cat_kapali'] ?? 0) : 0);
 } catch (PDOException $e) {
     error_log('[siparisler] kapali/evrak say: ' . $e->getMessage());
@@ -199,7 +199,7 @@ if ($icMail && siparis_mail_yetkisi()) {
             siparis_mail_tur_yetkisi($t) && ($t !== 'odeme' || siparis_odeme_hazir($pdo))));
         $mD['ayarli'] = [];
         foreach ($mTurler as $mt) $mD['ayarli'][$mt] = siparis_mail_ayarli_mi($mAyar, $mt);
-        $mD['ayar_link'] = siparis_mail_ayar_yetkisi() && icerik_can('siparis.ayarlar');   // v626: siparis_ayarlar.php icerik_kapi('siparis.ayarlar') ister
+        $mD['ayar_link'] = siparis_mail_ayar_yetkisi() && icerik_can('siparis.ayarlar');   // v627: siparis_ayarlar.php icerik_kapi('siparis.ayarlar') ister
         $mY = siparis_mail_yarim($pdo, $mUid);
         $mD['yarim'] = $mY !== null && $mY['depo'] === $mDepo && in_array($mY['tur'], $mTurler, true) ? $mY : null;
         $mGor = mail_gorunur_hesap_idleri($mUid, $pdo);
@@ -217,7 +217,7 @@ if ($icMail && siparis_mail_yetkisi()) {
 }
 // v529 — 🔔 bildirim zili (mail sorgusuyla gelenler; okundu bilgisi cihazda). Görünürlük: sevkiyat olayları aktif depo, ödeme/debit yalnız cari yetkili.
 $zilVar = siparis_mail_hazir($pdo);
-$zilListe = $zilVar ? siparis_bildirim_liste($pdo, (string)(active_depot() ?? ''), siparis_cari_yetkili() && icerik_can('siparis.odeme')) : [];   // v626: ödeme/debit = Ödemeler düğmesiyle aynı kapı
+$zilListe = $zilVar ? siparis_bildirim_liste($pdo, (string)(active_depot() ?? ''), siparis_cari_yetkili() && icerik_can('siparis.odeme')) : [];   // v627: ödeme/debit = Ödemeler düğmesiyle aynı kapı
 // v382 — yükleme kartı native <details>: varsayılan KAPALI; yalnız yarım kalan mail taraması varsa sunucu açık yazar ("Devam et" şeridi gizlenmesin).
 $yukleAcik = !empty($mD['yarim']);
 
@@ -292,7 +292,7 @@ $yazdirEk = function (?string $bolumAdi): string {
         <a class="btn btn-lg" href="siparis_cari.php">📒 Cari Döküm</a>
       <?php endif; ?>
       <?php $ayarLink = ((can_siparis('write') && (role_ogl_any('create') || role_ogl_any('edit'))) || $sil) && icerik_can('siparis.ayarlar');
-      if ($icElle || $ayarLink): /* v626: öğesiz ⋮ menüsü çizilmez (izleyici) */ ?>
+      if ($icElle || $ayarLink): /* v627: öğesiz ⋮ menüsü çizilmez (izleyici) */ ?>
       <div class="pc-kebab-wrap">
         <button class="btn pc-kebab" type="button" title="Diğer işlemler" aria-label="Diğer işlemler">⋮</button>
         <div class="pc-dropdown" hidden>

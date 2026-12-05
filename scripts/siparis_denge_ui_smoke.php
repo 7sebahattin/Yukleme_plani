@@ -135,7 +135,7 @@ kalem($db, $S5, ['kalibre' => '14', 'koli_icerik' => '3,5 KG', 'etkin_koli' => 3
 $S6 = sev($db, ['order_ref' => 'TC810006.10', 'yukleme_tarihi' => $dun, 'alici_kodu' => '1038512', 'alici_adi' => 'LIDL GB']);
 kalem($db, $S6, ['kalibre' => '12', 'koli_icerik' => '3,5 KG', 'etkin_koli' => 1000, 'pc_koli' => 1000, 'fiyat' => 1.50, 'para_birimi' => 'EUR', 'fiyat_birim' => 'KG']);       // fatura = PC → denge
 
-// v626: Cari Döküm sekmeli rapor — panel kesiti (Özet · Yüklenmemiş · Yüklenen · Fiyat farkı · Fiyatlandırılmış · Ödemeler · OGL kesintileri)
+// v627: Cari Döküm sekmeli rapor — panel kesiti (Özet · Yüklenmemiş · Yüklenen · Fiyat farkı · Fiyatlandırılmış · Ödemeler · OGL kesintileri)
 $panel = static fn(string $g, string $id): string => kesit($g, 'id="sc-p-' . $id . '"', '</section>');
 $KART_RE = '~class="sc-kart(?: [^"]*)?"~';
 
@@ -165,26 +165,26 @@ $r = uc('siparis_cari.php'); $g = $r['govde'];
 if ($cikti !== '') file_put_contents($cikti . '/cari.html', $g);
 ok('Cari: 200, hata/uyarı yok, HTML dengeli', temiz($r) && $r['kod'] === 200 && html_dengeli($g) === null, (string)$r['hata'] . ' ' . (string)html_dengeli($g));
 $FF = $panel($g, 'fiyat-farki'); $Y = $panel($g, 'yuklenen'); $A = $panel($g, 'yuklenmemis'); $C = $panel($g, 'fiyatli'); $OZ = $panel($g, 'ozet');
-ok('v626 Fiyat farkı: başlıklar Gelen / kg · Kesilen / kg · Fark / kg · Gelen tutar · Kesilen tutar · Fark (gelen − kesilen) · OGL debit note · Kalan fark', str_contains($FF, '<th class="num">Gelen / kg</th><th class="num">Kesilen / kg</th><th class="num">Fark / kg</th>')
+ok('v627 Fiyat farkı: başlıklar Gelen / kg · Kesilen / kg · Fark / kg · Gelen tutar · Kesilen tutar · Fark (gelen − kesilen) · OGL debit note · Kalan fark', str_contains($FF, '<th class="num">Gelen / kg</th><th class="num">Kesilen / kg</th><th class="num">Fark / kg</th>')
     && str_contains($FF, '<th class="num">Fark (gelen − kesilen)</th><th class="num">OGL debit note</th><th class="num">Kalan fark</th>') && !str_contains($FF, 'fatura − PC'));
-ok('v626 Fiyat farkı S1: 18.200 kg · gelen 1,45 · kesilen 1,37 · fark +0,08 (sc-arti) · net 25.334,40 / 23.936,64 / +1.397,76', (bool)preg_match('~TC810001\.10.*?1,45</td>\s*<td class="num">1,37</td>\s*<td class="num sc-arti">\+0,08</td>\s*<td class="num">%4</td>\s*<td class="num">25\.334,40</td>\s*<td class="num">23\.936,64</td>\s*<td class="num sc-arti">\+1\.397,76</td>~su', $FF));
-ok('v626 Fiyat farkı S2 çok kalibre: ağırlıklı gelen 1,4667 · kesilen 1,42 · +0,0467', (bool)preg_match('~TC810002\.10.*?1,4667</td>\s*<td class="num">1,42</td>\s*<td class="num sc-arti">\+0,0467</td>~su', $FF));
-ok('v626 Fiyat farkı S6 fark 0 → işaretsiz 0,00, renk sınıfı yok', (bool)preg_match('~TC810006\.10.*?1,50</td>\s*<td class="num">1,50</td>\s*<td class="num ">0,00</td>~su', $FF));
-ok('v626 Fiyat farkı: üretilmemiş invoice (S3), USD (S4), PC bekleyen (S5) satırı YOK', !str_contains($FF, 'TC810003.10') && !str_contains($FF, 'TC810004.10') && !str_contains($FF, 'TC810005.10'));
-ok('v626 Fiyat farkı TOPLAM: 32.200 kg · ağırlıklı 1,4609 / 1,4004 · net 45.158,40 / 43.290,24 / +1.868,16', (bool)preg_match('~TOPLAM — 3 sevkiyat \(EUR\)</td><td class="num">32\.200</td><td class="num">1,4609</td><td class="num">1,4004</td>.*?45\.158,40</td><td class="num">43\.290,24</td><td class="num sc-arti">\+1\.868,16</td>~su', $FF));
+ok('v627 Fiyat farkı S1: 18.200 kg · gelen 1,45 · kesilen 1,37 · fark +0,08 (sc-arti) · net 25.334,40 / 23.936,64 / +1.397,76', (bool)preg_match('~TC810001\.10.*?1,45</td>\s*<td class="num">1,37</td>\s*<td class="num sc-arti">\+0,08</td>\s*<td class="num">%4</td>\s*<td class="num">25\.334,40</td>\s*<td class="num">23\.936,64</td>\s*<td class="num sc-arti">\+1\.397,76</td>~su', $FF));
+ok('v627 Fiyat farkı S2 çok kalibre: ağırlıklı gelen 1,4667 · kesilen 1,42 · +0,0467', (bool)preg_match('~TC810002\.10.*?1,4667</td>\s*<td class="num">1,42</td>\s*<td class="num sc-arti">\+0,0467</td>~su', $FF));
+ok('v627 Fiyat farkı S6 fark 0 → işaretsiz 0,00, renk sınıfı yok', (bool)preg_match('~TC810006\.10.*?1,50</td>\s*<td class="num">1,50</td>\s*<td class="num ">0,00</td>~su', $FF));
+ok('v627 Fiyat farkı: üretilmemiş invoice (S3), USD (S4), PC bekleyen (S5) satırı YOK', !str_contains($FF, 'TC810003.10') && !str_contains($FF, 'TC810004.10') && !str_contains($FF, 'TC810005.10'));
+ok('v627 Fiyat farkı TOPLAM: 32.200 kg · ağırlıklı 1,4609 / 1,4004 · net 45.158,40 / 43.290,24 / +1.868,16', (bool)preg_match('~TOPLAM — 3 sevkiyat \(EUR\)</td><td class="num">32\.200</td><td class="num">1,4609</td><td class="num">1,4004</td>.*?45\.158,40</td><td class="num">43\.290,24</td><td class="num sc-arti">\+1\.868,16</td>~su', $FF));
 $gen = satir_genislikleri($FF);
-ok('v626 Fiyat farkı: tüm satırlar 16 hücre — ' . count($gen) . ' satır', $gen !== [] && count(array_unique($gen)) === 1 && $gen[0] === 16, json_encode(array_count_values($gen)));
-ok('v626 Yüklenen: PC bekleyen (S5) satırında "Fiyat bekleniyor"; kesilen fiyat bu sekmede YOK; USD 1,20 USD', str_contains($Y, 'Fiyat bekleniyor') && !str_contains($Y, '1,37') && !str_contains($Y, '1,42') && str_contains($Y, '1,20 USD'));
+ok('v627 Fiyat farkı: tüm satırlar 16 hücre — ' . count($gen) . ' satır', $gen !== [] && count(array_unique($gen)) === 1 && $gen[0] === 16, json_encode(array_count_values($gen)));
+ok('v627 Yüklenen: PC bekleyen (S5) satırında "Fiyat bekleniyor"; kesilen fiyat bu sekmede YOK; USD 1,20 USD', str_contains($Y, 'Fiyat bekleniyor') && !str_contains($Y, '1,37') && !str_contains($Y, '1,42') && str_contains($Y, '1,20 USD'));
 $gen = satir_genislikleri($Y);
-ok('v626 Yüklenen: tüm satırlar 11 hücre', $gen !== [] && count(array_unique($gen)) === 1 && $gen[0] === 11, json_encode(array_count_values($gen)));
+ok('v627 Yüklenen: tüm satırlar 11 hücre', $gen !== [] && count(array_unique($gen)) === 1 && $gen[0] === 11, json_encode(array_count_values($gen)));
 ok('A ve C: fatura sütunu/sınıfı yok; A 10, C 8 hücre', !str_contains($A . $C, 'Kesilen') && !str_contains($A . $C, 'sc-arti')
     && count(array_unique(satir_genislikleri($A))) === 1 && satir_genislikleri($A)[0] === 10 && count(array_unique(satir_genislikleri($C))) === 1 && satir_genislikleri($C)[0] === 8);
 ok('dipnot: Fark = gelen − kesilen; kesilen yüksekse EKSİ', str_contains($FF, 'Fark = gelen − kesilen: kesilen fatura gelen fiyattan yüksekse EKSİ'));
-ok('v626 Özet: 8 kart; Gelen fiyat tutarı (net) + Kesilen fatura tutarı + Bakiye + Kalan fiyat farkı; eski "Fiyatlı tutar" yok', preg_match_all($KART_RE, $OZ) === 8 && str_contains($OZ, 'Gelen fiyat tutarı (net)') && str_contains($OZ, 'Kesilen fatura tutarı') && str_contains($OZ, 'Kalan fiyat farkı (net)') && !str_contains($OZ, 'Fiyatlı tutar'));
-ok('v569/v626 Kesilen fatura kartı: net 43.290,24 EUR · 3 sevkiyat · gelen tutarı 45.158,40 (net, net ile yan yana)', str_contains($OZ, '43.290,24 EUR') && str_contains($OZ, '3 sevkiyat · aynı sevkiyatların gelen tutarı 45.158,40 EUR (net)'), $OZ);
+ok('v627 Özet: 8 kart; Gelen fiyat tutarı (net) + Kesilen fatura tutarı + Bakiye + Kalan fiyat farkı; eski "Fiyatlı tutar" yok', preg_match_all($KART_RE, $OZ) === 8 && str_contains($OZ, 'Gelen fiyat tutarı (net)') && str_contains($OZ, 'Kesilen fatura tutarı') && str_contains($OZ, 'Kalan fiyat farkı (net)') && !str_contains($OZ, 'Fiyatlı tutar'));
+ok('v569/v627 Kesilen fatura kartı: net 43.290,24 EUR · 3 sevkiyat · gelen tutarı 45.158,40 (net, net ile yan yana)', str_contains($OZ, '43.290,24 EUR') && str_contains($OZ, '3 sevkiyat · aynı sevkiyatların gelen tutarı 45.158,40 EUR (net)'), $OZ);
 ok('v569 Gelen fiyat tutarı kartı: net 47.188,40 EUR, brüt 49.070,00 − iskonto %4 1.881,60; invoice\'suz sevkiyatta varsayılan iskonto boş uyarısı', str_contains($OZ, '47.188,40 EUR')
     && str_contains($OZ, 'brüt 49.070,00 EUR − iskonto %4 1.881,60 EUR') && str_contains($g, 'Invoice ayarında varsayılan iskonto boş'), $OZ);
-ok('v626 Cari özet: Devir · Yüklenen (net) · Yüklenmemiş fiyatlı · Dönem satışı 47.188,40 · Kapanış · Brüt 49.070,00 / iskonto −1.881,60 · Kesilen 43.290,24; "Faturalanan" YOK', str_contains($OZ, 'Kapanış bakiyesi') && str_contains($OZ, '43.290,24')
+ok('v627 Cari özet: Devir · Yüklenen (net) · Yüklenmemiş fiyatlı · Dönem satışı 47.188,40 · Kapanış · Brüt 49.070,00 / iskonto −1.881,60 · Kesilen 43.290,24; "Faturalanan" YOK', str_contains($OZ, 'Kapanış bakiyesi') && str_contains($OZ, '43.290,24')
     && str_contains($OZ, '49.070,00<span class="sc-alt">iskonto −1.881,60') && (bool)preg_match('~<strong>47\.188,40</strong>~u', $OZ) && !str_contains($OZ, 'Faturalanan'));
 ok('v569 Fiyatlandırılmış: invoice\'lu sevkiyatta ara toplamın altında İskonto %4 (invoice) + Net tutar satırı (S1 26.390,00 → −1.055,60 → 25.334,40)', str_contains($C, 'İskonto %4 (invoice)</td><td class="num sc-eksi">−1.055,60 EUR') && str_contains($C, 'Net tutar (EUR)</td><td class="num">25.334,40 EUR'));
 ok('XSS: S5 sipariş no kaçırılır; hiçbir yerde çıplak <script>alert', !str_contains($g, '<script>alert(1)') && str_contains($g, '&lt;script&gt;alert(1)&lt;/script&gt;'));
@@ -192,7 +192,7 @@ ok('kapı/çıktı: tfoot yok, rapor içinde onclick yok, form POST yok', !str_c
 ok('Fiyat dengeleme bağlantısı: başlık eylemlerinde, mevcut filtreyi taşır (bas/bit/alici)', (bool)preg_match('~<a class="btn btn-lg" href="siparis_denge\.php\?bas=[^"]*&amp;bit=&amp;alici=">📊 Fiyat dengeleme</a>~u', $g));
 $r = uc('siparis_cari.php', ['alici' => '1038512', 'bas' => '', 'bit' => $dun]); $g2 = $r['govde'];
 ok('Fiyat dengeleme bağlantısı filtreyi korur (alici + boş bas + bit)', str_contains($g2, 'siparis_denge.php?bas=&amp;bit=' . $dun . '&amp;alici=1038512'), '');
-ok('v626 alıcı süzgeci: tahsilat/bakiye hesaplanmaz, uyarı bandı', str_contains($g2, 'OGL ödemeleri alıcıya göre ayrılmadığı için tahsilat ve bakiye hesaplanmaz'));
+ok('v627 alıcı süzgeci: tahsilat/bakiye hesaplanmaz, uyarı bandı', str_contains($g2, 'OGL ödemeleri alıcıya göre ayrılmadığı için tahsilat ve bakiye hesaplanmaz'));
 
 echo "\n=== 3. Fiyat Dengeleme sayfası (varsayılan parametreler) ===\n";
 $r = uc('siparis_denge.php'); $g = $r['govde'];
@@ -365,7 +365,7 @@ ok('yüklenmemiş istendi ama yok (veri yok): sayfa çökmez; boş plan mesajı'
 rol(array_merge($OKU, ['beyan.read']), false, 3, ['DEPO1']);
 $r = uc('siparis_denge.php', ['alici' => '1038512', 'kaynak' => 'yuklenmemis']); $g = $r['govde'];
 ok('yüklenmemiş istendi ama alıcıda yok: elle plana düşer + "Yüklenmemiş sipariş yok; elle plan kullanıldı."', temiz($r) && str_contains($g, 'Yüklenmemiş sipariş yok; elle plan kullanıldı.') && str_contains($g, 'Sonraki 5 fatura planı'));
-// v626: Cari Döküm kendi araç çubuğunu (sc-arac) taşır; Fiyat Dengeleme sc-filtrebar panelini korur
+// v627: Cari Döküm kendi araç çubuğunu (sc-arac) taşır; Fiyat Dengeleme sc-filtrebar panelini korur
 $r1 = uc('siparis_cari.php'); $r2 = uc('siparis_denge.php');
 ok('siparis_cari.php: araç çubuğu (filtre + Bu sekmeyi / Tümünü yazdır) no-print', temiz($r1) && str_contains($r1['govde'], '<div class="sc-arac no-print">') && str_contains($r1['govde'], 'data-sc-yazdir="tumu"') && html_dengeli($r1['govde']) === null);
 ok('siparis_denge.php: filtre paneli (sc-filtrebar) + eylem düğmeleri aynı panelde', temiz($r2) && str_contains($r2['govde'], '<div class="pr-actions no-print">') && str_contains($r2['govde'], 'class="sc-filtrebar"') && str_contains($r2['govde'], 'class="sc-fb-eylem"')
@@ -386,13 +386,13 @@ $r = uc('siparis_cari.php'); $g = $r['govde'];
 $FF = $panel($g, 'fiyat-farki');
 if ($cikti !== '') file_put_contents($cikti . '/cari_debit.html', $g);
 ok('v492 Cari: 200, hata/uyarı yok, HTML dengeli', temiz($r) && $r['kod'] === 200 && html_dengeli($g) === null, (string)$r['hata'] . ' ' . (string)html_dengeli($g));
-ok('v492/v626 Cari: "OGL kesintileri" kartı 500,00 EUR (yalnız fiyat farkı debit\'i), 8 kart', (bool)preg_match('~OGL kesintileri \(debit note\)</span><span class="sc-kart-deger">500,00 EUR</span>~u', $g) && preg_match_all($KART_RE, $panel($g, 'ozet')) === 8);
+ok('v492/v627 Cari: "OGL kesintileri" kartı 500,00 EUR (yalnız fiyat farkı debit\'i), 8 kart', (bool)preg_match('~OGL kesintileri \(debit note\)</span><span class="sc-kart-deger">500,00 EUR</span>~u', $g) && preg_match_all($KART_RE, $panel($g, 'ozet')) === 8);
 ok('v492/v569 Fiyat farkı: S1 debit 500,00 + belge no; Kalan fark (net, %4) +1.897,76 = +1.397,76 + 500,00', (bool)preg_match('~TC810001\.10.*?500,00<span class="sc-alt">2029-200001</span></td>\s*<td class="num sc-arti"><strong>\+1\.897,76</strong>~su', $FF), substr(strip_tags(kesit($FF, 'TC810001.10', 'TC810002.10')), 0, 300));
 ok('v492 Fiyat farkı: kalite nedenli debit S6\'da "diğer nedenli … (hesaba girmez)", kalan fark = fark (0,00)', str_contains($FF, '+ diğer nedenli 2,00 (hesaba girmez)') && (bool)preg_match('~TC810006\.10.*?<strong>0,00</strong>~su', $FF));
-ok('v492/v626 Fiyat farkı TOPLAM: debit 500,00 · kalan +2.368,16 (= +1.868,16 + 500,00); açıklama notu', (bool)preg_match('~class="sc-toplam".*?<td class="num">500,00</td><td class="num sc-arti">\+2\.368,16</td>~su', $FF) && str_contains($FF, 'Kalan fark = fark + debit'));
+ok('v492/v627 Fiyat farkı TOPLAM: debit 500,00 · kalan +2.368,16 (= +1.868,16 + 500,00); açıklama notu', (bool)preg_match('~class="sc-toplam".*?<td class="num">500,00</td><td class="num sc-arti">\+2\.368,16</td>~su', $FF) && str_contains($FF, 'Kalan fark = fark + debit'));
 $gen = satir_genislikleri($FF);
 ok('v492 Fiyat farkı: tüm satırlar 16 hücre', $gen !== [] && count(array_unique($gen)) === 1 && $gen[0] === 16, json_encode(array_count_values($gen)));
-ok('v626 OGL kesintileri sekmesi: iki belge listelenir (tüm dönemler)', str_contains($panel($g, 'kesintiler'), '2029-200001') && str_contains($panel($g, 'kesintiler'), '2029-200002'));
+ok('v627 OGL kesintileri sekmesi: iki belge listelenir (tüm dönemler)', str_contains($panel($g, 'kesintiler'), '2029-200001') && str_contains($panel($g, 'kesintiler'), '2029-200002'));
 $r = uc('siparis_denge.php'); $g = $r['govde'];
 ok('v492 Denge: 200, hata/uyarı yok, HTML dengeli', temiz($r) && $r['kod'] === 200 && html_dengeli($g) === null, (string)$r['hata'] . ' ' . (string)html_dengeli($g));
 $K = kesit($g, 'id="sdKarsi"', '</table>');
