@@ -48,6 +48,7 @@ function role_content_catalog(): array {
                 'ui.siparis.zip'         => $i('Evrak takımı ZIP indir', 'dugme', 'siparis.ogl.read', true),
                 'ui.siparis.belge_indir' => $i('Belge önizleme ve indirme', 'dugme', 'siparis.ogl.read', true, 'PO, Loading List, Price Confirmation, PKL ve Invoice dosyaları.'),
                 'ui.siparis.mail_al'     => $i('Mailden al (Sipariş · Lojistik · Ödeme sorgula)', 'dugme', 'siparis.ogl_acik.create', false, 'Mail Merkezi okuma yetkisi de gerekir.'),
+                'ui.siparis.push_bildirim' => $i('Chrome bildirimleri (yeni sipariş · lojistik · ödeme · kesinti)', 'dugme', 'siparis.ogl.read', true, 'Mailden gelen OGL belgeleri için tarayıcı bildirimi açar; ödeme/kesinti bildirimleri yalnız Ödemeler sayfasını görebilene gider. Varsayılan kapalı.', 0),
                 'ui.siparis.belge_yukle' => $i('Dosyadan belge yükle', 'dugme', $oglYaz),
                 'ui.siparis.elle_ac'     => $i('Elle sevkiyat aç', 'dugme', 'siparis.ogl_acik.create'),
                 'ui.siparis.cari'        => $i('Cari Döküm ve Fiyat Dengeleme', 'dugme', 'reports.export', true, 'Fiyat ve tutar içerir; Raporlar › Dışa aktar yetkisi de gerekir.'),

@@ -75,6 +75,13 @@ if ($hazir && $_SERVER['REQUEST_METHOD'] === 'POST') {
         set_flash($r['ok'] ? 'success' : 'error', $r['ok'] ? 'Mail sorgu ayarları kaydedildi.' : (string)($r['hata'] ?? 'Ayarlar kaydedilemedi.'));
         $git('#mail');
     }
+    if ($islem === 'mail_kesif_ekle') {   // v634: keşfedilen adresi tek tıkla o türün listesine ekle
+        require_siparis('delete');
+        if (!siparis_mail_ayar_yetkisi() || !siparis_mail_hazir($pdo)) { set_flash('error', 'Mail sorgu ayarları için Mail Merkezi yönetim yetkisi gerekir (ya da özellik kurulu değil).'); $git('#mail-kesif'); }
+        $r = siparis_mail_kesif_ekle($pdo, (string)($_POST['adres'] ?? ''), (string)($_POST['tur'] ?? ''), $uid);
+        set_flash($r['ok'] ? 'success' : 'error', $r['ok'] ? 'Adres gönderen listesine eklendi.' : (string)($r['hata'] ?? 'Adres eklenemedi.'));
+        $git('#mail-kesif');
+    }
     if ($islem === 'evrak_mail_ayar') {
         require_siparis('delete');
         $r = siparis_evrak_mail_ayar_kaydet($pdo, (string)($_POST['evrak_kime'] ?? ''), $uid);
@@ -145,6 +152,7 @@ $mailAyarYetki = siparis_mail_ayar_yetkisi();
 $mailHazir = $mailAyarYetki && siparis_mail_hazir($pdo);
 $mailAyar = $mailHazir ? siparis_mail_ayar_oku($pdo) : [];
 $mailHesaplar = $mailHazir ? siparis_mail_hesaplar($pdo) : [];
+$mailKesif = $mailHazir ? siparis_mail_kesif($pdo, $mailAyar) : [];   // v634 keşfedilen adresler (listede olmayan OGL göndericileri)
 // v411 evrak takımı mail alıcıları (hks_kv yoksa kart çizilmez)
 $evrakKvHazir = siparis_evrak_mail_kv_hazir($pdo);
 $evrakKime = $evrakKvHazir ? siparis_evrak_mail_ayar_oku($pdo)['kime'] : [];
@@ -217,13 +225,37 @@ $profilVeri = function (array $p): array {
         <div class="sip-mail-gonderenler">
           <?php foreach (['siparis' => ['g_siparis', 'Sipariş + fiyat onayı (PO / Price Confirmation) gönderenleri'], 'lojistik' => ['g_lojistik', 'Lojistik (Loading List) gönderenleri'], 'odeme' => ['g_odeme', 'Ödeme avizosu (Payment advice) gönderenleri']] as $t => [$ad, $et]): ?>
             <label><?= h($et) ?>
-              <textarea name="<?= h($ad) ?>" data-buyuk-harf="hayir" rows="3" maxlength="1500" autocomplete="off" spellcheck="false"><?= h(implode("\n", $mailAyar['gonderen'][$t] ?? [])) ?></textarea>
+              <textarea name="<?= h($ad) ?>" data-buyuk-harf="hayir" rows="3" maxlength="4000" autocomplete="off" spellcheck="false"><?= h(implode("\n", $mailAyar['gonderen'][$t] ?? [])) ?></textarea>
             </label>
           <?php endforeach; ?>
         </div>
         <p class="sip-soluk">Satır başına bir adres; her tür için en çok <?= (int)SIPARIS_MAIL_GONDEREN_MAX ?>. Eski Fiyat listesindeki adresler Sipariş listesine otomatik katıldı. Boş bırakılan türün düğmesi pasif kalır.</p>
         <div class="sip-yukle-alt"><button type="submit" class="btn btn-primary">Kaydet</button></div>
       </form>
+      <div class="sip-mail-kesif" id="mail-kesif">
+        <h3>🔎 Keşfedilen adresler</h3>
+        <p class="muted">Arka plandaki otomatik tarama tüm gelen mailleri (gönderen fark etmeksizin) OGL belgesi için okur. Aşağıdakiler son <?= (int)SIPARIS_MAIL_GUN ?> günde OGL belgesi gönderen ama listede <strong>olmayan</strong> adreslerdir. Sipariş ve lojistik belgeleri listede olmasa da içe aktarılır; <strong>ödeme / kesinti</strong> belgeleri ise adres Ödeme listesine eklenene kadar Ödemeler'e yazılmaz (❓ onay bekliyor).</p>
+        <?php if (!$mailKesif): ?>
+          <p class="sip-soluk">Listede olmayan bir göndericiden OGL belgesi gelmedi.</p>
+        <?php else: ?>
+          <ul class="sip-kesif-liste">
+            <?php foreach ($mailKesif as $mk): ?>
+              <li<?= $mk['onay'] ? ' class="sip-kesif-onay"' : '' ?>>
+                <div class="sip-kesif-adres"><code><?= h($mk['adres']) ?></code><?= $mk['onay'] ? ' <span class="sip-kesif-rozet">❓ ödeme onay bekliyor</span>' : '' ?>
+                  <span class="sip-soluk"><?php $__p = []; foreach ($mk['turler'] as $__t => $__n) $__p[] = h(siparis_mail_turleri()[$__t]['etiket']) . ' ×' . (int)$__n; echo implode(' · ', $__p); ?> · son <?= h(($__z = strtotime($mk['son'])) ? date('d.m.Y', $__z) : '') ?></span></div>
+                <div class="sip-kesif-dugmeler">
+                  <?php foreach (array_keys($mk['turler']) as $__t): ?>
+                    <form method="post" action="siparis_ayarlar.php#mail-kesif" data-sip-tek>
+                      <?= sipui_csrf() ?><input type="hidden" name="islem" value="mail_kesif_ekle"><input type="hidden" name="tur" value="<?= h($__t) ?>"><input type="hidden" name="adres" value="<?= h($mk['adres']) ?>" data-buyuk-harf="hayir">
+                      <button type="submit" class="btn btn-sm">+ <?= h(siparis_mail_turleri()[$__t]['etiket']) ?> listesine ekle</button>
+                    </form>
+                  <?php endforeach; ?>
+                </div>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+        <?php endif; ?>
+      </div>
     <?php endif; ?>
   </section>
   <?php endif; ?>
