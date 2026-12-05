@@ -305,8 +305,8 @@ render_flash();
       <section class="card" id="uretim" aria-labelledby="sipInvUretBas">
         <div class="card-head"><h2 id="sipInvUretBas">4. Invoice PDF</h2></div>
         <p class="sip-inv-mensei">🛈 Menşe beyanı (REX) her invoice’a otomatik eklenir ve kaldırılamaz.</p>
-        <?php if ($rexBos): ?><div class="sip-ok-hata" role="alert">REX numarası ayarlı değil: PDF’te “Customs Authorisation No. ______” boş basılır.<?php if ((can_siparis('delete') && role_ogl_any('delete'))): ?> <a class="sip-link" href="siparis_ayarlar.php#invoice-ayar">Invoice ayarları</a><?php endif; ?></div><?php endif; ?>
-        <?php if ($bankaBos): ?><div class="sip-ok-uyari">Banka bilgisi eksik: <?= h(implode(', ', array_diff($ayarEksikler, ['REX no']))) ?>.<?php if ((can_siparis('delete') && role_ogl_any('delete'))): ?> <a class="sip-link" href="siparis_ayarlar.php#invoice-ayar">Invoice ayarları</a><?php endif; ?></div><?php endif; ?>
+        <?php if ($rexBos): ?><div class="sip-ok-hata" role="alert">REX numarası ayarlı değil: PDF’te “Customs Authorisation No. ______” boş basılır.<?php if (can_siparis('delete') && role_ogl_any('delete') && icerik_can('siparis.ayarlar')): ?> <a class="sip-link" href="siparis_ayarlar.php#invoice-ayar">Invoice ayarları</a><?php endif; ?></div><?php endif; ?>
+        <?php if ($bankaBos): ?><div class="sip-ok-uyari">Banka bilgisi eksik: <?= h(implode(', ', array_diff($ayarEksikler, ['REX no']))) ?>.<?php if (can_siparis('delete') && role_ogl_any('delete') && icerik_can('siparis.ayarlar')): ?> <a class="sip-link" href="siparis_ayarlar.php#invoice-ayar">Invoice ayarları</a><?php endif; ?></div><?php endif; ?>
         <?php if ($var): ?>
           <dl class="sip-dl sip-dl--kisa">
             <div class="sip-dl-satir"><dt>Dosya</dt><dd class="sip-kes"><?= h((string)($durum['dosya_adi'] ?? '')) ?></dd></div>
