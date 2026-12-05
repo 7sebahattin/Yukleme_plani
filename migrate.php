@@ -30,6 +30,7 @@ require_once __DIR__ . '/config/urun_siparis.php';   // v409 Ürün Siparişleri
 require_once __DIR__ . '/config/uretim.php';   // v507 Günlük Üretim tabloları (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/frugro_core.php';    // Frugro Siparişler (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/cari_core.php';      // Cari İşlemler (yalnız CREATE TABLE kartı)
+require_once __DIR__ . '/config/logo_aktarim_sema.php'; // v626 Logo Aktarım (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/depo_core.php';      // v574: Depolar kartı (auth.php de yükler; migrate_panel_smoke harness'i için açık)
 require_once __DIR__ . '/config/stok_core.php';      // Stok (muhasebe) (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/palet_fisleri_core.php'; // Palet Fişleri (loading_pallets'e kolon ekleyen kart)
@@ -155,6 +156,7 @@ $frg_results = []; $frg_ran = false;                            // Frugro Sipari
 $depo_mesaj = []; $depo_ran = false;                             // Depolar (v574: yeni depo kayıt sistemi + geçiş)
 $cari_results = []; $cari_ran = false;                          // Cari İşlemler (3 yeni tablo)
 $cari_ek_results = []; $cari_ek_ran = false;                    // Cari ek şema (v611: tipler, TCKN/doğum tarihi, hızlı bayrağı)
+$logo_results = []; $logo_ran = false;                          // v626 Logo Aktarım (4 yeni tablo)
 $kt_results = []; $kt_ran = false;                              // Kullanıcı Tercihleri (kullanici_tercihleri)
 $aj_results = []; $aj_ran = false;                              // Ajanda (ajanda_kayitlar)
 $kal_results = []; $kal_ran = false;                              // Mal Kabul Alanları (kantar_fisleri kolonları: şoför, malın sahibi, müstahsil, bahçe)
@@ -529,6 +531,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     foreach ($cari_ek_results as $sr) {
         if (in_array($sr['durum'], ['eklendi', 'kaldirildi'], true)) {
             audit_log_event('migrate', 'cari', null, null, ['operation' => 'cari_ek', 'step' => $sr['adim']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'logo_aktarim') {
+    csrf_check($_POST['csrf'] ?? null);
+    $logo_ran     = true;
+    $logo_results = logo_aktarim_migrate($pdo);
+    foreach ($logo_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'logo_aktarim', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'kullanici_tercih') {
@@ -1399,6 +1410,29 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="cari_ek">
       <button type="submit" class="btn btn-primary"<?= $cariEkOnkosul ? ' disabled' : '' ?>>Cari Ek Şemasını Kur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('logo-aktarim'); ?>
+    <h2 style="margin-top:0;">Logo Aktarım</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>logo_partiler</code> (aktarım günlüğü), <code>logo_ham</code> (hazırlık alanı),
+      <code>logo_eslesme</code> (Logo kaydı → bizim kart eşleme defteri) ve <code>cari_edonusum</code> (carinin e-Dönüşüm bilgileri)
+      tablolarını ekler (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz). Çalıştırılmazsa Cari İşlemler › Logo Aktarım
+      "kurulum gerekli" der; diğer her şey aynen çalışır.
+      <?php if ($logo_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($logo_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $logoHazir = logo_aktarim_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $logoHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $logoHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="logo_aktarim">
+      <button type="submit" class="btn btn-primary">Logo Aktarım Tablolarını Oluştur</button>
     </form>
   <?php mg_kart_kapat(); ?>
 
