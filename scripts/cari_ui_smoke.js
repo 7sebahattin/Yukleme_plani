@@ -748,7 +748,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     const e = await sayfa(browser, S9, { width: 1440, height: 900 });
     await git(e, 'cari_kartlari.php');
     const hizliMetin = await e.$$eval('.cari-kart--hizli', l => l.map(x => x.textContent.replace(/\s+/g, ' ')));
-    ok('liste: 2 hızlı kart (ayrı sınıf + rozet + eksik listesi); normal müstahsil kartı hızlı değil', hizliMetin.length === 2 && hizliMetin.every(m => /Hızlı eklendi — eksikleri tamamlayın/.test(m)) && hizliMetin.some(m => /Eksik: Telefon/.test(m)) && hizliMetin.some(m => /Eksik: Vergi no veya TCKN/.test(m)), JSON.stringify(hizliMetin));
+    ok('liste: 2 hızlı kart (ayrı sınıf + rozet + eksik listesi); normal müstahsil kartı hızlı değil', hizliMetin.length === 2 && hizliMetin.every(m => /Hızlı eklendi — eksikleri tamamlayın/.test(m)) && hizliMetin.some(m => /Eksik: TCKN, Telefon, Doğum tarihi/.test(m)) && hizliMetin.some(m => /Eksik: Vergi no \(VKN\)/.test(m)), JSON.stringify(hizliMetin));
     const renkler = await e.evaluate(() => { const h = getComputedStyle(document.querySelector('.cari-kart--hizli')).backgroundColor, n = getComputedStyle(document.querySelector('.cari-kart:not(.cari-kart--hizli)')).backgroundColor; return { h, n }; });
     ok('hızlı kart arka planı normal karttan FARKLI (açık tema)', renkler.h !== renkler.n && renkler.h !== 'rgba(0, 0, 0, 0)', JSON.stringify(renkler));
     await e.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
@@ -788,11 +788,14 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
 
     // hızlı kartı düzenle: eksik vurgusu → telefon gir → hızlı bayrağı kalkar
     await e.click('.cari-kart--hizli:has-text("HIZLI MÜSTAHSİL ÖRNEK")');
-    ok('detay: hızlı bant + eksik listesi', await kisaBekle(e, () => !!document.querySelector('#crDetay .cari-hizli-bant')) && /Eksik: Telefon/.test(await metin(e, '#crDetay .cari-hizli-bant') || ''));
+    ok('detay: hızlı bant + eksik listesi', await kisaBekle(e, () => !!document.querySelector('#crDetay .cari-hizli-bant')) && /Eksik: TCKN, Telefon, Doğum tarihi/.test(await metin(e, '#crDetay .cari-hizli-bant') || ''));
     await e.click('#crDetay .cari-hizli-bant [data-cr-modal="kart"]');
-    ok('Düzenle: modal açıldı, doğum alanı görünür, Telefon alanı EKSİK vurgulu', await modalAcik(e, 'crModalKart') && await goster(e, '#crModalKart input[name="dogum_tarihi"]') && await e.$eval('#crModalKart [name="telefon"]', i => i.closest('.pm-label').classList.contains('cari-eksik')));
+    const eksikVurgu = ad => e.$eval('#crModalKart [name="' + ad + '"]', i => i.closest('.pm-label').classList.contains('cari-eksik'));
+    ok('Düzenle: modal açıldı, doğum alanı görünür; v630: TCKN + Telefon + Doğum tarihi EKSİK vurgulu', await modalAcik(e, 'crModalKart') && await goster(e, '#crModalKart input[name="dogum_tarihi"]') && await eksikVurgu('telefon') && await eksikVurgu('tckn') && await eksikVurgu('dogum_tarihi') && !(await eksikVurgu('vergi_no')));
     await e.fill('#crModalKart input[name="telefon"]', '0 555 000 00 09');
-    ok('telefon yazılınca eksik vurgusu kalkar', !(await e.$eval('#crModalKart [name="telefon"]', i => i.closest('.pm-label').classList.contains('cari-eksik'))));
+    ok('telefon yazılınca eksik vurgusu kalkar', !(await eksikVurgu('telefon')));
+    await e.fill('#crModalKart input[name="tckn"]', '10000000214');
+    await e.fill('#crModalKart input[name="dogum_tarihi"]', '1972-03-04');
     const n9 = S9.sayi(/POST \/cari_kaydet/);
     await e.click('#crModalKart button[type="submit"]');
     await yenilenmeBekle(e, n9);
@@ -802,7 +805,7 @@ async function alanHatasi(p, kapsam, ad) { return await p.$$eval(`${kapsam} [nam
     await kisaBekle(e, () => !!document.querySelector('#crDetay .cari-hizli-bant'));
     await e.click('#crDetay .cari-hizli-bant [data-cr-modal="kart"]');
     await modalAcik(e, 'crModalKart');
-    ok('hâlâ eksik hızlı kart: Vergi no + TCKN alanları vurgulu, Telefon değil', await e.$eval('#crModalKart [name="vergi_no"]', i => i.closest('.pm-label').classList.contains('cari-eksik')) && await e.$eval('#crModalKart [name="tckn"]', i => i.closest('.pm-label').classList.contains('cari-eksik')) && !(await e.$eval('#crModalKart [name="telefon"]', i => i.closest('.pm-label').classList.contains('cari-eksik'))));
+    ok('hâlâ eksik hızlı kart (v630 firma): yalnız Vergi no vurgulu; TCKN ve Telefon değil', await eksikVurgu('vergi_no') && !(await eksikVurgu('tckn')) && !(await eksikVurgu('telefon')));
     await e.click('#crModalKart [data-cr-kapat]');
 
     // tanımlar: Cari Tipi

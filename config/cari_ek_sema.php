@@ -244,9 +244,13 @@ function cari_kimlik_cakisma(PDO $pdo, string $alan, string $deger, ?int $haricI
 
 /**
  * Kartın tamamlanması gereken alanları (alan anahtarı → etiket). Boş = eksik yok.
+ * v630 (sahip kararı): Cari Kartları'ndaki SARI vurgu bu kuraldan çizilir (hızlı bayrağından bağımsız).
  *  - Her tip: unvan, tip.
- *  - musteri / tedarikci / ikisi / nakliyeci / gumrukcu: vergi no VEYA TCKN + telefon VEYA adres.
- *  - mustahsil: telefon (TCKN / doğum tarihi zorunlu değil, eksik sayılmaz).
+ *  - mustahsil: TCKN + telefon + doğum tarihi.
+ *  - Şahıs (tip personel ya da TC'li ve VKN'siz kart): TCKN + telefon.
+ *  - Firma (diğer her kart): yalnız vergi no (VKN). Telefon / adres eksikliği SARI YAPMAZ.
+ *    Kimliksiz kart firma sayılır → "Vergi no (VKN)" eksik. Yurt dışı sabit VKN (2222222222) dolu sayılır.
+ *  Eski kayıtta TC vergi_no alanında (11 hane) durabilir: TC sayılır.
  * @return array<string,string>
  */
 function cari_kart_eksik_alanlar(array $kart): array
@@ -256,13 +260,33 @@ function cari_kart_eksik_alanlar(array $kart): array
     if (!$dolu('unvan')) $e['unvan'] = 'Ünvan';
     $tip = trim((string)($kart['tip'] ?? ''));
     if ($tip === '') { $e['tip'] = 'Cari tipi'; return $e; }
-    if (in_array($tip, ['musteri', 'tedarikci', 'ikisi', 'nakliyeci', 'gumrukcu'], true)) {
-        if (!$dolu('vergi_no') && !$dolu('tckn')) $e['kimlik'] = 'Vergi no veya TCKN';
-        if (!$dolu('telefon') && !$dolu('adres')) $e['iletisim'] = 'Telefon veya adres';
-    } elseif ($tip === 'mustahsil') {
+    $vn = preg_replace('/\s+/', '', (string)($kart['vergi_no'] ?? ''));
+    $vnTc = (bool)preg_match('/^\d{11}$/', $vn);
+    $tcVar = $dolu('tckn') || $vnTc;
+    $vknVar = $vn !== '' && !$vnTc;
+    if ($tip === 'mustahsil') {
+        if (!$tcVar) $e['tckn'] = 'TCKN';
         if (!$dolu('telefon')) $e['telefon'] = 'Telefon';
+        if (!$dolu('dogum_tarihi')) $e['dogum_tarihi'] = 'Doğum tarihi';
+    } elseif ($tip === 'personel' || ($tcVar && !$vknVar)) {
+        if (!$tcVar) $e['tckn'] = 'TCKN';
+        if (!$dolu('telefon')) $e['telefon'] = 'Telefon';
+    } elseif (!$vknVar) {
+        $e['vergi_no'] = 'Vergi no (VKN)';
     }
     return $e;
+}
+
+/** Kart ek şema kolonlarını taşıyor mu (hizli/tckn/dogum_tarihi; kolonlar yokken eksik vurgusu çizilmez). */
+function cari_kart_ek_kolonlu(array $kart): bool
+{
+    return array_key_exists('hizli', $kart);
+}
+
+/** Sarı vurgu için eksikler: ek şema yoksa her zaman boş. @return array<string,string> */
+function cari_kart_vurgu_eksik(array $kart): array
+{
+    return cari_kart_ek_kolonlu($kart) ? cari_kart_eksik_alanlar($kart) : [];
 }
 
 /** @return list<string> eksik alan etiketleri (cari_kart_eksik_alanlar'ın değer listesi). */

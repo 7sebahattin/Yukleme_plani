@@ -209,20 +209,26 @@ ok('müstahsilde boş doğum tarihi serbest', kart($pdo, ['unvan' => 'M5', 'tip'
 
 echo "\n=== 9. Eksik alan kuralı (TEK kural) ===\n";
 $E = static fn(array $k): array => array_keys(cari_kart_eksik_alanlar($k));
-ok('unvan + tip her zaman', $E(['unvan' => '', 'tip' => '']) === ['unvan', 'tip'] && $E(['unvan' => 'A', 'tip' => 'diger']) === [] && $E(['unvan' => 'A', 'tip' => 'personel']) === []);
-foreach (['musteri', 'tedarikci', 'ikisi', 'nakliyeci', 'gumrukcu'] as $tp) {
-    ok("$tp: kimlik + iletişim ikisi de eksik", $E(['unvan' => 'A', 'tip' => $tp]) === ['kimlik', 'iletisim']);
+ok('unvan + tip her zaman', $E(['unvan' => '', 'tip' => '']) === ['unvan', 'tip'] && $E(['unvan' => 'A', 'tip' => 'diger', 'vergi_no' => $v1]) === []);
+foreach (['musteri', 'tedarikci', 'ikisi', 'nakliyeci', 'gumrukcu', 'diger', 'komisyoncu'] as $tp) {
+    ok("v630 $tp: kimliksiz kart firma sayılır → yalnız VKN eksik", $E(['unvan' => 'A', 'tip' => $tp]) === ['vergi_no']);
 }
-ok('müşteri: vergi no VEYA tckn yeter; telefon VEYA adres yeter', $E(['unvan' => 'A', 'tip' => 'musteri', 'vergi_no' => $v1, 'adres' => 'Örnek Mah.']) === [] && $E(['unvan' => 'A', 'tip' => 'musteri', 'tckn' => $t1, 'telefon' => '0 555']) === [] && $E(['unvan' => 'A', 'tip' => 'musteri', 'vergi_no' => $v1]) === ['iletisim'] && $E(['unvan' => 'A', 'tip' => 'musteri', 'telefon' => '0 555']) === ['kimlik']);
-ok('müstahsil: yalnız telefon; TCKN / doğum tarihi eksik SAYILMAZ', $E(['unvan' => 'A', 'tip' => 'mustahsil']) === ['telefon'] && $E(['unvan' => 'A', 'tip' => 'mustahsil', 'telefon' => '0 555']) === []);
-ok('cari_kart_eksikler etiket listesi', cari_kart_eksikler(['unvan' => 'A', 'tip' => 'musteri']) === ['Vergi no veya TCKN', 'Telefon veya adres']);
-ok('kullanıcı tipi: yalnız unvan + tip', $E(['unvan' => 'A', 'tip' => 'komisyoncu']) === []);
+ok('v630 firma: VKN varsa telefon/adres eksikliği SARI YAPMAZ', $E(['unvan' => 'A', 'tip' => 'musteri', 'vergi_no' => $v1]) === [] && $E(['unvan' => 'A', 'tip' => 'tedarikci', 'vergi_no' => CARI_YURTDISI_VKN]) === []);
+ok('v630 firma: telefon + adres dolu ama VKN yok → VKN eksik', $E(['unvan' => 'A', 'tip' => 'musteri', 'telefon' => '0 555', 'adres' => 'Örnek Mah.']) === ['vergi_no']);
+ok('v630 şahıs (TC\'li, VKN\'siz): telefon yoksa eksik; varsa tamam', $E(['unvan' => 'A', 'tip' => 'musteri', 'tckn' => $t1]) === ['telefon'] && $E(['unvan' => 'A', 'tip' => 'musteri', 'tckn' => $t1, 'telefon' => '0 555']) === []);
+ok('v630 şahıs: eski kayıtta TC vergi_no alanında (11 hane) da TC sayılır', $E(['unvan' => 'A', 'tip' => 'tedarikci', 'vergi_no' => $t1]) === ['telefon'] && $E(['unvan' => 'A', 'tip' => 'tedarikci', 'vergi_no' => $t1, 'telefon' => '0 555']) === []);
+ok('v630 personel = şahıs: TCKN + telefon', $E(['unvan' => 'A', 'tip' => 'personel']) === ['tckn', 'telefon'] && $E(['unvan' => 'A', 'tip' => 'personel', 'tckn' => $t1, 'telefon' => '0 555']) === []);
+ok('v630 müstahsil: TCKN + telefon + doğum tarihi', $E(['unvan' => 'A', 'tip' => 'mustahsil']) === ['tckn', 'telefon', 'dogum_tarihi']
+    && $E(['unvan' => 'A', 'tip' => 'mustahsil', 'tckn' => $t1, 'telefon' => '0 555']) === ['dogum_tarihi']
+    && $E(['unvan' => 'A', 'tip' => 'mustahsil', 'tckn' => $t1, 'telefon' => '0 555', 'dogum_tarihi' => '1975-04-09']) === []);
+ok('cari_kart_eksikler etiket listesi', cari_kart_eksikler(['unvan' => 'A', 'tip' => 'musteri']) === ['Vergi no (VKN)'] && cari_kart_eksikler(['unvan' => 'A', 'tip' => 'mustahsil']) === ['TCKN', 'Telefon', 'Doğum tarihi']);
+ok('v630 vurgu: ek şema kolonu (hizli) yoksa eksik çizilmez', cari_kart_vurgu_eksik(['unvan' => 'A', 'tip' => 'musteri']) === [] && cari_kart_vurgu_eksik(['unvan' => 'A', 'tip' => 'musteri', 'hizli' => 0]) === ['vergi_no' => 'Vergi no (VKN)']);
 
 echo "\n=== 10. Hızlı ekle → hizli=1 → tamamlanınca hizli=0 ===\n";
 $h = cari_kart_hizli_ekle($pdo, ['unvan' => 'Hızlı Örnek Ltd.', 'tip' => 'musteri'], $UID);
 $hk = $h['ok'] ? cari_kart_oku($pdo, (int)$h['id']) : [];
 ok('hızlı ekle: kart açıldı, hizli=1, kod otomatik, para birimi TRY, aktif', $h['ok'] && (int)$hk['hizli'] === 1 && preg_match('/^C\d{5}$/', (string)$hk['kod']) === 1 && $hk['para_birimi'] === 'TRY' && (int)$hk['aktif'] === 1 && $h['kod'] === $hk['kod'], json_encode($h));
-ok('hızlı ekle: eksikler döner (kimlik + iletişim)', ($h['eksikler'] ?? []) === ['Vergi no veya TCKN', 'Telefon veya adres'] && ($h['eksik_alanlar'] ?? []) === ['kimlik', 'iletisim']);
+ok('hızlı ekle: eksikler döner (VKN)', ($h['eksikler'] ?? []) === ['Vergi no (VKN)'] && ($h['eksik_alanlar'] ?? []) === ['vergi_no']);
 ok('hızlı ekle audit: create + hizli:1', say('audit_log', "module = 'cari' AND action = 'create' AND record_id = ? AND new_values LIKE '%\"hizli\":1%'", [(int)$h['id']]) === 1);
 ok('hızlı ekle: unvan/tip zorunlu, geçersiz tip reddedilir', !cari_kart_hizli_ekle($pdo, ['unvan' => '', 'tip' => 'musteri'], $UID)['ok'] && !cari_kart_hizli_ekle($pdo, ['unvan' => 'Tipsiz Kart'], $UID)['ok'] && !cari_kart_hizli_ekle($pdo, ['unvan' => 'Kötü Tip', 'tip' => 'yok_boyle'], $UID)['ok']);
 $v4 = t_vkn('444444444');
@@ -230,7 +236,7 @@ $h2 = cari_kart_hizli_ekle($pdo, ['unvan' => 'Hızlı Kimlikli', 'tip' => 'tedar
 ok('hızlı ekle: opsiyonel alanlar yazılır; kimlik+iletişim tamam olsa da hizli=1 başlar (kullanıcı onaylayana dek)', $h2['ok'] && (int)cari_kart_oku($pdo, (int)$h2['id'])['hizli'] === 1 && ($h2['eksikler'] ?? ['x']) === []);
 ok('hızlı ekle: tekillik kuralı geçerli (aynı VKN reddedilir; TCKN de)', !cari_kart_hizli_ekle($pdo, ['unvan' => 'Hızlı Yinelenen', 'tip' => 'tedarikci', 'vergi_no' => $v4], $UID)['ok'] && !cari_kart_hizli_ekle($pdo, ['unvan' => 'Hızlı TC Yinelenen', 'tip' => 'tedarikci', 'tckn' => $t2], $UID)['ok']);
 $g1 = kart($pdo, ['unvan' => 'Hızlı Örnek Ltd.', 'tip' => 'musteri', 'telefon' => '0 555 000 00 05'], (int)$h['id']);
-ok('hâlâ eksik: kayıt yapılır, hizli=1 kalır, eksik alanlar döner + uyarı', $g1['ok'] && (int)cari_kart_oku($pdo, (int)$h['id'])['hizli'] === 1 && ($g1['eksik_alanlar'] ?? []) === ['kimlik'] && str_contains((string)$g1['uyari'], 'Vergi no veya TCKN'));
+ok('hâlâ eksik: kayıt yapılır, hizli=1 kalır, eksik alanlar döner + uyarı', $g1['ok'] && (int)cari_kart_oku($pdo, (int)$h['id'])['hizli'] === 1 && ($g1['eksik_alanlar'] ?? []) === ['vergi_no'] && str_contains((string)$g1['uyari'], 'Vergi no (VKN)'));
 $g2 = kart($pdo, ['unvan' => 'Hızlı Örnek Ltd.', 'tip' => 'musteri', 'telefon' => '0 555 000 00 05', 'vergi_no' => t_vkn('333333333')], (int)$h['id']);
 ok('eksik kalmadı: hizli=0 olur (renk normale döner), uyarı yok', $g2['ok'] && (int)cari_kart_oku($pdo, (int)$h['id'])['hizli'] === 0 && empty($g2['eksik_alanlar']));
 $g3 = kart($pdo, ['unvan' => 'Hızlı Örnek Ltd.', 'tip' => 'musteri'], (int)$h['id']);
@@ -241,7 +247,9 @@ $pk = kart($pdo, ['unvan' => 'POST Hızlı Denemesi', 'tip' => 'musteri', 'hizli
 ok('POST ile hizli alanı gönderilemez (yok sayılır)', $pk['ok'] && (int)cari_kart_oku($pdo, (int)$pk['id'])['hizli'] === 0);
 $ms3 = cari_kart_hizli_ekle($pdo, ['unvan' => 'Hızlı Müstahsil', 'tip' => 'mustahsil'], $UID);
 $g4 = kart($pdo, ['unvan' => 'Hızlı Müstahsil', 'tip' => 'mustahsil', 'telefon' => '0 555 000 00 06'], (int)$ms3['id']);
-ok('müstahsil hızlı: telefon girilince tamamlanır (TCKN/doğum olmadan hizli=0)', $ms3['ok'] && ($ms3['eksik_alanlar'] ?? []) === ['telefon'] && $g4['ok'] && (int)cari_kart_oku($pdo, (int)$ms3['id'])['hizli'] === 0);
+$g5 = kart($pdo, ['unvan' => 'Hızlı Müstahsil', 'tip' => 'mustahsil', 'telefon' => '0 555 000 00 06', 'tckn' => t_tckn('678901234'), 'dogum_tarihi' => '1970-05-06'], (int)$ms3['id']);
+ok('v630 müstahsil hızlı: yalnız telefon yetmez (TCKN+doğum eksik, hizli=1); üçü dolunca hizli=0', $ms3['ok'] && ($ms3['eksik_alanlar'] ?? []) === ['tckn', 'telefon', 'dogum_tarihi']
+    && $g4['ok'] && ($g4['eksik_alanlar'] ?? []) === ['tckn', 'dogum_tarihi'] && $g5['ok'] && (int)cari_kart_oku($pdo, (int)$ms3['id'])['hizli'] === 0, json_encode([$g4, $g5], JSON_UNESCAPED_UNICODE));
 ok('liste: hizli kolonu satırda gelir', (int)(array_values(array_filter(cari_kart_listesi($pdo)['satirlar'], fn($s) => (int)$s['id'] === (int)$h2['id']))[0]['hizli'] ?? 0) === 1);
 
 echo "\n=== 10b. Silme audit'i de maskeli (v611 kural denetimi) ===\n";

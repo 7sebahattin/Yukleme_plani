@@ -64,6 +64,28 @@ function cari_t_sema_kur(PDO $db): void
  * Uydurma örnek veri (kişisel veri YOK): 13 kart (10 = pasif, 13 = hareketsiz), karışık para birimli hareketler, 1 iptal, 1 virman, 7 grup.
  * @return array{kart:array<string,int>,hareket:array<string,int>}
  */
+/** v630: sentetik geçerli VKN (9 haneli tohum + GİB kontrol hanesi) — örnek kartlar sarı (eksik) görünmesin. */
+function cari_t_vkn(string $d9): string
+{
+    $d = array_map('intval', str_split($d9));
+    $top = 0;
+    for ($i = 0; $i < 9; $i++) {
+        $t = ($d[$i] + 9 - $i) % 10;
+        $p = ($t * (2 ** (9 - $i))) % 9;
+        if ($t !== 0 && $p === 0) $p = 9;
+        $top += $p;
+    }
+    return $d9 . (string)((10 - $top % 10) % 10);
+}
+
+/** v630: sentetik geçerli TCKN (9 haneli tohum + iki kontrol hanesi). */
+function cari_t_tckn(string $d9): string
+{
+    $d = array_map('intval', str_split($d9));
+    $d10 = ((($d[0] + $d[2] + $d[4] + $d[6] + $d[8]) * 7 - ($d[1] + $d[3] + $d[5] + $d[7])) % 10 + 10) % 10;
+    return $d9 . $d10 . ((array_sum($d) + $d10) % 10);
+}
+
 function cari_t_ornek_veri(PDO $db): array
 {
     global $UID, $IS_ADMIN;
@@ -87,6 +109,13 @@ function cari_t_ornek_veri(PDO $db): array
         ['Yeni Hareketsiz Cari', 'diger', '', 'TRY', []],
     ];
     $kart = [];
+    // v630: eksik kuralı (firma = VKN, şahıs/personel = TCKN + telefon) — örnek kartlar tam olsun; kimlik sentetik
+    $sira = 0;
+    foreach ($kartlar as $i => [$unvan, $tip, $g, $pb, $ek]) {
+        $sira++;
+        if ($tip === 'personel') $kartlar[$i][4] += ['tckn' => cari_t_tckn(sprintf('%d%08d', 9, 70000000 + $sira))];
+        elseif (!isset($ek['vergi_no'])) $kartlar[$i][4] += ['vergi_no' => cari_t_vkn(sprintf('9%08d', 80000000 + $sira))];
+    }
     foreach ($kartlar as [$unvan, $tip, $g, $pb, $ek]) {
         $r = cari_kart_kaydet($db, ['unvan' => $unvan, 'tip' => $tip, 'grup_id' => $g !== '' ? ($grup[tr_buyuk($g)] ?? '') : '', 'para_birimi' => $pb, 'aktif' => '1'] + $ek, 1);
         if (!$r['ok']) throw new RuntimeException('örnek kart: ' . $r['hata']);
