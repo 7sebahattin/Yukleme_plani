@@ -617,6 +617,18 @@ try {
       // v526: parti no — normalize (trim, kontrol karakteri, ≤60); kaynaklı (beyan/beyansız)
       // taslakta kaynak.partiNo'ya ZORLANIR (istemci değeri yok sayılır). Kaynak aktarımından SONRA.
       if (is_array($g['ortak'] ?? null)) $g['ortak'] = hks_taslak_parti_uygula($g['ortak']);
+      // v638: yurt içi bildirimde karşı taraf Caride kayıtlı ve ünvanlı olmalı (yalnız TC/VKN ile yapılamaz).
+      // Kayıtlı kişide ortak.ikinciAd HKS kuralı gereği BOŞ kalır; ulkeAd'da TC/VKN yerine cari ünvanı yazılır.
+      if (is_array($g['ortak'] ?? null)) {
+        $__cariK = hks_cari_karsi_taraf_kontrol($db, $g['ortak']);
+        if (!$__cariK['ok']) hks_json_cikti(['hata' => $__cariK['hata']], (int)($__cariK['kod'] ?? 422));
+        if (!empty($__cariK['cari']['ad']) && !empty($g['ortak']['ulkeAd'])) {
+          $__tcN = hks_tc_normalize($g['ortak']['ikinciTc'] ?? '');
+          if ($__tcN !== '') {
+            $g['ortak']['ulkeAd'] = hks_gonderilen_ulke_isimle($g['ortak']['ulkeAd'], [$__tcN => $__cariK['cari']['ad']]);
+          }
+        }
+      }
       $sonuc = hks_taslak_olustur($g);
       if (!empty($sonuc['hata'])) hks_json_cikti(['hata' => $sonuc['hata']], $sonuc['kod'] ?? 400);
       if ($eskiId !== '' && function_exists('beyan_hks_taslak_tasi')) {
@@ -1541,6 +1553,14 @@ try {
       @set_time_limit(60);
       $ham = null; $detay = null;
       $durum = hks_kayit_durumu($cfg, $tc, $ham, $detay);
+      // v638: karşı tarafın Caride kaydı var mı (salt okunur) — arayüz adı gösterir,
+      // caride yoksa yalnız TC/VKN ile bildirim yapılmasını önler.
+      $cariSema = false;
+      $cariBilgi = null;
+      try {
+        $cariSema = hks_cari_hazir($db);
+        if ($cariSema) $cariBilgi = hks_cari_tc_bul($db, $tc, true);
+      } catch (Throwable $__ce) { $cariSema = false; $cariBilgi = null; }
       $out = [
         'kisi' => [
           'tcVkn'     => $tc,
@@ -1548,6 +1568,8 @@ try {
           'kayitliMi' => $durum === HKS_DURUM_REGISTERED,   // geriye dönük kolaylık alanı
           'sifatlar'  => $detay['sifatIds'] ?? [],
         ],
+        'cariSema' => $cariSema,
+        'cari'     => $cariBilgi,
       ];
       if ($durum === HKS_DURUM_UNKNOWN) $out['ham'] = $ham;
       if (!empty($g['debug'])) {

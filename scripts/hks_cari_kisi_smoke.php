@@ -296,4 +296,80 @@ ok('tohumda / türetmede / legacy_actions\'ta anahtar YOK', !str_contains($seed,
 ok('permission_catalog etiketi var (Roller POST beyaz listesi)', isset(role_matrix_catalog_additions()['ui.hks.cari_ekle'], role_matrix_catalog_additions()['ui.hks.cari_duzenle']));
 ok('v615 aktarım izni Roller\'den kalktı', !isset(role_matrix_catalog_additions()['cari_aktarim.create']) && !str_contains((string)file_get_contents($ROOT . '/config/role_permission_matrix.php'), 'cari_aktarim'));
 
+echo "\n=== 9. v638: Gönderilenler/Gelen Cari ad çözümleme + yurt içi Cari zorunluluğu ===\n";
+require_once $ROOT . '/halkayit/tekrar_gonder_lib.php';
+$V_YOK = t_vkn('777777772');
+$V_HVZ = t_vkn('888888881');
+$pdo->prepare("INSERT INTO hks_kisiler (tc, ad, cep, kullanim_sayisi, olusturma) VALUES (?, ?, '', 1, '2026-01-01 00:00:00')")->execute([$V_HVZ, 'Yalnız Havuz Firması']);
+
+// 9a. hks_gonderilen_adlari + hks_gelen_kisi_adlari (Cari öncelikli, Havuz yedek)
+$adMap = hks_gonderilen_adlari($pdo, [
+    "Yurt içi → $V5",                              // YALNIZ cari_kartlar'da (hks_kisiler'de YOK!)
+    "Satın Alım ← $T5",                            // YALNIZ cari_kartlar.tckn'de (havuzda da var; cari kazanmalı)
+    "Yurt içi → $V1",                              // hem caride hem havuzda → cari (güncel ünvan) havuzu ezer
+    "Satın Alım ← $TE",                            // eski veri: 11 hane vergi_no
+    "Yurt içi → $V_HVZ",                           // yalnız hks_kisiler'de → havuz yedek
+    "Yurt içi → $V4",                              // pasif cari kart → geçmiş kayıtta yine adı görünür
+    "Yurt içi → $V6",                              // personel cari kart → HARİÇ (kişisel veri sızmaz)
+    'Yurt içi → ' . CARI_YURTDISI_VKN,             // 2222222222 → HARİÇ
+    "Yurt içi → $V_YOK",                           // hiçbir yerde yok
+    'Rusya',                                       // ihracat ülke adı
+]);
+ok('yalnız caride olan VKN (havuzda yok) → cari ünvanı çözülür', ($adMap[$V5] ?? '') === 'YENİ FİRMA LTD.'
+    && hks_gonderilen_ulke_isimle("Yurt içi → $V5", $adMap) === 'Yurt içi → YENİ FİRMA LTD.', json_encode($adMap, JSON_UNESCAPED_UNICODE));
+ok('carideki güncel ünvan havuzdaki eski adı EZER', ($adMap[$V1] ?? '') === 'ÖRNEK İHRACAT YENİ ÜNVAN A.Ş.', json_encode($adMap[$V1] ?? null, JSON_UNESCAPED_UNICODE));
+ok('TCKN (tckn) + eski 11 haneli vergi_no → cari ünvanı', ($adMap[$T5] ?? '') === 'YENİ MÜSTAHSİL BEŞ' && ($adMap[$TE] ?? '') === 'ESKİ KAYIT TÜCCAR');
+ok('caride yoksa havuz yedek olarak çalışır', ($adMap[$V_HVZ] ?? '') === 'Yalnız Havuz Firması');
+ok('pasif cari kart geçmiş gönderimde yine görünür', ($adMap[$V4] ?? '') === 'PASİF ÖRNEK LTD.');
+ok('personel + 2222222222 + kayıtsız VKN haritaya GİRMEZ', !isset($adMap[$V6], $adMap[CARI_YURTDISI_VKN], $adMap[$V_YOK]));
+
+$gelenMap = hks_gelen_kisi_adlari($pdo, [$V5, $V1, $V_HVZ, $V6, $V_YOK]);
+ok('gelen_sorgu (hks_gelen_kisi_adlari) da Cari + Havuz birleştirir', ($gelenMap[$V5] ?? '') === 'YENİ FİRMA LTD.'
+    && ($gelenMap[$V1] ?? '') === 'ÖRNEK İHRACAT YENİ ÜNVAN A.Ş.' && ($gelenMap[$V_HVZ] ?? '') === 'Yalnız Havuz Firması' && !isset($gelenMap[$V6], $gelenMap[$V_YOK]));
+
+// 9b. Eksik kolon (tckn yok) + havuz tablosu yok senaryoları
+$pdoEski = new PDO('sqlite::memory:');
+$pdoEski->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$pdoEski->exec("CREATE TABLE cari_kartlar (id INTEGER PRIMARY KEY, unvan TEXT, tip TEXT, vergi_no TEXT, aktif INTEGER)");
+$pdoEski->prepare("INSERT INTO cari_kartlar VALUES (1, 'Eski Şema Ltd.', 'musteri', ?, 1)")->execute([$V5]);
+ok('tckn kolonu ve hks_kisiler tablosu yokken de vergi_no üzerinden cari ünvanı çözülür',
+    hks_gonderilen_adlari($pdoEski, ["Yurt içi → $V5"]) === [$V5 => 'Eski Şema Ltd.']);
+
+// 9c. hks_cari_tc_bul + hks_cari_karsi_taraf_kontrol
+$cbV = hks_cari_tc_bul($pdo, $V5);
+$cbT = hks_cari_tc_bul($pdo, $T5);
+$cbE = hks_cari_tc_bul($pdo, $TE);
+ok('hks_cari_tc_bul: VKN / TCKN / eski 11 hane vergi_no bulur; personel & 2222222222 & yok → null',
+    ($cbV['ad'] ?? '') === 'YENİ FİRMA LTD.' && ($cbV['aktif'] ?? false) === true
+    && ($cbT['ad'] ?? '') === 'YENİ MÜSTAHSİL BEŞ' && ($cbE['ad'] ?? '') === 'ESKİ KAYIT TÜCCAR'
+    && hks_cari_tc_bul($pdo, $V6, true) === null && hks_cari_tc_bul($pdo, CARI_YURTDISI_VKN, true) === null && hks_cari_tc_bul($pdo, $V_YOK, true) === null);
+ok('hks_cari_tc_bul: pasif kart varsayılan null, pasifDahil=true ile aktif=false döner',
+    hks_cari_tc_bul($pdo, $V4) === null && ($cp = hks_cari_tc_bul($pdo, $V4, true)) !== null && $cp['aktif'] === false);
+
+ok('karsi_taraf_kontrol: yurt dışı serbest', hks_cari_karsi_taraf_kontrol($pdo, ['yurtIci' => false, 'ikinciTc' => $V_YOK])['ok'] === true);
+ok('karsi_taraf_kontrol: tamamlanacak taslak serbest', hks_cari_karsi_taraf_kontrol($pdo, ['yurtIci' => true, 'tamamlanacak' => true, 'ikinciTc' => $V_YOK])['ok'] === true);
+ok('karsi_taraf_kontrol: Cari şeması yoksa serbest', hks_cari_karsi_taraf_kontrol($bos, ['yurtIci' => true, 'ikinciTc' => $V_YOK])['ok'] === true);
+ok('karsi_taraf_kontrol: aktif Cari VKN → geçer ve cari bilgisini döner', ($kc = hks_cari_karsi_taraf_kontrol($pdo, ['yurtIci' => true, 'ikinciTc' => $V5]))['ok'] === true && ($kc['cari']['ad'] ?? '') === 'YENİ FİRMA LTD.');
+ok('karsi_taraf_kontrol: Caride olmayan çıplak VKN → 422 RED', ($kr = hks_cari_karsi_taraf_kontrol($pdo, ['yurtIci' => true, 'ikinciTc' => $V_YOK]))['ok'] === false && $kr['kod'] === 422 && str_contains($kr['hata'], 'Cari listesinde kayıtlı değil'), json_encode($kr, JSON_UNESCAPED_UNICODE));
+ok('karsi_taraf_kontrol: yalnız havuzda olan ama Caride olmayan VKN → 422 RED', ($kh = hks_cari_karsi_taraf_kontrol($pdo, ['yurtIci' => true, 'ikinciTc' => $V_HVZ]))['ok'] === false && $kh['kod'] === 422);
+ok('karsi_taraf_kontrol: pasif Cari kart → 422 RED', ($kp = hks_cari_karsi_taraf_kontrol($pdo, ['yurtIci' => true, 'ikinciTc' => $V4]))['ok'] === false && $kp['kod'] === 422 && str_contains($kp['hata'], 'pasif'));
+ok('karsi_taraf_kontrol: 2222222222 → 422 RED', ($ky = hks_cari_karsi_taraf_kontrol($pdo, ['yurtIci' => true, 'ikinciTc' => CARI_YURTDISI_VKN]))['ok'] === false && $ky['kod'] === 422);
+ok('karsi_taraf_kontrol: geçersiz biçim TC (9 hane / bozuk algoritma) → biçim hatasını hks_bildirim_dogrula\'ya bırakır',
+    hks_cari_karsi_taraf_kontrol($pdo, ['yurtIci' => true, 'ikinciTc' => '123456789'])['ok'] === true
+    && hks_cari_karsi_taraf_kontrol($pdo, ['yurtIci' => true, 'ikinciTc' => t_bozuk($T8)])['ok'] === true);
+
+// 9d. api.php + app.html statik bağlam kontrolleri
+$tk = substr($api, (int)strpos($api, "    case 'taslak_kaydet': {"), (int)strpos($api, "    case 'taslak_kopya_firmaya': {") - (int)strpos($api, "    case 'taslak_kaydet': {"));
+$kkU = substr($api, (int)strpos($api, "    case 'kayitli_kisi': {"), 1600);
+$app = (string)file_get_contents($ROOT . '/halkayit/app.html');
+ok('api taslak_kaydet: hks_cari_karsi_taraf_kontrol + ulkeAd isimlendirme var',
+    str_contains($tk, 'hks_cari_karsi_taraf_kontrol($db, $g[\'ortak\'])') && str_contains($tk, 'hks_gonderilen_ulke_isimle($g[\'ortak\'][\'ulkeAd\']'));
+ok('api kayitli_kisi: cariSema + cari (hks_cari_tc_bul) döner',
+    str_contains($kkU, 'hks_cari_tc_bul($db, $tc, true)') && str_contains($kkU, "'cariSema'") && str_contains($kkU, "'cari'"));
+ok('app.html: ikCariKontrol + ikCariDurumCiz + kisiHizliCariAc bağlı; yasak sınıf/id adı yok',
+    str_contains($app, 'function ikCariKontrol(tc)') && str_contains($app, 'if (!ikCariKontrol(tc)) return null;')
+    && str_contains($app, 'if (!ikCariKontrol(tc)) return;') && str_contains($app, 'ikCariDurumCiz(tc);')
+    && str_contains($app, 'async function kisiHizliCariAc(')
+    && !preg_match('/class="[^"]*\bkisi-ad\b|\'kisi-ad\b|id="kfAd/', $app));
+
 siparis_test_bitir();
