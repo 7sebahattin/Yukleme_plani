@@ -808,17 +808,23 @@ function edonusum_zarf_olustur(PDO $pdo, array $g, int $uid, ?EdonusumProviderIn
                 if ($kdv <= 0.0) $kdv = round((float)($ft['kdv_toplam'] ?? 0), 2);
                 if ($genel <= 0.0) $genel = round((float)($ft['genel_toplam'] ?? 0), 2);
 
-                if ($aliciVd === '' && !empty($ft['cari_id']) && db_table_exists($pdo, 'cari_kartlar')) {
+                // Alıcı adresi: yalnız BOŞ alanlar doldurulur (elle girilen ezilmez). cari_kartlar'da
+                // ilçe kolonu YOK — ilçe yalnız $g['alici_ilce']'den gelir.
+                if (($aliciVd === '' || $aliciIl === '' || $aliciAdres === '') && !empty($ft['cari_id']) && db_table_exists($pdo, 'cari_kartlar')) {
                     try {
                         $stC = $pdo->prepare('SELECT vergi_dairesi, il, adres FROM `cari_kartlar` WHERE id = ?');
                         $stC->execute([(int)$ft['cari_id']]);
                         if ($ck = $stC->fetch(PDO::FETCH_ASSOC)) {
-                            $aliciVd    = trim((string)($ck['vergi_dairesi'] ?? ''));
-                            $aliciIl    = trim((string)($ck['il'] ?? ''));
-                            $aliciAdres = trim((string)($ck['adres'] ?? ''));
+                            if ($aliciVd === '')    $aliciVd    = trim((string)($ck['vergi_dairesi'] ?? ''));
+                            if ($aliciIl === '')    $aliciIl    = trim((string)($ck['il'] ?? ''));
+                            if ($aliciAdres === '') $aliciAdres = trim((string)($ck['adres'] ?? ''));
                         }
                     } catch (PDOException $e) {}
                 }
+                // Cari kartında yoksa faturanın kendi alıcı anlık görüntüsü
+                if ($aliciVd === '')    $aliciVd    = trim((string)($ft['cari_vergi_dairesi'] ?? ''));
+                if ($aliciIl === '')    $aliciIl    = trim((string)($ft['cari_il'] ?? ''));
+                if ($aliciAdres === '') $aliciAdres = trim((string)($ft['cari_adres'] ?? ''));
                 if ($satirlar === [] && db_table_exists($pdo, 'fatura_satirlar')) {
                     try {
                         $stS = $pdo->prepare('SELECT urun_adi, miktar, birim, birim_fiyat, kdv_orani, tutar FROM `fatura_satirlar` WHERE belge_id = ? ORDER BY sira ASC, id ASC');
