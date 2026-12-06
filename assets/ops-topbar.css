@@ -1,0 +1,334 @@
+/* ==========================================================================
+   Masaüstü Bağlamsal Üst Sekme Çubuğu (ops-topbar.css)
+   Yalnızca test.scai.tr / test.asia.tr ortamlarında, >= 900px masaüstünde aktif
+   ========================================================================== */
+
+/* Varsayılan (< 900px mobil ve tablet): tamamen gizli */
+.ops-topbar-wrapper {
+    display: none;
+}
+
+/* Masaüstü görünümü (>= 900px) */
+@media (min-width: 900px) {
+    .ops-topbar-wrapper {
+        display: block;
+        position: sticky;
+        top: 0;
+        z-index: 95;
+        margin-left: var(--sb-w, 180px);
+        width: calc(100% - var(--sb-w, 180px));
+        flex-shrink: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+    }
+
+    /* Palet Fişleri sayfasının görünüm alanına temiz sığması için */
+    body.has-ops-topbar .pf-page {
+        height: calc(100dvh - 218px);
+    }
+}
+
+/* İnce WebKit yatay kaydırma çubuğu (temel) */
+.ops-topbar-wrapper::-webkit-scrollbar {
+    height: 5px;
+}
+
+/* --------------------------------------------------------------------------
+   Izgara ve Sekme Yapısı
+   -------------------------------------------------------------------------- */
+.ops-topbar {
+    display: grid;
+    grid-template-columns: repeat(var(--ops-cols, 9), minmax(112px, 1fr));
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+
+.ops-tab {
+    box-sizing: border-box;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 78px;
+    padding: 10px 8px 9px;
+    cursor: pointer;
+    border: none;
+    text-align: center;
+    text-decoration: none;
+    transition: background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+}
+
+.ops-tab:hover {
+    text-decoration: none;
+}
+
+.ops-tab:focus-visible {
+    outline: 2px solid #ef4444;
+    outline-offset: -2px;
+    z-index: 2;
+}
+
+/* Aktif sekme alt kırmızı vurgu çizgisi */
+.ops-topbar.show-red-accent .ops-tab.is-active::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #dc2626 0%, #ef4444 50%, #dc2626 100%);
+}
+
+.ops-icon {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.ops-label {
+    font-family: 'Barlow Condensed', 'Segoe UI Condensed', 'Arial Narrow', 'Inter', system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.14;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    max-width: 100%;
+}
+
+/* Okunmamış e-posta vb. sayım rozeti */
+.ops-badge {
+    position: absolute;
+    top: 7px;
+    right: 9px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #dc2626;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+/* --------------------------------------------------------------------------
+   KOYU TEMA (html[data-theme="dark"])
+   -------------------------------------------------------------------------- */
+html[data-theme="dark"] .ops-topbar-wrapper {
+    background: #1a202c;
+    border-bottom: 1px solid #090b0f;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+    scrollbar-color: #475569 #141923;
+    --ops-c-slate1: #cbd5e1;
+    --ops-c-slate2: #94a3b8;
+    --ops-c-slate3: #e2e8f0;
+    --ops-c-indigo: #818cf8;
+    --ops-c-indigo2: #c7d2fe;
+    --ops-c-green: #22c55e;
+    --ops-c-green2: #4ade80;
+    --ops-c-sky: #38bdf8;
+    --ops-c-emerald: #34d399;
+    --ops-c-amber: #f59e0b;
+    --ops-c-amber2: #fbbf24;
+    --ops-c-violet: #a78bfa;
+    --ops-c-violet2: #c4b5fd;
+    --ops-c-rose: #fb7185;
+    --ops-c-pink: #f472b6;
+    --ops-c-red: #ef4444;
+}
+
+html[data-theme="dark"] .ops-topbar-wrapper::-webkit-scrollbar-track {
+    background: #141923;
+}
+
+html[data-theme="dark"] .ops-topbar-wrapper::-webkit-scrollbar-thumb {
+    background: #475569;
+    border-radius: 999px;
+}
+
+html[data-theme="dark"] .ops-topbar-wrapper::-webkit-scrollbar-thumb:hover {
+    background: #64748b;
+}
+
+html[data-theme="dark"] .ops-tab {
+    background: linear-gradient(180deg, #3b4657 0%, #2d3646 48%, #242c3a 52%, #1f2633 100%);
+    border-right: 1px solid #12161f;
+    border-left: 1px solid rgba(255, 255, 255, 0.09);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+    color: #f1f5f9;
+}
+
+html[data-theme="dark"] .ops-tab:hover {
+    background: linear-gradient(180deg, #101319 0%, #090b0f 50%, #141820 100%);
+    box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.75);
+}
+
+html[data-theme="dark"] .ops-tab.is-active {
+    background: linear-gradient(180deg, #050608 0%, #0a0c10 48%, #101319 82%, #14171d 100%);
+    box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.92), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme="dark"] .ops-icon {
+    color: #ffffff;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+
+html[data-theme="dark"] .ops-label {
+    color: #f1f5f9;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+/* --------------------------------------------------------------------------
+   AÇIK TEMA (html:not([data-theme="dark"]))
+   -------------------------------------------------------------------------- */
+html:not([data-theme="dark"]) .ops-topbar-wrapper {
+    background: #e2e8f0;
+    border-bottom: 1px solid #cbd5e1;
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.10);
+    scrollbar-color: #94a3b8 #e2e8f0;
+    --ops-c-slate1: #475569;
+    --ops-c-slate2: #64748b;
+    --ops-c-slate3: #334155;
+    --ops-c-indigo: #4f46e5;
+    --ops-c-indigo2: #6366f1;
+    --ops-c-green: #16a34a;
+    --ops-c-green2: #15803d;
+    --ops-c-sky: #0284c7;
+    --ops-c-emerald: #059669;
+    --ops-c-amber: #d97706;
+    --ops-c-amber2: #b45309;
+    --ops-c-violet: #7c3aed;
+    --ops-c-violet2: #6d28d9;
+    --ops-c-rose: #e11d48;
+    --ops-c-pink: #db2777;
+    --ops-c-red: #dc2626;
+}
+
+html:not([data-theme="dark"]) .ops-topbar-wrapper::-webkit-scrollbar-track {
+    background: #e2e8f0;
+}
+
+html:not([data-theme="dark"]) .ops-topbar-wrapper::-webkit-scrollbar-thumb {
+    background: #94a3b8;
+    border-radius: 999px;
+}
+
+html:not([data-theme="dark"]) .ops-topbar-wrapper::-webkit-scrollbar-thumb:hover {
+    background: #64748b;
+}
+
+html:not([data-theme="dark"]) .ops-tab {
+    background: linear-gradient(180deg, #ffffff 0%, #f4f7fb 48%, #e9eff7 52%, #e2e9f3 100%);
+    border-right: 1px solid #cbd5e1;
+    border-left: 1px solid rgba(255, 255, 255, 0.9);
+    border-top: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.06);
+    color: #1e293b;
+}
+
+html:not([data-theme="dark"]) .ops-tab:hover {
+    background: linear-gradient(180deg, #edf2f9 0%, #e1e8f2 50%, #eaeff7 100%);
+    box-shadow: inset 0 2px 6px rgba(15, 23, 42, 0.10);
+}
+
+html:not([data-theme="dark"]) .ops-tab.is-active {
+    background: linear-gradient(180deg, #d7e0ec 0%, #e4ebf4 48%, #eef3f9 82%, #f5f8fc 100%);
+    box-shadow: inset 0 3px 8px rgba(15, 23, 42, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.8);
+}
+
+html:not([data-theme="dark"]) .ops-icon {
+    color: #1e293b;
+    filter: drop-shadow(0 1px 1px rgba(15, 23, 42, 0.14));
+}
+
+html:not([data-theme="dark"]) .ops-label {
+    color: #1e293b;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+html:not([data-theme="dark"]) .ops-tab.is-active .ops-label {
+    color: #0f172a;
+}
+
+/* İlk ve son sekme dış kenar çizgilerini temizle (tema özgüllüğünün üzerinde) */
+.ops-topbar .ops-tab:first-child {
+    border-left: none;
+}
+
+.ops-topbar .ops-tab:last-child {
+    border-right: none;
+}
+
+/* --------------------------------------------------------------------------
+   Tek Renk İkon Yardımcı Modu (.ops-topbar.mode-white)
+   -------------------------------------------------------------------------- */
+.ops-topbar.mode-white,
+html[data-theme="dark"] .ops-topbar.mode-white {
+    --ops-c-slate1: #e2e8f0;
+    --ops-c-slate2: #cbd5e1;
+    --ops-c-slate3: #ffffff;
+    --ops-c-indigo: #ffffff;
+    --ops-c-indigo2: #e2e8f0;
+    --ops-c-green: #ffffff;
+    --ops-c-green2: #e2e8f0;
+    --ops-c-sky: #ffffff;
+    --ops-c-emerald: #ffffff;
+    --ops-c-amber: #ffffff;
+    --ops-c-amber2: #e2e8f0;
+    --ops-c-violet: #ffffff;
+    --ops-c-violet2: #e2e8f0;
+    --ops-c-rose: #ffffff;
+    --ops-c-pink: #ffffff;
+    --ops-c-red: #ffffff;
+}
+
+.ops-topbar.mode-white .ops-icon,
+html[data-theme="dark"] .ops-topbar.mode-white .ops-icon {
+    color: #ffffff;
+}
+
+html:not([data-theme="dark"]) .ops-topbar.mode-white {
+    --ops-c-slate1: #334155;
+    --ops-c-slate2: #475569;
+    --ops-c-slate3: #1e293b;
+    --ops-c-indigo: #1e293b;
+    --ops-c-indigo2: #334155;
+    --ops-c-green: #1e293b;
+    --ops-c-green2: #334155;
+    --ops-c-sky: #1e293b;
+    --ops-c-emerald: #1e293b;
+    --ops-c-amber: #1e293b;
+    --ops-c-amber2: #334155;
+    --ops-c-violet: #1e293b;
+    --ops-c-violet2: #334155;
+    --ops-c-rose: #1e293b;
+    --ops-c-pink: #1e293b;
+    --ops-c-red: #1e293b;
+}
+
+html:not([data-theme="dark"]) .ops-topbar.mode-white .ops-icon {
+    color: #1e293b;
+}
+
+/* --------------------------------------------------------------------------
+   Yazdırma Koruması (@media print & body.print-mode)
+   -------------------------------------------------------------------------- */
+body.print-mode .ops-topbar-wrapper {
+    display: none !important;
+}
+
+@media print {
+    .ops-topbar-wrapper {
+        display: none !important;
+    }
+}

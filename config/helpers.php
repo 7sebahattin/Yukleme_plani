@@ -13,12 +13,13 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v638');
+    define('APP_SURUM', 'v639');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
 require_once __DIR__ . '/cache_export_helpers.php';
 require_once __DIR__ . '/buyuk_harf.php';
+require_once __DIR__ . '/ops_topbar.php';
 
 // --- HTML kaçışı ---
 function h($v): string {
@@ -833,8 +834,8 @@ function nav_grup_ikon_svg(string $yol): string {
     return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' . $yol . '</svg>';
 }
 
-function render_desktop_sidebar(string $base): void {
-    $m = nav_menu_modeli($base);
+function render_desktop_sidebar(string $base, ?array $menu = null): void {
+    $m = $menu ?? nav_menu_modeli($base);
     $lnk = function (array $o) use ($base) {
         echo '<a href="' . $base . h($o['href']) . '" class="sidebar-link' . ($o['aktif'] ? ' active' : '') . '"'
            . ($o['aktif'] ? ' aria-current="page"' : '')
@@ -1364,6 +1365,7 @@ function render_header(string $title, bool $print_mode = false): void {
     })();
     </script>
     <link rel="stylesheet" href="<?= $base ?>assets/style.css?v=<?= filemtime(__DIR__ . '/../assets/style.css') ?>">
+<?php if (!$print_mode && function_exists('render_ops_topbar_css')) render_ops_topbar_css($base); ?>
 </head>
 <?php
     // Aktif depo rengi: CSS değişkeni olarak body'ye enjekte edilir.
@@ -1382,6 +1384,14 @@ function render_header(string $title, bool $print_mode = false): void {
     // body 'bn-yok' alır: --bn-h 0 olur, alt boşluk kalkar.
     $GLOBALS['_nav_alt_model'] = $print_mode ? null : nav_alt_model();
     $__body_cls = $print_mode ? 'print-mode' : ($GLOBALS['_nav_alt_model'] === null ? 'bn-yok' : '');
+    // Test ortamı bağlamsal masaüstü topbar (canlı asya.scai.tr etkilenmez)
+    $__ops_menu = null;
+    $__ops_grup = null;
+    if (!$print_mode && function_exists('ops_topbar_test_ortami_mi') && ops_topbar_test_ortami_mi()) {
+        $__ops_menu = nav_menu_modeli($base);
+        $__ops_grup = ops_topbar_hazirla($base, $__ops_menu);
+        if ($__ops_grup !== null) $__body_cls = trim($__body_cls . ' has-ops-topbar');
+    }
     // v454 / Faz 1 B-17: sunucu kilitliyse içerik ilk çizimde gizli gelir (kilit penceresi app.js ile açılır; yalnız masaüstü).
     $__ek_kilitli = function_exists('ekran_kilit_oturum_kilitli_mi')
         ? ekran_kilit_oturum_kilitli_mi()
@@ -1461,7 +1471,9 @@ function render_header(string $title, bool $print_mode = false): void {
         <?php unset($__adp); ?>
     </div>
 </header>
-<?php render_desktop_sidebar($base); ?>
+<?php render_desktop_sidebar($base, $__ops_menu); ?>
+<?php if ($__ops_grup !== null && function_exists('render_ops_topbar')) render_ops_topbar($base, $__ops_grup); ?>
+<?php unset($__ops_menu, $__ops_grup); ?>
 <?php endif; ?>
 <main class="container">
 <?php
