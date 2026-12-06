@@ -427,6 +427,7 @@ $yazdirEk = function (?string $bolumAdi): string {
             <span class="sip-soluk"><?= h(sipui_zaman((string)$b['created_at'])) ?> · <?= h(sipui_boyut((int)$b['boyut'])) ?></span>
             <?php if ($b['durum'] === 'hata'): ?><span class="sip-hata-metin">Hata: <?= h((string)($b['hata_mesaj'] ?? 'işlenemedi')) ?></span>
             <?php else: ?><span class="sip-soluk">Hiçbir sevkiyata bağlı değil.</span><?php endif; ?>
+            <?php if ($b['tur'] === 'bilinmiyor' && $icIsle): ?><span class="sip-soluk">OGL ödeme avizosu / debit note ise «Yeniden işle» Ödemeler'e aktarır (v635).</span><?php endif; ?>
           </div>
           <div class="sip-yetim-eylem">
             <?php if ($icIndir): ?><a class="btn btn-sm" href="siparis_belge.php?id=<?= (int)$b['id'] ?>" data-sip-onizle data-id="<?= (int)$b['id'] ?>">Önizle</a><?php endif; ?>

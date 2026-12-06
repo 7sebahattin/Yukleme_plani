@@ -471,6 +471,30 @@ $bos = siparis_test_dosya(siparis_test_pdf('yetim1'), 'yetim.pdf');
 $kk = siparis_dosya_kaydet($db, $bos, 1, 'DEPO1', siparis_test_mover());
 $x = $K(['islem' => 'yeniden_isle', 'belge_id' => (string)$kk['belge_id']]);
 ok('yeniden_isle: ayrıştırıcı gerçek PDF olmadığı için hata gösterir, sayfa düşmez', in_array($x['flash']['type'] ?? '', ['error', 'success'], true) && $x['hata'] === null);
+// v635: «Tanınmayan» kalmış OGL ödeme avizosu → «Yeniden işle» Ödemeler'e yazar, yetim satırı (silme yetkisiyle) kaldırır
+$avz = siparis_dosya_kaydet($db, siparis_test_dosya(siparis_test_pdf('avizo-yetim'), 'Asya Fresh avizo.pdf'), 1, 'DEPO1', siparis_test_mover());
+$avzId = (int)$avz['belge_id'];
+$db->prepare("UPDATE siparis_belgeler SET tur = 'bilinmiyor' WHERE id = ?")->execute([$avzId]);
+$fx = json_decode((string)file_get_contents($ROOT . '/scripts/fixtures/siparis/odeme_avizosu_pages.json'), true)['pages'];
+$sg = []; foreach ($fx as $n => $v) $sg[(int)$n] = $v;
+$avzDoc = siparis_pdf_parse_payment_advice($sg);
+$GLOBALS['_siparis_parse_override'] = fn(string $y): array => $avzDoc;
+$x = $K(['islem' => 'yeniden_isle', 'belge_id' => (string)$avzId]);
+ok('v635 yeniden_isle: Tanınmayan avizo + ödeme yetkisi YOK → «sipariş belgesi değildir» hatası, satır yerinde',
+    ($x['flash']['type'] ?? '') === 'error' && str_contains((string)($x['flash']['msg'] ?? ''), 'sipariş belgesi değildir') && say($db, 'siparis_belgeler', 'id = ? AND deleted_at IS NULL', [$avzId]) === 1, json_encode([$x['flash'], $x['hata']]));
+$kvVardi = (bool)$db->query("SELECT COUNT(*) FROM sqlite_master WHERE name = 'hks_kv'")->fetchColumn();
+if (!$kvVardi) $db->exec('CREATE TABLE hks_kv (anahtar VARCHAR(60) PRIMARY KEY, deger MEDIUMTEXT)');
+require_once $ROOT . '/config/siparis_odeme.php';
+foreach (siparis_odeme_tablolar() as $ad => $ddl) { [$cr, $ix] = siparis_ddl_sqlite($ddl); $db->exec(str_replace('CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS ', $cr)); }
+rol(array_merge($ADMIN, ['reports.export', 'hesap.pay']), true); $tok = csrf();
+$x = $K(['islem' => 'yeniden_isle', 'belge_id' => (string)$avzId]);
+ok('v635 yeniden_isle: ödeme yetkilisi → avizo Ödemeler\'e yazıldı, yetim satırı kaldırıldı, Ödemeler\'e yönlendi',
+    ($x['flash']['type'] ?? '') === 'success' && say($db, 'siparis_odemeler') === 1 && say($db, 'siparis_belgeler', 'id = ? AND deleted_at IS NULL', [$avzId]) === 0
+    && str_contains((string)$x['git'], 'siparis_odemeler.php') && say($db, 'audit_log', "action = 'siparis_belge_yukle' AND new_values LIKE ?", ['%"tur":"odeme"%']) === 1, json_encode([$x['flash'], $x['git'], $x['hata']]));
+unset($GLOBALS['_siparis_parse_override']);
+$db->exec('DROP TABLE siparis_odemeler');
+if (!$kvVardi) $db->exec('DROP TABLE hks_kv');
+rol($ADMIN, true); $tok = csrf();
 $GLOBALS['_siparis_parse_override'] = fn(string $y): array => ['doc_type' => 'unknown', 'checks' => [], 'warnings' => [], 'meta' => []];
 $x = $K(['islem' => 'belge_bagla', 'belge_id' => (string)$kk['belge_id'], 'sevkiyat_id' => (string)$sid2]);
 unset($GLOBALS['_siparis_parse_override']);
@@ -627,6 +651,14 @@ $x = $yukle([['a.pdf', siparis_test_pdf('u1')]]);
 ok('v375: sürüm güncel olunca tekrar yükleme yine "Zaten yüklü"', (($_SESSION['siparis_yukleme'][0]['durum'] ?? '') === 'zaten') && say($db, 'siparis_belgeler') === $nB);
 $x = $yukle([['b.pdf', siparis_test_pdf('hedefli')]], ['sevkiyat_id' => (string)$sid1], ['sevkiyat_id' => (string)$sid1]);
 ok('yükleme: hedef sevkiyatla → detaya yönlendirir, tanınmayan belge "diğer" bağlanır', str_contains((string)$x['git'], 'siparis_view.php?id=' . $sid1) && say($db, 'siparis_belge_bag', 'sevkiyat_id = ?', [$sid1]) >= 2);
+// v635: OGL ödeme avizosu elle yüklenince «Tanınmayan» belge satırı AÇILMAZ; ödeme yetkisi (reports.export + hesap.pay + siparis.odeme) yoksa açıklamalı hata
+$n0 = say($db, 'siparis_belgeler');
+$SIP_PARSE = fn(string $y): array => ['doc_type' => 'payment_advice', 'ok' => true, 'checks' => [], 'warnings' => []];
+$x = $yukle([['Asya Fresh avizo.pdf', siparis_test_pdf('avizo-ui')]]);
+$s1 = $_SESSION['siparis_yukleme'][0] ?? [];
+ok('v635 yükleme: avizo sipariş belgesi olarak KAYDEDİLMEZ; ödeme yetkisi yoksa «sipariş belgesi değildir» hatası', $x['hata'] === null && ($s1['durum'] ?? '') === 'hata' && ($s1['tur'] ?? '') === 'odeme'
+    && str_contains((string)($s1['hata'] ?? ''), 'sipariş belgesi değildir') && say($db, 'siparis_belgeler') === $n0, json_encode([$x['hata'], $s1]));
+$SIP_PARSE = fn(string $y): array => ['doc_type' => 'unknown', 'checks' => [], 'warnings' => [], 'meta' => []];
 $x = $yukle([['c.pdf', siparis_test_pdf('x')]], [], [], ['CONTENT_LENGTH' => (string)(sipui_ini_bayt((string)ini_get('post_max_size')) + 5)]);
 ok('yükleme: post_max_size aşımı → anlaşılır mesaj (CSRF hatası DEĞİL)', str_contains((string)($x['flash']['msg'] ?? ''), 'çok büyük') && $x['hata'] === null);
 $x = sayfa('siparis_yukle.php', [], [], [], ['CONTENT_LENGTH' => '999999999']);

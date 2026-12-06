@@ -165,6 +165,27 @@ if ($islem === 'belge_bagla' || $islem === 'yeniden_isle') {
     siparis_belge_kapi($pdo, (int)$b['id'], 'edit');   // v504
     // v442: invoice (sistemde üretilir) ve e-fatura (Invoice sayfasından yüklenir) içerikten sınıflanmaz; yeniden işleme / başka sevkiyata bağlama bu belgeleri bozardı
     if (in_array((string)$b['tur'], ['invoice', 'efatura'], true)) $hata('Invoice / e-fatura belgeleri yeniden işlenmez ya da başka sevkiyata bağlanmaz (Invoice sayfasından yönetilir).', (int)($_POST['donus_belge'] ?? 0) > 0 ? 'siparis_belge.php?id=' . (int)$_POST['donus_belge'] : 'siparisler.php#yetim');
+    // v635: «Tanınmayan» olarak kalmış OGL ödeme avizosu / debit note → «Yeniden işle» Ödemeler'e yazar ve yetim satırı kaldırır
+    // (sevkiyata BAĞLANMAZ; kapı elle yüklemeyle aynı: siparis_odeme_belge_yetkili). Ödeme belgesi değilse olağan yeniden işlemeye düşer.
+    if ($islem === 'yeniden_isle' && (string)$b['tur'] === 'bilinmiyor' && ($yol = siparis_dosya_yolu($b)) !== null) {
+        require_once __DIR__ . '/config/siparis_cari.php';
+        require_once __DIR__ . '/config/siparis_debit.php';
+        $od = siparis_odeme_belge_yukle($pdo, ['name' => (string)$b['orijinal_ad'], 'tmp_name' => $yol, 'error' => UPLOAD_ERR_OK, 'size' => (int)@filesize($yol)],
+            $uid, siparis_odeme_belge_yetkili(), 'copy');
+        if ($od !== null) {
+            if ($od['durum'] === 'hata') $hata((string)$od['hata'], 'siparisler.php#yetim');
+            // yetim satırı kaldırmak = belge silme: yalnız silme yetkisi olan (require_siparis('delete') koşulu + bölüm Sil) kaldırır, yoksa satır kalır
+            $silebilir = can_siparis('delete') && role_matrix_page_can('siparis', 'ogl', 'delete') && role_ogl_can('', 'delete');
+            $sil = $silebilir ? siparis_belge_sil($pdo, (int)$b['id'], $uid) : ['ok' => false];
+            audit_log_event('siparis_belge_yukle', 'siparis', (int)$b['id'], null, [
+                'belge_id' => (int)$b['id'], 'tur' => 'odeme', 'odeme_tur' => (string)$od['odeme_tur'], 'durum' => (string)$od['durum'],
+                'islem' => $islem, 'yetim_silindi' => !empty($sil['ok']) ? 1 : 0,
+            ]);
+            set_flash('success', (string)$od['odeme_mesaj'] . (!empty($sil['ok']) ? ' Ödeme belgesi olduğu için «Eşleşmemiş belgeler»den kaldırıldı.'
+                : ' Ödeme belgesidir — «Eşleşmemiş belgeler»deki satırı silme yetkisi olan biri kaldırabilir.'));
+            $git('siparis_odemeler.php');
+        }
+    }
     $hedefSid = null;
     if ($islem === 'belge_bagla') {
         $hedefSid = (int)($_POST['sevkiyat_id'] ?? 0);

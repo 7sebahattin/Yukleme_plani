@@ -83,6 +83,21 @@ ok('💶 ödeme bildirimi akışta', in_array('💶', array_column(siparis_bildi
 ok('defter: adres_onay ödeme ALMAYAN tarama için son karar, ödeme alan için onaysızken son, onaylıyken değil',
     siparis_mail_defter_son_mu(['sonuc' => 'adres_onay'], ['po', 'pc']) && siparis_mail_defter_son_mu(['sonuc' => 'adres_onay'], ['po', 'odeme'], false) && !siparis_mail_defter_son_mu(['sonuc' => 'adres_onay'], ['odeme'], true));
 
+echo "\n=== B2. v635: elle yüklenip «Tanınmayan» kalmış avizo otomatik taramada ödemeye yazılır ===\n";
+$elleBayt = smt_pdf('odeme-elle');
+$db->prepare('INSERT INTO siparis_belgeler (tur, kaynak, durum, sha256, disk_adi, orijinal_ad, mime, boyut, depo, yukleyen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    ->execute(['bilinmiyor', 'yukleme', 'islendi', hash('sha256', $elleBayt), 'x.pdf', 'avizo-elle.pdf', 'application/pdf', strlen($elleBayt), 'DEPO1', 1, $SIMDI]);
+$odOnce = $say('SELECT COUNT(*) FROM siparis_odemeler');
+$mEl = smt_mail($A, $MA, 'odeme@ornek.test', [smt_ek('2', 'avizo-elle.pdf', $elleBayt)], '2026-11-19 12:30:00');
+$r = $oto();
+$d = siparis_mail_defter($db, [$mEl])[$mEl]['2'] ?? [];
+ok('aynı içerik siparis_belgeler\'de olsa da avizo ödemeye yazıldı (eskiden «zaten» ile yutuluyordu)', $say('SELECT COUNT(*) FROM siparis_odemeler') === $odOnce + 1 && ($d['sonuc'] ?? '') === 'alindi', json_encode([$d, $r['sayac'] ?? null]));
+$db->exec("UPDATE siparis_belgeler SET deleted_at = '2026-11-19 12:40:00' WHERE orijinal_ad = 'avizo-elle.pdf'");
+$mEl2 = smt_mail($A, $MA, 'odeme@ornek.test', [smt_ek('2', 'avizo-elle.pdf', $elleBayt)], '2026-11-19 12:45:00');
+$r = $oto();
+$d = siparis_mail_defter($db, [$mEl2])[$mEl2]['2'] ?? [];
+ok('«Tanınmayan» satırı silinmiş olsa da avizo «silinmis» sayılmaz → ödeme zaten kayıtlı (zaten)', ($d['sonuc'] ?? '') === 'zaten' && $say('SELECT COUNT(*) FROM siparis_odemeler') === $odOnce + 1, json_encode($d));
+
 echo "\n=== C. Yük sınırı + yeni mail önce ===\n";
 $eskiler = [];
 for ($i = 1; $i <= 3; $i++) $eskiler[] = smt_mail($A, $MA, 'x' . $i . '@ornek.test', [smt_ek('2', "e$i.pdf", smt_pdf('bilinmiyor-e' . $i))], '2026-10-0' . $i . ' 10:00:00');

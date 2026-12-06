@@ -449,6 +449,10 @@ function sipui_uyari_kodu_etiketi(string $kod): ?string
 function sipui_sonuc_metni(array $r): string
 {
     if (($r['durum'] ?? '') === 'hata') return '<span class="sip-hata-metin">Hata: ' . h((string)($r['hata'] ?? 'işlenemedi')) . '</span>';
+    if (($r['tur'] ?? '') === 'odeme') {   // v635: elle yüklenen OGL ödeme avizosu / debit note → Ödemeler
+        return h((string)($r['odeme_mesaj'] ?? 'Ödemelere işlendi.')) . ' · <a href="siparis_odemeler.php">Ödemeler</a>'
+            . '<div class="sip-soluk sip-sonuc-mesaj">Ödeme belgesidir — sevkiyata bağlanmaz.</div>';
+    }
     if (($r['durum'] ?? '') === 'zaten') {
         $l = [];
         foreach ((array)($r['sevkiyatlar'] ?? []) as $s) $l[] = '<a href="siparis_view.php?id=' . (int)$s['id'] . '">' . h((string)$s['order_ref']) . '</a>';

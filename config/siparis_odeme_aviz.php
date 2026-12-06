@@ -21,7 +21,7 @@ require_once __DIR__ . '/siparis_core.php';
 require_once __DIR__ . '/siparis_invoice.php';   // siparis_inv_kv_oku/yaz + SIPARIS_INV_GIRDI_KV_ON (yalnız fonksiyon tanımlar, dompdf YÜKLEMEZ)
 
 /** Avizo ayrıştırıcı/kapı sürümü: ayrıştırıcı düzeltilince bump edilir → yalnız Ödeme düğmesi eski `okunamadi`/`taninmadi` kayıtları yeniden dener. */
-const SIPARIS_ODEME_AVIZO_SURUM = 'a3';   // v529: çok sayfalı + "Invoice" biçimli (kalite) debit → eski `taninmadi` Ödeme düğmesinde bir kez yeniden denenir (a2: v492 debit desteği)
+const SIPARIS_ODEME_AVIZO_SURUM = 'a4';   // v635: eksi birim fiyatlı yuvarlama satırı (-0,01) taşıyan debit artık okunur → eski `okunamadi` ve kısmi okunmuş (sayfa_hata > 0) kayıtlar bir kez yeniden denenir · a3 = v529: çok sayfalı + "Invoice" biçimli (kalite) debit → eski `taninmadi` Ödeme düğmesinde bir kez yeniden denenir (a2: v492 debit desteği)
 const SIPARIS_ODEME_AVIZ_KV = 'siparis_odeme_aviz_';
 const SIPARIS_ODEME_AVIZ_MAX = 500;
 
@@ -241,7 +241,8 @@ function siparis_odeme_aviz_isle(PDO $pdo, array $doc, array $kaynak, int $uid, 
 
     $kvYaz = function (int $id, array $esl, bool $manuel) use ($pdo, $doc, $kaynak, $kurus, $pb, $tarih): bool {
         return siparis_odeme_aviz_kaydet($pdo, $id, [
-            'v' => 1, 'kaynak' => 'mail', 'mail_id' => (int)($kaynak['m'] ?? 0), 'parca' => (string)($kaynak['p'] ?? ''), 'hesap_id' => (int)($kaynak['h'] ?? 0),
+            // v635: kaynak elle yüklemede 'elle' (Belge yükle / Yeniden işle), mail taramasında 'mail'
+            'v' => 1, 'kaynak' => (string)($kaynak['tur'] ?? 'mail'), 'mail_id' => (int)($kaynak['m'] ?? 0), 'parca' => (string)($kaynak['p'] ?? ''), 'hesap_id' => (int)($kaynak['h'] ?? 0),
             'bagli_manuel' => $manuel, 'tarih' => $tarih, 'pb' => $pb, 'toplam_kurus' => $kurus, 'rechnung_kurus' => (int)($doc['sums']['rechnung_kurus'] ?? 0),
             'olusturuldu' => siparis_simdi(), 'ozet' => $esl['ozet'], 'satirlar' => $esl['satirlar'],
         ]);
@@ -283,7 +284,7 @@ function siparis_odeme_aviz_isle(PDO $pdo, array $doc, array $kaynak, int $uid, 
     // 10) ödeme (TEK yazma yolu)
     $x = siparis_odeme_ekle($pdo, [
         'tutar' => siparis_odeme_aviz_para($kurus), 'tarih' => $tarih, 'para_birimi' => $pb,
-        'aciklama' => 'OGL ödeme avizosu ' . $tarihG . ' · mailden · ' . count($rows) . ' kalem',
+        'aciklama' => 'OGL ödeme avizosu ' . $tarihG . ' · ' . (($kaynak['tur'] ?? 'mail') === 'elle' ? 'elle yüklendi' : 'mailden') . ' · ' . count($rows) . ' kalem',
         'dekont_no' => 'AVZ-' . date('Ymd', (int)strtotime($tarih)), 'istek_id' => $istek,
     ], $uid);
     if (!$x['ok']) return $r('hata', 'Ödeme kaydedilemedi: ' . $x['mesaj']);
