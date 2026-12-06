@@ -492,6 +492,7 @@ function render_ops_topbar(string $base, ?array $grup = null): void {
         . '["#fatura",".ft-liste-ust"],'
         . '["#kasa",".ks-eylemler"],'
         . '["#ceksenet","header.cs-baslik"],'
+        . '["#doviz","header.dv-ust"],'
         . '[".muh-wrap",".muh-kart > .muh-baslik-bar"],'
         . '[".muh-wrap",".muh-kart > .muh-eylem-satir"]'
         . '];'
