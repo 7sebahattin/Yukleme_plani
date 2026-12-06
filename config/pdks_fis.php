@@ -29,6 +29,7 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
+require_once __DIR__ . '/buyuk_harf.php';
 require_once __DIR__ . '/pdks_faz8j.php';
 require_once __DIR__ . '/pdks_faz8b.php';
 require_once __DIR__ . '/pdks_servis.php';
@@ -1313,7 +1314,7 @@ function pdks_fis_secenek(array $in): array
         'ek_yaz' => !empty($in['ek_yaz']),
         // v464: mevcut FİŞ kaynaklı kayıtların ÜSTÜNE YAZ (eski kayıtlar iptal edilir, silinmez) + zorunlu gerekçe.
         'ustune_yaz' => !empty($in['ustune_yaz']),
-        'ustune_gerekce' => pdks_fis_metin_duz($in['ustune_gerekce'] ?? '', PDKS_FIS_USTUNE_GEREKCE_MAX),
+        'ustune_gerekce' => tr_buyuk(pdks_fis_metin_duz($in['ustune_gerekce'] ?? '', PDKS_FIS_USTUNE_GEREKCE_MAX)),
     ];
 }
 
@@ -2427,7 +2428,7 @@ function pdks_fis_sifirla_uygula(PDO $pdo, int $foremanId, string $bas, string $
     if ($e = pdks_faz8j_yetki()) return ['hata' => $e] + $sonuc;
     if (!pdks_faz8j_sema_hazir($pdo)) return ['hata' => 'Faz 8J şeması henüz hazır değil.'] + $sonuc;
     if ($e = pdks_faz8j_aktif_depo_kontrol($depo)) return ['hata' => $e] + $sonuc;
-    $gerekce = pdks_fis_metin_duz($gerekce, PDKS_FIS_USTUNE_GEREKCE_MAX);
+    $gerekce = tr_buyuk(pdks_fis_metin_duz($gerekce, PDKS_FIS_USTUNE_GEREKCE_MAX));
     if ($gerekce === '') return ['hata' => 'Gerekçe zorunludur.'] + $sonuc;
     if (!preg_match('/^[a-f0-9]{32}$/D', $istekId)) return ['hata' => 'Geçersiz istek anahtarı; sayfayı yenileyip tekrar deneyin.'] + $sonuc;
     if (pdks_fis_sifirla_istek_kayitli($pdo, $istekId)) return ['hata' => 'Bu işlem zaten yapılmış (tekrar gönderim).', 'tekrar' => true] + $sonuc;
@@ -2553,7 +2554,7 @@ function pdks_fis_etkilenen_rapor(PDO $pdo, ?int $foremanId, string $bas, string
                 if (($f['etkin_sinif'] ?? null) === 'yarim' || !empty($f['sinif_onayi_gerekli'])) {
                     $ad = (string)($d['worker_type_name_snapshot'] ?? '?');
                     $tip[$ad] = ($tip[$ad] ?? 0) + 1;
-                    if ($ad === $erkekAd) $erkekYarim = true;
+                    if (pdks_gunluk_tip_kod_adindan($ad) === 'ERKEK') $erkekYarim = true;
                 }
             }
         }

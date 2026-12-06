@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'save') {
         $id   = (int)($_POST['id'] ?? 0);
-        $urun = trim((string)($_POST['urun'] ?? ''));
+        $urun = tr_buyuk((string)($_POST['urun'] ?? ''));
         if ($urun === '') {
             set_flash('error', 'Ürün / malzeme adı zorunlu.');
             header('Location: maliyet_ambalaj.php'); exit;
@@ -45,12 +45,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($date !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) $date = '';
 
         $vals = [
-            'firma'      => substr(trim((string)($_POST['firma'] ?? '')), 0, 150),
-            'urun'       => substr($urun, 0, 200),
+            'firma'      => mb_substr(tr_buyuk((string)($_POST['firma'] ?? '')), 0, 150, 'UTF-8'),
+            'urun'       => mb_substr($urun, 0, 200, 'UTF-8'),
             'fiyat'      => num($_POST['fiyat'] ?? 0),
-            'birim'      => substr(trim((string)($_POST['birim'] ?? 'adet')) ?: 'adet', 0, 24),
+            'birim'      => mb_substr(tr_buyuk((string)($_POST['birim'] ?? 'ADET')) ?: 'ADET', 0, 24, 'UTF-8'),
             'price_date' => $date ?: null,
-            'note'       => substr(trim((string)($_POST['note'] ?? '')), 0, 255),
+            'note'       => mb_substr(tr_buyuk((string)($_POST['note'] ?? '')), 0, 255, 'UTF-8'),
             'is_active'  => !empty($_POST['is_active']) ? 1 : 0,
         ];
 

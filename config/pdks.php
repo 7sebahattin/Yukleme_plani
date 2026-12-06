@@ -17,6 +17,7 @@
 // =========================================================
 
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 require_once __DIR__ . '/role_pdks_matrix.php';
 
 // ── Yapılandırma ──────────────────────────────────────────
@@ -852,17 +853,17 @@ function pdks_personel_alan_temizle(array $veri): array
     $bos_veya = function ($v) { $v = trim((string)($v ?? '')); return $v === '' ? null : $v; };
     $uid_raw = $veri['user_id'] ?? null;
     return [
-        'personnel_no' => $bos_veya(mb_substr(trim((string)($veri['personnel_no'] ?? '')), 0, 30, 'UTF-8')),
-        'full_name'    => mb_substr(trim((string)($veri['full_name'] ?? '')), 0, 150, 'UTF-8'),
-        'department'   => mb_substr(trim((string)($veri['department'] ?? '')), 0, 100, 'UTF-8'),
-        'job_title'    => mb_substr(trim((string)($veri['job_title']  ?? '')), 0, 100, 'UTF-8'),
+        'personnel_no' => $bos_veya(mb_substr(tr_buyuk((string)($veri['personnel_no'] ?? '')), 0, 30, 'UTF-8')),
+        'full_name'    => mb_substr(tr_buyuk((string)($veri['full_name'] ?? '')), 0, 150, 'UTF-8'),
+        'department'   => mb_substr(tr_buyuk((string)($veri['department'] ?? '')), 0, 100, 'UTF-8'),
+        'job_title'    => mb_substr(tr_buyuk((string)($veri['job_title']  ?? '')), 0, 100, 'UTF-8'),
         'depo'         => mb_substr(trim((string)($veri['depo']       ?? '')), 0, 150, 'UTF-8'),
         'status'       => (string)($veri['status'] ?? 'aktif'),
         'user_id'      => ($uid_raw === '' || $uid_raw === null) ? null : (int)$uid_raw,
         'phone'        => $bos_veya(mb_substr(trim((string)($veri['phone'] ?? '')), 0, 30, 'UTF-8')),
         'hire_date'    => $bos_veya($veri['hire_date']  ?? ''),
         'leave_date'   => $bos_veya($veri['leave_date'] ?? ''),
-        'notes'        => $bos_veya($veri['notes'] ?? ''),
+        'notes'        => $bos_veya(tr_buyuk((string)($veri['notes'] ?? ''), true)),
     ];
 }
 

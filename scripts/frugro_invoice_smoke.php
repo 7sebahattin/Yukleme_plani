@@ -104,7 +104,7 @@ $sayfaK = (string)file_get_contents($ROOT . '/frugro_invoice.php');
 $kodsuz = preg_replace('#//.*$#m', '', $kaynak) ?? $kaynak;
 ok('declare(strict_types=1) + doğrudan istek koruması', str_contains(substr($kaynak, 0, 3000), 'declare(strict_types=1)') && str_contains($kaynak, 'realpath((string)($_SERVER[\'SCRIPT_FILENAME\']'));
 ok('kodda IBAN / VAT / banka DEĞERİ yok', !preg_match('/\b[A-Z]{2}\d{2}\s?[A-Z0-9]{4}\s?\d{4}/', $kodsuz) && !preg_match('/GB\s?259\s?644/', $kodsuz) && !str_contains($kodsuz, '8330514103'));
-ok('menşe notu sabiti koşulsuz ve şablonda kullanılır', str_contains($kaynak, "const FRGI_MENSE_NOTU = 'Unless specified otherwise, these goods are of Türkiye preferential origin';") && str_contains($kaynak, '<?= h(FRGI_MENSE_NOTU) ?>'));
+ok('menşe notu sabiti koşulsuz ve şablonda kullanılır', str_contains($kaynak, "const FRGI_MENSE_NOTU = 'UNLESS SPECIFIED OTHERWISE, THESE GOODS ARE OF TÜRKİYE PREFERENTIAL ORIGIN';") && str_contains($kaynak, '<?= h(FRGI_MENSE_NOTU) ?>'));
 ok('PDF diske YAZILMAZ (file_put_contents / SIPARIS_DEPO yok)', !preg_match('/file_put_contents|SIPARIS_DEPO|fopen\(|\bsiparis_belgeler\b/', $kodsuz));
 ok('dompdf siparis_inv_pdf() yeniden kullanılır (kopya yok)', str_contains($kaynak, 'siparis_inv_pdf(') && !str_contains($kodsuz, 'new \\Dompdf'));
 ok("'USD' başlığı 'USD' (2024 örneğindeki 'UNIT PRICE' hatası kopyalanmadı)", frgi_para_birimleri()['USD']['baslik'] === 'USD' && !str_contains($kodsuz, 'UNIT PRICE'));
@@ -233,7 +233,7 @@ ok('RUB: başlık "BOX PRICE<br>RUBLE" + ₽31.152,00 + ACCOUNT IBAN RUB (girile
 ok('USD IBAN ayarda girilirse USD şablonunda basılır; GBP IBAN\'ı USD\'de basılmaz', str_contains(frgi_html($snapU, array_merge($ayar, ['iban_usd' => T_IBAN_USD, 'iban_gbp' => T_IBAN_GBP])), frgi_iban_goster(T_IBAN_USD)) && !str_contains(frgi_html($snapU, array_merge($ayar, ['iban_usd' => T_IBAN_USD, 'iban_gbp' => T_IBAN_GBP])), frgi_iban_goster(T_IBAN_GBP)));
 ok('kutu 5.200 noktalı binlik', str_contains(frgi_html(['kutu' => 5200] + $snap, $ayar), '5.200'));
 ok('net/brüt "18.520 KG" / "20.995 KG"', str_contains($html, '18.520 KG') && str_contains($html, '20.995 KG'));
-ok('menşe notu KOŞULSUZ (ayar boş olsa da)', str_contains($html, 'Unless specified otherwise, these goods are of Türkiye preferential origin') && str_contains(frgi_html($snap, array_fill_keys(array_keys($ayar), '')), 'Unless specified otherwise, these goods are of Türkiye preferential origin'));
+ok('menşe notu KOŞULSUZ (ayar boş olsa da)', str_contains($html, 'UNLESS SPECIFIED OTHERWISE, THESE GOODS ARE OF TÜRKİYE PREFERENTIAL ORIGIN') && str_contains(frgi_html($snap, array_fill_keys(array_keys($ayar), '')), 'UNLESS SPECIFIED OTHERWISE, THESE GOODS ARE OF TÜRKİYE PREFERENTIAL ORIGIN'));
 ok('sabit alanlar: INVOICE, FRUGRO LTD., HS CODE 8109075, TRADE MARK ASYA FRESH, COUNTRY OF ORIGIN TURKEY, importer paragrafı', str_contains($html, 'FRUGRO LTD.') && str_contains($html, '8109075') && str_contains($html, 'ASYA FRESH') && str_contains($html, 'COUNTRY OF ORIGIN') && str_contains($html, 'The Importer shall discharge the goods'));
 ok('INVOICE NUMBER / DATE gg.aa.yyyy', str_contains($html, 'IHR2025000000451') && str_contains($html, '23.10.2025'));
 ok('DELIVERY TERMS "INCOTERMS 2020 DAP"; harvest 2025; plaka', str_contains($html, 'INCOTERMS 2020 DAP') && str_contains($html, 'HARVEST') && str_contains($html, '33AJN310-33AJN311'));

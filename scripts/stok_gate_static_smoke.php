@@ -76,13 +76,13 @@ ok('POST dışı → 405 + Allow, require_login ve csrf_check\'ten ÖNCE', $p405
 ok('csrf_check($_POST[\'csrf\']) var; JSON başlığı csrf_check\'ten ÖNCE', str_contains($k, "csrf_check(\$_POST['csrf']") && $pos($k, 'application/json') < $pCsrf);
 ok('sıra: csrf_check → stok_sayfa_kapisi → ilk stok_kapi', $pCsrf > 0 && $pCsrf < $pos($k, 'stok_sayfa_kapisi(') && $pos($k, 'stok_sayfa_kapisi(') < $pos($k, 'stok_kapi('));
 $ilkYaz = PHP_INT_MAX;
-foreach (['stok_kart_kaydet(', 'stok_kart_durum(', 'stok_kart_sil(', 'stok_tanim_kaydet(', 'stok_tanim_durum(', 'stok_tanim_sil(', 'stok_ice_aktar(', 'stok_fis_kaydet(', 'stok_fis_iptal('] as $fn) { $p = $pos($k, $fn); if ($p >= 0) $ilkYaz = min($ilkYaz, $p); }
+foreach (['stok_kart_kaydet(', 'stok_kart_durum(', 'stok_kart_sil(', 'stok_tanim_kaydet(', 'stok_tanim_durum(', 'stok_tanim_sil(', 'stok_fis_kaydet(', 'stok_fis_iptal('] as $fn) { $p = $pos($k, $fn); if ($p >= 0) $ilkYaz = min($ilkYaz, $p); }
 ok('csrf_check, ilk stok_ yazma çağrısından ÖNCE', $pCsrf > 0 && $pCsrf < $ilkYaz);
 preg_match_all("/case '([a-z_]+)':(.*?)(?=case '|default:)/s", $k, $cm, PREG_SET_ORDER);
 $isl = array_map(fn($m) => $m[1], $cm);
-$A = ['kart_kaydet', 'kart_durum', 'kart_sil', 'tanim_kaydet', 'tanim_durum', 'tanim_sil', 'ice_aktar'];
-ok('işlem dalları: Parça A 7 dal (Parça B: + fis_kaydet, fis_iptal)', $isl === $A || $isl === [...$A, 'fis_kaydet', 'fis_iptal'] || (array_slice($isl, 0, 7) === $A && !array_diff($isl, [...$A, 'fis_kaydet', 'fis_iptal'])), json_encode($isl));
-$yetki = ['kart_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'kart_durum' => "'edit'", 'kart_sil' => "'delete'", 'tanim_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'tanim_durum' => "'edit'", 'tanim_sil' => "'delete'", 'ice_aktar' => "'create'", 'fis_kaydet' => "'create'", 'fis_iptal' => "'delete'"];  // v550: tam argüman metni (edit/create/delete)
+$A = ['kart_kaydet', 'kart_durum', 'kart_sil', 'tanim_kaydet', 'tanim_durum', 'tanim_sil'];
+ok('işlem dalları: Parça A 6 dal (ice_aktar yok; Parça B: + fis_kaydet, fis_iptal)', $isl === $A || $isl === [...$A, 'fis_kaydet', 'fis_iptal'] || (array_slice($isl, 0, 6) === $A && !array_diff($isl, [...$A, 'fis_kaydet', 'fis_iptal'])), json_encode($isl));
+$yetki = ['kart_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'kart_durum' => "'edit'", 'kart_sil' => "'delete'", 'tanim_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'tanim_durum' => "'edit'", 'tanim_sil' => "'delete'", 'fis_kaydet' => "'create'", 'fis_iptal' => "'delete'"];  // v550: tam argüman metni (edit/create/delete)
 foreach ($cm as $m) {
     $y = $yetki[$m[1]] ?? '?';
     ok("dal $m[1]: stok_kapi($y) İLK ifade; dalda tek stok_kapi; yalnız stok_ fonksiyonu", (bool)preg_match("/^\\s*stok_kapi\\(" . preg_quote($y, '/') . "\\);/", $m[2]) && substr_count($m[2], 'stok_kapi(') === 1 && !preg_match('/\bcari_[a-z_]+\(/', $m[2]), substr($m[2], 0, 80));
@@ -98,11 +98,19 @@ $ihlal = []; $cariIhlal = [];
 $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($ROOT, FilesystemIterator::SKIP_DOTS));
 foreach ($it as $f) {
     $yol = $f->getPathname();
-    if (!str_ends_with($yol, '.php') || preg_match('#/(vendor|scripts|storage|\.git|\.claude|node_modules)/#', $yol)) continue;
-    if ($yol === $ROOT . '/config/stok_core.php') continue;
+    if (!str_ends_with($yol, '.php') || preg_match('#/(vendor|scripts|storage|\.git|\.claude|node_modules)/#', substr($yol, strlen($ROOT)))) continue;   // ROOT'a göreli (worktree yolu .claude/ içerir)
+    if ($yol === $ROOT . '/config/stok_core.php' || $yol === $ROOT . '/config/stok_ek_sema.php') continue;   // v611 ek şema: aşağıda ayrıca denetlenir
     if (preg_match('/\b(INSERT\s+(?:IGNORE\s+)?INTO|UPDATE|DELETE\s+FROM|REPLACE\s+INTO)\s+`?stok_(hareketler|fisler|fis_satirlar|kartlar|tanimlar)\b/i', kod($yol))) $ihlal[] = substr($yol, strlen($ROOT) + 1);
 }
-ok('stok_* tablolarına INSERT/UPDATE/DELETE yazan başka dosya YOK (config/stok_core.php hariç)', !$ihlal, implode(',', $ihlal));
+ok('stok_* tablolarına INSERT/UPDATE/DELETE yazan başka dosya YOK (config/stok_core.php + stok_ek_sema.php hariç)', !$ihlal, implode(',', $ihlal));
+$ekS = kod($ROOT . '/config/stok_ek_sema.php');
+preg_match_all('/\b(INSERT\s+(?:IGNORE\s+)?INTO|UPDATE|DELETE\s+FROM|REPLACE\s+INTO)\s+`?(stok_[a-z_]+)/i', $ekS, $ekY, PREG_SET_ORDER);
+ok('v611 stok_ek_sema.php: yalnız INSERT INTO stok_tanimlar (ambalaj tipi tohumu); UPDATE/DELETE yok; ALTER yalnız stok_kartlar', $ekY !== [] && !array_filter($ekY, fn($m) => strtoupper(preg_replace('/\s+/', ' ', $m[1])) !== 'INSERT INTO' || $m[2] !== 'stok_tanimlar')
+    && !preg_match('/ALTER\s+TABLE\s+`?(?!stok_kartlar\b)\w+/i', $ekS) && !preg_match('/\bDROP\s+TABLE\b|\bTRUNCATE\b/i', $ekS), json_encode($ekY));
+ok('v611 stok_ek_sema.php: stok_core.php sonunda yüklenir; stok_ek_migrate( tek çağıran migrate.php', str_ends_with(rtrim(kod($ROOT . '/config/stok_core.php')), "require_once __DIR__ . '/stok_ek_sema.php';")
+    && (function () use ($ROOT): bool { $c = []; foreach (glob($ROOT . '/*.php') as $f) if (preg_match('/\bstok_ek_migrate\s*\(/', kod($f))) $c[] = basename($f); return $c === ['migrate.php']; })());
+ok('v611 stok_tablolar(): yeni kurulum DDL\'i 5 ek kolonu içerir, md_id / idx_stk_md YOK', ($tb = (string)(govde($c ?? kod($ROOT . '/config/stok_core.php'), 'stok_tablolar') ?? '')) !== ''
+    && !str_contains($tb, 'md_id') && count(array_filter(['ambalaj_tip_id', 'birim_dara_kg', 'hks_urun_id', 'hks_urun_ad', 'hizli'], fn($k) => str_contains($tb, "`$k`"))) === 5);
 $c = kod($ROOT . '/config/stok_core.php');
 ok('core: stok_hareketler\'de UPDATE / DELETE YOK (INSERT-only defter)', !preg_match('/(UPDATE\s+`?stok_hareketler|DELETE\s+FROM\s+`?stok_hareketler)/i', $c));
 ok('core: stok_fis_satirlar\'da UPDATE / DELETE YOK (insert sonrası değişmez)', !preg_match('/(UPDATE\s+`?stok_fis_satirlar|DELETE\s+FROM\s+`?stok_fis_satirlar)/i', $c));
@@ -110,7 +118,7 @@ ok('core: stok_fisler\'de DELETE YOK', !preg_match('/DELETE\s+FROM\s+`?stok_fisl
 preg_match_all('/UPDATE\s+`?stok_fisler`?\s+SET\s+([^"\']+?)\s+WHERE/i', $c, $um);
 $setler = array_map(fn($x) => preg_replace('/\s+/', ' ', trim($x)), $um[1]);
 ok('core: stok_fisler UPDATE\'leri yalnız beyaz liste (fis_no[, cari_hareket_id] · durum=iptal + iptal_*)', !array_filter($setler, fn($x) => !preg_match('/^(fis_no = \?(, cari_hareket_id = \?)?|cari_hareket_id = \?|durum = \'iptal\', iptal_at = \?, iptal_by = \?, iptal_neden = \?)$/', $x)), json_encode($setler));
-ok('B: stok_kaydet 9 dal (A 7 + fis_kaydet + fis_iptal, bu sırayla)', $isl === [...$A, 'fis_kaydet', 'fis_iptal'], json_encode($isl));
+ok('B: stok_kaydet 8 dal (A 6 + fis_kaydet + fis_iptal, bu sırayla)', $isl === [...$A, 'fis_kaydet', 'fis_iptal'], json_encode($isl));
 ok('B: 3 fiş sayfası çalışan modül (stok_core + stok_fis_parca + stok_fis_sayfa_govde, render_header\'dan ÖNCE kısmi yanıt)', count(array_filter($fisSayfalari, function ($f) use ($ROOT, $pos) {
     $s = kod($ROOT . '/' . $f); return str_contains($s, 'config/stok_core.php') && $pos($s, 'stok_fis_parca(') > 0 && $pos($s, 'stok_fis_parca(') < $pos($s, 'render_header(') && str_contains($s, 'stok_fis_sayfa_govde('); })) === 3);
 ok('B: cari bağı yalnız cari_core fonksiyonlarıyla, kaynak modül değeri stok_core\'da verilir', str_contains((string)govde($c, 'stok_fis_kaydet'), "cari_hareket_ekle(") && str_contains((string)govde($c, 'stok_fis_kaydet'), "['modul' => 'stok', 'id' => \$fid]")
@@ -121,7 +129,8 @@ ok('B: yetersiz_stok / kantar_aktarilmis → 409 (stok_cevap)', str_contains((st
 ok('core: cari tablolarına doğrudan SQL YOK (cari bağı yalnız cari_core fonksiyonlarıyla)', !preg_match('/\b(FROM|INTO|UPDATE|JOIN)\s+`?cari_(hareketler|kartlar|tanimlar)\b/i', $c));
 ok('core: named parametre (:ad) kullanılmaz — pozisyonel ?', !preg_match('/[ (,=]:[a-z_]{2,}\b/', $c));
 ok('core: depo filtresi yalnız depo_sql_in (depo_sql_column / depo_sql_records YOK)', str_contains($c, 'depo_sql_in(') && !str_contains($c, 'depo_sql_column(') && !str_contains($c, 'depo_sql_records'));
-$yazanlar = ['stok_kart_kaydet', 'stok_kart_durum', 'stok_kart_sil', 'stok_tanim_kaydet', 'stok_tanim_durum', 'stok_tanim_sil', 'stok_ice_aktar'];
+ok('core: material_stock_helpers.php bağımlılığı YOK (eski içe aktar kaldırıldı)', !str_contains($c, 'material_stock_helpers.php'));
+$yazanlar = ['stok_kart_kaydet', 'stok_kart_durum', 'stok_kart_sil', 'stok_tanim_kaydet', 'stok_tanim_durum', 'stok_tanim_sil'];
 foreach (['stok_fis_kaydet', 'stok_fis_iptal'] as $b) if (govde($c, $b) !== null) $yazanlar[] = $b;
 foreach ($yazanlar as $fn) ok("core $fn: audit_log_event( var", ($g = govde($c, $fn)) !== null && str_contains($g, 'audit_log_event('));
 $yetkili = [];

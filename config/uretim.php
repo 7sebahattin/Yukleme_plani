@@ -20,6 +20,8 @@ use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\IReadFilter;
 
+require_once __DIR__ . '/buyuk_harf.php';
+
 const URETIM_TABLO = 'uretim_gunluk';
 const URETIM_KALEM = 'uretim_gunluk_kalem';
 const URETIM_MAX_BAYT = 2097152;     // 2 MB / dosya
@@ -366,7 +368,7 @@ function uretim_gun_kaydet(PDO $pdo, array $g, string $depo, ?int $userId, bool 
         if ($eski !== null && !$ustune) { if ($own) $pdo->rollBack(); return ['ok' => false, 'var' => true]; }
 
         $vals = [(int)$g['net_kg'], max(0, (int)($g['kasa'] ?? 0)), max(0, (int)($g['palet'] ?? 0)), $kaynak,
-                 uretim_metin($g['dosya'] ?? '', 190), uretim_metin($g['notu'] ?? '', 255)];
+                 uretim_metin($g['dosya'] ?? '', 190), tr_buyuk(uretim_metin($g['notu'] ?? '', 255))];
         if ($eski === null) {
             $pdo->prepare('INSERT INTO ' . URETIM_TABLO . ' (work_date, depo, net_kg, kasa, palet, kaynak, dosya_adi, notu, created_by) VALUES (?,?,?,?,?,?,?,?,?)')
                 ->execute(array_merge([$tarih, $depo], $vals, [$userId]));
@@ -382,8 +384,8 @@ function uretim_gun_kaydet(PDO $pdo, array $g, string $depo, ?int $userId, bool 
         $kalemler = is_array($g['kalemler'] ?? null) ? array_slice($g['kalemler'], 0, 300) : [];
         $ik = $pdo->prepare('INSERT INTO ' . URETIM_KALEM . ' (gunluk_id, urun, parti, ambalaj, mustahsil, palet, adet, net_kg) VALUES (?,?,?,?,?,?,?,?)');
         foreach ($kalemler as $k) {
-            $ik->execute([$id, uretim_metin($k['urun'] ?? '', 120), uretim_metin($k['parti'] ?? '', 120), uretim_metin($k['ambalaj'] ?? '', 160),
-                          uretim_metin($k['mustahsil'] ?? '', 160), max(0, (int)($k['palet'] ?? 0)), max(0, (int)($k['adet'] ?? 0)), max(0, (int)($k['net_kg'] ?? 0))]);
+            $ik->execute([$id, tr_buyuk(uretim_metin($k['urun'] ?? '', 120)), tr_buyuk(uretim_metin($k['parti'] ?? '', 120)), tr_buyuk(uretim_metin($k['ambalaj'] ?? '', 160)),
+                          tr_buyuk(uretim_metin($k['mustahsil'] ?? '', 160)), max(0, (int)($k['palet'] ?? 0)), max(0, (int)($k['adet'] ?? 0)), max(0, (int)($k['net_kg'] ?? 0))]);
         }
         if ($own) $pdo->commit();
     } catch (Throwable $e) {

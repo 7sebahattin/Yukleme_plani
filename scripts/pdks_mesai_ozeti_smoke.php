@@ -138,8 +138,8 @@ foreach ($bosBeklenen as $k) if (!isset($o[$k]) || $o[$k] !== 0) $hepsiSifir = f
 okmo('6b) sayaçların hepsi 0', $hepsiSifir, json_encode($o, JSON_UNESCAPED_UNICODE));
 okmo('6c) servis sıfırlı', ($o['servis'] ?? null) === ['BUYUK' => 0, 'KUCUK' => 0], json_encode($o['servis'] ?? null));
 okmo('6d) Kadın/Erkek satırları sıfır olsa da var',
-    isset($o['tanim']['Kadın'], $o['tanim']['Erkek'])
-    && $o['tanim']['Kadın'] === ['tam' => 0, 'yarim' => 0, 'cift' => 0, 'fm' => [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0], 'bekliyor' => 0, 'suruyor' => 0, 'eksik' => 0, 'toplam' => 0],
+    isset($o['tanim']['KADIN'], $o['tanim']['ERKEK'])
+    && $o['tanim']['KADIN'] === ['tam' => 0, 'yarim' => 0, 'cift' => 0, 'fm' => [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0], 'bekliyor' => 0, 'suruyor' => 0, 'eksik' => 0, 'toplam' => 0],
     json_encode($o['tanim'] ?? null, JSON_UNESCAPED_UNICODE));
 $o2 = pdks_faz8b_gun_mesai_ozeti([0, -5], $db);
 okmo('6e) geçersiz id\'ler (0, -5) → aynı iskelet', $o2 === $o);
@@ -154,12 +154,12 @@ moDonem($s1, $kadin, 620, 2);              // FM onaylı 2
 moDonem($s1, $kadin, null);                // çıkışsız → sürüyor
 moDonem($s1, $erkek, 540);
 $o = moOzet([$s1]);
-$k = $o['tanim']['Kadın'] ?? [];
+$k = $o['tanim']['KADIN'] ?? [];
 okmo('1a) Kadın: tam 3 (540 + iki 620)', ($k['tam'] ?? -1) === 3, json_encode($k));
 okmo('1b) Kadın: 8 saatlik → bekliyor 1', ($k['bekliyor'] ?? -1) === 1, json_encode($k));
 okmo('1c) Kadın: çıkışsız + mesai KAPALI → eksik çıkış 1 (içeride 0)', ($k['eksik'] ?? -1) === 1 && ($k['suruyor'] ?? -1) === 0, json_encode($k));
 okmo('1d) Kadın: toplam 5, yarim/cift 0', ($k['toplam'] ?? -1) === 5 && $k['yarim'] === 0 && $k['cift'] === 0, json_encode($k));
-okmo('1e) Erkek: tam 1 / toplam 1', ($o['tanim']['Erkek']['tam'] ?? -1) === 1 && ($o['tanim']['Erkek']['toplam'] ?? -1) === 1);
+okmo('1e) Erkek: tam 1 / toplam 1', ($o['tanim']['ERKEK']['tam'] ?? -1) === 1 && ($o['tanim']['ERKEK']['toplam'] ?? -1) === 1);
 okmo('1f) fm_bekleyen 2 (onaysız 10s20dk)', $o['fm_bekleyen'] === 2, (string)$o['fm_bekleyen']);
 okmo('1g) fm_onayli 2 (onaylı 10s20dk)', $o['fm_onayli'] === 2, (string)$o['fm_onayli']);
 okmo('1h) fm_red 0, fm_saat 4 (Σ gösterilen FM)', $o['fm_red'] === 0 && $o['fm_saat'] === 4, json_encode([$o['fm_red'], $o['fm_saat']]));
@@ -178,11 +178,11 @@ okmo('1m) FM reddedildi (0 saat) → fm_red 2, onaylı/bekleyen 0, fm_saat 0 (re
 $s1c = moSession();
 moDonem($s1c, $kadin, 480, null, 'yarim');
 $oc = moOzet([$s1c]);
-okmo('1n) onaylı Yarım karar → yarim 1, bekliyor 0', ($oc['tanim']['Kadın']['yarim'] ?? -1) === 1 && $oc['tanim']['Kadın']['bekliyor'] === 0, json_encode($oc['tanim']['Kadın'] ?? null));
+okmo('1n) onaylı Yarım karar → yarim 1, bekliyor 0', ($oc['tanim']['KADIN']['yarim'] ?? -1) === 1 && $oc['tanim']['KADIN']['bekliyor'] === 0, json_encode($oc['tanim']['KADIN'] ?? null));
 
 // Çok mesai birlikte toplanır (s1 + s1b)
 $ok2 = moOzet([$s1, $s1b, $s1]);
-okmo('1p) Kadın fm dağılımı: iki işçi 2 saatlik FM → fm[2]=2, diğerleri 0', ($o['tanim']['Kadın']['fm'] ?? null) === [1 => 0, 2 => 2, 3 => 0, 4 => 0, 5 => 0], json_encode($o['tanim']['Kadın']['fm'] ?? null));
+okmo('1p) Kadın fm dağılımı: iki işçi 2 saatlik FM → fm[2]=2, diğerleri 0', ($o['tanim']['KADIN']['fm'] ?? null) === [1 => 0, 2 => 2, 3 => 0, 4 => 0, 5 => 0], json_encode($o['tanim']['KADIN']['fm'] ?? null));
 okmo('1o) iki mesai (tekrarlı id tekilleşir) → sureli_kisi 6, fm_red 2, fm_saat 4 (reddedilen hariç)',
     $ok2['sureli_kisi'] === 6 && $ok2['fm_red'] === 2 && $ok2['fm_saat'] === 4, json_encode($ok2, JSON_UNESCAPED_UNICODE));
 
@@ -206,7 +206,7 @@ okmo('2f) normalden kısa (400 dk) → calisma_dk = ham = 400, FM 0', $d['calism
 // Oturum snapshot'ı 480 ise eşik 480
 $s2e = moSession(480); moDonem($s2e, $kadin, 480 + 16);
 $e = moOzet([$s2e]);
-okmo('2g) mesai snapshot 480 → 496 dk: tam, FM 1, calisma 540', ($e['tanim']['Kadın']['tam'] ?? 0) === 1 && $e['fm_saat'] === 1 && $e['calisma_dk'] === 540, json_encode([$e['tanim']['Kadın'] ?? null, $e['fm_saat'], $e['calisma_dk']]));
+okmo('2g) mesai snapshot 480 → 496 dk: tam, FM 1, calisma 540', ($e['tanim']['KADIN']['tam'] ?? 0) === 1 && $e['fm_saat'] === 1 && $e['calisma_dk'] === 540, json_encode([$e['tanim']['KADIN'] ?? null, $e['fm_saat'], $e['calisma_dk']]));
 
 // =========================================================
 echo "\n=== 3. Karışık tip ===\n";
@@ -216,7 +216,7 @@ moDonem($s3, $karisik, null);
 moDonem($s3, $kadin, 540);
 $o3 = moOzet([$s3]);
 okmo('3a) karisik sayacı 2', $o3['karisik'] === 2, (string)$o3['karisik']);
-okmo('3b) Karışık tanıma girmez (Kadın toplam 1)', ($o3['tanim']['Kadın']['toplam'] ?? -1) === 1 && !isset($o3['tanim']['Karışık']), json_encode($o3['tanim'], JSON_UNESCAPED_UNICODE));
+okmo('3b) Karışık tanıma girmez (Kadın toplam 1)', ($o3['tanim']['KADIN']['toplam'] ?? -1) === 1 && !isset($o3['tanim']['KARIŞIK']), json_encode($o3['tanim'], JSON_UNESCAPED_UNICODE));
 okmo('3c) Karışık süreye/FM\'ye katılmaz (sureli 1, ham 540, calisma 540, fm 0)',
     $o3['sureli_kisi'] === 1 && $o3['ham_dk'] === 540 && $o3['calisma_dk'] === 540 && $o3['fm_saat'] === 0, json_encode($o3, JSON_UNESCAPED_UNICODE));
 
@@ -227,7 +227,7 @@ moDonem($s4, $kadin, 540);
 moDonem($s4, $kadin, 700, null, null, true);
 moDonem($s4, $karisik, 600, null, null, true);
 $o4 = moOzet([$s4]);
-okmo('4a) iptal dönem sayılmaz (Kadın toplam 1)', ($o4['tanim']['Kadın']['toplam'] ?? -1) === 1, json_encode($o4['tanim']['Kadın'] ?? null));
+okmo('4a) iptal dönem sayılmaz (Kadın toplam 1)', ($o4['tanim']['KADIN']['toplam'] ?? -1) === 1, json_encode($o4['tanim']['KADIN'] ?? null));
 okmo('4b) iptal dönem süre/FM/karışık sayacına girmez', $o4['ham_dk'] === 540 && $o4['fm_saat'] === 0 && $o4['karisik'] === 0 && $o4['sureli_kisi'] === 1, json_encode($o4, JSON_UNESCAPED_UNICODE));
 
 // =========================================================
@@ -260,18 +260,18 @@ okmo('5g) boş liste / geçersiz id → sıfır', pdks_servis_toplamlar_toplu([]
 echo "\n=== 8. FM dağılımı (fm[1..5]) ===\n";
 $fz = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
 function fmBeklenen(int $n, int $c): array { $a = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0]; $a[$n] = $c; return $a; }
-function fmDagilim(array $o, string $tip = 'Kadın'): array { return $o['tanim'][$tip]['fm'] ?? ['__yok']; }
+function fmDagilim(array $o, string $tip = 'KADIN'): array { return $o['tanim'][$tip]['fm'] ?? ['__yok']; }
 function fmTek(int $dk, int $snap = 540, ?int $onay = null): array {
     global $kadin;
     $s = moSession($snap); moDonem($s, $kadin, $dk, $onay);
     return moOzet([$s]);
 }
 $z = fmTek(611);
-okmo('8a) 9 sa mesai, 10s11dk → Tam + fm[1]=1, fm_saat 1', $z['tanim']['Kadın']['tam'] === 1 && fmDagilim($z) === fmBeklenen(1, 1) && $z['fm_saat'] === 1, json_encode($z['tanim']['Kadın']));
+okmo('8a) 9 sa mesai, 10s11dk → Tam + fm[1]=1, fm_saat 1', $z['tanim']['KADIN']['tam'] === 1 && fmDagilim($z) === fmBeklenen(1, 1) && $z['fm_saat'] === 1, json_encode($z['tanim']['KADIN']));
 $z = fmTek(720);
 okmo('8b) 12s00dk → fm[3]=1, fm_saat 3', fmDagilim($z) === fmBeklenen(3, 1) && $z['fm_saat'] === 3, json_encode(fmDagilim($z)));
 $z = fmTek(555);
-okmo('8c) 9s15dk → FM yok (dağılım sıfır, fm_saat 0)', fmDagilim($z) === $fz && $z['fm_saat'] === 0 && $z['tanim']['Kadın']['tam'] === 1, json_encode(fmDagilim($z)));
+okmo('8c) 9s15dk → FM yok (dağılım sıfır, fm_saat 0)', fmDagilim($z) === $fz && $z['fm_saat'] === 0 && $z['tanim']['KADIN']['tam'] === 1, json_encode(fmDagilim($z)));
 $z = fmTek(556);
 okmo('8d) 9s16dk → fm[1]', fmDagilim($z) === fmBeklenen(1, 1), json_encode(fmDagilim($z)));
 $z = fmTek(736);
@@ -281,10 +281,10 @@ okmo('8f) 14 sa → 5 saat FM → fm[5]', fmDagilim($z) === fmBeklenen(5, 1) && 
 $z = fmTek(900);
 okmo('8g) 15 sa → 6 saat FM → fm[5] (5 ve üzeri), fm_saat 6', fmDagilim($z) === fmBeklenen(5, 1) && $z['fm_saat'] === 6, json_encode([fmDagilim($z), $z['fm_saat']]));
 $z = fmTek(551, 480);
-okmo('8h) snapshot 480: 9s11dk → fm[1]', fmDagilim($z) === fmBeklenen(1, 1) && $z['tanim']['Kadın']['tam'] === 1, json_encode(fmDagilim($z)));
+okmo('8h) snapshot 480: 9s11dk → fm[1]', fmDagilim($z) === fmBeklenen(1, 1) && $z['tanim']['KADIN']['tam'] === 1, json_encode(fmDagilim($z)));
 $z = fmTek(620, 540, 0);
 okmo('8i) reddedilen FM (0 saat) → dağılıma/fm_saat\'e girmez ama Tam sayılır',
-    fmDagilim($z) === $fz && $z['fm_saat'] === 0 && $z['tanim']['Kadın']['tam'] === 1 && $z['fm_red'] === 2, json_encode($z));
+    fmDagilim($z) === $fz && $z['fm_saat'] === 0 && $z['tanim']['KADIN']['tam'] === 1 && $z['fm_red'] === 2, json_encode($z));
 $z = fmTek(620, 540, 2);
 okmo('8j) onaylı FM → dağılıma girer (fm[2])', fmDagilim($z) === fmBeklenen(2, 1) && $z['fm_onayli'] === 2);
 
@@ -297,8 +297,8 @@ moDonem($s8, $kadin, null);
 moDonem($s8, $karisik, 720);
 moDonem($s8, $karisik, null);
 $z = moOzet([$s8]);
-okmo('8k) Kadın fm[1]=1, Erkek fm[3]=2 (ayrı satırlar)', fmDagilim($z, 'Kadın') === fmBeklenen(1, 1) && fmDagilim($z, 'Erkek') === fmBeklenen(3, 2), json_encode([fmDagilim($z, 'Kadın'), fmDagilim($z, 'Erkek')]));
-okmo('8l) çıkışsız + Karışık dağılıma girmez; fm_saat = 1 + 3 + 3 = 7', $z['karisik'] === 2 && $z['tanim']['Kadın']['eksik'] === 1 && fmDagilim($z, 'Rampacı') === $fz && $z['fm_saat'] === 7, json_encode($z, JSON_UNESCAPED_UNICODE));
+okmo('8k) Kadın fm[1]=1, Erkek fm[3]=2 (ayrı satırlar)', fmDagilim($z, 'KADIN') === fmBeklenen(1, 1) && fmDagilim($z, 'ERKEK') === fmBeklenen(3, 2), json_encode([fmDagilim($z, 'KADIN'), fmDagilim($z, 'ERKEK')]));
+okmo('8l) çıkışsız + Karışık dağılıma girmez; fm_saat = 1 + 3 + 3 = 7', $z['karisik'] === 2 && $z['tanim']['KADIN']['eksik'] === 1 && fmDagilim($z, 'RAMPACI') === $fz && $z['fm_saat'] === 7, json_encode($z, JSON_UNESCAPED_UNICODE));
 okmo('8m) Σ fm dağılımı (saat ağırlıklı, 5+ için ≥) ile fm_saat uyumlu (üst sınır yok)', array_sum(array_map(fn($t) => array_sum(array_map(fn($n, $c) => $n * $c, array_keys($t['fm']), $t['fm'])), $z['tanim'])) === $z['fm_saat']);
 
 // ── Çift yevmiye (foreman 2: Tam 9 sa, Çift 12 sa / 2000, saatlik FM) ──
@@ -310,14 +310,14 @@ okmo('9a) çift fiyat dönemi eklendi', ($r['ok'] ?? false) === true, json_encod
 $sc = moSession(540, 2); moDonem($sc, $kadin, 780, 4);
 $z = moOzet([$sc]);
 okmo('9b) v503: süre bazlı çift YOK — 13 sa, FM onaylı 4 → Tam; fm[4]=1, fm_saat 4',
-    $z['tanim']['Kadın']['cift'] === 0 && $z['tanim']['Kadın']['tam'] === 1 && fmDagilim($z) === fmBeklenen(4, 1) && $z['fm_saat'] === 4, json_encode($z['tanim']['Kadın']));
+    $z['tanim']['KADIN']['cift'] === 0 && $z['tanim']['KADIN']['tam'] === 1 && fmDagilim($z) === fmBeklenen(4, 1) && $z['fm_saat'] === 4, json_encode($z['tanim']['KADIN']));
 $sc2 = moSession(540, 2); moDonem($sc2, $kadin, 780, 3);
 $z = moOzet([$sc2]);
 okmo('9c) v503: 13 sa, FM onaylı 3 → Tam; Özet FM ADAYI gösterir: fm[4]=1, fm_saat 4',
-    $z['tanim']['Kadın']['cift'] === 0 && fmDagilim($z) === fmBeklenen(4, 1) && $z['fm_saat'] === 4, json_encode($z['tanim']['Kadın']));
+    $z['tanim']['KADIN']['cift'] === 0 && fmDagilim($z) === fmBeklenen(4, 1) && $z['fm_saat'] === 4, json_encode($z['tanim']['KADIN']));
 $sc3 = moSession(540, 2); moDonem($sc3, $kadin, 780, 0);
 $z = moOzet([$sc3]);
-okmo('9d) 13 sa, FM reddedildi → Tam, dağılım boş, fm_saat 0', $z['tanim']['Kadın']['tam'] === 1 && $z['tanim']['Kadın']['cift'] === 0 && fmDagilim($z) === $fz && $z['fm_saat'] === 0, json_encode($z['tanim']['Kadın']));
+okmo('9d) 13 sa, FM reddedildi → Tam, dağılım boş, fm_saat 0', $z['tanim']['KADIN']['tam'] === 1 && $z['tanim']['KADIN']['cift'] === 0 && fmDagilim($z) === $fz && $z['fm_saat'] === 0, json_encode($z['tanim']['KADIN']));
 
 
 // ── fm_bas_dk: kullanılan FM başlangıç eşikleri ──
@@ -347,12 +347,12 @@ moDonem($sAcik, $kadin, null);
 moDonem($sAcik, $erkek, null);
 moDonem($sAcik, $erkek, 540);
 $oa = moOzet([$sAcik]);
-okmo('9a) açık mesai: çıkışsız → içeride, eksik 0', $oa['tanim']['Kadın']['suruyor'] === 1 && $oa['tanim']['Kadın']['eksik'] === 0 && $oa['tanim']['Erkek']['suruyor'] === 1, json_encode($oa['tanim']['Erkek']));
-okmo('9b) açık mesai: toplam içeridekini de sayar', $oa['tanim']['Erkek']['toplam'] === 2 && $oa['tanim']['Erkek']['tam'] === 1);
+okmo('9a) açık mesai: çıkışsız → içeride, eksik 0', $oa['tanim']['KADIN']['suruyor'] === 1 && $oa['tanim']['KADIN']['eksik'] === 0 && $oa['tanim']['ERKEK']['suruyor'] === 1, json_encode($oa['tanim']['ERKEK']));
+okmo('9b) açık mesai: toplam içeridekini de sayar', $oa['tanim']['ERKEK']['toplam'] === 2 && $oa['tanim']['ERKEK']['tam'] === 1);
 $sKapali = moSession(540, 1, 'closed');
 moDonem($sKapali, $erkek, null);
 $ok2 = moOzet([$sAcik, $sKapali]);
-okmo('9c) açık + kapalı mesai birlikte: içeride 1 + eksik 1 ayrı sayılır', $ok2['tanim']['Erkek']['suruyor'] === 1 && $ok2['tanim']['Erkek']['eksik'] === 1 && $ok2['tanim']['Erkek']['toplam'] === 3, json_encode($ok2['tanim']['Erkek']));
+okmo('9c) açık + kapalı mesai birlikte: içeride 1 + eksik 1 ayrı sayılır', $ok2['tanim']['ERKEK']['suruyor'] === 1 && $ok2['tanim']['ERKEK']['eksik'] === 1 && $ok2['tanim']['ERKEK']['toplam'] === 3, json_encode($ok2['tanim']['ERKEK']));
 okmo('9d) sayfada eski sayaç kartı YOK, tabloda Eksik Çıkış sütunu VAR',
     !str_contains((string)file_get_contents($root . '/gunluk_isci_puantaj_detay.php'), 'pdks-kiosk-counters')
     && str_contains((string)file_get_contents($root . '/gunluk_isci_puantaj_detay.php'), '<th>Eksik Çıkış</th>'));

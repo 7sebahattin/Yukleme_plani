@@ -1347,18 +1347,73 @@ function pdks_rapor_cift_tip_metni(array $tipler): string
     return implode(' · ', $p);
 }
 
+/** Toplu Döküm gün aralığı üst sınırı (gün) — çok geniş aralık tek sorguyu şişirmesin. */
+const PDKS_RAPOR_TOPLU_DOKUM_MAX_GUN = 366;
+
+/** 'YYYY-AA-GG' geçerli bir takvim günü mü? */
+function pdks_rapor_gecerli_gun(?string $g): bool
+{
+    if ($g === null || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $g, $m)) return false;
+    return checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
+}
+
 /**
- * Bir ay içindeki çavuş/gün oturumlarını tek toplu sorguda döndürür.
+ * v618 — Çavuş Toplu Döküm tarih süzgeci (ekran, yazdır, XLSX, detay dönüşü TEK kural).
+ * Varsayılan: seçili ayın tamamı (ay yoksa bu ay). `bas`/`bit` (YYYY-AA-GG) verilirse o gün aralığı
+ * (aylar arası olabilir; ters girilirse yer değiştirir; en çok PDKS_RAPOR_TOPLU_DOKUM_MAX_GUN gün).
+ * Yalnız biri verilirse diğeri ayın sınırıdır. `ay` açıkça verilmiş ama ne bas ne bit o ayda ise
+ * (JS'siz ay değiştirme) ayın tamamı alınır. Dönüş: ay (bas'ın ayı), bas, bit, tam_ay, etiket.
+ * @return array{ay:string,bas:string,bit:string,tam_ay:bool,etiket:string}
+ */
+function pdks_rapor_toplu_dokum_aralik(array $get): array
+{
+    $ayGirdi = trim((string)($get['ay'] ?? ''));
+    $ayGecerli = (bool)preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $ayGirdi);
+    $ay = $ayGecerli ? $ayGirdi : date('Y-m');
+    $ayBas = $ay . '-01';
+    $ayBit = date('Y-m-t', strtotime($ayBas));
+
+    $bas = trim((string)($get['bas'] ?? ''));
+    $bit = trim((string)($get['bit'] ?? ''));
+    $basOk = pdks_rapor_gecerli_gun($bas);
+    $bitOk = pdks_rapor_gecerli_gun($bit);
+    if ($ayGecerli && ($basOk || $bitOk)
+        && !($basOk && substr($bas, 0, 7) === $ay) && !($bitOk && substr($bit, 0, 7) === $ay)) {
+        $basOk = $bitOk = false;   // ay değişti, eski gün aralığı o aya ait değil → ayın tamamı
+    }
+    if (!$basOk) $bas = $ayBas;
+    if (!$bitOk) $bit = $ayBit;
+    if ($bas > $bit) { [$bas, $bit] = [$bit, $bas]; }
+    $sinir = date('Y-m-d', strtotime($bas . ' +' . (PDKS_RAPOR_TOPLU_DOKUM_MAX_GUN - 1) . ' day'));
+    if ($bit > $sinir) $bit = $sinir;
+
+    $ay = substr($bas, 0, 7);
+    $tamAy = $bas === $ay . '-01' && $bit === date('Y-m-t', strtotime($bas));
+    if ($tamAy) {
+        $etiket = date('m/Y', strtotime($bas));
+    } elseif ($bas === $bit) {
+        $etiket = date('d.m.Y', strtotime($bas));
+    } else {
+        $etiket = date('d.m.Y', strtotime($bas)) . ' – ' . date('d.m.Y', strtotime($bit));
+    }
+    return ['ay' => $ay, 'bas' => $bas, 'bit' => $bit, 'tam_ay' => $tamAy, 'etiket' => $etiket];
+}
+
+/**
+ * Bir ay (ya da v618: $bas–$bit gün aralığı) içindeki çavuş/gün oturumlarını tek toplu sorguda döndürür.
  * İşçi sayısı Faz 8A work-period katılımlarından gelir.
  *
  * $finansal=false olduğunda hakediş tablosuna dahi sorgu yapılmaz.
+ * $bas ve $bit ikisi de geçerli gün ise ay yerine o aralık kullanılır ($ay yine geçerli olmalı).
  */
 function pdks_rapor_cavus_toplu_dokum(
     string $ay,
     ?string $depo = null,
     ?int $foremanId = null,
     bool $finansal = false,
-    ?PDO $pdo = null
+    ?PDO $pdo = null,
+    ?string $bas = null,
+    ?string $bit = null
 ): array {
     $pdo = $pdo ?? db();
 
@@ -1370,6 +1425,10 @@ function pdks_rapor_cavus_toplu_dokum(
     $ts = strtotime($start);
     if ($ts === false) return [];
     $end = date('Y-m-t', $ts);
+    if (pdks_rapor_gecerli_gun($bas) && pdks_rapor_gecerli_gun($bit)) {
+        $start = $bas <= $bit ? $bas : $bit;
+        $end   = $bas <= $bit ? $bit : $bas;
+    }
 
     // Tip sütunları master ID'lerini mevcut master tablodan al.
     // Toplam sayı yalnız bu tiplere bağlı DEĞİLDİR; bütün katılımları sayar.

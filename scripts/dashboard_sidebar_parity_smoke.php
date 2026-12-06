@@ -50,7 +50,7 @@ function render_flash(): void {}
 
 if (!preg_match("/define\('APP_SURUM',\s*'(v\d+)'\)/", $dashboardHelperSource, $version)) throw new RuntimeException('Sürüm bulunamadı.');
 define('APP_SURUM', $version[1]);
-foreach (['can_mail', 'can_siparis', 'can_hizli_maliyet', 'can_yukleme_bildir', 'beyan_sayfa_erisimi', 'nav_ptak_gorunur', 'nav_muhasebe_gruplari', 'nav_eski_esleri', 'nav_alt_sayfalar', 'nav_alt_ikon_url', 'nav_menu_modeli', 'nav_grup_ikon_svg', 'render_desktop_sidebar'] as $functionName) {
+foreach (['can_mail', 'can_siparis', 'can_hizli_maliyet', 'can_yukleme_bildir', 'beyan_sayfa_erisimi', 'nav_ptak_gorunur', 'nav_muhasebe_gruplari', 'nav_yonetim_sayfalari', 'nav_eski_esleri', 'nav_alt_sayfalar', 'nav_alt_ikon_url', 'nav_3d_ikon_url', 'nav_menu_modeli', 'nav_grup_ikon_svg', 'render_desktop_sidebar'] as $functionName) {
     $functionSource = dashboard_extract_function($dashboardHelperSource, $functionName);
     eval(str_replace('__DIR__', var_export($dashboardRoot . '/config', true), $functionSource));
 }
@@ -100,7 +100,7 @@ $dashboardProfiles['frugro_only']=dashboard_profile('frugro_only',false,['role.p
 $dashboardProfiles['legacy_maliyet'] = dashboard_profile('legacy_maliyet', false, ['records.read', 'maliyet.read', 'maliyet.write', 'maliyet.delete']);
 $dashboardProfiles['hizli_rw'] = dashboard_profile('hizli_rw', false, ['hizli_maliyet.read', 'hizli_maliyet.write']);
 // v555: eski Yükleme Planı/Paletleme/Mal Kabul girişleri YALNIZ yeni karşılığı (muhasebe fiş sayfası) kullanıcıya görünüyorsa menüden kalkar.
-// yeni_fis_hepsi = eski izinleri + 3 yeni fiş sayfası → eski giriş YOK, yeni var; yeni_fis_yalniz_yukleme = yalnız Araç Yükleme Fişleri;
+// yeni_fis_hepsi = eski izinleri + 3 yeni fiş sayfası → eski giriş YOK, yeni var; yeni_fis_yalniz_yukleme = yalnız Yükleme Planları;
 // eski_yalniz = eski izinleri var, yeni karşılığı YOK (operatör benzeri) → eski giriş KORUNUR.
 $dashboardProfiles['yeni_fis_hepsi'] = dashboard_profile('yeni_fis_hepsi', false, ['records.read', 'kantar.read', 'muhasebe.arac_yukleme_fisleri.read', 'muhasebe.palet_fisleri.read', 'muhasebe.mal_kabul_fisleri.read']);
 $dashboardProfiles['yeni_fis_yalniz_yukleme'] = dashboard_profile('yeni_fis_yalniz_yukleme', false, ['records.read', 'kantar.read', 'muhasebe.arac_yukleme_fisleri.read']);
@@ -166,10 +166,10 @@ $dashboardCatalog = [];
 foreach (nav_muhasebe_gruplari() as [$heading, , $pages]) {
     foreach ($pages as $href => [$label]) $dashboardCatalog[$href] = $label;
 }
-dashboard_check(count(nav_muhasebe_gruplari()) === 9 && count($dashboardCatalog) === 33, 'paylaşılan katalog 9 grup/33 hedef (v555: İhracat Programı grubu + Stok Dönüşüm/Kantar Fişleri kalktı)');
-// v555 (a): kaldırılan grup/sayfalar katalogda YOK (sayfa dosyaları durur ama menü/kart üretilmez).
-foreach (['ihracat'] as $removedGroup) dashboard_check(!isset(nav_muhasebe_gruplari()[$removedGroup]), 'İhracat Programı grubu katalogda yok');
-foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'ihracat_tanimlari.php', 'stok_donusum_fisleri.php', 'kantar_fisleri.php'] as $removedPage) {
+dashboard_check(count(nav_muhasebe_gruplari()) === 9 && count($dashboardCatalog) === 37 && !isset(nav_muhasebe_gruplari()['admin_konsolu']), 'paylaşılan katalog 9 grup/37 hedef (v612: + Operasyon Tanımları; v626: + Logo Aktarım) (v609: ERP Faz 2/3/4 kaldırıldı)');
+// v555/v609: kaldırılan grup/sayfalar katalogda YOK.
+foreach (['ihracat', 'erp_operasyon', 'erp_yonetim', 'erp_planlama'] as $removedGroup) dashboard_check(!isset(nav_muhasebe_gruplari()[$removedGroup]), 'kaldırılan grup katalogda yok: ' . $removedGroup);
+foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'stok_donusum_fisleri.php', 'kantar_fisleri.php', 'wms_stok_yonetim.php', 'yukleme_v2.php', 'satinalma_yonetim.php', 'uretim_bom.php', 'onay_merkezi.php', 'banka_yonetim.php', 'ik_bordro.php', 'crm_yonetim.php', 'sabit_kiymet.php', 'finans_planlama.php'] as $removedPage) {
     dashboard_check(!isset($dashboardCatalog[$removedPage]), 'katalogda yok: ' . $removedPage);
 }
 dashboard_check(array_keys(nav_eski_esleri()) === ['records', 'cikma', 'kantar'] && array_values(nav_eski_esleri()) === ['arac_yukleme_fisleri', 'palet_fisleri', 'mal_kabul_fisleri'], 'eski → yeni karşılık eşlemesi (records/cikma/kantar)');
@@ -180,6 +180,15 @@ foreach ($dashboardProfiles as $name => $profile) {
     $xpath = dashboard_dom($html);
     $home = dashboard_links($xpath, $dashboardHomeQuery, 'home-card-title');
     $sidebar = dashboard_links($xpath, $dashboardSidebarQuery, 'sidebar-link-label');
+    // v575 (sahip kararı): HER hesap kendi şifresini değiştirebilir → herkese açık sayfalar HER profilde hem kartta hem sidebar'da bulunmalı;
+    // sonra listeden ayrılır ki "yalnız X yetkisinde tek kart" gibi aşağıdaki YETKİ değişmezleri anlamını korusun.
+    foreach (muhasebe_herkese_acik_sayfalar() as $__ha) {
+        $__hf = $__ha . '.php';
+        dashboard_check(in_array($__hf, array_column($home, 'href'), true), $name . ': herkese açık kart ana sayfada: ' . $__hf);
+        dashboard_check(in_array($__hf, array_column($sidebar, 'href'), true), $name . ': herkese açık bağlantı sidebar\'da: ' . $__hf);
+        $home = array_values(array_filter($home, fn($c) => $c['href'] !== $__hf));
+        $sidebar = array_values(array_filter($sidebar, fn($c) => $c['href'] !== $__hf));
+    }
     $homeHrefs = array_column($home, 'href');
     $homeLabels = array_column($home, 'label', 'href');
     dashboard_check(count($homeHrefs) === count(array_unique($homeHrefs)), $name . ': her kart hedefi bir kez');
@@ -237,7 +246,7 @@ foreach ($dashboardProfiles as $name => $profile) {
         dashboard_check($xpath->query('//details[@data-sb-grup="operasyon_fis"]')->length === 0, $name . ': operasyon_fis ayrı sidebar grubu çizilmez');
         // v555 (a): yönetici sidebar'ında İhracat Programı grubu, Stok Dönüşüm/Kantar Fişleri ve eski Yükleme Planı/Paletleme/Mal Kabul YOK; Raporlar etkilenmez.
         dashboard_check($xpath->query('//details[@data-sb-grup="ihracat"]')->length === 0 && !str_contains($html, 'İhracat Programı'), $name . ': İhracat Programı grubu sidebar\'da yok');
-        foreach (['stok_donusum_fisleri.php', 'kantar_fisleri.php', 'ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'ihracat_tanimlari.php', 'records.php', 'cikmalar.php', 'kantar.php'] as $__gone) {
+        foreach (['stok_donusum_fisleri.php', 'kantar_fisleri.php', 'ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'records.php', 'cikmalar.php', 'kantar.php'] as $__gone) {
             dashboard_check($sbGroupOf($__gone) === null, $name . ': yönetici sidebar\'ında yok ' . $__gone);
         }
         dashboard_check($sbGroupOf('reports.php') === (can('reports.read') ? 'raporlar_grup' : null), $name . ': Eski Raporlar (reports.read ile) Raporlar grubunda kalır');
@@ -248,27 +257,74 @@ foreach ($dashboardProfiles as $name => $profile) {
     } else {
         // Admin olmayan: yalnız yetkili taşınan bağlantı çizilir; grubun yer tutucu sayfaları ve Operasyon Fişleri çizilmez.
         $sbHrefs = array_column($sidebar, 'href');
-        foreach ($dashboardCatalog as $href => $label) dashboard_check(in_array($href, $sbHrefs, true) === muhasebe_sayfa_can(substr($href, 0, -4)), $name . ': muhasebe sayfası sidebar\'da yalnız kendi kapısı açıksa ' . $href);
+        foreach ($dashboardCatalog as $href => $label) {
+            if (in_array(substr($href, 0, -4), muhasebe_herkese_acik_sayfalar(), true)) continue;   // v575: herkese açık sayfa yukarıda ayrıca denetlendi
+            dashboard_check(in_array($href, $sbHrefs, true) === muhasebe_sayfa_can(substr($href, 0, -4)), $name . ': muhasebe sayfası sidebar\'da yalnız kendi kapısı açıksa ' . $href);
+        }
     }
     foreach (['index.php', 'migrate.php', 'depo_tasima.php', 'firma_eslestirme.php', 'logout.php'] as $excluded) {
         dashboard_check(!in_array($excluded, $homeHrefs, true), $name . ': modül olmayan/eski hedef kart değil ' . $excluded);
     }
-    if ($profile['admin']) {
-        foreach ($dashboardCatalog as $href => $label) dashboard_check(($homeLabels[$href] ?? null) === $label, $name . ': ortak alt kart ' . $href);
-        foreach (nav_muhasebe_gruplari() as [$heading]) {
-            $matches = 0;
-            foreach ($xpath->query('//*[contains(concat(" ",normalize-space(@class)," ")," home-section-title ")]') as $section) if (trim($section->textContent) === $heading) $matches++;
-            dashboard_check($matches === 1, $name . ': katalog grup başlığı bir kez ' . $heading);
+    // Ana sayfa bölüm başlıkları ve her bölümdeki kart sırası, sol kenar çubuğunun boş olmayan gruplarıyla 1'e 1 aynı olmalı.
+    $sidebarGroups = [];
+    foreach ($xpath->query('//nav[contains(concat(" ",normalize-space(@class)," ")," sidebar-nav ")]/details[contains(concat(" ",normalize-space(@class)," ")," sidebar-grup ")]') as $detailsNode) {
+        $items = [];
+        foreach ($xpath->query('.//a[contains(concat(" ",normalize-space(@class)," ")," sidebar-link ")]', $detailsNode) as $linkNode) {
+            $labelNode = $xpath->query('.//*[contains(concat(" ",normalize-space(@class)," ")," sidebar-link-label ")]', $linkNode)->item(0);
+            $items[] = ['href' => $linkNode->getAttribute('href'), 'label' => $labelNode ? trim($labelNode->textContent) : ''];
         }
+        if (!$items) continue;
+        $headingNode = $xpath->query('.//*[contains(concat(" ",normalize-space(@class)," ")," sidebar-section-ad ")]', $detailsNode)->item(0);
+        $sidebarGroups[] = ['heading' => $headingNode ? trim($headingNode->textContent) : '', 'items' => $items];
+    }
+    $homeGroups = [];
+    foreach ($xpath->query('//*[contains(concat(" ",normalize-space(@class)," ")," home-grid ")]/*') as $childNode) {
+        if (!($childNode instanceof DOMElement)) continue;
+        $cls = ' ' . preg_replace('/\s+/', ' ', trim($childNode->getAttribute('class'))) . ' ';
+        if (str_contains($cls, ' home-section-title ')) {
+            $homeGroups[] = ['heading' => trim($childNode->textContent), 'items' => []];
+        } elseif ($childNode->tagName === 'a' && str_contains($cls, ' home-card ')) {
+            $labelNode = $xpath->query('.//*[contains(concat(" ",normalize-space(@class)," ")," home-card-title ")]', $childNode)->item(0);
+            $idx = count($homeGroups) - 1;
+            dashboard_check($idx >= 0, $name . ': kart her zaman bir bölüm başlığının altında ' . $childNode->getAttribute('href'));
+            $homeGroups[$idx]['items'][] = ['href' => $childNode->getAttribute('href'), 'label' => $labelNode ? trim($labelNode->textContent) : ''];
+        }
+    }
+    dashboard_check($homeGroups === $sidebarGroups, $name . ': ana sayfa grup başlıkları, sırası ve kartları sol kenar çubuğuyla birebir aynı');
+    if ($profile['admin']) {
+        foreach ($dashboardCatalog as $href => $label) {
+            if (in_array(substr($href, 0, -4), muhasebe_herkese_acik_sayfalar(), true)) continue;   // v575: herkese açık sayfa yukarıda ayrıca denetlendi
+            dashboard_check(($homeLabels[$href] ?? null) === $label, $name . ': ortak alt kart ' . $href);
+        }
+        $operasyonFisHeading = 0;
+        foreach ($xpath->query('//*[contains(concat(" ",normalize-space(@class)," ")," home-section-title ")]') as $section) {
+            if (trim($section->textContent) === 'Operasyon Fişleri') $operasyonFisHeading++;
+        }
+        dashboard_check($operasyonFisHeading === 0, $name . ': Operasyon Fişleri ayrı ana sayfa başlığı çizilmez (Operasyon içinde)');
     } else {
         foreach (array_merge(array_keys($dashboardCatalog), ['audit.php', 'admin_db_backups.php']) as $adminOnly) {
+            if (in_array(substr($adminOnly, 0, -4), muhasebe_herkese_acik_sayfalar(), true)) continue;   // v575: herkese açık sayfa yukarıda ayrıca denetlendi
             dashboard_check(in_array($adminOnly, $homeHrefs, true) === (isset($dashboardCatalog[$adminOnly]) && muhasebe_sayfa_can(substr($adminOnly, 0, -4))), $name . ': muhasebe/admin kartı yalnız kapısı açıksa ' . $adminOnly);
         }
     }
+    // v580: ana sayfada rozet/alt metin yok; tüm kartlarda sabit 3B PNG ikonu var.
+    dashboard_check($xpath->query('//*[contains(concat(" ",normalize-space(@class)," ")," home-card-badge ")]')->length === 0, $name . ': ana sayfada .home-card-badge yok (v580)');
+    dashboard_check($xpath->query('//*[contains(concat(" ",normalize-space(@class)," ")," home-card-sub ")]')->length === 0, $name . ': ana sayfada .home-card-sub yok (v580)');
+    foreach ($xpath->query($dashboardHomeQuery) as $cardNode) {
+        $chref = $cardNode->getAttribute('href');
+        $imgNode = $xpath->query('.//*[contains(concat(" ",normalize-space(@class)," ")," home-card-icon ")]/img', $cardNode)->item(0);
+        $beklenen = $chref === 'personel_takip.php' ? 'assets/nav-icons/ptak.svg?v=' : 'assets/nav-icons/3d/';
+        dashboard_check($imgNode !== null && str_starts_with($imgNode->getAttribute('src'), $beklenen), $name . ': 3B ikon var ' . $chref);
+    }
     if ($name === 'admin') {
-        dashboard_check(count($home) === 49, 'admin: Ana Sayfa hariç 49 benzersiz kart (33 katalog + 16 modül kartı; v558: eski Yükleme Planı/Paletleme/Mal Kabul kartları yok)');
-        $icon = $xpath->query('//a[@href="hizli_maliyet.php" and contains(@class,"home-card")]//img')->item(0);
-        dashboard_check($icon !== null && str_starts_with($icon->getAttribute('src'), 'assets/nav-icons/qcost.svg?v='), 'admin: ortak sürümlü Hızlı Maliyet SVG');
+        dashboard_check(count($home) === 53, 'admin: Ana Sayfa hariç 53 benzersiz kart (35 yetkili katalog sayfası [v612: + Operasyon Tanımları; v626: + Logo Aktarım] + 1 Depo Tanımları + 1 WhatsApp Veri Çek + 16 modül kartı; WhatsApp Senkron gizli)');
+        dashboard_check(!in_array('whatsapp_yonetim.php', $homeHrefs, true), 'admin: WhatsApp Senkron ana sayfada gizli (v609)');
+        dashboard_check(($sidebarGroups[count($sidebarGroups) - 1]['heading'] ?? '') === 'Yönetim', 'admin: Yönetim sidebar\'da EN SON grup (v580)');
+        dashboard_check(($homeGroups[count($homeGroups) - 1]['heading'] ?? '') === 'Yönetim', 'admin: Yönetim ana sayfada EN SON grup (v580)');
+        $sbQcost = $xpath->query('//nav[contains(concat(" ",normalize-space(@class)," ")," sidebar-nav ")]//a[@href="hizli_maliyet.php"]//img')->item(0);
+        dashboard_check($sbQcost !== null && str_starts_with($sbQcost->getAttribute('src'), 'assets/nav-icons/3d/hizli_maliyet.png?v='), 'admin: sidebar Hızlı Maliyet 3B ikonu (v581)');
+        $sbPtak = $xpath->query('//nav[contains(concat(" ",normalize-space(@class)," ")," sidebar-nav ")]//a[@href="personel_takip.php"]//*[contains(concat(" ",normalize-space(@class)," ")," sbi-personel ")]')->item(0);
+        dashboard_check($sbPtak !== null, 'admin: sidebar Personel Takibi .sbi-personel ikonu korunur (v581)');
     }
     // Hızlı Maliyet kartı/sidebar bağlantısı YALNIZ yönetici ya da hizli_maliyet.read ile (maliyet.* AÇMAZ; write/delete okumasız AÇMAZ).
     $quickExpected = $profile['admin'] || in_array('hizli_maliyet.read', $profile['permissions'], true);
@@ -287,20 +343,17 @@ foreach ($dashboardProfiles as $name => $profile) {
     // v558 açık örnekler: eski izni olan rolde bile eski giriş YOK; yeni karşılık yalnız kendi kapısıyla.
     if ($name === 'eski_yalniz') dashboard_check(!array_intersect(['records.php', 'cikmalar.php', 'kantar.php', 'arac_yukleme_fisleri.php'], array_column($sidebar, 'href')), 'yalnız eski izni olan rolde de eski giriş çizilmez (v558), yeni yok');
     if ($name === 'yeni_fis_hepsi') dashboard_check(!array_intersect(['records.php', 'cikmalar.php', 'kantar.php'], array_column($sidebar, 'href')) && count(array_intersect(['arac_yukleme_fisleri.php', 'palet_fisleri.php', 'mal_kabul_fisleri.php'], array_column($sidebar, 'href'))) === 3, 'yeni karşılıklar görünür rolde eski girişler çizilmez');
-    if ($name === 'yeni_fis_yalniz_yukleme') dashboard_check(!in_array('records.php', array_column($sidebar, 'href'), true) && !in_array('kantar.php', array_column($sidebar, 'href'), true) && in_array('arac_yukleme_fisleri.php', array_column($sidebar, 'href'), true), 'yalnız Araç Yükleme Fişleri görünen rolde de eski girişler yok (v558)');
+    if ($name === 'yeni_fis_yalniz_yukleme') dashboard_check(!in_array('records.php', array_column($sidebar, 'href'), true) && !in_array('kantar.php', array_column($sidebar, 'href'), true) && in_array('arac_yukleme_fisleri.php', array_column($sidebar, 'href'), true), 'yalnız Yükleme Planları görünen rolde de eski girişler yok (v558)');
     if ($name === 'ogl_only') dashboard_check(in_array('frugro_siparis.php',$homeHrefs,true),'Eski (Frugro satırı öncesi) OGL rolü Frugro kartını korur');
-    if ($name === 'only_defs_read') dashboard_check(isset($homeLabels['definitions.php']), 'admin olmayan tanım yetkili kartı korunur');
+    if ($name === 'only_defs_read') dashboard_check(!isset($homeLabels['definitions.php']) && !in_array('definitions.php', array_column($sidebar, 'href'), true), 'v574: Tanımlar kartı/girişi KALDIRILDI (definitions.php = 410), eski defs.read yetkisi menü açmaz');
     if ($name === 'only_users_admin') dashboard_check(isset($homeLabels['users.php']), 'admin olmayan kullanıcı yönetimi kartı korunur');
     if ($name === 'dashboard_only') dashboard_check(count($home) === 0, 'yalnız dashboard yetkisinde ilgisiz kart yok');
     foreach (['attendance.employees', 'attendance.cards', 'attendance.scan'] as $legacy) {
         if ($name === 'only_' . str_replace('.', '_', $legacy)) dashboard_check(isset($homeLabels['personel_takip.php']), 'yetkili personel alt sayfasının merkez girişi görünür: ' . $legacy);
     }
 }
-$badgeXpath = dashboard_dom(dashboard_render($dashboardProfiles['admin'], true));
-// v558: records.php / cikmalar.php kartları (rozet 11/12) kaldırıldı.
-foreach (['definitions.php' => '13', 'beyanlar.php' => '14', 'halkayit/index.php' => '15', 'mail.php' => '16', 'hesap.php' => '18', 'personel_takip.php' => '20', 'users.php' => '21', 'audit.php' => '22'] as $href => $badge) {
-    $node = $badgeXpath->query('//a[@href="' . $href . '" and contains(@class,"home-card")]//*[contains(concat(" ",normalize-space(@class)," ")," home-card-badge ")]')->item(0);
-    dashboard_check($node !== null && trim($node->textContent) === $badge, 'mevcut anonim kart rozeti korunur ' . $href);
-}
+$cleanXpath = dashboard_dom(dashboard_render($dashboardProfiles['admin'], true));
+dashboard_check($cleanXpath->query('//*[contains(concat(" ",normalize-space(@class)," ")," home-card-badge ")]')->length === 0, 'v580: ana sayfada hiç .home-card-badge çizilmez');
+dashboard_check($cleanXpath->query('//*[contains(concat(" ",normalize-space(@class)," ")," home-card-sub ")]')->length === 0, 'v580: ana sayfada hiç .home-card-sub çizilmez');
 dashboard_check(!function_exists('db'), 'test sonunda DB/bootstrap hâlâ yüklenmedi');
 echo 'PASS ' . $dashboardChecks . ' dashboard/sidebar checks across ' . count($dashboardProfiles) . " anonymous profiles (no bootstrap/DB).\n";

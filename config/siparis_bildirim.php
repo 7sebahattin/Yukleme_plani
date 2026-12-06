@@ -2,13 +2,13 @@
 // =========================================================
 // config/siparis_bildirim.php — OGL Siparişler 🔔 bildirim akışı (v529; include-only, çıktı basmaz)
 //
-// Mailden al taraması (elle düğme ya da sayfa açılışındaki OTOMATİK arka plan sorgusu) yeni bir şey aldığında (sonuç `alindi`:
+// Mailden al taraması (elle düğme, sayfa açılışındaki arka plan sorgusu ya da v634 cron'daki otomatik tarama — config/siparis_mail_oto.php) yeni bir şey aldığında (sonuç `alindi`:
 // yeni sipariş / güncellenen sevkiyat / fiyat onayı / ödeme avizosu / debit note) olay buraya yazılır; siparisler.php sağ üstteki
 // zil bunları listeler. Böylece arka planda gelen belge "sessizce kaybolmaz".
 //
 // Değişmezler (değiştirmeden önce oku):
 //  • ŞEMA YOK: tek hks_kv anahtarı `siparis_bildirimler` = {seq:int, liste:[{id,t,tur,ikon,metin,link,depo,sid}]} (en yeni sonda, ≤ 100).
-//    Yazım YALNIZ siparis_mail_bitir() içinden (mail kilidi altında → read-modify-write yarışı yok).
+//    Yazım YALNIZ mail kilidi altında: siparis_mail_bitir() ve v634 siparis_mail_oto_calistir() (read-modify-write yarışı yok).
 //  • Akış ORTAKTIR (aynı posta kutusunu tarayan herkes görür); "okundu" bilgisi YALNIZ cihazda (localStorage `asya_sip_zil_<uid>` = son görülen id).
 //  • Görünürlük: ödeme/debit olayları yalnız siparis_cari_yetkili() olana; sevkiyat olayları yalnız taramanın yapıldığı depo aktifken.
 //  • Kişisel veri (gönderen adresi, konu, şoför) YAZILMAZ — yalnız sipariş no, belge türü, tutar, sayılar.
@@ -35,20 +35,30 @@ function siparis_bildirim_ogeleri(string $tarTur, array $satirlar): array
 {
     $out = [];
     foreach ($satirlar as $s) {
-        if (!is_array($s) || ($s['durum'] ?? '') !== 'alindi') continue;
+        if (!is_array($s)) continue;
+        // v634: otomatik taramada listede olmayan adresten gelen ödeme belgesi işlenmez → sahibine onay bildirimi
+        if (($s['durum'] ?? '') === 'adres_onay') {
+            $out[] = ['tur' => 'odeme', 'ikon' => '❓', 'sid' => 0, 'link' => 'siparis_ayarlar.php#mail-kesif',
+                'metin' => 'Listede olmayan bir adresten OGL ödeme belgesi geldi — işlenmesi için Sipariş ayarları › Keşfedilen adresler\'den onaylayın.'];
+            continue;
+        }
+        if (($s['durum'] ?? '') !== 'alindi') continue;
         $tur = (string)($s['tur'] ?? '');
-        if ($tur === 'odeme' || $tarTur === 'odeme') {
+        $yeniAdres = !empty($s['yeni_adres']) ? ' · 📨 listede olmayan adresten' : '';
+        // v634: otomatik tarama ('oto') tek tür değildir — olay türü belgenin düğmesinden (sevkiyat olayları depo süzgecinden geçer)
+        $tt = $tarTur === 'oto' ? (siparis_mail_belge_turu($tur) ?? 'siparis') : $tarTur;
+        if ($tur === 'odeme' || $tt === 'odeme') {
             $o = is_array($s['odeme'] ?? null) ? $s['odeme'] : [];
             if (!empty($o['debit'])) {
                 $yeni = (int)($o['yeni'] ?? 0);
                 $out[] = ['tur' => 'odeme', 'ikon' => '📉', 'sid' => 0, 'link' => 'siparis_odemeler.php#odDebit',
                     'metin' => 'OGL kesintisi (debit note): ' . $yeni . ' yeni belge · ' . siparis_odeme_aviz_para((int)($o['kurus'] ?? 0)) . ' ' . (string)($o['pb'] ?? 'EUR')
-                        . ((int)($o['eslesmeyen'] ?? 0) > 0 ? ' · ' . (int)$o['eslesmeyen'] . ' sevkiyata eşleşmedi' : '')];
+                        . ((int)($o['eslesmeyen'] ?? 0) > 0 ? ' · ' . (int)$o['eslesmeyen'] . ' sevkiyata eşleşmedi' : '') . $yeniAdres];
             } else {
                 $id = (int)($o['id'] ?? 0);
                 $out[] = ['tur' => 'odeme', 'ikon' => '💶', 'sid' => 0, 'link' => $id > 0 ? 'siparis_odemeler.php?aviz=' . $id . '#odAviz' : 'siparis_odemeler.php',
                     'metin' => 'Ödeme avizosu: ' . siparis_odeme_aviz_para((int)($o['tutar_kurus'] ?? 0)) . ' ' . (string)($o['pb'] ?? '')
-                        . ((string)($o['tarih'] ?? '') !== '' ? ' · ' . date('d.m.Y', strtotime((string)$o['tarih']) ?: time()) : '')];
+                        . ((string)($o['tarih'] ?? '') !== '' ? ' · ' . date('d.m.Y', strtotime((string)$o['tarih']) ?: time()) : '') . $yeniAdres];
             }
             continue;
         }
@@ -56,18 +66,18 @@ function siparis_bildirim_ogeleri(string $tarTur, array $satirlar): array
         $sevler = array_values(array_filter((array)($s['sevkiyatlar'] ?? []), 'is_array'));
         $cat = (int)($s['catisma'] ?? 0);
         if (!$sevler) {
-            $out[] = ['tur' => $tarTur, 'ikon' => '📄', 'sid' => 0, 'link' => (int)($s['belge_id'] ?? 0) > 0 ? 'siparis_belge.php?id=' . (int)$s['belge_id'] : 'siparisler.php',
-                'metin' => 'Yeni belge: ' . $ad . ' (sevkiyata bağlanmadı)'];
+            $out[] = ['tur' => $tt, 'ikon' => '📄', 'sid' => 0, 'link' => (int)($s['belge_id'] ?? 0) > 0 ? 'siparis_belge.php?id=' . (int)$s['belge_id'] : 'siparisler.php',
+                'metin' => 'Yeni belge: ' . $ad . ' (sevkiyata bağlanmadı)' . $yeniAdres];
             continue;
         }
         foreach (array_slice($sevler, 0, 12) as $v) {
             $yeni = !empty($v['yeni']);
-            $out[] = ['tur' => $tarTur, 'ikon' => $yeni ? '🆕' : ($tur === 'pc' ? '💲' : '🔄'), 'sid' => (int)($v['id'] ?? 0),
+            $out[] = ['tur' => $tt, 'ikon' => $yeni ? '🆕' : ($tur === 'pc' ? '💲' : '🔄'), 'sid' => (int)($v['id'] ?? 0),
                 'link' => 'siparis_view.php?id=' . (int)($v['id'] ?? 0),
                 'metin' => ($yeni ? 'Yeni sevkiyat: ' : ($tur === 'pc' ? 'Fiyat onayı geldi: ' : 'Güncellendi: ')) . (string)($v['order_ref'] ?? '') . ' · ' . $ad
-                    . ($cat > 0 ? ' · ⚠ ' . $cat . ' çatışma' : '')];
+                    . ($cat > 0 ? ' · ⚠ ' . $cat . ' çatışma' : '') . $yeniAdres];
         }
-        if (count($sevler) > 12) $out[] = ['tur' => $tarTur, 'ikon' => '📄', 'sid' => 0, 'link' => 'siparisler.php', 'metin' => '… ' . $ad . ' ile ' . (count($sevler) - 12) . ' sevkiyat daha'];
+        if (count($sevler) > 12) $out[] = ['tur' => $tt, 'ikon' => '📄', 'sid' => 0, 'link' => 'siparisler.php', 'metin' => '… ' . $ad . ' ile ' . (count($sevler) - 12) . ' sevkiyat daha'];
     }
     return $out;
 }
@@ -104,7 +114,7 @@ function siparis_bildirim_liste(PDO $pdo, string $aktifDepo, bool $odemeGor, int
         $tur = (string)($b['tur'] ?? '');
         if ($tur === 'odeme' ? !$odemeGor : !siparis_bildirim_depo_uygun((string)($b['depo'] ?? ''), $aktifDepo)) continue;
         $link = (string)($b['link'] ?? '');
-        if (!preg_match('~^(siparis_view\.php\?id=\d+|siparis_belge\.php\?id=\d+|siparis_odemeler\.php(\?aviz=\d+)?(#od(Debit|Aviz))?|siparisler\.php)$~', $link)) $link = 'siparisler.php';
+        if (!preg_match('~^(siparis_view\.php\?id=\d+|siparis_belge\.php\?id=\d+|siparis_odemeler\.php(\?aviz=\d+)?(#od(Debit|Aviz))?|siparisler\.php|siparis_ayarlar\.php#mail-kesif)$~', $link)) $link = 'siparisler.php';
         $out[] = ['id' => (int)($b['id'] ?? 0), 't' => (string)($b['t'] ?? ''), 'ikon' => (string)($b['ikon'] ?? '📄'), 'metin' => (string)($b['metin'] ?? ''), 'link' => $link];
         if (count($out) >= $en) break;
     }

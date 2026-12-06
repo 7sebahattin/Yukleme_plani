@@ -40,7 +40,7 @@ if ($mod !== 'sema') {
         $al = $kaydet('alis', [['kart_id' => $dom, 'miktar' => '500', 'birim_fiyat' => '9,00', 'kdv_orani' => '1']], ['cari_id' => (string)$C['Örnek Tarım Ltd.'], 'fatura_no' => 'TED-2026-77', 'stok_etkisi' => '1']);
         $R['alis'] = $al['id'];
         $ist = fatura_t_tanim($db, 'istisna', '301 — KDV 11/1-a Mal ihracatı');
-        $ih = $kaydet('satis_ihracat', [['kart_id' => $dom, 'miktar' => '2.000', 'birim_fiyat' => '1,15', 'kdv_orani' => '0']], ['cari_id' => (string)$C['Örnek İhracat Ltd.'], 'para_birimi' => 'USD', 'kur' => '34,5678', 'istisna_id' => (string)$ist]);
+        $ih = $kaydet('satis_ihracat', [['kart_id' => $dom, 'miktar' => '2.000', 'birim_fiyat' => '1,15', 'kdv_orani' => '0']], ['cari_id' => (string)$C['Örnek İhracat Ltd.'], 'fatura_no' => 'IHR' . date('Y') . '000000001', 'para_birimi' => 'USD', 'kur' => '34,5678', 'istisna_id' => (string)$ist]);
         $R['ihracat'] = $ih['id'];
         if (in_array('cok', array_slice($argv, 3), true)) {   // uzun kaynak listesi (modal kaydırma testi): 40 sipariş
             $dg = $C['Deneme Gıda A.Ş.'];

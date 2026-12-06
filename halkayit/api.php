@@ -25,6 +25,11 @@ if ($__hks_user === null) {
   echo json_encode(['hata' => 'Oturum gerekli. Lütfen tekrar giriş yapın.'], JSON_UNESCAPED_UNICODE);
   exit;
 }
+if (function_exists('ekran_kilit_oturum_kilitli_mi') && ekran_kilit_oturum_kilitli_mi()) {
+  http_response_code(423);
+  echo json_encode(['ok' => false, 'hata' => 'Oturum kilitli. Lütfen ekran kilidini PIN ile açın.', 'code' => 'ekran_kilitli', 'locked' => true], JSON_UNESCAPED_UNICODE);
+  exit;
+}
 if (!(can('hks.access') || (function_exists('is_admin') && is_admin()))) {
   http_response_code(403);
   echo json_encode(['hata' => 'Bu işlem için yetkiniz yok (Hal Bildirimi).'], JSON_UNESCAPED_UNICODE);
@@ -67,6 +72,10 @@ require_once __DIR__ . '/tekrar_gonder_lib.php';
 require_once __DIR__ . '/kunye_secim_lib.php';
 // Firma ekle/düzenle/sil: DB + audit mantığı (yetki/CSRF kapısı aşağıda, burada).
 require_once __DIR__ . '/firma_yonetim_lib.php';
+require_once __DIR__ . '/rusum_borc_lib.php';   // v568: ana ekran Rüsum Borcu kartı (rusum_ozet; salt okunur)
+// v621: "Kişi Seç" = CARİ liste (cari_kisiler / cari_kisi_kaydet). Cari çekirdeğini + hızlı kart kapısını yükler;
+// kapı hks_cari_kisi_izin() (Roller ui.hks.cari_ekle / ui.hks.cari_duzenle ya da Cari modül izni).
+require_once __DIR__ . '/cari_kisi_lib.php';
 // v526: elle girilen parti no'lu gönderimi beyan / beyansız yükleme tarafına işler
 // (hks_partili_gonderim_beyana_isle — hata yutar, HKS akışını kesmez).
 require_once __DIR__ . '/../config/beyansiz_yukleme.php';
@@ -210,13 +219,14 @@ function hks_kisi_havuzuna_isle(PDO $db, $ortak, $kullaniciId) {
 // yeni eklenen ya da bilinmeyen eylem kendiliğinden korunur). Listeye YALNIZ gerçekten
 // salt okunur (DB'ye yazmayan, HKS'e geri alınamaz gönderim yapmayan) eylem eklenir;
 // `kisiler` tek bilinçli istisnadır (idempotent tek seferlik eski-veri içe aktarma).
+// `cari_kisiler` (v621) salt okunurdur; yazan eşi `cari_kisi_kaydet` listede DEĞİLDİR.
 // tani.php (admin teşhis) token yollamaz — kullandığı eylemlerin hepsi bu listededir.
 function hks_csrf_muaf_eylemler(): array {
   return [
     'firmalar', 'sonlar', 'kisiler', 'csrf', 'listeler', 'kunyeler', 'stok', 'kunye_detay',
     'toplu_kunye', 'taslaklar', 'gonderilenler', 'gonderilen_tohum', 'urun_listeleri',
     'urun_cinsleri', 'sorgu', 'gelen_sorgu', 'etiket', 'bildirim_onizle', 'iller', 'ilceler', 'beldeler',
-    'isyerleri', 'ayni_plaka_bugun', 'kayitli_kisi',
+    'isyerleri', 'ayni_plaka_bugun', 'kayitli_kisi', 'rusum_ozet', 'cari_kisiler',
   ];
 }
 // Firma yönetimi (HKS kullanıcı adı/şifre/web servis şifresi dahil) YALNIZ yönetici:
@@ -239,7 +249,7 @@ function hks_firma_yonetici_kapisi(array $g): void {
 function hks_eylem_sinifi(string $action, array $g): string {
   return match ($action) {
     'firma_kaydet', 'firma_sil' => 'admin',
-    'kisi_kaydet' => (int)($g['id'] ?? 0) > 0 ? 'edit' : 'create',
+    'kisi_kaydet', 'cari_kisi_kaydet' => (int)($g['id'] ?? 0) > 0 ? 'edit' : 'create',
     'kisi_sil', 'taslak_sil' => 'delete',
     'taslak_kaydet' => trim((string)($g['eskiTaslakId'] ?? '')) !== '' ? 'edit' : 'create',
     'taslak_kopya_firmaya', 'taslak_gonder' => 'create',
@@ -259,10 +269,12 @@ function hks_eylem_icerigi(string $action, array $g): ?string {
     'etiket' => 'ekr_etiket',
     'stok' => 'ekr_stok',
     'gelen_sorgu' => 'ekr_gelen',
+    'rusum_ozet' => 'rusum_borc',
     'taslak_gonder', 'taslak_fiyat_yaz' => 'gonder',
     'taslak_kopya_firmaya' => 'taslak_kopyala',
     'listeler_yenile' => 'liste_guncelle',
     'kisi_kaydet', 'kisi_sil' => 'kisi_havuzu',
+    // cari_kisiler / cari_kisi_kaydet: içerik kapısı cari_kisi_lib.php'de (hks_cari_kisi_izin — Roller kutusu VEYA Cari izni)
     'taslak_kaydet' => trim((string)($g['eskiTaslakId'] ?? '')) !== '' ? null : 'ekr_bildirim',
     default => null,
   };
@@ -357,6 +369,29 @@ try {
       try { hks_kisi_havuzu_ice_aktar($db); }
       catch (Throwable $e) { error_log('[hks] kişi havuzu içe aktarma hatası: ' . $e->getMessage()); }
       hks_json_cikti(['kisiler' => hks_kisi_liste($db)]);
+    }
+
+    // ---- KİŞİ SEÇ = CARİ LİSTE (v621) ----
+    // Karşı taraf penceresi cari kartları listeler (aktif, personel hariç, geçerli TC/VKN'li). Salt okunur.
+    // Havuz (hks_kisiler) yalnız ek bilgi kaynağıdır (sıfat, doğum, cep). izin: arayüz düğmeleri — asıl kapı cari_kisi_kaydet'te.
+    case 'cari_kisiler': {
+      if (!hks_cari_hazir($db)) {
+        hks_json_cikti(['kisiler' => [], 'sema' => false, 'uygunsuz' => 0, 'tipler' => [], 'izin' => ['ekle' => false, 'duzenle' => false],
+          'mesaj' => 'Cari şeması kurulu değil — yönetici: Şema Migrasyon › "Cari İşlemler" ve "Cari — Tipler · TCKN/Doğum tarihi · Hızlı ekleme" kartları.']);
+      }
+      $__l = hks_cari_kisi_liste($db);
+      hks_json_cikti(['kisiler' => $__l['kisiler'], 'sema' => true, 'uygunsuz' => $__l['uygunsuz'], 'tipler' => hks_cari_tip_secenekleri($db),
+        'izin' => ['ekle' => role_hks_can('create') && hks_cari_kisi_izin('ekle'), 'duzenle' => role_hks_can('edit') && hks_cari_kisi_izin('duzenle')]]);
+    }
+
+    case 'cari_kisi_kaydet': {
+      // CSRF: merkezi kapıda (switch öncesi). Hal Bildirimi Ekle/Düzenle: hks_eylem_kapisi. Cari kapısı: lib (hks_cari_kisi_izin).
+      // Yazma YALNIZ cari_kart_kaydet + havuz ek bilgisi (tek transaction); audit lib'de (cari: maskeli, hks_kisi: bayraklar).
+      $sonuc = hks_cari_kisi_kaydet($db, $g, isset($__hks_user['id']) ? (int)$__hks_user['id'] : 0);
+      if ($sonuc['kod'] !== 200) hks_json_cikti(['hata' => $sonuc['hata']], $sonuc['kod']);
+      $__y = ['tamam' => true, 'kisi' => $sonuc['kisi']];
+      if (!empty($sonuc['uyari'])) $__y['uyari'] = $sonuc['uyari'];
+      hks_json_cikti($__y);
     }
 
     // ---- CSRF token tazeleme (okuma ucu — CSRF İSTEMEZ) ----
@@ -1402,6 +1437,13 @@ try {
       $out = ['bildirimler' => $liste, 'zaman' => date('c'), 'kismiHata' => $s['kismiHata']];
       if (!count($liste)) $out['ham'] = $ham;
       hks_json_cikti($out);
+    }
+
+    // ---- RÜSUM BORCU KARTI (v568) — salt okunur; HKS'e GİTMEZ, yalnız rusum_borc.php'nin son sorgu önbelleğini okur ----
+    case 'rusum_ozet': {
+      $fid = (string)($g['firmaId'] ?? '');
+      if ($fid === '' || strlen($fid) > 80) hks_json_cikti(['hata' => 'Firma bulunamadı. Önce firma seçin.'], 400);
+      hks_json_cikti(['ozet' => hks_rusum_ozet($fid)]);
     }
 
     // ---- BİLDİRİM ETİKET (2'li künye etiketleri) ----

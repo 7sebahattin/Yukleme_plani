@@ -110,7 +110,7 @@ async function sonucBekle(page) {
             return { rozet: b.textContent, hidden: b.hidden, sinif: b.classList.contains('pdks-kiosk-type-badge-karisik'),
                      gecisGizli: document.getElementById('giTipGecis').hidden, tarama: !document.getElementById('giScanSec').hidden };
         });
-        ok('rozet "Karışık" (kendi rengi), tarama ekranında', t2.rozet === 'Karışık' && !t2.hidden && t2.sinif && t2.tarama, JSON.stringify(t2));
+        ok('rozet "KARIŞIK" (kendi rengi), tarama ekranında', t2.rozet === 'KARIŞIK' && !t2.hidden && t2.sinif && t2.tarama, JSON.stringify(t2));
         ok('Kadın⇄Erkek hızlı geçiş düğmesi KARIŞIK\'ta gizli', t2.gecisGizli, JSON.stringify(t2));
         istekler.length = 0;
         kaydetYanit = { ok: true, event_type: 'GIRIS', server_time: BUGUN + ' 08:00:00', card: { card_no: 'K009', worker_type_name: 'Karışık' }, ozet: OZET };

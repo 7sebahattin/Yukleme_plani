@@ -56,9 +56,30 @@ foreach (['halkayit/hks_soap.php' => 'hks_soap_cagir', 'config/mail_imap.php' =>
     ok("$f: $fn() başında app_dis_gonderim_kapali() kapısı var", (bool)preg_match('/function\s+' . preg_quote($fn, '/') . '\s*\([^)]*\)[^{]*\{\s*(?:\/\/[^\n]*\n\s*)*(?:require_once[^\n]*\n\s*)?(?:\/\/[^\n]*\n\s*)*if\s*\(app_dis_gonderim_kapali\(\)\)/s', $s));
 }
 
+// ── 5b) v565 sonrası eklenen dış yollar: yapay zekâ, WhatsApp, Web Push, e-Dönüşüm, TCMB kuru ──
+$cik = calistir('test', 'require "config/AIParserService.php"; try { AIParserService::curlTransport("https://api.example.invalid/x", [], "{}", 1); echo "GITTI"; } catch (AIParserException $e) { echo "ENGEL|", $e->tur, "|", (int)(strpos($e->getMessage(), "Test ortam") !== false); }');
+ok('AI: test ortamında curlTransport reddedilir (tur=config)', $cik === 'ENGEL|config|1', $cik);
+$cik = calistir('test', 'require "config/WhatsAppService.php"; try { WhatsAppService::curlTransport("GET", "https://wa.example.invalid/x", [], null, 1); echo "GITTI"; } catch (WhatsAppException $e) { echo "ENGEL|", (int)(strpos($e->getMessage(), "Test ortam") !== false); }');
+ok('WhatsApp: test ortamında curlTransport reddedilir', $cik === 'ENGEL|1', $cik);
+$cik = calistir('test', 'require "config/doviz_core.php"; $r = doviz_http_get("https://kur.example.invalid/x.xml"); echo var_export($r["ok"], true), "|", (int)(strpos($r["hata"], "Test ortam") !== false);');
+ok('TCMB kuru: test ortamında doviz_http_get ağa çıkmaz', $cik === 'false|1', $cik);
+$kapiKaynak = [
+    'config/AIParserService.php' => '/function\s+curlTransport\s*\([^)]*\)[^{]*\{\s*if\s*\(app_dis_gonderim_kapali\(\)\)/s',
+    'config/WhatsAppService.php' => '/function\s+curlTransport\s*\([^)]*\)[^{]*\{\s*if\s*\(app_dis_gonderim_kapali\(\)\)/s',
+    'config/edonusum_elogo.php'  => '/function\s+httpPost\s*\([^)]*\)[^{]*\{\s*if\s*\(app_dis_gonderim_kapali\(\)\)/s',
+    'config/siparis_push.php'    => '/function\s+siparis_push_gonder\s*\(.*?if\s*\(app_dis_gonderim_kapali\(\)\)\s*return 0;.*?curl_init/s',
+    'config/doviz_core.php'      => '/function\s+doviz_http_get\s*\(.*?if\s*\(app_dis_gonderim_kapali\(\)\).*?curl_init/s',
+];
+foreach ($kapiKaynak as $f => $re) {
+    $s = oku($f);
+    ok("$f: ortam.php'yi KENDİSİ yükler", str_contains($s, "require_once __DIR__ . '/ortam.php'"));
+    ok("$f: ağ çağrısından önce app_dis_gonderim_kapali() kapısı", (bool)preg_match($re, $s));
+}
+
 // ── 6) Kapısız yeni dış bağlantı yolu YASAK ──────────────────────────
 // Yorumlar ve metinler atlanır (token tabanlı): yalnız GERÇEK işlev çağrıları sayılır.
-$izinli = ['halkayit/hks_soap.php', 'config/mail_imap.php', 'config/mail_translate.php', 'halkayit/endpoint_test.php'];
+$izinli = ['halkayit/hks_soap.php', 'config/mail_imap.php', 'config/mail_translate.php', 'halkayit/endpoint_test.php',
+           'config/AIParserService.php', 'config/WhatsAppService.php', 'config/siparis_push.php', 'config/edonusum_elogo.php', 'config/doviz_core.php'];
 $yasak = ['curl_init', 'curl_multi_init', 'stream_socket_client', 'fsockopen', 'pfsockopen', 'socket_create', 'socket_connect', 'mail'];
 function dis_baglanti_cagrilari(string $kod): array
 {

@@ -49,7 +49,7 @@ $r1 = pg_migrate($p); $r2 = pg_migrate($p);
 $d1 = array_column($r1, 'durum', 'tablo'); $d2 = array_column($r2, 'durum', 'tablo');
 ok('ilk çalıştırma: iki tablo "var", puantaj_giris_kisiler.cavus_id "olusturuldu"', ($d1['puantaj_giris_kisiler.cavus_id'] ?? '') === 'olusturuldu' && $d1['puantaj_giris_kisiler'] === 'var', json_encode($r1, JSON_UNESCAPED_UNICODE));
 ok('ikinci çalıştırma: kolon "var" (idempotent)', ($d2['puantaj_giris_kisiler.cavus_id'] ?? '') === 'var');
-ok('kolon artık var; mevcut kişi ve görevi korundu', pg_cavus_kolon_var($p) === true && pg_kisi_bul($p, 1)['gorev'] === 'Yeni görev');
+ok('kolon artık var; mevcut kişi ve görevi korundu', pg_cavus_kolon_var($p) === true && pg_kisi_bul($p, 1)['gorev'] === 'YENİ GÖREV');
 ok('kolon DDL: yabancı anahtar / DROP YOK', !preg_match('/FOREIGN|REFERENCES|DROP/i', implode(' ', pg_tablolar())));
 
 echo "\n=== 3. Doğrulama: aktif çavuş / pasif / bilinmeyen / geçersiz ===\n";
@@ -102,17 +102,17 @@ echo "\n=== 6. Süzgeç + tablo + arama + dışa aktarım ===\n";
 pg_kisi_cavus_toplu($p, pg_kisiler_idlerle($p, [$a['id']]), 1);   // A → Ayşe, B → Bekir, C → Bekir (pasif kişi)
 $hepsi = pg_kisiler_oku($p, true);
 $adlar = static fn(array $l): array => array_column($l, 'ad');
-ok('süzgeç: Ayşe', $adlar(pg_cavus_suz($hepsi, '1')) === ['Örnek Kişi A']);
+ok('süzgeç: Ayşe', $adlar(pg_cavus_suz($hepsi, '1')) === ['ÖRNEK KİŞİ A']);
 ok('süzgeç: Bekir (pasif kişi dahil, aktif/pasif ayrımı çağıranda)', count(pg_cavus_suz($hepsi, '2')) === 2);
 ok('süzgeç: Çavuşsuz → boş; hepsi → tümü', pg_cavus_suz($hepsi, 'yok') === [] && count(pg_cavus_suz($hepsi, '')) === 3);
 pg_kisi_cavus_toplu($p, pg_kisiler_idlerle($p, [$c['id']]), '');
-ok('süzgeç: Çavuşsuz → yalnız C', $adlar(pg_cavus_suz(pg_kisiler_oku($p, true), 'yok')) === ['Örnek Kişi C']);
+ok('süzgeç: Çavuşsuz → yalnız C', $adlar(pg_cavus_suz(pg_kisiler_oku($p, true), 'yok')) === ['ÖRNEK KİŞİ C']);
 $t = pg_tablo($p, date('Y-m'), '', true);
 $sa = array_column($t['satirlar'], null, 'ad');
-ok('pg_tablo: satırda cavus adı + alt = görev (düzenleme penceresi görevi bozulmaz)', !isset($t['hata']) && $t['cavus_goster'] === true && $sa['Örnek Kişi A']['cavus'] === 'Çavuş Ayşe' && $sa['Örnek Kişi A']['alt'] === 'Başka görev');
-ok('pg_tablo: çavuş süzgeci', array_column(pg_tablo($p, date('Y-m'), '', true, '2')['satirlar'], 'ad') === ['Örnek Kişi B'] && array_column(pg_tablo($p, date('Y-m'), '', true, 'yok')['satirlar'], 'ad') === ['Örnek Kişi C']);
-ok('arama çavuş adıyla da bulur (TR duyarsız: "bekir")', array_column(pg_tablo($p, date('Y-m'), 'bekir', true)['satirlar'], 'ad') === ['Örnek Kişi B']);
-ok('kişiler listesi süzgeci + arama', $adlar(pg_kisiler_filtrele($hepsi, '', 'hepsi', '1')) === ['Örnek Kişi A'] && count(pg_kisiler_filtrele(pg_kisiler_oku($p, true), 'ayse', 'hepsi')) === 1);
+ok('pg_tablo: satırda cavus adı + alt = görev (düzenleme penceresi görevi bozulmaz)', !isset($t['hata']) && $t['cavus_goster'] === true && $sa['ÖRNEK KİŞİ A']['cavus'] === 'Çavuş Ayşe' && $sa['ÖRNEK KİŞİ A']['alt'] === 'BAŞKA GÖREV');
+ok('pg_tablo: çavuş süzgeci', array_column(pg_tablo($p, date('Y-m'), '', true, '2')['satirlar'], 'ad') === ['ÖRNEK KİŞİ B'] && array_column(pg_tablo($p, date('Y-m'), '', true, 'yok')['satirlar'], 'ad') === ['ÖRNEK KİŞİ C']);
+ok('arama çavuş adıyla da bulur (TR duyarsız: "bekir")', array_column(pg_tablo($p, date('Y-m'), 'bekir', true)['satirlar'], 'ad') === ['ÖRNEK KİŞİ B']);
+ok('kişiler listesi süzgeci + arama', $adlar(pg_kisiler_filtrele($hepsi, '', 'hepsi', '1')) === ['ÖRNEK KİŞİ A'] && count(pg_kisiler_filtrele(pg_kisiler_oku($p, true), 'ayse', 'hepsi')) === 1);
 $bs = pg_disa_baslik($t); $rows = pg_disa_satirlar($t);
 ok('dışa aktarım: Ad Soyad · Görev · Çavuş; satırda çavuş adı; "o gün çalışan"/genel toplam satırları aynı genişlikte', array_slice($bs, 0, 3) === ['Ad Soyad', 'Görev', 'Çavuş'] && count($rows[0]) === count($bs) && count($rows[count($rows) - 1]) === count($bs) && count($rows[count($rows) - 2]) === count($bs) && in_array('Çavuş Ayşe', array_column($rows, 2), true));
 ok('xlsx sayfası: Çavuş sütunu', array_column(pg_xlsx_sayfa($t)['sutunlar'], 'baslik')[2] === 'Çavuş');
@@ -133,7 +133,7 @@ ok('başlıksız dosyada çavuş sütunu aranmaz (cavus = -1)', pge_baslik_bul([
 $p->exec('DELETE FROM puantaj_giris_kisiler');
 $e = pge_kisileri_ekle($p, $cz['satirlar'], 'Depo A', 1);
 $ek = array_column(pg_kisiler_oku($p, true), null, 'ad');
-ok('pge_kisileri_ekle: eşleşen çavuş kimliği yazılır, diğerleri NULL', $e['ok'] && $e['eklenen'] === 6 && $ek['Örnek Kişi P']['cavus_id'] === 1 && $ek['Örnek Kişi Q']['cavus'] === 'Çavuş Bekir' && $ek['Örnek Kişi R']['cavus_id'] === null);
+ok('pge_kisileri_ekle: eşleşen çavuş kimliği yazılır, diğerleri NULL', $e['ok'] && $e['eklenen'] === 6 && $ek['ÖRNEK KİŞİ P']['cavus_id'] === 1 && $ek['ÖRNEK KİŞİ Q']['cavus'] === 'Çavuş Bekir' && $ek['ÖRNEK KİŞİ R']['cavus_id'] === null);
 $ss = pge_sablon_uret(true); $ws = $ss->getSheet(0);
 ok('şablon (çavuşlu): C1 "Çavuş"; çavuşsuz şablonda C1 boş', $ws->getCell('C1')->getValue() === 'Çavuş' && pge_sablon_uret(false)->getSheet(0)->getCell('C1')->getValue() === null);
 

@@ -197,12 +197,12 @@ echo "\n=== 3/4. İşçi tipi toplamları + DİNAMİK (KADIN/ERKEK dışı) tip 
 kartGiris($s1, '811002', $erkekId); kartCikis('811002', $s1);
 kartGiris($s1, '811003', $paketlemeId); kartCikis('811003', $s1);
 $kpi3 = pdks_rapor_operasyonel_kpi('2026-03-10', '2026-03-10', null, null, null, db());
-ok('3. Kadın=1', ($kpi3['tip_dagilimi']['Kadın'] ?? 0) === 1, json_encode($kpi3['tip_dagilimi']));
-ok('3. Erkek=1', ($kpi3['tip_dagilimi']['Erkek'] ?? 0) === 1, json_encode($kpi3['tip_dagilimi']));
-ok('4. dinamik "Paketleme" tipi de dahil (=1) — KADIN/ERKEK hardcode edilmedi', ($kpi3['tip_dagilimi']['Paketleme'] ?? 0) === 1, json_encode($kpi3['tip_dagilimi']));
+ok('3. Kadın=1', ($kpi3['tip_dagilimi']['KADIN'] ?? 0) === 1, json_encode($kpi3['tip_dagilimi']));
+ok('3. Erkek=1', ($kpi3['tip_dagilimi']['ERKEK'] ?? 0) === 1, json_encode($kpi3['tip_dagilimi']));
+ok('4. dinamik "Paketleme" tipi de dahil (=1) — KADIN/ERKEK hardcode edilmedi', ($kpi3['tip_dagilimi']['PAKETLEME'] ?? 0) === 1, json_encode($kpi3['tip_dagilimi']));
 $tipRapor = pdks_rapor_isci_tipi_dagilimi('2026-03-10', '2026-03-10', null, null, db());
 $tipAdlari = array_column($tipRapor, 'ad');
-ok('4. pdks_rapor_isci_tipi_dagilimi() worker_types sort_order sırasıyla TÜM tipleri (0 katılımlı dahil) döner', in_array('Paketleme', $tipAdlari, true) && in_array('Kadın', $tipAdlari, true) && in_array('Erkek', $tipAdlari, true), json_encode($tipAdlari));
+ok('4. pdks_rapor_isci_tipi_dagilimi() worker_types sort_order sırasıyla TÜM tipleri (0 katılımlı dahil) döner', in_array('PAKETLEME', $tipAdlari, true) && in_array('KADIN', $tipAdlari, true) && in_array('ERKEK', $tipAdlari, true), json_encode($tipAdlari));
 
 echo "\n=== 5. Çavuş sayıları doğru ===\n";
 $s2 = oturumAc($mehmetId, '2026-03-10');
@@ -323,7 +323,7 @@ echo "\n=== 19. Çavuş adı DEĞİŞSE de geçmiş rapor DEĞİŞMEZ (snapshot)
 pdks_gunluk_cavus_guncelle($ayseId, ['code' => 'C001', 'name' => 'Ayşe YENİ SOYAD', 'is_active' => 1], 1, db());
 $eksiklerRenameSonrasi = pdks_rapor_eksik_cikislar_araligi('2026-03-12', '2026-03-12', null, null, db());
 ok('19. eksik çıkış satırı HÂLÂ "Ayşe Çavuş" gösteriyor (foremen.name SONRADAN değişse de, snapshot bozulmadı)',
-    $eksiklerRenameSonrasi[0]['cavus_adi'] === 'Ayşe Çavuş', json_encode($eksiklerRenameSonrasi));
+    $eksiklerRenameSonrasi[0]['cavus_adi'] === 'AYŞE ÇAVUŞ', json_encode($eksiklerRenameSonrasi));
 
 echo "\n=== 20. İşçi tipi adı DEĞİŞSE de geçmiş yoklama raporu DEĞİŞMEZ (snapshot) ===\n";
 // ⚠ worker_types'ın uygulama seviyesinde bir "yeniden adlandır" fonksiyonu
@@ -335,7 +335,7 @@ db()->prepare("UPDATE worker_types SET name = ? WHERE id = ?")->execute(['Paketl
 $tipRaporSonrasi = pdks_rapor_isci_tipi_dagilimi('2026-03-10', '2026-03-10', null, null, db());
 $eskiAdSatiri = null; $yeniAdSatiri = null;
 foreach ($tipRaporSonrasi as $t) {
-    if ($t['ad'] === 'Paketleme') $eskiAdSatiri = $t;
+    if ($t['ad'] === 'PAKETLEME') $eskiAdSatiri = $t;
     if ($t['ad'] === 'Paketleme YENİ AD') $yeniAdSatiri = $t;
 }
 ok('20. GEÇMİŞ (2026-03-10) katılım HÂLÂ ESKİ ada ("Paketleme") bağlı, adet=1 (snapshot korunuyor)',
@@ -363,7 +363,7 @@ ok('23. çavuş filtresi — Mehmet filtresinde yalnız Mehmet\'in işçisi (1)'
 // 2026-03-10: Ayşe'nin K811001 (Kadın) + Mehmet'in K811010 (Kadın) — 2 Kadın kartı, Erkek/Paketleme HARİÇ.
 $kpiSadeceKadin = pdks_rapor_operasyonel_kpi('2026-03-10', '2026-03-10', null, null, $kadinId, db());
 ok('24. işçi tipi filtresi — yalnız KADIN filtrelendiğinde toplam_calisan=2 (Ayşe+Mehmet\'in kadın kartları, Erkek/Paketleme HARİÇ)', $kpiSadeceKadin['toplam_calisan'] === 2, json_encode($kpiSadeceKadin));
-ok('24. işçi tipi filtresi — tip_dagilimi YALNIZ Kadın anahtarını içeriyor', array_keys($kpiSadeceKadin['tip_dagilimi']) === ['Kadın'], json_encode($kpiSadeceKadin['tip_dagilimi']));
+ok('24. işçi tipi filtresi — tip_dagilimi YALNIZ Kadın anahtarını içeriyor', array_keys($kpiSadeceKadin['tip_dagilimi']) === ['KADIN'], json_encode($kpiSadeceKadin['tip_dagilimi']));
 
 // ═══════════════════════════════════════════════════════════
 echo "\n=== 25/26. DÖNEM KARŞILAŞTIRMASI doğru + önceki-sıfır güvenli ===\n";

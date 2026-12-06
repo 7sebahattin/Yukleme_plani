@@ -13,11 +13,14 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v565');
+    define('APP_SURUM', 'v634');
 }
 
 // Çalışma ortamı (canlı/test) — render_header test şeridini buradan okur (v504)
 require_once __DIR__ . '/ortam.php';
+require_once __DIR__ . '/db_tx_helpers.php';
+require_once __DIR__ . '/cache_export_helpers.php';
+require_once __DIR__ . '/buyuk_harf.php';
 
 // --- HTML kaçışı ---
 function h($v): string {
@@ -57,9 +60,64 @@ function fmt_edit_num($v, int $decimals = 0): string
     return number_format($f, $decimals, ',', '.');
 }
 
+// --- Güvenli PHP oturumu (PHPSESSID) ---
+function app_session_start(): void {
+    if (session_status() !== PHP_SESSION_NONE) return;
+    if (PHP_SAPI !== 'cli' && !headers_sent()) {
+        $secure = function_exists('is_https')
+            ? is_https()
+            : ((!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+                || (($_SERVER['SERVER_PORT'] ?? '') === '443')
+                || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+        @ini_set('session.use_strict_mode', '1');
+        @ini_set('session.use_only_cookies', '1');
+        session_set_cookie_params([
+            'lifetime' => 0,
+            'path'     => '/',
+            'domain'   => '',
+            'secure'   => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+    session_start();
+}
+
+function app_session_regenerate(): void {
+    app_session_start();
+    if (PHP_SAPI !== 'cli' && !headers_sent()) {
+        session_regenerate_id(true);
+    }
+    $_SESSION['csrf'] = bin2hex(random_bytes(24));
+}
+
+// --- Kantar / etiket görseli doğrulama (yalnız raster JPEG/PNG/WebP + finfo; SVG/HTML ret) ---
+function kantar_foto_dogrula(string $raw, int $maxBytes = 12582912): ?array {
+    $raw = trim($raw);
+    if ($raw === '' || strlen($raw) > $maxBytes) return null;
+    if (!preg_match('#^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$#', $raw, $m)) {
+        return null;
+    }
+    $bin = base64_decode(preg_replace('/\s+/', '', $m[2]), true);
+    if ($bin === false || $bin === '') return null;
+    $allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    $detected = $m[1];
+    if (class_exists('finfo')) {
+        $fi = new finfo(FILEINFO_MIME_TYPE);
+        $real = (string)$fi->buffer($bin);
+        if (!in_array($real, $allowed, true)) return null;
+        $detected = $real;
+    }
+    return [
+        'mime' => $detected,
+        'raw'  => $bin,
+        'data' => 'data:' . $detected . ';base64,' . base64_encode($bin),
+    ];
+}
+
 // --- CSRF ---
 function csrf_token(): string {
-    if (session_status() === PHP_SESSION_NONE) session_start();
+    app_session_start();
     if (empty($_SESSION['csrf'])) {
         $_SESSION['csrf'] = bin2hex(random_bytes(24));
     }
@@ -74,7 +132,7 @@ function is_json_request(): bool {
 }
 
 function csrf_check(?string $token): void {
-    if (session_status() === PHP_SESSION_NONE) session_start();
+    app_session_start();
     // Geçerli token → sorun yok
     if (!empty($_SESSION['csrf']) && is_string($token) && hash_equals($_SESSION['csrf'], $token)) {
         return;
@@ -162,6 +220,7 @@ function definition_types(): array {
         'cikis_nedeni'  => 'Çıkış Nedeni',
         'bolge'         => 'Bölge',
         'urun'          => 'Ürün',
+        'urun_cesidi'   => 'Ürün Cinsi',
         'marka'         => 'Marka',
         'lokasyon'      => 'Lokasyon',
         'kasa_cinsi'    => 'Kasa Cinsi',
@@ -203,7 +262,7 @@ function definition_types(): array {
 // tek yerde güncellenir (önceden 4 ayrı kopya vardı).
 function non_material_definition_types(): array {
     return [
-        'firma', 'tedarikci', 'depo', 'bolge', 'urun', 'marka', 'lokasyon', 'cikis_nedeni',
+        'firma', 'tedarikci', 'depo', 'bolge', 'urun', 'urun_cesidi', 'marka', 'lokasyon', 'cikis_nedeni',
         'alici', 'gumruk', 'nakliye_sirketi', 'sofor', 'telefon', 'on_plaka', 'arka_plaka', 'ulasim', 'gidecek_ulke',
     ];
 }
@@ -427,11 +486,11 @@ function first_allowed_page(): ?string {
     $adm = function_exists('is_admin') && is_admin();
 
     $adaylar = [
-        'records.php'        => role_matrix_page_can('records','loading'),                    // require_perm('records.read')
+        'records.php'        => role_matrix_page_can('records','loading'),                    // records.php: records.loading.read || muhasebe_sayfa_can('arac_yukleme_fisleri')
         'beyanlar.php'       => beyan_sayfa_erisimi(),                  // beyanlar.php: beyan_sayfa_erisimi()
-        'kantar.php'         => can('kantar.read'),                     // require_perm('kantar.read')
-        'halkayit/index.php' => can('hks.access'),                   // require_perm('records.write')
-        'reports.php'        => can('reports.read'),                    // require_perm('reports.read')
+        'kantar.php'         => can('kantar.read'),                     // kantar.php: kantar.read || muhasebe_sayfa_can('mal_kabul_fisleri')
+        'halkayit/index.php' => can('hks.access'),                      // halkayit/index.php: require_perm('hks.access')
+        'reports.php'        => can('reports.read'),                    // reports.php: reports.read || muhasebe_sayfa_can('raporlar_listeler')
         'malzeme_stok.php'   => can('stok.read'),                       // require_perm('stok.read')
         'hesap.php'          => can('hesap.read') || $adm,              // hesap_can('read')
         'mail.php'           => can_mail('read'),                       // mail.php: can_mail('read')
@@ -444,14 +503,13 @@ function first_allowed_page(): ?string {
         // ⚠ Sidebar/bottomnav ile AYNI kapı (nav_ptak_gorunur) — izin listesi
         // TEK yerde durur, üçüncü bir kopya ayrışma riski doğururdu.
         'personel_takip.php' => nav_ptak_gorunur(),
-        'definitions.php'    => can('defs.read'),                       // require_perm('defs.read')
         'users.php'          => can('users.admin'),                     // require_perm('users.admin')
     ];
     foreach ($adaylar as $sayfa => $izinli) {
         if ($izinli) return $sayfa;
     }
     // v550: yalnız muhasebe menüsü yetkisi olan rol — sayfanın KENDİ kapısı (muhasebe_sayfa_can). Başka sayfaya
-    // 302 veren sayfalar atlanır (hedefin kapısı farklı olabilir → yeni 403 olmasın).
+    // 302 veren sayfalar iniş sayfası olarak atlanır; doğrudan açıldığında hedef sayfa kapısı B-25 ile senkrondur.
     $yonlendiren = ['kantar_fisleri', 'mal_kabul_fisleri', 'arac_yukleme_fisleri', 'raporlar_listeler', 'ihracat_faturasi_maliyeti', 'beyanname_siparis_proforma'];
     foreach (muhasebe_rol_gruplari() as $__g) foreach ($__g['sayfalar'] as $__slug => $__b) {
         if (!in_array($__slug, $yonlendiren, true) && muhasebe_sayfa_can($__slug)) return $__slug . '.php';
@@ -461,9 +519,9 @@ function first_allowed_page(): ?string {
 
 /**
  * v558: eski Yükleme Planı / Paletleme / Mal Kabul girişleri TÜM menülerden kalktı (sidebar, mobil, tablet üst menü,
- * ana sayfa kartları; sahip kararı — eski sistem kaldırılıyor). Sayfalar yerinde; yeni fiş sayfaları (Araç Yükleme /
- * Mal Kabul Fişleri) onlara YÖNLENDİRMEZ (v559, yer tutucu). Eski sayfadayken (nav_aktif_anahtar records/cikma/kantar) menüde SEÇİLİ görünen
- * giriş yeni karşılığıdır: eski anahtar => yeni muhasebe fiş sayfası slug'ı.
+ * ana sayfa kartları; sahip kararı — eski sistem kaldırılıyor). Geçiş döneminde `arac_yukleme_fisleri.php` → `records.php`
+ * ve `mal_kabul_fisleri.php` → `kantar.php` 302 yönlendirmesi yapar (okuma kapıları B-25 ile senkrondur). Eski sayfadayken
+ * (nav_aktif_anahtar records/cikma/kantar) menüde SEÇİLİ görünen giriş yeni karşılığıdır: eski anahtar => yeni muhasebe fiş sayfası slug'ı.
  */
 function nav_eski_esleri(): array {
     return ['records' => 'arac_yukleme_fisleri', 'cikma' => 'palet_fisleri', 'kantar' => 'mal_kabul_fisleri'];
@@ -477,7 +535,9 @@ function nav_muhasebe_gruplari(): array {
     return [
         'cari' => ['Cari İşlemler', '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.6 5.4-1.6 6 0M14 10h4M14 14h4"/>', [
             'cari_kartlari.php' => ['Cari Kayıt Kartları', '🪪'], 'cari_dekontlar.php' => ['Cari Dekontlar', '🧮'],
-            'cari_fisler.php' => ['Cari Fişler', '🧾'], 'cari_tanimlari.php' => ['Cari Tanımları', '🗂️']]],
+            'cari_fisler.php' => ['Cari Fişler', '🧾'], 'cari_tanimlari.php' => ['Cari Tanımları', '🗂️'],
+            // v626: Logo Go Wings aktarımı (yönetici açık; Roller'de varsayılan kapalı; yazma ayrıca muhasebe.cari_logo_aktarim.create)
+            'cari_logo_aktarim.php' => ['Logo Aktarım', '🔄']]],
         'kasa' => ['Kasa', '<rect x="3" y="7" width="18" height="12" rx="2"/><circle cx="12" cy="13" r="2.5"/><path d="M7 7V5h10v2"/>', [
             'kasa_fisleri.php' => ['Kasa Fişleri', '💵'], 'gunluk_kurlar.php' => ['Günlük Kurlar', '💹'],
             'doviz_tanimlari.php' => ['Döviz Tanımları', '💱'], 'kasa_tanimlari.php' => ['Kasa Tanımları', '🗂️']]],
@@ -493,22 +553,45 @@ function nav_muhasebe_gruplari(): array {
             'alis_faturalari.php' => ['Alış Faturaları', '📑'], 'satis_faturalari.php' => ['Satış Faturaları', '🧾'],
             'sevk_irsaliyeleri.php' => ['Sevk İrsaliyeleri', '🚚'], 'alinan_siparis_fisleri.php' => ['Alınan Sipariş Fişleri', '📦'],
             'fatura_tanimlari.php' => ['Fatura Tanımları', '🗂️']]],
+        // v587 (ERP Faz 1): Genel Muhasebe (TDHP), Yevmiye, Mizan/Mali Tablolar, e-Dönüşüm, Risk/BA-BS/Kur Farkı
+        'genel_muhasebe' => ['Genel Muhasebe', '<path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5M8 17h8"/>', [
+            'muh_hesap_plani.php' => ['TDHP Hesap Planı', '📘'], 'muh_yevmiye.php' => ['Yevmiye Fişleri', '📒'],
+            'muh_mali_tablolar.php' => ['Mizan & Mali Tablolar', '📈'], 'edonusum_belgeler.php' => ['e-Dönüşüm Belgeleri', '📨'],
+            'muh_mutabakat.php' => ['Risk, BA/BS & Kur Farkı', '⚖️']]],
+        // v609 (sahip kararı): ERP Faz 2 (erp_operasyon), Faz 3 (erp_yonetim) ve Faz 4 (erp_planlama) tamamen kaldırıldı (13 sayfa 410 tombstone).
         // v548: Araç Yükleme / Palet / Mal Kabul fişleri "Operasyon_fis" grubuna taşındı (sidebar'da Operasyon'un İÇİNDE çizilir).
         'operasyon_fis' => ['Operasyon Fişleri', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', [
-            'arac_yukleme_fisleri.php' => ['Araç Yükleme Fişleri', '🚛'], 'palet_fisleri.php' => ['Palet Fişleri', '🧱'],
-            'mal_kabul_fisleri.php' => ['Mal Kabul Fişleri', '📋']]],
+            'arac_yukleme_fisleri.php' => ['Yükleme Planları', '🚛'], 'palet_fisleri.php' => ['Palet Fişleri', '🧱'],
+            'mal_kabul_fisleri.php' => ['Mal Kabul Fişleri', '📋'],
+            // v612: Operasyon Tanımları (dosya/slug `ihracat_tanimlari` SABİT; config/operasyon_tanim.php)
+            'ihracat_tanimlari.php' => ['Operasyon Tanımları', '🗂️']]],
         // v555: "İhracat Programı" grubu menüden kaldırıldı (sayfalar başka adlarla kullanılıyor).
+        // v593 (ERP Faz 5): Yeni Raporlama & BI Merkezi + Dinamik BI Rapor Tasarımcısı (rapor_tanimlari.php)
         'raporlar_grup' => ['Raporlar', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', [
-            'raporlar_listeler.php' => ['Raporlar-Listeler', '📊'], 'rapor_tanimlari.php' => ['Rapor Tanımları', '🗂️']]],
+            'rapor_merkezi.php' => ['Raporlama & BI Merkezi', '📈'], 'rapor_tanimlari.php' => ['Dinamik BI Tasarımcısı', '🗂️'],
+            'raporlar_listeler.php' => ['Raporlar-Listeler', '📊']]],
         // v548: "Kullanıcı Konsolu" → "Kullanıcı Ayarları"; Şube/Şirket Değiştirme + Mesajlar kalktı. Hesap sayfası sidebar'da bu gruba eklenir (render_desktop_sidebar).
         'kullanici_konsolu' => ['Kullanıcı Ayarları', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>', [
             'sifre_degistirme.php' => ['Şifre Değiştirme', '🔒'], 'ajanda.php' => ['Ajanda', '📅'],
             'kullanici_tercihleri.php' => ['Kullanıcı Tercihleri', '🎛️']]],
         // v548: "Genel Uygulamalar" grubu komple kaldırıldı (Günlük Kurlar + Döviz Tanımları → Kasa).
-        'admin_konsolu' => ['Admin Konsolu', '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', [
-            'kullanici_tanimlari.php' => ['Kullanıcı Tanımları', '👥'], 'sube_tanimlari.php' => ['Şube Tanımları', '🏢'],
-            'depo_tanimlari.php' => ['Depo Tanımları', '🏭'], 'veritabani_islemleri.php' => ['Veritabanı İşlemleri', '🗄️']]],
+        // v566 (sahip kararı): "Admin Konsolu" grubu kalktı; Şube/Depo Tanımları Yönetim grubuna taşındı (bkz. nav_yonetim_sayfalari()).
     ];
+}
+
+/**
+ * v566: eski "Admin Konsolu" grubundan Yönetim grubuna taşınan, YALNIZ yönetici sayfaları (dosya => [etiket, emoji]).
+ * Kullanıcı Tanımları / Veritabanı İşlemleri girişleri kalktı (Yönetim'de zaten Kullanıcılar / Veritabanı Yedekleri var;
+ * kullanici_tanimlari.php / veritabani_islemleri.php dosyaları yerinde, yalnız 302 yönlendirmesi). Sayfa kapısı is_admin().
+ */
+function nav_yonetim_sayfalari(): array {
+    // v574 (sahip kararı): Şube kavramı yok (sube_tanimlari.php = 410 tombstone); Tanımlar menüsü kalktı (definitions.php = 410).
+    // v609 (sahip kararı): WhatsApp Senkron (whatsapp_yonetim.php) gizlendi; yalnız WHATSAPP_SENKRON_AKTIF === true iken görünür.
+    $sayfalar = ['depo_tanimlari.php' => ['Depo Tanımları', '🏭']];
+    if (defined('WHATSAPP_SENKRON_AKTIF') && WHATSAPP_SENKRON_AKTIF) {
+        $sayfalar['whatsapp_yonetim.php'] = ['WhatsApp Senkron', '💬'];
+    }
+    return $sayfalar;
 }
 
 /**
@@ -572,7 +655,6 @@ function nav_aktif_anahtar(): ?string {
     // onlar render_header()'ı hiç çağırmaz, kendi minimal HTML iskeletini
     // kullanır (sidebar zaten hiç basılmaz, "aktif" kavramı geçersizdir).
     $a_ptak = in_array($cur, nav_ptak_sayfalari(), true);
-    $a_def   = $cur === 'definitions.php';
     $a_usr   = $cur === 'users.php';
     $a_rol   = $cur === 'roles.php';
     $a_aud   = $cur === 'audit.php';
@@ -588,11 +670,13 @@ function nav_aktif_anahtar(): ?string {
     foreach ([
         'home' => $a_home, 'records' => $a_yuk, 'cikma' => $a_cik, 'beyan' => $a_beyan,
         'kantar' => $a_kant, 'hks' => $a_hks, 'qcost' => $a_quick, 'rapor' => $a_rep, 'mstok' => $a_mstok,
-        'hesap' => $a_hes, 'mail' => $a_mail, 'siparis' => $a_sip, 'frugro' => $a_frg, 'usip' => $a_usip, 'ptak' => $a_ptak, 'defs' => $a_def, 'users' => $a_usr,
+        'hesap' => $a_hes, 'mail' => $a_mail, 'siparis' => $a_sip, 'frugro' => $a_frg, 'usip' => $a_usip, 'ptak' => $a_ptak, 'users' => $a_usr,
         'roles' => $a_rol, 'audit' => $a_aud, 'backup' => $a_bkp,
     ] as $anahtar => $aktif) {
         if ($aktif) return $anahtar;
     }
+    // v566: Yönetim'e taşınan yönetici sayfaları — dosya slug'ı (muhasebe sayfalarıyla aynı sözleşme).
+    if ($a_cari === null && isset(nav_yonetim_sayfalari()[$cur])) $a_cari = substr($cur, 0, -4);
     return $a_cari;
 }
 
@@ -613,7 +697,6 @@ function nav_menu_modeli(string $base): array {
     $p_kant  = !$_fn || can('kantar.read');
     $p_stok  = !$_fn || can('stok.read');
     $p_rep   = !$_fn || can('reports.read');
-    $p_def   = !$_fn || can('defs.read');
     $p_usr   = $_fn && can('users.admin');
     $p_adm   = function_exists('is_admin') && is_admin();
     $p_beyan = !$_fn || beyan_sayfa_erisimi() || $p_adm;
@@ -658,17 +741,21 @@ function nav_menu_modeli(string $base): array {
     if ($p_quick && basename($_SERVER['PHP_SELF'] ?? '') === 'hizli_hesapla.php') $a_quick = true;   // v478
     $a_rep   = $ak === 'rapor' && !$a_quick;
     $a_ptak  = $ak === 'ptak';
-    $a_def   = $ak === 'defs';
     $a_usr   = $ak === 'users';
     $a_rol   = $ak === 'roles';
     $a_aud   = $ak === 'audit';
     $a_bkp   = $ak === 'backup';
     // Etkin sayfanın grubu (Yönetim ya da Operasyon) sunucuda AÇIK basılır.
-    $a_ynt   = $a_def || $a_usr || $a_rol || $a_aud || $a_bkp;
+    $a_ynt   = $a_usr || $a_rol || $a_aud || $a_bkp;
 
 
-    $ge = fn(string $href, string $ikon, string $etiket, bool $aktif, ?string $nav = null, int $rozet = 0): array =>
-        ['href' => $href, 'ikon' => $ikon, 'etiket' => $etiket, 'aktif' => $aktif, 'rozet' => $rozet, 'nav' => $nav];
+    $ge = function (string $href, string $ikon, string $etiket, bool $aktif, ?string $nav = null, int $rozet = 0) use ($base): array {
+        // v581: Personel Takibi sidebar'da .sbi-personel 3B ok ikonunu korur; diğer tüm öğeler 3B PNG setini kullanır.
+        if ($href !== 'personel_takip.php' && ($u3d = nav_3d_ikon_url($href, $base)) !== null) {
+            $ikon = '<img src="' . h($u3d) . '" width="20" height="20" alt="" decoding="async">';
+        }
+        return ['href' => $href, 'ikon' => $ikon, 'etiket' => $etiket, 'aktif' => $aktif, 'rozet' => $rozet, 'nav' => $nav];
+    };
     $muh = nav_muhasebe_gruplari();
     $gruplar = [];
     $ekle = function (string $slug, string $ad, string $svg, array $ogeler) use (&$gruplar): void {
@@ -690,6 +777,8 @@ function nav_menu_modeli(string $base): array {
     $o = [];
     if ($p_recw)  $o[] = $ge('halkayit/index.php', '🏛', 'Hal Bildirimi', $a_hks, 'hks');
     if ($p_mail)  $o[] = $ge('mail.php', '📧', 'Mail Merkezi', $a_mail, 'mail', nav_mail_okunmamis());
+    // Sayfa kapısı: can_beyan('read') (admin ya da beyan.read) — beyan_sayfa_erisimi()'nden dar (yalnız yukleme_bildir 403 alırdı).
+    if (!$_fn || $p_adm || can('beyan.read')) $o[] = $ge('whatsapp_beyan_aktar.php', '💬', 'WhatsApp Veri Çek', basename($_SERVER['PHP_SELF'] ?? '') === 'whatsapp_beyan_aktar.php');
     // v558: eski Yükleme Planı / Paletleme / Mal Kabul girişleri menüde YOK; eski sayfalarda seçili görünen giriş yeni karşılığıdır.
     $eskiAktif = isset(nav_eski_esleri()[(string)$ak]) ? [nav_eski_esleri()[(string)$ak] => true] : [];
     if (isset($muh['operasyon_fis'])) foreach ($muh['operasyon_fis'][2] as $d => [$et, $em]) {
@@ -705,16 +794,6 @@ function nav_menu_modeli(string $base): array {
         'Personel Takibi', $a_ptak, 'ptak');
     $ekle('operasyon', 'Operasyon', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', $o);
 
-    if ($p_adm || $p_def || $p_usr) {
-        $o = [];
-        if ($p_def) $o[] = $ge('definitions.php', '⚙️', 'Tanımlar', $a_def, 'defs');
-        if ($p_usr) $o[] = $ge('users.php', '👥', 'Kullanıcılar', $a_usr, 'users');
-        if ($p_usr) $o[] = $ge('roles.php', '🛡️', 'Roller', $a_rol, 'roles');
-        if ($p_adm) $o[] = $ge('audit.php', '🧾', 'İşlem Geçmişi', $a_aud, 'audit');
-        if ($p_adm) $o[] = $ge('admin_db_backups.php', '🗄', 'Veritabanı Yedekleri', $a_bkp, 'backup');
-        $ekle('yonetim', 'Yönetim', '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>', $o);
-    }
-
     // v548: Malzeme Stok → Stok, Raporlar ("Eski Raporlar") → Raporlar, Hesap → Kullanıcı Ayarları grubuna taşındı.
     // Bu sayfalar admin olmayan rollere de açıktır → grup, yetkili bağlantısı varsa çizilir. [href, emoji, etiket, aktif, izin, nav]
     $ek = [
@@ -725,12 +804,24 @@ function nav_menu_modeli(string $base): array {
     foreach ($muh as $slug => [$bas, $svgYol, $sayfalar]) {
         if ($slug === 'operasyon_fis') continue;   // Operasyon grubunun İÇİNDE çizilir
         $o = [];
-        // v550: sayfa, kendi kapısıyla (muhasebe_sayfa_can) geçiyorsa çizilir; admin_konsolu yalnız yönetici.
+        // v550: sayfa, kendi kapısıyla (muhasebe_sayfa_can) geçiyorsa çizilir.
         foreach ($sayfalar as $d => [$et, $em]) {
             if (muhasebe_sayfa_can(substr((string)$d, 0, -4))) $o[] = $ge($d, $em, $et, $ak === substr((string)$d, 0, -4));
         }
         foreach ($ek[$slug] ?? [] as [$eh, $ei, $el, $ea, $ep, $en]) if ($ep) $o[] = $ge($eh, $ei, $el, (bool)$ea, $en);
         if ($o) $ekle($slug, $bas, $svgYol, $o);
+    }
+
+    // v580 (sahip kararı): Yönetim grubu EN SONDA (Kullanıcı Ayarları'ndan sonra) — sidebar, mobil "Diğer" ve ana sayfa birlikte.
+    if ($p_adm || $p_usr) {
+        $o = [];
+        // v566: Şube / Depo Tanımları (eski Admin Konsolu) — yalnız yönetici; anahtarsız öğe (alt çubuk adayı değil).
+        if ($p_adm) foreach (nav_yonetim_sayfalari() as $d => [$et, $em]) $o[] = $ge($d, $em, $et, $ak === substr($d, 0, -4));
+        if ($p_usr) $o[] = $ge('users.php', '👥', 'Kullanıcılar', $a_usr, 'users');
+        if ($p_usr) $o[] = $ge('roles.php', '🛡️', 'Roller', $a_rol, 'roles');
+        if ($p_adm) $o[] = $ge('audit.php', '🧾', 'İşlem Geçmişi', $a_aud, 'audit');
+        if ($p_adm) $o[] = $ge('admin_db_backups.php', '🗄', 'Veritabanı Yedekleri', $a_bkp, 'backup');
+        $ekle('yonetim', 'Yönetim', '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/>', $o);
     }
 
     return [
@@ -805,7 +896,7 @@ function render_desktop_sidebar(string $base): void {
         </div>
         <?php if (function_exists('ekran_pin_sidebar_dugme_html')) echo ekran_pin_sidebar_dugme_html(); ?>
         <span class="sidebar-surum" title="Uygulama sürümü"><?= h(APP_SURUM) ?></span>
-        <a href="<?= $base ?>logout.php" class="sidebar-user-logout" title="Çıkış Yap" aria-label="Çıkış Yap">
+        <a href="<?= $base ?>logout.php" class="sidebar-user-logout" data-logout-post="1" title="Çıkış Yap" aria-label="Çıkış Yap">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         </a>
     </div>
@@ -880,26 +971,25 @@ function nav_rozet_html(int $n, bool $okunur = true, string $ekSinif = '', bool 
  */
 function nav_alt_sayfalar(): array {
     return [
-        'home'    => ['href' => 'index.php',            'etiket' => 'Ana Sayfa',            'kisa' => 'Ana Sayfa',  'dar' => '',        'renk' => '#232d3e', 'grup' => '',          'ikon' => 'assets/nav-icons/home.svg'],
-        'siparis' => ['href' => 'siparisler.php',       'etiket' => 'OGL Siparişler',       'kisa' => 'OGL Sipariş','dar' => 'Sipariş',       'renk' => '#b45309', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/siparis.svg'],
-        'frugro'  => ['href' => 'frugro_siparis.php',   'etiket' => 'Frugro Siparişler',    'kisa' => 'Frugro',     'dar' => null,      'renk' => '#a21caf', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/frugro.svg'],
-        'usip'    => ['href' => 'urun_siparis.php',     'etiket' => 'Siparişler',           'kisa' => 'Siparişler', 'dar' => null,      'renk' => '#c2410c', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/siparis.svg'],
-        'beyan'   => ['href' => 'beyanlar.php',         'etiket' => 'Beyanlar',             'kisa' => 'Beyanlar',   'dar' => null,      'renk' => '#5a2fcf', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/beyan.svg'],
-        'hks'     => ['href' => 'halkayit/index.php',   'etiket' => 'Hal Bildirimi',        'kisa' => 'Bildirim',   'dar' => null,      'renk' => '#1d3fa6', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/hks.svg'],
-        'mail'    => ['href' => 'mail.php',             'etiket' => 'Mail Merkezi',         'kisa' => 'Mail',       'dar' => null,      'renk' => '#0e7490', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/mail.svg'],
-        'records' => ['href' => 'records.php',          'etiket' => 'Yükleme Planı',   'kisa' => 'Plan', 'dar' => 'Plan',    'renk' => '#e0620e', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/cikma.svg'],
-        'cikma'   => ['href' => 'cikmalar.php',         'etiket' => 'Paletleme',      'kisa' => 'Palet',  'dar' => 'Palet',      'renk' => '#0b6fc0', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/records.svg'],
-        'kantar'  => ['href' => 'kantar.php',           'etiket' => 'Mal Kabul',      'kisa' => 'Kabul', 'dar' => 'Kabul',      'renk' => '#12824a', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/kantar.svg'],
-        'rapor'   => ['href' => 'reports.php',          'etiket' => 'Eski Raporlar',       'kisa' => 'Eski Rapor', 'dar' => 'Rapor',      'renk' => '#132a66', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/rapor.svg'],
-        'qcost'   => ['href' => 'hizli_maliyet.php',     'etiket' => 'Hızlı Maliyet',        'kisa' => 'Hızlı Maliyet', 'dar' => 'Maliyet', 'renk' => '#1d6cf0', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/qcost.svg'],
-        'mstok'   => ['href' => 'malzeme_stok.php',     'etiket' => 'Malzeme Stok',         'kisa' => 'Malzeme',    'dar' => null,      'renk' => '#0c7f73', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/mstok.svg'],
-        'hesap'   => ['href' => 'hesap.php',            'etiket' => 'Hesap',                'kisa' => 'Hesap',      'dar' => null,      'renk' => '#d8336f', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/hesap.svg'],
+        'home'    => ['href' => 'index.php',            'etiket' => 'Ana Sayfa',            'kisa' => 'Ana Sayfa',  'dar' => '',        'renk' => '#232d3e', 'grup' => '',          'ikon' => 'assets/nav-icons/3d/index.png'],
+        'siparis' => ['href' => 'siparisler.php',       'etiket' => 'OGL Siparişler',       'kisa' => 'OGL Sipariş','dar' => 'Sipariş', 'renk' => '#b45309', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/siparisler.png'],
+        'frugro'  => ['href' => 'frugro_siparis.php',   'etiket' => 'Frugro Siparişler',    'kisa' => 'Frugro',     'dar' => null,      'renk' => '#a21caf', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/frugro_siparis.png'],
+        'usip'    => ['href' => 'urun_siparis.php',     'etiket' => 'Siparişler',           'kisa' => 'Siparişler', 'dar' => null,      'renk' => '#c2410c', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/urun_siparis.png'],
+        'beyan'   => ['href' => 'beyanlar.php',         'etiket' => 'Beyanlar',             'kisa' => 'Beyanlar',   'dar' => null,      'renk' => '#5a2fcf', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/beyanlar.png'],
+        'hks'     => ['href' => 'halkayit/index.php',   'etiket' => 'Hal Bildirimi',        'kisa' => 'Bildirim',   'dar' => null,      'renk' => '#1d3fa6', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/halkayit.png'],
+        'mail'    => ['href' => 'mail.php',             'etiket' => 'Mail Merkezi',         'kisa' => 'Mail',       'dar' => null,      'renk' => '#0e7490', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/mail.png'],
+        'records' => ['href' => 'records.php',          'etiket' => 'Yükleme Planı',        'kisa' => 'Plan',       'dar' => 'Plan',    'renk' => '#e0620e', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/arac_yukleme_fisleri.png'],
+        'cikma'   => ['href' => 'cikmalar.php',         'etiket' => 'Paletleme',            'kisa' => 'Palet',      'dar' => 'Palet',   'renk' => '#0b6fc0', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/palet_fisleri.png'],
+        'kantar'  => ['href' => 'kantar.php',           'etiket' => 'Mal Kabul',            'kisa' => 'Kabul',      'dar' => 'Kabul',   'renk' => '#12824a', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/mal_kabul_fisleri.png'],
+        'rapor'   => ['href' => 'reports.php',          'etiket' => 'Eski Raporlar',        'kisa' => 'Eski Rapor', 'dar' => 'Rapor',   'renk' => '#132a66', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/reports.png'],
+        'qcost'   => ['href' => 'hizli_maliyet.php',    'etiket' => 'Hızlı Maliyet',        'kisa' => 'Hızlı Maliyet', 'dar' => 'Maliyet', 'renk' => '#1d6cf0', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/hizli_maliyet.png'],
+        'mstok'   => ['href' => 'malzeme_stok.php',     'etiket' => 'Malzeme Stok',         'kisa' => 'Malzeme',    'dar' => null,      'renk' => '#0c7f73', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/malzeme_stok.png'],
+        'hesap'   => ['href' => 'hesap.php',            'etiket' => 'Hesap',                'kisa' => 'Hesap',      'dar' => null,      'renk' => '#d8336f', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/hesap.png'],
         'ptak'    => ['href' => 'personel_takip.php',   'etiket' => 'Personel Takibi',      'kisa' => 'Personel',   'dar' => null,      'renk' => '#0b5c34', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/ptak.svg'],
-        'defs'    => ['href' => 'definitions.php',      'etiket' => 'Tanımlar',             'kisa' => 'Tanımlar',   'dar' => null,      'renk' => '#c77d08', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/defs.svg'],
-        'users'   => ['href' => 'users.php',            'etiket' => 'Kullanıcılar',         'kisa' => 'Kullanıcı',  'dar' => null,      'renk' => '#3d49b5', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/users.svg'],
-        'roles'   => ['href' => 'roles.php',            'etiket' => 'Roller',               'kisa' => 'Roller',     'dar' => null,      'renk' => '#48566f', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/roles.svg'],
-        'audit'   => ['href' => 'audit.php',            'etiket' => 'İşlem Geçmişi',        'kisa' => 'Geçmiş',     'dar' => null,      'renk' => '#b3163f', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/audit.svg'],
-        'backup'  => ['href' => 'admin_db_backups.php', 'etiket' => 'Veritabanı Yedekleri', 'kisa' => 'Yedekler',   'dar' => null,      'renk' => '#3f7d0b', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/backup.svg'],
+        'users'   => ['href' => 'users.php',            'etiket' => 'Kullanıcılar',         'kisa' => 'Kullanıcı',  'dar' => null,      'renk' => '#3d49b5', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/3d/users.png'],
+        'roles'   => ['href' => 'roles.php',            'etiket' => 'Roller',               'kisa' => 'Roller',     'dar' => null,      'renk' => '#48566f', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/3d/roles.png'],
+        'audit'   => ['href' => 'audit.php',            'etiket' => 'İşlem Geçmişi',        'kisa' => 'Geçmiş',     'dar' => null,      'renk' => '#b3163f', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/3d/audit.png'],
+        'backup'  => ['href' => 'admin_db_backups.php', 'etiket' => 'Veritabanı Yedekleri', 'kisa' => 'Yedekler',   'dar' => null,      'renk' => '#3f7d0b', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/3d/admin_db_backups.png'],
         'more'    => ['href' => '',                     'etiket' => 'Diğer',                'kisa' => 'Diğer',      'dar' => null,      'renk' => '#6b788d', 'grup' => '',          'ikon' => 'assets/nav-icons/more.svg'],
     ];
 }
@@ -940,7 +1030,6 @@ function nav_alt_izinler(): array {
         'frugro'  => $fn && role_matrix_page_can('siparis','frugro'), // frugro_siparis.php: require_siparis('read', 'frugro') — KENDİ sayfa izni
         'usip'    => $fn && role_matrix_page_can('siparis','urun'),    // urun_siparis.php: require_siparis('read') — aynı kapı
         'ptak'    => $fn && nav_ptak_gorunur(),     // personel_takip.php — TEK kaynak
-        'defs'    => $c('defs.read'),               // definitions.php: require_perm('defs.read')
         'users'   => $c('users.admin'),             // users.php: require_perm('users.admin')
         'roles'   => $c('users.admin'),             // roles.php: require_perm('users.admin')
         'audit'   => $adm,                          // audit.php: is_admin()
@@ -979,6 +1068,22 @@ function nav_alt_cerez_oku(int $uid): array {
 function nav_alt_ikon_url(array $p, string $base): string {
     $v = @filemtime(__DIR__ . '/../' . $p['ikon']);
     return $base . $p['ikon'] . '?v=' . ($v ?: 0);
+}
+
+/**
+ * v580: ana sayfa kartının 3B ikon PNG'si — assets/nav-icons/3d/<anahtar>.png?v=<filemtime>.
+ * Anahtar = sayfa dosya adı (.php'siz); klasör içi sayfalarda klasör adı (halkayit/index.php → halkayit).
+ * Dosya yoksa null → çağıran aynı sabit boyutlu kutuda emojiye düşer.
+ */
+function nav_3d_ikon_url(string $href, string $base = ''): ?string {
+    $yol = (string)(parse_url($href, PHP_URL_PATH) ?? '');
+    $anahtar = basename($yol, '.php');
+    if ($anahtar === 'index' && str_contains($yol, '/')) $anahtar = basename(dirname($yol));
+    if ($anahtar === '' || !preg_match('/^[a-z0-9_-]+$/i', $anahtar)) return null;
+    // v581 (sahip kararı): Personel Takibi yeşil/kırmızı 3B ok ikonunu (ptak.svg) korur.
+    $goreli = $anahtar === 'personel_takip' ? 'assets/nav-icons/ptak.svg' : 'assets/nav-icons/3d/' . $anahtar . '.png';
+    $v = @filemtime(__DIR__ . '/../' . $goreli);
+    return $v ? $base . $goreli . '?v=' . $v : null;
 }
 
 /**
@@ -1213,7 +1318,7 @@ function render_header(string $title, bool $print_mode = false): void {
 <html lang="tr">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="<?= h($token) ?>">
     <meta name="theme-color" content="#1d6cf0">
     <meta name="mobile-web-app-capable" content="yes">
@@ -1279,8 +1384,11 @@ function render_header(string $title, bool $print_mode = false): void {
     // body 'bn-yok' alır: --bn-h 0 olur, alt boşluk kalkar.
     $GLOBALS['_nav_alt_model'] = $print_mode ? null : nav_alt_model();
     $__body_cls = $print_mode ? 'print-mode' : ($GLOBALS['_nav_alt_model'] === null ? 'bn-yok' : '');
-    // v454: sunucu kilitliyse içerik ilk çizimde gizli gelir (kilit penceresi app.js ile açılır; yalnız masaüstü).
-    if (!$print_mode && function_exists('ekran_kilitli_mi') && current_user() !== null && ekran_kilitli_mi()) $__body_cls = trim($__body_cls . ' ekran-kilitli');
+    // v454 / Faz 1 B-17: sunucu kilitliyse içerik ilk çizimde gizli gelir (kilit penceresi app.js ile açılır; yalnız masaüstü).
+    $__ek_kilitli = function_exists('ekran_kilit_oturum_kilitli_mi')
+        ? ekran_kilit_oturum_kilitli_mi()
+        : (function_exists('ekran_kilitli_mi') && ekran_kilitli_mi());
+    if (!$print_mode && current_user() !== null && $__ek_kilitli) $__body_cls = trim($__body_cls . ' ekran-kilitli');
     // v455: PIN artık yok/pasifse (ör. yönetici sıfırladı) pencere olmayacağı için içerik gizli KALMAZ
     if (str_contains($__body_cls, 'ekran-kilitli') && ekran_pin_durum_otomatik(current_user()) !== 'var') $__body_cls = trim(str_replace('ekran-kilitli', '', $__body_cls));
 ?>
@@ -1308,10 +1416,12 @@ function render_header(string $title, bool $print_mode = false): void {
         $_nav_rec   = !function_exists('can') || can('records.read');
         $_nav_rep   = !function_exists('can') || can('reports.read');
         $_nav_stok  = !function_exists('can') || can('stok.read');
-        $_nav_def   = !function_exists('can') || can('defs.read');
         $_nav_users = function_exists('can') && can('users.admin');
         ?>
         <nav class="topnav">
+            <?php if (!function_exists('can') || can('dashboard.read')): ?>
+            <a href="<?= $base ?>index.php" <?= $cur === 'index.php' ? 'class="active"' : '' ?>>Ana Sayfa</a>
+            <?php endif; ?>
             <?php if (role_matrix_page_can('siparis','ogl')): ?>
             <a href="<?= $base ?>siparisler.php" <?= nav_aktif_anahtar() === 'siparis' ? 'class="active"' : '' ?>>OGL Siparişler</a>
             <?php endif; ?>
@@ -1335,9 +1445,6 @@ function render_header(string $title, bool $print_mode = false): void {
             <a href="<?= $base ?>stok.php" <?= $cur === 'stok.php' ? 'class="active"' : '' ?>>Ürün Stok</a>
             <a href="<?= $base ?>malzeme_stok.php" <?= $cur === 'malzeme_stok.php' ? 'class="active"' : '' ?>>Malzeme Stok</a>
             <?php endif; ?>
-            <?php if ($_nav_def): ?>
-            <a href="<?= $base ?>definitions.php" <?= $cur === 'definitions.php' ? 'class="active"' : '' ?>>Tanımlar</a>
-            <?php endif; ?>
             <?php if ($_nav_users): ?>
             <a href="<?= $base ?>users.php" <?= $cur === 'users.php' ? 'class="active"' : '' ?>>Kullanıcılar</a>
             <a href="<?= $base ?>roles.php" <?= $cur === 'roles.php' ? 'class="active"' : '' ?>>Roller</a>
@@ -1353,7 +1460,7 @@ function render_header(string $title, bool $print_mode = false): void {
             </div>
             <button type="button" class="tema-dongu" id="temaDongu" onclick="asyaTemaDondur()"
                     title="Tema değiştir (Açık / Koyu / Sistem)" aria-label="Tema değiştir">🖥️</button>
-            <a href="<?= $base ?>logout.php" class="topnav-logout" title="Çıkış Yap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></a>
+            <a href="<?= $base ?>logout.php" class="topnav-logout" data-logout-post="1" title="Çıkış Yap" aria-label="Çıkış Yap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></a>
         </div>
         <?php unset($__ctu); endif; ?>
         <?php unset($__adp); ?>
@@ -1396,11 +1503,11 @@ function render_footer(bool $print_mode = false): void {
 
 // --- Flash mesaj ---
 function set_flash(string $type, string $msg): void {
-    if (session_status() === PHP_SESSION_NONE) session_start();
+    app_session_start();
     $_SESSION['flash'] = ['type' => $type, 'msg' => $msg];
 }
 function get_flash(): ?array {
-    if (session_status() === PHP_SESSION_NONE) session_start();
+    app_session_start();
     if (!empty($_SESSION['flash'])) {
         $f = $_SESSION['flash'];
         unset($_SESSION['flash']);
@@ -1411,7 +1518,8 @@ function get_flash(): ?array {
 function render_flash(): void {
     $f = get_flash();
     if ($f) {
-        echo '<div class="flash flash-' . h($f['type']) . '">' . h($f['msg']) . '</div>';
+        $role = ($f['type'] ?? '') === 'error' ? 'alert' : 'status';
+        echo '<div class="flash flash-' . h($f['type']) . '" role="' . $role . '" aria-live="polite">' . h($f['msg']) . '</div>';
     }
 }
 
@@ -1422,10 +1530,16 @@ function db_has_column(string $table, string $column): bool {
     $key = $table . '::' . $column;
     if (array_key_exists($key, $cache)) return $cache[$key];
     try {
-        // NOT: "SHOW COLUMNS ... LIKE ?" native prepared statement'ta (EMULATE_PREPARES=false)
-        // güvenilir çalışmaz → tüm kolonları çekip PHP'de kontrol et.
-        $tbl  = str_replace('`', '', $table);
-        $cols = db()->query("SHOW COLUMNS FROM `$tbl`")->fetchAll(PDO::FETCH_COLUMN);
+        $pdo = db();
+        $tbl = str_replace('`', '', $table);
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $rows = $pdo->query("PRAGMA table_info(`$tbl`)")->fetchAll(PDO::FETCH_ASSOC);
+            $cols = array_map(static fn(array $r): string => (string)($r['name'] ?? ''), $rows);
+        } else {
+            // NOT: "SHOW COLUMNS ... LIKE ?" native prepared statement'ta (EMULATE_PREPARES=false)
+            // güvenilir çalışmaz → tüm kolonları çekip PHP'de kontrol et.
+            $cols = $pdo->query("SHOW COLUMNS FROM `$tbl`")->fetchAll(PDO::FETCH_COLUMN);
+        }
         $cache[$key] = in_array($column, $cols, true);
     } catch (PDOException $e) {
         $cache[$key] = false;
@@ -1449,17 +1563,24 @@ function ensure_column(string $table, string $column, string $alterSql): bool {
         db()->exec($alterSql);
     } catch (Throwable $e) { /* yetki yoksa aşağıda kullanıcıya bildirilir */ }
     try {
-        $tbl  = str_replace('`', '', $table);
-        $cols = db()->query("SHOW COLUMNS FROM `$tbl`")->fetchAll(PDO::FETCH_COLUMN);
+        $pdo = db();
+        $tbl = str_replace('`', '', $table);
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $rows = $pdo->query("PRAGMA table_info(`$tbl`)")->fetchAll(PDO::FETCH_ASSOC);
+            $cols = array_map(static fn(array $r): string => (string)($r['name'] ?? ''), $rows);
+        } else {
+            $cols = $pdo->query("SHOW COLUMNS FROM `$tbl`")->fetchAll(PDO::FETCH_COLUMN);
+        }
         return in_array($column, $cols, true);
     } catch (Throwable $e) { return false; }
 }
 endif;
 
-// --- Tek seferlik otomatik migrasyon ---
-(function () {
+// --- Çekirdek şema migrasyonu (B-01: artık her istekte OTOMATİK çalışmaz; yalnız migrate.php › Çekirdek Şema kartından çağrılır) ---
+function cekirdek_helpers_migrate(?PDO $pdo = null): array {
+    $rapor = [];
     try {
-        $pdo = db();
+        $pdo = $pdo ?? db();
         // 1) loading_records.type kolonu
         try {
             $pdo->query("SELECT 1 FROM `loading_records` LIMIT 0");
@@ -1684,7 +1805,7 @@ endif;
             `currency`               VARCHAR(5) NOT NULL DEFAULT 'TRY',
             `payment_method`         VARCHAR(30) NOT NULL DEFAULT 'nakit',
             `person_company`         VARCHAR(200) NOT NULL DEFAULT '',
-            `description`            TEXT NOT NULL DEFAULT '',
+            `description`            TEXT NULL,
             `document_no`            VARCHAR(100) NOT NULL DEFAULT '',
             `has_invoice`            TINYINT(1) NOT NULL DEFAULT 0,
             `is_for_company`         TINYINT(1) NOT NULL DEFAULT 1,
@@ -1696,7 +1817,7 @@ endif;
             `review_note`            VARCHAR(500) NOT NULL DEFAULT '',
             `paid_at`                DATETIME NULL,
             `depo`                   VARCHAR(150) NOT NULL DEFAULT '',
-            `notes`                  TEXT NOT NULL DEFAULT '',
+            `notes`                  TEXT NULL,
             `has_files`              TINYINT(1) NOT NULL DEFAULT 0,
             `created_at`             TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             `updated_at`             TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
@@ -2161,8 +2282,11 @@ endif;
             error_log('[Beyan-Bildirim-01 MIGRATION] ' . $e->getMessage());
         }
 
-    } catch (PDOException $e) {}
-})();
+    } catch (PDOException $e) {
+        $rapor[] = ['adim' => 'cekirdek_helpers', 'durum' => 'hata', 'mesaj' => $e->getMessage()];
+    }
+    return $rapor;
+}
 
 function _audit_sanitize(array $data): array {
     static $blocked = ['password', 'password_hash', 'token', 'csrf', 'cookie', 'foto_data', 'session', 'asya_session', 'http_cookie'];
@@ -2284,7 +2408,9 @@ function depot_color(string $name): string {
     static $cache = [];
     if (isset($cache[$name])) return $cache[$name];
     $stored = null;
-    try {
+    if (function_exists('depo_gecis_aktif') && depo_gecis_aktif(db())) {
+        $stored = depo_renk(db(), $name);   // v574: yeni sistem — renk `depolar.renk`
+    } else try {
         $st = db()->prepare("SELECT color FROM material_definitions WHERE type='depo' AND name = ? LIMIT 1");
         $st->execute([$name]);
         $stored = $st->fetchColumn() ?: null;
@@ -2371,6 +2497,9 @@ function sync_depot_name_in_data(string $canonical, string $old = ''): int {
 function ensure_definition(string $type, string $name): void {
     $name = tr_upper($name);
     if ($name === '') return;
+    // v574: yeni depo sistemi açıksa eski formlar `material_definitions`'a depo SESSİZCE EKLEYEMEZ (eski/yeni karışmasın);
+    // depo yalnız Yönetim › Depo Tanımları'ndan açılır.
+    if ($type === 'depo' && function_exists('depo_gecis_aktif') && depo_gecis_aktif(db())) return;
     try {
         $pdo = db();
         $st  = $pdo->prepare("SELECT name FROM material_definitions WHERE type = ?");
@@ -2415,6 +2544,7 @@ function record_suggest_fields(): array {
         'arka_plaka'      => ['type' => 'arka_plaka',      'label' => 'arka plaka',      'max' => 30,  'upper' => true],
         'ulasim'          => ['type' => 'ulasim',          'label' => 'ulaşım',          'max' => 100, 'upper' => true],
         'gidecek_ulke'    => ['type' => 'gidecek_ulke',    'label' => 'gideceği ülke',    'max' => 100, 'upper' => true],
+        'urun_cesidi'     => ['type' => 'urun_cesidi',     'label' => 'cinsi',            'max' => 150, 'upper' => true],
         // DİKKAT: loading_records.brand VARCHAR(20) — tanım adı 150'ye kadar
         // olabilir ama kayda 20'den fazlası yazılamaz, o yüzden sınır 20.
         'brand'           => ['type' => 'marka',           'label' => 'marka',           'max' => 20,  'upper' => true],
@@ -2439,6 +2569,67 @@ function suggest_value_is_meaningful(string $v): bool {
     return $v !== '' && (bool)preg_match('/[\p{L}\p{N}]/u', $v);
 }
 
+// ── Mevcut ürün listesi (tanımlar + ürün stok kartları + kantar) ──
+// Yükleme Planları formunda "Ürün" alanı için tek kaynak:
+//   1) material_definitions (type='urun', is_active=1)
+//   2) stok_kartlar (tip='urun', aktif=1)
+//   3) kantar_fisleri (aktif depo kapsamındaki malin_cinsi değerleri)
+// TR-büyük harfe normalize edilir, tekilleştirilir ve Türkçe alfabetik sıralanır.
+function mevcut_urun_listesi(): array {
+    $seen = [];
+    $add = static function ($raw) use (&$seen): void {
+        $u = tr_upper(trim((string)$raw));
+        if ($u !== '') {
+            $seen[$u] = $u;
+        }
+    };
+
+    try {
+        foreach (get_definitions_by_type('urun') as $d) {
+            $add($d['name'] ?? '');
+        }
+    } catch (Throwable $e) {
+        // material_definitions yoksa / erişilemezse devam
+    }
+
+    try {
+        $rows = db()->query("SELECT ad FROM stok_kartlar WHERE tip = 'urun' AND aktif = 1")->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($rows as $ad) {
+            $add($ad);
+        }
+    } catch (Throwable $e) {
+        // stok_kartlar tablosu henüz kurulmamış olabilir
+    }
+
+    try {
+        $where = "malin_cinsi IS NOT NULL AND TRIM(malin_cinsi) <> ''";
+        $params = [];
+        if (function_exists('depo_sql_in')) {
+            [$dsql, $dparams] = depo_sql_in('depo');
+            if ($dsql !== '') {
+                $where .= " AND $dsql";
+                $params = $dparams;
+            }
+        }
+        $st = db()->prepare("SELECT DISTINCT malin_cinsi FROM kantar_fisleri WHERE $where");
+        $st->execute($params);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $mc) {
+            $add($mc);
+        }
+    } catch (Throwable $e) {
+        // kantar_fisleri tablosu henüz yoksa sessiz geç
+    }
+
+    $list = array_values($seen);
+    if (class_exists('Collator')) {
+        $col = new Collator('tr_TR');
+        usort($list, static fn(string $a, string $b): int => (int)$col->compare($a, $b) ?: strcmp($a, $b));
+    } else {
+        usort($list, static fn(string $a, string $b): int => strcoll($a, $b) ?: strcmp($a, $b));
+    }
+    return $list;
+}
+
 // ── loading_records metin kolonlarının uzunluk sınırları ───
 // INSERT/UPDATE öncesi kırpma için. Strict mode'da uzun değer hata
 // verir, strict değilse SESSİZCE kırpılır — ikisi de istenmez.
@@ -2447,7 +2638,7 @@ function loading_record_text_limits(): array {
         'firma' => 150, 'bolge' => 150, 'parti_no' => 80, 'gumruk' => 150,
         'sofor_adi' => 150, 'fatura_no' => 80, 'casus_no' => 80,
         'on_plaka' => 30, 'arka_plaka' => 30, 'nakliye_sirketi' => 150,
-        'telefon' => 40, 'ulasim' => 100, 'gidecek_ulke' => 100, 'alici' => 150, 'urun' => 150,
+        'telefon' => 40, 'ulasim' => 100, 'gidecek_ulke' => 100, 'alici' => 150, 'urun' => 150, 'urun_cesidi' => 150,
         'etiket' => 255, 'cikis_nedeni' => 100, 'brand' => 20,
     ];
 }
@@ -2851,7 +3042,7 @@ function cikis_nedeni_listesi(): array {
         )->fetchAll(PDO::FETCH_COLUMN);
         if (!empty($rows)) return $cache = $rows;
     } catch (Throwable $e) { /* tanım tablosu yok — fallback */ }
-    return $cache = ['ÇIKMA', 'KÜÇÜK BOY (2.)', 'MEYSU', 'Fire', 'Kötü Ürün', 'Çürük', 'Iskarta', 'Numune', 'İç Kullanım', 'Düzeltme', 'Diğer'];
+    return $cache = ['ÇIKMA', 'KÜÇÜK BOY (2.)', 'MEYSU', 'FİRE', 'KÖTÜ ÜRÜN', 'ÇÜRÜK', 'ISKARTA', 'NUMUNE', 'İÇ KULLANIM', 'DÜZELTME', 'DİĞER'];
 }
 
 // ── Beyan Modülü Yardımcıları (Sprint Beyan-01) ──────────

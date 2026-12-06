@@ -36,3 +36,13 @@
 .pcy-lejant { font-size: 7.5pt; color: #333; margin: 4px 0 6px; }
 .pcy-not { font-size: 7.5pt; margin: 0 0 4px; }
 @media print { .pcy-tablo td.pcy-hs, .pcy-tablo th.pcy-hs, .pcy-tablo td.pcy-x, .pcy-tablo td.pcy-e, .pcy-tablo td.pcy-k { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* v620 — Puantaj Girişi › Kişiler listesi yazdırma */
+.pcy-kisi-tablo { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+.pcy-kisi-tablo th, .pcy-kisi-tablo td { padding: 3px 6px; border: 1px solid #999; text-align: left; vertical-align: top; }
+.pcy-kisi-tablo thead th { background: #eee; font-weight: 700; }
+.pcy-kisi-tablo thead { display: table-header-group; }
+.pcy-kisi-tablo tr { page-break-inside: avoid; break-inside: avoid; }
+.pcy-kisi-tablo .pcy-k-id, .pcy-kisi-tablo .pcy-k-gun { text-align: right; white-space: nowrap; width: 1%; }
+.pcy-kisi-tablo .pcy-k-tc, .pcy-kisi-tablo .pcy-k-dogum_tarihi, .pcy-kisi-tablo .pcy-k-iban { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pcy-kisi-tablo tfoot td { font-weight: 700; background: #f5f5f5; }

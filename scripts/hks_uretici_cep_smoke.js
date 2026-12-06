@@ -114,7 +114,7 @@ const sunucu = http.createServer((q, s) => {
   const p = taslakPost();
   const o = p && p.govde.ortak;
   ok('cepli kayıt: taslak POST gitti', !!p, JSON.stringify(istekler.map(i=>i.action+i.metot)));
-  ok('ortak.ikinciCep = rakamlar', !!o && o.ikinciCep === '05321112233', JSON.stringify(p));
+  ok('ortak.ikinciCep = rakamlar, başta 0 YOK (v625)', !!o && o.ikinciCep === '5321112233', JSON.stringify(p));
   ok('ortak.ikinciDogumTarihi YOK', !!o && !('ikinciDogumTarihi' in o));
   ok('ortak.ikinciAd boş (kayıtlıda ad gönderilmez)', !!o && !o.ikinciAd);
 
@@ -147,8 +147,8 @@ const sunucu = http.createServer((q, s) => {
   istekler.length = 0;
   await sayfa.click('#btnMalTaslak'); await sayfa.waitForTimeout(400);
   const o3 = taslakPost() && taslakPost().govde.ortak;
-  ok('kayıtsız: ad + cep + doğum gönderildi', !!o3 && o3.ikinciAd === 'Deneme Kisi' &&
-     o3.ikinciCep === '05321112233' && o3.ikinciDogumTarihi === '1980-02-11', JSON.stringify(o3));
+  ok('kayıtsız: ad + cep + doğum gönderildi', !!o3 && o3.ikinciAd === 'DENEME KİSİ' &&
+     o3.ikinciCep === '5321112233' && o3.ikinciDogumTarihi === '1980-02-11', JSON.stringify(o3));
 
   // ---- Modal: ✕ ve boşluk tıklaması yalnız KAPATIR (yönlendirmez), yalnız sonuç ekranında ----
   const modalAcik = () => sayfa.evaluate(() => document.getElementById('modal').classList.contains('acik'));

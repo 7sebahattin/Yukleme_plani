@@ -412,13 +412,13 @@ pdks_gunluk_cavus_guncelle($ayseId, ['code' => 'C001', 'name' => 'Ayşe YENİ SO
 $stOdemeSnapshot = db()->prepare("SELECT foreman_name_snapshot, foreman_code_snapshot FROM foreman_payments WHERE id = ?");
 $stOdemeSnapshot->execute([(int)$odeme1['id']]);
 $odemeSnap = $stOdemeSnapshot->fetch();
-ok('15. Ödeme kaydı HÂLÂ "Ayşe Çavuş" gösteriyor (foremen.name SONRADAN değişse de)', $odemeSnap['foreman_name_snapshot'] === 'Ayşe Çavuş', json_encode($odemeSnap));
+ok('15. Ödeme kaydı HÂLÂ "Ayşe Çavuş" gösteriyor (foremen.name SONRADAN değişse de)', $odemeSnap['foreman_name_snapshot'] === 'AYŞE ÇAVUŞ', json_encode($odemeSnap));
 
 $stHakedisSnapshot = db()->prepare("SELECT foreman_name_snapshot, total_amount FROM foreman_daily_entitlements WHERE id = ?");
 $stHakedisSnapshot->execute([$h1['entitlement_id']]);
 $hakedisSnap = $stHakedisSnapshot->fetch();
 ok('16. KESİN hakediş kaydı HÂLÂ "Ayşe Çavuş" ve 1200.00 gösteriyor (çavuş adı değişse de anlık görüntü DEĞİŞMEDİ)',
-    $hakedisSnap['foreman_name_snapshot'] === 'Ayşe Çavuş' && parasalEsit('1200.00', $hakedisSnap['total_amount']));
+    $hakedisSnap['foreman_name_snapshot'] === 'AYŞE ÇAVUŞ' && parasalEsit('1200.00', $hakedisSnap['total_amount']));
 $bakiyeSonrasi = pdks_cari_bakiye($ayseId, db());
 ok('cari bakiye de HÂLÂ 1400.00 (çavuş adı değişikliği bakiyeyi BOZMADI)', parasalEsit('1400.00', $bakiyeSonrasi['TRY']['bakiye']));
 

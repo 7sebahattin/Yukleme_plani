@@ -727,13 +727,13 @@ function sipui_odeme_aviz_html(PDO $pdo, int $odemeId): string
  * Cari Döküm / Fiyat Dengeleme'de "kalan fark"a girer. Sevkiyat bağlantısı yalnız bu kullanıcıya GÖRÜNÜR depodaki sevkiyat içindir.
  * Tümü h() ile kaçırılır; yazma YOK.
  */
-function sipui_debit_html(PDO $pdo, int $en = 300, bool $yaz = false): string
+function sipui_debit_html(PDO $pdo, int $en = 300, bool $yaz = false, bool $baslikli = true, ?array $hazirNotlar = null, ?array $hazirEsl = null): string
 {
-    $notlar = siparis_debit_hepsi($pdo);
-    $baslik = '<div class="card-head"><h2>📉 OGL kesintileri (debit note)</h2>'
-        . ($yaz ? '<button type="button" class="btn btn-primary" data-od-ac="odKesintiDlg">➖ OGL kesintisi ekle</button>' : '') . '</div>';
+    $notlar = $hazirNotlar ?? siparis_debit_hepsi($pdo);   // v628: Cari Döküm önceden okunmuş kayıt/eşlemeyi verir (tek okuma)
+    $baslik = !$baslikli ? '' : '<div class="card-head"><h2>📉 OGL kesintileri (debit note)</h2>'
+        . ($yaz ? '<button type="button" class="btn btn-primary" data-od-ac="odKesintiDlg">➖ OGL kesintisi ekle</button>' : '') . '</div>';   // v628: Cari Döküm kendi başlığını basar (başlıksız)
     if (!$notlar) return '<div class="card od-aviz-kart">' . $baslik . '<p class="muted">Kayıtlı debit note yok. Siparişler › Mailden al › «Ödeme sorgula» OGL\'nin debit note PDF\'lerini okur; mailde gelmeyenleri «OGL kesintisi ekle» ile PDF yükleyerek ya da elle girebilirsiniz.</p></div>';
-    $esl = siparis_debit_esle($pdo, $notlar);
+    $esl = $hazirEsl ?? siparis_debit_esle($pdo, $notlar);
     $sids = [];
     foreach ($esl as $e) if ($e['durum'] === 'eslesti' && $e['sid'] !== null) $sids[$e['sid']] = true;
     $sev = [];
@@ -756,7 +756,7 @@ function sipui_debit_html(PDO $pdo, int $en = 300, bool $yaz = false): string
             $x = $sev[$e['sid']] ?? null;
             $es = $x === null ? '<span class="sip-soluk">Sevkiyat artık yok</span>'
                 : (siparis_gorunur($x) ? '<a href="siparis_view.php?id=' . (int)$x['id'] . '">' . h((string)$x['order_ref']) . '</a> <span class="sip-soluk">(' . ($e['yontem'] === 'fatura' ? 'fatura' : ($e['yontem'] === 'elle' ? 'elle' : 'LKW')) . ')</span>' : '<span class="sip-soluk">Başka depo</span>');
-        } else $es = $e['durum'] === 'belirsiz' ? 'Birden çok sevkiyat' : '<span class="sip-soluk">Eşleşmedi</span>';
+        } else $es = $e['durum'] === 'belirsiz' ? 'Birden çok sevkiyat' : ($e['yontem'] === 'iptal' ? '<span class="sip-soluk">İptal sevkiyat (' . h((string)$e['ref']) . ') — bağlayın</span>' : '<span class="sip-soluk">Eşleşmedi</span>');
         $hesap = !empty($n['fiyat_farki']) ? ($e['durum'] === 'eslesti' && strtoupper((string)($n['pb'] ?? '')) === 'EUR' ? '✓ Kalan farka girer' : '<span class="sip-soluk">Eşleşince girer</span>') : '<span class="sip-soluk">Fiyat farkı değil — girmez</span>';
         $o .= '<tr><td class="nowrap">' . h((string)$n['no']) . '</td><td class="nowrap">' . h(sipui_tarih((string)($n['tarih'] ?? ''))) . '</td><td class="nowrap">' . h((string)($n['invoice_no'] ?? '')) . '</td><td>' . $es . '</td>'
             . '<td>' . h((string)($n['neden'] ?? '') !== '' ? (string)$n['neden'] : '—') . '</td><td class="num">' . h($fiyat($n['anlasilan'] ?? null) . ' / ' . $fiyat($n['kesilen'] ?? null)) . '</td>'
@@ -770,7 +770,7 @@ function sipui_debit_html(PDO $pdo, int $en = 300, bool $yaz = false): string
     }
     $o .= '</tbody></table></div>';
     if (count($notlar) > $en) $o .= '<p class="sip-soluk">İlk ' . $en . ' kayıt gösterildi (toplam ' . count($notlar) . ').</p>';
-    return $o . '<p class="sip-soluk">Bilgi amaçlıdır: debit note Ödemeler\'e satır eklemez (çift düşülmesin). Fiyat farkı debit\'leri Cari Döküm B bölümünde ve Fiyat Dengeleme\'de «kalan fark»ı azaltır.</p></div>';
+    return $o . '<p class="sip-soluk">Bilgi amaçlıdır: debit note Ödemeler\'e satır eklemez (çift düşülmesin). Fiyat farkı debit\'leri Cari Döküm › Fiyat farkı sekmesinde ve Fiyat Dengeleme\'de «kalan fark»ı azaltır; diğer nedenli (kalite / analiz / düzeltme) kesintiler Cari Döküm bakiyesinden düşülür.</p></div>';
 }
 
 /**
@@ -890,6 +890,32 @@ function sipui_mail_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
 }
 
 /**
+ * v634 — arka plan (cron) otomatik mail taramasının durum satırı. $o = siparis_mail_oto_durum() (null = hiç çalışmadı).
+ * Kişisel veri yok: yalnız zaman + sayılar. 3 saatten eski çalışma uyarı olarak gösterilir (zamanlanmış görev durmuş olabilir).
+ */
+function sipui_mail_oto_satir(?array $o, int $simdi, bool $yonetici = false): string
+{
+    if ($o === null || empty($o['zaman'])) {
+        return '<p class="sip-soluk sip-mail-oto-durum" data-sip-oto-durum="yok"'
+            . ($yonetici ? ' title="Sunucudaki mail senkron zamanlanmış görevi (scripts/mail_sync_cron.php) çalışınca başlar."' : '') . '>⏱ Arka plan taraması henüz çalışmadı.</p>';
+    }
+    $z = (int)$o['zaman'];
+    $durum = (string)($o['durum'] ?? '');
+    $sayac = (array)($o['sayac'] ?? []);
+    $p = ['⏱ Arka plan taraması: son ' . h(date('d.m H:i', $z))];
+    if ($durum === 'ayarsiz') $p[] = 'taranacak posta kutusu seçilmedi';
+    else {
+        $p[] = (int)($sayac['alindi'] ?? 0) . ' yeni belge';
+        if ((int)($o['kalan'] ?? 0) > 0) $p[] = (int)$o['kalan'] . ' ek sırada (sonraki çalışmalarda)';
+    }
+    if ((int)($o['birakilan'] ?? 0) > 0) $p[] = (int)$o['birakilan'] . ' ek 3 denemede okunamadı';
+    $uyari = $durum === 'hata' ? '⚠ son çalışmada hata oluştu' : ($simdi - $z > 3 * 3600 ? '⚠ ' . (int)floor(($simdi - $z) / 3600) . ' saattir çalışmadı' : '');
+    if ($uyari !== '') $p[] = $uyari;
+    return '<p class="sip-soluk sip-mail-oto-durum' . ($uyari !== '' ? ' sip-mail-oto-uyari' : '') . '" data-sip-oto-durum="' . h($durum !== '' ? $durum : 'bilinmiyor') . '"'
+        . ' title="Tüm gelen mailler (gönderen fark etmeksizin) OGL belgesi için arka planda taranır.">' . implode(' · ', $p) . '</p>';
+}
+
+/**
  * "📧 Mailden al" bölümü (siparisler.php #yukle kartının üstü). $d:
  *  hazir (bool: kurulu), ayarli (tur → bool), ayar_link (bool: ayar sayfasına bağlantı verilebilir), mail_admin (bool),
  *  yarim (?array siparis_mail_yarim), son (list<array{tur,bitis,html}> yeniden eskiye).
@@ -915,6 +941,7 @@ function sipui_mail_blok_html(array $d): string
         . ($oto ? ' data-sip-mail-oto="' . h(implode(',', $oto)) . '"' : '') . '>';
     $o .= '<div class="sip-mail-baslik"><h2>📧 Mailden al</h2><p class="sip-soluk">Son ' . SIPARIS_MAIL_GUN . ' günün mailleri taranır; belge türü içerikten anlaşılır.'
         . ' <span title="Aynı tür en çok ' . SIPARIS_MAIL_OTO_DK . ' dakikada bir">Sayfa açılınca kendiliğinden sorgulanır; gelenler 🔔 zilde.</span></p></div>';
+    if (array_key_exists('oto_durum', $d)) $o .= sipui_mail_oto_satir(is_array($d['oto_durum']) ? $d['oto_durum'] : null, time(), !empty($d['mail_admin']));
     $o .= '<div class="sip-mail-dugmeler" role="group" aria-label="Mailden belge al">' . $dugmeler . '</div>';
     if (array_key_exists('odeme', $ayarliH)) {
         $o .= '<p class="sip-soluk sip-mail-odeme-not">💶 Ödeme sorgula: OGL ödeme avizolarını (PDF) okur, ödemeyi onay sormadan Ödemeler\'e kaydeder ve fatura numaralarını eşleştirir. Yanlış kayıt Ödemeler sayfasında iptal edilebilir. OGL debit note PDF\'lerini de okur (ödeme eklemez; fiyat farkı debit\'i Cari Döküm ve Fiyat Dengeleme\'de kalan farka girer).</p>';
@@ -969,7 +996,7 @@ function sipui_yukle_ozet_html(array $son, ?array $yarim, bool $mailVar): string
  * istemci yalnız textContent ile çizer. Okundu = cihazda (localStorage asya_sip_zil_<uid>). Boş akışta da zil çizilir (arka plan sorgusu doldurabilir).
  * @param list<array{id:int,t:string,ikon:string,metin:string,link:string}> $liste
  */
-function sipui_zil_html(array $liste, int $uid): string
+function sipui_zil_html(array $liste, int $uid, bool $push = false): string
 {
     $veri = json_encode(array_values($liste), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?: '[]';
     return '<div class="sip-zil" data-sip-zil data-sip-zil-uid="' . $uid . '">'
@@ -979,6 +1006,11 @@ function sipui_zil_html(array $liste, int $uid): string
         . '<div class="sip-zil-bas"><strong>Bildirimler</strong><span class="sip-soluk" data-sip-zil-durum></span>'
         . '<button type="button" class="btn btn-sm" data-sip-zil-yenile hidden>↻ Listeyi yenile</button></div>'
         . '<ul class="sip-zil-liste" data-sip-zil-liste></ul>'
-        . '<p class="sip-soluk sip-zil-not">Mail sorgusuyla (otomatik ya da düğmeyle) gelen yeni sipariş, güncelleme, ödeme ve kesintiler. Son 100 olay saklanır.</p></div>'
+        . '<p class="sip-soluk sip-zil-not">Mail sorgusuyla (otomatik ya da düğmeyle) gelen yeni sipariş, güncelleme, ödeme ve kesintiler. Son 100 olay saklanır.</p>'
+        // v634: Chrome bildirimleri (kapı siparis_push_kapi(); düğme JS destek görünce açılır)
+        . ($push ? '<div class="sip-zil-push" data-sip-push data-sip-push-csrf="' . h(csrf_token()) . '">'
+            . '<button type="button" class="btn btn-sm" data-sip-push-dugme hidden>🔔 Chrome bildirimlerini aç</button>'
+            . '<span class="sip-soluk" data-sip-push-not></span></div>' : '')
+        . '</div>'
         . '<script type="application/json" data-sip-zil-veri>' . $veri . '</script></div>';
 }

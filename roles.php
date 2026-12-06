@@ -224,7 +224,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // ─── Yeni rol oluştur ────────────────────────────────────────────────
     if ($action === 'create_role') {
-        $label      = trim($_POST['label'] ?? '');
+        $label      = tr_buyuk((string)($_POST['label'] ?? ''));
         $perms_post = array_merge(clean_permissions($_POST['permissions'] ?? [], $flat_permissions), role_data_scope_permissions($_POST, $scope_options));
 
         if (!valid_role_label($label)) {
@@ -253,7 +253,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // ─── Rol düzenle (ad + yetki paketi) ────────────────────────────────
     } elseif ($action === 'update_role') {
         $rid        = (int)($_POST['id'] ?? 0);
-        $label      = trim($_POST['label'] ?? '');
+        $label      = tr_buyuk((string)($_POST['label'] ?? ''));
         $perms_post = array_merge(clean_permissions($_POST['permissions'] ?? [], $flat_permissions), role_data_scope_permissions($_POST, $scope_options));
 
         $st = $pdo->prepare("SELECT id, slug, label FROM roles WHERE id = ?");

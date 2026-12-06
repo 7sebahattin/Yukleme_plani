@@ -84,7 +84,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     const p = await sayfa(browser, S1, { width: 1366, height: 800 });
     await git(p, 'stok_kartlari.php?id=1');
     await detayBekle(p, 1);
-    ok('sayfa açıldı: başlık + detay (Domates (Salkım))', /Stok Kartları/.test(await p.title()) && (await metin(p, '#stDetay .st-unvan')) === 'Domates (Salkım)');
+    ok('sayfa açıldı: başlık + detay (DOMATES (SALKIM))', /Stok Kartları/.test(await p.title()) && (await metin(p, '#stDetay .st-unvan')) === 'DOMATES (SALKIM)');
     ok('sidebar görünür; topbar + bottomnav gizli', await goster(p, 'aside.desktop-sidebar') && !(await goster(p, '.bottomnav')));
     const tek = await p.evaluate(() => {
       const L = document.getElementById('stListeKol').getBoundingClientRect(), D = document.getElementById('stDetay').getBoundingClientRect(), ul = document.getElementById('stListe');
@@ -103,7 +103,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     // süzgeç
     ok('varsayılan "Aktif" çipi: 7 görünür satır, sayaç "7 kart"', (await gorunurSay(p, '#stListe a.st-satir')) === 7 && (await metin(p, '#stSayi')) === '7 kart');
     await p.click('.st-cip[data-deger="pasif"]');
-    ok('Pasif çipi: yalnız Limon (Yerli)', (await gorunurSay(p, '#stListe a.st-satir')) === 1 && /Limon/.test(await metin(p, '#stListe li:not([hidden]) .st-satir-ust')));
+    ok('Pasif çipi: yalnız LİMON (YERLİ)', (await gorunurSay(p, '#stListe a.st-satir')) === 1 && /LİMON/.test(await metin(p, '#stListe li:not([hidden]) .st-satir-ust')));
     await p.click('.st-cip[data-deger="kritik"]');
     ok('Kritik altı çipi: 2 satır (Patlıcan, Euro Palet), kırmızı Kritik rozetli', (await gorunurSay(p, '#stListe a.st-satir')) === 2 && (await gorunurSay(p, '#stListe .st-rozet--kritik')) === 2);
     await p.click('.st-cip[data-deger="tumu"]');
@@ -112,7 +112,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await p.keyboard.press('/');
     ok('"/" kısayolu aramaya odaklar', await p.evaluate(() => document.activeElement && document.activeElement.id === 'stArama'));
     await p.keyboard.type('palet');
-    ok('arama "palet": 1 satır (Euro Palet); URL ?ara=palet', (await gorunurSay(p, '#stListe a.st-satir')) === 1 && /ara=palet/.test(p.url()));
+    ok('arama "palet": 1 satır (EURO PALET); URL ?ara=PALET', (await gorunurSay(p, '#stListe a.st-satir')) === 1 && /ara=PALET/i.test(p.url()));
     await p.keyboard.press('Escape');
     ok('Esc aramayı temizler: Tümü 8 satır', (await gorunurSay(p, '#stListe a.st-satir')) === 8);
     await p.selectOption('select[data-filtre="tip"]', 'malzeme');
@@ -154,14 +154,14 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     let D = S1.say();
     const yeniId = Math.max(...Object.keys(D.kartlar).map(Number));
     ok('Ctrl+Enter kaydeder: DB +1 kart (STK-0009, adet, koli×36, kritik 50)', D.kart === D0.kart + 1 && D.kartlar[yeniId].kod === 'STK-0009' && D.kartlar[yeniId].birim === 'adet' && D.kartlar[yeniId].cevrim === 36000 && D.kartlar[yeniId].kritik === 50000, JSON.stringify(D.kartlar[yeniId]));
-    ok('yeni kartın detayına gidildi (?id=yeni) + toast', /[?&]id=\d+/.test(p.url()) && (await metin(p, '#stDetay .st-unvan')) === 'Test Ambalaj Bandı' && /kaydedildi/.test(await toastMetin(p) || ''));
+    ok('yeni kartın detayına gidildi (?id=yeni) + toast', /[?&]id=\d+/.test(p.url()) && (await metin(p, '#stDetay .st-unvan')) === 'TEST AMBALAJ BANDI' && /kaydedildi/.test(await toastMetin(p) || ''));
     ok('yeni kart: bakiye 0 adet, Kritik rozetli (0 ≤ 50), hareket yok, Sil etkin', /^0 adet/.test(await metin(p, '#stDetay .st-bk-deger')) && await goster(p, '#stDetay .st-bk-kutu--kritik') && /Henüz stok hareketi yok/.test(await metin(p, '#stDetay .st-hareket')) && await goster(p, '#stDetay [data-st-islem="kart_sil"]'));
 
     // düzenle (hareketli kart)
     await git(p, 'stok_kartlari.php?id=1'); await detayBekle(p, 1);
     await p.click('#stDetay [data-st-modal="kart"][data-duzenle="1"]');
     ok('Düzenle → modal değerlerle dolu (ad, kod, çevrim 8, kritik 1.000); ana birim kilidi uyarısı görünür', await modalAcik(p, 'stModalKart') && (await metin(p, '#stKartBaslik')) === 'Kartı düzenle'
-      && (await p.inputValue('#stModalKart [name="ad"]')) === 'Domates (Salkım)' && (await p.inputValue('#stModalKart [name="cevrim_katsayi"]')) === '8' && (await p.inputValue('#stModalKart [name="kritik_seviye"]')) === '1.000'
+      && (await p.inputValue('#stModalKart [name="ad"]')) === 'DOMATES (SALKIM)' && (await p.inputValue('#stModalKart [name="cevrim_katsayi"]')) === '8' && (await p.inputValue('#stModalKart [name="kritik_seviye"]')) === '1.000'
       && await goster(p, '#stModalKart [data-birim-kilit]'));
     await p.selectOption('#stModalKart [name="ana_birim"]', 'adet');
     n0 = postSay(p);
@@ -174,7 +174,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await p.click('#stModalKart button[type="submit"]');
     await yenilenmeBekle(p, n0);
     D = S1.say();
-    ok('düzenleme kaydedildi: ad + kritik 20.000 (DB); detay yenilendi; artık KRİTİK', D.kartlar['1'].ad === 'Domates (Salkım) Ekstra' && D.kartlar['1'].kritik === 20000000 && (await metin(p, '#stDetay .st-unvan')) === 'Domates (Salkım) Ekstra' && await goster(p, '#stDetay .st-bk-kutu--kritik'));
+    ok('düzenleme kaydedildi: ad + kritik 20.000 (DB); detay yenilendi; artık KRİTİK', D.kartlar['1'].ad === 'DOMATES (SALKIM) EKSTRA' && D.kartlar['1'].kritik === 20000000 && (await metin(p, '#stDetay .st-unvan')) === 'DOMATES (SALKIM) EKSTRA' && await goster(p, '#stDetay .st-bk-kutu--kritik'));
     await p.click('#stDetay [data-st-modal="kart"][data-duzenle="1"]'); await modalAcik(p, 'stModalKart');
     await p.keyboard.press('Escape');
     ok('Esc modalı kapatır, odak Düzenle düğmesine döner', await kisaBekle(p, () => document.getElementById('stModalKart').hidden) && await p.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-duzenle') === '1'));
@@ -203,7 +203,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     // ───────────────────────────────────────── 2. TANIMLAR 1366
     console.log('\n=== 2. Tanımlar (1366x800) ===');
     await git(p, 'stok_tanimlari.php');
-    ok('tanımlar açıldı: 4 sekme, Gruplar paneli görünür', (await gorunurSay(p, '.st-tanim-nav-oge')) === 4 && await goster(p, '#stPanelGrup') && !(await goster(p, '#stPanelCikis')));
+    ok('tanımlar açıldı: 4 sekme (v611 + Ambalaj Tipleri; İçe Aktar yok), Gruplar paneli görünür', (await gorunurSay(p, '.st-tanim-nav-oge')) === 4 && !(await p.$('#stTabIce')) && await goster(p, '#stPanelGrup') && !(await goster(p, '#stPanelCikis')));
     ok('yatay taşma yok', (await tasma(p)) <= 0);
     await shot(p, 'tanimlar_1366');
     await p.fill('#stPanelGrup .st-tanim-ekle [name="ad"]', 'Kuru Gıda');
@@ -211,35 +211,28 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await p.keyboard.press('Enter');
     await yenilenmeBekle(p, n0);
     D = S1.say();
-    ok('Enter ile grup eklendi (DB grup 4), listede görünür', D.tanim.grup === 4 && /Kuru Gıda/.test(await metin(p, '#stPanelGrup .st-tanim-liste')));
+    ok('Enter ile grup eklendi (DB grup 4), listede görünür', D.tanim.grup === 4 && /KURU GIDA/.test(await metin(p, '#stPanelGrup .st-tanim-liste')));
     await p.click('#stTabCikis');
     ok('Çıkış Nedenleri sekmesi: panel görünür, URL sekme=cikis_neden, 6 sistem nedeni kilitli', await goster(p, '#stPanelCikis') && !(await goster(p, '#stPanelGrup')) && /sekme=cikis_neden/.test(p.url()) && (await gorunurSay(p, '#stPanelCikis .st-rozet--kilit')) === 6);
-    const fire = D.tanimlar.find(t => t.tur === 'cikis_neden' && t.ad === 'Fire');
+    const fire = D.tanimlar.find(t => t.tur === 'cikis_neden' && t.ad === 'FİRE');
     n0 = postSay(p);
     await p.click(`#stPanelCikis input[role="switch"][data-id="${fire.id}"]`);
     await yenilenmeBekle(p, n0);
-    ok('aktif anahtarı: Fire pasifleşti (DB), panel yeniden Çıkış sekmesinde', +S1.say().tanimlar.find(t => t.id === fire.id).aktif === 0 && await goster(p, '#stPanelCikis'));
+    ok('aktif anahtarı: FİRE pasifleşti (DB), panel yeniden Çıkış sekmesinde', +S1.say().tanimlar.find(t => t.id === fire.id).aktif === 0 && await goster(p, '#stPanelCikis'));
     await p.click(`#stPanelCikis li[data-id="${fire.id}"] [data-tanim-duzen]`);
     ok('sistem nedeni düzenle: ad readonly, sıra düzenlenebilir', await p.$eval(`#stPanelCikis li.st-tanim-satir--duzen:not([hidden]) [name="ad"]`, e => e.readOnly));
     await p.fill('#stPanelCikis li.st-tanim-satir--duzen:not([hidden]) [name="sira"]', '5');
     n0 = postSay(p);
     await p.click('#stPanelCikis li.st-tanim-satir--duzen:not([hidden]) button[type="submit"]');
     await yenilenmeBekle(p, n0);
-    ok('sıra kaydedildi (Fire sira=5, ilk sırada)', +S1.say().tanimlar.find(t => t.id === fire.id).sira === 5 && /^Fire/.test(await metin(p, '#stPanelCikis .st-tanim-liste li:first-child .st-tanim-ad')));
-    const kuru = S1.say().tanimlar.find(t => t.ad === 'Kuru Gıda');
+    ok('sıra kaydedildi (FİRE sira=5, ilk sırada)', +S1.say().tanimlar.find(t => t.id === fire.id).sira === 5 && /^FİRE/.test(await metin(p, '#stPanelCikis .st-tanim-liste li:first-child .st-tanim-ad')));
+    const kuru = S1.say().tanimlar.find(t => t.ad === 'KURU GIDA');
     await git(p, 'stok_tanimlari.php?sekme=grup');
     n0 = postSay(p);
     await p.click(`#stPanelGrup li[data-id="${kuru.id}"] button.st-tehlike`);
     await yenilenmeBekle(p, n0);
     ok('kullanılmayan grup silindi (onaylı)', !S1.say().tanimlar.find(t => t.id === kuru.id));
-    await p.click('#stTabIce');
-    const iceN = +((await metin(p, '#stPanelIce [data-ice-aktar]') || '').match(/^(\d+) kartı içe aktar/) || [0, 0])[1];
-    ok('İçe Aktar sekmesi: önizleme tablosu, "4 kartı içe aktar" (Kayısı, Köşebent, Şerit + adı değişen Domates)', await goster(p, '#stPanelIce .st-onizleme-tablo') && iceN === 4, String(iceN));
-    const k0 = S1.say().kart;
-    n0 = postSay(p);
-    await p.click('#stPanelIce [data-ice-aktar]');
-    await yenilenmeBekle(p, n0);
-    ok('içe aktar: DB +4 kart, toast "4 kart eklendi", düğme artık devre dışı', S1.say().kart === k0 + 4 && /4 kart eklendi/.test(await toastMetin(p) || '') && await p.$eval('#stPanelIce [data-ice-aktar]', e => e.disabled));
+    ok('İçe Aktar sekmesi/paneli kaldırıldı (#stTabIce ve #stPanelIce yok)', !(await p.$('#stTabIce')) && !(await p.$('#stPanelIce')));
     await p.context().close();
 
     // ───────────────────────────────────────── 3. TABLET 820
@@ -336,10 +329,10 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     });
     ok('[1366] giriş formu: TEK EKRAN (sayfa kaymaz), liste + form yan yana, eylem çubuğu ekranda; odak ilk kart alanında', ft.kayar <= 2 && ft.yanyana && ft.barIc && ft.sagW >= 620, JSON.stringify(ft));
     ok('[1366] taşma yok; satır tablosu başlıklı (thead görünür)', (await tasma(fp)) <= 0 && await goster(fp, '.st-ftablo thead'));
-    await fp.selectOption('#stFisForm [name="neden_id"]', { label: 'Alış' });
+    await fp.selectOption('#stFisForm [name="neden_id"]', { label: 'ALIŞ' });
     await fp.fill('#stFisForm [name="evrak_no"]', 'IRS-E2E');
     await kartYaz(fp, '.st-fsatir:nth-child(1) .st-kart-ara', 'STK-0002');
-    ok('Enter: kod → kart çözüldü ("STK-0002 — Biber (Dolmalık)"), bakiye ipucu, odak Miktar\'da', (await fp.inputValue('.st-fsatir:nth-child(1) .st-kart-ara')) === 'STK-0002 — Biber (Dolmalık)'
+    ok('Enter: kod → kart çözüldü ("STK-0002 — BİBER (DOLMALIK)"), bakiye ipucu, odak Miktar\'da', (await fp.inputValue('.st-fsatir:nth-child(1) .st-kart-ara')) === 'STK-0002 — BİBER (DOLMALIK)'
       && /Mevcut: 2\.120 kg/.test(await metin(fp, '.st-fsatir:nth-child(1) .st-fs-ipucu') || '') && await fp.evaluate(() => document.activeElement.name === 'miktar[]'), await metin(fp, '.st-fsatir:nth-child(1) .st-fs-ipucu'));
     await fp.keyboard.type('100'); await fp.keyboard.press('Enter');
     ok('Enter: Miktar → Birim', await fp.evaluate(() => document.activeElement.name === 'birim[]'));
@@ -379,12 +372,12 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     E = S7.say();
     ok('iptal: DB durum iptal, Biber bakiyesi geri (2.120), detayda İPTAL şeridi', E.fisler.find(f => f.id === girisId).durum === 'iptal' && E.kartlar['2'].depo['Merkez Depo'] === 2120000 && await goster(fp, '#stDetay .st-iptal-serit'));
     await fp.click('#stDetay [data-kopya]'); await fp.waitForLoadState('load');
-    ok('Kopyala → yeni form, satırlar dolu (2), "kopyalandı" bilgisi', /kopya=/.test(fp.url()) && (await gorunurSay(fp, '#stFisForm .st-fsatir')) === 2 && (await fp.inputValue('.st-fsatir:nth-child(1) .st-kart-ara')) === 'STK-0002 — Biber (Dolmalık)' && /kopyalandı/.test(await metin(fp, '[data-kaynak-bilgi]') || ''));
+    ok('Kopyala → yeni form, satırlar dolu (2), "kopyalandı" bilgisi', /kopya=/.test(fp.url()) && (await gorunurSay(fp, '#stFisForm .st-fsatir')) === 2 && (await fp.inputValue('.st-fsatir:nth-child(1) .st-kart-ara')) === 'STK-0002 — BİBER (DOLMALIK)' && /kopyalandı/.test(await metin(fp, '[data-kaynak-bilgi]') || ''));
 
     // yetersiz stok → Yine de kaydet
     await git(fp, 'stok_cikis_fisleri.php?yeni=1');
     ok('çıkış formu: cari yokken fiyat sütunu gizli', !(await goster(fp, '#stFisForm .st-fs-fiyat')));
-    await fp.selectOption('#stFisForm [name="neden_id"]', { label: 'Satış/Sevk' });
+    await fp.selectOption('#stFisForm [name="neden_id"]', { label: 'SATIŞ/SEVK' });
     await kartYaz(fp, '.st-fsatir:nth-child(1) .st-kart-ara', 'STK-0003');
     await fp.keyboard.type('500');
     ok('miktar > bakiye: satır kırmızı + "yetersiz" ipucu', await fp.$eval('.st-fsatir', e => e.classList.contains('st-fsatir--eksik')) && /yetersiz/.test(await metin(fp, '.st-fs-ipucu') || ''));
@@ -420,8 +413,11 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await git(fp, 'stok_giris_fisleri.php');
     ok('sekme şeridi: Dönüşüm sekmesi YOK, 5 sekme + Kantar (Mal Kabul) bağlantısı', (await fp.locator('.st-sekmeler a[href="stok_donusum_fisleri.php"]').count()) === 0 && (await fp.locator('.st-sekmeler .st-sekme').count()) === 6);
 
-    // v558: dönüşüm türü koddan söküldü — sayfa DOM'unda iz yok; sunucu tur=donusum POST'unu reddeder (422), fiş yazılmaz.
-    const donIz = await fp.evaluate(() => document.documentElement.outerHTML.toLowerCase().indexOf('donusum') + document.documentElement.outerHTML.toLowerCase().indexOf('dönüşüm') + 2);
+    // v558: dönüşüm türü koddan söküldü — sayfa DOM'unda iz yok (sidebar'daki ERP-2 e-Dönüşüm bağlantısı hariç); sunucu tur=donusum POST'unu reddeder (422), fiş yazılmaz.
+    const donIz = await fp.evaluate(() => {
+        const html = document.documentElement.outerHTML.toLowerCase().replace(/edonusum_[a-z0-9_.-]*|e-dönüşüm/g, '');
+        return html.indexOf('donusum') + html.indexOf('dönüşüm') + 2;
+    });
     ok('v558: giriş sayfası DOM\'unda dönüşüm izi yok', donIz === 0, String(donIz));
     const donPost = await fp.evaluate(async () => {
         const fd = new URLSearchParams(); fd.set('islem', 'fis_kaydet'); fd.set('tur', 'donusum'); fd.set('tarih', '2026-11-13'); fd.set('depo', 'Merkez Depo');
@@ -442,10 +438,10 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     const k1 = E.kantar.find(k => k.fis_no === '1201');
     await fp.check(`#stModalKantar input[name="kantar_id"][value="${k1.id}"]`);
     await fp.click('#stModalKantar button[type="submit"]');
-    ok('Seç → form doldu: Domates, 6.120 kg, cari Örnek Tarım, bilgi şeridi; modal kapandı', await kisaBekle(fp, () => document.getElementById('stModalKantar').hidden) && (await fp.inputValue('.st-fsatir:nth-child(1) .st-kart-ara')) === 'STK-0001 — Domates (Salkım)'
-      && (await fp.inputValue('.st-fsatir:nth-child(1) [name="miktar[]"]')) === '6.120' && /Örnek Tarım/.test(await fp.inputValue('#stFisForm [name="cari_ara"]')) && /Kantar #1201/.test(await metin(fp, '[data-kaynak-bilgi]') || '')
+    ok('Seç → form doldu: Domates, 6.120 kg, cari ÖRNEK TARIM, bilgi şeridi; modal kapandı', await kisaBekle(fp, () => document.getElementById('stModalKantar').hidden) && (await fp.inputValue('.st-fsatir:nth-child(1) .st-kart-ara')) === 'STK-0001 — DOMATES (SALKIM)'
+      && (await fp.inputValue('.st-fsatir:nth-child(1) [name="miktar[]"]')) === '6.120' && /ÖRNEK TARIM/.test(await fp.inputValue('#stFisForm [name="cari_ara"]')) && /Kantar #1201/.test(await metin(fp, '[data-kaynak-bilgi]') || '')
       && (await fp.inputValue('#stFisForm [name="kaynak_id"]')) === String(k1.id));
-    await fp.selectOption('#stFisForm [name="neden_id"]', { label: 'Alış' });
+    await fp.selectOption('#stFisForm [name="neden_id"]', { label: 'ALIŞ' });
     n0 = fpost();
     await fp.click('#stFisForm [data-kaydet]');
     ok('cari seçili + fiyat yok → satır hatası (birim fiyat zorunlu), kayıt yok', await kisaBekle(fp, () => !!document.querySelector('#stFisForm .st-fsatir .st-hata')) && S7.say().fis === E.fis);
@@ -478,8 +474,8 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     const mbar = await fm.evaluate(() => { const b = document.querySelector('.st-eylem-bar').getBoundingClientRect(), bn = document.querySelector('.bottomnav').getBoundingClientRect(); return { alt: Math.round(b.bottom), bnUst: Math.round(bn.top), gor: b.top >= 0 && b.height > 0 }; });
     ok('[390] alt eylem çubuğu (toplam + Kaydet) bottomnav\'ın ÜSTÜNDE, ekranda', mbar.gor && mbar.alt <= mbar.bnUst + 1, JSON.stringify(mbar));
     await shot(fm, 'B_form_mobil');
-    await fm.selectOption('#stFisForm [name="neden_id"]', { label: 'Sayım Fazlası' });
-    await fm.fill('.st-fsatir:nth-child(1) .st-kart-ara', 'STK-0005 — Euro Palet');
+    await fm.selectOption('#stFisForm [name="neden_id"]', { label: 'SAYIM FAZLASI' });
+    await fm.fill('.st-fsatir:nth-child(1) .st-kart-ara', 'STK-0005 — EURO PALET');
     await fm.fill('.st-fsatir:nth-child(1) [name="miktar[]"]', '14');
     await fm.tap('#stFisForm [data-satir-ekle]');
     ok('[390] ＋ Satır ekle → 2. kart', (await gorunurSay(fm, '#stFisForm .st-fsatir')) === 2);
@@ -491,6 +487,113 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     ok('[390] dokunarak kaydedildi → fiş detayı (tam ekran), Euro Palet +14', /id=\d+/.test(fm.url()) && await goster(fm, '#stDetay .st-unvan') && S7.say().kartlar['5'].depo['Merkez Depo'] === (E2.kartlar['5'].depo['Merkez Depo'] || 0) + 14000, fm.url() + ' | ' + (await metin(fm, '.st-form-hata') || '') + ' | ' + JSON.stringify(S7.say().kartlar['5'].depo) + ' ' + JSON.stringify(E2.kartlar['5'].depo));
     ok('[390] fiş detayı: satırlar kart görünümünde, taşma yok', (await gorunurSay(fm, '#stDetay .st-hk')) === 1 && (await tasma(fm)) <= 0);
     await fm.context().close();
+
+    // ───────────────────────────────────────── 8. v611 — ambalaj tipi · birim dara · HKS ürün · hızlı eklenen kart
+    console.log('\n=== 8. v611 ambalaj · dara · HKS · hızlı (1366 / 390) ===');
+    const S8 = await ortam(); sunucular.push(S8);
+    const v = await sayfa(browser, S8, { width: 1366, height: 800 });
+    await git(v, 'stok_kartlari.php');
+    const renk = (p, id) => p.$eval(`#stListe a.st-satir[data-id="${id}"]`, e => getComputedStyle(e).backgroundColor + '|' + getComputedStyle(e).boxShadow);
+    const hz = await renk(v, 2), nr = await renk(v, 3);
+    ok('[1366] hızlı eklenen kart (Biber) AYRI RENKTE (arka plan + sol şerit normal satırdan farklı)', /st-satir--hizli/.test(await v.$eval('#stListe a.st-satir[data-id="2"]', e => e.className)) && hz !== nr && hz.split('|')[0] !== nr.split('|')[0], hz + ' vs ' + nr);
+    ok('[1366] hızlı satır: görünür rozet "Hızlı eklendi — eksikleri tamamlayın" + "Eksik: HKS ürün"', /Hızlı eklendi — eksikleri tamamlayın/.test(await metin(v, '#stListe a[data-id="2"] .st-rozet--hizli') || '') && /Eksik: HKS ürün/.test(await metin(v, '#stListe a[data-id="2"] .st-hizli-eksik') || '') && await goster(v, '#stListe a[data-id="2"] .st-hizli-eksik'));
+    ok('[1366] liste satırında ambalaj + dara + HKS bilgisi (KASA · 1,8 kg dara / HKS: Domates)', /KASA · 1,8 kg dara/.test(await metin(v, '#stListe a[data-id="4"] .st-satir-ek') || '') && /HKS: Domates/i.test(await metin(v, '#stListe a[data-id="1"] .st-satir-ek') || ''));
+    await v.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); await bekle(100);
+    const hzK = await renk(v, 2), nrK = await renk(v, 3);
+    ok('[1366] koyu tema: hızlı satır rengi koyu belirteçle değişir ve normal satırdan ayrık kalır', hzK.split('|')[0] !== hz.split('|')[0] && hzK.split('|')[0] !== nrK.split('|')[0], hzK + ' / ' + nrK);
+    await v.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+    ok('[1366] yatay taşma yok', (await tasma(v)) <= 0);
+    await shot(v, 'v611_hizli_pc');
+    await git(v, 'stok_kartlari.php?id=2'); await detayBekle(v, 2);
+    ok('[1366] hızlı kart detayı: "Hızlı eklendi" bandı + eksik listesi', /Eksikleri tamamlayın: HKS ürün/.test(await metin(v, '#stDetay .st-hizli-uyari') || ''));
+    await v.click('#stDetay [data-st-modal="kart"][data-duzenle="1"]'); await modalAcik(v, 'stModalKart');
+    ok('[1366] v614: ürün kartında Ambalaj tipi + Birim dara alanları GİZLİ', await v.$$eval('#stModalKart [data-st-ambalaj-alan]', ls => ls.length === 2 && ls.every(l => l.hidden && l.offsetParent === null)));
+    ok('[1366] Düzenle: Ambalaj · HKS bölümü görünür; eksik HKS alanı VURGULU (aria-invalid + uyarı)', await goster(v, '#stModalKart [data-st-ek]') && await goster(v, '#stModalKart [data-st-hks-alan]')
+      && (await v.$eval('#stModalKart [name="hks_urun_ara"]', e => e.getAttribute('aria-invalid'))) === 'true' && /Eksik/.test(await metin(v, '#stModalKart [data-st-hks-alan] .st-hata') || ''));
+    await v.fill('#stModalKart [name="hks_urun_ara"]', 'Biber Dolma');
+    ok('[1366] HKS listeden seçim: yazınca katalog eşleşmesi gizli id\'ye (102) yazılır', (await v.inputValue('#stModalKart [name="hks_urun_id"]')) === '102' && /Seçildi/.test(await metin(v, '#stModalKart [data-hks-ipucu]') || ''));
+    let n8 = postSay(v);
+    await v.click('#stModalKart button[type="submit"]');
+    await yenilenmeBekle(v, n8);
+    let D8 = S8.say();
+    ok('[1366] eksik tamamlandı → DB hizli=0, HKS 102 + ad katalogdan ("Biber Dolma"); satır rengi normale döndü', D8.kartlar['2'].hizli === 0 && D8.kartlar['2'].hks_urun_id === '102' && D8.kartlar['2'].hks_urun_ad === 'Biber Dolma'
+      && !/st-satir--hizli/.test(await v.$eval('#stListe a.st-satir[data-id="2"]', e => e.className)) && !(await v.$('#stDetay .st-hizli-uyari')), JSON.stringify(D8.kartlar['2']));
+    await git(v, 'stok_kartlari.php?id=4'); await detayBekle(v, 4);
+    await v.click('#stDetay [data-st-modal="kart"][data-duzenle="1"]'); await modalAcik(v, 'stModalKart');
+    ok('[1366] v614: malzeme (Kasa) kartında Ambalaj tipi + Birim dara alanları görünür', await v.$$eval('#stModalKart [data-st-ambalaj-alan]', ls => ls.length === 2 && ls.every(l => !l.hidden && l.offsetParent !== null)));
+    ok('[1366] Kasa kartı: ambalaj tipi KASA seçili, dara "1,8"; malzeme kartında HKS alanı gizli', (await v.$eval('#stModalKart [name="ambalaj_tip_id"]', e => e.options[e.selectedIndex].text)) === 'KASA'
+      && (await v.inputValue('#stModalKart [name="birim_dara_kg"]')) === '1,8' && !(await goster(v, '#stModalKart [data-st-hks-alan]')) && await goster(v, '#stModalKart [data-dara-zorunlu]'));
+    await v.fill('#stModalKart [name="birim_dara_kg"]', '');
+    await v.click('#stModalKart button[type="submit"]');
+    ok('[1366] ambalaj seçiliyken dara boş → sunucu alan hatası (zorunlu), DB dara değişmez', await kisaBekle(v, () => { const e = document.querySelector('#stModalKart .st-hata'); return e && /zorunlu/.test(e.textContent); }) && S8.say().kartlar['4'].dara === 1800);
+    await v.fill('#stModalKart [name="birim_dara_kg"]', '1.234,5');
+    await v.click('#stModalKart button[type="submit"]');
+    ok('[1366] dara "1.234,5" (aralık dışı) reddedilir', await kisaBekle(v, () => { const e = document.querySelector('#stModalKart .st-hata'); return e && /0–1\.000 kg/.test(e.textContent); }) && S8.say().kartlar['4'].dara === 1800);
+    await v.fill('#stModalKart [name="birim_dara_kg"]', '2.5');
+    n8 = postSay(v);
+    await v.click('#stModalKart button[type="submit"]');
+    await yenilenmeBekle(v, n8);
+    ok('[1366] dara "2.5" (nokta ondalık) → DB 2,5 kg (2500 g); detayda "Birim dara: 2,5 kg"', S8.say().kartlar['4'].dara === 2500 && /Birim dara: 2,5 kg/.test(await metin(v, '#stDetay .st-meta') || ''));
+    await git(v, 'stok_tanimlari.php?sekme=ambalaj_tip');
+    ok('[1366] Tanımlar › Ambalaj Tipleri: Kasa + Palet sistem (kilitli, Sil yok), kullanım "1 kartta kullanılıyor"', await goster(v, '#stPanelAmbalaj') && (await gorunurSay(v, '#stPanelAmbalaj .st-rozet--kilit')) === 2
+      && !(await v.$('#stPanelAmbalaj button.st-tehlike')) && /1 kartta kullanılıyor/.test(await metin(v, '#stPanelAmbalaj .st-tanim-liste') || ''));
+    await v.fill('#stPanelAmbalaj .st-tanim-ekle [name="ad"]', 'Çuval');
+    n8 = postSay(v);
+    await v.keyboard.press('Enter');
+    await yenilenmeBekle(v, n8);
+    ok('[1366] yeni ambalaj tipi eklendi (DB ambalaj_tip 3), silinebilir (kullanılmıyor)', S8.say().tanim.ambalaj_tip === 3 && !!(await v.$('#stPanelAmbalaj button.st-tehlike[aria-label="ÇUVAL sil"]')));
+    await v.context().close();
+
+    const S9 = await ortam(); sunucular.push(S9);
+    const vm = await sayfa(browser, S9, { width: 390, height: 844 }, { dokunmatik: true });
+    await git(vm, 'stok_kartlari.php');
+    const hzM = await renk(vm, 2), nrM = await renk(vm, 3);
+    ok('[390] hızlı kart mobil kartta da AYRI RENKTE + rozet + eksik metni görünür', hzM.split('|')[0] !== nrM.split('|')[0] && await goster(vm, '#stListe a[data-id="2"] .st-rozet--hizli') && await goster(vm, '#stListe a[data-id="2"] .st-hizli-eksik'), hzM + ' vs ' + nrM);
+    ok('[390] liste: yatay taşma yok; ambalaj/HKS bilgisi mobil kartta görünür', (await tasma(vm)) <= 0 && await goster(vm, '#stListe a[data-id="4"] .st-satir-ek'));
+    await shot(vm, 'v611_hizli_mobil');
+    await git(vm, 'stok_kartlari.php?id=2'); await detayBekle(vm, 2);
+    ok('[390] hızlı kart detayı: bant görünür, taşma yok', await goster(vm, '#stDetay .st-hizli-uyari') && (await tasma(vm)) <= 0);
+    await vm.tap('#stDetay [data-st-modal="kart"][data-duzenle="1"]'); await modalAcik(vm, 'stModalKart'); await bekle(300);
+    const ekM = await vm.evaluate(() => [...document.querySelectorAll('#stModalKart [name="ambalaj_tip_id"], #stModalKart [name="birim_dara_kg"], #stModalKart [name="hks_urun_ara"]')]
+      .map(e => ({ n: e.name, fs: parseFloat(getComputedStyle(e).fontSize), h: Math.round(e.getBoundingClientRect().height), g: e.getClientRects().length > 0 })));
+    ok('[390] ürün kartı: HKS alanı görünür (font ≥ 16px, yükseklik ≥ 44px); v614: ambalaj/dara GİZLİ', ekM.length === 3 && ekM.filter(x => x.n === 'hks_urun_ara').every(x => x.g && x.fs >= 16 && x.h >= 44) && ekM.filter(x => x.n !== 'hks_urun_ara').every(x => !x.g), JSON.stringify(ekM));
+    await vm.selectOption('#stModalKart [name="tip"]', 'malzeme'); await bekle(100);   // kaydedilmez; yalnız görünüm denetimi
+    const ekM2 = await vm.evaluate(() => [...document.querySelectorAll('#stModalKart [name="ambalaj_tip_id"], #stModalKart [name="birim_dara_kg"]')]
+      .map(e => ({ n: e.name, fs: parseFloat(getComputedStyle(e).fontSize), h: Math.round(e.getBoundingClientRect().height), g: e.getClientRects().length > 0 })));
+    ok('[390] tip Malzeme → ambalaj/dara alanları görünür, font ≥ 16px, yükseklik ≥ 44px', ekM2.length === 2 && ekM2.every(x => x.g && x.fs >= 16 && x.h >= 44), JSON.stringify(ekM2));
+    ok('[390] modal taşmıyor (yatay)', (await tasma(vm)) <= 0);
+    await shot(vm, 'v611_modal_mobil');
+    await vm.context().close();
+
+    // fail-soft: v611 ÖNCESİ şema (ek kolon yok) — alanlar gizli, yöneticiye kurulum notu, kayıt çalışır
+    const S10 = await ortam('eski'); sunucular.push(S10);
+    const ve = await sayfa(browser, S10, { width: 1366, height: 800 });
+    await git(ve, 'stok_kartlari.php?id=1'); await detayBekle(ve, 1);
+    ok('[eski şema] Stok Kartları açılır; hızlı rengi/ek bilgi YOK; yöneticiye migrate.php#stok-ek notu', !(await ve.$('.st-satir--hizli')) && !(await ve.$('.st-satir-ek')) && await goster(ve, '.st-ek-kurulum a[href="migrate.php#stok-ek"]'));
+    await ve.click('#stDetay [data-st-modal="kart"][data-duzenle="1"]'); await modalAcik(ve, 'stModalKart');
+    ok('[eski şema] modalda Ambalaj · HKS bölümü YOK (yalnız kurulum notu)', !(await ve.$('#stModalKart [data-st-ek]')) && await goster(ve, '#stModalKart .st-ek-kurulum'));
+    await ve.fill('#stModalKart [name="ad"]', 'Domates (Eski Şema)');
+    let n10 = ve.srv.sayi(/^POST \/stok_kaydet/);
+    await ve.click('#stModalKart button[type="submit"]');
+    await yenilenmeBekle(ve, n10);
+    const D10 = S10.say();
+    ok('[eski şema] kart kaydı ÇALIŞIR (ek alan yazılmaz; md_id kolonu yerinde)', D10.kartlar['1'].ad === 'DOMATES (ESKİ ŞEMA)' && D10.kartlar['1'].md_id_var === true && D10.kartlar['1'].hizli === undefined, JSON.stringify(D10.kartlar['1']));
+    await git(ve, 'stok_tanimlari.php');
+    ok('[eski şema] Tanımlar: 3 sekme (Ambalaj Tipleri yok) + kurulum notu', (await gorunurSay(ve, '.st-tanim-nav-oge')) === 3 && await goster(ve, '.st-ek-kurulum'));
+    await ve.context().close();
+
+    // depo kuralı: yeni depo sistemi geçişi KAPALI → fiş formu uyarı + Kaydet kapalı; mevcut fişler görüntülenir
+    const S11 = await ortam('gecissiz'); sunucular.push(S11);
+    const vg = await sayfa(browser, S11, { width: 1366, height: 800 });
+    await git(vg, 'stok_giris_fisleri.php?yeni=1');
+    ok('[geçiş kapalı] giriş formu: "Önce Depo Tanımları\'nda yeni depo sistemine geçişi tamamlayın." uyarısı, Kaydet kapalı, depo listesi boş', /Önce Depo Tanımları'nda yeni depo sistemine geçişi tamamlayın\./.test(await metin(vg, '[data-depo-gecis]') || '')
+      && await vg.$eval('#stFisForm [data-kaydet]', e => e.disabled) && (await vg.$eval('#stFisForm [name="depo"]', e => [...e.options].map(o => o.value).join('|'))) === '');
+    await git(vg, 'transfer_fisleri.php?yeni=1');
+    ok('[geçiş kapalı] transfer formu: hedef depo listesinde depo yok, uyarı görünür', await goster(vg, '[data-depo-gecis]') && (await vg.$eval('#stFisForm [name="hedef_depo"]', e => e.options.length)) === 1);
+    const gf = S11.say().fisler.find(f => f.tur === 'transfer');
+    await git(vg, 'transfer_fisleri.php?id=' + gf.id);
+    ok('[geçiş kapalı] mevcut fiş detayı yine görüntülenir', /TRF-/.test(await metin(vg, '#stDetay .st-unvan') || ''));
+    await vg.context().close();
 
     ok('köprü: PHP alt süreç hatası yok', !sunucular.some(x => x.istekler.some(i => i.hata)), JSON.stringify(sunucular.flatMap(x => x.istekler.filter(i => i.hata)).slice(0, 3)));
     ok('tarayıcı: JS hatası / 5xx yok', hatalar.length === 0, hatalar.slice(0, 5).join(' | '));

@@ -26,8 +26,9 @@ require_once __DIR__ . '/siparis_invoice.php';   // yeniden kullanım: hks_kv ok
 
 const FRGI_AYAR_KV = 'frugro_invoice_ayar';
 const FRGI_GIRDI_KV_ON = 'frugro_invoice_';
-const FRGI_MENSE_NOTU = 'Unless specified otherwise, these goods are of Türkiye preferential origin';
-const FRGI_ALICI_ADRES = 'Tingdene House, 21-24 Bradfield Rd, NN8 4HB - Wellingborough, Northamptonshire / ENGLAND';
+const FRGI_CARI_BAG_KV = 'frugro_cari_eslesme';
+const FRGI_MENSE_NOTU = 'UNLESS SPECIFIED OTHERWISE, THESE GOODS ARE OF TÜRKİYE PREFERENTIAL ORIGIN';
+const FRGI_ALICI_ADRES = 'TINGDENE HOUSE, 21-24 BRADFIELD RD, NN8 4HB - WELLINGBOROUGH, NORTHAMPTONSHIRE / ENGLAND';
 const FRGI_INCOTERMLER = ['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP', 'DAT'];
 const FRGI_YER_TUTUCU = '______';
 
@@ -134,6 +135,59 @@ function frgi_ayar_kaydet(PDO $pdo, array $girdi, int $uid): array
     $r = ['ok' => !$hatalar, 'degisen' => $degisen, 'hatalar' => $hatalar];
     if ($hatalar) $r['hata'] = implode(' ', array_values($hatalar));
     return $r;
+}
+
+// ── CARİ KARTI EŞLEŞTİRME (hks_kv) ──────────────────────────────────────
+
+/** Frugro cari eşleştirmesi (hks_kv frugro_cari_eslesme): bağlı cari_id ya da 0. Fail-soft. */
+function frgi_cari_bag_oku(PDO $pdo): int
+{
+    $j = siparis_inv_kv_oku($pdo, FRGI_CARI_BAG_KV);
+    if (!is_array($j)) return 0;
+    $id = (int)($j['cari_id'] ?? 0);
+    return $id > 0 ? $id : 0;
+}
+
+/**
+ * Frugro cari kartı eşleştirmesini kaydeder (0 = eşleştirmeyi kaldırır). Audit yalnız cari_id yazar.
+ * @return array{ok:bool,hata?:string,cari_id?:int}
+ */
+function frgi_cari_bag_kaydet(PDO $pdo, int $cariId, int $uid): array
+{
+    if (!siparis_evrak_mail_kv_hazir($pdo)) {
+        return ['ok' => false, 'hata' => 'Ayar tablosu (hks_kv) yok; cari eşleştirmesi kaydedilemedi.'];
+    }
+    if ($cariId < 0) {
+        return ['ok' => false, 'hata' => 'Geçersiz cari kart seçimi.'];
+    }
+    if ($cariId === 0) {
+        if (!siparis_inv_kv_yaz($pdo, FRGI_CARI_BAG_KV, ['cari_id' => 0])) {
+            return ['ok' => false, 'hata' => 'Cari eşleştirmesi kaydedilemedi (hks_kv tablosu yazılamadı).'];
+        }
+        if (function_exists('audit_log_event')) {
+            audit_log_event('frugro_cari_eslestir', 'frugro_siparis', null, null, ['cari_id' => 0], $uid);
+        }
+        return ['ok' => true, 'cari_id' => 0];
+    }
+    if (!siparis_cari_tablo_hazir($pdo)) {
+        return ['ok' => false, 'hata' => 'Cari İşlemler tablosu (cari_kartlar) kurulu değil.'];
+    }
+    $st = $pdo->prepare('SELECT id, kod, unvan, aktif FROM cari_kartlar WHERE id = ?');
+    $st->execute([$cariId]);
+    $kart = $st->fetch(PDO::FETCH_ASSOC);
+    if ($kart === false) {
+        return ['ok' => false, 'hata' => 'Seçilen cari kart bulunamadı.'];
+    }
+    if ((int)$kart['aktif'] !== 1) {
+        return ['ok' => false, 'hata' => 'Pasif cari kart eşleştirilemez; aktif bir cari kart seçin.'];
+    }
+    if (!siparis_inv_kv_yaz($pdo, FRGI_CARI_BAG_KV, ['cari_id' => $cariId])) {
+        return ['ok' => false, 'hata' => 'Cari eşleştirmesi kaydedilemedi (hks_kv tablosu yazılamadı).'];
+    }
+    if (function_exists('audit_log_event')) {
+        audit_log_event('frugro_cari_eslestir', 'frugro_siparis', null, null, ['cari_id' => $cariId], $uid);
+    }
+    return ['ok' => true, 'cari_id' => $cariId];
 }
 
 /** Fatura formunun KALICI taslağı (ham girilen değerler; doğrulanmamış) — hatalı gönderimde/yenilemede hiçbir alan kaybolmaz. */

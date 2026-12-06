@@ -171,7 +171,7 @@ echo "\n=== 4. ÇAVUŞ GÜNCELLEME + AKTİF/PASİF ===\n";
 $upd = pdks_gunluk_cavus_guncelle($c1id, ['code' => 'C001', 'name' => 'Ayşe Çavuş (güncel)', 'phone' => '', 'is_active' => 1], 1, db());
 ok('güncelleme başarılı', $upd['ok'] === true);
 $st = db()->prepare("SELECT name FROM foremen WHERE id = ?"); $st->execute([$c1id]);
-ok('isim güncellendi', $st->fetchColumn() === 'Ayşe Çavuş (güncel)');
+ok('isim güncellendi', $st->fetchColumn() === 'AYŞE ÇAVUŞ (GÜNCEL)');
 
 $deact = pdks_gunluk_cavus_aktiflik($c1id, false, 1, db());
 ok('pasifleştirme başarılı', $deact['ok'] === true);

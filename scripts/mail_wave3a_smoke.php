@@ -119,7 +119,8 @@ ok('üst menü (tablet) Mail bağlantısında rozet', preg_match('#mail\.php"[^>
 $bn = parca($h, '<nav class="bottomnav"', '</nav>');
 ok('alt çubuk Mail karosunda rozet + bağlantı aria-label "Mail Merkezi, 3 okunmamış"',
    preg_match('#<a href="[^"]*mail\.php" class="bn-item[^"]*"[^>]*data-nav="mail"[^>]*aria-label="Mail Merkezi, 3 okunmamış"[^>]*>.*?<span class="nav-rozet" aria-hidden="true">3</span></span>#s', $bn) === 1, $bn);
-ok('rozet yalnız Mail karosunda (başka karoda yok)', substr_count($bn, 'nav-rozet') === 1 || substr_count($bn, 'class="nav-rozet') === 1, (string)substr_count($bn, 'nav-rozet'));
+// v575: "Diğer" düğmesi artık her rolde çizilir (herkese açık Şifre Değiştirme) → gizli `nav-rozet-more` sayacı da var; ASIL kural: görünür rozet YALNIZ Mail karosunda.
+ok('rozet yalnız Mail karosunda (başka karoda yok)', substr_count($bn, 'class="nav-rozet"') === 1, (string)substr_count($bn, 'class="nav-rozet"'));
 ok('alt çubuk işaretlemesi: rozet ni-wrap İÇİNDE (app.js yeni işaretleme üretmez)', preg_match('#<span class="ni-wrap"><img[^>]*><span class="nav-rozet"#', $bn) === 1);
 
 $h0 = sayfa_ciz('/index.php', ['dashboard.read', 'records.read']);
@@ -272,7 +273,8 @@ ok('mail.php: düğme kapısı uçla AYNI koşul (can_beyan create + source.writ
 ok('config/mail_beyan.php: tüm kullanıcı metni için DB yazımı yok (INSERT/UPDATE/DELETE)', !preg_match('/\b(INSERT|UPDATE|DELETE)\b/', (string)file_get_contents($ROOT . '/config/mail_beyan.php')));
 
 $ix = (string)file_get_contents($ROOT . '/index.php');
-ok('index.php Mail kartı: "24 saattir cevapsız N mail" — ACL kapsamlı sayaçtan, yalnız > 0 iken', str_contains($ix, 'mail_cevapsiz_eski_sayisi((int)$auth_user[\'id\'], 24)') && str_contains($ix, '24 saattir cevapsız <?= (int)$mail_cevapsiz24 ?> mail') && str_contains($ix, 'if ($mail_cevapsiz24 > 0)'));
-ok('index.php rozet sayısı kenar çubuğuyla aynı kaynaktan (nav_mail_okunmamis)', str_contains($ix, '$mail_okunmamis = nav_mail_okunmamis();'));
+$hlp = (string)file_get_contents($ROOT . '/config/helpers.php');
+ok('v580: index.php ana sayfa kartlarında rozet/alt metin ve kullanılmayan mail sorgusu yok', !str_contains($ix, 'home-card-badge') && !str_contains($ix, 'home-card-sub') && !str_contains($ix, 'mail_cevapsiz_eski_sayisi'));
+ok('sidebar mail rozeti hâlâ nav_mail_okunmamis() kaynağını kullanır', str_contains($hlp, 'nav_mail_okunmamis()'));
 
 mail_test_bitir();

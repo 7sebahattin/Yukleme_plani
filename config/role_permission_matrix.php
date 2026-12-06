@@ -31,7 +31,7 @@ function role_permission_matrix(): array {
     foreach (role_pdks_pages() as $key=>$policy) {
         if ($key === 'hub') continue;
         $actions=[];
-        foreach ($policy['actions'] as $action) $actions[$action]=$a('attendance.'.$key.'.'.$action);
+        foreach ($policy['actions'] as $action) $actions[$action]=$a('attendance.'.$key.'.'.$action, (string)($policy['action_labels'][$action] ?? ''));
         $pdks[]=$row('attendance_'.$key,$policy['label'],$policy['route'],$actions,[],$policy['note'] ?? '');
     }
     $pdks[]=$row('attendance_fis','Fiş Excel Yükleme','gunluk_fis_yukle.php',[],[],'Yalnız sistem yöneticisi.',true);
@@ -54,22 +54,30 @@ function role_permission_matrix(): array {
             $row('reports','Raporlar','reports.php',['read'=>$a('reports.read'),'export'=>$a('reports.export','Dışa aktar')],$reports),
             $row('quick_cost','Hızlı Maliyet','hizli_maliyet.php',['read'=>$a('hizli_maliyet.read'),'create'=>$a('hizli_maliyet.write','Kaydet / kopyala'),'delete'=>$a('hizli_maliyet.delete')],[],'Eski Maliyet izinleri bunu açmaz. Kayıt tablosunun kurulumu yalnız sistem yöneticisine açıktır.'),
             $row('stok','Malzeme Stok','malzeme_stok.php',['read'=>$a('stok.read'),'create'=>$a('stok.create')],[],'Hareket düzenleme, silme ve taşıma yalnız sistem yöneticisine açıktır.'),
+            // v612: Hızlı Kart Ekle — operasyon ekranlarındaki ⚡ Hızlı ekle ile cari + stok kartı açar. Varsayılan KAPALI (seed/türetme YOK; legacy_actions'a girmez).
+            $row('hizli_kart','Hızlı Kart Ekle','cari_kartlari.php',['create'=>$a('hizli_kart.create','Hızlı Kart Ekle')],[],'Operasyon ekranlarından eksik bilgili cari/stok kartı açar; kart listede ayrı renkte görünür. Varsayılan kapalı; Cari ve Stok modül izinlerinden bağımsızdır.'),
             $row('hesap','Hesap','hesap.php',$crud('hesap')+['approve'=>$a('hesap.approve','Onayla'),'pay'=>$a('hesap.pay','Ödendi işaretle'),'admin'=>$a('hesap.admin','Tüm personelin hesaplarını yönet')],[],'Normal erişim yalnız kendi kayıtlarıdır. Tüm personel için hesap yönetimi gerekir.'),
             $row('uretim','Günlük Üretim','gunluk_uretim.php',['read'=>$a('uretim.read'),'create'=>$a('uretim.write','Veri gir (Excel / toplu / elle)'),'delete'=>$a('uretim.delete')],[],'İşlenen mal ve işçi başı verim raporu. Sayfaya Personel Takibi sayfasından ulaşılır; Personel Takibi için de Gör izni verin. Yönetici her zaman erişir.'),
             $row('attendance','Personel Takibi','personel_takip.php',['read'=>$a('attendance.hub.read')],$pdks,'Gör, genel ekranı açar. Alt sayfa izinleri ayrı seçilir; alt sayfayı gören genel ekrana da ulaşabilir.'),
         ],
         'Yönetim'=>[
-            $row('defs','Tanımlar','definitions.php',['read'=>$a('defs.read'),'create'=>$a('defs.create'),'edit'=>$a('defs.edit'),'delete'=>$a('defs.admin')],[],'Silme ve gelişmiş yönetim aynı mevcut izin paketidir.'),
+            // v574: 'Tanımlar' satırı kalktı (definitions.php = 410); defs.* yetkileri ölü, menü açmaz.
             $row('users','Kullanıcılar','users.php',['read'=>$a('users.admin','Kullanıcı ve rol yönetimi')],[],'Yönetim işlemleri mevcut tek güvenlik paketiyle verilir.'),
             $row('roles','Roller','roles.php',['admin'=>$a('users.admin','Kullanıcı ve rol yönetimi')]),
             $row('audit','İşlem Geçmişi','audit.php',[],[],'Yalnız sistem yöneticisi.',true),
             $row('backup','Veritabanı Yedekleri','admin_db_backups.php',[],[],'Yalnız sistem yöneticisi.',true),
+            // v566/v574: Depo Tanımları (yalnız yönetici; Roller'den verilemez). Şube Tanımları kalktı (410).
+            $row('depo_tanimlari','Depo Tanımları','depo_tanimlari.php',[],[],'Yalnız sistem yöneticisi.',true),
+            // v609: WhatsApp Senkron gizlendi; yalnız WHATSAPP_SENKRON_AKTIF === true iken Roller'de görünür.
+            ...(defined('WHATSAPP_SENKRON_AKTIF') && WHATSAPP_SENKRON_AKTIF ? [
+                $row('whatsapp_yonetim','WhatsApp Senkron','whatsapp_yonetim.php',[],[],'Yalnız sistem yöneticisi.',true),
+            ] : []),
         ],
         'Raporlar altındaki diğer sayfalar'=>[
             $row('maliyet','Detaylı Maliyet','maliyet.php',$crud('maliyet')+['unlock'=>$a('maliyet.unlock','Kilit aç'),'admin'=>$a('maliyet.admin','Alan ve şablon yönetimi')]),
         ],
     ];
-    // v550 — muhasebe menüsü (admin_konsolu HARİÇ): artık Roller'den verilebilir, VARSAYILAN KAPALI (tohum/türetme yok).
+    // v550 — muhasebe menüsü (yönetici sayfaları HARİÇ): artık Roller'den verilebilir, VARSAYILAN KAPALI (tohum/türetme yok).
     // Her modül = grup satırı (çalışan modüllerde Ekle/Düzenle/Sil) + sayfa başına Gör alt satırı.
     $muhasebeSatirlari = [];
     $muhNot = 'Varsayılan kapalı; yalnız seçilen rollere açılır. Yönetici her zaman erişir.';
@@ -78,9 +86,15 @@ function role_permission_matrix(): array {
         $children = [];
         foreach ($g['sayfalar'] as $slug => $title) {
             $acts = ['read' => $a("muhasebe.$slug.read")];
-            if ($slug === 'palet_fisleri') $acts += ['create' => $a('muhasebe.palet_fisleri.create'), 'edit' => $a('muhasebe.palet_fisleri.edit'), 'delete' => $a('muhasebe.palet_fisleri.delete')];
+            if (isset(muhasebe_sayfa_islemli()[$slug])) foreach (muhasebe_sayfa_islem_eylemleri($slug) as $__e) $acts[$__e] = $a("muhasebe.$slug.$__e");   // v626: sayfaya özel işlem listesi
             $route = $slug . '.php';
-            $children[] = $row($slug, $title, $route, $acts, [], $slug === 'palet_fisleri' ? 'Ekle = yeni ve çoğaltılan fiş; Düzenle = düzeltme; Sil = fiş silme. Kilitli kayıt için ayrıca “Kilit aç” gerekir.' : '');
+            $not = match ($slug) {
+                'palet_fisleri' => 'Ekle = yeni ve çoğaltılan fiş; Düzenle = düzeltme; Sil = fiş silme. Kilitli kayıt için ayrıca “Kilit aç” gerekir.',
+                'ihracat_tanimlari' => 'Ekle = yeni tanım; Düzenle = ad/sıra düzeltme ve aktif/pasif; Sil = tanım silme. Varsayılan kapalı (yalnız yönetici).',
+                'cari_logo_aktarim' => 'Ekle = Logo dosyası yükleme ve cari kartlara aktarma (aktarma için ayrıca Cari İşlemler Ekle gerekir). Varsayılan kapalı (yalnız yönetici).',
+                default => '',
+            };
+            $children[] = $row($slug, $title, $route, $acts, [], $not);
         }
         $groupActs = $islemli ? ['create' => $a("muhasebe.$key.create"), 'edit' => $a("muhasebe.$key.edit"), 'delete' => $a("muhasebe.$key.delete")] : [];
         $label = $key === 'raporlar_grup' ? $g['etiket'] . ' (menü)' : $g['etiket'];
@@ -89,12 +103,6 @@ function role_permission_matrix(): array {
             $muhNot . ($islemli ? ' Ekle / Düzenle / Sil için gruptaki en az bir sayfada Gör izni de gerekir.' : ''));
     }
     if ($muhasebeSatirlari) $groups['Muhasebe ve operasyon menüsü'] = $muhasebeSatirlari;
-    // admin_konsolu kapsam DIŞI: Roller'de yetkisiz, yalnız yönetici satırları olarak kalır.
-    if (function_exists('nav_muhasebe_gruplari') && isset(nav_muhasebe_gruplari()['admin_konsolu'])) {
-        $ak = [];
-        foreach (nav_muhasebe_gruplari()['admin_konsolu'][2] as $route => [$title]) $ak[] = $row(pathinfo((string)$route, PATHINFO_FILENAME), (string)$title, (string)$route, [], [], 'Yalnız sistem yöneticisi.', true);
-        $groups['Admin Konsolu · Menü'] = $ak;
-    }
     return $groups;
 }
 
@@ -181,7 +189,8 @@ function role_sections_fanout(array $p): array {
 }
 
 function role_matrix_catalog_additions(): array {
-    $out=['role.permissions.detailed'=>'Sayfa ve işlem matrisi ile ayrıntılı yetkilendirme','hks.access'=>'Hal Bildirimi erişimi (Gör izninden türetilir)','records.templates'=>'Malzeme şablonlarını yönet','role.sections.detailed'=>'Kart / bölüm bazlı yetkilendirme (OGL, Beyan, Hal Bildirimi)',
+    $out=['role.permissions.detailed'=>'Sayfa ve işlem matrisi ile ayrıntılı yetkilendirme',
+        'hizli_kart.create'=>'Hızlı Kart Ekle: operasyon ekranlarından eksik bilgili cari ve stok kartı aç (varsayılan kapalı)','hks.access'=>'Hal Bildirimi erişimi (Gör izninden türetilir)','records.templates'=>'Malzeme şablonlarını yönet','role.sections.detailed'=>'Kart / bölüm bazlı yetkilendirme (OGL, Beyan, Hal Bildirimi)',
         'hks.read'=>'Hal Bildirimi görüntüle','hks.create'=>'Hal Bildirimi taslak oluştur ve bildirim gönder','hks.edit'=>'Hal Bildirimi taslak / kişi düzenle','hks.delete'=>'Hal Bildirimi taslak / kişi sil',
         'beyan.bek.read'=>'İşlem Bekleyen Beyanlar görüntüle','beyan.bek.edit'=>'İşlem Bekleyen Beyanlar düzenle','beyan.bek.delete'=>'İşlem Bekleyen Beyanlar sil',
         'beyan.kap.read'=>'Kapanan Beyanlar görüntüle','beyan.kap.edit'=>'Kapanan Beyanlar düzenle','beyan.kap.delete'=>'Kapanan Beyanlar sil',

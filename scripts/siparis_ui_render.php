@@ -188,7 +188,17 @@ if ($mailSenaryo) {
     if (in_array('ayarsiz', $mailSenaryo, true)) $mYaz('mail_ayarsiz', 'siparisler.php');
     if (in_array('ayarsiz', $mailSenaryo, true)) $mYaz('mail_ayarsiz_operator', 'siparisler.php', [], ['siparis.read', 'siparis.write', 'mail.read'], false);
     smt_ayar([$mA], $tumAyar);
-    if (in_array('ayarli', $mailSenaryo, true)) { $mYaz('mail_ayarli', 'siparisler.php'); $mYaz('mail_ayar_sayfa', 'siparis_ayarlar.php'); }
+    if (in_array('ayarli', $mailSenaryo, true)) {
+        // v634: arka plan taraması durum satırı + Ayarlar › Keşfedilen adresler (listede olmayan göndericiden alınmış LL + onay bekleyen ödeme)
+        siparis_mail_kv_yaz($db, 'siparis_mail_oto_durum', ['zaman' => time() - 420, 'durum' => 'bitti', 'sayac' => ['alindi' => 2], 'kalan' => 0]);
+        $kZ = date('Y-m-d H:i:s', time() - 2 * 86400);
+        $kM1 = smt_mail($mA, 'export@ornek.test', 'yeni-lojistik@ornek.test', [], $kZ, ['subject' => 'Loading List']);
+        $kM2 = smt_mail($mA, 'export@ornek.test', 'cok-uzun-bir-muhasebe-adresi.odeme-birimi.avrupa-sube@ornek.test', [], $kZ, ['subject' => 'Payment advice']);
+        siparis_mail_defter_yaz($kM1, '2', 'alindi', $mA, 0, ['tur' => 'll', 'belge_id' => null]);
+        siparis_mail_defter_yaz($kM2, '2', 'adres_onay', $mA, 0, ['tur' => 'odeme']);
+        $mYaz('mail_ayarli', 'siparisler.php'); $mYaz('mail_ayar_sayfa', 'siparis_ayarlar.php');
+        $db->exec("DELETE FROM hks_kv WHERE anahtar = 'siparis_mail_oto_durum'");
+    }
     if (in_array('yetkisiz', $mailSenaryo, true)) { $mYaz('mail_yetkisiz', 'siparisler.php', [], ['siparis.read', 'siparis.write'], false); $mYaz('mail_ayar_yetkisiz', 'siparis_ayarlar.php', [], ['siparis.read', 'siparis.write', 'mail.read'], false); }
     if (in_array('son', $mailSenaryo, true) || in_array('yarim', $mailSenaryo, true)) {
         smt_parse_kancasi_kur();

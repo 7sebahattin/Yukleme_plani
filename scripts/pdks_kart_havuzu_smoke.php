@@ -154,7 +154,7 @@ ok('tanimli=8, tanimsiz=9, toplam = tanimli + tanimsiz', $oz['tanimli'] === 8 &&
 ok('arsiv=2 (kartsız sanal kart disabled olsa da sayılmaz)', $oz['arsiv'] === 2, j($oz));
 ok('kayip=2 (K007 tanımlı + K010 tanımsız)', $oz['kayip'] === 2, j($oz));
 $adlar = array_column($oz['cavuslar'], 'foreman_name');
-ok('çavuşlar TR ad sırasıyla: Ali, Çetin, Pasif, Zeki (disabled tanımı olan Çetin yalnız K007 ile)', $adlar === ['Ali', 'Çetin', 'Pasif', 'Zeki'], j($adlar));
+ok('çavuşlar TR ad sırasıyla: Ali, Çetin, Pasif, Zeki (disabled tanımı olan Çetin yalnız K007 ile)', $adlar === ['ALİ', 'ÇETİN', 'PASİF', 'ZEKİ'], j($adlar));
 $ali = $oz['cavuslar'][0];
 ok('Ali: toplam 4, tipler Kadın 2 · Erkek 1 · Rampacı 1 (görüntü sırası)', $ali['toplam'] === 4 && array_map(fn($x) => [$x['tip_kodu'], $x['adet']], $ali['tipler']) === [['KADIN', 2], ['ERKEK', 1], ['RAMPACI', 1]], j($ali));
 ok('Ali: depolar [Depo A, Depo B], foreman_aktif true, kod/ad/id alanları', $ali['depolar'] === ['Depo A', 'Depo B'] && $ali['foreman_aktif'] === true && $ali['foreman_code'] === 'CA' && $ali['foreman_id'] === $cav['A'], j($ali));
@@ -173,7 +173,7 @@ ok('Ali / Depo A: Ali\'nin Depo B tanımı (K004), Zeki/Çetin/Pasif kartları Y
 ok('disabled kart yok, kartsız sanal kart yok', !in_array('K011', $no($bA), true) && !array_filter($no($bA), fn($n) => str_starts_with($n, 'KARTSIZ')));
 $r1 = array_values(array_filter($bA, fn($k) => $k['card_no'] === 'K001'))[0];
 $r12 = array_values(array_filter($bA, fn($k) => $k['card_no'] === 'K012'))[0];
-ok('satır alanları: tanim_foreman_id / tanim_depo / tanim_worker_type_id / tanim_tip_adi', $r1['tanim_foreman_id'] === $cav['A'] && $r1['tanim_depo'] === 'Depo A' && $r1['tanim_worker_type_id'] === $kadin && $r1['tanim_tip_adi'] === 'Kadın' && $r12['tanim_foreman_id'] === null && $r12['tanim_depo'] === null, j([$r1, $r12]));
+ok('satır alanları: tanim_foreman_id / tanim_depo / tanim_worker_type_id / tanim_tip_adi', $r1['tanim_foreman_id'] === $cav['A'] && $r1['tanim_depo'] === 'Depo A' && $r1['tanim_worker_type_id'] === $kadin && $r1['tanim_tip_adi'] === 'KADIN' && $r12['tanim_foreman_id'] === null && $r12['tanim_depo'] === null, j([$r1, $r12]));
 $bL = pdks_faz8j_bos_kartlar($dun2, db(), null, 'Depo A');
 ok('liste sayfası (çavuş null, Depo A): tüm çavuşların Depo A tanımlıları var (JS süzer), başka depo yok', in_array('K001', $no($bL), true) && in_array('K008', $no($bL), true) && !in_array('K004', $no($bL), true) && !in_array('K005', $no($bL), true), j($no($bL)));
 $bH = pdks_faz8j_bos_kartlar($dun2, db());
@@ -183,10 +183,10 @@ ok('Zeki / "finike": FİNİKE+Finike tanımlıları var (TR-duyarsız depo)', in
 
 echo "\n=== 3. Faz 8J elle ekleme reddi (satir_kontrol) ===\n";
 $r = ekle(['foreman_id' => $cav['C'], 'worker_card_id' => kid('K001')]);
-ok('Çetin mesaisine Ali\'ye tanımlı K001 → RED (tanımlı — yalnız o çavuşun mesaisine)', empty($r['ok']) && str_contains((string)$r['hata'], "Ali / Kadın'a tanımlı — yalnız o çavuşun mesaisine eklenebilir."), j($r));
+ok('Çetin mesaisine Ali\'ye tanımlı K001 → RED (tanımlı — yalnız o çavuşun mesaisine)', empty($r['ok']) && str_contains((string)$r['hata'], "ALİ / KADIN'a tanımlı — yalnız o çavuşun mesaisine eklenebilir."), j($r));
 ok('red sonrası mesai/dönem yazılmadı', say('SELECT COUNT(*) FROM daily_worker_work_periods') === 0 && say('SELECT COUNT(*) FROM daily_work_sessions') === 0);
 $r = ekle(['foreman_id' => $cav['A'], 'worker_card_id' => kid('K004')]);
-ok('Ali / Depo A mesaisine Ali\'nin Depo B tanımlı K004 → RED (depo adı mesajda)', empty($r['ok']) && str_contains((string)$r['hata'], 'Depo B deposunda Ali / Rampacı'), j($r));
+ok('Ali / Depo A mesaisine Ali\'nin Depo B tanımlı K004 → RED (depo adı mesajda)', empty($r['ok']) && str_contains((string)$r['hata'], 'Depo B deposunda ALİ / RAMPACI'), j($r));
 $r = ekle(['foreman_id' => $cav['A'], 'worker_card_id' => kid('K001')]);
 ok('Ali mesaisine kendi K001 (Kadın) → eklenir, uyarı yok', !empty($r['ok']) && ($r['uyarilar'] ?? []) === [], j($r));
 $sidA = (int)($r['session_id'] ?? 0);
@@ -263,7 +263,7 @@ $ri = ekle(['foreman_id' => $cav['C'], 'work_date' => $bugun, 'worker_card_id' =
 ok('hazırlık: K016 bugün içeride (açık dönem)', !empty($ri['ok']) && !empty($ri['acik']), j($ri));
 $r = sil(['K016', 'K017']);
 $h = array_column($r['hatalar'] ?? [], null, 'card_no');
-ok('içerideki K016 → RED (mesaisinde içeride), K017 de silinmedi', empty($r['ok']) && str_contains($h['K016']['hata'] ?? '', 'Çetin mesaisinde içeride') && kid('K017') > 0, j($r));
+ok('içerideki K016 → RED (mesaisinde içeride), K017 de silinmedi', empty($r['ok']) && str_contains($h['K016']['hata'] ?? '', 'ÇETİN mesaisinde içeride') && kid('K017') > 0, j($r));
 ok('reddedilen istekler audit\'e HİÇBİR ŞEY yazmadı', $kartAudit() === $a0, (string)$kartAudit());
 
 echo "\n=== 7. Silme — DELETE / ARŞİV ===\n";

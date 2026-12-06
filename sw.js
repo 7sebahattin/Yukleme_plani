@@ -1,9 +1,9 @@
 // sw.js — Yükleme Planı PWA Service Worker
-const CACHE_NAME = 'yukleme-plani-v565';
+const CACHE_NAME = 'yukleme-plani-v634';
+const PUSH_META = 'asya-push-meta';   // v634: son gösterilen bildirim id'si (sürüm değişiminde SİLİNMEZ; veri yok, yalnız sayı)
 
-// Uygulama kabuğunu önbellekle
+// Uygulama kabuğunu önbellekle (B-30: yalnız kimliksiz statik varlıklar; .php HTML asla önbelleğe alınmaz)
 const SHELL = [
-  './index.php',
   './assets/style.css',
   './assets/app.js',
   './assets/maliyet.css',
@@ -53,7 +53,7 @@ self.addEventListener('activate', function(e) {
   e.waitUntil(
     caches.keys().then(function(keys) {
       return Promise.all(
-        keys.filter(function(k) { return k !== CACHE_NAME; })
+        keys.filter(function(k) { return k !== CACHE_NAME && k !== PUSH_META; })
             .map(function(k) { return caches.delete(k); })
       );
     })
@@ -62,9 +62,13 @@ self.addEventListener('activate', function(e) {
 });
 
 // Muhasebe sayfa adları (stok.php, kantar.php, malzeme_stok*.php, records.php vb. KAPSANMAZ: ön ek + '_' ya da tam ad)
-var SW_MUHASEBE_RE = /\/(cari|kasa|cek|senet|fatura|alis_fat|satis_fat|sevk_irs|dovizli|transfer_fis|ihracat_|stok_|kantar_fisleri|palet_fisleri|mal_kabul_fisleri|arac_yukleme|alinan_siparis|beyanname_siparis|rapor_tanimlari|raporlar_listeler|sifre_deg|sube_|sirket_deg|kullanici_(tanimlari|tercihleri)|depo_tanimlari|veritabani_islemleri|ajanda|mesajlar|gunluk_kurlar|doviz_tanimlari|kayit_bilgisi|waap_|genel_duyurular|guncelleme|program_|diger_uygulama|lisans_)[a-z_]*\.php(\/|$)/;
+var SW_MUHASEBE_RE = /\/(cari|kasa|cek|senet|fatura|alis_fat|satis_fat|sevk_irs|dovizli|doviz_kaydet|api_doviz_kur|transfer_fis|ihracat_|stok_|muh_|edonusum_|rapor_merkezi|bi_rapor_|kantar_fisleri|palet_fisleri|mal_kabul_fisleri|arac_yukleme|alinan_siparis|beyanname_siparis|rapor_tanimlari|raporlar_listeler|sifre_deg|sube_|sirket_deg|kullanici_(tanimlari|tercihleri)|depo_tanimlari|veritabani_islemleri|ajanda|mesajlar|gunluk_kurlar|doviz_tanimlari|kayit_bilgisi|waap_|genel_duyurular|guncelleme|program_|diger_uygulama|lisans_)[a-z0-9_]*\.php(\/|$)/;
 
-// Network-first: önce ağ dene, başarısız olursa önbellekten sun
+// B-30 Beyaz Liste (Allowlist): Yalnız aynı-köken /assets/* ve /manifest.json önbelleklenebilir.
+// Hiçbir kimlikli .php sayfası, API yanıtı veya indirme CacheStorage'a yazılmaz.
+var SW_STATIK_IZIN_RE = /\/(assets\/.+\.(?:css|js|svg|png|jpe?g|webp|ico|woff2?|ttf)|manifest\.json)$/i;
+
+// Network-first (yalnız statik allowlist varlıkları için): önce ağ dene, başarısız olursa önbellekten sun
 self.addEventListener('fetch', function(e) {
   if (e.request.method !== 'GET') return;
   // Veritabanı yedeği ve her türlü indirme SW'ye HİÇ uğramaz (respondWith yok):
@@ -76,6 +80,7 @@ self.addEventListener('fetch', function(e) {
   if (/\/hizli_hesapla\.php(\/|$)/.test(u.pathname)) return;
   // Hal Kayıt Gönderim Raporu (v494): ticari gönderim verisi — HİÇ önbelleğe alınmaz
   if (/\/halkayit\/gonderim_rapor\.php(\/|$)/.test(u.pathname)) return;
+  if (/\/halkayit\/rusum_borc\.php(\/|$)/.test(u.pathname)) return;
   if (u.pathname.indexOf('admin_db_backup') !== -1 || u.searchParams.get('action') === 'download') return;
   // Mail Merkezi: posta içeriği (sayfa, JSON, ek) cihazın CacheStorage'ına HİÇ yazılmaz.
   if (/\/mail(_[a-z]+)?\.php(\/|$)/.test(u.pathname)) return;   // PATH_INFO ('/mail.php/x') da atlanır
@@ -91,17 +96,20 @@ self.addEventListener('fetch', function(e) {
   if (/\/urun_siparis(_[a-z]+)?\.php(\/|$)/.test(u.pathname)) return;
   // Frugro Siparişler (v512): frugro_siparis/view/pkl/invoice/yukle/kaydet… müşteri/ticari veri taşır — HİÇ önbelleğe alınmaz (assets/frugro_*.js/css SHELL'de DEĞİL)
   if (/\/frugro(_[a-z]+)?\.php(\/|$)/.test(u.pathname)) return;
+  // WhatsApp Yükleme Planı (v582): grup mesajları + şoför telefonu taşır — sayfa ve webhook HİÇ önbelleğe alınmaz
+  if (/\/(whatsapp_yonetim|api_whatsapp_webhook)\.php(\/|$)/.test(u.pathname)) return;
   // Yükleme Bildir (v498): kişi/firma ad listesi döndürür, HİÇ önbelleğe alınmaz
   if (/\/api_beyansiz_yukleme\.php(\/|$)/.test(u.pathname)) return;
+  // Hızlı Cari / Stok Ekle ucu (v611 Faz 2): kart seçenekleri + yeni kart yanıtı — HİÇ önbelleğe alınmaz (B-30 zaten .php'yi dışlar; açık kural)
+  if (/\/api_hizli_kart\.php(\/|$)/.test(u.pathname)) return;
   // Muhasebe yer tutucu/gelecek sayfaları (nav_muhasebe_gruplari, v439): cari/kasa/çek-senet/fatura/ihracat/ayarlar — önbelleğe alınmaz
   if (SW_MUHASEBE_RE.test(u.pathname)) return;
+  // B-30 Kesin Beyaz Liste Kapısı: aynı-köken statik varlıklar dışındaki TÜM istekler (.php vb.) ağdan geçer, önbelleğe yazılmaz.
+  if (u.origin !== self.location.origin || !SW_STATIK_IZIN_RE.test(u.pathname)) return;
   e.respondWith(
     fetch(e.request).then(function(response) {
       // Dosya eki (attachment) ve başarısız aynı-köken yanıtı önbelleğe YAZILMAZ.
-      // 'no-store' burada ÖLÇÜT DEĞİL: PHP oturumu (session.cache_limiter=nocache)
-      // her sayfaya no-store basar; ölçüt olsaydı çevrimdışı sayfa yedeği biterdi.
       var cd = response.headers.get('Content-Disposition') || '';
-      // Opaque (CDN, ör. xlsx betiği) yanıtlar eskisi gibi önbelleğe girer — durumları okunamaz.
       if (/attachment/i.test(cd) || (response.type === 'basic' && !response.ok)) {
         return response;
       }
@@ -111,13 +119,64 @@ self.addEventListener('fetch', function(e) {
       });
       return response;
     }).catch(function() {
-      // Alt çubuk ikonları sayfada ?v=<filemtime> ile istenir; SHELL'deki
-      // sorgusuz kopya çevrimdışında YALNIZ bu klasör için yedek olarak sunulur
-      // (başka sayfalarda sorgu farklı içerik demektir, yok sayılmaz).
+      // B-42: /assets/ altındaki tüm varlıklar ?v=<filemtime> ile istenir; çevrimdışında sorgusuz SHELL kopyasına düş.
       return caches.match(e.request).then(function(r) {
-        if (r || e.request.url.indexOf('/assets/nav-icons/') === -1) return r;
+        if (r || u.pathname.indexOf('/assets/') === -1) return r;
         return caches.match(e.request, { ignoreSearch: true });
       });
     })
   );
+});
+
+// ── v634: OGL Siparişler Chrome bildirimleri (Web Push) ─────────────────────────────────────────
+// İtme YÜKSÜZ gelir (sunucu yalnız "yeni olay var" der); içerik oturum çereziyle siparis_push.php?olaylar=1'den çekilir —
+// yalnız kullanıcının görmeye yetkili olduğu olaylar döner. Çekilemezse (oturum kapalı vb.) genel bir bildirim gösterilir
+// (Chrome her itmede bildirim ister). Son gösterilen olay id'si PUSH_META önbelleğinde tek sayı olarak tutulur.
+function pushSonOku() {
+  return caches.open(PUSH_META).then(function(c) { return c.match('./push-son'); })
+    .then(function(r) { return r ? r.text() : '0'; }).then(function(t) { return parseInt(t, 10) || 0; })
+    .catch(function() { return 0; });
+}
+function pushSonYaz(id) {
+  return caches.open(PUSH_META).then(function(c) { return c.put('./push-son', new Response(String(id | 0))); }).catch(function() {});
+}
+function pushGoster() {
+  var genel = function() {
+    return self.registration.showNotification('Asya Fresh — OGL Siparişler', {
+      body: 'Mailden yeni sipariş bilgisi geldi. Görmek için dokunun.', tag: 'asya-sip', renotify: true,
+      icon: './assets/icon-192.png', badge: './assets/icon-192.png', data: { url: './siparisler.php' }
+    });
+  };
+  return pushSonOku().then(function(son) {
+    return fetch('./siparis_push.php?olaylar=1&son=' + son, { credentials: 'same-origin', cache: 'no-store', redirect: 'manual' })
+      .then(function(r) {
+        var ct = (r.headers && r.headers.get('content-type')) || '';
+        return (r.ok && ct.indexOf('json') !== -1) ? r.json() : null;
+      }).catch(function() { return null; })
+      .then(function(v) {
+        var ol = (v && v.ok && v.olaylar) || [];
+        if (!ol.length) return genel();
+        return pushSonYaz(v.en_son).then(function() {
+          var satir = ol.slice(0, 4).map(function(o) { return (o.ikon || '•') + ' ' + (o.metin || ''); });
+          if (ol.length > 4) satir.push('… +' + (ol.length - 4) + ' bildirim daha');
+          return self.registration.showNotification(ol.length === 1 ? 'OGL Siparişler' : 'OGL Siparişler · ' + ol.length + ' yeni bildirim', {
+            body: satir.join('\n'), tag: 'asya-sip', renotify: true,
+            icon: './assets/icon-192.png', badge: './assets/icon-192.png',
+            data: { url: './' + (ol.length === 1 && ol[0].link ? ol[0].link : 'siparisler.php') }
+          });
+        });
+      });
+  });
+}
+self.addEventListener('push', function(e) { e.waitUntil(pushGoster()); });
+self.addEventListener('notificationclick', function(e) {
+  e.notification.close();
+  var hedef = new URL((e.notification.data && e.notification.data.url) || './siparisler.php', self.registration.scope);
+  if (hedef.origin !== self.location.origin) hedef = new URL('./siparisler.php', self.registration.scope);
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(liste) {
+    for (var i = 0; i < liste.length; i++) {
+      if (liste[i].url === hedef.href && 'focus' in liste[i]) return liste[i].focus();
+    }
+    return self.clients.openWindow ? self.clients.openWindow(hedef.href) : null;
+  }));
 });

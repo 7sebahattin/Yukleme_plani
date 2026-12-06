@@ -3,7 +3,7 @@
 // scripts/muhasebe_rol_smoke.php — v550: muhasebe menüsü sayfa/işlem yetkileri (Roller'den verilebilir, VARSAYILAN KAPALI)
 //   php scripts/muhasebe_rol_smoke.php     → çıkış kodu 0 = hepsi geçti
 // (a) seed/sistem/eski roller hiç muhasebe.* üretmez · (b) sayfa/işlem kapıları · (c) admin her şeyi geçer
-// (d) admin_konsolu/audit/backup admin_only kalır · (e) her kapsam içi sayfa dosyası yeni kapıyı taşır
+// (d) sube/depo tanımları/audit/backup admin_only kalır · (e) her kapsam içi sayfa dosyası yeni kapıyı taşır
 // =========================================================
 require_once __DIR__ . '/_siparis_test_lib.php';
 require_once $ROOT . '/config/role_permission_matrix.php';
@@ -46,28 +46,40 @@ $satirlar = []; $gez = function (array $r) use (&$gez, &$satirlar): void { $sati
 foreach (role_permission_matrix() as $g) foreach ($g as $r) $gez($r);
 $kodlar = []; foreach ($satirlar as $r) foreach ($r['actions'] as $a) $kodlar[] = $a['permission'];
 foreach (array_keys($kat) as $k) ok("matriste kontrol var: $k", in_array($k, $kodlar, true));
-$beklenenSayfa = 0; foreach ($gruplar as $gk => $g) if ($gk !== 'admin_konsolu') $beklenenSayfa += count($g[2]);
+$beklenenSayfa = 0; foreach ($gruplar as $gk => $g) foreach ($g[2] as $__d => $_) if (!in_array(pathinfo((string)$__d, PATHINFO_FILENAME), muhasebe_herkese_acik_sayfalar(), true)) $beklenenSayfa++;   // v575: herkese açık sayfalar (şifre değiştirme) Roller'de satır DEĞİL
 ok("her kapsam içi sayfa ($beklenenSayfa) için .read katalogda", count(array_filter(array_keys($kat), fn($k) => str_ends_with($k, '.read'))) === $beklenenSayfa);
-ok('çalışan 5 modül grup işlemleri + palet_fisleri işlemleri (18 anahtar)', count(array_filter(array_keys($kat), fn($k) => !str_ends_with($k, '.read'))) === 18);
+ok('çalışan 7 modül grup işlemleri + palet_fisleri + ihracat_tanimlari (v613) + cari_logo_aktarim.create (v626) işlemleri (28 anahtar)', count(array_filter(array_keys($kat), fn($k) => !str_ends_with($k, '.read'))) === 28);
+ok('v626: Logo Aktarım yalnız create taşır (edit/delete anahtarı yok)', isset($kat['muhasebe.cari_logo_aktarim.create']) && !isset($kat['muhasebe.cari_logo_aktarim.edit']) && !isset($kat['muhasebe.cari_logo_aktarim.delete']));
 $ozet = array_column(role_ozet_sema(), null, 'key');
-ok('role_ozet_sema: muhasebe_cari satırı Gör sayfaları + Ekle/Düzenle/Sil içerir', isset($ozet['muhasebe_cari']) && count($ozet['muhasebe_cari']['perms']) === 4 + 3);
+ok('role_ozet_sema: muhasebe_cari satırı Gör sayfaları + Ekle/Düzenle/Sil içerir (v626: + Logo Aktarım Gör/Ekle · v629: + HKS Bildirim sekmesi içeriği)', isset($ozet['muhasebe_cari']) && count($ozet['muhasebe_cari']['perms']) === 5 + 3 + 1 + 1
+    && in_array('ui.cari.hks_bildirim', array_column($ozet['muhasebe_cari']['perms'], 'p'), true));
 $oz = role_ozet(['muhasebe.cari_kartlari.read']);
 ok('role_ozet: tek sayfa Gör → muhasebe_cari "salt" (kapalı değil)', (array_column($oz, 'duzey', 'key')['muhasebe_cari'] ?? '') === 'salt');
 ok('role_ozet: izin yoksa kapalı', (array_column(role_ozet([]), 'duzey', 'key')['muhasebe_cari'] ?? '') === 'kapali');
 // (d) admin_only
 $adminAnahtar = []; foreach ($satirlar as $r) if ($r['admin_only']) $adminAnahtar[] = $r['key'];
-foreach (['kullanici_tanimlari', 'sube_tanimlari', 'depo_tanimlari', 'veritabani_islemleri', 'audit', 'backup', 'attendance_fis'] as $k) ok("(d) admin_only kalır: $k", in_array($k, $adminAnahtar, true));
-ok('(d) admin_only satırı tam 7', count($adminAnahtar) === 7);
+foreach (['depo_tanimlari', 'audit', 'backup', 'attendance_fis'] as $k) ok("(d) admin_only kalır: $k", in_array($k, $adminAnahtar, true));
+ok('(d) admin_only satırı tam 4 (v609: WhatsApp Senkron gizlendi)', count($adminAnahtar) === 4 && !in_array('whatsapp_yonetim', $adminAnahtar, true));
 foreach ($satirlar as $r) if (in_array($r['key'], ['cari_kartlari', 'stok_kartlari', 'palet_fisleri', 'sifre_degistirme'], true)) ok("kapsam içi satır admin_only DEĞİL: {$r['key']}", !$r['admin_only']);
 
+ok('v575: sifre_degistirme Roller satırı/katalog anahtarı YOK (verilecek yetki yok)', !isset($kat['muhasebe.sifre_degistirme.read']) && !in_array('sifre_degistirme', array_column($satirlar, 'key'), true) && !in_array('muhasebe.sifre_degistirme.read', $kodlar, true));
+
 $pf = (string)file_get_contents($ROOT . '/palet_fisleri.php');
+echo "=== v575: herkes kendi şifresini değiştirebilir ===\n";
+$IS_ADMIN = false; $PERMS = [];
+ok('yetkisiz (rolsüz izinsiz) oturumlu kullanıcı: sifre_degistirme kapısı GEÇER', muhasebe_sayfa_can('sifre_degistirme'));
+ok('aynı kullanıcı: ajanda / kullanici_tercihleri hâlâ KAPALI (varsayılan yalnız yönetici)', !muhasebe_sayfa_can('ajanda') && !muhasebe_sayfa_can('kullanici_tercihleri'));
+$__uid = $UID; $UID = 0;
+ok('oturumsuz istek: sifre_degistirme kapısı KAPALI', !muhasebe_sayfa_can('sifre_degistirme'));
+$UID = $__uid;
+ok('first_allowed_page rolsüz kullanıcıyı şifre sayfasına İTMEZ (menüde görünür, iniş sayfası değil)', first_allowed_page() !== 'sifre_degistirme.php');
 echo "=== (b) sayfa + işlem kapıları ===\n";
 $IS_ADMIN = false;
 $PERMS = ['role.permissions.detailed', 'muhasebe.cari_kartlari.read'];
 ok('cari_kartlari sayfa kapısı geçer', muhasebe_sayfa_can('cari_kartlari'));
 ok('aynı gruptaki başka sayfa geçmez (cari_fisler)', !muhasebe_sayfa_can('cari_fisler'));
 ok('stok sayfaları geçmez', !muhasebe_sayfa_can('stok_kartlari') && !muhasebe_sayfa_can('stok_giris_fisleri'));
-ok('placeholder / palet / admin_konsolu sayfaları geçmez', !muhasebe_sayfa_can('palet_fisleri') && !muhasebe_sayfa_can('gunluk_kurlar') && !muhasebe_sayfa_can('kullanici_tanimlari') && !muhasebe_sayfa_can('olmayan_sayfa'));
+ok('placeholder / palet / yönetici-only sayfaları geçmez', !muhasebe_sayfa_can('palet_fisleri') && !muhasebe_sayfa_can('gunluk_kurlar') && !muhasebe_sayfa_can('sube_tanimlari') && !muhasebe_sayfa_can('olmayan_sayfa'));
 ok('cari_can(read) true; write/create/edit/delete/admin/tanim false', cari_can('read') && !cari_can('write') && !cari_can('create') && !cari_can('edit') && !cari_can('delete') && !cari_can('admin') && !cari_can('tanim'));
 ok('stok/fatura/kasa/çek-senet okuma false', !stok_can('read') && !fatura_can('read') && !kasa_can('read') && !ceksenet_can('read'));
 ok('bilinmeyen eylem false', !cari_can('xyz') && !cari_can(''));
@@ -113,12 +125,14 @@ ok('admin: bilinmeyen eylem yine false', !cari_can('xyz'));
 $IS_ADMIN = false;
 
 echo "=== (e) sayfa dosyaları: yeni kapı, çıplak is_admin kapısı yok ===\n";
-$ak = array_keys($gruplar['admin_konsolu'][2]);
 foreach ($gruplar as $gk => $g) foreach ($g[2] as $dosya => $_) {
     $s = (string)file_get_contents($ROOT . '/' . $dosya); $ad = basename($dosya, '.php');
-    if ($gk === 'admin_konsolu') { ok("$dosya: admin_konsolu is_admin kapısı KALIR", (bool)preg_match('/if \(!is_admin\(\)\) \{ forbidden\(/', $s)); continue; }
     ok("$dosya: muhasebe_sayfa_can('$ad') kapısı + require_login", str_contains($s, "if (!muhasebe_sayfa_can('$ad')) { forbidden(); }") && str_contains($s, 'require_login()'));
     ok("$dosya: çıplak is_admin() { forbidden kapısı YOK", !preg_match('/is_admin\(\)\)\s*\{\s*forbidden/', $s));
+}
+foreach (nav_yonetim_sayfalari() as $dosya => $_) {
+    $s = (string)file_get_contents($ROOT . '/' . $dosya);
+    ok("$dosya: yönetici-only sayfa is_admin kapısı KALIR (Roller'den verilemez)", (bool)preg_match('/if \(!is_admin\(\)\) \{ forbidden\(/', $s));
 }
 foreach (['cari_ekstre' => 'cari', 'kasa_cikti' => 'kasa', 'cek_cikti' => 'cek_senet', 'fatura_cikti' => 'fatura'] as $f => $grp) {
     $s = (string)file_get_contents("$ROOT/$f.php");
@@ -129,10 +143,10 @@ foreach (['cari_kaydet', 'stok_kaydet', 'fatura_kaydet', 'kasa_kaydet', 'cek_kay
     $s = (string)file_get_contents("$ROOT/$f.php");
     ok("$f.php: hiçbir dal 'write'/'admin' kapısı taşımaz (create|edit|delete)", !preg_match("/_kapi\('(write|admin)'\)/", $s));
 }
-ok('palet_fisleri.php: create/save/delete/duplicate/tanim_ekle işlem kapıları + records.unlock/reports.export korunur', substr_count($pf, 'pf_yetki(') >= 6 && str_contains($pf, "can('records.unlock')") && str_contains($pf, "require_perm('reports.export')"));
+ok('palet_fisleri.php: create/save/delete/duplicate işlem kapıları (v612: tanim_ekle kalktı) + records.unlock/reports.export korunur', substr_count($pf, 'pf_yetki(') >= 5 && !str_contains($pf, "'tanim_ekle'") && str_contains($pf, "can('records.unlock')") && str_contains($pf, "require_perm('reports.export')"));
 $sidebarBas = strpos($helpers, 'function nav_menu_modeli'); $sidebar = substr($helpers, $sidebarBas, 14000);   // v551: sidebar + mobil aynı modelden çizer
 ok('sidebar: muhasebe sayfaları muhasebe_sayfa_can ile çizilir ($p_adm kapısı değil)', str_contains($sidebar, 'muhasebe_sayfa_can(') && !str_contains($sidebar, 'if ($p_adm) foreach ($sayfalar'));
-ok('index.php kartları muhasebe_sayfa_can ile', str_contains((string)file_get_contents($ROOT . '/index.php'), 'muhasebe_sayfa_can('));
+ok('index.php kartları tek kaynak nav_menu_modeli() (muhasebe_sayfa_can) ile', str_contains((string)file_get_contents($ROOT . '/index.php'), "nav_menu_modeli('')") && str_contains($sidebar, 'muhasebe_sayfa_can('));
 ok('first_allowed_page muhasebe_sayfa_can kullanır', str_contains($helpers, "muhasebe_sayfa_can(\$__slug)"));
 ok('sw.js SW_MUHASEBE_RE değişmedi (cari/kasa/… önbelleğe alınmaz)', str_contains((string)file_get_contents($ROOT . '/sw.js'), 'SW_MUHASEBE_RE = /\/(cari|kasa|cek|senet|fatura|'));
 

@@ -18,10 +18,16 @@ foreach (usip_tablolar() as $ddl) {
     $db->exec($tablo);
     foreach ($idx as $i) $db->exec($i);
 }
-// referans kaynakları (Tanımlar) — gerçek şema yerine asgari tablo
-$db->exec("CREATE TABLE material_definitions (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, name TEXT, unit_dara_kg REAL DEFAULT 0, is_active INTEGER DEFAULT 1)");
-foreach ([['palet_tipi', '100x120 EPAL Palet'], ['kasa_cinsi', '30x40x11 Plastik Kasa'], ['firma', 'Tanımlı Firma A.Ş.'], ['urun', 'Tanımlı Ürün']] as [$t, $n])
-    $db->prepare('INSERT INTO material_definitions (type, name) VALUES (?, ?)')->execute([$t, $n]);
+// referans kaynakları (v612: Cari + Stok) — gerçek şema yerine asgari tablolar (eski material_definitions ARTIK yok)
+$db->exec("CREATE TABLE cari_kartlar (id INTEGER PRIMARY KEY AUTOINCREMENT, unvan TEXT, tip TEXT, aktif INTEGER DEFAULT 1)");
+$db->exec("CREATE TABLE stok_tanimlar (id INTEGER PRIMARY KEY AUTOINCREMENT, tur TEXT, ad TEXT, kod TEXT, aktif INTEGER DEFAULT 1)");
+$db->exec("CREATE TABLE stok_kartlar (id INTEGER PRIMARY KEY AUTOINCREMENT, ad TEXT, tip TEXT DEFAULT 'urun', aktif INTEGER DEFAULT 1, ambalaj_tip_id INTEGER)");
+$db->exec("INSERT INTO stok_tanimlar (tur, ad, kod) VALUES ('ambalaj_tip','Kasa','kasa'), ('ambalaj_tip','Palet','palet')");
+foreach ([['Cari Müşteri A.Ş.', 'musteri', 1], ['Cari Tedarik Ltd.', 'tedarikci', 1], ['Cari Karma A.Ş.', 'ikisi', 1], ['Pasif Cari A.Ş.', 'musteri', 0]] as [$u, $t, $a])
+    $db->prepare('INSERT INTO cari_kartlar (unvan, tip, aktif) VALUES (?,?,?)')->execute([$u, $t, $a]);
+foreach ([['Stok Ürün', 'urun', 1, null], ['Pasif Stok Ürün', 'urun', 0, null], ['Hizmet Kartı', 'hizmet', 1, null],
+          ['100x120 EPAL Palet', 'malzeme', 1, 2], ['30x40x11 Plastik Kasa', 'malzeme', 1, 1], ['Pasif Palet', 'malzeme', 0, 2]] as [$ad, $t, $a, $am])
+    $db->prepare('INSERT INTO stok_kartlar (ad, tip, aktif, ambalaj_tip_id) VALUES (?,?,?,?)')->execute([$ad, $t, $a, $am]);
 
 class UsExit extends RuntimeException {}
 $UST = ['h' => [], 'kod' => 200];
@@ -120,7 +126,7 @@ ok('kayıt: kalibre satırları sıralı', $kn === [['7', 1], ['8', 1]], json_en
 $r = uc('urun_siparis_islem.php', [], 'POST', govde(['firma' => 'Bereket Tarım A.Ş.', 'urun' => 'nar', 'islem' => 'kaydet', 'teslimat_tarihi' => '2026-10-26']));
 $id2 = (int)($r['json']['id'] ?? 0);
 $u2 = $db->query("SELECT urun, firma, palet_cinsi, kasa_cinsi FROM urun_siparisleri WHERE id = $id2")->fetch(PDO::FETCH_ASSOC);
-ok('kayıt: yazım mevcut kanonik adla eşlenir (nar→Nar, palet/kasa cinsi Tanımlar yazımı)', $u2 && $u2['urun'] === 'Nar' && $u2['palet_cinsi'] === '100x120 EPAL Palet' && $u2['kasa_cinsi'] === '30x40x11 Plastik Kasa', json_encode($u2));
+ok('kayıt: yazım mevcut kanonik adla eşlenir (nar→Nar, palet/kasa cinsi Stok kartı yazımı)', $u2 && $u2['urun'] === 'Nar' && $u2['palet_cinsi'] === '100x120 EPAL Palet' && $u2['kasa_cinsi'] === '30x40x11 Plastik Kasa', json_encode($u2));
 $r = uc('urun_siparis_islem.php', [], 'POST', govde(['firma' => '']));
 ok('uç: doğrulama hatası 422 + mesaj', $r['kod'] === 422 && str_contains((string)($r['json']['hata'] ?? ''), 'Firma'), $r['govde']);
 $r = uc('urun_siparis_islem.php', ['id' => $id1]);
@@ -170,7 +176,22 @@ ok('yazdırma: yetkisiz erişim reddedilir', (uc('urun_siparis_yazdir.php')['hat
 rol($YAZ, false, 1, ['DEPO1'], 'DEPO1');
 $ref = usip_referanslar($db);
 $tag = fn(array $l, string $ad) => (array_values(array_filter($l, fn($x) => $x['ad'] === $ad))[0]['t'] ?? null);
-ok('referans: Tanımlar (palet_tipi/kasa_cinsi/firma/urun) etiketli gelir', $tag($ref['palet'], '100x120 EPAL Palet') === 'tanim' && $tag($ref['kasa'], '30x40x11 Plastik Kasa') === 'tanim' && $tag($ref['firma'], 'Tanımlı Firma A.Ş.') === 'tanim' && $tag($ref['urun'], 'Tanımlı Ürün') === 'tanim', json_encode($ref, JSON_UNESCAPED_UNICODE));
+ok('referans: cari/stok kaynaklı gelir (etiket cari/stok)', $tag($ref['firma'], 'Cari Müşteri A.Ş.') === 'cari' && $tag($ref['firma'], 'Cari Tedarik Ltd.') === 'cari' && $tag($ref['urun'], 'Stok Ürün') === 'stok' && $tag($ref['palet'], '100x120 EPAL Palet') === 'stok' && $tag($ref['kasa'], '30x40x11 Plastik Kasa') === 'stok', json_encode($ref, JSON_UNESCAPED_UNICODE));
+ok('referans: gelen yalnız müşteri/ikisi cari', $tag($ref['gelen'], 'Cari Müşteri A.Ş.') === 'cari' && $tag($ref['gelen'], 'Cari Karma A.Ş.') === 'cari' && $tag($ref['gelen'], 'Cari Tedarik Ltd.') === null);
+ok('referans: pasif cari/stok kartı ve hizmet kartı gelmez', $tag($ref['firma'], 'Pasif Cari A.Ş.') === null && $tag($ref['urun'], 'Pasif Stok Ürün') === null && $tag($ref['urun'], 'Hizmet Kartı') === null && $tag($ref['palet'], 'Pasif Palet') === null);
+ok('referans: palet/kasa ambalaj koduna göre ayrışır', $tag($ref['palet'], '30x40x11 Plastik Kasa') === null && $tag($ref['kasa'], '100x120 EPAL Palet') === null);
+ok('referans: eski tanım tablosu yok/okunmaz (material_definitions kullanılmaz)', !str_contains((string)file_get_contents($ROOT . '/config/urun_siparis.php'), 'material_definitions') && !str_contains((string)file_get_contents($ROOT . '/config/urun_siparis.php'), 'get_definitions_by_type'));
+// stok ek şeması (ambalaj_tip_id) yokken palet/kasa yalnız kayıttan; cari/stok tabloları yokken çökmez
+$db->exec('ALTER TABLE stok_kartlar RENAME TO stok_kartlar_x');
+$db->exec("CREATE TABLE stok_kartlar (id INTEGER PRIMARY KEY AUTOINCREMENT, ad TEXT, tip TEXT DEFAULT 'urun', aktif INTEGER DEFAULT 1)");
+$db->exec("INSERT INTO stok_kartlar (ad) VALUES ('Eksemasiz Ürün')");
+$r0 = usip_referanslar($db);
+ok('referans: stok ek şeması yokken palet/kasa stok kaynaklı gelmez (yalnız kayıt), ürün gelir', $tag($r0['palet'], '100x120 EPAL Palet') !== 'stok' && $tag($r0['kasa'], '30x40x11 Plastik Kasa') !== 'stok' && $tag($r0['urun'], 'Eksemasiz Ürün') === 'stok');
+$db->exec('DROP TABLE stok_kartlar'); $db->exec('DROP TABLE cari_kartlar');
+$r0 = usip_referanslar($db);
+ok('referans: cari/stok tabloları yokken çökmez, kayıt kaynağı çalışır', $tag($r0['firma'], 'Bereket Tarım A.Ş.') === 'kayit' && $tag($r0['firma'], 'Cari Müşteri A.Ş.') === null);
+$db->exec('ALTER TABLE stok_kartlar_x RENAME TO stok_kartlar');
+$db->exec("CREATE TABLE cari_kartlar (id INTEGER PRIMARY KEY AUTOINCREMENT, unvan TEXT, tip TEXT, aktif INTEGER DEFAULT 1)");
 ok('referans: önceki siparişlerin firması "kayit" olarak gelir, tekrar yok', $tag($ref['firma'], 'Bereket Tarım A.Ş.') === 'kayit' && count(array_filter($ref['firma'], fn($x) => usip_fold($x['ad']) === usip_fold('Bereket Tarım A.Ş.'))) === 1);
 ok('referans: silinmiş siparişin firması gelmez', (function () use ($db) { $db->exec("UPDATE urun_siparisleri SET deleted_at='2026-10-01 00:00:00' WHERE firma='Depo2 Firma'"); return $GLOBALS['tag'](usip_referanslar($db)['firma'], 'Depo2 Firma') === null; })());
 

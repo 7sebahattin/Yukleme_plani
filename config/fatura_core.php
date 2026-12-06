@@ -17,6 +17,7 @@
 // (uç: fatura_kaydet.php → fatura_kapi); hepsi audit_log_event(…, 'fatura', …) yazar. PDO'da yalnız pozisyonel `?`.
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -189,16 +190,16 @@ function fatura_tanim_tohumu(): array
         => ['tur' => $tur, 'ad' => $ad, 'kod' => $kod, 'deger1' => $d1, 'deger2' => $d2, 'metin' => $metin, 'belge_turu' => $bt, 'varsayilan' => $vs];
     $o = [
         $t('kdv', 'KDV %0', null, 0), $t('kdv', 'KDV %1', null, 1, null, null, null, 1), $t('kdv', 'KDV %10', null, 10), $t('kdv', 'KDV %20', null, 20),
-        $t('tevkifat', 'Tevkifat 2/10', null, 2, 10), $t('tevkifat', 'Tevkifat 5/10', null, 5, 10), $t('tevkifat', 'Tevkifat 7/10', null, 7, 10), $t('tevkifat', 'Tevkifat 9/10', null, 9, 10),
-        $t('stopaj', 'Müstahsil GV stopajı %2', null, 200, null, null, null, 1),
-        $t('bagkur', 'Bağ-Kur kesintisi %1', null, 100, null, null, null, 1),
-        $t('istisna', '301 — KDV 11/1-a Mal ihracatı', '301', null, null, null, null, 1),
-        $t('seri', 'FTR — Fatura serisi', 'FTR', null, null, null, 'fatura', 1),
-        $t('seri', 'IRS — İrsaliye serisi', 'IRS', null, null, null, 'irsaliye', 1),
-        $t('seri', 'MMK — Müstahsil makbuzu serisi', 'MMK', null, null, null, 'mustahsil', 1),
+        $t('tevkifat', 'TEVKİFAT 2/10', null, 2, 10), $t('tevkifat', 'TEVKİFAT 5/10', null, 5, 10), $t('tevkifat', 'TEVKİFAT 7/10', null, 7, 10), $t('tevkifat', 'TEVKİFAT 9/10', null, 9, 10),
+        $t('stopaj', 'MÜSTAHSİL GV STOPAJI %2', null, 200, null, null, null, 1),
+        $t('bagkur', 'BAĞ-KUR KESİNTİSİ %1', null, 100, null, null, null, 1),
+        $t('istisna', '301 — KDV 11/1-A MAL İHRACATI', '301', null, null, null, null, 1),
+        $t('seri', 'FTR — FATURA SERİSİ', 'FTR', null, null, null, 'fatura', 1),
+        $t('seri', 'IRS — İRSALİYE SERİSİ', 'IRS', null, null, null, 'irsaliye', 1),
+        $t('seri', 'MMK — MÜSTAHSİL MAKBUZU SERİSİ', 'MMK', null, null, null, 'mustahsil', 1),
     ];
     foreach (['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP'] as $inc) $o[] = $t('teslim', $inc, $inc);
-    $o[] = $t('sablon', 'İhracat KDV istisnası notu', null, null, null, "KDV Kanunu 11/1-a maddesi gereğince KDV'den istisnadır.", 'satis_ihracat');
+    $o[] = $t('sablon', 'İHRACAT KDV İSTİSNASI NOTU', null, null, null, "KDV KANUNU 11/1-A MADDESİ GEREĞİNCE KDV'DEN İSTİSNADIR.", 'satis_ihracat');
     return $o;
 }
 
@@ -316,7 +317,7 @@ function fatura_turleri(): array
     $al = ['sinif' => 'alis', 'sayfa' => 'alis_faturalari.php'];
     return [
         'satis'          => ['etiket' => 'Satış Faturası', 'onek' => 'STF', 'cari' => 'borc_dekont', 'stok' => 'cikis', 'stok_neden' => 'satis', 'tevkifat_izin' => true] + $sat + $b,
-        'satis_ihracat'  => ['etiket' => 'İhracat Faturası', 'onek' => 'IHF', 'cari' => 'borc_dekont', 'stok' => 'cikis', 'stok_neden' => 'satis', 'kdv_sifir' => true, 'ihracat' => true] + $sat + $b,
+        'satis_ihracat'  => ['etiket' => 'İhracat Faturası', 'onek' => 'IHF', 'duzenleyen' => 'karsi', 'seri_grubu' => null, 'cari' => 'borc_dekont', 'stok' => 'cikis', 'stok_neden' => 'satis', 'kdv_sifir' => true, 'ihracat' => true] + $sat + $b,
         'satis_iade'     => ['etiket' => 'Satış İade Faturası', 'onek' => 'SIF', 'duzenleyen' => 'karsi', 'seri_grubu' => null, 'cari' => 'alacak_dekont', 'stok' => 'giris', 'stok_neden' => 'diger', 'iade' => true] + $sat + $b,
         'alis'           => ['etiket' => 'Alış Faturası', 'onek' => 'ALF', 'duzenleyen' => 'karsi', 'seri_grubu' => null, 'cari' => 'alacak_dekont', 'stok' => 'giris', 'stok_neden' => 'alis', 'tevkifat_izin' => true] + $al + $b,
         'alis_mustahsil' => ['etiket' => 'Müstahsil Makbuzu', 'onek' => 'MMK', 'seri_grubu' => 'mustahsil', 'cari' => 'alacak_dekont', 'stok' => 'giris', 'stok_neden' => 'alis', 'kdv_sifir' => true, 'mustahsil' => true] + $al + $b,
@@ -543,14 +544,14 @@ function fatura_tanim_dogrula(PDO $pdo, array $g, ?int $id): array
     $tur = $eski !== null ? (string)$eski['tur'] : (string)($g['tur'] ?? '');
     if (!isset(fatura_tanim_turleri()[$tur])) return ['ok' => false, 'hata' => 'Geçersiz tanım türü.', 'alanlar' => ['tur' => 'Geçersiz tanım türü.']];
     $v['tur'] = $tur;
-    $ad = trim((string)($g['ad'] ?? ''));
+    $ad = tr_buyuk((string)($g['ad'] ?? ''));
     if ($ad === '') $h['ad'] = 'Ad zorunlu.';
     elseif (mb_strlen($ad) > 150) $h['ad'] = 'Ad en çok 150 karakter.';
     $v['ad'] = $ad;
     $mevcut = fatura_tanim_listesi($pdo, $tur);
     if (!isset($h['ad'])) foreach ($mevcut as $m) if ((int)$m['id'] !== (int)$id && cari_fold((string)$m['ad']) === cari_fold($ad)) { $h['ad'] = 'Bu ad bu türde zaten var.'; break; }
 
-    $kodHam = trim((string)($g['kod'] ?? ''));
+    $kodHam = tr_buyuk_ascii((string)($g['kod'] ?? ''));
     $v['kod'] = null; $v['deger1'] = null; $v['deger2'] = null; $v['metin'] = null; $v['belge_turu'] = null;
     $d1 = trim((string)($g['deger1'] ?? '')); $d2 = trim((string)($g['deger2'] ?? ''));
     switch ($tur) {
@@ -585,7 +586,7 @@ function fatura_tanim_dogrula(PDO $pdo, array $g, ?int $id): array
             }
             break;
         case 'sablon':
-            $mt = trim((string)($g['metin'] ?? ''));
+            $mt = tr_buyuk((string)($g['metin'] ?? ''), true);
             if ($mt === '') $h['metin'] = 'Şablon metni zorunlu.'; elseif (mb_strlen($mt) > 500) $h['metin'] = 'Şablon metni en çok 500 karakter.'; else $v['metin'] = $mt;
             $bt = trim((string)($g['belge_turu'] ?? ''));
             if ($bt !== '' && !isset(fatura_turleri()[$bt])) $h['belge_turu'] = 'Geçersiz belge türü.'; else $v['belge_turu'] = $bt === '' ? null : $bt;
@@ -767,11 +768,12 @@ function fatura_seri_son_tarih(PDO $pdo, int $seriId, int $yil): ?string
     return $t === false || $t === null ? null : substr((string)$t, 0, 10);
 }
 
-/** Aynı cari + aynı sınıf + aynı (elle) fatura_no'lu GEÇERLİ belge (mükerrer koruması). */
-function fatura_mukerrer_bul(PDO $pdo, string $sinif, int $cariId, string $faturaNo): ?array
+/** Aynı cari + aynı sınıf + aynı (elle) fatura_no'lu GEÇERLİ belge (mükerrer koruması). $kilitle=true: MySQL tx içinde FOR UPDATE (B-23). */
+function fatura_mukerrer_bul(PDO $pdo, string $sinif, int $cariId, string $faturaNo, bool $kilitle = false): ?array
 {
     $tl = fatura_sinif_turleri($sinif);
-    $st = $pdo->prepare("SELECT id, belge_no FROM fatura_belgeler WHERE cari_id = ? AND fatura_no = ? AND durum = 'gecerli' AND tur IN (" . implode(',', array_fill(0, count($tl), '?')) . ') ORDER BY id LIMIT 1');
+    $lock = ($kilitle && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') ? ' FOR UPDATE' : '';
+    $st = $pdo->prepare("SELECT id, belge_no FROM fatura_belgeler WHERE cari_id = ? AND fatura_no = ? AND durum = 'gecerli' AND tur IN (" . implode(',', array_fill(0, count($tl), '?')) . ') ORDER BY id LIMIT 1' . $lock);
     $st->execute([$cariId, $faturaNo, ...$tl]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
     return $r === false ? null : $r;
@@ -922,9 +924,9 @@ function fatura_listesi(PDO $pdo, string $sinif, array $f = [], int $limit = 100
     if (!empty($f['cari_id'])) { $w[] = 'b.cari_id = ?'; $p[] = (int)$f['cari_id']; }
     $q = trim((string)($f['ara'] ?? ''));
     if ($q !== '') {
-        $l = '%' . $q . '%';
-        $w[] = '(b.belge_no LIKE ? OR b.fatura_no LIKE ? OR b.cari_unvan LIKE ? OR b.cari_kod LIKE ? OR EXISTS (SELECT 1 FROM fatura_satirlar x WHERE x.belge_id = b.id AND (x.urun_adi LIKE ? OR x.kart_kod LIKE ?)))';
-        array_push($p, $l, $l, $l, $l, $l, $l);
+        $ustLike = tr_arama_like(['b.belge_no', 'b.fatura_no', 'b.cari_unvan', 'b.cari_kod'], $q, $p);
+        $satLike = tr_arama_like(['x.urun_adi', 'x.kart_kod'], $q, $p);
+        $w[] = "($ustLike OR EXISTS (SELECT 1 FROM fatura_satirlar x WHERE x.belge_id = b.id AND $satLike))";
     }
     $top = '(SELECT COALESCE(SUM(s2.miktar), 0) FROM fatura_satirlar s2 WHERE s2.belge_id = b.id)';
     $kul = "(SELECT COALESCE(SUM(t.miktar), 0) FROM fatura_satirlar t JOIN fatura_belgeler tb ON tb.id = t.belge_id JOIN fatura_satirlar s ON s.id = t.kaynak_satir_id WHERE s.belge_id = b.id AND tb.durum = 'gecerli')";
@@ -1231,9 +1233,9 @@ function fatura_dogrula(PDO $pdo, array $g): array
         if ($seri === null) $h['seri_id'] = (int)($g['seri_id'] ?? 0) > 0 ? 'Seri bu belge türüne uygun değil ya da pasif.' : "Fatura Tanımları'nda '" . fatura_seri_gruplari()[(string)$bilgi['seri_grubu']] . "' grubu için aktif seri tanımlayın.";
         else { $v['seri'] = ['id' => (int)$seri['id'], 'kod' => (string)$seri['kod'], 'ad' => (string)$seri['ad']]; $v['seri_yil'] = $tarih !== null ? (int)substr($tarih, 0, 4) : null; }
     } else {
-        $fn = trim((string)($g['fatura_no'] ?? ''));
+        $fn = tr_buyuk((string)($g['fatura_no'] ?? ''));
         if (mb_strlen($fn) > 60) $h['fatura_no'] = 'Belge numarası en çok 60 karakter.';
-        elseif ($fn === '' && $tur !== 'siparis') $h['fatura_no'] = 'Karşı tarafın belge numarasını girin.';
+        elseif ($fn === '' && $tur !== 'siparis') $h['fatura_no'] = $tur === 'satis_ihracat' ? 'İhracat fatura numarasını girin (ör. IHR...).' : 'Karşı tarafın belge numarasını girin.';
         else $v['fatura_no'] = $fn === '' ? null : $fn;
     }
 
@@ -1265,14 +1267,18 @@ function fatura_dogrula(PDO $pdo, array $g): array
     $v['istisna'] = $ist === null ? null : ['kod' => (string)$ist['kod'], 'ad' => (string)$ist['ad']];
     $v['teslim'] = $tes === null ? null : (string)$tes['kod'];
 
-    $os = trim((string)($g['odeme_sekli'] ?? ''));
+    $os = tr_buyuk((string)($g['odeme_sekli'] ?? ''));
     $v['odeme_sekli'] = null;
     if ($os !== '') {
         $adlar = cari_hazir($pdo) ? array_map(static fn(array $t): string => (string)$t['ad'], cari_tanim_listesi($pdo, 'odeme_sekli', true)) : [];
-        if (!in_array($os, $adlar, true)) $h['odeme_sekli'] = 'Geçersiz ödeme şekli (Cari Tanımları).'; else $v['odeme_sekli'] = $os;
+        $esles = null;
+        foreach ($adlar as $oa) { if (cari_fold($oa) === cari_fold($os)) { $esles = $oa; break; } }
+        if ($esles === null) $h['odeme_sekli'] = 'Geçersiz ödeme şekli (Cari Tanımları).'; else $v['odeme_sekli'] = $esles;
     }
     foreach (['teslim_yeri' => 150, 'beyanname_no' => 60, 'plaka' => 60, 'sofor_adi' => 100, 'sevk_adresi' => 500, 'aciklama' => 1000] as $a => $max) {
-        $s = trim((string)($g[$a] ?? ''));
+        $s = $a === 'plaka'
+            ? tr_buyuk_ascii((string)($g[$a] ?? ''))
+            : tr_buyuk((string)($g[$a] ?? ''), in_array($a, ['sevk_adresi', 'aciklama'], true));
         if (mb_strlen($s) > $max) $h[$a] = "En çok $max karakter."; $v[$a] = $s === '' ? null : $s;
     }
     foreach (['brut_kg', 'net_kg'] as $a) {
@@ -1293,7 +1299,7 @@ function fatura_dogrula(PDO $pdo, array $g): array
     if (!$ham) $h['satir'] = 'En az bir satır girin.';
     elseif (count($ham) > FATURA_SATIR_MAX) $h['satir'] = 'Bir belgede en çok ' . FATURA_SATIR_MAX . ' satır olabilir.';
     $kartlar = [];
-    foreach (stok_kart_secenekleri($pdo) as $k) $kartlar[$k['id']] = ['id' => $k['id'], 'kod' => $k['kod'], 'ad' => $k['ad'], 'barkod' => $k['barkod'], 'ana_birim' => $k['birim'],
+    foreach (stok_kart_secenekleri($pdo) as $k) $kartlar[$k['id']] = ['id' => $k['id'], 'kod' => $k['kod'], 'ad' => $k['ad'], 'ingilizce_ad' => (string)($k['ingilizce_ad'] ?? ''), 'gtip' => (string)($k['gtip'] ?? ''), 'barkod' => $k['barkod'], 'ana_birim' => $k['birim'],
         'cevrim_birim' => $k['cevrim_birim'], 'cevrim_katsayi' => $k['cevrim_katsayi'], 'kdv_orani' => $k['kdv']];
     $kdvT = fatura_kdv_oranlari($pdo);
     $satirlar = [];
@@ -1307,12 +1313,23 @@ function fatura_dogrula(PDO $pdo, array $g): array
             if ($k === null) $e['kart_id'] = ctype_digit($kid) && stok_kart_oku($pdo, (int)$kid) !== null ? 'Pasif kart seçilemez.' : 'Stok kartı bulunamadı.';
         } elseif ((string)$r['kart_ara'] !== '') {
             $k = stok_kart_coz($kartlar, '', (string)$r['kart_ara']);
+            if ($k === null) {
+                $araFold = cari_fold((string)$r['kart_ara']);
+                $bul = null; $cok = false;
+                foreach ($kartlar as $kc) {
+                    if ($kc['ingilizce_ad'] !== '' && cari_fold($kc['ingilizce_ad']) === $araFold) {
+                        if ($bul !== null) { $cok = true; break; }
+                        $bul = $kc;
+                    }
+                }
+                if (!$cok && $bul !== null) $k = $bul;
+            }
             if ($k === null) $e['kart_id'] = 'Stok kartı bulunamadı.';
         } elseif ((string)$r['urun_adi'] !== '') {
             if (!empty($bilgi['stok_zorunlu'])) $e['kart_id'] = 'Sevk irsaliyesinde her satırda stok kartı zorunlu.';
             else $serbest = true;
         } else $e['kart_id'] = 'Stok kartı ya da ürün/hizmet adı girin.';
-        $urun = $k !== null ? (string)$k['ad'] : (string)$r['urun_adi'];
+        $urun = $k !== null ? (string)$k['ad'] : tr_buyuk((string)$r['urun_adi']);
         if (mb_strlen($urun) > 200) $e['urun_adi'] = 'Ürün adı en çok 200 karakter.';
         // Miktar / birim (stok kuralları: lt/m dışı tam sayı; çevrim biriminden ana birime)
         $milli = null; $birim = '';
@@ -1362,6 +1379,9 @@ function fatura_dogrula(PDO $pdo, array $g): array
             $e['kdv_orani'] = 'KDV oranı tanımlı oranlardan biri olmalı (' . implode(', ', array_map(static fn(int $x): string => '%' . $x, $kdvT['oranlar'])) . ').';
         } else $kdv = (int)$kh;
         $gt = (string)$r['gtip'];
+        if ($k !== null && $gt === '' && !empty($bilgi['ihracat']) && !empty($k['gtip']) && preg_match('/^\d{1,12}$/', (string)$k['gtip'])) {
+            $gt = (string)$k['gtip'];
+        }
         if (!preg_match('/^\d{0,12}$/', $gt)) $e['gtip'] = 'GTİP en çok 12 rakam.';
         $skg = [];
         foreach (['satir_brut_kg' => 'brut_kg', 'satir_net_kg' => 'net_kg'] as $a => $hd) {
@@ -1371,9 +1391,9 @@ function fatura_dogrula(PDO $pdo, array $g): array
         $sk = (string)$r['satir_kap'];
         $kapS = null;
         if ($sk !== '') { if (!preg_match('/^\d{1,6}$/', $sk)) $e['kap_adedi'] = 'Kap adedi 0–999999.'; else $kapS = (int)$sk; }
-        $lot = (string)$r['lot'];
+        $lot = tr_buyuk((string)$r['lot']);
         if (mb_strlen($lot) > 60) $e['lot'] = 'Lot en çok 60 karakter.';
-        $sa = (string)$r['satir_aciklama'];
+        $sa = tr_buyuk((string)$r['satir_aciklama']);
         if (mb_strlen($sa) > 200) $e['aciklama'] = 'Satır açıklaması en çok 200 karakter.';
         $ksid = (string)$r['kaynak_satir_id'];
         if ($ksid !== '' && !ctype_digit($ksid)) $e['kaynak_satir_id'] = 'Geçersiz kaynak satırı.';
@@ -1458,8 +1478,9 @@ function fatura_kaydet(PDO $pdo, array $g, int $uid): array
     $ic = null; $stokMap = [];
     try {
         $s = fatura_tx($pdo, function () use ($pdo, $v, $bilgi, $uid, &$ic, &$stokMap): array {
-            // (a) kartlar → (b) kaynak belgeler → (c) seri  (sabit kilit sırası; kilitlerden önce düz SELECT yok)
+            // (a) kartlar → (b) cari → (c) kaynak belgeler → (d) seri  (sabit kilit sırası; kilitlerden önce düz SELECT yok)
             stok_kart_kilitle($pdo, array_values(array_filter(array_column($v['satirlar'], 'kart_id'))));
+            cari_kart_kilitle($pdo, [(int)$v['cari_id']]);
             fatura_belge_kilitle($pdo, $v['kaynak_belgeler']);
             $sira = null; $faturaNo = $v['fatura_no'];
             if ($v['seri'] !== null) {
@@ -1472,7 +1493,7 @@ function fatura_kaydet(PDO $pdo, array $g, int $uid): array
                 $ilk = $kk['h'] ? (string)reset($kk['h']) : 'Satır ' . (array_key_first($kk['sh']) + 1) . ': ' . (string)reset($kk['sh'][array_key_first($kk['sh'])]);
                 return fatura_hata($ilk, ['alanlar' => $kk['h'], 'satir_hatalari' => $kk['sh']] + ($kk['kod'] !== null ? ['kod' => $kk['kod']] : []));
             }
-            if ($bilgi['duzenleyen'] === 'karsi' && $faturaNo !== null && ($m = fatura_mukerrer_bul($pdo, (string)$bilgi['sinif'], $v['cari_id'], $faturaNo)) !== null) {
+            if ($bilgi['duzenleyen'] === 'karsi' && $faturaNo !== null && ($m = fatura_mukerrer_bul($pdo, (string)$bilgi['sinif'], $v['cari_id'], $faturaNo, true)) !== null) {
                 return fatura_hata('Bu cari için aynı numaralı belge zaten var: ' . $m['belge_no'] . '.', ['kod' => 'mukerrer', 'alanlar' => ['fatura_no' => 'Mükerrer belge numarası.']]);
             }
             if ($v['seri'] !== null && ($son = fatura_seri_son_tarih($pdo, $v['seri']['id'], (int)$v['seri_yil'])) !== null && $son > $v['tarih']) {
@@ -1558,6 +1579,9 @@ function fatura_kaydet(PDO $pdo, array $g, int $uid): array
     audit_log_event('create', 'fatura', (int)$s['id'], null, ['tur' => $v['tur'], 'belge_no' => $s['belge_no'], 'fatura_no' => $s['fatura_no'], 'cari_id' => $v['cari_id'], 'depo' => $v['depo'],
         'pb' => $v['pb'], 'cari_tutar' => $bilgi['cari'] !== null ? $v['toplam']['cari'] / 100 : null, 'satir' => count($v['satirlar']), 'stok_fis_id' => $s['stok_fis_id'],
         'cari_hareket_id' => $s['cari_hareket_id'], 'kaynak_belgeler' => $v['kaynak_belgeler'], 'uyari' => $s['uyari']]);
+    if (!empty($g['kopru_kanal']) && !empty($g['kopru_id']) && $v['tur'] === 'satis_ihracat' && function_exists('fatura_siparis_kopru_bag_kaydet')) {
+        fatura_siparis_kopru_bag_kaydet($pdo, (string)$g['kopru_kanal'], (int)$g['kopru_id'], (int)$s['id']);
+    }
     return $s;
 }
 
@@ -1568,7 +1592,7 @@ function fatura_kaydet(PDO $pdo, array $g, int $uid): array
  */
 function fatura_iptal(PDO $pdo, int $id, string $neden, int $uid): array
 {
-    $neden = trim($neden);
+    $neden = tr_buyuk($neden);
     if (mb_strlen($neden) < 3) return fatura_hata('İptal nedeni en az 3 karakter olmalı.', ['alanlar' => ['neden' => 'Neden zorunlu (en az 3 karakter).']]);
     if (mb_strlen($neden) > 500) return fatura_hata('İptal nedeni en çok 500 karakter.', ['alanlar' => ['neden' => 'Çok uzun.']]);
     $b = fatura_ham($pdo, $id);
@@ -1633,3 +1657,5 @@ function fatura_siparis_kapat(PDO $pdo, int $id, bool $kapat, string $neden, int
     audit_log_event('update', 'fatura', $id, ['kapali' => (int)$b['kapali']], ['kapali' => $kapat ? 1 : 0, 'neden' => $kapat ? $neden : null]);
     return ['ok' => true, 'hata' => null, 'id' => $id, 'belge_no' => (string)$b['belge_no']];
 }
+
+require_once __DIR__ . '/fatura_siparis_kopru.php';

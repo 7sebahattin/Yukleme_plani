@@ -28,7 +28,7 @@
         p: { parca: 'parca', detay: 'detay', ekstre: 'ekstre', kart: 'kart', id: 'id', sekme: 'sekme', donem: 'donem' },
         /* POST `islem` değerleri (cari_kaydet.php) */
         islem: { hareket: 'hareket_ekle', virman: 'virman_ekle', tanimDurum: 'tanim_durum',
-                 tanimKaydet: 'tanim_kaydet', tanimSil: 'tanim_sil', iceAktar: 'ice_aktar' },
+                 tanimKaydet: 'tanim_kaydet', tanimSil: 'tanim_sil' },
         /* Virman için sunucunun beklediği ek kaynak alanı (cari_id'nin kopyası) */
         virmanKaynakAlan: 'kaynak_id',
         /* Oturum/anahtar alanı adları */
@@ -72,7 +72,7 @@
         alacak_dekont: { ad: 'Alacak Dekontu',       gruplar: '',       acik: true,  ipucu: '<b>Alacak</b> yazılır: cari alacaklanır (ör. iade, iskonto). Açıklama zorunlu.' },
         virman:        { ad: 'Cariler Arası Virman', gruplar: 'virman', acik: true,  ipucu: 'Kaynak cari <b>alacaklanır</b>, hedef cari <b>borçlanır</b>. Aynı para birimi; açıklama zorunlu.' }
     };
-    var SEMBOL = { TRY: '₺', USD: '$', EUR: '€' };
+    var SEMBOL = { TRY: '₺', USD: '$', EUR: '€', GBP: '£', CHF: 'CHF', RUB: '₽', JPY: '¥', SAR: 'SAR', AED: 'AED', AUD: 'A$', CAD: 'C$', CNY: '¥', AZN: '₼' };
     var KISAYOL_TUR = { t: 'tahsilat', o: 'odeme', d: 'borc_dekont' };
     var ODAK = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
@@ -232,8 +232,8 @@
         var ov = e.target;
         if (ov.classList && ov.classList.contains('pm-overlay') && ov === mdownHedef && acik === ov && !ov.hasAttribute('data-kirli')) modalKapat();
     });
-    document.addEventListener('input', function (e) { var ov = e.target.closest && e.target.closest('.pm-overlay'); if (ov) ov.setAttribute('data-kirli', '1'); });
-    document.addEventListener('change', function (e) { var ov = e.target.closest && e.target.closest('.pm-overlay'); if (ov) ov.setAttribute('data-kirli', '1'); });
+    document.addEventListener('input', function (e) { var ov = e.isTrusted && e.target.closest && e.target.closest('.pm-overlay'); if (ov) ov.setAttribute('data-kirli', '1'); });
+    document.addEventListener('change', function (e) { var ov = e.isTrusted && e.target.closest && e.target.closest('.pm-overlay'); if (ov) ov.setAttribute('data-kirli', '1'); });
 
     /* ═════════ Menüler (Dekont ▾, ⋯) — liste .cari kökünün sonunda ═════════ */
     var menuAcik = null, sonMenuTetik = null;
@@ -554,7 +554,6 @@
             btn.dataset.kilit = ''; btn.disabled = false;
             if (s.j && s.j.ok) {
                 var msg = btn.getAttribute('data-ok') || s.j.mesaj || SOZLESME.m.kaydedildi;
-                if (islem === SOZLESME.islem.iceAktar && s.j.eklenen != null) msg = 'İçe aktarıldı: ' + s.j.eklenen + ' kart eklendi, ' + (s.j.atlanan || 0) + ' atlandı';
                 if (s.j.uyari) msg += ' — ' + s.j.uyari;
                 if (kartlarSayfasi() && /^kart_(durum)$/.test(islem)) { toast(msg); return tazele(); }
                 yenileToastla(msg, islem === 'kart_sil' ? SOZLESME.uc.kartlar : (guvenliYol(s.j.yonlendir) ? s.j.yonlendir : null));
@@ -567,6 +566,8 @@
     function formSifirla(f) {
         f.reset(); hataTemizle(f);
         delete f.dataset.pbElle; delete f.dataset.kilit; f._kopya = null;
+        if (f._kurOto) f._kurOto.temizle();
+        if (f.elements.kur) f.elements.kur.dataset.kurOto = '';
         var a = f.elements[SOZLESME.alan.istek]; if (a) a.value = yeniAnahtar();
         $$('[data-cari-secici]', f).forEach(function (w) {
             if (w.hasAttribute('data-kilitli')) return;
@@ -604,12 +605,25 @@
         $$('[data-cari-etiket]', m).forEach(function (x) { x.textContent = r.value === 'virman' ? 'Kaynak cari' : 'Cari'; });
         kurUygula(f); virmanOnizle(m);
     }
+    function kurOtoAl(f) {
+        if (!f || !window.DovizOto || !f.elements.kur) return null;
+        if (!f._kurOto) {
+            f._kurOto = window.DovizOto.bagla({
+                form: f,
+                tarihEl: f.elements.tarih,
+                kurEl: f.elements.kur,
+                pbFn: function () { return ($('input[name="para_birimi"]:checked', f) || {}).value || 'TRY'; }
+            });
+        }
+        return f._kurOto;
+    }
     function kurUygula(f) {
         var k = $('[data-kur]', f); if (!k) return;
         var pb = ($('input[name="para_birimi"]:checked', f) || {}).value;
         var tr = pb === 'TRY';
         k.hidden = tr;
-        $$('input', k).forEach(function (i) { i.disabled = tr; if (tr) i.value = ''; });
+        $$('input', k).forEach(function (i) { i.disabled = tr; if (tr) { i.value = ''; i.dataset.kurOto = ''; } });
+        var ko = kurOtoAl(f); if (ko) ko.guncelle(false);
     }
     function virmanOnizle(m) {
         var o = m && $('[data-virman-onizleme]', m); if (!o) return;
@@ -688,6 +702,7 @@
         var f = $('form', m);
         if (t.name === 'tur') turUygula(m);
         if (t.name === 'para_birimi') { if (f) { f.dataset.pbElle = '1'; kurUygula(f); } virmanOnizle(m); }
+        if (t.name === 'tarih' && f) { var ko = kurOtoAl(f); if (ko) ko.guncelle(false); }
     });
 
     /* ═════════ Kart modalı ═════════ */
@@ -698,6 +713,38 @@
         if (s) { try { var v = JSON.parse(s.textContent || 'null'); if (v && (!id || !v.id || String(v.id) === String(id))) return v; } catch (x) { /* sıradakine geç */ } }
         return null;
     }
+    /* v611: müstahsil vurgusu (TCKN / Telefon / Doğum tarihi), doğum tarihi yalnız müstahsilde, pasif tip seçeneği, hızlı kart eksik vurgusu */
+    var EKSIK_ALAN = { unvan: ['unvan'], tip: ['tip'], kimlik: ['vergi_no', 'tckn'], iletisim: ['telefon', 'adres'], telefon: ['telefon'], tckn: ['tckn'], dogum_tarihi: ['dogum_tarihi'], vergi_no: ['vergi_no'] };
+    function mustahsilUygula(m) {
+        var f = m && $('form', m); if (!f || !f.elements.tip) return;
+        var must = f.elements.tip.value === 'mustahsil';
+        $$('[data-cr-mustahsil-alan]', m).forEach(function (el) { el.hidden = !must; $$('input', el).forEach(function (x) { x.disabled = !must; }); });
+        $$('[data-cr-vurgu="mustahsil"]', m).forEach(function (el) { el.classList.toggle('cari-vurgu', must); });
+        $$('[data-cr-mustahsil-ipucu]', m).forEach(function (el) { el.hidden = !must; });
+    }
+    function kartEkUygula(m, f, v) {
+        $$('.cari-eksik', m).forEach(function (x) { x.classList.remove('cari-eksik'); });
+        if (f.elements.tip && f.elements.tip.options) {
+            Array.prototype.forEach.call(f.elements.tip.options, function (o) {
+                if (o.getAttribute('data-pasif') === '1') o.disabled = !(v && String(v.tip) === o.value);
+            });
+        }
+        mustahsilUygula(m);
+        ((v && v.eksik) || []).forEach(function (k) {
+            (EKSIK_ALAN[k] || []).forEach(function (ad) {
+                var e = f.elements[ad]; var l = e && e.closest ? e.closest('.pm-label') : null;
+                if (l) l.classList.add('cari-eksik');
+            });
+        });
+    }
+    document.addEventListener('change', function (e) {
+        var t = e.target, m = t.closest && t.closest('#crModalKart'); if (!m) return;
+        if (t.name === 'tip') mustahsilUygula(m);
+    });
+    document.addEventListener('input', function (e) {
+        var t = e.target, l = t.closest && t.closest('#crModalKart .cari-eksik');
+        if (l && String(t.value || '').trim() !== '') l.classList.remove('cari-eksik');
+    });
     function kartAc(duzenle, opener) {
         var m = document.getElementById('crModalKart'); if (!m) return;
         var f = $('form', m); if (!f) return;
@@ -708,6 +755,7 @@
             var b = $('#crKartBaslik', m); if (b) b.textContent = duzenle ? SOZLESME.m.duzenleCari : SOZLESME.m.yeniCari;
             var kb = $('.cari-kayit-bilgi', m); if (kb) { kb.hidden = !(duzenle && v && v.kayit_bilgi); if (!kb.hidden) kb.textContent = v.kayit_bilgi; }
             if (duzenle && v) { doldur(f, v); if (f.elements.id && v.id != null) f.elements.id.value = v.id; }
+            kartEkUygula(m, f, duzenle ? v : null);
             modalAc('crModalKart', opener, geriOdak);
         }
         if (!duzenle) { ac(null); return; }
@@ -782,9 +830,6 @@
             zorlaOdak = null;
             return;
         }
-
-        var ice = t.closest('[data-ice-aktar]');
-        if (ice) { e.preventDefault(); hizliIslem(ice, SOZLESME.islem.iceAktar); return; }
 
         var kop = t.closest('[data-kopyala]');
         if (kop) { e.preventDefault(); kopyala(kop); return; }
@@ -989,21 +1034,92 @@
         }
     });
 
-    /* Alt sekmeler (Ekstre | Bilgiler) */
+    /* Alt sekmeler (Ekstre | Bilgiler | HKS Bildirim) */
     function sekmeSec(t, odak) {
         var grup = t.parentNode;
         $$('[role=tab]', grup).forEach(function (x) { x.setAttribute('aria-selected', String(x === t)); x.setAttribute('tabindex', x === t ? '0' : '-1'); });
         $$('[role=tabpanel]', grup.parentNode).forEach(function (p) { p.hidden = p.id !== t.getAttribute('aria-controls'); });
         if (odak) t.focus();
+        if (t.id === 'crSekmeHks') hksYukle();
     }
     document.addEventListener('click', function (e) {
         var t = e.target.closest && e.target.closest('.cari-altsekme'); if (!t) return;
         sekmeSec(t);
         try {
             var u = new URL(location.href);
-            if (t.id === 'crSekmeBilgi') u.searchParams.set(SOZLESME.p.sekme, 'bilgiler'); else u.searchParams.delete(SOZLESME.p.sekme);
+            if (t.id === 'crSekmeBilgi') u.searchParams.set(SOZLESME.p.sekme, 'bilgiler');
+            else if (t.id === 'crSekmeHks') u.searchParams.set(SOZLESME.p.sekme, 'hks');
+            else u.searchParams.delete(SOZLESME.p.sekme);
             history.replaceState(history.state, '', u.pathname.replace(/^.*\//, '') + u.search);
         } catch (x) { /* kritik değil */ }
+    });
+
+    /* v629 — HKS Bildirim sekmesi: panel ilk açılışta ?parca=hks ile yüklenir (salt okunur; cari seçimi tabloyu her seferinde taramasın) */
+    var hksSeq = 0;
+    function hksYukle() {
+        var panel = document.getElementById('crPanelHks');
+        if (!panel || !panel.hasAttribute('data-cr-hks-yukle')) return;
+        var url = panel.getAttribute('data-cr-hks-yukle'), seq = ++hksSeq;
+        yukleniyor(panel, true);
+        parcaGetir(url).then(function (html) {
+            if (seq !== hksSeq || !document.body.contains(panel)) return;
+            var pc = parcaCoz(html, '#crPanelHks'); if (!pc) throw new Error('parca');
+            yukleniyor(panel, false);
+            panel.removeAttribute('data-cr-hks-yukle');
+            panel.innerHTML = pc.ic; tekrarFn = null;
+        }).catch(function () {
+            if (seq !== hksSeq) return;
+            yukleniyor(panel, false); yukleHata(panel, hksYukle);
+        });
+    }
+    /* Süzgeç (tarih aralığı + HKS firması + ürün + plaka + parti no; istemcide) — üstteki toplamlar YALNIZ görünen satırlardan yeniden hesaplanır */
+    var HKS_SUZ = '[data-hks-bas], [data-hks-bit], [data-hks-firma-sec], [data-hks-urun], [data-hks-plaka], [data-hks-parti]';
+    function hksAnahtar(v) {
+        return String(v || '').replace(/[İıi]/g, 'I').replace(/[Şş]/g, 'S').replace(/[Ğğ]/g, 'G').replace(/[Üü]/g, 'U')
+            .replace(/[Öö]/g, 'O').replace(/[Çç]/g, 'C').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+    function hksSayi(n, ond) {
+        var s = (Math.round(n * Math.pow(10, ond)) / Math.pow(10, ond)).toFixed(ond).split('.');
+        return s[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (ond ? ',' + s[1] : '');
+    }
+    function hksSuz(panel) {
+        var g = function (sel) { var el = $(sel, panel); return el ? el.value : ''; };
+        var bas = g('[data-hks-bas]'), bit = g('[data-hks-bit]'), f = g('[data-hks-firma-sec]'), urun = g('[data-hks-urun]');
+        var plaka = hksAnahtar(g('[data-hks-plaka]')), parti = hksAnahtar(g('[data-hks-parti]'));
+        if (bas && bit && bas > bit) { var t = bas; bas = bit; bit = t; }
+        var n = 0, kg = 0, ku = 0, ru = 0, hepsi = 0;
+        $$('.cari-hks-satir', panel).forEach(function (r) {
+            hepsi++;
+            var tr = r.getAttribute('data-tarih') || '';
+            var gor = (f === '' || r.getAttribute('data-hks-firma') === f)
+                && (!bas || (tr !== '' && tr >= bas)) && (!bit || (tr !== '' && tr <= bit))
+                && (urun === '' || r.getAttribute('data-urun') === urun)
+                && (plaka === '' || (r.getAttribute('data-plaka') || '').indexOf(plaka) !== -1)
+                && (parti === '' || (r.getAttribute('data-parti') || '').indexOf(parti) !== -1);
+            r.hidden = !gor;
+            if (!gor) { if (r.open) r.open = false; return; }
+            n++; kg += parseFloat(r.getAttribute('data-kg')) || 0; ku += parseInt(r.getAttribute('data-kunye'), 10) || 0; ru += parseFloat(r.getAttribute('data-rusum')) || 0;
+        });
+        var yaz = function (sel, v) { var el = $(sel, panel); if (el) el.textContent = v; };
+        yaz('[data-hks-say]', String(n)); yaz('[data-hks-kg]', hksSayi(kg, 0)); yaz('[data-hks-kunye]', String(ku)); yaz('[data-hks-rusum]', hksSayi(ru, 2));
+        var aktif = !!(bas || bit || f || urun || plaka || parti);
+        var bil = $('[data-hks-suz-bilgi]', panel);
+        if (bil) { bil.hidden = !aktif; bil.textContent = aktif ? 'Süzgeç: ' + n + ' / ' + hepsi + ' bildirim' : ''; }
+        var tm = $('[data-hks-temizle]', panel); if (tm) tm.hidden = !aktif;
+        var bos = $('.cari-hks-bos', panel); if (bos) bos.hidden = n > 0;
+    }
+    document.addEventListener('click', function (e) {
+        var c = e.target.closest && e.target.closest('[data-hks-temizle]'); if (!c) return;
+        var panel = c.closest('#crPanelHks'); if (!panel) return;
+        $$(HKS_SUZ, panel).forEach(function (el) { el.value = ''; });
+        hksSuz(panel);
+        var ilk = $('[data-hks-bas]', panel); if (ilk) ilk.focus();
+    });
+    ['input', 'change'].forEach(function (tur) {
+        document.addEventListener(tur, function (e) {
+            var el = e.target; if (!el || !el.matches || !el.matches(HKS_SUZ)) return;
+            var panel = el.closest('#crPanelHks'); if (panel) hksSuz(panel);
+        });
     });
     document.addEventListener('keydown', function (e) {
         var t = e.target.closest && e.target.closest('.cari-altsekme, .cari-tanim-nav-oge'); if (!t) return;
@@ -1050,7 +1166,11 @@
         var d = donemAdi(c);
         $$('.cari-cip', c.parentNode).forEach(function (x) { x.setAttribute('aria-pressed', String(x === c)); });
         var oz = $('.cari-ozel-tarih', form); if (oz) oz.hidden = d !== 'ozel';
-        if (d === 'ozel') { var bi = $('input[name="bas"]', form); if (bi) bi.focus(); return; }
+        if (d === 'ozel') {
+            /* Önceki çipin (ör. "Bu yıl") yanıtı hâlâ yoldaysa geç gelince paneli yeniden çizer ve tarih alanlarını gizlerdi → bekleyen yüklemeyi geçersiz kıl. */
+            ekstreSeq++; yukleniyor(document.getElementById('crPanelEkstre'), false);
+            var bi = $('input[name="bas"]', form); if (bi) bi.focus(); return;
+        }
         var t = donemTarih(d); if (!t) return;
         if (form.elements.bas) form.elements.bas.value = t[0]; if (form.elements.bit) form.elements.bit.value = t[1];
         ekstreYukle(form);
@@ -1073,6 +1193,7 @@
         if (form) ekstreParams(form).forEach(function (v, k) { p.set(k, v); });
         if (id) p.set(SOZLESME.p.id, id);
         var sb = $('#crSekmeBilgi'); if (sb && sb.getAttribute('aria-selected') === 'true') p.set(SOZLESME.p.sekme, 'bilgiler');
+        var sh = $('#crSekmeHks'); if (sh && sh.getAttribute('aria-selected') === 'true') p.set(SOZLESME.p.sekme, 'hks');
         var qs = p.toString();
         var det = document.getElementById('crDetay');
         yukleniyor(det, true);
@@ -1220,7 +1341,7 @@
             else if (document.getElementById('crModalKart') && yeni === '1') kartAc(false, null);
             try { q.delete('yeni'); q.delete('cari'); var s = q.toString(); history.replaceState(history.state, '', location.pathname.replace(/^.*\//, '') + (s ? '?' + s : '') + location.hash); } catch (x) { /* kritik değil */ }
         }
-        /* Tanımlar: #grup / #odeme_sekli / #ice_aktar derin bağı */
+        /* Tanımlar: #grup / #odeme_sekli derin bağı */
         var h = (location.hash || '').slice(1);
         if (h) {
             var hedef = $$('.cari-tanim-nav-oge').filter(function (t) { return t.id === h || t.getAttribute('data-sekme') === h || t.getAttribute('aria-controls') === h; })[0];

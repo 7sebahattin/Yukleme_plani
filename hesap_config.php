@@ -20,10 +20,10 @@ const HESAP_UPLOAD_HTACCESS = "# Fiş dosyaları yalnız hesap_dosya.php üzerin
 
 function hesap_kategoriler(): array {
     return [
-        'gelir'  => ['Hesabıma gelen para','Şirketten gelen ödeme','Müşteriden gelen ödeme','İade alınan para','Diğer gelir'],
-        'gider'  => ['Yemek gideri','Şirket malzemesi','Yakıt','Otel / Konaklama','Kargo','Ofis gideri','Market / Temizlik','Personel gideri','Günlük harcama','Diğer gider'],
-        'havale' => ['Gönderilen havale','Gelen havale','Kişiye verilen para','Kişiden alınan para'],
-        'nakit'  => ['Elden ödeme','Elden alınan para','Nakit avans','Nakit harcama'],
+        'gelir'  => ['HESABIMA GELEN PARA','ŞİRKETTEN GELEN ÖDEME','MÜŞTERİDEN GELEN ÖDEME','İADE ALINAN PARA','DİĞER GELİR'],
+        'gider'  => ['YEMEK GİDERİ','ŞİRKET MALZEMESİ','YAKIT','OTEL / KONAKLAMA','KARGO','OFİS GİDERİ','MARKET / TEMİZLİK','PERSONEL GİDERİ','GÜNLÜK HARCAMA','DİĞER GİDER'],
+        'havale' => ['GÖNDERİLEN HAVALE','GELEN HAVALE','KİŞİYE VERİLEN PARA','KİŞİDEN ALINAN PARA'],
+        'nakit'  => ['ELDEN ÖDEME','ELDEN ALINAN PARA','NAKİT AVANS','NAKİT HARCAMA'],
     ];
 }
 

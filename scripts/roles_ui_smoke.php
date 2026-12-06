@@ -18,6 +18,7 @@ error_reporting(E_ALL);
 ini_set('display_errors', '1');
 
 $ROOT = dirname(__DIR__);
+require_once $ROOT . '/config/buyuk_harf.php';
 require_once $ROOT . '/config/role_permission_matrix.php';
 require_once $ROOT . '/config/role_data_scope.php';
 require_once $ROOT . '/config/beyan_permissions.php';
@@ -152,11 +153,11 @@ ok('Günlük işçi sayfasının bağımsız Gör izni var', str_contains($list,
 $created = renderPage(['csrf' => 'x', 'action' => 'create_role', 'label' => 'Depo Kontrol',
     'permissions' => ['attendance.daily_scan']]);
 ok('oluşturma hatasız', !str_starts_with($created, '__ERROR__'), $created);
-ok('yeni rol listede görünüyor', str_contains($created, 'Depo Kontrol'));
+ok('yeni rol listede görünüyor', str_contains($created, 'DEPO KONTROL'));
 ok('otomatik slug üretildi', str_contains($created, 'depo_kontrol'));
 ok('audit "create" olayı yazıldı', !empty($AUDIT_LOG) && end($AUDIT_LOG)['action'] === 'create' && end($AUDIT_LOG)['module'] === 'roles');
 
-$row = db()->query("SELECT id, slug FROM roles WHERE label = 'Depo Kontrol'")->fetch();
+$row = db()->query("SELECT id, slug FROM roles WHERE label = 'DEPO KONTROL'")->fetch();
 ok('DB\'de rol satırı oluştu', $row !== false);
 $permRows = db()->prepare("SELECT permission FROM role_permissions WHERE role_id = ?");
 $permRows->execute([(int)$row['id']]);
@@ -166,7 +167,7 @@ ok('seçilen yetki role_permissions\'a yazıldı',
 // ── 3) Aynı isimle ikinci rol reddedilir ────────────────────────────────
 $dup = renderPage(['csrf' => 'x', 'action' => 'create_role', 'label' => 'Depo Kontrol', 'permissions' => []]);
 ok('mükerrer isim reddedildi', str_contains($dup, 'zaten var'));
-$dupCount = (int)db()->query("SELECT COUNT(*) FROM roles WHERE label = 'Depo Kontrol'")->fetchColumn();
+$dupCount = (int)db()->query("SELECT COUNT(*) FROM roles WHERE label = 'DEPO KONTROL'")->fetchColumn();
 ok('DB\'de hâlâ tek satır var', $dupCount === 1);
 
 // ── 4) Kilitlenme koruması: son users.admin kaybolacaksa geri al ────────
@@ -184,7 +185,7 @@ $ANY_ACTIVE_HAS_PERM = true;
 $edited = renderPage(['csrf' => 'x', 'action' => 'update_role', 'id' => '3', 'label' => 'Depo Sorumlusu (Vardiya)',
     'permissions' => ['records.read','records.loading.create','role.permissions.detailed','extension.example','injected.unknown'], 'scope_mode'=>'selected', 'scope_depots'=>['Örnek Depo B','Bilinmeyen Depo']]);
 ok('düzenleme hatasız', !str_starts_with($edited, '__ERROR__'), $edited);
-ok('yeni ad listede', str_contains($edited, 'Depo Sorumlusu (Vardiya)'));
+ok('yeni ad listede', str_contains($edited, 'DEPO SORUMLUSU (VARDİYA)'));
 $slugRow = db()->query("SELECT slug FROM roles WHERE id = 3")->fetch();
 ok('slug değişmedi', $slugRow['slug'] === 'depo_sorumlusu');
 $newPerms = db()->prepare("SELECT permission FROM role_permissions WHERE role_id = 3");
@@ -224,7 +225,7 @@ $delOk = renderPage(['csrf' => 'x', 'action' => 'delete_role', 'id' => '3']);
 ok('kullanıcısız özel rol silindi', !str_starts_with($delOk, '__ERROR__'), $delOk);
 ok('rol DB\'den kalktı', (int)db()->query("SELECT COUNT(*) FROM roles WHERE id = 3")->fetchColumn() === 0);
 ok('role_permissions da temizlendi', (int)db()->query("SELECT COUNT(*) FROM role_permissions WHERE role_id = 3")->fetchColumn() === 0);
-ok('silinen rol listede artık yok', !str_contains($delOk, 'Depo Sorumlusu (Vardiya)'));
+ok('silinen rol listede artık yok', !str_contains($delOk, 'DEPO SORUMLUSU (VARDİYA)'));
 
 echo "\n" . ($fail === 0 ? "TÜMÜ GEÇTİ" : "$fail TEST BAŞARISIZ") . "\n";
 exit($fail === 0 ? 0 : 1);

@@ -11,6 +11,11 @@
 //   · serbest metin pg_metin_temizle() (denetim karakteri atılır, kırpılır); "=+-@" ile başlayan metin düz metin kalır
 //     (ekranda h() ile, dışa aktarımda metin hücresi / CSV öneki ile korunur)
 //   · kişiler yalnız puantaj_giris_kisiler'e eklenir (aktif depo damgası); başka tabloya dokunulmaz
+// v620 GÜNCELLEME: «ID» sütunu dolu satır = mevcut kişiyi GÜNCELLER (ID görünür depo kuralındaki bir kişi olmalı; yoksa satır atlanır —
+// ASLA yeni kayıt açılmaz), ID boş satır = YENİ kişi (eski kurallar: aynı ad varsa atlanır). Dosyada OLMAYAN sütun değişmez;
+// sütun var + hücre boş = o alan temizlenir (Ad Soyad hariç: boşsa satır atlanır); hatalı değer (IBAN/TC/tarih/…) = o alan DEĞİŞMEZ + uyarı.
+// Kimlik (tc/dogum_tarihi/cinsiyet/medeni_hal) ve IBAN sütunları yalnız kolon kurulu + izin varsa okunur. Güncelleme listesi:
+// pge_guncelleme_listesi_uret (kayıtlı AKTİF kişiler + ID; aynı dosya geri yüklenebilir).
 // Saf ayrıştırıcılar DB bilmez → scripts/puantaj_cizelgesi_smoke.php.
 // =========================================================
 declare(strict_types=1);
@@ -19,7 +24,7 @@ require_once __DIR__ . '/xlsx_export.php';
 const PGE_MAX_BAYT = 2097152;        // 2 MB
 const PGE_MAX_SATIR = 500;           // en çok veri satırı
 const PGE_ONIZLEME_SATIR = 20;       // önizlemede gösterilen satır
-const PGE_MAX_SUTUN = 10;            // yalnız ilk 10 sütun okunur
+const PGE_MAX_SUTUN = 16;            // yalnız ilk 16 sütun okunur (v620: ID + kimlik sütunları)
 const PGE_BASLIK_ARAMA = 5;          // başlık satırı ilk kaç satırda aranır
 
 /** Başlık takma adları (pc_fold + noktalama atılmış). */
@@ -33,6 +38,27 @@ function pge_gorev_basliklari(): array
 }
 
 /** v562: «bağlı çavuş» sütun başlığı takma adları. */
+/** v619: IBAN sütunu başlıkları (katlanmış). */
+function pge_iban_basliklari(): array
+{
+    return ['iban', 'iban no', 'iban numarasi', 'ibanno'];
+}
+
+/** v620: ID ve kimlik sütunu başlıkları (katlanmış). */
+function pge_id_basliklari(): array
+{
+    return ['id', 'kisi id', 'sistem id', 'kayit id', 'kisi no', 'sistem no'];
+}
+function pge_kimlik_basliklari(): array
+{
+    return [
+        'tc' => ['tc', 'tc no', 'tckn', 'tc kimlik', 'tc kimlik no', 'tc kimlik numarasi', 't c kimlik no', 't c', 't c no', 'kimlik no', 'kimlik numarasi', 'tc kimlik nosu'],
+        'dogum_tarihi' => ['dogum tarihi', 'dogum', 'dogum t', 'd tarihi', 'dogum tarih', 'birth date', 'date of birth'],
+        'cinsiyet' => ['cinsiyet', 'cinsiyeti', 'cins', 'gender'],
+        'medeni_hal' => ['medeni hal', 'medeni hali', 'medeni durum', 'medeni durumu', 'medeni'],
+    ];
+}
+
 function pge_cavus_basliklari(): array
 {
     return ['cavus', 'cavusu', 'bagli cavus', 'bagli cavusu', 'cavus adi', 'cavus ad', 'foreman'];
@@ -247,58 +273,106 @@ function pge_dosya_oku(array $dogrulanmis): array
 // ── Ayrıştırma (saf) ────────────────────────────────────────
 
 /**
- * Ham satırlardan başlık satırını bulur (ilk PGE_BASLIK_ARAMA satırda "Ad / Ad Soyad / İsim" + isteğe bağlı "Görev / Ünvan");
+ * Ham satırlardan başlık satırını bulur (ilk PGE_BASLIK_ARAMA satırda "Ad / Ad Soyad / İsim" + isteğe bağlı diğerleri);
  * bulunamazsa başlıksız: 1. sütun ad, 2. sütun görev, ilk satırdan itibaren veri.
- * @return array{baslik:bool,ad:int,gorev:int,cavus:int,bas:int}   bas = ilk veri satırının dizin numarası
+ * @return array{baslik:bool,ad:int,gorev:int,cavus:int,iban:int,id:int,tc:int,dogum_tarihi:int,cinsiyet:int,medeni_hal:int,bas:int}
+ *   bas = ilk veri satırının dizin numarası; bulunmayan sütun -1 (v619 iban, v620 id + kimlik)
  */
 function pge_baslik_bul(array $satirlar): array
 {
-    $adS = array_flip(pge_ad_basliklari());
-    $gorS = array_flip(pge_gorev_basliklari());
-    $cavS = array_flip(pge_cavus_basliklari());
+    $esler = ['ad' => pge_ad_basliklari(), 'gorev' => pge_gorev_basliklari(), 'cavus' => pge_cavus_basliklari(), 'iban' => pge_iban_basliklari(), 'id' => pge_id_basliklari()] + pge_kimlik_basliklari();
+    $harita = [];
+    foreach ($esler as $alan => $adlar) foreach ($adlar as $a) $harita[$a] ??= $alan;
+    $bos = ['ad' => -1, 'gorev' => -1, 'cavus' => -1, 'iban' => -1, 'id' => -1, 'tc' => -1, 'dogum_tarihi' => -1, 'cinsiyet' => -1, 'medeni_hal' => -1];
     for ($i = 0, $n = min(count($satirlar), PGE_BASLIK_ARAMA); $i < $n; $i++) {
-        $ad = -1; $gorev = -1; $cavus = -1;
+        $b = $bos;
         foreach ($satirlar[$i] as $j => $v) {
             $k = pge_baslik_kat((string)$v);
-            if ($k === '') continue;
-            if ($ad < 0 && isset($adS[$k])) $ad = (int)$j;
-            elseif ($gorev < 0 && isset($gorS[$k])) $gorev = (int)$j;
-            elseif ($cavus < 0 && isset($cavS[$k])) $cavus = (int)$j;
+            if ($k === '' || !isset($harita[$k])) continue;
+            $alan = $harita[$k];
+            if ($b[$alan] < 0) $b[$alan] = (int)$j;
         }
-        if ($ad >= 0) return ['baslik' => true, 'ad' => $ad, 'gorev' => $gorev, 'cavus' => $cavus, 'bas' => $i + 1];
+        if ($b['ad'] >= 0) return ['baslik' => true] + $b + ['bas' => $i + 1];
     }
-    return ['baslik' => false, 'ad' => 0, 'gorev' => 1, 'cavus' => -1, 'bas' => 0];
+    return ['baslik' => false] + ['ad' => 0, 'gorev' => 1] + $bos + ['bas' => 0];
 }
 
 /**
  * Ham satırları kişi satırlarına çevirir ve sınıflar.
- * durum: gecerli | bos (ad yok) | uzun (ad > 120 ya da görev > 80) | mukerrer_mevcut | mukerrer_dosya.
- * Mükerrer anahtarı: TR duyarsız katlanmış ad (aynı depoda zaten görünen kişilerle + dosya içinde). İlk geçerli satır kalır.
- * $mevcutAdlar: katlanmış ad listesi. v562: $cavusHarita (pge_cavus_harita; null = «bağlı çavuş» kurulu değil) verilirse dosyadaki «Çavuş» sütunu
- * adla eşlenir: eşleşirse kişi o çavuşa bağlanır ('cavus_durum'=eslesti), eşleşmezse satır YİNE eklenir ama çavuşsuz ('eslesmedi'; ozet.cavus_eslesmedi). Tamamen boş satırlar sayılmaz. 500'den çok veri satırı → ['hata'].
+ * durum: gecerli (YENİ kişi) | guncelle (v620: ID'li, değişiklik var) | degismedi (ID'li, değişiklik yok) | id_yok (ID bulunamadı / geçersiz)
+ *        | bos (ad yok) | uzun (ad > 120 ya da görev > 80) | mukerrer_mevcut | mukerrer_dosya (aynı ad ya da aynı ID iki kez).
+ * Yeni satır mükerrer anahtarı: TR duyarsız katlanmış ad (aynı depoda zaten görünen kişilerle + dosya içinde). İlk geçerli satır kalır.
+ * $mevcutAdlar: katlanmış ad listesi. v562: $cavusHarita (pge_cavus_harita; null = «bağlı çavuş» kurulu değil) verilirse «Çavuş» sütunu
+ * adla eşlenir: eşleşirse bağlanır ('cavus_durum'=eslesti), eşleşmezse yeni kişi çavuşsuz eklenir / güncellenen kişinin çavuşu DEĞİŞMEZ ('eslesmedi').
+ * v619: $iban true (kolon + pg_iban_can) ise «IBAN» okunur; geçersizse yeni kişi IBAN'sız eklenir / güncellenen kişide IBAN değişmez ('hatali').
+ * v620: $kimlik true (kolon + pg_kimlik_can) ise TC / Doğum Tarihi / Cinsiyet / Medeni Hal okunur (hatalı alan aynı kuralla atlanır).
+ * v620: $mevcutKisiler [id => kişi] (görünür depo kuralı; pasifler dahil) verilirse «ID» sütunu okunur (null → ID sütunu yok sayılır).
+ * Güncellemede: sütunu dosyada OLMAYAN alan değişmez; sütun var + hücre boş = alan temizlenir. 'yeni' = [alan => hedef değer] (yalnız değişenler).
+ * Tamamen boş satırlar sayılmaz. 500'den çok veri satırı → ['hata'].
  * @return array{hata?:string,satirlar?:list<array>,ozet?:array,baslik?:bool}
  */
-function pge_satirlari_coz(array $ham, array $mevcutAdlar, ?array $cavusHarita = null): array
+function pge_satirlari_coz(array $ham, array $mevcutAdlar, ?array $cavusHarita = null, bool $iban = false, bool $kimlik = false, ?array $mevcutKisiler = null, ?string $bugun = null): array
 {
     $b = pge_baslik_bul($ham);
     $veri = array_values(array_filter(array_slice($ham, $b['bas']), static fn($r) => implode('', array_map('strval', $r)) !== ''));   // tamamen boş satırlar sayılmaz
     if (count($veri) > PGE_MAX_SATIR) return ['hata' => 'Dosyada en çok ' . PGE_MAX_SATIR . ' satır olabilir (' . count($veri) . ' satır bulundu). Dosyayı bölüp ayrı ayrı yükleyin.'];
     $mevcut = array_flip($mevcutAdlar);
     $goruldu = [];
+    $idGoruldu = [];
     $satirlar = [];
-    $ozet = ['toplam' => 0, 'gecerli' => 0, 'bos' => 0, 'uzun' => 0, 'mukerrer' => 0, 'mukerrer_mevcut' => 0, 'mukerrer_dosya' => 0, 'cavus_eslesmedi' => 0];
+    $ozet = ['toplam' => 0, 'gecerli' => 0, 'guncelle' => 0, 'degismedi' => 0, 'id_yok' => 0, 'bos' => 0, 'uzun' => 0, 'mukerrer' => 0, 'mukerrer_mevcut' => 0, 'mukerrer_dosya' => 0, 'cavus_eslesmedi' => 0, 'iban_hatali' => 0, 'kimlik_hatali' => 0];
+    $idVar = $mevcutKisiler !== null && $b['id'] >= 0;
+    $gorevVar = $b['gorev'] >= 0;
+    $cavusVar = $cavusHarita !== null && $b['cavus'] >= 0;
+    $ibanVar = $iban && $b['iban'] >= 0;
+    $kimlikSut = [];
+    if ($kimlik) foreach (array_keys(pg_kimlik_kolonlari()) as $alan) if ($b[$alan] >= 0) $kimlikSut[$alan] = $b[$alan];
+    $etiket = ['ad' => 'ad', 'gorev' => 'görev', 'cavus_id' => 'çavuş', 'iban' => 'IBAN', 'tc' => 'TC', 'dogum_tarihi' => 'doğum tarihi', 'cinsiyet' => 'cinsiyet', 'medeni_hal' => 'medeni hal'];
     foreach ($veri as $i => $r) {
         $ad = pge_hucre_metin($r[$b['ad']] ?? '');
-        $gorev = $b['gorev'] >= 0 ? pge_hucre_metin($r[$b['gorev']] ?? '') : '';
-        $cavusMetin = ($cavusHarita !== null && $b['cavus'] >= 0) ? pge_hucre_metin($r[$b['cavus']] ?? '') : '';
+        $gorev = $gorevVar ? pge_hucre_metin($r[$b['gorev']] ?? '') : '';
+        $idHam = $idVar ? pge_hucre_metin($r[$b['id']] ?? '') : '';
+        $cavusMetin = $cavusVar ? pge_hucre_metin($r[$b['cavus']] ?? '') : '';
         $cavusId = null; $cavusDurum = '';
         if ($cavusMetin !== '') {
             $cavusId = $cavusHarita[pc_fold($cavusMetin)] ?? null;
             $cavusDurum = $cavusId !== null ? 'eslesti' : 'eslesmedi';
         }
+        $ibanHam = $ibanVar ? pge_hucre_metin($r[$b['iban']] ?? '') : '';
+        $ibanDeger = ''; $ibanDurum = '';
+        if ($ibanHam !== '') {
+            $iv = pg_iban_dogrula($ibanHam);
+            $ibanDeger = $iv['ok'] ? $iv['deger'] : '';
+            $ibanDurum = $iv['ok'] ? 'gecerli' : 'hatali';
+        }
+        $kimlikDeger = []; $kimlikHatali = [];
+        foreach ($kimlikSut as $alan => $j) {
+            $kh = pge_hucre_metin($r[$j] ?? '');
+            $kd = pg_kimlik_alan_dogrula($alan, $kh, $bugun);
+            if ($kd['ok']) $kimlikDeger[$alan] = $kd['deger']; else $kimlikHatali[] = $alan;
+        }
         $satir = $b['bas'] + $i + 1;   // boş satırlar atlandığı için dosyadaki satır no'ya YAKLAŞIK sıra no; yalnız gösterim
-        if ($ad === '') $durum = 'bos';
-        elseif (mb_strlen($ad, 'UTF-8') > PG_AD_MAX || mb_strlen($gorev, 'UTF-8') > PG_GOREV_MAX) $durum = 'uzun';
+        $id = null; $yeni = [];
+        $uzun = mb_strlen($ad, 'UTF-8') > PG_AD_MAX || mb_strlen($gorev, 'UTF-8') > PG_GOREV_MAX;
+        if ($idHam !== '') {
+            $idNo = (ctype_digit($idHam) && (int)$idHam > 0) ? (int)$idHam : 0;
+            $k = $idNo > 0 ? ($mevcutKisiler[$idNo] ?? null) : null;
+            if ($k === null) $durum = 'id_yok';
+            elseif (isset($idGoruldu[$idNo])) { $durum = 'mukerrer_dosya'; $id = $idNo; }
+            elseif ($ad === '') { $durum = 'bos'; $id = $idNo; }
+            elseif ($uzun) { $durum = 'uzun'; $id = $idNo; }
+            else {
+                $id = $idNo; $idGoruldu[$idNo] = true;
+                if ($ad !== (string)$k['ad']) $yeni['ad'] = $ad;
+                if ($gorevVar && $gorev !== (string)($k['gorev'] ?? '')) $yeni['gorev'] = $gorev;
+                if ($cavusVar && $cavusDurum !== 'eslesmedi' && $cavusId !== ($k['cavus_id'] ?? null)) $yeni['cavus_id'] = $cavusId;
+                if ($ibanVar && $ibanDurum !== 'hatali' && $ibanDeger !== (string)($k['iban'] ?? '')) $yeni['iban'] = $ibanDeger;
+                foreach ($kimlikDeger as $alan => $v) if ($v !== (string)($k[$alan] ?? '')) $yeni[$alan] = $v;
+                $durum = $yeni ? 'guncelle' : 'degismedi';
+                $goruldu[pc_fold($ad)] = true;
+            }
+        } elseif ($ad === '') $durum = 'bos';
+        elseif ($uzun) $durum = 'uzun';
         else {
             $anahtar = pc_fold($ad);
             if (isset($mevcut[$anahtar])) $durum = 'mukerrer_mevcut';
@@ -306,23 +380,41 @@ function pge_satirlari_coz(array $ham, array $mevcutAdlar, ?array $cavusHarita =
             else { $durum = 'gecerli'; $goruldu[$anahtar] = true; }
         }
         $ozet['toplam']++;
-        if ($durum === 'gecerli') { $ozet['gecerli']++; if ($cavusDurum === 'eslesmedi') $ozet['cavus_eslesmedi']++; }
-        elseif ($durum === 'bos') $ozet['bos']++;
-        elseif ($durum === 'uzun') $ozet['uzun']++;
+        if (in_array($durum, ['gecerli', 'guncelle', 'degismedi'], true)) {
+            $ozet[$durum]++;
+            if ($cavusDurum === 'eslesmedi') $ozet['cavus_eslesmedi']++;
+            if ($ibanDurum === 'hatali') $ozet['iban_hatali']++;
+            if ($kimlikHatali) $ozet['kimlik_hatali']++;
+        } elseif (in_array($durum, ['bos', 'uzun', 'id_yok'], true)) $ozet[$durum]++;
         else { $ozet['mukerrer']++; $ozet[$durum]++; }
-        $satirlar[] = ['satir' => $satir, 'ad' => $ad, 'gorev' => $gorev, 'durum' => $durum, 'cavus' => mb_substr($cavusMetin, 0, 150, 'UTF-8'), 'cavus_id' => $cavusId, 'cavus_durum' => $cavusDurum];
+        $satirlar[] = ['satir' => $satir, 'id' => $id, 'id_ham' => mb_substr($idHam, 0, 20, 'UTF-8'), 'ad' => $ad, 'gorev' => $gorev, 'durum' => $durum,
+            'cavus' => mb_substr($cavusMetin, 0, 150, 'UTF-8'), 'cavus_id' => $cavusId, 'cavus_durum' => $cavusDurum, 'iban' => $ibanDeger, 'iban_durum' => $ibanDurum,
+            'kimlik' => $kimlikDeger, 'kimlik_hatali' => $kimlikHatali, 'yeni' => $yeni, 'degisen' => array_values(array_map(static fn($a) => $etiket[$a] ?? $a, array_keys($yeni)))];
     }
-    return ['satirlar' => $satirlar, 'ozet' => $ozet, 'baslik' => $b['baslik']];
+    return ['satirlar' => $satirlar, 'ozet' => $ozet, 'baslik' => $b['baslik'], 'kimlik_sutun' => array_keys($kimlikSut)];
 }
 
 /** Önizleme yanıtı: özet + ilk PGE_ONIZLEME_SATIR satır (uzun metinler 150 karaktere kırpılır; istemci textContent ile basar). */
 function pge_onizleme_yaniti(array $cozum): array
 {
     $ilk = [];
+    $kb = pg_kimlik_basliklari();
     foreach (array_slice($cozum['satirlar'], 0, PGE_ONIZLEME_SATIR) as $s) {
-        $ilk[] = ['satir' => $s['satir'], 'ad' => mb_substr($s['ad'], 0, 150, 'UTF-8'), 'gorev' => mb_substr($s['gorev'], 0, 150, 'UTF-8'), 'durum' => $s['durum'], 'cavus' => (string)($s['cavus'] ?? ''), 'cavus_durum' => (string)($s['cavus_durum'] ?? '')];
+        $kimlik = [];
+        foreach (($s['kimlik'] ?? []) as $alan => $v) if ($v !== '') $kimlik[] = pg_kimlik_goster($alan, $v);
+        $ilk[] = ['satir' => $s['satir'], 'id' => $s['id'] ?? null, 'id_ham' => (string)($s['id_ham'] ?? ''), 'ad' => mb_substr($s['ad'], 0, 150, 'UTF-8'), 'gorev' => mb_substr($s['gorev'], 0, 150, 'UTF-8'), 'durum' => $s['durum'],
+            'cavus' => (string)($s['cavus'] ?? ''), 'cavus_durum' => (string)($s['cavus_durum'] ?? ''), 'iban' => pg_iban_goster((string)($s['iban'] ?? '')), 'iban_durum' => (string)($s['iban_durum'] ?? ''),
+            'kimlik' => implode(' · ', $kimlik), 'kimlik_hatali' => array_values(array_map(static fn($a) => $kb[$a] ?? $a, $s['kimlik_hatali'] ?? [])), 'degisen' => $s['degisen'] ?? []];
     }
     return ['ozet' => $cozum['ozet'], 'baslik_bulundu' => (bool)$cozum['baslik'], 'ilk' => $ilk, 'gosterilen' => count($ilk)];
+}
+
+/** v620: görünür depo kuralındaki TÜM kişiler (pasifler dahil) → [id => kişi] (ID'li güncelleme eşlemesi için). */
+function pge_mevcut_kisiler(PDO $pdo): array
+{
+    $out = [];
+    foreach (pg_kisiler_oku($pdo, true) as $k) $out[(int)$k['id']] = $k;
+    return $out;
 }
 
 /** Mevcut kişi adları (görünür depo kuralı; pasifler dahil) → katlanmış ad listesi. */
@@ -334,72 +426,190 @@ function pge_mevcut_adlar(PDO $pdo): array
 // ── Yazma ───────────────────────────────────────────────────
 
 /**
- * Geçerli satırları TEK transaction'da ekler (aktif depo damgası). Dönüş: ['ok','hata','eklenen'].
- * Çağıran audit'i tek özet olarak yazar (ad YOK).
+ * Geçerli satırları TEK transaction'da uygular (hepsi ya da hiçbiri): 'gecerli' = yeni kişi (aktif depo damgası), v620 'guncelle' = ID'li kişide
+ * yalnız 'yeni' içindeki alanlar. Her değer YENİDEN doğrulanır (kemer + askı); kolon kurulu değilse o alan atlanır.
+ * Dönüş: ['ok','hata','eklenen','guncellenen','iban' (IBAN yazılan kişi),'kimlik' (kimlik alanı yazılan kişi)]. Çağıran audit'i tek özet yazar (ad/IBAN/kimlik YOK).
  */
 function pge_kisileri_ekle(PDO $pdo, array $satirlar, string $depo, ?int $userId): array
 {
     $tx = !$pdo->inTransaction();
-    $eklenen = 0;
+    $eklenen = 0; $guncellenen = 0; $ibanSay = 0; $kimlikSay = 0;
+    $hata = static fn(string $m): array => ['ok' => false, 'hata' => $m, 'eklenen' => 0, 'guncellenen' => 0, 'iban' => 0, 'kimlik' => 0];
     try {
         if ($tx) $pdo->beginTransaction();
         $simdi = date('Y-m-d H:i:s');
         $kolonVar = pg_cavus_kolon_var($pdo);
-        $ekle = $kolonVar
-            ? $pdo->prepare('INSERT INTO puantaj_giris_kisiler (ad, gorev, cavus_id, depo, aktif, sira, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 0, ?, ?, ?)')
-            : $pdo->prepare('INSERT INTO puantaj_giris_kisiler (ad, gorev, depo, aktif, sira, created_by, created_at, updated_at) VALUES (?, ?, ?, 1, 0, ?, ?, ?)');
+        $ibanKolon = pg_iban_kolon_var($pdo);
+        $kimlikKolon = pg_kimlik_kolon_var($pdo);
+        $kol = ['ad', 'gorev', 'depo', 'aktif', 'sira', 'created_by', 'created_at', 'updated_at'];
+        if ($kolonVar) $kol[] = 'cavus_id';
+        if ($ibanKolon) $kol[] = 'iban';
+        if ($kimlikKolon) foreach (array_keys(pg_kimlik_kolonlari()) as $alan) $kol[] = $alan;
+        $ekle = $pdo->prepare('INSERT INTO puantaj_giris_kisiler (' . implode(', ', $kol) . ') VALUES (' . implode(', ', array_fill(0, count($kol), '?')) . ')');
         foreach ($satirlar as $s) {
-            if (($s['durum'] ?? '') !== 'gecerli') continue;
-            $ad = pg_ad_dogrula($s['ad']); $gorev = pg_gorev_dogrula($s['gorev']);
-            if ($ad === null || $gorev === null) continue;   // ayrıştırıcı zaten eler; kemer + askı
-            if ($kolonVar) $ekle->execute([$ad, $gorev === '' ? null : $gorev, isset($s['cavus_id']) && (int)$s['cavus_id'] > 0 ? (int)$s['cavus_id'] : null, $depo, $userId, $simdi, $simdi]);
-            else $ekle->execute([$ad, $gorev === '' ? null : $gorev, $depo, $userId, $simdi, $simdi]);
-            $eklenen++;
+            $durum = $s['durum'] ?? '';
+            if ($durum === 'gecerli') {
+                $ad = pg_ad_dogrula($s['ad']); $gorev = pg_gorev_dogrula($s['gorev']);
+                if ($ad === null || $gorev === null) continue;   // ayrıştırıcı zaten eler; kemer + askı
+                $deg = [$ad, $gorev === '' ? null : $gorev, $depo, 1, 0, $userId, $simdi, $simdi];
+                if ($kolonVar) $deg[] = isset($s['cavus_id']) && (int)$s['cavus_id'] > 0 ? (int)$s['cavus_id'] : null;
+                if ($ibanKolon) {
+                    $iv = pg_iban_dogrula((string)($s['iban'] ?? ''));
+                    $deg[] = $iv['ok'] && $iv['deger'] !== '' ? $iv['deger'] : null;
+                    if ($iv['ok'] && $iv['deger'] !== '') $ibanSay++;
+                }
+                if ($kimlikKolon) {
+                    $dolu = false;
+                    foreach (array_keys(pg_kimlik_kolonlari()) as $alan) {
+                        $kd = pg_kimlik_alan_dogrula($alan, (string)($s['kimlik'][$alan] ?? ''));
+                        $deg[] = $kd['ok'] && $kd['deger'] !== '' ? $kd['deger'] : null;
+                        if ($kd['ok'] && $kd['deger'] !== '') $dolu = true;
+                    }
+                    if ($dolu) $kimlikSay++;
+                }
+                $ekle->execute($deg);
+                $eklenen++;
+                continue;
+            }
+            if ($durum !== 'guncelle' || empty($s['id']) || empty($s['yeni'])) continue;
+            $set = []; $deg = []; $ibanYaz = false; $kimlikYaz = false;
+            foreach ($s['yeni'] as $alan => $v) {
+                if ($alan === 'ad') { $a = pg_ad_dogrula($v); if ($a === null) continue; $set[] = 'ad = ?'; $deg[] = $a; }
+                elseif ($alan === 'gorev') { $g = pg_gorev_dogrula($v); if ($g === null) continue; $set[] = 'gorev = ?'; $deg[] = $g === '' ? null : $g; }
+                elseif ($alan === 'cavus_id') { if (!$kolonVar) continue; $set[] = 'cavus_id = ?'; $deg[] = $v !== null && (int)$v > 0 ? (int)$v : null; }
+                elseif ($alan === 'iban') { if (!$ibanKolon) continue; $iv = pg_iban_dogrula((string)$v); if (!$iv['ok']) continue; $set[] = 'iban = ?'; $deg[] = $iv['deger'] === '' ? null : $iv['deger']; $ibanYaz = true; }
+                elseif (isset(pg_kimlik_kolonlari()[$alan])) { if (!$kimlikKolon) continue; $kd = pg_kimlik_alan_dogrula($alan, (string)$v); if (!$kd['ok']) continue; $set[] = $alan . ' = ?'; $deg[] = $kd['deger'] === '' ? null : $kd['deger']; $kimlikYaz = true; }
+            }
+            if (!$set) continue;
+            $set[] = 'updated_at = ?'; $deg[] = $simdi; $deg[] = (int)$s['id'];
+            $pdo->prepare('UPDATE puantaj_giris_kisiler SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($deg);
+            $guncellenen++;
+            if ($ibanYaz) $ibanSay++;
+            if ($kimlikYaz) $kimlikSay++;
         }
         if ($tx) $pdo->commit();
-        return ['ok' => true, 'hata' => null, 'eklenen' => $eklenen];
+        return ['ok' => true, 'hata' => null, 'eklenen' => $eklenen, 'guncellenen' => $guncellenen, 'iban' => $ibanSay, 'kimlik' => $kimlikSay];
     } catch (Throwable $e) {
         if ($tx && $pdo->inTransaction()) $pdo->rollBack();
         error_log('[puantaj_giris_excel] ekle: ' . $e->getMessage());
-        return ['ok' => false, 'hata' => 'Kişiler eklenemedi.', 'eklenen' => 0];
+        return $hata('Kişiler kaydedilemedi.');
     }
 }
 
-// ── Şablon ──────────────────────────────────────────────────
+// ── Şablon + güncelleme listesi ─────────────────────────────
 
-/** İndirilebilir şablon: "Kişiler" sayfası (başlık + 2 sentetik örnek satır) + "Açıklama" sayfası (okunmaz). */
-function pge_sablon_uret(bool $cavus = false): \PhpOffice\PhpSpreadsheet\Spreadsheet
+/**
+ * Ortak çalışma kitabı: "Kişiler" sayfası (başlık + satırlar, HEPSİ metin hücresi) + "Açıklama" sayfası (okunmaz).
+ * $sutunlar: list<array{baslik:string,genislik:int,liste?:list<string>}> — 'liste' verilirse o sütuna açılır liste (veri doğrulama) eklenir.
+ */
+function pge_kitap(array $sutunlar, array $satirlar, array $aciklama, bool $idSutunu = false): \PhpOffice\PhpSpreadsheet\Spreadsheet
 {
     xlsx_motor_yukle();
     $ss = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
     $ws = $ss->getActiveSheet();
     $ws->setTitle('Kişiler');
     $metin = \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING;
-    $sablon = $cavus ? [['Ad Soyad', 'Görev', 'Çavuş'], ['Örnek Kişi A', 'Paketçi', ''], ['Örnek Kişi B', '', '']] : [['Ad Soyad', 'Görev'], ['Örnek Kişi A', 'Paketçi'], ['Örnek Kişi B', '']];
-    foreach ($sablon as $i => $satir) {
-        foreach ($satir as $j => $v) $ws->setCellValueExplicit([$j + 1, $i + 1], $v, $metin);
+    $harf = static fn(int $i): string => \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i);
+    foreach ($sutunlar as $j => $s) $ws->setCellValueExplicit([$j + 1, 1], (string)$s['baslik'], $metin);
+    foreach ($satirlar as $i => $satir) {
+        foreach (array_values($satir) as $j => $v) {
+            if ((string)$v === '') continue;
+            $ws->setCellValueExplicit([$j + 1, $i + 2], (string)$v, $metin);   // formül enjeksiyonu YOK: hep düz metin
+        }
     }
-    $son = $cavus ? 'C' : 'B';
+    $son = $harf(count($sutunlar));
     $ws->getStyle('A1:' . $son . '1')->getFont()->setBold(true);
     $ws->getStyle('A1:' . $son . '1')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB(XLSX_RENK_BASLIK_DOLGU);
-    $ws->getColumnDimension('A')->setWidth(36);
-    $ws->getColumnDimension('B')->setWidth(28);
-    if ($cavus) $ws->getColumnDimension('C')->setWidth(28);
-    $ws->freezePane('A2');
+    $sonSatir = max(count($satirlar) + 1, 2) + 300;
+    foreach ($sutunlar as $j => $s) {
+        $h = $harf($j + 1);
+        $ws->getColumnDimension($h)->setWidth((float)($s['genislik'] ?? 20));
+        $ws->getStyle($h . '2:' . $h . $sonSatir)->getNumberFormat()->setFormatCode(\PhpOffice\PhpSpreadsheet\Style\NumberFormat::FORMAT_TEXT);   // TC / IBAN / tarih metin kalsın
+        if (!empty($s['liste'])) {
+            $dv = new \PhpOffice\PhpSpreadsheet\Cell\DataValidation();
+            $dv->setType(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::TYPE_LIST)->setAllowBlank(true)->setShowDropDown(true)
+                ->setShowErrorMessage(false)->setFormula1('"' . implode(',', $s['liste']) . '"');
+            $ws->setDataValidation($h . '2:' . $h . $sonSatir, $dv);
+        }
+    }
+    if ($idSutunu) {
+        $ws->getStyle('A1:A' . $sonSatir)->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('FFEDEDED');
+        $ws->getStyle('A2:A' . $sonSatir)->getFont()->getColor()->setARGB('FF555555');
+    }
+    $ws->freezePane($idSutunu ? 'C2' : 'B2');
     $ac = $ss->createSheet();
     $ac->setTitle('Açıklama');
-    $satirlar = [
-        'Puantaj Girişi — Excel\'den kişi ekleme',
-        '1) "Kişiler" sayfasındaki örnek satırları silin, kendi kişilerinizi yazın: A sütunu Ad Soyad (zorunlu), B sütunu Görev (isteğe bağlı).',
-        '2) Başlık satırı (Ad Soyad / Görev) kalabilir; olmasa da ilk sütun ad, ikinci sütun görev kabul edilir.',
-        '3) Dosyayı .xlsx (ya da .csv) kaydedip Kişiler › "Excel\'den ekle" ile yükleyin; önce önizleme gösterilir, onaylarsanız eklenir.',
-        '4) En çok 500 satır ve 2 MB. Ad en çok 120, görev en çok 80 karakter. Aynı ad (büyük/küçük harf ve Türkçe harf farkı gözetilmez) zaten varsa atlanır.',
-        '5) Formüller hesaplanmaz; hücreler düz metin olarak okunur.',
-    ];
-    if ($cavus) $satirlar[] = '6) Çavuş sütunu isteğe bağlıdır: Personel Takibi\'ndeki AKTİF bir çavuşun adını yazın (büyük/küçük harf ve Türkçe harf farkı gözetilmez); eşleşirse kişi o çavuşa bağlanır, eşleşmezse kişi yine eklenir ama çavuşsuz kalır.';
-    foreach ($satirlar as $i => $m) $ac->setCellValueExplicit([1, $i + 1], $m, $metin);
-    $ac->getColumnDimension('A')->setWidth(120);
+    foreach (array_values($aciklama) as $i => $m) $ac->setCellValueExplicit([1, $i + 1], (string)$m, $metin);
+    $ac->getColumnDimension('A')->setWidth(130);
     $ac->getStyle('A1')->getFont()->setBold(true);
     $ss->setActiveSheetIndex(0);
     return $ss;
+}
+
+/** v620: dosya sütunları (ID hariç): Ad Soyad · [kimlik ×4] · Görev · [IBAN] · [Çavuş]. */
+function pge_dosya_sutunlari(bool $cavus, bool $iban, bool $kimlik): array
+{
+    $s = [['k' => 'ad', 'baslik' => 'Ad Soyad', 'genislik' => 34]];
+    if ($kimlik) {
+        $s[] = ['k' => 'tc', 'baslik' => 'TC Kimlik No', 'genislik' => 16];
+        $s[] = ['k' => 'dogum_tarihi', 'baslik' => 'Doğum Tarihi', 'genislik' => 14];
+        $s[] = ['k' => 'cinsiyet', 'baslik' => 'Cinsiyet', 'genislik' => 11, 'liste' => array_values(pg_cinsiyetler())];
+        $s[] = ['k' => 'medeni_hal', 'baslik' => 'Medeni Hal', 'genislik' => 13, 'liste' => array_values(pg_medeni_haller())];
+    }
+    $s[] = ['k' => 'gorev', 'baslik' => 'Görev', 'genislik' => 26];
+    if ($iban) $s[] = ['k' => 'iban', 'baslik' => 'IBAN', 'genislik' => 34];
+    if ($cavus) $s[] = ['k' => 'cavus', 'baslik' => 'Çavuş', 'genislik' => 24];
+    return $s;
+}
+
+/** Açıklama satırları (şablon ve güncelleme listesi ortak). */
+function pge_aciklama(bool $cavus, bool $iban, bool $kimlik, bool $guncelleme): array
+{
+    $m = [$guncelleme ? 'Puantaj Girişi — Excel güncelleme listesi' : 'Puantaj Girişi — Excel\'den kişi ekleme (boş şablon)'];
+    $n = 1;
+    if ($guncelleme) {
+        $m[] = ($n++) . ') Bu dosya kayıtlı AKTİF kişilerinizi ID numaralarıyla içerir. ID sütununu DEĞİŞTİRMEYİN: sistem kişiyi ID ile bulur.';
+        $m[] = ($n++) . ') Bir satırı düzeltip yüklerseniz o kişi GÜNCELLENİR. Yeni kişi eklemek için en alta ID sütununu BOŞ bırakarak satır ekleyin.';
+        $m[] = ($n++) . ') Hücreyi boşaltırsanız o bilgi silinir (Ad Soyad hariç). Sütunu dosyadan tamamen silerseniz o bilgi hiç değişmez.';
+        $m[] = ($n++) . ') ID\'si sistemde bulunamayan satır atlanır (yeni kayıt açılmaz). ID\'siz satırda aynı ad zaten varsa satır atlanır.';
+    } else {
+        $m[] = ($n++) . ') "Kişiler" sayfasındaki örnek satırları silin, kendi kişilerinizi yazın: Ad Soyad zorunlu, diğer sütunlar isteğe bağlı.';
+        $m[] = ($n++) . ') Başlık satırı kalabilir; olmasa da ilk sütun ad, ikinci sütun görev kabul edilir. Aynı ad zaten varsa satır atlanır.';
+    }
+    $m[] = ($n++) . ') Dosyayı .xlsx (ya da .csv) kaydedip Kişiler › "Excel\'den ekle / güncelle" ile yükleyin; önce önizleme gösterilir, onaylarsanız kaydedilir.';
+    $m[] = ($n++) . ') En çok 500 satır ve 2 MB. Ad en çok 120, görev en çok 80 karakter. Formüller hesaplanmaz; hücreler düz metin olarak okunur.';
+    if ($kimlik) $m[] = ($n++) . ') TC Kimlik No 11 rakam; Doğum Tarihi GG.AA.YYYY (ör. 31.12.1990); Cinsiyet Kadın / Erkek; Medeni Hal Bekâr / Evli / Boşanmış / Dul. Hatalı bilgi kaydedilmez (önizlemede gösterilir), kişinin diğer bilgileri yine işlenir.';
+    if ($iban) $m[] = ($n++) . ') IBAN isteğe bağlıdır (ör. TR ile başlayan 26 karakter; boşluk olabilir). Hatalı IBAN kaydedilmez; önizlemede gösterilir.';
+    if ($cavus) $m[] = ($n++) . ') Çavuş: Personel Takibi\'ndeki AKTİF bir çavuşun adını yazın (büyük/küçük harf ve Türkçe harf farkı gözetilmez); eşleşmezse çavuş bağı kurulmaz/değişmez.';
+    return $m;
+}
+
+/** Boş şablon: "Kişiler" sayfası (başlık + 2 sentetik örnek satır) + "Açıklama". v619 IBAN, v620 kimlik sütunları (izin + kolon varsa). */
+function pge_sablon_uret(bool $cavus = false, bool $iban = false, bool $kimlik = false): \PhpOffice\PhpSpreadsheet\Spreadsheet
+{
+    $sut = pge_dosya_sutunlari($cavus, $iban, $kimlik);
+    $ornek = [];
+    foreach ([['Örnek Kişi A', 'Paketçi'], ['Örnek Kişi B', '']] as [$ad, $gorev]) {
+        $r = [];
+        foreach ($sut as $s) $r[] = $s['k'] === 'ad' ? $ad : ($s['k'] === 'gorev' ? $gorev : '');
+        $ornek[] = $r;
+    }
+    return pge_kitap($sut, $ornek, pge_aciklama($cavus, $iban, $kimlik, false));
+}
+
+/**
+ * v620 Excel GÜNCELLEME LİSTESİ: kayıtlı AKTİF kişiler (görünür depo kuralı) + ID sütunu (A). Aynı dosya düzeltilip geri yüklenince
+ * ID'li satırlar güncellenir, ID'siz satırlar yeni kişi olarak eklenir. Değerler ekranla aynı biçimde (tarih GG.AA.YYYY, IBAN 4'lü, ad ile cinsiyet/medeni hal).
+ */
+function pge_guncelleme_listesi_uret(array $kisiler, bool $cavus = false, bool $iban = false, bool $kimlik = false): \PhpOffice\PhpSpreadsheet\Spreadsheet
+{
+    $sut = array_merge([['k' => 'id', 'baslik' => 'ID', 'genislik' => 8]], pge_dosya_sutunlari($cavus, $iban, $kimlik));
+    $satirlar = [];
+    foreach ($kisiler as $k) {
+        if ((int)($k['aktif'] ?? 1) !== 1) continue;
+        $r = [];
+        foreach ($sut as $s) $r[] = (string)pg_kisi_deger($k, $s['k']);
+        $satirlar[] = $r;
+    }
+    return pge_kitap($sut, $satirlar, pge_aciklama($cavus, $iban, $kimlik, true), true);
 }

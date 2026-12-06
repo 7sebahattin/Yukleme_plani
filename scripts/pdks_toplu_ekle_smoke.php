@@ -149,7 +149,7 @@ ok('sanal kart: enrolled_source=kartsiz, status=disabled, tip=Kadın', $vk['enro
 ok('sanal kart UID "KARTSIZ" + hex, onaltılık değil', str_starts_with($vk['canonical_uid'], 'KARTSIZ') && strlen($vk['canonical_uid']) <= 32 && !ctype_xdigit($vk['canonical_uid']), $vk['canonical_uid']);
 ok('sanal kart UID hiçbir okuyucu normalizasyonundan ÜRETİLEMEZ', pdks_uid_hex_normalize($vk['canonical_uid']) === null && pdks_uid_from_decimal($vk['canonical_uid']) === null && pdks_uid_from_web_nfc($vk['canonical_uid']) === null);
 ok('pdks_faz8j_kartsiz_mi(): sanal kart true, fiziksel kart false', pdks_faz8j_kartsiz_mi($vk) && !pdks_faz8j_kartsiz_mi(db()->query('SELECT * FROM worker_cards WHERE id = ' . $kartlar['K001'])->fetch()));
-ok('kartsız dönem kapalı, kaynak manual, tip Kadın', $p1['status'] === 'closed' && $p1['source'] === 'manual' && $p1['worker_type_name_snapshot'] === 'Kadın' && $p1['exit_time'] === "$dun 16:30:00", j($p1));
+ok('kartsız dönem kapalı, kaynak manual, tip Kadın', $p1['status'] === 'closed' && $p1['source'] === 'manual' && $p1['worker_type_name_snapshot'] === 'KADIN' && $p1['exit_time'] === "$dun 16:30:00", j($p1));
 $r2 = ekle(['kartsiz' => 1, 'worker_type_id' => $erkek, 'entry_clock' => '09:00', 'exit_clock' => '15:00']);
 $p2id = !empty($r2['ok']) ? (int)db()->query('SELECT worker_card_id FROM daily_worker_work_periods WHERE id = ' . (int)$r2['period_id'])->fetchColumn() : 0;
 ok('ikinci kartsız (Erkek) → ayrı sanal kart, numarası id\'den (sıralı, tekil)', !empty($r2['ok']) && $p2id > $p1id && $r2['card_no'] === sprintf('KARTSIZ-%06d', $p2id) && $r2['card_no'] !== $r1['card_no'], j($r2));
@@ -177,7 +177,7 @@ ok('fiziksel kartın durum değişikliği hâlâ çalışır', !empty(pdks_gunlu
 $kpi = pdks_rapor_faz8a_operasyonel_kpi($dun, $dun, 'Depo A', null, null, db());
 ok('rapor: katılım 3 (1 kartlı + 2 kartsız), fiziksel kart kullanımı 1', $kpi['toplam_calisan'] === 3 && $kpi['fiziksel_kart_kullanimi'] === 1, j($kpi));
 $oz = pdks_gunluk_oturum_ozet($sidA, db());
-ok('oturum özeti: Kadın 2 (kartlı+kartsız), Erkek 1, toplam 3', ($oz['giris']['Kadın'] ?? 0) === 2 && ($oz['giris']['Erkek'] ?? 0) === 1 && $oz['giris_toplam'] === 3, j($oz));
+ok('oturum özeti: Kadın 2 (kartlı+kartsız), Erkek 1, toplam 3', ($oz['giris']['KADIN'] ?? 0) === 2 && ($oz['giris']['ERKEK'] ?? 0) === 1 && $oz['giris_toplam'] === 3, j($oz));
 $dn = pdks_faz8b_oturum_donemleri($sidA, db());
 ok('hakediş dönem listesi (faz8b) kartsız dönemleri Kadın/Erkek olarak içerir', count($dn) === 3 && count(array_filter($dn, fn($d) => str_starts_with($d['card_no'], 'KARTSIZ'))) === 2, j(array_column($dn, 'card_no')));
 $base = ['session_id' => $sidA, 'depo' => 'Depo A', 'worker_type_id' => $kadin, 'entry_date' => $dun, 'entry_clock' => '08:30', 'exit_date' => $dun, 'exit_clock' => '16:00', 'reason' => 'düzeltme'];
@@ -217,7 +217,7 @@ if ($simdiHm <= '00:01') {
     $r = $bg(['foreman_id' => $cavus['B'], 'worker_card_id' => $kartlar['K003']]);
     ok('kiosk kuralı: aynı kart bu mesaide zaten içeride → reddedilir', empty($r['ok']) && str_contains((string)$r['hata'], 'içeride'), j($r));
     $r = $bg(['foreman_id' => $cavus['C'], 'worker_card_id' => $kartlar['K003']]);
-    ok('kiosk kuralı: kart başka çavuşun açık mesaisinde → reddedilir', empty($r['ok']) && str_contains((string)$r['hata'], 'Çavuş B mesaisinde açık'), j($r));
+    ok('kiosk kuralı: kart başka çavuşun açık mesaisinde → reddedilir', empty($r['ok']) && str_contains((string)$r['hata'], 'ÇAVUŞ B mesaisinde açık'), j($r));
     // E: bugün açık dönem, sonra mesai eksik çıkışla kapatılır → aynı gün başka mesaiye giremez
     $rE = $bg(['foreman_id' => $cavus['E'], 'worker_card_id' => $kartlar['K008']]);
     db()->exec('UPDATE daily_work_sessions SET status=\'closed\' WHERE id=' . (int)$rE['session_id']);
@@ -256,7 +256,7 @@ $once = sayimlar();
 $on = pdks_faz8j_toplu_onizle(toplu(), 1, db());
 ok('önizleme ok, 6 satır hepsi ok, yeni_mesai=true', !empty($on['ok']) && count($on['satirlar']) === 6 && !array_filter($on['satirlar'], fn($s) => $s['durum'] !== 'ok') && $on['yeni_mesai'] === true, j($on));
 $ozK = array_column($on['ozet'], null, 'tip');
-ok('özet: Kadın 2 kartlı + 2 kartsız, Erkek 1 + 1', ($ozK['Kadın']['kartli'] ?? 0) === 2 && $ozK['Kadın']['kartsiz'] === 2 && ($ozK['Erkek']['kartli'] ?? 0) === 1 && $ozK['Erkek']['kartsiz'] === 1, j($on['ozet']));
+ok('özet: Kadın 2 kartlı + 2 kartsız, Erkek 1 + 1', ($ozK['KADIN']['kartli'] ?? 0) === 2 && $ozK['KADIN']['kartsiz'] === 2 && ($ozK['ERKEK']['kartli'] ?? 0) === 1 && $ozK['ERKEK']['kartsiz'] === 1, j($on['ozet']));
 ok('satır biçimi: kart_no / KARTSIZ, giriş-çıkış zamanları', $on['satirlar'][0]['kart_no'] === 'K002' && $on['satirlar'][2]['kart_no'] === 'KARTSIZ' && $on['satirlar'][0]['giris'] === "$dun2 08:00:00" && $on['satirlar'][0]['cikis'] === "$dun2 17:00:00", j($on['satirlar'][0]));
 ok('önizleme HİÇBİR satır yazmadı (kart/mesai/olay/dönem/audit sayıları aynı)', sayimlar() === $once, j([$once, sayimlar()]));
 if ($simdiHm > '00:01') {
@@ -298,7 +298,7 @@ $ozV = json_decode((string)($ozA[0]['new_values'] ?? ''), true) ?: [];
 ok('TEK özet audit puantaj_toplu_ekle (mesai modülü, period_ids, sayılar, sebep)', count($ozA) === 1 && $ozA[0]['module'] === 'daily_work_sessions' && (int)$ozA[0]['record_id'] === (int)$tp['session_id']
     && $ozV['period_ids'] === $tp['period_ids'] && $ozV['kartli'] === 4 && $ozV['kartsiz'] === 3 && $ozV['reason'] === 'Toplu giriş unutuldu', j($ozA));
 $ozD = pdks_gunluk_oturum_ozet((int)$tp['session_id'], db());
-ok('mesai özeti: Kadın 5, Erkek 2, çıkış 7', ($ozD['giris']['Kadın'] ?? 0) === 5 && ($ozD['giris']['Erkek'] ?? 0) === 2 && $ozD['cikis_toplam'] === 7, j($ozD));
+ok('mesai özeti: Kadın 5, Erkek 2, çıkış 7', ($ozD['giris']['KADIN'] ?? 0) === 5 && ($ozD['giris']['ERKEK'] ?? 0) === 2 && $ozD['cikis_toplam'] === 7, j($ozD));
 $dgT = pdks_gunluk_puantaj_denetim_gecmisi([], db(), 20, (int)$tp['session_id']);
 ok('işlem geçmişi (session id ile) "Toplu çalışma eklendi" + "7 kayıt"', count($dgT) === 1 && str_contains($dgT[0]['islem_etiket'], 'Toplu') && str_contains((string)$dgT[0]['detay'], '7 kayıt'), j($dgT));
 $r = pdks_faz8j_toplu_ekle($g, 1, db());

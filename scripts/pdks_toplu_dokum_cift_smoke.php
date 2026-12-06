@@ -212,7 +212,7 @@ okc('2e) S2 çiftsiz: cift 0 / tipler []', $by[2]['cift'] === 0 && $by[2]['cift_
 $satN = pdks_rapor_cavus_toplu_dokum($ay, null, null, false, $db);
 $byN = []; foreach ($satN as $x) $byN[$x['session_id']] = $x;
 okc('2f) finansal olmayan: çift adedi aynı', $byN[1]['cift'] === 3 && $byN[1]['cift_tipler'] === ['kadin' => 2, 'erkek' => 1]);
-okc('2g) tip metni "Kadın 2 · Erkek 1"; tek tipte boş', pdks_rapor_cift_tip_metni($by[1]['cift_tipler']) === 'Kadın 2 · Erkek 1' && pdks_rapor_cift_tip_metni(['kadin' => 4]) === '');
+okc('2g) tip metni "Kadın 2 · Erkek 1"; tek tipte boş', pdks_rapor_cift_tip_metni($by[1]['cift_tipler']) === 'KADIN 2 · ERKEK 1' && pdks_rapor_cift_tip_metni(['kadin' => 4]) === '');
 $sat0 = pdks_rapor_cavus_toplu_dokum('2020-05', null, null, true, $db);
 okc('2h) çiftsiz ay satırı cift 0', count($sat0) === 1 && $sat0[0]['cift'] === 0);
 okc('2i) faz8b şeması yoksa helper [] (kapı)', (function () use ($db) {
@@ -226,7 +226,7 @@ $o = sayfa($ALT, 'cavus_toplu_dokum.php', ['ay' => $ay], $izinF, 'ekran');
 okc('3a) çalıştı, Fatal/Warning/Notice yok', $hataYok($o), $o[2] . substr($o[1], 0, 300));
 okc('3b) "Çift Yevmiye" başlığı Toplam İşçi\'den sonra, Servis/Hakediş\'ten önce', (bool)preg_match('~<th class="num ctd-fm-th">5\+ Saat</th>\s*<th class="num">Çift Yevmiye</th>\s*<th class="num"[^>]*>Toplam FM \(saat\)</th>\s*(<th class="num">Servis[^<]*</th>\s*)*<th>Hakediş</th>~', $o[1]));
 okc('3c) özet kutusu Çift Yevmiye 3', (bool)preg_match('~Çift Yevmiye</div>\s*<div class="val">3</div>~', $o[1]));
-okc('3d) satırda 3 + muted kırılım "Kadın 2 · Erkek 1"', (bool)preg_match('~ctd-cift"><strong>3</strong><div class="muted"[^>]*>Kadın 2 · Erkek 1</div>~', $o[1]));
+okc('3d) satırda 3 + muted kırılım "Kadın 2 · Erkek 1"', (bool)preg_match('~ctd-cift"><strong>3</strong><div class="muted"[^>]*>KADIN 2 · ERKEK 1</div>~', $o[1]));
 okc('3e) özet Toplam İşçi 8 (S1 7 + S2 1; çift EKLENMEDİ)', (bool)preg_match('~Toplam İşçi</div>\s*<div class="val">8</div>~', $o[1]));
 if (getenv('TD_DUMP')) {   // tarayıcı ölçümü için (Playwright)
     $css = '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="file://' . $ROOT . '/assets/style.css"><link rel="stylesheet" href="file://' . $ROOT . '/assets/pdks.css"><body class="">';
@@ -240,7 +240,7 @@ okc('3g) çiftsiz ayda Çift sütunu/kutusu yok', $hataYok($os) && !str_contains
 echo "\n=== 4. Yazdırma ===\n";
 $o = sayfa($ALT, 'cavus_toplu_dokum_yazdir.php', ['ay' => $ay], $izinF, 'yaz');
 okc('4a) çalıştı, hata yok', $hataYok($o), $o[2] . substr($o[1], 0, 300));
-okc('4b) başlık + kırılım', str_contains($o[1], '<th>Toplam İşçi</th>') && (bool)preg_match('~<th>5\+ Saat</th>\s*<th>Çift Yevmiye</th>\s*<th>Toplam FM~', $o[1]) && str_contains($o[1], '<small>Kadın 2 · Erkek 1</small>'));
+okc('4b) başlık + kırılım', str_contains($o[1], '<th>Toplam İşçi</th>') && (bool)preg_match('~<th>5\+ Saat</th>\s*<th>Çift Yevmiye</th>\s*<th>Toplam FM~', $o[1]) && str_contains($o[1], '<small>KADIN 2 · ERKEK 1</small>'));
 okc('4c) tfoot: Toplam İşçi 8 → Çift 3', (bool)preg_match('~<tfoot>.*?<td class="num">8</td>(\s*<td class="num">\d+</td>){5}\s*<td class="num">3</td>~s', $o[1]));
 okc('4d) özet kutusu', str_contains($o[1], '<div class="psb-label">Çift Yevmiye</div><div class="psb-value">3</div>'));
 $os = sayfa($ALT, 'cavus_toplu_dokum_yazdir.php', ['ay' => '2020-05'], $izinF, 'yazS');

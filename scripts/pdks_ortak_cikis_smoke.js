@@ -200,7 +200,7 @@ const SONRA = [MESAILER[0], Object.assign({}, MESAILER[1], { cikis: 1, icerde: 0
             sayac: !!document.getElementById('giOrtakSayac'),
             geri: document.getElementById('giCavusDegistir2').textContent,
         }));
-        ok('normal ÇIKIŞ modu: rozet "ÇIKIŞ MODU", seçili çavuş adı', /^🚪 ÇIKIŞ MODU$/.test(r5.rozet) && r5.ad === 'Çavuş A', JSON.stringify(r5));
+        ok('normal ÇIKIŞ modu: rozet "ÇIKIŞ MODU", seçili çavuş adı', /^🚪 ÇIKIŞ MODU$/.test(r5.rozet) && r5.ad === 'ÇAVUŞ A', JSON.stringify(r5));
         ok('normal modda "Modu Değiştir" geri geldi, ortak sayaç gizli, etiket eski', r5.modDegistir && !r5.sayac && /Çavuşu Değiştir/.test(r5.geri), JSON.stringify(r5));
         istekler.length = 0;
         await page.focus('#giScanInput');

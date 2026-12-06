@@ -75,6 +75,13 @@ if ($hazir && $_SERVER['REQUEST_METHOD'] === 'POST') {
         set_flash($r['ok'] ? 'success' : 'error', $r['ok'] ? 'Mail sorgu ayarları kaydedildi.' : (string)($r['hata'] ?? 'Ayarlar kaydedilemedi.'));
         $git('#mail');
     }
+    if ($islem === 'mail_kesif_ekle') {   // v634: keşfedilen adresi tek tıkla o türün listesine ekle
+        require_siparis('delete');
+        if (!siparis_mail_ayar_yetkisi() || !siparis_mail_hazir($pdo)) { set_flash('error', 'Mail sorgu ayarları için Mail Merkezi yönetim yetkisi gerekir (ya da özellik kurulu değil).'); $git('#mail-kesif'); }
+        $r = siparis_mail_kesif_ekle($pdo, (string)($_POST['adres'] ?? ''), (string)($_POST['tur'] ?? ''), $uid);
+        set_flash($r['ok'] ? 'success' : 'error', $r['ok'] ? 'Adres gönderen listesine eklendi.' : (string)($r['hata'] ?? 'Adres eklenemedi.'));
+        $git('#mail-kesif');
+    }
     if ($islem === 'evrak_mail_ayar') {
         require_siparis('delete');
         $r = siparis_evrak_mail_ayar_kaydet($pdo, (string)($_POST['evrak_kime'] ?? ''), $uid);
@@ -99,6 +106,15 @@ if ($hazir && $_SERVER['REQUEST_METHOD'] === 'POST') {
         ], $uid);
         set_flash(!empty($r['ok']) ? 'success' : 'error', !empty($r['ok']) ? 'Invoice ayarları kaydedildi.' : (string)($r['hata'] ?? 'Ayar kaydedilemedi.'));
         $git('#invoice-ayar');
+    }
+    if ($islem === 'cari_eslestir') {
+        require_siparis('delete');
+        $cariId = (int)($_POST['cari_id'] ?? 0);
+        $r = siparis_cari_bag_kaydet($pdo, $cariId, $uid);
+        set_flash(!empty($r['ok']) ? 'success' : 'error', !empty($r['ok'])
+            ? ($cariId > 0 ? 'Cari kart eşleştirmesi kaydedildi.' : 'Cari kart eşleştirmesi kaldırıldı.')
+            : (string)($r['hata'] ?? 'Cari kart eşleştirmesi kaydedilemedi.'));
+        $git('#cari-eslestir');
     }
     if ($islem === 'profil_sil') {
         require_siparis('delete');
@@ -136,6 +152,7 @@ $mailAyarYetki = siparis_mail_ayar_yetkisi();
 $mailHazir = $mailAyarYetki && siparis_mail_hazir($pdo);
 $mailAyar = $mailHazir ? siparis_mail_ayar_oku($pdo) : [];
 $mailHesaplar = $mailHazir ? siparis_mail_hesaplar($pdo) : [];
+$mailKesif = $mailHazir ? siparis_mail_kesif($pdo, $mailAyar) : [];   // v634 keşfedilen adresler (listede olmayan OGL göndericileri)
 // v411 evrak takımı mail alıcıları (hks_kv yoksa kart çizilmez)
 $evrakKvHazir = siparis_evrak_mail_kv_hazir($pdo);
 $evrakKime = $evrakKvHazir ? siparis_evrak_mail_ayar_oku($pdo)['kime'] : [];
@@ -147,6 +164,12 @@ $invDeger = function (string $k) use ($invAyar): string { return trim((string)($
 $invIskonto = '';
 if (($invAyar['iskonto_varsayilan'] ?? '') !== '' && is_numeric($invAyar['iskonto_varsayilan'])) $invIskonto = rtrim(rtrim(number_format((float)$invAyar['iskonto_varsayilan'], 2, ',', ''), '0'), ',');
 elseif (($invAyar['iskonto_varsayilan'] ?? '') !== '') $invIskonto = trim((string)$invAyar['iskonto_varsayilan']);
+// Cari kartı eşleştirme (aynı hks_kv; cari_kartlar yoksa fail-soft)
+$cariTabloHazir = $evrakKvHazir && siparis_cari_tablo_hazir($pdo);
+$cariBagId = $evrakKvHazir ? siparis_cari_bag_oku($pdo) : 0;
+$cariBagKart = ($cariTabloHazir && $cariBagId > 0) ? siparis_cari_bag_kart($pdo, $cariBagId) : null;
+$cariSecenekler = $cariTabloHazir ? siparis_cari_bag_secenekleri($pdo) : [];
+$cariKartLinkYetki = function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can('cari_kartlari');
 $profilVeri = function (array $p): array {
     $v = ['profil_id' => (int)$p['id'], '_yazi:profil_baslik' => 'Profili düzenle'];
     foreach (array_keys(siparis_profil_alanlari()) as $k) $v[$k] = (string)($p[$k] ?? '');
@@ -202,13 +225,37 @@ $profilVeri = function (array $p): array {
         <div class="sip-mail-gonderenler">
           <?php foreach (['siparis' => ['g_siparis', 'Sipariş + fiyat onayı (PO / Price Confirmation) gönderenleri'], 'lojistik' => ['g_lojistik', 'Lojistik (Loading List) gönderenleri'], 'odeme' => ['g_odeme', 'Ödeme avizosu (Payment advice) gönderenleri']] as $t => [$ad, $et]): ?>
             <label><?= h($et) ?>
-              <textarea name="<?= h($ad) ?>" rows="3" maxlength="1500" autocomplete="off" spellcheck="false"><?= h(implode("\n", $mailAyar['gonderen'][$t] ?? [])) ?></textarea>
+              <textarea name="<?= h($ad) ?>" data-buyuk-harf="hayir" rows="3" maxlength="4000" autocomplete="off" spellcheck="false"><?= h(implode("\n", $mailAyar['gonderen'][$t] ?? [])) ?></textarea>
             </label>
           <?php endforeach; ?>
         </div>
         <p class="sip-soluk">Satır başına bir adres; her tür için en çok <?= (int)SIPARIS_MAIL_GONDEREN_MAX ?>. Eski Fiyat listesindeki adresler Sipariş listesine otomatik katıldı. Boş bırakılan türün düğmesi pasif kalır.</p>
         <div class="sip-yukle-alt"><button type="submit" class="btn btn-primary">Kaydet</button></div>
       </form>
+      <div class="sip-mail-kesif" id="mail-kesif">
+        <h3>🔎 Keşfedilen adresler</h3>
+        <p class="muted">Arka plandaki otomatik tarama tüm gelen mailleri (gönderen fark etmeksizin) OGL belgesi için okur. Aşağıdakiler son <?= (int)SIPARIS_MAIL_GUN ?> günde OGL belgesi gönderen ama listede <strong>olmayan</strong> adreslerdir. Sipariş ve lojistik belgeleri listede olmasa da içe aktarılır; <strong>ödeme / kesinti</strong> belgeleri ise adres Ödeme listesine eklenene kadar Ödemeler'e yazılmaz (❓ onay bekliyor).</p>
+        <?php if (!$mailKesif): ?>
+          <p class="sip-soluk">Listede olmayan bir göndericiden OGL belgesi gelmedi.</p>
+        <?php else: ?>
+          <ul class="sip-kesif-liste">
+            <?php foreach ($mailKesif as $mk): ?>
+              <li<?= $mk['onay'] ? ' class="sip-kesif-onay"' : '' ?>>
+                <div class="sip-kesif-adres"><code><?= h($mk['adres']) ?></code><?= $mk['onay'] ? ' <span class="sip-kesif-rozet">❓ ödeme onay bekliyor</span>' : '' ?>
+                  <span class="sip-soluk"><?php $__p = []; foreach ($mk['turler'] as $__t => $__n) $__p[] = h(siparis_mail_turleri()[$__t]['etiket']) . ' ×' . (int)$__n; echo implode(' · ', $__p); ?> · son <?= h(($__z = strtotime($mk['son'])) ? date('d.m.Y', $__z) : '') ?></span></div>
+                <div class="sip-kesif-dugmeler">
+                  <?php foreach (array_keys($mk['turler']) as $__t): ?>
+                    <form method="post" action="siparis_ayarlar.php#mail-kesif" data-sip-tek>
+                      <?= sipui_csrf() ?><input type="hidden" name="islem" value="mail_kesif_ekle"><input type="hidden" name="tur" value="<?= h($__t) ?>"><input type="hidden" name="adres" value="<?= h($mk['adres']) ?>" data-buyuk-harf="hayir">
+                      <button type="submit" class="btn btn-sm">+ <?= h(siparis_mail_turleri()[$__t]['etiket']) ?> listesine ekle</button>
+                    </form>
+                  <?php endforeach; ?>
+                </div>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+        <?php endif; ?>
+      </div>
     <?php endif; ?>
   </section>
   <?php endif; ?>
@@ -218,7 +265,7 @@ $profilVeri = function (array $p): array {
     <div class="card-head"><h2 id="sipEvrakMailBas">📦 Evrak takımı mail alıcıları</h2><span class="sip-soluk">En çok <?= (int)SIPARIS_EVRAK_MAIL_MAX ?></span></div>
     <p class="muted">Evrak takımı mail taslağında Kime'ye ilk sırada eklenir (ör. gümrük/customs adresi). PO'daki Packing List adresi (packinglist… hariç) ayrıca eklenir. En çok <?= (int)SIPARIS_EVRAK_MAIL_MAX ?>.</p>
     <?php if ($sil): ?>
-      <form method="post" action="siparis_ayarlar.php#evrak-mail" class="sip-form" data-sip-tek>
+      <form method="post" action="siparis_ayarlar.php#evrak-mail" class="sip-form" data-sip-tek data-buyuk-harf="hayir">
         <?= sipui_csrf() ?><input type="hidden" name="islem" value="evrak_mail_ayar">
         <label>Kime adresleri (satır başına bir adres)
           <textarea name="evrak_kime" rows="3" maxlength="2600" autocomplete="off" spellcheck="false"><?= h(implode("\n", $evrakKime)) ?></textarea>
@@ -239,7 +286,7 @@ $profilVeri = function (array $p): array {
     <div class="card-head"><h2 id="sipPklMailBas">📄 PKL mail ayarları</h2><span class="sip-soluk">Alıcılar ve mail metinleri</span></div>
     <p class="muted">PKL mail taslağında PO'daki Packing List adresine EK olarak her zaman Kime / Bilgi (CC)'ye eklenir; her listede en çok <?= (int)SIPARIS_EVRAK_MAIL_MAX ?> adres. Mail metinleri sevkiyat penceresinde açılan taslağın başlangıç metnidir (orada her seferinde ayrıca düzenlenebilir). Boş bırakırsanız varsayılan metin kullanılır; <code>{ad}</code> yerine gönderenin adı yazılır.</p>
     <?php if ($sil): ?>
-      <form method="post" action="siparis_ayarlar.php#pkl-mail" class="sip-form" data-sip-tek>
+      <form method="post" action="siparis_ayarlar.php#pkl-mail" class="sip-form" data-sip-tek data-buyuk-harf="hayir">
         <?= sipui_csrf() ?><input type="hidden" name="islem" value="pkl_mail_ayar">
         <label>PKL — ek Kime adresleri (satır başına bir adres)
           <textarea name="pkl_kime" rows="3" maxlength="2600" autocomplete="off" spellcheck="false"><?= h(implode("\n", $pklMail['kime'])) ?></textarea>
@@ -290,6 +337,40 @@ $profilVeri = function (array $p): array {
         <?php endforeach; ?>
       </ul>
       <p class="sip-bilgi" role="note">Ayarları görmek ve değiştirmek için siparis.delete yetkisi gerekir.</p>
+    <?php endif; ?>
+  </section>
+  <?php endif; ?>
+
+  <?php if ($evrakKvHazir): ?>
+  <section class="card" id="cari-eslestir" aria-labelledby="sipCariBagBas">
+    <div class="card-head"><h2 id="sipCariBagBas">🔗 Cari kartı eşleştir</h2><span class="sip-soluk">OGL → Cari İşlemler</span></div>
+    <p class="muted">OGL sipariş, fatura ve ödemelerinin Cari İşlemler modülünde bağlanacağı cari kartı seçin.</p>
+    <?php if (!$cariTabloHazir): ?>
+      <p class="sip-soluk" role="note">Cari İşlemler tablosu (cari_kartlar) henüz kurulu değil; tablo kurulduktan sonra cari kartı eşleştirebilirsiniz.</p>
+    <?php else: ?>
+      <?php if ($cariBagKart !== null): ?>
+        <p class="muted">Bağlı cari: <?php if ($cariKartLinkYetki): ?><a href="cari_kartlari.php?id=<?= (int)$cariBagKart['id'] ?>"><strong><?= h($cariBagKart['kod']) ?></strong> — <?= h($cariBagKart['unvan']) ?> (<?= h($cariBagKart['para_birimi']) ?>)</a><?php else: ?><strong><?= h($cariBagKart['kod']) ?></strong> — <?= h($cariBagKart['unvan']) ?> (<?= h($cariBagKart['para_birimi']) ?>)<?php endif; ?><?= (int)$cariBagKart['aktif'] !== 1 ? ' <span class="sip-soluk">(Pasif)</span>' : '' ?></p>
+      <?php elseif ($cariBagId > 0): ?>
+        <p class="sip-bilgi" role="note">Kayıtlı cari kart (#<?= (int)$cariBagId ?>) bulunamadı; yeni bir kart seçin veya eşleştirmeyi kaldırın.</p>
+      <?php else: ?>
+        <p class="sip-soluk">Henüz cari kartı eşleştirilmedi.</p>
+      <?php endif; ?>
+      <?php if ($sil): ?>
+        <form method="post" action="siparis_ayarlar.php#cari-eslestir" class="sip-form" data-sip-tek>
+          <?= sipui_csrf() ?><input type="hidden" name="islem" value="cari_eslestir">
+          <label>Cari kart
+            <select name="cari_id">
+              <option value="0">— Eşleştirme yok —</option>
+              <?php foreach ($cariSecenekler as $ck): ?>
+                <option value="<?= (int)$ck['id'] ?>"<?= (int)$ck['id'] === $cariBagId ? ' selected' : '' ?>><?= h($ck['kod'] . ' — ' . $ck['unvan'] . ' (' . $ck['para_birimi'] . ')') ?></option>
+              <?php endforeach; ?>
+            </select>
+          </label>
+          <div class="sip-yukle-alt"><button type="submit" class="btn btn-primary">Eşleştir</button></div>
+        </form>
+      <?php else: ?>
+        <p class="sip-bilgi" role="note">Cari kartı eşleştirmek için siparis.delete yetkisi gerekir.</p>
+      <?php endif; ?>
     <?php endif; ?>
   </section>
   <?php endif; ?>

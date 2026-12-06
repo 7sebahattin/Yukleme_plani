@@ -84,9 +84,12 @@ $admin_rid  = $admin_role ? (int)$admin_role['id'] : 0;
 $valid_rids = array_map('intval', array_column($all_roles, 'id'));
 
 // ── Depolar (depo sorumluluğu için) ─────────────────────────────────────────
+// v574: yeni depo sistemi açıksa (depo_gecis_aktif) kaynak `depolar` (aktif) + `depo_kullanicilar` (ID ile atama);
+// değilse eski kaynak (material_definitions + user_depolar).
+$depo_yeni = depo_gecis_aktif($pdo);
 $all_depots = [];
 try {
-    $all_depots = $pdo->query(
+    $all_depots = $depo_yeni ? depo_aktif_adlar($pdo) : $pdo->query(
         "SELECT name FROM material_definitions WHERE type='depo' AND is_active=1 ORDER BY name"
     )->fetchAll(PDO::FETCH_COLUMN);
 } catch (PDOException $_e) { $all_depots = []; }
@@ -94,13 +97,18 @@ try {
 // Kullanıcı → atanmış depolar haritası
 $user_depots_map = [];
 try {
-    foreach ($pdo->query("SELECT user_id, depo FROM user_depolar")->fetchAll() as $_ud) {
-        $user_depots_map[(int)$_ud['user_id']][] = (string)$_ud['depo'];
+    if ($depo_yeni) {
+        $user_depots_map = depo_kullanici_haritasi($pdo);
+    } else {
+        foreach ($pdo->query("SELECT user_id, depo FROM user_depolar")->fetchAll() as $_ud) {
+            $user_depots_map[(int)$_ud['user_id']][] = (string)$_ud['depo'];
+        }
     }
 } catch (PDOException $_e) { $user_depots_map = []; }
 
 // Bir kullanıcının depolarını POST'tan kaydet (yalnız geçerli depo adları)
-$save_user_depots = function (int $uid, array $posted) use ($pdo, $all_depots): void {
+$save_user_depots = function (int $uid, array $posted) use ($pdo, $all_depots, $depo_yeni): void {
+    if ($depo_yeni) { depo_kullanici_depolari_yaz($pdo, $uid, $posted); return; }
     $pdo->prepare("DELETE FROM user_depolar WHERE user_id = ?")->execute([$uid]);
     if (empty($all_depots)) return;
     $ins = $pdo->prepare("INSERT IGNORE INTO user_depolar (user_id, depo) VALUES (?, ?)");
@@ -118,13 +126,14 @@ $error   = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check($_POST['csrf'] ?? null);
     require_perm('users.admin');
+    $caller_is_admin = is_admin();
     $action = trim($_POST['action'] ?? '');
 
     // ─── Yeni kullanıcı oluştur ──────────────────────────────────────────
     if ($action === 'create_user') {
         $uname      = trim($_POST['username']     ?? '');
         $email      = trim($_POST['email']        ?? '');
-        $dname      = trim($_POST['display_name'] ?? '');
+        $dname      = tr_buyuk((string)($_POST['display_name'] ?? ''));
         $pass1      = $_POST['password']  ?? '';
         $pass2      = $_POST['password2'] ?? '';
         $roles_post = array_map('intval', (array)($_POST['roles'] ?? []));
@@ -140,6 +149,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Şifreler eşleşmiyor.';
         } elseif (empty($roles_post)) {
             $error = 'En az bir rol seçmelisiniz.';
+        } elseif (!$caller_is_admin && $admin_rid > 0 && in_array($admin_rid, $roles_post, true)) {
+            $error = 'Yönetici rolü yalnızca mevcut bir yönetici tarafından atanabilir.';
         }
         if ($error === '') {
             $st = $pdo->prepare("SELECT COUNT(*) FROM users WHERE username = ?");
@@ -158,6 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $new_id = (int)$pdo->lastInsertId();
             $ins_r  = $pdo->prepare("INSERT IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)");
             foreach ($roles_post as $rid) {
+                if (!$caller_is_admin && $rid === $admin_rid) continue;
                 if (in_array($rid, $valid_rids, true)) $ins_r->execute([$new_id, $rid]);
             }
             $save_user_depots($new_id, (array)($_POST['depots'] ?? []));
@@ -181,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $uid        = (int)($_POST['id']           ?? 0);
         $uname      = trim($_POST['username']      ?? '');
         $email      = trim($_POST['email']         ?? '');
-        $dname      = trim($_POST['display_name']  ?? '');
+        $dname      = tr_buyuk((string)($_POST['display_name']  ?? ''));
         $roles_post = array_map('intval', (array)($_POST['roles'] ?? []));
         // Kendi hesabında is_active checkbox disabled olduğu için POST'ta gelmez;
         // sunucu tarafında 1 olarak zorla — self-lock zaten ayrıca korunuyor.
@@ -193,6 +205,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!$old) {
             $error = 'Kullanıcı bulunamadı.';
+        } elseif (!$caller_is_admin && $admin_rid > 0 && user_has_role($pdo, $uid, $admin_rid)) {
+            $error = 'Yönetici hesapları yalnızca başka bir yönetici tarafından düzenlenebilir.';
+        } elseif (!$caller_is_admin && $admin_rid > 0 && in_array($admin_rid, $roles_post, true)) {
+            $error = 'Yönetici rolü yalnızca mevcut bir yönetici tarafından atanabilir.';
         } elseif (!valid_username($uname)) {
             $error = 'Kullanıcı adı en az 3 karakter, yalnızca harf/rakam/._@- içerebilir.';
         } elseif (empty($roles_post)) {
@@ -240,6 +256,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("DELETE FROM user_roles WHERE user_id = ?")->execute([$uid]);
                 $ins_r = $pdo->prepare("INSERT IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)");
                 foreach ($roles_post as $rid) {
+                    if (!$caller_is_admin && $rid === $admin_rid) continue;
                     if (in_array($rid, $valid_rids, true)) $ins_r->execute([$uid, $rid]);
                 }
                 $save_user_depots($uid, (array)($_POST['depots'] ?? []));
@@ -277,6 +294,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $uid = (int)($_POST['id'] ?? 0);
         if ($uid === $me) {
             $error = 'Kendi hesabınızı pasif yapamazsınız.';
+        } elseif (!$caller_is_admin && $admin_rid > 0 && user_has_role($pdo, $uid, $admin_rid)) {
+            $error = 'Yönetici hesaplarının durumu yalnızca başka bir yönetici tarafından değiştirilebilir.';
         } else {
             $st = $pdo->prepare("SELECT username, is_active FROM users WHERE id = ?");
             $st->execute([$uid]);
@@ -322,17 +341,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // ─── Ekran kilidi PIN sıfırlama (v455) ──────────────────────────────
     } elseif ($action === 'pin_reset') {
         $uid = (int)($_POST['id'] ?? 0);
-        $st = $pdo->prepare("SELECT username FROM users WHERE id = ?");
-        $st->execute([$uid]);
-        $row = $st->fetch();
-        if (!$row) {
-            $error = 'Kullanıcı bulunamadı.';
-        } elseif (!ekran_pin_sifirla($pdo, $uid)) {
-            $error = 'PIN sıfırlanamadı (PIN deposu kullanılamıyor).';
+        if (!$caller_is_admin && $admin_rid > 0 && user_has_role($pdo, $uid, $admin_rid)) {
+            $error = 'Yönetici hesaplarının PIN\'i yalnızca başka bir yönetici tarafından sıfırlanabilir.';
         } else {
-            audit_log_event('pin_reset', 'users', $uid, null, ['username' => $row['username']]);
-            header('Location: users.php?ok=' . urlencode('PIN sıfırlandı; kullanıcı bir sonraki sayfada yeni PIN belirleyecek.'));
-            exit;
+            $st = $pdo->prepare("SELECT username FROM users WHERE id = ?");
+            $st->execute([$uid]);
+            $row = $st->fetch();
+            if (!$row) {
+                $error = 'Kullanıcı bulunamadı.';
+            } elseif (!ekran_pin_sifirla($pdo, $uid)) {
+                $error = 'PIN sıfırlanamadı (PIN deposu kullanılamıyor).';
+            } else {
+                audit_log_event('pin_reset', 'users', $uid, null, ['username' => $row['username']]);
+                header('Location: users.php?ok=' . urlencode('PIN sıfırlandı; kullanıcı bir sonraki sayfada yeni PIN belirleyecek.'));
+                exit;
+            }
         }
 
     // ─── Şifre sıfırlama ────────────────────────────────────────────────
@@ -341,7 +364,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pass1 = $_POST['password']  ?? '';
         $pass2 = $_POST['password2'] ?? '';
 
-        if ($pass1 === '') {
+        if (!$caller_is_admin && $admin_rid > 0 && user_has_role($pdo, $uid, $admin_rid)) {
+            $error = 'Yönetici hesaplarının şifresi yalnızca başka bir yönetici tarafından sıfırlanabilir.';
+        } elseif ($pass1 === '') {
             $error = 'Şifre boş olamaz.';
         } elseif (strlen($pass1) < 8) {
             $error = 'Şifre en az 8 karakter olmalı.';
@@ -664,7 +689,7 @@ render_header('Kullanıcı Yönetimi');
         <div class="usr-form-grid">
             <div>
                 <label class="form-label" for="c_username">Kullanıcı Adı *</label>
-                <input class="form-control" type="text" id="c_username" name="username"
+                <input class="form-control" type="text" id="c_username" name="username" data-buyuk-harf="hayir"
                     required minlength="3" maxlength="60"
                     pattern="[a-zA-Z0-9_.@\-]+" placeholder="ornek_kadi" autocomplete="off"
                     value="<?= $action === 'create_user' ? h(trim($_POST['username'] ?? '')) : '' ?>">
@@ -698,7 +723,9 @@ render_header('Kullanıcı Yönetimi');
             <div class="usr-roles-grid">
             <?php
             $c_roles_post = ($action === 'create_user') ? array_map('intval', (array)($_POST['roles'] ?? [])) : [];
+            $caller_can_assign_admin = is_admin();
             foreach ($all_roles as $r):
+                if (!$caller_can_assign_admin && (int)$r['id'] === $admin_rid) continue;
             ?>
                 <label class="usr-role-check">
                     <input type="checkbox" name="roles[]" value="<?= $r['id'] ?>"
@@ -758,7 +785,7 @@ render_header('Kullanıcı Yönetimi');
         <div class="usr-form-grid">
             <div>
                 <label class="form-label" for="e_username">Kullanıcı Adı *</label>
-                <input class="form-control" type="text" id="e_username" name="username"
+                <input class="form-control" type="text" id="e_username" name="username" data-buyuk-harf="hayir"
                     required minlength="3" maxlength="60"
                     pattern="[a-zA-Z0-9_.@\-]+" autocomplete="off">
             </div>

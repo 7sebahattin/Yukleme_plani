@@ -104,14 +104,14 @@ async function olc(page) {
             pasif: [...document.querySelectorAll('.pdks-badge')].some(e => e.getBoundingClientRect().height > 0 && /çavuş pasif/.test(e.textContent)),
             tasma: document.documentElement.scrollWidth > innerWidth,
         }));
-        ok('listede tanım rozeti (Çavuş A · Kadın · Depo A) görünür', liste.rozet.some(t => /Çavuş A · Kadın · Depo A/.test(t)), JSON.stringify(liste));
+        ok('listede tanım rozeti (ÇAVUŞ A · KADIN · Depo A) görünür', liste.rozet.some(t => /ÇAVUŞ A · KADIN · Depo A/.test(t)), JSON.stringify(liste));
         ok('pasif çavuşa tanımlı kartta "çavuş pasif" uyarı rozeti', liste.pasif);
         ok('liste: yatay taşma yok', !liste.tasma);
 
         await ac(page, 'K001');
         const r1 = await olc(page);
         ok('K001: modal açıldı, başlıkta kart no', r1.acik && r1.baslik === 'K001', JSON.stringify(r1));
-        ok('K001: çavuş/tip karttan doldu (Çavuş A / Kadın), mevcut tanım yazıyor', /Çavuş A/.test(r1.cavusMetin) && r1.tip === 'Kadın' && /Mevcut tanım: Çavuş A · Kadın · Depo A/.test(r1.mevcut), JSON.stringify(r1));
+        ok('K001: çavuş/tip karttan doldu (ÇAVUŞ A / KADIN), mevcut tanım yazıyor', /ÇAVUŞ A/.test(r1.cavusMetin) && r1.tip === 'KADIN' && /Mevcut tanım: ÇAVUŞ A · KADIN · Depo A/.test(r1.mevcut), JSON.stringify(r1));
         ok('K001: "Tanımı Kaldır" görünür', r1.bitirGorunur);
         ok('K001: dialog ekran içinde, "Tanımı Kaydet" ekranda ve TIKLANABİLİR', r1.dlg.sol >= -0.5 && r1.dlg.sag <= r1.vw + 0.5 && r1.dlg.ust >= -0.5 && r1.dlg.alt <= r1.vh + 0.5 && r1.kaydetEkranda && r1.kaydetTiklanir, JSON.stringify(r1));
         ok('K001: yatay taşma yok (sayfa + dialog)', !r1.tasma && !r1.tasmaDlg, JSON.stringify(r1));
@@ -126,7 +126,7 @@ async function olc(page) {
 
         await ac(page, 'K002');
         const r2 = await olc(page);
-        ok('K002 (pasif çavuş): çavuş seçimi boş (listede yok), uyarı metni', r2.cavus === '' && /çavuş pasif/.test(r2.mevcut) && r2.tip === 'Erkek', JSON.stringify(r2));
+        ok('K002 (pasif çavuş): çavuş seçimi boş (listede yok), uyarı metni', r2.cavus === '' && /çavuş pasif/.test(r2.mevcut) && r2.tip === 'ERKEK', JSON.stringify(r2));
         ok('K002: uzun çavuş adı dialogu TAŞIRMADI', !r2.tasmaDlg && r2.dlg.sag <= r2.vw + 0.5, JSON.stringify(r2));
         await page.close();
     }

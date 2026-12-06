@@ -46,8 +46,8 @@ $IS_ADMIN = true; $PERMS = [];
 ok('geçersiz e-posta reddedilir', !siparis_mail_ayar_kaydet($db, ['hesaplar' => [$A], 'gonderen' => ['lojistik' => 'bu bir adres degil']], 1)['ok']);
 ok('olmayan posta kutusu reddedilir', !siparis_mail_ayar_kaydet($db, ['hesaplar' => [9999], 'gonderen' => []], 1)['ok']);
 ok('pasif posta kutusu reddedilir', !siparis_mail_ayar_kaydet($db, ['hesaplar' => [$C], 'gonderen' => []], 1)['ok']);
-$cok = implode("\n", array_map(fn($i) => "u$i@ornek.test", range(1, 11)));
-ok('tür başına en çok 10 gönderen', !siparis_mail_ayar_kaydet($db, ['hesaplar' => [$A], 'gonderen' => ['siparis' => $cok]], 1)['ok']);
+$cok = implode("\n", array_map(fn($i) => "u$i@ornek.test", range(1, SIPARIS_MAIL_GONDEREN_MAX + 1)));
+ok('tür başına en çok SIPARIS_MAIL_GONDEREN_MAX (25) gönderen', !siparis_mail_ayar_kaydet($db, ['hesaplar' => [$A], 'gonderen' => ['siparis' => $cok]], 1)['ok']);
 ok('geçersiz ayarlar KV\'ye yazılmadı', siparis_mail_kv_oku($db, SIPARIS_MAIL_KV_AYAR) === null);
 $y = siparis_mail_ayar_kaydet($db, ['hesaplar' => [$A, $B, $A], 'gonderen' => ['siparis' => "PO@Ornek.Test\n po@ornek.test, \nkisi@ornek.test;", 'lojistik' => ['LOG@ornek.test']]], 1);
 $ay = siparis_mail_ayar_oku($db);
@@ -343,7 +343,7 @@ $kk = siparis_mail_baslat($db, 'lojistik', 1, 'DEPO1', ['simdi' => $SIMDI]);
 mail_kilit_birak($fh);
 ok('kilit tutulurken → 409 (aynı anda tek tarama)', !$kk['ok'] && $kk['http'] === 409 && $kk['kod'] === 'mesgul', json_encode($kk));
 $ta = $db->query("SELECT new_values FROM audit_log WHERE action = 'siparis_mail_tara' ORDER BY id DESC LIMIT 1")->fetchColumn();
-ok('audit siparis_mail_tara: tür, gün, hesap sayısı, sayaç, süre, durum (adres yok)', $ta && str_contains((string)$ta, '"gun":15') && str_contains((string)$ta, '"durum"') && !str_contains((string)$ta, 'ornek.test'), (string)$ta);
+ok('audit siparis_mail_tara: tür, gün, hesap sayısı, sayaç, süre, durum (adres yok)', $ta && str_contains((string)$ta, '"gun":90') && str_contains((string)$ta, '"durum"') && !str_contains((string)$ta, 'ornek.test'), (string)$ta);
 
 echo "\n=== G. Posta kutusuna yazma YOK ===\n";
 $tum = smt_komutlar();
@@ -374,7 +374,7 @@ foreach (['div', 'section', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'a', 's
     if ($ac !== $ka) { $denge = false; $detay .= " $t:$ac/$ka"; }
 }
 ok('HTML etiket dengesi', $denge, $detay);
-ok('başlık: tür · son 15 gün · tarih · kullanıcı', str_contains($html, 'Mail sorgusu — Lojistik · son 15 gün · 18.10.2026 12:00 · Kullanıcı 1'));
+ok('başlık: tür · son 90 gün · tarih · kullanıcı', str_contains($html, 'Mail sorgusu — Lojistik · son 90 gün · 18.10.2026 12:00 · Kullanıcı 1'));
 ok('"Daha önce alınmış" satırları gizli (düğme + sınıf)', str_contains($html, 'data-sip-mail-onceden') && str_contains($html, 'sip-mail-onceden'));
 ok('özet çipleri + PDF eki olmayan mail sayısı', str_contains($html, 'Bulunan mail') && str_contains($html, 'PDF eki olmayan 3 mail'));
 ok('görünür belge bağlantısı yalnız görünür/varlıksız belge için verilmez (777 yok → düz metin)', !str_contains($html, 'siparis_belge.php?id=777'));

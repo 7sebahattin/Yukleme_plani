@@ -17,7 +17,7 @@
     const izin = ad => (page.dataset['izin' + ad] ?? '1') !== '0';
     const gorHuc = row => Array.from(row.children).filter(c => !gizli.has(c.dataset.col));
     const ilkHucre = row => gorHuc(row)[0] || row.children[0];
-    const editable = new Set(['parti_no', 'palet_adi', 'firma', 'kasa_adeti', 'brut_kg', 'dara_kg', 'aciklama1', 'aciklama2']);
+    const editable = new Set(['parti_no', 'firma', 'kasa_adeti', 'brut_kg', 'dara_kg', 'aciklama1', 'aciklama2']);   // v612: palet yalnız Düzelt penceresinden (stok kartı)
 
     async function send(action, data) {
         const fd = new FormData();
@@ -86,7 +86,7 @@
     }
     function rowData(row) {
         const get = name => row.querySelector(`[data-col="${name}"]`)?.dataset.value ?? '';
-        return { id: row.dataset.id, firma: get('firma'), parti_no: get('parti_no'), palet_tipi_id: get('palet_adi'), kasa_adeti: get('kasa_adeti'), brut_kg: get('brut_kg'), dara_kg: get('dara_kg'), aciklama1: get('aciklama1'), aciklama2: get('aciklama2') };
+        return { id: row.dataset.id, firma: get('firma'), parti_no: get('parti_no'), kasa_adeti: get('kasa_adeti'), brut_kg: get('brut_kg'), dara_kg: get('dara_kg'), aciklama1: get('aciklama1'), aciklama2: get('aciklama2') };
     }
 
     function beginEdit(cell) {
@@ -95,22 +95,11 @@
         const row = cell.parentElement;
         const col = cell.dataset.col;
         const oldValue = getValue(cell);
-        let input;
-        if (col === 'palet_adi') {
-            input = document.createElement('select');
-            const blank = document.createElement('option'); blank.value = ''; blank.textContent = 'Seçiniz'; input.appendChild(blank);
-            (window.PALET_FISLERI?.listeler?.palet || []).forEach(item => {
-                const option = document.createElement('option'); option.value = item.id; option.textContent = item.name;
-                if (String(item.id) === String(oldValue)) option.selected = true;
-                input.appendChild(option);
-            });
-        } else {
-            input = document.createElement('input');
-            input.type = (col === 'kasa_adeti') ? 'number' : 'text';
-            if (col === 'kasa_adeti') { input.min = '0'; input.step = '1'; input.inputMode = 'numeric'; }
-            if (['brut_kg', 'dara_kg'].includes(col)) input.inputMode = 'decimal';
-            input.value = oldValue;
-        }
+        const input = document.createElement('input');
+        input.type = (col === 'kasa_adeti') ? 'number' : 'text';
+        if (col === 'kasa_adeti') { input.min = '0'; input.step = '1'; input.inputMode = 'numeric'; }
+        if (['brut_kg', 'dara_kg'].includes(col)) input.inputMode = 'decimal';
+        input.value = oldValue;
         input.className = 'pf-editor';
         input.setAttribute('aria-label', cell.dataset.col);
         cell.textContent = '';
@@ -133,8 +122,7 @@
         }
         const data = rowData(current.row);
         const value = current.input.value;
-        const columnMap = { palet_adi: 'palet_tipi_id' };
-        data[columnMap[current.col] || current.col] = value;
+        data[current.col] = value;
         current.cell.classList.remove('pf-editing');
         current.cell.textContent = value;
         current.cell.dataset.value = value;
@@ -176,7 +164,6 @@
     function displayValue(col, value) {
         if (['kasa_adeti'].includes(col)) return Number(value || 0).toLocaleString('tr-TR');
         if (['brut_kg', 'dara_kg', 'net_kg'].includes(col)) return Number(value || 0).toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-        if (col === 'palet_adi') return (window.PALET_FISLERI?.listeler?.palet || []).find(p => String(p.id) === String(value))?.name || '';
         return value;
     }
 
@@ -282,11 +269,27 @@
     // ───────── Ekle penceresi (kantar girişi) ─────────
     const L = () => window.PALET_FISLERI?.listeler || {};
     const trUp = v => String(v ?? '').trim().replace(/\s+/g, ' ').toLocaleUpperCase('tr-TR');
-    const TUR = { palet: 'palet_tipi', firma: 'firma', urun: 'urun', kasa: 'kasa_cinsi' };
+    const PF = () => window.PALET_FISLERI || {};
+    // v612: "⚡ Hızlı ekle" — ortak bileşen (assets/hizli_kart.js; sayfaya izin + şema varsa basılır). Yoksa öğe hiç çizilmez.
+    const HIZLI = { firma: { tur: 'cari', tip: 'musteri' }, urun: { tur: 'stok', kartTip: 'urun' }, palet: { tur: 'stok', kartTip: 'malzeme', ambalajKod: 'palet' }, kasa: { tur: 'stok', kartTip: 'malzeme', ambalajKod: 'kasa' } };
+    function hizliVar(kind) {
+        const h = HIZLI[kind];
+        if (!h || !window.HizliKart || typeof window.HizliKart.kullanilabilir !== 'function') return false;
+        if (h.ambalajKod && !PF().ambalajAktif) return false;
+        try { return !!window.HizliKart.kullanilabilir(h.tur); } catch (_) { return false; }
+    }
+    // Hızlı eklenen stok kartının birim darası ("1,8" biçimi) → sayı
+    const daraSayi = v => { const n = Number(String(v ?? '').replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
     const errorBox = document.getElementById('pfFormError');
     const saveBtn = document.getElementById('pfSave');
     const uyari = document.getElementById('pfUyari');
     const netBox = document.getElementById('pfNet');
+    // v613: liste boşken açılır kutuda gösterilen bilgi (ürün / palet / kasa = stok kartları)
+    const BOS_NOT = {
+        urun: 'Stok kartlarında tipi “Ürün” olan aktif kart yok.',
+        palet: 'Stok kartlarında ambalaj tipi “Palet” olan aktif kart yok.',
+        kasa: 'Stok kartlarında ambalaj tipi “Kasa” olan aktif kart yok.',
+    };
     const alanSirasi = ['tarih', 'parti_no', 'firma', 'mustahsil', 'palet', 'kasa', 'urun', 'kasa_adeti', 'brut_kg', 'aciklama1', 'aciklama2'];
     let nextBelge = window.PALET_FISLERI?.sonrakiBelge || 1;
 
@@ -295,48 +298,115 @@
     // Müstahsil için yeni cari kartı: yazma, Cari modülünün TEK ucu cari_kaydet.php üzerinden (kendi yetki + audit kapısıyla).
     async function cariKartEkle(ad) {
         const fd = new FormData();
-        fd.append('csrf', page.dataset.csrf || ''); fd.append('islem', 'kart_kaydet'); fd.append('unvan', ad); fd.append('tip', 'tedarikci'); fd.append('aktif', '1');
+        fd.append('csrf', page.dataset.csrf || ''); fd.append('islem', 'kart_kaydet'); fd.append('unvan', ad); fd.append('tip', PF().mustahsilTip || 'tedarikci'); fd.append('aktif', '1');   // v612: cari ek şema + 'mustahsil' tipi varsa mustahsil, yoksa tedarikci
         const response = await fetch('cari_kaydet.php', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } });
         const r = await response.json().catch(() => ({ ok: false, hata: 'Sunucudan geçerli yanıt alınamadı.' }));
         if (!response.ok || !r.ok) throw new Error(r.hata || 'Cari kartı açılamadı.');
         return { id: Number(r.id), name: ad };
     }
 
-    // Yazdıkça bul — yoksa "+ ekle" (parti serbest metindir, ekleme satırı yok)
+    const fold = v => String(v ?? '')
+        .replace(/İ/g, 'i').replace(/I/g, 'i').replace(/Ş/g, 's').replace(/Ğ/g, 'g')
+        .replace(/Ü/g, 'u').replace(/Ö/g, 'o').replace(/Ç/g, 'c')
+        .replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g')
+        .replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
+        .toLowerCase().trim();
+
+    // İmleç gelince (focus/click) + yazdıkça bul: en son 3 işlem üstte, kalanı alfabetik; listede yoksa müstahsilde "+ ekle", diğerlerinde "⚡ Hızlı ekle"
     function makeCombo(input) {
         const kind = input.dataset.cb;
-        const canAdd = kind !== 'parti' && (kind !== 'mustahsil' || izin('Mus'));   // yeni müstahsil = cari_kaydet (cari Ekle yetkisi)
+        const canAdd = kind === 'mustahsil' && izin('Mus');   // yeni müstahsil = cari_kaydet (cari Ekle yetkisi); müşteri/ürün/palet/kasa → Hızlı ekle
         const box = document.createElement('ul');
         box.className = 'pf-cb-list'; box.hidden = true; box.setAttribute('role', 'listbox');
         input.parentElement.appendChild(box);
         let items = [], active = -1;
         const kaynak = () => L()[kind] || [];
         function close() { box.hidden = true; active = -1; }
+        function updateActive() {
+            const lis = box.querySelectorAll('li');
+            lis.forEach((li, i) => {
+                const on = i === active;
+                li.classList.toggle('pf-cb-aktif', on);
+                if (on && typeof li.scrollIntoView === 'function') li.scrollIntoView({ block: 'nearest' });
+            });
+        }
         function draw() {
             box.innerHTML = '';
             items.forEach((it, i) => {
                 const li = document.createElement('li');
                 li.setAttribute('role', 'option');
-                li.className = (it.type === 'ekle' ? 'pf-cb-ekle ' : '') + (i === active ? 'pf-cb-aktif' : '');
-                li.textContent = it.type === 'ekle' ? `+ “${it.ad}” ekle` : it.x.name;
+                const cls = [];
+                if (it.type === 'ekle' || it.type === 'hizli') cls.push('pf-cb-ekle');
+                if (it.type === 'hizli') cls.push('pf-cb-hizli');
+                if (it.sonBitis) cls.push('pf-cb-son-bitis');
+                if (i === active) cls.push('pf-cb-aktif');
+                li.className = cls.join(' ');
+                if (it.type === 'bos') { cls.length = 0; cls.push('pf-cb-bos'); li.className = cls.join(' '); li.setAttribute('aria-disabled', 'true'); li.textContent = it.ad; li.addEventListener('pointerdown', e => e.preventDefault()); box.appendChild(li); return; }
+                li.textContent = it.type === 'ekle' ? `+ “${it.ad}” ekle` : it.type === 'hizli' ? `⚡ Hızlı ekle: ${it.ad}` : it.x.name;
                 li.addEventListener('pointerdown', e => { e.preventDefault(); choose(it); });
                 box.appendChild(li);
             });
             box.hidden = !items.length;
         }
         function render() {
-            const q = trUp(input.value);
-            if (!q) { items = []; close(); return; }     // odaklanınca ya da boşken liste açılmaz; yazınca açılır
+            if (input.disabled || input.readOnly) { close(); return; }
+            const raw = input.value.trim();
+            const q = fold(raw);
             const all = kaynak();
-            const skor = x => { const n = trUp(x.name); return n === q ? 0 : n.startsWith(q) ? 1 : 2; };
-            items = (q ? all.filter(x => trUp(x.name).includes(q)).sort((a, b) => skor(a) - skor(b)) : all).slice(0, 8).map(x => ({ type: 'var', x }));
-            const tam = q && all.some(x => trUp(x.name) === q);
-            if (canAdd && q && !tam) items.push({ type: 'ekle', ad: q });
-            active = (kind !== 'parti' && q && items.length) ? 0 : -1;
+            items = [];
+            if (!q) {
+                let lastRecentIdx = -1;
+                for (let i = 0; i < all.length; i++) {
+                    if (all[i].recent) lastRecentIdx = i;
+                    items.push({ type: 'var', x: all[i] });
+                }
+                if (lastRecentIdx >= 0 && lastRecentIdx < items.length - 1) {
+                    items[lastRecentIdx].sonBitis = true;
+                }
+                // v613: liste stok kartlarından gelir — boşsa nedenini söyle (seçilemez bilgi satırı)
+                if (!all.length && BOS_NOT[kind]) items.push({ type: 'bos', ad: BOS_NOT[kind] + (hizliVar(kind) ? ' Adı yazıp “⚡ Hızlı ekle” ile açabilirsiniz.' : '') });
+                active = -1;
+            } else {
+                const skor = x => { const n = fold(x.name); return n === q ? 0 : n.startsWith(q) ? 1 : 2; };
+                const matched = all.filter(x => fold(x.name).includes(q))
+                    .map((x, idx) => ({ x, idx, s: skor(x) }))
+                    .sort((a, b) => (a.s - b.s) || (a.idx - b.idx));
+                items = matched.map(m => ({ type: 'var', x: m.x }));
+                const tam = all.some(x => fold(x.name) === q);
+                if (canAdd && !tam) items.push({ type: 'ekle', ad: trUp(raw) });
+                else if (!tam && hizliVar(kind)) items.push({ type: 'hizli', ad: raw.replace(/\s+/g, ' ') });
+                active = -1;
+            }
             draw();
         }
+        function hizliAc(it) {
+            const h = HIZLI[kind];
+            close();
+            const acildi = window.HizliKart.ac({ tur: h.tur, ad: it.ad, tip: h.tip || '', kartTip: h.kartTip || '', ambalajKod: h.ambalajKod || '', acan: input, sonra: kart => {
+                const tipId = h.ambalajKod ? Number(PF().ambalajTip?.[h.ambalajKod] || 0) : 0;
+                if (h.ambalajKod && tipId && Number(kart.ambalaj_tip_id || 0) !== tipId) { mesaj(`“${kart.ad}” stok kartı açıldı ama ambalaj tipi ${h.ambalajKod === 'palet' ? 'Palet' : 'Kasa'} değil; alana yazılmadı.`); return; }
+                if (kind === 'urun' && kart.tip && kart.tip !== 'urun') { mesaj(`“${kart.ad}” stok kartı açıldı ama kart tipi Ürün değil; alana yazılmadı.`); return; }
+                const x = { id: Number(kart.id), name: String(kart.ad || it.ad) };
+                if (h.ambalajKod) x.unit = daraSayi(kart.birim_dara_kg);
+                const list = L()[kind] || (L()[kind] = []);
+                if (!list.some(y => y.id === x.id)) list.push(x);
+                secimUygula(x);
+                mesaj(`“${x.name}” hızlı eklendi — eksikleri kart ekranından tamamlayın.`, true);
+                setTimeout(() => siradaki(input), 0);   // bileşen odağı alana geri verdikten sonra bir sonraki alana geç
+            } });
+            if (!acildi) mesaj('Hızlı ekleme şu an kullanılamıyor.');
+        }
+        function secimUygula(x) {
+            input.value = x.name;
+            if (x.id) { input.dataset.id = x.id; input.dataset.ad = x.name; } else { delete input.dataset.id; delete input.dataset.ad; }
+            if (x.unit !== undefined) input.dataset.unit = String(Number(x.unit) || 0); else delete input.dataset.unit;
+            delete input.dataset.eski;
+            daraOtomatik();
+        }
         async function choose(it) {
-            if (it.type === 'var') { input.value = it.x.name; if (it.x.id) input.dataset.id = it.x.id; else delete input.dataset.id; close(); daraOtomatik(); return true; }
+            if (it.type === 'bos') return false;
+            if (it.type === 'var') { secimUygula(it.x); close(); return true; }
+            if (it.type === 'hizli') { hizliAc(it); return false; }
             try {
                 if (kind === 'mustahsil') {
                     const r = await cariKartEkle(it.ad);
@@ -344,20 +414,48 @@
                     input.value = r.name; input.dataset.id = r.id; close(); mesaj(`“${r.name}” cari kartı açıldı (tedarikçi).`, true);
                     return true;
                 }
-                const r = await send('tanim_ekle', { tur: TUR[kind], ad: it.ad });
-                const list = L()[kind]; if (list && !list.some(x => x.id === r.id)) list.push({ id: r.id, name: r.name });
-                input.value = r.name; input.dataset.id = r.id; close(); daraOtomatik(); mesaj(r.yeni ? `“${r.name}” tanımlara eklendi.` : '', true);
-                return true;
+                return false;
             } catch (error) { mesaj(error.message); return false; }
         }
-        input.addEventListener('input', () => { delete input.dataset.id; render(); });
-        input.addEventListener('blur', () => setTimeout(close, 120));
+        // Uzak arama: müstahsil her zaman; müşteri yalnız peşin liste sınırı dolduysa (v612 firmaUzak).
+        const uzak = kind === 'mustahsil' || (kind === 'firma' && !!PF().firmaUzak);
+        let mustTimer = null, mustSeq = 0;
+        async function mustahsilAra(qRaw) {
+            const seq = ++mustSeq;
+            try {
+                const res = await fetch('palet_fisleri.php?' + (kind === 'firma' ? 'musteri_ara=' : 'mustahsil_ara=') + encodeURIComponent(qRaw), {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const r = await res.json().catch(() => null);
+                if (seq !== mustSeq || !r || !r.ok || !Array.isArray(r.items)) return;
+                const list = L()[kind] || (L()[kind] = []);
+                r.items.forEach(it => {
+                    if (!list.some(x => x.id === it.id)) list.push({ id: it.id, name: it.name });
+                });
+                if (document.activeElement === input) render();
+            } catch (_) { /* ağ hatasında yerel liste/ekleme yine çalışır */ }
+        }
+        input.addEventListener('focus', render);
+        input.addEventListener('click', () => { if (box.hidden) render(); });
+        input.addEventListener('input', () => {
+            delete input.dataset.id;
+            render();
+            if (uzak) {
+                clearTimeout(mustTimer);
+                const qRaw = input.value.trim();
+                if (qRaw.length >= 1) mustTimer = setTimeout(() => mustahsilAra(qRaw), 180);
+            }
+        });
+        input.addEventListener('blur', () => setTimeout(close, 150));
         input.addEventListener('keydown', async event => {
-            if (box.hidden) return;
-            if (event.key === 'ArrowDown') { event.preventDefault(); active = Math.min(items.length - 1, active + 1); draw(); }
-            else if (event.key === 'ArrowUp') { event.preventDefault(); active = Math.max(0, active - 1); draw(); }
+            if (box.hidden) {
+                if (event.key === 'ArrowDown') { event.preventDefault(); render(); }
+                return;
+            }
+            if (event.key === 'ArrowDown') { event.preventDefault(); active = Math.min(items.length - 1, active + 1); updateActive(); }
+            else if (event.key === 'ArrowUp') { event.preventDefault(); active = Math.max(0, active - 1); updateActive(); }
             else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
-            else if (event.key === 'Enter' && active >= 0) { event.preventDefault(); event.stopPropagation(); if (await choose(items[active])) siradaki(input); }
+            else if (event.key === 'Enter' && active >= 0 && items[active]) { event.preventDefault(); event.stopPropagation(); if (await choose(items[active])) siradaki(input); }
         });
     }
     function alan(name) { return form.elements[name]; }
@@ -377,8 +475,11 @@
     function sayi(v) { return parseDecimal(v); }
     // Dara = kasa adedi × kasa darası + palet darası (Yükleme Planı ile aynı formül; tanımlardaki birim dara).
     function tanimBul(kind) {
-        const girilen = trUp(alan(kind).value);
+        const input = alan(kind);
+        const girilen = trUp(input.value);
         if (!girilen) return null;
+        // Seçili kart (pasif olsa da) ya da eski satırın değişmemiş paleti: kendi birim darası (satırdan / seçimden gelir)
+        if ((input.dataset.id || input.dataset.eski) && input.dataset.ad && trUp(input.dataset.ad) === girilen && input.dataset.unit !== undefined) return { unit: Number(input.dataset.unit) || 0 };
         return (L()[kind] || []).find(x => trUp(x.name) === girilen) || null;
     }
     // Seçilen palet / ambalajın birim darası, kutunun yanında gösterilir.
@@ -423,15 +524,171 @@
     ['brut_kg', 'parti_no'].forEach(n => alan(n).addEventListener('input', hesapla));
     ['palet', 'kasa', 'kasa_adeti'].forEach(n => alan(n).addEventListener('input', daraOtomatik));
 
+    // ── Windows-tarzı yüzen pencere yönetimi (#pfDialog / #pfWinDock) ──
+    const pfWinBar = document.getElementById('pfWinBar');
+    const pfWinDock = document.getElementById('pfWinDock');
+    const pfMaxBtn = dialog?.querySelector('[data-pf-win-max]');
+    const pfDockTitle = document.getElementById('pfWinDockTitle');
+    const PF_MIN_W = 380, PF_MIN_H = 340;
+    let pfMinimized = false, pfMaximized = false, pfHasRect = false;
+    let pfRect = { left: 0, top: 0, width: 0, height: 0 }, pfSavedRect = null;
+    if (dialog && typeof dialog.open === 'undefined') {
+        Object.defineProperty(dialog, 'open', { get() { return !dialog.hidden; } });
+    }
+    const pfIsMobile = () => window.innerWidth < 768;
+    const pfApplyRect = r => {
+        dialog.style.left = Math.round(r.left) + 'px';
+        dialog.style.top = Math.round(r.top) + 'px';
+        dialog.style.width = Math.round(r.width) + 'px';
+        dialog.style.height = Math.round(r.height) + 'px';
+    };
+    const pfClearRect = () => { dialog.style.left = dialog.style.top = dialog.style.width = dialog.style.height = ''; };
+    const pfClampRect = r => {
+        const vw = window.innerWidth, vh = window.innerHeight;
+        const minW = Math.min(PF_MIN_W, Math.max(320, vw - 16));
+        const minH = Math.min(PF_MIN_H, Math.max(240, vh - 16));
+        const w = Math.max(minW, Math.min(r.width, vw));
+        const h = Math.max(minH, Math.min(r.height, vh));
+        const left = Math.max(Math.min(0, 120 - w), Math.min(r.left, Math.max(0, vw - 120)));
+        const top = Math.max(0, Math.min(r.top, Math.max(0, vh - 44)));
+        return { left, top, width: w, height: h };
+    };
+    const pfCenterWin = () => {
+        const vw = window.innerWidth, vh = window.innerHeight;
+        const width = Math.min(960, Math.max(PF_MIN_W, vw - 40));
+        const height = Math.min(Math.round(vh * 0.86), 640);
+        pfRect = pfClampRect({ left: Math.round((vw - width) / 2), top: Math.round((vh - height) / 2), width, height });
+        pfHasRect = true;
+        pfApplyRect(pfRect);
+    };
+    const pfSyncMaxIcon = () => { if (pfMaxBtn) pfMaxBtn.textContent = pfMaximized ? '❐' : '□'; };
+    function pfShowWin() {
+        pfMinimized = false;
+        if (pfWinDock) pfWinDock.hidden = true;
+        dialog.hidden = false;
+        if (pfIsMobile()) { pfClearRect(); }
+        else if (pfMaximized) { dialog.classList.add('is-max'); pfClearRect(); }
+        else { dialog.classList.remove('is-max'); if (!pfHasRect) pfCenterWin(); else { pfRect = pfClampRect(pfRect); pfApplyRect(pfRect); } }
+        pfSyncMaxIcon();
+    }
+    function closePfWin() {
+        dialog.hidden = true;
+        pfMinimized = false;
+        if (pfWinDock) pfWinDock.hidden = true;
+        if (mod === 'duzelt') { mod = 'ekle'; duzenlenen = null; formSifirla(); }
+    }
+    function pfMinimizeWin() {
+        if (!dialog.open) return;
+        pfMinimized = true;
+        dialog.hidden = true;
+        if (pfWinDock) pfWinDock.hidden = false;
+    }
+    function pfToggleMax() {
+        if (pfIsMobile()) return;
+        if (pfMaximized) {
+            pfMaximized = false;
+            dialog.classList.remove('is-max');
+            pfRect = pfClampRect(pfSavedRect || pfRect);
+            pfApplyRect(pfRect);
+        } else {
+            pfSavedRect = { ...pfRect };
+            pfMaximized = true;
+            dialog.classList.add('is-max');
+            pfClearRect();
+        }
+        pfSyncMaxIcon();
+    }
+    if (dialog) {
+        dialog.close = closePfWin;
+        dialog.querySelector('[data-pf-win-min]')?.addEventListener('click', pfMinimizeWin);
+        pfMaxBtn?.addEventListener('click', pfToggleMax);
+        pfWinDock?.querySelector('[data-pf-win-restore]')?.addEventListener('click', pfShowWin);
+        pfWinDock?.querySelector('[data-pf-win-close]')?.addEventListener('click', closePfWin);
+        pfWinBar?.addEventListener('dblclick', e => { if (!e.target.closest('button')) pfToggleMax(); });
+        // Başlık çubuğundan sürükleme
+        pfWinBar?.addEventListener('pointerdown', e => {
+            if (e.button !== 0 || pfIsMobile() || e.target.closest('button')) return;
+            e.preventDefault();
+            if (pfMaximized) {
+                const ratio = e.clientX / Math.max(1, window.innerWidth);
+                const r = pfSavedRect || { width: Math.min(960, window.innerWidth - 40), height: Math.min(Math.round(window.innerHeight * 0.86), 640) };
+                pfMaximized = false;
+                dialog.classList.remove('is-max');
+                pfRect = pfClampRect({ left: e.clientX - r.width * ratio, top: Math.max(0, e.clientY - 18), width: r.width, height: r.height });
+                pfApplyRect(pfRect);
+                pfSyncMaxIcon();
+            }
+            const sx = e.clientX, sy = e.clientY, orig = { ...pfRect };
+            document.body.classList.add('mk-win-dragging');
+            const onMove = ev => {
+                pfRect = pfClampRect({ left: orig.left + (ev.clientX - sx), top: orig.top + (ev.clientY - sy), width: orig.width, height: orig.height });
+                pfApplyRect(pfRect);
+            };
+            const onUp = () => {
+                document.body.classList.remove('mk-win-dragging');
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+            };
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+        });
+        // 8 yönlü boyutlandırma
+        dialog.querySelectorAll('.mk-win-rh').forEach(rh => {
+            rh.addEventListener('pointerdown', e => {
+                if (e.button !== 0 || pfIsMobile() || pfMaximized) return;
+                e.preventDefault();
+                const dir = rh.dataset.dir || '';
+                const sx = e.clientX, sy = e.clientY, orig = { ...pfRect };
+                document.body.classList.add('mk-win-dragging');
+                const onMove = ev => {
+                    const dx = ev.clientX - sx, dy = ev.clientY - sy;
+                    let { left, top, width, height } = orig;
+                    if (dir.includes('e')) width = orig.width + dx;
+                    if (dir.includes('s')) height = orig.height + dy;
+                    if (dir.includes('w')) {
+                        const nw = Math.max(PF_MIN_W, orig.width - dx);
+                        left = orig.left + (orig.width - nw);
+                        width = nw;
+                    }
+                    if (dir.includes('n')) {
+                        const nh = Math.max(PF_MIN_H, orig.height - dy);
+                        top = Math.max(0, orig.top + (orig.height - nh));
+                        height = orig.top + orig.height - top;
+                    }
+                    pfRect = pfClampRect({ left, top, width, height });
+                    pfApplyRect(pfRect);
+                };
+                const onUp = () => {
+                    document.body.classList.remove('mk-win-dragging');
+                    window.removeEventListener('pointermove', onMove);
+                    window.removeEventListener('pointerup', onUp);
+                };
+                window.addEventListener('pointermove', onMove);
+                window.addEventListener('pointerup', onUp);
+            });
+        });
+        window.addEventListener('resize', () => {
+            if (!dialog.open) return;
+            if (pfIsMobile()) pfClearRect();
+            else if (!pfMaximized) { pfRect = pfClampRect(pfRect); pfApplyRect(pfRect); }
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && dialog.open && !dialog.querySelector('.pf-cb-list:not([hidden])')) {
+                e.preventDefault();
+                closePfWin();
+            }
+        });
+    }
+
     let mod = 'ekle';          // 'ekle' | 'duzelt'
     let duzenlenen = null;     // Düzelt modunda satır (tr)
     let orijinal = {};         // Düzelt: değişmemiş müşteri/ürün kayıtlı tanım olmasa da kabul edilir (eski serbest metin kayıtlar)
-    const baslikEl = dialog.querySelector('.pf-dialog-head h2');
+    const baslikEl = document.getElementById('pfWinTitle');
     function bugun() { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
     function formSifirla() {
         form.reset();
         alan('tarih').value = bugun();
-        form.querySelectorAll('input[data-cb]').forEach(i => { delete i.dataset.id; });
+        form.querySelectorAll('input[data-cb]').forEach(i => { delete i.dataset.id; delete i.dataset.ad; delete i.dataset.unit; delete i.dataset.eski; });
         alan('belge_no').value = String(nextBelge);
         mesaj(''); daraOtomatik();
     }
@@ -439,16 +696,23 @@
         const c = n => tr.querySelector(`[data-col="${n}"]`);
         const v = n => c(n)?.dataset.value ?? '';
         const kg = n => { const x = parseDecimal(v(n)); return x ? String(x) : ''; };
-        const ata = (name, text, id) => { alan(name).value = text; if (id) alan(name).dataset.id = id; else delete alan(name).dataset.id; };
+        const ata = (name, text, id) => { const a = alan(name); a.value = text; delete a.dataset.ad; delete a.dataset.unit; delete a.dataset.eski; if (id) { a.dataset.id = id; a.dataset.ad = text; } else delete a.dataset.id; };
+        // v612: palet / kasa = stok kartı (data-palet-id / data-kasa-id); eski satırda yeni kolon boş → ad yalnız gösterilir (eski), birim dara satırdan.
+        const ambalaj = (name, text, id, birim, eski) => {
+            const a = alan(name); ata(name, a.disabled ? '' : text, a.disabled ? 0 : id);
+            if (a.disabled || !text) return;
+            a.dataset.ad = text; a.dataset.unit = String(Number(birim) || 0);
+            if (!id && eski) a.dataset.eski = '1';
+        };
         alan('tarih').value = tr.dataset.tarih || bugun();
         alan('belge_no').value = v('belge_no');
         alan('parti_no').value = v('parti_no');
-        const paletId = v('palet_adi');
-        ata('palet', paletId ? (c('palet_adi')?.textContent || '') : '', paletId);
+        const paletId = Number(tr.dataset.paletId || 0), paletEski = tr.dataset.paletEski === '1';
+        ambalaj('palet', (paletId || paletEski) ? v('palet_adi') : '', paletId, tr.dataset.paletBirim, paletEski);
         ata('firma', v('firma'), 0);
         ata('urun', tr.dataset.urun || '', 0);
-        const kasaId = Number(tr.dataset.kasaId || 0);
-        ata('kasa', kasaId ? ((L().kasa || []).find(x => x.id === kasaId)?.name || '') : '', kasaId);
+        const kasaId = Number(tr.dataset.kasaId || 0), kasaEski = tr.dataset.kasaEski === '1';
+        ambalaj('kasa', (kasaId || kasaEski) ? v('kasa_adi') : '', kasaId, tr.dataset.kasaBirim, kasaEski);
         alan('kasa_adeti').value = String(parseDecimal(v('kasa_adeti')) || 0);
         const mustId = Number(tr.dataset.mustId || 0);
         ata('mustahsil', mustId ? v('mustahsil_ad') : '', mustId);
@@ -459,7 +723,8 @@
         hesapla();
     }
     function openDialog(istenen) {
-        if (!dialog || dialog.open) return;
+        if (!dialog) return;
+        if (dialog.open) return;
         if (!izin(istenen === 'duzelt' ? 'Duzelt' : 'Ekle')) { setStatus('Bu işlem için yetkiniz yok.'); return; }
         mod = istenen === 'duzelt' ? 'duzelt' : 'ekle';
         if (mod === 'duzelt') {
@@ -468,48 +733,59 @@
             duzenlenen = tr;
             formDoldur(tr);
             if (baslikEl) baslikEl.textContent = 'Palet Fişi Düzelt';
-            saveBtn.innerHTML = 'Güncelle <span class="pf-shortcut">F10</span>';
+            if (pfDockTitle) pfDockTitle.textContent = 'Palet Fişi Düzelt';
+            saveBtn.innerHTML = '✓ Güncelle <span class="pf-shortcut">F10</span>';
         } else {
             duzenlenen = null;
             if (baslikEl) baslikEl.textContent = 'Palet Fişi Ekle';
-            saveBtn.innerHTML = 'Kaydet <span class="pf-shortcut">F10</span>';
+            if (pfDockTitle) pfDockTitle.textContent = 'Palet Fişi Ekle';
+            saveBtn.innerHTML = '✓ Kaydet <span class="pf-shortcut">F10</span>';
             alan('belge_no').value = String(nextBelge);
         }
         mesaj('');
-        dialog.showModal();
+        pfShowWin();
         const hazir = alan('parti_no').value && alan('firma').value;
         const hedef = (mod === 'duzelt' || hazir) ? alan('brut_kg') : alan('parti_no');
         hedef.focus(); if (hedef.select) hedef.select();
     }
-    dialog.addEventListener('close', () => { if (mod === 'duzelt') { mod = 'ekle'; duzenlenen = null; formSifirla(); } });
     document.getElementById('pfAdd')?.addEventListener('click', () => openDialog('ekle'));
     document.addEventListener('keydown', event => {
         if (event.key === 'F2' && !dialog.open && !event.target.matches('input,textarea,select')) { event.preventDefault(); openDialog('ekle'); }
     });
-    document.getElementById('pfClose').addEventListener('click', () => dialog.close());
-    document.getElementById('pfCancel').addEventListener('click', () => dialog.close());
+    document.getElementById('pfClose').addEventListener('click', closePfWin);
+    document.getElementById('pfCancel').addEventListener('click', closePfWin);
 
-    // Listede yok mu? Tam eşleşme varsa id'yi bul; yoksa hata (kullanıcı "+ ekle" ile tanımlasın).
-    function coz(name, zorunlu, etiket) {
+    // Listede yok mu? Tam eşleşme varsa id'yi bul. Müşteri metin olarak saklanır: listede yoksa serbest metin kabul (serbest=true).
+    // v613: ürün de liste ister (stok kartı, tip Ürün); kayda kartın adı yazılır. Düzelt'te değişmeyen eski ürün metni kabul.
+    // Palet/kasa stok kartı ister: eski satırın değişmemiş paleti {id:0} (sunucu dokunmaz); aksi halde hata (listeden seç ya da ⚡ Hızlı ekle).
+    function coz(name, zorunlu, etiket, serbest) {
         const input = alan(name);
         const text = input.value.trim();
-        if (!text) { if (zorunlu) throw new Error(`${etiket} zorunludur.`); return null; }
-        if (input.dataset.id) return { id: Number(input.dataset.id), name: text };
+        if (!text) {
+            if (zorunlu) throw new Error(`${etiket} zorunludur.`);
+            if (input.dataset.eski) throw new Error(`${etiket}: eski tanımlı değer bu sayfadan boşaltılamaz; yeni bir ${etiket.toLocaleLowerCase('tr-TR')} seçin.`);
+            return null;
+        }
+        if (input.dataset.id && (!input.dataset.ad || trUp(input.dataset.ad) === trUp(text))) return { id: Number(input.dataset.id), name: text };
+        if (input.dataset.eski && input.dataset.ad && trUp(input.dataset.ad) === trUp(text)) return { id: 0, name: text, eski: true };
         if (mod === 'duzelt' && orijinal[name] !== undefined && trUp(orijinal[name]) === trUp(text)) return { id: 0, name: text };
         const bulunan = (L()[input.dataset.cb] || []).find(x => trUp(x.name) === trUp(text));
-        if (bulunan) { input.dataset.id = bulunan.id; input.value = bulunan.name; return { id: bulunan.id, name: bulunan.name }; }
-        throw new Error(`${etiket}: “${text}” kayıtlı değil. Listeden seçin ya da “+ ekle” ile tanımlayın.`);
+        if (bulunan) { input.dataset.id = bulunan.id; input.dataset.ad = bulunan.name; input.value = bulunan.name; return { id: bulunan.id, name: bulunan.name }; }
+        if (serbest) return { id: 0, name: text };
+        const yol = hizliVar(input.dataset.cb) ? 'Listeden seçin ya da “⚡ Hızlı ekle” ile stok kartı açın.' : (input.dataset.cb === 'mustahsil' && izin('Mus') ? 'Listeden seçin ya da “+ ekle” ile tanımlayın.' : 'Listeden seçin.');
+        throw new Error(`${etiket}: “${text}” kayıtlı değil. ${yol}`);
     }
     function trTarih(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; }
     function degerler(r) {
-        return { belge_no: [r.belge_no, r.belge_no], parti_no: [r.parti_no, r.parti_no], palet_adi: [r.palet_tipi_id || '', r.palet_adi], firma: [r.firma, r.firma], kasa_adi: [r.kasa_adi, r.kasa_adi],
+        return { belge_no: [r.belge_no, r.belge_no], parti_no: [r.parti_no, r.parti_no], palet_adi: [r.palet_adi, r.palet_adi], firma: [r.firma, r.firma], kasa_adi: [r.kasa_adi, r.kasa_adi],
             kasa_adeti: [r.kasa_adeti, fmt0(r.kasa_adeti)], brut_kg: [r.brut_kg, fmt0(r.brut_kg)], dara_kg: [r.dara_kg, fmt0(r.dara_kg)], net_kg: [r.net_kg, fmt0(r.net_kg)],
             mustahsil_ad: [r.mustahsil_ad, r.mustahsil_ad], aciklama1: [r.aciklama1, r.aciklama1], aciklama2: [r.aciklama2, r.aciklama2],
             tarih: [trTarih(r.tarih), trTarih(r.tarih)], islem: [r.islem, r.islem], islem_zaman: [r.islem_zaman, r.islem_zaman], kullanici: [r.kullanici, r.kullanici], sube: [r.sube, r.sube] };
     }
     function satirOznitelik(tr, r) {
         tr.dataset.id = r.id; tr.dataset.recordId = r.loading_record_id;
-        tr.dataset.urun = r.urun || ''; tr.dataset.tarih = r.tarih || ''; tr.dataset.kasaId = r.kasa_cinsi_id || 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0;
+        tr.dataset.urun = r.urun || ''; tr.dataset.tarih = r.tarih || ''; tr.dataset.paletId = r.palet_stok_id || 0; tr.dataset.paletBirim = r.palet_birim || 0; tr.dataset.paletEski = r.palet_eski ? 1 : 0;
+        tr.dataset.kasaId = r.kasa_stok_id || 0; tr.dataset.kasaBirim = r.kasa_birim || 0; tr.dataset.kasaEski = r.kasa_eski ? 1 : 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0;
         tr.dataset.search = [r.belge_no, r.parti_no, r.palet_adi, r.firma, r.urun].join(' ').toLocaleLowerCase('tr-TR');
     }
     function satirEkle(r) {
@@ -543,15 +819,15 @@
             const brut = sayi(alan('brut_kg').value), dara = sayi(alan('dara_kg').value);
             if (!(brut > 0)) { alan('brut_kg').focus(); throw new Error('Brüt ağırlık girin.'); }
             if (dara > brut) throw new Error('Dara, brüt ağırlıktan büyük olamaz.');
-            const firma = coz('firma', true, 'Müşteri');
-            const urun = coz('urun', true, 'Ürün');
-            const palet = coz('palet', false, 'Palet');
-            const kasa = coz('kasa', false, 'Kasa ambalaj');
+            const firma = coz('firma', true, 'Müşteri', true);
+            const urun = coz('urun', true, 'Ürün');   // v613: ürün = stok kartı (tip Ürün), listeden seçim zorunlu
+            const palet = alan('palet').disabled ? null : coz('palet', false, 'Palet');
+            const kasa = alan('kasa').disabled ? null : coz('kasa', false, 'Kasa ambalaj');
             const mustahsil = alan('mustahsil').disabled ? null : coz('mustahsil', false, 'Müstahsil');
             if (mod === 'duzelt') {
                 kaydediyor = true; saveBtn.disabled = true;
-                const sonuc = await send('save', { id: duzenlenen.dataset.id, tam: 1, tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name,
-                    palet_tipi_id: palet ? palet.id : '', kasa_cinsi_id: kasa ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', mustahsil_duzenle: alan('mustahsil').disabled ? '' : 1,
+                const sonuc = await send('save', { id: duzenlenen.dataset.id, tam: 1, tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name, urun_stok_id: urun.id || '',
+                    palet_stok_id: palet && palet.id ? palet.id : '', kasa_stok_id: kasa && kasa.id ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', mustahsil_duzenle: alan('mustahsil').disabled ? '' : 1,
                     kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara, aciklama1: alan('aciklama1').value, aciklama2: alan('aciklama2').value });
                 satirGuncelle(duzenlenen, sonuc.row);
                 setStatus(`${sonuc.row.belge_no} numaralı palet fişi güncellendi.`);
@@ -559,8 +835,8 @@
                 return;
             }
             kaydediyor = true; saveBtn.disabled = true;
-            const r = await send('create', { tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name,
-                palet_tipi_id: palet ? palet.id : '', kasa_cinsi_id: kasa ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara,
+            const r = await send('create', { tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name, urun_stok_id: urun.id || '',
+                palet_stok_id: palet && palet.id ? palet.id : '', kasa_stok_id: kasa && kasa.id ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara,
                 aciklama1: alan('aciklama1').value, aciklama2: alan('aciklama2').value });
             satirEkle(r.row);
             const parti = trUp(alan('parti_no').value);

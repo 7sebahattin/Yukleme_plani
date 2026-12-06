@@ -5,6 +5,9 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $root = dirname(__DIR__);
 require_once $root . '/config/role_permission_matrix.php';
+// v629: muhasebe satırları (ör. Cari İşlemler › ui.cari.hks_bildirim) matrise nav_muhasebe_gruplari()'ndan girer; helpers.php
+// can()/is_admin() tanımladığı için yüklenemez → saf fonksiyon GERÇEK kaynaktan çıkarılıp tanımlanır (uydurma liste yok).
+if (!function_exists('nav_muhasebe_gruplari') && preg_match('/^function nav_muhasebe_gruplari\(\): array \{.*?^\}/ms', (string)file_get_contents($root . '/config/helpers.php'), $__nm)) eval($__nm[0]);
 
 $grants = []; $administrator = false; $ok = 0; $fail = 0;
 function beyan_expand_stub(array $p): array {
@@ -44,12 +47,13 @@ foreach (array_merge(glob($root . '/*.php') ?: [], glob($root . '/halkayit/*.php
 $ozel = [   // JS/HTML'de başka biçimde bağlanan öğeler (body sınıfı: icx-<anahtar>)
     'ui.hks.ekr_bildirim' => 'icx-ekr_bildirim', 'ui.hks.ekr_taslaklar' => 'icx-ekr_taslaklar', 'ui.hks.ekr_gonderilenler' => 'icx-ekr_gonderilenler',
     'ui.hks.ekr_stok' => 'icx-ekr_stok', 'ui.hks.ekr_sorgu' => 'icx-ekr_sorgu', 'ui.hks.ekr_gelen' => 'icx-ekr_gelen', 'ui.hks.ekr_etiket' => 'icx-ekr_etiket',
-    'ui.hks.ekr_kunye' => 'icx-ekr_kunye', 'ui.hks.gonderim_raporu' => 'icx-gonderim_raporu',
+    'ui.hks.ekr_kunye' => 'icx-ekr_kunye', 'ui.hks.gonderim_raporu' => 'icx-gonderim_raporu', 'ui.hks.rusum_borc' => 'icx-rusum_borc',
 ];
 foreach ($flat as $key => $o) {
     $kisa = substr($key, 3);                 // siparis.mail_al
     [$sayfa, $oge] = explode('.', $kisa, 2);
-    $var = str_contains($kaynak, "'$kisa'")                                   // icerik_can('siparis.mail_al')
+    $var = $key === 'ui.dashboard.rozetler'                                   // v580: ana sayfa rozetleri kaldırıldı; eski rollerle uyum için katalogda korunur
+        || str_contains($kaynak, "'$kisa'")                                   // icerik_can('siparis.mail_al')
         || str_contains($kaynak, "'$oge'")                                     // $ic('belge_yukle') / $icerikHarita değeri
         || str_contains($kaynak, "'$sayfa.$oge'")
         || str_contains($kaynak, "'$oge' =>") || str_contains($kaynak, "'$kisa' =>")
@@ -102,11 +106,12 @@ t('özet: yalnız Gör + salt içerik = Görüntüleme düzeyi', array_values(ar
 // 6) Uç kapıları kaynakta (kapı fonksiyonu çağrılıyor)
 foreach (['siparis_yazdir.php' => 'siparis.yazdir', 'siparis_paylas.php' => 'siparis.wp_paylas', 'siparis_zip.php' => 'siparis.zip', 'siparis_cari.php' => 'siparis.cari',
           'siparis_odemeler.php' => 'siparis.odeme', 'siparis_ayarlar.php' => 'siparis.ayarlar', 'siparis_mail.php' => 'siparis.mail_al', 'siparis_yukle.php' => 'siparis.belge_yukle',
-          'siparis_eml.php' => 'siparis.mail_taslak', 'siparis_beyan_bagla.php' => 'siparis.sev_beyan', 'halkayit/gonderim_rapor.php' => 'hks.gonderim_raporu'] as $f => $k)
+          'siparis_eml.php' => 'siparis.mail_taslak', 'siparis_beyan_bagla.php' => 'siparis.sev_beyan', 'halkayit/gonderim_rapor.php' => 'hks.gonderim_raporu', 'halkayit/rusum_borc.php' => 'hks.rusum_borc'] as $f => $k)
     t("uç kapısı: $f → $k", str_contains((string)file_get_contents($root . '/' . $f), "icerik_kapi('$k')"));
 t('siparis_kaydet: işlem → içerik haritası', str_contains((string)file_get_contents($root . '/siparis_kaydet.php'), "'belge_sil' => 'belge_sil'") && str_contains((string)file_get_contents($root . '/siparis_kaydet.php'), "'durum_evrak'"));
 t('halkayit api: içerik haritası CSRF öncesi kapıda', str_contains((string)file_get_contents($root . '/halkayit/api.php'), 'hks_eylem_icerigi($action, $g)'));
-t('index.php: rozetler içerik yetkisine bağlı', str_contains((string)file_get_contents($root . '/index.php'), "icerik_can('dashboard.rozetler')"));
+$idxSrc = (string)file_get_contents($root . '/index.php');
+t('v580: index.php ana sayfa kartlarında rozet/alt metin yok', !str_contains($idxSrc, 'home-card-badge') && !str_contains($idxSrc, 'home-card-sub'));
 
 echo "Role content: $ok geçti, $fail kaldı\n";
 exit($fail ? 1 : 0);

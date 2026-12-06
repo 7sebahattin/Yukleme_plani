@@ -70,6 +70,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['islem'] ?? '') === 'ggn') 
     header('Location: frugro_ayarlar.php#ggn');
     exit;
 }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['islem'] ?? '') === 'cari_eslestir') {
+    csrf_check($_POST['csrf'] ?? null);
+    require_siparis('delete', 'frugro');
+    $cariId = (int)($_POST['cari_id'] ?? 0);
+    $r = frgi_cari_bag_kaydet($pdo, $cariId, $uid);
+    set_flash(!empty($r['ok']) ? 'success' : 'error', !empty($r['ok'])
+        ? ($cariId > 0 ? 'Cari kart eşleştirmesi kaydedildi.' : 'Cari kart eşleştirmesi kaldırıldı.')
+        : (string)($r['hata'] ?? 'Cari kart eşleştirmesi kaydedilemedi.'));
+    header('Location: frugro_ayarlar.php#cari-eslestir');
+    exit;
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check($_POST['csrf'] ?? null);
     require_siparis('delete', 'frugro');
@@ -96,6 +107,11 @@ $faEtkin = $pklYk ? frgi_ayar_etkin($pdo) : [];
 $faEksik = [];                                                    // para birimi → eksik alan etiketleri (GBP/EUR/USD/RUB)
 foreach (array_keys(frgi_para_birimleri()) as $pbK) $faEksik[$pbK] = $pklYk ? frgi_ayar_eksikler($faEtkin, $pbK) : [];
 $faEksikVar = (bool)array_filter($faEksik);
+$cariTabloHazir = ($pklYk && $kvHazir) ? siparis_cari_tablo_hazir($pdo) : false;
+$cariBagId = ($pklYk && $kvHazir) ? frgi_cari_bag_oku($pdo) : 0;
+$cariBagKart = ($cariTabloHazir && $cariBagId > 0) ? siparis_cari_bag_kart($pdo, $cariBagId) : null;
+$cariSecenekler = $cariTabloHazir ? siparis_cari_bag_secenekleri($pdo) : [];
+$cariKartLinkYetki = function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can('cari_kartlari');
 
 render_header('Frugro ayarları');
 siparis_assets();
@@ -123,7 +139,7 @@ render_flash();
           <?php endforeach; ?>
         </fieldset>
         <label>Frugro sipariş mailleri gönderenleri
-          <textarea name="gonderen" rows="4" maxlength="1500" autocomplete="off" spellcheck="false"><?= h(implode("\n", $ayar['gonderen'])) ?></textarea>
+          <textarea name="gonderen" data-buyuk-harf="hayir" rows="4" maxlength="1500" autocomplete="off" spellcheck="false"><?= h(implode("\n", $ayar['gonderen'])) ?></textarea>
         </label>
         <p class="sip-soluk">Satır başına bir adres; en çok <?= (int)FRGM_GONDEREN_MAX ?>. Boş bırakılırsa düğme pasif kalır.</p>
         <div class="sip-yukle-alt"><button type="submit" class="btn btn-primary">Kaydet</button></div>
@@ -138,7 +154,7 @@ render_flash();
     <?php if (!$kvHazir): ?>
       <p class="sip-bilgi" role="note">Ayar tablosu (hks_kv) yok; Hal Kayıt modülü kurulunca bu ayar kaydedilebilir.</p>
     <?php else: ?>
-    <form method="post" action="frugro_ayarlar.php" class="sip-form" data-sip-tek>
+    <form method="post" action="frugro_ayarlar.php" class="sip-form" data-sip-tek data-buyuk-harf="hayir">
       <?= sipui_csrf() ?><input type="hidden" name="islem" value="pkl_mail">
       <label>Kime
         <textarea name="kime" rows="3" maxlength="2600" autocomplete="off" spellcheck="false"><?= h(implode("\n", $pklAyar['kime'])) ?></textarea></label>
@@ -206,6 +222,37 @@ render_flash();
           <?php endforeach; ?>
         </div>
         <div class="sip-yukle-alt"><button type="submit" class="btn btn-primary">Ayarları kaydet</button></div>
+      </form>
+    <?php endif; ?>
+  </section>
+  <?php endif; ?>
+  <?php if ($pklYk): ?>
+  <section class="card" id="cari-eslestir" aria-labelledby="frgCariBagBas">
+    <div class="card-head"><h2 id="frgCariBagBas">🔗 Cari kartı eşleştir</h2><span class="sip-soluk">Frugro → Cari İşlemler</span></div>
+    <p class="muted">Frugro sipariş ve faturalarının Cari İşlemler modülünde bağlanacağı cari kartı seçin.</p>
+    <?php if (!$kvHazir): ?>
+      <p class="sip-bilgi" role="note">Ayar tablosu (hks_kv) yok; Hal Kayıt modülü kurulunca bu ayar kaydedilebilir.</p>
+    <?php elseif (!$cariTabloHazir): ?>
+      <p class="sip-soluk" role="note">Cari İşlemler tablosu (cari_kartlar) henüz kurulu değil; tablo kurulduktan sonra cari kartı eşleştirebilirsiniz.</p>
+    <?php else: ?>
+      <?php if ($cariBagKart !== null): ?>
+        <p class="muted">Bağlı cari: <?php if ($cariKartLinkYetki): ?><a href="cari_kartlari.php?id=<?= (int)$cariBagKart['id'] ?>"><strong><?= h($cariBagKart['kod']) ?></strong> — <?= h($cariBagKart['unvan']) ?> (<?= h($cariBagKart['para_birimi']) ?>)</a><?php else: ?><strong><?= h($cariBagKart['kod']) ?></strong> — <?= h($cariBagKart['unvan']) ?> (<?= h($cariBagKart['para_birimi']) ?>)<?php endif; ?><?= (int)$cariBagKart['aktif'] !== 1 ? ' <span class="sip-soluk">(Pasif)</span>' : '' ?></p>
+      <?php elseif ($cariBagId > 0): ?>
+        <p class="sip-bilgi" role="note">Kayıtlı cari kart (#<?= (int)$cariBagId ?>) bulunamadı; yeni bir kart seçin veya eşleştirmeyi kaldırın.</p>
+      <?php else: ?>
+        <p class="sip-soluk">Henüz cari kartı eşleştirilmedi.</p>
+      <?php endif; ?>
+      <form method="post" action="frugro_ayarlar.php#cari-eslestir" class="sip-form" data-sip-tek>
+        <?= sipui_csrf() ?><input type="hidden" name="islem" value="cari_eslestir">
+        <label>Cari kart
+          <select name="cari_id">
+            <option value="0">— Eşleştirme yok —</option>
+            <?php foreach ($cariSecenekler as $ck): ?>
+              <option value="<?= (int)$ck['id'] ?>"<?= (int)$ck['id'] === $cariBagId ? ' selected' : '' ?>><?= h($ck['kod'] . ' — ' . $ck['unvan'] . ' (' . $ck['para_birimi'] . ')') ?></option>
+            <?php endforeach; ?>
+          </select>
+        </label>
+        <div class="sip-yukle-alt"><button type="submit" class="btn btn-primary">Eşleştir</button></div>
       </form>
     <?php endif; ?>
   </section>

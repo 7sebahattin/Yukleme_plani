@@ -45,18 +45,26 @@ $match_page = max(1, (int)($_GET['match_page'] ?? 1));
 $match_pages = 1;
 $match_total = 0;
 if ($can_match) {
+    // ESKİ-TANIM: karantina turunda kaldırılacak (urun_sahibi_id eski kayıt modelidir)
+    // Eski tablo yoksa (karantina) join'siz: ürün sahibi adı boş kalır, sorgu hata vermez. İstek içi tek kontrol.
+    $__md_var = null;
+    if ($__md_var === null) {
+        try { db()->query('SELECT 1 FROM material_definitions LIMIT 0'); $__md_var = true; }
+        catch (Throwable $e) { $__md_var = false; }
+    }
+    $match_us_ad = $__md_var ? 'us.name' : 'NULL';
     // Arama tüm tarihlerde, kullanıcının erişebildiği kilitsiz planlarda yapılır.
     [$match_depo_sql, $match_params] = depo_sql_records('r');
     $match_where = "WHERE r.type = 'yukleme' AND COALESCE(r.durum, '') <> 'yuklendi' AND r.locked_at IS NULL" . $match_depo_sql;
     if ($match_q !== '') {
         $match_search = [];
-        foreach (['r.firma','r.urun','r.parti_no','r.alici','us.name'] as $si => $sc) {
+        foreach (['r.firma','r.urun','r.parti_no','r.alici', $match_us_ad] as $si => $sc) {
             $match_search[] = "$sc LIKE :mq$si";
             $match_params[':mq' . $si] = '%' . $match_q . '%';
         }
         $match_where .= ' AND (' . implode(' OR ', $match_search) . ')';
     }
-    $match_from = "FROM loading_records r LEFT JOIN material_definitions us ON us.id = r.urun_sahibi_id AND us.type = 'firma' ";
+    $match_from = "FROM loading_records r " . ($__md_var ? "LEFT JOIN material_definitions us ON us.id = r.urun_sahibi_id AND us.type = 'firma' " : '');
     $mc = db()->prepare("SELECT COUNT(*) $match_from $match_where");
     $mc->execute($match_params);
     $match_total = (int)$mc->fetchColumn();
@@ -64,7 +72,7 @@ if ($can_match) {
     $match_page = min($match_page, $match_pages);
     $ms = db()->prepare(
         "SELECT r.id, r.tarih, r.firma, r.parti_no, r.alici, r.ulasim, r.gumruk,
-                r.urun, r.durum, us.name AS urun_sahibi_adi
+                r.urun, r.durum, $match_us_ad AS urun_sahibi_adi
          $match_from $match_where
          ORDER BY COALESCE(r.tarih, '0000-00-00') DESC, r.id DESC
          LIMIT :mlim OFFSET :moff"

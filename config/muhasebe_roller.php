@@ -11,23 +11,48 @@ declare(strict_types=1);
  *  - Sayfa: `muhasebe.<sayfa_slug>.read` (slug = dosya adı, .php'siz).
  *  - İşlem (çalışan modüller cari/kasa/cek_senet/stok/fatura): `muhasebe.<grup>.create|edit|delete`.
  *  - palet_fisleri: kendi `muhasebe.palet_fisleri.create|edit|delete`.
+ *  - ihracat_tanimlari (Operasyon Tanımları, v613): kendi `muhasebe.ihracat_tanimlari.create|edit|delete` (varsayılan kapalı).
  *  - Yer tutucu / yönlendirme sayfaları yalnız `read` alır.
- * KAPSAM DIŞI (hep is_admin): admin_konsolu grubu, audit, backup, attendance_fis.
+ * KAPSAM DIŞI (hep is_admin): Şube/Depo Tanımları (v566: Admin Konsolu grubu kalktı), audit, backup, attendance_fis.
  */
 
 /** İşlem anahtarı taşıyan çalışan modül grupları. */
-function muhasebe_rol_islemli_gruplar(): array { return ['cari', 'kasa', 'cek_senet', 'stok', 'fatura']; }
+function muhasebe_rol_islemli_gruplar(): array { return ['cari', 'kasa', 'cek_senet', 'stok', 'fatura', 'genel_muhasebe', 'raporlar_grup']; }
 
-/** Rol kapsamındaki (admin_konsolu HARİÇ) grup anahtarları → [etiket, [slug => başlık]]. */
+/**
+ * v575 (sahip kararı): HER hesap kendi şifresini değiştirebilmeli. Bu sayfalar rol/yetki istemez — oturumu açık her kullanıcıya
+ * açıktır; Roller ekranında satırı YOKTUR (verilecek/alınacak bir yetki yok). Menü, mobil "Diğer" ve ana sayfa kartı
+ * aynı kapıdan (muhasebe_sayfa_can) beslendiği için her role görünür. Yalnız KENDİ hesabı üzerinde işlem yapan sayfalar buraya girer.
+ */
+function muhasebe_herkese_acik_sayfalar(): array { return ['sifre_degistirme']; }
+
+/**
+ * Geçiş dönemi 302 yönlendirme sayfaları → hedef sayfa eşlemesi (B-25).
+ * Bu slug'lardan birine muhasebe.<slug>.read izni verilen rol, yönlendirildiği hedef
+ * sayfada da (yalnız okuma) kabul edilir; menüde görünüp 403 alma çelişkisi oluşmaz.
+ * @return array<string,string>
+ */
+function muhasebe_yonlendirme_hedefleri(): array {
+    return [
+        'arac_yukleme_fisleri' => 'records.php',
+        'mal_kabul_fisleri'    => 'kantar.php',
+        'raporlar_listeler'    => 'reports.php',
+    ];
+}
+
+/** Rol kapsamındaki (yönetici sayfaları HARİÇ) grup anahtarları → [etiket, [slug => başlık]]. */
 function muhasebe_rol_gruplari(): array {
     static $out = null;
     if ($out !== null) return $out;
     if (!function_exists('nav_muhasebe_gruplari')) return [];   // helpers.php yüklenmeden önce önbelleğe boş yazma
     $out = [];
     foreach (nav_muhasebe_gruplari() as $grup => [$etiket, , $sayfalar]) {
-        if ($grup === 'admin_konsolu') continue;
         $liste = [];
-        foreach ($sayfalar as $dosya => [$baslik]) $liste[pathinfo((string)$dosya, PATHINFO_FILENAME)] = (string)$baslik;
+        foreach ($sayfalar as $dosya => [$baslik]) {
+            $slug = pathinfo((string)$dosya, PATHINFO_FILENAME);
+            if (in_array($slug, muhasebe_herkese_acik_sayfalar(), true)) continue;   // Roller'de satırı yok
+            $liste[$slug] = (string)$baslik;
+        }
         $out[(string)$grup] = ['etiket' => (string)$etiket, 'sayfalar' => $liste];
     }
     return $out;
@@ -41,6 +66,7 @@ function muhasebe_sayfa_grubu(string $slug): ?string {
 
 /** Sayfa girişi: yönetici ya da `muhasebe.<slug>.read`. Kapsam dışı / bilinmeyen slug yalnız yöneticiye açıktır (fail-closed). */
 function muhasebe_sayfa_can(string $slug): bool {
+    if (in_array($slug, muhasebe_herkese_acik_sayfalar(), true)) return function_exists('current_user') && current_user() !== null;   // v575: oturumu açık herkes
     if (function_exists('is_admin') && is_admin()) return true;
     if (!function_exists('can') || muhasebe_sayfa_grubu($slug) === null) return false;
     return can('muhasebe.' . $slug . '.read');
@@ -68,7 +94,7 @@ function muhasebe_grup_can(string $grup, string $eylem): bool {
  * write: ikisi BİRDEN (create ve edit) — belirsiz işlemler için fail-closed · tanim: yalnız ARAYÜZ ipucu (Tanımlar
  * sayfasında yazma düğmeleri; create/edit/delete'ten biri) — uçlar kesin eylemi ister ·
  * admin: yalnız is_admin() (şema/yönetici işlemleri; bugün hiçbir uç istemez, migrate.php zaten yönetici-only).
- * Tanımlar sayfasındaki düz tanım düzenleme (tanim_kaydet/tanim_durum/tanim_sil/ice_aktar) 'admin' DEĞİL,
+ * Tanımlar sayfasındaki düz tanım düzenleme (tanim_kaydet/tanim_durum/tanim_sil) 'admin' DEĞİL,
  * create/edit/delete'e eşlenir (grup içi sade veri girişi; şema değiştirmez).
  */
 function muhasebe_modul_can(string $grup, string $eylem): bool {
@@ -83,12 +109,25 @@ function muhasebe_modul_can(string $grup, string $eylem): bool {
     }
 }
 
-/** palet_fisleri: read (sayfa) · create · edit · delete — kendi anahtarları. */
-function muhasebe_palet_can(string $eylem): bool {
-    if (!in_array($eylem, ['read', 'create', 'edit', 'delete'], true)) return false;
+/** Kendi işlem anahtarı (create/edit/delete) taşıyan tekil sayfalar → Roller/katalog etiketi. v613: Operasyon Tanımları; v626: Logo Aktarım (create = dosya yükle / cari aktar). */
+function muhasebe_sayfa_islemli(): array { return ['palet_fisleri' => 'Palet Fişleri', 'ihracat_tanimlari' => 'Operasyon Tanımları', 'cari_logo_aktarim' => 'Logo Aktarım']; }
+
+/** v626: tekil sayfanın Roller'de gösterilen işlemleri (varsayılan create/edit/delete). Logo Aktarım yalnız create (= dosya yükle / cari aktar). */
+function muhasebe_sayfa_islem_eylemleri(string $slug): array {
+    return $slug === 'cari_logo_aktarim' ? ['create'] : ['create', 'edit', 'delete'];
+}
+
+/** Tekil sayfa işlemi: read (sayfa) · create · edit · delete — kendi anahtarları; işlem için sayfa okuma izni de gerekir. */
+function muhasebe_sayfa_islem_can(string $slug, string $eylem): bool {
+    if (!isset(muhasebe_sayfa_islemli()[$slug]) || !in_array($eylem, ['read', ...muhasebe_sayfa_islem_eylemleri($slug)], true)) return false;
     if (function_exists('is_admin') && is_admin()) return true;
     if (!function_exists('can')) return false;
-    return can('muhasebe.palet_fisleri.read') && ($eylem === 'read' || can('muhasebe.palet_fisleri.' . $eylem));
+    return can('muhasebe.' . $slug . '.read') && ($eylem === 'read' || can('muhasebe.' . $slug . '.' . $eylem));
+}
+
+/** palet_fisleri: read (sayfa) · create · edit · delete — kendi anahtarları. */
+function muhasebe_palet_can(string $eylem): bool {
+    return muhasebe_sayfa_islem_can('palet_fisleri', $eylem);
 }
 
 function muhasebe_rol_islem_etiketleri(): array { return ['create' => 'ekle', 'edit' => 'düzenle', 'delete' => 'sil']; }
@@ -101,6 +140,6 @@ function muhasebe_rol_katalog(): array {
         foreach ($g['sayfalar'] as $slug => $baslik) $out['muhasebe.' . $slug . '.read'] = $baslik . ' sayfasını görüntüle';
         if (in_array($grup, muhasebe_rol_islemli_gruplar(), true)) foreach ($islem as $e => $ad) $out['muhasebe.' . $grup . '.' . $e] = $g['etiket'] . ' · ' . $ad;
     }
-    foreach ($islem as $e => $ad) $out['muhasebe.palet_fisleri.' . $e] = 'Palet Fişleri · ' . $ad;
+    foreach (muhasebe_sayfa_islemli() as $slug => $baslik) foreach ($islem as $e => $ad) if (in_array($e, muhasebe_sayfa_islem_eylemleri($slug), true)) $out['muhasebe.' . $slug . '.' . $e] = $baslik . ' · ' . $ad;
     return $out;
 }

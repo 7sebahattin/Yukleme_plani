@@ -22,7 +22,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/frugro_core.php';
 require_once __DIR__ . '/siparis_mail.php';   // altyapı (aday sorgusu, hks_kv yardımcıları, yetki) + mail_core/mail_view
 
-const FRGM_GUN = 15;                    // sabit pencere (ekranda yazar)
+const FRGM_GUN = 90;                    // sabit pencere (ekranda yazar; v634: 15 → 90 gün, sahip kararı)
 const FRGM_ADIM_SN = 20;                // tek HTTP adımının süre bütçesi
 const FRGM_ADIM_EK = 6;                 // tek adımda en çok ek
 const FRGM_MAX_MAIL = 300;              // aday mail sınırı
@@ -221,7 +221,7 @@ function frgm_plan(PDO $pdo, array $hesapIds, array $ayar, string $simdi): array
     $t = strtotime($simdi);
     $bas = date('Y-m-d 00:00:00', strtotime('-' . FRGM_GUN . ' days', $t !== false ? $t : time()));
     $satirlar = siparis_mail_adaylar($pdo, $hesapIds, (array)$ayar['gonderen'], $bas, FRGM_MAX_MAIL);
-    if (count($satirlar) >= FRGM_MAX_MAIL) $uyarilar[] = 'Son ' . FRGM_GUN . ' günde ' . FRGM_MAX_MAIL . ' mailden fazlası var; en eskileri işlendi — kalanlar için düğmeye yeniden basın.';
+    if (count($satirlar) >= FRGM_MAX_MAIL) $uyarilar[] = 'Son ' . FRGM_GUN . ' günde ' . FRGM_MAX_MAIL . ' mailden fazlası var; en yeni ' . FRGM_MAX_MAIL . ' mail tarandı (daha eskiler taranmadı).';
 
     $sira = array_flip(array_map('intval', $hesapIds));
     usort($satirlar, static fn(array $a, array $b): int => [(string)$a['received_at'], (int)($sira[(int)$a['account_id']] ?? 99), (int)$a['id']] <=> [(string)$b['received_at'], (int)($sira[(int)$b['account_id']] ?? 99), (int)$b['id']]);

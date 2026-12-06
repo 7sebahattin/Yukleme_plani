@@ -62,7 +62,7 @@ $rap = ceksenet_migrate($db);
 ok('ceksenet_migrate: 3 tablo oluşturuldu', count($rap) === 3 && !array_filter($rap, fn($x) => $x['durum'] !== 'olusturuldu'), json_encode($rap));
 ok('ceksenet_hazir() = true; eksik şema yok', ceksenet_hazir($db) && ceksenet_eksik_semalar($db) === []);
 ok('tohum: 10 banka, karne YOK', say('ceksenet_tanimlar') === 10 && say('ceksenet_tanimlar', "tur = 'banka'") === 10 && count(ceksenet_tanim_tohumu()) === 10
-    && array_column(ceksenet_tanim_listesi($db, 'banka'), 'ad') === ['Ziraat Bankası', 'Halkbank', 'VakıfBank', 'İş Bankası', 'Garanti BBVA', 'Akbank', 'Yapı Kredi', 'QNB', 'DenizBank', 'TEB']);
+    && array_column(ceksenet_tanim_listesi($db, 'banka'), 'ad') === ['ZİRAAT BANKASI', 'HALKBANK', 'VAKIFBANK', 'İŞ BANKASI', 'GARANTİ BBVA', 'AKBANK', 'YAPI KREDİ', 'QNB', 'DENİZBANK', 'TEB']);
 ok('ikinci migrate: hepsi "var", tohum çoğalmaz', !array_filter(ceksenet_migrate($db), fn($x) => $x['durum'] !== 'var') && say('ceksenet_tanimlar') === 10);
 ok('hazır şemada ceksenet_sayfa_kapisi sessizce döner', (function () use ($db) { ob_start(); ceksenet_sayfa_kapisi($db); return ob_get_clean() === ''; })());
 $ORN = ceksenet_t_ornek_veri($db);
@@ -126,7 +126,7 @@ ok('kayıt: portfoy durumu, ÇA-yıl-id, yön alinan, pb TRY, tutar 1000.00, dep
 ok('hareket: giris, onceki NULL → portfoy, belge CSH-, bordro ortak, cari dekont bağlı', say('ceksenet_hareketler', "kayit_id = $c1 AND islem = 'giris' AND onceki_durum IS NULL AND yeni_durum = 'portfoy' AND belge_no LIKE 'CSH-%' AND bordro_no = ? AND cari_hareket_id IS NOT NULL", [$r['bordro_no']]) === 1);
 ok('cari: kayıt carisine ALACAK dekontu, bakiye -4.000,50 (kuruşu kuruşuna), kaynak ceksenet', cb($MUS) === -400050 && say('cari_hareketler', "kaynak_modul = 'ceksenet' AND tur = 'alacak_dekont' AND yon = 'A' AND cari_id = $MUS") === 2);
 $ch = $db->query("SELECT aciklama, evrak_no FROM cari_hareketler WHERE kaynak_modul = 'ceksenet' ORDER BY id LIMIT 1")->fetch();
-ok('dekont açıklaması: "Çek girişi ÇA-… · Vade dd.mm.yyyy · Akbank 100001"; evrak_no = seri no', str_contains($ch['aciklama'], 'Çek girişi ÇA-') && str_contains($ch['aciklama'], 'Vade ' . date('d.m.Y', strtotime(gun(31)))) && str_contains($ch['aciklama'], 'Akbank 100001') && $ch['evrak_no'] === '100001', json_encode($ch, JSON_UNESCAPED_UNICODE));
+ok('dekont açıklaması: "Çek girişi ÇA-… · Vade dd.mm.yyyy · Akbank 100001"; evrak_no = seri no', str_contains($ch['aciklama'], 'ÇEK GİRİŞİ ÇA-') && str_contains($ch['aciklama'], 'VADE ' . date('d.m.Y', strtotime(gun(31)))) && str_contains($ch['aciklama'], 'AKBANK 100001') && $ch['evrak_no'] === '100001', json_encode($ch, JSON_UNESCAPED_UNICODE));
 ok('kasa etkisi YOK; toplam 400050 TRY ×2; ortalama vade (1000×31 + 3000,50×60)/4000,50 → 53', say('kasa_hareketler') === 0 && $r['toplamlar']['TRY'] === ['kurus' => 400050, 'adet' => 2] && $r['ortalama_vade']['TRY']['gun'] === 53, json_encode($r['ortalama_vade']));
 ok('audit create +1 (bordro)', audit_say('create') === $a0 + 1);
 $r2 = bordro('cek', 'alinan', $MUS, [['seri_no' => '100001', 'banka_ad' => 'Akbank', 'hesap_no' => 'H-1', 'vade' => gun(10), 'tutar' => '5,00'], ['seri_no' => '100003', 'banka_ad' => 'Akbank', 'hesap_no' => 'H-1', 'vade' => gun(10), 'tutar' => '7,00']]);
@@ -305,7 +305,7 @@ ok('karne sıradaki: 0005001 (ilk_no uzunluğunda sıfır dolgulu), kalan 10, so
 $m0 = cb($TED);
 $r = bordro('cek', 'verilen', $TED, [['seri_no' => '0005001', 'karne_id' => (string)$KARNE, 'vade' => gun(45), 'tutar' => '750,00']]);
 $vk = $r['ok'] ? ceksenet_kayit_oku($db, $r['idler'][0]) : [];
-ok('verilen çek (karneli): ÇV-, durum verildi, banka karnenin hesabından (Örnek Banka), karne_id, BORÇ dekontu: tedarikçi bakiyesi +750,00; kasa etkisi yok', $r['ok'] && str_starts_with($vk['portfoy_no'], 'ÇV-') && $vk['durum'] === 'verildi' && $vk['banka_ad'] === 'Örnek Banka' && (int)$vk['karne_id'] === $KARNE
+ok('verilen çek (karneli): ÇV-, durum verildi, banka karnenin hesabından (Örnek Banka), karne_id, BORÇ dekontu: tedarikçi bakiyesi +750,00; kasa etkisi yok', $r['ok'] && str_starts_with($vk['portfoy_no'], 'ÇV-') && $vk['durum'] === 'verildi' && $vk['banka_ad'] === 'ÖRNEK BANKA' && (int)$vk['karne_id'] === $KARNE
     && cb($TED) === $m0 + 75000 && say('cari_hareketler', "kaynak_modul = 'ceksenet' AND tur = 'borc_dekont' AND cari_id = $TED AND kaynak_id IN (SELECT id FROM ceksenet_hareketler WHERE islem = 'cikis')") >= 1, json_encode($r, JSON_UNESCAPED_UNICODE));
 $vid = $r['idler'][0];
 ok('karne sıradaki 0005002, kalan 9, karne listesinde kullanım 1', ceksenet_karne_siradaki($db, $KARNE)['no'] === '0005002' && ceksenet_tanim_listesi($db, 'karne')[0]['kullanim'] === 1 && ceksenet_tanim_listesi($db, 'karne')[0]['kalan'] === 9);
@@ -359,7 +359,7 @@ $c0 = audit_say('cancel');
 $r = ceksenet_hareket_iptal($db, $g2['sonuclar'][0]['hareket_id'], 'Yanlış tahsilat', 1);
 $kk = ceksenet_kayit_oku($db, $id);
 ok('tahsil_banka iptali: durum tahsilde\'ye döner, yer_kasa_id = banka; kasa hareketi iptal → banka bakiyesi tam eski değer', $r['ok'] && $kk['durum'] === 'tahsilde' && (int)$kk['yer_kasa_id'] === $BANKA && kb($BANKA) === $b0 && $r['yeni_durum'] === 'tahsilde' && count($r['kasa_iptal']) === 1);
-ok('iptal edilen hareket: durum iptal + neden + kim + ne zaman; audit cancel +1', say('ceksenet_hareketler', "id = " . $g2['sonuclar'][0]['hareket_id'] . " AND durum = 'iptal' AND iptal_neden = 'Yanlış tahsilat' AND iptal_by = 1 AND iptal_at IS NOT NULL") === 1 && audit_say('cancel') === $c0 + 1);
+ok('iptal edilen hareket: durum iptal + neden + kim + ne zaman; audit cancel +1', say('ceksenet_hareketler', "id = " . $g2['sonuclar'][0]['hareket_id'] . " AND durum = 'iptal' AND iptal_neden = 'YANLIŞ TAHSİLAT' AND iptal_by = 1 AND iptal_at IS NOT NULL") === 1 && audit_say('cancel') === $c0 + 1);
 $r = ceksenet_hareket_iptal($db, $g2['sonuclar'][0]['hareket_id'], 'Tekrar', 1);
 ok('aynı hareket ikinci kez: zaten_iptal', !$r['ok'] && $r['kod'] === 'zaten_iptal');
 $r = ceksenet_hareket_iptal($db, $g1['sonuclar'][0]['hareket_id'], 'Tahsile vermeyi geri al', 1); $kk = ceksenet_kayit_oku($db, $id);
@@ -442,15 +442,15 @@ $r = ceksenet_tanim_kaydet($db, ['tur' => 'banka', 'ad' => 'Örnek Banka A.Ş.',
 ok('banka ekle (şube ile)', $r['ok'] && say('ceksenet_tanimlar', "tur = 'banka'") === 11); $bId = (int)$r['id'];
 ok('banka ad tekil (TR-duyarsız): "ÖRNEK BANKA A.Ş." çakışır', !ceksenet_tanim_kaydet($db, ['tur' => 'banka', 'ad' => 'ÖRNEK BANKA A.Ş.'], 1)['ok']);
 ok('banka ad boş / 101 karakter / bilinmeyen tür reddedilir', !ceksenet_tanim_kaydet($db, ['tur' => 'banka', 'ad' => ''], 1)['ok'] && !ceksenet_tanim_kaydet($db, ['tur' => 'banka', 'ad' => str_repeat('a', 101)], 1)['ok'] && !ceksenet_tanim_kaydet($db, ['tur' => 'x', 'ad' => 'abc'], 1)['ok']);
-ok('banka güncelle (ad + şube; tür değişmez)', ceksenet_tanim_kaydet($db, ['tur' => 'karne', 'ad' => 'Örnek Banka B', 'sube' => 'Yeni'], 1, $bId)['ok'] && ceksenet_tanim_bul($db, $bId)['tur'] === 'banka' && ceksenet_tanim_bul($db, $bId)['sube'] === 'Yeni');
+ok('banka güncelle (ad + şube; tür değişmez)', ceksenet_tanim_kaydet($db, ['tur' => 'karne', 'ad' => 'Örnek Banka B', 'sube' => 'Yeni'], 1, $bId)['ok'] && ceksenet_tanim_bul($db, $bId)['tur'] === 'banka' && ceksenet_tanim_bul($db, $bId)['sube'] === 'YENİ');
 $kh = [
     'kasa yok' => [['kasa_id' => ''], 'kasa_id'], 'nakit kasa seçildi' => [['kasa_id' => (string)$KASA], 'kasa_id'], 'ilk no harf' => [['ilk_no' => 'A1'], 'ilk_no'], 'yaprak 0' => [['yaprak' => '0'], 'yaprak'], 'yaprak 1001' => [['yaprak' => '1001'], 'yaprak'],
 ];
 foreach ($kh as $ad => [$ek, $alan]) { $r = ceksenet_tanim_kaydet($db, $ek + ['tur' => 'karne', 'ad' => 'Hatalı Karne', 'kasa_id' => (string)$BANKA, 'ilk_no' => '100', 'yaprak' => '10'], 1); ok("karne doğrulama: $ad → alanlar[$alan]", !$r['ok'] && isset($r['alanlar'][$alan])); }
 ok('karne silme: kullanılmışsa 409 kullanimda; kullanılmayan karne silinir', ceksenet_tanim_sil($db, $KARNE, 1)['kod'] === 'kullanimda' && ($ek = ceksenet_tanim_kaydet($db, ['tur' => 'karne', 'ad' => 'Boş Karne', 'kasa_id' => (string)$BANKA, 'ilk_no' => '1', 'yaprak' => '5'], 1))['ok'] && ceksenet_tanim_sil($db, (int)$ek['id'], 1)['ok']);
-ok('banka silme: kayıtlarda kullanılan ("Akbank") → 409 kullanimda; kullanılmayan silinir; pasifleştirme çalışır', ceksenet_tanim_sil($db, (int)$db->query("SELECT id FROM ceksenet_tanimlar WHERE ad = 'Akbank'")->fetchColumn(), 1)['kod'] === 'kullanimda' && ceksenet_tanim_sil($db, $bId, 1)['ok']
-    && ceksenet_tanim_durum($db, (int)$db->query("SELECT id FROM ceksenet_tanimlar WHERE ad = 'TEB'")->fetchColumn(), false, 1)['ok'] && !in_array('TEB', ceksenet_banka_secenekleri($db), true) && in_array('Akbank', ceksenet_banka_secenekleri($db), true));
-ok('karne seçenekleri: aktif karne + sıradaki no + kasa adı', ceksenet_karne_secenekleri($db)[0]['kasa_ad'] === 'Karne Banka' && ceksenet_karne_secenekleri($db)[0]['siradaki'] !== null);
+ok('banka silme: kayıtlarda kullanılan ("Akbank") → 409 kullanimda; kullanılmayan silinir; pasifleştirme çalışır', ceksenet_tanim_sil($db, (int)$db->query("SELECT id FROM ceksenet_tanimlar WHERE ad = 'AKBANK'")->fetchColumn(), 1)['kod'] === 'kullanimda' && ceksenet_tanim_sil($db, $bId, 1)['ok']
+    && ceksenet_tanim_durum($db, (int)$db->query("SELECT id FROM ceksenet_tanimlar WHERE ad = 'TEB'")->fetchColumn(), false, 1)['ok'] && !in_array('TEB', ceksenet_banka_secenekleri($db), true) && in_array('AKBANK', ceksenet_banka_secenekleri($db), true));
+ok('karne seçenekleri: aktif karne + sıradaki no + kasa adı', ceksenet_karne_secenekleri($db)[0]['kasa_ad'] === 'KARNE BANKA' && ceksenet_karne_secenekleri($db)[0]['siradaki'] !== null);
 
 echo "\n=== 13. Uç (gerçek cek_kaydet.php) ===\n";
 $r = ceksenet_t_istek_cagri(['dosya' => 'cek_kaydet.php', 'post' => [], 'server' => ['REQUEST_METHOD' => 'GET']]);
@@ -488,7 +488,7 @@ $r = uc(['islem' => 'hareket_iptal', 'id' => (string)$hc, 'neden' => 'x']); ok('
 $r = uc(['islem' => 'tanim_kaydet', 'tur' => 'banka', 'ad' => 'Uç Banka', 'sube' => 'X']); $j = js($r); $ub = (int)$j['id'];
 ok('tanim_kaydet JSON 200 + id', $r['kod'] === 200 && $j['ok'] && $ub > 0);
 $r = uc(['islem' => 'tanim_durum', 'id' => (string)$ub, 'aktif' => '0']); ok('tanim_durum: onay kutusu gelmediyse pasif', $r['kod'] === 200 && (int)ceksenet_tanim_bul($db, $ub)['aktif'] === 0);
-$r = uc(['islem' => 'tanim_sil', 'id' => (string)$ub]); ok('tanim_sil 200; kullanılan banka 409 kullanimda', $r['kod'] === 200 && js(uc(['islem' => 'tanim_sil', 'id' => (string)(int)$db->query("SELECT id FROM ceksenet_tanimlar WHERE ad = 'Akbank'")->fetchColumn()]))['kod'] === 'kullanimda');
+$r = uc(['islem' => 'tanim_sil', 'id' => (string)$ub]); ok('tanim_sil 200; kullanılan banka 409 kullanimda', $r['kod'] === 200 && js(uc(['islem' => 'tanim_sil', 'id' => (string)(int)$db->query("SELECT id FROM ceksenet_tanimlar WHERE ad = 'AKBANK'")->fetchColumn()]))['kod'] === 'kullanimda');
 $r = uc(['islem' => 'bilinmeyen']); ok('bilinmeyen işlem → 422', $r['kod'] === 422);
 foreach (['bordro_kaydet', 'islem_uygula', 'hareket_iptal', 'tanim_kaydet', 'tanim_durum', 'tanim_sil'] as $isl) { $r = uc(['islem' => $isl], true, ['admin' => false]); ok("yönetici değil: $isl → 403 JSON", $r['kod'] === 403 && js($r)['ok'] === false); }
 $r = uc(['islem' => 'bordro_kaydet', 'geri' => 'https://kotu.example/cek_dekontu.php'] + $P, false);

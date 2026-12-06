@@ -277,7 +277,7 @@ ok('v400 evrak penceresi: onay_evrak (required) + gönder pasif + CSRF + hedef/i
 $evM = (string)substr($r['html'], (int)strpos($r['html'], 'id="sipEvrakModal"'), 6000);
 ok('v411 evrak penceresi: Outlook taslağı (siparis_eml.php?sid) + mailto (Kime boş: mailto:?subject=order ref) + ek YOK ipucu + onay kutusu korunur', str_contains($evM, 'href="siparis_eml.php?sid=' . $ID['s41'] . '" data-sip-evrak-eml data-sip-govde-eml>📧 Outlook taslağını indir</a>')
     && str_contains($evM, 'href="mailto:?subject=TC900041.10&amp;body=Hi%2C%0D%0ADOCs%20are%20attached.') && str_contains($evM, 'Taslak ek İÇERMEZ') && str_contains($evM, 'name="onay_evrak"'), $evM);
-ok('v422 evrak penceresi: düzenlenebilir metin kutusu (varsayılan metin dolu) + mailto/eml işaretleri + sıfırla', str_contains($evM, '<textarea rows="6" maxlength="2000" data-sip-govde data-sip-govde-ilk="Hi,') && str_contains($evM, 'DOCs are attached. Thank you.') && str_contains($evM, 'data-sip-govde-mailto>✉ Mail programını aç</a>') && str_contains($evM, 'data-sip-govde-sifirla'));
+ok('v422 evrak penceresi: düzenlenebilir metin kutusu (varsayılan metin dolu) + mailto/eml işaretleri + sıfırla', str_contains($evM, '<textarea rows="6" maxlength="2000" data-sip-govde data-buyuk-harf="hayir" data-sip-govde-ilk="Hi,') && str_contains($evM, 'DOCs are attached. Thank you.') && str_contains($evM, 'data-sip-govde-mailto>✉ Mail programını aç</a>') && str_contains($evM, 'data-sip-govde-sifirla'));
 ok('v411 evrak penceresi: ayar (hks_kv) yokken "Customs adresi tanımlı değil" notu, Kime satırı yok', str_contains($evM, 'Customs adresi tanımlı değil') && !str_contains($evM, '<span class="sip-mail-rol">Kime</span>'));
 ok('v400 evrak bekleyen: durum radyosunda ne mail_gonderildi ne evrak_gonderildi; mail penceresi yok', !str_contains($r['html'], 'name="hedef" value="mail_gonderildi" required') && !str_contains($r['html'], 'name="hedef" value="evrak_gonderildi" required') && !str_contains($r['html'], 'id="sipMailModal"'));
 $r = sayfa('siparis_view.php', ['id' => $ID['s1']]);
@@ -854,8 +854,13 @@ $__d0 = (string)$db->query('SELECT durum FROM siparis_sevkiyatlar WHERE id = ' .
 $db->exec("UPDATE siparis_sevkiyatlar SET durum = 'evrak_gonderildi' WHERE id = " . (int)$ID['s31']);
 $__k = sayfa('siparis_view.php', ['id' => $ID['s31']]);
 ok('v452 beyan kartı: kapalı sevkiyat + bağ yok → arama/Bağla formu VAR (elle bağlama) + yönlendirme notu', temiz($__k) && str_contains($__k['html'], 'id="sipBeyanQ"') && str_contains($__k['html'], 'Beyan otomatik eşleşmediyse') && !str_contains($__k['html'], '<h1 class="sip-h1">TC900031.10 <span class="sip-parti-btn"'));
-$__ka = sayfa('siparis_view.php', ['id' => $ID['s31'], 'beyan_q' => 'TC900001']);
-ok('v452 kapalı sevkiyatta arama sonucu "Bağla" düğmesi (tur=elle)', str_contains($__ka['html'], 'name="tur" value="elle"'));
+$db->exec("INSERT INTO customs_declarations (party_no, status, created_at, updated_at) VALUES ('ACIKLISTE-76', 'beyan_acildi', '" . date('Y-m-d H:i:s') . "', '" . date('Y-m-d H:i:s') . "')");
+$__acik = (int)$db->lastInsertId();
+$__ka = sayfa('siparis_view.php', ['id' => $ID['s31']]);
+ok('v576 açıktaki beyanlar LİSTE (arama gerekmez): bağlanmamış beyan + "Bağla" (tur=elle) + "Beyan ekle"', str_contains($__ka['html'], 'ACIKLISTE-76') && str_contains($__ka['html'], 'name="tur" value="elle"') && str_contains($__ka['html'], 'beyan_create.php?sip_sid=' . (int)$ID['s31']));
+$__kb = sayfa('siparis_view.php', ['id' => $ID['s31'], 'beyan_q' => 'TC900001']);
+ok('v576 başka sevkiyata AKTİF bağlı beyan açıktaki listede YOK (TC900001) ve süzgeç çalışır', !str_contains($__kb['html'], 'TC900001-A</strong>') && !str_contains($__kb['html'], 'ACIKLISTE-76'));
+$db->exec('DELETE FROM customs_declarations WHERE id = ' . $__acik);
 $db->exec("UPDATE siparis_sevkiyatlar SET durum = " . $db->quote($__d0) . " WHERE id = " . (int)$ID['s31']);
 rol($ADMIN, false);
 $__y = sayfa('siparis_view.php', ['id' => $ID['s31']]);

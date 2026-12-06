@@ -64,6 +64,28 @@ function cari_t_sema_kur(PDO $db): void
  * Uydurma örnek veri (kişisel veri YOK): 13 kart (10 = pasif, 13 = hareketsiz), karışık para birimli hareketler, 1 iptal, 1 virman, 7 grup.
  * @return array{kart:array<string,int>,hareket:array<string,int>}
  */
+/** v631: sentetik geçerli VKN (9 haneli tohum + GİB kontrol hanesi) — örnek kartlar sarı (eksik) görünmesin. */
+function cari_t_vkn(string $d9): string
+{
+    $d = array_map('intval', str_split($d9));
+    $top = 0;
+    for ($i = 0; $i < 9; $i++) {
+        $t = ($d[$i] + 9 - $i) % 10;
+        $p = ($t * (2 ** (9 - $i))) % 9;
+        if ($t !== 0 && $p === 0) $p = 9;
+        $top += $p;
+    }
+    return $d9 . (string)((10 - $top % 10) % 10);
+}
+
+/** v631: sentetik geçerli TCKN (9 haneli tohum + iki kontrol hanesi). */
+function cari_t_tckn(string $d9): string
+{
+    $d = array_map('intval', str_split($d9));
+    $d10 = ((($d[0] + $d[2] + $d[4] + $d[6] + $d[8]) * 7 - ($d[1] + $d[3] + $d[5] + $d[7])) % 10 + 10) % 10;
+    return $d9 . $d10 . ((array_sum($d) + $d10) % 10);
+}
+
 function cari_t_ornek_veri(PDO $db): array
 {
     global $UID, $IS_ADMIN;
@@ -87,8 +109,15 @@ function cari_t_ornek_veri(PDO $db): array
         ['Yeni Hareketsiz Cari', 'diger', '', 'TRY', []],
     ];
     $kart = [];
+    // v631: eksik kuralı (firma = VKN, şahıs/personel = TCKN + telefon) — örnek kartlar tam olsun; kimlik sentetik
+    $sira = 0;
+    foreach ($kartlar as $i => [$unvan, $tip, $g, $pb, $ek]) {
+        $sira++;
+        if ($tip === 'personel') $kartlar[$i][4] += ['tckn' => cari_t_tckn(sprintf('%d%08d', 9, 70000000 + $sira))];
+        elseif (!isset($ek['vergi_no'])) $kartlar[$i][4] += ['vergi_no' => cari_t_vkn(sprintf('9%08d', 80000000 + $sira))];
+    }
     foreach ($kartlar as [$unvan, $tip, $g, $pb, $ek]) {
-        $r = cari_kart_kaydet($db, ['unvan' => $unvan, 'tip' => $tip, 'grup_id' => $g !== '' ? $grup[$g] : '', 'para_birimi' => $pb, 'aktif' => '1'] + $ek, 1);
+        $r = cari_kart_kaydet($db, ['unvan' => $unvan, 'tip' => $tip, 'grup_id' => $g !== '' ? ($grup[tr_buyuk($g)] ?? '') : '', 'para_birimi' => $pb, 'aktif' => '1'] + $ek, 1);
         if (!$r['ok']) throw new RuntimeException('örnek kart: ' . $r['hata']);
         $kart[$unvan] = (int)$r['id'];
     }
@@ -131,4 +160,44 @@ function cari_t_ornek_veri(PDO $db): array
         $db->prepare('INSERT INTO material_definitions (type, name, is_active) VALUES (?, ?, 1)')->execute([$t, $ad]);
     }
     return ['kart' => $kart, 'hareket' => $hr];
+}
+
+
+/**
+ * v629 — HKS Bildirim sekmesi için uydurma Gönderilenler kayıtları (kişisel veri YOK; kimlik = örnek kart 1'in VKN'si 1234567890).
+ * Eşleşen 4 kayıt (2 HKS firması; biri kısmi hatalı; biri sonuç ayrıntısız ESKİ kayıt; biri ikinciTc sayı) + eşleşmemesi gereken 2 tuzak.
+ * @return array<string,string> anahtar => gönderim id
+ */
+function cari_t_hks_veri(PDO $db): array
+{
+    $db->exec('CREATE TABLE IF NOT EXISTS hks_gonderilenler (id TEXT PRIMARY KEY, zaman TEXT NOT NULL, firma_id TEXT, firma_ad TEXT, plaka TEXT, belge_no TEXT,
+        ulke_ad TEXT, urun_ad TEXT, adet INT, toplam_kg REAL, fiyat REAL, rusum REAL, hata_sayisi INT, genel_hata TEXT, bildirim_turu TEXT, veri TEXT)');
+    $y = date('Y');
+    $kopya = static fn(string $tc, $tcDeger = null, string $turAd = 'Satış'): array => ['surum' => 1, 'ortak' => ['ikinciTc' => $tcDeger ?? $tc, 'turAd' => $turAd, 'yurtIci' => true, 'urunAd' => 'DOMATES']];
+    $k = static fn(string $no, float $kg, float $rusum, int $hata = 0, string $mesaj = ''): array => ['yeniKunyeNo' => $no, 'hataKodu' => $hata, 'mesaj' => $mesaj, 'miktar' => $kg, 'rusum' => $rusum];
+    $satirlar = [
+        'a1' => ["$y-11-20 09:15:00", 'fA', 'ÖRNEK HKS FİRMA A', '07 ABC 101', 'IRS-1001', 'Yurt içi → 1234567890', 'DOMATES', 2, 20500, 18.5, 1896.25, 0, '', 'SATIS',
+            ['yeniKunyeler' => ['2073000000000000101', '2073000000000000102'], 'sonuclar' => [$k('2073000000000000101', 12000, 1110), $k('2073000000000000102', 8500, 786.25)],
+             'kopya' => $kopya('1234567890'), 'gonderen' => ['id' => 1, 'ad' => 'ÖRNEK KULLANICI'], 'partiNo' => 'P-2026-77']],
+        'b1' => ["$y-11-18 16:40:00", 'fB', 'ÖRNEK HKS FİRMA B', '07 DEF 202', 'IRS-1002', 'Yurt içi → 1234567890 (ANTALYA/MURATPAŞA)', 'BİBER', 2, 9000, 0, 0, 1, '', 'SEVK_ETME',
+            ['yeniKunyeler' => ['2073000000000000201', '2073000000000000202'], 'sonuclar' => [$k('2073000000000000201', 5000, 0), $k('2073000000000000202', 4000, 0), $k('0', 3000, 0, 108, 'Depo/Tasnif sıfatından sevk ederken uyarı')],
+             'kopya' => $kopya('1234567890', 1234567890, 'Sevk Etme')]],
+        'a0' => ["$y-10-02 11:00:00", 'fA', 'ÖRNEK HKS FİRMA A', '07 GHJ 303', '', 'Satın Alım ← 1234567890', 'PATLICAN', 1, 4200, 12, 0, 0, '', null,
+            ['yeniKunyeler' => ['2073000000000000301']]],
+        'eski' => ["$y-09-12 08:05:00", '', 'ÖRNEK HKS FİRMA A', '07 KLM 404', 'IRS-0999', 'Yurt içi → 1234567890', 'KABAK', 1, 1500, 9, 0, 0, '', 'SATIS',
+            ['yeniKunyeler' => ['2073000000000000401'], 'sonuclar' => [$k('2073000000000000401', 1500, 0)]]],
+        'tuzak1' => ["$y-11-19 10:00:00", 'fA', 'ÖRNEK HKS FİRMA A', '07 XYZ 999', '', 'Yurt içi → 91234567890', 'ELMA', 1, 100, 0, 0, 0, '', 'SATIS',
+            ['yeniKunyeler' => ['1234567890000000001'], 'sonuclar' => [$k('1234567890000000001', 100, 0)], 'kopya' => $kopya('91234567890')]],
+        'tuzak2' => ["$y-11-19 10:30:00", 'fB', 'ÖRNEK HKS FİRMA B', '07 XYZ 998', '', 'ALMANYA', 'ELMA', 1, 100, 0, 0, 0, '', 'SATIS',
+            ['yeniKunyeler' => ['9912345678901234'], 'sonuclar' => [$k('9912345678901234', 100, 0)]]],
+    ];
+    $st = $db->prepare('INSERT INTO hks_gonderilenler (id, zaman, firma_id, firma_ad, plaka, belge_no, ulke_ad, urun_ad, adet, toplam_kg, fiyat, rusum, hata_sayisi, genel_hata, bildirim_turu, veri)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+    $o = [];
+    foreach ($satirlar as $ad => $r) {
+        $id = 'g_' . $ad;
+        $st->execute([$id, $r[0], $r[1], $r[2], $r[3], $r[4], $r[5], $r[6], $r[7], $r[8], $r[9], $r[10], $r[11], $r[12], $r[13], json_encode($r[14], JSON_UNESCAPED_UNICODE)]);
+        $o[$ad] = $id;
+    }
+    return $o;
 }

@@ -100,6 +100,11 @@ Aşağıdaki liste genel kurallardır; modül bölümündeki "değiştirme / ekl
    `Co-Authored-By` atıf satırı hariç). Kullanıcıya SSH komutu çalıştırtan belge metni → 🔴.
 18. CLAUDE.md'de "geri ekleme / KALDIRILDI / silme" denen bir şeyin farkta geri geldiğini (ör. `yzOtomatikBas`, `PANEL_SURUM`,
    `.bl-bilgi`, `width:100%` Hal Kayıt iframe'i, otomatik mail çevirisi varsayılanı) değişen dosyaların bölümünde ara.
+19. **Türkçe BÜYÜK HARF kuralı (v624, skill `buyuk-harf`):** Yeni/değişen her yazma ucunda (`*_kaydet.php`, `*_core.php`,
+   `api_*.php`, Excel/CSV aktarım) DB'ye yazılan metin kolonları `tr_buyuk()`/`tr_buyuk_alanlar()`/`tr_upper()` (İngilizce
+   ihracat alanları `tr_buyuk_ascii()`) ile büyütülüyor mu? Türkçe metinde ham `mb_strtoupper()`/`.toUpperCase()` kullanımı → 🔴.
+   Yeni tohum/sabit listesinde (`*_tohumu()`, `INSERT … tanimlar`) küçük harfli veri sabiti → 🔴. Şifre/e-posta/URL/username/
+   Mail Merkezi giden metin dışında gereksiz `data-buyuk-harf="hayir"` → 🟡. Test: `buyuk_harf_core_smoke.php` + `buyuk_harf_static_smoke.php`.
 
 ## 3. Testler
 Değişen modüle göre ilgili skill dosyasında "Test:" satırındaki komutları topla (statik `*_smoke.php`, render + `node … .js`).

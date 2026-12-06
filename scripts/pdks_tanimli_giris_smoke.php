@@ -141,7 +141,7 @@ $AUDIT = [];
 $r = tanimYaz('K001', $cavus['A'], $kadin);
 ok('K001 → Çavuş A / Kadın / Depo A kaydedildi', !empty($r['ok']) && empty($r['degisiklik_yok']), j($r));
 $t = pdks_gunluk_kart_tanim_aktif(db(), kartId('K001'));
-ok('aktif tanım okunur (çavuş adı, tip kodu, depo)', ($t['foreman_name'] ?? '') === 'Çavuş A' && ($t['tip_kodu'] ?? '') === 'KADIN' && ($t['depo'] ?? '') === 'Depo A', j($t));
+ok('aktif tanım okunur (çavuş adı, tip kodu, depo)', ($t['foreman_name'] ?? '') === 'ÇAVUŞ A' && ($t['tip_kodu'] ?? '') === 'KADIN' && ($t['depo'] ?? '') === 'Depo A', j($t));
 ok('audit kart_tanim (modül worker_cards, record = kart id)', count(array_filter($AUDIT, fn($a) => $a[0] === 'kart_tanim' && $a[1] === 'worker_cards' && $a[2] === kartId('K001'))) === 1, j($AUDIT));
 $r = tanimYaz('K001', $cavus['A'], $kadin, 'DEPO A');
 ok('aynı tanım (depo harf farkı) → degisiklik_yok, yeni satır YOK', !empty($r['degisiklik_yok']) && say("SELECT COUNT(*) FROM worker_card_assignments WHERE worker_card_id = ?", [kartId('K001')]) === 1, j($r));
@@ -195,12 +195,12 @@ ok('mesai: çavuş B, bugün, aktif depo', (int)$sBRow['foreman_id'] === $cavus[
 $d = donem('K002');
 ok("dönem: doğru mesai + tip Kadın + source='tanimli' + status open", (int)$d['session_id'] === $sB && (int)$d['worker_type_id_snapshot'] === $kadin && $d['source'] === 'tanimli' && $d['status'] === 'open', j($d));
 ok('ham GİRİŞ olayı yazıldı (olay source = okuma kaynağı, değişmedi)', say("SELECT COUNT(*) FROM daily_worker_card_events WHERE worker_card_id = ? AND event_type='GIRIS' AND source='usb_decimal'", [kartId('K002')]) === 1);
-ok('yanıtta çavuş + tanım + kart tipi', ($r['cavus']['ad'] ?? '') === 'Çavuş B' && ($r['tanim']['tip_kodu'] ?? '') === 'KADIN' && ($r['card']['worker_type_name'] ?? '') === 'Kadın', j($r));
+ok('yanıtta çavuş + tanım + kart tipi', ($r['cavus']['ad'] ?? '') === 'ÇAVUŞ B' && ($r['tanim']['tip_kodu'] ?? '') === 'KADIN' && ($r['card']['worker_type_name'] ?? '') === 'KADIN', j($r));
 $g = array_values(array_filter($AUDIT, fn($a) => $a[0] === 'gunluk_giris'));
 ok("audit gunluk_giris: donem_kaynak='tanimli' + tanim_id", ($g[0][4]['donem_kaynak'] ?? '') === 'tanimli' && (int)($g[0][4]['tanim_id'] ?? 0) === (int)pdks_gunluk_kart_tanim_aktif(db(), kartId('K002'))['id'], j($g));
 $sayi = say("SELECT COUNT(*) FROM daily_worker_work_periods");
 $r = tanimli(uid('K002'));
-ok('aynı kart tekrar → mukerrer_giris (çavuş bilgisiyle), yeni dönem YOK', ($r['kod'] ?? '') === 'mukerrer_giris' && ($r['cavus']['ad'] ?? '') === 'Çavuş B' && say("SELECT COUNT(*) FROM daily_worker_work_periods") === $sayi, j($r));
+ok('aynı kart tekrar → mukerrer_giris (çavuş bilgisiyle), yeni dönem YOK', ($r['kod'] ?? '') === 'mukerrer_giris' && ($r['cavus']['ad'] ?? '') === 'ÇAVUŞ B' && say("SELECT COUNT(*) FROM daily_worker_work_periods") === $sayi, j($r));
 tanimYaz('K003', $cavus['B'], $erkek);
 $r = tanimli(uid('K003'));
 ok('aynı çavuşun açık mesaisine (yeni açmadan) Erkek girişi', !empty($r['ok']) && (int)$r['cavus']['session_id'] === $sB && (int)donem('K003')['worker_type_id_snapshot'] === $erkek && mesaiSayisi($cavus['B']) === $onceB + 1, j($r));
@@ -226,14 +226,14 @@ $AKTIF_DEPO = 'Depo A';
 tanimYaz('K007', $cavus['P'], $kadin);
 pdks_gunluk_cavus_aktiflik($cavus['P'], false, 1, db());
 $r = tanimli(uid('K007'));
-ok('tanımlı çavuş sonradan pasif → cavus_pasif (çavuş adıyla), tanım OTOMATİK BİTMEDİ', ($r['kod'] ?? '') === 'cavus_pasif' && str_contains($r['hata'] ?? '', 'Çavuş P') && pdks_gunluk_kart_tanim_aktif(db(), kartId('K007')) !== null, j($r));
+ok('tanımlı çavuş sonradan pasif → cavus_pasif (çavuş adıyla), tanım OTOMATİK BİTMEDİ', ($r['kod'] ?? '') === 'cavus_pasif' && str_contains($r['hata'] ?? '', 'ÇAVUŞ P') && pdks_gunluk_kart_tanim_aktif(db(), kartId('K007')) !== null, j($r));
 ok('… pasif çavuşa mesai AÇILMADI', mesaiSayisi($cavus['P']) === 0);
 
 $sQ = (int)pdks_gunluk_oturum_ac_veya_getir($cavus['Q'], 1, db())['session']['id'];
 pdks_gunluk_oturum_kapat($sQ, null, 1, db());
 tanimYaz('K008', $cavus['Q'], $kadin);
 $r = tanimli(uid('K008'));
-ok('çavuşun bugünkü mesaisi kapalı → oturum_kapali_zaten', ($r['kod'] ?? '') === 'oturum_kapali_zaten' && str_contains($r['hata'] ?? '', 'Çavuş Q'), j($r));
+ok('çavuşun bugünkü mesaisi kapalı → oturum_kapali_zaten', ($r['kod'] ?? '') === 'oturum_kapali_zaten' && str_contains($r['hata'] ?? '', 'ÇAVUŞ Q'), j($r));
 
 $sR = (int)pdks_gunluk_oturum_ac_veya_getir($cavus['R'], 1, db())['session']['id'];
 db()->prepare("UPDATE daily_work_sessions SET work_date = ? WHERE id = ?")->execute([$dun, $sR]);
@@ -276,7 +276,7 @@ ok('çıkıştan sonra aynı gün tanımlı yeniden giriş (Faz 8A nötr kart)',
 echo "\n=== 6. Normal ekranda tanımlı kart kapısı (kart_baska_tanimli) ===\n";
 tanimYaz('K013', $cavus['A'], $kadin);
 $r = normal(uid('K013'), $sB, $kadin);
-ok("farklı çavuş → kart_baska_tanimli, \"Çavuş A / Kadın'a tanımlı\"", ($r['kod'] ?? '') === 'kart_baska_tanimli' && str_contains($r['hata'] ?? '', "Çavuş A / Kadın'a tanımlı"), j($r));
+ok("farklı çavuş → kart_baska_tanimli, \"Çavuş A / Kadın'a tanımlı\"", ($r['kod'] ?? '') === 'kart_baska_tanimli' && str_contains($r['hata'] ?? '', "ÇAVUŞ A / KADIN'a tanımlı"), j($r));
 $r = normal(uid('K013'), $sA, $erkek);
 ok('aynı çavuş farklı tip → kart_baska_tanimli', ($r['kod'] ?? '') === 'kart_baska_tanimli', j($r));
 ok('reddedilen girişler dönem YAZMADI', say("SELECT COUNT(*) FROM daily_worker_work_periods WHERE worker_card_id = ?", [kartId('K013')]) === 0);
@@ -297,7 +297,7 @@ ok('normal ekranda tanımsız UID otomatik kaydı DEĞİŞMEDİ (AUTO kart)', !e
 
 echo "\n=== 7. Kart içerideyken tanım değişikliği (engel değil, uyarı) ===\n";
 $r = tanimYaz('K013', $cavus['B'], $kadin);
-ok('içerideki kartın tanımı değişti + uyarı (açık dönem eski çavuşta)', !empty($r['ok']) && str_contains((string)($r['uyari'] ?? ''), 'Çavuş A'), j($r));
+ok('içerideki kartın tanımı değişti + uyarı (açık dönem eski çavuşta)', !empty($r['ok']) && str_contains((string)($r['uyari'] ?? ''), 'ÇAVUŞ A'), j($r));
 ok('açık dönem eski mesaide kaldı', (int)donem('K013')['session_id'] === $sA && donem('K013')['status'] === 'open');
 
 echo "\n=== 8. Faz 8J — elle / toplu ekleme: başka çavuş RED (v303), aynı çavuş farklı tip UYARI ===\n";
@@ -308,10 +308,10 @@ $ekleV = fn(int $cav, int $tip) => [
     'reason' => 'unutuldu', 'note' => '', 'depo' => 'Depo A', 'istek_id' => bin2hex(random_bytes(16)),
 ];
 $r = pdks_faz8j_gecmis_ekle($ekleV($cavus['H'], $erkek), 1, db());
-ok('v303: başka çavuşa tanımlı kart elle eklenemez (RED)', empty($r['ok']) && str_contains((string)($r['hata'] ?? ''), "Çavuş A / Kadın'a tanımlı — yalnız o çavuşun mesaisine eklenebilir."), j($r));
+ok('v303: başka çavuşa tanımlı kart elle eklenemez (RED)', empty($r['ok']) && str_contains((string)($r['hata'] ?? ''), "ÇAVUŞ A / KADIN'a tanımlı — yalnız o çavuşun mesaisine eklenebilir."), j($r));
 $r = pdks_faz8j_gecmis_ekle($ekleV($cavus['A'], $erkek), 1, db());
 ok('aynı çavuş, farklı tip → eklenir (ENGEL DEĞİL)', !empty($r['ok']), j($r));
-ok('… yanıtta tanım uyarısı', str_contains(implode(' ', $r['uyarilar'] ?? []), 'K017') && str_contains(implode(' ', $r['uyarilar'] ?? []), 'Çavuş A'), j($r['uyarilar'] ?? null));
+ok('… yanıtta tanım uyarısı', str_contains(implode(' ', $r['uyarilar'] ?? []), 'K017') && str_contains(implode(' ', $r['uyarilar'] ?? []), 'ÇAVUŞ A'), j($r['uyarilar'] ?? null));
 tanimYaz('K018', $cavus['A'], $kadin);
 $v = [
     'foreman_id' => $cavus['H'], 'work_date' => date('Y-m-d', strtotime('-2 days')), 'depo' => 'Depo A', 'reason' => 'toplu', 'note' => '',
@@ -354,7 +354,7 @@ ok('iki satır (tanımlı + normal) work_period_id dışında BİREBİR aynı (l
 
 echo "\n=== 10. Kart Sorgula — tanım bilgisi (salt okunur) ===\n";
 $q = pdks_gunluk_faz8a_kart_sorgula(pdks_uid_from_decimal(uid('K002')), db());
-ok('sorgu yanıtında tanım (çavuş, tip, depo)', ($q['tanim']['foreman_name'] ?? '') === 'Çavuş B' && ($q['tanim']['tip_adi'] ?? '') === 'Kadın' && ($q['tanim']['depo'] ?? '') === 'Depo A', j($q['tanim'] ?? null));
+ok('sorgu yanıtında tanım (çavuş, tip, depo)', ($q['tanim']['foreman_name'] ?? '') === 'ÇAVUŞ B' && ($q['tanim']['tip_adi'] ?? '') === 'KADIN' && ($q['tanim']['depo'] ?? '') === 'Depo A', j($q['tanim'] ?? null));
 $q = pdks_gunluk_faz8a_kart_sorgula(pdks_uid_from_decimal(uid('K004')), db());
 ok('tanımsız kartta tanim = null', array_key_exists('tanim', $q) && $q['tanim'] === null);
 

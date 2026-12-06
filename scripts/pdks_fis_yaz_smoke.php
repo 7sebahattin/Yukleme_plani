@@ -83,7 +83,7 @@ $v3 = fis_toplu_v([[$erkek, 1, '08:00', '17:00']]);
 $v3['gruplar'][0]['etiket'] = 'ZARARLI';
 $v3['gruplar'][0]['entry_clock'] = '99:99';
 $h3 = pdks_faz8j_toplu_hazirla(db(), $v3);
-ok('A2d) coklu_grup YOKKEN etiket anahtarı yok sayılır (etiket = tip adı)', (bool)array_filter($h3['hatalar'], fn($x) => str_starts_with($x, 'Erkek:')), j($h3['hatalar']));
+ok('A2d) coklu_grup YOKKEN etiket anahtarı yok sayılır (etiket = tip adı)', (bool)array_filter($h3['hatalar'], fn($x) => str_starts_with($x, 'ERKEK:')), j($h3['hatalar']));
 
 // A3: yazdiktan_sonra RuntimeException → tx geri alınır
 $once = sayimlar();
@@ -273,7 +273,7 @@ $dA = donemler($sidA);
 ok('C2) 21 aktif dönem', count($dA) === 21, (string)count($dA));
 $say2 = []; foreach ($dA as $d) { $k = $d['worker_type_name_snapshot'] . ' ' . hhmm($d['entry_time']) . '→' . hhmm($d['exit_time']); $say2[$k] = ($say2[$k] ?? 0) + 1; }
 ksort($say2);
-ok('C3) Kadın 8×(08:00→17:00) · Erkek 7×17:00, 5×19:00, 1×12:30', $say2 === ['Erkek 08:00→12:30' => 1, 'Erkek 08:00→17:00' => 7, 'Erkek 08:00→19:00' => 5, 'Kadın 08:00→17:00' => 8], j($say2));
+ok('C3) Kadın 8×(08:00→17:00) · Erkek 7×17:00, 5×19:00, 1×12:30', $say2 === ['ERKEK 08:00→12:30' => 1, 'ERKEK 08:00→17:00' => 7, 'ERKEK 08:00→19:00' => 5, 'KADIN 08:00→17:00' => 8], j($say2));
 $kaynak = db()->query('SELECT DISTINCT source FROM daily_worker_work_periods WHERE session_id = ' . $sidA)->fetchAll(PDO::FETCH_COLUMN);
 ok('C4) dönem kaynağı source=manual (kartsız sanal kart)', $kaynak === ['manual'], j($kaynak));
 $kartsiz = (int)db()->query("SELECT COUNT(*) FROM daily_worker_work_periods p JOIN worker_cards w ON w.id = p.worker_card_id WHERE p.session_id = $sidA AND w.enrolled_source = 'kartsiz'")->fetchColumn();
@@ -287,7 +287,7 @@ ok('C7) sınıflandırıcı: 20 otomatik Tam · 5 FM(2) onaylı · 1 Yarım onay
 ok('C8) finans_hazir 21/21', count(array_filter($dA, fn($d) => $d['faz8b']['finans_hazir'])) === 21);
 ok('C9) Tam dönemlere onay yazılmadı (approved_attendance_class boş)', count(array_filter($dA, fn($d) => $d['approved_attendance_class'] === null || $d['approved_attendance_class'] === '')) === 20);
 $oz = pdks_faz8b_gun_mesai_ozeti([$sidA], db());
-$e = $oz['tanim']['Erkek'] ?? []; $k = $oz['tanim']['Kadın'] ?? [];
+$e = $oz['tanim']['ERKEK'] ?? []; $k = $oz['tanim']['KADIN'] ?? [];
 ok('C10) Mesai Özeti: Kadın Tam 8 · Erkek Tam 12 (7+5 FM) · Yarım 1 · FM2=5 · Bekliyor 0', ($k['tam'] ?? 0) === 8 && ($e['tam'] ?? 0) === 12 && ($e['yarim'] ?? 0) === 1 && ($e['fm'][2] ?? 0) === 5 && ($e['bekliyor'] ?? 0) === 0 && $oz['fm_saat'] === 10, j($oz['tanim'] ?? $oz));
 ok('C11) audit: 21 puantaj_ekle + 1 puantaj_toplu_ekle + 1 servis_ekle + 1 fis_yukle', fis_audit_say('puantaj_ekle') - $audit0['ekle'] === 21 && fis_audit_say('puantaj_toplu_ekle') - $audit0['toplu'] === 1 && fis_audit_say('servis_ekle') - $audit0['servis'] === 1 && fis_audit_say('fis_yukle') - $audit0['fis'] === 1);
 ok('C12) onay güncellemeleri: 6 update (5 FM onayı + 1 Yarım kararı; Tam satırlarında çağrı YOK)', auditSay('update') - $audit0['upd'] === 6, (string)(auditSay('update') - $audit0['upd']));
@@ -331,10 +331,10 @@ $profil = function (int $sid): array {
     ksort($o); return $o;
 };
 $p1 = $profil((int)$rB1['session_id']); $p2 = $profil((int)$rB2['session_id']);
-ok('E2) dağılım V1: Kadın fm3×2+fm2×1 · Erkek fm3×4+fm2×1 · Rampacı fm3×1 (+ Tam / Yarım)', $p1 === ['Erkek fm2' => 1, 'Erkek fm3' => 4, 'Erkek tam' => 7, 'Kadın fm2' => 1, 'Kadın fm3' => 2, 'Kadın tam' => 5, 'Rampacı fm3' => 1, 'Rampacı tam' => 1, 'Rampacı yarım' => 1], j($p1));
+ok('E2) dağılım V1: Kadın fm3×2+fm2×1 · Erkek fm3×4+fm2×1 · Rampacı fm3×1 (+ Tam / Yarım)', $p1 === ['ERKEK fm2' => 1, 'ERKEK fm3' => 4, 'ERKEK tam' => 7, 'KADIN fm2' => 1, 'KADIN fm3' => 2, 'KADIN tam' => 5, 'RAMPACI fm3' => 1, 'RAMPACI tam' => 1, 'RAMPACI yarım' => 1], j($p1));
 ok('E3) iki bağımsız yazma BİREBİR aynı dağılım (deterministik)', $p1 === $p2, j([$p1, $p2]));
 $oz = pdks_faz8b_gun_mesai_ozeti([(int)$rB1['session_id']], db());
-ok('E4) Mesai Özeti toplam FM 25 sa; Rampacı yarım 1', $oz['fm_saat'] === 25 && ($oz['tanim']['Rampacı']['yarim'] ?? 0) === 1, j([$oz['fm_saat'], $oz['tanim']['Rampacı'] ?? null]));
+ok('E4) Mesai Özeti toplam FM 25 sa; Rampacı yarım 1', $oz['fm_saat'] === 25 && ($oz['tanim']['RAMPACI']['yarim'] ?? 0) === 1, j([$oz['fm_saat'], $oz['tanim']['RAMPACI'] ?? null]));
 ok('E5) toplam FM onaylı 9 kişi', $rB1['yazilan']['fm_onayli'] === 9 && $rB1['yazilan']['fm_saat'] === 25, j($rB1['yazilan']));
 ok('E6) servis BÜYÜK=1', pdks_servis_toplamlar((int)$rB1['session_id'], db())['BUYUK'] === 1);
 
@@ -560,8 +560,8 @@ $cN = yeniCavus('Çavuş N1', false);   // fiyatsız çavuş: Kadın fiyatı aş
 $fN = fisYap(['KADIN' => [2, 0], 'SERITCI' => [3, 0]], ['cavus' => $cN, 'fis_no' => 'N-001', 'tarih' => $dun2]);
 fiyatKur_tek($cN, $kadin, '1000');
 $mN = onizle1($fN, $sec);
-ok('N1) Şeritçi fiyatı YOK: önizleme UYARI (engel değil), yazılabilir', in_array($mN['durum'], ['uyari', 'hazir'], true) && $mN['secilebilir'] && $mN['hatalar'] === [] && hVar($mN, '«Şeritçi» için') && hVar($mN, 'geçerli fiyat YOK'), j([$mN['durum'], $mN['hatalar'], $mN['uyarilar']]));
-ok('N1b) Kadın (fiyatı var) için fiyat uyarısı YOK', !hVar($mN, '«Kadın» için'), j($mN['uyarilar']));
+ok('N1) Şeritçi fiyatı YOK: önizleme UYARI (engel değil), yazılabilir', in_array($mN['durum'], ['uyari', 'hazir'], true) && $mN['secilebilir'] && $mN['hatalar'] === [] && hVar($mN, '«ŞERİTÇİ» için') && hVar($mN, 'geçerli fiyat YOK'), j([$mN['durum'], $mN['hatalar'], $mN['uyarilar']]));
+ok('N1b) Kadın (fiyatı var) için fiyat uyarısı YOK', !hVar($mN, '«KADIN» için'), j($mN['uyarilar']));
 ok('N1c) plan Şeritçi grubunu içerir (tam×3)', in_array('SERITCItam3', array_map(fn($g) => $g['kod'] . $g['profil'] . $g['adet'], $mN['plan']['gruplar']), true), j(array_map(fn($g) => $g['kod'] . $g['profil'] . $g['adet'], $mN['plan']['gruplar'])));
 $rN = yaz1($fN, $sec);
 ok('N2) fiş yazılır (kayıt fiyatsız da yazılır)', $rN['durum'] === 'yazildi', j($rN));
@@ -594,7 +594,7 @@ $rO = yaz1($fO, $sec);
 ok('O3) yazıldı: 13 kişi', $rO['durum'] === 'yazildi' && $rO['yazilan']['kisi'] === 13, j($rO));
 $sidO = (int)$rO['session_id'];
 $tipSay = db()->query("SELECT worker_type_name_snapshot AS n, COUNT(*) AS c FROM daily_worker_work_periods WHERE session_id=$sidO AND is_voided=0 GROUP BY worker_type_name_snapshot ORDER BY n")->fetchAll(PDO::FETCH_KEY_PAIR);
-ok('O4) DB: 12 Erkek + 1 Şeritçi dönemi (Yarım YOK)', $tipSay === ['Erkek' => 12, 'Şeritçi' => 1], j($tipSay));
+ok('O4) DB: 12 Erkek + 1 Şeritçi dönemi (Yarım YOK)', $tipSay === ['ERKEK' => 12, 'ŞERİTÇİ' => 1], j($tipSay));
 ok('O4b) Yarım onayı yazılmadı (eski kural «+1 Yarım» İPTAL)', (int)db()->query("SELECT COUNT(*) FROM daily_worker_work_periods WHERE session_id=$sidO AND approved_attendance_class='yarim'")->fetchColumn() === 0);
 $hO = pdks_faz8b_hakedis_hesapla($sidO, 1, db());
 ok('O5) hakediş: 12×1500 (Erkek) + 1×1800 (Şeritçi) = 19800.00', !empty($hO['ok']) && $hO['total_amount'] === '19800.00', j($hO));
@@ -659,8 +659,8 @@ $satirlarP = db()->query("SELECT worker_count, unit_rate, line_total, attendance
 ok('P6b) Rampacı hakediş satırları: worker_count=y, unit_rate=1500.00, line_total=1500×y, Tam, FM 0', count($satirlarP) === 3
     && array_map(fn($r) => [(int)$r['worker_count'], number_format((float)$r['unit_rate'], 2, '.', ''), number_format((float)$r['line_total'], 2, '.', ''), $r['attendance_class_snapshot'], (int)$r['overtime_hours']], $satirlarP) === [[2, '1500.00', '3000.00', 'tam', 0], [2, '1500.00', '3000.00', 'tam', 0], [1, '1500.00', '1500.00', 'tam', 0]], j($satirlarP));
 $ozP = pdks_faz8b_gun_mesai_ozeti([$sidP], db());
-ok('P7) Mesai Özeti: Rampacı Tam=3 kişi, yevmiye Σ=5; süre/FM/çalışma saatine KATILMAZ', $ozP['tanim']['Rampacı']['tam'] === 3 && $ozP['yevmiye'] === 5 && $ozP['tanim']['Rampacı']['toplam'] === 3
-    && array_sum($ozP['tanim']['Rampacı']['fm']) === 0, j($ozP['tanim']['Rampacı']));
+ok('P7) Mesai Özeti: Rampacı Tam=3 kişi, yevmiye Σ=5; süre/FM/çalışma saatine KATILMAZ', $ozP['tanim']['RAMPACI']['tam'] === 3 && $ozP['yevmiye'] === 5 && $ozP['tanim']['RAMPACI']['toplam'] === 3
+    && array_sum($ozP['tanim']['RAMPACI']['fm']) === 0, j($ozP['tanim']['RAMPACI']));
 $d1 = array_values(array_filter(donemler($sidP), fn($d) => (int)$d['worker_type_id_snapshot'] === $rampaci))[0];
 ok('P8) Mesai Tanımı etiketi: «Yevmiye ×y»', str_starts_with(pdks_faz8b_mesai_tanimi_etiketi($d1['faz8b'], false, false), 'Yevmiye ×'), pdks_faz8b_mesai_tanimi_etiketi($d1['faz8b'], false, false));
 $rd = pdks_faz8b_degerlendirme_kaydet((int)$d1['id'], 'yarim', null, 1, db());
@@ -694,7 +694,7 @@ ok('P14) 3 kişi 3 yevmiye → 3 dönem yevmiye=1; hakediş 3×1500 = 4500.00', 
 $cP3 = yeniCavus('Çavuş P3', false);
 $fP3 = oku1(['fis_no' => 'P-003', 'rampaci_kisi' => 2, 'rampaci_yevmiye' => 2], $cP3, $dun3);
 $mP3 = onizle1($fP3, $sec);
-ok('P15) fiyatsız Rampacı: önizleme UYARI (engel değil)', $mP3['secilebilir'] && hVar($mP3, '«Rampacı» için') && $mP3['hatalar'] === [], j([$mP3['durum'], $mP3['hatalar'], $mP3['uyarilar']]));
+ok('P15) fiyatsız Rampacı: önizleme UYARI (engel değil)', $mP3['secilebilir'] && hVar($mP3, '«RAMPACI» için') && $mP3['hatalar'] === [], j([$mP3['durum'], $mP3['hatalar'], $mP3['uyarilar']]));
 $rP3 = yaz1($fP3, $sec);
 $hP4 = pdks_faz8b_hakedis_hesapla((int)$rP3['session_id'], 1, db());
 ok('P15b) fiyatsız Rampacı yevmiye → hakediş DURUR (geçerli fiyat yok, fail-closed)', $rP3['durum'] === 'yazildi' && empty($hP4['ok']) && str_contains(j($hP4), 'geçerli fiyat yok'), j($hP4));

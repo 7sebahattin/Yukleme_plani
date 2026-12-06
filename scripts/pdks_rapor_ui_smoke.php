@@ -328,7 +328,7 @@ $x = xlsx_altsurec_calistir($csvAltSurec, "'csv' => 'gunluk'", "'xlsx' => 'cavus
 ok('Çavuş XLSX alt-süreci geçerli bir .xlsx üretti', $x['ok'], $x['hata']);
 if ($x['ok']) {
     $sh = $x['kitap']->getSheetByName('Çavuş Özeti');
-    $r  = $sh ? xlsx_satir_bul($sh, 'Ayşe Çavuş') : 0;
+    $r  = $sh ? xlsx_satir_bul($sh, 'AYŞE ÇAVUŞ') : 0;
     $bs = $sh ? xlsx_satir_bul($sh, 'Çavuş') : 0;
     ok('"Çavuş Özeti" sayfasında Ayşe Çavuş satırı + "Güncel Bakiye (TRY)" sütunu', $r > 0 && $bs > 0 && xlsx_sutun_bul($sh, $bs, 'Güncel Bakiye (TRY)') !== '');
 }

@@ -150,8 +150,8 @@ $g = pdks_gunluk_faz8a_giris_kaydet('900000001', 'usb_decimal', $sid, $erkekId, 
 ok('GİRİŞ kabul edildi', $g['ok'] === true, json_encode($g));
 $r4 = pdks_gunluk_faz8a_kart_sorgula($kanonikK900, $db);
 ok('acik dolu', $r4['acik'] !== null);
-ok('acik.foreman_name doğru', ($r4['acik']['foreman_name'] ?? null) === 'Ayşe Çavuş');
-ok('acik.tip doğru', ($r4['acik']['tip'] ?? null) === 'Erkek');
+ok('acik.foreman_name doğru', ($r4['acik']['foreman_name'] ?? null) === 'AYŞE ÇAVUŞ');
+ok('acik.tip doğru', ($r4['acik']['tip'] ?? null) === 'ERKEK');
 ok('acik.depo doğru', ($r4['acik']['depo'] ?? null) === 'Depo A');
 // ⚠ Açık dönem "Son 5 Dönem" listesinde de görünür (status='open', exit_time
 // NULL) — "şu an" bloğu ile "geçmiş" listesi AYRI amaçlar: biri özet, diğeri
@@ -167,8 +167,8 @@ $r5 = pdks_gunluk_faz8a_kart_sorgula($kanonikK900, $db);
 ok('acik=null (dönem kapandı)', $r5['acik'] === null);
 ok('gecmiste 1 kayıt var', count($r5['gecmis']) === 1);
 ok('gecmis.exit_time dolu', !empty($r5['gecmis'][0]['exit_time']));
-ok('gecmis.cavus doğru', $r5['gecmis'][0]['cavus'] === 'Ayşe Çavuş');
-ok('gecmis.tip doğru', $r5['gecmis'][0]['tip'] === 'Erkek');
+ok('gecmis.cavus doğru', $r5['gecmis'][0]['cavus'] === 'AYŞE ÇAVUŞ');
+ok('gecmis.tip doğru', $r5['gecmis'][0]['tip'] === 'ERKEK');
 
 echo "\n=== 6. SON 5 İLE SINIRLI + EN YENİ EN ÜSTTE ===\n";
 // Aynı kartla 5 tur daha giriş/çıkış yap — toplam 6 kapalı dönem olacak.

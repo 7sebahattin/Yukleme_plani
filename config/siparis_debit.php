@@ -128,6 +128,19 @@ function siparis_debit_esle(PDO $pdo, array $notlar): array
         }
         $out[$no] = $e;
     }
+    // v628: İPTAL sevkiyata eşleşen kesinti "eşleşmedi" sayılır — iptal sevkiyat Cari Döküm/Fiyat Dengeleme'de yoktur, eşleşmiş görünen debit sessizce
+    // kayboluyordu; eşleşmedi uyarısına düşer ve Ödemeler › "🔗 Sevkiyat" ile doğru sevkiyata bağlanabilir.
+    $esSid = array_values(array_unique(array_filter(array_map(static fn(array $e): int => $e['durum'] === 'eslesti' ? (int)$e['sid'] : 0, $out))));
+    if ($esSid) {
+        try {
+            $st = $pdo->prepare("SELECT id FROM siparis_sevkiyatlar WHERE durum = 'iptal' AND id IN (" . implode(',', array_fill(0, count($esSid), '?')) . ')');
+            $st->execute($esSid);
+            $iptal = array_flip(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)));
+        } catch (Throwable $e) {
+            $iptal = [];
+        }
+        if ($iptal) foreach ($out as $no => $e) if ($e['durum'] === 'eslesti' && isset($iptal[(int)$e['sid']])) $out[$no] = ['durum' => 'yok', 'sid' => null, 'yontem' => 'iptal', 'ref' => $e['ref']];
+    }
     return $out;
 }
 
@@ -136,13 +149,13 @@ function siparis_debit_esle(PDO $pdo, array $notlar): array
  * Yalnız EŞLEŞMİŞ debit'ler; para birimi EUR dışındakiler hesaba girmez (liste dışı). Hata → [] (fail soft).
  * @return array<int,array{kurus:int,diger_kurus:int,liste:list<array<string,mixed>>}>
  */
-function siparis_debit_harita(PDO $pdo): array
+function siparis_debit_harita(PDO $pdo, ?array $notlar = null, ?array $esl = null): array
 {
     $harita = [];
     try {
-        $notlar = siparis_debit_hepsi($pdo);
+        $notlar ??= siparis_debit_hepsi($pdo);   // v628: sayfa önceden okuduysa (Cari Döküm) yeniden sorgulanmaz
         if (!$notlar) return [];
-        $esl = siparis_debit_esle($pdo, $notlar);
+        $esl ??= siparis_debit_esle($pdo, $notlar);
     } catch (Throwable $e) {
         return [];
     }
