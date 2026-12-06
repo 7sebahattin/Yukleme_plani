@@ -23,6 +23,7 @@ require_once __DIR__ . '/siparis_pkl.php';
 
 const SIPARIS_INV_AYAR_KV = 'siparis_invoice_ayar';
 const SIPARIS_INV_GIRDI_KV_ON = 'siparis_invoice_';
+const SIPARIS_CARI_BAG_KV = 'siparis_cari_eslesme';
 const SIPARIS_INV_HS_KODU = '8109075';
 const SIPARIS_INV_MARKA = 'ASYA FRESH';
 const SIPARIS_INV_TESLIM_VARSAYILAN = 'INCOTERMS 2020 DAP';
@@ -179,6 +180,116 @@ function siparis_inv_ayar_kaydet(PDO $pdo, array $girdi, int $uid): array
     foreach ($yeni as $k => $v) if ($v !== ($eski[$k] ?? null) && !(is_float($v) && abs($v - (float)($eski[$k] ?? 0)) < 1e-9)) $degisen[] = $k;
     if ($degisen) siparis_audit('siparis_invoice_ayar', null, null, ['degisen_alanlar' => $degisen], $uid);
     return ['ok' => true, 'ayar' => $yeni];
+}
+
+// ── CARİ KARTI EŞLEŞTİRME (hks_kv) ──────────────────────────────────────
+
+/** cari_kartlar tablosu kurulu mu? (fail-soft) */
+function siparis_cari_tablo_hazir(PDO $pdo): bool
+{
+    try {
+        $pdo->query('SELECT 1 FROM cari_kartlar LIMIT 0');
+        return true;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/** OGL cari eşleştirmesi (hks_kv siparis_cari_eslesme): bağlı cari_id ya da 0. Fail-soft. */
+function siparis_cari_bag_oku(PDO $pdo): int
+{
+    $j = siparis_inv_kv_oku($pdo, SIPARIS_CARI_BAG_KV);
+    if (!is_array($j)) return 0;
+    $id = (int)($j['cari_id'] ?? 0);
+    return $id > 0 ? $id : 0;
+}
+
+/**
+ * Bağlı cari kartın temel bilgisi (aktif veya pasif; kart/tablo yoksa null).
+ * @return ?array{id:int,kod:string,unvan:string,para_birimi:string,tip:string,aktif:int}
+ */
+function siparis_cari_bag_kart(PDO $pdo, int $cariId): ?array
+{
+    if ($cariId <= 0 || !siparis_cari_tablo_hazir($pdo)) return null;
+    try {
+        $st = $pdo->prepare('SELECT id, kod, unvan, para_birimi, tip, aktif FROM cari_kartlar WHERE id = ?');
+        $st->execute([$cariId]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        if ($r === false) return null;
+        return [
+            'id'          => (int)$r['id'],
+            'kod'         => (string)$r['kod'],
+            'unvan'       => (string)$r['unvan'],
+            'para_birimi' => (string)$r['para_birimi'],
+            'tip'         => (string)$r['tip'],
+            'aktif'       => (int)$r['aktif'],
+        ];
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+/**
+ * Aktif cari kartları listeler (eşleştirme açılır listesi için). cari_kartlar yoksa [].
+ * @return list<array{id:int,kod:string,unvan:string,para_birimi:string,tip:string}>
+ */
+function siparis_cari_bag_secenekleri(PDO $pdo): array
+{
+    if (!siparis_cari_tablo_hazir($pdo)) return [];
+    try {
+        $st = $pdo->query('SELECT id, kod, unvan, para_birimi, tip FROM cari_kartlar WHERE aktif = 1 ORDER BY unvan, kod');
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $out[] = [
+                'id'          => (int)$r['id'],
+                'kod'         => (string)$r['kod'],
+                'unvan'       => (string)$r['unvan'],
+                'para_birimi' => (string)$r['para_birimi'],
+                'tip'         => (string)$r['tip'],
+            ];
+        }
+        return $out;
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * OGL cari kartı eşleştirmesini kaydeder (0 = eşleştirmeyi kaldırır). Audit yalnız cari_id yazar.
+ * @return array{ok:bool,hata?:string,cari_id?:int}
+ */
+function siparis_cari_bag_kaydet(PDO $pdo, int $cariId, int $uid): array
+{
+    if (!siparis_evrak_mail_kv_hazir($pdo)) {
+        return ['ok' => false, 'hata' => 'Ayar tablosu (hks_kv) yok; cari eşleştirmesi kaydedilemedi.'];
+    }
+    if ($cariId < 0) {
+        return ['ok' => false, 'hata' => 'Geçersiz cari kart seçimi.'];
+    }
+    if ($cariId === 0) {
+        if (!siparis_inv_kv_yaz($pdo, SIPARIS_CARI_BAG_KV, ['cari_id' => 0])) {
+            return ['ok' => false, 'hata' => 'Cari eşleştirmesi kaydedilemedi (hks_kv tablosu yazılamadı).'];
+        }
+        siparis_audit('siparis_cari_eslestir', null, null, ['cari_id' => 0], $uid);
+        return ['ok' => true, 'cari_id' => 0];
+    }
+    if (!siparis_cari_tablo_hazir($pdo)) {
+        return ['ok' => false, 'hata' => 'Cari İşlemler tablosu (cari_kartlar) kurulu değil.'];
+    }
+    $st = $pdo->prepare('SELECT id, kod, unvan, aktif FROM cari_kartlar WHERE id = ?');
+    $st->execute([$cariId]);
+    $kart = $st->fetch(PDO::FETCH_ASSOC);
+    if ($kart === false) {
+        return ['ok' => false, 'hata' => 'Seçilen cari kart bulunamadı.'];
+    }
+    if ((int)$kart['aktif'] !== 1) {
+        return ['ok' => false, 'hata' => 'Pasif cari kart eşleştirilemez; aktif bir cari kart seçin.'];
+    }
+    if (!siparis_inv_kv_yaz($pdo, SIPARIS_CARI_BAG_KV, ['cari_id' => $cariId])) {
+        return ['ok' => false, 'hata' => 'Cari eşleştirmesi kaydedilemedi (hks_kv tablosu yazılamadı).'];
+    }
+    siparis_audit('siparis_cari_eslestir', null, null, ['cari_id' => $cariId], $uid);
+    return ['ok' => true, 'cari_id' => $cariId];
 }
 
 // ── GİRDİ + HESAP (saf) ─────────────────────────────────────────────────

@@ -20,7 +20,7 @@
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/puantaj_isaret.php';
-require_once __DIR__ . '/puantaj_giris.php';      // v554 Puantaj Girişi (bağımsız, gayri resmi sekme: kendi tabloları)
+require_once __DIR__ . '/puantaj_giris.php';      // v554 Puantaj Girişi (bağımsız sekme: kendi tabloları)
 require_once __DIR__ . '/puantaj_giris_ui.php';
 require_once __DIR__ . '/puantaj_giris_kisiler_ui.php';   // v555 Kişiler görünümü (liste / toplu işlem / Excel'den ekle penceresi)
 require_once __DIR__ . '/puantaj_giris_excel.php';        // v555 Excel'den toplu kişi ekleme (ayrıştırıcı + şablon)

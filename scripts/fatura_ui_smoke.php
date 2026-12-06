@@ -140,8 +140,8 @@ ok('yeni satış formu: #ftForm[data-ft-fatura][data-tur=satis] · csrf · islem
     && str_contains($h, 'name="csrf" value="test-csrf-belirteci"') && str_contains($h, 'name="islem" value="belge_kaydet"') && (bool)preg_match('/name="istek_anahtari" value="[0-9a-f]{24}"/', $h)
     && str_contains($h, 'name="eksiye_izin" value="0"') && str_contains($g, 'id="ftVeri"') && str_contains($g, 'id="ftSatirSablon"') && str_contains($h, 'id="ftKartListe"') && str_contains($g, 'id="ftCariListe"'));
 ok('satış formu: tür segmenti (radio satis/satis_ihracat/satis_iade), satış checked; ana sayfa ft-ana--form', substr_count($h, 'type="radio" name="tur"') === 3 && str_contains($h, 'value="satis" id="ftTur_satis" checked') && str_contains($h, 'ft-ana ft-ana--detay ft-ana--form'));
-ok('satış formu: seri seçimi görünür (FTR, varsayılan) · istisna GİZLİ+disabled · tevkifat görünür · stopaj yok · fatura_no (iade) gizli', alan_gorunur($h, 'seri_id') && !alan_gorunur($h, 'istisna_id') && (bool)preg_match('/name="istisna_id" disabled/', $h)
-    && alan_gorunur($h, 'tevkifat_id') && !str_contains($h, 'name="stopaj_id"') && !alan_gorunur($h, 'fatura_no'));
+ok('satış formu: seri seçimi görünür (FTR, varsayılan) · istisna GİZLİ+disabled · tevkifat görünür · stopaj yok · fatura_no gizli · stok_etkisi varsayılan açık', alan_gorunur($h, 'seri_id') && !alan_gorunur($h, 'istisna_id') && (bool)preg_match('/name="istisna_id" disabled/', $h)
+    && alan_gorunur($h, 'tevkifat_id') && !str_contains($h, 'name="stopaj_id"') && !alan_gorunur($h, 'fatura_no') && (bool)preg_match('/name="stok_etkisi" value="1" checked/', $h));
 ok('satış formu: satır alanları paralel diziler (kart_id[] kart_ara[] urun_adi[] miktar[] birim[] birim_fiyat[] iskonto[] kdv_orani[] lot[] satir_aciklama[] kaynak_satir_id[] gtip[] …)', count(array_filter(['kart_id[]', 'kart_ara[]', 'urun_adi[]', 'miktar[]', 'birim[]', 'birim_fiyat[]', 'iskonto[]', 'kdv_orani[]', 'gtip[]', 'satir_brut_kg[]', 'satir_net_kg[]', 'satir_kap[]', 'lot[]', 'satir_aciklama[]', 'kaynak_satir_id[]'], fn($a) => str_contains($h, 'name="' . $a . '"'))) === 15);
 ok('satış formu: toplam paneli (#ftToplam data-top brut/isk/net/kdv/genel/tevkifat/cari/tl) + eylem çubuğu [data-kaydet] + #ftEksik (gizli) + #ftHataOzet', count(array_filter(['brut', 'isk', 'net', 'kdv', 'genel', 'tevkifat', 'stopaj', 'bagkur', 'cari', 'tl'], fn($a) => str_contains($h, 'data-top="' . $a . '"'))) === 10
     && str_contains($h, 'class="ft-eylem-bar"') && str_contains($h, 'data-kaydet') && (bool)preg_match('/id="ftEksik"[^>]*hidden/', $h) && str_contains($h, 'id="ftHataOzet"'));
@@ -153,7 +153,8 @@ $V = json_decode($vm[1] ?? '', true);
 ok('#ftVeri JSON: kartlar · cariler · bakiye · kdv{oranlar,varsayilan=1} · tanimlar · seri_onizleme · satir_max=60 · gecisler', is_array($V) && count($V['kartlar']) >= 7 && count($V['cariler']) >= 5 && $V['kdv']['varsayilan'] === 1
     && isset($V['tanimlar']['tevkifat'], $V['tanimlar']['odeme_sekli']) && $V['satir_max'] === FATURA_SATIR_MAX && $V['gecisler']['satis'] === ['siparis', 'irsaliye'] && count((array)$V['seri_onizleme']) === 3);
 $r = get('satis_faturalari.php', ['yeni' => '1', 'tur' => 'satis_ihracat']); $h = bolge($r['govde']);
-ok('ihracat formu: istisna görünür (301 varsayılan seçili) · KDV satırda yalnız %0 (aria-readonly) · GTİP/kg/kap görünür · tevkifat gizli', alan_gorunur($h, 'istisna_id') && (bool)preg_match('/<option value="\d+" selected[^>]*data-kod="301"/', $h)
+ok('ihracat formu: istisna görünür (301 varsayılan seçili) · fatura_no görünür (İhracat fatura no) · seri gizli · KDV satırda yalnız %0 (aria-readonly) · GTİP/kg/kap görünür · tevkifat gizli · stok_etkisi açık', alan_gorunur($h, 'istisna_id') && (bool)preg_match('/<option value="\d+" selected[^>]*data-kod="301"/', $h)
+    && alan_gorunur($h, 'fatura_no') && !alan_gorunur($h, 'seri_id') && str_contains($h, 'İhracat fatura no (Invoice / e-Fatura)') && (bool)preg_match('/name="stok_etkisi" value="1" checked/', $h)
     && str_contains($h, 'aria-readonly="true"><option value="0" selected>%0</option></select>') && alan_gorunur($h, 'gtip[]') && !alan_gorunur($h, 'tevkifat_id'));
 $r = get('satis_faturalari.php', ['yeni' => '1', 'tur' => 'satis_iade']); $h = bolge($r['govde']);
 ok('satış iade formu: karşı tarafın numarası (fatura_no) görünür; seri gizli', alan_gorunur($h, 'fatura_no') && !alan_gorunur($h, 'seri_id'));
@@ -163,15 +164,15 @@ ok('müstahsil formu: stopaj + Bağ-Kur görünür (varsayılan seçili) · MMK 
 $r = get('alis_faturalari.php', ['yeni' => '1']); $h = bolge($r['govde']);
 ok('alış formu: fatura_no zorunlu görünür · seri yok (karşı taraf) · stopaj gizli', alan_gorunur($h, 'fatura_no') && !alan_gorunur($h, 'stopaj_id'));
 $r = get('sevk_irsaliyeleri.php', ['yeni' => '1']); $h = bolge($r['govde']);
-ok('irsaliye formu: tek tür (gizli tur=irsaliye) · plaka/şoför/sevk adresi · IRS serisi · stok notu · cari hareketi oluşmaz notu', str_contains($h, 'name="tur" value="irsaliye"') && str_contains($h, 'name="plaka"') && str_contains($h, 'name="sofor_adi"') && str_contains($h, 'IRS — İrsaliye serisi')
+ok('irsaliye formu: tek tür (gizli tur=irsaliye) · plaka/şoför/sevk adresi · IRS serisi · stok notu · cari hareketi oluşmaz notu', str_contains($h, 'name="tur" value="irsaliye"') && str_contains($h, 'name="plaka"') && str_contains($h, 'name="sofor_adi"') && str_contains($h, 'IRS — İRSALİYE SERİSİ')
     && str_contains($h, 'Stoktan düşer') && str_contains($h, 'Cari hareketi oluşmaz'));
 $r = get('alinan_siparis_fisleri.php', ['yeni' => '1']); $h = bolge($r['govde']);
 ok('sipariş formu: termin + müşteri sipariş no + teslim şekli; stok etkisi YOK; kaynaktan getir YOK', str_contains($h, 'name="termin_tarihi"') && str_contains($h, 'Müşteri sipariş no') && str_contains($h, 'name="teslim_id"') && !str_contains($h, 'name="stok_etkisi"') && !str_contains($h, 'data-kaynak-getir'));
 
 echo "\n=== 7. Kopya / kaynak ===\n";
 $r = get('satis_faturalari.php', ['kopya' => (string)$S['satis']]); $h = bolge($r['govde']);
-ok('?kopya=: 2 satır dolu (Domates 1.250 · Nakliye 3), cari seçili, bilgi şeridi "… belgesinden kopyalandı", başlık özet (daraltılmış)', substr_count($h, '<tr class="ft-fsatir') === 2 && str_contains($h, 'value="STK-0001 — Domates (Salkım)"') && str_contains($h, 'value="1.250"')
-    && str_contains($h, 'value="Nakliye hizmeti"') && str_contains($h, 'belgesinden kopyalandı') && str_contains($h, 'ft-bas ft-bas--ozet'));
+ok('?kopya=: 2 satır dolu (Domates 1.250 · Nakliye 3), cari seçili, bilgi şeridi "… belgesinden kopyalandı", başlık özet (daraltılmış)', substr_count($h, '<tr class="ft-fsatir') === 2 && str_contains($h, 'value="STK-0001 — DOMATES (SALKIM)"') && str_contains($h, 'value="1.250"')
+    && str_contains($h, 'value="NAKLİYE HİZMETİ"') && str_contains($h, 'belgesinden kopyalandı') && str_contains($h, 'ft-bas ft-bas--ozet'));
 $r = get('satis_faturalari.php', ['yeni' => '1', 'tur' => 'satis', 'kaynak' => (string)$S['irsaliye']]); $h = bolge($r['govde']);
 ok('?kaynak=IRS (JS kapalı dönüşüm): 1 kaynaklı satır (kaynak_satir_id dolu, data-kalan-milli=400000, kalan 400 kg) + IRS rozeti + bilgi şeridi', substr_count($h, 'class="ft-fsatir ft-fsatir--kaynakli"') === 1 && str_contains($h, 'data-kalan-milli="400000"')
     && str_contains($h, 'kalan 400 kg') && (bool)preg_match('/name="kaynak_satir_id\[\]" value="\d+"/', $h) && str_contains($h, 'ft-rozet--kaynak">IRS-') && str_contains($h, 'satır getirildi'));

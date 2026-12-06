@@ -72,7 +72,7 @@ const flash = async page => (await page.locator('[data-flash]').allInnerTexts())
     const { ctx, page } = await yeniCtx();
 
     const s0 = say(SID.D1, SID.D2, SID.D3, SID.D4, SID.B1);
-    ok('0) fixture: 28 aktif dönem · 1 servis · D1 Erkek 13 · D4 Erkek 2 + Kadın 1 (fiş dışı)', s0.aktif === 28 && s0.servis_aktif === 1 && s0.tipler[SID.D1].Erkek === 13 && s0.tipler[SID.D4].Kadın === 1, JSON.stringify(s0));
+    ok('0) fixture: 28 aktif dönem · 1 servis · D1 ERKEK 13 · D4 ERKEK 2 + KADIN 1 (fiş dışı)', s0.aktif === 28 && s0.servis_aktif === 1 && s0.tipler[SID.D1].ERKEK === 13 && s0.tipler[SID.D4].KADIN === 1, JSON.stringify(s0));
 
     console.log('\n=== 1. Etkilenen fişler raporu ===');
     await page.goto(`${B}/cavus_fis_rapor.php`);
@@ -81,8 +81,8 @@ const flash = async page => (await page.locator('[data-flash]').allInnerTexts())
     ok('1b) varsayılan süzgeç (Yarım > 0, geri alınmayanlar): 3 fiş (D-1, D-2, D-B1)', await satirlar() === 3, String(await satirlar()));
     ok('1c) ✱ olası yanlış yorum: Erkek Yarım olan D-1 ve D-B1 (2 satır)', await page.locator('table.fd-tablo .fy-rozet:has-text("✱")').count() === 2);
     const d2 = page.locator('table.fd-tablo tbody tr', { hasText: 'D-2' });
-    ok('1d) D-2 yalnız Kadın Yarım: tip «Kadın 1», ✱ YOK', (await d2.innerText()).includes('Kadın 1') && await d2.locator('.fy-rozet:has-text("✱")').count() === 0);
-    await page.selectOption('select[name="cavus"]', { label: 'C001 · Çavuş A' });
+    ok('1d) D-2 yalnız KADIN Yarım: tip «KADIN 1», ✱ YOK', (await d2.innerText()).includes('KADIN 1') && await d2.locator('.fy-rozet:has-text("✱")').count() === 0);
+    await page.selectOption('select[name="cavus"]', { label: 'C001 · ÇAVUŞ A' });
     await page.waitForURL(/cavus=1/);
     ok('1e) çavuş süzgeci kendiliğinden gönderilir (data-oto-filtre): 2 fiş (D-1, D-2)', await satirlar() === 2, String(await satirlar()));
     await page.locator('input[name="yarim"]').uncheck();
@@ -96,7 +96,7 @@ const flash = async page => (await page.locator('[data-flash]').allInnerTexts())
     await page.goto(`${B}/gunluk_fis_yukle.php`);
     ok('2a) yükleme formunda «Düzeltme» kutusu: ÜSTÜNE YAZ onay kutusu, gerekçe başta GİZLİ', await page.locator('#fyUstune').count() === 1 && !(await page.locator('#fyUstuneGerekceKap').isVisible()));
     ok('2b) üst bağlantılar: Etkilenen fişler + Fiş yüklemelerini geri al', await page.locator('a.btn:has-text("Etkilenen fişler")').count() === 1 && await page.locator('a.btn:has-text("Fiş yüklemelerini geri al")').count() === 1);
-    await page.selectOption('#fyCavus', { label: 'C001 · Çavuş A' });
+    await page.selectOption('#fyCavus', { label: 'C001 · ÇAVUŞ A' });
     await page.setInputFiles('#fyDosya', XLSX);
     await page.locator('#fyUstune').check();
     ok('2c) kutu işaretlenince gerekçe alanı görünür ve ZORUNLU', await page.locator('#fyUstuneGerekceKap').isVisible() && await page.locator('#fyUstuneGerekce').evaluate(e => e.required));
@@ -106,9 +106,9 @@ const flash = async page => (await page.locator('[data-flash]').allInnerTexts())
     const satir = page.locator('table.fy-tablo tbody tr').first();
     ok('2d) önizleme rozeti «Üstüne yazılacak», satır varsayılan SEÇİLİ DEĞİL', (await satir.locator('.fy-rozet').first().innerText()).includes('Üstüne yazılacak') && !(await satir.locator('input[name="secilen[]"]').isChecked()));
     const eski = await page.locator('.fd-eski').first().innerText(), yeni = await page.locator('.fd-yeni').first().innerText();
-    ok('2e) ESKİ: Erkek 13 kişi (12 Tam, 1 Yarım) · YENİ: Erkek 12 kişi + Şeritçi 1 kişi', eski.includes('Erkek: 13 kişi (12 Tam, 1 Yarım)') && yeni.includes('Erkek: 12 kişi (12 Tam)') && yeni.includes('Şeritçi: 1 kişi (1 Tam)'), eski + ' // ' + yeni);
+    ok('2e) ESKİ: ERKEK 13 kişi (12 Tam, 1 Yarım) · YENİ: ERKEK 12 kişi + ŞERİTÇİ 1 kişi', eski.includes('ERKEK: 13 kişi (12 Tam, 1 Yarım)') && yeni.includes('ERKEK: 12 kişi (12 Tam)') && yeni.includes('ŞERİTÇİ: 1 kişi (1 Tam)'), eski + ' // ' + yeni);
     ok('2f) YENİ revizyon 1 görünür; eski servis iptal notu', yeni.includes('rev 1') && (await page.locator('.fd-servis').first().innerText()).includes('Eski fiş servisi iptal: 0B/1K'));
-    ok('2g) «Üstüne yaz AÇIK» notu + gerekçe', (await page.locator('.fd-ustune-not').innerText()).includes('Eski 12+1 kuralı düzeltildi'));
+    ok('2g) «Üstüne yaz AÇIK» notu + gerekçe', (await page.locator('.fd-ustune-not').innerText()).includes('ESKİ 12+1 KURALI DÜZELTİLDİ'));
     const sOnce = say(SID.D1);
     ok('2h) önizleme YAN ETKİSİZ (iptal 0)', sOnce.iptal === 0 && sOnce.aktif === 28);
     await tasmaDene(page, '2i) önizleme (ESKİ→YENİ)');
@@ -119,12 +119,12 @@ const flash = async page => (await page.locator('[data-flash]').allInnerTexts())
     const sonucMetin = await page.locator('#fisYukle').innerText();
     ok('2j) sonuç: Yazıldı + «Üstüne yazıldı: 13 eski kayıt · 1 eski servis iptal edildi»', sonucMetin.includes('Yazıldı') && /Üstüne yazıldı: 13 eski kayıt · 1 eski servis iptal edildi/.test(sonucMetin), sonucMetin.slice(0, 300));
     const s1 = say(SID.D1, SID.D2, SID.D3, SID.D4, SID.B1);
-    ok('2k) DB: D1 aktif Erkek 12 + Şeritçi 1; 13 eski dönem İPTAL (silinmedi: toplam +13)', JSON.stringify(s1.tipler[SID.D1]) === JSON.stringify({ 'Erkek': 12, 'Şeritçi': 1 }) && s1.iptal === 13 && s1.donem_toplam === s0.donem_toplam + 13, JSON.stringify(s1.tipler[SID.D1]) + ' ' + s1.iptal);
-    ok('2l) DB: servis eski iptal + yeni 1 (aktif 1, toplam 2); diğer çavuş/mesailer değişmedi', s1.servis_aktif === 1 && s1.servis_toplam === 2 && s1.tipler[SID.B1].Erkek === 3 && s1.tipler[SID.D2].Kadın === 6, JSON.stringify(s1));
+    ok('2k) DB: D1 aktif ERKEK 12 + ŞERİTÇİ 1; 13 eski dönem İPTAL (silinmedi: toplam +13)', JSON.stringify(s1.tipler[SID.D1]) === JSON.stringify({ 'ERKEK': 12, 'ŞERİTÇİ': 1 }) && s1.iptal === 13 && s1.donem_toplam === s0.donem_toplam + 13, JSON.stringify(s1.tipler[SID.D1]) + ' ' + s1.iptal);
+    ok('2l) DB: servis eski iptal + yeni 1 (aktif 1, toplam 2); diğer çavuş/mesailer değişmedi', s1.servis_aktif === 1 && s1.servis_toplam === 2 && s1.tipler[SID.B1].ERKEK === 3 && s1.tipler[SID.D2].KADIN === 6, JSON.stringify(s1));
     ok('2m) DB: ikinci fis_yukle izi (toplam 6), mesai/kart sayısı artmadı', s1.fis_yukle === s0.fis_yukle + 1 && s1.mesai === s0.mesai);
     await tasmaDene(page, '2n) sonuç');
     await page.goto(`${B}/gunluk_fis_yukle.php`);
-    await page.selectOption('#fyCavus', { label: 'C001 · Çavuş A' });
+    await page.selectOption('#fyCavus', { label: 'C001 · ÇAVUŞ A' });
     await page.setInputFiles('#fyDosya', XLSX);
     await page.locator('#fyUstune').check();
     ok('2o) gerekçesiz Önizle HTML ile engellenir', await page.locator('#fyUstuneGerekce').evaluate(e => e.validity.valueMissing));
@@ -183,7 +183,7 @@ const flash = async page => (await page.locator('[data-flash]').allInnerTexts())
     ok('4n) sonuç: 3 mesai işlendi · 21 dönem iptal · 1 servis iptal · 1 atlandı', /3\s*mesai işlendi/.test(sm) && /21\s*dönem iptal edildi/.test(sm) && /1\s*servis iptal edildi/.test(sm) && /1\s*atlandı/.test(sm), sm.slice(0, 400));
     const sSon = say(SID.D1, SID.D2, SID.D3, SID.D4, SID.B1);
     ok('4o) DB: D1/D2 aktif dönem 0 (iptal, SİLİNMEDİ: toplam dönem sayısı aynı)', Object.keys(sSon.tipler[SID.D1]).length === 0 && Object.keys(sSon.tipler[SID.D2]).length === 0 && sSon.donem_toplam === sDon.donem_toplam && sSon.kart === sDon.kart && sSon.mesai === sDon.mesai, JSON.stringify(sSon));
-    ok('4p) DB: KESİN hakedişli D3 (Erkek 3) DOKUNULMADI · fiş dışı Kadın 1 (D4) KALDI · başka çavuş (B1 Erkek 3) KALDI', sSon.tipler[SID.D3].Erkek === 3 && sSon.tipler[SID.D4].Kadın === 1 && Object.keys(sSon.tipler[SID.D4]).length === 1 && sSon.tipler[SID.B1].Erkek === 3, JSON.stringify(sSon.tipler));
+    ok('4p) DB: KESİN hakedişli D3 (ERKEK 3) DOKUNULMADI · fiş dışı KADIN 1 (D4) KALDI · başka çavuş (B1 ERKEK 3) KALDI', sSon.tipler[SID.D3].ERKEK === 3 && sSon.tipler[SID.D4].KADIN === 1 && Object.keys(sSon.tipler[SID.D4]).length === 1 && sSon.tipler[SID.B1].ERKEK === 3, JSON.stringify(sSon.tipler));
     ok('4q) DB: servis aktif 0 (iptal, silinmedi); audit fis_sifirla = 3 mesai', sSon.servis_aktif === 0 && sSon.servis_toplam === sDon.servis_toplam && sSon.fis_sifirla === 3, JSON.stringify(sSon));
     ok('4r) sonuç tablosunda atlanan D-3 «Atlandı» + Mesai Detayı bağlantıları', (await c2.page.locator('.fy-rozet:has-text("Atlandı")').count()) === 1 && (await c2.page.locator('a:has-text("Mesai Detayı")').count()) === 4);
     await tasmaDene(c2.page, '4s) sonuç');
@@ -196,7 +196,7 @@ const flash = async page => (await page.locator('[data-flash]').allInnerTexts())
     for (const yol of ['cavus_fis_geri_al.php', 'cavus_fis_rapor.php']) {
       const r = await fetch(`http://127.0.0.1:${PORT2}/${yol}`);
       const t = await r.text();
-      ok(`5) ${yol}: yönetici değilse 403 (içerik sızmaz)`, r.status === 403 && !t.includes('D-1') && !t.includes('Çavuş A'), String(r.status));
+      ok(`5) ${yol}: yönetici değilse 403 (içerik sızmaz)`, r.status === 403 && !t.includes('D-1') && !t.includes('ÇAVUŞ A'), String(r.status));
     }
     const rp = await fetch(`http://127.0.0.1:${PORT2}/cavus_fis_geri_al.php`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'eylem=uygula&token=' + 'a'.repeat(32) });
     ok('5) yönetici değilse POST da 403', rp.status === 403);

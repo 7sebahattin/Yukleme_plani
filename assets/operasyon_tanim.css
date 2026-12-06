@@ -1,0 +1,5 @@
+/* Operasyon Tanımları (v612) — assets/stok.css'in üstüne küçük ek: satır adı sınıfı `st-tanim-isim`
+   (stok.css'teki `st-tanim-ad` adı reklam engelleyici süzgeçlerine takılabilir: sınıf adında `ad` parçası KULLANMA). */
+.st-tanim-isim { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.st-tanim-isim small { display: block; font-weight: 400; color: var(--muted); font-size: .76rem; }
+.st-tanim-satir--pasif .st-tanim-isim { color: var(--muted); }

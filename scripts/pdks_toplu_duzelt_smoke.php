@@ -175,7 +175,7 @@ $r = pdks_faz8j_toplu_duzelt($sidA, [
 ], 'Toplu düzeltme testi', 'not', $ist1, 1, db());
 ok('ok=true, guncellenen=3, atlanan=1, toplu_id TD…', !empty($r['ok']) && $r['guncellenen'] === 3 && $r['atlanan'] === 1 && preg_match('/^TD\d{8}[0-9a-f]{8}$/', (string)$r['toplu_id']) === 1, j($r));
 $d1 = donem($pA1); $d2 = donem($pA2); $d3 = donem($pA3); $d4 = donem($pA4);
-ok('A1 tipi Erkek, kart değişmedi', (int)$d1['worker_type_id_snapshot'] === $erkek && $d1['worker_type_name_snapshot'] === 'Erkek' && (int)$d1['worker_card_id'] === $kartlar['K001'], j($d1));
+ok('A1 tipi Erkek, kart değişmedi', (int)$d1['worker_type_id_snapshot'] === $erkek && $d1['worker_type_name_snapshot'] === 'ERKEK' && (int)$d1['worker_card_id'] === $kartlar['K001'], j($d1));
 ok('A2 tipi Rampacı, giriş/çıkış SANİYESİ korundu', (int)$d2['worker_type_id_snapshot'] === $rampaci && $d2['entry_time'] === "$dun2 08:00:27" && $d2['exit_time'] === "$dun2 17:00:41", j($d2));
 ok('A3 saatleri değişti (07:30–18:15), kapalı', $d3['entry_time'] === "$dun2 07:30:00" && $d3['exit_time'] === "$dun2 18:15:00" && $d3['status'] === 'closed', j($d3));
 ok('değişen satırların Tam/Yarım + FM onayları sıfırlandı', $d1['approved_attendance_class'] === null && $d1['overtime_approved'] === null && $d1['overtime_approved_hours'] === null && $d3['approved_by_user_id'] === null);

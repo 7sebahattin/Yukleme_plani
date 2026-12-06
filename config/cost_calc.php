@@ -236,15 +236,15 @@ function cost_seed_default_template(): void
     try {
         $pdo->prepare("INSERT INTO cost_templates (name, product, description, is_active, is_default)
                        VALUES (?, ?, ?, 1, 1)")
-            ->execute(['Kayısı — İhracat Maliyeti', 'KAYISI', 'Excel taslağından aktarılan başlangıç şablonu']);
+            ->execute(['KAYISI — İHRACAT MALİYETİ', 'KAYISI', 'EXCEL TASLAĞINDAN AKTARILAN BAŞLANGIÇ ŞABLONU']);
         $tid = (int)$pdo->lastInsertId();
 
         $ins_sec = $pdo->prepare("INSERT INTO cost_template_sections
             (template_id, code, title, basis_type, basis_value, basis_formula, basis_label, include_in_total, sort_order)
             VALUES (?,?,?,?,?,?,?,?,?)");
-        $ins_sec->execute([$tid, 'ihracat', 'İhracat Maliyeti', 'sheet', 0, '', 'NET KG', 1, 1]);
+        $ins_sec->execute([$tid, 'ihracat', 'İHRACAT MALİYETİ', 'sheet', 0, '', 'NET KG', 1, 1]);
         // Depo bloğunun bazı kalem MİKTARLARINDAN türer (tutarlardan değil): alım kg − çıkma kg
-        $ins_sec->execute([$tid, 'depo', 'Depo / Tonaj Ortalaması', 'formula', 0,
+        $ins_sec->execute([$tid, 'depo', 'DEPO / TONAJ ORTALAMASI', 'formula', 0,
                            '[alim_kg.miktar]-[cikma_kg.miktar]', 'NET KG', 0, 2]);
 
         $ins = $pdo->prepare("INSERT INTO cost_template_items
@@ -254,24 +254,24 @@ function cost_seed_default_template(): void
 
         // [section, code, label, calc_type, qty, qty_formula, unit, price, percent, percent_base, formula, is_income]
         $rows = [
-            ['ihracat', 'urun_fiyat', 'ÜRÜN FİYATI',            'per_kg',    0, '',            'kg',    25,      0, '', '', 0],
-            ['ihracat', 'kasa',       'PLASTİK KASA 30X40X18',  'qty_price', 4576, '',         'adet',  27,      0, '', '', 0],
-            ['ihracat', 'kosebent',   'KÖŞEBENT',               'qty_price', 104, '',          'adet',  46.92,   0, '', '', 0],
-            ['ihracat', 'sapka',      'ŞAPKA',                  'qty_price', 26, '',           'adet',  62.40,   0, '', '', 0],
-            ['ihracat', 'palet',      'İHRACAT PALETİ 100X120', 'qty_price', 26, '',           'adet',  420,     0, '', '', 0],
-            ['ihracat', 'serit',      'ŞERİT (KG BAZINDA)',     'qty_price', 20, '',           'kg',    102,     0, '', '', 0],
-            ['ihracat', 'frigga',     'A-90 FRIGGA',            'qty_price', 1, '',            'adet',  1915.59, 0, '', '', 0],
-            ['ihracat', 'taban_kagit','TABAN KÂĞIDI',           'qty_price', 0, '[kasa.miktar]','adet', 0,       0, '', '', 0],
-            ['ihracat', 'kenar_karton','KENAR KARTONU',         'qty_price', 0, '[kasa.miktar]*2','adet',0,      0, '', '', 0],
-            ['ihracat', 'kasa_etiket','KASA ETİKETİ',           'qty_price', 0, '[kasa.miktar]','adet', 0.216,   0, '', '', 0],
+            ['ihracat', 'urun_fiyat', 'ÜRÜN FİYATI',            'per_kg',    0, '',            'KG',    25,      0, '', '', 0],
+            ['ihracat', 'kasa',       'PLASTİK KASA 30X40X18',  'qty_price', 4576, '',         'ADET',  27,      0, '', '', 0],
+            ['ihracat', 'kosebent',   'KÖŞEBENT',               'qty_price', 104, '',          'ADET',  46.92,   0, '', '', 0],
+            ['ihracat', 'sapka',      'ŞAPKA',                  'qty_price', 26, '',           'ADET',  62.40,   0, '', '', 0],
+            ['ihracat', 'palet',      'İHRACAT PALETİ 100X120', 'qty_price', 26, '',           'ADET',  420,     0, '', '', 0],
+            ['ihracat', 'serit',      'ŞERİT (KG BAZINDA)',     'qty_price', 20, '',           'KG',    102,     0, '', '', 0],
+            ['ihracat', 'frigga',     'A-90 FRIGGA',            'qty_price', 1, '',            'ADET',  1915.59, 0, '', '', 0],
+            ['ihracat', 'taban_kagit','TABAN KÂĞIDI',           'qty_price', 0, '[kasa.miktar]','ADET', 0,       0, '', '', 0],
+            ['ihracat', 'kenar_karton','KENAR KARTONU',         'qty_price', 0, '[kasa.miktar]*2','ADET',0,      0, '', '', 0],
+            ['ihracat', 'kasa_etiket','KASA ETİKETİ',           'qty_price', 0, '[kasa.miktar]','ADET', 0.216,   0, '', '', 0],
             ['ihracat', 'analiz',     'ANALİZ',                 'fixed',     1, '',            '',      20000,   0, '', '', 0],
             ['ihracat', 'gumruk_gid', 'GÜMRÜK',                 'fixed',     1, '',            '',      25000,   0, '', '', 0],
-            ['ihracat', 'iscilik',    'PRİM + İŞÇİLİK + SOĞUTMA','per_kg',   0, '',            'kg',    9,       0, '', '', 0],
-            ['ihracat', 'komisyon',   'KOMİSYON',               'per_kg',    0, '',            'kg',    5,       0, '', '', 0],
+            ['ihracat', 'iscilik',    'PRİM + İŞÇİLİK + SOĞUTMA','per_kg',   0, '',            'KG',    9,       0, '', '', 0],
+            ['ihracat', 'komisyon',   'KOMİSYON',               'per_kg',    0, '',            'KG',    5,       0, '', '', 0],
             ['ihracat', 'stopaj',     'STOPAJ %3',              'percent',   0, '',            '',      0,       3, 'ust_toplam', '', 0],
 
-            ['depo',    'alim_kg',    'ALIM (TONAJ)',           'qty_price', 28125, '',        'kg',    50,      0, '', '', 0],
-            ['depo',    'cikma_kg',   'ÇIKMA %20',              'qty_price', 0, '[alim_kg.miktar]*0,20', 'kg', 35, 0, '', '', 1],
+            ['depo',    'alim_kg',    'ALIM (TONAJ)',           'qty_price', 28125, '',        'KG',    50,      0, '', '', 0],
+            ['depo',    'cikma_kg',   'ÇIKMA %20',              'qty_price', 0, '[alim_kg.miktar]*0,20', 'KG', 35, 0, '', '', 1],
             ['depo',    'soguk_hava', 'SOĞUK HAVA BEDELİ',      'fixed',     1, '',            '',      113332,  0, '', '', 0],
             ['depo',    'map_torba',  'BUZHANE MAP TORBA',      'fixed',     1, '',            '',      10199,   0, '', '', 0],
             ['depo',    'bahce_isc',  'BAHÇE İŞÇİLİĞİ',         'fixed',     1, '',            '',      127498,  0, '', '', 0],

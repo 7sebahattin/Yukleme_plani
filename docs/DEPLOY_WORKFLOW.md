@@ -87,8 +87,8 @@ Merge'den sonra **kimsenin bir şey yapmasına gerek yok.** (Doğrulandı: 2026-
 repo Settings → Webhooks ekranından.)
 
 ```
-main'e merge  →  GitHub push webhook'ları  →  https://asya.scai.tr/deploy.php            (canlı)
-                                          →  https://nuverna.derspros.com.tr/deploy.php (test)
+main'e merge  →  GitHub push webhook'ları  →  https://asya.scai.tr/deploy.php (canlı)
+                                          →  https://test.scai.tr/deploy.php (test)
               →  main.zip indirilir    →  dosyaların üzerine yazılır  →  canlı
 ```
 
@@ -96,12 +96,12 @@ main'e merge  →  GitHub push webhook'ları  →  https://asya.scai.tr/deploy.p
 
 | Alan | Değer |
 |---|---|
-| Payload URL | `https://asya.scai.tr/deploy.php` (canlı) · `https://nuverna.derspros.com.tr/deploy.php` (test) — iki ayrı webhook |
+| Payload URL | `https://asya.scai.tr/deploy.php` (canlı) · `https://test.scai.tr/deploy.php` (test) — iki ayrı webhook |
 | Content type | `application/json` |
 | Olay | Just the **push** event |
 | SSL verification | Açık |
 | Aktif | ✔ |
-| **Secret** | **BOŞ** — bkz. aşağıdaki güvenlik notu |
+| **Secret** | `asya.scai.tr` için tanımlı (HMAC-SHA256) — bkz. aşağıdaki güvenlik notu |
 
 **Ölçülen gecikme:** v216 13:20'de merge edildi, 13:24'te canlıda görüldü → ~4 dakika.
 
@@ -163,8 +163,12 @@ Kurulum sırası (deploy'u hiç kesmez):
 | Doğru imza + push `main` | `200 Deploy tamamlandı: …` |
 
 Ayrıca: repo/branch **sabit** (payload'dan okunmaz), eşzamanlı iki teslimat için
-`flock` kilidi (ikincisi `409`, dosyalar iç içe yazılmaz), ZIP yolları için
-zip-slip koruması (`..` içeren girdi atlanır).
+`flock` kilidi (`storage/.deploy.lock`, ikincisi `409`, dosyalar iç içe yazılmaz),
+ZIP yolları için zip-slip koruması (`..` içeren girdi atlanır), `smart_merge_db()`
+için `preg_replace_callback` (şifredeki `$1`/`\1` karakterleri bozulmaz), loglar
+web'e kapalı `storage/deploy.log`'a yazılır ve deploy sonunda `opcache_reset()`
+çağrılır. (`scripts/deploy.php` CLI betiğindeki `config/db.php` ezme hatası ve
+zip-slip eksikliği de v582'de giderilmiştir.)
 
 ---
 

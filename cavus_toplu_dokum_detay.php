@@ -72,9 +72,14 @@ $cavusId = filter_var(
 );
 $cavusId = $cavusId === false ? null : (int)$cavusId;
 
+// v618: Toplu Döküm gün aralığı (bas/bit) dönüş bağlantısında korunur
+$aralikBas = pdks_rapor_gecerli_gun($_GET['bas'] ?? null) ? (string)$_GET['bas'] : null;
+$aralikBit = pdks_rapor_gecerli_gun($_GET['bit'] ?? null) ? (string)$_GET['bit'] : null;
 $geriUrl = 'cavus_toplu_dokum.php?' . http_build_query(
     array_filter([
         'ay' => $ay,
+        'bas' => $aralikBas,
+        'bit' => $aralikBit,
         'cavus' => $cavusId,
     ], fn($v) => $v !== null && $v !== '')
 );
@@ -98,7 +103,7 @@ render_flash();
         <?php endif; ?>
     </div>
     <div class="page-head-actions">
-        <a href="<?= h('cavus_toplu_dokum_detay_yazdir.php?' . http_build_query(array_filter(['session_id' => $sessionId, 'ay' => $ay, 'cavus' => $cavusId], fn($v) => $v !== null && $v !== ''))) ?>" class="btn" target="_blank" rel="noopener">🖨️ Yazdır</a>
+        <a href="<?= h('cavus_toplu_dokum_detay_yazdir.php?' . http_build_query(array_filter(['session_id' => $sessionId, 'ay' => $ay, 'bas' => $aralikBas, 'bit' => $aralikBit, 'cavus' => $cavusId], fn($v) => $v !== null && $v !== ''))) ?>" class="btn" target="_blank" rel="noopener">🖨️ Yazdır</a>
         <a href="<?= h($geriUrl) ?>" class="btn btn-ghost">← Aylık Döküme Dön</a>
     </div>
 </div>

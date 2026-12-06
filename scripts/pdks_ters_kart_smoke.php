@@ -149,7 +149,7 @@ for ($i = 1; $i <= 60; $i++) {
 ok('60 yeni kart okutuldu → havuza eklendi (bilinmeyen UID havuza kart olarak girer)', $hata === 0);
 $uyeler = pdks_ters_havuz_uyeleri(db(), $cavus['A'], 'Depo A');
 $oz = pdks_ters_havuz_ozet($uyeler);
-ok('havuz: 60 aktif (35 Kadın + 25 Erkek)', $oz['toplam'] === 60 && $oz['aktif'] === 60 && ($oz['tipler']['Kadın'] ?? 0) === 35 && ($oz['tipler']['Erkek'] ?? 0) === 25, j($oz));
+ok('havuz: 60 aktif (35 Kadın + 25 Erkek)', $oz['toplam'] === 60 && $oz['aktif'] === 60 && ($oz['tipler']['KADIN'] ?? 0) === 35 && ($oz['tipler']['ERKEK'] ?? 0) === 25, j($oz));
 ok('kartlar worker_cards\'ta, UID kanonik olarak saklandı', say("SELECT COUNT(*) FROM worker_cards WHERE canonical_uid = ?", [pdks_uid_from_decimal($uidA(7))]) === 1);
 $r = pdks_ters_havuz_ekle($uidA(5), 'usb_decimal', $cavus['A'], $kadin, 1, db());
 ok('aynı kart ikinci kez okutuldu → "zaten" (sayılmaz)', !empty($r['ok']) && $r['sonuc'] === 'zaten' && $r['ozet']['toplam'] === 60, j($r));
@@ -247,7 +247,7 @@ $cikanlar = array_slice($dagitilanlar, 0, 39);
 $hataD = 0; $son = null;
 foreach ($cikanlar as $i) { $son = pdks_ters_cikis_kaydet($uidA($i), 'usb_decimal', 1, db()); if (empty($son['ok'])) $hataD++; }
 ok('39 kart çıkış okuttu', $hataD === 0, j($son));
-ok('yanıt: çavuş adı + içeride 9 + ters bayrağı', ($son['cavus']['ad'] ?? '') === 'Çavuş A' && ($son['cavus']['icerde'] ?? -1) === 9 && !empty($son['ters']), j($son['cavus'] ?? null));
+ok('yanıt: çavuş adı + içeride 9 + ters bayrağı', ($son['cavus']['ad'] ?? '') === 'ÇAVUŞ A' && ($son['cavus']['icerde'] ?? -1) === 9 && !empty($son['ters']), j($son['cavus'] ?? null));
 $p = satir("SELECT * FROM daily_worker_work_periods WHERE worker_card_id = ?", [kartIdUid($uidA($cikanlar[0]))]);
 ok('çıkış gerçek sunucu saatiyle, giriş sabit kaldı', $p['status'] === 'closed' && abs(strtotime($p['exit_time']) - time()) <= 5 && $p['entry_time'] === $girisZamani, j($p));
 $r = pdks_ters_cikis_kaydet($uidA($cikanlar[0]), 'usb_decimal', 1, db());

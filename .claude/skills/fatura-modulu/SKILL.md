@@ -5,6 +5,10 @@ description: Fatura modülü (satis_faturalari/alis_faturalari/sevk_irsaliyeleri
 
 # Fatura (fatura_*)
 
+**v616 — `satis_ihracat` harici fatura no (`IHR…`) · satışta varsayılan `stok_etkisi=1` · otomatik GTİP + İngilizce ad arama · OGL/Frugro Invoice → İhracat Faturası köprüsü (`config/fatura_siparis_kopru.php`):** `satis_ihracat` artık `duzenleyen='karsi', seri_grubu=null` (iç seri kullanılmaz, gerçek Invoice/e-Fatura numarası `fatura_no` olarak zorunlu + aynı caride mükerrer engelli). Satış ve İhracat formlarında `stok_etkisi` varsayılan işaretli (eksi stok onaylı). Stok kartı seçilince kartın `gtip` değeri satıra otomatik dolar (`assets/fatura.js` + sunucu yedeği); İngilizce ad (`ingilizce_ad`) hem aramada hem OGL/Frugro aktarımındaki otonom ürün eşleştirmesinde kullanılır. OGL/Frugro `*_invoice.php` PDF üretim sonrası `📤 İhracat Faturasına Aktar →` düğmesi (`satis_faturalari.php?yeni=1&tur=satis_ihracat&kaynak_ogl|kaynak_frugro=ID`); bağ `hks_kv` `fatura_kopru_<kanal>_<sid>` (iptalde yeniden aktarım açılır). Test: `scripts/fatura_siparis_kopru_smoke.php`.
+
+**v611 — Stok bağı + depo kuralı (davranış notu, fatura kodu DEĞİŞMEDİ):** stoklu fatura `stok_fis_kaydet()` ile stok fişi üretir; v611'den beri `stok_fis_dogrula` Depo Tanımları geçişi (`depo_gecis_aktif()`) kapalıyken HER stok fişini reddeder (`kod depo_gecis`). `fatura_core.php` depoyu hâlâ `stok_depo_secenek()` ile ön-doğruladığı için geçiş kapalıyken stoklu fatura işlem ortasında `depo_gecis` hatasıyla düşer (transaction geri alınır, yarım kayıt kalmaz). Fatura formuna depo-geçiş uyarısı eklemek ayrı iş; bkz. stok-modulu v611.
+
 > v527 (Dalga A arka uç + Dalga B ön yüz). Kapı v550'den beri `muhasebe_modul_can` (Roller `muhasebe.fatura.*`; bkz. `rol-yonetimi`) (sidebar "Fatura" grubu, `nav_muhasebe_gruplari()`). stok-modulu / cari-modulu kalıbının eşi.
 
 ## Kapsam

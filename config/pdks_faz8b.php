@@ -809,12 +809,12 @@ function pdks_faz8b_ay_fm_dagilimi(string $start, string $end, ?string $depo = n
     if ($foremanId !== null) { $kosul .= ' AND s.foreman_id = ?'; $param[] = $foremanId; }
 
     $sistem = [];
-    foreach (pdks_gunluk_tip_sistem_sutunlari() as $tc) $sistem[$tc['ad']] = true;
+    foreach (pdks_gunluk_tip_sistem_sutunlari() as $tc) $sistem[$tc['kod']] = true;
 
     $out = [];
     foreach (pdks_faz8b_donem_sorgu($pdo, $kosul, $param) as $d) {
-        $ad = (string)($d['worker_type_name_snapshot'] ?? '');
-        if ($ad === PDKS_GUNLUK_KARISIK_AD || !isset($sistem[$ad])) continue;
+        $kod = pdks_gunluk_tip_kod_adindan((string)($d['worker_type_name_snapshot'] ?? ''));
+        if ($kod === null || $kod === PDKS_GUNLUK_KARISIK_KOD || !isset($sistem[$kod])) continue;
         $f = $d['faz8b'];
         if ($f['toplam_dk'] === null) continue;
         $saat = pdks_faz8b_fm_goster($f);
@@ -884,9 +884,11 @@ function pdks_faz8b_gun_mesai_ozeti(array $sessionIds, ?PDO $pdo = null): ?array
     $sessionIds = array_values(array_unique(array_filter(array_map('intval', $sessionIds), static fn($i) => $i > 0)));
 
     $tanim = [];
+    $kodToAd = [];
     foreach (pdks_gunluk_tip_sistem_sutunlari() as $tc) {
         $tanim[$tc['ad']] = ['tam' => 0, 'yarim' => 0, 'cift' => 0, 'fm' => array_fill(1, PDKS_FAZ8B_OZET_FM_SUTUN, 0),
                              'bekliyor' => 0, 'suruyor' => 0, 'eksik' => 0, 'toplam' => 0];
+        $kodToAd[$tc['kod']] = $tc['ad'];
     }
     $o = [
         'tanim' => $tanim, 'karisik' => 0, 'diger' => 0, 'yevmiye' => 0,
@@ -899,8 +901,10 @@ function pdks_faz8b_gun_mesai_ozeti(array $sessionIds, ?PDO $pdo = null): ?array
 
     $ph = implode(',', array_fill(0, count($sessionIds), '?'));
     foreach (pdks_faz8b_donem_sorgu($pdo, "p.session_id IN ($ph)", $sessionIds) as $d) {
-        $ad = (string)($d['worker_type_name_snapshot'] ?? '');
-        if ($ad === PDKS_GUNLUK_KARISIK_AD) { $o['karisik']++; continue; }
+        $hamAd = (string)($d['worker_type_name_snapshot'] ?? '');
+        $kod = pdks_gunluk_tip_kod_adindan($hamAd);
+        if ($kod === PDKS_GUNLUK_KARISIK_KOD) { $o['karisik']++; continue; }
+        $ad = ($kod !== null && isset($kodToAd[$kod])) ? $kodToAd[$kod] : $hamAd;
         if (!isset($o['tanim'][$ad])) { $o['diger']++; continue; }
         $f = $d['faz8b'];
         $t = &$o['tanim'][$ad];
@@ -978,7 +982,7 @@ function pdks_faz8b_oturum_fm_servis_toplu(array $sessionIds, ?PDO $pdo = null):
     if (!$sessionIds) return $out;
     $ph = implode(',', array_fill(0, count($sessionIds), '?'));
     foreach (pdks_faz8b_donem_sorgu($pdo, "p.session_id IN ($ph)", $sessionIds) as $d) {
-        if ((string)($d['worker_type_name_snapshot'] ?? '') === PDKS_GUNLUK_KARISIK_AD) continue;
+        if (pdks_gunluk_tip_kod_adindan((string)($d['worker_type_name_snapshot'] ?? '')) === PDKS_GUNLUK_KARISIK_KOD) continue;
         $f = $d['faz8b'];
         if (($f['toplam_dk'] ?? null) === null || (int)($f['yevmiye'] ?? 0) > 0) continue;
         $sid = (int)$d['session_id'];

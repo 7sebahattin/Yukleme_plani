@@ -697,6 +697,7 @@ html[data-theme="dark"] .sip-wp-durum--uyari { border-left-color: #fbbf24; }
 .sip-card > .sip-card-etiket { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-right: 44px; margin-bottom: -2px; min-width: 0; }
 .sip-card-etiket > .sip-pkl-ad, .sip-card-etiket > .sip-parti-rozetler { margin-bottom: 0; }
 .sip-card-etiket > .sip-pkl-ad { min-width: 0; align-items: flex-start; }   /* ad kısaltılmaz: <wbr> noktalarından kırılır */
+.sip-card .sip-pkl-ad { position: relative; z-index: 2; }   /* v627: .sip-card-link::after tüm kartı kaplar — PKL bağlantısı üstte kalmalı ki dokunuş dosyayı açsın */
 html[data-theme="dark"] .sip-pkl-ad { color: #bff0cf; background: #133524; border-color: #2c6b45; }
 html[data-theme="dark"] .sip-pkl-ad:hover, html[data-theme="dark"] .sip-pkl-ad:focus-visible { background: #1a4630; }
 .sip-iptal .sip-pkl-ad { opacity: .6; }
@@ -920,3 +921,42 @@ html[data-theme="dark"] .sip-zil-liste li.sip-zil-yeni a { background: rgba(234,
   .sip-zil-panel { position: fixed; left: 8px; right: 8px; top: 64px; width: auto; max-height: calc(100vh - 64px - var(--bn-h, 64px) - 16px); }
 }
 @media print { .sip-zil { display: none !important; } }
+
+/* Masaüstü %80 ölçek yoğunluğu (mobil/tablet/print etkilenmez) */
+@media screen and (min-width: 900px) {
+  .sip-mod { --sip-gap: 10px; }
+  .sip-chip { min-height: 34px; padding: 5px 11px; gap: 6px; }
+  .sip-bolum-acik, .sip-bolum-kapali, .sip-bolum-evrak { padding: 10px 12px; }
+  .sip-bolum-bas { gap: 8px; margin: 4px 0 8px; }
+  .sip-drop { padding: 16px 12px; }
+  .sip-filtre-panel { gap: 8px 10px; margin-top: 9px; }
+  .sip-mini-kart { padding: 8px 10px; }
+  .sip-sayfalama { gap: 8px; padding: 8px 0; }
+  .sip-zil-liste li a { padding: 6px 10px; gap: 6px; }
+  /* Smoke testleri (siparis_ui_smoke.js:153,559) >=44px bekler */
+  details[data-sip-yukle] > summary.sip-yukle-ozet,
+  [data-sip-mail-ilerleme] [data-sip-mail-devam-et] { min-height: 44px; }
+}
+
+/* v634 — Chrome bildirimleri düğmesi (zil panelinin altı) */
+.sip-zil-push { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 12px 2px; padding-top: 8px; border-top: 1px solid var(--border, #e5e7eb); }
+.sip-zil-push [data-sip-push-dugme][hidden] { display: none; }
+.sip-zil-push [data-sip-push-not] { font-size: .75rem; }
+
+/* v634 — Ayarlar › Keşfedilen adresler (#mail-kesif) */
+.sip-mail-kesif { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border, #e2e8f0); }
+.sip-mail-kesif h3 { margin: 0 0 6px; font-size: 1rem; }
+.sip-kesif-liste { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sip-kesif-liste > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--border, #e2e8f0); border-radius: 8px; }
+.sip-kesif-liste > li.sip-kesif-onay { border-color: #f59e0b; background: rgba(245, 158, 11, .08); }
+.sip-kesif-adres { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sip-kesif-adres code { overflow-wrap: anywhere; }
+.sip-kesif-rozet { font-size: .8rem; color: #b45309; font-weight: 600; }
+.sip-kesif-dugmeler { display: flex; flex-wrap: wrap; gap: 6px; }
+.sip-kesif-dugmeler form { margin: 0; }
+@media (max-width: 767px) { .sip-kesif-dugmeler, .sip-kesif-dugmeler form, .sip-kesif-dugmeler .btn { width: 100%; } }
+.sip-mail-oto-durum { margin: 4px 0 8px; font-size: .85rem; }
+.sip-mail-oto-durum.sip-mail-oto-uyari { color: #b45309; }
+html[data-theme="dark"] .sip-kesif-liste > li.sip-kesif-onay { border-color: #d97706; background: rgba(245, 158, 11, .14); }
+html[data-theme="dark"] .sip-kesif-rozet,
+html[data-theme="dark"] .sip-mail-oto-durum.sip-mail-oto-uyari { color: #fbbf24; }

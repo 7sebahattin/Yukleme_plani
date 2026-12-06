@@ -81,13 +81,13 @@ const tasma = page => page.evaluate(() => document.documentElement.scrollWidth -
     await page.goto(URL);
     ok('1b) iki seçim alanı: Depo, Çavuş (zorunlu); İŞLETME alanı YOK (v519)', await page.locator('#fyIsletme').count() === 0 && await page.locator('[name=isletme]').count() === 0 && await page.locator('#fyDepo[required]').count() === 1 && await page.locator('#fyCavus[required]').count() === 1);
     ok('1b) varsayılan: Depo = aktif depo (Depo A); çavuş seçilmedi', (await page.locator('#fyDepo').inputValue()) === 'Depo A' && (await page.locator('#fyCavus').inputValue()) === '');
-    ok('1b) çavuş listesi "kod · ad" biçiminde ve seçeneklerde çavuş var', await page.locator('#fyCavus option', { hasText: 'C001 · Çavuş A' }).count() === 1);
+    ok('1b) çavuş listesi "kod · ad" biçiminde ve seçeneklerde çavuş var', await page.locator('#fyCavus option', { hasText: 'C001 · ÇAVUŞ A' }).count() === 1);
     await page.setInputFiles('#fyDosya', XLSX);
     ok('1b) çavuş seçilmeden Önizle engellenir (HTML zorunlu alan)', await page.locator('#fyCavus').evaluate(e => e.validity.valueMissing));
-    await page.selectOption('#fyCavus', { label: 'C002 · Çavuş B' });
+    await page.selectOption('#fyCavus', { label: 'C002 · ÇAVUŞ B' });
     await page.selectOption('#fyDepo', 'Depo B');
     await page.waitForURL(/gunluk_fis_yukle\.php\?/);
-    ok('1b) depo değişince aktif depo değişir; çavuş seçimi sorgu dizgesiyle korunur', (await page.locator('#fyDepo').inputValue()) === 'Depo B' && (await page.locator('#fyCavus option:checked').innerText()).includes('Çavuş B'), page.url());
+    ok('1b) depo değişince aktif depo değişir; çavuş seçimi sorgu dizgesiyle korunur', (await page.locator('#fyDepo').inputValue()) === 'Depo B' && (await page.locator('#fyCavus option:checked').innerText()).includes('ÇAVUŞ B'), page.url());
     const farkliDepo = await page.evaluate(async (u) => { const t = document.body.innerHTML.match(/name="csrf" value="([a-f0-9]+)"/); const r = await fetch(u, { method: 'POST', body: new URLSearchParams({ csrf: t ? t[1] : '', eylem: 'onizle', depo: 'Depo A', cavus_id: '1' }) }); return await r.text(); }, URL);
     ok('1b) formdaki depo aktif depodan farklıysa (eski sekme) önizleme REDDEDİLİR', farkliDepo.includes('aktif depodan farklı'), farkliDepo.slice(0, 200));
     await page.selectOption('#fyDepo', 'Depo A');
@@ -95,10 +95,10 @@ const tasma = page => page.evaluate(() => document.documentElement.scrollWidth -
     ok('1b) depoya geri dönüldü (Depo A)', (await page.locator('#fyDepo').inputValue()) === 'Depo A');
     // Önizleme üst özeti: Depo · Çavuş (İşletme yok)
     await page.goto(URL);
-    await page.selectOption('#fyCavus', { label: 'C001 · Çavuş A' });
+    await page.selectOption('#fyCavus', { label: 'C001 · ÇAVUŞ A' });
     await page.setInputFiles('#fyDosya', XLSX);
     await Promise.all([page.waitForURL(/\?onizle=[a-f0-9]{32}/), page.locator('button:has-text("Önizle")').click()]);
-    ok('1b) önizleme üstünde Depo / Çavuş özeti; İşletme YOK', await page.locator('.fy-ust').innerText().then(t => t.includes('Depo A') && t.includes('C001') && t.includes('Çavuş A') && !t.includes('İşletme')));
+    ok('1b) önizleme üstünde Depo / Çavuş özeti; İşletme YOK', await page.locator('.fy-ust').innerText().then(t => t.includes('Depo A') && t.includes('C001') && t.includes('ÇAVUŞ A') && !t.includes('İşletme')));
     ok('1b) uyuşmazlık uyarısı / onay kutusu YOK', !(await page.locator('#fisYukle').innerText()).includes('uyuşmuyor') && (await page.locator('[name=isletme_onay]').count()) === 0);
     await Promise.all([page.waitForURL(url => !/onizle=/.test(url.toString())), page.locator('.fy-vazgec button').click()]);
 
@@ -108,16 +108,16 @@ const tasma = page => page.evaluate(() => document.documentElement.scrollWidth -
     console.log('\n=== 2. Yükle → önizleme ===');
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(URL);
-    await page.selectOption('#fyCavus', { label: 'C001 · Çavuş A' }); await page.setInputFiles('#fyDosya', XLSX);
+    await page.selectOption('#fyCavus', { label: 'C001 · ÇAVUŞ A' }); await page.setInputFiles('#fyDosya', XLSX);
     await Promise.all([page.waitForURL(/\?onizle=[a-f0-9]{32}/), page.locator('button:has-text("Önizle")').click()]);
     ok('2) önizleme sayfası: 4 fiş, 2 hazır, 1 uyarılı (E2E-4), 1 hatalı', await page.locator('.fy-ozet').innerText().then(t => /4\s*fiş/.test(t) && /2\s*hazır/.test(t) && /1\s*uyarılı/.test(t) && /1\s*hatalı/.test(t)));
     ok('2) masaüstü (1280): tablo görünür, mobil kartlar gizli', await page.locator('.fy-tablo').first().isVisible() && !(await page.locator('.fy-kartlar').isVisible()));
     ok('2) 4 tablo satırı; E2E-1 ve E2E-2 "Hazır", E2E-3 "Hata", E2E-4 "Uyarı"', (await page.locator('.pc-only tbody tr').count()) === 4 && (await page.locator('.pc-only tr.fy-s-hazir').count()) === 2 && (await page.locator('.pc-only tr.fy-s-hata').count()) === 1 && (await page.locator('.pc-only tr.fy-s-uyari').count()) === 1);
-    ok('2) E2E-4 (v456): Kadın «33,5» → 33 Tam + Yarım 1; Erkek «12+1» → Erkek 12 + Şeritçi 1; yorum uyarıları görünür', await page.locator('.pc-only tr.fy-s-uyari').innerText().then(t => t.includes('Kadın · Tam · 33 kişi') && t.includes('Kadın · Yarım · 1 kişi') && t.includes('Erkek · Tam · 12 kişi') && t.includes('Şeritçi · Tam · 1 kişi') && t.includes('33 Tam + 1 Yarım yorumlandı') && t.includes('12 Erkek + 1 Şeritçi yorumlandı')));
+    ok('2) E2E-4 (v456): KADIN «33,5» → 33 Tam + Yarım 1; ERKEK «12+1» → ERKEK 12 + ŞERİTÇİ 1; yorum uyarıları görünür', await page.locator('.pc-only tr.fy-s-uyari').innerText().then(t => t.includes('KADIN · Tam · 33 kişi') && t.includes('KADIN · Yarım · 1 kişi') && t.includes('ERKEK · Tam · 12 kişi') && t.includes('ŞERİTÇİ · Tam · 1 kişi') && t.includes('33 Tam + 1 Yarım yorumlandı') && t.includes('12 Erkek + 1 Şeritçi yorumlandı')));
     ok('2) E2E-4: uyarılı fiş varsayılan SEÇİLİ (eski-yorum şüphesi yok)', await page.locator('.pc-only tr.fy-s-uyari input[name="secilen[]"]').isChecked());
     ok('2) E2E-1 grupları: Erkek FM 2 sa · 5 kişi · 08:00→19:00 ve Yarım 12:30', await page.locator('.pc-only tbody tr').first().innerText().then(t => t.includes('FM 2 sa · 5 kişi · 08:00→19:00') && t.includes('Yarım · 1 kişi · 08:00→12:30')));
-    ok('2) E2E-2: Toplam FM dağıtımı (25 sa → 9 kişi) + "Ücret nötr ✓" + gerçek tip adları (Kadın/Erkek); Rampacı yevmiyeliler FM havuzunda DEĞİL', await page.locator('.pc-only tbody tr').nth(1).innerText().then(t => t.includes('25 sa → 9 kişi') && t.includes('Ücret nötr ✓') && t.includes('Kadın:') && t.includes('Erkek:') && !/FM[^\n]*Rampacı/.test(t.replace(/Rampacı · \d+ yevmiye[^\n]*/g, '').replace(/Rampacı: [^\n]*/g, ''))));
-    ok('2) E2E-2 (v463): Rampacı 3 kişi 5 yevmiye → gruplar «Rampacı · 2 yevmiye · 2 kişi» + «Rampacı · 1 yevmiye · 1 kişi» ve özet «Rampacı: 3 kişi · 5 yevmiye (2×2 + 1×1)»', await page.locator('.pc-only tbody tr').nth(1).innerText().then(t => t.includes('Rampacı · 2 yevmiye · 2 kişi') && t.includes('Rampacı · 1 yevmiye · 1 kişi') && t.includes('Rampacı: 3 kişi · 5 yevmiye (2×2 + 1×1)')));
+    ok('2) E2E-2: Toplam FM dağıtımı (25 sa → 9 kişi) + "Ücret nötr ✓" + gerçek tip adları (KADIN/ERKEK); RAMPACI yevmiyeliler FM havuzunda DEĞİL', await page.locator('.pc-only tbody tr').nth(1).innerText().then(t => t.includes('25 sa → 9 kişi') && t.includes('Ücret nötr ✓') && t.includes('KADIN:') && t.includes('ERKEK:') && !/FM[^\n]*RAMPACI/.test(t.replace(/RAMPACI · \d+ yevmiye[^\n]*/g, '').replace(/RAMPACI: [^\n]*/g, ''))));
+    ok('2) E2E-2 (v463): RAMPACI 3 kişi 5 yevmiye → gruplar «RAMPACI · 2 yevmiye · 2 kişi» + «RAMPACI · 1 yevmiye · 1 kişi» ve özet «Rampacı: 3 kişi · 5 yevmiye (2×2 + 1×1)»', await page.locator('.pc-only tbody tr').nth(1).innerText().then(t => t.includes('RAMPACI · 2 yevmiye · 2 kişi') && t.includes('RAMPACI · 1 yevmiye · 1 kişi') && t.includes('Rampacı: 3 kişi · 5 yevmiye (2×2 + 1×1)')));
     ok('2) hatalı satır: Türkçe hücre hatası (Satır 4, «Kadın Tam» — «+» yalnız Erkek alanında)', await page.locator('.pc-only tr.fy-s-hata').innerText().then(t => t.includes('Satır 4, «Kadın Tam»') && t.includes('yalnız Erkek alanında')));
     ok('2) XSS: <script>/<img onerror> çalışmadı, DOM\'a eklenmedi', (await page.evaluate(() => window.__xss === undefined && document.querySelectorAll('#fisYukle script, #fisYukle img[src="x"]').length === 0)) && (await page.locator('#fisYukle').textContent()).includes('<script>window.__xss=1</script>'));
     ok('2) onay kutuları varsayılan: Yarım ☑ FM ☑ EK ☐', await page.locator('[name=onay_yarim]').isChecked() && await page.locator('[name=onay_fm]').isChecked() && !(await page.locator('[name=ek_yaz]').isChecked()));
@@ -164,7 +164,7 @@ const tasma = page => page.evaluate(() => document.documentElement.scrollWidth -
 
     console.log('\n=== 4. Aynı dosya tekrar ===');
     await page.goto(URL);
-    await page.selectOption('#fyCavus', { label: 'C001 · Çavuş A' }); await page.setInputFiles('#fyDosya', XLSX);
+    await page.selectOption('#fyCavus', { label: 'C001 · ÇAVUŞ A' }); await page.setInputFiles('#fyDosya', XLSX);
     await Promise.all([page.waitForURL(/\?onizle=/), page.locator('button:has-text("Önizle")').click()]);
     ok('4) önizleme: 3 fiş "zaten yüklü" (disabled) + 1 hatalı', (await page.locator('.pc-only tr.fy-s-zaten').count()) === 3 && (await page.locator('.pc-only tr.fy-s-hata').count()) === 1 && await page.locator('#fyYazBtn').isDisabled());
     ok('4) "Vazgeç" önizlemeyi kapatır, kayıt yazılmaz', await (async () => { await Promise.all([page.waitForURL(url => !/onizle=/.test(url.toString())), page.locator('.fy-vazgec button').click()]); return sayilar().donem === 91 && (await page.locator('[data-flash]').count()) === 1; })());
@@ -175,7 +175,7 @@ const tasma = page => page.evaluate(() => document.documentElement.scrollWidth -
     const kotuToken = await page.evaluate(async (u) => { const t = document.body.innerHTML.match(/name="csrf" value="([a-f0-9]+)"/); const csrf = t ? t[1] : ''; const r = await fetch(u, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ csrf, eylem: 'yaz', token: '../../etc/passwd' }) }); return r.type + ':' + r.status; }, URL);
     ok('5) geçersiz token ile yaz → yönlendirme (hiçbir şey yazılmaz)', kotuToken.startsWith('opaqueredirect') && sayilar().donem === 91, kotuToken);
     const xlsDosya = path.join(TMP, 'kotu.xls'); fs.writeFileSync(xlsDosya, 'PK\x03\x04bozuk');
-    await page.goto(URL); await page.selectOption('#fyCavus', { label: 'C001 · Çavuş A' }); await page.setInputFiles('#fyDosya', xlsDosya);
+    await page.goto(URL); await page.selectOption('#fyCavus', { label: 'C001 · ÇAVUŞ A' }); await page.setInputFiles('#fyDosya', xlsDosya);
     await page.evaluate(() => document.getElementById('fyDosya').removeAttribute('accept'));
     await Promise.all([page.waitForNavigation(), page.locator('button:has-text("Önizle")').click()]);
     ok('5) .xls adlı dosya → Türkçe hata (flash), önizleme açılmaz', (await page.locator('[data-flash="error"]').innerText()).includes('.xlsx') && !page.url().includes('onizle='));

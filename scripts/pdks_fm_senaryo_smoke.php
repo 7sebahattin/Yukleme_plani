@@ -148,7 +148,7 @@ foreach ($KONF as $fid => [$k, $snap, $saat]) {
 
         // 3) Mesai Özeti
         $o = pdks_faz8b_gun_mesai_ozeti([$sid], $db);
-        $t = $o['tanim']['Kadın'];
+        $t = $o['tanim']['KADIN'];
         okfm("$et) özet: sınıf kovası {$b['sinif']} = 1", $t[$b['sinif']] === 1 && $t['toplam'] === 1, json_encode($t));
         $kova = $b['fm'] > 0 ? min($b['fm'], PDKS_FAZ8B_OZET_FM_SUTUN) : 0;
         $kovaOk = $kova === 0 ? array_sum($t['fm']) === 0 : ($t['fm'][$kova] === 1 && array_sum($t['fm']) === 1);

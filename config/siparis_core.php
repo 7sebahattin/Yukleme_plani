@@ -667,7 +667,20 @@ function siparis_sevkiyat(PDO $pdo, int $id): ?array
 /** Aktif depo kuralı: boş depo her depoda görünür. */
 function siparis_gorunur(array $sev): bool
 {
+    if (siparis_sistem_baglami()) return true;   // v634: otomatik (cron) mail taraması — oturum/depo kapsamı yok
     return depot_visible_to_user((string)($sev['depo'] ?? ''));
+}
+
+/**
+ * v634 — Otomatik (cron) mail taraması "sistem bağlamı": oturum olmadan içe aktarma yolunun rol/depo kapılarını geçer.
+ * YALNIZ siparis_mail_oto_calistir() açar (try/finally) ve YALNIZ komut satırında, web isteği YOKKEN geçerlidir:
+ * web isteğinde ($_SERVER['REQUEST_METHOD'] var) global açık olsa bile false döner.
+ */
+function siparis_sistem_baglami(): bool
+{
+    if (empty($GLOBALS['_siparis_sistem_baglami'])) return false;
+    if (isset($_SERVER['REQUEST_METHOD'])) return false;
+    return PHP_SAPI === 'cli' || str_starts_with(PHP_SAPI, 'cgi');
 }
 
 /** @return list<array> sira, sonra kalibre (sayısal) sırasıyla; _elle/_kaynak/_yerler çözülmüş */
@@ -714,6 +727,7 @@ function siparis_catismalar(PDO $pdo, int $sid, ?string $durum = 'acik'): array
  */
 function siparis_belge_gorunur(PDO $pdo, array $belge): bool
 {
+    if (siparis_sistem_baglami()) return true;   // v634: cron otomatik taraması (siparis_gorunur ile aynı istisna)
     $st = $pdo->prepare('SELECT s.depo FROM siparis_belge_bag bb JOIN siparis_sevkiyatlar s ON s.id = bb.sevkiyat_id
         WHERE bb.belge_id = ? AND s.deleted_at IS NULL');
     $st->execute([(int)($belge['id'] ?? 0)]);
@@ -1036,6 +1050,7 @@ function siparis_liste_filtre(array $get): array
     $gecerliDurum = array_merge(['', 'acik', 'evrak_bekleyen', 'kapali', 'arac_bekleyen'], array_keys($durumlar));
     if (!in_array($f_durum, $gecerliDurum, true)) $f_durum = '';
     if (!in_array($f_eksik, ['', 'po', 'll', 'pc', 'pkl'], true)) $f_eksik = '';
+    $f_cw = str_replace(',', '.', $f_cw);   // v627: Türkçe ondalık klavye "43,2026" yazar
     if ($f_cw !== '' && !preg_match('/^\d{1,2}\.\d{4}$/', $f_cw)) $f_cw = '';
     if ($t_bas !== '' && siparis_tarih_coz($t_bas) === null) $t_bas = '';
     if ($t_bit !== '' && siparis_tarih_coz($t_bit) === null) $t_bit = '';
@@ -1043,7 +1058,7 @@ function siparis_liste_filtre(array $get): array
     $where = ['s.deleted_at IS NULL']; $par = [];
     [$dsql, $dprm] = depo_sql_column('s.depo', ':udm');
     if ($q !== '') {
-        $kolonlar = ['s.order_ref', 's.tur_no', 's.navlun_no', 's.plakalar', 's.alici_adi', 's.nakliyeci'];
+        $kolonlar = ['s.order_ref', 's.tur_no', 's.navlun_no', 's.plakalar', 's.alici_adi', 's.nakliyeci', 's.planlanan_plakalar', 's.planlanan_nakliyeci'];   // v627: liste plaka/nakliyeci boşken planlananı gösterir
         $parca = [];
         foreach ($kolonlar as $i => $k) { $parca[] = $k . ' LIKE :q' . ($i + 1); $par[':q' . ($i + 1)] = '%' . $q . '%'; }
         $where[] = '(' . implode(' OR ', $parca) . ')';

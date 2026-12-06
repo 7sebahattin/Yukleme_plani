@@ -29,17 +29,17 @@ function quick_cost_is_v2($document): bool
 function quick_cost_v2_catalog(): array
 {
     return [
-        'raw_purchase' => ['label' => 'Ham mal alış bedeli', 'group' => 'raw', 'basis' => 'raw_kg', 'unit' => 'kg', 'quick' => true],
-        'harvest' => ['label' => 'Hasat / toplama', 'group' => 'supply', 'basis' => 'raw_kg', 'unit' => 'kg', 'quick' => false],
-        'field_transport' => ['label' => 'Tarladan fabrikaya nakliye', 'group' => 'supply', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => true],
-        'packing_labor' => ['label' => 'Paketleme işçiliği', 'group' => 'packing', 'basis' => 'raw_kg', 'unit' => 'kg', 'quick' => true],
-        'material' => ['label' => 'Malzeme', 'group' => 'material', 'basis' => 'export_kg', 'unit' => 'kg', 'quick' => true, 'detail' => true],
-        'export_freight' => ['label' => 'İhracat nakliyesi', 'group' => 'export', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => true],
-        'customs' => ['label' => 'Gümrükleme', 'group' => 'export', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => true],
-        'official_analysis' => ['label' => 'Resmi analiz', 'group' => 'export', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => true],
-        'private_analysis' => ['label' => 'Özel analiz', 'group' => 'export', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => true],
-        'dts_taxi' => ['label' => 'DTS taksi', 'group' => 'export', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => false],
-        'overhead' => ['label' => 'İşletme gideri', 'group' => 'other', 'basis' => 'export_kg', 'unit' => 'kg', 'quick' => true],
+        'raw_purchase' => ['label' => 'HAM MAL ALIŞ BEDELİ', 'group' => 'raw', 'basis' => 'raw_kg', 'unit' => 'kg', 'quick' => true],
+        'harvest' => ['label' => 'HASAT / TOPLAMA', 'group' => 'supply', 'basis' => 'raw_kg', 'unit' => 'kg', 'quick' => false],
+        'field_transport' => ['label' => 'TARLADAN FABRİKAYA NAKLİYE', 'group' => 'supply', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => true],
+        'packing_labor' => ['label' => 'PAKETLEME İŞÇİLİĞİ', 'group' => 'packing', 'basis' => 'raw_kg', 'unit' => 'kg', 'quick' => true],
+        'material' => ['label' => 'MALZEME', 'group' => 'material', 'basis' => 'export_kg', 'unit' => 'kg', 'quick' => true, 'detail' => true],
+        'export_freight' => ['label' => 'İHRACAT NAKLİYESİ', 'group' => 'export', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => true],
+        'customs' => ['label' => 'GÜMRÜKLEME', 'group' => 'export', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => true],
+        'official_analysis' => ['label' => 'RESMİ ANALİZ', 'group' => 'export', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => true],
+        'private_analysis' => ['label' => 'ÖZEL ANALİZ', 'group' => 'export', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => true],
+        'dts_taxi' => ['label' => 'DTS TAKSİ', 'group' => 'export', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => false],
+        'overhead' => ['label' => 'İŞLETME GİDERİ', 'group' => 'other', 'basis' => 'export_kg', 'unit' => 'kg', 'quick' => true],
         'casus' => ['label' => 'CASUS', 'group' => 'export', 'basis' => 'fixed', 'unit' => 'fixed', 'quick' => false],
     ];
 }

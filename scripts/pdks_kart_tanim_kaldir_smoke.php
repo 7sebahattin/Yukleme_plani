@@ -132,7 +132,7 @@ db()->prepare("INSERT INTO worker_cards (card_no, worker_type_id, canonical_uid,
 echo "\n=== 1. Sınıflama (saf + satır) ===\n";
 $sn = fn(string $ham, string $kay = 'usb_decimal') => pdks_gunluk_kart_tanim_kaldir_satir(db(), $ham, $kay, 'Depo A');
 $r = $sn(uid(1));
-ok('tanımlı kart (aktif depo) → kaldirilacak + tanım özeti + uyarı yok', $r['sinif'] === 'kaldirilacak' && $r['card_no'] === 'K001' && $r['tanim']['foreman_name'] === 'Çavuş A' && $r['uyari'] === null, j($r));
+ok('tanımlı kart (aktif depo) → kaldirilacak + tanım özeti + uyarı yok', $r['sinif'] === 'kaldirilacak' && $r['card_no'] === 'K001' && $r['tanim']['foreman_name'] === 'ÇAVUŞ A' && $r['uyari'] === null, j($r));
 $r = $sn(uid(5));
 ok('tanımsız kart → tanimsiz (atlanır)', $r['sinif'] === 'tanimsiz' && $r['card_no'] === 'K005', j($r));
 $r = $sn(uid(4));

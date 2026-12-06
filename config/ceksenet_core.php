@@ -19,6 +19,7 @@
 // Depo: kayıt/hareket depo = active_depot() damgası; listeler depo_sql_in ile aktif depo + boş depo (stok_depo_filtre kalıbı).
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -139,7 +140,7 @@ function ceksenet_hazir(PDO $pdo): bool
 function ceksenet_tanim_tohumu(): array
 {
     $o = [];
-    foreach (['Ziraat Bankası', 'Halkbank', 'VakıfBank', 'İş Bankası', 'Garanti BBVA', 'Akbank', 'Yapı Kredi', 'QNB', 'DenizBank', 'TEB'] as $ad) $o[] = ['tur' => 'banka', 'ad' => $ad];
+    foreach (['ZİRAAT BANKASI', 'HALKBANK', 'VAKIFBANK', 'İŞ BANKASI', 'GARANTİ BBVA', 'AKBANK', 'YAPI KREDİ', 'QNB', 'DENİZBANK', 'TEB'] as $ad) $o[] = ['tur' => 'banka', 'ad' => $ad];
     return $o;
 }
 
@@ -636,7 +637,7 @@ function ceksenet_tanim_dogrula(PDO $pdo, array $g, ?int $id, ?array $eski): arr
     $tur = $eski !== null ? (string)$eski['tur'] : (string)($g['tur'] ?? '');
     if (!isset(ceksenet_tanim_turleri()[$tur])) return ['ok' => false, 'hatalar' => ['tur' => 'Geçersiz tanım türü.']];
     $v['tur'] = $tur;
-    $ad = trim((string)($g['ad'] ?? ''));
+    $ad = tr_buyuk((string)($g['ad'] ?? ''));
     if ($ad === '' || mb_strlen($ad) > 100) $h['ad'] = 'Ad 1-100 karakter olmalı.';
     else {
         $st = $pdo->prepare('SELECT id, ad FROM ceksenet_tanimlar WHERE tur = ?');
@@ -650,7 +651,7 @@ function ceksenet_tanim_dogrula(PDO $pdo, array $g, ?int $id, ?array $eski): arr
     $v['sira'] = (int)($g['sira'] ?? 0);
     $v['sube'] = null; $v['kasa_id'] = null; $v['ilk_no'] = null; $v['yaprak'] = null;
     if ($tur === 'banka') {
-        $sb = trim((string)($g['sube'] ?? ''));
+        $sb = tr_buyuk((string)($g['sube'] ?? ''));
         if (mb_strlen($sb) > 100) $h['sube'] = 'Şube en çok 100 karakter.'; else $v['sube'] = $sb === '' ? null : $sb;
     } else {
         $kid = (int)($g['kasa_id'] ?? 0);
@@ -780,12 +781,14 @@ function ceksenet_mukerrer_mu(string $sinif, array $a, array $b): bool
     return $ha === '' || $hb === '' || $ha === $hb;
 }
 
-/** Mükerrer evrak (bkz. ceksenet_mukerrer_mu); iade / iptal edilenler sayılmaz. Senette kontrol yok. Not: kilitsiz okur — yarışı bordro tx'inin cari kilidi daraltır, tam kapatmaz. */
-function ceksenet_mukerrer_bul(PDO $pdo, string $sinif, string $yon, string $bankaAd, string $hesapNo, string $seriNo, ?int $karneId): ?array
+/** Mükerrer evrak (bkz. ceksenet_mukerrer_mu); iade / iptal edilenler sayılmaz. Senette kontrol yok. $kilitle=true: MySQL tx içinde FOR UPDATE ile seri_no yarışını kapatır (B-23). */
+function ceksenet_mukerrer_bul(PDO $pdo, string $sinif, string $yon, string $bankaAd, string $hesapNo, string $seriNo, ?int $karneId, bool $kilitle = false): ?array
 {
     if ($sinif !== 'cek') return null;
-    $nocase = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? ' COLLATE NOCASE' : '';   // MySQL karşılaştırması zaten harf-duyarsız
-    $st = $pdo->prepare("SELECT * FROM ceksenet_kayitlar WHERE sinif = 'cek' AND yon = ? AND seri_no = ?$nocase AND durum NOT IN ('iade', 'iptal') ORDER BY id");
+    $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    $nocase = $driver === 'sqlite' ? ' COLLATE NOCASE' : '';   // MySQL karşılaştırması zaten harf-duyarsız
+    $lock = ($kilitle && $driver === 'mysql') ? ' FOR UPDATE' : '';
+    $st = $pdo->prepare("SELECT * FROM ceksenet_kayitlar WHERE sinif = 'cek' AND yon = ? AND seri_no = ?$nocase AND durum NOT IN ('iade', 'iptal') ORDER BY id$lock");
     $st->execute([$yon, $seriNo]);
     $a = ['banka' => $bankaAd, 'hesap' => $hesapNo, 'seri' => $seriNo, 'kasa' => ceksenet_karne_kasa_id($pdo, $karneId)];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -818,7 +821,7 @@ function ceksenet_bordro_dogrula(PDO $pdo, array $g): array
     elseif ((int)$cari['aktif'] !== 1) $h['cari_id'] = 'Pasif cariye yeni belge girilemez.';
     $v['cari'] = $cari;
 
-    $ac = trim((string)($g['aciklama'] ?? ''));
+    $ac = tr_buyuk((string)($g['aciklama'] ?? ''), true);
     if (mb_strlen($ac) > 500) $h['aciklama'] = 'Açıklama en çok 500 karakter.';
     $v['aciklama'] = $ac;
     $ik = trim((string)($g['istek_anahtari'] ?? ''));
@@ -833,7 +836,7 @@ function ceksenet_bordro_dogrula(PDO $pdo, array $g): array
     foreach ($satirlar as $r) {
         if (count($out) + count($sh) >= CEKSENET_SATIR_MAX) break;
         $i = (int)$r['i']; $e = [];
-        $seri = $r['seri_no'];
+        $seri = tr_buyuk((string)$r['seri_no']);
         if ($seri === '') $e['seri_no'] = ($sinif === 'cek' ? 'Çek' : 'Senet') . ' numarası girin.';
         elseif (mb_strlen($seri) > 40) $e['seri_no'] = 'En çok 40 karakter.';
         $kurus = kasa_tutar_coz($r['tutar']);
@@ -850,7 +853,10 @@ function ceksenet_bordro_dogrula(PDO $pdo, array $g): array
             elseif ($vade !== null && $duz > $vade) $e['duzenleme_tarihi'] = 'Düzenleme tarihi vadeden sonra olamaz.';
         }
         $alanSinir = ['sube' => 100, 'hesap_no' => 40, 'borclu' => 150, 'kefil' => 150, 'yer_adi' => 100, 'banka_ad' => 100];
-        foreach ($alanSinir as $a => $max) if (mb_strlen($r[$a]) > $max) $e[$a] = "En çok $max karakter.";
+        foreach ($alanSinir as $a => $max) {
+            $r[$a] = tr_buyuk((string)$r[$a]);
+            if (mb_strlen($r[$a]) > $max) $e[$a] = "En çok $max karakter.";
+        }
 
         $karne = null; $banka = $r['banka_ad']; $sube = $r['sube']; $hesap = $r['hesap_no'];
         if ($sinif === 'cek' && $yon === 'verilen' && $r['karne_id'] !== '' && $r['karne_id'] !== '0') {
@@ -933,9 +939,9 @@ function ceksenet_bordro_kaydet(PDO $pdo, array $g, int $uid): array
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
             $ilkHid = null; $kayitlar = [];
             foreach ($v['satirlar'] as $n => $r) {
-                // Son kontrol (yazma sırasında; aynı bordroda önceki satırlar zaten yazıldı → onlar da yakalanır). KİLİTSİZ okur: tam kapatmaz, yarışı cari kilidi daraltır.
+                // Son kontrol (yazma sırasında; aynı bordroda önceki satırlar zaten yazıldı → onlar da yakalanır). MySQL'de FOR UPDATE ile seri_no yarışı kapatılır (B-23).
                 // Hata → HEPSİ geri alınır (closure'dan `return hata` YOK: cari_tx commit ederdi → yarım bordro).
-                if (($m = ceksenet_mukerrer_bul($pdo, $v['sinif'], $v['yon'], (string)$r['banka_ad'], (string)$r['hesap_no'], $r['seri_no'], $r['karne_id'])) !== null) {
+                if (($m = ceksenet_mukerrer_bul($pdo, $v['sinif'], $v['yon'], (string)$r['banka_ad'], (string)$r['hesap_no'], $r['seri_no'], $r['karne_id'], true)) !== null) {
                     $mk = ['kod' => 'mukerrer', 'satir_hatalari' => [$r['i'] => ['seri_no' => 'Zaten kayıtlı: ' . $m['portfoy_no'] . '.']]];
                     throw new RuntimeException('Satır ' . ($r['i'] + 1) . ': bu numara zaten kayıtlı (' . $m['portfoy_no'] . ').', CEKSENET_IC_HATA);
                 }
@@ -1185,7 +1191,7 @@ function ceksenet_islem_uygula(PDO $pdo, array $g, int $uid): array
  */
 function ceksenet_hareket_iptal(PDO $pdo, int $hid, string $neden, int $uid): array
 {
-    $neden = trim($neden);
+    $neden = tr_buyuk($neden);
     if (mb_strlen($neden) < 3) return ceksenet_hata('İptal nedeni en az 3 karakter olmalı.', ['alanlar' => ['neden' => 'Neden zorunlu (en az 3 karakter).']]);
     if (mb_strlen($neden) > 500) return ceksenet_hata('İptal nedeni en çok 500 karakter.', ['alanlar' => ['neden' => 'Çok uzun.']]);
     $h = ceksenet_hareket_oku($pdo, $hid);
@@ -1331,9 +1337,7 @@ function ceksenet_liste_where(PDO $pdo, string $sinif, array $f): array
     if ($bit !== '') { $w[] = 'k.vade <= ?'; $p[] = $bit; }
     $q = trim((string)($f['ara'] ?? ''));
     if ($q !== '') {
-        $l = '%' . $q . '%';
-        $kosul = 'k.seri_no LIKE ? OR k.portfoy_no LIKE ? OR k.banka_ad LIKE ? OR k.borclu LIKE ? OR k.kefil LIKE ? OR k.bordro_no LIKE ? OR k.aciklama LIKE ?';
-        array_push($p, $l, $l, $l, $l, $l, $l, $l);
+        $kosul = tr_arama_like(['k.seri_no', 'k.portfoy_no', 'k.banka_ad', 'k.borclu', 'k.kefil', 'k.bordro_no', 'k.aciklama'], $q, $p);
         $cids = array_map(static fn(array $c): int => (int)$c['id'], array_slice(cari_kart_listesi($pdo, ['q' => $q])['satirlar'], 0, 200));   // cari unvanı: cari_core fonksiyonuyla çözülür
         if ($cids) { $kosul .= ' OR k.cari_id IN (' . implode(',', array_fill(0, count($cids), '?')) . ')'; array_push($p, ...$cids); }
         $w[] = '(' . $kosul . ')';

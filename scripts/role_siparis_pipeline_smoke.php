@@ -18,6 +18,7 @@ class PipelineRaceStatement extends PDOStatement {
 function can(string $p):bool{global $grants;return in_array($p,role_matrix_expand_permissions($grants),true);}
 function is_admin():bool{return false;}
 function siparis_gorunur(array $shipment):bool{return $shipment['depo']==='A';}
+function siparis_sistem_baglami():bool{return false;}   // v634: cron sistem bağlamı bu testte kapalı
 function siparis_simdi():string{return '2026-01-01 00:00:00';}
 function siparis_kirp(string $value,int $limit=500):string{return substr($value,0,$limit);}
 function siparis_tekrar_mi(PDOException $e):bool{return (string)$e->getCode()==='23000';}

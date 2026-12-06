@@ -5,7 +5,10 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/calc.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/cari_core.php';
+require_once __DIR__ . '/config/stok_core.php';        // v612: ürün / palet / kasa önerileri stok kartlarından (yalnız OKUR)
 require_once __DIR__ . '/config/palet_fisleri_core.php';
+require_once __DIR__ . '/config/hizli_kart.php';       // v612: Ekle/Düzelt penceresinde "⚡ Hızlı ekle" (cari + stok)
+require_once __DIR__ . '/config/hizli_kart_ui.php';
 require_once __DIR__ . '/config/xlsx_export.php';
 require_once __DIR__ . '/config/kullanici_tercih.php';
 $auth_user = require_login();
@@ -18,6 +21,8 @@ $has_aciklama2 = palet_fisleri_kolon_var($pdo, 'aciklama2');
 $has_mustahsil = palet_fisleri_kolon_var($pdo, 'mustahsil_id') && palet_fisleri_kolon_var($pdo, 'mustahsil_ad');
 $cari_var = cari_hazir($pdo);
 $mustahsil_aktif = $has_mustahsil && $cari_var;
+// v612: palet / kasa = stok kartı (ambalaj tipi kodu palet / kasa). Stok ek şeması ya da loading_pallets.palet_stok_id/kasa_stok_id yoksa alanlar pasif.
+$ambalaj_aktif = palet_fisleri_ambalaj_hazir($pdo);
 
 /** v550: yazma işlemi kapısı (yönetici her zaman; aksi halde sayfa Gör + TÜM istenen işlem izinleri). Reddedilince 422 JSON (çağıran catch). */
 function pf_yetki(string ...$eylemler): void {
@@ -37,27 +42,42 @@ function pf_require_note_columns(): void {
 }
 
 function pf_input_text(string $key, int $limit = 500): string {
-    return mb_substr(trim((string)($_POST[$key] ?? '')), 0, $limit, 'UTF-8');
+    return mb_substr(tr_buyuk((string)($_POST[$key] ?? '')), 0, $limit, 'UTF-8');
 }
 
-// Ekle penceresindeki "+ ekle": yalnız bu dört tanım türü açılabilir (sayfa zaten yalnız yöneticiye açık).
-function pf_tanim_turleri(): array {
-    return ['palet_tipi' => 'palet', 'firma' => 'müşteri', 'urun' => 'ürün', 'kasa_cinsi' => 'kasa'];
-}
-
-function pf_tanim_bul_ekle(string $type, string $name): array {
-    $pdo = db();
-    $name = tr_upper(trim((string)preg_replace('/\s+/u', ' ', $name)));
-    if ($name === '' || mb_strlen($name, 'UTF-8') > 150 || !preg_match('/[\p{L}\p{N}]/u', $name)) throw new RuntimeException('Geçerli bir ad girin (en fazla 150 karakter).');
-    $st = $pdo->prepare("SELECT id, name FROM material_definitions WHERE type = ? AND is_active = 1");
-    $st->execute([$type]);
-    foreach ($st->fetchAll() as $d) {
-        if (tr_upper((string)$d['name']) === $name) return ['id' => (int)$d['id'], 'name' => (string)$d['name'], 'yeni' => false];
+/**
+ * v612: palet / kasa stok kartı seçimi ($kod: palet | kasa). POST `<kod>_stok_id`.
+ * @return array{dokun:bool,id:?int} dokun=false → kolon değişmez (alan pasif ya da eski/boş seçim aynen kaldı).
+ * Kayıtlı yeni değer boşaltılırsa NULL yazılır. Eski palet_tipi_id / kasa_cinsi_id kolonlarına bu sayfa YAZMAZ.
+ */
+function pf_ambalaj_coz(PDO $pdo, string $kod, ?array $eski = null): array
+{
+    global $ambalaj_aktif;
+    $id = (int)($_POST[$kod . '_stok_id'] ?? 0);
+    $mevcut = $eski !== null ? (int)($eski[$kod . '_stok_id'] ?? 0) : 0;
+    if (!$ambalaj_aktif) {
+        if ($id > 0) throw new RuntimeException('Palet / kasa alanları için veritabanı güncellemesi gerekli: migrate.php › Palet Fişleri ve Stok — Ambalaj tipi kartlarını çalıştırın.');
+        return ['dokun' => false, 'id' => null];
     }
-    $pdo->prepare("INSERT INTO material_definitions (type, name, unit_dara_kg, is_active) VALUES (?, ?, 0, 1)")->execute([$type, $name]);
-    $id = (int)$pdo->lastInsertId();
-    audit_log_event('create', 'tanim', $id, null, ['type' => $type, 'name' => $name, 'kaynak' => 'palet_fisleri']);
-    return ['id' => $id, 'name' => $name, 'yeni' => true];
+    if ($id <= 0) return ['dokun' => $mevcut > 0, 'id' => null];
+    $kart = palet_fisleri_ambalaj_kart($pdo, $id, $kod, $mevcut > 0 ? $mevcut : null);
+    if ($kart === null) throw new RuntimeException($kod === 'palet' ? 'Palet stok kartı bulunamadı, pasif ya da ambalaj tipi Palet değil.' : 'Kasa ambalaj stok kartı bulunamadı, pasif ya da ambalaj tipi Kasa değil.');
+    return ['dokun' => true, 'id' => $kart['id']];
+}
+
+/**
+ * v613 (sahip kararı): ürün = stok kartı (aktif, tip urun) — listeden seçim ZORUNLU; kayda kartın adı (kanonik yazım) yazılır.
+ * POST `urun` (ad) + `urun_stok_id` (varsa). Düzelt'te ürün değişmediyse ($eski) eski metin aynen kabul edilir (eski satırlar).
+ */
+function pf_urun_coz(PDO $pdo, ?string $eski = null): string
+{
+    $ad = pf_input_text('urun', 150);
+    if ($ad === '') throw new RuntimeException('Ürün zorunludur.');
+    if ($eski !== null && palet_fisleri_fold($eski) === palet_fisleri_fold($ad) && (int)($_POST['urun_stok_id'] ?? 0) <= 0) return $eski;
+    if (!stok_hazir($pdo)) throw new RuntimeException('Ürün listesi stok kartlarından gelir; Stok şeması kurulu değil (yönetici: migrate.php › Stok kartı).');
+    $kart = palet_fisleri_urun_kart($pdo, (int)($_POST['urun_stok_id'] ?? 0), $ad);
+    if ($kart === null) throw new RuntimeException('Ürün: “' . $ad . '” stok kartlarında tanımlı (aktif, tipi Ürün) değil. Listeden seçin ya da “⚡ Hızlı ekle” ile stok kartı açın.');
+    return mb_substr($kart['name'], 0, 150, 'UTF-8');
 }
 
 /** Müstahsil (cari kartı) doğrula: [id, ünvan] ya da [null, null]. */
@@ -100,21 +120,64 @@ function pf_islem_sql(PDO $pdo): array {
     ];
 }
 
+/**
+ * B-28: Liste satırları için son işlem bilgisini tek batch sorguyla doldurur (satır başı correlated subquery yerine).
+ * @param list<array<string,mixed>> $rows
+ * @return list<array<string,mixed>>
+ */
+function pf_islem_batch(PDO $pdo, array $rows): array {
+    if ($rows === []) return $rows;
+    $ids = array_values(array_unique(array_map(static fn(array $r): int => (int)$r['id'], $rows)));
+    $map = [];
+    try {
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $ph = implode(',', array_fill(0, count($chunk), '?'));
+            $st = $pdo->prepare(
+                "SELECT al.record_id, al.action AS islem_kod,
+                        (al.new_values LIKE '%\"duplicate_of\"%') AS islem_kopya,
+                        al.created_at AS islem_zaman,
+                        COALESCE(NULLIF(u.display_name, ''), u.username, '') AS islem_kullanici
+                 FROM audit_log al
+                 INNER JOIN (
+                     SELECT record_id, MAX(id) AS max_id
+                     FROM audit_log
+                     WHERE module = 'palet_fisleri' AND action IN ('create', 'update') AND record_id IN ($ph)
+                     GROUP BY record_id
+                 ) mx ON mx.max_id = al.id
+                 LEFT JOIN users u ON u.id = al.user_id"
+            );
+            $st->execute($chunk);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $a) {
+                $map[(int)$a['record_id']] = $a;
+            }
+        }
+    } catch (Throwable $e) {
+        // audit_log / users okunamazsa sütunlar boş döner, liste yine çalışır
+    }
+    foreach ($rows as &$r) {
+        $a = $map[(int)$r['id']] ?? null;
+        $r['islem_kod']       = $a['islem_kod'] ?? null;
+        $r['islem_kopya']     = (int)($a['islem_kopya'] ?? 0);
+        $r['islem_zaman']     = $a['islem_zaman'] ?? null;
+        $r['islem_kullanici'] = (string)($a['islem_kullanici'] ?? '');
+    }
+    unset($r);
+    return $rows;
+}
+
 function pf_get_row(int $id): array {
     [$islem_sel, $islem_join] = pf_islem_sql(db());
-    $st = db()->prepare("SELECT p.*, r.id AS belge_no, r.parti_no, r.firma, r.urun, r.tarih, r.durum, r.locked_at,
-                                COALESCE(md.name, p.palet_no, '') AS palet_adi, COALESCE(kd.name, '') AS kasa_adi, $islem_sel
+    // v612: palet/kasa adı SQL'de eski tanım tablosuyla birleştirilmez; palet_fisleri_satir_adlari() doldurur (yeni kolon → stok kartı, eski satır → ESKİ-TANIM okuması).
+    $st = db()->prepare("SELECT p.*, r.id AS belge_no, r.parti_no, r.firma, r.urun, r.tarih, r.durum, r.locked_at, $islem_sel
                          FROM loading_pallets p
                          JOIN loading_records r ON r.id = p.loading_record_id
-                         LEFT JOIN material_definitions md ON md.id = p.palet_tipi_id AND md.type = 'palet_tipi'
-                         LEFT JOIN material_definitions kd ON kd.id = p.kasa_cinsi_id AND kd.type = 'kasa_cinsi'
                          $islem_join
                          WHERE p.id = ? AND r.type = 'yukleme'");
     $st->execute([$id]);
     $row = $st->fetch();
     // v550: aktif depo kapsamı — başka depoya ait palet "bulunamadı" (save/delete/duplicate buna dayanır). Deposu boş kayıt görünür.
     if (!$row || !depot_visible_to_user((string)($row['depo'] ?? ''))) throw new RuntimeException('Palet fişi bulunamadı.');
-    return $row;
+    return palet_fisleri_satir_adlari(db(), [$row])[0];
 }
 
 /** İstemciye giden tek satır (liste hücreleri + Düzelt penceresi için ek alanlar). */
@@ -132,8 +195,9 @@ function pf_satir_json(array $y): array {
     return [
         'sube' => (string)($y['depo'] ?? ''), 'islem' => pf_islem_adi($y), 'islem_zaman' => pf_tr_tarih($y['islem_zaman'] ?? null, true), 'kullanici' => (string)($y['islem_kullanici'] ?? ''),
         'id' => (int)$y['id'], 'loading_record_id' => (int)$y['loading_record_id'], 'belge_no' => (int)$y['belge_no'], 'parti_no' => (string)$y['parti_no'],
-        'palet_tipi_id' => (int)($y['palet_tipi_id'] ?? 0), 'palet_adi' => (string)$y['palet_adi'], 'firma' => (string)$y['firma'], 'urun' => (string)$y['urun'],
-        'tarih' => (string)($y['tarih'] ?? ''), 'kasa_cinsi_id' => (int)($y['kasa_cinsi_id'] ?? 0), 'mustahsil_id' => (int)($y['mustahsil_id'] ?? 0),
+        'palet_stok_id' => (int)($y['palet_stok_id'] ?? 0), 'palet_adi' => (string)($y['palet_adi'] ?? ''), 'palet_birim' => (float)($y['palet_birim'] ?? 0), 'palet_eski' => (int)($y['palet_eski'] ?? 0),
+        'firma' => (string)$y['firma'], 'urun' => (string)$y['urun'],
+        'tarih' => (string)($y['tarih'] ?? ''), 'kasa_stok_id' => (int)($y['kasa_stok_id'] ?? 0), 'kasa_birim' => (float)($y['kasa_birim'] ?? 0), 'kasa_eski' => (int)($y['kasa_eski'] ?? 0), 'mustahsil_id' => (int)($y['mustahsil_id'] ?? 0),
         'kasa_adeti' => (int)$y['kasa_adeti'], 'brut_kg' => (float)$y['brut_kg'], 'dara_kg' => (float)$y['dara_kg'], 'net_kg' => (float)$y['net_kg'],
         'aciklama1' => (string)($y['aciklama1'] ?? ''), 'aciklama2' => (string)($y['aciklama2'] ?? ''), 'mustahsil_ad' => (string)($y['mustahsil_ad'] ?? ''), 'kasa_adi' => (string)($y['kasa_adi'] ?? ''),
         'kilit' => (!empty($y['locked_at']) || ($y['durum'] ?? '') === 'yuklendi') ? 1 : 0,
@@ -149,7 +213,6 @@ function pf_save_fields(int $id): void {
     $pdo = db();
     $firma = pf_input_text('firma', 150);
     $parti = pf_input_text('parti_no', 100);
-    $palet_tipi_id = (int)($_POST['palet_tipi_id'] ?? 0);
     $adet = max(0, min(1000000, intval_safe($_POST['kasa_adeti'] ?? 0)));
     $brut = max(0, min(999999999, parse_decimal($_POST['brut_kg'] ?? 0)));
     $dara = max(0, min(999999999, parse_decimal($_POST['dara_kg'] ?? 0)));
@@ -157,28 +220,19 @@ function pf_save_fields(int $id): void {
     $aciklama1 = pf_input_text('aciklama1', 2000);
     $aciklama2 = pf_input_text('aciklama2', 2000);
     if ($firma === '') throw new RuntimeException('Ünvan boş bırakılamaz.');
-    if ($palet_tipi_id > 0) {
-        $def = $pdo->prepare("SELECT id FROM material_definitions WHERE id = ? AND type = 'palet_tipi'");
-        $def->execute([$palet_tipi_id]);
-        if (!$def->fetchColumn()) throw new RuntimeException('Palet tipi tanımı geçerli değil.');
-    } else {
-        $palet_tipi_id = 0;
-    }
     if ($dara > $brut) throw new RuntimeException('Dara, brüt ağırlıktan büyük olamaz.');
-    // Düzelt penceresi (tam=1): tarih, ürün, kasa ve müstahsil da güncellenir.
+    // Düzelt penceresi (tam=1): tarih, ürün, palet, kasa ve müstahsil da güncellenir.
     $tam = !empty($_POST['tam']);
-    $urun = $old['urun']; $tarih = $old['tarih']; $kasa_id = $old['kasa_cinsi_id'] ?? null; $must_id = null; $must_ad = null; $must_dokun = false;
+    $urun = $old['urun']; $tarih = $old['tarih']; $must_id = null; $must_ad = null; $must_dokun = false;
+    $palet = ['dokun' => false, 'id' => null]; $kasa = ['dokun' => false, 'id' => null];
     if ($tam) {
         global $has_mustahsil;
-        $urun = pf_input_text('urun', 150);
         $tarih = pf_input_text('tarih', 10);
-        if ($urun === '' || !pf_valid_date($tarih)) throw new RuntimeException('Ürün ve geçerli tarih zorunludur.');
-        $kasa_id = (int)($_POST['kasa_cinsi_id'] ?? 0);
-        if ($kasa_id > 0) {
-            $kdef = $pdo->prepare("SELECT id FROM material_definitions WHERE id = ? AND type = 'kasa_cinsi' AND is_active = 1");
-            $kdef->execute([$kasa_id]);
-            if (!$kdef->fetchColumn()) throw new RuntimeException('Kasa tanımı geçerli değil.');
-        } else $kasa_id = null;
+        if (!pf_valid_date($tarih)) throw new RuntimeException('Ürün ve geçerli tarih zorunludur.');
+        $urun = pf_urun_coz($pdo, (string)$old['urun']);   // v613: stok kartı (tip urun); değişmeyen eski metin korunur
+        // v612: palet / kasa = stok kartı (yeni kolonlar); eski palet_tipi_id / kasa_cinsi_id DEĞİŞMEZ.
+        $palet = pf_ambalaj_coz($pdo, 'palet', $old);
+        $kasa = pf_ambalaj_coz($pdo, 'kasa', $old);
         // Müstahsil yalnız alan etkinse (kolon + Cari kurulu) ve istemci bayrak gönderdiyse değişir — aksi halde mevcut değer KORUNUR.
         $must_dokun = $has_mustahsil && !empty($_POST['mustahsil_duzenle']);
         if ($must_dokun) [$must_id, $must_ad] = pf_mustahsil_coz($pdo);
@@ -188,15 +242,17 @@ function pf_save_fields(int $id): void {
         if ($tam) {
             $pdo->prepare('UPDATE loading_records SET firma = ?, parti_no = ?, urun = ?, tarih = ? WHERE id = ?')
                 ->execute([$firma, $parti, $urun, $tarih, (int)$old['loading_record_id']]);
-            $ek_set = $must_dokun ? ', mustahsil_id = ?, mustahsil_ad = ?' : '';
-            $ek_par = $must_dokun ? [$must_id, $must_ad] : [];
-            $pdo->prepare("UPDATE loading_pallets SET palet_tipi_id = ?, kasa_cinsi_id = ?, urun_cinsi = ?, kasa_adeti = ?, brut_kg = ?, dara_kg = ?, net_kg = ?, aciklama1 = ?, aciklama2 = ?$ek_set WHERE id = ?")
-                ->execute([$palet_tipi_id ?: null, $kasa_id, $urun, $adet, $brut, $dara, $net, $aciklama1, $aciklama2, ...$ek_par, $id]);
+            $ek_set = ''; $ek_par = [];
+            if ($palet['dokun']) { $ek_set .= ', palet_stok_id = ?'; $ek_par[] = $palet['id']; }
+            if ($kasa['dokun']) { $ek_set .= ', kasa_stok_id = ?'; $ek_par[] = $kasa['id']; }
+            if ($must_dokun) { $ek_set .= ', mustahsil_id = ?, mustahsil_ad = ?'; array_push($ek_par, $must_id, $must_ad); }
+            $pdo->prepare("UPDATE loading_pallets SET urun_cinsi = ?, kasa_adeti = ?, brut_kg = ?, dara_kg = ?, net_kg = ?, aciklama1 = ?, aciklama2 = ?$ek_set WHERE id = ?")
+                ->execute([$urun, $adet, $brut, $dara, $net, $aciklama1, $aciklama2, ...$ek_par, $id]);
         } else {
             $pdo->prepare('UPDATE loading_records SET firma = ?, parti_no = ? WHERE id = ?')
                 ->execute([$firma, $parti, (int)$old['loading_record_id']]);
-            $sql = 'UPDATE loading_pallets SET palet_tipi_id = ?, kasa_adeti = ?, brut_kg = ?, dara_kg = ?, net_kg = ?, aciklama1 = ?, aciklama2 = ? WHERE id = ?';
-            $pdo->prepare($sql)->execute([$palet_tipi_id ?: null, $adet, $brut, $dara, $net, $aciklama1, $aciklama2, $id]);
+            $sql = 'UPDATE loading_pallets SET kasa_adeti = ?, brut_kg = ?, dara_kg = ?, net_kg = ?, aciklama1 = ?, aciklama2 = ? WHERE id = ?';
+            $pdo->prepare($sql)->execute([$adet, $brut, $dara, $net, $aciklama1, $aciklama2, $id]);
         }
         $pdo->commit();
     } catch (Throwable $e) {
@@ -204,7 +260,8 @@ function pf_save_fields(int $id): void {
         throw $e;
     }
     sync_malzeme_kullanim((int)$old['loading_record_id']);
-    audit_log_event('update', 'palet_fisleri', $id, $old, ['firma' => $firma, 'parti_no' => $parti, 'urun' => $urun, 'tarih' => $tarih, 'kasa_adeti' => $adet, 'brut_kg' => $brut, 'dara_kg' => $dara, 'net_kg' => $net, 'mustahsil_id' => $must_id]);
+    audit_log_event('update', 'palet_fisleri', $id, $old, ['firma' => $firma, 'parti_no' => $parti, 'urun' => $urun, 'tarih' => $tarih, 'kasa_adeti' => $adet, 'brut_kg' => $brut, 'dara_kg' => $dara, 'net_kg' => $net, 'mustahsil_id' => $must_id]
+        + ($palet['dokun'] ? ['palet_stok_id' => $palet['id']] : []) + ($kasa['dokun'] ? ['kasa_stok_id' => $kasa['id']] : []));
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
@@ -218,8 +275,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
             $parti = pf_input_text('parti_no', 100);
             $urun = pf_input_text('urun', 150);
             $tarih = pf_input_text('tarih', 10);
-            $palet_tipi_id = (int)($_POST['palet_tipi_id'] ?? 0);
-            $kasa_cinsi_id = (int)($_POST['kasa_cinsi_id'] ?? 0);
             $adet = max(0, min(1000000, intval_safe($_POST['kasa_adeti'] ?? 0)));
             $brut = max(0, min(999999999, parse_decimal($_POST['brut_kg'] ?? 0)));
             $dara = max(0, min(999999999, parse_decimal($_POST['dara_kg'] ?? 0)));
@@ -229,16 +284,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
             $aciklama2 = pf_input_text('aciklama2', 2000);
             [$must_id, $must_ad] = pf_mustahsil_coz($pdo);
             if ($firma === '' || $urun === '' || !pf_valid_date($tarih)) throw new RuntimeException('Müşteri, ürün ve geçerli tarih zorunludur.');
-            if ($kasa_cinsi_id > 0) {
-                $kdef = $pdo->prepare("SELECT id FROM material_definitions WHERE id = ? AND type = 'kasa_cinsi' AND is_active = 1");
-                $kdef->execute([$kasa_cinsi_id]);
-                if (!$kdef->fetchColumn()) throw new RuntimeException('Kasa tanımı geçerli değil.');
-            } else $kasa_cinsi_id = null;
-            if ($palet_tipi_id > 0) {
-                $def = $pdo->prepare("SELECT id FROM material_definitions WHERE id = ? AND type = 'palet_tipi' AND is_active = 1");
-                $def->execute([$palet_tipi_id]);
-                if (!$def->fetchColumn()) throw new RuntimeException('Palet tipi tanımı geçerli değil.');
-            } else $palet_tipi_id = null;
+            $urun = pf_urun_coz($pdo);   // v613: ürün = stok kartı (tip urun), listeden seçim zorunlu
+            // v612: palet / kasa = stok kartı (palet_stok_id / kasa_stok_id). Eski palet_tipi_id / kasa_cinsi_id YAZILMAZ (NULL kalır).
+            $palet = pf_ambalaj_coz($pdo, 'palet');
+            $kasa = pf_ambalaj_coz($pdo, 'kasa');
             $pdo->beginTransaction();
             try {
                 $pdo->prepare("INSERT INTO loading_records (type, tarih, firma, parti_no, urun) VALUES ('yukleme', ?, ?, ?, ?)")
@@ -247,10 +296,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
                 $ek_kol = $has_mustahsil ? ', mustahsil_id, mustahsil_ad' : '';
                 $ek_val = $has_mustahsil ? ', ?, ?' : '';
                 $ek_par = $has_mustahsil ? [$must_id, $must_ad] : [];
+                if ($ambalaj_aktif) { $ek_kol .= ', palet_stok_id, kasa_stok_id'; $ek_val .= ', ?, ?'; array_push($ek_par, $palet['id'], $kasa['id']); }
                 $pdo->prepare("INSERT INTO loading_pallets
-                    (loading_record_id, palet_no, kasa_adeti, size, brut_kg, dara_kg, net_kg, kasa_cinsi_id, palet_tipi_id, urun_cinsi, depo, sira_no, islendi, aciklama1, aciklama2$ek_kol)
-                    VALUES (?, '', ?, '', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?$ek_val)")
-                    ->execute([$record_id, $adet, $brut, $dara, $net, $kasa_cinsi_id, $palet_tipi_id, $urun, active_depot() ?? '', $aciklama1, $aciklama2, ...$ek_par]);
+                    (loading_record_id, palet_no, kasa_adeti, size, brut_kg, dara_kg, net_kg, urun_cinsi, depo, sira_no, islendi, aciklama1, aciklama2$ek_kol)
+                    VALUES (?, '', ?, '', ?, ?, ?, ?, ?, 0, 0, ?, ?$ek_val)")
+                    ->execute([$record_id, $adet, $brut, $dara, $net, $urun, active_depot() ?? '', $aciklama1, $aciklama2, ...$ek_par]);
                 $pallet_id = (int)$pdo->lastInsertId();
                 $pdo->commit();
             } catch (Throwable $e) {
@@ -258,7 +308,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
                 throw $e;
             }
             sync_malzeme_kullanim($record_id);
-            audit_log_event('create', 'palet_fisleri', $pallet_id, null, ['belge_no' => $record_id, 'firma' => $firma, 'parti_no' => $parti, 'brut_kg' => $brut, 'net_kg' => $net, 'mustahsil_id' => $must_id]);
+            audit_log_event('create', 'palet_fisleri', $pallet_id, null, ['belge_no' => $record_id, 'firma' => $firma, 'parti_no' => $parti, 'brut_kg' => $brut, 'net_kg' => $net, 'mustahsil_id' => $must_id, 'palet_stok_id' => $palet['id'], 'kasa_stok_id' => $kasa['id']]);
             pf_json(['ok' => true, 'id' => $pallet_id, 'next_belge' => $record_id + 1, 'row' => pf_satir_json(pf_get_row($pallet_id))]);
         }
         if ($action === 'tercih_kaydet') {
@@ -268,12 +318,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
             if (!kt_hazir($pdo)) pf_json(['ok' => true, 'sunucu' => false]);
             if (!kt_yaz($pdo, (int)($auth_user['id'] ?? 0), $anahtar, $deger)) throw new RuntimeException('Tercih kaydedilemedi.');
             pf_json(['ok' => true, 'sunucu' => true]);
-        }
-        if ($action === 'tanim_ekle') {
-            pf_yetki('create', 'edit');   // Ekle VE Düzelt pencerelerinden çağrılır; belirsiz → ikisi birden (fail-closed)
-            $tur = (string)($_POST['tur'] ?? '');
-            if (!isset(pf_tanim_turleri()[$tur])) throw new RuntimeException('Bu tür için tanım eklenemez.');
-            pf_json(['ok' => true] + pf_tanim_bul_ekle($tur, (string)($_POST['ad'] ?? '')));
         }
 
         $id = max(0, (int)($_POST['id'] ?? 0));
@@ -313,6 +357,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
                 $ek_kol = $has_mustahsil ? ', mustahsil_id, mustahsil_ad' : '';
                 $ek_val = $has_mustahsil ? ', ?, ?' : '';
                 $ek_par = $has_mustahsil ? [$old['mustahsil_id'] ?? null, $old['mustahsil_ad'] ?? null] : [];
+                // Çoğalt = birebir kopya: kaynak satırın palet_tipi_id / kasa_cinsi_id değerleri aynen taşınır (yeni seçim yazılmaz); v612 kolonları da.
+                if (palet_fisleri_kolon_var($pdo, 'palet_stok_id') && palet_fisleri_kolon_var($pdo, 'kasa_stok_id')) { $ek_kol .= ', palet_stok_id, kasa_stok_id'; $ek_val .= ', ?, ?'; array_push($ek_par, $old['palet_stok_id'] ?? null, $old['kasa_stok_id'] ?? null); }
                 $pdo->prepare("INSERT INTO loading_pallets
                     (loading_record_id, palet_no, kasa_adeti, size, brut_kg, dara_kg, net_kg, kasa_cinsi_id, palet_tipi_id, urun_cinsi, depo, sira_no, islendi, aciklama1, aciklama2$ek_kol)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?$ek_val)")
@@ -336,57 +382,164 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
     }
 }
 
+// B-28: Müstahsil (cari_kartlar) AJAX araması — 5000 satırlık başlangıç yükü yerine anlık LIMIT 25 arama
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['mustahsil_ara'])) {
+    if (!$mustahsil_aktif) pf_json(['ok' => true, 'items' => []]);
+    $q = mb_substr(trim((string)$_GET['mustahsil_ara']), 0, 100, 'UTF-8');
+    if ($q === '') pf_json(['ok' => true, 'items' => []]);
+    $qEsc = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
+    $mp = [];
+    $mLike = function_exists('tr_arama_like') ? tr_arama_like(['unvan'], $qEsc, $mp) : 'unvan LIKE ?';
+    if (!function_exists('tr_arama_like')) $mp[] = '%' . $qEsc . '%';
+    $st = $pdo->prepare("SELECT id, unvan FROM cari_kartlar WHERE aktif = 1 AND $mLike ORDER BY unvan LIMIT 25");
+    $st->execute($mp);
+    $items = array_map(static fn(array $x): array => ['id' => (int)$x['id'], 'name' => (string)$x['unvan']], $st->fetchAll(PDO::FETCH_ASSOC));
+    pf_json(['ok' => true, 'items' => $items]);
+}
+// v612: Müşteri (cari, tip musteri/ikisi) AJAX araması — peşin liste sınırı (1000) aşıldığında istemci yazdıkça çeker.
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['musteri_ara'])) {
+    $q = mb_substr(trim((string)$_GET['musteri_ara']), 0, 100, 'UTF-8');
+    pf_json(['ok' => true, 'items' => $q === '' ? [] : palet_fisleri_musteri_listesi($pdo, 25, $q)]);
+}
+
 // v550: parti önerileri de aktif depo kapsamında (loading_records, palet deposu üzerinden).
 $pf_parti_sorgu = function (string $sql) use ($pdo): PDOStatement {
     [$ds, $dp] = depo_sql_records_in('loading_records');
     if ($ds !== '') $sql = str_replace(" GROUP BY", " AND $ds GROUP BY", $sql);
     $st = $pdo->prepare($sql); $st->execute($dp); return $st;
 };
-$palet_tipi_list = get_definitions_by_type('palet_tipi');
+$pf_fold = static function (string $s): string {
+    static $map = ['İ'=>'i','I'=>'i','Ş'=>'s','Ğ'=>'g','Ü'=>'u','Ö'=>'o','Ç'=>'c','ı'=>'i','ş'=>'s','ğ'=>'g','ü'=>'u','ö'=>'o','ç'=>'c'];
+    return strtolower(trim(strtr($s, $map)));
+};
+$pf_son3_sirala = static function (array $items, array $son3Names) use ($pf_fold): array {
+    $byFold = [];
+    foreach ($items as $it) {
+        $n = trim((string)($it['name'] ?? ''));
+        if ($n === '') continue;
+        $byFold[$pf_fold($n)] = $it;
+    }
+    $seen = [];
+    $ust = [];
+    foreach ($son3Names as $v) {
+        $v = trim((string)$v);
+        if ($v === '') continue;
+        $k = $pf_fold($v);
+        if (isset($seen[$k]) || !isset($byFold[$k])) continue;
+        $seen[$k] = true;
+        $row = $byFold[$k];
+        $row['recent'] = true;
+        $ust[] = $row;
+        if (count($ust) >= 3) break;
+    }
+    $kalan = [];
+    foreach ($byFold as $k => $row) {
+        if (isset($seen[$k])) continue;
+        $seen[$k] = true;
+        $kalan[] = $row;
+    }
+    usort($kalan, static fn($a, $b) => strcmp($pf_fold((string)$a['name']), $pf_fold((string)$b['name'])));
+    return array_merge($ust, $kalan);
+};
+$pf_son3_cek = static function (string $sql) use ($pdo): array {
+    try {
+        return array_values(array_filter(array_map('trim', $pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN)), static fn($x) => $x !== ''));
+    } catch (Throwable $e) {
+        return [];
+    }
+};
+// v612: öneriler yeni kayıt sisteminden — müşteri = cari kartları, ürün / palet / kasa = stok kartları (eski tanım tablosu OKUNMAZ).
+$PF_MUSTERI_LIMIT = 1000;
+$pf_palet_ham = palet_fisleri_ambalaj_listesi($pdo, 'palet');   // [id, name, unit=birim_dara_kg]
+$pf_kasa_ham  = palet_fisleri_ambalaj_listesi($pdo, 'kasa');
+$pf_firma_ham = palet_fisleri_musteri_listesi($pdo, $PF_MUSTERI_LIMIT);
+$pf_firma_uzak = count($pf_firma_ham) >= $PF_MUSTERI_LIMIT;     // sınır doldu → istemci ?musteri_ara= ile de arar
+$pf_urun_ham  = palet_fisleri_urun_listesi($pdo);
+$pf_parti_ham = $pf_parti_sorgu("SELECT parti_no FROM loading_records WHERE type = 'yukleme' AND parti_no <> '' GROUP BY parti_no ORDER BY MAX(id) DESC LIMIT 300")->fetchAll(PDO::FETCH_COLUMN);
+$pf_parti_son3 = array_slice($pf_parti_ham, 0, 3);
+$pf_parti_items = array_map(fn($x) => ['id' => 0, 'name' => (string)$x], $pf_parti_ham);
+
+// "Son 3": palet/kasa yeni kolonlardan (stok kartı id → listedeki ad), müşteri/ürün yükleme kaydındaki metinden.
+$pf_id_ad = static function (array $idler, array $liste): array {
+    $ad = []; foreach ($liste as $x) $ad[(int)$x['id']] = (string)$x['name'];
+    return array_values(array_filter(array_map(static fn($i) => $ad[(int)$i] ?? '', $idler), static fn($x) => $x !== ''));
+};
+$pf_palet_son3 = $ambalaj_aktif ? $pf_id_ad($pf_son3_cek("SELECT palet_stok_id FROM loading_pallets WHERE palet_stok_id > 0 GROUP BY palet_stok_id ORDER BY MAX(id) DESC LIMIT 3"), $pf_palet_ham) : [];
+$pf_kasa_son3  = $ambalaj_aktif ? $pf_id_ad($pf_son3_cek("SELECT kasa_stok_id FROM loading_pallets WHERE kasa_stok_id > 0 GROUP BY kasa_stok_id ORDER BY MAX(id) DESC LIMIT 3"), $pf_kasa_ham) : [];
+$pf_firma_son3 = $pf_son3_cek("SELECT firma FROM loading_records WHERE type = 'yukleme' AND firma <> '' GROUP BY firma ORDER BY MAX(id) DESC LIMIT 3");
+$pf_urun_son3  = $pf_son3_cek("SELECT urun FROM loading_records WHERE type = 'yukleme' AND urun <> '' GROUP BY urun ORDER BY MAX(id) DESC LIMIT 3");
+// B-28: 5000 satır peşin yüklenmez; yalnız en son kullanılan 3 müstahsil ön-öneri olarak gelir, istemci yazdıkça ?mustahsil_ara=... ile çeker.
+$pf_must_son3 = [];
+if ($mustahsil_aktif) {
+    try {
+        $stM3 = $pdo->query("SELECT mustahsil_id AS id, mustahsil_ad AS name FROM loading_pallets WHERE mustahsil_id > 0 AND mustahsil_ad <> '' GROUP BY mustahsil_id, mustahsil_ad ORDER BY MAX(id) DESC LIMIT 3");
+        foreach ($stM3->fetchAll() as $rm) {
+            $pf_must_son3[] = ['id' => (int)$rm['id'], 'name' => (string)$rm['name'], 'recent' => true];
+        }
+    } catch (Throwable $e) {
+        $pf_must_son3 = [];
+    }
+}
+
 $pf_listeler = [
-    'palet' => array_map(fn($x) => ['id' => (int)$x['id'], 'name' => (string)$x['name'], 'unit' => (float)($x['unit_dara_kg'] ?? 0)], $palet_tipi_list),
-    'firma' => array_map(fn($x) => ['id' => (int)$x['id'], 'name' => (string)$x['name']], get_definitions_by_type('firma')),
-    'urun'  => array_map(fn($x) => ['id' => (int)$x['id'], 'name' => (string)$x['name']], get_definitions_by_type('urun')),
-    'kasa'  => array_map(fn($x) => ['id' => (int)$x['id'], 'name' => (string)$x['name'], 'unit' => (float)($x['unit_dara_kg'] ?? 0)], get_definitions_by_type('kasa_cinsi')),
-    'mustahsil' => $mustahsil_aktif ? array_map(fn($x) => ['id' => (int)$x['id'], 'name' => (string)$x['unvan']], $pdo->query('SELECT id, unvan FROM cari_kartlar WHERE aktif = 1 ORDER BY unvan LIMIT 5000')->fetchAll(PDO::FETCH_ASSOC)) : [],
-    'parti' => array_map(fn($x) => ['id' => 0, 'name' => (string)$x], $pf_parti_sorgu("SELECT parti_no FROM loading_records WHERE type = 'yukleme' AND parti_no <> '' GROUP BY parti_no ORDER BY MAX(id) DESC LIMIT 300")->fetchAll(PDO::FETCH_COLUMN)),
+    'palet'     => $pf_son3_sirala($pf_palet_ham, $pf_palet_son3),
+    'firma'     => $pf_son3_sirala($pf_firma_ham, $pf_firma_son3),
+    'urun'      => $pf_son3_sirala($pf_urun_ham,  $pf_urun_son3),
+    'kasa'      => $pf_son3_sirala($pf_kasa_ham,  $pf_kasa_son3),
+    'mustahsil' => $pf_must_son3,
+    'parti'     => $pf_son3_sirala($pf_parti_items, $pf_parti_son3),
 ];
 $pf_sonraki_belge = (int)$pdo->query('SELECT COALESCE(MAX(id), 0) + 1 FROM loading_records')->fetchColumn();
 $desc1_sql = $has_aciklama1 ? 'p.aciklama1' : "'' AS aciklama1";
 $desc2_sql = $has_aciklama2 ? 'p.aciklama2' : "'' AS aciklama2";
 $must_sql = $has_mustahsil ? 'p.mustahsil_ad' : "'' AS mustahsil_ad";
-$kasa_sql = 'p.kasa_cinsi_id';
 $must_id_sql = $has_mustahsil ? 'p.mustahsil_id' : 'NULL AS mustahsil_id';
+$amb_sql = (palet_fisleri_kolon_var($pdo, 'palet_stok_id') && palet_fisleri_kolon_var($pdo, 'kasa_stok_id')) ? 'p.palet_stok_id, p.kasa_stok_id' : 'NULL AS palet_stok_id, NULL AS kasa_stok_id';
 
 // Filtre (Getir): başlangıç tarihi + "Yüklenen paletleri göster". Varsayılan: son 90 gün, yüklenenler gizli.
 $f_baslangic = (string)($_GET['baslangic'] ?? '');
 if (!pf_valid_date($f_baslangic)) $f_baslangic = date('Y-m-d', strtotime('-90 days'));
 $f_yuklenen = !empty($_GET['yuklenen']);
+$export = (string)($_GET['export'] ?? '');
+$pf_per_page = 250;
+$pf_page = max(1, (int)($_GET['sayfa'] ?? 1));
 
-function pf_liste_getir(PDO $pdo, string $baslangic, bool $yuklenen, string $desc1_sql, string $desc2_sql, string $must_sql, string $must_id_sql): array {
-    [$islem_sel, $islem_join] = pf_islem_sql($pdo);
+function pf_liste_getir(PDO $pdo, string $baslangic, bool $yuklenen, string $desc1_sql, string $desc2_sql, string $must_sql, string $must_id_sql, ?int $limit = null, int $offset = 0): array {
+    global $amb_sql;
     $w = "r.type = 'yukleme' AND r.tarih >= ?";
     if (!$yuklenen) $w .= " AND COALESCE(r.durum, '') <> 'yuklendi'";
     [$depoSql, $depoPar] = depo_sql_in('p.depo');   // v550: aktif depo (boş depo her yerde görünür kuralı depo_sql_in'de)
     if ($depoSql !== '') $w .= " AND $depoSql";
+    $limSql = $limit !== null ? ' LIMIT ' . max(1, $limit) . ' OFFSET ' . max(0, $offset) : '';
     $st = $pdo->prepare("SELECT p.id, p.loading_record_id, p.palet_no, p.kasa_adeti, p.size, p.brut_kg, p.dara_kg, p.net_kg,
-                          p.palet_tipi_id, p.kasa_cinsi_id, $desc1_sql, $desc2_sql, $must_sql, $must_id_sql,
-                          r.id AS belge_no, r.tarih, r.parti_no, r.firma, r.urun, r.durum, r.locked_at,
-                          p.depo, COALESCE(md.name, p.palet_no, '') AS palet_adi, COALESCE(kd.name, '') AS kasa_adi, $islem_sel
+                          p.palet_tipi_id, p.kasa_cinsi_id, $amb_sql, $desc1_sql, $desc2_sql, $must_sql, $must_id_sql,
+                          r.id AS belge_no, r.tarih, r.parti_no, r.firma, r.urun, r.durum, r.locked_at, p.depo
                    FROM loading_pallets p
                    JOIN loading_records r ON r.id = p.loading_record_id
-                   LEFT JOIN material_definitions md ON md.id = p.palet_tipi_id AND md.type = 'palet_tipi'
-                   LEFT JOIN material_definitions kd ON kd.id = p.kasa_cinsi_id AND kd.type = 'kasa_cinsi'
-                   $islem_join
                    WHERE $w
-                   ORDER BY r.id DESC, p.sira_no ASC, p.id DESC");
+                   ORDER BY r.id DESC, p.sira_no ASC, p.id DESC$limSql");
     $st->execute([$baslangic, ...$depoPar]);
-    return $st->fetchAll();
+    // v612: palet/kasa adı + birim dara: yeni kolon → stok kartı, eski satır → ESKİ-TANIM okuması (palet_fisleri_satir_adlari).
+    return pf_islem_batch($pdo, palet_fisleri_satir_adlari($pdo, $st->fetchAll()));
 }
-$rows = pf_liste_getir($pdo, $f_baslangic, $f_yuklenen, $desc1_sql, $desc2_sql, $must_sql, $must_id_sql);
+
+$pf_total = 0;
+$pf_total_pages = 1;
+if ($export === 'csv' || $export === 'xlsx') {
+    $rows = pf_liste_getir($pdo, $f_baslangic, $f_yuklenen, $desc1_sql, $desc2_sql, $must_sql, $must_id_sql);
+} else {
+    $wCnt = "r.type = 'yukleme' AND r.tarih >= ?" . ($f_yuklenen ? '' : " AND COALESCE(r.durum, '') <> 'yuklendi'");
+    [$depoCntSql, $depoCntPar] = depo_sql_in('p.depo');
+    if ($depoCntSql !== '') $wCnt .= " AND $depoCntSql";
+    $stCnt = $pdo->prepare("SELECT COUNT(*) FROM loading_pallets p JOIN loading_records r ON r.id = p.loading_record_id WHERE $wCnt");
+    $stCnt->execute([$f_baslangic, ...$depoCntPar]);
+    $pf_total = (int)$stCnt->fetchColumn();
+    $pf_total_pages = max(1, (int)ceil($pf_total / $pf_per_page));
+    $pf_page = min($pf_page, $pf_total_pages);
+    $rows = pf_liste_getir($pdo, $f_baslangic, $f_yuklenen, $desc1_sql, $desc2_sql, $must_sql, $must_id_sql, $pf_per_page, ($pf_page - 1) * $pf_per_page);
+}
 
 // Excel / CSV (aynı filtre). Ortak kapı: reports.export; her iki kolda export_audit.
-$export = (string)($_GET['export'] ?? '');
 if ($export === 'csv' || $export === 'xlsx') {
     require_perm('reports.export');
     $bas = ['Belge No', 'Tarih', 'Parti No', 'Palet', 'Ünvan', 'Ürün', 'Ambalaj', 'Adet', 'BRÜT', 'Dara', 'NET'];
@@ -458,11 +611,11 @@ render_header('Palet Fişleri');
             </tr></thead>
             <tbody id="pfBody">
             <?php foreach ($rows as $r): ?>
-                <tr data-id="<?= (int)$r['id'] ?>" data-record-id="<?= (int)$r['loading_record_id'] ?>" data-urun="<?= h($r['urun']) ?>" data-tarih="<?= h($r['tarih']) ?>" data-kasa-id="<?= (int)($r['kasa_cinsi_id'] ?? 0) ?>" data-must-id="<?= (int)($r['mustahsil_id'] ?? 0) ?>" data-kilit="<?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 1 : 0 ?>" data-search="<?= h(mb_strtolower(implode(' ', [(string)$r['belge_no'], (string)$r['parti_no'], (string)$r['palet_adi'], (string)$r['firma'], (string)$r['urun']]), 'UTF-8')) ?>">
+                <tr data-id="<?= (int)$r['id'] ?>" data-record-id="<?= (int)$r['loading_record_id'] ?>" data-urun="<?= h($r['urun']) ?>" data-tarih="<?= h($r['tarih']) ?>" data-palet-id="<?= (int)($r['palet_stok_id'] ?? 0) ?>" data-palet-birim="<?= h((string)($r['palet_birim'] ?? 0)) ?>" data-palet-eski="<?= (int)($r['palet_eski'] ?? 0) ?>" data-kasa-id="<?= (int)($r['kasa_stok_id'] ?? 0) ?>" data-kasa-birim="<?= h((string)($r['kasa_birim'] ?? 0)) ?>" data-kasa-eski="<?= (int)($r['kasa_eski'] ?? 0) ?>" data-must-id="<?= (int)($r['mustahsil_id'] ?? 0) ?>" data-kilit="<?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 1 : 0 ?>" data-search="<?= h(mb_strtolower(implode(' ', [(string)$r['belge_no'], (string)$r['parti_no'], (string)$r['palet_adi'], (string)$r['firma'], (string)$r['urun']]), 'UTF-8')) ?>">
                     <td class="pf-cell" data-col="belge_no" data-value="<?= (int)$r['belge_no'] ?>"><?= (int)$r['belge_no'] ?></td>
                     <td class="pf-cell" data-col="tarih" data-value="<?= h(pf_tr_tarih($r['tarih'])) ?>"><?= h(pf_tr_tarih($r['tarih'])) ?></td>
                     <td class="pf-cell" data-col="parti_no" data-value="<?= h($r['parti_no']) ?>"><?= h($r['parti_no']) ?></td>
-                    <td class="pf-cell" data-col="palet_adi" data-value="<?= h($r['palet_tipi_id']) ?>"><?= h($r['palet_adi']) ?></td>
+                    <td class="pf-cell" data-col="palet_adi" data-value="<?= h($r['palet_adi']) ?>"><?= h($r['palet_adi']) ?></td>
                     <td class="pf-cell" data-col="firma" data-value="<?= h($r['firma']) ?>"><?= h($r['firma']) ?></td>
                     <td class="pf-cell" data-col="kasa_adi" data-value="<?= h($r['kasa_adi']) ?>"><?= h($r['kasa_adi']) ?></td>
                     <td class="pf-cell pf-num" data-col="kasa_adeti" data-value="<?= (int)$r['kasa_adeti'] ?>"><?= number_format((int)$r['kasa_adeti'], 0, ',', '.') ?></td>
@@ -491,32 +644,127 @@ render_header('Palet Fişleri');
         <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">NET</em><em class="pf-k">NET</em></span><strong data-sum="net">0</strong></div></div>
         <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">▮</i><div><span><em class="pf-u">AMB. ORTALAMA</em><em class="pf-k">ORT.</em></span><strong data-sum="ort">0</strong></div></div>
     </div>
-    <div class="pf-foot"><span>T.Kayıt: <strong id="pfCount"><?= count($rows) ?></strong></span><span class="pf-filtreler" id="pfFiltreler" hidden></span><span class="pf-status" id="pfStatus" role="status" aria-live="polite"></span></div>
+    <div class="pf-foot"><span>T.Kayıt: <strong id="pfCount"><?= count($rows) ?></strong><?php if ($pf_total > count($rows)): ?> / <?= $pf_total ?><?php endif; ?></span><?php if ($pf_total_pages > 1): ?><span class="pf-sayfalama" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px"><?php
+        $pf_pg_url = static fn(int $p): string => 'palet_fisleri.php?' . http_build_query(array_filter(['baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen ? '1' : '', 'sayfa' => $p > 1 ? (string)$p : ''], static fn($v) => $v !== ''));
+        if ($pf_page > 1): ?><a class="btn btn-sm btn-ghost" href="<?= h($pf_pg_url($pf_page - 1)) ?>" aria-label="Önceki sayfa">‹ Önceki</a><?php endif; ?>
+        <span>Sayfa <?= $pf_page ?> / <?= $pf_total_pages ?></span>
+        <?php if ($pf_page < $pf_total_pages): ?><a class="btn btn-sm btn-ghost" href="<?= h($pf_pg_url($pf_page + 1)) ?>" aria-label="Sonraki sayfa">Sonraki ›</a><?php endif; ?></span><?php endif; ?><span class="pf-filtreler" id="pfFiltreler" hidden></span><span class="pf-status" id="pfStatus" role="status" aria-live="polite"></span></div>
 </section>
 
-<dialog class="pf-dialog" id="pfDialog">
-    <form id="pfForm" method="dialog" autocomplete="off" novalidate>
-        <div class="pf-dialog-head"><div><h2>Palet Fişi Ekle</h2></div><button type="button" class="pf-close" id="pfClose" aria-label="Kapat">×</button></div>
-        <div class="pf-form-grid">
-            <label class="pf-w3 pf-d2">Tarih <input name="tarih" type="date" value="<?= date('Y-m-d') ?>" required></label>
-            <label class="pf-w3 pf-d2">Belge No <input name="belge_no" id="pfBelgeNo" value="<?= (int)$pf_sonraki_belge ?>" readonly tabindex="-1" class="pf-readonly" title="Otomatik verilir"></label>
-            <label class="pf-cb pf-w6 pf-d2">Parti No <input name="parti_no" data-cb="parti" maxlength="100"></label>
-            <label class="pf-cb pf-w6 pf-d3">Müşteri <input name="firma" data-cb="firma" maxlength="150" required></label>
-            <label class="pf-cb pf-must pf-w6 pf-d3">Müstahsil <input name="mustahsil" data-cb="mustahsil" maxlength="200" placeholder="<?= $mustahsil_aktif ? '' : ($has_mustahsil ? 'Cari İşlemler kurulu değil' : 'Kurulu değil: migrate.php › Palet Fişleri') ?>" <?= $mustahsil_aktif ? '' : 'disabled' ?>></label>
-            <label class="pf-cb pf-w6 pf-d3">Palet <input name="palet" data-cb="palet" class="pf-birimli"><span class="pf-birim" data-birim="palet" hidden></span></label>
-            <label class="pf-cb pf-w6 pf-d3">Kasa Ambalaj <input name="kasa" data-cb="kasa" class="pf-birimli"><span class="pf-birim" data-birim="kasa" hidden></span></label>
-            <label class="pf-cb pf-w4 pf-d3">Ürün <input name="urun" data-cb="urun" maxlength="150" required></label>
-            <label class="pf-w2 pf-d3">Kasa Adedi <input name="kasa_adeti" inputmode="numeric" type="number" min="0" value="0"></label>
-            <label class="pf-kg pf-w2">Brüt (kg) <span class="pf-kg-satir"><input name="brut_kg" inputmode="decimal" autocomplete="off"><button type="button" class="btn btn-ghost pf-kantar" hidden disabled title="Kantar entegrasyonu sonra bağlanacak">Kantardan al</button></span></label>
-            <label class="pf-kg pf-w2">Dara (kg) <input name="dara_kg" id="pfDara" readonly tabindex="-1" class="pf-readonly" value="0" title="Palet + kasa adedi × kasa darasından otomatik hesaplanır"></label>
-            <label class="pf-kg pf-w2">Net (kg) <input name="net_kg" id="pfNet" readonly tabindex="-1" class="pf-readonly" value="0"></label>
-            <div class="pf-uyari" id="pfUyari" role="status" aria-live="polite"></div>
-            <label class="pf-w6 pf-d3">Analiz Durumu <input name="aciklama1" maxlength="2000"></label>
-            <label class="pf-w6 pf-d3">Açıklama <input name="aciklama2" maxlength="2000"></label>
+<div class="mk-win pf-win" id="pfDialog" hidden role="dialog" aria-modal="false" aria-labelledby="pfWinTitle">
+    <div class="mk-win-bar" id="pfWinBar">
+        <div class="mk-win-bar-left">
+            <span class="mk-win-bar-ico" aria-hidden="true">📦</span>
+            <h2 class="mk-win-bar-title" id="pfWinTitle">Palet Fişi Ekle</h2>
         </div>
-        <div class="pf-dialog-foot"><span id="pfFormError" class="pf-error" role="alert"></span><button type="button" class="btn btn-ghost" id="pfCancel">Kapat</button><button type="submit" class="btn btn-primary" id="pfSave">Kaydet <span class="pf-shortcut">F10</span></button></div>
-    </form>
-</dialog>
+        <div class="mk-win-ctrl">
+            <button type="button" class="mk-win-btn" data-pf-win-min title="Küçült" aria-label="Küçült">—</button>
+            <button type="button" class="mk-win-btn" data-pf-win-max title="Büyüt / Küçült" aria-label="Büyüt / Küçült">□</button>
+            <button type="button" class="mk-win-btn mk-win-btn--close" id="pfClose" title="Kapat" aria-label="Kapat">✕</button>
+        </div>
+    </div>
+    <div class="mk-win-body">
+        <form id="pfForm" class="mk-form mk-form-win pf-form-win" autocomplete="off" novalidate>
+            <div class="mk-form-scroll pf-win-scroll">
+                <!-- Genel Bilgiler kartı -->
+                <section class="card mk-card pf-card-genel">
+                    <h3 class="mk-sec-title"><span aria-hidden="true">📋</span> Genel Bilgiler</h3>
+                    <div class="mk-g pf-g-top">
+                        <label class="mk-lbl pf-w3 pf-d2">Tarih <span class="req">*</span>
+                            <input name="tarih" type="date" value="<?= date('Y-m-d') ?>" required>
+                        </label>
+                        <label class="mk-lbl pf-w3 pf-d2">Belge No
+                            <input name="belge_no" id="pfBelgeNo" value="<?= (int)$pf_sonraki_belge ?>" readonly tabindex="-1" class="pf-readonly" title="Otomatik verilir">
+                        </label>
+                        <label class="mk-lbl pf-cb pf-w6 pf-d2">Parti No
+                            <input name="parti_no" data-cb="parti" maxlength="100" autocomplete="off">
+                        </label>
+                        <label class="mk-lbl pf-cb pf-w6 pf-d3">Müşteri <span class="req">*</span>
+                            <input name="firma" data-cb="firma" maxlength="150" required autocomplete="off">
+                        </label>
+                        <label class="mk-lbl pf-cb pf-must pf-w6 pf-d3">Müstahsil
+                            <input name="mustahsil" data-cb="mustahsil" maxlength="200" autocomplete="off" placeholder="<?= $mustahsil_aktif ? '' : ($has_mustahsil ? 'Cari İşlemler kurulu değil' : 'Kurulu değil: migrate.php › Palet Fişleri') ?>" <?= $mustahsil_aktif ? '' : 'disabled' ?>>
+                        </label>
+                    </div>
+                </section>
+
+                <!-- Ambalaj & Ürün (sol) + Tartım Bilgileri (sağ) yan yana -->
+                <div class="pf-cards-row">
+                    <section class="card mk-card pf-card-ambalaj">
+                        <h3 class="mk-sec-title"><span aria-hidden="true">📦</span> Palet, Ambalaj ve Ürün</h3>
+                        <div class="mk-g pf-g-amb">
+                            <label class="mk-lbl pf-cb pf-w6 pf-d3">Palet
+                                <input name="palet" data-cb="palet" class="pf-birimli" autocomplete="off"<?= $ambalaj_aktif ? '' : ' disabled placeholder="Kurulu değil"' ?>>
+                                <span class="pf-birim" data-birim="palet" hidden></span>
+                            </label>
+                            <label class="mk-lbl pf-cb pf-w6 pf-d3">Kasa Ambalaj
+                                <input name="kasa" data-cb="kasa" class="pf-birimli" autocomplete="off"<?= $ambalaj_aktif ? '' : ' disabled placeholder="Kurulu değil"' ?>>
+                                <span class="pf-birim" data-birim="kasa" hidden></span>
+                            </label>
+                            <label class="mk-lbl pf-cb pf-w4 pf-d3">Ürün <span class="req">*</span>
+                                <input name="urun" data-cb="urun" maxlength="150" required autocomplete="off">
+                            </label>
+                            <label class="mk-lbl pf-w2 pf-d3">Kasa Adedi
+                                <input name="kasa_adeti" inputmode="numeric" type="number" min="0" value="0" autocomplete="off">
+                            </label>
+                        </div>
+                        <?php if (!$ambalaj_aktif && is_admin()): ?><p class="pf-sema-not" id="pfSemaNot">Palet / kasa alanları için yönetici: migrate.php › <b>Palet Fişleri</b> ve <b>Stok — Ambalaj tipi</b> kartlarını basın.</p><?php endif; ?>
+                    </section>
+
+                    <section class="card mk-card pf-card-tartim">
+                        <h3 class="mk-sec-title mk-sec-title--tartim"><span aria-hidden="true">⚖️</span> Tartım Bilgileri</h3>
+                        <div class="pf-kg-grid">
+                            <label class="mk-lbl pf-kg pf-w2">Brüt (kg)
+                                <span class="pf-kg-satir">
+                                    <input name="brut_kg" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false">
+                                    <button type="button" class="btn btn-ghost pf-kantar" hidden disabled title="Kantar entegrasyonu sonra bağlanacak">Kantardan al</button>
+                                </span>
+                            </label>
+                            <label class="mk-lbl pf-kg pf-w2">Dara (kg)
+                                <input name="dara_kg" id="pfDara" readonly tabindex="-1" class="pf-readonly" value="0" title="Palet + kasa adedi × kasa darasından otomatik hesaplanır">
+                            </label>
+                            <label class="mk-lbl pf-kg pf-kg-net pf-w2">Net (kg)
+                                <input name="net_kg" id="pfNet" readonly tabindex="-1" class="pf-readonly" value="0">
+                            </label>
+                        </div>
+                        <div class="pf-uyari" id="pfUyari" role="status" aria-live="polite"></div>
+                    </section>
+                </div>
+
+                <!-- Analiz & Açıklama kartı -->
+                <section class="card mk-card pf-card-not">
+                    <h3 class="mk-sec-title"><span aria-hidden="true">📝</span> Analiz ve Açıklama</h3>
+                    <div class="mk-g pf-g-not">
+                        <label class="mk-lbl pf-w6 pf-d3">Analiz Durumu <input name="aciklama1" maxlength="2000" autocomplete="off"></label>
+                        <label class="mk-lbl pf-w6 pf-d3">Açıklama <input name="aciklama2" maxlength="2000" autocomplete="off"></label>
+                    </div>
+                </section>
+            </div>
+            <div class="form-foot mk-foot pf-dialog-foot">
+                <span id="pfFormError" class="pf-error" role="alert"></span>
+                <div class="mk-foot-right">
+                    <button type="button" class="btn btn-ghost" id="pfCancel">✕ Kapat</button>
+                    <button type="submit" class="btn btn-primary" id="pfSave">✓ Kaydet <span class="pf-shortcut">F10</span></button>
+                </div>
+            </div>
+        </form>
+    </div>
+    <div class="mk-win-rh" data-dir="n"></div>
+    <div class="mk-win-rh" data-dir="s"></div>
+    <div class="mk-win-rh" data-dir="e"></div>
+    <div class="mk-win-rh" data-dir="w"></div>
+    <div class="mk-win-rh" data-dir="ne"></div>
+    <div class="mk-win-rh" data-dir="nw"></div>
+    <div class="mk-win-rh" data-dir="se"></div>
+    <div class="mk-win-rh" data-dir="sw"></div>
+</div>
+<div class="mk-win-dock" id="pfWinDock" hidden>
+    <button type="button" class="mk-win-dock-restore" data-pf-win-restore title="Pencereyi geri yükle">
+        <span aria-hidden="true">📦</span>
+        <span id="pfWinDockTitle">Palet Fişi Ekle</span>
+    </button>
+    <button type="button" class="mk-win-dock-close" data-pf-win-close title="Kapat" aria-label="Kapat">✕</button>
+</div>
 <dialog class="pf-dialog pf-bul-dialog" id="pfBulDialog">
     <form id="pfBulForm" method="dialog" autocomplete="off">
         <div class="pf-bul-baslik" id="pfBulBaslik">Parti No</div>
@@ -543,6 +791,10 @@ render_header('Palet Fişleri');
     <div class="pf-dialog-head"><div><h2 id="pfOzetBaslik">Parti</h2><p id="pfOzetAlt">Partinin paletleri. Bir satıra tıklarsanız listede o palete gidilir.</p></div><button type="button" class="pf-close" id="pfOzetKapat" aria-label="Kapat">×</button></div>
     <div class="pf-ozet-gov"><table class="pf-ozet-tablo" id="pfOzetTablo"><thead><tr></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
 </dialog>
-<script>window.PALET_FISLERI = <?= json_encode(['listeler' => $pf_listeler, 'sonrakiBelge' => $pf_sonraki_belge, 'mustahsilAktif' => $mustahsil_aktif, 'tercihSunucu' => kt_hazir($pdo), 'tercih' => kt_oku($pdo, (int)($auth_user['id'] ?? 0), 'palet_fisleri.tablo'), 'baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen, 'tanimTurleri' => array_keys(pf_tanim_turleri())], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script>window.PALET_FISLERI = <?= json_encode(['listeler' => $pf_listeler, 'sonrakiBelge' => $pf_sonraki_belge, 'mustahsilAktif' => $mustahsil_aktif, 'tercihSunucu' => kt_hazir($pdo), 'tercih' => kt_oku($pdo, (int)($auth_user['id'] ?? 0), 'palet_fisleri.tablo'), 'baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen, 'ambalajAktif' => $ambalaj_aktif, 'ambalajTip' => ['palet' => palet_fisleri_ambalaj_tip_id($pdo, 'palet'), 'kasa' => palet_fisleri_ambalaj_tip_id($pdo, 'kasa')], 'firmaUzak' => $pf_firma_uzak, 'mustahsilTip' => palet_fisleri_mustahsil_tipi($pdo)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <script src="assets/palet-fisleri.js?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.js') ?>" defer></script>
+<?php
+// v612: ortak "⚡ Hızlı ekle" penceresi (sayfa betiğinden SONRA, bir kez). İzin (cari/stok create) ya da şema yoksa '' — öğe hiç çizilmez.
+try { echo hizli_kart_bilesen_html(hizli_kart_secenekler($pdo, ['cari', 'stok'])); } catch (Throwable $e) { error_log('[palet_fisleri] hizli_kart: ' . $e->getMessage()); }
+?>
 <?php render_footer();

@@ -224,7 +224,7 @@ $oncekiSatirToplam = $db->query('SELECT line_total FROM foreman_daily_entitlemen
 // oran/aktiflik) ZATEN ÇALIŞTI — şimdi bu tarihsel satırların ETKİLENMEDİĞİ
 // doğrulanır.
 ok9b('23) tarihsel/desteklenmeyen FORKLIFT worker_types SATIRI SİLİNMEDİ', (int)$db->query("SELECT COUNT(*) FROM worker_types WHERE code='FORKLIFT'")->fetchColumn() === $oncekiTipSatirSayisi);
-ok9b('23b) FORKLIFT satırının KENDİSİ (kod/ad) DEĞİŞMEDİ', $db->query("SELECT code,name FROM worker_types WHERE id=$forkliftId")->fetch() === ['code' => 'FORKLIFT', 'name' => 'Forklift Operatörü']);
+ok9b('23b) FORKLIFT satırının KENDİSİ (kod/ad) DEĞİŞMEDİ', $db->query("SELECT code,name FROM worker_types WHERE id=$forkliftId")->fetch() === ['code' => 'FORKLIFT', 'name' => 'FORKLİFT OPERATÖRÜ']);
 
 $tarihselDonem = pdks_gunluk_faz8a_oturum_donemleri(900, $db);
 ok9b('24) tarihsel FORKLIFT dönemi puantaj/geçmiş görünümünde HÂLÂ OKUNABİLİR', count($tarihselDonem) === 1 && $tarihselDonem[0]['tip'] === 'Forklift Operatörü', json_encode($tarihselDonem, JSON_UNESCAPED_UNICODE));

@@ -19,15 +19,29 @@ if (!can('dashboard.read')) {
     forbidden('Hesabınıza henüz hiçbir sayfa için yetki tanımlanmamış. Lütfen sistem yöneticinize başvurun.');
 }
 
-// ── DB-Backup-01: Admin girişinde günlük otomatik yedek ───
+// ── DB-Backup-01 / B-32: Admin girişinde günlük otomatik yedek (yanıtı bloklamadan) ───
 $db_backup_result = null;
 $db_backup_eski   = null;   // DB-Backup-02: son başarılı yedek yok/eski ise uyarı metni
 if (is_admin()) {
     require_once __DIR__ . '/config/db_backup_helpers.php';
-    try {
-        $db_backup_result = create_daily_backup_if_needed(db(), (int)($auth_user['id'] ?? 0));
-    } catch (Throwable $_bkp_err) {
-        // backup hatası ana sayfayı çökertmemeli
+    $_bkp_cron_only = defined('DB_BACKUP_CRON_ONLY') && (bool)DB_BACKUP_CRON_ONLY;
+    $_bkp_uid = (int)($auth_user['id'] ?? 0);
+    if (!$_bkp_cron_only) {
+        if (function_exists('fastcgi_finish_request')) {
+            // B-32: PHP-FPM/LiteSpeed altında yanıt tarayıcıya aktarıldıktan sonra arka planda çalışır (dashboard'u dondurmaz).
+            register_shutdown_function(static function () use ($_bkp_uid): void {
+                if (session_status() === PHP_SESSION_ACTIVE) @session_write_close();
+                @fastcgi_finish_request();
+                try { create_daily_backup_if_needed(db(), $_bkp_uid); } catch (Throwable $_e) { error_log('[db_backup_shutdown] ' . $_e->getMessage()); }
+            });
+        } else {
+            try {
+                if (session_status() === PHP_SESSION_ACTIVE) @session_write_close();
+                $db_backup_result = create_daily_backup_if_needed(db(), $_bkp_uid);
+            } catch (Throwable $_bkp_err) {
+                error_log('[db_backup_index] ' . $_bkp_err->getMessage());
+            }
+        }
     }
     if ($db_backup_result === null) {
         try {
@@ -42,125 +56,10 @@ if (is_admin()) {
     }
 }
 
-// Temel sayaçlar — aktif depo kapsamında
-[$_ds_ix, $_ds_ix_v] = depo_sql_records_in('loading_records');
-$_ds_ix_and = $_ds_ix !== '' ? " AND $_ds_ix" : '';
-$_st_ix = db()->prepare("
-    SELECT
-        (SELECT COUNT(*) FROM loading_records WHERE type='yukleme'{$_ds_ix_and}) AS toplam_kayit,
-        (SELECT COUNT(*) FROM loading_records WHERE type='cikma'{$_ds_ix_and})   AS toplam_cikma,
-        (SELECT COUNT(*) FROM material_definitions WHERE is_active=1) AS tanim_sayisi
-");
-$_st_ix->execute(array_merge($_ds_ix_v, $_ds_ix_v));
-$stats = $_st_ix->fetch();
-
-// Hal Kayıt bekleyen taslak sayısı (yeni halkayit paneli — hks_taslaklar tablosu)
-try {
-    $hks_taslak = (int)db()->query("SELECT COUNT(*) FROM hks_taslaklar")->fetchColumn();
-} catch (PDOException $e) { $hks_taslak = 0; }
-
-// Bildirim bekleyen beyan sayısı — beyan_view'daki buton kapısının SQL karşılığı:
-// plaka dolu + eşleştirme tam + net KG > 0 + durum uygun + aktif bağ yok.
-// Kapı mantığı iki yerde; birini değiştirirken diğerini de güncelle.
-$beyan_bildirim_bekleyen = 0;
-if (can_beyan('notify') && can_beyan('hks.write') && (can('records.write') || is_admin())) {
-    try {
-        $__bd = implode(',', array_fill(0, count(beyan_hks_uygun_durumlar()), '?'));
-        $__st = db()->prepare(
-            "SELECT COUNT(*) FROM customs_declarations d
-             WHERE d.deleted_at IS NULL
-               AND COALESCE(d.vehicle_plate, '') <> ''
-               AND COALESCE(d.hks_firma_id, '') <> ''
-               AND COALESCE(d.hks_urun_id,  '') <> ''
-               AND COALESCE(d.hks_ulke_id,  '') <> ''
-               AND COALESCE(d.net_kg, 0) > 0
-               AND d.status IN ($__bd)
-               AND NOT EXISTS (SELECT 1 FROM beyan_hks_bildirim b
-                               WHERE b.beyan_id = d.id AND b.durum IN (" . beyan_hks_aktif_durumlar_sql() . "))"
-        );
-        $__st->execute(beyan_hks_uygun_durumlar());
-        $beyan_bildirim_bekleyen = (int)$__st->fetchColumn();
-    } catch (PDOException $e) { $beyan_bildirim_bekleyen = 0; }   // tablo/kolon yoksa pasif
-}
-
-// Personel Takibi kartı için: BUGÜNÜN eksik çıkışları (Günlük İşçi modülü) —
-// aktif depo kapsamında (uygulamanın "zorunlu tek depo" kuralıyla AYNI).
-// Hub erişimi personel/kart sayfalarını da kapsar. Günlük işçi sayısı ise
-// yalnız günlük giriş/çıkış veya puantaj sayfasını görebilenlere gösterilir.
-// pdks_gunluk_eksik_cikislar() KENDİ SQL'i YAZILMAZ,
-// config/pdks_gunluk.php'nin tek paylaşılan fonksiyonu (gunluk_isci_puantaj.php
-// İLE AYNI kaynak) çağrılır.
-$personel_eksik_cikis = 0;
-if (role_pdks_can('daily_scan') || role_pdks_can('daily_reports')) {
-    try {
-        require_once __DIR__ . '/config/pdks_gunluk.php';
-        if (pdks_gunluk_sema_hazir(db())) {
-            $personel_eksik_cikis = count(pdks_gunluk_eksik_cikislar(date('Y-m-d'), active_depot() ?? '', null, db()));
-        }
-    } catch (Throwable $e) { $personel_eksik_cikis = 0; }
-}
-
-// Hesap modülü özet — KİŞİSEL: yalnız oturumdaki kullanıcının kayıtları (K3).
-// Eskiden şirketin tamamının bugünkü harcaması ve tüm bekleyen kayıt sayısı
-// herkese görünüyordu; TRY/USD/EUR da toplanıp "₺" yazılıyordu. Tutar yalnız TRY.
-// Yönetici (is_admin / hesap.admin) ek olarak onay bekleyen sayısını görür.
-$hesap_bugun = 0.0; $hesap_bekleyen = 0; $hesap_onay_bekleyen = 0;
-$hesap_yonetici = is_admin() || can('hesap.admin');
-if (can('hesap.read') || is_admin()) {
-    try {
-        $_hu = (int)(current_user()['id'] ?? 0);
-        $_hs = db()->prepare("SELECT COALESCE(SUM(amount),0) FROM account_transactions
-            WHERE user_id = ? AND currency = 'TRY' AND transaction_date = CURDATE()
-              AND type IN ('gider','nakit','havale') AND status <> 'rejected'");
-        $_hs->execute([$_hu]);
-        $hesap_bugun = (float)$_hs->fetchColumn();
-        $_hs = db()->prepare("SELECT COUNT(*) FROM account_transactions
-            WHERE user_id = ? AND status IN ('draft','submitted')");
-        $_hs->execute([$_hu]);
-        $hesap_bekleyen = (int)$_hs->fetchColumn();
-        if ($hesap_yonetici) {
-            $hesap_onay_bekleyen = (int)db()->query("SELECT COUNT(*) FROM account_transactions
-                WHERE status = 'submitted' AND user_id IS NOT NULL")->fetchColumn();
-        }
-    } catch (PDOException $e) {
-        $hesap_bugun = 0.0; $hesap_bekleyen = 0; $hesap_onay_bekleyen = 0;
-    }
-}
-
-// Stok özet artık index'te kullanılmıyor (kartlar reports.php'ye taşındı)
-
-// Mail Merkezi özeti — kartın kapısı mail.php'nin kapısıyla AYNI (can_mail). Tablo kurulu
-// değilse kart yine görünür (sayfa kurulum durumunu anlatır), yalnız rozet yok.
-$mail_okunmamis = 0;
-$mail_cevapsiz24 = 0;   // 24 saattir cevap bekleyen mail (needs_reply=1, replied_at boş, ACL kapsamında)
-if (can_mail('read')) {
-    try {
-        $mail_okunmamis = nav_mail_okunmamis();   // kenar çubuğu rozetiyle AYNI sayı (istek başına tek sorgu)
-        require_once __DIR__ . '/config/mail_core.php';
-        $mail_cevapsiz24 = mail_cevapsiz_eski_sayisi((int)$auth_user['id'], 24);
-    } catch (Throwable $e) { $mail_okunmamis = 0; $mail_cevapsiz24 = 0; }
-}
-
-// Kullanıcı sayısı — sadece users.admin yetkisiyle hesapla
-$kullanici_aktif = 0;
-if (can('users.admin')) {
-    try { $kullanici_aktif = (int)db()->query("SELECT COUNT(*) FROM users WHERE is_active=1")->fetchColumn(); } catch (PDOException $e) {}
-}
-
-// Audit son 24 saat — sadece admin için
-$audit_son24h = 0;
-if (is_admin()) {
-    try { $audit_son24h = (int)db()->query("SELECT COUNT(*) FROM audit_log WHERE created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)")->fetchColumn(); } catch (PDOException $e) {}
-}
-
 // Bölüm görünürlükleri
-// nav_ptak_gorunur(): Personel Takibi kartı bu bölümün içinde — yalnız PDKS
-// izni olan kullanıcı (ör. yalnız attendance.foremen) bölüm kapalı olduğu
-// için kartı hiç göremiyordu, oysa sayfa açılıyor ve sidebar gösteriyordu.
-$_ops_show  = is_admin() || can('records.read') || can('records.write') || beyan_sayfa_erisimi()
-    || can('kantar.read') || can('reports.read') || can('stok.read') || can('hesap.read')
-    || nav_ptak_gorunur() || can_hizli_maliyet('read') || can_siparis('read') || can_mail('read');
-$_ynt_show  = can('defs.read') || can('users.admin') || is_admin();
+// Ana sayfa grup başlıkları, sıralaması, kart sırası ve yetki kapıları TEK kaynak
+// olan nav_menu_modeli('') üzerinden sol kenar çubuğu (render_desktop_sidebar) ile birebir üretilir.
+$__home_menu = nav_menu_modeli('');
 
 render_header('Ana Sayfa');
 render_flash();
@@ -192,254 +91,21 @@ if ($db_backup_result !== null && empty($db_backup_result['busy'])): ?>
 </div>
 <?php endif; ?>
 
-<style>
-/* Dashboard Personel Takibi — örnek görseldeki yeşil giriş / kırmızı çıkış 3D ikonu.
-   Yalnız bu kartı etkiler; yetki, PDKS ve diğer iş mantığına dokunmaz. */
-.home-card-icon-personel {
-    position: relative;
-    overflow: hidden;
-    background: linear-gradient(145deg, #12633f 0%, #073d2c 58%, #052c22 100%) !important;
-}
-.home-card-icon-personel::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    box-shadow: inset 0 2px 5px rgba(255,255,255,.18), inset 0 -4px 8px rgba(0,0,0,.28);
-    pointer-events: none;
-}
-.personel-arrow {
-    position: absolute;
-    left: 22%;
-    width: 48%;
-    height: 18%;
-    border-radius: 999px 3px 3px 999px;
-    filter: drop-shadow(0 3px 2px rgba(0,0,0,.34));
-}
-.personel-arrow::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    width: 0;
-    height: 0;
-    transform: translateY(-50%);
-    border-top: 13px solid transparent;
-    border-bottom: 13px solid transparent;
-}
-.personel-arrow-in {
-    top: 27%;
-    background: linear-gradient(#39ef50, #08c92d);
-    box-shadow: inset 0 2px 2px rgba(255,255,255,.38);
-}
-.personel-arrow-in::after {
-    right: -20px;
-    border-left: 23px solid #0bd333;
-}
-.personel-arrow-out {
-    bottom: 27%;
-    left: 30%;
-    background: linear-gradient(#ff5458, #f02028);
-    box-shadow: inset 0 2px 2px rgba(255,255,255,.34);
-}
-.personel-arrow-out::after {
-    left: -20px;
-    border-right: 23px solid #f4262d;
-}
-</style>
-
-<?php $__rozet_gizle = !icerik_can('dashboard.rozetler'); if ($__rozet_gizle) ob_start();   // v507: sayaç rozetleri ve özet satırları içerik yetkisine bağlı ?>
 <div class="home-grid">
-
-<?php if ($_ops_show): ?>
-<div class="home-section-title">Operasyon</div>
-
-<?php if (role_matrix_page_can('siparis','ogl')): ?>
-    <a href="siparisler.php" class="home-card">
-        <div class="home-card-icon" style="background:#fdf0dc">📦</div>
-        <div class="home-card-title">OGL Siparişler</div>
-    </a>
-<?php endif; ?>
-<?php if (role_matrix_page_can('siparis','frugro')): ?>
-    <a href="frugro_siparis.php" class="home-card">
-        <div class="home-card-icon" style="background:#fdf0dc">📦</div>
-        <div class="home-card-title">Frugro Siparişler</div>
-    </a>
-<?php endif; ?>
-<?php if (role_matrix_page_can('siparis','urun')): ?>
-    <a href="urun_siparis.php" class="home-card">
-        <div class="home-card-icon" style="background:#fff0e2">🛒</div>
-        <div class="home-card-title">Siparişler</div>
-    </a>
-<?php endif; ?>
-
-    <?php if (!function_exists('can') || beyan_sayfa_erisimi()): ?>
-    <a href="beyanlar.php" class="home-card">
-        <div class="home-card-icon" style="background:#ede9fe">🧾</div>
-        <div class="home-card-title">Beyanlar</div>
-        <?php if ($beyan_bildirim_bekleyen > 0): ?>
-        <div class="home-card-badge" style="background:#7c3aed"
-             title="Hal Kayıt bildirimi bekleyen beyan"><?= (int)$beyan_bildirim_bekleyen ?></div>
-        <?php endif; ?>
-    </a>
-    <?php endif; ?>
-
-    <?php if (can('hks.access')): ?>
-    <a href="halkayit/index.php" class="home-card">
-        <div class="home-card-icon" style="background:#e8f0fe">🏛</div>
-        <div class="home-card-title">Hal Bildirimi</div>
-        <?php if ($hks_taslak > 0): ?>
-        <div class="home-card-badge" style="background:#6366f1"><?= (int)$hks_taslak ?></div>
-        <?php endif; ?>
-    </a>
-    <?php endif; ?>
-
-<?php if (can_mail('read')): ?>
-    <a href="mail.php" class="home-card">
-        <div class="home-card-icon" style="background:#e0f4f9">📧</div>
-        <div class="home-card-title">Mail Merkezi</div>
-        <?php if ($mail_okunmamis > 0): ?>
-        <div class="home-card-badge" style="background:var(--warn)"><?= (int)$mail_okunmamis ?></div>
-        <div class="home-card-sub">Okunmamış: <?= (int)$mail_okunmamis ?></div>
-        <?php endif; ?>
-        <?php if ($mail_cevapsiz24 > 0): ?>
-        <div class="home-card-sub home-card-uyari" style="color:var(--danger);font-weight:600">24 saattir cevapsız <?= (int)$mail_cevapsiz24 ?> mail</div>
-        <?php endif; ?>
-    </a>
-<?php endif; ?>
-
-<?php /* v558: Eski Yükleme Planı / Eski Paletleme / Eski Mal Kabul kartları kaldırıldı (eski sistem kalkıyor). */ ?>
-<?php if (can('reports.read')): ?>
-    <a href="reports.php" class="home-card">
-        <div class="home-card-icon" style="background:#faf0ff">📊</div>
-        <div class="home-card-title">Eski Raporlar</div>
-    </a>
-<?php endif; ?>
-
-<?php if (can_hizli_maliyet('read')): ?>
-    <a href="hizli_maliyet.php" class="home-card">
-        <div class="home-card-icon" style="background:transparent"><img src="assets/nav-icons/qcost.svg?v=<?= (int)@filemtime(__DIR__ . '/assets/nav-icons/qcost.svg') ?>" width="64" height="64" alt="" aria-hidden="true"></div>
-        <div class="home-card-title">Hızlı Maliyet</div>
-    </a>
-<?php endif; ?>
-
-<?php if (can('stok.read')): ?>
-    <a href="malzeme_stok.php" class="home-card">
-        <div class="home-card-icon" style="background:#fdf2f8">📦</div>
-        <div class="home-card-title">Malzeme Stok</div>
-    </a>
-<?php endif; ?>
-
-<?php /* Kartın kapısı hesap_can('read') ile AYNI olmalı: eskiden reports.read'e
-         bakıyordu — hesap.read'i olan kullanıcı kartı GÖREMİYOR, yalnız raporu
-         olan görüp 403 yiyordu (Sprint Rol-02). */ ?>
-<?php if (can('hesap.read') || is_admin()): ?>
-    <a href="hesap.php" class="home-card">
-        <div class="home-card-icon" style="background:#fff3e0">🏦</div>
-        <div class="home-card-title">Hesap</div>
-        <?php if ($hesap_bekleyen > 0): ?>
-        <div class="home-card-badge" style="background:var(--warn)"><?= $hesap_bekleyen ?></div>
-        <?php endif; ?>
-        <?php if ($hesap_bugun > 0): ?>
-        <div class="home-card-sub">Bugün: <?= number_format($hesap_bugun, 2, ',', '.') ?> ₺</div>
-        <?php endif; ?>
-        <?php if ($hesap_yonetici && $hesap_onay_bekleyen > 0): ?>
-        <div class="home-card-sub">Onay bekleyen: <?= $hesap_onay_bekleyen ?></div>
-        <?php endif; ?>
-    </a>
-<?php endif; ?>
-
-<?php
-// Faz 7 (Sprint Navigasyon-01): bu kart artık personel_takip.php'ye açılır
-// (kalıcı personel + günlük işçi + hakediş/cari + raporlama merkezi) ve
-// GÖRÜNÜRLÜĞÜ personel_takip.php'nin KENDİ kapı mantığıyla AYNI genişlikte
-// kontrol edilir — TEK kaynak nav_ptak_gorunur() (sidebar + bottomnav ile
-// aynı fonksiyon); kart görünüp sayfa 403 veremez.
-if (nav_ptak_gorunur()):
+<?php foreach ($__home_menu['gruplar'] as $__hg):
+    if (empty($__hg['ogeler'])) continue; ?>
+<div class="home-section-title"><?= h($__hg['ad']) ?></div>
+<?php foreach ($__hg['ogeler'] as $__ho):
+    $__href   = (string)$__ho['href'];
+    $__ikon3d = nav_3d_ikon_url($__href);
 ?>
-    <a href="personel_takip.php" class="home-card">
-        <div class="home-card-icon home-card-icon-personel" aria-hidden="true">
-            <span class="personel-arrow personel-arrow-in"></span>
-            <span class="personel-arrow personel-arrow-out"></span>
-        </div>
-        <div class="home-card-title">Personel Takibi</div>
-        <?php if ($personel_eksik_cikis > 0): ?>
-        <div class="home-card-badge" style="background:var(--danger)"
-             title="Bugün eksik çıkışı olan mesai"><?= (int)$personel_eksik_cikis ?></div>
-        <?php endif; ?>
-        <div class="home-card-sub">Personel, günlük işçi, hakediş ve cari</div>
-    </a>
-<?php endif; ?>
-
-<?php endif; ?>
-
-<?php if ($_ynt_show): ?>
-<div class="home-section-title">Yönetim</div>
-
-<?php if (can('defs.read')): ?>
-    <a href="definitions.php" class="home-card">
-        <div class="home-card-icon" style="background:#fcf2dc">⚙️</div>
-        <div class="home-card-title">Tanımlar</div>
-        <?php if ($stats['tanim_sayisi'] > 0): ?>
-        <div class="home-card-badge" style="background:var(--warn)"><?= (int)$stats['tanim_sayisi'] ?></div>
-        <?php endif; ?>
-    </a>
-<?php endif; ?>
-
-<?php if (can('users.admin')): ?>
-    <a href="users.php" class="home-card">
-        <div class="home-card-icon" style="background:#e8eaf6">👥</div>
-        <div class="home-card-title">Kullanıcılar</div>
-        <?php if ($kullanici_aktif > 0): ?>
-        <div class="home-card-badge" style="background:#5c6bc0"><?= $kullanici_aktif ?></div>
-        <?php endif; ?>
-    </a>
-<?php endif; ?>
-
-<?php if (can('users.admin')): ?>
-    <a href="roles.php" class="home-card">
-        <div class="home-card-icon" style="background:#e7eefc">🛡️</div>
-        <div class="home-card-title">Roller</div>
-    </a>
-<?php endif; ?>
-<?php if (is_admin()): ?>
-    <a href="audit.php" class="home-card">
-        <div class="home-card-icon" style="background:#fce4ec">🧾</div>
-        <div class="home-card-title">İşlem Geçmişi</div>
-        <?php if ($audit_son24h > 0): ?>
-        <div class="home-card-badge" style="background:#e91e63"><?= $audit_son24h ?></div>
-        <?php endif; ?>
-        <div class="home-card-sub">Son 24 saat</div>
-    </a>
-    <a href="admin_db_backups.php" class="home-card">
-        <div class="home-card-icon" style="background:#e8f5e9">🗄️</div>
-        <div class="home-card-title">Veritabanı Yedekleri</div>
-        <div class="home-card-sub">Günlük otomatik</div>
-    </a>
-    <!-- Şema Migrasyon: karttan kaldırıldı — doğrudan URL (migrate.php) ile
-         admin erişir. depo_tasima.php / firma_eslestirme.php v281'de 410
-         tombstone. -->
-<?php endif; ?>
-
-<?php endif; ?>
-
-<?php foreach (nav_muhasebe_gruplari() as $__home_group):
-    // v550: kart, sayfanın kendi kapısıyla (muhasebe_sayfa_can) geçiyorsa çizilir; başlık yalnız görünen kart varsa.
-    $__home_gorunen = array_filter($__home_group[2], fn($__d) => muhasebe_sayfa_can(substr((string)$__d, 0, -4)), ARRAY_FILTER_USE_KEY);
-    if (!$__home_gorunen) continue; ?>
-<div class="home-section-title"><?= h($__home_group[0]) ?></div>
-<?php foreach ($__home_gorunen as $__home_href => [$__home_label, $__home_icon]): ?>
-    <a href="<?= h($__home_href) ?>" class="home-card">
-        <div class="home-card-icon" style="background:var(--primary-soft)"><?= h($__home_icon) ?></div>
-        <div class="home-card-title"><?= h($__home_label) ?></div>
+    <a href="<?= h($__href) ?>" class="home-card">
+        <div class="home-card-icon" aria-hidden="true"><?php if ($__ikon3d !== null): ?><img src="<?= h($__ikon3d) ?>" width="64" height="64" alt="" loading="lazy" decoding="async"><?php else: ?><?= h((string)$__ho['ikon']) ?><?php endif; ?></div>
+        <div class="home-card-title"><?= h($__ho['etiket']) ?></div>
     </a>
 <?php endforeach; ?>
-<?php endforeach; unset($__home_group, $__home_gorunen, $__home_href, $__home_label, $__home_icon); ?>
-
+<?php endforeach; unset($__home_menu, $__hg, $__ho, $__href, $__ikon3d); ?>
 </div>
-<?php if ($__rozet_gizle) {
-    // Rozet ve özet satırları HTML'e hiç yazılmaz (yalnız gizlemek sayıları kaynakta bırakırdı).
-    echo preg_replace('~<div class="home-card-(?:badge|sub)\b[^>]*>.*?</div>\s*~su', '', (string)ob_get_clean());
-} ?>
 
 <!-- Sürüm damgası — mobilde sidebar görünmediği için buraya da konur.
      "Deploy yansıdı mı?" sorusunun telefondan cevabı. -->

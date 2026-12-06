@@ -8,8 +8,10 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/kullanici_tercih.php';
 require_once __DIR__ . '/config/kantar_alanlari_core.php';
+// v612: Mal Kabul öneri/kasa-palet listeleri + Hızlı ekle (eski Tanımlar okunmaz)
+require_once __DIR__ . '/config/kantar_kaynak.php';
 $auth_user = require_login();
-require_perm('kantar.read');
+if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('mal_kabul_fisleri')) { require_perm('kantar.read'); }
 
 $pdo = db();
 
@@ -29,36 +31,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'terci
 // Depo sorumluluğu kısıtı (kantar_fisleri.depo)
 [$_depo_sql, $_depo_params] = depo_sql_column('k.depo');
 
-// Son işlem (Eklendi / Düzeltildi + kim + ne zaman) audit_log'tan okunur; şema değişmez.
-// audit_log / users okunamazsa sütunlar boş döner, liste yine çalışır.
-$islem_sel = "NULL AS islem_kod, NULL AS islem_zaman, '' AS islem_kullanici";
-$islem_join = '';
-try {
-    $pdo->query('SELECT 1 FROM audit_log LIMIT 0'); $pdo->query('SELECT 1 FROM users LIMIT 0');
-    $islem_sel = "al.action AS islem_kod, al.created_at AS islem_zaman, COALESCE(NULLIF(u.display_name, ''), u.username, '') AS islem_kullanici";
-    $islem_join = "LEFT JOIN audit_log al ON al.id = (SELECT MAX(a2.id) FROM audit_log a2 WHERE a2.module = 'kantar' AND a2.record_id = k.id AND a2.action IN ('create', 'update'))
-                   LEFT JOIN users u ON u.id = al.user_id";
-} catch (PDOException $e) {}
-
 // Ek alanlar (şoför / malın sahibi / müstahsil / bahçe): kolonlar kuruluysa sorguya ve tabloya girer
 $ek = kantar_alanlari_durum($pdo);
 $ek_sel = '';
 foreach ($ek as $kolon => $var) { if ($var) $ek_sel .= ", k.`$kolon`"; }
 
+$kf_per_page = 250;
+$kf_page = max(1, (int)($_GET['sayfa'] ?? 1));
+$kf_total = 0;
+$kf_total_pages = 1;
 $rows = [];
 try {
+    $stCnt = $pdo->prepare("SELECT COUNT(*) FROM kantar_fisleri k WHERE 1=1{$_depo_sql}");
+    $stCnt->execute($_depo_params);
+    $kf_total = (int)$stCnt->fetchColumn();
+    $kf_total_pages = max(1, (int)ceil($kf_total / $kf_per_page));
+    $kf_page = min($kf_page, $kf_total_pages);
+    $kf_offset = ($kf_page - 1) * $kf_per_page;
+
     $st = $pdo->prepare(
         "SELECT k.id, k.fis_no, k.giris_tarih, k.plaka, k.firma_adi, k.malin_cinsi, k.geldigi_yer, k.depo,
                 k.palet_sayisi, k.palet_cinsi, k.kasa_sayisi, k.kasa_cinsi, k.tartim1, k.tartim2,
-                k.kasa_dara, k.palet_dara, k.kasa_dara_total, k.palet_dara_total, k.aciklama, k.created_at{$ek_sel}, {$islem_sel}
+                k.kasa_dara, k.palet_dara, k.kasa_dara_total, k.palet_dara_total, k.aciklama, k.created_at{$ek_sel}
          FROM kantar_fisleri k
-         {$islem_join}
          WHERE 1=1{$_depo_sql}
          ORDER BY CAST(k.fis_no AS UNSIGNED) DESC, k.id DESC
-         LIMIT 2000"
+         LIMIT {$kf_per_page} OFFSET {$kf_offset}"
     );
     $st->execute($_depo_params);
     $rows = $st->fetchAll();
+
+    // B-28: Son işlem bilgisini yalnız bu sayfadaki kayıtlar için tek batch sorguyla çek
+    if ($rows !== []) {
+        $ids = array_values(array_unique(array_map(static fn(array $r): int => (int)$r['id'], $rows)));
+        $amap = [];
+        try {
+            foreach (array_chunk($ids, 500) as $chunk) {
+                $ph = implode(',', array_fill(0, count($chunk), '?'));
+                $stA = $pdo->prepare(
+                    "SELECT al.record_id, al.action AS islem_kod, al.created_at AS islem_zaman,
+                            COALESCE(NULLIF(u.display_name, ''), u.username, '') AS islem_kullanici
+                     FROM audit_log al
+                     INNER JOIN (
+                         SELECT record_id, MAX(id) AS max_id
+                         FROM audit_log
+                         WHERE module = 'kantar' AND action IN ('create', 'update') AND record_id IN ($ph)
+                         GROUP BY record_id
+                     ) mx ON mx.max_id = al.id
+                     LEFT JOIN users u ON u.id = al.user_id"
+                );
+                $stA->execute($chunk);
+                foreach ($stA->fetchAll(PDO::FETCH_ASSOC) as $a) {
+                    $amap[(int)$a['record_id']] = $a;
+                }
+            }
+        } catch (PDOException $e) {}
+        foreach ($rows as &$r) {
+            $a = $amap[(int)$r['id']] ?? null;
+            $r['islem_kod']       = $a['islem_kod'] ?? null;
+            $r['islem_zaman']     = $a['islem_zaman'] ?? null;
+            $r['islem_kullanici'] = (string)($a['islem_kullanici'] ?? '');
+        }
+        unset($r);
+    }
 } catch (PDOException $e) {}
 
 function kf_liste_tarih(?string $v, bool $saat = false): string {
@@ -73,7 +108,7 @@ $TERCIH_ANAHTAR = 'kantar.tablo';
 // Sütun sırası (başlık, süzgeç satırı ve hücreler aynı listeden): [anahtar, başlık, tür]
 $KOLONLAR = [['fis_no', 'Fiş No', ''], ['tarih', 'Tarih', ''], ['plaka', 'Plaka', '']];
 if (!empty($ek['sofor'])) $KOLONLAR[] = ['sofor', 'Şoför', ''];
-array_push($KOLONLAR, ['firma', 'Firma', ''], ['malin', 'Malın Cinsi', '']);
+array_push($KOLONLAR, ['firma', 'Firma', ''], ['malin', 'Ürün', '']);
 if (!empty($ek['mal_sahibi'])) $KOLONLAR[] = ['mal_sahibi', 'Malın Sahibi', ''];
 if (!empty($ek['mustahsil'])) $KOLONLAR[] = ['mustahsil', 'Müstahsil', ''];
 if (!empty($ek['bahce'])) $KOLONLAR[] = ['bahce', 'Bahçe', ''];
@@ -96,7 +131,7 @@ render_flash();
             <div class="pf-tb-grup">
                 <button type="button" class="pf-tb" id="kfYazdirBtn" title="Görünen listeyi (süzgeç ve sütun ayarıyla) yazdırır">⎙ Yazdır</button>
                 <button type="button" class="pf-tb" id="kfFiltreTemizle" title="Tüm süzgeçleri kaldırır" hidden>✕ Süzgeçleri temizle</button>
-                <?php if ($can_create): ?><a href="kantar_create.php" class="pf-tb pf-tb-ekle" title="Yeni mal kabul fişi">＋ Yeni Mal Kabul Fişi</a><?php endif; ?>
+                <?php if ($can_create): ?><button type="button" class="pf-tb pf-tb-ekle" data-mk-win-open title="Yeni mal kabul fişi">＋ Yeni Mal Kabul Fişi</button><?php endif; ?>
             </div>
         </div>
     </div>
@@ -153,7 +188,7 @@ render_flash();
             <?php endforeach; ?>
             </tbody>
         </table>
-        <div class="pf-empty" id="kfEmpty" <?= $rows ? 'hidden' : '' ?>><?= $rows ? 'Süzgeçlerle eşleşen fiş yok.' : 'Henüz mal kabul fişi yok.' ?><?php if (!$rows && $can_create): ?> <a href="kantar_create.php">İlk fişi oluşturun</a><?php endif; ?></div>
+        <div class="pf-empty" id="kfEmpty" <?= $rows ? 'hidden' : '' ?>><?= $rows ? 'Süzgeçlerle eşleşen fiş yok.' : 'Henüz mal kabul fişi yok.' ?><?php if (!$rows && $can_create): ?> <button type="button" class="pf-tb pf-tb-ekle" data-mk-win-open>İlk fişi oluşturun</button><?php endif; ?></div>
     </div>
     <div class="pf-bottom" id="kfOzet">
         <div class="pf-kart"><i aria-hidden="true">▤</i><div><span><em class="pf-u">FİŞ</em><em class="pf-k">FİŞ</em></span><strong data-sum="fis">0</strong></div></div>
@@ -163,13 +198,72 @@ render_flash();
         <div class="pf-kart"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">DARA</em><em class="pf-k">DARA</em></span><strong data-sum="dara">0</strong></div></div>
         <div class="pf-kart"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">NET KG</em><em class="pf-k">NET</em></span><strong data-sum="net">0</strong></div></div>
     </div>
-    <div class="pf-foot"><span>T.Kayıt: <strong id="kfCount"><?= count($rows) ?></strong></span><span class="pf-status" id="kfStatus" role="status" aria-live="polite"></span></div>
+    <div class="pf-foot"><span>T.Kayıt: <strong id="kfCount"><?= count($rows) ?></strong><?php if ($kf_total > count($rows)): ?> / <?= $kf_total ?><?php endif; ?></span><?php if ($kf_total_pages > 1): ?><span class="pf-sayfalama" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px"><?php if ($kf_page > 1): ?><a class="btn btn-sm btn-ghost" href="kantar.php<?= $kf_page - 1 > 1 ? '?sayfa=' . ($kf_page - 1) : '' ?>" aria-label="Önceki sayfa">‹ Önceki</a><?php endif; ?><span>Sayfa <?= $kf_page ?> / <?= $kf_total_pages ?></span><?php if ($kf_page < $kf_total_pages): ?><a class="btn btn-sm btn-ghost" href="kantar.php?sayfa=<?= $kf_page + 1 ?>" aria-label="Sonraki sayfa">Sonraki ›</a><?php endif; ?></span><?php endif; ?><span class="pf-status" id="kfStatus" role="status" aria-live="polite"></span></div>
 </section>
 <dialog class="pf-dialog pf-sutun-dialog" id="kfSutunDialog">
     <div class="pf-dialog-head"><div><h2>Sütunlar</h2></div><button type="button" class="pf-close" id="kfSutunKapat" aria-label="Kapat">×</button></div>
     <div class="pf-sutun-liste" id="kfSutunListe"></div>
     <div class="pf-dialog-foot"><button type="button" class="btn btn-ghost" id="kfSutunHepsi" style="margin-right:auto">Tümünü göster</button><button type="button" class="btn btn-primary" id="kfSutunTamam">Tamam</button></div>
 </dialog>
+<?php if ($can_create):
+    $kantar_window_mode = true;
+    $form_action        = 'kantar_create.php';
+    $title              = 'Yeni Mal Kabul Fişi';
+    $page_title         = $title;
+    $submit_label       = 'Kaydet';
+    $is_edit            = false;
+    $errors             = [];
+    $existing_gruplar   = [];
+    $existing_kp        = [];
+    $fis = [
+        'fis_no' => '', 'plaka' => '', 'firma_adi' => '',
+        'giris_tarih' => date('Y-m-d\TH:i'), 'cikis_tarih' => '', 'operator_adi' => '',
+        'malin_cinsi' => '', 'geldigi_yer' => '', 'gittigi_yer' => '',
+        'aciklama' => '',
+        'sofor' => '', 'mal_sahibi' => '', 'mustahsil' => '', 'bahce' => '',
+        'depo' => (function_exists('active_depot') ? active_depot() : null) ?? '',
+        'parti_no' => '',
+        'tartim1' => '', 'alibi1' => '',
+        'tartim2' => '', 'alibi2' => '',
+        'foto_data' => '',
+        'urun_fiyati' => '',
+    ];
+    $_mk_auto_open = isset($_GET['yeni']) ? '1' : '0';
+?>
+<div id="mkWin" class="mk-win" role="dialog" aria-modal="false" aria-labelledby="mkWinTitle" data-auto-open="<?= $_mk_auto_open ?>" hidden>
+    <div class="mk-win-bar" id="mkWinBar">
+        <div class="mk-win-bar-left">
+            <span class="mk-win-bar-ico" aria-hidden="true">⚖️</span>
+            <span class="mk-win-bar-title" id="mkWinTitle">Yeni Mal Kabul Fişi</span>
+        </div>
+        <div class="mk-win-ctrl">
+            <button type="button" class="mk-win-btn" data-mk-win-min title="Küçült" aria-label="Küçült">—</button>
+            <button type="button" class="mk-win-btn" data-mk-win-max title="Büyüt / Küçült" aria-label="Büyüt / Küçült">□</button>
+            <button type="button" class="mk-win-btn mk-win-btn--close" data-mk-win-close title="Kapat" aria-label="Kapat">✕</button>
+        </div>
+    </div>
+    <div class="mk-win-body" id="mkWinBody">
+        <?php require __DIR__ . '/_kantar_form.php'; ?>
+    </div>
+    <div class="mk-win-rh" data-dir="n" aria-hidden="true"></div>
+    <div class="mk-win-rh" data-dir="s" aria-hidden="true"></div>
+    <div class="mk-win-rh" data-dir="e" aria-hidden="true"></div>
+    <div class="mk-win-rh" data-dir="w" aria-hidden="true"></div>
+    <div class="mk-win-rh" data-dir="ne" aria-hidden="true"></div>
+    <div class="mk-win-rh" data-dir="nw" aria-hidden="true"></div>
+    <div class="mk-win-rh" data-dir="se" aria-hidden="true"></div>
+    <div class="mk-win-rh" data-dir="sw" aria-hidden="true"></div>
+</div>
+<div id="mkWinDock" class="mk-win-dock" hidden>
+    <button type="button" class="mk-win-dock-restore" data-mk-win-restore title="Pencereyi geri yükle">
+        <span aria-hidden="true">⚖️</span>
+        <span>Yeni Mal Kabul Fişi</span>
+    </button>
+    <button type="button" class="mk-win-dock-close" data-mk-win-close title="Kapat" aria-label="Kapat">✕</button>
+</div>
+<?= kantar_hizli_bilesen($pdo) /* v612: ortak "Hızlı ekle" penceresi — kantarForm DIŞINDA, bir kez; izin/şema yoksa boş */ ?>
+<script src="assets/kantar-pencere.js?v=<?= h(APP_SURUM) ?>" defer></script>
+<?php endif; ?>
 <script>window.KANTAR_LISTE = <?= json_encode(['tercihSunucu' => kt_hazir($pdo), 'tercih' => kt_oku($pdo, (int)($auth_user['id'] ?? 0), $TERCIH_ANAHTAR), 'anahtar' => $TERCIH_ANAHTAR], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <script src="assets/kantar-liste.js?v=<?= (int)@filemtime(__DIR__ . '/assets/kantar-liste.js') ?>" defer></script>
 <?php render_footer(); ?>

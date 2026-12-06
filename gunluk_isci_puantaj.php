@@ -119,6 +119,15 @@ require __DIR__ . '/_puantaj_toplu_ajax.php';
 // ── CSV export — MEVCUT filtreyi yansıtır (görev talimatı madde 12) ──
 $gp_filtre = ['tarih' => $tarih, 'cavus' => $cavusId, 'durum' => $durum_f];
 
+// Hem yeni BÜYÜK HARF (KADIN/ERKEK) hem geçmiş (Kadın/Erkek) snapshot adlarını birlikte topla
+$girisTipSay = static function (array $giris, string $kod): int {
+    $t = 0;
+    foreach ($giris as $ad => $n) {
+        if (pdks_gunluk_tip_kod_adindan((string)$ad) === $kod) $t += (int)$n;
+    }
+    return $t;
+};
+
 // ── XLSX export — CSV ile aynı satırlar, sayılar sayı hücresi ──
 if (isset($_GET['xlsx'])) {
     $ad = fn(string $b) => ['baslik' => $b, 'tip' => 'tamsayi', 'topla' => true];
@@ -129,7 +138,7 @@ if (isset($_GET['xlsx'])) {
     $sat = [];
     foreach ($gunListesi as $row) {
         $s = $row['session'];
-        $sat[] = [$s['work_date'], $s['depo'], $s['foreman_name_snapshot'], $row['giris']['Kadın'] ?? 0, $row['giris']['Erkek'] ?? 0,
+        $sat[] = [$s['work_date'], $s['depo'], $s['foreman_name_snapshot'], $girisTipSay($row['giris'] ?? [], 'KADIN'), $girisTipSay($row['giris'] ?? [], 'ERKEK'),
                   $row['giris_toplam'], $row['cikis_toplam'], $row['eksik_toplam'], $row['durum']['etiket'],
                   $row['ilk_giris'] ? date('H:i', strtotime($row['ilk_giris'])) : '', $row['son_cikis'] ? date('H:i', strtotime($row['son_cikis'])) : ''];
     }
@@ -158,8 +167,8 @@ if (isset($_GET['csv'])) {
             $s['work_date'],
             $s['depo'],
             $s['foreman_name_snapshot'],
-            $row['giris']['Kadın'] ?? 0,
-            $row['giris']['Erkek'] ?? 0,
+            $girisTipSay($row['giris'] ?? [], 'KADIN'),
+            $girisTipSay($row['giris'] ?? [], 'ERKEK'),
             $row['giris_toplam'],
             $row['cikis_toplam'],
             $row['eksik_toplam'],
@@ -225,9 +234,9 @@ $durum_secenekleri = ['' => 'Tümü', 'acik' => 'Açık', 'kapali' => 'Kapalı',
     <div class="pdks-kiosk-counter-totals">
         <div class="pdks-kiosk-counter-box"><div class="lbl">Aktif Çavuş</div><div class="val"><?= (int)$gunOzeti['aktif_cavus'] ?></div></div>
         <?php foreach (pdks_gunluk_tip_sistem_sutunlari() as $tc): /* v299: tip kayıt defteri — Kadın/Erkek/Rampacı */ ?>
-        <div class="pdks-kiosk-counter-box"><div class="lbl"><?= h($tc['sayac']) ?></div><div class="val"><?= (int)($gunOzeti['giris'][$tc['ad']] ?? 0) ?></div></div>
+        <div class="pdks-kiosk-counter-box"><div class="lbl"><?= h($tc['sayac']) ?></div><div class="val"><?= $girisTipSay($gunOzeti['giris'], $tc['kod']) ?></div></div>
         <?php endforeach; ?>
-        <?php if ((int)($gunOzeti['giris'][PDKS_GUNLUK_KARISIK_AD] ?? 0) > 0): ?><div class="pdks-kiosk-counter-box"><div class="lbl">Karışık (atanmamış)</div><div class="val"><?= (int)$gunOzeti['giris'][PDKS_GUNLUK_KARISIK_AD] ?></div></div><?php endif; ?>
+        <?php $gunKarisik = $girisTipSay($gunOzeti['giris'], PDKS_GUNLUK_KARISIK_KOD); if ($gunKarisik > 0): ?><div class="pdks-kiosk-counter-box"><div class="lbl">Karışık (atanmamış)</div><div class="val"><?= $gunKarisik ?></div></div><?php endif; ?>
         <div class="pdks-kiosk-counter-box"><div class="lbl">Toplam İşçi</div><div class="val"><?= (int)$gunOzeti['giris_toplam'] ?></div></div>
         <div class="pdks-kiosk-counter-box"><div class="lbl">Tam Çıkış</div><div class="val"><?= (int)$gunOzeti['tam_cikis'] ?></div></div>
         <div class="pdks-kiosk-counter-box eksik"><div class="lbl">Eksik Çıkış</div><div class="val"><?= (int)$gunOzeti['eksik_cikis'] ?></div></div>
@@ -257,12 +266,12 @@ $durum_secenekleri = ['' => 'Tümü', 'acik' => 'Açık', 'kapali' => 'Kapalı',
     <th>Durum</th>
 </tr></thead>
 <tbody>
-<?php foreach ($gunListesi as $row): $s = $row['session']; $detayUrl = 'gunluk_isci_puantaj_detay.php?id=' . (int)$s['id']; ?>
+<?php foreach ($gunListesi as $row): $s = $row['session']; $detayUrl = 'gunluk_isci_puantaj_detay.php?id=' . (int)$s['id']; $rowKarisik = $girisTipSay($row['giris'], PDKS_GUNLUK_KARISIK_KOD); ?>
 <tr class="pdks-satir-link" data-href="<?= h($detayUrl) ?>" tabindex="0" title="Mesai detayını aç">
     <td class="pdks-row-name"><a href="<?= h($detayUrl) ?>" class="pdks-satir-ana"><?= h($s['foreman_name_snapshot']) ?></a></td>
     <td class="muted"><?= h($s['depo'] ?: '—') ?></td>
-    <?php foreach (pdks_gunluk_tip_sistem_sutunlari() as $tc): ?><td><?= (int)($row['giris'][$tc['ad']] ?? 0) ?></td><?php endforeach; ?>
-    <td><strong><?= (int)$row['giris_toplam'] ?></strong><?php if ((int)($row['giris'][PDKS_GUNLUK_KARISIK_AD] ?? 0) > 0): /* v295: atanmamış Karışık ipucu */ ?><br><span class="pdks-badge pdks-badge-karisik pdks-gp-karisik" title="Mesai Detayı → Otomatik Ata">🎲 <?= (int)$row['giris'][PDKS_GUNLUK_KARISIK_AD] ?> Karışık</span><?php endif; ?></td>
+    <?php foreach (pdks_gunluk_tip_sistem_sutunlari() as $tc): ?><td><?= $girisTipSay($row['giris'], $tc['kod']) ?></td><?php endforeach; ?>
+    <td><strong><?= (int)$row['giris_toplam'] ?></strong><?php if ($rowKarisik > 0): /* v295: atanmamış Karışık ipucu */ ?><br><span class="pdks-badge pdks-badge-karisik pdks-gp-karisik" title="Mesai Detayı → Otomatik Ata">🎲 <?= $rowKarisik ?> Karışık</span><?php endif; ?></td>
     <td><?= (int)$row['cikis_toplam'] ?></td>
     <td><?= $row['eksik_toplam'] > 0 ? '<span style="color:var(--warn);font-weight:700">' . (int)$row['eksik_toplam'] . '</span>' : '0' ?></td>
     <?php $fs = $fmServis[(int)$s['id']] ?? null; ?>
@@ -278,7 +287,7 @@ $durum_secenekleri = ['' => 'Tümü', 'acik' => 'Açık', 'kapali' => 'Kapalı',
 </div>
 
 <div class="pdks-cards mobile-only">
-<?php foreach ($gunListesi as $row): $s = $row['session']; ?>
+<?php foreach ($gunListesi as $row): $s = $row['session']; $rowKarisik = $girisTipSay($row['giris'], PDKS_GUNLUK_KARISIK_KOD); ?>
 <a href="gunluk_isci_puantaj_detay.php?id=<?= (int)$s['id'] ?>" class="pdks-card-item" style="text-decoration:none;color:inherit">
     <div class="pdks-card-top">
         <div class="pdks-card-meta">
@@ -287,8 +296,8 @@ $durum_secenekleri = ['' => 'Tümü', 'acik' => 'Açık', 'kapali' => 'Kapalı',
         </div>
         <span class="pdks-badge pdks-badge-<?= h($row['durum']['kod']) ?>"><?= h($row['durum']['etiket']) ?></span>
     </div>
-    <?php foreach (pdks_gunluk_tip_sistem_sutunlari() as $tc): ?><div class="pdks-kiosk-counter-row"><span><?= h($tc['kisa']) ?></span><span class="n"><?= (int)($row['giris'][$tc['ad']] ?? 0) ?></span></div><?php endforeach; ?>
-    <?php if ((int)($row['giris'][PDKS_GUNLUK_KARISIK_AD] ?? 0) > 0): ?><div class="pdks-kiosk-counter-row"><span><span class="pdks-badge pdks-badge-karisik" style="margin-left:0">🎲 Karışık (atanmamış)</span></span><span class="n"><?= (int)$row['giris'][PDKS_GUNLUK_KARISIK_AD] ?></span></div><?php endif; ?>
+    <?php foreach (pdks_gunluk_tip_sistem_sutunlari() as $tc): ?><div class="pdks-kiosk-counter-row"><span><?= h($tc['kisa']) ?></span><span class="n"><?= $girisTipSay($row['giris'], $tc['kod']) ?></span></div><?php endforeach; ?>
+    <?php if ($rowKarisik > 0): ?><div class="pdks-kiosk-counter-row"><span><span class="pdks-badge pdks-badge-karisik" style="margin-left:0">🎲 Karışık (atanmamış)</span></span><span class="n"><?= $rowKarisik ?></span></div><?php endif; ?>
     <div class="pdks-kiosk-counter-row"><span>Toplam</span><span class="n"><strong><?= (int)$row['giris_toplam'] ?></strong></span></div>
     <div class="pdks-kiosk-counter-row"><span>Eksik</span><span class="n"<?= $row['eksik_toplam'] > 0 ? ' style="color:var(--warn);font-weight:700"' : '' ?>><?= (int)$row['eksik_toplam'] ?></span></div>
     <?php $fs = $fmServis[(int)$s['id']] ?? null; ?>

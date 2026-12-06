@@ -66,7 +66,7 @@ $c1 = yeniCavus('Çavuş U1');
 $eski = fisYap(['ERKEK' => [12, 1]], ['cavus' => $c1, 'fis_no' => 'U-001', 'servis' => ['buyuk' => 0, 'kucuk' => 1]]);
 $r0 = yaz1($eski, $sec);
 $sid1 = (int)$r0['session_id'];
-ok('1a) eski kuralla yazıldı (13 aktif dönem, 1 Yarım, Şeritçi yok)', $r0['durum'] === 'yazildi' && aktifTipSay($sid1) === ['Erkek' => 13] && svAktif($sid1)['KUCUK'] === 1, j([$r0['mesaj'] ?? '', aktifTipSay($sid1)]));
+ok('1a) eski kuralla yazıldı (13 aktif dönem, 1 Yarım, Şeritçi yok)', $r0['durum'] === 'yazildi' && aktifTipSay($sid1) === ['ERKEK' => 13] && svAktif($sid1)['KUCUK'] === 1, j([$r0['mesaj'] ?? '', aktifTipSay($sid1)]));
 // taslak hakediş (yeniden hesaplama bayrağı testi için)
 db()->prepare("INSERT INTO foreman_daily_entitlements (session_id, foreman_id, work_date, depo, status, needs_recalculation) VALUES (?, ?, ?, 'Depo A', 'draft', 0)")->execute([$sid1, $c1, $eski['tarih']]);
 $yeni = fisYap(['ERKEK' => [12, 0], 'SERITCI' => [1, 0]], ['cavus' => $c1, 'fis_no' => 'U-001', 'servis' => ['buyuk' => 0, 'kucuk' => 1]]);
@@ -82,18 +82,18 @@ ok('1c) önizleme durumu "ustune", seçilebilir ama varsayılan SEÇİLİ DEĞİ
 ok('1c2) «aynı saatlerde kartsız kayıt zaten var» uyarısı üstüne yazda GÖSTERİLMEZ (kayıtlar iptal edilecek)', !hVarU($m, 'tekrar eklemediğinizden'), j($m['uyarilar']));
 ok('1d) otomatik revizyon: Excel rev 0 → efektif rev 1', (int)$m['rev'] === 1 && $m['ustune']['hedef_rev'] === 1 && $m['ustune']['onceki_rev'] === 0, j($m['ustune'] ?? null));
 $u = $m['ustune'];
-ok('1e) ESKİ özet: Erkek 13 kişi (12 Tam + 1 Yarım) · YENİ: Erkek 12, Şeritçi 1', ($u['eski']['Erkek']['kisi'] ?? 0) === 13 && ($u['eski']['Erkek']['yarim'] ?? 0) === 1 && ($u['eski']['Erkek']['tam'] ?? 0) === 12 && ($u['yeni']['Erkek']['kisi'] ?? 0) === 12 && ($u['yeni']['Şeritçi']['kisi'] ?? 0) === 1, j([$u['eski'], $u['yeni']]));
-ok('1f) okunur satırlar: «Erkek: 13 kişi (12 Tam, 1 Yarım)»', in_array('Erkek: 13 kişi (12 Tam, 1 Yarım)', pdks_fis_ozet_satirlari($u['eski']), true), j(pdks_fis_ozet_satirlari($u['eski'])));
+ok('1e) ESKİ özet: Erkek 13 kişi (12 Tam + 1 Yarım) · YENİ: Erkek 12, Şeritçi 1', ($u['eski']['ERKEK']['kisi'] ?? 0) === 13 && ($u['eski']['ERKEK']['yarim'] ?? 0) === 1 && ($u['eski']['ERKEK']['tam'] ?? 0) === 12 && ($u['yeni']['ERKEK']['kisi'] ?? 0) === 12 && ($u['yeni']['ŞERİTÇİ']['kisi'] ?? 0) === 1, j([$u['eski'], $u['yeni']]));
+ok('1f) okunur satırlar: «Erkek: 13 kişi (12 Tam, 1 Yarım)»', in_array('ERKEK: 13 kişi (12 Tam, 1 Yarım)', pdks_fis_ozet_satirlari($u['eski']), true), j(pdks_fis_ozet_satirlari($u['eski'])));
 ok('1g) önizleme YAN ETKİSİZ (hiçbir sayım değişmedi)', $once === sayimlar());
 ok('1h) iptal edilecek servis: 1 Küçük kayıt (fiş etiketli)', count($u['servis_iptal']) === 1 && $u['servis_eski']['KUCUK'] === 1, j($u));
 
 $r1 = pdks_fis_yaz(db(), [$yeni], $ust, 1, str_repeat('c', 64), [$yeni['satir']], [$yeni['satir'] => $m['hash']])['sonuclar'][0];
 ok('1i) yazıldı: durum yazildi', $r1['durum'] === 'yazildi', j($r1));
 ok('1j) aynı mesai (session_id aynı); sonuç ekranı EFEKTİF revizyonu gösterir (rev 1)', (int)$r1['session_id'] === $sid1 && (int)$r1['rev'] === 1, j([$r1['session_id'], $r1['rev'] ?? null]));
-ok('1k) aktif dönemler: Erkek 12 + Şeritçi 1; eski 13 dönem İPTAL (silinmedi)', aktifTipSay($sid1) === ['Erkek' => 12, 'Şeritçi' => 1] && iptalSay($sid1) === 13, j([aktifTipSay($sid1), iptalSay($sid1)]));
+ok('1k) aktif dönemler: Erkek 12 + Şeritçi 1; eski 13 dönem İPTAL (silinmedi)', aktifTipSay($sid1) === ['ERKEK' => 12, 'ŞERİTÇİ' => 1] && iptalSay($sid1) === 13, j([aktifTipSay($sid1), iptalSay($sid1)]));
 ok('1l) toplam dönem satırı 26 (13 eski + 13 yeni; HARD DELETE yok)', (int)db()->query("SELECT COUNT(*) FROM daily_worker_work_periods WHERE session_id = $sid1")->fetchColumn() === 26);
 $vr = db()->query("SELECT DISTINCT void_reason FROM daily_worker_work_periods WHERE session_id = $sid1 AND is_voided = 1")->fetchAll(PDO::FETCH_COLUMN);
-ok('1m) void_reason gerekçeyi taşır', $vr === ['Fiş üstüne yazıldı: Eski 12+1 kuralı düzeltildi'], j($vr));
+ok('1m) void_reason gerekçeyi taşır', $vr === ['Fiş üstüne yazıldı: ESKİ 12+1 KURALI DÜZELTİLDİ'], j($vr));
 ok('1n) iptal edilenlerde onay alanları sıfır (Yarım kararı kalmadı)', (int)db()->query("SELECT COUNT(*) FROM daily_worker_work_periods WHERE session_id = $sid1 AND is_voided = 1 AND approved_attendance_class IS NOT NULL")->fetchColumn() === 0);
 $ozet = $r1['yazilan'];
 ok('1o) sonuç: ustune_iptal=13, servis_iptal=1, kisi=13', $ozet['ustune_iptal'] === 13 && $ozet['servis_iptal'] === 1 && $ozet['kisi'] === 13, j($ozet));
@@ -110,7 +110,7 @@ ok('1t) Toplu işlem listesi: eski toplu «geri alındı» (aktif 0), yeni toplu
 ok('1u) audit: eski dönemler için 13 puantaj_iptal (ustune_yaz işaretli, toplu_id eski) + 1 puantaj_toplu_geri_al', (int)db()->query("SELECT COUNT(*) FROM audit_log WHERE action='puantaj_iptal' AND new_values LIKE '%\"ustune_yaz\":true%'")->fetchColumn() === 13 && (int)db()->query("SELECT COUNT(*) FROM audit_log WHERE action='puantaj_toplu_geri_al' AND record_id = $sid1")->fetchColumn() === 1);
 ok('1v) taslak hakediş «yeniden hesapla» bayrağı alındı', (int)db()->query("SELECT needs_recalculation FROM foreman_daily_entitlements WHERE session_id = $sid1")->fetchColumn() === 1);
 $ent = pdks_faz8b_gun_mesai_ozeti([$sid1], db());
-ok('1w) Mesai Özeti: Erkek Tam 12 · Yarım 0 · Şeritçi Tam 1', ($ent['tanim']['Erkek']['tam'] ?? 0) === 12 && ($ent['tanim']['Erkek']['yarim'] ?? 0) === 0 && ($ent['tanim']['Şeritçi']['tam'] ?? 0) === 1, j($ent['tanim'] ?? $ent));
+ok('1w) Mesai Özeti: Erkek Tam 12 · Yarım 0 · Şeritçi Tam 1', ($ent['tanim']['ERKEK']['tam'] ?? 0) === 12 && ($ent['tanim']['ERKEK']['yarim'] ?? 0) === 0 && ($ent['tanim']['ŞERİTÇİ']['tam'] ?? 0) === 1, j($ent['tanim'] ?? $ent));
 $m2 = pdks_fis_degerlendir(db(), $yeni, $sec, 1);
 ok('1x) ustune KAPALI ve Excel rev 0: rev0 istek hâlâ "zaten"', $m2['durum'] === 'zaten');
 
@@ -127,10 +127,10 @@ $sonra = sayimlar();
 db()->exec('DROP TRIGGER ust_kir');
 ok('2a) iptal adımı hata verince fiş yazılmaz (durum hata)', $r2b['durum'] === 'hata', j($r2b));
 ok('2b) HİÇBİR sayım değişmedi (dönem/olay/kart/mesai/audit/servis/iptal)', $once === $sonra, j([$once, $sonra]));
-ok('2c) eski kayıtlar HÂLÂ aktif (Erkek 6), Şeritçi yok, eski servis aktif', aktifTipSay($sid2) === ['Erkek' => 6] && svAktif($sid2)['BUYUK'] === 1);
+ok('2c) eski kayıtlar HÂLÂ aktif (Erkek 6), Şeritçi yok, eski servis aktif', aktifTipSay($sid2) === ['ERKEK' => 6] && svAktif($sid2)['BUYUK'] === 1);
 ok('2d) fis_yukle izi eklenmedi (yalnız ilk yazım)', count(fisYukleAudit($sid2)) === 1);
 $r2c = pdks_fis_yaz(db(), [$y2], $ust, 1, str_repeat('c', 64), [$y2['satir']], [$y2['satir'] => $m2['hash']])['sonuclar'][0];
-ok('2e) sorun giderilince aynı önizleme hash\'iyle yazılır (rev 1)', $r2c['durum'] === 'yazildi' && aktifTipSay($sid2) === ['Erkek' => 5, 'Şeritçi' => 1], j($r2c));
+ok('2e) sorun giderilince aynı önizleme hash\'iyle yazılır (rev 1)', $r2c['durum'] === 'yazildi' && aktifTipSay($sid2) === ['ERKEK' => 5, 'ŞERİTÇİ' => 1], j($r2c));
 
 echo "\n=== 3. Hash kapsamı / çift tıklama / ardışık üstüne yaz ===\n";
 $c3 = yeniCavus('Çavuş U3');
@@ -143,7 +143,7 @@ $p1 = pdks_fis_yaz(db(), [$y3], $ust, 1, 'x', [$y3['satir']], [$y3['satir'] => $
 ok('3a) birinci yazma başarılı', $p1['durum'] === 'yazildi');
 $p2 = pdks_fis_yaz(db(), [$y3], $ust, 1, 'x', [$y3['satir']], [$y3['satir'] => $m3['hash']])['sonuclar'][0];
 ok('3b) AYNI önizleme hash\'iyle ikinci yazma → "degisti" (üçüncü yazım YOK)', $p2['durum'] === 'degisti', j($p2));
-ok('3c) dönem kümesi değişmedi: Erkek 4 + Şeritçi 1 aktif, 10 satır', aktifTipSay($sid3) === ['Erkek' => 4, 'Şeritçi' => 1] && (int)db()->query("SELECT COUNT(*) FROM daily_worker_work_periods WHERE session_id = $sid3")->fetchColumn() === 10);
+ok('3c) dönem kümesi değişmedi: Erkek 4 + Şeritçi 1 aktif, 10 satır', aktifTipSay($sid3) === ['ERKEK' => 4, 'ŞERİTÇİ' => 1] && (int)db()->query("SELECT COUNT(*) FROM daily_worker_work_periods WHERE session_id = $sid3")->fetchColumn() === 10);
 $m3b = pdks_fis_degerlendir(db(), $y3, $ust, 1);
 ok('3d) yeniden önizleme: ESKİ=rev 1 kayıtları, hedef rev 2 (bilinçli ikinci üstüne yaz serbest)', $m3b['durum'] === 'ustune' && $m3b['ustune']['hedef_rev'] === 2 && $m3b['ustune']['onceki_rev'] === 1, j($m3b['ustune'] ?? $m3b));
 ok('3e) hash önceki önizlemeden FARKLI (küme + rev hash\'e girer)', $m3b['hash'] !== $m3['hash']);
@@ -166,18 +166,18 @@ $r4a = yaz1($e4, $sec); $sid4 = (int)$r4a['session_id'];
 // aynı mesaiye FİŞ DIŞI (plain toplu ekleme: kaynak yok) 2 Kadın kayıt
 $elle = pdks_faz8j_toplu_ekle(['foreman_id' => $c4, 'work_date' => $e4['tarih'], 'depo' => $AKTIF_DEPO, 'reason' => 'elle', 'istek_id' => istek32(),
     'gruplar' => [['worker_type_id' => $kadin, 'entry_clock' => '08:00', 'exit_date' => $e4['tarih'], 'exit_clock' => '17:00', 'kartsiz_adet' => 2]]], 1, db());
-ok('4a) fiş-dışı 2 kayıt eklendi', !empty($elle['ok']) && aktifTipSay($sid4) === ['Erkek' => 3, 'Kadın' => 2], j($elle['hatalar'] ?? aktifTipSay($sid4)));
+ok('4a) fiş-dışı 2 kayıt eklendi', !empty($elle['ok']) && aktifTipSay($sid4) === ['ERKEK' => 3, 'KADIN' => 2], j($elle['hatalar'] ?? aktifTipSay($sid4)));
 $y4 = fisYap(['ERKEK' => [2, 0], 'SERITCI' => [1, 0]], ['cavus' => $c4, 'fis_no' => 'U-004']);
 $m4 = pdks_fis_degerlendir(db(), $y4, $ust, 1);
 ok('4b) EK yaz kapalı → ENGEL: fiş dışı 2 kayıt belirtilir', $m4['durum'] === 'engel' && hVarU($m4, 'fiş dışı 2 aktif kayıt'), j([$m4['durum'], $m4['engeller']]));
 $s4 = pdks_fis_yaz(db(), [$y4], $ust, 1, 'x', [$y4['satir']], [$y4['satir'] => $m4['hash']])['sonuclar'][0];
-ok('4c) engelliyken yazılmaz (hiçbir dönem değişmedi)', $s4['durum'] === 'hata' && aktifTipSay($sid4) === ['Erkek' => 3, 'Kadın' => 2]);
+ok('4c) engelliyken yazılmaz (hiçbir dönem değişmedi)', $s4['durum'] === 'hata' && aktifTipSay($sid4) === ['ERKEK' => 3, 'KADIN' => 2]);
 $ust4 = $ust + ['ek_yaz' => true];
 $m4b = pdks_fis_degerlendir(db(), $y4, $ust4, 1);
 ok('4d) EK yaz açık → ustune (fiş dışı korunur uyarısı)', $m4b['durum'] === 'ustune' && $m4b['ustune']['fis_disi'] === 2 && $m4b['ustune']['fis_aktif'] === 3 && hVarU($m4b, 'korunuyor'), j([$m4b['durum'], $m4b['uyarilar']]));
 $s4b = pdks_fis_yaz(db(), [$y4], $ust4, 1, 'x', [$y4['satir']], [$y4['satir'] => $m4b['hash']])['sonuclar'][0];
-ok('4e) yazıldı: Kadın 2 (fiş dışı) AKTİF kaldı, Erkek 2 + Şeritçi 1 yeni, eski Erkek 3 iptal', $s4b['durum'] === 'yazildi' && aktifTipSay($sid4) === ['Erkek' => 2, 'Kadın' => 2, 'Şeritçi' => 1] && iptalSay($sid4) === 3, j([$s4b['mesaj'] ?? '', aktifTipSay($sid4), iptalSay($sid4)]));
-ok('4f) fiş-dışı dönemlerin is_voided=0 ve void_reason boş', (int)db()->query("SELECT COUNT(*) FROM daily_worker_work_periods WHERE session_id = $sid4 AND worker_type_name_snapshot = 'Kadın' AND is_voided = 0 AND void_reason IS NULL")->fetchColumn() === 2);
+ok('4e) yazıldı: Kadın 2 (fiş dışı) AKTİF kaldı, Erkek 2 + Şeritçi 1 yeni, eski Erkek 3 iptal', $s4b['durum'] === 'yazildi' && aktifTipSay($sid4) === ['ERKEK' => 2, 'KADIN' => 2, 'ŞERİTÇİ' => 1] && iptalSay($sid4) === 3, j([$s4b['mesaj'] ?? '', aktifTipSay($sid4), iptalSay($sid4)]));
+ok('4f) fiş-dışı dönemlerin is_voided=0 ve void_reason boş', (int)db()->query("SELECT COUNT(*) FROM daily_worker_work_periods WHERE session_id = $sid4 AND worker_type_name_snapshot = 'KADIN' AND is_voided = 0 AND void_reason IS NULL")->fetchColumn() === 2);
 
 echo "\n=== 5. Kesinleşmiş hakediş → net ret, hiçbir yazım ===\n";
 $c5 = yeniCavus('Çavuş U5');
@@ -205,7 +205,7 @@ $m6 = pdks_fis_degerlendir(db(), $y6, $ust, 1);
 ok('6a) önizleme: servis yazılacak = 2 Küçük (eski 1 düşüldükten sonra)', $m6['servis']['yazilacak'] === ['buyuk' => 0, 'kucuk' => 2] && $m6['servis']['hedef']['kucuk'] === 2, j($m6['servis']));
 db()->exec("CREATE TRIGGER sv_iptal_kir BEFORE UPDATE OF is_voided ON daily_session_services BEGIN SELECT RAISE(ABORT, 'simule servis iptal hatasi'); END");
 $s6 = pdks_fis_yaz(db(), [$y6], $ust, 1, 'x', [$y6['satir']], [$y6['satir'] => $m6['hash']])['sonuclar'][0];
-ok('6b) servis iptali çöktü: işçi kayıtları YAZILI, mesaj yeniden yükleme yönergesi verir', $s6['durum'] === 'hata' && str_contains($s6['mesaj'], 'Üstüne yaz') && aktifTipSay($sid6) === ['Erkek' => 4, 'Şeritçi' => 1], j([$s6, aktifTipSay($sid6)]));
+ok('6b) servis iptali çöktü: işçi kayıtları YAZILI, mesaj yeniden yükleme yönergesi verir', $s6['durum'] === 'hata' && str_contains($s6['mesaj'], 'Üstüne yaz') && aktifTipSay($sid6) === ['ERKEK' => 4, 'ŞERİTÇİ' => 1], j([$s6, aktifTipSay($sid6)]));
 ok('6c) eski servis hâlâ aktif (iptal edilemedi), fis_yukle izi YOK (yarım)', svAktif($sid6)['KUCUK'] === 1 && count(fisYukleAudit($sid6)) === 1);
 $tb = pdks_faz8j_toplu_bul(db(), $s6['toplu_id']);
 ok('6d) özet audit servis_iptal_idler\'i taşır (devam için)', count($tb['veri']['ustune_yaz']['servis_iptal_idler'] ?? []) === 1, j($tb['veri']['ustune_yaz'] ?? null));
@@ -229,14 +229,14 @@ $y7 = fisYap(['ERKEK' => [2, 0], 'SERITCI' => [1, 0]], ['cavus' => $c7, 'fis_no'
 $m7 = pdks_fis_degerlendir(db(), $y7, ['ustune_yaz' => true, 'ustune_gerekce' => '   '], 1);
 ok('7a) gerekçe boş → HATA «gerekçe zorunludur»', $m7['durum'] === 'hata' && hVarU($m7, 'gerekçe zorunludur'), j($m7['hatalar']));
 $s7 = pdks_fis_yaz(db(), [$y7], ['ustune_yaz' => true, 'ustune_gerekce' => ''], 1, 'x', [$y7['satir']], [])['sonuclar'][0];
-ok('7b) gerekçesiz yazma reddedildi, kayıtlar aynı', $s7['durum'] === 'hata' && aktifTipSay($sid7) === ['Erkek' => 3]);
+ok('7b) gerekçesiz yazma reddedildi, kayıtlar aynı', $s7['durum'] === 'hata' && aktifTipSay($sid7) === ['ERKEK' => 3]);
 $kes = pdks_fis_secenek(['ustune_yaz' => 1, 'ustune_gerekce' => str_repeat('ğ', 900)]);
 ok('7c) gerekçe ≤ ' . PDKS_FIS_USTUNE_GEREKCE_MAX . ' karakter (void_reason ≤ 500 payı)', mb_strlen($kes['ustune_gerekce']) === PDKS_FIS_USTUNE_GEREKCE_MAX);
 $ADMIN = false;
 $m7b = pdks_fis_degerlendir(db(), $y7, $ust, 1);
 $s7b = pdks_fis_yaz(db(), [$y7], $ust, 1, 'x', [$y7['satir']], [])['sonuclar'][0];
 $ADMIN = true;
-ok('7d) admin DEĞİLKEN yazma reddedilir (Faz 8J yetki kapısı), kayıtlar aynı', $s7b['durum'] === 'hata' && aktifTipSay($sid7) === ['Erkek' => 3], j($s7b));
+ok('7d) admin DEĞİLKEN yazma reddedilir (Faz 8J yetki kapısı), kayıtlar aynı', $s7b['durum'] === 'hata' && aktifTipSay($sid7) === ['ERKEK' => 3], j($s7b));
 // aynı dosyada aynı çavuş+gün iki fiş: üstüne yaz YALNIZ ilkinde
 $c8 = yeniCavus('Çavuş U8');
 $e8 = fisYap(['ERKEK' => [3, 1]], ['cavus' => $c8, 'fis_no' => 'U-008']);
@@ -246,11 +246,11 @@ $f2 = fisYap(['KADIN' => [2, 0]], ['cavus' => $c8, 'fis_no' => 'U-009', 'cakisma
 $mf1 = pdks_fis_degerlendir(db(), $f1, $ust, 1); $mf2 = pdks_fis_degerlendir(db(), $f2, $ust, 1);
 ok('8a) ilk fiş: ustune · ikinci fiş: ustune DEĞİL (engel + açıklayıcı uyarı)', $mf1['durum'] === 'ustune' && $mf2['durum'] === 'engel' && hVarU($mf2, 'ilk fiş üstüne yazar'), j([$mf1['durum'], $mf2['durum'], $mf2['uyarilar']]));
 $rr = pdks_fis_yaz(db(), [$f1, $f2], $ust, 1, 'x', [$f1['satir'], $f2['satir']], [$f1['satir'] => $mf1['hash'], $f2['satir'] => $mf2['hash']]);
-ok('8b) yazma: ilk fiş yazıldı, ikinci ENGEL (ilk fişin yeni kayıtlarını iptal ETMEDİ)', $rr['sonuclar'][0]['durum'] === 'yazildi' && $rr['sonuclar'][1]['durum'] === 'hata' && aktifTipSay($sid8) === ['Erkek' => 3, 'Şeritçi' => 1], j([array_column($rr['sonuclar'], 'durum'), aktifTipSay($sid8)]));
+ok('8b) yazma: ilk fiş yazıldı, ikinci ENGEL (ilk fişin yeni kayıtlarını iptal ETMEDİ)', $rr['sonuclar'][0]['durum'] === 'yazildi' && $rr['sonuclar'][1]['durum'] === 'hata' && aktifTipSay($sid8) === ['ERKEK' => 3, 'ŞERİTÇİ' => 1], j([array_column($rr['sonuclar'], 'durum'), aktifTipSay($sid8)]));
 // ikinci fiş EK ile eklenir, ilkinin kayıtları yine korunur
 $mf2b = pdks_fis_degerlendir(db(), $f2, $ust + ['ek_yaz' => true], 1);
 $rr2 = pdks_fis_yaz(db(), [$f2], $ust + ['ek_yaz' => true], 1, 'x', [$f2['satir']], [$f2['satir'] => $mf2b['hash']])['sonuclar'][0];
-ok('8c) ikinci fiş «EK yaz» ile eklenir; ilk fişin yeni kayıtları aktif kalır', $rr2['durum'] === 'yazildi' && aktifTipSay($sid8) === ['Erkek' => 3, 'Kadın' => 2, 'Şeritçi' => 1], j([$rr2['durum'], $rr2['mesaj'] ?? '', aktifTipSay($sid8)]));
+ok('8c) ikinci fiş «EK yaz» ile eklenir; ilk fişin yeni kayıtları aktif kalır', $rr2['durum'] === 'yazildi' && aktifTipSay($sid8) === ['ERKEK' => 3, 'KADIN' => 2, 'ŞERİTÇİ' => 1], j([$rr2['durum'], $rr2['mesaj'] ?? '', aktifTipSay($sid8)]));
 
 echo "\n=== 9. Yevmiyeli Rampacı üstüne yaz (v463 profili) ===\n";
 if (pdks_yevmiye_hazir(db())) {
@@ -261,7 +261,7 @@ if (pdks_yevmiye_hazir(db())) {
     $y9 = fisYap(['ERKEK' => [2, 0], 'RAMPACI' => ['tam' => 0, 'yarim' => 0, 'kisi' => 3, 'yevmiye' => 6]], ['cavus' => $c9, 'fis_no' => 'U-010']);
     $m9 = pdks_fis_degerlendir(db(), $y9, $ust, 1);
     $satirEski = pdks_fis_ozet_satirlari($m9['ustune']['eski'] ?? []); $satirYeni = pdks_fis_ozet_satirlari($m9['ustune']['yeni'] ?? []);
-    ok('9b) ESKİ/YENİ özet Rampacı yevmiyesini gösterir (5 → 6 yevmiye)', in_array('Rampacı: 3 kişi (3 Tam, 5 yevmiye)', $satirEski, true) && in_array('Rampacı: 3 kişi (3 Tam, 6 yevmiye)', $satirYeni, true), j([$satirEski, $satirYeni]));
+    ok('9b) ESKİ/YENİ özet Rampacı yevmiyesini gösterir (5 → 6 yevmiye)', in_array('RAMPACI: 3 kişi (3 Tam, 5 yevmiye)', $satirEski, true) && in_array('RAMPACI: 3 kişi (3 Tam, 6 yevmiye)', $satirYeni, true), j([$satirEski, $satirYeni]));
     $s9 = pdks_fis_yaz(db(), [$y9], $ust, 1, 'x', [$y9['satir']], [$y9['satir'] => $m9['hash']])['sonuclar'][0];
     $ys = (int)db()->query("SELECT COALESCE(SUM(yevmiye_adedi),0) FROM daily_worker_work_periods WHERE session_id = $sid9 AND is_voided = 0 AND yevmiye_adedi IS NOT NULL")->fetchColumn();
     ok('9c) yazıldı: aktif yevmiye toplamı 6; eski yevmiyeli dönemler iptal', $s9['durum'] === 'yazildi' && $ys === 6 && (int)db()->query("SELECT COUNT(*) FROM daily_worker_work_periods WHERE session_id = $sid9 AND is_voided = 1 AND yevmiye_adedi IS NOT NULL")->fetchColumn() === 3, j([$s9['mesaj'] ?? '', $ys]));
@@ -281,7 +281,7 @@ $y10 = fisYap(['ERKEK' => [4, 0]], ['cavus' => $c10, 'fis_no' => 'U-011']);
 $m10ust = pdks_fis_degerlendir(db(), $y10, $ust, 1);
 $m10cift = 'Üstüne yazılan kayıtlarda 1 kişi Çift yevmiye işaretli; fiş Çift taşımaz — yazımdan sonra Mesai Detayı › Düzenle ile yeniden işaretleyin.';
 ok('9b-c) önizleme durumu yine "ustune" (engel yok) ve uyarı listede', $m10ust['durum'] === 'ustune' && in_array($m10cift, $m10ust['uyarilar'], true), j([$m10ust['durum'], $m10ust['uyarilar']]));
-ok('9b-d) ESKİ özette cift = 1', (int)($m10ust['ustune']['eski']['Erkek']['cift'] ?? -1) === 1, j($m10ust['ustune']['eski'] ?? null));
+ok('9b-d) ESKİ özette cift = 1', (int)($m10ust['ustune']['eski']['ERKEK']['cift'] ?? -1) === 1, j($m10ust['ustune']['eski'] ?? null));
 // hash uyarıdan bağımsız: bayrak kaldırılınca aynı hash (durum/hash değişmez)
 pdks_cift_yevmiye_yaz(db(), (int)$pids10[0], false);
 $m10b = pdks_fis_degerlendir(db(), $y10, $ust, 1);

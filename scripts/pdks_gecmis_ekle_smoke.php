@@ -115,17 +115,17 @@ ok('yeni mesai oluşturuldu (yeni_mesai=true)', ($r['yeni_mesai'] ?? false) === 
 $sid = (int)($r['session_id'] ?? 0);
 $s = db()->query("SELECT * FROM daily_work_sessions WHERE id = $sid")->fetch();
 ok('mesai KAPALI, çavuş/tarih/depo doğru', ($s['status'] ?? '') === 'closed' && (int)$s['foreman_id'] === $cavusA && $s['work_date'] === $dun && $s['depo'] === 'Depo A', j($s));
-ok('mesai adı/kodu donduruldu (snapshot)', ($s['foreman_name_snapshot'] ?? '') === 'Çavuş A' && ($s['foreman_code_snapshot'] ?? '') === 'C001');
+ok('mesai adı/kodu donduruldu (snapshot)', ($s['foreman_name_snapshot'] ?? '') === 'ÇAVUŞ A' && ($s['foreman_code_snapshot'] ?? '') === 'C001');
 $p = db()->query("SELECT * FROM daily_worker_work_periods WHERE id = " . (int)$r['period_id'])->fetch();
 ok('dönem KAPALI, giriş 08:00 çıkış 17:30, kaynak=manual', ($p['status'] ?? '') === 'closed' && $p['entry_time'] === "$dun 08:00:00" && $p['exit_time'] === "$dun 17:30:00" && $p['source'] === 'manual', j($p));
-ok('dönem iptal edilmemiş, tip Kadın', (int)$p['is_voided'] === 0 && $p['worker_type_name_snapshot'] === 'Kadın');
+ok('dönem iptal edilmemiş, tip Kadın', (int)$p['is_voided'] === 0 && $p['worker_type_name_snapshot'] === 'KADIN');
 $ev = db()->query("SELECT event_type, source, server_event_time FROM daily_worker_card_events WHERE session_id = $sid ORDER BY id")->fetchAll();
 ok('ham olaylar: GİRİŞ + ÇIKIŞ, ikisi de manual, saatleri doğru', count($ev) === 2 && $ev[0]['event_type'] === 'GIRIS' && $ev[1]['event_type'] === 'CIKIS' && $ev[0]['source'] === 'manual' && $ev[1]['server_event_time'] === "$dun 17:30:00", j($ev));
 ok('dönem bu olaylara bağlı (entry/exit event id)', (int)$p['entry_event_id'] > 0 && (int)$p['exit_event_id'] > (int)$p['entry_event_id']);
 
 echo "\n=== 2. Raporda görünüyor (mevcut okuma fonksiyonları) ===\n";
 $oz = pdks_gunluk_oturum_ozet($sid, db());
-ok('oturum özeti: Kadın giriş 1, çıkış 1, içeride 0, eksik 0', ($oz['giris']['Kadın'] ?? 0) === 1 && $oz['giris_toplam'] === 1 && $oz['cikis_toplam'] === 1 && $oz['icerde_toplam'] === 0 && $oz['eksik_toplam'] === 0, j($oz));
+ok('oturum özeti: Kadın giriş 1, çıkış 1, içeride 0, eksik 0', ($oz['giris']['KADIN'] ?? 0) === 1 && $oz['giris_toplam'] === 1 && $oz['cikis_toplam'] === 1 && $oz['icerde_toplam'] === 0 && $oz['eksik_toplam'] === 0, j($oz));
 ok('özette ilk giriş 08:00 / son çıkış 17:30', substr((string)$oz['ilk_giris'], 11, 5) === '08:00' && substr((string)$oz['son_cikis'], 11, 5) === '17:30', j([$oz['ilk_giris'], $oz['son_cikis']]));
 $kl = pdks_gunluk_oturum_kartlari($sid, db());
 ok('kart listesinde 1 satır, kaynak=manual, durum "tam"', count($kl) === 1 && ($kl[0]['kaynak'] ?? '') === 'manual' && ($kl[0]['durum']['kod'] ?? '') === 'tam', j($kl));
@@ -144,7 +144,7 @@ echo "\n=== 3. Aynı mesaiye ikinci kişi ekleme (mevcut mesai kullanılır) ===
 $r2 = ekle(['worker_card_id' => $kartlar['K002'], 'worker_type_id' => $erkek, 'entry_clock' => '08:15', 'exit_clock' => '16:45']);
 ok('ikinci ekleme başarılı, AYNI mesai, yeni mesai DEĞİL', !empty($r2['ok']) && (int)$r2['session_id'] === $sid && $r2['yeni_mesai'] === false, j($r2));
 $oz2 = pdks_gunluk_oturum_ozet($sid, db());
-ok('özet: Kadın 1 + Erkek 1 = 2 giriş, 2 çıkış', $oz2['giris_toplam'] === 2 && ($oz2['giris']['Erkek'] ?? 0) === 1 && $oz2['cikis_toplam'] === 2, j($oz2));
+ok('özet: Kadın 1 + Erkek 1 = 2 giriş, 2 çıkış', $oz2['giris_toplam'] === 2 && ($oz2['giris']['ERKEK'] ?? 0) === 1 && $oz2['cikis_toplam'] === 2, j($oz2));
 
 echo "\n=== 4. Reddedilen durumlar ===\n";
 $say = (int)db()->query("SELECT COUNT(*) FROM daily_worker_work_periods")->fetchColumn();

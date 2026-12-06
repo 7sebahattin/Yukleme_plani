@@ -31,7 +31,7 @@ if ($mod !== 'sema') {
             $hep(kasa_hareket_ekle($db, kasa_t_hareket($K['Örnek Banka TL'], 'acilis', '120.000,00', ['aciklama' => 'Açılış bakiyesi']), 1));
             $hep(kasa_hareket_ekle($db, kasa_t_hareket($K['Döviz Kasası'], 'acilis', '1.000,00', ['aciklama' => 'Açılış bakiyesi']), 1));
             $hep(kasa_hareket_ekle($db, kasa_t_hareket($K['Merkez Kasa'], 'cari_tahsilat', '1.500,00', ['cari_id' => (string)$C['ÖRNEK TİCARET A.Ş.'], 'aciklama' => 'Örnek tahsilat', 'evrak_no' => 'MKB-1']), 1));
-            $kalem = static function (string $tur, string $ad) use ($db): int { foreach (kasa_tanim_listesi($db, $tur) as $t) if ($t['ad'] === $ad) return (int)$t['id']; return 0; };
+            $kalem = static function (string $tur, string $ad) use ($db): int { foreach (kasa_tanim_listesi($db, $tur) as $t) if ($t['ad'] === tr_buyuk($ad)) return (int)$t['id']; return 0; };
             $hep(kasa_hareket_ekle($db, kasa_t_hareket($K['Merkez Kasa'], 'gider', '250,00', ['kalem_id' => (string)$kalem('gider', 'Yakıt'), 'aciklama' => 'Araç yakıtı']), 1));
             $hep(kasa_hareket_ekle($db, kasa_t_hareket($K['Merkez Kasa'], 'gelir', '75,50', ['kalem_id' => (string)$kalem('gelir', 'Faiz Geliri')]), 1));
             $hep(kasa_virman_ekle($db, ['kaynak_kasa_id' => (string)$K['Merkez Kasa'], 'hedef_kasa_id' => (string)$K['Örnek Banka TL'], 'tarih' => date('Y-m-d'), 'tutar' => '5.000,00', 'aciklama' => 'Bankaya yatırma'], 1));

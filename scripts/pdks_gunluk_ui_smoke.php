@@ -224,7 +224,7 @@ ok('"Yeni Kart Tanımla" bölümü YOK', !str_contains($sIk, 'Yeni Kart Tanımla
 ok('kart_ekle formu / KARTI HAVUZA EKLE YOK', !str_contains($sIk, 'value="kart_ekle"') && !str_contains($sIk, 'KARTI HAVUZA EKLE'));
 ok('tablo/şema/depo koşulu yokken "Seri Kart Tanımla" gerekçe uyarısı VAR (kart ekleme yolu kalmadı)', str_contains($sIk, 'id="iskSeriYok"') && str_contains($sIk, 'Seri Kart Tanımla'));
 ok('assets/pdks.js yükleniyor', str_contains($sIk, 'assets/pdks.js'));
-ok('Kadın işçi tipi seçeneği var', str_contains($sIk, 'Kadın'));
+ok('Kadın işçi tipi seçeneği var', str_contains($sIk, 'KADIN'));
 ok('Düzenle modalı DOM\'da var', str_contains($sIk, 'iskKartModal'));
 ok('kart_no alanı yalnız Düzenle modalında (tek)', substr_count($sIk, 'name="card_no"') === 1);
 

@@ -124,10 +124,9 @@ function hks_kisi_dogum_normalize($deger, ?string $bugun = null): ?string {
 
 // Cep → yalnız rakam; boş ya da 10–13 hane ise değer, değilse null (geçersiz).
 function hks_kisi_cep_normalize($deger): ?string {
-  $c = preg_replace('/\D+/', '', (string)$deger);
+  $c = hks_cep_normalize($deger);   // v625: 0'sız 10 hane
   if ($c === '') return '';
-  $n = strlen($c);
-  return ($n >= 10 && $n <= 13) ? $c : null;
+  return hks_cep_gecerli($c) ? $c : null;
 }
 
 // Sıfat id → pozitif tamsayı | 0 (boş: null/''/0/'0') | null (geçersiz).

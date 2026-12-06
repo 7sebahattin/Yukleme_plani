@@ -11,6 +11,7 @@
 // Hareket tablosuna INSERT/UPDATE yazan BAŞKA dosya olmaz.
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -34,6 +35,8 @@ function cari_tablolar(): array
   `grup_id`       INT           NULL DEFAULT NULL,
   `vergi_dairesi` VARCHAR(100)  NULL DEFAULT NULL,
   `vergi_no`      VARCHAR(20)   NULL DEFAULT NULL,
+  `tckn`          CHAR(11)      NULL DEFAULT NULL,
+  `dogum_tarihi`  DATE          NULL DEFAULT NULL,
   `yetkili`       VARCHAR(150)  NULL DEFAULT NULL,
   `telefon`       VARCHAR(40)   NULL DEFAULT NULL,
   `eposta`        VARCHAR(150)  NULL DEFAULT NULL,
@@ -45,7 +48,7 @@ function cari_tablolar(): array
   `vade_gun`      INT           NULL DEFAULT NULL,
   `notlar`        TEXT          NULL,
   `aktif`         TINYINT(1)    NOT NULL DEFAULT 1,
-  `md_id`         INT           NULL DEFAULT NULL,
+  `hizli`         TINYINT(1)    NOT NULL DEFAULT 0,
   `created_at`    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `created_by`    INT           NULL DEFAULT NULL,
   `updated_at`    DATETIME      NULL DEFAULT NULL,
@@ -54,7 +57,8 @@ function cari_tablolar(): array
   KEY `idx_cari_unvan` (`unvan`),
   KEY `idx_cari_tip_aktif` (`tip`, `aktif`),
   KEY `idx_cari_grup` (`grup_id`),
-  KEY `idx_cari_md` (`md_id`)
+  KEY `idx_cari_tckn` (`tckn`),
+  KEY `idx_cari_vergi` (`vergi_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
 
         'cari_hareketler' => "CREATE TABLE IF NOT EXISTS `cari_hareketler` (
@@ -93,12 +97,14 @@ function cari_tablolar(): array
   `id`         INT AUTO_INCREMENT PRIMARY KEY,
   `tur`        VARCHAR(20)   NOT NULL,
   `ad`         VARCHAR(100)  NOT NULL,
+  `kod`        VARCHAR(20)   NULL DEFAULT NULL,
   `sira`       INT           NOT NULL DEFAULT 0,
   `aktif`      TINYINT(1)    NOT NULL DEFAULT 1,
   `created_at` DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `created_by` INT           NULL DEFAULT NULL,
   UNIQUE KEY `uq_carit_tur_ad` (`tur`, `ad`),
-  KEY `idx_carit_tur` (`tur`, `aktif`, `sira`)
+  KEY `idx_carit_tur` (`tur`, `aktif`, `sira`),
+  KEY `idx_carit_tur_kod` (`tur`, `kod`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
     ];
 }
@@ -137,10 +143,11 @@ function cari_migrate(PDO $pdo): array
                 $say = (int)$pdo->query('SELECT COUNT(*) FROM `cari_tanimlar`')->fetchColumn();
                 if ($say === 0) {
                     $ins = $pdo->prepare('INSERT INTO `cari_tanimlar` (tur, ad, sira, aktif, created_at) VALUES (?, ?, ?, 1, ?)');
-                    foreach (['Nakit', 'Havale/EFT', 'Çek', 'Senet', 'Kredi Kartı', 'Mahsup/Diğer'] as $i => $o) {
+                    foreach (['NAKİT', 'HAVALE/EFT', 'ÇEK', 'SENET', 'KREDİ KARTI', 'MAHSUP/DİĞER'] as $i => $o) {
                         $ins->execute(['odeme_sekli', $o, ($i + 1) * 10, date('Y-m-d H:i:s')]);
                     }
                 }
+                cari_ek_tip_tohumla($pdo);   // v611: yeni kurulumda sistem cari tipleri (kod kolonu CREATE'te hazır)
             }
         } catch (PDOException $e) {
             error_log('[cari_migrate] ' . $ad . ': ' . $e->getMessage());
@@ -214,16 +221,100 @@ function cari_no_store(): void
 
 // ── Sabitler / biçim ────────────────────────────────────────────────────────
 
-/** @return array<string,string> */
-function cari_tipler(): array
+/** v611 öncesi sabit tip listesi (şema hazır değilken / tip satırı yokken YEDEK). @return array<string,string> */
+function cari_tipler_sabit(): array
 {
     return ['musteri' => 'Müşteri', 'tedarikci' => 'Tedarikçi', 'ikisi' => 'Müşteri+Tedarikçi', 'personel' => 'Personel/Çavuş', 'diger' => 'Diğer'];
 }
 
-/** @return list<string> */
-function cari_para_birimleri(): array { return ['TRY', 'USD', 'EUR']; }
+/** cari_tipler() istek içi önbelleğini (tüm PDO'lar için) sıfırlar; tip yazan her işlev çağırır. */
+function cari_tipler_onbellek_sifirla(): void
+{
+    $GLOBALS['_cari_tipler_onbellek'] = [];
+}
 
-/** Para birimi anahtarlı diziyi TRY, USD, EUR sırasına dizer (bilinmeyenler sona, alfabetik). */
+/**
+ * Cari tipleri: kod → ad. Şema hazırsa (cari_ek_hazir) ve tur='tip' satırı varsa tanımlardan (sıra, ad),
+ * yoksa v611 öncesi sabit 5'li liste. $pasifDahil=false → yalnız aktif tipler (yeni kart seçimi / doğrulama);
+ * true → pasifler de (etiket çözme, süzgeç). PDO verilmezse db() denenir (hata → sabit liste).
+ * @return array<string,string>
+ */
+function cari_tipler(?PDO $pdo = null, bool $pasifDahil = false): array
+{
+    if ($pdo === null && function_exists('db')) {
+        try { $pdo = db(); } catch (Throwable $e) { $pdo = null; }
+    }
+    if (!$pdo instanceof PDO) return cari_tipler_sabit();
+    $k = spl_object_id($pdo);
+    $oc = $GLOBALS['_cari_tipler_onbellek'][$k] ?? null;
+    if ($oc === null) {
+        $tum = []; $aktif = [];
+        if (cari_ek_hazir($pdo)) {
+            try {
+                $st = $pdo->query("SELECT kod, ad, aktif FROM cari_tanimlar WHERE tur = 'tip' AND kod IS NOT NULL AND kod <> '' ORDER BY sira, ad, id");
+                foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                    $tum[(string)$r['kod']] = (string)$r['ad'];
+                    if ((int)$r['aktif'] === 1) $aktif[(string)$r['kod']] = (string)$r['ad'];
+                }
+            } catch (PDOException $e) { $tum = []; $aktif = []; }
+        }
+        if (!$tum) { $tum = $aktif = cari_tipler_sabit(); }
+        $oc = ['tum' => $tum, 'aktif' => $aktif];
+        $GLOBALS['_cari_tipler_onbellek'][$k] = $oc;
+    }
+    return $pasifDahil ? $oc['tum'] : $oc['aktif'];
+}
+
+/**
+ * Aktif para birimleri listesi: doviz_tanimlar tablosu kuruluysa aktif 3 harfli ISO kodlarını
+ * sırasıyla döndürür (TRY daima başta); tablo yoksa varsayılan ['TRY', 'USD', 'EUR'].
+ * @return list<string>
+ */
+function cari_para_birimleri(?PDO $pdo = null, bool $yenile = false): array
+{
+    static $onbellek = null;
+    static $onbellekPdoId = null;
+    $p = $pdo;
+    if ($p === null && function_exists('db')) {
+        try { $p = db(); } catch (Throwable $e) { $p = null; }
+    }
+    $pid = $p instanceof PDO ? spl_object_id($p) : 0;
+    if (!$yenile && $onbellek !== null && $onbellekPdoId === $pid) {
+        return $onbellek;
+    }
+    $varsayilan = ['TRY', 'USD', 'EUR'];
+    if (!$p instanceof PDO) {
+        return $varsayilan;
+    }
+    try {
+        $st = $p->query('SELECT kod FROM `doviz_tanimlar` WHERE aktif = 1 ORDER BY sira ASC, kod ASC');
+        $satirlar = $st ? $st->fetchAll(PDO::FETCH_COLUMN) : [];
+        $liste = [];
+        foreach ($satirlar as $kod) {
+            $k = strtoupper(trim((string)$kod));
+            if ($k !== '' && strlen($k) <= 3 && preg_match('/^[A-Z]{2,3}$/', $k) && !in_array($k, $liste, true)) {
+                $liste[] = $k;
+            }
+        }
+        if (!$liste) {
+            $onbellek = $varsayilan;
+            $onbellekPdoId = $pid;
+            return $onbellek;
+        }
+        // TRY her zaman ilk sırada olsun
+        $liste = array_values(array_diff($liste, ['TRY']));
+        array_unshift($liste, 'TRY');
+        $onbellek = $liste;
+        $onbellekPdoId = $pid;
+        return $onbellek;
+    } catch (Throwable $e) {
+        $onbellek = $varsayilan;
+        $onbellekPdoId = $pid;
+        return $onbellek;
+    }
+}
+
+/** Para birimi anahtarlı diziyi aktif döviz sırasına dizer (bilinmeyenler sona, alfabetik). */
 function cari_pb_sirala(array $d): array
 {
     $sira = array_flip(cari_para_birimleri());
@@ -250,7 +341,7 @@ function cari_hareket_turleri(): array
 function cari_tur_bilgi(string $tur): ?array { return cari_hareket_turleri()[$tur] ?? null; }
 
 /** @return array<string,string> */
-function cari_tanim_turleri(): array { return ['grup' => 'Cari Grubu', 'odeme_sekli' => 'Ödeme Şekli']; }
+function cari_tanim_turleri(): array { return ['grup' => 'Cari Grubu', 'odeme_sekli' => 'Ödeme Şekli', 'tip' => 'Cari Tipi']; }
 
 /** DECIMAL/string/float → kuruş (yuvarlanmış tam sayı). */
 function cari_kurus(string|int|float|null $v): int
@@ -265,7 +356,12 @@ function cari_tutar_bicim(int $kurus, string $pb, bool $sembol = true): string
     $mut = abs($kurus);
     $s = ($kurus < 0 ? '-' : '') . number_format((float)intdiv($mut, 100), 0, ',', '.') . ',' . str_pad((string)($mut % 100), 2, '0', STR_PAD_LEFT);
     if (!$sembol) return $s;
-    $sym = ['TRY' => '₺', 'USD' => '$', 'EUR' => '€'][$pb] ?? $pb;
+    $sym = [
+        'TRY' => '₺', 'USD' => '$', 'EUR' => '€', 'GBP' => '£',
+        'CHF' => 'CHF', 'RUB' => '₽', 'JPY' => '¥', 'SAR' => 'SAR',
+        'AED' => 'AED', 'AUD' => 'A$', 'CAD' => 'C$', 'CNY' => '¥',
+        'KRW' => '₩', 'AZN' => '₼', 'KZT' => '₸',
+    ][$pb] ?? $pb;
     return $s . ' ' . $sym;
 }
 
@@ -340,13 +436,14 @@ function cari_kart_dogrula(PDO $pdo, array $g, ?int $id): array
 {
     $h = []; $v = [];
     $metin = static function (string $alan, int $max, bool $zorunlu = false) use (&$h, &$v, $g): void {
-        $s = trim((string)($g[$alan] ?? ''));
+        $cokSatir = in_array($alan, ['adres', 'notlar'], true);
+        $s = tr_buyuk((string)($g[$alan] ?? ''), $cokSatir);
         if ($s === '') { if ($zorunlu) $h[$alan] = 'Zorunlu alan.'; $v[$alan] = null; return; }
         if (mb_strlen($s) > $max) { $h[$alan] = "En çok $max karakter."; return; }
         $v[$alan] = $s;
     };
 
-    $unvan = trim((string)($g['unvan'] ?? ''));
+    $unvan = tr_buyuk((string)($g['unvan'] ?? ''));
     if (mb_strlen($unvan) < 2) $h['unvan'] = 'Unvan en az 2 karakter olmalı.';
     elseif (mb_strlen($unvan) > 200) $h['unvan'] = 'Unvan en çok 200 karakter.';
     else $v['unvan'] = $unvan;
@@ -365,8 +462,12 @@ function cari_kart_dogrula(PDO $pdo, array $g, ?int $id): array
         else $v['kod'] = $kod;
     }
 
+    $ek = cari_ek_hazir($pdo);   // v611: yeni alanlar yalnız ek şema kuruluysa
+    $eski = null;
+    if ($id !== null) { $st0 = $pdo->prepare('SELECT * FROM cari_kartlar WHERE id = ?'); $st0->execute([$id]); $eski = $st0->fetch(PDO::FETCH_ASSOC) ?: null; }
     $tip = (string)($g['tip'] ?? 'musteri');
-    if (!isset(cari_tipler()[$tip])) $h['tip'] = 'Geçersiz cari tipi.'; else $v['tip'] = $tip;
+    // Aktif tipler seçilebilir; pasif tip yalnız o tipteki MEVCUT kartta (kendi tipini korurken) geçerlidir
+    if (!isset(cari_tipler($pdo)[$tip]) && !($eski !== null && (string)$eski['tip'] === $tip && isset(cari_tipler($pdo, true)[$tip]))) $h['tip'] = 'Geçersiz cari tipi.'; else $v['tip'] = $tip;
     $pb = (string)($g['para_birimi'] ?? 'TRY');
     if (!in_array($pb, cari_para_birimleri(), true)) $h['para_birimi'] = 'Geçersiz para birimi.'; else $v['para_birimi'] = $pb;
 
@@ -384,9 +485,41 @@ function cari_kart_dogrula(PDO $pdo, array $g, ?int $id): array
     $metin('il', 60); $metin('ulke', 60); $metin('notlar', 5000);
 
     $vn = preg_replace('/\s+/', '', (string)($g['vergi_no'] ?? '')) ?? '';
-    if ($vn === '') $v['vergi_no'] = null;
-    elseif (!preg_match('/^\d{10}$|^\d{11}$/', $vn)) $h['vergi_no'] = 'Vergi no 10 ya da 11 rakam olmalı.';
-    else $v['vergi_no'] = $vn;
+    if ($vn === '') {
+        $v['vergi_no'] = null;
+    } elseif (!$ek) {
+        if (!preg_match('/^\d{10}$|^\d{11}$/', $vn)) $h['vergi_no'] = 'Vergi no 10 ya da 11 rakam olmalı.'; else $v['vergi_no'] = $vn;
+    } else {
+        // v611: VKN 10 hane + algoritma; kartın kayıtlı (eski) değeri değişmediyse biçim yeniden sorulmaz, tekillik yine denetlenir
+        $degismedi = $eski !== null && (string)($eski['vergi_no'] ?? '') === $vn;
+        if (!$degismedi && !preg_match('/^\d{10}$/', $vn)) $h['vergi_no'] = 'Vergi no (VKN) 10 haneli olmalı; T.C. kimlik no için TCKN alanını kullanın.';
+        elseif (!$degismedi && !cari_vkn_gecerli($vn)) $h['vergi_no'] = 'Geçerli bir vergi kimlik numarası (VKN) girin.';
+        elseif (($c = cari_kimlik_cakisma($pdo, 'vergi_no', $vn, $id)) !== null) $h['vergi_no'] = 'Bu vergi no başka bir cari kartta kayıtlı: ' . $c['kod'] . ' · ' . $c['unvan'] . '.';
+        else $v['vergi_no'] = $vn;
+    }
+
+    if ($ek) {
+        $tc = preg_replace('/\s+/', '', (string)($g['tckn'] ?? '')) ?? '';
+        if ($tc === '') {
+            $v['tckn'] = null;
+        } elseif (!preg_match('/^\d{11}$/', $tc) || !cari_tckn_gecerli($tc)) {
+            $h['tckn'] = 'Geçerli bir 11 haneli T.C. kimlik numarası girin.';
+        } elseif (($c = cari_kimlik_cakisma($pdo, 'tckn', $tc, $id)) !== null) {
+            $h['tckn'] = 'Bu TCKN (' . cari_tckn_maske($tc) . ') başka bir cari kartta kayıtlı: ' . $c['kod'] . ' · ' . $c['unvan'] . '.';
+        } else {
+            $v['tckn'] = $tc;
+        }
+        // Doğum tarihi yalnız tip = müstahsil iken; aksi halde NULL yazılır
+        $dt = trim((string)($g['dogum_tarihi'] ?? ''));
+        if (($v['tip'] ?? '') !== 'mustahsil' || $dt === '') {
+            $v['dogum_tarihi'] = null;
+        } else {
+            if (preg_match('/^(\d{2})\.(\d{2})\.(\d{4})$/', $dt, $dm)) $dt = $dm[3] . '-' . $dm[2] . '-' . $dm[1];
+            if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $dt, $dm) || !checkdate((int)$dm[2], (int)$dm[3], (int)$dm[1]) || $dt < '1900-01-01') $h['dogum_tarihi'] = 'Geçerli bir doğum tarihi girin.';
+            elseif ($dt > date('Y-m-d')) $h['dogum_tarihi'] = 'Doğum tarihi gelecekte olamaz.';
+            else $v['dogum_tarihi'] = $dt;
+        }
+    }
 
     $ep = trim((string)($g['eposta'] ?? ''));
     if ($ep === '') $v['eposta'] = null;
@@ -442,8 +575,20 @@ function cari_kart_oku(PDO $pdo, int $id): ?array
     return $r === false ? null : $r;
 }
 
-/** @return array{ok:bool,hata:?string,id:?int,alanlar?:array} */
-function cari_kart_kaydet(PDO $pdo, array $g, int $uid, ?int $id = null): array
+/** Audit için kişisel veri alanlarını (TCKN / doğum tarihi / telefon / VKN / IBAN / e-posta) değer yerine var-yok bayrağına çevirir. */
+function cari_kart_audit_veri(array $v): array
+{
+    foreach (['tckn', 'dogum_tarihi', 'telefon', 'vergi_no', 'iban', 'eposta'] as $k) {   // VKN de: şahıs müstahsilde kişisel kimliktir; v626: IBAN + e-posta da (toplu Logo aktarımı)
+        if (array_key_exists($k, $v)) $v[$k] = ($v[$k] !== null && $v[$k] !== '') ? '[var]' : '[yok]';
+    }
+    return $v;
+}
+
+/**
+ * $hizli = true YALNIZ cari_kart_hizli_ekle() verir (POST'tan okunmaz): yeni kart hizli=1 damgalanır.
+ * @return array{ok:bool,hata:?string,id:?int,alanlar?:array,eksikler?:list<string>,eksik_alanlar?:list<string>,uyari?:string}
+ */
+function cari_kart_kaydet(PDO $pdo, array $g, int $uid, ?int $id = null, bool $hizli = false): array
 {
     $eski = null;
     if ($id !== null) {
@@ -453,10 +598,12 @@ function cari_kart_kaydet(PDO $pdo, array $g, int $uid, ?int $id = null): array
     $d = cari_kart_dogrula($pdo, $g, $id);
     if (!$d['ok']) return cari_hata((string)reset($d['hatalar']), ['alanlar' => $d['hatalar']]);
     $v = $d['veri'];
+    $ek = cari_ek_hazir($pdo);
     $simdi = date('Y-m-d H:i:s');
 
     if ($id === null) {
         $v += ['aktif' => 1];
+        if ($ek) $v['hizli'] = $hizli ? 1 : 0;
         $kol = array_keys($v);
         $sql = 'INSERT INTO cari_kartlar (' . implode(',', $kol) . ', created_at, created_by) VALUES (' . implode(',', array_fill(0, count($kol), '?')) . ', ?, ?)';
         try {
@@ -465,10 +612,18 @@ function cari_kart_kaydet(PDO $pdo, array $g, int $uid, ?int $id = null): array
             return cari_hata('Cari kart kaydedilemedi (kod çakışması olabilir).');
         }
         $yid = (int)$pdo->lastInsertId();
-        audit_log_event('create', 'cari', $yid, null, $v);
-        return ['ok' => true, 'hata' => null, 'id' => $yid];
+        audit_log_event('create', 'cari', $yid, null, cari_kart_audit_veri($v));
+        $son = ['ok' => true, 'hata' => null, 'id' => $yid];
+        if ($ek && $hizli) { $son['eksik_alanlar'] = array_keys(cari_kart_eksik_alanlar($v)); $son['eksikler'] = cari_kart_eksikler($v); }
+        return $son;
     }
 
+    // Hızlı eklenen kart: eksikler tamamlandıysa hizli=0 (renk normale döner); eksik varsa kayıt yapılır, hizli=1 kalır
+    $kalanEksik = [];
+    if ($ek && (int)($eski['hizli'] ?? 0) === 1) {
+        $kalanEksik = cari_kart_eksik_alanlar($v + $eski);
+        $v['hizli'] = $kalanEksik ? 1 : 0;
+    }
     $fark = []; $eskiFark = [];
     foreach ($v as $k => $nv) {
         if (($eski[$k] ?? null) != $nv || (($eski[$k] ?? null) === null) !== ($nv === null)) { $fark[$k] = $nv; $eskiFark[$k] = $eski[$k] ?? null; }
@@ -480,9 +635,32 @@ function cari_kart_kaydet(PDO $pdo, array $g, int $uid, ?int $id = null): array
         } catch (PDOException $e) {
             return cari_hata('Cari kart güncellenemedi (kod çakışması olabilir).');
         }
-        audit_log_event('update', 'cari', $id, $eskiFark, $fark);
+        audit_log_event('update', 'cari', $id, cari_kart_audit_veri($eskiFark), cari_kart_audit_veri($fark));
     }
-    return ['ok' => true, 'hata' => null, 'id' => $id];
+    $son = ['ok' => true, 'hata' => null, 'id' => $id];
+    if ($kalanEksik) {
+        $son['eksik_alanlar'] = array_keys($kalanEksik);
+        $son['eksikler'] = array_values($kalanEksik);
+        $son['uyari'] = 'Eksik alanlar: ' . implode(', ', $son['eksikler']);
+    }
+    return $son;
+}
+
+/**
+ * Hızlı cari ekleme (ortak "Hızlı Ekle" penceresi Faz 2'de; burada yalnız çekirdek).
+ * Asgari: unvan + tip; opsiyonel telefon, vergi_no, tckn. Kod otomatik; hizli=1; tekillik/biçim kuralları normal kartla AYNI.
+ * Ek şema (cari_ek_hazir) kurulu değilse reddeder.
+ * @return array{ok:bool,hata:?string,id:?int,kod?:string,unvan?:string,eksikler?:list<string>,alanlar?:array}
+ */
+function cari_kart_hizli_ekle(PDO $pdo, array $girdi, int $uid): array
+{
+    if (!cari_ek_hazir($pdo)) return cari_hata('Hızlı cari ekleme için Şema Migrasyon › "Cari — Tipler · TCKN/Doğum tarihi · Hızlı ekleme" kartı çalıştırılmalı.');
+    $g = ['kod' => '', 'unvan' => $girdi['unvan'] ?? '', 'tip' => $girdi['tip'] ?? '', 'para_birimi' => 'TRY', 'aktif' => '1'];
+    foreach (['telefon', 'vergi_no', 'tckn'] as $a) if (isset($girdi[$a])) $g[$a] = $girdi[$a];
+    $s = cari_kart_kaydet($pdo, $g, $uid, null, true);
+    if (!$s['ok']) return $s;
+    $k = cari_kart_oku($pdo, (int)$s['id']);
+    return $s + ['kod' => (string)($k['kod'] ?? ''), 'unvan' => (string)($k['unvan'] ?? '')];
 }
 
 /** Pasife alırken bakiye sıfırdan farklıysa yine izin verir, `uyari` döner. */
@@ -502,20 +680,42 @@ function cari_kart_durum(PDO $pdo, int $id, bool $aktif, int $uid): array
     return ['ok' => true, 'hata' => null, 'id' => $id, 'uyari' => $uyari];
 }
 
-/** Fiziksel silme YALNIZ hiç hareket satırı (iptaller dahil) yoksa. */
+/** MySQL: cari kart satırlarını FOR UPDATE ile kilitler (sabit sıra: artan id). SQLite: no-op. @param list<int> $ids */
+function cari_kart_kilitle(PDO $pdo, array $ids): void
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $x): bool => $x > 0)));
+    if (!$ids || $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') return;
+    sort($ids);
+    $pdo->prepare('SELECT id FROM cari_kartlar WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY id FOR UPDATE')->execute($ids);
+}
+
+/** Fiziksel silme YALNIZ hiçbir modülde hareket/belge satırı (iptaller dahil) yoksa; transaction + FOR UPDATE altında. */
 function cari_kart_sil(PDO $pdo, int $id, int $uid): array
 {
-    $k = cari_kart_oku($pdo, $id);
-    if ($k === null) return cari_hata('Cari kart bulunamadı.');
-    $st = $pdo->prepare('SELECT COUNT(*) FROM cari_hareketler WHERE cari_id = ?');
-    $st->execute([$id]);
-    if ((int)$st->fetchColumn() > 0) {
-        return cari_hata('Hareketi olan cari silinemez; pasifleştirin.', ['kod' => 'hareketli']);
-    }
-    $pdo->prepare('DELETE FROM cari_kartlar WHERE id = ?')->execute([$id]);
-    unset($k['grup_adi']);
-    audit_log_event('delete', 'cari', $id, $k, null);
-    return ['ok' => true, 'hata' => null, 'id' => $id];
+    require_once __DIR__ . '/muhasebe_referans.php';
+    $k = cari_tx($pdo, function () use ($pdo, $id): array {
+        cari_kart_kilitle($pdo, [$id]);
+        $kart = cari_kart_oku($pdo, $id);
+        if ($kart === null) return cari_hata('Cari kart bulunamadı.');
+
+        $st = $pdo->prepare('SELECT COUNT(*) FROM cari_hareketler WHERE cari_id = ?');
+        $st->execute([$id]);
+        if ((int)$st->fetchColumn() > 0) {
+            return cari_hata('Hareketi olan cari silinemez; pasifleştirin.', ['kod' => 'hareketli']);
+        }
+        if (($engel = muhasebe_kart_referans_kontrol($pdo, 'cari', $id)) !== null) {
+            return cari_hata($engel, ['kod' => 'hareketli']);
+        }
+
+        $pdo->prepare('DELETE FROM cari_kartlar WHERE id = ?')->execute([$id]);
+        unset($kart['grup_adi']);
+        return ['ok' => true, 'hata' => null, 'id' => $id, '_kart' => $kart];
+    });
+    if (empty($k['ok'])) return $k;
+    $eskiKart = $k['_kart'];
+    unset($k['_kart']);
+    audit_log_event('delete', 'cari', $id, cari_kart_audit_veri($eskiKart), null);   // v611: kişisel veri maskeli
+    return $k;
 }
 
 /**
@@ -527,9 +727,9 @@ function cari_kart_listesi(PDO $pdo, array $f = []): array
     $w = ['1=1']; $p = [];
     $q = trim((string)($f['q'] ?? ''));
     if ($q !== '') {
-        $w[] = '(k.kod LIKE ? OR k.unvan LIKE ? OR k.vergi_no LIKE ? OR k.telefon LIKE ?)';
-        $l = '%' . $q . '%';
-        array_push($p, $l, $l, $l, $l);
+        $kosul = tr_arama_like(['k.kod', 'k.unvan', 'k.vergi_no', 'k.telefon'], $q, $p);
+        $logoIds = cari_logo_kod_ara($pdo, $q);   // v626: Logo koduyla da bulunur
+        $w[] = $logoIds ? '(' . $kosul . ' OR k.id IN (' . implode(',', $logoIds) . '))' : $kosul;
     }
     if (!empty($f['tip'])) { $w[] = 'k.tip = ?'; $p[] = (string)$f['tip']; }
     if (!empty($f['grup_id'])) { $w[] = 'k.grup_id = ?'; $p[] = (int)$f['grup_id']; }
@@ -544,8 +744,10 @@ function cari_kart_listesi(PDO $pdo, array $f = []): array
         $bak[(int)$r['cari_id']][(string)$r['para_birimi']] = cari_kurus($r['b']) - cari_kurus($r['a']);
     }
     $bf = (string)($f['bakiye'] ?? '');
+    $logoKod = cari_logo_kodlari($pdo);   // v626: cari → Logo kodları (tablo yoksa [])
     $out = [];
     foreach ($kartlar as $k) {
+        $k['logo_kodlar'] = $logoKod[(int)$k['id']] ?? [];
         $b = $bak[(int)$k['id']] ?? [];
         if ($bf === 'borclu' && !array_filter($b, static fn(int $x): bool => $x > 0)) continue;
         if ($bf === 'alacakli' && !array_filter($b, static fn(int $x): bool => $x < 0)) continue;
@@ -588,7 +790,7 @@ function cari_hareket_ortak(array $g, string $sinif, bool $aciklamaZorunlu): arr
     if ($kur === false) $h['kur'] = $pb === 'TRY' ? 'TL için kur girilmez.' : 'Geçerli bir kur girin (en çok 6 ondalık).';
     $tarih = (string)($g['tarih'] ?? '');
     if (!cari_tarih_gecerli($tarih)) $h['tarih'] = 'Geçerli bir tarih girin.';
-    $ac = trim((string)($g['aciklama'] ?? ''));
+    $ac = tr_buyuk((string)($g['aciklama'] ?? ''), true);
     if ($aciklamaZorunlu && mb_strlen($ac) < 3) $h['aciklama'] = 'Açıklama en az 3 karakter olmalı.';
     elseif (mb_strlen($ac) > 500) $h['aciklama'] = 'Açıklama en çok 500 karakter.';
     $ik = trim((string)($g['istek_anahtari'] ?? ''));
@@ -631,15 +833,16 @@ function cari_hareket_ekle(PDO $pdo, array $g, int $uid, ?array $kaynak = null):
     if ((int)$kart['aktif'] !== 1) return cari_hata('Pasif karta yeni hareket girilemez.', ['alanlar' => ['cari_id' => 'Pasif cari.']]);
 
     [$o, $h] = cari_hareket_ortak($g, $bilgi['sinif'], $bilgi['sinif'] === 'dekont' || $tur === 'acilis');
-    $evrak = trim((string)($g['evrak_no'] ?? ''));
+    $evrak = tr_buyuk((string)($g['evrak_no'] ?? ''));
     if (mb_strlen($evrak) > 60) $h['evrak_no'] = 'Evrak no en çok 60 karakter.';
     $odeme = null;
     if ($bilgi['sinif'] === 'fis') {
-        $os = trim((string)($g['odeme_sekli'] ?? ''));
+        $os = tr_buyuk((string)($g['odeme_sekli'] ?? ''));
         if ($os !== '') {
-            $st = $pdo->prepare("SELECT ad FROM cari_tanimlar WHERE tur = 'odeme_sekli' AND aktif = 1 AND ad = ?");
-            $st->execute([$os]);
-            $ad = $st->fetchColumn();
+            $ad = false;
+            foreach ($pdo->query("SELECT ad FROM cari_tanimlar WHERE tur = 'odeme_sekli' AND aktif = 1")->fetchAll(PDO::FETCH_COLUMN) as $oa) {
+                if (cari_fold((string)$oa) === cari_fold($os)) { $ad = (string)$oa; break; }
+            }
             if ($ad === false) $h['odeme_sekli'] = 'Geçersiz ödeme şekli.'; else $odeme = (string)$ad;
         }
     }
@@ -713,7 +916,7 @@ function cari_virman_ekle(PDO $pdo, array $g, int $uid): array
 /** İptal (düzeltme = iptal + yeniden gir). Virmanda bağlı satır birlikte iptal edilir. */
 function cari_hareket_iptal(PDO $pdo, int $id, string $neden, int $uid): array
 {
-    $neden = trim($neden);
+    $neden = tr_buyuk($neden);
     if (mb_strlen($neden) < 3) return cari_hata('İptal nedeni en az 3 karakter olmalı.', ['alanlar' => ['neden' => 'Neden zorunlu.']]);
     if (mb_strlen($neden) > 500) return cari_hata('İptal nedeni en çok 500 karakter.', ['alanlar' => ['neden' => 'Çok uzun.']]);
     $r = cari_hareket_oku($pdo, $id);
@@ -744,7 +947,7 @@ function cari_hareket_iptal(PDO $pdo, int $id, string $neden, int $uid): array
  */
 function cari_kaynakli_iptal(PDO $pdo, string $modul, int $kaynakId, string $neden, int $uid): array
 {
-    $neden = trim($neden);
+    $neden = tr_buyuk($neden);
     if (!preg_match('/^[a-z_]{2,30}$/', $modul) || $kaynakId <= 0) return cari_hata('Geçersiz kaynak bağı.') + ['iptal_idler' => []];
     if (mb_strlen($neden) < 3) return cari_hata('İptal nedeni en az 3 karakter olmalı.', ['alanlar' => ['neden' => 'Neden zorunlu.']]) + ['iptal_idler' => []];
     if (mb_strlen($neden) > 500) return cari_hata('İptal nedeni en çok 500 karakter.', ['alanlar' => ['neden' => 'Çok uzun.']]) + ['iptal_idler' => []];
@@ -773,7 +976,7 @@ function cari_hareket_where(array $f, string $durum): array
     if (!empty($f['tur'])) { $w[] = 'h.tur = ?'; $p[] = (string)$f['tur']; }
     if (!empty($f['cari_id'])) { $w[] = 'h.cari_id = ?'; $p[] = (int)$f['cari_id']; }
     $cq = trim((string)($f['cari_q'] ?? ''));
-    if ($cq !== '') { $w[] = '(k.unvan LIKE ? OR k.kod LIKE ?)'; array_push($p, '%' . $cq . '%', '%' . $cq . '%'); }
+    if ($cq !== '') { $w[] = tr_arama_like(['k.unvan', 'k.kod'], $cq, $p); }
     if (!empty($f['virman_tek'])) $w[] = "NOT (h.tur = 'virman' AND h.yon = 'B')";   // virman çifti listede TEK satır (kaynak/A satırı)
     if (!empty($f['pb'])) { $w[] = 'h.para_birimi = ?'; $p[] = (string)$f['pb']; }
     if (!empty($f['bas'])) { $w[] = 'h.tarih >= ?'; $p[] = (string)$f['bas']; }
@@ -781,9 +984,7 @@ function cari_hareket_where(array $f, string $durum): array
     if ($durum === 'gecerli' || $durum === 'iptal') { $w[] = 'h.durum = ?'; $p[] = $durum; }
     $q = trim((string)($f['q'] ?? ''));
     if ($q !== '') {
-        $w[] = '(h.belge_no LIKE ? OR h.evrak_no LIKE ? OR h.aciklama LIKE ? OR k.unvan LIKE ?)';
-        $l = '%' . $q . '%';
-        array_push($p, $l, $l, $l, $l);
+        $w[] = tr_arama_like(['h.belge_no', 'h.evrak_no', 'h.aciklama', 'k.unvan'], $q, $p);
     }
     return [implode(' AND ', $w), $p];
 }
@@ -939,22 +1140,40 @@ function cari_ekstre(PDO $pdo, int $cari_id, array $f): array
 
 // ── Tanım ───────────────────────────────────────────────────────────────────
 
-/** Kullanım sayısıyla (grup: kart sayısı; ödeme şekli: hareket sayısı). @return list<array> */
+/** Kullanım sayısıyla (grup: kart sayısı; tip: o tipteki kart sayısı; ödeme şekli: hareket sayısı). @return list<array> */
 function cari_tanim_listesi(PDO $pdo, string $tur, bool $yalnizAktif = false): array
 {
     if (!isset(cari_tanim_turleri()[$tur])) return [];
-    $kul = $tur === 'grup'
-        ? '(SELECT COUNT(*) FROM cari_kartlar k WHERE k.grup_id = t.id)'
-        : '(SELECT COUNT(*) FROM cari_hareketler h WHERE h.odeme_sekli = t.ad)';
+    if ($tur === 'tip' && !cari_ek_hazir($pdo)) return [];
+    $kul = match ($tur) {
+        'grup' => '(SELECT COUNT(*) FROM cari_kartlar k WHERE k.grup_id = t.id)',
+        'tip' => '(SELECT COUNT(*) FROM cari_kartlar k WHERE k.tip = t.kod)',
+        default => '(SELECT COUNT(*) FROM cari_hareketler h WHERE h.odeme_sekli = t.ad)',
+    };
     $st = $pdo->prepare("SELECT t.*, $kul AS kullanim FROM cari_tanimlar t WHERE t.tur = ?" . ($yalnizAktif ? ' AND t.aktif = 1' : '') . ' ORDER BY t.sira, t.ad, t.id');
     $st->execute([$tur]);
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 
+/** Kullanıcı tipi için kart tipi KODU üretir: ad'dan ASCII slug (≤20), çakışır/boşsa t<sayı>; sistem kodları ve mevcut kodlarla çakışmaz. */
+function cari_tip_kod_uret(PDO $pdo, string $ad): string
+{
+    $kodlar = array_map('strval', $pdo->query("SELECT kod FROM cari_tanimlar WHERE tur = 'tip' AND kod IS NOT NULL AND kod <> ''")->fetchAll(PDO::FETCH_COLUMN));
+    $kullanilan = array_flip(array_merge($kodlar, array_keys(cari_ek_sistem_tipleri())));
+    $slug = strtr($ad, ['ç' => 'c', 'Ç' => 'c', 'ğ' => 'g', 'Ğ' => 'g', 'ı' => 'i', 'İ' => 'i', 'I' => 'i', 'ö' => 'o', 'Ö' => 'o', 'ş' => 's', 'Ş' => 's', 'ü' => 'u', 'Ü' => 'u']);
+    $slug = substr((string)preg_replace('/[^a-z0-9]+/', '', strtolower($slug)), 0, 20);
+    if ($slug !== '' && !isset($kullanilan[$slug])) return $slug;
+    $n = (int)$pdo->query('SELECT COALESCE(MAX(id), 0) FROM cari_tanimlar')->fetchColumn() + 1;
+    while (isset($kullanilan['t' . $n])) $n++;
+    return 't' . $n;
+}
+
+/** Ad (+ sıra) kaydı. 'tip' türünde yeni satır kod alır (otomatik); düzenlemede kod ASLA değişmez (sistem tipinin adı değişebilir). */
 function cari_tanim_kaydet(PDO $pdo, string $tur, string $ad, int $sira, int $uid, ?int $id = null): array
 {
     if (!isset(cari_tanim_turleri()[$tur])) return cari_hata('Geçersiz tanım türü.');
-    $ad = trim($ad);
+    if ($tur === 'tip' && !cari_ek_hazir($pdo)) return cari_hata('Cari tipleri için Şema Migrasyon › "Cari — Tipler · TCKN/Doğum tarihi · Hızlı ekleme" kartı çalıştırılmalı.');
+    $ad = tr_buyuk($ad);
     if ($ad === '' || mb_strlen($ad) > 100) return cari_hata('Ad 1-100 karakter olmalı.', ['alanlar' => ['ad' => 'Ad 1-100 karakter olmalı.']]);
     $st = $pdo->prepare('SELECT id, ad FROM cari_tanimlar WHERE tur = ?');
     $st->execute([$tur]);
@@ -965,13 +1184,21 @@ function cari_tanim_kaydet(PDO $pdo, string $tur, string $ad, int $sira, int $ui
     }
     if ($id !== null && $eski === null) return cari_hata('Tanım bulunamadı.');
     if ($id === null) {
-        $pdo->prepare('INSERT INTO cari_tanimlar (tur, ad, sira, aktif, created_at, created_by) VALUES (?, ?, ?, 1, ?, ?)')
-            ->execute([$tur, $ad, $sira, date('Y-m-d H:i:s'), $uid]);
+        if ($tur === 'tip') {
+            $kod = cari_tip_kod_uret($pdo, $ad);
+            $pdo->prepare('INSERT INTO cari_tanimlar (tur, ad, kod, sira, aktif, created_at, created_by) VALUES (?, ?, ?, ?, 1, ?, ?)')
+                ->execute([$tur, $ad, $kod, $sira, date('Y-m-d H:i:s'), $uid]);
+        } else {
+            $pdo->prepare('INSERT INTO cari_tanimlar (tur, ad, sira, aktif, created_at, created_by) VALUES (?, ?, ?, 1, ?, ?)')
+                ->execute([$tur, $ad, $sira, date('Y-m-d H:i:s'), $uid]);
+        }
         $yid = (int)$pdo->lastInsertId();
+        if ($tur === 'tip') cari_tipler_onbellek_sifirla();
         audit_log_event('create', 'cari', $yid, null, ['tanim' => $tur, 'ad' => $ad, 'sira' => $sira]);
         return ['ok' => true, 'hata' => null, 'id' => $yid];
     }
     $pdo->prepare('UPDATE cari_tanimlar SET ad = ?, sira = ? WHERE id = ?')->execute([$ad, $sira, $id]);
+    if ($tur === 'tip') cari_tipler_onbellek_sifirla();
     audit_log_event('update', 'cari', $id, ['tanim' => $tur, 'ad' => $eski['ad']], ['tanim' => $tur, 'ad' => $ad, 'sira' => $sira]);
     return ['ok' => true, 'hata' => null, 'id' => $id];
 }
@@ -982,12 +1209,16 @@ function cari_tanim_durum(PDO $pdo, int $id, bool $aktif, int $uid): array
     $st->execute([$id]);
     $t = $st->fetch(PDO::FETCH_ASSOC);
     if ($t === false) return cari_hata('Tanım bulunamadı.');
+    if ($t['tur'] === 'tip' && !$aktif && in_array((string)($t['kod'] ?? ''), ['musteri', 'tedarikci'], true)) {
+        return cari_hata('Müşteri ve Tedarikçi tipleri pasif yapılamaz.', ['kod' => 'sistem']);
+    }
     $pdo->prepare('UPDATE cari_tanimlar SET aktif = ? WHERE id = ?')->execute([$aktif ? 1 : 0, $id]);
+    if ($t['tur'] === 'tip') cari_tipler_onbellek_sifirla();
     audit_log_event($aktif ? 'activate' : 'deactivate', 'cari', $id, ['tanim' => $t['tur'], 'ad' => $t['ad'], 'aktif' => (int)$t['aktif']], ['aktif' => $aktif ? 1 : 0]);
     return ['ok' => true, 'hata' => null, 'id' => $id];
 }
 
-/** Grup bir kartta kullanılıyorsa silinemez (pasif önerilir); ödeme şekli serbest silinir (hareket adı anlık görüntü taşır). */
+/** Grup / kullanıcı tipi bir kartta kullanılıyorsa silinemez (pasif önerilir); sistem tipi hiç silinemez; ödeme şekli serbest silinir (hareket adı anlık görüntü taşır). */
 function cari_tanim_sil(PDO $pdo, int $id, int $uid): array
 {
     $st = $pdo->prepare('SELECT * FROM cari_tanimlar WHERE id = ?');
@@ -999,60 +1230,17 @@ function cari_tanim_sil(PDO $pdo, int $id, int $uid): array
         $s->execute([$id]);
         if ((int)$s->fetchColumn() > 0) return cari_hata('Bu grup carilerde kullanılıyor; silmek yerine pasifleştirin.', ['kod' => 'kullanimda']);
     }
+    if ($t['tur'] === 'tip') {
+        if (cari_ek_sistem_tip_mi((string)($t['kod'] ?? ''))) return cari_hata('Sistem cari tipi silinemez; adı değiştirilebilir, gerekirse pasifleştirilir.', ['kod' => 'sistem']);
+        $s = $pdo->prepare('SELECT COUNT(*) FROM cari_kartlar WHERE tip = ?');
+        $s->execute([(string)($t['kod'] ?? '')]);
+        $n = (int)$s->fetchColumn();
+        if ($n > 0) return cari_hata('Bu tip ' . $n . ' cari kartta kullanılıyor; silmek yerine pasifleştirin.', ['kod' => 'kullanimda']);
+    }
     $pdo->prepare('DELETE FROM cari_tanimlar WHERE id = ?')->execute([$id]);
+    if ($t['tur'] === 'tip') cari_tipler_onbellek_sifirla();
     audit_log_event('delete', 'cari', $id, ['tanim' => $t['tur'], 'ad' => $t['ad']], null);
     return ['ok' => true, 'hata' => null, 'id' => $id];
-}
-
-// ── İçe aktarım (material_definitions firma/tedarikci → kart; tek seferlik, idempotent) ──
-
-/**
- * @return list<array{ad:string,kaynak_turler:list<string>,hedef_tip:string,durum:string,md_id:int}>
- *   durum: yeni | var_md (md_id ile kart var) | var_unvan (aynı unvanlı kart var)
- */
-function cari_ice_aktar_onizle(PDO $pdo): array
-{
-    $rows = $pdo->query("SELECT id, name, type FROM material_definitions WHERE type IN ('firma', 'tedarikci') AND is_active = 1 ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
-    $grup = [];
-    foreach ($rows as $r) {
-        $ad = trim((string)$r['name']);
-        if ($ad === '') continue;
-        $k = cari_fold($ad);
-        $grup[$k] ??= ['ad' => $ad, 'turler' => [], 'idler' => []];
-        $grup[$k]['turler'][(string)$r['type']] = true;
-        $grup[$k]['idler'][] = (int)$r['id'];
-    }
-    $mdVar = []; $unvanVar = [];
-    foreach ($pdo->query('SELECT md_id, unvan FROM cari_kartlar')->fetchAll(PDO::FETCH_ASSOC) as $k) {
-        if ($k['md_id'] !== null) $mdVar[(int)$k['md_id']] = true;
-        $unvanVar[cari_fold((string)$k['unvan'])] = true;
-    }
-    $out = [];
-    foreach ($grup as $k => $x) {
-        $durum = 'yeni';
-        foreach ($x['idler'] as $i) if (isset($mdVar[$i])) { $durum = 'var_md'; break; }
-        if ($durum === 'yeni' && isset($unvanVar[$k])) $durum = 'var_unvan';
-        $t = array_keys($x['turler']);
-        $out[] = ['ad' => $x['ad'], 'kaynak_turler' => $t, 'hedef_tip' => count($t) > 1 ? 'ikisi' : ($t[0] === 'firma' ? 'musteri' : 'tedarikci'), 'durum' => $durum, 'md_id' => $x['idler'][0]];
-    }
-    return $out;
-}
-
-/** Yalnız `yeni` olanları ekler; tek transaction; tek özet audit. @return array{ok:bool,hata:?string,id:?int,eklenen:int,atlanan:int} */
-function cari_ice_aktar(PDO $pdo, int $uid): array
-{
-    $onizle = cari_ice_aktar_onizle($pdo);
-    $eklenen = 0; $atlanan = 0;
-    cari_tx($pdo, function () use ($pdo, $onizle, $uid, &$eklenen, &$atlanan): void {
-        $ins = $pdo->prepare('INSERT INTO cari_kartlar (kod, unvan, tip, para_birimi, aktif, md_id, created_at, created_by) VALUES (?, ?, ?, ?, 1, ?, ?, ?)');
-        foreach ($onizle as $o) {
-            if ($o['durum'] !== 'yeni' || mb_strlen($o['ad']) > 200 || mb_strlen($o['ad']) < 2) { $atlanan++; continue; }
-            $ins->execute([cari_kod_oner($pdo), $o['ad'], $o['hedef_tip'], 'TRY', $o['md_id'], date('Y-m-d H:i:s'), $uid]);
-            $eklenen++;
-        }
-    });
-    audit_log_event('cari_ice_aktar', 'cari', null, null, ['eklenen' => $eklenen, 'atlanan' => $atlanan]);
-    return ['ok' => true, 'hata' => null, 'id' => null, 'eklenen' => $eklenen, 'atlanan' => $atlanan];
 }
 
 // ── Uç yardımcıları (cari_kaydet.php / cari_ekstre.php) ──────────────────────
@@ -1075,6 +1263,7 @@ function cari_cevap(array $s, string $geri, string $okMesaj, bool $json): never
             'ok' => $ok, 'id' => $s['id'] ?? null, 'belge_no' => $s['belge_no'] ?? null, 'hata' => $ok ? null : (string)($s['hata'] ?? 'İşlem yapılamadı.'),
             'alanlar' => (object)($s['alanlar'] ?? []), 'uyari' => $s['uyari'] ?? null, 'yonlendir' => $geri, 'tekrar' => !empty($s['tekrar']),
             'kod' => $s['kod'] ?? null, 'eklenen' => $s['eklenen'] ?? null, 'atlanan' => $s['atlanan'] ?? null,
+            'eksikler' => $s['eksikler'] ?? null, 'eksik_alanlar' => $s['eksik_alanlar'] ?? null,
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -1094,3 +1283,8 @@ function cari_csv_ac(string $ad): mixed
     fwrite($o, "\xEF\xBB\xBF");
     return $o;
 }
+
+// v611: cari ek şeması (tipler tanımlardan · TCKN / doğum tarihi · hızlı bayrağı); yalnız fonksiyon bildirir
+require_once __DIR__ . '/cari_ek_sema.php';
+// v626: Logo Aktarım şeması + hafif okuyucular (Logo kodu cari kodunun yanında; tablo yoksa boş döner); yalnız fonksiyon bildirir
+require_once __DIR__ . '/logo_aktarim_sema.php';

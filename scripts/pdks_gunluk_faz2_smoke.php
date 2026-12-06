@@ -189,18 +189,18 @@ $g1 = pdks_gunluk_oturum_kaydet('631799511', 'usb_decimal', $ayseSessionId, 'GIR
 ok('GİRİŞ başarılı', $g1['ok'] === true, json_encode($g1));
 ok('event_type=GIRIS yansıdı', $g1['event_type'] === 'GIRIS');
 ok('kart no doğru (K001)', $g1['card']['card_no'] === 'K001');
-ok('işçi tipi adı doğru (Kadın)', $g1['card']['worker_type_name'] === 'Kadın');
+ok('işçi tipi adı doğru (Kadın)', $g1['card']['worker_type_name'] === 'KADIN');
 
 echo "\n=== 4. CANLI SAYAÇLAR — kadın/erkek/toplam ===\n";
 pdks_gunluk_oturum_kaydet('111222333', 'usb_decimal', $ayseSessionId, 'GIRIS', 1, db());   // K002 (Kadın)
 pdks_gunluk_oturum_kaydet('444555666', 'usb_decimal', $ayseSessionId, 'GIRIS', 1, db());   // E001 (Erkek)
 $ozet1 = pdks_gunluk_oturum_ozet($ayseSessionId, db());
-ok('Kadın girişi 2', ($ozet1['giris']['Kadın'] ?? 0) === 2, json_encode($ozet1));
-ok('Erkek girişi 1', ($ozet1['giris']['Erkek'] ?? 0) === 1);
+ok('Kadın girişi 2', ($ozet1['giris']['KADIN'] ?? 0) === 2, json_encode($ozet1));
+ok('Erkek girişi 1', ($ozet1['giris']['ERKEK'] ?? 0) === 1);
 ok('toplam giriş 3', $ozet1['giris_toplam'] === 3);
 ok('içerde toplam 3 (henüz çıkış yok)', $ozet1['icerde_toplam'] === 3);
 ok('worker-type ADLARI DİNAMİK anahtar (sabit "Kadın"/"Erkek" kod dallanması DEĞİL)',
-    array_key_exists('Kadın', $ozet1['giris']) && array_key_exists('Erkek', $ozet1['giris']));
+    array_key_exists('KADIN', $ozet1['giris']) && array_key_exists('ERKEK', $ozet1['giris']));
 
 echo "\n=== 5. MÜKERRER GİRİŞ REDDİ ===\n";
 $gDup = pdks_gunluk_oturum_kaydet('631799511', 'usb_decimal', $ayseSessionId, 'GIRIS', 1, db());
@@ -218,7 +218,7 @@ echo "\n=== 7. GEÇERLİ ÇIKIŞ ===\n";
 $c1 = pdks_gunluk_oturum_kaydet('631799511', 'usb_decimal', $ayseSessionId, 'CIKIS', 1, db());
 ok('ÇIKIŞ başarılı', $c1['ok'] === true, json_encode($c1));
 $ozet2 = pdks_gunluk_oturum_ozet($ayseSessionId, db());
-ok('Kadın çıkışı 1', ($ozet2['cikis']['Kadın'] ?? 0) === 1);
+ok('Kadın çıkışı 1', ($ozet2['cikis']['KADIN'] ?? 0) === 1);
 ok('içerde toplam 2 oldu (3 giriş - 1 çıkış)', $ozet2['icerde_toplam'] === 2);
 
 echo "\n=== 8. KART BAŞKA ÇAVUŞ ALTINDA AKTİFKEN REDDİ ===\n";
@@ -229,7 +229,7 @@ $mehmetSessionId = (int)$oMehmet['session']['id'];
 $baska = pdks_gunluk_oturum_kaydet('111222333', 'usb_decimal', $mehmetSessionId, 'GIRIS', 1, db());
 ok('Mehmet\'in oturumunda K002 GİRİŞİ REDDEDİLDİ (Ayşe\'de aktif)', $baska['ok'] === false, json_encode($baska));
 ok('hata kodu baska_cavusta_aktif', $baska['kod'] === 'baska_cavusta_aktif');
-ok('hata mesajı ÇAVUŞ ADINI içeriyor (Ayşe Çavuş)', str_contains($baska['hata'], 'Ayşe Çavuş'));
+ok('hata mesajı ÇAVUŞ ADINI içeriyor (Ayşe Çavuş)', str_contains($baska['hata'], 'AYŞE ÇAVUŞ'));
 
 echo "\n=== 9. DÜZELTME: BİR İŞÇİ KARTI = BİR İŞÇİ / İŞ GÜNÜ ===\n";
 // ⚠ DÜZELTME (kullanıcının açık talimatı #1, Faz 2 düzeltme turu): eski bu
@@ -242,10 +242,10 @@ echo "\n=== 9. DÜZELTME: BİR İŞÇİ KARTI = BİR İŞÇİ / İŞ GÜNÜ ===\
 $tekrarAyniCavus = pdks_gunluk_oturum_kaydet('631799511', 'usb_decimal', $ayseSessionId, 'GIRIS', 1, db());
 ok('K001 AYNI gün / AYNI çavuşta (Ayşe) tekrar GİRİŞ REDDEDİLDİ', $tekrarAyniCavus['ok'] === false, json_encode($tekrarAyniCavus));
 ok('hata kodu bugun_kullanilmis', $tekrarAyniCavus['kod'] === 'bugun_kullanilmis');
-ok('hata mesajı ÖNCEKİ çavuş adını içeriyor (Ayşe Çavuş)', str_contains($tekrarAyniCavus['hata'], 'Ayşe Çavuş'));
+ok('hata mesajı ÖNCEKİ çavuş adını içeriyor (Ayşe Çavuş)', str_contains($tekrarAyniCavus['hata'], 'AYŞE ÇAVUŞ'));
 ok('hata mesajı Giriş saatini içeriyor', str_contains($tekrarAyniCavus['hata'], 'Giriş:'));
 ok('hata mesajı Çıkış saatini içeriyor', str_contains($tekrarAyniCavus['hata'], 'Çıkış:'));
-ok('dönen "onceki" bloğu çavuş adını taşıyor (arayüz için)', $tekrarAyniCavus['onceki']['foreman_name'] === 'Ayşe Çavuş');
+ok('dönen "onceki" bloğu çavuş adını taşıyor (arayüz için)', $tekrarAyniCavus['onceki']['foreman_name'] === 'AYŞE ÇAVUŞ');
 
 echo "\n--- 9a. AYNI kart / AYNI gün / BAŞKA çavuşta da REDDEDİLİR ---\n";
 $tekrarBaskaCavus = pdks_gunluk_oturum_kaydet('631799511', 'usb_decimal', $mehmetSessionId, 'GIRIS', 1, db());
@@ -331,17 +331,17 @@ ok('içerideyken KAYIP işaretlenen kart YİNE DE ÇIKIŞ yapabiliyor', $kayipCi
 echo "\n=== 11. GEÇMİŞ İŞÇİ-TİPİ SNAPSHOT'I KORUNUYOR ===\n";
 $k7 = kartEkle('K007', $kadinId, '666777888');
 $snapGiris = pdks_gunluk_oturum_kaydet('666777888', 'usb_decimal', $ayseSessionId, 'GIRIS', 1, db());
-ok('K007 GİRİŞ anında tip adı Kadın', $snapGiris['card']['worker_type_name'] === 'Kadın');
+ok('K007 GİRİŞ anında tip adı Kadın', $snapGiris['card']['worker_type_name'] === 'KADIN');
 // Şimdi kartın CANLI (master) tipini ERKEK'e değiştir.
 pdks_gunluk_kart_duzenle((int)$k7['card_id'], ['card_no' => 'K007', 'worker_type_id' => $erkekId], 1, db());
 $stSnap = db()->prepare("SELECT worker_type_name_snapshot FROM daily_worker_card_events WHERE worker_card_id = ? AND event_type = 'GIRIS' ORDER BY id DESC LIMIT 1");
 $stSnap->execute([$k7['card_id']]);
-ok('GEÇMİŞ event satırı HÂLÂ "Kadın" gösteriyor (canlı tip değişse de)', $stSnap->fetchColumn() === 'Kadın');
+ok('GEÇMİŞ event satırı HÂLÂ "Kadın" gösteriyor (canlı tip değişse de)', $stSnap->fetchColumn() === 'KADIN');
 // Özet fonksiyonu da CANLI join'den DEĞİL, snapshot'tan okumalı.
 $ozetSnap = pdks_gunluk_oturum_ozet($ayseSessionId, db());
 // K007 hâlâ içeride (GİRİŞ yaptı, ÇIKMADI) — "Kadın" sayacına dahil olmalı, "Erkek"e KAÇMAMALI.
 ok('canlı sayaç da snapshot\'ı kullanıyor — K007 hâlâ "Kadın" giriş sayısına dahil',
-    ($ozetSnap['giris']['Kadın'] ?? 0) >= 1);
+    ($ozetSnap['giris']['KADIN'] ?? 0) >= 1);
 pdks_gunluk_oturum_kaydet('666777888', 'usb_decimal', $ayseSessionId, 'CIKIS', 1, db());   // temizlik
 
 echo "\n=== 12. TÜM KARTLAR ÇIKMIŞKEN OTURUM KAPATMA ===\n";

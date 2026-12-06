@@ -237,25 +237,25 @@ mail_assets();   // mail.css: hesap satırı mobil kart düzeni, durum rozetleri
             <div class="form-group"><label>Reply-To (isteğe bağlı)</label><input type="email" name="reply_to" maxlength="190" value="<?= $v('reply_to') ?>"></div>
 
             <h3>Gelen (IMAP)</h3>
-            <div class="form-group"><label>Sunucu</label><input type="text" name="imap_host" required value="<?= $v('imap_host') ?>"></div>
+            <div class="form-group"><label>Sunucu</label><input type="text" name="imap_host" data-buyuk-harf="hayir" required value="<?= $v('imap_host') ?>"></div>
             <div class="form-group"><label>Port</label><input type="number" name="imap_port" value="<?= $v('imap_port') ?>"></div>
             <div class="form-group"><label>Güvenlik</label>
                 <select name="imap_security"><?php foreach (mail_guvenlik_modlari() as $m): ?><option value="<?= h($m) ?>"<?= $f['imap_security'] === $m ? ' selected' : '' ?>><?= h($m) ?></option><?php endforeach; ?></select></div>
-            <div class="form-group"><label>Kullanıcı adı</label><input type="text" name="imap_user" required autocomplete="off" value="<?= $v('imap_user') ?>"></div>
+            <div class="form-group"><label>Kullanıcı adı</label><input type="text" name="imap_user" data-buyuk-harf="hayir" required autocomplete="off" value="<?= $v('imap_user') ?>"></div>
             <div class="form-group"><label>Şifre <?= !empty($f['imap_pass_var']) ? '(kayıtlı — değiştirmek için yazın)' : '' ?></label>
                 <input type="password" name="imap_pass" autocomplete="new-password" value=""></div>
-            <div class="form-group"><label>Senkron klasörü</label><input type="text" name="sync_folder" value="<?= $v('sync_folder') ?>"></div>
+            <div class="form-group"><label>Senkron klasörü</label><input type="text" name="sync_folder" data-buyuk-harf="hayir" value="<?= $v('sync_folder') ?>"></div>
             <div class="form-group"><label>İlk senkronda kaç gün geriye</label><input type="number" name="initial_days" min="1" max="365" value="<?= $v('initial_days') ?>"></div>
 
             <h3>Giden (SMTP)</h3>
-            <div class="form-group"><label>Sunucu</label><input type="text" name="smtp_host" required value="<?= $v('smtp_host') ?>"></div>
+            <div class="form-group"><label>Sunucu</label><input type="text" name="smtp_host" data-buyuk-harf="hayir" required value="<?= $v('smtp_host') ?>"></div>
             <div class="form-group"><label>Port</label><input type="number" name="smtp_port" value="<?= $v('smtp_port') ?>"></div>
             <div class="form-group"><label>Güvenlik</label>
                 <select name="smtp_security"><?php foreach (mail_guvenlik_modlari() as $m): ?><option value="<?= h($m) ?>"<?= $f['smtp_security'] === $m ? ' selected' : '' ?>><?= h($m) ?></option><?php endforeach; ?></select></div>
-            <div class="form-group"><label>Kullanıcı adı</label><input type="text" name="smtp_user" required autocomplete="off" value="<?= $v('smtp_user') ?>"></div>
+            <div class="form-group"><label>Kullanıcı adı</label><input type="text" name="smtp_user" data-buyuk-harf="hayir" required autocomplete="off" value="<?= $v('smtp_user') ?>"></div>
             <div class="form-group"><label>Şifre <?= !empty($f['smtp_pass_var']) ? '(kayıtlı — değiştirmek için yazın)' : '' ?></label>
                 <input type="password" name="smtp_pass" autocomplete="new-password" value=""></div>
-            <div class="form-group"><label>Gönderilenler klasörü (isteğe bağlı)</label><input type="text" name="sent_folder" value="<?= $v('sent_folder') ?>"></div>
+            <div class="form-group"><label>Gönderilenler klasörü (isteğe bağlı)</label><input type="text" name="sent_folder" data-buyuk-harf="hayir" value="<?= $v('sent_folder') ?>"></div>
             <div class="form-group"><label><input type="checkbox" name="append_sent" value="1"<?= !empty($f['append_sent']) ? ' checked' : '' ?>> Gönderilen kopyayı IMAP Gönderilenler'e yaz</label></div>
 
             <h3>Çeviri</h3>
@@ -265,7 +265,7 @@ mail_assets();   // mail.css: hesap satırı mobil kart düzeni, durum rozetleri
                 <br><strong>Çeviri kullanımı</strong> — bugün: <?= h($kf($ku['bugun'])) ?> · bu ay: <?= h($kf($ku['ay'])) ?> · günlük sınır: <?= $ku['limit'] > 0 ? h(number_format($ku['limit'], 0, ',', '.')) . ' karakter (kalan ' . h(number_format((int)$ku['kalan'], 0, ',', '.')) . ')' : 'yok' ?>
                 <br>Sağlayıcı <code>config/local.php</code> içinden seçilir (bkz. docs/MAIL_CENTER_AGENT_BRIDGE.md); anahtar buraya yazılmaz. Günlük sınır: <code>MAIL_TRANSLATE_GUNLUK_LIMIT</code> (karakter; token yalnız DeepSeek bildirir).</p>
             <div class="form-group"><label><input type="checkbox" name="translate_enabled" value="1"<?= !empty($f['translate_enabled']) ? ' checked' : '' ?>> Bu hesapta çeviriye izin ver — mail yalnız "Türkçeye çevir"e basınca (otomatik değil) üçüncü taraf çeviri servisine gönderilir (adres/başlık/ek hariç); sağlayıcı ayrıca sunucu ayarından açılmalıdır</label></div>
-            <div class="form-group"><label>Hedef dil</label><input type="text" name="target_lang" maxlength="10" value="<?= $v('target_lang') ?>"></div>
+            <div class="form-group"><label>Hedef dil</label><input type="text" name="target_lang" data-buyuk-harf="hayir" maxlength="10" value="<?= $v('target_lang') ?>"></div>
 
             <h3>Erişebilecek kullanıcılar</h3>
             <p class="mail-ince">Seçilmeyen kullanıcılar bu hesabı GÖRMEZ (yöneticiler hariç).</p>

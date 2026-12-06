@@ -68,6 +68,9 @@ function kt_dogrula(string $anahtar, mixed $deger): ?array
     if ($anahtar === 'kantar.tablo') {
         return kt_tablo_temizle($deger, ['fis_no', 'tarih', 'plaka', 'sofor', 'firma', 'malin', 'mal_sahibi', 'mustahsil', 'bahce', 'geldigi', 'depo', 'palet', 'palet_cinsi', 'kasa', 'kasa_cinsi', 't1', 't2', 'brut', 'dara', 'net', 'aciklama', 'islem', 'islem_yapan', 'islem_zaman']);
     }
+    if ($anahtar === 'records.tablo') {
+        return kt_tablo_temizle($deger, ['tarih', 'urun_sahibi', 'firma', 'parti_no', 'alici', 'bolge', 'urun', 'casus_no', 'palet', 'kasa', 'brut', 'dara', 'net']);
+    }
     return null;
 }
 
@@ -83,6 +86,19 @@ function kt_oku(PDO $pdo, int $uid, string $anahtar): ?array
         return kt_dogrula($anahtar, $j);
     } catch (PDOException $e) {
         return null;
+    }
+}
+
+/** Kayıtlı tercihi siler (varsayılana döner). Yalnız beyaz listedeki anahtarlar. @return bool başarılı mı (kayıt yoksa da true) */
+function kt_sil(PDO $pdo, int $uid, string $anahtar): bool
+{
+    if ($uid <= 0 || !kt_hazir($pdo) || kt_dogrula($anahtar, []) === null) return false;
+    try {
+        $pdo->prepare('DELETE FROM kullanici_tercihleri WHERE user_id = ? AND anahtar = ?')->execute([$uid, $anahtar]);
+        return true;
+    } catch (PDOException $e) {
+        error_log('[kt_sil] ' . $e->getMessage());
+        return false;
     }
 }
 

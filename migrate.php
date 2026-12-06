@@ -30,12 +30,16 @@ require_once __DIR__ . '/config/urun_siparis.php';   // v409 Ürün Siparişleri
 require_once __DIR__ . '/config/uretim.php';   // v507 Günlük Üretim tabloları (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/frugro_core.php';    // Frugro Siparişler (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/cari_core.php';      // Cari İşlemler (yalnız CREATE TABLE kartı)
+require_once __DIR__ . '/config/logo_aktarim_sema.php'; // v626 Logo Aktarım (yalnız CREATE TABLE kartı)
+require_once __DIR__ . '/config/depo_core.php';      // v574: Depolar kartı (auth.php de yükler; migrate_panel_smoke harness'i için açık)
 require_once __DIR__ . '/config/stok_core.php';      // Stok (muhasebe) (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/palet_fisleri_core.php'; // Palet Fişleri (loading_pallets'e kolon ekleyen kart)
 require_once __DIR__ . '/config/kantar_alanlari_core.php'; // Mal Kabul Alanları (kantar_fisleri'ne kolon ekleyen kart)
 require_once __DIR__ . '/config/kullanici_tercih.php';   // Kullanıcı Tercihleri (kullanici_tercihleri tablosu; yalnız CREATE TABLE kartı)
+require_once __DIR__ . '/config/ajanda_core.php';          // Ajanda (ajanda_kayitlar tablosu; yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/fatura_core.php';      // Fatura (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/kasa_core.php';        // Kasa (yalnız CREATE TABLE kartı)
+require_once __DIR__ . '/config/doviz_core.php';       // Döviz & Günlük Kurlar (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/ceksenet_core.php';    // Çek-Senet (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/puantaj_isaret.php';   // Puantaj İşaretleri (v553; yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/puantaj_giris.php';    // Puantaj Girişi (v554; yalnız CREATE TABLE kartı; pg_* yardımcıları çağrı anında config/puantaj_cizelgesi.php'ye ihtiyaç duyar → migrate yalnız pg_migrate/pg_hazir çağırır)
@@ -64,12 +68,22 @@ require_once __DIR__ . '/config/pdks_servis_hesap.php';   // v532 Servis Hesabı
 // tablosu da AYNI sebeple BURADAN elle tetiklenir. Faz 1-9C tablolarına
 // DOKUNMAZ — yalnız KENDİ tek yeni tablosunu additive olarak ekler.
 require_once __DIR__ . '/config/pdks_faz9d.php';
+require_once __DIR__ . '/config/cekirdek_migrate.php';   // B-01 Çekirdek şema + B-23 Mal Kabul fis_no UNIQUE
+require_once __DIR__ . '/config/hesap_calc.php';         // B-01 hesap_migrate(true)
+require_once __DIR__ . '/config/muhasebe_core.php';      // ERP-1 Genel Muhasebe (TDHP)
+require_once __DIR__ . '/config/edonusum_core.php';      // ERP-2 e-Dönüşüm (UBL-TR 1.2)
+require_once __DIR__ . '/config/erp_mutabakat_core.php'; // ERP-11a Cari Risk Limiti & Kur Farkı Değerleme
+require_once __DIR__ . '/config/whatsapp_core.php';      // WhatsApp Yükleme Planı (v591; v609'da WHATSAPP_SENKRON_AKTIF ile gizli)
+require_once __DIR__ . '/config/bi_rapor_core.php';      // ERP Faz 5 Yeni Raporlama & Dinamik BI Merkezi
+require_once __DIR__ . '/config/operasyon_tanim.php';    // v612 Operasyon Tanımları (yalnız CREATE TABLE kartı)
 
 // Çalıştırılacak migrasyon tanımları: kolon eklemeleri (idempotent)
 // her biri: [tablo, kolon, "ALTER ... SQL"]
 $migrations = [
     ['loading_records', 'ulasim',         "ALTER TABLE `loading_records` ADD COLUMN `ulasim` VARCHAR(100) NOT NULL DEFAULT ''"],
     ['loading_records', 'gidecek_ulke',   "ALTER TABLE `loading_records` ADD COLUMN `gidecek_ulke` VARCHAR(100) NOT NULL DEFAULT ''"],
+    ['loading_records', 'urun_cesidi',    "ALTER TABLE `loading_records` ADD COLUMN `urun_cesidi` VARCHAR(150) NOT NULL DEFAULT ''"],
+    ['loading_pallets', 'urun_cesidi',    "ALTER TABLE `loading_pallets` ADD COLUMN `urun_cesidi` VARCHAR(150) NOT NULL DEFAULT ''"],
     ['loading_records', 'brand',          "ALTER TABLE `loading_records` ADD COLUMN `brand` VARCHAR(20) NULL"],
     ['loading_records', 'urun_sahibi_id', "ALTER TABLE `loading_records` ADD COLUMN `urun_sahibi_id` INT NULL DEFAULT NULL"],
     ['loading_records', 'type',           "ALTER TABLE `loading_records` ADD COLUMN `type` VARCHAR(20) NOT NULL DEFAULT 'yukleme'"],
@@ -139,19 +153,127 @@ $siparis_yig_results = []; $siparis_yig_ran = false;       // Siparişler v387 (
 $bsz_results = []; $bsz_ran = false;                            // v498 beyansiz_yukleme tablosu
 $usip_results = []; $usip_ran = false;                          // v409 Ürün Siparişleri tabloları
 $frg_results = []; $frg_ran = false;                            // Frugro Siparişler (3 yeni tablo)
+$depo_mesaj = []; $depo_ran = false;                             // Depolar (v574: yeni depo kayıt sistemi + geçiş)
 $cari_results = []; $cari_ran = false;                          // Cari İşlemler (3 yeni tablo)
+$cari_ek_results = []; $cari_ek_ran = false;                    // Cari ek şema (v611: tipler, TCKN/doğum tarihi, hızlı bayrağı)
+$logo_results = []; $logo_ran = false;                          // v626 Logo Aktarım (4 yeni tablo)
 $kt_results = []; $kt_ran = false;                              // Kullanıcı Tercihleri (kullanici_tercihleri)
+$aj_results = []; $aj_ran = false;                              // Ajanda (ajanda_kayitlar)
 $kal_results = []; $kal_ran = false;                              // Mal Kabul Alanları (kantar_fisleri kolonları: şoför, malın sahibi, müstahsil, bahçe)
 $pf_results = []; $pf_ran = false;                              // Palet Fişleri (loading_pallets kolonları: açıklama + müstahsil)
 $stok_results = []; $stok_ran = false;                          // Stok (muhasebe) (5 yeni tablo)
+$stok_ek_results = []; $stok_ek_ran = false;                    // v611 Stok kartı ek alanları (5 kolon + md_id kaldırma + ambalaj tipi tohumu)
+$stok_ihracat_results = []; $stok_ihracat_ran = false;          // v615 Stok kartı ihracat alanları (ingilizce_ad · gtip)
 $fatura_results = []; $fatura_ran = false;                      // Fatura (3 yeni tablo)
 $kasa_results = []; $kasa_ran = false;                          // Kasa (3 yeni tablo)
+$doviz_results = []; $doviz_ran = false;                        // Döviz & Günlük Kurlar (2 yeni tablo)
 $ceksenet_results = []; $ceksenet_ran = false;                  // Çek-Senet (3 yeni tablo)
 $pi_results = []; $pi_ran = false;                              // Puantaj İşaretleri (v553: puantaj_isaretler, 1 yeni tablo)
 $pg_results = []; $pg_ran = false;                              // Puantaj Girişi (v554: puantaj_giris_kisiler + puantaj_giris_gunler, 2 yeni tablo)
 $siparis_od_results = []; $siparis_od_ran = false;               // Siparişler v399 (OGL ödemeleri tablosu)
 $siparis_sofor_results = []; $siparis_sofor_ran = false;   // Siparişler v377 (şoför adı/telefon: 2 nullable kolon)
 $siparis_eg_result = null; $siparis_eg_ran = false;        // Siparişler v400 (evrak takımı adımı: tek seferlik VERİ geçişi, şema değişmez)
+$cekirdek_results = []; $cekirdek_ran = false;             // B-01 Çekirdek şema (db + helpers + hesap)
+$kf_uniq_result = null; $kf_uniq_ran = false;               // B-23 kantar_fisleri.fis_no UNIQUE indeksi
+$perf_idx_results = []; $perf_idx_ran = false;              // B-29 Performans composite indeksleri
+$muh_results = []; $muh_ran = false;                        // ERP-1 Genel Muhasebe (TDHP)
+$edonusum_results = []; $edonusum_ran = false;              // ERP-2 e-Dönüşüm (UBL-TR 1.2)
+$erp_mut_results = []; $erp_mut_ran = false;                // ERP-11a Cari Risk Limiti & Kur Farkı Değerleme
+$wa_results = []; $wa_ran = false;                          // WhatsApp Yükleme Planı (v591)
+$bi_results = []; $bi_ran = false;                          // ERP Faz 5 Yeni Raporlama & Dinamik BI Merkezi
+$op_tanim_results = []; $op_tanim_ran = false;               // v612 Operasyon Tanımları
+$sabit_bh_results = []; $sabit_bh_ran = false;               // v624 Sabitleri Büyüt (mevcut sistem sabitleri)
+$erp_temizle_results = []; $erp_temizle_ran = false;        // v609: Kaldırılan ERP Faz 2/3/4 tabloları & test verisi temizliği
+
+if (!function_exists('erp_faz234_tablolari')) {
+    /** Kaldırılan ERP Faz 2/3/4 modüllerine özel 42 tablo (alt → üst sırada). */
+    function erp_faz234_tablolari(): array
+    {
+        return [
+            // Faz 2 (18)
+            'wms_lotlar', 'wms_raflar', 'stok_prof_wms',
+            'yukleme_v2_paletler', 'yukleme_v2_fisler',
+            'sa_eslestirmeler', 'sa_mal_kabul_satirlar', 'sa_mal_kabul', 'sa_siparis_satirlar', 'sa_siparisler', 'sa_teklifler', 'sa_talep_satirlar', 'sa_talepler',
+            'uretim_lot_iz', 'uretim_is_emri_sarf', 'uretim_is_emirleri', 'uretim_bom_satirlar', 'uretim_bom',
+            // Faz 3 (13)
+            'onay_vekaletler', 'onay_adimlari', 'onay_talepleri', 'onay_kurallari',
+            'banka_pos_hareketler', 'banka_kredi_taksitler', 'banka_krediler', 'banka_ekstreler', 'banka_hesaplari',
+            'ik_bordro_satirlar', 'ik_bordro_donemler', 'ik_izinler', 'ik_ozluk',
+            // Faz 4 (11)
+            'crm_claimler', 'crm_teklifler', 'crm_fiyat_satirlar', 'crm_fiyat_listeleri', 'crm_aktiviteler', 'crm_firsatlar',
+            'sk_bakimlar', 'sk_amortismanlar', 'sk_kartlar',
+            'fp_nakit_kalemler', 'fp_butceler',
+        ];
+    }
+
+    /** Hâlâ DB'de bulunan ERP Faz 2/3/4 tabloları. */
+    function erp_faz234_mevcut_tablolar(PDO $pdo): array
+    {
+        $mevcut = [];
+        foreach (erp_faz234_tablolari() as $t) {
+            if (mig_table_exists($pdo, $t)) $mevcut[] = $t;
+        }
+        return $mevcut;
+    }
+
+    /** Idempotent temizlik: 42 tabloyu siler + artık role_permissions / bi_rapor_sablonlari satırlarını temizler. */
+    function erp_faz234_temizle(PDO $pdo): array
+    {
+        $sonuc = [];
+        $driver = (string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'mysql') {
+            $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+        }
+        try {
+            foreach (erp_faz234_tablolari() as $t) {
+                if (!mig_table_exists($pdo, $t)) continue;
+                try {
+                    $pdo->exec("DROP TABLE IF EXISTS `$t`");
+                    $sonuc[] = ['tablo' => $t, 'durum' => 'silindi', 'mesaj' => 'Tablo ve verileri silindi.'];
+                } catch (Throwable $e) {
+                    $sonuc[] = ['tablo' => $t, 'durum' => 'hata', 'mesaj' => $e->getMessage()];
+                }
+            }
+        } finally {
+            if ($driver === 'mysql') {
+                $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+            }
+        }
+        // Artık rol izinlerini temizle
+        if (mig_table_exists($pdo, 'role_permissions')) {
+            try {
+                $st = $pdo->prepare(
+                    "DELETE FROM `role_permissions` WHERE `permission` LIKE 'muhasebe.erp_operasyon.%' "
+                    . "OR `permission` LIKE 'muhasebe.erp_yonetim.%' "
+                    . "OR `permission` LIKE 'muhasebe.erp_planlama.%' "
+                    . "OR `permission` IN ('muhasebe.wms_stok_yonetim.read','muhasebe.yukleme_v2.read','muhasebe.satinalma_yonetim.read','muhasebe.uretim_bom.read','muhasebe.onay_merkezi.read','muhasebe.banka_yonetim.read','muhasebe.ik_bordro.read','muhasebe.crm_yonetim.read','muhasebe.sabit_kiymet.read','muhasebe.finans_planlama.read')"
+                );
+                $st->execute();
+                $n = $st->rowCount();
+                if ($n > 0) $sonuc[] = ['tablo' => 'role_permissions', 'durum' => 'silindi', 'mesaj' => "$n artık rol izni temizlendi."];
+            } catch (Throwable $e) {
+                $sonuc[] = ['tablo' => 'role_permissions', 'durum' => 'hata', 'mesaj' => $e->getMessage()];
+            }
+        }
+        // Kaldırılan veri kaynaklarına bağlı BI şablon/zamanlama satırlarını temizle
+        if (mig_table_exists($pdo, 'bi_rapor_sablonlari')) {
+            try {
+                $eskiKaynaklar = "'wms_lotlar','yukleme_v2','satinalma','uretim','onay_talepleri','banka_ekstreler','ik_bordro','crm_firsatlar','sabit_kiymetler','butce_sapma'";
+                if (mig_table_exists($pdo, 'bi_rapor_zamanlama')) {
+                    $pdo->exec("DELETE FROM `bi_rapor_zamanlama` WHERE `sablon_id` IN (SELECT `id` FROM `bi_rapor_sablonlari` WHERE `veri_kaynagi` IN ($eskiKaynaklar))");
+                }
+                $n = (int)$pdo->exec("DELETE FROM `bi_rapor_sablonlari` WHERE `veri_kaynagi` IN ($eskiKaynaklar)");
+                if ($n > 0) $sonuc[] = ['tablo' => 'bi_rapor_sablonlari', 'durum' => 'silindi', 'mesaj' => "$n artık BI şablonu temizlendi."];
+            } catch (Throwable $e) {
+                $sonuc[] = ['tablo' => 'bi_rapor_sablonlari', 'durum' => 'hata', 'mesaj' => $e->getMessage()];
+            }
+        }
+        if ($sonuc === []) {
+            $sonuc[] = ['tablo' => 'tümü', 'durum' => 'temiz', 'mesaj' => 'Silinecek ERP Faz 2/3/4 tablosu veya artık kayıt bulunmadı.'];
+        }
+        return $sonuc;
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     csrf_check($_POST['csrf'] ?? null);
@@ -373,6 +495,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
             audit_log_event('migrate', 'frugro', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'depo') {
+    // v574 Depolar: adım = tablolar | gecis | geri_al | aktar. Hiçbir adım veri satırı SİLMEZ.
+    csrf_check($_POST['csrf'] ?? null);
+    $depo_ran = true;
+    $adim = (string)($_POST['adim'] ?? '');
+    if ($adim === 'tablolar') {
+        foreach (depo_migrate($pdo) as $sr) {
+            $depo_mesaj[] = $sr['tablo'] . ': ' . $sr['durum'] . ' — ' . $sr['mesaj'];
+            if ($sr['durum'] === 'olusturuldu') audit_log_event('migrate', 'depolar', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    } elseif ($adim === 'gecis') {
+        if (empty($_POST['onay'])) { $depo_mesaj[] = '✗ Onay kutusu işaretlenmeden geçiş yapılmaz.'; }
+        else { $r = depo_gecis_uygula($pdo); $depo_mesaj[] = ($r['ok'] ? '✓ ' : '✗ ') . $r['mesaj']; }
+    } elseif ($adim === 'geri_al') {
+        $depo_mesaj[] = depo_gecis_geri_al($pdo) ? '✓ Geçiş geri alındı (eski depo davranışı döndü; veri ve eski ad defteri aynen duruyor).' : '✗ Geri alınamadı.';
+    } elseif ($adim === 'aktar') {
+        // v575: çoklu eski ad (eski_ad[]) + seçili tablolar; hiç tablo işaretlenmediyse HİÇBİR tablo (null = hepsi DEĞİL — açık seçim şart)
+        $r = depo_eski_veriyi_aktar($pdo, array_map('strval', (array)($_POST['eski_ad'] ?? [])), (int)($_POST['yeni_depo'] ?? 0), array_map('strval', (array)($_POST['tablolar'] ?? [])));
+        $depo_mesaj[] = ($r['ok'] ? '✓ ' : '✗ ') . $r['mesaj'];
+    }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'cari') {
     csrf_check($_POST['csrf'] ?? null);
     $cari_ran     = true;
@@ -382,6 +524,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
             audit_log_event('migrate', 'cari', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'cari_ek') {
+    csrf_check($_POST['csrf'] ?? null);
+    $cari_ek_ran     = true;
+    $cari_ek_results = cari_ek_migrate($pdo);
+    foreach ($cari_ek_results as $sr) {
+        if (in_array($sr['durum'], ['eklendi', 'kaldirildi'], true)) {
+            audit_log_event('migrate', 'cari', null, null, ['operation' => 'cari_ek', 'step' => $sr['adim']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'logo_aktarim') {
+    csrf_check($_POST['csrf'] ?? null);
+    $logo_ran     = true;
+    $logo_results = logo_aktarim_migrate($pdo);
+    foreach ($logo_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'logo_aktarim', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'kullanici_tercih') {
     csrf_check($_POST['csrf'] ?? null);
     $kt_ran     = true;
@@ -389,6 +549,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     foreach ($kt_results as $sr) {
         if ($sr['durum'] === 'olusturuldu') {
             audit_log_event('migrate', 'kullanici_tercih', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'ajanda') {
+    csrf_check($_POST['csrf'] ?? null);
+    $aj_ran     = true;
+    $aj_results = ajanda_migrate($pdo);
+    foreach ($aj_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'ajanda', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'palet_fisleri') {
@@ -418,6 +587,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
             audit_log_event('migrate', 'stok', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'stok_ek') {
+    csrf_check($_POST['csrf'] ?? null);
+    $stok_ek_ran     = true;
+    $stok_ek_results = stok_ek_migrate($pdo);
+    foreach ($stok_ek_results as $sr) {
+        if (in_array($sr['durum'], ['eklendi', 'kaldirildi'], true)) {
+            audit_log_event('migrate', 'stok', null, null, ['operation' => $sr['durum'] === 'kaldirildi' ? 'drop_column' : 'stok_ek', 'target' => $sr['adim']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'stok_ihracat') {
+    csrf_check($_POST['csrf'] ?? null);
+    $stok_ihracat_ran     = true;
+    $stok_ihracat_results = stok_ihracat_migrate($pdo);
+    foreach ($stok_ihracat_results as $sr) {
+        if ($sr['durum'] === 'eklendi') {
+            audit_log_event('migrate', 'stok', null, null, ['operation' => 'stok_ihracat', 'target' => $sr['adim']]);
+        }
+    }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'fatura') {
     csrf_check($_POST['csrf'] ?? null);
     $fatura_ran     = true;
@@ -434,6 +621,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     foreach ($kasa_results as $sr) {
         if ($sr['durum'] === 'olusturuldu') {
             audit_log_event('migrate', 'kasa', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'doviz') {
+    csrf_check($_POST['csrf'] ?? null);
+    $doviz_ran     = true;
+    $doviz_results = doviz_migrate($pdo);
+    foreach ($doviz_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'doviz', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'ceksenet') {
@@ -497,6 +693,103 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
         } elseif ($pr['durum'] === 'eklendi') {
             audit_log_event('migrate', 'pdks_cavus_b', null, null,
                 ['operation' => 'add_column', 'column' => $pr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'cekirdek_sema') {
+    csrf_check($_POST['csrf'] ?? null);
+    $cekirdek_ran     = true;
+    $cekirdek_results = cekirdek_sema_calistir($pdo);
+    audit_log_event('migrate', 'cekirdek_sema', null, null, [
+        'operation' => 'cekirdek_sema', 'adim_sayisi' => count($cekirdek_results),
+    ]);
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'kantar_fisno_uniq') {
+    csrf_check($_POST['csrf'] ?? null);
+    $kf_uniq_ran    = true;
+    $kf_uniq_result = kantar_fisno_uniq_migrate($pdo);
+    if (($kf_uniq_result['durum'] ?? '') === 'olusturuldu') {
+        audit_log_event('migrate', 'kantar', null, null, [
+            'operation' => 'add_unique_index', 'table' => 'kantar_fisleri', 'index' => 'uq_kf_fis_no',
+        ]);
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'perf_indeksler') {
+    csrf_check($_POST['csrf'] ?? null);
+    $perf_idx_ran     = true;
+    $perf_idx_results = cekirdek_perf_indeksler_migrate($pdo);
+    $eklenen = array_values(array_map(static fn(array $r): string => (string)$r['adim'], array_filter($perf_idx_results, static fn(array $r): bool => ($r['durum'] ?? '') === 'olusturuldu')));
+    if ($eklenen !== []) {
+        audit_log_event('migrate', 'perf_indeksler', null, null, [
+            'operation' => 'add_composite_indexes', 'indexes' => $eklenen,
+        ]);
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'genel_muhasebe') {
+    csrf_check($_POST['csrf'] ?? null);
+    $muh_ran     = true;
+    $muh_results = muhasebe_migrate($pdo);
+    foreach ($muh_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'genel_muhasebe', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'edonusum') {
+    csrf_check($_POST['csrf'] ?? null);
+    $edonusum_ran     = true;
+    $edonusum_results = edonusum_migrate($pdo);
+    foreach ($edonusum_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'edonusum', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'erp_mutabakat') {
+    csrf_check($_POST['csrf'] ?? null);
+    $erp_mut_ran     = true;
+    $erp_mut_results = erp_mutabakat_migrate($pdo);
+    foreach ($erp_mut_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'erp_mutabakat', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'whatsapp') {
+    csrf_check($_POST['csrf'] ?? null);
+    $wa_ran     = true;
+    $wa_results = whatsapp_migrate($pdo);
+    foreach ($wa_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'whatsapp', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'erp_faz234_temizle') {
+    csrf_check($_POST['csrf'] ?? null);
+    $erp_temizle_ran     = true;
+    $erp_temizle_results = erp_faz234_temizle($pdo);
+    foreach ($erp_temizle_results as $sr) {
+        if ($sr['durum'] === 'silindi') {
+            audit_log_event('migrate', 'erp_faz234_temizle', null, null, ['operation' => 'drop_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'operasyon_tanim') {
+    csrf_check($_POST['csrf'] ?? null);
+    $op_tanim_ran     = true;
+    $op_tanim_results = op_tanim_migrate($pdo);
+    foreach ($op_tanim_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'operasyon_tanim', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'sabit_buyuk_harf') {
+    csrf_check($_POST['csrf'] ?? null);
+    $sabit_bh_ran     = true;
+    $sabit_bh_results = buyuk_harf_sabit_guncelle($pdo);
+    $guncellenen = array_values(array_filter($sabit_bh_results, static fn(array $r): bool => $r['durum'] === 'guncellendi'));
+    if ($guncellenen !== []) {
+        audit_log_event('migrate', 'sabit_buyuk_harf', null, null, ['guncellenen_grup' => count($guncellenen)]);
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'bi_raporlama') {
+    csrf_check($_POST['csrf'] ?? null);
+    $bi_ran     = true;
+    $bi_results = bi_rapor_migrate($pdo);
+    foreach ($bi_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'bi_raporlama', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -565,7 +858,7 @@ if (!function_exists('mg_durum')) {
         if ($hazir) $d['hazir']++;
         $id = (string)$d['id'];
         echo '<details class="card mg-kart ' . ($hazir ? 'mg-hazir' : 'mg-eksik') . '"' . ($id !== '' ? ' id="' . h($id) . '"' : '')
-            . ($hazir && !$post ? '' : ' open') . ' style="margin:16px 0;padding:0;">'
+            . ($hazir && !$post ? '' : ' open') . ' style="margin:16px 0;padding:0;" data-durum="' . ($hazir ? 'hazir' : 'eksik') . '">'
             . '<summary class="mg-ozet"><span class="mg-baslik">' . $baslik . '</span>'
             . '<span class="mg-rozet ' . ($hazir ? 'mg-rozet-ok' : 'mg-rozet-eksik') . '">' . ($hazir ? '✓ Hazır' : '✗ Eksik') . '</span></summary>'
             . '<div class="mg-govde">' . $html . '</div></details>';
@@ -576,7 +869,7 @@ mg_durum(true);
 render_header('Şema Migrasyon');
 ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
 ?>
-<div class="container">
+<div class="container mg-panel" id="mgPanel" data-sekme="<!--MG-SEKME-->">
   <h1 style="margin:16px 0 8px;">Şema Migrasyon Paneli</h1>
   <p style="color:#555;max-width:760px;">
     Eksik veritabanı kolonlarını ekler. Auto-migration sunucuda
@@ -956,6 +1249,120 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     </form>
   <?php mg_kart_kapat(); ?>
 
+  <?php mg_kart_ac('depolar'); ?>
+    <h2 style="margin-top:0;">Depolar (yeni depo kayıt sistemi)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Şube YOK; yalnız depo. <code>depolar</code> (sabit id + değişmez kod), <code>depo_kullanicilar</code> (kullanıcı↔depo, id ile),
+      <code>depo_eski_adlar</code> (ESKİ ad defteri) ve <code>depo_ayar</code> tabloları <strong>yalnız eklenir</strong> (ALTER yok, veri silinmez).
+      Sıra: <strong>1)</strong> tabloları oluştur → <strong>2)</strong> Yönetim › Depo Tanımları'ndan yeni depoları aç, kullanıcı ata →
+      <strong>3)</strong> aşağıdaki raporu incele (eski adla damgalı satırlar canlı modüllerde — Personel/Sipariş vb. — gizlenecekse önce yeni depoya aktar) →
+      <strong>4)</strong> geçişi tamamla. Geçişle eski depo adları deftere "ESKİ" diye işlenir, hiçbir yeni listede/seçimde görünmez ve yeni depo bu adları alamaz.
+      Eski veri satırları <strong>silinmez</strong>. Geçiş yapılana kadar sistem eski davranışta kalır.
+    </p>
+    <?php if ($depo_ran): foreach ($depo_mesaj as $dm): ?><p style="margin:4px 0;font-weight:600;"><?= h($dm) ?></p><?php endforeach; endif; ?>
+    <?php
+      $depoHazir = depo_hazir($pdo);
+      $depoGecis = $depoHazir && depo_gecis_aktif($pdo);
+    ?>
+    <p style="font-weight:600;color:<?= $depoGecis ? '#1f9d55' : '#c0392b' ?>;"><?= !$depoHazir ? '✗ Tablolar eksik' : ($depoGecis ? '✓ Geçiş tamamlandı (yeni depo sistemi açık)' : '✗ Tablolar var, geçiş tamamlanmadı') ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="depo">
+      <input type="hidden" name="adim" value="tablolar">
+      <button type="submit" class="btn btn-primary">Depo Tablolarını Oluştur</button>
+    </form>
+
+    <?php if ($depoHazir):
+      $depoRapor = depo_kullanim_satirlari($pdo);
+      $depoEski  = depo_eski_adlar($pdo);
+      $depoYeni  = []; foreach (depo_hepsi($pdo) as $__d) $depoYeni[(string)$__d['ad_anahtar']] = $__d;
+      // Eski adla damgalı satırlar: grup → "tablo.kolon" → ad anahtarı → [ad, adet] (büyük/küçük harf farkı TEK satırda birleşir; yedek tabloları gizli)
+      $eskiGrup = ['canli' => [], 'eski' => [], 'serbest' => []]; $yedekSay = 0; $adToplam = [];
+      foreach ($depoRapor as $__r) {
+          $__a = depo_anahtar($__r['deger']);
+          if (!isset($depoEski[$__a]) || isset($depoYeni[$__a])) continue;
+          $__g = depo_tablo_grubu($__r['tablo']);
+          if ($__g === 'yedek') { $yedekSay += $__r['adet']; continue; }
+          $__k = $__r['tablo'] . '.' . $__r['kolon'];
+          if (!isset($eskiGrup[$__g][$__k][$__a])) $eskiGrup[$__g][$__k][$__a] = [$__r['deger'], 0];
+          $eskiGrup[$__g][$__k][$__a][1] += $__r['adet'];
+          if (!isset($adToplam[$__a])) $adToplam[$__a] = [$__r['deger'], 'canli' => 0, 'eski' => 0, 'serbest' => 0];
+          $adToplam[$__a][$__g] += $__r['adet'];
+      }
+      $grupAd = ['canli' => 'Canlı modüller (depoya göre filtrelenir — Sipariş, Frugro, Personel/PDKS, Puantaj, Ters Kart)', 'eski' => 'Eski modüller (Yükleme, Mal Kabul, Stok, Hesap, Maliyet …)', 'serbest' => 'Serbest metin (depo filtresi DEĞİL — beyan çıkış yeri vb.; aktarmayın)'];
+      $eskiVar = $adToplam !== [];
+    ?>
+    <h3 style="margin:18px 0 6px;">Eski depo adıyla damgalı veri (rapor — salt okunur)</h3>
+    <?php if (!$eskiVar): ?>
+      <p>✓ Eski adla damgalı veri satırı yok.</p>
+    <?php else: ?>
+      <?php foreach ($eskiGrup as $__g => $__tablolar): if (!$__tablolar) continue; ?>
+      <details style="margin:8px 0;"<?= $__g === 'canli' ? ' open' : '' ?>>
+        <summary style="cursor:pointer;font-weight:600;"><?= h($grupAd[$__g]) ?></summary>
+        <div style="overflow-x:auto;"><table class="table" style="font-size:.9em;">
+          <tr><th>Tablo.kolon</th><th>Eski depo adı</th><th style="text-align:right">Satır</th></tr>
+          <?php foreach ($__tablolar as $__k => $__adlar): foreach ($__adlar as [$__ad, $__n]): ?>
+          <tr><td><code><?= h($__k) ?></code></td><td><?= h($__ad) ?></td><td style="text-align:right"><?= (int)$__n ?></td></tr>
+          <?php endforeach; endforeach; ?>
+        </table></div>
+      </details>
+      <?php endforeach; ?>
+      <?php if ($yedekSay > 0): ?><p style="color:#777;font-size:.85em;">+ <?= (int)$yedekSay ?> satır yedek tablolarında (<code>*_yedek_*</code>) — gizlendi, aktarılmaz.</p><?php endif; ?>
+      <p style="color:#555;font-size:.9em;">Geçişten sonra bu satırlar hiçbir depo seçiminde görünmez (silinmez). <strong>Canlı modüllerdeki (Sipariş, Personel …) satırlar görünür kalsın istiyorsanız aşağıdan yeni depoya aktarın.</strong></p>
+      <?php $yeniAktif = array_filter($depoYeni, fn($__d) => (int)$__d['aktif'] === 1); ?>
+      <?php if ($yeniAktif): ?>
+      <form method="post" id="depoAktarForm" style="margin-top:10px;" onsubmit="return confirm('İşaretli eski depo adlarındaki satırlar, işaretli tablolarda yeni depoya aktarılacak. Devam edilsin mi?');">
+        <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+        <input type="hidden" name="ne" value="depo">
+        <input type="hidden" name="adim" value="aktar">
+        <div style="margin:6px 0;"><strong>1) Hangi eski depo adları?</strong>
+          <a href="#" onclick="document.querySelectorAll('#depoAktarForm input[name=\'eski_ad[]\']').forEach(function(c){c.checked=true});return false;" style="margin-left:8px;">Tümünü seç</a> ·
+          <a href="#" onclick="document.querySelectorAll('#depoAktarForm input[name=\'eski_ad[]\']').forEach(function(c){c.checked=false});return false;">Hiçbirini seçme</a></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px;margin-bottom:10px;">
+          <?php foreach ($adToplam as $__a => $__t): ?>
+          <label><input type="checkbox" name="eski_ad[]" value="<?= h($__t[0]) ?>" <?= $__t['canli'] > 0 ? 'checked' : '' ?>>
+            <?= h($__t[0]) ?> <span style="color:#777;font-size:.85em;">(canlı: <?= (int)$__t['canli'] ?> · eski: <?= (int)$__t['eski'] ?><?= $__t['serbest'] > 0 ? ' · serbest: ' . (int)$__t['serbest'] : '' ?>)</span></label>
+          <?php endforeach; ?>
+        </div>
+        <div style="margin:6px 0;"><strong>2) Hangi tablolar?</strong> <span style="color:#777;font-size:.85em;">(canlı modüller işaretli gelir; bağlı muhasebe defterleri — <code>fatura_belgeler+stok_fisler+stok_hareketler</code>, <code>ceksenet_kayitlar+ceksenet_hareketler</code>, <code>kasa_kartlar+kasa_hareketler</code> — yalnız birlikte aktarılır)</span></div>
+        <?php foreach ($eskiGrup as $__g => $__tablolar): if (!$__tablolar) continue;
+              $__tbl = array_values(array_unique(array_map(fn($__k) => explode('.', (string)$__k, 2)[0], array_keys($__tablolar)))); ?>
+        <div style="margin:4px 0 8px;"><em><?= h(explode(' (', $grupAd[$__g])[0]) ?>:</em>
+          <?php foreach ($__tbl as $__t): ?><label style="margin-right:10px;"><input type="checkbox" name="tablolar[]" value="<?= h($__t) ?>" <?= $__g === 'canli' ? 'checked' : '' ?>> <?= h($__t) ?></label><?php endforeach; ?>
+        </div>
+        <?php endforeach; ?>
+        <div style="margin:6px 0;"><strong>3) Hangi yeni depoya?</strong>
+          <select name="yeni_depo" required>
+            <?php foreach ($yeniAktif as $__d): ?><option value="<?= (int)$__d['id'] ?>"><?= h($__d['ad']) ?> (<?= h($__d['kod']) ?>)</option><?php endforeach; ?>
+          </select></div>
+        <button type="submit" class="btn btn-primary">İşaretli eski veriyi yeni depoya aktar</button>
+      </form>
+      <?php else: ?>
+      <p style="color:#c0392b;">✗ Aktarım için önce en az bir AKTİF yeni depo tanımlayın (Yönetim › Depo Tanımları).</p>
+      <?php endif; ?>
+    <?php endif; ?>
+
+    <?php if (!$depoGecis): $depoEngel = depo_gecis_engelleri($pdo); ?>
+      <h3 style="margin:18px 0 6px;">Geçişi tamamla</h3>
+      <?php foreach ($depoEngel as $__e): ?><p style="margin:4px 0;color:#c0392b;">✗ <?= h($__e) ?></p><?php endforeach; ?>
+      <form method="post" style="margin-top:8px;">
+        <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+        <input type="hidden" name="ne" value="depo">
+        <input type="hidden" name="adim" value="gecis">
+        <label><input type="checkbox" name="onay" value="1"> Eski depo/veri bu andan sonra gizlenecek; yeni depo sistemi açılacak (silme YOK, geri alınabilir).</label><br>
+        <button type="submit" class="btn btn-primary" <?= $depoEngel ? 'disabled' : '' ?> style="margin-top:8px;">Geçişi Tamamla</button>
+      </form>
+    <?php else: ?>
+      <form method="post" style="margin-top:14px;" onsubmit="return confirm('Geçiş geri alınsın mı? Eski depo davranışı geri döner.');">
+        <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+        <input type="hidden" name="ne" value="depo">
+        <input type="hidden" name="adim" value="geri_al">
+        <button type="submit" class="btn btn-ghost">Geçişi geri al (acil durum)</button>
+      </form>
+    <?php endif; ?>
+    <?php endif; ?>
+  <?php mg_kart_kapat(); ?>
+
   <?php mg_kart_ac('cari'); ?>
     <h2 style="margin-top:0;">Cari İşlemler</h2>
     <p style="color:#555;font-size:.9em;">
@@ -975,6 +1382,57 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="cari">
       <button type="submit" class="btn btn-primary">Cari Tablolarını Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('cari-ek'); ?>
+    <h2 style="margin-top:0;">Cari — Tipler · TCKN/Doğum tarihi · Hızlı ekleme</h2>
+    <p style="color:#555;font-size:.9em;">
+      Cari İşlemler tabloları kurulduktan sonra çalıştırılır (idempotent): <code>cari_tanimlar.kod</code> (+ <code>(tur, kod)</code> indeksi),
+      <code>cari_kartlar.tckn</code> · <code>dogum_tarihi</code> · <code>hizli</code> (+ <code>tckn</code>, <code>vergi_no</code> arama indeksleri) kolonlarını ekler,
+      eski Tanımlar bağını (<code>cari_kartlar.md_id</code> ve indeksi) kaldırır ve 8 sistem cari tipini
+      (Müşteri · Tedarikçi · Müşteri+Tedarikçi · Personel/Çavuş · Diğer · Müstahsil · Nakliyeci · Gümrükçü) bir kez tohumlar. Mevcut cari verisi silinmez.
+      Çalıştırılmazsa cari tipi sabit liste olarak kalır, TCKN / doğum tarihi / hızlı ekleme alanları gizlidir; diğer her şey aynen çalışır.
+      <?php if ($cari_ek_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($cari_ek_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['adim']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $cariEkOnkosul = !cari_hazir($pdo); $cariEkHazir = !$cariEkOnkosul && cari_ek_tam_hazir($pdo); ?>
+    <?php if ($cariEkOnkosul): ?>
+    <p style="font-weight:600;color:#c0392b;">✗ Önce yukarıdaki "Cari İşlemler" kartını çalıştırın.</p>
+    <?php else: ?>
+    <p style="font-weight:600;color:<?= $cariEkHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $cariEkHazir ? '✓ Ek şema hazır' : '✗ Ek şema eksik' ?></p>
+    <?php endif; ?>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="cari_ek">
+      <button type="submit" class="btn btn-primary"<?= $cariEkOnkosul ? ' disabled' : '' ?>>Cari Ek Şemasını Kur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('logo-aktarim'); ?>
+    <h2 style="margin-top:0;">Logo Aktarım</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>logo_partiler</code> (aktarım günlüğü), <code>logo_ham</code> (hazırlık alanı),
+      <code>logo_eslesme</code> (Logo kaydı → bizim kart eşleme defteri) ve <code>cari_edonusum</code> (carinin e-Dönüşüm bilgileri)
+      tablolarını ekler (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz). Çalıştırılmazsa Cari İşlemler › Logo Aktarım
+      "kurulum gerekli" der; diğer her şey aynen çalışır.
+      <?php if ($logo_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($logo_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $logoHazir = logo_aktarim_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $logoHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $logoHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="logo_aktarim">
+      <button type="submit" class="btn btn-primary">Logo Aktarım Tablolarını Oluştur</button>
     </form>
   <?php mg_kart_kapat(); ?>
 
@@ -1000,12 +1458,36 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     </form>
   <?php mg_kart_kapat(); ?>
 
+  <?php mg_kart_ac('ajanda'); ?>
+    <h2 style="margin-top:0;">Ajanda</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>ajanda_kayitlar</code> tablosunu ekler (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz, yeniden çalıştırmak güvenlidir).
+      Kullanıcı Ayarları › Ajanda sayfasının kişisel görev / hatırlatma kayıtlarını saklar; her kayıt yalnız sahibi tarafından görülür.
+      Çalıştırılmazsa Ajanda sayfası kurulum notu gösterir, diğer her şey aynen çalışır.
+      <?php if ($aj_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($aj_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $ajHazir = ajanda_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $ajHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $ajHazir ? '✓ Tablo var' : '✗ Tablo eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="ajanda">
+      <button type="submit" class="btn btn-primary">Ajanda Tablosunu Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
   <?php mg_kart_ac('palet-fisleri'); ?>
     <h2 style="margin-top:0;">Palet Fişleri</h2>
     <p style="color:#555;font-size:.9em;">
-      Yalnız ekleyici migrasyon: <code>loading_pallets</code> tablosuna <code>aciklama1</code>, <code>aciklama2</code>, <code>mustahsil_id</code> ve
-      <code>mustahsil_ad</code> kolonlarını (ve <code>idx_lp_mustahsil</code> indeksini) ekler. Mevcut veriye dokunmaz, yabancı anahtar YOK, yeniden
-      çalıştırmak güvenlidir. Çalıştırılmazsa Palet Fişleri sayfasında Müstahsil alanı pasif görünür, diğer her şey aynen çalışır.
+      Yalnız ekleyici migrasyon: <code>loading_pallets</code> tablosuna <code>aciklama1</code>, <code>aciklama2</code>, <code>mustahsil_id</code>,
+      <code>mustahsil_ad</code>, <code>palet_stok_id</code> ve <code>kasa_stok_id</code> kolonlarını (ve <code>idx_lp_mustahsil</code>,
+      <code>idx_lp_palet_stok</code>, <code>idx_lp_kasa_stok</code> indekslerini) ekler. Mevcut veriye dokunmaz, yabancı anahtar YOK, yeniden
+      çalıştırmak güvenlidir. Çalıştırılmazsa Palet Fişleri sayfasında Müstahsil ve Palet / Kasa alanları pasif görünür, diğer her şey aynen çalışır
+      (Palet / Kasa için ayrıca "Stok — Ambalaj tipi" kartı gerekir).
       Çalıştırmadan önce veritabanı yedeği alın.
       <?php if ($pf_ran): ?>
       <br><strong>Son çalıştırma sonucu:</strong>
@@ -1026,9 +1508,9 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
   <?php mg_kart_ac('kantar-alanlari'); ?>
     <h2 style="margin-top:0;">Mal Kabul Alanları</h2>
     <p style="color:#555;font-size:.9em;">
-      Yalnız ekleyici migrasyon: <code>kantar_fisleri</code> tablosuna <code>sofor</code>, <code>mal_sahibi</code>, <code>mustahsil</code> ve
-      <code>bahce</code> kolonlarını ekler. Mevcut veriye dokunmaz, yabancı anahtar YOK, yeniden çalıştırmak güvenlidir. Çalıştırılmazsa Mal Kabul Fişi
-      formunda bu dört alan pasif görünür ve listede çıkmaz, diğer her şey aynen çalışır. Çalıştırmadan önce veritabanı yedeği alın.
+      Yalnız ekleyici migrasyon: <code>kantar_fisleri</code> tablosuna <code>sofor</code>, <code>mal_sahibi</code>, <code>mustahsil</code>,
+      <code>bahce</code> ve <code>urun_fiyati</code> (Ürün Fiyatı) kolonlarını ekler. Mevcut veriye dokunmaz, yabancı anahtar YOK, yeniden çalıştırmak güvenlidir. Çalıştırılmazsa Mal Kabul Fişi
+      formunda bu beş alan pasif görünür ve listede çıkmaz, diğer her şey aynen çalışır. Çalıştırmadan önce veritabanı yedeği alın.
       <?php if ($kal_ran): ?>
       <br><strong>Son çalıştırma sonucu:</strong>
         <?php foreach ($kal_results as $sr): ?>
@@ -1066,6 +1548,65 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="ne" value="stok">
       <button type="submit" class="btn btn-primary">Stok Tablolarını Oluştur</button>
     </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('stok-ek'); ?>
+    <h2 style="margin-top:0;">Stok — Ambalaj tipi · Dara · HKS ürün · Hızlı ekleme</h2>
+    <p style="color:#555;font-size:.9em;">
+      <code>stok_kartlar</code> tablosuna 5 kolon ekler — <code>ambalaj_tip_id</code> (INT), <code>birim_dara_kg</code> (DECIMAL 10,3),
+      <code>hks_urun_id</code> (VARCHAR 40), <code>hks_urun_ad</code> (VARCHAR 150), <code>hizli</code> (TINYINT, varsayılan 0) — ve indekslerini kurar;
+      kullanılmayan eski Tanımlar bağını (<code>md_id</code> + <code>idx_stk_md</code>) KALDIRIR; Ambalaj Tipi sistem tanımlarını (Kasa, Palet) eksikse ekler.
+      Tekrar çalıştırmak güvenlidir (idempotent). Çalıştırılmazsa Stok Kartları bu alanlar olmadan aynen çalışır. Önce yukarıdaki Stok (muhasebe) kartı kurulu olmalı.
+      <?php if ($stok_ek_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($stok_ek_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['adim']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $stokEk = stok_hazir($pdo) ? stok_ek_durum($pdo) : ['hazir' => false, 'kolonlar' => false, 'indeksler' => false, 'md_id_yok' => false, 'tohum' => false]; ?>
+    <p style="font-weight:600;color:<?= $stokEk['hazir'] ? '#1f9d55' : '#c0392b' ?>;"><?= $stokEk['hazir'] ? '✓ Kolonlar, indeksler ve Ambalaj Tipi tanımları hazır' : '✗ Eksik: ' . h(implode(', ', array_keys(array_filter(['kolonlar' => !$stokEk['kolonlar'], 'indeksler' => !$stokEk['indeksler'], 'eski md_id kaldırılmadı' => !$stokEk['md_id_yok'], 'ambalaj tipi tohumu' => !$stokEk['tohum']])))) ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="stok_ek">
+      <button type="submit" class="btn btn-primary">Stok Ek Alanlarını Kur</button>
+    </form>
+    <details style="margin-top:12px;">
+      <summary style="cursor:pointer;color:#555;">ALTER SQL'lerini göster (phpMyAdmin için)</summary>
+      <pre style="white-space:pre-wrap;background:#fff;padding:10px;border-radius:6px;overflow:auto;"><?php
+        foreach (stok_ek_kolonlari() as [$skol, $stan]) { echo h("ALTER TABLE `stok_kartlar` ADD COLUMN `$skol` $stan;") . "\n"; }
+        foreach (stok_ek_indeksleri() as $six => $skol) { echo h("CREATE INDEX `$six` ON `stok_kartlar` (`$skol`);") . "\n"; }
+        echo h('ALTER TABLE `stok_kartlar` DROP INDEX `idx_stk_md`;') . "\n" . h('ALTER TABLE `stok_kartlar` DROP COLUMN `md_id`;') . "\n";
+      ?></pre>
+    </details>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('stok-ihracat'); ?>
+    <h2 style="margin-top:0;">Stok — İngilizce ad · GTİP No</h2>
+    <p style="color:#555;font-size:.9em;">
+      <code>stok_kartlar</code> tablosuna 2 isteğe bağlı kolon ekler — <code>ingilizce_ad</code> (VARCHAR 200, ürün/malzeme İngilizce adı) ve
+      <code>gtip</code> (VARCHAR 12, yalnız ürün kartı için en çok 12 rakamlı GTİP numarası).
+      Tekrar çalıştırmak güvenlidir (idempotent). Çalıştırılmazsa Stok Kartları bu alanlar olmadan aynen çalışır. Önce yukarıdaki Stok (muhasebe) kartı kurulu olmalı.
+      <?php if ($stok_ihracat_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($stok_ihracat_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['adim']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $stokIhracat = stok_hazir($pdo) ? stok_ihracat_durum($pdo) : ['hazir' => false, 'kolonlar' => false]; ?>
+    <p style="font-weight:600;color:<?= $stokIhracat['hazir'] ? '#1f9d55' : '#c0392b' ?>;"><?= $stokIhracat['hazir'] ? '✓ İngilizce ad ve GTİP No kolonları hazır' : '✗ Eksik: stok_kartlar.ingilizce_ad / gtip' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="stok_ihracat">
+      <button type="submit" class="btn btn-primary">Stok İhracat Alanlarını Kur</button>
+    </form>
+    <details style="margin-top:12px;">
+      <summary style="cursor:pointer;color:#555;">ALTER SQL'lerini göster (phpMyAdmin için)</summary>
+      <pre style="white-space:pre-wrap;background:#fff;padding:10px;border-radius:6px;overflow:auto;"><?php
+        foreach (stok_ihracat_kolonlari() as [$skol, $stan]) { echo h("ALTER TABLE `stok_kartlar` ADD COLUMN `$skol` $stan;") . "\n"; }
+      ?></pre>
+    </details>
   <?php mg_kart_kapat(); ?>
 
   <?php mg_kart_ac('fatura'); ?>
@@ -1122,6 +1663,28 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     </form>
   <?php mg_kart_kapat(); ?>
 
+  <?php mg_kart_ac('doviz'); ?>
+    <h2 style="margin-top:0;">Döviz &amp; Günlük Kurlar (TCMB)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>doviz_tanimlar</code> (para birimi kartları) ve <code>doviz_kurlar</code> (günlük TCMB ve manuel kur kayıtları)
+      tablolarını ekler (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz) ve temel para birimlerini (TRY, USD, EUR, GBP, CHF, RUB, AED, SAR) bir kez tohumlar.
+      Çalıştırılmazsa Döviz &amp; Kurlar sayfaları "kurulmamış" der, diğer sayfalar aynen çalışır.
+      <?php if ($doviz_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($doviz_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $dovizHazir = doviz_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $dovizHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $dovizHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="doviz">
+      <button type="submit" class="btn btn-primary">Döviz &amp; Kur Tablolarını Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
   <?php mg_kart_ac('ceksenet'); ?>
     <h2 style="margin-top:0;">Çek-Senet</h2>
     <p style="color:#555;font-size:.9em;">
@@ -1174,9 +1737,10 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     <h2 style="margin-top:0;">Puantaj Girişi</h2>
     <p style="color:#555;font-size:.9em;">
       Yalnız ekleyici migrasyon: <code>puantaj_giris_kisiler</code> + <code>puantaj_giris_gunler</code> (Aylık Puantaj Çizelgesi › Puantaj Girişi sekmesi:
-      kullanıcının kendi tanımladığı kişilere gayri resmi / göstermelik puantaj) tablolarını ekler; v562: kişi tablosuna «bağlı çavuş» için tek kolon
-      <code>cavus_id</code> (INT, boş olabilir) ekler (yabancı anahtar YOK, mevcut veriye dokunmaz, tekrar çalıştırmak zararsızdır). PDKS/hakediş verisine yazmaz;
-      yalnız çavuş adlarını okur. Çalıştırılmazsa sekme yalnız yöneticiye kurulum notuyla görünür; kolon eklenmezse «bağlı çavuş» alanı gizli kalır.
+      kullanıcının kendi tanımladığı kişilere puantaj) tablolarını ekler; v562: kişi tablosuna «bağlı çavuş» için tek kolon
+      <code>cavus_id</code> (INT, boş olabilir), v619: <code>iban</code> (VARCHAR(34), boş olabilir), v620: kimlik bilgileri <code>tc</code> (VARCHAR(11)),
+      <code>dogum_tarihi</code> (DATE), <code>cinsiyet</code> (VARCHAR(1)), <code>medeni_hal</code> (VARCHAR(10)) — hepsi boş olabilir — ekler (yabancı anahtar YOK, mevcut veriye dokunmaz, tekrar çalıştırmak zararsızdır). PDKS/hakediş verisine yazmaz;
+      yalnız çavuş adlarını okur. Çalıştırılmazsa sekme yalnız yöneticiye kurulum notuyla görünür; kolonlar eklenmezse «bağlı çavuş» / IBAN / kimlik alanları gizli kalır.
       <?php if ($pg_ran): ?>
       <br><strong>Son çalıştırma sonucu:</strong>
         <?php foreach ($pg_results as $sr): ?>
@@ -1184,9 +1748,11 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
         <?php endforeach; ?>
       <?php endif; ?>
     </p>
-    <?php $pgHazir = pg_hazir($pdo); $pgCavus = $pgHazir && pg_cavus_kolon_var($pdo); ?>
+    <?php $pgHazir = pg_hazir($pdo); $pgCavus = $pgHazir && pg_cavus_kolon_var($pdo); $pgIban = $pgHazir && pg_iban_kolon_var($pdo); $pgKimlik = $pgHazir && pg_kimlik_kolon_var($pdo); ?>
     <p style="font-weight:600;color:<?= $pgHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $pgHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
-    <?php if ($pgHazir): ?><p style="font-weight:600;color:<?= $pgCavus ? '#1f9d55' : '#c0392b' ?>;"><?= $pgCavus ? '✓ Bağlı çavuş kolonu var' : '✗ Bağlı çavuş kolonu eksik (aşağıdaki düğme ekler)' ?></p><?php endif; ?>
+    <?php if ($pgHazir): ?><p style="font-weight:600;color:<?= $pgCavus ? '#1f9d55' : '#c0392b' ?>;"><?= $pgCavus ? '✓ Bağlı çavuş kolonu var' : '✗ Bağlı çavuş kolonu eksik (aşağıdaki düğme ekler)' ?></p>
+    <p style="font-weight:600;color:<?= $pgIban ? '#1f9d55' : '#c0392b' ?>;"><?= $pgIban ? '✓ IBAN kolonu var' : '✗ IBAN kolonu eksik (aşağıdaki düğme ekler)' ?></p>
+    <p style="font-weight:600;color:<?= $pgKimlik ? '#1f9d55' : '#c0392b' ?>;"><?= $pgKimlik ? '✓ Kimlik bilgisi kolonları var (TC, doğum tarihi, cinsiyet, medeni hal)' : '✗ Kimlik bilgisi kolonları eksik (aşağıdaki düğme ekler)' ?></p><?php endif; ?>
     <form method="post" style="margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="puantaj_giris">
@@ -1896,17 +2462,321 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <button type="submit" class="btn btn-primary">Eksik Kolonları Ekle</button>
     </form>
   <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('cekirdek-sema'); ?>
+    <h2 style="margin-top:0;">Çekirdek Şema (Tablolar, Kolonlar, Roller &amp; Hesap)</h2>
+    <p style="color:#555;font-size:.9em;">
+      B-01: Her HTTP isteğinde çalışan otomatik DDL / <code>SHOW COLUMNS</code> / backfill migrasyonları kaldırıldı.
+      Eksik çekirdek tabloları, kolonları, rol tohumları ve <code>account_transactions</code> indeksleri yalnız buradan (admin) kurulur.
+    </p>
+    <?php $__cekDurum = cekirdek_sema_durum($pdo); ?>
+    <p>
+      <?php if ($__cekDurum['hazir']): ?>
+        <strong style="color:#1f9d55;">✓ Tüm çekirdek tablolar ve kolonlar hazır.</strong>
+      <?php else: ?>
+        <strong style="color:#c0392b;">✗ Eksik çekirdek şema öğeleri var (<?= count($__cekDurum['eksikler']) ?>):</strong>
+        <code><?= h(implode(', ', array_slice($__cekDurum['eksikler'], 0, 12))) ?><?= count($__cekDurum['eksikler']) > 12 ? ' …' : '' ?></code>
+      <?php endif; ?>
+    </p>
+    <?php if ($cekirdek_ran): ?>
+      <div style="margin:10px 0;padding:10px;border:1px solid #d0d7de;border-radius:6px;">
+        <strong>Son çalıştırma sonucu:</strong>
+        <ul style="margin:6px 0 0 18px;">
+          <?php foreach ($cekirdek_results as $__cr): ?>
+            <li><code><?= h((string)$__cr['adim']) ?></code>: <b><?= h((string)$__cr['durum']) ?></b> — <?= h((string)$__cr['mesaj']) ?></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+    <?php endif; ?>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="cekirdek_sema">
+      <button type="submit" class="btn btn-primary">Çekirdek Şema Migrasyonunu Çalıştır</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('kantar-fisno-uniq'); ?>
+    <h2 style="margin-top:0;">Mal Kabul — Fiş No Benzersizlik (UNIQUE)</h2>
+    <p style="color:#555;font-size:.9em;">
+      B-23: <code>kantar_fisleri.fis_no</code> için <code>uq_kf_fis_no</code> UNIQUE indeksi ekler.
+      Mevcut veride boş veya mükerrer <code>fis_no</code> varsa veri değiştirmez, çakışma sayısını bildirir.
+    </p>
+    <?php $__kfu = kantar_fisno_uniq_durum($pdo); ?>
+    <p>
+      <?php if (!$__kfu['tablo_var']): ?>
+        <strong style="color:#c0392b;">✗ <code>kantar_fisleri</code> tablosu henüz yok.</strong>
+      <?php elseif ($__kfu['indeks_var']): ?>
+        <strong style="color:#1f9d55;">✓ <code>uq_kf_fis_no</code> UNIQUE indeksi mevcut.</strong>
+      <?php else: ?>
+        <strong style="color:#c0392b;">✗ <code>uq_kf_fis_no</code> UNIQUE indeksi eksik.</strong>
+        <?php if ($__kfu['bos_say'] > 0 || $__kfu['mukerrer_say'] > 0): ?>
+          <br><span style="color:#c0392b;">Ön engel: <?= (int)$__kfu['bos_say'] ?> boş, <?= (int)$__kfu['mukerrer_say'] ?> mükerrer fiş no<?php if ($__kfu['ornekler']): ?> (<?= h(implode(', ', $__kfu['ornekler'])) ?>)<?php endif; ?>.</span>
+        <?php endif; ?>
+      <?php endif; ?>
+    </p>
+    <?php if ($kf_uniq_ran && is_array($kf_uniq_result)): ?>
+      <div style="margin:10px 0;padding:10px;border:1px solid #d0d7de;border-radius:6px;">
+        <strong>Son çalıştırma sonucu:</strong>
+        <code>uq_kf_fis_no</code>: <b><?= h((string)$kf_uniq_result['durum']) ?></b> — <?= h((string)$kf_uniq_result['mesaj']) ?>
+      </div>
+    <?php endif; ?>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="kantar_fisno_uniq">
+      <button type="submit" class="btn btn-primary">UNIQUE İndeksi Ekle</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('perf-indeksler'); ?>
+    <h2 style="margin-top:0;">Performans — Composite İndeksler</h2>
+    <p style="color:#555;font-size:.9em;">
+      B-29: <code>audit_log(module, record_id, action, id)</code>, <code>loading_records(type, durum, tarih, id)</code>,
+      <code>loading_pallets(loading_record_id, depo, islendi)</code> ve <code>kantar_fisleri(giris_tarih, depo)</code>
+      composite indekslerini idempotent olarak ekler (veri değiştirmez).
+    </p>
+    <?php $__pidx = cekirdek_perf_indeksler_durum($pdo); ?>
+    <p>
+      <?php if ($__pidx['hazir']): ?>
+        <strong style="color:#1f9d55;">✓ Tüm performans composite indeksleri mevcut (<?= count($__pidx['mevcut']) ?>/<?= count(cekirdek_perf_indeksler_tanim()) ?>).</strong>
+      <?php else: ?>
+        <strong style="color:#c0392b;">✗ Eksik performans indeksleri var (<?= count($__pidx['mevcut']) ?>/<?= count(cekirdek_perf_indeksler_tanim()) ?> hazır).</strong>
+        <?php if ($__pidx['eksik']): ?><br>Eksik: <code><?= h(implode(', ', $__pidx['eksik'])) ?></code><?php endif; ?>
+        <?php if ($__pidx['tablo_yok']): ?><br>Tablo yok: <code><?= h(implode(', ', $__pidx['tablo_yok'])) ?></code><?php endif; ?>
+      <?php endif; ?>
+    </p>
+    <?php if ($perf_idx_ran): ?>
+      <div style="margin:10px 0;padding:10px;border:1px solid #d0d7de;border-radius:6px;">
+        <strong>Son çalıştırma sonucu:</strong>
+        <ul style="margin:6px 0 0 18px;">
+          <?php foreach ($perf_idx_results as $__pr): ?>
+            <li><code><?= h((string)$__pr['adim']) ?></code>: <b><?= h((string)$__pr['durum']) ?></b> — <?= h((string)$__pr['mesaj']) ?></li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+    <?php endif; ?>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="perf_indeksler">
+      <button type="submit" class="btn btn-primary">Performans İndekslerini Ekle</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('genel-muhasebe'); ?>
+    <h2 style="margin-top:0;">Genel Muhasebe (TDHP — ERP-1)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>muh_hesap_plani</code>, <code>muh_mali_donemler</code>, <code>muh_fisler</code> ve
+      <code>muh_fis_satirlar</code> tablolarını oluşturur, standart Türkiye Tek Düzen Hesap Planını (100–799) ve aktif mali yılı bir kez tohumlar.
+      Mevcut tablolara ALTER yapılmaz.
+      <?php if ($muh_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($muh_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $muhHazir = muh_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $muhHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $muhHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="genel_muhasebe">
+      <button type="submit" class="btn btn-primary">Genel Muhasebe Tablolarını Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('edonusum'); ?>
+    <h2 style="margin-top:0;">e-Dönüşüm (e-Fatura / e-Arşiv / e-İrsaliye — ERP-2)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>edonusum_zarflar</code> (giden UBL-TR 1.2 zarfları &amp; ETTN), <code>edonusum_gelen</code>
+      (gelen kutusu kabul/red yanıtları) ve <code>edonusum_ayarlar</code> (e-Logo Özel Entegratör SOAP bağlantı/firma ayarları) tablolarını ekler. Mevcut tablolara ALTER yapılmaz.
+      <?php if ($edonusum_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($edonusum_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $edonHazir = edonusum_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $edonHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $edonHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="edonusum">
+      <button type="submit" class="btn btn-primary">e-Dönüşüm Tablolarını Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('erp-mutabakat'); ?>
+    <h2 style="margin-top:0;">Cari Risk Limiti &amp; Kur Farkı Değerleme (ERP-11a)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>cari_kredi_limitleri</code> (cari kredi/risk limitleri ve blokaj) ve <code>kur_farki_degerlemeler</code>
+      (dönem sonu 646/656 döviz kur farkı değerleme defteri) tablolarını ekler. Mevcut tablolara ALTER yapılmaz.
+      <?php if ($erp_mut_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($erp_mut_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $erpMutHazir = erp_mutabakat_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $erpMutHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $erpMutHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="erp_mutabakat">
+      <button type="submit" class="btn btn-primary">Risk Limiti &amp; Kur Farkı Tablolarını Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('whatsapp'); ?>
+    <h2 style="margin-top:0;">WhatsApp — Tablolar &amp; API Ayarları (v591)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>whatsapp_mesaj_loglari</code> ve <code>whatsapp_ayarlar</code> tablolarını oluşturur,
+      ekrandan API anahtarı kaydı için <code>evolution_url</code>, <code>evolution_api_key</code>, <code>webhook_secret</code>, <code>ai_api_key</code> kolonlarını ekler.
+      Mevcut tablolara dokunmaz. (WhatsApp Senkron arayüzü v609'da gizlidir; <code>whatsapp_ayarlar</code> Chrome Bridge tarafından da okunur.)
+      <?php if ($wa_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($wa_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $waHazir = whatsapp_sema_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $waHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $waHazir ? '✓ Tablolar ve API kolonları hazır' : '✗ Tablo veya API kolonları eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="whatsapp">
+      <button type="submit" class="btn btn-primary">WhatsApp Tablolarını Oluştur / Güncelle</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('erp-faz234-temizle'); ?>
+    <h2 style="margin-top:0;">ERP Faz 2–3–4 Tablo &amp; Test Verisi Temizliği (v609)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Kaldırılan <strong>ERP Operasyon &amp; Tedarik</strong>, <strong>Yönetişim, Banka &amp; İK</strong> ve
+      <strong>CRM, Sabit Kıymet &amp; Planlama</strong> modüllerine ait 42 tabloyu, içlerindeki test verilerini ve artık rol/BI kayıtlarını kalıcı olarak siler.
+      Aktif modüllere (Sipariş, Beyan, HKS, PDKS, Cari, Kasa, Fatura, Stok, Genel Muhasebe) dokunmaz.
+      <?php if ($erp_temizle_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($erp_temizle_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $erpFaz234Mevcut = erp_faz234_mevcut_tablolar($pdo); $erpTemiz = ($erpFaz234Mevcut === []); ?>
+    <p style="font-weight:600;color:<?= $erpTemiz ? '#1f9d55' : '#c0392b' ?>;">
+      <?= $erpTemiz ? '✓ Temiz (kaldırılan ERP Faz 2/3/4 tablosu yok)' : ('✗ ' . count($erpFaz234Mevcut) . ' adet ERP Faz 2/3/4 tablosu hâlâ mevcut: ' . h(implode(', ', array_slice($erpFaz234Mevcut, 0, 8))) . (count($erpFaz234Mevcut) > 8 ? '…' : '')) ?>
+    </p>
+    <form method="post" style="margin-top:12px;" onsubmit="return confirm('Kaldırılan ERP Faz 2/3/4 tabloları ve içlerindeki tüm test verileri kalıcı olarak silinecek. Devam edilsin mi?');">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="erp_faz234_temizle">
+      <button type="submit" class="btn btn-primary"><?= $erpTemiz ? 'Artık Rol / BI Kayıtlarını Tekrar Kontrol Et' : 'ERP Faz 2/3/4 Tablolarını ve Test Verilerini Sil' ?></button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('bi-raporlama'); ?>
+    <h2 style="margin-top:0;">Yeni Raporlama Merkezi &amp; Dinamik BI Tasarımcısı (ERP Faz 5)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>bi_rapor_sablonlari</code> (dinamik sütun/filtre/sıralama şablonları) ve
+      <code>bi_rapor_zamanlama</code> (zamanlanmış e-posta/CSV dağıtımı) tablolarını ekler. Mevcut <code>reports.php</code> korunur.
+      <?php if ($bi_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($bi_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $biHazir = bi_rapor_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $biHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $biHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="bi_raporlama">
+      <button type="submit" class="btn btn-primary">BI Raporlama Tablolarını Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+  <?php mg_kart_ac('operasyon-tanim'); ?>
+    <h2 style="margin-top:0;">Operasyon Tanımları (v612)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>operasyon_tanimlar</code> tablosunu ekler (Bölge, Lokasyon, Şoför, Plaka, Ülke, Gümrük Kapısı, Hat/Ulaşım, Marka, Ürün Çeşidi
+      ad listeleri; ALTER, yabancı anahtar ve tohum YOK). Çalıştırılmazsa Operasyon Tanımları sayfası "kurulmadı" der, diğer sayfalar aynen çalışır.
+      <?php if ($op_tanim_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($op_tanim_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $opTanimHazir = op_tanim_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $opTanimHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $opTanimHazir ? '✓ Tablo var' : '✗ Tablo eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="operasyon_tanim">
+      <button type="submit" class="btn btn-primary">Operasyon Tanımları Tablosunu Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+  <?php mg_kart_ac('sabit-buyuk-harf'); ?>
+    <h2 style="margin-top:0;">Sabitleri Büyüt — Türkçe BÜYÜK HARF (v624)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Mevcut veritabanında daha önce tohumlanmış <strong>sistem sabitlerini</strong> (işçi tipleri, çıkış nedenleri,
+      cari/stok/fatura/kasa/çek-senet/döviz tanımları, TDHP sistem hesapları, maliyet varsayılan şablonu) tek seferlik
+      idempotent olarak Türkçe BÜYÜK HARFE (<code>i→İ</code>, <code>ı→I</code>) çeker. <strong>Geçmiş kullanıcı işlem
+      verilerine dokunulmaz.</strong>
+      <?php if ($sabit_bh_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($sabit_bh_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $sabitBhDurum = buyuk_harf_sabit_durum($pdo); ?>
+    <p style="font-weight:600;color:<?= $sabitBhDurum['hazir'] ? '#1f9d55' : '#c0392b' ?>;"><?= $sabitBhDurum['hazir'] ? '✓ Tüm sistem sabitleri büyük harf' : ('✗ ' . (int)$sabitBhDurum['toplam_bekleyen'] . ' sabit satır büyütme bekliyor') ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="sabit_buyuk_harf">
+      <button type="submit" class="btn btn-primary">Sistem Sabitlerini Büyüt</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
 </div>
 <?php
 $mgHtml = (string)ob_get_clean();
 $mg = mg_durum();
+$eksikSayi = $mg['toplam'] - $mg['hazir'];
+$hazirSayi = $mg['hazir'];
+$aktifSekme = $eksikSayi > 0 ? 'eksik' : 'hazir';
 $mgOzet = '<p class="mg-ozet-satir">' . ($mg['hazir'] === $mg['toplam']
         ? '✓ Tüm kartlar hazır (' . $mg['toplam'] . '/' . $mg['toplam'] . ').'
         : $mg['hazir'] . ' / ' . $mg['toplam'] . ' kart hazır; eksik olanlar açık.')
-    . ' Hazır olanlar kapalı gelir — başlığa tıklayarak açın. <button type="button" class="btn btn-ghost" id="mgTumu">Tümünü aç</button></p>';
-echo str_replace('<!--MG-OZET-->', $mgOzet, $mgHtml);
+    . ' Hazır olanlar kapalı gelir — başlığa tıklayarak açın. <button type="button" class="btn btn-ghost" id="mgTumu">Tümünü aç</button></p>'
+    . '<div class="mg-sekmeler" role="tablist" aria-label="Migrasyon kartları">'
+    . '<button type="button" class="mg-sekme' . ($aktifSekme === 'eksik' ? ' aktif' : '') . '" role="tab"'
+    . ' aria-selected="' . ($aktifSekme === 'eksik' ? 'true' : 'false') . '" data-hedef="eksik">'
+    . 'Hazır Olmayanlar <span class="mg-sekme-sayi mg-sekme-sayi--eksik">' . $eksikSayi . '</span>'
+    . '</button>'
+    . '<button type="button" class="mg-sekme' . ($aktifSekme === 'hazir' ? ' aktif' : '') . '" role="tab"'
+    . ' aria-selected="' . ($aktifSekme === 'hazir' ? 'true' : 'false') . '" data-hedef="hazir">'
+    . 'Hazır Olanlar <span class="mg-sekme-sayi mg-sekme-sayi--ok">' . $hazirSayi . '</span>'
+    . '</button>'
+    . '</div>'
+    . ($eksikSayi === 0 ? '<p class="mg-bos mg-bos--eksik">✓ Tüm kartlar hazır — eksik migrasyon bulunmuyor.</p>' : '')
+    . ($hazirSayi === 0 ? '<p class="mg-bos mg-bos--hazir">Henüz hazır kart yok.</p>' : '');
+echo str_replace(['<!--MG-OZET-->', '<!--MG-SEKME-->'], [$mgOzet, $aktifSekme], $mgHtml);
 ?>
 <style>
+  .mg-sekmeler { display: flex; gap: 4px; border-bottom: 1px solid var(--border, #e2e8f0); margin: 14px 0 16px; overflow-x: auto; }
+  .mg-sekme {
+    appearance: none; background: none; border: none; border-bottom: 3px solid transparent;
+    padding: 10px 16px; margin-bottom: -1px; font: inherit; font-weight: 600;
+    color: var(--muted, #64748b); cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+    white-space: nowrap; transition: color .15s, border-color .15s;
+  }
+  .mg-sekme:hover { color: var(--text, #0f172a); }
+  .mg-sekme.aktif { color: var(--primary, #2563eb); border-bottom-color: var(--primary, #2563eb); }
+  .mg-sekme:focus-visible { outline: 2px solid var(--primary, #2563eb); outline-offset: -2px; border-radius: 4px; }
+  .mg-sekme-sayi { font-size: .78rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+  .mg-sekme-sayi--eksik { color: #c0392b; background: rgba(192, 57, 43, .12); }
+  .mg-sekme-sayi--ok { color: #1f9d55; background: rgba(31, 157, 85, .12); }
+  .mg-panel[data-sekme="eksik"] .mg-kart[data-durum="hazir"] { display: none; }
+  .mg-panel[data-sekme="hazir"] .mg-kart[data-durum="eksik"] { display: none; }
+  .mg-bos { display: none; padding: 20px 16px; text-align: center; color: var(--muted, #64748b); border: 1px dashed var(--border, #cbd5e1); border-radius: 10px; margin: 16px 0; }
+  .mg-panel[data-sekme="eksik"] .mg-bos--eksik { display: block; }
+  .mg-panel[data-sekme="hazir"] .mg-bos--hazir { display: block; }
   .mg-kart > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
   .mg-kart > summary::-webkit-details-marker { display: none; }
   .mg-kart > summary::before { content: "▸"; color: var(--muted, #777); transition: transform .15s; }
@@ -1921,20 +2791,66 @@ echo str_replace('<!--MG-OZET-->', $mgOzet, $mgHtml);
 </style>
 <script>
 (function () {
-  var kartlar = function () { return Array.prototype.slice.call(document.querySelectorAll('details.mg-kart')); };
+  var panel = document.getElementById('mgPanel');
+  var sekmeler = Array.prototype.slice.call(document.querySelectorAll('.mg-sekme'));
   var dugme = document.getElementById('mgTumu');
-  if (dugme) dugme.addEventListener('click', function () {
-    var ac = kartlar().some(function (k) { return !k.open; });
-    kartlar().forEach(function (k) { k.open = ac; });
-    dugme.textContent = ac ? 'Tümünü kapat' : 'Tümünü aç';
+  function gorunurKartlar() {
+    var sekme = panel ? panel.getAttribute('data-sekme') : 'eksik';
+    var secici = 'details.mg-kart[data-durum="' + (sekme === 'hazir' ? 'hazir' : 'eksik') + '"]';
+    return Array.prototype.slice.call(document.querySelectorAll(secici));
+  }
+  function dugmeGuncelle() {
+    if (!dugme) return;
+    var liste = gorunurKartlar();
+    dugme.style.display = liste.length ? '' : 'none';
+    var ac = liste.some(function (k) { return !k.open; });
+    dugme.textContent = ac ? 'Tümünü aç' : 'Tümünü kapat';
+  }
+  function sekmeAc(ad) {
+    if (!panel || (ad !== 'eksik' && ad !== 'hazir')) return;
+    panel.setAttribute('data-sekme', ad);
+    sekmeler.forEach(function (s) {
+      var aktif = s.getAttribute('data-hedef') === ad;
+      s.classList.toggle('aktif', aktif);
+      s.setAttribute('aria-selected', aktif ? 'true' : 'false');
+    });
+    dugmeGuncelle();
+  }
+  sekmeler.forEach(function (s) {
+    s.addEventListener('click', function () {
+      sekmeAc(s.getAttribute('data-hedef'));
+    });
   });
-  // migrate.php#siparis-sofor gibi bağlantılar kapalı kartı açar
+  if (dugme) dugme.addEventListener('click', function () {
+    var liste = gorunurKartlar();
+    var ac = liste.some(function (k) { return !k.open; });
+    liste.forEach(function (k) { k.open = ac; });
+    dugmeGuncelle();
+  });
+  // migrate.php#siparis-sofor gibi bağlantılar ilgili sekmeye geçer ve kapalı kartı açar
   function hashAc() {
     var id = decodeURIComponent((location.hash || '').slice(1));
     var k = id && document.getElementById(id);
-    if (k && k.tagName === 'DETAILS') { k.open = true; k.scrollIntoView(); }
+    if (k && k.tagName === 'DETAILS') {
+      var durum = k.getAttribute('data-durum');
+      if (durum) sekmeAc(durum);
+      k.open = true;
+      k.scrollIntoView();
+    }
   }
-  hashAc(); window.addEventListener('hashchange', hashAc);
+  // POST sonrası sonuç basılan kartı ilgili sekmede göster
+  var sonucKart = Array.prototype.slice.call(document.querySelectorAll('details.mg-kart')).find(function (k) {
+    return k.textContent.indexOf('Son çalıştırma sonucu') !== -1;
+  });
+  if (sonucKart && !location.hash) {
+    var durum = sonucKart.getAttribute('data-durum');
+    if (durum) sekmeAc(durum);
+    sonucKart.open = true;
+    sonucKart.scrollIntoView({ block: 'nearest' });
+  }
+  dugmeGuncelle();
+  hashAc();
+  window.addEventListener('hashchange', hashAc);
 })();
 </script>
 <?php render_footer(); ?>

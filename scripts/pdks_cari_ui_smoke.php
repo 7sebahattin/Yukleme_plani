@@ -234,8 +234,8 @@ echo "\n=== 5. cavus_cari.php — hesap listesi ===\n";
 $s4 = renderPage('cavus_cari.php');
 ok('hata sızmadı', !str_starts_with($s4, '__ERROR__'), $s4);
 ok('PHP Warning/Notice yok', !str_contains($s4, 'Warning:') && !str_contains($s4, 'Notice:'));
-ok('Ayşe Çavuş listede', str_contains($s4, 'Ayşe Çavuş'));
-ok('Mehmet Çavuş listede DEĞİL (hiç KESİN hakedişi/ödemesi yok)', !str_contains($s4, 'Mehmet Çavuş'));
+ok('Ayşe Çavuş listede', str_contains($s4, 'AYŞE ÇAVUŞ'));
+ok('Mehmet Çavuş listede DEĞİL (hiç KESİN hakedişi/ödemesi yok)', !str_contains($s4, 'MEHMET ÇAVUŞ'));
 ok('Ayşe satırında "Çavuşa Borcumuz: 800,00 TRY" görünüyor', str_contains($s4, 'Çavuşa Borcumuz') && str_contains($s4, '800,00'));
 ok('Ekstre bağlantısı var', str_contains($s4, 'cavus_ekstre.php?foreman_id=' . $ayseId));
 

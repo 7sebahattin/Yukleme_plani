@@ -92,12 +92,12 @@ const TASARIM = {
 //   BN-HKS-IFRAME-ORTUSME → halkayit/index.php padding'i var(--bn-h)
 const BILINEN = {};
 
-// Ekranlar: < 768 çubuk GÖRÜNÜR; 768–899 tablet (topbar), ≥ 900 sidebar
+// Ekranlar: < 900 çubuk GÖRÜNÜR (mobil + tablet, B-33); ≥ 900 sidebar
 const EKRANLAR = [
     { w: 320, h: 568 }, { w: 360, h: 740 }, { w: 390, h: 844 }, { w: 430, h: 932 },
-    { w: 767, h: 1024 }, { w: 768, h: 1024 }, { w: 900, h: 800 }, { w: 1024, h: 768 },
+    { w: 767, h: 1024 }, { w: 768, h: 1024 }, { w: 800, h: 1024 }, { w: 900, h: 800 }, { w: 1024, h: 768 },
 ];
-const MOBIL_MAX = 767;
+const MOBIL_MAX = 899;
 
 // ── Sayaçlar ──────────────────────────────────────────────────────────────
 const say = { A: { ok: 0, hata: 0 }, B: { ok: 0, hata: 0 }, xfail: 0, xpass: 0 };
@@ -123,7 +123,7 @@ let bag_ctx = {};
 const r1 = (n) => Math.round(n * 10) / 10;
 // Anahtar → tam ad (aria-label) — "Diğer" aktifken aria-label'da geçer
 const SAYFA_ADI = { records: 'Yükleme Planı', cikma: 'Paletleme', beyan: 'Beyanlar', kantar: 'Mal Kabul', hks: 'Hal Bildirimi',
-    rapor: 'Eski Raporlar', mstok: 'Malzeme Stok', hesap: 'Hesap', siparis: 'OGL Siparişler', ptak: 'Personel Takibi', defs: 'Tanımlar',
+    rapor: 'Eski Raporlar', mstok: 'Malzeme Stok', hesap: 'Hesap', siparis: 'OGL Siparişler', ptak: 'Personel Takibi',
     users: 'Kullanıcılar', roles: 'Roller', audit: 'İşlem Geçmişi', backup: 'Veritabanı Yedekleri' };
 
 // Göreli href'i uygulama köküne göre yola çevir (base_url '../' dahil)
@@ -440,8 +440,8 @@ function guvenliAlanKurallari(barSel) {
             if (homeBekAktif) ok('B', bag, 'maliyet_*: dashboard.read yok → Ana Sayfa aktif', olcAktif === 'home', JSON.stringify(d.aktifler));
             else ok('B', bag, 'maliyet_*: Eski Raporlar (rapor) aktif', olcAktif === 'rapor' || (olcAktif === 'more' && d.digerLabel.includes('Eski Raporlar')), JSON.stringify(d.aktifler));
         }
-        ok('B', bag, 'ikonlar <img width=42/18 alt=""> assets/nav-icons/*.svg?v=',
-            d.imgler.every(([w, h, alt, src]) => w === h && ['42', '18'].includes(w) && alt === '' && /assets\/nav-icons\/[a-z]+\.svg\?v=\d+$/.test(src)),
+        ok('B', bag, 'ikonlar <img width=42/18 alt=""> assets/nav-icons/(3d/*.png|*.svg)?v=',
+            d.imgler.every(([w, h, alt, src]) => w === h && ['42', '18'].includes(w) && alt === '' && /assets\/nav-icons\/(3d\/[a-z0-9_]+\.png|[a-z]+\.svg)\?v=\d+$/.test(src)),
             JSON.stringify(d.imgler.filter(([w, h, alt, src]) => !(w === h && alt === '' && /nav-icons/.test(src)))));
         await ctx.close();
     }
@@ -471,8 +471,9 @@ function guvenliAlanKurallari(barSel) {
                 digerVar: gor(bar.querySelector(T.moreSel)),
             };
         }, TASARIM);
-        ok('B', bag, `${aciklama}: çubukta TEK öğe (Ana Sayfa), "Diğer" yok, mükerrer slot yok`,
-            d.hedefSay === 1 && d.slotlar.length === 0 && !d.digerVar, JSON.stringify(d));
+        // v575: şifre değiştirme HERKESE açık (anahtarsız karo) → mobilde ona ulaşmak için her rolde "Diğer" şart; yine de aday slot YOK, mükerrer yok.
+        ok('B', bag, `${aciklama}: çubukta Ana Sayfa + "Diğer" (şifre değiştirme herkese açık), aday slot yok, mükerrer slot yok`,
+            d.hedefSay === 2 && d.slotlar.length === 0 && d.digerVar, JSON.stringify(d));
         ok('B', bag, 'Ana Sayfa TEK aktif öğe', d.homeAktif && d.aktifSay === 1, JSON.stringify(d));
         ok('A', bag, 'konsol hatası yok', hatalar.length === 0, hatalar.join(' || '));
         await ctx.close();
@@ -688,6 +689,7 @@ function guvenliAlanKurallari(barSel) {
             karolar: ovl ? [...ovl.querySelectorAll('.bn-tile[data-nav]')].map(t => t.getAttribute('data-nav')) : null,
             linkKarolar: ovl ? [...ovl.querySelectorAll('.bn-tile-link')].map(t => ({ href: t.getAttribute('href'), dataNav: t.hasAttribute('data-nav'), go: !!t.querySelector('.go'), pin: !!t.querySelector('.bn-pin-badge') })) : [],
             acikGruplar: ovl ? [...ovl.querySelectorAll('details.bn-grup[open]')].map(d => d.getAttribute('data-sb-grup')) : [],
+            sheetGruplar: ovl ? [...ovl.querySelectorAll('details.bn-grup')].map(d => d.getAttribute('data-sb-grup')) : [],
             sbAcikGruplar: [...document.querySelectorAll('.desktop-sidebar details.sidebar-grup[open]')].map(d => d.getAttribute('data-sb-grup')),
             sabit: ovl ? [...ovl.querySelectorAll('.bn-tile.pinned')].map(t => t.getAttribute('data-nav')) : [],
             dataSabit: bar.getAttribute('data-sabit'),
@@ -721,7 +723,7 @@ function guvenliAlanKurallari(barSel) {
             ok('B', bag, 'anahtarsız karolar (muhasebe vb.): pin\'siz — data-nav yok, .go yok, iğne rozeti yok, yalnız izinli sayfaya gider',
                 d.linkKarolar.every(l => !l.dataNav && !l.go && !l.pin && P.izinli[uygulamaYolu(l.href, k.yol)]), JSON.stringify(d.linkKarolar.filter(l => l.dataNav || l.go || l.pin || !P.izinli[uygulamaYolu(l.href, k.yol)])));
             ok('B', bag, 'JS kapalı: sheet\'te en çok 1 grup açık ve sidebar\'daki açık grupla AYNI (sunucu yalnız aktif grubu açar)',
-                d.acikGruplar.length <= 1 && JSON.stringify(d.acikGruplar) === JSON.stringify(d.sbAcikGruplar), `sheet [${d.acikGruplar}] sidebar [${d.sbAcikGruplar}]`);
+                d.acikGruplar.length <= 1 && JSON.stringify(d.acikGruplar) === JSON.stringify(d.sbAcikGruplar.filter(g => d.sheetGruplar.includes(g))), `sheet [${d.acikGruplar}] sidebar [${d.sbAcikGruplar}] (sheet'teki gruplar [${d.sheetGruplar}]; aktif öğe çubuğa sabitliyse grubu sheet'te yoktur)`);
         }
         if (k.senaryo) {
             ok('B', bag, `sabitlenen = [${k.senaryo.sabit.join(', ')}] (çerez p: → karo rozeti + data-sabit)`,
@@ -861,10 +863,13 @@ function guvenliAlanKurallari(barSel) {
         ok('B', bag, '4 sabit anında slotlara girdi (seçilme sırasıyla)', JSON.stringify(sl) === JSON.stringify(['backup', 'audit', 'roles', 'users']), `[${sl}]`);
         ok('B', bag, 'sabitler cihaza yazıldı (asya_nav_sabit_<uid>)',
             JSON.stringify(await depo(page, 'asya_nav_sabit_1')) === JSON.stringify(['backup', 'audit', 'roles', 'users']));
-        await page.click('.bn-tile[data-nav="defs"] .go'); await page.waitForTimeout(60);
+        // v574: Yönetim grubunda yalnız 4 anahtarlı karo kaldı → 5. sabit için başka grubun karosu (akordiyon: önce o grubu aç)
+        await page.evaluate(() => document.querySelector('.bn-tile[data-nav="hesap"]').closest('details').querySelector('summary').click()); await page.waitForTimeout(150);
+        await page.click('.bn-tile[data-nav="hesap"] .go'); await page.waitForTimeout(60);
         const msg = await page.textContent('#bnSheetMsg');
         const pinli = await page.$$eval('.bn-tile.pinned', els => els.map(e => e.getAttribute('data-nav')));
-        ok('B', bag, '5. sabit reddedilir ve nedeni yazılır', !pinli.includes('defs') && /En çok 4/.test(msg), `mesaj "${msg}", sabit [${pinli}]`);
+        ok('B', bag, '5. sabit reddedilir ve nedeni yazılır', !pinli.includes('hesap') && /En çok 4/.test(msg), `mesaj "${msg}", sabit [${pinli}]`);
+        await page.click('#bnSheet details.bn-grup[data-sb-grup="yonetim"] > summary'); await page.waitForTimeout(150);   // akordiyon: Yönetim'e geri dön
         await page.click('.bn-tile[data-nav="backup"] .go'); await page.waitForTimeout(60);
         sl = await gorunenSlotlar(page);
         const sab = await depo(page, 'asya_nav_sabit_1');
@@ -895,13 +900,13 @@ function guvenliAlanKurallari(barSel) {
         }, TASARIM);
         let d = await oku();
         ok('B', bag + '@360', '4. slot gizli, "Diğer" Hesap\'ı taşıyor (ikon + rozet + etiket + aria-current)',
-            d.diger && d.digerCur === 'page' && /hesap\.svg/.test(d.ikon) && d.rozet && d.etiket === 'Hesap' && !d.slotGor, JSON.stringify(d));
+            d.diger && d.digerCur === 'page' && /hesap\.png/.test(d.ikon) && d.rozet && d.etiket === 'Hesap' && !d.slotGor, JSON.stringify(d));
         await page.setViewportSize({ width: 430, height: 932 }); await page.waitForTimeout(250);
         d = await oku();
-        ok('B', bag + '@430', 'genişleyince "Diğer" gizlenir, Hesap slotu aktif', !d.diger && d.slotGor && d.slotCur === 'page' && d.digerCur === null, JSON.stringify(d));
+        ok('B', bag + '@430', 'genişleyince Hesap slotu görünür+aktif, "Diğer" artık Hesap\'ı TAŞIMAZ (v575: şifre değiştirme karosu için "Diğer" kalır)', d.diger && d.slotGor && d.slotCur === 'page' && d.digerCur === null, JSON.stringify(d));
         await page.setViewportSize({ width: 360, height: 740 }); await page.waitForTimeout(250);
         d = await oku();
-        ok('B', bag + '@360', 'daralınca yine "Diğer" taşır', d.diger && d.digerCur === 'page' && /hesap\.svg/.test(d.ikon), JSON.stringify(d));
+        ok('B', bag + '@360', 'daralınca yine "Diğer" taşır', d.diger && d.digerCur === 'page' && /hesap\.png/.test(d.ikon), JSON.stringify(d));
         ok('A', bag, 'konsol hatası yok', hatalar.length === 0, hatalar.join(' || '));
         await ctx.close();
     }
@@ -989,7 +994,7 @@ function guvenliAlanKurallari(barSel) {
         }),
     })));
     const acikSlug = (page) => page.evaluate(() => [...document.querySelectorAll('#bnSheet details.bn-grup')].filter(d => d.open).map(d => d.getAttribute('data-sb-grup')));
-    const PARITE = [['admin', 'home'], ['admin', 'definitions'], ['admin', 'hesap'], ['admin', 'kantar'], ['operator', 'kantar'], ['operator', 'home'], ['viewer', 'home'],
+    const PARITE = [['admin', 'home'], ['admin', 'users'], ['admin', 'hesap'], ['admin', 'kantar'], ['operator', 'kantar'], ['operator', 'home'], ['viewer', 'home'],
                     ['muhasebe_sayfa', 'kantar'], ['muhasebe_sayfa', 'cari_kartlari'], ['muhasebe_tek', 'cari_kartlari'],
                     // v555: eski sayfa ↔ yeni karşılığı seçimi (records/cikmalar/kantar ailesi) — sheet ve sidebar aynı girişi seçili gösterir
                     ['admin', 'records'], ['admin', 'cikmalar'], ['admin', 'record_view'], ['admin', 'cikma_view'], ['yeni_fis_hepsi', 'records'], ['yeni_fis_hepsi', 'kantar'],
@@ -1033,7 +1038,7 @@ function guvenliAlanKurallari(barSel) {
         let ac0 = await acikSlug(page);
         ok('B', bag, 'Ana Sayfa\'da aktif grup yok → açılışta HİÇBİR grup açık değil', ac0.length === 0, `[${ac0}]`);
         const slugs = await page.evaluate(() => [...document.querySelectorAll('#bnSheet details.bn-grup')].map(d => d.getAttribute('data-sb-grup')));
-        ok('B', bag, `11 grup (Sipariş…Admin Konsolu; v555: İhracat Programı yok) çizildi`, slugs.length === 11 && !slugs.includes('ihracat'), `[${slugs}]`);
+        ok('B', bag, `11 grup (Sipariş…Raporlar…Kullanıcı Ayarları…Yönetim; v609: ERP Faz 2/3/4 grupları kalktı; ihracat ve admin_konsolu yok) çizildi`, slugs.length === 11 && !slugs.some(g => /^(ihracat|admin_konsolu|erp_)/.test(g)), `[${slugs}]`);
         let hepsiTamam = true; const ihlal = [];
         for (const sl of slugs) {
             await page.click(`#bnSheet details.bn-grup[data-sb-grup="${sl}"] > summary`); await page.waitForTimeout(160);
@@ -1056,11 +1061,11 @@ function guvenliAlanKurallari(barSel) {
         }
         ok('B', bag, 'her başlığa basınca YALNIZ o grup açılır, diğerleri kapanır (akordiyon); yatay taşma YOK; başlık + karolar ≥44px; metin kırpılmıyor', hepsiTamam, ihlal.join(' || '));
         // aynı başlığa tekrar basınca kapanır
-        await page.click('#bnSheet details.bn-grup[data-sb-grup="admin_konsolu"] > summary'); await page.waitForTimeout(160);
+        await page.click(`#bnSheet details.bn-grup[data-sb-grup="${slugs[slugs.length - 1]}"] > summary`); await page.waitForTimeout(160);
         ac0 = await acikSlug(page);
         ok('B', bag, 'açık grubun başlığına tekrar basınca kapanır', ac0.length === 0, `[${ac0}]`);
         // yapışkan başlık: en alta kaydırınca da Kapat erişilebilir
-        await page.click('#bnSheet details.bn-grup[data-sb-grup="admin_konsolu"] > summary'); await page.waitForTimeout(160);
+        await page.click(`#bnSheet details.bn-grup[data-sb-grup="${slugs[slugs.length - 1]}"] > summary`); await page.waitForTimeout(160);
         await page.evaluate(() => { const s = document.getElementById('bnSheet'); s.scrollTop = s.scrollHeight; }); await page.waitForTimeout(80);
         const yk = await page.evaluate(() => {
             const b = document.getElementById('bnSheetClose'), r = b.getBoundingClientRect(), s = document.getElementById('bnSheet');
@@ -1079,8 +1084,8 @@ function guvenliAlanKurallari(barSel) {
     }
     // Aktif grup açılışta görünür bölgeye kaydırılır (admin/home'da değil: son gruptaki bir sayfada olsaydı) — sheet ilk açılışta kaydırma konumu
     {
-        const k = sayfaBul('admin', 'definitions'); bag_ctx = { profil: 'admin', sayfa: 'definitions', w: 390 };
-        const bag = 'admin/definitions Diğer';
+        const k = sayfaBul('admin', 'users'); bag_ctx = { profil: 'admin', sayfa: 'users', w: 390 };
+        const bag = 'admin/users Diğer';
         const { ctx, page, hatalar } = await ac(k, { w: 390, h: 844 });
         await page.click(TASARIM.moreSel); await page.waitForTimeout(500);
         const d = await page.evaluate(() => {
@@ -1102,7 +1107,7 @@ function guvenliAlanKurallari(barSel) {
     }
     // Koyu tema + azaltılmış hareket
     {
-        const k = sayfaBul('admin', 'definitions'); bag_ctx = { profil: 'admin', sayfa: 'definitions', w: 390 };
+        const k = sayfaBul('admin', 'users'); bag_ctx = { profil: 'admin', sayfa: 'users', w: 390 };
         const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
         const oku = (page) => page.evaluate(() => {
             const sum = document.querySelector('#bnSheet details.bn-grup:not([open]) > summary'), cs = getComputedStyle(sum);
@@ -1112,19 +1117,19 @@ function guvenliAlanKurallari(barSel) {
         let r = await ac(k, { w: 390, h: 844 }, { koyu: true });
         await r.page.click(TASARIM.moreSel); await r.page.waitForTimeout(450);
         let d = await oku(r.page);
-        ok('B', 'admin/definitions koyu', 'koyu tema: grup başlığı koyu zemin + açık yazı, sheet koyu (belirteçler temayla değişir)', lum(d.bg) < 0.25 && lum(d.fg) > 0.6 && lum(d.sheetBg) < 0.25, JSON.stringify(d));
-        if (!NO_SHOTS) { const f = path.join(SHOTS, '390_admin_definitions_diger_koyu.png'); await r.page.screenshot({ path: f }); shots.push(f); }
+        ok('B', 'admin/users koyu', 'koyu tema: grup başlığı koyu zemin + açık yazı, sheet koyu (belirteçler temayla değişir)', lum(d.bg) < 0.25 && lum(d.fg) > 0.6 && lum(d.sheetBg) < 0.25, JSON.stringify(d));
+        if (!NO_SHOTS) { const f = path.join(SHOTS, '390_admin_users_diger_koyu.png'); await r.page.screenshot({ path: f }); shots.push(f); }
         await r.ctx.close();
         r = await ac(k, { w: 390, h: 844 });
         await r.page.click(TASARIM.moreSel); await r.page.waitForTimeout(450);
         d = await oku(r.page);
-        ok('B', 'admin/definitions açık', 'açık tema: grup başlığı açık zemin + koyu yazı (koyu kural sızmıyor)', lum(d.bg) > 0.8 && lum(d.fg) < 0.4 && lum(d.sheetBg) > 0.9, JSON.stringify(d));
-        if (!NO_SHOTS) { const f = path.join(SHOTS, '390_admin_definitions_diger.png'); await r.page.screenshot({ path: f }); shots.push(f); }
+        ok('B', 'admin/users açık', 'açık tema: grup başlığı açık zemin + koyu yazı (koyu kural sızmıyor)', lum(d.bg) > 0.8 && lum(d.fg) < 0.4 && lum(d.sheetBg) > 0.9, JSON.stringify(d));
+        if (!NO_SHOTS) { const f = path.join(SHOTS, '390_admin_users_diger.png'); await r.page.screenshot({ path: f }); shots.push(f); }
         await r.ctx.close();
         r = await ac(k, { w: 390, h: 844 }, { azHareket: true });
         await r.page.click(TASARIM.moreSel); await r.page.waitForTimeout(300);
         d = await oku(r.page);
-        ok('B', 'admin/definitions', 'azaltılmış hareket: ok dönüşü geçişi yok', /^0s/.test(d.okSure), d.okSure);
+        ok('B', 'admin/users', 'azaltılmış hareket: ok dönüşü geçişi yok', /^0s/.test(d.okSure), d.okSure);
         await r.ctx.close();
     }
 
@@ -1133,7 +1138,7 @@ function guvenliAlanKurallari(barSel) {
     //      SEÇİLİ görünen giriş yeni karşılığıdır (kullanıcı görebiliyorsa); göremiyorsa hiçbir öğe seçili değildir.
     //      Beklenen değerler manifestin kapı tablosundan (P.izinli) türetilir — uygulamanın nav_eski_esleri()'nden DEĞİL.
     console.log('\n=== 5k) Eski girişler menüde YOK; eski sayfada seçili öğe = yeni karşılığı (sidebar + Diğer + alt çubuk) ===');
-    const ESKI = { records: { yeni: 'arac_yukleme_fisleri.php', yeniAd: 'Araç Yükleme Fişleri', eskiAd: 'Yükleme Planı', eskiHref: 'records.php' },
+    const ESKI = { records: { yeni: 'arac_yukleme_fisleri.php', yeniAd: 'Yükleme Planları', eskiAd: 'Yükleme Planı', eskiHref: 'records.php' },
                    cikma:   { yeni: 'palet_fisleri.php',        yeniAd: 'Palet Fişleri',        eskiAd: 'Paletleme',     eskiHref: 'cikmalar.php' },
                    kantar:  { yeni: 'mal_kabul_fisleri.php',    yeniAd: 'Mal Kabul Fişleri',    eskiAd: 'Mal Kabul',     eskiHref: 'kantar.php' } };
     ok('B', 'manifest', 'eski → yeni eşleme (render kapı tablosu) = records→arac_yukleme_fisleri, cikma→palet_fisleri, kantar→mal_kabul_fisleri',

@@ -335,7 +335,7 @@ mail_assets();
 
             <?php if ($duzenlenebilir && $cevapYetki): ?>
             <details class="mail-thread" <?= $os === 'draft' || $geriTaslak ? 'open' : '' ?>><summary>Metni düzenle / çeviriyi yeniden üret</summary>
-                <form method="post" class="mail-yaz">
+                <form method="post" class="mail-yaz" data-buyuk-harf="hayir">
                     <?= $ortakAlan((int)$oPanel['id']) ?><input type="hidden" name="quote" value="0">
                     <label for="mail-tr-duzenle">Türkçe cevap</label>
                     <textarea id="mail-tr-duzenle" name="body_tr" rows="6" maxlength="<?= MAIL_CEVAP_MAX ?>" required><?= h((string)($geriTaslak['body_tr'] ?? $oPanel['body_tr'])) ?></textarea>
@@ -366,7 +366,7 @@ mail_assets();
             <?php endif; ?>
             <?php else: ?>
             <p class="mail-bilgi">Cevabınızı <strong>Türkçe</strong> yazın. Bir sonraki adımda çeviriyi görüp onaylayacaksınız; <strong>onaylamadan hiçbir şey gönderilmez</strong>. Alıcı: <?= h($m['reply_to_addr'] ?: $m['from_addr']) ?></p>
-            <form method="post" class="mail-yaz" data-tek-gonderim data-taslak-anahtar="m<?= (int)$m['id'] ?>">
+            <form method="post" class="mail-yaz" data-buyuk-harf="hayir" data-tek-gonderim data-taslak-anahtar="m<?= (int)$m['id'] ?>">
                 <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>"><input type="hidden" name="m" value="<?= (int)$m['id'] ?>"><input type="hidden" name="a" value="<?= $aSecili ?>"><input type="hidden" name="f" value="<?= h($filtre) ?>">
                 <input type="hidden" name="idem" value="<?= h(bin2hex(random_bytes(16))) ?>"><input type="hidden" name="quote" value="0">
                 <label for="mail-tr">Türkçe cevap</label>

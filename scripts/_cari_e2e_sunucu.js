@@ -65,7 +65,7 @@ async function baslat(o) {
       const server = { REQUEST_METHOD: rq.method };
       if (rq.headers['x-requested-with']) server.HTTP_X_REQUESTED_WITH = rq.headers['x-requested-with'];
       if (rq.headers.accept) server.HTTP_ACCEPT = rq.headers.accept;
-      const spec = { dosya: ad, get, post, server, admin: o.admin !== false, sid: o.sid || 'cariE2E', db: o.db, perms: ['reports.export', 'records.read'] };
+      const spec = { dosya: ad, get, post, server, admin: o.admin !== false, sid: o.sid || 'cariE2E', db: o.db, perms: o.perms || ['reports.export', 'records.read'] };
       kuyruk = kuyruk.then(() => phpIstek(spec)).then(r => {
         istekler.push({ yontem: rq.method, url: rq.url, kod: r.kod, post, hata: r.hata || null, ham: r.govde.length < 4000 ? r.govde : null });
         const bas = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };

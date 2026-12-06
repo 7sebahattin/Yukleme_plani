@@ -6,6 +6,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/kantar_alanlari_core.php';
+// v612: kasa/palet birim darası stok kartlarından, depo yalnız depot_options (eski Tanımlar yok)
+require_once __DIR__ . '/config/kantar_kaynak.php';
 $auth_user = require_login();
 require_perm('kantar.edit');
 
@@ -17,12 +19,15 @@ if (!function_exists('_parse_kp_rows')) {
         if (is_array($raw)) {
             foreach ($raw as $row) {
                 $tip   = in_array($row['tip'] ?? '', ['kasa','palet']) ? $row['tip'] : 'kasa';
-                $cinsi = trim((string)($row['cinsi'] ?? ''));
+                $cinsi = function_exists('tr_buyuk') ? tr_buyuk((string)($row['cinsi'] ?? '')) : trim((string)($row['cinsi'] ?? ''));
                 $sayisi = max(0, (int)($row['sayisi'] ?? 0));
                 if ($cinsi === '' || $sayisi <= 0) continue;
                 $birim = 0.0;
                 $list  = $tip === 'kasa' ? $kasa_list : $palet_list;
-                foreach ($list as $kd) { if ($kd['name'] === $cinsi) { $birim = (float)$kd['unit_dara_kg']; break; } }
+                foreach ($list as $kd) {
+                    $esl = function_exists('kantar_fold') ? (kantar_fold((string)$kd['name']) === kantar_fold($cinsi)) : ($kd['name'] === $cinsi);
+                    if ($esl) { $cinsi = (string)$kd['name']; $birim = (float)$kd['unit_dara_kg']; break; }
+                }
                 // Birim dara formda düzenlenebilir: dolu gelirse o kullanılır, boşsa tanımdaki değer
                 if (isset($row['birim_dara_kg']) && trim((string)$row['birim_dara_kg']) !== '') $birim = max(0.0, round(num($row['birim_dara_kg']), 3));
                 $rows[] = ['tip' => $tip, 'cinsi' => $cinsi, 'sayisi' => $sayisi, 'birim_dara_kg' => $birim];
@@ -51,8 +56,9 @@ if (!$fis) {
     header('Location: kantar.php'); exit;
 }
 
-$kasa_list  = get_definitions_by_type('kasa_cinsi');
-$palet_list = get_definitions_by_type('palet_tipi');
+// Kasa/palet birim darası: ambalaj tipi kasa/palet olan aktif stok kartları (stok_kartlar.birim_dara_kg); şema yoksa [] → formdaki dara kullanılır
+$kasa_list  = kantar_ambalaj_listesi(db(), 'kasa');
+$palet_list = kantar_ambalaj_listesi(db(), 'palet');
 
 $errors = [];
 
@@ -60,11 +66,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check($_POST['csrf'] ?? null);
 
     $eski_tarih = (string)($fis['giris_tarih'] ?? '');
+    $eski_depo  = (string)($fis['depo'] ?? '');   // kayıtlı (listede olmayan eski) depo değişmediyse korunur
     $fields = [
         'fis_no', 'plaka', 'firma_adi', 'giris_tarih', 'cikis_tarih', 'operator_adi',
         'malin_cinsi', 'geldigi_yer', 'gittigi_yer',
         'aciklama', 'depo', 'parti_no',
-        'sofor', 'mal_sahibi', 'mustahsil', 'bahce',   // ek alanlar (kolonlar migrate.php kartından)
+        'sofor', 'mal_sahibi', 'mustahsil', 'bahce', 'urun_fiyati',   // ek alanlar (kolonlar migrate.php kartından)
         'tartim1', 'alibi1', 'tartim2', 'alibi2',
     ];
     foreach ($fields as $k) {
@@ -79,27 +86,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fis['malin_cinsi'] = normalize_urun($fis['malin_cinsi']);
     $fis['depo']        = normalize_depo($fis['depo']);
     role_require_depot_value($fis['depo']);
-    foreach (['operator_adi', 'geldigi_yer', 'gittigi_yer', 'parti_no'] as $_tf) {
-        if (isset($fis[$_tf]) && $fis[$_tf] !== '') $fis[$_tf] = tr_upper($fis[$_tf]);
+    foreach (['operator_adi', 'geldigi_yer', 'gittigi_yer', 'parti_no', 'sofor', 'mal_sahibi', 'mustahsil', 'bahce'] as $_tf) {
+        if (isset($fis[$_tf]) && $fis[$_tf] !== '') $fis[$_tf] = tr_buyuk($fis[$_tf]);
     }
+    if (isset($fis['plaka']) && $fis['plaka'] !== '') $fis['plaka'] = tr_buyuk_ascii($fis['plaka']);
+    if (isset($fis['aciklama']) && $fis['aciklama'] !== '') $fis['aciklama'] = tr_buyuk($fis['aciklama'], true);
 
     // ── Zorunlu alan kontrolü ─────────────────────────────
     if ($fis['giris_tarih'] === '') $errors[] = 'Geçerli bir tarih girin.';
     if ($fis['firma_adi']   === '') $errors[] = 'Firma adı zorunludur.';
-    if ($fis['malin_cinsi'] === '') $errors[] = 'Mal cinsi zorunludur.';
+    if ($fis['malin_cinsi'] === '') $errors[] = 'Ürün zorunludur.';
     if ($fis['depo']        === '') $errors[] = 'Depo zorunludur.';
+    elseif (($_depoHata = kantar_depo_hatasi($fis['depo'], $eski_depo)) !== null) $errors[] = $_depoHata;   // serbest depo adı yazılamaz
     $_t1c = num($fis['tartim1']);
     $_t2c = num($fis['tartim2']);
     if (max(0.0, $_t1c - $_t2c) <= 0) {
         $errors[] = 'Net KG sıfırdan büyük olmalıdır (1. tartım > 2. tartım).';
     }
 
-    if (empty($errors)) {
-        ensure_definition('firma', $fis['firma_adi']);
-        ensure_definition('urun',  $fis['malin_cinsi']);
-        ensure_definition('depo',  $fis['depo']);
-        ensure_definition('lokasyon', $fis['geldigi_yer']);
+    $foto_raw = trim((string)($_POST['foto_data'] ?? ''));
+    $foto_sql = '';
+    $foto_val = null;
+    if ($foto_raw === '__clear__') {
+        $foto_sql = ', foto_data=NULL';
+    } elseif ($foto_raw !== '') {
+        $foto_parsed = kantar_foto_dogrula($foto_raw);
+        if ($foto_parsed === null) {
+            $errors[] = 'Geçersiz veya desteklenmeyen fotoğraf biçimi (yalnızca JPEG, PNG, WebP).';
+        } else {
+            $foto_sql = ', foto_data=?';
+            $foto_val = $foto_parsed['data'];
+        }
     }
+
+    // v612: eski Tanımlar'a otomatik tanım YAZILMAZ — adlar fişte metin olarak saklanır.
 
     if (empty($errors)) try {
         $t1  = num($fis['tartim1']);
@@ -107,18 +127,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $net = max(0, $t1 - $t2);
 
         [$kp_rows, $kasa_tot_dara, $palet_tot_dara, $first_kasa, $first_palet, $tot_kasa_say, $tot_palet_say, $kasa_dara_val, $palet_dara_val] = _parse_kp_rows($_POST['kp_rows'] ?? [], $kasa_list, $palet_list);
-        // Listede olmayan palet/kasa cinsi yazıldıysa tanımlara eklenir
-        foreach ($kp_rows as $_kr) ensure_definition($_kr['tip'] === 'kasa' ? 'kasa_cinsi' : 'palet_tipi', $_kr['cinsi']);
-
-        $foto_raw = trim((string)($_POST['foto_data'] ?? ''));
-        $foto_sql = '';
-        $foto_val = null;
-        if ($foto_raw === '__clear__') {
-            $foto_sql = ', foto_data=NULL';
-        } elseif (str_starts_with($foto_raw, 'data:image/')) {
-            $foto_sql = ', foto_data=?';
-            $foto_val = $foto_raw;
-        }
 
         $params = [
             $fis['fis_no'],
@@ -179,13 +187,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($_POST['gruplar'] as $g) {
                 $ga = normalize_firma(trim((string)($g['grup_adi'] ?? '')));
                 if ($ga === '') continue;
-                ensure_definition('firma', $ga);
                 $gst->execute([$id, ++$sira, $ga, (int)($g['palet_sayisi'] ?? 0), (int)($g['kasa_adedi'] ?? 0), num($g['kasa_dara_kg'] ?? '0'), num($g['palet_dara_kg'] ?? '0'), num($g['brut_kg'] ?? '0')]);
             }
         }
         // Ek alanlar: yalnız kolonlar kuruluysa yazılır
         kantar_alanlari_yaz(db(), $id, $_POST);
-        if (trim((string)($fis['sofor'] ?? '')) !== '') ensure_definition('sofor', normalize_suggest_value('sofor_adi', (string)$fis['sofor']));
         audit_log_event('update', 'kantar', $id, null, ['firma' => $fis['firma_adi'], 'tarih' => $fis['giris_tarih'], 'net_kg' => $net]);
         set_flash('success', 'Fiş güncellendi.');
         header('Location: kantar_view.php?id=' . $id);
@@ -209,4 +215,5 @@ foreach ($errors as $e) {
 }
 
 include __DIR__ . '/_kantar_form.php';
+echo kantar_hizli_bilesen(db());   // v612: ortak "Hızlı ekle" penceresi — kantarForm DIŞINDA, bir kez; izin/şema yoksa boş
 render_footer();

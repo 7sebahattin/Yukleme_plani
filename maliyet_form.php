@@ -653,7 +653,7 @@ render_flash();
                        value="<?= fmt_edit_num($sec['basis_value'], 0) ?>">
             </label>
             <label class="mly-basis-formula" <?= $sec['basis_type'] === 'formula' ? '' : 'hidden' ?>>Baz formülü
-                <input type="text" name="sec[<?= h($skey) ?>][basis_formula]"
+                <input type="text" name="sec[<?= h($skey) ?>][basis_formula]" data-buyuk-harf="hayir"
                        value="<?= h($sec['basis_formula']) ?>" placeholder="[alim_kg]-[cikma_kg]">
             </label>
             <label>Baz etiketi
@@ -718,7 +718,16 @@ render_flash();
     <div class="form-section-title">💱 Döviz, Navlun ve Fatura</div>
     <div class="grid mly-grid">
         <label>Döviz
-            <input type="text" name="currency_code" id="mlyCur" value="<?= h($sheet['currency_code']) ?>" maxlength="5">
+            <?php
+            $mlyAktifPbler = ['TRY', 'USD', 'EUR', 'GBP'];
+            try {
+                $stMlyPb = $pdo->query('SELECT kod FROM `doviz_tanimlar` WHERE aktif = 1 ORDER BY sira ASC, kod ASC');
+                $dbMlyPb = $stMlyPb ? $stMlyPb->fetchAll(PDO::FETCH_COLUMN) : [];
+                if ($dbMlyPb) $mlyAktifPbler = array_values(array_unique(array_map('strtoupper', $dbMlyPb)));
+            } catch (Throwable $e) { /* doviz_tanimlar henüz kurulu değilse varsayılan kullanılır */ }
+            ?>
+            <input type="text" name="currency_code" id="mlyCur" list="mlyCurList" value="<?= h($sheet['currency_code']) ?>" maxlength="5" autocomplete="off">
+            <datalist id="mlyCurList"><?php foreach ($mlyAktifPbler as $__mpb): ?><option value="<?= h($__mpb) ?>"><?php endforeach; ?></datalist>
         </label>
         <label>Kur (1 döviz = ? TL)
             <input type="text" inputmode="decimal" name="currency_rate" value="<?= fmt_edit_num($sheet['currency_rate'], 4) ?>" data-mly="kur">
@@ -803,7 +812,7 @@ include __DIR__ . '/_maliyet_row.php';
                 <input type="text" inputmode="decimal" name="sec[__SEC__][basis_value]" value="">
             </label>
             <label class="mly-basis-formula" hidden>Baz formülü
-                <input type="text" name="sec[__SEC__][basis_formula]" value="" placeholder="[alim_kg]-[cikma_kg]">
+                <input type="text" name="sec[__SEC__][basis_formula]" data-buyuk-harf="hayir" value="" placeholder="[alim_kg]-[cikma_kg]">
             </label>
             <label>Baz etiketi
                 <input type="text" name="sec[__SEC__][basis_label]" value="NET KG">
@@ -905,5 +914,6 @@ window.MLY_CONFIG = <?= json_encode([
     'tplId'       => (int)$tpl_id,
 ], JSON_UNESCAPED_UNICODE) ?>;
 </script>
+<script src="assets/doviz_oto.js?v=<?= @filemtime(__DIR__ . '/assets/doviz_oto.js') ?: time() ?>"></script>
 <script src="assets/maliyet.js?v=<?= @filemtime(__DIR__ . '/assets/maliyet.js') ?: time() ?>"></script>
 <?php render_footer(); ?>

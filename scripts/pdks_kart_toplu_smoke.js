@@ -207,7 +207,7 @@ const kSayac = page => page.$$eval('#iskKaldirSayac [data-sayac]', els => Object
         // ── E. Başka çavuşa tanımlı → engel ──
         await tara(page, '100000003');   // K003: B / Erkek
         s = await satirlar(page);
-        ok('başka çavuşa tanımlı kart → kırmızı satır + "Tanımı Kaldır" yönlendirmesi', sinifVar(s, 3, 'baska_cavus') && /Çavuş B/.test(s[3].txt) && /Tanımı Kaldır/.test(s[3].txt), JSON.stringify(s[3]));
+        ok('başka çavuşa tanımlı kart → kırmızı satır + "Tanımı Kaldır" yönlendirmesi', sinifVar(s, 3, 'baska_cavus') && /ÇAVUŞ B/.test(s[3].txt) && /Tanımı Kaldır/.test(s[3].txt), JSON.stringify(s[3]));
         ok('hatalı satır varken Kaydet KAPALI', await page.isDisabled('#iskSeriKaydet'));
         await page.click('#iskSeriListe .isk-seri-satir:nth-child(4) [data-sil]');
         s = await satirlar(page);
@@ -326,7 +326,7 @@ const kSayac = page => page.$$eval('#iskKaldirSayac [data-sayac]', els => Object
         await kTara(p3, '100000006');   // K006: Depo B → engel
         let ks = await kSatirlar(p3);
         ok('KALDIR: 3 satır — kaldırılacak · tanımsız · başka depo', ks.length === 3 && ks[0].cls.includes('isk-seri-s-kaldirilacak') && ks[1].cls.includes('isk-seri-s-tanimsiz') && ks[2].cls.includes('isk-seri-s-baska_depo'), JSON.stringify(ks));
-        ok('KALDIR: satır metni kart no · çavuş · tip · depo; engel satırı depoyu söyler', /K002/.test(ks[0].txt) && /Çavuş A/.test(ks[0].txt) && /Kadın/.test(ks[0].txt) && /Depo A/.test(ks[0].txt) && /Depo B/.test(ks[2].txt), JSON.stringify(ks));
+        ok('KALDIR: satır metni kart no · çavuş · tip · depo; engel satırı depoyu söyler', /K002/.test(ks[0].txt) && /ÇAVUŞ A/.test(ks[0].txt) && /KADIN/.test(ks[0].txt) && /Depo A/.test(ks[0].txt) && /Depo B/.test(ks[2].txt), JSON.stringify(ks));
         let kc = await kSayac(p3);
         ok('KALDIR: sayaçlar Kaldırılacak 1 / Atlanacak 1 / Engel 1; engel varken Kaydet KAPALI', kc.kaldirilacak === 1 && kc.tanimsiz === 1 && kc.engel === 1 && await p3.isDisabled('#iskKaldirKaydet'), JSON.stringify(kc));
         await p3.fill('#iskKaldirGiris', '100000002');

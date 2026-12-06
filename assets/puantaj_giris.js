@@ -1,4 +1,4 @@
-/* puantaj_giris.js — Aylık Puantaj › Puantaj Girişi sekmesi (v554 → v555). Bağımsız, gayri resmi puantaj.
+/* puantaj_giris.js — Aylık Puantaj › Puantaj Girişi sekmesi (v554 → v555). Bağımsız puantaj.
    Etkileşimler (hepsi fetch → puantaj_giris_kaydet.php, CSRF; <form> YOK, innerHTML YOK):
    · hücreye tıkla / dokun → kod menüsü (X Y D İ Ü R T + Temizle); başarıda hücre ve özetler YERİNDE güncellenir
      (sunucu yanıtı gerçek kaynak: hata olursa hiçbir şey değişmez)
@@ -294,8 +294,14 @@
     function kisiPenceresi(b) {
         var ad = document.getElementById('pgAd'), gorev = document.getElementById('pgGorev');
         var cavus = document.getElementById('pgCavus');   // v562: yalnız «bağlı çavuş» kolonu kuruluysa vardır
+        var iban = document.getElementById('pgIban');     // v619: yalnız Kişiler görünümünde + IBAN izni/kolonu varsa vardır; yoksa iban gönderilmez (değişmez)
+        // v620: kimlik alanları yalnız Kişiler görünümünde + kimlik izni/kolonları varsa vardır; yoksa gönderilmez (değişmez)
+        var kimlik = { tc: document.getElementById('pgTc'), dogum_tarihi: document.getElementById('pgDogum'), cinsiyet: document.getElementById('pgCinsiyet'), medeni_hal: document.getElementById('pgMedeni') };
+        var kimlikVeri = { tc: 'tc', dogum_tarihi: 'dogum', cinsiyet: 'cinsiyet', medeni_hal: 'medeni' };
         var duz = b && b.id;
         ad.value = duz ? b.ad : ''; gorev.value = duz ? b.gorev : '';
+        if (iban) iban.value = duz ? (b.iban || '') : '';
+        Object.keys(kimlik).forEach(function (k) { if (kimlik[k]) kimlik[k].value = duz ? (b[kimlikVeri[k]] || '') : ''; });
         if (cavus) cavus.value = (duz && b.cavusId && b.cavusId !== '0') ? String(b.cavusId) : '';
         pencereAc({
             baslik: duz ? 'Kişiyi düzenle' : 'Kişi ekle', tamam: 'Kaydet', alanlar: true,
@@ -304,6 +310,12 @@
                 if (adDeger === '') { hataYaz('pgPenHata', 'Ad zorunludur.'); try { ad.focus(); } catch (e) { /* */ } return Promise.resolve(false); }
                 var alanlar = duz ? { action: 'kisi_duzenle', kisi_id: b.id, ad: adDeger, gorev: gorev.value } : { action: 'kisi_ekle', ad: adDeger, gorev: gorev.value };
                 if (cavus) alanlar.cavus_id = cavus.value;
+                if (iban) alanlar.iban = iban.value;
+                if (kimlik.tc) {
+                    var tcDeger = kimlik.tc.value.replace(/\s+/g, '');
+                    if (tcDeger !== '' && !/^[1-9][0-9]{10}$/.test(tcDeger)) { hataYaz('pgPenHata', 'TC Kimlik No 11 haneli olmalı ve 0 ile başlamamalı.'); try { kimlik.tc.focus(); } catch (e) { /* */ } return Promise.resolve(false); }
+                }
+                Object.keys(kimlik).forEach(function (k) { if (kimlik[k]) alanlar[k] = kimlik[k].value; });
                 return post(alanlar).then(function (j) {
                     if (j && j.ok) { yenile(); return true; }
                     hataYaz('pgPenHata', 'Kaydedilemedi: ' + ((j && j.error) || 'bilinmeyen hata'));
@@ -533,7 +545,7 @@
     });
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && (!menu.hidden || !islem.hidden || !pen.hidden)) { e.preventDefault(); kapat(); return; }
-        if (e.key === 'Enter' && !pen.hidden && e.target && (e.target.id === 'pgAd' || e.target.id === 'pgGorev')) { e.preventDefault(); pencereTamam(); }
+        if (e.key === 'Enter' && !pen.hidden && e.target && (e.target.id === 'pgAd' || e.target.id === 'pgGorev' || e.target.id === 'pgIban')) { e.preventDefault(); pencereTamam(); }
     });
     window.addEventListener('resize', function () {
         if (bag && bag.el) { if (!menu.hidden) konumla(menu, bag.el); if (!islem.hidden) konumla(islem, bag.el); }

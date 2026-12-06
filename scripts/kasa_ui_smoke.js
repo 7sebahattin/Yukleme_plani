@@ -95,12 +95,12 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     console.log('\n=== 1. Fişler (1366x800) ===');
     const S1 = await ortam('fisler'); sunucular.push(S1);
     const D0 = S1.say();
-    const KID = Object.keys(D0.kasalar).find(i => D0.kasalar[i].ad === 'Merkez Kasa');
-    const BID = Object.keys(D0.kasalar).find(i => D0.kasalar[i].ad === 'Örnek Banka TL');
-    const DID = Object.keys(D0.kasalar).find(i => D0.kasalar[i].ad === 'Döviz Kasası');
+    const KID = Object.keys(D0.kasalar).find(i => D0.kasalar[i].ad === 'MERKEZ KASA');
+    const BID = Object.keys(D0.kasalar).find(i => D0.kasalar[i].ad === 'ÖRNEK BANKA TL');
+    const DID = Object.keys(D0.kasalar).find(i => D0.kasalar[i].ad === 'DÖVİZ KASASI');
     const p = await sayfa(browser, S1, { width: 1366, height: 800 });
     await git(p, 'kasa_fisleri.php?kasa=' + KID);
-    ok('sayfa açıldı: başlık Kasa Fişleri, kasa başlığı Merkez Kasa', /Kasa Fişleri/.test(await p.title()) && (await metin(p, '.ks-unvan')) === 'Merkez Kasa');
+    ok('sayfa açıldı: başlık Kasa Fişleri, kasa başlığı MERKEZ KASA', /Kasa Fişleri/.test(await p.title()) && (await metin(p, '.ks-unvan')) === 'MERKEZ KASA');
     ok('sidebar görünür; topbar + bottomnav gizli', await goster(p, 'aside.desktop-sidebar') && !(await goster(p, '.bottomnav')));
     const tek = await p.evaluate(() => {
       const L = document.getElementById('ksSol').getBoundingClientRect(), D = document.querySelector('.ks-sag').getBoundingClientRect(), ul = document.getElementById('ksKasaListe');
@@ -167,7 +167,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
       && D.kasalar[KID].bakiye === D0.kasalar[KID].bakiye + 250075, JSON.stringify(yeniH));
     const ch = D.cari_hareketler.find(c => c.id === yeniH.cari_hareket_id);
     ok('cari defteri: +1 hareket, Alacak (A) 2500.75, kaynak_modul=kasa, kaynak_id=hareket', D.cari_hareket === D0.cari_hareket + 1 && ch && ch.yon === 'A' && Number(ch.tutar) === 2500.75 && ch.kaynak_modul === 'kasa' && Number(ch.kaynak_id) === yeniH.id, JSON.stringify(ch));
-    ok('yönlendirme: ?kasa=' + KID + ' + toast "Cari Tahsilat kaydedildi · KTH-…"; liste güncel (yeni satır en üstte)', /kasa=/.test(p.url()) && /Cari Tahsilat kaydedildi · KTH-/.test(await toastMetin(p) || '') && /Uçtan uca tahsilat/.test(await metin(p, '.ks-tablo tbody tr:first-child')));
+    ok('yönlendirme: ?kasa=' + KID + ' + toast "Cari Tahsilat kaydedildi · KTH-…"; liste güncel (yeni satır en üstte)', /kasa=/.test(p.url()) && /Cari Tahsilat kaydedildi · KTH-/.test(await toastMetin(p) || '') && /UÇTAN UCA TAHSİLAT/.test(await metin(p, '.ks-tablo tbody tr:first-child')));
     ok('başlık bakiyesi 83.826,25 ₺ (DB ile aynı)', /83\.826,25/.test(await metin(p, '.ks-bakiye-deger')));
     // 2b. gider
     await p.click('.ks-eylemler [data-ks-form="gider"]');
@@ -177,14 +177,14 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     n0 = postSay(p);
     await p.click('#ksForm button[type="submit"]');
     ok('kalem seçilmeden → sunucu 422 alan hatası kalem_id', await kisaBekle(p, () => { const e = document.querySelector('#ksForm .ks-hata'); return e && /kalem/i.test(e.textContent); }) && await goster(p, '#ksModalForm .pm-dialog'));
-    const yemek = D.tanimlar.find(t => t.tur === 'gider' && t.ad === 'Yemek');
+    const yemek = D.tanimlar.find(t => t.tur === 'gider' && t.ad === 'YEMEK');
     await p.selectOption('#ksForm select[name="kalem_id"]:not([disabled])', String(yemek.id));
     n0 = postSay(p);
     await p.click('#ksForm button[type="submit"]');
     await yenilenmeBekle(p, n0);
     D = S1.say();
     const gH = D.hareketler[D.hareketler.length - 1];
-    ok('gider kaydedildi: tur gider, yon C, 120.00, kalem Yemek, cari bağı YOK', gH.tur === 'gider' && gH.yon === 'C' && Number(gH.tutar) === 120 && Number(gH.kalem_id) === yemek.id && !gH.cari_hareket_id && D.cari_hareket === D0.cari_hareket + 1);
+    ok('gider kaydedildi: tur gider, yon C, 120.00, kalem YEMEK, cari bağı YOK', gH.tur === 'gider' && gH.yon === 'C' && Number(gH.tutar) === 120 && Number(gH.kalem_id) === yemek.id && !gH.cari_hareket_id && D.cari_hareket === D0.cari_hareket + 1);
     // 2c. virman
     await p.click('.ks-eylemler [data-ks-form="virman"]');
     await modalAcik(p, 'ksModalForm');
@@ -202,7 +202,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     await git(p, 'kasa_fisleri.php?kasa=' + DID);
     await p.click('.ks-eylemler [data-ks-form="gider"]');
     await modalAcik(p, 'ksModalForm');
-    const yakit = D.tanimlar.find(t => t.tur === 'gider' && t.ad === 'Yakıt');
+    const yakit = D.tanimlar.find(t => t.tur === 'gider' && t.ad === 'YAKIT');
     await p.selectOption('#ksForm select[name="kalem_id"]:not([disabled])', String(yakit.id));
     await p.fill('#ksForm [name="tutar"]', '5.000');
     ok('Döviz Kasası: para birimi etiketi USD, kur alanı görünür', (await metin(p, '#ksForm [data-pb-etiket]')) === 'USD' && await goster(p, '#ksForm [name="kur"]'));
@@ -238,7 +238,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     D = S1.say();
     const ih = D.hareketler.find(h => h.id === yeniH.id);
     const ich = D.cari_hareketler.find(c => c.id === yeniH.cari_hareket_id);
-    ok('iptal: hareket durum=iptal + neden; bağlı cari hareketi de iptal; kasa bakiyesi geri döndü', ih.durum === 'iptal' && ih.iptal_neden === 'Yanlış cari seçildi' && ich.durum === 'iptal' && D.kasalar[KID].bakiye === D0.kasalar[KID].bakiye - 12000 - 300000, JSON.stringify([ih, ich]));
+    ok('iptal: hareket durum=iptal + neden; bağlı cari hareketi de iptal; kasa bakiyesi geri döndü', ih.durum === 'iptal' && ih.iptal_neden === 'YANLIŞ CARİ SEÇİLDİ' && ich.durum === 'iptal' && D.kasalar[KID].bakiye === D0.kasalar[KID].bakiye - 12000 - 300000, JSON.stringify([ih, ich]));
     ok('iptal sonrası liste: iptalli satır varsayılan (geçerli) görünümden çıktı; toast "Hareket iptal edildi"', !/KTH-/.test((await p.$$eval('.ks-tablo tbody tr[data-id="' + yeniH.id + '"]', l => l.length)) ? 'KTH-' : '') && /iptal edildi/.test(await toastMetin(p) || ''));
     await p.click('.ks-eylemler [data-ks-form="cari_tahsilat"]');
     await modalAcik(p, 'ksModalForm');
@@ -281,11 +281,11 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     await p3.keyboard.press('Control+Enter');
     await yenilenmeBekle(p3, n3);
     let E = S1.say();
-    const yk = Object.values(E.kasalar).find(k => k.ad === 'Euro Hesabı');
+    const yk = Object.values(E.kasalar).find(k => k.ad === 'EURO HESABI');
     ok('kasa kartı kaydedildi: KS-005, banka, EUR, eksi_izin=1, aktif; listede 4 kart; toast', E.kasa === D0.kasa + 1 && yk && yk.kod === 'KS-005' && yk.tip === 'banka' && yk.pb === 'EUR' && yk.eksi_izin === 1 && yk.aktif === 1 && (await gorunurSay(p3, '.ks-kk')) === 4 && /Kasa kaydedildi/.test(await toastMetin(p3) || ''));
     // düzenle (hareketli kart: para birimi kilitli)
     await p3.click('.ks-kk[data-id="' + KID + '"] [data-duzenle="1"]');
-    ok('Düzenle (hareketli kasa): modal dolu (ad Merkez Kasa), para birimi kilitli + ipucu', await modalAcik(p3, 'ksModalKart') && (await p3.inputValue('#ksModalKart [name="ad"]')) === 'Merkez Kasa' && await p3.$eval('#ksModalKart select[name="para_birimi"]', e => e.disabled) && await goster(p3, '[data-pb-kilit]'));
+    ok('Düzenle (hareketli kasa): modal dolu (ad MERKEZ KASA), para birimi kilitli + ipucu', await modalAcik(p3, 'ksModalKart') && (await p3.inputValue('#ksModalKart [name="ad"]')) === 'MERKEZ KASA' && await p3.$eval('#ksModalKart select[name="para_birimi"]', e => e.disabled) && await goster(p3, '[data-pb-kilit]'));
     await p3.fill('#ksModalKart [name="aciklama"]', 'Ana nakit kasası');
     n3 = postSay(p3);
     await p3.click('#ksModalKart button[type="submit"]');
@@ -293,7 +293,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     ok('düzenleme kaydedildi (aciklama), para birimi bozulmadı, hata yok', S1.say().kasalar[KID].pb === 'TRY' && /güncellendi|kaydedildi/.test(await toastMetin(p3) || ''));
     // pasifleştir + sil
     n3 = postSay(p3);
-    const yid = Object.keys(S1.say().kasalar).find(i => S1.say().kasalar[i].ad === 'Euro Hesabı');
+    const yid = Object.keys(S1.say().kasalar).find(i => S1.say().kasalar[i].ad === 'EURO HESABI');
     await p3.click('.ks-kk[data-id="' + yid + '"] [data-ks-islem="kart_durum"]');
     await yenilenmeBekle(p3, n3);
     E = S1.say();
@@ -427,7 +427,7 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     }
     // 7b. sayfalama çubuğu (100+ hareket) son satırın ALTINDA ve liste sonuna kaydırınca görünür/tıklanabilir
     const S9 = await ortam('cok'); sunucular.push(S9);
-    const K9 = Object.keys(S9.say().kasalar).find(i => S9.say().kasalar[i].ad === 'Merkez Kasa');
+    const K9 = Object.keys(S9.say().kasalar).find(i => S9.say().kasalar[i].ad === 'MERKEZ KASA');
     for (const vp of [{ width: 1366, height: 800 }, { width: 1024, height: 768 }]) {
       const pg = await sayfa(browser, S9, vp);
       await git(pg, 'kasa_fisleri.php?kasa=' + K9);

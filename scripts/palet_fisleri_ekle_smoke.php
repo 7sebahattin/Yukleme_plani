@@ -8,10 +8,9 @@ $js  = (string)file_get_contents(__DIR__ . '/../assets/palet-fisleri.js');
 
 ok('sayfa kapısı muhasebe_sayfa_can + işlem kapıları (create/edit/delete)', str_contains($php, "if (!muhasebe_sayfa_can('palet_fisleri')) { forbidden(); }") && str_contains($php, "pf_yetki('create')") && str_contains($php, "pf_yetki('edit')") && str_contains($php, "pf_yetki('delete')"));
 ok('POST yolunda csrf_check', str_contains($php, "csrf_check(\$_POST['csrf'] ?? null)"));
-ok('tanim_ekle yalnız dört tür (palet_tipi, firma, urun, kasa_cinsi)', preg_match("/pf_tanim_turleri\(\): array \{\s*return \['palet_tipi' => 'palet', 'firma' => 'müşteri', 'urun' => 'ürün', 'kasa_cinsi' => 'kasa'\];/u", $php) === 1);
-ok('tanim_ekle beyaz liste dışı türü reddeder', str_contains($php, "isset(pf_tanim_turleri()[\$tur])"));
-ok('yeni tanım audit\'e yazılır', str_contains($php, "audit_log_event('create', 'tanim'"));
-ok('kasa tanımı sunucuda doğrulanır', str_contains($php, "type = 'kasa_cinsi' AND is_active = 1"));
+$core0 = (string)file_get_contents(__DIR__ . '/../config/palet_fisleri_core.php');
+ok('v612: tanim_ekle kalktı (sayfa + JS); eski tanım tablosuna YAZMA yok', !str_contains($php, "'tanim_ekle'") && !str_contains($php, 'pf_tanim_') && !str_contains($js, "'tanim_ekle'") && !preg_match('/INSERT\s+INTO\s+`?material_definitions/i', $php . $core0));
+ok('v612: palet/kasa stok kartı sunucuda doğrulanır (aktif + ambalaj tipi kodu)', str_contains($php, 'function pf_ambalaj_coz(') && str_contains($core0, 'function palet_fisleri_ambalaj_kart(') && str_contains($core0, "WHERE k.id = ? AND t.kod = ?"));
 ok('dara > brüt sunucuda reddedilir', str_contains($php, "if (\$dara > \$brut) throw new RuntimeException('Dara, brüt ağırlıktan büyük olamaz.')"));
 ok('create kasa_cinsi_id yazar (NULL sabit değil)', !str_contains($php, "'', ?, '', ?, ?, ?, NULL, ?, ?, ?, 0, 0"));
 ok('Ekle düğmesi etkin, mavi Yeni Palet Fişi yok', str_contains($php, 'id="pfAdd"') && !str_contains($php, 'Yeni Palet Fişi'));
@@ -31,7 +30,7 @@ ok('sayfa kolonu yalnız denetler (palet_fisleri_kolon_var)', str_contains($php,
 ok('müstahsil cari kartından doğrulanır (aktif kart)', str_contains($php, 'SELECT unvan FROM cari_kartlar WHERE id = ? AND aktif = 1'));
 ok('müstahsil kolonu yoksa INSERT\'e eklenmez', str_contains($php, "\$has_mustahsil ? ', mustahsil_id, mustahsil_ad' : ''"));
 ok('sayfa cari kartı YAZMAZ (cari_kart_kaydet çağrısı yok; yazma cari_kaydet.php)', !str_contains($php, 'cari_kart_kaydet(') && str_contains($js, "'cari_kaydet.php'") && str_contains($js, "'kart_kaydet'"));
-ok('yeni müstahsil kartı tedarikçi tipinde açılır', str_contains($js, "fd.append('tip', 'tedarikci')"));
+ok('v612: yeni müstahsil kartı tipi sunucudan (mustahsil tipi varsa mustahsil, yoksa tedarikci)', str_contains($js, "fd.append('tip', PF().mustahsilTip || 'tedarikci')") && str_contains($php, "'mustahsilTip' => palet_fisleri_mustahsil_tipi(\$pdo)") && str_contains($core0, "return 'tedarikci';"));
 ok('müstahsil palet başına: kayıttan sonra temizlenir', str_contains($js, "'aciklama2', 'mustahsil'].forEach"));
 ok('migrate: tek çağıran migrate.php kartı (ne=palet_fisleri), açık GO sözleşmesi', str_contains($mig, "'ne'] ?? '') === 'palet_fisleri'") && str_contains($mig, 'palet_fisleri_migrate($pdo)'));
 ok('migrasyon yalnız ADD COLUMN/ADD KEY (DROP/MODIFY/UPDATE yok)', !preg_match('/DROP |MODIFY |CHANGE COLUMN|UPDATE |DELETE /i', $core));
@@ -67,7 +66,7 @@ ok('Bul: 9 arama biçimi (Başlayan … Eşit Olmayan), varsayılan Akıllı ara
 ok('Bul: filtre seçili hücrenin sütununa uygulanır, sütunlar birlikte', str_contains($js, "selectedCell?.dataset.col") && str_contains($js, 'const filtreler = new Map()'));
 ok('Bul: onay ✔ / vazgeç ✖ düğmeleri, eski arama kutusu yok', str_contains($php, 'id="pfBulTamam"') && str_contains($php, 'id="pfBulIptal"') && !str_contains($php, 'id="pfBulKutu"'));
 ok('Seçili hücre ayrı renklenir (sabit Parti No arka planı yok)', !str_contains((string)file_get_contents(__DIR__ . '/../assets/palet-fisleri.css'), 'td[data-col="parti_no"]{background:#0b78d0'));
-ok('Ambalaj sütunu (kasa cinsi adı): liste + Excel + tercih beyaz listesi', str_contains($php, '<th data-col="kasa_adi">Ambalaj</th>') && str_contains($php, "kd.type = 'kasa_cinsi'") && str_contains($php, "'Ambalaj'") && str_contains($kt, "'kasa_adi'"));
+ok('Ambalaj sütunu (kasa cinsi adı): liste + Excel + tercih beyaz listesi', str_contains($php, '<th data-col="kasa_adi">Ambalaj</th>') && str_contains($core0, 'function palet_fisleri_satir_adlari(') && str_contains($php, "'Ambalaj'") && str_contains($kt, "'kasa_adi'"));
 // ── Mobil düzen + koyu tema (v538) ──
 $css = (string)file_get_contents(__DIR__ . '/../assets/palet-fisleri.css');
 ok('Durum satırında sabit ipucu yazısı yok (yalnız işlem mesajı)', !str_contains($php, 'Kartlar seçili satırın partisini gösterir') && str_contains($css, '.pf-status:empty{display:none}'));
@@ -77,16 +76,16 @@ ok('Mobil: sayfa kaymaz (html/body overflow hidden), tablo kendi içinde kayar',
 ok('Mobil: özet kartları tek satır (7 sütun) + kısa etiket, alt çubuğun üstünde biter', str_contains($css, 'grid-template-columns:1.7fr repeat(6,minmax(0,1fr))') && str_contains($php, 'class="pf-k"') && str_contains($js, '--bn-h') && str_contains($js, 'safe-area-inset-bottom'));
 // ── Ekle/Düzelt penceresi sadeleştirme + otomatik dara (v540) ──
 ok('Pencerede açıklama paragrafı ve "Yazdıkça bulunur" yer tutucuları yok', !str_contains($php, 'Kaydedince pencere açık kalır') && !str_contains($php, 'Yazdıkça bulunur') && !str_contains($php, 'Yazın veya listeden seçin') && !str_contains($js, 'aciklamaEl'));
-ok('Açılır liste odaklanınca açılmaz, yalnız yazınca açılır', !str_contains($js, "input.addEventListener('focus', render)") && str_contains($js, 'if (!q) { items = []; close(); return; }'));
-ok('Dara otomatik: kasa adedi × kasa darası + palet darası (tanım unit_dara_kg), alan salt okunur', str_contains($php, "'unit' => (float)(\$x['unit_dara_kg']") && str_contains($php, 'name="dara_kg" id="pfDara" readonly') && str_contains($js, 'function daraOtomatik()') && str_contains($js, 'adet * (Number(tanimBul(\'kasa\')?.unit) || 0) + (Number(tanimBul(\'palet\')?.unit) || 0)'));
+ok('Açılır liste odaklanınca (focus) açılır ve son 3 işlem üstte + alfabetik sıralanır (v607)', str_contains($js, "input.addEventListener('focus', render)") && str_contains($php, '$pf_son3_sirala') && str_contains($js, 'pf-cb-son-bitis'));
+ok('Dara otomatik: kasa adedi × kasa darası + palet darası (v612: stok kartı birim_dara_kg), alan salt okunur', str_contains($core0, "'unit' => palet_fisleri_birim(\$r['birim_dara_kg'])") && str_contains($php, 'name="dara_kg" id="pfDara" readonly') && str_contains($js, 'function daraOtomatik()') && str_contains($js, 'adet * (Number(tanimBul(\'kasa\')?.unit) || 0) + (Number(tanimBul(\'palet\')?.unit) || 0)'));
 ok('"Kantardan al" düğmesi gizli (hidden)', str_contains($php, 'class="btn btn-ghost pf-kantar" hidden'));
-ok('Mobil: Ekle/Düzelt penceresi tam ekran, alanlar 6 sütunlu ızgarada (pf-w2/w3/w4/w6), alt çubuk sabit', str_contains($css, '#pfDialog{width:100%;max-width:100%;height:100dvh') && str_contains($css, 'label.pf-w3{grid-column:span 3}') && str_contains($php, 'class="pf-kg pf-w2"'));
+ok('Mobil: Ekle/Düzelt penceresi tam ekran, kartlı yapı ve sabit alt çubuk (v607)', str_contains($css, '#pfDialog.pf-win') && str_contains($php, 'pf-kg pf-w2') && str_contains($php, 'id="pfWinDock"'));
 // ── İşlem sütunları + dara göstergesi (v541) ──
 $cssd = (string)file_get_contents(__DIR__ . '/../assets/palet-fisleri.css');
 ok('Yeni sütunlar: Tarih · İşlem · İşlem Tarihi · Kullanıcı · Şube (başlık + hücre + tercih beyaz listesi)', str_contains($php, '<th data-col="tarih">Tarih</th>') && str_contains($php, '<th data-col="islem">İşlem</th><th data-col="islem_zaman">İşlem Tarihi</th><th data-col="kullanici">Kullanıcı</th><th data-col="sube">Şube</th>') && str_contains($php, 'data-col="sube"') && str_contains($kt, "'islem_zaman', 'kullanici', 'sube'"));
 ok('İşlem bilgisi audit_log + users\'tan okunur (şema değişmez), tablo yoksa boş döner', str_contains($php, 'function pf_islem_sql(PDO $pdo)') && str_contains($php, "a2.module = 'palet_fisleri'") && str_contains($php, "a2.action IN ('create', 'update')") && str_contains($php, "SELECT 1 FROM audit_log LIMIT 0") && !str_contains($php, 'ALTER TABLE'));
 ok('İşlem adları: Eklendi / Çoğaltıldı (duplicate_of) / Düzeltildi', str_contains($php, "'Düzeltildi'") && str_contains($php, "'Çoğaltıldı'") && str_contains($php, "'Eklendi'") && str_contains($php, 'duplicate_of'));
-ok('Şube = paletin depo damgası; Excel/CSV sonuna İşlem·İşlem Tarihi·Kullanıcı·Şube eklenir', str_contains($php, "p.depo, COALESCE(md.name") && str_contains($php, "'İşlem', 'İşlem Tarihi', 'Kullanıcı', 'Şube'"));
+ok('Şube = paletin depo damgası; Excel/CSV sonuna İşlem·İşlem Tarihi·Kullanıcı·Şube eklenir', str_contains($php, "r.locked_at, p.depo") && str_contains($php, "'İşlem', 'İşlem Tarihi', 'Kullanıcı', 'Şube'"));
 ok('Kayıt/güncelle/çoğalt yanıtı da işlem alanlarını taşır (satır anında güncellenir)', str_contains($php, "'islem' => pf_islem_adi(\$y)") && str_contains($js, 'islem_zaman: [r.islem_zaman'));
 ok('Pencerede seçilen paletin ve ambalajın darası kutunun yanında yazar', str_contains($php, 'data-birim="palet"') && str_contains($php, 'data-birim="kasa"') && str_contains($js, 'function birimGoster()'));
 ok('Brüt/Dara/Net kutuları belirgin zeminli (açık + koyu)', str_contains($cssd, '.pf-form-grid>label.pf-kg{background:var(--pf-kg-bg)') && str_contains($cssd, '--pf-kg-bg:#14304d'));

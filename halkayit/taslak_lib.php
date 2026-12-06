@@ -61,7 +61,7 @@ function hks_bildirim_turu_kodu($ortak) {
 // Cep telefonu: yalnız rakamlar. Kullanıcı "0532 123 45 67" / "+90 532..." gibi
 // yazabilir; CANLI servise ham metin gitmesin.
 function hks_cep_rakam($s) {
-  return preg_replace('/\D+/', '', (string)$s);
+  return hks_cep_normalize($s);   // v625: rakam + 0'sız 10 hane (hks_soap.php)
 }
 
 // Sıfat id'sinin adı — önbellekteki referans listesinden (listeler_cache).
@@ -329,8 +329,8 @@ function hks_bildirim_dogrula($g, $planMi = false, $fiyatsizIzin = false, $eksik
       if (empty($o['ikinciAd'])) return 'Kayıtsız ' . $kim . ' için Ad/Ünvan gerekli.';
       $cep = hks_cep_rakam($o['ikinciCep'] ?? '');
       if ($cep === '') return 'Kayıtsız ' . $kim . ' için Cep Telefonu gerekli.';
-      if (strlen($cep) < 10 || strlen($cep) > 13) {
-        return 'Cep telefonu geçersiz — en az 10 rakam olmalıdır (örn. 05001112233).';
+      if (!hks_cep_gecerli($cep)) {
+        return 'Cep telefonu geçersiz — başında 0 olmadan 10 rakam olmalıdır (örn. 5001112233).';
       }
       // GTB 12.03.2025 duyurusu: "Sistemde kayıtlı olmayan kişi bildirimleri için
       // T.C. kimlik numarası ve doğum tarihi bilgilerinin girilmesi gerekmektedir."
@@ -348,9 +348,9 @@ function hks_bildirim_dogrula($g, $planMi = false, $fiyatsizIzin = false, $eksik
     // telefonunu istiyor; eskiden kayıtlı karşı tarafa cep hiç gönderilmiyordu.
     if (hks_uretici_cep_gerekli($o)) {
       $cep = hks_cep_rakam($o['ikinciCep'] ?? '');
-      if ($cep === '' || strlen($cep) < 10 || strlen($cep) > 13) {
+      if ($cep === '' || !hks_cep_gecerli($cep)) {
         return 'Karşı taraf sıfatı "Üretici": HKS üreticinin cep telefonunu zorunlu istiyor ' .
-               '(kişi kayıtlı olsa da). Geçerli bir cep telefonu girin — en az 10 rakam.';
+               '(kişi kayıtlı olsa da). Geçerli bir cep telefonu girin — başında 0 olmadan 10 rakam.';
       }
     }
 
@@ -399,6 +399,17 @@ function hks_taslak_olustur(array $g): array {
   $eksik    = !empty($g['ortak']['tamamlanacak']) && !empty($g['ortak']['yurtIci']);
   $hata = hks_bildirim_dogrula($g, $planMi, $fiyatsiz, $eksik, !empty($g['ortak']['sifatBekliyor']));
   if ($hata) return ['hata' => $hata, 'kod' => 400];
+
+  if (is_array($g['ortak'] ?? null) && function_exists('tr_buyuk')) {
+    if (isset($g['ortak']['plaka']) && is_string($g['ortak']['plaka'])) {
+      $g['ortak']['plaka'] = tr_buyuk_ascii(preg_replace('/\s+/u', '', $g['ortak']['plaka']) ?? '');
+    }
+    foreach (['aliciAd', 'belgeNo', 'partiNo', 'ikinciKisiAd'] as $_hk) {
+      if (isset($g['ortak'][$_hk]) && is_string($g['ortak'][$_hk])) {
+        $g['ortak'][$_hk] = tr_buyuk($g['ortak'][$_hk]);
+      }
+    }
+  }
 
   $veri = json_encode([
     'satirlar' => $planMi ? [] : $g['satirlar'],

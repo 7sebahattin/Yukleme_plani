@@ -42,7 +42,8 @@ foreach ($gruplar as $slug => $g) {
         // v550: admin_konsolu yalnız is_admin(); diğer tüm menü sayfaları kendi muhasebe_sayfa_can('<slug>') kapısıyla (varsayılan kapalı, yönetici her zaman).
         if ($slug === 'admin_konsolu') ok("$dosya: is_admin() kapısı", (bool)preg_match('/if \(!is_admin\(\)\) \{ forbidden\(/', $s));
         else ok("$dosya: muhasebe_sayfa_can('$ad') kapısı (bare is_admin gate yok)", str_contains($s, "if (!muhasebe_sayfa_can('$ad')) { forbidden(); }") && !preg_match('/if \(!is_admin\(\)\) \{ forbidden\(/', $s));
-        if (preg_match("/header\('Location: ([^']+)'/", $s, $lm)) {
+        $__kendiPostu = in_array($dosya, ['sifre_degistirme.php', 'ajanda.php', 'kullanici_tercihleri.php'], true);   // v574: PRG header('Location') başka sayfaya YÖNLENDİRME değildir
+        if (!$__kendiPostu && preg_match("/header\('Location: ([^']+)'/", $s, $lm)) {
             $hedef = explode('?', $lm[1])[0];
             ok("$dosya: yönlendirme hedefi var ($hedef)", is_file($ROOT . '/' . $hedef));
             ok("$dosya: yönlendirme exit'li", (bool)preg_match('/header\([^;]+\);\s*exit;/', $s));
@@ -59,7 +60,7 @@ foreach ($gruplar as $slug => $g) {
             ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
             ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
             ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
-        } elseif (str_contains($s, 'config/stok_core.php')) {
+        } elseif (str_contains($s, 'config/stok_core.php') && $dosya !== 'palet_fisleri.php') {   // v612: palet_fisleri.php stok_core'u yalnız ürün/palet/kasa kartlarını OKUMAK için yükler — kendi dalında denetlenir
             // Çalışan modül (Stok, stok_* sayfaları — v524 Parça A: kartlar + tanımlar): şema kapısı + sayfa kabuğu; is_admin() kapısı yukarıda.
             ok("$dosya: çalışan modül — stok_sayfa_kapisi( (tablo yoksa uyarı kartı)", str_contains($s, 'stok_sayfa_kapisi('));
             ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
@@ -77,6 +78,30 @@ foreach ($gruplar as $slug => $g) {
             ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
             ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
             ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
+        } elseif (str_contains($s, 'config/doviz_core.php')) {
+            // Çalışan modül (Döviz & Günlük Kurlar — v576): şema kapısı + sayfa kabuğu + yalnız GET.
+            ok("$dosya: çalışan modül — doviz_sayfa_kapisi( (tablo yoksa uyarı kartı)", str_contains($s, 'doviz_sayfa_kapisi('));
+            ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
+            ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
+            ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
+        } elseif (str_contains($s, 'config/muhasebe_core.php')) {
+            // Çalışan modül (ERP Faz 1: Genel Muhasebe / e-Dönüşüm / Risk-BA-BS-Kur Farkı — v587): şema kapısı + sayfa kabuğu + yalnız GET.
+            ok("$dosya: çalışan modül — muh_sayfa_kapisi/edonusum_sayfa_kapisi", str_contains($s, 'muh_sayfa_kapisi(') || str_contains($s, 'edonusum_sayfa_kapisi('));
+            ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
+            ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
+            ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
+        } elseif (str_contains($s, 'config/bi_rapor_core.php')) {
+            // Çalışan modül (ERP Faz 5: Yeni Raporlama & Dinamik BI Merkezi — v593): şema kapısı + sayfa kabuğu + yalnız GET.
+            ok("$dosya: çalışan modül — bi_rapor_sayfa_kapisi(", str_contains($s, 'bi_rapor_sayfa_kapisi('));
+            ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
+            ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
+            ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
+        } elseif (str_contains($s, 'config/operasyon_tanim.php')) {
+            // v612: Operasyon Tanımları (dosya adı/slug ihracat_tanimlari sabit): çalışan sayfa; fail-soft kurulum notu op_tanim_govde içinde; yalnız GET.
+            ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
+            ok("$dosya: çalışan modül — op_tanim_govde( (tablo yoksa kurulum notu)", str_contains($s, 'op_tanim_govde('));
+            ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
+            ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
         } elseif ($dosya === 'palet_fisleri.php') {
             // v530: Palet Fişleri aktif, yöneticiye açık Excel tarzı tablo sayfası.
             ok("$dosya: yönetim tablosu", str_contains($s, 'id="pfTable"'));
@@ -85,6 +110,11 @@ foreach ($gruplar as $slug => $g) {
             ok("$dosya: render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
             ok("$dosya: yazma işlemleri muhasebe_palet_can ile kapılı", str_contains($s, "muhasebe_palet_can('edit')") || str_contains($s, "pf_yetki('edit')"));
             ok("$dosya: cari tablolarına YAZMAZ (cari_kart_kaydet/cari_hareket_ekle yok; yazma cari_kaydet.php)", !str_contains($s, 'cari_kart_kaydet(') && !str_contains($s, 'cari_hareket_ekle(') && !preg_match('/(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?cari_/i', $s));
+        } elseif (in_array($dosya, ['sifre_degistirme.php', 'ajanda.php', 'kullanici_tercihleri.php'], true)) {
+            // v574: Kullanıcı Ayarları grubu çalışan sayfalar (kendi POST'u PRG + CSRF'li; ayrıntılı denetim scripts/kullanici_ayar_smoke.php).
+            ok("$dosya: çalışan sayfa — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
+            ok("$dosya: çalışan sayfa — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
+            ok("$dosya: çalışan sayfa — POST varsa csrf_check", !str_contains($s, '$_POST') || str_contains($s, "csrf_check(\$_POST['csrf']"));
         } else {
             ok("$dosya: hazırlanıyor metni", str_contains($s, 'hazırlanıyor'));
             ok("$dosya: render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
@@ -93,10 +123,12 @@ foreach ($gruplar as $slug => $g) {
 }
 // v555: menüden kaldırılanlar — katalogda YOK; 4 İhracat sayfa dosyası + kantar_fisleri.php YERİNDE (deploy dosya silmez, URL'ler kırılmaz);
 // stok_donusum_fisleri.php 410 tombstone (rol_kapilari_smoke da denetler).
+// v612: ihracat_tanimlari.php = "Operasyon Tanımları" (Operasyon grubunda, çalışan sayfa) — kaldırılanlardan çıktı.
+ok('v612: ihracat_tanimlari.php Operasyon grubunda "Operasyon Tanımları"', ($gruplar['operasyon_fis'][2]['ihracat_tanimlari.php'][0] ?? '') === 'Operasyon Tanımları');
 $katalogDosyalari = [];
 foreach ($gruplar as $__g) foreach ($__g[2] as $__d => $_) $katalogDosyalari[] = $__d;
 ok('v555: "ihracat" (İhracat Programı) grubu katalogda yok', !isset($gruplar['ihracat']));
-foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'ihracat_tanimlari.php', 'kantar_fisleri.php', 'stok_donusum_fisleri.php'] as $__kaldirilan) {
+foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'kantar_fisleri.php', 'stok_donusum_fisleri.php'] as $__kaldirilan) {
     ok("v555: $__kaldirilan menü katalogunda yok", !in_array($__kaldirilan, $katalogDosyalari, true));
 }
 foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'ihracat_tanimlari.php', 'kantar_fisleri.php'] as $__kalan) {

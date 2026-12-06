@@ -5,6 +5,9 @@
 // Yalnız POST, JSON yanıt. Gövde form alanı ya da JSON olabilir. Alanlar: action (beyaz liste), csrf, + eyleme göre:
 //   kisi_ekle     : ad (1–120), gorev (≤80, opsiyonel), cavus_id (v562, opsiyonel: bağlı çavuş = foremen.id; ''/0 = yok)
 //   kisi_duzenle  : kisi_id, ad, gorev, cavus_id (alan gönderilmezse çavuş DEĞİŞMEZ)
+//   (v619) kisi_ekle / kisi_duzenle + iban (opsiyonel; gönderilmezse DEĞİŞMEZ, '' = sil) — alan gönderildiyse pg_iban_can() ZORUNLU (yoksa 403)
+//   (v620) kisi_ekle / kisi_duzenle + tc, dogum_tarihi (YYYY-MM-DD | GG.AA.YYYY), cinsiyet (K|E), medeni_hal (bekar|evli|bosanmis|dul) —
+//          her biri opsiyonel; gönderilmeyen DEĞİŞMEZ, '' = sil; biri bile gönderildiyse pg_kimlik_can() ZORUNLU (yoksa 403)
 //   kisi_cavus    : kisi_ids[], cavus_id (v562: seçili kişileri bir çavuşa bağlar; ''/0 = bağı kaldırır)
 //   kisi_durum    : kisi_id, aktif (0|1)        — kaldır = pasife al; gün işaretleri silinmez
 //   gun_isaretle  : kisi_id, tarih (YYYY-MM-DD), kod (X Y D İ Ü R T; '' = temizle)
@@ -15,6 +18,7 @@
 //   gun_toplu_sec : ay, kisi_ids[] (≤500), tarihler[] (≤31, hepsi seçili aya ait), kod ('' = temizle), ustune_yaz (bool) — kişi×gün ≤ 15500
 //   excel_onizle  : dosya (multipart .xlsx/.csv) — KAYDETMEZ; özet + ilk 20 satır
 //   excel_ekle    : dosya (aynı) — dosyayı yeniden okuyup geçerli satırları ekler (sunucuda saklanmaz)
+//                   v620: «ID» sütunu dolu satırlar mevcut kişiyi GÜNCELLER (görünür depo kuralı; bulunamayan ID atlanır), ID boş = yeni kişi
 // Kapılar: require_login → role_pdks_require_request() (rota kayıtlı; POST = monthly_timesheet.edit) →
 // role_pdks_can('monthly_timesheet','edit') → csrf_check (JSON-aware 403) → aktif depo zorunlu →
 // tablo hazır (migrate.php › Puantaj Girişi; yoksa 503) → kişi var + depo kuralı (depot_visible_to_user; başka depo 403).
@@ -98,6 +102,30 @@ $cavusAl = static function () use ($in): array {
     return [true, (int)$v];
 };
 
+/** IBAN alanı (v619): alan yoksa null (değişmez). Gönderildiyse metin olmalı ve IBAN kapısı açık olmalı (aksi 403). */
+$ibanAl = static function () use ($in): ?string {
+    if (!array_key_exists('iban', $in)) return null;
+    if (!pg_iban_can()) pg_json(['ok' => false, 'error' => 'IBAN için yetkiniz yok.', 'code' => 403], 403);
+    $v = $in['iban'];
+    if ($v === null) return '';
+    if (!is_string($v)) pg_json(['ok' => false, 'error' => 'Geçersiz IBAN.'], 400);
+    return $v;
+};
+
+/** v620 kimlik alanları: hiçbiri yoksa null (değişmez). Biri bile gönderildiyse kimlik kapısı açık olmalı (aksi 403); değer metin ya da null. */
+$kimlikAl = static function () use ($in): ?array {
+    $out = [];
+    foreach (array_keys(pg_kimlik_kolonlari()) as $alan) {
+        if (!array_key_exists($alan, $in)) continue;
+        $v = $in[$alan];
+        if ($v !== null && !is_string($v)) pg_json(['ok' => false, 'error' => 'Geçersiz kimlik bilgisi.'], 400);
+        $out[$alan] = (string)$v;
+    }
+    if ($out === []) return null;
+    if (!pg_kimlik_can()) pg_json(['ok' => false, 'error' => 'Kimlik bilgileri için yetkiniz yok.', 'code' => 403], 403);
+    return $out;
+};
+
 /** Kimlik listesi: dizi (liste), 1..500 benzersiz pozitif tamsayı; aksi halde JSON hata. */
 $idListe = static function (string $k) use ($in): array {
     $v = $in[$k] ?? null;
@@ -127,7 +155,8 @@ $excelCoz = static function () use ($pdo): array {
     if (!$d['ok']) pg_json(['ok' => false, 'error' => (string)$d['hata']], 400);
     $ham = pge_dosya_oku($d);
     if (isset($ham['hata'])) pg_json(['ok' => false, 'error' => (string)$ham['hata']], 400);
-    $c = pge_satirlari_coz($ham, pge_mevcut_adlar($pdo), pg_cavus_kolon_var($pdo) ? pge_cavus_harita($pdo) : null);
+    $c = pge_satirlari_coz($ham, pge_mevcut_adlar($pdo), pg_cavus_kolon_var($pdo) ? pge_cavus_harita($pdo) : null, pg_iban_kolon_var($pdo) && pg_iban_can(),
+        pg_kimlik_kolon_var($pdo) && pg_kimlik_can(), pge_mevcut_kisiler($pdo));
     if (isset($c['hata'])) pg_json(['ok' => false, 'error' => (string)$c['hata']], 400);
     if ($c['ozet']['toplam'] === 0) pg_json(['ok' => false, 'error' => 'Dosyada kişi satırı bulunamadı.'], 400);
     return [$c, $d['tur']];
@@ -136,7 +165,7 @@ $excelCoz = static function () use ($pdo): array {
 switch ($action) {
     case 'kisi_ekle':
         [$cvVar, $cvDeger] = $cavusAl();
-        $s = pg_kisi_ekle($pdo, (string)$metin('ad'), $gorevAl(), $depo, $uid, $cvDeger);
+        $s = pg_kisi_ekle($pdo, (string)$metin('ad'), $gorevAl(), $depo, $uid, $cvDeger, $ibanAl(), $kimlikAl());
         if (!$s['ok']) pg_json(['ok' => false, 'error' => (string)$s['hata']], 400);
         $audit($s['audit']);
         pg_json(['ok' => true, 'islem' => 'create', 'kisi_id' => $s['id']]);
@@ -144,7 +173,7 @@ switch ($action) {
     case 'kisi_duzenle':
         $k = $kisiAl();
         [$cvVar, $cvDeger] = $cavusAl();
-        $s = pg_kisi_duzenle($pdo, $k, (string)$metin('ad'), $gorevAl(), $cvVar ? $cvDeger : false);
+        $s = pg_kisi_duzenle($pdo, $k, (string)$metin('ad'), $gorevAl(), $cvVar ? $cvDeger : false, $ibanAl(), $kimlikAl());
         if (!$s['ok']) pg_json(['ok' => false, 'error' => (string)$s['hata']], 400);
         $audit($s['audit']);
         pg_json(['ok' => true, 'islem' => $s['islem'], 'kisi_id' => $k['id']]);
@@ -242,10 +271,10 @@ switch ($action) {
 
     case 'excel_ekle':
         [$c, $tur] = $excelCoz();
-        if ($c['ozet']['gecerli'] === 0) pg_json(['ok' => false, 'error' => 'Eklenecek geçerli satır yok.'], 400);
+        if ($c['ozet']['gecerli'] === 0 && $c['ozet']['guncelle'] === 0) pg_json(['ok' => false, 'error' => 'Eklenecek ya da güncellenecek geçerli satır yok.'], 400);
         $s = pge_kisileri_ekle($pdo, $c['satirlar'], $depo, $uid);
         if (!$s['ok']) pg_json(['ok' => false, 'error' => (string)$s['hata']], 500);
-        $atlanan = $c['ozet']['toplam'] - $s['eklenen'];
-        if ($s['eklenen'] > 0) audit_log_event('create', 'puantaj_giris', null, null, ['mod' => 'excel_ekle', 'tur' => $tur, 'satir' => $c['ozet']['toplam'], 'eklenen' => $s['eklenen'], 'atlanan' => $atlanan, 'cavus_eslesmedi' => $c['ozet']['cavus_eslesmedi'], 'depo' => $depo]);
-        pg_json(['ok' => true, 'islem' => 'excel_ekle', 'eklenen' => $s['eklenen'], 'atlanan' => $atlanan, 'ozet' => $c['ozet']]);
+        $atlanan = $c['ozet']['toplam'] - $s['eklenen'] - $s['guncellenen'] - $c['ozet']['degismedi'];
+        if ($s['eklenen'] > 0 || $s['guncellenen'] > 0) audit_log_event($s['guncellenen'] > 0 ? 'update' : 'create', 'puantaj_giris', null, null, ['mod' => 'excel_ekle', 'tur' => $tur, 'satir' => $c['ozet']['toplam'], 'eklenen' => $s['eklenen'], 'guncellenen' => $s['guncellenen'], 'degismedi' => $c['ozet']['degismedi'], 'atlanan' => $atlanan, 'cavus_eslesmedi' => $c['ozet']['cavus_eslesmedi'], 'iban_eklenen' => $s['iban'] ?? 0, 'kimlik_yazilan' => $s['kimlik'] ?? 0, 'depo' => $depo]);
+        pg_json(['ok' => true, 'islem' => 'excel_ekle', 'eklenen' => $s['eklenen'], 'guncellenen' => $s['guncellenen'], 'degismedi' => $c['ozet']['degismedi'], 'atlanan' => $atlanan, 'ozet' => $c['ozet']]);
 }

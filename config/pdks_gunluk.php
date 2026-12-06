@@ -38,6 +38,7 @@
 // =========================================================
 
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
 require_once __DIR__ . '/role_pdks_matrix.php';
 
 // v296: Personel Takibi liste ekranlarının ortak istemci davranışı (otomatik
@@ -437,7 +438,7 @@ function pdks_gunluk_migrate(?PDO $pdo = null): array
             // v299: RAMPACI (Rampacı) — 3. sabit sistem tipi (sort_order 4; mevcut satırların
             // sırasına DOKUNULMAZ, görüntü sırası kodda: pdks_gunluk_tip_kayit()).
             // v455: SERITCI (Şeritçi) — 4. sabit sistem tipi (sort_order 5; Rampacı emsali).
-            foreach ([['KADIN', 'Kadın', 1], ['ERKEK', 'Erkek', 2], [PDKS_GUNLUK_KARISIK_KOD, PDKS_GUNLUK_KARISIK_AD, 3], [PDKS_GUNLUK_RAMPACI_KOD, PDKS_GUNLUK_RAMPACI_AD, 4], [PDKS_GUNLUK_SERITCI_KOD, PDKS_GUNLUK_SERITCI_AD, 5]] as [$kod, $ad2, $sira]) {
+            foreach ([['KADIN', 'KADIN', 1], ['ERKEK', 'ERKEK', 2], [PDKS_GUNLUK_KARISIK_KOD, PDKS_GUNLUK_KARISIK_AD, 3], [PDKS_GUNLUK_RAMPACI_KOD, PDKS_GUNLUK_RAMPACI_AD, 4], [PDKS_GUNLUK_SERITCI_KOD, PDKS_GUNLUK_SERITCI_AD, 5]] as [$kod, $ad2, $sira]) {
                 $var->execute([$kod]);
                 if ($var->fetchColumn()) continue;
                 try { $ins->execute([$kod, $ad2, $sira]); } catch (PDOException $e) { /* yarış koşulu — zaten var */ }
@@ -684,8 +685,8 @@ function pdks_gunluk_tip_listele(bool $sadeceAktif = false, ?PDO $pdo = null): a
 function pdks_gunluk_tip_olustur(string $kod, string $ad, ?PDO $pdo = null): array
 {
     $pdo = $pdo ?? db();
-    $kod = strtoupper(trim($kod));
-    $ad  = trim($ad);
+    $kod = tr_buyuk_ascii($kod);
+    $ad  = tr_buyuk($ad);
     if ($kod === '' || $ad === '') {
         return ['ok' => false, 'hata' => 'Kod ve ad zorunludur.'];
     }
@@ -828,16 +829,16 @@ function pdks_gunluk_desteklenen_tip_coz(int $workerTypeId, ?PDO $pdo = null): ?
 // dağıtılır; ödeme tarafı kapıları config/pdks_hakedis.php'de (pdks_hakedis_karisik_*).
 // =========================================================
 const PDKS_GUNLUK_KARISIK_KOD = 'KARISIK';
-const PDKS_GUNLUK_KARISIK_AD  = 'Karışık';
+const PDKS_GUNLUK_KARISIK_AD  = 'KARIŞIK';
 // v299: RAMPACI — 3. sabit sistem tipi (politika listesine GİRER: fiyat, düzeltme,
 // kartsız/toplu ekleme, tanımlı giriş, seri tanım otomatik kapsar). Satır migrate seed'iyle
 // ya da pdks_gunluk_rampaci_tip_garanti() ile (tembel, idempotent) oluşur.
 const PDKS_GUNLUK_RAMPACI_KOD = 'RAMPACI';
-const PDKS_GUNLUK_RAMPACI_AD  = 'Rampacı';
+const PDKS_GUNLUK_RAMPACI_AD  = 'RAMPACI';
 // v455: SERITCI — 4. sabit sistem tipi (Rampacı emsali; politika listesine GİRER). Satır migrate seed'iyle
 // ya da pdks_gunluk_seritci_tip_garanti() ile (tembel, idempotent) oluşur. Yalnız VERİ satırı, şema YOK.
 const PDKS_GUNLUK_SERITCI_KOD = 'SERITCI';
-const PDKS_GUNLUK_SERITCI_AD  = 'Şeritçi';
+const PDKS_GUNLUK_SERITCI_AD  = 'ŞERİTÇİ';
 
 /**
  * v299 — TİP GÖRÜNÜM KAYDI (registry; TEK kaynak). Görüntü sırası = dizi sırası:
@@ -852,11 +853,11 @@ const PDKS_GUNLUK_SERITCI_AD  = 'Şeritçi';
 function pdks_gunluk_tip_kayit(): array
 {
     return [
-        'KADIN'                    => ['ad' => 'Kadın',                    'kisa' => 'Kadın',   'sayac' => 'Kadın İşçi',   'renk' => 'kadin',   'sutun' => 'kadin',   'sistem' => true],
-        'ERKEK'                    => ['ad' => 'Erkek',                    'kisa' => 'Erkek',   'sayac' => 'Erkek İşçi',   'renk' => 'erkek',   'sutun' => 'erkek',   'sistem' => true],
-        PDKS_GUNLUK_RAMPACI_KOD    => ['ad' => PDKS_GUNLUK_RAMPACI_AD,     'kisa' => 'Rampacı', 'sayac' => 'Rampacı',      'renk' => 'rampaci', 'sutun' => 'rampaci', 'sistem' => true],
-        PDKS_GUNLUK_SERITCI_KOD    => ['ad' => PDKS_GUNLUK_SERITCI_AD,     'kisa' => 'Şeritçi', 'sayac' => 'Şeritçi',      'renk' => 'seritci', 'sutun' => 'seritci', 'sistem' => true],
-        PDKS_GUNLUK_KARISIK_KOD    => ['ad' => PDKS_GUNLUK_KARISIK_AD,     'kisa' => 'Karışık', 'sayac' => 'Karışık (atanmamış)', 'renk' => 'karisik', 'sutun' => 'karisik', 'sistem' => false],
+        'KADIN'                    => ['ad' => 'KADIN',                    'kisa' => 'KADIN',   'sayac' => 'KADIN İŞÇİ',   'renk' => 'kadin',   'sutun' => 'kadin',   'sistem' => true],
+        'ERKEK'                    => ['ad' => 'ERKEK',                    'kisa' => 'ERKEK',   'sayac' => 'ERKEK İŞÇİ',   'renk' => 'erkek',   'sutun' => 'erkek',   'sistem' => true],
+        PDKS_GUNLUK_RAMPACI_KOD    => ['ad' => PDKS_GUNLUK_RAMPACI_AD,     'kisa' => 'RAMPACI', 'sayac' => 'RAMPACI',      'renk' => 'rampaci', 'sutun' => 'rampaci', 'sistem' => true],
+        PDKS_GUNLUK_SERITCI_KOD    => ['ad' => PDKS_GUNLUK_SERITCI_AD,     'kisa' => 'ŞERİTÇİ', 'sayac' => 'ŞERİTÇİ',      'renk' => 'seritci', 'sutun' => 'seritci', 'sistem' => true],
+        PDKS_GUNLUK_KARISIK_KOD    => ['ad' => PDKS_GUNLUK_KARISIK_AD,     'kisa' => 'KARIŞIK', 'sayac' => 'KARIŞIK (ATANMAMIŞ)', 'renk' => 'karisik', 'sutun' => 'karisik', 'sistem' => false],
     ];
 }
 
@@ -1096,16 +1097,16 @@ function pdks_gunluk_cavus_olustur(array $veri, ?int $createdBy = null, ?PDO $pd
          VALUES (?,?,?,?,?,?)"
     );
     $ins->execute([
-        trim((string)$veri['code']),
-        trim((string)$veri['name']),
+        tr_buyuk((string)$veri['code']),
+        tr_buyuk((string)$veri['name']),
         trim((string)($veri['phone'] ?? '')) ?: null,
-        trim((string)($veri['notes'] ?? '')) ?: null,
+        tr_buyuk((string)($veri['notes'] ?? ''), true) ?: null,
         !empty($veri['is_active']) ? 1 : 1,   // yeni kayıt varsayılan aktif
         $createdBy,
     ]);
     $id = (int)$pdo->lastInsertId();
     if (function_exists('audit_log_event')) {
-        audit_log_event('create', 'foremen', $id, null, ['code' => $veri['code'], 'name' => $veri['name']]);
+        audit_log_event('create', 'foremen', $id, null, ['code' => tr_buyuk((string)$veri['code']), 'name' => tr_buyuk((string)$veri['name'])]);
     }
     return ['ok' => true, 'id' => $id];
 }
@@ -1125,10 +1126,10 @@ function pdks_gunluk_cavus_guncelle(int $id, array $veri, ?int $updatedBy = null
         "UPDATE foremen SET code=?, name=?, phone=?, notes=?, is_active=?, updated_by=? WHERE id=?"
     );
     $upd->execute([
-        trim((string)$veri['code']),
-        trim((string)$veri['name']),
+        tr_buyuk((string)$veri['code']),
+        tr_buyuk((string)$veri['name']),
         trim((string)($veri['phone'] ?? '')) ?: null,
-        trim((string)($veri['notes'] ?? '')) ?: null,
+        tr_buyuk((string)($veri['notes'] ?? ''), true) ?: null,
         !empty($veri['is_active']) ? 1 : 0,
         $updatedBy,
         $id,

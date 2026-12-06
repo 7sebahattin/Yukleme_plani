@@ -163,7 +163,7 @@ $IS_ADMIN = false;
 // first_allowed_page'in döndürdüğü her sayfa gerçekten var mı?
 foreach (['records.php','beyanlar.php','kantar.php','halkayit/index.php','reports.php',
           'malzeme_stok.php','hesap.php','mail.php','siparisler.php','maliyet.php','personel_takip.php',
-          'definitions.php','users.php'] as $sayfa) {
+          'users.php'] as $sayfa) {
     ok("hedef dosya mevcut: $sayfa", file_exists($ROOT . '/' . $sayfa));
 }
 
@@ -208,8 +208,8 @@ ok('index.php artık dashboard.read için 403 BASMIYOR',
     'giriş akışı yine 403 tuzağına düşer');
 ok('index.php first_allowed_page() ile yönlendiriyor',
     str_contains($idx, 'first_allowed_page()'));
-ok('index.php Hesap kartı hesap.read ile kapılı (reports.read DEĞİL)',
-    (bool)preg_match("/if \(can\('hesap\.read'\) \|\| is_admin\(\)\): \?>\s*\n\s*<a href=\"hesap\.php\"/", $idx),
+ok('index.php Hesap kartı tek kaynak nav_menu_modeli() ile hesap.read kapılı (reports.read DEĞİL)',
+    str_contains($idx, "nav_menu_modeli('')") && !str_contains($idx, '<a href="hesap.php"') && (bool)preg_match("/\\\$p_hes\s*=[^\n]*can\('hesap\.read'\)/", $hsrc),
     'kart kapısı hesap_can() ile ayrışıyor');
 
 ok('sidebar \$p_hes artık reports.read\'e düşmüyor',
@@ -255,7 +255,17 @@ $TOMBSTONES = ['admin_db_backup_download.php', 'hesap_sahipsiz.php', 'depo_tasim
                'program_tanimlari.php', 'diger_uygulama_tanimlari.php', 'guncellemeyi_calistir.php', 'lisans_kayit_islemleri.php',
                'sube_degistirme.php', 'sirket_degistirme.php', 'mesajlar.php',
                // v555: stok dönüşümü kullanılmayacak
-               'stok_donusum_fisleri.php'];
+               'stok_donusum_fisleri.php',
+               // v574: Tanımlar + Şube Tanımları kalktı
+               'definitions.php', 'sube_tanimlari.php',
+               // v609: ERP Faz 2/3/4 (erp_operasyon, erp_yonetim, erp_planlama) kaldırıldı
+               'wms_stok_yonetim.php', 'yukleme_v2.php', 'satinalma_yonetim.php', 'uretim_bom.php', 'erp_op_kaydet.php',
+               'onay_merkezi.php', 'banka_yonetim.php', 'ik_bordro.php', 'erp_yonetim_kaydet.php',
+               'crm_yonetim.php', 'sabit_kiymet.php', 'finans_planlama.php', 'erp_plan_kaydet.php',
+               // v621: tek seferlik Cari Aktarım kalktı (Hal Bildirimi "Kişi Seç" cari kartları listeler)
+               'cari_aktarim.php',
+               // v627: OGL "Haftalık ödeme" alanı kaldırıldı
+               'siparis_vade.php'];
 $kaynaklar = array_merge(glob($ROOT . '/*.php'), glob($ROOT . '/config/*.php'), glob($ROOT . '/assets/*.js'));
 foreach ($TOMBSTONES as $t) {
     $src = (string)@file_get_contents($ROOT . '/' . $t);

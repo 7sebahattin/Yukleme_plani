@@ -95,6 +95,8 @@ if ($b['yukleyen']) {
     $u = $pdo->prepare('SELECT COALESCE(display_name, username) FROM users WHERE id = ?');
     $u->execute([(int)$b['yukleyen']]);
     $yukleyen = (string)($u->fetchColumn() ?: '');
+} elseif ((string)($b['kaynak'] ?? '') === 'mail') {
+    $yukleyen = 'otomatik mail taraması';   // v634: cron taraması (kullanıcı 0)
 }
 $acikSevler = [];
 if ($yaz && $bagSayisi === 0) {

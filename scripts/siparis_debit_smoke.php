@@ -99,6 +99,13 @@ $db->exec("DELETE FROM hks_kv WHERE anahtar = 'siparis_invoice_$S4'");
 $esl = siparis_debit_esle($db, $notlar);
 ok('silinmiş sevkiyat eşleşmez (LKW → yok)', $esl['2029-100002']['durum'] === 'yok');
 $db->prepare('UPDATE siparis_sevkiyatlar SET deleted_at = NULL WHERE id = ?')->execute([$S2]);
+$db->prepare("UPDATE siparis_sevkiyatlar SET durum = 'iptal' WHERE id = ?")->execute([$S1]);
+$esl = siparis_debit_esle($db, $notlar);
+ok('v628: İPTAL sevkiyata eşleşen kesinti → yok (yontem iptal, ref korunur); haritaya girmez', $esl['2029-100001']['durum'] === 'yok' && $esl['2029-100001']['sid'] === null
+    && $esl['2029-100001']['yontem'] === 'iptal' && $esl['2029-100001']['ref'] === 'TC900001.10' && !isset(siparis_debit_harita($db, $notlar, $esl)[$S1]), json_encode($esl['2029-100001']));
+$db->prepare("UPDATE siparis_sevkiyatlar SET durum = 'mail_gonderildi' WHERE id = ?")->execute([$S1]);
+$esl = siparis_debit_esle($db, $notlar);
+ok('v628: harita önceden okunmuş notlar/eşleşme ile aynı sonucu verir (tek okuma)', siparis_debit_harita($db, $notlar, $esl) === siparis_debit_harita($db));
 
 echo "\n=== D. Harita (Cari Döküm / Denge girdisi) ===\n";
 $esl = siparis_debit_esle($db, $notlar);

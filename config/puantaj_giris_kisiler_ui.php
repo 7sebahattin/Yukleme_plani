@@ -6,6 +6,8 @@
 // Etkileşim assets/puantaj_giris_kisiler.js'tedir (fetch → puantaj_giris_kaydet.php); ortak yardımcılar (post, pencere,
 // yenile) assets/puantaj_giris.js'in window.pgApi'sindendir. <form> ELEMENTİ YOKTUR (.pm-dialog > form tuzağı; dosya yükleme
 // FormData + fetch). JS tarafında innerHTML kullanılmaz. Pencereler z-index ≥ 600. Tek DOM: masaüstünde tablo, <768px'te kart.
+// v620: ID sütunu (Excel güncelleme listesinin anahtarı) + kimlik sütunları (TC · Doğum tarihi · Cinsiyet · Medeni hal; $ctx['kimlik']
+// = kolonlar kurulu + pg_kimlik_can()). Excel penceresi «ekle / güncelle»: Güncelleme listesi (ID'li aktif kişiler) + Boş şablon.
 // =========================================================
 declare(strict_types=1);
 
@@ -18,6 +20,9 @@ function pg_kisiler_ekran_ciz(array $veri, array $ctx): void
     $durum = (string)($ctx['durum'] ?? 'hepsi');
     $cavuslar = $ctx['cavuslar'] ?? null;   // v562: null = «bağlı çavuş» kolonu kurulu değil → çavuş arayüzü yok
     $cavusSuz = (string)($ctx['cavus_suz'] ?? '');
+    $iban = !empty($ctx['iban']);   // v619: IBAN kolonu kurulu + pg_iban_can() → Görev ile Bağlı çavuş arasında sütun + pencerede alan
+    $kimlik = !empty($ctx['kimlik']);   // v620: kimlik kolonları kurulu + pg_kimlik_can() → Ad Soyad'dan sonra 4 sütun + pencerede alanlar
+    $guncellemeUrl = (string)($ctx['guncelleme_url'] ?? '');   // v620: '' = güncelleme listesi bağlantısı yok (yetki)
 ?>
 <div class="pk-sayac" role="status" aria-label="Kişi sayıları">
     <span class="pk-chip">Toplam <b data-pk-say="toplam"><?= (int)$say['toplam'] ?></b></span>
@@ -40,8 +45,11 @@ function pg_kisiler_ekran_ciz(array $veri, array $ctx): void
     <thead>
     <tr>
         <th class="pk-c" scope="col"><label class="pg-secbox" title="Görünen kişilerin tümünü seç"><input type="checkbox" data-pk-hepsi aria-label="Görünen kişilerin tümünü seç"></label></th>
+        <th scope="col" class="pk-id" title="Sistem kişi numarası (Excel güncelleme listesindeki ID)">ID</th>
         <th scope="col">Ad Soyad</th>
+        <?php if ($kimlik): ?><th scope="col">TC Kimlik No</th><th scope="col">Doğum Tarihi</th><th scope="col">Cinsiyet</th><th scope="col">Medeni Hal</th><?php endif; ?>
         <th scope="col">Görev</th>
+        <?php if ($iban): ?><th scope="col">IBAN</th><?php endif; ?>
         <?php if ($cavuslar !== null): ?><th scope="col">Bağlı çavuş</th><?php endif; ?>
         <th scope="col">Durum</th>
         <th scope="col" class="pk-sayi" title="Bu kişinin tüm aylardaki işaretli gün sayısı">Gün kaydı</th>
@@ -50,10 +58,18 @@ function pg_kisiler_ekran_ciz(array $veri, array $ctx): void
     </thead>
     <tbody>
     <?php foreach ($kisiler as $k): $aktif = (int)$k['aktif'] === 1; ?>
-    <tr data-pk-satir="<?= (int)$k['id'] ?>" data-isim="<?= h($k['ad']) ?>" data-gorev="<?= h($k['gorev']) ?>" data-cavus-id="<?= (int)($k['cavus_id'] ?? 0) ?>" data-aktif="<?= $aktif ? '1' : '0' ?>" data-gun="<?= (int)$k['gun'] ?>"<?= $aktif ? '' : ' class="pk-pasif"' ?>>
+    <tr data-pk-satir="<?= (int)$k['id'] ?>" data-isim="<?= h($k['ad']) ?>" data-gorev="<?= h($k['gorev']) ?>" data-cavus-id="<?= (int)($k['cavus_id'] ?? 0) ?>"<?= $iban ? ' data-iban="' . h(pg_iban_goster($k['iban'] ?? '')) . '"' : '' ?><?= $kimlik ? ' data-tc="' . h($k['tc'] ?? '') . '" data-dogum="' . h($k['dogum_tarihi'] ?? '') . '" data-cinsiyet="' . h($k['cinsiyet'] ?? '') . '" data-medeni="' . h($k['medeni_hal'] ?? '') . '"' : '' ?> data-aktif="<?= $aktif ? '1' : '0' ?>" data-gun="<?= (int)$k['gun'] ?>"<?= $aktif ? '' : ' class="pk-pasif"' ?>>
         <td class="pk-c"><label class="pg-secbox"><input type="checkbox" data-pk-sec="<?= (int)$k['id'] ?>" aria-label="Seç: <?= h($k['ad']) ?>"></label></td>
-        <td class="pk-isim" data-label="Ad Soyad"><?= h($k['ad']) ?></td>
+        <td class="pk-id" data-label="ID"><?= (int)$k['id'] ?></td>
+        <td class="pk-isim" data-label="Ad Soyad" data-no="#<?= (int)$k['id'] ?>"><?= h($k['ad']) ?></td>
+        <?php if ($kimlik): ?>
+        <td class="pk-tc" data-label="TC"><?= ($k['tc'] ?? '') !== '' ? h($k['tc']) : '<span class="pk-yok">—</span>' ?></td>
+        <td class="pk-dogum" data-label="Doğum"><?= ($k['dogum_tarihi'] ?? '') !== '' ? h(pg_kimlik_goster('dogum_tarihi', $k['dogum_tarihi'])) : '<span class="pk-yok">—</span>' ?></td>
+        <td class="pk-cinsiyet" data-label="Cinsiyet"><?= ($k['cinsiyet'] ?? '') !== '' ? h(pg_kimlik_goster('cinsiyet', $k['cinsiyet'])) : '<span class="pk-yok">—</span>' ?></td>
+        <td class="pk-medeni" data-label="Medeni hal"><?= ($k['medeni_hal'] ?? '') !== '' ? h(pg_kimlik_goster('medeni_hal', $k['medeni_hal'])) : '<span class="pk-yok">—</span>' ?></td>
+        <?php endif; ?>
         <td class="pk-gorev" data-label="Görev"><?= $k['gorev'] !== '' ? h($k['gorev']) : '<span class="pk-yok">—</span>' ?></td>
+        <?php if ($iban): ?><td class="pk-iban" data-label="IBAN"><?= ($k['iban'] ?? '') !== '' ? h(pg_iban_goster($k['iban'])) : '<span class="pk-yok">—</span>' ?></td><?php endif; ?>
         <?php if ($cavuslar !== null): ?><td class="pk-cavus" data-label="Bağlı çavuş"><?= $k['cavus'] !== '' ? h($k['cavus']) . (!empty($k['cavus_pasif']) ? ' <em class="pg-pasif-etiket">(pasif)</em>' : '') : '<span class="pk-yok">—</span>' ?></td><?php endif; ?>
         <td class="pk-durum" data-label="Durum"><span class="pk-rozet <?= $aktif ? 'pk-rozet-aktif' : 'pk-rozet-pasif' ?>"><?= $aktif ? 'Aktif' : 'Pasif' ?></span></td>
         <td class="pk-sayi" data-label="Gün kaydı"><?= (int)$k['gun'] ?></td>
@@ -87,14 +103,17 @@ function pg_kisiler_ekran_ciz(array $veri, array $ctx): void
     <p class="pi-hata" id="pkCubukHata" role="alert" hidden></p>
 </div>
 
-<!-- Excel'den toplu ekleme: 1) şablon / dosya seç → 2) önizleme (kaydetmez) → 3) Ekle onayı → sonuç. form elemanı yok (FormData + fetch). -->
+<!-- Excel'den toplu ekleme / güncelleme: 1) güncelleme listesi ya da boş şablon / dosya seç → 2) önizleme (kaydetmez) → 3) Kaydet onayı → sonuç.
+     ID'li satır o kişiyi GÜNCELLER, ID'siz satır YENİ kişi ekler. form elemanı yok (FormData + fetch). -->
 <div class="pk-excel" id="pkExcel" role="dialog" aria-modal="true" aria-labelledby="pkExcelBaslik" hidden>
-    <div class="pi-bas"><span class="pg-pen-baslik" id="pkExcelBaslik">Excel'den kişi ekle</span><button type="button" class="pi-kapat" data-pk-excel-kapat aria-label="Kapat">×</button></div>
+    <div class="pi-bas"><span class="pg-pen-baslik" id="pkExcelBaslik">Excel'den ekle / güncelle</span><button type="button" class="pi-kapat" data-pk-excel-kapat aria-label="Kapat">×</button></div>
     <div class="pk-excel-govde">
         <div id="pkExcelAdim1">
-            <p class="pk-excel-not">Sütunlar: <strong>Ad Soyad</strong> (zorunlu)<?= $cavuslar !== null ? ', <strong>Görev</strong> ve <strong>Çavuş</strong> (isteğe bağlı; çavuş adı Personel Takibi\'ndeki aktif bir çavuşla eşleşirse bağlanır)' : ' ve <strong>Görev</strong> (isteğe bağlı)' ?>. .xlsx ya da .csv; en çok 500 satır, 2 MB. Dosya sunucuda saklanmaz; önce önizleme gösterilir.</p>
+            <p class="pk-excel-not"><strong>Güncelleme listesi</strong> kayıtlı aktif kişileri <strong>ID</strong> sütunuyla indirir: ID'li satırdaki değişiklikler o kişiye yazılır, ID'si boş satır <strong>yeni kişi</strong> olarak eklenir (ID'yi değiştirmeyin). <strong>Boş şablon</strong> yalnız yeni kişi eklemek içindir.</p>
+            <p class="pk-excel-not">Sütunlar: <strong>Ad Soyad</strong> (zorunlu)<?= $kimlik ? ', <strong>TC Kimlik No</strong>, <strong>Doğum Tarihi</strong> (GG.AA.YYYY), <strong>Cinsiyet</strong> (Kadın/Erkek), <strong>Medeni Hal</strong> (Bekâr/Evli/Boşanmış/Dul)' : '' ?>, <strong>Görev</strong><?= $iban ? ', <strong>IBAN</strong>' : '' ?><?= $cavuslar !== null ? ' ve <strong>Çavuş</strong> (isteğe bağlı; çavuş adı Personel Takibi\'ndeki aktif bir çavuşla eşleşirse bağlanır)' : ' (isteğe bağlı)' ?>. .xlsx ya da .csv; en çok 500 satır, 2 MB. Dosya sunucuda saklanmaz; önce önizleme gösterilir.</p>
             <p class="pk-excel-satir">
-                <a class="btn btn-sm" href="<?= h(pc_url('puantaj_cizelgesi.php', ['sekme' => 'giris', 'sablon' => '1'])) ?>" data-pk-sablon>⬇ Şablon indir</a>
+                <?php if ($guncellemeUrl !== ''): ?><a class="btn btn-sm btn-primary" href="<?= h($guncellemeUrl) ?>" data-pk-guncelleme>⬇ Güncelleme listesi</a><?php endif; ?>
+                <a class="btn btn-sm" href="<?= h(pc_url('puantaj_cizelgesi.php', ['sekme' => 'giris', 'sablon' => '1'])) ?>" data-pk-sablon>⬇ Boş şablon</a>
                 <input type="file" id="pkDosya" class="pk-dosya" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Excel ya da CSV dosyası seç">
             </p>
         </div>
@@ -102,7 +121,7 @@ function pg_kisiler_ekran_ciz(array $veri, array $ctx): void
             <div class="pk-excel-ozet" id="pkExcelOzet" role="status"></div>
             <div class="pk-excel-tablo-kap">
                 <table class="pk-excel-tablo">
-                    <thead><tr><th scope="col">Sıra</th><th scope="col">Ad Soyad</th><th scope="col">Görev</th><?php if ($cavuslar !== null): ?><th scope="col">Çavuş</th><?php endif; ?><th scope="col">Durum</th></tr></thead>
+                    <thead><tr><th scope="col">Sıra</th><th scope="col">ID</th><th scope="col">Ad Soyad</th><th scope="col">Görev</th><?php if ($iban): ?><th scope="col" data-pk-iban-sut>IBAN</th><?php endif; ?><?php if ($cavuslar !== null): ?><th scope="col" data-pk-cavus-sut>Çavuş</th><?php endif; ?><?php if ($kimlik): ?><th scope="col" data-pk-kimlik-sut>Kimlik</th><?php endif; ?><th scope="col">Durum</th></tr></thead>
                     <tbody id="pkExcelGovde"></tbody>
                 </table>
             </div>
@@ -117,5 +136,5 @@ function pg_kisiler_ekran_ciz(array $veri, array $ctx): void
     </div>
 </div>
 <?php
-    pg_ekran_pencereler($cavuslar);
+    pg_ekran_pencereler($cavuslar, $iban, $kimlik);
 }

@@ -2,9 +2,14 @@
 // =========================================================
 // config/puantaj_giris.php — Aylık Puantaj › "Puantaj Girişi" sekmesi (v554)
 //
-// BAĞIMSIZ, GÖSTERMELİK / GAYRİ RESMİ puantaj: kullanıcının kendi tanımladığı kişilere elle gün işareti.
+// BAĞIMSIZ puantaj: kullanıcının kendi tanımladığı kişilere elle gün işareti (v619: ekranda/Excel'de «gayri resmi» ibaresi YOK — sahip kararı).
 // PDKS, hakediş, kart, `employees` ve diğer modüllerle bağı yoktur (okumaz, yazmaz); TEK İSTİSNA (v562): kişinin «bağlı çavuşu»
 // (`puantaj_giris_kisiler.cavus_id` → `foremen.id`) — `foremen` YALNIZ OKUNUR (ad listesi), hiçbir şey yazılmaz, hakedişe etkisi yoktur.
+// v619: kişiye `iban` (VARCHAR(34), boşluksuz büyük harf saklanır; ekranda 4'lü gruplar). Yalnız Kişiler görünümü + Excel/CSV dışa aktarımda
+// görünür (puantaj ızgarası/yazdırma GÖSTERMEZ); kapı pg_iban_can() = attendance.monthly_timesheet.iban (varsayılan KAPALI, yönetici açık).
+// Kolon yalnız migrate.php › Puantaj Girişi kartından (pg_migrate) eklenir; yoksa IBAN arayüzü tamamen gizli. Audit'e IBAN DEĞERİ YAZILMAZ.
+// v620: kişiye KİMLİK alanları (tc, dogum_tarihi, cinsiyet, medeni_hal) — config/puantaj_giris_kimlik.php; yalnız Kişiler görünümü/dışa aktarımı,
+// kapı pg_kimlik_can() (varsayılan KAPALI). Kolonlar yalnız pg_migrate ile; yoksa kimlik arayüzü gizli. Audit'e kimlik DEĞERİ YAZILMAZ.
 // Tablolar: `puantaj_giris_kisiler`, `puantaj_giris_gunler`. Şema YALNIZ migrate.php "Puantaj Girişi"
 // kartından kurulur (pg_migrate); sayfalar/yazma ucu DDL ATMAZ, tablo yoksa pg_hazir() false döner.
 // Yazan TEK uç: puantaj_giris_kaydet.php (kapılar + audit orada). Bu dosya: kodlar, doğrulayıcılar,
@@ -13,9 +18,12 @@
 // pc_* (ay/gün yardımcıları) ve pi_* (tarih doğrulama) çağrı anında config/puantaj_cizelgesi.php'den gelir.
 // =========================================================
 declare(strict_types=1);
+require_once __DIR__ . '/buyuk_harf.php';
+require_once __DIR__ . '/puantaj_giris_kimlik.php';   // v620 kimlik alanları + Kişiler listesi dışa aktarımı
 
 const PG_AD_MAX = 120;
 const PG_GOREV_MAX = 80;
+const PG_IBAN_MAX = 34;   // ISO 13616 üst sınırı (TR IBAN = 26)
 
 /**
  * Giriş kodları. Harf + renk birlikte. agirlik: çalışılan gün katkısı (X=1, Y=0,5). grup: özet sütunu eşlemesi.
@@ -44,25 +52,55 @@ function pg_metin_temizle($s): string
     return trim(preg_replace('/\s+/u', ' ', $s) ?? '');
 }
 
-/** Ad: 1–120 karakter. Geçersizse (boş / fazla uzun) null. */
+/** Ad: 1–120 karakter (Türkçe BÜYÜK HARF). Geçersizse (boş / fazla uzun) null. */
 function pg_ad_dogrula($s): ?string
 {
-    $a = pg_metin_temizle($s);
+    $a = tr_buyuk(pg_metin_temizle($s));
     if ($a === '' || mb_strlen($a, 'UTF-8') > PG_AD_MAX) return null;
     return $a;
 }
 
-/** Görev (ünvan/not): en çok 80 karakter; boş '' döner. Fazla uzunsa null. */
+/**
+ * v619 IBAN doğrulama. Boşluk/tire atılır, büyük harfe çevrilir; '' = IBAN yok (geçerli).
+ * Biçim: 2 harf ülke + 2 rakam kontrol + 11–30 harf/rakam; ISO 7064 mod-97 = 1; TR ise tam 26 karakter.
+ * @return array{ok:bool,deger:string,hata:?string}
+ */
+function pg_iban_dogrula($v): array
+{
+    if ($v === null) return ['ok' => true, 'deger' => '', 'hata' => null];
+    if (!is_string($v)) return ['ok' => false, 'deger' => '', 'hata' => 'Geçersiz IBAN.'];
+    $i = strtoupper((string)preg_replace('/[\s\x{00A0}\-\.]+/u', '', $v));
+    if ($i === '') return ['ok' => true, 'deger' => '', 'hata' => null];
+    if (!preg_match('/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/', $i) || strlen($i) > PG_IBAN_MAX) return ['ok' => false, 'deger' => '', 'hata' => 'IBAN biçimi hatalı (ör. TR ile başlayan 26 karakter).'];
+    if (str_starts_with($i, 'TR') && strlen($i) !== 26) return ['ok' => false, 'deger' => '', 'hata' => 'TR IBAN 26 karakter olmalıdır.'];
+    $d = substr($i, 4) . substr($i, 0, 4);
+    $kalan = 0;
+    foreach (str_split($d) as $c) {
+        $n = ctype_digit($c) ? $c : (string)(ord($c) - 55);
+        foreach (str_split($n) as $r) $kalan = ($kalan * 10 + (int)$r) % 97;
+    }
+    if ($kalan !== 1) return ['ok' => false, 'deger' => '', 'hata' => 'IBAN kontrol hanesi tutmuyor; numarayı kontrol edin.'];
+    return ['ok' => true, 'deger' => $i, 'hata' => null];
+}
+
+/** v619: saklanan IBAN → 4'lü gruplar ("TR12 0006 …"). */
+function pg_iban_goster(?string $i): string
+{
+    $i = (string)$i;
+    return $i === '' ? '' : trim(chunk_split($i, 4, ' '));
+}
+
+/** Görev (ünvan/not): en çok 80 karakter (Türkçe BÜYÜK HARF); boş '' döner. Fazla uzunsa null. */
 function pg_gorev_dogrula($s): ?string
 {
-    $g = pg_metin_temizle($s);
+    $g = tr_buyuk(pg_metin_temizle($s));
     if (mb_strlen($g, 'UTF-8') > PG_GOREV_MAX) return null;
     return $g;
 }
 
 // ── Şema (yalnız migrate.php kartından çağrılır) ────────────
 
-/** Tablo ekler; v562: mevcut kişi tablosuna `cavus_id` kolonu pg_migrate ile eklenir (yabancı anahtar YOK). SQLite çeviricisiyle uyumlu yazım. @return array<string,string> */
+/** Tablo ekler; v562/v619: mevcut kişi tablosuna `cavus_id` / `iban` kolonları pg_migrate ile eklenir (yabancı anahtar YOK). SQLite çeviricisiyle uyumlu yazım. @return array<string,string> */
 function pg_tablolar(): array
 {
     return [
@@ -70,6 +108,11 @@ function pg_tablolar(): array
   `id`         INT AUTO_INCREMENT PRIMARY KEY,
   `ad`         VARCHAR(120)  NOT NULL,
   `gorev`      VARCHAR(80)   NULL DEFAULT NULL,
+  `iban`       VARCHAR(34)   NULL DEFAULT NULL,
+  `tc`         VARCHAR(11)   NULL DEFAULT NULL,
+  `dogum_tarihi` DATE        NULL DEFAULT NULL,
+  `cinsiyet`   VARCHAR(1)    NULL DEFAULT NULL,
+  `medeni_hal` VARCHAR(10)   NULL DEFAULT NULL,
   `cavus_id`   INT           NULL DEFAULT NULL,
   `depo`       VARCHAR(120)  NOT NULL DEFAULT '',
   `aktif`      TINYINT(1)    NOT NULL DEFAULT 1,
@@ -121,8 +164,32 @@ function pg_cavus_kolon_var(PDO $pdo): bool
     }
 }
 
+/** v619: kişi tablosunda `iban` kolonu var mı? (Yalnız true önbelleğe alınır; yoksa IBAN arayüzü tamamen gizlenir.) */
+function pg_iban_kolon_var(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        $pdo->query('SELECT iban FROM puantaj_giris_kisiler LIMIT 0');
+        return $var[$k] = true;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
 /**
- * Tabloları ekler (IF NOT EXISTS) + v562: kişi tablosuna `cavus_id` kolonunu ekler (yoksa). Yalnız migrate.php kartından çağrılır.
+ * v619: IBAN'ı görme/düzenleme kapısı (Kişiler görünümü, kişi penceresi, Excel/CSV sütunu, yazma ucu). Yönetici her zaman;
+ * diğer roller Roller › Personel Takibi › Aylık puantaj çizelgesi › «IBAN» kutusu (attendance.monthly_timesheet.iban; varsayılan KAPALI,
+ * hiçbir eski izinden türetilmez).
+ */
+function pg_iban_can(): bool
+{
+    return function_exists('role_pdks_can') && role_pdks_can('monthly_timesheet', 'iban');
+}
+
+/**
+ * Tabloları ekler (IF NOT EXISTS) + v562: kişi tablosuna `cavus_id`, v619: `iban`, v620: `tc`/`dogum_tarihi`/`cinsiyet`/`medeni_hal` kolonlarını ekler (yoksa). Yalnız migrate.php kartından çağrılır.
  * TEST KANCASI: $GLOBALS['_pg_ddl_calistir'] = fn(PDO,string $ad,string $ddl): void.
  * @return list<array{tablo:string,durum:string,mesaj:string}>
  */
@@ -142,23 +209,23 @@ function pg_migrate(PDO $pdo): array
             $rapor[] = ['tablo' => $ad, 'durum' => 'hata', 'mesaj' => 'Tablo oluşturulamadı (ayrıntı sunucu günlüğünde).'];
         }
     }
-    // v562: «bağlı çavuş» kolonu (eski kurulumlarda yok). Yalnız ekler; mevcut veriye dokunmaz.
-    $kol = 'puantaj_giris_kisiler.cavus_id';
+    // v562 «bağlı çavuş» + v619 «IBAN» + v620 kimlik kolonları (eski kurulumlarda yok). Yalnız ekler; mevcut veriye dokunmaz.
     try { $pdo->query('SELECT 1 FROM `puantaj_giris_kisiler` LIMIT 0'); $tabloVar = true; } catch (Throwable $e) { $tabloVar = false; }
-    if ($tabloVar) {
+    if ($tabloVar) foreach (['cavus_id' => 'INT NULL DEFAULT NULL', 'iban' => 'VARCHAR(34) NULL DEFAULT NULL'] + pg_kimlik_kolonlari() as $kolon => $tanim) {
+        $kol = 'puantaj_giris_kisiler.' . $kolon;
         $kolVar = false;
-        try { $pdo->query('SELECT `cavus_id` FROM `puantaj_giris_kisiler` LIMIT 0'); $kolVar = true; } catch (Throwable $e) { $kolVar = false; }
+        try { $pdo->query('SELECT `' . $kolon . '` FROM `puantaj_giris_kisiler` LIMIT 0'); $kolVar = true; } catch (Throwable $e) { $kolVar = false; }
         if ($kolVar) {
             $rapor[] = ['tablo' => $kol, 'durum' => 'var', 'mesaj' => 'Kolon zaten mevcut.'];
-        } else {
-            try {
-                $ddl = 'ALTER TABLE `puantaj_giris_kisiler` ADD COLUMN `cavus_id` INT NULL DEFAULT NULL';
-                if (is_callable($kanca)) $kanca($pdo, $kol, $ddl); else $pdo->exec($ddl);
-                $rapor[] = ['tablo' => $kol, 'durum' => 'olusturuldu', 'mesaj' => 'Kolon eklendi.'];
-            } catch (Throwable $e) {
-                error_log('[pg_migrate] ' . $kol . ': ' . $e->getMessage());
-                $rapor[] = ['tablo' => $kol, 'durum' => 'hata', 'mesaj' => 'Kolon eklenemedi (ayrıntı sunucu günlüğünde).'];
-            }
+            continue;
+        }
+        try {
+            $ddl = 'ALTER TABLE `puantaj_giris_kisiler` ADD COLUMN `' . $kolon . '` ' . $tanim;
+            if (is_callable($kanca)) $kanca($pdo, $kol, $ddl); else $pdo->exec($ddl);
+            $rapor[] = ['tablo' => $kol, 'durum' => 'olusturuldu', 'mesaj' => 'Kolon eklendi.'];
+        } catch (Throwable $e) {
+            error_log('[pg_migrate] ' . $kol . ': ' . $e->getMessage());
+            $rapor[] = ['tablo' => $kol, 'durum' => 'hata', 'mesaj' => 'Kolon eklenemedi (ayrıntı sunucu günlüğünde).'];
         }
     }
     return $rapor;
@@ -198,17 +265,37 @@ function pg_cavus_adlari_ekle(PDO $pdo, array $kisiler): array
     return $kisiler;
 }
 
-/** SELECT kolon listesi: `cavus_id` yalnız kolon varsa. */
+/** SELECT kolon listesi: `cavus_id` / `iban` / v620 kimlik kolonları yalnız kolon varsa. */
 function pg_kisi_kolonlar(PDO $pdo): string
 {
-    return 'id, ad, gorev, depo, aktif, sira' . (pg_cavus_kolon_var($pdo) ? ', cavus_id' : '');
+    return 'id, ad, gorev, depo, aktif, sira' . (pg_cavus_kolon_var($pdo) ? ', cavus_id' : '') . (pg_iban_kolon_var($pdo) ? ', iban' : '')
+        . (pg_kimlik_kolon_var($pdo) ? ', ' . implode(', ', array_keys(pg_kimlik_kolonlari())) : '');
 }
 
 /** Ham satır → kişi dizisi. */
 function pg_kisi_satir(array $r): array
 {
     return ['id' => (int)$r['id'], 'ad' => (string)$r['ad'], 'gorev' => (string)($r['gorev'] ?? ''), 'depo' => (string)($r['depo'] ?? ''), 'aktif' => (int)$r['aktif'], 'sira' => (int)$r['sira'],
-        'cavus_id' => isset($r['cavus_id']) && (int)$r['cavus_id'] > 0 ? (int)$r['cavus_id'] : null];
+        'cavus_id' => isset($r['cavus_id']) && (int)$r['cavus_id'] > 0 ? (int)$r['cavus_id'] : null, 'iban' => (string)($r['iban'] ?? ''),
+        'tc' => (string)($r['tc'] ?? ''), 'dogum_tarihi' => substr((string)($r['dogum_tarihi'] ?? ''), 0, 10), 'cinsiyet' => (string)($r['cinsiyet'] ?? ''), 'medeni_hal' => (string)($r['medeni_hal'] ?? '')];
+}
+
+/**
+ * v620: kimlik girdisini doğrular. $kimlik: null = hiç gönderilmedi; [alan => ham değer] (yalnız gönderilen alanlar; null/'' = boş).
+ * Dönüş: ['ok','hata','deger'=>[alan => saklanacak değer ('' = boş)]]. Bilinmeyen alan reddedilir.
+ */
+function pg_kimlik_girdi_dogrula(?array $kimlik, ?string $bugun = null): array
+{
+    $out = [];
+    if ($kimlik === null) return ['ok' => true, 'hata' => null, 'deger' => $out];
+    $alanlar = pg_kimlik_kolonlari();
+    foreach ($kimlik as $alan => $v) {
+        if (!is_string($alan) || !isset($alanlar[$alan])) return ['ok' => false, 'hata' => 'Geçersiz alan.', 'deger' => []];
+        $d = pg_kimlik_alan_dogrula($alan, $v, $bugun);
+        if (!$d['ok']) return ['ok' => false, 'hata' => (string)$d['hata'], 'deger' => []];
+        $out[$alan] = $d['deger'];
+    }
+    return ['ok' => true, 'hata' => null, 'deger' => $out];
 }
 
 /**
@@ -319,7 +406,7 @@ function pg_tablo_kur(string $ay, array $kisiler, array $gunler, string $q = '')
             $hucre[(string)$tarih] = ['k' => $kod, 'd' => (float)$kodlar[$kod]['agirlik'], 'ilk' => null, 'son' => null, 'acik' => 0, 'isaret' => true];
         }
         $satirlar[] = ['id' => $id, 'ad' => (string)$kisi['ad'], 'alt' => (string)($kisi['gorev'] ?? ''), 'pasif' => (int)($kisi['aktif'] ?? 1) === 0, 'hucre' => $hucre,
-            'cavus_id' => $kisi['cavus_id'] ?? null, 'cavus' => (string)($kisi['cavus'] ?? ''), 'cavus_pasif' => !empty($kisi['cavus_pasif'])];
+            'cavus_id' => $kisi['cavus_id'] ?? null, 'cavus' => (string)($kisi['cavus'] ?? ''), 'cavus_pasif' => !empty($kisi['cavus_pasif']), 'iban' => (string)($kisi['iban'] ?? '')];
     }
     $satirlar = pc_satir_filtre($satirlar, $q);
 
@@ -364,9 +451,14 @@ function pg_tablo(PDO $pdo, string $ay, string $q = '', bool $pasif = false, str
 
 // ── Dışa aktarım (ekranla AYNI veri) ────────────────────────
 
+/**
+ * v619: `iban_goster` tabloya ÇAĞIRAN koyar (pg_iban_kolon_var && pg_iban_can) — yalnız dışa aktarım (Excel/CSV) kullanır;
+ * ekran ızgarası ve yazdırma IBAN göstermez. Sıra: Ad Soyad · Görev · IBAN · Çavuş · günler · özet.
+ */
 function pg_disa_baslik(array $tablo): array
 {
     $b = ['Ad Soyad', 'Görev'];
+    if (!empty($tablo['iban_goster'])) $b[] = 'IBAN';
     if (!empty($tablo['cavus_goster'])) $b[] = 'Çavuş';
     foreach ($tablo['gunler'] as $g) $b[] = $g['n'] . ' ' . $g['ad'];
     return array_merge($b, ['Çalışılan Gün', 'İzin', 'Rapor', 'Devamsız']);
@@ -377,20 +469,23 @@ function pg_disa_satirlar(array $tablo): array
 {
     $out = [];
     $cg = !empty($tablo['cavus_goster']);
+    $ig = !empty($tablo['iban_goster']);
+    $bosEk = array_fill(0, ($cg ? 1 : 0) + ($ig ? 1 : 0), '');
     foreach ($tablo['satirlar'] as $s) {
         $r = [$s['ad'], $s['alt']];
+        if ($ig) $r[] = pg_iban_goster($s['iban'] ?? '');
         if ($cg) $r[] = (string)($s['cavus'] ?? '');
         foreach ($tablo['gunler'] as $g) $r[] = isset($s['hucre'][$g['tarih']]) ? (string)$s['hucre'][$g['tarih']]['k'] : null;
         $oz = $s['ozet'];
         array_push($r, round((float)$oz['gun'], 1), $oz['izin'], $oz['rapor'], $oz['devamsiz']);
         $out[] = $r;
     }
-    $say = $cg ? ['O gün çalışan', '', ''] : ['O gün çalışan', ''];
+    $say = array_merge(['O gün çalışan', ''], $bosEk);
     foreach ($tablo['gunler'] as $g) $say[] = $tablo['gun_say'][$g['tarih']] ?? 0;
     array_push($say, '', '', '', '');
     $out[] = $say;
     $ge = $tablo['genel'];
-    $genel = $cg ? ['GENEL TOPLAM (' . $ge['kisi'] . ' kişi)', '', ''] : ['GENEL TOPLAM (' . $ge['kisi'] . ' kişi)', ''];
+    $genel = array_merge(['GENEL TOPLAM (' . $ge['kisi'] . ' kişi)', ''], $bosEk);
     foreach ($tablo['gunler'] as $_) $genel[] = null;
     array_push($genel, round((float)$ge['gun'], 1), $ge['izin'], $ge['rapor'], $ge['devamsiz']);
     $out[] = $genel;
@@ -400,13 +495,14 @@ function pg_disa_satirlar(array $tablo): array
 function pg_xlsx_sayfa(array $tablo, string $aciklama = ''): array
 {
     $sut = [['baslik' => 'Ad Soyad'], ['baslik' => 'Görev']];
+    if (!empty($tablo['iban_goster'])) $sut[] = ['baslik' => 'IBAN'];
     if (!empty($tablo['cavus_goster'])) $sut[] = ['baslik' => 'Çavuş'];
     foreach ($tablo['gunler'] as $g) $sut[] = ['baslik' => $g['n'] . ' ' . $g['ad'], 'tip' => 'sayi'];
     $sut[] = ['baslik' => 'Çalışılan Gün', 'tip' => 'ondalik'];
     foreach (['İzin', 'Rapor', 'Devamsız'] as $b) $sut[] = ['baslik' => $b, 'tip' => 'tamsayi'];
     return [
         'ad' => 'Puantaj Girişi',
-        'baslik' => 'Puantaj Girişi (gayri resmi) — ' . pc_ay_basligi($tablo['ay']),
+        'baslik' => 'Puantaj Girişi — ' . pc_ay_basligi($tablo['ay']),
         'aciklama' => $aciklama,
         'sutunlar' => $sut,
         'satirlar' => pg_disa_satirlar($tablo),
@@ -434,28 +530,39 @@ function pg_gun_fmt($v): string
 
 /**
  * Yeni kişi. Dönüş: ['ok','hata','id','audit'=>[action,id,eski,yeni]]. Ad/görev burada da doğrulanır.
- * Audit değerleri KİŞİ ADINI içermez (yalnız aktif, depo, uzunluklar).
+ * Audit değerleri KİŞİ ADINI ve IBAN'ı içermez (yalnız aktif, depo, uzunluklar, iban_var).
+ * v619 $iban: null = alan yok (IBAN yazılmaz); metin = pg_iban_dogrula'dan geçer ('' = IBAN yok).
  */
-function pg_kisi_ekle(PDO $pdo, string $ad, string $gorev, string $depo, ?int $userId, $cavus = null): array
+function pg_kisi_ekle(PDO $pdo, string $ad, string $gorev, string $depo, ?int $userId, $cavus = null, ?string $iban = null, ?array $kimlik = null): array
 {
+    $kv = pg_kimlik_girdi_dogrula($kimlik);   // v620
+    if (!$kv['ok']) return ['ok' => false, 'hata' => (string)$kv['hata'], 'id' => 0, 'audit' => null];
+    $kimlikDolu = array_filter($kv['deger'], static fn($v) => $v !== '');
+    if ($kimlikDolu && !pg_kimlik_kolon_var($pdo)) return ['ok' => false, 'hata' => 'Kimlik bilgileri için migrate.php › Puantaj Girişi kartının çalıştırılması gerekiyor.', 'id' => 0, 'audit' => null];
     $a = pg_ad_dogrula($ad); $g = pg_gorev_dogrula($gorev);
     $cv = pg_cavus_dogrula($pdo, $cavus);
     if (!$cv['ok']) return ['ok' => false, 'hata' => (string)$cv['hata'], 'id' => 0, 'audit' => null];
     $kolonVar = pg_cavus_kolon_var($pdo);
     if ($cv['id'] !== null && !$kolonVar) return ['ok' => false, 'hata' => 'Bağlı çavuş için migrate.php › Puantaj Girişi kartının çalıştırılması gerekiyor.', 'id' => 0, 'audit' => null];
+    $ibanDeger = '';
+    if ($iban !== null) {
+        $iv = pg_iban_dogrula($iban);
+        if (!$iv['ok']) return ['ok' => false, 'hata' => (string)$iv['hata'], 'id' => 0, 'audit' => null];
+        if ($iv['deger'] !== '' && !pg_iban_kolon_var($pdo)) return ['ok' => false, 'hata' => 'IBAN için migrate.php › Puantaj Girişi kartının çalıştırılması gerekiyor.', 'id' => 0, 'audit' => null];
+        $ibanDeger = $iv['deger'];
+    }
     if ($a === null) return ['ok' => false, 'hata' => 'Ad 1 ile ' . PG_AD_MAX . ' karakter arasında olmalıdır.', 'id' => 0, 'audit' => null];
     if ($g === null) return ['ok' => false, 'hata' => 'Görev en çok ' . PG_GOREV_MAX . ' karakter olabilir.', 'id' => 0, 'audit' => null];
     $simdi = date('Y-m-d H:i:s');
     try {
-        if ($kolonVar) {
-            $pdo->prepare('INSERT INTO puantaj_giris_kisiler (ad, gorev, cavus_id, depo, aktif, sira, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 0, ?, ?, ?)')
-                ->execute([$a, $g === '' ? null : $g, $cv['id'], $depo, $userId, $simdi, $simdi]);
-        } else {
-            $pdo->prepare('INSERT INTO puantaj_giris_kisiler (ad, gorev, depo, aktif, sira, created_by, created_at, updated_at) VALUES (?, ?, ?, 1, 0, ?, ?, ?)')
-                ->execute([$a, $g === '' ? null : $g, $depo, $userId, $simdi, $simdi]);
-        }
+        $kol = ['ad', 'gorev', 'depo', 'aktif', 'sira', 'created_by', 'created_at', 'updated_at'];
+        $deg = [$a, $g === '' ? null : $g, $depo, 1, 0, $userId, $simdi, $simdi];
+        if ($kolonVar) { $kol[] = 'cavus_id'; $deg[] = $cv['id']; }
+        if ($ibanDeger !== '') { $kol[] = 'iban'; $deg[] = $ibanDeger; }
+        foreach ($kimlikDolu as $alan => $v) { $kol[] = $alan; $deg[] = $v; }
+        $pdo->prepare('INSERT INTO puantaj_giris_kisiler (' . implode(', ', $kol) . ') VALUES (' . implode(', ', array_fill(0, count($kol), '?')) . ')')->execute($deg);
         $id = (int)$pdo->lastInsertId();
-        return ['ok' => true, 'hata' => null, 'id' => $id, 'audit' => ['create', $id, null, ['aktif' => 1, 'depo' => $depo, 'ad_uzunluk' => mb_strlen($a, 'UTF-8'), 'gorev_uzunluk' => mb_strlen($g, 'UTF-8')] + ($cv['id'] !== null ? ['cavus_id' => $cv['id']] : [])]];
+        return ['ok' => true, 'hata' => null, 'id' => $id, 'audit' => ['create', $id, null, ['aktif' => 1, 'depo' => $depo, 'ad_uzunluk' => mb_strlen($a, 'UTF-8'), 'gorev_uzunluk' => mb_strlen($g, 'UTF-8')] + ($cv['id'] !== null ? ['cavus_id' => $cv['id']] : []) + ($ibanDeger !== '' ? ['iban_var' => 1] : []) + ($kimlikDolu ? ['kimlik_alanlari' => array_keys($kimlikDolu)] : [])]];
     } catch (Throwable $e) {
         error_log('[puantaj_giris] kisi_ekle: ' . $e->getMessage());
         return ['ok' => false, 'hata' => 'Kişi kaydedilemedi.', 'id' => 0, 'audit' => null];
@@ -463,11 +570,24 @@ function pg_kisi_ekle(PDO $pdo, string $ad, string $gorev, string $depo, ?int $u
 }
 
 /**
- * Ad/görev (+ v562 bağlı çavuş) düzenle. $cavus: false = çavuş alanı gönderilmedi (değişmez); null/''/0 = bağı kaldır; sayı = o çavuş.
+ * Ad/görev (+ v562 bağlı çavuş, v619 IBAN) düzenle. $cavus: false = çavuş alanı gönderilmedi (değişmez); null/''/0 = bağı kaldır; sayı = o çavuş.
+ * $iban: null = alan gönderilmedi (değişmez); '' = IBAN'ı sil; metin = doğrulanıp yazılır. Audit'e IBAN değeri YAZILMAZ (yalnız iban_degisti / iban_var).
+ * v620 $kimlik: null = hiçbiri gönderilmedi; [alan => değer] yalnız verilen alanlar ('' = sil). Audit'e yalnız değişen alan ADLARI.
  * Dönüş: ['ok','hata','islem'=>'update'|'degismedi','audit'].
  */
-function pg_kisi_duzenle(PDO $pdo, array $kisi, string $ad, string $gorev, $cavus = false): array
+function pg_kisi_duzenle(PDO $pdo, array $kisi, string $ad, string $gorev, $cavus = false, ?string $iban = null, ?array $kimlik = null): array
 {
+    $kv = pg_kimlik_girdi_dogrula($kimlik);   // v620: yalnız gönderilen alanlar değişebilir
+    if (!$kv['ok']) return ['ok' => false, 'hata' => (string)$kv['hata'], 'islem' => '', 'audit' => null];
+    $kimlikKolon = pg_kimlik_kolon_var($pdo);
+    $kimlikDegisen = [];
+    foreach ($kv['deger'] as $alan => $v) {
+        if (!$kimlikKolon) {
+            if ($v !== '') return ['ok' => false, 'hata' => 'Kimlik bilgileri için migrate.php › Puantaj Girişi kartının çalıştırılması gerekiyor.', 'islem' => '', 'audit' => null];
+            continue;
+        }
+        if ($v !== (string)($kisi[$alan] ?? '')) $kimlikDegisen[$alan] = $v;
+    }
     $a = pg_ad_dogrula($ad); $g = pg_gorev_dogrula($gorev);
     $kolonVar = pg_cavus_kolon_var($pdo);
     $cavusId = $kisi['cavus_id'] ?? null;
@@ -479,20 +599,32 @@ function pg_kisi_duzenle(PDO $pdo, array $kisi, string $ad, string $gorev, $cavu
         $cavusDegisti = $kolonVar && $cv['id'] !== $cavusId;
         if ($cavusDegisti) $cavusId = $cv['id'];
     }
+    $ibanEski = (string)($kisi['iban'] ?? '');
+    $ibanYeni = $ibanEski;
+    if ($iban !== null) {
+        $iv = pg_iban_dogrula($iban);
+        if (!$iv['ok']) return ['ok' => false, 'hata' => (string)$iv['hata'], 'islem' => '', 'audit' => null];
+        $ibanKolon = pg_iban_kolon_var($pdo);
+        if (!$ibanKolon && $iv['deger'] !== '') return ['ok' => false, 'hata' => 'IBAN için migrate.php › Puantaj Girişi kartının çalıştırılması gerekiyor.', 'islem' => '', 'audit' => null];
+        if ($ibanKolon) $ibanYeni = $iv['deger'];
+    }
+    $ibanDegisti = $ibanYeni !== $ibanEski;
     if ($a === null) return ['ok' => false, 'hata' => 'Ad 1 ile ' . PG_AD_MAX . ' karakter arasında olmalıdır.', 'islem' => '', 'audit' => null];
     if ($g === null) return ['ok' => false, 'hata' => 'Görev en çok ' . PG_GOREV_MAX . ' karakter olabilir.', 'islem' => '', 'audit' => null];
-    if ($a === $kisi['ad'] && $g === $kisi['gorev'] && !$cavusDegisti) return ['ok' => true, 'hata' => null, 'islem' => 'degismedi', 'audit' => null];
+    if ($a === $kisi['ad'] && $g === $kisi['gorev'] && !$cavusDegisti && !$ibanDegisti && !$kimlikDegisen) return ['ok' => true, 'hata' => null, 'islem' => 'degismedi', 'audit' => null];
     try {
-        if ($cavusDegisti) {
-            $pdo->prepare('UPDATE puantaj_giris_kisiler SET ad = ?, gorev = ?, cavus_id = ?, updated_at = ? WHERE id = ?')
-                ->execute([$a, $g === '' ? null : $g, $cavusId, date('Y-m-d H:i:s'), (int)$kisi['id']]);
-        } else {
-            $pdo->prepare('UPDATE puantaj_giris_kisiler SET ad = ?, gorev = ?, updated_at = ? WHERE id = ?')
-                ->execute([$a, $g === '' ? null : $g, date('Y-m-d H:i:s'), (int)$kisi['id']]);
-        }
+        $set = ['ad = ?', 'gorev = ?']; $deg = [$a, $g === '' ? null : $g];
+        if ($cavusDegisti) { $set[] = 'cavus_id = ?'; $deg[] = $cavusId; }
+        if ($ibanDegisti) { $set[] = 'iban = ?'; $deg[] = $ibanYeni === '' ? null : $ibanYeni; }
+        foreach ($kimlikDegisen as $alan => $v) { $set[] = $alan . ' = ?'; $deg[] = $v === '' ? null : $v; }
+        $set[] = 'updated_at = ?'; $deg[] = date('Y-m-d H:i:s');
+        $deg[] = (int)$kisi['id'];
+        $pdo->prepare('UPDATE puantaj_giris_kisiler SET ' . implode(', ', $set) . ' WHERE id = ?')->execute($deg);
         $eski = ['ad_uzunluk' => mb_strlen($kisi['ad'], 'UTF-8'), 'gorev_uzunluk' => mb_strlen($kisi['gorev'], 'UTF-8')];
         $yeni = ['ad_uzunluk' => mb_strlen($a, 'UTF-8'), 'gorev_uzunluk' => mb_strlen($g, 'UTF-8'), 'ad_degisti' => $a !== $kisi['ad']];
         if ($cavusDegisti) { $eski['cavus_id'] = $kisi['cavus_id'] ?? null; $yeni['cavus_id'] = $cavusId; }
+        if ($ibanDegisti) { $eski['iban_var'] = $ibanEski !== '' ? 1 : 0; $yeni['iban_var'] = $ibanYeni !== '' ? 1 : 0; $yeni['iban_degisti'] = true; }
+        if ($kimlikDegisen) $yeni['kimlik_degisen'] = array_keys($kimlikDegisen);   // yalnız alan adları; değer YOK
         return ['ok' => true, 'hata' => null, 'islem' => 'update', 'audit' => ['update', (int)$kisi['id'], $eski, $yeni]];
     } catch (Throwable $e) {
         error_log('[puantaj_giris] kisi_duzenle: ' . $e->getMessage());
