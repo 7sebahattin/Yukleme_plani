@@ -37,7 +37,7 @@ $odemeler = siparis_odeme_oku($pdo, $f);
 require_once __DIR__ . '/config/siparis_odeme_aviz.php';   // v638: mailde olup Ödemeler'e yazılmamış avizo uyarısı
 require_once __DIR__ . '/config/siparis_mail.php';
 $avizBekleyen = siparis_odeme_aviz_bekleyenler($pdo);   // salt okunur, fail-soft
-$avizBant = siparis_odeme_aviz_bekleyen_bant($avizBekleyen, siparis_mail_ayar_yetkisi() && icerik_can('siparis.ayarlar') && role_ogl_any('delete'));
+$avizBant = siparis_odeme_aviz_bekleyen_bant($avizBekleyen, siparis_mail_ayar_yetkisi() && icerik_can('siparis.ayarlar') && role_ogl_any('delete'), function_exists('siparis_mail_tur_yetkisi') && siparis_mail_tur_yetkisi('odeme'));
 $okunan = siparis_cari_oku($pdo, $f);
 $sevIdler = array_map(static fn(array $r): int => (int)$r['id'], $okunan['rows']);
 $faturaFiyat = siparis_cari_fatura_fiyatlari($pdo, $sevIdler);
@@ -397,6 +397,7 @@ echo '<link rel="stylesheet" href="assets/siparis_cari.css?v=' . $cssV . '">' . 
   <?php /* ───────────── ÖDEMELER ───────────── */ ?>
   <?= $panelBas('odemeler', 'Ödemeler (OGL\'den gelen tahsilatlar)', count($odemeler) . ' ödeme · ödeme tarihi seçilen aralıkta') ?>
     <?= $avizBant ?>
+    <p class="sc-bilgi no-print"><?= h(siparis_odeme_aviz_kapsam_notu()) ?></p>
     <?php if ($tahsilatYok): ?><p class="sc-not sc-not-uyari" role="note">Bu liste TÜM alıcıların ve depoların ödemeleridir (OGL ödemeleri alıcıya / depoya ayrılmaz) — <?= $aliciSuzgec ? 'seçili alıcının' : 'bu deponun' ?> tahsilatı değildir.</p><?php endif; ?>
     <div class="sc-tablo-kap"><table class="sc-tablo">
       <thead><tr><th>Tarih</th><th>Açıklama</th><th>Dekont no</th><th class="num">Tutar</th></tr></thead>

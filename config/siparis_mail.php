@@ -315,7 +315,8 @@ function siparis_mail_adaylar(PDO $pdo, array $hesapIds, ?array $gonderenler, st
     $parametre = array_merge($hesapIds, [$baslangic]);
     if ($gonderenler === null) {
         // ucuz ön süzgeç: ek listesinde "pdf" ya da iletilmiş mail (rfc822) geçmeyen mail hiç okunmaz; kesin karar siparis_mail_pdf_ekleri()
-        $kosul = " AND (LOWER(attachments_json) LIKE '%pdf%' OR LOWER(attachments_json) LIKE '%rfc822%' OR body_truncated = 1)";
+        // v638: octet-stream (uzantısız/garip adlı PDF) ve ms-tnef (winmail.dat) de aday; kesin karar siparis_mail_pdf_ekleri() (cron'da yalnız Ödeme göndericisi olanlar indirilir)
+        $kosul = " AND (LOWER(attachments_json) LIKE '%pdf%' OR LOWER(attachments_json) LIKE '%rfc822%' OR LOWER(attachments_json) LIKE '%octet%' OR LOWER(attachments_json) LIKE '%tnef%' OR body_truncated = 1)";
     } else {
         $gonderenler = array_values(array_unique(array_map(static fn($a): string => strtolower(trim((string)$a)), $gonderenler)));
         if (!$gonderenler) return [];
@@ -335,11 +336,18 @@ function siparis_mail_adaylar(PDO $pdo, array $hesapIds, ?array $gonderenler, st
  * (octet-stream dahil). `inline` bayrağına BAKILMAZ (bazı istemciler PDF'i inline gönderir).
  * 'iletilen' = message/rfc822 parçaları (bu sürümde açılmaz). 'sorun' = 'ek_eksik': PDF/iletilen yok ama mail kesik okunmuş
  * (>10 MB ya da çökme yer tutucusu) — ek listesi eksik olabilir.
- * @return array{ekler:list<array{part:string,filename:string,size:int,mime:string}>,iletilen:list<array{part:string,filename:string}>,sorun:?string}
+ * v638: 'olasi' = PDF OLABİLECEK ekler (mime octet-stream/binary/boş vb. VE adı uzantısız ya da bilinen belge/resim uzantısı DEĞİL; 20 B..SIPARIS_MAX_DOSYA) —
+ *       indirilir, ilk 1024 baytta "%PDF-" varsa PDF gibi işlenir, yoksa defter `pdf_degil` (belge satırı AÇILMAZ). Resim/Word/Excel asla PDF sayılmaz.
+ *       'tnef' = Outlook winmail.dat (application/ms-tnef) — AÇILMAZ, görünür neden satırı. 'diger' = PDF/olası/tnef/iletilen olmayan, inline resim OLMAYAN ekler (kart satırı için).
+ * @return array{ekler:list<array{part:string,filename:string,size:int,mime:string}>,iletilen:list<array{part:string,filename:string}>,olasi:list<array{part:string,filename:string,size:int,mime:string}>,tnef:list<array{part:string,filename:string,size:int,mime:string}>,diger:list<array{part:string,filename:string,size:int,mime:string}>,sorun:?string}
  */
 function siparis_mail_pdf_ekleri(array $mail): array
 {
-    $ekler = []; $iletilen = [];
+    $ekler = []; $iletilen = []; $olasi = []; $tnef = []; $diger = [];
+    $octet = ['', 'application/octet-stream', 'binary/octet-stream', 'application/octetstream', 'application/x-octet-stream', 'application/force-download',
+              'application/download', 'application/x-download', 'application/unknown', 'application/x-unknown'];
+    $bilinenUzanti = '/\.(jpe?g|png|gif|bmp|tiff?|webp|svg|heic|ico|docx?|xlsx?|xlsm|xlsb|pptx?|zip|rar|7z|gz|tar|txt|csv|xml|html?|eml|msg|p7s|p7m|ics|vcf|rtf|odt|ods|json|dat|exe|js)\s*$/i';
+    $maxDosya = defined('SIPARIS_MAX_DOSYA') ? (int)SIPARIS_MAX_DOSYA : 15 * 1048576;
     $liste = json_decode((string)($mail['attachments_json'] ?? ''), true);
     foreach (is_array($liste) ? $liste : [] as $e) {
         if (!is_array($e)) continue;
@@ -347,15 +355,32 @@ function siparis_mail_pdf_ekleri(array $mail): array
         if (!preg_match('/^\d+(\.\d+)*$/', $part)) continue;
         $mime = strtolower(trim((string)($e['mime'] ?? '')));
         $ad = (string)($e['filename'] ?? '');
+        $boy = (int)($e['size'] ?? 0);
+        $kayit = ['part' => $part, 'filename' => $ad, 'size' => $boy, 'mime' => $mime];
         if ($mime === 'message/rfc822') { $iletilen[] = ['part' => $part, 'filename' => $ad]; continue; }
-        if (in_array($mime, ['application/pdf', 'application/x-pdf'], true) || preg_match('/\.pdf\s*$/i', $ad)) {
-            $ekler[] = ['part' => $part, 'filename' => $ad, 'size' => (int)($e['size'] ?? 0), 'mime' => $mime];
-        }
+        if (in_array($mime, ['application/pdf', 'application/x-pdf'], true) || preg_match('/\.pdf\s*$/i', $ad)) { $ekler[] = $kayit; continue; }
+        if (in_array($mime, ['application/ms-tnef', 'application/vnd.ms-tnef'], true) || preg_match('/^winmail\.dat$/i', trim($ad))) { $tnef[] = $kayit; continue; }
+        if (in_array($mime, $octet, true) && !preg_match($bilinenUzanti, $ad) && $boy >= 20 && $boy <= $maxDosya) { $olasi[] = $kayit; continue; }
+        if (str_starts_with($mime, 'image/') && (!empty($e['inline']) || !empty($e['cid']))) continue;   // imza/logo görseli: gürültü
+        $diger[] = $kayit;
     }
     $sorun = null;
     $yerTutucu = str_starts_with(trim((string)($mail['subject'] ?? '')), '(işlenemedi');
-    if (!$ekler && !$iletilen && ((int)($mail['body_truncated'] ?? 0) === 1 || $yerTutucu)) $sorun = 'ek_eksik';
-    return ['ekler' => $ekler, 'iletilen' => $iletilen, 'sorun' => $sorun];
+    if (!$ekler && !$iletilen && !$olasi && !$tnef && ((int)($mail['body_truncated'] ?? 0) === 1 || $yerTutucu)) $sorun = 'ek_eksik';
+    return ['ekler' => $ekler, 'iletilen' => $iletilen, 'olasi' => $olasi, 'tnef' => $tnef, 'diger' => $diger, 'sorun' => $sorun];
+}
+
+/** Kart satırı için kısa ek özeti: "ad (mime); ad2 (mime2)" — en çok 3 ek, 120 karakter. */
+function siparis_mail_ek_ozet(array $liste): string
+{
+    $p = [];
+    foreach (array_slice($liste, 0, 3) as $e) {
+        $ad = trim((string)($e['filename'] ?? ''));
+        $m = trim((string)($e['mime'] ?? ''));
+        $p[] = ($ad !== '' ? $ad : '(adsız)') . ($m !== '' ? ' (' . $m . ')' : '');
+    }
+    if (count($liste) > 3) $p[] = '+' . (count($liste) - 3);
+    return siparis_kirp(implode('; ', $p), 120);
 }
 
 // ── DEFTER (audit_log 'siparis_mail_ek') ───────────────────────────────
@@ -415,7 +440,7 @@ function siparis_mail_defter_son_mu(array $d, array $beklenenler, bool $odemeOna
     // v635: sayfalarından bazıları okunamadan alınmış debit (alindi + sayfa_hata > 0) ayrıştırıcı düzelince ödeme taramasında bir kez yeniden denenir
     //       (okunmuş belgeler `zaten` olur, kalanlar eklenir; yeni kayıt güncel sürümle yazılır → bir daha denenmez)
     if ($s === 'alindi' && $odemeDugmesi && !$avizoGuncel && (int)($d['odeme']['sayfa_hata'] ?? 0) > 0) return false;
-    if (in_array($s, ['alindi', 'zaten', 'silinmis', 'gecersiz', 'ek_yok'], true)) return true;
+    if (in_array($s, ['alindi', 'zaten', 'silinmis', 'gecersiz', 'ek_yok', 'pdf_degil'], true)) return true;   // v638: pdf_degil = indirilen olası-PDF ekin içeriği PDF değil (kalıcı)
     // Eski `taninmadi` kayıtlarında aviz_surum YOKTUR: avizo olabilir → Ödeme düğmesi bir kez yeniden indirir (Sipariş/Lojistik için kayıt hâlâ son).
     if ($s === 'taninmadi') return (string)($d['surum'] ?? '') === SIPARIS_PDF_SURUM && (!$odemeDugmesi || $avizoGuncel);
     if ($s === 'okunamadi') return !$odemeDugmesi || $avizoGuncel;
@@ -507,18 +532,30 @@ function siparis_mail_plan_kur(PDO $pdo, array $beklenen, array $satirlar, array
             $plan['satirlar'][] = siparis_mail_satir(['m' => $asil['id'], 'p' => '', 'dosya' => '(ek listesi eksik)'], 'ek_eksik');
             continue;
         }
-        if (!$ekSec['ekler'] && !$ekSec['iletilen']) { $plan['pdfsiz'] = ($plan['pdfsiz'] ?? 0) + 1; continue; }
+        // v638: olası PDF (octet-stream/uzantısız) yalnız onaylı göndericide indirilir (cron'da Ödeme göndericisi; düğme taramasında zaten süzülü gönderen)
+        $olasiEk = $onayli ? $ekSec['olasi'] : [];
+        $tnefEk = $onayli ? $ekSec['tnef'] : [];
+        if (!$ekSec['ekler'] && !$ekSec['iletilen'] && !$olasiEk && !$tnefEk) {
+            $plan['pdfsiz'] = ($plan['pdfsiz'] ?? 0) + 1;
+            $dg = array_merge($ekSec['diger'], $onayli ? [] : $ekSec['olasi'], $onayli ? [] : $ekSec['tnef']);
+            if ($onayli && $dg) $plan['satirlar'][] = siparis_mail_satir(['m' => $asil['id'], 'p' => '', 'dosya' => siparis_mail_ek_ozet($dg), 'kopya' => count($kopyalar)], 'pdfsiz');   // v638: PDF yok ama başka ek var → görünür
+            continue;
+        }
         foreach ($ekSec['iletilen'] as $il) {
             $plan['satirlar'][] = siparis_mail_satir(['m' => $asil['id'], 'p' => $il['part'], 'dosya' => $il['filename'], 'kopya' => count($kopyalar)], 'iletilmis');
         }
-        foreach ($ekSec['ekler'] as $ek) {
+        foreach ($tnefEk as $tn) {   // v638: winmail.dat AÇILMAZ; defter YOK (iletilmis gibi her taramada görünür)
+            $plan['satirlar'][] = siparis_mail_satir(['m' => $asil['id'], 'p' => $tn['part'], 'dosya' => siparis_kirp($tn['filename'], 120), 'kopya' => count($kopyalar)], 'tnef');
+        }
+        foreach (array_merge($ekSec['ekler'], array_map(static fn(array $e): array => $e + ['olasi' => true], $olasiEk)) as $ek) {
             $plan['sayac']['pdf']++;
             $ad = $ek['filename'] !== '' ? $ek['filename'] : ('ek-' . $ek['part'] . '.pdf');
             $oge = ['m' => (int)$asil['id'], 'h' => (int)$asil['account_id'], 'p' => $ek['part'], 'dosya' => siparis_kirp(basename(str_replace('\\', '/', $ad)), 120),
-                    'size' => $ek['size'], 'alt' => [], 'kopya' => count($kopyalar), 'odeme_onay' => $onayli, 'yeni_adres' => $yeniAdres];
+                    'size' => $ek['size'], 'alt' => [], 'kopya' => count($kopyalar), 'odeme_onay' => $onayli, 'yeni_adres' => $yeniAdres, 'olasi' => !empty($ek['olasi'])];
             // yedek kopyalar: aynı parça numarasında PDF taşıyan kopyalar
             foreach (array_slice($kopyalar, 1) as $k) {
-                foreach (siparis_mail_pdf_ekleri($k)['ekler'] as $ke) {
+                $kk = siparis_mail_pdf_ekleri($k);
+                foreach (array_merge($kk['ekler'], $kk['olasi']) as $ke) {
                     if ($ke['part'] === $ek['part']) { $oge['alt'][] = ['m' => (int)$k['id'], 'h' => (int)$k['account_id'], 'p' => $ke['part']]; break; }
                 }
             }
@@ -592,6 +629,7 @@ function siparis_mail_ek_isle(PDO $pdo, array $oge, array $beklenen, int $uid, s
     }
 
     $ad = siparis_mail_pdf_adi((string)($r['ad'] ?? ''));
+    $olasiDegil = !empty($oge['olasi']) && !str_contains(substr((string)$r['veri'], 0, 1024), '%PDF-');   // v638: olası-PDF (octet-stream) gerçekten PDF mi
     $tmp = (string)tempnam(sys_get_temp_dir(), 'sipm');
     try {
         if ($tmp === '' || file_put_contents($tmp, (string)$r['veri']) === false) return siparis_mail_satir($oge, 'hata', ['hata' => 'Geçici dosya yazılamadı.']);
@@ -603,6 +641,7 @@ function siparis_mail_ek_isle(PDO $pdo, array $oge, array $beklenen, int $uid, s
             return $satir;
         };
 
+        if ($olasiDegil) return $kaydet('pdf_degil', ['hata' => 'Ek PDF değil (içerik %PDF- ile başlamıyor) — alınmadı.'], ['mesaj' => 'PDF değil']);
         // 3) geçerli PDF mi (boyut, uzantı, finfo, %PDF-)
         $dg = siparis_dosya_dogrula($dosya);
         if (!$dg['ok']) return $kaydet('gecersiz', ['hata' => (string)($dg['hata'] ?? 'Geçerli bir PDF değil.')], ['mesaj' => siparis_kirp((string)($dg['hata'] ?? ''), 120)]);

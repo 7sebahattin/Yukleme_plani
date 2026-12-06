@@ -567,7 +567,7 @@ function sipui_onizle_modal_html(): string
 function sipui_mail_durum_adi(string $durum): string
 {
     return ['alindi' => 'Alındı', 'zaten' => 'Zaten vardı', 'onceden' => 'Daha önce alınmış', 'baska_tur' => 'Başka tür', 'taninmadi' => 'Tanınmadı',
-            'gecersiz' => 'Geçersiz', 'okunamadi' => 'Okunamadı', 'silinmis' => 'Silinmiş', 'cok_buyuk' => 'Çok büyük', 'iletilmis' => 'İletilmiş', 'ek_eksik' => 'Ek eksik', 'ek_yok' => 'Sunucuda yok', 'hata' => 'Hata'][$durum] ?? $durum;
+            'gecersiz' => 'Geçersiz', 'okunamadi' => 'Okunamadı', 'silinmis' => 'Silinmiş', 'cok_buyuk' => 'Çok büyük', 'iletilmis' => 'İletilmiş', 'ek_eksik' => 'Ek eksik', 'ek_yok' => 'Sunucuda yok', 'pdf_degil' => 'PDF değil', 'tnef' => 'winmail.dat', 'pdfsiz' => 'PDF eki yok', 'hata' => 'Hata'][$durum] ?? $durum;
 }
 
 /** v490: avizo ödemesi "tutar PB" metni (h() ile). */
@@ -662,6 +662,12 @@ function sipui_mail_durum_html(array $s, array $belgeGorunur = [], string $kartT
             return 'Ek olarak iletilmiş mail — bu sürümde açılmıyor; PDF\'i elle yükleyin.';
         case 'ek_eksik':
             return 'Mail tam okunamadı (çok büyük ya da bozuk); ek listesi eksik — posta kutusundan indirip elle yükleyin.';
+        case 'pdf_degil':
+            return 'Ek PDF değil (uzantısız/octet-stream ek indirildi, içerik PDF çıkmadı) — alınmadı. PDF ise posta kutusundan indirip Belge yükle ile elle yükleyin.';
+        case 'tnef':
+            return 'Outlook winmail.dat (TNEF) — PDF çıkarılamadı, PDF\'i Belge yükle ile elle yükleyin.';
+        case 'pdfsiz':
+            return 'Mailde PDF eki yok; yalnız başka ek(ler) var (Dosya sütununda) — alınmadı. Avizo bu ekin içindeyse Belge yükle ile elle yükleyin.';
         case 'ek_yok':
             return 'Ek posta sunucusunda bulunamadı (silinmiş ya da klasör yenilenmiş) — tekrar denenmez. Gerekirse elle yükleyin.';
         default:
