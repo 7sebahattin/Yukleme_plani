@@ -333,6 +333,126 @@ html:not([data-theme="dark"]) .ops-topbar.mode-white .ops-icon {
 }
 
 /* --------------------------------------------------------------------------
+   Sayfa İçi Üst Başlık ve Aksiyon Çubuğu (.ops-page-bar — Tüm Sayfalar)
+   Üstbarın hemen altında tam genişlik, tek satır, koyu & açık tema uyumlu
+   -------------------------------------------------------------------------- */
+@media screen and (min-width: 900px) {
+    body.has-ops-topbar {
+        --ops-pad-x: 20px;
+        --ops-pad-t: 18px;
+    }
+
+    body.has-ops-topbar .ops-page-bar {
+        position: sticky;
+        top: var(--ops-tb-h, 45px);
+        z-index: 90;
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 12px !important;
+        min-height: 42px;
+        margin-left: calc(var(--ops-pad-x) * -1) !important;
+        margin-right: calc(var(--ops-pad-x) * -1) !important;
+        margin-bottom: 14px !important;
+        padding: 6px var(--ops-pad-x) !important;
+        box-sizing: border-box;
+    }
+
+    body.has-ops-topbar .ops-page-bar.ops-page-bar-flush {
+        margin-top: calc(var(--ops-pad-t) * -1) !important;
+    }
+
+    body.has-ops-topbar .ops-page-bar > div:first-child:not(.ops-page-bar-actions) {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        min-width: 0;
+        flex: 0 1 auto;
+    }
+
+    body.has-ops-topbar .ops-page-bar h1 {
+        font-size: 1.18rem !important;
+        font-weight: 700;
+        line-height: 1.2 !important;
+        margin: 0 !important;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    body.has-ops-topbar .ops-page-bar > div:first-child p,
+    body.has-ops-topbar .ops-page-bar > div:first-child small,
+    body.has-ops-topbar .ops-page-bar > p {
+        margin: 0 !important;
+        font-size: 11.5px;
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    body.has-ops-topbar .ops-page-bar .ops-page-bar-actions,
+    body.has-ops-topbar .ops-page-bar .page-head-actions {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: flex-end;
+        gap: 6px !important;
+        margin: 0 !important;
+        min-width: 0;
+        flex: 0 1 auto;
+    }
+
+    body.has-ops-topbar .ops-page-bar .ops-page-bar-actions.ops-bar-scroll {
+        overflow-x: auto;
+        scrollbar-width: thin;
+        padding-bottom: 1px;
+    }
+
+    body.has-ops-topbar .ops-page-bar .btn,
+    body.has-ops-topbar .ops-page-bar .ops-page-bar-actions > a,
+    body.has-ops-topbar .ops-page-bar .ops-page-bar-actions > button {
+        min-height: 30px !important;
+        padding: 5px 11px !important;
+        font-size: 12px !important;
+        line-height: 1.2 !important;
+        white-space: nowrap !important;
+        flex-shrink: 0;
+        border-radius: 6px;
+    }
+
+    /* KOYU TEMA (.ops-page-bar) */
+    html[data-theme="dark"] body.has-ops-topbar .ops-page-bar {
+        background: linear-gradient(180deg, #1b2230 0%, #151b26 100%);
+        border-bottom: 1px solid #2b3547;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.34);
+    }
+
+    html[data-theme="dark"] body.has-ops-topbar .ops-page-bar h1 {
+        color: #f1f5f9;
+    }
+
+    /* AÇIK TEMA (.ops-page-bar) */
+    html:not([data-theme="dark"]) body.has-ops-topbar .ops-page-bar {
+        background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+        border-bottom: 1px solid #cbd5e1;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    }
+
+    html:not([data-theme="dark"]) body.has-ops-topbar .ops-page-bar h1 {
+        color: #0f172a;
+    }
+}
+
+@media screen and (min-width: 1280px) {
+    body.has-ops-topbar {
+        --ops-pad-x: 24px;
+        --ops-pad-t: 20px;
+    }
+}
+
+/* --------------------------------------------------------------------------
    Yazdırma Koruması (@media print & body.print-mode)
    -------------------------------------------------------------------------- */
 body.print-mode .ops-topbar-wrapper {
@@ -342,5 +462,9 @@ body.print-mode .ops-topbar-wrapper {
 @media print {
     .ops-topbar-wrapper {
         display: none !important;
+    }
+    .ops-page-bar {
+        position: static !important;
+        margin: 0 !important;
     }
 }
