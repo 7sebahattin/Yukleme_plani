@@ -13,6 +13,7 @@ require_once __DIR__ . '/_siparis_ortak.php';
 require_once __DIR__ . '/config/siparis_cari.php';
 require_once __DIR__ . '/config/siparis_odeme_aviz.php';   // v490: avizo kalemleri paneli (salt okunur)
 require_once __DIR__ . '/config/siparis_debit.php';        // v492: debit note listesi (salt okunur)
+require_once __DIR__ . '/config/siparis_mail.php';         // v638: bekleyen avizo uyarısı (ayar yetkisi)
 $auth_user = require_login();
 require_siparis('read');
 if (!siparis_cari_yetkili()) forbidden('Bu sayfaya erişim yetkiniz yok. (Gerekli yetki: reports.export)');
@@ -33,6 +34,7 @@ $aralik = ($bas === '' && $bit === '') ? 'Tüm tarihler' : (($bas !== '' ? sipui
 $para = static fn(int $k, string $pb): string => siparis_cari_para($k) . ' ' . $pb;
 $toplamMetin = $toplam ? implode(' · ', array_map(static fn($pb) => $para((int)$toplam[$pb], (string)$pb), array_keys($toplam))) : '—';
 $sut = $yaz ? 5 : 4;
+$avizBant = siparis_odeme_aviz_bekleyen_bant(siparis_odeme_aviz_bekleyenler($pdo), siparis_mail_ayar_yetkisi() && icerik_can('siparis.ayarlar') && role_ogl_any('delete'));   // v638
 $avizVar = $hazir ? siparis_odeme_aviz_var_idleri($pdo) : [];   // v490: avizo kalemi kaydı olan ödemeler
 $avizId = $hazir ? max(0, (int)($_GET['aviz'] ?? 0)) : 0;
 $kesYaz = siparis_odeme_yetkili() && siparis_debit_kv_yazilabilir($pdo);   // v529: elle OGL kesintisi (debit) — ödeme tablosundan bağımsız (hks_kv)
@@ -58,6 +60,7 @@ render_flash();
       <a class="btn btn-lg" href="siparisler.php">← Siparişler</a>
     </div>
   </div>
+  <?= $avizBant ?>
   <?php if (!$hazir): ?><p class="sip-bilgi" role="note">Ödeme tablosu kurulmadı — yönetici migrate.php'den "Sipariş ödemeleri" kartını çalıştırmalı.</p><?php endif; ?>
   <form method="get" action="siparis_odemeler.php" class="od-filtre no-print">
     <label>Başlangıç <input type="date" name="bas" value="<?= h($bas) ?>"></label>

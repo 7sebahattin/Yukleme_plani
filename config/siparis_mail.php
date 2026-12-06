@@ -610,13 +610,13 @@ function siparis_mail_ek_isle(PDO $pdo, array $oge, array $beklenen, int $uid, s
         // 3b) v490 ÖDEME: avizo/debit siparis_belgeler'e HİÇ girmez (belge satırı / sha sorgusu / siparis_dosya_yukle_isle YOK)
         //     Ödeme düğmesi (yalnız 'odeme' bekler) burada karar verir; v634 otomatik tarama (hepsini bekler) içerik ödeme çıkarsa buraya döner.
         $sha = (string)hash_file('sha256', $tmp);
-        $odemeIsle = static function (array $doc) use ($pdo, $oge, $m, $h, $p, $uid, $ad, $sha, $kaydet): array {
+        $odemeIsle = static function (array $doc) use ($pdo, $oge, $m, $h, $p, $uid, $ad, $sha, $kaydet, $tmp): array {
             if (array_key_exists('odeme_onay', $oge) && !$oge['odeme_onay']) {
                 // v634: listede olmayan adresten ödeme/kesinti belgesi ÖDEMEYE YAZILMAZ; adres onaylanınca bir sonraki taramada yeniden denenir
                 return $kaydet('adres_onay', ['tur' => 'odeme', 'hata' => 'Gönderen adres ödeme listesinde değil — Sipariş ayarlarından onaylayın.'], ['sha256' => $sha, 'mesaj' => 'adres onay bekliyor']);
             }
             $x = ($doc['doc_type'] ?? '') === 'debit_note'
-                ? siparis_debit_isle($pdo, $doc, ['m' => $m, 'h' => $h, 'p' => $p], $uid)          // v492: debit note → hks_kv (ödeme yazılmaz)
+                ? siparis_debit_isle_dosyali($pdo, $doc, ['m' => $m, 'h' => $h, 'p' => $p], $uid, $tmp, $ad)   // v492: debit note → hks_kv (ödeme yazılmaz); v638: kaynak PDF de saklanır
                 : siparis_odeme_aviz_isle($pdo, $doc, ['m' => $m, 'h' => $h, 'p' => $p], $uid);
             $ek = ['tur' => 'odeme', 'odeme' => $x['odeme'], 'hata' => $x['sonuc'] === 'okunamadi' ? $x['mesaj'] : null];
             if ($x['sonuc'] === 'hata') return siparis_mail_satir($oge, 'hata', ['dosya' => siparis_kirp($ad, 120), 'hata' => $x['mesaj']] + $ek);   // defter YOK → sonraki sorguda yeniden denenir

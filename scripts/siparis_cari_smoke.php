@@ -106,11 +106,11 @@ ok('yuklendi_mi: iptal hiçbir koşulda yüklenmiş değil', !siparis_cari_yukle
 ok('yuklendi_mi: tarih geçse de mail yoksa yüklenmemiş', !siparis_cari_yuklendi_mi(['durum' => 'hazirlik', 'yukleme_tarihi' => '2026-10-19'], $B));
 
 ok('yuklendi_mi: tarihsiz mail yok → hayır', !siparis_cari_yuklendi_mi(['durum' => 'siparis_alindi'], $B));
-ok('satir_tutar: koli bazlı (3680 × 4,11 / 3,5 kg)', siparis_cari_satir_tutar(3680, 4.11, 3500, 'CAR') === ['baz' => 'koli', 'fiyat_koli' => 41100, 'fiyat_kg' => 11700, 'tutar' => 1506960]);
+ok('satir_tutar: koli bazlı (v638: 3680 koli × 4,11 = 15.124,80; fiyat_kg = 4,11 / 3,5 = 1,1743 yalnız gösterim)', siparis_cari_satir_tutar(3680, 4.11, 3500, 'CAR') === ['baz' => 'koli', 'fiyat_koli' => 41100, 'fiyat_kg' => 11743, 'tutar' => 1512480]);
 ok('satir_tutar: birim null / car / BOX / KOLI → koli bazlı', array_reduce([null, 'car', 'BOX', 'KOLI'], static fn(bool $a, ?string $b): bool => $a && siparis_cari_satir_tutar(10, 1.0, 3500, $b)['baz'] === 'koli', true));
 ok('satir_tutar: KG bazlı (100 koli × 3,5 kg × 1,2)', siparis_cari_satir_tutar(100, 1.2, 3500, 'KG') === ['baz' => 'kg', 'fiyat_koli' => 42000, 'fiyat_kg' => 12000, 'tutar' => 42000] && siparis_cari_satir_tutar(100, 1.2, 3500, 'kg')['baz'] === 'kg');
 $t3 = 0; for ($i = 0; $i < 3; $i++) $t3 += siparis_cari_satir_tutar(1, 4.11, 3500, 'CAR')['tutar'];
-ok('yuvarlama: satır başına yarım yukarı, toplam yuvarlanmış satırların toplamı (3 × 0,005 → 3)', $t3 === 1230 && siparis_cari_satir_tutar(1, 0.0049, 3500, 'CAR')['tutar'] === 0);
+ok('yuvarlama (v638): koli × koli fiyatı satır başına TEK yarım yukarı (1 × 4,11 = 4,11 → 3 satır 12,33); 0,0049 → 0, 0,005 → 0,01', $t3 === 1233 && siparis_cari_satir_tutar(1, 0.0049, 3500, 'CAR')['tutar'] === 0 && siparis_cari_satir_tutar(1, 0.005, 3500, 'CAR')['tutar'] === 1);
 ok('v628 kalem_koli: etkin (elle > PC > LL > PO) öncelikli; etkin yoksa pc; ikisi de yoksa 0', siparis_cari_kalem_koli(['pc_koli' => 50, 'etkin_koli' => 60]) === 60 && siparis_cari_kalem_koli(['pc_koli' => 0, 'etkin_koli' => 60]) === 60
     && siparis_cari_kalem_koli(['pc_koli' => null, 'etkin_koli' => null]) === 0 && siparis_cari_kalem_koli(['pc_koli' => '', 'etkin_koli' => '7']) === 7
     && siparis_cari_kalem_koli(['pc_koli' => 40, 'etkin_koli' => null]) === 40 && siparis_cari_kalem_koli(['pc_koli' => 40, 'etkin_koli' => 0]) === 0);
@@ -139,10 +139,10 @@ ok('yüklenen listesi', $refs($v['yuklenen']) === ['TC800001.10', 'TC800003.10',
 ok('fiyatlı listesi (yüklenmemiş fiyatlı dahil)', $refs($v['fiyatli']) === ['TC800001.10', 'TC800004.10', 'TC800010.10'], json_encode($refs($v['fiyatli'])));
 $tum = array_merge($refs($v['yuklenmemis']), $refs($v['yuklenen']), $refs($v['fiyatli']));
 ok('iptal / silinmiş / başka depo / çok eski hiçbir bölümde yok', !array_intersect($tum, ['TC800005.10', 'TC800006.10', 'TC800007.10', 'TC800009.10']));
-ok('cari: para birimleri ayrı, toplanmaz', $v['cari'] === ['EUR' => ['faturalanan' => 1581200, 'tahsilat' => 0, 'kesinti' => 0, 'bakiye' => 1581200, 'brut' => 1581200, 'iskonto' => 0, 'yuklenen_net' => 1579200, 'yuklenmemis_net' => 2000], 'USD' => ['faturalanan' => 42000, 'tahsilat' => 0, 'kesinti' => 0, 'bakiye' => 42000, 'brut' => 42000, 'iskonto' => 0, 'yuklenen_net' => 42000, 'yuklenmemis_net' => 0]], json_encode($v['cari']));
+ok('cari: para birimleri ayrı, toplanmaz', $v['cari'] === ['EUR' => ['faturalanan' => 1586480, 'tahsilat' => 0, 'kesinti' => 0, 'bakiye' => 1586480, 'brut' => 1586480, 'iskonto' => 0, 'yuklenen_net' => 1584480, 'yuklenmemis_net' => 2000], 'USD' => ['faturalanan' => 42000, 'tahsilat' => 0, 'kesinti' => 0, 'bakiye' => 42000, 'brut' => 42000, 'iskonto' => 0, 'yuklenen_net' => 42000, 'yuklenmemis_net' => 0]], json_encode($v['cari']));
 $s1 = $bul($v['yuklenen'], 'TC800001.10');
-ok('s1: kalibre sırası 10, 14; pc_koli 160 esas; fiyat_tarihi = en yeni; tutar EUR 1579200', array_map(static fn(array $l): string => $l['kalibre'], $s1['satirlar']) === ['10', '14'] && $s1['satirlar'][0]['koli'] === 160
-    && $s1['fiyat_tarihi'] === $bugun && $s1['tutar'] === ['EUR' => 1579200] && $s1['ulke'] === 'SIRBİSTAN' && $s1['fiyatli'] === true && $s1['yuklendi'] === true);
+ok('s1: kalibre sırası 10, 14; pc_koli 160 esas; fiyat_tarihi = en yeni; tutar EUR 1584480 (v638 koli × koli fiyatı)', array_map(static fn(array $l): string => $l['kalibre'], $s1['satirlar']) === ['10', '14'] && $s1['satirlar'][0]['koli'] === 160
+    && $s1['fiyat_tarihi'] === $bugun && $s1['tutar'] === ['EUR' => 1584480] && $s1['ulke'] === 'SIRBİSTAN' && $s1['fiyatli'] === true && $s1['yuklendi'] === true);
 $s4 = $bul($v['yuklenen'], 'TC800004.10');
 ok('s4: KG bazlı satır (fiyat_koli 42000, gram 350000)', $s4['satirlar'][0]['baz'] === 'kg' && $s4['satirlar'][0]['fiyat_koli'] === 42000 && $s4['satirlar'][0]['gram'] === 350000);
 $s2 = $bul($v['yuklenmemis'], 'TC800002.10');
@@ -153,7 +153,7 @@ ok('özet.yüklenmemiş', $v['ozet']['yuklenmemis'] === ['sevkiyat' => 4, 'palet
 $s11 = $bul($v['fiyatli'], 'TC800010.10');
 ok('s11: yüklenmemiş ama fiyatlı', $s11['yuklendi'] === false && $s11['fiyatli'] === true);
 $vt = siparis_cari_veri(siparis_cari_oku($db, siparis_cari_filtre([], $bugun)), ['bugun' => $bugun, 'tahsilat' => ['EUR' => 86480, 'TRY' => 1000]]);
-ok('tahsilat: bakiye = faturalanan − tahsilat; yalnız tahsilatlı para birimi de listelenir', array_keys($vt['cari']) === ['EUR', 'TRY', 'USD'] && $vt['cari']['EUR']['bakiye'] === 1494720
+ok('tahsilat: bakiye = faturalanan − tahsilat; yalnız tahsilatlı para birimi de listelenir', array_keys($vt['cari']) === ['EUR', 'TRY', 'USD'] && $vt['cari']['EUR']['bakiye'] === 1500000
     && $vt['cari']['TRY'] === ['faturalanan' => 0, 'tahsilat' => 1000, 'kesinti' => 0, 'bakiye' => -1000, 'brut' => 0, 'iskonto' => 0, 'yuklenen_net' => 0, 'yuklenmemis_net' => 0]);
 $va = siparis_cari_veri(siparis_cari_oku($db, siparis_cari_filtre(['alici' => '1038529'], $bugun)), ['bugun' => $bugun, 'tahsilat' => []]);
 ok('alıcı filtresi: yalnız 1038529', $refs($va['yuklenen']) === ['TC800001.10'] && $va['yuklenmemis'] === []);
@@ -183,8 +183,8 @@ $g = $r['govde'];
 if (($out = getenv('SIPARIS_CARI_OUT')) !== false && $out !== '') file_put_contents($out, $g);   // tarayıcı/görsel kontrol için isteğe bağlı döküm
 ok('muhasebe benzeri rol açar: 200, hata yok', $r['hata'] === null && $r['kod'] === 200, (string)$r['hata']);
 // v627: rapor önizleme — uygulama kabuğunda SEKMELİ sayfa (Özet · Yüklenmemiş · Yüklenen · Fiyat farkı · Fiyatlandırılmış · Ödemeler · OGL kesintileri)
-foreach (['<title>Sipariş Cari Dökümü', 'Yüklenmemiş siparişler', 'Yüklenen sevkiyatlar', 'Fiyatlandırılmış sevkiyatlar', '15.812,00 EUR', '420,00 USD',
-    '4,11 EUR / koli', '1,17 EUR / kg', '15.069,60 EUR', '4,20 USD / koli', '1,20 USD / kg', 'Fiyat bekleniyor', 'Yüklenmedi',
+foreach (['<title>Sipariş Cari Dökümü', 'Yüklenmemiş siparişler', 'Yüklenen sevkiyatlar', 'Fiyatlandırılmış sevkiyatlar', '15.864,80 EUR', '420,00 USD',
+    '4,11 EUR / koli', '1,1743 EUR / kg', '15.124,80 EUR', '4,20 USD / koli', '1,20 USD / kg', 'Fiyat bekleniyor', 'Yüklenmedi',
     'Kapanış bakiyesi = Devir + Dönem satışı (net) − Tahsilat (dönem)', 'Gelen fiyat tutarı (net)', 'Kesilen fatura tutarı', 'üretilmiş invoice yok', '3,5 kg varsayıldı', 'tutara dahil değil',
     'assets/siparis_cari.css', 'assets/siparis_cari.js', 'data-sc-yazdir="sekme"', 'data-sc-yazdir="tumu"', 'role="tablist"', 'aria-label="Rapor bölümleri"'] as $parca) {
     ok('sayfa içerir: ' . $parca, str_contains($g, $parca));
@@ -284,14 +284,14 @@ ok('fiyat_kisa: en az 2, en çok 4 ondalık', siparis_cari_fiyat_kisa(13700) ===
 ok('fatura haritası: hks_kv yokken [] (fail soft, sayfa kırılmaz)', siparis_cari_fatura_fiyatlari($db, [1, 2, 3]) === []);
 $v7 = siparis_cari_veri(siparis_cari_oku($db, siparis_cari_filtre([], $bugun)), ['bugun' => $bugun, 'tahsilat' => [], 'fatura' => [$ID['s1'] => ['fiyat' => 11000, 'no' => 'IHR2026000000001', 'tarih' => '2026-10-20', 'iskonto' => 0.0]]]);
 $a7 = $bul($v7['yuklenen'], 'TC800001.10');
-ok('s1 (EUR; kalibre 10 → 1,29 €/kg, 14 → 1,17 €/kg): fatura 1,10 her satırda; fark_kg +1900 / +700 (gelen − kesilen); karşılaştırma = Σ EUR satırı',
-    $a7['fatura']['fiyat'] === 11000 && $a7['satirlar'][0]['fatura_kg'] === 11000 && $a7['satirlar'][1]['fatura_kg'] === 11000 && $a7['satirlar'][0]['fark_kg'] === 1900 && $a7['satirlar'][1]['fark_kg'] === 700
-    && $a7['karsilastirma']['gram'] === 3840 * 3500 && $a7['karsilastirma']['pc_kurus'] === 1579200 && $a7['karsilastirma']['fatura_kurus'] === intdiv(13440000 * 11000 + 50000, 100000)
-    && $a7['karsilastirma']['fark_kurus'] === 1579200 - $a7['karsilastirma']['fatura_kurus'] && $a7['karsilastirma']['fark_kurus'] === 100800, json_encode($a7['karsilastirma']));
+ok('s1 (EUR; v638 kalibre 10 → 1,2857 €/kg, 14 → 1,1743 €/kg): fatura 1,10 her satırda; fark_kg +1857 / +743 (gelen − kesilen); karşılaştırma = Σ EUR satırı',
+    $a7['fatura']['fiyat'] === 11000 && $a7['satirlar'][0]['fatura_kg'] === 11000 && $a7['satirlar'][1]['fatura_kg'] === 11000 && $a7['satirlar'][0]['fark_kg'] === 1857 && $a7['satirlar'][1]['fark_kg'] === 743
+    && $a7['karsilastirma']['gram'] === 3840 * 3500 && $a7['karsilastirma']['pc_kurus'] === 1584480 && $a7['karsilastirma']['fatura_kurus'] === intdiv(13440000 * 11000 + 50000, 100000)
+    && $a7['karsilastirma']['fark_kurus'] === 1584480 - $a7['karsilastirma']['fatura_kurus'] && $a7['karsilastirma']['fark_kurus'] === 106080, json_encode($a7['karsilastirma']));
 ok('fatura olmayan sevkiyatta fatura/karsilastirma null, satırda fatura_kg/fark_kg null', $bul($v7['yuklenen'], 'TC800003.10')['fatura'] === null && $bul($v7['yuklenen'], 'TC800003.10')['karsilastirma'] === null && $a7['satirlar'][0]['fiyat_kg'] !== null);
 ok('v488 kesilen: yalnız invoice\'lu EUR sevkiyatlar (s1) toplanır; bakiye alanları değişmez',
-    $v7['kesilen'] === ['sevkiyat' => 1, 'gram' => 13440000, 'gelen_kurus' => 1579200, 'kesilen_kurus' => 1478400, 'fark_kurus' => 100800, 'debit_kurus' => 0, 'kalan_fark_kurus' => 100800,
-        'gelen_net_kurus' => 1579200, 'kesilen_net_kurus' => 1478400, 'fark_net_kurus' => 100800, 'kalan_fark_net_kurus' => 100800, 'pc_yok' => 0, 'kismi_fiyat' => 0, 'kg_sapma' => 0], json_encode($v7['kesilen']));
+    $v7['kesilen'] === ['sevkiyat' => 1, 'gram' => 13440000, 'gelen_kurus' => 1584480, 'kesilen_kurus' => 1478400, 'fark_kurus' => 106080, 'debit_kurus' => 0, 'kalan_fark_kurus' => 106080,
+        'gelen_net_kurus' => 1584480, 'kesilen_net_kurus' => 1478400, 'fark_net_kurus' => 106080, 'kalan_fark_net_kurus' => 106080, 'pc_yok' => 0, 'kismi_fiyat' => 0, 'kg_sapma' => 0], json_encode($v7['kesilen']));
 ok('v488 kesilen: fatura haritasız hepsi 0', $v['kesilen'] === ['sevkiyat' => 0, 'gram' => 0, 'gelen_kurus' => 0, 'kesilen_kurus' => 0, 'fark_kurus' => 0, 'debit_kurus' => 0, 'kalan_fark_kurus' => 0,
     'gelen_net_kurus' => 0, 'kesilen_net_kurus' => 0, 'fark_net_kurus' => 0, 'kalan_fark_net_kurus' => 0, 'pc_yok' => 0, 'kismi_fiyat' => 0, 'kg_sapma' => 0]);
 ok('v488 para_isaretli: + / - / sıfır', siparis_cari_para_isaretli(194600) === '+1.946,00' && siparis_cari_para_isaretli(-49000) === '-490,00' && siparis_cari_para_isaretli(0) === '0,00');
@@ -301,10 +301,10 @@ $dbtL = [['no' => '2029-100001', 'tarih' => '2026-11-02', 'invoice_no' => 'IHR20
 $v8 = siparis_cari_veri(siparis_cari_oku($db, siparis_cari_filtre([], $bugun)), ['bugun' => $bugun, 'tahsilat' => [], 'fatura' => [$ID['s1'] => ['fiyat' => 11000, 'no' => 'IHR2026000000001', 'tarih' => '2026-10-20', 'iskonto' => 0.0]],
     'debit' => [$ID['s1'] => ['kurus' => 50000, 'diger_kurus' => 1000, 'liste' => $dbtL], $ID['s3'] => ['kurus' => 0, 'diger_kurus' => 500, 'liste' => []]]]);
 $a8 = $bul($v8['yuklenen'], 'TC800001.10');
-ok('v492 s1: karsilastirma debit_kurus 50.000, kalan_fark = fark(100.800) + debit; fark_kurus DEĞİŞMEDİ', $a8['karsilastirma']['fark_kurus'] === 100800 && $a8['karsilastirma']['debit_kurus'] === 50000 && $a8['karsilastirma']['kalan_fark_kurus'] === 150800, json_encode($a8['karsilastirma']));
+ok('v492 s1: karsilastirma debit_kurus 50.000, kalan_fark = fark(106.080) + debit; fark_kurus DEĞİŞMEDİ', $a8['karsilastirma']['fark_kurus'] === 106080 && $a8['karsilastirma']['debit_kurus'] === 50000 && $a8['karsilastirma']['kalan_fark_kurus'] === 156080, json_encode($a8['karsilastirma']));
 ok('v492 s1: sevkiyat.debit = {kurus 50.000, diger_kurus 1.000, liste}', $a8['debit']['kurus'] === 50000 && $a8['debit']['diger_kurus'] === 1000 && $a8['debit']['liste'] === $dbtL);
 ok('v492 s3 (invoice yok): debit gösterilir ama karsilastirma null (kalan fark üretilmez)', $bul($v8['yuklenen'], 'TC800003.10')['debit']['diger_kurus'] === 500 && $bul($v8['yuklenen'], 'TC800003.10')['karsilastirma'] === null);
-ok('v492 kesilen/debit toplamları: kesilen.debit_kurus 50.000, kalan 150.800; debit {sevkiyat 1 (v627: yalnız fiyat farkı debiti olan), kurus 50.000, diger 1.500 / 2 sevkiyat}', $v8['kesilen']['debit_kurus'] === 50000 && $v8['kesilen']['kalan_fark_kurus'] === 150800 && $v8['debit'] === ['sevkiyat' => 1, 'kurus' => 50000, 'diger_kurus' => 1500, 'diger_sevkiyat' => 2], json_encode([$v8['kesilen'], $v8['debit']]));
+ok('v492 kesilen/debit toplamları: kesilen.debit_kurus 50.000, kalan 156.080; debit {sevkiyat 1 (v627: yalnız fiyat farkı debiti olan), kurus 50.000, diger 1.500 / 2 sevkiyat}', $v8['kesilen']['debit_kurus'] === 50000 && $v8['kesilen']['kalan_fark_kurus'] === 156080 && $v8['debit'] === ['sevkiyat' => 1, 'kurus' => 50000, 'diger_kurus' => 1500, 'diger_sevkiyat' => 2], json_encode([$v8['kesilen'], $v8['debit']]));
 ok('v492: debit bakiyeyi / özeti DEĞİŞTİRMEZ (debit ödemeden zaten düşülmüştür)', $v8['cari'] === $v7['cari'] && $v8['ozet'] === $v7['ozet']);
 ok('v492: debit bağlamı yoksa sevkiyat.debit null, toplamlar 0, kalan = fark', $a7['debit'] === null && $v7['debit'] === ['sevkiyat' => 0, 'kurus' => 0, 'diger_kurus' => 0, 'diger_sevkiyat' => 0] && $a7['karsilastirma']['kalan_fark_kurus'] === $a7['karsilastirma']['fark_kurus'] && $a7['karsilastirma']['debit_kurus'] === 0);
 $v9 = siparis_cari_veri(siparis_cari_oku($db, siparis_cari_filtre([], $bugun)), ['bugun' => $bugun, 'tahsilat' => [], 'fatura' => [$ID['s1'] => ['fiyat' => 11000, 'no' => 'IHR2026000000001', 'tarih' => '2026-10-20', 'iskonto' => 0.0]], 'debit' => [$ID['s1'] => ['kurus' => -5, 'diger_kurus' => -1, 'liste' => []]]]);
@@ -319,13 +319,13 @@ ok('iskonto: invoice formülü (18.200 kg × 1,37 = 24.934,00 → %4 = 997,36; n
 $v10 = siparis_cari_veri(siparis_cari_oku($db, siparis_cari_filtre([], $bugun)), ['bugun' => $bugun, 'tahsilat' => ['EUR' => 100000],
     'fatura' => [$ID['s1'] => ['fiyat' => 11000, 'no' => 'IHR2026000000001', 'tarih' => '2026-10-20', 'iskonto' => 4.0]], 'iskonto_varsayilan' => 3.0]);
 $a10 = $bul($v10['yuklenen'], 'TC800001.10'); $b10 = $bul($v10['fiyatli'], 'TC800010.10');
-ok('s1: invoice iskontosu %4 → iskonto 63.168, net 1.516.032 (kaynak fatura)', $a10['iskonto_100'] === 400 && $a10['iskonto_kaynak'] === 'fatura' && $a10['iskonto'] === ['EUR' => 63168] && $a10['net'] === ['EUR' => 1516032], json_encode([$a10['iskonto'], $a10['net']]));
+ok('s1: invoice iskontosu %4 → iskonto 63.379, net 1.521.101 (kaynak fatura)', $a10['iskonto_100'] === 400 && $a10['iskonto_kaynak'] === 'fatura' && $a10['iskonto'] === ['EUR' => 63379] && $a10['net'] === ['EUR' => 1521101], json_encode([$a10['iskonto'], $a10['net']]));
 ok('invoice\'u olmayan fiyatlı sevkiyat varsayılan %3 alır', $b10['iskonto_100'] === 300 && $b10['iskonto_kaynak'] === 'varsayilan' && $b10['net']['EUR'] === $b10['tutar']['EUR'] - siparis_cari_iskonto($b10['tutar']['EUR'], 300));
-$eurBrut = 1581200; $eurNet = 1516032 + $b10['net']['EUR'];
+$eurBrut = 1586480; $eurNet = 1521101 + $b10['net']['EUR'];
 ok('cari EUR: faturalanan = NET toplam, brut/iskonto ayrı, bakiye = net − tahsilat', array_diff_key($v10['cari']['EUR'], ['yuklenen_net' => 1, 'yuklenmemis_net' => 1]) === ['faturalanan' => $eurNet, 'tahsilat' => 100000, 'kesinti' => 0, 'bakiye' => $eurNet - 100000, 'brut' => $eurBrut, 'iskonto' => $eurBrut - $eurNet]
     && $v10['cari']['EUR']['yuklenen_net'] + $v10['cari']['EUR']['yuklenmemis_net'] === $eurNet, json_encode($v10['cari']['EUR']));
-ok('karşılaştırma: brüt alanlar aynı; net alanlar iskontolu (gelen 1.516.032 / kesilen 1.419.264 / fark +96.768)', $a10['karsilastirma']['pc_kurus'] === 1579200 && $a10['karsilastirma']['fatura_kurus'] === 1478400
-    && $a10['karsilastirma']['pc_net_kurus'] === 1516032 && $a10['karsilastirma']['fatura_net_kurus'] === 1419264 && $a10['karsilastirma']['fark_net_kurus'] === 96768, json_encode($a10['karsilastirma']));
+ok('karşılaştırma: brüt alanlar aynı; net alanlar iskontolu (gelen 1.521.101 / kesilen 1.419.264 / fark +101.837)', $a10['karsilastirma']['pc_kurus'] === 1584480 && $a10['karsilastirma']['fatura_kurus'] === 1478400
+    && $a10['karsilastirma']['pc_net_kurus'] === 1521101 && $a10['karsilastirma']['fatura_net_kurus'] === 1419264 && $a10['karsilastirma']['fark_net_kurus'] === 101837, json_encode($a10['karsilastirma']));
 ok('iskonto özeti: oran 400 → 1 sevkiyat, 300 → 2 (EUR s10 + USD s4); varsayılan kullanan 2', $v10['iskonto']['oranlar'] == [400 => 1, 300 => 2] && $v10['iskonto']['varsayilan_sevkiyat'] === 2 && $v10['iskonto']['varsayilan_100'] === 300, json_encode($v10['iskonto']));
 // gerçek vaka (PDF): gelen 1,36 / kesilen 1,37, 12.880 kg, %4 → fark −128,80 brüt; OGL debit 123,65 → kalan fark NET 0 (eskiden −5,15 kalıyordu)
 $db->prepare("UPDATE siparis_kalemler SET fiyat = ?, fiyat_birim = 'KG', pc_koli = 3680, etkin_koli = 3680, koli_icerik = '3,5 KG', para_birimi = 'EUR' WHERE sevkiyat_id = ? AND kalibre = '10'")->execute([1.36, $ID['s1']]);
@@ -423,5 +423,46 @@ rol(['siparis.read', 'reports.export'], false, 3, null);   // beyan okuma YOK
 $rp = uc('siparis_cari.php');
 $ffp = (string)(preg_match('~id="sc-p-fiyat-farki".*?</section>~s', $rp['govde'], $m) ? $m[0] : '');
 ok('v635 sayfa: beyan okuyamayan rol fatura numaralarını görür ama parti no GÖRMEZ', $rp['hata'] === null && str_contains($ffp, 'IHR2026000000071<span class="sc-alt">7.000 kg × 1,10') && !str_contains($rp['govde'], 'parti P-A') && !str_contains($rp['govde'], 'P-B'), (string)$rp['hata']);
+
+// v638: KOLİ bazlı tutar = koli × koli fiyatı (v398 kg-yuvarlama kuralı tutar için kalktı). Gerçek vaka (OGL debit 339DI / 340DI "WRONG PRICE"):
+// 5200 koli × 4,78 €/koli (3,5 kg), %4 iskonto, e-fatura 18.200 kg × 1,37. Eski hesap gelen = 18.200 × 1,37 = 24.934,00 → fark 0, debit 74,88 kalan fark +74,88 bırakıyordu.
+echo "\n=== v638: KOLİ bazlı tutar = koli × koli fiyatı ===\n";
+require_once $ROOT . '/config/siparis_denge.php';
+$t638 = siparis_cari_satir_tutar(5200, 4.78, 3500, 'CAR');
+ok('v638 satır: 5200 × 4,78 = 24.856,00 (eski 1,37 €/kg × 18.200 = 24.934,00); fiyat_koli 47800; fiyat_kg 1,3657 (on-binde, tek yuvarlama)',
+    $t638 === ['baz' => 'koli', 'fiyat_koli' => 47800, 'fiyat_kg' => 13657, 'tutar' => 2485600] && siparis_cari_para($t638['tutar']) === '24.856,00' && siparis_cari_fiyat_kisa($t638['fiyat_kg']) === '1,3657', json_encode($t638));
+$t508 = siparis_cari_satir_tutar(3840, 5.08, 3500, 'KOLI');
+ok('v638 satır: 3840 × 5,08 = 19.507,20 (eski 1,45 €/kg × 13.440 = 19.488,00 → −19,20); fiyat_kg 1,4514',
+    $t508['tutar'] === 1950720 && $t508['fiyat_kg'] === 14514 && $t508['tutar'] - intdiv(13440000 * 14500 + 50000, 100000) === 1920, json_encode($t508));
+ok('v638 satır: 4,80 €/koli → fiyat_kg 1,3714 (eski 1,37); tutar 100 × 4,80 = 480,00', siparis_cari_satir_tutar(100, 4.80, 3500, null) === ['baz' => 'koli', 'fiyat_koli' => 48000, 'fiyat_kg' => 13714, 'tutar' => 48000]);
+$ID['v638a'] = sev($db, ['order_ref' => 'TC800638.10', 'durum' => 'mail_gonderildi', 'yukleme_tarihi' => $dun, 'alici_kodu' => '1099638', 'alici_adi' => 'LIDL TST', 'plakalar' => '34TST638']);
+kalem($db, $ID['v638a'], ['kalibre' => '14', 'aciklama' => 'Testfruit 14 PC', 'koli_icerik' => '3,5 KG', 'po_palet' => 26, 'etkin_palet' => 26, 'etkin_koli' => 5200, 'pc_koli' => 5200, 'fiyat' => 4.78, 'para_birimi' => 'EUR', 'fiyat_birim' => 'CAR', 'fiyat_tarihi' => $dun]);
+$ID['v638b'] = sev($db, ['order_ref' => 'TC800639.10', 'durum' => 'mail_gonderildi', 'yukleme_tarihi' => $dun, 'alici_kodu' => '1099638', 'alici_adi' => 'LIDL TST', 'plakalar' => '34TST639']);
+kalem($db, $ID['v638b'], ['kalibre' => '12', 'aciklama' => 'Testfruit 12 PC', 'koli_icerik' => '3,5 KG', 'po_palet' => 24, 'etkin_palet' => 24, 'etkin_koli' => 3840, 'pc_koli' => 3840, 'fiyat' => 5.08, 'para_birimi' => 'EUR', 'fiyat_birim' => 'CAR', 'fiyat_tarihi' => $dun]);
+$fat638 = [$ID['v638a'] => ['fiyat' => 13700, 'no' => 'IHR2026000000638', 'tarih' => '2026-10-20', 'iskonto' => 4.0, 'net_gram' => 18200000],
+           $ID['v638b'] => ['fiyat' => 14500, 'no' => 'IHR2026000000639', 'tarih' => '2026-10-21', 'iskonto' => 4.0, 'net_gram' => 13440000]];
+$f638 = siparis_cari_filtre(['alici' => '1099638'], $bugun);
+$v638 = siparis_cari_veri(siparis_cari_oku($db, $f638), ['bugun' => $bugun, 'tahsilat' => [], 'fatura' => $fat638]);
+$a638 = $bul($v638['yuklenen'], 'TC800638.10'); $k638 = $a638['karsilastirma'];
+ok('v638 sevkiyat: gelen brüt 24.856,00, iskonto 994,24, net 23.861,76 (kaynak fatura %4)', $a638['tutar'] === ['EUR' => 2485600] && $a638['iskonto'] === ['EUR' => 99424] && $a638['net'] === ['EUR' => 2386176] && $a638['iskonto_kaynak'] === 'fatura', json_encode([$a638['tutar'], $a638['iskonto'], $a638['net']]));
+ok('v638 karşılaştırma (debit yok): gelen net 23.861,76 · kesilen net 23.936,64 · fark net −74,88 (brüt 24.856,00 − 24.934,00 = −78,00)',
+    $k638['kg_kaynak'] === 'invoice' && $k638['gram'] === 18200000 && $k638['pc_kurus'] === 2485600 && $k638['fatura_kurus'] === 2493400 && $k638['fark_kurus'] === -7800
+    && $k638['pc_net_kurus'] === 2386176 && $k638['fatura_net_kurus'] === 2393664 && $k638['fark_net_kurus'] === -7488 && $k638['kalan_fark_net_kurus'] === -7488, json_encode($k638));
+ok('v638 satır fark / kg: gelen 1,3657 − kesilen 1,37 = −0,0043', $a638['satirlar'][0]['fiyat_kg'] === 13657 && $a638['satirlar'][0]['fark_kg'] === -43 && siparis_cari_fark_metin($a638['satirlar'][0]['fark_kg']) === '-0,0043');
+$v638d = siparis_cari_veri(siparis_cari_oku($db, $f638), ['bugun' => $bugun, 'tahsilat' => [], 'fatura' => $fat638, 'debit' => [$ID['v638a'] => ['kurus' => 7488, 'diger_kurus' => 0, 'liste' => []]]]);
+$k638d = $bul($v638d['yuklenen'], 'TC800638.10')['karsilastirma'];
+ok('v638 OGL debit 74,88 (WRONG PRICE 4,58 / 4,60) → kalan fark NET 0, brüt 0 (debit brüt karşılığı 78,00)',
+    $k638d['debit_kurus'] === 7488 && $k638d['debit_brut_kurus'] === 7800 && $k638d['kalan_fark_net_kurus'] === 0 && $k638d['kalan_fark_kurus'] === 0, json_encode($k638d));
+ok('v638 OGL\'nin kendi hesabı: 4,78 × 0,96 = 4,5888 / koli (anlaşılan) vs eski 1,37 × 3,5 × 0,96 = 4,6032 → 5200 koli farkı 74,88',
+    intdiv(5200 * (46032 - 45888) + 50, 100) === 7488);
+$b638 = $bul($v638d['yuklenen'], 'TC800639.10')['karsilastirma'];
+ok('v638 5,08 €/koli: gelen brüt 19.507,20, kesilen 13.440 kg × 1,45 = 19.488,00 → fark +19,20 (eski hesapta 0 görünüyordu)',
+    $b638['pc_kurus'] === 1950720 && $b638['fatura_kurus'] === 1948800 && $b638['fark_kurus'] === 1920, json_encode($b638));
+ok('v638 cari: yüklenen net = Σ (koli × koli fiyatı) − %4; bakiye debit\'ten etkilenmez',
+    $v638d['cari']['EUR']['brut'] === 2485600 + 1950720 && $v638d['cari']['EUR']['faturalanan'] === 2386176 + (1950720 - siparis_cari_iskonto(1950720, 400)) && $v638d['cari']['EUR'] === $v638['cari']['EUR'], json_encode($v638d['cari']['EUR']));
+$dz638 = siparis_denge_satirlar($v638d);
+$dzA = null; foreach ($dz638 as $r) if ($r['order_ref'] === 'TC800638.10') $dzA = $r;
+ok('v638 Fiyat Dengeleme: düzeltilmiş tutarlar — TC800638.10 fark −78,00 brüt, debit 74,88 → kalan 0 (brüt ve net); pc_fiyat 1,3657',
+    $dzA !== null && $dzA['pc_kurus'] === 2485600 && $dzA['fark_kurus'] === -7800 && $dzA['kalan_fark_kurus'] === 0 && $dzA['kalan_fark_net_kurus'] === 0 && $dzA['pc_fiyat'] === 13657, json_encode($dzA));
 
 siparis_test_bitir();

@@ -284,4 +284,86 @@ if ($gercek !== '' && is_file($gercek)) {
     ok('GERÇEK PDF: orkestratör ödemeyi yazar (62.377,44 EUR)', in_array($x['sonuc'], ['alindi', 'zaten'], true) && ($x['odeme']['tutar_kurus'] ?? 0) === 6237744, json_encode($x));
 } else echo "ATLANDI (ODEME_ORNEK_PDF yok)\n";
 
+echo "\n=== J. Bekleyen avizo uyarı bandı (v638: adres_onay / okunamadi mailde var, Ödemeler'e yazılmadı) ===\n";
+class SipJExit extends RuntimeException {}
+$SIPJ = ['kod' => 200];
+function sipj_header(string $h, bool $replace = true, int $code = 0): void { global $SIPJ; if ($code > 0) $SIPJ['kod'] = $code; }
+function sipj_code(?int $c = null) { global $SIPJ; if ($c !== null) $SIPJ['kod'] = $c; return $SIPJ['kod']; }
+function sipj_calistir(string $tmp): void { include $tmp; }
+/** Sayfayı gerçekten çalıştırır (header/exit yakalanır). @return array{govde:string,hata:?string} */
+function sipj_sayfa(string $dosya): array
+{
+    global $ROOT, $SIPJ;
+    $src = (string)file_get_contents($ROOT . '/' . $dosya);
+    $src = preg_replace("/^\s*require_once __DIR__ \. '\/config\/(db|auth)\.php';\s*$/m", '', $src);
+    $src = str_replace('__DIR__', var_export($ROOT, true), $src);
+    $src = preg_replace('/\bheader\(/', 'sipj_header(', $src);
+    $src = preg_replace('/\bhttp_response_code\(/', 'sipj_code(', $src);
+    $src = preg_replace('/\bexit;/', 'throw new SipJExit();', $src);
+    $tmp = sys_get_temp_dir() . '/sipj_' . getmypid() . '_' . basename($dosya);
+    file_put_contents($tmp, $src);
+    $SIPJ = ['kod' => 200]; $_GET = []; $_POST = []; $_SERVER['REQUEST_METHOD'] = 'GET'; $_SERVER['PHP_SELF'] = '/' . $dosya;
+    ob_start(); $hata = null;
+    try { sipj_calistir($tmp); } catch (SipJExit $e) { } catch (Throwable $e) { $hata = $e->getMessage(); }
+    $g = (string)ob_get_clean(); @unlink($tmp);
+    return ['govde' => $g, 'hata' => $hata];
+}
+$IS_ADMIN = true; $PERMS = ['reports.export'];
+$db->exec("DELETE FROM audit_log WHERE action = 'siparis_mail_ek'");   // önceki bölümlerin defter kayıtlarını temizle (J kendi senaryosunu kurar)
+$bos = siparis_odeme_aviz_bekleyenler($db, strtotime($SIMDI));
+ok('J1 defter boş → adet 0, bant boş', $bos['adet'] === 0 && siparis_odeme_aviz_bekleyen_bant($bos, true) === '');
+$mj1 = $mk('odeme-j1', '2026-10-30 10:00:00');
+$mj2 = $mk('odeme-j2', '2026-10-31 10:00:00');
+$db->prepare('UPDATE mail_messages SET from_addr = ? WHERE id = ?')->execute(['yabanci@ornek.test', $mj1]);   // listede olmayan gönderen
+siparis_mail_defter_yaz($mj1, '2', 'adres_onay', $A, 1, ['tur' => 'odeme', 'mesaj' => 'adres onay bekliyor']);
+$b1 = siparis_odeme_aviz_bekleyenler($db, strtotime($SIMDI));
+ok('J2 bir adres_onay → adet 1 (adres_onay 1), satırda adres/konu YOK', $b1['adet'] === 1 && $b1['adres_onay'] === 1 && $b1['okunamadi'] === 0 && count($b1['satirlar']) === 1
+    && !str_contains(json_encode($b1), '@') && !str_contains(json_encode($b1), 'Konu'), json_encode($b1));
+$bant = siparis_odeme_aviz_bekleyen_bant($b1, true);
+ok('J3 bant: sayı + neden + bakiye uyarısı + onay bağlantısı + elle yükleme ipucu; satır içi olay yok', str_contains($bant, '1 ödeme avizosu mailde var ama') && str_contains($bant, 'gönderen adres onayı bekliyor')
+    && str_contains($bant, 'Bakiye eksik tahsilatla') && str_contains($bant, 'siparis_ayarlar.php#mail-kesif') && str_contains($bant, 'Belge yükle ile elle') && !preg_match('/\bon[a-z]+=/i', $bant) && str_contains($bant, 'no-print'), $bant);
+ok('J4 ayar yetkisi yoksa onay bağlantısı YOK (uyarı + ipucu kalır)', !str_contains(siparis_odeme_aviz_bekleyen_bant($b1, false), 'mail-kesif') && str_contains(siparis_odeme_aviz_bekleyen_bant($b1, false), 'Belge yükle'));
+siparis_mail_defter_yaz($mj2, '2', 'okunamadi', $A, 1, ['tur' => 'odeme', 'mesaj' => 'Avizo toplamı tutmuyor']);
+siparis_mail_defter_yaz($mj2, '3', 'baska_tur', $A, 1, ['tur' => 'po']);
+siparis_mail_defter_yaz($mj2, '4', 'okunamadi', $A, 1, ['tur' => 'po']);
+$b2 = siparis_odeme_aviz_bekleyenler($db, strtotime($SIMDI));
+ok('J5 okunamadi(odeme) sayılır; baska_tur / başka türün okunamadi\'si sayılmaz → adet 2', $b2['adet'] === 2 && $b2['okunamadi'] === 1 && $b2['adres_onay'] === 1, json_encode($b2));
+siparis_mail_defter_yaz($mj2, '2', 'alindi', $A, 1, ['tur' => 'odeme']);
+ok('J6 aynı ek sonradan alindi olursa SON karar geçerli → uyarıdan düşer (adet 1)', siparis_odeme_aviz_bekleyenler($db, strtotime($SIMDI))['adet'] === 1);
+$ay = siparis_mail_ayar_oku($db); $ay['gonderen']['odeme'][] = 'yeni-gonderen@ornek.test';
+$db->prepare('UPDATE mail_messages SET from_addr = ? WHERE id = ?')->execute(['yeni-gonderen@ornek.test', $mj1]);
+$kayit = siparis_mail_ayar_kaydet($db, $ay, 1);
+ok('J8 gönderen ödeme listesine eklenince adres_onay uyarısı düşer (sonraki taramada yazılacak)', $kayit['ok'] && siparis_odeme_aviz_bekleyenler($db, strtotime($SIMDI))['adet'] === 0, json_encode($kayit));
+$db->prepare('UPDATE mail_messages SET received_at = ? WHERE id = ?')->execute(['2025-01-01 10:00:00', $mj1]);
+ok('J9 pencere dışı (90 gün öncesi) mail sayılmaz', siparis_odeme_aviz_bekleyenler($db, strtotime($SIMDI))['adet'] === 0);
+// sayfalar
+$db->prepare('UPDATE mail_messages SET received_at = ?, from_addr = ? WHERE id = ?')->execute(['2026-10-30 10:00:00', 'bilinmeyen@ornek.test', $mj1]);
+$ay['gonderen']['odeme'] = array_values(array_diff($ay['gonderen']['odeme'], ['yeni-gonderen@ornek.test'])); siparis_mail_ayar_kaydet($db, $ay, 1);
+$simdiGercek = siparis_odeme_aviz_bekleyenler($db);   // gerçek saat: SIMDI sabit geçmiş tarihli, mailler 2026-10 → pencerede mi?
+$bantSay = static fn(string $g): int => substr_count($g, 'sc-uyari-bant');
+if ($simdiGercek['adet'] === 0) { echo "NOT: mail tarihleri gerçek saate göre pencere dışı; sayfa testleri sabit tarihe yaklaştırılır\n"; $db->exec("UPDATE mail_messages SET received_at = '" . date('Y-m-d H:i:s', time() - 86400) . "'"); }
+$IS_ADMIN = true; $PERMS = ['reports.export'];
+$cari = sipj_sayfa('siparis_cari.php'); $od = sipj_sayfa('siparis_odemeler.php');
+ok('J10 sayfalar hatasız çalışır', $cari['hata'] === null && $od['hata'] === null, (string)$cari['hata'] . ' | ' . (string)$od['hata']);
+ok('J11 bekleyen 1 → Cari Döküm: Özet + Ödemeler panelinde bant (2), Ödemeler sayfasında (1); onay bağlantısı var', $bantSay($cari['govde']) === 2 && $bantSay($od['govde']) === 1
+    && str_contains($cari['govde'], 'data-od-bekleyen="1"') && str_contains($cari['govde'], '#mail-kesif'), 'cari=' . $bantSay($cari['govde']) . ' od=' . $bantSay($od['govde']));
+$oz = (int)strpos($cari['govde'], 'id="sc-p-ozet"'); $bi = (int)strpos($cari['govde'], 'sc-uyari-bant'); $ky = (int)strpos($cari['govde'], 'sc-kartlar');
+ok('J12 Özet panelinde bant kartların ÜSTÜNDE', $oz > 0 && $bi > $oz && $bi < $ky);
+ok('J13 gönderen adres sayfalara sızmaz', !str_contains($cari['govde'] . $od['govde'], 'bilinmeyen@ornek.test'));
+// yetkisiz / ilgisiz
+$IS_ADMIN = false; $PERMS = ['siparis.read'];
+$yet = sipj_sayfa('siparis_cari.php');
+ok('J14 siparis_cari_yetkili() yok → sayfa reddedilir, bant YOK', str_contains((string)$yet['hata'], 'forbidden') && !str_contains($yet['govde'], 'sc-uyari-bant'), (string)$yet['hata']);
+$IS_ADMIN = false; $PERMS = ['siparis.read', 'reports.export'];
+$k = sipj_sayfa('siparis_cari.php');
+ok('J15 cari yetkili ama ayar yetkisi yok → bant var, onay bağlantısı YOK', $bantSay($k['govde']) === 2 && !str_contains($k['govde'], '#mail-kesif'), (string)$k['hata']);
+$IS_ADMIN = true; $PERMS = ['reports.export'];
+$db->exec("DELETE FROM audit_log WHERE action = 'siparis_mail_ek'");
+$c0 = sipj_sayfa('siparis_cari.php'); $o0 = sipj_sayfa('siparis_odemeler.php');
+ok('J16 bekleyen yok → iki sayfada da bant YOK', $bantSay($c0['govde']) === 0 && $bantSay($o0['govde']) === 0 && $c0['hata'] === null);
+// fail-soft
+$db->exec('DROP TABLE mail_messages');
+ok('J17 tablo yok → boş döner, istisna yok', siparis_odeme_aviz_bekleyenler($db)['adet'] === 0);
+$IS_ADMIN = true; $PERMS = ['reports.export'];
+
 siparis_test_bitir();

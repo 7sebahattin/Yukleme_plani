@@ -386,7 +386,7 @@ $r = uc('siparis_cari.php'); $g = $r['govde'];
 $FF = $panel($g, 'fiyat-farki');
 if ($cikti !== '') file_put_contents($cikti . '/cari_debit.html', $g);
 ok('v492 Cari: 200, hata/uyarı yok, HTML dengeli', temiz($r) && $r['kod'] === 200 && html_dengeli($g) === null, (string)$r['hata'] . ' ' . (string)html_dengeli($g));
-ok('v492/v627 Cari: "OGL kesintileri" kartı 500,00 EUR (yalnız fiyat farkı debit\'i), 8 kart', (bool)preg_match('~OGL kesintileri \(debit note\)</span><span class="sc-kart-deger">500,00 EUR</span>~u', $g) && preg_match_all($KART_RE, $panel($g, 'ozet')) === 8);
+ok('v492/v627 Cari: "OGL kesintileri" kartı TOPLAM 502,00 EUR (500,00 fiyat farkı + 2,00 kalite), 8 kart', (bool)preg_match('~OGL kesintileri \(debit note\)</span><span class="sc-kart-deger">502,00 EUR</span>~u', $g) && preg_match_all($KART_RE, $panel($g, 'ozet')) === 8);
 ok('v492/v569 Fiyat farkı: S1 debit 500,00 + belge no; Kalan fark (net, %4) +1.897,76 = +1.397,76 + 500,00', (bool)preg_match('~TC810001\.10.*?500,00<span class="sc-alt">2029-200001</span></td>\s*<td class="num sc-arti"><strong>\+1\.897,76</strong>~su', $FF), substr(strip_tags(kesit($FF, 'TC810001.10', 'TC810002.10')), 0, 300));
 ok('v492 Fiyat farkı: kalite nedenli debit S6\'da "diğer nedenli … (kalan farka girmez, bakiyeden düşülür)", kalan fark = fark (0,00)', str_contains($FF, 'diğer nedenli 2,00 (kalan farka girmez, bakiyeden düşülür)') && (bool)preg_match('~TC810006\.10.*?<strong>0,00</strong>~su', $FF));
 ok('v492/v627 Fiyat farkı TOPLAM: debit 500,00 · kalan +2.368,16 (= +1.868,16 + 500,00); açıklama notu', (bool)preg_match('~class="sc-toplam".*?<td class="num">500,00</td><td class="num sc-arti">\+2\.368,16</td>~su', $FF) && str_contains($FF, 'Kalan fark = fark + debit'));

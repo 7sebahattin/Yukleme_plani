@@ -330,3 +330,73 @@ function siparis_odeme_aviz_isle(PDO $pdo, array $doc, array $kaynak, int $uid, 
         'belirsiz' => $z['belirsiz'], 'mail_id' => (int)($kaynak['m'] ?? 0), 'parca' => (string)($kaynak['p'] ?? ''), 'kaynak' => 'mail'], $uid);
     return $r('alindi', 'Ödeme eklendi (#' . $id . ').', siparis_odeme_aviz_odeme_bilgi($id, $doc, $z));
 }
+
+
+// ── v638: BEKLEYEN / İŞLENMEMİŞ AVİZO MAİLLERİ (salt okunur uyarı bandı kaynağı) ─────────────────────────────
+
+/**
+ * Mailde olup Ödemeler'e YAZILMAMIŞ ödeme avizosu/kesinti ekleri (Cari Döküm + Ödemeler uyarı bandı için).
+ * Kaynak = mail defteri (audit 'siparis_mail_ek'), IMAP'a GİDİLMEZ, hiçbir şey yazılmaz; her hatada / eksik tabloda boş döner (fail-soft).
+ *  • adres_onay  = gönderen adres Ödeme listesinde değil (v634) ve hâlâ eklenmemiş → ödemeye yazılmadı, onay bekliyor.
+ *  • okunamadi   = tur 'odeme' olup PDF doğrulama kapılarından geçmeyen (kalıcı) ek → ödeme yazılmadı, elle girilmeli.
+ * Her (mail, ek parçası) için SON karar geçerlidir (sonradan `alindi` olduysa listelenmez). Pencere = SIPARIS_MAIL_GUN gün.
+ * GİZLİLİK: adres/konu/dosya adı DÖNMEZ (yalnız mail id, tarih, durum, kalıcı genel hata mesajı); keşif adresleri Ayarlar'da gösterilir.
+ * Bilinen sınır: avizo Belge yükle ile elle yüklenirse defter değişmez → uyarı penceresi (90 gün) boyunca sürebilir.
+ * @return array{adet:int,adres_onay:int,okunamadi:int,satirlar:list<array{mail_id:int,tarih:string,durum:string,mesaj:string}>}
+ */
+function siparis_odeme_aviz_bekleyenler(PDO $pdo, ?int $simdi = null): array
+{
+    $bos = ['adet' => 0, 'adres_onay' => 0, 'okunamadi' => 0, 'satirlar' => []];
+    try {
+        if (!function_exists('siparis_mail_ayar_oku') || !function_exists('siparis_mail_belge_turu')) return $bos;
+        $ayar = siparis_mail_ayar_oku($pdo);
+        $odemeListe = array_map('strtolower', array_map('trim', (array)($ayar['gonderen']['odeme'] ?? [])));
+        $baslangic = date('Y-m-d H:i:s', ($simdi ?? time()) - (defined('SIPARIS_MAIL_GUN') ? (int)SIPARIS_MAIL_GUN : 90) * 86400);
+        $st = $pdo->prepare("SELECT a.record_id, a.new_values, m.from_addr, m.received_at FROM audit_log a JOIN mail_messages m ON m.id = a.record_id
+                             WHERE a.module = 'siparis_mail' AND a.action = 'siparis_mail_ek' AND m.received_at >= ? ORDER BY a.id ASC LIMIT 20000");
+        $st->execute([$baslangic]);
+        $son = [];   // [mailId|parca] => son karar
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $j = json_decode((string)$r['new_values'], true);
+            if (!is_array($j) || !isset($j['parca'])) continue;
+            $son[(int)$r['record_id'] . '|' . (string)$j['parca']] = ['j' => $j, 'adres' => strtolower(trim((string)$r['from_addr'])), 'tarih' => (string)$r['received_at'], 'mail' => (int)$r['record_id']];
+        }
+        $out = $bos;
+        foreach ($son as $x) {
+            $sonuc = (string)($x['j']['sonuc'] ?? '');
+            $tur = (string)($x['j']['tur'] ?? '');
+            if ($tur !== 'odeme') continue;
+            if ($sonuc === 'adres_onay') {
+                if ($x['adres'] !== '' && in_array($x['adres'], $odemeListe, true)) continue;   // adres sonradan onaylandı → sonraki taramada yazılır
+                $durum = 'adres_onay';
+            } elseif ($sonuc === 'okunamadi') {
+                $durum = 'okunamadi';
+            } else {
+                continue;
+            }
+            $out[$durum]++;
+            $out['satirlar'][] = ['mail_id' => $x['mail'], 'tarih' => substr($x['tarih'], 0, 10), 'durum' => $durum, 'mesaj' => (string)($x['j']['mesaj'] ?? '')];
+        }
+        $out['adet'] = $out['adres_onay'] + $out['okunamadi'];
+        usort($out['satirlar'], static fn(array $a, array $b): int => strcmp($b['tarih'], $a['tarih']));
+        return $out;
+    } catch (Throwable $e) {
+        return $bos;
+    }
+}
+
+/** Uyarı bandı HTML'i (boşsa ''). Yetki kapısı ÇAĞIRANDA (siparis_cari_yetkili); $ayarBaglanti = Ayarlar'ı açabilir mi. Yazdırmada gizli (no-print). */
+function siparis_odeme_aviz_bekleyen_bant(array $b, bool $ayarBaglanti): string
+{
+    if ((int)($b['adet'] ?? 0) <= 0) return '';
+    $n = (int)$b['adet'];
+    $neden = [];
+    if ((int)$b['adres_onay'] > 0) $neden[] = 'gönderen adres onayı bekliyor';
+    if ((int)$b['okunamadi'] > 0) $neden[] = 'okunamadı';
+    $h = static fn(string $x): string => htmlspecialchars($x, ENT_QUOTES, 'UTF-8');
+    $t = '<div class="sc-not sc-not-uyari sc-uyari-bant no-print" role="alert" data-od-bekleyen="' . $n . '"><strong>⚠ ' . $n . ' ödeme avizosu mailde var ama Ödemeler\'e yazılmadı</strong> ('
+        . $h(implode(' / ', $neden)) . '). Bakiye eksik tahsilatla hesaplanmış olabilir.';
+    if ($ayarBaglanti && (int)$b['adres_onay'] > 0) $t .= ' <a href="siparis_ayarlar.php#mail-kesif">Keşfedilen adresler\'den onaylayın →</a>';
+    $t .= ' <span class="sip-soluk">Ya da avizo PDF\'ini Belge yükle ile elle yükleyin.</span></div>';
+    return $t;
+}
