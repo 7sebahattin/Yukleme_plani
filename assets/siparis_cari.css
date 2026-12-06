@@ -103,36 +103,40 @@ table.sc-tablo .sc-alt { display: block; margin-top: 2px; font-size: .7rem; font
 }
 @media (max-width: 420px) { .sc-kartlar { grid-template-columns: 1fr; } }
 
-/* ── Baskı (A4 yatay) ─────────────────────────────────────────────── */
+/* ── Baskı (A4 yatay; v637: %100 ölçekte taşmadan sığar, üst/alt açıklamalar gizli) ─ */
 @media print {
-  @page { size: A4 landscape; margin: 9mm; }
+  @page { size: A4 landscape; margin: 6mm; }
   html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #fff !important; }
-  .sc-arac, .sc-sekmeler, .sc-meta, .page-head, .no-print, .sc-kart-git { display: none !important; }
-  .sc-baski-bas { display: block; margin: 0 0 6px; border-bottom: 2px solid #111; padding-bottom: 4px; }
-  .sc-baski-bas h1 { margin: 0; font-size: 14pt; }
-  .sc-baski-bas p { margin: 1px 0 0; font-size: 8pt; color: #333; }
+  .sc-arac, .sc-sekmeler, .sc-meta, .page-head, .no-print, .sc-kart-git,
+  .sc-panel-bas p, .sc-aciklama, .sc-bilgi, .sc-panel .od-aviz-ozet, .sc-panel .od-aviz-kart > .sip-soluk { display: none !important; }
+  .sc-baski-bas { display: block; margin: 0 0 4px; border-bottom: 2px solid #111; padding-bottom: 3px; }
+  .sc-baski-bas h1 { margin: 0; font-size: 13pt; }
+  .sc-baski-bas p { margin: 1px 0 0; font-size: 7.5pt; color: #333; }
   .sc-rapor { max-width: none; color: #111; }
+  .sc-panel { margin: 0 0 8px; }
+  .sc-panel-bas { margin: 0 0 4px; }
   .sc-tablo-kap { overflow: visible !important; border: 0; border-radius: 0; }
-  table.sc-tablo { font-size: 7.6pt; color: #111; }
-  table.sc-tablo th, table.sc-tablo td { padding: 2px 4px; border: 1px solid #bbb; }
+  table.sc-tablo { font-size: 6.9pt; color: #111; }
+  table.sc-tablo th, table.sc-tablo td { padding: 2px 3px; border: 1px solid #bbb; }
   table.sc-tablo thead { display: table-header-group; }
-  table.sc-tablo thead th { position: static; background: #e9edf3 !important; color: #111; white-space: normal; }   /* v628: 16 sütunlu Fiyat farkı A4 yataya sığsın */
-  table.sc-tablo .num, table.sc-tablo .sc-nw { white-space: nowrap; }
+  table.sc-tablo thead th, table.sc-tablo thead th.num { position: static; background: #e9edf3 !important; color: #111; white-space: normal; font-size: 6.5pt; line-height: 1.15; }
+  table.sc-tablo td.num, table.sc-tablo td.sc-nw { white-space: nowrap; }
+  table.sc-tablo .sc-alt { font-size: 5.9pt; line-height: 1.15; margin-top: 1px; }
   .sc-panel .od-aviz-kart { border: 0; box-shadow: none; padding: 0; }
-  .sc-panel .data-table { width: 100%; border-collapse: collapse; font-size: 7.6pt; color: #111; }
-  .sc-panel .data-table th, .sc-panel .data-table td { padding: 2px 4px; border: 1px solid #bbb; }
+  .sc-panel .data-table { width: 100%; border-collapse: collapse; font-size: 6.9pt; color: #111; }
+  .sc-panel .data-table th, .sc-panel .data-table td { padding: 2px 3px; border: 1px solid #bbb; }
   .sc-panel .data-table thead { display: table-header-group; }
-  .sc-panel .data-table thead th { background: #e9edf3 !important; color: #111; }
+  .sc-panel .data-table thead th { background: #e9edf3 !important; color: #111; white-space: normal; font-size: 6.5pt; line-height: 1.15; }
   .sc-panel .data-table tr { break-inside: avoid; page-break-inside: avoid; }
   table.sc-tablo tbody.sc-grup, table.sc-tablo tbody.sc-toplam, table.sc-tablo tr { break-inside: avoid; page-break-inside: avoid; }
   .sc-kart { box-shadow: none; border: 1px solid #999; border-left-width: 4px; padding: 5px 8px; break-inside: avoid; }
   .sc-kartlar { grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .sc-kart-deger { font-size: 11pt; }
-  .sc-panel-bas h2 { font-size: 11pt; }
+  .sc-panel-bas h2 { font-size: 10pt; }
   .sc-not { break-inside: avoid; }
   /* "Tümünü yazdır": gizli paneller de basılır, her panel yeni sayfadan */
   body.sc-yazdir-tumu .sc-rapor .sc-panel[hidden] { display: block !important; }
   body.sc-yazdir-tumu .sc-panel + .sc-panel { break-before: page; page-break-before: always; }
 }
 .sc-alt-baslik { margin: 4px 0 8px; font-size: .95rem; }
-@media print { .sc-alt-baslik { font-size: 10pt; margin: 6px 0 4px; } }
+@media print { .sc-alt-baslik { font-size: 9.5pt; margin: 5px 0 3px; } }
