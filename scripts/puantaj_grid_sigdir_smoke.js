@@ -70,6 +70,7 @@ const srv = http.createServer((req, res) => {
         ok('Seçim var: çubuk görünür, tablonun ALTINDA (üstüne binmez), ekranın içinde; sayfa yine kaymaz', s.cubuk && s.cUst >= s.alt - 1 && s.cAlt <= s.vh + 1 && !s.sayfaKayar && s.h < a.h, JSON.stringify([a, s]));
         const son = await p.evaluate((id) => {
             const wr = document.getElementById('pcGridWrap'); wr.scrollTop = wr.scrollHeight;
+            wr.scrollLeft = 0;   // 'bugüne kaydır' ayın ilk günlerini yapışkan isim sütununun ALTINA iter (tarihe bağlı yanlış kırmızı) → ölçülen 1. gün hücresi görünür olsun
             return new Promise(r => requestAnimationFrame(() => {
                 const cb = document.querySelector(`#pcGridWrap input[data-pg-sec="${id}"]`), rc = cb.getBoundingClientRect();
                 const e = document.elementFromPoint(rc.left + rc.width / 2, rc.top + rc.height / 2);
