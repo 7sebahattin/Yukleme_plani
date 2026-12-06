@@ -395,4 +395,29 @@ rol(['siparis.read', 'reports.export'], false, 3, ['DEPO1']);
 $rh = uc('siparis_cari.php', ['bas' => $cokEski, 'bit' => $dun]);
 ok('v628 sayfa: geçmiş dönem → "Tarihsiz siparişler hariç"', $rh['hata'] === null && str_contains($rh['govde'], 'Tarihsiz siparişler hariç (geçmiş dönem)') && !str_contains($rh['govde'], 'TC800008.10'));
 
+echo "\n=== v635: bir sevkiyat, birden çok e-fatura (Invoice › Faturalar) ===\n";
+$lst = siparis_inv_liste_coz(['satirlar' => [
+    ['no' => 'IHR2026000000071', 'tarih' => '2026-10-20', 'parti' => 'P-A', 'net_kg' => '7000', 'fiyat' => '1.10', 'iskonto' => '4', 'efatura_toplam' => ''],
+    ['no' => 'IHR2026000000072', 'tarih' => '2026-10-21', 'parti' => 'P-B', 'net_kg' => '6440', 'fiyat' => '1.20', 'iskonto' => '4', 'efatura_toplam' => '']]]);
+$fo = siparis_cari_fatura_liste_ozet($lst);
+$vl = siparis_cari_veri(siparis_cari_oku($db, siparis_cari_filtre([], $bugun)), ['bugun' => $bugun, 'tahsilat' => [], 'fatura' => [$ID['s1'] => $fo]]);
+$al = $bul($vl['yuklenen'], 'TC800001.10'); $kl = $al['karsilastirma'];
+$brL = $lst[0]['brut_kurus'] + $lst[1]['brut_kurus']; $netL = $lst[0]['net_kurus'] + $lst[1]['net_kurus'];
+ok('v635 karşılaştırma: kesilen = faturaların brüt TOPLAMI, kesilen net = faturaların net TOPLAMI (ağırlıklı fiyattan yeniden hesap YOK)',
+    $kl !== null && $kl['kg_kaynak'] === 'invoice' && $kl['gram'] === 13440000 && $kl['fatura_kurus'] === $brL && $kl['fatura_net_kurus'] === $netL && $brL === 770000 + 772800, json_encode($kl));
+ok('v635 sevkiyat fatura: iki numara + brut_kurus; tek invoice\'ta faturalar [] / brut_kurus null', siparis_cari_fatura_nolar($al['fatura']) === ['IHR2026000000071', 'IHR2026000000072'] && $al['fatura']['brut_kurus'] === $brL
+    && $v7 !== null && ($bul($v7['yuklenen'], 'TC800001.10')['fatura']['faturalar'] ?? null) === [] && array_key_exists('brut_kurus', (array)$bul($v7['yuklenen'], 'TC800001.10')['fatura']) && $bul($v7['yuklenen'], 'TC800001.10')['fatura']['brut_kurus'] === null);
+ok('v635 kesilen özeti liste neti ile', $vl['kesilen']['kesilen_net_kurus'] === $netL && $vl['kesilen']['kesilen_kurus'] === $brL);
+$db->exec('CREATE TABLE IF NOT EXISTS hks_kv (anahtar VARCHAR(60) PRIMARY KEY, deger MEDIUMTEXT)');
+$db->prepare('REPLACE INTO hks_kv (anahtar, deger) VALUES (?, ?)')->execute(['siparis_faturalar_' . $ID['s1'], json_encode(['satirlar' => [
+    ['no' => 'IHR2026000000071', 'tarih' => '2026-10-20', 'parti' => 'P-A', 'net_kg' => 7000, 'fiyat' => '1.10', 'iskonto' => 4.0, 'efatura_toplam' => ''],
+    ['no' => 'IHR2026000000072', 'tarih' => '2026-10-21', 'parti' => 'P-B', 'net_kg' => 6440, 'fiyat' => '1.20', 'iskonto' => 4.0, 'efatura_toplam' => '']]])]);
+rol(['siparis.read', 'reports.export'], true, 1, null);
+$rl = uc('siparis_cari.php');
+$yk = (string)(preg_match('~id="sc-p-yuklenen".*?</section>~s', $rl['govde'], $m) ? $m[0] : '');
+$ff = (string)(preg_match('~id="sc-p-fiyat-farki".*?</section>~s', $rl['govde'], $m) ? $m[0] : '');
+ok('v635 sayfa Yüklenen: "Fatura no" sütunu + iki numara alt alta', $rl['hata'] === null && str_contains($yk, '<th>Fatura no</th>') && str_contains($yk, 'IHR2026000000071<br>IHR2026000000072'), (string)$rl['hata']);
+ok('v635 sayfa Fiyat farkı: her faturanın kg × fiyat · net · parti satırı', str_contains($ff, 'IHR2026000000071<span class="sc-alt">7.000 kg × 1,10') && str_contains($ff, 'parti P-B'));
+ok('v635 sayfa Fiyatlandırılmış: başlık bandında "Fatura no: … / …"', str_contains($rl['govde'], '<strong>Fatura no:</strong> IHR2026000000071 / IHR2026000000072'));
+
 siparis_test_bitir();
