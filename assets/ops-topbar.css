@@ -25,7 +25,7 @@
 
     /* Palet Fişleri sayfasının görünüm alanına temiz sığması için */
     body.has-ops-topbar .pf-page {
-        height: calc(100dvh - 180px);
+        height: calc(100dvh - 172px);
     }
 
     /* Test ortamı şeridi yeni topbar'ın üstüne binmesin */
@@ -41,11 +41,11 @@
 }
 
 /* --------------------------------------------------------------------------
-   Izgara ve Sekme Yapısı (kompakt yatay — ikon + etiket yan yana)
+   Izgara ve Sekme Yapısı (ince yatay — ikon + etiket yan yana)
    -------------------------------------------------------------------------- */
 .ops-topbar {
     display: grid;
-    grid-template-columns: repeat(var(--ops-cols, 9), minmax(120px, 1fr));
+    grid-template-columns: repeat(var(--ops-cols, 9), minmax(116px, 1fr));
     width: 100%;
     margin: 0;
     padding: 0;
@@ -58,9 +58,9 @@
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 7px;
-    min-height: 44px;
-    padding: 8px 10px 9px;
+    gap: 6px;
+    min-height: 36px;
+    padding: 5px 8px 6px;
     cursor: pointer;
     border: none;
     text-align: left;
@@ -85,13 +85,13 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 3px;
+    height: 2.5px;
     background: linear-gradient(90deg, #dc2626 0%, #ef4444 50%, #dc2626 100%);
 }
 
 .ops-icon {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -99,17 +99,17 @@
 }
 
 .ops-icon svg {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
     display: block;
 }
 
 .ops-label {
     font-family: 'Barlow Condensed', 'Segoe UI Condensed', 'Arial Narrow', 'Inter', system-ui, sans-serif;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 700;
-    line-height: 1.15;
-    letter-spacing: 0.035em;
+    line-height: 1.12;
+    letter-spacing: 0.03em;
     text-transform: uppercase;
     max-width: 100%;
 }
@@ -344,7 +344,7 @@ html:not([data-theme="dark"]) .ops-topbar.mode-white .ops-icon {
 
     body.has-ops-topbar .ops-page-bar {
         position: sticky;
-        top: var(--ops-tb-h, 45px);
+        top: var(--ops-tb-h, 37px);
         z-index: 90;
         display: flex !important;
         flex-direction: row !important;
@@ -352,11 +352,11 @@ html:not([data-theme="dark"]) .ops-topbar.mode-white .ops-icon {
         align-items: center !important;
         justify-content: space-between !important;
         gap: 12px !important;
-        min-height: 42px;
+        min-height: 38px;
         margin-left: calc(var(--ops-pad-x) * -1) !important;
         margin-right: calc(var(--ops-pad-x) * -1) !important;
         margin-bottom: 14px !important;
-        padding: 6px var(--ops-pad-x) !important;
+        padding: 5px var(--ops-pad-x) !important;
         box-sizing: border-box;
     }
 
@@ -445,15 +445,19 @@ html:not([data-theme="dark"]) .ops-topbar.mode-white .ops-icon {
     }
 
     /* ----------------------------------------------------------------------
-       6 Muhasebe Modülünde Üstbar ile Tekrarlanan Metin Sekmelerini Gizle
-       (Cari, Stok, Kasa, Fatura, Çek-Senet, Genel Muhasebe — yalnız >= 900px)
+       Muhasebe / Döviz / BI Modüllerinde Üstbar ile Tekrarlanan Sekmeleri Gizle
+       (Cari, Stok, Kasa, Döviz, Fatura, Çek-Senet, Genel Muhasebe, Raporlama — >= 900px)
        ---------------------------------------------------------------------- */
     body.has-ops-topbar nav.cari-sekmeler,
     body.has-ops-topbar nav.st-sekmeler,
     body.has-ops-topbar nav.ks-sekmeler,
     body.has-ops-topbar nav.ft-sekmeler,
     body.has-ops-topbar nav.cs-sekmeler,
-    body.has-ops-topbar nav.muh-sekmeler {
+    body.has-ops-topbar nav.muh-sekmeler,
+    body.has-ops-topbar nav.bi-sekmeler,
+    body.has-ops-topbar .dv-tanimlar nav.dv-sekmeler,
+    body.has-ops-topbar .dv-tanimlar .dv-eylemler > a[href="gunluk_kurlar.php"],
+    body.has-ops-topbar .dv-gunluk .dv-sekmeler .dv-sekme--dis {
         display: none !important;
     }
 
@@ -558,7 +562,7 @@ html:not([data-theme="dark"]) .ops-topbar.mode-white .ops-icon {
         font-size: 12px !important;
         width: auto !important;
         min-width: 112px;
-        max-width: 175px;
+        max-width: 210px;
         margin: 0 !important;
     }
 
@@ -574,6 +578,67 @@ html:not([data-theme="dark"]) .ops-topbar.mode-white .ops-icon {
         background: transparent !important;
         white-space: nowrap;
         flex-shrink: 0;
+    }
+
+    /* Günlük Kurlar & Döviz Tanımları üst şeridi (header.dv-ust) */
+    body.has-ops-topbar .ops-mod-subbar.dv-ust {
+        justify-content: space-between !important;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar.dv-ust .dv-ust-baslik {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 12px !important;
+        margin: 0 !important;
+        min-width: 0;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar.dv-ust .dv-baslik-satir {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px;
+        margin: 0 !important;
+        white-space: nowrap;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar.dv-ust .dv-sekmeler {
+        display: inline-flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 4px;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar.dv-ust .dv-sekme {
+        padding: 4px 10px !important;
+        border-radius: 6px !important;
+        border-bottom: none !important;
+        font-size: 12px !important;
+        line-height: 1.2 !important;
+        white-space: nowrap;
+    }
+
+    html:not([data-theme="dark"]) body.has-ops-topbar .ops-mod-subbar.dv-ust .dv-sekme[aria-current="page"] {
+        background: #dbeafe;
+        color: #1d4ed8;
+    }
+
+    html[data-theme="dark"] body.has-ops-topbar .ops-mod-subbar.dv-ust .dv-sekme[aria-current="page"] {
+        background: #1e3a5f;
+        color: #93c5fd;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar.dv-ust .dv-eylemler {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 6px !important;
+        margin: 0 0 0 auto !important;
+        flex: 0 0 auto;
     }
 
     /* Çek-Senet üst başlık satırı (.cs-baslik) */
