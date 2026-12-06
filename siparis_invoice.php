@@ -79,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($islem === 'faturalar') {   // v635: fatura listesi (birden çok e-fatura; yalnız kayıt — PDF'e dokunmaz)
         $ham = is_array($_POST['f'] ?? null) ? array_slice(array_values(array_filter($_POST['f'], 'is_array')), 0, SIPARIS_INV_LISTE_MAX + 5) : [];
         $ham = array_map(static fn(array $r): array => array_map(static fn($x) => is_scalar($x) ? mb_substr(trim((string)$x), 0, 60, 'UTF-8') : '', $r), $ham);
-        $partiIzinli = can_beyan('read') ? array_values((array)(siparis_beyan_parti_haritasi($pdo, [$id])[$id] ?? [])) : null;
+        $partiIzinli = can_beyan('read') ? array_values(array_map('strval', (array)((siparis_beyan_parti_haritasi($pdo, [$id])[$id] ?? [])['liste'] ?? []))) : null;
         if ($partiIzinli === null) {   // beyan okuyamayan kullanıcı partiyi göremez/değiştiremez → kayıtlı değer numaraya göre korunur
             $eskiParti = [];
             foreach (siparis_inv_liste_oku($pdo, $id) as $l) $eskiParti[(string)$l['no']] = (string)$l['parti'];
@@ -226,7 +226,7 @@ $liste = siparis_inv_liste_oku($pdo, $id);
 $yazL = $yaz && icerik_can('siparis.invoice_olustur');   // liste formu: POST ile AYNI kapı (içerik anahtarı kapalı rol salt okunur görür)
 $lf = $_SESSION['siparis_inv_liste_form'][$id] ?? null;   // başarısız kayıt: tek kullanımlık
 unset($_SESSION['siparis_inv_liste_form']);
-$partiSec = can_beyan('read') ? array_values((array)(siparis_beyan_parti_haritasi($pdo, [$id])[$id] ?? [])) : null;
+$partiSec = can_beyan('read') ? array_values(array_map('strval', (array)((siparis_beyan_parti_haritasi($pdo, [$id])[$id] ?? [])['liste'] ?? []))) : null;
 $listeOneri = false;
 if (is_array($lf)) {
     $lSatir = array_values(array_filter((array)($lf['satirlar'] ?? []), 'is_array'));

@@ -300,7 +300,7 @@ function siparis_beyan_bag_kaldir(PDO $pdo, int $bagId, int $uid): array
  * Kapı: can_beyan('read') yoksa ya da beyan tabloları/kolonları yoksa BOŞ dizi (çağıran Tur no'ya düşer);
  * parti no beyan_redact_fields()'ten geçirilir (bugün hiçbir izin grubunda değil, grup eklenirse otomatik gizlenir).
  * @param list<int> $sevIds
- * @return array<int,array{parti:string,fazla:int}>
+ * @return array<int,array{parti:string,fazla:int,liste:list<string>}>
  */
 function siparis_beyan_parti_haritasi(PDO $pdo, array $sevIds): array
 {
