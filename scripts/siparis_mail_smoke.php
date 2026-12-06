@@ -127,10 +127,39 @@ ok('belge adı .pdf ile biter, kaynak=mail', preg_match('/\.pdf$/i', (string)$be
 ok('>15 MB ek → cok_buyuk, o ek için IMAP bağlantısı açılmadı', ($st[$cDev] ?? '') === 'cok_buyuk');
 ok('message/rfc822 → iletilmis', ($st[$cIlet] ?? '') === 'iletilmis');
 ok('kesik mail + PDF yok → ek_eksik', ($st[$cKesik] ?? '') === 'ek_eksik');
-ok('PDF eki olmayan mail satır AÇMAZ, yalnız özet sayısı', !isset($st[$cPdfsiz]) && $r['son']['pdfsiz'] === 1);
+ok('v638: PDF eki olmayan mail (logo.png) özet sayısına girer VE "pdfsiz" satırı açar (dosya adı + mime görünür)', ($st[$cPdfsiz] ?? '') === 'pdfsiz' && $r['son']['pdfsiz'] === 1
+    && (bool)array_filter($r['son']['satirlar'], static fn(array $x): bool => $x['m'] === $cPdfsiz && str_contains($x['dosya'], 'logo.png') && str_contains($x['dosya'], 'image/png')));
 global $SMT_BAGLANTI;
 ok('yalnız indirilecek TEK ek için IMAP bağlantısı (dev/iletilmiş/kesik için 0)', $SMT_BAGLANTI === 1, "bağlantı: $SMT_BAGLANTI");
-ok('sayaçlar: mail 5, pdf 2, alindi 1, atlandi 3', $r['son']['sayac']['mail'] === 5 && $r['son']['sayac']['pdf'] === 2 && $r['son']['sayac']['alindi'] === 1 && $r['son']['sayac']['atlandi'] === 3, json_encode($r['son']['sayac']));
+ok('sayaçlar: mail 5, pdf 2, alindi 1, atlandi 4 (pdfsiz satırı dahil)', $r['son']['sayac']['mail'] === 5 && $r['son']['sayac']['pdf'] === 2 && $r['son']['sayac']['alindi'] === 1 && $r['son']['sayac']['atlandi'] === 4, json_encode($r['son']['sayac']));
+
+// v638: octet-stream / uzantısız ek + winmail.dat (gerçek vaka: «Asya Fresh…» adlı, uzantısız PDF avizosu "PDF eki olmayan mail" sayılıp hiç indirilmiyordu)
+$sec2 = siparis_mail_pdf_ekleri(['attachments_json' => json_encode([
+    $e('2', 'Asya Fresh123', 'application/octet-stream'), $e('3', 'winmail.dat', 'application/ms-tnef'), $e('4', 'sozlesme.docx', 'application/octet-stream'),
+    $e('5', 'foto.png', 'image/png'), $e('6', 'imza.png', 'image/png', ['inline' => true]), $e('7', 'x', 'application/octet-stream', ['size' => 10]), $e('8', 'Rechnung 12.11', ''), $e('9', 'tablo.xlsx', 'application/vnd.ms-excel')]),
+    'body_truncated' => 0, 'subject' => 'k']);
+ok('v638: octet-stream/boş mime + uzantısız/garip ad → olası PDF (Asya Fresh123, "Rechnung 12.11"); docx/png/10 B hariç', array_column($sec2['olasi'], 'part') === ['2', '8'], json_encode($sec2['olasi']));
+ok('v638: ms-tnef → tnef; inline resim gürültü (diger değil); png + docx + xlsx + 10 B → diger', array_column($sec2['tnef'], 'part') === ['3'] && array_column($sec2['diger'], 'part') === ['4', '5', '7', '9'] && $sec2['ekler'] === [], json_encode($sec2['diger']));
+$db->exec('DELETE FROM mail_messages');
+$oPdf = smt_mail($A, $MAIL[$A], 'c@ornek.test', [smt_ek('2', 'Asya Fresh39792261028094015', smt_pdf('ll-octet'), 'application/octet-stream')], '2026-10-17 08:00:00');
+$oDegil = smt_mail($A, $MAIL[$A], 'c@ornek.test', [smt_ek('2', 'notlar', str_repeat('bu bir PDF degil, duz metin. ', 10), 'application/octet-stream')], '2026-10-17 08:01:00');
+$oTnef = smt_mail($A, $MAIL[$A], 'c@ornek.test', [smt_ek('2', 'winmail.dat', null, 'application/ms-tnef')], '2026-10-17 08:02:00');
+smt_sayac_sifirla();
+$r = smt_tara('lojistik', 1, 'DEPO1', ['simdi' => $SIMDI]);
+$st = array_column($r['son']['satirlar'], 'durum', 'm');
+ok('v638: octet-stream ek %PDF baytlarıyla → indirilip PDF gibi işlendi (alindi), belge adı .pdf', ($st[$oPdf] ?? '') === 'alindi' && (bool)$db->query("SELECT 1 FROM siparis_belgeler WHERE orijinal_ad LIKE 'Asya Fresh39792261028094015.pdf'")->fetchColumn(), json_encode($st));
+ok('v638: octet-stream ek PDF DEĞİL → pdf_degil (belge satırı açılmaz)', ($st[$oDegil] ?? '') === 'pdf_degil' && !$db->query("SELECT 1 FROM siparis_belgeler WHERE orijinal_ad LIKE 'notlar%'")->fetchColumn());
+ok('v638: winmail.dat → tnef satırı (İndirilmedi)', ($st[$oTnef] ?? '') === 'tnef');
+$ledger = $db->query("SELECT record_id, new_values FROM audit_log WHERE action = 'siparis_mail_ek'")->fetchAll(PDO::FETCH_KEY_PAIR);
+ok('v638: pdf_degil deftere yazıldı (kalıcı), tnef yazılmadı', str_contains((string)($ledger[$oDegil] ?? ''), 'pdf_degil') && !isset($ledger[$oTnef]));
+smt_sayac_sifirla();
+$r = smt_tara('lojistik', 1, 'DEPO1', ['simdi' => $SIMDI]);
+$st = array_column($r['son']['satirlar'], 'durum', 'm');
+ok('v638: ikinci taramada pdf_degil yeniden İNDİRİLMEZ (aynı durum), PDF onceden', ($st[$oDegil] ?? '') === 'pdf_degil' && ($st[$oPdf] ?? '') === 'onceden' && ($st[$oTnef] ?? '') === 'tnef');
+ok('v638: pdf_degil/tnef/pdfsiz kartta Türkçe açıklama', (function () use ($r): bool {
+    $h = sipui_mail_durum_html(['durum' => 'tnef', 'dosya' => 'winmail.dat'], [], 'odeme') . sipui_mail_durum_html(['durum' => 'pdf_degil'], [], 'odeme') . sipui_mail_durum_html(['durum' => 'pdfsiz'], [], 'odeme');
+    return str_contains($h, 'winmail.dat (TNEF)') && str_contains($h, 'Belge yükle ile elle') && str_contains($h, 'PDF değil') && str_contains($h, 'PDF eki yok');
+})());
 
 echo "\n=== D. İçe aktarım ===\n";
 $db->exec('DELETE FROM mail_messages');

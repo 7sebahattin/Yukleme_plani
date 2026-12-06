@@ -72,6 +72,8 @@ function siparis_cari_kg_bazli(?string $birim): bool
 
 /**
  * Tek satır: fiyatlar on-binde (4 ondalık tam sayı), tutar kuruş; yarım yukarı, TAM SAYI aritmetiği.
+ * Tutar belgedeki fiyatın kendi biriminden: KG bazlı = gram × kg fiyatı (v628), KOLİ bazlı = koli × koli fiyatı (v638; OGL debit kanıtı).
+ * Diğer birimin fiyatı (koli bazlıda fiyat_kg, kg bazlıda fiyat_koli) yalnız GÖSTERİM / ağırlıklı ortalama içindir — tutar ondan YENİDEN KURULMAZ.
  * @return array{baz:string,fiyat_koli:int,fiyat_kg:int,tutar:int}
  */
 function siparis_cari_satir_tutar(int $koli, float $fiyat, int $koliGram, ?string $fiyatBirim): array
@@ -84,9 +86,12 @@ function siparis_cari_satir_tutar(int $koli, float $fiyat, int $koliGram, ?strin
         // 1,375 €/kg × 18.200 kg 25.025,00 yerine 25.116,00 çıkıyordu ve aynı satırda fiyat/koli yuvarlanmamış fiyattan hesaplanıyordu.
         return ['baz' => 'kg', 'fiyat_koli' => intdiv($f * $g + 500, 1000), 'fiyat_kg' => $f, 'tutar' => intdiv($koli * $g * $f + 50000, 100000)];
     }
-    // KOLİ bazlı (v398 sahip kararı): kg fiyatı = koli fiyatı / koli kg, 2 ondalığa yuvarlanır; tutar yuvarlanmış kg fiyatıyla hesaplanır (invoice kg × kg fiyatıdır)
-    $k = intdiv(20 * $f + $g, 2 * $g);   // v627: kuruş/kg = 10·f/g TEK yuvarlama (eskiden önce 4 ondalığa sonra kuruşa: 1,0324 €/koli ÷ 3,5 kg → 0,30 çıkıyordu, doğrusu 0,29)
-    return ['baz' => 'koli', 'fiyat_koli' => $f, 'fiyat_kg' => $k * 100, 'tutar' => intdiv($koli * $g * $k + 500, 1000)];
+    // KOLİ bazlı — v638: tutar = koli × koli fiyatı (kuruş, TEK yarım yukarı yuvarlama). OGL koli fiyatını anlaşır ve öder; v398'deki
+    // "kg fiyatı 2 ondalığa yuvarlanır, tutar = kg × yuvarlanmış kg fiyatı" kuralı TUTAR için kalktı. Kanıt: TC418910.10 / TC418932.10 —
+    // 5200 koli × 4,78 €/koli = 24.856,00; eski hesap 4,78 / 3,5 = 1,3657 → 1,37 €/kg × 18.200 kg = 24.934,00 (78,00 brüt fazla = %4 iskonto
+    // sonrası 74,88 € = OGL debit 339DI / 340DI "WRONG PRICE"). fiyat_kg yalnız gösterim / ağırlıklı ortalama içindir: kg karşılığı on-binde,
+    // TEK yarım yukarı yuvarlama (f × 1000 / g). Kesilen taraf (e-fatura = kg × 2 ondalık fiyat, siparis_inv_hesapla) DEĞİŞMEDİ.
+    return ['baz' => 'koli', 'fiyat_koli' => $f, 'fiyat_kg' => intdiv(2000 * $f + $g, 2 * $g), 'tutar' => intdiv($koli * $f + 50, 100)];
 }
 
 /** Kuruş → "15.844,80" (negatif "-1.234,56"). */

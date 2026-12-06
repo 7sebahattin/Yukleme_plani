@@ -567,7 +567,7 @@ function sipui_onizle_modal_html(): string
 function sipui_mail_durum_adi(string $durum): string
 {
     return ['alindi' => 'Alındı', 'zaten' => 'Zaten vardı', 'onceden' => 'Daha önce alınmış', 'baska_tur' => 'Başka tür', 'taninmadi' => 'Tanınmadı',
-            'gecersiz' => 'Geçersiz', 'okunamadi' => 'Okunamadı', 'silinmis' => 'Silinmiş', 'cok_buyuk' => 'Çok büyük', 'iletilmis' => 'İletilmiş', 'ek_eksik' => 'Ek eksik', 'ek_yok' => 'Sunucuda yok', 'hata' => 'Hata'][$durum] ?? $durum;
+            'gecersiz' => 'Geçersiz', 'okunamadi' => 'Okunamadı', 'silinmis' => 'Silinmiş', 'cok_buyuk' => 'Çok büyük', 'iletilmis' => 'İletilmiş', 'ek_eksik' => 'Ek eksik', 'ek_yok' => 'Sunucuda yok', 'pdf_degil' => 'PDF değil', 'tnef' => 'winmail.dat', 'pdfsiz' => 'PDF eki yok', 'hata' => 'Hata'][$durum] ?? $durum;
 }
 
 /** v490: avizo ödemesi "tutar PB" metni (h() ile). */
@@ -662,6 +662,12 @@ function sipui_mail_durum_html(array $s, array $belgeGorunur = [], string $kartT
             return 'Ek olarak iletilmiş mail — bu sürümde açılmıyor; PDF\'i elle yükleyin.';
         case 'ek_eksik':
             return 'Mail tam okunamadı (çok büyük ya da bozuk); ek listesi eksik — posta kutusundan indirip elle yükleyin.';
+        case 'pdf_degil':
+            return 'Ek PDF değil (uzantısız/octet-stream ek indirildi, içerik PDF çıkmadı) — alınmadı. PDF ise posta kutusundan indirip Belge yükle ile elle yükleyin.';
+        case 'tnef':
+            return 'Outlook winmail.dat (TNEF) — PDF çıkarılamadı, PDF\'i Belge yükle ile elle yükleyin.';
+        case 'pdfsiz':
+            return 'Mailde PDF eki yok; yalnız başka ek(ler) var (Dosya sütununda) — alınmadı. Avizo bu ekin içindeyse Belge yükle ile elle yükleyin.';
         case 'ek_yok':
             return 'Ek posta sunucusunda bulunamadı (silinmiş ya da klasör yenilenmiş) — tekrar denenmez. Gerekirse elle yükleyin.';
         default:
@@ -762,7 +768,7 @@ function sipui_debit_html(PDO $pdo, int $en = 300, bool $yaz = false, bool $basl
             $es = $x === null ? '<span class="sip-soluk">Sevkiyat artık yok</span>'
                 : (siparis_gorunur($x) ? '<a href="siparis_view.php?id=' . (int)$x['id'] . '">' . h((string)$x['order_ref']) . '</a> <span class="sip-soluk">(' . ($e['yontem'] === 'fatura' ? 'fatura' : ($e['yontem'] === 'elle' ? 'elle' : 'LKW')) . ')</span>' : '<span class="sip-soluk">Başka depo</span>');
         } else $es = $e['durum'] === 'belirsiz' ? 'Birden çok sevkiyat' : ($e['yontem'] === 'iptal' ? '<span class="sip-soluk">İptal sevkiyat (' . h((string)$e['ref']) . ') — bağlayın</span>' : '<span class="sip-soluk">Eşleşmedi</span>');
-        $hesap = !empty($n['fiyat_farki']) ? ($e['durum'] === 'eslesti' && strtoupper((string)($n['pb'] ?? '')) === 'EUR' ? '✓ Kalan farka girer' : '<span class="sip-soluk">Eşleşince girer</span>') : '<span class="sip-soluk">Fiyat farkı değil — girmez</span>';
+        $hesap = !empty($n['fiyat_farki']) ? ($e['durum'] === 'eslesti' && strtoupper((string)($n['pb'] ?? '')) === 'EUR' ? '✓ Kalan farka girer' : '<span class="sip-soluk">Eşleşince girer</span>') : 'Bakiyeden düşer <span class="sip-soluk">(fiyat farkı değil)</span>';
         $o .= '<tr><td class="nowrap">' . h((string)$n['no']) . '</td><td class="nowrap">' . h(sipui_tarih((string)($n['tarih'] ?? ''))) . '</td><td class="nowrap">' . h((string)($n['invoice_no'] ?? '')) . '</td><td>' . $es . '</td>'
             . '<td>' . h((string)($n['neden'] ?? '') !== '' ? (string)$n['neden'] : '—') . '</td><td class="num">' . h($fiyat($n['anlasilan'] ?? null) . ' / ' . $fiyat($n['kesilen'] ?? null)) . '</td>'
             . '<td class="num">' . h(siparis_odeme_aviz_para((int)$n['amount_kurus']) . ' ' . (string)($n['pb'] ?? '')) . '</td><td>' . $hesap . '</td>'

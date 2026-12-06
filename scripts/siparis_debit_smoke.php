@@ -134,6 +134,44 @@ ok('Ödeme taraması: debit PDF alindi, bozuk-sayfalı debit PDF zaten (aynı 2 
 ok('debit satırı: tur=odeme, odeme.debit=true, adet 3, eşleşen/eşleşmeyen sayıları', ($sat[$mD]['tur'] ?? '') === 'odeme' && ($sat[$mD]['odeme']['debit'] ?? false) === true && $sat[$mD]['odeme']['adet'] === 3 && $sat[$mD]['odeme']['yeni'] === 3);
 ok('hks_kv\'de 3 debit kaydı; avizo ödemesi (1) dışında ÖDEME satırı eklenmedi; belge satırı yok', count(siparis_debit_hepsi($db)) === 3 && $denetle('SELECT COUNT(*) FROM siparis_odemeler') === $odemeOnce + 1 && $denetle('SELECT COUNT(*) FROM siparis_belgeler') === $belgeOnce);
 ok('defter: debit satırı alindi + tur=odeme; odeme bilgisi (debit=true) yeniden yüklenebilir', (siparis_mail_defter($db, [$mD])[$mD]['2']['sonuc'] ?? '') === 'alindi' && (siparis_mail_defter($db, [$mD])[$mD]['2']['odeme']['debit'] ?? false) === true);
+// v638: mailden gelen debit'in kaynak PDF'i de saklanır (tek dosya, çok belgeli PDF'te hepsine bağlı)
+$dir637 = rtrim(SIPARIS_DEPO_DIR, '/') . '/';
+$dy = static fn(string $no): ?string => ($k = siparis_debit_oku($db, $no)) && !empty($k['dosya']) ? $dir637 . $k['dosya'] : null;
+$dn = ['2029-100001', '2029-100002', '2029-100003']; $dosyalar = array_map($dy, $dn);
+$temizle = [];
+foreach ($dosyalar as $f) if ($f !== null) $temizle[] = $f;
+ok('v638 mail debit: 3 belgenin hepsinde dosya kv kaydı var, dosya diskte, 32hex.pdf', !in_array(null, $dosyalar, true) && !array_filter($dosyalar, static fn($f) => !is_file($f) || !preg_match('/\/[a-f0-9]{32}\.pdf$/', $f)), json_encode($dosyalar));
+ok('v638 çok belgeli PDF: üç belge AYNI dosyayı paylaşır; dosya_ad ek adı; kaynak mail', count(array_unique($dosyalar)) === 1 && (siparis_debit_oku($db, $dn[0])['dosya_ad'] ?? '') === 'debit.pdf' && (siparis_debit_oku($db, $dn[0])['kaynak'] ?? '') === 'mail');
+ok('v638 panel: mail debit için «📄 PDF» + «📧 mail»', ($pl = sipui_debit_html($db, 300, true)) && str_contains($pl, 'siparis_kesinti.php?dosya=2029-100001') && str_contains($pl, '📧 mail'));
+$kvA = siparis_debit_oku($db, $dn[1]); $eskiDosya = $kvA['dosya']; unset($kvA['dosya'], $kvA['dosya_ad']); siparis_debit_kaydet($db, $dn[1], $kvA);   // dosyasız mail kaydı simülasyonu
+$tmp637 = tempnam(sys_get_temp_dir(), 'dbm'); file_put_contents($tmp637, "%PDF-1.4\n%sentetik\n");
+$say = static fn(): int => count(glob($dir637 . '*.pdf') ?: []);
+$x637 = siparis_debit_isle_dosyali($db, $doc, ['m' => 1, 'h' => 1, 'p' => '2'], 1, $tmp637, 'yeniden.pdf');
+$kA = siparis_debit_oku($db, $dn[1]); $k0 = siparis_debit_oku($db, $dn[0]);
+if (!empty($kA['dosya'])) $temizle[] = $dir637 . $kA['dosya'];
+ok('v638 zaten + dosyası yok → dosya eklenir', $x637['sonuc'] === 'zaten' && !empty($kA['dosya']) && $kA['dosya'] !== $eskiDosya && ($kA['dosya_ad'] ?? '') === 'yeniden.pdf' && is_file($dir637 . $kA['dosya']));
+ok('v638 var olan dosya ASLA ezilmez (belge 1 ve 3 aynı kaldı)', ($k0['dosya'] ?? '') === basename((string)$dosyalar[0]) && (siparis_debit_oku($db, $dn[2])['dosya'] ?? '') === basename((string)$dosyalar[2]));
+$tmp637b = tempnam(sys_get_temp_dir(), 'dbm'); file_put_contents($tmp637b, "%PDF-1.4\n%sentetik2\n");
+$n1 = $say();
+siparis_debit_isle_dosyali($db, $doc, ['m' => 1], 1, $tmp637b, 'hepsi-dolu.pdf');
+ok('v638 hepsinde dosya varken yeni PDF artık dosya BIRAKMAZ', $say() === $n1);
+$xs = siparis_debit_isle_dosyali($db, $doc, ['m' => 1], 1, '/yok/yok.pdf', 'x.pdf');
+ok('v638 saklama başarısızsa (fail soft) işlem aynen sürer: sonuç zaten', $xs['sonuc'] === 'zaten');
+$yeniDoc = ['ok' => true, 'doc_type' => 'debit_note', 'notes' => [['no' => '2029-100777', 'date' => '2026-11-02', 'invoice_no' => '', 'pb' => 'EUR', 'amount_kurus' => 500]]];
+$xs2 = siparis_debit_isle_dosyali($db, $yeniDoc, ['m' => 1], 1, '/yok/yok.pdf', 'x.pdf');
+ok('v638 saklama başarısız + yeni belge: kayıt yine açılır, dosyasız', $xs2['sonuc'] === 'alindi' && empty(siparis_debit_oku($db, '2029-100777')['dosya']));
+$xs3 = siparis_debit_isle_dosyali($db, ['ok' => false, 'hata' => 'x'], [], 1, $tmp637b, 'x.pdf');
+ok('v638 okunamayan doküman: dosya saklanmaz/artık yok', $xs3['sonuc'] === 'okunamadi' && $say() === $n1);
+// elle yükleme (v636) aynı PDF'i dosyasız mail kaydına ekler, var olanı ezmez
+$kB = siparis_debit_oku($db, $dn[2]); unset($kB['dosya'], $kB['dosya_ad']); siparis_debit_kaydet($db, $dn[2], $kB);
+$tasi637 = static fn(string $a, string $b): bool => copy($a, $b);
+$el = siparis_debit_elle_ekle($db, [], ['name' => 'elle.pdf', 'tmp_name' => $tmp637, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmp637)], 1, $tasi637, static fn(string $f): array => $doc);
+$kC = siparis_debit_oku($db, $dn[2]); $kD = siparis_debit_oku($db, $dn[0]);
+if (!empty($kC['dosya'])) $temizle[] = $dir637 . $kC['dosya'];
+ok('v638 elle yükleme: dosyasız mail kaydına dosya eklenir, dosyalı olan (belge 1) EZİLMEZ', $el['ok'] && ($kC['dosya_ad'] ?? '') === 'elle.pdf' && ($kD['dosya_ad'] ?? '') === 'debit.pdf', json_encode($el));
+foreach (array_unique($temizle) as $f) @unlink($f);   // yalnız bu testin kaydettiği dosyalar (depo = gerçek storage/siparis)
+@unlink($tmp637); @unlink($tmp637b);
+$db->exec("DELETE FROM hks_kv WHERE anahtar LIKE '%2029-100777'");   // yalnız bu testin açtığı kayıt
 smt_sayac_sifirla();
 $r = smt_tara('odeme', 1, 'DEPO1', ['simdi' => $SIMDI]);
 global $SMT_BAGLANTI;
@@ -160,7 +198,7 @@ $son = ['tur' => 'odeme', 'sayac' => ['mail' => 1, 'pdf' => 1, 'alindi' => 1, 'z
 $sonH = sipui_mail_sonuc_html($db, $son, [$A]);
 ok('sonuç kartı: debit eklenen tutarı "Eklenen ödeme" toplamına KATILMAZ', !str_contains($sonH, 'Eklenen ödeme'));
 $panel = sipui_debit_html($db);
-ok('Ödemeler paneli: 4 debit note, para birimi başına toplam, eşleşen sevkiyat + yöntem, «Kalan farka girer»', str_contains($panel, '4 debit note') && str_contains($panel, 'TC900001.10') && str_contains($panel, 'Kalan farka girer') && str_contains($panel, 'Fiyat farkı değil'), substr(strip_tags($panel), 0, 400));
+ok('Ödemeler paneli: 4 debit note, para birimi başına toplam, eşleşen sevkiyat + yöntem, «Kalan farka girer»', str_contains($panel, '4 debit note') && str_contains($panel, 'TC900001.10') && str_contains($panel, 'Kalan farka girer') && str_contains($panel, 'Bakiyeden düşer') && str_contains($panel, '(fiyat farkı değil)'), substr(strip_tags($panel), 0, 400));
 ok('panel XSS: kullanıcı verisi h() ile kaçırılır', !str_contains($panel, '<script'));
 $bosP = (function () use ($db): string { $db->exec("DELETE FROM hks_kv WHERE anahtar LIKE 'siparis_debit_%'"); return sipui_debit_html($db); })();
 ok('debit yokken panel yönlendirici metin verir', str_contains($bosP, 'Kayıtlı debit note yok'));

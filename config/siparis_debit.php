@@ -221,6 +221,46 @@ function siparis_debit_isle(PDO $pdo, array $doc, array $kaynak, int $uid): arra
     return $r($yeni > 0 ? 'alindi' : 'zaten', $yeni > 0 ? ($yeni . ' debit note eklendi' . ($zaten > 0 ? ', ' . $zaten . ' zaten vardı' : '') . $ek) : ('Debit note zaten kayıtlı (' . $zaten . ' belge)'), $bilgi);
 }
 
+/**
+ * v638: MAİL yolu — debit note PDF'i işlenirken kaynak PDF'i de saklar (storage/siparis/<32hex>.pdf, kv `dosya`/`dosya_ad`).
+ * Bir PDF birden çok belge taşıyabilir: tek dosya hepsine bağlanır. Kayıt zaten vardı ama dosyası yoksa dosya eklenir;
+ * var olan `dosya` ASLA ezilmez. Saklama başarısızsa (fail soft) siparis_debit_isle aynen eskisi gibi çalışır.
+ * $tmp = geçici PDF yolu, $ad = orijinal ek adı, $mover test kancası (varsayılan copy).
+ * @return array{sonuc:string,mesaj:string,odeme:?array}
+ */
+function siparis_debit_isle_dosyali(PDO $pdo, array $doc, array $kaynak, int $uid, string $tmp, string $ad, ?callable $mover = null): array
+{
+    $dosya = null;
+    try {
+        if ($tmp !== '' && is_file($tmp) && siparis_debit_kv_yazilabilir($pdo)) {
+            $d = siparis_debit_dosya_sakla(['name' => $ad !== '' ? $ad : 'kesinti.pdf', 'tmp_name' => $tmp, 'error' => UPLOAD_ERR_OK, 'size' => (int)@filesize($tmp)], $mover ?? 'copy');
+            if (!empty($d['ok'])) $dosya = $d;
+        }
+    } catch (Throwable $e) {
+        $dosya = null;
+    }
+    $kaynak['ek'] = (array)($kaynak['ek'] ?? []) + ($dosya !== null ? ['dosya' => $dosya['disk'], 'dosya_ad' => $dosya['ad']] : []);
+    $x = siparis_debit_isle($pdo, $doc, $kaynak, $uid);
+    if ($dosya === null) return $x;
+    $kullanildi = false;
+    if (in_array($x['sonuc'], ['alindi', 'zaten'], true)) {
+        foreach ((array)($doc['notes'] ?? []) as $n) {
+            $no = (string)($n['no'] ?? '');
+            if (!siparis_debit_no_gecerli($no)) continue;
+            $kv = siparis_debit_oku($pdo, $no);
+            if ($kv === null) continue;
+            if (empty($kv['dosya'])) {
+                $kv['dosya'] = $dosya['disk']; $kv['dosya_ad'] = $dosya['ad'];
+                if (siparis_debit_kaydet($pdo, $no, $kv)) $kullanildi = true;
+            } elseif ((string)$kv['dosya'] === $dosya['disk']) {
+                $kullanildi = true;
+            }
+        }
+    }
+    if (!$kullanildi) @unlink(rtrim(SIPARIS_DEPO_DIR, '/') . '/' . $dosya['disk']);   // hiçbir kayda bağlanmadı → artık dosya bırakma
+    return $x;
+}
+
 /** hks_kv yazılabilir mi (tablo yoksa/yazma hatasında geçici hata dönmek için; sahte anahtar yazmaz — yalnız tablo varlığını yoklar). */
 function siparis_debit_kv_yazilabilir(PDO $pdo): bool
 {
@@ -314,6 +354,9 @@ function siparis_debit_elle_ekle(PDO $pdo, array $in, ?array $file, int $uid, ?c
                 if ($tek && $sid > 0 && (int)($kv['sid'] ?? 0) !== $sid) { $kv['sid'] = $sid; $degis = true; }
                 if ($degis) siparis_debit_kaydet($pdo, $no, $kv);
             }
+            $kullanildi = false;
+            foreach ($nolar as $nn) { $k2 = siparis_debit_oku($pdo, $nn); if ($k2 !== null && (string)($k2['dosya'] ?? '') === $dosya['disk']) { $kullanildi = true; break; } }
+            if (!$kullanildi) @unlink(rtrim(SIPARIS_DEPO_DIR, '/') . '/' . $dosya['disk']);   // v638: hiçbir kayda bağlanmadıysa (hepsinde dosya vardı) artık dosya bırakma
             if (!in_array($x['sonuc'], ['alindi', 'zaten'], true)) return ['ok' => false, 'mesaj' => (string)$x['mesaj']];
             $esl = (int)($x['odeme']['eslesen'] ?? 0);
             return ['ok' => true, 'no' => $nolar, 'mesaj' => 'PDF okundu: ' . $x['mesaj'] . ' · ' . $esl . ' / ' . count($nolar) . ' sevkiyata eşleşti.'
