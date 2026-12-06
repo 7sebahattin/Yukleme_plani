@@ -34,7 +34,7 @@ foreach (glob($ROOT . '/siparis*.php') ?: [] as $f) {
 }
 sort($sayfalar);
 $BEKLENEN = ['siparis_ayarlar.php', 'siparis_belge.php', 'siparis_beyan_bagla.php', 'siparis_cari.php', 'siparis_denge.php', 'siparis_dosya.php', 'siparis_eml.php', 'siparis_invoice.php', 'siparis_kaydet.php', 'siparis_kesinti.php',
-             'siparis_mail.php', 'siparis_odeme.php', 'siparis_odemeler.php', 'siparis_paylas.php', 'siparis_pkl.php', 'siparis_view.php', 'siparis_yazdir.php', 'siparis_yukle.php', 'siparis_zip.php', 'siparisler.php'];
+             'siparis_mail.php', 'siparis_odeme.php', 'siparis_odemeler.php', 'siparis_paylas.php', 'siparis_pkl.php', 'siparis_push.php', 'siparis_view.php', 'siparis_yazdir.php', 'siparis_yukle.php', 'siparis_zip.php', 'siparisler.php'];
 
 echo "=== Kapı tek kaynak ===\n";
 ok('helpers.php can_siparis() tanımlı', str_contains($helpers, 'function can_siparis(string $perm): bool'));
@@ -380,7 +380,8 @@ ok('siparis_belge.php açık sevkiyat sorgusu siparis_kapanmamis_sql() kullanır
 
 echo "\n=== v490: Ödeme sorgula — tek yazma yolu, belge satırı yok, tür-başı yetki ===\n";
 $av = kod_oku('config/siparis_odeme_aviz.php'); $core490 = oku('config/siparis_pdf.php'); $eslKod = oku('config/siparis_eslestir.php');
-$smOdeme = (function () use ($sm): string { $i = strpos($sm, "in_array('odeme', \$beklenen, true)"); $j = $i === false ? false : strpos($sm, 'SELECT id, deleted_at FROM siparis_belgeler WHERE sha256', $i); return $i === false || $j === false ? '' : substr($sm, $i, $j - $i); })();
+// v634: ödeme dalı ortak closure'da ($odemeIsle; Ödeme düğmesi + otomatik tarama aynı yolu kullanır)
+$smOdeme = (function () use ($sm): string { $i = strpos($sm, '$odemeIsle = static function'); $j = $i === false ? false : strpos($sm, 'SELECT id, deleted_at FROM siparis_belgeler WHERE sha256', $i); return $i === false || $j === false ? '' : substr($sm, $i, $j - $i); })();
 ok('siparis_mail.php (uç) siparis_cari.php\'yi yüklüyor ve siparis_mail_tur_yetkisi( ile tür-başı yetki soruyor', str_contains($smUc, "config/siparis_cari.php") && str_contains($smUc, 'siparis_mail_tur_yetkisi('));
 ok('config/siparis_mail.php siparis_odeme_aviz_isle( çağırıyor; ödeme dalında siparis_odeme_ekle / siparis_dosya_yukle_isle / siparis_belgeler yazımı YOK', str_contains($sm, 'siparis_odeme_aviz_isle(') && $smOdeme !== '' && !preg_match('/siparis_odeme_ekle\(|siparis_dosya_yukle_isle\(|INSERT\s+INTO\s+siparis_belgeler/i', $smOdeme));
 ok('config/siparis_odeme_aviz.php: ödemeyi YALNIZ siparis_odeme_ekle( ile yazar; siparis_odemeler\'e doğrudan INSERT/UPDATE/DELETE YOK', str_contains($av, 'siparis_odeme_ekle(') && !preg_match('/\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?siparis_odemeler/i', $av));
@@ -394,7 +395,7 @@ ok('v492 config/siparis_debit.php: doğrudan istek → 404 (tam yol), e-posta li
 ok('v492 siparis_mail.php debit dalı: siparis_debit_isle( çağırıyor, ödeme dalında siparis_odeme_ekle( YOK', str_contains($sm, 'siparis_debit_isle(') && !preg_match('/siparis_odeme_ekle\(/', $smOdeme));
 preg_match('/function siparis_pdf_tur_kodu\b.*?\n\}/s', $eslKod, $tk);
 ok('siparis_pdf_tur_kodu() payment_advice / odeme İÇERMİYOR (odeme mail-katmanı tür kodu: siparis_mail_belge_tur_kodu)', !empty($tk[0]) && !str_contains($tk[0], 'payment_advice') && !str_contains($tk[0], "'odeme'") && str_contains($sm, "['payment_advice', 'debit_note'], true) ? 'odeme'"));   // v492: debit note da 'odeme' mail-katmanı türü
-ok("SIPARIS_PDF_SURUM hâlâ 'v4' (bump edilmedi; avizo sürümü SIPARIS_ODEME_AVIZO_SURUM ayrı)", str_contains($core490, "const SIPARIS_PDF_SURUM = 'v4'") && str_contains($av, "const SIPARIS_ODEME_AVIZO_SURUM = 'a3'"));   // v492: debit note → a2; v529: çok sayfalı + Invoice biçimli debit → a3
+ok("SIPARIS_PDF_SURUM hâlâ 'v4' (bump edilmedi; avizo sürümü SIPARIS_ODEME_AVIZO_SURUM ayrı)", str_contains($core490, "const SIPARIS_PDF_SURUM = 'v4'") && str_contains($av, "const SIPARIS_ODEME_AVIZO_SURUM = 'a4'"));   // v492: debit note → a2; v529 → a3; v635: eksi fiyatlı yuvarlama satırı → a4
 ok('baslat/adim/vazgec ödeme kapısı fail-closed: siparis_mail_odeme_yetkisi( en az 3 yerde çağrılıyor + function_exists korumalı', substr_count($sm, 'siparis_mail_odeme_yetkisi()') >= 4 && str_contains($sm, "function_exists('siparis_cari_yetkili') && function_exists('siparis_odeme_yetkili')"));
 ok('siparisler.php: düğme/son sonuç/yarım tarama yalnız siparis_mail_tur_yetkisi( ile süzülmüş türler için', str_contains(kod_oku('siparisler.php'), 'siparis_mail_tur_yetkisi($t)') && str_contains(kod_oku('siparisler.php'), 'in_array($mY[\'tur\'], $mTurler, true)'));
 ok('siparis_ayarlar.php: g_odeme post\'u + textarea (listeyi sessizce boşaltmaz)', str_contains(oku('siparis_ayarlar.php'), "'odeme' => (string)(\$_POST['g_odeme'] ?? '')") && str_contains(oku('siparis_ayarlar.php'), "'g_odeme'"));

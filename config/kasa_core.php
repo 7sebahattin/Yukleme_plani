@@ -21,7 +21,7 @@ require_once __DIR__ . '/buyuk_harf.php';
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
-require_once __DIR__ . '/cari_core.php';   // cari_* yardımcıları (kuruş, tutar/kur/tarih ayrıştırma, tx, hata, json) + cari bağı
+if (!function_exists('cari_tx')) require_once __DIR__ . '/cari_core.php';   // cari_* yardımcıları (kuruş, tutar/kur/tarih ayrıştırma, tx, hata, json) + cari bağı
 
 const KASA_IC_HATA = 4545;                    // hareket transaction'ını geri alan iç hata kodu (RuntimeException)
 const KASA_TEVSIK_SINIRI_KURUS = 3000000;     // 30.000,00 TL — VUK GT 575 (30.11.2024): nakit cari tahsilat/ödeme için uyarı eşiği
@@ -431,6 +431,13 @@ function kasa_kart_dogrula(PDO $pdo, array $g, ?int $id, ?array $eski = null): a
     return $h ? ['ok' => false, 'hatalar' => $h] : ['ok' => true, 'veri' => $v];
 }
 
+/** v632: audit'e IBAN DEĞERİ yazılmaz — [var] / [yok] bayrağı. */
+function kasa_kart_audit_veri(array $v): array
+{
+    if (array_key_exists('iban', $v)) $v['iban'] = ($v['iban'] ?? '') !== '' ? '[var]' : '[yok]';
+    return $v;
+}
+
 /** Kartın (iptaller dahil) hareket satırı sayısı. */
 function kasa_kart_hareket_say(PDO $pdo, int $id): int
 {
@@ -473,7 +480,7 @@ function kasa_kart_kaydet(PDO $pdo, array $g, int $uid, ?int $id = null): array
             return kasa_hata('Kasa kaydedilemedi (kod çakışması olabilir).', ['kod' => 'kullanimda', 'alanlar' => ['kod' => 'Kod çakışması.']]);
         }
         $yid = (int)$pdo->lastInsertId();
-        audit_log_event('create', 'kasa', $yid, null, ['kayit' => 'kart'] + $v);
+        audit_log_event('create', 'kasa', $yid, null, ['kayit' => 'kart'] + kasa_kart_audit_veri($v));
         return ['ok' => true, 'hata' => null, 'id' => $yid];
     }
 
@@ -488,7 +495,7 @@ function kasa_kart_kaydet(PDO $pdo, array $g, int $uid, ?int $id = null): array
         } catch (PDOException $e) {
             return kasa_hata('Kasa güncellenemedi (kod çakışması olabilir).', ['kod' => 'kullanimda', 'alanlar' => ['kod' => 'Kod çakışması.']]);
         }
-        audit_log_event('update', 'kasa', $id, ['kayit' => 'kart'] + $eskiFark, ['kayit' => 'kart'] + $fark);
+        audit_log_event('update', 'kasa', $id, ['kayit' => 'kart'] + kasa_kart_audit_veri($eskiFark), ['kayit' => 'kart'] + kasa_kart_audit_veri($fark));
     }
     return ['ok' => true, 'hata' => null, 'id' => $id];
 }

@@ -4,7 +4,7 @@
 //
 // Akış: post_max_size koruması (CSRF'ten ÖNCE, hiçbir şey değiştirmez) → csrf_check → kapı →
 // (varsa) hedef sevkiyat görünürlüğü → her dosya: siparis_dosya_yukle_isle()
-// → oturuma özet + PRG. Belge türü DOSYA ADINDAN DEĞİL içerikten anlaşılır.
+// → oturuma özet + PRG. v635: OGL ödeme avizosu / debit note önce siparis_odeme_belge_yukle() ile Ödemeler'e gider. Belge türü DOSYA ADINDAN DEĞİL içerikten anlaşılır.
 // Dosya başına iş siparis_dosya_yukle_isle() (kaydet + işle + audit) — mailden alma (siparis_mail.php) ile ORTAK.
 // =========================================================
 declare(strict_types=1);
@@ -12,6 +12,8 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/siparis_core.php';
 require_once __DIR__ . '/config/siparis_eslestir.php';
+require_once __DIR__ . '/config/siparis_cari.php';
+require_once __DIR__ . '/config/siparis_debit.php';
 require_once __DIR__ . '/_siparis_ortak.php';
 $auth_user = require_login();
 
@@ -71,7 +73,15 @@ $depo = $hedef !== null ? (string)$hedef['depo'] : (string)(active_depot() ?? ''
 $moverFn = PHP_SAPI === 'cli' ? 'copy' : null;   // web'de move_uploaded_file; CLI (testler) move_uploaded_file'ı kullanamaz
 $sonuclar = [];
 $say = ['ok' => 0, 'hata' => 0];
+$odemeYetkili = siparis_odeme_belge_yetkili();   // v635: avizo/debit elle yükleme → Ödemeler (kesinti girişiyle aynı kapı)
 foreach ($dosyalar as $dosya) {
+    // v635: OGL ödeme belgesi (avizo / debit note) sipariş belgesi DEĞİL — siparis_belgeler'e girmez, ödemelere yazılır
+    $r = siparis_odeme_belge_yukle($pdo, $dosya, $uid, $odemeYetkili, $moverFn, $hedef !== null ? (int)$hedef['id'] : 0);
+    if ($r !== null) {
+        if (in_array($r['durum'], ['islendi', 'zaten'], true)) $say['ok']++; else $say['hata']++;
+        $sonuclar[] = $r;
+        continue;
+    }
     // v378: gövde ORTAK fonksiyonda (config/siparis_eslestir.php) — mailden alma yolu aynısını çağırır; burada kopya YOK
     $r = siparis_dosya_yukle_isle($pdo, $dosya, $uid, $depo, $hedef, $moverFn);
     if (in_array($r['durum'], ['islendi', 'zaten'], true)) $say['ok']++; else $say['hata']++;

@@ -31,7 +31,7 @@ require_once __DIR__ . '/siparis_odeme_aviz.php';   // v490: avizo → ödeme (m
 require_once __DIR__ . '/siparis_debit.php';          // v492: debit note → hks_kv (ödeme YAZMAZ)
 require_once __DIR__ . '/siparis_bildirim.php';        // v529: 🔔 bildirim akışı (tarama bitince yeni gelenler)
 
-const SIPARIS_MAIL_GUN = 15;            // sabit pencere (ekranda yazar)
+const SIPARIS_MAIL_GUN = 90;            // sabit pencere (ekranda yazar; v634: 15 → 90 gün, sahip kararı)
 const SIPARIS_MAIL_ADIM_SN = 20;        // tek HTTP adımının süre bütçesi
 const SIPARIS_MAIL_ADIM_EK = 6;         // tek adımda en çok ek
 const SIPARIS_MAIL_MAX_MAIL = 300;      // aday mail sınırı
@@ -39,7 +39,8 @@ const SIPARIS_MAIL_MAX_EK = 100;        // tek taramada indirilecek en çok ek
 const SIPARIS_MAIL_KIRA_SN = 120;       // başka kullanıcının taraması en az bu kadar sessizse devralınabilir
 const SIPARIS_MAIL_SON_SATIR = 150;     // saklanan sonuç satırı sınırı
 const SIPARIS_MAIL_BAYAT_DK = 30;       // posta kutusu senkronu bundan eskiyse uyarı
-const SIPARIS_MAIL_GONDEREN_MAX = 10;   // tür başına en çok gönderen adresi
+const SIPARIS_MAIL_GONDEREN_MAX = 25;   // tür başına en çok gönderen adresi (v634: 10 → 25; keşfedilen adresler eklenebilsin)
+const SIPARIS_MAIL_KESIF_MAX = 30;      // v634: Ayarlar › Keşfedilen adresler listesinde en çok satır
 const SIPARIS_MAIL_KV_AYAR = 'siparis_mail_ayar';
 const SIPARIS_MAIL_KV_TARAMA = 'siparis_mail_tarama';   // son sonuç: 'siparis_mail_son_<tur>'
 const SIPARIS_MAIL_KV_SON = 'siparis_mail_son_';
@@ -201,7 +202,7 @@ function siparis_mail_hesaplar(PDO $pdo): array
 
 /**
  * Ayarı doğrular ve yazar. $girdi: ['hesaplar'=>[id…], 'gonderen'=>[tur => metin|dizi]].
- * Gönderen adresleri küçük harfe çevrilir, tekilleştirilir, tür başına ≤ 10; geçersiz e-posta / olmayan (pasif) hesap REDDEDİLİR.
+ * Gönderen adresleri küçük harfe çevrilir, tekilleştirilir, tür başına ≤ SIPARIS_MAIL_GONDEREN_MAX (25); geçersiz e-posta / olmayan (pasif) hesap REDDEDİLİR.
  * Audit yalnız SAYILARI yazar (adres YAZILMAZ).
  * @return array{ok:bool,hata?:string}
  */
@@ -234,6 +235,63 @@ function siparis_mail_ayar_kaydet(PDO $pdo, array $girdi, int $uid): array
     return ['ok' => true];
 }
 
+/**
+ * v634 — KEŞFEDİLEN ADRESLER: otomatik (göndericiden bağımsız) tarama ya da düğmeyle içe aktarılmış OGL belgesi gelen,
+ * ama o türün gönderen listesinde OLMAYAN adresler. Kaynak = defter (audit 'siparis_mail_ek': alindi / zaten / adres_onay)
+ * + mail_messages.from_addr. Kendi posta kutularımızın adresleri listelenmez. Yalnız okur; adres audit'e YAZILMAZ.
+ * @return list<array{adres:string,turler:array<string,int>,son:string,onay:bool}> en yeni önce, en çok SIPARIS_MAIL_KESIF_MAX
+ */
+function siparis_mail_kesif(PDO $pdo, ?array $ayar = null, ?int $simdi = null): array
+{
+    $ayar ??= siparis_mail_ayar_oku($pdo);
+    $baslangic = date('Y-m-d H:i:s', ($simdi ?? time()) - SIPARIS_MAIL_GUN * 86400);
+    try {
+        $st = $pdo->prepare("SELECT a.new_values, m.from_addr, m.received_at FROM audit_log a JOIN mail_messages m ON m.id = a.record_id
+                             WHERE a.module = 'siparis_mail' AND a.action = 'siparis_mail_ek' AND m.received_at >= ? ORDER BY a.id DESC LIMIT 5000");
+        $st->execute([$baslangic]);
+        $satirlar = $st->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        return [];
+    }
+    $kendi = [];
+    foreach (siparis_mail_hesaplar($pdo) as $h) $kendi[strtolower(trim($h['email']))] = true;
+    $out = [];
+    foreach ($satirlar as $r) {
+        $j = json_decode((string)$r['new_values'], true);
+        if (!is_array($j) || !in_array((string)($j['sonuc'] ?? ''), ['alindi', 'zaten', 'adres_onay'], true)) continue;
+        $tur = siparis_mail_belge_turu((string)($j['tur'] ?? ''));
+        $adres = strtolower(trim((string)$r['from_addr']));
+        if ($tur === null || $adres === '' || isset($kendi[$adres]) || filter_var($adres, FILTER_VALIDATE_EMAIL) === false) continue;
+        if (in_array($adres, $ayar['gonderen'][$tur] ?? [], true)) continue;
+        $o = $out[$adres] ?? ['adres' => $adres, 'turler' => [], 'son' => '', 'onay' => false];
+        $o['turler'][$tur] = ($o['turler'][$tur] ?? 0) + 1;
+        if ((string)$r['received_at'] > $o['son']) $o['son'] = (string)$r['received_at'];
+        if (($j['sonuc'] ?? '') === 'adres_onay') $o['onay'] = true;
+        $out[$adres] = $o;
+    }
+    $out = array_values($out);
+    usort($out, static fn(array $a, array $b): int => [$b['onay'], $b['son']] <=> [$a['onay'], $a['son']]);
+    return array_slice($out, 0, SIPARIS_MAIL_KESIF_MAX);
+}
+
+/**
+ * v634 — keşfedilen adresi o türün gönderen listesine ekler (tek tık). Yalnız KEŞİF LİSTESİNDE o türle görünen adres eklenebilir
+ * (serbest adres girişi ayar formundan). Yazma siparis_mail_ayar_kaydet() üzerinden (yetki + doğrulama + audit yalnız sayılar).
+ * @return array{ok:bool,hata?:string}
+ */
+function siparis_mail_kesif_ekle(PDO $pdo, string $adres, string $tur, int $uid): array
+{
+    if (!siparis_mail_ayar_yetkisi()) return ['ok' => false, 'hata' => 'Mail sorgu ayarlarını değiştirme yetkiniz yok.'];
+    $adres = strtolower(trim($adres));
+    if (!array_key_exists($tur, siparis_mail_turleri())) return ['ok' => false, 'hata' => 'Geçersiz belge türü.'];
+    $ayar = siparis_mail_ayar_oku($pdo);
+    $bulundu = false;
+    foreach (siparis_mail_kesif($pdo, $ayar) as $k) if ($k['adres'] === $adres && isset($k['turler'][$tur])) { $bulundu = true; break; }
+    if (!$bulundu) return ['ok' => false, 'hata' => 'Bu adres keşfedilen adresler listesinde yok (ya da zaten ekli).'];
+    $ayar['gonderen'][$tur][] = $adres;
+    return siparis_mail_ayar_kaydet($pdo, $ayar, $uid);
+}
+
 function siparis_mail_ayarli_mi(array $ayar, string $tur): bool
 {
     return !empty($ayar['hesaplar']) && !empty($ayar['gonderen'][$tur]);
@@ -244,21 +302,32 @@ function siparis_mail_ayarli_mi(array $ayar, string $tur): bool
 /**
  * Pencere içindeki aday mailler (Gönderilenler klasörü DIŞLANIR — mail_gonderilen_disla_sql ZORUNLU).
  * From TAM adres eşleşmesi (küçük harf); Reply-To / alan adı kullanılmaz.
- * @param list<int> $hesapIds @param list<string> $gonderenler @return list<array<string,mixed>>
+ * v634: $gonderenler === null → GÖNDERİCİDEN BAĞIMSIZ (otomatik tarama): ek listesinde PDF/iletilmiş mail izi olan tüm mailler.
+ * v634: sınır aşılırsa EN YENİLER seçilir (eskiden en eskiler seçiliyordu → 90 günlük pencerede yeni mail hiç sıraya girmezdi);
+ *       dönen liste yine eskiden yeniye sıralıdır (işleme sırası değişmedi).
+ * @param list<int> $hesapIds @param list<string>|null $gonderenler @return list<array<string,mixed>>
  */
-function siparis_mail_adaylar(PDO $pdo, array $hesapIds, array $gonderenler, string $baslangic, int $limit): array
+function siparis_mail_adaylar(PDO $pdo, array $hesapIds, ?array $gonderenler, string $baslangic, int $limit): array
 {
     $hesapIds = array_values(array_unique(array_map('intval', $hesapIds)));
-    $gonderenler = array_values(array_unique(array_map(static fn($a): string => strtolower(trim((string)$a)), $gonderenler)));
-    if (!$hesapIds || !$gonderenler) return [];
+    if (!$hesapIds) return [];
     $inH = implode(',', array_fill(0, count($hesapIds), '?'));
-    $inG = implode(',', array_fill(0, count($gonderenler), '?'));
+    $parametre = array_merge($hesapIds, [$baslangic]);
+    if ($gonderenler === null) {
+        // ucuz ön süzgeç: ek listesinde "pdf" ya da iletilmiş mail (rfc822) geçmeyen mail hiç okunmaz; kesin karar siparis_mail_pdf_ekleri()
+        $kosul = " AND (LOWER(attachments_json) LIKE '%pdf%' OR LOWER(attachments_json) LIKE '%rfc822%' OR body_truncated = 1)";
+    } else {
+        $gonderenler = array_values(array_unique(array_map(static fn($a): string => strtolower(trim((string)$a)), $gonderenler)));
+        if (!$gonderenler) return [];
+        $kosul = ' AND LOWER(from_addr) IN (' . implode(',', array_fill(0, count($gonderenler), '?')) . ')';
+        $parametre = array_merge($parametre, $gonderenler);
+    }
     $st = $pdo->prepare("SELECT id, account_id, folder, message_id_hash, from_addr, subject, received_at, attachments_json, body_truncated, has_attachments
         FROM mail_messages
-        WHERE account_id IN ($inH) AND has_attachments = 1 AND received_at >= ? AND LOWER(from_addr) IN ($inG)"
-        . mail_gonderilen_disla_sql() . ' ORDER BY received_at ASC, id ASC LIMIT ' . max(1, $limit));
-    $st->execute(array_merge($hesapIds, [$baslangic], $gonderenler));
-    return $st->fetchAll(PDO::FETCH_ASSOC);
+        WHERE account_id IN ($inH) AND has_attachments = 1 AND received_at >= ?" . $kosul
+        . mail_gonderilen_disla_sql() . ' ORDER BY received_at DESC, id DESC LIMIT ' . max(1, $limit));
+    $st->execute($parametre);
+    return array_reverse($st->fetchAll(PDO::FETCH_ASSOC));
 }
 
 /**
@@ -331,14 +400,21 @@ function siparis_mail_defter_yaz(int $mailId, string $parca, string $sonuc, int 
  * Defter kaydı bu düğme için SON karar mı? (değilse ek yeniden indirilir/denenir)
  * alindi/zaten/silinmis/gecersiz/ek_yok → evet · taninmadi → yalnız aynı ayrıştırıcı sürümüyle (Ödeme düğmesi için ayrıca avizo sürümü) ·
  * okunamadi (v490: tanınmış ama doğrulanamayan avizo) → Ödeme dışındaki düğmeler için evet, Ödeme için yalnız aynı avizo sürümüyle ·
+ * alindi ama bazı debit sayfaları okunamamış (v635: odeme.sayfa_hata > 0) → Ödeme için yalnız aynı avizo sürümüyle ·
  * baska_tur → yalnız defterdeki tür bu düğmenin ALDIĞI türlerden biri DEĞİLSE (öyleyse bu düğmede alınabilir) · hata/diğer → hayır.
+ * adres_onay (v634) → ödeme almayan tarama için evet; ödeme alan tarama için gönderen hâlâ onaysızsa evet, onaylandıysa hayır.
  * @param list<string> $beklenenler
  */
-function siparis_mail_defter_son_mu(array $d, array $beklenenler): bool
+function siparis_mail_defter_son_mu(array $d, array $beklenenler, bool $odemeOnayli = true): bool
 {
     $s = (string)($d['sonuc'] ?? '');
+    // v634: listede olmayan adresten gelen ödeme belgesi (otomatik tarama) — adres onaylanınca (ya da Ödeme düğmesinde) yeniden denenir
+    if ($s === 'adres_onay') return !in_array('odeme', $beklenenler, true) || !$odemeOnayli;
     $odemeDugmesi = in_array('odeme', $beklenenler, true);
     $avizoGuncel = (string)($d['aviz_surum'] ?? '') === SIPARIS_ODEME_AVIZO_SURUM;
+    // v635: sayfalarından bazıları okunamadan alınmış debit (alindi + sayfa_hata > 0) ayrıştırıcı düzelince ödeme taramasında bir kez yeniden denenir
+    //       (okunmuş belgeler `zaten` olur, kalanlar eklenir; yeni kayıt güncel sürümle yazılır → bir daha denenmez)
+    if ($s === 'alindi' && $odemeDugmesi && !$avizoGuncel && (int)($d['odeme']['sayfa_hata'] ?? 0) > 0) return false;
     if (in_array($s, ['alindi', 'zaten', 'silinmis', 'gecersiz', 'ek_yok'], true)) return true;
     // Eski `taninmadi` kayıtlarında aviz_surum YOKTUR: avizo olabilir → Ödeme düğmesi bir kez yeniden indirir (Sipariş/Lojistik için kayıt hâlâ son).
     if ($s === 'taninmadi') return (string)($d['surum'] ?? '') === SIPARIS_PDF_SURUM && (!$odemeDugmesi || $avizoGuncel);
@@ -368,6 +444,7 @@ function siparis_mail_satir(array $oge, string $durum, array $ek = []): array
     return $ek + [
         'm' => (int)$oge['m'], 'p' => (string)$oge['p'], 'dosya' => (string)($oge['dosya'] ?? ''), 'durum' => $durum, 'tur' => null,
         'belge_id' => null, 'sevkiyatlar' => [], 'catisma' => 0, 'uyari' => 0, 'mesajlar' => [], 'hata' => null, 'kopya' => (int)($oge['kopya'] ?? 1), 'odeme' => null,
+        'yeni_adres' => !empty($oge['yeni_adres']),
     ];
 }
 
@@ -382,14 +459,30 @@ function siparis_mail_plan(PDO $pdo, string $tur, array $hesapIds, array $ayar, 
 {
     $turler = siparis_mail_turleri();
     $beklenen = $turler[$tur]['belgeler'] ?? [];
-    $sayac = siparis_mail_sayac_bos();
-    $uyarilar = [];
-    $plan = ['oge' => [], 'satirlar' => [], 'sayac' => $sayac, 'uyarilar' => $uyarilar];
-    if (!$beklenen) return $plan;
+    if (!$beklenen) return ['oge' => [], 'satirlar' => [], 'sayac' => siparis_mail_sayac_bos(), 'uyarilar' => []];
     $t = strtotime($simdi);
     $bas = date('Y-m-d 00:00:00', strtotime('-' . SIPARIS_MAIL_GUN . ' days', $t !== false ? $t : time()));
     $satirlar = siparis_mail_adaylar($pdo, $hesapIds, (array)($ayar['gonderen'][$tur] ?? []), $bas, SIPARIS_MAIL_MAX_MAIL);
-    if (count($satirlar) >= SIPARIS_MAIL_MAX_MAIL) $uyarilar[] = 'Son ' . SIPARIS_MAIL_GUN . ' günde ' . SIPARIS_MAIL_MAX_MAIL . ' mailden fazlası var; en eskileri işlendi — kalanlar için düğmeye yeniden basın.';
+    $plan = siparis_mail_plan_kur($pdo, $beklenen, $satirlar, $hesapIds, []);
+    if (count($satirlar) >= SIPARIS_MAIL_MAX_MAIL) array_unshift($plan['uyarilar'], 'Son ' . SIPARIS_MAIL_GUN . ' günde ' . SIPARIS_MAIL_MAX_MAIL . ' mailden fazlası var; en yeni ' . SIPARIS_MAIL_MAX_MAIL . ' mail tarandı (daha eskiler taranmadı).');
+    return $plan;
+}
+
+/**
+ * Aday maillerden planı kurar (SAF DB; IMAP yok). Düğme taraması (siparis_mail_plan) ve otomatik tarama (siparis_mail_oto_*) ORTAK.
+ * $opt: odeme_gonderen (list<string>|null — ödeme belgesine onaylı adresler; null = hepsi onaylı) ·
+ *       bilinen (list<string>|null — listelerdeki tüm adresler; verilirse dışındaki göndericinin ekleri `yeni_adres` işaretlenir) ·
+ *       max_ek (int; varsayılan SIPARIS_MAIL_MAX_EK) · atla (callable(array $oge): bool — true dönen öğe indirilmez, plana girmez)
+ * @param list<string> $beklenen @param list<array<string,mixed>> $satirlar siparis_mail_adaylar çıktısı (eskiden yeniye)
+ */
+function siparis_mail_plan_kur(PDO $pdo, array $beklenen, array $satirlar, array $hesapIds, array $opt): array
+{
+    $plan = ['oge' => [], 'satirlar' => [], 'sayac' => siparis_mail_sayac_bos(), 'uyarilar' => []];
+    $maxEk = max(1, (int)($opt['max_ek'] ?? SIPARIS_MAIL_MAX_EK));
+    $kucuk = static fn($l): ?array => $l === null ? null : array_flip(array_map(static fn($a): string => strtolower(trim((string)$a)), (array)$l));
+    $odemeOnay = $kucuk($opt['odeme_gonderen'] ?? null);
+    $bilinen = $kucuk($opt['bilinen'] ?? null);
+    $atla = isset($opt['atla']) && is_callable($opt['atla']) ? $opt['atla'] : null;
 
     // Aynı Message-ID birden çok kutuda/klasörde: ilk (ayar sırasındaki) hesap asıl, diğerleri yedek kopya
     $sira = array_flip(array_map('intval', $hesapIds));
@@ -399,11 +492,15 @@ function siparis_mail_plan(PDO $pdo, string $tur, array $hesapIds, array $ayar, 
     $gruplar = [];
     foreach ($satirlar as $s) $gruplar[(string)$s['message_id_hash'] . '|' . (string)($s['message_id_hash'] === '' ? $s['id'] : '')][] = $s;
     $defter = siparis_mail_defter($pdo, array_map(static fn(array $s): int => (int)$s['id'], $satirlar));
+    $fazla = 0;
 
     foreach ($gruplar as $kopyalar) {
         // asıl kopya: hesap sırası önce gelen
         usort($kopyalar, static fn(array $a, array $b): int => ((int)($sira[(int)$a['account_id']] ?? 99) <=> (int)($sira[(int)$b['account_id']] ?? 99)) ?: ((int)$a['id'] <=> (int)$b['id']));
         $asil = $kopyalar[0];
+        $gonderen = strtolower(trim((string)($asil['from_addr'] ?? '')));
+        $onayli = $odemeOnay === null || isset($odemeOnay[$gonderen]);
+        $yeniAdres = $bilinen !== null && !isset($bilinen[$gonderen]);
         $plan['sayac']['mail']++;
         $ekSec = siparis_mail_pdf_ekleri($asil);
         if ($ekSec['sorun'] === 'ek_eksik') {
@@ -418,7 +515,7 @@ function siparis_mail_plan(PDO $pdo, string $tur, array $hesapIds, array $ayar, 
             $plan['sayac']['pdf']++;
             $ad = $ek['filename'] !== '' ? $ek['filename'] : ('ek-' . $ek['part'] . '.pdf');
             $oge = ['m' => (int)$asil['id'], 'h' => (int)$asil['account_id'], 'p' => $ek['part'], 'dosya' => siparis_kirp(basename(str_replace('\\', '/', $ad)), 120),
-                    'size' => $ek['size'], 'alt' => [], 'kopya' => count($kopyalar)];
+                    'size' => $ek['size'], 'alt' => [], 'kopya' => count($kopyalar), 'odeme_onay' => $onayli, 'yeni_adres' => $yeniAdres];
             // yedek kopyalar: aynı parça numarasında PDF taşıyan kopyalar
             foreach (array_slice($kopyalar, 1) as $k) {
                 foreach (siparis_mail_pdf_ekleri($k)['ekler'] as $ke) {
@@ -426,26 +523,28 @@ function siparis_mail_plan(PDO $pdo, string $tur, array $hesapIds, array $ayar, 
                 }
             }
             if ($ek['size'] > SIPARIS_MAX_DOSYA) { $plan['satirlar'][] = siparis_mail_satir($oge, 'cok_buyuk'); continue; }
-            // defter: grubun herhangi bir kopyasında bu düğme için SON karar varsa indirme YOK
+            // defter: grubun herhangi bir kopyasında bu tarama için SON karar varsa indirme YOK
             $karar = null;
             foreach ($kopyalar as $k) {
                 $d = $defter[(int)$k['id']][$ek['part']] ?? null;
-                if ($d !== null && siparis_mail_defter_son_mu($d, $beklenen)) { $karar = $d; break; }
+                if ($d !== null && siparis_mail_defter_son_mu($d, $beklenen, $onayli)) { $karar = $d; break; }
             }
             if ($karar !== null) {
                 $durum = in_array($karar['sonuc'], ['alindi', 'zaten'], true) ? 'onceden' : $karar['sonuc'];
                 $plan['satirlar'][] = siparis_mail_satir($oge, $durum, ['tur' => $karar['tur'], 'belge_id' => $karar['belge_id'], 'hata' => $karar['mesaj'], 'odeme' => $karar['odeme'] ?? null]);
                 continue;
             }
+            if ($atla !== null && $atla($oge)) continue;
             $plan['oge'][] = $oge;
         }
     }
-    if (count($plan['oge']) > SIPARIS_MAIL_MAX_EK) {
-        $uyarilar[] = 'İlk ' . SIPARIS_MAIL_MAX_EK . ' ek işlendi; kalanlar için düğmeye yeniden basın.';
-        $plan['oge'] = array_slice($plan['oge'], 0, SIPARIS_MAIL_MAX_EK);
+    if (count($plan['oge']) > $maxEk) {
+        $fazla = count($plan['oge']) - $maxEk;
+        $plan['uyarilar'][] = 'İlk ' . $maxEk . ' ek işlendi; kalanlar için düğmeye yeniden basın.';
+        $plan['oge'] = array_slice($plan['oge'], 0, $maxEk);
     }
+    $plan['kalan'] = $fazla;
     foreach ($plan['satirlar'] as $s) $plan['sayac'][siparis_mail_sayac_anahtari($s['durum'])]++;
-    $plan['uyarilar'] = $uyarilar;
     return $plan;
 }
 
@@ -508,21 +607,34 @@ function siparis_mail_ek_isle(PDO $pdo, array $oge, array $beklenen, int $uid, s
         $dg = siparis_dosya_dogrula($dosya);
         if (!$dg['ok']) return $kaydet('gecersiz', ['hata' => (string)($dg['hata'] ?? 'Geçerli bir PDF değil.')], ['mesaj' => siparis_kirp((string)($dg['hata'] ?? ''), 120)]);
 
-        // 3b) v490 ÖDEME düğmesi: avizo siparis_belgeler'e HİÇ girmez (belge satırı / sha sorgusu / siparis_dosya_yukle_isle YOK)
+        // 3b) v490 ÖDEME: avizo/debit siparis_belgeler'e HİÇ girmez (belge satırı / sha sorgusu / siparis_dosya_yukle_isle YOK)
+        //     Ödeme düğmesi (yalnız 'odeme' bekler) burada karar verir; v634 otomatik tarama (hepsini bekler) içerik ödeme çıkarsa buraya döner.
         $sha = (string)hash_file('sha256', $tmp);
-        if (in_array('odeme', $beklenen, true)) {
-            $override = $GLOBALS['_siparis_parse_override'] ?? null;     // YALNIZ TEST KANCASI
-            $doc = is_callable($override) ? (array)$override($tmp) : siparis_pdf_isle($tmp);
-            if (($doc['doc_type'] ?? '') === 'error') return $kaydet('gecersiz', ['hata' => 'PDF okunamadı (bozuk, şifreli ya da desteklenmeyen biçim).'], ['sha256' => $sha, 'mesaj' => 'PDF okunamadı']);
-            $t = siparis_mail_belge_tur_kodu($doc);
-            if ($t === 'bilinmiyor') return $kaydet('taninmadi', ['tur' => null], ['sha256' => $sha]);
-            if ($t !== 'odeme') return $kaydet('baska_tur', ['tur' => $t], ['sha256' => $sha]);
+        $odemeIsle = static function (array $doc) use ($pdo, $oge, $m, $h, $p, $uid, $ad, $sha, $kaydet): array {
+            if (array_key_exists('odeme_onay', $oge) && !$oge['odeme_onay']) {
+                // v634: listede olmayan adresten ödeme/kesinti belgesi ÖDEMEYE YAZILMAZ; adres onaylanınca bir sonraki taramada yeniden denenir
+                return $kaydet('adres_onay', ['tur' => 'odeme', 'hata' => 'Gönderen adres ödeme listesinde değil — Sipariş ayarlarından onaylayın.'], ['sha256' => $sha, 'mesaj' => 'adres onay bekliyor']);
+            }
             $x = ($doc['doc_type'] ?? '') === 'debit_note'
                 ? siparis_debit_isle($pdo, $doc, ['m' => $m, 'h' => $h, 'p' => $p], $uid)          // v492: debit note → hks_kv (ödeme yazılmaz)
                 : siparis_odeme_aviz_isle($pdo, $doc, ['m' => $m, 'h' => $h, 'p' => $p], $uid);
             $ek = ['tur' => 'odeme', 'odeme' => $x['odeme'], 'hata' => $x['sonuc'] === 'okunamadi' ? $x['mesaj'] : null];
             if ($x['sonuc'] === 'hata') return siparis_mail_satir($oge, 'hata', ['dosya' => siparis_kirp($ad, 120), 'hata' => $x['mesaj']] + $ek);   // defter YOK → sonraki sorguda yeniden denenir
             return $kaydet($x['sonuc'], $ek, ['sha256' => $sha, 'mesaj' => siparis_kirp($x['mesaj'], 120), 'odeme' => $x['odeme']]);
+        };
+        // v635: ödeme bekleniyorsa içerik, sha kaydından (4) ÖNCE okunur — aynı baytlar siparis_belgeler'de olabilir (ör. avizo önce elle
+        //       yüklenip "Tanınmayan" kaldı ya da o satır silindi); sha kısa devresi avizoyu `zaten`/`silinmis` diye yutuyordu.
+        $doc = null;
+        if (in_array('odeme', $beklenen, true)) {
+            $override = $GLOBALS['_siparis_parse_override'] ?? null;     // YALNIZ TEST KANCASI
+            $doc = is_callable($override) ? (array)$override($tmp) : siparis_pdf_isle($tmp);
+            if (($doc['doc_type'] ?? '') === 'error') return $kaydet('gecersiz', ['hata' => 'PDF okunamadı (bozuk, şifreli ya da desteklenmeyen biçim).'], ['sha256' => $sha, 'mesaj' => 'PDF okunamadı']);
+            $t = siparis_mail_belge_tur_kodu($doc);
+            if ($t === 'odeme') return $odemeIsle($doc);
+            if ($beklenen === ['odeme']) {
+                if ($t === 'bilinmiyor') return $kaydet('taninmadi', ['tur' => null], ['sha256' => $sha]);
+                return $kaydet('baska_tur', ['tur' => $t], ['sha256' => $sha]);
+            }
         }
 
         // 4) aynı içerik zaten var mı
@@ -534,7 +646,7 @@ function siparis_mail_ek_isle(PDO $pdo, array $oge, array $beklenen, int $uid, s
         // 5) yeni içerik: tür kapısı (belge satırı AÇILMADAN)
         if (!$var) {
             $override = $GLOBALS['_siparis_parse_override'] ?? null;     // YALNIZ TEST KANCASI (siparis_belge_isle ile aynı)
-            $doc = is_callable($override) ? (array)$override($tmp) : siparis_pdf_isle($tmp);
+            $doc = $doc ?? (is_callable($override) ? (array)$override($tmp) : siparis_pdf_isle($tmp));   // v635: ödeme yolunda zaten okunduysa yeniden okunmaz
             if (($doc['doc_type'] ?? '') === 'error') {
                 return $kaydet('gecersiz', ['hata' => 'PDF okunamadı (bozuk, şifreli ya da desteklenmeyen biçim).'], ['sha256' => $sha, 'mesaj' => 'PDF okunamadı']);
             }

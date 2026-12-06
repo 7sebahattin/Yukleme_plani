@@ -21,7 +21,7 @@ require_once __DIR__ . '/buyuk_harf.php';
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
-require_once __DIR__ . '/cari_core.php';                // cari_tx / cari_hata / cari_kurus / cari_tutar_* / cari_fold (yan etkisiz)
+if (!function_exists('cari_tx')) require_once __DIR__ . '/cari_core.php';   // cari_tx / cari_hata / cari_kurus / cari_tutar_* / cari_fold (yan etkisiz; test köprüsü çekirdeği geçici kopyadan yükleyebilir)
 
 const STOK_MIKTAR_MAX_MILLI = 999999999999;   // 999.999.999,999 ana birim
 

@@ -50,7 +50,7 @@ ok('4 gönderim eşleşir, 2 tuzak dışarıda, yeni → eski', array_column($B[
 ok('toplam: 4 bildirim · 35.200 kg · 6 künye · rüsum 1896,25', $B['toplam']['adet'] === 4 && (int)$B['toplam']['kg'] === 35200 && $B['toplam']['kunye'] === 6 && abs($B['toplam']['rusum'] - 1896.25) < 0.001);
 ok('firmalar: A=3, B=1', $B['firmalar'] === ['ÖRNEK HKS FİRMA A' => 3, 'ÖRNEK HKS FİRMA B' => 1]);
 ok('limit: 2 → ilk 2 + kesildi', ($L = cari_hks_bildirimler($db, $kart1, 2)) && count($L['satirlar']) === 2 && $L['kesildi'] === true);
-$kimliksiz = cari_hks_bildirimler($db, cari_kart_oku($db, $O['kart']['Deneme Ambalaj A.Ş.']));
+$kimliksiz = cari_hks_bildirimler($db, array_merge(cari_kart_oku($db, $O['kart']['Deneme Ambalaj A.Ş.']), ['vergi_no' => null, 'tckn' => null]));   // v631: örnek kartlar artık VKN'li
 ok('kimliksiz kart: kimlik=false, satır yok', $kimliksiz['kimlik'] === false && $kimliksiz['satirlar'] === []);
 // XSS: firma/ürün adı kaçışlı
 $db->prepare('INSERT INTO hks_gonderilenler (id, zaman, firma_id, firma_ad, plaka, belge_no, ulke_ad, urun_ad, adet, toplam_kg, fiyat, rusum, hata_sayisi, genel_hata, bildirim_turu, veri) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')

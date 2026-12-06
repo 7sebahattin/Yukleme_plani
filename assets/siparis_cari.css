@@ -103,7 +103,7 @@ table.sc-tablo .sc-alt { display: block; margin-top: 2px; font-size: .7rem; font
 }
 @media (max-width: 420px) { .sc-kartlar { grid-template-columns: 1fr; } }
 
-/* ── Baskı (A4 yatay; v631: %100 ölçekte taşmadan sığar, üst/alt açıklamalar gizli) ─ */
+/* ── Baskı (A4 yatay; v637: %100 ölçekte taşmadan sığar, üst/alt açıklamalar gizli) ─ */
 @media print {
   @page { size: A4 landscape; margin: 6mm; }
   html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #fff !important; }

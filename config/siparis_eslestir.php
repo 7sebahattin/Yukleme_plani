@@ -1135,6 +1135,7 @@ function siparis_pdf_tur_kodu(array $doc, bool $hedefVar = false): string
  */
 /** Check the actual shipment mutation, after matching and before business writes. */
 function siparis_pipeline_authorize(PDO $pdo, string $action, ?int $shipmentId): void {
+    if (siparis_sistem_baglami()) return;   // v634: otomatik (cron) mail taraması — yönetici gibi davranır; bkz. siparis_sistem_baglami()
     $msg = 'Bu belge işlemi için OGL '.($action==='create'?'ekleme':'düzenleme').' yetkisi gerekir.';
     if ($shipmentId === null) {
         // v504 — henüz sevkiyatı belli olmayan işlem: yeni kayıt İşlem Bekleyen kartı Ekle; aksi halde herhangi bir kartta eylem

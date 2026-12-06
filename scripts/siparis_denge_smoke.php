@@ -151,7 +151,7 @@ $v = siparis_cari_veri(siparis_cari_oku($db, $f), ['bugun' => $bugun, 'tahsilat'
 $v0 = siparis_cari_veri(siparis_cari_oku($db, $f), ['bugun' => $bugun, 'tahsilat' => []]);
 $bul = static function (array $liste, string $ref): ?array { foreach ($liste as $s) if ($s['order_ref'] === $ref) return $s; return null; };
 $s1 = $bul($v['yuklenen'], 'TC810001.10');
-ok('s1: fatura = fiyat/no/tarih', $s1['fatura'] === ['fiyat' => 13700, 'no' => 'IHR2026000000340', 'tarih' => '2026-10-03', 'net_gram' => null, 'toplam_kurus' => null], json_encode($s1['fatura']));
+ok('s1: fatura = fiyat/no/tarih (v635: + brut_kurus null, faturalar [] — tek invoice)', $s1['fatura'] === ['fiyat' => 13700, 'no' => 'IHR2026000000340', 'tarih' => '2026-10-03', 'net_gram' => null, 'toplam_kurus' => null, 'brut_kurus' => null, 'faturalar' => []], json_encode($s1['fatura']));
 ok('s1: karşılaştırma gram 18.200.000, PC 26.390,00 €, fatura 24.934,00 €, fark +1.456,00 € (gelen − kesilen)',
     $s1['karsilastirma'] === ['gram' => 18200000, 'pc_kurus' => 2639000, 'fatura_kurus' => 2493400, 'fark_kurus' => 145600, 'debit_kurus' => 0, 'kalan_fark_kurus' => 145600,
         'iskonto_100' => 500, 'debit_brut_kurus' => 0, 'pc_net_kurus' => 2507050, 'fatura_net_kurus' => 2368730, 'fark_net_kurus' => 138320, 'kalan_fark_net_kurus' => 138320, 'kg_kaynak' => 'siparis', 'kismi_fiyat' => false, 'kg_sapma_yuzde' => null], json_encode($s1['karsilastirma']));

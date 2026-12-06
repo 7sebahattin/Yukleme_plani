@@ -1244,9 +1244,10 @@ function sipdf_debit_sayfa(int $pn, array $segs): array
     $kalem = []; $kalemToplam = 0;
     foreach (sipdf_lines($segs) as $ln) {
         $x = sipdf_ltext($ln);
-        if (!preg_match('/^(\d{1,3}) (-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}) (\d{6,}) \d+ \d+,\d+ (.+?) (\d+) (\d+) \d+ \S+$/u', $x, $mm)) {
+        // v635: birim fiyat eksi olabilir — OGL kuruş yuvarlama satırı "90000005 SONSTIGE OBST 7% … 1 kg -0,01 -0,01" (2028-301653 bu yüzden tümden reddediliyordu)
+        if (!preg_match('/^(\d{1,3}) (-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}) (\d{6,}) \d+ -?\d+,\d+ (.+?) (\d+) (\d+) \d+ \S+$/u', $x, $mm)) {
             // v529: "Invoice" biçimli kesintide palet sütunu yok: "<pos> <tutar> <kod> <miktar> <fiyat> <açıklama> <koli> <qty/c> <birim>"
-            if ($faturaBicimi && preg_match('/^(\d{1,3}) (-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}) (\d{6,}) \d+ (?:\d{1,3}(?:\.\d{3})+|\d+),\d+ (.+?) (\d+) \d+ \S+$/u', $x, $m2)) {
+            if ($faturaBicimi && preg_match('/^(\d{1,3}) (-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}) (\d{6,}) \d+ -?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+ (.+?) (\d+) \d+ \S+$/u', $x, $m2)) {
                 $mm = [$m2[0], $m2[1], $m2[2], $m2[3], $m2[4], '0', $m2[5]];
             } else {
                 if (preg_match('/^\d{1,3} -?[\d.]+,\d{2} \d{6,} /', $x)) return $fail('Kalem satırı okunamadı (' . $no . ').');

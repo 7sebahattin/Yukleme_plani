@@ -319,5 +319,43 @@ $db->exec("UPDATE siparis_belgeler SET durum = 'islendi' WHERE id = $efB");
 $vw = sayfa('siparis_view.php', ['id' => $S]);
 ok('sevkiyat belge listesi: Invoice + e-Fatura grup başlıkları, rozetler, "⚠ N" uyarı rozeti bozulmadı', temiz($vw) && str_contains($vw['html'], '>Invoice</h3>') && str_contains($vw['html'], '>e-Fatura</h3>') && str_contains($vw['html'], 'sip-uy-say') && str_contains($vw['html'], 'sistemde üretildi'));
 
+echo "\n=== 12. v635 Faturalar (bir sevkiyat, birden çok e-fatura; yalnız kayıt) ===\n";
+rol($ADMIN, true);
+$fg = sayfa('siparis_invoice.php', ['id' => $S]);
+$fh = substr($fg['html'], (int)strpos($fg['html'], 'id="faturalar"'));
+ok('GET: "5. Faturalar" bölümü + ayrı form + ilk satır ana invoice no + net kg ile önerili, TAM 2 boş yuva', temiz($fg) && html_dengeli($fg['html']) === null && str_contains($fh, '5. Faturalar') && str_contains($fh, 'name="islem" value="faturalar"')
+    && str_contains($fh, 'name="f[0][no]" value="IHR2026000000999"') && str_contains($fh, 'name="f[1][no]" value=""') && str_contains($fh, 'name="f[2][no]"') && !str_contains($fh, 'name="f[3][no]"')
+    && (bool)preg_match('/name="f\[0\]\[net_kg\]" value="[1-9][0-9]*"/', $fh), (string)$fg['hata'] . ' ' . (string)html_dengeli($fg['html']));
+ok('GET: fatura no kutusu ascii büyük harf; satır içi olay yok', str_contains($fh, 'data-buyuk-harf="ascii"') && !preg_match('/\son(click|submit|change|input)=/i', $fh));
+$satir = fn(string $no, string $kg, string $fiyat = '1,37', string $parti = ''): array => ['no' => $no, 'tarih' => '2026-10-20', 'parti' => $parti, 'net_kg' => $kg, 'fiyat' => $fiyat, 'iskonto' => '4', 'efatura_toplam' => ''];
+$invOnce = say($db, 'siparis_belgeler', "tur = 'invoice'");
+$p = sayfa('siparis_invoice.php', ['id' => $S], ['csrf' => $tok, 'islem' => 'faturalar', 'f' => [$satir('ihr2026000000999', '9000'), $satir('IHR2026000001000', '8000', '1,40'), ['no' => '', 'tarih' => '', 'parti' => '', 'net_kg' => '', 'fiyat' => '', 'iskonto' => '', 'efatura_toplam' => '']]]);
+$kvL = siparis_inv_liste_oku($db, $S);
+ok('POST 2 fatura: kaydedildi (no büyük harf), #faturalar\'a döner, başarı mesajı', $p['hata'] === null && str_ends_with((string)$p['git'], '#faturalar') && ($p['flash']['type'] ?? '') === 'success'
+    && count($kvL) === 2 && $kvL[0]['no'] === 'IHR2026000000999' && $kvL[1]['net_kg'] === 8000, json_encode([$p['hata'], $p['flash']], JSON_UNESCAPED_UNICODE));
+ok('POST: Invoice PDF\'ine dokunulmadı (invoice belge sayısı aynı)', say($db, 'siparis_belgeler', "tur = 'invoice'") === $invOnce, (string)say($db, 'siparis_belgeler', "tur = 'invoice'"));
+$fg2 = sayfa('siparis_invoice.php', ['id' => $S]);
+$fh2 = substr($fg2['html'], (int)strpos($fg2['html'], 'id="faturalar"'));
+ok('GET sonrası: kayıtlı iki fatura + 2 boş yuva + toplam satırı', temiz($fg2) && str_contains($fh2, 'value="IHR2026000001000"') && str_contains($fh2, 'name="f[3][no]" value=""') && !str_contains($fh2, 'name="f[4][no]"') && str_contains($fh2, 'sip-inv-liste-top')
+    && str_contains($fh2, siparis_inv_tutar_goster(($kvL[0]['net_kurus'] + $kvL[1]['net_kurus']) / 100)));
+$vw2 = sayfa('siparis_view.php', ['id' => $S]);
+ok('sevkiyat sayfası Invoice kartı: "Faturalar: 2 fatura: …" satırı', temiz($vw2) && str_contains($vw2['html'], '<dt>Faturalar</dt><dd>2 fatura: IHR2026000000999, IHR2026000001000</dd>'));
+$p = sayfa('siparis_invoice.php', ['id' => $S], ['csrf' => $tok, 'islem' => 'faturalar', 'f' => [$satir('IHR2026000000999', '9000'), $satir('IHR2026000000999', '100')]]);
+ok('POST aynı no iki kez: reddedilir, kayıt DEĞİŞMEDİ, hata satırda gösterilir', ($p['flash']['type'] ?? '') === 'error' && siparis_inv_liste_oku($db, $S) === $kvL
+    && str_contains(sayfa('siparis_invoice.php', ['id' => $S])['html'], 'Bu fatura numarası listede iki kez var.'));
+$p = sayfa('siparis_invoice.php', ['id' => $S], ['csrf' => $tok, 'islem' => 'faturalar', 'f' => [$satir('IHR2026000000999', '9000', '1,37', 'BAGLI-OLMAYAN')]]);
+ok('POST bağlı beyanda olmayan parti: reddedilir', ($p['flash']['type'] ?? '') === 'error' && siparis_inv_liste_oku($db, $S) === $kvL);
+sayfa('siparis_invoice.php', ['id' => $S]);   // form oturumunu tüket
+rol($VIEW, false);
+$p = sayfa('siparis_invoice.php', ['id' => $S], ['csrf' => $tok, 'islem' => 'faturalar', 'f' => []]);
+ok('izleyici POST → 403, liste korunur', str_starts_with((string)$p['hata'], 'forbidden') && siparis_inv_liste_oku($db, $S) === $kvL, (string)$p['hata']);
+$vg = sayfa('siparis_invoice.php', ['id' => $S]);
+ok('izleyici GET: liste salt okunur (kutusuz), numaralar görünür', temiz($vg) && str_contains($vg['html'], 'IHR2026000001000') && !str_contains($vg['html'], 'name="f[0][no]"'));
+rol($ADMIN, true);
+$p = sayfa('siparis_invoice.php', ['id' => $S], ['csrf' => $tok, 'islem' => 'faturalar', 'f' => [$satir('IHR2026000000999', '9000') + ['sil' => '1'], $satir('IHR2026000001000', '8000') + ['sil' => '1']]]);
+ok('tümü "Sil" → liste kaldırılır (kv silinir), bilgi mesajı', ($p['flash']['type'] ?? '') === 'success' && str_contains((string)($p['flash']['msg'] ?? $p['flash']['message'] ?? json_encode($p['flash'], JSON_UNESCAPED_UNICODE)), 'kaldırıldı')
+    && siparis_inv_liste_oku($db, $S) === [] && say($db, 'hks_kv', 'anahtar = ?', ['siparis_faturalar_' . $S]) === 0, json_encode($p['flash'], JSON_UNESCAPED_UNICODE));
+ok('olay günlüğü: iki "invoice_faturalar" olayı (kayıt + kaldırma)', say($db, 'siparis_olaylar', "sevkiyat_id = ? AND tur = 'invoice_faturalar'", [$S]) === 2);
+
 echo "\n";
 siparis_test_bitir();

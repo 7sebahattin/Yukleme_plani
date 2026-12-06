@@ -1,5 +1,6 @@
 // sw.js — Yükleme Planı PWA Service Worker
-const CACHE_NAME = 'yukleme-plani-v631';
+const CACHE_NAME = 'yukleme-plani-v637';
+const PUSH_META = 'asya-push-meta';   // v634: son gösterilen bildirim id'si (sürüm değişiminde SİLİNMEZ; veri yok, yalnız sayı)
 
 // Uygulama kabuğunu önbellekle (B-30: yalnız kimliksiz statik varlıklar; .php HTML asla önbelleğe alınmaz)
 const SHELL = [
@@ -52,7 +53,7 @@ self.addEventListener('activate', function(e) {
   e.waitUntil(
     caches.keys().then(function(keys) {
       return Promise.all(
-        keys.filter(function(k) { return k !== CACHE_NAME; })
+        keys.filter(function(k) { return k !== CACHE_NAME && k !== PUSH_META; })
             .map(function(k) { return caches.delete(k); })
       );
     })
@@ -125,4 +126,57 @@ self.addEventListener('fetch', function(e) {
       });
     })
   );
+});
+
+// ── v634: OGL Siparişler Chrome bildirimleri (Web Push) ─────────────────────────────────────────
+// İtme YÜKSÜZ gelir (sunucu yalnız "yeni olay var" der); içerik oturum çereziyle siparis_push.php?olaylar=1'den çekilir —
+// yalnız kullanıcının görmeye yetkili olduğu olaylar döner. Çekilemezse (oturum kapalı vb.) genel bir bildirim gösterilir
+// (Chrome her itmede bildirim ister). Son gösterilen olay id'si PUSH_META önbelleğinde tek sayı olarak tutulur.
+function pushSonOku() {
+  return caches.open(PUSH_META).then(function(c) { return c.match('./push-son'); })
+    .then(function(r) { return r ? r.text() : '0'; }).then(function(t) { return parseInt(t, 10) || 0; })
+    .catch(function() { return 0; });
+}
+function pushSonYaz(id) {
+  return caches.open(PUSH_META).then(function(c) { return c.put('./push-son', new Response(String(id | 0))); }).catch(function() {});
+}
+function pushGoster() {
+  var genel = function() {
+    return self.registration.showNotification('Asya Fresh — OGL Siparişler', {
+      body: 'Mailden yeni sipariş bilgisi geldi. Görmek için dokunun.', tag: 'asya-sip', renotify: true,
+      icon: './assets/icon-192.png', badge: './assets/icon-192.png', data: { url: './siparisler.php' }
+    });
+  };
+  return pushSonOku().then(function(son) {
+    return fetch('./siparis_push.php?olaylar=1&son=' + son, { credentials: 'same-origin', cache: 'no-store', redirect: 'manual' })
+      .then(function(r) {
+        var ct = (r.headers && r.headers.get('content-type')) || '';
+        return (r.ok && ct.indexOf('json') !== -1) ? r.json() : null;
+      }).catch(function() { return null; })
+      .then(function(v) {
+        var ol = (v && v.ok && v.olaylar) || [];
+        if (!ol.length) return genel();
+        return pushSonYaz(v.en_son).then(function() {
+          var satir = ol.slice(0, 4).map(function(o) { return (o.ikon || '•') + ' ' + (o.metin || ''); });
+          if (ol.length > 4) satir.push('… +' + (ol.length - 4) + ' bildirim daha');
+          return self.registration.showNotification(ol.length === 1 ? 'OGL Siparişler' : 'OGL Siparişler · ' + ol.length + ' yeni bildirim', {
+            body: satir.join('\n'), tag: 'asya-sip', renotify: true,
+            icon: './assets/icon-192.png', badge: './assets/icon-192.png',
+            data: { url: './' + (ol.length === 1 && ol[0].link ? ol[0].link : 'siparisler.php') }
+          });
+        });
+      });
+  });
+}
+self.addEventListener('push', function(e) { e.waitUntil(pushGoster()); });
+self.addEventListener('notificationclick', function(e) {
+  e.notification.close();
+  var hedef = new URL((e.notification.data && e.notification.data.url) || './siparisler.php', self.registration.scope);
+  if (hedef.origin !== self.location.origin) hedef = new URL('./siparisler.php', self.registration.scope);
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(liste) {
+    for (var i = 0; i < liste.length; i++) {
+      if (liste[i].url === hedef.href && 'focus' in liste[i]) return liste[i].focus();
+    }
+    return self.clients.openWindow ? self.clients.openWindow(hedef.href) : null;
+  }));
 });

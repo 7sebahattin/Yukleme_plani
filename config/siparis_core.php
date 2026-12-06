@@ -37,7 +37,7 @@ const SIPARIS_DEPO_HTACCESS = "Options -Indexes\nRequire all denied\n<IfModule !
 /** Olay (zaman çizelgesi) türleri — siparis_olay() yalnız bunları kabul eder. */
 const SIPARIS_OLAY_TURLERI = ['olusturuldu', 'belge_eklendi', 'belge_eski_surum', 'belge_silindi', 'alan_guncellendi',
     'alan_elle', 'kilit_kaldirildi', 'catisma', 'catisma_kabul', 'catisma_red', 'durum', 'pkl_taslak', 'pkl_uretildi',
-    'pkl_yuklendi', 'mail_gonderildi', 'evrak_gonderildi', 'beyan_baglandi', 'beyan_kaldirildi', 'geri_getirildi', 'silindi', 'uyari', 'invoice_uretildi'];
+    'pkl_yuklendi', 'mail_gonderildi', 'evrak_gonderildi', 'beyan_baglandi', 'beyan_kaldirildi', 'geri_getirildi', 'silindi', 'uyari', 'invoice_uretildi', 'invoice_faturalar'];
 
 // ── ŞEMA ────────────────────────────────────────────────────────────────
 
@@ -667,7 +667,20 @@ function siparis_sevkiyat(PDO $pdo, int $id): ?array
 /** Aktif depo kuralı: boş depo her depoda görünür. */
 function siparis_gorunur(array $sev): bool
 {
+    if (siparis_sistem_baglami()) return true;   // v634: otomatik (cron) mail taraması — oturum/depo kapsamı yok
     return depot_visible_to_user((string)($sev['depo'] ?? ''));
+}
+
+/**
+ * v634 — Otomatik (cron) mail taraması "sistem bağlamı": oturum olmadan içe aktarma yolunun rol/depo kapılarını geçer.
+ * YALNIZ siparis_mail_oto_calistir() açar (try/finally) ve YALNIZ komut satırında, web isteği YOKKEN geçerlidir:
+ * web isteğinde ($_SERVER['REQUEST_METHOD'] var) global açık olsa bile false döner.
+ */
+function siparis_sistem_baglami(): bool
+{
+    if (empty($GLOBALS['_siparis_sistem_baglami'])) return false;
+    if (isset($_SERVER['REQUEST_METHOD'])) return false;
+    return PHP_SAPI === 'cli' || str_starts_with(PHP_SAPI, 'cgi');
 }
 
 /** @return list<array> sira, sonra kalibre (sayısal) sırasıyla; _elle/_kaynak/_yerler çözülmüş */
@@ -714,6 +727,7 @@ function siparis_catismalar(PDO $pdo, int $sid, ?string $durum = 'acik'): array
  */
 function siparis_belge_gorunur(PDO $pdo, array $belge): bool
 {
+    if (siparis_sistem_baglami()) return true;   // v634: cron otomatik taraması (siparis_gorunur ile aynı istisna)
     $st = $pdo->prepare('SELECT s.depo FROM siparis_belge_bag bb JOIN siparis_sevkiyatlar s ON s.id = bb.sevkiyat_id
         WHERE bb.belge_id = ? AND s.deleted_at IS NULL');
     $st->execute([(int)($belge['id'] ?? 0)]);

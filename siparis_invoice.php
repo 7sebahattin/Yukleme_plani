@@ -3,7 +3,9 @@
 // siparis_invoice.php?id= — OGL Invoice hazırlama (v442)
 //
 // GET: e-fatura yükleme + invoice bilgileri (no / tarih / €-kg fiyat / iskonto) + PKL'den gelen salt okunur özet + kontrol listesi
-//      + PDF durumu/indirme/önizleme. Okuma: siparis.read. POST (siparis.write, CSRF, PRG): efatura · kontrol · uret.
+//      + PDF durumu/indirme/önizleme. Okuma: siparis.read. POST (siparis.write, CSRF, PRG): efatura · kontrol · uret · faturalar (v635).
+// v635: "5. Faturalar" — bir sevkiyat birden çok e-fatura ile kesildiyse (her beyan / parti ayrı fatura) hepsi listelenir; PDF TEK kalır,
+//       liste Cari Döküm + ödeme avizosu + debit eşlemesinde ana invoice girdisinin yerine geçer (config/siparis_invoice.php siparis_inv_liste_*).
 // Mantık config/siparis_invoice.php'dedir (siparis_inv_*). Bu dosya FONKSİYON TANIMLAMAZ (render testi iki kez include eder).
 // Menşe beyanı (REX) her PDF'te şablonda koşulsuzdur; ayar boşsa "eksik izni" onayı ister.
 // Ad TEK alt çizgili: sw.js bypass regex'i kapsar (/siparis_invoice.php önbelleğe girmez). Satır içi onclick YOK: data-sip-inv-*.
@@ -15,6 +17,7 @@ require_once __DIR__ . '/config/siparis_core.php';
 require_once __DIR__ . '/config/siparis_eslestir.php';
 require_once __DIR__ . '/config/siparis_invoice.php';
 require_once __DIR__ . '/config/fatura_siparis_kopru.php';
+require_once __DIR__ . '/config/siparis_beyan.php';   // v635: fatura listesinde parti seçimi (siparis_beyan_parti_haritasi)
 require_once __DIR__ . '/_siparis_ortak.php';
 $auth_user = require_login();
 require_siparis('read');
@@ -73,6 +76,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['siparis_inv_form'] = [$id => ['deger' => $deger, 'hata' => $hata, 'izin' => $izin] + $ekstra];
     };
 
+    if ($islem === 'faturalar') {   // v635: fatura listesi (birden çok e-fatura; yalnız kayıt — PDF'e dokunmaz)
+        $ham = is_array($_POST['f'] ?? null) ? array_slice(array_values(array_filter($_POST['f'], 'is_array')), 0, SIPARIS_INV_LISTE_MAX + 5) : [];
+        $ham = array_map(static fn(array $r): array => array_map(static fn($x) => is_scalar($x) ? mb_substr(trim((string)$x), 0, 60, 'UTF-8') : '', $r), $ham);
+        $partiIzinli = can_beyan('read') ? array_values((array)(siparis_beyan_parti_haritasi($pdo, [$id])[$id] ?? [])) : null;
+        if ($partiIzinli === null) {   // beyan okuyamayan kullanıcı partiyi göremez/değiştiremez → kayıtlı değer numaraya göre korunur
+            $eskiParti = [];
+            foreach (siparis_inv_liste_oku($pdo, $id) as $l) $eskiParti[(string)$l['no']] = (string)$l['parti'];
+            foreach ($ham as $i => $r) $ham[$i]['parti'] = $eskiParti[tr_buyuk_ascii(siparis_inv_metin($r['no'] ?? '', 60))] ?? '';
+        }
+        $tl = siparis_inv_liste_temizle($ham, $partiIzinli);
+        if (!$tl['ok']) {
+            $_SESSION['siparis_inv_liste_form'] = [$id => ['satirlar' => $ham, 'hata' => $tl['hata'], 'genel' => $tl['genel']]];
+            set_flash('error', 'Fatura listesi kaydedilmedi: ' . ($tl['genel'][0] ?? 'işaretli satırlardaki alanları düzeltin.'));
+            $git('#faturalar');
+        }
+        if (!siparis_inv_liste_kaydet($pdo, $id, $tl['satirlar'], $uid)) {
+            $_SESSION['siparis_inv_liste_form'] = [$id => ['satirlar' => $ham, 'hata' => [], 'genel' => []]];
+            set_flash('error', 'Fatura listesi kaydedilemedi.');
+            $git('#faturalar');
+        }
+        $n = count($tl['satirlar']);
+        set_flash('success', $n > 0 ? $n . ' fatura kaydedildi; Cari Döküm ve ödeme eşleşmesi bu listeyi kullanır.' : 'Fatura listesi kaldırıldı; hesaplar ana invoice ile yapılır.');
+        $git('#faturalar');
+    }
     if ($islem === 'efatura') {
         $dosya = $_FILES['efatura'] ?? null;
         if (!is_array($dosya) || (int)($dosya['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
@@ -192,6 +219,32 @@ $para = static fn(int $kurus): string => number_format($kurus / 100, 2, ',', '.'
 $netKg = (float)($ozet['net_pkl_kg'] ?? $ozet['net_kg'] ?? 0);   // PKL net (override JS'te net_kg alanından)
 $kaynakEt = (string)($ozet['kaynak'] ?? '') === 'pkl' ? 'Güncel PKL (Packing List)' : ((string)($ozet['kaynak'] ?? '') === 'kalem' ? 'Sevkiyat kalemleri (PKL yok)' : '—');
 $seviyeIkon = ['hata' => '⛔', 'uyari' => '⚠', 'bilgi' => 'ℹ'];
+$isaretli = static fn(int $k): string => ($k > 0 ? '+' : ($k < 0 ? '−' : '')) . number_format(abs($k) / 100, 2, ',', '.');
+
+// v635: fatura listesi (birden çok e-fatura)
+$liste = siparis_inv_liste_oku($pdo, $id);
+$yazL = $yaz && icerik_can('siparis.invoice_olustur');   // liste formu: POST ile AYNI kapı (içerik anahtarı kapalı rol salt okunur görür)
+$lf = $_SESSION['siparis_inv_liste_form'][$id] ?? null;   // başarısız kayıt: tek kullanımlık
+unset($_SESSION['siparis_inv_liste_form']);
+$partiSec = can_beyan('read') ? array_values((array)(siparis_beyan_parti_haritasi($pdo, [$id])[$id] ?? [])) : null;
+$listeOneri = false;
+if (is_array($lf)) {
+    $lSatir = array_values(array_filter((array)($lf['satirlar'] ?? []), 'is_array'));
+} elseif ($liste) {
+    $lSatir = array_map(static fn(array $l): array => ['no' => (string)$l['no'], 'tarih' => (string)$l['tarih'], 'parti' => (string)$l['parti'], 'net_kg' => (string)$l['net_kg'],
+        'fiyat' => $alanYaz('fiyat', $l['fiyat']), 'iskonto' => $alanYaz('iskonto', $l['iskonto']), 'efatura_toplam' => $alanYaz('efatura_toplam', $l['efatura_toplam'])], $liste);
+} elseif ($yazL && (string)($girdi['no'] ?? '') !== '') {   // ilk açılış: 1. satır mevcut invoice'tan önerilir (kaydedilmedikçe hesaba girmez)
+    $lSatir = [['no' => (string)$girdi['no'], 'tarih' => $alanYaz('tarih', $girdi['tarih'] ?? ''), 'parti' => '', 'net_kg' => (string)(($nk = siparis_inv_net_kullanilan($girdi, siparis_inv_ozet_etkin($girdi, $ozet))) > 0 ? (int)round($nk) : ''),
+        'fiyat' => $alanYaz('fiyat', $girdi['fiyat'] ?? ''), 'iskonto' => $alanYaz('iskonto', $girdi['iskonto'] ?? ''), 'efatura_toplam' => '']];
+    $listeOneri = true;
+} else {
+    $lSatir = [];
+}
+$lHata = is_array($lf) ? (array)($lf['hata'] ?? []) : [];
+if ($yazL) { $hedef = min(SIPARIS_INV_LISTE_MAX, count($lSatir) + 2); while (count($lSatir) < $hedef) $lSatir[] = []; }   // 2 boş yuva (en çok MAX satır)
+$lTop = ['gram' => 0, 'brut' => 0, 'isk' => 0, 'net' => 0];
+foreach ($liste as $l) { $lTop['gram'] += (int)$l['net_gram']; $lTop['brut'] += (int)$l['brut_kurus']; $lTop['isk'] += (int)$l['iskonto_kurus']; $lTop['net'] += (int)$l['net_kurus']; }
+$anaHes = ($var && $girdi) ? siparis_inv_hesapla($girdi, siparis_inv_ozet_etkin($girdi, $ozet)) : null;   // üretilmiş PDF'in toplamı (karşılaştırma bilgisi)
 
 render_header('Invoice ' . (string)$sev['order_ref']);
 siparis_assets();
@@ -343,6 +396,49 @@ render_flash();
 
     </fieldset>
   </form>
+
+  <section class="card" id="faturalar" aria-labelledby="sipInvFatBas">
+    <div class="card-head"><h2 id="sipInvFatBas">5. Faturalar <?= $liste ? '<span class="sip-pkl-durum sip-inv-durum--hazir">' . count($liste) . ' fatura</span>' : '' ?></h2></div>
+    <p class="muted">Sipariş birden çok indirme noktasına gidiyorsa her beyan (parti) için ayrı e-fatura kesilir. Bu sevkiyatın TÜM faturalarını buraya girin: Cari Döküm (kesilen tutar, kg, iskonto), ödeme avizosu ve OGL debit note eşleşmesi bu listeyi kullanır. Invoice (OGL) PDF'i değişmez; liste boşsa hesaplar yukarıdaki invoice ile yapılır.</p>
+    <?php if ($listeOneri): ?><p class="sip-bilgi" role="note">1. satır mevcut invoice'tan önerildi — o faturanın kendi değerleriyle düzeltin, diğer faturaları alttaki satırlara ekleyip kaydedin. Kaydedilmedikçe hesaba girmez.</p><?php endif; ?>
+    <?php foreach ((array)($lf['genel'] ?? []) as $gm): ?><div class="sip-ok-hata" role="alert"><?= h((string)$gm) ?></div><?php endforeach; ?>
+    <?php if ($yazL): ?><form method="post" action="<?= h($buSayfa) ?>#faturalar" class="sip-inv-liste-form"><?= sipui_csrf() ?><input type="hidden" name="id" value="<?= $id ?>"><?php endif; ?>
+    <div class="table-wrap"><table class="data-table sip-inv-liste">
+      <thead><tr><th>Fatura no</th><th>Tarih</th><?php if ($partiSec !== null): ?><th>Parti (beyan)</th><?php endif; ?><th class="num">Net kg</th><th class="num">€ / kg</th><th class="num">İskonto %</th><th class="num">e-fatura toplamı (€)</th><?php if (!$yazL || $liste): ?><th class="num">Tutar (€)</th><th class="num">Net (€)</th><?php endif; ?><?php if ($yazL): ?><th>Sil</th><?php endif; ?></tr></thead>
+      <tbody>
+      <?php if (!$lSatir): ?><tr><td colspan="10" class="sip-bos">Fatura listesi yok — hesaplar invoice ile yapılır.</td></tr><?php endif; ?>
+      <?php foreach ($lSatir as $i => $r): $eh = (array)($lHata[$i] ?? []); $kay = (!is_array($lf) && !$listeOneri) ? ($liste[$i] ?? null) : null; ?>
+        <tr<?= $eh ? ' class="sip-satir-hata"' : '' ?>>
+        <?php if ($yazL): ?>
+          <?php foreach (['no' => ['text', 'IHR…', ' maxlength="40" autocomplete="off" data-buyuk-harf="ascii"'], 'tarih' => ['date', '', '']] as $k => [$tip, $ph, $ek]): ?>
+          <td data-etiket="<?= $k === 'no' ? 'Fatura no' : 'Tarih' ?>"<?= $k === 'no' ? ' class="sip-inv-liste-no"' : '' ?>><input type="<?= $tip ?>" name="f[<?= $i ?>][<?= $k ?>]" value="<?= h((string)($r[$k] ?? '')) ?>" aria-label="<?= $k === 'no' ? 'Fatura no' : 'Fatura tarihi' ?> <?= $i + 1 ?>"<?= $ph !== '' ? ' placeholder="' . h($ph) . '"' : '' ?><?= $ek ?><?= isset($eh[$k]) ? ' aria-invalid="true"' : '' ?>><?php if (isset($eh[$k])): ?><span class="sip-hata-metin" role="alert"><?= h((string)$eh[$k]) ?></span><?php endif; ?></td>
+          <?php endforeach; ?>
+          <?php if ($partiSec !== null): ?>
+          <td data-etiket="Parti (beyan)"><select name="f[<?= $i ?>][parti]" aria-label="Parti <?= $i + 1 ?>"<?= isset($eh['parti']) ? ' aria-invalid="true"' : '' ?>><option value="">—</option><?php foreach (array_unique(array_merge($partiSec, (string)($r['parti'] ?? '') !== '' ? [(string)$r['parti']] : [])) as $pn): ?><option value="<?= h((string)$pn) ?>"<?= (string)($r['parti'] ?? '') === (string)$pn ? ' selected' : '' ?>><?= h((string)$pn) ?></option><?php endforeach; ?></select><?php if (isset($eh['parti'])): ?><span class="sip-hata-metin" role="alert"><?= h((string)$eh['parti']) ?></span><?php endif; ?></td>
+          <?php endif; ?>
+          <?php foreach (['net_kg' => ['numeric', 'Net kg', '12'], 'fiyat' => ['decimal', '€ / kg', '14'], 'iskonto' => ['decimal', 'İskonto %', '8'], 'efatura_toplam' => ['decimal', 'e-fatura toplamı (€)', '16']] as $k => [$im, $et, $ml]): ?>
+          <td class="num" data-etiket="<?= h($et) ?>"><input type="text" inputmode="<?= $im ?>" name="f[<?= $i ?>][<?= $k ?>]" value="<?= h((string)($r[$k] ?? '')) ?>" maxlength="<?= $ml ?>" autocomplete="off" class="sip-inv-liste-sayi" aria-label="<?= h(['net_kg' => 'Net kg', 'fiyat' => 'Birim fiyat', 'iskonto' => 'İskonto', 'efatura_toplam' => 'e-fatura toplamı'][$k]) ?> <?= $i + 1 ?>"<?= isset($eh[$k]) ? ' aria-invalid="true"' : '' ?>><?php if (isset($eh[$k])): ?><span class="sip-hata-metin" role="alert"><?= h((string)$eh[$k]) ?></span><?php endif; ?></td>
+          <?php endforeach; ?>
+          <?php if ($liste): ?><td class="num" data-etiket="Tutar (€)"><?= $kay ? h($para((int)$kay['brut_kurus'])) : '' ?></td><td class="num" data-etiket="Net (€)"><?= $kay ? '<strong>' . h($para((int)$kay['net_kurus'])) . '</strong>' . ($kay['efatura_toplam'] !== '' && (int)round((float)$kay['efatura_toplam'] * 100) !== (int)$kay['net_kurus'] ? '<span class="sip-hata-metin">e-fatura toplamı farklı</span>' : '') : '' ?></td><?php endif; ?>
+          <td class="sip-inv-liste-silhucre"><?php if ((string)($r['no'] ?? '') !== ''): ?><label class="sip-inv-liste-sil"><input type="checkbox" name="f[<?= $i ?>][sil]" value="1"> <span class="sr-only">Satır <?= $i + 1 ?></span>Sil</label><?php endif; ?></td>
+        <?php elseif ($kay): ?>
+          <td class="sip-inv-liste-no" data-etiket="Fatura no"><?= h((string)$kay['no']) ?></td><td data-etiket="Tarih"><?= h(siparis_inv_tarih_goster((string)$kay['tarih'])) ?></td><?php if ($partiSec !== null): ?><td data-etiket="Parti (beyan)"><?= h((string)$kay['parti'] !== '' ? (string)$kay['parti'] : '—') ?></td><?php endif; ?>
+          <td class="num" data-etiket="Net kg"><?= h(sipui_sayi((int)$kay['net_kg'])) ?></td><td class="num" data-etiket="€ / kg"><?= h(siparis_inv_fiyat_goster((string)$kay['fiyat'])) ?></td><td class="num" data-etiket="İskonto %"><?= h($alanYaz('iskonto', $kay['iskonto'])) ?></td>
+          <td class="num" data-etiket="e-fatura toplamı (€)"><?= $kay['efatura_toplam'] !== '' ? h($para((int)round((float)$kay['efatura_toplam'] * 100))) : '—' ?></td><td class="num" data-etiket="Tutar (€)"><?= h($para((int)$kay['brut_kurus'])) ?></td><td class="num" data-etiket="Net (€)"><strong><?= h($para((int)$kay['net_kurus'])) ?></strong></td>
+        <?php endif; ?>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table></div>
+    <?php if ($liste): ?>
+      <p class="sip-inv-liste-top"><strong>Toplam:</strong> <?= count($liste) ?> fatura · <?= h(sipui_sayi(intdiv($lTop['gram'], 1000))) ?> kg · tutar <?= h($para($lTop['brut'])) ?> € · iskonto <?= h($para($lTop['isk'])) ?> € · <strong>net <?= h($para($lTop['net'])) ?> €</strong><?php if ($anaHes !== null): ?><br><span class="muted">Invoice PDF: <?= h(sipui_sayi((int)round(siparis_inv_net_kullanilan($girdi, siparis_inv_ozet_etkin($girdi, $ozet))))) ?> kg · net <?= h($para((int)$anaHes['toplam_kurus'])) ?> €<?= (int)$anaHes['toplam_kurus'] !== $lTop['net'] ? ' — faturalar toplamından ' . h($isaretli($lTop['net'] - (int)$anaHes['toplam_kurus'])) . ' € farklı' : ' — faturalar toplamıyla aynı' ?></span><?php endif; ?></p>
+    <?php endif; ?>
+    <?php if ($yazL): ?>
+      <p class="sip-ipucu">Ondalık ayırıcı virgüldür (1,37). Net kg tam sayıdır. Boş satırlar yok sayılır; daha fazla satır için kaydedin (en çok <?= (int)SIPARIS_INV_LISTE_MAX ?>). Listenin tamamını silerseniz hesaplar yeniden invoice ile yapılır.</p>
+      <div class="sip-pkl-eylem"><button type="submit" class="btn btn-primary" name="islem" value="faturalar">💾 Faturaları kaydet</button></div>
+    </form>
+    <?php endif; ?>
+  </section>
 </div>
 <?php
 siparis_scripts();

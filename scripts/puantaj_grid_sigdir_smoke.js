@@ -73,9 +73,15 @@ const srv = http.createServer((req, res) => {
             return new Promise(r => requestAnimationFrame(() => {
                 const cb = document.querySelector(`#pcGridWrap input[data-pg-sec="${id}"]`), rc = cb.getBoundingClientRect();
                 const e = document.elementFromPoint(rc.left + rc.width / 2, rc.top + rc.height / 2);
-                const td = document.querySelector('#pcGridWrap tbody tr:last-child td'), tr2 = td.getBoundingClientRect();
-                const e2 = document.elementFromPoint(tr2.left + tr2.width / 2, tr2.top + tr2.height / 2);
-                r({ kutu: e === cb || (!!e && !!e.closest && e.closest('label') === cb.closest('label')), hucre: !!e2 && td.contains(e2), alt: rc.bottom, cUst: document.getElementById('pgCubuk').getBoundingClientRect().top });
+                // Gün hücresi: son satırın YATAYDA görünen ilk gün hücresi. Izgara açılışta bugüne kaydığından (v556) ayın
+                // ilk günleri yapışkan ad sütununun ALTINDA kalabilir — ilk <td>'yi almak testi takvim gününe bağlıyordu
+                // (ayın 6'sından sonra her gün düşüyordu). Dikey ölçüt (çubuk satırın üstüne binmez) aynen sınanır.
+                const satir = document.querySelector('#pcGridWrap tbody tr:last-child'), wrR = wr.getBoundingClientRect();
+                const adSag = satir.querySelector('th').getBoundingClientRect().right;
+                const td = [...satir.querySelectorAll('td')].find(x => { const q = x.getBoundingClientRect(); return q.left >= adSag - 0.5 && q.right <= wrR.right + 0.5; });
+                const tr2 = td ? td.getBoundingClientRect() : null;
+                const e2 = tr2 && document.elementFromPoint(tr2.left + tr2.width / 2, tr2.top + tr2.height / 2);
+                r({ kutu: e === cb || (!!e && !!e.closest && e.closest('label') === cb.closest('label')), hucre: !!e2 && td.contains(e2), gun: td ? td.getAttribute('data-tarih') : null, alt: rc.bottom, cUst: document.getElementById('pgCubuk').getBoundingClientRect().top });
             }));
         }, sonIki[0]);
         ok('Çubuk açıkken en alttaki satırlar (kutu + gün hücresi) tablo kaydırılınca tıklanabilir', son.kutu && son.hucre && son.alt <= son.cUst, JSON.stringify(son));
