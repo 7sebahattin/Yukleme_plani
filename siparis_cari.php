@@ -73,21 +73,21 @@ $isaretSinif = static fn(int $x): string => $x < 0 ? 'sc-eksi' : ($x > 0 ? 'sc-a
 $kimlik = static fn(array $s): string => siparis_cari_kimlik_html($s);
 $kimlikBos = '<td></td><td></td><td></td><td></td>';
 $kimlikBas = siparis_cari_kimlik_baslik();
+$partiYetkisiz = !function_exists('can_beyan') || !can_beyan('read');
 // v635: sevkiyatın TÜM fatura numaraları (Invoice › Faturalar listesi; yoksa ana invoice no) — alt alta
 $faturaNoTd = static function (array $s): string {
     $n = siparis_cari_fatura_nolar($s['fatura'] ?? null);
     return '<td class="sc-nw">' . ($n ? implode('<br>', array_map(static fn(string $x): string => h($x), $n)) : '—') . '</td>';
 };
-$faturaNoDetay = static function (array $f) use ($para): string {   // Fiyat farkı: her faturanın kg × fiyat · net · parti
+$faturaNoDetay = static function (array $f) use ($para, $partiYetkisiz): string {   // parti yalnız beyan okuyabilene   // Fiyat farkı: her faturanın kg × fiyat · net · parti
     $l = (array)($f['faturalar'] ?? []);
     if ($l === []) return h((string)$f['no'] !== '' ? (string)$f['no'] : '—');
     $o = [];
     foreach ($l as $x) {
-        $o[] = h((string)$x['no']) . '<span class="sc-alt">' . h(siparis_cari_kg((int)$x['net_gram'])) . ' kg × ' . h(siparis_cari_fiyat_kisa((int)$x['fiyat'])) . ' · net ' . h($para((int)$x['net_kurus'])) . ((string)($x['parti'] ?? '') !== '' ? ' · parti ' . h((string)$x['parti']) : '') . '</span>';
+        $o[] = h((string)$x['no']) . '<span class="sc-alt">' . h(siparis_cari_kg((int)$x['net_gram'])) . ' kg × ' . h(siparis_cari_fiyat_kisa((int)$x['fiyat'])) . ' · net ' . h($para((int)$x['net_kurus'])) . (!$partiYetkisiz && (string)($x['parti'] ?? '') !== '' ? ' · parti ' . h((string)$x['parti']) : '') . '</span>';
     }
     return implode('', $o);
 };
-$partiYetkisiz = !function_exists('can_beyan') || !can_beyan('read');
 $pbSatir = static function (array $tutar) use ($para): string {   // kart değeri: para birimi başına ayrı satır (birbiriyle TOPLANMAZ)
     if ($tutar === []) return '<span class="sc-kart-deger">—</span>';
     $o = ''; foreach ($tutar as $pb => $k) $o .= '<span class="sc-kart-deger">' . h($para((int)$k, (string)$pb)) . '</span>';

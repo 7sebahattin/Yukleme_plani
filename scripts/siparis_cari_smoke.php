@@ -419,5 +419,9 @@ $ff = (string)(preg_match('~id="sc-p-fiyat-farki".*?</section>~s', $rl['govde'],
 ok('v635 sayfa Yüklenen: "Fatura no" sütunu + iki numara alt alta', $rl['hata'] === null && str_contains($yk, '<th>Fatura no</th>') && str_contains($yk, 'IHR2026000000071<br>IHR2026000000072'), (string)$rl['hata']);
 ok('v635 sayfa Fiyat farkı: her faturanın kg × fiyat · net · parti satırı', str_contains($ff, 'IHR2026000000071<span class="sc-alt">7.000 kg × 1,10') && str_contains($ff, 'parti P-B'));
 ok('v635 sayfa Fiyatlandırılmış: başlık bandında "Fatura no: … / …"', str_contains($rl['govde'], '<strong>Fatura no:</strong> IHR2026000000071 / IHR2026000000072'));
+rol(['siparis.read', 'reports.export'], false, 3, null);   // beyan okuma YOK
+$rp = uc('siparis_cari.php');
+$ffp = (string)(preg_match('~id="sc-p-fiyat-farki".*?</section>~s', $rp['govde'], $m) ? $m[0] : '');
+ok('v635 sayfa: beyan okuyamayan rol fatura numaralarını görür ama parti no GÖRMEZ', $rp['hata'] === null && str_contains($ffp, 'IHR2026000000071<span class="sc-alt">7.000 kg × 1,10') && !str_contains($rp['govde'], 'parti P-A') && !str_contains($rp['govde'], 'P-B'), (string)$rp['hata']);
 
 siparis_test_bitir();

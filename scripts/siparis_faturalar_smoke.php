@@ -29,6 +29,7 @@ ok('fatura no tr_buyuk_ascii ile (ham strtoupper yok)', str_contains($k, 'tr_buy
 $sayfa = (string)file_get_contents($ROOT . '/siparis_invoice.php');
 ok("sayfa: 'faturalar' dalı kapılardan SONRA (CSRF + write + invoice_olustur + OGL edit)", ($p = strpos($sayfa, "\$islem === 'faturalar'")) !== false
     && strpos($sayfa, 'csrf_check(') < $p && strpos($sayfa, "require_siparis('write')") < $p && strpos($sayfa, "icerik_kapi('siparis.invoice_olustur')") < $p);
+ok('sayfa: liste formu POST ile AYNI içerik kapısıyla çizilir ($yazL)', str_contains($sayfa, '$yazL = $yaz && icerik_can(\'siparis.invoice_olustur\')') && str_contains($sayfa, '<?php if ($yazL): ?><form method="post"'));
 ok('sayfa: fatura no kutusu data-buyuk-harf="ascii", inline onclick yok', str_contains($sayfa, 'name="f[<?= $i ?>][<?= $k ?>]"') && str_contains($sayfa, "'no' => ['text', 'IHR…', ' maxlength=\"40\" autocomplete=\"off\" data-buyuk-harf=\"ascii\"']") && !preg_match('/\sonclick=/i', $sayfa));
 
 echo "\n=== 2. Satır doğrulama + hesap ===\n";
