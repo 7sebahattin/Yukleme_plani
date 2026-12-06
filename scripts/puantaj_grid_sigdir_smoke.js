@@ -73,7 +73,13 @@ const srv = http.createServer((req, res) => {
             return new Promise(r => requestAnimationFrame(() => {
                 const cb = document.querySelector(`#pcGridWrap input[data-pg-sec="${id}"]`), rc = cb.getBoundingClientRect();
                 const e = document.elementFromPoint(rc.left + rc.width / 2, rc.top + rc.height / 2);
-                const td = document.querySelector('#pcGridWrap tbody tr:last-child td'), tr2 = td.getBoundingClientRect();
+                // Gün hücresi: yapışkan ad sütununun SAĞINDA görünen ilk hücre. Izgara bu ayda bugüne kaydığı için
+                // (ayın ~6'sından sonra) ilk günlerin sütunları yapışkan ad sütununun ALTINDA kalır — bu doğru davranış.
+                const sonTr = document.querySelector('#pcGridWrap tbody tr:last-child'), adTh = sonTr.querySelector('th');
+                const adSag = adTh ? adTh.getBoundingClientRect().right : wr.getBoundingClientRect().left;
+                const wrSag = wr.getBoundingClientRect().right;
+                const td = [...sonTr.querySelectorAll('td')].find(x => { const b = x.getBoundingClientRect(); return b.left >= adSag - 0.5 && b.right <= wrSag + 0.5; }) || sonTr.querySelector('td');
+                const tr2 = td.getBoundingClientRect();
                 const e2 = document.elementFromPoint(tr2.left + tr2.width / 2, tr2.top + tr2.height / 2);
                 r({ kutu: e === cb || (!!e && !!e.closest && e.closest('label') === cb.closest('label')), hucre: !!e2 && td.contains(e2), alt: rc.bottom, cUst: document.getElementById('pgCubuk').getBoundingClientRect().top });
             }));
