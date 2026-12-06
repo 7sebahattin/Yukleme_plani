@@ -25,7 +25,7 @@
 
     /* Palet Fişleri sayfasının görünüm alanına temiz sığması için */
     body.has-ops-topbar .pf-page {
-        height: calc(100dvh - 218px);
+        height: calc(100dvh - 180px);
     }
 
     /* Test ortamı şeridi yeni topbar'ın üstüne binmesin */
@@ -41,11 +41,11 @@
 }
 
 /* --------------------------------------------------------------------------
-   Izgara ve Sekme Yapısı
+   Izgara ve Sekme Yapısı (kompakt yatay — ikon + etiket yan yana)
    -------------------------------------------------------------------------- */
 .ops-topbar {
     display: grid;
-    grid-template-columns: repeat(var(--ops-cols, 9), minmax(112px, 1fr));
+    grid-template-columns: repeat(var(--ops-cols, 9), minmax(120px, 1fr));
     width: 100%;
     margin: 0;
     padding: 0;
@@ -55,15 +55,15 @@
     box-sizing: border-box;
     position: relative;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
     gap: 7px;
-    min-height: 78px;
-    padding: 10px 8px 9px;
+    min-height: 44px;
+    padding: 8px 10px 9px;
     cursor: pointer;
     border: none;
-    text-align: center;
+    text-align: left;
     text-decoration: none;
     transition: background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
 }
@@ -90,40 +90,46 @@
 }
 
 .ops-icon {
-    width: 28px;
-    height: 28px;
+    width: 20px;
+    height: 20px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
+.ops-icon svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
 .ops-label {
     font-family: 'Barlow Condensed', 'Segoe UI Condensed', 'Arial Narrow', 'Inter', system-ui, sans-serif;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 700;
-    line-height: 1.14;
-    letter-spacing: 0.04em;
+    line-height: 1.15;
+    letter-spacing: 0.035em;
     text-transform: uppercase;
     max-width: 100%;
 }
 
 /* Okunmamış e-posta vb. sayım rozeti */
 .ops-badge {
-    position: absolute;
-    top: 7px;
-    right: 9px;
-    min-width: 18px;
-    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 17px;
+    height: 17px;
     padding: 0 5px;
     border-radius: 999px;
     background: #dc2626;
     color: #fff;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
-    line-height: 18px;
-    text-align: center;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    line-height: 1;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 /* --------------------------------------------------------------------------
