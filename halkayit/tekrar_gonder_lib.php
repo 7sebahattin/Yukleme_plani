@@ -216,9 +216,76 @@ function hks_gonderilen_ulke_isimle($ulkeAd, array $tcAd): string {
   return $m[1] . $ad . ($m[3] ?? '');
 }
 
-// Verilen ulkeAd metinlerindeki numaralar için Kişi Havuzu'ndan [tc => ad]
-// haritası (adı boş olanlar yok). TEK sorgu, parça parça; hata YUTULUR — liste
-// adsız da çizilebilir, adlandırma yüzünden liste ucu hiçbir zaman çökmez.
+// Verilen TC/VKN listesi için [tc => ad] haritası (adı boş olanlar yok).
+// Kaynak sırası (v638):
+//   1) Kişi Havuzu (hks_kisiler) — eski / caride olmayan kayıtlar için yedek.
+//   2) Cari Kartlar (cari_kartlar) — v621'den beri "Kişi Seç"in tek kaynağı;
+//      unvan varsa havuzu EZER. personel tipi ve yurt dışı standart VKN
+//      (2222222222) hariç tutulur; aktif kart pasif karttan önceliklidir.
+// İki kaynak birbirinden bağımsız try/catch içindedir: tablo ya da ek kolon
+// (tckn) yoksa sessizce atlanır, liste ucu adlandırma yüzünden ASLA çökmez.
+function hks_tc_ad_haritasi(PDO $db, array $tcler): array {
+  $aranan = [];
+  foreach ($tcler as $tc) {
+    $tc = trim((string)$tc);
+    if ($tc !== '') $aranan[$tc] = true;
+  }
+  if (!$aranan) return [];
+  // Anahtarlar sayısal diziyse PHP int'e çevirir — sorguya HEP metin olarak ver
+  // (tc/vergi_no/tckn metindir; başı sıfırlı numara sayısal karşılaştırmayla yanlış eşleşirdi).
+  $liste = array_map('strval', array_keys($aranan));
+  $harita = [];
+
+  // 1) Kişi Havuzu (yedek)
+  try {
+    foreach (array_chunk($liste, 200) as $parca) {
+      $yer = implode(',', array_fill(0, count($parca), '?'));
+      $st = $db->prepare('SELECT tc, ad FROM ' . hks_kisi_tablo() . " WHERE ad <> '' AND tc IN ($yer)");
+      $st->execute($parca);
+      foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $ad = trim((string)($r['ad'] ?? ''));
+        if ($ad !== '') $harita[(string)$r['tc']] = $ad;
+      }
+    }
+  } catch (Throwable $e) { /* havuz okunamadı — cari yine denenir */ }
+
+  // 2) Cari Kartlar (birincil kaynak; unvan havuzu ezer)
+  $cariAd = [];
+  try {
+    foreach (array_chunk($liste, 200) as $parca) {
+      $yer = implode(',', array_fill(0, count($parca), '?'));
+      $rows = null;
+      try {
+        $st = $db->prepare("SELECT unvan, vergi_no, tckn FROM cari_kartlar WHERE unvan <> '' AND (tip IS NULL OR tip <> 'personel') AND (vergi_no IN ($yer) OR tckn IN ($yer)) ORDER BY aktif DESC, id ASC");
+        $st->execute(array_merge($parca, $parca));
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+      } catch (PDOException $e) {
+        // v611 ek şeması (tckn kolonu) henüz kurulmamış olabilir → yalnız vergi_no
+        $st = $db->prepare("SELECT unvan, vergi_no FROM cari_kartlar WHERE unvan <> '' AND (tip IS NULL OR tip <> 'personel') AND vergi_no IN ($yer) ORDER BY aktif DESC, id ASC");
+        $st->execute($parca);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+      }
+      foreach ($rows as $r) {
+        $unvan = trim((string)($r['unvan'] ?? ''));
+        if ($unvan === '') continue;
+        $vn = (string)preg_replace('/\s+/', '', (string)($r['vergi_no'] ?? ''));
+        if ($vn !== '' && $vn !== '2222222222' && isset($aranan[$vn]) && !isset($cariAd[$vn])) {
+          $cariAd[$vn] = $unvan;
+        }
+        $tcK = (string)preg_replace('/\s+/', '', (string)($r['tckn'] ?? ''));
+        if ($tcK !== '' && isset($aranan[$tcK]) && !isset($cariAd[$tcK])) {
+          $cariAd[$tcK] = $unvan;
+        }
+      }
+    }
+  } catch (Throwable $e) { /* cari tablosu yoksa sessizce havuz sonucu döner */ }
+
+  foreach ($cariAd as $k => $v) $harita[(string)$k] = $v;
+  return $harita;
+}
+
+// Verilen ulkeAd metinlerindeki numaralar için Cari + Kişi Havuzu'ndan [tc => ad]
+// haritası (adı boş olanlar yok). Parça parça sorgu; hata YUTULUR.
 function hks_gonderilen_adlari(PDO $db, array $ulkeAdlari): array {
   $tcler = [];
   foreach ($ulkeAdlari as $u) {
@@ -226,44 +293,13 @@ function hks_gonderilen_adlari(PDO $db, array $ulkeAdlari): array {
     if ($tc !== null) $tcler[$tc] = true;
   }
   if (!$tcler) return [];
-  $harita = [];
-  try {
-    // Anahtarlar sayısal diziyse PHP int'e çevirir — sorguya HEP metin olarak ver
-    // (tc kolonu metindir; başı sıfırlı numara sayısal karşılaştırmayla yanlış eşleşirdi).
-    $liste = array_map('strval', array_keys($tcler));
-    foreach (array_chunk($liste, 200) as $parca) {
-      $yer = implode(',', array_fill(0, count($parca), '?'));
-      $st = $db->prepare('SELECT tc, ad FROM ' . hks_kisi_tablo() . " WHERE ad <> '' AND tc IN ($yer)");
-      $st->execute($parca);
-      foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $harita[(string)$r['tc']] = (string)$r['ad'];
-    }
-  } catch (Throwable $e) {
-    return [];
-  }
-  return $harita;
+  return hks_tc_ad_haritasi($db, array_map('strval', array_keys($tcler)));
 }
 
-// Gelen bildirimler (v432): TC/VKN listesi için Kişi Havuzu'ndan [tc => ad]
-// (adı boş olanlar yok). TEK sorgu (parça parça), hata YUTULUR.
+// Gelen bildirimler (v432): TC/VKN listesi için Cari + Kişi Havuzu'ndan [tc => ad]
+// (adı boş olanlar yok). Parça parça sorgu, hata YUTULUR.
 function hks_gelen_kisi_adlari(PDO $db, array $tcler): array {
-  $liste = [];
-  foreach ($tcler as $tc) {
-    $tc = trim((string)$tc);
-    if ($tc !== '') $liste[$tc] = true;
-  }
-  if (!$liste) return [];
-  $harita = [];
-  try {
-    foreach (array_chunk(array_map('strval', array_keys($liste)), 200) as $parca) {
-      $yer = implode(',', array_fill(0, count($parca), '?'));
-      $st = $db->prepare('SELECT tc, ad FROM ' . hks_kisi_tablo() . " WHERE ad <> '' AND tc IN ($yer)");
-      $st->execute($parca);
-      foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $harita[(string)$r['tc']] = (string)$r['ad'];
-    }
-  } catch (Throwable $e) {
-    return [];
-  }
-  return $harita;
+  return hks_tc_ad_haritasi($db, $tcler);
 }
 
 // ── Gönderilen toplamı: yalnız BAŞARILI satırlar (v308) ─────────────────────
