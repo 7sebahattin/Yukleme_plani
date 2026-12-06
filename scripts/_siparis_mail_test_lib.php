@@ -173,6 +173,7 @@ function smt_odeme_doc(string $e): array
         case 'odeme-e': $d['header']['date'] = '2026-10-26'; break;     // başka tarih → başka istek_id (Sipariş taraması tuzağı)
         case 'odeme-e2': $d['header']['date'] = '2026-10-25'; break;    // eski `taninmadi` kaydı simülasyonu
         case 'odeme-g': $d['header']['date'] = '2026-10-24'; break;     // yetki testleri (yarım kalan tarama)
+        case 'odeme-elle': $d['header']['date'] = '2026-10-23'; break;  // v635: önce elle yüklenip "Tanınmayan" kalmış avizo (sha siparis_belgeler'de)
         case 'odeme-ayni': $d['rows'][0]['no'] = 'IHR2026000009999'; break;
     }
     return $d;

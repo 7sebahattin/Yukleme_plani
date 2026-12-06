@@ -803,6 +803,11 @@ function ok(ad, v, detay) { if (v) pass++; else { fail++; console.log('FAIL ' + 
         ({ ctx, page, hatalar } = await ac('detay', w, h, false, taban('2000-01-01 00:00:00')));   // sevkiyat sayfası açıldı → görüldü
         const gid = await page.evaluate(() => { const m = document.querySelector('[data-sip-gor-id]'); const d = JSON.parse(localStorage.getItem('asya_sip_gorulen_1') || 'null'); return { id: m ? m.getAttribute('data-sip-gor-id') : null, yazildi: !!(d && m && d.s[m.getAttribute('data-sip-gor-id')]) }; });
         ok(`[${w}] v402 detay: sevkiyat sayfası açılınca görülme kaydı yazılır`, !!gid.id && gid.yazildi, JSON.stringify(gid));
+        // Kayıt detay sayfasından OKUNUR ve liste açılmadan önce AYNEN geri yazılır: Chromium'da file:// sayfalar arası gezinmede
+        // yeni belge localStorage'ı ara ara BOŞ görür (1,5 sn beklemek de çözmüyor; canlıdaki aynı https kökeninde olmaz) → taban
+        // betiği boş kayıt yazıyor, test rastgele düşüyordu. Sınanan ürün mantığı aynı: detayın yazdığı kayıtla liste çerçeveyi kaldırır.
+        const gKayit = await page.evaluate(() => localStorage.getItem('asya_sip_gorulen_1'));
+        await page.addInitScript(v => { try { localStorage.setItem('asya_sip_gorulen_1', v); } catch (e) {} }, gKayit);
         await page.goto('file://' + path.join(OUT, 'liste.html'));
         await page.waitForTimeout(300);
         const gl = await page.evaluate(id => {

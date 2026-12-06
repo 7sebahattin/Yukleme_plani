@@ -400,6 +400,7 @@ function siparis_mail_defter_yaz(int $mailId, string $parca, string $sonuc, int 
  * Defter kaydı bu düğme için SON karar mı? (değilse ek yeniden indirilir/denenir)
  * alindi/zaten/silinmis/gecersiz/ek_yok → evet · taninmadi → yalnız aynı ayrıştırıcı sürümüyle (Ödeme düğmesi için ayrıca avizo sürümü) ·
  * okunamadi (v490: tanınmış ama doğrulanamayan avizo) → Ödeme dışındaki düğmeler için evet, Ödeme için yalnız aynı avizo sürümüyle ·
+ * alindi ama bazı debit sayfaları okunamamış (v635: odeme.sayfa_hata > 0) → Ödeme için yalnız aynı avizo sürümüyle ·
  * baska_tur → yalnız defterdeki tür bu düğmenin ALDIĞI türlerden biri DEĞİLSE (öyleyse bu düğmede alınabilir) · hata/diğer → hayır.
  * adres_onay (v634) → ödeme almayan tarama için evet; ödeme alan tarama için gönderen hâlâ onaysızsa evet, onaylandıysa hayır.
  * @param list<string> $beklenenler
@@ -411,6 +412,9 @@ function siparis_mail_defter_son_mu(array $d, array $beklenenler, bool $odemeOna
     if ($s === 'adres_onay') return !in_array('odeme', $beklenenler, true) || !$odemeOnayli;
     $odemeDugmesi = in_array('odeme', $beklenenler, true);
     $avizoGuncel = (string)($d['aviz_surum'] ?? '') === SIPARIS_ODEME_AVIZO_SURUM;
+    // v635: sayfalarından bazıları okunamadan alınmış debit (alindi + sayfa_hata > 0) ayrıştırıcı düzelince ödeme taramasında bir kez yeniden denenir
+    //       (okunmuş belgeler `zaten` olur, kalanlar eklenir; yeni kayıt güncel sürümle yazılır → bir daha denenmez)
+    if ($s === 'alindi' && $odemeDugmesi && !$avizoGuncel && (int)($d['odeme']['sayfa_hata'] ?? 0) > 0) return false;
     if (in_array($s, ['alindi', 'zaten', 'silinmis', 'gecersiz', 'ek_yok'], true)) return true;
     // Eski `taninmadi` kayıtlarında aviz_surum YOKTUR: avizo olabilir → Ödeme düğmesi bir kez yeniden indirir (Sipariş/Lojistik için kayıt hâlâ son).
     if ($s === 'taninmadi') return (string)($d['surum'] ?? '') === SIPARIS_PDF_SURUM && (!$odemeDugmesi || $avizoGuncel);
@@ -618,14 +622,19 @@ function siparis_mail_ek_isle(PDO $pdo, array $oge, array $beklenen, int $uid, s
             if ($x['sonuc'] === 'hata') return siparis_mail_satir($oge, 'hata', ['dosya' => siparis_kirp($ad, 120), 'hata' => $x['mesaj']] + $ek);   // defter YOK → sonraki sorguda yeniden denenir
             return $kaydet($x['sonuc'], $ek, ['sha256' => $sha, 'mesaj' => siparis_kirp($x['mesaj'], 120), 'odeme' => $x['odeme']]);
         };
-        if ($beklenen === ['odeme']) {
+        // v635: ödeme bekleniyorsa içerik, sha kaydından (4) ÖNCE okunur — aynı baytlar siparis_belgeler'de olabilir (ör. avizo önce elle
+        //       yüklenip "Tanınmayan" kaldı ya da o satır silindi); sha kısa devresi avizoyu `zaten`/`silinmis` diye yutuyordu.
+        $doc = null;
+        if (in_array('odeme', $beklenen, true)) {
             $override = $GLOBALS['_siparis_parse_override'] ?? null;     // YALNIZ TEST KANCASI
             $doc = is_callable($override) ? (array)$override($tmp) : siparis_pdf_isle($tmp);
             if (($doc['doc_type'] ?? '') === 'error') return $kaydet('gecersiz', ['hata' => 'PDF okunamadı (bozuk, şifreli ya da desteklenmeyen biçim).'], ['sha256' => $sha, 'mesaj' => 'PDF okunamadı']);
             $t = siparis_mail_belge_tur_kodu($doc);
-            if ($t === 'bilinmiyor') return $kaydet('taninmadi', ['tur' => null], ['sha256' => $sha]);
-            if ($t !== 'odeme') return $kaydet('baska_tur', ['tur' => $t], ['sha256' => $sha]);
-            return $odemeIsle($doc);
+            if ($t === 'odeme') return $odemeIsle($doc);
+            if ($beklenen === ['odeme']) {
+                if ($t === 'bilinmiyor') return $kaydet('taninmadi', ['tur' => null], ['sha256' => $sha]);
+                return $kaydet('baska_tur', ['tur' => $t], ['sha256' => $sha]);
+            }
         }
 
         // 4) aynı içerik zaten var mı
@@ -637,13 +646,12 @@ function siparis_mail_ek_isle(PDO $pdo, array $oge, array $beklenen, int $uid, s
         // 5) yeni içerik: tür kapısı (belge satırı AÇILMADAN)
         if (!$var) {
             $override = $GLOBALS['_siparis_parse_override'] ?? null;     // YALNIZ TEST KANCASI (siparis_belge_isle ile aynı)
-            $doc = is_callable($override) ? (array)$override($tmp) : siparis_pdf_isle($tmp);
+            $doc = $doc ?? (is_callable($override) ? (array)$override($tmp) : siparis_pdf_isle($tmp));   // v635: ödeme yolunda zaten okunduysa yeniden okunmaz
             if (($doc['doc_type'] ?? '') === 'error') {
                 return $kaydet('gecersiz', ['hata' => 'PDF okunamadı (bozuk, şifreli ya da desteklenmeyen biçim).'], ['sha256' => $sha, 'mesaj' => 'PDF okunamadı']);
             }
             $t = siparis_mail_belge_tur_kodu($doc);   // v490: avizo burada `odeme` çıkar → Sipariş/Lojistik taramasında baska_tur (belge satırı açılmaz)
             if ($t === 'bilinmiyor') return $kaydet('taninmadi', ['tur' => null], ['sha256' => $sha]);
-            if ($t === 'odeme' && in_array('odeme', $beklenen, true)) return $odemeIsle($doc);   // v634 otomatik tarama
             if (!in_array($t, $beklenen, true)) return $kaydet('baska_tur', ['tur' => $t], ['sha256' => $sha]);
         }
 

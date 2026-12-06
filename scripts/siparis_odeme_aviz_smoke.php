@@ -155,13 +155,17 @@ $tablo = [
     [['sonuc' => 'okunamadi'], true, false],
     [['sonuc' => 'baska_tur', 'tur' => 'odeme'], true, false],
     [['sonuc' => 'baska_tur', 'tur' => 'po'], false, true],
+    // v635: bazı debit sayfaları okunamadan alınmış kayıt — ödeme taramasında eski sürümle bir kez yeniden denenir, güncel sürümle son
+    [['sonuc' => 'alindi', 'aviz_surum' => 'a3', 'odeme' => ['sayfa_hata' => 1]], true, false],
+    [['sonuc' => 'alindi', 'aviz_surum' => SIPARIS_ODEME_AVIZO_SURUM, 'odeme' => ['sayfa_hata' => 1]], true, true],
+    [['sonuc' => 'alindi', 'aviz_surum' => 'a3', 'odeme' => ['sayfa_hata' => 0]], true, true],
 ];
 $hatali = [];
 foreach ($tablo as $i => [$d, $beklenenPoPc, $beklenenOdeme]) {
     if (siparis_mail_defter_son_mu($d, ['po', 'pc']) !== $beklenenPoPc) $hatali[] = "#$i po/pc";
     if (siparis_mail_defter_son_mu($d, ['odeme']) !== $beklenenOdeme) $hatali[] = "#$i odeme";
 }
-ok('siparis_mail_defter_son_mu tablosu (7 kayıt × 2 düğme)', $hatali === [], implode(', ', $hatali));
+ok('siparis_mail_defter_son_mu tablosu (10 kayıt × 2 düğme)', $hatali === [], implode(', ', $hatali));
 
 echo "\n=== F. Tekrar / iptal / değer koruması ===\n";
 $say = fn() => $denetle('SELECT COUNT(*) FROM siparis_odemeler');

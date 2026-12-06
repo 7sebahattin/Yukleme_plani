@@ -279,7 +279,7 @@ for f in ${TESTLER[@]+"${TESTLER[@]}"}; do
             env ${JS_ORTAM[@]+"${JS_ORTAM[@]}"} timeout "$((JS_ZAMAN * ${JS_ZAMAN_CARPAN[$ad]:-1}))" node "$f" >> "$log" 2>&1
             kod=$?
             if [ "$kod" -ne 0 ] && [ -n "${JS_KARARSIZ[$ad]+x}" ]; then
-                mv "$log" "$log.1"
+                kod1=$kod; mv "$log" "$log.1"
                 if js_hazirla "$ad" > "$log" 2>&1; then
                     env ${JS_ORTAM[@]+"${JS_ORTAM[@]}"} timeout "$((JS_ZAMAN * ${JS_ZAMAN_CARPAN[$ad]:-1}))" node "$f" >> "$log" 2>&1
                     kod=$?
@@ -289,7 +289,8 @@ for f in ${TESTLER[@]+"${TESTLER[@]}"}; do
                 if [ "$kod" -eq 0 ]; then
                     KARARSIZLAR+=("$f — 1. deneme düştü, 2. denemede geçti (${JS_KARARSIZ[$ad]})")
                     echo "KARARSIZ $f (1. deneme düştü, 2. denemede geçti)"
-                    [ "$AYRINTI" = 1 ] && { grep -E '^FAIL' "$log.1" | head -5; }
+                    # 1. deneme FAIL satırı basmadan düştüyse (zaman aşımı / yakalanmamış hata) son satırları göster — neden kaybolmasın
+                    [ "$AYRINTI" = 1 ] && { grep -E '^FAIL' "$log.1" | head -5 || { echo "  (1. deneme FAIL satırı yok, çıkış $kod1$([ "$kod1" -eq 124 ] && echo ' = zaman aşımı'); son 15 satır:)"; tail -n 15 "$log.1"; }; }
                 fi
             fi
             ;;

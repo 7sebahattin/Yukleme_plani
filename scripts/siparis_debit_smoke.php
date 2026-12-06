@@ -170,7 +170,7 @@ $dk = (string)file_get_contents($ROOT . '/config/siparis_debit.php');
 ok('config/siparis_debit.php: siparis_odemeler / siparis_belgeler yazımı YOK; ödeme ekleme (siparis_odeme_ekle) çağrısı YOK', !preg_match('/\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?siparis_(odemeler|belgeler|sevkiyatlar)/i', $dk) && !str_contains($dk, 'siparis_odeme_ekle(') && !str_contains($dk, 'siparis_dosya_yukle_isle('));
 ok('config/siparis_debit.php: mail_ek_hazirla / CREATE|ALTER|DROP TABLE / eval / exec YOK; doğrudan istek 404 (tam yol)', !str_contains($dk, 'mail_ek_hazirla(') && !preg_match('/\b(CREATE|ALTER|DROP)\s+TABLE\b/i', $dk) && !preg_match('/\b(eval|exec|shell_exec|passthru|system|popen|proc_open|unserialize)\s*\(/', $dk) && str_contains($dk, "realpath((string)(\$_SERVER['SCRIPT_FILENAME']"));
 ok('e-posta literali yok (yalnız @ornek.test sentetik)', !preg_match('/[A-Za-z0-9._%+-]+@(?!ornek\.test)[A-Za-z0-9.-]+\.[a-z]{2,}/', $dk));
-ok('SIPARIS_PDF_SURUM DEĞİŞMEDİ (v4); avizo/debit kapı sürümü a3 (v529)', SIPARIS_PDF_SURUM === 'v4' && SIPARIS_ODEME_AVIZO_SURUM === 'a3');
+ok('SIPARIS_PDF_SURUM DEĞİŞMEDİ (v4); avizo/debit kapı sürümü a4 (v635)', SIPARIS_PDF_SURUM === 'v4' && SIPARIS_ODEME_AVIZO_SURUM === 'a4');
 ok('siparis_pdf_tur_kodu() debit_note / odeme İÇERMİYOR', !preg_match('/function siparis_pdf_tur_kodu\b.*?debit_note.*?\n\}/s', (string)file_get_contents($ROOT . '/config/siparis_eslestir.php')));
 
 echo "\n=== I. v529: çok sayfalı + «Invoice» biçimli debit, elle kesinti ===\n";
@@ -181,6 +181,14 @@ $cok = siparis_pdf_parse_debit_note([1 => $p1, 2 => $p2, 3 => $pages[2]]);
 ok('I1 çok sayfalı debit: devam sayfası birleşir → 2 belge, sayfa hatası yok, 74,88 okunur', ($cok['ok'] ?? false) === true && count($cok['notes']) === 2 && $cok['sayfa_hata'] === 0 && $cok['notes'][0]['amount_kurus'] === 7488, json_encode($cok['sayfa_hatalar']));
 $yabanci = $p2; $yabanci[1]['text'] = 'Invoice-Debit Note 2029-999999 Page 2 v. 2';
 ok('I1 başka belge no\'lu devam sayfası birleşmez (ilk belge toplamsız → reddedilir)', siparis_pdf_parse_debit_note([1 => $p1, 2 => $yabanci])['ok'] === false);
+// I1b — v635: OGL kuruş yuvarlama satırı (eksi BİRİM fiyat "-0,01", birim kg, palet 0) — eskiden "Kalem satırı okunamadı" ile tüm belge reddediliyordu
+$yuv = []; foreach ($pages[1] as $sg) { if (in_array($sg['text'], ['Amount EUR 74,88', 'plus VAT with tax-rate code 0,00 74,88', '74,88'], true)) $sg['text'] = str_replace('74,88', '74,87', $sg['text']); $yuv[] = $sg; }
+foreach ([[77, '3 -0,01'], [119, '90000005 1 -0,01'], [175, 'SONSTIGE OBST 7%'], [395, '0 1 1'], [538, 'kg']] as [$xx, $tt]) $yuv[] = ['x' => $xx, 'y' => 735, 'size' => 9, 'text' => $tt];
+$yd = siparis_pdf_parse_debit_note([1 => $yuv]); $yn = $yd['notes'][0] ?? [];
+ok('I1b yuvarlama satırı (-0,01 birim fiyat) okunur: 3 kalem, toplam 74,87, fiyat farkı korunur', ($yd['ok'] ?? false) === true && count($yn['items'] ?? []) === 3 && ($yn['amount_kurus'] ?? 0) === 7487
+    && in_array(-1, array_column($yn['items'] ?? [], 'amount_kurus'), true) && ($yn['fiyat_farki'] ?? false) === true, json_encode($yd['sayfa_hatalar'] ?? null));
+$yuvBoz = $yuv; foreach ($yuvBoz as &$sg) if ($sg['text'] === '3 -0,01') $sg['text'] = '3 -0,02'; unset($sg);
+ok('I1b yuvarlama satırı tutarı toplamla tutmazsa yine reddedilir (kapı gevşemedi)', siparis_pdf_parse_debit_note([1 => $yuvBoz])['ok'] === false);
 // I2 — "Invoice" biçimli kesinti (kalite / analiz; fatura no + LKW yok)
 $q = [['x' => 30, 'y' => 791, 'size' => 10, 'text' => 'OGL FOOD TRADE '], ['x' => 77, 'y' => 217, 'size' => 9, 'text' => 'Asya Fresh Sebza Meyve Nakliye'],
     ['x' => 530, 'y' => 292, 'size' => 12, 'text' => 'Invoice'], ['x' => 530, 'y' => 311, 'size' => 9, 'text' => 'Document no. 2029-100500'],
