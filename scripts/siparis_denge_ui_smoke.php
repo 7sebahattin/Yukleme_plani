@@ -176,7 +176,7 @@ $gen = satir_genislikleri($FF);
 ok('v627 Fiyat farkı: tüm satırlar 16 hücre — ' . count($gen) . ' satır', $gen !== [] && count(array_unique($gen)) === 1 && $gen[0] === 16, json_encode(array_count_values($gen)));
 ok('v627 Yüklenen: PC bekleyen (S5) satırında "Fiyat bekleniyor"; kesilen fiyat bu sekmede YOK; USD 1,20 USD', str_contains($Y, 'Fiyat bekleniyor') && !str_contains($Y, '1,37') && !str_contains($Y, '1,42') && str_contains($Y, '1,20 USD'));
 $gen = satir_genislikleri($Y);
-ok('v627 Yüklenen: tüm satırlar 11 hücre', $gen !== [] && count(array_unique($gen)) === 1 && $gen[0] === 11, json_encode(array_count_values($gen)));
+ok('v627 Yüklenen: tüm satırlar 12 hücre (v635: + Fatura no)', $gen !== [] && count(array_unique($gen)) === 1 && $gen[0] === 12, json_encode(array_count_values($gen)));
 ok('A ve C: fatura sütunu/sınıfı yok; A 10, C 8 hücre', !str_contains($A . $C, 'Kesilen') && !str_contains($A . $C, 'sc-arti')
     && count(array_unique(satir_genislikleri($A))) === 1 && satir_genislikleri($A)[0] === 10 && count(array_unique(satir_genislikleri($C))) === 1 && satir_genislikleri($C)[0] === 8);
 ok('dipnot: Fark = gelen − kesilen; kesilen yüksekse EKSİ', str_contains($FF, 'Fark = gelen − kesilen: kesilen fatura gelen fiyattan yüksekse EKSİ'));
@@ -299,7 +299,7 @@ ok('S1: iki bağlı beyanın parti no\'su AYRI satırda ve sipariş no\'nun HEME
 ok('C grup başlığında S1: "Parti no: P-810/1 / P-810/2 · Sipariş no: TC810001.10"', str_contains($g, '<strong>Parti no:</strong> P-810/1 / P-810/2 · <strong>Sipariş no:</strong> TC810001.10'));
 ok('bağı olmayan sevkiyatta parti no "—" (uydurma YOK)', (bool)preg_match('~<td>—</td><td>TC810002\.10</td>~u', $g));
 $gen = satir_genislikleri($Bk);
-ok('Yüklenen tablosu tüm satırlar 11 hücre', $gen !== [] && count(array_unique($gen)) === 1 && $gen[0] === 11);
+ok('Yüklenen tablosu tüm satırlar 12 hücre (v635)', $gen !== [] && count(array_unique($gen)) === 1 && $gen[0] === 12);
 rol($OKU, false, 3, ['DEPO1']);
 $r = uc('siparis_cari.php'); $g2 = $r['govde'];
 ok('beyan.read YOK: hiçbir parti no sızmaz, sütun yine var, açıklayıcı not', temiz($r) && !str_contains($g2, 'P-810/') && substr_count($g2, $KB) === 3 && str_contains($g2, 'Parti no görmek için beyan okuma yetkisi gerekir'));

@@ -960,3 +960,27 @@ html[data-theme="dark"] .sip-zil-liste li.sip-zil-yeni a { background: rgba(234,
 html[data-theme="dark"] .sip-kesif-liste > li.sip-kesif-onay { border-color: #d97706; background: rgba(245, 158, 11, .14); }
 html[data-theme="dark"] .sip-kesif-rozet,
 html[data-theme="dark"] .sip-mail-oto-durum.sip-mail-oto-uyari { color: #fbbf24; }
+
+/* v635: Invoice › 5. Faturalar (birden çok e-fatura) */
+.sip-inv-liste td { vertical-align: top; }
+.sip-inv-liste input[type="text"], .sip-inv-liste input[type="date"], .sip-inv-liste select { width: 100%; min-width: 7.5em; box-sizing: border-box; }
+.sip-inv-liste td.sip-inv-liste-no { white-space: nowrap; }
+.sip-inv-liste td.sip-inv-liste-no input { min-width: 12.5em; }
+.sip-inv-liste input.sip-inv-liste-sayi { min-width: 5.5em; text-align: right; }
+.sip-inv-liste .sip-hata-metin { display: block; font-size: .78rem; white-space: normal; }
+.sip-inv-liste tr.sip-satir-hata td { background: rgba(220, 38, 38, .06); }
+.sip-inv-liste-sil { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.sip-inv-liste-top { margin: 10px 0 0; line-height: 1.5; }
+/* mobil: her fatura bir kart (yatay kaydırma yok), alan adı data-etiket'ten */
+@media (max-width: 767px) {
+  .sip-inv-liste thead { display: none; }
+  .sip-inv-liste, .sip-inv-liste tbody { display: block; width: 100%; }
+  .sip-inv-liste tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; padding: 10px 0; border-bottom: 1px solid var(--border, #e5e7eb); }
+  .sip-inv-liste td { display: block; padding: 0; border: 0; text-align: left; min-width: 0; }
+  .sip-inv-liste td.sip-inv-liste-no, .sip-inv-liste td.sip-bos { grid-column: 1 / -1; }
+  .sip-inv-liste td[data-etiket]::before { content: attr(data-etiket); display: block; font-size: .72rem; color: var(--muted, #6b7280); margin-bottom: 2px; }
+  .sip-inv-liste input[type="text"], .sip-inv-liste input[type="date"], .sip-inv-liste select, .sip-inv-liste td.sip-inv-liste-no input, .sip-inv-liste input.sip-inv-liste-sayi { min-width: 0; }
+  .sip-inv-liste input.sip-inv-liste-sayi { text-align: left; }
+  .sip-inv-liste td.sip-inv-liste-silhucre:empty { display: none; }
+  .sip-inv-liste td.sip-inv-liste-silhucre { align-self: end; }
+}
