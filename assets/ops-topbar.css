@@ -443,6 +443,185 @@ html:not([data-theme="dark"]) .ops-topbar.mode-white .ops-icon {
     html:not([data-theme="dark"]) body.has-ops-topbar .ops-page-bar h1 {
         color: #0f172a;
     }
+
+    /* ----------------------------------------------------------------------
+       6 Muhasebe Modülünde Üstbar ile Tekrarlanan Metin Sekmelerini Gizle
+       (Cari, Stok, Kasa, Fatura, Çek-Senet, Genel Muhasebe — yalnız >= 900px)
+       ---------------------------------------------------------------------- */
+    body.has-ops-topbar nav.cari-sekmeler,
+    body.has-ops-topbar nav.st-sekmeler,
+    body.has-ops-topbar nav.ks-sekmeler,
+    body.has-ops-topbar nav.ft-sekmeler,
+    body.has-ops-topbar nav.cs-sekmeler,
+    body.has-ops-topbar nav.muh-sekmeler {
+        display: none !important;
+    }
+
+    /* ----------------------------------------------------------------------
+       Alt Satıra Taşınan Modül Araç Çubukları (.ops-mod-subbar)
+       Arama + +Yeni + Durum Çipleri + Filtre Seçiciler tek satırda hizalanır
+       ---------------------------------------------------------------------- */
+    body.has-ops-topbar .ops-mod-subbar {
+        justify-content: flex-start !important;
+        flex-shrink: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+        border-radius: 0 !important;
+        border-left: none !important;
+        border-right: none !important;
+        border-top: none !important;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar > form {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 8px !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar .cari-arama-satir,
+    body.has-ops-topbar .ops-mod-subbar .st-arama-satir,
+    body.has-ops-topbar .ops-mod-subbar .ft-arama-satir {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 6px !important;
+        margin: 0 !important;
+        flex: 0 0 auto;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar .cari-arama,
+    body.has-ops-topbar .ops-mod-subbar .st-arama,
+    body.has-ops-topbar .ops-mod-subbar .ft-arama {
+        width: 220px !important;
+        min-width: 170px !important;
+        max-width: 240px;
+        min-height: 30px !important;
+        height: 30px !important;
+        margin: 0 !important;
+        flex: 0 0 auto !important;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar .cari-arama input,
+    body.has-ops-topbar .ops-mod-subbar .st-arama input,
+    body.has-ops-topbar .ops-mod-subbar .ft-arama input {
+        height: 30px !important;
+        min-height: 30px !important;
+        font-size: 12px !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar .cari-cipler,
+    body.has-ops-topbar .ops-mod-subbar .st-cipler,
+    body.has-ops-topbar .ops-mod-subbar .ft-cipler {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 5px !important;
+        margin: 0 !important;
+        flex: 0 0 auto;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar .cari-cip,
+    body.has-ops-topbar .ops-mod-subbar .st-cip,
+    body.has-ops-topbar .ops-mod-subbar .ft-cip {
+        min-height: 28px !important;
+        padding: 4px 10px !important;
+        font-size: 11.5px !important;
+        white-space: nowrap !important;
+        flex-shrink: 0;
+    }
+
+    /* Cari/Stok/Fatura filtre select satırları tek satıra girer */
+    body.has-ops-topbar .ops-mod-subbar .st-filtre-satir,
+    body.has-ops-topbar .ops-mod-subbar .ft-filtre-satir,
+    body.has-ops-topbar .ops-mod-subbar > div:has(> select) {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 6px !important;
+        margin: 0 !important;
+        flex: 0 0 auto;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar select {
+        height: 30px !important;
+        min-height: 30px !important;
+        padding: 0 24px 0 8px !important;
+        font-size: 12px !important;
+        width: auto !important;
+        min-width: 112px;
+        max-width: 175px;
+        margin: 0 !important;
+    }
+
+    /* Fatura para birimi toplam şeridi kompakt satır içi */
+    body.has-ops-topbar .ops-mod-subbar .ft-pb-serit {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 0 auto !important;
+        padding: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    /* Çek-Senet üst başlık satırı (.cs-baslik) */
+    body.has-ops-topbar .ops-mod-subbar.cs-baslik .cs-baslik-satir {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between;
+        gap: 12px;
+        width: 100%;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar.cs-baslik .cs-yon-sekme,
+    body.has-ops-topbar .ops-mod-subbar.cs-baslik .cs-baslik-eylem {
+        display: inline-flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center;
+        gap: 6px;
+        margin: 0 !important;
+        white-space: nowrap;
+    }
+
+    /* Genel Muhasebe üst aksiyon / sekme satırı */
+    body.has-ops-topbar .ops-mod-subbar.muh-baslik-bar,
+    body.has-ops-topbar .ops-mod-subbar.muh-eylem-satir {
+        justify-content: space-between !important;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar .muh-eylem-satir {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center;
+        gap: 6px;
+        margin: 0 !important;
+    }
+
+    body.has-ops-topbar .ops-mod-subbar .muh-filtre {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: center;
+        gap: 6px;
+        margin: 0 !important;
+    }
+
+    /* Kasa işlem butonları (.ks-eylemler) */
+    body.has-ops-topbar .ops-mod-subbar.ks-eylemler {
+        gap: 8px !important;
+    }
 }
 
 @media screen and (min-width: 1280px) {
