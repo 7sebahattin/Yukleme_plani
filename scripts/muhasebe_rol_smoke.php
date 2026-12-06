@@ -48,9 +48,11 @@ $kodlar = []; foreach ($satirlar as $r) foreach ($r['actions'] as $a) $kodlar[] 
 foreach (array_keys($kat) as $k) ok("matriste kontrol var: $k", in_array($k, $kodlar, true));
 $beklenenSayfa = 0; foreach ($gruplar as $gk => $g) foreach ($g[2] as $__d => $_) if (!in_array(pathinfo((string)$__d, PATHINFO_FILENAME), muhasebe_herkese_acik_sayfalar(), true)) $beklenenSayfa++;   // v575: herkese açık sayfalar (şifre değiştirme) Roller'de satır DEĞİL
 ok("her kapsam içi sayfa ($beklenenSayfa) için .read katalogda", count(array_filter(array_keys($kat), fn($k) => str_ends_with($k, '.read'))) === $beklenenSayfa);
-ok('çalışan 7 modül grup işlemleri + palet_fisleri + ihracat_tanimlari (v613) işlemleri (27 anahtar)', count(array_filter(array_keys($kat), fn($k) => !str_ends_with($k, '.read'))) === 27);
+ok('çalışan 7 modül grup işlemleri + palet_fisleri + ihracat_tanimlari (v613) + cari_logo_aktarim.create (v626) işlemleri (28 anahtar)', count(array_filter(array_keys($kat), fn($k) => !str_ends_with($k, '.read'))) === 28);
+ok('v626: Logo Aktarım yalnız create taşır (edit/delete anahtarı yok)', isset($kat['muhasebe.cari_logo_aktarim.create']) && !isset($kat['muhasebe.cari_logo_aktarim.edit']) && !isset($kat['muhasebe.cari_logo_aktarim.delete']));
 $ozet = array_column(role_ozet_sema(), null, 'key');
-ok('role_ozet_sema: muhasebe_cari satırı Gör sayfaları + Ekle/Düzenle/Sil içerir', isset($ozet['muhasebe_cari']) && count($ozet['muhasebe_cari']['perms']) === 4 + 3);
+ok('role_ozet_sema: muhasebe_cari satırı Gör sayfaları + Ekle/Düzenle/Sil içerir (v626: + Logo Aktarım Gör/Ekle · v629: + HKS Bildirim sekmesi içeriği)', isset($ozet['muhasebe_cari']) && count($ozet['muhasebe_cari']['perms']) === 5 + 3 + 1 + 1
+    && in_array('ui.cari.hks_bildirim', array_column($ozet['muhasebe_cari']['perms'], 'p'), true));
 $oz = role_ozet(['muhasebe.cari_kartlari.read']);
 ok('role_ozet: tek sayfa Gör → muhasebe_cari "salt" (kapalı değil)', (array_column($oz, 'duzey', 'key')['muhasebe_cari'] ?? '') === 'salt');
 ok('role_ozet: izin yoksa kapalı', (array_column(role_ozet([]), 'duzey', 'key')['muhasebe_cari'] ?? '') === 'kapali');

@@ -12,6 +12,8 @@ require_once __DIR__ . '/config/siparis_beyan.php';
 require_once __DIR__ . '/config/siparis_mail.php';
 require_once __DIR__ . '/config/siparis_yazdir.php';   // v395: listede Alıcı ülke = siparis_yazdir_ulke()
 require_once __DIR__ . '/config/siparis_cari.php';   // v397: Cari Döküm düğme kapısı siparis_cari_yetkili()
+require_once __DIR__ . '/config/siparis_push.php';   // v634: Chrome bildirimleri düğmesi kapısı siparis_push_kapi()
+require_once __DIR__ . '/config/siparis_mail_oto.php';   // v634: otomatik mail taraması durum satırı
 require_once __DIR__ . '/_siparis_ortak.php';
 $auth_user = require_login();
 require_siparis('read');
@@ -128,11 +130,16 @@ try {
 }
 $kapaliSay = 0; $evrakSay = 0;
 try {
-    $c = $pdo->prepare('SELECT COALESCE(SUM(CASE WHEN ' . $kapaliSql . ' THEN 1 ELSE 0 END),0) AS kapali, COALESCE(SUM(CASE WHEN ' . $evrakSql . ' THEN 1 ELSE 0 END),0) AS evrak
+    $c = $pdo->prepare('SELECT COALESCE(SUM(CASE WHEN ' . $kapaliSql . ' THEN 1 ELSE 0 END),0) AS kapali, COALESCE(SUM(CASE WHEN ' . $evrakSql . ' THEN 1 ELSE 0 END),0) AS evrak'
+        . ', COALESCE(SUM(CASE WHEN s.acik_catisma > 0 AND ' . $acikSql . ' THEN 1 ELSE 0 END),0) AS cat_acik'
+        . ', COALESCE(SUM(CASE WHEN s.acik_catisma > 0 AND ' . $evrakSql . ' THEN 1 ELSE 0 END),0) AS cat_evrak'
+        . ', COALESCE(SUM(CASE WHEN s.acik_catisma > 0 AND ' . $kapaliSql . ' THEN 1 ELSE 0 END),0) AS cat_kapali
         FROM siparis_sevkiyatlar s WHERE s.deleted_at IS NULL ' . $dsql);
     $c->execute($dprm);
     $__say = $c->fetch(PDO::FETCH_ASSOC) ?: [];
     $kapaliSay = $F['okKapali'] ? (int)($__say['kapali'] ?? 0) : 0; $evrakSay = $F['okEvrak'] ? (int)($__say['evrak'] ?? 0) : 0;
+    // v627: "Çatışmalı" çipi tüm bölümleri listeler (catisma=1, durum yok) — sayı da görünen TÜM bölümlerden (yalnız Açık değil)
+    $kpi['catisma'] = ($F['okAcik'] ? (int)($__say['cat_acik'] ?? 0) : 0) + ($F['okEvrak'] ? (int)($__say['cat_evrak'] ?? 0) : 0) + ($F['okKapali'] ? (int)($__say['cat_kapali'] ?? 0) : 0);
 } catch (PDOException $e) {
     error_log('[siparisler] kapali/evrak say: ' . $e->getMessage());
 }
@@ -194,7 +201,7 @@ if ($icMail && siparis_mail_yetkisi()) {
             siparis_mail_tur_yetkisi($t) && ($t !== 'odeme' || siparis_odeme_hazir($pdo))));
         $mD['ayarli'] = [];
         foreach ($mTurler as $mt) $mD['ayarli'][$mt] = siparis_mail_ayarli_mi($mAyar, $mt);
-        $mD['ayar_link'] = siparis_mail_ayar_yetkisi();
+        $mD['ayar_link'] = siparis_mail_ayar_yetkisi() && icerik_can('siparis.ayarlar');   // v627: siparis_ayarlar.php icerik_kapi('siparis.ayarlar') ister
         $mY = siparis_mail_yarim($pdo, $mUid);
         $mD['yarim'] = $mY !== null && $mY['depo'] === $mDepo && in_array($mY['tur'], $mTurler, true) ? $mY : null;
         $mGor = mail_gorunur_hesap_idleri($mUid, $pdo);
@@ -206,13 +213,14 @@ if ($icMail && siparis_mail_yetkisi()) {
         usort($mSon, static fn(array $a, array $b): int => $b['bitis'] <=> $a['bitis']);
         $mD['son'] = $mSon;
         // v529: sayfa her açılışta arka planda otomatik sorgu — yalnız ayarlı + son SIPARIS_MAIL_OTO_DK dakikada sorgulanmamış türler
+        $mD['oto_durum'] = siparis_mail_oto_durum($pdo);   // v634 arka plan taraması durum satırı
         $mD['oto'] = $mD['yarim'] === null ? siparis_mail_oto_turler($pdo, array_keys(array_filter($mD['ayarli'])), time()) : [];
     }
     $mailBlok = sipui_mail_blok_html($mD);
 }
 // v529 — 🔔 bildirim zili (mail sorgusuyla gelenler; okundu bilgisi cihazda). Görünürlük: sevkiyat olayları aktif depo, ödeme/debit yalnız cari yetkili.
 $zilVar = siparis_mail_hazir($pdo);
-$zilListe = $zilVar ? siparis_bildirim_liste($pdo, (string)(active_depot() ?? ''), siparis_cari_yetkili()) : [];
+$zilListe = $zilVar ? siparis_bildirim_liste($pdo, (string)(active_depot() ?? ''), siparis_cari_yetkili() && icerik_can('siparis.odeme')) : [];   // v627: ödeme/debit = Ödemeler düğmesiyle aynı kapı
 // v382 — yükleme kartı native <details>: varsayılan KAPALI; yalnız yarım kalan mail taraması varsa sunucu açık yazar ("Devam et" şeridi gizlenmesin).
 $yukleAcik = !empty($mD['yarim']);
 
@@ -282,19 +290,21 @@ $yazdirEk = function (?string $bolumAdi): string {
     <div class="page-head-actions">
       <?php if (siparis_cari_yetkili() && icerik_can('siparis.odeme')): ?>
         <a class="btn btn-primary btn-lg" href="siparis_odemeler.php"><?= siparis_odeme_yetkili() ? '💳 Ödeme ekle' : '💳 Ödemeler' ?></a>
-        <a class="btn btn-lg" href="siparis_vade.php">📅 Haftalık ödeme</a>
       <?php endif; ?>
       <?php if (siparis_cari_yetkili() && icerik_can('siparis.cari')): ?>
         <a class="btn btn-lg" href="siparis_cari.php">📒 Cari Döküm</a>
       <?php endif; ?>
+      <?php $ayarLink = ((can_siparis('write') && (role_ogl_any('create') || role_ogl_any('edit'))) || $sil) && icerik_can('siparis.ayarlar');
+      if ($icElle || $ayarLink): /* v627: öğesiz ⋮ menüsü çizilmez (izleyici) */ ?>
       <div class="pc-kebab-wrap">
         <button class="btn pc-kebab" type="button" title="Diğer işlemler" aria-label="Diğer işlemler">⋮</button>
         <div class="pc-dropdown" hidden>
           <?php if ($icElle): ?><button type="button" data-sip-ac="sipYeniModal">➕ Elle sevkiyat aç</button><?php endif; ?>
-          <?php if (((can_siparis('write') && (role_ogl_any('create') || role_ogl_any('edit'))) || $sil) && icerik_can('siparis.ayarlar')): ?><a href="siparis_ayarlar.php">⚙ Ayarlar (sayaçlar, profiller)</a><?php endif; ?>
+          <?php if ($ayarLink): ?><a href="siparis_ayarlar.php">⚙ Ayarlar (sayaçlar, profiller)</a><?php endif; ?>
         </div>
       </div>
-      <?= $zilVar ? sipui_zil_html($zilListe, (int)$auth_user['id']) : '' ?>
+      <?php endif; ?>
+      <?= $zilVar ? sipui_zil_html($zilListe, (int)$auth_user['id'], siparis_push_kapi()) : '' ?>
     </div>
   </div>
   <?= sipui_yukleme_sonuc_html($yuklemeSonuc) ?>
@@ -417,6 +427,7 @@ $yazdirEk = function (?string $bolumAdi): string {
             <span class="sip-soluk"><?= h(sipui_zaman((string)$b['created_at'])) ?> · <?= h(sipui_boyut((int)$b['boyut'])) ?></span>
             <?php if ($b['durum'] === 'hata'): ?><span class="sip-hata-metin">Hata: <?= h((string)($b['hata_mesaj'] ?? 'işlenemedi')) ?></span>
             <?php else: ?><span class="sip-soluk">Hiçbir sevkiyata bağlı değil.</span><?php endif; ?>
+            <?php if ($b['tur'] === 'bilinmiyor' && $icIsle): ?><span class="sip-soluk">OGL ödeme avizosu / debit note ise «Yeniden işle» Ödemeler'e aktarır.</span><?php endif; ?>
           </div>
           <div class="sip-yetim-eylem">
             <?php if ($icIndir): ?><a class="btn btn-sm" href="siparis_belge.php?id=<?= (int)$b['id'] ?>" data-sip-onizle data-id="<?= (int)$b['id'] ?>">Önizle</a><?php endif; ?>

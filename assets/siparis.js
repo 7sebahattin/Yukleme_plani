@@ -174,7 +174,9 @@
         if (btn) {
             btn.disabled = sec.length === 0;
             btn.title = sec.length ? sec.length + ' belge seçili' : 'Önce listeden belge seçin';
-            btn.setAttribute('data-href', 'siparis_zip.php?id=' + btn.getAttribute('data-id') + sec.map(function (c) { return '&belge[]=' + encodeURIComponent(c.value); }).join('') + (eskiDahil ? '&eski=1' : ''));
+            // v627: seçimde eski sürüm belge varsa "Eski sürümler dahil" işaretsiz olsa da eski=1 gider (siparis_zip yoksa yalnız gecerli=1'i alır)
+            var eskiSecili = sec.some(function (c) { return c.getAttribute('data-eski') === '1'; });
+            btn.setAttribute('data-href', 'siparis_zip.php?id=' + btn.getAttribute('data-id') + sec.map(function (c) { return '&belge[]=' + encodeURIComponent(c.value); }).join('') + (eskiDahil || eskiSecili ? '&eski=1' : ''));
         }
         if (hepsi) {
             var id = (btn && btn.getAttribute('data-id')) || '';
@@ -1020,8 +1022,77 @@
         });
     }
 
+    /* ── v634: Chrome bildirimleri (Web Push) — zil panelinin altındaki düğme ─────────────────
+       Abone ol: izin iste → GET siparis_push.php?anahtar=1 (yoksa POST {islem:'anahtar'} üretir) → pushManager.subscribe → POST abone {uc}.
+       Kapat: unsubscribe + POST iptal. İtme yüksüzdür; sw.js 'push' olayı içeriği oturumla siparis_push.php?olaylar=1'den çeker.
+       Abonelik açıksa günde bir kez yeniden bildirilir (sunucu listesi / depo / ödeme görünürlüğü tazelensin). Desteklemeyen tarayıcıda düğme gizli kalır. */
+    function pushKur(kap) {
+        var btn = q('[data-sip-push-dugme]', kap), notEl = q('[data-sip-push-not]', kap);
+        var csrf = kap.getAttribute('data-sip-push-csrf') || '';
+        var not = function (m) { if (notEl) notEl.textContent = m || ''; };
+        if (!btn) return;
+        if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window) || !window.isSecureContext) {
+            not('Bu tarayıcı bildirimleri desteklemiyor (telefonda: uygulamayı ana ekrana ekleyin).');
+            return;
+        }
+        var b64 = function (s) {
+            var p = '='.repeat((4 - s.length % 4) % 4), h = atob((s + p).replace(/-/g, '+').replace(/_/g, '/'));
+            var a = new Uint8Array(h.length); for (var i = 0; i < h.length; i++) a[i] = h.charCodeAt(i); return a;
+        };
+        var gonder = function (islem, uc) {
+            return fetch('siparis_push.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ csrf: csrf, islem: islem, uc: uc }) }).then(function (r) { return r.json().catch(function () { return { ok: false }; }); });
+        };
+        var kayit = function () { return navigator.serviceWorker.ready; };
+        function durum() {
+            return kayit().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+                btn.hidden = false; btn.disabled = false;
+                btn.textContent = sub ? '🔕 Chrome bildirimlerini kapat' : '🔔 Chrome bildirimlerini aç';
+                btn.setAttribute('data-acik', sub ? '1' : '0');
+                if (Notification.permission === 'denied') not('Bildirim izni bu sitede engellenmiş: adres çubuğundaki kilit simgesinden “Bildirimler”e izin verin.');
+                else not(sub ? 'Bu tarayıcıya bildirim geliyor (Chrome açık olmalı).' : '');
+                if (sub) {
+                    var k = 'asya_sip_push_t', simdi = Date.now(), t = 0;
+                    try { t = parseInt(localStorage.getItem(k) || '0', 10) || 0; } catch (e) {}
+                    if (simdi - t > 86400000) gonder('abone', sub.endpoint).then(function (y) { if (y && y.ok) { try { localStorage.setItem(k, String(simdi)); } catch (e) {} } });
+                }
+                return sub;
+            }).catch(function () { not('Bildirim durumu okunamadı.'); });
+        }
+        btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            btn.disabled = true;
+            var acik = btn.getAttribute('data-acik') === '1';
+            var is = acik
+                ? kayit().then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+                    if (!sub) return null;
+                    var uc = sub.endpoint;
+                    return sub.unsubscribe().then(function () { return gonder('iptal', uc); });
+                }).then(function () { not('Bildirimler kapatıldı.'); })
+                : Notification.requestPermission().then(function (izin) {
+                    if (izin !== 'granted') { not('Bildirim izni verilmedi.'); return null; }
+                    return fetch('siparis_push.php?anahtar=1', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); })
+                        .then(function (v) { return (v && v.yok) ? gonder('anahtar', '') : v; })   // ilk kurulum: anahtar POST + CSRF ile üretilir
+                        .then(function (v) {
+                            if (!v || !v.ok || !v.anahtar) throw new Error((v && v.error) || 'anahtar');
+                            return kayit().then(function (reg) { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(v.anahtar) }); });
+                        })
+                        .then(function (sub) { return gonder('abone', sub.endpoint); })
+                        .then(function (y) {
+                            if (!y || !y.ok) throw new Error((y && y.error) || 'kayit');
+                            try { localStorage.setItem('asya_sip_push_t', String(Date.now())); } catch (e) {}
+                            not('Bildirimler açıldı: yeni OGL belgesi gelince Chrome haber verecek.');
+                        });
+                });
+            Promise.resolve(is).catch(function (err) { not('Bildirim açılamadı: ' + ((err && err.message) || 'bilinmeyen hata')); })
+                .then(function () { var m = notEl ? notEl.textContent : ''; return durum().then(function () { if (m) not(m); }); });
+        });
+        durum();
+    }
+
     function basla() {
         gorulen();
+        qa('[data-sip-push]').forEach(pushKur);
         qa('details[data-sip-yukle]').forEach(yukleKart);
         qa('form[data-sip-upload]').forEach(yukleme);
         qa('[data-sip-zil]').forEach(zil);

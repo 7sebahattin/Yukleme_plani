@@ -87,8 +87,8 @@ function hks_cari_kisi_satir(array $kart, array $havuz, array $tipAd): ?array {
   $kim = hks_cari_kimlik($kart);
   if ($kim === null) return null;
   $h = $havuz[$kim['no']] ?? null;
-  $tel = (string)preg_replace('/\D+/', '', (string)($kart['telefon'] ?? ''));
-  $cep = (strlen($tel) >= 10 && strlen($tel) <= 13) ? $tel : (string)($h['cep'] ?? '');
+  $tel = hks_cep_normalize($kart['telefon'] ?? '');   // v625: 0'sız 10 hane
+  $cep = hks_cep_gecerli($tel) ? $tel : hks_cep_normalize($h['cep'] ?? '');
   $dogum = '';
   if ($kim['tur'] === 'tc') {
     $cd = (string)($kart['dogum_tarihi'] ?? '');
@@ -105,7 +105,7 @@ function hks_cari_kisi_satir(array $kart, array $havuz, array $tipAd): ?array {
     'cep'     => $cep,
     'dogum'   => $dogum,
     'sifatId' => $h['sifat_id'] ?? null,
-    'hizli'   => (int)($kart['hizli'] ?? 0) === 1,
+    'hizli'   => cari_kart_vurgu_eksik($kart) !== [],   // v631: «eksik bilgili» = Cari Kartları'ndaki sarı kuralın aynısı
   ];
 }
 
@@ -211,7 +211,7 @@ function hks_cari_kisi_kaydet(PDO $pdo, array $g, int $uid): array {
   if (mb_strlen($ad, 'UTF-8') < 2) return ['kod' => 422, 'hata' => 'Ad / Ünvan en az 2 karakter olmalı.'];
   if (mb_strlen($ad, 'UTF-8') > 200) return ['kod' => 422, 'hata' => 'Ad / Ünvan en çok 200 karakter olabilir.'];
   $cep = hks_kisi_cep_normalize($g['cep'] ?? '');
-  if ($cep === null) return ['kod' => 400, 'hata' => 'Cep telefonu 10–13 haneli olmalıdır (ya da boş bırakın).'];
+  if ($cep === null) return ['kod' => 400, 'hata' => 'Cep telefonu başında 0 olmadan 10 haneli olmalıdır (ya da boş bırakın).'];
   $dogum = hks_kisi_dogum_normalize($g['dogum'] ?? '');
   if ($dogum === null) return ['kod' => 400, 'hata' => 'Doğum tarihi geçersiz ya da ileri bir tarih.'];
   $sifat = hks_kisi_sifat_normalize($g['sifatId'] ?? null);

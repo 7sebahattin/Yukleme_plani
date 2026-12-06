@@ -21,7 +21,7 @@ require_once __DIR__ . '/siparis_core.php';
 require_once __DIR__ . '/siparis_invoice.php';   // siparis_inv_kv_oku/yaz + SIPARIS_INV_GIRDI_KV_ON (yalnız fonksiyon tanımlar, dompdf YÜKLEMEZ)
 
 /** Avizo ayrıştırıcı/kapı sürümü: ayrıştırıcı düzeltilince bump edilir → yalnız Ödeme düğmesi eski `okunamadi`/`taninmadi` kayıtları yeniden dener. */
-const SIPARIS_ODEME_AVIZO_SURUM = 'a3';   // v529: çok sayfalı + "Invoice" biçimli (kalite) debit → eski `taninmadi` Ödeme düğmesinde bir kez yeniden denenir (a2: v492 debit desteği)
+const SIPARIS_ODEME_AVIZO_SURUM = 'a4';   // v635: eksi birim fiyatlı yuvarlama satırı (-0,01) taşıyan debit artık okunur → eski `okunamadi` ve kısmi okunmuş (sayfa_hata > 0) kayıtlar bir kez yeniden denenir · a3 = v529: çok sayfalı + "Invoice" biçimli (kalite) debit → eski `taninmadi` Ödeme düğmesinde bir kez yeniden denenir (a2: v492 debit desteği)
 const SIPARIS_ODEME_AVIZ_KV = 'siparis_odeme_aviz_';
 const SIPARIS_ODEME_AVIZ_MAX = 500;
 
@@ -73,6 +73,7 @@ function siparis_odeme_aviz_istek_id(array $doc): string
  * Sabit sorgu sayısı: hks_kv (1) + fatura doğrulaması (≤2/500 sevkiyat) + sevkiyat (1) + belge (1).
  * Aday = hks_kv `siparis_invoice_<sid>` girdisinin `no`'su ana fatura ve gövdesi avizodaki kümede; ardından siparis_cari_fatura_fiyatlari()
  * ile YALNIZ üretilmiş + belgesi hâlâ geçerli olanlar kalır (yoksa fonksiyon eksik demektir → hiçbiri eşleşmez, fail-soft).
+ * v635: sevkiyatın fatura LİSTESİNDEKİ (hks_kv siparis_faturalar_<sid>) her numara da o sevkiyata eşlenir; tk = o faturanın net tutarı.
  * @param list<string> $govdeler
  * @return array<string,array{durum:string,v:list<array{id:int,ref:string,tk:?int}>}>
  */
@@ -91,9 +92,28 @@ function siparis_odeme_aviz_eslesmeler(PDO $pdo, array $govdeler): array
         if ($nc['tur'] !== 'ana' || $nc['govde'] === null || !isset($set[$nc['govde']])) continue;
         $aday[(int)$m[1]] = $nc['govde']; $belge[(int)$m[1]] = (int)($j['belge_id'] ?? 0);
     }
-    if (!$aday) return [];
-    $gecerli = siparis_cari_fatura_fiyatlari($pdo, array_keys($aday));   // sid → ... (yalnız üretilmiş + geçerli belge)
+    // v635: sevkiyatın fatura LİSTESİ (birden çok e-fatura) — her numara kendi sevkiyatına, tutar kontrolü o faturanın net tutarıyla
+    $listeAday = [];   // govde → sid → net kuruş
+    if (function_exists('siparis_inv_liste_toplu')) {
+        try {
+            $ls = $pdo->prepare('SELECT anahtar FROM `' . siparis_evrak_mail_kv_tablo() . '` WHERE anahtar LIKE ? LIMIT 20000');
+            $ls->execute([SIPARIS_INV_LISTE_KV_ON . '%']);
+            $lsid = [];
+            foreach ($ls->fetchAll(PDO::FETCH_COLUMN) as $a) if (preg_match('~^' . preg_quote(SIPARIS_INV_LISTE_KV_ON, '~') . '(\d+)$~', (string)$a, $m)) $lsid[] = (int)$m[1];
+            foreach (siparis_inv_liste_toplu($pdo, $lsid) as $sid => $liste) {
+                foreach ($liste as $l) {
+                    $nc = siparis_odeme_aviz_no_coz((string)$l['no']);
+                    if ($nc['tur'] === 'ana' && $nc['govde'] !== null && isset($set[$nc['govde']])) $listeAday[$nc['govde']][$sid] = (int)$l['net_kurus'];
+                }
+            }
+        } catch (Throwable $e) {
+            $listeAday = [];
+        }
+    }
+    if (!$aday && !$listeAday) return [];
+    $gecerli = $aday ? siparis_cari_fatura_fiyatlari($pdo, array_keys($aday)) : [];   // sid → ... (yalnız üretilmiş + geçerli belge)
     $sids = array_values(array_filter(array_keys($aday), static fn(int $s): bool => isset($gecerli[$s])));
+    foreach ($listeAday as $lg) foreach (array_keys($lg) as $s) if (!in_array($s, $sids, true)) $sids[] = (int)$s;
     if (!$sids) return [];
     $ph = static fn(array $a): string => implode(',', array_fill(0, count($a), '?'));
     $q = $pdo->prepare('SELECT id, order_ref FROM siparis_sevkiyatlar WHERE deleted_at IS NULL AND id IN (' . $ph($sids) . ')');
@@ -112,8 +132,13 @@ function siparis_odeme_aviz_eslesmeler(PDO $pdo, array $govdeler): array
     }
     $out = [];
     foreach ($ref as $sid => $oref) {
+        if (!isset($aday[$sid]) || !isset($gecerli[$sid])) continue;
         $g = $aday[$sid];
+        if (isset($listeAday[$g][$sid])) continue;   // aynı numara listede de var → listedeki tutarla aşağıda eklenir
         $out[$g]['v'][] = ['id' => $sid, 'ref' => $oref, 'tk' => $tk[$belge[$sid] ?? 0] ?? null];
+    }
+    foreach ($listeAday as $g => $lg) foreach ($lg as $sid => $nk) {
+        if (isset($ref[$sid])) $out[$g]['v'][] = ['id' => (int)$sid, 'ref' => $ref[$sid], 'tk' => $nk];   // silinmiş sevkiyat ($ref'te yok) eşleşmez
     }
     foreach ($out as $g => &$e) {
         usort($e['v'], static fn(array $a, array $b): int => $a['id'] <=> $b['id']);
@@ -241,7 +266,8 @@ function siparis_odeme_aviz_isle(PDO $pdo, array $doc, array $kaynak, int $uid, 
 
     $kvYaz = function (int $id, array $esl, bool $manuel) use ($pdo, $doc, $kaynak, $kurus, $pb, $tarih): bool {
         return siparis_odeme_aviz_kaydet($pdo, $id, [
-            'v' => 1, 'kaynak' => 'mail', 'mail_id' => (int)($kaynak['m'] ?? 0), 'parca' => (string)($kaynak['p'] ?? ''), 'hesap_id' => (int)($kaynak['h'] ?? 0),
+            // v635: kaynak elle yüklemede 'elle' (Belge yükle / Yeniden işle), mail taramasında 'mail'
+            'v' => 1, 'kaynak' => (string)($kaynak['tur'] ?? 'mail'), 'mail_id' => (int)($kaynak['m'] ?? 0), 'parca' => (string)($kaynak['p'] ?? ''), 'hesap_id' => (int)($kaynak['h'] ?? 0),
             'bagli_manuel' => $manuel, 'tarih' => $tarih, 'pb' => $pb, 'toplam_kurus' => $kurus, 'rechnung_kurus' => (int)($doc['sums']['rechnung_kurus'] ?? 0),
             'olusturuldu' => siparis_simdi(), 'ozet' => $esl['ozet'], 'satirlar' => $esl['satirlar'],
         ]);
@@ -283,7 +309,7 @@ function siparis_odeme_aviz_isle(PDO $pdo, array $doc, array $kaynak, int $uid, 
     // 10) ödeme (TEK yazma yolu)
     $x = siparis_odeme_ekle($pdo, [
         'tutar' => siparis_odeme_aviz_para($kurus), 'tarih' => $tarih, 'para_birimi' => $pb,
-        'aciklama' => 'OGL ödeme avizosu ' . $tarihG . ' · mailden · ' . count($rows) . ' kalem',
+        'aciklama' => 'OGL ödeme avizosu ' . $tarihG . ' · ' . (($kaynak['tur'] ?? 'mail') === 'elle' ? 'elle yüklendi' : 'mailden') . ' · ' . count($rows) . ' kalem',
         'dekont_no' => 'AVZ-' . date('Ymd', (int)strtotime($tarih)), 'istek_id' => $istek,
     ], $uid);
     if (!$x['ok']) return $r('hata', 'Ödeme kaydedilemedi: ' . $x['mesaj']);

@@ -56,4 +56,22 @@ set_time_limit(280);
 $r = mail_cron_calistir(db());
 $bitti = true;
 echo implode("\n", $r['satirlar']) . "\n";
+
+// v634: senkronun hemen ardından OGL siparişleri için OTOMATİK mail taraması (+ Chrome bildirimleri). Hata/fatal mail
+// senkronunun çıkış kodunu ve kalp atışını BOZMAZ ($bitti zaten true). Ayrıntı: config/siparis_mail_oto.php.
+try {
+    require_once __DIR__ . '/../config/auth.php';
+    require_once __DIR__ . '/../config/mail_attach.php';
+    require_once __DIR__ . '/../config/siparis_core.php';
+    require_once __DIR__ . '/../config/siparis_pdf.php';
+    require_once __DIR__ . '/../config/siparis_eslestir.php';
+    require_once __DIR__ . '/../config/siparis_cari.php';
+    require_once __DIR__ . '/../config/siparis_mail_oto.php';
+    require_once __DIR__ . '/../config/siparis_push.php';
+    set_time_limit(200);
+    foreach (siparis_mail_oto_cron(db()) as $satir) echo $satir . "\n";
+} catch (Throwable $e) {
+    error_log('[mail_sync_cron] sipariş otomatik taraması: ' . get_class($e));
+    echo "FAIL siparis-oto: " . get_class($e) . "\n";
+}
 exit($r['kod']);

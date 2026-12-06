@@ -28,10 +28,13 @@ $core = oku('config/siparis_core.php'); $migrate = oku('migrate.php'); $auth = o
 
 // Kök dizindeki tüm sipariş uç/sayfaları (partial `_siparis_liste.php` "_" ile başlar, eşleşmez)
 $sayfalar = [];
-foreach (glob($ROOT . '/siparis*.php') ?: [] as $f) $sayfalar[] = basename($f);
+foreach (glob($ROOT . '/siparis*.php') ?: [] as $f) {
+    if (str_contains((string)file_get_contents($f), 'http_response_code(410)')) continue;   // v627: 410 tombstone (siparis_vade.php) — rol_kapilari_smoke denetler
+    $sayfalar[] = basename($f);
+}
 sort($sayfalar);
 $BEKLENEN = ['siparis_ayarlar.php', 'siparis_belge.php', 'siparis_beyan_bagla.php', 'siparis_cari.php', 'siparis_denge.php', 'siparis_dosya.php', 'siparis_eml.php', 'siparis_invoice.php', 'siparis_kaydet.php', 'siparis_kesinti.php',
-             'siparis_mail.php', 'siparis_odeme.php', 'siparis_odemeler.php', 'siparis_paylas.php', 'siparis_pkl.php', 'siparis_vade.php', 'siparis_view.php', 'siparis_yazdir.php', 'siparis_yukle.php', 'siparis_zip.php', 'siparisler.php'];
+             'siparis_mail.php', 'siparis_odeme.php', 'siparis_odemeler.php', 'siparis_paylas.php', 'siparis_pkl.php', 'siparis_push.php', 'siparis_view.php', 'siparis_yazdir.php', 'siparis_yukle.php', 'siparis_zip.php', 'siparisler.php'];
 
 echo "=== Kapı tek kaynak ===\n";
 ok('helpers.php can_siparis() tanımlı', str_contains($helpers, 'function can_siparis(string $perm): bool'));
@@ -95,7 +98,7 @@ foreach ($sayfalar as $f) {
     ok("$f: mutasyon POST'a bağlı", (bool)preg_match("/REQUEST_METHOD'\]\s*(!==|===)\s*'POST'/", $k));
     ok("$f: yazma kapısı require_siparis('write'|'delete'|'match') içeriyor", (bool)preg_match("/require_siparis\('(write|delete|match)'\)|can_siparis\('(write|delete|match)'\)/", $k));
 }
-foreach (['siparis_dosya.php', 'siparis_eml.php', 'siparis_zip.php', 'siparis_belge.php', 'siparis_view.php', 'siparisler.php', 'siparis_ayarlar.php', 'siparis_yazdir.php', 'siparis_paylas.php', 'siparis_cari.php', 'siparis_odemeler.php', 'siparis_denge.php', 'siparis_vade.php'] as $f) {
+foreach (['siparis_dosya.php', 'siparis_eml.php', 'siparis_zip.php', 'siparis_belge.php', 'siparis_view.php', 'siparisler.php', 'siparis_ayarlar.php', 'siparis_yazdir.php', 'siparis_paylas.php', 'siparis_cari.php', 'siparis_odemeler.php', 'siparis_denge.php'] as $f) {
     $k = kod_oku($f);
     if ($k === '') continue;
     // GET-only görünüm sayfaları (POST'u siparis_kaydet/… uçlarına gider): ayarlar sayfası profil/sayaç formu içerebilir → muaf.
@@ -253,7 +256,7 @@ $caUc = kod_oku('siparis_cari.php'); $caCfg = kod_oku('config/siparis_cari.php')
 ok('v397 sayfa: require_siparis(read) + siparis_cari_yetkili() kapısı forbidden ile + no-store; csrf yok; mutasyon yok',
     str_contains($caUc, "require_siparis('read');") && str_contains($caUc, 'if (!siparis_cari_yetkili()) forbidden(') && str_contains($caUc, 'siparis_no_store();')
     && !str_contains($caUc, 'csrf_check(') && preg_match($mutRe, $caUc) === 0);
-ok('v397 sayfa: kapı çıktıdan ÖNCE', strpos($caUc, 'siparis_cari_yetkili()') !== false && strpos($caUc, 'siparis_cari_yetkili()') < strpos($caUc, 'render_print_page_start('));
+ok('v397/v627 sayfa: kapı çıktıdan ÖNCE (uygulama kabuğu render_header)', strpos($caUc, 'siparis_cari_yetkili()') !== false && strpos($caUc, 'render_header(') !== false && strpos($caUc, 'siparis_cari_yetkili()') < strpos($caUc, 'render_header(') && !str_contains($caUc, 'render_print_page_start('));
 ok('v397 sayfa: fonksiyon tanımlamaz; satır içi onclick yok; tfoot yok', !preg_match('/^\s*function\s+\w+/m', $caUc) && !preg_match('/\sonclick=/i', $caUc) && !str_contains($caUc, '<tfoot'));
 ok('v397 sw.js bypass /siparis_cari.php\'yi kapsar', $swKural !== '' && preg_match($swPcre, '/siparis_cari.php') === 1, $swPcre);
 ok('v397 config: yalnız SELECT; tam yol koruması; çıktı yok; can(siparis.*) yok; kapı TEK yerde can(\'reports.export\')',
@@ -297,9 +300,9 @@ ok('v448 config: SAF — DB/çıktı/DDL/h() yok; tam yol koruması; kapıyı ca
     && !preg_match('/\b(INSERT|UPDATE|DELETE|ALTER|CREATE|DROP|SELECT)\s/', $dnCfg) && !preg_match('/\b(echo|print|die)\b/', $dnCfg) && !preg_match('/\bh\(/', $dnCfg) && !preg_match('/\bcan\(/', $dnCfg) && !str_contains($dnCfg, '$pdo') && !str_contains($dnCfg, 'PDO'));
 ok('v448 nav_aktif_anahtar $a_sip siparis_denge.php içerir', (bool)preg_match("/\\\$a_sip\s+= in_array\(\\\$cur, \[[^\]]*'siparis_denge\.php'/", $helpers));
 ok('v448 siparisler.php\'ye Fiyat dengeleme bağlantısı EKLENMEDİ (döküm içinden girilir)', !str_contains(oku('siparisler.php'), 'siparis_denge.php'));
-ok('v448 Cari Döküm: Fiyat dengeleme bağlantısı no-print eylem çubuğunda, target=_blank rel=noopener; B tablosu iki yeni sütun + dipnot', (bool)preg_match('~<div class="pr-actions no-print">.*?href="siparis_denge\.php\?[^"]*" target="_blank" rel="noopener">📊 Fiyat dengeleme</a>~su', $caUc)
-    && str_contains($caUc, 'Kesilen fatura fiyatı / kg') && str_contains($caUc, 'Gelen Fiyat / kg') && str_contains($caUc, 'Fark / kg') && str_contains($caUc, 'sc-fark-eksi') && str_contains($caUc, 'sc-fark-arti')
-    && str_contains($caUc, "Kesilen fatura fiyatı = Invoice (OGL) ekranında üretilen invoice'taki birim fiyat (iskonto öncesi). Fark = gelen − kesilen: kesilen fatura gelen fiyattan yüksekse eksi (−).")
+ok('v448/v627 Cari Döküm: Fiyat dengeleme bağlantısı başlık eylemlerinde (filtre taşır); Fiyat farkı sekmesi Gelen / Kesilen / Fark / kg + dipnot', (bool)preg_match('~href="siparis_denge\.php\?[^"]*">📊 Fiyat dengeleme</a>~su', $caUc)
+    && str_contains($caUc, 'Gelen / kg') && str_contains($caUc, 'Kesilen / kg') && str_contains($caUc, 'Fark / kg') && str_contains($caUc, 'sc-eksi') && str_contains($caUc, 'sc-arti')
+    && str_contains($caUc, 'Fark = gelen − kesilen: kesilen fatura gelen fiyattan yüksekse EKSİ')
     && str_contains($caUc, 'Gelen fiyat tutarı') && str_contains($caUc, 'Kesilen fatura tutarı') && str_contains($caUc, "\$v['kesilen']"));
 ok('v448 Cari Döküm: veri siparis_cari_fatura_fiyatlari() ile bağlanır; kapı/CSRF/mutasyon değişmedi (v397/v401 denetimleri yukarıda)', str_contains($caUc, "'fatura' => \$faturaFiyat") && str_contains($caUc, 'siparis_cari_fatura_fiyatlari('));
 ok('v448 config/siparis_cari.php: fatura okuma yalnız SELECT (hks_kv), 500\'lük parça, fail soft', str_contains($caHam, 'function siparis_cari_fatura_fiyatlari(PDO $pdo, array $sevIds): array') && str_contains($caHam, 'array_chunk($ids, 500)') && str_contains($caHam, 'catch (Throwable'));
@@ -307,8 +310,8 @@ $deUc = kod_oku('siparis_denge.php');
 ok('v449 config/siparis_cari.php: kimlik bloğu yardımcıları (parti/plaka/kimlik/başlık) + parti haritası TEK kaynak siparis_beyan_parti_haritasi (ikinci SQL yok)',
     str_contains($caHam, 'function siparis_cari_kimlik_html(array $s): string') && str_contains($caHam, 'function siparis_cari_kimlik_baslik(): string') && str_contains($caHam, 'function siparis_cari_plaka_html(string $p): string')
     && str_contains($caHam, 'function siparis_cari_parti_haritasi(PDO $pdo, array $sevIds): array') && str_contains($caHam, 'siparis_beyan_parti_haritasi($pdo, $sevIds)') && !str_contains($caHam, 'FROM siparis_beyan'));
-ok('v449 Cari Döküm: A, B tabloları başlığında kimlik bloğu (Parti no · Sipariş no · Alıcı ülke · Plaka); satırlar siparis_cari_kimlik_html; C grup başlığında dört etiketli alan; veri parti haritasıyla bağlanır',
-    substr_count($caUc, '<?= $kimlikBas ?>') === 2 && str_contains($caUc, 'siparis_cari_kimlik_html($s)') && str_contains($caUc, "'parti' => \$partiHarita") && str_contains($caUc, 'siparis_cari_parti_haritasi(')
+ok('v449/v627 Cari Döküm: Yüklenmemiş, Yüklenen, Fiyat farkı tablolarının başlığında kimlik bloğu (Parti no · Sipariş no · Alıcı ülke · Plaka); satırlar siparis_cari_kimlik_html; Fiyatlandırılmış grup başlığında dört etiketli alan; veri parti haritasıyla bağlanır',
+    substr_count($caUc, '<?= $kimlikBas ?>') === 3 && str_contains($caUc, 'siparis_cari_kimlik_html($s)') && str_contains($caUc, "'parti' => \$partiHarita") && str_contains($caUc, 'siparis_cari_parti_haritasi(')
     && str_contains($caUc, '<strong>Parti no:</strong>') && str_contains($caUc, '<strong>Alıcı ülke:</strong>') && str_contains($caUc, '<strong>Plaka:</strong>'));
 ok('v449 Fiyat Dengeleme: karşılaştırma tablosunda aynı kimlik bloğu (siparis_cari_kimlik_baslik / _html) + parti haritası', str_contains($deUc, 'siparis_cari_kimlik_baslik()') && str_contains($deUc, 'siparis_cari_kimlik_html($s)') && str_contains($deUc, 'siparis_cari_parti_haritasi('));
 
@@ -316,8 +319,8 @@ ok('v489 Fiyat Dengeleme: plan kaynağı (yüklenmemiş/elle) config\'te; sayfa 
     str_contains($dnHam, 'function siparis_denge_yuklenmemis(array $cariVeri): array') && str_contains($dnHam, 'function siparis_denge_pay(') && str_contains($dnHam, "'kaynak_girilen'")
     && str_contains($deUc, 'siparis_denge_yuklenmemis($v)') && substr_count($deUc, 'siparis_cari_kimlik_baslik()') === 2 && str_contains($deUc, 'siparis_cari_kimlik_html($p[\'sev\'])') && str_contains($deUc, 'name="kaynak" id="sdKaynak"')
     && !preg_match('/\bround\(|\bfloor\(|\bceil\(|intdiv\([^)]*\*/', $deUc));
-ok('v489 filtre paneli: Cari Döküm + Fiyat Dengeleme AYNI .sc-filtrebar (eylem düğmeleri panel içinde), 2 GET formu korunur', str_contains($caUc, 'class="sc-filtrebar"') && str_contains($deUc, 'class="sc-filtrebar"') && str_contains($caUc, 'class="sc-fb-eylem"') && str_contains($deUc, 'class="sc-fb-eylem"')
-    && str_contains($deUc, '<p class="sc-fb-baslik">Plan ayarları</p>') && substr_count($deUc, 'method="get" action="siparis_denge.php"') === 2);
+ok('v489/v627 filtre: Cari Döküm kendi araç çubuğu (sc-arac + GET form + iki yazdırma düğmesi); Fiyat Dengeleme .sc-filtrebar (2 GET formu) korunur', str_contains($caUc, 'class="sc-arac no-print"') && str_contains($caUc, 'method="get" action="siparis_cari.php"') && str_contains($caUc, 'data-sc-yazdir="sekme"') && str_contains($caUc, 'data-sc-yazdir="tumu"')
+    && str_contains($deUc, 'class="sc-filtrebar"') && str_contains($deUc, 'class="sc-fb-eylem"') && str_contains($deUc, '<p class="sc-fb-baslik">Plan ayarları</p>') && substr_count($deUc, 'method="get" action="siparis_denge.php"') === 2);
 
 echo "\n=== v442: OGL Invoice (siparis_invoice.php) ===\n";
 $ivUc = kod_oku('siparis_invoice.php'); $ivCfg = kod_oku('config/siparis_invoice.php'); $ivHam = oku('config/siparis_invoice.php'); $ivJs = oku('assets/siparis.js'); $ivCss = oku('assets/siparis.css');
@@ -377,7 +380,8 @@ ok('siparis_belge.php açık sevkiyat sorgusu siparis_kapanmamis_sql() kullanır
 
 echo "\n=== v490: Ödeme sorgula — tek yazma yolu, belge satırı yok, tür-başı yetki ===\n";
 $av = kod_oku('config/siparis_odeme_aviz.php'); $core490 = oku('config/siparis_pdf.php'); $eslKod = oku('config/siparis_eslestir.php');
-$smOdeme = (function () use ($sm): string { $i = strpos($sm, "in_array('odeme', \$beklenen, true)"); $j = $i === false ? false : strpos($sm, 'SELECT id, deleted_at FROM siparis_belgeler WHERE sha256', $i); return $i === false || $j === false ? '' : substr($sm, $i, $j - $i); })();
+// v634: ödeme dalı ortak closure'da ($odemeIsle; Ödeme düğmesi + otomatik tarama aynı yolu kullanır)
+$smOdeme = (function () use ($sm): string { $i = strpos($sm, '$odemeIsle = static function'); $j = $i === false ? false : strpos($sm, 'SELECT id, deleted_at FROM siparis_belgeler WHERE sha256', $i); return $i === false || $j === false ? '' : substr($sm, $i, $j - $i); })();
 ok('siparis_mail.php (uç) siparis_cari.php\'yi yüklüyor ve siparis_mail_tur_yetkisi( ile tür-başı yetki soruyor', str_contains($smUc, "config/siparis_cari.php") && str_contains($smUc, 'siparis_mail_tur_yetkisi('));
 ok('config/siparis_mail.php siparis_odeme_aviz_isle( çağırıyor; ödeme dalında siparis_odeme_ekle / siparis_dosya_yukle_isle / siparis_belgeler yazımı YOK', str_contains($sm, 'siparis_odeme_aviz_isle(') && $smOdeme !== '' && !preg_match('/siparis_odeme_ekle\(|siparis_dosya_yukle_isle\(|INSERT\s+INTO\s+siparis_belgeler/i', $smOdeme));
 ok('config/siparis_odeme_aviz.php: ödemeyi YALNIZ siparis_odeme_ekle( ile yazar; siparis_odemeler\'e doğrudan INSERT/UPDATE/DELETE YOK', str_contains($av, 'siparis_odeme_ekle(') && !preg_match('/\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?siparis_odemeler/i', $av));
@@ -391,7 +395,7 @@ ok('v492 config/siparis_debit.php: doğrudan istek → 404 (tam yol), e-posta li
 ok('v492 siparis_mail.php debit dalı: siparis_debit_isle( çağırıyor, ödeme dalında siparis_odeme_ekle( YOK', str_contains($sm, 'siparis_debit_isle(') && !preg_match('/siparis_odeme_ekle\(/', $smOdeme));
 preg_match('/function siparis_pdf_tur_kodu\b.*?\n\}/s', $eslKod, $tk);
 ok('siparis_pdf_tur_kodu() payment_advice / odeme İÇERMİYOR (odeme mail-katmanı tür kodu: siparis_mail_belge_tur_kodu)', !empty($tk[0]) && !str_contains($tk[0], 'payment_advice') && !str_contains($tk[0], "'odeme'") && str_contains($sm, "['payment_advice', 'debit_note'], true) ? 'odeme'"));   // v492: debit note da 'odeme' mail-katmanı türü
-ok("SIPARIS_PDF_SURUM hâlâ 'v4' (bump edilmedi; avizo sürümü SIPARIS_ODEME_AVIZO_SURUM ayrı)", str_contains($core490, "const SIPARIS_PDF_SURUM = 'v4'") && str_contains($av, "const SIPARIS_ODEME_AVIZO_SURUM = 'a3'"));   // v492: debit note → a2; v529: çok sayfalı + Invoice biçimli debit → a3
+ok("SIPARIS_PDF_SURUM hâlâ 'v4' (bump edilmedi; avizo sürümü SIPARIS_ODEME_AVIZO_SURUM ayrı)", str_contains($core490, "const SIPARIS_PDF_SURUM = 'v4'") && str_contains($av, "const SIPARIS_ODEME_AVIZO_SURUM = 'a4'"));   // v492: debit note → a2; v529 → a3; v635: eksi fiyatlı yuvarlama satırı → a4
 ok('baslat/adim/vazgec ödeme kapısı fail-closed: siparis_mail_odeme_yetkisi( en az 3 yerde çağrılıyor + function_exists korumalı', substr_count($sm, 'siparis_mail_odeme_yetkisi()') >= 4 && str_contains($sm, "function_exists('siparis_cari_yetkili') && function_exists('siparis_odeme_yetkili')"));
 ok('siparisler.php: düğme/son sonuç/yarım tarama yalnız siparis_mail_tur_yetkisi( ile süzülmüş türler için', str_contains(kod_oku('siparisler.php'), 'siparis_mail_tur_yetkisi($t)') && str_contains(kod_oku('siparisler.php'), 'in_array($mY[\'tur\'], $mTurler, true)'));
 ok('siparis_ayarlar.php: g_odeme post\'u + textarea (listeyi sessizce boşaltmaz)', str_contains(oku('siparis_ayarlar.php'), "'odeme' => (string)(\$_POST['g_odeme'] ?? '')") && str_contains(oku('siparis_ayarlar.php'), "'g_odeme'"));

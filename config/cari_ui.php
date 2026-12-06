@@ -185,25 +185,28 @@ function cari_satir_norm(array $h, string $cariUnvan = ''): array
 function cari_kart_satiri(array $k, bool $secili): string
 {
     $tipler = cari_tipler(null, true);
-    $hizli = (int)($k['hizli'] ?? 0) === 1;   // yalnız ek şema kuruluysa kolon gelir
-    $eksikler = $hizli ? cari_kart_eksikler($k) : [];
+    // v631: sarı vurgu = eksik kuralı (cari_kart_eksik_alanlar); hızlı bayrağı yalnız rozet metnini seçer
+    $eksikler = array_values(cari_kart_vurgu_eksik($k));
+    $hizli = $eksikler !== [];
+    $hizliEk = (int)($k['hizli'] ?? 0) === 1;
     $bak = $k['bakiyeler'] ?? [];
     $harfler = [];
     foreach ($bak as $b) $harfler[cari_yon_h((int)$b)] = true;
     if (!$harfler) $harfler['d'] = true;
     $hs = implode(' ', array_keys(array_intersect_key(['a' => 1, 'b' => 1, 'd' => 1], $harfler)));
     $grup = (string)($k['grup_adi'] ?? '');
-    $ara = cari_kucuk(implode(' ', array_filter([(string)$k['unvan'], (string)$k['kod'], $grup, (string)($k['telefon'] ?? ''), (string)($k['vergi_no'] ?? ''), $tipler[$k['tip']] ?? ''], static fn($x) => $x !== '')));
+    $logoKod = is_array($k['logo_kodlar'] ?? null) ? $k['logo_kodlar'] : [];   // v626: "C00001 - 320.KONK.00049"
+    $ara = cari_kucuk(implode(' ', array_filter([(string)$k['unvan'], (string)$k['kod'], $grup, (string)($k['telefon'] ?? ''), (string)($k['vergi_no'] ?? ''), $tipler[$k['tip']] ?? '', implode(' ', $logoKod)], static fn($x) => $x !== '')));
     $pasif = (int)$k['aktif'] !== 1;
-    $alt = implode(' · ', array_filter([(string)$k['kod'], $tipler[$k['tip']] ?? '', $grup], static fn($x) => $x !== ''));
+    $alt = implode(' · ', array_filter([cari_logo_kod_metni((string)$k['kod'], $logoKod), $tipler[$k['tip']] ?? '', $grup], static fn($x) => $x !== ''));
     $bak = cari_pb_sirala($bak);
     $chip = '';
     foreach ($bak as $pb => $b) $chip .= cari_bk((int)$b, (string)$pb);
     if ($chip === '') $chip = cari_bk(0, (string)$k['para_birimi']);
     if ($pasif) $chip .= '<span class="cari-rozet cari-rozet--pasif">Pasif</span>';
     $hizliHtml = $hizli
-        ? '<span class="cari-hizli-not"><span class="cari-rozet cari-rozet--hizli">Hızlı eklendi — eksikleri tamamlayın</span>'
-            . ($eksikler ? '<span class="cari-hizli-eksik">Eksik: ' . h(implode(', ', $eksikler)) . '</span>' : '') . '</span>'
+        ? '<span class="cari-hizli-not"><span class="cari-rozet cari-rozet--hizli">' . ($hizliEk ? 'Hızlı eklendi — eksikleri tamamlayın' : 'Eksik bilgi') . '</span>'
+            . '<span class="cari-hizli-eksik">Eksik: ' . h(implode(', ', $eksikler)) . '</span></span>'
         : '';
     return '<li><a class="cari-kart' . ($pasif ? ' cari-kart--pasif' : '') . ($hizli ? ' cari-kart--hizli' : '') . '" href="cari_kartlari.php?id=' . (int)$k['id'] . '" data-id="' . (int)$k['id'] . '"'
         . ($hizli ? ' data-hizli="1"' : '')
@@ -282,7 +285,7 @@ function cari_kart_json(array $k): array
         $a[$f] = $k[$f] ?? null;
     }
     $a['hizli'] = (int)($k['hizli'] ?? 0);
-    $a['eksik'] = $a['hizli'] === 1 ? array_keys(cari_kart_eksik_alanlar($k)) : [];
+    $a['eksik'] = array_keys(cari_kart_vurgu_eksik($k));   // v631: hızlı bayrağından bağımsız
     $a['id'] = (int)$k['id']; $a['aktif'] = (int)$k['aktif'];
     $a['grup_id'] = $k['grup_id'] !== null && $k['grup_id'] !== '' ? (int)$k['grup_id'] : null;
     $a['kayit'] = 'Oluşturma: ' . cari_tarih_tr((string)substr((string)($k['created_at'] ?? ''), 0, 10)) . ' ' . substr((string)($k['created_at'] ?? ''), 11, 5);
@@ -372,7 +375,7 @@ function cari_ekstre_panel_html(PDO $pdo, array $kart, array $E): string
     return $oPanel . '>' . $form . $ozet . $tablo . '<div class="cari-ekstre-kartlar" aria-label="Ekstre satırları">' . $kartlar . '</div>' . $bos . $toplam . '</div>';
 }
 
-/** Detay bölümü (#crDetay). $sekme: ekstre|bilgiler. */
+/** Detay bölümü (#crDetay). $sekme: ekstre|bilgiler|hks (hks yalnız cari_hks_can()). */
 function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre'): string
 {
     $id = (int)$k['id'];
@@ -380,7 +383,9 @@ function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre')
     $dis = $pasif ? ' disabled' : '';
     $tipler = cari_tipler($pdo, true);
     $bak = cari_pb_sirala(cari_bakiye($pdo, $id));
-    $meta = '<span>' . h($k['kod']) . '</span><span class="cari-rozet cari-rozet--tip">' . h($tipler[$k['tip']] ?? $k['tip']) . '</span>'
+    $logoKod = cari_logo_kodlari($pdo, [$id])[$id] ?? [];   // v626: Logo kodları (birincil önce)
+    $kodMetni = cari_logo_kod_metni((string)$k['kod'], $logoKod);
+    $meta = '<span>' . h($kodMetni) . '</span><span class="cari-rozet cari-rozet--tip">' . h($tipler[$k['tip']] ?? $k['tip']) . '</span>'
         . (!empty($k['grup_adi']) ? '<span class="cari-rozet">' . h($k['grup_adi']) . '</span>' : '')
         . (!empty($k['telefon']) ? '<a href="tel:' . h(preg_replace('/[^0-9+]/', '', (string)$k['telefon'])) . '">' . h($k['telefon']) . '</a>' : '');
     $kutu = '';
@@ -404,25 +409,33 @@ function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre')
         . '<div class="cari-islem-ek"><a class="btn cari-islem-pc" href="' . h($ekstreUrl . '&bicim=yazdir') . '" target="_blank" rel="noopener">Ekstre Yazdır</a>' . $xlsx
         . '<button type="button" class="btn cari-menu-dugme--dar" data-cari-menu-ac aria-haspopup="menu" aria-expanded="false" aria-controls="crMenuDiger" aria-label="Diğer işlemler">&#8943;</button></div></div>';
     $uyari = $pasif ? '<div class="flash flash-error" style="margin:0 0 8px">Bu cari pasif: yeni hareket girilemez. Mevcut hareketler iptal edilebilir.</div>' : '';
-    if ((int)($k['hizli'] ?? 0) === 1) {
-        $ekl = cari_kart_eksikler($k);
-        $uyari .= '<div class="cari-hizli-bant" role="status"><b>Hızlı eklendi — eksikleri tamamlayın</b>'
-            . ($ekl ? '<span>Eksik: ' . h(implode(', ', $ekl)) . '</span>' : '<span>Eksik alan kalmadı; kartı kaydedince normal renge döner.</span>')
+    if (($ekl = array_values(cari_kart_vurgu_eksik($k))) !== []) {
+        $uyari .= '<div class="cari-hizli-bant" role="status"><b>' . ((int)($k['hizli'] ?? 0) === 1 ? 'Hızlı eklendi — eksikleri tamamlayın' : 'Eksik bilgi — tamamlayın') . '</b>'
+            . '<span>Eksik: ' . h(implode(', ', $ekl)) . '</span>'
             . '<button type="button" class="btn btn-sm" data-cr-modal="kart" data-duzenle="1">Düzenle</button></div>';
     }
+    // v629: üçüncü sekme "HKS Bildirim" (config/cari_hks.php; kapı cari_hks_can — Roller'de varsayılan kapalı)
+    $hksVar = function_exists('cari_hks_can') && cari_hks_can();
+    if ($sekme === 'hks' && !$hksVar) $sekme = 'ekstre';
     $bilgSek = $sekme === 'bilgiler';
+    $hksSek = $sekme === 'hks';
+    $ekSek = !$bilgSek && !$hksSek;
     $altsekme = '<div class="cari-altsekmeler" role="tablist" aria-label="Cari bölümleri">'
-        . '<button type="button" class="cari-altsekme" role="tab" id="crSekmeEkstre" aria-selected="' . ($bilgSek ? 'false' : 'true') . '" aria-controls="crPanelEkstre">Ekstre</button>'
-        . '<button type="button" class="cari-altsekme" role="tab" id="crSekmeBilgi" aria-selected="' . ($bilgSek ? 'true' : 'false') . '" aria-controls="crPanelBilgi">Bilgiler</button></div>';
+        . '<button type="button" class="cari-altsekme" role="tab" id="crSekmeEkstre" aria-selected="' . ($ekSek ? 'true' : 'false') . '" aria-controls="crPanelEkstre">Ekstre</button>'
+        . '<button type="button" class="cari-altsekme" role="tab" id="crSekmeBilgi" aria-selected="' . ($bilgSek ? 'true' : 'false') . '" aria-controls="crPanelBilgi">Bilgiler</button>'
+        . ($hksVar ? '<button type="button" class="cari-altsekme" role="tab" id="crSekmeHks" aria-selected="' . ($hksSek ? 'true' : 'false') . '" aria-controls="crPanelHks">HKS Bildirim</button>' : '')
+        . '</div>';
 
     $ep = cari_ekstre_panel_html($pdo, $k, $E);
-    if ($bilgSek) $ep = preg_replace('/^<div class="cari-panel" id="crPanelEkstre"/', '<div class="cari-panel" id="crPanelEkstre" hidden', $ep, 1);
+    if (!$ekSek) $ep = preg_replace('/^<div class="cari-panel" id="crPanelEkstre"/', '<div class="cari-panel" id="crPanelEkstre" hidden', $ep, 1);
+    $hksPanel = $hksVar ? cari_hks_panel_html($pdo, $k, !$hksSek, $hksSek) : '';   // seçili değilse yalnız yer tutucu (JS ilk açılışta yükler)
     $adres = implode(', ', array_filter([(string)($k['adres'] ?? ''), (string)($k['il'] ?? ''), (string)($k['ulke'] ?? '')], static fn($v) => $v !== ''));
     $yok = '<span class="cari-ipucu">—</span>';
     $iban = (string)($k['iban'] ?? '');
     $ibanGor = trim(chunk_split($iban, 4, ' '));
     $bil = '<dl class="cari-bilgi">'
-        . cari_bilgi_oge('Ünvan', h($k['unvan'])) . cari_bilgi_oge('Cari kodu', h($k['kod']))
+        . cari_bilgi_oge('Ünvan', h($k['unvan'])) . cari_bilgi_oge('Cari kodu', h($kodMetni))
+        . (count($logoKod) > 1 ? cari_bilgi_oge('Logo kodları', h(implode(', ', $logoKod)), true) : '')
         . cari_bilgi_oge('Tip / Grup', h(($tipler[$k['tip']] ?? $k['tip']) . (!empty($k['grup_adi']) ? ' · ' . $k['grup_adi'] : ''))) . cari_bilgi_oge('Varsayılan para birimi', h($k['para_birimi']))
         . cari_bilgi_oge('Yetkili', !empty($k['yetkili']) ? h($k['yetkili']) : $yok)
         . cari_bilgi_oge('Telefon', !empty($k['telefon']) ? '<a href="tel:' . h(preg_replace('/[^0-9+]/', '', (string)$k['telefon'])) . '">' . h($k['telefon']) . '</a>' : $yok)
@@ -432,6 +445,7 @@ function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre')
         . (array_key_exists('tckn', $k) ? cari_bilgi_oge('TCKN', !empty($k['tckn']) ? h((string)$k['tckn']) : $yok) : '')
         . ((($k['tip'] ?? '') === 'mustahsil' && array_key_exists('dogum_tarihi', $k)) ? cari_bilgi_oge('Doğum tarihi', !empty($k['dogum_tarihi']) ? h(cari_tarih_tr((string)$k['dogum_tarihi'])) : $yok) : '')
         . cari_bilgi_oge('Adres', $adres !== '' ? h($adres) : $yok)
+        . ((($eMetin = cari_edonusum_metni(cari_edonusum_oku($pdo, $id))) !== '') ? cari_bilgi_oge('e-Dönüşüm', h($eMetin), true) : '')   // v626 (Logo'dan)
         . cari_bilgi_oge('IBAN', $iban !== '' ? '<span class="cari-bilgi-satir"><span>' . h($ibanGor) . '</span><button type="button" class="cari-kopyala" data-kopyala="' . h($iban) . '">Kopyala</button></span>' : $yok, true)
         . cari_bilgi_oge('Notlar', !empty($k['notlar']) ? nl2br(h($k['notlar'])) : $yok, true)
         . '</dl>';
@@ -449,7 +463,7 @@ function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre')
         . '<header class="cari-baslik"><div class="cari-baslik-satir"><h2 class="cari-unvan">' . h($k['unvan']) . '</h2><span class="cari-rozet ' . ($pasif ? 'cari-rozet--pasif' : 'cari-rozet--aktif') . '">' . ($pasif ? 'Pasif' : 'Aktif') . '</span></div>'
         . '<div class="cari-meta">' . $meta . '</div></header>'
         . '<div class="cari-bakiyeler" role="group" aria-label="Para birimi başına bakiye">' . $kutu . '</div>'
-        . $islemler . $uyari . $altsekme . $ep . $bilgPanel . $islemForm
+        . $islemler . $uyari . $altsekme . $ep . $bilgPanel . $hksPanel . $islemForm
         . cari_json_script('crKartVeri', cari_kart_json($k))
         . '</div></section>';
 }

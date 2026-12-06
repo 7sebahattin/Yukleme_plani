@@ -172,7 +172,7 @@ ok('satırlar yalnız {kunyeNo, miktar}; bozuk satırlar atlanır',
     json_encode($k['satirlar']));
 $kJson = json_encode($k, JSON_UNESCAPED_UNICODE);
 ok('kopya JSON\'unda doğum/cep/beyan izi yok', strpos($kJson, '1970-03-15') === false
-    && strpos($kJson, '05001112233') === false && strpos($kJson, 'beyanId') === false);
+    && strpos($kJson, '5001112233') === false && strpos($kJson, 'beyanId') === false);
 ok('çöp: boş dizi → null', hks_gonderim_kopyasi([]) === null);
 ok('çöp: ortak metin → null', hks_gonderim_kopyasi(['ortak' => 'x', 'satirlar' => []]) === null);
 ok('çöp: ortak boş → null', hks_gonderim_kopyasi(['ortak' => [], 'satirlar' => [['kunyeNo' => '1', 'miktar' => 1]]]) === null);
@@ -241,7 +241,7 @@ ok('referanssız kopya: satır {0, 950} korunur, plana=false',
 ok('referanssız kopya: mal tanımı korunur (malinKodNo/cins/üretim yeri)', $o['malinKodNo'] === '40'
     && $o['malinCinsiId'] === '400' && $o['uretimBeldeId'] === '700' && $o['miktarBirimId'] === '74');
 ok('doğum tarihi Kişi Havuzu\'ndan TC ile (YYYY-AA-GG)', ($o['ikinciDogumTarihi'] ?? '') === '1970-03-15');
-ok('cep Kişi Havuzu\'ndan (taslaktaki değil, havuzdaki)', ($o['ikinciCep'] ?? '') === '05001112233');
+ok('cep Kişi Havuzu\'ndan (taslaktaki değil, havuzdaki)', ($o['ikinciCep'] ?? '') === '5001112233');
 ok('firma aynı → sıfat + işyeri korunur', $o['sifatId'] === '5' && $o['gidecekIsyeriId'] === '77' && $o['gidecekIsyeriAd'] === 'Merkez Depo');
 ok('tohumda kaynak yok (beyan bağı taşınmaz)', !array_key_exists('kaynak', $o));
 ok('kopyada not yok (plan/eski/firma)', $t['notlar'] === [], json_encode($t['notlar'], JSON_UNESCAPED_UNICODE));
@@ -291,7 +291,7 @@ ok('satır = [{0, toplam_kg}]', $t['tohum']['satirlar'] === [['kunyeNo' => '0', 
 ok('plaka + belge no kolonlardan', $o['plaka'] === '07TST003' && $o['belgeNo'] === 'B-1');
 ok('müstahsil ad ile TEK eşleşme → ikinciTc/ikinciAd/ikinciSifatId', ($o['ikinciTc'] ?? '') === $TC_A
     && ($o['ikinciAd'] ?? '') === 'Örnek Müstahsil Bir' && ($o['ikinciSifatId'] ?? null) === 7);
-ok('doğum/cep havuzdan TC ile', ($o['ikinciDogumTarihi'] ?? '') === '1970-03-15' && ($o['ikinciCep'] ?? '') === '05001112233');
+ok('doğum/cep havuzdan TC ile', ($o['ikinciDogumTarihi'] ?? '') === '1970-03-15' && ($o['ikinciCep'] ?? '') === '5001112233');
 ok('eski kayıt notu', not_var($t, NOT_ESKI));
 ok('eski kayıtta sıfat/işyeri UYDURULMAZ', !isset($o['sifatId']) && !isset($o['gidecekIsyeriId']));
 

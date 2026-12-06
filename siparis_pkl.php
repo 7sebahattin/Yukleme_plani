@@ -203,7 +203,7 @@ render_flash();
         <div class="card-head"><h2 id="sipBaslikBas">Başlık bilgileri</h2></div>
         <div class="sip-izgara">
           <label>Belge no (C4)
-            <?php if ($rezerve): ?><input type="text" value="<?= h($belgeNo) ?>" readonly aria-describedby="sipBelgeNoNot"><span class="sip-ipucu" id="sipBelgeNoNot">Ayrıldı; düzeltme: <a href="siparis_ayarlar.php">Ayarlar</a></span>
+            <?php if ($rezerve): ?><input type="text" value="<?= h($belgeNo) ?>" readonly aria-describedby="sipBelgeNoNot"><span class="sip-ipucu" id="sipBelgeNoNot">Ayrıldı; düzeltme: <?php if (icerik_can('siparis.ayarlar')): /* v627: siparis_ayarlar.php icerik_kapi */ ?><a href="siparis_ayarlar.php">Ayarlar</a><?php else: ?>Sipariş ayarları<?php endif; ?></span>
             <?php else: ?><input type="text" name="belge_no_istenen" value="<?= h((string)($veri['belge_no_istenen'] ?? '')) ?>" placeholder="<?= h($oneri['belge_no']) ?>" maxlength="20" autocomplete="off"><span class="sip-ipucu">Boş = sıradaki numara (<?= h($oneri['belge_no']) ?>); ilk üretimde ayrılır.</span><?php endif; ?></label>
           <label>Belge tarihi (C5)<input type="date" name="baslik[belge_tarihi]" value="<?= h((string)($pklHdr['belge_tarihi'] ?? '')) ?>"><span class="sip-ipucu">Boş = yükleme tarihi (<?= h(sipui_tarih($sev['yukleme_tarihi'])) ?>)</span></label>
           <label>Plakalar (C8)<input type="text" name="baslik[plakalar]" value="<?= h((string)($pklHdr['plakalar'] ?? '')) ?>" placeholder="<?= h((string)$sev['plakalar']) ?>" autocapitalize="characters" autocomplete="off"><span class="sip-ipucu">Çekici-Dorse, örn. 33AHU899-33AHU910. Boş = sevkiyattaki plaka.</span></label>

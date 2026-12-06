@@ -128,6 +128,19 @@ function siparis_debit_esle(PDO $pdo, array $notlar): array
         }
         $out[$no] = $e;
     }
+    // v628: İPTAL sevkiyata eşleşen kesinti "eşleşmedi" sayılır — iptal sevkiyat Cari Döküm/Fiyat Dengeleme'de yoktur, eşleşmiş görünen debit sessizce
+    // kayboluyordu; eşleşmedi uyarısına düşer ve Ödemeler › "🔗 Sevkiyat" ile doğru sevkiyata bağlanabilir.
+    $esSid = array_values(array_unique(array_filter(array_map(static fn(array $e): int => $e['durum'] === 'eslesti' ? (int)$e['sid'] : 0, $out))));
+    if ($esSid) {
+        try {
+            $st = $pdo->prepare("SELECT id FROM siparis_sevkiyatlar WHERE durum = 'iptal' AND id IN (" . implode(',', array_fill(0, count($esSid), '?')) . ')');
+            $st->execute($esSid);
+            $iptal = array_flip(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)));
+        } catch (Throwable $e) {
+            $iptal = [];
+        }
+        if ($iptal) foreach ($out as $no => $e) if ($e['durum'] === 'eslesti' && isset($iptal[(int)$e['sid']])) $out[$no] = ['durum' => 'yok', 'sid' => null, 'yontem' => 'iptal', 'ref' => $e['ref']];
+    }
     return $out;
 }
 
@@ -136,13 +149,13 @@ function siparis_debit_esle(PDO $pdo, array $notlar): array
  * Yalnız EŞLEŞMİŞ debit'ler; para birimi EUR dışındakiler hesaba girmez (liste dışı). Hata → [] (fail soft).
  * @return array<int,array{kurus:int,diger_kurus:int,liste:list<array<string,mixed>>}>
  */
-function siparis_debit_harita(PDO $pdo): array
+function siparis_debit_harita(PDO $pdo, ?array $notlar = null, ?array $esl = null): array
 {
     $harita = [];
     try {
-        $notlar = siparis_debit_hepsi($pdo);
+        $notlar ??= siparis_debit_hepsi($pdo);   // v628: sayfa önceden okuduysa (Cari Döküm) yeniden sorgulanmaz
         if (!$notlar) return [];
-        $esl = siparis_debit_esle($pdo, $notlar);
+        $esl ??= siparis_debit_esle($pdo, $notlar);
     } catch (Throwable $e) {
         return [];
     }
@@ -341,6 +354,54 @@ function siparis_debit_elle_ekle(PDO $pdo, array $in, ?array $file, int $uid, ?c
     siparis_audit('siparis_debit', 0, null, ['adet' => 1, 'kaynak' => 'elle', 'neden' => $neden, 'sevkiyat' => $sid > 0 ? 1 : 0, 'dosya' => isset($kv['dosya']) ? 1 : 0], $uid);
     return ['ok' => true, 'no' => [$no], 'mesaj' => 'Kesinti kaydedildi (' . $no . ' · ' . siparis_odeme_aviz_para($tutar) . ' ' . $pb . ')'
         . ($ff ? ($sid > 0 || $fatura !== '' ? '' : ' — sevkiyat seçilmediği için kalan farka henüz girmez.') : ' — fiyat farkı olmadığı için kalan farkı değiştirmez.')];
+}
+
+/**
+ * v635: «Belge yükle» ile gelen OGL ödeme belgesi (avizo / debit note) — siparis_belgeler'e GİRMEZ, sevkiyata bağlanmaz.
+ * Eskiden içerikten tanınmayıp «Tanınmayan» satırı olarak «Eşleşmemiş / hatalı belgeler»de kalıyordu (ödemeye de yazılmıyordu).
+ * Avizo/debit DEĞİLSE (ya da PDF değilse) null → çağıran olağan yükleme yoluna (siparis_dosya_yukle_isle) devam eder.
+ * $yetkili = ödeme yazma kapısı (siparis_odeme_belge_yetkili); yetkisizde açıklamalı hata, hiçbir şey yazılmaz.
+ * $sid > 0 (sevkiyat sayfasından yükleme): tek belgeli debit o sevkiyata bağlanır (siparis_debit_elle_ekle kuralı).
+ * Dönüş siparis_dosya_yukle_isle sonuç biçimi: durum islendi|zaten|hata, tur 'odeme', odeme_mesaj (ekranda), odeme_tur (avizo|debit).
+ */
+function siparis_odeme_belge_yukle(PDO $pdo, array $dosya, int $uid, bool $yetkili, ?callable $mover = null, int $sid = 0): ?array
+{
+    $tmp = (string)($dosya['tmp_name'] ?? '');
+    if ($tmp === '' || !is_file($tmp) || (int)($dosya['error'] ?? 0) !== UPLOAD_ERR_OK) return null;
+    if (strncmp((string)@file_get_contents($tmp, false, null, 0, 5), '%PDF', 4) !== 0) return null;
+    $override = $GLOBALS['_siparis_parse_override'] ?? null;     // YALNIZ TEST KANCASI (siparis_belge_isle ile aynı)
+    try { $doc = is_callable($override) ? (array)$override($tmp) : siparis_pdf_isle($tmp); } catch (Throwable $e) { return null; }
+    $dt = (string)($doc['doc_type'] ?? '');
+    if ($dt !== 'payment_advice' && $dt !== 'debit_note') return null;
+    $debit = $dt === 'debit_note';
+    $ad = $debit ? 'OGL kesinti belgesi (debit note)' : 'OGL ödeme avizosu';
+    $r = ['dosya' => siparis_kirp(basename(str_replace('\\', '/', (string)($dosya['name'] ?? ''))), 120), 'durum' => 'hata', 'tur' => 'odeme', 'odeme_tur' => $debit ? 'debit' : 'avizo',
+          'sevkiyatlar' => [], 'catisma' => 0, 'uyari' => 0, 'mesajlar' => [], 'belge_id' => null, 'yeni' => false];
+    if (!$yetkili) {
+        $r['hata'] = $ad . ' — sipariş belgesi değildir, sevkiyata bağlanmaz. Ödemelere işlemek için ödeme yetkisi gerekir (yetkili kişi Belge yükle ya da Mailden al › Ödeme sorgula ile işler).';
+        return $r;
+    }
+    if ($debit) {
+        $x = siparis_debit_elle_ekle($pdo, ['sid' => $sid], $dosya, $uid, $mover, static fn(string $y): array => $doc);
+        if (!$x['ok']) { $r['hata'] = $ad . ': ' . $x['mesaj'] . ' (Ödemeler › «OGL kesintisi ekle»)'; return $r; }
+        $r['durum'] = 'islendi';
+        $r['odeme_mesaj'] = $ad . ' — ' . $x['mesaj'];
+        return $r;
+    }
+    $x = siparis_odeme_aviz_isle($pdo, $doc, ['tur' => 'elle'], $uid);
+    if ($x['sonuc'] === 'alindi' || $x['sonuc'] === 'zaten') {
+        $r['durum'] = $x['sonuc'] === 'alindi' ? 'islendi' : 'zaten';
+        $r['odeme_mesaj'] = $ad . ' — ' . $x['mesaj'];
+        return $r;
+    }
+    $r['hata'] = $ad . ': ' . $x['mesaj'];
+    return $r;
+}
+
+/** v635: ödeme belgesini (avizo/debit) elle yükleyerek ödemelere yazma kapısı — kesinti girişi ile AYNI (siparis_kesinti.php). */
+function siparis_odeme_belge_yetkili(): bool
+{
+    return function_exists('siparis_cari_yetkili') && siparis_cari_yetkili() && siparis_odeme_yetkili() && function_exists('icerik_can') && icerik_can('siparis.odeme');
 }
 
 /** Kesintiyi sevkiyata bağla / bağı kaldır (sid=0). Mailden gelen eşleşmemiş kayıtlar için de. */

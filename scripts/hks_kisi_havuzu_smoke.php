@@ -63,7 +63,7 @@ ok('üretilen TC algoritmayı geçer', hks_tc_algoritma_gecerli($TC1) && hks_tc_
 [$k, $h] = hks_kisi_dogrula(['tc' => " {$TC1} ", 'ad' => '  Örnek   Üretici ', 'cep' => '0 (532) 000 00 00', 'dogum' => '1980-01-15'], $BUGUN);
 ok('geçerli TC kabul', $h === null && $k['tc'] === $TC1, (string)$h);
 ok('ad trim + tek boşluk', ($k['ad'] ?? '') === 'Örnek Üretici');
-ok('cep rakama indirgenir', ($k['cep'] ?? '') === '05320000000');
+ok('cep rakama ve sıfırsız 10 haneye indirgenir (v625)', ($k['cep'] ?? '') === '5320000000');
 ok('doğum korunur', ($k['dogum'] ?? '') === '1980-01-15');
 [$k, $h] = hks_kisi_dogrula(['tc' => $VKN, 'ad' => 'Örnek Ltd', 'cep' => '', 'dogum' => ''], $BUGUN);
 ok('10 haneli VKN (algoritmasız) kabul', $h === null && $k['tc'] === $VKN && $k['cep'] === '' && $k['dogum'] === '');

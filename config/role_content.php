@@ -48,6 +48,7 @@ function role_content_catalog(): array {
                 'ui.siparis.zip'         => $i('Evrak takımı ZIP indir', 'dugme', 'siparis.ogl.read', true),
                 'ui.siparis.belge_indir' => $i('Belge önizleme ve indirme', 'dugme', 'siparis.ogl.read', true, 'PO, Loading List, Price Confirmation, PKL ve Invoice dosyaları.'),
                 'ui.siparis.mail_al'     => $i('Mailden al (Sipariş · Lojistik · Ödeme sorgula)', 'dugme', 'siparis.ogl_acik.create', false, 'Mail Merkezi okuma yetkisi de gerekir.'),
+                'ui.siparis.push_bildirim' => $i('Chrome bildirimleri (yeni sipariş · lojistik · ödeme · kesinti)', 'dugme', 'siparis.ogl.read', true, 'Mailden gelen OGL belgeleri için tarayıcı bildirimi açar; ödeme/kesinti bildirimleri yalnız Ödemeler sayfasını görebilene gider. Varsayılan kapalı.', 0),
                 'ui.siparis.belge_yukle' => $i('Dosyadan belge yükle', 'dugme', $oglYaz),
                 'ui.siparis.elle_ac'     => $i('Elle sevkiyat aç', 'dugme', 'siparis.ogl_acik.create'),
                 'ui.siparis.cari'        => $i('Cari Döküm ve Fiyat Dengeleme', 'dugme', 'reports.export', true, 'Fiyat ve tutar içerir; Raporlar › Dışa aktar yetkisi de gerekir.'),
@@ -128,6 +129,12 @@ function role_content_catalog(): array {
                 'ui.hks.cari_ekle'      => $i('Kişi Seç: yeni cari kart aç', 'dugme', 'hks.create', false, 'Hal Bildirimi kişi penceresinden cari kart açar. Cari › Ekle ya da Hızlı Kart Ekle yetkisi olan rol zaten açabilir.', 0),
                 'ui.hks.cari_duzenle'   => $i('Kişi Seç: cari kartı düzenle (ad, cep, doğum, sıfat)', 'dugme', 'hks.edit', false, 'Hal Bildirimi kişi penceresinden cari kartın ünvan, cep ve doğum tarihini, Kişi Havuzu’ndaki sıfatı düzenler; kimlik değişmez. Cari › Düzenle yetkisi olan rol zaten düzenleyebilir.', 0),
                 'ui.hks.liste_guncelle' => $i('HKS listelerini güncelle', 'dugme', 'hks.read', true),
+            ],
+        ],
+        // v629 (yeni kural: yöneticiye açık, diğer roller VARSAYILAN KAPALI): since = 0; kapı cari_hks_can() (config/cari_hks.php).
+        'muhasebe_cari' => [
+            'Cari Kayıt Kartları' => [
+                'ui.cari.hks_bildirim' => $i('HKS Bildirim sekmesi (carinin Hal bildirimleri ve künyeleri)', 'kart', 'muhasebe.cari_kartlari.read', true, 'Carinin VKN / TCKN’siyle yapılmış Hal Bildirimi gönderimlerini tüm HKS firmalarından, künyeleriyle listeler (salt okunur). Hal Bildirimi izni gerekmez.', 0),
             ],
         ],
     ];

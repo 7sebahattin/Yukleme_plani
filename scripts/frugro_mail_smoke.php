@@ -117,7 +117,7 @@ $ad = 'Pomegranates Ordering ASYA FRESH PO 26-1622-44080 FRUGRO.xlsx';
 $m1 = smt_mail($A, $MAIL[$A], 'FRUGRO@ORNEK.TEST', [frgs_ek('2', $ad, $FIX), smt_ek('3', 'imza.pdf', smt_pdf('po1'), 'application/pdf')], '2026-11-10 09:00:00', ['subject' => $konu]);
 $m2 = smt_mail($A, $MAIL[$A], 'baska@ornek.test', [frgs_ek('2', $ad, $FIX)], '2026-11-10 11:00:00', ['subject' => 'Geri Gönderim: ' . $konu]);          // aynı dosya, farklı adres
 $m3 = smt_mail($A, $MAIL[$A], 'yabanci@ornek.test', [frgs_ek('2', $ad, $FIX)], '2026-11-10 11:30:00', ['subject' => $konu, 'reply_to' => $GON]);       // gönderen listede değil
-$m4 = smt_mail($A, $MAIL[$A], $GON, [frgs_ek('2', $ad, $FIX)], '2026-10-01 09:00:00', ['subject' => $konu]);                                              // 15 gün dışı
+$m4 = smt_mail($A, $MAIL[$A], $GON, [frgs_ek('2', $ad, $FIX)], '2026-07-01 09:00:00', ['subject' => $konu]);                                              // 90 gün dışı
 smt_sayac_sifirla();
 $r = frgs_tara(1, 'DEPO1', ['simdi' => $SIMDI]);
 $st = array_column($r['son']['satirlar'], 'durum', 'm');

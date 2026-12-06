@@ -827,7 +827,7 @@ function edonusum_zarf_olustur(PDO $pdo, array $g, int $uid, ?EdonusumProviderIn
                 if ($aliciAdres === '') $aliciAdres = trim((string)($ft['cari_adres'] ?? ''));
                 if ($satirlar === [] && db_table_exists($pdo, 'fatura_satirlar')) {
                     try {
-                        $stS = $pdo->prepare('SELECT urun_adi, miktar, birim, birim_fiyat, kdv_orani, tutar AS net_tutar FROM `fatura_satirlar` WHERE belge_id = ? ORDER BY sira ASC, id ASC');
+                        $stS = $pdo->prepare('SELECT urun_adi, miktar, birim, birim_fiyat, kdv_orani, tutar FROM `fatura_satirlar` WHERE belge_id = ? ORDER BY sira ASC, id ASC');
                         $stS->execute([$faturaId]);
                         foreach ($stS->fetchAll(PDO::FETCH_ASSOC) as $sr) {
                             $satirlar[] = [
@@ -836,7 +836,7 @@ function edonusum_zarf_olustur(PDO $pdo, array $g, int $uid, ?EdonusumProviderIn
                                 'birim'       => (string)($sr['birim'] ?? 'KGM'),
                                 'birim_fiyat' => (float)($sr['birim_fiyat'] ?? 0),
                                 'kdv_oran'    => (float)($sr['kdv_orani'] ?? 0),
-                                'tutar'       => (float)($sr['net_tutar'] ?? 0),
+                                'tutar'       => (float)($sr['tutar'] ?? 0), // KDV hariç net satır tutarı (iskonto sonrası)
                             ];
                         }
                     } catch (PDOException $e) {}

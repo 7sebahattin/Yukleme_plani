@@ -224,7 +224,7 @@ ok('ReferansBildirimKunyeNo=0 (referanssız)', str_contains($xmlUretici, '<a:Ref
 
 echo "\n── P1/10: Kayıtsız ikinci kişi iletişim bilgileri ──\n";
 ok('AdSoyad gönderiliyor',    str_contains($xmlUretici, '<b:AdSoyad>Test Üretici</b:AdSoyad>'));
-ok('CepTel yalnız rakam gönderiliyor', str_contains($xmlUretici, '<b:CepTel>05551112233</b:CepTel>'));
+ok('CepTel yalnız rakam ve sıfırsız 10 hane gönderiliyor (v625)', str_contains($xmlUretici, '<b:CepTel>5551112233</b:CepTel>'));
 ok('YurtDisiMi=false gönderiliyor',    str_contains($xmlUretici, '<b:YurtDisiMi>false</b:YurtDisiMi>'));
 // Eposta: kılavuz 0.1.14 bunu ZORUNLU OLMAKTAN çıkardı (sürüm 0.1.8 notu) — yani
 // yasak DEĞİL, opsiyonel. GTB'nin 12.03.2025 duyuru ekindeki resmi örnek request
@@ -422,7 +422,7 @@ ok('adres dalı KULLANILMIYOR (mal bize geliyor)',
 ok('kayıtsız satıcının AdSoyad bilgisi gidiyor',
     str_contains($xmlSatinKayitsiz, '<b:AdSoyad>Test Satıcı</b:AdSoyad>'));
 ok('kayıtsız satıcının CepTel bilgisi gidiyor',
-    str_contains($xmlSatinKayitsiz, '<b:CepTel>05551112233</b:CepTel>'));
+    str_contains($xmlSatinKayitsiz, '<b:CepTel>5551112233</b:CepTel>'));
 ok('kayıtsız satıcının DogumTarihi bilgisi gidiyor',
     str_contains($xmlSatinKayitsiz, '<b:DogumTarihi>15.06.1975 00:00:00</b:DogumTarihi>'));
 ok('referanssız (ReferansBildirimKunyeNo=0)',

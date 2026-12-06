@@ -3,6 +3,7 @@
 // scripts/cari_ui_e2e_setup.php — scripts/cari_ui_smoke.js için KALICI dosya SQLite hazırlar (canlı DB'ye HİÇ dokunmaz).
 //   php scripts/cari_ui_e2e_setup.php <db-yolu> [ornek|bos|sema]
 //   ornek = şema + uydurma örnek veri (varsayılan) · bos = şema, veri yok · sema = tablo YOK (uyarı kartı senaryosu)
+//   hks = ornek + v629 örnek HKS gönderimleri (kart 1 = VKN 1234567890; cari_t_hks_veri)
 //   ek = şema + v611 örnekleri (hızlı eklenen müstahsil / müşteri kartı + normal müstahsil kartı; kimlikler SENTETİK)
 // =========================================================
 $yol = (string)($argv[1] ?? '');
@@ -19,6 +20,10 @@ if ($mod !== 'sema') {
         cari_kart_kaydet(db(), ['unvan' => 'Normal Müstahsil Örnek', 'tip' => 'mustahsil', 'telefon' => '0 555 000 00 02', 'dogum_tarihi' => '1970-01-02', 'tckn' => '10000000146', 'para_birimi' => 'TRY', 'aktif' => '1'], 1);
     } elseif ($mod !== 'bos') {
         cari_t_ornek_veri(db());
+        if ($mod === 'hks') {
+            cari_t_hks_veri(db());   // v629: + örnek HKS gönderimleri (HKS Bildirim sekmesi)
+            db()->exec('UPDATE cari_kartlar SET vergi_no = NULL, tckn = NULL WHERE id = 2');   // v631: örnek kartlar VKN'li; "kimliksiz kart" senaryosu için kart 2
+        }
     }
 }
 echo "hazir $mod\n";

@@ -87,6 +87,7 @@ $invVar = !empty($invD['var']);
 $debitKart = siparis_cari_yetkili() ? (siparis_debit_harita($pdo)[$id] ?? null) : null;   // v492: bu sevkiyata eşleşen OGL debit note'ları (yalnız Cari Döküm yetkisi olana)
 $invBelge = (int)($invD['belge_id'] ?? 0);
 $invGirdi = is_array($invD['girdi'] ?? null) ? $invD['girdi'] : [];
+$invListe = siparis_inv_liste_oku($pdo, $id);   // v635: birden çok e-fatura (Invoice › Faturalar; yalnız kayıt)
 // Beyan
 $beyanBaglar = []; $beyanOneri = []; $beyanAra = []; $beyanHata = false;
 $beyanQ = trim((string)($_GET['beyan_q'] ?? ''));
@@ -385,9 +386,11 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
         <div class="card-head">
           <h2 id="sipBelgeBas">Belgeler</h2>
           <div class="sip-zip-eylem">
+            <?php if ($icZip): /* v627: Seçilenleri ZIP + seçim kutuları da siparis.zip kapısında (siparis_zip.php icerik_kapi) */ ?>
             <label class="sip-onay-satir"><input type="checkbox" data-sip-eski> Eski sürümler dahil</label>
-            <?php if ($icZip): ?><a class="btn btn-sm" href="siparis_zip.php?id=<?= $id ?>" data-sip-zip-hepsi<?= $belgeler ? '' : ' aria-disabled="true"' ?>>🗜 Tümünü ZIP</a><?php endif; ?>
+            <a class="btn btn-sm" href="siparis_zip.php?id=<?= $id ?>" data-sip-zip-hepsi<?= $belgeler ? '' : ' aria-disabled="true"' ?>>🗜 Tümünü ZIP</a>
             <button type="button" class="btn btn-sm" data-sip-zip-secili data-id="<?= $id ?>" disabled title="Önce listeden belge seçin">🗜 Seçilenleri ZIP</button>
+            <?php endif; ?>
           </div>
         </div>
         <?php if (!$belgeler): ?>
@@ -402,10 +405,10 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
             <?php foreach ($gruplu[$tur] as $b):
                 $eski = (int)$b['gecerli'] === 0; $ext = strtolower(pathinfo((string)$b['disk_adi'], PATHINFO_EXTENSION)); ?>
               <li class="sip-belge<?= $eski ? ' sip-belge--eski' : '' ?>">
-                <label class="sip-belge-sec"><input type="checkbox" data-sip-zip value="<?= (int)$b['id'] ?>" data-eski="<?= $eski ? '1' : '0' ?>" aria-label="<?= h((string)$b['orijinal_ad']) ?> seç"></label>
+                <?php if ($icZip): ?><label class="sip-belge-sec"><input type="checkbox" data-sip-zip value="<?= (int)$b['id'] ?>" data-eski="<?= $eski ? '1' : '0' ?>" aria-label="<?= h((string)$b['orijinal_ad']) ?> seç"></label><?php else: ?><span class="sip-belge-sec" aria-hidden="true"></span><?php endif; ?>
                 <span class="sip-belge-ikon" aria-hidden="true"><?= $ext === 'pdf' ? '📕' : ($ext === 'xlsx' ? '📊' : '🖼') ?></span>
                 <div class="sip-belge-bilgi">
-                  <a class="sip-kes sip-belge-ad" href="siparis_belge.php?id=<?= (int)$b['id'] ?>" title="<?= h((string)$b['orijinal_ad']) ?>"><?= h((string)$b['orijinal_ad']) ?></a>
+                  <?php if ($icIndir): ?><a class="sip-kes sip-belge-ad" href="siparis_belge.php?id=<?= (int)$b['id'] ?>" title="<?= h((string)$b['orijinal_ad']) ?>"><?= h((string)$b['orijinal_ad']) ?></a><?php else: /* v627: siparis_belge.php icerik_kapi('siparis.belge_indir') ister */ ?><span class="sip-kes sip-belge-ad" title="<?= h((string)$b['orijinal_ad']) ?>"><?= h((string)$b['orijinal_ad']) ?></span><?php endif; ?>
                   <span class="sip-belge-meta">
                     <?= sipui_tur_rozeti((string)$b['tur']) ?>
                     <?php if ($eski): ?><span class="sip-eski-rozet">eski sürüm</span><?php endif; ?>
@@ -416,7 +419,7 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
                   </span>
                 </div>
                 <div class="sip-belge-eylem">
-                  <a class="btn btn-sm" href="siparis_belge.php?id=<?= (int)$b['id'] ?>" data-sip-onizle data-id="<?= (int)$b['id'] ?>" data-ext="<?= h($ext) ?>" data-ad="<?= h((string)$b['orijinal_ad']) ?>">Önizle</a>
+                  <?php if ($icIndir): ?><a class="btn btn-sm" href="siparis_belge.php?id=<?= (int)$b['id'] ?>" data-sip-onizle data-id="<?= (int)$b['id'] ?>" data-ext="<?= h($ext) ?>" data-ad="<?= h((string)$b['orijinal_ad']) ?>">Önizle</a><?php endif; ?>
                   <?php if ($icIndir): ?><a class="btn btn-sm" href="siparis_dosya.php?id=<?= (int)$b['id'] ?>&amp;dl=1">İndir</a><?php endif; ?>
                   <?php if ($silBelge): ?>
                     <form method="post" action="siparis_kaydet.php" class="sip-satir-form" data-sip-onay="Bu belge silinsin mi? Uygulanmış değerler geri alınmaz.">
@@ -484,6 +487,7 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
         <?php if ($invVar): ?>
           <dl class="sip-dl sip-dl--kisa">
             <div class="sip-dl-satir"><dt>Invoice no</dt><dd><?= h((string)($invGirdi['no'] ?? '') !== '' ? (string)$invGirdi['no'] : '—') ?></dd></div>
+            <?php if ($invListe): ?><div class="sip-dl-satir"><dt>Faturalar</dt><dd><?= count($invListe) ?> fatura: <?= implode(', ', array_map(static fn(array $l): string => h((string)$l['no']), $invListe)) ?></dd></div><?php endif; ?>
             <?php if ((string)($invD['dosya_adi'] ?? '') !== ''): ?><div class="sip-dl-satir"><dt>Dosya</dt><dd class="sip-kes"><?= h((string)$invD['dosya_adi']) ?></dd></div><?php endif; ?>
             <div class="sip-dl-satir"><dt>Son üretim</dt><dd><?= h(sipui_zaman((string)($invD['uretildi_at'] ?? ''))) ?><?= (int)($invD['uretim_sayisi'] ?? 0) > 1 ? ' · ' . (int)$invD['uretim_sayisi'] . '. üretim' : '' ?></dd></div>
           </dl>
@@ -536,7 +540,7 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
             <div class="sip-cat-karsi">
               <div><span class="sip-soluk">Mevcut</span><br><span class="sip-cat-deger"><?= h($goster($tip, $c['mevcut_deger'])) ?></span> <?= sipui_kaynak_chip($c['mevcut_kaynak']) ?></div>
               <div><span class="sip-soluk">Gelen</span><br><span class="sip-cat-deger"><?= h($goster($tip, $c['gelen_deger'])) ?></span> <?= sipui_kaynak_chip($c['gelen_kaynak']) ?>
-                <?php if ($c['belge_id']): ?><a class="sip-link" href="siparis_belge.php?id=<?= (int)$c['belge_id'] ?>">belge</a><?php endif; ?></div>
+                <?php if ($c['belge_id'] && $icIndir): ?><a class="sip-link" href="siparis_belge.php?id=<?= (int)$c['belge_id'] ?>">belge</a><?php endif; ?></div>
             </div>
             <?php if ($yazCat): ?>
             <div class="sip-cat-eylem">
@@ -624,7 +628,7 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
             <li>
               <span class="sip-tl-ikon" aria-hidden="true"><?= h($et[0]) ?></span>
               <div class="sip-tl-govde">
-                <div><?= h(sipui_olay_cumle($o)) ?><?php if ($o['belge_id']): ?> <a class="sip-link" href="siparis_belge.php?id=<?= (int)$o['belge_id'] ?>">belge</a><?php endif; ?></div>
+                <div><?= h(sipui_olay_cumle($o)) ?><?php if ($o['belge_id'] && $icIndir): ?> <a class="sip-link" href="siparis_belge.php?id=<?= (int)$o['belge_id'] ?>">belge</a><?php endif; ?></div>
                 <div class="sip-soluk"><?= h(sipui_zaman((string)$o['created_at'])) ?><?= (string)$o['kullanici_adi'] !== '' ? ' · ' . h((string)$o['kullanici_adi']) : '' ?></div>
               </div>
             </li>
@@ -822,7 +826,7 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
               <?php foreach ($evrakTaslak['kime'] as $em): ?>
                 <div class="sip-mail-satir"><span class="sip-mail-rol">Kime</span> <code><?= h($em) ?></code> <button type="button" class="btn btn-sm" data-sip-kopyala="<?= h($em) ?>">Kopyala</button></div>
               <?php endforeach; ?>
-              <?php if ($evrakAyarBos): ?><p class="sip-soluk sip-mail-ipucu">Customs adresi tanımlı değil — <?php if ((can_siparis('delete') && role_ogl_can((string)$sev['durum'], 'delete'))): ?><a href="siparis_ayarlar.php#evrak-mail">Sipariş ayarları › Evrak takımı mail alıcıları</a><?php else: ?>Sipariş ayarları › Evrak takımı mail alıcıları<?php endif; ?></p><?php endif; ?>
+              <?php if ($evrakAyarBos): ?><p class="sip-soluk sip-mail-ipucu">Customs adresi tanımlı değil — <?php if (can_siparis('delete') && role_ogl_can((string)$sev['durum'], 'delete') && icerik_can('siparis.ayarlar')): /* v627: siparis_ayarlar.php icerik_kapi */ ?><a href="siparis_ayarlar.php#evrak-mail">Sipariş ayarları › Evrak takımı mail alıcıları</a><?php else: ?>Sipariş ayarları › Evrak takımı mail alıcıları<?php endif; ?></p><?php endif; ?>
               <div class="sip-mail-konu"><span class="sip-soluk">Konu:</span> <?= h($evrakTaslak['konu']) ?></div>
               <label class="sip-mail-metin">Mail metni <span class="sip-soluk">(düzenleyebilirsiniz)</span>
                 <textarea rows="6" maxlength="<?= (int)SIPARIS_MAIL_GOVDE_MAX ?>" data-sip-govde data-buyuk-harf="hayir" data-sip-govde-ilk="<?= h($evrakTaslak['govde']) ?>" spellcheck="false"><?= h($evrakTaslak['govde']) ?></textarea>

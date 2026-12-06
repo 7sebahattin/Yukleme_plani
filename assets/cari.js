@@ -714,7 +714,7 @@
         return null;
     }
     /* v611: müstahsil vurgusu (TCKN / Telefon / Doğum tarihi), doğum tarihi yalnız müstahsilde, pasif tip seçeneği, hızlı kart eksik vurgusu */
-    var EKSIK_ALAN = { unvan: ['unvan'], tip: ['tip'], kimlik: ['vergi_no', 'tckn'], iletisim: ['telefon', 'adres'], telefon: ['telefon'] };
+    var EKSIK_ALAN = { unvan: ['unvan'], tip: ['tip'], kimlik: ['vergi_no', 'tckn'], iletisim: ['telefon', 'adres'], telefon: ['telefon'], tckn: ['tckn'], dogum_tarihi: ['dogum_tarihi'], vergi_no: ['vergi_no'] };
     function mustahsilUygula(m) {
         var f = m && $('form', m); if (!f || !f.elements.tip) return;
         var must = f.elements.tip.value === 'mustahsil';
@@ -730,7 +730,7 @@
             });
         }
         mustahsilUygula(m);
-        ((v && v.hizli && v.eksik) || []).forEach(function (k) {
+        ((v && v.eksik) || []).forEach(function (k) {
             (EKSIK_ALAN[k] || []).forEach(function (ad) {
                 var e = f.elements[ad]; var l = e && e.closest ? e.closest('.pm-label') : null;
                 if (l) l.classList.add('cari-eksik');
@@ -1034,21 +1034,92 @@
         }
     });
 
-    /* Alt sekmeler (Ekstre | Bilgiler) */
+    /* Alt sekmeler (Ekstre | Bilgiler | HKS Bildirim) */
     function sekmeSec(t, odak) {
         var grup = t.parentNode;
         $$('[role=tab]', grup).forEach(function (x) { x.setAttribute('aria-selected', String(x === t)); x.setAttribute('tabindex', x === t ? '0' : '-1'); });
         $$('[role=tabpanel]', grup.parentNode).forEach(function (p) { p.hidden = p.id !== t.getAttribute('aria-controls'); });
         if (odak) t.focus();
+        if (t.id === 'crSekmeHks') hksYukle();
     }
     document.addEventListener('click', function (e) {
         var t = e.target.closest && e.target.closest('.cari-altsekme'); if (!t) return;
         sekmeSec(t);
         try {
             var u = new URL(location.href);
-            if (t.id === 'crSekmeBilgi') u.searchParams.set(SOZLESME.p.sekme, 'bilgiler'); else u.searchParams.delete(SOZLESME.p.sekme);
+            if (t.id === 'crSekmeBilgi') u.searchParams.set(SOZLESME.p.sekme, 'bilgiler');
+            else if (t.id === 'crSekmeHks') u.searchParams.set(SOZLESME.p.sekme, 'hks');
+            else u.searchParams.delete(SOZLESME.p.sekme);
             history.replaceState(history.state, '', u.pathname.replace(/^.*\//, '') + u.search);
         } catch (x) { /* kritik değil */ }
+    });
+
+    /* v629 — HKS Bildirim sekmesi: panel ilk açılışta ?parca=hks ile yüklenir (salt okunur; cari seçimi tabloyu her seferinde taramasın) */
+    var hksSeq = 0;
+    function hksYukle() {
+        var panel = document.getElementById('crPanelHks');
+        if (!panel || !panel.hasAttribute('data-cr-hks-yukle')) return;
+        var url = panel.getAttribute('data-cr-hks-yukle'), seq = ++hksSeq;
+        yukleniyor(panel, true);
+        parcaGetir(url).then(function (html) {
+            if (seq !== hksSeq || !document.body.contains(panel)) return;
+            var pc = parcaCoz(html, '#crPanelHks'); if (!pc) throw new Error('parca');
+            yukleniyor(panel, false);
+            panel.removeAttribute('data-cr-hks-yukle');
+            panel.innerHTML = pc.ic; tekrarFn = null;
+        }).catch(function () {
+            if (seq !== hksSeq) return;
+            yukleniyor(panel, false); yukleHata(panel, hksYukle);
+        });
+    }
+    /* Süzgeç (tarih aralığı + HKS firması + ürün + plaka + parti no; istemcide) — üstteki toplamlar YALNIZ görünen satırlardan yeniden hesaplanır */
+    var HKS_SUZ = '[data-hks-bas], [data-hks-bit], [data-hks-firma-sec], [data-hks-urun], [data-hks-plaka], [data-hks-parti]';
+    function hksAnahtar(v) {
+        return String(v || '').replace(/[İıi]/g, 'I').replace(/[Şş]/g, 'S').replace(/[Ğğ]/g, 'G').replace(/[Üü]/g, 'U')
+            .replace(/[Öö]/g, 'O').replace(/[Çç]/g, 'C').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+    function hksSayi(n, ond) {
+        var s = (Math.round(n * Math.pow(10, ond)) / Math.pow(10, ond)).toFixed(ond).split('.');
+        return s[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (ond ? ',' + s[1] : '');
+    }
+    function hksSuz(panel) {
+        var g = function (sel) { var el = $(sel, panel); return el ? el.value : ''; };
+        var bas = g('[data-hks-bas]'), bit = g('[data-hks-bit]'), f = g('[data-hks-firma-sec]'), urun = g('[data-hks-urun]');
+        var plaka = hksAnahtar(g('[data-hks-plaka]')), parti = hksAnahtar(g('[data-hks-parti]'));
+        if (bas && bit && bas > bit) { var t = bas; bas = bit; bit = t; }
+        var n = 0, kg = 0, ku = 0, ru = 0, hepsi = 0;
+        $$('.cari-hks-satir', panel).forEach(function (r) {
+            hepsi++;
+            var tr = r.getAttribute('data-tarih') || '';
+            var gor = (f === '' || r.getAttribute('data-hks-firma') === f)
+                && (!bas || (tr !== '' && tr >= bas)) && (!bit || (tr !== '' && tr <= bit))
+                && (urun === '' || r.getAttribute('data-urun') === urun)
+                && (plaka === '' || (r.getAttribute('data-plaka') || '').indexOf(plaka) !== -1)
+                && (parti === '' || (r.getAttribute('data-parti') || '').indexOf(parti) !== -1);
+            r.hidden = !gor;
+            if (!gor) { if (r.open) r.open = false; return; }
+            n++; kg += parseFloat(r.getAttribute('data-kg')) || 0; ku += parseInt(r.getAttribute('data-kunye'), 10) || 0; ru += parseFloat(r.getAttribute('data-rusum')) || 0;
+        });
+        var yaz = function (sel, v) { var el = $(sel, panel); if (el) el.textContent = v; };
+        yaz('[data-hks-say]', String(n)); yaz('[data-hks-kg]', hksSayi(kg, 0)); yaz('[data-hks-kunye]', String(ku)); yaz('[data-hks-rusum]', hksSayi(ru, 2));
+        var aktif = !!(bas || bit || f || urun || plaka || parti);
+        var bil = $('[data-hks-suz-bilgi]', panel);
+        if (bil) { bil.hidden = !aktif; bil.textContent = aktif ? 'Süzgeç: ' + n + ' / ' + hepsi + ' bildirim' : ''; }
+        var tm = $('[data-hks-temizle]', panel); if (tm) tm.hidden = !aktif;
+        var bos = $('.cari-hks-bos', panel); if (bos) bos.hidden = n > 0;
+    }
+    document.addEventListener('click', function (e) {
+        var c = e.target.closest && e.target.closest('[data-hks-temizle]'); if (!c) return;
+        var panel = c.closest('#crPanelHks'); if (!panel) return;
+        $$(HKS_SUZ, panel).forEach(function (el) { el.value = ''; });
+        hksSuz(panel);
+        var ilk = $('[data-hks-bas]', panel); if (ilk) ilk.focus();
+    });
+    ['input', 'change'].forEach(function (tur) {
+        document.addEventListener(tur, function (e) {
+            var el = e.target; if (!el || !el.matches || !el.matches(HKS_SUZ)) return;
+            var panel = el.closest('#crPanelHks'); if (panel) hksSuz(panel);
+        });
     });
     document.addEventListener('keydown', function (e) {
         var t = e.target.closest && e.target.closest('.cari-altsekme, .cari-tanim-nav-oge'); if (!t) return;
@@ -1122,6 +1193,7 @@
         if (form) ekstreParams(form).forEach(function (v, k) { p.set(k, v); });
         if (id) p.set(SOZLESME.p.id, id);
         var sb = $('#crSekmeBilgi'); if (sb && sb.getAttribute('aria-selected') === 'true') p.set(SOZLESME.p.sekme, 'bilgiler');
+        var sh = $('#crSekmeHks'); if (sh && sh.getAttribute('aria-selected') === 'true') p.set(SOZLESME.p.sekme, 'hks');
         var qs = p.toString();
         var det = document.getElementById('crDetay');
         yukleniyor(det, true);

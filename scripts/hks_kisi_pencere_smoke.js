@@ -301,7 +301,7 @@ const sunucu = http.createServer((q, s) => {
   await sayfa.click('#btnKisiFormKaydet'); await bekle();
   const kk = istekler.find(i => i.action === 'cari_kisi_kaydet');
   ok('cari_kisi_kaydet gövdesi (tc, ad, tip, cep, dogum, sifatId; id YOK)', !!kk && kk.govde.tc === TC_OK && kk.govde.ad === 'YENİ MÜSTAHSİL' &&
-     kk.govde.tip === 'mustahsil' && kk.govde.cep === '05321112233' && kk.govde.dogum === '1990-05-06' && kk.govde.sifatId === 1 && !('id' in kk.govde),
+     kk.govde.tip === 'mustahsil' && kk.govde.cep === '5321112233' && kk.govde.dogum === '1990-05-06' && kk.govde.sifatId === 1 && !('id' in kk.govde),
      JSON.stringify(kk && kk.govde));
   // önceki CSRF-403 denemesi token'ı /api/csrf ile tazeledi → artık taze token gider
   ok('X-CSRF-Token başlığı + gövde csrf (tazelenmiş)', !!kk && kk.csrf === 'taze456' && kk.govde.csrf === 'taze456', String(kk && kk.csrf));
