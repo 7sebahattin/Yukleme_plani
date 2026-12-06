@@ -367,9 +367,46 @@ function siparis_cari_fatura_fiyatlari(PDO $pdo, array $sevIds): array
             }
         }
     } catch (Throwable $e) {
-        return $out;   // tablo yok / sorgu hatası: doğrulanamayan kayıtlar yok sayılır (fail-closed), sayfa çalışmaya devam eder
+        // tablo yok / sorgu hatası: doğrulanamayan kayıtlar yok sayılır (fail-closed), sayfa çalışmaya devam eder
+    }
+    // v635: sevkiyatın fatura LİSTESİ (birden çok e-fatura) varsa ana invoice girdisinin YERİNE geçer (PDF üretilmiş olması gerekmez)
+    foreach (siparis_inv_liste_toplu($pdo, $sevIds) as $sid => $liste) {
+        $e = siparis_cari_fatura_liste_ozet($liste);
+        if ($e !== null) $out[$sid] = $e;
     }
     return $out;
+}
+
+/**
+ * v635 (saf): fatura listesi → siparis_cari_fatura_fiyatlari() girdisi. Birden çok fatura TOPLANIR: net_gram = Σ kg, brut_kurus = Σ tutar,
+ * toplam_kurus = Σ net; fiyat = kg ağırlıklı ortalama (on-binde; satır başına gösterim ve fark / kg için), iskonto = tutar ağırlıklı %.
+ * `faturalar` her faturayı ayrı taşır (no · tarih · parti · net_gram · fiyat · iskonto · brut/iskonto/net kuruş). Boş / kg'sız → null.
+ * @param list<array<string,mixed>> $liste  siparis_inv_liste_coz() satırları
+ */
+function siparis_cari_fatura_liste_ozet(array $liste): ?array
+{
+    $gr = 0; $br = 0; $is = 0; $ne = 0; $fat = []; $tarih = null;
+    foreach ($liste as $l) {
+        if (!is_array($l) || (int)($l['net_gram'] ?? 0) <= 0 || (int)($l['fiyat_1e4'] ?? 0) <= 0) continue;
+        $gr += (int)$l['net_gram']; $br += (int)$l['brut_kurus']; $is += (int)$l['iskonto_kurus']; $ne += (int)$l['net_kurus'];
+        $t = siparis_tarih_coz((string)($l['tarih'] ?? ''));
+        if ($t !== null && ($tarih === null || $t > $tarih)) $tarih = $t;
+        $fat[] = ['no' => (string)$l['no'], 'tarih' => $t, 'parti' => (string)($l['parti'] ?? ''), 'net_gram' => (int)$l['net_gram'], 'fiyat' => (int)$l['fiyat_1e4'],
+                  'iskonto' => (float)($l['iskonto'] ?? 0), 'brut_kurus' => (int)$l['brut_kurus'], 'iskonto_kurus' => (int)$l['iskonto_kurus'], 'net_kurus' => (int)$l['net_kurus']];
+    }
+    if ($fat === [] || $gr <= 0) return null;
+    $f1e4 = max(1, intdiv($br * 100000 + intdiv($gr, 2), $gr));
+    $isk100 = $br > 0 ? intdiv($is * 10000 + intdiv($br, 2), $br) : 0;
+    return ['fiyat' => $f1e4, 'no' => $fat[0]['no'], 'tarih' => $tarih, 'iskonto' => $isk100 / 100, 'net_gram' => $gr, 'toplam_kurus' => $ne,
+            'brut_kurus' => $br, 'faturalar' => $fat, 'kaynak' => 'liste'];
+}
+
+/** v635: sevkiyatın fatura numaraları (liste varsa hepsi, yoksa ana invoice no; invoice yoksa []). @return list<string> */
+function siparis_cari_fatura_nolar(?array $fat): array
+{
+    if ($fat === null) return [];
+    if (!empty($fat['faturalar']) && is_array($fat['faturalar'])) return array_values(array_map(static fn(array $f): string => (string)$f['no'], array_filter($fat['faturalar'], 'is_array')));
+    return (string)($fat['no'] ?? '') !== '' ? [(string)$fat['no']] : [];
 }
 
 /**
@@ -417,7 +454,9 @@ function siparis_cari_veri(array $okunan, array $ctx): array
         $fat = (isset($faturaH[$id]) && is_array($faturaH[$id]) && (int)($faturaH[$id]['fiyat'] ?? 0) > 0)
             ? ['fiyat' => (int)$faturaH[$id]['fiyat'], 'no' => (string)($faturaH[$id]['no'] ?? ''), 'tarih' => ($faturaH[$id]['tarih'] ?? null) !== null ? (string)$faturaH[$id]['tarih'] : null,
                'net_gram' => (int)($faturaH[$id]['net_gram'] ?? 0) > 0 ? (int)$faturaH[$id]['net_gram'] : null,
-               'toplam_kurus' => is_numeric($faturaH[$id]['toplam_kurus'] ?? null) ? (int)$faturaH[$id]['toplam_kurus'] : null]
+               'toplam_kurus' => is_numeric($faturaH[$id]['toplam_kurus'] ?? null) ? (int)$faturaH[$id]['toplam_kurus'] : null,
+               'brut_kurus' => is_numeric($faturaH[$id]['brut_kurus'] ?? null) ? (int)$faturaH[$id]['brut_kurus'] : null,   // v635: fatura listesi (Σ satır)
+               'faturalar' => array_values(array_filter((array)($faturaH[$id]['faturalar'] ?? []), 'is_array'))]
             : null;
         $sev['fatura'] = $fat;
         $faturaIsk = $fat !== null && isset($faturaH[$id]['iskonto']) && is_numeric($faturaH[$id]['iskonto']);
@@ -472,10 +511,14 @@ function siparis_cari_veri(array $okunan, array $ctx): array
                     if (!$kismi) { $pcK = intdiv($pcK * $fat['net_gram'] + intdiv($gr, 2), $gr); $gr = (int)$fat['net_gram']; $kgKaynak = 'invoice'; }
                 }
                 $faK = intdiv($gr * $fat['fiyat'] + 50000, 100000);
+                // v635: fatura LİSTESİ (birden çok e-fatura) invoice kg'ı ile karşılaştırılırken kesilen = faturaların kendi toplamları (her faturanın
+                // fiyatı / iskontosu farklı olabilir; ağırlıklı ortalama fiyatla yeniden hesaplamak kuruş artığı bırakırdı)
+                $listeTop = $kgKaynak === 'invoice' && $fat['faturalar'] !== [] && $fat['brut_kurus'] !== null && $fat['toplam_kurus'] !== null;
+                if ($listeTop) $faK = (int)$fat['brut_kurus'];
                 // v492: OGL fiyat farkı debit'i kesilen fazlayı kapatır → kalan = (gelen − kesilen) + debit
                 $dk = isset($debitH[$id]) && is_array($debitH[$id]) ? max(0, (int)($debitH[$id]['kurus'] ?? 0)) : 0;
                 // v569: debit NET (iskonto sonrası) kesilir → brüt karşılaştırmada brüt karşılığıyla (debit_brut), net karşılaştırmada kendisiyle toplanır.
-                $pcN = siparis_cari_net($pcK, $isk100); $faN = siparis_cari_net($faK, $isk100); $dkB = siparis_cari_brute($dk, $isk100);
+                $pcN = siparis_cari_net($pcK, $isk100); $faN = $listeTop ? (int)$fat['toplam_kurus'] : siparis_cari_net($faK, $isk100); $dkB = siparis_cari_brute($dk, $isk100);
                 $sev['karsilastirma'] = ['gram' => $gr, 'pc_kurus' => $pcK, 'fatura_kurus' => $faK, 'fark_kurus' => $pcK - $faK, 'debit_kurus' => $dk, 'kalan_fark_kurus' => $pcK - $faK + $dkB,
                     'iskonto_100' => $isk100, 'debit_brut_kurus' => $dkB, 'pc_net_kurus' => $pcN, 'fatura_net_kurus' => $faN, 'fark_net_kurus' => $pcN - $faN, 'kalan_fark_net_kurus' => $pcN - $faN + $dk,
                     'kg_kaynak' => $kgKaynak, 'kismi_fiyat' => $kismi, 'kg_sapma_yuzde' => $sapma];

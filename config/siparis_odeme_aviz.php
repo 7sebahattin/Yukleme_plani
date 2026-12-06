@@ -73,6 +73,7 @@ function siparis_odeme_aviz_istek_id(array $doc): string
  * Sabit sorgu sayısı: hks_kv (1) + fatura doğrulaması (≤2/500 sevkiyat) + sevkiyat (1) + belge (1).
  * Aday = hks_kv `siparis_invoice_<sid>` girdisinin `no`'su ana fatura ve gövdesi avizodaki kümede; ardından siparis_cari_fatura_fiyatlari()
  * ile YALNIZ üretilmiş + belgesi hâlâ geçerli olanlar kalır (yoksa fonksiyon eksik demektir → hiçbiri eşleşmez, fail-soft).
+ * v635: sevkiyatın fatura LİSTESİNDEKİ (hks_kv siparis_faturalar_<sid>) her numara da o sevkiyata eşlenir; tk = o faturanın net tutarı.
  * @param list<string> $govdeler
  * @return array<string,array{durum:string,v:list<array{id:int,ref:string,tk:?int}>}>
  */
@@ -91,9 +92,28 @@ function siparis_odeme_aviz_eslesmeler(PDO $pdo, array $govdeler): array
         if ($nc['tur'] !== 'ana' || $nc['govde'] === null || !isset($set[$nc['govde']])) continue;
         $aday[(int)$m[1]] = $nc['govde']; $belge[(int)$m[1]] = (int)($j['belge_id'] ?? 0);
     }
-    if (!$aday) return [];
-    $gecerli = siparis_cari_fatura_fiyatlari($pdo, array_keys($aday));   // sid → ... (yalnız üretilmiş + geçerli belge)
+    // v635: sevkiyatın fatura LİSTESİ (birden çok e-fatura) — her numara kendi sevkiyatına, tutar kontrolü o faturanın net tutarıyla
+    $listeAday = [];   // govde → sid → net kuruş
+    if (function_exists('siparis_inv_liste_toplu')) {
+        try {
+            $ls = $pdo->prepare('SELECT anahtar FROM `' . siparis_evrak_mail_kv_tablo() . '` WHERE anahtar LIKE ? LIMIT 20000');
+            $ls->execute([SIPARIS_INV_LISTE_KV_ON . '%']);
+            $lsid = [];
+            foreach ($ls->fetchAll(PDO::FETCH_COLUMN) as $a) if (preg_match('~^' . preg_quote(SIPARIS_INV_LISTE_KV_ON, '~') . '(\d+)$~', (string)$a, $m)) $lsid[] = (int)$m[1];
+            foreach (siparis_inv_liste_toplu($pdo, $lsid) as $sid => $liste) {
+                foreach ($liste as $l) {
+                    $nc = siparis_odeme_aviz_no_coz((string)$l['no']);
+                    if ($nc['tur'] === 'ana' && $nc['govde'] !== null && isset($set[$nc['govde']])) $listeAday[$nc['govde']][$sid] = (int)$l['net_kurus'];
+                }
+            }
+        } catch (Throwable $e) {
+            $listeAday = [];
+        }
+    }
+    if (!$aday && !$listeAday) return [];
+    $gecerli = $aday ? siparis_cari_fatura_fiyatlari($pdo, array_keys($aday)) : [];   // sid → ... (yalnız üretilmiş + geçerli belge)
     $sids = array_values(array_filter(array_keys($aday), static fn(int $s): bool => isset($gecerli[$s])));
+    foreach ($listeAday as $lg) foreach (array_keys($lg) as $s) if (!in_array($s, $sids, true)) $sids[] = (int)$s;
     if (!$sids) return [];
     $ph = static fn(array $a): string => implode(',', array_fill(0, count($a), '?'));
     $q = $pdo->prepare('SELECT id, order_ref FROM siparis_sevkiyatlar WHERE deleted_at IS NULL AND id IN (' . $ph($sids) . ')');
@@ -112,8 +132,13 @@ function siparis_odeme_aviz_eslesmeler(PDO $pdo, array $govdeler): array
     }
     $out = [];
     foreach ($ref as $sid => $oref) {
+        if (!isset($aday[$sid]) || !isset($gecerli[$sid])) continue;
         $g = $aday[$sid];
+        if (isset($listeAday[$g][$sid])) continue;   // aynı numara listede de var → listedeki tutarla aşağıda eklenir
         $out[$g]['v'][] = ['id' => $sid, 'ref' => $oref, 'tk' => $tk[$belge[$sid] ?? 0] ?? null];
+    }
+    foreach ($listeAday as $g => $lg) foreach ($lg as $sid => $nk) {
+        if (isset($ref[$sid])) $out[$g]['v'][] = ['id' => (int)$sid, 'ref' => $ref[$sid], 'tk' => $nk];   // silinmiş sevkiyat ($ref'te yok) eşleşmez
     }
     foreach ($out as $g => &$e) {
         usort($e['v'], static fn(array $a, array $b): int => $a['id'] <=> $b['id']);

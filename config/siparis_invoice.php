@@ -7,7 +7,8 @@
 // Üretilen PDF siparis_belgeler'e tur 'invoice' (kaynak 'uretim') olarak yazılır ve sevkiyata bağlanır
 // (PKL üretiminin bağlama / eski sürümü gecerli=0 yapma mantığı). Yüklenen Türk e-faturası tur 'efatura'.
 //
-// Şemasız (migration YOK): ayar hks_kv 'siparis_invoice_ayar', girdi hks_kv 'siparis_invoice_<sevkiyat_id>'.
+// Şemasız (migration YOK): ayar hks_kv 'siparis_invoice_ayar', girdi hks_kv 'siparis_invoice_<sevkiyat_id>',
+// v635 fatura listesi hks_kv 'siparis_faturalar_<sevkiyat_id>' (birden çok e-fatura; PDF tek kalır).
 // Sayfa / çıktı basmaz; depo + yetki kapıları SAYFADA (siparis_invoice.php) — buradaki fonksiyonlar salt DB + dosya.
 //
 // ⚠ MENŞE BEYANI (origin declaration) HER invoice'ta koşulsuz basılır; REX no boşsa "______" yazılır.
@@ -20,9 +21,12 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/siparis_core.php';
 require_once __DIR__ . '/siparis_pkl.php';
+require_once __DIR__ . '/buyuk_harf.php';
 
 const SIPARIS_INV_AYAR_KV = 'siparis_invoice_ayar';
 const SIPARIS_INV_GIRDI_KV_ON = 'siparis_invoice_';
+const SIPARIS_INV_LISTE_KV_ON = 'siparis_faturalar_';   // v635: sevkiyatın e-fatura listesi (birden çok fatura; yalnız kayıt)
+const SIPARIS_INV_LISTE_MAX = 10;
 const SIPARIS_CARI_BAG_KV = 'siparis_cari_eslesme';
 const SIPARIS_INV_HS_KODU = '8109075';
 const SIPARIS_INV_MARKA = 'ASYA FRESH';
@@ -496,6 +500,156 @@ function siparis_inv_kalem_toplam(array $kalemler): array
 function siparis_inv_girdi_oku(PDO $pdo, int $sid): array
 {
     return siparis_inv_kv_oku($pdo, SIPARIS_INV_GIRDI_KV_ON . $sid) ?? [];
+}
+
+// ── FATURA LİSTESİ (v635: bir sevkiyat, birden çok e-fatura) ───────────────
+// Çok noktalı boşaltmada her beyan (parti) için AYRI e-fatura kesilir ama hepsi tek tır / tek evrak takımıdır. Invoice (OGL) PDF'i
+// TEK kalır (sahip kararı); faturalar burada YALNIZ KAYIT olarak tutulur (hks_kv 'siparis_faturalar_<sid>', şema YOK). Liste DOLUYSA
+// muhasebe tarafı (Cari Döküm kesilen tutar / kg / iskonto, ödeme avizosu ve debit note eşlemesi) ana invoice girdisi yerine bu listeyi
+// kullanır; boşsa eski davranış (tek invoice) aynen sürer. Satır hesabı siparis_inv_hesapla() ile AYNI formüldür.
+
+/**
+ * Kayıtlı fatura listesi (doğrulanmış, kayıt sırası). Bozuk satır atlanır; kv yok / bozuk → [].
+ * Her satır: no · tarih (Y-m-d) · parti · net_kg (int) · fiyat (kanonik metin) · iskonto (float) · efatura_toplam (metin, ops.)
+ * + hesap: net_gram · fiyat_1e4 · brut_kurus · iskonto_kurus · net_kurus.
+ * @return list<array<string,mixed>>
+ */
+function siparis_inv_liste_oku(PDO $pdo, int $sid): array
+{
+    if ($sid <= 0) return [];
+    try { $j = siparis_inv_kv_oku($pdo, SIPARIS_INV_LISTE_KV_ON . $sid); } catch (Throwable $e) { return []; }
+    return siparis_inv_liste_coz(is_array($j) ? $j : []);
+}
+
+/** Saf: hks_kv değeri (['satirlar' => [...]]) → doğrulanmış + hesaplanmış satırlar. @return list<array<string,mixed>> */
+function siparis_inv_liste_coz(array $kv): array
+{
+    $out = []; $gor = [];
+    foreach (array_slice(array_values(array_filter((array)($kv['satirlar'] ?? []), 'is_array')), 0, SIPARIS_INV_LISTE_MAX) as $s) {
+        $t = siparis_inv_liste_satir_temizle($s);
+        if (!$t['ok'] || isset($gor[$t['veri']['no']])) continue;
+        $gor[$t['veri']['no']] = true;
+        $out[] = $t['veri'] + siparis_inv_liste_hesap($t['veri']);
+    }
+    return $out;
+}
+
+/**
+ * Toplu okuma (Cari Döküm / avizo eşleme): sid → doğrulanmış liste (yalnız en az bir satırı olanlar). Fail soft: hata → [].
+ * @param list<int|string> $sids  @return array<int,list<array<string,mixed>>>
+ */
+function siparis_inv_liste_toplu(PDO $pdo, array $sids): array
+{
+    $out = [];
+    $ids = array_values(array_unique(array_filter(array_map('intval', $sids), static fn(int $i): bool => $i > 0)));
+    try {
+        $tablo = siparis_evrak_mail_kv_tablo();
+        foreach (array_chunk($ids, 500) as $parca) {
+            $st = $pdo->prepare('SELECT anahtar, deger FROM `' . $tablo . '` WHERE anahtar IN (' . implode(',', array_fill(0, count($parca), '?')) . ')');
+            $st->execute(array_map(static fn(int $i): string => SIPARIS_INV_LISTE_KV_ON . $i, $parca));
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $sid = (int)substr((string)$r['anahtar'], strlen(SIPARIS_INV_LISTE_KV_ON));
+                $j = json_decode((string)($r['deger'] ?? ''), true);
+                $l = $sid > 0 && is_array($j) ? siparis_inv_liste_coz($j) : [];
+                if ($l) $out[$sid] = $l;
+            }
+        }
+    } catch (Throwable $e) {
+        return $out;
+    }
+    return $out;
+}
+
+/** Satır hesabı (siparis_inv_hesapla formülü): net_gram · fiyat_1e4 · brut_kurus · iskonto_kurus · net_kurus. */
+function siparis_inv_liste_hesap(array $v): array
+{
+    $h = siparis_inv_hesapla($v, ['net_kg' => 0]);
+    $f = siparis_inv_ondalik_coz($v['fiyat'] ?? 0, false) ?? 0.0;
+    return ['net_gram' => (int)$v['net_kg'] * 1000, 'fiyat_1e4' => (int)round($f * 10000),
+            'brut_kurus' => (int)$h['tutar_kurus'], 'iskonto_kurus' => (int)$h['iskonto_kurus'], 'net_kurus' => (int)$h['toplam_kurus']];
+}
+
+/**
+ * Tek satırı doğrular (Invoice formu kurallarıyla aynı: siparis_inv_girdi_temizle) — fark: net kg ZORUNLU tam sayı, brüt yok,
+ * no ASCII BÜYÜK harf (tr_buyuk_ascii), parti serbest metin ≤ 60 (izinli liste kontrolü çağıranda).
+ * @return array{ok:bool,veri:array<string,mixed>,hata:array<string,string>}
+ */
+function siparis_inv_liste_satir_temizle(array $s): array
+{
+    foreach ($s as $k => $x) if (!is_scalar($x) && $x !== null) $s[$k] = '';
+    $no = tr_buyuk_ascii(siparis_inv_metin($s['no'] ?? '', 60));
+    $t = siparis_inv_girdi_temizle(['no' => $no, 'tarih' => $s['tarih'] ?? '', 'fiyat' => $s['fiyat'] ?? '', 'iskonto' => $s['iskonto'] ?? '',
+        'efatura_toplam' => $s['efatura_toplam'] ?? '', 'net_kg' => $s['net_kg'] ?? '']);
+    $hata = $t['hata'];
+    if (isset($hata['no'])) $hata['no'] = str_replace('Invoice numarası', 'Fatura numarası', $hata['no']);
+    if (isset($hata['tarih'])) $hata['tarih'] = 'Geçerli bir fatura tarihi girin.';
+    if (!isset($hata['net_kg']) && ($t['veri']['net_kg'] ?? '') === '') $hata['net_kg'] = 'Faturanın net ağırlığı (tam sayı kg) gerekli.';
+    elseif (isset($hata['net_kg'])) $hata['net_kg'] = 'Net ağırlık tam sayı kg olmalıdır.';
+    $parti = siparis_inv_metin($s['parti'] ?? '', 60);
+    $v = $t['veri'];
+    return ['ok' => $hata === [], 'hata' => $hata, 'veri' => ['no' => (string)$v['no'], 'tarih' => (string)$v['tarih'], 'parti' => $parti,
+        'net_kg' => is_int($v['net_kg']) ? $v['net_kg'] : 0, 'fiyat' => (string)$v['fiyat'], 'iskonto' => (float)$v['iskonto'], 'efatura_toplam' => (string)$v['efatura_toplam']]];
+}
+
+/** Formdaki satır tamamen boş mu (yeni satır yuvası)? */
+function siparis_inv_liste_satir_bos(array $s): bool
+{
+    foreach (['no', 'tarih', 'fiyat', 'iskonto', 'efatura_toplam', 'net_kg'] as $k) if (trim((string)(is_scalar($s[$k] ?? null) ? $s[$k] : '')) !== '') return false;
+    return true;
+}
+
+/**
+ * Formdan gelen satırlar → doğrulanmış liste. Boş satır yok sayılır; 'sil' işaretli satır atlanır; aynı fatura no iki kez = hata;
+ * parti yalnız $partiIzinli içinden (null = kontrol yok: çağıran beyan okuyamıyor, kayıtlı değer korunur). En çok SIPARIS_INV_LISTE_MAX satır.
+ * @param list<array<string,mixed>> $satirlar
+ * @param ?list<string> $partiIzinli
+ * @return array{ok:bool,satirlar:list<array<string,mixed>>,hata:array<int,array<string,string>>,genel:list<string>}
+ */
+function siparis_inv_liste_temizle(array $satirlar, ?array $partiIzinli): array
+{
+    $out = []; $hata = []; $genel = []; $gor = [];
+    foreach (array_values($satirlar) as $i => $s) {
+        if (!is_array($s) || !empty($s['sil']) || siparis_inv_liste_satir_bos($s)) continue;
+        $t = siparis_inv_liste_satir_temizle($s);
+        $h = $t['hata'];
+        $no = (string)$t['veri']['no'];
+        if ($no !== '' && isset($gor[$no])) $h['no'] = 'Bu fatura numarası listede iki kez var.';
+        if ($partiIzinli !== null && $t['veri']['parti'] !== '' && !in_array($t['veri']['parti'], $partiIzinli, true)) $h['parti'] = 'Parti bu sevkiyata bağlı beyanlardan seçilmelidir.';
+        if ($h) { $hata[$i] = $h; continue; }
+        $gor[$no] = true;
+        $out[] = $t['veri'];
+    }
+    if (count($out) > SIPARIS_INV_LISTE_MAX) $genel[] = 'En çok ' . SIPARIS_INV_LISTE_MAX . ' fatura girilebilir.';
+    return ['ok' => $hata === [] && $genel === [], 'satirlar' => $out, 'hata' => $hata, 'genel' => $genel];
+}
+
+/**
+ * Listeyi kaydeder (boş liste = kayıt SİLİNİR → muhasebe ana invoice'a döner). Olay 'invoice_faturalar' + audit 'siparis_invoice_faturalar'
+ * (yalnız numaralar / adet / toplam). Doğrulama ÇAĞIRANDA (siparis_inv_liste_temizle). @param list<array<string,mixed>> $satirlar
+ */
+function siparis_inv_liste_kaydet(PDO $pdo, int $sid, array $satirlar, int $uid): bool
+{
+    $eski = siparis_inv_liste_oku($pdo, $sid);
+    $anahtar = SIPARIS_INV_LISTE_KV_ON . $sid;
+    if ($satirlar === []) {
+        try {
+            $pdo->prepare('DELETE FROM `' . siparis_evrak_mail_kv_tablo() . '` WHERE anahtar = ?')->execute([$anahtar]);
+        } catch (Throwable $e) {
+            return false;
+        }
+    } elseif (!siparis_inv_kv_yaz($pdo, $anahtar, ['satirlar' => array_values($satirlar), 'guncellendi_at' => siparis_simdi(), 'guncelleyen' => $uid])) {
+        return false;
+    }
+    $nolar = array_map(static fn(array $s): string => (string)$s['no'], $satirlar);
+    $top = 0; foreach ($satirlar as $s) $top += siparis_inv_liste_hesap($s)['net_kurus'];
+    try {
+        siparis_olay($pdo, $sid, 'invoice_faturalar', $eski ? implode(', ', array_column($eski, 'no')) : null, $nolar ? implode(', ', $nolar) : null,
+            $satirlar ? count($satirlar) . ' fatura · toplam ' . siparis_inv_tutar_goster($top / 100) . ' €' : 'Fatura listesi kaldırıldı (ana invoice kullanılır)', null, $uid);
+    } catch (Throwable $e) {
+        error_log('[siparis_inv_liste_kaydet] olay: ' . get_class($e));
+    }
+    siparis_audit('siparis_invoice_faturalar', $sid, null, ['sevkiyat_id' => $sid, 'adet' => count($satirlar), 'fatura_nolar' => $nolar, 'toplam_kurus' => $top, 'onceki_adet' => count($eski)], $uid);
+    return true;
 }
 
 /**

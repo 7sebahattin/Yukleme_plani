@@ -74,6 +74,20 @@ $kimlik = static fn(array $s): string => siparis_cari_kimlik_html($s);
 $kimlikBos = '<td></td><td></td><td></td><td></td>';
 $kimlikBas = siparis_cari_kimlik_baslik();
 $partiYetkisiz = !function_exists('can_beyan') || !can_beyan('read');
+// v635: sevkiyatın TÜM fatura numaraları (Invoice › Faturalar listesi; yoksa ana invoice no) — alt alta
+$faturaNoTd = static function (array $s): string {
+    $n = siparis_cari_fatura_nolar($s['fatura'] ?? null);
+    return '<td class="sc-nw">' . ($n ? implode('<br>', array_map(static fn(string $x): string => h($x), $n)) : '—') . '</td>';
+};
+$faturaNoDetay = static function (array $f) use ($para, $partiYetkisiz): string {   // parti yalnız beyan okuyabilene   // Fiyat farkı: her faturanın kg × fiyat · net · parti
+    $l = (array)($f['faturalar'] ?? []);
+    if ($l === []) return h((string)$f['no'] !== '' ? (string)$f['no'] : '—');
+    $o = [];
+    foreach ($l as $x) {
+        $o[] = h((string)$x['no']) . '<span class="sc-alt">' . h(siparis_cari_kg((int)$x['net_gram'])) . ' kg × ' . h(siparis_cari_fiyat_kisa((int)$x['fiyat'])) . ' · net ' . h($para((int)$x['net_kurus'])) . (!$partiYetkisiz && (string)($x['parti'] ?? '') !== '' ? ' · parti ' . h((string)$x['parti']) : '') . '</span>';
+    }
+    return implode('', $o);
+};
 $pbSatir = static function (array $tutar) use ($para): string {   // kart değeri: para birimi başına ayrı satır (birbiriyle TOPLANMAZ)
     if ($tutar === []) return '<span class="sc-kart-deger">—</span>';
     $o = ''; foreach ($tutar as $pb => $k) $o .= '<span class="sc-kart-deger">' . h($para((int)$k, (string)$pb)) . '</span>';
@@ -254,18 +268,18 @@ echo '<link rel="stylesheet" href="assets/siparis_cari.css?v=' . $cssV . '">' . 
   <?php /* ───────────── YÜKLENEN ───────────── */ ?>
   <?= $panelBas('yuklenen', 'Yüklenen sevkiyatlar', (int)$oL['sevkiyat'] . ' sevkiyat · ' . h(sipui_sayi($oL['koli'])) . ' koli · ' . h(siparis_cari_kg($oL['gram'])) . ' kg' . ($oB['sevkiyat'] > 0 ? ' · fiyat bekleyen ' . (int)$oB['sevkiyat'] : '')) ?>
     <div class="sc-tablo-kap"><table class="sc-tablo">
-      <thead><tr><th>Yükleme tarihi</th><?= $kimlikBas ?><th>Nakliyeci</th><th>Kalibre</th><th class="num">Koli</th><th class="num">Kg</th><th class="num">Gelen fiyat / kg</th><th class="num">Tutar (brüt)</th></tr></thead>
+      <thead><tr><th>Yükleme tarihi</th><?= $kimlikBas ?><th>Nakliyeci</th><th>Fatura no</th><th>Kalibre</th><th class="num">Koli</th><th class="num">Kg</th><th class="num">Gelen fiyat / kg</th><th class="num">Tutar (brüt)</th></tr></thead>
       <?php if (!$v['yuklenen']): ?>
-      <tbody><tr><td colspan="11" class="sc-bos">Yüklenen sevkiyat yok.</td></tr></tbody>
+      <tbody><tr><td colspan="12" class="sc-bos">Yüklenen sevkiyat yok.</td></tr></tbody>
       <?php else: ?>
       <?php foreach ($v['yuklenen'] as $s): ?>
       <tbody class="sc-grup">
         <?php if (!$s['satirlar']): ?>
-        <tr><td class="sc-nw"><?= h($tarih($s['tarih'])) ?></td><?= $kimlik($s) ?><td><?= h($bos($s['nakliyeci'])) ?></td><td colspan="5" class="sc-bos">Kalem yok</td></tr>
+        <tr><td class="sc-nw"><?= h($tarih($s['tarih'])) ?></td><?= $kimlik($s) ?><td><?= h($bos($s['nakliyeci'])) ?></td><?= $faturaNoTd($s) ?><td colspan="5" class="sc-bos">Kalem yok</td></tr>
         <?php endif; ?>
         <?php foreach ($s['satirlar'] as $i => $l): ?>
         <tr>
-          <?php if ($i === 0): ?><td class="sc-nw"><?= h($tarih($s['tarih'])) ?></td><?= $kimlik($s) ?><td><?= h($bos($s['nakliyeci'])) ?></td><?php else: ?><td></td><?= $kimlikBos ?><td></td><?php endif; ?>
+          <?php if ($i === 0): ?><td class="sc-nw"><?= h($tarih($s['tarih'])) ?></td><?= $kimlik($s) ?><td><?= h($bos($s['nakliyeci'])) ?></td><?= $faturaNoTd($s) ?><?php else: ?><td></td><?= $kimlikBos ?><td></td><td></td><?php endif; ?>
           <td><?= h($bos($l['kalibre'])) ?></td>
           <td class="num"><?= h(sipui_sayi($l['koli'])) ?></td>
           <td class="num"><?= h(siparis_cari_kg($l['gram'])) ?><?= $yildiz($l['kg_varsayilan']) ?></td>
@@ -278,11 +292,11 @@ echo '<link rel="stylesheet" href="assets/siparis_cari.css?v=' . $cssV . '">' . 
         </tr>
         <?php endforeach; ?>
         <?php if (count($s['satirlar']) > 1): ?>
-        <tr class="sc-ara"><td colspan="7">Sevkiyat toplamı</td><td class="num"><?= h(sipui_sayi($s['toplam']['koli'])) ?></td><td class="num"><?= h(siparis_cari_kg($s['toplam']['gram'])) ?></td><td></td><td class="num"><?= $s['tutar'] ? implode('<br>', array_map(static fn($pb, $kr): string => h(siparis_cari_para((int)$kr) . ' ' . $pb), array_keys($s['tutar']), $s['tutar'])) : '—' ?></td></tr>
+        <tr class="sc-ara"><td colspan="8">Sevkiyat toplamı</td><td class="num"><?= h(sipui_sayi($s['toplam']['koli'])) ?></td><td class="num"><?= h(siparis_cari_kg($s['toplam']['gram'])) ?></td><td></td><td class="num"><?= $s['tutar'] ? implode('<br>', array_map(static fn($pb, $kr): string => h(siparis_cari_para((int)$kr) . ' ' . $pb), array_keys($s['tutar']), $s['tutar'])) : '—' ?></td></tr>
         <?php endif; ?>
       </tbody>
       <?php endforeach; ?>
-      <tbody class="sc-toplam"><tr><td colspan="7">TOPLAM — <?= (int)$oL['sevkiyat'] ?> sevkiyat · fiyat bekleyen: <?= (int)$oB['sevkiyat'] ?></td><td class="num"><?= h(sipui_sayi($oL['koli'])) ?></td><td class="num"><?= h(siparis_cari_kg($oL['gram'])) ?></td><td></td><td class="num"><?= $yukTutar ? implode('<br>', array_map(static fn($pb, $kr): string => h(siparis_cari_para((int)$kr) . ' ' . $pb), array_keys($yukTutar), $yukTutar)) : '—' ?></td></tr></tbody>
+      <tbody class="sc-toplam"><tr><td colspan="8">TOPLAM — <?= (int)$oL['sevkiyat'] ?> sevkiyat · fiyat bekleyen: <?= (int)$oB['sevkiyat'] ?></td><td class="num"><?= h(sipui_sayi($oL['koli'])) ?></td><td class="num"><?= h(siparis_cari_kg($oL['gram'])) ?></td><td></td><td class="num"><?= $yukTutar ? implode('<br>', array_map(static fn($pb, $kr): string => h(siparis_cari_para((int)$kr) . ' ' . $pb), array_keys($yukTutar), $yukTutar)) : '—' ?></td></tr></tbody>
       <?php endif; ?>
     </table></div>
     <p class="sc-bilgi">Gelen fiyat = OGL'nin Price Confirmation ile gönderdiği fiyat (iskonto öncesi). İnvoice karşılaştırması ve OGL debit note'ları "Fiyat farkı" sekmesindedir.</p>
@@ -298,7 +312,7 @@ echo '<link rel="stylesheet" href="assets/siparis_cari.css?v=' . $cssV . '">' . 
         <?php $gelenKg = $kk !== null ? $agirlikliKg((int)$kk['pc_kurus'], (int)$kk['gram']) : null; $kesKg = $s['fatura']['fiyat'] ?? null; ?>
         <tr>
           <td class="sc-nw"><?= h($tarih($s['tarih'])) ?><?= $s['yuklendi'] ? '' : '<span class="sc-alt"><span class="sc-etiket">Yüklenmedi</span></span>' ?></td><?= $kimlik($s) ?>
-          <td class="sc-nw"><?= $s['fatura'] !== null ? h($bos((string)$s['fatura']['no'])) : '<span class="sc-bos">invoice yok</span>' ?></td>
+          <td class="sc-nw"><?= $s['fatura'] !== null ? $faturaNoDetay($s['fatura']) : '<span class="sc-bos">invoice yok</span>' ?></td>
           <td class="num"><?= $kk !== null ? h(siparis_cari_kg((int)$kk['gram'])) . (($kk['kg_kaynak'] ?? '') === 'invoice' ? '' : '<span class="sc-alt">sipariş kg\'ı</span>') . (!empty($kk['kismi_fiyat']) ? '<span class="sc-alt"><span class="sc-etiket">kısmen fiyatlı</span></span>' : '') . (($kk['kg_sapma_yuzde'] ?? null) !== null && $kk['kg_sapma_yuzde'] > 15 ? '<span class="sc-alt"><span class="sc-etiket">invoice kg %' . (int)$kk['kg_sapma_yuzde'] . ' farklı</span></span>' : '') : '—' ?></td>
           <td class="num"><?= $gelenKg !== null ? h($fiyatKg($gelenKg)) : '—' ?></td>
           <td class="num"><?= $kesKg !== null ? h($fiyatKg((int)$kesKg)) : '—' ?></td>
@@ -318,7 +332,7 @@ echo '<link rel="stylesheet" href="assets/siparis_cari.css?v=' . $cssV . '">' . 
       </tbody>
     </table></div>
     <ul class="sc-aciklama">
-      <li>Gelen = OGL'nin gönderdiği fiyat (Price Confirmation); Kesilen = Invoice (OGL) ekranında üretilen invoice'taki birim fiyat. Birim fiyatlar iskonto öncesidir; Gelen / kg sevkiyatın ağırlıklı ortalamasıdır (Σ tutar ÷ Σ kg).</li>
+      <li>Gelen = OGL'nin gönderdiği fiyat (Price Confirmation); Kesilen = Invoice (OGL) ekranında üretilen invoice'taki birim fiyat (sevkiyata birden çok fatura girildiyse — Invoice › Faturalar — faturaların toplamı; Kesilen / kg ağırlıklı ortalamadır, her fatura numarasının altında kendi kg × fiyatı yazar). Birim fiyatlar iskonto öncesidir; Gelen / kg sevkiyatın ağırlıklı ortalamasıdır (Σ tutar ÷ Σ kg).</li>
       <li>Fark = gelen − kesilen: kesilen fatura gelen fiyattan yüksekse EKSİ (fazla faturalanmış), düşükse artı.</li>
       <li>OGL debit note = OGL'nin fiyat farkı için ödemeden düştüğü tutar (iskonto sonrası keser). Kalan fark = fark + debit: sıfır = fark OGL tarafından kapatılmış, eksi = hâlâ fazla faturalanmış.</li>
       <li>Kg = invoice'un net kg'ı (PKL ya da elle girilen net); okunamazsa sipariş kalemlerinden hesaplanan kg kullanılır ve "sipariş kg'ı" yazar. Gelen tutar ağırlıklı gelen fiyat × bu kg'dır.</li>
@@ -336,7 +350,7 @@ echo '<link rel="stylesheet" href="assets/siparis_cari.css?v=' . $cssV . '">' . 
       <?php else: ?>
       <?php foreach ($v['fiyatli'] as $s): ?>
       <tbody class="sc-grup">
-        <tr class="sc-grup-bas"><td colspan="8"><strong>Parti no:</strong> <?= implode(' / ', array_map(static fn($x): string => h((string)$x), (array)($s['parti'] ?? []))) ?: '—' ?> · <strong>Sipariş no:</strong> <?= h($s['order_ref']) ?> · <strong>Alıcı ülke:</strong> <?= h($bos((string)$s['ulke'])) ?> · <strong>Plaka:</strong> <?= h($bos(str_replace("\n", ' / ', siparis_yazdir_plakalar((string)$s['plaka'])))) ?> · Yükleme <?= h($tarih($s['tarih'])) ?> · Fiyat tarihi <?= h($tarih($s['fiyat_tarihi'])) ?><?= $s['yuklendi'] ? '' : ' · <span class="sc-etiket">Yüklenmedi</span>' ?></td></tr>
+        <tr class="sc-grup-bas"><td colspan="8"><strong>Parti no:</strong> <?= implode(' / ', array_map(static fn($x): string => h((string)$x), (array)($s['parti'] ?? []))) ?: '—' ?> · <strong>Sipariş no:</strong> <?= h($s['order_ref']) ?> · <strong>Alıcı ülke:</strong> <?= h($bos((string)$s['ulke'])) ?> · <strong>Plaka:</strong> <?= h($bos(str_replace("\n", ' / ', siparis_yazdir_plakalar((string)$s['plaka'])))) ?> · Yükleme <?= h($tarih($s['tarih'])) ?> · Fiyat tarihi <?= h($tarih($s['fiyat_tarihi'])) ?><?= ($fnl = siparis_cari_fatura_nolar($s['fatura'] ?? null)) ? ' · <strong>Fatura no:</strong> ' . implode(' / ', array_map(static fn(string $x): string => h($x), $fnl)) : '' ?><?= $s['yuklendi'] ? '' : ' · <span class="sc-etiket">Yüklenmedi</span>' ?></td></tr>
         <?php foreach ($s['satirlar'] as $l): ?>
         <tr>
           <td><?= h($bos($l['kalibre'])) ?></td><td><?= h($bos($l['urun'])) ?></td>

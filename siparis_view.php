@@ -87,6 +87,7 @@ $invVar = !empty($invD['var']);
 $debitKart = siparis_cari_yetkili() ? (siparis_debit_harita($pdo)[$id] ?? null) : null;   // v492: bu sevkiyata eşleşen OGL debit note'ları (yalnız Cari Döküm yetkisi olana)
 $invBelge = (int)($invD['belge_id'] ?? 0);
 $invGirdi = is_array($invD['girdi'] ?? null) ? $invD['girdi'] : [];
+$invListe = siparis_inv_liste_oku($pdo, $id);   // v635: birden çok e-fatura (Invoice › Faturalar; yalnız kayıt)
 // Beyan
 $beyanBaglar = []; $beyanOneri = []; $beyanAra = []; $beyanHata = false;
 $beyanQ = trim((string)($_GET['beyan_q'] ?? ''));
@@ -486,6 +487,7 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
         <?php if ($invVar): ?>
           <dl class="sip-dl sip-dl--kisa">
             <div class="sip-dl-satir"><dt>Invoice no</dt><dd><?= h((string)($invGirdi['no'] ?? '') !== '' ? (string)$invGirdi['no'] : '—') ?></dd></div>
+            <?php if ($invListe): ?><div class="sip-dl-satir"><dt>Faturalar</dt><dd><?= count($invListe) ?> fatura: <?= implode(', ', array_map(static fn(array $l): string => h((string)$l['no']), $invListe)) ?></dd></div><?php endif; ?>
             <?php if ((string)($invD['dosya_adi'] ?? '') !== ''): ?><div class="sip-dl-satir"><dt>Dosya</dt><dd class="sip-kes"><?= h((string)$invD['dosya_adi']) ?></dd></div><?php endif; ?>
             <div class="sip-dl-satir"><dt>Son üretim</dt><dd><?= h(sipui_zaman((string)($invD['uretildi_at'] ?? ''))) ?><?= (int)($invD['uretim_sayisi'] ?? 0) > 1 ? ' · ' . (int)$invD['uretim_sayisi'] . '. üretim' : '' ?></dd></div>
           </dl>
