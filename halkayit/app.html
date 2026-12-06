@@ -734,6 +734,10 @@
   /* Kişi havuzu penceresi (#kisiPencere) ve Yeni/Düzenle formu (#kisiForm).
      #modal'dan BAĞIMSIZ iki katman; form listenin üstünde. z-index ≥ 600. */
   .kisi-secili { font-size:12.5px; color:var(--soluk); margin-top:6px; overflow-wrap:anywhere; }
+  .kisi-secili.uyari { padding:8px 10px; border-radius:10px; background:#fef3c7; color:#92400e; display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  html[data-theme="dark"] .kisi-secili.uyari { background:#78350f; color:#fcd34d; }
+  .kisi-hizli-btn { margin:0; padding:5px 10px; border:0; border-radius:8px; background:var(--teal); color:#fff; font-size:12.5px; font-weight:700; cursor:pointer; }
+  .kisi-hizli-btn:disabled { opacity:.6; cursor:wait; }
   .kisi-ovl { position:fixed; inset:0; background:rgba(10,35,52,.5); z-index:600; display:none;
     align-items:center; justify-content:center; padding:16px; }
   .kisi-ovl.acik { display:flex; }
@@ -3172,7 +3176,7 @@ function formuTemizle() {
   $('sMiktarBirim').value = '';
   $('chkAnaliz').checked = false;
   $('gelenUlkeBlok').classList.add('gizli');
-  $('kisiSecili').classList.add('gizli'); $('kisiSecili').textContent = '';
+  $('kisiSecili').classList.add('gizli'); $('kisiSecili').classList.remove('uyari'); $('kisiSecili').textContent = '';
   ['malMesaj', 'malCinsMesaj', 'uretimYerMesaj'].forEach(id => { $(id).className = 'mesaj'; });
   $('sIkSifat').value = '';
   $('sIsletmeTuru').value = '';
@@ -3181,6 +3185,8 @@ function formuTemizle() {
   $('sIlce').innerHTML = '<option value="">— önce il —</option>';
   $('sBelde').innerHTML = '<option value="">— önce ilçe —</option>';
   ikDogrulandi = null;
+  ikCari = null;
+  ikCariSema = null;
   duzenlenenTaslakId = null;
   kunyeSorguNo++;                 // uçuştaki künye sorgusunun cevabı formu doldurmasın
   kunyeButonuSifirla();
@@ -3289,7 +3295,54 @@ function listeleriDoldur() {
 
 // ===== YURT İÇİ MODU (Sevk Etme + yurt içi Satış) =====
 let ikDogrulandi = null;  // { tcVkn, kayitliMi, sifatlar } — doğrulanan karşı taraf
+let ikCari = null;        // { id, kod, ad, aktif } | null — kayitli_kisi yanıtından (v638)
+let ikCariSema = null;    // true | false | null (null = sunucu bildirmedi)
 let illerYuklendi = false;
+
+// v638: Doğrulanan karşı tarafın Cari durumunu #kisiSecili kutusuna çizer (yalnız textContent).
+function ikCariDurumCiz(tc) {
+  const s = $('kisiSecili');
+  if (ikCari && ikCari.aktif !== false && ikCari.ad) {
+    s.classList.remove('gizli', 'uyari');
+    s.textContent = 'Seçili: ' + ikCari.ad + ' — ' + tc;
+    return;
+  }
+  if (ikCari && ikCari.aktif === false) {
+    s.classList.remove('gizli'); s.classList.add('uyari');
+    s.textContent = '⛔ Pasif cari kart: ' + (ikCari.kod ? ikCari.kod + ' · ' : '') + (ikCari.ad || tc) +
+      ' — Cari Kartları\'ndan aktif etmeden bildirim yapılamaz.';
+    return;
+  }
+  if (ikCariSema === true) {
+    s.classList.remove('gizli'); s.classList.add('uyari');
+    const yazi = document.createElement('span');
+    yazi.textContent = '⚠️ Bu TC/VKN Cari listesinde kayıtlı değil — yalnız TC/VKN ile bildirim yapılamaz.';
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'kisi-hizli-btn';
+    btn.textContent = '➕ Cari Kartı Aç';
+    btn.onclick = () => kisiHizliCariAc(tc, btn);
+    s.replaceChildren(yazi, btn);
+  }
+}
+
+// v638: Yurt içi bildirim kaydından önce karşı tarafın Caride kayıtlı + aktif + ünvanlı olmasını zorunlu kılar.
+function ikCariKontrol(tc) {
+  if (ikCariSema !== true) return true;
+  if (!ikCari) {
+    alert('Bu TC/VKN (' + tc + ') Cari listesinde kayıtlı değil.\n\nYalnız TC/VKN ile bildirim yapılamaz — önce "Kişi Seç › Yeni Cari" ile cari kartı açın.');
+    $('btnKisiSec').focus();
+    return false;
+  }
+  if (ikCari.aktif === false) {
+    alert('Bu TC/VKN pasif bir cari kartta kayıtlı (' + (ikCari.kod ? ikCari.kod + ' · ' : '') + ikCari.ad + ').\n\nCari Kartları\'ndan aktif etmeden bildirim yapılamaz.');
+    return false;
+  }
+  if (!String(ikCari.ad || '').trim()) {
+    alert('Bu TC/VKN için cari kartta ünvan/ad boş — Cari Kartları\'ndan ünvanı tamamlayın.');
+    return false;
+  }
+  return true;
+}
 
 function doldurSel(id, dizi, ilk) {
   const sel = $(id);
@@ -3891,6 +3944,8 @@ $('btnIkDogrula').onclick = async () => {
   try {
     const j = await api('/api/kayitli_kisi', 'POST', { firmaId: aktifFirma.id, tcVkn: tc });
     const kisi = j.kisi || { tcVkn: tc, durum: 'UNKNOWN', kayitliMi: false, sifatlar: [] };
+    ikCariSema = typeof j.cariSema === 'boolean' ? j.cariSema : null;
+    ikCari = (j.cari && typeof j.cari === 'object') ? j.cari : null;
     // P0 (kılavuz 0.1.14): backend artık HER ZAMAN tri-state "durum" döner —
     // REGISTERED | NOT_REGISTERED | UNKNOWN. UNKNOWN'da ASLA "kayıtsız"
     // varsayılmaz; doğrulama SIFIRLANIR ve form ilerleyemez (ikDogrulandi=null).
@@ -3935,8 +3990,12 @@ $('btnIkDogrula').onclick = async () => {
         ikSifatlariDoldur([]);  // kayıtsız: tüm sıfatlar seçilebilir
         mesajGoster('ikDurum', 'ℹ️ Kayıtsız alıcı. Ad/Ünvan, Cep Telefonu ve İl/İlçe/Belde zorunludur.', 'tamam');
       }
+      if (!kisi.kayitliMi && ikCari && ikCari.aktif !== false && ikCari.ad && !$('oIkAd').value.trim()) {
+        $('oIkAd').value = ikCari.ad;
+      }
     }
-  } catch (e) { ikDogrulandi = null; mesajGoster('ikDurum', e.message, 'hata'); }
+    ikCariDurumCiz(tc);
+  } catch (e) { ikDogrulandi = null; ikCari = null; ikCariSema = null; mesajGoster('ikDurum', e.message, 'hata'); }
   $('btnIkDogrula').disabled = false; $('btnIkDogrula').textContent = '✔️ Doğrula';
   turDegisti();  // doğrulama sonucuna göre hedef alt-modunu ayarla
   kaynakUygula(); // kayıtlı sıfatlar geldi → Depo/Tasnif kaynak kuralı (v366)
@@ -3948,12 +4007,14 @@ let ikOtoSorguZaman = null;
 $('oIkTc').oninput = () => {
   // TC değişince doğrulama + hedef seçimleri sıfırlanır (eski TC'ye ait hedef gitmesin).
   ikDogrulandi = null;
+  ikCari = null;
+  ikCariSema = null;
   // KİMLİK BİLGİLERİ DE SIFIRLANIR: TC değiştiyse artık BAŞKA bir kişidir.
   // Aksi hâlde önceki kişinin Ad/Cep/DOĞUM TARİHİ yeni TC ile gönderiliyordu ve
   // HKS "Tc kimlik numarası Mernis sisteminde bulunamadı" hatası veriyordu
   // (TC + doğum tarihi KPS'te birlikte doğrulanır).
   ['oIkAd', 'oIkCep', 'oIkDogum'].forEach(id => { $(id).value = ''; });
-  $('kisiSecili').classList.add('gizli'); $('kisiSecili').textContent = '';   // pencereden seçim artık geçerli değil
+  $('kisiSecili').classList.add('gizli'); $('kisiSecili').classList.remove('uyari'); $('kisiSecili').textContent = '';   // pencereden seçim artık geçerli değil
   ikSifatlariDoldur([]);   // sıfat listesi tekrar tam listeye döner
   $('sIsletmeTuru').value = '';
   $('sIsyeri').innerHTML = '<option value="">— önce işletme türü seçin —</option>';
@@ -4108,6 +4169,8 @@ async function karsiTarafSec(k) {
   ['oIkAd', 'oIkCep', 'oIkDogum'].forEach(id => { $(id).value = ''; });
   $('oIkTc').value = tcRakam(k.tc);
   ikDogrulandi = null;
+  ikCari = null;
+  ikCariSema = null;
   await $('btnIkDogrula').onclick();
   if (ikDogrulandi && !ikDogrulandi.kayitliMi) {
     // Kayıtsız kişi: kimlik bilgileri bizden gider → listedeki kayıttan doldur.
@@ -4268,12 +4331,41 @@ function kisiListeCiz() {
   });
   kap.replaceChildren(parca);
 }
+let kisiHizliSec = false;   // v638: doğrulama uyarısındaki "Cari Kartı Aç"tan açıldı → kaydedince doğrudan seç
 async function kisiSec(k) {
   kisiPencereKapat();
   const s = $('kisiSecili');
+  s.classList.remove('gizli', 'uyari');
   s.textContent = 'Seçili: ' + (k.ad ? k.ad + ' — ' : '') + k.tc;
-  s.classList.remove('gizli');
   await karsiTarafSec({ tc: k.tc, ad: k.ad, cep: k.cep, dogum: k.dogum, sifatId: k.sifatId });
+}
+async function kisiHizliCariAc(tc, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    if (!kisiTipler.length || typeof kisiIzin.ekle !== 'boolean') {
+      const j = await api('/api/cari_kisiler');
+      kisiSema = j.sema !== false;
+      kisiSemaMesaj = String(j.mesaj || '');
+      kisiHavuz = kisiSema && Array.isArray(j.kisiler) ? j.kisiler : [];
+      kisiIzin = j.izin || {};
+      kisiUygunsuz = j.uygunsuz | 0;
+      kisiTipler = Array.isArray(j.tipler) ? j.tipler.filter(t => t && t.kod && t.kod !== 'personel') : [];
+    }
+    if (!kisiSema) { alert(kisiSemaMesaj || 'Cari şeması kurulu değil.'); return; }
+    if (!kisiIzin || !kisiIzin.ekle) {
+      alert('Yeni cari kart açma yetkiniz yok — Cari Kartları\'ndan bu TC/VKN için kayıt açılmalıdır.');
+      return;
+    }
+    kisiHizliSec = true;
+    kisiFormAc(null);
+    $('kfTc').value = tcRakam(tc);
+    kisiFormTcDegisti();
+    setTimeout(() => $('kfIsim').focus(), 70);
+  } catch (e) {
+    alert(e.message || 'Cari bilgileri alınamadı.');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 // Yeni kartta tip varsayılanı: 11 hane → mustahsil (varsa), aksi hâlde musteri (yoksa ilk tip).
 function kisiTipVarsayilan(tcUzunluk) {
@@ -4320,6 +4412,7 @@ function kisiFormSifatDoldur(deger) {
 $('kfTc').addEventListener('input', kisiFormTcDegisti);
 $('kfTip').addEventListener('change', () => { kisiTipElle = true; });
 function kisiFormKapat() {
+  kisiHizliSec = false;
   $('kisiForm').classList.remove('acik');
   if (kisiPencereAcikMi()) $('kisiAra').focus();
 }
@@ -4343,13 +4436,19 @@ async function kisiFormKaydet() {
     if (kisiDuzenlenenId) govde.id = kisiDuzenlenenId;
     else if (kisiTipler.length && $('kfTip').value) govde.tip = $('kfTip').value;
     const j = await api('/api/cari_kisi_kaydet', 'POST', govde);
+    const hizliSec = kisiHizliSec;
     kisiVurguId = j.kisi ? j.kisi.id : kisiDuzenlenenId;
     $('kisiAra').value = '';
     kisiFormKapat();
-    await kisiListeYukle();
-    kisiUyariGoster(j.uyari ? String(j.uyari) : '');
-    const v = $('kisiListe').querySelector('.kisi-satir.vurgu');
-    if (v) v.scrollIntoView({ block: 'nearest' });
+    if (hizliSec && j.kisi) {
+      await kisiSec(j.kisi);
+      toast('✔️ Cari kart açıldı ve seçildi');
+    } else {
+      await kisiListeYukle();
+      kisiUyariGoster(j.uyari ? String(j.uyari) : '');
+      const v = $('kisiListe').querySelector('.kisi-satir.vurgu');
+      if (v) v.scrollIntoView({ block: 'nearest' });
+    }
   } catch (e) { hata(e.message); }
   btn.disabled = false;
 }
@@ -4810,6 +4909,7 @@ $('btnMalTaslak').onclick = async () => {
   const tc = tcRakam($('oIkTc').value);
   if (!tc) { alert('Karşı taraf (satıcı) TC/Vergi No giriniz ve "Doğrula"ya basınız.'); return; }
   if (!ikDogrulandi || String(ikDogrulandi.tcVkn) !== tc) { alert('Karşı tarafı "Doğrula" ile kontrol edin.'); return; }
+  if (!ikCariKontrol(tc)) return;
 
   // CANLI HKS kısıtı: "İhracat" sıfatı bu türü kullanamıyor. Taslak kaydı
   // aşamasında durdurulur ki geri alınamaz gönderimde reddedilip taslak
@@ -4879,6 +4979,7 @@ $('btnMalTaslak').onclick = async () => {
   }
 
   const ad = (id) => ($(id).selectedOptions[0] ? $(id).selectedOptions[0].textContent : '');
+  const karsiGorunenAd = $('oIkAd').value.trim() || (ikCari && ikCari.ad) || tc;
 
   // Hedef: Satın Alım'da işyeri kaydıyla (mal bize gelir → kendi işyerimiz).
   // Üreticiden Sevk Alım'da kayıtsız ikinci kişi kuralı gereği İl/İlçe/Belde
@@ -4889,13 +4990,13 @@ $('btnMalTaslak').onclick = async () => {
     ilId: $('sIl').value, ilceId: $('sIlce').value, beldeId: $('sBelde').value,
     ikinciCep: cepRakam($('oIkCep').value),
     ikinciDogumTarihi: $('oIkDogum').value,   // GTB 12.03.2025 — kayıtsız kişide zorunlu
-    ulkeAd: 'Üreticiden Sevk Alım ← ' + ($('oIkAd').value.trim() || tc) + ' (' +
+    ulkeAd: 'Üreticiden Sevk Alım ← ' + karsiGorunenAd + ' (' +
             $('sIl').selectedOptions[0].textContent + '/' + $('sIlce').selectedOptions[0].textContent + ')',
   } : Object.assign({
     isletmeTuruId: $('sIsletmeTuru').value,
     gidecekIsyeriId: $('sIsyeri').value,
     gidecekIsyeriAd: ad('sIsyeri'),
-    ulkeAd: 'Satın Alım ← ' + ($('oIkAd').value.trim() || tc),
+    ulkeAd: 'Satın Alım ← ' + karsiGorunenAd,
   }, kayitliMi() ? (ureticiCepGerekli() ? { ikinciCep: cepRakam($('oIkCep').value) } : {}) : {
     // Kayıtsız satıcı: kimlik bilgileri gönderilir (GTB 12.03.2025).
     ikinciCep: cepRakam($('oIkCep').value),
@@ -4988,6 +5089,7 @@ function ortakTopla(fiyatId) {
     if (!ikDogrulandi || String(ikDogrulandi.tcVkn) !== tc) {
       alert('Karşı tarafı "Doğrula" ile GTB\'de kontrol edin.'); return null;
     }
+    if (!ikCariKontrol(tc)) return null;
     if (!$('sIkSifat').value)     { alert('Karşı taraf sıfatı seçiniz.'); return null; }
     if (!$('sIsletmeTuru').value) { alert('İşletme türü (gidilen yer) seçiniz.'); return null; }
 
@@ -4998,6 +5100,7 @@ function ortakTopla(fiyatId) {
     const fiyatGerekli = !sevk;   // Satış ve Satın Alım fiyatlı; Sevk Etme fiyatsız
     if (fiyatGerekli && !trSayi($(fiyatId).value)) { alert('Birim fiyat giriniz (zorunlu).'); $(fiyatId).focus(); return null; }
 
+    const karsiGorunenAd = $('oIkAd').value.trim() || (ikCari && ikCari.ad) || tc;
     ortak = Object.assign({}, ortakBase, {
       yurtIci: true,
       // Sevk Etme / Satın Alım: karşı taraf GTB'de kayıtlı OLMALI (docx).
@@ -5029,7 +5132,7 @@ function ortakTopla(fiyatId) {
         ikinciCep: cepRakam($('oIkCep').value),
         ikinciDogumTarihi: $('oIkDogum').value,   // GTB 12.03.2025 — kayıtsız kişide zorunlu
         ilId: $('sIl').value, ilceId: $('sIlce').value, beldeId: $('sBelde').value,
-        ulkeAd: 'Yurt içi → ' + ($('oIkAd').value.trim() || tc) + ' (' +
+        ulkeAd: 'Yurt içi → ' + karsiGorunenAd + ' (' +
                 $('sIl').selectedOptions[0].textContent + '/' + $('sIlce').selectedOptions[0].textContent + ')',
       });
     } else {
@@ -5042,7 +5145,7 @@ function ortakTopla(fiyatId) {
         gidecekIsyeriId: $('sIsyeri').value,
         gidecekIsyeriAd: $('sIsyeri').selectedOptions[0].textContent,
         // Gönderilenler listesindeki yön etiketi: alımda mal karşı taraftan gelir.
-        ulkeAd: (satin ? 'Satın Alım ← ' : 'Yurt içi → ') + ($('oIkAd').value.trim() || tc),
+        ulkeAd: (satin ? 'Satın Alım ← ' : 'Yurt içi → ') + karsiGorunenAd,
       });
     }
   } else {
@@ -5543,7 +5646,11 @@ function taslakOnayAc(t) {
     const turEtiket = t.ortak.turAd || (t.ortak.fiyatGonder ? 'Satış (yurt içi)' : 'Sevk Etme');
     html += `<div class="onay-satir"><span>Tür</span><b>${eHtml(turEtiket)} (yurt içi)</b></div>`;
     if (t.ortak.fiyatGonder) html += `<div class="onay-satir"><span>Birim Fiyat</span><b>${fiyatMetni(t)}</b></div>`;
-    html += `<div class="onay-satir"><span>Karşı Taraf</span><b>${eHtml(t.ortak.ikinciAd || t.ortak.ikinciTc || '—')}</b></div>`;
+    const karsiAdOnay = String(t.ortak.ikinciAd || gonderilenUlkeParcala(t.ortak).ad || t.ortak.ikinciTc || '—');
+    const karsiTcOnay = String(t.ortak.ikinciTc || '');
+    const karsiMetin = (karsiTcOnay && karsiAdOnay !== karsiTcOnay && !karsiAdOnay.includes(karsiTcOnay))
+      ? `${karsiAdOnay} (${karsiTcOnay})` : karsiAdOnay;
+    html += `<div class="onay-satir"><span>Karşı Taraf</span><b>${eHtml(karsiMetin)}</b></div>`;
     // Kayıtsız karşı tarafta (üretici sevk / kayıtsız alıcı / kayıtsız satıcı)
     // docx "Eposta hariç tüm bilgiler" ister — gönderilecek TC, cep ve DOĞUM
     // TARİHİ geri alınamaz onaydan önce görünsün. `ikinciKayitsiz` de dahildir:

@@ -128,6 +128,65 @@ function hks_cari_kisi_liste(PDO $pdo): array {
   return ['kisiler' => $kisiler, 'uygunsuz' => $uygunsuz];
 }
 
+/**
+ * TC/VKN ile cari kart bul (personel ve yurt dışı 2222222222 hariç; aktif kart öncelikli).
+ * $pasifDahil = true ise pasif kart da döner (aktif=false bayrağıyla; uyarı/gösterim için).
+ * @return array{id:int,kod:string,ad:string,aktif:bool}|null
+ */
+function hks_cari_tc_bul(PDO $pdo, string $tc, bool $pasifDahil = false): ?array {
+  $no = hks_tc_normalize($tc);
+  if (($n = strlen($no)) !== 10 && $n !== 11) return null;
+  if ($no === CARI_YURTDISI_VKN) return null;
+  if (!hks_cari_hazir($pdo)) return null;
+  $aktifKosul = $pasifDahil ? '' : ' AND aktif = 1';
+  if ($n === 10) {
+    $st = $pdo->prepare("SELECT id, kod, unvan, aktif FROM cari_kartlar WHERE (tip IS NULL OR tip <> 'personel'){$aktifKosul} AND vergi_no = ? ORDER BY aktif DESC, id ASC LIMIT 1");
+    $st->execute([$no]);
+  } else {
+    $st = $pdo->prepare("SELECT id, kod, unvan, aktif FROM cari_kartlar WHERE (tip IS NULL OR tip <> 'personel'){$aktifKosul} AND (tckn = ? OR vergi_no = ?) ORDER BY aktif DESC, id ASC LIMIT 1");
+    $st->execute([$no, $no]);
+  }
+  $r = $st->fetch(PDO::FETCH_ASSOC);
+  if (!$r) return null;
+  return [
+    'id'    => (int)$r['id'],
+    'kod'   => (string)($r['kod'] ?? ''),
+    'ad'    => trim((string)preg_replace('/\s+/u', ' ', (string)($r['unvan'] ?? ''))),
+    'aktif' => (int)($r['aktif'] ?? 0) === 1,
+  ];
+}
+
+/**
+ * Yurt içi bildirim taslağında karşı tarafın Caride kayıtlı ve ünvanlı olmasını zorunlu kılar (v638).
+ * Yurt dışı, eksik (tamamlanacak) taslak veya Cari şeması kurulu olmayan ortamda engel koymaz.
+ * TC/VKN boş ya da biçimi geçersizse dokunmaz (asıl biçim hatası hks_bildirim_dogrula'dan dönsün).
+ * @return array{ok:bool,kod?:int,hata?:string,cari?:array{id:int,kod:string,ad:string,aktif:bool}|null}
+ */
+function hks_cari_karsi_taraf_kontrol(PDO $pdo, array $ortak): array {
+  if (empty($ortak['yurtIci']) || !empty($ortak['tamamlanacak'])) return ['ok' => true, 'cari' => null];
+  if (!hks_cari_hazir($pdo)) return ['ok' => true, 'cari' => null];
+  $tc = hks_tc_normalize($ortak['ikinciTc'] ?? '');
+  if (!hks_kisi_tc_gecerli($tc)) return ['ok' => true, 'cari' => null];   // biçim hatasını hks_bildirim_dogrula verir
+  if ($tc === CARI_YURTDISI_VKN) {
+    return ['ok' => false, 'kod' => 422, 'hata' => 'Yurt dışı standart vergi no (2222222222) yurt içi Hal Bildirimi karşı tarafı olamaz.'];
+  }
+  $cari = hks_cari_tc_bul($pdo, $tc, true);
+  if ($cari === null) {
+    return ['ok' => false, 'kod' => 422,
+      'hata' => 'Bu TC/VKN (' . $tc . ') Cari listesinde kayıtlı değil. Yalnız TC/VKN ile bildirim yapılamaz — önce "Kişi Seç › Yeni Cari" ile cari kartı açın.'];
+  }
+  if (!$cari['aktif']) {
+    $etiket = trim(($cari['kod'] !== '' ? $cari['kod'] . ' · ' : '') . $cari['ad']);
+    return ['ok' => false, 'kod' => 422,
+      'hata' => 'Bu TC/VKN pasif bir cari kartta kayıtlı (' . $etiket . ') — Cari Kartları\'ndan aktif etmeden bildirim yapılamaz.'];
+  }
+  if ($cari['ad'] === '') {
+    return ['ok' => false, 'kod' => 422,
+      'hata' => 'Bu TC/VKN için cari kartta ünvan/ad boş — Cari Kartları\'ndan ünvanı tamamlayın.'];
+  }
+  return ['ok' => true, 'cari' => $cari];
+}
+
 /** Yeni kart formunun tip seçenekleri: aktif cari tipleri, personel hariç. @return list<array{kod:string,ad:string}> */
 function hks_cari_tip_secenekleri(PDO $pdo): array {
   $out = [];

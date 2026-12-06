@@ -469,6 +469,12 @@ function hks_partili_gonderim_beyana_isle(array $ortak, array $taslak, string $g
         $karsiAd = trim((string)($ortak['ikinciAd'] ?? ''));
         $karsiId = null;
         $tc = preg_replace('/\D+/', '', (string)($ortak['ikinciTc'] ?? ''));
+        if ($tc !== '' && $karsiAd === '' && function_exists('hks_tc_ad_haritasi')) {
+            try {
+                $adMap = hks_tc_ad_haritasi($pdo, [$tc]);
+                if (!empty($adMap[$tc])) $karsiAd = trim((string)$adMap[$tc]);
+            } catch (Throwable $e) { /* okunamadı — havuz denenir */ }
+        }
         if ($tc !== '' && function_exists('hks_kisi_tc_ile')) {
             try {
                 $k = hks_kisi_tc_ile($pdo, $tc);
