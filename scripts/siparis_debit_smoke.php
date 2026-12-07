@@ -208,7 +208,7 @@ $dk = (string)file_get_contents($ROOT . '/config/siparis_debit.php');
 ok('config/siparis_debit.php: siparis_odemeler / siparis_belgeler yazımı YOK; ödeme ekleme (siparis_odeme_ekle) çağrısı YOK', !preg_match('/\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?siparis_(odemeler|belgeler|sevkiyatlar)/i', $dk) && !str_contains($dk, 'siparis_odeme_ekle(') && !str_contains($dk, 'siparis_dosya_yukle_isle('));
 ok('config/siparis_debit.php: mail_ek_hazirla / CREATE|ALTER|DROP TABLE / eval / exec YOK; doğrudan istek 404 (tam yol)', !str_contains($dk, 'mail_ek_hazirla(') && !preg_match('/\b(CREATE|ALTER|DROP)\s+TABLE\b/i', $dk) && !preg_match('/\b(eval|exec|shell_exec|passthru|system|popen|proc_open|unserialize)\s*\(/', $dk) && str_contains($dk, "realpath((string)(\$_SERVER['SCRIPT_FILENAME']"));
 ok('e-posta literali yok (yalnız @ornek.test sentetik)', !preg_match('/[A-Za-z0-9._%+-]+@(?!ornek\.test)[A-Za-z0-9.-]+\.[a-z]{2,}/', $dk));
-ok('SIPARIS_PDF_SURUM DEĞİŞMEDİ (v4); avizo/debit kapı sürümü a4 (v635)', SIPARIS_PDF_SURUM === 'v4' && SIPARIS_ODEME_AVIZO_SURUM === 'a4');
+ok('SIPARIS_PDF_SURUM DEĞİŞMEDİ (v4); avizo/debit kapı sürümü a5 (v642)', SIPARIS_PDF_SURUM === 'v4' && SIPARIS_ODEME_AVIZO_SURUM === 'a5');
 ok('siparis_pdf_tur_kodu() debit_note / odeme İÇERMİYOR', !preg_match('/function siparis_pdf_tur_kodu\b.*?debit_note.*?\n\}/s', (string)file_get_contents($ROOT . '/config/siparis_eslestir.php')));
 
 echo "\n=== I. v529: çok sayfalı + «Invoice» biçimli debit, elle kesinti ===\n";

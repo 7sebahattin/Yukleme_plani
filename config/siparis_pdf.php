@@ -1333,6 +1333,18 @@ function siparis_pdf_parse_debit_note(array $pages, array $meta = []): array
  * PART 7 - DISPATCHER + CROSS-DOCUMENT CHECKS
  * ===================================================================================================== */
 /** Read + classify + parse. Never throws: on failure returns ['doc_type'=>..., 'error'=>msg]. Adds _file. */
+/**
+ * v642: Tanınmayan (unknown) bir PDF'in 1. sayfası ödeme avizosu / borç dekontu İPUCU taşıyor mu? Yalnız Cari Döküm "yazılmamış avizo" uyarı bandı için:
+ * OGL'nin ödeme adresinden gelen hesap ekstresi, satış faturası kopyası, imza PDF'i vb. avizo değildir ve uyarıyı şişirmemelidir.
+ * Belge türü KARARI DEĞİLDİR (siparis_pdf_belge_turu değişmez); metin katmanı yoksa (taranmış görüntü) false.
+ */
+function siparis_pdf_odeme_ipucu(array $pages): bool
+{
+    $t = '';
+    foreach ($pages[1] ?? ($pages ? reset($pages) : []) as $s) $t .= sipdf_t($s) . "\n";
+    return $t !== '' && preg_match('/Überweisung|Zahlbetrag|Zahlungsavis|Zahlungsavise|Zahlungsanweisung|zum\s+Ausgleich|Payment\s+advice|Remittance|Invoice-Debit|We\s+debit\s+you|Belastungsanzeige/iu', $t) === 1;
+}
+
 function siparis_pdf_isle(string $file): array
 {
     try {
@@ -1344,7 +1356,8 @@ function siparis_pdf_isle(string $file): array
             'loading_list' => siparis_pdf_parse_loading_list($r['pages'], $r['meta']),
             'payment_advice' => siparis_pdf_parse_payment_advice($r['pages'], $r['meta']),
             'debit_note' => siparis_pdf_parse_debit_note($r['pages'], $r['meta']),
-            default => ['doc_type' => 'unknown', 'checks' => [], 'warnings' => [['level' => 'error', 'code' => 'unknown_doc', 'message' => 'Document type not recognised.']], 'meta' => $r['meta']],
+            default => ['doc_type' => 'unknown', 'checks' => [], 'warnings' => [['level' => 'error', 'code' => 'unknown_doc', 'message' => 'Document type not recognised.']], 'meta' => $r['meta'],
+                'odeme_ipucu' => siparis_pdf_odeme_ipucu($r['pages'])],   // v642: tanınmayan PDF ödeme avizosuna benziyor mu? (yalnız mail defteri uyarı bandı için)
         };
     } catch (Throwable $e) {
         $doc = ['doc_type' => 'error', 'error' => $e->getMessage(), 'checks' => [], 'warnings' => [['level' => 'error', 'code' => 'exception', 'message' => $e->getMessage()]]];

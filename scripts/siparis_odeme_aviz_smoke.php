@@ -346,11 +346,16 @@ $ayni = $bk()['adet'];
 $k1 = $mk('odeme-k1', '2026-10-29 10:00:00');   // listede, defter YOK
 $b = $bk();
 ok('K1 Ödeme göndericisinden defter kaydı olmayan PDF maili → "hiç taranmadı" sayılır', $b['adet'] === $ayni + 1 && $b['taranmadi'] === 1, json_encode($b));
-siparis_mail_defter_yaz($k1, '2', 'taninmadi', $A, 1, ['tur' => null]);
+siparis_mail_defter_yaz($k1, '2', 'taninmadi', $A, 1, ['tur' => null]);   // eski kayıt: odeme_ipucu anahtarı YOK
 $b = $bk();
-ok('K2 listedeki gönderen + taninmadi → sayılır (taninmadi 1, taranmadi 0)', $b['taninmadi'] === 1 && $b['taranmadi'] === 0 && $b['adet'] === $ayni + 1, json_encode($b));
+ok('K2a v642: ipucusuz/eski taninmadi (hesap ekstresi, imza PDF…) → SAYILMAZ (yanlış alarm yok, taranmadi de değil)', $b['taninmadi'] === 0 && $b['taranmadi'] === 0 && $b['adet'] === $ayni, json_encode($b));
+siparis_mail_defter_yaz($k1, '2', 'taninmadi', $A, 1, ['tur' => null, 'odeme_ipucu' => false]);
+ok('K2b odeme_ipucu=false → sayılmaz', $bk()['adet'] === $ayni);
+siparis_mail_defter_yaz($k1, '2', 'taninmadi', $A, 1, ['tur' => null, 'odeme_ipucu' => true]);
+$b = $bk();
+ok('K2 listedeki gönderen + taninmadi + avizo/debit ipucu → sayılır (taninmadi 1, taranmadi 0)', $b['taninmadi'] === 1 && $b['taranmadi'] === 0 && $b['adet'] === $ayni + 1, json_encode($b));
 $k3 = $mk('odeme-k3', '2026-10-29 11:00:00', 'baska-firma@ornek.test');
-siparis_mail_defter_yaz($k3, '2', 'taninmadi', $A, 1, ['tur' => null]);
+siparis_mail_defter_yaz($k3, '2', 'taninmadi', $A, 1, ['tur' => null, 'odeme_ipucu' => true]);
 ok('K3 listede OLMAYAN gönderen + taninmadi → sayılmaz', $bk()['adet'] === $ayni + 1);
 $k4 = $mk('odeme-k4', '2026-10-29 12:00:00'); siparis_mail_defter_yaz($k4, '2', 'alindi', $A, 1, ['tur' => 'odeme']);
 $k4b = $mk('odeme-k4b', '2026-10-29 12:30:00'); siparis_mail_defter_yaz($k4b, '2', 'zaten', $A, 1, ['tur' => 'odeme']);
@@ -369,7 +374,7 @@ $b = $bk();
 ok('K7 winmail.dat → tnef · yalnız xlsx → pdfsiz · iletilmiş → iletilmis · yalnız inline imza resmi → sayılmaz', $b['tnef'] === 1 && $b['pdfsiz'] === 1 && $b['iletilmis'] === 1 && $b['adet'] === $ayni + 5, json_encode($b));
 // avizo + ek PDF'ler aynı mailde
 $k11 = smt_mail($A, $MAIL[$A], 'muhasebe@ornek.test', [smt_ek('2', 'avizo.pdf', null, 'application/pdf', ['size' => 5000]), smt_ek('3', 'imza.pdf', null, 'application/pdf', ['size' => 5000])], '2026-10-29 18:00:00');
-siparis_mail_defter_yaz($k11, '2', 'alindi', $A, 1, ['tur' => 'odeme']); siparis_mail_defter_yaz($k11, '3', 'taninmadi', $A, 1, ['tur' => null]);
+siparis_mail_defter_yaz($k11, '2', 'alindi', $A, 1, ['tur' => 'odeme']); siparis_mail_defter_yaz($k11, '3', 'taninmadi', $A, 1, ['tur' => null, 'odeme_ipucu' => true]);
 ok('K8 avizo alindi + aynı mailde tanınmayan ek PDF → sayılmaz (gürültü)', $bk()['adet'] === $ayni + 5);
 $k12 = smt_mail($A, $MAIL[$A], 'muhasebe@ornek.test', [smt_ek('2', 'debit.pdf', null, 'application/pdf', ['size' => 5000]), smt_ek('3', 'avizo.pdf', null, 'application/pdf', ['size' => 5000])], '2026-10-29 19:00:00');
 siparis_mail_defter_yaz($k12, '2', 'alindi', $A, 1, ['tur' => 'odeme']); siparis_mail_defter_yaz($k12, '3', 'okunamadi', $A, 1, ['tur' => 'odeme', 'mesaj' => 'x']);
@@ -379,7 +384,7 @@ $k13 = smt_mail($A, $MAIL[$A], 'muhasebe@ornek.test', [smt_ek('2', 'siparis.pdf'
 siparis_mail_defter_yaz($k13, '2', 'baska_tur', $A, 1, ['tur' => 'po']);
 ok('K10 başka türde (po) tanınmış ek sayılmaz', $bk()['adet'] === $ayni + 6);
 $bant7 = siparis_odeme_aviz_bekleyen_bant($bk(), true, true);
-ok('K11 bant: neden listesi (okunamadı · tanınmadı · tnef …) + Ödeme sorgula bağlantısı (siparisler.php#mail); yetkisizde bağlantı yok', str_contains($bant7, 'okunamadı') && str_contains($bant7, 'avizo olarak tanınmadı') && str_contains($bant7, 'winmail.dat') && str_contains($bant7, 'href="siparisler.php#mail"')
+ok('K11 bant: neden listesi (okunamadı · tanınmadı · tnef …) + Ödeme sorgula bağlantısı (siparisler.php#mail); yetkisizde bağlantı yok', str_contains($bant7, 'okunamadı') && str_contains($bant7, 'avizoya benzeyen PDF tanınmadı') && str_contains($bant7, 'winmail.dat') && str_contains($bant7, 'href="siparisler.php#mail"')
     && !str_contains(siparis_odeme_aviz_bekleyen_bant($bk(), true, false), 'siparisler.php#mail') && !str_contains(json_encode($bk()), '@'), $bant7);
 $ay2 = $ay; $ay2['hesaplar'] = []; $sakla = siparis_mail_kv_yaz($db, SIPARIS_MAIL_KV_AYAR, $ay2);
 ok('K12 posta kutusu seçili değilse (işaretsiz) o kutunun mailleri sayılmaz (yalnız defter kaynaklı kalır)', $bk()['taranmadi'] === 0 && $bk()['taninmadi'] === 0);
@@ -387,6 +392,21 @@ siparis_mail_kv_yaz($db, SIPARIS_MAIL_KV_AYAR, $ay);
 $sade();
 ok('K13 temizlik sonrası başlangıç sayısına dönülür', $bk()['adet'] === $ayni);
 ok('K14 kapsam notu sabit metni: klasör/posta kutusu uyarısı', str_contains(siparis_odeme_aviz_kapsam_notu(), 'farklı bir klasöre') && str_contains(siparis_odeme_aviz_kapsam_notu(), 'işaretli olmayan posta kutusuna'));
+// v642: tarama tanınmayan PDF'in avizo ipucunu deftere yazar; bant yalnız ipuculu olanı sayar
+$ilk642 = (int)$db->query('SELECT MAX(id) FROM mail_messages')->fetchColumn();
+$ka = smt_mail($A, $MAIL[$A], 'muhasebe@ornek.test', [smt_ek('2', 'a.pdf', smt_pdf('bilinmiyor-aviz-1'))], '2026-10-29 21:00:00');
+$kb = smt_mail($A, $MAIL[$A], 'muhasebe@ornek.test', [smt_ek('2', 'b.pdf', smt_pdf('bilinmiyor-ekstre-2'))], '2026-10-29 22:00:00');
+smt_sayac_sifirla();
+smt_tara('odeme', 1, 'DEPO1', ['simdi' => $SIMDI]);
+$dfa = siparis_mail_defter($db, [$ka, $kb]);
+ok('K15 tarama: avizoya benzeyen tanınmayan PDF → taninmadi + odeme_ipucu=true; ekstre benzeri → odeme_ipucu=false', ($dfa[$ka]['2']['sonuc'] ?? '') === 'taninmadi' && ($dfa[$ka]['2']['odeme_ipucu'] ?? null) === true
+    && ($dfa[$kb]['2']['sonuc'] ?? '') === 'taninmadi' && ($dfa[$kb]['2']['odeme_ipucu'] ?? null) === false, json_encode($dfa));
+$b15 = $bk();
+ok('K16 bant yalnız ipuculu olanı sayar (taninmadi 1)', $b15['taninmadi'] === 1 && $b15['adet'] === $ayni + 1, json_encode($b15));
+$db->exec('DELETE FROM mail_messages WHERE id > ' . $ilk642); $db->exec("DELETE FROM audit_log WHERE action = 'siparis_mail_ek' AND record_id > " . $ilk642);
+$seg = static fn(string $t): array => ['text' => $t, 'x' => 10, 'y' => 10, 'w' => 50, 'h' => 10];
+ok('K17 siparis_pdf_odeme_ipucu: Überweisung/Zahlbetrag → true · hesap ekstresi / boş → false', siparis_pdf_odeme_ipucu([1 => [$seg('Zahlbetrag total 1.000,00')]]) === true
+    && siparis_pdf_odeme_ipucu([1 => [$seg('Kontoauszug 2026')]]) === false && siparis_pdf_odeme_ipucu([]) === false);
 // sayfalar
 $db->prepare('UPDATE mail_messages SET received_at = ?, from_addr = ? WHERE id = ?')->execute(['2026-10-30 10:00:00', 'bilinmeyen@ornek.test', $mj1]);
 $ay['gonderen']['odeme'] = array_values(array_diff($ay['gonderen']['odeme'], ['yeni-gonderen@ornek.test'])); siparis_mail_ayar_kaydet($db, $ay, 1);
