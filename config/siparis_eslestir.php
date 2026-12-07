@@ -521,7 +521,7 @@ function siparis_belge_sira(array $belge): string
 }
 
 /** Belge ↔ sevkiyat bağını yazar (varsa dokunmaz). İlk ekleniş 'belge_eklendi' olayı yazar. @return bool yeni bağ */
-function siparis_bag_yaz(PDO $pdo, int $belgeId, int $sid, ?int $uid): bool
+function siparis_bag_yaz(PDO $pdo, int $belgeId, int $sid, ?int $uid, ?string $tur = null): bool
 {
     $st = $pdo->prepare('SELECT id FROM siparis_belge_bag WHERE belge_id = ? AND sevkiyat_id = ?');
     $st->execute([$belgeId, $sid]);
@@ -535,6 +535,9 @@ function siparis_bag_yaz(PDO $pdo, int $belgeId, int $sid, ?int $uid): bool
     $b = $pdo->prepare('SELECT tur, orijinal_ad, kaynak FROM siparis_belgeler WHERE id = ?');
     $b->execute([$belgeId]);
     $br = $b->fetch(PDO::FETCH_ASSOC) ?: ['tur' => '', 'orijinal_ad' => '', 'kaynak' => ''];
+    // v641: belge işlenirken tür DB'ye henüz yazılmamıştır ('bilinmiyor') — işleyenin bulduğu tür önceliklidir
+    //       (eskiden geçmişte PO / Loading List "Belge eklendi — Tanınmayan: …" görünüyordu)
+    if ($tur !== null && $tur !== '') $br['tur'] = $tur;
     // v378: mailden alınan belge zaman çizelgesinde "(mailden)" ile anılır (yeni olay türü YOK)
     siparis_olay($pdo, $sid, 'belge_eklendi', null, (string)$br['tur'], (siparis_belge_tur_etiketleri()[(string)$br['tur']] ?? 'Belge') . ': ' . (string)$br['orijinal_ad']
         . ((string)($br['kaynak'] ?? '') === 'mail' ? ' (mailden)' : ''), $belgeId, $uid);
@@ -1248,7 +1251,7 @@ function siparis_belge_isle(PDO $pdo, int $belgeId, int $uid, ?int $hedefSevkiya
             $r = siparis_sevkiyat_bul_olustur($pdo, $ted, $ref, $turNo, $uid, (string)$belge['depo'], $belgeId, $src, fn(string $action, ?int $shipmentId) => siparis_pipeline_authorize($pdo,$action,$shipmentId));
             if (isset($r['uyari'])) $sonuc['mesajlar'][] = $r['uyari'];
             $ekle($r['id'], $ref, $r['yeni']);
-            $yeniBag = siparis_bag_yaz($pdo, $belgeId, $r['id'], $uid);
+            $yeniBag = siparis_bag_yaz($pdo, $belgeId, $r['id'], $uid, (string)$belge['tur']);
             $guncel = siparis_revizyon_isle($pdo, $belge, $r['id'], $uid);
             if (!$guncel) $sonuc['mesajlar'][] = "{$ref}: bu belge daha yeni bir " . siparis_belge_tur_etiketleri()[$belge['tur']] . "'den eski — bağlandı, değerleri uygulanmadı.";
             return [$r['id'], $guncel, $yeniBag];
@@ -1314,7 +1317,7 @@ function siparis_belge_isle(PDO $pdo, int $belgeId, int $uid, ?int $hedefSevkiya
                 $sid = (int)$sid;
                 siparis_pipeline_authorize($pdo,'edit',$sid);
                 $ekle($sid, $ref, false);
-                $yeniBag = siparis_bag_yaz($pdo, $belgeId, $sid, $uid);
+                $yeniBag = siparis_bag_yaz($pdo, $belgeId, $sid, $uid, $tur);
                 if (siparis_revizyon_isle($pdo, $belge, $sid, $uid)) {
                     foreach (siparis_pkl_yuklenen_uygula($pdo, $sid, $belge, $pk, $uid, $yeniBag) as $m) $sonuc['mesajlar'][] = $m;
                     siparis_sevkiyat_yenile($pdo, $sid);
@@ -1335,7 +1338,7 @@ function siparis_belge_isle(PDO $pdo, int $belgeId, int $uid, ?int $hedefSevkiya
             if (!isset($etkilenen[$hid])) {
                 if (in_array($tur, ['diger', 'bilinmiyor'], true) || $etkilenen === []) {
                     siparis_pipeline_authorize($pdo,'edit',$hid);
-                    siparis_bag_yaz($pdo, $belgeId, $hid, $uid);
+                    siparis_bag_yaz($pdo, $belgeId, $hid, $uid, $tur);
                     $ekle($hid, (string)$hedef['order_ref'], false);
                 } else {
                     $sonuc['mesajlar'][] = 'Bu belge ' . implode(', ', array_values($etkilenen)) . ' içeriyor; o sevkiyata bağlandı (' . $hedef['order_ref'] . ' değil).';
@@ -1447,6 +1450,30 @@ function siparis_sayi_bicim(?int $n): string
 }
 
 /**
+ * v641 — Loading List "tır toplamı tek satır" tespiti (saf). LL'de miktarı olan TEK kalem varsa, PO'da en az iki
+ * kalem miktarlıysa ve LL satırı o kalibrenin PO miktarını aşıyorsa (ya da tır toplamına eşitse) satır kalibrenin
+ * değil tırın toplamıdır. Eşleşme yoksa null.
+ * @param list<array<string,mixed>> $kalemler siparis_kalemler() satırları
+ * @return array{kalibre:string,palet:int,koli:int,po_palet:int,po_koli:int,esit:bool}|null
+ */
+function siparis_ll_toplu_satir(array $kalemler): ?array
+{
+    $ll = []; $poSay = 0; $poP = 0; $poK = 0;
+    foreach ($kalemler as $k) {
+        if ($k['ll_koli'] !== null || $k['ll_palet'] !== null) $ll[] = $k;
+        if ($k['po_koli'] !== null || $k['po_palet'] !== null) { $poSay++; $poP += (int)$k['po_palet']; $poK += (int)$k['po_koli']; }
+    }
+    if (count($ll) !== 1 || $poSay < 2) return null;
+    $t = $ll[0];
+    $lP = (int)$t['ll_palet']; $lK = (int)$t['ll_koli'];
+    if ($lP <= 0 && $lK <= 0) return null;
+    $esit = $lP === $poP && $lK === $poK;
+    $asar = ($t['po_palet'] !== null && $lP > (int)$t['po_palet']) || ($t['po_koli'] !== null && $lK > (int)$t['po_koli']);
+    if (!$esit && !$asar) return null;
+    return ['kalibre' => (string)$t['kalibre'], 'palet' => $lP, 'koli' => $lK, 'po_palet' => $poP, 'po_koli' => $poK, 'esit' => $esit];
+}
+
+/**
  * Etkin miktarlar (elle > PC > LL > PO; PC varken PC'de olmayan kalem = 0), toplamlar, var_*
  * bayrakları, uyarilar_json, uyari_sayisi, acik_catisma; plaka geldiyse durum → arac_atandi.
  */
@@ -1473,7 +1500,25 @@ function siparis_sevkiyat_yenile(PDO $pdo, int $sid): void
     $topP = null; $topK = null;
     $kaynakToplam = ['po' => 0, 'll' => 0, 'pc' => 0];
     $simdi = siparis_simdi();
+    // v641: Loading List tırın TAMAMINI tek satırda (tek kalibre altında) verebiliyor (Fruitservice/ZTM: karışık
+    //       kalibreli tır "Pomegranate 10 · 33 palet · 5.280 koli"). Bu satır o kalibrenin miktarı değil, tır
+    //       toplamıdır; kalibreye yazılırsa diğer kalibrelerin PO miktarıyla toplanıp palet/koli ŞİŞER (33 → 58).
+    $llToplu = $var['ll'] === 1 && $var['po'] === 1 ? siparis_ll_toplu_satir($kalemler) : null;
+    if ($llToplu !== null) {
+        if ($llToplu['esit']) {
+            $uyari('ll_toplu', 'Loading List tırın tamamını tek satırda veriyor (Kalibre ' . $llToplu['kalibre'] . ': '
+                . siparis_sayi_bicim($llToplu['palet']) . ' palet / ' . siparis_sayi_bicim($llToplu['koli']) . ' koli) — toplam PO ile aynı; kalibre dağılımı PO\'dan alındı.');
+        } else {
+            $uyari('ll_toplu', 'Loading List tek satır veriyor (Kalibre ' . $llToplu['kalibre'] . ': ' . siparis_sayi_bicim($llToplu['palet']) . ' palet / '
+                . siparis_sayi_bicim($llToplu['koli']) . ' koli) ama PO toplamı ' . siparis_sayi_bicim($llToplu['po_palet']) . ' palet / '
+                . siparis_sayi_bicim($llToplu['po_koli']) . ' koli — kalibre dağılımı PO\'dan alındı; gerçek yüklemeyi kontrol edip gerekirse elle düzeltin.', null, 'hata');
+        }
+    }
     foreach ($kalemler as $k) {
+        if ($llToplu !== null) {                              // LL miktarı kalibreye ait değil → etkin hesabında ve bölüm farkında yok sayılır
+            $k['ll_koli'] = null; $k['ll_palet'] = null;
+            $k['_kaynak']['_yok'] = array_values(array_diff((array)($k['_kaynak']['_yok'] ?? []), ['ll']));
+        }
         $elle = $k['_elle'];
         $yok = array_values(array_filter((array)($k['_kaynak']['_yok'] ?? []), 'is_string'));
         $mK = isset($elle['etkin_koli']) && $k['etkin_koli'] !== null ? (int)$k['etkin_koli'] : null;
@@ -1502,6 +1547,7 @@ function siparis_sevkiyat_yenile(PDO $pdo, int $sid): void
         $deg = [];
         foreach (['po' => 'po_koli', 'll' => 'll_koli', 'pc' => 'pc_koli'] as $src => $kol) {
             if ($var[$src] !== 1) continue;
+            if ($src === 'll' && $llToplu !== null) continue;
             if ($k[$kol] !== null) { $deg[$src] = (int)$k[$kol]; $kaynakToplam[$src] += (int)$k[$kol]; }
             elseif (in_array($src, $yok, true)) $deg[$src] = null;            // bu belgede kalem yok
         }
@@ -1517,6 +1563,7 @@ function siparis_sevkiyat_yenile(PDO $pdo, int $sid): void
             $uyari('cesit_farkli', 'Kalibre ' . $k['kalibre'] . ': çeşit PO\'da "' . $cPo . '", PC\'de "' . $cPc . '".', (string)$k['kalibre']);
         }
     }
+    if ($llToplu !== null) $kaynakToplam['ll'] = $llToplu['koli'];   // tır toplamı yine toplam karşılaştırmasına girer
     $mevcutKaynaklar = array_filter(['po' => $var['po'], 'll' => $var['ll'], 'pc' => $var['pc']]);
     $toplamlar = array_intersect_key($kaynakToplam, $mevcutKaynaklar);
     if (count($toplamlar) > 1 && count(array_unique($toplamlar)) > 1) {

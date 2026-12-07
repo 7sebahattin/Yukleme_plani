@@ -931,5 +931,73 @@ ok('uçtan uca: TC432924.10 iki kalem (14 PC 10 pal + 16 PC 15 pal), toplam 25 p
     && array_sum(array_map(fn($k) => (int)$k['po_palet'], $__kk)) === 25, json_encode([$r['isle'], count($__kk), $__s['toplam_palet'] ?? null]));
 ok('uçtan uca: po_eksik_okuma uyarısı YOK (PO tam okundu)', $__s && !array_filter($__s['_uyarilar'], fn($u) => $u['kod'] === 'po_eksik_okuma'));
 
+echo "\n=== v641. LL tır toplamını tek satırda veriyor (karışık kalibreli tır) → palet/koli ŞİŞMEZ ===\n";
+// Gerçek vaka (12.2026): PO 4 kalibre 8+8+9+8 = 33 palet / 5.280 koli; LL tek satır "10 PC · 33 palet · 5.280 koli"
+// → eskiden kalibre 10 = LL 33 + diğerleri PO = 58 palet / 9.280 koli görünüyordu.
+$__po = siparis_test_fixture('po_uc_kalibre');
+$__po['loadings'] = [$__po['loadings'][0]];
+$__po['loadings'][0]['order_ref'] = 'TC988801.10'; $__po['loadings'][0]['tour'] = '9888000001';
+$r = siparis_test_isle($db, $__po, 'po_ll_toplu');
+$__s = siparis_test_sev($db, 'TC988801.10'); $__sid = (int)$__s['id'];
+ok('PO: 3 kalem, 26 palet / 5.200 koli', $r['isle']['ok'] && count(siparis_kalemler($db, $__sid)) === 3 && (int)$__s['toplam_palet'] === 26 && (int)$__s['toplam_koli'] === 5200);
+$__llDoc = function (string $ref, array $satirlar): array {
+    $d = siparis_test_fixture('ll_plakasiz');
+    $rows = []; $items = []; $tp = 0; $tk = 0;
+    foreach ($satirlar as [$pcs, $pal, $koli]) {
+        $row = $d['rows'][0]; $row['order_ref'] = $ref; $row['tour_id'] = '9888000001'; $row['pcs_per_box'] = $pcs; $row['pallets'] = $pal; $row['colli'] = $koli;
+        $row['description'] = 'Testfruit ' . $pcs . ' PC LOSE (TR)'; $rows[] = $row;
+        $items[] = ['pcs_per_box' => $pcs, 'ian' => '90002', 'pallets' => $pal, 'pf' => 200, 'colli' => $koli, 'unloading_location' => 'TST', 'seq' => 1];
+        $tp += $pal; $tk += $koli;
+    }
+    $d['rows'] = $rows;
+    $d['shipments'] = [['order_ref' => $ref, 'tour_id' => '9888000001', 'pallets' => $tp, 'colli' => $tk, 'row_count' => count($rows), 'unloading_date' => '2026-12-12', 'items' => $items]];
+    $d['total_pallets'] = $tp; $d['total_colli'] = $tk;
+    return $d;
+};
+$r = siparis_test_isle($db, $__llDoc('TC988801.10', [[10, 26, 5200]]), 'll_toplu');
+$__s = siparis_test_sev($db, 'TC988801.10');
+$__kk = []; foreach (siparis_kalemler($db, $__sid) as $k) $__kk[$k['kalibre']] = $k;
+ok('LL ham değeri saklanır (kalibre 10: LL 26 / 5.200)', $r['isle']['ok'] && (int)$__kk['10']['ll_palet'] === 26 && (int)$__kk['10']['ll_koli'] === 5200);
+ok('toplam ŞİŞMEDİ: 26 palet / 5.200 koli (eskiden 48 / 9.600)', (int)$__s['toplam_palet'] === 26 && (int)$__s['toplam_koli'] === 5200, json_encode([$__s['toplam_palet'], $__s['toplam_koli']]));
+ok('etkin = PO dağılımı (10 → 4 pal / 800, 12 → 18, 14 → 4)', (int)$__kk['10']['etkin_palet'] === 4 && (int)$__kk['10']['etkin_koli'] === 800 && $__kk['10']['etkin_kaynak'] === 'po'
+    && (int)$__kk['12']['etkin_palet'] === 18 && (int)$__kk['14']['etkin_palet'] === 4);
+$__kod = array_count_values(array_column($__s['_uyarilar'], 'kod'));
+$__ll = array_values(array_filter($__s['_uyarilar'], fn($u) => $u['kod'] === 'll_toplu'));
+ok('tek ll_toplu bilgisi (seviye uyari), split_differs / toplam_farkli YOK', count($__ll) === 1 && $__ll[0]['seviye'] === 'uyari' && !isset($__kod['split_differs']) && !isset($__kod['toplam_farkli'])
+    && str_contains($__ll[0]['mesaj'], 'Kalibre 10: 26 palet / 5.200 koli'), json_encode($__s['_uyarilar']));
+// elle düzeltme hâlâ en üstte
+$db->prepare('UPDATE siparis_kalemler SET elle_alanlar = ?, etkin_palet = 5, etkin_koli = 1000 WHERE id = ?')->execute([siparis_json(['etkin_palet' => 1, 'etkin_koli' => 1]), (int)$__kk['10']['id']]);
+siparis_sevkiyat_yenile($db, $__sid);
+ok('elle değer korunur (5 + 18 + 4 = 27 palet)', (int)siparis_sevkiyat($db, $__sid)['toplam_palet'] === 27);
+$db->prepare('UPDATE siparis_kalemler SET elle_alanlar = NULL WHERE id = ?')->execute([(int)$__kk['10']['id']]);
+siparis_sevkiyat_yenile($db, $__sid);
+
+// toplam PO'dan farklı tek satır → yine PO dağılımı ama HATA seviyesinde uyarı
+$__po2 = $__po; $__po2['loadings'][0]['order_ref'] = 'TC988802.10'; $__po2['loadings'][0]['tour'] = '9888000002';
+siparis_test_isle($db, $__po2, 'po_ll_toplu2');
+siparis_test_isle($db, $__llDoc('TC988802.10', [[10, 24, 4800]]), 'll_toplu2');
+$__s2 = siparis_test_sev($db, 'TC988802.10');
+$__ll2 = array_values(array_filter($__s2['_uyarilar'], fn($u) => $u['kod'] === 'll_toplu'));
+ok('toplam farklı tek satır: 26 palet (PO dağılımı), ll_toplu seviye hata, toplam_farkli', (int)$__s2['toplam_palet'] === 26 && count($__ll2) === 1 && $__ll2[0]['seviye'] === 'hata'
+    && in_array('toplam_farkli', array_column($__s2['_uyarilar'], 'kod'), true), json_encode($__s2['_uyarilar']));
+
+// kalibre bazında gelen normal LL → eski davranış (LL etkin)
+$__po3 = $__po; $__po3['loadings'][0]['order_ref'] = 'TC988803.10'; $__po3['loadings'][0]['tour'] = '9888000003';
+siparis_test_isle($db, $__po3, 'po_ll_normal');
+siparis_test_isle($db, $__llDoc('TC988803.10', [[10, 6, 1200], [12, 16, 3200], [14, 4, 800]]), 'll_normal');
+$__s3 = siparis_test_sev($db, 'TC988803.10');
+$__k3 = []; foreach (siparis_kalemler($db, (int)$__s3['id']) as $k) $__k3[$k['kalibre']] = $k;
+ok('normal LL: etkin = LL (10 → 6, 12 → 16), toplam 26, ll_toplu YOK', (int)$__k3['10']['etkin_palet'] === 6 && $__k3['10']['etkin_kaynak'] === 'll' && (int)$__k3['12']['etkin_palet'] === 16
+    && (int)$__s3['toplam_palet'] === 26 && !in_array('ll_toplu', array_column($__s3['_uyarilar'], 'kod'), true));
+// LL tek kalibre, o kalibrenin PO miktarını AŞMIYOR (yalnız bir kalibre yüklendi) → tespit edilmez
+ok('saf: tek LL satırı PO miktarını aşmıyorsa null', siparis_ll_toplu_satir([
+    ['kalibre' => '10', 'll_palet' => 4, 'll_koli' => 800, 'po_palet' => 4, 'po_koli' => 800],
+    ['kalibre' => '12', 'll_palet' => null, 'll_koli' => null, 'po_palet' => 18, 'po_koli' => 3600]]) === null);
+ok('saf: tek PO kalemi varsa null', siparis_ll_toplu_satir([['kalibre' => '10', 'll_palet' => 30, 'll_koli' => 6000, 'po_palet' => 26, 'po_koli' => 5200]]) === null);
+// geçmiş: belge eklendi olayı gerçek türle yazılır ("Tanınmayan" değil)
+ok('belge_eklendi olayı tür adıyla ("Loading List: …", "PO: …")', siparis_test_say($db, 'siparis_olaylar', "sevkiyat_id = ? AND tur = 'belge_eklendi' AND aciklama LIKE 'Loading List:%'", [$__sid]) === 1
+    && siparis_test_say($db, 'siparis_olaylar', "sevkiyat_id = ? AND tur = 'belge_eklendi' AND aciklama LIKE 'PO:%'", [$__sid]) === 1
+    && siparis_test_say($db, 'siparis_olaylar', "tur = 'belge_eklendi' AND aciklama LIKE 'Tanınmayan:%'") === 0);
+
 $IS_ADMIN = false;
 siparis_test_bitir();
