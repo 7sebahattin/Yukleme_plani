@@ -21,7 +21,7 @@ require_once __DIR__ . '/siparis_core.php';
 require_once __DIR__ . '/siparis_invoice.php';   // siparis_inv_kv_oku/yaz + SIPARIS_INV_GIRDI_KV_ON (yalnız fonksiyon tanımlar, dompdf YÜKLEMEZ)
 
 /** Avizo ayrıştırıcı/kapı sürümü: ayrıştırıcı düzeltilince bump edilir → yalnız Ödeme düğmesi eski `okunamadi`/`taninmadi` kayıtları yeniden dener. */
-const SIPARIS_ODEME_AVIZO_SURUM = 'a4';   // v635: eksi birim fiyatlı yuvarlama satırı (-0,01) taşıyan debit artık okunur → eski `okunamadi` ve kısmi okunmuş (sayfa_hata > 0) kayıtlar bir kez yeniden denenir · a3 = v529: çok sayfalı + "Invoice" biçimli (kalite) debit → eski `taninmadi` Ödeme düğmesinde bir kez yeniden denenir (a2: v492 debit desteği)
+const SIPARIS_ODEME_AVIZO_SURUM = 'a5';   // v642: tanınmayan PDF'e `odeme_ipucu` yazılır → eski `taninmadi` kayıtları Ödeme düğmesinde bir kez yeniden değerlendirilir · a4: v635: eksi birim fiyatlı yuvarlama satırı (-0,01) taşıyan debit artık okunur → eski `okunamadi` ve kısmi okunmuş (sayfa_hata > 0) kayıtlar bir kez yeniden denenir · a3 = v529: çok sayfalı + "Invoice" biçimli (kalite) debit → eski `taninmadi` Ödeme düğmesinde bir kez yeniden denenir (a2: v492 debit desteği)
 const SIPARIS_ODEME_AVIZ_KV = 'siparis_odeme_aviz_';
 const SIPARIS_ODEME_AVIZ_MAX = 500;
 
@@ -340,7 +340,7 @@ function siparis_odeme_aviz_bekleyen_nedenler(): array
     return [
         'adres_onay' => [1, 'gönderen adres onayı bekliyor'],
         'okunamadi'  => [2, 'okunamadı'],
-        'taninmadi'  => [3, 'avizo olarak tanınmadı'],
+        'taninmadi'  => [3, 'avizoya benzeyen PDF tanınmadı'],
         'tnef'       => [4, 'Outlook winmail.dat (PDF çıkarılamadı)'],
         'pdf_degil'  => [5, 'ek PDF çıkmadı'],
         'pdfsiz'     => [6, 'PDF eki yok'],
@@ -437,7 +437,7 @@ function siparis_odeme_aviz_bekleyenler(PDO $pdo, ?int $simdi = null): array
                     $s = (string)$d['sonuc']; $tur = (string)($d['tur'] ?? '');
                     if (in_array($s, ['alindi', 'zaten'], true)) { if ($tur === 'odeme') $odemeTamam = true; continue; }
                     if ($s === 'okunamadi') { if ($tur === 'odeme') $kodlar[] = 'okunamadi'; continue; }
-                    if ($s === 'taninmadi') { $kodlar[] = 'taninmadi'; continue; }
+                    if ($s === 'taninmadi') { if (($d['odeme_ipucu'] ?? null) === true) $kodlar[] = 'taninmadi'; continue; }   // v642: yalnız içeriği avizo/debit'e benzeyen tanınmayan PDF uyarır (eski kayıt = ipucu yok → sayılmaz)
                     if ($s === 'baska_tur') { if ($tur === 'odeme') $kodlar[] = 'taranmadi'; continue; }   // avizo Sipariş düğmesinde atlanmış → Ödeme taraması bekliyor
                     if ($s === 'ek_yok') { $kodlar[] = 'ek_yok'; continue; }
                     if ($s === 'gecersiz') { $kodlar[] = 'gecersiz'; continue; }

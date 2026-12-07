@@ -405,6 +405,7 @@ function siparis_mail_defter(PDO $pdo, array $mailIds): array
                 'tur' => isset($j['tur']) ? (string)$j['tur'] : null, 'surum' => isset($j['surum']) ? (string)$j['surum'] : null,
                 'mesaj' => isset($j['mesaj']) ? (string)$j['mesaj'] : null,
                 'aviz_surum' => isset($j['aviz_surum']) ? (string)$j['aviz_surum'] : null,
+                'odeme_ipucu' => array_key_exists('odeme_ipucu', $j) ? (bool)$j['odeme_ipucu'] : null,   // v642: null = eski kayıt (bilinmiyor)
                 'odeme' => is_array($j['odeme'] ?? null) ? $j['odeme'] : null,
             ];
         }
@@ -671,7 +672,7 @@ function siparis_mail_ek_isle(PDO $pdo, array $oge, array $beklenen, int $uid, s
             $t = siparis_mail_belge_tur_kodu($doc);
             if ($t === 'odeme') return $odemeIsle($doc);
             if ($beklenen === ['odeme']) {
-                if ($t === 'bilinmiyor') return $kaydet('taninmadi', ['tur' => null], ['sha256' => $sha]);
+                if ($t === 'bilinmiyor') return $kaydet('taninmadi', ['tur' => null], ['sha256' => $sha, 'odeme_ipucu' => !empty($doc['odeme_ipucu'])]);   // v642: ipucu yalnız uyarı bandı içindir
                 return $kaydet('baska_tur', ['tur' => $t], ['sha256' => $sha]);
             }
         }
@@ -690,7 +691,7 @@ function siparis_mail_ek_isle(PDO $pdo, array $oge, array $beklenen, int $uid, s
                 return $kaydet('gecersiz', ['hata' => 'PDF okunamadı (bozuk, şifreli ya da desteklenmeyen biçim).'], ['sha256' => $sha, 'mesaj' => 'PDF okunamadı']);
             }
             $t = siparis_mail_belge_tur_kodu($doc);   // v490: avizo burada `odeme` çıkar → Sipariş/Lojistik taramasında baska_tur (belge satırı açılmaz)
-            if ($t === 'bilinmiyor') return $kaydet('taninmadi', ['tur' => null], ['sha256' => $sha]);
+            if ($t === 'bilinmiyor') return $kaydet('taninmadi', ['tur' => null], ['sha256' => $sha, 'odeme_ipucu' => !empty($doc['odeme_ipucu'])]);   // v642: ipucu yalnız uyarı bandı içindir
             if (!in_array($t, $beklenen, true)) return $kaydet('baska_tur', ['tur' => $t], ['sha256' => $sha]);
         }
 

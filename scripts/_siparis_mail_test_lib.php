@@ -144,6 +144,7 @@ function smt_parse_kancasi_kur(): void
         if (str_starts_with($e, 'bozuk')) return ['doc_type' => 'error', 'error' => 'sentetik'];
         if (str_starts_with($e, 'odeme')) return smt_odeme_doc($e);
         if (str_starts_with($e, 'debit')) return smt_debit_doc($e);
+        if (str_starts_with($e, 'bilinmiyor-aviz')) return ['doc_type' => 'unknown', 'checks' => [], 'warnings' => [], 'odeme_ipucu' => true];   // v642: avizoya benzeyen ama ayrıştırılamayan PDF
         return ['doc_type' => 'unknown', 'checks' => [], 'warnings' => []];
     };
 }
