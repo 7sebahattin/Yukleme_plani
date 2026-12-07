@@ -403,6 +403,17 @@ ok('K15 tarama: avizoya benzeyen tanınmayan PDF → taninmadi + odeme_ipucu=tru
     && ($dfa[$kb]['2']['sonuc'] ?? '') === 'taninmadi' && ($dfa[$kb]['2']['odeme_ipucu'] ?? null) === false, json_encode($dfa));
 $b15 = $bk();
 ok('K16 bant yalnız ipuculu olanı sayar (taninmadi 1)', $b15['taninmadi'] === 1 && $b15['adet'] === $ayni + 1, json_encode($b15));
+// v643: içeriği önceden görülmüş ek sonradan sunucudan silinirse (Ödeme sorgula yeniden indirince 404 → ek_yok) eski karar korunur
+$bos18 = $bk();
+$k18 = $mk('odeme-k18', '2026-10-29 21:30:00'); $k19 = $mk('odeme-k19', '2026-10-29 21:40:00'); $k20 = $mk('odeme-k20', '2026-10-29 21:50:00');
+siparis_mail_defter_yaz($k18, '2', 'taninmadi', $A, 1, ['tur' => null, 'odeme_ipucu' => true]);
+siparis_mail_defter_yaz($k19, '2', 'taninmadi', $A, 1, ['tur' => null]);   // eski kayıt, ipucu bilinmiyor
+foreach ([$k18, $k19] as $kk) siparis_mail_defter_yaz($kk, '2', 'ek_yok', $A, 1, ['mesaj' => 'Ek bulunamadı.']);
+siparis_mail_defter_yaz($k20, '2', 'ek_yok', $A, 1, ['mesaj' => 'Ek bulunamadı.']);   // hiç görülmemiş ek → gerçek eksik
+$b18 = $bk(); $df = siparis_mail_defter($db, [$k18, $k19, $k20]);
+ok('K18 taninmadi(ipucu) + sonradan ek_yok → eski karar korunur: bantta taninmadi sayılır, ek_yok DEĞİL', ($df[$k18]['2']['sonuc'] ?? '') === 'taninmadi' && ($df[$k18]['2']['odeme_ipucu'] ?? null) === true, json_encode($df[$k18] ?? null));
+ok('K19 eski taninmadi (ipucusuz) + ek_yok → sayılmaz; hiç görülmemiş ek_yok → sayılır', $b18['ek_yok'] === $bos18['ek_yok'] + 1 && $b18['taninmadi'] === $bos18['taninmadi'] + 1 && $b18['adet'] === $bos18['adet'] + 2, json_encode($b18) . ' / ' . json_encode($bos18));
+ok('K20 birleşik kayıt güncel sürümü taşır → bir daha indirilmez (son karar)', siparis_mail_defter_son_mu($df[$k18]['2'], ['odeme']) === true && siparis_mail_defter_son_mu($df[$k19]['2'], ['odeme']) === true);
 $db->exec('DELETE FROM mail_messages WHERE id > ' . $ilk642); $db->exec("DELETE FROM audit_log WHERE action = 'siparis_mail_ek' AND record_id > " . $ilk642);
 $seg = static fn(string $t): array => ['text' => $t, 'x' => 10, 'y' => 10, 'w' => 50, 'h' => 10];
 ok('K17 siparis_pdf_odeme_ipucu: Überweisung/Zahlbetrag → true · hesap ekstresi / boş → false', siparis_pdf_odeme_ipucu([1 => [$seg('Zahlbetrag total 1.000,00')]]) === true

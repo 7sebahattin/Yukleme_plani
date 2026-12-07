@@ -400,7 +400,7 @@ function siparis_mail_defter(PDO $pdo, array $mailIds): array
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $j = json_decode((string)$r['new_values'], true);
             if (!is_array($j) || !isset($j['parca'])) continue;
-            $out[(int)$r['record_id']][(string)$j['parca']] = [
+            $yeni = [
                 'sonuc' => (string)($j['sonuc'] ?? ''), 'belge_id' => isset($j['belge_id']) ? (int)$j['belge_id'] : null,
                 'tur' => isset($j['tur']) ? (string)$j['tur'] : null, 'surum' => isset($j['surum']) ? (string)$j['surum'] : null,
                 'mesaj' => isset($j['mesaj']) ? (string)$j['mesaj'] : null,
@@ -408,6 +408,14 @@ function siparis_mail_defter(PDO $pdo, array $mailIds): array
                 'odeme_ipucu' => array_key_exists('odeme_ipucu', $j) ? (bool)$j['odeme_ipucu'] : null,   // v642: null = eski kayıt (bilinmiyor)
                 'odeme' => is_array($j['odeme'] ?? null) ? $j['odeme'] : null,
             ];
+            // v643: içeriği DAHA ÖNCE görülmüş ek (taninmadi/alindi/okunamadi…) sonradan sunucudan silinmişse (Ödeme sorgula yeniden indirirken 404 → ek_yok)
+            //       eski karar KORUNUR (yalnız sürüm alanları yenilenir → yeniden indirilmez); aksi halde "tanınmadı" sonucu "ek sunucuda yok" ile ezilip bant yanlış alarm verirdi.
+            //       adres_onay korunmaz (ödemeye hiç yazılmadı: dosya gittiyse gerçek eksik, bant uyarmalı). İlk kez 404 alan ek (önceki karar yok) ek_yok kalır.
+            $onc = $out[(int)$r['record_id']][(string)$j['parca']] ?? null;
+            if ($onc !== null && $yeni['sonuc'] === 'ek_yok' && in_array($onc['sonuc'], ['taninmadi', 'alindi', 'zaten', 'baska_tur', 'okunamadi', 'silinmis', 'pdf_degil', 'gecersiz'], true)) {
+                $yeni = ['surum' => $yeni['surum'], 'aviz_surum' => $yeni['aviz_surum']] + $onc;
+            }
+            $out[(int)$r['record_id']][(string)$j['parca']] = $yeni;
         }
     }
     return $out;
