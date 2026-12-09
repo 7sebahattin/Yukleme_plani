@@ -3113,6 +3113,7 @@ function beyan_next_statuses(string $current): array {
 }
 
 require_once __DIR__ . '/beyan_permissions.php';
+require_once __DIR__ . '/beyan_kalem.php';       // v644: kalemli beyan (customs_declaration_items; tablo yoksa eski davranış)
 require_once __DIR__ . '/ekran_kilit.php';   // v454: masaüstü ekran kilidi (render_footer/header kullanır)
 function can_beyan(string $perm): bool {
     if (!function_exists('can')) return false;
@@ -3251,7 +3252,13 @@ function beyan_veri_dogrula(array $data): array {
 
 // updated_at saniye hassasiyetinde olduğundan tüm satırın özeti de gerekir.
 // Kayıt kilit altında tekrar okunarak kontrol edilir; migration gerektirmez.
-function beyan_edit_token(array $row): string {
+function beyan_edit_token(array $row, ?PDO $pdo = null): string {
+    // v644: kalemli beyanda kalem özeti de belirtece girer. Kalemsiz beyan / tablo yok → eklenmez,
+    // belirteç ESKİSİYLE BİREBİR AYNI kalır (açık formlar bozulmaz).
+    if (function_exists('beyan_kalem_ozet_digest')) {
+        try { $kalem_ozet = beyan_kalem_ozet_digest($row, $pdo); } catch (Throwable $e) { $kalem_ozet = ''; }
+        if ($kalem_ozet !== '') $row['__kalemler'] = $kalem_ozet;
+    }
     ksort($row);
     return hash('sha256', json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 }
