@@ -231,7 +231,7 @@ ok('beyan_view modal: işaretli kalem id\'leri istekte gider (kalemler)', str_co
 ok('beyan_view: kullanıcı verisi modal listesinde textContent ile basılır', str_contains($VW, "ad.textContent = k.sira"));
 $BL = (string)file_get_contents($ROOT . '/beyanlar.php');
 ok('beyanlar.php: toplu uygunluk kapısı kalemli (kısmen bildirilen beyan kalan kalemle uygun)',
-   str_contains($BL, 'beyan_hks_uygun_kalemler($kalemler') && str_contains($BL, 'beyan_hks_eslesme_tam($r, $kalemli ? $kalemler : null)'));
+   str_contains($BL, 'beyan_hks_uygun_kalemler($kalemler') && str_contains($BL, 'beyan_hks_eslesme_tam($r, $kalemler)'));
 
 // ══ 2. YARDIMCILAR (bellek içi SQLite, kalem_id kolonu VAR) ═════════════════════════════════════════
 echo "\n=== 2. kalem duyarlı yardımcılar ===\n";

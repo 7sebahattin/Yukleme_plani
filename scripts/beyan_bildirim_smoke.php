@@ -415,7 +415,7 @@ ok('secili id\'ler tekillestiriliyor',
 
 // Uygunluk kapisi listede de ayni kurallari aramali.
 ok('liste uygunluk kapisi buton kapisiyla ayni kurallari kullaniyor',
-   strpos($liste, 'beyan_hks_eslesme_tam($r, $kalemli ? $kalemler : null)') !== false
+   strpos($liste, 'beyan_hks_eslesme_tam($r, $kalemler)') !== false
    && strpos($liste, 'beyan_hks_uygun_durumlar()') !== false
    && strpos($liste, "\$r['vehicle_plate']") !== false,
    'listede uygun gorunen bir satir uc noktada reddedilebilir');

@@ -1506,6 +1506,13 @@ function cw_bridge_create_beyan_draft(
             return ['ok' => false, 'errors' => ['Ürün kalemi desteği bu sunucuda yüklü değil.'], 'http_status' => 422];
         }
         $kalemKatalog = cw_bridge_hks_katalog()['urunler'];
+        // hks.write yetkisi yoksa istemcinin gönderdiği kalem HKS ürün id'si GEÇERSİZ (ana alandaki beyan_protect_input
+        // ile aynı kural); ad üzerinden sunucu otomatik eşleşmesi (beyan_hks_urun_otomatik) yine çalışır.
+        if (function_exists('can_beyan') && !can_beyan('hks.write')) {
+            foreach ($items as $__i => $__k) {
+                if (is_array($__k)) { $items[$__i]['hks_urun_id'] = ''; $items[$__i]['hks_urun_ad'] = ''; }
+            }
+        }
         $kd = beyan_kalem_listesi_dogrula($items, $kalemKatalog);
         if ($kd['errors']) {
             return ['ok' => false, 'errors' => array_values(array_unique($kd['errors'])), 'http_status' => 422];

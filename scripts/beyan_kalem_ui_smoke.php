@@ -460,6 +460,12 @@ $r = sayfa('beyan_create.php', 'POST', kalemli_post([1 => ['product_name' => 'na
 $idy = son_beyan_id();
 $ky = kalem_satirlari($idy);
 ok('[yetki] hks.write yokken POST ile gönderilen HKS id yok sayılır (kalem NAR için sunucu otomatik eşleşmesi: 101 — 303 DEĞİL)', beyan_say() === $once + 1 && count($ky) === 2 && $ky[1]['hks_urun_id'] !== '303', json_encode($ky));
+// v644 denetim bulgusu: ad otomatik eşleşmiyorsa istemcinin gönderdiği (katalogda GEÇERLİ) id hks.write'sız kabul EDİLMEMELİ
+$once = beyan_say();
+$r = sayfa('beyan_create.php', 'POST', kalemli_post([1 => ['product_name' => 'ozel urun', 'hks_urun_id' => '303', 'pallet_count' => '1', 'net_kg' => '100', 'gross_kg' => '120']]));
+$idy2 = son_beyan_id();
+$ky2 = kalem_satirlari($idy2);
+ok('[yetki] hks.write yokken otomatik eşleşmeyen ürüne POST ile verilen GEÇERLİ katalog id (303) YAZILMAZ', beyan_say() === $once + 1 && count($ky2) === 2 && trim((string)($ky2[1]['hks_urun_id'] ?? '')) === '', json_encode($ky2));
 $PERMS = ['beyan.read', 'beyan.edit', 'beyan.permissions.detailed'];   // beyan.create YOK
 $r = sayfa('beyan_create.php', 'GET');
 ok('[yetki] create yetkisi yokken oluşturma sayfası açılmaz (kapı değişmedi)', str_contains($r['html'], '__HATA__') && str_contains($r['html'], 'forbidden'));

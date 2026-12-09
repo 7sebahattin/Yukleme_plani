@@ -215,7 +215,7 @@ $bildirim_uygun = function (array $r) use ($toplu_yetki, $aktif_bagli, $aktif_ka
         : isset($aktif_bagli[(int)$r['id']]);
     return $toplu_yetki
         && trim((string)($r['vehicle_plate'] ?? '')) !== ''
-        && beyan_hks_eslesme_tam($r, $kalemli ? $kalemler : null)
+        && beyan_hks_eslesme_tam($r, $kalemler)
         && (float)($r['net_kg'] ?? 0) > 0
         && in_array((string)$r['status'], beyan_hks_uygun_durumlar(), true)
         && !$bag_engeli;

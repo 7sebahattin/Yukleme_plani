@@ -75,7 +75,7 @@ foreach (array_values($declarations) as $i => $d) {
         if ($ek && !$kalem_hazir) {
             $errors[] = 'Birden çok ürünlü (kalemli) beyan için kalem tablosu kurulu değil (migrate.php › Beyan Kalemleri).';
         } elseif ($ek) {
-            $kh = beyan_kalem_post_hazirla($d, '', $ek, $errors, [], true, $kalem_katalog);
+            $kh = beyan_kalem_post_hazirla($d, '', $ek, $errors, [], function_exists('can_beyan') ? can_beyan('hks.write') : false, $kalem_katalog);
             $errors = array_merge($errors, $kh['errors']);
             if ($kh['items']) $kalem_listeleri[$i] = $kh['items'];
         }

@@ -101,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($bk_hazir && array_key_exists('bk_alan', $_POST)) {
         $bk_ek = beyan_kalem_ek_oku($_POST['items'] ?? null);
         if ($bk_ek) {
-            $bk = beyan_kalem_post_hazirla($f, (string)(($hks ?? [])['urun_id'] ?? ''), $bk_ek, $errors);
+            $bk = beyan_kalem_post_hazirla($f, (string)(($hks ?? [])['urun_id'] ?? ''), $bk_ek, $errors, [], can_beyan('hks.write'));
             $errors = array_merge($errors, $bk['errors']);
             $bk_kalemler = $bk['items'];
         }

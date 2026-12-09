@@ -159,7 +159,7 @@ function bb_taslak_kur(array $beyan, string $sifatId, string $turId, int $userId
     // "Her ürün için 1 kez bildirim" — aktif (taslak|gonderildi|silindi) bir bağ varsa ikincisi açılmaz
     // (kalemli beyanda KALEM başına). İptal/hata satırları aktif sayılmaz; kullanıcı düzeltip yeniden deneyebilir.
     if ($kalemId !== null) {
-        $coz = beyan_hks_kalem_bag_coz($bid, $kalemler, true);
+        $coz = beyan_hks_kalem_bag_coz($bid, $kalemler, false);
         if ($coz['yetim']) {
             // Kalemler bildirimden sonra düzenlenmiş ve eski bağ hiçbir kaleme eşlenemiyor: hangi ürünün
             // bildirildiği belirsiz → yeni taslak AÇILMAZ (mükerrer rüsum riski).
@@ -598,7 +598,7 @@ case 'toplu_hazirla': {
         $kalemSayisi = 0;
         if (count($kalemler) >= 2) {
             // v644 kalemli: bağı olmayan kalemlerden en az biri açılabilirse beyan uygundur (kısmi bildirilmiş beyan da).
-            $coz = beyan_hks_kalem_bag_coz($bid, $kalemler, true);
+            $coz = beyan_hks_kalem_bag_coz($bid, $kalemler, false);
             $engel = null;
             if (!beyan_kalem_bag_kolonu_var()) {
                 $engel = 'Kalemli beyan için bildirim kapalı: kalem bağ kolonu kurulu değil (migrate.php › Beyan Kalemleri).';

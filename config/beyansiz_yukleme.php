@@ -406,6 +406,16 @@ function hks_partili_gonderim_beyana_isle(array $ortak, array $taslak, string $g
                                     AND COALESCE(hks_urun_id, '') = ? LIMIT 1");
             $var->execute([$partiU, $parti, $urunId]);
             if ($var->fetchColumn() !== false) return $bos;
+            // v644: kalemli beyanın ana satırında hks_urun_id NULL'dır — aynı parti + aynı HKS ürünlü KALEM de "var" sayılır.
+            if (function_exists('beyan_kalem_hazir') && beyan_kalem_hazir($pdo)) {
+                try {
+                    $kv = $pdo->prepare("SELECT 1 FROM customs_declaration_items i
+                                         JOIN customs_declarations d ON d.id = i.declaration_id
+                                         WHERE d.deleted_at IS NULL AND (d.party_no = ? OR d.party_no = ?) AND i.hks_urun_id = ? LIMIT 1");
+                    $kv->execute([$partiU, $parti, $urunId]);
+                    if ($kv->fetchColumn() !== false) return $bos;
+                } catch (Throwable $e) { /* kalem sorgusu başarısız → eski kontrol yeterli */ }
+            }
 
             $kendiTx = !$pdo->inTransaction();
             if ($kendiTx) $pdo->beginTransaction();
