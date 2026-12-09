@@ -553,12 +553,53 @@ function beyan_kalem_metinden(string $metin, array $katalogUrunler = []): array 
     $satirlar = preg_split('/\R/u', $metin) ?: [];
     $bloklar = [];
     $cur = null;
+    // Bir satırdaki (ya da başlığın devamındaki) brüt / net / "<CİNS> <N> KASA" bilgilerini bloğa işler.
+    // Tek satıra sığmış ("4 PALET NAR HİCAZ TAHTA 576 KASA BRÜT 3.716 NET 3.328") biçimi de kapsar.
+    $isle = function (string $s, array &$blok): void {
+        $f = beyan_kalem_fold($s);
+        if (preg_match('/\b(?:brut|burut|burt)\b[^\d]*?(\d[\d.,]*)/', $f, $m)) {
+            $blok['brut'] = beyan_kalem_sayi_oku($m[1]);
+        }
+        if (preg_match('/\bnet\b[^\d]*?(\d[\d.,]*)/', $f, $m)) {
+            $blok['net'] = beyan_kalem_sayi_oku($m[1]);
+        }
+        $k = (string)preg_replace('/\b(?:b[uü]?r[uü]?t|net)\b\s*[:=\-]?\s*\d[\d.,]*/iu', ' ', $s);
+        $ekle = function (string $cins, $adetHam) use (&$blok): void {
+            $adet = beyan_kalem_sayi_oku((string)$adetHam);
+            if ($adet === null) return;
+            $blok['kasa'] = ($blok['kasa'] ?? 0) + (int)$adet;
+            $c = tr_buyuk(trim($cins));
+            if ($c !== '' && !in_array($c, $blok['cins'], true)) $blok['cins'][] = $c;
+        };
+        // "TAHTA : 576 KASA" / "PLASTİK 288 KASA"
+        if (preg_match_all('/([^\d:=\-,;]*?)\s*[:=\-]?\s*(\d[\d.,]*)\s*kasa\b/iu', $k, $mm, PREG_SET_ORDER)) {
+            foreach ($mm as $x) {
+                $cins = trim($x[1]);
+                if ($cins !== '' && preg_match('/\p{L}/u', $cins)) { $ekle($cins, $x[2]); continue; }
+                // "576 TAHTA KASA" biçiminde cins sayıdan sonra gelir; yukarıdaki eşleşme cinssiz kaldı
+            }
+        }
+        // "576 TAHTA KASA" / "288 PLASTİK KASA"
+        if (preg_match_all('/(\d[\d.,]*)\s+([\p{L}]+)\s+kasa\b/iu', $k, $mm, PREG_SET_ORDER)) {
+            foreach ($mm as $x) $ekle($x[2], $x[1]);
+        }
+    };
     foreach ($satirlar as $ham) {
         $s = trim((string)$ham);
+        $s = trim((string)preg_replace('/^[^\p{L}\p{N}]+/u', '', $s));   // madde imi, yıldız, emoji, LRM vb.
         if ($s === '') continue;
-        if (preg_match('/^(\d+)\s*palet\s+(\S.*)$/iu', $s, $m)) {
+        if (preg_match('/^(\d+)\s*palet\b\s*[:\-]?\s*(\S.*)$/iu', $s, $m)) {
             if ($cur !== null) $bloklar[] = $cur;
-            $cur = ['palet' => (int)$m[1], 'baslik' => trim($m[2]), 'brut' => null, 'net' => null, 'kasa' => null, 'cins' => []];
+            $baslik = trim((string)preg_replace('/[^\p{L}\p{N}\)]+$/u', '', trim($m[2])));
+            $kalan = '';
+            if (preg_match('/\b(?:b[uü]?r[uü]?t|net)\b|\b(?:tahta|plastik|plastic|karton)\b|\d[\d.,]*\s*(?:\p{L}+\s+)?kasa\b/iu', $baslik, $pm, PREG_OFFSET_CAPTURE)
+                && $pm[0][1] > 0) {
+                $kalan = substr($baslik, $pm[0][1]);
+                $baslik = trim(substr($baslik, 0, $pm[0][1]));
+            }
+            $baslik = trim((string)preg_replace('/[^\p{L}\p{N}\)]+$/u', '', $baslik));
+            $cur = ['palet' => (int)$m[1], 'baslik' => $baslik, 'brut' => null, 'net' => null, 'kasa' => null, 'cins' => []];
+            if ($kalan !== '') $isle($kalan, $cur);
             continue;
         }
         if ($cur === null) continue;
@@ -568,24 +609,7 @@ function beyan_kalem_metinden(string $metin, array $katalogUrunler = []): array 
             $cur = null;
             continue;
         }
-        if (preg_match('/^(?:brut|burut|burt)\b[^\d]*(\d[\d.,]*)/', $f, $m)) {
-            $cur['brut'] = beyan_kalem_sayi_oku($m[1]);
-            continue;
-        }
-        if (preg_match('/^net\b[^\d]*(\d[\d.,]*)/', $f, $m)) {
-            $cur['net'] = beyan_kalem_sayi_oku($m[1]);
-            continue;
-        }
-        // "<CİNS> : <N> KASA" — cins özgün metinden (fold 1:1 karakter eşlemeli, ama güvenli: ayrı regex)
-        if (preg_match('/^([^\d:=\-]+?)\s*[:=\-]?\s*(\d[\d.,]*)\s*kasa\b/iu', $s, $m)
-            && preg_match('/\p{L}/u', $m[1])) {
-            $adet = beyan_kalem_sayi_oku($m[2]);
-            if ($adet !== null) {
-                $cur['kasa'] = ($cur['kasa'] ?? 0) + (int)$adet;
-                $cins = tr_buyuk(trim($m[1]));
-                if ($cins !== '' && !in_array($cins, $cur['cins'], true)) $cur['cins'][] = $cins;
-            }
-        }
+        $isle($s, $cur);
     }
     if ($cur !== null) $bloklar[] = $cur;
     if (count($bloklar) < 2) return [];

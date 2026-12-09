@@ -1337,8 +1337,13 @@ function cw_bridge_process_message(
 
     $hashes = cw_bridge_message_hashes($chatName, $senderName, $msgTs, $rawText);
     $dup = cw_bridge_find_duplicate($pdo, $chatName, $sourceMsgId, $hashes['normalized_hash'], $hashes['text_hash']);
-    if ($dup !== null && !$forceReparse) {
-        $prevAi = json_decode((string)($dup['ai_result_json'] ?? ''), true);
+    // v645: v644 öncesi (ürün kalemi alanı olmayan) ve henüz beyana dönüşmemiş eski sonuç ÖNBELLEKTEN
+    // sunulmaz — aynı mesaj yeniden ayrıştırılır; yoksa 2-3 ürünlü mesaj kalemsiz/boş ürünle görünür kalırdı.
+    $prevAiPeek = $dup !== null ? json_decode((string)($dup['ai_result_json'] ?? ''), true) : null;
+    $eskiSonuc = $dup !== null && $dup['declaration_id'] === null
+        && (!is_array($prevAiPeek) || !array_key_exists('items', $prevAiPeek));
+    if ($dup !== null && !$forceReparse && !$eskiSonuc) {
+        $prevAi = $prevAiPeek;
         return [
             'ok'                => true,
             'duplicate'         => true,
