@@ -20,8 +20,13 @@ const state = {
   schema: null,
   scanResult: null,
   duplicates: {},
-  activeReview: null
+  activeReview: null,
+  reviewItems: []   // v644: ürün kalemleri (>=2 ise "kalemli" mod; üstteki tek ürün alanları toplam/salt-okunur olur)
 };
+
+// Ürün kalemi (items) alanları ve üstteki tek-ürün alanlarıyla eşleşmesi (v644)
+const ITEM_FIELDS = ['product_name', 'product_variety', 'hks_urun_id', 'pallet_count', 'crate_count', 'crate_type', 'gross_kg', 'net_kg'];
+const TOTAL_FIELDS = ['product_name', 'product_variety', 'pallet_count', 'crate_count', 'crate_type', 'gross_kg', 'net_kg'];
 
 const el = {
   connDot: document.getElementById('connDot'),
@@ -383,6 +388,9 @@ async function handleParseItem(item, buttonEl = null, chatOverride = null) {
     }
   };
 
+  const aiItems = Array.isArray(state.activeReview.ai_result.items) ? state.activeReview.ai_result.items : [];
+  state.reviewItems = aiItems.length >= 2 && itemsEnabled() ? aiItems.map(itemFromAi) : [];
+
   resetApproveButton();
   renderReviewScreen();
   setView('review');
@@ -399,6 +407,306 @@ async function handleParseFromPage(pending) {
     chat_name: pending.chat_name || '',
     chat_type: pending.chat_type || 'unknown'
   });
+}
+
+// ── Ürün kalemleri (v644) ─────────────────────────────────
+// Sunucu "items_enabled=true" demedikçe (kalem tablosu kurulu değil / eski sunucu) çok ürünlü arayüz KAPALIdır;
+// bu durumda AI'nın bulduğu kalemler yalnız bilgi notu olarak gösterilir, toplamlar tek satır olarak kaydedilir.
+function itemsEnabled() {
+  return !!(state.schema && state.schema.items_enabled === true);
+}
+
+function maxItems() {
+  return (state.schema && Number(state.schema.max_items)) || 20;
+}
+
+function numToStr(v) {
+  if (v === null || v === undefined || v === '') return '';
+  const n = Number(v);
+  if (!isFinite(n)) return String(v);
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 1000) / 1000);
+}
+
+function itemFromAi(it) {
+  const o = { uncertain: Array.isArray(it.uncertain) ? it.uncertain.slice() : [] };
+  ITEM_FIELDS.forEach((f) => {
+    o[f] = f === 'product_name' || f === 'product_variety' || f === 'crate_type' || f === 'hks_urun_id'
+      ? String(it[f] == null ? '' : it[f])
+      : numToStr(it[f]);
+  });
+  return o;
+}
+
+function blankItem() {
+  const o = { uncertain: [] };
+  ITEM_FIELDS.forEach((f) => { o[f] = ''; });
+  return o;
+}
+
+// Türkçe sayı: "3.716" -> 3716, "12,5" -> 12.5; okunamazsa null
+function trNum(v) {
+  let s = String(v == null ? '' : v).replace(/[\s ]/g, '');
+  if (s === '') return null;
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+  else s = s.replace(',', '.');
+  const n = Number(s);
+  return isFinite(n) && n >= 0 ? n : null;
+}
+
+function sumItems(items, field) {
+  let any = false;
+  let t = 0;
+  items.forEach((it) => {
+    const n = trNum(it[field]);
+    if (n !== null) { any = true; t += n; }
+  });
+  return any ? Math.round(t * 1000) / 1000 : null;
+}
+
+function joinDistinct(items, field, max) {
+  const seen = new Set();
+  const out = [];
+  items.forEach((it) => {
+    const v = String(it[field] || '').trim().toLocaleUpperCase('tr-TR');
+    if (v && !seen.has(v)) { seen.add(v); out.push(v); }
+  });
+  const j = out.join(' + ');
+  return j.length > max ? j.slice(0, max).replace(/[ +]+$/, '') : j;
+}
+
+function itemTotals(items) {
+  return {
+    pallet_count: sumItems(items, 'pallet_count'),
+    crate_count: sumItems(items, 'crate_count'),
+    gross_kg: sumItems(items, 'gross_kg'),
+    net_kg: sumItems(items, 'net_kg'),
+    product_name: joinDistinct(items, 'product_name', 150),
+    product_variety: joinDistinct(items, 'product_variety', 150),
+    crate_type: joinDistinct(items, 'crate_type', 100)
+  };
+}
+
+function isMulti() {
+  return state.reviewItems.length >= 2;
+}
+
+function topInput(name) {
+  return document.getElementById(`rf_${name}`);
+}
+
+// Üstteki tek ürün alanlarını kalemlerin toplamı/özetiyle doldurur ve kalemli modda salt-okunur yapar
+function applyItemsMode() {
+  const multi = isMulti();
+  const tot = multi ? itemTotals(state.reviewItems) : null;
+  TOTAL_FIELDS.forEach((f) => {
+    const inp = topInput(f);
+    if (!inp) return;
+    inp.readOnly = multi;
+    if (inp.parentElement) inp.parentElement.classList.toggle('is-total', multi);
+    if (multi) inp.value = typeof tot[f] === 'number' ? numToStr(tot[f]) : (tot[f] == null ? '' : String(tot[f]));
+  });
+  const hks = topInput('hks_urun_id');
+  if (hks) {
+    if (multi) hks.value = '';
+    hks.disabled = multi || (state.schema && state.schema.permissions && state.schema.permissions.hks_write === false);
+    if (hks.parentElement) hks.parentElement.classList.toggle('is-total', multi);
+  }
+  const totEl = document.getElementById('itemsTotals');
+  if (totEl) {
+    if (multi) {
+      totEl.hidden = false;
+      totEl.innerHTML =
+        `<strong>Toplam (${state.reviewItems.length} ürün):</strong> ` +
+        `Palet ${escapeHtml(numToStr(tot.pallet_count) || '—')} · Kasa ${escapeHtml(numToStr(tot.crate_count) || '—')} · ` +
+        `Brüt ${escapeHtml(numToStr(tot.gross_kg) || '—')} KG · Net ${escapeHtml(numToStr(tot.net_kg) || '—')} KG`;
+    } else {
+      totEl.hidden = true;
+      totEl.textContent = '';
+    }
+  }
+}
+
+// Tek ürünlü moddaki üst alanlardan kalem üretir (≥2'ye geçerken ilk kalem)
+function itemFromTopFields() {
+  const o = blankItem();
+  ITEM_FIELDS.forEach((f) => {
+    const inp = topInput(f);
+    if (inp) o[f] = String(inp.value || '');
+  });
+  return o;
+}
+
+// Kalem #1'i (tek ürüne dönerken) üst alanlara geri yazar
+function itemToTopFields(it) {
+  ITEM_FIELDS.forEach((f) => {
+    const inp = topInput(f);
+    if (inp) inp.value = it[f] || '';
+  });
+}
+
+function addItem() {
+  if (!itemsEnabled()) return;
+  if (state.reviewItems.length >= maxItems()) {
+    showAlert('warn', `En fazla ${maxItems()} ürün (kalem) eklenebilir.`);
+    return;
+  }
+  if (!isMulti()) {
+    state.reviewItems = [itemFromTopFields(), blankItem()];
+  } else {
+    state.reviewItems.push(blankItem());
+  }
+  renderItemsBlock();
+  applyItemsMode();
+  const cards = document.querySelectorAll('#itemsList .item-card');
+  const last = cards[cards.length - 1];
+  if (last) {
+    const first = last.querySelector('input');
+    if (first) first.focus();
+  }
+}
+
+function removeItem(idx) {
+  if (idx < 0 || idx >= state.reviewItems.length) return;
+  state.reviewItems.splice(idx, 1);
+  if (state.reviewItems.length <= 1) {
+    const only = state.reviewItems[0] || null;
+    state.reviewItems = [];
+    if (only) itemToTopFields(only);
+  }
+  renderItemsBlock();
+  applyItemsMode();
+}
+
+// "Ürün ve Miktarlar" bölümündeki kalem kartları + "＋ Ürün ekle" + canlı toplam
+function renderItemsBlock() {
+  let block = document.getElementById('itemsBlock');
+  if (!block) {
+    block = document.createElement('div');
+    block.id = 'itemsBlock';
+    block.className = 'items-block';
+  }
+  block.innerHTML = '';
+  const schema = state.schema || {};
+  const perms = schema.permissions || {};
+  const ai = (state.activeReview && state.activeReview.ai_result) || {};
+  const aiItems = Array.isArray(ai.items) ? ai.items : [];
+
+  if (!itemsEnabled()) {
+    if (aiItems.length >= 2) {
+      const lines = aiItems.map((it, i) =>
+        `${i + 1}. ${[it.product_name, it.product_variety].filter(Boolean).join(' ') || '—'}: ` +
+        `${it.pallet_count != null ? it.pallet_count + ' palet' : ''}${it.crate_count != null ? ', ' + it.crate_count + ' kasa' : ''}` +
+        `${it.gross_kg != null ? ', brüt ' + numToStr(it.gross_kg) : ''}${it.net_kg != null ? ', net ' + numToStr(it.net_kg) : ''}`
+      );
+      const note = document.createElement('div');
+      note.className = 'alert warn';
+      note.innerHTML = `<strong>Mesajda ${aiItems.length} ürün bulundu</strong> ancak sunucuda beyan kalem tablosu kurulu değil ` +
+        '(yönetici: migrate.php › "Beyan Kalemleri"). Taslak şimdilik <strong>toplamlarla tek satır</strong> olarak oluşturulur.<br>' +
+        lines.map(escapeHtml).join('<br>');
+      block.appendChild(note);
+    }
+    return block;
+  }
+
+  const multi = isMulti();
+  if (multi) {
+    const hint = document.createElement('div');
+    hint.className = 'items-hint muted small';
+    hint.textContent = 'Birden çok ürün var: aşağıdaki "Ürün" ve "Miktar" alanları kalemlerin toplamıdır (salt okunur).';
+    block.appendChild(hint);
+
+    const list = document.createElement('div');
+    list.id = 'itemsList';
+    list.className = 'items-list';
+    state.reviewItems.forEach((it, idx) => {
+      const unc = new Set(it.uncertain || []);
+      const card = document.createElement('div');
+      card.className = 'item-card';
+      card.dataset.itemIdx = String(idx);
+
+      const head = document.createElement('div');
+      head.className = 'item-head';
+      head.innerHTML = `<strong>Ürün ${idx + 1}</strong>`;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'btn btn-ghost btn-xs item-remove';
+      rm.textContent = 'Kaldır';
+      rm.setAttribute('aria-label', `Ürün ${idx + 1} kaldır`);
+      rm.addEventListener('click', () => removeItem(idx));
+      head.appendChild(rm);
+      card.appendChild(head);
+
+      const grid = document.createElement('div');
+      grid.className = 'fields-grid';
+      (schema.item_fields || []).forEach((fd) => {
+        const name = fd.name;
+        if (fd.permission_group && perms[`${fd.permission_group}_read`] === false) return;
+        const isUnc = unc.has(name);
+        const wrap = document.createElement('div');
+        wrap.className = 'field-item' + (isUnc ? ' is-uncertain' : '');
+        const lbl = document.createElement('label');
+        lbl.htmlFor = `it_${idx}_${name}`;
+        lbl.innerHTML = `${escapeHtml(fd.label)}${isUnc ? ' <span class="badge badge-amber">Kontrol</span>' : ''}`;
+        wrap.appendChild(lbl);
+
+        let input;
+        if (name === 'hks_urun_id') {
+          input = document.createElement('select');
+          input.innerHTML = '<option value="">— otomatik / seçilmedi —</option>';
+          (schema.hks_urunler || []).forEach((u) => {
+            const opt = document.createElement('option');
+            opt.value = u.id;
+            opt.textContent = u.ad;
+            if (String(it.hks_urun_id) === String(u.id)) opt.selected = true;
+            input.appendChild(opt);
+          });
+          if (perms.hks_write === false) input.disabled = true;
+        } else {
+          input = document.createElement('input');
+          input.type = 'text';
+          if (fd.type === 'integer' || fd.type === 'number') input.inputMode = 'decimal';
+          input.value = it[name] || '';
+        }
+        input.id = `it_${idx}_${name}`;
+        input.dataset.itemField = name;
+        input.dataset.itemIdx = String(idx);
+        const onChange = () => {
+          it[name] = input.value;
+          if (it.uncertain && it.uncertain.length) {
+            // Kullanıcı düzelttiği alanın "Kontrol" işaretini kaldırır
+            it.uncertain = it.uncertain.filter((x) => x !== name);
+            wrap.classList.remove('is-uncertain');
+            const b = lbl.querySelector('.badge');
+            if (b) b.remove();
+          }
+          applyItemsMode();
+        };
+        input.addEventListener('input', onChange);
+        input.addEventListener('change', onChange);
+        wrap.appendChild(input);
+        grid.appendChild(wrap);
+      });
+      card.appendChild(grid);
+      list.appendChild(card);
+    });
+    block.appendChild(list);
+  }
+
+  const tot = document.createElement('div');
+  tot.id = 'itemsTotals';
+  tot.className = 'items-total';
+  tot.hidden = true;
+  block.appendChild(tot);
+
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.id = 'btnAddItem';
+  add.className = 'btn btn-secondary btn-xs';
+  add.textContent = '＋ Ürün ekle';
+  add.disabled = state.reviewItems.length >= maxItems();
+  add.addEventListener('click', addItem);
+  block.appendChild(add);
+  return block;
 }
 
 function renderReviewScreen() {
@@ -488,6 +796,10 @@ function renderReviewScreen() {
     heading.textContent = secTitle;
     el.reviewFieldsContainer.appendChild(heading);
 
+    if (secKey === 'urun') {
+      el.reviewFieldsContainer.appendChild(renderItemsBlock());
+    }
+
     const grid = document.createElement('div');
     grid.className = 'fields-grid';
 
@@ -560,6 +872,8 @@ function renderReviewScreen() {
 
     el.reviewFieldsContainer.appendChild(grid);
   }
+
+  applyItemsMode();
 }
 
 async function handleApproveDraft(evt) {
@@ -576,12 +890,21 @@ async function handleApproveDraft(evt) {
   el.btnApproveDraft.textContent = 'Kaydediliyor…';
   showAlert('', '');
 
-  const res = await sendBg({
+  const payload = {
     type: 'CREATE_DRAFT',
     bridge_message_id: state.activeReview.bridge_message_id,
     fields,
     confirm: true
-  });
+  };
+  // v644: kalemli modda ürün kalemleri de gönderilir; tek ürünlü akış eskisi gibi yalnız fields taşır
+  if (isMulti()) {
+    payload.items = state.reviewItems.map((it) => {
+      const o = {};
+      ITEM_FIELDS.forEach((f) => { o[f] = String(it[f] == null ? '' : it[f]).trim(); });
+      return o;
+    });
+  }
+  const res = await sendBg(payload);
 
   el.btnApproveDraft.disabled = false;
   el.btnApproveDraft.textContent = 'Onayla ve Taslak Oluştur';
@@ -638,6 +961,7 @@ el.btnScan.addEventListener('click', () => handleScan(false));
 el.chkShowAll.addEventListener('change', renderScanResults);
 el.btnBackToList.addEventListener('click', () => {
   showAlert('', '');
+  state.reviewItems = [];
   resetApproveButton();
   setView('scan');
 });

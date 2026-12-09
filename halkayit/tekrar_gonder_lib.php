@@ -629,6 +629,7 @@ function hks_gonderim_audit_ctx(array $t, array $ortak, array $satirlar, bool $p
     'istenen_kg' => round($kg, 3),
     'beyan_id' => (is_array($kaynak) && ($kaynak['tip'] ?? '') === 'beyan') ? (int)($kaynak['beyanId'] ?? 0) : 0,
     'beyansiz_id' => (is_array($kaynak) && ($kaynak['tip'] ?? '') === 'beyansiz') ? (int)($kaynak['kayitId'] ?? 0) : 0,
+    'kalem_id' => (is_array($kaynak) && ($kaynak['tip'] ?? '') === 'beyan') ? (int)($kaynak['kalemId'] ?? 0) : 0,   // v644 (yalnız kalemli beyan)
     'satirlar' => $satirlar,   // yalnız başarılı kg hesabı için okunur, payload'a girmez
   ];
 }
@@ -649,6 +650,7 @@ function hks_gonderim_audit_payload(string $tur, array $ctx, ?array $sonuc = nul
   ];
   if (!empty($ctx['beyan_id'])) $p['beyan_id'] = (int)$ctx['beyan_id'];
   if (!empty($ctx['beyansiz_id'])) $p['beyansiz_id'] = (int)$ctx['beyansiz_id'];
+  if (!empty($ctx['kalem_id'])) $p['kalem_id'] = (int)$ctx['kalem_id'];
   if ($tur === 'basla' || $sonuc === null) {
     if ($tur === 'belirsiz' && !empty($ctx['exception_sinifi'])) {
       $p['exception_sinifi'] = hks_gonderim_audit_metin($ctx['exception_sinifi'], 80);

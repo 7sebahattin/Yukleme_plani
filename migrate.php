@@ -26,6 +26,7 @@ require_once __DIR__ . '/config/mail_core.php';
 // Siparişler (v371): tablolar YALNIZ buradan (admin, CSRF, audit) kurulur; sayfalar şema değiştirmez.
 require_once __DIR__ . '/config/siparis_core.php';
 require_once __DIR__ . '/config/beyansiz_yukleme.php';   // v498 Yükleme Bildir (beyansız yükleme) tablosu
+require_once __DIR__ . '/config/beyan_kalem.php';        // v644 Kalemli beyan (customs_declaration_items + beyan_hks_bildirim.kalem_id; yalnız şema kartı)
 require_once __DIR__ . '/config/urun_siparis.php';   // v409 Ürün Siparişleri (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/uretim.php';   // v507 Günlük Üretim tabloları (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/frugro_core.php';    // Frugro Siparişler (yalnız CREATE TABLE kartı)
@@ -151,6 +152,7 @@ $mail_results = []; $mail_ran = false;   // Mail Merkezi (7 yeni tablo)
 $siparis_results = []; $siparis_ran = false;   // Siparişler v371 (10 yeni tablo)
 $siparis_yig_results = []; $siparis_yig_ran = false;       // Siparişler v387 (yurt içi gümrük: 1 nullable kolon)
 $bsz_results = []; $bsz_ran = false;                            // v498 beyansiz_yukleme tablosu
+$bkal_results = []; $bkal_ran = false;                          // v644 Beyan Kalemleri (kalem tablosu + bildirim kalem_id)
 $usip_results = []; $usip_ran = false;                          // v409 Ürün Siparişleri tabloları
 $frg_results = []; $frg_ran = false;                            // Frugro Siparişler (3 yeni tablo)
 $depo_mesaj = []; $depo_ran = false;                             // Depolar (v574: yeni depo kayıt sistemi + geçiş)
@@ -473,6 +475,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     foreach ($bsz_results as $sr) {
         if ($sr['durum'] === 'olusturuldu') {
             audit_log_event('migrate', 'beyansiz_yukleme', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'beyan_kalem') {
+    csrf_check($_POST['csrf'] ?? null);
+    $bkal_ran     = true;
+    $bkal_results = beyan_kalem_migrate($pdo);
+    foreach ($bkal_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'beyan_kalem', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        } elseif ($sr['durum'] === 'eklendi') {
+            audit_log_event('migrate', 'beyan_kalem', null, null, ['operation' => 'add_column', 'column' => $sr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'urun_siparis') {
@@ -1198,6 +1211,28 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="beyansiz_yukleme">
       <button type="submit" class="btn btn-primary">Beyansız Yükleme Tablosunu Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('beyan-kalemleri'); ?>
+    <h2 style="margin-top:0;">Beyanlar — Beyan Kalemleri (çok ürünlü beyan)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>customs_declaration_items</code> tablosunu ekler ve <code>beyan_hks_bildirim</code> tablosuna
+      tek nullable kolon (<code>kalem_id</code>) + index ekler. Mevcut beyanlara dokunmaz (tek ürünlü ve eski beyanlar tablosuz kalır).
+      Çalıştırılmazsa "Ürün ekle" arayüzü gizlenir ve Beyanlar eskisi gibi çalışır.
+      <?php if ($bkal_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($bkal_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $bkalTablo = beyan_kalem_hazir($pdo); $bkalKolon = beyan_kalem_bag_kolonu_var($pdo); $bkalHazir = $bkalTablo && $bkalKolon; ?>
+    <p style="font-weight:600;color:<?= $bkalHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $bkalHazir ? '✓ Tablo ve kalem_id kolonu var' : ('✗ ' . (!$bkalTablo ? 'Kalem tablosu eksik' : 'kalem_id kolonu eksik')) ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="beyan_kalem">
+      <button type="submit" class="btn btn-primary">Beyan Kalem Tablosunu Oluştur</button>
     </form>
   <?php mg_kart_kapat(); ?>
 

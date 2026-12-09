@@ -10,6 +10,8 @@ $auth_user = require_login();
 if (!can_beyan('create')) forbidden();
 
 $errors = [];
+$bk_hazir = beyan_kalem_hazir();   // v644: kalem tablosu kurulu mu? (yoksa "Ürün ekle" hiç çizilmez)
+$bk_ek = [];                       // ek kalem blokları (hata sonrası formu yeniden çizmek için)
 // v576: OGL sevkiyat sayfasından "Beyan ekle" ile gelindiyse kaydedilen beyan o sevkiyata otomatik bağlanır.
 $sip_sid = (int)($_POST['sip_sid'] ?? $_GET['sip_sid'] ?? 0);
 if ($sip_sid > 0 && !(function_exists('can_siparis') && can_siparis('match'))) $sip_sid = 0;
@@ -93,6 +95,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try { $hks = beyan_hks_form_oku($_POST); }
     catch (InvalidArgumentException $e) { $errors[] = $e->getMessage(); }
 
+    // v644 — kalemli beyan: "Ürün ekle" bloklarından (items[N][...]) gelen ek ürünler. Kalem tablosu kurulu değilse
+    // ya da ek blok yoksa eski tek ürün yolu AYNEN çalışır. Doğrulama beyan satırı yazılmadan ÖNCE.
+    $bk_kalemler = null;
+    if ($bk_hazir && array_key_exists('bk_alan', $_POST)) {
+        $bk_ek = beyan_kalem_ek_oku($_POST['items'] ?? null);
+        if ($bk_ek) {
+            $bk = beyan_kalem_post_hazirla($f, (string)(($hks ?? [])['urun_id'] ?? ''), $bk_ek, $errors, [], can_beyan('hks.write'));
+            $errors = array_merge($errors, $bk['errors']);
+            $bk_kalemler = $bk['items'];
+        }
+    }
+
     if (empty($errors)) {
         $user_id = (int)($auth_user['id'] ?? 0);
         // Plaka boşluksuz + büyük harf — HKS böyle bekler (tek doğruluk kaynağı
@@ -100,6 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $f['vehicle_plate'] = beyan_plaka_normalize($f['vehicle_plate']);
         $f['tractor_plate'] = mb_substr(beyan_plaka_normalize($f['tractor_plate']), 0, 20, 'UTF-8');
 
+        if ($bk_kalemler) db()->beginTransaction();   // v644: beyan satırı + kalemler TEK işlem
         $st = db()->prepare("INSERT INTO customs_declarations
             (raw_text, unmatched_text, declaration_title, company_name, company_address,
              transport_type, vehicle_plate, line_type, party_no, pallet_count, product_name, product_variety,
@@ -161,19 +176,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
 
         $new_id = (int)db()->lastInsertId();
+        $bk_sonuc = null;
+        if ($bk_kalemler) {
+            try { $bk_sonuc = beyan_kalem_kaydet(db(), $new_id, $bk_kalemler, $user_id); db()->commit(); }
+            catch (Throwable $e) {
+                if (db()->inTransaction()) db()->rollBack();
+                error_log('[beyan_create] kalem yazılamadı: ' . get_class($e));
+                $errors[] = 'Ürünler (kalemler) kaydedilemedi; beyan oluşturulmadı. Lütfen yeniden deneyin.';
+                $new_id = 0;
+            }
+        }
 
-
+        if ($new_id > 0) {
         // Eşleştirme seçimlerini ÖĞREN — sonraki beyanlarda alan hazır gelsin.
         // Öneri üretir, karar vermez: kullanıcı formda her zaman değiştirebilir.
         if (can_beyan('hks.write') && $hks['urun_id'] && !empty($hks_urun_elle)) hks_eslesme_yaz('urun', $f['product_name'], (string)$hks['urun_id'], (string)$hks['urun_ad']);
         if (can_beyan('hks.write')) beyan_hks_ulke_ogren($f, (string)$hks['ulke_id'], (string)$hks['ulke_ad']);
         if (can_beyan('hks.write') && $hks['firma_id']) bb_son_firma_yaz((string)$hks['firma_id']);
 
-        audit_log_event('beyan_create', 'declarations', $new_id, null, [
+        if ($bk_sonuc && $bk_kalemler) beyan_kalem_hks_ogren($bk_kalemler, beyan_kalem_katalog_urunler());
+        $audit_yeni = [
             'party_no'     => $f['party_no'],
             'product_name' => $f['product_name'],
             'status'       => $f['status'],
-        ]);
+        ];
+        if ($bk_sonuc && $bk_sonuc['kalemli']) {   // v644: kalem özeti (kişisel veri yok)
+            $audit_yeni['kalem_sayisi'] = $bk_sonuc['kalem_sayisi'];
+            $audit_yeni['kalemler'] = beyan_kalem_audit_ozet($bk_kalemler);
+        }
+        audit_log_event('beyan_create', 'declarations', $new_id, null, $audit_yeni);
 
         $sip_not = '';
         if ($sip_sid > 0 && can_beyan('read')) {
@@ -195,6 +226,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         set_flash('success', 'Beyan başarıyla oluşturuldu.' . $sip_not);
         header('Location: beyan_view.php?id=' . $new_id);
         exit;
+        }   // $new_id > 0
     }
 }
 

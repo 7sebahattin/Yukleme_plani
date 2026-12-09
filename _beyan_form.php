@@ -10,6 +10,9 @@ foreach (beyan_permission_fields() as $section => $names) {
 if (!can_beyan('contact.read')) { $suggest_data['companies'] = []; $suggest_data['drivers'] = []; }
 if (!can_beyan('hks.read')) $suggest_data['products'] = [];
 $f = beyan_redact_fields($f);
+// v644: kalemli beyan — "＋ Ürün ekle" arayüzü YALNIZ kalem tablosu kuruluysa çizilir (yoksa form eskisi gibi).
+$bk_hazir = function_exists('beyan_kalem_hazir') && beyan_kalem_hazir();
+$bk_ek = isset($bk_ek) && is_array($bk_ek) ? $bk_ek : [];
 $tabs = ['beyan' => 'Beyan'];
 if (can_beyan('analysis.read')) $tabs['analiz'] = 'Analiz';
 if (can_beyan('source.read')) $tabs['kaynak'] = 'Kaynak metin';
@@ -94,6 +97,7 @@ $field = static function (string $name, string $label, string $icon, string $mod
 
                 <section class="beyan-section" data-bf="urun" data-beyan-single-section>
                     <h2 class="beyan-section-title" data-ic="paket"><span class="bf-emoji" aria-hidden="true">🍎</span> Ürün ve Miktarlar</h2>
+                    <?php if ($bk_hazir): ?><div class="bk2-blok-bas bk2-ilk" data-bk2-ilk<?= $bk_ek ? '' : ' hidden' ?>><span class="bk2-baslik">1. Ürün</span></div><?php endif; ?>
                     <div class="beyan-form-grid beyan-workspace-fields">
                         <?php $field('product_name', 'Ürün Adı', 'elma'); ?>
                         <?php if (can_beyan('hks.read')): beyan_hks_form_bolumu($f, $is_edit ? $beyan : null, can_beyan('hks.write')); endif; ?>
@@ -107,6 +111,7 @@ $field = static function (string $name, string $label, string $icon, string $mod
                         <?php $field('gross_kg', 'Brüt KG', 'agirlik', 'decimal'); ?>
                         <?php $field('net_kg', 'Net KG', 'terazi', 'decimal'); ?>
                     </div>
+                    <?php if ($bk_hazir) beyan_kalem_form_bolumu($bk_ek, $suggest_data['values'] ?? [], can_beyan('hks.read'), can_beyan('hks.write')); ?>
                 </section>
 
                 <?php if (can_beyan('analysis.read')): ?>
@@ -211,5 +216,6 @@ $field = static function (string $name, string $label, string $icon, string $mod
     <?php endif; ?>
 </form>
 </div>
+<?php if ($bk_hazir): ?><script src="assets/beyan_kalem.js?v=<?= (int)@filemtime(__DIR__ . '/assets/beyan_kalem.js') ?>" defer></script><?php endif; ?>
 <script type="application/json" id="suggestData"><?= json_encode($suggest_data['values'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <script type="application/json" id="beyanSuggestMeta"><?= json_encode(['companies' => $suggest_data['companies'], 'products' => $suggest_data['products'], 'drivers' => $suggest_data['drivers'] ?? []], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>

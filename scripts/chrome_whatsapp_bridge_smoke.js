@@ -85,5 +85,29 @@ ok('ikinci yeni beyan ayrı aday olarak kalır', cands[1].raw_text.includes('Par
 const pre = content.parsePrePlainText('[14:32, 27.11.2026] Ahmet Yılmaz: ');
 ok('data-pre-plain-text tarih ve gönderen ayrıştırılır', pre.timestamp === '14:32, 27.11.2026' && pre.sender === 'Ahmet Yılmaz');
 
+// 7. v644 — çoklu ürün kalemleri: manifest sürümü, README, popup/service-worker kaynak sözleşmesi
+function verGt(a, b) {
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+ok('manifest sürümü 1.2.0 üstüne çıkarıldı (kalemli beyan)', verGt(manifest.version, '1.2.0'));
+const readme = fs.readFileSync(path.join(extDir, 'README.md'), 'utf8');
+ok('README çoklu ürün kullanımını anlatır', /Çoklu Ürün/.test(readme) && /＋ Ürün ekle/.test(readme));
+const popupSrc = fs.readFileSync(path.join(extDir, 'popup.js'), 'utf8');
+const swSrc = fs.readFileSync(path.join(extDir, 'service-worker.js'), 'utf8');
+ok('popup.js CREATE_DRAFT\'a items ekler', /payload\.items\s*=/.test(popupSrc));
+ok('service-worker.js items\'ı API\'ye iletir', /items:\s*msg\.items/.test(swSrc));
+ok('popup.js kalem tablosu yokken çok ürünlü arayüzü kapatır (items_enabled === true)', /items_enabled\s*===\s*true/.test(popupSrc));
+ok('popup.css kalem kartı stilleri var', /\.item-card/.test(fs.readFileSync(path.join(extDir, 'popup.css'), 'utf8')));
+
+// 8. popup.js davranış testi (Playwright + sahte chrome.* köprüsü; Playwright/php yoksa kendini atlar)
+const { spawnSync } = require('child_process');
+const popupRun = spawnSync('node', [path.join(__dirname, 'chrome_whatsapp_bridge_popup_smoke.js')], { encoding: 'utf8', timeout: 240000 });
+process.stdout.write(popupRun.stdout || '');
+process.stderr.write(popupRun.stderr || '');
+ok('popup.js Playwright davranış testi (kalem kartları, toplam, items yükü)', popupRun.status === 0);
+
 console.log(`chrome_whatsapp_bridge_smoke.js: ${tests} test, ${fails} başarısız`);
 process.exit(fails === 0 ? 0 : 1);

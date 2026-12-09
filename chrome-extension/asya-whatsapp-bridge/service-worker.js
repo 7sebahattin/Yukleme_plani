@@ -184,6 +184,8 @@ async function handleMessage(msg, sender) {
       return await apiRequest('create_draft', 'POST', {
         bridge_message_id: msg.bridge_message_id || null,
         fields: msg.fields || {},
+        // v644: ürün kalemleri (yalnız ≥2 ürünlü beyanda gönderilir; yoksa eski sunucu/eski akış aynen çalışır)
+        ...(Array.isArray(msg.items) ? { items: msg.items } : {}),
         confirm: msg.confirm === true
       }, true);
     }

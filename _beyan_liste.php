@@ -26,6 +26,14 @@ $durum_etiketleri = beyan_statuses();
 $durum_sirasi    = beyan_durum_akis_sirasi();
 $liste_url = (string)($_SERVER['REQUEST_URI'] ?? 'beyanlar.php');
 $liste_url = preg_match('~^/?(?:[^?#]*/)?(beyanlar\.php(?:\?[^\r\n#]*)?)$~', $liste_url, $__m) ? $__m[1] : 'beyanlar.php';
+// v644: kalemli beyan — kalemler beyanlar.php'de TEK sorguyla gelir ($kalem_haritasi); eksik satır varsa (test/başka çağıran) burada tek sorguyla tamamlanır.
+$__kh = (isset($kalem_haritasi) && is_array($kalem_haritasi)) ? $kalem_haritasi : [];
+$__kh_eksik = array_values(array_filter($sec_rows, static fn($r) => !isset($__kh[(int)($r['id'] ?? 0)])));
+if ($__kh_eksik && function_exists('beyan_kalemleri_toplu')) $__kh += beyan_kalemleri_toplu($__kh_eksik);
+$kalem_listesi = static function (array $r) use ($__kh): array {   // ≥2 kalem → liste, değilse []
+    $k = $__kh[(int)($r['id'] ?? 0)] ?? [];
+    return count($k) >= 2 ? $k : [];
+};
 $firma_ad = function (array $r) use ($firma_adlari): string {
     $fid = (string)($r['hks_firma_id'] ?? '');
     return $fid === '' ? '' : ($firma_adlari[$fid] ?? '');
@@ -81,9 +89,13 @@ $pg = static function ($i) use ($__grup): string {
             <td class="muted" style="font-size:.82rem"><?= h(fmt_datetime($r['created_at'])) ?></td>
             <td><a class="row-link-a bn-parti<?= $pg($__i) ?>" href="beyan_view.php?id=<?= (int)$r['id'] ?>"><?= h($r['party_no'] ?: '—') ?></a></td>
             <td>
+                <?php if ($__kl = $kalem_listesi($r)): ?>
+                <div class="bl-urun-hucre"><?= h($r['product_name'] ?: '—') ?><span class="bl-kalem-rozet" title="Birden çok ürün (kalem)"><?= count($__kl) ?> ürün</span><span class="bl-kalem-ozet"><?= h(beyan_kalem_kisa_ozet($__kl)) ?></span></div>
+                <?php else: ?>
                 <?= h($r['product_name'] ?: '—') ?>
                 <?php if ($r['product_variety']): ?>
                 <span class="muted"><?= h($r['product_variety']) ?></span>
+                <?php endif; ?>
                 <?php endif; ?>
             </td>
             <td class="num"><?= $r['pallet_count'] !== null ? (int)$r['pallet_count'] : '—' ?></td>
@@ -147,9 +159,13 @@ $pg = static function ($i) use ($__grup): string {
                     <span class="bn-parti<?= $pg($__i) ?>"><?= h($r['party_no'] ?: '(parti no yok)') ?></span>
                 </div>
                 <div class="beyan-card-urun">
+                    <?php if ($__kl = $kalem_listesi($r)): ?>
+                    <div class="bl-urun-hucre"><?= h($r['product_name'] ?: '—') ?><span class="bl-kalem-rozet" title="Birden çok ürün (kalem)"><?= count($__kl) ?> ürün</span><span class="bl-kalem-ozet"><?= h(beyan_kalem_kisa_ozet($__kl)) ?></span></div>
+                    <?php else: ?>
                     <?= h($r['product_name'] ?: '—') ?>
                     <?php if ($r['product_variety']): ?>
                     <span class="muted"><?= h($r['product_variety']) ?></span>
+                    <?php endif; ?>
                     <?php endif; ?>
                 </div>
             </div>
