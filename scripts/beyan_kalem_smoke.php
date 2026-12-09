@@ -240,6 +240,20 @@ t('sayı satırı olmayan bloklar null alanlı', count($eksik) === 2 && $eksik[0
 t('beyan_kalem_sayi_oku Türkçe binlik', beyan_kalem_sayi_oku('3.716') === 3716.0 && beyan_kalem_sayi_oku('11.630') === 11630.0 && beyan_kalem_sayi_oku('1.936') === 1936.0
     && beyan_kalem_sayi_oku('12,5') === 12.5 && beyan_kalem_sayi_oku('1.234.567') === 1234567.0 && beyan_kalem_sayi_oku('abc') === null && beyan_kalem_sayi_oku('3716.') === 3716.0);
 
+// v645: tek satıra sığmış / madde imli / yıldızlı mesaj biçimleri de 3 kalem verir
+$bes = beyan_kalem_beklenen3();
+$tekSatir = "61-285 parti\n4 PALET NAR HİCAZ tahta 576 kasa brüt 3.716 net 3.328\n2 PALET NAR HİCAZ plastik 288 kasa brüt 1.866 net 1.730\n20 PALET KAPYA BİBER plastik 1.936 kasa brüt 11.630 net 9.960\nALICI: LTD";
+t('tek satır biçimi: 3 kalem birebir', beyan_kalem_metinden($tekSatir) === $bes, json_encode(beyan_kalem_metinden($tekSatir), JSON_UNESCAPED_UNICODE));
+$madde = "• 4 PALET NAR HİCAZ\n- BRÜT 3.716 NET 3.328\n- TAHTA 576 KASA\n\n*2 PALET NAR HİCAZ*\nBRÜT 1.866 / NET 1.730\n288 PLASTİK KASA\n\n\u{200E}20 PALET KAPYA BİBER\nBRÜT:11.630 NET:9.960\nPLASTİK: 1.936 KASA";
+t('madde imli/yıldızlı/aynı satırda brüt+net biçimi: 3 kalem birebir', beyan_kalem_metinden($madde) === $bes, json_encode(beyan_kalem_metinden($madde), JSON_UNESCAPED_UNICODE));
+function beyan_kalem_beklenen3(): array {
+    return [
+        ['product_name' => 'NAR', 'product_variety' => 'HİCAZ', 'pallet_count' => 4, 'crate_count' => 576, 'crate_type' => 'TAHTA', 'gross_kg' => 3716, 'net_kg' => 3328],
+        ['product_name' => 'NAR', 'product_variety' => 'HİCAZ', 'pallet_count' => 2, 'crate_count' => 288, 'crate_type' => 'PLASTİK', 'gross_kg' => 1866, 'net_kg' => 1730],
+        ['product_name' => 'KAPYA BİBER', 'product_variety' => '', 'pallet_count' => 20, 'crate_count' => 1936, 'crate_type' => 'PLASTİK', 'gross_kg' => 11630, 'net_kg' => 9960],
+    ];
+}
+
 echo "\n";
 if ($fails > 0) { echo "SONUÇ: $fails / $tests BAŞARISIZ\n"; exit(1); }
 echo "SONUÇ: $tests / $tests geçti\n";

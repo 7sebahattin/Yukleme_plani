@@ -539,6 +539,22 @@ ok('mükerrer: aynı mesaj tekrar taranınca duplicate', cw_bridge_process_messa
     'message_timestamp' => '11:00, 09.12.2026', 'raw_text' => $ornekMesaj,
 ], ['id' => 1], 1, kalem_ai(kalem_payload($topAlan, [])))['duplicate'] === true);
 
+// v645: v644 öncesi önbelleğe alınmış (items alanı olmayan, beyana dönüşmemiş) sonuç yeniden ayrıştırılır
+$eskiMsg = [
+    'chat_name' => 'Kalem Grup', 'chat_type' => 'group', 'source_message_id' => 'k_eski', 'sender_name' => 'Kullanıcı A',
+    'message_timestamp' => '12:00, 09.12.2026', 'raw_text' => $ornekMesaj . "\nNot: eski önbellek denemesi",
+];
+$eskiIlk = cw_bridge_process_message($pdo, $eskiMsg, ['id' => 1], 1, kalem_ai(kalem_payload($topAlan, [])));
+$pdo->prepare('UPDATE cw_bridge_messages SET ai_result_json = ? WHERE id = ?')->execute([
+    json_encode(['form_fields' => ['product_name' => '', 'net_kg' => 15018], 'hks_matches' => []]), (int)$eskiIlk['bridge_message_id'],
+]);
+$eskiYeni = cw_bridge_process_message($pdo, $eskiMsg, ['id' => 1], 1, kalem_ai(kalem_payload($topAlan, [])));
+ok('eski (items alanı olmayan) önbellek sonucu sunulmaz: yeniden ayrıştırılır, 3 kalem + ürün adı dolu',
+    $eskiYeni['ok'] === true && $eskiYeni['duplicate'] === false && count($eskiYeni['ai_result']['items']) === 3
+    && $eskiYeni['ai_result']['form_fields']['product_name'] === 'NAR + KAPYA BİBER');
+ok('yeni sonuçta items alanı var → ikinci tarama yine mükerrer (sonsuz yeniden ayrıştırma yok)',
+    cw_bridge_process_message($pdo, $eskiMsg, ['id' => 1], 1, kalem_ai(kalem_payload($topAlan, [])))['duplicate'] === true);
+
 // Eski eklenti sürümü: items YOK → birebir eski akış (kalem tablosu kurulu olsa bile satır yazılmaz)
 $legacyFields = $procTek['ai_result']['form_fields'];
 $legacy = cw_bridge_create_beyan_draft($pdo, $legacyFields, ['id' => 1], $procTek['bridge_message_id'], true);
