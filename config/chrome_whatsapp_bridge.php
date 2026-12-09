@@ -18,8 +18,9 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/whatsapp_config.php';
 require_once __DIR__ . '/AIParserService.php';
+require_once __DIR__ . '/beyan_kalem.php';   // v644: kalemli beyan çekirdeği (tablo yoksa eski davranış)
 
-const CW_BRIDGE_SCHEMA_VERSION = 'beyan-schema-v1';
+const CW_BRIDGE_SCHEMA_VERSION = 'beyan-schema-v2';   // v2 (v644): ürün kalemleri (items) + item_fields
 const CW_BRIDGE_PAIR_TTL_SEC   = 600;       // 10 dakika
 const CW_BRIDGE_MAX_BODY_BYTES = 131072;    // 128 KB
 
@@ -198,6 +199,12 @@ function cw_bridge_hks_katalog(): array
     } catch (Throwable $e) {
         return ['urunler' => [], 'ulkeler' => []];
     }
+}
+
+/** Kalem tablosu kurulu mu? (kurulu değilse çok ürünlü beyan reddedilir; tek ürünlü akış eskisi gibi sürer.) */
+function cw_bridge_kalem_hazir(PDO $pdo): bool
+{
+    return function_exists('beyan_kalem_hazir') && beyan_kalem_hazir($pdo);
 }
 
 /**
@@ -466,8 +473,24 @@ function cw_bridge_beyan_schema(PDO $pdo, bool $includeCatalogs = true): array
         ],
     ];
 
+    // v644: kalem (ürün satırı) alanları — eklenti "Ürün ve Miktarlar" kartlarını bundan çizer
+    $itemFields = [
+        ['name' => 'product_name',    'label' => 'Ürün Adı',    'type' => 'string',  'max_length' => 150, 'uppercase' => true],
+        ['name' => 'product_variety', 'label' => 'Ürün Çeşidi', 'type' => 'string',  'max_length' => 150, 'uppercase' => true],
+        ['name' => 'hks_urun_id',     'label' => 'HKS Ürün Adı', 'type' => 'select', 'max_length' => 40,  'permission_group' => 'hks'],
+        ['name' => 'pallet_count',    'label' => 'Palet Adedi', 'type' => 'integer', 'max_length' => 12],
+        ['name' => 'crate_count',     'label' => 'Kasa Adedi',  'type' => 'integer', 'max_length' => 12],
+        ['name' => 'crate_type',      'label' => 'Kasa Cinsi',  'type' => 'string',  'max_length' => 100, 'uppercase' => true],
+        ['name' => 'gross_kg',        'label' => 'Brüt KG',     'type' => 'number',  'max_length' => 16],
+        ['name' => 'net_kg',          'label' => 'Net KG',      'type' => 'number',  'max_length' => 16],
+    ];
+
     return [
         'version' => CW_BRIDGE_SCHEMA_VERSION,
+        'item_fields'   => $itemFields,
+        'max_items'     => BEYAN_KALEM_MAX,
+        // false: customs_declaration_items kurulu değil (migrate.php › Beyan Kalemleri) → çok ürünlü beyan kaydedilemez
+        'items_enabled' => cw_bridge_kalem_hazir($pdo),
         'sections' => [
             'parti'  => 'Parti / Sevkiyat',
             'urun'   => 'Ürün ve Miktarlar',
@@ -971,6 +994,73 @@ function cw_bridge_infer_country_from_text(string $haystack, array $ulkeler): ar
 }
 
 /**
+ * v644 — Ürün kalemlerini çözer. Kaynak: AI `items` (sanitize edilmiş) ya da mesaj metni (beyan_kalem_metinden).
+ * Kural: AI <2 kalem döndürüp metin ≥2 blok buluyorsa kalemler METİNDEN alınır (conflicts'e not düşülür);
+ * AI ≥2 kalem döndürdüyse AI kalemleri kullanılır, metinle sayı/değer uyuşmazlığı conflicts'e yazılır.
+ * Her kalem beyan_kalem_listesi_dogrula'dan geçer (BÜYÜK HARF, HKS ürün sunucuda katalogdan eşlenir).
+ * Dönüş: ≥2 kalem → her biri 9 kalem alanı + hks_matched (bool) + uncertain (alan adları); aksi halde [].
+ *
+ * @param list<array<string, mixed>> $aiItems
+ * @param list<array{id:string, ad:string}> $katalogUrunler
+ * @param list<string> $conflicts
+ * @param list<string> $valErrors
+ * @return list<array<string, mixed>>
+ */
+function cw_bridge_kalemleri_coz(array $aiItems, string $rawText, array $katalogUrunler, array &$conflicts, array &$valErrors): array
+{
+    if (!function_exists('beyan_kalem_listesi_dogrula') || !function_exists('beyan_kalem_metinden')) return [];
+    $metinKalem = [];
+    try {
+        $metinKalem = beyan_kalem_metinden($rawText, $katalogUrunler);
+    } catch (Throwable $e) {
+        $metinKalem = [];
+    }
+
+    $ham = $aiItems;
+    if (count($aiItems) < 2 && count($metinKalem) >= 2) {
+        $conflicts[] = 'Yapay zekâ ' . count($aiItems) . ' ürün kalemi döndürdü; mesajda ' . count($metinKalem)
+            . ' ürün bloğu bulundu, kalemler mesaj metninden alındı.';
+        $ham = $metinKalem;
+    } elseif (count($aiItems) >= 2 && count($metinKalem) >= 2) {
+        if (count($metinKalem) !== count($aiItems)) {
+            $conflicts[] = 'Yapay zekâ ' . count($aiItems) . ' kalem, mesaj metni ' . count($metinKalem)
+                . ' ürün bloğu buldu; lütfen ürün kalemlerini kontrol edin.';
+        } else {
+            foreach ($aiItems as $i => $ai) {
+                $mt = $metinKalem[$i] ?? [];
+                foreach (['pallet_count', 'crate_count', 'gross_kg', 'net_kg'] as $nk) {
+                    if (($ai[$nk] ?? null) !== null && ($mt[$nk] ?? null) !== null && abs((float)$ai[$nk] - (float)$mt[$nk]) > 0.0005) {
+                        $conflicts[] = ($i + 1) . '. ürün: ' . $nk . ' değeri yapay zekâda (' . $ai[$nk] . ') mesaj metnindekinden (' . $mt[$nk] . ') farklı.';
+                    }
+                }
+            }
+        }
+    }
+    if (count($ham) < 2) return [];
+
+    $d = beyan_kalem_listesi_dogrula($ham, $katalogUrunler);
+    foreach ($d['errors'] as $e) $valErrors[] = $e;
+    if (count($d['items']) < 2) return [];
+
+    $out = [];
+    foreach ($d['items'] as $i => $k) {
+        $unc = [];
+        $matched = ($k['hks_urun_id'] ?? '') !== '';
+        if (($k['product_name'] ?? '') === '') $unc[] = 'product_name';
+        elseif ($katalogUrunler && !$matched) $unc[] = 'hks_urun_id';
+        if ($k['net_kg'] !== null && $k['gross_kg'] !== null && (float)$k['net_kg'] > (float)$k['gross_kg']) {
+            $conflicts[] = ($i + 1) . '. ürün: Net KG (' . $k['net_kg'] . ') Brüt KG (' . $k['gross_kg'] . ') değerinden büyük görünüyor.';
+            $unc[] = 'net_kg';
+            $unc[] = 'gross_kg';
+        }
+        $k['hks_matched'] = $matched;
+        $k['uncertain'] = $unc;
+        $out[] = $k;
+    }
+    return $out;
+}
+
+/**
  * AI çıktısını mevcut Yeni Beyan form alanlarına, kataloglara ve doğrulama kurallarına uygular.
  * Veritabanına HİÇBİR kayıt oluşturmaz (eşleşmeyen firma/ürün için yeni kayıt açmaz).
  *
@@ -982,7 +1072,8 @@ function cw_bridge_infer_country_from_text(string $haystack, array $ulkeler): ar
  *   validation_errors:list<string>,
  *   missing_required:list<string>,
  *   uncertain_fields:list<string>,
- *   conflicts:list<string>
+ *   conflicts:list<string>,
+ *   items:list<array<string, mixed>>   (v644: ≥2 ürün kalemi varsa HKS eşleşmeli kalemler; yoksa [])
  * }
  */
 function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, string $rawText): array
@@ -1050,6 +1141,30 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
         if ($v !== null && $v !== '') $form[$nk] = $v;
     }
 
+    // v644: ÜRÜN KALEMLERİ. ≥2 kalem varsa ana satır alanları kalemlerin TOPLAMI/özeti olur
+    // (palet/kasa/brüt/net toplam; ürün/çeşit/kasa cinsi ayrık adlar " + " ile; HKS ürün kalem başına tutulur).
+    $kalemValErrors = [];
+    $kalemler = cw_bridge_kalemleri_coz(
+        is_array($aiOut['items'] ?? null) ? $aiOut['items'] : [],
+        $rawText,
+        is_array($schema['hks_urunler'] ?? null) ? $schema['hks_urunler'] : [],
+        $conflicts,
+        $kalemValErrors
+    );
+    $kalemli = count($kalemler) >= 2;
+    if ($kalemli) {
+        $top = beyan_kalem_toplam($kalemler);
+        foreach (['pallet_count', 'crate_count', 'gross_kg', 'net_kg'] as $nk) {
+            $form[$nk] = $top[$nk] ?? '';
+        }
+        foreach (['product_name', 'product_variety', 'crate_type'] as $tk) {
+            $form[$tk] = (string)($top[$tk] ?? '');
+        }
+        $uncertain = array_values(array_diff($uncertain, [
+            'pallet_count', 'crate_count', 'gross_kg', 'net_kg', 'product_name', 'product_variety', 'crate_type', 'hks_urun_id',
+        ]));
+    }
+
     // Deterministik destek 1: DENİZYOLU(YEŞİLHAT) / KARAYOLU (KIRMIZI HAT) parantezli hat
     if ($form['line_type'] === '' && preg_match('/\b(DEN[İI]ZYOLU|KARAYOLU|HAVAYOLU|RO-RO)\s*\(\s*([^)\r\n]{2,40})\s*\)/ui', $rawText, $lm)) {
         if ($form['transport_type'] === '') $form['transport_type'] = $upper(trim($lm[1]));
@@ -1060,7 +1175,8 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
     }
 
     // Deterministik destek 2: KASA satırındaki adet (TAHTA KASA: 4.680 / PLASTİK: 2.704 KASA / KASA: 500)
-    if ($form['crate_count'] === '' && preg_match_all('/^[^\r\n]*\bKASA\b[^\r\n]*$/umi', $rawText, $kasaSatirlari)) {
+    // Kalemli beyanda devre dışı: kasa toplamı kalemlerden gelir (satır satır toplama blok adetlerini bozar).
+    if (!$kalemli && $form['crate_count'] === '' && preg_match_all('/^[^\r\n]*\bKASA\b[^\r\n]*$/umi', $rawText, $kasaSatirlari)) {
         $toplamKasa = 0;
         foreach ($kasaSatirlari[0] as $ks) {
             if (preg_match('/\bNUMUNE\b/ui', $ks)) continue;
@@ -1122,8 +1238,17 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
         }
     }
 
-    // HKS Ürün: product_name üzerinden deterministik katalog eşleşmesi
-    if ($form['product_name'] !== '' && !empty($schema['hks_urunler'])) {
+    // HKS Ürün: product_name üzerinden deterministik katalog eşleşmesi (kalemli beyanda kalem başına yapıldı)
+    if ($kalemli) {
+        $hksMatches['urun'] = [
+            'matched' => false, 'id' => null, 'ad' => null, 'kalemli' => true,
+            'kalemler' => array_map(static fn(array $k): array => [
+                'matched' => (bool)$k['hks_matched'],
+                'id'      => $k['hks_urun_id'] !== '' ? (string)$k['hks_urun_id'] : null,
+                'ad'      => $k['hks_urun_ad'] !== '' ? (string)$k['hks_urun_ad'] : null,
+            ], $kalemler),
+        ];
+    } elseif ($form['product_name'] !== '' && !empty($schema['hks_urunler'])) {
         if (function_exists('beyan_hks_urun_otomatik')) {
             $t = beyan_hks_urun_otomatik($form['product_name'], $schema['hks_urunler']);
             if ($t['id'] !== '') {
@@ -1160,6 +1285,7 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
         $checked = beyan_veri_dogrula($form);
         $valErrors = $checked['errors'];
     }
+    foreach ($kalemValErrors as $ke) $valErrors[] = $ke;
 
     $missingReq = is_array($aiOut['missing_required'] ?? null) ? $aiOut['missing_required'] : [];
     if (($schema['permissions']['hks_read'] ?? true) && trim((string)$form['sender_company_name']) === '') {
@@ -1176,6 +1302,7 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
         'missing_required'  => array_values(array_unique(array_map('strval', $missingReq))),
         'uncertain_fields'  => array_values(array_unique(array_map('strval', $uncertain))),
         'conflicts'         => array_values(array_unique(array_map('strval', $conflicts))),
+        'items'             => $kalemli ? $kalemler : [],
     ];
 }
 
@@ -1275,6 +1402,7 @@ function cw_bridge_process_message(
         'field_confidence'  => $aiOut['field_confidence'],
         'explanation'       => $aiOut['explanation'],
         'form_fields'       => $validated['form_fields'],
+        'items'             => $validated['items'],
         'hks_matches'       => $validated['hks_matches'],
         'validation_errors' => $validated['validation_errors'],
         'missing_required'  => $validated['missing_required'],
@@ -1332,7 +1460,8 @@ function cw_bridge_create_beyan_draft(
     array $inputFields,
     array $authUser,
     ?int $bridgeMessageId = null,
-    bool $confirmed = false
+    bool $confirmed = false,
+    ?array $items = null
 ): array {
     if (!$confirmed) {
         return ['ok' => false, 'errors' => ['Kullanıcı onayı olmadan beyan taslağı oluşturulamaz.'], 'http_status' => 422];
@@ -1363,6 +1492,42 @@ function cw_bridge_create_beyan_draft(
         }
         if (trim((string)($inputFields['raw_text'] ?? '')) === '') {
             $inputFields['raw_text'] = (string)$bridgeRow['raw_text'];
+        }
+    }
+
+    // v644: ÜRÜN KALEMLERİ (items). items verilmezse (eski eklenti sürümü) akış birebir eskisi gibidir.
+    //  • ≥2 geçerli kalem → ana satır kalemlerin toplamı/özeti olur, kalemler AYNI transaction'da beyan_kalem_kaydet ile yazılır;
+    //    kalem tablosu kurulu değilse net hata (sessizce toplamlara çökme YOK).
+    //  • 1 kalem → ana satırın kendi ürün alanları o kalemle doldurulur (tablo gerekmez).
+    $kalemSatirlari = null;
+    $kalemKatalog = [];
+    if ($items !== null && $items !== []) {
+        if (!function_exists('beyan_kalem_listesi_dogrula') || !function_exists('beyan_kalem_kaydet')) {
+            return ['ok' => false, 'errors' => ['Ürün kalemi desteği bu sunucuda yüklü değil.'], 'http_status' => 422];
+        }
+        $kalemKatalog = cw_bridge_hks_katalog()['urunler'];
+        $kd = beyan_kalem_listesi_dogrula($items, $kalemKatalog);
+        if ($kd['errors']) {
+            return ['ok' => false, 'errors' => array_values(array_unique($kd['errors'])), 'http_status' => 422];
+        }
+        if (count($kd['items']) >= 2) {
+            if (!cw_bridge_kalem_hazir($pdo)) {
+                return [
+                    'ok'          => false,
+                    'errors'      => ['Çok ürünlü beyan kaydedilemedi: beyan kalem tablosu kurulu değil (yönetici: migrate.php › "Beyan Kalemleri" kartı). Ürünleri toplam olarak tek satırda gönderebilirsiniz.'],
+                    'http_status' => 409,
+                ];
+            }
+            $kalemSatirlari = $kd['items'];
+            $top = beyan_kalem_toplam($kalemSatirlari);
+            foreach (['pallet_count', 'crate_count', 'gross_kg', 'net_kg', 'product_name', 'product_variety', 'crate_type'] as $tk) {
+                $inputFields[$tk] = $top[$tk] ?? '';
+            }
+            $inputFields['hks_urun_id'] = '';
+        } elseif (count($kd['items']) === 1) {
+            foreach (['product_name', 'product_variety', 'pallet_count', 'crate_count', 'crate_type', 'gross_kg', 'net_kg', 'hks_urun_id'] as $tk) {
+                $inputFields[$tk] = $kd['items'][0][$tk] ?? '';
+            }
         }
     }
 
@@ -1464,8 +1629,12 @@ function cw_bridge_create_beyan_draft(
     // HKS Ürün ve Ülke doğrulaması (katalog dışı uydurma ID'leri reddeder!)
     $hks = ['firma_id' => null, 'urun_id' => null, 'urun_ad' => null, 'ulke_id' => null, 'ulke_ad' => null];
     if (function_exists('beyan_hks_urun_post_coz') && function_exists('beyan_hks_form_oku')) {
-        $post['hks_urun_alan'] = '1';
-        [$post, $_elle] = beyan_hks_urun_post_coz($post, $f['product_name']);
+        if ($kalemSatirlari === null) {
+            $post['hks_urun_alan'] = '1';
+            [$post, $_elle] = beyan_hks_urun_post_coz($post, $f['product_name']);
+        } else {
+            $post['hks_urun_id'] = '';   // kalemli beyan: HKS ürün kalem başına tutulur, ana satırda NULL
+        }
         try {
             $hks = beyan_hks_form_oku($post);
         } catch (InvalidArgumentException $e) {
@@ -1477,6 +1646,11 @@ function cw_bridge_create_beyan_draft(
         } catch (InvalidArgumentException $e) {
             $errors[] = $e->getMessage();
         }
+    }
+
+    if ($kalemSatirlari !== null) {
+        $hks['urun_id'] = null;
+        $hks['urun_ad'] = null;
     }
 
     if ($errors) {
@@ -1567,6 +1741,12 @@ function cw_bridge_create_beyan_draft(
 
         $newId = (int)$pdo->lastInsertId();
 
+        // Kalemler beyan satırıyla AYNI transaction'da yazılır (beyan_kalem_kaydet açık transaction'a katılır);
+        // ana satırı kalem toplamlarıyla yeniden günceller. Hata → hepsi geri alınır.
+        if ($kalemSatirlari !== null) {
+            beyan_kalem_kaydet($pdo, $newId, $kalemSatirlari, $userId, $kalemKatalog);
+        }
+
         if ($bridgeRow !== null) {
             $pdo->prepare('UPDATE cw_bridge_messages SET declaration_id = ?, status = ?, reference_key = COALESCE(?, reference_key), updated_at = ? WHERE id = ?')
                 ->execute([$newId, 'draft_created', $f['party_no'] ?: null, cw_bridge_now(), (int)$bridgeRow['id']]);
@@ -1575,6 +1755,9 @@ function cw_bridge_create_beyan_draft(
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($e instanceof InvalidArgumentException && $kalemSatirlari !== null) {
+            return ['ok' => false, 'errors' => [$e->getMessage()], 'http_status' => 422];
+        }
         return ['ok' => false, 'errors' => ['Beyan taslağı kaydedilemedi.'], 'http_status' => 500];
     }
 
@@ -1586,6 +1769,7 @@ function cw_bridge_create_beyan_draft(
                 'status'            => $f['status'],
                 'source'            => 'chrome_whatsapp_bridge',
                 'bridge_message_id' => $bridgeMessageId,
+                'kalem_sayisi'      => $kalemSatirlari !== null ? count($kalemSatirlari) : 1,
             ]);
         } catch (Throwable $e) {}
     }
@@ -1594,6 +1778,7 @@ function cw_bridge_create_beyan_draft(
         'ok'             => true,
         'declaration_id' => $newId,
         'status'         => $f['status'],
+        'kalem_sayisi'   => $kalemSatirlari !== null ? count($kalemSatirlari) : 1,
         'view_url'       => 'beyan_view.php?id=' . $newId,
     ];
 }

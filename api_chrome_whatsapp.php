@@ -11,7 +11,7 @@
 //   schema           GET/POST (Bearer)             — Gerçek Yeni Beyan dinamik alan şeması
 //   check_duplicates POST (Bearer)                 — Mesaj listesi için mükerrer ön kontrolü
 //   parse            POST (Bearer, beyan.create)   — AI ile Yeni Beyan alan eşleştirmesi (kaydetmez)
-//   create_draft     POST (Bearer, beyan.create)   — Kullanıcı onayı (confirm=true) sonrası taslak kaydı
+//   create_draft     POST (Bearer, beyan.create)   — Kullanıcı onayı (confirm=true) sonrası taslak kaydı (v644: items[] = ürün kalemleri)
 //   recent           GET/POST (Bearer)             — Son aktarılan mesajlar ve taslaklar
 //   disconnect       POST (Bearer)                 — Mevcut erişim token'ını iptal eder
 // =========================================================
@@ -265,7 +265,10 @@ if ($action === 'create_draft') {
     $bridgeMsgId = isset($body['bridge_message_id']) ? (int)$body['bridge_message_id'] : null;
     $confirmed = ($body['confirm'] ?? false) === true;
 
-    $res = cw_bridge_create_beyan_draft($pdo, $fields, $auth['user'], $bridgeMsgId, $confirmed);
+    // v644: ürün kalemleri (eski eklenti sürümü items göndermez → null → birebir eski akış)
+    $items = array_key_exists('items', $body) && is_array($body['items']) ? array_slice($body['items'], 0, 40) : null;
+
+    $res = cw_bridge_create_beyan_draft($pdo, $fields, $auth['user'], $bridgeMsgId, $confirmed, $items);
     $status = (int)($res['http_status'] ?? ($res['ok'] ? 201 : 422));
     unset($res['http_status']);
     cw_api_respond($res, $status);

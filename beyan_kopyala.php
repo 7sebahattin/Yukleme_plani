@@ -38,6 +38,13 @@ if (!$src || !empty($src['deleted_at'])) {
 if (!can_beyan_kart((string)$src['status'], 'read')) forbidden('Bu beyanın bulunduğu bölümü görüntüleme yetkiniz yok.');   // v504
 $src = beyan_protect_input($src);
 $user_id = (int)($auth_user['id'] ?? 0);
+// v644: kalemli beyan ise kalemler de kopyalanır (aynı işlemde). HKS bağı/plaka KOPYALANMAZ kuralı sürer.
+$kopya_kalemler = [];
+if (beyan_kalem_hazir()) {
+    $kk = beyan_kalemleri($src);
+    if (count($kk) >= 2) $kopya_kalemler = $kk;
+}
+if ($kopya_kalemler) db()->beginTransaction();
 $ins = db()->prepare("INSERT INTO customs_declarations
     (company_name, company_address, transport_type, line_type, pallet_count,
      product_name, product_variety, gross_kg, net_kg, crate_count, crate_type,
@@ -54,10 +61,24 @@ $ins->execute([
     $user_id, $user_id,
 ]);
 $new_id = (int)db()->lastInsertId();
+$kopya_kalem_sayisi = 0;
+if ($kopya_kalemler) {
+    try {
+        $kr = beyan_kalem_kaydet(db(), $new_id, $kopya_kalemler, $user_id);
+        $kopya_kalem_sayisi = (int)$kr['kalem_sayisi'];
+        db()->commit();
+    } catch (Throwable $e) {
+        if (db()->inTransaction()) db()->rollBack();
+        error_log('[beyan_kopyala] kalemler kopyalanamadı: ' . get_class($e));
+        set_flash('error', 'Beyan kopyalanamadı: ürünler (kalemler) yazılamadı. Lütfen yeniden deneyin.');
+        header('Location: beyanlar.php');
+        exit;
+    }
+}
 
-audit_log_event('beyan_kopyala', 'declarations', $new_id, null, [
-    'kaynak_id' => $id, 'kaynak_parti_no' => $src['party_no'], 'status' => 'taslak',
-]);
+$audit_kopya = ['kaynak_id' => $id, 'kaynak_parti_no' => $src['party_no'], 'status' => 'taslak'];
+if ($kopya_kalem_sayisi >= 2) $audit_kopya['kalem_sayisi'] = $kopya_kalem_sayisi;   // v644
+audit_log_event('beyan_kopyala', 'declarations', $new_id, null, $audit_kopya);
 
 set_flash('success', 'Beyandan yeni TASLAK oluşturuldu. Parti no ve araç plakasını girip diğer alanları düzenleyin, sonra kaydedin.');
 header('Location: ' . (can_beyan('edit') ? 'beyan_edit.php' : 'beyan_view.php') . '?id=' . $new_id);

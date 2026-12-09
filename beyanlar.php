@@ -179,12 +179,15 @@ $total = (int)db()->query("SELECT COUNT(*) FROM customs_declarations WHERE delet
 // Toplu bildirim uygunluk sorgusu ve seçim JS'i İKİ bölümün satırlarını
 // birlikte görür — uygunluk kapısı bölümden bağımsızdır.
 $rows = array_merge($bekleyen_rows, $kapali_rows);
+// v644: kalemli beyan — iki bölümün kalemleri TEK sorguda ([beyan_id => kalem listesi]); liste partial'ı ve yazdırma kullanır.
+$kalem_haritasi = function_exists('beyan_kalemleri_toplu') ? beyan_kalemleri_toplu($rows) : [];
 
 // ── Toplu bildirim: hangi satırlar uygun? ─────────────────────────────────
 // beyan_view'daki buton kapısının aynısı. Aktif bağlar TEK sorguda çekilir
 // (satır başına sorgu, 50 satırlık sayfada 50 sorgu demekti).
 $toplu_yetki = can_beyan('notify') && can_beyan('hks.write') && (can('records.write') || is_admin()) && icerik_can('beyan.toplu_bildirim');
 $aktif_bagli = [];
+$aktif_kalem = [];   // v644: beyan_id → [kalem_id => true] (yalnız kalemli beyanların kalan-kalem kararı için)
 if ($toplu_yetki && $rows) {
     try {
         $ids = array_map(fn($r) => (int)$r['id'], $rows);
@@ -193,15 +196,29 @@ if ($toplu_yetki && $rows) {
                               WHERE beyan_id IN ($ph) AND durum IN (" . beyan_hks_aktif_durumlar_sql() . ")");
         $bs->execute($ids);
         $aktif_bagli = array_flip(array_map('intval', $bs->fetchAll(PDO::FETCH_COLUMN)));
-    } catch (PDOException $e) { $aktif_bagli = []; }
+        // v644: kalemli beyanda kısmen bildirilmiş beyan hâlâ uygundur (kalan kalem var) — kalem bazında tek sorgu.
+        if ($aktif_bagli && function_exists('beyan_kalem_bag_kolonu_var') && beyan_kalem_bag_kolonu_var()) {
+            $ks = db()->prepare("SELECT beyan_id, kalem_id FROM beyan_hks_bildirim
+                                 WHERE beyan_id IN ($ph) AND kalem_id IS NOT NULL AND durum IN (" . beyan_hks_aktif_durumlar_sql() . ")");
+            $ks->execute($ids);
+            foreach ($ks->fetchAll(PDO::FETCH_ASSOC) as $kr) $aktif_kalem[(int)$kr['beyan_id']][(int)$kr['kalem_id']] = ['durum' => 'aktif'];
+        }
+    } catch (PDOException $e) { $aktif_bagli = []; $aktif_kalem = []; }
 }
-$bildirim_uygun = function (array $r) use ($toplu_yetki, $aktif_bagli): bool {
+$bildirim_uygun = function (array $r) use ($toplu_yetki, $aktif_bagli, $aktif_kalem, $kalem_haritasi): bool {
+    $kalemler = $kalem_haritasi[(int)$r['id']] ?? [];
+    $kalemli  = count($kalemler) >= 2;
+    if ($kalemli && !beyan_kalem_bag_kolonu_var()) return false;      // kolon yok → kalemli bildirim kapalı (fail-closed)
+    // Kalemsiz/tek kalemli: eskisi gibi (aktif bağ varsa uygun değil). Kalemli: eşleşme TAM + en az bir kalemde aktif bağ yok.
+    $bag_engeli = $kalemli
+        ? !beyan_hks_uygun_kalemler($kalemler, $aktif_kalem[(int)$r['id']] ?? [])
+        : isset($aktif_bagli[(int)$r['id']]);
     return $toplu_yetki
         && trim((string)($r['vehicle_plate'] ?? '')) !== ''
-        && beyan_hks_eslesme_tam($r)
+        && beyan_hks_eslesme_tam($r, $kalemli ? $kalemler : null)
         && (float)($r['net_kg'] ?? 0) > 0
         && in_array((string)$r['status'], beyan_hks_uygun_durumlar(), true)
-        && !isset($aktif_bagli[(int)$r['id']]);
+        && !$bag_engeli;
 };
 $uygun_sayisi = count(array_filter($rows, $bildirim_uygun));
 
@@ -475,7 +492,7 @@ render_flash();
 
 <?php if (!empty($bekleyen_rows) && icerik_can('beyan.yazdir')): ?>
 <script type="application/json" id="bekleyenYazdirVeri"><?= json_encode(
-    beyan_bekleyen_yazdir_veri($bekleyen_rows, $firma_adlari, (string)(active_depot() ?? ''), $bek_q),
+    beyan_bekleyen_yazdir_veri($bekleyen_rows, $firma_adlari, (string)(active_depot() ?? ''), $bek_q, $kalem_haritasi),
     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_PARTIAL_OUTPUT_ON_ERROR
 ) ?></script>
 <script src="assets/beyan_yazdir.js?v=<?= (int)@filemtime(__DIR__ . '/assets/beyan_yazdir.js') ?>" defer></script>

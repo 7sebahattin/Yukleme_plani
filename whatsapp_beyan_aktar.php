@@ -59,7 +59,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $msgId = (int)($_POST['bridge_message_id'] ?? 0);
         $fields = is_array($_POST['f'] ?? null) ? $_POST['f'] : [];
-        $res = cw_bridge_create_beyan_draft($pdo, $fields, $auth_user, $msgId > 0 ? $msgId : null, true);
+        // v644: kalemli (çok ürünlü) mesaj — kalemler sunucuda saklı AI sonucundan alınır (istemciden DEĞİL);
+        // tablo hazır değilse / <2 kalem ise eski tek satır davranışı.
+        $kalemler = null;
+        if ($msgId > 0 && function_exists('beyan_kalem_hazir') && beyan_kalem_hazir($pdo)) {
+            $kst = $pdo->prepare('SELECT ai_result_json FROM cw_bridge_messages WHERE id = ? LIMIT 1');
+            $kst->execute([$msgId]);
+            $kai = json_decode((string)$kst->fetchColumn(), true);
+            $kit = is_array($kai['items'] ?? null) ? $kai['items'] : (is_array($kai['form_fields']['items'] ?? null) ? $kai['form_fields']['items'] : []);
+            if (count($kit) >= 2) $kalemler = array_values($kit);
+        }
+        $res = cw_bridge_create_beyan_draft($pdo, $fields, $auth_user, $msgId > 0 ? $msgId : null, true, $kalemler);
         if ($res['ok']) {
             set_flash('success', 'Beyan taslağı #' . (int)$res['declaration_id'] . ' başarıyla oluşturuldu (WhatsApp kaynaklı).');
             header('Location: ' . (string)$res['view_url']);

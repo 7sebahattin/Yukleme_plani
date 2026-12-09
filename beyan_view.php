@@ -17,6 +17,8 @@ $beyan = $st->fetch();
 if (!$beyan) { set_flash('error', 'Beyan bulunamadı.'); header('Location: beyanlar.php'); exit; }
 
 $beyan = beyan_redact_fields($beyan);
+$bv_kalemler = beyan_kalemleri($beyan);   // v644: kalemli beyan (≥2 kalem) ya da sentetik tek kalem
+$bv_kalemli  = count($bv_kalemler) >= 2;
 
 $is_deleted = !empty($beyan['deleted_at']);
 $statuses   = beyan_statuses();
@@ -94,6 +96,20 @@ $hks_yetki     = can_beyan('notify') && can_beyan('hks.write') && (can('records.
 $hks_durum_ok  = in_array($cur_status, beyan_hks_uygun_durumlar(), true);
 $hks_net_kg    = (float)($beyan['net_kg'] ?? 0);
 $hks_aktif     = beyan_hks_aktif($id);
+// v644 — kalemli beyan: her kalemin AYRI bağı var ($hks_kalem_bag: kalem_id → aktif bağ; kalemler beyan_kalemleri çıktısı).
+// Düğme "uygun kalem var" ise açılır (kısmi bildirilmiş beyan da); $hks_aktif yalnız TÜM kalemlerin bağı varsa dolu sayılır.
+$hks_kalemli    = $bv_kalemli;
+$hks_kalem_bag  = [];
+$hks_kalem_acik = [];
+$hks_kalem_yetim = [];
+if ($hks_kalemli) {
+    $__kc = beyan_hks_kalem_bag_coz($id, $bv_kalemler);      // salt okunur (bellek içi eşleme; kalıcı eşleme yazma yolunda)
+    $hks_kalem_bag   = $__kc['harita'];
+    $hks_kalem_yetim = $__kc['yetim'];
+    $hks_kalem_acik  = beyan_hks_uygun_kalemler($bv_kalemler, $hks_kalem_bag);
+    $__bagsiz = array_filter($bv_kalemler, fn($k) => !isset($hks_kalem_bag[(int)$k['id']]));
+    $hks_aktif = (!$__bagsiz && !$hks_kalem_yetim && $hks_kalem_bag) ? end($hks_kalem_bag) : null;
+}
 $hks_gecmis    = can_beyan('hks.read') ? beyan_hks_gecmis($id) : [];
 
 // Buton neden kapalı? Tek tek söylenir — "pasif buton" sessiz kalmaz.
@@ -107,9 +123,17 @@ elseif ($hks_net_kg <= 0)        $hks_engel = 'Net KG girilmeden bildirim yapıl
 // katalog ürünü ve hangi ülke olduğu beyanda tanımlı olmadan bildirim
 // kurulamaz. Bu alanlar beyan formundaki "🏛 Hal Bildirim Bilgileri"
 // bölümünde girilir.
-elseif (!beyan_hks_eslesme_tam($beyan))
-                                 $hks_engel = 'Hal Bildirim bilgileri eksik (HKS firması / ürünü / ülke). '
+elseif (!beyan_hks_eslesme_tam($beyan, $bv_kalemler))
+                                 $hks_engel = 'Hal Bildirim bilgileri eksik (HKS firması / ürünü / ülke'
+                                            . ($hks_kalemli ? '; her ürünün HKS ürünü' : '') . '). '
                                             . 'Beyanı düzenleyip "🏛 Hal Bildirim Bilgileri" bölümünü doldurun.';
+elseif ($hks_kalemli && !beyan_kalem_bag_kolonu_var())
+                                 $hks_engel = 'Kalemli beyan için bildirim kapalı: kalem bağ kolonu kurulu değil (yönetici: migrate.php › "Beyan Kalemleri").';
+elseif ($hks_kalemli && $hks_kalem_yetim)
+                                 $hks_engel = 'Beyanın ürünleri bildirimden sonra değiştirilmiş; önceki bildirim hiçbir ürünle eşleştirilemedi — mükerrer bildirim riski, taslak açılamaz. Bildirim geçmişini kontrol edin.';
+elseif ($hks_kalemli && !$hks_aktif && !$hks_kalem_acik)
+                                 $hks_engel = 'Bildirime açılabilir ürün yok (her ürün için net KG ve HKS ürünü gerekir).';
+elseif ($hks_aktif && $hks_kalemli) $hks_engel = 'Bu beyanın tüm ürünleri için bildirim zaten açık (aşağıdaki tabloya bakın).';
 elseif ($hks_aktif)              $hks_engel = [
                                       'gonderildi' => 'Bu beyan için bildirim zaten gönderildi.',
                                       'silindi'    => 'Bu beyanın HKS taslağı Hal Kayıt ekranından silindi — bildirim yapılmış sayılır. '
@@ -123,7 +147,7 @@ $hks_acik = ($hks_engel === null);
 // "HKS Taslağı Oluştur"a döner. Plaka eksikliği eşleştirmeyle çözülmez; sebep
 // yanında yazılır.
 $hks_eslestir = $hks_yetki && !$is_deleted && $hks_durum_ok && !$hks_aktif
-                && !beyan_hks_eslesme_tam($beyan) && icerik_can('beyan.hks_eslestir');
+                && !beyan_hks_eslesme_tam($beyan, $bv_kalemler) && icerik_can('beyan.hks_eslestir');
 if ($hks_eslestir) {
     $hks_acik  = false;
     $hks_engel = 'Hal Bildirim bilgileri eksik (HKS firması / ürünü / ülke) — Eşleştir\'e basın, beyan verisinden doldurulur.'
@@ -153,7 +177,7 @@ render_flash();
     <div class="beyan-page-heading">
         <h1>🧾 <?= h($beyan['party_no'] ?: 'Beyan #' . $id) ?></h1>
         <?php if (icerik_can('beyan.wa_kopyala')): ?><button type="button" class="btn btn-whatsapp" id="waKopyalaBtn" title="WhatsApp'ta yapıştırılacak metni kopyala">⧉ Kopyala</button><?php endif; ?>
-        <script type="application/json" id="waMetin"><?= json_encode(beyan_whatsapp_metin($beyan), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+        <script type="application/json" id="waMetin"><?= json_encode(beyan_whatsapp_metin($beyan, $bv_kalemler), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
         <?php if ($is_deleted): ?>
         <div style="margin-top:4px">
             <span class="beyan-badge" style="background:#fef3c7;color:#92400e">ARŞİVLENDİ</span>
@@ -194,6 +218,17 @@ render_flash();
 $bk_ulke  = trim((string)($beyan['hks_ulke_ad'] ?? ''));
 $bk_urun  = trim((string)($beyan['hks_urun_ad'] ?? '')) ?: trim((string)($beyan['product_name'] ?? ''));
 $bk_hks   = trim((string)($beyan['hks_urun_ad'] ?? '')) !== '';   // HKS karşılığı seçilmiş mi
+if ($hks_kalemli) {
+    // v644: kalemli beyanda ürün KALEM başına (ana satır hks_urun_ad NULL) — hücre özeti + "hepsi eşleşti mi"
+    $__ad = array_filter(array_map(fn($k) => trim((string)$k['hks_urun_ad']) ?: trim((string)$k['product_name']), $bv_kalemler), fn($v) => $v !== '');
+    $bk_urun = implode(' + ', array_unique($__ad));
+    $bk_hks  = !array_filter($bv_kalemler, fn($k) => trim((string)$k['hks_urun_ad']) === '');
+}
+// Elle bağ düzeltmesi (tekrar aktif): kalemli beyanda herhangi bir kalemin bağı 'silindi' ise sunulur.
+$hks_tekrar_var = $hks_kalemli
+    ? (bool)array_filter($hks_kalem_bag, fn($b) => ($b['durum'] ?? '') === 'silindi')
+    : (($hks_aktif['durum'] ?? '') === 'silindi');
+$hks_tekrar_izin = $hks_tekrar_var && can_beyan('notify') && can_beyan('hks.write') && icerik_can('beyan.tekrar_aktif');
 $bk_kg    = $beyan['net_kg'] !== null && (float)$beyan['net_kg'] > 0;
 $bk_plaka_hizli = !$is_deleted && can_beyan('edit') && $kart_edit && can_beyan('hks.write') && icerik_can('beyan.plaka_hizli');   // v340: hızlı plaka girişi
 $bk_hucre = function (string $etiket, string $deger, bool $tam, string $not = '', string $ic = ''): void { ?>
@@ -223,17 +258,61 @@ $bk_hucre = function (string $etiket, string $deger, bool $tam, string $not = ''
         ?>
     </div>
 
+    <?php if ($hks_kalemli): ?>
+    <?php // v644 — kalem tablosu: ürün · net KG · HKS ürün · durum rozeti (her kalemin KENDİ taslağı/bağı vardır) ?>
+    <div class="table-wrap bkh-wrap">
+        <table class="beyan-match-table bkh-tablo">
+            <thead><tr><th>#</th><th>Ürün</th><th class="num">Net KG</th><th>HKS Ürün</th><th>Durum</th></tr></thead>
+            <tbody>
+            <?php foreach ($bv_kalemler as $bkk):
+                $bkk_id  = (int)$bkk['id'];
+                $bkk_bag = $hks_kalem_bag[$bkk_id] ?? null;
+                $bkk_ad  = trim($bkk['product_name'] . ' ' . $bkk['product_variety']);
+                $bkk_kg  = $bkk['net_kg'] !== null && (float)$bkk['net_kg'] > 0;
+                $bkk_hks = trim((string)$bkk['hks_urun_ad']) !== '';
+            ?>
+                <tr>
+                    <td class="num"><?= (int)$bkk['sira'] ?></td>
+                    <td><?= h($bkk_ad !== '' ? $bkk_ad : '—') ?></td>
+                    <td class="num<?= $bkk_kg ? '' : ' bkh-eksik' ?>"><?= $bkk_kg ? h(fmt_kg($bkk['net_kg'])) : 'eksik' ?></td>
+                    <td class="<?= $bkk_hks ? '' : 'bkh-eksik' ?>"><?= $bkk_hks ? h($bkk['hks_urun_ad']) : 'seçilmedi' ?></td>
+                    <td>
+                    <?php if ($bkk_bag): ?>
+                        <span class="beyan-badge beyan-hks-<?= h((string)$bkk_bag['durum']) ?>"><?= h(beyan_hks_durum_etiket((string)$bkk_bag['durum'])) ?></span>
+                    <?php else: ?>
+                        <span class="muted"><?= ($bkk_kg && $bkk_hks) ? 'bildirilmedi' : '—' ?></span>
+                    <?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php if ($hks_kalem_yetim): ?>
+    <p class="bk-engel">⚠️ <?= count($hks_kalem_yetim) ?> bildirim bağı güncel ürünlerle eşleştirilemedi (ürünler bildirimden sonra değiştirilmiş).</p>
+    <?php endif; ?>
+    <?php endif; ?>
+
     <?php if ($hks_yetki && !$is_deleted): ?>
     <div class="bk-alt">
         <?php if ($hks_eslestir): ?>
         <button type="button" class="btn btn-primary" id="hksEslestirBtn">🔗 HKS Bilgilerini Eşleştir</button>
         <span class="bk-engel"><?= h((string)$hks_engel) ?></span>
         <?php elseif ($hks_acik): ?>
-        <button type="button" class="btn btn-primary" id="hksOpenBtn">🏛 HKS Taslağı Oluştur</button>
+        <button type="button" class="btn btn-primary" id="hksOpenBtn">🏛 <?php
+            if ($hks_kalemli) echo $hks_kalem_bag ? 'Kalan Ürünler İçin HKS Taslağı Aç (' . count($hks_kalem_acik) . ')' : 'HKS Taslakları Oluştur (' . count($hks_kalem_acik) . ' ürün)';
+            else echo 'HKS Taslağı Oluştur'; ?></button>
+        <?php if ($hks_kalemli && $hks_tekrar_izin): ?>
+        <form method="post" action="beyan_edit.php?id=<?= (int)$id ?>">
+            <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+            <button type="submit" name="hks_bag_islem" value="tekrar_aktif" class="btn"
+                    onclick="return confirm('Taslağı silinmiş ürünler yeniden bildirime açılacak. HKS\'e gönderilmediğinden emin misiniz?')">↺ Silinen Taslakları Tekrar Aktif Et</button>
+        </form>
+        <?php endif; ?>
         <?php else: ?>
         <button type="button" class="btn" disabled>🏛 HKS Taslağı Oluştur</button>
         <span class="bk-engel"><?= h((string)$hks_engel) ?></span>
-        <?php if (($hks_aktif['durum'] ?? '') === 'silindi' && can_beyan('notify') && can_beyan('hks.write') && icerik_can('beyan.tekrar_aktif')): ?>
+        <?php if ($hks_tekrar_izin): ?>
         <?php /* Elle bağ düzeltmesi: beyan_edit.php hks_bag_islem dalı (aynı kapı, CSRF, audit). */ ?>
         <form method="post" action="beyan_edit.php?id=<?= (int)$id ?>">
             <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
@@ -366,7 +445,72 @@ $bk_hucre = function (string $etiket, string $deger, bool $tam, string $not = ''
 <!-- 2. Ürün Bilgileri -->
 <?php if (icerik_can('beyan.kart_urun')): ?>
 <div class="beyan-section" data-bf="urun">
-    <div class="beyan-section-title" data-ic="paket"><span class="bf-emoji" aria-hidden="true">🍎</span> Ürün Bilgileri</div>
+    <div class="beyan-section-title" data-ic="paket"><span class="bf-emoji" aria-hidden="true">🍎</span> Ürün Bilgileri<?php if ($bv_kalemli): ?> <span class="bl-kalem-rozet" title="Bu beyanda birden çok ürün (kalem) var"><?= count($bv_kalemler) ?> ürün</span><?php endif; ?></div>
+    <?php if ($bv_kalemli):
+        // v644 — kalemli beyan: kalem tablosu (≥1024px) + kalem kartları (mobil/tablet) + TOPLAM. Ana satır toplamı taşır.
+        $bvk_top  = beyan_kalem_toplam($bv_kalemler);
+        $bvk_hks  = can_beyan('hks.read');
+        $bvk_kasa = static function (array $k): string {
+            if (($k['crate_count'] ?? null) === null) return '—';
+            return number_format((int)$k['crate_count'], 0, ',', '.') . (trim((string)($k['crate_type'] ?? '')) !== '' ? ' ' . $k['crate_type'] : '');
+        };
+        $bvk_sayi = static fn($v): string => $v === null ? '—' : fmt_kg($v);
+    ?>
+    <div class="table-wrap pc-only bvk-wrap">
+        <table class="data-table bvk-tablo">
+            <thead><tr>
+                <th class="num">#</th><th>Ürün</th><th>Çeşit</th><th class="num">Palet</th><th>Kasa</th>
+                <th class="num">Brüt KG</th><th class="num">Net KG</th><?php if ($bvk_hks): ?><th>HKS Ürün</th><?php endif; ?>
+            </tr></thead>
+            <tbody>
+            <?php foreach ($bv_kalemler as $bvk): ?>
+                <tr>
+                    <td class="num"><?= (int)$bvk['sira'] ?></td>
+                    <td><?= h($bvk['product_name'] !== '' ? $bvk['product_name'] : '—') ?></td>
+                    <td><?= h($bvk['product_variety'] !== '' ? $bvk['product_variety'] : '—') ?></td>
+                    <td class="num"><?= $bvk['pallet_count'] !== null ? (int)$bvk['pallet_count'] : '—' ?></td>
+                    <td><?= h($bvk_kasa($bvk)) ?></td>
+                    <td class="num"><?= h($bvk_sayi($bvk['gross_kg'])) ?></td>
+                    <td class="num strong"><?= h($bvk_sayi($bvk['net_kg'])) ?></td>
+                    <?php if ($bvk_hks): ?><td><?= h($bvk['hks_urun_ad'] !== '' ? $bvk['hks_urun_ad'] : '—') ?></td><?php endif; ?>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+            <tfoot><tr class="bvk-toplam">
+                <th></th><th colspan="2">TOPLAM</th>
+                <th class="num"><?= $bvk_top['pallet_count'] !== null ? (int)$bvk_top['pallet_count'] : '—' ?></th>
+                <th><?= $bvk_top['crate_count'] !== null ? h(number_format((int)$bvk_top['crate_count'], 0, ',', '.')) : '—' ?></th>
+                <th class="num"><?= h($bvk_sayi($bvk_top['gross_kg'])) ?></th>
+                <th class="num"><?= h($bvk_sayi($bvk_top['net_kg'])) ?></th>
+                <?php if ($bvk_hks): ?><th></th><?php endif; ?>
+            </tr></tfoot>
+        </table>
+    </div>
+    <div class="bvk-kartlar mobile-only">
+        <?php foreach ($bv_kalemler as $bvk): ?>
+        <div class="bvk-kart">
+            <div class="bvk-kart-ad"><span class="bvk-sira"><?= (int)$bvk['sira'] ?></span>
+                <?= h(trim($bvk['product_name'] . ' ' . $bvk['product_variety']) ?: '—') ?></div>
+            <dl class="bvk-kart-dl">
+                <div><dt>Palet</dt><dd><?= $bvk['pallet_count'] !== null ? (int)$bvk['pallet_count'] : '—' ?></dd></div>
+                <div><dt>Kasa</dt><dd><?= h($bvk_kasa($bvk)) ?></dd></div>
+                <div><dt>Brüt KG</dt><dd><?= h($bvk_sayi($bvk['gross_kg'])) ?></dd></div>
+                <div><dt>Net KG</dt><dd><strong><?= h($bvk_sayi($bvk['net_kg'])) ?></strong></dd></div>
+                <?php if ($bvk_hks && $bvk['hks_urun_ad'] !== ''): ?><div class="bvk-genis"><dt>HKS Ürün</dt><dd><?= h($bvk['hks_urun_ad']) ?></dd></div><?php endif; ?>
+            </dl>
+        </div>
+        <?php endforeach; ?>
+        <div class="bvk-kart bvk-kart-toplam">
+            <div class="bvk-kart-ad">TOPLAM</div>
+            <dl class="bvk-kart-dl">
+                <div><dt>Palet</dt><dd><?= $bvk_top['pallet_count'] !== null ? (int)$bvk_top['pallet_count'] : '—' ?></dd></div>
+                <div><dt>Kasa</dt><dd><?= $bvk_top['crate_count'] !== null ? h(number_format((int)$bvk_top['crate_count'], 0, ',', '.')) : '—' ?></dd></div>
+                <div><dt>Brüt KG</dt><dd><?= h($bvk_sayi($bvk_top['gross_kg'])) ?></dd></div>
+                <div><dt>Net KG</dt><dd><strong><?= h($bvk_sayi($bvk_top['net_kg'])) ?></strong></dd></div>
+            </dl>
+        </div>
+    </div>
+    <?php else: ?>
     <div class="beyan-view-grid">
         <div class="beyan-view-row" data-ic="elma">
             <span class="lbl">Ürün Adı</span>
@@ -397,6 +541,7 @@ $bk_hucre = function (string $etiket, string $deger, bool $tam, string $not = ''
             <span class="val"><?= h($beyan['crate_type'] ?: '—') ?></span>
         </div>
     </div>
+    <?php endif; /* $bv_kalemli */ ?>
 </div>
 <?php endif; ?>
 
@@ -965,6 +1110,12 @@ function prompt_note(btn) {
         <div class="beyan-hks-sub">HKS eşleştirmesi <span class="beyan-hks-rozet">beyandan</span></div>
         <dl class="beyan-hks-list" id="hksEslesme"></dl>
 
+        <!-- v644 — kalemli beyan: her işaretli ürün için AYRI taslak (aynı plaka, ayrı bildirim) -->
+        <div id="hksKalemBlok" hidden>
+          <div class="beyan-hks-sub">Taslak açılacak ürünler <span class="beyan-hks-rozet">her ürün ayrı taslak</span></div>
+          <ul class="bkh-liste" id="hksKalemListe"></ul>
+        </div>
+
         <!-- İşlem anına ait alanlar -->
         <div class="beyan-hks-sub">Bildirim ayarları</div>
         <div class="beyan-hks-fields">
@@ -1030,10 +1181,50 @@ function prompt_note(btn) {
         span.className = 'beyan-hks-rozet beyan-hks-rozet-ok';
     }
 
+    // v644: işaretli kalem id'leri (kalemsiz beyanda boş dizi — istek eski şekilde gider).
+    function seciliKalemler() {
+        if (!veri || !veri.kalemli) return null;
+        var r = [];
+        Array.prototype.forEach.call(document.querySelectorAll('#hksKalemListe input[type=checkbox]'), function (c) {
+            if (c.checked && !c.disabled) r.push(parseInt(c.value, 10));
+        });
+        return r;
+    }
+
+    function kalemleriCiz() {
+        var blok = el('hksKalemBlok');
+        if (!veri.kalemli) { blok.hidden = true; return; }
+        var ul = el('hksKalemListe');
+        ul.innerHTML = '';
+        (veri.kalemler || []).forEach(function (k) {
+            var li = document.createElement('li');
+            var lb = document.createElement('label');
+            var cb = document.createElement('input');
+            cb.type = 'checkbox'; cb.value = k.id;
+            cb.checked = !!k.uygun; cb.disabled = !k.uygun;
+            cb.addEventListener('change', kontrol);
+            var ad = document.createElement('span');
+            ad.className = 'bkh-ad';
+            ad.textContent = k.sira + '. ' + k.urunAdi + (k.cesit ? ' / ' + k.cesit : '');
+            var kg = document.createElement('span');
+            kg.className = 'bkh-kg';
+            kg.textContent = Number(k.netKg || 0).toLocaleString('tr-TR') + ' kg';
+            var du = document.createElement('span');
+            du.className = 'bkh-not';
+            du.textContent = k.uygun ? (k.hksUrunAd || '') : (k.durumEtiket || k.engel || '');
+            lb.appendChild(cb); lb.appendChild(ad); lb.appendChild(kg); lb.appendChild(du);
+            li.appendChild(lb);
+            ul.appendChild(li);
+        });
+        blok.hidden = false;
+    }
+
     function kontrol() {
         // Firma/ürün/ülke beyandan gelir ve buton kapısında zaten doğrulandı;
         // burada yalnız bu ekranda girilen alanlar denetlenir.
         var tam = el('hksSifat').value && el('hksTur').value;
+        var sk = seciliKalemler();
+        if (sk !== null && sk.length === 0) tam = false;     // kalemli: en az bir ürün işaretli olmalı
         el('hksSave').disabled = !tam;
     }
 
@@ -1073,6 +1264,7 @@ function prompt_note(btn) {
             doldur(el('hksTur'),   veri.katalog.bildirimTurleri, vs.bildirimTuruId || '');
             onSecimRozet(el('hksSifatRozet'), el('hksSifat'), 'varsayılan');
             onSecimRozet(el('hksTurRozet'),   el('hksTur'),   'varsayılan');
+            kalemleriCiz();
 
             el('hksLoading').hidden = true;
             el('hksContent').hidden = false;
@@ -1097,7 +1289,9 @@ function prompt_note(btn) {
     el('hksSave').addEventListener('click', function () {
         var b = veri.beyan;
         var es = veri.eslesme || {};
-        if (!confirm('"' + b.partiNo + '" için HKS TASLAĞI oluşturulacak.\n\n' +
+        var sk = seciliKalemler();
+        var kalemNot = sk === null ? '' : ('Taslak sayısı: ' + sk.length + ' (her ürün için AYRI taslak, aynı plaka)\n');
+        if (!confirm('"' + b.partiNo + '" için HKS TASLAĞI oluşturulacak.\n\n' + kalemNot +
                      'Ürün: ' + es.urunAd + '\n' +
                      'Ülke: ' + es.ulkeAd + '\n' +
                      'Plaka: ' + b.plaka + '\n' +
@@ -1113,7 +1307,8 @@ function prompt_note(btn) {
             body: JSON.stringify({
                 beyan_id: BEYAN_ID, csrf: CSRF,
                 sifatId: el('hksSifat').value,
-                bildirimTuruId: el('hksTur').value
+                bildirimTuruId: el('hksTur').value,
+                kalemler: sk === null ? undefined : sk
             })
         })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
@@ -1124,6 +1319,8 @@ function prompt_note(btn) {
                 el('hksSave').textContent = 'Taslağa Kaydet';
                 return;
             }
+            // v644: kısmi başarı — açılamayan ürünler açıkça söylenir; açılanlar için taslak ekranına gidilir.
+            if (res.j.kismi && res.j.hata) alert(res.j.mesaj || res.j.hata);
             // Taslak hazır — doğrudan Hal Kayıt taslaklar ekranına git.
             location.href = 'halkayit/index.php?ekran=taslaklar';
         })

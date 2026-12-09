@@ -461,3 +461,75 @@ input:focus, select:focus, textarea:focus {
   align-items: center;
   gap: 10px;
 }
+
+/* ── Ürün kalemleri (v644): "Ürün ve Miktarlar" kartları ── */
+.items-block {
+  margin-bottom: 8px;
+}
+
+.items-hint {
+  margin-bottom: 6px;
+}
+
+.items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.item-card {
+  border: 1px solid #cbd5e1;
+  border-left: 3px solid #2563eb;
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 8px;
+}
+
+.item-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.items-total {
+  margin: 0 0 8px;
+  padding: 7px 9px;
+  background: #eff6ff;
+  border: 1px solid #93c5fd;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #1e3a8a;
+}
+
+.field-item.is-total input,
+.field-item.is-total select {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+@media (max-width: 420px) {
+  .item-card .fields-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Dar yan panelde 1fr kolon uzun kaynak metni yüzünden taşmasın (v644) */
+.review-split > * {
+  min-width: 0;
+}
+
+.fields-grid > .field-item {
+  min-width: 0;
+}
+
+.field-item input,
+.field-item select,
+.field-item textarea {
+  min-width: 0;
+  max-width: 100%;
+}

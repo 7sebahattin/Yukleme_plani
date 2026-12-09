@@ -63,8 +63,23 @@ if (isset($history[$request_id])) {
 
 $declarations = array_map(static fn($d) => is_array($d) ? beyan_protect_input($d) : $d, $declarations);
 $row_errors = [];
+// v644: kalemli satırlar — Metni Ayrıştır her ek ürünü `items` olarak taşır (kalem#1 = satırın ana alanları).
+// Kalem tablosu kurulu değilse `items` KABUL EDİLMEZ (sessizce ilk ürüne indirgemek veri kaybı olurdu).
+$kalem_hazir = function_exists('beyan_kalem_hazir') && beyan_kalem_hazir();
+$kalem_katalog = $kalem_hazir ? beyan_kalem_katalog_urunler() : [];
+$kalem_listeleri = [];
 foreach (array_values($declarations) as $i => $d) {
     $errors = is_array($d) ? beyan_veri_dogrula($d)['errors'] : ['Geçerli bir beyan satırı gerekli.'];
+    if (is_array($d) && !empty($d['items']) && function_exists('beyan_kalem_ek_oku')) {
+        $ek = beyan_kalem_ek_oku($d['items']);
+        if ($ek && !$kalem_hazir) {
+            $errors[] = 'Birden çok ürünlü (kalemli) beyan için kalem tablosu kurulu değil (migrate.php › Beyan Kalemleri).';
+        } elseif ($ek) {
+            $kh = beyan_kalem_post_hazirla($d, '', $ek, $errors, [], true, $kalem_katalog);
+            $errors = array_merge($errors, $kh['errors']);
+            if ($kh['items']) $kalem_listeleri[$i] = $kh['items'];
+        }
+    }
     if ($errors) $row_errors[] = ['row' => $i + 1, 'errors' => $errors];
 }
 if ($row_errors) {
@@ -79,8 +94,14 @@ $ids     = [];
 
 $pdo->beginTransaction();
 try {
-    foreach ($declarations as $d) {
-        $ids[] = beyan_insert($d, $user_id);
+    $kalemli_sayisi = 0;
+    foreach (array_values($declarations) as $di => $d) {
+        $yeni_id = beyan_insert($d, $user_id);
+        $ids[] = $yeni_id;
+        if (!empty($kalem_listeleri[$di])) {
+            $kr = beyan_kalem_kaydet($pdo, $yeni_id, $kalem_listeleri[$di], $user_id, $kalem_katalog);
+            if ($kr['kalemli']) $kalemli_sayisi++;
+        }
     }
     $pdo->commit();
 } catch (Throwable $e) {
@@ -100,9 +121,11 @@ $response = ['ok' => true, 'created' => count($ids), 'ids' => $ids];
 $history[$request_id] = ['hash' => $payload_hash, 'response' => $response];
 $_SESSION['beyan_bulk_requests'] = array_slice($history, -20, null, true);
 
-audit_log_event('beyan_bulk_create', 'declarations', null, null, [
+$audit_toplu = [
     'created' => count($ids),
     'ids'     => $ids,
-]);
+];
+if (!empty($kalemli_sayisi)) $audit_toplu['kalemli'] = $kalemli_sayisi;   // v644
+audit_log_event('beyan_bulk_create', 'declarations', null, null, $audit_toplu);
 
 echo json_encode($response);

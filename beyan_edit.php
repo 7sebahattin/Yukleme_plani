@@ -67,6 +67,21 @@ $f = [
     'sample_crate_count' => ($beyan['sample_crate_count'] ?? null) !== null ? (string)(int)$beyan['sample_crate_count'] : '',
 ];
 
+// v644 — kalemli beyan: kalem tablosu kuruluysa ve beyanda ≥2 kalem varsa 1. blok = kalem#1, diğerleri ek bloklar.
+// Ana satırın TOPLAM değerleri 1. blokta GÖSTERİLMEZ (toplam şeridi kalemlerden hesaplanır).
+$bk_hazir = beyan_kalem_hazir();
+$bk_ek = [];
+$bk_eski = [];
+$bk_onceki_kalemli = false;
+if ($bk_hazir) {
+    $bk_eski = beyan_kalemleri($beyan);
+    $bk_onceki_kalemli = count($bk_eski) >= 2;
+    if ($bk_onceki_kalemli) {
+        $f = beyan_kalem_f_uygula($f, $bk_eski[0]);
+        foreach (array_slice($bk_eski, 1) as $_k) $bk_ek[] = beyan_kalem_form_degerleri($_k);
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check($_POST['csrf'] ?? null);
 
@@ -172,6 +187,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $result_at = $beyan['analysis_result_at'];
     }
 
+    // v644 — kalem listesi: kalem#1 (ana alanlar) + ek bloklar. Ek blok yoksa ve beyan kalemli değilse eski tek ürün yolu.
+    $bk_kalemler = null;
+    if ($bk_hazir) {
+        if (array_key_exists('bk_alan', $_POST)) {
+            $bk_ek = beyan_kalem_ek_oku($_POST['items'] ?? null);
+            if ($bk_ek || $bk_onceki_kalemli) {
+                $bk = beyan_kalem_post_hazirla($f, (string)(($hks ?? [])['urun_id'] ?? ''), $bk_ek, $errors, $bk_eski, can_beyan('hks.write'));
+                $errors = array_merge($errors, $bk['errors']);
+                $bk_kalemler = $bk['items'];
+            }
+        } elseif ($bk_onceki_kalemli) {
+            $errors[] = 'Bu beyan birden çok ürün (kalem) içeriyor; sayfayı yenileyip yeniden düzenleyin.';
+        }
+    }
+
     // temiz/red geçişinde analysis_result_at yoksa otomatik set
     if (can_beyan('analysis.write') && in_array($f['status'], ['temiz', 'red'], true) && $result_at === null) {
         $result_at = date('Y-m-d H:i:s');
@@ -246,7 +276,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $user_id,
             $id,
         ]);
+        $bk_sonuc = null;
+        if ($bk_kalemler) {   // v644: beyan satırı + kalemler TEK işlem (kilit altında)
+            try { $bk_sonuc = beyan_kalem_kaydet(db(), $id, $bk_kalemler, $user_id); }
+            catch (Throwable $e) {
+                if (db()->inTransaction()) db()->rollBack();
+                error_log('[beyan_edit] kalem yazılamadı: ' . get_class($e));
+                $errors[] = 'Ürünler (kalemler) kaydedilemedi; değişiklikler uygulanmadı. Lütfen yeniden deneyin.';
+            }
+        }
+        if (empty($errors)) {
         db()->commit();
+        // v644: kalem satırları yeniden yazıldı → HKS bildirim bağlarının kalem_id'lerini içerikle yeniden eşle
+        // (eşlenemeyen bağ yeni taslağı fail-closed engeller). Hata akışı kesmez.
+        if ($bk_sonuc && function_exists('beyan_hks_kalem_senkron')) {
+            try { beyan_hks_kalem_senkron($id); } catch (Throwable $e) { error_log('[beyan_edit] kalem senkron: ' . get_class($e)); }
+        }
 
         // Durum değişti ise ayrı audit
         if ($old_status !== $f['status']) {
@@ -262,16 +307,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (can_beyan('hks.write')) beyan_hks_ulke_ogren($f, (string)$hks['ulke_id'], (string)$hks['ulke_ad']);
             if (can_beyan('hks.write') && $hks['firma_id']) bb_son_firma_yaz((string)$hks['firma_id']);
 
-            audit_log_event('beyan_update', 'declarations', $id, null, [
+            if ($bk_sonuc && $bk_kalemler) beyan_kalem_hks_ogren($bk_kalemler, beyan_kalem_katalog_urunler());
+            $audit_yeni = [
                 'party_no'     => $f['party_no'],
                 'product_name' => $f['product_name'],
                 'status'       => $f['status'],
-            ]);
+            ];
+            if ($bk_sonuc && ($bk_sonuc['kalemli'] || $bk_onceki_kalemli)) {   // v644: kalem özeti (kişisel veri yok)
+                $audit_yeni['kalem_sayisi'] = $bk_sonuc['kalem_sayisi'];
+                $audit_yeni['kalemler'] = beyan_kalem_audit_ozet($bk_kalemler);
+            }
+            audit_log_event('beyan_update', 'declarations', $id, null, $audit_yeni);
         }
 
         set_flash('success', 'Beyan güncellendi.');
         header('Location: beyan_view.php?id=' . $id);
         exit;
+        }   // empty($errors) — kalem yazımı başarılı
     }
 }
 

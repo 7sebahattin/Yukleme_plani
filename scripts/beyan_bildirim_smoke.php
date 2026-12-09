@@ -279,7 +279,7 @@ ok('uc nokta esleme tamligini on kosulda dogruluyor',
    'plaka dolu ama eslestirme bossa bildirim kurulabilir');
 
 ok('buton kapisi esleme tamligini ariyor',
-   strpos($view, 'beyan_hks_eslesme_tam($beyan)') !== false,
+   strpos($view, 'beyan_hks_eslesme_tam($beyan, $bv_kalemler)') !== false,   // v644: kalemli beyanda her kalemin HKS urunu de aranir
    'beyan_view kapisinda eslestirme kontrolu yok');
 
 // Sifat/tur gövdeden geliyor — katalog disi id REDDEDILMELI.
@@ -312,7 +312,7 @@ if (preg_match('/^(.*?)WHERE id = \?"\);\s*\n\s*\$st->execute\(\[(.*?)\n        
 // ── 11) Birim fiyat (v498): fiyat artik Hal Kayit'ta GONDERIMDE girilir ─
 // Beyan akisi fiyatsiz taslak yazar (ortak.fiyatBekliyor); oneri/fiyat alani YOK.
 ok('fiyat alani yok: bb_taslak_kur $fiyat parametresi almiyor',
-   strpos($uc, 'function bb_taslak_kur(array $beyan, string $sifatId, string $turId, int $userId)') !== false
+   strpos($uc, 'function bb_taslak_kur(array $beyan, string $sifatId, string $turId, int $userId, ?array $kalem = null)') !== false
    && strpos($uc, 'Birim fiyat girilmedi') === false,
    'bb_taslak_kur hala fiyat istiyor');
 ok('taslak ortak alani fiyatBekliyor=true tasiyor, fiyat anahtari yok',
@@ -415,7 +415,7 @@ ok('secili id\'ler tekillestiriliyor',
 
 // Uygunluk kapisi listede de ayni kurallari aramali.
 ok('liste uygunluk kapisi buton kapisiyla ayni kurallari kullaniyor',
-   strpos($liste, 'beyan_hks_eslesme_tam($r)') !== false
+   strpos($liste, 'beyan_hks_eslesme_tam($r, $kalemli ? $kalemler : null)') !== false
    && strpos($liste, 'beyan_hks_uygun_durumlar()') !== false
    && strpos($liste, "\$r['vehicle_plate']") !== false,
    'listede uygun gorunen bir satir uc noktada reddedilebilir');

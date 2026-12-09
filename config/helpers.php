@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v643');
+    define('APP_SURUM', 'v644');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -3114,6 +3114,7 @@ function beyan_next_statuses(string $current): array {
 
 require_once __DIR__ . '/beyan_permissions.php';
 require_once __DIR__ . '/beyan_kalem.php';       // v644: kalemli beyan (customs_declaration_items; tablo yoksa eski davranış)
+require_once __DIR__ . '/beyan_kalem_ui.php';    // v644: kalemli beyan form/kayıt yardımcıları (Ürün ekle arayüzü)
 require_once __DIR__ . '/ekran_kilit.php';   // v454: masaüstü ekran kilidi (render_footer/header kullanır)
 function can_beyan(string $perm): bool {
     if (!function_exists('can')) return false;
@@ -3417,7 +3418,12 @@ function beyan_hks_aktif_durumlar_sql(): string {
     return "'" . implode("','", beyan_hks_aktif_durumlar()) . "'";
 }
 
-function beyan_hks_aktif(int $beyan_id): ?array {
+// v644 — $kalem_id verilirse (kalemli beyan) yalnız O KALEMİN aktif bağı döner (çözümlenmiş
+// harita: beyan_hks_kalem_durumlari). null = eski davranış: beyanın herhangi bir aktif bağı (en sonuncusu).
+function beyan_hks_aktif(int $beyan_id, ?int $kalem_id = null): ?array {
+    if ($kalem_id !== null && $kalem_id > 0) {
+        return beyan_hks_kalem_durumlari($beyan_id)[$kalem_id] ?? null;
+    }
     try {
         $st = db()->prepare("SELECT * FROM beyan_hks_bildirim
                              WHERE beyan_id = ? AND durum IN (" . beyan_hks_aktif_durumlar_sql() . ")
@@ -3425,6 +3431,103 @@ function beyan_hks_aktif(int $beyan_id): ?array {
         $st->execute([$beyan_id]);
         return $st->fetch() ?: null;
     } catch (PDOException $e) { return null; }   // tablo yoksa özellik pasif
+}
+
+// ── v644 — KALEMLİ BEYAN: bağ ↔ kalem çözümü ───────────────────────────────────────────────
+// Kalemli beyan = customs_declaration_items'ta ≥2 satır (config/beyan_kalem.php). Her kalem için AYRI
+// taslak/bağ (beyan_hks_bildirim.kalem_id) açılır; aynı kalem için ikinci AKTİF bağ açılmaz (mükerrer
+// rüsum koruması kalem başına), aynı beyanın farklı kalemleri aynı plakayla ayrı taslak olabilir.
+//
+// YETİM BAĞ: beyan_kalem_kaydet() kalem satırlarını yeniden yazdığı için kalem id'leri beyan düzenlenince
+// DEĞİŞİR; kalem_id'si geçerli kalemlerden birine uymayan (ya da NULL olan) aktif bağ "yetim" sayılır.
+// Yetim bağ İÇERİKLE (HKS ürün id + net kg) TEK bir boş kaleme eşlenebiliyorsa o kaleme atanır
+// (belirsizse atanmaz). Eşlenemeyen yetim bağ YENİ taslağı ENGELLER (fail-closed: mükerrer rüsum).
+// $kalici=true → eşleme bağ satırına kalem_id olarak yazılır (kolon varsa).
+// Dönüş: harita [kalem_id => en son aktif bağ] (kalemsiz/tek kalemli beyanda: [0 => en son aktif bağ]),
+// yetim [bağ satırları], kalemler.
+function beyan_hks_kalem_bag_coz(int $beyan_id, ?array $kalemler = null, bool $kalici = false): array {
+    $kalemler ??= beyan_kalemleri($beyan_id);
+    $sonuc = ['harita' => [], 'yetim' => [], 'kalemler' => $kalemler];
+    try {
+        $st = db()->prepare("SELECT * FROM beyan_hks_bildirim
+                             WHERE beyan_id = ? AND durum IN (" . beyan_hks_aktif_durumlar_sql() . ")
+                             ORDER BY id ASC");
+        $st->execute([$beyan_id]);
+        $satirlar = $st->fetchAll();
+    } catch (PDOException $e) { return $sonuc; }
+    if (!$satirlar) return $sonuc;
+    if (count($kalemler) < 2) {
+        $sonuc['harita'] = [0 => $satirlar[count($satirlar) - 1]];
+        return $sonuc;
+    }
+    $kalemIds = [];
+    foreach ($kalemler as $k) $kalemIds[(int)($k['id'] ?? 0)] = true;
+    $yetim = [];
+    foreach ($satirlar as $r) {
+        $kid = (int)($r['kalem_id'] ?? 0);
+        if ($kid > 0 && isset($kalemIds[$kid])) $sonuc['harita'][$kid] = $r;   // ASC → sonuncu kazanır
+        else $yetim[] = $r;
+    }
+    foreach ($yetim as $r) {
+        $aday = [];
+        foreach ($kalemler as $k) {
+            $kid = (int)($k['id'] ?? 0);
+            if ($kid <= 0 || isset($sonuc['harita'][$kid])) continue;
+            if (trim((string)$k['hks_urun_id']) !== '' && trim((string)$k['hks_urun_id']) === trim((string)($r['urun_id'] ?? ''))
+                && $k['net_kg'] !== null && abs((float)$k['net_kg'] - (float)($r['kg'] ?? 0)) < 0.0005) $aday[] = $kid;
+        }
+        if (count($aday) === 1) {
+            $r['kalem_id'] = $aday[0];
+            $sonuc['harita'][$aday[0]] = $r;
+            if ($kalici) {
+                try { db()->prepare("UPDATE beyan_hks_bildirim SET kalem_id = ? WHERE id = ?")->execute([$aday[0], (int)$r['id']]); }
+                catch (PDOException $e) { /* kolon yok: bellek içi eşleme yeter */ }
+            }
+        } else {
+            $sonuc['yetim'][] = $r;
+        }
+    }
+    return $sonuc;
+}
+
+// kalem_id → son aktif bağ (yalnız aktif bağı olan kalemler). Kalemsiz/tek kalemli beyanda [0 => bağ].
+function beyan_hks_kalem_durumlari(int $beyan_id, ?array $kalemler = null): array {
+    return beyan_hks_kalem_bag_coz($beyan_id, $kalemler)['harita'];
+}
+
+// Kalem listesine hiçbir kalemle eşlenemeyen aktif bağlar (varsa yeni taslak açılmaz).
+function beyan_hks_kalem_yetimler(int $beyan_id, ?array $kalemler = null): array {
+    return beyan_hks_kalem_bag_coz($beyan_id, $kalemler)['yetim'];
+}
+
+// Beyan kalemleri DEĞİŞTİKTEN sonra (beyan_edit / Chrome köprüsü: beyan_kalem_kaydet'in ardından) çağrılır:
+// yetim kalan bağları içerikle yeni kalem id'lerine KALICI eşler ve rozet özetini tazeler. Hata yutar.
+function beyan_hks_kalem_senkron(int $beyan_id): void {
+    try {
+        beyan_hks_kalem_bag_coz($beyan_id, null, true);
+        beyan_hks_durum_tazele($beyan_id);
+    } catch (Throwable $e) {
+        error_log('[beyan-hks] kalem senkron: ' . get_class($e));
+    }
+}
+
+// Beyanın HKS durum ÖZETİ (hks_durum rozeti). Kalemsiz/tek kalemli: en son aktif bağın durumu (eskisi gibi).
+// Kalemli: her kalem 'gonderildi' → 'gonderildi'; herhangi biri 'taslak' → 'taslak'; (taslak yok) herhangi
+// biri 'silindi' → 'silindi'; bazı kalemlerde aktif bağ yok → 'kismi'. Hiç aktif bağ yok → null.
+function beyan_hks_ozet_durum(int $beyan_id, ?array $kalemler = null): ?string {
+    $c = beyan_hks_kalem_bag_coz($beyan_id, $kalemler);
+    if (count($c['kalemler']) < 2) return $c['harita'][0]['durum'] ?? null;
+    $tum = array_merge(array_values($c['harita']), $c['yetim']);
+    if (!$tum) return null;
+    $gonderilen = 0;
+    foreach ($c['kalemler'] as $k) {
+        if (($c['harita'][(int)$k['id']]['durum'] ?? '') === 'gonderildi') $gonderilen++;
+    }
+    if ($gonderilen === count($c['kalemler'])) return 'gonderildi';
+    $durumlar = array_column($tum, 'durum');
+    if (in_array('taslak', $durumlar, true)) return 'taslak';
+    if (in_array('silindi', $durumlar, true)) return 'silindi';
+    return 'kismi';
 }
 
 function beyan_hks_gecmis(int $beyan_id): array {
@@ -3439,9 +3542,9 @@ function beyan_hks_gecmis(int $beyan_id): array {
 // doğruluk kaynağıdır; bu yalnız kopyadır, hata verirse akış durmaz.
 function beyan_hks_durum_tazele(int $beyan_id): void {
     try {
-        $aktif = beyan_hks_aktif($beyan_id);
+        // v644: kalemli beyanda özet (gonderildi / taslak / silindi / kismi) — bkz. beyan_hks_ozet_durum()
         $st = db()->prepare("UPDATE customs_declarations SET hks_durum = ? WHERE id = ?");
-        $st->execute([$aktif['durum'] ?? null, $beyan_id]);
+        $st->execute([beyan_hks_ozet_durum($beyan_id), $beyan_id]);
     } catch (PDOException $e) {}
 }
 
@@ -3453,6 +3556,8 @@ function beyan_hks_durum_tazele(int $beyan_id): void {
 function beyan_hks_gonderildi_yuklendi(int $beyan_id): void {
     if ($beyan_id <= 0) return;
     try {
+        // v644: kalemli beyan YALNIZ tüm kalemler gönderilince YÜKLENDİ olur (kısmi gönderimde değil).
+        if (beyan_kalemli_mi($beyan_id) && beyan_hks_ozet_durum($beyan_id) !== 'gonderildi') return;
         $st = db()->prepare("SELECT status FROM customs_declarations WHERE id = ? AND deleted_at IS NULL");
         $st->execute([$beyan_id]);
         $eski = $st->fetchColumn();
@@ -3476,6 +3581,7 @@ function beyan_hks_durum_etiket(?string $durum): string {
         'hata'       => 'HKS HATA',
         'iptal'      => 'HKS İPTAL',
         'silindi'    => 'HKS TASLAK SİLİNDİ',
+        'kismi'      => 'HKS KISMİ',   // v644: kalemli beyanda yalnız bazı kalemler bildirilmiş
     ][$durum ?? ''] ?? '';
 }
 
@@ -3550,12 +3656,24 @@ function beyan_hks_taslak_isaretle_beyan(string $taslak_id, string $durum, array
         $st->execute([$taslak_id]);
         $row = $st->fetch();
         $beyanId = (int)($ek['beyanId'] ?? 0);
+        $kalemId = (int)($ek['kalemId'] ?? 0);   // v644: ortak.kaynak.kalemId (kalemli beyan)
         if (!$row && $durum === 'gonderildi' && $beyanId > 0) {
-            $ak = beyan_hks_aktif($beyanId);
-            if ($ak && $ak['durum'] === 'gonderildi') return;   // zaten sonuçlanmış
-            $st = db()->prepare("SELECT id, beyan_id FROM beyan_hks_bildirim
-                                 WHERE beyan_id = ? ORDER BY id DESC LIMIT 1");
-            $st->execute([$beyanId]);
+            if ($kalemId > 0) {
+                // Kalemli beyan: yedek yol kalemId ile eşleşir (beyanın başka kalemine dokunmaz).
+                $ak = beyan_hks_aktif($beyanId, $kalemId);
+                if ($ak && $ak['durum'] === 'gonderildi') return;
+                $st = db()->prepare("SELECT id, beyan_id FROM beyan_hks_bildirim
+                                     WHERE beyan_id = ? AND kalem_id = ? ORDER BY id DESC LIMIT 1");
+                $st->execute([$beyanId, $kalemId]);
+            } elseif (beyan_kalemli_mi($beyanId)) {
+                return;   // kalemli beyanda kaynak.beyanId yedek yolu KULLANILMAZ (yanlış kalemi sonuçlandırırdı)
+            } else {
+                $ak = beyan_hks_aktif($beyanId);
+                if ($ak && $ak['durum'] === 'gonderildi') return;   // zaten sonuçlanmış
+                $st = db()->prepare("SELECT id, beyan_id FROM beyan_hks_bildirim
+                                     WHERE beyan_id = ? ORDER BY id DESC LIMIT 1");
+                $st->execute([$beyanId]);
+            }
             $row = $st->fetch();
         }
         if (!$row) return;
@@ -3625,7 +3743,13 @@ function beyan_hks_taslak_tasi(string $eski_id, string $yeni_id): void {
 //   "Bildirim Yap"a açılır. `gonderildi` ve `taslak` bilerek açılamaz:
 //   gönderilmiş bildirim geri alınamaz, bekleyen taslak Hal Kayıt'tan silinir.
 // Dönüş: hata mesajı ya da null (başarı). Audit çağıran sayfadadır.
-function beyan_hks_bag_duzelt(int $beyan_id, string $islem, int $user_id): ?string {
+//
+// v644 KAPSAM (kalemli beyan, ≥2 kalem): işlem KALEM BAŞINA çalışır. $kalem_id verilirse yalnız o kalem;
+// null ise 'tekrar_aktif' = beyanın TÜM silinmiş kalem bağlarını, 'gonderildi_isaretle' = aktif bağı
+// OLMAYAN tüm kalemleri kapsar. Kalem bağ kolonu (kalem_id) kurulu değilse kalemli işaretleme reddedilir.
+function beyan_hks_bag_duzelt(int $beyan_id, string $islem, int $user_id, ?int $kalem_id = null): ?string {
+    $kalemler = beyan_kalemleri($beyan_id);
+    if (count($kalemler) >= 2) return beyan_hks_bag_duzelt_kalemli($beyan_id, $islem, $user_id, $kalem_id, $kalemler);
     $aktif = beyan_hks_aktif($beyan_id);
     try {
         if ($islem === 'tekrar_aktif') {
@@ -3657,6 +3781,75 @@ function beyan_hks_bag_duzelt(int $beyan_id, string $islem, int $user_id): ?stri
                         $beyan['hks_urun_id'] ?: null, $beyan['hks_urun_ad'] ?: null,
                         $beyan['hks_ulke_id'] ?: null, $beyan['hks_ulke_ad'] ?: null,
                         $beyan['vehicle_plate'] ?: null, $beyan['net_kg'], $not, $user_id ?: null]);
+            }
+        } else {
+            return 'Geçersiz işlem.';
+        }
+    } catch (PDOException $e) {
+        return 'Bildirim bağı güncellenemedi.';
+    }
+    beyan_hks_durum_tazele($beyan_id);
+    if ($islem === 'gonderildi_isaretle') beyan_hks_gonderildi_yuklendi($beyan_id);
+    return null;
+}
+
+// v644 — beyan_hks_bag_duzelt'in kalemli beyan dalı (bkz. KAPSAM notu).
+function beyan_hks_bag_duzelt_kalemli(int $beyan_id, string $islem, int $user_id, ?int $kalem_id, array $kalemler): ?string {
+    $kalemIds = array_map(fn($k) => (int)$k['id'], $kalemler);
+    if ($kalem_id !== null && !in_array($kalem_id, $kalemIds, true)) return 'Kalem bulunamadı.';
+    $c = beyan_hks_kalem_bag_coz($beyan_id, $kalemler, true);
+    $hedefler = $kalem_id !== null ? [$kalem_id] : $kalemIds;
+    try {
+        if ($islem === 'tekrar_aktif') {
+            $n = 0;
+            $up = db()->prepare("UPDATE beyan_hks_bildirim SET durum = 'iptal', hata_metni = ?, updated_at = NOW() WHERE id = ?");
+            foreach ($hedefler as $kid) {
+                $r = $c['harita'][$kid] ?? null;
+                if ($r && $r['durum'] === 'silindi') {
+                    $up->execute(['Tekrar aktif edildi (beyan düzenleme ekranından).', (int)$r['id']]);
+                    $n++;
+                }
+            }
+            if ($kalem_id === null) {
+                foreach ($c['yetim'] as $r) {
+                    if ($r['durum'] === 'silindi') {
+                        $up->execute(['Tekrar aktif edildi (beyan düzenleme ekranından).', (int)$r['id']]);
+                        $n++;
+                    }
+                }
+            }
+            if ($n === 0) return 'Yalnız taslağı silinmiş bildirim tekrar aktif edilebilir.';
+        } elseif ($islem === 'gonderildi_isaretle') {
+            if (!beyan_kalem_bag_kolonu_var()) return 'Kalem bağ kolonu kurulu değil (migrate.php › Beyan Kalemleri) — kalemli beyan elle işaretlenemez.';
+            if ($c['yetim']) return 'Kalemlerle eşleşmeyen bildirim bağı var — önce beyan kalemleri ile bildirim geçmişi gözden geçirilmeli.';
+            $bos = array_values(array_filter($hedefler, fn($kid) => !isset($c['harita'][$kid])));
+            if (!$bos) return $kalem_id !== null ? 'Bu kalemin zaten aktif bir bildirimi var.' : 'Bu beyanın tüm kalemleri için zaten aktif bildirim var.';
+            $b = db()->prepare("SELECT * FROM customs_declarations WHERE id = ?");
+            $b->execute([$beyan_id]);
+            $beyan = $b->fetch();
+            if (!$beyan) return 'Beyan bulunamadı.';
+            $son = db()->prepare("SELECT * FROM beyan_hks_bildirim WHERE beyan_id = ? AND kalem_id = ? ORDER BY id DESC LIMIT 1");
+            foreach ($bos as $kid) {
+                $k = null;
+                foreach ($kalemler as $x) if ((int)$x['id'] === $kid) { $k = $x; break; }
+                $son->execute([$beyan_id, $kid]);
+                $sonSatir = $son->fetch() ?: null;
+                $gid = beyan_hks_gonderim_bul($beyan, ['hks_firma_id' => $beyan['hks_firma_id'] ?? '', 'plaka' => $beyan['vehicle_plate'] ?? '',
+                    'urun_ad' => $k['hks_urun_ad'] ?? '', 'created_at' => $sonSatir['created_at'] ?? ($beyan['created_at'] ?? '2000-01-01')]);
+                $not = 'Elle "gönderildi" olarak işaretlendi.' . ($gid ? '' : ' (Eşleşen HKS gönderimi bulunamadı.)');
+                if ($sonSatir) {
+                    db()->prepare("UPDATE beyan_hks_bildirim SET durum = 'gonderildi', gonderim_id = ?, hata_metni = ?, updated_at = NOW() WHERE id = ?")
+                        ->execute([$gid, $not, (int)$sonSatir['id']]);
+                } else {
+                    db()->prepare("INSERT INTO beyan_hks_bildirim
+                        (beyan_id, kalem_id, hks_firma_id, gonderim_id, durum, urun_id, urun_ad, ulke_id, ulke_ad,
+                         plaka, kg, hata_metni, created_by, created_at)
+                        VALUES (?,?,?,?,'gonderildi',?,?,?,?,?,?,?,?,NOW())")
+                        ->execute([$beyan_id, $kid, $beyan['hks_firma_id'] ?: null, $gid,
+                            ($k['hks_urun_id'] ?? '') ?: null, ($k['hks_urun_ad'] ?? '') ?: null,
+                            $beyan['hks_ulke_id'] ?: null, $beyan['hks_ulke_ad'] ?: null,
+                            $beyan['vehicle_plate'] ?: null, $k['net_kg'] ?? null, $not, $user_id ?: null]);
+                }
             }
         } else {
             return 'Geçersiz işlem.';
@@ -4307,9 +4500,25 @@ function beyan_hks_otomatik_eslestir(array $beyan): array {
         'ulke_id'  => trim((string)($beyan['hks_ulke_id']  ?? '')),
         'ulke_ad'  => trim((string)($beyan['hks_ulke_ad']  ?? '')),
         'eksik'    => [], 'katalogYok' => !$katalog, 'degisen' => [],
+        // v644: kalemli beyanda ürün KALEM başına eşlenir (ana satır hks_urun_id NULL kalır):
+        // kalem_urunleri = [kalem id => ['id','ad']] — yazma çağıranda (beyan_kalem_kaydet).
+        'kalemli'  => false, 'kalem_urunleri' => [], 'kalem_eksik' => [],
     ];
+    $kalemler = beyan_kalemleri($beyan);
+    $r['kalemli'] = count($kalemler) >= 2;
     if ($katalog) {
-        if ($r['urun_id'] === '') {
+        if ($r['kalemli']) {
+            foreach ($kalemler as $k) {
+                if (trim((string)$k['hks_urun_id']) !== '') continue;
+                $t = bb_tahmin('urun', (string)$k['product_name'], $katalog['urunler']);
+                if ($t['id'] !== '') {
+                    $r['kalem_urunleri'][(int)$k['id']] = ['id' => $t['id'], 'ad' => $t['ad']];
+                    $r['degisen'][] = 'Ürün (' . (int)$k['sira'] . '. kalem)';
+                } else {
+                    $r['kalem_eksik'][] = (int)$k['sira'];
+                }
+            }
+        } elseif ($r['urun_id'] === '') {
             $t = bb_tahmin('urun', (string)($beyan['product_name'] ?? ''), $katalog['urunler']);
             if ($t['id'] !== '') { $r['urun_id'] = $t['id']; $r['urun_ad'] = $t['ad']; $r['degisen'][] = 'Ürün'; }
         }
@@ -4329,7 +4538,12 @@ function beyan_hks_otomatik_eslestir(array $beyan): array {
         if ($r['firma_id'] !== '') $r['degisen'][] = 'Firma';
     }
     if ($r['firma_id'] === '') $r['eksik'][] = 'HKS firması';
-    if ($r['urun_id']  === '') $r['eksik'][] = 'HKS ürünü';
+    if ($r['kalemli']) {
+        if (!$katalog) {
+            foreach ($kalemler as $k) if (trim((string)$k['hks_urun_id']) === '') $r['kalem_eksik'][] = (int)$k['sira'];
+        }
+        foreach ($r['kalem_eksik'] as $sira) $r['eksik'][] = 'HKS ürünü (' . $sira . '. kalem)';
+    } elseif ($r['urun_id'] === '') $r['eksik'][] = 'HKS ürünü';
     if ($r['ulke_id']  === '') $r['eksik'][] = 'ülke';
     return $r;
 }
@@ -4372,12 +4586,26 @@ function beyan_plaka_grup_listesi(array $rows): array {
     return $satirGrup;
 }
 
+// v644: kalemli beyanın kısa kalem özeti — "NAR HİCAZ 4P · KAPYA BİBER 20P" (saf; ≥2 kalem değilse '').
+// P = palet. Palet yoksa yalnız ad. Hücre HAM metindir (kaçışlama istemcide).
+function beyan_kalem_kisa_ozet(array $kalemler): string {
+    if (count($kalemler) < 2) return '';
+    $parca = [];
+    foreach ($kalemler as $k) {
+        $ad = trim(trim((string)($k['product_name'] ?? '')) . ' ' . trim((string)($k['product_variety'] ?? '')));
+        $p = ($k['pallet_count'] ?? null) !== null && (int)$k['pallet_count'] > 0 ? (int)$k['pallet_count'] . 'P' : '';
+        $x = trim($ad . ($p !== '' ? ' ' . $p : ''));
+        if ($x !== '') $parca[] = $x;
+    }
+    return implode(' · ', $parca);
+}
+
 // "İşlem Bekleyen Beyanlar" kartının Yazdır / PDF Gönder verisi (v357). Saf — DB/oturum yok
 // (yetki kararı can_beyan() ile). Ekranda görünen tablo sütunları (tek Plaka, Ülke ve Durum hariç) + Şoför Adı / Telefonu + Çekici / Dorse Plaka; aynı dorse plakalı satırlara `satir_grup`.
 // Satırlar zaten beyan_redact_fields()'den geçmiş gelir; yetkisi olmayan sütun hiç eklenmez.
 // Hücreler HAM metindir — kaçışlama istemcide (assets/beyan_yazdir.js).
 // 't' = 'sayi' (sağa hizalı, toplanır) | 'metin'.
-function beyan_bekleyen_yazdir_veri(array $rows, array $firma_adlari = [], string $depo = '', string $aranan = ''): array {
+function beyan_bekleyen_yazdir_veri(array $rows, array $firma_adlari = [], string $depo = '', string $aranan = '', array $kalemler = []): array {
     $iletisim = can_beyan('contact.read');
     $hks      = can_beyan('hks.read');
     $kolonlar = [
@@ -4410,7 +4638,8 @@ function beyan_bekleyen_yazdir_veri(array $rows, array $firma_adlari = [], strin
         $hucre = [
             'tarih'   => fmt_datetime((string)($r['created_at'] ?? '')),
             'parti'   => trim((string)($r['party_no'] ?? '')),
-            'urun'    => trim(trim((string)($r['product_name'] ?? '')) . ' ' . trim((string)($r['product_variety'] ?? ''))),
+            'urun'    => beyan_kalem_kisa_ozet((array)($kalemler[(int)($r['id'] ?? 0)] ?? []))
+                         ?: trim(trim((string)($r['product_name'] ?? '')) . ' ' . trim((string)($r['product_variety'] ?? ''))),
             'palet'   => $sayi($r['pallet_count'] ?? null),
             'kasa'    => $sayi($r['crate_count'] ?? null),
             'brut'    => $sayi($r['gross_kg'] ?? null),
@@ -4452,10 +4681,30 @@ function beyan_bekleyen_yazdir_veri(array $rows, array $firma_adlari = [], strin
     ];
 }
 
-function beyan_hks_eslesme_tam(array $beyan): bool {
-    return trim((string)($beyan['hks_firma_id'] ?? '')) !== ''
-        && trim((string)($beyan['hks_urun_id']  ?? '')) !== ''
-        && trim((string)($beyan['hks_ulke_id']  ?? '')) !== '';
+// v644: kalemli beyanda (≥2 kalem) HER kalemin hks_urun_id'si + firma + ülke dolu olmalı. $kalemler verilmezse
+// beyan_kalemleri() ile okunur (liste sayfaları beyan_kalemleri_toplu() çıktısını geçirip N+1'den kaçınır).
+function beyan_hks_eslesme_tam(array $beyan, ?array $kalemler = null): bool {
+    if (trim((string)($beyan['hks_firma_id'] ?? '')) === '' || trim((string)($beyan['hks_ulke_id'] ?? '')) === '') return false;
+    $kalemler ??= beyan_kalemleri($beyan);
+    if (count($kalemler) >= 2) {
+        foreach ($kalemler as $k) if (trim((string)($k['hks_urun_id'] ?? '')) === '') return false;
+        return true;
+    }
+    return trim((string)($beyan['hks_urun_id'] ?? '')) !== '';
+}
+
+// v644: bildirime AÇILABİLİR kalemler — kalem net KG > 0, HKS ürünü dolu, aktif bağı yok. $durumlar = kalem_id → aktif bağ
+// (beyan_hks_kalem_durumlari). Kalemsiz/tek kalemli beyanda [] döner (eski kapı geçerli). Saf (DB yok).
+function beyan_hks_uygun_kalemler(array $kalemler, array $durumlar): array {
+    if (count($kalemler) < 2) return [];
+    $out = [];
+    foreach ($kalemler as $k) {
+        $kid = (int)($k['id'] ?? 0);
+        if ($kid <= 0 || isset($durumlar[$kid])) continue;
+        if ((float)($k['net_kg'] ?? 0) <= 0 || trim((string)($k['hks_urun_id'] ?? '')) === '') continue;
+        $out[] = $k;
+    }
+    return $out;
 }
 
 // Yurt dışı (ihracat) işletme türünün katalog id'si. app.html'deki
@@ -4590,7 +4839,12 @@ function beyan_suggest_form_data(): array {
         $cols = implode(', ', array_keys($fields));
         $history = db()->query("SELECT $cols FROM customs_declarations WHERE deleted_at IS NULL AND created_at >= " . db()->quote(BEYAN_ONERI_BASLANGIC) . " ORDER BY id DESC LIMIT 2000")->fetchAll(PDO::FETCH_ASSOC);
         foreach (array_reverse($history) as $row) {
-            foreach ($fields as $field => $meta) $add($field, (string)($row[$field] ?? ''));
+            foreach ($fields as $field => $meta) {
+                $v = (string)($row[$field] ?? '');
+                // v644: kalemli beyanın ana satırı "NAR + KAPYA BİBER" gibi ÖZET taşır; öneri listesine girmez.
+                if (in_array($field, ['product_name', 'product_variety', 'crate_type'], true) && strpos($v, ' + ') !== false) continue;
+                $add($field, $v);
+            }
             $name = $add('company_name', (string)($row['company_name'] ?? ''));
             $address = beyan_suggest_normalize('company_address', (string)($row['company_address'] ?? ''));
             if ($name !== '' && $address !== '' && mb_strlen($address, 'UTF-8') <= 2000) $companies[$name] = $address;
@@ -4737,7 +4991,42 @@ function beyan_whatsapp_baslik_yazim(string $v): string {
     return implode(' ', $out);
 }
 
-function beyan_whatsapp_metin(array $b): string {
+// v644 — kalemli beyanda ürün/miktar bölümü (saf). Her kalem: ÜRÜN N + MİKTAR + brüt/net/kasa; sonda TOPLAM.
+// Kalem alanları beyan_kalemleri() çıktısıdır (beyan_kalem_toplam toplamı üretir). Tek kalemde ÇAĞRILMAZ.
+function beyan_whatsapp_kalem_satirlari(array $kalemler, array $b): array {
+    $t = 'beyan_whatsapp_temizle';
+    $s = [];
+    $n = 0;
+    foreach ($kalemler as $k) {
+        $ad = trim($t($k['product_name'] ?? '') . ' ' . $t($k['product_variety'] ?? ''));
+        $y = [];
+        if (($k['gross_kg'] ?? null) !== null && (float)$k['gross_kg'] > 0) $y[] = '▪️ *BRÜT:* ' . fmt_kg($k['gross_kg']) . ' KG';
+        if (($k['net_kg'] ?? null) !== null && (float)$k['net_kg'] > 0) $y[] = '▪️ *NET:* ' . fmt_kg($k['net_kg']) . ' KG';
+        if (($k['crate_count'] ?? null) !== null && (int)$k['crate_count'] > 0) {
+            $kt = $t($k['crate_type'] ?? '');
+            $y[] = '▪️ *' . ($kt !== '' ? tr_upper($kt) : 'KASA') . ':* ' . number_format((int)$k['crate_count'], 0, '', '.') . ' ADET';
+        }
+        $palet = ($k['pallet_count'] ?? null) !== null && (int)$k['pallet_count'] > 0;
+        if ($ad === '' && !$palet && !$y) continue;
+        $n++;
+        if ($s) $s[] = '';
+        $s[] = '🍎 *ÜRÜN ' . $n . ':* ' . ($ad !== '' ? $ad : '—');
+        if ($palet) $s[] = '🚚 *MİKTAR:* ' . (int)$k['pallet_count'] . ' PALET';
+        array_push($s, ...$y);
+    }
+    if ($n < 2) return [];
+    // Toplam — kalemlerden (ana satır da aynı toplamı taşır)
+    $top = beyan_kalem_toplam($kalemler);
+    $y = [];
+    if (($top['pallet_count'] ?? null) !== null && (int)$top['pallet_count'] > 0) $y[] = '🚚 *MİKTAR:* ' . (int)$top['pallet_count'] . ' PALET';
+    if (($top['gross_kg'] ?? null) !== null && (float)$top['gross_kg'] > 0) $y[] = '▪️ *BRÜT:* ' . fmt_kg($top['gross_kg']) . ' KG';
+    if (($top['net_kg'] ?? null) !== null && (float)$top['net_kg'] > 0) $y[] = '▪️ *NET:* ' . fmt_kg($top['net_kg']) . ' KG';
+    if (($top['crate_count'] ?? null) !== null && (int)$top['crate_count'] > 0) $y[] = '▪️ *KASA:* ' . number_format((int)$top['crate_count'], 0, '', '.') . ' ADET';
+    if ($y) { $s[] = ''; $s[] = '⚖️ *TOPLAM*'; array_push($s, ...$y); }
+    return $s;
+}
+
+function beyan_whatsapp_metin(array $b, ?array $kalemler = null): string {
     $t = 'beyan_whatsapp_temizle';
     $bol = [];   // bölümler; aralarına ayraç konur
 
@@ -4768,17 +5057,23 @@ function beyan_whatsapp_metin(array $b): string {
     // 3) Parti / ürün / yük
     $s = [];
     if (($v = $t($b['party_no'] ?? '')) !== '') { $s[] = '📦 *PARTİ NO:* ' . $v; $s[] = ''; }
-    $urun = trim($t($b['product_name'] ?? '') . ' ' . $t($b['product_variety'] ?? ''));
-    if ($urun !== '') $s[] = '🍎 *ÜRÜN:* ' . $urun;
-    if (($b['pallet_count'] ?? null) !== null && (int)$b['pallet_count'] > 0) $s[] = '🚚 *MİKTAR:* ' . (int)$b['pallet_count'] . ' PALET';
-    $y = [];
-    if (($b['gross_kg'] ?? null) !== null && (float)$b['gross_kg'] > 0) $y[] = '▪️ *BRÜT:* ' . fmt_kg($b['gross_kg']) . ' KG';
-    if (($b['net_kg'] ?? null) !== null && (float)$b['net_kg'] > 0) $y[] = '▪️ *NET:* ' . fmt_kg($b['net_kg']) . ' KG';
-    if (($b['crate_count'] ?? null) !== null && (int)$b['crate_count'] > 0) {
-        $kt = $t($b['crate_type'] ?? '');
-        $y[] = '▪️ *' . ($kt !== '' ? tr_upper($kt) : 'KASA') . ':* ' . number_format((int)$b['crate_count'], 0, '', '.') . ' ADET';
+    // v644: kalemli beyan (≥2 kalem) → kalem kalem + TOPLAM; tek kalem/kalemsiz → aşağıdaki eski çıktı BİREBİR
+    $kalem_s = ($kalemler !== null && count($kalemler) >= 2) ? beyan_whatsapp_kalem_satirlari($kalemler, $b) : [];
+    if ($kalem_s) {
+        array_push($s, ...$kalem_s);
+    } else {
+        $urun = trim($t($b['product_name'] ?? '') . ' ' . $t($b['product_variety'] ?? ''));
+        if ($urun !== '') $s[] = '🍎 *ÜRÜN:* ' . $urun;
+        if (($b['pallet_count'] ?? null) !== null && (int)$b['pallet_count'] > 0) $s[] = '🚚 *MİKTAR:* ' . (int)$b['pallet_count'] . ' PALET';
+        $y = [];
+        if (($b['gross_kg'] ?? null) !== null && (float)$b['gross_kg'] > 0) $y[] = '▪️ *BRÜT:* ' . fmt_kg($b['gross_kg']) . ' KG';
+        if (($b['net_kg'] ?? null) !== null && (float)$b['net_kg'] > 0) $y[] = '▪️ *NET:* ' . fmt_kg($b['net_kg']) . ' KG';
+        if (($b['crate_count'] ?? null) !== null && (int)$b['crate_count'] > 0) {
+            $kt = $t($b['crate_type'] ?? '');
+            $y[] = '▪️ *' . ($kt !== '' ? tr_upper($kt) : 'KASA') . ':* ' . number_format((int)$b['crate_count'], 0, '', '.') . ' ADET';
+        }
+        if ($y) { if ($s) $s[] = ''; $s[] = '⚖️ *YÜK BİLGİLERİ*'; array_push($s, ...$y); }
     }
-    if ($y) { if ($s) $s[] = ''; $s[] = '⚖️ *YÜK BİLGİLERİ*'; array_push($s, ...$y); }
     if ($s) $bol[] = implode("\n", $s);
 
     // 4) Numune (ham metinden; ayrı kolon yok)

@@ -415,6 +415,38 @@ if (empty($declarations)) {
     ];
 }
 
+// ── v644: kalemli mesaj ("N PALET <ÜRÜN> [ÇEŞİT]" blokları) → her blok ayrı KALEM ──
+// ≥2 blok varsa cevaba `kalemler` eklenir (beyan_kalem_metinden — Chrome köprüsüyle aynı saf fonksiyon);
+// tek ürünlü mesaj eski ayrıştırıcıda kalır. `parsed` alanları kalem#1'e çekilir (üstteki tek kutular 1. kalem
+// olur), diğer kalemler `parsed.items` ile taşınır (toplu kayıt payload'ı parsed'i aynen taşıdığı için
+// beyan_bulk_save.php de kalemleri görür). Kalem tablosu kurulu değilse (migrate basılmadı) HİÇBİR ŞEY değişmez.
+$kalem_aktif = function_exists('beyan_kalem_hazir') && function_exists('beyan_kalem_metinden') && beyan_kalem_hazir();
+if ($kalem_aktif) {
+    $katalog_urunler = function_exists('beyan_kalem_katalog_urunler') ? beyan_kalem_katalog_urunler() : [];
+    foreach ($declarations as $di => $dc) {
+        $kal = beyan_kalem_metinden((string)($dc['raw_text'] ?? ''), $katalog_urunler);
+        if (count($kal) < 2) continue;
+        $declarations[$di]['kalemler'] = $kal;
+        $k1 = $kal[0];
+        foreach (['product_name', 'product_variety', 'pallet_count', 'crate_count', 'crate_type', 'gross_kg', 'net_kg'] as $alan) {
+            $v = $k1[$alan] ?? null;
+            $declarations[$di]['parsed'][$alan] = ($v === null || $v === '') ? null : $v;
+        }
+        $declarations[$di]['parsed']['items'] = array_slice($kal, 1);
+        // Kalem bloklarının satırları "eşleşmeyen" değildir (başlık / brüt / net / "<cins> : N kasa").
+        $kalan = [];
+        foreach (preg_split('/\R/u', (string)$dc['unmatched']) ?: [] as $satir) {
+            $t = trim((string)$satir);
+            if ($t === '') continue;
+            $f = beyan_kalem_fold($t);
+            if (preg_match('/^\d+\s*palet\b/', $f) || preg_match('/^(?:brut|burut|burt|net)\b/', $f)
+                || preg_match('/^[^\d:=\-]+?\s*[:=\-]?\s*\d[\d.,]*\s*kasa\b/', $f)) continue;
+            $kalan[] = $t;
+        }
+        $declarations[$di]['unmatched'] = implode("\n", $kalan);
+    }
+}
+
 $count = count($declarations);
 $resp  = [
     'ok'           => true,
@@ -426,6 +458,7 @@ if ($count === 1) {
     $resp['parsed']        = $declarations[0]['parsed'];
     $resp['unmatched']     = $declarations[0]['unmatched'];
     $resp['matched_count'] = $declarations[0]['matched_count'];
+    if (!empty($declarations[0]['kalemler'])) $resp['kalemler'] = $declarations[0]['kalemler'];
 }
 
 echo json_encode($resp);

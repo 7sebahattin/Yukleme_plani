@@ -1275,6 +1275,8 @@ try {
         $kaynak = $ortak['kaynak'] ?? null;
         beyan_hks_taslak_isaretle((string)$t['id'], 'gonderildi', ['gonderim_id' => $gid,
           'beyanId' => (is_array($kaynak) && ($kaynak['tip'] ?? '') === 'beyan') ? (int)($kaynak['beyanId'] ?? 0) : 0,
+          // v644: kalemli beyan taslağı — yedek yol beyanId ile DEĞİL kalemId ile eşleşir
+          'kalemId' => (is_array($kaynak) && ($kaynak['tip'] ?? '') === 'beyan') ? (int)($kaynak['kalemId'] ?? 0) : 0,
           'beyansizId' => (is_array($kaynak) && ($kaynak['tip'] ?? '') === 'beyansiz') ? (int)($kaynak['kayitId'] ?? 0) : 0]);
       }
       // v526 — ELLE girilen parti no'lu (kaynaksız) çıkış yönlü bildirim → yurt dışıysa eksik bilgili

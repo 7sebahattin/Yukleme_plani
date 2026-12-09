@@ -35,3 +35,22 @@ WhatsApp Web (`https://web.whatsapp.com`) üzerinde açık olan beyan grupların
 4. Tespit edilen beyan adaylarından birinin yanındaki **AI ile Ayrıştır** butonuna tıklayın.
 5. Açılan iki bölümlü inceleme ekranında (**A. WhatsApp Kaynak Mesajı** / **B. Beyan Bilgileri**) AI tarafından doldurulan alanları ve sarı vurgulu belirsiz alanları kontrol edin, eksik/hatalı alanları düzenleyin.
 6. **Onayla ve Taslak Oluştur** butonuna bastığınızda mevcut Asya Yeni Beyan altyapısında `TASLAK` durumunda beyan kaydı oluşturulur.
+
+## Çoklu Ürün (Ürün Kalemleri)
+
+Aynı WhatsApp beyan mesajında birden fazla ürün bloğu olabilir (ör. `4 PALET NAR HİCAZ …`, `2 PALET NAR HİCAZ …`, `20 PALET KAPYA BİBER …`; her blok kendi `BÜRÜT / NET / KASA` satırlarıyla). Eklenti bunları **tek ürün olarak toplamak yerine ayrı ürün kalemlerine** böler:
+
+1. **AI ile Ayrıştır** sonrası inceleme ekranının **Ürün ve Miktarlar** bölümünde her blok için ayrı bir **Ürün 1, Ürün 2 …** kartı görünür (ürün, çeşit, HKS ürün, palet, kasa, kasa cinsi, brüt, net).
+2. Bölümün altındaki **＋ Ürün ekle** ile elle kalem ekleyebilir, **Kaldır** ile kalem silebilirsiniz. Toplam şeridi (palet / kasa / brüt / net) kalem değiştikçe canlı güncellenir.
+3. İki veya daha çok ürün varken üstteki tek ürün alanları (Ürün Adı, Çeşit, Palet, Kasa, Kasa Cinsi, Brüt, Net) **kalemlerin toplamıdır ve salt okunurdur**; bir kalem kalınca alanlar yeniden düzenlenebilir olur.
+4. Belirsiz kalem alanlarında (ör. HKS ürünle eşleşmeyen ad, net > brüt) sarı **Kontrol** rozeti çıkar.
+5. **Onayla ve Taslak Oluştur** ile beyan satırı (toplamlarla) ve kalemleri **aynı işlemde** kaydedilir. HKS bildirimi gönderilmez; bildirimde aynı plaka için her kalem ayrı taslak olarak açılır.
+
+Notlar:
+- Yapay zekâ mesajda ürün bloklarını kaçırırsa sunucu, mesaj metnindeki `<N> PALET <ÜRÜN>` bloklarından kalemleri kendisi çıkarır ve uyuşmazlığı **Çelişki Tespiti** olarak bildirir.
+- Çok ürünlü kayıt için sunucuda **Beyan Kalemleri** tablosu kurulu olmalıdır (yönetici: `migrate.php` › "Beyan Kalemleri"). Kurulu değilse eklenti "＋ Ürün ekle"yi göstermez, bulunan ürünleri bilgi olarak listeler ve taslağı toplamlarla tek satır olarak oluşturur.
+- Eski eklenti sürümleri (kalem göndermeyen) çalışmaya devam eder; yalnız toplamlar kaydedilir.
+
+## Sürüm Notları
+
+- **1.3.0** — Çoklu ürün kalemleri: kalem kartları, ＋ Ürün ekle / Kaldır, canlı toplam, kalem başına HKS ürün ve Kontrol rozetleri (`schema` sürümü `beyan-schema-v2`).
