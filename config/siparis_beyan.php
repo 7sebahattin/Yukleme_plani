@@ -68,10 +68,10 @@ function siparis_beyan_oneriler(PDO $pdo, array $sev, int $limit = 10): array
         $bit = date('Y-m-d 00:00:00', (int)strtotime('+1 day'));
     }
     $st = $pdo->prepare('SELECT ' . SIPARIS_BEYAN_KOLONLAR . " FROM customs_declarations c
-        WHERE c.deleted_at IS NULL AND COALESCE(c.status, '') <> ? AND c.created_at >= ? AND c.created_at < ?
+        WHERE c.deleted_at IS NULL AND c.status IN (" . siparis_beyan_liste_durum_sql() . ") AND c.created_at >= ? AND c.created_at < ?
           AND NOT EXISTS (SELECT 1 FROM siparis_beyan sb WHERE sb.beyan_id = c.id AND sb.durum = 'aktif')
         ORDER BY c.id DESC LIMIT 500");
-    $st->execute([siparis_beyan_gizli_durum(), $bas, $bit]);
+    $st->execute([$bas, $bit]);
     $adaylar = $st->fetchAll(PDO::FETCH_ASSOC);
     if (!$adaylar) return [];
     $plakaKaynak = trim((string)($sev['plakalar'] ?? '')) !== '' ? (string)$sev['plakalar'] : (string)($sev['planlanan_plakalar'] ?? '');
@@ -117,14 +117,14 @@ function siparis_beyan_ara(PDO $pdo, string $q, int $limit = 20): array
 }
 
 /**
- * v576 — Açıktaki beyanlar: silinmemiş, "yüklendi" olmayan ve hiçbir sevkiyata AKTİF bağlı OLMAYAN beyanlar
+ * v576 — Açıktaki beyanlar: silinmemiş, durumu bağlanabilir listede (v646: yalnız taslak + açıldı) olan ve hiçbir sevkiyata AKTİF bağlı OLMAYAN beyanlar
  * (en yeni önce). $q doluysa id / parti no / plaka ile süzülür (boşsa hepsi). Depo filtresiz; özetler gizlenmiş.
  * @return list<array>
  */
 function siparis_beyan_acik_liste(PDO $pdo, string $q = '', int $limit = 30): array
 {
     $limit = max(1, min(100, $limit));
-    $kosul = ''; $par = [siparis_beyan_gizli_durum()];
+    $kosul = ''; $par = [];
     $q = trim($q);
     if ($q !== '') {
         $kac = fn(string $x): string => '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $x) . '%';
@@ -133,7 +133,7 @@ function siparis_beyan_acik_liste(PDO $pdo, string $q = '', int $limit = 30): ar
         array_push($par, preg_match('/^\d{1,10}$/', $q) ? (int)$q : -1, $kac(mb_strtoupper($q, 'UTF-8')), $plaka, $plaka);
     }
     $st = $pdo->prepare('SELECT ' . str_replace(', ', ', c.', 'c.' . SIPARIS_BEYAN_KOLONLAR) . " FROM customs_declarations c
-        WHERE c.deleted_at IS NULL AND COALESCE(c.status, '') <> ?
+        WHERE c.deleted_at IS NULL AND c.status IN (" . siparis_beyan_liste_durum_sql() . ")
           AND NOT EXISTS (SELECT 1 FROM siparis_beyan sb WHERE sb.beyan_id = c.id AND sb.durum = 'aktif')" . $kosul . '
         ORDER BY c.id DESC LIMIT ' . $limit);
     $st->execute($par);
@@ -154,6 +154,23 @@ function siparis_beyan_baglar(PDO $pdo, int $sid, bool $gecmisDahil = false): ar
         $out[] = $r;
     }
     return $out;
+}
+
+/**
+ * v646 (sahip kararı) — Sevkiyat sayfasındaki beyan LİSTELERİ (açıktaki beyanlar + öneriler) yalnız bu durumlardaki beyanları gösterir:
+ * taslak ve açıldı. İptal/red/yüklendi ve ara durumlar (numune, analiz, temiz, yükleme oluştu) listelenmez. Yalnız LİSTE süzgecidir;
+ * bağlama kuralı (siparis_beyan_bagla) değişmedi.
+ * @return list<string>
+ */
+function siparis_beyan_liste_durumlari(): array
+{
+    return ['taslak', 'beyan_acildi'];
+}
+
+/** SQL IN (...) gövdesi: sabit beyaz liste değerleri (kullanıcı girdisi YOK). */
+function siparis_beyan_liste_durum_sql(): string
+{
+    return "'" . implode("','", siparis_beyan_liste_durumlari()) . "'";
 }
 
 /** Kapalı sayılmasa da OGL ekranında GÖSTERİLMEYEN beyan durumu: yüklendi (iş bitti, sevkiyata bağlanmaz). */

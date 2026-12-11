@@ -73,6 +73,8 @@ const JSONY = (obj, status) => ({ status: status || 200, contentType: 'applicati
         page.on('console', m => { if (m.type() === 'error' && !/ERR_FILE|file:\/\/|Failed to load resource|ERR_NAME_NOT_RESOLVED|ERR_INTERNET|ERR_TUNNEL|CORS/.test(m.text())) hatalar.push(m.text()); });
         page.on('pageerror', e => hatalar.push('pageerror: ' + e.message));
         await page.goto('file://' + path.join(OUT, sayfa + '.html'));
+        // v646: liste bölümleri sekmeli — bu senaryolar üç bölümün düğmelerini birlikte ölçer, paneller açılır (sekme tıklaması ui_smoke'ta sınanır)
+        await page.evaluate(() => { document.querySelectorAll('[data-sip-sekme-panel]').forEach(p => { p.hidden = false; }); });
         await page.waitForTimeout(400);
         return { ctx, page, hatalar, istekler };
     }
@@ -569,6 +571,7 @@ const JSONY = (obj, status) => ({ status: status || 200, contentType: 'applicati
         ok('[1280] resim: bildirim "Resim panoya kopyalandı — WhatsApp\'ta yapıştırın" (z ≥ 600, alert yok); tutucu temizlendi; düğme normale döndü', /Resim panoya kopyalandı — WhatsApp'ta yapıştırın/.test(b.t) && b.z >= 600 && !b.wp && b.tutucu === 0 && b.btn === '🖼️ WP Resim' && !b.dis
             && (await page.evaluate(() => window.__alert.length)) === 0, JSON.stringify(b));
         await page.evaluate(() => { window.__pano.length = 0; });
+        await page.click('[data-sip-sekme="kapali"]');   // v646: bölümler sekmeli
         await page.click('#sipKapali [data-sip-yazdir="resim"]');
         await page.waitForFunction(() => window.__pano.length === 1, null, { timeout: 60000 });
         ok('[1280] resim: Kapanan bölüm düğmesi bolum=kapali + amac=resim ister', /bolum=kapali/.test(istekler[1]) && /amac=resim/.test(istekler[1]), istekler.join(','));

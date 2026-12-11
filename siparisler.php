@@ -224,39 +224,13 @@ $zilListe = $zilVar ? siparis_bildirim_liste($pdo, (string)(active_depot() ?? ''
 // v382 — yükleme kartı native <details>: varsayılan KAPALI; yalnız yarım kalan mail taraması varsa sunucu açık yazar ("Devam et" şeridi gizlenmesin).
 $yukleAcik = !empty($mD['yarim']);
 
-// KPI çipi: etkin mi?
-$chipler = [
-    ['k' => 'acik',    'et' => 'Açık',          'say' => $kpi['acik'],    'url' => siparis_url(['durum' => 'acik', 'eksik' => null, 'catisma' => null, 'po' => null, 'acik_page' => null, 'evrak_page' => null, 'kapali_page' => null]),
-        'aktif' => $f_durum === 'acik' && $f_eksik === '' && !$f_catisma],
-    ['k' => 'arac',    'et' => 'Araç bekleyen', 'say' => $kpi['arac'],    'url' => siparis_url(['durum' => 'arac_bekleyen', 'eksik' => null, 'catisma' => null, 'po' => null, 'acik_page' => null, 'evrak_page' => null, 'kapali_page' => null]),
-        'aktif' => $f_durum === 'arac_bekleyen'],
-    ['k' => 'yolda',   'et' => 'Yolda',         'say' => $kpi['yolda'],   'url' => siparis_url(['durum' => 'yola_cikti', 'eksik' => null, 'catisma' => null, 'po' => null, 'acik_page' => null, 'evrak_page' => null, 'kapali_page' => null]),
-        'aktif' => $f_durum === 'yola_cikti' && $f_eksik === ''],
-    ['k' => 'pkl',     'et' => 'PKL bekleyen',  'say' => $kpi['pkl'],     'url' => siparis_url(['durum' => 'yola_cikti', 'eksik' => 'pkl', 'catisma' => null, 'po' => null, 'acik_page' => null, 'evrak_page' => null, 'kapali_page' => null]),
-        'aktif' => $f_durum === 'yola_cikti' && $f_eksik === 'pkl'],
-    ['k' => 'mail',    'et' => 'Mail bekleyen', 'say' => $kpi['mail'],    'url' => siparis_url(['durum' => 'pkl_hazir', 'eksik' => null, 'catisma' => null, 'po' => null, 'acik_page' => null, 'evrak_page' => null, 'kapali_page' => null]),
-        'aktif' => $f_durum === 'pkl_hazir'],
-    ['k' => 'evrak',   'et' => 'Evrak bekleyen', 'say' => $evrakSay,     'url' => siparis_url(['durum' => 'evrak_bekleyen', 'eksik' => null, 'catisma' => null, 'po' => null, 'acik_page' => null, 'evrak_page' => null, 'kapali_page' => null]),
-        'aktif' => $f_durum === 'evrak_bekleyen'],
-    ['k' => 'catisma', 'et' => 'Çatışmalı',     'say' => $kpi['catisma'], 'url' => siparis_url(['durum' => null, 'eksik' => null, 'catisma' => '1', 'po' => null, 'acik_page' => null, 'evrak_page' => null, 'kapali_page' => null]),
-        'aktif' => $f_catisma],
-    ['k' => 'po',      'et' => 'PO bekleyen',   'say' => $kpi['po'],      'url' => siparis_url(['durum' => 'acik', 'eksik' => 'po', 'catisma' => null, 'po' => null, 'acik_page' => null, 'evrak_page' => null, 'kapali_page' => null]),
-        'aktif' => $f_eksik === 'po'],
-];
-
-// v504 — yetkisiz karta ait KPI çipleri gösterilmez
-$chipler = array_values(array_filter($chipler, static function (array $c) use ($F): bool {
-    if ($c['k'] === 'evrak') return $F['okEvrak'];
-    if (in_array($c['k'], ['acik', 'arac', 'yolda', 'pkl', 'mail', 'po'], true)) return $F['okAcik'];
-    return $F['okAcik'] || $F['okEvrak'] || $F['okKapali'];
-}));
-
 $sayfalama = function (array $b, string $param): string {
     if ($b['sayfa_say'] <= 1) return '';
+    $sk = ['acik_page' => 'acik', 'evrak_page' => 'evrak', 'kapali_page' => 'kapali'][$param] ?? null;   // v646: sayfa değişince sekme korunur
     $o = '<nav class="pagination sip-sayfalama" aria-label="Sayfalama">';
-    $o .= $b['sayfa'] > 1 ? '<a class="btn btn-sm" href="' . h(siparis_url([$param => $b['sayfa'] - 1 > 1 ? $b['sayfa'] - 1 : null])) . '">‹ Önceki</a>' : '<span class="btn btn-sm" aria-disabled="true" style="opacity:.45">‹ Önceki</span>';
+    $o .= $b['sayfa'] > 1 ? '<a class="btn btn-sm" href="' . h(siparis_url([$param => $b['sayfa'] - 1 > 1 ? $b['sayfa'] - 1 : null, 'sekme' => $sk])) . '">‹ Önceki</a>' : '<span class="btn btn-sm" aria-disabled="true" style="opacity:.45">‹ Önceki</span>';
     $o .= '<span class="muted">Sayfa ' . (int)$b['sayfa'] . ' / ' . (int)$b['sayfa_say'] . '</span>';
-    $o .= $b['sayfa'] < $b['sayfa_say'] ? '<a class="btn btn-sm" href="' . h(siparis_url([$param => $b['sayfa'] + 1])) . '">Sonraki ›</a>' : '<span class="btn btn-sm" aria-disabled="true" style="opacity:.45">Sonraki ›</span>';
+    $o .= $b['sayfa'] < $b['sayfa_say'] ? '<a class="btn btn-sm" href="' . h(siparis_url([$param => $b['sayfa'] + 1, 'sekme' => $sk])) . '">Sonraki ›</a>' : '<span class="btn btn-sm" aria-disabled="true" style="opacity:.45">Sonraki ›</span>';
     return $o . '</nav>';
 };
 // v390 — Açık ve Kapanan bölümler birbirine benziyordu: Beyanlar'daki gibi iki AYRI kart
@@ -331,16 +305,6 @@ $yazdirEk = function (?string $bolumAdi): string {
   </details>
   <?php endif; ?>
 
-  <?php if (icerik_can('siparis.kpi')): ?>
-  <div class="sip-kpi-kap" aria-label="Hızlı filtreler"><div class="sip-kpi">
-    <?php foreach ($chipler as $c): ?>
-      <a class="sip-chip<?= $c['aktif'] ? ' sip-chip--aktif' : '' ?><?= $c['k'] === 'catisma' && $c['say'] > 0 ? ' sip-chip--uyari' : '' ?>" href="<?= h($c['url']) ?>"<?= $c['aktif'] ? ' aria-current="true"' : '' ?>>
-        <span class="sip-chip-et"><?= h($c['et']) ?></span><span class="sip-chip-say"><?= (int)$c['say'] ?></span>
-      </a>
-    <?php endforeach; ?>
-  </div></div>
-  <?php endif; ?>
-
   <form method="get" action="siparisler.php" class="rpt-filter-card sip-filtre no-print" role="search">
     <div class="sip-filtre-ana">
       <input type="search" name="q" value="<?= h($q) ?>" placeholder="Sipariş no, tur, navlun, plaka, alıcı, nakliyeci…" aria-label="Ara">
@@ -391,11 +355,31 @@ $yazdirEk = function (?string $bolumAdi): string {
   </form>
 
   <?php
-  $bolumCiz = function (array $b, string $baslik, string $id, string $param, string $bos, string $ikon = '', string $not = '') use ($bolumBas, $sayfalama, $yaz, $sil, $kalemHarita, $partiHarita, $pklHarita, $uyHarita, $dgHarita, $yazdirEk): void {
+  // v646 — üç bölüm SEKMELİ: İşlem Bekleyen · Evrak Takımı Bekleyen · Kapanan. Sunucu aktif sekmeyi seçer (?sekme=, yoksa sayfa
+  // parametresi, yoksa ilk görünür bölüm); diğer paneller `hidden` basılır. JS (assets/siparis.js sekmeKur) yeniden yüklemeden değiştirir; JS yoksa
+  // sekmeler normal bağlantıdır. Tek durum filtresinde ("Sonuçlar") sekme çizilmez.
+  $sekmeler = [];
+  if (!$tek) {
+      if ($B_acik !== null)   $sekmeler['acik']   = ['id' => 'sipAcik',   'et' => 'İşlem Bekleyen',        'ikon' => '⏳', 'say' => $B_acik['toplam']];
+      if ($B_evrak !== null)  $sekmeler['evrak']  = ['id' => 'sipEvrak',  'et' => 'Evrak Takımı Bekleyen', 'ikon' => '📦', 'say' => $B_evrak['toplam']];
+      if ($B_kapali !== null) $sekmeler['kapali'] = ['id' => 'sipKapali', 'et' => 'Kapanan',               'ikon' => '✅', 'say' => $B_kapali['toplam']];
+  }
+  $sekAktif = (string)($_GET['sekme'] ?? '');
+  if (!isset($sekmeler[$sekAktif])) {
+      $sekAktif = '';
+      foreach (['evrak' => 'evrak_page', 'kapali' => 'kapali_page', 'acik' => 'acik_page'] as $sk => $pk) {
+          if (isset($sekmeler[$sk]) && (int)($_GET[$pk] ?? 0) > 1) { $sekAktif = $sk; break; }
+      }
+      if ($sekAktif === '') $sekAktif = (string)(array_key_first($sekmeler) ?? '');
+  }
+  $bolumCiz = function (array $b, string $baslik, string $id, string $param, string $bos, string $ikon = '', string $not = '') use ($bolumBas, $sayfalama, $yaz, $sil, $kalemHarita, $partiHarita, $pklHarita, $uyHarita, $dgHarita, $yazdirEk, $sekmeler, $sekAktif): void {
       $yb = ['sipSonuclar' => null, 'sipAcik' => 'acik', 'sipEvrak' => 'evrak', 'sipKapali' => 'kapali'];
       $ek = array_key_exists($id, $yb) && $b['rows'] ? $yazdirEk($yb[$id]) : '';
       $ton = ['sipAcik' => ' sip-bolum-acik', 'sipEvrak' => ' sip-bolum-evrak', 'sipKapali' => ' sip-bolum-kapali'][$id] ?? '';
-      echo '<section class="sip-bolum' . $ton . '" aria-labelledby="' . h($id) . '">' . $bolumBas($baslik, $b['toplam'], $id, $ek, $ikon, $not);
+      $sekAd = null;
+      foreach ($sekmeler as $sk => $sm) { if ($sm['id'] === $id) $sekAd = (string)$sk; }
+      $gizli = $sekAd !== null && $sekAd !== $sekAktif;
+      echo '<section class="sip-bolum' . $ton . '" id="sipPanel-' . h($id) . '"' . ($sekAd !== null ? ' role="tabpanel" aria-labelledby="sipSekme-' . h($sekAd) . '" data-sip-sekme-panel="' . h($sekAd) . '"' : ' aria-labelledby="' . h($id) . '"') . ($gizli ? ' hidden' : '') . '>' . $bolumBas($baslik, $b['toplam'], $id, $ek, $ikon, $not);
       if (!$b['rows']) {
           echo '<div class="empty sip-bos"><p>' . h($bos) . '</p></div>';
       } else {
@@ -407,6 +391,16 @@ $yazdirEk = function (?string $bolumAdi): string {
       echo '</section>';
   };
   if (!$F['okAcik'] && !$F['okEvrak'] && !$F['okKapali']) echo '<div class="card sip-bos"><p>Bu sayfadaki sevkiyat bölümlerinden hiçbirini görüntüleme yetkiniz yok. Yetkili kişiden Roller ekranında ilgili bölümün “Gör” iznini isteyin.</p></div>';
+  if ($sekmeler):
+  ?>
+  <div class="sip-sekmeler no-print" role="tablist" aria-label="Sevkiyat bölümleri" data-sip-sekmeler>
+    <?php foreach ($sekmeler as $sk => $sm): ?>
+      <a class="sip-sekme sip-sekme--<?= h($sk) ?><?= $sk === $sekAktif ? ' sip-sekme--aktif' : '' ?>" role="tab" id="sipSekme-<?= h($sk) ?>" data-sip-sekme="<?= h($sk) ?>" data-sip-sekme-hedef="<?= h($sm['id']) ?>"
+         aria-selected="<?= $sk === $sekAktif ? 'true' : 'false' ?>" tabindex="<?= $sk === $sekAktif ? '0' : '-1' ?>"
+         href="<?= h(siparis_url(['sekme' => $sk, 'acik_page' => null, 'evrak_page' => null, 'kapali_page' => null])) ?>"><span aria-hidden="true"><?= $sm['ikon'] ?></span> <?= h($sm['et']) ?> <span class="sip-say"><?= (int)$sm['say'] ?></span></a>
+    <?php endforeach; ?>
+  </div>
+  <?php endif;
   if ($tek) $bolumCiz($B_tek, 'Sonuçlar', 'sipSonuclar', 'acik_page', 'Bu filtreyle eşleşen sevkiyat yok.');
   if ($B_acik !== null) $bolumCiz($B_acik, 'İşlem Bekleyen Sevkiyatlar', 'sipAcik', 'acik_page', $filtreVar ? 'Bu filtreyle eşleşen açık sevkiyat yok.' : ($yaz ? 'Henüz açık sevkiyat yok. Yukarıdan PO, Loading List ya da Price Confirmation PDF\'i yükleyin.' : 'Henüz açık sevkiyat yok.'), '⏳', 'Araç, belge, PKL ya da mail bekleyen açık işler');
   if ($B_evrak !== null) $bolumCiz($B_evrak, 'Evrak Takımı Bekleyen Sevkiyatlar', 'sipEvrak', 'evrak_page',

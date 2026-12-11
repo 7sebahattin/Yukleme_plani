@@ -123,8 +123,14 @@ ok('liste temiz çalıştı (PHP uyarısı yok)', temiz($r), (string)$r['hata'] 
 ok('HTML etiketleri dengeli', html_dengeli($r['html']) === null, (string)html_dengeli($r['html']));
 foreach (['TC900001.10', 'TC900002.10', 'TC900011.10', 'TC900012.10', 'TC900099.10'] as $ref) ok("liste: $ref var", str_contains($r['html'], $ref));
 ok('liste: ikinci depo sevkiyatı (admin kısıtsız) görünür', str_contains($r['html'], 'TC900031.10'));
-ok('KPI çipleri 8 adet (v400: + Evrak bekleyen, Mail bekleyen\'den sonra)', preg_match_all('/class="sip-chip[ "]/', $r['html']) === 8 && str_contains($r['html'], 'PKL bekleyen') && str_contains($r['html'], 'Mail bekleyen')
-    && strpos($r['html'], 'Evrak bekleyen') > strpos($r['html'], 'Mail bekleyen') && str_contains($r['html'], 'durum=evrak_bekleyen'));
+ok('v646: KPI çip şeridi KALDIRILDI (sip-chip bağlantıları / sip-kpi-kap yok), filtre formu durur', !preg_match('/class="sip-chip[ "]/', preg_replace('~<form[^>]*sip-filtre.*?</form>~s', '', $r['html'])) && !str_contains($r['html'], 'sip-kpi-kap') && str_contains($r['html'], 'name="q"'));
+ok('v646: üç bölüm SEKME (tablist + 3 sekme, sayılı); aktif = İşlem Bekleyen, diğer paneller hidden', str_contains($r['html'], 'role="tablist"') && substr_count($r['html'], 'role="tab"') === 3
+    && preg_match('~data-sip-sekme="acik"[^>]*>.*?İşlem Bekleyen.*?sip-say~s', $r['html']) === 1 && str_contains($r['html'], 'aria-selected="true"')
+    && preg_match('~<section class="sip-bolum sip-bolum-acik" id="sipPanel-sipAcik" role="tabpanel"[^>]*data-sip-sekme-panel="acik">~', $r['html']) === 1
+    && preg_match('~<section class="sip-bolum sip-bolum-evrak" id="sipPanel-sipEvrak"[^>]*data-sip-sekme-panel="evrak" hidden>~', $r['html']) === 1
+    && preg_match('~<section class="sip-bolum sip-bolum-kapali" id="sipPanel-sipKapali"[^>]*data-sip-sekme-panel="kapali" hidden>~', $r['html']) === 1);
+$__se = sayfa('siparisler.php', ['sekme' => 'kapali']);
+ok('v646: ?sekme=kapali → Kapanan sekmesi aktif, işlem bekleyen panel hidden', temiz($__se) && preg_match('~id="sipPanel-sipKapali"[^>]*data-sip-sekme-panel="kapali">~', $__se['html']) === 1 && preg_match('~id="sipPanel-sipAcik"[^>]*data-sip-sekme-panel="acik" hidden>~', $__se['html']) === 1);
 ok('açık + evrak bekleyen + kapanan bölümler', str_contains($r['html'], 'id="sipAcik"') && str_contains($r['html'], 'id="sipEvrak"') && str_contains($r['html'], 'id="sipKapali"'));
 $pa = strpos($r['html'], 'id="sipAcik"'); $pe = strpos($r['html'], 'id="sipEvrak"'); $pk = strpos($r['html'], 'id="sipKapali"'); $p41 = strpos($r['html'], 'TC900041.10');
 ok('v400: bölüm sırası açık < evrak < kapanan; TC900041 (mail gönderildi) evrak bölümünde, TC900011 (evrak takımı) kapananda', $pa < $pe && $pe < $pk && $p41 > $pe && $p41 < $pk && strpos($r['html'], 'TC900011.10') > $pk);
@@ -746,7 +752,7 @@ ok('beyan bağla (operatör: match + beyan.read)', ($x['flash']['type'] ?? '') =
 $x = $B(['islem' => 'bagla', 'sid' => (string)$ID['s11'], 'beyan_id' => '1', 'tur' => 'elle']);
 ok('aynı beyan ikinci sevkiyata bağlanamaz', ($x['flash']['type'] ?? '') === 'error' && say($db, 'siparis_beyan', "durum = 'aktif'") === 1);
 $g = sayfa('siparis_view.php', ['id' => $sid1]);
-ok('detayda bağlı beyan + bağı kaldır', str_contains($g['html'], 'Beyan #1') && str_contains($g['html'], 'value="kaldir"'));
+ok('detayda bağlı beyan + bağı kaldır (v646: başlık = "Parti No: <parti no>", Beyan #id değil)', str_contains($g['html'], 'Parti No: ' . (string)$db->query('SELECT party_no FROM customs_declarations WHERE id = 1')->fetchColumn()) && str_contains($g['html'], 'class="sip-beyan-parti"') && !str_contains($g['html'], '<strong>Beyan #1</strong>') && str_contains($g['html'], 'value="kaldir"'));
 $bag = (int)$db->query("SELECT id FROM siparis_beyan WHERE durum = 'aktif'")->fetchColumn();
 $x = $B(['islem' => 'kaldir', 'bag_id' => (string)$bag]);
 ok('bağ kaldırıldı (satır silinmez)', say($db, 'siparis_beyan', "id = ? AND durum = 'kaldirildi'", [$bag]) === 1);
@@ -761,7 +767,7 @@ $x = $B(['islem' => 'bagla', 'sid' => (string)$sid1, 'beyan_id' => '2']);
 ok('match var ama beyan.read yok → 403 (çift kapı)', $x['hata'] !== null && str_contains($x['hata'], 'beyan.read'));
 rol($ADMIN, true);
 $g = sayfa('siparis_view.php', ['id' => $sid1, 'beyan_q' => '34TST']);
-ok('beyan arama sonucu listelenir', str_contains($g['html'], 'Beyan #1'));
+ok('beyan arama sonucu listelenir (parti no ile)', str_contains($g['html'], 'Parti No: ' . (string)$db->query('SELECT party_no FROM customs_declarations WHERE id = 1')->fetchColumn()));
 
 echo "\n=== 13b. Liste: navlun, ürün/Pal·PF, beyan parti no ===\n";
 $satir = function (string $html, int $sid): string {      // masaüstü tablo satırı
@@ -892,6 +898,14 @@ $__ka = sayfa('siparis_view.php', ['id' => $ID['s31']]);
 ok('v576 açıktaki beyanlar LİSTE (arama gerekmez): bağlanmamış beyan + "Bağla" (tur=elle) + "Beyan ekle"', str_contains($__ka['html'], 'ACIKLISTE-76') && str_contains($__ka['html'], 'name="tur" value="elle"') && str_contains($__ka['html'], 'beyan_create.php?sip_sid=' . (int)$ID['s31']));
 $__kb = sayfa('siparis_view.php', ['id' => $ID['s31'], 'beyan_q' => 'TC900001']);
 ok('v576 başka sevkiyata AKTİF bağlı beyan açıktaki listede YOK (TC900001) ve süzgeç çalışır', !str_contains($__kb['html'], 'TC900001-A</strong>') && !str_contains($__kb['html'], 'ACIKLISTE-76'));
+// v646: açıktaki beyanlar listesi YALNIZ taslak + açıldı; iptal/red/yüklendi/ara durumlar listelenmez
+foreach (['IPTALLI-77' => 'iptal', 'REDLI-78' => 'red', 'NUMUNELI-79' => 'numune_bekliyor', 'YUKLENDI-80' => 'yuklendi', 'TASLAKLI-81' => 'taslak'] as $__pn => $__st)
+    $db->exec("INSERT INTO customs_declarations (party_no, status, created_at, updated_at) VALUES ('$__pn', '$__st', '" . date('Y-m-d H:i:s') . "', '" . date('Y-m-d H:i:s') . "')");
+$__kc = sayfa('siparis_view.php', ['id' => $ID['s31']]);
+ok('v646 açıktaki beyanlar: taslak + açıldı listelenir, iptal/red/numune/yüklendi LİSTELENMEZ', str_contains($__kc['html'], 'Parti No: TASLAKLI-81') && str_contains($__kc['html'], 'Parti No: ACIKLISTE-76')
+    && !str_contains($__kc['html'], 'IPTALLI-77') && !str_contains($__kc['html'], 'REDLI-78') && !str_contains($__kc['html'], 'NUMUNELI-79') && !str_contains($__kc['html'], 'YUKLENDI-80'));
+ok('v646 açıktaki beyan kartı: başlık Parti No (mavi bağlantı), "Beyan #id" başlığı yok', str_contains($__kc['html'], 'class="sip-beyan-parti"') && !preg_match('~<strong>Beyan #\d+</strong>~', $__kc['html']));
+$db->exec("DELETE FROM customs_declarations WHERE party_no IN ('IPTALLI-77','REDLI-78','NUMUNELI-79','YUKLENDI-80','TASLAKLI-81')");
 $db->exec('DELETE FROM customs_declarations WHERE id = ' . $__acik);
 $db->exec("UPDATE siparis_sevkiyatlar SET durum = " . $db->quote($__d0) . " WHERE id = " . (int)$ID['s31']);
 rol($ADMIN, false);
