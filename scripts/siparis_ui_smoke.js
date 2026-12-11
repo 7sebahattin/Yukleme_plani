@@ -51,6 +51,8 @@ function ok(ad, v, detay) { if (v) pass++; else { fail++; console.log('FAIL ' + 
         if (koyu) await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
         // v420: kart + içindeki "Dosyadan yükle" bölümü varsayılan KAPALI → içini sınayan senaryolar ikisini de açar
         if (opts && opts.yukleAcik) await page.evaluate(() => { document.querySelectorAll('details[data-sip-yukle], details.sip-dosya-ac').forEach(d => { d.open = true; }); });
+        // v646: liste bölümleri sekmeli — eski senaryolar üç bölümü birlikte görür: sekmeleri sınayan senaryo (opts.sekme) hariç tüm paneller açılır
+        if (!(opts && opts.sekme)) await page.evaluate(() => { document.querySelectorAll('[data-sip-sekme-panel]').forEach(p => { p.hidden = false; }); });
         await page.waitForTimeout(400);
         return { ctx, page, hatalar };
     }
@@ -87,13 +89,28 @@ function ok(ad, v, detay) { if (v) pass++; else { fail++; console.log('FAIL ' + 
     for (const [w, h] of EKRANLAR) {
         const mobil = w < 768, masaustu = w >= 1024;
         // ── liste ──
-        let { ctx, page, hatalar } = await ac('liste', w, h);
+        let { ctx, page, hatalar } = await ac('liste', w, h, undefined, undefined, { sekme: true });
         ok(`[${w}] liste: yatay taşma yok`, (await tasma(page)) <= 0, String(await tasma(page)));
         ok(`[${w}] liste: ${masaustu ? 'tablo görünür, kartlar gizli' : 'kartlar görünür, tablo gizli'}`,
             masaustu ? (await gorunur(page, '.table-wrap.pc-only')) && !(await gorunur(page, '.sip-kartlar')) : !(await gorunur(page, '.table-wrap.pc-only')) && (await gorunur(page, '.sip-kartlar')));
-        ok(`[${w}] liste: KPI çipleri kendi şeridinde kayar (sayfa taşmaz)`, await page.evaluate(() => { const k = document.querySelector('.sip-kpi-kap'); return k.scrollWidth >= k.clientWidth && getComputedStyle(k).overflowX === 'auto'; }));
+        ok(`[${w}] liste v646: KPI çipleri KALKTI; sekme şeridi var, aktif sekme paneli görünür, diğerleri gizli`, await page.evaluate(() => {
+            const gor = (e) => !!e && e.checkVisibility();
+            const t = Array.from(document.querySelectorAll('[data-sip-sekme]'));
+            return !document.querySelector('.sip-kpi-kap') && t.length === 3 && gor(document.querySelector('#sipPanel-sipAcik')) && !gor(document.querySelector('#sipPanel-sipEvrak')) && !gor(document.querySelector('#sipPanel-sipKapali'))
+                && getComputedStyle(document.querySelector('[data-sip-sekmeler]')).overflowX === 'auto' && document.documentElement.scrollWidth <= window.innerWidth;
+        }));
+        await page.click('[data-sip-sekme="evrak"]'); await page.waitForTimeout(80);
+        ok(`[${w}] liste v646: Evrak sekmesine tıkla → yalnız o panel görünür, aria-selected`, await page.evaluate(() => {
+            const gor = (e) => !!e && e.checkVisibility();
+            return gor(document.querySelector('#sipPanel-sipEvrak')) && !gor(document.querySelector('#sipPanel-sipAcik')) && !gor(document.querySelector('#sipPanel-sipKapali'))
+                && document.querySelector('[data-sip-sekme="evrak"]').getAttribute('aria-selected') === 'true' && document.querySelector('[data-sip-sekme="acik"]').getAttribute('aria-selected') === 'false';
+        }));
+        await page.focus('[data-sip-sekme="evrak"]'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(80);
+        ok(`[${w}] liste v646: → ok tuşu Kapanan sekmesini açar`, await page.evaluate(() => document.querySelector('#sipPanel-sipKapali').checkVisibility() && document.activeElement === document.querySelector('[data-sip-sekme="kapali"]')));
+        await page.click('[data-sip-sekme="acik"]'); await page.waitForTimeout(80);
+        await page.evaluate(() => { document.querySelectorAll('[data-sip-sekme-panel]').forEach(p => { p.hidden = false; }); });   // aşağıdaki eski senaryolar üç bölümü birlikte görür
         if (mobil) {
-            const kucuk = await page.evaluate(() => Array.from(document.querySelectorAll('.sip-mod .btn, .sip-chip, .sip-card-kebab .pc-kebab')).filter(e => e.offsetParent !== null).map(e => ({ t: (e.textContent || '').trim().slice(0, 20), h: e.getBoundingClientRect().height })).filter(x => x.h < 43.5));
+            const kucuk = await page.evaluate(() => Array.from(document.querySelectorAll('.sip-mod .btn, .sip-sekme, .sip-card-kebab .pc-kebab')).filter(e => e.offsetParent !== null).map(e => ({ t: (e.textContent || '').trim().slice(0, 20), h: e.getBoundingClientRect().height })).filter(x => x.h < 43.5));
             ok(`[${w}] liste: dokunma hedefleri ≥ 44px`, kucuk.length === 0, JSON.stringify(kucuk.slice(0, 5)));
             const fs16 = await page.evaluate(() => Array.from(document.querySelectorAll('.sip-mod input:not([type=hidden]):not([type=file]):not([type=checkbox]), .sip-mod select')).filter(e => e.offsetParent !== null).every(e => parseFloat(getComputedStyle(e).fontSize) >= 16));
             ok(`[${w}] liste: mobil girdiler 16px`, fs16);

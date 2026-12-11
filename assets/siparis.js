@@ -1090,9 +1090,52 @@
         durum();
     }
 
+    // v646 — Liste bölümleri sekmeli (İşlem Bekleyen · Evrak Takımı Bekleyen · Kapanan). Sunucu aktif sekmeyi basar; burada yeniden yüklemeden
+    // değiştirilir. JS yoksa sekmeler normal bağlantıdır (?sekme=). #sipAcik / #sipEvrak / #sipKapali bağlantıları ilgili sekmeyi açar.
+    function sekmeKur(kap) {
+        var sekmeler = qa('[data-sip-sekme]', kap);
+        if (!sekmeler.length) return;
+        function sec(ad, odak) {
+            sekmeler.forEach(function (t) {
+                var on = t.getAttribute('data-sip-sekme') === ad;
+                t.classList.toggle('sip-sekme--aktif', on);
+                t.setAttribute('aria-selected', on ? 'true' : 'false');
+                t.setAttribute('tabindex', on ? '0' : '-1');
+                if (on && odak) t.focus();
+            });
+            qa('[data-sip-sekme-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-sip-sekme-panel') !== ad; });
+        }
+        sekmeler.forEach(function (t, i) {
+            t.addEventListener('click', function (e) {
+                if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                sec(t.getAttribute('data-sip-sekme'), false);
+                try { history.replaceState(null, '', t.getAttribute('href') || location.href); } catch (x) { /* eski tarayıcı */ }
+            });
+            t.addEventListener('keydown', function (e) {
+                var n = -1;
+                if (e.key === 'ArrowRight') n = (i + 1) % sekmeler.length;
+                else if (e.key === 'ArrowLeft') n = (i - 1 + sekmeler.length) % sekmeler.length;
+                else if (e.key === 'Home') n = 0;
+                else if (e.key === 'End') n = sekmeler.length - 1;
+                if (n < 0) return;
+                e.preventDefault();
+                sec(sekmeler[n].getAttribute('data-sip-sekme'), true);
+            });
+        });
+        function hashtan() {
+            var h = (location.hash || '').replace('#', '');
+            if (!h) return;
+            sekmeler.forEach(function (t) { if (t.getAttribute('data-sip-sekme-hedef') === h) sec(t.getAttribute('data-sip-sekme'), false); });
+        }
+        window.addEventListener('hashchange', hashtan);
+        hashtan();
+    }
+
     function basla() {
         gorulen();
         qa('[data-sip-push]').forEach(pushKur);
+        qa('[data-sip-sekmeler]').forEach(sekmeKur);
         qa('details[data-sip-yukle]').forEach(yukleKart);
         qa('form[data-sip-upload]').forEach(yukleme);
         qa('[data-sip-zil]').forEach(zil);

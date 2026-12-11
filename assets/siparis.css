@@ -984,3 +984,22 @@ html[data-theme="dark"] .sip-mail-oto-durum.sip-mail-oto-uyari { color: #fbbf24;
   .sip-inv-liste td.sip-inv-liste-silhucre:empty { display: none; }
   .sip-inv-liste td.sip-inv-liste-silhucre { align-self: end; }
 }
+
+/* ── v646: LİSTE SEKMELERİ (İşlem Bekleyen · Evrak Takımı Bekleyen · Kapanan) ── */
+.sip-bolum[hidden] { display: none !important; }
+.sip-sekmeler { display: flex; gap: 6px; margin: 0 0 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; border-bottom: 2px solid var(--border); }
+.sip-sekme { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 9px 16px; margin-bottom: -2px; border: 2px solid transparent; border-bottom: 0; border-radius: 10px 10px 0 0; color: var(--muted); font-weight: 600; font-size: .92rem; text-decoration: none; white-space: nowrap; background: transparent; }
+.sip-sekme:hover { color: var(--text); background: var(--primary-soft); text-decoration: none; }
+.sip-sekme:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.sip-sekme--aktif { color: var(--text); background: var(--card); border-color: var(--border); border-bottom: 2px solid var(--card); }
+.sip-sekme--acik.sip-sekme--aktif { border-top-color: var(--warn); border-top-width: 3px; }
+.sip-sekme--evrak.sip-sekme--aktif { border-top-color: var(--primary); border-top-width: 3px; }
+.sip-sekme--kapali.sip-sekme--aktif { border-top-color: var(--success); border-top-width: 3px; }
+.sip-sekme--acik .sip-say { background: var(--warn); color: #1c1917; }
+.sip-sekme--evrak .sip-say { background: var(--primary); color: #fff; }
+.sip-sekme--kapali .sip-say { background: var(--success); color: #fff; }
+.sip-sekmeler ~ .sip-bolum { margin-top: 0; }
+@media (max-width: 767px) { .sip-sekme { padding: 9px 12px; font-size: .86rem; min-height: 44px; } }
+/* v646: beyan kartı başlığı = parti no (mavi) */
+.sip-beyan-parti, .sip-beyan-parti:visited { color: var(--primary); text-decoration: none; font-size: 1rem; }
+.sip-beyan-parti:hover { text-decoration: underline; }

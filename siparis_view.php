@@ -111,6 +111,11 @@ $goster = function (string $tip, mixed $v): string {
     if ($v === null || $v === '') return '—';
     return match ($tip) { 'tarih' => sipui_tarih((string)$v), 'sayi' => sipui_sayi($v), 'ondalik' => sipui_fiyat($v, null), default => (string)$v };
 };
+/** v646: beyan kartı başlığı — beyan no değil PARTİ NO (mavi, beyan sayfasına bağlantı); parti no boşsa yalnız o zaman "Beyan #id". */
+$beyanParti = function (int $bid, ?string $parti): string {
+    $p = trim((string)$parti);
+    return '<a class="sip-beyan-parti" href="beyan_view.php?id=' . $bid . '"><strong>' . ($p !== '' ? 'Parti No: ' . h($p) : 'Parti No: — (Beyan #' . $bid . ')') . '</strong></a>';
+};
 $duzenleAlan = (string)($_GET['duzenle'] ?? '');                       // JS yoksa sunucu tarafı düzenleme formu
 $alanIpuclari = ['plakalar' => 'Çekici-Dorse, örn. 33AHU899-33AHU910', 'planlanan_plakalar' => 'Çekici-Dorse', 'navlun_no' => 'Loading List "Transport" numarası (PKL C9)',
     'tur_no' => 'PO / Loading List tur numarası', 'sofor_adi' => 'Elle girilen not; belgeler bu alanı değiştirmez.', 'sofor_telefon' => 'Elle girilen not (7–15 hane); belgeler bu alanı değiştirmez.',
@@ -570,8 +575,8 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
         <?php foreach ($beyanBaglar as $bg): $b = $bg['beyan']; ?>
           <div class="sip-beyan-kart">
             <?php if ($b): ?>
-              <div class="sip-beyan-ust"><a href="beyan_view.php?id=<?= (int)$b['id'] ?>"><strong>Beyan #<?= (int)$b['id'] ?></strong></a> <?= beyan_badge_html((string)$b['status']) ?></div>
-              <div class="sip-soluk">Parti <?= h((string)($b['party_no'] ?? '—')) ?> · <?= h(trim((string)($b['tractor_plate'] ?? '') . ' ' . (string)($b['vehicle_plate'] ?? ''))) ?: '—' ?></div>
+              <div class="sip-beyan-ust"><?= $beyanParti((int)$b['id'], $b['party_no'] ?? null) ?> <?= beyan_badge_html((string)$b['status']) ?></div>
+              <div class="sip-soluk"><?= h(trim((string)($b['tractor_plate'] ?? '') . ' ' . (string)($b['vehicle_plate'] ?? ''))) ?: '—' ?></div>
               <div class="sip-soluk"><?= $b['net_kg'] !== null ? h(fmt_kg($b['net_kg'])) . ' kg net' : 'net —' ?> · <?= $b['pallet_count'] !== null ? (int)$b['pallet_count'] . ' palet' : 'palet —' ?></div>
             <?php else: ?><div class="sip-soluk">Beyan #<?= (int)$bg['beyan_id'] ?> (okunamadı)</div><?php endif; ?>
             <?php if ($esle): ?>
@@ -585,15 +590,15 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
             <h3 class="sip-grup-bas">Öneriler</h3>
             <?php foreach ($beyanOneri as $o): $b = $o['beyan']; ?>
               <div class="sip-beyan-kart">
-                <div class="sip-beyan-ust"><a href="beyan_view.php?id=<?= (int)$o['beyan_id'] ?>"><strong>Beyan #<?= (int)$o['beyan_id'] ?></strong></a> <?= beyan_badge_html((string)$b['status']) ?>
+                <div class="sip-beyan-ust"><?= $beyanParti((int)$o['beyan_id'], $b['party_no'] ?? null) ?> <?= beyan_badge_html((string)$b['status']) ?>
                   <span class="sip-puan" title="Eşleşme puanı"><span class="sip-puan-cubuk" style="width:<?= min(100, (int)$o['puan']) ?>%"></span><span class="sip-puan-txt"><?= (int)$o['puan'] ?></span></span></div>
-                <div class="sip-soluk">Parti <?= h((string)($b['party_no'] ?? '—')) ?> · <?= h(trim((string)($b['tractor_plate'] ?? '') . ' ' . (string)($b['vehicle_plate'] ?? ''))) ?: '—' ?></div>
+                <div class="sip-soluk"><?= h(trim((string)($b['tractor_plate'] ?? '') . ' ' . (string)($b['vehicle_plate'] ?? ''))) ?: '—' ?></div>
                 <div class="sip-nedenler"><?= h(implode(' · ', $o['gerekce'])) ?></div>
                 <form method="post" action="siparis_beyan_bagla.php" class="sip-satir-form" data-sip-tek><?= sipui_csrf() ?><input type="hidden" name="islem" value="bagla"><input type="hidden" name="sid" value="<?= $id ?>"><input type="hidden" name="beyan_id" value="<?= (int)$o['beyan_id'] ?>"><input type="hidden" name="tur" value="oneri"><input type="hidden" name="gerekce" value="<?= h(implode(', ', $o['gerekce'])) ?>"><button type="submit" class="btn btn-sm btn-primary">Bağla</button></form>
               </div>
             <?php endforeach; ?>
           <?php endif; ?>
-          <h3 class="sip-grup-bas">Açıktaki beyanlar <span class="sip-soluk">(hiçbir sevkiyata bağlı değil<?= count($beyanAra) >= 30 ? ' · en yeni 30' : '' ?>)</span></h3>
+          <h3 class="sip-grup-bas">Açıktaki beyanlar <span class="sip-soluk">(taslak ve açıldı durumunda, hiçbir sevkiyata bağlı değil<?= count($beyanAra) >= 30 ? ' · en yeni 30' : '' ?>)</span></h3>
           <form method="get" action="siparis_view.php#beyan" class="sip-beyan-ara"><input type="hidden" name="id" value="<?= $id ?>">
             <label class="sip-sr" for="sipBeyanQ">Listeyi süz</label>
             <input type="search" id="sipBeyanQ" name="beyan_q" value="<?= h($beyanQ) ?>" placeholder="Listeyi süz: beyan no, parti no ya da plaka…"><button type="submit" class="btn btn-sm">Süz</button><?php if ($beyanQ !== ''): ?> <a class="btn btn-sm" href="siparis_view.php?id=<?= $id ?>#beyan">Temizle</a><?php endif; ?></form>
@@ -601,8 +606,8 @@ $pklHazir = (int)$sev['var_pkl'] === 1;
           <div class="sip-beyan-acik" style="max-height:420px;overflow-y:auto">
           <?php foreach ($beyanAra as $b): ?>
             <div class="sip-beyan-kart">
-              <div class="sip-beyan-ust"><a href="beyan_view.php?id=<?= (int)$b['id'] ?>"><strong>Beyan #<?= (int)$b['id'] ?></strong></a> <?= beyan_badge_html((string)$b['status']) ?></div>
-              <div class="sip-soluk">Parti <?= h((string)($b['party_no'] ?? '—')) ?> · <?= h(trim((string)($b['tractor_plate'] ?? '') . ' ' . (string)($b['vehicle_plate'] ?? ''))) ?: '—' ?></div>
+              <div class="sip-beyan-ust"><?= $beyanParti((int)$b['id'], $b['party_no'] ?? null) ?> <?= beyan_badge_html((string)$b['status']) ?></div>
+              <div class="sip-soluk"><?= h(trim((string)($b['tractor_plate'] ?? '') . ' ' . (string)($b['vehicle_plate'] ?? ''))) ?: '—' ?></div>
               <div class="sip-soluk"><?= $b['net_kg'] !== null ? h(fmt_kg($b['net_kg'])) . ' kg net' : 'net —' ?> · <?= $b['pallet_count'] !== null ? (int)$b['pallet_count'] . ' palet' : 'palet —' ?></div>
               <form method="post" action="siparis_beyan_bagla.php" class="sip-satir-form" data-sip-tek><?= sipui_csrf() ?><input type="hidden" name="islem" value="bagla"><input type="hidden" name="sid" value="<?= $id ?>"><input type="hidden" name="beyan_id" value="<?= (int)$b['id'] ?>"><input type="hidden" name="tur" value="elle"><button type="submit" class="btn btn-sm btn-primary">Bağla</button></form>
             </div>
