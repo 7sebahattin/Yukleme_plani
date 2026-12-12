@@ -1,0 +1,690 @@
+<?php
+// =========================================================
+// config/sebo_firebird.php — SEBO Firebird SALT-OKUNUR adaptörü (Faz 0)
+//
+// YÖN: SEBO → Yukleme_plani (okuma / içe alma). Bu dosyada Firebird'e YAZAN hiçbir yol YOKTUR.
+//      Ters yön (Yukleme_plani → SEBO, yetkili "SEBO'ya gönder") ayrı dosyadadır: config/sebo_senkron.php
+//      (Faz 0'da yalnız arayüz + KAPALI gerçekleme).
+//
+// - config/db.php'ye DOKUNMAZ; MySQL bağlantısını kullanmaz, MySQL'e yazmaz.
+// - Hiçbir sayfa bu dosyayı require ETMEZ (Faz 0); yalnız scripts/sebo_* CLI komutları kullanır.
+// - Bağlantı bilgisi YALNIZ ortam değişkeninden ya da repo DIŞINDAKİ yerel yapılandırma dosyasından okunur
+//   (SEBO_CONFIG). Repo içinde duran yapılandırma / FDB yolu REDDEDİLİR (yanlışlıkla commit'e girmesin).
+// - Salt-okunurluk katmanları: (1) alan arayüzü yalnız okuma metodu taşır, (2) her SQL SeboSqlBekcisi'nden geçer
+//   (yalnız SELECT/WITH, beyaz listeli tablo, yazma/üreteç/prosedür sözcükleri yasak), (3) PHP ≥ 8.4'te sürücü
+//   düzeyinde READ ONLY transaction, (4) önerilen: yalnız SELECT yetkili Firebird kullanıcısı ya da
+//   `gfix -mode read_only` ile salt-okunur yapılmış KOPYA (bkz. docs/SEBO_FAZ0_TEKNIK.md).
+// Test: php scripts/sebo_adaptor_smoke.php · php scripts/sebo_firebird_sentetik_smoke.php
+// Komut: php scripts/sebo_palet_oku.php --belge=11726 --dogrula
+// =========================================================
+declare(strict_types=1);
+
+/** Adaptörün okumasına izin verilen SEBO işletme tabloları (Faz 0 okuma sözleşmesi). */
+const SEBO_OKUNABILIR_TABLOLAR = [
+    'CARIKART', 'STOKKART', 'AMBALAJTANIM', 'PALETTANIM', 'SUBELER',
+    'IHRACATPALET', 'IHRACATPALETDETAY',
+    'IHRACATYUKLEME', 'IHRACATYUKLEMEDETAY',
+];
+
+/** Şema keşfi için okunabilen Firebird sistem tabloları (yalnız meta veri). */
+const SEBO_SISTEM_TABLOLARI = [
+    'RDB$DATABASE', 'RDB$RELATIONS', 'RDB$RELATION_FIELDS', 'RDB$FIELDS', 'RDB$CHARACTER_SETS',
+    'RDB$RELATION_CONSTRAINTS', 'RDB$REF_CONSTRAINTS', 'RDB$INDEX_SEGMENTS', 'RDB$TRIGGERS',
+];
+
+// ---------------------------------------------------------------------------
+// Hata modeli
+// ---------------------------------------------------------------------------
+
+/**
+ * Adaptörün tek hata türü. Mesaj GÜVENLİDİR (parola / kullanıcı adı / tam dosya yolu içermez);
+ * ham sürücü istisnası zincire EKLENMEZ (yığın izinde DSN/parola sızmasın).
+ */
+final class SeboHata extends RuntimeException
+{
+    public const AYAR     = 'ayar';      // yapılandırma eksik/hatalı (ortam)
+    public const SURUCU   = 'surucu';    // pdo_firebird / fbclient yok
+    public const BAGLANTI = 'baglanti';  // ağ, sunucu kapalı, dosya açılamadı
+    public const KIMLIK   = 'kimlik';    // kullanıcı/parola tanımsız
+    public const YETKI    = 'yetki';     // nesneye SELECT izni yok
+    public const KILIT    = 'kilit';     // kilit çatışması / deadlock
+    public const KARAKTER = 'karakter';  // karakter seti dönüştürülemedi
+    public const SEMA     = 'sema';      // tablo/kolon yok, bağ kolonu belirsiz
+    public const SORGU    = 'sorgu';     // diğer SQL hataları
+    public const BEKCI    = 'bekci';     // salt-okunur bekçisi sorguyu reddetti
+    public const YAZMA    = 'yazma';     // Firebird yazmayı reddetti (salt-okunur kopya / tx)
+    public const BILINMEYEN = 'bilinmeyen';
+
+    /** Tekrar denemesi anlamlı kategoriler (geçici hatalar). */
+    private const GECICI = [self::BAGLANTI, self::KILIT];
+
+    public function __construct(
+        public readonly string $kategori,
+        string $mesaj,
+        public readonly ?int $iscKodu = null,
+        public readonly bool $yenidenDenenebilir = false,
+        public readonly ?int $sqlKodu = null,
+    ) {
+        parent::__construct($mesaj);
+    }
+
+    public static function kategoriGecici(string $kategori): bool
+    {
+        return in_array($kategori, self::GECICI, true);
+    }
+}
+
+/**
+ * Firebird ISC hata kodunu kategoriye çevirir. Kodlar Firebird 2.5/3/4/5 ortak gds kodlarıdır.
+ * @return array{0:string,1:bool} [kategori, yeniden_denenebilir]
+ */
+function sebo_isc_kategori(?int $kod): array
+{
+    static $harita = [
+        335544721 => SeboHata::BAGLANTI, // Unable to complete network request to host
+        335544726 => SeboHata::BAGLANTI, // Error reading data from the connection
+        335544727 => SeboHata::BAGLANTI, // Error writing data to the connection
+        335544856 => SeboHata::BAGLANTI, // connection shutdown
+        335544528 => SeboHata::BAGLANTI, // database shutdown
+        335544375 => SeboHata::BAGLANTI, // unavailable database
+        335544344 => SeboHata::BAGLANTI, // I/O error during "open" (dosya yok / erişilemez)
+        335544472 => SeboHata::KIMLIK,   // Your user name and password are not defined
+        335544352 => SeboHata::YETKI,    // no permission for ... access
+        335544345 => SeboHata::KILIT,    // lock conflict on no wait transaction
+        335544336 => SeboHata::KILIT,    // deadlock
+        335544565 => SeboHata::KARAKTER, // Cannot transliterate character between character sets
+        335544580 => SeboHata::SEMA,     // Table unknown
+        335544578 => SeboHata::SEMA,     // Column unknown
+        335544569 => SeboHata::SORGU,    // Dynamic SQL Error
+        335544321 => SeboHata::SORGU,    // arithmetic exception, numeric overflow, or string truncation
+        335544361 => SeboHata::YAZMA,    // attempted update during read-only transaction
+        335544765 => SeboHata::YAZMA,    // attempted update on read-only database
+    ];
+    $kat = ($kod !== null && isset($harita[$kod])) ? $harita[$kod] : SeboHata::BILINMEYEN;
+    // 335544344 (dosya açılamadı) yol/izin hatasıdır; tekrar denemek düzeltmez.
+    $gecici = SeboHata::kategoriGecici($kat) && $kod !== 335544344;
+    return [$kat, $gecici];
+}
+
+/** Sürücü mesajından parola, kullanıcı adı ve tam yolu ayıklar; tek satıra indirir. */
+function sebo_mesaj_temizle(string $mesaj, array $ayar = []): string
+{
+    foreach (['pass', 'user'] as $k) {
+        $v = (string)($ayar[$k] ?? '');
+        if ($v !== '' && strlen($v) >= 2) $mesaj = str_replace($v, '***', $mesaj);
+    }
+    $db = (string)($ayar['db'] ?? '');
+    if ($db !== '') $mesaj = str_replace($db, '…/' . basename(str_replace('\\', '/', $db)), $mesaj);
+    $mesaj = preg_replace('/\s+/', ' ', $mesaj) ?? $mesaj;
+    return mb_substr(trim($mesaj), 0, 400);
+}
+
+/**
+ * SQLCODE (negatif) → kategori. pdo_firebird DEYİM hatalarında errorInfo[1]'e ISC kodu değil SQLCODE koyar
+ * (ör. -817 salt-okunur, -204 tablo yok); bağlantı hatalarında ise mesajda "[3355…]" ISC kodu bulunur.
+ * Aynı SQLCODE'u paylaşan hatalar mesaj metniyle ayrılır.
+ * @return array{0:string,1:bool}
+ */
+function sebo_sqlcode_kategori(int $sqlKodu, string $mesaj): array
+{
+    $m = strtolower($mesaj);
+    if (str_contains($m, 'transliterate')) return [SeboHata::KARAKTER, false];
+    if (str_contains($m, 'lock conflict') || str_contains($m, 'deadlock')) return [SeboHata::KILIT, true];
+    return match (true) {
+        $sqlKodu === -817                          => [SeboHata::YAZMA, false],
+        in_array($sqlKodu, [-551, -552], true)     => [SeboHata::YETKI, false],
+        in_array($sqlKodu, [-204, -205, -206], true) => [SeboHata::SEMA, false],
+        $sqlKodu === -913                          => [SeboHata::KILIT, true],
+        $sqlKodu === -902 && (str_contains($m, 'password') || str_contains($m, 'user name')) => [SeboHata::KIMLIK, false],
+        $sqlKodu === -902 && str_contains($m, 'i/o error') => [SeboHata::BAGLANTI, false],
+        $sqlKodu === -902                          => [SeboHata::BAGLANTI, true],
+        default                                    => [SeboHata::SORGU, false],
+    };
+}
+
+/** PDOException → SeboHata (ham istisna zincirlenmez). */
+function sebo_pdo_hatasi(PDOException $e, array $ayar, string $baglam): SeboHata
+{
+    $isc = null;
+    $sql = null;
+    if (preg_match('/\[(3355\d{5})\]/', $e->getMessage(), $mm)) $isc = (int)$mm[1];
+    if ($isc === null && is_int($e->getCode()) && $e->getCode() > 335544000) $isc = $e->getCode();
+    $ei = $e->errorInfo ?? null;
+    if (is_array($ei) && isset($ei[1]) && is_numeric($ei[1])) {
+        $n = (int)$ei[1];
+        if ($n > 335544000) $isc ??= $n; elseif ($n < 0) $sql = $n;
+    }
+    if ($isc !== null) {
+        [$kat, $gecici] = sebo_isc_kategori($isc);
+    } elseif ($sql !== null) {
+        [$kat, $gecici] = sebo_sqlcode_kategori($sql, $e->getMessage());
+    } else {
+        [$kat, $gecici] = [SeboHata::BILINMEYEN, false];
+    }
+    if ($kat === SeboHata::BILINMEYEN && $baglam === 'baglanti') $kat = SeboHata::BAGLANTI;
+    return new SeboHata($kat, $baglam . ': ' . sebo_mesaj_temizle($e->getMessage(), $ayar), $isc, $gecici, $sql);
+}
+
+// ---------------------------------------------------------------------------
+// Yapılandırma (sırlar repoda DEĞİL)
+// ---------------------------------------------------------------------------
+
+/** Deponun kök dizini (repo içi yolları reddetmek için). */
+function sebo_repo_kok(): string
+{
+    return (string)(realpath(__DIR__ . '/..') ?: dirname(__DIR__));
+}
+
+/** $yol repo kökünün içinde mi? (yoksa / çözülemezse false) */
+function sebo_yol_repo_icinde(string $yol): bool
+{
+    $gercek = realpath($yol);
+    if ($gercek === false) {
+        $ust = realpath(dirname($yol));
+        if ($ust === false) return false;
+        $gercek = $ust . DIRECTORY_SEPARATOR . basename($yol);
+    }
+    $kok = rtrim(sebo_repo_kok(), '/\\') . DIRECTORY_SEPARATOR;
+    $norm = static fn(string $p): string => strtolower(str_replace('\\', '/', $p));
+    return str_starts_with($norm($gercek . DIRECTORY_SEPARATOR), $norm($kok));
+}
+
+/**
+ * Bağlantı ayarını okur. Öncelik: ortam değişkeni > SEBO_CONFIG dosyası.
+ *   SEBO_CONFIG            repo DIŞINDA, `return [...]` döndüren PHP dosyası (anahtarlar aşağıdaki gibi)
+ *   SEBO_FB_HOST           boş = yerel/gömülü bağlantı (dosya yolu doğrudan açılır)
+ *   SEBO_FB_PORT           varsayılan 3050
+ *   SEBO_FB_DB             FDB yolu ya da sunucudaki takma ad (alias)
+ *   SEBO_FB_USER / SEBO_FB_PASS / SEBO_FB_ROLE
+ *   SEBO_FB_CHARSET        bağlantı karakter seti, varsayılan UTF8 (Firebird kolon setinden çevirir)
+ *   SEBO_FB_KAYNAK_CHARSET NONE karakter setli kolonlar için kaynak kodlama (ör. WIN1254); boş = çevirme yok
+ *   SEBO_PALET_DETAY_BAG   IHRACATPALETDETAY → IHRACATPALET bağ kolonu (yalnız şemada FK tanımlı DEĞİLSE)
+ * @param array<string,string|false>|null $ortam  test için ortam yerine geçer (null = getenv)
+ * @return array<string,string>
+ * @throws SeboHata AYAR
+ */
+function sebo_ayar_yukle(?array $ortam = null): array
+{
+    $al = static function (string $ad) use ($ortam): string {
+        $v = $ortam === null ? getenv($ad) : ($ortam[$ad] ?? false);
+        return $v === false ? '' : trim((string)$v);
+    };
+    $dosyaAyar = [];
+    $dosya = $al('SEBO_CONFIG');
+    if ($dosya !== '') {
+        if (!is_file($dosya) || !is_readable($dosya)) throw new SeboHata(SeboHata::AYAR, 'SEBO_CONFIG dosyası okunamıyor.');
+        if (sebo_yol_repo_icinde($dosya)) {
+            throw new SeboHata(SeboHata::AYAR, 'SEBO_CONFIG repo içinde olamaz (sır commit\'e girebilir); dosyayı repo dışına taşıyın.');
+        }
+        $d = (static fn(string $f): mixed => require $f)($dosya);
+        if (!is_array($d)) throw new SeboHata(SeboHata::AYAR, 'SEBO_CONFIG bir dizi döndürmeli (return [...]).');
+        $dosyaAyar = $d;
+    }
+    $alanlar = [
+        'host' => 'SEBO_FB_HOST', 'port' => 'SEBO_FB_PORT', 'db' => 'SEBO_FB_DB',
+        'user' => 'SEBO_FB_USER', 'pass' => 'SEBO_FB_PASS', 'role' => 'SEBO_FB_ROLE',
+        'charset' => 'SEBO_FB_CHARSET', 'kaynak_charset' => 'SEBO_FB_KAYNAK_CHARSET',
+        'palet_detay_bag' => 'SEBO_PALET_DETAY_BAG',
+    ];
+    $ayar = [];
+    foreach ($alanlar as $k => $env) {
+        $v = $al($env);
+        $ayar[$k] = $v !== '' ? $v : trim((string)($dosyaAyar[$k] ?? ''));
+    }
+    if ($ayar['port'] === '') $ayar['port'] = '3050';
+    if ($ayar['charset'] === '') $ayar['charset'] = 'UTF8';
+
+    $eksik = array_keys(array_filter(['SEBO_FB_DB' => $ayar['db'], 'SEBO_FB_USER' => $ayar['user']], static fn($v) => $v === ''));
+    if ($eksik) throw new SeboHata(SeboHata::AYAR, 'SEBO bağlantısı tanımlı değil (eksik: ' . implode(', ', $eksik) . ').');
+    if (!ctype_digit($ayar['port']) || (int)$ayar['port'] < 1 || (int)$ayar['port'] > 65535) {
+        throw new SeboHata(SeboHata::AYAR, 'SEBO_FB_PORT geçersiz.');
+    }
+    foreach (['charset', 'kaynak_charset'] as $k) {
+        if ($ayar[$k] !== '' && !preg_match('/^[A-Za-z0-9_\-]{2,20}$/', $ayar[$k])) throw new SeboHata(SeboHata::AYAR, "Karakter seti adı geçersiz ($k).");
+    }
+    if ($ayar['role'] !== '' && !preg_match('/^[A-Za-z][A-Za-z0-9_$]{0,62}$/', $ayar['role'])) throw new SeboHata(SeboHata::AYAR, 'SEBO_FB_ROLE geçersiz.');
+    if ($ayar['palet_detay_bag'] !== '' && !sebo_tanimlayici_gecerli(strtoupper($ayar['palet_detay_bag']))) {
+        throw new SeboHata(SeboHata::AYAR, 'SEBO_PALET_DETAY_BAG geçersiz kolon adı.');
+    }
+    $ayar['palet_detay_bag'] = strtoupper($ayar['palet_detay_bag']);
+    if (preg_match('/[;=]/', $ayar['db'] . $ayar['host'])) throw new SeboHata(SeboHata::AYAR, 'SEBO_FB_DB / SEBO_FB_HOST ";" ya da "=" içeremez.');
+    // Yerel dosya yolu repo içindeyse reddet (FDB repoya girmesin).
+    if ($ayar['host'] === '' && preg_match('/\.(fdb|gdb|fbk)$/i', $ayar['db']) && sebo_yol_repo_icinde($ayar['db'])) {
+        throw new SeboHata(SeboHata::AYAR, 'FDB dosyası repo içinde olamaz; repo dışındaki bir kopyayı gösterin.');
+    }
+    return $ayar;
+}
+
+/** Günlüğe/ekrana yazılabilir ayar özeti — parola ASLA, kullanıcı adı maskeli. */
+function sebo_ayar_ozet(array $ayar): array
+{
+    $u = (string)($ayar['user'] ?? '');
+    return [
+        'mod'            => ($ayar['host'] ?? '') === '' ? 'yerel/gomulu' : 'sunucu',
+        'host'           => (string)($ayar['host'] ?? ''),
+        'port'           => (string)($ayar['port'] ?? ''),
+        'db'             => ($ayar['db'] ?? '') === '' ? '' : '…/' . basename(str_replace('\\', '/', (string)$ayar['db'])),
+        'user'           => $u === '' ? '' : mb_substr($u, 0, 1) . '***',
+        'pass'           => ($ayar['pass'] ?? '') === '' ? '(yok)' : '(tanımlı)',
+        'role'           => (string)($ayar['role'] ?? ''),
+        'charset'        => (string)($ayar['charset'] ?? ''),
+        'kaynak_charset' => (string)($ayar['kaynak_charset'] ?? ''),
+    ];
+}
+
+/** PDO DSN'i (parola DSN'e girmez; PDO'ya ayrı parametre olarak verilir). */
+function sebo_dsn(array $ayar): string
+{
+    $db = $ayar['host'] === '' ? $ayar['db'] : $ayar['host'] . '/' . $ayar['port'] . ':' . $ayar['db'];
+    $dsn = 'firebird:dbname=' . $db . ';charset=' . $ayar['charset'];
+    if (($ayar['role'] ?? '') !== '') $dsn .= ';role=' . $ayar['role'];
+    return $dsn;
+}
+
+// ---------------------------------------------------------------------------
+// Salt-okunur SQL bekçisi
+// ---------------------------------------------------------------------------
+
+function sebo_tanimlayici_gecerli(string $ad): bool
+{
+    return (bool)preg_match('/^[A-Z][A-Z0-9_$]{0,62}$/', $ad);
+}
+
+final class SeboSqlBekcisi
+{
+    /** Okumada bile yan etkisi olan ya da yazan sözcükler. */
+    private const YASAK = '/\b(INSERT|UPDATE|DELETE|MERGE|UPSERT|EXECUTE|EXEC|ALTER|CREATE|DROP|RECREATE|GRANT|REVOKE|'
+        . 'COMMIT|ROLLBACK|SAVEPOINT|RELEASE|SET|DECLARE|TRUNCATE|COMMENT|RETURNING|GEN_ID|NEXT\s+VALUE|'
+        . 'FOR\s+UPDATE|WITH\s+LOCK|RDB\$SET_CONTEXT|POST_EVENT|IN\s+AUTONOMOUS)\b/i';
+
+    /** @throws SeboHata BEKCI */
+    public static function dogrula(string $sql): void
+    {
+        $s = trim($sql);
+        if (!preg_match('/^(SELECT|WITH)\b/i', $s)) self::red('yalnız SELECT/WITH');
+        if (str_contains($s, ';')) self::red('birden çok deyim (;)');
+        if (str_contains($s, '--') || str_contains($s, '/*')) self::red('yorum');
+        // Dize sabitlerini ayıkla (içeriği sözcük denetimine girmesin), sonra sözcükleri denetle.
+        $ciplak = preg_replace("/'(?:[^']|'')*'/", "''", $s) ?? $s;
+        if (preg_match(self::YASAK, $ciplak, $m)) self::red('yasak sözcük: ' . strtoupper($m[1]));
+        if (str_contains($ciplak, '"')) self::red('tırnaklı tanımlayıcı');
+        // FROM/JOIN hedefleri beyaz listede olmalı (seçilebilir prosedür çağrısını da engeller).
+        $izinli = array_merge(SEBO_OKUNABILIR_TABLOLAR, SEBO_SISTEM_TABLOLARI);
+        preg_match_all('/\b(?:FROM|JOIN)\s+([A-Za-z0-9_$]+)/i', $ciplak, $mm);
+        if (!$mm[1]) self::red('FROM yok');
+        foreach ($mm[1] as $t) {
+            if (!in_array(strtoupper($t), $izinli, true)) self::red('izinsiz tablo: ' . strtoupper($t));
+        }
+        if (preg_match('/\b(?:FROM|JOIN)\s+[A-Za-z0-9_$]+\s*\(/i', $ciplak)) self::red('prosedür çağrısı');
+    }
+
+    private static function red(string $neden): never
+    {
+        throw new SeboHata(SeboHata::BEKCI, 'Salt-okunur bekçisi sorguyu reddetti (' . $neden . ').');
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Karakter seti
+// ---------------------------------------------------------------------------
+
+/**
+ * Firebird'den gelen metni UTF-8'e getirir. Geçerli UTF-8 ise dokunmaz (UTF8 bağlantısında Firebird kolon
+ * setinden çevirmiştir). Değilse (NONE setli kolon ham bayt döndürür) yalnız AÇIKÇA verilen kaynak kodlama
+ * ile çevirir; kaynak verilmemişse TAHMİN ETMEZ → SeboHata KARAKTER.
+ */
+function sebo_metin_utf8(string $v, string $kaynak, string $alan = ''): string
+{
+    if (mb_check_encoding($v, 'UTF-8')) return $v;
+    if ($kaynak === '' || strtoupper($kaynak) === 'UTF8' || strtoupper($kaynak) === 'UTF-8') {
+        throw new SeboHata(SeboHata::KARAKTER, 'Geçersiz UTF-8 metin' . ($alan !== '' ? " ($alan)" : '')
+            . '; NONE karakter setli kolon olabilir — SEBO_FB_KAYNAK_CHARSET (ör. WIN1254) tanımlayın.');
+    }
+    $iconvAd = preg_replace('/^WIN(\d{4})$/i', 'CP$1', $kaynak) ?? $kaynak;
+    $c = @iconv($iconvAd, 'UTF-8', $v);
+    if ($c === false || !mb_check_encoding($c, 'UTF-8')) {
+        throw new SeboHata(SeboHata::KARAKTER, "Metin $kaynak → UTF-8 çevrilemedi" . ($alan !== '' ? " ($alan)" : '') . '.');
+    }
+    return $c;
+}
+
+/** Bir satırın tüm metin değerlerini UTF-8'e getirir. @param array<string,mixed> $satir */
+function sebo_satir_utf8(array $satir, string $kaynak): array
+{
+    foreach ($satir as $k => $v) {
+        if (is_string($v)) $satir[$k] = sebo_metin_utf8($v, $kaynak, (string)$k);
+    }
+    return $satir;
+}
+
+// ---------------------------------------------------------------------------
+// Okuma arayüzü (SEBO → Yukleme_plani). YAZMA METODU YOKTUR.
+// ---------------------------------------------------------------------------
+
+interface SeboOkumaAdaptoru
+{
+    /** Motor sürümü, veritabanı karakter seti, sürücü düzeyi salt-okunurluk vb. */
+    public function baglantiBilgisi(): array;
+
+    /** @return list<array{ad:string,tip:string,charset:?string,bos_olabilir:bool}> tablo yoksa [] */
+    public function tabloKolonlari(string $tablo): array;
+
+    /** @return list<array{ad:string,tip:string,aktif:bool}> */
+    public function tabloTetikleyicileri(string $tablo): array;
+
+    /** Şemada tanımlı tek kolonlu FK: $cocuk.$kolon → $ebeveyn (yoksa / birden çoksa null). */
+    public function yabanciAnahtarKolonu(string $cocuk, string $ebeveyn): ?string;
+
+    /** IHRACATPALET başlıkları (aynı BELGE_NO birden çok olabilir). @return list<array<string,mixed>> */
+    public function paletFisleri(string $belgeNo): array;
+
+    /** IHRACATPALETDETAY satırları ($bagKolon = başlık REF'i). @return list<array<string,mixed>> */
+    public function paletFisiDetaylari(string $bagKolon, string $baslikRef): array;
+
+    /** Keşif: $tablo içinde $kolon = $deger olan satır sayısı (yalnız sayım). */
+    public function satirSay(string $tablo, string $kolon, string $deger): int;
+}
+
+/** PDO_Firebird ile salt-okunur gerçekleme. */
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru
+{
+    private ?PDO $pdo = null;
+    private bool $surucuSaltOkunur = false;
+    /** @var array<string,list<array>> */
+    private array $kolonOnbellek = [];
+
+    /** @param array<string,string> $ayar sebo_ayar_yukle() çıktısı */
+    public function __construct(#[\SensitiveParameter] private readonly array $ayar) {}
+
+    public static function surucuVar(): bool
+    {
+        return extension_loaded('pdo_firebird') && in_array('firebird', PDO::getAvailableDrivers(), true);
+    }
+
+    private function pdo(): PDO
+    {
+        if ($this->pdo !== null) return $this->pdo;
+        if (!self::surucuVar()) {
+            throw new SeboHata(SeboHata::SURUCU, 'pdo_firebird eklentisi yüklü değil (PHP: php-interbase / php_pdo_firebird.dll + fbclient).');
+        }
+        $secenek = [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_CASE               => PDO::CASE_UPPER,
+        ];
+        // PHP ≥ 8.4: sürücü düzeyinde READ ONLY + READ COMMITTED transaction (8.3'te bu sabitler yok).
+        if (defined('Pdo\\Firebird::WRITABLE_TRANSACTION')) {
+            $secenek[constant('Pdo\\Firebird::WRITABLE_TRANSACTION')] = false;
+            if (defined('Pdo\\Firebird::TRANSACTION_ISOLATION_LEVEL') && defined('Pdo\\Firebird::READ_COMMITTED')) {
+                $secenek[constant('Pdo\\Firebird::TRANSACTION_ISOLATION_LEVEL')] = constant('Pdo\\Firebird::READ_COMMITTED');
+            }
+            $this->surucuSaltOkunur = true;
+        }
+        try {
+            $p = new PDO(sebo_dsn($this->ayar), $this->ayar['user'], $this->ayar['pass'], $secenek);
+            $p->setAttribute(PDO::FB_ATTR_DATE_FORMAT, '%Y-%m-%d');
+            $p->setAttribute(PDO::FB_ATTR_TIME_FORMAT, '%H:%M:%S');
+            $p->setAttribute(PDO::FB_ATTR_TIMESTAMP_FORMAT, '%Y-%m-%d %H:%M:%S');
+        } catch (PDOException $e) {
+            throw sebo_pdo_hatasi($e, $this->ayar, 'baglanti');
+        }
+        return $this->pdo = $p;
+    }
+
+    /** Tek okuma kapısı: bekçi + parametreli SELECT. @return list<array<string,mixed>> */
+    private function sec(string $sql, array $param = []): array
+    {
+        SeboSqlBekcisi::dogrula($sql);
+        try {
+            $st = $this->pdo()->prepare($sql);
+            $st->execute(array_values($param));
+            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+            $st->closeCursor();
+        } catch (PDOException $e) {
+            throw sebo_pdo_hatasi($e, $this->ayar, 'sorgu');
+        }
+        $kaynak = (string)($this->ayar['kaynak_charset'] ?? '');
+        return array_map(static fn(array $r): array => sebo_satir_utf8($r, $kaynak), $rows);
+    }
+
+    private static function tabloAdi(string $t): string
+    {
+        $t = strtoupper($t);
+        if (!sebo_tanimlayici_gecerli($t) || !in_array($t, SEBO_OKUNABILIR_TABLOLAR, true)) {
+            throw new SeboHata(SeboHata::BEKCI, 'Okuma sözleşmesinde olmayan tablo: ' . $t);
+        }
+        return $t;
+    }
+
+    public function baglantiBilgisi(): array
+    {
+        $r = $this->sec("SELECT TRIM(RDB\$CHARACTER_SET_NAME) AS DB_CHARSET, RDB\$GET_CONTEXT('SYSTEM', 'ENGINE_VERSION') AS MOTOR FROM RDB\$DATABASE")[0] ?? [];
+        return [
+            'motor_surumu'        => (string)($r['MOTOR'] ?? ''),
+            'db_karakter_seti'    => (string)($r['DB_CHARSET'] ?? ''),
+            'baglanti_charset'    => (string)$this->ayar['charset'],
+            'kaynak_charset'      => (string)($this->ayar['kaynak_charset'] ?? ''),
+            'surucu_salt_okunur'  => $this->surucuSaltOkunur,
+            'php'                 => PHP_VERSION,
+        ];
+    }
+
+    public function tabloKolonlari(string $tablo): array
+    {
+        $t = self::tabloAdi($tablo);
+        if (isset($this->kolonOnbellek[$t])) return $this->kolonOnbellek[$t];
+        $rows = $this->sec(
+            'SELECT TRIM(RF.RDB$FIELD_NAME) AS AD, F.RDB$FIELD_TYPE AS FT, F.RDB$FIELD_SUB_TYPE AS ST, F.RDB$FIELD_LENGTH AS UZ,'
+            . ' F.RDB$CHARACTER_LENGTH AS KUZ, F.RDB$FIELD_SCALE AS SC, F.RDB$FIELD_PRECISION AS PR, TRIM(CS.RDB$CHARACTER_SET_NAME) AS CS,'
+            . ' COALESCE(RF.RDB$NULL_FLAG, F.RDB$NULL_FLAG, 0) AS NN'
+            . ' FROM RDB$RELATION_FIELDS RF JOIN RDB$FIELDS F ON F.RDB$FIELD_NAME = RF.RDB$FIELD_SOURCE'
+            . ' LEFT JOIN RDB$CHARACTER_SETS CS ON CS.RDB$CHARACTER_SET_ID = F.RDB$CHARACTER_SET_ID'
+            . ' WHERE RF.RDB$RELATION_NAME = ? ORDER BY RF.RDB$FIELD_POSITION',
+            [$t]
+        );
+        $out = [];
+        foreach ($rows as $r) {
+            $out[] = [
+                'ad'           => (string)$r['AD'],
+                'tip'          => sebo_fb_tip_adi((int)$r['FT'], (int)($r['ST'] ?? 0), (int)($r['SC'] ?? 0), (int)($r['PR'] ?? 0), (int)($r['KUZ'] ?? $r['UZ'] ?? 0)),
+                'charset'      => ($r['CS'] ?? null) !== null && $r['CS'] !== '' ? (string)$r['CS'] : null,
+                'bos_olabilir' => (int)$r['NN'] === 0,
+            ];
+        }
+        return $this->kolonOnbellek[$t] = $out;
+    }
+
+    public function tabloTetikleyicileri(string $tablo): array
+    {
+        $t = self::tabloAdi($tablo);
+        $rows = $this->sec(
+            'SELECT TRIM(RDB$TRIGGER_NAME) AS AD, RDB$TRIGGER_TYPE AS TIP, COALESCE(RDB$TRIGGER_INACTIVE, 0) AS PASIF'
+            . ' FROM RDB$TRIGGERS WHERE RDB$RELATION_NAME = ? AND COALESCE(RDB$SYSTEM_FLAG, 0) = 0 ORDER BY RDB$TRIGGER_SEQUENCE, RDB$TRIGGER_NAME',
+            [$t]
+        );
+        return array_map(static fn(array $r): array => [
+            'ad' => (string)$r['AD'], 'tip' => sebo_fb_tetik_tipi((int)$r['TIP']), 'aktif' => (int)$r['PASIF'] === 0,
+        ], $rows);
+    }
+
+    public function yabanciAnahtarKolonu(string $cocuk, string $ebeveyn): ?string
+    {
+        $c = self::tabloAdi($cocuk);
+        $e = self::tabloAdi($ebeveyn);
+        $rows = $this->sec(
+            'SELECT TRIM(RC.RDB$CONSTRAINT_NAME) AS KISIT, TRIM(SEG.RDB$FIELD_NAME) AS KOLON'
+            . ' FROM RDB$RELATION_CONSTRAINTS RC'
+            . ' JOIN RDB$REF_CONSTRAINTS RFC ON RFC.RDB$CONSTRAINT_NAME = RC.RDB$CONSTRAINT_NAME'
+            . ' JOIN RDB$RELATION_CONSTRAINTS RC2 ON RC2.RDB$CONSTRAINT_NAME = RFC.RDB$CONST_NAME_UQ'
+            . ' JOIN RDB$INDEX_SEGMENTS SEG ON SEG.RDB$INDEX_NAME = RC.RDB$INDEX_NAME'
+            . " WHERE RC.RDB\$CONSTRAINT_TYPE = 'FOREIGN KEY' AND RC.RDB\$RELATION_NAME = ? AND RC2.RDB\$RELATION_NAME = ?",
+            [$c, $e]
+        );
+        $kisitlar = [];
+        foreach ($rows as $r) $kisitlar[(string)$r['KISIT']][] = (string)$r['KOLON'];
+        if (count($kisitlar) !== 1) return null;           // hiç yok ya da birden çok FK → tahmin etme
+        $kolonlar = array_values($kisitlar)[0];
+        return count($kolonlar) === 1 ? $kolonlar[0] : null; // çok kolonlu FK → belirsiz
+    }
+
+    /** Başlık/detay için açık kolon listesi (ikili BLOB'lar dışarıda; adları geri döner). */
+    private function secimListesi(string $tablo, array &$atlanan): string
+    {
+        $kolonlar = $this->tabloKolonlari($tablo);
+        if (!$kolonlar) throw new SeboHata(SeboHata::SEMA, "SEBO'da $tablo tablosu bulunamadı.");
+        $sec = [];
+        foreach ($kolonlar as $k) {
+            if (!sebo_tanimlayici_gecerli($k['ad'])) { $atlanan[] = $k['ad']; continue; }
+            if ($k['tip'] === 'BLOB') { $atlanan[] = $k['ad']; continue; } // ikili BLOB: metne çevrilmez
+            $sec[] = $k['ad'];
+        }
+        return implode(', ', $sec);
+    }
+
+    private function kolonVar(string $tablo, string $kolon): bool
+    {
+        foreach ($this->tabloKolonlari($tablo) as $k) if ($k['ad'] === $kolon) return true;
+        return false;
+    }
+
+    public function paletFisleri(string $belgeNo): array
+    {
+        if (!$this->kolonVar('IHRACATPALET', 'BELGE_NO')) throw new SeboHata(SeboHata::SEMA, 'IHRACATPALET.BELGE_NO kolonu yok.');
+        $atlanan = [];
+        $liste = $this->secimListesi('IHRACATPALET', $atlanan);
+        $sirala = $this->kolonVar('IHRACATPALET', 'REF') ? ' ORDER BY REF' : '';
+        return $this->sec("SELECT $liste FROM IHRACATPALET WHERE BELGE_NO = ?$sirala", [$belgeNo]);
+    }
+
+    public function paletFisiDetaylari(string $bagKolon, string $baslikRef): array
+    {
+        $bag = strtoupper($bagKolon);
+        if (!sebo_tanimlayici_gecerli($bag) || !$this->kolonVar('IHRACATPALETDETAY', $bag)) {
+            throw new SeboHata(SeboHata::SEMA, "IHRACATPALETDETAY.$bag kolonu yok.");
+        }
+        $atlanan = [];
+        $liste = $this->secimListesi('IHRACATPALETDETAY', $atlanan);
+        $sirala = $this->kolonVar('IHRACATPALETDETAY', 'REF') ? ' ORDER BY REF' : '';
+        return $this->sec("SELECT $liste FROM IHRACATPALETDETAY WHERE $bag = ?$sirala", [$baslikRef]);
+    }
+
+    public function satirSay(string $tablo, string $kolon, string $deger): int
+    {
+        $t = self::tabloAdi($tablo);
+        $k = strtoupper($kolon);
+        if (!sebo_tanimlayici_gecerli($k) || !$this->kolonVar($t, $k)) throw new SeboHata(SeboHata::SEMA, "$t.$k kolonu yok.");
+        $r = $this->sec("SELECT COUNT(*) AS N FROM $t WHERE $k = ?", [$deger]);
+        return (int)($r[0]['N'] ?? 0);
+    }
+}
+
+/** RDB$FIELDS tip kodu → okunur ad. */
+function sebo_fb_tip_adi(int $tip, int $alt, int $olcek, int $hassas, int $uzunluk): string
+{
+    if (in_array($tip, [7, 8, 16, 26], true) && ($olcek < 0 || $alt > 0)) {
+        return ($alt === 2 ? 'DECIMAL' : 'NUMERIC') . '(' . ($hassas ?: 18) . ',' . (-$olcek) . ')';
+    }
+    return match ($tip) {
+        7 => 'SMALLINT', 8 => 'INTEGER', 16 => 'BIGINT', 26 => 'INT128',
+        10 => 'FLOAT', 27 => 'DOUBLE PRECISION', 23 => 'BOOLEAN',
+        12 => 'DATE', 13 => 'TIME', 35 => 'TIMESTAMP', 28 => 'TIME WITH TIME ZONE', 29 => 'TIMESTAMP WITH TIME ZONE',
+        14 => "CHAR($uzunluk)", 37 => "VARCHAR($uzunluk)",
+        261 => $alt === 1 ? 'BLOB SUB_TYPE TEXT' : 'BLOB',
+        default => "TIP#$tip",
+    };
+}
+
+/** RDB$TRIGGER_TYPE → okunur ad (tekli tipler; çoklu olaylı tetikleyiciler kod olarak döner). */
+function sebo_fb_tetik_tipi(int $t): string
+{
+    return match ($t) {
+        1 => 'BEFORE INSERT', 2 => 'AFTER INSERT', 3 => 'BEFORE UPDATE', 4 => 'AFTER UPDATE',
+        5 => 'BEFORE DELETE', 6 => 'AFTER DELETE',
+        default => "COKLU#$t",
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Palet fişi okuma + doğrulama (adaptörden bağımsız; test ikamesi ile de çalışır)
+// ---------------------------------------------------------------------------
+
+/**
+ * IHRACATPALETDETAY → IHRACATPALET bağ kolonunu çözer. Öncelik: şemadaki tek FK; yoksa ayardaki
+ * SEBO_PALET_DETAY_BAG (detayda gerçekten var olmalı). İkisi de yoksa TAHMİN ETMEZ → SeboHata SEMA.
+ * @return array{kolon:string,kaynak:string}
+ */
+function sebo_palet_detay_bag(SeboOkumaAdaptoru $a, string $ayarKolon = ''): array
+{
+    $fk = $a->yabanciAnahtarKolonu('IHRACATPALETDETAY', 'IHRACATPALET');
+    $ayarKolon = strtoupper(trim($ayarKolon));
+    if ($fk !== null) {
+        if ($ayarKolon !== '' && $ayarKolon !== $fk) {
+            throw new SeboHata(SeboHata::SEMA, "SEBO_PALET_DETAY_BAG ($ayarKolon) şemadaki yabancı anahtarla ($fk) çelişiyor.");
+        }
+        return ['kolon' => $fk, 'kaynak' => 'sema_fk'];
+    }
+    if ($ayarKolon !== '') {
+        $var = false;
+        foreach ($a->tabloKolonlari('IHRACATPALETDETAY') as $k) if ($k['ad'] === $ayarKolon) $var = true;
+        if (!$var) throw new SeboHata(SeboHata::SEMA, "SEBO_PALET_DETAY_BAG kolonu ($ayarKolon) IHRACATPALETDETAY'da yok.");
+        return ['kolon' => $ayarKolon, 'kaynak' => 'ayar'];
+    }
+    throw new SeboHata(SeboHata::SEMA, 'IHRACATPALETDETAY → IHRACATPALET bağ kolonu şemada tanımlı değil; '
+        . '`php scripts/sebo_palet_oku.php --kesif` ile adayları görün ve SEBO_PALET_DETAY_BAG ile açıkça belirtin.');
+}
+
+/**
+ * Belge numarasıyla palet fişini (başlık + detay) okur.
+ * @return array{belge_no:string,bag:array,basliklar:list<array>,detaylar:array<string,list<array>>}
+ */
+function sebo_palet_fisi_oku(SeboOkumaAdaptoru $a, string $belgeNo, string $ayarBag = ''): array
+{
+    $belgeNo = trim($belgeNo);
+    if ($belgeNo === '' || mb_strlen($belgeNo) > 40) throw new SeboHata(SeboHata::AYAR, 'Belge no geçersiz.');
+    $bag = sebo_palet_detay_bag($a, $ayarBag);
+    $basliklar = $a->paletFisleri($belgeNo);
+    $detaylar = [];
+    foreach ($basliklar as $b) {
+        if (!array_key_exists('REF', $b)) throw new SeboHata(SeboHata::SEMA, 'IHRACATPALET.REF kolonu yok.');
+        $detaylar[(string)$b['REF']] = $a->paletFisiDetaylari($bag['kolon'], (string)$b['REF']);
+    }
+    return ['belge_no' => $belgeNo, 'bag' => $bag, 'basliklar' => $basliklar, 'detaylar' => $detaylar];
+}
+
+/** Sayısal karşılaştırma ("643.00" == 643); sayısal değilse dize eşitliği. */
+function sebo_deger_esit(mixed $gercek, mixed $beklenen): bool
+{
+    if ($gercek === null) return $beklenen === null;
+    if (is_numeric($gercek) && is_numeric($beklenen)) return abs((float)$gercek - (float)$beklenen) < 1e-9;
+    return trim((string)$gercek) === trim((string)$beklenen);
+}
+
+/**
+ * Okunan fişi beklenen değerlerle karşılaştırır.
+ * $beklenen = ['baslik_ref'=>'12073', 'detaylar'=>['12110'=>['ADET'=>160,'DARALI'=>643,'DARA'=>69,'SAFI'=>574]]]
+ * @return list<array{kontrol:string,beklenen:string,gercek:string,ok:bool}>
+ */
+function sebo_palet_dogrula(array $fis, array $beklenen): array
+{
+    $sonuc = [];
+    $ekle = static function (string $k, mixed $b, mixed $g, bool $ok) use (&$sonuc): void {
+        $sonuc[] = ['kontrol' => $k, 'beklenen' => (string)$b, 'gercek' => $g === null ? '(yok)' : (string)$g, 'ok' => $ok];
+    };
+    $refler = array_map(static fn(array $b): string => (string)($b['REF'] ?? ''), $fis['basliklar']);
+    $ekle('baslik_sayisi', 1, count($refler), count($refler) === 1);
+    $ekle('baslik_REF', $beklenen['baslik_ref'], implode(',', $refler), $refler === [(string)$beklenen['baslik_ref']]);
+    $detaylar = $fis['detaylar'][(string)$beklenen['baslik_ref']] ?? [];
+    $beklenenDetay = $beklenen['detaylar'];
+    $dRefler = array_map(static fn(array $d): string => (string)($d['REF'] ?? ''), $detaylar);
+    $ekle('detay_REF', implode(',', array_keys($beklenenDetay)), implode(',', $dRefler),
+        $dRefler === array_map('strval', array_keys($beklenenDetay)));
+    foreach ($beklenenDetay as $dref => $alanlar) {
+        $satir = null;
+        foreach ($detaylar as $d) if ((string)($d['REF'] ?? '') === (string)$dref) $satir = $d;
+        foreach ($alanlar as $alan => $deger) {
+            $g = $satir[$alan] ?? null;
+            $ekle("detay[$dref].$alan", $deger, $g, $satir !== null && sebo_deger_esit($g, $deger));
+        }
+    }
+    return $sonuc;
+}
