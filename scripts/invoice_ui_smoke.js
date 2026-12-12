@@ -50,6 +50,9 @@ const say = () => JSON.parse(php(path.join(__dirname, 'invoice_ui_e2e_setup.php'
     ok('yeni: fatura no boş, tarih bugün dolu', (await alan(p, 'invoiceNumber')) === '' && /^\d{2}\.\d{2}\.\d{4}$/.test(await alan(p, 'invoiceDate')));
     await p.click('[data-field="invoiceNumber"]'); await p.keyboard.type('IHR2026000000500');
     await p.click('[data-field="containerNo"]'); await p.keyboard.press('Control+A'); await p.keyboard.type('TEST1234567');
+    ok('CONTAINER NO etiketi varsayılan + düzenlenebilir (contenteditable)', (await alan(p, 'containerLabel')) === 'CONTAINER NO'
+      && (await p.$eval('[data-field="containerLabel"]', e => e.getAttribute('contenteditable'))) === 'true');
+    await p.click('[data-field="containerLabel"]'); await p.keyboard.press('Control+A'); await p.keyboard.type('PLAKA NO');
     // Oto Hesap: net 10.000 KG × $0,50 → $5.000,00
     const r0 = '#goodsBody .goods-row:first-child ';
     await p.click(r0 + '.col-net'); await p.keyboard.press('Control+A'); await p.keyboard.type('10.000 KG');
@@ -75,6 +78,7 @@ const say = () => JSON.parse(php(path.join(__dirname, 'invoice_ui_e2e_setup.php'
     const s1 = say();
     ok('Kaydet: gerçek uçla yeni kayıt (+1) ve URL ?id=', s1.adet === once + 1 && s1.son.invoice_number === 'IHR2026000000500', s1.son);
     ok('özet kolonları: konteyner + parti + alıcı büyük harf', s1.son.container_no === 'TEST1234567' && s1.son.parti_no === '61-75' && s1.son.buyer_name === (s1.son.buyer_name || '').toLocaleUpperCase('tr-TR'));
+    ok('payload: containerLabel kaydedilir', JSON.parse(s1.son.payload_json).fields.containerLabel === 'PLAKA NO');
     ok('payload: e-posta küçük harf korunmuş (A4 alan istisnası)', JSON.parse(s1.son.payload_json).fields.buyerEmail === 'alici@example.com');
     const yeniId = +new URL(p.url()).searchParams.get('id');
 
@@ -84,6 +88,7 @@ const say = () => JSON.parse(php(path.join(__dirname, 'invoice_ui_e2e_setup.php'
     await p.waitForSelector('#invoicePage');
     ok('kayıtlı fatura yüklenir (no, konteyner, satır tutarı)', (await alan(p, 'invoiceNumber')) === 'IHR2026000000500' && (await alan(p, 'containerNo')) === 'TEST1234567'
       && (await p.textContent(r0 + '.col-total')).trim() === '$5.000,00');
+    ok('etiket düzenlemesi kayıttan geri gelir (PLAKA NO), değer korunur', (await alan(p, 'containerLabel')) === 'PLAKA NO');
     ok('Kaydet düğmesi "Güncelle"', (await p.textContent('#btnKaydet')).includes('Güncelle'));
     ok('Parti No geri gelir', (await p.inputValue('#invPartiNo')) === '61-75');
 

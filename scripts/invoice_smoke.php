@@ -90,6 +90,10 @@ ok('aynı no + onay → ikinci kayıt', $d2['ok'] && $id2 > $id1 && say('invoice
 $u = invoice_kaydet($db, inv_payload(['invoiceNumber' => 'IHR2026000000002', 'containerNo' => 'XYZU7654321']), 2, $id2);
 ok('güncelle: aynı id, özet değişir, updated_by, audit update', $u['ok'] && (int)$u['id'] === $id2 && invoice_getir($db, $id2)['container_no'] === 'XYZU7654321'
     && (int)invoice_getir($db, $id2)['updated_by'] === 2 && audit_say('update') === 1);
+$etk = invoice_kaydet($db, inv_payload(['invoiceNumber' => 'IHR2026000000777', 'containerLabel' => 'SİPARİŞ <b>NO</b><script>x</script>']), 1);
+$ep = invoice_getir($db, (int)$etk['id'])['payload']['fields'] ?? [];
+ok('containerLabel etiketi beyaz listeden geçip kaydedilir (script atılır, <b> kalır)', $etk['ok'] && ($ep['containerLabel'] ?? '') !== '' && str_contains($ep['containerLabel'], 'SİPARİŞ') && !str_contains($ep['containerLabel'], 'script'), $ep['containerLabel'] ?? '');
+$db->exec('DELETE FROM invoices WHERE id = ' . (int)$etk['id']);
 ok('olmayan id güncelle → hata', !invoice_kaydet($db, inv_payload(['invoiceNumber' => 'X1']), 1, 9999)['ok']);
 ok('satırsız kayıt reddedilir', !invoice_kaydet($db, ['fields' => ['invoiceNumber' => 'Z']], 1)['ok']);
 $kopya = invoice_kaydet($db, inv_payload(['invoiceNumber' => '']), 1, 0, false, $id1);
