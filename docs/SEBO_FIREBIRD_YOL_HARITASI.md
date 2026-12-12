@@ -119,6 +119,10 @@ SEBO'ya dokunmadan, güvenli bağlantı yöntemini ve çift yönlü akışın te
 4. Adaptör arayüzü, gönderim kuyruğu ve senkron durum modeli tasarlanır; Firebird'e yazma yapılmaz.
 5. 11726 numaralı palet fişi ile salt-okunur bağlantı ve alan doğrulaması yapılır.
 
+### Durum (2026-12)
+
+Kod tarafı hazır, gerçek SEBO doğrulaması bekliyor. Teknik ayrıntı, bağlantı/sır yönetimi, durum modeli, MySQL şema taslağı ve Faz 1 GO listesi: `docs/SEBO_FAZ0_TEKNIK.md`. Adaptör `config/sebo_firebird.php` (salt-okunur), yön/durum sözleşmesi `config/sebo_senkron.php`, komut `php scripts/sebo_palet_oku.php --belge=11726 --dogrula`.
+
 ### Kabul kriterleri
 
 - Firebird'e salt-okunur erişim kanıtlanmıştır.
