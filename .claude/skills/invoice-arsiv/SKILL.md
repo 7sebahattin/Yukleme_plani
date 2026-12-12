@@ -30,3 +30,6 @@ Sidebar › **Fatura** grubu › "Invoice Hazırla" (`nav_muhasebe_gruplari()['f
 - `php scripts/invoice_smoke.php` (geçici SQLite; temizleme, sayı, kaydet/sil/audit, Roller, e-fatura ayrıştırma + sentetik PDF yükleme ve geçici dosyanın silinmesi, sayfa). Gerçek bir PDF ile ek doğrulama: `INVOICE_ORNEK_PDF=<yol> php scripts/invoice_smoke.php` (dosya repoya KONMAZ).
 - `node scripts/invoice_ui_smoke.js` (Playwright; köprü `_invoice_e2e_sunucu.js` + `_invoice_istek.php`): yeni fatura + Oto Hesap + Kaydet, yeniden aç, büyük harf istisnası, print'te yalnız fatura + tek A4 sayfa PDF, e-faturadan oluştur → kaydet, çoğalt, silme onayı, mobil 390px taşma.
 - İlgili: `nav_muhasebe_static_smoke` · `muhasebe_rol_smoke` · `migrate_panel_smoke` · `buyuk_harf_static_smoke` · `rol_kapilari_smoke`.
+
+## CONTAINER NO etiketi düzenlenebilir (v647 sonrası)
+`CONTAINER NO` etiketi (`data-field="containerLabel"`, `.kv-key`) contenteditable'dır: sahip bu alana bazen sipariş no, bazen konteyner, bazen plaka yazıyor. Etiket de `invoice_alan_anahtarlari()` beyaz listesindedir; eski kayıtlarda anahtar yoksa şablondaki varsayılan "CONTAINER NO" kalır (applyState yalnız gelen anahtarları yazar). Özet kolon `container_no` yalnız DEĞERİ (`containerNo`) tutar, etiketi değil.

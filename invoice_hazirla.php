@@ -262,7 +262,7 @@ if (!$editor) {
               <td colspan="6">
                 <div class="details-content">
                   <table class="kv-table">
-                    <tr><td class="kv-key">CONTAINER NO</td><td class="kv-colon">:</td><td class="kv-val kv-val-lg" contenteditable="true" data-field="containerNo">SEGU9481781</td></tr>
+                    <tr><td class="kv-key" contenteditable="true" data-field="containerLabel">CONTAINER NO</td><td class="kv-colon">:</td><td class="kv-val kv-val-lg" contenteditable="true" data-field="containerNo">SEGU9481781</td></tr>
                     <tr><td class="kv-key">HARVEST</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="harvest">2026</td></tr>
                     <tr><td class="kv-key">HS CODE</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="hsCode">8109075</td></tr>
                     <tr><td class="kv-key">TRADE MARK</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="tradeMark">ASYA FRESH</td></tr>

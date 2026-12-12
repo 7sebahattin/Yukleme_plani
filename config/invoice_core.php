@@ -97,7 +97,7 @@ function invoice_migrate(PDO $pdo): array
 function invoice_alan_anahtarlari(): array
 {
     return ['title', 'invoiceNumber', 'invoiceDate', 'exporterName', 'exporterAddr1', 'exporterAddr2', 'exporterVat',
-        'buyerName', 'buyerAddr1', 'buyerAddr2', 'buyerCity', 'buyerEmail', 'grandTotal', 'containerNo', 'harvest', 'hsCode',
+        'buyerName', 'buyerAddr1', 'buyerAddr2', 'buyerCity', 'buyerEmail', 'grandTotal', 'containerLabel', 'containerNo', 'harvest', 'hsCode',
         'tradeMark', 'deliveryTerms', 'bankDetails', 'bankAddress', 'branch', 'swiftCode', 'ibanUsd', 'countryOfOrigin', 'notes',
         'footerLine1', 'footerLine2'];
 }
