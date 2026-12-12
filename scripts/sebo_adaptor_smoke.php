@@ -143,9 +143,13 @@ $d = sebo_palet_dogrula($fis, $beklenen);
 ok(count($d) === 7 && !in_array(false, array_column($d, 'ok'), true), '11726: 7 kontrolün hepsi geçer (NUMERIC "643.00" == 643)');
 
 $t2 = new TestSeboOkuyucu(null, $b11726, $d11726);
-ok(hata_kategori(static fn() => sebo_palet_fisi_oku($t2, '11726')) === SeboHata::SEMA, 'FK yok + ayar yok → TAHMİN yok (sema hatası)');
+ok(hata_kategori(static fn() => sebo_palet_fisi_oku($t2, '11726')) === SeboHata::SEMA, 'FK yok + ayar yok + BELGE_REF yok → TAHMİN yok (sema hatası)');
 ok(sebo_palet_fisi_oku($t2, '11726', 'fis_ref')['bag'] === ['kolon' => 'FIS_REF', 'kaynak' => 'ayar'], 'FK yok → açık ayar kolonu kullanılır');
 ok(hata_kategori(static fn() => sebo_palet_fisi_oku($t2, '11726', 'OLMAYAN')) === SeboHata::SEMA, 'ayar kolonu tabloda yoksa red');
+$t4 = new TestSeboOkuyucu(null, $b11726, $d11726, ['REF', 'BELGE_REF', 'ADET']);
+ok(sebo_palet_fisi_oku($t4, '11726')['bag'] === ['kolon' => 'BELGE_REF', 'kaynak' => 'dogrulanmis_sozlesme'],
+    'FK yok + ayar yok + BELGE_REF var → SEBO tetikleyicisinden doğrulanmış sözleşme');
+ok(sebo_palet_fisi_oku($t4, '11726', 'ADET')['bag']['kaynak'] === 'ayar', 'açık ayar doğrulanmış sözleşmeden önce gelir');
 ok(hata_kategori(static fn() => sebo_palet_fisi_oku($t, '11726', 'ADET')) === SeboHata::SEMA, 'ayar FK ile çelişirse red');
 
 $fark = sebo_palet_dogrula(sebo_palet_fisi_oku(new TestSeboOkuyucu('FIS_REF', $b11726,

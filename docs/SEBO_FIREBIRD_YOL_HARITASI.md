@@ -121,7 +121,7 @@ SEBO'ya dokunmadan, güvenli bağlantı yöntemini ve çift yönlü akışın te
 
 ### Durum (2026-12)
 
-Kod tarafı hazır, gerçek SEBO doğrulaması bekliyor. Teknik ayrıntı, bağlantı/sır yönetimi, durum modeli, MySQL şema taslağı ve Faz 1 GO listesi: `docs/SEBO_FAZ0_TEKNIK.md`. Adaptör `config/sebo_firebird.php` (salt-okunur), yön/durum sözleşmesi `config/sebo_senkron.php`, komut `php scripts/sebo_palet_oku.php --belge=11726 --dogrula`.
+Kod tarafı hazır; **2026-12-12'de gerçek veritabanı kopyasında (Firebird 2.5) 11726 bire bir doğrulandı.** Bağ kolonu `BELGE_REF` (SEBO tetikleyicisinden), artımlı senkron kaynağı SEBO'nun `GUNCE` günlüğü, sahip kararları ve köprü ajanı önerisi teknik notta. Teknik ayrıntı, bağlantı/sır yönetimi, durum modeli, MySQL şema taslağı ve Faz 1 GO listesi: `docs/SEBO_FAZ0_TEKNIK.md`. Adaptör `config/sebo_firebird.php` (salt-okunur), yön/durum sözleşmesi `config/sebo_senkron.php`, komut `php scripts/sebo_palet_oku.php --belge=11726 --dogrula`.
 
 ### Kabul kriterleri
 

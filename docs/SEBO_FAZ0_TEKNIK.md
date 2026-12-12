@@ -23,7 +23,7 @@ Hiçbir sayfa ya da çekirdek dosya bu iki `config/sebo_*` dosyasını `require`
 | Python `firebird-driver` işçisi | Yedek seçenek; ikinci dil + ayrı bakım getirir. Gerek görülmedi. |
 | ODBC / `isql` çıktısını ayrıştırma | Reddedildi (tip/karakter seti kaybı, hata yönetimi zayıf). |
 
-İşçinin MySQL'e veri taşıma biçimi (HTTPS ile imzalı içe alma ucu mu, doğrudan MySQL bağlantısı mı) **Faz 1 GO kararıdır** (§9). Faz 0 komutu MySQL'e hiç bağlanmaz.
+İşçinin MySQL'e veri taşıma biçimi (HTTPS ile imzalı içe alma ucu mu, doğrudan MySQL bağlantısı mı) **Faz 1 GO kararıdır**; öneri §10 (köprü ajanı, HTTPS). Faz 0 komutu MySQL'e hiç bağlanmaz.
 
 `pdo_firebird` bağlantı zaman aşımı ayarı sunmaz; istemci tarafı `firebird.conf` → `ConnectTimeout` (varsayılan 180 sn) kullanılır, işçi ayrıca kendi süre sınırıyla çalıştırılır.
 
@@ -70,7 +70,7 @@ Ekrana/JSON'a yalnız `sebo_ayar_ozet()` yazılır: parola hiç, kullanıcı ad�
 - `NONE` setli kolonlar ham bayt döndürür. Adaptör geçersiz UTF-8 görürse **tahmin etmez**: `SEBO_FB_KAYNAK_CHARSET` verilmişse ondan çevirir, verilmemişse `karakter` hatası verir. Hangi kolonların `NONE` olduğu `--sema` çıktısında görünür.
 - İkili BLOB (`SUB_TYPE 0`) kolonlar okunmaz (listeden atlanır); metin BLOB okunur.
 - Tarih/zaman `Y-m-d` / `Y-m-d H:i:s` biçiminde döner.
-- **Açık nokta:** Projenin Türkçe BÜYÜK HARF kuralı yerel girişler içindir; SEBO'dan içe alınan değerler, uzlaştırma farkı oluşmasın diye SEBO'daki biçimiyle saklanmalı mı? → Faz 1 GO kararı (§9).
+- **Karar (§10/6):** SEBO'da zaten büyük harf kuralı var; içe alınan değerler SEBO'daki biçimiyle saklanır (ek dönüşüm yok). Gerçek veritabanında `NONE` kolon yok (§9).
 
 ## 5. Hata yönetimi
 
@@ -110,9 +110,10 @@ CLI çıkış kodları: `0` tamam · `1` doğrulama farkı · `2` ortam eksik (a
 
 - Okunabilir tablolar: `CARIKART`, `STOKKART`, `AMBALAJTANIM`, `PALETTANIM`, `SUBELER`, `IHRACATPALET`, `IHRACATPALETDETAY`, `IHRACATYUKLEME`, `IHRACATYUKLEMEDETAY` (+ yalnız meta veri için `RDB$*`).
 - Palet fişi: başlık `IHRACATPALET WHERE BELGE_NO = ?` (aynı belge no birden çok başlık dönerse sessizce ilki seçilmez, fark olarak raporlanır), detay `IHRACATPALETDETAY WHERE <bağ> = başlık.REF`.
-- Bağ kolonu **şemadaki tek kolonlu FOREIGN KEY**'den bulunur. FK yoksa adaptör tahmin etmez: `--kesif` başlık REF'ini taşıyan tamsayı kolonları **sayar** ve onay ister; teyit edilen kolon `SEBO_PALET_DETAY_BAG` ile verilir.
+- Bağ kolonu sırasıyla: **şemadaki tek kolonlu FOREIGN KEY** → `SEBO_PALET_DETAY_BAG` ayarı → doğrulanmış sözleşme `BELGE_REF` (SEBO tetikleyicisinden kanıtlı, §9; kolon tabloda varsa). Hiçbiri yoksa adaptör tahmin etmez: `--kesif` başlık REF'ini taşıyan tamsayı kolonları **sayar** ve onay ister.
+- `BELGE_NO` tekil değildir; aynı numaralı birden çok başlık sessizce elenmez, fark olarak raporlanır.
 - **İlk tam senkron:** `REF` (birincil anahtar) aralıklarıyla sayfalı okuma.
-- **Artımlı senkron (önerilen, gerçek şemada doğrulanmalı):** `USER_TIME`/`USER_ACT` benzeri güncelleme damgası kolonu varsa ve tetikleyiciyle güncelleniyorsa `damga > son_nokta - güvenlik payı` + `REF` ile okunur; periyodik uzlaştırma taraması (REF aralığı başına sayı + sağlama) kaçan güncelleme ve silmeleri yakalar. Kolonların ve tetikleyicilerin varlığı `--sema` ile gerçek veritabanında doğrulanmadan bu yaklaşım kesinleşmez.
+- **Artımlı senkron:** gerçek veritabanında SEBO'nun `GUNCE` değişiklik günlüğü bulundu; yaklaşım §9'da kesinleşti (`GUNCE.REF` ilerlemesi + periyodik uzlaştırma).
 
 ## 8. MySQL şema TASLAĞI (UYGULANMADI — açık GO gerekir)
 
@@ -152,18 +153,71 @@ CREATE TABLE IF NOT EXISTS sebo_sync_state (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 ```
 
-## 9. Faz 1 öncesi açık GO kararları
+## 9. Gerçek veritabanı bulguları (2026-12-12, sahibin verdiği `ASYAFRESH.FDB` kopyası)
 
-1. **Bağlantı hedefi:** salt-okunur kopya mı, canlı sunucu + yalnız `GRANT SELECT` hesabı mı? (canlıda okuma hesabı tanımlamak SEBO tarafında yetki değişikliğidir.)
-2. **İşçinin yeri ve taşıma yolu:** SEBO ağındaki Windows PC/sunucu üzerinde PHP CLI işçisi; MySQL'e HTTPS imzalı içe alma ucu mu, doğrudan MySQL bağlantısı mı?
-3. **MySQL migration:** §8 taslağı + `sebo_*_map` tabloları (`migrate.php` kartıyla).
-4. **Bağ kolonu:** gerçek şemada FK yoksa `--kesif` sonucunun SEBO ekranıyla teyidi.
-5. **Artımlı senkron anahtarı:** `--sema` çıktısında görülecek damga kolonu/tetikleyiciye göre.
-6. **Karakter seti:** `NONE` kolon varsa `SEBO_FB_KAYNAK_CHARSET` değeri; içe alınan değerlere BÜYÜK HARF kuralının uygulanıp uygulanmayacağı.
-7. **Kullanıcı eşlemesi:** web `users.id` → SEBO `USER_NAME` ya da onaylı tek servis kullanıcısı.
-8. **Eşleme yöntemi:** cari/stok/ambalaj/palet/şube eşleşmeleri elle mi, kod eşitliği önerisi + insan onayı mı? (varsayımla otomatik eşleme yapılmaz.)
+Dosya repo dışında, oturumun geçici klasöründe incelendi; **asıl dosyaya ve canlı SEBO'ya dokunulmadı**, depoya girmedi.
 
-## 10. Test ve doğrulama
+| Konu | Bulgu |
+|---|---|
+| Motor / biçim | **Firebird 2.5** (ODS 11.2), dialect 3, sayfa 4096, 2018'den beri kullanımda. Firebird 3+ bu dosyayı doğrudan açamaz. |
+| Okuma yöntemi | Firebird 2.5 `gbak -b -g` → Firebird 3 `gbak -c` ile ODS 12 kopya → `gfix -mode read_only`. Geri yükleme hatasız. |
+| Karakter seti | Veritabanı ve okunan tüm kolonlar `WIN1254`; `NONE` kolon yok → `SEBO_FB_KAYNAK_CHARSET` gerekmez. Türkçe harfler doğru geldi. |
+| 11726 | **Bire bir doğrulandı**: başlık REF 12073, detay REF 12110, ADET 160, DARALI 643, DARA 69, SAFI 574. |
+| Detay bağı | Şemada FK **yok**; bağ kolonu `IHRACATPALETDETAY.BELGE_REF`. Kanıt: SEBO tetikleyicisi `IHRACATPALET_AD0` → `delete from ihracatpaletdetay where belge_ref=old.ref`; `--kesif` tek aday buldu; 8218 detayın hiçbiri yetim değil. Adaptörde `SEBO_PALET_DETAY_BAG_DOGRULANMIS` sabiti. |
+| Kolonlar | `IHRACATPALET` 15 kolon (`REF, TARIH, BELGE_NO NUMERIC(6,0), PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, YUKLEME_REF, SUBE_REF, USER_NAME CHAR(10), USER_ACT CHAR(10), USER_TIME, TRN_SUBE_REF, ACIKLAMA2`); `IHRACATPALETDETAY` 10 kolon (`REF, BELGE_REF, CARI_REF, STOK_REF, AMBALAJ_REF, AMB_DARA, ADET, DARALI, DARA, SAFI`). Yol haritası tablosundaki `ACIKLAMA`/`ACIKLAMA2` adları doğru; detayda ayrıca `AMB_DARA` (ambalaj darası anlık görüntüsü) var. |
+| BELGE_NO | **Tekil değil**: aynı numara iki başlıkta görülebiliyor (`TRN_SUBE_REF` farklı; ör. 52, 55). Tek değişmez kimlik `REF`. Belge no veritabanı üretecinden değil **SEBO uygulamasından** geliyor (`GEN_PALETFISI` = 0, kullanılmıyor). |
+| REF üretimi | `BEFORE INSERT` tetikleyicileri: `GEN_IHRACATPALET`, `GEN_IHRACATPALETDETAY`. |
+| İptal | `USER_ACT = 'İptal'` güncellemesi detayları siler, başlık kalır (`IHRACATPALET_AU0`). |
+| Değişiklik günlüğü | **`GUNCE`** tablosu etkin (`REF, BELGE_TIPI, BELGE_REF, USER_NAME, USER_ACT, USER_TIME`; ~66 bin satır, 2026-09-15'ten beri; palet fişi = `PF`). Ekle/Değiştir/Sil/İptal tetikleyicilerden `GUNCE_KAYIT` ile yazılıyor (`GUNCEDETAYLI` parametresi açıkken). |
+| Kullanıcı | `USER_NAME` CHAR(10): palet fişlerinde 5 farklı SEBO kullanıcı adı. |
+| Hacim | 2026-10-01 → 2026-12-12 arası 8220 palet fişi, 8218 detay; tek şube kullanımda (`SUBE_REF = 1`), `SUBELER`'de 2 kayıt. |
+
+### Artımlı senkron yaklaşımı (kesinleşti)
+
+1. **İlk tam senkron:** `REF` aralıklarıyla sayfalı okuma.
+2. **Artımlı:** `GUNCE.REF > son_gunce_ref` (üreteçli, artan) → değişen `BELGE_TIPI/BELGE_REF` çiftleri → ilgili başlık + detay `REF` ile yeniden okunur. Silme ve iptal de günlükte göründüğü için ayrı silme taraması gerekmez.
+3. **Uzlaştırma:** periyodik olarak REF aralığı başına sayı + sağlama; `GUNCEDETAYLI` kapatılırsa ya da günlüğe yazmayan bir yol varsa farkı bu yakalar.
+4. `GUNCE` okuma sözleşmesine Faz 1'de eklenecek (şu an bekçi beyaz listesinde değil).
+
+## 10. Sahip kararları (2026-12-12) ve önerilen köprü mimarisi
+
+| # | Karar |
+|---|---|
+| 1 | Hedef SEBO veritabanı bu dosyanın canlı karşılığı; **okuma + yazma + silme** istenecek. Yazma/silme Faz 3 ve sonrası, her biri ayrı GO ile. Yüklenen dosya yalnız inceleme kopyasıdır; ona yapılan yazma canlıya geçmez. |
+| 2 | Köprü yöntemi — öneri aşağıda; sahip onayı bekliyor. |
+| 3 | MySQL tabloları `migrate.php` kartıyla kurulacak (uygulama yine açık GO ile). |
+| 4 | Geliştirme ekran ekran: sahip SEBO ekran görüntüsü verir → alan veritabanında bulunup teyit edilir → eksik yerel alanlar tasarlanıp kodlanır. |
+| 5 | Artımlı senkron yaklaşımı uygun (yukarıda `GUNCE` ile kesinleşti). |
+| 6 | SEBO tarafında zaten büyük harf kuralı var; içe alınan değerler SEBO'daki gibi saklanır (ek dönüşüm yok, uzlaştırma farkı oluşmaz). Teknik/enum alanlar (`USER_ACT` vb.) olduğu gibi kalır. |
+| 7 | Web kullanıcısı ↔ SEBO `USER_NAME` (≤ 10 karakter) **eşlenecek**: SEBO'ya yazılan kayıtta işlemi yapan web kullanıcısının SEBO karşılığı görünür. Eşlemesi olmayan kullanıcı gönderim yapamaz. |
+| 8 | **Cari:** SEBO'da cari adları düzensiz; web tarafındaki doğru muhasebe kodlu cari kartlarına **web tarafında özel eşleme tablosu** (`sebo_cari_map`) ile bağlanır; SEBO'da değişiklik yapılmaz. **Stok, ambalaj, palet, şube:** az kayıt, elle eşlenir. |
+
+### Köprü önerisi (karar 2)
+
+**FDB dosyasını aralıklarla siteye yüklemek önerilmez:** çalışan Firebird'in dosyası kopyalanırsa tutarsız/bozuk kopya oluşur (doğru yol `gbak`, o da SEBO veritabanı sahibi ya da SYSDBA yetkisi ister); site barındırmasında Firebird yok; dakikalar süren gecikme olur; ve en önemlisi **yazma/silme geri dönemez** — kopyaya yazılan bir sonraki yüklemede kaybolur.
+
+**Önerilen: SEBO ağında çalışan küçük bir köprü ajanı (yalnız dışarıya HTTPS):**
+
+```text
+SEBO Firebird 2.5 sunucusu ◄─ yerel ağ (3050) ─► Köprü ajanı (PHP CLI, kullanıcı hesabıyla) ─ HTTPS ─► asya.scai.tr (MySQL)
+                                                  • her N sn: GUNCE'den değişenleri oku → siteye gönder
+                                                  • her N sn: siteden "SEBO'ya gönder" kuyruğunu çek → tek transaction ile yaz → sonucu bildir
+```
+
+- Yönetici hakkı gerekmez: taşınabilir PHP (Windows zip) + `fbclient.dll` kullanıcı klasöründe çalışır; zamanlama kullanıcı düzeyinde Görev Zamanlayıcı ile. ("Oturum açık değilken de çalış" seçeneği "toplu iş olarak oturum açma" hakkı isteyebilir; olmazsa sürekli açık duran herhangi bir yerel ağ bilgisayarı da kullanılabilir.)
+- Sunucuda port açılmaz, siteye gelen bağlantı yoktur; ajan yalnız siteye çıkış yapar. Ajan ↔ site arasında paylaşılan gizli anahtarla imzalı istekler (sır repoda değil).
+- Firebird 2.5 sunucusuna Firebird 2.5 ya da 3 istemci kütüphanesiyle bağlanılabilir; istemci kütüphanesi kurulum gerektirmez.
+- Ajanın Firebird'e bağlanacağı kullanıcı adı/parolası gerekir: SEBO programının kullandığı Firebird hesabı ya da (tercihen) okuma ve yalnız gerekli tablolara yazma yetkili ayrı hesap — bu bilgi sahipten/SEBO bakımcısından alınmalı.
+
+## 11. Faz 1 öncesi açık GO kararları (güncel)
+
+1. **Köprü ajanı mimarisi** (§10) onayı; ajanın çalışacağı makine (sunucudaki alt kullanıcı hesabı mı, yerel ağda sürekli açık bir PC mi).
+2. **Firebird bağlantı bilgisi:** sunucu adresi/IP, veritabanı yolu ya da alias, Firebird kullanıcısı (SEBO programının kullandığı hesap mı, ayrı hesap mı). Sırlar yalnız ajan makinesindeki repo dışı dosyada tutulur.
+3. **MySQL migration GO'su:** §8 taslağı + `sebo_cari_map`, `sebo_stok_map`, `sebo_ambalaj_map`, `sebo_palet_map`, `sebo_sube_map`, `sebo_user_map` — `migrate.php` kartıyla ("GO veriyorum").
+4. **İlk ekran:** hangi SEBO ekranından başlanacağı ve o ekranın görüntüsü (yol haritasına göre Palet Fişleri).
+5. **Belge no kuralı (Faz 3 için):** SEBO uygulamasının yeni palet fişine `BELGE_NO`'yu nasıl verdiği (veritabanında üreteç yok) — ekran/davranış gözlemiyle teyit.
+
+## 12. Test ve doğrulama
 
 ```bash
 php scripts/sebo_adaptor_smoke.php             # çevrimdışı; Firebird gerekmez
@@ -178,4 +232,15 @@ php scripts/sebo_palet_oku.php --belge=11726 --dogrula    # beklenen: REF 12073 
 php scripts/sebo_palet_oku.php --kesif --belge=11726      # yalnız FK yoksa
 ```
 
-Sentetik testin tablo/kolon adları yol haritasındaki adlardır; bağ kolonu adı (`FIS_REF`) **uydurmadır**. Sentetik testin geçmesi gerçek SEBO şemasının doğrulandığı anlamına gelmez; Faz 0 kabulü için yukarıdaki üç komutun gerçek veritabanında (ya da kopyasında) çalıştırılması gerekir.
+Sentetik testteki "ayna" veritabanı, gerçek SEBO'nun `IHRACATPALET`/`IHRACATPALETDETAY` kolon ve tetikleyicilerinin birebir aynasıdır (veri uydurma); "fk"/"fksiz" varyantlarındaki `FIS_REF` bağ kolonu uydurmadır ve yalnız tahminsizlik/FK yollarını sınar.
+
+**Faz 0 kabulü (2026-12-12):** gerçek veritabanı kopyasında `--sema`, `--kesif` ve `--belge=11726 --dogrula` çalıştırıldı; 11726'nın 7 kontrolü de geçti.
+
+Firebird 2.5 dosyasını Linux'ta okumak için (yalnız kopya üzerinde):
+
+```bash
+# Firebird 2.5 gömülü araçları (resmi 2.5.9 Linux paketinden) ile yedek; -g: çöp toplama yok
+gbak -b -g -user SYSDBA -pas masterkey kopya_fb25.fdb kopya.fbk
+# Firebird 3 ile ODS 12'ye geri yükle ve salt-okunur yap
+gbak -c kopya.fbk kopya_fb3.fdb && gfix -mode read_only kopya_fb3.fdb
+```

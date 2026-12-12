@@ -26,6 +26,13 @@ const SEBO_OKUNABILIR_TABLOLAR = [
     'IHRACATYUKLEME', 'IHRACATYUKLEMEDETAY',
 ];
 
+/**
+ * IHRACATPALETDETAY → IHRACATPALET bağ kolonu: SEBO şemasında FOREIGN KEY olarak TANIMLI DEĞİL; SEBO'nun kendi
+ * tetikleyicisinden doğrulandı (2026-12-12, ASYAFRESH.FDB kopyası): IHRACATPALET_AD0 ve IHRACATPALET_AU0 (İptal) →
+ * `delete from ihracatpaletdetay where belge_ref=old.ref`. 11726 → REF 12073 → detay 12110 bu kolonla eşleşti.
+ */
+const SEBO_PALET_DETAY_BAG_DOGRULANMIS = 'BELGE_REF';
+
 /** Şema keşfi için okunabilen Firebird sistem tabloları (yalnız meta veri). */
 const SEBO_SISTEM_TABLOLARI = [
     'RDB$DATABASE', 'RDB$RELATIONS', 'RDB$RELATION_FIELDS', 'RDB$FIELDS', 'RDB$CHARACTER_SETS',
@@ -610,7 +617,8 @@ function sebo_fb_tetik_tipi(int $t): string
 
 /**
  * IHRACATPALETDETAY → IHRACATPALET bağ kolonunu çözer. Öncelik: şemadaki tek FK; yoksa ayardaki
- * SEBO_PALET_DETAY_BAG (detayda gerçekten var olmalı). İkisi de yoksa TAHMİN ETMEZ → SeboHata SEMA.
+ * SEBO_PALET_DETAY_BAG (detayda gerçekten var olmalı); yoksa doğrulanmış sözleşme SEBO_PALET_DETAY_BAG_DOGRULANMIS
+ * (kolon tabloda varsa). Hiçbiri yoksa TAHMİN ETMEZ → SeboHata SEMA.
  * @return array{kolon:string,kaynak:string}
  */
 function sebo_palet_detay_bag(SeboOkumaAdaptoru $a, string $ayarKolon = ''): array
@@ -628,6 +636,10 @@ function sebo_palet_detay_bag(SeboOkumaAdaptoru $a, string $ayarKolon = ''): arr
         foreach ($a->tabloKolonlari('IHRACATPALETDETAY') as $k) if ($k['ad'] === $ayarKolon) $var = true;
         if (!$var) throw new SeboHata(SeboHata::SEMA, "SEBO_PALET_DETAY_BAG kolonu ($ayarKolon) IHRACATPALETDETAY'da yok.");
         return ['kolon' => $ayarKolon, 'kaynak' => 'ayar'];
+    }
+    // Doğrulanmış sözleşme (SEBO tetikleyicisinden); yalnız kolon gerçekten varsa kullanılır.
+    foreach ($a->tabloKolonlari('IHRACATPALETDETAY') as $k) {
+        if ($k['ad'] === SEBO_PALET_DETAY_BAG_DOGRULANMIS) return ['kolon' => SEBO_PALET_DETAY_BAG_DOGRULANMIS, 'kaynak' => 'dogrulanmis_sozlesme'];
     }
     throw new SeboHata(SeboHata::SEMA, 'IHRACATPALETDETAY → IHRACATPALET bağ kolonu şemada tanımlı değil; '
         . '`php scripts/sebo_palet_oku.php --kesif` ile adayları görün ve SEBO_PALET_DETAY_BAG ile açıkça belirtin.');
