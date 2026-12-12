@@ -109,8 +109,8 @@ function muhasebe_modul_can(string $grup, string $eylem): bool {
     }
 }
 
-/** Kendi işlem anahtarı (create/edit/delete) taşıyan tekil sayfalar → Roller/katalog etiketi. v613: Operasyon Tanımları; v626: Logo Aktarım (create = dosya yükle / cari aktar). */
-function muhasebe_sayfa_islemli(): array { return ['palet_fisleri' => 'Palet Fişleri', 'ihracat_tanimlari' => 'Operasyon Tanımları', 'cari_logo_aktarim' => 'Logo Aktarım']; }
+/** Kendi işlem anahtarı (create/edit/delete) taşıyan tekil sayfalar → Roller/katalog etiketi. v613: Operasyon Tanımları; v626: Logo Aktarım (create = dosya yükle / cari aktar); v647: Invoice Hazırla (create = yeni/çoğalt, edit = güncelle, delete = kalıcı sil). */
+function muhasebe_sayfa_islemli(): array { return ['palet_fisleri' => 'Palet Fişleri', 'ihracat_tanimlari' => 'Operasyon Tanımları', 'cari_logo_aktarim' => 'Logo Aktarım', 'invoice_hazirla' => 'Invoice Hazırla']; }
 
 /** v626: tekil sayfanın Roller'de gösterilen işlemleri (varsayılan create/edit/delete). Logo Aktarım yalnız create (= dosya yükle / cari aktar). */
 function muhasebe_sayfa_islem_eylemleri(string $slug): array {
