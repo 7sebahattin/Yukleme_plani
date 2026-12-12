@@ -211,6 +211,8 @@ SEBO Firebird 2.5 sunucusu ◄─ yerel ağ (3050) ─► Köprü ajanı (PHP CL
 
 ## 11. Faz 1 öncesi açık GO kararları (güncel)
 
+> 2026-12-12: 1, 3 ve 4 kararlandı (sunucuda gizli ajan · migrate.php GO · Palet Fişleri ekranı). Faz 1 uygulaması: `docs/SEBO_FAZ1_KOPRU.md`. 2 ve 5 açık.
+
 1. **Köprü ajanı mimarisi** (§10) onayı; ajanın çalışacağı makine (sunucudaki alt kullanıcı hesabı mı, yerel ağda sürekli açık bir PC mi).
 2. **Firebird bağlantı bilgisi:** sunucu adresi/IP, veritabanı yolu ya da alias, Firebird kullanıcısı (SEBO programının kullandığı hesap mı, ayrı hesap mı). Sırlar yalnız ajan makinesindeki repo dışı dosyada tutulur.
 3. **MySQL migration GO'su:** §8 taslağı + `sebo_cari_map`, `sebo_stok_map`, `sebo_ambalaj_map`, `sebo_palet_map`, `sebo_sube_map`, `sebo_user_map` — `migrate.php` kartıyla ("GO veriyorum").

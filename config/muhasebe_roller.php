@@ -110,11 +110,15 @@ function muhasebe_modul_can(string $grup, string $eylem): bool {
 }
 
 /** Kendi işlem anahtarı (create/edit/delete) taşıyan tekil sayfalar → Roller/katalog etiketi. v613: Operasyon Tanımları; v626: Logo Aktarım (create = dosya yükle / cari aktar). */
-function muhasebe_sayfa_islemli(): array { return ['palet_fisleri' => 'Palet Fişleri', 'ihracat_tanimlari' => 'Operasyon Tanımları', 'cari_logo_aktarim' => 'Logo Aktarım']; }
+function muhasebe_sayfa_islemli(): array { return ['palet_fisleri' => 'Palet Fişleri', 'ihracat_tanimlari' => 'Operasyon Tanımları', 'cari_logo_aktarim' => 'Logo Aktarım', 'sebo_esleme' => 'SEBO Eşleme']; }
 
 /** v626: tekil sayfanın Roller'de gösterilen işlemleri (varsayılan create/edit/delete). Logo Aktarım yalnız create (= dosya yükle / cari aktar). */
 function muhasebe_sayfa_islem_eylemleri(string $slug): array {
-    return $slug === 'cari_logo_aktarim' ? ['create'] : ['create', 'edit', 'delete'];
+    return match ($slug) {
+        'cari_logo_aktarim' => ['create'],
+        'sebo_esleme'       => ['edit'],   // SEBO köprüsü: eşleme kaydet/kaldır (köprüyü çalıştır/durdur YALNIZ yönetici)
+        default             => ['create', 'edit', 'delete'],
+    };
 }
 
 /** Tekil sayfa işlemi: read (sayfa) · create · edit · delete — kendi anahtarları; işlem için sayfa okuma izni de gerekir. */

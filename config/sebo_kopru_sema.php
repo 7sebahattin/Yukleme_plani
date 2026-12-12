@@ -1,0 +1,179 @@
+<?php
+// =========================================================
+// config/sebo_kopru_sema.php — SEBO köprüsü (Faz 1): MySQL şeması (include-only; yalnız fonksiyon/sabit bildirir)
+//
+// 5 tablo (YALNIZ migrate.php › "SEBO Köprüsü" kartından kurulur; ALTER ve FK YOK, mevcut veriye dokunmaz):
+//   sebo_kartlar    — köprü ajanının SEBO'dan okuduğu referans kartlarının ANLIK GÖRÜNTÜSÜ (cari, stok, ambalaj, palet,
+//                     şube, kullanıcı). SEBO'daki gibi saklanır (büyük harf dönüşümü YOK — SEBO zaten büyük harf, sahip kararı 6);
+//                     SEBO'da kaybolan kart SİLİNMEZ, `silindi = 1` işaretlenir. Kullanım sayısı = palet fişlerinde geçme.
+//   sebo_esleme     — İNSAN eşlemesi: SEBO kartı → bizim kart (cari_kartlar / stok_kartlar / depolar / users).
+//                     Bir SEBO kartı tek yerel karta bağlanır; birden çok SEBO kartı aynı yerel karta bağlanabilir
+//                     (SEBO'daki tekrarlı cariler). Gönderimde kullanılacak SEBO karşılığı = `birincil = 1` olan.
+//                     Yol haritasındaki 6 ayrı `sebo_*_map` tablosu yerine TEK tablo (`tur` kolonu) — bkz. docs/SEBO_FAZ0_TEKNIK.md §13.
+//   sebo_kopru      — köprü ajanı durumu (tek satır, id=1): çalış/dur isteği (yalnız yönetici), imza anahtarı tuzu,
+//                     yeniden oynatma sayacı, son nabız, ajan sürümü, son hata.
+//   sebo_sync_state — kapsam bazlı son okuma noktası (kart:cari … ; Faz 2'de GUNCE.REF ilerlemesi).
+//   sebo_sync_jobs  — içe alma / gönderim kuyruğu (Faz 1'de BOŞ durur; gönderim Faz 3 ve ayrı GO).
+// =========================================================
+declare(strict_types=1);
+
+if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
+
+/** Eşlenebilen SEBO kart türleri → [etiket, SEBO kaynağı, yerel tablo]. Sıra = ekrandaki sekme sırası. */
+function sebo_kart_turleri(): array
+{
+    return [
+        'cari'      => ['Cari', 'CARIKART', 'cari_kartlar'],
+        'stok'      => ['Stok (ürün)', 'STOKKART', 'stok_kartlar'],
+        'ambalaj'   => ['Ambalaj', 'AMBALAJTANIM', 'stok_kartlar'],
+        'palet'     => ['Palet', 'PALETTANIM', 'stok_kartlar'],
+        'sube'      => ['Şube', 'SUBELER', 'depolar'],
+        'kullanici' => ['Kullanıcı', 'USER_NAME', 'users'],
+    ];
+}
+
+function sebo_kart_tur_gecerli(string $tur): bool
+{
+    return isset(sebo_kart_turleri()[$tur]);
+}
+
+/** @return array<string,string> tablo → CREATE TABLE IF NOT EXISTS (SQLite çeviricisiyle uyumlu yazım) */
+function sebo_kopru_tablolar(): array
+{
+    return [
+        'sebo_kartlar' => "CREATE TABLE IF NOT EXISTS `sebo_kartlar` (
+  `id`           INT AUTO_INCREMENT PRIMARY KEY,
+  `tur`          VARCHAR(12)    NOT NULL,
+  `sebo_anahtar` VARCHAR(40)    NOT NULL,
+  `sebo_ref`     BIGINT         NULL DEFAULT NULL,
+  `kod`          VARCHAR(40)    NOT NULL DEFAULT '',
+  `ad`           VARCHAR(160)   NOT NULL DEFAULT '',
+  `tip`          INT            NULL DEFAULT NULL,
+  `pasif`        TINYINT(1)     NOT NULL DEFAULT 0,
+  `agirlik`      DECIMAL(12,3)  NULL DEFAULT NULL,
+  `ek`           TEXT           NULL,
+  `ozet_hash`    CHAR(40)       NOT NULL DEFAULT '',
+  `kullanim_say` INT            NOT NULL DEFAULT 0,
+  `kullanim`     TEXT           NULL,
+  `son_kullanim` DATE           NULL DEFAULT NULL,
+  `silindi`      TINYINT(1)     NOT NULL DEFAULT 0,
+  `ilk_gorulme`  DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `son_gorulme`  DATETIME       NULL DEFAULT NULL,
+  `updated_at`   DATETIME       NULL DEFAULT NULL,
+  UNIQUE KEY `uq_sebok_anahtar` (`tur`, `sebo_anahtar`),
+  KEY `idx_sebok_kullanim` (`tur`, `kullanim_say`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_esleme' => "CREATE TABLE IF NOT EXISTS `sebo_esleme` (
+  `id`           INT AUTO_INCREMENT PRIMARY KEY,
+  `tur`          VARCHAR(12)    NOT NULL,
+  `sebo_anahtar` VARCHAR(40)    NOT NULL,
+  `yerel_tablo`  VARCHAR(40)    NOT NULL,
+  `yerel_id`     INT            NOT NULL,
+  `birincil`     TINYINT(1)     NOT NULL DEFAULT 0,
+  `notu`         VARCHAR(255)   NULL DEFAULT NULL,
+  `created_at`   DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_by`   INT            NULL DEFAULT NULL,
+  `updated_at`   DATETIME       NULL DEFAULT NULL,
+  `updated_by`   INT            NULL DEFAULT NULL,
+  UNIQUE KEY `uq_seboe_anahtar` (`tur`, `sebo_anahtar`),
+  KEY `idx_seboe_yerel` (`tur`, `yerel_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_kopru' => "CREATE TABLE IF NOT EXISTS `sebo_kopru` (
+  `id`             INT            NOT NULL PRIMARY KEY,
+  `durum_istek`    VARCHAR(10)    NOT NULL DEFAULT 'dur',
+  `tam_iste`       TINYINT(1)     NOT NULL DEFAULT 1,
+  `anahtar_tuz`    VARCHAR(64)    NULL DEFAULT NULL,
+  `anahtar_tarih`  DATETIME       NULL DEFAULT NULL,
+  `son_sayac`      BIGINT         NOT NULL DEFAULT 0,
+  `son_nabiz`      DATETIME       NULL DEFAULT NULL,
+  `son_ip`         VARCHAR(45)    NULL DEFAULT NULL,
+  `ajan_surum`     VARCHAR(20)    NULL DEFAULT NULL,
+  `ajan_durum`     TEXT           NULL,
+  `son_hata`       VARCHAR(400)   NULL DEFAULT NULL,
+  `son_hata_zaman` DATETIME       NULL DEFAULT NULL,
+  `updated_at`     DATETIME       NULL DEFAULT NULL,
+  `updated_by`     INT            NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_sync_state' => "CREATE TABLE IF NOT EXISTS `sebo_sync_state` (
+  `kapsam`         VARCHAR(64)    NOT NULL PRIMARY KEY,
+  `son_ref`        BIGINT         NULL DEFAULT NULL,
+  `son_damga`      DATETIME       NULL DEFAULT NULL,
+  `son_uzlastirma` DATETIME       NULL DEFAULT NULL,
+  `kayit_say`      INT            NOT NULL DEFAULT 0,
+  `ozet`           VARCHAR(255)   NULL DEFAULT NULL,
+  `guncelleme`     DATETIME       NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_sync_jobs' => "CREATE TABLE IF NOT EXISTS `sebo_sync_jobs` (
+  `id`              BIGINT AUTO_INCREMENT PRIMARY KEY,
+  `yon`             VARCHAR(16)    NOT NULL,
+  `modul`           VARCHAR(32)    NOT NULL,
+  `yerel_id`        BIGINT         NULL DEFAULT NULL,
+  `sebo_ref`        VARCHAR(32)    NULL DEFAULT NULL,
+  `sebo_belge_no`   VARCHAR(40)    NULL DEFAULT NULL,
+  `idempotency`     VARCHAR(80)    NULL DEFAULT NULL,
+  `durum`           VARCHAR(16)    NOT NULL,
+  `deneme`          INT            NOT NULL DEFAULT 0,
+  `hata_kategori`   VARCHAR(16)    NULL DEFAULT NULL,
+  `hata_ozet`       VARCHAR(400)   NULL DEFAULT NULL,
+  `kaynak_surum`    VARCHAR(64)    NULL DEFAULT NULL,
+  `isteyen_user_id` INT            NULL DEFAULT NULL,
+  `kilit_sahibi`    VARCHAR(64)    NULL DEFAULT NULL,
+  `kilit_zamani`    DATETIME       NULL DEFAULT NULL,
+  `olusturma`       DATETIME       NOT NULL,
+  `guncelleme`      DATETIME       NOT NULL,
+  UNIQUE KEY `uq_sebosj_idem` (`idempotency`),
+  KEY `idx_sebosj_durum` (`durum`, `yon`, `modul`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Beş tablo da var mı? İstek içi önbellek (yalnız olumlu sonuç; PDO başına). */
+function sebo_kopru_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        foreach (array_keys(sebo_kopru_tablolar()) as $t) $pdo->query("SELECT 1 FROM `$t` LIMIT 0");
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
+/**
+ * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
+ * Yalnız migrate.php kartından çağrılır. TEST KANCASI: $GLOBALS['_sebo_ddl_calistir'] = fn(PDO,string $ad,string $ddl): void.
+ * @return list<array{tablo:string,durum:string,mesaj:string}>
+ */
+function sebo_kopru_migrate(PDO $pdo): array
+{
+    $rapor = [];
+    $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
+    foreach (sebo_kopru_tablolar() as $ad => $ddl) {
+        $var = false;
+        try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
+        if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }
+        try {
+            if (is_callable($kanca)) $kanca($pdo, $ad, $ddl); else $pdo->exec($ddl);
+            $rapor[] = ['tablo' => $ad, 'durum' => 'olusturuldu', 'mesaj' => 'Tablo oluşturuldu.'];
+        } catch (PDOException $e) {
+            error_log('[sebo_kopru_migrate] ' . $ad . ': ' . $e->getMessage());
+            $rapor[] = ['tablo' => $ad, 'durum' => 'hata', 'mesaj' => 'Tablo oluşturulamadı (ayrıntı sunucu günlüğünde).'];
+        }
+    }
+    try {
+        $say = (int)$pdo->query('SELECT COUNT(*) FROM sebo_kopru WHERE id = 1')->fetchColumn();
+        if ($say === 0) {
+            $pdo->prepare("INSERT INTO sebo_kopru (id, durum_istek, tam_iste, son_sayac) VALUES (1, 'dur', 1, 0)")->execute();
+            $rapor[] = ['tablo' => 'sebo_kopru', 'durum' => 'tohum', 'mesaj' => 'Köprü durum satırı eklendi (ajan DURDURULMUŞ başlar).'];
+        }
+    } catch (PDOException $e) {
+        error_log('[sebo_kopru_migrate] tohum: ' . $e->getMessage());
+    }
+    return $rapor;
+}

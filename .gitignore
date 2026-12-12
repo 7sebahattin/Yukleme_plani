@@ -47,3 +47,10 @@ whatsapp-service/.env
 *.FBK
 sebo.local.php
 .env.sebo
+tools/sebo_kopru/ayar.php
+tools/sebo_kopru/durum.json
+tools/sebo_kopru/ajan.log*
+tools/sebo_kopru/ajan.pid
+tools/sebo_kopru/ajan.kilit
+tools/sebo_kopru/DUR
+tools/sebo_kopru/php/

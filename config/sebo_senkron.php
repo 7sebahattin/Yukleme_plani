@@ -161,3 +161,16 @@ function sebo_gonderim_kanali(): SeboGonderimKanali
 {
     return new SeboGonderimKapali();
 }
+
+// ---------------------------------------------------------------------------
+// Köprü ajanı ↔ site imza sözleşmesi (Faz 1). Ajan (tools/sebo_kopru) ve site ucu (sebo_kopru.php) AYNI fonksiyonu kullanır.
+// İmza = HMAC-SHA256(paylaşılan anahtar, "sebo-kopru-v1\n<unix zaman>\n<sayaç>\n<sha256(gövde)>").
+// Site: |şimdi − zaman| ≤ SEBO_KOPRU_ZAMAN_PENCERE ve sayaç kesin ARTAN (yeniden oynatma reddedilir). Anahtar ağdan GEÇMEZ.
+// ---------------------------------------------------------------------------
+
+const SEBO_KOPRU_ZAMAN_PENCERE = 300;
+
+function sebo_kopru_imza(#[\SensitiveParameter] string $anahtar, int $zaman, int $sayac, string $govde): string
+{
+    return hash_hmac('sha256', "sebo-kopru-v1\n" . $zaman . "\n" . $sayac . "\n" . hash('sha256', $govde), $anahtar);
+}

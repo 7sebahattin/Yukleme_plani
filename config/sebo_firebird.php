@@ -24,6 +24,7 @@ const SEBO_OKUNABILIR_TABLOLAR = [
     'CARIKART', 'STOKKART', 'AMBALAJTANIM', 'PALETTANIM', 'SUBELER',
     'IHRACATPALET', 'IHRACATPALETDETAY',
     'IHRACATYUKLEME', 'IHRACATYUKLEMEDETAY',
+    'GUNCE',   // Faz 1: SEBO değişiklik günlüğü (kullanıcı adları; Faz 2'de artımlı senkron)
 ];
 
 /**
@@ -176,15 +177,17 @@ function sebo_pdo_hatasi(PDOException $e, array $ayar, string $baglam): SeboHata
 // Yapılandırma (sırlar repoda DEĞİL)
 // ---------------------------------------------------------------------------
 
-/** Deponun kök dizini (repo içi yolları reddetmek için). */
+/** Deponun kök dizini (repo içi yolları reddetmek için). Köprü ajanı paketinde (lib/ altında; depo yok) ''. */
 function sebo_repo_kok(): string
 {
-    return (string)(realpath(__DIR__ . '/..') ?: dirname(__DIR__));
+    $kok = (string)(realpath(__DIR__ . '/..') ?: dirname(__DIR__));
+    return (is_dir($kok . '/.git') || is_file($kok . '/config/db.php')) ? $kok : '';
 }
 
 /** $yol repo kökünün içinde mi? (yoksa / çözülemezse false) */
 function sebo_yol_repo_icinde(string $yol): bool
 {
+    if (sebo_repo_kok() === '') return false;
     $gercek = realpath($yol);
     if ($gercek === false) {
         $ust = realpath(dirname($yol));
@@ -393,7 +396,20 @@ interface SeboOkumaAdaptoru
 }
 
 /** PDO_Firebird ile salt-okunur gerçekleme. */
-final class SeboPdoOkuyucu implements SeboOkumaAdaptoru
+/**
+ * Faz 1 köprü ajanı: referans kartları ve palet fişlerindeki kullanım sayıları (ham satırlar; normalleştirme ajanda).
+ * Sorgular SABİT metindir (kullanıcı girdisi yok); hepsi bekçili tek okuma kapısından geçer.
+ */
+interface SeboKartKaynagi
+{
+    /** @return list<array<string,mixed>> tür: cari|stok|ambalaj|palet|sube|kullanici (büyük harfli kolon adları) */
+    public function kartHam(string $tur): array;
+
+    /** @return list<array{TUR:string,ROL:string,REF:mixed,SAY:mixed,SON:mixed}> palet fişlerinde kullanım */
+    public function kullanimHam(): array;
+}
+
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi
 {
     private ?PDO $pdo = null;
     private bool $surucuSaltOkunur = false;
@@ -582,6 +598,52 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru
         if (!sebo_tanimlayici_gecerli($k) || !$this->kolonVar($t, $k)) throw new SeboHata(SeboHata::SEMA, "$t.$k kolonu yok.");
         $r = $this->sec("SELECT COUNT(*) AS N FROM $t WHERE $k = ?", [$deger]);
         return (int)($r[0]['N'] ?? 0);
+    }
+    public function kartHam(string $tur): array
+    {
+        $sql = match ($tur) {
+            'cari'      => 'SELECT REF, KODU, UNVANI AS ADI, TIP_REF, PASIF, GRUP_KODU, OZEL_KODU FROM CARIKART ORDER BY REF',
+            'stok'      => 'SELECT REF, KODU, ADI, TIP_REF, PASIF, GRUP_KODU, YABANCI_ADI FROM STOKKART ORDER BY REF',
+            'ambalaj'   => 'SELECT REF, ADI, AGIRLIK, STOK_REF, PASIF, GRUP_KODU, YABANCI_ADI FROM AMBALAJTANIM ORDER BY REF',
+            'palet'     => 'SELECT REF, ADI, AGIRLIK, STOK_REF, PASIF, GRUP_KODU, YABANCI_ADI FROM PALETTANIM ORDER BY REF',
+            'sube'      => 'SELECT REF, ADI FROM SUBELER ORDER BY REF',
+            // SEBO kullanıcı tablosu bu veritabanında yok: kullanıcı adları değişiklik günlüğünden + palet fişlerinden toplanır.
+            'kullanici' => null,
+            default     => throw new SeboHata(SeboHata::BEKCI, 'Bilinmeyen kart türü: ' . $tur),
+        };
+        if ($sql !== null) return $this->sec($sql);
+        $ad = [];
+        foreach (['SELECT USER_NAME, COUNT(*) AS SAY FROM GUNCE GROUP BY USER_NAME', 'SELECT USER_NAME, COUNT(*) AS SAY FROM IHRACATPALET GROUP BY USER_NAME'] as $q) {
+            foreach ($this->sec($q) as $r) {
+                $u = trim((string)($r['USER_NAME'] ?? ''));
+                if ($u !== '') $ad[$u] = ($ad[$u] ?? 0) + (int)$r['SAY'];
+            }
+        }
+        ksort($ad);
+        $o = [];
+        foreach ($ad as $u => $say) $o[] = ['USER_NAME' => $u, 'SAY' => $say];
+        return $o;
+    }
+
+    public function kullanimHam(): array
+    {
+        $bag = sebo_palet_detay_bag($this, (string)($this->ayar['palet_detay_bag'] ?? ''))['kolon'];   // doğrulanmış tanımlayıcı
+        $baslik = [
+            ['cari', 'musteri', 'CARI_REF'], ['palet', 'palet_fisi', 'PALET_REF'], ['sube', 'palet_fisi', 'SUBE_REF'], ['kullanici', 'palet_fisi', 'USER_NAME'],
+        ];
+        $detay = [['cari', 'mustahsil', 'CARI_REF'], ['stok', 'palet_fisi', 'STOK_REF'], ['ambalaj', 'palet_fisi', 'AMBALAJ_REF']];
+        $o = [];
+        foreach ($baslik as [$tur, $rol, $kolon]) {
+            foreach ($this->sec("SELECT $kolon AS REF, COUNT(*) AS SAY, MAX(TARIH) AS SON FROM IHRACATPALET GROUP BY $kolon") as $r) {
+                $o[] = ['TUR' => $tur, 'ROL' => $rol] + $r;
+            }
+        }
+        foreach ($detay as [$tur, $rol, $kolon]) {
+            foreach ($this->sec("SELECT D.$kolon AS REF, COUNT(*) AS SAY, MAX(H.TARIH) AS SON FROM IHRACATPALETDETAY D JOIN IHRACATPALET H ON H.REF = D.$bag GROUP BY D.$kolon") as $r) {
+                $o[] = ['TUR' => $tur, 'ROL' => $rol] + $r;
+            }
+        }
+        return $o;
     }
 }
 

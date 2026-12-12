@@ -132,6 +132,8 @@ Kod tarafı hazır; **2026-12-12'de gerçek veritabanı kopyasında (Firebird 2.
 
 ## Faz 1 — Ortak referans verisi ve senkron temeli
 
+> **Durum (2026-12-12):** Faz 1 kodu hazır — ayrıntı `docs/SEBO_FAZ1_KOPRU.md`. Aşağıdaki 6 ayrı `sebo_*_map` tablosu yerine tek `sebo_esleme` tablosu (tür kolonuyla) kullanıldı; gerekçe orada.
+
 ### Öncelik sırası
 
 1. Şube/depo eşlemesi
