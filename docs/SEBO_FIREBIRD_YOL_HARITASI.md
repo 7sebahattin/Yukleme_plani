@@ -1,77 +1,132 @@
-# SEBO Firebird ile İkiz Uygulama Yol Haritası
+# SEBO Firebird ile Çift Veritabanlı İkiz Uygulama Yol Haritası
 
 ## Amaç
 
-Bu plan, mevcut SEBO Firebird veritabanını kayıt otoritesi olarak korurken `Yukleme_plani` uygulamasını kademeli biçimde ikiz operasyona taşımak içindir. Hedef, ekranları topluca yeniden yazmak değil; her alanın referanslarını, kurallarını ve kayıt sonuçlarını SEBO ile doğrulayarak güvenle devreye almaktır.
+Bu çalışma bir veri tabanı geçişi değildir. Aktif SEBO Firebird sistemi kayıt otoritesi olarak kalırken, `Yukleme_plani` aynı operasyonların ikiz uygulaması olur. İki veri tabanı birlikte kullanılır ve kayıtlar kurallı biçimde eşlenir.
 
-İlk operasyonel kapsam Palet Fişleri'dir. Bunu zorunlu kart/veri sözlükleri, Mal Kabul ve Araç Yükleme Fişleri izler. Fatura ve muhasebe belgeleri en son ele alınır.
+Hedef çalışma şekli şudur:
 
-## Temel kararlar
+1. SEBO'da oluşan veya değişen kayıt, kısa gecikmeyle `Yukleme_plani` ekranında görünür.
+2. `Yukleme_plani` tarafında kullanıcı önce taslak/yerel kayıt üzerinde çalışır.
+3. Yetkili kullanıcı açıkça **SEBO'ya gönder** dediğinde seçilen işlem çevirici üzerinden SEBO'ya yazılır.
+4. SEBO işlemi başarıyla tamamlanırsa SEBO'nun ürettiği referans ve belge numarası yerel kayda işlenir; ardından SEBO'dan tekrar okunarak iki taraf uzlaştırılır.
 
-1. SEBO Firebird `.FDB` dosyası operasyonel kayıt otoritesidir.
-2. `Yukleme_plani` MySQL/MariaDB kullanmaya devam eder. `config/db.php` Firebird'e çevrilmez.
-3. SEBO erişimi yalnız bir adaptör/worker üzerinden yapılır. Web sayfaları Firebird SQL'i doğrudan çalıştırmaz.
-4. Her SEBO yazımı tek Firebird transaction'ında başlık ve detay beraber tamamlanır.
-5. Her aşama önce salt-okunur karşılaştırma, sonra test yazımı, en son kontrollü canlı yazma ile ilerler.
-6. Mevcut web kullanıcıları ve roller korunur. İlk aşamada yalnız web kullanıcısı → SEBO `USER_NAME` eşlemesi yapılır; kullanıcı/parola göçü yapılmaz.
-7. MySQL veya Firebird şema değişikliği ancak açık onaydan sonra yapılır. Firebird işletme tablolarına ilk aşamalarda kolon eklenmez.
+SEBO tarafı her zaman sabit ve üstün kaynaktır. `Yukleme_plani`, SEBO verisini sessizce ezmez veya SEBO'nun yerine belge numarası üretmez.
 
-## Neden Palet Fişleri ilk operasyon ekranı?
+İlk operasyonel kapsam Palet Fişleri'dir. Ortak kartlar ve eşlemeler, Palet Fişleri, Mal Kabul/Kantar, Araç Yükleme ve en son faturalar sırasıyla ele alınır.
 
-SEBO'ta palet fişleri `IHRACATPALET` (başlık) ve `IHRACATPALETDETAY` (detay) tablolarında tutulur. İncelenen veride 8.220 başlık ve 8.218 detay vardır; detayı olan her başlıkta tam bir detay satırı bulunur. Bu, `palet_fisleri.php` ekranının `loading_records` + `loading_pallets` yapısına yakındır.
-
-Palet fişi ayrıca daha sonraki araç yüklemesine `YUKLEME_REF` ile bağlanır. Bu nedenle palet fişini önce doğru kurmak, Araç Yükleme Fişleri için doğal temel oluşturur.
-
-## Hedef mimari
+## Çalışma modeli
 
 ```text
-Yukleme_plani ekranları
-        │
-        ├─ MySQL: yerel kullanıcı, rol, audit, eşleme ve senkron kuyruğu
-        │
-        └─ SEBO adaptörü / worker
-               │
-               ├─ Firebird referans sözlüklerini okur
-               ├─ Firebird'e transaction ile yazar
-               ├─ SEBO REF ve belge numarasını geri döndürür
-               └─ durum/hata kaydını MySQL kuyruğuna yazar
+SEBO Firebird ──okuma/senkron──► Yukleme_plani MySQL
+      ▲                                  │
+      │                                  ├─ ikiz ekranlar, kullanıcı, rol ve audit
+      │                                  ├─ taslak / gönderim bekliyor / eşitlendi durumu
+      │                                  └─ gönderim kuyruğu
+      │
+      └──── yetkili "SEBO'ya gönder" ────┘
+              (kontrollü çevirici)
 ```
 
-Adaptör PHP içinde bir servis sınıfı veya Firebird sürücüsü ayrı çalışan küçük bir HTTP worker olabilir. Seçim, canlı sunucuda güvenli Firebird sürücüsü olup olmadığı doğrulandıktan sonra yapılır. Adaptör arayüzü web sayfalarından bağımsız tutulur.
+### Veri sahipliği
 
-## Uygulama ilkeleri
+| Veri türü | Kayıt otoritesi | Yukleme_plani davranışı |
+|---|---|---|
+| SEBO'dan içe alınmış fiş ve kartlar | SEBO Firebird | Görüntüler; yerel kopya SEBO'dan güncellenir. |
+| Yerelde hazırlanmış, henüz gönderilmemiş kayıt | Yukleme_plani MySQL | Taslak veya gönderim bekliyor durumunda tutulur. |
+| SEBO'ya başarıyla gönderilmiş yerel kayıt | SEBO Firebird | SEBO `REF` ve belge numarasıyla yeniden okunur, yerel kopya uzlaştırılır. |
+| Kullanıcı, rol, web oturumu ve web audit kaydı | Yukleme_plani MySQL | Yerelde kalır; yalnız kullanıcı adı eşlemesi yapılır. |
 
-- **Kod/ref önceliklidir:** cari, stok, ambalaj, palet ve şube eşleştirmesinde isim ile otomatik yazma yapılmaz.
-- **İdempotent yazım:** aynı iş tekrar çalıştığında ikinci SEBO kaydı oluşmaz.
-- **İzlenebilirlik:** her senkron denemesi yerel audit ve senkron günlüğünde görülür.
-- **Kuyruk yaklaşımı:** SEBO erişilemezse kullanıcı kaydı kaybolmaz; iş `hata` durumunda yeniden denenir.
-- **Çift yönlü silme yok:** ilk aşamada webden silme/iptal SEBO'ta otomatik uygulanmaz.
-- **Kilit kuralı korunur:** yerel `yuklendi` / `locked_at` iş kuralları kaldırılmaz.
-- **Türkçe büyük harf kuralı korunur:** yeni kullanıcı metinleri mevcut `tr_buyuk()` ve istemci kurallarıyla yazılır.
+Bu ayrım aynı kaydın iki tarafta birbirinden bağımsız değiştirilmesini önler. SEBO'da değişen kayıt ile yerelde gönderim bekleyen taslak çakışırsa otomatik birleştirme yapılmaz; kayıt `çakışma` durumuna alınır ve kullanıcıya gösterilir.
 
-## Faz 0 — Hazırlık ve sınırların doğrulanması
+### Eşzamanlılık beklentisi
+
+İlk sürümde Firebird'den MySQL'e kısa aralıklı worker/polling ile senkron yapılır. Hedef, ekranlarda dakika düzeyinde değil saniyeler–kısa dakikalar düzeyinde güncel veri sağlamaktır. Kesin anlık bildirim gerekiyorsa, SEBO tarafında onaylı bir olay/günce altyapısı ayrıca değerlendirilir; mevcut Firebird tablolarına izinsiz trigger veya kolon eklenmez.
+
+Her senkron işinde zaman damgası ile `REF` birlikte izlenir. Periyodik uzlaştırma taraması da yapılır; böylece kaçan güncelleme, silme veya bağlantı kesintisi görünür olur.
+
+## Temel kararlar ve güvenlik sınırları
+
+1. SEBO Firebird `.FDB` dosyası ve canlı SEBO sistemi kayıt otoritesidir; emekliye ayırma veya toplu taşıma hedeflenmez.
+2. `Yukleme_plani` MySQL/MariaDB ile çalışmaya devam eder. `config/db.php` Firebird'e çevrilmez.
+3. Firebird erişimi sadece bir SEBO adaptörü/worker üzerinden sağlanır. Web sayfaları doğrudan Firebird SQL'i çalıştırmaz.
+4. SEBO yazımı sadece açık kullanıcı eylemi, yetki kontrolü ve gönderim kuyruğu üzerinden yapılır. Normal form kaydetme eylemi Firebird'e otomatik yazmaz.
+5. Her SEBO yazımı başlık ve detayları kapsayan tek Firebird transaction'ında tamamlanır. Başarısız işlem geri alınır.
+6. Adaptörün başarılı dönüşü tek doğrulama kanıtı sayılmaz; SEBO kaydı tekrar okunur ve yereldeki görünüm onunla uzlaştırılır.
+7. Çift yönlü silme, düzenleme ve iptal ilk pilotta kapalıdır. Bunlar ayrı ayrı tasarlanıp test edilir.
+8. Mevcut web kullanıcıları, roller, CSRF ve audit yapısı korunur. Kullanıcı/parola göçü yapılmaz.
+9. MySQL veya Firebird şema değişikliği yalnız açık **GO** onayıyla uygulanır. Firebird işletme tablolarına ilk aşamalarda kolon eklenmez.
+10. FDB dosyası, yedekler, bağlantı dizgeleri ve parolalar repoya veya commit'e girmez.
+
+## Çevirici ve senkron sözleşmesi
+
+Çevirici iki ayrı yönü olan bir adaptördür; tek seferlik bir dönüştürme aracı değildir.
+
+### SEBO → Yukleme_plani
+
+- Referans kartları ve operasyon fişleri Firebird'den okunur.
+- Her kayıt için SEBO `REF`, belge numarası, kaynak güncelleme bilgisi ve son senkron zamanı saklanır.
+- Yerel görünüm, kaynak kaydı güncelledikçe güncellenir.
+- Eşleşemeyen kart veya okunamayan kayıt hata/inceleme kuyruğuna düşer; tahmin ile başka cari ya da stok seçilmez.
+
+### Yukleme_plani → SEBO
+
+- Kullanıcı kaydı önce yerelde oluşturur veya düzenler; durum `taslak` olur.
+- Yetkili kullanıcı **SEBO'ya gönder** eylemini seçtiğinde ön kontroller, eşlemeler ve idempotency anahtarı doğrulanır.
+- Çevirici Firebird transaction'ını açar, SEBO'nun numaralandırma ve trigger kurallarını kullanır, sonra commit eder.
+- Dönen SEBO `REF`/belge numarası ve iş sonucu yereldeki gönderim kaydına yazılır.
+- Worker aynı kaydı tekrar okur; SEBO görünümü yerelde `eşitlendi` durumunda gösterilir.
+
+### Zorunlu korumalar
+
+- **İdempotency:** Aynı gönderim iki kez çalışırsa ikinci SEBO belgesi oluşmaz.
+- **Kuyruk ve tekrar deneme:** Bağlantı hatasında kullanıcı verisi kaybolmaz. Deneme sayısı, güvenli hata özeti ve zamanlar kaydedilir.
+- **Çakışma yönetimi:** Kaynak sürümü/güncelleme zamanı değişmişse bekleyen yerel taslak otomatik gönderilmez.
+- **İzlenebilirlik:** Her içe alma, gönderim, hata ve uzlaştırma yerel audit kaydında görünür.
+- **Yetki:** Gönderim eylemi yeni, varsayılan-kapalı bir izinle korunur.
+- **Geri dönüş:** Firebird commit edilmeden hiçbir SEBO değişikliği kalmaz; commit sonrası teknik hata yaşanırsa kayıt, tekrar sorgulanarak bulunur; körlemesine yeniden yazılmaz.
+
+## Modül geliştirme döngüsü
+
+Her modül aşağıdaki sırayla, bir sonraki adıma geçmeden tamamlanır:
+
+1. **Alanı seç:** Örneğin Palet Fişleri.
+2. **Yerel uygulamayı incele:** İlgili PHP sayfaları, çekirdek dosyaları, MySQL tabloları, roller, audit ve testler okunur.
+3. **SEBO karşılığını bul:** İlgili Firebird tabloları, alanlar, trigger'lar, ilişkiler ve belge örnekleri doğrulanır. Alanın anlamı belirsizse kullanıcıdan ekran görüntüsü veya örnek belge istenir.
+4. **Eşleme sözleşmesini yaz:** Her alan için kaynak, hedef, zorunluluk, dönüştürme kuralı ve sahiplik belirtilir.
+5. **Eksik yerel modeli tasarla:** Gerekli MySQL tablo/alanları, dış referanslar, sync durumları ve eşleme tabloları belirlenir. Migration yalnız açık **GO** ile uygulanır.
+6. **Önce içe alma ekranını yap:** SEBO'daki gerçek kayıt yerel listede ve detayda karşılaştırılabilir görünür.
+7. **Sonra yerel taslak ve gönderimi yap:** Önce otomatik test/test kopyası, ardından kullanıcı kontrollü SEBO gönderimi açılır.
+8. **Kullanıcı kabul testi ve gözlem:** Yalnız tamamlanan modül seçilmiş gerçek örneklerle izlenir, iki taraf uzlaştırılır.
+9. **Kabul veya düzeltme:** Açık hata yoksa modül kabul edilir; ancak bundan sonra sıradaki modüle geçilir.
+
+Toplu geliştirme yapıp en sonda test etmek yasaktır. Her dikey dilim kendi içe alma, gönderim ve uzlaştırma kontrollerini geçmelidir.
+
+## Faz 0 — Hazırlık, bağlantı ve sözleşme
 
 ### Amaç
 
-Kod yazmadan önce bağlantı şekli, güvenlik sınırları ve tablo sözleşmesini kesinleştirmek.
+SEBO'ya dokunmadan, güvenli bağlantı yöntemini ve çift yönlü akışın teknik sözleşmesini kanıtlamak.
 
 ### Yapılacaklar
 
-1. Canlı SEBO Firebird sunucusu/dosyası için yalnız-okunur bağlantı yöntemi belirlenir.
-2. Firebird karakter seti, bağlantı hesabı, ağ erişimi ve yedekleme prosedürü belgelenir; sırlar repoya yazılmaz.
-3. SEBO tabloları için bir teknik sözleşme hazırlanır:
+1. Canlı veya test SEBO Firebird kaynağı için salt-okunur bağlantı yöntemi doğrulanır.
+2. Firebird karakter seti, sürücü seçimi, ağ erişimi, yedekleme ve sır yönetimi belgelenir; sırlar repoya yazılmaz.
+3. Aşağıdaki tablolar için teknik okuma sözleşmesi hazırlanır:
    - `CARIKART`, `STOKKART`, `AMBALAJTANIM`, `PALETTANIM`, `SUBELER`
    - `IHRACATPALET`, `IHRACATPALETDETAY`
-   - sonraki faz için `IHRACATYUKLEME`, `IHRACATYUKLEMEDETAY`
-4. Test kopyası veya SEBO'ın test ortamı olmadan Firebird yazma fazına geçilmez.
+   - sonraki fazlar için `IHRACATYUKLEME`, `IHRACATYUKLEMEDETAY`
+4. Adaptör arayüzü, gönderim kuyruğu ve senkron durum modeli tasarlanır; Firebird'e yazma yapılmaz.
+5. 11726 numaralı palet fişi ile salt-okunur bağlantı ve alan doğrulaması yapılır.
 
 ### Kabul kriterleri
 
-- Firebird'e salt-okunur bağlantı kanıtlanmış olmalı.
-- Yazma hesabı ve canlı dosyaya erişim henüz kullanılmamalı.
-- 11726 numaralı palet fişi adaptörün örnek doğrulama kaydı olarak belgelenmeli.
+- Firebird'e salt-okunur erişim kanıtlanmıştır.
+- 11726 için başlık/detay, `REF`, belge numarası, adet ve ağırlıklar okunabilmektedir.
+- Firebird yazma hesabı veya canlı dosyaya yazma bu fazda kullanılmamıştır.
+- İlk tam senkron ve artımlı senkron için uygulanabilir anahtar/tarih yaklaşımı belgelenmiştir.
 
-## Faz 1 — Ortak referans verisi: depo, cari, stok, ambalaj ve palet
+## Faz 1 — Ortak referans verisi ve senkron temeli
 
 ### Öncelik sırası
 
@@ -81,169 +136,166 @@ Kod yazmadan önce bağlantı şekli, güvenlik sınırları ve tablo sözleşme
 4. Ambalaj ve palet tanımları
 5. Kullanıcı adı eşlemesi
 
-### Neden bu sıra?
+Palet fişindeki müşteri, müstahsil, ürün, kasa, palet ve şube bu sözlüklere bağlıdır. Referans eşleşmeden serbest metinle SEBO belgesi yazılmaz.
 
-Palet fişinin müşteri, müstahsil, ürün, kasa, palet ve şube alanlarının hepsi bu sözlüklere bağlıdır. Referansları olmayan bir fişi serbest metinle SEBO'a yazmak yanlış cari/stok bağlantısı üretir.
-
-### MySQL tarafında eklenecek altyapı
-
-Bu aşamada yalnız yeni eşleme/senkron tabloları eklenir; mevcut iş tabloları geriye dönük değiştirilmez.
+### MySQL tarafında gerekli altyapı
 
 | Tablo / alan grubu | Amaç |
 |---|---|
-| `sebo_sube_map` | Yerel depo adı/id ↔ SEBO `SUBELER.REF` |
+| `sebo_sube_map` | Yerel depo/id ↔ SEBO `SUBELER.REF` |
 | `sebo_cari_map` | Yerel `cari_kartlar.id`/kod ↔ SEBO `CARIKART.REF`/kod |
 | `sebo_stok_map` | Yerel `stok_kartlar.id`/kod ↔ SEBO `STOKKART.REF`/kod |
 | `sebo_ambalaj_map` | Yerel kasa stok kartı ↔ SEBO `AMBALAJTANIM.REF` |
 | `sebo_palet_map` | Yerel palet stok kartı ↔ SEBO `PALETTANIM.REF` |
 | `sebo_user_map` | Yerel `users.id` ↔ SEBO `USER_NAME` |
-| `sebo_sync_jobs` | Kuyruk, idempotency anahtarı, deneme sayısı, hata ve zaman damgaları |
+| `sebo_sync_jobs` | İçe alma/gönderim kuyruğu, idempotency anahtarı, durum, deneme, hata ve zaman damgaları |
+| `sebo_sync_state` | Tablo/kapsam bazlı son güvenli okuma noktası ve uzlaştırma zamanı |
 
-### Uygulama noktaları
-
-- Yeni migration kartı `migrate.php` üzerinden, açık onayla ve idempotent hazırlanır.
-- Veri erişimi için yeni bir `config/sebo_*.php` modülü oluşturulur.
-- `cari_kartlar` ve `stok_kartlar` ekranlarında SEBO eşleşmesinin yalnız okunur rozet/görünümü gösterilir; kart yazımı ilk fazda SEBO'a gönderilmez.
-- Birden fazla aday veya bulunamayan kod manuel eşleme kuyruğuna düşer.
+Bu yapılar yalnız açık **GO** ile idempotent migration olarak eklenir. Mevcut iş tablolarına eklenen alanlar, hangi modülün gerektirdiği kesinleştikten sonra ayrıca onaylanır.
 
 ### Kabul kriterleri
 
-- Aktif palet fişlerinde kullanılan cari, stok, ambalaj, palet ve şube referanslarının eşleşme raporu alınır.
-- Eşleşmeyenler otomatik yazıma geçmez.
-- `MERKEZ` gibi depo/şube adlarının SEBO `REF` karşılığı kontrollü biçimde doğrulanır.
+- Aktif palet fişlerinde kullanılan cari, stok, ambalaj, palet ve şube referanslarının eşleşme raporu alınmıştır.
+- Eşleşmeyen kayıtlar gönderime kapalıdır.
+- Kullanıcı → `USER_NAME` eşleşmesi olmadan gönderim yapılamaz veya açıkça onaylı servis kullanıcısı gerekir.
 
-## Faz 2 — Palet Fişleri: salt-okunur ikiz görünüm
+## Faz 2 — Palet Fişleri: SEBO'dan yerel ikiz görünüm
 
 ### Kapsam
 
-`palet_fisleri.php` SEBO verisini gösterebilir; bu fazda Firebird'e yazma, silme veya düzenleme yoktur.
+`palet_fisleri.php`, SEBO'dan içe alınan palet fişlerini mevcut yerel palet fişi yapısında, SEBO dış kimlikleri ve senkron durumu ile görünür kılar. Bu fazda Firebird'e yazma, silme veya düzenleme yoktur.
 
 ### SEBO alan eşleştirmesi
 
-| SEBO alanı | Yerel karşılık | İşlem |
+| SEBO alanı | Yerel karşılık | Kural |
 |---|---|---|
-| `IHRACATPALET.REF` | `sebo_palet_ref` | Dış kimlik olarak saklanır. |
-| `BELGE_NO` | `sebo_belge_no` | Yerel `loading_records.id` yerine gösterilir. |
+| `IHRACATPALET.REF` | `sebo_palet_ref` | Değişmez dış kimlik; eşleştirmenin anahtarıdır. |
+| `BELGE_NO` | `sebo_belge_no` | Yerel id değildir; SEBO'nun belge numarasıdır. |
 | `TARIH`, `PARTI_NO` | `loading_records.tarih`, `parti_no` | Doğrudan eşleşir. |
-| `CARI_REF` | müşteri SEBO referansı | Sözlükten çözülür. |
-| `PALET_REF` | palet SEBO referansı | Sözlükten çözülür. |
-| `PLT_DARA` | palet dara anlık görüntüsü | Yerelde ayrıca saklanmalıdır. |
-| `ACIKLAMA`, `ACIKLAMA2` | `aciklama1`, `aciklama2` | UI etiketleri sırasıyla Açıklama-1/2 olmalıdır. |
-| Detay `CARI_REF` | müstahsil SEBO referansı | Boş olabilir. |
+| `CARI_REF` | müşteri SEBO referansı | Sözlük eşlemesinden çözülür. |
+| `PALET_REF` | palet SEBO referansı | Sözlük eşlemesinden çözülür. |
+| `PLT_DARA` | palet dara anlık görüntüsü | Kart darası değişse bile fiş geçmişi korunur. |
+| `ACIKLAMA`, `ACIKLAMA2` | `aciklama1`, `aciklama2` | Anlam ve etiket ekran görüntüsüyle doğrulanır. |
+| Detay `CARI_REF` | müstahsil SEBO referansı | Boş olabilen alan olarak işlenir. |
 | Detay `STOK_REF` | ürün SEBO referansı | Zorunlu eşleme. |
 | Detay `AMBALAJ_REF` | kasa SEBO referansı | Zorunlu eşleme. |
-| Detay `ADET`, `DARALI`, `DARA`, `SAFI` | adet, brüt, dara, net | Doğrudan eşleşir. |
+| Detay `ADET`, `DARALI`, `DARA`, `SAFI` | adet, brüt, dara, net | Değerler dönüştürülmeden karşılaştırılır. |
 
 ### Gerekli yerel alanlar
 
-Palet fişi için şu kalıcı dış referanslar eklenir: `sebo_palet_ref`, `sebo_palet_detay_ref`, `sebo_belge_no`, `sebo_cari_ref`, `sebo_mustahsil_ref`, `sebo_stok_ref`, `sebo_ambalaj_ref`, `sebo_palet_tanim_ref`, `sebo_sube_ref`, `sebo_yukleme_ref`.
+Palet fişi için şu dış referanslar gerekir: `sebo_palet_ref`, `sebo_palet_detay_ref`, `sebo_belge_no`, `sebo_cari_ref`, `sebo_mustahsil_ref`, `sebo_stok_ref`, `sebo_ambalaj_ref`, `sebo_palet_tanim_ref`, `sebo_sube_ref`, `sebo_yukleme_ref`.
 
-Tarihi dara değişmesin diye `palet_dara_kg` ve `ambalaj_dara_kg` anlık görüntüleri ayrıca saklanır.
+`palet_dara_kg` ve `ambalaj_dara_kg` anlık görüntü olarak saklanır. Her satır ayrıca `sebo_sync_status`, `sebo_source_updated_at`, `sebo_last_synced_at` benzeri bir senkron görünürlüğüne sahip olur; kesin alan adları migration tasarımında belirlenir.
 
 ### Kabul kriterleri
 
-- 11726 SEBO belgesi görünümde bire bir doğrulanır: belge/başlık refi 12073, detay refi 12110, 160 adet, 643 daralı, 69 dara, 574 safi.
-- SEBO ve web listesinde belge no, tarih, parti, cari, ürün, ambalaj, palet ve dört ağırlık/adet değeri eşit görünür.
-- Yerel palet numarası, `size`, `sira_no`, `islendi` ve `pallet_materials` alanları SEBO karşılığı olmadığı için açıkça “yerel ek bilgi” olarak işaretlenir.
+- 11726 SEBO belgesi yerel görünümde bire bir doğrulanır: başlık `REF` 12073, detay `REF` 12110, 160 adet, 643 daralı, 69 dara, 574 safi.
+- SEBO ve yerel listede belge no, tarih, parti, cari, ürün, ambalaj, palet ve dört ölçüm aynı görünür.
+- Yerel karşılığı olmayan alanlar açıkça `yerel ek bilgi` olarak işaretlenir; veri kaybı gizlenmez.
 
-## Faz 3 — Palet Fişleri: kontrollü yazma pilotu
+## Faz 3 — Palet Fişleri: yerel taslak ve kontrollü SEBO gönderimi
 
 ### Kapsam
 
-Yalnız yeni palet fişi oluşturma. Düzenleme, silme ve iptal kapalı kalır.
+Yalnız yeni palet fişi oluşturma pilotu. Başarılı SEBO gönderimi olmadan kayıt `eşitlendi` sayılmaz. Düzenleme, silme ve iptal sonraki bir dikey dilimdir.
 
-### Adaptör işlemi
+### Kullanıcı akışı
 
-1. Kuyruk işi referansların tam olduğunu doğrular.
-2. Firebird transaction açılır.
-3. `IHRACATPALET` başlığı eklenir; Firebird `REF` üreteci kullanılır.
-4. Tek `IHRACATPALETDETAY` satırı eklenir.
-5. Transaction commit edilir.
-6. SEBO `REF` ve belge no yerel kayda yazılır; iş `yazildi` olur.
-7. Hata oluşursa Firebird transaction geri alınır; iş hatası ve güvenli hata özeti kaydedilir.
+1. Kullanıcı palet fişini `Yukleme_plani`nda kaydeder; kayıt `taslak` durumundadır.
+2. Sistem zorunlu eşlemeleri, yetkiyi, hesaplamaları ve olası SEBO çakışmasını kontrol eder.
+3. Yetkili kullanıcı **SEBO'ya gönder** düğmesini seçer ve onay verir.
+4. Çevirici Firebird transaction'ında `IHRACATPALET` başlığını ve `IHRACATPALETDETAY` satırını yazar.
+5. Commit sonrasında SEBO'nun ürettiği `REF` ve belge numarası yerel kayda alınır.
+6. Aynı belge SEBO'dan tekrar okunur; alanlar eşitse kayıt `eşitlendi`, değilse `inceleme gerekli` olur.
 
 ### Zorunlu kontroller
 
-- Aynı idempotency anahtarı ikinci kez çalışırsa yeni SEBO belgesi oluşmamalı.
-- SEBO belge numarası yerel kimlikten türetilmemeli; SEBO numaralama kuralı kullanılmalı.
-- SEBO `USER_NAME`, `USER_ACT`, `USER_TIME` alanları adaptör üzerinden yazılmalı.
-- SEBO tetikleyicilerinin günce ve silme davranışı test kopyasında kontrol edilmeli.
+- Aynı idempotency anahtarı ikinci kez çalışırsa yeni SEBO belgesi oluşmaz.
+- SEBO belge numarası yerel id'den türetilmez; SEBO numaralama kuralı kullanılır.
+- SEBO `USER_NAME`, `USER_ACT`, `USER_TIME` alanları onaylı adaptör kuralına uygun yazılır.
+- Firebird trigger'larının günce ve silme davranışı önce test kopyasında doğrulanır.
+- Eşleşmeyen kartla, eksik kullanıcı eşlemesiyle veya çakışmış kaynak sürümüyle yazma reddedilir; SEBO'da yarım kayıt kalmaz.
 
 ### Kabul kriterleri
 
-- Test ortamında yeni fiş SEBO Pro ekranında görünür.
-- Başlık/detay referansları, ağırlıklar ve kart bağlantıları SEBO ekranından doğrulanır.
-- Eşleşmeyen bir kartla yazma denemesi SEBO'a hiçbir kayıt bırakmadan reddedilir.
+- Test ortamında yeni fiş SEBO ekranında görünür.
+- Başlık/detay referansları, ağırlıklar ve kart bağlantıları iki tarafta eşittir.
+- Yenileme/senkron sonrasında SEBO kaynaklı görünüm yerel taslağın yerine geçer.
+- Kullanıcı testinde hata, tekrar gönderim, ağ kesintisi ve çakışma senaryoları anlaşılır durumda görülür.
 
-## Faz 4 — Mal Kabul / Kantar
+## Faz 4 — Palet Fişleri kullanıcı kabul testi ve izleme
 
-### Neden Palet Fişlerinden sonra?
+Pilot yalnız seçilen kullanıcılar ve belirlenmiş belgelerle açılır. İzlenecek göstergeler:
 
-Mal Kabul; üretici, ürün, ambalaj, depo ve tartım ortak sözlüklerini tekrar kullanır, fakat giriş/çıkış ve stok etkisi daha geniştir. Palet fişi pilotu bu sözlüklerin, dara hesaplarının ve adaptör kuyruğunun doğru çalıştığını kanıtlar.
+- içe alma gecikmesi ve başarısız senkron sayısı,
+- gönderim başarısı, tekrar deneme ve çakışma oranı,
+- SEBO/Yukleme_plani ağırlık ve referans farkı,
+- kullanıcıların hata mesajı ve geri alma ihtiyacı.
 
-### Kapsam sırası
+Bir dönem boyunca fark raporu sıfır veya açıklanmış durumda kalmadan sonraki modülün canlı gönderimi açılmaz.
 
-1. Salt-okunur fiş listesi ve detay görünümü
-2. Cari/stok/depo eşleştirme raporu
-3. Yeni fiş yazma pilotu
-4. Düzenleme/iptal
-5. Stok hareketi ve ilgili raporların uzlaşması
+## Sonraki modül sırası
 
-## Faz 5 — Araç Yükleme Fişleri
+1. **Mal Kabul / Kantar:** Ortak cari, stok, ambalaj ve depo sözlüklerini yeniden kullanır; stok etkisi nedeniyle Palet Fişleri pilotundan sonra ele alınır.
+2. **Araç Yükleme:** SEBO palet fişini `YUKLEME_REF` ile araç yükleme kaydına bağlar. Palet referansları güvenilir olmadan başlanmaz.
+3. **Faturalar ve finansal hareketler:** Cari, KDV, vade ve muhasebe etkileri sebebiyle en son ele alınır.
 
-### Bağlantı
-
-SEBO'ta palet fişi `YUKLEME_REF` ile `IHRACATYUKLEME.REF` kaydına bağlanır. İncelenen veride 6.007 palet fişi bu bağlantıya sahiptir. Araç yükleme, Palet Fişlerinden sonra ele alınmalıdır.
-
-### Kapsam
-
-- Tarih, parti, cari, plaka, dorse, şoför, telefon, nakliyeci, depo/şube ve açıklamalar
-- Palet fişlerini güvenli biçimde seçme ve `YUKLEME_REF` ile bağlama
-- Toplam adet, daralı, dara ve safi değerlerinin paletlerden hesapla/uzlaştırması
-- Araç yüklemesini değiştirme veya iptal etmenin bağlı paletlere etkisinin test edilmesi
-
-## Faz 6 — Faturalar ve finansal hareketler
-
-Alış/satış faturaları, cari hareketler, KDV, vade, tahsilat ve muhasebe bağlantıları en son gelir. Bu alanlarda resmi belge ve finansal etki bulunduğundan, ilk entegrasyon fazlarının veri/kimlik/işlem güvenilirliği kanıtlanmadan yazma açılmaz.
-
-Önerilen sıra: salt-okunur listeler → detay eşlemesi → test ortamında yeni belge → muhasebe/cari uzlaşması → kontrollü canlı yazma.
+Her modül için aynı döngü uygulanır: yerel dosyayı incele → SEBO karşılığını doğrula → eksik modeli tasarla → içe alma → taslak → kontrollü gönderim → kullanıcı testi → uzlaştırma.
 
 ## Kullanıcılar ve yetkiler
 
-Kullanıcı tanımlarını Firebird'den taşımak bu projenin ilk işi değildir. `Yukleme_plani`nin mevcut `users`, roller, depo kapsamı, CSRF ve audit yapısı korunur.
+Kullanıcı tanımları Firebird'den taşınmaz. `Yukleme_plani`nin mevcut `users`, roller, depo kapsamı, CSRF ve audit yapısı korunur.
 
-İlk fazda gereken tek bağlantı aşağıdaki eşlemedir:
+İlk fazdaki bağlantı:
 
 ```text
 Yukleme_plani users.id  →  SEBO USER_NAME
 ```
 
-Bu eşleme yoksa adaptör yazmayı durdurmalı veya açıkça tanımlanmış servis kullanıcısını kullanmalıdır. SEBO kullanıcı/parolası, web uygulaması kullanıcı parolasıyla birleştirilmez.
+Gönderim izni varsayılan kapalıdır. Eşleme yoksa adaptör yazmayı durdurur veya yalnız açıkça onaylanmış servis kullanıcısını kullanır. SEBO kullanıcı/parolası web uygulaması kullanıcı parolasıyla birleştirilmez.
 
-## Her faz için zorunlu teslim döngüsü
+## Her dikey dilim için teslim kontrol listesi
 
-Her faz tek PR/commit dizisi olarak ele alınır. Bir sonraki faza geçmeden aşağıdaki kontrol listesi tamamlanır:
-
-1. Kapsam ve etkilenen tablolar dokümante edildi.
-2. Yeni migration yalnız açık onayla, idempotent olarak eklendi.
-3. Salt-okunur karşılaştırma çıktısı alındı.
-4. Normal, eksik eşleşme ve tekrar deneme senaryoları için smoke test yazıldı.
-5. Test ortamında bir örnek yazım ve SEBO ekran doğrulaması yapıldı.
-6. Hata/geri alma davranışı gözlendi.
-7. Yetki, audit, Türkçe büyük harf ve mobil görünüm kontrolleri tamamlandı.
-8. Sonuç ve bilinen sınırlamalar `docs/` altına kaydedildi.
-
-Toplu geliştirme yapıp en sonda test etmek yasaktır. Her modül kendi doğrulamasını geçmeden sonraki modüle başlanmaz.
+1. Kapsam, sahiplik ve etkilenen tablolar dokümante edildi.
+2. Yerel kod ve ilgili modül skill'i incelendi.
+3. SEBO tablosu, alanları, trigger'ları ve örnek belgesi doğrulandı.
+4. Eksik MySQL modelinin migration taslağı hazırlandı; uygulama için açık **GO** alındı.
+5. Salt-okunur içe alma ve karşılaştırma testi yazıldı.
+6. Taslak, yetki, eksik eşleme, tekrar gönderim, bağlantı hatası ve çakışma testleri yazıldı.
+7. Test ortamında kontrollü SEBO gönderimi ve tekrar okuma doğrulandı.
+8. Kullanıcı kabul testi ve fark/uzlaştırma raporu tamamlandı.
+9. Sonuç, açık risk ve geri alma yöntemi `docs/` altında kaydedildi.
 
 ## Claude Code için çalışma biçimi
 
-1. Bu dosyayı ve kökteki `CLAUDE.md` dosyasını önce oku.
-2. Yalnız sıradaki fazın kapsamındaki dosyalara dokun.
-3. İlgili modül skill'i varsa, değişiklikten önce o skill'i oku.
-4. Kullanıcı açıkça “GO” demeden migration çalıştırma veya canlı SEBO'a yazma ekleme.
-5. Her değişiklikte ilgili smoke testleri çalıştır; sonucu ve açık riskleri bildir.
-6. Faz tamamlanınca sonraki fazı kendiliğinden başlatma; kabul ve yönlendirme iste.
+1. Önce bu dosyayı ve kökteki `CLAUDE.md` dosyasını oku.
+2. Yalnız sıradaki dikey dilimin kapsamındaki dosyalara dokun.
+3. İlgili modül skill'i varsa, değişiklikten önce oku.
+4. Kullanıcı açıkça **GO** demeden migration çalıştırma, Firebird işletme tablolarını değiştirme veya canlı SEBO'ya yazma açma.
+5. Her değişiklikte ilgili smoke testleri çalıştır; sonucu, eşleşme farkını ve açık riski bildir.
+6. Bir dikey dilim kabul edilmeden sonraki modüle kendiliğinden başlama.
+
+## Claude Code başlangıç promptu
+
+```text
+Yukleme_plani deposunda `docs/sebo-firebird-roadmap` dalında çalış.
+
+Hedef, SEBO Firebird sistemini değiştirmek veya emekli etmek değildir. SEBO kayıt otoritesi olarak kalacak; Yukleme_plani onun çift veritabanlı ikiz uygulaması olacaktır. SEBO'da oluşan/değişen kayıtlar Yukleme_plani MySQL tarafında görünmeli; Yukleme_plani'nda hazırlanan kayıtlar ise yalnız yetkili kullanıcının açık "SEBO'ya gönder" eylemiyle, kontrollü çevirici üzerinden SEBO'ya yazılmalıdır. Başarılı yazımdan sonra SEBO tekrar okunarak iki taraf uzlaştırılmalıdır.
+
+Başlamadan önce `CLAUDE.md` ve `docs/SEBO_FIREBIRD_YOL_HARITASI.md` dosyalarının tamamını oku. Dokunacağın modülün `.claude/skills/.../SKILL.md` yönergelerini de önce oku.
+
+SEBO Firebird dosyası kullanıcı tarafından yerelde verilecektir: `<SEBO_FIREBIRD_DB_PATH>`. FDB dosyasını, yedeklerini, bağlantı dizgelerini veya sırları repoya ekleme/commit etme. Parola ve bağlantı bilgisini ortam değişkeni ya da repoda olmayan yerel yapılandırmadan oku.
+
+İlk görev yalnız Faz 0'dır:
+1. Uygun Firebird PHP sürücüsünü/ayrık worker seçeneğini incele; `config/db.php` dosyasını değiştirme.
+2. Salt-okunur SEBO adaptör arayüzünü ve senkron/gönderim durum modelini tasarla.
+3. `IHRACATPALET` ve `IHRACATPALETDETAY` için belge no 11726'yı okuyabilecek bir smoke test veya komut hazırla. Beklenen kontrol değerleri: başlık REF 12073, detay REF 12110, adet 160, daralı 643, dara 69, safi 574.
+4. Firebird'den MySQL'e içe alma ile MySQL'den kontrollü SEBO gönderiminin ayrı yönler olduğunu kod/doküman düzeyinde açık tut. Henüz canlıya yazma, otomatik gönderim, Firebird DML/DDL veya migration uygulama.
+5. Çalıştırdığın testleri, sonucu, gerekli eksik ortam bilgisini ve Faz 1'e geçmeden önce gereken açık GO kararlarını raporla.
+
+Bu fazda varsayım yaparak cari/stok/ambalaj eşleştirmesi oluşturma. Anlamı belirsiz alanlar için Firebird şemasını ve gerekirse kullanıcıdan alınacak SEBO ekran görüntüsünü kullan. Faz sonunda sonraki faza kendiliğinden geçme; onay iste.
+```
 
 ## İlk uygulama görevi
 
-**Faz 0 için ilk görev:** Firebird'e salt-okunur bağlanabilen, sır saklamayan bir adaptör arayüzü tasarlamak; `IHRACATPALET` ve `IHRACATPALETDETAY` için 11726 numaralı belgeyi döndüren bir okuma denemesi ile teknik bağlantıyı kanıtlamak. Bu görevde MySQL migration'ı, Firebird yazma işlemi veya mevcut Palet Fişleri arayüzünde davranış değişikliği yapılmaz.
+İlk somut görev, yukarıdaki başlangıç promptundaki Faz 0'dır: sır saklamayan salt-okunur adaptör tasarımı, 11726 okuma kanıtı ve çift yönlü akış için kuyruk/durum sözleşmesi. Bu görevde MySQL migration'ı uygulanmaz, Firebird'e yazılmaz ve mevcut Palet Fişleri ekranının davranışı değiştirilmez.
