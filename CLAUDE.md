@@ -7,7 +7,7 @@ PHP 8 + MySQL tarım ihracat operasyon yönetim sistemi. Mobil öncelikli, PWA k
 
 **Canlı:** `asya.scai.tr` (2026-09-27'den beri) · **Test:** `test.scai.tr` (ayrı DB; eski `nuverna.derspros.com.tr` artık kullanılmıyor)  
 **Ana Dal:** `main` (özellik dalları PR ile merge edilir)  
-**SW Cache:** `yukleme-plani-v646` (sw.js — değişiklikte artır; `config/helpers.php`'deki `APP_SURUM` ile aynı sayıda tut)
+**SW Cache:** `yukleme-plani-v647` (sw.js — değişiklikte artır; `config/helpers.php`'deki `APP_SURUM` ile aynı sayıda tut)
 
 ## Modül Skill'leri (ayrıntılı kurallar)
 
@@ -40,6 +40,7 @@ Sürüm sürüm modül kuralları token tasarrufu için `.claude/skills/<ad>/SKI
 | `kullanici-ayarlari` | Kullanıcı Ayarları grubu (şifre değiştirme, kişisel ajanda, kullanıcı tercihleri; v574) |
 | `whatsapp-modulu` | WhatsApp Yükleme Planı (v582; Evolution API + Groq/Gemini AI, webhook, taslak yükleme planı, `whatsapp_*`) |
 | `buyuk-harf` | Türkçe BÜYÜK HARF kuralı (v624; varsayılan-açık istemci + `config/buyuk_harf.php` + istisnalar + sabitler) |
+| `invoice-arsiv` | Invoice Hazırla (v647; A4 ihracat invoice editörü + `invoices` arşivi + GİB e-fatura PDF'inden doldurma, `invoice_*`) |
 
 ---
 
@@ -66,6 +67,7 @@ Kök `*.php` = sayfa; `config/` = çekirdek; URL'ler sabittir (sayfa taşınmaz/
 | Cari İşlemler (varsayılan yalnız admin; Roller'den `muhasebe.*` ile verilebilir (v550)) | `cari_kartlari` · `cari_fisler` · `cari_dekontlar` · `cari_tanimlari` · `cari_ekstre` · `cari_kaydet` (TEK yazma ucu, POST) (`cari_aktarim` v621'de 410 tombstone) · v626 **Logo Aktarım** `cari_logo_aktarim` (GET) + `cari_logo_kaydet` (POST; Logo Go Wings XML/zip → hazırlık alanı → cari kartlar; kapı `logo_cari_can`, varsayılan kapalı; v632 "Kasa / Banka" sekmesi: Logo banka hesapları + kasalar → kasa kartları, kapı `logo_kasa_can`; v632 "Stok kartları" sekmesi: dönem faturalarında kullanılan malzeme kartları → stok kartları, kapı `logo_stok_can`; v633 "Cari bakiye" sekmesi: 31.08 devir + 01.09 sonrası Logo fiş satırları → cari hareketleri + mutabakat, kapı `logo_bakiye_can`) | `cari_core` · `cari_ui` · `cari_hks` (v629 Kartlar › "HKS Bildirim" sekmesi, salt okunur; kapı `cari_hks_can` = `ui.cari.hks_bildirim`, varsayılan kapalı) · `logo_aktarim_sema` · `logo_xml` · `logo_cari` · `logo_kasa` · `logo_stok` (v632) · `logo_cari_bakiye` (v633) · `logo_aktarim_ui` | `cari.css` · `cari.js` · `logo_aktarim.css/js` | `cari_{core,gate_static,ui}_smoke` · `cari_ui_smoke.js` (gerçek PHP köprüsü) · `cari_hks_smoke` (`.php` + `.js`) · `logo_aktarim_smoke` · `logo_kasa_smoke` · `logo_stok_smoke` · `logo_bakiye_smoke` |
 | Stok (muhasebe, varsayılan yalnız admin; Roller'den `muhasebe.*` ile verilebilir (v550); v524) | `stok_kartlari` · `stok_tanimlari` · `stok_kaydet` (TEK yazma ucu, POST) · fiş sayfaları `stok_giris/cikis/donusum_fisleri` + `transfer_fisleri` (giriş/çıkış/transfer/dönüşüm; cari dekont bağı `cari_hareket_ekle($kaynak)`) | `stok_core` · `stok_ui` | `stok.css` · `stok.js` | `stok_{core,gate_static,ui}_smoke` · `stok_ui_smoke.js` |
 | Fatura (varsayılan yalnız admin; Roller'den `muhasebe.*` ile verilebilir (v550); v527) | `satis_faturalari` · `alis_faturalari` · `sevk_irsaliyeleri` · `alinan_siparis_fisleri` · `fatura_tanimlari` · `fatura_kaydet` (TEK yazma ucu, POST) · `fatura_cikti` (yazdır / liste xlsx-csv, GET) | `fatura_core` · `fatura_ui` | `fatura.css` · `fatura.js` | `fatura_{core,gate_static,ui}_smoke` · `fatura_ui_smoke.js` |
+| Invoice Hazırla (v647; Fatura grubu, varsayılan yalnız admin; Roller'den `muhasebe.invoice_hazirla.{read,create,edit,delete}`) | `invoice_hazirla` (GET: liste/arama + A4 editör `?id`/`?kopya`/`?yeni`, `&yazdir=1`, `&ef=1`) · `invoice_kaydet` (TEK yazma ucu, POST: kaydet/sil/efatura_oku; yüklenen PDF diske KAYDEDİLMEZ) | `invoice_core` (tablo `invoices` yalnız migrate.php › "Invoice Arşivi" kartı; HTML beyaz liste, e-fatura ayrıştırma `invoice_efatura_coz`) | `invoice.css` · `invoice.js` · `assets/invoice/` (logo/kaşe/amblem) | `invoice_smoke` (+ `fixtures/invoice_efatura_segmentler.json`, `_invoice_ornek_pdf.php`, `_invoice_istek.php`) · `invoice_ui_smoke.js` (`_invoice_e2e_sunucu.js`, `invoice_ui_e2e_setup.php`) |
 | Kasa (varsayılan yalnız admin; Roller'den `muhasebe.*` ile verilebilir (v550); v528) | `kasa_fisleri` · `kasa_tanimlari` · `kasa_kaydet` (TEK yazma ucu, POST) · `kasa_cikti` (kasa defteri yazdır / xlsx-csv, GET) | `kasa_core` · `kasa_ui` | `kasa.css` · `kasa.js` | `kasa_{core,gate_static,ui}_smoke` · `kasa_ui_smoke.js` |
 | Çek-Senet (varsayılan yalnız admin; Roller'den `muhasebe.*` ile verilebilir (v550); v528) | `cek_dekontu` · `senet_dekontu` · `cek_tanimlari` · `cek_kaydet` (TEK yazma ucu, POST) · `cek_cikti` (bordro yazdır / liste xlsx-csv, GET) | `ceksenet_core` · `ceksenet_ui` | `ceksenet.css` · `ceksenet.js` | `ceksenet_{core,gate_static,ui}_smoke` · `ceksenet_ui_smoke.js` |
 | Kullanıcı Ayarları (v574; kapı `muhasebe_sayfa_can`, varsayılan yalnız admin; **v575: `sifre_degistirme` oturumlu HERKESE açık** — `muhasebe_herkese_acik_sayfalar()`, Roller'de satırı yok, her rolde menü + mobil "Diğer" + ana sayfa kartı) | `sifre_degistirme` · `ajanda` (kişisel; tablo `ajanda_kayitlar` yalnız migrate.php › "Ajanda" kartı) · `kullanici_tercihleri` | `kullanici_ayar` · `ajanda_core` · `ajanda_ui` (v576 ay takvimi + hover baloncuğu) · `kullanici_tercih` (`kt_sil`) | `kullanici_ayar.css` · `kullanici_ayar.js` | `kullanici_ayar_smoke` (+ `kullanici_ayar_render.php`) · `ajanda_takvim_smoke.js` |
@@ -253,6 +255,7 @@ stok_kartlar / stok_tanimlar / stok_fisler / stok_fis_satirlar / stok_hareketler
 fatura_belgeler / fatura_satirlar / fatura_tanimlar  -- Fatura (8 belge türü tek başlıkta; satırlar INSERT-only; kalan miktar türetilir; şema yalnız migrate.php "Fatura" kartı)
 kasa_kartlar / kasa_hareketler / kasa_tanimlar  -- Kasa (nakit kasa + banka hesabı = tip='banka' kart; hareketler INSERT-only defter; cari bağı `cari_hareket_ekle`; şema yalnız migrate.php "Kasa" kartı)
 ceksenet_kayitlar / ceksenet_hareketler / ceksenet_tanimlar  -- Çek-Senet (4 tür tek şemada; hareketler INSERT-only geçmiş; durum makinesi `ceksenet_islemler()`; cari + kasa bağı; şema yalnız migrate.php "Çek-Senet" kartı)
+invoices           -- Invoice Hazırla (v647; A4 ihracat invoice arşivi: özet kolonlar + payload_json; kalıcı silme; şema yalnız migrate.php "Invoice Arşivi" kartı; skill `invoice-arsiv`)
 ```
 
 **Auto-migration:** `config/db.php` açılışta `type` kolonu ve index'leri ekler.

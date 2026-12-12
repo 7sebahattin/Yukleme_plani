@@ -77,6 +77,7 @@ require_once __DIR__ . '/config/erp_mutabakat_core.php'; // ERP-11a Cari Risk Li
 require_once __DIR__ . '/config/whatsapp_core.php';      // WhatsApp Yükleme Planı (v591; v609'da WHATSAPP_SENKRON_AKTIF ile gizli)
 require_once __DIR__ . '/config/bi_rapor_core.php';      // ERP Faz 5 Yeni Raporlama & Dinamik BI Merkezi
 require_once __DIR__ . '/config/operasyon_tanim.php';    // v612 Operasyon Tanımları (yalnız CREATE TABLE kartı)
+require_once __DIR__ . '/config/invoice_core.php';       // v647 Invoice Arşivi (yalnız CREATE TABLE kartı)
 
 // Çalıştırılacak migrasyon tanımları: kolon eklemeleri (idempotent)
 // her biri: [tablo, kolon, "ALTER ... SQL"]
@@ -184,6 +185,7 @@ $erp_mut_results = []; $erp_mut_ran = false;                // ERP-11a Cari Risk
 $wa_results = []; $wa_ran = false;                          // WhatsApp Yükleme Planı (v591)
 $bi_results = []; $bi_ran = false;                          // ERP Faz 5 Yeni Raporlama & Dinamik BI Merkezi
 $op_tanim_results = []; $op_tanim_ran = false;               // v612 Operasyon Tanımları
+$invoice_results = []; $invoice_ran = false;                 // v647 Invoice Arşivi
 $sabit_bh_results = []; $sabit_bh_ran = false;               // v624 Sabitleri Büyüt (mevcut sistem sabitleri)
 $erp_temizle_results = []; $erp_temizle_ran = false;        // v609: Kaldırılan ERP Faz 2/3/4 tabloları & test verisi temizliği
 
@@ -786,6 +788,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     foreach ($op_tanim_results as $sr) {
         if ($sr['durum'] === 'olusturuldu') {
             audit_log_event('migrate', 'operasyon_tanim', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'invoice') {
+    csrf_check($_POST['csrf'] ?? null);
+    $invoice_ran     = true;
+    $invoice_results = invoice_migrate($pdo);
+    foreach ($invoice_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'invoice', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'sabit_buyuk_harf') {
@@ -2744,6 +2755,27 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="operasyon_tanim">
       <button type="submit" class="btn btn-primary">Operasyon Tanımları Tablosunu Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+  <?php mg_kart_ac('invoice'); ?>
+    <h2 style="margin-top:0;">Invoice Arşivi (v647)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>invoices</code> tablosunu ekler (Fatura › Invoice Hazırla: fatura no, tarih, ihracatçı, alıcı, konteyner, parti no,
+      genel toplam özet sütunları + editörün tüm içeriği <code>payload_json</code>; ALTER, yabancı anahtar ve tohum YOK). Çalıştırılmazsa Invoice Hazırla sayfası
+      "kurulmadı" der, diğer sayfalar aynen çalışır.
+      <?php if ($invoice_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($invoice_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $invoiceHazir = invoice_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $invoiceHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $invoiceHazir ? '✓ Tablo var' : '✗ Tablo eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="invoice">
+      <button type="submit" class="btn btn-primary">Invoice Arşivi Tablosunu Oluştur</button>
     </form>
   <?php mg_kart_kapat(); ?>
   <?php mg_kart_ac('sabit-buyuk-harf'); ?>
