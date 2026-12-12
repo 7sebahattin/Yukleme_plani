@@ -1,0 +1,220 @@
+/* =========================================================
+   assets/invoice.css — Invoice Hazırla (v647; invoice_hazirla.php)
+   A4 fatura kuralları agronatural_invoice_sablon_v5.html'den BİREBİR alındı; uygulama CSS'iyle çakışmasın diye
+   #invoicePage altına kapsandı. Araç çubuğu/liste/modal kendi inv-* sınıflarını kullanır.
+   ⚠ @media print: yalnız #invoicePage basılır (sidebar/topbar/bottomnav/liste/araç çubuğu display:none). Atalar
+     JS ile .inv-yol işaretlenir (assets/invoice.js invYolIsaretle) — bu kuralları gevşetme; tek sayfa A4 bozulur.
+   ========================================================= */
+
+/* ── Ekran: düzen ─────────────────────────────────────── */
+.inv-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
+.inv-ust h1 { margin: 0; font-size: 1.35rem; }
+.inv-ust .inv-ust-sag { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.inv-ara { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.inv-ara input[type="search"] { flex: 1 1 260px; min-width: 0; padding: 9px 12px; border: 1px solid var(--border, #d6dbe3); border-radius: 10px; font-size: .95rem; background: var(--card, #fff); color: inherit; }
+.inv-not { color: var(--muted, #64748b); font-size: .85rem; margin: 6px 0 12px; }
+.inv-uyari-kart { border: 1px solid #f5c26b; background: #fff8e6; color: #7a4d00; border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; font-size: .92rem; }
+html[data-theme="dark"] .inv-uyari-kart { background: #2b2410; border-color: #6b5313; color: #f5d78a; }
+.inv-tutar { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.inv-islemler { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.inv-islemler .btn { padding: 5px 10px; font-size: .82rem; }
+.inv-kartlar { display: grid; gap: 10px; }
+.inv-kart { border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 12px; background: var(--card, #fff); }
+.inv-kart-bas { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
+.inv-kart-alt { color: var(--muted, #64748b); font-size: .86rem; margin: 4px 0 8px; line-height: 1.4; }
+.inv-bos { padding: 28px 12px; text-align: center; color: var(--muted, #64748b); }
+.inv-gizli-dosya { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* ── Editör araç çubuğu (şablonun .toolbar görünümü) ──── */
+.inv-arac {
+  position: sticky; top: 8px; z-index: 90;
+  max-width: 210mm; margin: 0 auto 10px auto; padding: 10px 12px;
+  background: #18202c; color: #f8fafc; border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px;
+}
+@media (max-width: 899px) { .inv-arac { top: calc(var(--topbar-h, 56px) + 6px); } }
+.inv-arac-grup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.inv-arac-baslik { font-weight: 600; font-size: 13px; color: #cbd5e1; margin-right: 4px; }
+.inv-btn {
+  appearance: none; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.08); color: #f8fafc;
+  padding: 7px 11px; border-radius: 9px; font-size: 12.5px; font-weight: 500; cursor: pointer; line-height: 1.2;
+  transition: background .15s ease, border-color .15s ease; display: inline-flex; align-items: center; gap: 5px;
+  text-decoration: none; font-family: inherit; white-space: nowrap;
+}
+.inv-btn:hover { background: rgba(255,255,255,0.16); color: #fff; text-decoration: none; }
+.inv-btn:disabled { opacity: .5; cursor: not-allowed; }
+.inv-btn-primary { background: #0f766e; border-color: #14b8a6; color: #fff; font-weight: 600; }
+.inv-btn-primary:hover { background: #0d9488; }
+.inv-btn-kaydet { background: #1d4ed8; border-color: #60a5fa; color: #fff; font-weight: 700; }
+.inv-btn-kaydet:hover { background: #2563eb; }
+.inv-btn-active { background: #1e3a5f; border-color: #60a5fa; color: #dbeafe; }
+.inv-btn-danger { background: rgba(220, 38, 38, 0.18); border-color: rgba(248, 113, 113, 0.35); color: #fecaca; }
+.inv-btn-danger:hover { background: rgba(220, 38, 38, 0.32); }
+
+.inv-bilgi {
+  max-width: 210mm; margin: 0 auto 10px auto; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12.5px; color: var(--muted, #475569);
+}
+.inv-bilgi label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text, #1e293b); }
+.inv-bilgi input { width: 120px; padding: 6px 8px; border: 1px solid var(--border, #cbd5e1); border-radius: 8px; background: var(--card, #fff); color: inherit; font-size: 13px; }
+/* iOS: 16px altı girişte sayfa yakınlaşır (CLAUDE.md iOS Zoom Önleme) */
+@media (max-width: 767px) { .inv-ara input[type="search"], .inv-bilgi input { font-size: 16px; } }
+.inv-durum { font-weight: 600; }
+.inv-durum.kirli { color: #b45309; }
+.inv-durum.temiz { color: #15803d; }
+.inv-ipucu { max-width: 210mm; margin: 0 auto 12px auto; text-align: center; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; color: var(--muted, #475569); }
+.inv-bant { max-width: 210mm; margin: 0 auto 10px auto; padding: 10px 12px; border-radius: 10px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 13px;
+  border: 1px solid #93c5fd; background: #eff6ff; color: #1e3a8a; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.inv-bant.uyari { border-color: #f5c26b; background: #fff8e6; color: #7a4d00; }
+.inv-bant ul { margin: 4px 0 0 18px; padding: 0; }
+.inv-bant .inv-btn { background: #1e293b; }
+html[data-theme="dark"] .inv-bant { background: #13233d; border-color: #1e40af; color: #bfdbfe; }
+html[data-theme="dark"] .inv-bant.uyari { background: #2b2410; border-color: #6b5313; color: #f5d78a; }
+
+/* Sahne: A4 yatay kaydırılabilir (mobilde taşma sayfayı değil yalnız sahneyi kaydırır) */
+.inv-sahne { overflow-x: auto; padding: 4px 4px 26px 24px; -webkit-overflow-scrolling: touch; }
+
+/* ── Modal (z-index ≥ 600) ────────────────────────────── */
+.inv-modal-ovl { position: fixed; inset: 0; z-index: 700; background: rgba(15, 23, 42, .55); display: flex; align-items: center; justify-content: center; padding: 14px; }
+.inv-modal-ovl[hidden] { display: none; }
+.inv-modal { background: var(--card, #fff); color: var(--text, #0f172a); border-radius: 16px; width: min(720px, 100%); max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,.3);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.inv-modal-bas { padding: 14px 16px; border-bottom: 1px solid var(--border, #e2e8f0); font-weight: 700; font-size: 1.05rem; }
+.inv-modal-govde { padding: 12px 16px; overflow-y: auto; flex: 1 1 auto; min-height: 0; font-size: .92rem; }
+.inv-modal-alt { padding: 12px 16px; border-top: 1px solid var(--border, #e2e8f0); display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.inv-onizle { width: 100%; border-collapse: collapse; margin: 6px 0 10px; }
+.inv-onizle th, .inv-onizle td { border-bottom: 1px solid var(--border, #e2e8f0); padding: 5px 6px; text-align: left; vertical-align: top; font-size: .88rem; }
+.inv-onizle th { color: var(--muted, #64748b); font-weight: 600; white-space: nowrap; width: 32%; }
+.inv-onizle.kalem th, .inv-onizle.kalem td { width: auto; white-space: nowrap; }
+.inv-esles { border-radius: 10px; padding: 8px 10px; margin: 0 0 8px; background: #f1f5f9; }
+html[data-theme="dark"] .inv-esles { background: #1a2331; }
+.inv-esles.var { background: #ecfdf5; color: #065f46; }
+html[data-theme="dark"] .inv-esles.var { background: #0f2a20; color: #a7f3d0; }
+.inv-uyarilar { color: #92400e; margin: 6px 0 0 18px; padding: 0; }
+html[data-theme="dark"] .inv-uyarilar { color: #f5d78a; }
+
+/* ── A4 FATURA (şablon v5 — birebir) ──────────────────── */
+#invoicePage, #invoicePage * { box-sizing: border-box; }
+#invoicePage {
+  font-family: "Times New Roman", Times, Georgia, serif;
+  color: #000;
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: normal;
+  text-align: left;
+}
+#invoicePage [contenteditable="true"] { outline: none; border-radius: 2px; transition: background-color 0.12s ease, box-shadow 0.12s ease; }
+#invoicePage [contenteditable="true"]:hover { background-color: rgba(59, 130, 246, 0.08); }
+#invoicePage [contenteditable="true"]:focus { background-color: rgba(59, 130, 246, 0.14); box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.45); }
+@media screen { #invoicePage [data-field="invoiceNumber"]:empty, #invoicePage [data-field="containerNo"]:empty { display: inline-block; min-width: 30mm; min-height: 1em; box-shadow: 0 0 0 1px #ef4444 inset; background: rgba(239, 68, 68, .08); } }
+
+#invoicePage.page {
+  width: 210mm; height: 297mm; margin: 0 auto 30px auto; background: #ffffff;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14);
+  position: relative; display: flex; flex-direction: column; padding: 9mm 0 0 0; overflow: hidden;
+}
+#invoicePage .page-inner { padding: 0 14mm; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#invoicePage.page.no-logo { padding-top: 16mm; }
+#invoicePage.page.no-footer { padding-bottom: 16mm; }
+#invoicePage .is-hidden { display: none !important; }
+
+#invoicePage .header-logo { margin-bottom: 5mm; flex-shrink: 0; }
+#invoicePage .header-logo img { height: 17mm; width: auto; display: block; max-width: none; }
+
+#invoicePage .invoice-title { text-align: center; font-size: 20pt; font-weight: 700; letter-spacing: 0.6px; margin: 0 0 4.5mm 0; line-height: 1; flex-shrink: 0; color: #000; font-family: inherit; }
+
+#invoicePage .meta-row { display: flex; justify-content: flex-end; align-items: baseline; gap: 10mm; padding-right: 12mm; margin-bottom: 1.5mm; font-size: 9.5pt; line-height: 1.2; flex-shrink: 0; }
+#invoicePage .meta-item strong { font-weight: 700; }
+
+#invoicePage .parties-table { width: 100%; border-collapse: collapse; border: 1px solid #000; table-layout: fixed; margin-bottom: 2mm; flex-shrink: 0; }
+#invoicePage .parties-table td { vertical-align: top; padding: 2mm 2.5mm 1.8mm 2.5mm; border-right: 1px solid #000; font-size: 8.5pt; line-height: 1.4; background: transparent; color: #000; }
+#invoicePage .parties-table td:last-child { border-right: none; }
+#invoicePage .party-label { font-size: 8pt; margin-bottom: 1.8mm; }
+#invoicePage .party-name { font-size: 9pt; font-weight: 700; line-height: 1.25; margin-bottom: 1.5mm; }
+#invoicePage .party-addr-label { font-size: 8pt; font-weight: 700; margin-bottom: 1.2mm; }
+#invoicePage .party-line { margin-bottom: 1.4mm; }
+#invoicePage .party-line:last-child { margin-bottom: 0; }
+#invoicePage .buyer-bottom-row { display: flex; justify-content: space-between; align-items: baseline; padding-right: 8mm; margin-top: 1.5mm; }
+#invoicePage .buyer-city { font-family: Arial, Helvetica, sans-serif; font-size: 8.8pt; font-weight: 700; }
+#invoicePage .buyer-email { font-family: Arial, Helvetica, sans-serif; font-size: 7.8pt; font-weight: 700; }
+
+#invoicePage .main-table-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#invoicePage .main-table { width: 100%; height: 100%; border-collapse: collapse; border: 1px solid #000; table-layout: fixed; }
+#invoicePage .main-table th,
+#invoicePage .main-table td { border: 1px solid #000; padding: 1.5mm 1.2mm; font-size: 8.3pt; line-height: 1.25; word-break: normal; overflow-wrap: normal; background: transparent; color: #000; }
+#invoicePage .main-table thead th { text-align: center; vertical-align: middle; font-size: 7.3pt; font-weight: 700; padding: 2mm 0.8mm; line-height: 1.2; text-transform: none; letter-spacing: normal; position: static; }
+#invoicePage .goods-row td { text-align: center; vertical-align: middle; height: 9.5mm; position: relative; }
+#invoicePage .goods-row td.col-boxes,
+#invoicePage .goods-row td.col-desc,
+#invoicePage .goods-row td.col-price,
+#invoicePage .goods-row td.col-total { font-weight: 700; }
+#invoicePage .goods-row td.col-packing { font-size: 7.5pt; line-height: 1.15; }
+#invoicePage .row-delete-btn {
+  position: absolute; left: -18px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; border-radius: 50%; border: none;
+  background: #ef4444; color: #fff; font-size: 11px; line-height: 16px; text-align: center; cursor: pointer; opacity: 0; transition: opacity 0.15s;
+  padding: 0; font-family: Arial, sans-serif; min-height: 0; box-shadow: none;
+}
+#invoicePage .goods-row:hover .row-delete-btn,
+#invoicePage .row-delete-btn:focus { opacity: 1; }
+@media (hover: none) { #invoicePage .row-delete-btn { opacity: .85; } }
+#invoicePage .grand-total-row td { height: 8.5mm; vertical-align: middle; font-weight: 700; }
+#invoicePage .grand-total-label { text-align: right; padding-right: 2.5mm !important; font-size: 8.5pt; }
+#invoicePage .grand-total-value { text-align: center; font-size: 10pt; font-weight: 700; }
+#invoicePage .details-row { height: 100%; }
+#invoicePage .details-row td { vertical-align: top; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 0; }
+#invoicePage .details-content { padding: 3.5mm 2.5mm 2mm 2.5mm; height: 100%; display: flex; flex-direction: column; justify-content: space-between; }
+#invoicePage .kv-table { width: 100%; border-collapse: collapse; border: none; }
+#invoicePage .kv-table td { border: none !important; padding: 1.05mm 0.5mm !important; font-size: 8.4pt; line-height: 1.25; vertical-align: top; }
+#invoicePage .kv-key { width: 34mm; font-weight: 400; white-space: nowrap; }
+#invoicePage .kv-colon { width: 3mm; text-align: center; }
+#invoicePage .kv-val { font-weight: 700; }
+#invoicePage .kv-val-lg { font-size: 9.5pt; font-weight: 700; }
+#invoicePage .notes-area { margin-top: 3mm; font-size: 8pt; line-height: 1.3; }
+#invoicePage .notes-area strong { font-weight: 700; }
+#invoicePage .stamp-wrap { display: flex; justify-content: flex-end; padding: 1mm 8mm 0.5mm 0; min-height: 24mm; align-items: center; }
+#invoicePage .stamp-wrap img { width: 43mm; height: auto; user-select: none; pointer-events: none; max-width: none; }
+#invoicePage .stamp-hidden img { display: none; }
+#invoicePage .footer { margin-top: 2mm; text-align: center; padding-bottom: 1mm; flex-shrink: 0; }
+#invoicePage .footer-emblem { height: 8.5mm; width: auto; display: block; margin: 0 auto 1.2mm auto; max-width: none; }
+#invoicePage .footer-text { font-family: Arial, Helvetica, sans-serif; font-size: 7.5pt; font-weight: 700; line-height: 1.45; color: #111; }
+#invoicePage .footer-bar { width: 96%; height: 3.2mm; margin: 1.5mm auto 3.5mm auto; flex-shrink: 0; background: linear-gradient(90deg, #9a0300 0%, #9a0300 44%, #016700 47.5%, #016700 100%); }
+
+/* ── YAZDIRMA: yalnız A4 sayfa ────────────────────────── */
+@page { size: A4 portrait; margin: 0; }
+
+@media print {
+  html, body {
+    width: 210mm !important; height: 297mm !important; min-height: 0 !important;
+    margin: 0 !important; padding: 0 !important; overflow: hidden !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
+  /* uygulama kabuğu (bilinenler) */
+  body.inv-sayfa .desktop-sidebar, body.inv-sayfa .topbar, body.inv-sayfa .topnav, body.inv-sayfa .bottomnav,
+  body.inv-sayfa .bn-sheet-ovl, body.inv-sayfa .flash, body.inv-sayfa .inv-arac, body.inv-sayfa .inv-bilgi, body.inv-sayfa .inv-ipucu,
+  body.inv-sayfa .inv-bant, body.inv-sayfa .inv-modal-ovl, body.inv-sayfa .inv-liste, body.inv-sayfa .no-print,
+  body.inv-sayfa #invoicePage .row-delete-btn { display: none !important; }
+  /* geri kalan her şey: fatura sayfası ve atalar (.inv-yol) dışında gizli */
+  body.inv-sayfa *:not(.inv-yol):not(#invoicePage):not(#invoicePage *) { display: none !important; }
+  body.inv-sayfa .inv-yol {
+    display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important;
+    background: #fff !important; width: auto !important; max-width: none !important; min-height: 0 !important; height: auto !important;
+    transform: none !important; overflow: visible !important; position: static !important;
+  }
+  body.inv-sayfa #invoicePage.page {
+    margin: 0 !important; box-shadow: none !important; width: 210mm !important; height: 297mm !important;
+    page-break-after: avoid; page-break-inside: avoid; break-after: avoid; break-inside: avoid;
+  }
+  #invoicePage [contenteditable],
+  #invoicePage [contenteditable="true"],
+  #invoicePage [contenteditable="true"]:hover,
+  #invoicePage [contenteditable="true"]:focus,
+  #invoicePage .meta-item,
+  #invoicePage .meta-item strong,
+  #invoicePage *:focus {
+    background: transparent !important; box-shadow: none !important; outline: none !important;
+    border-color: inherit !important; -webkit-tap-highlight-color: transparent !important;
+  }
+  #invoicePage .meta-item strong { border: none !important; }
+}

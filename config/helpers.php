@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v646');
+    define('APP_SURUM', 'v647');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -551,6 +551,8 @@ function nav_muhasebe_gruplari(): array {
         'fatura' => ['Fatura', '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6"/>', [
             'alis_faturalari.php' => ['Alış Faturaları', '📑'], 'satis_faturalari.php' => ['Satış Faturaları', '🧾'],
             'sevk_irsaliyeleri.php' => ['Sevk İrsaliyeleri', '🚚'], 'alinan_siparis_fisleri.php' => ['Alınan Sipariş Fişleri', '📦'],
+            // v647: Invoice Hazırla (İngilizce ihracat invoice'u: A4 editör + arşiv + e-faturadan doldur; config/invoice_core.php)
+            'invoice_hazirla.php' => ['Invoice Hazırla', '🌐'],
             'fatura_tanimlari.php' => ['Fatura Tanımları', '🗂️']]],
         // v587 (ERP Faz 1): Genel Muhasebe (TDHP), Yevmiye, Mizan/Mali Tablolar, e-Dönüşüm, Risk/BA-BS/Kur Farkı
         'genel_muhasebe' => ['Genel Muhasebe', '<path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5M8 17h8"/>', [

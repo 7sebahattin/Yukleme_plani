@@ -102,6 +102,12 @@ foreach ($gruplar as $slug => $g) {
             ok("$dosya: çalışan modül — op_tanim_govde( (tablo yoksa kurulum notu)", str_contains($s, 'op_tanim_govde('));
             ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
             ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
+        } elseif (str_contains($s, 'config/invoice_core.php')) {
+            // v647: Invoice Hazırla — çalışan sayfa; tablo yoksa kurulum notu (invoice_hazir); yazmalar invoice_kaydet.php; yalnız GET.
+            ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
+            ok("$dosya: çalışan modül — invoice_hazir( (tablo yoksa kurulum notu)", str_contains($s, 'invoice_hazir('));
+            ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
+            ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
         } elseif ($dosya === 'palet_fisleri.php') {
             // v530: Palet Fişleri aktif, yöneticiye açık Excel tarzı tablo sayfası.
             ok("$dosya: yönetim tablosu", str_contains($s, 'id="pfTable"'));

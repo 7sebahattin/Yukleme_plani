@@ -42,7 +42,7 @@ foreach ($adminRows as $row) matrix_ok($row['actions']===[],'Admin-only row inve
 $catalogRoutes=[]; $adminKonsolu=['depo_tanimlari.php']; foreach (nav_muhasebe_gruplari() as $gk=>[,,$pages]) foreach ($pages as $route=>$_) $catalogRoutes[]=$route;
 matrix_ok(!isset(nav_muhasebe_gruplari()['admin_konsolu']),'Admin Konsolu group reappeared (v566)');
 foreach ($adminKonsolu as $route) matrix_ok(!in_array($route,$catalogRoutes,true),'Yönetim-only page leaked into muhasebe catalog: '.$route);
-matrix_ok(count($catalogRoutes)===37,'Menu catalog size changed (v626: + Logo Aktarım → 37)');
+matrix_ok(count($catalogRoutes)===38,'Menu catalog size changed (v626: + Logo Aktarım → 37; v647: + Invoice Hazırla → 38)');
 foreach (['ihracat_faturasi_maliyeti.php','beyanname_siparis_proforma.php','dovizli_cari_fis.php','stok_donusum_fisleri.php','kantar_fisleri.php','wms_stok_yonetim.php','yukleme_v2.php','satinalma_yonetim.php','uretim_bom.php','onay_merkezi.php','banka_yonetim.php','ik_bordro.php','crm_yonetim.php','sabit_kiymet.php','finans_planlama.php'] as $goneRoute) matrix_ok(!in_array($goneRoute,$catalogRoutes,true),'Removed menu page reappeared: '.$goneRoute);
 $adminRoutes=array_column($adminRows,'route');
 foreach ($adminKonsolu as $route) matrix_ok(in_array($route,$adminRoutes,true),'Şube/Depo Tanımları must stay admin-only: '.$route);
