@@ -1,6 +1,6 @@
 # SEBO Köprüsü — Faz 1 (referans kartları, eşleme, köprü ajanı)
 
-Durum: Faz 1 kodu hazır (sahip GO'su 2026-12-12: MySQL tabloları migrate.php kartıyla). **SEBO'ya yazma/silme YOK** — köprü yalnız okur. Faz 2 (palet fişi ikiz görünümü) ve Faz 3 (SEBO'ya gönderim/silme) ayrı GO ister.
+Durum: Faz 1 kodu hazır (sahip GO'su 2026-12-12: MySQL tabloları migrate.php kartıyla). **SEBO'ya yazma/silme YOK** — köprü yalnız okur. Faz 2 (palet fişi ikiz görünümü) uygulandı → `docs/SEBO_FAZ2_PALET.md`. Faz 3 (SEBO'ya gönderim/silme) ayrı GO ister.
 
 ## 1. Akış
 
@@ -82,4 +82,4 @@ Gerçek SEBO kopyasında doğrulandı (2026-12-12): kart sayıları cari 233 · 
 
 1. Sunucuda Firebird kullanıcı adı/parolası (SEBO'nun kullandığı ya da salt okunur ayrı hesap) ve veritabanı yolu/alias'ı — yalnız ajanın `ayar.php` dosyasına yazılır.
 2. Canlı sitede `HKS_CRED_KEY` tanımlı değilse `SEBO_KOPRU_ANAHTAR`.
-3. Faz 2 için GO.
+3. ~~Faz 2 için GO~~ — verildi (2026-12-13), bkz. `docs/SEBO_FAZ2_PALET.md`.

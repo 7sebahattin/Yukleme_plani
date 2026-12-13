@@ -409,12 +409,38 @@ interface SeboKartKaynagi
     public function kullanimHam(): array;
 }
 
-final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi
+/**
+ * Faz 2 köprü ajanı: palet fişi aynası (IHRACATPALET + IHRACATPALETDETAY) ve GUNCE değişiklik günlüğü.
+ * Kolon listeleri SABİT (2026-12-12 gerçek şemadan doğrulandı); hepsi bekçili tek okuma kapısından geçer. YAZMA YOK.
+ */
+interface SeboPaletKaynagi
+{
+    /** GUNCE'deki en büyük REF (günlük boşsa 0). */
+    public function gunceSonRef(): int;
+
+    /** @return list<array{REF:mixed,BELGE_REF:mixed,USER_ACT:mixed}> palet fişi (BELGE_TIPI = 'PF') günlük kayıtları, REF > $sonra, REF sırasıyla */
+    public function paletGunce(int $sonra, int $limit): array;
+
+    /** @return list<array<string,mixed>> başlıklar, REF > $sonra, REF sırasıyla, en çok $limit */
+    public function paletBasliklarAralik(int $sonra, int $limit): array;
+
+    /** @param list<int> $refler @return list<array<string,mixed>> bu REF'lerin başlıkları (olmayan dönmez) */
+    public function paletBasliklarRef(array $refler): array;
+
+    /** @param list<int> $belgeRefler @return list<array<string,mixed>> bu başlıkların detayları (BAG = başlık REF'i) */
+    public function paletDetaylar(array $belgeRefler): array;
+}
+
+/** Palet başlığı sabit kolon listesi (IHRACATPALET, 15 kolon). */
+const SEBO_PALET_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, ACIKLAMA2, YUKLEME_REF, SUBE_REF, TRN_SUBE_REF, USER_NAME, USER_ACT, USER_TIME';
+
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi
 {
     private ?PDO $pdo = null;
     private bool $surucuSaltOkunur = false;
     /** @var array<string,list<array>> */
     private array $kolonOnbellek = [];
+    private ?string $bagOnbellek = null;   // Faz 2: palet detay bağ kolonu (bağlantı başına bir kez çözülür)
 
     /** @param array<string,string> $ayar sebo_ayar_yukle() çıktısı */
     public function __construct(#[\SensitiveParameter] private readonly array $ayar) {}
@@ -644,6 +670,52 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi
             }
         }
         return $o;
+    }
+
+    // --- Faz 2: palet fişi aynası ---------------------------------------------------------------
+
+    /** @param list<mixed> $refler → doğrulanmış pozitif tam sayılar (en çok 500; Firebird parametre sınırı altında) */
+    private static function refListesi(array $refler): array
+    {
+        $o = [];
+        foreach ($refler as $r) {
+            if (is_int($r) || (is_string($r) && ctype_digit($r))) { $r = (int)$r; if ($r > 0) $o[$r] = $r; }
+        }
+        if (count($o) > 500) throw new SeboHata(SeboHata::BEKCI, 'Tek sorguda en çok 500 REF.');
+        return array_values($o);
+    }
+
+    public function gunceSonRef(): int
+    {
+        return (int)($this->sec('SELECT MAX(REF) AS M FROM GUNCE')[0]['M'] ?? 0);
+    }
+
+    public function paletGunce(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec("SELECT FIRST $limit REF, BELGE_REF, USER_ACT FROM GUNCE WHERE BELGE_TIPI = 'PF' AND REF > ? ORDER BY REF", [max(0, $sonra)]);
+    }
+
+    public function paletBasliklarAralik(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_PALET_BASLIK_KOLON . ' FROM IHRACATPALET WHERE REF > ? ORDER BY REF', [max(0, $sonra)]);
+    }
+
+    public function paletBasliklarRef(array $refler): array
+    {
+        $r = self::refListesi($refler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_PALET_BASLIK_KOLON . ' FROM IHRACATPALET WHERE REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY REF', $r);
+    }
+
+    public function paletDetaylar(array $belgeRefler): array
+    {
+        $r = self::refListesi($belgeRefler);
+        if (!$r) return [];
+        $bag = $this->bagOnbellek ??= sebo_palet_detay_bag($this, (string)($this->ayar['palet_detay_bag'] ?? ''))['kolon'];   // doğrulanmış tanımlayıcı
+        return $this->sec("SELECT REF, $bag AS BAG, CARI_REF, STOK_REF, AMBALAJ_REF, AMB_DARA, ADET, DARALI, DARA, SAFI FROM IHRACATPALETDETAY WHERE $bag IN ("
+            . implode(',', array_fill(0, count($r), '?')) . ") ORDER BY $bag, REF", $r);
     }
 }
 

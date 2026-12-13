@@ -92,6 +92,7 @@ function role_permission_matrix(): array {
                 'palet_fisleri' => 'Ekle = yeni ve çoğaltılan fiş; Düzenle = düzeltme; Sil = fiş silme. Kilitli kayıt için ayrıca “Kilit aç” gerekir.',
                 'ihracat_tanimlari' => 'Ekle = yeni tanım; Düzenle = ad/sıra düzeltme ve aktif/pasif; Sil = tanım silme. Varsayılan kapalı (yalnız yönetici).',
                 'cari_logo_aktarim' => 'Ekle = Logo dosyası yükleme ve cari kartlara aktarma (aktarma için ayrıca Cari İşlemler Ekle gerekir). Varsayılan kapalı (yalnız yönetici).',
+                'sebo_palet_fisleri' => 'Yalnız Gör: SEBO palet fişlerinin salt okunur ikizi (düzenleme/silme yok). Varsayılan kapalı (yalnız yönetici).',
                 'sebo_esleme' => 'Düzenle = SEBO kartı ↔ bizim kart eşlemesini kaydetme/kaldırma. Köprüyü çalıştırma/durdurma ve anahtar yalnız yönetici. Varsayılan kapalı (yalnız yönetici).',
                 default => '',
             };

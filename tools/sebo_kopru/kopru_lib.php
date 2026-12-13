@@ -1,9 +1,11 @@
 <?php
 // =========================================================
-// tools/sebo_kopru/kopru_lib.php — SEBO köprü ajanı çekirdeği (Faz 1: YALNIZ OKUR)
+// tools/sebo_kopru/kopru_lib.php — SEBO köprü ajanı çekirdeği (Faz 1 + Faz 2: YALNIZ OKUR)
 //
 // SEBO ağındaki makinede çalışır: Firebird sunucusundan (yerel ağ / localhost) referans kartlarını ve palet fişlerindeki
 // kullanım sayılarını SALT-OKUNUR adaptörle (config/sebo_firebird.php) okur, siteye (sebo_kopru.php) imzalı HTTPS ile gönderir.
+// Faz 2: palet fişlerini (IHRACATPALET + detay) aynalar — ilk/günlük TAM okuma (REF sayfaları), arada GUNCE günlüğünden
+// ARTIMLI okuma (yalnız değişen belgeler). İlerleme noktası (son GUNCE.REF) sitede tutulur; ajan nabızla öğrenir.
 // Firebird'e YAZMAZ; site komutu "dur" ise Firebird'e hiç bağlanmaz, yalnız nabız atar.
 // Durum dosyası (sayaç + satır özetleri) ajanın veri klasöründedir; anahtar/parola günlüğe yazılmaz.
 // =========================================================
@@ -18,9 +20,11 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php'] as $__f) {
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.0.0';
+const SEBO_AJAN_SURUM = '1.1.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
+const SEBO_AJAN_PALET_SAYFA = 1000;         // Faz 2: tam okumada sayfa başına başlık (= bir istek)
+const SEBO_AJAN_GUNCE_SAYFA = 2000;         // Faz 2: artımlı turda bir kerede okunan GUNCE kaydı
 
 /**
  * Ajan ayarı: SEBO bağlantısı (sebo_ayar_yukle — aynı dosyadan) + köprü ayarları.
@@ -109,6 +113,37 @@ function ajan_kullanim_satirlari(array $ham): array
     return $o;
 }
 
+/**
+ * Faz 2: Firebird başlık + detay satırları → site sözleşmesi (küçük harf anahtarlar, CHAR boşlukları kırpılmış,
+ * sayılar OLDUĞU GİBİ — dönüştürme/yuvarlama yok). @param list<array> $basliklar @param list<array> $detaylar (BAG = başlık REF)
+ * @return list<array<string,mixed>>
+ */
+function ajan_palet_satirlari(array $basliklar, array $detaylar): array
+{
+    $metin = static fn(mixed $v): ?string => $v === null ? null : trim((string)$v);
+    $deger = static fn(mixed $v): mixed => is_string($v) ? trim($v) : $v;
+    $grup = [];
+    foreach ($detaylar as $d) {
+        $grup[(int)$d['BAG']][] = [
+            'ref' => (int)$d['REF'], 'cari_ref' => $deger($d['CARI_REF'] ?? null), 'stok_ref' => $deger($d['STOK_REF'] ?? null),
+            'ambalaj_ref' => $deger($d['AMBALAJ_REF'] ?? null), 'amb_dara' => $deger($d['AMB_DARA'] ?? null), 'adet' => $deger($d['ADET'] ?? null),
+            'darali' => $deger($d['DARALI'] ?? null), 'dara' => $deger($d['DARA'] ?? null), 'safi' => $deger($d['SAFI'] ?? null),
+        ];
+    }
+    $o = [];
+    foreach ($basliklar as $b) {
+        $ref = (int)$b['REF'];
+        $o[] = [
+            'ref' => $ref, 'tarih' => $metin($b['TARIH'] ?? null), 'belge_no' => $deger($b['BELGE_NO'] ?? null), 'parti_no' => $metin($b['PARTI_NO'] ?? null),
+            'cari_ref' => $deger($b['CARI_REF'] ?? null), 'palet_ref' => $deger($b['PALET_REF'] ?? null), 'plt_dara' => $deger($b['PLT_DARA'] ?? null),
+            'aciklama' => $metin($b['ACIKLAMA'] ?? null), 'aciklama2' => $metin($b['ACIKLAMA2'] ?? null), 'yukleme_ref' => $deger($b['YUKLEME_REF'] ?? null),
+            'sube_ref' => $deger($b['SUBE_REF'] ?? null), 'trn_sube_ref' => $deger($b['TRN_SUBE_REF'] ?? null), 'user_name' => $metin($b['USER_NAME'] ?? null),
+            'user_act' => $metin($b['USER_ACT'] ?? null), 'user_time' => $metin($b['USER_TIME'] ?? null), 'detay' => $grup[$ref] ?? [],
+        ];
+    }
+    return $o;
+}
+
 function ajan_satir_ozeti(array $s): string
 {
     return sha1((string)json_encode($s, JSON_UNESCAPED_UNICODE));
@@ -118,7 +153,7 @@ function ajan_satir_ozeti(array $s): string
 final class AjanDurum
 {
     /** @var array{sayac:int,ozet:array<string,array<string,string>>,son_tam:array<string,int>,kullanim_ozet:string,kullanim_zaman:int} */
-    public array $v = ['sayac' => 0, 'ozet' => [], 'son_tam' => [], 'kullanim_ozet' => '', 'kullanim_zaman' => 0];
+    public array $v = ['sayac' => 0, 'ozet' => [], 'son_tam' => [], 'kullanim_ozet' => '', 'kullanim_zaman' => 0, 'palet_son_tam' => 0];
 
     public function __construct(private readonly string $dosya)
     {
@@ -167,6 +202,7 @@ final class KopruAjani
     private $log;
     /** @var array<string,mixed> */
     private array $son = ['fb' => '', 'hata_kategori' => ''];
+    private ?int $paletGunceSon = null;
 
     public function __construct(
         #[\SensitiveParameter] private readonly string $anahtar,
@@ -224,8 +260,10 @@ final class KopruAjani
             }
             $kul = ajan_kullanim_satirlari($this->kaynak->kullanimHam());
             $ozet['kullanim'] = $this->kullanimGonder($kul, $tamIste);
+            $paletGunce = isset($nabiz['palet_gunce']) && is_numeric($nabiz['palet_gunce']) ? (int)$nabiz['palet_gunce'] : null;
+            $ozet['palet'] = $this->paletSenkron($tamIste, !empty($nabiz['palet_hazir']), $paletGunce);
             $this->son = ['fb' => 'tamam', 'hata_kategori' => '', 'kart_say' => $sayilar, 'son_tur' => date('Y-m-d H:i:s'),
-                          'tur_ms' => (int)round((($this->saat)() - $bas) * 1000)];
+                          'tur_ms' => (int)round((($this->saat)() - $bas) * 1000)] + ($this->paletGunceSon !== null ? ['palet_gunce' => $this->paletGunceSon] : []);
             if ($tamIste) $this->istek(['islem' => 'tam_bitti']);
         } catch (SeboHata $e) {
             $this->son = ['fb' => 'hata', 'hata_kategori' => $e->kategori, 'son_tur' => date('Y-m-d H:i:s')];
@@ -261,6 +299,66 @@ final class KopruAjani
         if ($tam) $this->durum->v['son_tam'][$tur] = $simdi;
         $this->durum->kaydet();
         return ($tam ? 'tam ' : 'fark ') . count($gonder);
+    }
+
+    /**
+     * Faz 2: palet fişi aynası. Tam okuma: istenince, site ilerleme noktası bilmiyorsa (ilk kurulum) ya da günde bir.
+     * Tam: önce GUNCE'nin son REF'i alınır (okuma sırasında olan değişiklik sonraki artımlı turda yakalanır), sonra tüm
+     * başlıklar REF sayfalarıyla okunur ve gönderilir; sonunda okunan sayı ile palet_tam_bitti (site, sayılar tutarsa görülmeyenleri silindi işaretler).
+     * Artımlı: GUNCE'de site noktasından sonraki PF kayıtlarının belgeleri yeniden okunur; SEBO'da olmayan = palet_sil.
+     * İlerleme noktası her partinin SONUNDA (tüm parçalar gittikten sonra) ilerletilir: yarıda kesilirse aynı parti yeniden okunur.
+     */
+    private function paletSenkron(bool $tamIste, bool $hazir, ?int $siteGunce): string
+    {
+        if (!$hazir) return 'kurulum_yok';
+        if (!$this->kaynak instanceof SeboPaletKaynagi) return 'kaynak_yok';
+        $k = $this->kaynak;
+        $simdi = (int)($this->saat)();
+        $tam = $tamIste || $siteGunce === null || $simdi - (int)($this->durum->v['palet_son_tam'] ?? 0) >= SEBO_AJAN_TAM_ARALIK_SN;
+        if ($tam) {
+            $gunceSon = $k->gunceSonRef();
+            $kimlik = 'T' . date('ymdHis') . bin2hex(random_bytes(4));
+            $son = 0; $okunan = 0;
+            while (true) {
+                $b = $k->paletBasliklarAralik($son, SEBO_AJAN_PALET_SAYFA);
+                if (!$b) break;
+                $refler = array_map(static fn(array $r): int => (int)$r['REF'], $b);
+                $d = [];
+                foreach (array_chunk($refler, 500) as $p) array_push($d, ...$k->paletDetaylar($p));
+                $this->istek(['islem' => 'palet', 'tam_kimlik' => $kimlik, 'satirlar' => ajan_palet_satirlari($b, $d)]);
+                $okunan += count($b);
+                $son = max($refler);
+                if (count($b) < SEBO_AJAN_PALET_SAYFA) break;
+            }
+            $this->istek(['islem' => 'palet_tam_bitti', 'tam_kimlik' => $kimlik, 'gunce_ref' => $gunceSon, 'okunan' => $okunan]);
+            $this->durum->v['palet_son_tam'] = $simdi;
+            $this->durum->kaydet();
+            $this->paletGunceSon = $gunceSon;
+            ($this->log)("Palet fişleri: tam okuma $okunan başlık (GUNCE $gunceSon).");
+            return 'tam ' . $okunan;
+        }
+        $konum = (int)$siteGunce;
+        $islenen = 0;
+        while (true) {
+            $g = $k->paletGunce($konum, SEBO_AJAN_GUNCE_SAYFA);
+            if (!$g) break;
+            $enSon = $konum;
+            $belgeler = [];
+            foreach ($g as $r) { $belgeler[(int)$r['BELGE_REF']] = true; $enSon = max($enSon, (int)$r['REF']); }
+            foreach (array_chunk(array_keys($belgeler), 500) as $p) {
+                $b = $k->paletBasliklarRef($p);
+                $var = array_map(static fn(array $r): int => (int)$r['REF'], $b);
+                if ($b) $this->istek(['islem' => 'palet', 'satirlar' => ajan_palet_satirlari($b, $k->paletDetaylar($var))]);
+                $yok = array_values(array_diff($p, $var));
+                if ($yok) $this->istek(['islem' => 'palet_sil', 'refler' => $yok]);
+            }
+            $this->istek(['islem' => 'palet', 'satirlar' => [], 'gunce_ref' => $enSon]);   // parti bitti → ilerleme noktası
+            $islenen += count($belgeler);
+            $konum = $enSon;
+            if (count($g) < SEBO_AJAN_GUNCE_SAYFA) break;
+        }
+        $this->paletGunceSon = $konum;
+        return $islenen ? 'artimli ' . $islenen : 'degisiklik_yok';
     }
 
     private function kullanimGonder(array $kul, bool $tamIste): string

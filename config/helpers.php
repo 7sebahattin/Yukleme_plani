@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v648');
+    define('APP_SURUM', 'v649');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -566,6 +566,8 @@ function nav_muhasebe_gruplari(): array {
             'mal_kabul_fisleri.php' => ['Mal Kabul Fişleri', '📋'],
             // SEBO köprüsü Faz 1: SEBO kartı ↔ bizim kart eşlemesi + köprü ajanı yönetimi (config/sebo_kopru_core.php)
             'sebo_esleme.php' => ['SEBO Eşleme', '🔗'],
+            // SEBO köprüsü Faz 2: SEBO palet fişlerinin salt okunur ikizi (config/sebo_palet_core.php)
+            'sebo_palet_fisleri.php' => ['SEBO Palet Fişleri', '📦'],
             // v612: Operasyon Tanımları (dosya/slug `ihracat_tanimlari` SABİT; config/operasyon_tanim.php)
             'ihracat_tanimlari.php' => ['Operasyon Tanımları', '🗂️']]],
         // v555: "İhracat Programı" grubu menüden kaldırıldı (sayfalar başka adlarla kullanılıyor).

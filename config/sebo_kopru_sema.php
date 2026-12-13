@@ -14,6 +14,12 @@
 //                     yeniden oynatma sayacı, son nabız, ajan sürümü, son hata.
 //   sebo_sync_state — kapsam bazlı son okuma noktası (kart:cari … ; Faz 2'de GUNCE.REF ilerlemesi).
 //   sebo_sync_jobs  — içe alma / gönderim kuyruğu (Faz 1'de BOŞ durur; gönderim Faz 3 ve ayrı GO).
+//
+// Faz 2 (sahip GO'su 2026-12-13) — aynı kartla kurulan 2 AYNA tablo (SEBO palet fişlerinin salt okunur ikizi):
+//   sebo_palet_fisleri   — IHRACATPALET başlıkları (sebo_ref = SEBO REF, tekil). SEBO'da silinen fiş SİLİNMEZ, `silindi = 1`.
+//   sebo_palet_detaylari — IHRACATPALETDETAY satırları (belge_ref = başlık REF'i). Ayna olduğu için başlık her
+//                          yenilendiğinde o başlığın detay aynası silinip yeniden yazılır (SEBO'ya hiçbir şey yazılmaz).
+//   Bunlar Faz 1 tablolarından AYRI denetlenir (sebo_palet_hazir): kart yeniden çalıştırılana dek Faz 1 çalışmaya devam eder.
 // =========================================================
 declare(strict_types=1);
 
@@ -131,6 +137,71 @@ function sebo_kopru_tablolar(): array
     ];
 }
 
+/** Faz 2: palet fişi ayna tabloları (yalnız migrate.php › "SEBO Köprüsü" kartı). @return array<string,string> */
+function sebo_palet_tablolar(): array
+{
+    return [
+        'sebo_palet_fisleri' => "CREATE TABLE IF NOT EXISTS `sebo_palet_fisleri` (
+  `id`            INT AUTO_INCREMENT PRIMARY KEY,
+  `sebo_ref`      BIGINT         NOT NULL,
+  `tarih`         DATE           NULL DEFAULT NULL,
+  `belge_no`      BIGINT         NULL DEFAULT NULL,
+  `parti_no`      VARCHAR(40)    NOT NULL DEFAULT '',
+  `cari_ref`      BIGINT         NULL DEFAULT NULL,
+  `palet_ref`     BIGINT         NULL DEFAULT NULL,
+  `plt_dara`      DECIMAL(14,4)  NULL DEFAULT NULL,
+  `aciklama`      VARCHAR(160)   NOT NULL DEFAULT '',
+  `aciklama2`     VARCHAR(160)   NOT NULL DEFAULT '',
+  `yukleme_ref`   BIGINT         NULL DEFAULT NULL,
+  `sube_ref`      BIGINT         NULL DEFAULT NULL,
+  `trn_sube_ref`  BIGINT         NULL DEFAULT NULL,
+  `user_name`     VARCHAR(20)    NOT NULL DEFAULT '',
+  `user_act`      VARCHAR(20)    NOT NULL DEFAULT '',
+  `user_time`     DATETIME       NULL DEFAULT NULL,
+  `iptal`         TINYINT(1)     NOT NULL DEFAULT 0,
+  `silindi`       TINYINT(1)     NOT NULL DEFAULT 0,
+  `ozet_hash`     CHAR(40)       NOT NULL DEFAULT '',
+  `tam_kimlik`    VARCHAR(40)    NOT NULL DEFAULT '',
+  `ilk_gorulme`   DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `son_gorulme`   DATETIME       NULL DEFAULT NULL,
+  `degisme`       DATETIME       NULL DEFAULT NULL,
+  UNIQUE KEY `uq_sebopf_ref` (`sebo_ref`),
+  KEY `idx_sebopf_tarih` (`tarih`, `sebo_ref`),
+  KEY `idx_sebopf_belge` (`belge_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_palet_detaylari' => "CREATE TABLE IF NOT EXISTS `sebo_palet_detaylari` (
+  `id`            INT AUTO_INCREMENT PRIMARY KEY,
+  `sebo_ref`      BIGINT         NOT NULL,
+  `belge_ref`     BIGINT         NOT NULL,
+  `cari_ref`      BIGINT         NULL DEFAULT NULL,
+  `stok_ref`      BIGINT         NULL DEFAULT NULL,
+  `ambalaj_ref`   BIGINT         NULL DEFAULT NULL,
+  `amb_dara`      DECIMAL(12,2)  NULL DEFAULT NULL,
+  `adet`          DECIMAL(14,3)  NULL DEFAULT NULL,
+  `darali`        DECIMAL(14,4)  NULL DEFAULT NULL,
+  `dara`          DECIMAL(14,4)  NULL DEFAULT NULL,
+  `safi`          DECIMAL(14,4)  NULL DEFAULT NULL,
+  UNIQUE KEY `uq_sebopd_ref` (`sebo_ref`),
+  KEY `idx_sebopd_belge` (`belge_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Faz 2 ayna tabloları var mı? (Faz 1'den ayrı; olumlu sonuç istek içi önbellekte.) */
+function sebo_palet_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        foreach (array_keys(sebo_palet_tablolar()) as $t) $pdo->query("SELECT 1 FROM `$t` LIMIT 0");
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /** Beş tablo da var mı? İstek içi önbellek (yalnız olumlu sonuç; PDO başına). */
 function sebo_kopru_hazir(PDO $pdo): bool
 {
@@ -154,7 +225,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }
