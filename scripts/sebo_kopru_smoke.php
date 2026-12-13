@@ -6,7 +6,8 @@
 //   silinme, SEBO değeri olduğu gibi, Firebird hatası) · 5 eşleme kuralları (birincil, devretme, pasif, öneri, rapor) ·
 //   6 yetki kapıları (gerçek sayfa/uç alt süreçte: yönetici açık · ilgisiz izinli rol kapalı · yalnız yeni anahtarlı rol açık;
 //   köprü yönetimi yalnız yönetici) · 8 Faz 2 palet fişi aynası (tam/artımlı GUNCE okuma, yarıda kesilme, silinme,
-//   uzlaştırma, doğrulama, liste/toplam, sayfa yetki kapısı) · 7 statik değişmezler (Firebird'e yazma yolu yok, sitede adaptör yok, sır dosyaları gitignore).
+//   uzlaştırma, doğrulama, liste/toplam, sayfa yetki kapısı) · 9 araç yükleme aynası (aynı desen: tam/artımlı GUNCE 'AY',
+//   kesinti, silinme, tutarlılık denetimi, palet fişi bağı, kişisel veri okunmaz, liste/ayrıntı, sayfa kapısı) · 7 statik değişmezler (Firebird'e yazma yolu yok, sitede adaptör yok, sır dosyaları gitignore).
 // =========================================================
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit(1);
@@ -29,12 +30,12 @@ echo "=== 1. Şema ===\n";
 ok('kurulum öncesi sebo_kopru_hazir false', !sebo_kopru_hazir($db));
 $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
 $r = sebo_kopru_migrate($db);
-ok('11 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 11 && in_array('tohum', array_column($r, 'durum'), true));
+ok('13 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1 + araç yükleme aynası: 2) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 13 && in_array('tohum', array_column($r, 'durum'), true));
 ok('sebo_kopru_hazir true', sebo_kopru_hazir($db));
 ok('ajan DURDURULMUŞ başlar, tam okuma istenmiş', $tek('SELECT durum_istek FROM sebo_kopru WHERE id = 1') === 'dur' && (int)$tek('SELECT tam_iste FROM sebo_kopru WHERE id = 1') === 1);
 $r2 = sebo_kopru_migrate($db);
 ok('ikinci çalıştırma: hepsi "var", tohum tekrarlanmaz', array_unique(array_column($r2, 'durum')) === ['var'] && (int)$tek('SELECT COUNT(*) FROM sebo_kopru') === 1);
-ok('DDL: ALTER / FOREIGN KEY / DROP yok', !preg_match('/\b(ALTER|FOREIGN\s+KEY|DROP)\b/i', implode("\n", sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar())));
+ok('DDL: ALTER / FOREIGN KEY / DROP yok', !preg_match('/\b(ALTER|FOREIGN\s+KEY|DROP)\b/i', implode("\n", sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar())));
 
 echo "\n=== 2. Anahtar ===\n";
 ok('kaynak: uretilmedi (ana anahtar var, tuz yok)', sebo_kopru_anahtar_kaynak($db) === 'uretilmedi');
@@ -415,11 +416,157 @@ ok('varsayılan KAPALI: eski izinlerden türetilmez, tohumda yok; katalogda yaln
     && isset(muhasebe_rol_katalog()['muhasebe.sebo_palet_fisleri.read']) && !isset(muhasebe_rol_katalog()['muhasebe.sebo_palet_fisleri.edit']));
 ok('menü: Operasyon Fişleri grubunda SEBO Palet Fişleri', isset(nav_muhasebe_gruplari()['operasyon_fis'][2]['sebo_palet_fisleri.php']));
 
+echo "\n=== 9. Araç yükleme aynası (sahte SEBO yükleme kaynağı) ===\n";
+final class SahteYukleme implements SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi
+{
+    public array $bas = [];
+    public array $det = [];
+    public array $gunce = [];
+    public int $tamOkuma = 0;
+    public function __construct(private readonly SahtePalet $p) {}
+    public function kartHam(string $tur): array { return $this->p->kartHam($tur); }
+    public function kullanimHam(): array { return $this->p->kullanimHam(); }
+    public function gunceSonRef(): int { return max($this->p->gunceSonRef(), $this->gunce ? max(array_column($this->gunce, 'REF')) : 0); }
+    public function paletGunce(int $s, int $l): array { return $this->p->paletGunce($s, $l); }
+    public function paletBasliklarAralik(int $s, int $l): array { return $this->p->paletBasliklarAralik($s, $l); }
+    public function paletBasliklarRef(array $r): array { return $this->p->paletBasliklarRef($r); }
+    public function paletDetaylar(array $b): array { return $this->p->paletDetaylar($b); }
+    public function yuklemeGunce(int $sonra, int $limit): array
+    {
+        $o = array_values(array_filter($this->gunce, static fn(array $g): bool => $g['REF'] > $sonra));
+        usort($o, static fn(array $a, array $b): int => $a['REF'] <=> $b['REF']);
+        return array_slice($o, 0, $limit);
+    }
+    public function yuklemeBasliklarAralik(int $sonra, int $limit): array
+    {
+        if ($sonra === 0) $this->tamOkuma++;
+        ksort($this->bas);
+        return array_slice(array_values(array_filter($this->bas, static fn(array $b): bool => $b['REF'] > $sonra)), 0, $limit);
+    }
+    public function yuklemeBasliklarRef(array $refler): array
+    {
+        $o = [];
+        foreach ($refler as $r) if (isset($this->bas[$r])) $o[] = $this->bas[$r];
+        return $o;
+    }
+    public function yuklemeDetaylar(array $b): array
+    {
+        return array_values(array_filter($this->det, static fn(array $d): bool => in_array((int)$d['BAG'], $b, true)));
+    }
+}
+$yk = new SahteYukleme($pk);
+$ybas = static fn(int $ref, int $belge, array $top, string $act = 'Eklendi   ') => ['REF' => $ref, 'TARIH' => $bugun, 'BELGE_NO' => $belge, 'PARTI_NO' => '02-02          ', 'CARI_REF' => 21,
+    'PALET' => $top[0], 'ADET' => $top[1], 'DARALI' => $top[2], 'DARA' => $top[3], 'SAFI' => $top[4], 'NAKLIYATCI_REF' => 0, 'PLAKA' => '34ABC123            ', 'DORSE' => '34DRS99             ',
+    'SOFOR' => 'ÖRNEK ŞOFÖR         ', 'ACIKLAMA' => 'GÜRCİSTAN - KARAYOLU' . str_repeat(' ', 40), 'ACIKLAMA2' => '', 'DEPO_REF' => 1, 'DOV_REF' => null, 'DOV_KURU' => '0.0000',
+    'FTR_REF' => null, 'SUBE_REF' => 1, 'BEK_REF' => null, 'USER_NAME' => 'SEBOKUL1  ', 'USER_ACT' => $act, 'USER_TIME' => $bugun . ' 11:11:36'];
+$ydet = static fn(int $ref, int $bag, int $no, int $pf, array $v) => ['REF' => $ref, 'BAG' => $bag, 'SATIR_NO' => $no, 'STOK_REF' => 5, 'AMBALAJ_REF' => 7, 'PALET_REF' => 2,
+    'PALETFISI_REF' => $pf, 'ADET' => $v[0], 'DARALI' => $v[1], 'DARA' => $v[2], 'PLT_DARA' => '13.0000', 'AMB_DARA' => '0.5000', 'SAFI' => $v[1] - $v[2], 'ACIKLAMA' => null];
+// Yükleme 900 (belge 511): 2 satır, biri palet fişi 12074'e bağlı (palet fişi de 900'e işaretli), biri bağsız.
+$pk->bas[12074]['YUKLEME_REF'] = 900;
+$yk->bas = [900 => $ybas(900, 511, [2, 140, 1003, 92, 911]), 901 => $ybas(901, 512, [0, 0, 0, 0, 0], 'İptal     ')];
+$yk->det = [$ydet(8075, 900, 1, 12074, [100, 450, 49]), $ydet(8076, 900, 2, 0, [40, 553, 43])];
+$yk->gunce = [['REF' => 200, 'BELGE_REF' => 901, 'USER_ACT' => 'İptal     ']];
+$durum3 = sys_get_temp_dir() . '/sebo_ajan_yukleme_' . getmypid() . '.json';
+@unlink($durum3);
+register_shutdown_function(static fn() => @unlink($durum3));
+$ykesik = false;
+$tasima3 = static function (string $govde, array $baslik) use ($db, &$sahteSaat, &$ykesik): array {
+    if ($ykesik && str_contains($govde, '"islem":"yukleme"') && !str_contains($govde, '"satirlar":[]')) return ['kod' => 0, 'govde' => ''];
+    $r = sebo_kopru_istek($db, array_change_key_case($baslik, CASE_LOWER), $govde, (int)$sahteSaat, '10.0.0.5');
+    return ['kod' => $r['kod'], 'govde' => (string)json_encode($r['yanit'], JSON_UNESCAPED_UNICODE)];
+};
+$sahteSaat += 60;
+$ajan3 = new KopruAjani((string)$yeni, $yk, $tasima3, new AjanDurum($durum3), static function () use (&$sahteSaat): float { return $sahteSaat; });
+ok('kurulumda yükleme ilerleme noktası yok (null); nabız yukleme_hazir döner', sebo_yukleme_gunce_konum($db) === null && sebo_kopru_nabiz($db, [], '10.0.0.5')['yukleme_hazir'] === true);
+$t = $ajan3->tur();
+ok('ilk tur: yükleme tam okuma 2 başlık (palet aynası da çalışır)', ($t['ozet']['yukleme'] ?? '') === 'tam 2' && str_starts_with((string)($t['ozet']['palet'] ?? ''), 'tam'), json_encode($t['ozet']));
+ok('ayna: 2 yükleme + 2 satır; iptal bayrağı', (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_fisleri WHERE silindi = 0') === 2 && (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_detaylari') === 2
+    && (int)$tek('SELECT iptal FROM sebo_yukleme_fisleri WHERE sebo_ref = 901') === 1 && (int)$tek('SELECT iptal FROM sebo_yukleme_fisleri WHERE sebo_ref = 900') === 0);
+$a = $sql('SELECT * FROM sebo_yukleme_fisleri WHERE sebo_ref = 900')->fetch(PDO::FETCH_ASSOC);
+ok('başlık SEBO değeri olduğu gibi (yalnız kırpma): parti, plaka, şoför, açıklama, toplamlar', $a['parti_no'] === '02-02' && $a['plaka'] === '34ABC123' && $a['dorse'] === '34DRS99' && $a['sofor'] === 'ÖRNEK ŞOFÖR'
+    && $a['aciklama'] === 'GÜRCİSTAN - KARAYOLU' && (float)$a['safi'] === 911.0 && (float)$a['palet'] === 2.0 && (int)$a['nakliyatci_ref'] === 0 && $a['user_name'] === 'SEBOKUL1', json_encode($a, JSON_UNESCAPED_UNICODE));
+ok('ayna tablosunda şoför TC / telefon / not kolonu YOK', !array_intersect(['sofor_tc', 'sofor_tel', 'sofor_not', 'notlar'], array_keys($a)));
+$d = $sql('SELECT * FROM sebo_yukleme_detaylari WHERE sebo_ref = 8075')->fetch(PDO::FETCH_ASSOC);
+ok('satır: palet fişi bağı, satır no, birim daralar kayıpsız', (int)$d['paletfisi_ref'] === 12074 && (int)$d['satir_no'] === 1 && (float)$d['plt_dara'] === 13.0 && (float)$d['amb_dara'] === 0.5 && (float)$d['safi'] === 401.0);
+ok('ilerleme noktası = tam okuma ÖNCESİ GUNCE sonu (palet + yükleme günlüğünün en büyüğü 200)', sebo_yukleme_gunce_konum($db) === 200 && $tek("SELECT son_uzlastirma FROM sebo_sync_state WHERE kapsam = 'yukleme'") !== null);
+$y = sebo_yukleme_detay($db, 900);
+ok('ayrıntı: tutarlılık denetimi hepsi ✓ (palet = satır, toplamlar, palet fişi aynada ve bu yüklemeye işaretli)', $y !== null && count($y['denetim']) === 7 && !array_filter($y['denetim'], fn($x) => !$x['ok']), json_encode($y['denetim'] ?? null, JSON_UNESCAPED_UNICODE));
+ok('ayrıntı: bağlı satırda aynadaki palet fişi belge no (11727), bağsız satırda null', (int)$y['satirlar'][0]['pf_belge_no'] === 11727 && $y['satirlar'][1]['pf_belge_no'] === null);
+ok('ayrıntı: iptal yüklemede denetim yok (SEBO satırları siler)', sebo_yukleme_detay($db, 901)['denetim'] === [] && sebo_yukleme_detay($db, 77777) === null);
+$sahteSaat += 60;
+$t = $ajan3->tur();
+ok('değişiklik yok: yeni AY kaydı yok → gönderilmez, tam okuma yapılmaz', ($t['ozet']['yukleme'] ?? '') === 'degisiklik_yok' && $yk->tamOkuma === 1, json_encode($t['ozet']));
+// SEBO'da: 900'ün satırı değişir (toplam da), 902 eklenir, 901 silinir.
+$yk->det[1] = $ydet(8076, 900, 2, 0, [40, 560, 43]);
+$yk->bas[900] = $ybas(900, 511, [2, 140, 1010, 92, 918], 'Degişti   ');
+$yk->bas[902] = $ybas(902, 513, [1, 50, 220, 17, 203]);
+$yk->det[] = $ydet(8077, 902, 1, 0, [50, 220, 17]);
+unset($yk->bas[901]);
+array_push($yk->gunce, ['REF' => 201, 'BELGE_REF' => 900, 'USER_ACT' => 'Degişti'], ['REF' => 202, 'BELGE_REF' => 902, 'USER_ACT' => 'Eklendi'], ['REF' => 203, 'BELGE_REF' => 901, 'USER_ACT' => 'Silindi']);
+$sahteSaat += 60;
+$t = $ajan3->tur();
+ok('artımlı: yalnız GUNCE\'deki 3 belge yeniden okunur (tam okuma YOK)', ($t['ozet']['yukleme'] ?? '') === 'artimli 3' && $yk->tamOkuma === 1, json_encode($t['ozet']));
+ok('artımlı: değişen satır + başlık güncellendi, yeni yükleme eklendi', (float)$tek('SELECT darali FROM sebo_yukleme_detaylari WHERE sebo_ref = 8076') === 560.0
+    && (float)$tek('SELECT safi FROM sebo_yukleme_fisleri WHERE sebo_ref = 900') === 918.0 && (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_fisleri WHERE sebo_ref = 902 AND silindi = 0') === 1);
+ok('artımlı: SEBO\'da silinen yükleme SİLİNMEZ, silindi=1; nokta 203', (int)$tek('SELECT silindi FROM sebo_yukleme_fisleri WHERE sebo_ref = 901') === 1 && sebo_yukleme_gunce_konum($db) === 203);
+$yk->bas[902] = $ybas(902, 513, [1, 50, 221, 17, 204], 'Degişti   ');
+$yk->gunce[] = ['REF' => 204, 'BELGE_REF' => 902, 'USER_ACT' => 'Degişti'];
+$ykesik = true;
+$sahteSaat += 60;
+$hata = null; try { $ajan3->tur(); } catch (AjanSiteHatasi $e) { $hata = $e; }
+ok('yarıda kesilen tur: hata yükselir, nokta İLERLEMEZ (203), ayna eski değerde', $hata !== null && sebo_yukleme_gunce_konum($db) === 203 && (float)$tek('SELECT safi FROM sebo_yukleme_fisleri WHERE sebo_ref = 902') === 203.0);
+$ykesik = false;
+$sahteSaat += 60;
+$t = $ajan3->tur();
+ok('sonraki tur aynı partiyi yeniden okur: nokta 204', ($t['ozet']['yukleme'] ?? '') === 'artimli 1' && (float)$tek('SELECT safi FROM sebo_yukleme_fisleri WHERE sebo_ref = 902') === 204.0 && sebo_yukleme_gunce_konum($db) === 204, json_encode($t['ozet']));
+$y = sebo_yukleme_detay($db, 902);
+ok('tutarlılık denetimi farkı yakalar (başlık safi 204, satır 203)', (bool)array_filter($y['denetim'], fn($x) => !$x['ok'] && str_starts_with($x['ad'], 'Safi')));
+$once = (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_fisleri WHERE silindi = 1');
+$r = $istek(['islem' => 'yukleme_tam_bitti', 'tam_kimlik' => 'Tsahte00002', 'gunce_ref' => 204, 'okunan' => 2], (string)$yeni);
+ok('tam_bitti güvenliği: okunan sayı tutmazsa 422, hiçbir yükleme silindi işaretlenmez', $r['kod'] === 422 && (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_fisleri WHERE silindi = 1') === $once);
+$ybozuk = static fn(array $deg): int => $istek(['islem' => 'yukleme', 'satirlar' => [array_merge(['ref' => 60000, 'tarih' => '2026-12-01', 'detay' => []], $deg)]], (string)$yeni)['kod'];
+ok('doğrulama: bozuk tarih / sayı olmayan safi / negatif satır ref / UTF-8 dışı plaka → 422', $ybozuk(['tarih' => '01.12.2026']) === 422 && $ybozuk(['safi' => 'çok']) === 422
+    && $ybozuk(['detay' => [['ref' => -1]]]) === 422 && $ybozuk(['plaka' => "\xC3"]) !== 200 && (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_fisleri WHERE sebo_ref = 60000') === 0);
+ok('ajan durumu: yükleme konumu nabızla bildirildi (beyaz liste)', (function () use ($ajan3, $tek, &$sahteSaat): bool { $sahteSaat += 60; $ajan3->tur(); return str_contains((string)$tek('SELECT ajan_durum FROM sebo_kopru WHERE id = 1'), '"yukleme_gunce":204'); })());
+
+$l = sebo_yukleme_liste($db, sebo_yukleme_suzgec(['belge' => '511']));
+ok('liste: belge no süzgeci; satır + palet fişi bağlı satır sayısı', $l['adet_baslik'] === 1 && (int)$l['satirlar'][0]['satir_say'] === 2 && (int)$l['satirlar'][0]['bagli_say'] === 1);
+$l = sebo_yukleme_liste($db, sebo_yukleme_suzgec([]));
+ok('liste: varsayılan son 30 gün; toplamlar iptal + silinen HARİÇ (918 + 204)', $l['adet_baslik'] === 2 && abs($l['toplam']['safi'] - 1122) < 0.001 && $l['toplam']['yukleme'] === 2, json_encode($l['toplam']));
+ok('liste: plaka süzgeci (dorse dahil) ve "silinenler" kutusu', sebo_yukleme_liste($db, sebo_yukleme_suzgec(['plaka' => 'DRS99']))['adet_baslik'] === 2
+    && sebo_yukleme_liste($db, sebo_yukleme_suzgec(['plaka' => 'YOK1']))['adet_baslik'] === 0 && sebo_yukleme_liste($db, sebo_yukleme_suzgec(['silinen' => '1']))['adet_baslik'] === 3);
+ok('liste: cari süzgeci SEBO adıyla (müşteri)', sebo_yukleme_liste($db, sebo_yukleme_suzgec(['cari' => 'ÖRNEK MÜŞTERİ']))['adet_baslik'] === 2);
+
+$ysayfa = static fn(array $s) => cari_t_istek($s + ['dosya' => 'sebo_yukleme_fisleri.php']);
+$r = $ysayfa(['admin' => true]);
+ok('yönetici: liste açılır; belge 511 bağlantısı, müşteri + eşleşen kart, bağ 1 / 2', $r['hata'] === null && str_contains($r['govde'], 'sebo_yukleme_fisleri.php?ref=900') && str_contains($r['govde'], '↳ ÖRNEK MÜŞTERİ A.Ş.')
+    && str_contains($r['govde'], '1 / 2') && str_contains($r['govde'], 'SEBO Eşleme →'), (string)$r['hata']);
+$r = $ysayfa(['admin' => true, 'get' => ['ref' => '900']]);
+ok('yönetici: ayrıntı — satırlar, palet fişi 11727 bağlantısı, bağsız satır, tutarlılık ✓', $r['hata'] === null && str_contains($r['govde'], 'sebo_palet_fisleri.php?belge=11727') && str_contains($r['govde'], 'bağsız')
+    && str_contains($r['govde'], '✓ Safi = satır toplamı') && !str_contains($r['govde'], '✗'), (string)$r['hata']);
+ok('sayfada yazma yok: form POST / düzenle / sil yok', !preg_match('/method="post"/i', $r['govde']) && !str_contains($r['govde'], 'Sil<'));
+$ilgisiz3 = array_merge($ilgisiz2, ['muhasebe.sebo_palet_fisleri.read', 'muhasebe.sebo_gonderim.read', 'muhasebe.sebo_izleme.read', 'records.read']);
+ok('ilgisiz izinli rol (SEBO Palet Fişleri, Araç Yükleme Fişleri, users.admin …): sayfa KAPALI', $yasak($ysayfa(['admin' => false, 'perms' => $ilgisiz3])));
+$r = $ysayfa(['admin' => false, 'perms' => ['muhasebe.sebo_yukleme_fisleri.read'], 'get' => ['ref' => '900']]);
+ok('yalnız muhasebe.sebo_yukleme_fisleri.read: ayrıntı açılır; palet fişi bağlantı DEĞİL düz metin, SEBO Eşleme yok', $r['hata'] === null && str_contains($r['govde'], '11727')
+    && !str_contains($r['govde'], 'sebo_palet_fisleri.php?belge=') && !str_contains($ysayfa(['admin' => false, 'perms' => ['muhasebe.sebo_yukleme_fisleri.read']])['govde'], 'SEBO Eşleme →'), (string)$r['hata']);
+$genis2 = role_matrix_expand_permissions(['records.read', 'records.write', 'reports.read', 'reports.export', 'users.admin', 'muhasebe.arac_yukleme_fisleri.read', 'muhasebe.sebo_palet_fisleri.read']);
+ok('varsayılan KAPALI: eski izinlerden türetilmez, tohumda yok; katalogda yalnız Gör', !array_filter($genis2, fn($p) => str_contains($p, 'sebo_yukleme')) && !str_contains((string)file_get_contents($ROOT . '/config/helpers.php'), "'muhasebe.sebo_yukleme")
+    && isset(muhasebe_rol_katalog()['muhasebe.sebo_yukleme_fisleri.read']) && !isset(muhasebe_rol_katalog()['muhasebe.sebo_yukleme_fisleri.edit']));
+ok('menü: Operasyon Fişleri grubunda SEBO Araç Yüklemeleri', isset(nav_muhasebe_gruplari()['operasyon_fis'][2]['sebo_yukleme_fisleri.php']));
+$okuKod2 = (string)file_get_contents($ROOT . '/config/sebo_firebird.php');
+ok('okuyucu: yükleme sorgularında şoför TC / telefon / not / NOTLAR seçilmez', !preg_match('/SOFOR_TC|SOFOR_TEL|SOFOR_NOT|NOTLAR/', SEBO_YUKLEME_BASLIK_KOLON . SEBO_YUKLEME_DETAY_KOLON)
+    && str_contains($okuKod2, "BELGE_TIPI = 'AY'"));
+foreach (['yukleme', 'detay'] as $__t) {
+    try { SeboSqlBekcisi::dogrula('SELECT ' . ($__t === 'yukleme' ? SEBO_YUKLEME_BASLIK_KOLON . ' FROM IHRACATYUKLEME' : SEBO_YUKLEME_DETAY_KOLON . ' FROM IHRACATYUKLEMEDETAY') . ' WHERE REF > ?'); $__ok = true; } catch (SeboHata) { $__ok = false; }
+    ok("bekçi: $__t sorgusunu kabul eder (beyaz listeli tablo)", $__ok);
+}
+
 echo "\n=== 7. Statik değişmezler ===\n";
 $kod = static fn(string $f): string => (string)preg_replace(['~//[^\n]*~', '~/\*.*?\*/~s'], '', (string)file_get_contents($ROOT . '/' . $f));
 foreach (['sebo_kopru.php', 'sebo_esleme.php', 'sebo_esleme_kaydet.php', 'sebo_palet_fisleri.php', 'config/sebo_kopru_core.php', 'config/sebo_kopru_sema.php', 'config/sebo_palet_core.php',
           'sebo_gonderim.php', 'sebo_gonderim_kaydet.php', 'config/sebo_gonderim_core.php', 'config/sebo_gonderim_ortak.php',
-          'sebo_izleme.php', 'sebo_izleme_kaydet.php', 'config/sebo_izleme_core.php'] as $f) {
+          'sebo_izleme.php', 'sebo_izleme_kaydet.php', 'config/sebo_izleme_core.php', 'sebo_yukleme_fisleri.php', 'config/sebo_yukleme_core.php'] as $f) {
     ok("$f: Firebird adaptörünü yüklemez (sitede Firebird yok)", !preg_match('~(require|include)(_once)?[^;]*sebo_firebird~', $kod($f)) && !preg_match('~SeboPdoOkuyucu|sebo_dsn\s*\(~', $kod($f)));
 }
 $uc = $kod('sebo_kopru.php');

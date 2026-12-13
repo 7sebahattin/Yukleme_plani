@@ -248,6 +248,8 @@ Bir dönem boyunca fark raporu sıfır veya açıklanmış durumda kalmadan sonr
 
 ## Sonraki modül sırası
 
+> **Durum (2026-12-13):** SEBO kopyasında Mal Kabul / Kantar tabloları (`MALKABULFISI`, `KANTARFISI`) **boş** çıktı; gelen mal SEBO'da Stok Giriş Fişi ile giriliyor. Sahip kararıyla sıradaki modül **Araç Yükleme** oldu; ilk adımı (SEBO'dan salt okunur ayna + tutarlılık denetimi) hazır — `docs/SEBO_ARAC_YUKLEME.md`. Gönderimi ayrı GO ister ve palet pilotu kabul edilmeden açılmaz.
+
 1. **Mal Kabul / Kantar:** Ortak cari, stok, ambalaj ve depo sözlüklerini yeniden kullanır; stok etkisi nedeniyle Palet Fişleri pilotundan sonra ele alınır.
 2. **Araç Yükleme:** SEBO palet fişini `YUKLEME_REF` ile araç yükleme kaydına bağlar. Palet referansları güvenilir olmadan başlanmaz.
 3. **Faturalar ve finansal hareketler:** Cari, KDV, vade ve muhasebe etkileri sebebiyle en son ele alınır.

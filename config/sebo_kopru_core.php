@@ -4,6 +4,7 @@
 //
 // 1) Köprü ucu (sebo_kopru.php) için imzalı istek işleyici: nabız · kartlar · kullanım · hata · tam_bitti
 //    + Faz 2 palet · palet_sil · palet_tam_bitti (config/sebo_palet_core.php)
+//    + araç yükleme aynası yukleme · yukleme_sil · yukleme_tam_bitti (config/sebo_yukleme_core.php)
 //    + Faz 3 gonderim_al · gonderim_rezerv · gonderim_sonuc (config/sebo_gonderim_core.php; gönderim anahtarı VARSAYILAN KAPALI).
 //    Kimlik: paylaşılan anahtarla HMAC (sebo_kopru_imza, config/sebo_senkron.php) + zaman penceresi + artan sayaç.
 //    Anahtar DB'de TUTULMAZ: DB'de yalnız tuz; anahtar = HMAC(sunucu ana anahtarı HKS_CRED_KEY, tuz). Ya da sunucu
@@ -22,6 +23,7 @@ require_once __DIR__ . '/sebo_kopru_sema.php';
 require_once __DIR__ . '/sebo_senkron.php';
 require_once __DIR__ . '/buyuk_harf.php';
 require_once __DIR__ . '/sebo_palet_core.php';   // Faz 2: palet fişi aynası (palet · palet_sil · palet_tam_bitti)
+require_once __DIR__ . '/sebo_yukleme_core.php'; // Araç yükleme aynası (yukleme · yukleme_sil · yukleme_tam_bitti)
 require_once __DIR__ . '/sebo_gonderim_core.php'; // Faz 3: SEBO'ya gönderim kuyruğu (gonderim_al · gonderim_rezerv · gonderim_sonuc)
 
 const SEBO_KOPRU_GOVDE_AZAMI = 4_000_000;
@@ -189,6 +191,9 @@ function sebo_kopru_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi = 
             'palet'           => sebo_kopru_palet($pdo, $veri),
             'palet_sil'       => sebo_kopru_palet_sil($pdo, $veri),
             'palet_tam_bitti' => sebo_kopru_palet_tam_bitti($pdo, $veri),
+            'yukleme'           => sebo_kopru_yukleme($pdo, $veri),
+            'yukleme_sil'       => sebo_kopru_yukleme_sil($pdo, $veri),
+            'yukleme_tam_bitti' => sebo_kopru_yukleme_tam_bitti($pdo, $veri),
             'gonderim_al'     => sebo_kopru_gonderim_al($pdo, $veri),
             'gonderim_rezerv' => sebo_kopru_gonderim_rezerv($pdo, $veri),
             'gonderim_sonuc'  => sebo_kopru_gonderim_sonuc($pdo, $veri),
@@ -223,6 +228,7 @@ function sebo_kopru_ajan_durum_temizle(mixed $d): array
     }
     if (isset($d['tur_ms']) && is_numeric($d['tur_ms'])) $o['tur_ms'] = (int)$d['tur_ms'];
     if (isset($d['palet_gunce']) && is_numeric($d['palet_gunce'])) $o['palet_gunce'] = (int)$d['palet_gunce'];
+    if (isset($d['yukleme_gunce']) && is_numeric($d['yukleme_gunce'])) $o['yukleme_gunce'] = (int)$d['yukleme_gunce'];
     return $o;
 }
 
@@ -243,6 +249,9 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
         // Faz 2: palet aynası kurulu mu + sitenin bildiği son işlenen GUNCE.REF (null = tam okuma gerekir)
         'palet_hazir' => sebo_palet_hazir($pdo),
         'palet_gunce' => sebo_palet_gunce_konum($pdo),
+        // Araç yükleme aynası: aynı sözleşme (GUNCE 'AY')
+        'yukleme_hazir' => sebo_yukleme_hazir($pdo),
+        'yukleme_gunce' => sebo_yukleme_gunce_konum($pdo),
         // Faz 3: gönderim anahtarı + hedef veritabanı (ajan, bağlı olduğu FDB adı bununla aynıysa gonderim_al ister)
         'gonderim'    => $calis ? sebo_gonderim_nabiz($pdo) : ['hazir' => sebo_gonderim_hazir($pdo), 'acik' => false],
     ];

@@ -376,7 +376,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     $loglar = [];
     $ajan = new KopruAjani($anahtar, $kaynak, $tasima, new AjanDurum($durumDosyasi), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
         SeboPaletYazici::dbAdi($fbAyar), static fn(): SeboPaletYazici => new SeboPaletYazici($fbAyar));
-    ok('ajan sürümü 1.3.0, bağlı db adı yalnız dosya adı', SEBO_AJAN_SURUM === '1.3.0' && SeboPaletYazici::dbAdi($fbAyar) === 'SEBO_DENEME.FDB');
+    ok('ajan sürümü 1.4.0, bağlı db adı yalnız dosya adı', SEBO_AJAN_SURUM === '1.4.0' && SeboPaletYazici::dbAdi($fbAyar) === 'SEBO_DENEME.FDB');
 
     // Önceki bölümlerden kalan bekleyen işleri temizle; yeni, gerçek içerikli fiş.
     $sql("UPDATE sebo_sync_jobs SET durum = 'iptal' WHERE durum IN ('kuyrukta', 'tekrar_dene')");

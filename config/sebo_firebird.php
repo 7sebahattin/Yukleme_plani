@@ -442,10 +442,43 @@ interface SeboPaletKaynagi
     public function paletDetaylar(array $belgeRefler): array;
 }
 
+/**
+ * Araç Yükleme aynası (IHRACATYUKLEME + IHRACATYUKLEMEDETAY) ve GUNCE ('AY'). Kolon listeleri SABİT (2026-12-13 gerçek
+ * şemadan doğrulandı; detay → başlık bağı BELGE_REF: SEBO tetikleyicisi IHRACATYUKLEME_AD0 / _AU0 (İptal) →
+ * `delete from ihracatyuklemedetay where belge_ref=old.ref`). YAZMA YOK.
+ */
+interface SeboYuklemeKaynagi
+{
+    /** GUNCE'deki en büyük REF (günlük boşsa 0). */
+    public function gunceSonRef(): int;
+
+    /** @return list<array{REF:mixed,BELGE_REF:mixed,USER_ACT:mixed}> araç yükleme (BELGE_TIPI = 'AY') günlük kayıtları, REF > $sonra */
+    public function yuklemeGunce(int $sonra, int $limit): array;
+
+    /** @return list<array<string,mixed>> başlıklar, REF > $sonra, REF sırasıyla, en çok $limit */
+    public function yuklemeBasliklarAralik(int $sonra, int $limit): array;
+
+    /** @param list<int> $refler @return list<array<string,mixed>> */
+    public function yuklemeBasliklarRef(array $refler): array;
+
+    /** @param list<int> $belgeRefler @return list<array<string,mixed>> detaylar (BAG = başlık REF'i) */
+    public function yuklemeDetaylar(array $belgeRefler): array;
+}
+
+/**
+ * Araç yükleme başlığı sabit kolon listesi (IHRACATYUKLEME). Bilerek OKUNMAYANLAR (kişisel veri / kullanılmıyor):
+ * SOFOR_TC, SOFOR_TEL, SOFOR_NOT, NOTLAR (BLOB).
+ */
+const SEBO_YUKLEME_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET, ADET, DARALI, DARA, SAFI, NAKLIYATCI_REF, PLAKA, DORSE, SOFOR, '
+    . 'ACIKLAMA, ACIKLAMA2, DEPO_REF, DOV_REF, DOV_KURU, FTR_REF, SUBE_REF, BEK_REF, USER_NAME, USER_ACT, USER_TIME';
+
+/** Araç yükleme detayı sabit kolon listesi (IHRACATYUKLEMEDETAY; BELGE_REF ayrıca BAG olarak seçilir). */
+const SEBO_YUKLEME_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMBALAJ_REF, PALET_REF, PALETFISI_REF, ADET, DARALI, DARA, PLT_DARA, AMB_DARA, SAFI, ACIKLAMA';
+
 /** Palet başlığı sabit kolon listesi (IHRACATPALET, 15 kolon). */
 const SEBO_PALET_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, ACIKLAMA2, YUKLEME_REF, SUBE_REF, TRN_SUBE_REF, USER_NAME, USER_ACT, USER_TIME';
 
-final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboTazelenebilir
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboTazelenebilir
 {
     private ?PDO $pdo = null;
     private bool $surucuSaltOkunur = false;
@@ -733,6 +766,35 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         $bag = $this->bagOnbellek ??= sebo_palet_detay_bag($this, (string)($this->ayar['palet_detay_bag'] ?? ''))['kolon'];   // doğrulanmış tanımlayıcı
         return $this->sec("SELECT REF, $bag AS BAG, CARI_REF, STOK_REF, AMBALAJ_REF, AMB_DARA, ADET, DARALI, DARA, SAFI FROM IHRACATPALETDETAY WHERE $bag IN ("
             . implode(',', array_fill(0, count($r), '?')) . ") ORDER BY $bag, REF", $r);
+    }
+
+    // --- Araç yükleme aynası (Faz 2 deseni; GUNCE 'AY') ------------------------------------------
+
+    public function yuklemeGunce(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec("SELECT FIRST $limit REF, BELGE_REF, USER_ACT FROM GUNCE WHERE BELGE_TIPI = 'AY' AND REF > ? ORDER BY REF", [max(0, $sonra)]);
+    }
+
+    public function yuklemeBasliklarAralik(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_YUKLEME_BASLIK_KOLON . ' FROM IHRACATYUKLEME WHERE REF > ? ORDER BY REF', [max(0, $sonra)]);
+    }
+
+    public function yuklemeBasliklarRef(array $refler): array
+    {
+        $r = self::refListesi($refler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_YUKLEME_BASLIK_KOLON . ' FROM IHRACATYUKLEME WHERE REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY REF', $r);
+    }
+
+    public function yuklemeDetaylar(array $belgeRefler): array
+    {
+        $r = self::refListesi($belgeRefler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_YUKLEME_DETAY_KOLON . ' FROM IHRACATYUKLEMEDETAY WHERE BELGE_REF IN ('
+            . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY BELGE_REF, REF', $r);
     }
 }
 

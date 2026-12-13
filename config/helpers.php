@@ -568,6 +568,8 @@ function nav_muhasebe_gruplari(): array {
             'sebo_esleme.php' => ['SEBO Eşleme', '🔗'],
             // SEBO köprüsü Faz 2: SEBO palet fişlerinin salt okunur ikizi (config/sebo_palet_core.php)
             'sebo_palet_fisleri.php' => ['SEBO Palet Fişleri', '📦'],
+            // SEBO köprüsü: SEBO araç yüklemelerinin salt okunur ikizi (config/sebo_yukleme_core.php)
+            'sebo_yukleme_fisleri.php' => ['SEBO Araç Yüklemeleri', '🚚'],
             // SEBO köprüsü Faz 3: SEBO'ya gönderilecek yerel palet fişi taslakları + kontrollü gönderim (config/sebo_gonderim_core.php)
             'sebo_gonderim.php' => ['SEBO Gönderim', '📤'],
             // SEBO köprüsü Faz 4: kabul testi ve izleme — göstergeler + fark raporu (config/sebo_izleme_core.php)

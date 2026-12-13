@@ -77,3 +77,14 @@
   .sebo-aciklama-form { flex-direction: column; }
   .sebo-aciklama-form input[type="text"] { min-width: 0; width: 100%; }
 }
+/* SEBO Araç Yüklemeleri (sebo_yukleme_fisleri.php) */
+.sebo-yukleme-baslik h2 { margin-top: 0; }
+.sebo-yukleme-bilgi { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 18px; margin: 0; }
+.sebo-yukleme-bilgi dt { font-size: .8rem; color: var(--muted, #6b7280); }
+.sebo-yukleme-bilgi dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.sebo-yukleme-denetim { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sebo-yukleme-denetim .sebo-ok { color: #1f9d55; }
+.sebo-yukleme-denetim .sebo-hata { color: #c0392b; font-weight: 600; }
+@media (max-width: 767px) {
+  .sebo-yukleme-bilgi { grid-template-columns: 1fr 1fr; }
+}

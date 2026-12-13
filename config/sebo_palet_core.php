@@ -329,11 +329,13 @@ function sebo_palet_liste(PDO $pdo, array $f): array
  * Satırlarda geçen SEBO kart referanslarının adları + yerel eşleme (tek sorgu turu).
  * @return array<string,array<string,array{ad:string,kod:string,eslesen:?string,silindi:bool}>> tur → anahtar → bilgi
  */
-function sebo_palet_kart_cozum(PDO $pdo, array $satirlar): array
+function sebo_palet_kart_cozum(PDO $pdo, array $satirlar, ?array $alanlar = null): array
 {
+    // $alanlar: [[tür, satır anahtarı], …] — araç yükleme ekranı kendi alanlarını verir (ör. nakliyatçı = cari).
+    $alanlar ??= [['cari', 'cari_ref'], ['cari', 'd_cari_ref'], ['palet', 'palet_ref'], ['sube', 'sube_ref'], ['stok', 'stok_ref'], ['ambalaj', 'ambalaj_ref']];
     $istek = ['cari' => [], 'palet' => [], 'sube' => [], 'kullanici' => [], 'stok' => [], 'ambalaj' => []];
     foreach ($satirlar as $r) {
-        foreach ([['cari', 'cari_ref'], ['cari', 'd_cari_ref'], ['palet', 'palet_ref'], ['sube', 'sube_ref'], ['stok', 'stok_ref'], ['ambalaj', 'ambalaj_ref']] as [$tur, $k]) {
+        foreach ($alanlar as [$tur, $k]) {
             if (isset($r[$k]) && $r[$k] !== null && $r[$k] !== '') $istek[$tur][(string)(int)$r[$k]] = true;
         }
         if (trim((string)($r['user_name'] ?? '')) !== '') $istek['kullanici'][trim((string)$r['user_name'])] = true;
