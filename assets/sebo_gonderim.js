@@ -69,6 +69,7 @@
     // Yeni satır öncekinin müstahsil/ürün/ambalaj seçimini devralır (çoğu fişte aynı).
     var onceki = govde.querySelector('tr.sebo-satir:last-child');
     govde.appendChild(tr);
+    if (window.tabloKartEtiketle) window.tabloKartEtiketle(govde.closest('.table-wrap') || document);   // mobil kart başlıkları
     if (onceki) ['mustahsil_id', 'stok_id', 'ambalaj_id'].forEach(function (k) {
       var a = onceki.querySelector('select[name$="[' + k + ']"]'), b = tr.querySelector('select[name$="[' + k + ']"]');
       if (a && b) b.value = a.value;

@@ -167,7 +167,7 @@ if ($sekme === 'ayar' && $ayarCan) {
         . '<label class="sebo-genis">Açıklama <input type="text" name="aciklama" value="' . h((string)$f['aciklama']) . '" maxlength="80"' . ($k ? ' disabled' : '') . '></label>'
         . '<label class="sebo-genis">Açıklama 2 <input type="text" name="aciklama2" value="' . h((string)$f['aciklama2']) . '" maxlength="80"' . ($k ? ' disabled' : '') . '></label>'
         . '</div>';
-    echo '<div class="table-wrap"><table class="table sebo-tablo sebo-gonderim-satirlar"><thead><tr><th>#</th><th>Müstahsil</th><th>Ürün</th><th>Ambalaj</th>'
+    echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sebo-gonderim-satirlar"><thead><tr><th>#</th><th>Müstahsil</th><th>Ürün</th><th>Ambalaj</th>'
         . '<th class="sayi">Amb. dara</th><th class="sayi">Adet</th><th class="sayi">Daralı</th><th class="sayi">Dara</th><th class="sayi">Safi</th><th></th></tr></thead><tbody id="seboSatirlar">';
     $satirHtml = static function (string $n, array $s) use ($secim, $sec, $k): string {
         $sayi = static fn(mixed $v): string => $v === null || $v === '' ? '' : rtrim(rtrim((string)$v, '0'), '.');
@@ -239,7 +239,7 @@ if ($sekme === 'ayar' && $ayarCan) {
     if (!$liste) {
         echo '<p class="muted">Henüz taslak yok.</p>';
     } else {
-        echo '<div class="table-wrap"><table class="table sebo-tablo"><thead><tr><th class="sayi">#</th><th>Tarih</th><th>Parti No</th><th>Müşteri</th><th class="sayi">Satır</th><th class="sayi">Adet</th><th class="sayi">Safi</th>'
+        echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th class="sayi">#</th><th>Tarih</th><th>Parti No</th><th>Müşteri</th><th class="sayi">Satır</th><th class="sayi">Adet</th><th class="sayi">Safi</th>'
             . '<th>Durum</th><th class="sayi">SEBO Belge No</th><th>Son mesaj</th><th></th></tr></thead><tbody>';
         foreach ($liste as $r) {
             $fid = (int)$r['id'];

@@ -26,7 +26,7 @@ function sebo_yukleme_liste_ciz(PDO $pdo, array $c): void
     if (!$liste) {
         echo '<p class="muted">Henüz araç yükleme taslağı yok.</p>';
     } else {
-        echo '<div class="table-wrap"><table class="table sebo-tablo sebo-yukleme-gonderim-liste"><thead><tr><th class="sayi">#</th><th>Tarih</th><th>Parti No</th><th>Müşteri</th><th>Plaka</th>'
+        echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sebo-yukleme-gonderim-liste"><thead><tr><th class="sayi">#</th><th>Tarih</th><th>Parti No</th><th>Müşteri</th><th>Plaka</th>'
             . '<th class="sayi">Palet</th><th class="sayi">Safi</th><th>Durum</th><th class="sayi">SEBO Belge No</th><th>Son mesaj</th><th></th></tr></thead><tbody>';
         foreach ($liste as $r) {
             $gid = (int)$r['id'];
@@ -143,7 +143,7 @@ function sebo_yukleme_form_ciz(PDO $pdo, array $c): void
     if (!$satirlar) {
         echo '<p class="muted">' . ($k ? 'Palet fişi seçilmemiş.' : 'Boşta palet fişi yok (SEBO palet aynası boş ya da hepsi bir yüklemede).') . '</p>';
     } else {
-        echo '<div class="table-wrap"><table class="table sebo-tablo sebo-yukleme-paletler"><thead><tr>' . ($k ? '' : '<th></th>')
+        echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sebo-yukleme-paletler"><thead><tr>' . ($k ? '' : '<th></th>')
             . '<th class="sayi">Belge No</th><th>Tarih</th><th>Parti No</th><th>Müşteri</th><th>Ürün</th><th>Ambalaj</th><th class="sayi">Adet</th><th class="sayi">Daralı</th><th class="sayi">Dara*</th><th>Not</th></tr></thead>'
             . '<tbody id="seboYukPaletler">';
         foreach ($satirlar as $r => $s) {

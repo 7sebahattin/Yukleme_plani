@@ -29,7 +29,8 @@
 .sebo-uyari { border-left: 4px solid #d97706; }
 @media (max-width: 767px) {
     .sebo-esle-form input[type="text"] { min-width: 0; flex-basis: 100%; }
-    .sebo-dl { grid-template-columns: 1fr; }
+    .sebo-dl { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: 6px 10px; }
+    .sebo-dl dd { overflow-wrap: anywhere; }
 }
 /* Faz 2 — sebo_palet_fisleri.php (SEBO palet fişi aynası; salt okunur) */
 .sebo-palet-durum { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
@@ -37,8 +38,9 @@
 .sebo-palet-suzgec input[type="text"], .sebo-palet-suzgec input[type="search"] { width: 140px; }
 .sebo-palet-ozet { margin: 0 0 8px; }
 .sebo-palet-tablo { font-size: .9rem; }
-.sebo-palet-tablo td { white-space: nowrap; }
+.sebo-palet-tablo td:first-child { white-space: nowrap; }   /* tarih; metin sütunları sarar (masaüstünde yatay kaymasın) */
 .sebo-palet-tablo tfoot th { border-top: 2px solid var(--border); }
+@media (min-width: 768px) { .sebo-palet-tablo th, .sebo-palet-tablo td { padding: 8px 8px; } }
 .sebo-tablo tr.sebo-iptal td { text-decoration: line-through; text-decoration-color: rgba(192,57,43,.6); }
 .sebo-yerel { color: #1f9d55; font-size: .82rem; }
 .sebo-sayfalama { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }

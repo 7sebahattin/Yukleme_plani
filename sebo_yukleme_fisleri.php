@@ -78,7 +78,7 @@ if ($ref > 0) {
     if (!$y['satirlar']) {
         echo '<p class="muted">' . ((int)$b['iptal'] === 1 ? 'İptal edilen yüklemenin satırları SEBO\'da silinir.' : 'Satır yok.') . '</p></div>';
     } else {
-        echo '<div class="table-wrap"><table class="table sebo-tablo sebo-yukleme-tablo"><thead><tr>'
+        echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sebo-yukleme-tablo"><thead><tr>'
             . '<th class="sayi">#</th><th>Palet Fişi</th><th>Ürün</th><th>Ambalaj</th><th>Palet</th><th class="sayi">Adet</th><th class="sayi">Daralı</th><th class="sayi">Dara</th><th class="sayi">Safi</th><th>Açıklama</th><th class="sayi">Ref</th>'
             . '</tr></thead><tbody>';
         foreach ($y['satirlar'] as $r) {
@@ -134,7 +134,7 @@ echo '<div class="card"><p class="muted sebo-palet-ozet">' . $l['adet_baslik'] .
 if (!$l['satirlar']) {
     echo '<p class="muted">Bu süzgeçte yükleme yok.</p></div>';
 } else {
-    echo '<div class="table-wrap"><table class="table sebo-tablo sebo-yukleme-tablo"><thead><tr>'
+    echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sebo-yukleme-tablo"><thead><tr>'
         . '<th>Tarih</th><th class="sayi">Belge No</th><th>Parti No</th><th>Müşteri</th><th>Plaka</th><th>Şoför</th><th>Nakliyatçı</th>'
         . '<th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Daralı</th><th class="sayi">Dara</th><th class="sayi">Safi</th><th>Palet fişi bağı</th><th>Açıklama</th><th class="sayi">Ref</th>'
         . '</tr></thead><tbody>';

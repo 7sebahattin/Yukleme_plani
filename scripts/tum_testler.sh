@@ -135,6 +135,7 @@ declare -A PHP_HARIC=(
 #   siparis_zil_smoke.js ............. aynı render (mail_son / liste / odemeler_kesinti), SIPARIS_UI_OUT ile (v529)
 #   siparis_yazdir_smoke.js .......... -  (siparis_ui_render.php + --json fixture'ları kendisi)
 #   suggest_list_smoke.js ............ -
+#   tablo_kart_smoke.js .............. -  (satır içi fixture; gerçek style.css + app.js — ortak mobil kart tablo deseni)
 #   urun_siparis_smoke.js ............ URUN_SIPARIS_OUT=<tmp> php scripts/urun_siparis_render.php  (test de URUN_SIPARIS_OUT ile)
 # ---------------------------------------------------------
 GECICI=""

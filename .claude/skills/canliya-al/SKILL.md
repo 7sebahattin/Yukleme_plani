@@ -42,7 +42,12 @@ incelemesinin yerine GEÇMEZ; aşağıdaki ön kontroller geçmeden merge etme.
    olmalı. Yoksa DUR ve sor. Merge şemayı kendiliğinden kurmaz: migrate.php kartı
    gerekiyorsa kullanıcıya canlıda VE test sitesinde ayrı ayrı basması gerektiğini söyle
    (bu bir tarayıcı işlemidir, SSH değil).
-5. **Tombstone:** kaldırılan web sayfası `git rm` EDİLMEZ, 410 tombstone olur
+5. **Tasarım + inceleme (v653, sahip kararı):** farkta görünen ekran değiştiyse
+   (yeni sayfa/sekme/tablo/form ya da `assets/*.css|js`) skill `tasarim-sistemi` §6 görsel
+   kontrolü yapılmış ve `node scripts/_tasarim_kontrol.js` TEMİZ olmalı; telefon ekran
+   görüntüsü kullanıcıya gösterilmiş olmalı. Ardından `/code-review` (claude.ai `code-review`
+   eklentisi) ile PR farkını incele ve doğrulanan bulguları düzelt.
+6. **Tombstone:** kaldırılan web sayfası `git rm` EDİLMEZ, 410 tombstone olur
    (deploy dosya silmez).
 
 ## 2. Commit + push

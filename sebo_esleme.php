@@ -66,7 +66,7 @@ if ($sekme === 'ozet') {
     $ozet = sebo_esleme_ozet($pdo);
     echo '<div class="card"><h2>Köprü</h2><p><span class="sebo-rozet sebo-' . h($canli) . '">' . h($canliEt) . '</span> · Son nabız: ' . h($tarih($kopru['son_nabiz'] ?? null))
         . ' · İstek: <b>' . (($kopru['durum_istek'] ?? 'dur') === 'calis' ? 'Çalış' : 'Durdurulmuş') . '</b></p></div>';
-    echo '<div class="card"><h2>Eşleşme raporu</h2><div class="table-wrap"><table class="table sebo-tablo"><thead><tr><th>Tür</th><th class="sayi">SEBO kartı</th><th class="sayi">Palet fişinde kullanılan</th><th class="sayi">Eşleşen</th><th class="sayi">Kullanılan ama eşleşmeyen</th><th class="sayi">SEBO\'da kaybolan</th></tr></thead><tbody>';
+    echo '<div class="card"><h2>Eşleşme raporu</h2><div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Tür</th><th class="sayi">SEBO kartı</th><th class="sayi">Palet fişinde kullanılan</th><th class="sayi">Eşleşen</th><th class="sayi">Kullanılan ama eşleşmeyen</th><th class="sayi">SEBO\'da kaybolan</th></tr></thead><tbody>';
     foreach ($turler as $t => $tn) {
         $o = $ozet[$t];
         echo '<tr><td><a href="' . h($url(['sekme' => $t])) . '">' . h($tn[0]) . '</a></td><td class="sayi">' . $o['toplam'] . '</td><td class="sayi">' . $o['kullanilan'] . '</td><td class="sayi">' . $o['eslesen'] . '</td>'
@@ -118,7 +118,7 @@ if ($sekme === 'ozet') {
     echo '<div class="card"><h2>Son senkronlar</h2>';
     if (!$durumlar) echo '<p class="muted">Henüz veri gelmedi.</p>';
     else {
-        echo '<div class="table-wrap"><table class="table sebo-tablo"><thead><tr><th>Kapsam</th><th class="sayi">Kayıt</th><th>Son</th><th>Son tam</th><th>Özet</th></tr></thead><tbody>';
+        echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Kapsam</th><th class="sayi">Kayıt</th><th>Son</th><th>Son tam</th><th>Özet</th></tr></thead><tbody>';
         foreach ($durumlar as $k => $d) {
             echo '<tr><td>' . h($k) . '</td><td class="sayi">' . (int)$d['kayit_say'] . '</td><td>' . h($tarih($d['son_damga'] ?? null)) . '</td><td>' . h($tarih($d['son_uzlastirma'] ?? null)) . '</td><td>' . h((string)($d['ozet'] ?? '')) . '</td></tr>';
         }
@@ -147,7 +147,7 @@ if ($sekme === 'ozet') {
         echo '<div class="card"><p class="muted">' . ($suzgec === 'kullanilan_eslesmemis' ? 'Palet fişlerinde kullanılıp eşleşmeyen kart yok.' : 'Kayıt yok.')
             . (sebo_sync_state_hepsi($pdo) ? '' : ' Köprü ajanı henüz veri göndermedi.') . '</p></div>';
     } else {
-        echo '<div class="card"><div class="table-wrap"><table class="table sebo-tablo"><thead><tr><th>SEBO</th><th>Ad</th><th class="sayi">Kullanım</th><th>Son</th><th>Bizim kart</th>' . ($yaz ? '<th>İşlem</th>' : '') . '</tr></thead><tbody>';
+        echo '<div class="card"><div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>SEBO</th><th>Ad</th><th class="sayi">Kullanım</th><th>Son</th><th>Bizim kart</th>' . ($yaz ? '<th>İşlem</th>' : '') . '</tr></thead><tbody>';
         foreach ($liste as $r) {
             $rol = $r['kullanim_rol'];
             $kulEt = (int)$r['kullanim_say'] . ($tur === 'cari' && $rol ? ' <span class="muted">(' . h(implode(' · ', array_map(static fn($k, $v) => ($k === 'musteri' ? 'müşteri ' : ($k === 'mustahsil' ? 'müstahsil ' : '')) . $v, array_keys($rol), $rol))) . ')</span>' : '');

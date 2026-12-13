@@ -104,7 +104,7 @@ if ($yazCan) {
 if (!$farklar) {
     echo '<p class="sebo-yerel">✓ Fark yok.</p>';
 } else {
-    echo '<div class="table-wrap"><table class="table sebo-tablo sebo-fark-tablo"><thead><tr><th class="sayi">#</th><th>Tarih</th><th>Parti No</th><th class="sayi">SEBO Belge No</th><th class="sayi">REF</th>'
+    echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sebo-fark-tablo"><thead><tr><th class="sayi">#</th><th>Tarih</th><th>Parti No</th><th class="sayi">SEBO Belge No</th><th class="sayi">REF</th>'
         . '<th>Durum</th><th>Fark</th><th>Ayrıntı</th><th>Açıklama</th></tr></thead><tbody>';
     foreach ($farklar as $f) {
         $acik = $f['aciklama'] === null;
@@ -141,7 +141,7 @@ echo '<div class="card"><h2>Açık sorunlar <small class="muted">' . count($soru
 if (!$sorunlar) {
     echo '<p class="sebo-yerel">✓ İnceleme, çakışma ya da takılı gönderim yok.</p>';
 } else {
-    echo '<div class="table-wrap"><table class="table sebo-tablo"><thead><tr><th class="sayi">#</th><th>Tarih</th><th>Parti No</th><th>Durum</th><th>İş</th><th class="sayi">Deneme</th><th>Mesaj</th></tr></thead><tbody>';
+    echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th class="sayi">#</th><th>Tarih</th><th>Parti No</th><th>Durum</th><th>İş</th><th class="sayi">Deneme</th><th>Mesaj</th></tr></thead><tbody>';
     foreach ($sorunlar as $r) {
         echo '<tr><td class="sayi">' . (muhasebe_sayfa_can('sebo_gonderim') ? '<a href="sebo_gonderim.php?' . h(http_build_query(['sekme' => 'form', 'id' => $r['fis_id']])) . '">' . $r['fis_id'] . '</a>' : $r['fis_id']) . '</td>'
             . '<td>' . h(date('d.m.Y', (int)strtotime($r['tarih']))) . '</td><td>' . h($r['parti_no']) . '</td>'
@@ -159,7 +159,7 @@ echo '<div class="card"><h2>Son gönderim işleri <small class="muted">en yeni '
 if (!$isler) {
     echo '<p class="muted">Henüz gönderim işi yok.</p>';
 } else {
-    echo '<div class="table-wrap"><table class="table sebo-tablo"><thead><tr><th class="sayi">İş</th><th class="sayi">Fiş</th><th>Parti No</th><th>Durum</th><th class="sayi">Deneme</th>'
+    echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th class="sayi">İş</th><th class="sayi">Fiş</th><th>Parti No</th><th>Durum</th><th class="sayi">Deneme</th>'
         . '<th class="sayi">Belge No</th><th class="sayi">REF</th><th>Kuyruk</th><th>Son değişiklik</th><th>Hata</th></tr></thead><tbody>';
     foreach ($isler as $j) {
         echo '<tr><td class="sayi">' . (int)$j['id'] . '</td><td class="sayi">' . (int)$j['yerel_id'] . '</td><td>' . h((string)($j['parti_no'] ?? '')) . '</td>'
