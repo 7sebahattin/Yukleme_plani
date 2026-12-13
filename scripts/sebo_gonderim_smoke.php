@@ -264,6 +264,34 @@ ok('başka modülün / yönün işi gönderim ucunda bulunmaz', (function () use
     return $istek(['islem' => 'gonderim_rezerv', 'is_id' => $id, 'idempotency' => str_repeat('a', 64), 'sebo_ref' => 1, 'belge_no' => 1])['kod'] === 422;
 })());
 ok('nabız: bekleyen sayısı (kuyrukta/tekrar_dene/belirsiz/calisiyor) — şu an 0', sebo_gonderim_nabiz($db)['bekleyen'] === 0, json_encode(sebo_gonderim_nabiz($db)));
+// Anahtar KAPATILINCA belirsiz iş askıda kalmaz: nabız 'kontrol' sayar, ajan yalnız kontrol kipinde alır (yeni yazma YOK).
+$fK = $yeniFis(); $isK = sebo_gonderim_gonder($db, $fK, 1); [$j] = $alTek(); $tb = ['is_id' => $j['is_id'], 'idempotency' => $j['idempotency']];
+$istek($tb + ['islem' => 'gonderim_rezerv', 'sebo_ref' => 5030, 'belge_no' => 11750]);
+$istek($tb + ['islem' => 'gonderim_sonuc', 'sonuc' => 'belirsiz', 'mesaj' => 'koptu']);
+$fY = $yeniFis(); $isY = sebo_gonderim_gonder($db, $fY, 1);   // kuyrukta bekleyen yeni yazma
+sebo_gonderim_ayar_kaydet($db, ['acik' => '0'], 1);
+$nb = sebo_gonderim_nabiz($db);
+ok('anahtar kapalı: nabız acik=false ama kontrol=1 ve hedef_db verilir (belirsiz iş çözülsün)', $nb['acik'] === false && $nb['kontrol'] === 1 && $nb['hedef_db'] === 'ASYAFRESH_TEST.FDB', json_encode($nb));
+[$j, $say] = $alTek();
+ok('anahtar kapalı: belirsiz iş KONTROL kipinde verilir; kuyruktaki yeni yazma VERİLMEZ', $say === 1 && ($j['mod'] ?? '') === 'kontrol' && ($j['sebo_ref'] ?? 0) === 5030
+    && sebo_gonderim_is($db, $isY)['durum'] === SeboIsDurumu::KUYRUKTA);
+$istek(['is_id' => $j['is_id'], 'idempotency' => $j['idempotency'], 'islem' => 'gonderim_sonuc', 'sonuc' => 'yazildi', 'sebo_ref' => 5030, 'belge_no' => 11750, 'farklar' => []]);
+ok('anahtar kapalı: kontrol sonucu işlenir (basarili + esitlendi); sonra iş kalmaz → neden kapali', sebo_gonderim_is($db, $isK)['durum'] === SeboIsDurumu::BASARILI
+    && sebo_gonderim_fis_getir($db, $fK)['fis']['durum'] === SeboKayitDurumu::ESITLENDI
+    && ($a = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH_TEST.FDB'])['yanit'])['isler'] === [] && $a['neden'] === 'kapali');
+ok('anahtar kapalı: kontrol yokken nabız hedef_db vermez', sebo_gonderim_nabiz($db)['kontrol'] === 0 && sebo_gonderim_nabiz($db)['hedef_db'] === '');
+sebo_gonderim_ayar_kaydet($db, ['acik' => '1'], 1);
+sebo_gonderim_geri_al($db, $fY, 1);
+// Yükü bulunamayan belirsiz iş her turda yeniden verilmez: kalıcı hata + fiş incelemeye.
+$fN = $yeniFis(); $isN = sebo_gonderim_gonder($db, $fN, 1); [$j] = $alTek(); $tb = ['is_id' => $j['is_id'], 'idempotency' => $j['idempotency']];
+$istek($tb + ['islem' => 'gonderim_rezerv', 'sebo_ref' => 5031, 'belge_no' => 11751]);
+$istek($tb + ['islem' => 'gonderim_sonuc', 'sonuc' => 'belirsiz', 'mesaj' => 'koptu']);
+$sql('UPDATE sebo_gonderim_fisleri SET gonderim_yuku = NULL WHERE id = ?', [$fN]);
+[, $say] = $alTek();
+ok('yükü olmayan belirsiz iş: verilmez, iş kalici_hata, fiş inceleme_gerekli (REF mesajda)', $say === 0 && sebo_gonderim_is($db, $isN)['durum'] === SeboIsDurumu::KALICI_HATA
+    && sebo_gonderim_fis_getir($db, $fN)['fis']['durum'] === SeboKayitDurumu::INCELEME_GEREKLI && str_contains((string)sebo_gonderim_fis_getir($db, $fN)['fis']['son_mesaj'], '5031'));
+ok('köprü ucu: InvalidArgumentException yarım işlemi geri alır (dispatcher rollBack)', str_contains((string)file_get_contents(__DIR__ . '/../config/sebo_kopru_core.php'),
+    "catch (InvalidArgumentException \$e) {\n        if (\$pdo->inTransaction()) \$pdo->rollBack();"));
 ok('ajan durumu beyaz listesi: db adı yalnız dosya adı (yol atılır, geçersiz karakterli ad saklanmaz)', (sebo_kopru_ajan_durum_temizle(['db' => 'C:\\SEBO\\../X.FDB'])['db'] ?? '') === 'X.FDB'
     && !isset(sebo_kopru_ajan_durum_temizle(['db' => 'A B;.FDB'])['db'])
     && (sebo_kopru_ajan_durum_temizle(['db' => 'A_B-1.FDB'])['db'] ?? '') === 'A_B-1.FDB');

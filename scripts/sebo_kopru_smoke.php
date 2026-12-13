@@ -491,6 +491,13 @@ ok('satır: palet fişi bağı, satır no, birim daralar kayıpsız', (int)$d['p
 ok('ilerleme noktası = tam okuma ÖNCESİ GUNCE sonu (palet + yükleme günlüğünün en büyüğü 200)', sebo_yukleme_gunce_konum($db) === 200 && $tek("SELECT son_uzlastirma FROM sebo_sync_state WHERE kapsam = 'yukleme'") !== null);
 $y = sebo_yukleme_detay($db, 900);
 ok('ayrıntı: tutarlılık denetimi hepsi ✓ (palet = satır, toplamlar, palet fişi aynada ve bu yüklemeye işaretli)', $y !== null && count($y['denetim']) === 7 && !array_filter($y['denetim'], fn($x) => !$x['ok']), json_encode($y['denetim'] ?? null, JSON_UNESCAPED_UNICODE));
+$dnB = ['iptal' => 0, 'sebo_ref' => 77, 'palet' => 3, 'adet' => 0, 'darali' => 0, 'dara' => 0, 'safi' => 0];
+$dnS = static fn(?int $y): array => ['paletfisi_ref' => 1, 'pf_belge_no' => 9, 'pf_yukleme_ref' => $y, 'adet' => 0, 'darali' => 0, 'dara' => 0, 'safi' => 0];
+$dnSon = static fn(array $s) => end($s);
+$d1 = $dnSon(sebo_yukleme_denetim($dnB, [$dnS(77), $dnS(0), $dnS(null)], true));
+$d2 = $dnSon(sebo_yukleme_denetim($dnB, [$dnS(77), $dnS(0), $dnS(78)], true));
+ok('denetim: palet aynasına henüz yansımamış işaret (0) hata DEĞİL, "bekliyor" notu; başka yüklemeye işaret hata', $d1['ok'] === true && str_contains($d1['deger'], '2 fişin işareti')
+    && $d2['ok'] === false && str_contains($d2['deger'], '1 fiş başka yüklemeye'), json_encode([$d1, $d2], JSON_UNESCAPED_UNICODE));
 ok('ayrıntı: bağlı satırda aynadaki palet fişi belge no (11727), bağsız satırda null', (int)$y['satirlar'][0]['pf_belge_no'] === 11727 && $y['satirlar'][1]['pf_belge_no'] === null);
 ok('ayrıntı: iptal yüklemede denetim yok (SEBO satırları siler)', sebo_yukleme_detay($db, 901)['denetim'] === [] && sebo_yukleme_detay($db, 77777) === null);
 $sahteSaat += 60;

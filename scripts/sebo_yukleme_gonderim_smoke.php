@@ -221,6 +221,25 @@ ok('yazildi + fark → inceleme_gerekli; incelendi → esitlendi', sebo_yukleme_
     && sebo_gonderim_incelendi($db, $yF, 1, YK) === SeboKayitDurumu::ESITLENDI);
 ok('palet modülüyle incelendi çağrısı bu kaydı BULMAZ (modül ayrımı)', $hata(fn() => sebo_gonderim_incelendi($db, $yF, 1)) !== null);
 
+// Kod incelemesi (v653): gonderim_hatasi + CANLI iş (köprü kendiliğinden yeniden gönderecek) paletini KİLİTLER; iş bitince (kalıcı hata) serbest.
+$pfEkle(9009);
+$yH = sebo_yukleme_gonderim_kaydet($db, 0, sebo_yukleme_gonderim_girdi($form([], ['9009'])), 1);
+$sql("INSERT INTO sebo_sync_jobs (yon, modul, yerel_id, idempotency, durum, deneme, olusturma, guncelleme) VALUES ('gonderim', ?, ?, ?, 'tekrar_dene', 1, ?, ?)", [YK, $yH, 'arac_yukleme:' . $yH . ':' . str_repeat('e', 32), date('Y-m-d H:i:s'), date('Y-m-d H:i:s')]);
+$isH = (int)$db->lastInsertId();
+$sql('UPDATE sebo_yukleme_gonderimleri SET durum = ?, son_is_id = ? WHERE id = ?', [SeboKayitDurumu::GONDERIM_HATASI, $isH, $yH]);
+$yZ = sebo_yukleme_gonderim_kaydet($db, 0, sebo_yukleme_gonderim_girdi($form([], ['9009'])), 1);
+$adayKilit = static fn() => (int)(array_column(sebo_yukleme_palet_adaylari($db, ['baslangic' => '2026-01-01'], $yZ), 'kilitli_gonderim', 'sebo_ref')[9009] ?? 0);
+ok('gonderim_hatasi + iş tekrar_dene: palet KİLİTLİ (aday listesi + gönder reddi)', $adayKilit() === $yH
+    && str_contains((string)$hata(fn() => sebo_yukleme_gonderim_gonder($db, $yZ, 1)), 'başka bir yükleme gönderiminde'));
+foreach (['kuyrukta', 'calisiyor', 'belirsiz'] as $d) { $sql('UPDATE sebo_sync_jobs SET durum = ? WHERE id = ?', [$d, $isH]); $kilit[$d] = $adayKilit() === $yH; }
+ok('gonderim_hatasi + iş kuyrukta / calisiyor / belirsiz: palet kilitli', $kilit === ['kuyrukta' => true, 'calisiyor' => true, 'belirsiz' => true], json_encode($kilit));
+$sql('UPDATE sebo_sync_jobs SET durum = ? WHERE id = ?', ['kalici_hata', $isH]);
+ok('gonderim_hatasi + iş kalici_hata (köprü artık dokunmaz): palet SERBEST', $adayKilit() === 0 && !sebo_yukleme_yerelde_kullanilan($db, [9009], $yZ));
+ok('gönder: yükleme gönderimleri ortak ayar satırı kilidiyle sıraya girer (yarış)', str_contains((string)file_get_contents($ROOT . '/config/sebo_yukleme_gonderim_core.php'), "UPDATE sebo_gonderim_ayar SET deger = deger WHERE anahtar = ?"));
+sebo_yukleme_gonderim_sil($db, $yZ, 1);
+$sql('UPDATE sebo_yukleme_gonderimleri SET durum = ? WHERE id = ?', [SeboKayitDurumu::YEREL_TASLAK, $yH]);
+sebo_yukleme_gonderim_sil($db, $yH, 1);
+
 echo "\n=== 6. Yetki kapıları ===\n";
 $CSRF = 'test-csrf-belirteci';
 $yasak = static fn(array $r): bool => str_contains((string)$r['hata'], 'forbidden') || str_contains((string)($r['flash']['msg'] ?? ''), 'forbidden') || $r['kod'] === 403;

@@ -36,10 +36,20 @@ function sebo_yukleme_gonder_can(): bool
     return sebo_gonderim_can() && function_exists('icerik_can') && icerik_can('sebo.yukleme_gonder');
 }
 
-/** Palet fişini kilitleyen (başka taslağa seçilemez) yerel gönderim durumları: taslak ve hatalı OLMAYAN her durum. */
+/**
+ * Palet fişini kilitleyen (başka taslağa seçilemez) yerel gönderim durumları: taslak ve hatalı OLMAYAN her durum.
+ * DİKKAT: gonderim_hatasi da kilitler, eğer son işi hâlâ CANLIYSA (kuyrukta/tekrar_dene/calisiyor/belirsiz) — köprü onu
+ * kendiliğinden yeniden gönderir (bkz. sebo_yukleme_yerelde_kullanilan).
+ */
 function sebo_yukleme_kilitli_durumlar(): array
 {
     return array_values(array_diff(array_keys(SeboKayitDurumu::GECISLER), SeboKayitDurumu::GONDERILEBILIR));
+}
+
+/** Köprünün hâlâ işleyeceği (yeniden deneyeceği ya da sonucunu arayacağı) iş durumları. */
+function sebo_yukleme_canli_is_durumlari(): array
+{
+    return [SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE, SeboIsDurumu::CALISIYOR, SeboIsDurumu::BELIRSIZ];
 }
 
 /** @return array{kayit:array<string,mixed>,paletler:list<int>}|null */
@@ -190,16 +200,24 @@ function sebo_yukleme_aynada_kullanilan(PDO $pdo, array $refler): array
     return $o;
 }
 
-/** Başka (kilitli durumdaki) yerel yükleme gönderiminde kullanılan palet fişleri. @return array<int,int> palet → gönderim id */
+/**
+ * Başka yerel yükleme gönderiminde kullanılan palet fişleri: kilitli durumdakiler + son işi CANLI olan gonderim_hatasi
+ * (köprü onu kendiliğinden yeniden gönderecek; o paletler boşta sayılırsa ikinci yüklemeye girip SEBO'da çakışır).
+ * Aday listesi, hazırlık ve gönderim anındaki yarış denetimi AYNI fonksiyonu kullanır. @return array<int,int> palet → gönderim id
+ */
 function sebo_yukleme_yerelde_kullanilan(PDO $pdo, array $refler, int $haricId = 0): array
 {
     if (!$refler) return [];
     $kd = sebo_yukleme_kilitli_durumlar();
+    $canli = sebo_yukleme_canli_is_durumlari();
+    $yer = static fn(array $a): string => implode(', ', array_fill(0, count($a), '?'));
     $o = [];
     foreach (array_chunk(array_values($refler), 500) as $parca) {
         $st = $pdo->prepare('SELECT p.paletfisi_ref, g.id FROM sebo_yukleme_gonderim_paletleri p JOIN sebo_yukleme_gonderimleri g ON g.id = p.gonderim_id'
-            . ' WHERE g.id <> ? AND g.durum IN (' . implode(', ', array_fill(0, count($kd), '?')) . ') AND p.paletfisi_ref IN (' . implode(', ', array_fill(0, count($parca), '?')) . ')');
-        $st->execute([$haricId, ...$kd, ...$parca]);
+            . ' LEFT JOIN sebo_sync_jobs j ON j.id = g.son_is_id'
+            . ' WHERE g.id <> ? AND (g.durum IN (' . $yer($kd) . ') OR (g.durum = ? AND j.durum IN (' . $yer($canli) . ')))'
+            . ' AND p.paletfisi_ref IN (' . $yer($parca) . ')');
+        $st->execute([$haricId, ...$kd, SeboKayitDurumu::GONDERIM_HATASI, ...$canli, ...$parca]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['paletfisi_ref']] = (int)$r['id'];
     }
     return $o;
@@ -322,6 +340,9 @@ function sebo_yukleme_gonderim_gonder(PDO $pdo, int $id, int $uid): int
     $simdi = date('Y-m-d H:i:s');
     $pdo->beginTransaction();
     try {
+        // Yükleme gönderimlerini SIRAYA sok: ortak ayar satırına yazma kilidi (InnoDB satır kilidi; SQLite zaten tek yazar).
+        // Aynı anda gönderilen iki taslaktan ikincisi birincinin commit'ini bekler, sonra aşağıdaki denetim onun paletlerini GÖRÜR.
+        $pdo->prepare('UPDATE sebo_gonderim_ayar SET deger = deger WHERE anahtar = ?')->execute(['yukleme_acik']);
         // Aynı palet fişi bu arada başka bir gönderime alındıysa (yarış) dur.
         if (sebo_yukleme_yerelde_kullanilan($pdo, $t['paletler'], $id)) throw new InvalidArgumentException('Seçilen palet fişlerinden biri bu arada başka bir yükleme gönderimine alındı.');
         sebo_gonderim_eski_is_iptal($pdo, $t['kayit']);

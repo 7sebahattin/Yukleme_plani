@@ -89,7 +89,9 @@ if ($ref > 0) {
                 $etiket = h((string)$r['pf_belge_no']);
                 $pf = ($paletCan ? '<a href="sebo_palet_fisleri.php?belge=' . h((string)$r['pf_belge_no']) . '">' . $etiket . '</a>' : $etiket)
                     . ((int)$r['pf_silindi'] === 1 ? ' <span class="sebo-rozet sebo-gecikmeli">silindi</span>' : '')
-                    . ((int)($r['pf_yukleme_ref'] ?? 0) !== (int)$b['sebo_ref'] ? ' <span class="sebo-rozet sebo-yok" title="Palet fişi aynada bu yüklemeye işaretli değil">bağ farklı</span>' : '');
+                    . (($pfY = (int)($r['pf_yukleme_ref'] ?? 0)) === (int)$b['sebo_ref'] ? ''
+                        : ($pfY === 0 ? ' <span class="sebo-rozet sebo-gecikmeli" title="Palet fişi aynası henüz tazelenmedi">işaret bekliyor</span>'
+                            : ' <span class="sebo-rozet sebo-yok" title="Palet fişi aynada başka bir yüklemeye işaretli">bağ farklı</span>'));
             }
             echo '<tr><td class="sayi">' . h((string)($r['satir_no'] ?? '')) . '</td><td>' . $pf . '</td>'
                 . '<td>' . $kartHucre($c, 'stok', $r['stok_ref']) . '</td>'

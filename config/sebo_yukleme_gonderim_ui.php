@@ -172,7 +172,7 @@ function sebo_yukleme_form_ciz(PDO $pdo, array $c): void
         }
         echo '</tbody></table></div>';
     }
-    echo '<p class="muted" id="seboYukToplam">* Dara = yuvarla(adet × ambalaj darası + palet darası), SEBO\'nun kendi kuralı; safi = daralı − dara. Seçim sırası = SEBO satır sırası.</p>';
+    echo '<p class="muted" id="seboYukToplam">* Dara = yuvarla(adet × ambalaj darası + palet darası), SEBO\'nun kendi kuralı; safi = daralı − dara. Satırlar SEBO\'ya bu listedeki sırayla yazılır.</p>';
     if (!$k) echo '<p class="sebo-dugmeler"><button class="btn btn-primary" type="submit">Taslağı kaydet</button></p>';
     echo $k ? '</div>' : '</form>';
 

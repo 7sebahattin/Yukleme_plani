@@ -446,13 +446,14 @@ final class KopruAjani
 
     private function gonderimTur(mixed $g): string
     {
-        if (!is_array($g) || empty($g['acik'])) return 'kapali';
+        // Anahtar kapalıyken de site 'kontrol' > 0 bildirebilir: sonucu belirsiz işler SEBO'da SALT OKUNARAK çözülür (yazma YOK).
+        if (!is_array($g) || (empty($g['acik']) && (int)($g['kontrol'] ?? 0) <= 0)) return 'kapali';
         if ($this->yaziciFabrika === null || !$this->kaynak instanceof SeboPaletKaynagi) return 'yazici_yok';
         if (!sebo_gonderim_db_ayni($this->dbAdi, (string)($g['hedef_db'] ?? ''))) {
             ($this->log)('Gönderim: hedef veritabanı (' . (string)($g['hedef_db'] ?? '') . ') bu ajanın bağlı olduğu veritabanı (' . $this->dbAdi . ') değil — YAZILMADI.');
             return 'hedef_db_farkli';
         }
-        if ((int)($g['bekleyen'] ?? 0) <= 0) return 'bos';
+        if ((int)($g['bekleyen'] ?? 0) + (int)($g['kontrol'] ?? 0) <= 0) return 'bos';
         $y = $this->istek(['islem' => 'gonderim_al', 'db' => $this->dbAdi, 'moduller' => $this->gonderimModulleri()]);
         $isler = is_array($y['isler'] ?? null) ? $y['isler'] : [];
         if (!$isler) return 'bos' . (($y['neden'] ?? '') !== '' ? ' (' . (string)$y['neden'] . ')' : '');
@@ -469,7 +470,14 @@ final class KopruAjani
                     continue;
                 }
                 $yazicilar[$modul] ??= ($this->yaziciFabrika)($modul);
-                $s = $this->gonderimIs($yazicilar[$modul], $modul, $is);
+                try {
+                    $s = $this->gonderimIs($yazicilar[$modul], $modul, $is);
+                } catch (AjanSiteHatasi $e) {
+                    // Sonuç siteye ulaşmadı (ör. commit'ten hemen sonra ağ koptu): turu ve ayna okumasını BIRAKMA, sıradaki işe geç.
+                    // Site işi zaman aşımında çözer (REF ayrıldıysa belirsiz → SEBO'da aranır; yeniden YAZILMAZ).
+                    ($this->log)('Gönderim iş #' . (int)($is['is_id'] ?? 0) . ': sonuç siteye bildirilemedi — ' . $e->getMessage());
+                    $s = 'site_hatasi';
+                }
                 $say[$s] = ($say[$s] ?? 0) + 1;
             }
         } finally {
@@ -490,8 +498,21 @@ final class KopruAjani
         try {
             $yuk = $yukleme ? sebo_yukleme_yuk_dogrula($is['yuk'] ?? null) : sebo_gonderim_yuk_dogrula($is['yuk'] ?? null);
         } catch (InvalidArgumentException $e) {
-            if (($is['mod'] ?? '') === 'yaz') $sonuc(['sonuc' => 'hata', 'kategori' => 'veri', 'mesaj' => 'Ajan yükü reddetti: ' . $e->getMessage(), 'yeniden' => false]);
             ($this->log)('Gönderim iş #' . $taban['is_id'] . ': yük reddedildi — ' . $e->getMessage());
+            if (($is['mod'] ?? '') === 'kontrol') {
+                // Belirsiz iş yük olmadan da çözülmeli (yoksa sonsuza dek belirsiz kalır): yalnız REF'in SEBO'da olup olmadığına bak.
+                $ref = (int)($is['sebo_ref'] ?? 0);
+                if ($k instanceof SeboTazelenebilir) $k->tazele();
+                try {
+                    $b = $ref > 0 ? ($yukleme ? $k->yuklemeBasliklarRef([$ref]) : $k->paletBasliklarRef([$ref])) : [];
+                } catch (SeboHata $h) {
+                    return 'kontrol_okunamadi';
+                }
+                if (!$b) { $sonuc(['sonuc' => 'yok']); return 'kontrol_yok'; }
+                $sonuc(['sonuc' => 'yazildi', 'sebo_ref' => $ref, 'belge_no' => (int)($b[0]['BELGE_NO'] ?? 0), 'farklar' => ['yük doğrulanamadı, karşılaştırılamadı: ' . $e->getMessage()]]);
+                return 'kontrol_bulundu';
+            }
+            $sonuc(['sonuc' => 'hata', 'kategori' => 'veri', 'mesaj' => 'Ajan yükü reddetti: ' . $e->getMessage(), 'yeniden' => false]);
             return 'gecersiz';
         }
         $tekrarOku = static function (int $ref, ?int $belgeNo) use ($k, $yuk, $yukleme): array {

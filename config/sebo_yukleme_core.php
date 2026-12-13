@@ -342,8 +342,14 @@ function sebo_yukleme_denetim(array $b, array $satirlar, bool $paletVar): array
         $bagli = array_filter($satirlar, static fn(array $r): bool => (int)($r['paletfisi_ref'] ?? 0) > 0);
         $aynada = array_filter($bagli, static fn(array $r): bool => $r['pf_belge_no'] !== null);
         $isaretli = array_filter($aynada, static fn(array $r): bool => (int)($r['pf_yukleme_ref'] ?? 0) === (int)$b['sebo_ref']);
+        // Palet aynası yükleme aynasından ayrı turda tazelenir: işareti henüz boş (0) olan fiş "bekliyor"dur, hata değil.
+        // Hata yalnız fişin BAŞKA bir yüklemeye işaretli olmasıdır.
+        $farkli = array_filter($aynada, static fn(array $r): bool => (int)($r['pf_yukleme_ref'] ?? 0) > 0 && (int)$r['pf_yukleme_ref'] !== (int)$b['sebo_ref']);
+        $bekleyen = count($aynada) - count($isaretli) - count($farkli);
         $o[] = ['ad' => 'Palet fişine bağlı satırların fişi aynada', 'ok' => count($aynada) === count($bagli), 'deger' => count($aynada) . ' / ' . count($bagli)];
-        $o[] = ['ad' => 'Palet fişi bu yüklemeye işaretli', 'ok' => count($isaretli) === count($aynada), 'deger' => count($isaretli) . ' / ' . count($aynada)];
+        $o[] = ['ad' => 'Palet fişi bu yüklemeye işaretli', 'ok' => $farkli === [], 'deger' => count($isaretli) . ' / ' . count($aynada)
+            . ($bekleyen > 0 ? " · $bekleyen fişin işareti palet aynasına henüz yansımadı" : '')
+            . ($farkli ? ' · ' . count($farkli) . ' fiş başka yüklemeye işaretli' : '')];
     }
     return $o;
 }

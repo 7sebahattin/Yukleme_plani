@@ -201,6 +201,7 @@ function sebo_kopru_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi = 
             default     => null,
         };
     } catch (InvalidArgumentException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();   // yarım kalan ayna/kuyruk yazımı geri alınır
         return $hata(422, 'veri', $e->getMessage());
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
