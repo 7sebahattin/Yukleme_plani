@@ -50,20 +50,25 @@ try {
 $log = ajan_logcu($ayar['veri_klasoru']);
 $durum = new AjanDurum($ayar['veri_klasoru'] . DIRECTORY_SEPARATOR . 'durum.json');
 $okuyucu = new SeboPdoOkuyucu($ayar['fb']);
-$ajan = new KopruAjani($ayar['anahtar'], $okuyucu, ajan_http_gonderici($ayar['site_url'], $ayar['ca_dosyasi']), $durum, null, $log);
+// Faz 3: yazıcı yalnız sitede gönderim açık + hedef veritabanı adı bu ajanın FDB adıyla aynı + kuyrukta iş varsa açılır.
+$dbAdi = SeboPaletYazici::dbAdi($ayar['fb']);
+$ajan = new KopruAjani($ayar['anahtar'], $okuyucu, ajan_http_gonderici($ayar['site_url'], $ayar['ca_dosyasi']), $durum, null, $log,
+    $dbAdi, static fn(): SeboPaletYazici => new SeboPaletYazici($ayar['fb']));
 
 if (isset($secenek['dene'])) {
     try {
         $b = $okuyucu->baglantiBilgisi();
-        $yaz('Firebird: TAMAM (' . ($b['motor_surumu'] ?? '?') . ', ' . ($b['db_karakter_seti'] ?? '?') . ')');
+        $yaz('Firebird: TAMAM (' . ($b['motor_surumu'] ?? '?') . ', ' . ($b['db_karakter_seti'] ?? '?') . ') · veritabanı adı: ' . $dbAdi);
         $yaz('Kart sayıları: ' . implode(' · ', array_map(static fn(string $t): string => $t . ' ' . count($okuyucu->kartHam($t)), SEBO_AJAN_TURLER)));
     } catch (SeboHata $e) {
         fwrite(STDERR, 'Firebird: HATA [' . $e->kategori . '] ' . $e->getMessage() . PHP_EOL);
         exit(3);
     }
     try {
-        $y = $ajan->istek(['islem' => 'nabiz', 'surum' => SEBO_AJAN_SURUM, 'durum' => ['calisma' => 'dene', 'php' => PHP_VERSION]]);
+        $y = $ajan->istek(['islem' => 'nabiz', 'surum' => SEBO_AJAN_SURUM, 'durum' => ['calisma' => 'dene', 'php' => PHP_VERSION, 'db' => $dbAdi]]);
         $yaz('Site: TAMAM (imza kabul edildi; komut: ' . ($y['komut'] ?? '?') . ')');
+        $g = is_array($y['gonderim'] ?? null) ? $y['gonderim'] : [];
+        $yaz('SEBO\'ya gönderim: ' . (!empty($g['acik']) ? 'AÇIK (hedef ' . (string)($g['hedef_db'] ?? '') . (sebo_gonderim_db_ayni($dbAdi, (string)($g['hedef_db'] ?? '')) ? ' = bu veritabanı)' : ' ≠ bu veritabanı; YAZILMAZ)') : 'kapalı'));
     } catch (AjanSiteHatasi $e) {
         fwrite(STDERR, 'Site: HATA ' . $e->getMessage() . PHP_EOL);
         exit(3);

@@ -1,12 +1,15 @@
 <?php
 // =========================================================
-// tools/sebo_kopru/kopru_lib.php — SEBO köprü ajanı çekirdeği (Faz 1 + Faz 2: YALNIZ OKUR)
+// tools/sebo_kopru/kopru_lib.php — SEBO köprü ajanı çekirdeği (Faz 1 + Faz 2: OKUR · Faz 3: KONTROLLÜ palet fişi YAZAR)
 //
 // SEBO ağındaki makinede çalışır: Firebird sunucusundan (yerel ağ / localhost) referans kartlarını ve palet fişlerindeki
 // kullanım sayılarını SALT-OKUNUR adaptörle (config/sebo_firebird.php) okur, siteye (sebo_kopru.php) imzalı HTTPS ile gönderir.
 // Faz 2: palet fişlerini (IHRACATPALET + detay) aynalar — ilk/günlük TAM okuma (REF sayfaları), arada GUNCE günlüğünden
 // ARTIMLI okuma (yalnız değişen belgeler). İlerleme noktası (son GUNCE.REF) sitede tutulur; ajan nabızla öğrenir.
-// Firebird'e YAZMAZ; site komutu "dur" ise Firebird'e hiç bağlanmaz, yalnız nabız atar.
+// Faz 3: site "gönderim açık" + hedef veritabanı adı AJANIN bağlı olduğu FDB adıyla aynıysa kuyruktaki palet fişlerini alır ve
+// AYRI yazma yolu (config/sebo_firebird_yazici.php; sabit INSERT'ler, tek transaction) ile SEBO'ya yazar; REF'i commit'ten ÖNCE
+// siteye bildirir, commit sonrası okuma adaptörüyle tekrar okuyup karşılaştırır. Belirsiz sonuçta yeniden YAZMAZ, REF ile arar.
+// Site komutu "dur" ise Firebird'e hiç bağlanmaz, yalnız nabız atar.
 // Durum dosyası (sayaç + satır özetleri) ajanın veri klasöründedir; anahtar/parola günlüğe yazılmaz.
 // =========================================================
 declare(strict_types=1);
@@ -14,13 +17,13 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 // Paket kurulumunda kütüphaneler lib/ altında; depodan çalışırken config/ altında.
-foreach (['sebo_firebird.php', 'sebo_senkron.php'] as $__f) {
+foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 'sebo_firebird_yazici.php'] as $__f) {
     $__yol = is_file(__DIR__ . '/lib/' . $__f) ? __DIR__ . '/lib/' . $__f : __DIR__ . '/../../config/' . $__f;
     require_once $__yol;
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.2.2';
+const SEBO_AJAN_SURUM = '1.3.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_PALET_SAYFA = 1000;         // Faz 2: tam okumada sayfa başına başlık (= bir istek)
@@ -209,6 +212,8 @@ final class KopruAjani
     /** @var array<string,mixed> */
     private array $son = ['fb' => '', 'hata_kategori' => ''];
     private ?int $paletGunceSon = null;
+    /** @var (callable():SeboPaletYazici)|null Faz 3 yazıcı fabrikası (yalnız iş varsa bağlantı açılır) */
+    private $yaziciFabrika;
 
     public function __construct(
         #[\SensitiveParameter] private readonly string $anahtar,
@@ -217,7 +222,10 @@ final class KopruAjani
         private readonly AjanDurum $durum,
         ?callable $saat = null,
         ?callable $log = null,
+        private readonly string $dbAdi = '',          // bağlı FDB dosya adı (yol değil): gönderim hedefiyle karşılaştırılır
+        ?callable $yaziciFabrika = null,
     ) {
+        $this->yaziciFabrika = $yaziciFabrika;
         $this->gonderici = $gonderici;
         $this->saat = $saat ?? static fn(): float => microtime(true);
         $this->log = $log ?? static function (string $m): void {};
@@ -248,7 +256,7 @@ final class KopruAjani
     public function tur(): array
     {
         $bas = ($this->saat)();
-        $nabiz = $this->istek(['islem' => 'nabiz', 'surum' => SEBO_AJAN_SURUM, 'durum' => $this->son + ['php' => PHP_VERSION, 'calisma' => 'tur']]);
+        $nabiz = $this->istek(['islem' => 'nabiz', 'surum' => SEBO_AJAN_SURUM, 'durum' => $this->son + ['php' => PHP_VERSION, 'calisma' => 'tur', 'db' => $this->dbAdi]]);
         $komut = (string)($nabiz['komut'] ?? 'dur');
         $aralik = max(15, min(3600, (int)($nabiz['aralik_sn'] ?? 120)));
         if ($komut !== 'calis') {
@@ -257,6 +265,8 @@ final class KopruAjani
         }
         $tamIste = !empty($nabiz['tam_iste']);
         $ozet = [];
+        // Her tur YENİ anlık görüntüyle okur (PHP 8.3 pdo_firebird bağlantısı ilk görüntüde kalır; bkz. SeboTazelenebilir).
+        if ($this->kaynak instanceof SeboTazelenebilir) $this->kaynak->tazele();
         try {
             $sayilar = [];
             foreach (SEBO_AJAN_TURLER as $t) {
@@ -268,6 +278,7 @@ final class KopruAjani
             $ozet['kullanim'] = $this->kullanimGonder($kul, $tamIste);
             $paletGunce = isset($nabiz['palet_gunce']) && is_numeric($nabiz['palet_gunce']) ? (int)$nabiz['palet_gunce'] : null;
             $ozet['palet'] = $this->paletSenkron($tamIste, !empty($nabiz['palet_hazir']), $paletGunce);
+            $ozet['gonderim'] = $this->gonderimTur($nabiz['gonderim'] ?? null);
             $this->son = ['fb' => 'tamam', 'hata_kategori' => '', 'kart_say' => $sayilar, 'son_tur' => date('Y-m-d H:i:s'),
                           'tur_ms' => (int)round((($this->saat)() - $bas) * 1000)] + ($this->paletGunceSon !== null ? ['palet_gunce' => $this->paletGunceSon] : []);
             if ($tamIste) $this->istek(['islem' => 'tam_bitti']);
@@ -365,6 +376,98 @@ final class KopruAjani
         }
         $this->paletGunceSon = $konum;
         return $islenen ? 'artimli ' . $islenen : 'degisiklik_yok';
+    }
+
+    /**
+     * Faz 3: SEBO'ya gönderim. Kilitler: site anahtarı açık + hedef_db = bağlı FDB adı (site de ayrıca denetler) + yazıcı var.
+     * Her iş kendi içinde ele alınır (bir işin hatası diğerlerini ve okuma turunu durdurmaz).
+     */
+    private function gonderimTur(mixed $g): string
+    {
+        if (!is_array($g) || empty($g['acik'])) return 'kapali';
+        if ($this->yaziciFabrika === null || !$this->kaynak instanceof SeboPaletKaynagi) return 'yazici_yok';
+        if (!sebo_gonderim_db_ayni($this->dbAdi, (string)($g['hedef_db'] ?? ''))) {
+            ($this->log)('Gönderim: hedef veritabanı (' . (string)($g['hedef_db'] ?? '') . ') bu ajanın bağlı olduğu veritabanı (' . $this->dbAdi . ') değil — YAZILMADI.');
+            return 'hedef_db_farkli';
+        }
+        if ((int)($g['bekleyen'] ?? 0) <= 0) return 'bos';
+        $y = $this->istek(['islem' => 'gonderim_al', 'db' => $this->dbAdi]);
+        $isler = is_array($y['isler'] ?? null) ? $y['isler'] : [];
+        if (!$isler) return 'bos' . (($y['neden'] ?? '') !== '' ? ' (' . (string)$y['neden'] . ')' : '');
+        $yazici = ($this->yaziciFabrika)();
+        $say = [];
+        try {
+            foreach ($isler as $is) {
+                if (!is_array($is)) continue;
+                $s = $this->gonderimIs($yazici, $is);
+                $say[$s] = ($say[$s] ?? 0) + 1;
+            }
+        } finally {
+            $yazici->kapat();
+        }
+        ksort($say);
+        return implode(' ', array_map(static fn(string $k, int $n): string => "$k $n", array_keys($say), $say));
+    }
+
+    /** Tek iş: 'yaz' (tek transaction + tekrar okuma) ya da 'kontrol' (belirsiz: REF ile ara; YAZMAZ). @return string sonuç kısaltması */
+    private function gonderimIs(SeboPaletYazici $yazici, array $is): string
+    {
+        /** @var SeboPaletKaynagi $k */
+        $k = $this->kaynak;
+        $taban = ['is_id' => (int)($is['is_id'] ?? 0), 'idempotency' => (string)($is['idempotency'] ?? '')];
+        $sonuc = function (array $v) use ($taban): void { $this->istek($taban + ['islem' => 'gonderim_sonuc'] + $v); };
+        try {
+            $yuk = sebo_gonderim_yuk_dogrula($is['yuk'] ?? null);
+        } catch (InvalidArgumentException $e) {
+            if (($is['mod'] ?? '') === 'yaz') $sonuc(['sonuc' => 'hata', 'kategori' => 'veri', 'mesaj' => 'Ajan yükü reddetti: ' . $e->getMessage(), 'yeniden' => false]);
+            ($this->log)('Gönderim iş #' . $taban['is_id'] . ': yük reddedildi — ' . $e->getMessage());
+            return 'gecersiz';
+        }
+        $tekrarOku = static function (int $ref, ?int $belgeNo) use ($k, $yuk): array {
+            // Yazıcının commit'i okuyucunun ESKİ anlık görüntüsünde görünmez → önce tazele (yoksa yazılan kayıt "yok" sanılır).
+            if ($k instanceof SeboTazelenebilir) $k->tazele();
+            try {
+                $b = $k->paletBasliklarRef([$ref]);
+                if (!$b) return ['var' => false, 'farklar' => [], 'belge_no' => null];
+                return ['var' => true, 'farklar' => sebo_gonderim_karsilastir($yuk, $b[0], $k->paletDetaylar([$ref]), $belgeNo), 'belge_no' => (int)($b[0]['BELGE_NO'] ?? 0)];
+            } catch (SeboHata $e) {
+                return ['var' => null, 'farklar' => ['tekrar okunamadı: ' . $e->getMessage()], 'belge_no' => null];
+            }
+        };
+        if (($is['mod'] ?? '') === 'kontrol') {
+            $ref = (int)($is['sebo_ref'] ?? 0);
+            $o = $tekrarOku($ref, isset($is['sebo_belge_no']) ? (int)$is['sebo_belge_no'] : null);
+            if ($o['var'] === null) return 'kontrol_okunamadi';   // sonraki turda yeniden kontrol
+            if ($o['var'] === false) { $sonuc(['sonuc' => 'yok']); ($this->log)("Gönderim kontrol: REF $ref SEBO'da yok (yazılmamış)."); return 'kontrol_yok'; }
+            $sonuc(['sonuc' => 'yazildi', 'sebo_ref' => $ref, 'belge_no' => $o['belge_no'], 'farklar' => $o['farklar']]);
+            ($this->log)("Gönderim kontrol: REF $ref SEBO'da bulundu" . ($o['farklar'] ? ' (fark var)' : '') . '.');
+            return 'kontrol_bulundu';
+        }
+        try {
+            $r = $yazici->yaz($yuk, function (int $ref, int $belgeNo) use ($taban): void {
+                $this->istek($taban + ['islem' => 'gonderim_rezerv', 'sebo_ref' => $ref, 'belge_no' => $belgeNo]);
+            });
+        } catch (SeboYazmaBelirsiz $e) {
+            ($this->log)('Gönderim iş #' . $taban['is_id'] . ': commit sonucu belirsiz (REF ' . $e->ref . ') — yeniden YAZILMAYACAK, aranacak.');
+            try { $sonuc(['sonuc' => 'belirsiz', 'mesaj' => $e->getMessage()]); } catch (AjanSiteHatasi) {}
+            return 'belirsiz';
+        } catch (SeboHata $e) {
+            ($this->log)('Gönderim iş #' . $taban['is_id'] . ': geri alındı [' . $e->kategori . '] ' . $e->getMessage());
+            $sonuc(['sonuc' => 'hata', 'kategori' => $e->kategori, 'mesaj' => $e->getMessage(), 'yeniden' => $e->yenidenDenenebilir]);
+            return 'hata';
+        } catch (InvalidArgumentException $e) {
+            $sonuc(['sonuc' => 'hata', 'kategori' => 'veri', 'mesaj' => $e->getMessage(), 'yeniden' => false]);
+            return 'hata';
+        } catch (AjanSiteHatasi $e) {
+            // Rezerv siteye ulaşmadı → Firebird transaction geri alındı, hiçbir şey yazılmadı. Site işi zaman aşımında yeniden kuyruğa alır.
+            ($this->log)('Gönderim iş #' . $taban['is_id'] . ': rezerv bildirilemedi, yazılmadı — ' . $e->getMessage());
+            return 'rezerv_yok';
+        }
+        $o = $tekrarOku($r['ref'], $r['belge_no']);
+        $farklar = $o['var'] === false ? ['commit sonrası SEBO\'da bulunamadı'] : $o['farklar'];
+        $sonuc(['sonuc' => 'yazildi', 'sebo_ref' => $r['ref'], 'belge_no' => $r['belge_no'], 'farklar' => $farklar]);
+        ($this->log)('Gönderim iş #' . $taban['is_id'] . ': SEBO\'ya yazıldı — belge no ' . $r['belge_no'] . ', REF ' . $r['ref'] . ($farklar ? ' (tekrar okumada fark var)' : ' (tekrar okuma eşit)') . '.');
+        return $farklar ? 'yazildi_fark' : 'yazildi';
     }
 
     private function kullanimGonder(array $kul, bool $tamIste): string

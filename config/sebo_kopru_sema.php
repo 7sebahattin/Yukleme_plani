@@ -20,6 +20,13 @@
 //   sebo_palet_detaylari — IHRACATPALETDETAY satırları (belge_ref = başlık REF'i). Ayna olduğu için başlık her
 //                          yenilendiğinde o başlığın detay aynası silinip yeniden yazılır (SEBO'ya hiçbir şey yazılmaz).
 //   Bunlar Faz 1 tablolarından AYRI denetlenir (sebo_palet_hazir): kart yeniden çalıştırılana dek Faz 1 çalışmaya devam eder.
+//
+// Faz 3 (sahip GO'su 2026-12-13, "gönderim kapalı başlasın") — aynı kartla kurulan 3 tablo (SEBO'ya gönderilecek YEREL taslaklar):
+//   sebo_gonderim_fisleri   — yerel palet fişi taslağı (bizim kart id'leri) + SEBO durumu (SeboKayitDurumu) + gönderilen yükün
+//                             dondurulmuş kopyası (gonderim_yuku; SEBO REF'leriyle) + sonuç (sebo_ref, sebo_belge_no).
+//   sebo_gonderim_satirlari — taslağın detay satırları (müstahsil, ürün, ambalaj, adet, daralı, dara, safi).
+//   sebo_gonderim_ayar      — anahtar/değer: gönderim anahtarı (VARSAYILAN KAPALI), hedef veritabanı adı, USER_ACT, belge no kapsamı.
+//   Kuyruk = Faz 1'in sebo_sync_jobs tablosu (yon = mysql_to_sebo, modul = palet_fisi). Denetim: sebo_gonderim_hazir.
 // =========================================================
 declare(strict_types=1);
 
@@ -188,6 +195,76 @@ function sebo_palet_tablolar(): array
     ];
 }
 
+/** Faz 3: SEBO'ya gönderim taslak + ayar tabloları (yalnız migrate.php › "SEBO Köprüsü" kartı). @return array<string,string> */
+function sebo_gonderim_tablolar(): array
+{
+    return [
+        'sebo_gonderim_fisleri' => "CREATE TABLE IF NOT EXISTS `sebo_gonderim_fisleri` (
+  `id`               INT AUTO_INCREMENT PRIMARY KEY,
+  `tarih`            DATE           NOT NULL,
+  `parti_no`         VARCHAR(20)    NOT NULL DEFAULT '',
+  `cari_id`          INT            NULL DEFAULT NULL,
+  `palet_id`         INT            NULL DEFAULT NULL,
+  `plt_dara`         DECIMAL(12,4)  NULL DEFAULT NULL,
+  `sube_id`          INT            NULL DEFAULT NULL,
+  `aciklama`         VARCHAR(80)    NOT NULL DEFAULT '',
+  `aciklama2`        VARCHAR(80)    NOT NULL DEFAULT '',
+  `durum`            VARCHAR(20)    NOT NULL DEFAULT 'yerel_taslak',
+  `gonderim_no`      INT            NOT NULL DEFAULT 0,
+  `son_is_id`        BIGINT         NULL DEFAULT NULL,
+  `gonderim_yuku`    TEXT           NULL,
+  `sebo_ref`         BIGINT         NULL DEFAULT NULL,
+  `sebo_belge_no`    BIGINT         NULL DEFAULT NULL,
+  `son_mesaj`        VARCHAR(400)   NULL DEFAULT NULL,
+  `gonderen_id`      INT            NULL DEFAULT NULL,
+  `gonderim_zamani`  DATETIME       NULL DEFAULT NULL,
+  `esitlenme_zamani` DATETIME       NULL DEFAULT NULL,
+  `created_at`       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_by`       INT            NULL DEFAULT NULL,
+  `updated_at`       DATETIME       NULL DEFAULT NULL,
+  `updated_by`       INT            NULL DEFAULT NULL,
+  KEY `idx_sebogf_durum` (`durum`, `tarih`),
+  KEY `idx_sebogf_ref` (`sebo_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_gonderim_satirlari' => "CREATE TABLE IF NOT EXISTS `sebo_gonderim_satirlari` (
+  `id`            INT AUTO_INCREMENT PRIMARY KEY,
+  `fis_id`        INT            NOT NULL,
+  `sira`          INT            NOT NULL DEFAULT 0,
+  `mustahsil_id`  INT            NULL DEFAULT NULL,
+  `stok_id`       INT            NULL DEFAULT NULL,
+  `ambalaj_id`    INT            NULL DEFAULT NULL,
+  `amb_dara`      DECIMAL(10,2)  NULL DEFAULT NULL,
+  `adet`          INT            NULL DEFAULT NULL,
+  `darali`        DECIMAL(12,4)  NULL DEFAULT NULL,
+  `dara`          DECIMAL(12,4)  NULL DEFAULT NULL,
+  `safi`          DECIMAL(12,4)  NULL DEFAULT NULL,
+  KEY `idx_sebogs_fis` (`fis_id`, `sira`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_gonderim_ayar' => "CREATE TABLE IF NOT EXISTS `sebo_gonderim_ayar` (
+  `anahtar`     VARCHAR(40)    NOT NULL PRIMARY KEY,
+  `deger`       VARCHAR(255)   NOT NULL DEFAULT '',
+  `updated_at`  DATETIME       NULL DEFAULT NULL,
+  `updated_by`  INT            NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Faz 3 gönderim tabloları (+ Faz 1 kuyruğu) var mı? (Faz 1/2'den ayrı; olumlu sonuç istek içi önbellekte.) */
+function sebo_gonderim_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        foreach ([...array_keys(sebo_gonderim_tablolar()), 'sebo_sync_jobs'] as $t) $pdo->query("SELECT 1 FROM `$t` LIMIT 0");
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /** Faz 2 ayna tabloları var mı? (Faz 1'den ayrı; olumlu sonuç istek içi önbellekte.) */
 function sebo_palet_hazir(PDO $pdo): bool
 {
@@ -217,7 +294,7 @@ function sebo_kopru_hazir(PDO $pdo): bool
 }
 
 /**
- * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
+ * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
  * Yalnız migrate.php kartından çağrılır. TEST KANCASI: $GLOBALS['_sebo_ddl_calistir'] = fn(PDO,string $ad,string $ddl): void.
  * @return list<array{tablo:string,durum:string,mesaj:string}>
  */
@@ -225,7 +302,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }

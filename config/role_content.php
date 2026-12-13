@@ -131,6 +131,12 @@ function role_content_catalog(): array {
                 'ui.hks.liste_guncelle' => $i('HKS listelerini güncelle', 'dugme', 'hks.read', true),
             ],
         ],
+        // SEBO Faz 3 (yeni kural: yöneticiye açık, diğer roller VARSAYILAN KAPALI): since = 0; kapı sebo_gonderim_gonder_can() (config/sebo_gonderim_core.php).
+        'muhasebe_operasyon_fis' => [
+            'SEBO Gönderim' => [
+                'ui.sebo.gonder' => $i('SEBO\'ya gönder · kuyruktan geri al · inceleme sonucunu onayla', 'dugme', 'muhasebe.sebo_gonderim.read', false, 'Taslak palet fişini köprü ajanıyla SEBO veritabanına YAZDIRIR. Gönderim anahtarı yönetici tarafından açık olmalı; kullanıcının SEBO karşılığı eşlenmiş olmalı. Varsayılan kapalı.', 0),
+            ],
+        ],
         // v629 (yeni kural: yöneticiye açık, diğer roller VARSAYILAN KAPALI): since = 0; kapı cari_hks_can() (config/cari_hks.php).
         'muhasebe_cari' => [
             'Cari Kayıt Kartları' => [

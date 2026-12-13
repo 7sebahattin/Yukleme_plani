@@ -413,6 +413,17 @@ interface SeboKartKaynagi
  * Faz 2 köprü ajanı: palet fişi aynası (IHRACATPALET + IHRACATPALETDETAY) ve GUNCE değişiklik günlüğü.
  * Kolon listeleri SABİT (2026-12-12 gerçek şemadan doğrulandı); hepsi bekçili tek okuma kapısından geçer. YAZMA YOK.
  */
+/**
+ * Anlık görüntüsü yenilenebilen kaynak. PHP 8.3 pdo_firebird otomatik commit'te "commit retaining" kullanır: bağlantının
+ * transaction bağlamı (SNAPSHOT) ilk sorgudaki hâlinde KALIR ve başka bağlantıların sonradan commit ettiği kayıtları GÖRMEZ.
+ * Sürekli çalışan ajan her turun başında ve gönderim sonrası tekrar okumadan önce tazele() çağırır (bağlantı kapanır,
+ * bir sonraki sorgu yeni bağlantı = yeni anlık görüntü açar). PHP ≥ 8.4'te READ COMMITTED ayarlanır; tazele yine zararsızdır.
+ */
+interface SeboTazelenebilir
+{
+    public function tazele(): void;
+}
+
 interface SeboPaletKaynagi
 {
     /** GUNCE'deki en büyük REF (günlük boşsa 0). */
@@ -434,7 +445,7 @@ interface SeboPaletKaynagi
 /** Palet başlığı sabit kolon listesi (IHRACATPALET, 15 kolon). */
 const SEBO_PALET_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, ACIKLAMA2, YUKLEME_REF, SUBE_REF, TRN_SUBE_REF, USER_NAME, USER_ACT, USER_TIME';
 
-final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboTazelenebilir
 {
     private ?PDO $pdo = null;
     private bool $surucuSaltOkunur = false;
@@ -448,6 +459,12 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
     public static function surucuVar(): bool
     {
         return extension_loaded('pdo_firebird') && in_array('firebird', PDO::getAvailableDrivers(), true);
+    }
+
+    /** Bağlantıyı bırakır; bir sonraki okuma yeni bağlantı (yeni anlık görüntü) açar. Önbellekler (kolon, bağ kolonu) şema bilgisidir, kalır. */
+    public function tazele(): void
+    {
+        $this->pdo = null;
     }
 
     private function pdo(): PDO

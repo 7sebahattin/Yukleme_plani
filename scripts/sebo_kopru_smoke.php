@@ -29,12 +29,12 @@ echo "=== 1. Şema ===\n";
 ok('kurulum öncesi sebo_kopru_hazir false', !sebo_kopru_hazir($db));
 $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
 $r = sebo_kopru_migrate($db);
-ok('7 tablo (Faz 1: 5 + Faz 2 ayna: 2) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 7 && in_array('tohum', array_column($r, 'durum'), true));
+ok('10 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 10 && in_array('tohum', array_column($r, 'durum'), true));
 ok('sebo_kopru_hazir true', sebo_kopru_hazir($db));
 ok('ajan DURDURULMUŞ başlar, tam okuma istenmiş', $tek('SELECT durum_istek FROM sebo_kopru WHERE id = 1') === 'dur' && (int)$tek('SELECT tam_iste FROM sebo_kopru WHERE id = 1') === 1);
 $r2 = sebo_kopru_migrate($db);
 ok('ikinci çalıştırma: hepsi "var", tohum tekrarlanmaz', array_unique(array_column($r2, 'durum')) === ['var'] && (int)$tek('SELECT COUNT(*) FROM sebo_kopru') === 1);
-ok('DDL: ALTER / FOREIGN KEY / DROP yok', !preg_match('/\b(ALTER|FOREIGN\s+KEY|DROP)\b/i', implode("\n", sebo_kopru_tablolar())));
+ok('DDL: ALTER / FOREIGN KEY / DROP yok', !preg_match('/\b(ALTER|FOREIGN\s+KEY|DROP)\b/i', implode("\n", sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar())));
 
 echo "\n=== 2. Anahtar ===\n";
 ok('kaynak: uretilmedi (ana anahtar var, tuz yok)', sebo_kopru_anahtar_kaynak($db) === 'uretilmedi');
@@ -263,8 +263,9 @@ if ($acik) { for ($i = 0; $i < $z->numFiles; $i++) { $ad = (string)$z->getNameIn
 @unlink($zip);
 sort($adlar);
 $paketJson = json_decode($parcalar['SeboKopru/paket.json'] ?? '', true);
-ok('yönetici: SEBO Köprü paketi zip (9 dosya: SeboKopru.vbs + program/…, paket.json site adresi + sürüm, SIR YOK)', $acik && count($adlar) === 9
+ok('yönetici: SEBO Köprü paketi zip (11 dosya: SeboKopru.vbs + program/…, paket.json site adresi + sürüm, SIR YOK)', $acik && count($adlar) === 11
     && in_array('SeboKopru/SeboKopru.vbs', $adlar, true) && in_array('SeboKopru/program/kopru_arayuz.ps1', $adlar, true) && in_array('SeboKopru/program/lib/sebo_firebird.php', $adlar, true)
+    && in_array('SeboKopru/program/lib/sebo_firebird_yazici.php', $adlar, true) && in_array('SeboKopru/program/lib/sebo_gonderim_ortak.php', $adlar, true)
     && is_array($paketJson) && ($paketJson['site_url'] ?? '') === 'https://ornek.test/sebo_kopru.php' && ($paketJson['surum'] ?? '') === sebo_ajan_paket_surum()
     && !str_contains($icerik, (string)$yeni), implode(',', $adlar));
 ok('paket: .vbs/.ps1/.txt CRLF; ps1 UTF-8 BOM korunur; ikon ve PHP dosyaları birebir', $acik
@@ -416,13 +417,20 @@ ok('menü: Operasyon Fişleri grubunda SEBO Palet Fişleri', isset(nav_muhasebe_
 
 echo "\n=== 7. Statik değişmezler ===\n";
 $kod = static fn(string $f): string => (string)preg_replace(['~//[^\n]*~', '~/\*.*?\*/~s'], '', (string)file_get_contents($ROOT . '/' . $f));
-foreach (['sebo_kopru.php', 'sebo_esleme.php', 'sebo_esleme_kaydet.php', 'sebo_palet_fisleri.php', 'config/sebo_kopru_core.php', 'config/sebo_kopru_sema.php', 'config/sebo_palet_core.php'] as $f) {
+foreach (['sebo_kopru.php', 'sebo_esleme.php', 'sebo_esleme_kaydet.php', 'sebo_palet_fisleri.php', 'config/sebo_kopru_core.php', 'config/sebo_kopru_sema.php', 'config/sebo_palet_core.php',
+          'sebo_gonderim.php', 'sebo_gonderim_kaydet.php', 'config/sebo_gonderim_core.php', 'config/sebo_gonderim_ortak.php'] as $f) {
     ok("$f: Firebird adaptörünü yüklemez (sitede Firebird yok)", !preg_match('~(require|include)(_once)?[^;]*sebo_firebird~', $kod($f)) && !preg_match('~SeboPdoOkuyucu|sebo_dsn\s*\(~', $kod($f)));
 }
 $uc = $kod('sebo_kopru.php');
 ok('sebo_kopru.php: yalnız POST, oturum/require_login yok, tek işleyici sebo_kopru_istek', str_contains($uc, "!== 'POST'") && !str_contains($uc, 'require_login') && !str_contains($uc, 'session_start') && str_contains($uc, 'sebo_kopru_istek('));
 $ajanKod = $kod('tools/sebo_kopru/kopru_lib.php') . $kod('tools/sebo_kopru/ajan.php');
-ok('ajan: Firebird\'e yazma yolu yok (exec/beginTransaction/DML metni yok)', !preg_match('/->(exec|beginTransaction|commit)\s*\(/', $ajanKod) && !preg_match('/\b(INSERT\s+INTO|UPDATE\s+[A-Z_]+\s+SET|DELETE\s+FROM)\b/i', $ajanKod));
+ok('ajan: Firebird\'e kendi yazma yolu yok (exec/beginTransaction/DML metni yalnız sebo_firebird_yazici.php\'de)', !preg_match('/->(exec|beginTransaction|commit)\s*\(/', $ajanKod) && !preg_match('/\b(INSERT\s+INTO|UPDATE\s+[A-Z_]+\s+SET|DELETE\s+FROM)\b/i', $ajanKod));
+$okuKod = $kod('config/sebo_firebird.php');
+ok('okuma adaptörü (sebo_firebird.php): yazma yolu yok', !preg_match('/->(exec|beginTransaction|commit)\s*\(/', $okuKod) && !preg_match('/\b(INSERT\s+INTO|UPDATE\s+[A-Z_]+\s+SET|DELETE\s+FROM)\b/i', $okuKod));
+$yazKod = $kod('config/sebo_firebird_yazici.php');
+ok('yazıcı: UPDATE / DELETE / DDL / EXECUTE yok; INSERT yalnız IHRACATPALET + IHRACATPALETDETAY', !preg_match('/\b(UPDATE\s+[A-Z_]+\s+SET|DELETE\s+FROM|CREATE|ALTER|DROP|RECREATE|EXECUTE\s+(PROCEDURE|BLOCK)|GRANT|REVOKE)\b/i', $yazKod)
+    && preg_match_all('/INSERT\s+INTO\s+([A-Z_]+)/i', $yazKod, $m) === 2 && array_map('strtoupper', $m[1]) === ['IHRACATPALET', 'IHRACATPALETDETAY']);
+ok('yazıcı: SQL yalnız SEBO_YAZMA_SQL sabitinden (prepare tek yerde, dışarıdan SQL almaz)', substr_count($yazKod, '->prepare(') === 1 && str_contains($yazKod, 'SEBO_YAZMA_SQL[$ad]') && !str_contains($yazKod, '->query('));
 ok('ajan: yalnız CLI', str_contains($kod('tools/sebo_kopru/kopru_lib.php'), "PHP_SAPI !== 'cli'") && str_contains($kod('tools/sebo_kopru/ajan.php'), "PHP_SAPI !== 'cli'"));
 ok('ajan: host boşsa (canlı FDB dosyasını doğrudan açma) reddeder', str_contains($kod('tools/sebo_kopru/kopru_lib.php'), "\$fb['host'] === ''"));
 ok('SeboKopru.vbs penceresiz (Run …, 0, True + -WindowStyle Hidden), ASCII', (function () use ($ROOT): bool {

@@ -203,6 +203,8 @@ Palet fişi için şu dış referanslar gerekir: `sebo_palet_ref`, `sebo_palet_d
 
 ## Faz 3 — Palet Fişleri: yerel taslak ve kontrollü SEBO gönderimi
 
+> **Durum (2026-12-13):** Faz 3 kodu hazır, gönderim anahtarı KAPALI başlar — ayrıntı, kilitler ve test günü listesi `docs/SEBO_FAZ3_GONDERIM.md`. Belge no = SEBO'daki son numara + 1 (şube ya da tüm tablo kapsamı ayarlı); ilk deneme SEBO'nun test kopyasında yapılacak.
+
 ### Kapsam
 
 Yalnız yeni palet fişi oluşturma pilotu. Başarılı SEBO gönderimi olmadan kayıt `eşitlendi` sayılmaz. Düzenleme, silme ve iptal sonraki bir dikey dilimdir.
