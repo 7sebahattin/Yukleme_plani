@@ -36,7 +36,7 @@ const proof = { anonymous: true, liveApplication: false, physicalMobileDevice: f
             page.on('pageerror', error => errors.push(error.message));
             await page.goto(fixtures.admin);
             await page.locator('.home-card[href="hizli_maliyet.php"] img').waitFor({ state: 'attached' });
-            check(await page.locator('.home-card').count() === 57, name + ' all fifty-seven admin destinations are cards (56 modül + Şifre Değiştirme; v626 + Logo Aktarım; v647 + Invoice Hazırla; SEBO Eşleme; SEBO Palet Fişleri)');
+            check(await page.locator('.home-card').count() === 59, name + ' all fifty-nine admin destinations are cards (56 modül + Şifre Değiştirme; v626 + Logo Aktarım; v647 + Invoice Hazırla; SEBO Eşleme; SEBO Palet Fişleri; SEBO Gönderim; SEBO İzleme)');
             check(await page.locator('.home-card-badge').count() === 0, name + ' zero .home-card-badge elements on homepage (v580)');
             check(await page.locator('.home-card-sub').count() === 0, name + ' zero .home-card-sub elements on homepage (v580)');
             check(await page.evaluate(() => {
@@ -52,13 +52,13 @@ const proof = { anonymous: true, liveApplication: false, physicalMobileDevice: f
             });
             check(await page.evaluate(() => {
                 const imgs = Array.from(document.querySelectorAll('.home-card-icon img'));
-                return imgs.length === 57 && imgs.every(img => {
+                return imgs.length === 59 && imgs.every(img => {
                     const href = img.closest('.home-card')?.getAttribute('href') || '';
                     const src = img.getAttribute('src') || '';
                     if (href === 'personel_takip.php') return img.complete && img.naturalWidth > 0 && src.startsWith('assets/nav-icons/ptak.svg?v=');
                     return img.complete && img.naturalWidth === 128 && src.startsWith('assets/nav-icons/3d/');
                 });
-            }), name + ' all 57 homepage icons decode cleanly (56 3D PNG 128px + Personel Takibi ptak.svg)');
+            }), name + ' all 59 homepage icons decode cleanly (58 3D PNG 128px + Personel Takibi ptak.svg)');
             // v551: akordiyon — Hızlı Maliyet, kapalı Operasyon grubunda; görüntü çözülsün diye grubu aç
             await page.evaluate(() => { const d = document.querySelector('details[data-sb-grup="operasyon"]'); if (d) d.open = true; });
             await page.waitForFunction(() => { const i = document.querySelector('.sidebar-link[href="hizli_maliyet.php"] img'); return i && i.complete && i.naturalWidth > 0; });
@@ -73,7 +73,7 @@ const proof = { anonymous: true, liveApplication: false, physicalMobileDevice: f
                     return box.width >= 44 && box.height >= 44 && node.scrollWidth <= node.clientWidth + 1;
                 })), name + '/' + theme + ' all cards fit and remain touchable');
                 check(await page.locator('.home-card-icon').evaluateAll((nodes, px) => {
-                    if (nodes.length !== 57) return false;
+                    if (nodes.length !== 59) return false;
                     return nodes.every(node => {
                         const cs = getComputedStyle(node);
                         const box = node.getBoundingClientRect();
