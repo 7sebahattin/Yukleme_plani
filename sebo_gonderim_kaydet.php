@@ -68,6 +68,7 @@ try {
             $a = sebo_gonderim_ayar_kaydet($pdo, [
                 'acik' => ($_POST['acik'] ?? '') === '1' ? '1' : '0', 'hedef_db' => (string)($_POST['hedef_db'] ?? ''),
                 'user_act' => (string)($_POST['user_act'] ?? ''), 'belge_kapsam' => (string)($_POST['belge_kapsam'] ?? ''),
+                'gunluk_sinir' => (string)($_POST['gunluk_sinir'] ?? '0'),
             ], $uid);
             $git('success', $a['acik'] === '1' ? 'Ayarlar kaydedildi: gönderim AÇIK (hedef ' . $a['hedef_db'] . ').' : 'Ayarlar kaydedildi: gönderim KAPALI.', ['sekme' => 'ayar']);
 

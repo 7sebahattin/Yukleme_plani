@@ -235,6 +235,8 @@ Yalnız yeni palet fişi oluşturma pilotu. Başarılı SEBO gönderimi olmadan 
 
 ## Faz 4 — Palet Fişleri kullanıcı kabul testi ve izleme
 
+> **Durum (2026-12-13):** Faz 4 kodu hazır. SEBO İzleme ekranı (`sebo_izleme.php`) göstergeleri, fark raporunu (gönderilen yük ↔ SEBO aynası), farkın açıklanmasını, durum uzlaştırmasını ve kabul ölçütünü sağlar. Pilot günlük gönderim sınırı Faz 3 ayarına eklendi. Ayrıntı: `docs/SEBO_FAZ4_IZLEME.md`. Kabul, gerçek pilot döneminden sonra sahip tarafından verilir.
+
 Pilot yalnız seçilen kullanıcılar ve belirlenmiş belgelerle açılır. İzlenecek göstergeler:
 
 - içe alma gecikmesi ve başarısız senkron sayısı,

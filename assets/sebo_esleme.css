@@ -60,3 +60,20 @@
   .sebo-form-izgara { grid-template-columns: 1fr; }
   .sebo-form-izgara .sebo-genis { grid-column: auto; }
 }
+/* SEBO Faz 4: SEBO İzleme (sebo_izleme.php) */
+.sebo-izleme-izgara { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 14px; }
+.sebo-kabul { border-left: 4px solid #d97706; }
+.sebo-kabul.sebo-kabul-tamam { border-left-color: #1f9d55; }
+.sebo-kabul h2 { margin-top: 0; }
+.sebo-durum-ozet { display: flex; flex-wrap: wrap; gap: 6px; }
+.sebo-fark-tablo { font-size: .88rem; }
+.sebo-fark-tablo td { vertical-align: top; }
+.sebo-fark-liste { margin: 0; padding-left: 16px; max-width: 460px; }
+.sebo-fark-tablo tr.sebo-fark-acik td:first-child { box-shadow: inset 3px 0 0 #c0392b; }
+.sebo-aciklama-form { display: flex; gap: 6px; margin-top: 4px; }
+.sebo-aciklama-form input[type="text"] { min-width: 180px; flex: 1 1 auto; }
+@media (max-width: 767px) {
+  .sebo-izleme-izgara { grid-template-columns: 1fr; }
+  .sebo-aciklama-form { flex-direction: column; }
+  .sebo-aciklama-form input[type="text"] { min-width: 0; width: 100%; }
+}

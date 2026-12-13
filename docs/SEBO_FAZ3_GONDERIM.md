@@ -63,7 +63,7 @@ Test kopyası adı (ör. `ASYAFRESH_TEST.FDB`) hedefe yazılıyken ajan canlı `
 - Menü: Operasyon Fişleri › **SEBO Gönderim** (`muhasebe.sebo_gonderim.read`, varsayılan kapalı; yönetici açık).
 - Taslak ekle/düzelt/sil: `muhasebe.sebo_gonderim.create|edit|delete`.
 - SEBO'ya gönder / kuyruktan geri al / inceleme onayı: içerik `ui.sebo.gonder` (Roller › Operasyon Fişleri › SEBO Gönderim).
-- Ayarlar (anahtar, hedef veritabanı, USER_ACT, belge no kapsamı): yalnız yönetici.
+- Ayarlar (anahtar, hedef veritabanı, USER_ACT, belge no kapsamı, Faz 4 pilot günlük sınırı `gunluk_sinir`): yalnız yönetici.
 - Tek yazma ucu `sebo_gonderim_kaydet.php` (POST + CSRF); tüm yazmalar audit (`module = sebo_gonderim`).
 
 ## 6. Kurulum (sahip)

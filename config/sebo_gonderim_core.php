@@ -65,13 +65,16 @@ function sebo_gonderim_ayar_can(): bool
 // Ayar
 // ---------------------------------------------------------------------------
 
-/** @return array{acik:string,hedef_db:string,user_act:string,belge_kapsam:string} */
+/**
+ * gunluk_sinir (Faz 4 pilot): bir günde kuyruğa alınabilecek en çok gönderim ('0' = sınırsız). Pilot süresince küçük tutulur.
+ * @return array{acik:string,hedef_db:string,user_act:string,belge_kapsam:string,gunluk_sinir:string}
+ */
 function sebo_gonderim_ayar_varsayilan(): array
 {
-    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube'];
+    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0'];
 }
 
-/** @return array{acik:string,hedef_db:string,user_act:string,belge_kapsam:string} */
+/** @return array{acik:string,hedef_db:string,user_act:string,belge_kapsam:string,gunluk_sinir:string} */
 function sebo_gonderim_ayar(PDO $pdo): array
 {
     $a = sebo_gonderim_ayar_varsayilan();
@@ -110,6 +113,12 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
         $bk = (string)$g['belge_kapsam'];
         if (!in_array($bk, SEBO_YAZMA_BELGE_KAPSAM, true)) throw new InvalidArgumentException('Belge no kapsamı geçersiz.');
         $yeni['belge_kapsam'] = $bk;
+    }
+    if (array_key_exists('gunluk_sinir', $g)) {
+        $gs = trim((string)$g['gunluk_sinir']);
+        if ($gs === '') $gs = '0';
+        if (!ctype_digit($gs) || (int)$gs > 1000) throw new InvalidArgumentException('Günlük gönderim sınırı 0–1000 arası tam sayı olmalı (0 = sınırsız).');
+        $yeni['gunluk_sinir'] = (string)(int)$gs;
     }
     if (array_key_exists('acik', $g)) $yeni['acik'] = ((string)$g['acik'] === '1') ? '1' : '0';
     if ($yeni['acik'] === '1' && $yeni['hedef_db'] === '') throw new InvalidArgumentException('Gönderimi açmadan önce hedef veritabanı adını yazın.');
@@ -434,6 +443,10 @@ function sebo_gonderim_gonder(PDO $pdo, int $fisId, int $uid): int
     if (!sebo_gonderim_duzenlenebilir($kayit['fis'])) throw new InvalidArgumentException('Bu fiş şu durumda gönderilemez: ' . sebo_gonderim_durum_etiket($durum) . '.');
     $hz = sebo_gonderim_hazirla($pdo, $kayit, $uid, $ayar);
     if ($hz['hatalar']) throw new InvalidArgumentException("Gönderilemez:\n• " . implode("\n• ", $hz['hatalar']));
+    $sinir = (int)$ayar['gunluk_sinir'];
+    if ($sinir > 0 && sebo_gonderim_bugun_sayisi($pdo) >= $sinir) {
+        throw new InvalidArgumentException("Pilot günlük gönderim sınırı doldu ($sinir). Yarın tekrar deneyin ya da yönetici sınırı değiştirsin.");
+    }
     $no = (int)$kayit['fis']['gonderim_no'] + 1;
     $idem = sebo_idempotency_anahtari(SEBO_GONDERIM_MODUL, $fisId, $hz['yuk'] + ['gonderim_no' => $no]);
     $simdi = date('Y-m-d H:i:s');
@@ -456,6 +469,14 @@ function sebo_gonderim_gonder(PDO $pdo, int $fisId, int $uid): int
     if (function_exists('audit_log_event')) audit_log_event('sebo_gonder', 'sebo_gonderim', $fisId, ['durum' => $durum],
         ['durum' => SeboKayitDurumu::GONDERIM_BEKLIYOR, 'is_id' => $isId, 'idempotency' => $idem, 'hedef_db' => $ayar['hedef_db']]);
     return $isId;
+}
+
+/** Bugün kuyruğa alınmış (geri alınmamış) gönderim sayısı — pilot günlük sınırı için. */
+function sebo_gonderim_bugun_sayisi(PDO $pdo): int
+{
+    $st = $pdo->prepare('SELECT COUNT(*) FROM sebo_sync_jobs WHERE yon = ? AND modul = ? AND olusturma >= ? AND durum <> ?');
+    $st->execute([SeboYon::GONDERIM, SEBO_GONDERIM_MODUL, date('Y-m-d 00:00:00'), SeboIsDurumu::IPTAL]);
+    return (int)$st->fetchColumn();
 }
 
 /** Kuyruktaki (ajan henüz almamış) ya da tekrar bekleyen işi iptal eder; fiş taslağa döner. */

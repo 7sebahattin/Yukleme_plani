@@ -92,6 +92,7 @@ if ($sekme === 'ayar' && $ayarCan) {
     echo '</select></label><label>Belge no <select name="belge_kapsam">'
         . '<option value="sube"' . ($ayar['belge_kapsam'] === 'sube' ? ' selected' : '') . '>Aynı şubedeki (aktarım dışı) en büyük + 1</option>'
         . '<option value="tum"' . ($ayar['belge_kapsam'] === 'tum' ? ' selected' : '') . '>Tüm fişlerin en büyüğü + 1</option></select></label>'
+        . '<label>Pilot: günlük en çok gönderim <input type="number" name="gunluk_sinir" min="0" max="1000" step="1" value="' . h($ayar['gunluk_sinir']) . '" data-buyuk-harf="hayir"> <small class="muted">0 = sınırsız · bugün ' . sebo_gonderim_bugun_sayisi($pdo) . '</small></label>'
         . '</div><p class="muted">Ajanın şu an bildirdiği veritabanı: <b>' . h($ajanDb !== '' ? $ajanDb : '(henüz bildirmedi — ajan 1.3.0 gerekir)') . '</b>. USER_ACT ve belge no kuralı test kopyasında SEBO programıyla açılan bir fişe bakılarak teyit edilmelidir.</p>'
         . '<button class="btn btn-primary" type="submit">Kaydet</button></form>';
 } elseif ($sekme === 'form') {

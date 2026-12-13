@@ -570,6 +570,8 @@ function nav_muhasebe_gruplari(): array {
             'sebo_palet_fisleri.php' => ['SEBO Palet Fişleri', '📦'],
             // SEBO köprüsü Faz 3: SEBO'ya gönderilecek yerel palet fişi taslakları + kontrollü gönderim (config/sebo_gonderim_core.php)
             'sebo_gonderim.php' => ['SEBO Gönderim', '📤'],
+            // SEBO köprüsü Faz 4: kabul testi ve izleme — göstergeler + fark raporu (config/sebo_izleme_core.php)
+            'sebo_izleme.php' => ['SEBO İzleme', '📊'],
             // v612: Operasyon Tanımları (dosya/slug `ihracat_tanimlari` SABİT; config/operasyon_tanim.php)
             'ihracat_tanimlari.php' => ['Operasyon Tanımları', '🗂️']]],
         // v555: "İhracat Programı" grubu menüden kaldırıldı (sayfalar başka adlarla kullanılıyor).

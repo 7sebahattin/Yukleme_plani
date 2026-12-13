@@ -27,6 +27,10 @@
 //   sebo_gonderim_satirlari — taslağın detay satırları (müstahsil, ürün, ambalaj, adet, daralı, dara, safi).
 //   sebo_gonderim_ayar      — anahtar/değer: gönderim anahtarı (VARSAYILAN KAPALI), hedef veritabanı adı, USER_ACT, belge no kapsamı.
 //   Kuyruk = Faz 1'in sebo_sync_jobs tablosu (yon = mysql_to_sebo, modul = palet_fisi). Denetim: sebo_gonderim_hazir.
+//
+// Faz 4 (kabul testi ve izleme) — aynı kartla kurulan 1 tablo:
+//   sebo_izleme_aciklama — fark raporundaki bir farkın insan açıklaması (fiş + fark İMZASI; fark değişirse açıklama düşer).
+//   Göstergeler mevcut tablolardan okunur (yeni kolon yok). Denetim: sebo_izleme_hazir.
 // =========================================================
 declare(strict_types=1);
 
@@ -251,6 +255,38 @@ function sebo_gonderim_tablolar(): array
     ];
 }
 
+/** Faz 4: fark raporu açıklamaları (yalnız migrate.php › "SEBO Köprüsü" kartı). Açıklama, farkın İMZASINA bağlıdır: fark değişirse açıklama düşer. @return array<string,string> */
+function sebo_izleme_tablolar(): array
+{
+    return [
+        'sebo_izleme_aciklama' => "CREATE TABLE IF NOT EXISTS `sebo_izleme_aciklama` (
+  `id`          INT AUTO_INCREMENT PRIMARY KEY,
+  `fis_id`      INT            NOT NULL,
+  `imza`        CHAR(40)       NOT NULL,
+  `aciklama`    VARCHAR(400)   NOT NULL DEFAULT '',
+  `created_at`  DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_by`  INT            NULL DEFAULT NULL,
+  `updated_at`  DATETIME       NULL DEFAULT NULL,
+  `updated_by`  INT            NULL DEFAULT NULL,
+  UNIQUE KEY `uq_seboia_imza` (`fis_id`, `imza`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Faz 4 açıklama tablosu var mı? (olumlu sonuç istek içi önbellekte.) */
+function sebo_izleme_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        foreach (array_keys(sebo_izleme_tablolar()) as $t) $pdo->query("SELECT 1 FROM `$t` LIMIT 0");
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /** Faz 3 gönderim tabloları (+ Faz 1 kuyruğu) var mı? (Faz 1/2'den ayrı; olumlu sonuç istek içi önbellekte.) */
 function sebo_gonderim_hazir(PDO $pdo): bool
 {
@@ -294,7 +330,7 @@ function sebo_kopru_hazir(PDO $pdo): bool
 }
 
 /**
- * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
+ * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 + 4 tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
  * Yalnız migrate.php kartından çağrılır. TEST KANCASI: $GLOBALS['_sebo_ddl_calistir'] = fn(PDO,string $ad,string $ddl): void.
  * @return list<array{tablo:string,durum:string,mesaj:string}>
  */
@@ -302,7 +338,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }

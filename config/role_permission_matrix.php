@@ -94,6 +94,7 @@ function role_permission_matrix(): array {
                 'cari_logo_aktarim' => 'Ekle = Logo dosyası yükleme ve cari kartlara aktarma (aktarma için ayrıca Cari İşlemler Ekle gerekir). Varsayılan kapalı (yalnız yönetici).',
                 'sebo_palet_fisleri' => 'Yalnız Gör: SEBO palet fişlerinin salt okunur ikizi (düzenleme/silme yok). Varsayılan kapalı (yalnız yönetici).',
                 'sebo_gonderim' => 'Ekle / Düzenle / Sil = SEBO\'ya gidecek YEREL taslak (SEBO\'ya yazmaz). “SEBO\'ya gönder” ayrıca İçerik › SEBO Gönderim kutusu ister; gönderim anahtarı ve hedef veritabanı yalnız yönetici. Varsayılan kapalı (yalnız yönetici).',
+                'sebo_izleme' => 'Gör: köprü/gönderim göstergeleri ve SEBO ↔ yerel fark raporu (salt okunur). Düzenle = farkı açıklama ve durum uzlaştırma (SEBO\'ya yazmaz). Varsayılan kapalı (yalnız yönetici).',
                 'sebo_esleme' => 'Düzenle = SEBO kartı ↔ bizim kart eşlemesini kaydetme/kaldırma. Köprüyü çalıştırma/durdurma ve anahtar yalnız yönetici. Varsayılan kapalı (yalnız yönetici).',
                 default => '',
             };
