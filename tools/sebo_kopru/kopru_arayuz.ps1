@@ -355,17 +355,91 @@ function Ajan-Pid {
     return $p
 }
 
-function Ortam-Hazirla([Diagnostics.ProcessStartInfo]$psi, [hashtable]$a) {
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-    $psi.WorkingDirectory = Join-Path $Script:Uygulama 'program'
-    $psi.EnvironmentVariables['PHPRC'] = $Script:PhpDir   # yalnız bizim php.ini'miz
-    $psi.EnvironmentVariables['SEBO_KOPRU_AYAR'] = $Script:AyarPhp
-    $psi.EnvironmentVariables['SEBO_KOPRU_ANAHTAR'] = (Ac $a.anahtar_k)
-    $psi.EnvironmentVariables['SEBO_FB_PASS'] = (Ac $a.pass_k)
+# Bir PHP sürecinin tanımı (saf): ortam değişkenleri + DPAPI ile ŞİFRELİ sırlar (çözülmez; çözme Surec-Ac'ta).
+function Surec-Tanimi([string]$exe, [string]$argumanlar, [hashtable]$a, [bool]$sirGerek, [bool]$yonlendir) {
     $yol = $Script:PhpDir
     if ($a.fb_istemci) { $yol = (Split-Path -Parent $a.fb_istemci) + ';' + $yol }
-    $psi.EnvironmentVariables['PATH'] = $yol + ';' + $env:PATH
+    $ortam = @{ PHPRC = $Script:PhpDir; PATH = ($yol + ';' + $env:PATH) }   # PHPRC: yalnız bizim php.ini'miz
+    $gizli = @{}
+    if ($sirGerek) {
+        $ortam['SEBO_KOPRU_AYAR'] = $Script:AyarPhp
+        $gizli['SEBO_KOPRU_ANAHTAR'] = [string]$a.anahtar_k
+        $gizli['SEBO_FB_PASS'] = [string]$a.pass_k
+    }
+    return @{
+        dosya = $exe; arg = $argumanlar; calisma = (Join-Path $Script:Uygulama 'program'); env = $ortam; gizli = $gizli
+        entropi = $Script:Entropi; yonlendir = $yonlendir; log = (Join-Path $Script:Veri 'arayuz.log')
+    }
+}
+
+# Süreci açar: sırları çözer (DPAPI), ProcessStartInfo kurar, başlatır. Her adımı süresiyle arayuz.log'a yazar.
+# $S (eşzamanlı tablo) içine: asama, surec, o/e (yönlendirilmiş çıktı görevleri), hata, bitti. Arka plan iş parçacığında da çalışır.
+$Script:SurecIsi = {
+    param($T, $S)
+    $L = { param($m) try { [IO.File]::AppendAllText($T.log, (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $m + "`r`n", (New-Object Text.UTF8Encoding $false)) } catch { } }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        $psi = New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName = $T.dosya
+        $psi.Arguments = $T.arg
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        if ($T.calisma -and (Test-Path -LiteralPath $T.calisma)) { $psi.WorkingDirectory = $T.calisma }
+        foreach ($k in $T.env.Keys) { $psi.EnvironmentVariables[$k] = [string]$T.env[$k] }
+        if ($T.gizli.Count -gt 0) {
+            $S.asama = 'sırlar çözülüyor (Windows DPAPI)'
+            & $L ('Başlat: sırlar çözülüyor (DPAPI)…')
+            Add-Type -AssemblyName System.Security
+            foreach ($k in @($T.gizli.Keys)) {
+                $v = ''
+                if ($T.gizli[$k]) {
+                    $b = [Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($T.gizli[$k]), $T.entropi, [Security.Cryptography.DataProtectionScope]::CurrentUser)
+                    $v = [Text.Encoding]::UTF8.GetString($b)
+                }
+                $psi.EnvironmentVariables[$k] = $v
+            }
+            & $L ('Başlat: sırlar çözüldü (' + $sw.ElapsedMilliseconds + ' ms).')
+        }
+        if ($T.yonlendir) {
+            $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+            $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+        }
+        $S.asama = 'işlem açılıyor (' + [IO.Path]::GetFileName($T.dosya) + ')'
+        & $L ('Başlat: işlem açılıyor: ' + [IO.Path]::GetFileName($T.dosya))
+        $p = [Diagnostics.Process]::Start($psi)
+        if ($T.yonlendir) { $S.o = $p.StandardOutput.ReadToEndAsync(); $S.e = $p.StandardError.ReadToEndAsync() }
+        $S.surec = $p
+        & $L ('Başlat: işlem açıldı (işlem ' + $p.Id + ', ' + $sw.ElapsedMilliseconds + ' ms).')
+    } catch {
+        $S.hata = $_.Exception.Message
+        & $L ('Başlat HATASI (' + $S.asama + '): ' + $_.Exception.Message)
+    } finally {
+        $S.bitti = $true
+    }
+}
+
+# Eşzamanlı (pencere yokken: -Arkaplan): süreci açar ya da hata fırlatır.
+function Surec-Ac([hashtable]$T) {
+    $S = [hashtable]::Synchronized(@{ asama = ''; surec = $null; hata = ''; bitti = $false })
+    & $Script:SurecIsi $T $S
+    if ($S.hata) { throw $S.hata }
+    return $S
+}
+
+# Pencere iş parçacığını bekletmeden: ayrı iş parçacığında açar. Surec-Durum ile izlenir.
+function Surec-Arkada([hashtable]$T) {
+    $S = [hashtable]::Synchronized(@{ asama = 'hazırlanıyor'; surec = $null; hata = ''; bitti = $false })
+    $ps = [powershell]::Create()
+    [void]$ps.AddScript($Script:SurecIsi).AddArgument($T).AddArgument($S)
+    $h = $ps.BeginInvoke()
+    return @{ ps = $ps; h = $h; S = $S; bas = Get-Date }
+}
+
+# Arka plan açılışı bittiyse iş parçacığını kapatır ve $true döner.
+function Surec-Bitti([hashtable]$is) {
+    if (-not $is.S.bitti) { return $false }
+    if ($is.ps) { try { [void]$is.ps.EndInvoke($is.h) } catch { }; $is.ps.Dispose(); $is.ps = $null }
+    return $true
 }
 
 function Hazir-Mi([hashtable]$a) {
@@ -379,15 +453,13 @@ function Hazir-Mi([hashtable]$a) {
     return ''
 }
 
+function Ajan-Tanimi([hashtable]$a) {
+    return (Surec-Tanimi (Join-Path $Script:PhpDir 'php-win.exe') ('"' + (Join-Path $Script:Uygulama 'program\ajan.php') + '"') $a $true $false)
+}
+
 function Ajan-Baslat([hashtable]$a) {
-    $psi = New-Object Diagnostics.ProcessStartInfo
-    $psi.FileName = Join-Path $Script:PhpDir 'php-win.exe'
-    $psi.Arguments = '"' + (Join-Path $Script:Uygulama 'program\ajan.php') + '"'
-    Ortam-Hazirla $psi $a
     Gunluk 'Ajan başlatılıyor (php-win.exe).'
-    $p = [Diagnostics.Process]::Start($psi)
-    Gunluk ('Ajan süreci açıldı (işlem ' + $p.Id + ').')
-    return $p
+    return (Surec-Ac (Ajan-Tanimi $a)).surec
 }
 
 # DUR bayrağı bırakır, en çok $sn saniye bekler; kapanmazsa $zorla ise işlemi sonlandırır.
@@ -533,6 +605,7 @@ function Arayuz-Calistir {
     $Script:Is = $null
     $Script:HazirNeden = 'denetlenmedi'
     $Script:Durdurma = $null
+    $Script:BaslatIs = $null
     $Script:Yenileniyor = $false
     $Script:CalNotu = ''
     try { if (-not (Test-Path -LiteralPath $Script:Veri)) { [void](New-Item -ItemType Directory -Path $Script:Veri -Force) } } catch { }
@@ -775,6 +848,25 @@ function Arayuz-Calistir {
 
     function Calistir-Yenile {
         $bas = Get-Date
+        $bi = $Script:BaslatIs
+        if ($bi) {
+            if (Surec-Bitti $bi) {
+                $Script:BaslatIs = $null
+                if ($bi.S.hata) {
+                    $Script:CalNotu = '✗ Ajan başlatılamadı (' + $bi.S.asama + '): ' + $bi.S.hata
+                } else {
+                    $Script:SonBaslatilan = $bi.S.surec
+                }
+            } else {
+                $gecen = [int]((Get-Date) - $bi.bas).TotalSeconds
+                $lblAjan.Text = '●  Ajan başlatılıyor…  (' + $gecen + ' sn)'; $lblAjan.ForeColor = $Script:Gri
+                if ($gecen -ge 10) { $lblSite.Text = 'Başlatma uzun sürüyor; şu an: ' + $bi.S.asama + '. Pencere donmaz; bekleyin ya da program günlüğüne bakın.' }
+                else { $lblSite.Text = 'Şu an: ' + $bi.S.asama }
+                if ($gecen -eq 30) { Gunluk ('Başlatma 30 sn sürdü; takılan adım: ' + $bi.S.asama) }
+                $btnBaslat.Enabled = $false; $btnDurdur.Enabled = $false; $btnYeniden.Enabled = $false
+                return
+            }
+        }
         Asama 'Yenile: ajan işlemi denetimi'
         $p = Ajan-Pid
         $d = $Script:Durdurma
@@ -839,13 +931,26 @@ function Arayuz-Calistir {
         if ($h) { Mesaj ('Ajan başlatılamaz: ' + $h) 'uyari'; return $false }
         if ((Ajan-Pid) -gt 0) { return $true }
         Remove-Item -LiteralPath (Join-Path $Script:Veri 'DUR') -ErrorAction SilentlyContinue
+        if ($Script:BaslatIs) { return $true }
         $Script:CalNotu = ''
-        Asama 'Başlat: php-win.exe açılıyor'
-        try { $Script:SonBaslatilan = Ajan-Baslat $Script:A } catch { Gunluk ('Başlatma hatası: ' + $_.Exception.Message); Mesaj ('Ajan başlatılamadı: ' + $_.Exception.Message) 'hata'; return $false }
+        Asama 'Başlat: arka plan iş parçacığı'
+        Gunluk 'Ajan başlatılıyor (php-win.exe, arka planda).'
+        $Script:BaslatIs = Surec-Arkada (Ajan-Tanimi $Script:A)
         $lblAjan.Text = '●  Ajan başlatılıyor…'; $lblAjan.ForeColor = $Script:Gri
-        $btnBaslat.Enabled = $false
+        $btnBaslat.Enabled = $false; $btnDurdur.Enabled = $false; $btnYeniden.Enabled = $false
         Asama 'boşta'
         return $true
+    }
+
+    # "Arka plana al" gibi pencere kapanmadan önce başlatmanın bitmesini (pencereyi dondurmadan) bekler.
+    function Baslatma-Bekle([int]$sn) {
+        $bas = Get-Date
+        while ($Script:BaslatIs -and -not $Script:BaslatIs.S.bitti -and ((Get-Date) - $bas).TotalSeconds -lt $sn) {
+            [Windows.Forms.Application]::DoEvents()
+            Start-Sleep -Milliseconds 100
+        }
+        Calistir-Yenile
+        return (-not $Script:BaslatIs)
     }
 
     # Bekletmeden durdurur: DUR bayrağı bırakır, gerisini zamanlayıcı izler ($sonraBaslat = yeniden başlat).
@@ -878,7 +983,7 @@ function Arayuz-Calistir {
         if (-not $Script:A.site_url) { $Script:A.site_url = Paket-Site $Script:Kaynak }
         Ayar-Yaz $Script:A
         try { Kisayollari-Uygula $Script:A } catch { }
-        if ($calisiyordu -and -not (Hazir-Mi $Script:A)) { try { $Script:SonBaslatilan = Ajan-Baslat $Script:A } catch { } }
+        if ($calisiyordu -and -not (Hazir-Mi $Script:A)) { [void](Baslat-Dugmesi) }
         if ($eskiS) { $ne = 'güncellendi (' + $eskiS + ' → ' + $yeniS + ')' } else { $ne = 'bilgisayarınıza kuruldu' }
         Mesaj ('SEBO Köprü ' + $ne + '.' + [Environment]::NewLine + [Environment]::NewLine + 'Bundan sonra masaüstündeki "SEBO Köprü" simgesini kullanın; indirdiğiniz zip''i ve açtığınız klasörü silebilirsiniz.') 'bilgi'
     }
@@ -901,26 +1006,21 @@ function Arayuz-Calistir {
 
     # PHP'yi kendi ayarlarımızla çalıştırır (arka planda); bitince & $bitince $kod $cikti
     function Php-Calistir([string]$argumanlar, [scriptblock]$bitince, [bool]$sirGerek) {
-        $psi = New-Object Diagnostics.ProcessStartInfo
-        $psi.FileName = Join-Path $Script:PhpDir 'php.exe'
-        $psi.Arguments = $argumanlar
-        if ($sirGerek) { Ortam-Hazirla $psi $Script:A }
-        else {
-            $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
-            $psi.EnvironmentVariables['PHPRC'] = $Script:PhpDir
-            $yol = $Script:PhpDir
-            if ($Script:A.fb_istemci) { $yol = (Split-Path -Parent $Script:A.fb_istemci) + ';' + $yol }
-            $psi.EnvironmentVariables['PATH'] = $yol + ';' + $env:PATH
-        }
-        $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-        $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
-        $p = [Diagnostics.Process]::Start($psi)
+        $is = Surec-Arkada (Surec-Tanimi (Join-Path $Script:PhpDir 'php.exe') $argumanlar $Script:A $sirGerek $true)
         $t = New-Object Windows.Forms.Timer
         $t.Interval = 300
-        $t.Tag = @{ p = $p; o = $p.StandardOutput.ReadToEndAsync(); e = $p.StandardError.ReadToEndAsync(); bitince = $bitince; bas = Get-Date }
+        $t.Tag = @{ is = $is; p = $null; o = $null; e = $null; bitince = $bitince; bas = Get-Date }
         $t.Add_Tick({
             param($s, $ev)
             $d = $s.Tag
+            if (-not $d.p) {
+                if (-not (Surec-Bitti $d.is)) {
+                    if (((Get-Date) - $d.bas).TotalSeconds -lt 120) { return }
+                    $s.Stop(); $s.Dispose(); & $d.bitince (-1) ('İşlem 120 sn içinde açılamadı; takılan adım: ' + $d.is.S.asama); return
+                }
+                if ($d.is.S.hata) { $s.Stop(); $s.Dispose(); & $d.bitince (-1) ('İşlem açılamadı (' + $d.is.S.asama + '): ' + $d.is.S.hata); return }
+                $d.p = $d.is.S.surec; $d.o = $d.is.S.o; $d.e = $d.is.S.e
+            }
             $bitti = $d.p.HasExited -and $d.o.IsCompleted -and $d.e.IsCompleted
             if (-not $bitti -and ((Get-Date) - $d.bas).TotalSeconds -gt 120) { try { $d.p.Kill() } catch { }; $bitti = $true }
             if (-not $bitti) { return }
@@ -1134,7 +1234,7 @@ function Arayuz-Calistir {
     $timer.Add_Tick({
         $Script:Nobet.zaman = [DateTime]::UtcNow.Ticks
         if ($Script:Yenileniyor) { return }
-        if (-not ($pnlAna.Visible -and ($tabs.SelectedTab -eq $tabCal -or $Script:Durdurma))) { return }
+        if (-not ($pnlAna.Visible -and ($tabs.SelectedTab -eq $tabCal -or $Script:Durdurma -or $Script:BaslatIs))) { return }
         $Script:Yenileniyor = $true
         try { Calistir-Yenile } catch { Gunluk ('Yenileme hatası: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) } finally { $Script:Yenileniyor = $false }
     })
@@ -1145,7 +1245,11 @@ function Arayuz-Calistir {
             if (-not $h) {
                 $c = Sor 'Ajan çalışmıyor. Başlatılıp arka plana alınsın mı?' '3'
                 if ($c -eq 'Cancel') { return }
-                if ($c -eq 'Yes' -and -not (Baslat-Dugmesi)) { return }
+                if ($c -eq 'Yes') {
+                    if (-not (Baslat-Dugmesi)) { return }
+                    if (-not (Baslatma-Bekle 60)) { Mesaj ('Ajan 60 sn içinde başlatılamadı (şu an: ' + $Script:BaslatIs.S.asama + '). Pencere açık kalıyor; program günlüğüne bakın.') 'uyari'; return }
+                    if ($Script:CalNotu) { Mesaj $Script:CalNotu 'hata'; return }
+                }
             } elseif ((Sor ('Ajan çalışmıyor (' + $h + '). Program yine de kapatılsın mı?') '2') -ne 'Yes') { return }
         }
         Gunluk 'Arka plana alındı (pencere kapandı).'

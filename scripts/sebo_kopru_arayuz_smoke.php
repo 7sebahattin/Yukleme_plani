@@ -34,7 +34,9 @@ ok('VBS: zip açılmadan çalıştırılırsa anlaşılır uyarı', str_contains
 
 // --- güvenlik ---
 ok('sırlar DPAPI (CurrentUser) ile saklanır', str_contains($ps, 'ProtectedData]::Protect') && str_contains($ps, 'DataProtectionScope]::CurrentUser'));
-ok('sırlar ajana yalnız ortam değişkeniyle verilir', str_contains($ps, "EnvironmentVariables['SEBO_KOPRU_ANAHTAR'] = (Ac \$a.anahtar_k)") && str_contains($ps, "EnvironmentVariables['SEBO_FB_PASS'] = (Ac \$a.pass_k)"));
+ok('sırlar ajana yalnız ortam değişkeniyle verilir (şifreli taşınır, süreç açılırken çözülür)',
+    str_contains($ps, "\$gizli['SEBO_KOPRU_ANAHTAR'] = [string]\$a.anahtar_k") && str_contains($ps, "\$gizli['SEBO_FB_PASS'] = [string]\$a.pass_k")
+    && str_contains($ps, '$psi.EnvironmentVariables[$k] = $v') && str_contains($ps, 'ProtectedData]::Unprotect'));
 $phpMetni = substr($ps, (int)strpos($ps, 'function Ayar-Php-Metni'), 1400);
 ok('ayar.php metninde anahtar/pass alanı yok', !preg_match("/'(anahtar|pass)'\s*=>/", $phpMetni));
 ok('program şifresi PBKDF2 (Rfc2898DeriveBytes) + rastgele tuz; düz metin saklanmaz', str_contains($ps, 'Rfc2898DeriveBytes') && str_contains($ps, 'RNGCryptoServiceProvider') && !preg_match('/\$a\.sifre\s*=/', $ps));
@@ -77,6 +79,11 @@ ok('düğmeler Guvenli sarmalayıcısıyla (hata pencereyi düşürmez)',
 ok('program günlüğü (arayuz.log) + ekranda göster seçeneği', str_contains($ps, "'arayuz.log'") && str_contains($ps, 'Program günlüğünü göster'));
 ok('donma bekçisi: ayrı iş parçacığı + nabız zamanlayıcısı + adım işaretleri',
     str_contains($ps, '$Script:NobetIsi') && str_contains($ps, 'DONMA: pencere') && str_contains($ps, '$nabiz.Interval = 1000') && substr_count($ps, 'Asama \'') >= 6);
+ok('v652: sır çözme (DPAPI) ve süreç açılışı pencere iş parçacığında DEĞİL (Surec-Arkada); her adım süresiyle günlüğe',
+    str_contains($bas, 'Surec-Arkada (Ajan-Tanimi') && !str_contains($bas, 'Ajan-Baslat') && str_contains($fn('Php-Calistir'), 'Surec-Arkada')
+    && !str_contains($fn('Php-Calistir'), 'Process]::Start') && str_contains($ps, "sırlar çözüldü (' + \$sw.ElapsedMilliseconds") && str_contains($yen, 'Surec-Bitti $bi'));
+ok('v652: Arka plana al başlatmanın bitmesini pencereyi dondurmadan bekler (DoEvents)',
+    str_contains($ps, 'function Baslatma-Bekle') && str_contains($ps, '[Windows.Forms.Application]::DoEvents()') && str_contains($ps, 'Baslatma-Bekle 60'));
 ok('ağdaki Firebird istemcisi yerel klasöre kopyalanır', str_contains($ps, 'function Fbclient-Yerellestir') && substr_count($ps, 'Fbclient-Yerellestir $') >= 2);
 
 // --- dinamik (pwsh) ---
@@ -95,7 +102,7 @@ if ($pwsh === '' || !is_executable($pwsh)) {
         if (str_starts_with($s, 'PASS ')) { ok('[ps] ' . substr($s, 5), true); $sayi++; }
         elseif (str_starts_with($s, 'FAIL ')) { ok('[ps] ' . substr($s, 5), false); $sayi++; }
     }
-    ok('PowerShell testleri çalıştı (≥ 52 kontrol)', $sayi >= 52, $sayi . ' kontrol; çıktı: ' . mb_substr($cikti, 0, 800));
+    ok('PowerShell testleri çalıştı (≥ 57 kontrol)', $sayi >= 57, $sayi . ' kontrol; çıktı: ' . mb_substr($cikti, 0, 800));
     exec('rm -rf ' . escapeshellarg($veri));
 }
 

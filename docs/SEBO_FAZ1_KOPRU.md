@@ -77,6 +77,10 @@ SEBO verisi OLDUĞU GİBİ saklanır (yalnız sağ/sol boşluk kırpılır; sahi
     Program kendi günlüğünü `arayuz.log`'a yazar (3 · Çalıştır › "Program günlüğünü göster"); ayrı iş parçacığındaki **donma bekçisi**
     nabız 6 sn gelmezse `DONMA: … son adım: …` satırı yazar. Ağ yolundan seçilen `fbclient.dll` (ve yanındaki dll'ler)
     `%LOCALAPPDATA%\SeboKopru\fbistemci`'ye kopyalanır.
+    **v652:** sahadaki günlük donmayı "Başlat: php-win.exe açılıyor" adımında gösterdi (sır çözme / süreç açılışı). Artık sırların
+    DPAPI ile çözülmesi ve `Process.Start` ayrı iş parçacığında (`Surec-Arkada` + `$Script:SurecIsi`; `Php-Calistir` de aynı yoldan)
+    yapılır; her adım süresiyle `arayuz.log`'a yazılır ("sırlar çözüldü (N ms)", "işlem açıldı (işlem X, N ms)"), ekranda
+    "Ajan başlatılıyor… (N sn) · şu an: <adım>" görünür. "Arka plana al" başlatmanın bitmesini `DoEvents` ile bekler (en çok 60 sn).
   - İsteğe bağlı "oturum açılınca başlat" = Başlangıç klasörüne `SeboKopru.vbs /arkaplan` kısayolu (pencere/şifre yok; yalnız başlatır).
 - **Sırlar:** köprü anahtarı ve Firebird parolası `arayuz.json`'da Windows DPAPI (CurrentUser) ile şifreli; `ayar.php`'ye YAZILMAZ.
   Program ajanı başlatırken `SEBO_KOPRU_ANAHTAR` / `SEBO_FB_PASS` ortam değişkenleriyle verir (`ajan_ayar_yukle` ortamı dosyaya tercih eder).

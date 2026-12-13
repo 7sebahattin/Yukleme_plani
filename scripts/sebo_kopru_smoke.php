@@ -431,7 +431,7 @@ ok('SeboKopru.vbs penceresiz (Run …, 0, True + -WindowStyle Hidden), ASCII', (
 })());
 ok('program ajanı php-win.exe ile başlatır; sırlar ortam değişkeniyle', (function () use ($ROOT): bool {
     $p = (string)file_get_contents($ROOT . '/tools/sebo_kopru/kopru_arayuz.ps1');
-    return str_contains($p, "'php-win.exe'") && str_contains($p, "EnvironmentVariables['SEBO_KOPRU_ANAHTAR']") && str_contains($p, "EnvironmentVariables['SEBO_FB_PASS']");
+    return str_contains($p, "'php-win.exe'") && str_contains($p, "\$gizli['SEBO_KOPRU_ANAHTAR']") && str_contains($p, "\$gizli['SEBO_FB_PASS']") && str_contains($p, '$psi.EnvironmentVariables[$k]');
 })());
 $gi = (string)file_get_contents($ROOT . '/.gitignore');
 foreach (['tools/sebo_kopru/ayar.php', 'tools/sebo_kopru/durum.json', 'tools/sebo_kopru/php/'] as $k) ok(".gitignore: $k", str_contains($gi, $k));
