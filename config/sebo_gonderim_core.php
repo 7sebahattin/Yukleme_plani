@@ -28,10 +28,56 @@ require_once __DIR__ . '/sebo_gonderim_ortak.php';
 require_once __DIR__ . '/buyuk_harf.php';
 
 const SEBO_GONDERIM_MODUL = 'palet_fisi';
+const SEBO_GONDERIM_MODUL_YUKLEME = 'arac_yukleme';   // araç yükleme gönderimi (config/sebo_yukleme_gonderim_core.php)
 const SEBO_GONDERIM_IS_AZAMI = 5;              // ajana tek seferde verilen iş
 const SEBO_GONDERIM_KILIT_SN = 900;            // calisiyor iş bu süreden eskiyse ajan yanıtı kaybolmuş sayılır
 const SEBO_GONDERIM_TEKRAR_SN = 60;            // tekrar_dene işi deneme × bu süre bekler
 const SEBO_GONDERIM_LISTE_AZAMI = 300;
+
+/**
+ * Gönderim modülleri → yerel taslak tablosu + ayar anahtarı + audit modülü. Kuyruk (sebo_sync_jobs.modul) ve köprü ucu
+ * (gonderim_al / rezerv / sonuc) bu listeden çalışır; ajan hangi modülleri yazabildiğini gonderim_al isteğinde bildirir
+ * (bildirmeyen eski ajan yalnız palet fişi alır).
+ * @return array<string,array{tablo:string,anahtar:string,audit:string,etiket:string}>
+ */
+function sebo_gonderim_moduller(): array
+{
+    return [
+        SEBO_GONDERIM_MODUL => ['tablo' => 'sebo_gonderim_fisleri', 'anahtar' => 'acik', 'audit' => 'sebo_gonderim', 'etiket' => 'Palet fişi'],
+        SEBO_GONDERIM_MODUL_YUKLEME => ['tablo' => 'sebo_yukleme_gonderimleri', 'anahtar' => 'yukleme_acik', 'audit' => 'sebo_yukleme_gonderim', 'etiket' => 'Araç yükleme'],
+    ];
+}
+
+function sebo_gonderim_modul(string $modul): array
+{
+    $m = sebo_gonderim_moduller()[$modul] ?? null;
+    if ($m === null) throw new LogicException('Bilinmeyen gönderim modülü: ' . $modul);
+    return $m;
+}
+
+/** Anahtarı açık modüller (hedef veritabanı adı dolu olmalı). @return list<string> */
+function sebo_gonderim_acik_moduller(array $ayar): array
+{
+    if ($ayar['hedef_db'] === '') return [];
+    $o = [];
+    foreach (sebo_gonderim_moduller() as $m => $t) if (($ayar[$t['anahtar']] ?? '0') === '1') $o[] = $m;
+    return $o;
+}
+
+/** Modülün yerel kaydı (taslak başlığı) ya da null. */
+function sebo_gonderim_kayit_satir(PDO $pdo, string $modul, int $id): ?array
+{
+    $st = $pdo->prepare('SELECT * FROM ' . sebo_gonderim_modul($modul)['tablo'] . ' WHERE id = ?');
+    $st->execute([$id]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    return $r ?: null;
+}
+
+/** `modul IN (?, ?)` parçası + parametreleri. @param list<string> $moduller */
+function sebo_gonderim_modul_in(array $moduller): array
+{
+    return ['modul IN (' . implode(', ', array_fill(0, count($moduller), '?')) . ')', $moduller];
+}
 
 // ---------------------------------------------------------------------------
 // Kapılar (TEK yer; sayfa, yazma ucu ve menü aynı kapıyı çağırır)
@@ -67,14 +113,17 @@ function sebo_gonderim_ayar_can(): bool
 
 /**
  * gunluk_sinir (Faz 4 pilot): bir günde kuyruğa alınabilecek en çok gönderim ('0' = sınırsız). Pilot süresince küçük tutulur.
- * @return array{acik:string,hedef_db:string,user_act:string,belge_kapsam:string,gunluk_sinir:string}
+ * @return array{acik:string,hedef_db:string,user_act:string,belge_kapsam:string,gunluk_sinir:string,yukleme_acik:string}
  */
 function sebo_gonderim_ayar_varsayilan(): array
 {
-    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0'];
+    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0'];
 }
 
-/** @return array{acik:string,hedef_db:string,user_act:string,belge_kapsam:string,gunluk_sinir:string} */
+/**
+ * yukleme_acik: araç yükleme gönderim anahtarı (palet fişinden AYRI; VARSAYILAN KAPALI — palet pilotu kabul edilmeden açılmaz).
+ * @return array{acik:string,hedef_db:string,user_act:string,belge_kapsam:string,gunluk_sinir:string,yukleme_acik:string}
+ */
 function sebo_gonderim_ayar(PDO $pdo): array
 {
     $a = sebo_gonderim_ayar_varsayilan();
@@ -121,7 +170,8 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
         $yeni['gunluk_sinir'] = (string)(int)$gs;
     }
     if (array_key_exists('acik', $g)) $yeni['acik'] = ((string)$g['acik'] === '1') ? '1' : '0';
-    if ($yeni['acik'] === '1' && $yeni['hedef_db'] === '') throw new InvalidArgumentException('Gönderimi açmadan önce hedef veritabanı adını yazın.');
+    if (array_key_exists('yukleme_acik', $g)) $yeni['yukleme_acik'] = ((string)$g['yukleme_acik'] === '1') ? '1' : '0';
+    if (($yeni['acik'] === '1' || $yeni['yukleme_acik'] === '1') && $yeni['hedef_db'] === '') throw new InvalidArgumentException('Gönderimi açmadan önce hedef veritabanı adını yazın.');
     $simdi = date('Y-m-d H:i:s');
     foreach ($yeni as $k => $v) {
         if ($v === $eski[$k] && sebo_gonderim_ayar_satir_var($pdo, $k)) continue;
@@ -416,7 +466,7 @@ function sebo_gonderim_hazirla(PDO $pdo, array $kayit, int $uid, array $ayar): a
  * Fiş durumunu sırayla geçirir (her adım SeboKayitDurumu::GECISLER'de izinli olmalı); koşullu UPDATE (yarış güvenli).
  * @param list<string> $yol [şimdiki, ara..., hedef]  @param array<string,mixed> $ek ek kolonlar
  */
-function sebo_gonderim_durum_yaz(PDO $pdo, int $fisId, array $yol, array $ek = []): bool
+function sebo_gonderim_durum_yaz(PDO $pdo, int $fisId, array $yol, array $ek = [], string $modul = SEBO_GONDERIM_MODUL): bool
 {
     for ($i = 1; $i < count($yol); $i++) {
         if (!sebo_gecis_izinli(SeboKayitDurumu::GECISLER, $yol[$i - 1], $yol[$i])) throw new LogicException('İzinsiz durum geçişi: ' . $yol[$i - 1] . ' → ' . $yol[$i]);
@@ -427,7 +477,7 @@ function sebo_gonderim_durum_yaz(PDO $pdo, int $fisId, array $yol, array $ek = [
         $set[] = "$k = ?"; $p[] = $v;
     }
     $p[] = $fisId; $p[] = $yol[0];
-    $st = $pdo->prepare('UPDATE sebo_gonderim_fisleri SET ' . implode(', ', $set) . ' WHERE id = ? AND durum = ?');
+    $st = $pdo->prepare('UPDATE ' . sebo_gonderim_modul($modul)['tablo'] . ' SET ' . implode(', ', $set) . ' WHERE id = ? AND durum = ?');
     $st->execute($p);
     return $st->rowCount() === 1;
 }
@@ -472,19 +522,18 @@ function sebo_gonderim_gonder(PDO $pdo, int $fisId, int $uid): int
 }
 
 /** Bugün kuyruğa alınmış (geri alınmamış) gönderim sayısı — pilot günlük sınırı için. */
-function sebo_gonderim_bugun_sayisi(PDO $pdo): int
+function sebo_gonderim_bugun_sayisi(PDO $pdo, string $modul = SEBO_GONDERIM_MODUL): int
 {
     $st = $pdo->prepare('SELECT COUNT(*) FROM sebo_sync_jobs WHERE yon = ? AND modul = ? AND olusturma >= ? AND durum <> ?');
-    $st->execute([SeboYon::GONDERIM, SEBO_GONDERIM_MODUL, date('Y-m-d 00:00:00'), SeboIsDurumu::IPTAL]);
+    $st->execute([SeboYon::GONDERIM, $modul, date('Y-m-d 00:00:00'), SeboIsDurumu::IPTAL]);
     return (int)$st->fetchColumn();
 }
 
 /** Kuyruktaki (ajan henüz almamış) ya da tekrar bekleyen işi iptal eder; fiş taslağa döner. */
-function sebo_gonderim_geri_al(PDO $pdo, int $fisId, int $uid): void
+function sebo_gonderim_geri_al(PDO $pdo, int $fisId, int $uid, string $modul = SEBO_GONDERIM_MODUL): void
 {
-    $kayit = sebo_gonderim_fis_getir($pdo, $fisId);
-    if ($kayit === null) throw new InvalidArgumentException('Fiş bulunamadı.');
-    $f = $kayit['fis'];
+    $f = sebo_gonderim_kayit_satir($pdo, $modul, $fisId);
+    if ($f === null) throw new InvalidArgumentException('Fiş bulunamadı.');
     $durum = (string)$f['durum'];
     if (!in_array($durum, [SeboKayitDurumu::GONDERIM_BEKLIYOR, SeboKayitDurumu::GONDERIM_HATASI], true)) throw new InvalidArgumentException('Yalnız kuyrukta bekleyen gönderim geri alınabilir.');
     $pdo->beginTransaction();
@@ -494,7 +543,7 @@ function sebo_gonderim_geri_al(PDO $pdo, int $fisId, int $uid): void
             $st->execute([SeboIsDurumu::IPTAL, date('Y-m-d H:i:s'), (int)$f['son_is_id'], SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
             if ($st->rowCount() !== 1 && $durum === SeboKayitDurumu::GONDERIM_BEKLIYOR) throw new InvalidArgumentException('Köprü ajanı işi aldı; artık geri alınamaz.');
         }
-        if (!sebo_gonderim_durum_yaz($pdo, $fisId, [$durum, SeboKayitDurumu::YEREL_TASLAK], ['son_mesaj' => 'Gönderim geri alındı.'])) {
+        if (!sebo_gonderim_durum_yaz($pdo, $fisId, [$durum, SeboKayitDurumu::YEREL_TASLAK], ['son_mesaj' => 'Gönderim geri alındı.'], $modul)) {
             throw new InvalidArgumentException('Fiş bu arada değişti; sayfayı yenileyin.');
         }
         $pdo->commit();
@@ -502,20 +551,19 @@ function sebo_gonderim_geri_al(PDO $pdo, int $fisId, int $uid): void
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
-    if (function_exists('audit_log_event')) audit_log_event('sebo_geri_al', 'sebo_gonderim', $fisId, ['durum' => $durum], ['durum' => SeboKayitDurumu::YEREL_TASLAK]);
+    if (function_exists('audit_log_event')) audit_log_event('sebo_geri_al', sebo_gonderim_modul($modul)['audit'], $fisId, ['durum' => $durum], ['durum' => SeboKayitDurumu::YEREL_TASLAK]);
 }
 
 /** İnceleme gerekli fiş: insan SEBO'daki kaydı kontrol etti → eşit kabul (REF varsa) ya da taslağa al (REF yoksa). */
-function sebo_gonderim_incelendi(PDO $pdo, int $fisId, int $uid): string
+function sebo_gonderim_incelendi(PDO $pdo, int $fisId, int $uid, string $modul = SEBO_GONDERIM_MODUL): string
 {
-    $kayit = sebo_gonderim_fis_getir($pdo, $fisId);
-    if ($kayit === null) throw new InvalidArgumentException('Fiş bulunamadı.');
-    $f = $kayit['fis'];
+    $f = sebo_gonderim_kayit_satir($pdo, $modul, $fisId);
+    if ($f === null) throw new InvalidArgumentException('Fiş bulunamadı.');
     if ((string)$f['durum'] !== SeboKayitDurumu::INCELEME_GEREKLI) throw new InvalidArgumentException('Fiş inceleme beklemiyor.');
     $hedef = $f['sebo_ref'] !== null ? SeboKayitDurumu::ESITLENDI : SeboKayitDurumu::YEREL_TASLAK;
     $ek = $hedef === SeboKayitDurumu::ESITLENDI ? ['esitlenme_zamani' => date('Y-m-d H:i:s'), 'son_mesaj' => 'İnceleme sonrası eşit kabul edildi.'] : ['son_mesaj' => 'İnceleme sonrası taslağa alındı.'];
-    if (!sebo_gonderim_durum_yaz($pdo, $fisId, [SeboKayitDurumu::INCELEME_GEREKLI, $hedef], $ek)) throw new InvalidArgumentException('Fiş bu arada değişti; sayfayı yenileyin.');
-    if (function_exists('audit_log_event')) audit_log_event('sebo_incelendi', 'sebo_gonderim', $fisId, ['durum' => SeboKayitDurumu::INCELEME_GEREKLI], ['durum' => $hedef]);
+    if (!sebo_gonderim_durum_yaz($pdo, $fisId, [SeboKayitDurumu::INCELEME_GEREKLI, $hedef], $ek, $modul)) throw new InvalidArgumentException('Fiş bu arada değişti; sayfayı yenileyin.');
+    if (function_exists('audit_log_event')) audit_log_event('sebo_incelendi', sebo_gonderim_modul($modul)['audit'], $fisId, ['durum' => SeboKayitDurumu::INCELEME_GEREKLI], ['durum' => $hedef]);
     return $hedef;
 }
 
@@ -528,14 +576,16 @@ function sebo_gonderim_nabiz(PDO $pdo): array
 {
     if (!sebo_gonderim_hazir($pdo)) return ['hazir' => false, 'acik' => false];
     $a = sebo_gonderim_ayar($pdo);
-    $acik = $a['acik'] === '1' && $a['hedef_db'] !== '';
+    $moduller = sebo_gonderim_acik_moduller($a);
+    $acik = $moduller !== [];
     $bekleyen = 0;
     if ($acik) {
-        $st = $pdo->prepare('SELECT COUNT(*) FROM sebo_sync_jobs WHERE yon = ? AND modul = ? AND durum IN (?, ?, ?, ?)');
-        $st->execute([SeboYon::GONDERIM, SEBO_GONDERIM_MODUL, SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE, SeboIsDurumu::BELIRSIZ, SeboIsDurumu::CALISIYOR]);
+        [$in, $mp] = sebo_gonderim_modul_in($moduller);
+        $st = $pdo->prepare('SELECT COUNT(*) FROM sebo_sync_jobs WHERE yon = ? AND ' . $in . ' AND durum IN (?, ?, ?, ?)');
+        $st->execute([SeboYon::GONDERIM, ...$mp, SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE, SeboIsDurumu::BELIRSIZ, SeboIsDurumu::CALISIYOR]);
         $bekleyen = (int)$st->fetchColumn();
     }
-    return ['hazir' => true, 'acik' => $acik, 'hedef_db' => $acik ? $a['hedef_db'] : '', 'bekleyen' => $bekleyen];
+    return ['hazir' => true, 'acik' => $acik, 'hedef_db' => $acik ? $a['hedef_db'] : '', 'bekleyen' => $bekleyen, 'moduller' => $moduller];
 }
 
 /** Ajanın son bildirdiği bağlı veritabanı adı (nabız durumu). */
@@ -549,11 +599,12 @@ function sebo_gonderim_ajan_db(PDO $pdo): string
     return is_array($d) ? (string)($d['db'] ?? '') : '';
 }
 
-/** @return array<string,mixed>|null iş satırı (yalnız gönderim yönü, palet fişi) */
+/** @return array<string,mixed>|null iş satırı (yalnız gönderim yönü, bilinen gönderim modülleri) */
 function sebo_gonderim_is(PDO $pdo, int $isId): ?array
 {
-    $st = $pdo->prepare('SELECT * FROM sebo_sync_jobs WHERE id = ? AND yon = ? AND modul = ?');
-    $st->execute([$isId, SeboYon::GONDERIM, SEBO_GONDERIM_MODUL]);
+    [$in, $mp] = sebo_gonderim_modul_in(array_keys(sebo_gonderim_moduller()));
+    $st = $pdo->prepare('SELECT * FROM sebo_sync_jobs WHERE id = ? AND yon = ? AND ' . $in);
+    $st->execute([$isId, SeboYon::GONDERIM, ...$mp]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
     return $r ?: null;
 }
@@ -579,58 +630,68 @@ function sebo_gonderim_kisa(string $m): string
 }
 
 /**
- * Ajan iş ister. Kilitler: gönderim açık + hedef_db ayarlı + ajanın bildirdiği veritabanı adı hedefle aynı.
+ * Ajan iş ister. Kilitler: modülün anahtarı açık + hedef_db ayarlı + ajanın bildirdiği veritabanı adı hedefle aynı + ajan modülü
+ * yazabildiğini bildirmiş (`moduller`; bildirmeyen eski ajan yalnız palet fişi alır).
  * Önce bayat (yanıtı kaybolmuş) işleri çözer, sonra belirsiz işleri "kontrol" kipinde, kuyruktakileri "yaz" kipinde verir.
+ * Her iş `modul` taşır; ajan yazıcıyı ve karşılaştırmayı ona göre seçer.
  */
 function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
 {
     if (!sebo_gonderim_hazir($pdo)) return ['isler' => [], 'neden' => 'kurulum'];
     $ayar = sebo_gonderim_ayar($pdo);
-    if ($ayar['acik'] !== '1' || $ayar['hedef_db'] === '') return ['isler' => [], 'neden' => 'kapali'];
+    $acik = sebo_gonderim_acik_moduller($ayar);
+    if (!$acik) return ['isler' => [], 'neden' => 'kapali'];
     $ajanDb = (string)($veri['db'] ?? '');
     if (!sebo_gonderim_db_ayni($ajanDb, $ayar['hedef_db']) || !sebo_gonderim_db_ayni(sebo_gonderim_ajan_db($pdo), $ayar['hedef_db'])) {
         return ['isler' => [], 'neden' => 'hedef_db', 'hedef_db' => $ayar['hedef_db']];
     }
+    $istenen = is_array($veri['moduller'] ?? null) ? array_values(array_filter($veri['moduller'], 'is_string')) : [SEBO_GONDERIM_MODUL];
+    $moduller = array_values(array_intersect($acik, $istenen));
+    if (!sebo_yukleme_gonderim_hazir($pdo)) $moduller = array_values(array_diff($moduller, [SEBO_GONDERIM_MODUL_YUKLEME]));
+    if ($moduller === []) return ['isler' => [], 'neden' => 'modul'];
+    [$in, $mp] = sebo_gonderim_modul_in($moduller);
     $simdi = time();
     $tarih = static fn(int $t): string => date('Y-m-d H:i:s', $t);
     // 1) Bayat calisiyor: REF ayrılmadıysa hiçbir şey yazılmamıştır → tekrar_dene; ayrıldıysa sonuç bilinmiyor → belirsiz.
-    $st = $pdo->prepare('SELECT * FROM sebo_sync_jobs WHERE yon = ? AND modul = ? AND durum = ? AND kilit_zamani < ?');
-    $st->execute([SeboYon::GONDERIM, SEBO_GONDERIM_MODUL, SeboIsDurumu::CALISIYOR, $tarih($simdi - SEBO_GONDERIM_KILIT_SN)]);
+    $st = $pdo->prepare('SELECT * FROM sebo_sync_jobs WHERE yon = ? AND ' . $in . ' AND durum = ? AND kilit_zamani < ?');
+    $st->execute([SeboYon::GONDERIM, ...$mp, SeboIsDurumu::CALISIYOR, $tarih($simdi - SEBO_GONDERIM_KILIT_SN)]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $j) {
         if ($j['sebo_ref'] === null || $j['sebo_ref'] === '') {
             $hedef = sebo_hata_is_durumu(true, (int)$j['deneme']);
             if (sebo_gonderim_is_durum($pdo, (int)$j['id'], SeboIsDurumu::CALISIYOR, $hedef, ['hata_kategori' => 'zaman_asimi', 'hata_ozet' => 'Ajan yanıtı gelmedi (REF ayrılmadan).'])) {
-                sebo_gonderim_durum_yaz($pdo, (int)$j['yerel_id'], [SeboKayitDurumu::GONDERILIYOR, SeboKayitDurumu::GONDERIM_HATASI], ['son_mesaj' => 'Ajan yanıtı gelmedi; ' . ($hedef === SeboIsDurumu::TEKRAR_DENE ? 'yeniden denenecek.' : 'deneme sınırı doldu.')]);
+                sebo_gonderim_durum_yaz($pdo, (int)$j['yerel_id'], [SeboKayitDurumu::GONDERILIYOR, SeboKayitDurumu::GONDERIM_HATASI],
+                    ['son_mesaj' => 'Ajan yanıtı gelmedi; ' . ($hedef === SeboIsDurumu::TEKRAR_DENE ? 'yeniden denenecek.' : 'deneme sınırı doldu.')], (string)$j['modul']);
             }
         } else {
             sebo_gonderim_is_durum($pdo, (int)$j['id'], SeboIsDurumu::CALISIYOR, SeboIsDurumu::BELIRSIZ, ['hata_kategori' => 'zaman_asimi', 'hata_ozet' => 'Ajan yanıtı gelmedi; REF ' . $j['sebo_ref'] . ' SEBO\'da aranacak.']);
         }
     }
     $isler = [];
-    $yukGetir = static function (int $fisId) use ($pdo): ?array {
-        $s = $pdo->prepare('SELECT gonderim_yuku FROM sebo_gonderim_fisleri WHERE id = ?');
+    $yukGetir = static function (string $modul, int $fisId) use ($pdo): ?array {
+        $s = $pdo->prepare('SELECT gonderim_yuku FROM ' . sebo_gonderim_modul($modul)['tablo'] . ' WHERE id = ?');
         $s->execute([$fisId]);
         $y = json_decode((string)$s->fetchColumn(), true);
         return is_array($y) ? $y : null;
     };
     // 2) Belirsiz: yalnız kontrol (SEBO'da REF aranır; yeniden YAZILMAZ).
-    $st = $pdo->prepare('SELECT * FROM sebo_sync_jobs WHERE yon = ? AND modul = ? AND durum = ? ORDER BY id LIMIT ' . SEBO_GONDERIM_IS_AZAMI);
-    $st->execute([SeboYon::GONDERIM, SEBO_GONDERIM_MODUL, SeboIsDurumu::BELIRSIZ]);
+    $st = $pdo->prepare('SELECT * FROM sebo_sync_jobs WHERE yon = ? AND ' . $in . ' AND durum = ? ORDER BY id LIMIT ' . SEBO_GONDERIM_IS_AZAMI);
+    $st->execute([SeboYon::GONDERIM, ...$mp, SeboIsDurumu::BELIRSIZ]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $j) {
-        $yuk = $yukGetir((int)$j['yerel_id']);
+        $yuk = $yukGetir((string)$j['modul'], (int)$j['yerel_id']);
         if ($yuk === null) continue;
-        $isler[] = ['is_id' => (int)$j['id'], 'idempotency' => (string)$j['idempotency'], 'mod' => 'kontrol',
+        $isler[] = ['is_id' => (int)$j['id'], 'modul' => (string)$j['modul'], 'idempotency' => (string)$j['idempotency'], 'mod' => 'kontrol',
                     'sebo_ref' => (int)$j['sebo_ref'], 'sebo_belge_no' => $j['sebo_belge_no'] !== null ? (int)$j['sebo_belge_no'] : null, 'yuk' => $yuk];
     }
     // 3) Kuyruktaki / bekleme süresi dolmuş tekrar_dene işleri: calisiyor + fiş gonderiliyor.
     $kalan = SEBO_GONDERIM_IS_AZAMI - count($isler);
     if ($kalan > 0) {
-        $st = $pdo->prepare('SELECT * FROM sebo_sync_jobs WHERE yon = ? AND modul = ? AND durum IN (?, ?) ORDER BY id LIMIT 50');
-        $st->execute([SeboYon::GONDERIM, SEBO_GONDERIM_MODUL, SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
+        $st = $pdo->prepare('SELECT * FROM sebo_sync_jobs WHERE yon = ? AND ' . $in . ' AND durum IN (?, ?) ORDER BY id LIMIT 50');
+        $st->execute([SeboYon::GONDERIM, ...$mp, SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $j) {
             if ($kalan <= 0) break;
             if ($j['durum'] === SeboIsDurumu::TEKRAR_DENE && strtotime((string)$j['guncelleme']) > $simdi - SEBO_GONDERIM_TEKRAR_SN * max(1, (int)$j['deneme'])) continue;
-            $yuk = $yukGetir((int)$j['yerel_id']);
+            $modul = (string)$j['modul'];
+            $yuk = $yukGetir($modul, (int)$j['yerel_id']);
             $pdo->beginTransaction();
             try {
                 if ($yuk === null) {
@@ -642,11 +703,11 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
                 $alindi = sebo_gonderim_is_durum($pdo, (int)$j['id'], (string)$j['durum'], SeboIsDurumu::CALISIYOR,
                     ['deneme' => (int)$j['deneme'] + 1, 'kilit_sahibi' => 'ajan', 'kilit_zamani' => $tarih($simdi), 'sebo_ref' => null, 'sebo_belge_no' => null]);
                 if (!$alindi) { $pdo->rollBack(); continue; }
-                $fd = (string)$pdo->query('SELECT durum FROM sebo_gonderim_fisleri WHERE id = ' . (int)$j['yerel_id'])->fetchColumn();
+                $fd = (string)(sebo_gonderim_kayit_satir($pdo, $modul, (int)$j['yerel_id'])['durum'] ?? '');
                 $yol = $fd === SeboKayitDurumu::GONDERIM_HATASI
                     ? [SeboKayitDurumu::GONDERIM_HATASI, SeboKayitDurumu::GONDERIM_BEKLIYOR, SeboKayitDurumu::GONDERILIYOR]
                     : [SeboKayitDurumu::GONDERIM_BEKLIYOR, SeboKayitDurumu::GONDERILIYOR];
-                if (!in_array($fd, [SeboKayitDurumu::GONDERIM_HATASI, SeboKayitDurumu::GONDERIM_BEKLIYOR], true) || !sebo_gonderim_durum_yaz($pdo, (int)$j['yerel_id'], $yol, ['sebo_ref' => null])) {
+                if (!in_array($fd, [SeboKayitDurumu::GONDERIM_HATASI, SeboKayitDurumu::GONDERIM_BEKLIYOR], true) || !sebo_gonderim_durum_yaz($pdo, (int)$j['yerel_id'], $yol, ['sebo_ref' => null], $modul)) {
                     $pdo->rollBack();   // fiş beklenmeyen durumda: işi verme
                     continue;
                 }
@@ -655,7 +716,7 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
                 if ($pdo->inTransaction()) $pdo->rollBack();
                 throw $e;
             }
-            $isler[] = ['is_id' => (int)$j['id'], 'idempotency' => (string)$j['idempotency'], 'mod' => 'yaz', 'sebo_ref' => null, 'sebo_belge_no' => null, 'yuk' => $yuk];
+            $isler[] = ['is_id' => (int)$j['id'], 'modul' => $modul, 'idempotency' => (string)$j['idempotency'], 'mod' => 'yaz', 'sebo_ref' => null, 'sebo_belge_no' => null, 'yuk' => $yuk];
             $kalan--;
         }
     }
@@ -683,7 +744,7 @@ function sebo_kopru_gonderim_rezerv(PDO $pdo, array $veri): array
     $simdi = date('Y-m-d H:i:s');
     $st->execute([(string)$ref, (string)$bn, $simdi, $simdi, (int)$j['id'], SeboIsDurumu::CALISIYOR]);
     if ($st->rowCount() !== 1) throw new InvalidArgumentException('İş bu arada değişti.');
-    $pdo->prepare('UPDATE sebo_gonderim_fisleri SET sebo_ref = ?, sebo_belge_no = ? WHERE id = ? AND durum = ?')->execute([$ref, $bn, (int)$j['yerel_id'], SeboKayitDurumu::GONDERILIYOR]);
+    $pdo->prepare('UPDATE ' . sebo_gonderim_modul((string)$j['modul'])['tablo'] . ' SET sebo_ref = ?, sebo_belge_no = ? WHERE id = ? AND durum = ?')->execute([$ref, $bn, (int)$j['yerel_id'], SeboKayitDurumu::GONDERILIYOR]);
     return ['kabul' => true];
 }
 
@@ -696,6 +757,7 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
     $j = sebo_gonderim_is_dogrula($pdo, $veri);
     $isId = (int)$j['id'];
     $fisId = (int)$j['yerel_id'];
+    $modul = (string)$j['modul'];
     $sonuc = (string)($veri['sonuc'] ?? '');
     $simdi = date('Y-m-d H:i:s');
     $mesaj = sebo_gonderim_kisa((string)($veri['mesaj'] ?? ''));
@@ -715,7 +777,7 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
                 $ek = ['sebo_ref' => $ref, 'sebo_belge_no' => $bn > 0 ? $bn : ($j['sebo_belge_no'] !== null ? (int)$j['sebo_belge_no'] : null),
                        'son_mesaj' => $farklar ? mb_substr('SEBO\'ya yazıldı ama tekrar okumada fark var: ' . implode(' · ', $farklar), 0, 400) : 'SEBO\'ya yazıldı ve tekrar okuma eşit.'];
                 if (!$farklar) $ek['esitlenme_zamani'] = $simdi;
-                if (!sebo_gonderim_durum_yaz($pdo, $fisId, [SeboKayitDurumu::GONDERILIYOR, SeboKayitDurumu::DOGRULANIYOR, $hedef], $ek)) throw new InvalidArgumentException('Fiş beklenen durumda değil.');
+                if (!sebo_gonderim_durum_yaz($pdo, $fisId, [SeboKayitDurumu::GONDERILIYOR, SeboKayitDurumu::DOGRULANIYOR, $hedef], $ek, $modul)) throw new InvalidArgumentException('Fiş beklenen durumda değil.');
                 break;
             case 'hata':
                 if ($durum !== SeboIsDurumu::CALISIYOR) throw new InvalidArgumentException('İş hata beklemiyor (durum: ' . $durum . ').');
@@ -723,7 +785,7 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
                 $hedefIs = sebo_hata_is_durumu(!empty($veri['yeniden']), (int)$j['deneme']);
                 sebo_gonderim_is_durum($pdo, $isId, $durum, $hedefIs, ['sebo_ref' => null, 'sebo_belge_no' => null, 'hata_kategori' => $kat, 'hata_ozet' => $mesaj]);
                 if (!sebo_gonderim_durum_yaz($pdo, $fisId, [SeboKayitDurumu::GONDERILIYOR, SeboKayitDurumu::GONDERIM_HATASI], ['sebo_ref' => null, 'sebo_belge_no' => null,
-                    'son_mesaj' => mb_substr('SEBO\'ya yazılamadı (geri alındı' . ($hedefIs === SeboIsDurumu::TEKRAR_DENE ? '; yeniden denenecek' : '') . '): ' . $mesaj, 0, 400)])) {
+                    'son_mesaj' => mb_substr('SEBO\'ya yazılamadı (geri alındı' . ($hedefIs === SeboIsDurumu::TEKRAR_DENE ? '; yeniden denenecek' : '') . '): ' . $mesaj, 0, 400)], $modul)) {
                     throw new InvalidArgumentException('Fiş beklenen durumda değil.');
                 }
                 break;
@@ -731,13 +793,13 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
                 if ($durum !== SeboIsDurumu::CALISIYOR) throw new InvalidArgumentException('İş belirsiz beklemiyor (durum: ' . $durum . ').');
                 if ($j['sebo_ref'] === null || $j['sebo_ref'] === '') throw new InvalidArgumentException('REF ayrılmadan belirsiz olamaz.');
                 sebo_gonderim_is_durum($pdo, $isId, $durum, SeboIsDurumu::BELIRSIZ, ['hata_kategori' => 'belirsiz', 'hata_ozet' => $mesaj]);
-                $pdo->prepare('UPDATE sebo_gonderim_fisleri SET son_mesaj = ? WHERE id = ?')->execute(['Commit sonucu bilinmiyor; REF ' . $j['sebo_ref'] . ' SEBO\'da aranıyor (yeniden yazılmaz).', $fisId]);
+                $pdo->prepare('UPDATE ' . sebo_gonderim_modul($modul)['tablo'] . ' SET son_mesaj = ? WHERE id = ?')->execute(['Commit sonucu bilinmiyor; REF ' . $j['sebo_ref'] . ' SEBO\'da aranıyor (yeniden yazılmaz).', $fisId]);
                 break;
             case 'yok':
                 if ($durum !== SeboIsDurumu::BELIRSIZ) throw new InvalidArgumentException('İş kontrol beklemiyor (durum: ' . $durum . ').');
                 sebo_gonderim_is_durum($pdo, $isId, $durum, SeboIsDurumu::KALICI_HATA, ['hata_kategori' => 'yazilmadi', 'hata_ozet' => 'REF ' . $j['sebo_ref'] . ' SEBO\'da yok (yazılmamış).']);
                 if (!sebo_gonderim_durum_yaz($pdo, $fisId, [SeboKayitDurumu::GONDERILIYOR, SeboKayitDurumu::GONDERIM_HATASI], ['sebo_ref' => null, 'sebo_belge_no' => null,
-                    'son_mesaj' => 'Kontrol: kayıt SEBO\'ya yazılmamış (REF ' . $j['sebo_ref'] . ' yok). Yeniden gönderebilirsiniz.'])) {
+                    'son_mesaj' => 'Kontrol: kayıt SEBO\'ya yazılmamış (REF ' . $j['sebo_ref'] . ' yok). Yeniden gönderebilirsiniz.'], $modul)) {
                     throw new InvalidArgumentException('Fiş beklenen durumda değil.');
                 }
                 break;
@@ -750,7 +812,7 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
         throw $e;
     }
     if (function_exists('audit_log_event')) {
-        audit_log_event('sebo_sonuc', 'sebo_gonderim', $fisId, ['is_durum' => $durum], ['sonuc' => $sonuc, 'is_id' => $isId, 'sebo_ref' => $veri['sebo_ref'] ?? $j['sebo_ref'], 'fark_say' => count($farklar)]);
+        audit_log_event('sebo_sonuc', sebo_gonderim_modul($modul)['audit'], $fisId, ['is_durum' => $durum], ['sonuc' => $sonuc, 'is_id' => $isId, 'sebo_ref' => $veri['sebo_ref'] ?? $j['sebo_ref'], 'fark_say' => count($farklar)]);
     }
     return ['kabul' => true];
 }

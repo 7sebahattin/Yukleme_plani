@@ -30,7 +30,7 @@ echo "=== 1. Şema ===\n";
 ok('kurulum öncesi sebo_kopru_hazir false', !sebo_kopru_hazir($db));
 $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
 $r = sebo_kopru_migrate($db);
-ok('13 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1 + araç yükleme aynası: 2) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 13 && in_array('tohum', array_column($r, 'durum'), true));
+ok('15 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1 + araç yükleme aynası: 2 + araç yükleme gönderimi: 2) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 15 && in_array('tohum', array_column($r, 'durum'), true));
 ok('sebo_kopru_hazir true', sebo_kopru_hazir($db));
 ok('ajan DURDURULMUŞ başlar, tam okuma istenmiş', $tek('SELECT durum_istek FROM sebo_kopru WHERE id = 1') === 'dur' && (int)$tek('SELECT tam_iste FROM sebo_kopru WHERE id = 1') === 1);
 $r2 = sebo_kopru_migrate($db);
@@ -135,7 +135,7 @@ sebo_kopru_durum_ayarla($db, 'calis', null, 1);
 ok('audit: durum değişikliği kaydı', (int)$tek("SELECT COUNT(*) FROM audit_log WHERE module = 'sebo_kopru' AND action = 'durum'") === 1);
 $sahteSaat += 1;
 $t = $ajan->tur();
-ok('çalış: tam gönderim (6 tür), aralık çalışma aralığı', $t['komut'] === 'calis' && $t['aralik_sn'] === SEBO_KOPRU_ARALIK_SN && ($t['ozet']['kart']['cari'] ?? '') === 'tam 3' && ($t['ozet']['kart']['kullanici'] ?? '') === 'tam 2', json_encode($t));
+ok('çalış: tam gönderim (7 tür), aralık çalışma aralığı', $t['komut'] === 'calis' && $t['aralik_sn'] === SEBO_KOPRU_ARALIK_SN && ($t['ozet']['kart']['cari'] ?? '') === 'tam 3' && ($t['ozet']['kart']['kullanici'] ?? '') === 'tam 2', json_encode($t));
 ok('sebo_kartlar: 3 cari + 1 stok + 1 ambalaj + 1 palet + 1 şube + 2 kullanıcı', (int)$tek('SELECT COUNT(*) FROM sebo_kartlar') === 9);
 ok('SEBO değeri OLDUĞU GİBİ (yalnız kırpma; büyük harf dönüşümü YOK)', $tek("SELECT ad FROM sebo_kartlar WHERE tur='cari' AND sebo_anahtar='23'") === 'Üretici Karışık Yazım'
     && $tek("SELECT kod FROM sebo_kartlar WHERE tur='cari' AND sebo_anahtar='21'") === 'M001' && $tek("SELECT ad FROM sebo_kartlar WHERE tur='kullanici' AND sebo_anahtar='SEBOKUL1'") === 'SEBOKUL1');
@@ -148,7 +148,7 @@ ok('kullanım: kullanıcı adı kırpılarak eşleşti; kartı olmayan ref yazı
     && (int)$tek("SELECT COUNT(*) FROM sebo_kartlar WHERE sebo_anahtar='999'") === 0);
 ok('tam okuma bitti → tam_iste 0; sebo_sync_state kart:/kullanim: kapsamları', (int)$tek('SELECT tam_iste FROM sebo_kopru WHERE id = 1') === 0
     && (int)$tek("SELECT kayit_say FROM sebo_sync_state WHERE kapsam = 'kart:cari'") === 3 && $tek("SELECT son_uzlastirma FROM sebo_sync_state WHERE kapsam = 'kart:cari'") !== null
-    && (int)$tek("SELECT COUNT(*) FROM sebo_sync_state WHERE kapsam LIKE 'kullanim:%'") === 6);
+    && (int)$tek("SELECT COUNT(*) FROM sebo_sync_state WHERE kapsam LIKE 'kullanim:%'") === count(sebo_kart_turleri()));
 $sahteSaat += 60;
 $t = $ajan->tur();
 ok('değişiklik yoksa hiçbir kart/kullanım gönderilmez', ($t['ozet']['kart']['cari'] ?? '') === 'degisiklik_yok' && ($t['ozet']['kullanim'] ?? '') === 'degisiklik_yok', json_encode($t));
@@ -576,8 +576,8 @@ ok('ajan: Firebird\'e kendi yazma yolu yok (exec/beginTransaction/DML metni yaln
 $okuKod = $kod('config/sebo_firebird.php');
 ok('okuma adaptörü (sebo_firebird.php): yazma yolu yok', !preg_match('/->(exec|beginTransaction|commit)\s*\(/', $okuKod) && !preg_match('/\b(INSERT\s+INTO|UPDATE\s+[A-Z_]+\s+SET|DELETE\s+FROM)\b/i', $okuKod));
 $yazKod = $kod('config/sebo_firebird_yazici.php');
-ok('yazıcı: UPDATE / DELETE / DDL / EXECUTE yok; INSERT yalnız IHRACATPALET + IHRACATPALETDETAY', !preg_match('/\b(UPDATE\s+[A-Z_]+\s+SET|DELETE\s+FROM|CREATE|ALTER|DROP|RECREATE|EXECUTE\s+(PROCEDURE|BLOCK)|GRANT|REVOKE)\b/i', $yazKod)
-    && preg_match_all('/INSERT\s+INTO\s+([A-Z_]+)/i', $yazKod, $m) === 2 && array_map('strtoupper', $m[1]) === ['IHRACATPALET', 'IHRACATPALETDETAY']);
+ok('yazıcı: UPDATE / DELETE / DDL / EXECUTE yok; INSERT yalnız IHRACATPALET + IHRACATPALETDETAY + IHRACATYUKLEMEDETAY + IHRACATYUKLEME', !preg_match('/\b(UPDATE\s+[A-Z_]+\s+SET|DELETE\s+FROM|CREATE|ALTER|DROP|RECREATE|EXECUTE\s+(PROCEDURE|BLOCK)|GRANT|REVOKE)\b/i', $yazKod)
+    && preg_match_all('/INSERT\s+INTO\s+([A-Z_]+)/i', $yazKod, $m) === 4 && array_map('strtoupper', $m[1]) === ['IHRACATPALET', 'IHRACATPALETDETAY', 'IHRACATYUKLEMEDETAY', 'IHRACATYUKLEME']);
 ok('yazıcı: SQL yalnız SEBO_YAZMA_SQL sabitinden (prepare tek yerde, dışarıdan SQL almaz)', substr_count($yazKod, '->prepare(') === 1 && str_contains($yazKod, 'SEBO_YAZMA_SQL[$ad]') && !str_contains($yazKod, '->query('));
 ok('ajan: yalnız CLI', str_contains($kod('tools/sebo_kopru/kopru_lib.php'), "PHP_SAPI !== 'cli'") && str_contains($kod('tools/sebo_kopru/ajan.php'), "PHP_SAPI !== 'cli'"));
 ok('ajan: host boşsa (canlı FDB dosyasını doğrudan açma) reddeder', str_contains($kod('tools/sebo_kopru/kopru_lib.php'), "\$fb['host'] === ''"));

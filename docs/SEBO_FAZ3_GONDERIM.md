@@ -2,6 +2,8 @@
 
 Durum: Faz 3 kodu hazır (sahip GO'su 2026-12-13: "GO, gönderim kapalı başlasın" · test "SEBO'nun test kopyası" · belge no "son numara + 1, otomatik" · "ayrı yeni ekran"). **Gönderim anahtarı VARSAYILAN KAPALI**; tablolar yalnız migrate.php › "SEBO Köprüsü" kartıyla kurulur. Canlı SEBO'ya yazmak için ayrıca aşağıdaki test günü listesi bitmeli ve yönetici anahtarı canlı veritabanı adıyla açmalıdır.
 
+**Araç yükleme gönderimi (ajan 1.5.0):** aynı kuyruk ve köprü uçları modül bazlıdır (`sebo_sync_jobs.modul` = `palet_fisi` | `arac_yukleme`); her modülün kendi anahtarı (`acik` / `yukleme_acik`), kendi içerik anahtarı (`ui.sebo.gonder` / `ui.sebo.yukleme_gonder`) ve kendi yazıcısı var. Ajan yazabildiği modülleri `gonderim_al`'da bildirir; bildirmeyen eski ajan yalnız palet fişi işi alır. Ayrıntı: `docs/SEBO_ARAC_YUKLEME.md` §7.
+
 Kapsam yalnız **yeni palet fişi oluşturma**. SEBO'daki kaydı düzeltme, silme, iptal YOK (ayrı dikey dilim).
 
 ## 1. Akış

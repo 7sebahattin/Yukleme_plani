@@ -82,3 +82,41 @@
   if (palet && pd) palet.addEventListener('change', function () { var a = agirlik(palet); if (a != null && pd.value.trim() === '') { pd.value = yaz(a, 4); } var ilk = govde.querySelector('tr.sebo-satir'); if (ilk) daraOner(ilk); });
   if (pd) pd.addEventListener('input', function () { var ilk = govde.querySelector('tr.sebo-satir'); if (ilk) daraOner(ilk); });
 })();
+
+// Araç yükleme taslağı: palet fişi arama (satır gizler; seçili satır hep görünür) + seçilenlerin canlı toplamı.
+// Yalnız kolaylık: SEBO'ya gidecek değerleri sunucu (sebo_yukleme_gonderim_hazirla) ve ajan yeniden hesaplar.
+(function () {
+  'use strict';
+  var govde = document.getElementById('seboYukPaletler');
+  var toplam = document.getElementById('seboYukToplam');
+  var ara = document.getElementById('seboYukAra');
+  if (!govde || !toplam) return;
+  var ilk = toplam.textContent;
+  // sunucudaki sebo_fold ile aynı: Türkçe harfleri sadeleştir, harf/rakam dışını boşluk yap
+  var TR = { 'İ': 'i', 'I': 'i', 'Ş': 's', 'Ğ': 'g', 'Ü': 'u', 'Ö': 'o', 'Ç': 'c', 'ı': 'i', 'ş': 's', 'ğ': 'g', 'ü': 'u', 'ö': 'o', 'ç': 'c' };
+  function katla(s) {
+    return String(s || '').replace(/[İIŞĞÜÖÇışğüöç]/g, function (h) { return TR[h]; }).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  function hesapla() {
+    var p = 0, adet = 0, darali = 0, dara = 0;
+    govde.querySelectorAll('tr').forEach(function (tr) {
+      var k = tr.querySelector('input[type="checkbox"]');
+      var secili = k ? k.checked : true;
+      tr.classList.toggle('sebo-secili', !!(k && k.checked));
+      if (!secili) return;
+      p++; adet += Number(tr.dataset.adet || 0); darali += Number(tr.dataset.darali || 0); dara += Number(tr.dataset.dara || 0);
+    });
+    toplam.textContent = p ? 'Seçilen: ' + p + ' palet · ' + adet + ' adet · daralı ' + darali + ' · dara ' + dara + ' · safi ' + (darali - dara) + ' kg. ' + ilk : ilk;
+  }
+  govde.addEventListener('change', hesapla);
+  if (ara) {
+    ara.addEventListener('input', function () {
+      var q = katla(ara.value);
+      govde.querySelectorAll('tr').forEach(function (tr) {
+        var k = tr.querySelector('input[type="checkbox"]');
+        tr.hidden = !!q && !(k && k.checked) && (tr.dataset.ara || '').indexOf(q) < 0;
+      });
+    });
+  }
+  hesapla();
+})();

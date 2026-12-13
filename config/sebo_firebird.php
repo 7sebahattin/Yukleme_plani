@@ -21,7 +21,7 @@ declare(strict_types=1);
 
 /** Adaptörün okumasına izin verilen SEBO işletme tabloları (Faz 0 okuma sözleşmesi). */
 const SEBO_OKUNABILIR_TABLOLAR = [
-    'CARIKART', 'STOKKART', 'AMBALAJTANIM', 'PALETTANIM', 'SUBELER',
+    'CARIKART', 'STOKKART', 'AMBALAJTANIM', 'PALETTANIM', 'SUBELER', 'DEPOLAR',
     'IHRACATPALET', 'IHRACATPALETDETAY',
     'IHRACATYUKLEME', 'IHRACATYUKLEMEDETAY',
     'GUNCE',   // Faz 1: SEBO değişiklik günlüğü (kullanıcı adları; Faz 2'de artımlı senkron)
@@ -683,6 +683,7 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
             'ambalaj'   => 'SELECT REF, ADI, AGIRLIK, STOK_REF, PASIF, GRUP_KODU, YABANCI_ADI FROM AMBALAJTANIM ORDER BY REF',
             'palet'     => 'SELECT REF, ADI, AGIRLIK, STOK_REF, PASIF, GRUP_KODU, YABANCI_ADI FROM PALETTANIM ORDER BY REF',
             'sube'      => 'SELECT REF, ADI FROM SUBELER ORDER BY REF',
+            'depo'      => 'SELECT REF, ADI FROM DEPOLAR ORDER BY REF',
             // SEBO kullanıcı tablosu bu veritabanında yok: kullanıcı adları değişiklik günlüğünden + palet fişlerinden toplanır.
             'kullanici' => null,
             default     => throw new SeboHata(SeboHata::BEKCI, 'Bilinmeyen kart türü: ' . $tur),

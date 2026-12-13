@@ -50,10 +50,10 @@ try {
 $log = ajan_logcu($ayar['veri_klasoru']);
 $durum = new AjanDurum($ayar['veri_klasoru'] . DIRECTORY_SEPARATOR . 'durum.json');
 $okuyucu = new SeboPdoOkuyucu($ayar['fb']);
-// Faz 3: yazıcı yalnız sitede gönderim açık + hedef veritabanı adı bu ajanın FDB adıyla aynı + kuyrukta iş varsa açılır.
+// Faz 3: yazıcı (modül başına: palet fişi / araç yükleme) yalnız sitede gönderim açık + hedef veritabanı adı bu ajanın FDB adıyla aynı + kuyrukta iş varsa açılır.
 $dbAdi = SeboPaletYazici::dbAdi($ayar['fb']);
 $ajan = new KopruAjani($ayar['anahtar'], $okuyucu, ajan_http_gonderici($ayar['site_url'], $ayar['ca_dosyasi']), $durum, null, $log,
-    $dbAdi, static fn(): SeboPaletYazici => new SeboPaletYazici($ayar['fb']));
+    $dbAdi, static fn(string $modul = 'palet_fisi'): SeboYazici => $modul === 'arac_yukleme' ? new SeboYuklemeYazici($ayar['fb']) : new SeboPaletYazici($ayar['fb']));
 
 if (isset($secenek['dene'])) {
     try {

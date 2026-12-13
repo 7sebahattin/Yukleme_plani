@@ -25,6 +25,7 @@ require_once __DIR__ . '/buyuk_harf.php';
 require_once __DIR__ . '/sebo_palet_core.php';   // Faz 2: palet fişi aynası (palet · palet_sil · palet_tam_bitti)
 require_once __DIR__ . '/sebo_yukleme_core.php'; // Araç yükleme aynası (yukleme · yukleme_sil · yukleme_tam_bitti)
 require_once __DIR__ . '/sebo_gonderim_core.php'; // Faz 3: SEBO'ya gönderim kuyruğu (gonderim_al · gonderim_rezerv · gonderim_sonuc)
+require_once __DIR__ . '/sebo_yukleme_gonderim_core.php'; // araç yükleme gönderimi (taslak + hazırlık; kuyruk/köprü ucu sebo_gonderim_core ile ortak)
 
 const SEBO_KOPRU_GOVDE_AZAMI = 4_000_000;
 const SEBO_KOPRU_SATIR_AZAMI = 5000;
@@ -439,7 +440,7 @@ function sebo_yerel_secenekler(PDO $pdo, string $tur): array
         'stok'      => "SELECT id, kod, ad, aktif FROM stok_kartlar WHERE tip = 'urun' ORDER BY ad, id",
         'ambalaj'   => "SELECT k.id, k.kod, k.ad, k.aktif FROM stok_kartlar k JOIN stok_tanimlar t ON t.id = k.ambalaj_tip_id AND t.tur = 'ambalaj_tip' WHERE t.kod = 'kasa' AND k.tip <> 'urun' ORDER BY k.ad, k.id",
         'palet'     => "SELECT k.id, k.kod, k.ad, k.aktif FROM stok_kartlar k JOIN stok_tanimlar t ON t.id = k.ambalaj_tip_id AND t.tur = 'ambalaj_tip' WHERE t.kod = 'palet' AND k.tip <> 'urun' ORDER BY k.ad, k.id",
-        'sube'      => 'SELECT id, kod, ad, aktif FROM depolar ORDER BY ad, id',
+        'sube', 'depo' => 'SELECT id, kod, ad, aktif FROM depolar ORDER BY ad, id',
         'kullanici' => 'SELECT id, username AS kod, display_name AS ad, is_active AS aktif FROM users ORDER BY display_name, username, id',
         default     => null,
     };

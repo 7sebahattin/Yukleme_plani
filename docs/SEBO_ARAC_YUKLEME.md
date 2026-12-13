@@ -59,6 +59,34 @@ node scripts/dashboard_navigation_smoke.js
 
 Gerçek SEBO kopyasında (salt okunur, uçtan uca ajan → site, 2026-12-13): tam okuma **478 yükleme / 6628 satır** (palet + yükleme birlikte 1,2 sn); konum 65998; ikinci tur `degisiklik_yok`; 478 yüklemenin **tamamında** tutarlılık denetimi ✓ (palet fişine bağlı 6007 satırın fişi aynada ve yüklemeye işaretli). Örnek belge **511**: 26 palet · 2360 adet · 21962 daralı · 1518 dara · 20444 safi = satır toplamları.
 
-## 7. Sonraki adım (ayrı GO)
+## 7. Araç yükleme GÖNDERİMİ (sahip GO'su 2026-12-13; anahtar VARSAYILAN KAPALI)
 
-Yerel araç yükleme taslağı → kontrollü SEBO gönderimi (Faz 3 deseni). Önkoşullar: palet fişi pilotunun kabulü (SEBO İzleme kabul ölçütü bir dönem ✓), yükleme yazımının SEBO tetikleyicileriyle (palet fişine `YUKLEME_REF` işaretleme) test kopyasında denenmesi.
+Yerel araç yükleme taslağı → köprü ajanı → SEBO `IHRACATYUKLEME` + `IHRACATYUKLEMEDETAY`. Palet fişi gönderimiyle (Faz 3) aynı kuyruk, aynı köprü uçları, aynı hedef veritabanı kilidi; **ayrı anahtar**.
+
+**Taslak = başlık + SEBO'da ZATEN OLAN palet fişlerinin seçimi.** Başlık bizim kartlarla girilir (müşteri, nakliyatçı (boş = SEBO 0), depo, şube; plaka/dorse boşluksuz, şoför, açıklamalar; Türkçe BÜYÜK HARF). Satırlar ELLE girilmez: gönderimde SEBO palet aynasından türetilir — SEBO'nun kendi kuralı (gerçek kopyada palet fişine bağlı 6007 satırın tamamı):
+
+- satır `STOK/AMBALAJ/PALET_REF/PLT_DARA/AMB_DARA/ADET/DARALI` = palet fişininki · `DARA = yuvarla(ADET × AMB_DARA + PLT_DARA)` (.5 yukarı, kayan nokta yok — `sebo_yukleme_dara`) · `SAFI = DARALI − DARA`
+- başlık `PALET/ADET/DARALI/DARA/SAFI` = satır toplamları · `BELGE_NO` = aynı şubedeki en büyük + 1 (ya da tümü; palet ayarıyla aynı) · `REF` = `GEN_IHRACATYUKLEME`
+
+**Gönderilemez (varsayım YOK):** müşteri/depo/şube/kullanıcı birincil SEBO eşlemesi yok · palet fişi aynada yok, iptal/silinmiş, SEBO'da zaten bir yüklemede (YUKLEME_REF ya da yükleme aynasında satır), başka bir yerel yükleme gönderiminde, birden çok ürün/ambalaj içeriyor, adet/daralı küsuratlı.
+
+**Yazım (ajan, `SeboYuklemeYazici`, tek transaction):** önce her palet fişini SEBO'da YENİDEN okur (var · iptal değil · satırı var · tek ürün/ambalaj · bağsız · başka yükleme satırında yok · değerler yükle aynı) → belge no + REF → REF'i siteye bildirir (rezerv; ulaşmazsa geri alınır) → **önce satırlar, sonra başlık** INSERT. Palet fişine `YUKLEME_REF` işaretini **SEBO'nun kendi tetikleyicisi** koyar (`IHRACATYUKLEME_AI0 → yuklemedenpaletisaretle`), GUNCE'ye 'AY' kaydını da o yazar — ajan hiçbir UPDATE çalıştırmaz. Commit öncesi: belge no tekil · işaretlenen palet sayısı = satır sayısı · bu fişler başka yükleme satırında yok; değilse geri alınır. Commit sonrası okuma adaptörüyle tekrar okur ve `sebo_yukleme_karsilastir` ile karşılaştırır (palet fişlerinin `YUKLEME_REF`'i dahil). `SEBO_YAZMA_SQL`'de yükleme için yalnız 2 INSERT var; düzelt/sil/iptal YOK.
+
+**Modül sözleşmesi (ajan 1.5.0):** ajan `gonderim_al`'da yazabildiği modülleri (`moduller`) bildirir; site yalnız açık VE ajanın bildirdiği modüllerin işini verir. Modül bildirmeyen eski ajan yalnız palet fişi işi alır (yükleme işi kuyrukta bekler, `neden = modul`). İş `modul` taşır; ajan modül başına ayrı yazıcı açar.
+
+| Dosya | Görev |
+|---|---|
+| `config/sebo_yukleme_gonderim_core.php` | Taslak (girdi/kaydet/sil), aday palet fişleri, hazırlık, gönder (kuyruk), liste |
+| `config/sebo_yukleme_gonderim_ui.php` | SEBO Gönderim › **Araç yüklemeleri** / **Yükleme taslağı** sekmeleri (yalnız çizer) |
+| `config/sebo_gonderim_core.php` | Modül tablosu (`sebo_gonderim_moduller`), ortak kuyruk/geri al/incelendi/köprü uçları |
+| `config/sebo_gonderim_ortak.php` | `sebo_yukleme_yuk_dogrula` + `sebo_yukleme_karsilastir` (site + ajan AYNI kural) |
+| `config/sebo_firebird_yazici.php` | `SeboYuklemeYazici` (YALNIZ ajan) |
+| `sebo_gonderim_kaydet.php` | `yk_kaydet` · `yk_sil` · `yk_gonder` · `yk_geri_al` · `yk_incelendi` |
+
+**Tablolar** (yalnız migrate.php › SEBO Köprüsü kartı): `sebo_yukleme_gonderimleri` (başlık + durum + dondurulmuş yük + SEBO REF/belge no) · `sebo_yukleme_gonderim_paletleri` (seçilen palet fişi REF'leri, sıra = SEBO satır sırası). Eşleme türü **depo** (SEBO `DEPOLAR`) eklendi.
+
+**Kapılar** (hepsi VARSAYILAN KAPALI, yönetici açık): sayfa + taslak = palet gönderimiyle aynı (`muhasebe.sebo_gonderim.read/create/edit/delete`) · "SEBO'ya gönder / geri al / incelendi" = içerik anahtarı **`ui.sebo.yukleme_gonder`** (`since = 0`; `ui.sebo.gonder` yüklemeyi AÇMAZ, tersi de) · anahtar `yukleme_acik` yalnız yönetici (Ayarlar). Pilot günlük sınırı modül başına sayılır. Audit modülü `sebo_yukleme_gonderim` (şoför adı yazılmaz).
+
+**Kurulum (sahip):** (1) migrate.php › SEBO Köprüsü (✓ "Araç yükleme gönderim taslak tabloları"). (2) Köprü programını yeni paketle güncelleyin (ajan **1.5.0**). (3) SEBO Eşleme › **Depo** sekmesinde depoları eşleyin. (4) Anahtarı **palet fişi pilotu kabul edildikten sonra**, hedef = test kopyası adıyla açın.
+
+**Doğrulama:** `php scripts/sebo_yukleme_gonderim_smoke.php` — şema/ayar, dara kuralı, yük doğrulama + karşılaştırma, taslak, hazırlık (eşleme varsayımı yok), kuyruk + eski ajana iş verilmemesi, yetki kapıları ve **sentetik Firebird'e uçtan uca ajan yazımı** (gerçek tetikleyici mantığı: palet işaretleme + GUNCE 'AY'; yarışta hiçbir şey yazılmaz; rezerv ulaşmazsa geri alınır). Gerçek SEBO kopyasının yazılabilir test kopyasında yazıcı ayrıca denendi (2026-12-13): 3 palet → REF 749 / belge 512, tekrar okuma farksız, GUNCE'de 'AY' + palet fişleri için 'PF Degişti' (SEBO tetikleyicisi), aynı palet fişiyle ikinci deneme yazmadan reddedildi.

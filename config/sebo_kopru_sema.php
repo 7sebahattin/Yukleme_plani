@@ -33,6 +33,11 @@
 //                            ve not alanları bilerek OKUNMAZ (kişisel veri). Denetim: sebo_yukleme_hazir.
 //   sebo_yukleme_detaylari — IHRACATYUKLEMEDETAY satırları (paletfisi_ref = SEBO palet fişi REF'i; 0 = bağsız satır).
 //
+// Araç yükleme gönderimi (ayrı anahtar `yukleme_acik`, VARSAYILAN KAPALI) — aynı kartla kurulan 2 tablo:
+//   sebo_yukleme_gonderimleri       — yerel araç yükleme taslağı (bizim kartlar) + SEBO durumu + dondurulmuş yük + sonuç.
+//   sebo_yukleme_gonderim_paletleri — taslağa seçilen SEBO palet fişleri (paletfisi_ref); kg değerleri gönderimde aynadan türetilir.
+//   Kuyruk = sebo_sync_jobs (modul = arac_yukleme). Denetim: sebo_yukleme_gonderim_hazir.
+//
 // Faz 4 (kabul testi ve izleme) — aynı kartla kurulan 1 tablo:
 //   sebo_izleme_aciklama — fark raporundaki bir farkın insan açıklaması (fiş + fark İMZASI; fark değişirse açıklama düşer).
 //   Göstergeler mevcut tablolardan okunur (yeni kolon yok). Denetim: sebo_izleme_hazir.
@@ -50,6 +55,7 @@ function sebo_kart_turleri(): array
         'ambalaj'   => ['Ambalaj', 'AMBALAJTANIM', 'stok_kartlar'],
         'palet'     => ['Palet', 'PALETTANIM', 'stok_kartlar'],
         'sube'      => ['Şube', 'SUBELER', 'depolar'],
+        'depo'      => ['Depo', 'DEPOLAR', 'depolar'],   // araç yükleme gönderimi: IHRACATYUKLEME.DEPO_REF
         'kullanici' => ['Kullanıcı', 'USER_NAME', 'users'],
     ];
 }
@@ -326,6 +332,69 @@ function sebo_gonderim_tablolar(): array
     ];
 }
 
+/**
+ * Araç yükleme gönderimi: yerel taslak (bizim kartlar) + seçilen SEBO palet fişleri (yalnız migrate.php › "SEBO Köprüsü" kartı).
+ * Satırlar SEBO palet fişi REF'idir; değerler gönderimde SEBO aynasından türetilir (elle kg girilmez). @return array<string,string>
+ */
+function sebo_yukleme_gonderim_tablolar(): array
+{
+    return [
+        'sebo_yukleme_gonderimleri' => "CREATE TABLE IF NOT EXISTS `sebo_yukleme_gonderimleri` (
+  `id`               INT AUTO_INCREMENT PRIMARY KEY,
+  `tarih`            DATE           NOT NULL,
+  `parti_no`         VARCHAR(15)    NOT NULL DEFAULT '',
+  `cari_id`          INT            NULL DEFAULT NULL,
+  `nakliyatci_id`    INT            NULL DEFAULT NULL,
+  `plaka`            VARCHAR(20)    NOT NULL DEFAULT '',
+  `dorse`            VARCHAR(20)    NOT NULL DEFAULT '',
+  `sofor`            VARCHAR(20)    NOT NULL DEFAULT '',
+  `aciklama`         VARCHAR(100)   NOT NULL DEFAULT '',
+  `aciklama2`        VARCHAR(100)   NOT NULL DEFAULT '',
+  `depo_id`          INT            NULL DEFAULT NULL,
+  `sube_id`          INT            NULL DEFAULT NULL,
+  `durum`            VARCHAR(20)    NOT NULL DEFAULT 'yerel_taslak',
+  `gonderim_no`      INT            NOT NULL DEFAULT 0,
+  `son_is_id`        BIGINT         NULL DEFAULT NULL,
+  `gonderim_yuku`    TEXT           NULL,
+  `sebo_ref`         BIGINT         NULL DEFAULT NULL,
+  `sebo_belge_no`    BIGINT         NULL DEFAULT NULL,
+  `son_mesaj`        VARCHAR(400)   NULL DEFAULT NULL,
+  `gonderen_id`      INT            NULL DEFAULT NULL,
+  `gonderim_zamani`  DATETIME       NULL DEFAULT NULL,
+  `esitlenme_zamani` DATETIME       NULL DEFAULT NULL,
+  `created_at`       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `created_by`       INT            NULL DEFAULT NULL,
+  `updated_at`       DATETIME       NULL DEFAULT NULL,
+  `updated_by`       INT            NULL DEFAULT NULL,
+  KEY `idx_seboyg_durum` (`durum`, `tarih`),
+  KEY `idx_seboyg_ref` (`sebo_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_yukleme_gonderim_paletleri' => "CREATE TABLE IF NOT EXISTS `sebo_yukleme_gonderim_paletleri` (
+  `id`             INT AUTO_INCREMENT PRIMARY KEY,
+  `gonderim_id`    INT            NOT NULL,
+  `sira`           INT            NOT NULL DEFAULT 0,
+  `paletfisi_ref`  BIGINT         NOT NULL,
+  KEY `idx_seboygp_gonderim` (`gonderim_id`, `sira`),
+  KEY `idx_seboygp_palet` (`paletfisi_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Araç yükleme gönderim tabloları var mı? (olumlu sonuç istek içi önbellekte.) */
+function sebo_yukleme_gonderim_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        foreach (array_keys(sebo_yukleme_gonderim_tablolar()) as $t) $pdo->query("SELECT 1 FROM `$t` LIMIT 0");
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /** Faz 4: fark raporu açıklamaları (yalnız migrate.php › "SEBO Köprüsü" kartı). Açıklama, farkın İMZASINA bağlıdır: fark değişirse açıklama düşer. @return array<string,string> */
 function sebo_izleme_tablolar(): array
 {
@@ -415,7 +484,7 @@ function sebo_kopru_hazir(PDO $pdo): bool
 }
 
 /**
- * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 + 4 + araç yükleme aynası tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
+ * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 + 4 + araç yükleme aynası + araç yükleme gönderimi tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
  * Yalnız migrate.php kartından çağrılır. TEST KANCASI: $GLOBALS['_sebo_ddl_calistir'] = fn(PDO,string $ad,string $ddl): void.
  * @return list<array{tablo:string,durum:string,mesaj:string}>
  */
@@ -423,7 +492,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }
