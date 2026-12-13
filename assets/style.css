@@ -8582,3 +8582,30 @@ html[data-theme="dark"] .bkh-tablo .bkh-eksik { color: #fbbf24; }
     .bkh-liste label { grid-template-columns: auto minmax(0, 1fr); }
     .bkh-liste .bkh-kg { grid-column: 2; }
 }
+
+/* ── Mobil kart tablo (v653; ORTAK desen — skill `tasarim-sistemi`) ──────────────
+   <768px'te `table.tablo-kart` satırları KART olur: her hücre "başlık: değer" satırı.
+   Başlıklar thead'den app.js ile `data-label` olarak yazılır (elle verilen korunur).
+   Seçim kutusu/metin alanı içeren hücre (`.tk-dikey`, JS işaretler) başlığı üstte, denetimi tam genişlikte çizer;
+   kısa input satırda sağda yarım genişlik kalır. İlk hücre kartın başlığıdır (sola yaslı, kalın).
+   Tek hücreli satır (colspan; "Kayıt yok" gibi) etiketsiz tam genişlik. ≥768px'te hiçbir etkisi yok. */
+@media (max-width: 767px) {
+    .table-wrap:has(> table.tablo-kart) { overflow: visible; border: 0; background: transparent; box-shadow: none; border-radius: 0; }
+    html[data-theme="dark"] .table-wrap:has(> table.tablo-kart) { background: transparent; }
+    table.tablo-kart, table.tablo-kart tbody, table.tablo-kart tfoot, table.tablo-kart tr, table.tablo-kart td, table.tablo-kart tfoot th { display: block; width: auto; }
+    table.tablo-kart thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    table.tablo-kart tr[hidden] { display: none; }
+    table.tablo-kart tr { margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius, 10px); background: var(--card, #fff); }
+    table.tablo-kart td, table.tablo-kart tfoot th { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 5px 0; border: 0; border-bottom: 1px dashed var(--border); text-align: right; white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+    table.tablo-kart tr > :last-child { border-bottom: 0; }
+    table.tablo-kart td::before, table.tablo-kart tfoot th::before { content: attr(data-label); flex: 0 0 auto; max-width: 48%; color: var(--muted); font-size: .82rem; font-weight: 400; text-align: left; }
+    table.tablo-kart td:empty, table.tablo-kart tfoot th:empty { display: none; }
+    table.tablo-kart tr > :first-child { font-weight: 600; justify-content: flex-start; text-align: left; }
+    table.tablo-kart td > input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 50%; max-width: 180px; min-width: 0; }
+    table.tablo-kart td.tk-tek, table.tablo-kart tfoot th.tk-tek { display: block; text-align: left; }
+    table.tablo-kart td.tk-tek::before, table.tablo-kart tfoot th.tk-tek::before { content: none; }
+    table.tablo-kart td.tk-dikey { display: block; text-align: left; }
+    table.tablo-kart td.tk-dikey::before { display: block; max-width: none; margin-bottom: 4px; }
+    table.tablo-kart td.tk-dikey select, table.tablo-kart td.tk-dikey input:not([type="checkbox"]):not([type="radio"]), table.tablo-kart td.tk-dikey textarea { width: 100%; max-width: none; min-width: 0; }
+    table.tablo-kart tfoot tr { background: var(--surface-2, transparent); }
+}

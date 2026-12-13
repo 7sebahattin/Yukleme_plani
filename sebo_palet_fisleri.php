@@ -62,7 +62,7 @@ echo '<div class="card"><p class="muted sebo-palet-ozet">' . $l['adet_baslik'] .
 if (!$l['satirlar']) {
     echo '<p class="muted">Bu süzgeçte fiş yok.</p></div>';
 } else {
-    echo '<div class="table-wrap"><table class="table sebo-tablo sebo-palet-tablo"><thead><tr>'
+    echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sebo-palet-tablo"><thead><tr>'
         . '<th>Tarih</th><th class="sayi">Belge No</th><th>Parti No</th><th>Müşteri</th><th>Müstahsil</th><th>Ürün</th><th>Ambalaj</th>'
         . '<th class="sayi">Adet</th><th class="sayi">Daralı</th><th class="sayi">Dara</th><th class="sayi">Safi</th><th>Palet</th><th>Kullanıcı</th><th>Açıklama</th><th class="sayi">Ref</th>'
         . '</tr></thead><tbody>';

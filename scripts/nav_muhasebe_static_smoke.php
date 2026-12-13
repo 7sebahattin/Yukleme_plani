@@ -102,8 +102,8 @@ foreach ($gruplar as $slug => $g) {
             ok("$dosya: çalışan modül — op_tanim_govde( (tablo yoksa kurulum notu)", str_contains($s, 'op_tanim_govde('));
             ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
             ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
-        } elseif (str_contains($s, 'config/sebo_kopru_core.php')) {
-            // SEBO köprüsü Faz 1 (sebo_esleme): çalışan sayfa; şema yoksa kurulum kartı; yalnız GET (yazma sebo_esleme_kaydet.php); Firebird adaptörünü YÜKLEMEZ.
+        } elseif (str_contains($s, 'config/sebo_kopru_core.php') || str_contains($s, 'config/sebo_izleme_core.php')) {
+            // SEBO köprüsü Faz 1 (sebo_esleme) … Faz 4 (sebo_izleme; çekirdeği sebo_kopru_core'u yükler): çalışan sayfa; şema yoksa kurulum kartı; yalnız GET (yazma sebo_esleme_kaydet.php); Firebird adaptörünü YÜKLEMEZ.
             ok("$dosya: çalışan modül — sebo_kopru_hazir( (tablo yoksa kurulum kartı)", str_contains($s, 'sebo_kopru_hazir('));
             ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
             ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));

@@ -10,7 +10,7 @@
 #
 # Sırlar (köprü anahtarı + Firebird parolası) Windows DPAPI ile YALNIZ bu Windows kullanıcısı için şifreli
 # saklanır (arayuz.json); ayar.php'ye yazılmaz, ajana başlatılırken ortam değişkeniyle verilir. Program şifresi
-# PBKDF2 özeti olarak tutulur. Firebird'e bu program da ajan da YAZMAZ.
+# PBKDF2 özeti olarak tutulur. Program Firebird'e YAZMAZ; ajan yalnız Faz 3 gönderiminde (site anahtarı açık + hedef db adı = bağlı FDB) yazar.
 # PowerShell 5.1 uyumlu yazılmıştır (?? / üçlü işleç YOK). Dosya UTF-8 BOM'lu kalmalıdır.
 # =========================================================
 param([switch]$Arkaplan)

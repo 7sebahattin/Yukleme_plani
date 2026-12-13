@@ -3580,3 +3580,38 @@ window.asyaFocusTrap = function (container) {
     container.addEventListener('keydown', onKey);
     return function () { container.removeEventListener('keydown', onKey); };
 };
+
+/* Mobil kart tablo (v653; ORTAK desen — skill `tasarim-sistemi`): `table.tablo-kart` hücrelerine thead
+   başlığını `data-label` olarak yazar (colspan hesaba katılır; elle verilen data-label korunur). Tek hücreli
+   satır `.tk-tek`, seçim kutusu, metin alanı, form, liste ya da blok içerik taşıyan hücre `.tk-dikey` alır (kısa input satırda sağda kalır). Görünüm yalnız <768px'te değişir (style.css). */
+(function () {
+    'use strict';
+    function etiketle(tablo) {
+        var basRow = tablo.tHead && tablo.tHead.rows.length ? tablo.tHead.rows[tablo.tHead.rows.length - 1] : null;
+        var basliklar = [];
+        if (basRow) {
+            Array.prototype.forEach.call(basRow.cells, function (th) {
+                var t = (th.getAttribute('data-label') || th.textContent || '').replace(/\s+/g, ' ').trim();
+                for (var i = 0; i < (th.colSpan || 1); i++) basliklar.push(t);
+            });
+        }
+        var govdeler = Array.prototype.slice.call(tablo.tBodies);
+        if (tablo.tFoot) govdeler.push(tablo.tFoot);
+        govdeler.forEach(function (g) {
+            Array.prototype.forEach.call(g.rows, function (tr) {
+                if (tr.cells.length === 1) { tr.cells[0].classList.add('tk-tek'); return; }
+                var k = 0;
+                Array.prototype.forEach.call(tr.cells, function (td) {
+                    if (!td.hasAttribute('data-label')) td.setAttribute('data-label', (td.colSpan || 1) > 1 ? '' : (basliklar[k] || ''));
+                    if ((td.colSpan || 1) > 1 && td.textContent.trim() !== '' && k === 0) td.classList.add('tk-tek');
+                    if (td.querySelector('select, textarea, form, ul, ol, div, p, table')) td.classList.add('tk-dikey');
+                    k += td.colSpan || 1;
+                });
+            });
+        });
+    }
+    function tara(kok) { Array.prototype.forEach.call((kok || document).querySelectorAll('table.tablo-kart'), etiketle); }
+    window.tabloKartEtiketle = tara;
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { tara(); });
+    else tara();
+})();

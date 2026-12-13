@@ -3,7 +3,9 @@
 // config/sebo_kopru_core.php — SEBO köprüsü Faz 1 çekirdeği (include-only; yalnız fonksiyon bildirir)
 //
 // 1) Köprü ucu (sebo_kopru.php) için imzalı istek işleyici: nabız · kartlar · kullanım · hata · tam_bitti
-//    + Faz 2 palet · palet_sil · palet_tam_bitti (config/sebo_palet_core.php).
+//    + Faz 2 palet · palet_sil · palet_tam_bitti (config/sebo_palet_core.php)
+//    + araç yükleme aynası yukleme · yukleme_sil · yukleme_tam_bitti (config/sebo_yukleme_core.php)
+//    + Faz 3 gonderim_al · gonderim_rezerv · gonderim_sonuc (config/sebo_gonderim_core.php; gönderim anahtarı VARSAYILAN KAPALI).
 //    Kimlik: paylaşılan anahtarla HMAC (sebo_kopru_imza, config/sebo_senkron.php) + zaman penceresi + artan sayaç.
 //    Anahtar DB'de TUTULMAZ: DB'de yalnız tuz; anahtar = HMAC(sunucu ana anahtarı HKS_CRED_KEY, tuz). Ya da sunucu
 //    yapılandırmasında (config/local.php / ortam) SEBO_KOPRU_ANAHTAR sabiti (≥ 32 karakter) — o varsa o geçerlidir.
@@ -21,6 +23,9 @@ require_once __DIR__ . '/sebo_kopru_sema.php';
 require_once __DIR__ . '/sebo_senkron.php';
 require_once __DIR__ . '/buyuk_harf.php';
 require_once __DIR__ . '/sebo_palet_core.php';   // Faz 2: palet fişi aynası (palet · palet_sil · palet_tam_bitti)
+require_once __DIR__ . '/sebo_yukleme_core.php'; // Araç yükleme aynası (yukleme · yukleme_sil · yukleme_tam_bitti)
+require_once __DIR__ . '/sebo_gonderim_core.php'; // Faz 3: SEBO'ya gönderim kuyruğu (gonderim_al · gonderim_rezerv · gonderim_sonuc)
+require_once __DIR__ . '/sebo_yukleme_gonderim_core.php'; // araç yükleme gönderimi (taslak + hazırlık; kuyruk/köprü ucu sebo_gonderim_core ile ortak)
 
 const SEBO_KOPRU_GOVDE_AZAMI = 4_000_000;
 const SEBO_KOPRU_SATIR_AZAMI = 5000;
@@ -187,9 +192,16 @@ function sebo_kopru_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi = 
             'palet'           => sebo_kopru_palet($pdo, $veri),
             'palet_sil'       => sebo_kopru_palet_sil($pdo, $veri),
             'palet_tam_bitti' => sebo_kopru_palet_tam_bitti($pdo, $veri),
+            'yukleme'           => sebo_kopru_yukleme($pdo, $veri),
+            'yukleme_sil'       => sebo_kopru_yukleme_sil($pdo, $veri),
+            'yukleme_tam_bitti' => sebo_kopru_yukleme_tam_bitti($pdo, $veri),
+            'gonderim_al'     => sebo_kopru_gonderim_al($pdo, $veri),
+            'gonderim_rezerv' => sebo_kopru_gonderim_rezerv($pdo, $veri),
+            'gonderim_sonuc'  => sebo_kopru_gonderim_sonuc($pdo, $veri),
             default     => null,
         };
     } catch (InvalidArgumentException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();   // yarım kalan ayna/kuyruk yazımı geri alınır
         return $hata(422, 'veri', $e->getMessage());
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -205,14 +217,20 @@ function sebo_kopru_ajan_durum_temizle(mixed $d): array
 {
     if (!is_array($d)) return [];
     $o = [];
-    foreach (['fb' => 20, 'fb_surum' => 40, 'hata_kategori' => 16, 'calisma' => 10, 'basladi' => 25, 'son_tur' => 25, 'php' => 20] as $k => $uz) {
+    foreach (['fb' => 20, 'fb_surum' => 40, 'hata_kategori' => 16, 'calisma' => 10, 'basladi' => 25, 'son_tur' => 25, 'php' => 20, 'gonderim' => 60] as $k => $uz) {
         if (isset($d[$k]) && is_scalar($d[$k])) $o[$k] = mb_substr(trim((string)$d[$k]), 0, $uz);
+    }
+    // Faz 3: ajanın bağlı olduğu veritabanının YALNIZ dosya adı (yol değil) — gönderim hedefiyle karşılaştırılır.
+    if (isset($d['db']) && is_scalar($d['db'])) {
+        $db = basename(str_replace('\\', '/', trim((string)$d['db'])));
+        if (preg_match('/^[A-Za-z0-9_.\-]{1,80}$/', $db)) $o['db'] = $db;
     }
     if (isset($d['kart_say']) && is_array($d['kart_say'])) {
         foreach (array_keys(sebo_kart_turleri()) as $t) if (isset($d['kart_say'][$t]) && is_numeric($d['kart_say'][$t])) $o['kart_say'][$t] = (int)$d['kart_say'][$t];
     }
     if (isset($d['tur_ms']) && is_numeric($d['tur_ms'])) $o['tur_ms'] = (int)$d['tur_ms'];
     if (isset($d['palet_gunce']) && is_numeric($d['palet_gunce'])) $o['palet_gunce'] = (int)$d['palet_gunce'];
+    if (isset($d['yukleme_gunce']) && is_numeric($d['yukleme_gunce'])) $o['yukleme_gunce'] = (int)$d['yukleme_gunce'];
     return $o;
 }
 
@@ -233,6 +251,11 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
         // Faz 2: palet aynası kurulu mu + sitenin bildiği son işlenen GUNCE.REF (null = tam okuma gerekir)
         'palet_hazir' => sebo_palet_hazir($pdo),
         'palet_gunce' => sebo_palet_gunce_konum($pdo),
+        // Araç yükleme aynası: aynı sözleşme (GUNCE 'AY')
+        'yukleme_hazir' => sebo_yukleme_hazir($pdo),
+        'yukleme_gunce' => sebo_yukleme_gunce_konum($pdo),
+        // Faz 3: gönderim anahtarı + hedef veritabanı (ajan, bağlı olduğu FDB adı bununla aynıysa gonderim_al ister)
+        'gonderim'    => $calis ? sebo_gonderim_nabiz($pdo) : ['hazir' => sebo_gonderim_hazir($pdo), 'acik' => false],
     ];
 }
 
@@ -418,7 +441,7 @@ function sebo_yerel_secenekler(PDO $pdo, string $tur): array
         'stok'      => "SELECT id, kod, ad, aktif FROM stok_kartlar WHERE tip = 'urun' ORDER BY ad, id",
         'ambalaj'   => "SELECT k.id, k.kod, k.ad, k.aktif FROM stok_kartlar k JOIN stok_tanimlar t ON t.id = k.ambalaj_tip_id AND t.tur = 'ambalaj_tip' WHERE t.kod = 'kasa' AND k.tip <> 'urun' ORDER BY k.ad, k.id",
         'palet'     => "SELECT k.id, k.kod, k.ad, k.aktif FROM stok_kartlar k JOIN stok_tanimlar t ON t.id = k.ambalaj_tip_id AND t.tur = 'ambalaj_tip' WHERE t.kod = 'palet' AND k.tip <> 'urun' ORDER BY k.ad, k.id",
-        'sube'      => 'SELECT id, kod, ad, aktif FROM depolar ORDER BY ad, id',
+        'sube', 'depo' => 'SELECT id, kod, ad, aktif FROM depolar ORDER BY ad, id',
         'kullanici' => 'SELECT id, username AS kod, display_name AS ad, is_active AS aktif FROM users ORDER BY display_name, username, id',
         default     => null,
     };
@@ -660,6 +683,8 @@ function sebo_ajan_paket_dosyalari(): array
         'SeboKopru/program/kopru_lib.php'         => $k . '/tools/sebo_kopru/kopru_lib.php',
         'SeboKopru/program/lib/sebo_firebird.php' => $k . '/config/sebo_firebird.php',
         'SeboKopru/program/lib/sebo_senkron.php'  => $k . '/config/sebo_senkron.php',
+        'SeboKopru/program/lib/sebo_gonderim_ortak.php'  => $k . '/config/sebo_gonderim_ortak.php',    // Faz 3
+        'SeboKopru/program/lib/sebo_firebird_yazici.php' => $k . '/config/sebo_firebird_yazici.php',   // Faz 3 (yazma yolu)
     ];
 }
 

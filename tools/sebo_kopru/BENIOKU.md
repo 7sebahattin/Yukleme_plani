@@ -27,7 +27,12 @@ BİLMENİZ GEREKENLER
 -------------------
 - Yönetici hakkı gerekmez. Program %LOCALAPPDATA%\SeboKopru klasörüne kurulur.
 - Köprü anahtarı ve Firebird parolası yalnız sizin Windows hesabınızın çözebileceği
-  şekilde şifreli saklanır. Program SEBO veritabanına YAZMAZ, yalnız okur.
+  şekilde şifreli saklanır.
+- Program SEBO'yu okur. SEBO'ya YAZMA (yeni palet fişi) yalnız şu üçü birlikte olunca yapılır:
+  sitede yönetici "SEBO Gönderim > Ayarlar"da gönderimi AÇMIŞ olmalı, oraya yazılan
+  hedef veritabanı adı bu programın bağlı olduğu dosyanın adıyla AYNI olmalı ve
+  yetkili bir kullanıcı fişi "SEBO'ya gönder" demiş olmalı. Gönderim varsayılan KAPALIDIR.
+  İlk denemeyi SEBO veritabanının bir KOPYASIYLA yapın (2 · Ayarlar'da dosyayı kopyaya çevirin).
 - Gizlilik sınırı: sunucu yöneticileri (Administrator) Görev Yöneticisi'nde php-win.exe
   işlemini görebilir ve kapatabilir. Bunu engellemek mümkün değildir.
 - Oturumu KAPATIRSANIZ (oturumu kapat / sign out) ajan da kapanır. Uzak masaüstünü

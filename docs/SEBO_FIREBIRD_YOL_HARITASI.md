@@ -203,6 +203,8 @@ Palet fişi için şu dış referanslar gerekir: `sebo_palet_ref`, `sebo_palet_d
 
 ## Faz 3 — Palet Fişleri: yerel taslak ve kontrollü SEBO gönderimi
 
+> **Durum (2026-12-13):** Faz 3 kodu hazır, gönderim anahtarı KAPALI başlar — ayrıntı, kilitler ve test günü listesi `docs/SEBO_FAZ3_GONDERIM.md`. Belge no = SEBO'daki son numara + 1 (şube ya da tüm tablo kapsamı ayarlı); ilk deneme SEBO'nun test kopyasında yapılacak.
+
 ### Kapsam
 
 Yalnız yeni palet fişi oluşturma pilotu. Başarılı SEBO gönderimi olmadan kayıt `eşitlendi` sayılmaz. Düzenleme, silme ve iptal sonraki bir dikey dilimdir.
@@ -233,6 +235,8 @@ Yalnız yeni palet fişi oluşturma pilotu. Başarılı SEBO gönderimi olmadan 
 
 ## Faz 4 — Palet Fişleri kullanıcı kabul testi ve izleme
 
+> **Durum (2026-12-13):** Faz 4 kodu hazır. SEBO İzleme ekranı (`sebo_izleme.php`) göstergeleri, fark raporunu (gönderilen yük ↔ SEBO aynası), farkın açıklanmasını, durum uzlaştırmasını ve kabul ölçütünü sağlar. Pilot günlük gönderim sınırı Faz 3 ayarına eklendi. Ayrıntı: `docs/SEBO_FAZ4_IZLEME.md`. Kabul, gerçek pilot döneminden sonra sahip tarafından verilir.
+
 Pilot yalnız seçilen kullanıcılar ve belirlenmiş belgelerle açılır. İzlenecek göstergeler:
 
 - içe alma gecikmesi ve başarısız senkron sayısı,
@@ -243,6 +247,8 @@ Pilot yalnız seçilen kullanıcılar ve belirlenmiş belgelerle açılır. İzl
 Bir dönem boyunca fark raporu sıfır veya açıklanmış durumda kalmadan sonraki modülün canlı gönderimi açılmaz.
 
 ## Sonraki modül sırası
+
+> **Durum (2026-12-13):** SEBO kopyasında Mal Kabul / Kantar tabloları (`MALKABULFISI`, `KANTARFISI`) **boş** çıktı; gelen mal SEBO'da Stok Giriş Fişi ile giriliyor. Sahip kararıyla sıradaki modül **Araç Yükleme** oldu; ilk adımı (SEBO'dan salt okunur ayna + tutarlılık denetimi) hazır — `docs/SEBO_ARAC_YUKLEME.md`. Gönderimi (sahip GO'su 2026-12-13) yazıldı: ayrı `yukleme_acik` anahtarı VARSAYILAN KAPALI, hedef = test kopyası kilidi; palet pilotu kabul edilmeden açılmaz — `docs/SEBO_ARAC_YUKLEME.md` §7.
 
 1. **Mal Kabul / Kantar:** Ortak cari, stok, ambalaj ve depo sözlüklerini yeniden kullanır; stok etkisi nedeniyle Palet Fişleri pilotundan sonra ele alınır.
 2. **Araç Yükleme:** SEBO palet fişini `YUKLEME_REF` ile araç yükleme kaydına bağlar. Palet referansları güvenilir olmadan başlanmaz.

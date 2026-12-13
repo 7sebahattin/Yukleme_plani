@@ -29,7 +29,8 @@
 .sebo-uyari { border-left: 4px solid #d97706; }
 @media (max-width: 767px) {
     .sebo-esle-form input[type="text"] { min-width: 0; flex-basis: 100%; }
-    .sebo-dl { grid-template-columns: 1fr; }
+    .sebo-dl { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: 6px 10px; }
+    .sebo-dl dd { overflow-wrap: anywhere; }
 }
 /* Faz 2 — sebo_palet_fisleri.php (SEBO palet fişi aynası; salt okunur) */
 .sebo-palet-durum { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
@@ -37,8 +38,9 @@
 .sebo-palet-suzgec input[type="text"], .sebo-palet-suzgec input[type="search"] { width: 140px; }
 .sebo-palet-ozet { margin: 0 0 8px; }
 .sebo-palet-tablo { font-size: .9rem; }
-.sebo-palet-tablo td { white-space: nowrap; }
+.sebo-palet-tablo td:first-child { white-space: nowrap; }   /* tarih; metin sütunları sarar (masaüstünde yatay kaymasın) */
 .sebo-palet-tablo tfoot th { border-top: 2px solid var(--border); }
+@media (min-width: 768px) { .sebo-palet-tablo th, .sebo-palet-tablo td { padding: 8px 8px; } }
 .sebo-tablo tr.sebo-iptal td { text-decoration: line-through; text-decoration-color: rgba(192,57,43,.6); }
 .sebo-yerel { color: #1f9d55; font-size: .82rem; }
 .sebo-sayfalama { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
@@ -46,4 +48,45 @@
     .sebo-palet-durum a { margin-left: 0; }
     .sebo-palet-suzgec label { flex: 1 1 45%; }
     .sebo-palet-suzgec input[type="text"], .sebo-palet-suzgec input[type="search"], .sebo-palet-suzgec input[type="date"] { width: 100%; }
+}
+/* SEBO Faz 3: SEBO Gönderim (sebo_gonderim.php) */
+.sebo-form-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; margin: 0 0 14px; }
+.sebo-form-izgara label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.sebo-form-izgara label:has(input[type="checkbox"]) { flex-direction: row; align-items: center; }
+.sebo-form-izgara .sebo-genis { grid-column: span 2; }
+.sebo-gonderim-satirlar select { min-width: 170px; max-width: 260px; }
+.sebo-gonderim-satirlar input[type="text"] { width: 90px; text-align: right; }
+.sebo-gonderim-satirlar .sg-safi { font-weight: 600; }
+.sebo-eksik-liste { margin: 6px 0 10px; padding-left: 20px; color: #c0392b; }
+@media (max-width: 767px) {
+  .sebo-form-izgara { grid-template-columns: 1fr; }
+  .sebo-form-izgara .sebo-genis { grid-column: auto; }
+}
+/* SEBO Faz 4: SEBO İzleme (sebo_izleme.php) */
+.sebo-izleme-izgara { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 14px; }
+.sebo-kabul { border-left: 4px solid #d97706; }
+.sebo-kabul.sebo-kabul-tamam { border-left-color: #1f9d55; }
+.sebo-kabul h2 { margin-top: 0; }
+.sebo-durum-ozet { display: flex; flex-wrap: wrap; gap: 6px; }
+.sebo-fark-tablo { font-size: .88rem; }
+.sebo-fark-tablo td { vertical-align: top; }
+.sebo-fark-liste { margin: 0; padding-left: 16px; max-width: 460px; }
+.sebo-fark-tablo tr.sebo-fark-acik td:first-child { box-shadow: inset 3px 0 0 #c0392b; }
+.sebo-aciklama-form { display: flex; gap: 6px; margin-top: 4px; }
+.sebo-aciklama-form input[type="text"] { min-width: 180px; flex: 1 1 auto; }
+@media (max-width: 767px) {
+  .sebo-izleme-izgara { grid-template-columns: 1fr; }
+  .sebo-aciklama-form { flex-direction: column; }
+  .sebo-aciklama-form input[type="text"] { min-width: 0; width: 100%; }
+}
+/* SEBO Araç Yüklemeleri (sebo_yukleme_fisleri.php) */
+.sebo-yukleme-baslik h2 { margin-top: 0; }
+.sebo-yukleme-bilgi { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 18px; margin: 0; }
+.sebo-yukleme-bilgi dt { font-size: .8rem; color: var(--muted, #6b7280); }
+.sebo-yukleme-bilgi dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.sebo-yukleme-denetim { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sebo-yukleme-denetim .sebo-ok { color: #1f9d55; }
+.sebo-yukleme-denetim .sebo-hata { color: #c0392b; font-weight: 600; }
+@media (max-width: 767px) {
+  .sebo-yukleme-bilgi { grid-template-columns: 1fr 1fr; }
 }
