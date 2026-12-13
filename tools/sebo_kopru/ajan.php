@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// tools/sebo_kopru/ajan.php — SEBO köprü ajanı (komut satırı; Windows'ta baslat.vbs ile PENCERESİZ çalışır)
+// tools/sebo_kopru/ajan.php — SEBO köprü ajanı (komut satırı; Windows'ta SEBO Köprü programı php-win.exe ile PENCERESİZ başlatır)
 //
 //   php ajan.php                 sürekli çalış (tek kopya; DUR bayrağı ya da site "dur" komutu yönetir)
 //   php ajan.php --bir-kez       tek tur çalış ve çık
@@ -44,6 +44,7 @@ try {
     $ayar = ajan_ayar_yukle($ayarDosyasi);
 } catch (SeboHata $e) {
     fwrite(STDERR, 'Ayar: ' . $e->getMessage() . PHP_EOL);
+    if (is_dir($veriKlasoru)) ajan_logcu($veriKlasoru)('Ayar hatası: ' . $e->getMessage());   // penceresiz çalışmada görünsün
     exit(2);
 }
 $log = ajan_logcu($ayar['veri_klasoru']);
@@ -82,6 +83,17 @@ $durBayragi = $ayar['veri_klasoru'] . DIRECTORY_SEPARATOR . 'DUR';
 file_put_contents($pidDosyasi, (string)getmypid());
 register_shutdown_function(static function () use ($pidDosyasi): void { @unlink($pidDosyasi); });
 
+// Programın (kopru_arayuz.ps1) Çalıştır ekranı için son turun kısa özeti (sır yok).
+$canliDosyasi = $ayar['veri_klasoru'] . DIRECTORY_SEPARATOR . 'canli.json';
+$canliYaz = static function (array $v) use ($canliDosyasi): void {
+    $v = ['zaman' => date('Y-m-d H:i:s'), 'surum' => SEBO_AJAN_SURUM, 'pid' => getmypid()] + $v;
+    $tmp = $canliDosyasi . '.tmp';
+    if (@file_put_contents($tmp, (string)json_encode($v, JSON_UNESCAPED_UNICODE)) !== false && !@rename($tmp, $canliDosyasi)) {
+        @unlink($canliDosyasi);
+        @rename($tmp, $canliDosyasi);
+    }
+};
+
 $birKez = isset($secenek['bir-kez']);
 $log('Ajan başladı (sürüm ' . SEBO_AJAN_SURUM . ', ' . ($birKez ? 'tek tur' : 'sürekli') . ').');
 $hataBekleme = 30;
@@ -92,13 +104,16 @@ while (true) {
         $bekle = $r['aralik_sn'];
         $hataBekleme = 30;
         $cikisKodu = isset($r['ozet']['hata']) ? 3 : 0;
+        $canliYaz(['komut' => $r['komut'], 'hata' => isset($r['ozet']['hata']) ? 'Firebird: ' . $r['ozet']['hata'] : '', 'sonraki_sn' => $bekle]);
     } catch (AjanSiteHatasi $e) {
         $log('Site hatası: ' . $e->getMessage());
+        $canliYaz(['komut' => '', 'hata' => 'Site: ' . mb_substr($e->getMessage(), 0, 200), 'sonraki_sn' => $hataBekleme]);
         $bekle = $hataBekleme;
         $hataBekleme = min(600, $hataBekleme * 2);
         $cikisKodu = 3;
     } catch (Throwable $e) {
         $log('Beklenmeyen hata: ' . get_class($e) . ' — ' . mb_substr($e->getMessage(), 0, 300));
+        $canliYaz(['komut' => '', 'hata' => 'Beklenmeyen: ' . mb_substr($e->getMessage(), 0, 200), 'sonraki_sn' => $hataBekleme]);
         $bekle = $hataBekleme;
         $hataBekleme = min(600, $hataBekleme * 2);
         $cikisKodu = 3;

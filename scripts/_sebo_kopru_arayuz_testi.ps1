@@ -1,0 +1,121 @@
+# scripts/_sebo_kopru_arayuz_testi.ps1 — tools/sebo_kopru/kopru_arayuz.ps1'in arayüzsüz fonksiyonlarını sınar.
+# Çağıran: scripts/sebo_kopru_arayuz_smoke.php (pwsh varsa). Çıktı: her satır "PASS …" / "FAIL …".
+param([string]$Veri, [string]$Php)
+$ErrorActionPreference = 'Stop'
+$env:SEBO_KOPRU_ARAYUZ_TEST = '1'
+$env:SEBO_KOPRU_VERI = $Veri
+. (Join-Path $PSScriptRoot '../tools/sebo_kopru/kopru_arayuz.ps1')
+
+function Ok([string]$ad, [bool]$kosul, [string]$ek) { if ($kosul) { "PASS $ad" } else { "FAIL $ad $ek" } }
+
+# --- şifre ---
+$a = Ayar-Varsayilan
+Sifre-Belirle $a 'Gizli-123'
+Ok 'şifre: doğru şifre kabul' (Sifre-Dogru $a 'Gizli-123') ''
+Ok 'şifre: yanlış şifre ret' (-not (Sifre-Dogru $a 'gizli-123')) ''
+Ok 'şifre: boş özetle her şey ret' (-not (Sifre-Dogru (Ayar-Varsayilan) '')) ''
+Ok 'şifre: düz metin saklanmaz, PBKDF2 tekrar ≥ 100000' (($a.sifre_ozet -ne 'Gizli-123') -and ([int]$a.sifre_tekrar -ge 100000) -and $a.sifre_tuz.Length -ge 20) ''
+$b = Ayar-Varsayilan; Sifre-Belirle $b 'Gizli-123'
+Ok 'şifre: her belirlemede farklı tuz' ($a.sifre_tuz -ne $b.sifre_tuz -and $a.sifre_ozet -ne $b.sifre_ozet) ''
+Ok 'şifre kuralı: kısa' ((Sifre-Kurali '12345' '12345') -ne '') ''
+Ok 'şifre kuralı: uyuşmuyor' ((Sifre-Kurali '123456' '123457') -ne '') ''
+Ok 'şifre kuralı: geçerli' ((Sifre-Kurali '123456' '123456') -eq '') ''
+
+# --- ayar.json gidiş-dönüş ---
+$a.site_url = 'https://ornek.test/sebo_kopru.php'; $a.php_tamam = $true; $a.oto_baslat = $false; $a.db = 'D:\SEBO\DATA\ASYA.FDB'
+Ayar-Yaz $a
+$o = Ayar-Oku
+Ok 'arayuz.json: değerler ve bool korunur' ($o.site_url -eq $a.site_url -and $o.php_tamam -eq $true -and $o.oto_baslat -eq $false -and $o.db -eq 'D:\SEBO\DATA\ASYA.FDB' -and (Sifre-Dogru $o 'Gizli-123')) ''
+Ok 'arayuz.json: geçici dosya kalmaz' (-not (Test-Path (Join-Path $Veri 'arayuz.json.tmp'))) ''
+
+# --- PHP dizesi + ayar.php ---
+Ok 'Php-Dize: ters bölü ve tek tırnak kaçışı' ((Php-Dize "D:\a'b\") -eq "'D:\\a\'b\\'") (Php-Dize "D:\a'b\")
+$ret = $false; try { [void](Php-Dize "a`nb") } catch { $ret = $true }
+Ok 'Php-Dize: satır sonu reddedilir (ayar.php''ye kod sızmaz)' $ret ''
+$ayar = Ayar-Varsayilan
+$ayar.site_url = 'https://ornek.test/sebo_kopru.php'; $ayar.host = 'localhost'; $ayar.port = '3050'
+$ayar.db = "D:\SEBO\DATA\O'NEIL\ASYA.FDB"; $ayar.user = 'SYSDBA'; $ayar.anahtar_k = 'x'; $ayar.pass_k = 'y'
+Ayar-Php-Yaz $ayar
+$metin = [IO.File]::ReadAllText($Script:AyarPhp)
+Ok 'ayar.php: sır alanı yok (anahtar/pass yazılmaz)' (-not ($metin -match "'anahtar'|'pass'")) ''
+Ok 'ayar.php: BOM yok, <?php ile başlar' ($metin.StartsWith('<?php')) ''
+if ($Php) {
+    $env:SEBO_KOPRU_ANAHTAR = ('k' * 40)
+    $env:SEBO_FB_PASS = 'masterkey-ornek'
+    $kod = 'require $argv[1]; $a = ajan_ayar_yukle($argv[2]); echo json_encode([$a["site_url"], $a["anahtar"], $a["fb"]["db"], $a["fb"]["user"], $a["fb"]["pass"], $a["fb"]["host"], $a["veri_klasoru"]]);'
+    $lib = Join-Path $PSScriptRoot '../tools/sebo_kopru/kopru_lib.php'
+    $cikti = & $Php -r $kod $lib $Script:AyarPhp 2>&1 | Out-String
+    $j = $null; try { $j = $cikti | ConvertFrom-Json } catch { }
+    Ok 'ajan ayar.php''yi okur; anahtar ve parola ortam değişkeninden gelir' ($null -ne $j -and $j[0] -eq 'https://ornek.test/sebo_kopru.php' -and $j[1] -eq ('k' * 40) -and $j[2] -eq "D:\SEBO\DATA\O'NEIL\ASYA.FDB" -and $j[3] -eq 'SYSDBA' -and $j[4] -eq 'masterkey-ornek' -and $j[5] -eq 'localhost' -and $j[6] -eq $Veri) $cikti
+    Remove-Item Env:SEBO_KOPRU_ANAHTAR
+    $cikti = & $Php -r $kod $lib $Script:AyarPhp 2>&1 | Out-String
+    Ok 'ajan: ortamda anahtar yoksa açık hata (anahtar eksik)' ($cikti -match 'anahtar') $cikti
+    Remove-Item Env:SEBO_FB_PASS
+}
+
+# --- ayar denetimi ---
+$g = Ayar-Varsayilan
+$g.site_url = 'https://ornek.test/sebo_kopru.php'; $g.anahtar_k = 'x'; $g.db = 'D:\SEBO\A.FDB'; $g.user = 'SYSDBA'; $g.pass_k = 'y'
+Ok 'Ayar-Denetle: tam ayar geçerli' ((Ayar-Denetle $g) -eq '') (Ayar-Denetle $g)
+$h = $g.Clone(); $h.site_url = 'http://ornek.test/x'; Ok 'Ayar-Denetle: http reddedilir' ((Ayar-Denetle $h) -match 'https') ''
+$h = $g.Clone(); $h.db = '\\SUNUCU\SEBO\A.FDB'; Ok 'Ayar-Denetle: ağ yolu reddedilir' ((Ayar-Denetle $h) -match 'ağ yolu') ''
+$h = $g.Clone(); $h.port = '70000'; Ok 'Ayar-Denetle: port aralığı' ((Ayar-Denetle $h) -match 'Port') ''
+$h = $g.Clone(); $h.db = 'D:\A;B.FDB'; Ok 'Ayar-Denetle: ; reddedilir' ((Ayar-Denetle $h) -ne '') ''
+$h = $g.Clone(); $h.pass_k = ''; Ok 'Ayar-Denetle: parola zorunlu' ((Ayar-Denetle $h) -match 'parola') ''
+$h = $g.Clone(); $h.anahtar_k = ''; Ok 'Ayar-Denetle: anahtar zorunlu' ((Ayar-Denetle $h) -match 'anahtar') ''
+Ok 'Anahtar-Bicimi: kısa ret' ((Anahtar-Bicimi 'abc') -eq '') ''
+Ok 'Anahtar-Bicimi: boşluklu ret' ((Anahtar-Bicimi ('a' * 20 + ' ' + 'b' * 20)) -eq '') ''
+Ok 'Anahtar-Bicimi: kenar boşluğu kırpılır' ((Anahtar-Bicimi ('  ' + 'a' * 40 + ' ')) -eq ('a' * 40)) ''
+
+# --- DLL mimarisi (sentetik PE) ---
+function Sahte-Pe([int]$makine) {
+    $b = New-Object byte[] 128
+    $b[0] = 0x4D; $b[1] = 0x5A; $b[0x3C] = 0x40
+    $b[0x40] = 0x50; $b[0x41] = 0x45
+    $b[0x44] = [byte]($makine -band 0xFF); $b[0x45] = [byte](($makine -shr 8) -band 0xFF)
+    $f = Join-Path $Veri ('pe_' + $makine + '.dll'); [IO.File]::WriteAllBytes($f, $b); return $f
+}
+Ok 'Dll-Mimari: x64' ((Dll-Mimari (Sahte-Pe 0x8664)) -eq 'x64') ''
+Ok 'Dll-Mimari: x86' ((Dll-Mimari (Sahte-Pe 0x14C)) -eq 'x86') ''
+Ok 'Dll-Mimari: tanınmayan makine' ((Dll-Mimari (Sahte-Pe 0xAA64)) -eq '') ''
+$bozuk = Join-Path $Veri 'bozuk.dll'; [IO.File]::WriteAllText($bozuk, 'merhaba')
+Ok 'Dll-Mimari: PE olmayan dosya' ((Dll-Mimari $bozuk) -eq '') ''
+Ok 'Dll-Mimari: olmayan dosya' ((Dll-Mimari (Join-Path $Veri 'yok.dll')) -eq '') ''
+
+# --- PHP denetimi çıktıları ---
+$cik = "PHP Warning:  PHP Startup: Unable to load dynamic library 'pdo_firebird'`r`n8.3.29`r`n64`r`ncore`r`ncurl`r`nopenssl`r`nmbstring`r`n"
+$e = Php-Eksik-Eklentiler $cik
+Ok 'Php-Eksik-Eklentiler: pdo_firebird eksik bulunur' ($e.Count -eq 1 -and $e[0] -eq 'pdo_firebird') ($e -join ',')
+Ok 'Php-Eksik-Eklentiler: tamam' ((Php-Eksik-Eklentiler "pdo_firebird`ncurl`nopenssl`nmbstring").Count -eq 0) ''
+Ok 'Php-Surum-Satiri: uyarı satırları atlanır' ((Php-Surum-Satiri $cik) -eq '8.3.29') (Php-Surum-Satiri $cik)
+$ini = Php-Ini-Metni 'C:\X\php'
+Ok 'php.ini: dört eklenti + mutlak ext yolu' ($ini -match 'extension=pdo_firebird' -and $ini -match 'extension=curl' -and $ini -match 'extension=openssl' -and $ini -match 'extension=mbstring' -and $ini -match 'extension_dir = "C:\\X\\php[\\/]ext"') $ini
+
+# --- paket sürümü / site ---
+$pk = Join-Path $Veri 'paket'; [void](New-Item -ItemType Directory -Path $pk -Force)
+[IO.File]::WriteAllText((Join-Path $pk 'paket.json'), '{"surum":"1.2.0","site_url":"https://ornek.test/sebo_kopru.php"}')
+Ok 'Paket-Surum / Paket-Site' ((Paket-Surum $pk) -eq [version]'1.2.0' -and (Paket-Site $pk) -eq 'https://ornek.test/sebo_kopru.php' -and $null -eq (Paket-Surum (Join-Path $Veri 'yok'))) ''
+Ok 'sürüm karşılaştırma: eski paket yeniyi ezmez' ([version]'1.1.9' -lt [version]'1.2.0' -and [version]'1.10.0' -gt [version]'1.9.0') ''
+
+# --- canlı durum metni ---
+$c = Canli-Metni ([pscustomobject]@{ zaman = '2026-12-13 10:00:00'; komut = 'dur'; hata = ''; sonraki_sn = 120 })
+Ok 'Canli-Metni: DUR → sitede Çalıştır yönlendirmesi' ($c[0] -match 'Çalıştır' -and $c[1] -match '120 sn') ($c -join ' | ')
+$c = Canli-Metni ([pscustomobject]@{ zaman = 'z'; komut = 'calis'; hata = 'Firebird: baglanti'; sonraki_sn = 30 })
+Ok 'Canli-Metni: ÇALIŞ + hata' ($c[0] -match 'ÇALIŞ' -and $c[1] -match 'HATA') ($c -join ' | ')
+Ok 'Canli-Metni: bilinmiyor' ((Canli-Metni $null)[0] -match 'bilinmiyor') ''
+
+# --- günlük kuyruğu / ajan pid ---
+$log = Join-Path $Veri 'ajan.log'
+[IO.File]::WriteAllText($log, ((1..300 | ForEach-Object { "satir $_" }) -join "`n") + "`n")
+$k = Dosya-Kuyruk $log 5
+Ok 'Dosya-Kuyruk: son 5 satır' (($k -split "`r`n").Count -eq 5 -and $k.EndsWith('satir 300')) $k
+Ok 'Ajan-Pid: pid dosyası yok → 0' ((Ajan-Pid) -eq 0) ''
+[IO.File]::WriteAllText((Join-Path $Veri 'ajan.pid'), [string]$PID)
+Ok 'Ajan-Pid: php olmayan işlem sayılmaz' ((Ajan-Pid) -eq 0) ''
+[IO.File]::WriteAllText((Join-Path $Veri 'ajan.pid'), 'abc')
+Ok 'Ajan-Pid: bozuk pid → 0' ((Ajan-Pid) -eq 0) ''
+Ok 'Ayni-Klasor: sondaki ayraç ve büyük/küçük harf' (Ayni-Klasor ($Veri + '/') $Veri) ''
+
+# --- hazır mı ---
+$hz = Hazir-Mi $g
+Ok 'Hazir-Mi: PHP yokken açık neden' ($hz -match 'PHP') $hz

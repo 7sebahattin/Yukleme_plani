@@ -258,12 +258,21 @@ $zip = sys_get_temp_dir() . '/sebo_paket_' . getmypid() . '.zip';
 $r = cari_t_istek(['dosya' => 'sebo_esleme.php', 'admin' => true, 'get' => ['sekme' => 'kopru', 'paket' => '1'], 'server' => ['HTTPS' => 'on', 'HTTP_HOST' => 'ornek.test', 'SCRIPT_NAME' => '/sebo_esleme.php'], 'govde_dosya' => $zip]);
 $z = new ZipArchive();
 $acik = is_file($zip) && $z->open($zip) === true;
-$adlar = []; $icerik = '';
-if ($acik) { for ($i = 0; $i < $z->numFiles; $i++) { $adlar[] = $z->getNameIndex($i); $icerik .= (string)$z->getFromIndex($i); } $z->close(); }
+$adlar = []; $icerik = ''; $parcalar = [];
+if ($acik) { for ($i = 0; $i < $z->numFiles; $i++) { $ad = (string)$z->getNameIndex($i); $adlar[] = $ad; $parcalar[$ad] = (string)$z->getFromIndex($i); $icerik .= $parcalar[$ad]; } $z->close(); }
 @unlink($zip);
 sort($adlar);
-ok('yönetici: ajan paketi zip (10 dosya, site adresi ayar örneğinde, SIR YOK)', $acik && count($adlar) === 10 && in_array('SeboKopru/lib/sebo_firebird.php', $adlar, true) && in_array('SeboKopru/baslat.vbs', $adlar, true)
-    && str_contains($icerik, "'https://ornek.test/sebo_kopru.php'") && !str_contains($icerik, (string)$yeni), implode(',', $adlar));
+$paketJson = json_decode($parcalar['SeboKopru/paket.json'] ?? '', true);
+ok('yönetici: SEBO Köprü paketi zip (9 dosya: SeboKopru.vbs + program/…, paket.json site adresi + sürüm, SIR YOK)', $acik && count($adlar) === 9
+    && in_array('SeboKopru/SeboKopru.vbs', $adlar, true) && in_array('SeboKopru/program/kopru_arayuz.ps1', $adlar, true) && in_array('SeboKopru/program/lib/sebo_firebird.php', $adlar, true)
+    && is_array($paketJson) && ($paketJson['site_url'] ?? '') === 'https://ornek.test/sebo_kopru.php' && ($paketJson['surum'] ?? '') === sebo_ajan_paket_surum()
+    && !str_contains($icerik, (string)$yeni), implode(',', $adlar));
+ok('paket: .vbs/.ps1/.txt CRLF; ps1 UTF-8 BOM korunur; ikon ve PHP dosyaları birebir', $acik
+    && !preg_match("/(?<!\r)\n/", $parcalar['SeboKopru/SeboKopru.vbs'] ?? "\n") && !preg_match("/(?<!\r)\n/", $parcalar['SeboKopru/program/kopru_arayuz.ps1'] ?? "\n")
+    && str_starts_with($parcalar['SeboKopru/program/kopru_arayuz.ps1'] ?? '', "\xEF\xBB\xBF")
+    && ($parcalar['SeboKopru/program/sebo_kopru.ico'] ?? '') === file_get_contents($ROOT . '/tools/sebo_kopru/sebo_kopru.ico')
+    && ($parcalar['SeboKopru/program/ajan.php'] ?? '') === file_get_contents($ROOT . '/tools/sebo_kopru/ajan.php'));
+ok('paket sürümü = kopru_lib SEBO_AJAN_SURUM', preg_match('/^\d+\.\d+\.\d+$/', sebo_ajan_paket_surum()) === 1 && str_contains((string)file_get_contents($ROOT . '/tools/sebo_kopru/kopru_lib.php'), "const SEBO_AJAN_SURUM = '" . sebo_ajan_paket_surum() . "'"));
 ok('read + edit rolü paketi indiremez (Köprü sekmesi yok)', (function () use ($rw): bool {
     $r = cari_t_istek(['dosya' => 'sebo_esleme.php', 'admin' => false, 'perms' => $rw, 'get' => ['sekme' => 'kopru', 'paket' => '1']]);
     return !str_starts_with((string)$r['govde'], 'PK');
@@ -416,7 +425,14 @@ $ajanKod = $kod('tools/sebo_kopru/kopru_lib.php') . $kod('tools/sebo_kopru/ajan.
 ok('ajan: Firebird\'e yazma yolu yok (exec/beginTransaction/DML metni yok)', !preg_match('/->(exec|beginTransaction|commit)\s*\(/', $ajanKod) && !preg_match('/\b(INSERT\s+INTO|UPDATE\s+[A-Z_]+\s+SET|DELETE\s+FROM)\b/i', $ajanKod));
 ok('ajan: yalnız CLI', str_contains($kod('tools/sebo_kopru/kopru_lib.php'), "PHP_SAPI !== 'cli'") && str_contains($kod('tools/sebo_kopru/ajan.php'), "PHP_SAPI !== 'cli'"));
 ok('ajan: host boşsa (canlı FDB dosyasını doğrudan açma) reddeder', str_contains($kod('tools/sebo_kopru/kopru_lib.php'), "\$fb['host'] === ''"));
-ok('baslat.vbs penceresiz (Run …, 0, False + php-win.exe)', str_contains((string)file_get_contents($ROOT . '/tools/sebo_kopru/baslat.vbs'), ', 0, False') && str_contains((string)file_get_contents($ROOT . '/tools/sebo_kopru/baslat.vbs'), 'php-win.exe'));
+ok('SeboKopru.vbs penceresiz (Run …, 0, True + -WindowStyle Hidden), ASCII', (function () use ($ROOT): bool {
+    $v = (string)file_get_contents($ROOT . '/tools/sebo_kopru/SeboKopru.vbs');
+    return str_contains($v, ', 0, True)') && str_contains($v, '-WindowStyle Hidden') && str_contains($v, 'kopru_arayuz.ps1') && !preg_match('/[^\x09\x0A\x0D\x20-\x7E]/', $v);
+})());
+ok('program ajanı php-win.exe ile başlatır; sırlar ortam değişkeniyle', (function () use ($ROOT): bool {
+    $p = (string)file_get_contents($ROOT . '/tools/sebo_kopru/kopru_arayuz.ps1');
+    return str_contains($p, "'php-win.exe'") && str_contains($p, "EnvironmentVariables['SEBO_KOPRU_ANAHTAR']") && str_contains($p, "EnvironmentVariables['SEBO_FB_PASS']");
+})());
 $gi = (string)file_get_contents($ROOT . '/.gitignore');
 foreach (['tools/sebo_kopru/ayar.php', 'tools/sebo_kopru/durum.json', 'tools/sebo_kopru/php/'] as $k) ok(".gitignore: $k", str_contains($gi, $k));
 ok('tools/ web\'e kapalı (.htaccess)', str_contains((string)file_get_contents($ROOT . '/tools/.htaccess'), 'Require all denied'));

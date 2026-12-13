@@ -1,6 +1,6 @@
 <?php
-// SEBO Köprü ajanı ayarı — bu dosyayı "ayar.php" adıyla AJAN KLASÖRÜNE kopyalayıp doldurun.
-// ayar.php SIR içerir (anahtar + Firebird parolası): depoya / e-postaya / ekran görüntüsüne koymayın.
+// SEBO Köprü ajanı — ELLE (komut satırı) kurulum için ayar örneği. Normal kurulumda SEBO Köprü programı (SeboKopru.vbs)
+// ayar.php'yi kendisi yazar ve sırları ortam değişkeniyle verir; bu dosya pakete girmez. Elle yazılan ayar.php SIR içerir.
 // Klasörü yalnız sizin hesabınızın okuyabileceği bir yerde tutun (ör. %LOCALAPPDATA%\SeboKopru).
 return [
     // Site ucu ve anahtar (SEBO Eşleme › Köprü sekmesinde "Anahtar üret" → bir kez gösterilir).

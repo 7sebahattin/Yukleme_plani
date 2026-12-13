@@ -1,46 +1,44 @@
-# SEBO Köprü Ajanı (Faz 1 — yalnız okur)
+SEBO KÖPRÜ — KURULUM (3 ADIM)
+=============================
 
-SEBO'nun Firebird veritabanından **referans kartlarını** (cari, stok, ambalaj, palet, şube, SEBO kullanıcı adları) ve
-palet fişlerindeki **kullanım sayılarını** okuyup siteye (`sebo_kopru.php`) imzalı HTTPS ile gönderir.
-Siteden ajana bağlantı yoktur; sunucuda port açılmaz. **Firebird'e yazmaz.**
+1) Bu zip dosyasını bir klasöre açın (zip'e sağ tık > Tümünü ayıkla).
+2) Açılan klasördeki "SeboKopru" dosyasına çift tıklayın.
+   - Windows "Bu dosyayı açmak istiyor musunuz?" diye sorarsa "Aç"a basın.
+3) Ekrandaki adımları izleyin:
+   - İlk açılışta bir şifre belirleyin. Program her açıldığında bu şifreyi sorar.
+   - 1 · Kurulum: "Otomatik bul" (Firebird istemcisi), sonra "İndir ve kur" (PHP).
+   - 2 · Ayarlar: site adresi, köprü anahtarı (sitede SEBO Eşleme > Köprü > Anahtar üret),
+     Firebird sunucusu (genelde localhost), veritabanı dosyası, kullanıcı ve parola.
+     "Kaydet ve bağlantıyı dene" ile iki satırda TAMAM görmelisiniz.
+   - 3 · Çalıştır: "Başlat". Sonra "Arka plana al": pencere kapanır, ajan gizli çalışır.
 
-## Kurulum (yönetici hakkı gerekmez)
+Program kendini bilgisayarınıza kurar ve masaüstüne "SEBO Köprü" simgesi koyar.
+Bundan sonra o simgeyi kullanın; indirdiğiniz zip'i ve açtığınız klasörü silebilirsiniz.
+Yeniden açınca şifre sorulur; ajanı oradan durdurup yeniden başlatabilirsiniz.
 
-1. Siteden indirin: **SEBO Eşleme › Köprü › Ajan paketini indir** (zip). Kendi kullanıcı klasörünüze açın,
-   ör. `%LOCALAPPDATA%\SeboKopru` (yalnız sizin hesabınız okuyabilir).
-2. PHP: php.net'ten **PHP 8.3 x64 NTS zip**'ini bu klasörün içine `php` adıyla açın.
-   `php\php.ini-production` → `php\php.ini` olarak kopyalayıp şu satırların başındaki `;` işaretini kaldırın:
-   `extension_dir = "ext"`, `extension=curl`, `extension=mbstring`, `extension=openssl`, `extension=pdo_firebird`.
-3. Firebird istemcisi: `fbclient.dll` (64 bit) dosyasını `php` klasörüne (php.exe'nin yanına) kopyalayın.
-   Sunucudaki Firebird kurulumunun `bin` klasöründe bulunur; 32 bit ise Firebird 3.0 x64 zip paketindeki
-   `fbclient.dll` kullanılabilir (Firebird 3 istemcisi Firebird 2.5 sunucusuna bağlanır).
-4. `ayar.ornek.php` → `ayar.php` olarak kopyalayıp doldurun: `anahtar` (Köprü sekmesindeki **Anahtar üret**),
-   `host` (`localhost`), `db` (sunucudaki FDB yolu ya da alias), Firebird `user` / `pass`.
-5. `dene.bat` → "Firebird: TAMAM" ve "Site: TAMAM" görmelisiniz.
+Ajan çalışsa bile sitede SEBO Eşleme > Köprü sekmesinde "Çalıştır" denmedikçe SEBO'yu okumaz.
 
-## Çalıştırma / durdurma
+GÜNCELLEME
+----------
+Siteden yeni paketi indirin, açın, "SeboKopru"ya çift tıklayın ve şifrenizi girin.
+Program ajanı durdurur, yeni sürümü kurar, ayarlarınızı korur ve ajanı yeniden başlatır.
 
-| Dosya | Ne yapar |
-|---|---|
-| `baslat.vbs` | Ajanı **penceresiz** başlatır (`php-win.exe`; konsol, simge yok). Tek kopya çalışır. |
-| `durdur.bat` | Ajanı kapatır (en geç birkaç saniye). |
-| `durum.bat` | Çalışıyor mu + son günlük satırları. |
-| `dene.bat` | Bağlantı denemesi (veri göndermez). |
+BİLMENİZ GEREKENLER
+-------------------
+- Yönetici hakkı gerekmez. Program %LOCALAPPDATA%\SeboKopru klasörüne kurulur.
+- Köprü anahtarı ve Firebird parolası yalnız sizin Windows hesabınızın çözebileceği
+  şekilde şifreli saklanır. Program SEBO veritabanına YAZMAZ, yalnız okur.
+- Gizlilik sınırı: sunucu yöneticileri (Administrator) Görev Yöneticisi'nde php-win.exe
+  işlemini görebilir ve kapatabilir. Bunu engellemek mümkün değildir.
+- Oturumu KAPATIRSANIZ (oturumu kapat / sign out) ajan da kapanır. Uzak masaüstünü
+  yalnız penceresini kapatarak bırakırsanız ajan çalışmaya devam eder.
+  Kurulum sekmesindeki "oturum açılınca kendiliğinden başlat" kutusu, oturum yeniden
+  açıldığında ajanı pencere açmadan başlatır.
+- Şifrenizi unutursanız giriş ekranındaki "Şifremi unuttum" ile sıfırlayabilirsiniz;
+  köprü anahtarını ve Firebird parolasını yeniden girmeniz gerekir.
 
-Ajan çalışsa bile site **Köprü** sekmesinde yönetici **Çalıştır** demedikçe Firebird'i okumaz, yalnız nabız atar.
-Yöneticinin **Durdur** komutu en geç bir nabız aralığında (≤ 2 dk) uygulanır.
-
-### Gizlilik — ne kadar gizli?
-
-- Pencere, görev çubuğu simgesi ve bildirim yoktur; dosyalar sizin profil klasörünüzdedir.
-- Başka sıradan kullanıcılar sizin klasörünüzü okuyamaz ve işleminizi kapatamaz.
-- **Sunucu yöneticileri** (Administrator) Görev Yöneticisi'nde `php-win.exe` işlemini görebilir ve kapatabilir;
-  bunu engellemek mümkün değildir ve denenmemelidir.
-- Oturumu kapatınca ajan da kapanır. Oturum açıkken otomatik başlasın isterseniz `baslat.vbs` kısayolunu
-  `shell:startup` klasörüne koyabilirsiniz (isteğe bağlı).
-
-## Dosyalar
-
-`ajan.php` (komut satırı) · `kopru_lib.php` (çekirdek) · `lib/` (salt-okunur Firebird adaptörü + imza sözleşmesi) ·
-çalışırken: `ajan.log` (≤ 1 MB), `durum.json` (sayaç + özetler), `ajan.pid`, `ajan.kilit`.
-Günlüğe parola/anahtar yazılmaz.
+İLERİ DÜZEY (komut satırı)
+--------------------------
+program\ajan.php komut satırından da çalışır (php ajan.php --dene | --bir-kez | --durdur | --durum).
+Ayar dosyası %LOCALAPPDATA%\SeboKopru\ayar.php; sırlar SEBO_KOPRU_ANAHTAR ve SEBO_FB_PASS
+ortam değişkenleriyle verilir. Günlük: %LOCALAPPDATA%\SeboKopru\ajan.log

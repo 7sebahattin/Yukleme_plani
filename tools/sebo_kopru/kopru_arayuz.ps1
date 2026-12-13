@@ -1,0 +1,1098 @@
+﻿# =========================================================
+# tools/sebo_kopru/kopru_arayuz.ps1 — SEBO Köprü programı (Windows; yönetici hakkı GEREKMEZ)
+#
+# SeboKopru.vbs bu betiği penceresiz PowerShell ile açar. Akış:
+#   ilk açılış  → şifre belirle → (program %LOCALAPPDATA%\SeboKopru\uygulama'ya kurulur, masaüstü kısayolu)
+#   sonraki     → şifre sor → 1 Kurulum (PHP + Firebird istemcisi) · 2 Ayarlar · 3 Çalıştır
+#   "Arka plana al" → pencere kapanır, ajan (php-win.exe, penceresiz) çalışmaya devam eder;
+#   kısayola yeniden basınca şifre sorulur, ajan durdurulup yeniden başlatılabilir.
+#   -Arkaplan   → pencere açmadan ajanı başlatır (oturum açılışı kısayolu için).
+#
+# Sırlar (köprü anahtarı + Firebird parolası) Windows DPAPI ile YALNIZ bu Windows kullanıcısı için şifreli
+# saklanır (arayuz.json); ayar.php'ye yazılmaz, ajana başlatılırken ortam değişkeniyle verilir. Program şifresi
+# PBKDF2 özeti olarak tutulur. Firebird'e bu program da ajan da YAZMAZ.
+# PowerShell 5.1 uyumlu yazılmıştır (?? / üçlü işleç YOK). Dosya UTF-8 BOM'lu kalmalıdır.
+# =========================================================
+param([switch]$Arkaplan)
+
+$ErrorActionPreference = 'Stop'
+
+# --- yollar -----------------------------------------------------------------
+$Script:Kaynak   = Split-Path -Parent $PSScriptRoot           # paketin kökü (SeboKopru.vbs + paket.json)
+$Script:Veri     = $env:SEBO_KOPRU_VERI
+if (-not $Script:Veri) { $Script:Veri = Join-Path $env:LOCALAPPDATA 'SeboKopru' }
+$Script:Uygulama = Join-Path $Script:Veri 'uygulama'
+$Script:PhpDir   = Join-Path $Script:Veri 'php'
+$Script:AyarJson = Join-Path $Script:Veri 'arayuz.json'
+$Script:AyarPhp  = Join-Path $Script:Veri 'ayar.php'
+$Script:Entropi  = [Text.Encoding]::UTF8.GetBytes('SeboKopru/arayuz/1')
+$Script:PhpUrl   = 'https://downloads.php.net/~windows/releases/latest/php-8.3-nts-Win32-vs16-{0}-latest.zip'
+$Script:VcUrl    = 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-embed-{0}.zip'
+$Script:SifreTekrar = 150000
+
+# =========================================================
+# Saf yardımcılar (arayüzsüz; scripts/sebo_kopru_arayuz_smoke.ps1 sınar)
+# =========================================================
+
+function Ayar-Varsayilan {
+    return @{
+        surum = 1; sifre_tuz = ''; sifre_ozet = ''; sifre_tekrar = $Script:SifreTekrar
+        site_url = ''; anahtar_k = ''; host = 'localhost'; port = '3050'; db = ''; user = ''; pass_k = ''
+        fb_istemci = ''; php_mimari = ''; php_surum = ''; php_tamam = $false
+        masaustu = $true; oto_baslat = $false
+    }
+}
+
+function Ayar-Oku {
+    $a = Ayar-Varsayilan
+    if (Test-Path -LiteralPath $Script:AyarJson) {
+        try {
+            $j = [IO.File]::ReadAllText($Script:AyarJson, [Text.Encoding]::UTF8) | ConvertFrom-Json
+            foreach ($p in $j.PSObject.Properties) { $a[$p.Name] = $p.Value }
+        } catch { }
+    }
+    return $a
+}
+
+function Ayar-Yaz([hashtable]$a) {
+    if (-not (Test-Path -LiteralPath $Script:Veri)) { [void](New-Item -ItemType Directory -Path $Script:Veri -Force) }
+    $json = $a | ConvertTo-Json -Depth 4
+    $tmp = $Script:AyarJson + '.tmp'
+    [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding $false))
+    Move-Item -LiteralPath $tmp -Destination $Script:AyarJson -Force
+}
+
+function Sifre-Ozet([string]$sifre, [string]$tuzB64, [int]$tekrar) {
+    $k = New-Object Security.Cryptography.Rfc2898DeriveBytes($sifre, [Convert]::FromBase64String($tuzB64), $tekrar)
+    try { return [Convert]::ToBase64String($k.GetBytes(32)) } finally { $k.Dispose() }
+}
+
+function Sifre-Belirle([hashtable]$a, [string]$sifre) {
+    $tuz = New-Object byte[] 16
+    $rng = New-Object Security.Cryptography.RNGCryptoServiceProvider
+    $rng.GetBytes($tuz); $rng.Dispose()
+    $a.sifre_tuz = [Convert]::ToBase64String($tuz)
+    $a.sifre_tekrar = $Script:SifreTekrar
+    $a.sifre_ozet = Sifre-Ozet $sifre $a.sifre_tuz $Script:SifreTekrar
+}
+
+function Sifre-Dogru([hashtable]$a, [string]$sifre) {
+    if (-not $a.sifre_ozet -or -not $a.sifre_tuz) { return $false }
+    $o = Sifre-Ozet $sifre $a.sifre_tuz ([int]$a.sifre_tekrar)
+    if ($o.Length -ne $a.sifre_ozet.Length) { return $false }
+    $fark = 0
+    for ($i = 0; $i -lt $o.Length; $i++) { $fark = $fark -bor ([int][char]$o[$i] -bxor [int][char]$a.sifre_ozet[$i]) }
+    return ($fark -eq 0)
+}
+
+function Sifre-Kurali([string]$s1, [string]$s2) {
+    if ($s1.Length -lt 6) { return 'Şifre en az 6 karakter olmalı.' }
+    if ($s1 -ne $s2) { return 'İki şifre aynı değil.' }
+    return ''
+}
+
+function Gizle([string]$duz) {
+    if (-not $duz) { return '' }
+    Add-Type -AssemblyName System.Security
+    $b = [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($duz), $Script:Entropi, [Security.Cryptography.DataProtectionScope]::CurrentUser)
+    return [Convert]::ToBase64String($b)
+}
+
+function Ac([string]$gizli) {
+    if (-not $gizli) { return '' }
+    Add-Type -AssemblyName System.Security
+    $b = [Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($gizli), $Script:Entropi, [Security.Cryptography.DataProtectionScope]::CurrentUser)
+    return [Text.Encoding]::UTF8.GetString($b)
+}
+
+# PHP tek tırnaklı dize (\ ve ' kaçışlı). Satır sonu / denetim karakteri reddedilir.
+function Php-Dize([string]$s) {
+    if ($s -match '[\x00-\x1F]') { throw 'Değerde satır sonu ya da denetim karakteri olamaz.' }
+    return "'" + $s.Replace('\', '\\').Replace("'", "\'") + "'"
+}
+
+# ayar.php — SIR İÇERMEZ (anahtar ve parola ajana ortam değişkeniyle verilir).
+function Ayar-Php-Metni([hashtable]$a) {
+    $satir = @(
+        '<?php',
+        '// SEBO Köprü programı yazdı — elle değiştirmeyin; programdaki Ayarlar sekmesini kullanın.',
+        '// Sır (köprü anahtarı / Firebird parolası) bu dosyada YOKTUR: program ajanı başlatırken verir.',
+        'return [',
+        "    'site_url' => " + (Php-Dize ([string]$a.site_url)) + ',',
+        "    'host'     => " + (Php-Dize ([string]$a.host)) + ',',
+        "    'port'     => " + (Php-Dize ([string]$a.port)) + ',',
+        "    'db'       => " + (Php-Dize ([string]$a.db)) + ',',
+        "    'user'     => " + (Php-Dize ([string]$a.user)) + ',',
+        "    'charset'  => 'UTF8',",
+        '];'
+    )
+    return ($satir -join "`r`n") + "`r`n"
+}
+
+function Ayar-Php-Yaz([hashtable]$a) {
+    [IO.File]::WriteAllText($Script:AyarPhp, (Ayar-Php-Metni $a), (New-Object Text.UTF8Encoding $false))
+}
+
+# Ayarlar sekmesindeki alanların denetimi: '' = geçerli, değilse kullanıcıya gösterilecek ilk hata.
+function Ayar-Denetle([hashtable]$a) {
+    if ($a.site_url -notmatch '^https://[^\s/]+/\S*$') { return 'Site adresi https:// ile başlamalı (ör. https://asya.scai.tr/sebo_kopru.php).' }
+    if (-not $a.anahtar_k) { return 'Köprü anahtarı girilmedi (sitede SEBO Eşleme › Köprü › Anahtar üret).' }
+    if (-not $a.host) { return 'Firebird sunucusu boş olamaz (aynı makinedeyse: localhost).' }
+    if ($a.port -notmatch '^\d{1,5}$' -or [int]$a.port -lt 1 -or [int]$a.port -gt 65535) { return 'Port 1–65535 arasında bir sayı olmalı (genelde 3050).' }
+    if (-not $a.db) { return 'Veritabanı dosyası seçilmedi.' }
+    if ($a.db.StartsWith('\\')) { return 'Firebird ağ yolunu (\\sunucu\...) kabul etmez: veritabanının bulunduğu makinedeki yolu yazın (ör. D:\SEBO\DATA\ASYAFRESH.FDB) ve Firebird sunucusu alanına o makinenin adını yazın.' }
+    if (($a.db + $a.host) -match '[;=]') { return 'Sunucu ve veritabanı yolu ; ya da = içeremez.' }
+    if (-not $a.user) { return 'Firebird kullanıcısı boş olamaz (çoğu kurulumda SYSDBA).' }
+    if (-not $a.pass_k) { return 'Firebird parolası girilmedi.' }
+    return ''
+}
+
+function Anahtar-Bicimi([string]$s) {
+    $s = $s.Trim()
+    if ($s.Length -lt 32 -or $s -match '\s') { return '' }
+    return $s
+}
+
+# DLL'in işlemci mimarisi (PE başlığı): 'x64' · 'x86' · ''
+function Dll-Mimari([string]$yol) {
+    try {
+        $fs = [IO.File]::Open($yol, 'Open', 'Read', 'ReadWrite')
+        try {
+            $br = New-Object IO.BinaryReader($fs)
+            $fs.Position = 0x3C
+            $pe = $br.ReadInt32()
+            $fs.Position = $pe
+            if ($br.ReadUInt32() -ne 0x00004550) { return '' }
+            $m = $br.ReadUInt16()
+            if ($m -eq 0x8664) { return 'x64' }
+            if ($m -eq 0x14C) { return 'x86' }
+            return ''
+        } finally { $fs.Close() }
+    } catch { return '' }
+}
+
+function Paket-Surum([string]$kok) {
+    $f = Join-Path $kok 'paket.json'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    try {
+        $j = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json
+        return [version]([string]$j.surum)
+    } catch { return $null }
+}
+
+function Paket-Site([string]$kok) {
+    $f = Join-Path $kok 'paket.json'
+    if (-not (Test-Path -LiteralPath $f)) { return '' }
+    try { return [string](([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json).site_url) } catch { return '' }
+}
+
+function Php-Ini-Metni([string]$phpDir) {
+    return (@(
+        '; SEBO Köprü programı yazdı (yalnız ajan için gereken eklentiler).',
+        '[PHP]',
+        ('extension_dir = "' + $phpDir.TrimEnd('\') + '\ext"'),
+        'extension=curl',
+        'extension=mbstring',
+        'extension=openssl',
+        'extension=pdo_firebird',
+        'memory_limit = 512M',
+        'display_errors = Off',
+        'log_errors = On',
+        ('error_log = "' + (Join-Path $Script:Veri 'php_hata.log') + '"'),
+        'default_charset = "UTF-8"',
+        'date.timezone = Europe/Istanbul'
+    ) -join "`r`n") + "`r`n"
+}
+
+# `php -m` çıktısında eksik eklentiler
+function Php-Eksik-Eklentiler([string]$cikti) {
+    $var = @{}
+    foreach ($s in ($cikti -split "`r?`n")) { $var[$s.Trim().ToLowerInvariant()] = $true }
+    $eksik = @()
+    foreach ($e in @('pdo_firebird', 'curl', 'openssl', 'mbstring')) { if (-not $var.ContainsKey($e)) { $eksik += $e } }
+    return ,$eksik
+}
+
+# `php -r` çıktısındaki sürüm satırı (başlangıç uyarıları önce gelebilir)
+function Php-Surum-Satiri([string]$cikti) {
+    foreach ($s in ($cikti -split "`r?`n")) { if ($s.Trim() -match '^\d+\.\d+\.\d+\S*$') { return $s.Trim() } }
+    return ''
+}
+
+# Ajanın canli.json özeti → ekranda gösterilecek iki satır
+function Canli-Metni($c) {
+    if ($null -eq $c) { return @('Site komutu: henüz bilinmiyor (ajan ilk turunu bitirmedi).', '') }
+    $komut = [string]$c.komut
+    if ($komut -eq 'calis') { $k = 'Site komutu: ÇALIŞ — SEBO verisi okunuyor.' }
+    elseif ($komut -eq 'dur') { $k = 'Site komutu: DURDURULMUŞ — ajan bağlı ama veri okumuyor. Sitede SEBO Eşleme › Köprü › "Çalıştır"a basın.' }
+    else { $k = 'Site komutu: alınamadı.' }
+    $t = 'Son tur: ' + [string]$c.zaman
+    if ($c.sonraki_sn) { $t += ' · sonraki ≈ ' + [string]$c.sonraki_sn + ' sn' }
+    if ($c.hata) { $t += ' · HATA: ' + [string]$c.hata }
+    return @($k, $t)
+}
+
+# =========================================================
+# Sistem yardımcıları (Windows)
+# =========================================================
+
+function Sistem32 {
+    if ([Environment]::Is64BitProcess) { return (Join-Path $env:SystemRoot 'System32') }
+    if ([Environment]::Is64BitOperatingSystem) { return (Join-Path $env:SystemRoot 'Sysnative') }
+    return (Join-Path $env:SystemRoot 'System32')
+}
+
+function Sistem32-x86 {
+    if ([Environment]::Is64BitOperatingSystem) { return (Join-Path $env:SystemRoot 'SysWOW64') }
+    return (Join-Path $env:SystemRoot 'System32')
+}
+
+# Sunucudaki Firebird istemcisini (fbclient.dll) arar; 64 bit olan öne alınır.
+function Fbclient-Ara {
+    $kokler = New-Object System.Collections.ArrayList
+    foreach ($anahtar in @('HKLM:\SOFTWARE\Firebird Project\Firebird Server\Instances', 'HKLM:\SOFTWARE\WOW6432Node\Firebird Project\Firebird Server\Instances')) {
+        try { $v = (Get-ItemProperty -Path $anahtar -ErrorAction Stop).DefaultInstance; if ($v) { [void]$kokler.Add([string]$v) } } catch { }
+    }
+    try {
+        Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Services' -ErrorAction Stop | Where-Object { $_.PSChildName -like 'Firebird*' } | ForEach-Object {
+            $ip = [string](Get-ItemProperty -Path $_.PSPath -ErrorAction SilentlyContinue).ImagePath
+            if ($ip -match '^\s*"?([^"]+\\)[^\\"]+\.exe') { [void]$kokler.Add($Matches[1]); [void]$kokler.Add((Split-Path -Parent ($Matches[1].TrimEnd('\')))) }
+        }
+    } catch { }
+    foreach ($pf in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432)) {
+        if ($pf -and (Test-Path -LiteralPath (Join-Path $pf 'Firebird'))) {
+            Get-ChildItem -LiteralPath (Join-Path $pf 'Firebird') -Directory -ErrorAction SilentlyContinue | ForEach-Object { [void]$kokler.Add($_.FullName) }
+        }
+    }
+    $adaylar = New-Object System.Collections.ArrayList
+    foreach ($k in $kokler) {
+        foreach ($alt in @('', 'bin')) {
+            $f = Join-Path (Join-Path $k $alt) 'fbclient.dll'
+            if ((Test-Path -LiteralPath $f) -and -not ($adaylar -contains $f)) { [void]$adaylar.Add($f) }
+        }
+    }
+    foreach ($s in @((Sistem32), (Sistem32-x86))) {
+        $f = Join-Path $s 'fbclient.dll'
+        if ((Test-Path -LiteralPath $f) -and -not ($adaylar -contains $f)) { [void]$adaylar.Add($f) }
+    }
+    $sonuc = @()
+    foreach ($f in $adaylar) { $m = Dll-Mimari $f; if ($m) { $sonuc += [pscustomobject]@{ yol = $f; mimari = $m } } }
+    return @($sonuc | Sort-Object @{ Expression = { if ($_.mimari -eq 'x64') { 0 } else { 1 } } })
+}
+
+# Sistemdeki VC++ çalışma kitaplığı PHP 8.3 (VS2019, 14.29+) için yeterli mi?
+function Vc-Yeterli([string]$mimari) {
+    $yerel = Join-Path $Script:PhpDir 'vcruntime140.dll'
+    if (Test-Path -LiteralPath $yerel) { return $true }
+    if ($mimari -eq 'x64') { $d = Join-Path (Sistem32) 'vcruntime140.dll' } else { $d = Join-Path (Sistem32-x86) 'vcruntime140.dll' }
+    if (-not (Test-Path -LiteralPath $d)) { return $false }
+    $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($d)
+    return ($v.FileMajorPart -gt 14 -or ($v.FileMajorPart -eq 14 -and $v.FileMinorPart -ge 29))
+}
+
+function Ajan-Pid {
+    $f = Join-Path $Script:Veri 'ajan.pid'
+    if (-not (Test-Path -LiteralPath $f)) { return 0 }
+    $p = 0
+    try { [void][int]::TryParse(([IO.File]::ReadAllText($f)).Trim(), [ref]$p) } catch { return 0 }
+    if ($p -le 0) { return 0 }
+    $pr = Get-Process -Id $p -ErrorAction SilentlyContinue
+    if (-not $pr -or $pr.ProcessName -notlike 'php*') { return 0 }
+    return $p
+}
+
+function Ortam-Hazirla([Diagnostics.ProcessStartInfo]$psi, [hashtable]$a) {
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.WorkingDirectory = Join-Path $Script:Uygulama 'program'
+    $psi.EnvironmentVariables['PHPRC'] = $Script:PhpDir   # yalnız bizim php.ini'miz
+    $psi.EnvironmentVariables['SEBO_KOPRU_AYAR'] = $Script:AyarPhp
+    $psi.EnvironmentVariables['SEBO_KOPRU_ANAHTAR'] = (Ac $a.anahtar_k)
+    $psi.EnvironmentVariables['SEBO_FB_PASS'] = (Ac $a.pass_k)
+    $yol = $Script:PhpDir
+    if ($a.fb_istemci) { $yol = (Split-Path -Parent $a.fb_istemci) + ';' + $yol }
+    $psi.EnvironmentVariables['PATH'] = $yol + ';' + $env:PATH
+}
+
+function Hazir-Mi([hashtable]$a) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Script:PhpDir 'php-win.exe'))) { return 'PHP kurulmadı (1 · Kurulum).' }
+    if (-not $a.php_tamam) { return 'PHP eklentileri doğrulanmadı (1 · Kurulum › Yeniden denetle).' }
+    if (-not $a.fb_istemci -or -not (Test-Path -LiteralPath $a.fb_istemci)) { return 'Firebird istemcisi seçilmedi (1 · Kurulum).' }
+    if (-not (Test-Path -LiteralPath (Join-Path $Script:Uygulama 'program\ajan.php'))) { return 'Program dosyaları eksik; paketi yeniden açın.' }
+    $h = Ayar-Denetle $a
+    if ($h) { return $h + ' (2 · Ayarlar)' }
+    if (-not (Test-Path -LiteralPath $Script:AyarPhp)) { return 'Ayarlar kaydedilmedi (2 · Ayarlar).' }
+    return ''
+}
+
+function Ajan-Baslat([hashtable]$a) {
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $Script:PhpDir 'php-win.exe'
+    $psi.Arguments = '"' + (Join-Path $Script:Uygulama 'program\ajan.php') + '"'
+    Ortam-Hazirla $psi $a
+    return [Diagnostics.Process]::Start($psi)
+}
+
+# DUR bayrağı bırakır, en çok $sn saniye bekler; kapanmazsa $zorla ise işlemi sonlandırır.
+function Ajan-Durdur-Bekle([int]$sn, [bool]$zorla) {
+    $p = Ajan-Pid
+    if ($p -eq 0) { return $true }
+    [IO.File]::WriteAllText((Join-Path $Script:Veri 'DUR'), (Get-Date).ToString('s'))
+    for ($i = 0; $i -lt ($sn * 4); $i++) {
+        Start-Sleep -Milliseconds 250
+        if ((Ajan-Pid) -eq 0) { return $true }
+    }
+    if ($zorla) {
+        Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+        Remove-Item -LiteralPath (Join-Path $Script:Veri 'DUR'), (Join-Path $Script:Veri 'ajan.pid') -ErrorAction SilentlyContinue
+        return ((Ajan-Pid) -eq 0)
+    }
+    return $false
+}
+
+function Dosya-Kuyruk([string]$yol, [int]$n) {
+    if (-not (Test-Path -LiteralPath $yol)) { return '' }
+    try {
+        $fs = [IO.File]::Open($yol, 'Open', 'Read', 'ReadWrite, Delete')
+        try {
+            if ($fs.Length -gt 32768) { [void]$fs.Seek(-32768, 'End') }
+            $sr = New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)
+            $t = $sr.ReadToEnd()
+        } finally { $fs.Close() }
+    } catch { return '' }
+    $sat = @($t -split "`r?`n" | Where-Object { $_ -ne '' })
+    if ($sat.Count -gt $n) { $sat = $sat[($sat.Count - $n)..($sat.Count - 1)] }
+    return ($sat -join "`r`n")
+}
+
+function Canli-Oku {
+    $f = Join-Path $Script:Veri 'canli.json'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    try { return ([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json) } catch { return $null }
+}
+
+function Kisayol-Yaz([string]$yol, [string]$arg) {
+    $sh = New-Object -ComObject WScript.Shell
+    $l = $sh.CreateShortcut($yol)
+    $l.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
+    $l.Arguments = '"' + (Join-Path $Script:Uygulama 'SeboKopru.vbs') + '"' + $arg
+    $l.WorkingDirectory = $Script:Uygulama
+    $ico = Join-Path $Script:Uygulama 'program\sebo_kopru.ico'
+    if (Test-Path -LiteralPath $ico) { $l.IconLocation = $ico + ',0' }
+    $l.Description = 'SEBO Köprü'
+    $l.Save()
+}
+
+function Kisayollari-Uygula([hashtable]$a) {
+    $masa = Join-Path ([Environment]::GetFolderPath('Desktop')) 'SEBO Köprü.lnk'
+    $bas = Join-Path ([Environment]::GetFolderPath('Programs')) 'SEBO Köprü.lnk'
+    $oto = Join-Path ([Environment]::GetFolderPath('Startup')) 'SEBO Köprü (arka plan).lnk'
+    try { Kisayol-Yaz $bas '' } catch { }
+    if ($a.masaustu) { Kisayol-Yaz $masa '' } else { Remove-Item -LiteralPath $masa -ErrorAction SilentlyContinue }
+    if ($a.oto_baslat) { Kisayol-Yaz $oto ' /arkaplan' } else { Remove-Item -LiteralPath $oto -ErrorAction SilentlyContinue }
+}
+
+function Ayni-Klasor([string]$x, [string]$y) {
+    try { return ([IO.Path]::GetFullPath($x).TrimEnd('\', '/') -ieq [IO.Path]::GetFullPath($y).TrimEnd('\', '/')) } catch { return $false }
+}
+
+# =========================================================
+# Arka plan işleri (indirme/açma) — ayrı runspace; arayüz donmaz
+# =========================================================
+
+$Script:PhpKurIsi = {
+    param($PhpZipUrl, $PhpZipDosya, $VcUrl, $VcGerek, $PhpDir, $Ini, $Durum)
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    function Indir($url, $hedef, $ad) {
+        $req = [Net.WebRequest]::Create($url); $req.Timeout = 60000
+        $res = $req.GetResponse(); $top = [double]$res.ContentLength
+        $in = $res.GetResponseStream(); $out = [IO.File]::Create($hedef)
+        try {
+            $buf = New-Object byte[] 65536; $say = 0
+            while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) {
+                $out.Write($buf, 0, $n); $say += $n
+                if ($top -gt 0) { $Durum.metin = ('{0} indiriliyor… {1:N1} / {2:N1} MB' -f $ad, ($say / 1MB), ($top / 1MB)) }
+                else { $Durum.metin = ('{0} indiriliyor… {1:N1} MB' -f $ad, ($say / 1MB)) }
+            }
+        } finally { $out.Close(); $in.Close(); $res.Close() }
+    }
+    $gecici = Join-Path (Split-Path -Parent $PhpDir) ('_kurulum_' + [Guid]::NewGuid().ToString('N'))   # aynı sürücü: Move-Item çalışsın
+    [void](New-Item -ItemType Directory -Path $gecici)
+    try {
+        if ($PhpZipDosya) { $zip = $PhpZipDosya } else { $zip = Join-Path $gecici 'php.zip'; Indir $PhpZipUrl $zip 'PHP' }
+        $Durum.metin = 'PHP açılıyor…'
+        $acik = Join-Path $gecici 'php'
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $acik)
+        if (-not (Test-Path -LiteralPath (Join-Path $acik 'php-win.exe'))) {
+            $ic = Get-ChildItem -LiteralPath $acik -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'php-win.exe') } | Select-Object -First 1
+            if (-not $ic) { throw 'Zip içinde php-win.exe yok (PHP 8.3 NTS Windows zip paketi seçilmeli).' }
+            $acik = $ic.FullName
+        }
+        if (-not (Test-Path -LiteralPath (Join-Path $acik 'ext\php_pdo_firebird.dll'))) { throw 'Bu PHP paketinde pdo_firebird eklentisi yok.' }
+        if (Test-Path -LiteralPath $PhpDir) { Remove-Item -LiteralPath $PhpDir -Recurse -Force }
+        Move-Item -LiteralPath $acik -Destination $PhpDir
+        [IO.File]::WriteAllText((Join-Path $PhpDir 'php.ini'), $Ini, (New-Object Text.UTF8Encoding $false))
+        if ($VcGerek) {
+            $vz = Join-Path $gecici 'vc.zip'
+            Indir $VcUrl $vz 'VC++ çalışma kitaplığı'
+            $Durum.metin = 'VC++ çalışma kitaplığı yerleştiriliyor…'
+            $z = [IO.Compression.ZipFile]::OpenRead($vz)
+            try {
+                foreach ($e in $z.Entries) {
+                    if ($e.Name -ieq 'vcruntime140.dll' -or $e.Name -ieq 'vcruntime140_1.dll') {
+                        [IO.Compression.ZipFileExtensions]::ExtractToFile($e, (Join-Path $PhpDir $e.Name), $true)
+                    }
+                }
+            } finally { $z.Dispose() }
+        }
+        Get-ChildItem -LiteralPath $PhpDir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
+        $Durum.metin = 'PHP yerleştirildi; denetleniyor…'
+    } finally {
+        Remove-Item -LiteralPath $gecici -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# =========================================================
+# Arayüz
+# =========================================================
+
+function Arayuz-Calistir {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    [Windows.Forms.Application]::EnableVisualStyles()
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    # Olay işleyicisinde beklenmeyen hata programı düşürmesin; kullanıcıya söylensin.
+    try { [Windows.Forms.Application]::SetUnhandledExceptionMode([Windows.Forms.UnhandledExceptionMode]::CatchException) } catch { }
+    [Windows.Forms.Application]::add_ThreadException({
+        param($s, $ev)
+        [void][Windows.Forms.MessageBox]::Show('Beklenmeyen hata: ' + $ev.Exception.Message, 'SEBO Köprü', 'OK', 'Error')
+    })
+
+    $Script:A = Ayar-Oku
+    $Script:Yanlis = 0
+    $Script:SonBaslatilan = $null
+    $Script:Is = $null
+
+    $font = New-Object Drawing.Font('Segoe UI', 10)
+    $kalin = New-Object Drawing.Font('Segoe UI', 10, [Drawing.FontStyle]::Bold)
+    $baslikFont = New-Object Drawing.Font('Segoe UI', 15, [Drawing.FontStyle]::Bold)
+    $Script:Mavi = [Drawing.Color]::FromArgb(30, 90, 170)
+    $Script:Yesil = [Drawing.Color]::FromArgb(20, 130, 60)
+    $Script:Kirmizi = [Drawing.Color]::FromArgb(190, 40, 40)
+    $Script:Gri = [Drawing.Color]::FromArgb(110, 110, 110)
+
+    function Nesne([string]$tip, $ebeveyn, [int]$x, [int]$y, [int]$w, [int]$h, [string]$metin) {
+        $c = New-Object ('System.Windows.Forms.' + $tip)
+        $c.Location = New-Object Drawing.Point($x, $y)
+        $c.Size = New-Object Drawing.Size($w, $h)
+        if ($metin) { $c.Text = $metin }
+        $ebeveyn.Controls.Add($c)
+        return $c
+    }
+    function Mesaj([string]$m, [string]$tur) {
+        $ikon = [Windows.Forms.MessageBoxIcon]::Information
+        if ($tur -eq 'hata') { $ikon = [Windows.Forms.MessageBoxIcon]::Error }
+        if ($tur -eq 'uyari') { $ikon = [Windows.Forms.MessageBoxIcon]::Warning }
+        [void][Windows.Forms.MessageBox]::Show($Script:Form, $m, 'SEBO Köprü', [Windows.Forms.MessageBoxButtons]::OK, $ikon)
+    }
+    function Sor([string]$m, [string]$dugmeler) {
+        $d = [Windows.Forms.MessageBoxButtons]::YesNo
+        if ($dugmeler -eq '3') { $d = [Windows.Forms.MessageBoxButtons]::YesNoCancel }
+        return [Windows.Forms.MessageBox]::Show($Script:Form, $m, 'SEBO Köprü', $d, [Windows.Forms.MessageBoxIcon]::Question)
+    }
+
+    $form = New-Object Windows.Forms.Form
+    $Script:Form = $form
+    # Yüksek DPI (125 % / 150 %) ekranlarda denetimler yazıyla birlikte ölçeklensin (yazı kesilmesin).
+    $form.SuspendLayout()
+    $form.AutoScaleDimensions = New-Object Drawing.SizeF(96, 96)
+    $form.AutoScaleMode = [Windows.Forms.AutoScaleMode]::Dpi
+    $form.Text = 'SEBO Köprü'
+    $form.ClientSize = New-Object Drawing.Size(800, 560)
+    $form.StartPosition = 'CenterScreen'
+    $form.FormBorderStyle = 'FixedSingle'
+    $form.MaximizeBox = $false
+    $form.Font = $font
+    $ico = Join-Path $PSScriptRoot 'sebo_kopru.ico'
+    if (Test-Path -LiteralPath $ico) { try { $form.Icon = New-Object Drawing.Icon($ico) } catch { } }
+
+    # ---------------- Şifre belirle paneli ----------------
+    $pnlYeni = Nesne 'Panel' $form 0 0 800 560 ''
+    $l = Nesne 'Label' $pnlYeni 200 70 420 34 'SEBO Köprü — ilk açılış'; $l.Font = $baslikFont; $l.ForeColor = $Script:Mavi
+    [void](Nesne 'Label' $pnlYeni 200 115 420 60 'Bu programı yalnız sizin açabilmeniz için bir şifre belirleyin. Program her açıldığında bu şifre sorulur.')
+    [void](Nesne 'Label' $pnlYeni 200 190 140 24 'Şifre')
+    $txtYeni1 = Nesne 'TextBox' $pnlYeni 345 187 250 26 ''; $txtYeni1.UseSystemPasswordChar = $true
+    [void](Nesne 'Label' $pnlYeni 200 228 140 24 'Şifre (tekrar)')
+    $txtYeni2 = Nesne 'TextBox' $pnlYeni 345 225 250 26 ''; $txtYeni2.UseSystemPasswordChar = $true
+    $btnYeni = Nesne 'Button' $pnlYeni 345 270 250 36 'Şifreyi belirle ve devam et'
+    $lblYeniHata = Nesne 'Label' $pnlYeni 200 320 420 60 ''; $lblYeniHata.ForeColor = $Script:Kirmizi
+
+    # ---------------- Giriş paneli ----------------
+    $pnlGiris = Nesne 'Panel' $form 0 0 800 560 ''
+    $l = Nesne 'Label' $pnlGiris 200 90 420 34 'SEBO Köprü'; $l.Font = $baslikFont; $l.ForeColor = $Script:Mavi
+    $lblGirisDurum = Nesne 'Label' $pnlGiris 200 130 420 24 ''; $lblGirisDurum.ForeColor = $Script:Gri
+    [void](Nesne 'Label' $pnlGiris 200 180 140 24 'Şifre')
+    $txtGiris = Nesne 'TextBox' $pnlGiris 345 177 250 26 ''; $txtGiris.UseSystemPasswordChar = $true
+    $btnGiris = Nesne 'Button' $pnlGiris 345 217 250 36 'Giriş'
+    $lblGirisHata = Nesne 'Label' $pnlGiris 200 265 420 44 ''; $lblGirisHata.ForeColor = $Script:Kirmizi
+    $lnkUnuttum = Nesne 'LinkLabel' $pnlGiris 345 315 250 24 'Şifremi unuttum'
+
+    # ---------------- Ana ekran ----------------
+    $pnlAna = Nesne 'Panel' $form 0 0 800 560 ''
+    $tabs = Nesne 'TabControl' $pnlAna 10 10 780 490 ''
+    $tabKur = New-Object Windows.Forms.TabPage; $tabKur.Text = '  1 · Kurulum  '; $tabs.TabPages.Add($tabKur)
+    $tabAyar = New-Object Windows.Forms.TabPage; $tabAyar.Text = '  2 · Ayarlar  '; $tabs.TabPages.Add($tabAyar)
+    $tabCal = New-Object Windows.Forms.TabPage; $tabCal.Text = '  3 · Çalıştır  '; $tabs.TabPages.Add($tabCal)
+    $btnSifreDegis = Nesne 'Button' $pnlAna 10 512 160 36 'Şifreyi değiştir'
+    $lblSurum = Nesne 'Label' $pnlAna 185 520 300 24 ''; $lblSurum.ForeColor = $Script:Gri
+    $btnArka = Nesne 'Button' $pnlAna 560 510 230 40 'Arka plana al  ▸'; $btnArka.Font = $kalin
+
+    # --- 1 · Kurulum ---
+    $g1 = Nesne 'GroupBox' $tabKur 12 10 745 130 'Firebird istemcisi (fbclient.dll)'
+    $lblFb = Nesne 'Label' $g1 15 25 715 44 ''
+    $btnFbBul = Nesne 'Button' $g1 15 80 150 34 'Otomatik bul'
+    $btnFbSec = Nesne 'Button' $g1 175 80 150 34 'Dosya seç…'
+    $l = Nesne 'Label' $g1 340 78 395 44 'SEBO''nun kullandığı Firebird''ün kurulum klasöründe bulunur (ör. C:\Program Files\Firebird\…\bin).'; $l.ForeColor = $Script:Gri
+
+    $g2 = Nesne 'GroupBox' $tabKur 12 150 745 150 'PHP (ajanın çalıştığı motor — yönetici hakkı gerekmez)'
+    $lblPhp = Nesne 'Label' $g2 15 25 715 44 ''
+    $btnPhpKur = Nesne 'Button' $g2 15 75 150 34 'İndir ve kur'
+    $btnPhpZip = Nesne 'Button' $g2 175 75 170 34 'Zip dosyasından kur…'
+    $btnPhpDenetle = Nesne 'Button' $g2 355 75 150 34 'Yeniden denetle'
+    $lblPhpIs = Nesne 'Label' $g2 15 117 715 24 ''; $lblPhpIs.ForeColor = $Script:Mavi
+
+    $g3 = Nesne 'GroupBox' $tabKur 12 310 745 95 'Kısayollar'
+    $chkMasa = Nesne 'CheckBox' $g3 15 25 715 26 'Masaüstüne "SEBO Köprü" kısayolu koy'
+    $chkOto = Nesne 'CheckBox' $g3 15 55 715 26 'Windows oturumu açılınca ajanı arka planda kendiliğinden başlat (pencere açılmaz)'
+    $btnKurIleri = Nesne 'Button' $tabKur 597 415 160 36 'İleri: Ayarlar  ▸'
+
+    # --- 2 · Ayarlar ---
+    $y = 15
+    [void](Nesne 'Label' $tabAyar 15 ($y + 3) 175 24 'Site adresi')
+    $txtSite = Nesne 'TextBox' $tabAyar 195 $y 555 26 ''
+    $y += 40
+    [void](Nesne 'Label' $tabAyar 15 ($y + 3) 175 24 'Köprü anahtarı')
+    $txtAnahtar = Nesne 'TextBox' $tabAyar 195 $y 330 26 ''; $txtAnahtar.UseSystemPasswordChar = $true
+    $lblAnahtarDurum = Nesne 'Label' $tabAyar 535 ($y + 3) 220 24 ''
+    $y += 28
+    $l = Nesne 'Label' $tabAyar 195 $y 555 22 'Sitede: SEBO Eşleme › Köprü › "Anahtar üret" ile verilen anahtarı yapıştırın.'; $l.ForeColor = $Script:Gri
+    $y += 34
+    [void](Nesne 'Label' $tabAyar 15 ($y + 3) 175 24 'Firebird sunucusu')
+    $txtHost = Nesne 'TextBox' $tabAyar 195 $y 250 26 ''
+    [void](Nesne 'Label' $tabAyar 460 ($y + 3) 45 24 'Port')
+    $txtPort = Nesne 'TextBox' $tabAyar 505 $y 80 26 ''
+    $l = Nesne 'Label' $tabAyar 595 ($y + 3) 160 24 '(aynı makine: localhost)'; $l.ForeColor = $Script:Gri
+    $y += 40
+    [void](Nesne 'Label' $tabAyar 15 ($y + 3) 175 24 'Veritabanı dosyası')
+    $txtDb = Nesne 'TextBox' $tabAyar 195 $y 445 26 ''
+    $btnDb = Nesne 'Button' $tabAyar 650 ($y - 2) 100 30 'Gözat…'
+    $y += 40
+    [void](Nesne 'Label' $tabAyar 15 ($y + 3) 175 24 'Firebird kullanıcısı')
+    $txtUser = Nesne 'TextBox' $tabAyar 195 $y 250 26 ''
+    $y += 40
+    [void](Nesne 'Label' $tabAyar 15 ($y + 3) 175 24 'Firebird parolası')
+    $txtPass = Nesne 'TextBox' $tabAyar 195 $y 250 26 ''; $txtPass.UseSystemPasswordChar = $true
+    $lblPassDurum = Nesne 'Label' $tabAyar 455 ($y + 3) 300 24 ''
+    $y += 28
+    $l = Nesne 'Label' $tabAyar 195 $y 555 22 'Çoğu SEBO kurulumunda kullanıcı SYSDBA''dır; parolayı SEBO''yu kuran kişiden öğrenin.'; $l.ForeColor = $Script:Gri
+    $y += 34
+    $btnKaydet = Nesne 'Button' $tabAyar 195 $y 120 36 'Kaydet'
+    $btnDene = Nesne 'Button' $tabAyar 325 $y 250 36 'Kaydet ve bağlantıyı dene'
+    $y += 46
+    $txtDeneSonuc = Nesne 'TextBox' $tabAyar 15 $y 735 (440 - $y) ''
+    $txtDeneSonuc.Multiline = $true; $txtDeneSonuc.ReadOnly = $true; $txtDeneSonuc.ScrollBars = 'Vertical'
+    $txtDeneSonuc.Font = New-Object Drawing.Font('Consolas', 9.5)
+
+    # --- 3 · Çalıştır ---
+    $lblAjan = Nesne 'Label' $tabCal 15 12 740 32 ''; $lblAjan.Font = New-Object Drawing.Font('Segoe UI', 14, [Drawing.FontStyle]::Bold)
+    $lblSite = Nesne 'Label' $tabCal 15 48 740 44 ''
+    $lblTur = Nesne 'Label' $tabCal 15 92 740 24 ''; $lblTur.ForeColor = $Script:Gri
+    $btnBaslat = Nesne 'Button' $tabCal 15 122 150 40 '▶  Başlat'; $btnBaslat.Font = $kalin
+    $btnDurdur = Nesne 'Button' $tabCal 175 122 150 40 '■  Durdur'; $btnDurdur.Font = $kalin
+    $btnYeniden = Nesne 'Button' $tabCal 335 122 170 40 '↻  Yeniden başlat'
+    $lblCalNot = Nesne 'Label' $tabCal 515 120 240 44 'Ajan penceresizdir. "Arka plana al" deyince bu pencere kapanır, ajan çalışmaya devam eder.'; $lblCalNot.ForeColor = $Script:Gri
+    [void](Nesne 'Label' $tabCal 15 172 300 22 'Günlük (son satırlar)')
+    $txtLog = Nesne 'TextBox' $tabCal 15 196 740 250 ''
+    $txtLog.Multiline = $true; $txtLog.ReadOnly = $true; $txtLog.ScrollBars = 'Vertical'; $txtLog.WordWrap = $false
+    $txtLog.Font = New-Object Drawing.Font('Consolas', 9)
+
+    $timer = New-Object Windows.Forms.Timer
+    $timer.Interval = 2000
+
+    # ---------------- davranışlar ----------------
+
+    function Goster([string]$ne) {
+        $pnlYeni.Visible = ($ne -eq 'yeni'); $pnlGiris.Visible = ($ne -eq 'giris'); $pnlAna.Visible = ($ne -eq 'ana')
+        if ($ne -eq 'yeni') { $form.AcceptButton = $btnYeni; $form.ActiveControl = $txtYeni1 }
+        if ($ne -eq 'giris') {
+            $form.AcceptButton = $btnGiris
+            if ((Ajan-Pid) -gt 0) { $lblGirisDurum.Text = 'Ajan şu an arka planda ÇALIŞIYOR.' } else { $lblGirisDurum.Text = 'Ajan şu an çalışmıyor.' }
+            $form.ActiveControl = $txtGiris
+        }
+        if ($ne -eq 'ana') { $form.AcceptButton = $null }
+    }
+
+    function Kurulum-Yenile {
+        $a = $Script:A
+        if ($a.fb_istemci -and (Test-Path -LiteralPath $a.fb_istemci)) {
+            $lblFb.Text = '✓ ' + $a.fb_istemci + '  (' + (Dll-Mimari $a.fb_istemci) + ')'
+            $lblFb.ForeColor = $Script:Yesil
+        } else {
+            $lblFb.Text = '✗ Seçilmedi. "Otomatik bul"a basın; bulunamazsa fbclient.dll dosyasını kendiniz seçin.'
+            $lblFb.ForeColor = $Script:Kirmizi
+        }
+        if ((Test-Path -LiteralPath (Join-Path $Script:PhpDir 'php-win.exe')) -and $a.php_tamam) {
+            $lblPhp.Text = '✓ Kurulu — PHP ' + $a.php_surum + ' (' + $a.php_mimari + '), gerekli eklentiler tamam.'
+            $lblPhp.ForeColor = $Script:Yesil
+        } elseif (Test-Path -LiteralPath (Join-Path $Script:PhpDir 'php-win.exe')) {
+            $lblPhp.Text = '! PHP var ama eklentiler doğrulanmadı — "Yeniden denetle"ye basın.'
+            $lblPhp.ForeColor = $Script:Kirmizi
+        } else {
+            $lblPhp.Text = '✗ Kurulu değil. Önce Firebird istemcisini bulun, sonra "İndir ve kur"a basın (≈ 35 MB, php.net).'
+            $lblPhp.ForeColor = $Script:Kirmizi
+        }
+        $mesgul = ($null -ne $Script:Is)
+        $btnPhpKur.Enabled = -not $mesgul; $btnPhpZip.Enabled = -not $mesgul; $btnPhpDenetle.Enabled = -not $mesgul
+        $chkMasa.Checked = [bool]$a.masaustu; $chkOto.Checked = [bool]$a.oto_baslat
+    }
+
+    function Ayarlar-Doldur {
+        $a = $Script:A
+        $s = [string]$a.site_url
+        if (-not $s) { $s = Paket-Site $Script:Kaynak }
+        if (-not $s) { $s = Paket-Site $Script:Uygulama }
+        $txtSite.Text = $s
+        $txtAnahtar.Text = ''; $txtPass.Text = ''
+        $txtHost.Text = [string]$a.host; $txtPort.Text = [string]$a.port; $txtDb.Text = [string]$a.db; $txtUser.Text = [string]$a.user
+        if ($a.anahtar_k) { $lblAnahtarDurum.Text = '✓ kayıtlı (boş bırakın = aynı kalsın)'; $lblAnahtarDurum.ForeColor = $Script:Yesil } else { $lblAnahtarDurum.Text = '✗ girilmedi'; $lblAnahtarDurum.ForeColor = $Script:Kirmizi }
+        if ($a.pass_k) { $lblPassDurum.Text = '✓ kayıtlı (boş bırakın = aynı kalsın)'; $lblPassDurum.ForeColor = $Script:Yesil } else { $lblPassDurum.Text = '✗ girilmedi'; $lblPassDurum.ForeColor = $Script:Kirmizi }
+    }
+
+    # Ayarlar sekmesindeki alanları kaydeder; '' = başarılı, değilse hata metni.
+    function Ayarlar-Kaydet {
+        $yeni = @{}
+        foreach ($k in $Script:A.Keys) { $yeni[$k] = $Script:A[$k] }
+        $yeni.site_url = $txtSite.Text.Trim()
+        $yeni.host = $txtHost.Text.Trim(); $yeni.port = $txtPort.Text.Trim(); $yeni.db = $txtDb.Text.Trim(); $yeni.user = $txtUser.Text.Trim()
+        if ($txtAnahtar.Text.Trim()) {
+            $an = Anahtar-Bicimi $txtAnahtar.Text
+            if (-not $an) { return 'Köprü anahtarı geçersiz görünüyor (en az 32 karakter, boşluksuz). Sitedeki anahtarı tam olarak kopyalayın.' }
+            $yeni.anahtar_k = Gizle $an
+        }
+        if ($txtPass.Text) { $yeni.pass_k = Gizle $txtPass.Text }
+        $h = Ayar-Denetle $yeni
+        if ($h) { return $h }
+        Ayar-Php-Yaz $yeni
+        Ayar-Yaz $yeni
+        $Script:A = $yeni
+        Ayarlar-Doldur
+        return ''
+    }
+
+    function Calistir-Yenile {
+        $p = Ajan-Pid
+        if ($p -gt 0) {
+            $lblAjan.Text = '●  Ajan ÇALIŞIYOR  (işlem ' + $p + ')'; $lblAjan.ForeColor = $Script:Yesil
+            $c = Canli-Metni (Canli-Oku)
+            $lblSite.Text = $c[0]; $lblTur.Text = $c[1]
+        } else {
+            $lblAjan.Text = '●  Ajan DURDU'; $lblAjan.ForeColor = $Script:Kirmizi
+            $h = Hazir-Mi $Script:A
+            if ($h) { $lblSite.Text = 'Başlatmadan önce: ' + $h } else { $lblSite.Text = 'Hazır. "Başlat"a basın.' }
+            $lblTur.Text = ''
+        }
+        $btnBaslat.Enabled = ($p -eq 0); $btnDurdur.Enabled = ($p -gt 0); $btnYeniden.Enabled = ($p -gt 0)
+        $yeni = Dosya-Kuyruk (Join-Path $Script:Veri 'ajan.log') 200
+        if ($txtLog.Text -ne $yeni) { $txtLog.Text = $yeni; $txtLog.SelectionStart = $txtLog.Text.Length; $txtLog.ScrollToCaret() }
+        # Başlatılan ajan hemen kapandıysa nedenini söyle
+        $sb = $Script:SonBaslatilan
+        if ($sb -and $sb.HasExited) {
+            $Script:SonBaslatilan = $null
+            $kod = $sb.ExitCode
+            if ($kod -eq 2) { Mesaj 'Ajan ayarları okuyamadı. 2 · Ayarlar sekmesinde "Kaydet ve bağlantıyı dene"ye basın.' 'hata' }
+            elseif ($kod -eq 4) { Mesaj 'Ajan zaten çalışıyor.' 'bilgi' }
+            elseif ($kod -ne 0) { Mesaj ('Ajan başladıktan hemen sonra kapandı (kod ' + $kod + '). Günlüğe ve 2 · Ayarlar › "Kaydet ve bağlantıyı dene" sonucuna bakın.') 'hata' }
+        }
+    }
+
+    function Baslat-Dugmesi {
+        $h = Hazir-Mi $Script:A
+        if ($h) { Mesaj ('Ajan başlatılamaz: ' + $h) 'uyari'; return $false }
+        if ((Ajan-Pid) -gt 0) { return $true }
+        Remove-Item -LiteralPath (Join-Path $Script:Veri 'DUR') -ErrorAction SilentlyContinue
+        try { $Script:SonBaslatilan = Ajan-Baslat $Script:A } catch { Mesaj ('Ajan başlatılamadı: ' + $_.Exception.Message) 'hata'; return $false }
+        Start-Sleep -Milliseconds 800
+        Calistir-Yenile
+        return $true
+    }
+
+    function Durdur-Dugmesi {
+        $form.Cursor = [Windows.Forms.Cursors]::WaitCursor
+        try { $ok = Ajan-Durdur-Bekle 20 $false } finally { $form.Cursor = [Windows.Forms.Cursors]::Default }
+        if (-not $ok) {
+            if ((Sor 'Ajan 20 saniyede kapanmadı (uzun bir okuma sürüyor olabilir). Zorla kapatılsın mı? Yarım kalan okuma bir sonraki turda baştan yapılır.' '2') -eq 'Yes') {
+                $ok = Ajan-Durdur-Bekle 1 $true
+            }
+        }
+        Calistir-Yenile
+        return $ok
+    }
+
+    # Paket indirilen klasörden açıldıysa programı %LOCALAPPDATA%\SeboKopru\uygulama'ya kur / güncelle.
+    function Kurulum-Esitle {
+        if (Ayni-Klasor $Script:Kaynak $Script:Uygulama) { return }
+        if (-not (Test-Path -LiteralPath (Join-Path $Script:Kaynak 'program\ajan.php'))) { return }
+        $yeniS = Paket-Surum $Script:Kaynak
+        $eskiS = Paket-Surum $Script:Uygulama
+        if ($eskiS -and $yeniS -and $yeniS -lt $eskiS) {
+            Mesaj ('Bilgisayarda daha yeni bir sürüm (' + $eskiS + ') kurulu; bu paket (' + $yeniS + ') kurulmadı.') 'uyari'
+            return
+        }
+        $calisiyordu = ((Ajan-Pid) -gt 0)
+        if ($calisiyordu) { [void](Ajan-Durdur-Bekle 20 $true) }
+        if (-not (Test-Path -LiteralPath $Script:Uygulama)) { [void](New-Item -ItemType Directory -Path $Script:Uygulama -Force) }
+        $prog = Join-Path $Script:Uygulama 'program'
+        if (Test-Path -LiteralPath $prog) { Remove-Item -LiteralPath $prog -Recurse -Force }
+        Copy-Item -Path (Join-Path $Script:Kaynak '*') -Destination $Script:Uygulama -Recurse -Force
+        Get-ChildItem -LiteralPath $Script:Uygulama -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
+        if (-not $Script:A.site_url) { $Script:A.site_url = Paket-Site $Script:Kaynak }
+        Ayar-Yaz $Script:A
+        try { Kisayollari-Uygula $Script:A } catch { }
+        if ($calisiyordu -and -not (Hazir-Mi $Script:A)) { try { $Script:SonBaslatilan = Ajan-Baslat $Script:A } catch { } }
+        if ($eskiS) { $ne = 'güncellendi (' + $eskiS + ' → ' + $yeniS + ')' } else { $ne = 'bilgisayarınıza kuruldu' }
+        Mesaj ('SEBO Köprü ' + $ne + '.' + [Environment]::NewLine + [Environment]::NewLine + 'Bundan sonra masaüstündeki "SEBO Köprü" simgesini kullanın; indirdiğiniz zip''i ve açtığınız klasörü silebilirsiniz.') 'bilgi'
+    }
+
+    function Ana-Ekran {
+        Kurulum-Esitle
+        Kurulum-Yenile
+        Ayarlar-Doldur
+        Calistir-Yenile
+        $s = Paket-Surum $Script:Uygulama
+        if (-not $s) { $s = Paket-Surum $Script:Kaynak }
+        $lblSurum.Text = 'Sürüm ' + [string]$s
+        if (-not $Script:A.php_tamam -or -not $Script:A.fb_istemci) { $tabs.SelectedTab = $tabKur }
+        elseif (Ayar-Denetle $Script:A) { $tabs.SelectedTab = $tabAyar }
+        else { $tabs.SelectedTab = $tabCal }
+        Goster 'ana'
+        $timer.Start()
+    }
+
+    # PHP'yi kendi ayarlarımızla çalıştırır (arka planda); bitince & $bitince $kod $cikti
+    function Php-Calistir([string]$argumanlar, [scriptblock]$bitince, [bool]$sirGerek) {
+        $psi = New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName = Join-Path $Script:PhpDir 'php.exe'
+        $psi.Arguments = $argumanlar
+        if ($sirGerek) { Ortam-Hazirla $psi $Script:A }
+        else {
+            $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+            $psi.EnvironmentVariables['PHPRC'] = $Script:PhpDir
+            $yol = $Script:PhpDir
+            if ($Script:A.fb_istemci) { $yol = (Split-Path -Parent $Script:A.fb_istemci) + ';' + $yol }
+            $psi.EnvironmentVariables['PATH'] = $yol + ';' + $env:PATH
+        }
+        $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+        $p = [Diagnostics.Process]::Start($psi)
+        $t = New-Object Windows.Forms.Timer
+        $t.Interval = 300
+        $t.Tag = @{ p = $p; o = $p.StandardOutput.ReadToEndAsync(); e = $p.StandardError.ReadToEndAsync(); bitince = $bitince; bas = Get-Date }
+        $t.Add_Tick({
+            param($s, $ev)
+            $d = $s.Tag
+            $bitti = $d.p.HasExited -and $d.o.IsCompleted -and $d.e.IsCompleted
+            if (-not $bitti -and ((Get-Date) - $d.bas).TotalSeconds -gt 120) { try { $d.p.Kill() } catch { }; $bitti = $true }
+            if (-not $bitti) { return }
+            $s.Stop()
+            $cikti = ''
+            if ($d.o.IsCompleted) { $cikti += $d.o.Result }
+            if ($d.e.IsCompleted) { $cikti += $d.e.Result }
+            $kod = -1
+            if ($d.p.HasExited) { $kod = $d.p.ExitCode }
+            $s.Dispose()
+            & $d.bitince $kod $cikti
+        })
+        $t.Start()
+    }
+
+    function Php-Denetle {
+        if (-not (Test-Path -LiteralPath (Join-Path $Script:PhpDir 'php.exe'))) { Kurulum-Yenile; return }
+        $lblPhpIs.Text = 'PHP denetleniyor…'
+        Php-Calistir '-d display_startup_errors=1 -d display_errors=stdout -r "echo PHP_VERSION, PHP_EOL, PHP_INT_SIZE * 8, PHP_EOL; foreach (get_loaded_extensions() as $e) echo strtolower($e), PHP_EOL;"' {
+            param($kod, $cikti)
+            $eksik = Php-Eksik-Eklentiler $cikti
+            $Script:A.php_surum = Php-Surum-Satiri $cikti
+            if ($cikti -match '(?m)^32\s*$') { $Script:A.php_mimari = 'x86' } else { $Script:A.php_mimari = 'x64' }
+            $Script:A.php_tamam = ($kod -eq 0 -and $eksik.Count -eq 0)
+            Ayar-Yaz $Script:A
+            if ($Script:A.php_tamam) { $lblPhpIs.Text = 'PHP hazır.' }
+            else {
+                $not = ''
+                if ($cikti -match 'not compatible|vcruntime') { $not = ' VC++ çalışma kitaplığı eski: "İndir ve kur"u yeniden deneyin.' }
+                elseif ($eksik -contains 'pdo_firebird') {
+                    $fbm = ''
+                    if ($Script:A.fb_istemci) { $fbm = Dll-Mimari $Script:A.fb_istemci }
+                    $not = ' pdo_firebird yüklenemedi: Firebird istemcisi (' + $fbm + ') ile PHP (' + $Script:A.php_mimari + ') aynı mimaride olmalı. Doğru fbclient.dll''i seçip "İndir ve kur"a yeniden basın.'
+                }
+                $lblPhpIs.Text = ''
+                $metin = $cikti.Trim()
+                if ($metin.Length -gt 600) { $metin = $metin.Substring(0, 600) + '…' }
+                Mesaj ('PHP denetimi başarısız (kod ' + $kod + '). Eksik: ' + ($eksik -join ', ') + '.' + $not + [Environment]::NewLine + [Environment]::NewLine + $metin) 'hata'
+            }
+            Kurulum-Yenile
+        } $false
+    }
+
+    function Php-Kur([string]$zipDosya) {
+        if (-not $Script:A.fb_istemci) { Mesaj 'Önce Firebird istemcisini bulun ya da seçin: PHP onunla aynı mimaride (64/32 bit) kurulur.' 'uyari'; return }
+        if ((Ajan-Pid) -gt 0) {
+            if ((Sor 'PHP yeniden kurulurken ajan durdurulmalı. Durdurulsun mu?' '2') -ne 'Yes') { return }
+            [void](Ajan-Durdur-Bekle 20 $true)
+        }
+        $mimari = Dll-Mimari $Script:A.fb_istemci
+        if ($mimari -eq 'x86') { $pm = 'x86'; $vm = 'win32' } else { $pm = 'x64'; $vm = 'amd64' }
+        $vcGerek = -not (Vc-Yeterli $pm)
+        $durum = [hashtable]::Synchronized(@{ metin = 'Başlıyor…' })
+        $ps = [powershell]::Create()
+        [void]$ps.AddScript($Script:PhpKurIsi)
+        [void]$ps.AddArgument(($Script:PhpUrl -f $pm)).AddArgument($zipDosya).AddArgument(($Script:VcUrl -f $vm)).AddArgument($vcGerek)
+        [void]$ps.AddArgument($Script:PhpDir).AddArgument((Php-Ini-Metni $Script:PhpDir)).AddArgument($durum)
+        $Script:A.php_tamam = $false
+        Ayar-Yaz $Script:A
+        $Script:Is = @{ ps = $ps; h = $ps.BeginInvoke(); durum = $durum }
+        Kurulum-Yenile
+        $t = New-Object Windows.Forms.Timer
+        $t.Interval = 300
+        $t.Add_Tick({
+            param($s, $ev)
+            $i = $Script:Is
+            $lblPhpIs.Text = [string]$i.durum.metin
+            if (-not $i.h.IsCompleted) { return }
+            $s.Stop(); $s.Dispose()
+            $hata = ''
+            try { [void]$i.ps.EndInvoke($i.h) } catch { $hata = $_.Exception.Message; if ($_.Exception.InnerException) { $hata = $_.Exception.InnerException.Message } }
+            if (-not $hata -and $i.ps.Streams.Error.Count -gt 0) { $hata = [string]$i.ps.Streams.Error[0] }
+            $i.ps.Dispose()
+            $Script:Is = $null
+            if ($hata) {
+                $lblPhpIs.Text = ''
+                Kurulum-Yenile
+                Mesaj ('PHP kurulamadı: ' + $hata + [Environment]::NewLine + [Environment]::NewLine + 'İnternet erişimi yoksa PHP 8.3 NTS zip dosyasını (windows.php.net) başka yerden indirip "Zip dosyasından kur…" ile seçebilirsiniz.') 'hata'
+            } else {
+                Php-Denetle
+            }
+        })
+        $t.Start()
+    }
+
+    # ---- olaylar ----
+    $btnYeni.Add_Click({
+        $h = Sifre-Kurali $txtYeni1.Text $txtYeni2.Text
+        if ($h) { $lblYeniHata.Text = $h; return }
+        Sifre-Belirle $Script:A $txtYeni1.Text
+        Ayar-Yaz $Script:A
+        $txtYeni1.Text = ''; $txtYeni2.Text = ''
+        Ana-Ekran
+    })
+
+    $btnGiris.Add_Click({
+        if (Sifre-Dogru $Script:A $txtGiris.Text) {
+            $txtGiris.Text = ''; $lblGirisHata.Text = ''; $Script:Yanlis = 0
+            Ana-Ekran
+            return
+        }
+        $txtGiris.Text = ''
+        $Script:Yanlis++
+        if ($Script:Yanlis -ge 5) {
+            $btnGiris.Enabled = $false; $txtGiris.Enabled = $false
+            $lblGirisHata.Text = 'Çok fazla yanlış deneme. 30 saniye bekleyin.'
+            $bt = New-Object Windows.Forms.Timer; $bt.Interval = 30000
+            $bt.Add_Tick({ param($s, $ev) $s.Stop(); $s.Dispose(); $Script:Yanlis = 0; $btnGiris.Enabled = $true; $txtGiris.Enabled = $true; $lblGirisHata.Text = ''; $txtGiris.Focus() | Out-Null })
+            $bt.Start()
+        } else {
+            $lblGirisHata.Text = 'Şifre yanlış.'
+        }
+    })
+
+    $lnkUnuttum.Add_LinkClicked({
+        $m = 'Şifre kurtarılamaz. Sıfırlarsanız:' + [Environment]::NewLine + '• ajan durdurulur,' + [Environment]::NewLine + '• kayıtlı köprü anahtarı ve Firebird parolası silinir (yeniden girmeniz gerekir),' + [Environment]::NewLine + '• yeni bir program şifresi belirlersiniz.' + [Environment]::NewLine + [Environment]::NewLine + 'Sıfırlansın mı?'
+        if ((Sor $m '2') -ne 'Yes') { return }
+        [void](Ajan-Durdur-Bekle 10 $true)
+        $eski = $Script:A
+        $Script:A = Ayar-Varsayilan
+        foreach ($k in @('site_url', 'host', 'port', 'db', 'user', 'fb_istemci', 'php_mimari', 'php_surum', 'php_tamam', 'masaustu', 'oto_baslat')) { $Script:A[$k] = $eski[$k] }
+        Ayar-Yaz $Script:A
+        Remove-Item -LiteralPath $Script:AyarPhp, (Join-Path $Script:Veri 'canli.json') -ErrorAction SilentlyContinue
+        Goster 'yeni'
+    })
+
+    $btnFbBul.Add_Click({
+        $form.Cursor = [Windows.Forms.Cursors]::WaitCursor
+        try { $adaylar = @(Fbclient-Ara) } finally { $form.Cursor = [Windows.Forms.Cursors]::Default }
+        if ($adaylar.Count -eq 0) { Mesaj 'Bu bilgisayarda fbclient.dll bulunamadı. "Dosya seç…" ile kendiniz gösterin (SEBO''nun ya da Firebird''ün kurulum klasöründe olur).' 'uyari'; return }
+        $Script:A.fb_istemci = $adaylar[0].yol
+        Ayar-Yaz $Script:A
+        Kurulum-Yenile
+        if ($Script:A.php_tamam -and $Script:A.php_mimari -ne $adaylar[0].mimari) { Mesaj 'Bulunan Firebird istemcisinin mimarisi kurulu PHP''den farklı; "İndir ve kur"a yeniden basın.' 'uyari' }
+    })
+
+    $btnFbSec.Add_Click({
+        $d = New-Object Windows.Forms.OpenFileDialog
+        $d.Title = 'fbclient.dll dosyasını seçin'
+        $d.Filter = 'Firebird istemcisi (fbclient.dll)|fbclient.dll|DLL dosyaları (*.dll)|*.dll'
+        if ($d.ShowDialog($form) -ne 'OK') { return }
+        $m = Dll-Mimari $d.FileName
+        if (-not $m) { Mesaj 'Bu dosya geçerli bir Windows DLL''i değil.' 'hata'; return }
+        if ([IO.Path]::GetFileName($d.FileName) -ine 'fbclient.dll') { Mesaj 'Dosyanın adı fbclient.dll olmalı (gds32.dll ise aynı klasörde fbclient.dll arayın).' 'uyari'; return }
+        $Script:A.fb_istemci = $d.FileName
+        Ayar-Yaz $Script:A
+        Kurulum-Yenile
+    })
+
+    $btnPhpKur.Add_Click({ Php-Kur '' })
+    $btnPhpZip.Add_Click({
+        $d = New-Object Windows.Forms.OpenFileDialog
+        $d.Title = 'PHP 8.3 NTS Windows zip paketini seçin'
+        $d.Filter = 'Zip (*.zip)|*.zip'
+        if ($d.ShowDialog($form) -eq 'OK') { Php-Kur $d.FileName }
+    })
+    $btnPhpDenetle.Add_Click({ Php-Denetle })
+
+    $chkMasa.Add_Click({ $Script:A.masaustu = $chkMasa.Checked; Ayar-Yaz $Script:A; try { Kisayollari-Uygula $Script:A } catch { Mesaj ('Kısayol yazılamadı: ' + $_.Exception.Message) 'hata' } })
+    $chkOto.Add_Click({ $Script:A.oto_baslat = $chkOto.Checked; Ayar-Yaz $Script:A; try { Kisayollari-Uygula $Script:A } catch { Mesaj ('Kısayol yazılamadı: ' + $_.Exception.Message) 'hata' } })
+    $btnKurIleri.Add_Click({ $tabs.SelectedTab = $tabAyar })
+
+    $btnDb.Add_Click({
+        $d = New-Object Windows.Forms.OpenFileDialog
+        $d.Title = 'SEBO veritabanı dosyasını seçin'
+        $d.Filter = 'Firebird veritabanı (*.fdb;*.gdb)|*.fdb;*.gdb|Tüm dosyalar (*.*)|*.*'
+        try { if ($txtDb.Text -and (Test-Path -LiteralPath (Split-Path -Parent $txtDb.Text))) { $d.InitialDirectory = Split-Path -Parent $txtDb.Text } } catch { }
+        if ($d.ShowDialog($form) -eq 'OK') {
+            $txtDb.Text = $d.FileName
+            if ($d.FileName.StartsWith('\\')) { Mesaj 'Ağ yolu seçtiniz. Firebird ağ yolunu kabul etmez: dosyanın bulunduğu makinedeki yolu (ör. D:\SEBO\DATA\…) yazın ve "Firebird sunucusu" alanına o makinenin adını girin.' 'uyari' }
+        }
+    })
+
+    $btnKaydet.Add_Click({
+        $h = Ayarlar-Kaydet
+        if ($h) { Mesaj $h 'uyari'; return }
+        $txtDeneSonuc.Text = 'Kaydedildi. ' + (Get-Date).ToString('HH:mm:ss')
+        if ((Ajan-Pid) -gt 0) { $txtDeneSonuc.Text += [Environment]::NewLine + 'Ajan çalışıyor: yeni ayarların geçmesi için 3 · Çalıştır › "Yeniden başlat"a basın.' }
+    })
+
+    $btnDene.Add_Click({
+        $h = Ayarlar-Kaydet
+        if ($h) { Mesaj $h 'uyari'; return }
+        $h = Hazir-Mi $Script:A
+        if ($h) { $txtDeneSonuc.Text = 'Denenemedi: ' + $h; return }
+        $btnDene.Enabled = $false
+        $txtDeneSonuc.Text = 'Kaydedildi. Bağlantı deneniyor (Firebird + site)…'
+        try { Php-Calistir ('-d display_startup_errors=1 -d display_errors=stderr "' + (Join-Path $Script:Uygulama 'program\ajan.php') + '" --dene') {
+            param($kod, $cikti)
+            $btnDene.Enabled = $true
+            $s = $cikti.Trim() + [Environment]::NewLine + [Environment]::NewLine
+            if ($kod -eq 0) { $s += '✓ TAMAM — Firebird ve site bağlantısı çalışıyor. 3 · Çalıştır sekmesinden ajanı başlatabilirsiniz.' }
+            else {
+                $s += '✗ Sorun var (kod ' + $kod + ').'
+                if ($cikti -match 'Firebird: HATA') { $s += ' Firebird sunucusu / veritabanı yolu / kullanıcı / parolayı kontrol edin.' }
+                if ($cikti -match 'Site: HATA') { $s += ' Site adresini ve köprü anahtarını kontrol edin (anahtar sitede yeniden üretildiyse yenisini girin).' }
+            }
+            $txtDeneSonuc.Text = $s
+        } $true } catch { $btnDene.Enabled = $true; $txtDeneSonuc.Text = 'Denenemedi: ' + $_.Exception.Message }
+    })
+
+    $btnBaslat.Add_Click({ [void](Baslat-Dugmesi) })
+    $btnDurdur.Add_Click({ [void](Durdur-Dugmesi) })
+    $btnYeniden.Add_Click({ if (Durdur-Dugmesi) { [void](Baslat-Dugmesi) } })
+
+    $tabs.Add_SelectedIndexChanged({ if ($tabs.SelectedTab -eq $tabCal) { Calistir-Yenile } })
+    $timer.Add_Tick({ if ($pnlAna.Visible -and $tabs.SelectedTab -eq $tabCal) { Calistir-Yenile } })
+
+    $btnArka.Add_Click({
+        if ((Ajan-Pid) -eq 0) {
+            $h = Hazir-Mi $Script:A
+            if (-not $h) {
+                $c = Sor 'Ajan çalışmıyor. Başlatılıp arka plana alınsın mı?' '3'
+                if ($c -eq 'Cancel') { return }
+                if ($c -eq 'Yes' -and -not (Baslat-Dugmesi)) { return }
+            } elseif ((Sor ('Ajan çalışmıyor (' + $h + '). Program yine de kapatılsın mı?') '2') -ne 'Yes') { return }
+        }
+        $form.Close()
+    })
+
+    $btnSifreDegis.Add_Click({
+        $f = New-Object Windows.Forms.Form
+        $f.SuspendLayout(); $f.AutoScaleDimensions = New-Object Drawing.SizeF(96, 96); $f.AutoScaleMode = [Windows.Forms.AutoScaleMode]::Dpi
+        $f.Text = 'Şifreyi değiştir'; $f.ClientSize = New-Object Drawing.Size(420, 210); $f.StartPosition = 'CenterParent'
+        $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.Font = $font
+        [void](Nesne 'Label' $f 15 20 150 24 'Şu anki şifre'); $e0 = Nesne 'TextBox' $f 170 17 230 26 ''; $e0.UseSystemPasswordChar = $true
+        [void](Nesne 'Label' $f 15 58 150 24 'Yeni şifre'); $e1 = Nesne 'TextBox' $f 170 55 230 26 ''; $e1.UseSystemPasswordChar = $true
+        [void](Nesne 'Label' $f 15 96 150 24 'Yeni şifre (tekrar)'); $e2 = Nesne 'TextBox' $f 170 93 230 26 ''; $e2.UseSystemPasswordChar = $true
+        $ok = Nesne 'Button' $f 170 140 110 34 'Değiştir'; $ip = Nesne 'Button' $f 290 140 110 34 'Vazgeç'
+        $ip.DialogResult = 'Cancel'; $f.CancelButton = $ip; $f.AcceptButton = $ok
+        $f.ResumeLayout($false)
+        $ok.Add_Click({
+            if (-not (Sifre-Dogru $Script:A $e0.Text)) { Mesaj 'Şu anki şifre yanlış.' 'hata'; return }
+            $h = Sifre-Kurali $e1.Text $e2.Text
+            if ($h) { Mesaj $h 'uyari'; return }
+            Sifre-Belirle $Script:A $e1.Text
+            Ayar-Yaz $Script:A
+            $f.DialogResult = 'OK'
+            $f.Close()
+        })
+        if ($f.ShowDialog($form) -eq 'OK') { Mesaj 'Şifre değiştirildi.' 'bilgi' }
+        $f.Dispose()
+    })
+
+    $form.Add_FormClosing({
+        param($s, $ev)
+        if ($null -ne $Script:Is) {
+            if ((Sor 'PHP kurulumu sürüyor. Yine de kapatılsın mı? (Kurulum yarıda kalır.)' '2') -ne 'Yes') { $ev.Cancel = $true; return }
+        }
+        $timer.Stop()
+    })
+
+    $form.ResumeLayout($false)
+    $form.Add_Shown({ $form.Activate() })
+    if ($Script:A.sifre_ozet) { Goster 'giris' } else { Goster 'yeni' }
+    [void]$form.ShowDialog()
+    $form.Dispose()
+}
+
+# =========================================================
+# Giriş noktası
+# =========================================================
+if ($env:SEBO_KOPRU_ARAYUZ_TEST -eq '1') { return }   # testler yalnız fonksiyonları yükler
+
+if ($Arkaplan) {
+    # Oturum açılışı: pencere yok, şifre yok; yalnız ayarlar tamamsa ve ajan çalışmıyorsa başlatır.
+    try {
+        $a = Ayar-Oku
+        if (-not (Hazir-Mi $a) -and (Ajan-Pid) -eq 0) {
+            Remove-Item -LiteralPath (Join-Path $Script:Veri 'DUR') -ErrorAction SilentlyContinue
+            [void](Ajan-Baslat $a)
+        }
+    } catch { }
+    exit 0
+}
+
+$mutex = New-Object Threading.Mutex($false, 'Local\SeboKopruArayuz')
+if (-not $mutex.WaitOne(0)) {
+    Add-Type -AssemblyName System.Windows.Forms
+    [void][Windows.Forms.MessageBox]::Show('SEBO Köprü penceresi zaten açık (görev çubuğuna bakın).', 'SEBO Köprü')
+    exit 0
+}
+try {
+    Arayuz-Calistir
+} catch {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        [void][Windows.Forms.MessageBox]::Show('Beklenmeyen hata: ' + $_.Exception.Message + [Environment]::NewLine + [Environment]::NewLine + $_.ScriptStackTrace, 'SEBO Köprü', 'OK', 'Error')
+    } catch { }
+} finally {
+    $mutex.ReleaseMutex()
+    $mutex.Dispose()
+}
+exit 0
