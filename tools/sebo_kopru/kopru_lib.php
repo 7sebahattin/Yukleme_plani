@@ -20,7 +20,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php'] as $__f) {
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.2.1';
+const SEBO_AJAN_SURUM = '1.2.2';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_PALET_SAYFA = 1000;         // Faz 2: tam okumada sayfa başına başlık (= bir istek)

@@ -138,3 +138,23 @@ while (((Get-Date) - $t0).TotalSeconds -lt 6 -and -not (Test-Path $nb.dosya)) { 
 $nb.bitti = $true; [void]$ps.EndInvoke($h); $ps.Dispose()
 $nm = ''; if (Test-Path $nb.dosya) { $nm = [IO.File]::ReadAllText($nb.dosya) }
 Ok 'Bekçi: donmada son adım günlüğe yazılır' ($nm -match 'DONMA' -and $nm -match 'php-win\.exe açılıyor') $nm
+
+# --- v652: süreç açılışı arka plan iş parçacığında (sır çözme + Process.Start pencereyi dondurmaz) ---
+$Script:A = Ayar-Varsayilan
+$T = Surec-Tanimi 'x' 'y' $Script:A $true $false
+Ok 'Surec-Tanimi: sırlar ŞİFRELİ taşınır, ayar yolu ve PHPRC ortamda' ($T.gizli.ContainsKey('SEBO_KOPRU_ANAHTAR') -and $T.gizli.ContainsKey('SEBO_FB_PASS') -and $T.env.PHPRC -eq $Script:PhpDir -and $T.env.SEBO_KOPRU_AYAR -eq $Script:AyarPhp) ''
+$T2 = Surec-Tanimi 'x' 'y' $Script:A $false $true
+Ok 'Surec-Tanimi: sırsız PHP denetiminde sır yok' ($T2.gizli.Count -eq 0 -and -not $T2.env.ContainsKey('SEBO_KOPRU_AYAR')) ''
+$pw = (Get-Process -Id $PID).Path
+$T3 = @{ dosya = $pw; arg = '-NoProfile -Command "[Console]::Out.Write($env:SEBO_DENE); exit 3"'; calisma = $Veri; env = @{ SEBO_DENE = 'merhaba' }; gizli = @{}; entropi = $null; yonlendir = $true; log = (Join-Path $Veri 'arayuz.log') }
+$is = Surec-Arkada $T3
+$t0 = Get-Date
+while (-not (Surec-Bitti $is) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100 }
+$ok3 = $false
+if ($is.S.surec) { $is.S.surec.WaitForExit(30000) | Out-Null; $ok3 = ($is.S.surec.ExitCode -eq 3 -and $is.S.o.Result -eq 'merhaba') }
+Ok 'Surec-Arkada: ayrı iş parçacığında açar, ortam + çıktı + çıkış kodu doğru' $ok3 ($is.S.hata + ' ' + $is.S.asama)
+$is = Surec-Arkada (@{ dosya = (Join-Path $Veri 'yok.exe'); arg = ''; calisma = ''; env = @{}; gizli = @{}; entropi = $null; yonlendir = $false; log = (Join-Path $Veri 'arayuz.log') })
+$t0 = Get-Date
+while (-not (Surec-Bitti $is) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100 }
+Ok 'Surec-Arkada: açılamayan süreçte hata + adım döner (pencere çökmez)' ($is.S.bitti -and $is.S.hata -ne '' -and $is.S.asama -match 'işlem açılıyor') $is.S.hata
+Ok 'Surec-Arkada: adımlar arayuz.log''a yazılır' ([IO.File]::ReadAllText((Join-Path $Veri 'arayuz.log')) -match 'Başlat: işlem açıldı \(işlem \d+') ''
