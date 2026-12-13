@@ -37,3 +37,20 @@ storage/siparis/*
 
 # WhatsApp servis sırları (Evolution API anahtarı, PostgreSQL parolası, webhook belirteci) — yalnız .env.example girer
 whatsapp-service/.env
+
+# SEBO Firebird (docs/SEBO_FAZ0_TEKNIK.md) — veritabanı dosyaları, yedekleri ve bağlantı sırları ASLA depoya girmez
+*.fdb
+*.FDB
+*.gdb
+*.GDB
+*.fbk
+*.FBK
+sebo.local.php
+.env.sebo
+tools/sebo_kopru/ayar.php
+tools/sebo_kopru/durum.json
+tools/sebo_kopru/ajan.log*
+tools/sebo_kopru/ajan.pid
+tools/sebo_kopru/ajan.kilit
+tools/sebo_kopru/DUR
+tools/sebo_kopru/php/

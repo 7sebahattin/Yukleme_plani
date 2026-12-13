@@ -37,9 +37,9 @@ function csrf(): string { if (session_status() === PHP_SESSION_NONE) session_sta
 
 echo "=== 1. Kaynak: hiçbir kart / POST dalı kaldırılmadı ===\n";
 $kaynak = (string)file_get_contents($ROOT . '/migrate.php');
-ok('58 kart sarıldı (mg_kart_ac / mg_kart_kapat eşli)', preg_match_all("/<\?php mg_kart_ac\(/", $kaynak) === 58 && preg_match_all('/<\?php mg_kart_kapat\(\); \?>/', $kaynak) === 58);
+ok('59 kart sarıldı (mg_kart_ac / mg_kart_kapat eşli)', preg_match_all("/<\?php mg_kart_ac\(/", $kaynak) === 59 && preg_match_all('/<\?php mg_kart_kapat\(\); \?>/', $kaynak) === 59);
 ok('sarılmamış üst düzey .card kalmadı', preg_match('/^  <div class="card"/m', $kaynak) === 0);
-foreach (['pdks', 'pdks_gunluk', 'pdks_hakedis', 'pdks_cari', 'pdks_gunluk_faz8a', 'pdks_faz8b', 'pdks_gunluk_faz8j', 'pdks_faz9d', 'pdks_cavus_ucret', 'pdks_cavus_b', 'pdks_kart_tanim', 'pdks_ters', 'pdks_saat', 'pdks_yevmiye', 'pdks_servis', 'mail', 'siparis', 'siparis_sofor', 'siparis_yurtici_gumruk', 'siparis_odeme', 'siparis_evrak_gecis', 'urun_siparis', 'frugro', 'cari', 'cari_ek', 'stok', 'stok_ek', 'stok_ihracat', 'fatura', 'kasa', 'doviz', 'ceksenet', 'puantaj_isaret', 'puantaj_giris', 'beyansiz_yukleme', 'cekirdek_sema', 'kantar_fisno_uniq', 'perf_indeksler', 'genel_muhasebe', 'edonusum', 'erp_mutabakat', 'whatsapp', 'erp_faz234_temizle', 'bi_raporlama', 'operasyon_tanim', 'sabit_buyuk_harf'] as $ne) {
+foreach (['pdks', 'pdks_gunluk', 'pdks_hakedis', 'pdks_cari', 'pdks_gunluk_faz8a', 'pdks_faz8b', 'pdks_gunluk_faz8j', 'pdks_faz9d', 'pdks_cavus_ucret', 'pdks_cavus_b', 'pdks_kart_tanim', 'pdks_ters', 'pdks_saat', 'pdks_yevmiye', 'pdks_servis', 'mail', 'siparis', 'siparis_sofor', 'siparis_yurtici_gumruk', 'siparis_odeme', 'siparis_evrak_gecis', 'urun_siparis', 'frugro', 'cari', 'cari_ek', 'stok', 'stok_ek', 'stok_ihracat', 'fatura', 'kasa', 'doviz', 'ceksenet', 'puantaj_isaret', 'puantaj_giris', 'beyansiz_yukleme', 'cekirdek_sema', 'kantar_fisno_uniq', 'perf_indeksler', 'genel_muhasebe', 'edonusum', 'erp_mutabakat', 'whatsapp', 'erp_faz234_temizle', 'bi_raporlama', 'operasyon_tanim', 'sabit_buyuk_harf', 'logo_aktarim', 'sebo_kopru'] as $ne) {
     ok("POST dalı duruyor: ne=$ne (csrf_check ile)", (bool)preg_match("/'" . preg_quote($ne, '/') . "'\)\s*\{\s*\n\s*csrf_check/", $kaynak));
 }
 ok('POST sonrası hiçbir kart kapanmaz (sonuç satırları görünür kalsın)', str_contains($kaynak, "=== 'POST'") && str_contains($kaynak, "\$hazir && !\$post ? '' : ' open'"));
@@ -49,13 +49,13 @@ rol([], true);
 $r = mig_sayfa();
 ok('sayfa hatasız çizilir', $r['hata'] === null && str_contains($r['html'], 'Şema Migrasyon Paneli'), (string)$r['hata']);
 $say = substr_count($r['html'], '<details class="card mg-kart');
-ok('58 kart <details> olarak çizilir', $say === 58, (string)$say);
+ok('59 kart <details> olarak çizilir', $say === 59, (string)$say);
 ok('cari kurulu değilken Kasa kartında önkoşul uyarısı (Cari İşlemler) görünür', str_contains($r['html'], 'Kasa sayfaları bu şema olmadan açılmaz'));
 ok('cari + kasa kurulu değilken Çek-Senet kartında önkoşul uyarısı (Cari İşlemler, Kasa) görünür', str_contains($r['html'], 'Çek-Senet sayfaları bu şemalar olmadan açılmaz') && str_contains($r['html'], 'Cari İşlemler, Kasa'));
-// v609: boş DB'de temizlik + v624 sabit-buyuk-harf kartları HAZIR, diğer 56 kart EKSİK + AÇIK
-ok('tablo yokken yalnız temizlik ve sabit-buyuk-harf kartları HAZIR, diğer 56 kart EKSİK + AÇIK', substr_count($r['html'], 'mg-hazir') === 2 && substr_count($r['html'], ' open style=') === 56, substr_count($r['html'], 'mg-hazir') . '/' . substr_count($r['html'], ' open style='));
-ok('özet satırı: 2 / 58 hazır, düğme var', str_contains($r['html'], '2 / 58 kart hazır') && str_contains($r['html'], 'id="mgTumu"'));
-ok('kartların kimlikleri korunur (migrate.php#siparis-sofor vb. bağlantılar)', str_contains($r['html'], 'id="beyansiz-yukleme"') && str_contains($r['html'], 'id="beyan-kalemleri"') && str_contains($r['html'], 'id="cari"') && str_contains($r['html'], 'id="cari-ek"') && str_contains($r['html'], 'id="stok"') && str_contains($r['html'], 'id="stok-ek"') && str_contains($r['html'], 'id="stok-ihracat"') && str_contains($r['html'], 'id="fatura"') && str_contains($r['html'], 'id="kasa"') && str_contains($r['html'], 'id="doviz"') && str_contains($r['html'], 'id="ceksenet"') && str_contains($r['html'], 'id="puantaj-isaret"') && str_contains($r['html'], 'id="puantaj-giris"') && str_contains($r['html'], 'id="siparis"') && str_contains($r['html'], 'id="siparis-sofor"') && str_contains($r['html'], 'id="siparis-yurtici-gumruk"') && str_contains($r['html'], 'id="siparis-evrak-gecis"') && str_contains($r['html'], 'id="siparis-odeme"') && str_contains($r['html'], 'id="cekirdek-sema"') && str_contains($r['html'], 'id="kantar-fisno-uniq"') && str_contains($r['html'], 'id="perf-indeksler"') && str_contains($r['html'], 'id="genel-muhasebe"') && str_contains($r['html'], 'id="edonusum"') && str_contains($r['html'], 'id="erp-mutabakat"') && str_contains($r['html'], 'id="whatsapp"') && str_contains($r['html'], 'id="erp-faz234-temizle"') && str_contains($r['html'], 'id="bi-raporlama"') && str_contains($r['html'], 'id="operasyon-tanim"') && str_contains($r['html'], 'id="sabit-buyuk-harf"'));
+// v609: boş DB'de temizlik + v624 sabit-buyuk-harf kartları HAZIR, diğer 57 kart EKSİK + AÇIK
+ok('tablo yokken yalnız temizlik ve sabit-buyuk-harf kartları HAZIR, diğer 57 kart EKSİK + AÇIK', substr_count($r['html'], 'mg-hazir') === 2 && substr_count($r['html'], ' open style=') === 57, substr_count($r['html'], 'mg-hazir') . '/' . substr_count($r['html'], ' open style='));
+ok('özet satırı: 2 / 59 hazır, düğme var', str_contains($r['html'], '2 / 59 kart hazır') && str_contains($r['html'], 'id="mgTumu"'));
+ok('kartların kimlikleri korunur (migrate.php#siparis-sofor vb. bağlantılar)', str_contains($r['html'], 'id="beyansiz-yukleme"') && str_contains($r['html'], 'id="beyan-kalemleri"') && str_contains($r['html'], 'id="cari"') && str_contains($r['html'], 'id="cari-ek"') && str_contains($r['html'], 'id="stok"') && str_contains($r['html'], 'id="stok-ek"') && str_contains($r['html'], 'id="stok-ihracat"') && str_contains($r['html'], 'id="fatura"') && str_contains($r['html'], 'id="kasa"') && str_contains($r['html'], 'id="doviz"') && str_contains($r['html'], 'id="ceksenet"') && str_contains($r['html'], 'id="puantaj-isaret"') && str_contains($r['html'], 'id="puantaj-giris"') && str_contains($r['html'], 'id="siparis"') && str_contains($r['html'], 'id="siparis-sofor"') && str_contains($r['html'], 'id="siparis-yurtici-gumruk"') && str_contains($r['html'], 'id="siparis-evrak-gecis"') && str_contains($r['html'], 'id="siparis-odeme"') && str_contains($r['html'], 'id="cekirdek-sema"') && str_contains($r['html'], 'id="kantar-fisno-uniq"') && str_contains($r['html'], 'id="perf-indeksler"') && str_contains($r['html'], 'id="genel-muhasebe"') && str_contains($r['html'], 'id="edonusum"') && str_contains($r['html'], 'id="erp-mutabakat"') && str_contains($r['html'], 'id="whatsapp"') && str_contains($r['html'], 'id="erp-faz234-temizle"') && str_contains($r['html'], 'id="bi-raporlama"') && str_contains($r['html'], 'id="operasyon-tanim"') && str_contains($r['html'], 'id="sabit-buyuk-harf"') && str_contains($r['html'], 'id="sebo-kopru"'));
 ok('başlık özet satırında, gövdede h2 kalmadı', str_contains($r['html'], '<span class="mg-baslik">Siparişler — Yurt içi gümrük</span>') && !str_contains($r['html'], '<h2 style="margin-top:0;">Siparişler'));
 ok('formlar + düğmeler yerinde (kurulum yolu bozulmadı)', str_contains($r['html'], 'Yurt İçi Gümrük Alanını Ekle') && str_contains($r['html'], 'name="ne" value="siparis_sofor"'));
 ok('HTML blok dengesi (details/div)', substr_count($r['html'], '<details') === substr_count($r['html'], '</details>') && substr_count($r['html'], '<div') === substr_count($r['html'], '</div>'));
@@ -79,7 +79,7 @@ ok('hazır Siparişler kartları kapalı + ✓ Hazır rozeti', $r['hata'] === nu
 ok('v400: taşınacak sevkiyat yokken Evrak takımı geçiş kartı HAZIR (kapalı, ✓ Taşınacak sevkiyat yok, form yok)', preg_match('/<details class="card mg-kart mg-hazir" id="siparis-evrak-gecis" style=/', $r['html']) === 1
     && str_contains($r['html'], 'Taşınacak sevkiyat yok') && !str_contains($r['html'], 'name="ne" value="siparis_evrak_gecis"'));
 ok('hazır kartta "open" YOK, eksik kartta var', preg_match('/mg-hazir" id="siparis-sofor"[^>]*\sopen\s/', $r['html']) === 0 && preg_match('/mg-eksik"[^>]*\sopen\s/', $r['html']) === 1);
-ok('özet satırı sayıları tutarlı', preg_match('#(\d+) / 58 kart hazır#', $r['html'], $m) === 1 && (int)$m[1] === substr_count($r['html'], 'class="card mg-kart mg-hazir"') && (int)$m[1] >= 5, $m[0] ?? '');
+ok('özet satırı sayıları tutarlı', preg_match('#(\d+) / 59 kart hazır#', $r['html'], $m) === 1 && (int)$m[1] === substr_count($r['html'], 'class="card mg-kart mg-hazir"') && (int)$m[1] >= 5, $m[0] ?? '');
 
 echo "\n=== 4. POST sonrası kart kapatılmaz ===\n";
 $tok = csrf();
@@ -93,7 +93,7 @@ $r = mig_sayfa();
 ok('legacy mail_gonderildi → kart EKSİK + AÇIK, "1 sevkiyat" bekliyor, aday listesi + taşı formu', $r['hata'] === null
     && preg_match('/<details class="card mg-kart mg-eksik" id="siparis-evrak-gecis"[^>]*\sopen\s/', $r['html']) === 1
     && str_contains($r['html'], '1 sevkiyat taşınmayı bekliyor') && str_contains($r['html'], 'TC900801.10') && str_contains($r['html'], 'name="ne" value="siparis_evrak_gecis"') && str_contains($r['html'], "1 sevkiyatı Kapanan'a taşı"), (string)$r['hata']);
-ok('v400: kart özeti sayaç tutarlı (58 kart, hazır sayısı bir azaldı)', preg_match('#(\d+) / 58 kart hazır#', $r['html'], $m5) === 1 && (int)$m5[1] === substr_count($r['html'], 'class="card mg-kart mg-hazir"'), $m5[0] ?? '');
+ok('v400: kart özeti sayaç tutarlı (59 kart, hazır sayısı bir azaldı)', preg_match('#(\d+) / 59 kart hazır#', $r['html'], $m5) === 1 && (int)$m5[1] === substr_count($r['html'], 'class="card mg-kart mg-hazir"'), $m5[0] ?? '');
 $r = mig_sayfa(['csrf' => csrf(), 'ne' => 'siparis_evrak_gecis']);
 ok('POST: "Son çalıştırma sonucu" + "1 sevkiyat taşındı, kalan 0"; kart açık kalır', $r['hata'] === null && str_contains($r['html'], 'Son çalıştırma sonucu') && str_contains($r['html'], '1 sevkiyat taşındı, kalan 0')
     && preg_match('/id="siparis-evrak-gecis"[^>]*\sopen\s/', $r['html']) === 1, (string)$r['hata']);
@@ -315,7 +315,7 @@ ok('tablo seçilmeden POST: ✗ uyarı, hiçbir şey değişmedi', str_contains(
 echo "\n=== 13. Sekmeli görünüm (Hazır Olmayanlar / Hazır Olanlar) ===\n";
 $r = mig_sayfa();
 $hazirSayi = substr_count($r['html'], 'class="card mg-kart mg-hazir"');
-$eksikSayi = 58 - $hazirSayi;
+$eksikSayi = 59 - $hazirSayi;
 ok('iki sekme düğmesi var: Hazır Olmayanlar ve Hazır Olanlar',
     str_contains($r['html'], 'data-hedef="eksik"') && str_contains($r['html'], 'data-hedef="hazir"')
     && str_contains($r['html'], 'Hazır Olmayanlar') && str_contains($r['html'], 'Hazır Olanlar'));
@@ -354,5 +354,23 @@ $r = mig_sayfa();
 ok('sonraki GET: logo-aktarim kartı HAZIR (kapalı, ✓ Tablolar var)', preg_match('/<details class="card mg-kart mg-hazir" id="logo-aktarim" style=/', $r['html']) === 1 && str_contains($r['html'], '✓ Tablolar var'));
 $r = mig_sayfa(['csrf' => csrf(), 'ne' => 'logo_aktarim']);
 ok('ikinci POST: hiçbir tablo yeniden oluşturulmaz (idempotent)', $r['hata'] === null && !str_contains($r['html'], 'logo_ham: olusturuldu'));
+
+echo "\n=== 16. SEBO Köprüsü kartı (sebo-kopru, Faz 1) ===\n";
+$r = mig_sayfa();
+ok('tablolar yokken sebo-kopru kartı EKSİK + AÇIK, ✗ Tablolar eksik, form ne=sebo_kopru', $r['hata'] === null
+    && preg_match('/<details class="card mg-kart mg-eksik" id="sebo-kopru"[^>]*\sopen\s/', $r['html']) === 1
+    && str_contains($r['html'], 'name="ne" value="sebo_kopru"'), (string)$r['hata']);
+$GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
+$r = mig_sayfa(['csrf' => csrf(), 'ne' => 'sebo_kopru']);
+ok('POST ne=sebo_kopru: 5 tablo oluşturuldu + durum satırı tohumu, kart açık kalır', $r['hata'] === null
+    && substr_count($r['html'], ': olusturuldu') >= 5 && str_contains($r['html'], 'sebo_kopru: tohum') && preg_match('/id="sebo-kopru"[^>]*\sopen\s/', $r['html']) === 1, (string)$r['hata']);
+ok('veri: sebo_kopru_hazir true; ajan DURDURULMUŞ başlar (durum_istek=dur, tam_iste=1)', sebo_kopru_hazir(db())
+    && db()->query("SELECT durum_istek || ':' || tam_iste FROM sebo_kopru WHERE id = 1")->fetchColumn() === 'dur:1');
+ok('kaynak: her oluşturulan tablo audit_log_event(migrate, sebo_kopru) ile kaydedilir', str_contains($kaynak, "audit_log_event('migrate', 'sebo_kopru', null, null, ['operation' => 'create_table'"));
+$r = mig_sayfa();
+ok('sonraki GET: sebo-kopru kartı HAZIR (kapalı, ✓ Tablolar var)', preg_match('/<details class="card mg-kart mg-hazir" id="sebo-kopru" style=/', $r['html']) === 1 && str_contains($r['html'], '✓ Tablolar var'));
+$r = mig_sayfa(['csrf' => csrf(), 'ne' => 'sebo_kopru']);
+ok('ikinci POST: hiçbir tablo yeniden oluşturulmaz, tohum tekrarlanmaz (idempotent)', $r['hata'] === null && !str_contains($r['html'], 'sebo_kartlar: olusturuldu') && !str_contains($r['html'], 'sebo_kopru: tohum')
+    && (int)db()->query('SELECT COUNT(*) FROM sebo_kopru')->fetchColumn() === 1);
 
 siparis_test_bitir();

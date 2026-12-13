@@ -32,6 +32,7 @@ require_once __DIR__ . '/config/uretim.php';   // v507 Günlük Üretim tablolar
 require_once __DIR__ . '/config/frugro_core.php';    // Frugro Siparişler (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/cari_core.php';      // Cari İşlemler (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/logo_aktarim_sema.php'; // v626 Logo Aktarım (yalnız CREATE TABLE kartı)
+require_once __DIR__ . '/config/sebo_kopru_sema.php';   // SEBO köprüsü Faz 1 (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/depo_core.php';      // v574: Depolar kartı (auth.php de yükler; migrate_panel_smoke harness'i için açık)
 require_once __DIR__ . '/config/stok_core.php';      // Stok (muhasebe) (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/palet_fisleri_core.php'; // Palet Fişleri (loading_pallets'e kolon ekleyen kart)
@@ -160,6 +161,7 @@ $depo_mesaj = []; $depo_ran = false;                             // Depolar (v57
 $cari_results = []; $cari_ran = false;                          // Cari İşlemler (3 yeni tablo)
 $cari_ek_results = []; $cari_ek_ran = false;                    // Cari ek şema (v611: tipler, TCKN/doğum tarihi, hızlı bayrağı)
 $logo_results = []; $logo_ran = false;                          // v626 Logo Aktarım (4 yeni tablo)
+$sebo_results = []; $sebo_ran = false;                          // SEBO köprüsü Faz 1 (5 yeni tablo)
 $kt_results = []; $kt_ran = false;                              // Kullanıcı Tercihleri (kullanici_tercihleri)
 $aj_results = []; $aj_ran = false;                              // Ajanda (ajanda_kayitlar)
 $kal_results = []; $kal_ran = false;                              // Mal Kabul Alanları (kantar_fisleri kolonları: şoför, malın sahibi, müstahsil, bahçe)
@@ -555,6 +557,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     foreach ($logo_results as $sr) {
         if ($sr['durum'] === 'olusturuldu') {
             audit_log_event('migrate', 'logo_aktarim', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'sebo_kopru') {
+    csrf_check($_POST['csrf'] ?? null);
+    $sebo_ran     = true;
+    $sebo_results = sebo_kopru_migrate($pdo);
+    foreach ($sebo_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'sebo_kopru', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'kullanici_tercih') {
@@ -1479,6 +1490,29 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="logo_aktarim">
       <button type="submit" class="btn btn-primary">Logo Aktarım Tablolarını Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('sebo-kopru'); ?>
+    <h2 style="margin-top:0;">SEBO Köprüsü</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>sebo_kartlar</code> (SEBO kartlarının anlık görüntüsü), <code>sebo_esleme</code> (SEBO kartı → bizim kart eşlemesi),
+      <code>sebo_kopru</code> (köprü ajanı durumu), <code>sebo_sync_state</code> ve <code>sebo_sync_jobs</code> (senkron durumu / kuyruk) tablolarını ekler
+      (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz, SEBO'ya hiçbir şey yazmaz). Ajan <strong>durdurulmuş</strong> başlar; Operasyon Fişleri › SEBO Eşleme ekranından
+      yalnız yönetici çalıştırır. Çalıştırılmazsa o ekran "kurulum gerekli" der; diğer her şey aynen çalışır.
+      <?php if ($sebo_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($sebo_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $seboHazir = sebo_kopru_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $seboHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="sebo_kopru">
+      <button type="submit" class="btn btn-primary">SEBO Köprüsü Tablolarını Oluştur</button>
     </form>
   <?php mg_kart_kapat(); ?>
 

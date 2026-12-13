@@ -1,0 +1,192 @@
+<?php
+// =========================================================
+// sebo_esleme.php — SEBO Eşleme (Faz 1). YALNIZ GET; yazmalar sebo_esleme_kaydet.php'de.
+//   ?sekme=ozet|cari|stok|ambalaj|palet|sube|kullanici|kopru  ?suzgec=kullanilan_eslesmemis|eslesmemis|eslesmis|hepsi  ?q=
+//   ?sekme=kopru&paket=1 → köprü ajanı paketi (zip; SIR İÇERMEZ; yalnız yönetici)
+// SEBO kartları köprü ajanının gönderdiği anlık görüntüdür (SEBO'daki gibi). Eşleme İNSAN işidir: öneri yalnız gösterilir.
+// Kapılar: sayfa sebo_esleme_can() (Roller › muhasebe.sebo_esleme.read; VARSAYILAN KAPALI, yönetici her zaman) ·
+//          eşleme yaz sebo_esleme_yaz_can() (muhasebe.sebo_esleme.edit) · Köprü sekmesi sebo_kopru_yonet_can() (yalnız yönetici).
+// =========================================================
+declare(strict_types=1);
+require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/sebo_kopru_core.php';
+$auth_user = require_login();
+if (!muhasebe_sayfa_can('sebo_esleme')) { forbidden(); }
+header('Cache-Control: no-store');
+$pdo = db();
+
+$turler = sebo_kart_turleri();
+$yonetici = sebo_kopru_yonet_can();
+$yaz = sebo_esleme_yaz_can();
+$sekmeler = ['ozet' => 'Özet'] + array_map(static fn(array $t): string => $t[0], $turler) + ($yonetici ? ['kopru' => 'Köprü'] : []);
+$sekme = isset($sekmeler[(string)($_GET['sekme'] ?? '')]) ? (string)$_GET['sekme'] : 'ozet';
+$suzgecler = sebo_esleme_suzgecleri();
+$suzgec = isset($suzgecler[(string)($_GET['suzgec'] ?? '')]) ? (string)$_GET['suzgec'] : 'kullanilan_eslesmemis';
+$q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 60);
+
+if ($sekme === 'kopru' && ($_GET['paket'] ?? '') === '1' && sebo_kopru_hazir($pdo)) {
+    $zip = sebo_ajan_paket_olustur(sebo_kopru_uc_url($_SERVER));
+    audit_log_event('export', 'sebo_kopru', 1, null, ['paket' => 'ajan', 'surum' => APP_SURUM]);
+    while (ob_get_level() > 0) @ob_end_clean();
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="SeboKopru_ajan.zip"');
+    header('Content-Length: ' . (string)filesize($zip));
+    readfile($zip);
+    @unlink($zip);
+    exit;
+}
+
+render_header('SEBO Eşleme');
+echo '<link rel="stylesheet" href="assets/sebo_esleme.css?v=' . h(APP_SURUM) . '">';
+echo '<div class="sebo-sayfa">';
+render_flash();
+echo '<div class="sebo-baslik"><h1>SEBO Eşleme</h1><p class="muted">SEBO kartları ↔ bizim kartlar. SEBO\'ya hiçbir şey yazılmaz; eşleşmeyen kart ileride SEBO\'ya gönderilemez.</p></div>';
+
+if (!sebo_kopru_hazir($pdo)) {
+    echo '<div class="card"><h2>Kurulum gerekli</h2><p>SEBO köprüsü tabloları kurulmamış. Yönetici: Şema Migrasyon › <b>SEBO Köprüsü</b> kartı.</p>'
+        . (is_admin() ? '<p><a class="btn btn-primary" href="migrate.php#sebo-kopru">Şema Migrasyon › SEBO Köprüsü</a></p>' : '') . '</div></div>';
+    render_footer();
+    exit;
+}
+
+$url = static fn(array $p): string => 'sebo_esleme.php?' . http_build_query($p);
+echo '<nav class="sebo-sekmeler" aria-label="SEBO Eşleme sekmeleri">';
+foreach ($sekmeler as $k => $et) {
+    echo '<a href="' . h($url(['sekme' => $k])) . '"' . ($k === $sekme ? ' class="aktif" aria-current="page"' : '') . '>' . h($et) . '</a>';
+}
+echo '</nav>';
+
+$kopru = sebo_kopru_satir($pdo) ?? [];
+$canli = sebo_kopru_ajan_canli($kopru);
+$canliEt = ['cevrimici' => 'Çevrimiçi', 'gecikmeli' => 'Nabız gecikmeli', 'yok' => 'Hiç bağlanmadı'][$canli];
+$tarih = static fn(?string $t): string => ($t ?? '') === '' ? '—' : date('d.m.Y H:i', (int)strtotime((string)$t));
+
+if ($sekme === 'ozet') {
+    $ozet = sebo_esleme_ozet($pdo);
+    echo '<div class="card"><h2>Köprü</h2><p><span class="sebo-rozet sebo-' . h($canli) . '">' . h($canliEt) . '</span> · Son nabız: ' . h($tarih($kopru['son_nabiz'] ?? null))
+        . ' · İstek: <b>' . (($kopru['durum_istek'] ?? 'dur') === 'calis' ? 'Çalış' : 'Durdurulmuş') . '</b></p></div>';
+    echo '<div class="card"><h2>Eşleşme raporu</h2><div class="table-wrap"><table class="table sebo-tablo"><thead><tr><th>Tür</th><th class="sayi">SEBO kartı</th><th class="sayi">Palet fişinde kullanılan</th><th class="sayi">Eşleşen</th><th class="sayi">Kullanılan ama eşleşmeyen</th><th class="sayi">SEBO\'da kaybolan</th></tr></thead><tbody>';
+    foreach ($turler as $t => $tn) {
+        $o = $ozet[$t];
+        echo '<tr><td><a href="' . h($url(['sekme' => $t])) . '">' . h($tn[0]) . '</a></td><td class="sayi">' . $o['toplam'] . '</td><td class="sayi">' . $o['kullanilan'] . '</td><td class="sayi">' . $o['eslesen'] . '</td>'
+            . '<td class="sayi">' . ($o['kullanilan_eslesmeyen'] > 0 ? '<a class="sebo-eksik" href="' . h($url(['sekme' => $t, 'suzgec' => 'kullanilan_eslesmemis'])) . '">' . $o['kullanilan_eslesmeyen'] . '</a>' : '0') . '</td>'
+            . '<td class="sayi">' . $o['silinmis'] . '</td></tr>';
+    }
+    echo '</tbody></table></div><p class="muted">Kullanım = SEBO palet fişlerinde geçme sayısı (cari: müşteri + müstahsil). Eşleşmeyen kartlı belgeler SEBO\'ya gönderime kapalıdır.</p></div>';
+} elseif ($sekme === 'kopru') {
+    app_session_start();
+    $yeniAnahtar = is_string($_SESSION['sebo_kopru_yeni_anahtar'] ?? null) ? (string)$_SESSION['sebo_kopru_yeni_anahtar'] : '';
+    unset($_SESSION['sebo_kopru_yeni_anahtar']);
+    $calis = ($kopru['durum_istek'] ?? 'dur') === 'calis';
+    $form = static function (string $islem, string $etiket, string $sinif = 'btn', string $onay = ''): string {
+        return '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form"' . ($onay !== '' ? ' onsubmit="return confirm(' . h(json_encode($onay, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>'
+            . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="' . h($islem) . '">'
+            . '<button type="submit" class="' . h($sinif) . '">' . h($etiket) . '</button></form>';
+    };
+    $ajan = json_decode((string)($kopru['ajan_durum'] ?? ''), true) ?: [];
+    echo '<div class="card"><h2>Ajan</h2><dl class="sebo-dl">'
+        . '<dt>Durum</dt><dd><span class="sebo-rozet sebo-' . h($canli) . '">' . h($canliEt) . '</span></dd>'
+        . '<dt>Son nabız</dt><dd>' . h($tarih($kopru['son_nabiz'] ?? null)) . ($kopru['son_ip'] ?? '' ? ' · ' . h((string)$kopru['son_ip']) : '') . '</dd>'
+        . '<dt>Ajan sürümü</dt><dd>' . h((string)($kopru['ajan_surum'] ?? '—') ?: '—') . '</dd>'
+        . '<dt>Firebird</dt><dd>' . h((string)($ajan['fb'] ?? '—')) . (isset($ajan['tur_ms']) ? ' · son tur ' . (int)$ajan['tur_ms'] . ' ms' : '') . '</dd>'
+        . '<dt>Son hata</dt><dd>' . h((string)($kopru['son_hata'] ?? '') ?: '—') . (($kopru['son_hata_zaman'] ?? '') ? ' (' . h($tarih($kopru['son_hata_zaman'])) . ')' : '') . '</dd>'
+        . '</dl></div>';
+    echo '<div class="card"><h2>Çalıştır / durdur</h2><p>Şu an: <b>' . ($calis ? 'ÇALIŞ' : 'DURDURULMUŞ') . '</b>. Durdurulmuşken ajan Firebird\'e bağlanmaz, yalnız nabız atar (komut ≤ 2 dk içinde uygulanır). Bu ayarı yalnız yönetici değiştirir.</p><div class="sebo-dugmeler">'
+        . ($calis ? $form('kopru_dur', 'Durdur', 'btn btn-danger') : $form('kopru_calis', 'Çalıştır', 'btn btn-primary'))
+        . $form('kopru_tam', 'Tam yeniden oku', 'btn', 'Ajan bir sonraki turda tüm kartları baştan gönderecek. Devam?')
+        . '</div>' . ((int)($kopru['tam_iste'] ?? 0) === 1 ? '<p class="muted">Tam okuma isteği bekliyor.</p>' : '') . '</div>';
+    $kaynak = sebo_kopru_anahtar_kaynak($pdo);
+    $kaynakEt = ['sabit' => 'Sunucu yapılandırmasında sabit (SEBO_KOPRU_ANAHTAR)', 'turetilmis' => 'Üretildi: ' . $tarih($kopru['anahtar_tarih'] ?? null),
+                 'uretilmedi' => 'Henüz üretilmedi', 'ana_anahtar_yok' => 'Sunucu ana anahtarı (HKS_CRED_KEY) yok — üretilemez'][$kaynak];
+    echo '<div class="card"><h2>Anahtar</h2><p>' . h($kaynakEt) . '</p>';
+    if ($yeniAnahtar !== '') {
+        echo '<div class="sebo-anahtar"><label for="seboAnahtar">Yeni anahtar — <b>yalnız şimdi gösterilir</b>; ajanın <code>ayar.php</code> dosyasındaki <code>anahtar</code> satırına yapıştırın:</label>'
+            . '<input id="seboAnahtar" type="text" readonly value="' . h($yeniAnahtar) . '" data-buyuk-harf="hayir" autocomplete="off" spellcheck="false" onclick="this.select()"></div>';
+    }
+    if (in_array($kaynak, ['turetilmis', 'uretilmedi'], true)) {
+        echo $form('anahtar_uret', $kaynak === 'uretilmedi' ? 'Anahtar üret' : 'Yeni anahtar üret', 'btn', 'Eski anahtar hemen geçersiz olur; ajan yeni anahtar girilene dek bağlanamaz. Devam?');
+    }
+    echo '</div>';
+    echo '<div class="card"><h2>Ajan paketi</h2><p>SEBO veritabanının bulunduğu makinede çalışacak ajan (Windows; yönetici hakkı gerekmez, penceresiz çalışır). Paket sır içermez; kurulum adımları içindeki BENIOKU.txt dosyasında.</p>'
+        . '<p><a class="btn" href="' . h($url(['sekme' => 'kopru', 'paket' => '1'])) . '">Ajan paketini indir (zip)</a></p>'
+        . '<p class="muted">Köprü adresi: <code>' . h(sebo_kopru_uc_url($_SERVER) ?: '(https ile açın)') . '</code></p></div>';
+    $durumlar = sebo_sync_state_hepsi($pdo);
+    echo '<div class="card"><h2>Son senkronlar</h2>';
+    if (!$durumlar) echo '<p class="muted">Henüz veri gelmedi.</p>';
+    else {
+        echo '<div class="table-wrap"><table class="table sebo-tablo"><thead><tr><th>Kapsam</th><th class="sayi">Kayıt</th><th>Son</th><th>Son tam</th><th>Özet</th></tr></thead><tbody>';
+        foreach ($durumlar as $k => $d) {
+            echo '<tr><td>' . h($k) . '</td><td class="sayi">' . (int)$d['kayit_say'] . '</td><td>' . h($tarih($d['son_damga'] ?? null)) . '</td><td>' . h($tarih($d['son_uzlastirma'] ?? null)) . '</td><td>' . h((string)($d['ozet'] ?? '')) . '</td></tr>';
+        }
+        echo '</tbody></table></div>';
+    }
+    echo '</div>';
+} else {
+    $tur = $sekme;
+    $liste = sebo_esleme_liste($pdo, $tur, $suzgec, $q);
+    $secenek = sebo_yerel_secenekler($pdo, $tur);
+    $yerelEt = static fn(array $y): string => ($y['kod'] !== '' && $y['kod'] !== $y['ad'] ? $y['kod'] . ' — ' : '') . $y['ad'];
+    echo '<form method="get" class="sebo-suzgec card"><input type="hidden" name="sekme" value="' . h($tur) . '">'
+        . '<label>Göster <select name="suzgec" onchange="this.form.submit()">';
+    foreach ($suzgecler as $k => $et) echo '<option value="' . h($k) . '"' . ($k === $suzgec ? ' selected' : '') . '>' . h($et) . '</option>';
+    echo '</select></label><label>Ara <input type="search" name="q" value="' . h($q) . '" maxlength="60"></label><button class="btn" type="submit">Süz</button>'
+        . '<span class="muted">' . count($liste) . ' kart</span></form>';
+    if (!$secenek) {
+        echo '<div class="card sebo-uyari">Bu tür için seçilebilir yerel kart yok (' . h($turler[$tur][2]) . ').'
+            . ($tur === 'ambalaj' || $tur === 'palet' ? ' Ambalaj/palet = ambalaj tipi Kasa/Palet olan stok kartları.' : '') . '</div>';
+    } elseif ($yaz) {
+        echo '<datalist id="seboYerel">';
+        foreach ($secenek as $y) if ($y['aktif']) echo '<option value="' . h($yerelEt($y) . ' #' . $y['id']) . '"></option>';
+        echo '</datalist>';
+    }
+    if (!$liste) {
+        echo '<div class="card"><p class="muted">' . ($suzgec === 'kullanilan_eslesmemis' ? 'Palet fişlerinde kullanılıp eşleşmeyen kart yok.' : 'Kayıt yok.')
+            . (sebo_sync_state_hepsi($pdo) ? '' : ' Köprü ajanı henüz veri göndermedi.') . '</p></div>';
+    } else {
+        echo '<div class="card"><div class="table-wrap"><table class="table sebo-tablo"><thead><tr><th>SEBO</th><th>Ad</th><th class="sayi">Kullanım</th><th>Son</th><th>Bizim kart</th>' . ($yaz ? '<th>İşlem</th>' : '') . '</tr></thead><tbody>';
+        foreach ($liste as $r) {
+            $rol = $r['kullanim_rol'];
+            $kulEt = (int)$r['kullanim_say'] . ($tur === 'cari' && $rol ? ' <span class="muted">(' . h(implode(' · ', array_map(static fn($k, $v) => ($k === 'musteri' ? 'müşteri ' : ($k === 'mustahsil' ? 'müstahsil ' : '')) . $v, array_keys($rol), $rol))) . ')</span>' : '');
+            $bas = '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="tur" value="' . h($tur) . '"><input type="hidden" name="anahtar" value="' . h((string)$r['sebo_anahtar']) . '">'
+                . '<input type="hidden" name="suzgec" value="' . h($suzgec) . '"><input type="hidden" name="q" value="' . h($q) . '">';
+            echo '<tr class="' . ((int)$r['silindi'] === 1 ? 'sebo-silindi' : '') . '">'
+                . '<td><code>' . h((string)$r['sebo_anahtar']) . '</code>' . ($r['kod'] !== '' && $r['kod'] !== $r['sebo_anahtar'] ? '<br><span class="muted">' . h((string)$r['kod']) . '</span>' : '') . '</td>'
+                . '<td>' . h((string)$r['ad']) . ((int)$r['pasif'] === 1 ? ' <span class="sebo-rozet">pasif</span>' : '') . ((int)$r['silindi'] === 1 ? ' <span class="sebo-rozet sebo-gecikmeli">SEBO\'da yok</span>' : '')
+                . ($r['agirlik'] !== null ? '<br><span class="muted">' . h(rtrim(rtrim((string)$r['agirlik'], '0'), '.')) . ' kg</span>' : '') . '</td>'
+                . '<td class="sayi">' . $kulEt . '</td><td>' . h(($r['son_kullanim'] ?? '') ? date('d.m.Y', (int)strtotime((string)$r['son_kullanim'])) : '—') . '</td><td>';
+            if ($r['yerel'] !== null) {
+                echo h($yerelEt($r['yerel'])) . ((int)$r['birincil'] === 1 ? ' <span class="sebo-rozet sebo-cevrimici" title="SEBO\'ya gönderimde bu SEBO kartı kullanılır">birincil</span>' : '') . (!$r['yerel']['aktif'] ? ' <span class="sebo-rozet">pasif</span>' : '')
+                    . (($r['notu'] ?? '') !== '' ? '<br><span class="muted">' . h((string)$r['notu']) . '</span>' : '');
+            } elseif ($r['yerel_kayip']) {
+                echo '<span class="sebo-eksik">Bağlı kart bulunamadı (#' . (int)$r['yerel_id'] . ')</span>';
+            } else {
+                echo '<span class="muted">—</span>';
+                if ($r['oneri'] !== null && isset($secenek[$r['oneri']])) {
+                    echo '<br><span class="sebo-oneri">Öneri: ' . h($yerelEt($secenek[$r['oneri']])) . '</span>';
+                    if ($yaz) echo '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form">' . $bas . '<input type="hidden" name="islem" value="esle"><input type="hidden" name="yerel_id" value="' . (int)$r['oneri'] . '"><button class="btn btn-sm" type="submit">Öneriyi onayla</button></form>';
+                }
+            }
+            echo '</td>';
+            if ($yaz) {
+                echo '<td><form method="post" action="sebo_esleme_kaydet.php" class="sebo-esle-form">' . $bas . '<input type="hidden" name="islem" value="esle">'
+                    . '<input type="text" name="yerel" list="seboYerel" placeholder="Bizim kart ara…" aria-label="Bizim kart" autocomplete="off" required>'
+                    . ($r['yerel'] !== null ? '<label class="sebo-kucuk"><input type="checkbox" name="birincil" value="1"' . ((int)$r['birincil'] === 1 ? ' checked' : '') . '> birincil</label>' : '')
+                    . '<button class="btn btn-sm btn-primary" type="submit">' . ($r['yerel'] !== null || $r['yerel_kayip'] ? 'Değiştir' : 'Eşle') . '</button></form>';
+                if ($r['yerel'] !== null || $r['yerel_kayip']) {
+                    echo '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form" onsubmit="return confirm(\'Eşleme kaldırılsın mı?\')">' . $bas . '<input type="hidden" name="islem" value="kaldir"><button class="btn btn-sm btn-danger" type="submit">Kaldır</button></form>';
+                    if ($r['yerel'] !== null && (int)$r['birincil'] !== 1) {
+                        echo '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form">' . $bas . '<input type="hidden" name="islem" value="esle"><input type="hidden" name="yerel_id" value="' . (int)$r['yerel_id'] . '"><input type="hidden" name="birincil" value="1"><button class="btn btn-sm" type="submit">Birincil yap</button></form>';
+                    }
+                }
+                echo '</td>';
+            }
+            echo '</tr>';
+        }
+        echo '</tbody></table></div></div>';
+    }
+    if ($tur === 'cari') echo '<p class="muted">SEBO\'daki tekrarlı/düzensiz cariler aynı bizim cariye bağlanabilir; SEBO\'ya gönderimde o carinin <b>birincil</b> SEBO kartı kullanılır.</p>';
+    if ($tur === 'kullanici') echo '<p class="muted">SEBO\'ya yazılan kayıtta işlemi yapan web kullanıcısının SEBO karşılığı (birincil) görünür; eşlemesi olmayan kullanıcı gönderim yapamaz.</p>';
+}
+echo '</div>';
+render_footer();

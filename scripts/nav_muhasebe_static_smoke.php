@@ -102,6 +102,13 @@ foreach ($gruplar as $slug => $g) {
             ok("$dosya: çalışan modül — op_tanim_govde( (tablo yoksa kurulum notu)", str_contains($s, 'op_tanim_govde('));
             ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
             ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
+        } elseif (str_contains($s, 'config/sebo_kopru_core.php')) {
+            // SEBO köprüsü Faz 1 (sebo_esleme): çalışan sayfa; şema yoksa kurulum kartı; yalnız GET (yazma sebo_esleme_kaydet.php); Firebird adaptörünü YÜKLEMEZ.
+            ok("$dosya: çalışan modül — sebo_kopru_hazir( (tablo yoksa kurulum kartı)", str_contains($s, 'sebo_kopru_hazir('));
+            ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
+            ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
+            ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
+            ok("$dosya: Firebird adaptörünü yüklemez (sitede Firebird yok)", !str_contains($s, 'sebo_firebird.php'));
         } elseif (str_contains($s, 'config/invoice_core.php')) {
             // v647: Invoice Hazırla — çalışan sayfa; tablo yoksa kurulum notu (invoice_hazir); yazmalar invoice_kaydet.php; yalnız GET.
             ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));

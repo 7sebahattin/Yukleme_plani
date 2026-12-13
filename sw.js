@@ -1,5 +1,5 @@
 // sw.js — Yükleme Planı PWA Service Worker
-const CACHE_NAME = 'yukleme-plani-v647';
+const CACHE_NAME = 'yukleme-plani-v648';
 const PUSH_META = 'asya-push-meta';   // v634: son gösterilen bildirim id'si (sürüm değişiminde SİLİNMEZ; veri yok, yalnız sayı)
 
 // Uygulama kabuğunu önbellekle (B-30: yalnız kimliksiz statik varlıklar; .php HTML asla önbelleğe alınmaz)
@@ -102,6 +102,8 @@ self.addEventListener('fetch', function(e) {
   if (/\/api_beyansiz_yukleme\.php(\/|$)/.test(u.pathname)) return;
   // Hızlı Cari / Stok Ekle ucu (v611 Faz 2): kart seçenekleri + yeni kart yanıtı — HİÇ önbelleğe alınmaz (B-30 zaten .php'yi dışlar; açık kural)
   if (/\/api_hizli_kart\.php(\/|$)/.test(u.pathname)) return;
+  // SEBO köprüsü (Faz 1): eşleme ekranı + köprü ucu + kaydet — SEBO kart verisi ve köprü durumu, HİÇ önbelleğe alınmaz
+  if (/\/sebo_[a-z_]*\.php(\/|$)/.test(u.pathname)) return;
   // Muhasebe yer tutucu/gelecek sayfaları (nav_muhasebe_gruplari, v439): cari/kasa/çek-senet/fatura/ihracat/ayarlar — önbelleğe alınmaz
   if (SW_MUHASEBE_RE.test(u.pathname)) return;
   // B-30 Kesin Beyaz Liste Kapısı: aynı-köken statik varlıklar dışındaki TÜM istekler (.php vb.) ağdan geçer, önbelleğe yazılmaz.

@@ -1,0 +1,82 @@
+<?php
+// =========================================================
+// sebo_esleme_kaydet.php — SEBO Eşleme: TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
+// Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → şema kapısı → sayfa kapısı → işleme göre kapı.
+// İşlemler (`islem`): esle · kaldir (sebo_esleme_yaz_can = muhasebe.sebo_esleme.edit) ·
+//   kopru_calis · kopru_dur · kopru_tam · anahtar_uret (sebo_kopru_yonet_can = YALNIZ yönetici).
+// SEBO'ya (Firebird) hiçbir şey yazmaz; yalnız MySQL'deki sebo_esleme / sebo_kopru. Hepsi audit_log_event yazar (çekirdekte).
+// =========================================================
+declare(strict_types=1);
+require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/sebo_kopru_core.php';
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    http_response_code(405);
+    header('Allow: POST');
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Yalnızca POST.';
+    exit;
+}
+$auth_user = require_login();
+header('Cache-Control: no-store');
+csrf_check($_POST['csrf'] ?? null);
+if (!muhasebe_sayfa_can('sebo_esleme')) { forbidden(); }
+$pdo = db();
+$uid = (int)($auth_user['id'] ?? 0);
+$islem = (string)($_POST['islem'] ?? '');
+$tur = (string)($_POST['tur'] ?? '');
+$git = static function (string $tip, string $mesaj, string $sekme) : never {
+    set_flash($tip, $mesaj);
+    $p = ['sekme' => $sekme];
+    foreach (['suzgec', 'q'] as $k) if (isset($_POST[$k]) && is_string($_POST[$k]) && $_POST[$k] !== '') $p[$k] = mb_substr($_POST[$k], 0, 60);
+    header('Location: sebo_esleme.php?' . http_build_query($p), true, 303);
+    exit;
+};
+if (!sebo_kopru_hazir($pdo)) $git('error', 'SEBO köprüsü tabloları kurulmamış (Şema Migrasyon › SEBO Köprüsü).', 'ozet');
+
+try {
+    switch ($islem) {
+        case 'esle':
+            if (!sebo_esleme_yaz_can()) forbidden('SEBO eşlemesi düzenleme yetkiniz yok.');
+            if (!sebo_kart_tur_gecerli($tur)) $git('error', 'Geçersiz tür.', 'ozet');
+            $yerelId = (int)($_POST['yerel_id'] ?? 0);
+            if ($yerelId <= 0 && preg_match('/#(\d{1,10})\s*$/', (string)($_POST['yerel'] ?? ''), $m)) $yerelId = (int)$m[1];
+            if ($yerelId <= 0) $git('error', 'Listeden bir kart seçin.', $tur);
+            $r = sebo_esleme_kaydet($pdo, $tur, (string)($_POST['anahtar'] ?? ''), $yerelId, ($_POST['birincil'] ?? '') === '1', (string)($_POST['notu'] ?? ''), $uid);
+            $git('success', 'SEBO ' . (string)$r['yeni']['sebo_anahtar'] . ' eşlendi' . ((int)$r['yeni']['birincil'] === 1 ? ' (birincil).' : '.'), $tur);
+
+        case 'kaldir':
+            if (!sebo_esleme_yaz_can()) forbidden('SEBO eşlemesi düzenleme yetkiniz yok.');
+            if (!sebo_kart_tur_gecerli($tur)) $git('error', 'Geçersiz tür.', 'ozet');
+            $e = sebo_esleme_kaldir($pdo, $tur, (string)($_POST['anahtar'] ?? ''), $uid);
+            $git($e ? 'success' : 'error', $e ? 'Eşleme kaldırıldı.' : 'Eşleme bulunamadı.', $tur);
+
+        case 'kopru_calis':
+        case 'kopru_dur':
+            if (!sebo_kopru_yonet_can()) forbidden('Köprüyü yalnız yönetici çalıştırıp durdurabilir.');
+            sebo_kopru_durum_ayarla($pdo, $islem === 'kopru_calis' ? 'calis' : 'dur', null, $uid);
+            $git('success', $islem === 'kopru_calis' ? 'Köprü ÇALIŞ komutu verildi (ajan bir sonraki nabızda başlar).' : 'Köprü DUR komutu verildi (ajan Firebird okumayı bırakır).', 'kopru');
+
+        case 'kopru_tam':
+            if (!sebo_kopru_yonet_can()) forbidden('Yalnız yönetici.');
+            sebo_kopru_durum_ayarla($pdo, null, true, $uid);
+            $git('success', 'Tam yeniden okuma istendi.', 'kopru');
+
+        case 'anahtar_uret':
+            if (!sebo_kopru_yonet_can()) forbidden('Yalnız yönetici.');
+            $anahtar = sebo_kopru_anahtar_uret($pdo, $uid);
+            app_session_start();
+            $_SESSION['sebo_kopru_yeni_anahtar'] = $anahtar;   // bir kez gösterilir (sayfa okuyup siler)
+            $git('success', 'Yeni anahtar üretildi; eski anahtar geçersiz.', 'kopru');
+
+        default:
+            $git('error', 'Bilinmeyen işlem.', 'ozet');
+    }
+} catch (InvalidArgumentException | RuntimeException $e) {
+    if ($e instanceof PDOException) {
+        error_log('[sebo_esleme_kaydet] ' . $e->getMessage());
+        $git('error', 'Veritabanı hatası (ayrıntı sunucu günlüğünde).', sebo_kart_tur_gecerli($tur) ? $tur : 'ozet');
+    }
+    $git('error', $e->getMessage(), sebo_kart_tur_gecerli($tur) ? $tur : (str_starts_with($islem, 'kopru') || $islem === 'anahtar_uret' ? 'kopru' : 'ozet'));
+}
