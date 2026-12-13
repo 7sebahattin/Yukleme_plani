@@ -105,6 +105,9 @@ const EKRAN = [[1280, 900, 'masaüstü'], [820, 1100, 'tablet'], [390, 844, 'mob
     {
         const gor = { t: '2000-01-01 00:00:00', s: {} };
         let { ctx, page } = await ac('liste', 1280, 900, null, { gor });
+        // v646: liste sekmeli — fixture'daki güncellenen satırlar "Evrak Takımı Bekleyen" sekmesinde; ölçmeden önce o sekmeyi aç.
+        const evrakSekmesi = async pg => { await pg.click('[data-sip-sekme="evrak"]'); await pg.waitForTimeout(100); };
+        await evrakSekmesi(page);
         const n = await page.evaluate(() => { const k = Array.from(document.querySelectorAll('.sip-dg-kap')).filter(x => !x.hidden && x.offsetParent !== null); const tr = k[0] && k[0].closest('tr');
             return { say: k.length, trTitle: tr ? tr.getAttribute('title') : 'yok', cerceve: tr ? tr.classList.contains('sip-degisti') : false, id: tr ? tr.querySelector('[data-sip-gor-id]').getAttribute('data-sip-gor-id') : '' }; });
         ok('baloncuk: nokta var, satırda native title YOK (sarı sistem baloncuğu binmez)', n.say > 0 && !n.trTitle && n.cerceve, n);
@@ -125,6 +128,7 @@ const EKRAN = [[1280, 900, 'masaüstü'], [820, 1100, 'tablet'], [390, 844, 'mob
         ok('yeniden açılışta okunan güncelleme noktası geri gelmez', s2.kap && !s2.cerceve, s2);
         await ctx.close();
         ({ ctx, page } = await ac('liste', 1280, 900, null, { gor }));
+        await evrakSekmesi(page);
         const n3 = page.locator('.sip-dg-kap:not([hidden]) .sip-dg:visible').first();
         await n3.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
         await n3.hover(); await page.waitForTimeout(60);
