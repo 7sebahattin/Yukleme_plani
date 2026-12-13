@@ -161,7 +161,7 @@ $depo_mesaj = []; $depo_ran = false;                             // Depolar (v57
 $cari_results = []; $cari_ran = false;                          // Cari İşlemler (3 yeni tablo)
 $cari_ek_results = []; $cari_ek_ran = false;                    // Cari ek şema (v611: tipler, TCKN/doğum tarihi, hızlı bayrağı)
 $logo_results = []; $logo_ran = false;                          // v626 Logo Aktarım (4 yeni tablo)
-$sebo_results = []; $sebo_ran = false;                          // SEBO köprüsü Faz 1 (5 yeni tablo)
+$sebo_results = []; $sebo_ran = false;                          // SEBO köprüsü Faz 1 (5 yeni tablo) + Faz 2 (2 ayna tablo)
 $kt_results = []; $kt_ran = false;                              // Kullanıcı Tercihleri (kullanici_tercihleri)
 $aj_results = []; $aj_ran = false;                              // Ajanda (ajanda_kayitlar)
 $kal_results = []; $kal_ran = false;                              // Mal Kabul Alanları (kantar_fisleri kolonları: şoför, malın sahibi, müstahsil, bahçe)
@@ -1497,7 +1497,7 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     <h2 style="margin-top:0;">SEBO Köprüsü</h2>
     <p style="color:#555;font-size:.9em;">
       Yalnız ekleyici migrasyon: <code>sebo_kartlar</code> (SEBO kartlarının anlık görüntüsü), <code>sebo_esleme</code> (SEBO kartı → bizim kart eşlemesi),
-      <code>sebo_kopru</code> (köprü ajanı durumu), <code>sebo_sync_state</code> ve <code>sebo_sync_jobs</code> (senkron durumu / kuyruk) tablolarını ekler
+      <code>sebo_kopru</code> (köprü ajanı durumu), <code>sebo_sync_state</code> ve <code>sebo_sync_jobs</code> (senkron durumu / kuyruk) ile Faz 2'nin <code>sebo_palet_fisleri</code> + <code>sebo_palet_detaylari</code> (SEBO palet fişlerinin salt okunur aynası) tablolarını ekler
       (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz, SEBO'ya hiçbir şey yazmaz). Ajan <strong>durdurulmuş</strong> başlar; Operasyon Fişleri › SEBO Eşleme ekranından
       yalnız yönetici çalıştırır. Çalıştırılmazsa o ekran "kurulum gerekli" der; diğer her şey aynen çalışır.
       <?php if ($sebo_ran): ?>
@@ -1507,8 +1507,9 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
         <?php endforeach; ?>
       <?php endif; ?>
     </p>
-    <?php $seboHazir = sebo_kopru_hazir($pdo); ?>
+    <?php $seboHazir = sebo_kopru_hazir($pdo); $seboPaletHazir = sebo_palet_hazir($pdo); ?>
     <p style="font-weight:600;color:<?= $seboHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
+    <p style="font-weight:600;color:<?= $seboPaletHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboPaletHazir ? '✓ Faz 2 palet fişi aynası var' : '✗ Faz 2 palet fişi aynası eksik (kartı yeniden çalıştırın)' ?></p>
     <form method="post" style="margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="sebo_kopru">

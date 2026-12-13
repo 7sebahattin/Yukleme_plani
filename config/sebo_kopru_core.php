@@ -2,7 +2,8 @@
 // =========================================================
 // config/sebo_kopru_core.php — SEBO köprüsü Faz 1 çekirdeği (include-only; yalnız fonksiyon bildirir)
 //
-// 1) Köprü ucu (sebo_kopru.php) için imzalı istek işleyici: nabız · kartlar · kullanım · hata · tam_bitti.
+// 1) Köprü ucu (sebo_kopru.php) için imzalı istek işleyici: nabız · kartlar · kullanım · hata · tam_bitti
+//    + Faz 2 palet · palet_sil · palet_tam_bitti (config/sebo_palet_core.php).
 //    Kimlik: paylaşılan anahtarla HMAC (sebo_kopru_imza, config/sebo_senkron.php) + zaman penceresi + artan sayaç.
 //    Anahtar DB'de TUTULMAZ: DB'de yalnız tuz; anahtar = HMAC(sunucu ana anahtarı HKS_CRED_KEY, tuz). Ya da sunucu
 //    yapılandırmasında (config/local.php / ortam) SEBO_KOPRU_ANAHTAR sabiti (≥ 32 karakter) — o varsa o geçerlidir.
@@ -19,6 +20,7 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 require_once __DIR__ . '/sebo_kopru_sema.php';
 require_once __DIR__ . '/sebo_senkron.php';
 require_once __DIR__ . '/buyuk_harf.php';
+require_once __DIR__ . '/sebo_palet_core.php';   // Faz 2: palet fişi aynası (palet · palet_sil · palet_tam_bitti)
 
 const SEBO_KOPRU_GOVDE_AZAMI = 4_000_000;
 const SEBO_KOPRU_SATIR_AZAMI = 5000;
@@ -182,6 +184,9 @@ function sebo_kopru_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi = 
             'kullanim'  => sebo_kopru_kullanim($pdo, $veri),
             'hata'      => sebo_kopru_hata_kaydet($pdo, $veri),
             'tam_bitti' => sebo_kopru_tam_bitti($pdo),
+            'palet'           => sebo_kopru_palet($pdo, $veri),
+            'palet_sil'       => sebo_kopru_palet_sil($pdo, $veri),
+            'palet_tam_bitti' => sebo_kopru_palet_tam_bitti($pdo, $veri),
             default     => null,
         };
     } catch (InvalidArgumentException $e) {
@@ -207,6 +212,7 @@ function sebo_kopru_ajan_durum_temizle(mixed $d): array
         foreach (array_keys(sebo_kart_turleri()) as $t) if (isset($d['kart_say'][$t]) && is_numeric($d['kart_say'][$t])) $o['kart_say'][$t] = (int)$d['kart_say'][$t];
     }
     if (isset($d['tur_ms']) && is_numeric($d['tur_ms'])) $o['tur_ms'] = (int)$d['tur_ms'];
+    if (isset($d['palet_gunce']) && is_numeric($d['palet_gunce'])) $o['palet_gunce'] = (int)$d['palet_gunce'];
     return $o;
 }
 
@@ -224,6 +230,9 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
         'tam_iste'  => $calis && (int)($r['tam_iste'] ?? 0) === 1,
         'aralik_sn' => $calis ? SEBO_KOPRU_ARALIK_SN : SEBO_KOPRU_ARALIK_DUR_SN,
         'zaman'     => time(),
+        // Faz 2: palet aynası kurulu mu + sitenin bildiği son işlenen GUNCE.REF (null = tam okuma gerekir)
+        'palet_hazir' => sebo_palet_hazir($pdo),
+        'palet_gunce' => sebo_palet_gunce_konum($pdo),
     ];
 }
 

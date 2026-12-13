@@ -167,6 +167,8 @@ Bu yapılar yalnız açık **GO** ile idempotent migration olarak eklenir. Mevcu
 
 ## Faz 2 — Palet Fişleri: SEBO'dan yerel ikiz görünüm
 
+> **Uygulama durumu (2026-12-13):** Faz 2 ayrı salt okunur ayna tablolarıyla (`sebo_palet_fisleri` / `sebo_palet_detaylari`) ve ayrı ekranla (`sebo_palet_fisleri.php`) uygulandı; aşağıdaki "yerel alanlar" önerisi yerine `loading_pallets`'a kolon EKLENMEDİ. Ayrıntı ve doğrulama: `docs/SEBO_FAZ2_PALET.md`.
+
 ### Kapsam
 
 `palet_fisleri.php`, SEBO'dan içe alınan palet fişlerini mevcut yerel palet fişi yapısında, SEBO dış kimlikleri ve senkron durumu ile görünür kılar. Bu fazda Firebird'e yazma, silme veya düzenleme yoktur.
