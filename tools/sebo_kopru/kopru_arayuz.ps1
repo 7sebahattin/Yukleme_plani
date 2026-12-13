@@ -232,6 +232,46 @@ function Canli-Metni($c) {
     return @($k, $t)
 }
 
+# Programın kendi günlüğü (arayuz.log, ≤ 256 KB + bir eski kopya). Sır yazılmaz.
+function Gunluk([string]$m) {
+    try {
+        if (-not (Test-Path -LiteralPath $Script:Veri)) { return }
+        $f = Join-Path $Script:Veri 'arayuz.log'
+        if ((Test-Path -LiteralPath $f) -and (Get-Item -LiteralPath $f).Length -gt 262144) { Move-Item -LiteralPath $f -Destination ($f + '.1') -Force }
+        [IO.File]::AppendAllText($f, (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $m + "`r`n", (New-Object Text.UTF8Encoding $false))
+    } catch { }
+}
+
+# Donma bekçisi: arayüz iş parçacığı nabız ve "şu an ne yapıyor" bilgisini bu tabloya yazar;
+# ayrı bir iş parçacığı nabız 6 sn'den uzun gelmezse arayuz.log'a son adımı yazar (pencere donsa bile).
+$Script:Nobet = [hashtable]::Synchronized(@{ zaman = [DateTime]::UtcNow.Ticks; asama = 'açılış'; bitti = $false; dosya = '' })
+function Asama([string]$ad) { $Script:Nobet.asama = $ad; $Script:Nobet.zaman = [DateTime]::UtcNow.Ticks }
+$Script:NobetIsi = {
+    param($N)
+    $bildirildi = $false
+    while (-not $N.bitti) {
+        Start-Sleep -Milliseconds 1000
+        $gecen = ([DateTime]::UtcNow.Ticks - $N.zaman) / 10000000
+        if ($gecen -gt 6 -and -not $bildirildi) {
+            $bildirildi = $true
+            try { [IO.File]::AppendAllText($N.dosya, (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' DONMA: pencere ' + [int]$gecen + ' sn yanıt vermiyor; son adım: ' + $N.asama + "`r`n", (New-Object Text.UTF8Encoding $false)) } catch { }
+        } elseif ($gecen -le 6 -and $bildirildi) {
+            $bildirildi = $false
+            try { [IO.File]::AppendAllText($N.dosya, (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' Pencere yeniden yanıt veriyor (son adım: ' + $N.asama + ").`r`n", (New-Object Text.UTF8Encoding $false)) } catch { }
+        }
+    }
+}
+
+# \\sunucu\pay yolu ya da ağ sürücüsü (Z:) mi? Ağ yolları yavaş/erişilemez olabilir: periyodik denetimde kullanılmaz.
+function Ag-Yolu-Mu([string]$yol) {
+    if (-not $yol) { return $false }
+    if ($yol.StartsWith('\\')) { return $true }
+    if ($yol -match '^([A-Za-z]):') {
+        try { return ((New-Object IO.DriveInfo($Matches[1])).DriveType -eq [IO.DriveType]::Network) } catch { return $false }
+    }
+    return $false
+}
+
 # =========================================================
 # Sistem yardımcıları (Windows)
 # =========================================================
@@ -290,6 +330,20 @@ function Vc-Yeterli([string]$mimari) {
     return ($v.FileMajorPart -gt 14 -or ($v.FileMajorPart -eq 14 -and $v.FileMinorPart -ge 29))
 }
 
+# Ağdaki Firebird istemcisini (ve yanındaki dll/manifest dosyalarını) yerel klasöre kopyalar; yerel yolu döndürür.
+function Fbclient-Yerellestir([string]$yol) {
+    if (-not (Ag-Yolu-Mu $yol)) { return $yol }
+    $hedef = Join-Path $Script:Veri 'fbistemci'
+    if (Test-Path -LiteralPath $hedef) { Remove-Item -LiteralPath $hedef -Recurse -Force }
+    [void](New-Item -ItemType Directory -Path $hedef -Force)
+    $kaynak = Split-Path -Parent $yol
+    Get-ChildItem -LiteralPath $kaynak -File | Where-Object { $_.Extension -in @('.dll', '.manifest', '.msg', '.conf') -and $_.Length -lt 31457280 } | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination $hedef -Force
+    }
+    Gunluk ('Firebird istemcisi ağdan yerele kopyalandı: ' + $kaynak + ' -> ' + $hedef)
+    return (Join-Path $hedef 'fbclient.dll')
+}
+
 function Ajan-Pid {
     $f = Join-Path $Script:Veri 'ajan.pid'
     if (-not (Test-Path -LiteralPath $f)) { return 0 }
@@ -330,7 +384,10 @@ function Ajan-Baslat([hashtable]$a) {
     $psi.FileName = Join-Path $Script:PhpDir 'php-win.exe'
     $psi.Arguments = '"' + (Join-Path $Script:Uygulama 'program\ajan.php') + '"'
     Ortam-Hazirla $psi $a
-    return [Diagnostics.Process]::Start($psi)
+    Gunluk 'Ajan başlatılıyor (php-win.exe).'
+    $p = [Diagnostics.Process]::Start($psi)
+    Gunluk ('Ajan süreci açıldı (işlem ' + $p.Id + ').')
+    return $p
 }
 
 # DUR bayrağı bırakır, en çok $sn saniye bekler; kapanmazsa $zorla ise işlemi sonlandırır.
@@ -474,6 +531,12 @@ function Arayuz-Calistir {
     $Script:Yanlis = 0
     $Script:SonBaslatilan = $null
     $Script:Is = $null
+    $Script:HazirNeden = 'denetlenmedi'
+    $Script:Durdurma = $null
+    $Script:Yenileniyor = $false
+    $Script:CalNotu = ''
+    try { if (-not (Test-Path -LiteralPath $Script:Veri)) { [void](New-Item -ItemType Directory -Path $Script:Veri -Force) } } catch { }
+    Gunluk ('Program açıldı (PowerShell ' + $PSVersionTable.PSVersion + ', ' + [Environment]::OSVersion.VersionString + ').')
 
     $font = New-Object Drawing.Font('Segoe UI', 10)
     $kalin = New-Object Drawing.Font('Segoe UI', 10, [Drawing.FontStyle]::Bold)
@@ -501,6 +564,15 @@ function Arayuz-Calistir {
         $d = [Windows.Forms.MessageBoxButtons]::YesNo
         if ($dugmeler -eq '3') { $d = [Windows.Forms.MessageBoxButtons]::YesNoCancel }
         return [Windows.Forms.MessageBox]::Show($Script:Form, $m, 'SEBO Köprü', $d, [Windows.Forms.MessageBoxIcon]::Question)
+    }
+
+    # Olay işleyicisi sarmalayıcı: hata pencereyi düşürmez, günlüğe ve ekrana yazılır.
+    function Guvenli([scriptblock]$is, [string]$ad) {
+        Asama ('Düğme: ' + $ad)
+        try { . $is } catch {
+            Gunluk ('HATA [' + $ad + ']: ' + $_.Exception.Message + ' @ satır ' + $_.InvocationInfo.ScriptLineNumber)
+            Mesaj ('Beklenmeyen hata (' + $ad + '): ' + $_.Exception.Message) 'hata'
+        }
     }
 
     $form = New-Object Windows.Forms.Form
@@ -614,6 +686,7 @@ function Arayuz-Calistir {
     $btnYeniden = Nesne 'Button' $tabCal 335 122 170 40 '↻  Yeniden başlat'
     $lblCalNot = Nesne 'Label' $tabCal 515 120 240 44 'Ajan penceresizdir. "Arka plana al" deyince bu pencere kapanır, ajan çalışmaya devam eder.'; $lblCalNot.ForeColor = $Script:Gri
     [void](Nesne 'Label' $tabCal 15 172 300 22 'Günlük (son satırlar)')
+    $chkProgGunluk = Nesne 'CheckBox' $tabCal 480 170 275 24 'Program günlüğünü göster'
     $txtLog = Nesne 'TextBox' $tabCal 15 196 740 250 ''
     $txtLog.Multiline = $true; $txtLog.ReadOnly = $true; $txtLog.ScrollBars = 'Vertical'; $txtLog.WordWrap = $false
     $txtLog.Font = New-Object Drawing.Font('Consolas', 9)
@@ -656,6 +729,7 @@ function Arayuz-Calistir {
         $mesgul = ($null -ne $Script:Is)
         $btnPhpKur.Enabled = -not $mesgul; $btnPhpZip.Enabled = -not $mesgul; $btnPhpDenetle.Enabled = -not $mesgul
         $chkMasa.Checked = [bool]$a.masaustu; $chkOto.Checked = [bool]$a.oto_baslat
+        Hazirlik-Guncelle
     }
 
     function Ayarlar-Doldur {
@@ -688,56 +762,100 @@ function Arayuz-Calistir {
         Ayar-Yaz $yeni
         $Script:A = $yeni
         Ayarlar-Doldur
+        Hazirlik-Guncelle
+        Gunluk 'Ayarlar kaydedildi.'
         return ''
     }
 
+    # Hazırlık nedenini (dosya denetimleri) YALNIZ gerektiğinde hesapla; zamanlayıcı her 2 sn'de dosya denetlemez.
+    function Hazirlik-Guncelle {
+        Asama 'Hazırlık denetimi (dosya yolları)'
+        try { $Script:HazirNeden = Hazir-Mi $Script:A } catch { $Script:HazirNeden = 'Denetlenemedi: ' + $_.Exception.Message }
+    }
+
     function Calistir-Yenile {
+        $bas = Get-Date
+        Asama 'Yenile: ajan işlemi denetimi'
         $p = Ajan-Pid
-        if ($p -gt 0) {
+        $d = $Script:Durdurma
+        if ($d) {
+            if ($p -eq 0) {
+                $Script:Durdurma = $null
+                Gunluk 'Ajan durdu.'
+                if ($d.sonra_baslat) { [void](Baslat-Dugmesi) ; return }
+            } elseif (((Get-Date) - $d.bas).TotalSeconds -gt 20 -and -not $d.soruldu) {
+                $d.soruldu = $true
+                if ((Sor 'Ajan 20 saniyede kapanmadı (uzun bir okuma sürüyor olabilir). Zorla kapatılsın mı? Yarım kalan okuma bir sonraki turda baştan yapılır.' '2') -eq 'Yes') {
+                    Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
+                    Remove-Item -LiteralPath (Join-Path $Script:Veri 'DUR'), (Join-Path $Script:Veri 'ajan.pid') -ErrorAction SilentlyContinue
+                    Gunluk 'Ajan zorla kapatıldı.'
+                } else {
+                    $Script:Durdurma = $null
+                }
+                return
+            }
+        }
+        if ($Script:Durdurma) {
+            $lblAjan.Text = '●  Ajan durduruluyor…'; $lblAjan.ForeColor = $Script:Gri
+            $lblSite.Text = 'Ajan sürmekte olan turu bitirince kapanır (en çok birkaç saniye; uzun okumada daha uzun).'; $lblTur.Text = ''
+        } elseif ($p -gt 0) {
+            $Script:CalNotu = ''
             $lblAjan.Text = '●  Ajan ÇALIŞIYOR  (işlem ' + $p + ')'; $lblAjan.ForeColor = $Script:Yesil
+            Asama 'Yenile: canli.json'
             $c = Canli-Metni (Canli-Oku)
             $lblSite.Text = $c[0]; $lblTur.Text = $c[1]
         } else {
             $lblAjan.Text = '●  Ajan DURDU'; $lblAjan.ForeColor = $Script:Kirmizi
-            $h = Hazir-Mi $Script:A
-            if ($h) { $lblSite.Text = 'Başlatmadan önce: ' + $h } else { $lblSite.Text = 'Hazır. "Başlat"a basın.' }
+            if ($Script:CalNotu) { $lblSite.Text = $Script:CalNotu }
+            elseif ($Script:HazirNeden) { $lblSite.Text = 'Başlatmadan önce: ' + $Script:HazirNeden }
+            else { $lblSite.Text = 'Hazır. "Başlat"a basın.' }
             $lblTur.Text = ''
         }
-        $btnBaslat.Enabled = ($p -eq 0); $btnDurdur.Enabled = ($p -gt 0); $btnYeniden.Enabled = ($p -gt 0)
-        $yeni = Dosya-Kuyruk (Join-Path $Script:Veri 'ajan.log') 200
+        $btnBaslat.Enabled = ($p -eq 0 -and -not $Script:Durdurma); $btnDurdur.Enabled = ($p -gt 0 -and -not $Script:Durdurma); $btnYeniden.Enabled = $btnDurdur.Enabled
+        if ($chkProgGunluk.Checked) { $kaynak = 'arayuz.log' } else { $kaynak = 'ajan.log' }
+        Asama ('Yenile: ' + $kaynak + ' okuma')
+        $yeni = Dosya-Kuyruk (Join-Path $Script:Veri $kaynak) 200
+        if (-not $yeni -and -not $chkProgGunluk.Checked) { $yeni = '(Ajan henüz günlük yazmadı.)' }
         if ($txtLog.Text -ne $yeni) { $txtLog.Text = $yeni; $txtLog.SelectionStart = $txtLog.Text.Length; $txtLog.ScrollToCaret() }
-        # Başlatılan ajan hemen kapandıysa nedenini söyle
+        # Başlatılan ajan hemen kapandıysa nedenini EKRANA yaz (zamanlayıcıda pencere açılmaz)
         $sb = $Script:SonBaslatilan
         if ($sb -and $sb.HasExited) {
             $Script:SonBaslatilan = $null
             $kod = $sb.ExitCode
-            if ($kod -eq 2) { Mesaj 'Ajan ayarları okuyamadı. 2 · Ayarlar sekmesinde "Kaydet ve bağlantıyı dene"ye basın.' 'hata' }
-            elseif ($kod -eq 4) { Mesaj 'Ajan zaten çalışıyor.' 'bilgi' }
-            elseif ($kod -ne 0) { Mesaj ('Ajan başladıktan hemen sonra kapandı (kod ' + $kod + '). Günlüğe ve 2 · Ayarlar › "Kaydet ve bağlantıyı dene" sonucuna bakın.') 'hata' }
+            Gunluk ('Ajan süreci kapandı (kod ' + $kod + ').')
+            if ($kod -eq 2) { $Script:CalNotu = '✗ Ajan ayarları okuyamadı. 2 · Ayarlar › "Kaydet ve bağlantıyı dene"ye basın.' }
+            elseif ($kod -eq 4) { $Script:CalNotu = '' }
+            elseif ($kod -ne 0) { $Script:CalNotu = '✗ Ajan başladıktan hemen sonra kapandı (kod ' + $kod + '). Günlüğe ve 2 · Ayarlar › "Kaydet ve bağlantıyı dene" sonucuna bakın.' }
+            if ($Script:CalNotu) { $lblSite.Text = $Script:CalNotu }
         }
+        $sure = ((Get-Date) - $bas).TotalMilliseconds
+        if ($sure -gt 1500) { Gunluk ('Yavaş yenileme: ' + [int]$sure + ' ms') }
+        Asama 'boşta'
     }
 
     function Baslat-Dugmesi {
-        $h = Hazir-Mi $Script:A
+        Hazirlik-Guncelle
+        $h = $Script:HazirNeden
         if ($h) { Mesaj ('Ajan başlatılamaz: ' + $h) 'uyari'; return $false }
         if ((Ajan-Pid) -gt 0) { return $true }
         Remove-Item -LiteralPath (Join-Path $Script:Veri 'DUR') -ErrorAction SilentlyContinue
-        try { $Script:SonBaslatilan = Ajan-Baslat $Script:A } catch { Mesaj ('Ajan başlatılamadı: ' + $_.Exception.Message) 'hata'; return $false }
-        Start-Sleep -Milliseconds 800
-        Calistir-Yenile
+        $Script:CalNotu = ''
+        Asama 'Başlat: php-win.exe açılıyor'
+        try { $Script:SonBaslatilan = Ajan-Baslat $Script:A } catch { Gunluk ('Başlatma hatası: ' + $_.Exception.Message); Mesaj ('Ajan başlatılamadı: ' + $_.Exception.Message) 'hata'; return $false }
+        $lblAjan.Text = '●  Ajan başlatılıyor…'; $lblAjan.ForeColor = $Script:Gri
+        $btnBaslat.Enabled = $false
+        Asama 'boşta'
         return $true
     }
 
-    function Durdur-Dugmesi {
-        $form.Cursor = [Windows.Forms.Cursors]::WaitCursor
-        try { $ok = Ajan-Durdur-Bekle 20 $false } finally { $form.Cursor = [Windows.Forms.Cursors]::Default }
-        if (-not $ok) {
-            if ((Sor 'Ajan 20 saniyede kapanmadı (uzun bir okuma sürüyor olabilir). Zorla kapatılsın mı? Yarım kalan okuma bir sonraki turda baştan yapılır.' '2') -eq 'Yes') {
-                $ok = Ajan-Durdur-Bekle 1 $true
-            }
-        }
+    # Bekletmeden durdurur: DUR bayrağı bırakır, gerisini zamanlayıcı izler ($sonraBaslat = yeniden başlat).
+    function Durdur-Dugmesi([bool]$sonraBaslat) {
+        if ((Ajan-Pid) -eq 0) { if ($sonraBaslat) { [void](Baslat-Dugmesi) }; return }
+        Asama 'Durdur: DUR bayrağı'
+        [IO.File]::WriteAllText((Join-Path $Script:Veri 'DUR'), (Get-Date).ToString('s'))
+        Gunluk 'Durdurma istendi (DUR bayrağı).'
+        $Script:Durdurma = @{ bas = Get-Date; sonra_baslat = $sonraBaslat; soruldu = $false }
         Calistir-Yenile
-        return $ok
     }
 
     # Paket indirilen klasörden açıldıysa programı %LOCALAPPDATA%\SeboKopru\uygulama'ya kur / güncelle.
@@ -769,6 +887,7 @@ function Arayuz-Calistir {
         Kurulum-Esitle
         Kurulum-Yenile
         Ayarlar-Doldur
+        Hazirlik-Guncelle
         Calistir-Yenile
         $s = Paket-Surum $Script:Uygulama
         if (-not $s) { $s = Paket-Surum $Script:Kaynak }
@@ -827,6 +946,7 @@ function Arayuz-Calistir {
             if ($cikti -match '(?m)^32\s*$') { $Script:A.php_mimari = 'x86' } else { $Script:A.php_mimari = 'x64' }
             $Script:A.php_tamam = ($kod -eq 0 -and $eksik.Count -eq 0)
             Ayar-Yaz $Script:A
+            Gunluk ('PHP denetimi: kod ' + $kod + ', sürüm ' + $Script:A.php_surum + ', eksik [' + ($eksik -join ',') + ']')
             if ($Script:A.php_tamam) { $lblPhpIs.Text = 'PHP hazır.' }
             else {
                 $not = ''
@@ -932,8 +1052,9 @@ function Arayuz-Calistir {
         $form.Cursor = [Windows.Forms.Cursors]::WaitCursor
         try { $adaylar = @(Fbclient-Ara) } finally { $form.Cursor = [Windows.Forms.Cursors]::Default }
         if ($adaylar.Count -eq 0) { Mesaj 'Bu bilgisayarda fbclient.dll bulunamadı. "Dosya seç…" ile kendiniz gösterin (SEBO''nun ya da Firebird''ün kurulum klasöründe olur).' 'uyari'; return }
-        $Script:A.fb_istemci = $adaylar[0].yol
+        $Script:A.fb_istemci = Fbclient-Yerellestir $adaylar[0].yol
         Ayar-Yaz $Script:A
+        Gunluk ('Firebird istemcisi: ' + $Script:A.fb_istemci)
         Kurulum-Yenile
         if ($Script:A.php_tamam -and $Script:A.php_mimari -ne $adaylar[0].mimari) { Mesaj 'Bulunan Firebird istemcisinin mimarisi kurulu PHP''den farklı; "İndir ve kur"a yeniden basın.' 'uyari' }
     })
@@ -946,8 +1067,9 @@ function Arayuz-Calistir {
         $m = Dll-Mimari $d.FileName
         if (-not $m) { Mesaj 'Bu dosya geçerli bir Windows DLL''i değil.' 'hata'; return }
         if ([IO.Path]::GetFileName($d.FileName) -ine 'fbclient.dll') { Mesaj 'Dosyanın adı fbclient.dll olmalı (gds32.dll ise aynı klasörde fbclient.dll arayın).' 'uyari'; return }
-        $Script:A.fb_istemci = $d.FileName
+        $Script:A.fb_istemci = Fbclient-Yerellestir $d.FileName
         Ayar-Yaz $Script:A
+        Gunluk ('Firebird istemcisi: ' + $Script:A.fb_istemci)
         Kurulum-Yenile
     })
 
@@ -1003,12 +1125,19 @@ function Arayuz-Calistir {
         } $true } catch { $btnDene.Enabled = $true; $txtDeneSonuc.Text = 'Denenemedi: ' + $_.Exception.Message }
     })
 
-    $btnBaslat.Add_Click({ [void](Baslat-Dugmesi) })
-    $btnDurdur.Add_Click({ [void](Durdur-Dugmesi) })
-    $btnYeniden.Add_Click({ if (Durdur-Dugmesi) { [void](Baslat-Dugmesi) } })
+    $btnBaslat.Add_Click({ Guvenli { [void](Baslat-Dugmesi) } 'Başlat' })
+    $btnDurdur.Add_Click({ Guvenli { Durdur-Dugmesi $false } 'Durdur' })
+    $btnYeniden.Add_Click({ Guvenli { Durdur-Dugmesi $true } 'Yeniden başlat' })
+    $chkProgGunluk.Add_Click({ Guvenli { Calistir-Yenile } 'Günlük' })
 
-    $tabs.Add_SelectedIndexChanged({ if ($tabs.SelectedTab -eq $tabCal) { Calistir-Yenile } })
-    $timer.Add_Tick({ if ($pnlAna.Visible -and $tabs.SelectedTab -eq $tabCal) { Calistir-Yenile } })
+    $tabs.Add_SelectedIndexChanged({ Guvenli { if ($tabs.SelectedTab -eq $tabCal) { Hazirlik-Guncelle; Calistir-Yenile } } 'Sekme' })
+    $timer.Add_Tick({
+        $Script:Nobet.zaman = [DateTime]::UtcNow.Ticks
+        if ($Script:Yenileniyor) { return }
+        if (-not ($pnlAna.Visible -and ($tabs.SelectedTab -eq $tabCal -or $Script:Durdurma))) { return }
+        $Script:Yenileniyor = $true
+        try { Calistir-Yenile } catch { Gunluk ('Yenileme hatası: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) } finally { $Script:Yenileniyor = $false }
+    })
 
     $btnArka.Add_Click({
         if ((Ajan-Pid) -eq 0) {
@@ -1019,6 +1148,7 @@ function Arayuz-Calistir {
                 if ($c -eq 'Yes' -and -not (Baslat-Dugmesi)) { return }
             } elseif ((Sor ('Ajan çalışmıyor (' + $h + '). Program yine de kapatılsın mı?') '2') -ne 'Yes') { return }
         }
+        Gunluk 'Arka plana alındı (pencere kapandı).'
         $form.Close()
     })
 
@@ -1054,10 +1184,29 @@ function Arayuz-Calistir {
         $timer.Stop()
     })
 
+    # Nabız: pencere iş parçacığı boştayken her saniye bekçiye "yaşıyorum" der
+    $nabiz = New-Object Windows.Forms.Timer
+    $nabiz.Interval = 1000
+    $nabiz.Add_Tick({ $Script:Nobet.zaman = [DateTime]::UtcNow.Ticks })
+    $nabiz.Start()
+    $Script:Nobet.dosya = Join-Path $Script:Veri 'arayuz.log'
+    $Script:Nobet.bitti = $false
+    $nobetPs = $null
+    try {
+        if (Test-Path -LiteralPath $Script:Veri) {
+            $nobetPs = [powershell]::Create()
+            [void]$nobetPs.AddScript($Script:NobetIsi).AddArgument($Script:Nobet)
+            [void]$nobetPs.BeginInvoke()
+        }
+    } catch { $nobetPs = $null }
+
     $form.ResumeLayout($false)
     $form.Add_Shown({ $form.Activate() })
     if ($Script:A.sifre_ozet) { Goster 'giris' } else { Goster 'yeni' }
     [void]$form.ShowDialog()
+    $Script:Nobet.bitti = $true
+    $nabiz.Stop()
+    Gunluk 'Program penceresi kapandı.'
     $form.Dispose()
 }
 
@@ -1072,6 +1221,7 @@ if ($Arkaplan) {
         $a = Ayar-Oku
         if (-not (Hazir-Mi $a) -and (Ajan-Pid) -eq 0) {
             Remove-Item -LiteralPath (Join-Path $Script:Veri 'DUR') -ErrorAction SilentlyContinue
+            Gunluk 'Oturum açılışı: ajan arka planda başlatılıyor.'
             [void](Ajan-Baslat $a)
         }
     } catch { }

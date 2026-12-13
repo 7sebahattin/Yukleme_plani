@@ -70,6 +70,13 @@ SEBO verisi OLDUĞU GİBİ saklanır (yalnız sağ/sol boşluk kırpılır; sahi
     kullanıcı, parola. "Kaydet ve bağlantıyı dene" = `ajan.php --dene`.
   - **3 · Çalıştır:** Başlat / Durdur (önce `DUR` bayrağı, 20 sn'de kapanmazsa onayla zorla) / Yeniden başlat; ajan durumu, site komutu
     (`canli.json`) ve günlüğün son satırları 2 sn'de bir yenilenir. **Arka plana al** = pencere kapanır, ajan (`php-win.exe`) çalışır.
+    **v651 (pencere "Yanıt Vermiyor"da kalıyordu):** Başlat / Durdur pencereyi BEKLETMEZ (Start-Sleep ve 20 sn'lik bekleme döngüsü
+    düğmelerden çıktı; durdurma durumu `$Script:Durdurma` ile zamanlayıcıda izlenir, 20 sn sonra bir kez "zorla kapatılsın mı" sorulur).
+    2 sn'lik yenileme dosya yollarını denetlemez (`Hazir-Mi` yalnız açılışta, sekme değişince, kayıtta, Başlat'ta) ve pencere açmaz
+    (ajanın erken kapanma nedeni etikete yazılır); zamanlayıcı yeniden girişe kapalı, düğmeler `Guvenli` sarmalayıcısında.
+    Program kendi günlüğünü `arayuz.log`'a yazar (3 · Çalıştır › "Program günlüğünü göster"); ayrı iş parçacığındaki **donma bekçisi**
+    nabız 6 sn gelmezse `DONMA: … son adım: …` satırı yazar. Ağ yolundan seçilen `fbclient.dll` (ve yanındaki dll'ler)
+    `%LOCALAPPDATA%\SeboKopru\fbistemci`'ye kopyalanır.
   - İsteğe bağlı "oturum açılınca başlat" = Başlangıç klasörüne `SeboKopru.vbs /arkaplan` kısayolu (pencere/şifre yok; yalnız başlatır).
 - **Sırlar:** köprü anahtarı ve Firebird parolası `arayuz.json`'da Windows DPAPI (CurrentUser) ile şifreli; `ayar.php`'ye YAZILMAZ.
   Program ajanı başlatırken `SEBO_KOPRU_ANAHTAR` / `SEBO_FB_PASS` ortam değişkenleriyle verir (`ajan_ayar_yukle` ortamı dosyaya tercih eder).

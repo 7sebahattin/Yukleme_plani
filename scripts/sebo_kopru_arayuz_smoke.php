@@ -55,6 +55,30 @@ ok('kopru_lib: SEBO_KOPRU_ANAHTAR / SEBO_FB_PASS ortamdan okunur', (function () 
     return str_contains($l, "getenv('SEBO_KOPRU_ANAHTAR')") && str_contains($l, "'SEBO_FB_PASS' => getenv('SEBO_FB_PASS')");
 })());
 
+// --- donma önleme (v651: pencere "Yanıt Vermiyor"da kalıyordu) ---
+$fn = static function (string $ad) use ($ps): string {
+    $i = strpos($ps, 'function ' . $ad . ' ');
+    if ($i === false) { $i = strpos($ps, 'function ' . $ad . '('); }
+    if ($i === false) { return ''; }
+    $j = strpos($ps, "\n    function ", $i + 10);
+    return substr($ps, $i, ($j === false ? 4000 : $j - $i));
+};
+$yen = $fn('Calistir-Yenile'); $bas = $fn('Baslat-Dugmesi'); $dur = $fn('Durdur-Dugmesi');
+ok('Calistir-Yenile (2 sn\'de bir) dosya yolu denetlemez (Hazir-Mi çağırmaz) ve modal pencere açmaz',
+    $yen !== '' && !str_contains($yen, 'Hazir-Mi') && !str_contains($yen, 'Mesaj ('), mb_substr($yen, 0, 200));
+ok('Başlat ve Durdur pencereyi bekletmez (Start-Sleep / Ajan-Durdur-Bekle yok)',
+    $bas !== '' && $dur !== '' && !preg_match('/Start-Sleep|Ajan-Durdur-Bekle/', $bas . $dur));
+ok('Durdur bekleme durumunu zamanlayıcıya bırakır; 20 sn sonra bir kez zorla kapatmayı sorar',
+    str_contains($dur, '$Script:Durdurma = @{') && str_contains($yen, 'TotalSeconds -gt 20') && str_contains($yen, 'soruldu'));
+ok('zamanlayıcı yeniden girişe kapalı ve hatayı günlüğe yazar',
+    str_contains($ps, 'if ($Script:Yenileniyor) { return }') && str_contains($ps, "Gunluk ('Yenileme hatası: '"));
+ok('düğmeler Guvenli sarmalayıcısıyla (hata pencereyi düşürmez)',
+    str_contains($ps, "Guvenli { [void](Baslat-Dugmesi) } 'Başlat'") && str_contains($ps, "Guvenli { Durdur-Dugmesi \$false } 'Durdur'") && str_contains($ps, "Guvenli { Durdur-Dugmesi \$true } 'Yeniden başlat'"));
+ok('program günlüğü (arayuz.log) + ekranda göster seçeneği', str_contains($ps, "'arayuz.log'") && str_contains($ps, 'Program günlüğünü göster'));
+ok('donma bekçisi: ayrı iş parçacığı + nabız zamanlayıcısı + adım işaretleri',
+    str_contains($ps, '$Script:NobetIsi') && str_contains($ps, 'DONMA: pencere') && str_contains($ps, '$nabiz.Interval = 1000') && substr_count($ps, 'Asama \'') >= 6);
+ok('ağdaki Firebird istemcisi yerel klasöre kopyalanır', str_contains($ps, 'function Fbclient-Yerellestir') && substr_count($ps, 'Fbclient-Yerellestir $') >= 2);
+
 // --- dinamik (pwsh) ---
 $pwsh = (string)(getenv('SEBO_PWSH') ?: '');
 if ($pwsh === '') { $w = trim((string)shell_exec('command -v pwsh 2>/dev/null')); if ($w !== '') $pwsh = $w; }
@@ -71,7 +95,7 @@ if ($pwsh === '' || !is_executable($pwsh)) {
         if (str_starts_with($s, 'PASS ')) { ok('[ps] ' . substr($s, 5), true); $sayi++; }
         elseif (str_starts_with($s, 'FAIL ')) { ok('[ps] ' . substr($s, 5), false); $sayi++; }
     }
-    ok('PowerShell testleri çalıştı (≥ 45 kontrol)', $sayi >= 45, $sayi . ' kontrol; çıktı: ' . mb_substr($cikti, 0, 800));
+    ok('PowerShell testleri çalıştı (≥ 52 kontrol)', $sayi >= 52, $sayi . ' kontrol; çıktı: ' . mb_substr($cikti, 0, 800));
     exec('rm -rf ' . escapeshellarg($veri));
 }
 

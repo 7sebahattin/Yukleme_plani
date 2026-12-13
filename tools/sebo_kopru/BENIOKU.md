@@ -42,3 +42,4 @@ BİLMENİZ GEREKENLER
 program\ajan.php komut satırından da çalışır (php ajan.php --dene | --bir-kez | --durdur | --durum).
 Ayar dosyası %LOCALAPPDATA%\SeboKopru\ayar.php; sırlar SEBO_KOPRU_ANAHTAR ve SEBO_FB_PASS
 ortam değişkenleriyle verilir. Günlük: %LOCALAPPDATA%\SeboKopru\ajan.log
+(programın kendi günlüğü: arayuz.log — 3 · Çalıştır › "Program günlüğünü göster").
