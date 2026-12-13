@@ -41,7 +41,7 @@ Hazırlık kontrolü `sebo_palet_hazir()` Faz 1'in `sebo_kopru_hazir()`'ından a
 ## 4. Kurulum (sahip)
 
 1. migrate.php › **SEBO Köprüsü** kartını yeniden çalıştır (2 yeni tablo; "✓ Faz 2 palet fişi aynası var" görünmeli).
-2. Köprü sekmesinden ajan paketini yeniden indir, sunucudaki ajan klasörünü değiştir (`ayar.php` korunur). Ajan sürümü **1.1.0**.
+2. Köprü sekmesinden **SEBO Köprü programını** indir, zip'i aç, `SeboKopru`ya çift tıkla (v650: program kendini kurar/günceller, ayarlar korunur; bkz. `docs/SEBO_FAZ1_KOPRU.md` §5). Ajan sürümü **1.2.0**.
 3. Ajan ilk turda tam okumayı kendiliğinden yapar (konum boş).
 4. Roller › Operasyon Fişleri › **SEBO Palet Fişleri** — gerekiyorsa role "Gör" ver.
 

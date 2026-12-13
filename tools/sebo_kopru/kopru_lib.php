@@ -20,7 +20,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php'] as $__f) {
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.1.0';
+const SEBO_AJAN_SURUM = '1.2.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_PALET_SAYFA = 1000;         // Faz 2: tam okumada sayfa başına başlık (= bir istek)
@@ -33,14 +33,20 @@ const SEBO_AJAN_GUNCE_SAYFA = 2000;         // Faz 2: artımlı turda bir kerede
  */
 function ajan_ayar_yukle(string $dosya): array
 {
-    if ($dosya === '' || !is_file($dosya)) throw new SeboHata(SeboHata::AYAR, 'Ayar dosyası bulunamadı (ayar.ornek.php → ayar.php olarak kopyalayıp doldurun).');
-    $fb = sebo_ayar_yukle(['SEBO_CONFIG' => $dosya]);   // repo içindeyse reddeder
+    if ($dosya === '' || !is_file($dosya)) throw new SeboHata(SeboHata::AYAR, 'Ayar dosyası bulunamadı (SEBO Köprü programında Ayarlar sekmesini doldurup Kaydet\'e basın).');
+    // Sırlar: SEBO Köprü programı (kopru_arayuz.ps1) anahtarı ve Firebird parolasını Windows'un kullanıcıya özel
+    // şifreli deposunda (DPAPI) tutar ve ajanı başlatırken YALNIZ ortam değişkeniyle verir; ayar.php'de sır yoktur.
+    // Ortam değişkeni doluysa dosyadakini ezer (elle yazılmış eski ayar.php'ler de çalışmaya devam eder).
+    $fb = sebo_ayar_yukle(['SEBO_CONFIG' => $dosya, 'SEBO_FB_PASS' => getenv('SEBO_FB_PASS')]);   // repo içindeyse reddeder
     $d = (static fn(string $f): mixed => require $f)($dosya);
+    if (!is_array($d)) throw new SeboHata(SeboHata::AYAR, 'Ayar dosyası bir dizi döndürmeli.');
+    $ortamAnahtar = trim((string)(getenv('SEBO_KOPRU_ANAHTAR') ?: ''));
+    if ($ortamAnahtar !== '') $d['anahtar'] = $ortamAnahtar;
     $url = trim((string)($d['site_url'] ?? ''));
     $yerelHttp = (bool)preg_match('#^http://(127\.0\.0\.1|localhost)(:\d+)?/#', $url);
     if (!preg_match('#^https://[^\s/]+/\S*$#', $url) && !$yerelHttp) throw new SeboHata(SeboHata::AYAR, 'site_url https:// ile başlamalı (ör. https://asya.scai.tr/sebo_kopru.php).');
     $anahtar = trim((string)($d['anahtar'] ?? ''));
-    if (strlen($anahtar) < 32) throw new SeboHata(SeboHata::AYAR, 'anahtar eksik (SEBO Eşleme › Köprü sekmesinde üretilen anahtarı yapıştırın).');
+    if (strlen($anahtar) < 32) throw new SeboHata(SeboHata::AYAR, 'Köprü anahtarı eksik (sitede SEBO Eşleme › Köprü › Anahtar üret; programda Ayarlar › Köprü anahtarı).');
     if ($fb['host'] === '' && empty($d['gomulu_izin'])) {
         throw new SeboHata(SeboHata::AYAR, 'host boş: canlı FDB dosyası doğrudan açılmaz; Firebird sunucusu üzerinden bağlanın (host = localhost ya da sunucu adı).');
     }

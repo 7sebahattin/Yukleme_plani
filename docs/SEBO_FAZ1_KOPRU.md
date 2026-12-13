@@ -53,12 +53,34 @@ SEBO verisi OLDUĞU GİBİ saklanır (yalnız sağ/sol boşluk kırpılır; sahi
 - Anahtar DB'de tutulmaz: yalnız tuz tutulur, anahtar `HKS_CRED_KEY`'den türetilir. `HKS_CRED_KEY` yoksa `config/local.php`'de ≥32 karakter `SEBO_KOPRU_ANAHTAR` tanımlanır. Anahtar Köprü sekmesinde "Anahtar üret" ile BİR KEZ gösterilir; yeniden üretmek eskisini geçersiz kılar.
 - Ajan her turda önce nabız atar; site `dur` diyorsa ajan Firebird'e HİÇ dokunmaz. Çalıştır/Durdur/Tam yeniden oku yalnız yöneticinin Köprü sekmesinden.
 
-## 5. Ajan (`tools/sebo_kopru/`, Köprü sekmesinden zip olarak indirilir)
+## 5. Ajan + SEBO Köprü programı (`tools/sebo_kopru/`, Köprü sekmesinden zip olarak indirilir)
 
-- Taşınabilir PHP 8.3 x64 NTS + `fbclient.dll`; yönetici hakkı gerekmez. Kurulum adımları `tools/sebo_kopru/BENIOKU.md`.
-- `ayar.php` (repo DIŞI, `.gitignore`'da): site adresi, anahtar, Firebird host/port/veritabanı yolu-alias/kullanıcı/parola.
-- `baslat.vbs` → `php-win.exe` penceresiz; tek kopya (kilit dosyası). `durdur.bat`, `durum.bat`, `dene.bat` (bağlantı denemesi).
+- **v650 — SEBO Köprü programı (sahip isteği):** kullanıcı yalnız zip'i açıp `SeboKopru.vbs`'ye çift tıklar. `program/kopru_arayuz.ps1`
+  (Windows PowerShell 5.1 + WinForms; yönetici hakkı ve ek kurulum GEREKMEZ) tek pencerede şunları yapar:
+  - İlk açılışta **program şifresi** belirlenir (PBKDF2, rastgele tuz; 5 yanlış → 30 sn bekleme). Sonraki her açılışta şifre sorulur.
+    "Şifremi unuttum" = ajan durur, sırlar silinir, yeni şifre (Firebird/PHP seçimleri korunur).
+  - Kendini `%LOCALAPPDATA%\SeboKopru\uygulama`'ya kurar, masaüstü + Başlat menüsü kısayolu ("SEBO Köprü") koyar.
+    Yeni paket aynı yolla açılınca şifre sorulur, ajan durdurulur, dosyalar güncellenir, ajan yeniden başlar (eski paket yeniyi ezmez).
+  - **1 · Kurulum:** Firebird istemcisini (`fbclient.dll`) kayıt defteri/servis/Program Files'tan bulur (64 bit öne), PE başlığından mimarisini
+    okur; aynı mimaride PHP 8.3 NTS'yi `downloads.php.net`'ten indirip `%LOCALAPPDATA%\SeboKopru\php`'ye açar, yalnız gereken 4 eklentiyle
+    `php.ini` yazar (`PHPRC` ile yalnız o okunur). Sistemdeki VC++ çalışma kitaplığı < 14.29 ya da yoksa `vcruntime140*.dll` python.org gömülü
+    paketinden PHP klasörüne kopyalanır. `php -r` ile sürüm + eklentiler (pdo_firebird, curl, openssl, mbstring) doğrulanır. İnternet yoksa
+    "Zip dosyasından kur". Firebird istemcisinin klasörü ajan sürecinin PATH'ine eklenir (dll kopyalanmaz).
+  - **2 · Ayarlar:** site adresi (paketten gelir), köprü anahtarı, Firebird sunucusu/port, FDB yolu (Gözat; `\\ağ` yolu reddedilir),
+    kullanıcı, parola. "Kaydet ve bağlantıyı dene" = `ajan.php --dene`.
+  - **3 · Çalıştır:** Başlat / Durdur (önce `DUR` bayrağı, 20 sn'de kapanmazsa onayla zorla) / Yeniden başlat; ajan durumu, site komutu
+    (`canli.json`) ve günlüğün son satırları 2 sn'de bir yenilenir. **Arka plana al** = pencere kapanır, ajan (`php-win.exe`) çalışır.
+  - İsteğe bağlı "oturum açılınca başlat" = Başlangıç klasörüne `SeboKopru.vbs /arkaplan` kısayolu (pencere/şifre yok; yalnız başlatır).
+- **Sırlar:** köprü anahtarı ve Firebird parolası `arayuz.json`'da Windows DPAPI (CurrentUser) ile şifreli; `ayar.php`'ye YAZILMAZ.
+  Program ajanı başlatırken `SEBO_KOPRU_ANAHTAR` / `SEBO_FB_PASS` ortam değişkenleriyle verir (`ajan_ayar_yukle` ortamı dosyaya tercih eder).
+- `ayar.php` (repo DIŞI, `%LOCALAPPDATA%\SeboKopru`): site adresi, Firebird host/port/veritabanı yolu-alias/kullanıcı. Elle yazılmış eski
+  `ayar.php` (anahtar + pass içinde) da çalışır. Eski `baslat.vbs` / `durdur.bat` / `durum.bat` / `dene.bat` kaldırıldı (program yapıyor);
+  komut satırı `php ajan.php --dene | --bir-kez | --durdur | --durum` duruyor.
+- Ajan tek kopya (kilit dosyası), her turda `canli.json` (zaman, site komutu, hata; sır yok) yazar; ayar hatası da `ajan.log`'a düşer.
 - Tur: 60 sn (durdurulmuşken 120 sn nabız). Değişmeyen tür gönderilmez; günde bir ya da istekte tam okuma (SEBO'da silinen kartı yakalar). Hata → artan bekleme (30 → 600 sn) + siteye hata kaydı.
+- Test: `php scripts/sebo_kopru_arayuz_smoke.php` (statik; `SEBO_PWSH=/yol/pwsh` verilirse arayüzsüz fonksiyonlar
+  `scripts/_sebo_kopru_arayuz_testi.ps1` ile gerçekten çalışır — PowerShell'in yazdığı `ayar.php`'yi ajan PHP'si okur). WinForms penceresi
+  Linux'ta çalıştırılamaz: ekran testi Windows'ta yapılır.
 
 ### Gizlilik — gerçekçi sınır
 

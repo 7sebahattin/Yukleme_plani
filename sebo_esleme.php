@@ -101,15 +101,18 @@ if ($sekme === 'ozet') {
                  'uretilmedi' => 'Henüz üretilmedi', 'ana_anahtar_yok' => 'Sunucu ana anahtarı (HKS_CRED_KEY) yok — üretilemez'][$kaynak];
     echo '<div class="card"><h2>Anahtar</h2><p>' . h($kaynakEt) . '</p>';
     if ($yeniAnahtar !== '') {
-        echo '<div class="sebo-anahtar"><label for="seboAnahtar">Yeni anahtar — <b>yalnız şimdi gösterilir</b>; ajanın <code>ayar.php</code> dosyasındaki <code>anahtar</code> satırına yapıştırın:</label>'
+        echo '<div class="sebo-anahtar"><label for="seboAnahtar">Yeni anahtar — <b>yalnız şimdi gösterilir</b>; SEBO Köprü programında <b>2 · Ayarlar › Köprü anahtarı</b> kutusuna yapıştırıp Kaydet\'e basın:</label>'
             . '<input id="seboAnahtar" type="text" readonly value="' . h($yeniAnahtar) . '" data-buyuk-harf="hayir" autocomplete="off" spellcheck="false" onclick="this.select()"></div>';
     }
     if (in_array($kaynak, ['turetilmis', 'uretilmedi'], true)) {
         echo $form('anahtar_uret', $kaynak === 'uretilmedi' ? 'Anahtar üret' : 'Yeni anahtar üret', 'btn', 'Eski anahtar hemen geçersiz olur; ajan yeni anahtar girilene dek bağlanamaz. Devam?');
     }
     echo '</div>';
-    echo '<div class="card"><h2>Ajan paketi</h2><p>SEBO veritabanının bulunduğu makinede çalışacak ajan (Windows; yönetici hakkı gerekmez, penceresiz çalışır). Paket sır içermez; kurulum adımları içindeki BENIOKU.txt dosyasında.</p>'
-        . '<p><a class="btn" href="' . h($url(['sekme' => 'kopru', 'paket' => '1'])) . '">Ajan paketini indir (zip)</a></p>'
+    echo '<div class="card"><h2>Ajan paketi</h2><p>SEBO veritabanının bulunduğu makinede çalışacak <b>SEBO Köprü</b> programı (Windows; yönetici hakkı gerekmez). Paket sır içermez.</p>'
+        . '<ol class="sebo-adimlar"><li>Zip\'i bir klasöre açın (sağ tık › Tümünü ayıkla).</li><li><b>SeboKopru</b> dosyasına çift tıklayın, bir program şifresi belirleyin.</li>'
+        . '<li>Program içinde: <b>1 · Kurulum</b> (Otomatik bul + İndir ve kur) → <b>2 · Ayarlar</b> (anahtar + Firebird bilgileri, “Kaydet ve bağlantıyı dene”) → <b>3 · Çalıştır</b> (Başlat, sonra “Arka plana al”).</li></ol>'
+        . '<p class="muted">Güncellemek için yeni paketi indirip aynı şekilde açın; ayarlar korunur.</p>'
+        . '<p><a class="btn" href="' . h($url(['sekme' => 'kopru', 'paket' => '1'])) . '">SEBO Köprü programını indir (zip)</a></p>'
         . '<p class="muted">Köprü adresi: <code>' . h(sebo_kopru_uc_url($_SERVER) ?: '(https ile açın)') . '</code></p></div>';
     $durumlar = sebo_sync_state_hepsi($pdo);
     echo '<div class="card"><h2>Son senkronlar</h2>';

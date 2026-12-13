@@ -643,25 +643,32 @@ function sebo_kopru_ajan_canli(?array $satir, ?int $simdi = null): string
 }
 
 // ---------------------------------------------------------------------------
-// Ajan paketi (yönetici indirir; SIR İÇERMEZ — anahtar ve Firebird parolası ayar.php'ye elle girilir)
+// Ajan paketi (yönetici indirir; SIR İÇERMEZ — anahtar ve Firebird parolası SEBO Köprü programına girilir,
+// Windows DPAPI ile kullanıcıya özel şifreli saklanır). Kullanıcı yalnız SeboKopru.vbs'ye çift tıklar.
 // ---------------------------------------------------------------------------
 
-/** @return array<string,string> zip içi yol → depodaki dosya */
+/** @return array<string,string> zip içi yol → depodaki dosya (paket.json ayrıca üretilir) */
 function sebo_ajan_paket_dosyalari(): array
 {
     $k = dirname(__DIR__);
     return [
-        'SeboKopru/ajan.php'              => $k . '/tools/sebo_kopru/ajan.php',
-        'SeboKopru/kopru_lib.php'         => $k . '/tools/sebo_kopru/kopru_lib.php',
-        'SeboKopru/lib/sebo_firebird.php' => $k . '/config/sebo_firebird.php',
-        'SeboKopru/lib/sebo_senkron.php'  => $k . '/config/sebo_senkron.php',
-        'SeboKopru/ayar.ornek.php'        => $k . '/tools/sebo_kopru/ayar.ornek.php',
-        'SeboKopru/baslat.vbs'            => $k . '/tools/sebo_kopru/baslat.vbs',
-        'SeboKopru/durdur.bat'            => $k . '/tools/sebo_kopru/durdur.bat',
-        'SeboKopru/durum.bat'             => $k . '/tools/sebo_kopru/durum.bat',
-        'SeboKopru/dene.bat'              => $k . '/tools/sebo_kopru/dene.bat',
-        'SeboKopru/BENIOKU.txt'           => $k . '/tools/sebo_kopru/BENIOKU.md',
+        'SeboKopru/SeboKopru.vbs'                 => $k . '/tools/sebo_kopru/SeboKopru.vbs',
+        'SeboKopru/BENIOKU.txt'                   => $k . '/tools/sebo_kopru/BENIOKU.md',
+        'SeboKopru/program/kopru_arayuz.ps1'      => $k . '/tools/sebo_kopru/kopru_arayuz.ps1',
+        'SeboKopru/program/sebo_kopru.ico'        => $k . '/tools/sebo_kopru/sebo_kopru.ico',
+        'SeboKopru/program/ajan.php'              => $k . '/tools/sebo_kopru/ajan.php',
+        'SeboKopru/program/kopru_lib.php'         => $k . '/tools/sebo_kopru/kopru_lib.php',
+        'SeboKopru/program/lib/sebo_firebird.php' => $k . '/config/sebo_firebird.php',
+        'SeboKopru/program/lib/sebo_senkron.php'  => $k . '/config/sebo_senkron.php',
     ];
+}
+
+/** Ajan sürümü (kopru_lib.php'deki SEBO_AJAN_SURUM; dosya yalnız CLI'da yüklenebildiği için metinden okunur). */
+function sebo_ajan_paket_surum(): string
+{
+    $m = [];
+    $t = (string)@file_get_contents(dirname(__DIR__) . '/tools/sebo_kopru/kopru_lib.php');
+    return preg_match("/const SEBO_AJAN_SURUM = '([0-9.]+)'/", $t, $m) ? $m[1] : '0.0.0';
 }
 
 /** Paketi geçici bir zip dosyasına yazar ve yolunu döndürür (çağıran gönderip siler). */
@@ -674,11 +681,14 @@ function sebo_ajan_paket_olustur(string $siteUrl): string
     foreach (sebo_ajan_paket_dosyalari() as $ic => $dis) {
         if (!is_file($dis)) { $z->close(); @unlink($yol); throw new RuntimeException('Paket dosyası eksik: ' . basename($dis)); }
         $icerik = (string)file_get_contents($dis);
-        if ($ic === 'SeboKopru/ayar.ornek.php' && $siteUrl !== '') {
-            $icerik = str_replace("'https://asya.scai.tr/sebo_kopru.php'", var_export($siteUrl, true), $icerik);
-        }
+        // Windows betikleri/metni CRLF (WSH ve Not Defteri için); PHP ve ikon olduğu gibi.
+        if (preg_match('/\.(vbs|ps1|txt)$/', $ic)) $icerik = preg_replace("/\r?\n/", "\r\n", $icerik);
         $z->addFromString($ic, $icerik);
     }
+    $z->addFromString('SeboKopru/paket.json', (string)json_encode(
+        ['surum' => sebo_ajan_paket_surum(), 'site_url' => $siteUrl, 'olusturma' => date('Y-m-d H:i:s')],
+        JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT
+    ));
     $z->close();
     return $yol;
 }
