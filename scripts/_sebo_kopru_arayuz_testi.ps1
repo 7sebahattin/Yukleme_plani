@@ -119,3 +119,22 @@ Ok 'Ayni-Klasor: sondaki ayraç ve büyük/küçük harf' (Ayni-Klasor ($Veri + 
 # --- hazır mı ---
 $hz = Hazir-Mi $g
 Ok 'Hazir-Mi: PHP yokken açık neden' ($hz -match 'PHP') $hz
+
+# --- program günlüğü / ağ yolu / donma bekçisi (v651) ---
+Gunluk 'deneme satırı'
+$al = Join-Path $Veri 'arayuz.log'
+Ok 'Gunluk: arayuz.log yazılır' ((Test-Path $al) -and ([IO.File]::ReadAllText($al) -match 'deneme satırı')) ''
+Ok 'Ag-Yolu-Mu: UNC yolu ağdır' (Ag-Yolu-Mu '\\sunucu\pay\fbclient.dll') ''
+Ok 'Ag-Yolu-Mu: yerel yol ağ değildir' (-not (Ag-Yolu-Mu (Join-Path $Veri 'fbclient.dll')) -and -not (Ag-Yolu-Mu '')) ''
+$yerel = Join-Path $Veri 'fbclient.dll'
+Ok 'Fbclient-Yerellestir: yerel yol aynen döner' ((Fbclient-Yerellestir $yerel) -eq $yerel) ''
+Asama 'test adımı'
+Ok 'Asama: adım ve nabız güncellenir' ($Script:Nobet.asama -eq 'test adımı' -and ([DateTime]::UtcNow.Ticks - $Script:Nobet.zaman) -lt 50000000) ''
+# Bekçi: nabız 6 sn'den eskiyse DONMA satırı yazar (ayrı iş parçacığında)
+$nb = [hashtable]::Synchronized(@{ zaman = [DateTime]::UtcNow.AddSeconds(-30).Ticks; asama = 'Başlat: php-win.exe açılıyor'; bitti = $false; dosya = (Join-Path $Veri 'nobet.log') })
+$ps = [powershell]::Create(); [void]$ps.AddScript($Script:NobetIsi).AddArgument($nb); $h = $ps.BeginInvoke()
+$t0 = Get-Date
+while (((Get-Date) - $t0).TotalSeconds -lt 6 -and -not (Test-Path $nb.dosya)) { Start-Sleep -Milliseconds 200 }
+$nb.bitti = $true; [void]$ps.EndInvoke($h); $ps.Dispose()
+$nm = ''; if (Test-Path $nb.dosya) { $nm = [IO.File]::ReadAllText($nb.dosya) }
+Ok 'Bekçi: donmada son adım günlüğe yazılır' ($nm -match 'DONMA' -and $nm -match 'php-win\.exe açılıyor') $nm
