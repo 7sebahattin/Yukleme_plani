@@ -217,6 +217,24 @@ ok('liste: belge no / fatura no / takip no / cari süzgeci', sebo_fatura_liste($
     && sebo_fatura_liste($db, sebo_fatura_suzgec(['takip' => '61-286']))['adet_baslik'] === 4 && sebo_fatura_liste($db, sebo_fatura_suzgec(['takip' => 'YOK1']))['adet_baslik'] === 0
     && sebo_fatura_liste($db, sebo_fatura_suzgec(['cari' => 'ÖRNEK İHRACAT']))['adet_baslik'] === 4 && sebo_fatura_liste($db, sebo_fatura_suzgec(['fatura' => '5']))['adet_baslik'] === 0);
 
+// Kursuz döviz faturası (SEBO boş kuru 1 yazar; gerçek kopyada RUB faturalarının hepsi): TL toplamına GİRMEZ, sayısı bildirilir.
+ok('kur yok: döviz + kur 1/0/boş → kursuz; TL ya da gerçek kur → değil', sebo_fatura_kur_yok(['dov_kodu' => 'RUB', 'dov_kuru' => '1.0000'])
+    && sebo_fatura_kur_yok(['dov_kodu' => 'USD', 'dov_kuru' => null]) && sebo_fatura_kur_yok(['dov_kodu' => 'ECU', 'dov_kuru' => '0'])
+    && !sebo_fatura_kur_yok(['dov_kodu' => 'TL', 'dov_kuru' => '1']) && !sebo_fatura_kur_yok(['dov_kodu' => 'RUB', 'dov_kuru' => '0.6023'])
+    && !sebo_fatura_kur_yok(['dov_kodu' => '', 'dov_kuru' => '1']));
+$simdiT = date('Y-m-d H:i:s');
+$db->prepare("INSERT INTO sebo_ihracat_faturalari (sebo_ref, tarih, belge_no, dov_kodu, dov_kuru, tutar, kdv_tutari, iptal, silindi, ozet_hash, tam_kimlik, ilk_gorulme, son_gorulme, degisme) VALUES (?, ?, ?, 'RUB', 1, 777000, 0, 0, 0, 'x', '', ?, ?, ?)")
+    ->execute([9901, date('Y-m-d'), 9901, $simdiT, $simdiT, $simdiT]);
+$lk = sebo_fatura_liste($db, sebo_fatura_suzgec([]));
+ok('liste: kursuz RUB faturası TL tutara girmez, kur_yok = 1; döviz tablosunda RUB ayrı', abs($lk['toplam']['tl_tutar'] - $l['toplam']['tl_tutar']) < 0.01
+    && $lk['toplam']['kur_yok'] === 1 && in_array('RUB', array_column($lk['doviz'], 'dov_kodu'), true), json_encode($lk['toplam']));
+$rk = cari_t_istek(['admin' => true, 'dosya' => 'sebo_ihracat_faturalari.php']);
+ok('ekran: kursuz satırda "kur yok" rozeti + toplam notu', str_contains($rk['govde'], 'kur yok') && str_contains($rk['govde'], 'kuru girilmemiş 1 döviz faturası'), (string)$rk['hata']);
+$db->exec('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref = 9901');
+ok('KDV oranı ondalıkla gösterilir (0,5 · 18 · 18,5)', sebo_fatura_oran('0.5') === '0,5' && sebo_fatura_oran('18.0000') === '18' && sebo_fatura_oran('18.5') === '18,5');
+ok('cari / takip süzgecinde % ve _ joker DEĞİL', sebo_fatura_liste($db, sebo_fatura_suzgec(['takip' => '%']))['adet_baslik'] === 0
+    && sebo_fatura_liste($db, sebo_fatura_suzgec(['cari' => '_']))['adet_baslik'] === 0);
+
 echo "\n=== 5. Yetki kapıları ===\n";
 sebo_esleme_kaydet($db, 'cari', '90', $yerelCari, true, '', 1);
 $sayfa = static fn(array $s) => cari_t_istek($s + ['dosya' => 'sebo_ihracat_faturalari.php']);

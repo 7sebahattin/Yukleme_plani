@@ -319,10 +319,11 @@ function sebo_fatura_liste(PDO $pdo, array $f): array
         if ($f['bas'] !== '') { $w[] = 'h.tarih >= ?'; $p[] = $f['bas']; }
         if ($f['bit'] !== '') { $w[] = 'h.tarih <= ?'; $p[] = $f['bit']; }
     }
-    if ($f['takip'] !== '') { $w[] = 'h.takip_no LIKE ?'; $p[] = '%' . $f['takip'] . '%'; }
+    if ($f['takip'] !== '') { $w[] = "h.takip_no LIKE ? ESCAPE '!'"; $p[] = '%' . strtr($f['takip'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%'; }
     if ($f['cari'] !== '') {
-        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CAST(h.cari_ref AS CHAR) AND (k.ad LIKE ? OR k.kod LIKE ?))";
-        array_push($p, '%' . $f['cari'] . '%', '%' . $f['cari'] . '%');
+        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CAST(h.cari_ref AS CHAR) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
+        $desen = '%' . strtr($f['cari'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        array_push($p, $desen, $desen);
     }
     if (!$f['silinen']) $w[] = 'h.silindi = 0';
     $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
@@ -331,12 +332,15 @@ function sebo_fatura_liste(PDO $pdo, array $f): array
     $say->execute($p);
     $adetBaslik = (int)$say->fetchColumn();
 
+    // Döviz faturasında SEBO kuru boş bırakınca 1 yazar (gerçek kopyada RUB faturalarının hepsi): bu tutar TL sayılmaz, TL toplamına girmez.
+    $kurYok = "(COALESCE(h.dov_kodu, '') NOT IN ('', 'TL') AND (h.dov_kuru IS NULL OR h.dov_kuru <= 0 OR h.dov_kuru = 1))";
     $top = $pdo->prepare("SELECT COUNT(*) AS fatura, COALESCE(SUM(h.palet),0) AS palet, COALESCE(SUM(h.adet),0) AS adet, COALESCE(SUM(h.safi),0) AS safi,
         COALESCE(SUM(h.fire),0) AS fire, COALESCE(SUM(h.net),0) AS net, COALESCE(SUM(h.maliyet_tutar),0) AS maliyet,
-        COALESCE(SUM(h.tutar * CASE WHEN h.dov_kuru > 0 THEN h.dov_kuru ELSE 1 END + COALESCE(h.kdv_tutari, 0)),0) AS tl_tutar FROM sebo_ihracat_faturalari h $where$etkin");
+        COALESCE(SUM(CASE WHEN $kurYok THEN 0 ELSE h.tutar * CASE WHEN h.dov_kuru > 0 THEN h.dov_kuru ELSE 1 END + COALESCE(h.kdv_tutari, 0) END),0) AS tl_tutar,
+        COALESCE(SUM(CASE WHEN $kurYok THEN 1 ELSE 0 END),0) AS kur_yok FROM sebo_ihracat_faturalari h $where$etkin");
     $top->execute($p);
     $t = $top->fetch(PDO::FETCH_ASSOC) ?: [];
-    $dv = $pdo->prepare("SELECT h.dov_kodu, COUNT(*) AS fatura, COALESCE(SUM(h.tutar),0) AS tutar, COALESCE(SUM(h.kdv_tutari),0) AS kdv, COALESCE(SUM(h.avans),0) AS avans FROM sebo_ihracat_faturalari h $where$etkin GROUP BY h.dov_kodu ORDER BY h.dov_kodu");
+    $dv = $pdo->prepare("SELECT COALESCE(h.dov_kodu, '') AS dov_kodu, COUNT(*) AS fatura, COALESCE(SUM(h.tutar),0) AS tutar, COALESCE(SUM(h.kdv_tutari),0) AS kdv, COALESCE(SUM(h.avans),0) AS avans FROM sebo_ihracat_faturalari h $where$etkin GROUP BY COALESCE(h.dov_kodu, '') ORDER BY 1");
     $dv->execute($p);
 
     $ofs = ($f['sayfa'] - 1) * SEBO_FATURA_SAYFA;
@@ -347,7 +351,7 @@ function sebo_fatura_liste(PDO $pdo, array $f): array
         'satirlar' => $st->fetchAll(PDO::FETCH_ASSOC),
         'toplam' => ['fatura' => (int)($t['fatura'] ?? 0), 'palet' => (float)($t['palet'] ?? 0), 'adet' => (float)($t['adet'] ?? 0),
                      'safi' => (float)($t['safi'] ?? 0), 'fire' => (float)($t['fire'] ?? 0), 'net' => (float)($t['net'] ?? 0),
-                     'maliyet' => (float)($t['maliyet'] ?? 0), 'tl_tutar' => (float)($t['tl_tutar'] ?? 0)],
+                     'maliyet' => (float)($t['maliyet'] ?? 0), 'tl_tutar' => (float)($t['tl_tutar'] ?? 0), 'kur_yok' => (int)($t['kur_yok'] ?? 0)],
         'doviz' => $dv->fetchAll(PDO::FETCH_ASSOC),
         'adet_baslik' => $adetBaslik,
     ];
@@ -399,7 +403,7 @@ function sebo_fatura_denetim(array $b, array $satirlar, array $maliyet, bool $yu
     $o[] = ['ad' => 'Tutar = satır toplamı', 'ok' => $esit($b['tutar'], $top($satirlar, 'tutar'), 0.01), 'deger' => $tl($b['tutar']) . ' / ' . $tl($top($satirlar, 'tutar'))];
     $o[] = ['ad' => 'Net = Safi − Fire', 'ok' => $esit($b['net'], (float)($b['safi'] ?? 0) - (float)($b['fire'] ?? 0)), 'deger' => sebo_palet_kg($b['net']) . ' / ' . sebo_palet_kg((float)($b['safi'] ?? 0) - (float)($b['fire'] ?? 0))];
     $kdvBek = round((float)($b['tutar'] ?? 0) * (float)($b['kdv_orani'] ?? 0) / 100, 2);
-    $o[] = ['ad' => 'KDV = Tutar × oran', 'ok' => $esit($b['kdv_tutari'], $kdvBek, 0.011), 'deger' => $tl($b['kdv_tutari']) . ' / ' . $tl($kdvBek) . ' (%' . sebo_palet_kg($b['kdv_orani']) . ')'];
+    $o[] = ['ad' => 'KDV = Tutar × oran', 'ok' => $esit($b['kdv_tutari'], $kdvBek, 0.011), 'deger' => $tl($b['kdv_tutari']) . ' / ' . $tl($kdvBek) . ' (%' . sebo_fatura_oran($b['kdv_orani']) . ')'];
     if ($maliyetDahil) {
         $o[] = ['ad' => 'Maliyet = maliyet satırları toplamı', 'ok' => $esit($b['maliyet_tutar'], $top($maliyet, 'tutar'), 0.01), 'deger' => $tl($b['maliyet_tutar']) . ' / ' . $tl($top($maliyet, 'tutar'))];
     }
@@ -429,6 +433,20 @@ function sebo_fatura_maliyet_gruplari(array $maliyet): array
     }
     ksort($o);
     return $o;
+}
+
+/** Döviz faturasında kur girilmemiş mi? SEBO boş kuru 1 yazar; o zaman TL tutarı döviz tutarına eşit çıkar ve yanlıştır. */
+function sebo_fatura_kur_yok(array $b): bool
+{
+    $kod = (string)($b['dov_kodu'] ?? '');
+    $kur = $b['dov_kuru'] ?? null;
+    return $kod !== '' && $kod !== 'TL' && ($kur === null || (float)$kur <= 0 || abs((float)$kur - 1.0) < 1e-9);
+}
+
+/** Oran gösterimi (KDV %): gereksiz sıfırsız ondalık (18 · 0,5 · 18,5). */
+function sebo_fatura_oran(mixed $v): string
+{
+    return $v === null || $v === '' ? '0' : rtrim(rtrim(number_format((float)$v, 2, ',', '.'), '0'), ',');
 }
 
 /** SEBO "TLTutar": tutar × döviz kuru + KDV (TL faturada kur 1). Maliyet SEBO'da her zaman TL'dir. */

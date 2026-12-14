@@ -71,8 +71,8 @@ if ($ref > 0) {
         . '<div><dt>Teslim şekli</dt><dd>' . h((string)$b['teslim_kodu']) . '</dd></div>'
         . '<div><dt>Döviz / Kur</dt><dd>' . h($dv) . ($b['dov_kuru'] !== null ? ' · ' . h($ondalik($b['dov_kuru'])) : '') . '</dd></div>'
         . '<div><dt>Tutar</dt><dd><b>' . h($para($b['tutar'])) . '</b> ' . h($dv) . '</dd></div>'
-        . '<div><dt>KDV</dt><dd>' . h($para($b['kdv_tutari'])) . ' <span class="muted">(%' . h(sebo_palet_kg($b['kdv_orani'])) . ')</span></dd></div>'
-        . '<div><dt>TL Tutar</dt><dd>' . h($para(sebo_fatura_tl_tutar($b))) . ' TL</dd></div>'
+        . '<div><dt>KDV</dt><dd>' . h($para($b['kdv_tutari'])) . ' <span class="muted">(%' . h(sebo_fatura_oran($b['kdv_orani'])) . ')</span></dd></div>'
+        . '<div><dt>TL Tutar</dt><dd>' . (sebo_fatura_kur_yok($b) ? '<span class="sebo-rozet sebo-gecikmeli">kur yok</span> <span class="muted">SEBO\'da kur girilmemiş; TL karşılığı hesaplanamaz</span>' : h($para(sebo_fatura_tl_tutar($b))) . ' TL') . '</dd></div>'
         . ($maliyetCan ? '<div><dt>Maliyet</dt><dd><b>' . h($para($b['maliyet_tutar'])) . '</b> TL</dd></div>' : '')
         . '<div><dt>Avans</dt><dd>' . h($para($b['avans'])) . '</dd></div>'
         . '<div><dt>Açıklama</dt><dd>' . h((string)$b['aciklama']) . '</dd></div>'
@@ -199,7 +199,7 @@ if (!$l['satirlar']) {
             . '<td class="sayi"><b>' . h(sebo_palet_kg($r['net'])) . '</b></td>'
             . ($maliyetCan ? '<td class="sayi">' . h($para($r['maliyet_tutar'])) . '</td>' : '')
             . '<td class="sayi">' . h($para($r['tutar'])) . '</td>'
-            . '<td class="sayi">' . h($para(sebo_fatura_tl_tutar($r))) . '</td>'
+            . '<td class="sayi">' . (sebo_fatura_kur_yok($r) ? '<span class="sebo-rozet sebo-gecikmeli" title="SEBO\'da kur girilmemiş; TL toplamına girmez">kur yok</span>' : h($para(sebo_fatura_tl_tutar($r)))) . '</td>'
             . '<td class="sayi">' . ((float)($r['avans'] ?? 0) != 0.0 ? h($para($r['avans'])) : '') . '</td>'
             . '<td>' . h((string)$r['cikis_yeri']) . '</td>'
             . '<td>' . h((string)$r['teslim_yeri']) . '</td>'
@@ -209,7 +209,7 @@ if (!$l['satirlar']) {
             . '<td class="sayi"><code>' . (int)$r['sebo_ref'] . '</code></td></tr>';
     }
     $t = $l['toplam'];
-    echo '</tbody><tfoot><tr><th colspan="7">Toplam (' . $t['fatura'] . ' fatura; iptal ve silinen hariç)</th>'
+    echo '</tbody><tfoot><tr><th colspan="7">Toplam (' . $t['fatura'] . ' fatura; iptal ve silinen hariç' . ($t['kur_yok'] ? '; kuru girilmemiş ' . $t['kur_yok'] . ' döviz faturası TL tutara girmedi' : '') . ')</th>'
         . '<th class="sayi">' . h(sebo_palet_kg($t['fire'])) . '</th><th class="sayi">' . h(sebo_palet_kg($t['net'])) . '</th>'
         . ($maliyetCan ? '<th class="sayi">' . h($para($t['maliyet'])) . '</th>' : '')
         . '<th class="sayi muted">döviz ayrı ↓</th><th class="sayi">' . h($para($t['tl_tutar'])) . '</th><th colspan="3"></th>'
