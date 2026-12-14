@@ -71,11 +71,13 @@ function sebo_palet_tarih(mixed $v, string $alan, bool $saatli): ?string
     if ($v === null || $v === '') return null;
     if (!is_string($v)) throw new InvalidArgumentException("$alan metin olmalı.");
     $v = trim($v);
+    // Takvimde olmayan gün (2026-13-40) de reddedilir: MySQL sıkı kipte yazımı yarıda keser, gevşek kipte 0000-00-00 yazar.
+    $gecerli = static fn(string $t): bool => checkdate((int)substr($t, 5, 2), (int)substr($t, 8, 2), (int)substr($t, 0, 4));
     if ($saatli) {
-        if (!preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/', $v, $m)) throw new InvalidArgumentException("$alan YYYY-AA-GG SS:DD:ss olmalı.");
+        if (!preg_match('/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/', $v, $m) || !$gecerli($m[1])) throw new InvalidArgumentException("$alan YYYY-AA-GG SS:DD:ss olmalı.");
         return $m[1] . ' ' . $m[2];
     }
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) throw new InvalidArgumentException("$alan YYYY-AA-GG olmalı.");
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) || !$gecerli($v)) throw new InvalidArgumentException("$alan YYYY-AA-GG olmalı.");
     return $v;
 }
 

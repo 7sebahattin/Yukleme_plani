@@ -65,7 +65,8 @@ if ($ref > 0) {
         . '<div><dt>Açıklama</dt><dd>' . h(trim($b['aciklama'] . ((string)$b['aciklama2'] !== '' ? ' · ' . $b['aciklama2'] : ''), ' ·')) . '</dd></div>'
         . '<div><dt>Şube / Depo</dt><dd>' . $kartHucre($c, 'sube', $b['sube_ref']) . ((int)($b['depo_ref'] ?? 0) > 0 ? '<br><span class="muted">SEBO depo #' . (int)$b['depo_ref'] . '</span>' : '') . '</dd></div>'
         . '<div><dt>Kullanıcı</dt><dd>' . h((string)$b['user_name']) . ' · ' . h(trim((string)$b['user_act'])) . '<br><span class="muted">' . h($tarihSaat($b['user_time'])) . '</span></dd></div>'
-        . '<div><dt>SEBO Ref</dt><dd><code>' . (int)$b['sebo_ref'] . '</code>' . ((int)($b['ftr_ref'] ?? 0) > 0 ? ' · fatura ref <code>' . (int)$b['ftr_ref'] . '</code>' : '') . '</dd></div>'
+        . '<div><dt>SEBO Ref</dt><dd><code>' . (int)$b['sebo_ref'] . '</code>' . ((int)($b['ftr_ref'] ?? 0) > 0
+            ? ' · ' . (sebo_fatura_can() ? '<a href="sebo_ihracat_faturalari.php?ref=' . (int)$b['ftr_ref'] . '">ihracat faturası</a>' : 'fatura ref <code>' . (int)$b['ftr_ref'] . '</code>') : '') . '</dd></div>'
         . '</dl></div>';
     if ($y['denetim']) {
         echo '<div class="card"><h3>Tutarlılık (SEBO toplam kuralı aynada)</h3><ul class="sebo-yukleme-denetim">';

@@ -30,12 +30,12 @@ echo "=== 1. Şema ===\n";
 ok('kurulum öncesi sebo_kopru_hazir false', !sebo_kopru_hazir($db));
 $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
 $r = sebo_kopru_migrate($db);
-ok('15 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1 + araç yükleme aynası: 2 + araç yükleme gönderimi: 2) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 15 && in_array('tohum', array_column($r, 'durum'), true));
+ok('18 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1 + araç yükleme aynası: 2 + araç yükleme gönderimi: 2 + ihracat faturası aynası: 3) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 18 && in_array('tohum', array_column($r, 'durum'), true));
 ok('sebo_kopru_hazir true', sebo_kopru_hazir($db));
 ok('ajan DURDURULMUŞ başlar, tam okuma istenmiş', $tek('SELECT durum_istek FROM sebo_kopru WHERE id = 1') === 'dur' && (int)$tek('SELECT tam_iste FROM sebo_kopru WHERE id = 1') === 1);
 $r2 = sebo_kopru_migrate($db);
 ok('ikinci çalıştırma: hepsi "var", tohum tekrarlanmaz', array_unique(array_column($r2, 'durum')) === ['var'] && (int)$tek('SELECT COUNT(*) FROM sebo_kopru') === 1);
-ok('DDL: ALTER / FOREIGN KEY / DROP yok', !preg_match('/\b(ALTER|FOREIGN\s+KEY|DROP)\b/i', implode("\n", sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar())));
+ok('DDL: ALTER / FOREIGN KEY / DROP yok', !preg_match('/\b(ALTER|FOREIGN\s+KEY|DROP)\b/i', implode("\n", sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_fatura_tablolar())));
 
 echo "\n=== 2. Anahtar ===\n";
 ok('kaynak: uretilmedi (ana anahtar var, tuz yok)', sebo_kopru_anahtar_kaynak($db) === 'uretilmedi');

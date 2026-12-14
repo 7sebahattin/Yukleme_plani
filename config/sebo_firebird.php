@@ -24,6 +24,7 @@ const SEBO_OKUNABILIR_TABLOLAR = [
     'CARIKART', 'STOKKART', 'AMBALAJTANIM', 'PALETTANIM', 'SUBELER', 'DEPOLAR',
     'IHRACATPALET', 'IHRACATPALETDETAY',
     'IHRACATYUKLEME', 'IHRACATYUKLEMEDETAY',
+    'IHRACATFATURASI', 'IHRACATFATURADETAY', 'IHRACATFATURAMALIYET', 'DOVIZTANIM',   // ihracat faturası aynası
     'GUNCE',   // Faz 1: SEBO değişiklik günlüğü (kullanıcı adları; Faz 2'de artımlı senkron)
 ];
 
@@ -466,6 +467,50 @@ interface SeboYuklemeKaynagi
 }
 
 /**
+ * İhracat faturası aynası (IHRACATFATURASI + IHRACATFATURADETAY + IHRACATFATURAMALIYET) ve GUNCE ('İF'). Kolon listeleri
+ * SABİT (2026-12-14 gerçek şemadan doğrulandı; detay/maliyet → başlık bağı BELGE_REF: SEBO tetikleyicisi IHRACATFATURASI_AD0 /
+ * _AU0 (İptal) → `delete from ihracatfaturadetay / ihracatfaturamaliyet where belge_ref=old.ref`). YAZMA YOK.
+ */
+interface SeboFaturaKaynagi
+{
+    /** GUNCE'deki en büyük REF (günlük boşsa 0). */
+    public function gunceSonRef(): int;
+
+    /** @return list<array{REF:mixed,BELGE_REF:mixed,USER_ACT:mixed}> ihracat faturası (BELGE_TIPI = 'İF') günlük kayıtları, REF > $sonra */
+    public function faturaGunce(int $sonra, int $limit): array;
+
+    /** @return list<array<string,mixed>> başlıklar, REF > $sonra, REF sırasıyla, en çok $limit */
+    public function faturaBasliklarAralik(int $sonra, int $limit): array;
+
+    /** @param list<int> $refler @return list<array<string,mixed>> */
+    public function faturaBasliklarRef(array $refler): array;
+
+    /** @param list<int> $belgeRefler @return list<array<string,mixed>> satırlar (BAG = başlık REF'i) */
+    public function faturaDetaylar(array $belgeRefler): array;
+
+    /** @param list<int> $belgeRefler @return list<array<string,mixed>> maliyet satırları (BAG = başlık REF'i) */
+    public function faturaMaliyetler(array $belgeRefler): array;
+}
+
+/** GUNCE.BELGE_TIPI: ihracat faturası (SEBO tetikleyicisi gunce_kayit('İF', …)). Parametre olarak bağlanır. */
+const SEBO_FATURA_GUNCE_TIPI = 'İF';
+
+/**
+ * İhracat faturası başlığı sabit kolon listesi (IHRACATFATURASI). Bilerek OKUNMAYAN: NOTLAR (BLOB).
+ * Döviz kodu DOVIZTANIM'dan alt sorguyla (salt okuma) gelir.
+ */
+const SEBO_FATURA_BASLIK_KOLON = 'F.REF, F.TARIH, F.BELGE_NO, F.FATURA_NO, F.CARI_REF, F.PALET, F.ADET, F.DARALI, F.DARA, F.SAFI, F.FIRE, F.NET, F.TUTAR, '
+    . 'F.MALIYET_TUTAR, F.DOV_REF, (SELECT D.KODU FROM DOVIZTANIM D WHERE D.REF = F.DOV_REF) AS DOV_KODU, F.DOV_KURU, F.GONDERIM_SEKLI, F.TESLIM_KODU, '
+    . 'F.TESLIM_YERI, F.CIKIS_YERI, F.ACIKLAMA, F.SUBE_REF, F.AVANS, F.GCB_NO, F.GONDERICI, F.TAKIP_NO, F.KDV_ORANI, F.KDV_TUTARI, '
+    . 'F.USER_NAME, F.USER_ACT, F.USER_TIME';
+
+/** İhracat faturası satırı sabit kolon listesi (IHRACATFATURADETAY; PALET_REFLERI (BLOB) okunmaz). */
+const SEBO_FATURA_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMBALAJ_REF, PALET, ADET, DARALI, DARA, SAFI, FIRE, NET, FIYAT, TUTAR, MALIYET_FIYAT, YUKLEME_REF';
+
+/** İhracat faturası maliyet satırı sabit kolon listesi (IHRACATFATURAMALIYET). */
+const SEBO_FATURA_MALIYET_KOLON = 'REF, BELGE_REF AS BAG, GRUBU, TANIM_REF, STOK_REF, URUN_REF, MIKTAR, FIYAT, TUTAR, HESAPLANAN_FIYAT';
+
+/**
  * Araç yükleme başlığı sabit kolon listesi (IHRACATYUKLEME). Bilerek OKUNMAYANLAR (kişisel veri / kullanılmıyor):
  * SOFOR_TC, SOFOR_TEL, SOFOR_NOT, NOTLAR (BLOB).
  */
@@ -478,7 +523,7 @@ const SEBO_YUKLEME_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMB
 /** Palet başlığı sabit kolon listesi (IHRACATPALET, 15 kolon). */
 const SEBO_PALET_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, ACIKLAMA2, YUKLEME_REF, SUBE_REF, TRN_SUBE_REF, USER_NAME, USER_ACT, USER_TIME';
 
-final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboTazelenebilir
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboTazelenebilir
 {
     private ?PDO $pdo = null;
     private bool $surucuSaltOkunur = false;
@@ -795,6 +840,43 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         $r = self::refListesi($belgeRefler);
         if (!$r) return [];
         return $this->sec('SELECT ' . SEBO_YUKLEME_DETAY_KOLON . ' FROM IHRACATYUKLEMEDETAY WHERE BELGE_REF IN ('
+            . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY BELGE_REF, REF', $r);
+    }
+
+    // --- İhracat faturası aynası (aynı desen; GUNCE 'İF') -------------------------------------------
+
+    public function faturaGunce(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec("SELECT FIRST $limit REF, BELGE_REF, USER_ACT FROM GUNCE WHERE BELGE_TIPI = ? AND REF > ? ORDER BY REF", [SEBO_FATURA_GUNCE_TIPI, max(0, $sonra)]);
+    }
+
+    public function faturaBasliklarAralik(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_FATURA_BASLIK_KOLON . ' FROM IHRACATFATURASI F WHERE F.REF > ? ORDER BY F.REF', [max(0, $sonra)]);
+    }
+
+    public function faturaBasliklarRef(array $refler): array
+    {
+        $r = self::refListesi($refler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_FATURA_BASLIK_KOLON . ' FROM IHRACATFATURASI F WHERE F.REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY F.REF', $r);
+    }
+
+    public function faturaDetaylar(array $belgeRefler): array
+    {
+        $r = self::refListesi($belgeRefler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_FATURA_DETAY_KOLON . ' FROM IHRACATFATURADETAY WHERE BELGE_REF IN ('
+            . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY BELGE_REF, REF', $r);
+    }
+
+    public function faturaMaliyetler(array $belgeRefler): array
+    {
+        $r = self::refListesi($belgeRefler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_FATURA_MALIYET_KOLON . ' FROM IHRACATFATURAMALIYET WHERE BELGE_REF IN ('
             . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY BELGE_REF, REF', $r);
     }
 }

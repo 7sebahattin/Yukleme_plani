@@ -33,6 +33,9 @@
 //                            ve not alanları bilerek OKUNMAZ (kişisel veri). Denetim: sebo_yukleme_hazir.
 //   sebo_yukleme_detaylari — IHRACATYUKLEMEDETAY satırları (paletfisi_ref = SEBO palet fişi REF'i; 0 = bağsız satır).
 //
+// İhracat faturası aynası (IHRACATFATURASI/DETAY/MALIYET; GUNCE 'İF') — aynı kartla kurulan 3 tablo (Denetim: sebo_fatura_hazir):
+//   sebo_ihracat_faturalari · sebo_ihracat_fatura_detaylari (yukleme_ref = SEBO araç yükleme REF'i) · sebo_ihracat_fatura_maliyetleri
+//   (grubu A ürün · B ambalaj malzemesi · C palet malzemesi · D ortak maliyet). SEBO'da silinen SİLİNMEZ (`silindi = 1`).
 // Araç yükleme gönderimi (ayrı anahtar `yukleme_acik`, VARSAYILAN KAPALI) — aynı kartla kurulan 2 tablo:
 //   sebo_yukleme_gonderimleri       — yerel araç yükleme taslağı (bizim kartlar) + SEBO durumu + dondurulmuş yük + sonuç.
 //   sebo_yukleme_gonderim_paletleri — taslağa seçilen SEBO palet fişleri (paletfisi_ref); kg değerleri gönderimde aynadan türetilir.
@@ -276,6 +279,114 @@ function sebo_yukleme_tablolar(): array
     ];
 }
 
+/**
+ * İhracat faturası aynası (IHRACATFATURASI + IHRACATFATURADETAY + IHRACATFATURAMALIYET; salt okunur ikiz; yalnız migrate.php ›
+ * "SEBO Köprüsü" kartı). NOTLAR ve satırdaki PALET_REFLERI (BLOB) bilerek okunmaz. @return array<string,string>
+ */
+function sebo_fatura_tablolar(): array
+{
+    return [
+        'sebo_ihracat_faturalari' => "CREATE TABLE IF NOT EXISTS `sebo_ihracat_faturalari` (
+  `id`              INT AUTO_INCREMENT PRIMARY KEY,
+  `sebo_ref`        BIGINT         NOT NULL,
+  `tarih`           DATE           NULL DEFAULT NULL,
+  `belge_no`        BIGINT         NULL DEFAULT NULL,
+  `fatura_no`       BIGINT         NULL DEFAULT NULL,
+  `cari_ref`        BIGINT         NULL DEFAULT NULL,
+  `palet`           DECIMAL(14,3)  NULL DEFAULT NULL,
+  `adet`            DECIMAL(14,3)  NULL DEFAULT NULL,
+  `darali`          DECIMAL(16,4)  NULL DEFAULT NULL,
+  `dara`            DECIMAL(16,4)  NULL DEFAULT NULL,
+  `safi`            DECIMAL(16,4)  NULL DEFAULT NULL,
+  `fire`            DECIMAL(16,4)  NULL DEFAULT NULL,
+  `net`             DECIMAL(16,4)  NULL DEFAULT NULL,
+  `tutar`           DECIMAL(18,4)  NULL DEFAULT NULL,
+  `maliyet_tutar`   DECIMAL(18,4)  NULL DEFAULT NULL,
+  `dov_ref`         BIGINT         NULL DEFAULT NULL,
+  `dov_kodu`        VARCHAR(10)    NOT NULL DEFAULT '',
+  `dov_kuru`        DECIMAL(14,4)  NULL DEFAULT NULL,
+  `gonderim_sekli`  INT            NULL DEFAULT NULL,
+  `teslim_kodu`     VARCHAR(10)    NOT NULL DEFAULT '',
+  `teslim_yeri`     VARCHAR(60)    NOT NULL DEFAULT '',
+  `cikis_yeri`      VARCHAR(60)    NOT NULL DEFAULT '',
+  `aciklama`        VARCHAR(160)   NOT NULL DEFAULT '',
+  `sube_ref`        BIGINT         NULL DEFAULT NULL,
+  `avans`           DECIMAL(18,4)  NULL DEFAULT NULL,
+  `gcb_no`          VARCHAR(20)    NOT NULL DEFAULT '',
+  `gonderici`       VARCHAR(80)    NOT NULL DEFAULT '',
+  `takip_no`        VARCHAR(20)    NOT NULL DEFAULT '',
+  `kdv_orani`       DECIMAL(6,2)   NULL DEFAULT NULL,
+  `kdv_tutari`      DECIMAL(18,4)  NULL DEFAULT NULL,
+  `user_name`       VARCHAR(20)    NOT NULL DEFAULT '',
+  `user_act`        VARCHAR(20)    NOT NULL DEFAULT '',
+  `user_time`       DATETIME       NULL DEFAULT NULL,
+  `iptal`           TINYINT(1)     NOT NULL DEFAULT 0,
+  `silindi`         TINYINT(1)     NOT NULL DEFAULT 0,
+  `ozet_hash`       CHAR(40)       NOT NULL DEFAULT '',
+  `tam_kimlik`      VARCHAR(40)    NOT NULL DEFAULT '',
+  `ilk_gorulme`     DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `son_gorulme`     DATETIME       NULL DEFAULT NULL,
+  `degisme`         DATETIME       NULL DEFAULT NULL,
+  UNIQUE KEY `uq_seboif_ref` (`sebo_ref`),
+  KEY `idx_seboif_tarih` (`tarih`, `sebo_ref`),
+  KEY `idx_seboif_belge` (`belge_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_ihracat_fatura_detaylari' => "CREATE TABLE IF NOT EXISTS `sebo_ihracat_fatura_detaylari` (
+  `id`              INT AUTO_INCREMENT PRIMARY KEY,
+  `sebo_ref`        BIGINT         NOT NULL,
+  `belge_ref`       BIGINT         NOT NULL,
+  `satir_no`        INT            NULL DEFAULT NULL,
+  `stok_ref`        BIGINT         NULL DEFAULT NULL,
+  `ambalaj_ref`     BIGINT         NULL DEFAULT NULL,
+  `palet`           DECIMAL(14,3)  NULL DEFAULT NULL,
+  `adet`            DECIMAL(14,3)  NULL DEFAULT NULL,
+  `darali`          DECIMAL(16,4)  NULL DEFAULT NULL,
+  `dara`            DECIMAL(16,4)  NULL DEFAULT NULL,
+  `safi`            DECIMAL(16,4)  NULL DEFAULT NULL,
+  `fire`            DECIMAL(16,4)  NULL DEFAULT NULL,
+  `net`             DECIMAL(16,4)  NULL DEFAULT NULL,
+  `fiyat`           DECIMAL(18,4)  NULL DEFAULT NULL,
+  `tutar`           DECIMAL(18,4)  NULL DEFAULT NULL,
+  `maliyet_fiyat`   DECIMAL(18,4)  NULL DEFAULT NULL,
+  `yukleme_ref`     BIGINT         NULL DEFAULT NULL,
+  UNIQUE KEY `uq_seboifd_ref` (`sebo_ref`),
+  KEY `idx_seboifd_belge` (`belge_ref`),
+  KEY `idx_seboifd_yukleme` (`yukleme_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_ihracat_fatura_maliyetleri' => "CREATE TABLE IF NOT EXISTS `sebo_ihracat_fatura_maliyetleri` (
+  `id`               INT AUTO_INCREMENT PRIMARY KEY,
+  `sebo_ref`         BIGINT         NOT NULL,
+  `belge_ref`        BIGINT         NOT NULL,
+  `grubu`            CHAR(1)        NOT NULL DEFAULT '',
+  `tanim_ref`        BIGINT         NULL DEFAULT NULL,
+  `stok_ref`         BIGINT         NULL DEFAULT NULL,
+  `urun_ref`         BIGINT         NULL DEFAULT NULL,
+  `miktar`           DECIMAL(18,4)  NULL DEFAULT NULL,
+  `fiyat`            DECIMAL(18,4)  NULL DEFAULT NULL,
+  `tutar`            DECIMAL(18,4)  NULL DEFAULT NULL,
+  `hesaplanan_fiyat` DECIMAL(18,4)  NULL DEFAULT NULL,
+  UNIQUE KEY `uq_seboifm_ref` (`sebo_ref`),
+  KEY `idx_seboifm_belge` (`belge_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** İhracat faturası ayna tabloları var mı? (olumlu sonuç istek içi önbellekte.) */
+function sebo_fatura_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        foreach (array_keys(sebo_fatura_tablolar()) as $t) $pdo->query("SELECT 1 FROM `$t` LIMIT 0");
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /** Faz 3: SEBO'ya gönderim taslak + ayar tabloları (yalnız migrate.php › "SEBO Köprüsü" kartı). @return array<string,string> */
 function sebo_gonderim_tablolar(): array
 {
@@ -484,7 +595,7 @@ function sebo_kopru_hazir(PDO $pdo): bool
 }
 
 /**
- * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 + 4 + araç yükleme aynası + araç yükleme gönderimi tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
+ * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 + 4 + araç yükleme aynası + araç yükleme gönderimi + ihracat faturası aynası tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
  * Yalnız migrate.php kartından çağrılır. TEST KANCASI: $GLOBALS['_sebo_ddl_calistir'] = fn(PDO,string $ad,string $ddl): void.
  * @return list<array{tablo:string,durum:string,mesaj:string}>
  */
@@ -492,7 +603,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }

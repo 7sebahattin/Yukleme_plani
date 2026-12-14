@@ -138,6 +138,9 @@ function role_content_catalog(): array {
                 'ui.sebo.gonder' => $i('SEBO\'ya gönder · kuyruktan geri al · inceleme sonucunu onayla', 'dugme', 'muhasebe.sebo_gonderim.read', false, 'Taslak palet fişini köprü ajanıyla SEBO veritabanına YAZDIRIR. Gönderim anahtarı yönetici tarafından açık olmalı; kullanıcının SEBO karşılığı eşlenmiş olmalı. Varsayılan kapalı.', 0),
                 'ui.sebo.yukleme_gonder' => $i('Araç yüklemesini SEBO\'ya gönder · kuyruktan geri al · inceleme sonucunu onayla', 'dugme', 'muhasebe.sebo_gonderim.read', false, 'Seçilen SEBO palet fişlerinden araç yükleme taslağını köprü ajanıyla SEBO veritabanına YAZDIRIR (IHRACATYUKLEME). Araç yükleme gönderim anahtarı yönetici tarafından açık olmalı; kullanıcının SEBO karşılığı eşlenmiş olmalı. Varsayılan kapalı.', 0),
             ],
+            'SEBO İhracat Faturaları' => [
+                'ui.sebo.fatura_maliyet' => $i('Maliyet sütunu ve maliyet dökümü (ürün · ambalaj · palet · ortak maliyet)', 'kart', 'muhasebe.sebo_ihracat_faturalari.read', true, 'SEBO ihracat faturasının maliyet tutarını ve kalem kalem maliyet dökümünü (alış fiyatları dahil) gösterir (salt okunur). Varsayılan kapalı.', 0),
+            ],
         ],
         // v629 (yeni kural: yöneticiye açık, diğer roller VARSAYILAN KAPALI): since = 0; kapı cari_hks_can() (config/cari_hks.php).
         'muhasebe_cari' => [

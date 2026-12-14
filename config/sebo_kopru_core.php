@@ -24,6 +24,7 @@ require_once __DIR__ . '/sebo_senkron.php';
 require_once __DIR__ . '/buyuk_harf.php';
 require_once __DIR__ . '/sebo_palet_core.php';   // Faz 2: palet fişi aynası (palet · palet_sil · palet_tam_bitti)
 require_once __DIR__ . '/sebo_yukleme_core.php'; // Araç yükleme aynası (yukleme · yukleme_sil · yukleme_tam_bitti)
+require_once __DIR__ . '/sebo_fatura_core.php';  // İhracat faturası aynası (fatura · fatura_sil · fatura_tam_bitti)
 require_once __DIR__ . '/sebo_gonderim_core.php'; // Faz 3: SEBO'ya gönderim kuyruğu (gonderim_al · gonderim_rezerv · gonderim_sonuc)
 require_once __DIR__ . '/sebo_yukleme_gonderim_core.php'; // araç yükleme gönderimi (taslak + hazırlık; kuyruk/köprü ucu sebo_gonderim_core ile ortak)
 
@@ -195,6 +196,9 @@ function sebo_kopru_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi = 
             'yukleme'           => sebo_kopru_yukleme($pdo, $veri),
             'yukleme_sil'       => sebo_kopru_yukleme_sil($pdo, $veri),
             'yukleme_tam_bitti' => sebo_kopru_yukleme_tam_bitti($pdo, $veri),
+            'fatura'           => sebo_kopru_fatura($pdo, $veri),
+            'fatura_sil'       => sebo_kopru_fatura_sil($pdo, $veri),
+            'fatura_tam_bitti' => sebo_kopru_fatura_tam_bitti($pdo, $veri),
             'gonderim_al'     => sebo_kopru_gonderim_al($pdo, $veri),
             'gonderim_rezerv' => sebo_kopru_gonderim_rezerv($pdo, $veri),
             'gonderim_sonuc'  => sebo_kopru_gonderim_sonuc($pdo, $veri),
@@ -231,6 +235,7 @@ function sebo_kopru_ajan_durum_temizle(mixed $d): array
     if (isset($d['tur_ms']) && is_numeric($d['tur_ms'])) $o['tur_ms'] = (int)$d['tur_ms'];
     if (isset($d['palet_gunce']) && is_numeric($d['palet_gunce'])) $o['palet_gunce'] = (int)$d['palet_gunce'];
     if (isset($d['yukleme_gunce']) && is_numeric($d['yukleme_gunce'])) $o['yukleme_gunce'] = (int)$d['yukleme_gunce'];
+    if (isset($d['fatura_gunce']) && is_numeric($d['fatura_gunce'])) $o['fatura_gunce'] = (int)$d['fatura_gunce'];
     return $o;
 }
 
@@ -254,6 +259,9 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
         // Araç yükleme aynası: aynı sözleşme (GUNCE 'AY')
         'yukleme_hazir' => sebo_yukleme_hazir($pdo),
         'yukleme_gunce' => sebo_yukleme_gunce_konum($pdo),
+        // İhracat faturası aynası: aynı sözleşme (GUNCE 'İF')
+        'fatura_hazir' => sebo_fatura_hazir($pdo),
+        'fatura_gunce' => sebo_fatura_gunce_konum($pdo),
         // Faz 3: gönderim anahtarı + hedef veritabanı (ajan, bağlı olduğu FDB adı bununla aynıysa gonderim_al ister)
         'gonderim'    => $calis ? sebo_gonderim_nabiz($pdo) : ['hazir' => sebo_gonderim_hazir($pdo), 'acik' => false],
     ];

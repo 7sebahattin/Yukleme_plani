@@ -1497,8 +1497,8 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     <h2 style="margin-top:0;">SEBO Köprüsü</h2>
     <p style="color:#555;font-size:.9em;">
       Yalnız ekleyici migrasyon: <code>sebo_kartlar</code> (SEBO kartlarının anlık görüntüsü), <code>sebo_esleme</code> (SEBO kartı → bizim kart eşlemesi),
-      <code>sebo_kopru</code> (köprü ajanı durumu), <code>sebo_sync_state</code> ve <code>sebo_sync_jobs</code> (senkron durumu / kuyruk) ile Faz 2'nin <code>sebo_palet_fisleri</code> + <code>sebo_palet_detaylari</code> (SEBO palet fişlerinin salt okunur aynası) ve Faz 3'ün <code>sebo_gonderim_fisleri</code> + <code>sebo_gonderim_satirlari</code> + <code>sebo_gonderim_ayar</code> (SEBO'ya gönderilecek yerel taslaklar; gönderim anahtarı <strong>kapalı</strong> başlar) ve Faz 4'ün <code>sebo_izleme_aciklama</code> (fark raporu açıklamaları) ile araç yükleme aynasının <code>sebo_yukleme_fisleri</code> + <code>sebo_yukleme_detaylari</code> (SEBO araç yüklemelerinin salt okunur aynası) ve araç yükleme gönderiminin <code>sebo_yukleme_gonderimleri</code> + <code>sebo_yukleme_gonderim_paletleri</code> (yerel taslak; ayrı anahtar, <strong>kapalı</strong> başlar) tablolarını ekler
-      (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz, SEBO'ya hiçbir şey yazmaz). Ajan <strong>durdurulmuş</strong> başlar; Operasyon Fişleri › SEBO Eşleme ekranından
+      <code>sebo_kopru</code> (köprü ajanı durumu), <code>sebo_sync_state</code> ve <code>sebo_sync_jobs</code> (senkron durumu / kuyruk) ile Faz 2'nin <code>sebo_palet_fisleri</code> + <code>sebo_palet_detaylari</code> (SEBO palet fişlerinin salt okunur aynası) ve Faz 3'ün <code>sebo_gonderim_fisleri</code> + <code>sebo_gonderim_satirlari</code> + <code>sebo_gonderim_ayar</code> (SEBO'ya gönderilecek yerel taslaklar; gönderim anahtarı <strong>kapalı</strong> başlar) ve Faz 4'ün <code>sebo_izleme_aciklama</code> (fark raporu açıklamaları) ile araç yükleme aynasının <code>sebo_yukleme_fisleri</code> + <code>sebo_yukleme_detaylari</code> (SEBO araç yüklemelerinin salt okunur aynası) ve araç yükleme gönderiminin <code>sebo_yukleme_gonderimleri</code> + <code>sebo_yukleme_gonderim_paletleri</code> (yerel taslak; ayrı anahtar, <strong>kapalı</strong> başlar) ve ihracat faturası aynasının <code>sebo_ihracat_faturalari</code> + <code>sebo_ihracat_fatura_detaylari</code> + <code>sebo_ihracat_fatura_maliyetleri</code> (SEBO ihracat faturaları ve maliyetlerinin salt okunur aynası) tablolarını ekler
+      (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz, SEBO'ya hiçbir şey yazmaz). Ajan <strong>durdurulmuş</strong> başlar; SEBO › SEBO Eşleme ekranından
       yalnız yönetici çalıştırır. Çalıştırılmazsa o ekran "kurulum gerekli" der; diğer her şey aynen çalışır.
       <?php if ($sebo_ran): ?>
       <br><strong>Son çalıştırma sonucu:</strong>
@@ -1507,13 +1507,14 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
         <?php endforeach; ?>
       <?php endif; ?>
     </p>
-    <?php $seboHazir = sebo_kopru_hazir($pdo); $seboPaletHazir = sebo_palet_hazir($pdo); $seboGonHazir = sebo_gonderim_hazir($pdo); $seboIzHazir = sebo_izleme_hazir($pdo); $seboYukHazir = sebo_yukleme_hazir($pdo); $seboYukGonHazir = sebo_yukleme_gonderim_hazir($pdo); ?>
+    <?php $seboHazir = sebo_kopru_hazir($pdo); $seboPaletHazir = sebo_palet_hazir($pdo); $seboGonHazir = sebo_gonderim_hazir($pdo); $seboIzHazir = sebo_izleme_hazir($pdo); $seboYukHazir = sebo_yukleme_hazir($pdo); $seboYukGonHazir = sebo_yukleme_gonderim_hazir($pdo); $seboFtrHazir = sebo_fatura_hazir($pdo); ?>
     <p style="font-weight:600;color:<?= $seboHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
     <p style="font-weight:600;color:<?= $seboPaletHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboPaletHazir ? '✓ Faz 2 palet fişi aynası var' : '✗ Faz 2 palet fişi aynası eksik (kartı yeniden çalıştırın)' ?></p>
     <p style="font-weight:600;color:<?= $seboGonHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboGonHazir ? '✓ Faz 3 gönderim taslak tabloları var' : '✗ Faz 3 gönderim taslak tabloları eksik (kartı yeniden çalıştırın)' ?></p>
     <p style="font-weight:600;color:<?= $seboIzHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboIzHazir ? '✓ Faz 4 fark açıklama tablosu var' : '✗ Faz 4 fark açıklama tablosu eksik (kartı yeniden çalıştırın)' ?></p>
     <p style="font-weight:600;color:<?= $seboYukHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboYukHazir ? '✓ Araç yükleme aynası var' : '✗ Araç yükleme aynası eksik (kartı yeniden çalıştırın)' ?></p>
     <p style="font-weight:600;color:<?= $seboYukGonHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboYukGonHazir ? '✓ Araç yükleme gönderim taslak tabloları var' : '✗ Araç yükleme gönderim taslak tabloları eksik (kartı yeniden çalıştırın)' ?></p>
+    <p style="font-weight:600;color:<?= $seboFtrHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboFtrHazir ? '✓ İhracat faturası aynası var' : '✗ İhracat faturası aynası eksik (kartı yeniden çalıştırın)' ?></p>
     <form method="post" style="margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="sebo_kopru">
