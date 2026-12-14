@@ -1029,7 +1029,7 @@ function guvenliAlanKurallari(barSel) {
         ok('A', bag, 'konsol hatası yok', hatalar.length === 0, hatalar.join(' || '));
         await ctx.close();
     }
-    // Akordiyon davranışı + taşma + dokunma hedefi + yapışkan başlık (admin: en uzun menü, 11 grup) @390 ve @360
+    // Akordiyon davranışı + taşma + dokunma hedefi + yapışkan başlık (admin: en uzun menü, 12 grup; v654 SEBO grubu) @390 ve @360
     for (const w of [390, 360]) {
         const k = sayfaBul('admin', 'home'); bag_ctx = { profil: 'admin', sayfa: 'home', w };
         const bag = `admin/home Diğer@${w}`;
@@ -1038,7 +1038,7 @@ function guvenliAlanKurallari(barSel) {
         let ac0 = await acikSlug(page);
         ok('B', bag, 'Ana Sayfa\'da aktif grup yok → açılışta HİÇBİR grup açık değil', ac0.length === 0, `[${ac0}]`);
         const slugs = await page.evaluate(() => [...document.querySelectorAll('#bnSheet details.bn-grup')].map(d => d.getAttribute('data-sb-grup')));
-        ok('B', bag, `11 grup (Sipariş…Raporlar…Kullanıcı Ayarları…Yönetim; v609: ERP Faz 2/3/4 grupları kalktı; ihracat ve admin_konsolu yok) çizildi`, slugs.length === 11 && !slugs.some(g => /^(ihracat|admin_konsolu|erp_)/.test(g)), `[${slugs}]`);
+        ok('B', bag, `12 grup (Sipariş…SEBO…Raporlar…Kullanıcı Ayarları…Yönetim; v609: ERP Faz 2/3/4 grupları kalktı; ihracat ve admin_konsolu yok; v654 SEBO grubu) çizildi`, slugs.length === 12 && slugs.includes('sebo') && !slugs.some(g => /^(ihracat|admin_konsolu|erp_)/.test(g)), `[${slugs}]`);
         let hepsiTamam = true; const ihlal = [];
         for (const sl of slugs) {
             await page.click(`#bnSheet details.bn-grup[data-sb-grup="${sl}"] > summary`); await page.waitForTimeout(160);
