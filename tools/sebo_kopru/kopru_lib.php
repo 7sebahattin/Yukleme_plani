@@ -25,11 +25,13 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.6.0';
+const SEBO_AJAN_SURUM = '1.7.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
 const SEBO_AJAN_PALET_SAYFA = 1000;         // Faz 2 + araç yükleme: tam okumada sayfa başına başlık (= bir istek)
+const SEBO_AJAN_MALIYET_ARALIK_SN = 900;    // maliyet tanımları + güncel maliyet fiyatları: 15 dakikada bir (ve gün değişince / tam istenince)
+const SEBO_AJAN_MALIYET_FIYAT_AZAMI = 3000; // fiyatı okunan en çok stok kartı (yordam çağrısı başına ~0,01 sn)
 const SEBO_AJAN_GUNCE_SAYFA = 2000;         // Faz 2: artımlı turda bir kerede okunan GUNCE kaydı
 
 /**
@@ -218,6 +220,55 @@ function ajan_fatura_satirlari(array $basliklar, array $detaylar, array $maliyet
     return $o;
 }
 
+/**
+ * Maliyet tanımları paketi (site eylemi 'maliyet'; config/sebo_maliyet_core.php). Reçeteler + ortak maliyet tanımları her zaman;
+ * fiyatlar yalnız yordam güvenlik denetimi geçerse: reçete/ortak tanım kartları ∪ maliyet referansı 1..4 olan kartlar.
+ * @return array{receteler:list<array>,ortak:list<array>,fiyat_durum:string,tarih:string,fiyatlar:list<array>}
+ */
+function ajan_maliyet_paketi(SeboMaliyetKaynagi $k, string $tarih): array
+{
+    $sayi = static fn(mixed $v): ?float => $v === null || !is_numeric(trim((string)$v)) ? null : round((float)$v, 4);
+    $tam = static fn(mixed $v): ?int => $v === null || !is_numeric(trim((string)$v)) ? null : (int)$v;
+    $receteler = [];
+    $stoklar = [];
+    foreach ($k->maliyetReceteleri() as $tur => $satirlar) {
+        foreach ($satirlar as $r) {
+            $x = ['tur' => (string)$tur, 'ref' => $tam($r['REF'] ?? null), 'tanim_ref' => $tam($r['TANIM_REF'] ?? null), 'stok_ref' => $tam($r['STOK_REF'] ?? null), 'miktar' => $sayi($r['MIKTAR'] ?? null) ?? 0.0];
+            if (!$x['ref'] || !$x['tanim_ref'] || !$x['stok_ref']) continue;
+            $receteler[] = $x;
+            $stoklar[$x['stok_ref']] = true;
+        }
+    }
+    $ortak = [];
+    foreach ($k->ortakMaliyetTanimlari() as $r) {
+        $x = ['ref' => $tam($r['REF'] ?? null), 'adi' => ajan_metin($r['ADI'] ?? ''), 'stok_ref' => $tam($r['STOK_REF'] ?? null), 'miktar_yeri' => $tam($r['MIKTAR_YERI'] ?? null),
+              'pasif' => (int)($r['PASIF'] ?? 0) !== 0, 'grup_kodu' => ajan_metin($r['GRUP_KODU'] ?? ''), 'yabanci_adi' => ajan_metin($r['YABANCI_ADI'] ?? '')];
+        if (!$x['ref']) continue;
+        $ortak[] = $x;
+        if ($x['stok_ref'] && $x['stok_ref'] > 0) $stoklar[$x['stok_ref']] = true;
+    }
+    $referans = [];
+    foreach ($k->maliyetReferanslari() as $r) {
+        $ref = $tam($r['REF'] ?? null);
+        if (!$ref || $ref <= 0) continue;
+        $referans[$ref] = $tam($r['MALIYET_REFERANSI'] ?? null);
+        if ($referans[$ref] !== null && $referans[$ref] >= 1 && $referans[$ref] <= 4) $stoklar[$ref] = true;
+    }
+    $paket = ['receteler' => $receteler, 'ortak' => $ortak, 'fiyat_durum' => 'tamam', 'tarih' => $tarih, 'fiyatlar' => []];
+    $d = $k->maliyetYordamiDenetle();
+    if (!$d['guvenli']) {
+        $paket['fiyat_durum'] = 'yordam_guvensiz';
+        $paket['fiyat_neden'] = mb_substr($d['neden'], 0, 120);
+        return $paket;
+    }
+    ksort($stoklar);
+    $stoklar = array_slice(array_keys($stoklar), 0, SEBO_AJAN_MALIYET_FIYAT_AZAMI);
+    foreach ($stoklar as $s) {
+        $paket['fiyatlar'][] = ['stok_ref' => (int)$s, 'maliyet_referansi' => $referans[$s] ?? null, 'fiyat' => $k->maliyetFiyati((int)$s, $tarih)];
+    }
+    return $paket;
+}
+
 function ajan_satir_ozeti(array $s): string
 {
     return sha1((string)json_encode($s, JSON_UNESCAPED_UNICODE));
@@ -227,7 +278,7 @@ function ajan_satir_ozeti(array $s): string
 final class AjanDurum
 {
     /** @var array{sayac:int,ozet:array<string,array<string,string>>,son_tam:array<string,int>,kullanim_ozet:string,kullanim_zaman:int} */
-    public array $v = ['sayac' => 0, 'ozet' => [], 'son_tam' => [], 'kullanim_ozet' => '', 'kullanim_zaman' => 0, 'palet_son_tam' => 0, 'yukleme_son_tam' => 0, 'fatura_son_tam' => 0];
+    public array $v = ['sayac' => 0, 'ozet' => [], 'son_tam' => [], 'kullanim_ozet' => '', 'kullanim_zaman' => 0, 'palet_son_tam' => 0, 'yukleme_son_tam' => 0, 'fatura_son_tam' => 0, 'maliyet_son' => 0, 'maliyet_gun' => ''];
 
     public function __construct(private readonly string $dosya)
     {
@@ -351,6 +402,8 @@ final class KopruAjani
             // İhracat faturası aynası en sonda (yükleme bağı aynada önce tazelenmiş olur).
             $ftrGunce = isset($nabiz['fatura_gunce']) && is_numeric($nabiz['fatura_gunce']) ? (int)$nabiz['fatura_gunce'] : null;
             $ozet['fatura'] = $this->aynaSenkron('fatura', $tamIste, !empty($nabiz['fatura_hazir']), $ftrGunce);
+            // Maliyet tanımları + güncel maliyet fiyatları (15 dakikada bir; kendi hatası diğer modülleri durdurmaz).
+            $ozet['maliyet'] = $this->maliyetSenkron(!empty($nabiz['maliyet_hazir']), $tamIste);
             $this->son = ['fb' => 'tamam', 'hata_kategori' => '', 'kart_say' => $sayilar, 'son_tur' => date('Y-m-d H:i:s'),
                           'tur_ms' => (int)round((($this->saat)() - $bas) * 1000)];
             foreach ($this->gunceSon as $m => $g) $this->son[$m . '_gunce'] = $g;
@@ -362,6 +415,37 @@ final class KopruAjani
             return ['komut' => 'calis', 'aralik_sn' => $e->yenidenDenenebilir ? $aralik : max($aralik, 600), 'ozet' => ['hata' => $e->kategori]];
         }
         return ['komut' => 'calis', 'aralik_sn' => $aralik, 'ozet' => $ozet];
+    }
+
+    /**
+     * Maliyet tanımları paketini (reçeteler, ortak tanımlar, güncel fiyatlar) siteye TAM olarak gönderir: 15 dakikada bir, gün
+     * değişince ya da tam istenince. Bağlantı dışındaki SEBO hataları (şema/bekçi/yetki) yalnız bu modülü atlatır, siteye bildirilir.
+     */
+    private function maliyetSenkron(bool $hazir, bool $tamIste): string
+    {
+        if (!$hazir) return 'kurulum_yok';
+        if (!$this->kaynak instanceof SeboMaliyetKaynagi) return 'kaynak_yok';
+        $simdi = (int)($this->saat)();
+        $gun = date('Y-m-d', $simdi);
+        $son = (int)($this->durum->v['maliyet_son'] ?? 0);
+        if (!$tamIste && ($this->durum->v['maliyet_gun'] ?? '') === $gun && $simdi - $son < SEBO_AJAN_MALIYET_ARALIK_SN) return 'bekliyor';
+        try {
+            $paket = ajan_maliyet_paketi($this->kaynak, $gun);
+        } catch (SeboHata $e) {
+            if (SeboHata::kategoriGecici($e->kategori)) throw $e;   // bağlantı/kilit: tur genel hata yoluna
+            ($this->log)('Maliyet tanımları okunamadı [' . $e->kategori . ']: ' . $e->getMessage());
+            try { $this->istek(['islem' => 'hata', 'kategori' => $e->kategori, 'mesaj' => 'Maliyet tanımları: ' . $e->getMessage()]); } catch (AjanSiteHatasi) {}
+            $this->durum->v['maliyet_son'] = $simdi;   // her turda yeniden denemesin
+            $this->durum->v['maliyet_gun'] = $gun;
+            $this->durum->kaydet();
+            return 'hata:' . $e->kategori;
+        }
+        $y = $this->istek(['islem' => 'maliyet'] + $paket);
+        $this->durum->v['maliyet_son'] = $simdi;
+        $this->durum->v['maliyet_gun'] = $gun;
+        $this->durum->kaydet();
+        return 'tamam ' . (int)($y['recete'] ?? 0) . ' reçete, ' . (int)($y['ortak'] ?? 0) . ' ortak, ' . (int)($y['fiyat'] ?? 0) . ' fiyat'
+            . ($paket['fiyat_durum'] !== 'tamam' ? ' (' . $paket['fiyat_durum'] . ')' : '');
     }
 
     /** Değişen/yeni satırları ya da (tam/ilk/silinme/günlük) tüm listeyi gönderir. */

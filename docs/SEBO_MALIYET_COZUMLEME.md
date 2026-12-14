@@ -48,21 +48,25 @@ yeniden üreterek kanıtlar; adım 2–3 (ayna ekleri + "SEBO Maliyet / Fatura H
 
   → Önerilen varsayılan: **hesaplanan varsa o; yoksa aynı kalemin son kullanılan fiyatı**; kullanıcı her satırda değiştirebilir.
 
-## 4. Adım 2 için gereken SEBO verisi (bugün aynada OLMAYAN)
+## 4. Adım 2 — maliyet tanımları aynası (YAPILDI, v656; ajan 1.7.0)
 
-| Veri | SEBO kaynağı | Not |
+| Veri | SEBO kaynağı | Site tablosu |
 |---|---|---|
-| Ambalaj reçetesi | `AMBALAJSTOK` (41) | `TANIM_REF`, `STOK_REF`, `MIKTAR` |
-| Palet reçetesi | `PALETSTOK` | aynı biçim |
-| Ortak maliyet tanımları | `ORTAKMALIYETTANIM` (9) | `ADI`, `STOK_REF`, `MIKTAR_YERI`, `PASIF`; `OZELMALIYETTANIM` boş |
-| Stok maliyet referansı | `STOKKART.MALIYET_REFERANSI` | kart aynasına bir kolon |
-| Güncel maliyet fiyatı | `MALIYETFIYATIGETIR(...)` | ajan her turda reçete + ortak tanımlardaki kartlar ve ürünler için bugünün fiyatını okur (kart başı ~0,01 sn) |
+| Ambalaj + palet reçetesi | `AMBALAJSTOK` (41) + `PALETSTOK` (56): `TANIM_REF`, `STOK_REF`, `MIKTAR` | `sebo_maliyet_receteleri` (`tur` = ambalaj/palet, `sebo_ref` tekil) |
+| Ortak maliyet tanımları | `ORTAKMALIYETTANIM` (9): `ADI`, `STOK_REF`, `MIKTAR_YERI`, `PASIF`, `GRUP_KODU`, `YABANCI_ADI` (`OZELMALIYETTANIM` boş) | `sebo_ortak_maliyet_tanimlari` |
+| Maliyet referansı + bugünün maliyet fiyatı | `STOKKART.MALIYET_REFERANSI` + `MALIYETFIYATIGETIR(stok, 0, bugün, 0)` | `sebo_maliyet_fiyatlari` (`stok_ref` tekil; `fiyat` NULL = SEBO hesaplayamadı) |
 
-Kart (stok/ambalaj/palet) aynası, fatura/yükleme aynaları zaten var. Yeni tablolar yalnız migrate.php › "SEBO Köprüsü" kartıyla, sahip GO'suyla eklenir.
+- Tablolar yalnız migrate.php › "SEBO Köprüsü" kartıyla kurulur (`sebo_maliyet_tablolar()`, durum satırı "Maliyet tanımları aynası"). Kurulu değilse ajan hiç okumaz (nabız `maliyet_hazir`).
+- Ajan 15 dakikada bir (gün değişince ya da "tam okuma" istenince hemen) TAM paket gönderir: köprü eylemi `maliyet`; site tek işlemde reçeteleri ve ortak tanımları yeniler. Gerçek kopyada 97 reçete + 9 ortak + 90 fiyat ≈ 12 KB, 0,9 sn.
+- Fiyat istenen kartlar: reçete kartları ∪ ortak tanım kartları ∪ maliyet referansı 1..4 olan kartlar (en çok 3000).
+- **Yordam güvenliği:** okuyucu `MALIYETFIYATIGETIR`'i çağırmadan önce onun ve çağırdığı tüm yordamların (bugün `POKU`, `STOKHAREKETLERI`) kaynağını `RDB$PROCEDURES` + `RDB$DEPENDENCIES` üzerinden tarar; yorum ve dizeler dışında `INSERT/UPDATE/DELETE/MERGE/EXECUTE STATEMENT/EXECUTE PROCEDURE/IN AUTONOMOUS/GEN_ID/NEXT VALUE/POST_EVENT/RDB$SET_CONTEXT/DDL` geçerse fiyat OKUNMAZ (`fiyat_durum = yordam_guvensiz` + neden), reçeteler yine yenilenir, sitedeki eski fiyat anlık görüntüsü korunur. Kaynak okunamazsa da güvensiz sayılır.
+- Bekçi: `FROM/JOIN ad(` biçimindeki her çağrı `SEBO_OKUNABILIR_YORDAMLAR` (yalnız `MALIYETFIYATIGETIR`) içinde olmalı; tablo adı parantezle, yordam adı parantezsiz kullanılamaz.
+- SEBO şema hatası (tablo/kolon yok) yalnız bu modülü atlatır (`hata:sema`, son hata siteye yazılır, 15 dk sonra yeniden denenir); diğer aynalar etkilenmez.
+- Kart (stok/ambalaj/palet) aynası, fatura/yükleme aynaları zaten vardı. Test: `php scripts/sebo_maliyet_smoke.php`.
 
 ## 5. Sonraki adımlar (sahip kararı: gönderim testleri EN SONDA, hepsi birlikte)
 
-2. Ayna ekleri (reçeteler, ortak tanımlar, maliyet referansı, fiyat anlık görüntüsü) — ajan + şema (GO).
+2. ~~Ayna ekleri (reçeteler, ortak tanımlar, maliyet referansı, fiyat anlık görüntüsü) — ajan + şema (GO).~~ **Yapıldı (v656, §4).**
 3. "SEBO Maliyet / İhracat Faturası Hazırlama" ekranı (SEBO grubu): araç yüklemesi seç → fatura satırları + A/B/C/D maliyet bu kurallarla dolar; fiyat varsayılanı §3; raporlar (fatura başı kâr, kg başı maliyet). SEBO'ya yazmaz.
 4. Fatura + maliyet gönderimi (anahtar KAPALI; cari/KDV/muhasebe etkisi nedeniyle ayrı GO).
 5. Test kopyasında toplu gönderim testi: palet fişi + araç yükleme + fatura/maliyet.

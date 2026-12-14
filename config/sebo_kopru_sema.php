@@ -387,6 +387,66 @@ function sebo_fatura_hazir(PDO $pdo): bool
     }
 }
 
+/**
+ * SEBO maliyet tanımları aynası (adım 2; docs/SEBO_MALIYET_COZUMLEME.md): ambalaj/palet reçeteleri (AMBALAJSTOK/PALETSTOK),
+ * ortak maliyet tanımları (ORTAKMALIYETTANIM) ve stok kartlarının güncel maliyet fiyatı (STOKKART.MALIYET_REFERANSI +
+ * SEBO yordamı MALIYETFIYATIGETIR, ajan salt okunur çağırır). Her gönderimde tablolar TAMAMEN yenilenir (küçük listeler).
+ * Yalnız migrate.php › "SEBO Köprüsü" kartı. @return array<string,string>
+ */
+function sebo_maliyet_tablolar(): array
+{
+    return [
+        'sebo_maliyet_receteleri' => "CREATE TABLE IF NOT EXISTS `sebo_maliyet_receteleri` (
+  `id`              INT AUTO_INCREMENT PRIMARY KEY,
+  `tur`             VARCHAR(10)    NOT NULL,
+  `sebo_ref`        BIGINT         NOT NULL,
+  `tanim_ref`       BIGINT         NOT NULL,
+  `stok_ref`        BIGINT         NOT NULL,
+  `miktar`          DECIMAL(16,4)  NOT NULL DEFAULT 0,
+  `guncelleme`      DATETIME       NOT NULL,
+  UNIQUE KEY `uq_sebomr_ref` (`tur`, `sebo_ref`),
+  KEY `idx_sebomr_tanim` (`tur`, `tanim_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_ortak_maliyet_tanimlari' => "CREATE TABLE IF NOT EXISTS `sebo_ortak_maliyet_tanimlari` (
+  `id`              INT AUTO_INCREMENT PRIMARY KEY,
+  `sebo_ref`        BIGINT         NOT NULL,
+  `adi`             VARCHAR(100)   NOT NULL DEFAULT '',
+  `stok_ref`        BIGINT         NULL DEFAULT NULL,
+  `miktar_yeri`     SMALLINT       NULL DEFAULT NULL,
+  `pasif`           TINYINT(1)     NOT NULL DEFAULT 0,
+  `grup_kodu`       VARCHAR(40)    NOT NULL DEFAULT '',
+  `yabanci_adi`     VARCHAR(100)   NOT NULL DEFAULT '',
+  `guncelleme`      DATETIME       NOT NULL,
+  UNIQUE KEY `uq_seboomt_ref` (`sebo_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_maliyet_fiyatlari' => "CREATE TABLE IF NOT EXISTS `sebo_maliyet_fiyatlari` (
+  `id`                INT AUTO_INCREMENT PRIMARY KEY,
+  `stok_ref`          BIGINT         NOT NULL,
+  `maliyet_referansi` SMALLINT       NULL DEFAULT NULL,
+  `fiyat`             DECIMAL(18,4)  NULL DEFAULT NULL,
+  `hesap_tarihi`      DATE           NOT NULL,
+  `guncelleme`        DATETIME       NOT NULL,
+  UNIQUE KEY `uq_sebomf_stok` (`stok_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Maliyet tanımları ayna tabloları var mı? (olumlu sonuç istek içi önbellekte.) */
+function sebo_maliyet_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        foreach (array_keys(sebo_maliyet_tablolar()) as $t) $pdo->query("SELECT 1 FROM `$t` LIMIT 0");
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /** Faz 3: SEBO'ya gönderim taslak + ayar tabloları (yalnız migrate.php › "SEBO Köprüsü" kartı). @return array<string,string> */
 function sebo_gonderim_tablolar(): array
 {
@@ -595,7 +655,7 @@ function sebo_kopru_hazir(PDO $pdo): bool
 }
 
 /**
- * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 + 4 + araç yükleme aynası + araç yükleme gönderimi + ihracat faturası aynası tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
+ * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 + 4 + araç yükleme aynası + araç yükleme gönderimi + ihracat faturası aynası + maliyet tanımları aynası tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
  * Yalnız migrate.php kartından çağrılır. TEST KANCASI: $GLOBALS['_sebo_ddl_calistir'] = fn(PDO,string $ad,string $ddl): void.
  * @return list<array{tablo:string,durum:string,mesaj:string}>
  */
@@ -603,7 +663,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() + sebo_maliyet_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }

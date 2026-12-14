@@ -30,7 +30,7 @@ echo "=== 1. Şema ===\n";
 ok('kurulum öncesi sebo_kopru_hazir false', !sebo_kopru_hazir($db));
 $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
 $r = sebo_kopru_migrate($db);
-ok('18 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1 + araç yükleme aynası: 2 + araç yükleme gönderimi: 2 + ihracat faturası aynası: 3) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 18 && in_array('tohum', array_column($r, 'durum'), true));
+ok('21 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1 + araç yükleme aynası: 2 + araç yükleme gönderimi: 2 + ihracat faturası aynası: 3 + maliyet tanımları aynası: 3) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 21 && in_array('tohum', array_column($r, 'durum'), true));
 ok('sebo_kopru_hazir true', sebo_kopru_hazir($db));
 ok('ajan DURDURULMUŞ başlar, tam okuma istenmiş', $tek('SELECT durum_istek FROM sebo_kopru WHERE id = 1') === 'dur' && (int)$tek('SELECT tam_iste FROM sebo_kopru WHERE id = 1') === 1);
 $r2 = sebo_kopru_migrate($db);
