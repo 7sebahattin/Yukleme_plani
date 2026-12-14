@@ -414,7 +414,7 @@ $r = $psayfa(['admin' => false, 'perms' => ['muhasebe.sebo_palet_fisleri.read'],
 ok('yalnız muhasebe.sebo_palet_fisleri.read: sayfa açılır; SEBO Eşleme bağlantısı YOK', $r['hata'] === null && str_contains($r['govde'], '<b>574</b>') && !str_contains($r['govde'], 'SEBO Eşleme →'), (string)$r['hata']);
 ok('varsayılan KAPALI: eski izinlerden türetilmez, tohumda yok; katalogda yalnız Gör', !array_filter($genis, fn($p) => str_contains($p, 'sebo_palet')) && !str_contains((string)file_get_contents($ROOT . '/config/helpers.php'), "'muhasebe.sebo_palet")
     && isset(muhasebe_rol_katalog()['muhasebe.sebo_palet_fisleri.read']) && !isset(muhasebe_rol_katalog()['muhasebe.sebo_palet_fisleri.edit']));
-ok('menü: Operasyon Fişleri grubunda SEBO Palet Fişleri', isset(nav_muhasebe_gruplari()['operasyon_fis'][2]['sebo_palet_fisleri.php']));
+ok('menü: SEBO grubunda SEBO Palet Fişleri', isset(nav_muhasebe_gruplari()['sebo'][2]['sebo_palet_fisleri.php']));
 
 echo "\n=== 9. Araç yükleme aynası (sahte SEBO yükleme kaynağı) ===\n";
 final class SahteYukleme implements SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi
@@ -560,7 +560,7 @@ ok('yalnız muhasebe.sebo_yukleme_fisleri.read: ayrıntı açılır; palet fişi
 $genis2 = role_matrix_expand_permissions(['records.read', 'records.write', 'reports.read', 'reports.export', 'users.admin', 'muhasebe.arac_yukleme_fisleri.read', 'muhasebe.sebo_palet_fisleri.read']);
 ok('varsayılan KAPALI: eski izinlerden türetilmez, tohumda yok; katalogda yalnız Gör', !array_filter($genis2, fn($p) => str_contains($p, 'sebo_yukleme')) && !str_contains((string)file_get_contents($ROOT . '/config/helpers.php'), "'muhasebe.sebo_yukleme")
     && isset(muhasebe_rol_katalog()['muhasebe.sebo_yukleme_fisleri.read']) && !isset(muhasebe_rol_katalog()['muhasebe.sebo_yukleme_fisleri.edit']));
-ok('menü: Operasyon Fişleri grubunda SEBO Araç Yüklemeleri', isset(nav_muhasebe_gruplari()['operasyon_fis'][2]['sebo_yukleme_fisleri.php']));
+ok('menü: SEBO grubunda SEBO Araç Yüklemeleri', isset(nav_muhasebe_gruplari()['sebo'][2]['sebo_yukleme_fisleri.php']));
 $okuKod2 = (string)file_get_contents($ROOT . '/config/sebo_firebird.php');
 ok('okuyucu: yükleme sorgularında şoför TC / telefon / not / NOTLAR seçilmez', !preg_match('/SOFOR_TC|SOFOR_TEL|SOFOR_NOT|NOTLAR/', SEBO_YUKLEME_BASLIK_KOLON . SEBO_YUKLEME_DETAY_KOLON)
     && str_contains($okuKod2, "BELGE_TIPI = 'AY'"));

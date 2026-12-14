@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v653');
+    define('APP_SURUM', 'v654');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -564,18 +564,21 @@ function nav_muhasebe_gruplari(): array {
         'operasyon_fis' => ['Operasyon Fişleri', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', [
             'arac_yukleme_fisleri.php' => ['Yükleme Planları', '🚛'], 'palet_fisleri.php' => ['Palet Fişleri', '🧱'],
             'mal_kabul_fisleri.php' => ['Mal Kabul Fişleri', '📋'],
-            // SEBO köprüsü Faz 1: SEBO kartı ↔ bizim kart eşlemesi + köprü ajanı yönetimi (config/sebo_kopru_core.php)
-            'sebo_esleme.php' => ['SEBO Eşleme', '🔗'],
-            // SEBO köprüsü Faz 2: SEBO palet fişlerinin salt okunur ikizi (config/sebo_palet_core.php)
-            'sebo_palet_fisleri.php' => ['SEBO Palet Fişleri', '📦'],
-            // SEBO köprüsü: SEBO araç yüklemelerinin salt okunur ikizi (config/sebo_yukleme_core.php)
-            'sebo_yukleme_fisleri.php' => ['SEBO Araç Yüklemeleri', '🚚'],
-            // SEBO köprüsü Faz 3: SEBO'ya gönderilecek yerel palet fişi taslakları + kontrollü gönderim (config/sebo_gonderim_core.php)
-            'sebo_gonderim.php' => ['SEBO Gönderim', '📤'],
-            // SEBO köprüsü Faz 4: kabul testi ve izleme — göstergeler + fark raporu (config/sebo_izleme_core.php)
-            'sebo_izleme.php' => ['SEBO İzleme', '📊'],
             // v612: Operasyon Tanımları (dosya/slug `ihracat_tanimlari` SABİT; config/operasyon_tanim.php)
             'ihracat_tanimlari.php' => ['Operasyon Tanımları', '🗂️']]],
+        // v654 (sahip kararı): SEBO köprüsü sayfaları Operasyon'dan çıktı, KENDİ "SEBO" grubunda (sidebar'da Operasyon'un hemen ALTINDA çizilir).
+        // Yetki anahtarları aynı (muhasebe.<slug>.*); yalnız menü/Roller grubu değişti. Sıra = günlük iş akışı: izle → gönder → aynalar → kurulum.
+        'sebo' => ['SEBO', '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>', [
+            // Faz 4: kabul testi ve izleme — göstergeler + fark raporu (config/sebo_izleme_core.php)
+            'sebo_izleme.php' => ['SEBO İzleme', '📊'],
+            // Faz 3: SEBO'ya gidecek yerel palet fişi / araç yükleme taslakları + kontrollü gönderim (config/sebo_gonderim_core.php)
+            'sebo_gonderim.php' => ['SEBO Gönderim', '📤'],
+            // Faz 2: SEBO palet fişlerinin salt okunur ikizi (config/sebo_palet_core.php)
+            'sebo_palet_fisleri.php' => ['SEBO Palet Fişleri', '📦'],
+            // SEBO araç yüklemelerinin salt okunur ikizi (config/sebo_yukleme_core.php)
+            'sebo_yukleme_fisleri.php' => ['SEBO Araç Yüklemeleri', '🚚'],
+            // Faz 1: SEBO kartı ↔ bizim kart eşlemesi + köprü ajanı yönetimi (config/sebo_kopru_core.php)
+            'sebo_esleme.php' => ['SEBO Eşleme', '🔗']]],
         // v555: "İhracat Programı" grubu menüden kaldırıldı (sayfalar başka adlarla kullanılıyor).
         // v593 (ERP Faz 5): Yeni Raporlama & BI Merkezi + Dinamik BI Rapor Tasarımcısı (rapor_tanimlari.php)
         'raporlar_grup' => ['Raporlar', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', [
@@ -812,8 +815,7 @@ function nav_menu_modeli(string $base): array {
         'raporlar_grup'     => [['reports.php', '📊', 'Eski Raporlar', $a_rep, $p_rep, 'rapor']],
         'kullanici_konsolu' => [['hesap.php', '🏦', 'Hesap', $a_hes, $p_hes, 'hesap']],
     ];
-    foreach ($muh as $slug => [$bas, $svgYol, $sayfalar]) {
-        if ($slug === 'operasyon_fis') continue;   // Operasyon grubunun İÇİNDE çizilir
+    $muhGrup = function (string $slug, string $bas, string $svgYol, array $sayfalar) use ($ge, $ek, $ak, $ekle): void {
         $o = [];
         // v550: sayfa, kendi kapısıyla (muhasebe_sayfa_can) geçiyorsa çizilir.
         foreach ($sayfalar as $d => [$et, $em]) {
@@ -821,6 +823,12 @@ function nav_menu_modeli(string $base): array {
         }
         foreach ($ek[$slug] ?? [] as [$eh, $ei, $el, $ea, $ep, $en]) if ($ep) $o[] = $ge($eh, $ei, $el, (bool)$ea, $en);
         if ($o) $ekle($slug, $bas, $svgYol, $o);
+    };
+    // v654: SEBO grubu Operasyon'un HEMEN ALTINDA (izinli sayfası yoksa hiç çizilmez).
+    if (isset($muh['sebo'])) $muhGrup('sebo', ...$muh['sebo']);
+    foreach ($muh as $slug => [$bas, $svgYol, $sayfalar]) {
+        if ($slug === 'operasyon_fis' || $slug === 'sebo') continue;   // operasyon_fis: Operasyon'un İÇİNDE; sebo: yukarıda, Operasyon'un altında
+        $muhGrup((string)$slug, $bas, $svgYol, $sayfalar);
     }
 
     // v580 (sahip kararı): Yönetim grubu EN SONDA (Kullanıcı Ayarları'ndan sonra) — sidebar, mobil "Diğer" ve ana sayfa birlikte.

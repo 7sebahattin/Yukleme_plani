@@ -166,7 +166,7 @@ $dashboardCatalog = [];
 foreach (nav_muhasebe_gruplari() as [$heading, , $pages]) {
     foreach ($pages as $href => [$label]) $dashboardCatalog[$href] = $label;
 }
-dashboard_check(count(nav_muhasebe_gruplari()) === 9 && count($dashboardCatalog) === 43 && !isset(nav_muhasebe_gruplari()['admin_konsolu']), 'paylaşılan katalog 9 grup/43 hedef (v612: + Operasyon Tanımları; v626: + Logo Aktarım; v647: + Invoice Hazırla; SEBO Faz 1: + SEBO Eşleme; Faz 2: + SEBO Palet Fişleri; Faz 3: + SEBO Gönderim; Faz 4: + SEBO İzleme; + SEBO Araç Yüklemeleri) (v609: ERP Faz 2/3/4 kaldırıldı)');
+dashboard_check(count(nav_muhasebe_gruplari()) === 10 && count($dashboardCatalog) === 43 && count(nav_muhasebe_gruplari()['sebo'][2] ?? []) === 5 && !isset(nav_muhasebe_gruplari()['admin_konsolu']), 'paylaşılan katalog 10 grup/43 hedef (v654: SEBO sayfaları kendi grubunda; v612: + Operasyon Tanımları; v626: + Logo Aktarım; v647: + Invoice Hazırla; SEBO Faz 1: + SEBO Eşleme; Faz 2: + SEBO Palet Fişleri; Faz 3: + SEBO Gönderim; Faz 4: + SEBO İzleme; + SEBO Araç Yüklemeleri) (v609: ERP Faz 2/3/4 kaldırıldı)');
 // v555/v609: kaldırılan grup/sayfalar katalogda YOK.
 foreach (['ihracat', 'erp_operasyon', 'erp_yonetim', 'erp_planlama'] as $removedGroup) dashboard_check(!isset(nav_muhasebe_gruplari()[$removedGroup]), 'kaldırılan grup katalogda yok: ' . $removedGroup);
 foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'stok_donusum_fisleri.php', 'kantar_fisleri.php', 'wms_stok_yonetim.php', 'yukleme_v2.php', 'satinalma_yonetim.php', 'uretim_bom.php', 'onay_merkezi.php', 'banka_yonetim.php', 'ik_bordro.php', 'crm_yonetim.php', 'sabit_kiymet.php', 'finans_planlama.php'] as $removedPage) {
@@ -244,6 +244,14 @@ foreach ($dashboardProfiles as $name => $profile) {
             dashboard_check($sbGroupOf($href) === $expected, $name . ': ' . $href . ' sidebar grubu ' . $expected);
         }
         dashboard_check($xpath->query('//details[@data-sb-grup="operasyon_fis"]')->length === 0, $name . ': operasyon_fis ayrı sidebar grubu çizilmez');
+        // v654: SEBO sayfaları kendi grubunda ve grup Operasyon'un HEMEN ALTINDA.
+        $__sbGruplar = [];
+        foreach ($xpath->query('//details[@data-sb-grup]') as $__d) $__sbGruplar[] = $__d->getAttribute('data-sb-grup');
+        $__op = array_search('operasyon', $__sbGruplar, true);
+        dashboard_check($__op !== false && ($__sbGruplar[$__op + 1] ?? '') === 'sebo', $name . ': SEBO grubu Operasyon\'un hemen altında (' . implode(',', $__sbGruplar) . ')');
+        foreach (['sebo_izleme.php', 'sebo_gonderim.php', 'sebo_palet_fisleri.php', 'sebo_yukleme_fisleri.php', 'sebo_esleme.php'] as $__s) {
+            dashboard_check($sbGroupOf($__s) === 'sebo', $name . ': ' . $__s . ' SEBO grubunda (Operasyon\'da değil)');
+        }
         // v555 (a): yönetici sidebar'ında İhracat Programı grubu, Stok Dönüşüm/Kantar Fişleri ve eski Yükleme Planı/Paletleme/Mal Kabul YOK; Raporlar etkilenmez.
         dashboard_check($xpath->query('//details[@data-sb-grup="ihracat"]')->length === 0 && !str_contains($html, 'İhracat Programı'), $name . ': İhracat Programı grubu sidebar\'da yok');
         foreach (['stok_donusum_fisleri.php', 'kantar_fisleri.php', 'ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'records.php', 'cikmalar.php', 'kantar.php'] as $__gone) {

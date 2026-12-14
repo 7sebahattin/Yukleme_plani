@@ -233,7 +233,7 @@ $helpers = (string)file_get_contents($ROOT . '/config/helpers.php');
 ok('VARSAYILAN KAPALI: eski izinlerden türetilmez, kurulum tohumunda yok', !array_filter($genis, fn($p) => str_contains($p, 'sebo_izleme')) && !str_contains($helpers, "'muhasebe.sebo_izleme"));
 ok('Roller: sebo_izleme yalnız Gör + Düzenle (ekle/sil yok); katalogda', muhasebe_sayfa_islem_eylemleri('sebo_izleme') === ['edit'] && isset(muhasebe_rol_katalog()['muhasebe.sebo_izleme.read'])
     && isset(muhasebe_rol_katalog()['muhasebe.sebo_izleme.edit']) && !isset(muhasebe_rol_katalog()['muhasebe.sebo_izleme.create']) && !isset(muhasebe_rol_katalog()['muhasebe.sebo_izleme.delete']));
-ok('menü: Operasyon Fişleri grubunda SEBO İzleme; 3B ikon var', isset(nav_muhasebe_gruplari()['operasyon_fis'][2]['sebo_izleme.php']) && is_file($ROOT . '/assets/nav-icons/3d/sebo_izleme.png'));
+ok('menü: SEBO grubunda SEBO İzleme; 3B ikon var', isset(nav_muhasebe_gruplari()['sebo'][2]['sebo_izleme.php']) && is_file($ROOT . '/assets/nav-icons/3d/sebo_izleme.png'));
 
 echo "\n=== 8. Statik değişmezler ===\n";
 $kod = static fn(string $f): string => (string)preg_replace(['~//[^\n]*~', '~/\*.*?\*/~s'], '', (string)file_get_contents($ROOT . '/' . $f));
