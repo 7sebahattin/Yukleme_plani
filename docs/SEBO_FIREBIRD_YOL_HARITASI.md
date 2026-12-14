@@ -256,6 +256,28 @@ Bir dönem boyunca fark raporu sıfır veya açıklanmış durumda kalmadan sonr
 
 Her modül için aynı döngü uygulanır: yerel dosyayı incele → SEBO karşılığını doğrula → eksik modeli tasarla → içe alma → taslak → kontrollü gönderim → kullanıcı testi → uzlaştırma.
 
+## Durum ve kalan iş (2026-12-14, v654)
+
+**Kodu bitenler (canlıda, anahtarlar KAPALI):** Faz 0 (bağlantı, 11726 doğrulaması) · Faz 1 (köprü ajanı + SEBO Köprü programı, kart eşleme ekranı) · Faz 2 (palet fişi aynası) · Araç yükleme aynası (+ tutarlılık denetimi) · Faz 3 (yeni palet fişi gönderimi) · araç yükleme gönderimi · Faz 4 (İzleme: göstergeler, fark raporu, açıklama, pilot günlük sınırı). Menüde kendi **SEBO** grubu (v654). **İhracat faturası + maliyet aynası** (v655, salt okunur; ajan 1.6.0; `docs/SEBO_IHRACAT_FATURA.md`). Düzelt / sil / iptal hiçbir modülde YOK.
+
+**A — Devreye alma (kod yok; sahip/operatör işi, sıra önemli):**
+1. migrate.php › "SEBO Köprüsü" kartı (canlı; test sitesi otomatik güncellenmiyor — v643'te kaldı, webhook teslimatına bakılmalı).
+2. SEBO bilgisayarında SEBO Köprü programı + ajan 1.6.0; köprü "çalış" → kart, palet, yükleme ve ihracat faturası aynaları dolar (İzleme › köprü göstergeleri yeşil).
+3. Eşleme (SEBO Eşleme): kullanıcı → SEBO USER_NAME, şube, depo, cari, stok, ambalaj, palet. Otomatik eşleme yok; öneri gösterilir, insan kaydeder.
+4. SEBO'nun **yazılabilir test kopyası** (ör. `ASYAFRESH_TEST.FDB`) ajanın bağlandığı veritabanı olur; Gönderim › Ayarlar'da hedef veritabanı = bu ad.
+
+**B — Pilot ve kabul (Faz 4 kuralı):**
+1. Test kopyasında palet gönderimi: normal fiş, eksik eşleme, ağ kesintisi (belirsiz → kontrol), çift gönderim, çakışma senaryoları; SEBO ekranında fiş açılıp karşılaştırılır.
+2. Canlı SEBO'da pilot: seçilen kullanıcı(lar), günlük sınır (ör. 5), bir dönem fark raporu sıfır ya da açıklanmış → sahip kabulü.
+3. Aynısı araç yükleme gönderimi için (palet pilotu kabul edilmeden açılmaz).
+
+**C — Kodu yazılmamış dilimler (her biri ayrı GO; öneri sırası):**
+1. **Yerel Palet Fişleri ↔ SEBO Gönderim birleşimi:** bugün SEBO'ya gidecek taslak SEBO Gönderim ekranında ayrıca girilir; operasyonun kullandığı `palet_fisleri.php` kaydından "SEBO'ya gönder" taslağı üretmek (çift giriş biter). Karar sahipte: hangi ekran ana giriş olacak.
+2. **Düzelt / iptal dilimi (palet fişi):** SEBO'da eşitlenmiş fişi düzeltme/iptal — SEBO tetikleyicileri ve GUNCE davranışı test kopyasında önce doğrulanır; silme en son.
+3. **Stok Giriş Fişi aynası** (SEBO'da gelen mal Mal Kabul/Kantar değil Stok Giriş Fişi ile giriliyor): önce salt okunur ayna + tutarlılık, sonra gönderim.
+4. **Faturalar ve finansal hareketler:** ihracat faturası + maliyet **aynası** yapıldı (v655, salt okunur). Fatura GÖNDERİMİ ve diğer finansal hareketler en son (cari, KDV, vade, muhasebe etkisi). Sonraki aday: aynadaki maliyet dökümünü yerel Maliyet modülüyle karşılaştırma raporu (SEBO'ya yazmaz).
+5. Operasyonel: köprü/ajan kesintisinde uyarı (nabız yaşı eşiği aşılınca ana sayfa rozeti / bildirim).
+
 ## Kullanıcılar ve yetkiler
 
 Kullanıcı tanımları Firebird'den taşınmaz. `Yukleme_plani`nin mevcut `users`, roller, depo kapsamı, CSRF ve audit yapısı korunur.

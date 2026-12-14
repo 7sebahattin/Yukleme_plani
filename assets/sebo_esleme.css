@@ -90,3 +90,14 @@
 @media (max-width: 767px) {
   .sebo-yukleme-bilgi { grid-template-columns: 1fr 1fr; }
 }
+
+/* SEBO İhracat Faturaları (sebo_ihracat_faturalari.php) — maliyet dökümü özeti + grup başlıkları */
+.sebo-fatura-mozet { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.sebo-fatura-mozet li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.sebo-fatura-mozet li span { color: var(--muted); }
+.sebo-fatura-mozet .sebo-fatura-mtoplam { border-color: var(--primary); background: var(--primary-soft); }
+.sebo-fatura-mozet .sebo-fatura-mtoplam span { color: var(--text); font-weight: 600; }
+.sebo-fatura-grup { margin: 8px 0 0; border-top: 1px solid var(--border); }
+.sebo-fatura-grup > summary { cursor: pointer; padding: 10px 2px; font-weight: 600; min-height: 40px; }
+.sebo-fatura-grup[open] > summary { margin-bottom: 6px; }
+.sebo-tablo .sebo-rozet { white-space: nowrap; }

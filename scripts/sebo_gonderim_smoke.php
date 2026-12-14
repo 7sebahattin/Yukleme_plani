@@ -344,7 +344,7 @@ $oge = role_content_flat()['ui.sebo.gonder'] ?? null;
 ok('içerik anahtarı katalogda: since = 0 (eski rollere açılmaz), ön koşul sayfa read', $oge !== null && (int)$oge['since'] === 0 && $oge['gerek'] === ['muhasebe.sebo_gonderim.read']);
 ok('role_content_expand eski role (sayfa read\'li, sürüm 0) gönder anahtarını AÇMAZ', !in_array('ui.sebo.gonder', role_content_expand(['muhasebe.sebo_gonderim.read'], 0), true));
 ok('Roller kataloğu: sayfa Gör + Ekle/Düzenle/Sil', isset(muhasebe_rol_katalog()['muhasebe.sebo_gonderim.read'], muhasebe_rol_katalog()['muhasebe.sebo_gonderim.create'], muhasebe_rol_katalog()['muhasebe.sebo_gonderim.delete']));
-ok('menü: Operasyon Fişleri grubunda SEBO Gönderim', isset(nav_muhasebe_gruplari()['operasyon_fis'][2]['sebo_gonderim.php']));
+ok('menü: SEBO grubunda SEBO Gönderim (v654: Operasyon\'dan ayrıldı)', isset(nav_muhasebe_gruplari()['sebo'][2]['sebo_gonderim.php']) && !isset(nav_muhasebe_gruplari()['operasyon_fis'][2]['sebo_gonderim.php']));
 
 echo "\n=== 8. Ajan uçtan uca — GERÇEK (sentetik) Firebird'e yazma ===\n";
 $isql = trim((string)shell_exec('command -v isql-fb || command -v isql 2>/dev/null'));
@@ -404,7 +404,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     $loglar = [];
     $ajan = new KopruAjani($anahtar, $kaynak, $tasima, new AjanDurum($durumDosyasi), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
         SeboPaletYazici::dbAdi($fbAyar), static fn(): SeboPaletYazici => new SeboPaletYazici($fbAyar));
-    ok('ajan sürümü 1.5.0, bağlı db adı yalnız dosya adı', SEBO_AJAN_SURUM === '1.5.0' && SeboPaletYazici::dbAdi($fbAyar) === 'SEBO_DENEME.FDB');
+    ok('ajan sürümü 1.6.0, bağlı db adı yalnız dosya adı', SEBO_AJAN_SURUM === '1.6.0' && SeboPaletYazici::dbAdi($fbAyar) === 'SEBO_DENEME.FDB');
 
     // Önceki bölümlerden kalan bekleyen işleri temizle; yeni, gerçek içerikli fiş.
     $sql("UPDATE sebo_sync_jobs SET durum = 'iptal' WHERE durum IN ('kuyrukta', 'tekrar_dene')");

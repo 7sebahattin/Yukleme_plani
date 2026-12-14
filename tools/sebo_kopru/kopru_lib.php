@@ -25,9 +25,10 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.5.0';
+const SEBO_AJAN_SURUM = '1.6.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
+const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
 const SEBO_AJAN_PALET_SAYFA = 1000;         // Faz 2 + araç yükleme: tam okumada sayfa başına başlık (= bir istek)
 const SEBO_AJAN_GUNCE_SAYFA = 2000;         // Faz 2: artımlı turda bir kerede okunan GUNCE kaydı
 
@@ -183,6 +184,40 @@ function ajan_yukleme_satirlari(array $basliklar, array $detaylar): array
     return $o;
 }
 
+/**
+ * İhracat faturası başlık + satır + maliyet satırlarını site sözleşmesine çevirir (anahtarlar küçük harf; metin kırpılır).
+ * NOTLAR / PALET_REFLERI okunmaz (okuyucu seçmez).
+ */
+function ajan_fatura_satirlari(array $basliklar, array $detaylar, array $maliyetler = []): array
+{
+    $metin = static fn(mixed $v): ?string => $v === null ? null : trim((string)$v);
+    $deger = static fn(mixed $v): mixed => is_string($v) ? trim($v) : $v;
+    $grup = [];
+    foreach ($detaylar as $d) {
+        $x = ['ref' => (int)$d['REF']];
+        foreach (['SATIR_NO', 'STOK_REF', 'AMBALAJ_REF', 'PALET', 'ADET', 'DARALI', 'DARA', 'SAFI', 'FIRE', 'NET', 'FIYAT', 'TUTAR', 'MALIYET_FIYAT', 'YUKLEME_REF'] as $k) $x[strtolower($k)] = $deger($d[$k] ?? null);
+        $grup[(int)$d['BAG']][] = $x;
+    }
+    $mal = [];
+    foreach ($maliyetler as $m) {
+        $x = ['ref' => (int)$m['REF'], 'grubu' => $metin($m['GRUBU'] ?? null)];
+        foreach (['TANIM_REF', 'STOK_REF', 'URUN_REF', 'MIKTAR', 'FIYAT', 'TUTAR', 'HESAPLANAN_FIYAT'] as $k) $x[strtolower($k)] = $deger($m[$k] ?? null);
+        $mal[(int)$m['BAG']][] = $x;
+    }
+    $o = [];
+    foreach ($basliklar as $b) {
+        $ref = (int)$b['REF'];
+        $x = ['ref' => $ref];
+        foreach (['TARIH', 'DOV_KODU', 'TESLIM_KODU', 'TESLIM_YERI', 'CIKIS_YERI', 'ACIKLAMA', 'GCB_NO', 'GONDERICI', 'TAKIP_NO', 'USER_NAME', 'USER_ACT', 'USER_TIME'] as $k) $x[strtolower($k)] = $metin($b[$k] ?? null);
+        foreach (['BELGE_NO', 'FATURA_NO', 'CARI_REF', 'PALET', 'ADET', 'DARALI', 'DARA', 'SAFI', 'FIRE', 'NET', 'TUTAR', 'MALIYET_TUTAR', 'DOV_REF', 'DOV_KURU',
+                  'GONDERIM_SEKLI', 'SUBE_REF', 'AVANS', 'KDV_ORANI', 'KDV_TUTARI'] as $k) $x[strtolower($k)] = $deger($b[$k] ?? null);
+        $x['detay'] = $grup[$ref] ?? [];
+        $x['maliyet'] = $mal[$ref] ?? [];
+        $o[] = $x;
+    }
+    return $o;
+}
+
 function ajan_satir_ozeti(array $s): string
 {
     return sha1((string)json_encode($s, JSON_UNESCAPED_UNICODE));
@@ -192,7 +227,7 @@ function ajan_satir_ozeti(array $s): string
 final class AjanDurum
 {
     /** @var array{sayac:int,ozet:array<string,array<string,string>>,son_tam:array<string,int>,kullanim_ozet:string,kullanim_zaman:int} */
-    public array $v = ['sayac' => 0, 'ozet' => [], 'son_tam' => [], 'kullanim_ozet' => '', 'kullanim_zaman' => 0, 'palet_son_tam' => 0, 'yukleme_son_tam' => 0];
+    public array $v = ['sayac' => 0, 'ozet' => [], 'son_tam' => [], 'kullanim_ozet' => '', 'kullanim_zaman' => 0, 'palet_son_tam' => 0, 'yukleme_son_tam' => 0, 'fatura_son_tam' => 0];
 
     public function __construct(private readonly string $dosya)
     {
@@ -313,6 +348,9 @@ final class KopruAjani
             // Araç yükleme aynası gönderimden SONRA: yeni modülün bir sorunu palet aynasını ve gönderimi bekletmez.
             $yukGunce = isset($nabiz['yukleme_gunce']) && is_numeric($nabiz['yukleme_gunce']) ? (int)$nabiz['yukleme_gunce'] : null;
             $ozet['yukleme'] = $this->aynaSenkron('yukleme', $tamIste, !empty($nabiz['yukleme_hazir']), $yukGunce);
+            // İhracat faturası aynası en sonda (yükleme bağı aynada önce tazelenmiş olur).
+            $ftrGunce = isset($nabiz['fatura_gunce']) && is_numeric($nabiz['fatura_gunce']) ? (int)$nabiz['fatura_gunce'] : null;
+            $ozet['fatura'] = $this->aynaSenkron('fatura', $tamIste, !empty($nabiz['fatura_hazir']), $ftrGunce);
             $this->son = ['fb' => 'tamam', 'hata_kategori' => '', 'kart_say' => $sayilar, 'son_tur' => date('Y-m-d H:i:s'),
                           'tur_ms' => (int)round((($this->saat)() - $bas) * 1000)];
             foreach ($this->gunceSon as $m => $g) $this->son[$m . '_gunce'] = $g;
@@ -367,6 +405,10 @@ final class KopruAjani
             'yukleme' => ['tip' => SeboYuklemeKaynagi::class, 'ad' => 'Araç yüklemeleri', 'satir' => 'ajan_yukleme_satirlari',
                 'gunce' => static fn($k, int $s, int $l): array => $k->yuklemeGunce($s, $l), 'aralik' => static fn($k, int $s, int $l): array => $k->yuklemeBasliklarAralik($s, $l),
                 'ref' => static fn($k, array $r): array => $k->yuklemeBasliklarRef($r), 'detay' => static fn($k, array $r): array => $k->yuklemeDetaylar($r)],
+            'fatura' => ['tip' => SeboFaturaKaynagi::class, 'ad' => 'İhracat faturaları', 'satir' => 'ajan_fatura_satirlari', 'sayfa' => SEBO_AJAN_FATURA_SAYFA,
+                'gunce' => static fn($k, int $s, int $l): array => $k->faturaGunce($s, $l), 'aralik' => static fn($k, int $s, int $l): array => $k->faturaBasliklarAralik($s, $l),
+                'ref' => static fn($k, array $r): array => $k->faturaBasliklarRef($r), 'detay' => static fn($k, array $r): array => $k->faturaDetaylar($r),
+                'ek' => static fn($k, array $r): array => $k->faturaMaliyetler($r)],
             default => throw new InvalidArgumentException('Bilinmeyen ayna modülü: ' . $modul),
         };
     }
@@ -385,6 +427,16 @@ final class KopruAjani
         if (!$this->kaynak instanceof $m['tip']) return 'kaynak_yok';
         $k = $this->kaynak;
         $satir = $m['satir'];
+        $sayfa = (int)($m['sayfa'] ?? SEBO_AJAN_PALET_SAYFA);   // tam okumada sayfa / artımlı turda istek başına belge
+        $ek = $m['ek'] ?? null;                                  // ek satır kümesi (fatura: maliyet satırları)
+        $satirlar = static function (array $b, array $refler) use ($k, $m, $ek, $satir): array {
+            $d = []; $e = [];
+            foreach (array_chunk($refler, 500) as $p) {
+                array_push($d, ...($m['detay'])($k, $p));
+                if ($ek !== null) array_push($e, ...$ek($k, $p));
+            }
+            return $ek !== null ? $satir($b, $d, $e) : $satir($b, $d);
+        };
         $simdi = (int)($this->saat)();
         $durumAnahtar = $modul . '_son_tam';
         $tam = $tamIste || $siteGunce === null || $simdi - (int)($this->durum->v[$durumAnahtar] ?? 0) >= SEBO_AJAN_TAM_ARALIK_SN;
@@ -393,15 +445,13 @@ final class KopruAjani
             $kimlik = 'T' . date('ymdHis') . bin2hex(random_bytes(4));
             $son = 0; $okunan = 0;
             while (true) {
-                $b = ($m['aralik'])($k, $son, SEBO_AJAN_PALET_SAYFA);
+                $b = ($m['aralik'])($k, $son, $sayfa);
                 if (!$b) break;
                 $refler = array_map(static fn(array $r): int => (int)$r['REF'], $b);
-                $d = [];
-                foreach (array_chunk($refler, 500) as $p) array_push($d, ...($m['detay'])($k, $p));
-                $this->istek(['islem' => $modul, 'tam_kimlik' => $kimlik, 'satirlar' => $satir($b, $d)]);
+                $this->istek(['islem' => $modul, 'tam_kimlik' => $kimlik, 'satirlar' => $satirlar($b, $refler)]);
                 $okunan += count($b);
                 $son = max($refler);
-                if (count($b) < SEBO_AJAN_PALET_SAYFA) break;
+                if (count($b) < $sayfa) break;
             }
             $this->istek(['islem' => $modul . '_tam_bitti', 'tam_kimlik' => $kimlik, 'gunce_ref' => $gunceSon, 'okunan' => $okunan]);
             $this->durum->v[$durumAnahtar] = $simdi;
@@ -418,10 +468,10 @@ final class KopruAjani
             $enSon = $konum;
             $belgeler = [];
             foreach ($g as $r) { $belgeler[(int)$r['BELGE_REF']] = true; $enSon = max($enSon, (int)$r['REF']); }
-            foreach (array_chunk(array_keys($belgeler), 500) as $p) {
+            foreach (array_chunk(array_keys($belgeler), min(500, $sayfa)) as $p) {
                 $b = ($m['ref'])($k, $p);
                 $var = array_map(static fn(array $r): int => (int)$r['REF'], $b);
-                if ($b) $this->istek(['islem' => $modul, 'satirlar' => $satir($b, ($m['detay'])($k, $var))]);
+                if ($b) $this->istek(['islem' => $modul, 'satirlar' => $satirlar($b, $var)]);
                 $yok = array_values(array_diff($p, $var));
                 if ($yok) $this->istek(['islem' => $modul . '_sil', 'refler' => $yok]);
             }
