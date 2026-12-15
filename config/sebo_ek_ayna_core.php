@@ -180,9 +180,13 @@ function sebo_kopru_ek_ayna_bitti(PDO $pdo, array $veri): array
 
 function sebo_ek_ayna_durum_yaz(PDO $pdo, string $kapsam, ?int $sayi, string $ozet, string $simdi): void
 {
-    $u = $pdo->prepare('UPDATE sebo_sync_state SET son_damga = ?, son_uzlastirma = ?, kayit_say = ?, ozet = ?, guncelleme = ? WHERE kapsam = ?');
-    $u->execute([$simdi, $simdi, (int)($sayi ?? 0), $ozet, $simdi, $kapsam]);
-    if ($u->rowCount() === 0) {
+    // Varlık SELECT ile sınanır: MySQL'de değeri değişmeyen UPDATE rowCount 0 döner (aynı saniyede tekrar yazımda çift INSERT olmasın).
+    $v = $pdo->prepare('SELECT COUNT(*) FROM sebo_sync_state WHERE kapsam = ?');
+    $v->execute([$kapsam]);
+    if ((int)$v->fetchColumn() > 0) {
+        $pdo->prepare('UPDATE sebo_sync_state SET son_damga = ?, son_uzlastirma = ?, kayit_say = ?, ozet = ?, guncelleme = ? WHERE kapsam = ?')
+            ->execute([$simdi, $simdi, (int)($sayi ?? 0), $ozet, $simdi, $kapsam]);
+    } else {
         $pdo->prepare('INSERT INTO sebo_sync_state (kapsam, son_ref, son_damga, son_uzlastirma, kayit_say, ozet, guncelleme) VALUES (?, NULL, ?, ?, ?, ?, ?)')
             ->execute([$kapsam, $simdi, $simdi, (int)($sayi ?? 0), $ozet, $simdi]);
     }
@@ -222,10 +226,13 @@ function sebo_ek_ayna_durum(PDO $pdo, string $modul): array
     return ['kayit' => (int)$pdo->query("SELECT COUNT(*) FROM `{$k['tablo']}`")->fetchColumn(), 'son_tam' => $s['son_uzlastirma'] ?? null, 'ozet' => (string)($s['ozet'] ?? '')];
 }
 
-/** SEBO "İptal" eylemi mi? */
+/** SQL'deki iptal koşulu (sebo_ek_iptal ile AYNI kural: USER_ACT 'iptal' ile başlar; harf büyüklüğünden bağımsız). */
+const SEBO_EK_IPTAL_DEGIL_SQL = "NOT (h.user_act LIKE 'İptal%' OR h.user_act LIKE 'İPTAL%' OR h.user_act LIKE 'iptal%' OR h.user_act LIKE 'IPTAL%')";
+
+/** SEBO "İptal" eylemi mi? (SQL karşılığı SEBO_EK_IPTAL_DEGIL_SQL) */
 function sebo_ek_iptal(array $r): bool
 {
-    return sebo_palet_iptal_mi((string)($r['user_act'] ?? ''));
+    return str_starts_with(sebo_fold((string)($r['user_act'] ?? '')), 'iptal');
 }
 
 // ---------------------------------------------------------------------------
@@ -274,7 +281,6 @@ function sebo_cek_liste(PDO $pdo, array $f): array
     }
     if ($f['ara'] !== '') $w[] = '(' . sebo_ek_cari_ara_sql('cari_ref', $f['ara'], $p) . ' OR h.evrak_no LIKE ? ESCAPE \'!\')';
     if ($f['ara'] !== '') $p[] = sebo_ek_desen($f['ara']);
-    $w[] = "h.user_act NOT LIKE 'İptal%'";
     $durumW = match ($f['durum']) {
         'alinan'  => 'h.giren > 0',
         'verilen' => 'h.cikan > 0',
@@ -283,13 +289,14 @@ function sebo_cek_liste(PDO $pdo, array $f): array
         default   => null,
     };
     if ($durumW !== null) $w[] = $durumW;
-    $where = 'WHERE ' . implode(' AND ', $w);
+    $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
+    $etkin = ($w ? ' AND ' : ' WHERE ') . SEBO_EK_IPTAL_DEGIL_SQL;   // iptal edilen çek listede görünür (üstü çizili), toplama girmez
     $say = $pdo->prepare("SELECT COUNT(*) FROM sebo_cek_dekontlari h $where");
     $say->execute($p);
     $adet = (int)$say->fetchColumn();
     $top = $pdo->prepare("SELECT COALESCE(SUM(h.giren),0) AS alinan, COALESCE(SUM(h.cikan),0) AS verilen,
         COALESCE(SUM(CASE WHEN $poz IS NULL THEN h.giren ELSE 0 END),0) AS portfoy_alinan,
-        COALESCE(SUM(CASE WHEN $poz IS NULL THEN h.cikan ELSE 0 END),0) AS portfoy_verilen FROM sebo_cek_dekontlari h $where");
+        COALESCE(SUM(CASE WHEN $poz IS NULL THEN h.cikan ELSE 0 END),0) AS portfoy_verilen FROM sebo_cek_dekontlari h $where$etkin");
     $top->execute($p);
     $t = $top->fetch(PDO::FETCH_ASSOC) ?: [];
     $ofs = ($f['sayfa'] - 1) * SEBO_EK_AYNA_SAYFA;
@@ -338,7 +345,7 @@ function sebo_dovizli_liste(PDO $pdo, array $f): array
     }
     if (preg_match('/^[A-Z]{2,10}$/', $f['durum'] ?? '') === 1) { $w[] = "$pb = ?"; $p[] = $f['durum']; }
     $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
-    $etkin = ($w ? ' AND' : ' WHERE') . " h.etkisiz = 0 AND h.user_act NOT LIKE 'İptal%'";
+    $etkin = ($w ? ' AND' : ' WHERE') . ' h.etkisiz = 0 AND ' . SEBO_EK_IPTAL_DEGIL_SQL;
     $say = $pdo->prepare("SELECT COUNT(*) FROM sebo_dovizli_fisler h $where");
     $say->execute($p);
     $adet = (int)$say->fetchColumn();
@@ -374,7 +381,7 @@ function sebo_ek_belge_liste(PDO $pdo, string $modul, array $f): array
         $p[] = sebo_ek_desen($f['ara']);
     }
     $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
-    $etkin = ($w ? ' AND' : ' WHERE') . " h.user_act NOT LIKE 'İptal%'";
+    $etkin = ($w ? ' AND ' : ' WHERE ') . SEBO_EK_IPTAL_DEGIL_SQL;
     $say = $pdo->prepare("SELECT COUNT(*) FROM `$tablo` h $where");
     $say->execute($p);
     $adet = (int)$say->fetchColumn();

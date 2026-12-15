@@ -568,8 +568,24 @@ final class KopruAjani
         if (!$this->kaynak instanceof SeboEkAynaKaynagi) return 'kaynak_yok';
         $k = $this->kaynak;
         $simdi = (int)($this->saat)();
-        $imza = $k->ekAynaImza($modul);
         $durumAnahtar = 'ek_' . $modul . '_son_tam';
+        if (!$tamIste && $simdi - (int)($this->durum->v['ek_' . $modul . '_hata'] ?? 0) < 3600) return 'hata_bekliyor';   // kalıcı hatadan sonra saatte bir dene
+        try {
+            return $this->ekAynaOku($k, $modul, $tamIste, $siteImza, $simdi, $durumAnahtar);
+        } catch (SeboHata $e) {
+            // Kalıcı SEBO hatası (şema/bekçi/yetki) yalnız bu modülü atlatır; bağlantı/kilit hatası tur genel hata yoluna.
+            if (SeboHata::kategoriGecici($e->kategori)) throw $e;
+            ($this->log)('Ek ayna (' . $modul . ') okunamadı [' . $e->kategori . ']: ' . $e->getMessage());
+            try { $this->istek(['islem' => 'hata', 'kategori' => $e->kategori, 'mesaj' => 'Ek ayna ' . $modul . ': ' . $e->getMessage()]); } catch (AjanSiteHatasi) {}
+            $this->durum->v['ek_' . $modul . '_hata'] = $simdi;   // her turda yeniden denemesin
+            $this->durum->kaydet();
+            return 'hata:' . $e->kategori;
+        }
+    }
+
+    private function ekAynaOku(SeboEkAynaKaynagi $k, string $modul, bool $tamIste, ?string $siteImza, int $simdi, string $durumAnahtar): string
+    {
+        $imza = $k->ekAynaImza($modul);
         if (!$tamIste && $siteImza === $imza && $simdi - (int)($this->durum->v[$durumAnahtar] ?? 0) < SEBO_AJAN_TAM_ARALIK_SN) return 'degisiklik_yok';
         $kimlik = 'T' . date('ymdHis') . bin2hex(random_bytes(4));
         $okunan = [];

@@ -33,7 +33,13 @@ Bu yüzden bu dört modül artımlı değil **tam** okunur; okumanın gerekip ge
     - Sayı tutmazsa ya da ilk küme 0 okunduğu hâlde ayna doluysa 422 döner ve hiçbir satır silinmez.
     - Sayı tutarsa bu turda görülmeyen satırlar (`tam_kimlik` farklı) aynadan **kaldırılır**, imza ve özet kaydedilir
       (`sebo_sync_state` kapsamları `ek_<modul>` ve `ek_<modul>_imza`).
+- İmza, ayrıntı satırlarındaki önemli alanların toplamlarını da içerir (çek hareketi tarihi, dönüşümde daralı/dara/fiyat/ambalaj,
+  transferde adet/fiyat). Böylece yalnız satırı düzeltilen belge de bir sonraki turda yeniden okunur.
 - Nabız `ek_ayna: {modul: {hazir, imza}}` döner. Şeması kurulmamış modülü ajan atlar.
+- Kalıcı bir SEBO hatası (eksik kolon, bekçi reddi) yalnız o modülü atlatır: ajan siteye `hata` bildirir, diğer modüller ve
+  maliyet senkronu sürer; o modül saatte bir yeniden denenir. Bağlantı ve kilit hataları turun genel hata yoluna gider.
+- İptal kuralı tektir: `USER_ACT` "iptal" ile başlıyorsa (harf büyüklüğünden bağımsız) kayıt iptal sayılır. İptal edilen kayıt
+  listede üstü çizili görünür, toplamlara girmez.
   401 dışındaki 4xx yanıtta yalnız o modül atlanır; 401 ve 5xx turu durdurur.
 - Okuma SQL'i ve kolon sözleşmesi tek yerdedir: `SEBO_EK_AYNA_SQL` / `SEBO_EK_AYNA_IMZA` (`config/sebo_firebird.php`) ↔
   `sebo_ek_ayna_kumeler()` (`config/sebo_kopru_sema.php`). Test bu iki listenin kolonlarını birbirine karşı denetler.
@@ -51,7 +57,7 @@ Bu yüzden bu dört modül artımlı değil **tam** okunur; okumanın gerekip ge
 - **Pozisyon** SEBO'nun `CEKSENETPOZ` kuralıyla bulunur: çekin ilk dekontu dışındaki EN SON hareketi (tarih, sonra REF sırası).
   Hareket yoksa çek **PORTFÖYDE**dir. Hareket tipleri: 1 portföye giriş · 2 elden tahsil/ödeme · 3 bankadan tahsil/ödeme ·
   4 tahsilde · 5 yasal takipte · 6 teminata verildi · 7 iade edildi · 8 ciro edildi.
-- Toplamlar iptal edilen çekleri kapsamaz (TL).
+- İptal edilen çekler listede görünür, toplamlara girmez (TL).
 - Gerçek kopya: 36 çek, 39 hareket; 33 portföyde, 3 kapalı (5, 6, 7 numaralı çekler, ciro edildi).
   Alınan 14.255.866, verilen 43.756.968.
 

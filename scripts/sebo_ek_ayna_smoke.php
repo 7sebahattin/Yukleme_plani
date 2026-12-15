@@ -48,7 +48,7 @@ $anahtar = sebo_kopru_anahtar_uret($db, 1);
 sebo_kopru_durum_ayarla($db, 'calis', null, 1);
 
 echo "\n=== 2. Ajan uçtan uca (sahte SEBO) ===\n";
-final class SahteEk implements SeboKartKaynagi, SeboSatisKaynagi, SeboEkAynaKaynagi
+class SahteEk implements SeboKartKaynagi, SeboSatisKaynagi, SeboEkAynaKaynagi
 {
     public array $kart = [];
     public array $sf = [];
@@ -234,6 +234,39 @@ ok('arama: cari adı / çek no; joker değil', sebo_cek_liste($db, sebo_ek_suzge
     && sebo_cek_liste($db, sebo_ek_suzgec(['ara' => '%'], null))['adet'] === 0);
 $d = sebo_cek_detay($db, 5);
 ok('çek ayrıntısı: hareketler tarih sırasıyla, pozisyon ciro', $d !== null && count($d['hareketler']) === 2 && (int)$d['baslik']['pozisyon'] === 8 && sebo_cek_detay($db, 999) === null);
+
+// İnceleme düzeltmeleri: iptal çek listede kalır, toplama girmez; iptal kuralı SQL = PHP; durum yazımı aynı saniyede iki kez
+$s->ek['cek'][9] = $cek(9, 5, 90, 999, 0, $vade30, 'A0009', 'İPTAL     ');
+$s->ek['cek_hareket'][19] = $ch(19, 9, 1, 90, 1);
+$sahteSaat += 60;
+$ajan->tur();
+$l9 = sebo_cek_liste($db, sebo_ek_suzgec(['ara' => 'A0009'], null));
+ok('iptal edilen çek listede GÖRÜNÜR (üstü çizili) ama toplama girmez; büyük harf İPTAL de iptal sayılır', $l9['adet'] === 1 && $l9['toplam']['alinan'] === 0.0
+    && sebo_ek_iptal($l9['satirlar'][0]) && sebo_ek_iptal(['user_act' => 'İptal Edildi']) && !sebo_ek_iptal(['user_act' => 'Değişti   ']), json_encode($l9['toplam']));
+$saniye = date('Y-m-d H:i:s');
+sebo_ek_ayna_durum_yaz($db, 'ek_deneme', 1, 'x', $saniye);
+sebo_ek_ayna_durum_yaz($db, 'ek_deneme', 1, 'x', $saniye);
+ok('durum yazımı aynı değerle iki kez: tek satır, hata yok', (int)$tek("SELECT COUNT(*) FROM sebo_sync_state WHERE kapsam = 'ek_deneme'") === 1);
+
+// Kalıcı SEBO hatası yalnız o modülü atlatır (tur sürer); saatte bir yeniden denenir
+final class HataliEk extends SahteEk
+{
+    public function ekAynaImza(string $modul): string
+    {
+        if ($modul === 'dovizli_fis') throw new SeboHata(SeboHata::SEMA, 'Column unknown HAREKET_SINIFI');
+        return parent::ekAynaImza($modul);
+    }
+}
+$h = new HataliEk();
+$h->kart = $s->kart; $h->ek = $s->ek; $h->sf = $s->sf; $h->sfDet = $s->sfDet; $h->gunce = $s->gunce;
+$ajanH = new KopruAjani($anahtar, $h, $tasima, new AjanDurum($durum), static function () use (&$sahteSaat): float { return $sahteSaat; });
+$sahteSaat += 60;
+$t = $ajanH->tur();
+ok('kalıcı SEBO hatası: yalnız o modül "hata:sema", diğer ek aynalar ve tur sürer', ($t['ozet']['ek_dovizli_fis'] ?? '') === 'hata:sema' && ($t['ozet']['hata'] ?? null) === null
+    && isset($t['ozet']['ek_transfer'], $t['ozet']['maliyet']), json_encode($t['ozet']));
+$sahteSaat += 60;
+$t = $ajanH->tur();
+ok('hatadan sonra saat dolmadan yeniden denenmez', ($t['ozet']['ek_dovizli_fis'] ?? '') === 'hata_bekliyor', json_encode($t['ozet']));
 
 echo "\n=== 5. Dövizli fiş · dönüşüm · transfer ===\n";
 $l = sebo_dovizli_liste($db, sebo_ek_suzgec([]));
