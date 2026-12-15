@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v657');
+    define('APP_SURUM', 'v658');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -583,9 +583,16 @@ function nav_muhasebe_gruplari(): array {
             'sebo_fatura_hazirla.php' => ['SEBO Fatura Hazırlama', '🧮'],
             // SEBO alış faturalarının salt okunur ikizi (config/sebo_alis_core.php)
             'sebo_alis_faturalari.php' => ['SEBO Alış Faturaları', '📥'],
+            // v658: SEBO satış faturalarının salt okunur ikizi (config/sebo_alis_core.php, tur satis)
+            'sebo_satis_faturalari.php' => ['SEBO Satış Faturaları', '📤'],
             // Muhasebe aynaları (v657, salt okunur): stok giriş fişleri (config/sebo_alis_core.php, tur stok_giris), kasa fişleri, cari hareketleri/ekstre
             'sebo_stok_giris_fisleri.php' => ['SEBO Stok Giriş Fişleri', '📦'],
+            // v658 ek aynalar (salt okunur; config/sebo_ek_ayna_core.php): stok dönüşüm, transfer, çek dekontu, dövizli cari fiş
+            'sebo_stok_donusum_fisleri.php' => ['SEBO Stok Dönüşüm Fişleri', '🔄'],
+            'sebo_transfer_fisleri.php' => ['SEBO Transfer Fişleri', '🔀'],
             'sebo_kasa_fisleri.php' => ['SEBO Kasa Fişleri', '💰'],
+            'sebo_cek_dekontu.php' => ['SEBO Çek Dekontu', '🏦'],
+            'sebo_dovizli_cari_fisleri.php' => ['SEBO Dövizli Cari Fişleri', '💱'],
             'sebo_cari_hareketler.php' => ['SEBO Cari Hareketleri', '📒'],
             // Faz 1: SEBO kartı ↔ bizim kart eşlemesi + köprü ajanı yönetimi (config/sebo_kopru_core.php)
             'sebo_esleme.php' => ['SEBO Eşleme', '🔗']]],

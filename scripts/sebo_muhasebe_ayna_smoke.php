@@ -272,10 +272,12 @@ ok('yalnız cari hareketleri izni: belge numarası görünür ama diğer aynalar
 $genis = role_matrix_expand_permissions(['records.read', 'records.write', 'reports.read', 'reports.export', 'users.admin', 'muhasebe.cari.read', 'muhasebe.kasa.read', 'muhasebe.sebo_alis_faturalari.read']);
 ok('varsayılan KAPALI: eski izinlerden türetilmez, tohumda yok', !array_filter($genis, fn($p) => preg_match('/sebo_(stok_giris|kasa|cari_hareket)/', $p))
     && !preg_match("/'muhasebe\\.sebo_(stok_giris|kasa|cari_hareket)/", (string)file_get_contents($ROOT . '/config/helpers.php')));
-ok('menü sırası: Alış Faturaları → Stok Giriş → Kasa → Cari Hareketleri', (function (): bool {
+ok('menü sırası: Alış → (Satış) → Stok Giriş → … → Kasa → … → Cari Hareketleri (v658 ek aynalar araya girer)', (function (): bool {
     $s = array_keys(nav_muhasebe_gruplari()['sebo'][2]);
-    $i = array_search('sebo_alis_faturalari.php', $s, true);
-    return $i !== false && array_slice($s, $i + 1, 3) === ['sebo_stok_giris_fisleri.php', 'sebo_kasa_fisleri.php', 'sebo_cari_hareketler.php'];
+    $p = static fn(string $f) => array_search($f, $s, true);
+    return $p('sebo_alis_faturalari.php') !== false && $p('sebo_alis_faturalari.php') < $p('sebo_stok_giris_fisleri.php')
+        && $p('sebo_stok_giris_fisleri.php') < $p('sebo_kasa_fisleri.php') && $p('sebo_kasa_fisleri.php') < $p('sebo_cari_hareketler.php')
+        && $p('sebo_cari_hareketler.php') + 1 === $p('sebo_esleme.php');
 })());
 
 echo "\n=== 8. Statik ===\n";
@@ -302,6 +304,6 @@ foreach (['UPDATE KASAHAREKET SET GIREN = 0', 'DELETE FROM CARIHAREKET', 'UPDATE
     ok("bekçi: yazma reddedilir ($q)", $__ok);
 }
 ok('cari GUNCE sonu palet fişi / araç yükleme / dönüşüm / transferi saymaz', SEBO_CARI_ETKISIZ_GUNCE_TIPLERI === ['PF', 'AY', 'SD', 'TR'] && SEBO_STOK_GIRIS_GUNCE_TIPI === 'SG' && SEBO_KASA_GUNCE_TIPI === 'KF');
-ok('ajan sürümü 1.9.0 (stok giriş + kasa + cari hareketleri aynası)', SEBO_AJAN_SURUM === '1.9.0');
+ok('ajan sürümü 1.10.0 (stok giriş + kasa + cari hareketleri aynası)', SEBO_AJAN_SURUM === '1.10.0');
 
 siparis_test_bitir();

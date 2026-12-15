@@ -415,7 +415,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
 
     // v558: dönüşüm türü koddan söküldü — sayfa DOM'unda iz yok (sidebar'daki ERP-2 e-Dönüşüm bağlantısı hariç); sunucu tur=donusum POST'unu reddeder (422), fiş yazılmaz.
     const donIz = await fp.evaluate(() => {
-        const html = document.documentElement.outerHTML.toLowerCase().replace(/edonusum_[a-z0-9_.-]*|e-dönüşüm/g, '');
+        const html = document.documentElement.outerHTML.toLowerCase().replace(/edonusum_[a-z0-9_.-]*|e-dönüşüm|sebo_stok_donusum_[a-z0-9_.-]*|sebo stok dönüşüm fişleri/g, '');   // v658: SEBO aynası menü girişi stok izi değil
         return html.indexOf('donusum') + html.indexOf('dönüşüm') + 2;
     });
     ok('v558: giriş sayfası DOM\'unda dönüşüm izi yok', donIz === 0, String(donIz));

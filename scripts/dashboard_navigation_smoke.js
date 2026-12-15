@@ -36,7 +36,7 @@ const proof = { anonymous: true, liveApplication: false, physicalMobileDevice: f
             page.on('pageerror', error => errors.push(error.message));
             await page.goto(fixtures.admin);
             await page.locator('.home-card[href="hizli_maliyet.php"] img').waitFor({ state: 'attached' });
-            check(await page.locator('.home-card').count() === 66, name + ' all sixty-six admin destinations are cards (56 modül + Şifre Değiştirme; v626 + Logo Aktarım; v647 + Invoice Hazırla; SEBO Eşleme; SEBO Palet Fişleri; SEBO Gönderim; SEBO İzleme; SEBO Araç Yüklemeleri; v655 SEBO İhracat Faturaları; v656 SEBO Fatura Hazırlama; v656 SEBO Alış Faturaları; v657 SEBO Stok Giriş / Kasa Fişleri / Cari Hareketleri)');
+            check(await page.locator('.home-card').count() === 71, name + ' all seventy-one admin destinations are cards (56 modül + Şifre Değiştirme; v626 + Logo Aktarım; v647 + Invoice Hazırla; SEBO Eşleme; SEBO Palet Fişleri; SEBO Gönderim; SEBO İzleme; SEBO Araç Yüklemeleri; v655 SEBO İhracat Faturaları; v656 SEBO Fatura Hazırlama; v656 SEBO Alış Faturaları; v657 SEBO Stok Giriş / Kasa Fişleri / Cari Hareketleri; v658 SEBO Satış / Stok Dönüşüm / Transfer / Çek / Dövizli Cari)');
             check(await page.locator('.home-card-badge').count() === 0, name + ' zero .home-card-badge elements on homepage (v580)');
             check(await page.locator('.home-card-sub').count() === 0, name + ' zero .home-card-sub elements on homepage (v580)');
             check(await page.evaluate(() => {
@@ -52,7 +52,7 @@ const proof = { anonymous: true, liveApplication: false, physicalMobileDevice: f
             });
             check(await page.evaluate(() => {
                 const imgs = Array.from(document.querySelectorAll('.home-card-icon img'));
-                return imgs.length === 66 && imgs.every(img => {
+                return imgs.length === 71 && imgs.every(img => {
                     const href = img.closest('.home-card')?.getAttribute('href') || '';
                     const src = img.getAttribute('src') || '';
                     if (href === 'personel_takip.php') return img.complete && img.naturalWidth > 0 && src.startsWith('assets/nav-icons/ptak.svg?v=');
@@ -73,7 +73,7 @@ const proof = { anonymous: true, liveApplication: false, physicalMobileDevice: f
                     return box.width >= 44 && box.height >= 44 && node.scrollWidth <= node.clientWidth + 1;
                 })), name + '/' + theme + ' all cards fit and remain touchable');
                 check(await page.locator('.home-card-icon').evaluateAll((nodes, px) => {
-                    if (nodes.length !== 66) return false;
+                    if (nodes.length !== 71) return false;
                     return nodes.every(node => {
                         const cs = getComputedStyle(node);
                         const box = node.getBoundingClientRect();

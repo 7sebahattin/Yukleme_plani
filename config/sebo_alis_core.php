@@ -10,6 +10,8 @@
 // SEBO değerleri OLDUĞU GİBİ saklanır (yalnız kırpma; büyük harf dönüşümü YOK). Şoför/plaka/TC/telefon/not ve NOTLAR gelmez.
 // Aynı çekirdek STOK GİRİŞ FİŞİ aynasını da tutar ($tur = 'stok_giris': STOKGIRISFISI/DETAY → sebo_stok_giris_fisleri/_detaylari,
 // GUNCE 'SG', eylemler stok_giris · stok_giris_sil · stok_giris_tam_bitti); SEBO'da iki belge AYNI kolon ve toplam kurallarını taşır.
+// v658: SATIŞ FATURASI da aynı çekirdekte ($tur = 'satis': SATISFATURASI/DETAY → sebo_satis_faturalari/_fatura_detaylari, GUNCE 'SF',
+// eylemler satis · satis_sil · satis_tam_bitti); ilk ödeme alanı satışta "ilk tahsilat"tır.
 // Firebird'e BAĞLANMAZ, SEBO'ya hiçbir şey yazmaz. Ayrıntı: docs/SEBO_ALIS_FATURA.md · docs/SEBO_MUHASEBE_AYNA.md
 // =========================================================
 declare(strict_types=1);
@@ -36,6 +38,8 @@ function sebo_alis_tur(string $tur): array
                    'ad' => 'alış faturası', 'ad_cogul' => 'alış faturaları', 'baslik_ad' => 'SEBO Alış Faturaları'],
         'stok_giris' => ['baslik' => 'sebo_stok_giris_fisleri', 'detay' => 'sebo_stok_giris_detaylari', 'kapsam' => 'stok_giris', 'sayfa' => 'sebo_stok_giris_fisleri',
                    'ad' => 'stok giriş fişi', 'ad_cogul' => 'stok giriş fişleri', 'baslik_ad' => 'SEBO Stok Giriş Fişleri'],
+        'satis' => ['baslik' => 'sebo_satis_faturalari', 'detay' => 'sebo_satis_fatura_detaylari', 'kapsam' => 'satis', 'sayfa' => 'sebo_satis_faturalari',
+                   'ad' => 'satış faturası', 'ad_cogul' => 'satış faturaları', 'baslik_ad' => 'SEBO Satış Faturaları'],
         default => throw new InvalidArgumentException('Bilinmeyen tür: ' . $tur),
     };
 }
@@ -43,7 +47,7 @@ function sebo_alis_tur(string $tur): array
 /** Tür için ayna tabloları kurulu mu. */
 function sebo_alis_tur_hazir(PDO $pdo, string $tur): bool
 {
-    return $tur === 'stok_giris' ? sebo_stok_giris_hazir($pdo) : sebo_alis_hazir($pdo);
+    return match ($tur) { 'stok_giris' => sebo_stok_giris_hazir($pdo), 'satis' => sebo_satis_hazir($pdo), default => sebo_alis_hazir($pdo) };
 }
 
 /** Sayfa kapısı: yönetici ya da Roller'de muhasebe.sebo_alis_faturalari.read / sebo_stok_giris_fisleri.read (varsayılan KAPALI). */

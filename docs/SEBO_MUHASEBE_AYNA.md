@@ -10,9 +10,9 @@ Firebird yalnız ajanda yüklenir (sitede yok).
 | Stok Giriş Fişleri | STOKGIRISFISI / DETAY | 431 fiş / 486 satır | **v657 aynası** |
 | Kasa Fişleri | KASAHAREKET | 562 hareket | **v657 aynası** |
 | Cari Hareketleri / Ekstre | CARIHAREKET | 2174 satır, 217 cari | **v657 aynası** |
-| Çek Dekontu | CEK* | 36/39 | sonraki adım |
-| Dövizli Cari Fiş | (DC) | 43 | sonraki adım |
-| Satış Faturası · Stok Dönüşüm · Transfer | — | 11 · 18 · 2 | sonraki adım |
+| Çek Dekontu | CEK* | 36/39 | **v658 aynası** (`docs/SEBO_EK_AYNALAR.md`) |
+| Dövizli Cari Fiş | (DC) | 43 | **v658 aynası** |
+| Satış Faturası · Stok Dönüşüm · Transfer | — | 11 · 18 · 2 | **v658 aynası** |
 | Mal Kabul · Kantar · Cari Dekont · Senet · Stok Çıkış · İrsaliye · Müstahsil · Sipariş · Masraf · POS | — | 0 | veri yok |
 
 ## Stok Giriş Fişleri (`sebo_stok_giris_fisleri.php`)

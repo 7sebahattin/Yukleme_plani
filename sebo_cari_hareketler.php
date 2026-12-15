@@ -74,7 +74,7 @@ if ($e['cari'] > 0) {
             $no = $r['belge_no'];
             $a = $aynalar[$tip] ?? null;
             $noHucre = ($no === null || (string)$no === '') ? '' : (($a !== null && muhasebe_sayfa_can($a['sayfa']))
-                ? '<a href="' . h($a['sayfa']) . '.php?' . ($tip === 'KF' ? 'belge=' . rawurlencode((string)$no) : 'ref=' . (int)$r['belge_ref']) . '">' . h((string)$no) . '</a>' : h((string)$no));
+                ? '<a href="' . h($a['sayfa']) . '.php?' . ($a['bag'] === 'belge' ? 'belge=' . rawurlencode((string)$no) : 'ref=' . (int)$r['belge_ref']) . '">' . h((string)$no) . '</a>' : h((string)$no));
             $aciklama = trim((string)$r['aciklama']) !== '' ? (string)$r['aciklama'] : (string)$r['sistem_aciklama'];
             echo '<tr><td>' . h($gun($r['tarih'])) . '</td><td>' . h(sebo_cari_belge_ad($tip)) . '</td><td class="sayi">' . $noHucre . '</td>'
                 . '<td>' . h($aciklama) . '</td><td class="sayi">' . h($paraSifirsiz($r['borc'])) . '</td><td class="sayi">' . h($paraSifirsiz($r['alacak'])) . '</td>'

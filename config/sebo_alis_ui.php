@@ -1,7 +1,7 @@
 <?php
 // =========================================================
 // config/sebo_alis_ui.php — SEBO alış faturası + stok giriş fişi aynası EKRANI (include-only; yalnız fonksiyon bildirir)
-// İki sayfa (sebo_alis_faturalari.php · sebo_stok_giris_fisleri.php) kendi kapısından geçtikten sonra sebo_alis_ekran($pdo, $tur) çağırır.
+// Üç sayfa (sebo_alis_faturalari.php · sebo_stok_giris_fisleri.php · sebo_satis_faturalari.php) kendi kapısından geçtikten sonra sebo_alis_ekran($pdo, $tur) çağırır.
 // SEBO'da iki belge AYNI kolon ve toplam kurallarını taşır (sebo_alis_core); fark yalnız fatura tipi / e-belge alanlarıdır (stok girişte gösterilmez).
 // Salt okunur: düzenleme/silme YOK. YALNIZ GET.
 // =========================================================
@@ -25,7 +25,9 @@ function sebo_alis_ekran(PDO $pdo, string $tur): void
 {
     $t = sebo_alis_tur($tur);
     $url = $t['sayfa'] . '.php';
-    $fatura = $tur === 'alis';   // fatura tipi / e-belge alanları yalnız alış faturasında
+    $fatura = $tur !== 'stok_giris';   // fatura tipi / e-belge alanları yalnız faturalarda (alış + satış)
+    $satis = $tur === 'satis';
+    $odemeSi = $satis ? 'tahsilatı' : 'ödemesi';   // "Belge ödemesi" / "Belge tahsilatı"
     $esleCan = muhasebe_sayfa_can('sebo_esleme');
     $tarihSaat = static fn(?string $t): string => ($t ?? '') === '' ? '—' : date('d.m.Y H:i', (int)strtotime((string)$t));
     $gun = static fn(?string $t): string => ($t ?? '') === '' ? '—' : date('d.m.Y', (int)strtotime((string)$t));
@@ -77,8 +79,8 @@ function sebo_alis_ekran(PDO $pdo, string $tur): void
             . '<div><dt>KDV</dt><dd>' . h($para($b['kdv_toplami'])) . '</dd></div>'
             . '<div><dt>KDV tevkifatı</dt><dd>' . h($para($b['kdv_tev_toplami'])) . '</dd></div>'
             . '<div><dt>' . ($fatura ? 'Fatura toplamı' : 'Belge toplamı') . '</dt><dd><b>' . h($para($b['fatura_toplami'])) . '</b> TL</dd></div>'
-            . '<div><dt>Ödenecek toplam</dt><dd><b>' . h($para($b['belge_toplami'])) . '</b> TL</dd></div>'
-            . '<div><dt>Belge ödemesi</dt><dd>' . $odeme . '</dd></div>'
+            . '<div><dt>' . ($satis ? 'Tahsil edilecek toplam' : 'Ödenecek toplam') . '</dt><dd><b>' . h($para($b['belge_toplami'])) . '</b> TL</dd></div>'
+            . '<div><dt>Belge ' . $odemeSi . '</dt><dd>' . $odeme . '</dd></div>'
             . '<div><dt>Açıklama</dt><dd>' . h((string)$b['aciklama']) . '</dd></div>'
             . '<div><dt>Depo / Şube</dt><dd>' . $kartHucre($c, 'depo', $b['depo_ref'], false) . ' · ' . $kartHucre($c, 'sube', $b['sube_ref'], false) . '</dd></div>'
             . '<div><dt>Kullanıcı</dt><dd>' . h((string)$b['user_name']) . ' · ' . h(trim((string)$b['user_act'])) . '<br><span class="muted">' . h($tarihSaat($b['user_time'])) . '</span></dd></div>'
@@ -124,7 +126,7 @@ function sebo_alis_ekran(PDO $pdo, string $tur): void
         . '<span>Son senkron: ' . h($tarihSaat($durum['son_damga'])) . '</span><span>Son tam okuma: ' . h($tarihSaat($durum['son_tam'])) . '</span>'
         . ($esleCan ? '<a href="sebo_esleme.php">SEBO Eşleme →</a>' : '') . '</div>';
     if ($durum['gunce'] === null) {
-        echo '<div class="card sebo-uyari">Köprü ajanı bu belgeleri henüz okumadı. İlk tam okuma, köprü programı ' . ($fatura ? '1.8.0' : '1.9.0') . ' ya da üstü çalıştığında otomatik yapılır.</div>';
+        echo '<div class="card sebo-uyari">Köprü ajanı bu belgeleri henüz okumadı. İlk tam okuma, köprü programı ' . ($satis ? '1.10.0' : ($fatura ? '1.8.0' : '1.9.0')) . ' ya da üstü çalıştığında otomatik yapılır.</div>';
     }
 
     $tipSec = '<option value="">Tümü</option>';
@@ -148,7 +150,7 @@ function sebo_alis_ekran(PDO $pdo, string $tur): void
         $eVar = $fatura && array_filter($l['satirlar'], static fn(array $r): bool => $eDurum($r) !== '') !== [];   // e-Durum sütunu yalnız dolu satır varsa
         echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sebo-alis-tablo"><thead><tr>'
             . '<th>Tarih</th><th class="sayi">Belge No</th><th class="sayi">Sayfa</th>' . ($fatura ? '<th>F.Tipi</th>' : '') . ($eVar ? '<th>e-Durum</th>' : '') . '<th>Kodu</th><th>Ünvanı</th>'
-            . '<th class="sayi">' . ($fatura ? 'Fatura Toplamı' : 'Belge Toplamı') . '</th><th class="sayi">Ödenecek Toplam</th><th class="sayi">Brüt</th><th class="sayi">İndirim</th><th class="sayi">Matrah</th>'
+            . '<th class="sayi">' . ($fatura ? 'Fatura Toplamı' : 'Belge Toplamı') . '</th><th class="sayi">' . ($satis ? 'Tahsil Edilecek' : 'Ödenecek Toplam') . '</th><th class="sayi">Brüt</th><th class="sayi">İndirim</th><th class="sayi">Matrah</th>'
             . '<th class="sayi">Rüsum</th><th class="sayi">KDV</th><th class="sayi">KDV Tev.</th><th>Açıklama</th>'
             . '</tr></thead><tbody>';
         foreach ($l['satirlar'] as $r) {
@@ -185,5 +187,5 @@ function sebo_alis_ekran(PDO $pdo, string $tur): void
         }
         echo '</div>';
     }
-    echo '<p class="muted">Toplamlar süzgeçteki TÜM belgeleri kapsar (TL).' . ($fatura ? ' Belge ödemesi yalnız faturaya bağlı ilk ödemedir; sonradan yapılan ödemeler ve kalan borç SEBO\'da cari hareketlerinden hesaplanır' . (muhasebe_sayfa_can('sebo_cari_hareketler') ? ' (<a href="sebo_cari_hareketler.php">SEBO Cari Hareketleri</a>)' : '') . '.' : '') . '</p>';
+    echo '<p class="muted">Toplamlar süzgeçteki TÜM belgeleri kapsar (TL).' . ($fatura ? ' Belge ' . $odemeSi . ' yalnız faturaya bağlı ilk ' . ($satis ? 'tahsilattır' : 'ödemedir') . '; sonradan yapılan ' . ($satis ? 'tahsilatlar' : 'ödemeler') . ' ve kalan ' . ($satis ? 'alacak' : 'borç') . ' SEBO\'da cari hareketlerinden hesaplanır' . (muhasebe_sayfa_can('sebo_cari_hareketler') ? ' (<a href="sebo_cari_hareketler.php">SEBO Cari Hareketleri</a>)' : '') . '.' : '') . '</p>';
 }

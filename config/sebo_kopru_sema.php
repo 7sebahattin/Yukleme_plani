@@ -43,6 +43,10 @@
 // Kasa fişi aynası (KASAHAREKET; GUNCE 'KF') — 1 tablo (Denetim: sebo_kasa_hazir): sebo_kasa_hareketleri (silinen `silindi = 1`).
 // Cari hareketleri aynası (CARIHAREKET; tüm belgelerin cari kaydı) — 1 tablo (Denetim: sebo_cari_hareket_hazir): sebo_cari_hareketleri.
 //   Satırlar belgeyle yeniden yazıldığı için TAM okumayla tutulur; tam turda görülmeyen satır SİLİNİR (türetilmiş defter).
+// Satış faturası aynası (SATISFATURASI/DETAY; GUNCE 'SF'; kolonlar alış faturasıyla aynı) — 2 tablo (Denetim: sebo_satis_hazir):
+//   sebo_satis_faturalari · sebo_satis_fatura_detaylari. SEBO'da silinen SİLİNMEZ (`silindi = 1`).
+// Ek aynalar (v658; çek, dövizli cari fiş, stok dönüşüm, transfer) — tablolar sebo_ek_ayna_kumeler() sözleşmesinden TÜRETİLİR (Denetim:
+//   sebo_ek_ayna_hazir($modul)). Küçük tablolar: ajan değişiklik imzası tutmazsa ya da günde bir TAMAMINI okur, görülmeyen satır SİLİNİR.
 // Araç yükleme gönderimi (ayrı anahtar `yukleme_acik`, VARSAYILAN KAPALI) — aynı kartla kurulan 2 tablo:
 //   sebo_yukleme_gonderimleri       — yerel araç yükleme taslağı (bizim kartlar) + SEBO durumu + dondurulmuş yük + sonuç.
 //   sebo_yukleme_gonderim_paletleri — taslağa seçilen SEBO palet fişleri (paletfisi_ref); kg değerleri gönderimde aynadan türetilir.
@@ -506,6 +510,94 @@ function sebo_stok_giris_tablolar(): array
     return $o;
 }
 
+/** Satış faturası aynası: alış faturası tablolarıyla AYNI kolonlar (SATISFATURASI = ALISFATURASI kolonları). */
+function sebo_satis_tablolar(): array
+{
+    $o = [];
+    foreach (sebo_alis_tablolar() as $ad => $ddl) {
+        $yeniAd = $ad === 'sebo_alis_faturalari' ? 'sebo_satis_faturalari' : 'sebo_satis_fatura_detaylari';
+        $o[$yeniAd] = str_replace(['`' . $ad . '`', '_seboaf'], ['`' . $yeniAd . '`', '_sebosf'], $ddl);
+    }
+    return $o;
+}
+
+/**
+ * Ek ayna modülleri (v658): her modülün kümeleri ve sayfası. Küme = bir SEBO tablosunun aynası (başlık ya da satır).
+ * @return array<string,array{kumeler:list<string>,sayfa:string,ad:string}>
+ */
+function sebo_ek_ayna_moduller(): array
+{
+    return [
+        'cek'          => ['kumeler' => ['cek', 'cek_hareket'], 'sayfa' => 'sebo_cek_dekontu', 'ad' => 'Çek dekontu'],
+        'dovizli_fis'  => ['kumeler' => ['dovizli_fis'], 'sayfa' => 'sebo_dovizli_cari_fisleri', 'ad' => 'Dövizli cari fiş'],
+        'stok_donusum' => ['kumeler' => ['stok_donusum', 'stok_donusum_detay'], 'sayfa' => 'sebo_stok_donusum_fisleri', 'ad' => 'Stok dönüşüm fişi'],
+        'transfer'     => ['kumeler' => ['transfer', 'transfer_detay'], 'sayfa' => 'sebo_transfer_fisleri', 'ad' => 'Transfer fişi'],
+    ];
+}
+
+/**
+ * Ek ayna kümeleri sözleşmesi (ajan okuyucusu SEBO_EK_AYNA_SQL ile AYNI kolon adları, küçük harf). Tip: i tam sayı · f ondalık ·
+ * s<N> metin (en çok N) · d tarih · t tarih-saat. `bag` = satır kümesinde başlık REF'ini tutan kolon. sebo_ref = SEBO REF (kolon listesinde yok).
+ * @return array<string,array{modul:string,tablo:string,onek:string,bag:?string,kolonlar:array<string,string>}>
+ */
+function sebo_ek_ayna_kumeler(): array
+{
+    $kul = ['user_name' => 's20', 'user_act' => 's20', 'user_time' => 't'];
+    return [
+        'cek' => ['modul' => 'cek', 'tablo' => 'sebo_cek_dekontlari', 'onek' => 'sebock', 'bag' => null, 'kolonlar' => [
+            'tarih' => 'd', 'belge_no' => 'i', 'belge_tipi' => 's4', 'cari_ref' => 'i', 'giren' => 'f', 'cikan' => 'f', 'banka_ref' => 'i', 'vade' => 'd',
+            'evrak_no' => 's20', 'sube_ref' => 'i', 'aciklama' => 's100', 'aciklama2' => 's100', 'devir' => 'i'] + $kul],
+        'cek_hareket' => ['modul' => 'cek', 'tablo' => 'sebo_cek_hareketleri', 'onek' => 'sebockh', 'bag' => 'belge_ref', 'kolonlar' => [
+            'belge_ref' => 'i', 'tarih' => 'd', 'islem_tipi' => 'i', 'cari_ref' => 'i', 'kasa_ref' => 'i', 'ilkdekont' => 'i', 'aciklama' => 's100',
+            'sube_ref' => 'i'] + $kul],
+        'dovizli_fis' => ['modul' => 'dovizli_fis', 'tablo' => 'sebo_dovizli_fisler', 'onek' => 'sebodc', 'bag' => null, 'kolonlar' => [
+            'tarih' => 'd', 'belge_no' => 'i', 'belge_tipi' => 's4', 'cari_ref' => 'i', 'giren' => 'f', 'cikan' => 'f', 'ozel_kodu' => 's20',
+            'tanim_ref' => 'i', 'sube_ref' => 'i', 'aciklama' => 's100', 'aciklama2' => 's100', 'hareket_sinifi' => 'i', 'etkisiz' => 'i',
+            'dov_ref' => 'i', 'dov_kodu' => 's10', 'dov_kuru' => 'f', 'dov_giren' => 'f', 'dov_cikan' => 'f'] + $kul],
+        'stok_donusum' => ['modul' => 'stok_donusum', 'tablo' => 'sebo_stok_donusumleri', 'onek' => 'sebosd', 'bag' => null, 'kolonlar' => [
+            'tarih' => 'd', 'belge_no' => 'i', 'stok_ref' => 'i', 'cari_ref' => 'i', 'aciklama' => 's80', 'aciklama2' => 's80', 'sube_ref' => 'i',
+            'adet' => 'f', 'darali' => 'f', 'dara' => 'f', 'safi' => 'f', 'fiyat' => 'f', 'tutar' => 'f'] + $kul],
+        'stok_donusum_detay' => ['modul' => 'stok_donusum', 'tablo' => 'sebo_stok_donusum_detaylari', 'onek' => 'sebosdd', 'bag' => 'belge_ref', 'kolonlar' => [
+            'belge_ref' => 'i', 'cari_ref' => 'i', 'stok_ref' => 'i', 'ambalaj_ref' => 'i', 'amb_dara' => 'f', 'adet' => 'f', 'darali' => 'f',
+            'dara' => 'f', 'safi' => 'f', 'fiyat' => 'f', 'tutar' => 'f']],
+        'transfer' => ['modul' => 'transfer', 'tablo' => 'sebo_transfer_fisleri', 'onek' => 'sebotr', 'bag' => null, 'kolonlar' => [
+            'tarih' => 'd', 'belge_no' => 'i', 'belge_toplami' => 'f', 'gonderen_sube_ref' => 'i', 'gonderen_depo_ref' => 'i', 'alan_sube_ref' => 'i',
+            'alan_depo_ref' => 'i', 'aciklama' => 's100', 'sube_ref' => 'i'] + $kul],
+        'transfer_detay' => ['modul' => 'transfer', 'tablo' => 'sebo_transfer_detaylari', 'onek' => 'sebotrd', 'bag' => 'belge_ref', 'kolonlar' => [
+            'belge_ref' => 'i', 'satir_no' => 'i', 'stok_ref' => 'i', 'adet' => 'f', 'miktar' => 'f', 'ilk_fiyat' => 'f', 'fiyat' => 'f',
+            'net_tutar' => 'f', 'parti_no' => 's20', 'aciklama' => 's60']],
+    ];
+}
+
+/** Ek ayna tablolarının DDL'i (sözleşmeden türetilir; yalnız CREATE TABLE IF NOT EXISTS). @return array<string,string> */
+function sebo_ek_ayna_tablolar(?string $modul = null): array
+{
+    $o = [];
+    foreach (sebo_ek_ayna_kumeler() as $k) {
+        if ($modul !== null && $k['modul'] !== $modul) continue;
+        $sat = ["  `id`          INT AUTO_INCREMENT PRIMARY KEY", "  `sebo_ref`    BIGINT         NOT NULL"];
+        foreach ($k['kolonlar'] as $ad => $tip) {
+            $sat[] = '  `' . $ad . '` ' . match ($tip[0]) {
+                'i' => 'BIGINT         NULL DEFAULT NULL',
+                'f' => 'DECIMAL(18,4)  NULL DEFAULT NULL',
+                'd' => 'DATE           NULL DEFAULT NULL',
+                't' => 'DATETIME       NULL DEFAULT NULL',
+                's' => 'VARCHAR(' . (int)substr($tip, 1) . ") NOT NULL DEFAULT ''",
+            };
+        }
+        $sat[] = "  `ozet_hash`   CHAR(40)       NOT NULL DEFAULT ''";
+        $sat[] = "  `tam_kimlik`  VARCHAR(40)    NOT NULL DEFAULT ''";
+        $sat[] = '  `ilk_gorulme` DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP';
+        $sat[] = '  `son_gorulme` DATETIME       NULL DEFAULT NULL';
+        $sat[] = "  UNIQUE KEY `uq_{$k['onek']}_ref` (`sebo_ref`)";
+        if ($k['bag'] !== null) $sat[] = "  KEY `idx_{$k['onek']}_bag` (`{$k['bag']}`)";
+        if (isset($k['kolonlar']['tarih'])) $sat[] = "  KEY `idx_{$k['onek']}_tarih` (`tarih`, `sebo_ref`)";
+        $o[$k['tablo']] = "CREATE TABLE IF NOT EXISTS `{$k['tablo']}` (\n" . implode(",\n", $sat)
+            . "\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC";
+    }
+    return $o;
+}
+
 /** Kasa fişi aynası (KASAHAREKET): her kasa hareketi bir satır. */
 function sebo_kasa_tablolar(): array
 {
@@ -600,6 +692,8 @@ function sebo_ayna_tablolari_hazir(PDO $pdo, array $tablolar): bool
 function sebo_stok_giris_hazir(PDO $pdo): bool { return sebo_ayna_tablolari_hazir($pdo, array_keys(sebo_stok_giris_tablolar())); }
 function sebo_kasa_hazir(PDO $pdo): bool { return sebo_ayna_tablolari_hazir($pdo, array_keys(sebo_kasa_tablolar())); }
 function sebo_cari_hareket_hazir(PDO $pdo): bool { return sebo_ayna_tablolari_hazir($pdo, array_keys(sebo_cari_hareket_tablolar())); }
+function sebo_satis_hazir(PDO $pdo): bool { return sebo_ayna_tablolari_hazir($pdo, array_keys(sebo_satis_tablolar())); }
+function sebo_ek_ayna_hazir(PDO $pdo, string $modul): bool { return sebo_ayna_tablolari_hazir($pdo, array_keys(sebo_ek_ayna_tablolar($modul))); }
 
 function sebo_alis_hazir(PDO $pdo): bool
 {
@@ -978,7 +1072,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }
