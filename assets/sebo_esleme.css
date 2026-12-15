@@ -115,3 +115,10 @@
   .sfh-sayfa .sebo-fatura-mozet { grid-template-columns: 1fr 1fr; }
   .sfh-sayfa .sebo-fatura-mozet li { flex-direction: column; gap: 2px; }
 }
+
+/* SEBO Alış Faturaları listesi (masaüstü): ünvan okunur genişlikte, tutarlar tek satır */
+@media (min-width: 768px) {
+  .sebo-alis-tablo th, .sebo-alis-tablo td { padding: 8px 8px; }
+  .sebo-alis-tablo td.sebo-unvan { min-width: 15em; }
+  .sebo-alis-tablo td.sayi, .sebo-alis-tablo th.sayi { white-space: nowrap; }
+}

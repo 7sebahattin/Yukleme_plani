@@ -36,6 +36,8 @@
 // İhracat faturası aynası (IHRACATFATURASI/DETAY/MALIYET; GUNCE 'İF') — aynı kartla kurulan 3 tablo (Denetim: sebo_fatura_hazir):
 //   sebo_ihracat_faturalari · sebo_ihracat_fatura_detaylari (yukleme_ref = SEBO araç yükleme REF'i) · sebo_ihracat_fatura_maliyetleri
 //   (grubu A ürün · B ambalaj malzemesi · C palet malzemesi · D ortak maliyet). SEBO'da silinen SİLİNMEZ (`silindi = 1`).
+// Alış faturası aynası (ALISFATURASI/DETAY; GUNCE 'AF') — aynı kartla kurulan 2 tablo (Denetim: sebo_alis_hazir):
+//   sebo_alis_faturalari · sebo_alis_fatura_detaylari. Şoför/plaka/TC/telefon/not okunmaz. SEBO'da silinen SİLİNMEZ (`silindi = 1`).
 // Araç yükleme gönderimi (ayrı anahtar `yukleme_acik`, VARSAYILAN KAPALI) — aynı kartla kurulan 2 tablo:
 //   sebo_yukleme_gonderimleri       — yerel araç yükleme taslağı (bizim kartlar) + SEBO durumu + dondurulmuş yük + sonuç.
 //   sebo_yukleme_gonderim_paletleri — taslağa seçilen SEBO palet fişleri (paletfisi_ref); kg değerleri gönderimde aynadan türetilir.
@@ -384,6 +386,117 @@ function sebo_fatura_hazir(PDO $pdo): bool
     if (isset($var[$k])) return true;
     try {
         foreach (array_keys(sebo_fatura_tablolar()) as $t) $pdo->query("SELECT 1 FROM `$t` LIMIT 0");
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
+/**
+ * Alış faturası aynası (ALISFATURASI + ALISFATURADETAY; salt okunur ikiz; yalnız migrate.php › "SEBO Köprüsü" kartı).
+ * Şoför / plaka / TC / telefon / not ve NOTLAR (BLOB) bilerek okunmaz. @return array<string,string>
+ */
+function sebo_alis_tablolar(): array
+{
+    return [
+        'sebo_alis_faturalari' => "CREATE TABLE IF NOT EXISTS `sebo_alis_faturalari` (
+  `id`                INT AUTO_INCREMENT PRIMARY KEY,
+  `sebo_ref`          BIGINT         NOT NULL,
+  `tarih`             DATE           NULL DEFAULT NULL,
+  `belge_no`          BIGINT         NULL DEFAULT NULL,
+  `sayfa`             INT            NULL DEFAULT NULL,
+  `cari_ref`          BIGINT         NULL DEFAULT NULL,
+  `fatura_tipi`       INT            NULL DEFAULT NULL,
+  `e_fatura_ref`      BIGINT         NULL DEFAULT NULL,
+  `e_profil`          VARCHAR(30)    NOT NULL DEFAULT '',
+  `e_belgetipi`       VARCHAR(30)    NOT NULL DEFAULT '',
+  `irsaliye_no`       VARCHAR(50)    NOT NULL DEFAULT '',
+  `irsaliye_tarihi`   DATE           NULL DEFAULT NULL,
+  `burut_toplam`      DECIMAL(18,4)  NULL DEFAULT NULL,
+  `indirim_toplami`   DECIMAL(18,4)  NULL DEFAULT NULL,
+  `ara_toplam`        DECIMAL(18,4)  NULL DEFAULT NULL,
+  `rusum_toplami`     DECIMAL(18,4)  NULL DEFAULT NULL,
+  `matrah_toplami`    DECIMAL(18,4)  NULL DEFAULT NULL,
+  `kdv_toplami`       DECIMAL(18,4)  NULL DEFAULT NULL,
+  `kdv_tev_toplami`   DECIMAL(18,4)  NULL DEFAULT NULL,
+  `net_toplam`        DECIMAL(18,4)  NULL DEFAULT NULL,
+  `fatura_toplami`    DECIMAL(18,4)  NULL DEFAULT NULL,
+  `belge_toplami`     DECIMAL(18,4)  NULL DEFAULT NULL,
+  `ilk_tahsilat`      DECIMAL(18,4)  NULL DEFAULT NULL,
+  `tahsil_kasa_ref`   BIGINT         NULL DEFAULT NULL,
+  `tahsil_pos_ref`    BIGINT         NULL DEFAULT NULL,
+  `doviz_kuru`        DECIMAL(14,4)  NULL DEFAULT NULL,
+  `aciklama`          VARCHAR(100)   NOT NULL DEFAULT '',
+  `depo_ref`          BIGINT         NULL DEFAULT NULL,
+  `sube_ref`          BIGINT         NULL DEFAULT NULL,
+  `iade`              TINYINT(1)     NOT NULL DEFAULT 0,
+  `iade_belge_no`     VARCHAR(16)    NOT NULL DEFAULT '',
+  `iade_belge_tarihi` DATE           NULL DEFAULT NULL,
+  `vade`              DATE           NULL DEFAULT NULL,
+  `user_name`         VARCHAR(20)    NOT NULL DEFAULT '',
+  `user_act`          VARCHAR(20)    NOT NULL DEFAULT '',
+  `user_time`         DATETIME       NULL DEFAULT NULL,
+  `iptal`             TINYINT(1)     NOT NULL DEFAULT 0,
+  `silindi`           TINYINT(1)     NOT NULL DEFAULT 0,
+  `ozet_hash`         CHAR(40)       NOT NULL DEFAULT '',
+  `tam_kimlik`        VARCHAR(40)    NOT NULL DEFAULT '',
+  `ilk_gorulme`       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `son_gorulme`       DATETIME       NULL DEFAULT NULL,
+  `degisme`           DATETIME       NULL DEFAULT NULL,
+  UNIQUE KEY `uq_seboaf_ref` (`sebo_ref`),
+  KEY `idx_seboaf_tarih` (`tarih`, `sebo_ref`),
+  KEY `idx_seboaf_belge` (`belge_no`),
+  KEY `idx_seboaf_cari` (`cari_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+
+        'sebo_alis_fatura_detaylari' => "CREATE TABLE IF NOT EXISTS `sebo_alis_fatura_detaylari` (
+  `id`               INT AUTO_INCREMENT PRIMARY KEY,
+  `sebo_ref`         BIGINT         NOT NULL,
+  `belge_ref`        BIGINT         NOT NULL,
+  `satir_no`         INT            NULL DEFAULT NULL,
+  `stok_ref`         BIGINT         NULL DEFAULT NULL,
+  `mustahsil_ref`    BIGINT         NULL DEFAULT NULL,
+  `kap_ref`          BIGINT         NULL DEFAULT NULL,
+  `adet`             DECIMAL(16,4)  NULL DEFAULT NULL,
+  `birim_ref`        BIGINT         NULL DEFAULT NULL,
+  `birim_kodu`       VARCHAR(10)    NOT NULL DEFAULT '',
+  `miktar`           DECIMAL(16,4)  NULL DEFAULT NULL,
+  `brm_carpan`       DECIMAL(10,4)  NULL DEFAULT NULL,
+  `ilk_fiyat`        DECIMAL(18,4)  NULL DEFAULT NULL,
+  `fiyat`            DECIMAL(18,4)  NULL DEFAULT NULL,
+  `indirim_orani1`   DECIMAL(8,2)   NULL DEFAULT NULL,
+  `indirim_orani2`   DECIMAL(8,2)   NULL DEFAULT NULL,
+  `indirim_orani3`   DECIMAL(8,2)   NULL DEFAULT NULL,
+  `indirim_tutari1`  DECIMAL(18,4)  NULL DEFAULT NULL,
+  `indirim_tutari2`  DECIMAL(18,4)  NULL DEFAULT NULL,
+  `indirim_tutari3`  DECIMAL(18,4)  NULL DEFAULT NULL,
+  `rusum_orani`      DECIMAL(8,2)   NULL DEFAULT NULL,
+  `rusum_tutari`     DECIMAL(18,4)  NULL DEFAULT NULL,
+  `kdv_orani`        DECIMAL(8,2)   NULL DEFAULT NULL,
+  `kdv_tutari`       DECIMAL(18,4)  NULL DEFAULT NULL,
+  `kdv_tev_orani`    DECIMAL(8,2)   NULL DEFAULT NULL,
+  `kdv_tev_tutari`   DECIMAL(18,4)  NULL DEFAULT NULL,
+  `burut_tutar`      DECIMAL(18,4)  NULL DEFAULT NULL,
+  `net_tutar`        DECIMAL(18,4)  NULL DEFAULT NULL,
+  `marka`            VARCHAR(30)    NOT NULL DEFAULT '',
+  `parti_no`         VARCHAR(15)    NOT NULL DEFAULT '',
+  `aciklama`         VARCHAR(60)    NOT NULL DEFAULT '',
+  `gtn`              VARCHAR(20)    NOT NULL DEFAULT '',
+  UNIQUE KEY `uq_seboafd_ref` (`sebo_ref`),
+  KEY `idx_seboafd_belge` (`belge_ref`),
+  KEY `idx_seboafd_stok` (`stok_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Alış faturası ayna tabloları var mı? (olumlu sonuç istek içi önbellekte.) */
+function sebo_alis_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        foreach (array_keys(sebo_alis_tablolar()) as $t) $pdo->query("SELECT 1 FROM `$t` LIMIT 0");
         return $var[$k] = true;
     } catch (PDOException $e) {
         return false;
@@ -746,7 +859,7 @@ function sebo_kopru_hazir(PDO $pdo): bool
 }
 
 /**
- * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 + 4 + araç yükleme aynası + araç yükleme gönderimi + ihracat faturası aynası + maliyet tanımları aynası tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
+ * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 + 4 + araç yükleme aynası + araç yükleme gönderimi + ihracat faturası aynası + maliyet tanımları aynası + fatura hazırlama + alış faturası aynası tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
  * Yalnız migrate.php kartından çağrılır. TEST KANCASI: $GLOBALS['_sebo_ddl_calistir'] = fn(PDO,string $ad,string $ddl): void.
  * @return list<array{tablo:string,durum:string,mesaj:string}>
  */
@@ -754,7 +867,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_alis_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }
