@@ -262,7 +262,7 @@ function sebo_ek_cari_ara_sql(string $kolon, string $ara, array &$p): string
 {
     $desen = sebo_ek_desen($ara);
     array_push($p, $desen, $desen);
-    return "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CAST(h.$kolon AS CHAR) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
+    return "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.$kolon) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
 }
 
 /**
@@ -349,8 +349,9 @@ function sebo_dovizli_liste(PDO $pdo, array $f): array
     $say = $pdo->prepare("SELECT COUNT(*) FROM sebo_dovizli_fisler h $where");
     $say->execute($p);
     $adet = (int)$say->fetchColumn();
-    $top = $pdo->prepare("SELECT $pb AS pb, COUNT(*) AS adet, COALESCE(SUM(h.giren),0) AS giren, COALESCE(SUM(h.cikan),0) AS cikan FROM sebo_dovizli_fisler h $where$etkin
-        GROUP BY $pb ORDER BY CASE WHEN $pb = 'TL' THEN 0 ELSE 1 END, $pb");
+    $top = $pdo->prepare("SELECT y.pb, COUNT(*) AS adet, COALESCE(SUM(y.giren),0) AS giren, COALESCE(SUM(y.cikan),0) AS cikan
+        FROM (SELECT h.giren, h.cikan, $pb AS pb FROM sebo_dovizli_fisler h $where$etkin) y
+        GROUP BY y.pb ORDER BY CASE WHEN y.pb = 'TL' THEN 0 ELSE 1 END, y.pb");   // ifadeyle gruplama MySQL/MariaDB ONLY_FULL_GROUP_BY'da reddedilir
     $top->execute($p);
     $toplam = [];
     foreach ($top->fetchAll(PDO::FETCH_ASSOC) as $r) $toplam[(string)$r['pb']] = ['adet' => (int)$r['adet'], 'giren' => (float)$r['giren'], 'cikan' => (float)$r['cikan']];

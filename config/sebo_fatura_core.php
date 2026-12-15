@@ -321,7 +321,7 @@ function sebo_fatura_liste(PDO $pdo, array $f): array
     }
     if ($f['takip'] !== '') { $w[] = "h.takip_no LIKE ? ESCAPE '!'"; $p[] = '%' . strtr($f['takip'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%'; }
     if ($f['cari'] !== '') {
-        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CAST(h.cari_ref AS CHAR) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
+        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
         $desen = '%' . strtr($f['cari'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
         array_push($p, $desen, $desen);
     }

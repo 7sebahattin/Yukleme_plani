@@ -238,7 +238,7 @@ function sebo_kasa_liste(PDO $pdo, array $f): array
     if ($f['kasa'] !== '') { $kasaW[] = 'h.kasa_ref = ?'; $kasaP[] = (int)$f['kasa']; }
     if ($f['tip'] !== '') { $w[] = 'h.hareket_tipi_ref = ?'; $p[] = (int)$f['tip']; }
     if ($f['cari'] !== '') {
-        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CAST(h.cari_ref AS CHAR) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
+        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
         $desen = '%' . strtr($f['cari'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
         array_push($p, $desen, $desen);
     }
