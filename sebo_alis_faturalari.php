@@ -61,7 +61,7 @@ if ($ref > 0) {
     $c = sebo_palet_kart_cozum($pdo, array_merge([$b], $y['satirlar']), sebo_alis_kart_alanlari());
     $kod = $kartKod($c, 'cari', $b['cari_ref']);
     $odeme = (float)($b['ilk_tahsilat'] ?? 0) != 0.0
-        ? h($para($b['ilk_tahsilat'])) . ' <span class="muted">(' . ((int)($b['tahsil_kasa_ref'] ?? 0) > 0 ? 'kasadan' : 'POS') . ')</span>'
+        ? h($para($b['ilk_tahsilat'])) . ((int)($b['tahsil_kasa_ref'] ?? 0) > 0 ? ' <span class="muted">(kasadan)</span>' : ((int)($b['tahsil_pos_ref'] ?? 0) > 0 ? ' <span class="muted">(POS)</span>' : ''))
         : '<span class="muted">yok</span>';
     echo '<div class="card sebo-yukleme-baslik"><h2>Alış faturası ' . h((string)($b['belge_no'] ?? '')) . $rozetler($b) . '</h2><dl class="sebo-yukleme-bilgi">'
         . '<div><dt>Tarih</dt><dd>' . h($gun($b['tarih'])) . '</dd></div>'

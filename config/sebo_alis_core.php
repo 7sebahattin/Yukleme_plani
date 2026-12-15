@@ -276,7 +276,7 @@ function sebo_alis_suzgec(array $get): array
         'bas' => $bas, 'bit' => $bit,
         'belge' => preg_replace('/\D+/', '', $metin($get['belge'] ?? null, 12)) ?? '',
         'cari' => $metin($get['cari'] ?? null, 60), 'tip' => $tip,
-        'silinen' => !empty($get['silinen']), 'sayfa' => max(1, (int)($get['sayfa'] ?? 1)),
+        'silinen' => !empty($get['silinen']), 'sayfa' => min(100000, max(1, (int)($get['sayfa'] ?? 1))),
     ];
 }
 
