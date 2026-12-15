@@ -9,7 +9,7 @@
 //    Kimlik: paylaşılan anahtarla HMAC (sebo_kopru_imza, config/sebo_senkron.php) + zaman penceresi + artan sayaç.
 //    Anahtar DB'de TUTULMAZ: DB'de yalnız tuz; anahtar = HMAC(sunucu ana anahtarı HKS_CRED_KEY, tuz). Ya da sunucu
 //    yapılandırmasında (config/local.php / ortam) SEBO_KOPRU_ANAHTAR sabiti (≥ 32 karakter) — o varsa o geçerlidir.
-// 2) Eşleme: SEBO kartı → yerel kart (sebo_esleme). Otomatik eşleme YOK; öneri yalnız gösterilir, insan kaydeder.
+// 2) Eşleme: SEBO kartı → yerel kart (sebo_esleme). Öneri gösterilir, insan kaydeder; toplu otomatik eşleme ayrı: config/sebo_oto_esleme.php (v659).
 // 3) Rapor: tür başına toplam / kullanılan / eşleşen / kullanılan ama eşleşmeyen (gönderime kapalı).
 // SEBO verisi SEBO'daki gibi saklanır (büyük harf dönüşümü YOK — sahip kararı 6); insanın yazdığı not tr_buyuk() ile.
 // Firebird'e BAĞLANMAZ, SEBO'ya hiçbir şey yazmaz (config/sebo_firebird.php'yi yüklemez — sitede Firebird yok).
@@ -483,7 +483,7 @@ function sebo_fold(string $s): string
 /**
  * Tür için seçilebilir yerel kartlar. Tablo yoksa []. @return array<int,array{id:int,kod:string,ad:string,aktif:bool}>
  */
-function sebo_yerel_secenekler(PDO $pdo, string $tur): array
+function sebo_yerel_secenekler(PDO $pdo, string $tur, ?int $tekId = null, int $sinir = 5000): array
 {
     $sql = match ($tur) {
         'cari'      => 'SELECT id, kod, unvan AS ad, aktif FROM cari_kartlar ORDER BY unvan, id',
@@ -497,7 +497,14 @@ function sebo_yerel_secenekler(PDO $pdo, string $tur): array
     if ($sql === null) return [];
     try {
         $o = [];
-        foreach ($pdo->query($sql . ' LIMIT 5000')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        if ($tekId !== null) {   // tek kart: sıralı listenin 5000 sınırına takılmadan doğrudan id ile (eşleme kaydı + otomatik eşleme)
+            $st = $pdo->prepare('SELECT * FROM (' . $sql . ') x WHERE x.id = ?');
+            $st->execute([$tekId]);
+            $satirlar = $st->fetchAll(PDO::FETCH_ASSOC);
+        } else {
+            $satirlar = $pdo->query($sql . ' LIMIT ' . max(1, $sinir))->fetchAll(PDO::FETCH_ASSOC);
+        }
+        foreach ($satirlar as $r) {
             $ad = trim((string)($r['ad'] ?? ''));
             $o[(int)$r['id']] = ['id' => (int)$r['id'], 'kod' => trim((string)($r['kod'] ?? '')), 'ad' => $ad !== '' ? $ad : trim((string)($r['kod'] ?? '')), 'aktif' => (int)($r['aktif'] ?? 1) === 1];
         }
@@ -554,7 +561,7 @@ function sebo_esleme_kaydet(PDO $pdo, string $tur, string $anahtar, int $yerelId
     $st = $pdo->prepare('SELECT id FROM sebo_kartlar WHERE tur = ? AND sebo_anahtar = ?');
     $st->execute([$tur, $anahtar]);
     if ($st->fetchColumn() === false) throw new InvalidArgumentException('SEBO kartı bulunamadı.');
-    $secenek = sebo_yerel_secenekler($pdo, $tur)[$yerelId] ?? null;
+    $secenek = sebo_yerel_secenekler($pdo, $tur, $yerelId)[$yerelId] ?? null;
     if ($secenek === null) throw new InvalidArgumentException('Seçilen yerel kart bulunamadı ya da bu türe uygun değil.');
     $eski = sebo_esleme_getir($pdo, $tur, $anahtar);
     if (!$secenek['aktif'] && (int)($eski['yerel_id'] ?? 0) !== $yerelId) throw new InvalidArgumentException('Pasif yerel karta yeni eşleme yapılamaz.');

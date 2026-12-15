@@ -3,6 +3,7 @@
 // sebo_esleme_kaydet.php — SEBO Eşleme: TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
 // Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → şema kapısı → sayfa kapısı → işleme göre kapı.
 // İşlemler (`islem`): esle · kaldir (sebo_esleme_yaz_can = muhasebe.sebo_esleme.edit) ·
+//   oto_esle (sebo_oto_esle_can = eşleme yazma + içerik ui.sebo.oto_esle; yeni kart açma ayrıca sebo_oto_izin(): cari/stok = hizli_kart_izin) ·
 //   kopru_calis · kopru_dur · kopru_tam · anahtar_uret (sebo_kopru_yonet_can = YALNIZ yönetici).
 // SEBO'ya (Firebird) hiçbir şey yazmaz; yalnız MySQL'deki sebo_esleme / sebo_kopru. Hepsi audit_log_event yazar (çekirdekte).
 // =========================================================
@@ -10,6 +11,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_kopru_core.php';
+require_once __DIR__ . '/config/sebo_oto_esleme.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -45,6 +47,18 @@ try {
             if ($yerelId <= 0) $git('error', 'Listeden bir kart seçin.', $tur);
             $r = sebo_esleme_kaydet($pdo, $tur, (string)($_POST['anahtar'] ?? ''), $yerelId, ($_POST['birincil'] ?? '') === '1', (string)($_POST['notu'] ?? ''), $uid);
             $git('success', 'SEBO ' . (string)$r['yeni']['sebo_anahtar'] . ' eşlendi' . ((int)$r['yeni']['birincil'] === 1 ? ' (birincil).' : '.'), $tur);
+
+        case 'oto_esle':
+            if (!sebo_oto_esle_can()) forbidden('Otomatik eşleme yetkiniz yok.');
+            $kapsam = (string)($_POST['kapsam'] ?? '');
+            if (!isset(sebo_oto_kapsamlar()[$kapsam])) $git('error', 'Geçersiz kapsam.', 'ozet');
+            @set_time_limit(300);
+            $r = sebo_oto_esle($pdo, $kapsam, true, $uid, sebo_oto_izin());
+            $t = $r['toplam'];
+            $hatalar = [];
+            foreach ($r['turler'] as $tt => $x) foreach ($x['hatalar'] as $hm) $hatalar[] = sebo_kart_turleri()[$tt][0] . ' · ' . $hm;
+            $git($t['hata'] > 0 ? 'error' : 'success', 'Otomatik eşleme: ' . $t['esle'] . ' kart mevcut karta eşlendi, ' . $t['yeni'] . ' yeni kart açılıp eşlendi'
+                . ($t['atla'] > 0 ? ', ' . $t['atla'] . ' atlandı' : '') . ($t['hata'] > 0 ? ', ' . $t['hata'] . ' hata (' . implode(' · ', array_slice($hatalar, 0, 3)) . ')' : '') . '.', 'ozet');
 
         case 'kaldir':
             if (!sebo_esleme_yaz_can()) forbidden('SEBO eşlemesi düzenleme yetkiniz yok.');
