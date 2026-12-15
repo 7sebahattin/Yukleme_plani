@@ -9,7 +9,7 @@
 //    Kimlik: paylaşılan anahtarla HMAC (sebo_kopru_imza, config/sebo_senkron.php) + zaman penceresi + artan sayaç.
 //    Anahtar DB'de TUTULMAZ: DB'de yalnız tuz; anahtar = HMAC(sunucu ana anahtarı HKS_CRED_KEY, tuz). Ya da sunucu
 //    yapılandırmasında (config/local.php / ortam) SEBO_KOPRU_ANAHTAR sabiti (≥ 32 karakter) — o varsa o geçerlidir.
-// 2) Eşleme: SEBO kartı → yerel kart (sebo_esleme). Otomatik eşleme YOK; öneri yalnız gösterilir, insan kaydeder.
+// 2) Eşleme: SEBO kartı → yerel kart (sebo_esleme). Öneri gösterilir, insan kaydeder; toplu otomatik eşleme ayrı: config/sebo_oto_esleme.php (v659).
 // 3) Rapor: tür başına toplam / kullanılan / eşleşen / kullanılan ama eşleşmeyen (gönderime kapalı).
 // SEBO verisi SEBO'daki gibi saklanır (büyük harf dönüşümü YOK — sahip kararı 6); insanın yazdığı not tr_buyuk() ile.
 // Firebird'e BAĞLANMAZ, SEBO'ya hiçbir şey yazmaz (config/sebo_firebird.php'yi yüklemez — sitede Firebird yok).
