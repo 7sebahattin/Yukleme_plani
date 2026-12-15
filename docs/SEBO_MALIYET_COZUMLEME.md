@@ -67,6 +67,6 @@ yeniden üreterek kanıtlar; adım 2–3 (ayna ekleri + "SEBO Maliyet / Fatura H
 ## 5. Sonraki adımlar (sahip kararı: gönderim testleri EN SONDA, hepsi birlikte)
 
 2. ~~Ayna ekleri (reçeteler, ortak tanımlar, maliyet referansı, fiyat anlık görüntüsü) — ajan + şema (GO).~~ **Yapıldı (v656, §4).**
-3. "SEBO Maliyet / İhracat Faturası Hazırlama" ekranı (SEBO grubu): araç yüklemesi seç → fatura satırları + A/B/C/D maliyet bu kurallarla dolar; fiyat varsayılanı §3; raporlar (fatura başı kâr, kg başı maliyet). SEBO'ya yazmaz.
+3. ~~"SEBO Maliyet / İhracat Faturası Hazırlama" ekranı (SEBO grubu): araç yüklemesi seç → fatura satırları + A/B/C/D maliyet bu kurallarla dolar; fiyat varsayılanı §3; raporlar (fatura başı kâr, kg başı maliyet). SEBO'ya yazmaz.~~ **Yapıldı (v656): `sebo_fatura_hazirla.php` — ayrıntı `docs/SEBO_FATURA_HAZIRLAMA.md`.**
 4. Fatura + maliyet gönderimi (anahtar KAPALI; cari/KDV/muhasebe etkisi nedeniyle ayrı GO).
 5. Test kopyasında toplu gönderim testi: palet fişi + araç yükleme + fatura/maliyet.

@@ -579,6 +579,8 @@ function nav_muhasebe_gruplari(): array {
             'sebo_yukleme_fisleri.php' => ['SEBO Araç Yüklemeleri', '🚚'],
             // SEBO ihracat faturaları + maliyetlerinin salt okunur ikizi (config/sebo_fatura_core.php)
             'sebo_ihracat_faturalari.php' => ['SEBO İhracat Faturaları', '🧾'],
+            // Adım 3: SEBO araç yüklemesinden YEREL ihracat faturası + maliyet taslağı (SEBO'ya yazmaz; config/sebo_fatura_hazirla_core.php)
+            'sebo_fatura_hazirla.php' => ['SEBO Fatura Hazırlama', '🧮'],
             // Faz 1: SEBO kartı ↔ bizim kart eşlemesi + köprü ajanı yönetimi (config/sebo_kopru_core.php)
             'sebo_esleme.php' => ['SEBO Eşleme', '🔗']]],
         // v555: "İhracat Programı" grubu menüden kaldırıldı (sayfalar başka adlarla kullanılıyor).

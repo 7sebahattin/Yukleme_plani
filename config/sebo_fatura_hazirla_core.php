@@ -1,0 +1,663 @@
+<?php
+// =========================================================
+// config/sebo_fatura_hazirla_core.php — SEBO Fatura Hazırlama (adım 3; docs/SEBO_FATURA_HAZIRLAMA.md)
+//   SEBO araç yüklemesinden (ayna) YEREL ihracat faturası taslağı + maliyet dökümü üretir; SEBO'ya HİÇBİR ŞEY yazmaz.
+//   Kurallar SEBO'nun kendi verisinde yeniden üretildi (docs/SEBO_MALIYET_COZUMLEME.md):
+//     Satır  = yükleme detayının (ürün, ambalaj) grubu (468/468) · satır Palet = yüklemenin TOPLAM palet sayısı (SEBO böyle yazar)
+//              · Net = Safi − Fire · Tutar = Net × Fiyat (fiyat ya da tutar elle; tutar girilirse fiyat = tutar ÷ net, 4 hane)
+//     A ürün    = ürün başına Safi kg
+//     B ambalaj = satır Adet × AMBALAJSTOK reçetesi (tanım = satırın ambalajı) — (ürün, ambalaj, malzeme) başına
+//     C palet   = yükleme detayının her satırı 1 palet; ürün başına PALET_REF × PALETSTOK reçetesi — (ürün, palet, malzeme) başına
+//     D ortak   = pasif olmayan her ORTAKMALIYETTANIM; miktar yeri 3 → toplam Safi kg, diğerleri → 1 (tanım −1, ürün −1)
+//     Tutar = Miktar × Fiyat (TL; maliyet SEBO'da hep TL)
+//   Fiyat önerisi: SEBO'nun hesapladığı güncel maliyet fiyatı (> 0) → yoksa aynı kartın son SEBO faturasındaki fiyatı → yoksa 0.
+//     D'de miktar yeri 3 ise SEBO hesabı = yordam sonucu ÷ toplam Safi (SEBO HESAPLANAN_FIYAT kuralı).
+//   Satış fiyatı önerisi: aynı cari + ürün (+ ambalaj) + döviz için son SEBO faturasındaki fiyat; yoksa boş (elle girilir).
+//   Satır kg başı maliyeti (SEBO IHRACATFATURADETAY.MALIYET_FIYAT kuralı, 319/326): (ürün A ÷ ürün Safi + (satır ambalajının B'si
+//     + ürünün TÜM C'si) ÷ satır Safi + D ÷ toplam Safi) ÷ kur.
+// Kapı: muhasebe_sayfa_can('sebo_fatura_hazirla') (Gör) + muhasebe_sayfa_islem_can(…, create|edit|delete) — VARSAYILAN KAPALI.
+// Tablolar yalnız migrate.php › "SEBO Köprüsü" kartı (sebo_hazirlik_tablolar). Sitede Firebird YÜKLENMEZ.
+// =========================================================
+declare(strict_types=1);
+
+require_once __DIR__ . '/buyuk_harf.php';
+
+const SFH_SAYFA = 'sebo_fatura_hazirla';
+const SFH_AUDIT = 'sebo_fatura_hazirla';
+const SFH_GRUPLAR = ['A' => 'Ürün', 'B' => 'Ambalaj', 'C' => 'Palet', 'D' => 'Ortak maliyet'];
+const SFH_KAYNAKLAR = ['sebo' => 'SEBO hesabı', 'son' => 'son fatura', 'elle' => 'elle', 'yok' => 'fiyat yok'];
+const SFH_SINIR = ['satir_azami' => 200, 'maliyet_azami' => 2000, 'sayi_azami' => 1.0e12];
+
+function sfh_can(): bool { return muhasebe_sayfa_can(SFH_SAYFA); }
+function sfh_islem_can(string $eylem): bool { return muhasebe_sayfa_islem_can(SFH_SAYFA, $eylem); }
+
+/** Ekranın çalışması için gereken TÜM tablolar (köprü + yükleme + fatura + maliyet aynası + taslaklar). */
+function sfh_hazir(PDO $pdo): bool
+{
+    return sebo_kopru_hazir($pdo) && sebo_yukleme_hazir($pdo) && sebo_fatura_hazir($pdo) && sebo_maliyet_hazir($pdo) && sebo_hazirlik_hazir($pdo);
+}
+
+/** TR/EN ondalık girdi: "1.234,56" · "1234,56" · "1234.56". Boş → null. @throws InvalidArgumentException */
+function sfh_sayi(mixed $v, string $alan, bool $bosOlur = true): ?float
+{
+    if ($v === null || (is_string($v) && trim($v) === '')) {
+        if ($bosOlur) return null;
+        throw new InvalidArgumentException("$alan boş olamaz.");
+    }
+    if (is_int($v) || is_float($v)) $s = (string)$v;
+    elseif (is_string($v)) {
+        $s = str_replace([' ', "\u{00A0}"], '', trim($v));
+        if (str_contains($s, ',')) $s = str_replace(['.', ','], ['', '.'], $s);
+    } else throw new InvalidArgumentException("$alan sayı olmalı.");
+    if (!preg_match('/^\d+(\.\d+)?$/', $s)) throw new InvalidArgumentException("$alan geçerli, eksi olmayan bir sayı olmalı.");
+    $f = (float)$s;
+    if ($f > SFH_SINIR['sayi_azami']) throw new InvalidArgumentException("$alan çok büyük.");
+    return $f;
+}
+
+// ---------------------------------------------------------------------------
+// Saf hesap (veritabanı yok) — testler bunları gerçek SEBO verisiyle karşılaştırır
+// ---------------------------------------------------------------------------
+
+/**
+ * Yükleme detayından fatura satırları: (ürün, ambalaj) grubu, ürün REF → ambalaj REF sırasıyla (SEBO sırası). Palet = yüklemenin toplam palet sayısı.
+ * @param list<array<string,mixed>> $detay sebo_yukleme_detaylari satırları (satir_no sırasıyla)
+ * @return list<array{satir_no:int,stok_ref:int,ambalaj_ref:int,palet:float,adet:float,darali:float,dara:float,safi:float,fire:float,net:float}>
+ */
+function sfh_satirlar_hesapla(array $detay): array
+{
+    $g = [];
+    foreach ($detay as $d) {
+        $stok = (int)($d['stok_ref'] ?? 0);
+        if ($stok <= 0) continue;
+        $amb = max(0, (int)($d['ambalaj_ref'] ?? 0));
+        $k = $stok . '|' . $amb;
+        $g[$k] ??= ['stok_ref' => $stok, 'ambalaj_ref' => $amb, 'adet' => 0.0, 'darali' => 0.0, 'dara' => 0.0, 'safi' => 0.0];
+        foreach (['adet', 'darali', 'dara', 'safi'] as $c) $g[$k][$c] += (float)($d[$c] ?? 0);
+    }
+    $palet = (float)count(array_filter($detay, static fn(array $d): bool => (int)($d['stok_ref'] ?? 0) > 0));
+    // SEBO satırları ürün REF'i, sonra ambalaj REF'i sırasıyla yazar (gerçek kopyada 468/468).
+    uasort($g, static fn(array $x, array $y): int => $x['stok_ref'] <=> $y['stok_ref'] ?: $x['ambalaj_ref'] <=> $y['ambalaj_ref']);
+    $o = [];
+    $no = 0;
+    foreach ($g as $r) {
+        $safi = round($r['safi'], 4);
+        $o[] = ['satir_no' => ++$no, 'stok_ref' => $r['stok_ref'], 'ambalaj_ref' => $r['ambalaj_ref'], 'palet' => $palet,
+            'adet' => round($r['adet'], 3), 'darali' => round($r['darali'], 4), 'dara' => round($r['dara'], 4), 'safi' => $safi, 'fire' => 0.0, 'net' => $safi];
+    }
+    return $o;
+}
+
+/**
+ * Maliyet satırları (fiyatsız): A/B/C/D, SEBO'nun miktar kurallarıyla. Miktarı 0 olan A/B/C satırı yazılmaz.
+ * @param list<array<string,mixed>> $satirlar sfh_satirlar_hesapla() çıktısı
+ * @param list<array<string,mixed>> $detay    yükleme detayı (C için palet tanımı)
+ * @param array{ambalaj:array<int,list<array{stok_ref:int,miktar:float}>>,palet:array<int,list<array{stok_ref:int,miktar:float}>>} $recete tanım → malzemeler
+ * @param list<array<string,mixed>> $ortak    sebo_ortak_maliyet_tanimlari satırları
+ * @return list<array{grubu:string,sira:int,tanim_ref:int,stok_ref:int,urun_ref:int,ortak_ref:?int,miktar_yeri:?int,miktar:float}>
+ */
+function sfh_maliyet_hesapla(array $satirlar, array $detay, array $recete, array $ortak): array
+{
+    $A = $B = $C = [];
+    $urunler = [];
+    $toplamSafi = 0.0;
+    foreach ($satirlar as $s) {
+        $u = (int)$s['stok_ref'];
+        $urunler[$u] = true;
+        $toplamSafi += (float)$s['safi'];
+        $A[$u] = ($A[$u] ?? 0.0) + (float)$s['safi'];
+        foreach ($recete['ambalaj'][(int)$s['ambalaj_ref']] ?? [] as $r) {
+            $k = $u . '|' . (int)$s['ambalaj_ref'] . '|' . (int)$r['stok_ref'];
+            $B[$k] = ($B[$k] ?? 0.0) + (float)$s['adet'] * (float)$r['miktar'];
+        }
+    }
+    foreach ($detay as $d) {
+        $u = (int)($d['stok_ref'] ?? 0);
+        if (!isset($urunler[$u])) continue;
+        $p = (int)($d['palet_ref'] ?? 0);
+        foreach ($recete['palet'][$p] ?? [] as $r) {
+            $k = $u . '|' . $p . '|' . (int)$r['stok_ref'];
+            $C[$k] = ($C[$k] ?? 0.0) + (float)$r['miktar'];
+        }
+    }
+    $o = [];
+    $sira = 0;
+    foreach ($A as $u => $m) {
+        if (round($m, 4) == 0.0) continue;
+        $o[] = ['grubu' => 'A', 'sira' => ++$sira, 'tanim_ref' => $u, 'stok_ref' => $u, 'urun_ref' => $u, 'ortak_ref' => null, 'miktar_yeri' => null, 'miktar' => round($m, 4)];
+    }
+    foreach (['B' => $B, 'C' => $C] as $grup => $liste) {
+        foreach ($liste as $k => $m) {
+            if (round($m, 4) == 0.0) continue;
+            [$u, $t, $st] = array_map('intval', explode('|', $k));
+            $o[] = ['grubu' => $grup, 'sira' => ++$sira, 'tanim_ref' => $t, 'stok_ref' => $st, 'urun_ref' => $u, 'ortak_ref' => null, 'miktar_yeri' => null, 'miktar' => round($m, 4)];
+        }
+    }
+    foreach ($ortak as $t) {
+        if ((int)($t['pasif'] ?? 0) === 1 || (int)($t['stok_ref'] ?? 0) <= 0) continue;
+        $yer = $t['miktar_yeri'] === null ? null : (int)$t['miktar_yeri'];
+        $o[] = ['grubu' => 'D', 'sira' => ++$sira, 'tanim_ref' => -1, 'stok_ref' => (int)$t['stok_ref'], 'urun_ref' => -1, 'ortak_ref' => (int)$t['sebo_ref'],
+            'miktar_yeri' => $yer, 'miktar' => $yer === 3 ? round($toplamSafi, 4) : 1.0];
+    }
+    return $o;
+}
+
+/**
+ * Maliyet fiyatı önerisi. $sebo: stok_ref → [maliyet_referansi, fiyat] (adım 2 anlık görüntüsü); $son: "grup|stok" → son fiyat.
+ * @return array{fiyat:float,hesaplanan:?float,kaynak:string}
+ */
+function sfh_maliyet_fiyat_oner(array $m, array $sebo, array $son, float $toplamSafi): array
+{
+    $hes = null;
+    $f = $sebo[(int)$m['stok_ref']] ?? null;
+    if ($f !== null && $f['fiyat'] !== null && in_array((int)$f['maliyet_referansi'], [1, 2, 3, 4], true)) {
+        $hes = (float)$f['fiyat'];
+        if ($m['grubu'] === 'D' && (int)($m['miktar_yeri'] ?? 0) === 3) $hes = $toplamSafi > 0 ? round($hes / $toplamSafi, 4) : 0.0;
+        $hes = round($hes, 4);
+    }
+    if ($hes !== null && $hes > 0) return ['fiyat' => $hes, 'hesaplanan' => $hes, 'kaynak' => 'sebo'];
+    $k = $m['grubu'] . '|' . (int)$m['stok_ref'];
+    if (isset($son[$k])) return ['fiyat' => round((float)$son[$k], 4), 'hesaplanan' => $hes, 'kaynak' => 'son'];
+    return ['fiyat' => 0.0, 'hesaplanan' => $hes, 'kaynak' => 'yok'];
+}
+
+/** Para yuvarlama (SEBO tutarları 4 hane saklar; ekranda 2 hane). */
+function sfh_tutar(float $miktar, float $fiyat): float { return round($miktar * $fiyat, 2); }
+
+/**
+ * Taslak özeti: satış (döviz + TL), maliyet (TL), kâr, kg başı değerler, grup toplamları ve satır kg başı maliyeti (SEBO kuralı).
+ * @return array<string,mixed>
+ */
+function sfh_ozet(array $taslak, array $satirlar, array $maliyet): array
+{
+    $kur = (float)($taslak['dov_kuru'] ?? 0);
+    $kurVar = $kur > 0;
+    $safi = array_sum(array_map(static fn(array $s): float => (float)$s['safi'], $satirlar));
+    $net = array_sum(array_map(static fn(array $s): float => (float)$s['net'], $satirlar));
+    $tutar = round(array_sum(array_map(static fn(array $s): float => (float)($s['tutar'] ?? 0), $satirlar)), 2);
+    $grup = array_fill_keys(array_keys(SFH_GRUPLAR), 0.0);
+    $A = $B = $C = [];
+    foreach ($maliyet as $m) {
+        $g = (string)$m['grubu'];
+        $t = (float)$m['tutar'];
+        $grup[$g] += $t;
+        $u = (int)$m['urun_ref'];
+        if ($g === 'A') $A[$u] = ($A[$u] ?? 0.0) + $t;
+        elseif ($g === 'B') $B[$u . '|' . (int)($m['tanim_ref'] ?? 0)] = ($B[$u . '|' . (int)($m['tanim_ref'] ?? 0)] ?? 0.0) + $t;
+        elseif ($g === 'C') $C[$u] = ($C[$u] ?? 0.0) + $t;
+    }
+    $maliyetTop = round(array_sum($grup), 2);
+    $urunSafi = [];
+    foreach ($satirlar as $s) $urunSafi[(int)$s['stok_ref']] = ($urunSafi[(int)$s['stok_ref']] ?? 0.0) + (float)$s['safi'];
+    $dKg = $safi > 0 ? $grup['D'] / $safi : 0.0;
+    // SEBO MALIYET_FIYAT kuralı (gerçek kopyada 319/326): ürünün A'sı kg başına + (satırın ambalajındaki B + ürünün TÜM C'si) ÷ satır
+    // safi + D ÷ toplam safi; döviz = TL ÷ kur. Ürünün C'si her satırına ayrı ayrı eklenir (SEBO böyle hesaplıyor).
+    $satirMal = [];
+    foreach ($satirlar as $s) {
+        $u = (int)$s['stok_ref'];
+        $sf = (float)$s['safi'];
+        $tl = (($urunSafi[$u] ?? 0) > 0 ? ($A[$u] ?? 0.0) / $urunSafi[$u] : 0.0)
+            + ($sf > 0 ? (($B[$u . '|' . (int)($s['ambalaj_ref'] ?? 0)] ?? 0.0) + ($C[$u] ?? 0.0)) / $sf : 0.0) + $dKg;
+        $satirMal[(int)($s['id'] ?? $s['satir_no'])] = ['tl' => round($tl, 4), 'doviz' => $kurVar ? round($tl / $kur, 4) : null];
+    }
+    $satisTl = $kurVar ? round($tutar * $kur, 2) : null;
+    $kar = $satisTl === null ? null : round($satisTl - $maliyetTop, 2);
+    return [
+        'safi' => round($safi, 4), 'net' => round($net, 4), 'tutar' => $tutar, 'kur' => $kurVar ? $kur : null,
+        'satis_tl' => $satisTl, 'maliyet' => $maliyetTop, 'grup' => array_map(static fn(float $v): float => round($v, 2), $grup),
+        'kar' => $kar, 'kar_orani' => $kar === null || $satisTl == 0.0 ? null : round($kar / $satisTl * 100, 2),
+        'kg_maliyet' => $safi > 0 ? round($maliyetTop / $safi, 4) : null,
+        'kg_satis_tl' => $satisTl !== null && $net > 0 ? round($satisTl / $net, 4) : null,
+        'satir_maliyet' => $satirMal,
+        'eksik_satis' => count(array_filter($satirlar, static fn(array $s): bool => $s['fiyat'] === null)),
+        'eksik_maliyet' => count(array_filter($maliyet, static fn(array $m): bool => (string)($m['fiyat_kaynak'] ?? '') === 'yok')),
+    ];
+}
+
+// ---------------------------------------------------------------------------
+// Veritabanı okumaları (ayna + adım 2 tanımları)
+// ---------------------------------------------------------------------------
+
+/** @return array{ambalaj:array<int,list<array{stok_ref:int,miktar:float}>>,palet:array<int,list<array{stok_ref:int,miktar:float}>>} */
+function sfh_receteler(PDO $pdo): array
+{
+    $o = ['ambalaj' => [], 'palet' => []];
+    foreach ($pdo->query('SELECT tur, tanim_ref, stok_ref, miktar FROM sebo_maliyet_receteleri ORDER BY tur, tanim_ref, sebo_ref') as $r) {
+        if (!isset($o[$r['tur']])) continue;
+        $o[$r['tur']][(int)$r['tanim_ref']][] = ['stok_ref' => (int)$r['stok_ref'], 'miktar' => (float)$r['miktar']];
+    }
+    return $o;
+}
+
+/** @return list<array<string,mixed>> */
+function sfh_ortak_tanimlar(PDO $pdo): array
+{
+    return $pdo->query('SELECT sebo_ref, adi, stok_ref, miktar_yeri, pasif FROM sebo_ortak_maliyet_tanimlari ORDER BY sebo_ref')->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/** @param list<int> $stoklar @return array<int,array{maliyet_referansi:?int,fiyat:?float}> */
+function sfh_sebo_fiyatlari(PDO $pdo, array $stoklar): array
+{
+    $stoklar = array_values(array_unique(array_map('intval', $stoklar)));
+    if (!$stoklar) return [];
+    $st = $pdo->prepare('SELECT stok_ref, maliyet_referansi, fiyat FROM sebo_maliyet_fiyatlari WHERE stok_ref IN (' . implode(',', array_fill(0, count($stoklar), '?')) . ')');
+    $st->execute($stoklar);
+    $o = [];
+    foreach ($st as $r) $o[(int)$r['stok_ref']] = ['maliyet_referansi' => $r['maliyet_referansi'] === null ? null : (int)$r['maliyet_referansi'], 'fiyat' => $r['fiyat'] === null ? null : (float)$r['fiyat']];
+    return $o;
+}
+
+/** Aynı (grup, kart) için son SEBO faturasındaki maliyet fiyatı. @return array<string,float> "grup|stok" → fiyat */
+function sfh_son_maliyet_fiyatlari(PDO $pdo, array $stoklar): array
+{
+    $stoklar = array_values(array_unique(array_map('intval', $stoklar)));
+    if (!$stoklar) return [];
+    $st = $pdo->prepare('SELECT m.grubu, m.stok_ref, m.fiyat FROM sebo_ihracat_fatura_maliyetleri m
+        JOIN sebo_ihracat_faturalari f ON f.sebo_ref = m.belge_ref
+        WHERE f.silindi = 0 AND f.iptal = 0 AND m.fiyat IS NOT NULL AND m.stok_ref IN (' . implode(',', array_fill(0, count($stoklar), '?')) . ')
+        ORDER BY f.tarih DESC, f.sebo_ref DESC, m.sebo_ref DESC');
+    $st->execute($stoklar);
+    $o = [];
+    foreach ($st as $r) $o[$r['grubu'] . '|' . (int)$r['stok_ref']] ??= (float)$r['fiyat'];
+    return $o;
+}
+
+/**
+ * Satış fiyatı önerisi: aynı cari + döviz + ürün (+ ambalaj önce) için son SEBO faturasındaki fiyat.
+ * @return array<string,float> "stok|ambalaj" ve "stok|*" → fiyat
+ */
+function sfh_son_satis_fiyatlari(PDO $pdo, ?int $cari, ?int $dov, array $stoklar): array
+{
+    $stoklar = array_values(array_unique(array_map('intval', $stoklar)));
+    if (!$stoklar || $cari === null || $cari <= 0) return [];
+    $st = $pdo->prepare('SELECT d.stok_ref, d.ambalaj_ref, d.fiyat FROM sebo_ihracat_fatura_detaylari d
+        JOIN sebo_ihracat_faturalari f ON f.sebo_ref = d.belge_ref
+        WHERE f.silindi = 0 AND f.iptal = 0 AND f.cari_ref = ? AND ' . (($dov ?? 0) > 0 ? 'f.dov_ref = ?' : '(f.dov_ref IS NULL OR f.dov_ref = 0)') . '
+          AND d.fiyat IS NOT NULL AND d.fiyat > 0 AND d.stok_ref IN (' . implode(',', array_fill(0, count($stoklar), '?')) . ')
+        ORDER BY f.tarih DESC, f.sebo_ref DESC, d.sebo_ref DESC');
+    $st->execute([$cari, ...(($dov ?? 0) > 0 ? [(int)$dov] : []), ...$stoklar]);
+    $o = [];
+    foreach ($st as $r) {
+        $o[(int)$r['stok_ref'] . '|' . (int)$r['ambalaj_ref']] ??= (float)$r['fiyat'];
+        $o[(int)$r['stok_ref'] . '|*'] ??= (float)$r['fiyat'];
+    }
+    return $o;
+}
+
+/** Döviz kodu: SEBO faturalarında aynı döviz REF'iyle görülen son kod. */
+function sfh_doviz_kodu(PDO $pdo, ?int $dovRef): string
+{
+    if ($dovRef === null || $dovRef <= 0) return '';
+    $st = $pdo->prepare("SELECT dov_kodu FROM sebo_ihracat_faturalari WHERE dov_ref = ? AND dov_kodu <> '' ORDER BY tarih DESC, sebo_ref DESC LIMIT 1");
+    $st->execute([$dovRef]);
+    return (string)($st->fetchColumn() ?: '');
+}
+
+/** SEBO faturası kesilmiş mi? (yükleme aynasında ftr_ref ya da fatura aynası satırında yukleme_ref.) */
+function sfh_yukleme_faturasi(PDO $pdo, array $yukleme): ?int
+{
+    if ((int)($yukleme['ftr_ref'] ?? 0) > 0) return (int)$yukleme['ftr_ref'];
+    $st = $pdo->prepare('SELECT d.belge_ref FROM sebo_ihracat_fatura_detaylari d JOIN sebo_ihracat_faturalari f ON f.sebo_ref = d.belge_ref
+        WHERE d.yukleme_ref = ? AND f.silindi = 0 AND f.iptal = 0 LIMIT 1');
+    $st->execute([(int)$yukleme['sebo_ref']]);
+    $r = $st->fetchColumn();
+    return $r === false ? null : (int)$r;
+}
+
+/** @return array{baslik:array<string,mixed>,detay:list<array<string,mixed>>}|null */
+function sfh_yukleme_oku(PDO $pdo, int $ref): ?array
+{
+    $st = $pdo->prepare('SELECT * FROM sebo_yukleme_fisleri WHERE sebo_ref = ?');
+    $st->execute([$ref]);
+    $b = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$b) return null;
+    $st = $pdo->prepare('SELECT * FROM sebo_yukleme_detaylari WHERE belge_ref = ? ORDER BY satir_no, sebo_ref');
+    $st->execute([$ref]);
+    return ['baslik' => $b, 'detay' => $st->fetchAll(PDO::FETCH_ASSOC)];
+}
+
+/**
+ * Faturası kesilmemiş SEBO araç yüklemeleri (taslak hazırlanabilir adaylar) + varsa yerel taslak.
+ * @return list<array<string,mixed>>
+ */
+function sfh_yukleme_adaylari(PDO $pdo, array $f = []): array
+{
+    $bas = $f['bas'] ?? date('Y-m-d', strtotime('-60 days'));
+    $sql = 'SELECT y.sebo_ref, y.tarih, y.belge_no, y.parti_no, y.cari_ref, y.palet, y.adet, y.safi, y.plaka, y.dov_ref, y.dov_kuru, t.id AS taslak_id
+        FROM sebo_yukleme_fisleri y LEFT JOIN sebo_fatura_taslaklari t ON t.yukleme_ref = y.sebo_ref
+        WHERE y.silindi = 0 AND y.iptal = 0 AND COALESCE(y.ftr_ref, 0) <= 0 AND y.tarih >= ?
+          AND NOT EXISTS (SELECT 1 FROM sebo_ihracat_fatura_detaylari d JOIN sebo_ihracat_faturalari f ON f.sebo_ref = d.belge_ref
+                          WHERE d.yukleme_ref = y.sebo_ref AND f.silindi = 0 AND f.iptal = 0)
+        ORDER BY y.tarih DESC, y.sebo_ref DESC LIMIT 300';
+    $st = $pdo->prepare($sql);
+    $st->execute([$bas]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/** @return list<array<string,mixed>> taslaklar + bağlı yükleme özeti */
+function sfh_taslak_liste(PDO $pdo): array
+{
+    return $pdo->query('SELECT t.*, y.belge_no AS yk_belge_no, y.plaka AS yk_plaka, y.ozet_hash AS yk_hash, y.silindi AS yk_silindi, y.iptal AS yk_iptal, y.ftr_ref AS yk_ftr_ref
+        FROM sebo_fatura_taslaklari t LEFT JOIN sebo_yukleme_fisleri y ON y.sebo_ref = t.yukleme_ref
+        ORDER BY t.tarih DESC, t.id DESC LIMIT 500')->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/** @return array{taslak:array<string,mixed>,satirlar:list<array<string,mixed>>,maliyet:list<array<string,mixed>>}|null */
+function sfh_taslak_getir(PDO $pdo, int $id): ?array
+{
+    $st = $pdo->prepare('SELECT * FROM sebo_fatura_taslaklari WHERE id = ?');
+    $st->execute([$id]);
+    $t = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$t) return null;
+    $st = $pdo->prepare('SELECT * FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ? ORDER BY satir_no, id');
+    $st->execute([$id]);
+    $s = $st->fetchAll(PDO::FETCH_ASSOC);
+    $st = $pdo->prepare('SELECT * FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ? ORDER BY grubu, sira, id');
+    $st->execute([$id]);
+    $m = $st->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($s as &$r) $r['fiyat'] = $r['fiyat'] === null ? null : (float)$r['fiyat'];
+    unset($r);
+    return ['taslak' => $t, 'satirlar' => $s, 'maliyet' => $m];
+}
+
+// ---------------------------------------------------------------------------
+// Yazma (yalnız yerel taslak tabloları; SEBO'ya ve aynaya YAZMAZ)
+// ---------------------------------------------------------------------------
+
+/**
+ * Yükleme + tanımlardan satır ve maliyet satırlarını (önerilen fiyatlarla) üretir. $eskiSatir / $eskiMaliyet verilirse
+ * aynı anahtardaki fire, satış fiyatı/tutarı ve maliyet fiyatı/tutarı KORUNUR (yeniden hesapla).
+ * @return array{satirlar:list<array<string,mixed>>,maliyet:list<array<string,mixed>>}
+ */
+function sfh_kur(PDO $pdo, array $yk, ?array $eskiSatir = null, ?array $eskiMaliyet = null, bool $maliyetFiyatSifirla = false): array
+{
+    if (!sebo_maliyet_durum($pdo)['var']) throw new InvalidArgumentException('Maliyet tanımları (reçeteler, ortak maliyetler, fiyatlar) henüz SEBO\'dan gelmedi: köprü programı 1.7.0 ve üstü gerekir.');
+    $b = $yk['baslik'];
+    $satirlar = sfh_satirlar_hesapla($yk['detay']);
+    if (!$satirlar) throw new InvalidArgumentException('Bu araç yüklemesinin ürünlü satırı yok; fatura taslağı hazırlanamaz.');
+    if (count($satirlar) > SFH_SINIR['satir_azami']) throw new InvalidArgumentException('Yüklemede çok fazla satır var.');
+    $maliyet = sfh_maliyet_hesapla($satirlar, $yk['detay'], sfh_receteler($pdo), sfh_ortak_tanimlar($pdo));
+    if (count($maliyet) > SFH_SINIR['maliyet_azami']) throw new InvalidArgumentException('Maliyet satırı sınırı aşıldı.');
+    $toplamSafi = array_sum(array_column($satirlar, 'safi'));
+    $sebo = sfh_sebo_fiyatlari($pdo, array_column($maliyet, 'stok_ref'));
+    $son = sfh_son_maliyet_fiyatlari($pdo, array_column($maliyet, 'stok_ref'));
+    $cari = $b['cari_ref'] === null ? null : (int)$b['cari_ref'];
+    $dov = $b['dov_ref'] === null ? null : (int)$b['dov_ref'];
+    $satis = sfh_son_satis_fiyatlari($pdo, $cari, $dov, array_column($satirlar, 'stok_ref'));
+    $eskiS = [];
+    foreach ($eskiSatir ?? [] as $r) $eskiS[(int)$r['stok_ref'] . '|' . (int)$r['ambalaj_ref']] = $r;
+    foreach ($satirlar as &$s) {
+        $k = $s['stok_ref'] . '|' . $s['ambalaj_ref'];
+        $e = $eskiS[$k] ?? null;
+        if ($e !== null) {
+            $s['fire'] = min((float)$e['fire'], $s['safi']);
+            $s['net'] = round($s['safi'] - $s['fire'], 4);
+            $s['fiyat'] = $e['fiyat'] === null ? null : (float)$e['fiyat'];
+            $s['fiyat_kaynak'] = (string)$e['fiyat_kaynak'];
+        } else {
+            $f = $satis[$k] ?? $satis[$s['stok_ref'] . '|*'] ?? null;
+            $s['fiyat'] = $f === null ? null : round($f, 4);
+            $s['fiyat_kaynak'] = $f === null ? 'yok' : 'son';
+        }
+        $s['tutar'] = $s['fiyat'] === null ? null : sfh_tutar((float)$s['net'], (float)$s['fiyat']);
+    }
+    unset($s);
+    $eskiM = [];
+    $mKey = static fn(array $m): string => $m['grubu'] . '|' . (int)$m['tanim_ref'] . '|' . (int)$m['stok_ref'] . '|' . (int)$m['urun_ref'] . '|' . (int)($m['ortak_ref'] ?? 0);
+    foreach ($eskiMaliyet ?? [] as $m) $eskiM[$mKey($m)] = $m;
+    foreach ($maliyet as &$m) {
+        $o = sfh_maliyet_fiyat_oner($m, $sebo, $son, $toplamSafi);
+        $e = $maliyetFiyatSifirla ? null : ($eskiM[$mKey($m)] ?? null);
+        $m['hesaplanan_fiyat'] = $o['hesaplanan'];
+        if ($e !== null) {
+            $m['fiyat'] = (float)$e['fiyat'];
+            $m['fiyat_kaynak'] = (string)$e['fiyat_kaynak'];
+        } else {
+            $m['fiyat'] = $o['fiyat'];
+            $m['fiyat_kaynak'] = $o['kaynak'];
+        }
+        $m['tutar'] = sfh_tutar((float)$m['miktar'], (float)$m['fiyat']);
+    }
+    unset($m);
+    return ['satirlar' => $satirlar, 'maliyet' => $maliyet];
+}
+
+/** Satır + maliyet tablolarını yeniden yazar ve başlık toplamlarını günceller (işlem içinde çağrılır). */
+function sfh_yaz_icerik(PDO $pdo, int $id, array $satirlar, array $maliyet): void
+{
+    $pdo->prepare('DELETE FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ?')->execute([$id]);
+    $pdo->prepare('DELETE FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ?')->execute([$id]);
+    $is = $pdo->prepare('INSERT INTO sebo_fatura_taslak_satirlari (taslak_id, satir_no, stok_ref, ambalaj_ref, palet, adet, darali, dara, safi, fire, net, fiyat, tutar, fiyat_kaynak)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    foreach ($satirlar as $s) {
+        $is->execute([$id, $s['satir_no'], $s['stok_ref'], $s['ambalaj_ref'], $s['palet'], $s['adet'], $s['darali'], $s['dara'], $s['safi'], $s['fire'], $s['net'],
+            $s['fiyat'], $s['tutar'], $s['fiyat_kaynak']]);
+    }
+    $im = $pdo->prepare('INSERT INTO sebo_fatura_taslak_maliyetleri (taslak_id, grubu, sira, tanim_ref, stok_ref, urun_ref, ortak_ref, miktar_yeri, miktar, fiyat, tutar, hesaplanan_fiyat, fiyat_kaynak)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    foreach ($maliyet as $m) {
+        $im->execute([$id, $m['grubu'], $m['sira'], $m['tanim_ref'], $m['stok_ref'], $m['urun_ref'], $m['ortak_ref'], $m['miktar_yeri'], $m['miktar'], $m['fiyat'], $m['tutar'],
+            $m['hesaplanan_fiyat'], $m['fiyat_kaynak']]);
+    }
+    sfh_toplamlari_yaz($pdo, $id, $satirlar, $maliyet);
+}
+
+/** Elle düzeltmeleri satır kimliklerini KORUYARAK yazar (kaydet) ve başlık toplamlarını günceller (işlem içinde çağrılır). */
+function sfh_guncelle_icerik(PDO $pdo, int $id, array $satirlar, array $maliyet): void
+{
+    $us = $pdo->prepare('UPDATE sebo_fatura_taslak_satirlari SET fire = ?, net = ?, fiyat = ?, tutar = ?, fiyat_kaynak = ? WHERE id = ? AND taslak_id = ?');
+    foreach ($satirlar as $s) $us->execute([$s['fire'], $s['net'], $s['fiyat'], $s['tutar'], $s['fiyat_kaynak'], $s['id'], $id]);
+    $um = $pdo->prepare('UPDATE sebo_fatura_taslak_maliyetleri SET miktar = ?, fiyat = ?, tutar = ?, fiyat_kaynak = ? WHERE id = ? AND taslak_id = ?');
+    foreach ($maliyet as $m) $um->execute([$m['miktar'], $m['fiyat'], $m['tutar'], $m['fiyat_kaynak'], $m['id'], $id]);
+    sfh_toplamlari_yaz($pdo, $id, $satirlar, $maliyet);
+}
+
+/** Başlık toplamları (palet, adet, safi, fire, net, satış tutarı, maliyet tutarı). */
+function sfh_toplamlari_yaz(PDO $pdo, int $id, array $satirlar, array $maliyet): void
+{
+    $sum = static fn(array $l, string $k): float => array_sum(array_map(static fn(array $r): float => (float)($r[$k] ?? 0), $l));
+    $pdo->prepare('UPDATE sebo_fatura_taslaklari SET palet = ?, adet = ?, safi = ?, fire = ?, net = ?, tutar = ?, maliyet_tutar = ? WHERE id = ?')->execute([
+        $satirlar ? (float)$satirlar[0]['palet'] : 0, round($sum($satirlar, 'adet'), 3), round($sum($satirlar, 'safi'), 4), round($sum($satirlar, 'fire'), 4),
+        round($sum($satirlar, 'net'), 4), round($sum($satirlar, 'tutar'), 2), round($sum($maliyet, 'tutar'), 2), $id]);
+}
+
+/** Yüklemeden yeni taslak. @return int taslak id */
+function sfh_taslak_olustur(PDO $pdo, int $yuklemeRef, int $uid): int
+{
+    $yk = sfh_yukleme_oku($pdo, $yuklemeRef);
+    if ($yk === null) throw new InvalidArgumentException('Araç yüklemesi aynada yok.');
+    $b = $yk['baslik'];
+    if ((int)$b['silindi'] === 1 || (int)$b['iptal'] === 1) throw new InvalidArgumentException('Bu araç yüklemesi SEBO\'da silinmiş ya da iptal edilmiş.');
+    $ftr = sfh_yukleme_faturasi($pdo, $b);
+    if ($ftr !== null) throw new InvalidArgumentException('Bu araç yüklemesinin faturası SEBO\'da zaten kesilmiş (fatura ref ' . $ftr . ').');
+    $st = $pdo->prepare('SELECT id FROM sebo_fatura_taslaklari WHERE yukleme_ref = ?');
+    $st->execute([$yuklemeRef]);
+    if ($st->fetchColumn() !== false) throw new InvalidArgumentException('Bu araç yüklemesi için zaten bir taslak var.');
+    $icerik = sfh_kur($pdo, $yk);
+    $dov = $b['dov_ref'] === null ? null : (int)$b['dov_ref'];
+    $kur = $b['dov_kuru'] === null ? null : (float)$b['dov_kuru'];
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('INSERT INTO sebo_fatura_taslaklari (yukleme_ref, yukleme_hash, tarih, cari_ref, dov_ref, dov_kodu, dov_kuru, aciklama, durum, created_at, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$yuklemeRef, (string)$b['ozet_hash'], date('Y-m-d'), $b['cari_ref'], $dov, sfh_doviz_kodu($pdo, $dov),
+            $kur, '', 'taslak', date('Y-m-d H:i:s'), $uid ?: null]);
+        $id = (int)$pdo->lastInsertId();
+        sfh_yaz_icerik($pdo, $id, $icerik['satirlar'], $icerik['maliyet']);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($e instanceof PDOException && str_contains(strtolower($e->getMessage()), 'unique')) throw new InvalidArgumentException('Bu araç yüklemesi için zaten bir taslak var.');
+        throw $e;
+    }
+    if (function_exists('audit_log_event')) audit_log_event('create', SFH_AUDIT, $id, null, ['yukleme_ref' => $yuklemeRef, 'satir' => count($icerik['satirlar']), 'maliyet_satir' => count($icerik['maliyet'])]);
+    return $id;
+}
+
+/**
+ * Elle girilenleri doğrular (taslak + POST). Fiyat ya da tutar: `*_tutar_elle[id]` = 1 ise tutar esas alınır, fiyat = tutar ÷ miktar.
+ * @return array{baslik:array<string,mixed>,satir:array<int,array{fire:float,fiyat:?float,tutar:?float}>,maliyet:array<int,array{miktar:?float,fiyat:float,tutar:float}>}
+ */
+function sfh_girdi(array $taslak, array $p): array
+{
+    $tarih = sebo_palet_tarih($p['tarih'] ?? null, 'Tarih', false);
+    if ($tarih === null) throw new InvalidArgumentException('Tarih boş olamaz.');
+    $kur = sfh_sayi($p['dov_kuru'] ?? null, 'Kur');
+    if ($kur !== null && $kur <= 0) throw new InvalidArgumentException('Kur sıfırdan büyük olmalı.');
+    $aciklama = tr_buyuk(mb_substr(trim((string)($p['aciklama'] ?? '')), 0, 160));
+    $arr = static fn(string $k): array => is_array($p[$k] ?? null) ? $p[$k] : [];
+    // Satır kimlikleri "yeniden hesapla"da değişir: başka sekmede açık kalmış eski form sessizce yok sayılmasın, reddedilsin.
+    $sIdler = array_flip(array_map(static fn(array $s): int => (int)$s['id'], $taslak['satirlar']));
+    $mIdler = array_flip(array_map(static fn(array $m): int => (int)$m['id'], $taslak['maliyet']));
+    foreach (['fire' => $sIdler, 'fiyat' => $sIdler, 'tutar' => $sIdler, 'tutar_elle' => $sIdler, 'mfiyat' => $mIdler, 'mtutar' => $mIdler, 'mmiktar' => $mIdler, 'mtutar_elle' => $mIdler] as $k => $gecerli) {
+        if (array_diff_key($arr($k), $gecerli)) throw new InvalidArgumentException('Taslak bu arada yeniden hesaplandı; sayfayı yenileyip değişiklikleri tekrar girin.');
+    }
+    $fire = $arr('fire'); $fiyat = $arr('fiyat'); $tutar = $arr('tutar'); $tElle = $arr('tutar_elle');
+    $sat = [];
+    foreach ($taslak['satirlar'] as $s) {
+        $id = (int)$s['id'];
+        $no = 'Satır ' . (int)$s['satir_no'];
+        $f = sfh_sayi($fire[$id] ?? $s['fire'], "$no fire", false);
+        if ($f > (float)$s['safi'] + 0.00001) throw new InvalidArgumentException("$no: fire safi kg'dan büyük olamaz.");
+        $net = round((float)$s['safi'] - $f, 4);
+        if (($tElle[$id] ?? '') === '1') {
+            $t = sfh_sayi($tutar[$id] ?? null, "$no tutar");
+            $fy = $t === null ? null : ($net > 0 ? round($t / $net, 4) : 0.0);
+            $t = $t === null ? null : round($t, 2);
+        } else {
+            $fy = sfh_sayi(array_key_exists($id, $fiyat) ? $fiyat[$id] : $s['fiyat'], "$no fiyat");
+            $t = $fy === null ? null : sfh_tutar($net, $fy);
+        }
+        $sat[$id] = ['fire' => round($f, 4), 'net' => $net, 'fiyat' => $fy === null ? null : round($fy, 4), 'tutar' => $t];
+    }
+    $mf = $arr('mfiyat'); $mt = $arr('mtutar'); $mm = $arr('mmiktar'); $mElle = $arr('mtutar_elle');
+    $mal = [];
+    foreach ($taslak['maliyet'] as $m) {
+        $id = (int)$m['id'];
+        $ad = SFH_GRUPLAR[$m['grubu']] . ' maliyeti';
+        // Miktar yalnız D'de elle değişir (A/B/C yüklemeden ve reçeteden türetilir).
+        $miktar = $m['grubu'] === 'D' && array_key_exists($id, $mm) ? sfh_sayi($mm[$id], "$ad miktarı", false) : (float)$m['miktar'];
+        if (($mElle[$id] ?? '') === '1') {
+            $t = sfh_sayi($mt[$id] ?? null, "$ad tutarı", false);
+            $fy = $miktar > 0 ? round($t / $miktar, 4) : 0.0;
+            $t = round($t, 2);
+        } else {
+            $fy = sfh_sayi(array_key_exists($id, $mf) ? $mf[$id] : $m['fiyat'], "$ad fiyatı", false);
+            $t = sfh_tutar($miktar, $fy);
+        }
+        $mal[$id] = ['miktar' => round($miktar, 4), 'fiyat' => round($fy, 4), 'tutar' => $t];
+    }
+    return ['baslik' => ['tarih' => $tarih, 'dov_kuru' => $kur, 'aciklama' => $aciklama], 'satir' => $sat, 'maliyet' => $mal];
+}
+
+/** Elle düzeltmeleri kaydeder (değişen fiyat → kaynak "elle"). */
+function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid): void
+{
+    $t = sfh_taslak_getir($pdo, $id);
+    if ($t === null) throw new InvalidArgumentException('Taslak bulunamadı.');
+    if ($t['taslak']['durum'] !== 'taslak') throw new InvalidArgumentException('Bu taslak düzenlenemez.');
+    $g = sfh_girdi($t, $post);
+    $degisen = 0;
+    $satirlar = [];
+    foreach ($t['satirlar'] as $s) {
+        $y = $g['satir'][(int)$s['id']];
+        $fiyatDegisti = ($s['fiyat'] === null) !== ($y['fiyat'] === null) || ($y['fiyat'] !== null && abs((float)$s['fiyat'] - $y['fiyat']) > 0.00005);
+        if ($fiyatDegisti || abs((float)$s['fire'] - $y['fire']) > 0.00005) $degisen++;
+        $satirlar[] = ['id' => (int)$s['id'], 'satir_no' => (int)$s['satir_no'], 'stok_ref' => (int)$s['stok_ref'], 'ambalaj_ref' => (int)$s['ambalaj_ref'], 'palet' => (float)$s['palet'],
+            'adet' => (float)$s['adet'], 'darali' => (float)$s['darali'], 'dara' => (float)$s['dara'], 'safi' => (float)$s['safi'],
+            'fire' => $y['fire'], 'net' => $y['net'], 'fiyat' => $y['fiyat'], 'tutar' => $y['tutar'],
+            'fiyat_kaynak' => $fiyatDegisti ? ($y['fiyat'] === null ? 'yok' : 'elle') : (string)$s['fiyat_kaynak']];
+    }
+    $maliyet = [];
+    foreach ($t['maliyet'] as $m) {
+        $y = $g['maliyet'][(int)$m['id']];
+        $fiyatDegisti = abs((float)$m['fiyat'] - $y['fiyat']) > 0.00005;
+        if ($fiyatDegisti || abs((float)$m['miktar'] - $y['miktar']) > 0.00005) $degisen++;
+        $maliyet[] = ['id' => (int)$m['id'], 'grubu' => $m['grubu'], 'sira' => (int)$m['sira'], 'tanim_ref' => (int)$m['tanim_ref'], 'stok_ref' => (int)$m['stok_ref'], 'urun_ref' => (int)$m['urun_ref'],
+            'ortak_ref' => $m['ortak_ref'] === null ? null : (int)$m['ortak_ref'], 'miktar_yeri' => $m['miktar_yeri'] === null ? null : (int)$m['miktar_yeri'],
+            'miktar' => $y['miktar'], 'fiyat' => $y['fiyat'], 'tutar' => $y['tutar'],
+            'hesaplanan_fiyat' => $m['hesaplanan_fiyat'] === null ? null : (float)$m['hesaplanan_fiyat'], 'fiyat_kaynak' => $fiyatDegisti ? 'elle' : (string)$m['fiyat_kaynak']];
+    }
+    $eskiB = array_intersect_key($t['taslak'], $g['baslik']);
+    $pdo->beginTransaction();
+    try {
+        $st = $pdo->prepare("UPDATE sebo_fatura_taslaklari SET tarih = ?, dov_kuru = ?, aciklama = ?, updated_at = ?, updated_by = ? WHERE id = ? AND durum = 'taslak'");
+        $st->execute([$g['baslik']['tarih'], $g['baslik']['dov_kuru'], $g['baslik']['aciklama'], date('Y-m-d H:i:s'), $uid ?: null, $id]);
+        if ($st->rowCount() !== 1) throw new InvalidArgumentException('Taslak bu arada değişti; sayfayı yenileyin.');
+        sfh_guncelle_icerik($pdo, $id, $satirlar, $maliyet);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    if (function_exists('audit_log_event')) audit_log_event('update', SFH_AUDIT, $id, $eskiB, $g['baslik'] + ['degisen_satir' => $degisen]);
+}
+
+/**
+ * Yüklemeden yeniden hesapla: miktarlar güncel yükleme + reçetelerden; fire ve elle fiyatlar korunur.
+ * $fiyatSifirla = true → maliyet fiyatları SEBO'nun güncel önerisine döner (satış fiyatı ve fire korunur).
+ */
+function sfh_taslak_yenile(PDO $pdo, int $id, int $uid, bool $fiyatSifirla = false): void
+{
+    $t = sfh_taslak_getir($pdo, $id);
+    if ($t === null) throw new InvalidArgumentException('Taslak bulunamadı.');
+    if ($t['taslak']['durum'] !== 'taslak') throw new InvalidArgumentException('Bu taslak düzenlenemez.');
+    $yk = sfh_yukleme_oku($pdo, (int)$t['taslak']['yukleme_ref']);
+    if ($yk === null || (int)$yk['baslik']['silindi'] === 1 || (int)$yk['baslik']['iptal'] === 1) throw new InvalidArgumentException('Araç yüklemesi SEBO\'da yok ya da iptal edilmiş; taslağı silin.');
+    $icerik = sfh_kur($pdo, $yk, $t['satirlar'], $t['maliyet'], $fiyatSifirla);
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('UPDATE sebo_fatura_taslaklari SET yukleme_hash = ?, cari_ref = ?, updated_at = ?, updated_by = ? WHERE id = ?')
+            ->execute([(string)$yk['baslik']['ozet_hash'], $yk['baslik']['cari_ref'], date('Y-m-d H:i:s'), $uid ?: null, $id]);
+        sfh_yaz_icerik($pdo, $id, $icerik['satirlar'], $icerik['maliyet']);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    if (function_exists('audit_log_event')) audit_log_event('update', SFH_AUDIT, $id, null, ['islem' => $fiyatSifirla ? 'fiyat_oner' : 'yenile', 'satir' => count($icerik['satirlar']), 'maliyet_satir' => count($icerik['maliyet'])]);
+}
+
+function sfh_taslak_sil(PDO $pdo, int $id, int $uid): void
+{
+    $t = sfh_taslak_getir($pdo, $id);
+    if ($t === null) throw new InvalidArgumentException('Taslak bulunamadı.');
+    if ($t['taslak']['durum'] !== 'taslak') throw new InvalidArgumentException('Bu taslak silinemez.');
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('DELETE FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ?')->execute([$id]);
+        $pdo->prepare('DELETE FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ?')->execute([$id]);
+        $pdo->prepare("DELETE FROM sebo_fatura_taslaklari WHERE id = ? AND durum = 'taslak'")->execute([$id]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    if (function_exists('audit_log_event')) audit_log_event('delete', SFH_AUDIT, $id, ['yukleme_ref' => (int)$t['taslak']['yukleme_ref'], 'tutar' => $t['taslak']['tutar'], 'maliyet_tutar' => $t['taslak']['maliyet_tutar']], null);
+}
+
+/** Taslak, aynadaki yüklemeyle hâlâ aynı mı / SEBO'da faturası kesildi mi? @return array{degisti:bool,yok:bool,fatura_ref:?int} */
+function sfh_taslak_yukleme_durumu(PDO $pdo, array $taslak): array
+{
+    $yk = sfh_yukleme_oku($pdo, (int)$taslak['yukleme_ref']);
+    if ($yk === null) return ['degisti' => false, 'yok' => true, 'fatura_ref' => null];
+    $b = $yk['baslik'];
+    return ['degisti' => (string)$b['ozet_hash'] !== (string)$taslak['yukleme_hash'], 'yok' => (int)$b['silindi'] === 1 || (int)$b['iptal'] === 1, 'fatura_ref' => sfh_yukleme_faturasi($pdo, $b)];
+}
+
+/**
+ * SEBO'da faturası kesilmişse: taslak ↔ SEBO faturası grup toplamları (karşılaştırma; adımın kabul ölçüsü).
+ * @return array{fatura:array<string,mixed>,satir:array{taslak:float,sebo:float},grup:array<string,array{taslak:float,sebo:float}>}|null
+ */
+function sfh_sebo_karsilastir(PDO $pdo, int $faturaRef, array $ozet): ?array
+{
+    $st = $pdo->prepare('SELECT sebo_ref, belge_no, tarih, tutar, maliyet_tutar, dov_kodu FROM sebo_ihracat_faturalari WHERE sebo_ref = ?');
+    $st->execute([$faturaRef]);
+    $f = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$f) return null;
+    $st = $pdo->prepare('SELECT grubu, SUM(tutar) AS t FROM sebo_ihracat_fatura_maliyetleri WHERE belge_ref = ? GROUP BY grubu');
+    $st->execute([$faturaRef]);
+    $g = array_column($st->fetchAll(PDO::FETCH_ASSOC), 't', 'grubu');
+    $o = [];
+    foreach (array_keys(SFH_GRUPLAR) as $k) $o[$k] = ['taslak' => (float)$ozet['grup'][$k], 'sebo' => round((float)($g[$k] ?? 0), 2)];
+    return ['fatura' => $f, 'satir' => ['taslak' => (float)$ozet['tutar'], 'sebo' => round((float)$f['tutar'], 2)], 'grup' => $o];
+}

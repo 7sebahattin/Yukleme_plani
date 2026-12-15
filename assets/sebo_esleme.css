@@ -101,3 +101,17 @@
 .sebo-fatura-grup > summary { cursor: pointer; padding: 10px 2px; font-weight: 600; min-height: 40px; }
 .sebo-fatura-grup[open] > summary { margin-bottom: 6px; }
 .sebo-tablo .sebo-rozet { white-space: nowrap; }
+
+/* SEBO Fatura Hazırlama (sebo_fatura_hazirla.php) — taslak editörü */
+.sfh-sayfa .sebo-tablo td.sayi input[type="text"] { width: 7.5em; text-align: right; }
+.sfh-sayfa .sebo-rozet.sfh-elle { background: var(--warn-soft); color: var(--text); }
+.sfh-sayfa .sebo-uyari-metin { margin: 6px 0 0; color: var(--warn); font-weight: 600; }
+.sfh-sayfa .sfh-kaydet { position: sticky; bottom: 0; z-index: 5; padding: 10px 0; background: var(--bg); }
+.sfh-sayfa tfoot th { font-weight: 600; }
+@media (max-width: 767px) {
+  .sfh-sayfa .sebo-tablo td.sayi input[type="text"] { width: 100%; }
+  .sfh-sayfa .sfh-kaydet { bottom: calc(var(--bn-h) + env(safe-area-inset-bottom, 0px)); }
+  .sfh-sayfa .sfh-kaydet .btn { width: 100%; }
+  .sfh-sayfa .sebo-fatura-mozet { grid-template-columns: 1fr 1fr; }
+  .sfh-sayfa .sebo-fatura-mozet li { flex-direction: column; gap: 2px; }
+}

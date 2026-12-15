@@ -110,7 +110,7 @@ function muhasebe_modul_can(string $grup, string $eylem): bool {
 }
 
 /** Kendi işlem anahtarı (create/edit/delete) taşıyan tekil sayfalar → Roller/katalog etiketi. v613: Operasyon Tanımları; v626: Logo Aktarım (create = dosya yükle / cari aktar); v647: Invoice Hazırla (create = yeni/çoğalt, edit = güncelle, delete = kalıcı sil); SEBO Faz 1: SEBO Eşleme (yalnız edit); SEBO Faz 3: SEBO Gönderim (create/edit/delete = yerel taslak; "SEBO'ya gönder" ayrı içerik anahtarı ui.sebo.gonder); SEBO Faz 4: SEBO İzleme (yalnız edit = fark açıkla / durum uzlaştır). */
-function muhasebe_sayfa_islemli(): array { return ['palet_fisleri' => 'Palet Fişleri', 'ihracat_tanimlari' => 'Operasyon Tanımları', 'cari_logo_aktarim' => 'Logo Aktarım', 'invoice_hazirla' => 'Invoice Hazırla', 'sebo_esleme' => 'SEBO Eşleme', 'sebo_gonderim' => 'SEBO Gönderim', 'sebo_izleme' => 'SEBO İzleme']; }
+function muhasebe_sayfa_islemli(): array { return ['palet_fisleri' => 'Palet Fişleri', 'ihracat_tanimlari' => 'Operasyon Tanımları', 'cari_logo_aktarim' => 'Logo Aktarım', 'invoice_hazirla' => 'Invoice Hazırla', 'sebo_esleme' => 'SEBO Eşleme', 'sebo_gonderim' => 'SEBO Gönderim', 'sebo_izleme' => 'SEBO İzleme', 'sebo_fatura_hazirla' => 'SEBO Fatura Hazırlama']; }
 
 /** v626: tekil sayfanın Roller'de gösterilen işlemleri (varsayılan create/edit/delete). Logo Aktarım yalnız create (= dosya yükle / cari aktar). */
 function muhasebe_sayfa_islem_eylemleri(string $slug): array {
