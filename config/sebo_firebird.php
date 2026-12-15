@@ -25,8 +25,21 @@ const SEBO_OKUNABILIR_TABLOLAR = [
     'IHRACATPALET', 'IHRACATPALETDETAY',
     'IHRACATYUKLEME', 'IHRACATYUKLEMEDETAY',
     'IHRACATFATURASI', 'IHRACATFATURADETAY', 'IHRACATFATURAMALIYET', 'DOVIZTANIM',   // ihracat faturası aynası
+    'ALISFATURASI', 'ALISFATURADETAY', 'BIRIMLER',   // alış faturası aynası (birim kodu BIRIMLER'den alt sorguyla)
     'GUNCE',   // Faz 1: SEBO değişiklik günlüğü (kullanıcı adları; Faz 2'de artımlı senkron)
+    'AMBALAJSTOK', 'PALETSTOK', 'ORTAKMALIYETTANIM',   // maliyet tanımları aynası (reçeteler + ortak maliyet; docs/SEBO_MALIYET_COZUMLEME.md)
 ];
+
+/**
+ * Çağrılabilen SEBO seçilebilir yordamları (YALNIZ bunlar; başka her `FROM X(` bekçide reddedilir). Her çağrıdan önce
+ * okuyucu yordamın ve çağırdığı alt yordamların kaynağında yazma olmadığını doğrular (SeboPdoOkuyucu::maliyetYordamiDenetle).
+ * MALIYETFIYATIGETIR(SREF, KDVDAHIL, SONTARIH, MTIPI) → MALIYETFIYATI: SEBO'nun ihracat faturası maliyetinde "hesaplanan fiyat".
+ */
+const SEBO_OKUNABILIR_YORDAMLAR = ['MALIYETFIYATIGETIR'];
+
+/** Yordam kaynağında görülürse yordam GÜVENSİZ sayılır (yazma, üreteç, olay, dinamik SQL, bağımsız işlem, DDL). */
+const SEBO_YORDAM_YAZMA_DESENI = '/\b(INSERT|UPDATE|DELETE|MERGE|EXECUTE\s+STATEMENT|EXECUTE\s+PROCEDURE|IN\s+AUTONOMOUS|GEN_ID|NEXT\s+VALUE|'
+    . 'POST_EVENT|RDB\$SET_CONTEXT|ALTER|CREATE|DROP|RECREATE|GRANT|REVOKE)\b/i';
 
 /**
  * IHRACATPALETDETAY → IHRACATPALET bağ kolonu: SEBO şemasında FOREIGN KEY olarak TANIMLI DEĞİL; SEBO'nun kendi
@@ -39,6 +52,7 @@ const SEBO_PALET_DETAY_BAG_DOGRULANMIS = 'BELGE_REF';
 const SEBO_SISTEM_TABLOLARI = [
     'RDB$DATABASE', 'RDB$RELATIONS', 'RDB$RELATION_FIELDS', 'RDB$FIELDS', 'RDB$CHARACTER_SETS',
     'RDB$RELATION_CONSTRAINTS', 'RDB$REF_CONSTRAINTS', 'RDB$INDEX_SEGMENTS', 'RDB$TRIGGERS',
+    'RDB$PROCEDURES', 'RDB$DEPENDENCIES',   // yordam güvenlik denetimi (kaynak + bağımlılık)
 ];
 
 // ---------------------------------------------------------------------------
@@ -319,14 +333,19 @@ final class SeboSqlBekcisi
         $ciplak = preg_replace("/'(?:[^']|'')*'/", "''", $s) ?? $s;
         if (preg_match(self::YASAK, $ciplak, $m)) self::red('yasak sözcük: ' . strtoupper($m[1]));
         if (str_contains($ciplak, '"')) self::red('tırnaklı tanımlayıcı');
-        // FROM/JOIN hedefleri beyaz listede olmalı (seçilebilir prosedür çağrısını da engeller).
+        // FROM/JOIN hedefleri beyaz listede olmalı. Seçilebilir yordam çağrısı (`FROM X(`) YALNIZ SEBO_OKUNABILIR_YORDAMLAR için;
+        // tablo adı yordam gibi, yordam adı tablo gibi kullanılamaz.
         $izinli = array_merge(SEBO_OKUNABILIR_TABLOLAR, SEBO_SISTEM_TABLOLARI);
-        preg_match_all('/\b(?:FROM|JOIN)\s+([A-Za-z0-9_$]+)/i', $ciplak, $mm);
-        if (!$mm[1]) self::red('FROM yok');
-        foreach ($mm[1] as $t) {
-            if (!in_array(strtoupper($t), $izinli, true)) self::red('izinsiz tablo: ' . strtoupper($t));
+        preg_match_all('/\b(?:FROM|JOIN)\s+([A-Za-z0-9_$]+)(\s*\()?/i', $ciplak, $mm, PREG_SET_ORDER);
+        if (!$mm) self::red('FROM yok');
+        foreach ($mm as $m) {
+            $ad = strtoupper($m[1]);
+            if (!empty($m[2])) {
+                if (!in_array($ad, SEBO_OKUNABILIR_YORDAMLAR, true)) self::red('prosedür çağrısı: ' . $ad);
+                continue;
+            }
+            if (!in_array($ad, $izinli, true)) self::red('izinsiz tablo: ' . $ad);
         }
-        if (preg_match('/\b(?:FROM|JOIN)\s+[A-Za-z0-9_$]+\s*\(/i', $ciplak)) self::red('prosedür çağrısı');
     }
 
     private static function red(string $neden): never
@@ -492,6 +511,51 @@ interface SeboFaturaKaynagi
     public function faturaMaliyetler(array $belgeRefler): array;
 }
 
+/**
+ * Alış faturası aynası (ALISFATURASI + ALISFATURADETAY) ve GUNCE ('AF'). Kolon listeleri SABİT (2026-12-15 gerçek şemadan doğrulandı;
+ * detay → başlık bağı BELGE_REF: SEBO tetikleyicisi ALISFATURASI_AD0 / _AU0 (İptal) → `delete from AlisFaturaDetay where belge_ref=old.ref`).
+ * YAZMA YOK. Şoför / plaka / TC / telefon / not (kişisel veri) ve NOTLAR (BLOB) bilerek OKUNMAZ.
+ */
+interface SeboAlisKaynagi
+{
+    /** GUNCE'deki en büyük REF (günlük boşsa 0). */
+    public function gunceSonRef(): int;
+
+    /** @return list<array{REF:mixed,BELGE_REF:mixed,USER_ACT:mixed}> alış faturası (BELGE_TIPI = 'AF') günlük kayıtları, REF > $sonra */
+    public function alisGunce(int $sonra, int $limit): array;
+
+    /** @return list<array<string,mixed>> başlıklar, REF > $sonra, REF sırasıyla, en çok $limit */
+    public function alisBasliklarAralik(int $sonra, int $limit): array;
+
+    /** @param list<int> $refler @return list<array<string,mixed>> */
+    public function alisBasliklarRef(array $refler): array;
+
+    /** @param list<int> $belgeRefler @return list<array<string,mixed>> satırlar (BAG = başlık REF'i) */
+    public function alisDetaylar(array $belgeRefler): array;
+}
+
+/**
+ * Maliyet tanımları aynası (docs/SEBO_MALIYET_COZUMLEME.md): ambalaj/palet reçeteleri, ortak maliyet tanımları, stok kartının
+ * maliyet referansı ve SEBO yordamıyla güncel maliyet fiyatı. YAZMA YOK; yordam yalnız güvenlik denetimi geçerse çağrılır.
+ */
+interface SeboMaliyetKaynagi
+{
+    /** @return array{ambalaj:list<array<string,mixed>>,palet:list<array<string,mixed>>} REF, TANIM_REF, STOK_REF, MIKTAR */
+    public function maliyetReceteleri(): array;
+
+    /** @return list<array<string,mixed>> REF, ADI, STOK_REF, MIKTAR_YERI, PASIF, GRUP_KODU, YABANCI_ADI */
+    public function ortakMaliyetTanimlari(): array;
+
+    /** @return list<array{REF:mixed,MALIYET_REFERANSI:mixed}> kolon yoksa boş liste */
+    public function maliyetReferanslari(): array;
+
+    /** @return array{guvenli:bool,neden:string,yordamlar:list<string>} MALIYETFIYATIGETIR ve alt yordamları yazmıyor mu? */
+    public function maliyetYordamiDenetle(): array;
+
+    /** SEBO'nun hesapladığı maliyet fiyatı (KDV hariç, $tarih itibarıyla; hesap yoksa null). Denetim geçmezse SeboHata BEKCI. */
+    public function maliyetFiyati(int $stokRef, string $tarih): ?float;
+}
+
 /** GUNCE.BELGE_TIPI: ihracat faturası (SEBO tetikleyicisi gunce_kayit('İF', …)). Parametre olarak bağlanır. */
 const SEBO_FATURA_GUNCE_TIPI = 'İF';
 
@@ -510,6 +574,24 @@ const SEBO_FATURA_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMBA
 /** İhracat faturası maliyet satırı sabit kolon listesi (IHRACATFATURAMALIYET). */
 const SEBO_FATURA_MALIYET_KOLON = 'REF, BELGE_REF AS BAG, GRUBU, TANIM_REF, STOK_REF, URUN_REF, MIKTAR, FIYAT, TUTAR, HESAPLANAN_FIYAT';
 
+/** GUNCE.BELGE_TIPI: alış faturası (SEBO tetikleyicisi gunce_kayit('AF', …)). Parametre olarak bağlanır. */
+const SEBO_ALIS_GUNCE_TIPI = 'AF';
+
+/**
+ * Alış faturası başlığı sabit kolon listesi (ALISFATURASI). Bilerek OKUNMAYANLAR: PLAKA, SOFOR, SOFOR_TEL, SOFOR_NOT, SOFOR_TC,
+ * NAKLIYATCI (kişisel / kullanılmıyor), NOTLAR (BLOB), HKS / plasiyer / muhasebe fişi bağları.
+ */
+const SEBO_ALIS_BASLIK_KOLON = 'F.REF, F.TARIH, F.BELGE_NO, F.SAYFA, F.CARI_REF, F.FATURA_TIPI, F.E_FATURA_REF, F.E_PROFIL, F.E_BELGETIPI, F.IRSALIYE_NO, '
+    . 'F.IRSALIYE_TARIHI, F.BURUT_TOPLAM, F.INDIRIM_TOPLAMI, F.ARA_TOPLAM, F.RUSUM_TOPLAMI, F.MATRAH_TOPLAMI, F.KDV_TOPLAMI, F.KDV_TEV_TOPLAMI, '
+    . 'F.NET_TOPLAM, F.FATURA_TOPLAMI, F.BELGE_TOPLAMI, F.ILK_TAHSILAT, F.TAHSIL_KASA_REF, F.TAHSIL_POS_REF, F.DOVIZ_KURU, F.ACIKLAMA, F.DEPO_REF, '
+    . 'F.SUBE_REF, F.IADE, F.IADE_BELGE_NO, F.IADE_BELGE_TARIHI, F.VADE, F.USER_NAME, F.USER_ACT, F.USER_TIME';
+
+/** Alış faturası satırı sabit kolon listesi (ALISFATURADETAY; birim kodu BIRIMLER'den alt sorguyla). */
+const SEBO_ALIS_DETAY_KOLON = 'D.REF, D.BELGE_REF AS BAG, D.SATIR_NO, D.STOK_REF, D.MUSTAHSIL_REF, D.KAP_REF, D.ADET, D.BIRIM_REF, '
+    . '(SELECT B.KODU FROM BIRIMLER B WHERE B.REF = D.BIRIM_REF) AS BIRIM_KODU, D.MIKTAR, D.BRM_CARPAN, D.ILK_FIYAT, D.FIYAT, '
+    . 'D.INDIRIM_ORANI1, D.INDIRIM_ORANI2, D.INDIRIM_ORANI3, D.INDIRIM_TUTARI1, D.INDIRIM_TUTARI2, D.INDIRIM_TUTARI3, D.RUSUM_ORANI, D.RUSUM_TUTARI, '
+    . 'D.KDV_ORANI, D.KDV_TUTARI, D.KDV_TEV_ORANI, D.KDV_TEV_TUTARI, D.BURUT_TUTAR, D.NET_TUTAR, D.MARKA, D.PARTI_NO, D.ACIKLAMA, D.GTN';
+
 /**
  * Araç yükleme başlığı sabit kolon listesi (IHRACATYUKLEME). Bilerek OKUNMAYANLAR (kişisel veri / kullanılmıyor):
  * SOFOR_TC, SOFOR_TEL, SOFOR_NOT, NOTLAR (BLOB).
@@ -523,13 +605,15 @@ const SEBO_YUKLEME_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMB
 /** Palet başlığı sabit kolon listesi (IHRACATPALET, 15 kolon). */
 const SEBO_PALET_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, ACIKLAMA2, YUKLEME_REF, SUBE_REF, TRN_SUBE_REF, USER_NAME, USER_ACT, USER_TIME';
 
-final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboTazelenebilir
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboAlisKaynagi, SeboMaliyetKaynagi, SeboTazelenebilir
 {
     private ?PDO $pdo = null;
     private bool $surucuSaltOkunur = false;
     /** @var array<string,list<array>> */
     private array $kolonOnbellek = [];
     private ?string $bagOnbellek = null;   // Faz 2: palet detay bağ kolonu (bağlantı başına bir kez çözülür)
+    /** @var array{guvenli:bool,neden:string,yordamlar:list<string>}|null yordam güvenlik denetimi (bağlantı başına bir kez) */
+    private ?array $yordamDenetim = null;
 
     /** @param array<string,string> $ayar sebo_ayar_yukle() çıktısı */
     public function __construct(#[\SensitiveParameter] private readonly array $ayar) {}
@@ -879,6 +963,104 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         return $this->sec('SELECT ' . SEBO_FATURA_MALIYET_KOLON . ' FROM IHRACATFATURAMALIYET WHERE BELGE_REF IN ('
             . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY BELGE_REF, REF', $r);
     }
+
+    // --- Alış faturası aynası (aynı desen; GUNCE 'AF') ---------------------------------------------
+
+    public function alisGunce(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec("SELECT FIRST $limit REF, BELGE_REF, USER_ACT FROM GUNCE WHERE BELGE_TIPI = ? AND REF > ? ORDER BY REF", [SEBO_ALIS_GUNCE_TIPI, max(0, $sonra)]);
+    }
+
+    public function alisBasliklarAralik(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_ALIS_BASLIK_KOLON . ' FROM ALISFATURASI F WHERE F.REF > ? ORDER BY F.REF', [max(0, $sonra)]);
+    }
+
+    public function alisBasliklarRef(array $refler): array
+    {
+        $r = self::refListesi($refler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_ALIS_BASLIK_KOLON . ' FROM ALISFATURASI F WHERE F.REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY F.REF', $r);
+    }
+
+    public function alisDetaylar(array $belgeRefler): array
+    {
+        $r = self::refListesi($belgeRefler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_ALIS_DETAY_KOLON . ' FROM ALISFATURADETAY D WHERE D.BELGE_REF IN ('
+            . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY D.BELGE_REF, D.REF', $r);
+    }
+
+    // --- Maliyet tanımları aynası -----------------------------------------------------------------
+
+    public function maliyetReceteleri(): array
+    {
+        return [
+            'ambalaj' => $this->sec('SELECT REF, TANIM_REF, STOK_REF, MIKTAR FROM AMBALAJSTOK ORDER BY REF'),
+            'palet'   => $this->sec('SELECT REF, TANIM_REF, STOK_REF, MIKTAR FROM PALETSTOK ORDER BY REF'),
+        ];
+    }
+
+    public function ortakMaliyetTanimlari(): array
+    {
+        return $this->sec('SELECT REF, ADI, STOK_REF, MIKTAR_YERI, PASIF, GRUP_KODU, YABANCI_ADI FROM ORTAKMALIYETTANIM ORDER BY REF');
+    }
+
+    public function maliyetReferanslari(): array
+    {
+        if (!$this->kolonVar('STOKKART', 'MALIYET_REFERANSI')) return [];
+        return $this->sec('SELECT REF, MALIYET_REFERANSI FROM STOKKART ORDER BY REF');
+    }
+
+    public function maliyetYordamiDenetle(): array
+    {
+        if ($this->yordamDenetim !== null) return $this->yordamDenetim;
+        $red = fn(string $neden, array $gorulen): array => $this->yordamDenetim = ['guvenli' => false, 'neden' => $neden, 'yordamlar' => array_keys($gorulen)];
+        $kuyruk = SEBO_OKUNABILIR_YORDAMLAR;
+        $gorulen = [];
+        while ($kuyruk) {
+            $ad = strtoupper(trim((string)array_shift($kuyruk)));
+            if (isset($gorulen[$ad])) continue;
+            if (!sebo_tanimlayici_gecerli($ad)) return $red('geçersiz yordam adı', $gorulen);
+            $gorulen[$ad] = true;
+            if (count($gorulen) > 40) return $red('bağımlılık zinciri çok uzun', $gorulen);
+            $r = $this->sec('SELECT RDB$PROCEDURE_SOURCE AS KAYNAK FROM RDB$PROCEDURES WHERE RDB$PROCEDURE_NAME = ?', [$ad]);
+            if (!$r) return $red('yordam yok: ' . $ad, $gorulen);
+            $kaynak = (string)($r[0]['KAYNAK'] ?? '');
+            if (trim($kaynak) === '') return $red('yordam kaynağı okunamadı (gizli): ' . $ad, $gorulen);
+            if ($k = sebo_yordam_yazma_sozcugu($kaynak)) return $red($ad . ' yordamında "' . $k . '" var', $gorulen);
+            foreach ($this->sec('SELECT DISTINCT RDB$DEPENDED_ON_NAME AS AD FROM RDB$DEPENDENCIES WHERE RDB$DEPENDENT_NAME = ? AND RDB$DEPENDED_ON_TYPE = 5', [$ad]) as $d) {
+                $kuyruk[] = (string)$d['AD'];
+            }
+        }
+        return $this->yordamDenetim = ['guvenli' => true, 'neden' => '', 'yordamlar' => array_keys($gorulen)];
+    }
+
+    public function maliyetFiyati(int $stokRef, string $tarih): ?float
+    {
+        $d = $this->maliyetYordamiDenetle();
+        if (!$d['guvenli']) throw new SeboHata(SeboHata::BEKCI, 'Maliyet fiyatı yordamı güvenlik denetimini geçmedi: ' . $d['neden']);
+        if ($stokRef <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tarih)) throw new SeboHata(SeboHata::BEKCI, 'Geçersiz maliyet fiyatı isteği.');
+        $r = $this->sec('SELECT MALIYETFIYATI FROM MALIYETFIYATIGETIR(?, 0, ?, 0)', [$stokRef, $tarih]);
+        $v = $r[0]['MALIYETFIYATI'] ?? null;
+        return $v === null || !is_numeric($v) ? null : round((float)$v, 4);
+    }
+}
+
+/**
+ * Yordam kaynağında yazma/yan etki sözcüğü var mı? Yorumlar ve dize sabitleri ayıklanır (içlerindeki sözcük çalışmaz);
+ * ayıklanamayan (kapanmamış) yorum/dize kaynağı güvensiz sayılır. @return string bulunan sözcük ('' = temiz)
+ */
+function sebo_yordam_yazma_sozcugu(string $kaynak): string
+{
+    $s = preg_replace('~/\*.*?\*/~s', ' ', $kaynak) ?? '';
+    if (str_contains($s, '/*')) return 'kapanmamış yorum';
+    $s = preg_replace('/--[^\n]*/', ' ', $s) ?? '';
+    $s = preg_replace("/'(?:[^']|'')*'/", "''", $s) ?? '';
+    if (substr_count($s, "'") % 2 === 1) return 'kapanmamış dize';
+    return preg_match(SEBO_YORDAM_YAZMA_DESENI, $s, $m) ? strtoupper((string)preg_replace('/\s+/', ' ', $m[1])) : '';
 }
 
 /** RDB$FIELDS tip kodu → okunur ad. */

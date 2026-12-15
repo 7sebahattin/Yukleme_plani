@@ -275,7 +275,7 @@ Her modül için aynı döngü uygulanır: yerel dosyayı incele → SEBO karş�
 1. **Yerel Palet Fişleri ↔ SEBO Gönderim birleşimi:** bugün SEBO'ya gidecek taslak SEBO Gönderim ekranında ayrıca girilir; operasyonun kullandığı `palet_fisleri.php` kaydından "SEBO'ya gönder" taslağı üretmek (çift giriş biter). Karar sahipte: hangi ekran ana giriş olacak.
 2. **Düzelt / iptal dilimi (palet fişi):** SEBO'da eşitlenmiş fişi düzeltme/iptal — SEBO tetikleyicileri ve GUNCE davranışı test kopyasında önce doğrulanır; silme en son.
 3. **Stok Giriş Fişi aynası** (SEBO'da gelen mal Mal Kabul/Kantar değil Stok Giriş Fişi ile giriliyor): önce salt okunur ayna + tutarlılık, sonra gönderim.
-4. **Faturalar ve finansal hareketler:** ihracat faturası + maliyet **aynası** yapıldı (v655, salt okunur). Fatura GÖNDERİMİ ve diğer finansal hareketler en son (cari, KDV, vade, muhasebe etkisi). Sonraki aday: aynadaki maliyet dökümünü yerel Maliyet modülüyle karşılaştırma raporu (SEBO'ya yazmaz).
+4. **Faturalar ve finansal hareketler:** ihracat faturası + maliyet **aynası** yapıldı (v655, salt okunur). Fatura GÖNDERİMİ ve diğer finansal hareketler en son (cari, KDV, vade, muhasebe etkisi). **Sahip kararı (2026-12-14):** eski Maliyet modülüne dokunulmaz; maliyet SEBO yapısına göre SEBO grubunda yeniden kurulur. Adım 1 (SEBO maliyet kurallarının gerçek veride yeniden üretilmesi) bitti — `docs/SEBO_MALIYET_COZUMLEME.md`. Gönderim testleri en sonda, tüm modüller birlikte.
 5. Operasyonel: köprü/ajan kesintisinde uyarı (nabız yaşı eşiği aşılınca ana sayfa rozeti / bildirim).
 
 ## Kullanıcılar ve yetkiler
