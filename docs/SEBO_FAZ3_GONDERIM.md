@@ -81,7 +81,7 @@ Test kopyası adı (ör. `ASYAFRESH_TEST.FDB`) hedefe yazılıyken ajan canlı `
 2. SEBO uygulamasını kopyaya bağlayıp bir palet fişini **elle** girin; SEBO'dan okuyup bakın:
    - `USER_ACT` hangi değeri alıyor (Eklendi / Kayıt / Yeni …) → Ayarlar'da aynısını seçin.
    - Belge no şube bazında mı, tüm tabloda mı artıyor → belge no kapsamı.
-   - `GUNCE`'ye `PF` satırı düşüyor mu? Düşüyorsa bu uygulamanın yazdığıdır (tetikleyici değil) — bizim yazdığımız fiş GUNCE'ye düşmez; ayna onu günlük tam okumada görür. GUNCE'ye yazmak ayrı karar ister.
+   - `GUNCE`'ye `PF` satırı: SEBO'nun `IHRACATPALET_AI0` tetikleyicisi yazar (`POKU('GUNCEDETAYLI')` > 0 iken) — bizim yazdığımız fiş de düşer ve ayna onu sonraki turda artımlı okur (gerçek kopyada doğrulandı, `docs/SEBO_GONDERIM_TEST.md`).
 3. Ayarlar: hedef `ASYAFRESH_TEST.FDB`, anahtar AÇIK. Ekranda "bağlı: ASYAFRESH_TEST.FDB ✓".
 4. Bir taslak hazırlayıp gönderin; sonraki turda `eşitlendi` + belge no görünmeli. SEBO uygulamasında (kopyada) fişi açıp alanları karşılaştırın.
 5. Ağ kesintisi denemesi: gönderim sırasında site bağlantısını kesin → iş belirsiz/tekrar dene; tekrar bağlanınca çift kayıt OLMAMALI.
@@ -94,4 +94,5 @@ php scripts/sebo_gonderim_smoke.php          # şema/ayar, ortak doğrulama, tas
                                              # GERÇEK (sentetik) Firebird'e uçtan uca yazma (pdo_firebird + isql-fb varsa)
 php scripts/sebo_kopru_smoke.php             # Faz 1/2 + statik: yazıcı yalnız 2 INSERT, okuma adaptöründe yazma yok
 php scripts/sebo_firebird_sentetik_smoke.php
+SEBO_TEST_FDB=/yol/kopya.fdb php scripts/sebo_gonderim_kopya_testi.php   # GERÇEK SEBO kopyasında kabul testi (geçici kopyaya yazar; CI'da yok)
 ```
