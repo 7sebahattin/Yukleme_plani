@@ -11,6 +11,8 @@
 // siteye bildirir, commit sonrası okuma adaptörüyle tekrar okuyup karşılaştırır. Belirsiz sonuçta yeniden YAZMAZ, REF ile arar.
 // Araç yükleme (1.4.0): IHRACATYUKLEME + detay aynı desenle aynalanır (GUNCE 'AY'); gönderim turundan SONRA okunur.
 // Alış faturası (1.8.0): ALISFATURASI + detay aynı desenle aynalanır (GUNCE 'AF'); ihracat faturasından sonra okunur.
+// Muhasebe aynaları (1.9.0): stok giriş fişi (GUNCE 'SG', alış ile aynı satır sözleşmesi), kasa fişi (KASAHAREKET, GUNCE 'KF') ve
+// cari hareketleri (CARIHAREKET; yalnız tam okuma, cariyi etkileyen belgelerin GUNCE sonu ilerleyince) belgelerden sonra okunur.
 // Araç yükleme gönderimi (1.5.0): ajan yazabildiği modülleri bildirir (moduller); yükleme işleri SeboYuklemeYazici ile, palet fişleri SeboPaletYazici ile yazılır.
 // Site komutu "dur" ise Firebird'e hiç bağlanmaz, yalnız nabız atar.
 // Durum dosyası (sayaç + satır özetleri) ajanın veri klasöründedir; anahtar/parola günlüğe yazılmaz.
@@ -26,11 +28,13 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.8.0';
+const SEBO_AJAN_SURUM = '1.9.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
 const SEBO_AJAN_ALIS_SAYFA = 250;           // alış faturası: satır başına ~30 alan; gövde ~0,6 MB'ta kalsın
+const SEBO_AJAN_KASA_SAYFA = 500;           // kasa fişi: satırsız tek kayıt (~25 alan)
+const SEBO_AJAN_CARI_HAREKET_SAYFA = 1000;  // cari hareketleri: tam okumada istek başına satır (~17 alan)
 const SEBO_AJAN_PALET_SAYFA = 1000;         // Faz 2 + araç yükleme: tam okumada sayfa başına başlık (= bir istek)
 const SEBO_AJAN_MALIYET_ARALIK_SN = 900;    // maliyet tanımları + güncel maliyet fiyatları: 15 dakikada bir (ve gün değişince / tam istenince)
 const SEBO_AJAN_MALIYET_FIYAT_AZAMI = 3000; // fiyatı okunan en çok stok kartı (yordam çağrısı başına ~0,01 sn)
@@ -255,6 +259,39 @@ function ajan_alis_satirlari(array $basliklar, array $detaylar): array
 }
 
 /**
+ * Kasa hareketlerini site sözleşmesine çevirir (satırı yok; kasa adı + hareket tipi adı okuyucuda birleşir). Metin kırpılır, sayılar OLDUĞU GİBİ.
+ * @param list<array<string,mixed>> $hareketler @param array $detay kullanılmaz (ortak ayna imzası)
+ */
+function ajan_kasa_satirlari(array $hareketler, array $detay = []): array
+{
+    $metin = static fn(mixed $v): ?string => $v === null ? null : trim((string)$v);
+    $deger = static fn(mixed $v): mixed => is_string($v) ? trim($v) : $v;
+    $o = [];
+    foreach ($hareketler as $h) {
+        $x = ['ref' => (int)$h['REF']];
+        foreach (['TARIH', 'BELGE_TIPI', 'KASA_ADI', 'HAREKET_TIPI_ADI', 'OZEL_KODU', 'ACIKLAMA', 'ACIKLAMA2', 'USER_NAME', 'USER_ACT', 'USER_TIME'] as $k) $x[strtolower($k)] = $metin($h[$k] ?? null);
+        foreach (['BELGE_NO', 'BELGE_REF', 'KASA_REF', 'CARI_REF', 'HAREKET_TIPI_REF', 'GIREN', 'CIKAN', 'VIRMAN_KASA_REF', 'TERS_REF', 'SUBE_REF', 'ETKISIZ'] as $k) $x[strtolower($k)] = $deger($h[$k] ?? null);
+        $o[] = $x;
+    }
+    return $o;
+}
+
+/** Cari hareket satırlarını site sözleşmesine çevirir (metin kırpılır, sayılar OLDUĞU GİBİ). */
+function ajan_cari_hareket_satirlari(array $satirlar): array
+{
+    $metin = static fn(mixed $v): ?string => $v === null ? null : trim((string)$v);
+    $deger = static fn(mixed $v): mixed => is_string($v) ? trim($v) : $v;
+    $o = [];
+    foreach ($satirlar as $h) {
+        $x = ['ref' => (int)$h['REF']];
+        foreach (['BELGE_TIPI', 'TARIH', 'ACIKLAMA', 'SISTEM_ACIKLAMA', 'DOV_KODU'] as $k) $x[strtolower($k)] = $metin($h[$k] ?? null);
+        foreach (['BELGE_REF', 'SATIR_REF', 'CARI_REF', 'BORC', 'ALACAK', 'HAREKET_SINIFI', 'SUBE_REF', 'DOV_REF', 'DOV_KURU', 'DOV_BORC', 'DOV_ALACAK'] as $k) $x[strtolower($k)] = $deger($h[$k] ?? null);
+        $o[] = $x;
+    }
+    return $o;
+}
+
+/**
  * Maliyet tanımları paketi (site eylemi 'maliyet'; config/sebo_maliyet_core.php). Reçeteler + ortak maliyet tanımları her zaman;
  * fiyatlar yalnız yordam güvenlik denetimi geçerse: reçete/ortak tanım kartları ∪ maliyet referansı 1..4 olan kartlar.
  * @return array{receteler:list<array>,ortak:list<array>,fiyat_durum:string,tarih:string,fiyatlar:list<array>}
@@ -312,7 +349,7 @@ function ajan_satir_ozeti(array $s): string
 final class AjanDurum
 {
     /** @var array{sayac:int,ozet:array<string,array<string,string>>,son_tam:array<string,int>,kullanim_ozet:string,kullanim_zaman:int} */
-    public array $v = ['sayac' => 0, 'ozet' => [], 'son_tam' => [], 'kullanim_ozet' => '', 'kullanim_zaman' => 0, 'palet_son_tam' => 0, 'yukleme_son_tam' => 0, 'fatura_son_tam' => 0, 'alis_son_tam' => 0, 'maliyet_son' => 0, 'maliyet_gun' => ''];
+    public array $v = ['sayac' => 0, 'ozet' => [], 'son_tam' => [], 'kullanim_ozet' => '', 'kullanim_zaman' => 0, 'palet_son_tam' => 0, 'yukleme_son_tam' => 0, 'fatura_son_tam' => 0, 'alis_son_tam' => 0, 'stok_giris_son_tam' => 0, 'kasa_son_tam' => 0, 'cari_hareket_son_tam' => 0, 'maliyet_son' => 0, 'maliyet_gun' => ''];
 
     public function __construct(private readonly string $dosya)
     {
@@ -439,6 +476,14 @@ final class KopruAjani
             // Alış faturası aynası (1.8.0; eski site alis_hazir göndermez → kurulum_yok, hiç okunmaz).
             $alsGunce = isset($nabiz['alis_gunce']) && is_numeric($nabiz['alis_gunce']) ? (int)$nabiz['alis_gunce'] : null;
             $ozet['alis'] = $this->aynaSenkron('alis', $tamIste, !empty($nabiz['alis_hazir']), $alsGunce);
+            // Muhasebe aynaları (1.9.0): stok giriş fişi (GUNCE 'SG'), kasa fişi (GUNCE 'KF'); eski site *_hazir göndermez → okunmaz.
+            $sgGunce = isset($nabiz['stok_giris_gunce']) && is_numeric($nabiz['stok_giris_gunce']) ? (int)$nabiz['stok_giris_gunce'] : null;
+            $ozet['stok_giris'] = $this->aynaSenkron('stok_giris', $tamIste, !empty($nabiz['stok_giris_hazir']), $sgGunce);
+            $ksGunce = isset($nabiz['kasa_gunce']) && is_numeric($nabiz['kasa_gunce']) ? (int)$nabiz['kasa_gunce'] : null;
+            $ozet['kasa'] = $this->aynaSenkron('kasa', $tamIste, !empty($nabiz['kasa_hazir']), $ksGunce);
+            // Cari hareketleri belgelerden SONRA (ekstre bağlantıları için belge aynaları önce tazelenir).
+            $chGunce = isset($nabiz['cari_hareket_gunce']) && is_numeric($nabiz['cari_hareket_gunce']) ? (int)$nabiz['cari_hareket_gunce'] : null;
+            $ozet['cari_hareket'] = $this->cariHareketSenkron(!empty($nabiz['cari_hareket_hazir']), $tamIste, $chGunce);
             // Maliyet tanımları + güncel maliyet fiyatları (15 dakikada bir; kendi hatası diğer modülleri durdurmaz).
             $ozet['maliyet'] = $this->maliyetSenkron(!empty($nabiz['maliyet_hazir']), $tamIste);
             $this->son = ['fb' => 'tamam', 'hata_kategori' => '', 'kart_say' => $sayilar, 'son_tur' => date('Y-m-d H:i:s'),
@@ -452,6 +497,38 @@ final class KopruAjani
             return ['komut' => 'calis', 'aralik_sn' => $e->yenidenDenenebilir ? $aralik : max($aralik, 600), 'ozet' => ['hata' => $e->kategori]];
         }
         return ['komut' => 'calis', 'aralik_sn' => $aralik, 'ozet' => $ozet];
+    }
+
+    /**
+     * Cari hareketleri aynası (CARIHAREKET). SEBO'da kendi GUNCE tipi yok ve satırlar belgeyle yeniden yazılır (REF değişir): artımlı
+     * okuma güvenli değildir. Tam okuma yalnız cariyi etkileyen belgelerin GUNCE sonu siteninkini geçince, site noktası bilmiyorsa,
+     * istenince ya da günde bir yapılır: REF sayfalarıyla tüm satırlar + cari_hareket_tam_bitti (site görülmeyen satırları kaldırır).
+     */
+    private function cariHareketSenkron(bool $hazir, bool $tamIste, ?int $siteGunce): string
+    {
+        if (!$hazir) return 'kurulum_yok';
+        if (!$this->kaynak instanceof SeboCariHareketKaynagi) return 'kaynak_yok';
+        $k = $this->kaynak;
+        $simdi = (int)($this->saat)();
+        $gunceSon = $k->cariGunceSonRef();
+        $tam = $tamIste || $siteGunce === null || $gunceSon > $siteGunce || $simdi - (int)($this->durum->v['cari_hareket_son_tam'] ?? 0) >= SEBO_AJAN_TAM_ARALIK_SN;
+        if (!$tam) { $this->gunceSon['cari_hareket'] = (int)$siteGunce; return 'degisiklik_yok'; }
+        $kimlik = 'T' . date('ymdHis') . bin2hex(random_bytes(4));
+        $son = 0; $okunan = 0;
+        while (true) {
+            $b = $k->cariHareketleriAralik($son, SEBO_AJAN_CARI_HAREKET_SAYFA);
+            if (!$b) break;
+            $this->istek(['islem' => 'cari_hareket', 'tam_kimlik' => $kimlik, 'satirlar' => ajan_cari_hareket_satirlari($b)]);
+            $okunan += count($b);
+            $son = max(array_map(static fn(array $r): int => (int)$r['REF'], $b));
+            if (count($b) < SEBO_AJAN_CARI_HAREKET_SAYFA) break;
+        }
+        $this->istek(['islem' => 'cari_hareket_tam_bitti', 'tam_kimlik' => $kimlik, 'gunce_ref' => $gunceSon, 'okunan' => $okunan]);
+        $this->durum->v['cari_hareket_son_tam'] = $simdi;
+        $this->durum->kaydet();
+        $this->gunceSon['cari_hareket'] = $gunceSon;
+        ($this->log)("Cari hareketleri: tam okuma $okunan satır (GUNCE $gunceSon).");
+        return 'tam ' . $okunan;
     }
 
     /**
@@ -514,7 +591,8 @@ final class KopruAjani
 
     /**
      * Ayna modülleri: 'palet' (Faz 2; IHRACATPALET, GUNCE 'PF'), 'yukleme' (araç yükleme; IHRACATYUKLEME, GUNCE 'AY'),
-     * 'fatura' (IHRACATFATURASI, GUNCE 'İF') ve 'alis' (ALISFATURASI, GUNCE 'AF').
+     * 'fatura' (IHRACATFATURASI, GUNCE 'İF'), 'alis' (ALISFATURASI, GUNCE 'AF'), 'stok_giris' (STOKGIRISFISI, GUNCE 'SG') ve
+     * 'kasa' (KASAHAREKET, GUNCE 'KF'; satırı yok).
      * Eylem adları: <modül> · <modül>_sil · <modül>_tam_bitti. Kaynak ilgili arayüzü taşımıyorsa 'kaynak_yok'.
      * @return array{tip:string,gunce:callable,aralik:callable,ref:callable,detay:callable,satir:callable,ad:string}
      */
@@ -534,6 +612,12 @@ final class KopruAjani
             'alis' => ['tip' => SeboAlisKaynagi::class, 'ad' => 'Alış faturaları', 'satir' => 'ajan_alis_satirlari', 'sayfa' => SEBO_AJAN_ALIS_SAYFA,
                 'gunce' => static fn($k, int $s, int $l): array => $k->alisGunce($s, $l), 'aralik' => static fn($k, int $s, int $l): array => $k->alisBasliklarAralik($s, $l),
                 'ref' => static fn($k, array $r): array => $k->alisBasliklarRef($r), 'detay' => static fn($k, array $r): array => $k->alisDetaylar($r)],
+            'stok_giris' => ['tip' => SeboStokGirisKaynagi::class, 'ad' => 'Stok giriş fişleri', 'satir' => 'ajan_alis_satirlari', 'sayfa' => SEBO_AJAN_ALIS_SAYFA,
+                'gunce' => static fn($k, int $s, int $l): array => $k->stokGirisGunce($s, $l), 'aralik' => static fn($k, int $s, int $l): array => $k->stokGirisBasliklarAralik($s, $l),
+                'ref' => static fn($k, array $r): array => $k->stokGirisBasliklarRef($r), 'detay' => static fn($k, array $r): array => $k->stokGirisDetaylar($r)],
+            'kasa' => ['tip' => SeboKasaKaynagi::class, 'ad' => 'Kasa fişleri', 'satir' => 'ajan_kasa_satirlari', 'sayfa' => SEBO_AJAN_KASA_SAYFA,
+                'gunce' => static fn($k, int $s, int $l): array => $k->kasaGunce($s, $l), 'aralik' => static fn($k, int $s, int $l): array => $k->kasaHareketleriAralik($s, $l),
+                'ref' => static fn($k, array $r): array => $k->kasaHareketleriRef($r), 'detay' => static fn($k, array $r): array => []],
             default => throw new InvalidArgumentException('Bilinmeyen ayna modülü: ' . $modul),
         };
     }

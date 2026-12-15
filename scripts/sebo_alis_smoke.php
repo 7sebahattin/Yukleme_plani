@@ -228,7 +228,7 @@ ok('yönetici: ayrıntı — satırlar (stok, KG tam sayı, birim), tutarlılık
     && str_contains($r['govde'], 'ANA DEPO') && str_contains($r['govde'], 'Belge ödemesi'), (string)$r['hata']);
 ok('sayfada yazma yok: form POST / düzenle / sil yok', !preg_match('/method="post"/i', $r['govde']) && !str_contains($r['govde'], 'Sil<'));
 $r = $sayfa(['admin' => true, 'get' => ['ref' => '989']]);
-ok('iptal fatura ayrıntısı: satırların SEBO\'da silindiği söylenir', $r['hata'] === null && str_contains($r['govde'], 'İptal edilen faturanın satırları SEBO\'da silinir'));
+ok('iptal fatura ayrıntısı: satırların SEBO\'da silindiği söylenir', $r['hata'] === null && str_contains($r['govde'], 'İptal edilen belgenin satırları SEBO\'da silinir'));
 $r = $sayfa(['admin' => true, 'get' => ['ref' => '55555']]);
 ok('olmayan kayıt: "aynada yok" mesajı', $r['hata'] === null && str_contains($r['govde'], 'Bu SEBO kaydı aynada yok'));
 $ilgisiz = ['records.read', 'records.write', 'users.admin', 'reports.export', 'muhasebe.palet_fisleri.read', 'muhasebe.cari.read', 'muhasebe.fatura.read', 'muhasebe.alis_faturalari.read',
@@ -264,6 +264,6 @@ foreach (['baslik' => 'SELECT ' . SEBO_ALIS_BASLIK_KOLON . ' FROM ALISFATURASI F
 }
 try { SeboSqlBekcisi::dogrula('UPDATE ALISFATURASI SET ACIKLAMA = ? WHERE REF = ?'); $__ok = false; } catch (SeboHata) { $__ok = true; }
 ok('bekçi: ALISFATURASI\'na yazma sorgusunu reddeder', $__ok);
-ok('ajan sürümü 1.8.0 (alış faturası aynası)', SEBO_AJAN_SURUM === '1.8.0');
+ok('ajan sürümü 1.9.0 (alış faturası aynası)', SEBO_AJAN_SURUM === '1.9.0');
 
 siparis_test_bitir();

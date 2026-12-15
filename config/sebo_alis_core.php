@@ -8,7 +8,9 @@
 //    İlerleme noktası (son işlenen GUNCE.REF, BELGE_TIPI 'AF') sitede: sebo_sync_state['alis'].son_ref.
 // 2) Ekran (sebo_alis_faturalari.php): liste + süzgeç + toplamlar · tek fatura ayrıntısı (satırlar + tutarlılık).
 // SEBO değerleri OLDUĞU GİBİ saklanır (yalnız kırpma; büyük harf dönüşümü YOK). Şoför/plaka/TC/telefon/not ve NOTLAR gelmez.
-// Firebird'e BAĞLANMAZ, SEBO'ya hiçbir şey yazmaz. Ayrıntı: docs/SEBO_ALIS_FATURA.md
+// Aynı çekirdek STOK GİRİŞ FİŞİ aynasını da tutar ($tur = 'stok_giris': STOKGIRISFISI/DETAY → sebo_stok_giris_fisleri/_detaylari,
+// GUNCE 'SG', eylemler stok_giris · stok_giris_sil · stok_giris_tam_bitti); SEBO'da iki belge AYNI kolon ve toplam kurallarını taşır.
+// Firebird'e BAĞLANMAZ, SEBO'ya hiçbir şey yazmaz. Ayrıntı: docs/SEBO_ALIS_FATURA.md · docs/SEBO_MUHASEBE_AYNA.md
 // =========================================================
 declare(strict_types=1);
 
@@ -23,10 +25,31 @@ const SEBO_ALIS_SAYFA = 100;          // ekranda sayfa başına fatura
 /** SEBO ALISFATURASI.FATURA_TIPI → ekran adı (SEBO listesindeki "F.Tipi"). Gerçek kopyada 1 = KAĞIT (616), 2 = e-fatura profili (3). */
 const SEBO_ALIS_FATURA_TIPLERI = [1 => 'KAĞIT', 2 => 'E-FATURA'];
 
-/** Sayfa kapısı: yönetici ya da Roller'de muhasebe.sebo_alis_faturalari.read (varsayılan KAPALI). */
-function sebo_alis_can(): bool
+/**
+ * Bu çekirdeğin tuttuğu iki belge türü: tablo adları, ilerleme kapsamı, sayfa (kapı slug'ı) ve ekran adları.
+ * @return array{baslik:string,detay:string,kapsam:string,sayfa:string,ad:string,ad_cogul:string,baslik_ad:string}
+ */
+function sebo_alis_tur(string $tur): array
 {
-    return function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can('sebo_alis_faturalari');
+    return match ($tur) {
+        'alis' => ['baslik' => 'sebo_alis_faturalari', 'detay' => 'sebo_alis_fatura_detaylari', 'kapsam' => 'alis', 'sayfa' => 'sebo_alis_faturalari',
+                   'ad' => 'alış faturası', 'ad_cogul' => 'alış faturaları', 'baslik_ad' => 'SEBO Alış Faturaları'],
+        'stok_giris' => ['baslik' => 'sebo_stok_giris_fisleri', 'detay' => 'sebo_stok_giris_detaylari', 'kapsam' => 'stok_giris', 'sayfa' => 'sebo_stok_giris_fisleri',
+                   'ad' => 'stok giriş fişi', 'ad_cogul' => 'stok giriş fişleri', 'baslik_ad' => 'SEBO Stok Giriş Fişleri'],
+        default => throw new InvalidArgumentException('Bilinmeyen tür: ' . $tur),
+    };
+}
+
+/** Tür için ayna tabloları kurulu mu. */
+function sebo_alis_tur_hazir(PDO $pdo, string $tur): bool
+{
+    return $tur === 'stok_giris' ? sebo_stok_giris_hazir($pdo) : sebo_alis_hazir($pdo);
+}
+
+/** Sayfa kapısı: yönetici ya da Roller'de muhasebe.sebo_alis_faturalari.read / sebo_stok_giris_fisleri.read (varsayılan KAPALI). */
+function sebo_alis_can(string $tur = 'alis'): bool
+{
+    return function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can(sebo_alis_tur($tur)['sayfa']);
 }
 
 /** Başlık kolonları (ayna tablosundaki sırayla; sebo_ref hariç). */
@@ -133,40 +156,43 @@ function sebo_alis_satir_normal(mixed $s): array
 // Köprü ucu eylemleri
 // ---------------------------------------------------------------------------
 
-/** İlerleme noktası (son işlenen GUNCE.REF, 'AF'); hiç tam okuma bitmemişse ya da ayna kurulu değilse null. */
-function sebo_alis_gunce_konum(PDO $pdo): ?int
+/** İlerleme noktası (son işlenen GUNCE.REF, 'AF' / 'SG'); hiç tam okuma bitmemişse ya da ayna kurulu değilse null. */
+function sebo_alis_gunce_konum(PDO $pdo, string $tur = 'alis'): ?int
 {
-    if (!sebo_alis_hazir($pdo)) return null;
+    if (!sebo_alis_tur_hazir($pdo, $tur)) return null;
     $st = $pdo->prepare('SELECT son_ref FROM sebo_sync_state WHERE kapsam = ?');
-    $st->execute(['alis']);
+    $st->execute([sebo_alis_tur($tur)['kapsam']]);
     $v = $st->fetchColumn();
     return ($v === false || $v === null) ? null : (int)$v;
 }
 
 /** İlerleme noktasını yazar (yalnız İLERİ; geri gitmez). */
-function sebo_alis_gunce_yaz(PDO $pdo, int $gunceRef, bool $tam, string $ozet): void
+function sebo_alis_gunce_yaz(PDO $pdo, int $gunceRef, bool $tam, string $ozet, string $tur = 'alis'): void
 {
+    $t = sebo_alis_tur($tur);
+    $kapsam = $t['kapsam'];
     $simdi = date('Y-m-d H:i:s');
-    $kayit = (int)$pdo->query('SELECT COUNT(*) FROM sebo_alis_faturalari WHERE silindi = 0')->fetchColumn();
+    $kayit = (int)$pdo->query("SELECT COUNT(*) FROM {$t['baslik']} WHERE silindi = 0")->fetchColumn();
     $st = $pdo->prepare('UPDATE sebo_sync_state SET son_ref = CASE WHEN son_ref IS NULL OR son_ref < ? THEN ? ELSE son_ref END, son_damga = ?, kayit_say = ?, ozet = ?, guncelleme = ?'
         . ($tam ? ', son_uzlastirma = ?' : '') . ' WHERE kapsam = ?');
-    $st->execute($tam ? [$gunceRef, $gunceRef, $simdi, $kayit, $ozet, $simdi, $simdi, 'alis'] : [$gunceRef, $gunceRef, $simdi, $kayit, $ozet, $simdi, 'alis']);
+    $st->execute($tam ? [$gunceRef, $gunceRef, $simdi, $kayit, $ozet, $simdi, $simdi, $kapsam] : [$gunceRef, $gunceRef, $simdi, $kayit, $ozet, $simdi, $kapsam]);
     if ($st->rowCount() === 0) {
         $pdo->prepare('INSERT INTO sebo_sync_state (kapsam, son_ref, son_damga, son_uzlastirma, kayit_say, ozet, guncelleme) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute(['alis', $gunceRef, $simdi, $tam ? $simdi : null, $kayit, $ozet, $simdi]);
+            ->execute([$kapsam, $gunceRef, $simdi, $tam ? $simdi : null, $kayit, $ozet, $simdi]);
     }
 }
 
 /** @throws InvalidArgumentException */
-function sebo_alis_kurulu(PDO $pdo): void
+function sebo_alis_kurulu(PDO $pdo, string $tur = 'alis'): void
 {
-    if (!sebo_alis_hazir($pdo)) throw new InvalidArgumentException('alis_kurulum: alış faturası ayna tabloları kurulu değil (migrate.php › SEBO Köprüsü).');
+    if (!sebo_alis_tur_hazir($pdo, $tur)) throw new InvalidArgumentException($tur . '_kurulum: ' . sebo_alis_tur($tur)['ad'] . ' ayna tabloları kurulu değil (migrate.php › SEBO Köprüsü).');
 }
 
-/** Eylem `alis`: {satirlar:[…], tam_kimlik?:string, gunce_ref?:int (artımlı turda işlenen son GUNCE.REF)} */
-function sebo_kopru_alis(PDO $pdo, array $veri): array
+/** Eylem `alis` / `stok_giris`: {satirlar:[…], tam_kimlik?:string, gunce_ref?:int (artımlı turda işlenen son GUNCE.REF)} */
+function sebo_kopru_alis(PDO $pdo, array $veri, string $tur = 'alis'): array
 {
-    sebo_alis_kurulu($pdo);
+    sebo_alis_kurulu($pdo, $tur);
+    $t = sebo_alis_tur($tur);
     $satirlar = $veri['satirlar'] ?? null;
     if (!is_array($satirlar) || count($satirlar) > SEBO_ALIS_ISTEK_AZAMI) throw new InvalidArgumentException('satirlar listesi yok ya da çok uzun.');
     $tamKimlik = sebo_palet_metin($veri['tam_kimlik'] ?? null, 40, 'tam_kimlik');
@@ -177,7 +203,7 @@ function sebo_kopru_alis(PDO $pdo, array $veri): array
     foreach ($satirlar as $s) { $n = sebo_alis_satir_normal($s); $normal[$n['baslik']['sebo_ref']] = $n; }
     $mevcut = [];
     foreach (array_chunk(array_keys($normal), 500) as $parca) {
-        $st = $pdo->prepare('SELECT id, sebo_ref, ozet_hash, silindi FROM sebo_alis_faturalari WHERE sebo_ref IN (' . implode(',', array_fill(0, count($parca), '?')) . ')');
+        $st = $pdo->prepare("SELECT id, sebo_ref, ozet_hash, silindi FROM {$t['baslik']} WHERE sebo_ref IN (" . implode(',', array_fill(0, count($parca), '?')) . ')');
         $st->execute($parca);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $mevcut[(int)$r['sebo_ref']] = $r;
     }
@@ -186,13 +212,13 @@ function sebo_kopru_alis(PDO $pdo, array $veri): array
     $simdi = date('Y-m-d H:i:s');
     $yeni = $degisen = $ayni = 0;
     $pdo->beginTransaction();
-    $ins = $pdo->prepare('INSERT INTO sebo_alis_faturalari (sebo_ref, ' . implode(', ', $kol) . ', tam_kimlik, silindi, ilk_gorulme, son_gorulme, degisme) VALUES (?, '
+    $ins = $pdo->prepare("INSERT INTO {$t['baslik']} (sebo_ref, " . implode(', ', $kol) . ', tam_kimlik, silindi, ilk_gorulme, son_gorulme, degisme) VALUES (?, '
         . implode(', ', array_fill(0, count($kol), '?')) . ', ?, 0, ?, ?, ?)');
-    $upd = $pdo->prepare('UPDATE sebo_alis_faturalari SET ' . implode(' = ?, ', $kol) . ' = ?, tam_kimlik = CASE WHEN ? = \'\' THEN tam_kimlik ELSE ? END, silindi = 0, son_gorulme = ?, degisme = ? WHERE id = ?');
-    $gor = $pdo->prepare('UPDATE sebo_alis_faturalari SET tam_kimlik = CASE WHEN ? = \'\' THEN tam_kimlik ELSE ? END, son_gorulme = ? WHERE id = ?');
-    $dsil = $pdo->prepare('DELETE FROM sebo_alis_fatura_detaylari WHERE belge_ref = ?');
-    $dsilRef = $pdo->prepare('DELETE FROM sebo_alis_fatura_detaylari WHERE sebo_ref = ?');
-    $dins = $pdo->prepare('INSERT INTO sebo_alis_fatura_detaylari (' . implode(', ', $dkol) . ') VALUES (' . implode(', ', array_fill(0, count($dkol), '?')) . ')');
+    $upd = $pdo->prepare("UPDATE {$t['baslik']} SET " . implode(' = ?, ', $kol) . ' = ?, tam_kimlik = CASE WHEN ? = \'\' THEN tam_kimlik ELSE ? END, silindi = 0, son_gorulme = ?, degisme = ? WHERE id = ?');
+    $gor = $pdo->prepare("UPDATE {$t['baslik']} SET tam_kimlik = CASE WHEN ? = '' THEN tam_kimlik ELSE ? END, son_gorulme = ? WHERE id = ?");
+    $dsil = $pdo->prepare("DELETE FROM {$t['detay']} WHERE belge_ref = ?");
+    $dsilRef = $pdo->prepare("DELETE FROM {$t['detay']} WHERE sebo_ref = ?");
+    $dins = $pdo->prepare("INSERT INTO {$t['detay']} (" . implode(', ', $dkol) . ') VALUES (' . implode(', ', array_fill(0, count($dkol), '?')) . ')');
     foreach ($normal as $ref => $n) {
         $b = $n['baslik'];
         $deg = array_map(static fn(string $k) => $b[$k], $kol);
@@ -210,15 +236,16 @@ function sebo_kopru_alis(PDO $pdo, array $veri): array
             $dins->execute(array_map(static fn(string $k) => $d[$k], $dkol));
         }
     }
-    if ($gunce !== null) sebo_alis_gunce_yaz($pdo, $gunce, false, "artımlı: yeni $yeni · değişen $degisen · aynı $ayni");
+    if ($gunce !== null) sebo_alis_gunce_yaz($pdo, $gunce, false, "artımlı: yeni $yeni · değişen $degisen · aynı $ayni", $tur);
     $pdo->commit();
     return ['yeni' => $yeni, 'degisen' => $degisen, 'ayni' => $ayni];
 }
 
-/** Eylem `alis_sil`: {refler:[int…]} — SEBO'da artık olmayan faturalar silindi=1 (ayna satırı kalır). */
-function sebo_kopru_alis_sil(PDO $pdo, array $veri): array
+/** Eylem `alis_sil` / `stok_giris_sil`: {refler:[int…]} — SEBO'da artık olmayan belgeler silindi=1 (ayna satırı kalır). */
+function sebo_kopru_alis_sil(PDO $pdo, array $veri, string $tur = 'alis'): array
 {
-    sebo_alis_kurulu($pdo);
+    sebo_alis_kurulu($pdo, $tur);
+    $t = sebo_alis_tur($tur);
     $refler = $veri['refler'] ?? null;
     if (!is_array($refler) || count($refler) > SEBO_KOPRU_SATIR_AZAMI) throw new InvalidArgumentException('refler listesi yok ya da çok uzun.');
     $refler = array_values(array_unique(array_map(static fn($r) => sebo_palet_tamsayi($r, 'ref', false), $refler)));
@@ -227,34 +254,35 @@ function sebo_kopru_alis_sil(PDO $pdo, array $veri): array
     $silinen = 0;
     $pdo->beginTransaction();
     foreach (array_chunk($refler, 500) as $parca) {
-        $st = $pdo->prepare('UPDATE sebo_alis_faturalari SET silindi = 1, degisme = ? WHERE silindi = 0 AND sebo_ref IN (' . implode(',', array_fill(0, count($parca), '?')) . ')');
+        $st = $pdo->prepare("UPDATE {$t['baslik']} SET silindi = 1, degisme = ? WHERE silindi = 0 AND sebo_ref IN (" . implode(',', array_fill(0, count($parca), '?')) . ')');
         $st->execute(array_merge([$simdi], $parca));
         $silinen += $st->rowCount();
     }
-    if ($gunce !== null) sebo_alis_gunce_yaz($pdo, $gunce, false, "artımlı: SEBO'da silinen $silinen");
+    if ($gunce !== null) sebo_alis_gunce_yaz($pdo, $gunce, false, "artımlı: SEBO'da silinen $silinen", $tur);
     $pdo->commit();
     return ['silinen' => $silinen];
 }
 
-/** Eylem `alis_tam_bitti`: {tam_kimlik, gunce_ref, okunan} — sayılar tutarsa bu turda görülmeyenler silindi=1. */
-function sebo_kopru_alis_tam_bitti(PDO $pdo, array $veri): array
+/** Eylem `alis_tam_bitti` / `stok_giris_tam_bitti`: {tam_kimlik, gunce_ref, okunan} — sayılar tutarsa bu turda görülmeyenler silindi=1. */
+function sebo_kopru_alis_tam_bitti(PDO $pdo, array $veri, string $tur = 'alis'): array
 {
-    sebo_alis_kurulu($pdo);
+    sebo_alis_kurulu($pdo, $tur);
+    $t = sebo_alis_tur($tur);
     $tamKimlik = sebo_palet_metin($veri['tam_kimlik'] ?? null, 40, 'tam_kimlik');
     if (!preg_match('/^[A-Za-z0-9_-]{8,40}$/', $tamKimlik)) throw new InvalidArgumentException('tam_kimlik geçersiz.');
     $gunce = sebo_palet_tamsayi($veri['gunce_ref'] ?? null, 'gunce_ref', false);
     $okunan = sebo_palet_tamsayi($veri['okunan'] ?? null, 'okunan', false);
-    $gorulen = $pdo->prepare('SELECT COUNT(*) FROM sebo_alis_faturalari WHERE tam_kimlik = ?');
+    $gorulen = $pdo->prepare("SELECT COUNT(*) FROM {$t['baslik']} WHERE tam_kimlik = ?");
     $gorulen->execute([$tamKimlik]);
     $g = (int)$gorulen->fetchColumn();
     // Güvenlik: okunan sayı ile bu turda işaretlenen sayı tutmuyorsa (eksik parça) silme işaretlenmez.
     if ($g !== $okunan) throw new InvalidArgumentException("tam tur eksik: okunan $okunan, sitede görülen $g — silme işaretlenmedi.");
     $simdi = date('Y-m-d H:i:s');
     $pdo->beginTransaction();
-    $st = $pdo->prepare('UPDATE sebo_alis_faturalari SET silindi = 1, degisme = ? WHERE silindi = 0 AND tam_kimlik <> ?');
+    $st = $pdo->prepare("UPDATE {$t['baslik']} SET silindi = 1, degisme = ? WHERE silindi = 0 AND tam_kimlik <> ?");
     $st->execute([$simdi, $tamKimlik]);
     $silinen = $st->rowCount();
-    sebo_alis_gunce_yaz($pdo, $gunce, true, "tam okuma: $okunan fatura · silinen $silinen");
+    sebo_alis_gunce_yaz($pdo, $gunce, true, "tam okuma: $okunan belge · silinen $silinen", $tur);
     $pdo->commit();
     return ['silinen' => $silinen, 'okunan' => $okunan];
 }
@@ -285,8 +313,9 @@ function sebo_alis_suzgec(array $get): array
  * brüt, indirim, matrah, rüsum, KDV, tevkifat, fatura toplamı, ödenecek, belge ödemesi. İptal ve SEBO'da silinen toplam DIŞI.
  * @return array{satirlar:list<array<string,mixed>>,toplam:array<string,float|int>,adet_baslik:int}
  */
-function sebo_alis_liste(PDO $pdo, array $f): array
+function sebo_alis_liste(PDO $pdo, array $f, string $tur = 'alis'): array
 {
+    $t = sebo_alis_tur($tur);
     $w = []; $p = [];
     if ($f['belge'] !== '') { $w[] = 'h.belge_no = ?'; $p[] = (int)$f['belge']; }
     else {
@@ -302,21 +331,21 @@ function sebo_alis_liste(PDO $pdo, array $f): array
     if (!$f['silinen']) $w[] = 'h.silindi = 0';
     $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
     $etkin = ($w ? ' AND' : ' WHERE') . ' h.iptal = 0 AND h.silindi = 0';
-    $say = $pdo->prepare("SELECT COUNT(*) FROM sebo_alis_faturalari h $where");
+    $say = $pdo->prepare("SELECT COUNT(*) FROM {$t['baslik']} h $where");
     $say->execute($p);
     $adetBaslik = (int)$say->fetchColumn();
 
     $alanlar = ['burut_toplam', 'indirim_toplami', 'matrah_toplami', 'rusum_toplami', 'kdv_toplami', 'kdv_tev_toplami', 'fatura_toplami', 'belge_toplami', 'ilk_tahsilat'];
     $top = $pdo->prepare('SELECT COUNT(*) AS fatura, ' . implode(', ', array_map(static fn(string $k): string => "COALESCE(SUM(h.$k),0) AS $k", $alanlar))
-        . ", COALESCE(SUM(CASE WHEN h.iade = 1 THEN 1 ELSE 0 END),0) AS iade FROM sebo_alis_faturalari h $where$etkin");
+        . ", COALESCE(SUM(CASE WHEN h.iade = 1 THEN 1 ELSE 0 END),0) AS iade FROM {$t['baslik']} h $where$etkin");
     $top->execute($p);
-    $t = $top->fetch(PDO::FETCH_ASSOC) ?: [];
-    $toplam = ['fatura' => (int)($t['fatura'] ?? 0), 'iade' => (int)($t['iade'] ?? 0)];
-    foreach ($alanlar as $k) $toplam[$k] = (float)($t[$k] ?? 0);
+    $tr = $top->fetch(PDO::FETCH_ASSOC) ?: [];
+    $toplam = ['fatura' => (int)($tr['fatura'] ?? 0), 'iade' => (int)($tr['iade'] ?? 0)];
+    foreach ($alanlar as $k) $toplam[$k] = (float)($tr[$k] ?? 0);
 
     $ofs = ($f['sayfa'] - 1) * SEBO_ALIS_SAYFA;
-    $st = $pdo->prepare("SELECT h.*, (SELECT COUNT(*) FROM sebo_alis_fatura_detaylari d WHERE d.belge_ref = h.sebo_ref) AS satir_say
-        FROM sebo_alis_faturalari h $where ORDER BY h.tarih DESC, h.belge_no DESC, h.sebo_ref DESC LIMIT " . SEBO_ALIS_SAYFA . " OFFSET $ofs");
+    $st = $pdo->prepare("SELECT h.*, (SELECT COUNT(*) FROM {$t['detay']} d WHERE d.belge_ref = h.sebo_ref) AS satir_say
+        FROM {$t['baslik']} h $where ORDER BY h.tarih DESC, h.belge_no DESC, h.sebo_ref DESC LIMIT " . SEBO_ALIS_SAYFA . " OFFSET $ofs");
     $st->execute($p);
     return ['satirlar' => $st->fetchAll(PDO::FETCH_ASSOC), 'toplam' => $toplam, 'adet_baslik' => $adetBaslik];
 }
@@ -325,13 +354,14 @@ function sebo_alis_liste(PDO $pdo, array $f): array
  * Tek fatura: başlık + satırlar + denetim.
  * @return array{baslik:array<string,mixed>,satirlar:list<array<string,mixed>>,denetim:list<array{ad:string,ok:bool,deger:string}>}|null
  */
-function sebo_alis_detay(PDO $pdo, int $ref): ?array
+function sebo_alis_detay(PDO $pdo, int $ref, string $tur = 'alis'): ?array
 {
-    $st = $pdo->prepare('SELECT * FROM sebo_alis_faturalari WHERE sebo_ref = ?');
+    $t = sebo_alis_tur($tur);
+    $st = $pdo->prepare("SELECT * FROM {$t['baslik']} WHERE sebo_ref = ?");
     $st->execute([$ref]);
     $b = $st->fetch(PDO::FETCH_ASSOC);
     if (!$b) return null;
-    $st = $pdo->prepare('SELECT * FROM sebo_alis_fatura_detaylari WHERE belge_ref = ? ORDER BY satir_no, sebo_ref');
+    $st = $pdo->prepare("SELECT * FROM {$t['detay']} WHERE belge_ref = ? ORDER BY satir_no, sebo_ref");
     $st->execute([$ref]);
     $satirlar = $st->fetchAll(PDO::FETCH_ASSOC);
     return ['baslik' => $b, 'satirlar' => $satirlar, 'denetim' => sebo_alis_denetim($b, $satirlar)];
@@ -402,14 +432,15 @@ function sebo_alis_para(mixed $v): string
 }
 
 /** Ekran üstü durum: ayna sayısı, son senkron, ilerleme noktası. */
-function sebo_alis_durum(PDO $pdo): array
+function sebo_alis_durum(PDO $pdo, string $tur = 'alis'): array
 {
+    $t = sebo_alis_tur($tur);
     $st = $pdo->prepare('SELECT son_ref, son_damga, son_uzlastirma, ozet FROM sebo_sync_state WHERE kapsam = ?');
-    $st->execute(['alis']);
+    $st->execute([$t['kapsam']]);
     $s = $st->fetch(PDO::FETCH_ASSOC) ?: [];
     return [
-        'aktif'     => (int)$pdo->query('SELECT COUNT(*) FROM sebo_alis_faturalari WHERE silindi = 0')->fetchColumn(),
-        'silinen'   => (int)$pdo->query('SELECT COUNT(*) FROM sebo_alis_faturalari WHERE silindi = 1')->fetchColumn(),
+        'aktif'     => (int)$pdo->query("SELECT COUNT(*) FROM {$t['baslik']} WHERE silindi = 0")->fetchColumn(),
+        'silinen'   => (int)$pdo->query("SELECT COUNT(*) FROM {$t['baslik']} WHERE silindi = 1")->fetchColumn(),
         'son_damga' => $s['son_damga'] ?? null,
         'son_tam'   => $s['son_uzlastirma'] ?? null,
         'gunce'     => isset($s['son_ref']) ? (int)$s['son_ref'] : null,

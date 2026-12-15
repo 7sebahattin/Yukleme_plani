@@ -1507,7 +1507,7 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
         <?php endforeach; ?>
       <?php endif; ?>
     </p>
-    <?php $seboHazir = sebo_kopru_hazir($pdo); $seboPaletHazir = sebo_palet_hazir($pdo); $seboGonHazir = sebo_gonderim_hazir($pdo); $seboIzHazir = sebo_izleme_hazir($pdo); $seboYukHazir = sebo_yukleme_hazir($pdo); $seboYukGonHazir = sebo_yukleme_gonderim_hazir($pdo); $seboFtrHazir = sebo_fatura_hazir($pdo); $seboMlyHazir = sebo_maliyet_hazir($pdo); $seboHzrHazir = sebo_hazirlik_hazir($pdo); $seboAlsHazir = sebo_alis_hazir($pdo); ?>
+    <?php $seboHazir = sebo_kopru_hazir($pdo); $seboPaletHazir = sebo_palet_hazir($pdo); $seboGonHazir = sebo_gonderim_hazir($pdo); $seboIzHazir = sebo_izleme_hazir($pdo); $seboYukHazir = sebo_yukleme_hazir($pdo); $seboYukGonHazir = sebo_yukleme_gonderim_hazir($pdo); $seboFtrHazir = sebo_fatura_hazir($pdo); $seboMlyHazir = sebo_maliyet_hazir($pdo); $seboHzrHazir = sebo_hazirlik_hazir($pdo); $seboAlsHazir = sebo_alis_hazir($pdo); $seboSgHazir = sebo_stok_giris_hazir($pdo); $seboKasaHazir = sebo_kasa_hazir($pdo); $seboChHazir = sebo_cari_hareket_hazir($pdo); ?>
     <p style="font-weight:600;color:<?= $seboHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
     <p style="font-weight:600;color:<?= $seboPaletHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboPaletHazir ? '✓ Faz 2 palet fişi aynası var' : '✗ Faz 2 palet fişi aynası eksik (kartı yeniden çalıştırın)' ?></p>
     <p style="font-weight:600;color:<?= $seboGonHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboGonHazir ? '✓ Faz 3 gönderim taslak tabloları var' : '✗ Faz 3 gönderim taslak tabloları eksik (kartı yeniden çalıştırın)' ?></p>
@@ -1518,6 +1518,9 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     <p style="font-weight:600;color:<?= $seboMlyHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboMlyHazir ? '✓ Maliyet tanımları aynası var' : '✗ Maliyet tanımları aynası eksik (kartı yeniden çalıştırın)' ?></p>
     <p style="font-weight:600;color:<?= $seboHzrHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboHzrHazir ? '✓ Fatura hazırlama taslak tabloları var' : '✗ Fatura hazırlama taslak tabloları eksik (kartı yeniden çalıştırın)' ?></p>
     <p style="font-weight:600;color:<?= $seboAlsHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboAlsHazir ? '✓ Alış faturası aynası var' : '✗ Alış faturası aynası eksik (kartı yeniden çalıştırın)' ?></p>
+    <p style="font-weight:600;color:<?= $seboSgHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboSgHazir ? '✓ Stok giriş fişi aynası var' : '✗ Stok giriş fişi aynası eksik (kartı yeniden çalıştırın)' ?></p>
+    <p style="font-weight:600;color:<?= $seboKasaHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboKasaHazir ? '✓ Kasa fişi aynası var' : '✗ Kasa fişi aynası eksik (kartı yeniden çalıştırın)' ?></p>
+    <p style="font-weight:600;color:<?= $seboChHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $seboChHazir ? '✓ Cari hareketleri aynası var' : '✗ Cari hareketleri aynası eksik (kartı yeniden çalıştırın)' ?></p>
     <form method="post" style="margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="sebo_kopru">

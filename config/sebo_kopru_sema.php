@@ -38,6 +38,11 @@
 //   (grubu A ürün · B ambalaj malzemesi · C palet malzemesi · D ortak maliyet). SEBO'da silinen SİLİNMEZ (`silindi = 1`).
 // Alış faturası aynası (ALISFATURASI/DETAY; GUNCE 'AF') — aynı kartla kurulan 2 tablo (Denetim: sebo_alis_hazir):
 //   sebo_alis_faturalari · sebo_alis_fatura_detaylari. Şoför/plaka/TC/telefon/not okunmaz. SEBO'da silinen SİLİNMEZ (`silindi = 1`).
+// Stok giriş fişi aynası (STOKGIRISFISI/DETAY; GUNCE 'SG'; kolonlar alış faturasıyla aynı) — 2 tablo (Denetim: sebo_stok_giris_hazir):
+//   sebo_stok_giris_fisleri · sebo_stok_giris_detaylari. SEBO'da silinen SİLİNMEZ (`silindi = 1`).
+// Kasa fişi aynası (KASAHAREKET; GUNCE 'KF') — 1 tablo (Denetim: sebo_kasa_hazir): sebo_kasa_hareketleri (silinen `silindi = 1`).
+// Cari hareketleri aynası (CARIHAREKET; tüm belgelerin cari kaydı) — 1 tablo (Denetim: sebo_cari_hareket_hazir): sebo_cari_hareketleri.
+//   Satırlar belgeyle yeniden yazıldığı için TAM okumayla tutulur; tam turda görülmeyen satır SİLİNİR (türetilmiş defter).
 // Araç yükleme gönderimi (ayrı anahtar `yukleme_acik`, VARSAYILAN KAPALI) — aynı kartla kurulan 2 tablo:
 //   sebo_yukleme_gonderimleri       — yerel araç yükleme taslağı (bizim kartlar) + SEBO durumu + dondurulmuş yük + sonuç.
 //   sebo_yukleme_gonderim_paletleri — taslağa seçilen SEBO palet fişleri (paletfisi_ref); kg değerleri gönderimde aynadan türetilir.
@@ -490,6 +495,112 @@ function sebo_alis_tablolar(): array
 }
 
 /** Alış faturası ayna tabloları var mı? (olumlu sonuç istek içi önbellekte.) */
+/** Stok giriş fişi aynası: alış faturası tablolarıyla AYNI kolonlar (STOKGIRISFISI = ALISFATURASI kolonları). */
+function sebo_stok_giris_tablolar(): array
+{
+    $o = [];
+    foreach (sebo_alis_tablolar() as $ad => $ddl) {
+        $yeniAd = $ad === 'sebo_alis_faturalari' ? 'sebo_stok_giris_fisleri' : 'sebo_stok_giris_detaylari';
+        $o[$yeniAd] = str_replace(['`' . $ad . '`', '_seboaf'], ['`' . $yeniAd . '`', '_sebosg'], $ddl);
+    }
+    return $o;
+}
+
+/** Kasa fişi aynası (KASAHAREKET): her kasa hareketi bir satır. */
+function sebo_kasa_tablolar(): array
+{
+    return [
+        'sebo_kasa_hareketleri' => "CREATE TABLE IF NOT EXISTS `sebo_kasa_hareketleri` (
+  `id`               INT AUTO_INCREMENT PRIMARY KEY,
+  `sebo_ref`         BIGINT         NOT NULL,
+  `tarih`            DATE           NULL DEFAULT NULL,
+  `belge_no`         BIGINT         NULL DEFAULT NULL,
+  `belge_tipi`       VARCHAR(4)     NOT NULL DEFAULT '',
+  `belge_ref`        BIGINT         NULL DEFAULT NULL,
+  `kasa_ref`         BIGINT         NULL DEFAULT NULL,
+  `kasa_adi`         VARCHAR(60)    NOT NULL DEFAULT '',
+  `cari_ref`         BIGINT         NULL DEFAULT NULL,
+  `hareket_tipi_ref` BIGINT         NULL DEFAULT NULL,
+  `hareket_tipi_adi` VARCHAR(40)    NOT NULL DEFAULT '',
+  `giren`            DECIMAL(18,4)  NULL DEFAULT NULL,
+  `cikan`            DECIMAL(18,4)  NULL DEFAULT NULL,
+  `virman_kasa_ref`  BIGINT         NULL DEFAULT NULL,
+  `ters_ref`         BIGINT         NULL DEFAULT NULL,
+  `ozel_kodu`        VARCHAR(20)    NOT NULL DEFAULT '',
+  `aciklama`         VARCHAR(100)   NOT NULL DEFAULT '',
+  `aciklama2`        VARCHAR(100)   NOT NULL DEFAULT '',
+  `sube_ref`         BIGINT         NULL DEFAULT NULL,
+  `etkisiz`          TINYINT(1)     NOT NULL DEFAULT 0,
+  `user_name`        VARCHAR(20)    NOT NULL DEFAULT '',
+  `user_act`         VARCHAR(20)    NOT NULL DEFAULT '',
+  `user_time`        DATETIME       NULL DEFAULT NULL,
+  `iptal`            TINYINT(1)     NOT NULL DEFAULT 0,
+  `silindi`          TINYINT(1)     NOT NULL DEFAULT 0,
+  `ozet_hash`        CHAR(40)       NOT NULL DEFAULT '',
+  `tam_kimlik`       VARCHAR(40)    NOT NULL DEFAULT '',
+  `ilk_gorulme`      DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `son_gorulme`      DATETIME       NULL DEFAULT NULL,
+  `degisme`          DATETIME       NULL DEFAULT NULL,
+  UNIQUE KEY `uq_sebokh_ref` (`sebo_ref`),
+  KEY `idx_sebokh_tarih` (`tarih`, `sebo_ref`),
+  KEY `idx_sebokh_kasa` (`kasa_ref`, `tarih`),
+  KEY `idx_sebokh_cari` (`cari_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Cari hareketleri aynası (CARIHAREKET): her belgenin cari kaydı; ekstre ve bakiye buradan. */
+function sebo_cari_hareket_tablolar(): array
+{
+    return [
+        'sebo_cari_hareketleri' => "CREATE TABLE IF NOT EXISTS `sebo_cari_hareketleri` (
+  `id`              INT AUTO_INCREMENT PRIMARY KEY,
+  `sebo_ref`        BIGINT         NOT NULL,
+  `belge_tipi`      VARCHAR(4)     NOT NULL DEFAULT '',
+  `belge_ref`       BIGINT         NULL DEFAULT NULL,
+  `satir_ref`       BIGINT         NULL DEFAULT NULL,
+  `tarih`           DATE           NULL DEFAULT NULL,
+  `cari_ref`        BIGINT         NULL DEFAULT NULL,
+  `borc`            DECIMAL(18,4)  NULL DEFAULT NULL,
+  `alacak`          DECIMAL(18,4)  NULL DEFAULT NULL,
+  `aciklama`        VARCHAR(100)   NOT NULL DEFAULT '',
+  `sistem_aciklama` VARCHAR(100)   NOT NULL DEFAULT '',
+  `hareket_sinifi`  INT            NULL DEFAULT NULL,
+  `sube_ref`        BIGINT         NULL DEFAULT NULL,
+  `dov_ref`         BIGINT         NULL DEFAULT NULL,
+  `dov_kodu`        VARCHAR(10)    NOT NULL DEFAULT '',
+  `dov_kuru`        DECIMAL(14,4)  NULL DEFAULT NULL,
+  `dov_borc`        DECIMAL(18,4)  NULL DEFAULT NULL,
+  `dov_alacak`      DECIMAL(18,4)  NULL DEFAULT NULL,
+  `ozet_hash`       CHAR(40)       NOT NULL DEFAULT '',
+  `tam_kimlik`      VARCHAR(40)    NOT NULL DEFAULT '',
+  `ilk_gorulme`     DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `son_gorulme`     DATETIME       NULL DEFAULT NULL,
+  UNIQUE KEY `uq_sebochr_ref` (`sebo_ref`),
+  KEY `idx_sebochr_cari` (`cari_ref`, `tarih`, `sebo_ref`),
+  KEY `idx_sebochr_belge` (`belge_tipi`, `belge_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Verilen ayna tabloları kurulu mu (istek içinde önbellekli). */
+function sebo_ayna_tablolari_hazir(PDO $pdo, array $tablolar): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo) . ':' . implode(',', $tablolar);
+    if (isset($var[$k])) return true;
+    try {
+        foreach ($tablolar as $t) $pdo->query("SELECT 1 FROM `$t` LIMIT 0");
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
+function sebo_stok_giris_hazir(PDO $pdo): bool { return sebo_ayna_tablolari_hazir($pdo, array_keys(sebo_stok_giris_tablolar())); }
+function sebo_kasa_hazir(PDO $pdo): bool { return sebo_ayna_tablolari_hazir($pdo, array_keys(sebo_kasa_tablolar())); }
+function sebo_cari_hareket_hazir(PDO $pdo): bool { return sebo_ayna_tablolari_hazir($pdo, array_keys(sebo_cari_hareket_tablolar())); }
+
 function sebo_alis_hazir(PDO $pdo): bool
 {
     static $var = [];
@@ -867,7 +978,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_alis_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }
