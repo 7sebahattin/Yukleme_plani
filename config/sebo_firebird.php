@@ -29,6 +29,8 @@ const SEBO_OKUNABILIR_TABLOLAR = [
     'STOKGIRISFISI', 'STOKGIRISFISIDETAY',            // stok giriş fişi aynası (alış faturasıyla aynı kolonlar)
     'KASAHAREKET', 'KASATANIM', 'KASAHAREKETTIP',    // kasa fişi aynası (kasa + hareket tipi adı alt sorguyla)
     'CARIHAREKET',                                   // cari hareketleri aynası (tüm belgelerin cari kaydı; ekstre/bakiye)
+    'SATISFATURASI', 'SATISFATURADETAY',             // satış faturası aynası (alış faturasıyla aynı kolonlar; v658)
+    'CEKDEKONT', 'CEKDEKONTDETAY', 'DOVIZLIFISHAREKET', 'STOKDONUSUM', 'STOKDONUSUMDETAY', 'TRANSFERFISI', 'TRANSFERFISIDETAY',   // ek aynalar (v658)
     'GUNCE',   // Faz 1: SEBO değişiklik günlüğü (kullanıcı adları; Faz 2'de artımlı senkron)
     'AMBALAJSTOK', 'PALETSTOK', 'ORTAKMALIYETTANIM',   // maliyet tanımları aynası (reçeteler + ortak maliyet; docs/SEBO_MALIYET_COZUMLEME.md)
 ];
@@ -579,6 +581,35 @@ interface SeboCariHareketKaynagi
 }
 
 /**
+ * Satış faturası aynası (SATISFATURASI + SATISFATURADETAY) ve GUNCE ('SF'). Kolonlar alış faturasıyla AYNI (SEBO_ALIS_BASLIK_KOLON /
+ * SEBO_ALIS_DETAY_KOLON; 2026-12-15 gerçek şemadan doğrulandı; detay → başlık bağı BELGE_REF). YAZMA YOK.
+ */
+interface SeboSatisKaynagi
+{
+    public function gunceSonRef(): int;
+    /** @return list<array{REF:mixed,BELGE_REF:mixed,USER_ACT:mixed}> */
+    public function satisGunce(int $sonra, int $limit): array;
+    public function satisBasliklarAralik(int $sonra, int $limit): array;
+    /** @param list<int> $refler */
+    public function satisBasliklarRef(array $refler): array;
+    /** @param list<int> $belgeRefler */
+    public function satisDetaylar(array $belgeRefler): array;
+}
+
+/**
+ * Ek aynalar (v658; docs/SEBO_EK_AYNALAR.md): çek dekontu, dövizli cari fiş, stok dönüşüm, transfer. SEBO'da bu tabloların değişikliği
+ * GUNCE'ye eksik düşer → ajan modülün değişiklik imzasını (sayı, en büyük REF, son işlem zamanı, tutar toplamları) karşılaştırır,
+ * farklıysa modülün tüm kümelerini REF sırasıyla okur. YAZMA YOK.
+ */
+interface SeboEkAynaKaynagi
+{
+    /** Modülün değişiklik imzası (sha1). */
+    public function ekAynaImza(string $modul): string;
+    /** @return list<array<string,mixed>> kümenin REF > $sonra satırları, REF sırasıyla, en çok $limit */
+    public function ekAynaSatirlar(string $kume, int $sonra, int $limit): array;
+}
+
+/**
  * Maliyet tanımları aynası (docs/SEBO_MALIYET_COZUMLEME.md): ambalaj/palet reçeteleri, ortak maliyet tanımları, stok kartının
  * maliyet referansı ve SEBO yordamıyla güncel maliyet fiyatı. YAZMA YOK; yordam yalnız güvenlik denetimi geçerse çağrılır.
  */
@@ -642,6 +673,43 @@ const SEBO_KASA_GUNCE_TIPI = 'KF';
 /** Cari hareketi doğurmayan belge tipleri (GUNCE): palet fişi, araç yükleme, stok dönüşüm, transfer. Bunlar değişince cari aynası yeniden okunmaz. */
 const SEBO_CARI_ETKISIZ_GUNCE_TIPLERI = ['PF', 'AY', 'SD', 'TR'];
 
+/** GUNCE.BELGE_TIPI: satış faturası ('SF'). */
+const SEBO_SATIS_GUNCE_TIPI = 'SF';
+
+/**
+ * Ek ayna kümeleri: küme → [SEBO tablosu, sabit kolon listesi (takma ad X)]. Kolon adları sitedeki sözleşmeyle (sebo_ek_ayna_kumeler) AYNI.
+ * Bilerek OKUNMAYANLAR: muhasebe fişi bağları (MH_FIS_REF, TANIM_MH_REF), TERS_REF/ILGI_*, TRANSFERFISI.NOTLAR (BLOB).
+ */
+const SEBO_EK_AYNA_SQL = [
+    'cek' => ['CEKDEKONT', 'X.REF, X.TARIH, X.BELGE_NO, X.BELGE_TIPI, X.CARI_REF, X.GIREN, X.CIKAN, X.BANKA_REF, X.VADE, X.EVRAK_NO, X.SUBE_REF, '
+        . 'X.ACIKLAMA, X.ACIKLAMA2, X.DEVIR, X.USER_NAME, X.USER_ACT, X.USER_TIME'],
+    'cek_hareket' => ['CEKDEKONTDETAY', 'X.REF, X.BELGE_REF, X.TARIH, X.ISLEM_TIPI, X.CARI_REF, X.KASA_REF, X.ILKDEKONT, X.ACIKLAMA, X.SUBE_REF, '
+        . 'X.USER_NAME, X.USER_ACT, X.USER_TIME'],
+    'dovizli_fis' => ['DOVIZLIFISHAREKET', 'X.REF, X.TARIH, X.BELGE_NO, X.BELGE_TIPI, X.CARI_REF, X.GIREN, X.CIKAN, X.OZEL_KODU, X.TANIM_REF, X.SUBE_REF, '
+        . 'X.ACIKLAMA, X.ACIKLAMA2, X.HAREKET_SINIFI, X.ETKISIZ, X.DOV_REF, (SELECT V.ADI FROM DOVIZTANIM V WHERE V.REF = X.DOV_REF) AS DOV_KODU, '
+        . 'X.DOV_KURU, X.DOV_GIREN, X.DOV_CIKAN, X.USER_NAME, X.USER_ACT, X.USER_TIME'],
+    'stok_donusum' => ['STOKDONUSUM', 'X.REF, X.TARIH, X.BELGE_NO, X.STOK_REF, X.CARI_REF, X.ACIKLAMA, X.ACIKLAMA2, X.SUBE_REF, X.ADET, X.DARALI, X.DARA, '
+        . 'X.SAFI, X.FIYAT, X.TUTAR, X.USER_NAME, X.USER_ACT, X.USER_TIME'],
+    'stok_donusum_detay' => ['STOKDONUSUMDETAY', 'X.REF, X.BELGE_REF, X.CARI_REF, X.STOK_REF, X.AMBALAJ_REF, X.AMB_DARA, X.ADET, X.DARALI, X.DARA, X.SAFI, X.FIYAT, X.TUTAR'],
+    'transfer' => ['TRANSFERFISI', 'X.REF, X.TARIH, X.BELGE_NO, X.BELGE_TOPLAMI, X.GONDEREN_SUBE_REF, X.GONDEREN_DEPO_REF, X.ALAN_SUBE_REF, X.ALAN_DEPO_REF, '
+        . 'X.ACIKLAMA, X.SUBE_REF, X.USER_NAME, X.USER_ACT, X.USER_TIME'],
+    'transfer_detay' => ['TRANSFERFISIDETAY', 'X.REF, X.BELGE_REF, X.SATIR_NO, X.STOK_REF, X.ADET, X.MIKTAR, X.ILK_FIYAT, X.FIYAT, X.NET_TUTAR, X.PARTI_NO, X.ACIKLAMA'],
+];
+
+/**
+ * Ek ayna değişiklik imzası: modül → [[tablo, toplanacak ifadeler], …] + GUNCE tipleri. Detay ekleme GUNCE'ye düşmeyebilir (çek hareketi
+ * hiç yazılmaz; stok dönüşüm eklemesi 'PF' yazar) — sayı + en büyük REF + tutar toplamları bunu yakalar. Tek öğeli liste = GUNCE tipleri.
+ * Her ifadenin takma adı olmalı (adsız SUM/MAX aynı adı alır, satır dizisinde birbirini ezer).
+ */
+const SEBO_EK_AYNA_IMZA = [
+    'cek' => [['CEKDEKONT', 'MAX(USER_TIME) AS A1, SUM(GIREN) AS A2, SUM(CIKAN) AS A3, SUM(VADE - CAST(\'2000-01-01\' AS DATE)) AS A4'],
+              ['CEKDEKONTDETAY', 'MAX(USER_TIME) AS A1, SUM(ISLEM_TIPI) AS A2, SUM(CARI_REF) AS A3, SUM(KASA_REF) AS A4'], ['CK']],
+    'dovizli_fis' => [['DOVIZLIFISHAREKET', 'MAX(USER_TIME) AS A1, SUM(GIREN) AS A2, SUM(CIKAN) AS A3, SUM(DOV_GIREN) AS A4, SUM(DOV_CIKAN) AS A5, SUM(ETKISIZ) AS A6'], ['DC']],
+    'stok_donusum' => [['STOKDONUSUM', 'MAX(USER_TIME) AS A1, SUM(ADET) AS A2, SUM(SAFI) AS A3, SUM(TUTAR) AS A4'],
+                       ['STOKDONUSUMDETAY', 'SUM(ADET) AS A1, SUM(SAFI) AS A2, SUM(TUTAR) AS A3, SUM(STOK_REF) AS A4'], ['SD']],
+    'transfer' => [['TRANSFERFISI', 'MAX(USER_TIME) AS A1, SUM(BELGE_TOPLAMI) AS A2'], ['TRANSFERFISIDETAY', 'SUM(MIKTAR) AS A1, SUM(NET_TUTAR) AS A2, SUM(STOK_REF) AS A3'], ['TR']],
+];
+
 /** Kasa hareketi sabit kolon listesi (KASAHAREKET; kasa ve hareket tipi adı alt sorguyla). */
 const SEBO_KASA_KOLON = 'K.REF, K.TARIH, K.BELGE_NO, K.BELGE_TIPI, K.BELGE_REF, K.KASA_REF, (SELECT T.ADI FROM KASATANIM T WHERE T.REF = K.KASA_REF) AS KASA_ADI, '
     . 'K.CARI_REF, K.HAREKET_TIPI_REF, (SELECT H.ADI FROM KASAHAREKETTIP H WHERE H.REF = K.HAREKET_TIPI_REF) AS HAREKET_TIPI_ADI, K.GIREN, K.CIKAN, '
@@ -664,7 +732,7 @@ const SEBO_YUKLEME_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMB
 /** Palet başlığı sabit kolon listesi (IHRACATPALET, 15 kolon). */
 const SEBO_PALET_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, ACIKLAMA2, YUKLEME_REF, SUBE_REF, TRN_SUBE_REF, USER_NAME, USER_ACT, USER_TIME';
 
-final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboAlisKaynagi, SeboStokGirisKaynagi, SeboKasaKaynagi, SeboCariHareketKaynagi, SeboMaliyetKaynagi, SeboTazelenebilir
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboAlisKaynagi, SeboStokGirisKaynagi, SeboKasaKaynagi, SeboCariHareketKaynagi, SeboSatisKaynagi, SeboEkAynaKaynagi, SeboMaliyetKaynagi, SeboTazelenebilir
 {
     private ?PDO $pdo = null;
     private bool $surucuSaltOkunur = false;
@@ -1079,6 +1147,63 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         if (!$r) return [];
         return $this->sec('SELECT ' . SEBO_ALIS_DETAY_KOLON . ' FROM STOKGIRISFISIDETAY D WHERE D.BELGE_REF IN ('
             . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY D.BELGE_REF, D.REF', $r);
+    }
+
+    // --- Satış faturası aynası (alış faturasıyla aynı kolonlar; GUNCE 'SF') -----------------------------
+
+    public function satisGunce(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec("SELECT FIRST $limit REF, BELGE_REF, USER_ACT FROM GUNCE WHERE BELGE_TIPI = ? AND REF > ? ORDER BY REF", [SEBO_SATIS_GUNCE_TIPI, max(0, $sonra)]);
+    }
+
+    public function satisBasliklarAralik(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_ALIS_BASLIK_KOLON . ' FROM SATISFATURASI F WHERE F.REF > ? ORDER BY F.REF', [max(0, $sonra)]);
+    }
+
+    public function satisBasliklarRef(array $refler): array
+    {
+        $r = self::refListesi($refler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_ALIS_BASLIK_KOLON . ' FROM SATISFATURASI F WHERE F.REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY F.REF', $r);
+    }
+
+    public function satisDetaylar(array $belgeRefler): array
+    {
+        $r = self::refListesi($belgeRefler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_ALIS_DETAY_KOLON . ' FROM SATISFATURADETAY D WHERE D.BELGE_REF IN ('
+            . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY D.BELGE_REF, D.REF', $r);
+    }
+
+    // --- Ek aynalar (çek, dövizli fiş, stok dönüşüm, transfer; imza + tam okuma) ------------------------
+
+    public function ekAynaImza(string $modul): string
+    {
+        $tanim = SEBO_EK_AYNA_IMZA[$modul] ?? throw new SeboHata(SeboHata::BEKCI, 'Bilinmeyen ek ayna modülü: ' . $modul);
+        $parca = [];
+        foreach ($tanim as $t) {
+            if (count($t) === 1) {   // GUNCE tipleri
+                $tipler = $t;
+                $parca[] = $this->sec('SELECT COUNT(*) AS N, MAX(REF) AS M FROM GUNCE WHERE BELGE_TIPI IN (' . implode(', ', array_fill(0, count($tipler), '?')) . ')', $tipler)[0] ?? [];
+                continue;
+            }
+            $tablo = self::tabloAdi($t[0]);
+            $parca[] = $this->sec("SELECT COUNT(*) AS N, MAX(REF) AS M, {$t[1]} FROM $tablo")[0] ?? [];
+        }
+        // Sayısal değerler biçimden bağımsız olsun (sürücü '12.5000' ya da 12.5 döndürebilir).
+        $norm = array_map(static fn(array $r): array => array_map(static fn($v) => is_numeric($v) ? rtrim(rtrim(number_format((float)$v, 4, '.', ''), '0'), '.') : (string)$v, array_values($r)), $parca);
+        return sha1($modul . '|' . json_encode($norm));
+    }
+
+    public function ekAynaSatirlar(string $kume, int $sonra, int $limit): array
+    {
+        [$tablo, $kolon] = SEBO_EK_AYNA_SQL[$kume] ?? throw new SeboHata(SeboHata::BEKCI, 'Bilinmeyen ek ayna kümesi: ' . $kume);
+        $tablo = self::tabloAdi($tablo);
+        $limit = max(1, min(5000, $limit));
+        return $this->sec("SELECT FIRST $limit $kolon FROM $tablo X WHERE X.REF > ? ORDER BY X.REF", [max(0, $sonra)]);
     }
 
     // --- Kasa fişi aynası (KASAHAREKET; GUNCE 'KF') ------------------------------------------------------

@@ -269,15 +269,19 @@ function sebo_cari_ekstre(PDO $pdo, array $f): array
 
 /**
  * Belge tipi → aynadaki belge tablosu ve sayfası. Aynası kurulu olmayan / izni olmayan tip bağlantısız gösterilir.
- * @return array<string,array{tablo:string,sayfa:string}>
+ * `bag` = bağlantı: ref → sayfa.php?ref=<SEBO REF> (ayrıntı sayfası var) · belge → sayfa.php?belge=<no> (tek satırlı belge, liste süzgeci).
+ * @return array<string,array{tablo:string,sayfa:string,bag:string}>
  */
 function sebo_cari_belge_aynalari(): array
 {
     return [
-        'AF' => ['tablo' => 'sebo_alis_faturalari', 'sayfa' => 'sebo_alis_faturalari'],
-        'İF' => ['tablo' => 'sebo_ihracat_faturalari', 'sayfa' => 'sebo_ihracat_faturalari'],
-        'SG' => ['tablo' => 'sebo_stok_giris_fisleri', 'sayfa' => 'sebo_stok_giris_fisleri'],
-        'KF' => ['tablo' => 'sebo_kasa_hareketleri', 'sayfa' => 'sebo_kasa_fisleri'],
+        'AF' => ['tablo' => 'sebo_alis_faturalari', 'sayfa' => 'sebo_alis_faturalari', 'bag' => 'ref'],
+        'İF' => ['tablo' => 'sebo_ihracat_faturalari', 'sayfa' => 'sebo_ihracat_faturalari', 'bag' => 'ref'],
+        'SF' => ['tablo' => 'sebo_satis_faturalari', 'sayfa' => 'sebo_satis_faturalari', 'bag' => 'ref'],
+        'SG' => ['tablo' => 'sebo_stok_giris_fisleri', 'sayfa' => 'sebo_stok_giris_fisleri', 'bag' => 'ref'],
+        'KF' => ['tablo' => 'sebo_kasa_hareketleri', 'sayfa' => 'sebo_kasa_fisleri', 'bag' => 'belge'],
+        'CK' => ['tablo' => 'sebo_cek_dekontlari', 'sayfa' => 'sebo_cek_dekontu', 'bag' => 'ref'],         // v658; CARIHAREKET.BELGE_REF = CEKDEKONT.REF
+        'DC' => ['tablo' => 'sebo_dovizli_fisler', 'sayfa' => 'sebo_dovizli_cari_fisleri', 'bag' => 'belge'], // v658; = DOVIZLIFISHAREKET.REF
     ];
 }
 
