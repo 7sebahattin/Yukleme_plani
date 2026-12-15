@@ -4,7 +4,7 @@
 //   HKS_CRED_KEY=test-ana-anahtar-0123456789abcdef php scripts/sebo_oto_esleme_smoke.php   → çıkış 0 = hepsi geçti
 // Dosya tabanlı geçici SQLite; GERÇEK cari / stok / depo şemaları ve yazma çekirdekleri. SEBO'ya (Firebird) dokunmaz.
 // Kapsam: önizleme yazmaz · aynı ad/kod → mevcut karta bağ (belirsizde en küçük id) · yoksa kart açılır (cari tip, stok tip/birim,
-//         ambalaj/palet tipi + dara, depo) · aynı adlı ikinci SEBO kartı yeni karta bağlanır (çift kart yok) · kullanıcı açılmaz ·
+//         ambalaj/palet tipi + dara) · yalnız kod tutan karta bağlanmaz · şube/depo açılmaz · aynı adlı ikinci SEBO kartı yeni karta bağlanır (çift kart yok) · kullanıcı açılmaz ·
 //         kapsam kullanılan/hepsi · silinmiş SEBO kartı işlenmez · ikinci çalıştırma boş · izin yoksa kart açılmaz ama eşler ·
 //         sayfa + uç kapıları, CSRF, audit.
 // =========================================================
@@ -12,6 +12,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/_cari_test_lib.php';
 require_once $ROOT . '/config/sebo_oto_esleme.php';
 sebo_oto_cekirdekleri_yukle();
+require_once $ROOT . '/config/depo_core.php';   // yalnız test: yerel depo kurulumu (çekirdek depo açmaz)
 
 putenv('HKS_CRED_KEY=test-ana-anahtar-0123456789abcdef');
 $db = db();
@@ -52,10 +53,11 @@ $kart('ambalaj', '41', 'A41', 'PLASTİK KASA', 6, [], 1.8);
 $kart('palet', '51', 'P51', 'EURO PALET', 6, [], 25.0);
 $kart('sube', '61', '1', 'Merkez', 6);
 $kart('depo', '71', '1', 'SOĞUK HAVA', 0);
+$kart('cari', '29', 'C00001', 'BAŞKA FİRMA', 1, ['musteri' => 1]);   // kodu yerel C00001 ile aynı, adı farklı → bağlanmamalı
 $kart('kullanici', 'SEBOKUL1', 'SEBOKUL1', 'KULLANICI 1', 5);
 $kart('kullanici', 'SEBOKUL9', 'SEBOKUL9', 'YABANCI', 1);
 sebo_esleme_kaydet($db, 'cari', '27', (int)$c1, false, 'ELLE', 1);
-$tumIzin = ['cari' => true, 'stok' => true, 'depo' => true];
+$tumIzin = ['cari' => true, 'stok' => true];
 
 echo "\n=== 2. Önizleme ===\n";
 $esSay = (int)$tek('SELECT COUNT(*) FROM sebo_esleme');
@@ -63,8 +65,8 @@ $cariSay = (int)$tek('SELECT COUNT(*) FROM cari_kartlar');
 $on = sebo_oto_esle($db, 'kullanilan', false, 1, $tumIzin);
 $tt = $on['turler'];
 ok('önizleme hiçbir şey yazmaz', (int)$tek('SELECT COUNT(*) FROM sebo_esleme') === $esSay && (int)$tek('SELECT COUNT(*) FROM cari_kartlar') === $cariSay);
-ok('önizleme cari: 2 mevcut (21, 22) + 2 yeni kart (23, 28) + 24 sanal yeni karta eşlenir', $tt['cari']['esle'] === 3 && $tt['cari']['yeni'] === 2, json_encode($tt['cari']));
-ok('önizleme stok 1+1 · ambalaj 0+1 · palet 0+1 · şube 1+0 · depo 0+1', [$tt['stok']['esle'], $tt['stok']['yeni'], $tt['ambalaj']['yeni'], $tt['palet']['yeni'], $tt['sube']['esle'], $tt['depo']['yeni']] === [1, 1, 1, 1, 1, 1]);
+ok('önizleme cari: 2 mevcut (21, 22) + 3 yeni kart (23, 28, 29) + 24 sanal yeni karta eşlenir', $tt['cari']['esle'] === 3 && $tt['cari']['yeni'] === 3, json_encode($tt['cari']));
+ok('önizleme stok 1+1 · ambalaj 0+1 · palet 0+1 · şube 1+0 · depo açılmaz (atla + neden)', [$tt['stok']['esle'], $tt['stok']['yeni'], $tt['ambalaj']['yeni'], $tt['palet']['yeni'], $tt['sube']['esle'], $tt['depo']['yeni'], $tt['depo']['atla']] === [1, 1, 1, 1, 1, 0, 1] && str_contains($tt['depo']['neden'], 'Depo Tanımları'));
 ok('önizleme kullanıcı: 1 eşlenir, 1 atlanır (açılmaz) + neden', $tt['kullanici']['esle'] === 1 && $tt['kullanici']['atla'] === 1 && str_contains($tt['kullanici']['neden'], 'elle'));
 
 echo "\n=== 3. Uygula ===\n";
@@ -86,7 +88,9 @@ $ka = stok_kart_oku($db, (int)$yer('ambalaj', '41'));
 $pa = stok_kart_oku($db, (int)$yer('palet', '51'));
 ok('ambalaj: malzeme + ambalaj tipi KASA + dara 1,8', $ka['tip'] === 'malzeme' && (int)$ka['ambalaj_tip_id'] === sebo_oto_ambalaj_tip_id($db, 'kasa') && abs((float)$ka['birim_dara_kg'] - 1.8) < 0.001, json_encode($ka));
 ok('palet: ambalaj tipi PALET + dara 25; eşleme seçeneklerinde görünür', (int)$pa['ambalaj_tip_id'] === sebo_oto_ambalaj_tip_id($db, 'palet') && abs((float)$pa['birim_dara_kg'] - 25) < 0.001 && isset(sebo_yerel_secenekler($db, 'palet')[(int)$pa['id']]));
-ok('şube "Merkez" → mevcut depo MERKEZ; depo SOĞUK HAVA yeni depo', (int)$yer('sube', '61') === (int)$d1 && depo_getir($db, (int)$yer('depo', '71'))['ad'] === 'SOĞUK HAVA');
+ok('şube "Merkez" → mevcut depo MERKEZ; depo SOĞUK HAVA AÇILMADI', (int)$yer('sube', '61') === (int)$d1 && $yer('depo', '71') === false && (int)$tek('SELECT COUNT(*) FROM depolar') === 1);
+ok('yalnız kod tutan (C00001, ad farklı) karta BAĞLANMAZ; yeni kart açılır', (int)$yer('cari', '29') !== (int)$c1 && cari_kart_oku($db, (int)$yer('cari', '29'))['unvan'] === 'BAŞKA FİRMA');
+ok('tek kart doğrudan id ile bulunur (liste sınırına takılmaz)', array_keys(sebo_yerel_secenekler($db, 'cari', (int)$c2)) === [(int)$c2] && sebo_yerel_secenekler($db, 'cari', 999999) === []);
 ok('kullanıcı: ad eşleşen bağlandı; yabancı açılmadı', (int)$yer('kullanici', 'SEBOKUL1') === 1 && $yer('kullanici', 'SEBOKUL9') === false && (int)$tek('SELECT COUNT(*) FROM users') === 3);
 ok('audit: özet "oto_esle" + kart create kayıtları', (int)$tek("SELECT COUNT(*) FROM audit_log WHERE module='sebo_esleme' AND action='oto_esle'") === 1
     && (int)$tek("SELECT COUNT(*) FROM audit_log WHERE module='cari' AND action='create'") >= 5 && (int)$tek("SELECT COUNT(*) FROM audit_log WHERE module='stok' AND action='create'") >= 4);
@@ -98,7 +102,7 @@ $h = sebo_oto_esle($db, 'hepsi', false, 1, $tumIzin);
 ok('kapsam "hepsi": kullanılmayan cari (25) de yeni açılır; silinmiş yine yok', $h['turler']['cari']['yeni'] === 1 && $h['turler']['cari']['esle'] === 0);
 $kart('stok', '33', 'S33', 'AYVA', 1);
 $kart('stok', '34', 'S34', 'elma', 1);
-$iz = sebo_oto_esle($db, 'kullanilan', true, 1, ['cari' => false, 'stok' => false, 'depo' => false]);
+$iz = sebo_oto_esle($db, 'kullanilan', true, 1, ['cari' => false, 'stok' => false]);
 ok('izin yokken: kart açılmaz (atla + neden), eşleşen yine eşlenir', $iz['turler']['stok']['atla'] === 1 && $iz['turler']['stok']['esle'] === 1 && str_contains($iz['turler']['stok']['neden'], 'yetkiniz yok')
     && $yer('stok', '33') === false && (int)$yer('stok', '34') === (int)$yer('stok', '32'));
 try { sebo_oto_esle($db, 'uydurma', false, 1, $tumIzin); $ok = false; } catch (InvalidArgumentException $e) { $ok = true; }
@@ -106,7 +110,14 @@ ok('geçersiz kapsam reddedilir', $ok);
 
 echo "\n=== 5. Sayfa + uç ===\n";
 $CSRF = 'test-csrf-belirteci';
-$rw = ['muhasebe.sebo_esleme.read', 'muhasebe.sebo_esleme.edit'];
+$rw = ['muhasebe.sebo_esleme.read', 'muhasebe.sebo_esleme.edit', 'ui.sebo.oto_esle'];
+$r = cari_t_istek(['dosya' => 'sebo_esleme.php', 'admin' => false, 'perms' => ['muhasebe.sebo_esleme.read', 'muhasebe.sebo_esleme.edit'], 'get' => ['oto' => 'hepsi']]);
+ok('read+edit ama ui.sebo.oto_esle YOK: kart görünmez (varsayılan kapalı)', $r['hata'] === null && !str_contains($r['govde'], 'oto-esleme'), (string)$r['hata']);
+$r = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => false, 'perms' => ['muhasebe.sebo_esleme.read', 'muhasebe.sebo_esleme.edit'], 'post' => ['islem' => 'oto_esle', 'kapsam' => 'hepsi', 'csrf' => 'test-csrf-belirteci']]);
+ok('read+edit ama ui.sebo.oto_esle YOK: oto_esle POST reddedilir', $r['kod'] === 403 || str_contains((string)$r['hata'], 'forbidden') || str_contains((string)($r['flash']['msg'] ?? ''), 'forbidden'));
+$r = cari_t_istek(['dosya' => 'sebo_esleme.php', 'admin' => true]);
+ok('önizleme yalnız istenince: ?oto yokken tablo/düğme yok, Önizle var', $r['hata'] === null && str_contains($r['govde'], 'id="oto-esleme"') && str_contains($r['govde'], '>Önizle<') && !str_contains($r['govde'], 'value="oto_esle"'));
+ok('içerik kataloğu: ui.sebo.oto_esle since = 0, tohumda yok', (function () use ($ROOT): bool { foreach (role_content_catalog() as $gr) foreach ($gr as $ogeler) if (isset($ogeler['ui.sebo.oto_esle'])) return (int)($ogeler['ui.sebo.oto_esle']['since'] ?? -1) === 0 && !str_contains((string)file_get_contents($ROOT . '/config/helpers.php'), 'ui.sebo.oto_esle'); return false; })());
 $r = cari_t_istek(['dosya' => 'sebo_esleme.php', 'admin' => false, 'perms' => ['muhasebe.sebo_esleme.read']]);
 ok('yalnız read: Özet açılır, otomatik eşleme kartı YOK', $r['hata'] === null && str_contains($r['govde'], 'Eşleşme raporu') && !str_contains($r['govde'], 'oto-esleme'), (string)$r['hata']);
 $r = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => false, 'perms' => ['muhasebe.sebo_esleme.read'], 'post' => ['islem' => 'oto_esle', 'kapsam' => 'hepsi', 'csrf' => $CSRF]]);
@@ -116,7 +127,7 @@ ok('yönetici: kart + önizleme tablosu + düğme (hepsi kapsamı seçili)', $r[
 $r = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'oto_esle', 'kapsam' => 'hepsi']]);
 ok('CSRF yoksa yazma yok', $yer('cari', '25') === false);
 $r = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => false, 'perms' => $rw, 'post' => ['islem' => 'oto_esle', 'kapsam' => 'hepsi', 'csrf' => $CSRF]]);
-ok('read+edit (cari/stok/depo izni yok): yalnız eşler, kart açmaz; flash özet', $r['hata'] === null && $yer('cari', '25') === false && $yer('stok', '33') === false && str_contains((string)json_encode($r['flash'], JSON_UNESCAPED_UNICODE), 'Otomatik eşleme'), json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
+ok('read+edit+ui.sebo.oto_esle (cari/stok izni yok): yalnız eşler, kart açmaz; flash özet', $r['hata'] === null && $yer('cari', '25') === false && $yer('stok', '33') === false && str_contains((string)json_encode($r['flash'], JSON_UNESCAPED_UNICODE), 'Otomatik eşleme'), json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
 $r = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'oto_esle', 'kapsam' => 'hepsi', 'csrf' => $CSRF]]);
 ok('yönetici uç: hepsi kapsamında 25 ve 33 açılıp eşlendi; Özet\'e döner', $r['hata'] === null && $yer('cari', '25') !== false && $yer('stok', '33') !== false
     && (bool)array_filter($r['basliklar'], fn($x) => str_contains($x, 'sebo_esleme.php?sekme=ozet')), json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);

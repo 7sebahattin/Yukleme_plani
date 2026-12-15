@@ -2,7 +2,7 @@
 // =========================================================
 // sebo_esleme.php — SEBO Eşleme (Faz 1). YALNIZ GET; yazmalar sebo_esleme_kaydet.php'de.
 //   ?sekme=ozet|cari|stok|ambalaj|palet|sube|kullanici|kopru  ?suzgec=kullanilan_eslesmemis|eslesmemis|eslesmis|hepsi  ?q=
-//   ?sekme=ozet&oto=kullanilan|hepsi → Otomatik eşleme önizlemesi (yalnız eşleme yazma yetkisiyle)
+//   ?sekme=ozet&oto=kullanilan|hepsi → Otomatik eşleme önizlemesi (yalnız sebo_oto_esle_can(): eşleme yazma + ui.sebo.oto_esle)
 //   ?sekme=kopru&paket=1 → köprü ajanı paketi (zip; SIR İÇERMEZ; yalnız yönetici)
 // SEBO kartları köprü ajanının gönderdiği anlık görüntüdür (SEBO'daki gibi). Eşleme İNSAN işidir: öneri gösterilir; Özet'teki "Otomatik eşleme" kartı onayla toplu eşler (v659).
 // Kapılar: sayfa sebo_esleme_can() (Roller › muhasebe.sebo_esleme.read; VARSAYILAN KAPALI, yönetici her zaman) ·
@@ -68,30 +68,34 @@ if ($sekme === 'ozet') {
     $ozet = sebo_esleme_ozet($pdo);
     echo '<div class="card"><h2>Köprü</h2><p><span class="sebo-rozet sebo-' . h($canli) . '">' . h($canliEt) . '</span> · Son nabız: ' . h($tarih($kopru['son_nabiz'] ?? null))
         . ' · İstek: <b>' . (($kopru['durum_istek'] ?? 'dur') === 'calis' ? 'Çalış' : 'Durdurulmuş') . '</b></p></div>';
-    if ($yaz) {
+    if (sebo_oto_esle_can()) {
         $kapsamlar = sebo_oto_kapsamlar();
-        $okap = isset($kapsamlar[(string)($_GET['oto'] ?? '')]) ? (string)$_GET['oto'] : 'kullanilan';
-        $on = sebo_oto_esle($pdo, $okap, false, 0, sebo_oto_izin());
+        $oto = (string)($_GET['oto'] ?? '');
+        $okap = isset($kapsamlar[$oto]) ? $oto : 'kullanilan';
         echo '<div class="card" id="oto-esleme"><h2>Otomatik eşleme</h2>'
-            . '<p class="muted">Eşlemesi olmayan SEBO kartı aynı adlı ya da aynı kodlu kartımıza bağlanır; bulunamazsa bizde yeni kart açılıp bağlanır. Kullanıcılar açılmaz, elle eşlenir. «Kullanılan kartlar» = palet fişlerinde geçenler (şube, depo ve kullanıcının tümü).</p>'
-            . '<form method="get" class="sebo-suzgec"><input type="hidden" name="sekme" value="ozet"><label>Kapsam <select name="oto" onchange="this.form.submit()">';
+            . '<p class="muted">Eşlemesi olmayan SEBO kartı aynı adlı kartımıza bağlanır; bulunamazsa bizde yeni cari / stok kartı açılıp bağlanır. Şube, depo ve kullanıcı açılmaz, yalnız eşlenir. «Kullanılan kartlar» = palet fişlerinde geçenler.</p>'
+            . '<form method="get" class="sebo-suzgec"><input type="hidden" name="sekme" value="ozet"><label>Kapsam <select name="oto">';
         foreach ($kapsamlar as $k => $et) echo '<option value="' . h($k) . '"' . ($k === $okap ? ' selected' : '') . '>' . h($et) . '</option>';
-        echo '</select></label><noscript><button class="btn" type="submit">Göster</button></noscript></form>';
-        echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Tür</th><th class="sayi">Mevcut karta eşlenecek</th><th class="sayi">Yeni kart açılacak</th><th class="sayi">Atlanacak</th><th>Not</th></tr></thead><tbody>';
-        foreach ($on['turler'] as $t => $o) {
-            if ($o['esle'] + $o['yeni'] + $o['atla'] + $o['hata'] === 0) continue;   // işi olmayan tür gösterilmez
-            echo '<tr><td>' . h($turler[$t][0]) . '</td><td class="sayi">' . $o['esle'] . '</td><td class="sayi">' . $o['yeni'] . '</td><td class="sayi">' . $o['atla'] . '</td><td>' . h($o['neden']) . '</td></tr>';
-        }
-        $ot = $on['toplam'];
-        if ($ot['esle'] + $ot['yeni'] + $ot['atla'] + $ot['hata'] === 0) echo '<tr><td colspan="5">Bu kapsamda eşlemesi olmayan SEBO kartı yok.</td></tr>';
-        echo '</tbody></table></div>';
-        if ($ot['esle'] + $ot['yeni'] > 0) {
-            $onay = $ot['esle'] . ' kart mevcut karta eşlenecek, ' . $ot['yeni'] . ' yeni kart açılacak. Devam?';
-            echo '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form" onsubmit="return confirm(' . h(json_encode($onay, JSON_UNESCAPED_UNICODE)) . ')">'
-                . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="oto_esle"><input type="hidden" name="kapsam" value="' . h($okap) . '">'
-                . '<button type="submit" class="btn btn-primary">Otomatik eşle (' . ($ot['esle'] + $ot['yeni']) . ' kart)</button></form>';
-        } else {
-            echo '<p class="muted">Bu kapsamda otomatik eşlenecek kart yok.</p>';
+        echo '</select></label><button class="btn" type="submit">Önizle</button></form>';
+        if (isset($kapsamlar[$oto])) {   // önizleme yalnız istenince (büyük veride Özet her açılışta yavaşlamasın)
+            $on = sebo_oto_esle($pdo, $okap, false, 0, sebo_oto_izin());
+            echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Tür</th><th class="sayi">Mevcut karta eşlenecek</th><th class="sayi">Yeni kart açılacak</th><th class="sayi">Atlanacak</th><th>Not</th></tr></thead><tbody>';
+            foreach ($on['turler'] as $t => $o) {
+                if ($o['esle'] + $o['yeni'] + $o['atla'] + $o['hata'] === 0) continue;   // işi olmayan tür gösterilmez
+                $not = trim($o['neden'] . ($o['hata'] > 0 ? ' ' . $o['hata'] . ' kart işlenemez: ' . implode(' · ', $o['hatalar']) : ''));
+                echo '<tr><td>' . h($turler[$t][0]) . '</td><td class="sayi">' . $o['esle'] . '</td><td class="sayi">' . $o['yeni'] . '</td><td class="sayi">' . ($o['atla'] + $o['hata']) . '</td><td>' . h($not) . '</td></tr>';
+            }
+            $ot = $on['toplam'];
+            if ($ot['esle'] + $ot['yeni'] + $ot['atla'] + $ot['hata'] === 0) echo '<tr><td colspan="5">Bu kapsamda eşlemesi olmayan SEBO kartı yok.</td></tr>';
+            echo '</tbody></table></div>';
+            if ($ot['esle'] + $ot['yeni'] > 0) {
+                $onay = $ot['esle'] . ' kart mevcut karta eşlenecek, ' . $ot['yeni'] . ' yeni kart açılacak. Devam?';
+                echo '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form" onsubmit="return confirm(' . h(json_encode($onay, JSON_UNESCAPED_UNICODE)) . ')">'
+                    . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="oto_esle"><input type="hidden" name="kapsam" value="' . h($okap) . '">'
+                    . '<button type="submit" class="btn btn-primary">Otomatik eşle (' . ($ot['esle'] + $ot['yeni']) . ' kart)</button></form>';
+            } else {
+                echo '<p class="muted">Bu kapsamda otomatik eşlenecek kart yok.</p>';
+            }
         }
         echo '</div>';
     }

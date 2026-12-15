@@ -3,7 +3,7 @@
 // sebo_esleme_kaydet.php — SEBO Eşleme: TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
 // Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → şema kapısı → sayfa kapısı → işleme göre kapı.
 // İşlemler (`islem`): esle · kaldir (sebo_esleme_yaz_can = muhasebe.sebo_esleme.edit) ·
-//   oto_esle (sebo_esleme_yaz_can; yeni kart açma ayrıca sebo_oto_izin(): cari/stok = hizli_kart_izin, depo = yönetici) ·
+//   oto_esle (sebo_oto_esle_can = eşleme yazma + içerik ui.sebo.oto_esle; yeni kart açma ayrıca sebo_oto_izin(): cari/stok = hizli_kart_izin) ·
 //   kopru_calis · kopru_dur · kopru_tam · anahtar_uret (sebo_kopru_yonet_can = YALNIZ yönetici).
 // SEBO'ya (Firebird) hiçbir şey yazmaz; yalnız MySQL'deki sebo_esleme / sebo_kopru. Hepsi audit_log_event yazar (çekirdekte).
 // =========================================================
@@ -49,7 +49,7 @@ try {
             $git('success', 'SEBO ' . (string)$r['yeni']['sebo_anahtar'] . ' eşlendi' . ((int)$r['yeni']['birincil'] === 1 ? ' (birincil).' : '.'), $tur);
 
         case 'oto_esle':
-            if (!sebo_esleme_yaz_can()) forbidden('SEBO eşlemesi düzenleme yetkiniz yok.');
+            if (!sebo_oto_esle_can()) forbidden('Otomatik eşleme yetkiniz yok.');
             $kapsam = (string)($_POST['kapsam'] ?? '');
             if (!isset(sebo_oto_kapsamlar()[$kapsam])) $git('error', 'Geçersiz kapsam.', 'ozet');
             @set_time_limit(300);
