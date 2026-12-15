@@ -394,7 +394,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
         SeboPaletYazici::dbAdi($fbAyar), $fabrika);
     $eskiAjan = new KopruAjani($anahtar, $eskiKaynak, $tasima, new AjanDurum($GEC . '/durum_eski.json'), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
         SeboPaletYazici::dbAdi($fbAyar), $fabrika);
-    ok('ajan sürümü 1.8.0', SEBO_AJAN_SURUM === '1.8.0');
+    ok('ajan sürümü 1.9.0', SEBO_AJAN_SURUM === '1.9.0');
 
     // Önceki bölümlerin bekleyen işleri temizlenir; ilk tur: aynalar (palet + yükleme) SEBO'dan okunur.
     $sql("UPDATE sebo_sync_jobs SET durum = 'iptal' WHERE durum IN ('kuyrukta', 'tekrar_dene', 'calisiyor', 'belirsiz')");

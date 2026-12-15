@@ -25,7 +25,9 @@ require_once __DIR__ . '/buyuk_harf.php';
 require_once __DIR__ . '/sebo_palet_core.php';   // Faz 2: palet fişi aynası (palet · palet_sil · palet_tam_bitti)
 require_once __DIR__ . '/sebo_yukleme_core.php'; // Araç yükleme aynası (yukleme · yukleme_sil · yukleme_tam_bitti)
 require_once __DIR__ . '/sebo_fatura_core.php';  // İhracat faturası aynası (fatura · fatura_sil · fatura_tam_bitti)
-require_once __DIR__ . '/sebo_alis_core.php';    // Alış faturası aynası (alis · alis_sil · alis_tam_bitti)
+require_once __DIR__ . '/sebo_alis_core.php';    // Alış faturası + stok giriş fişi aynası (alis · stok_giris · *_sil · *_tam_bitti)
+require_once __DIR__ . '/sebo_kasa_core.php';    // Kasa fişi aynası (kasa · kasa_sil · kasa_tam_bitti)
+require_once __DIR__ . '/sebo_cari_hareket_core.php'; // Cari hareketleri aynası (cari_hareket · cari_hareket_tam_bitti; yalnız tam okuma)
 require_once __DIR__ . '/sebo_maliyet_core.php'; // Maliyet tanımları aynası (maliyet: reçeteler + ortak tanımlar + güncel fiyatlar)
 require_once __DIR__ . '/sebo_gonderim_core.php'; // Faz 3: SEBO'ya gönderim kuyruğu (gonderim_al · gonderim_rezerv · gonderim_sonuc)
 require_once __DIR__ . '/sebo_yukleme_gonderim_core.php'; // araç yükleme gönderimi (taslak + hazırlık; kuyruk/köprü ucu sebo_gonderim_core ile ortak)
@@ -204,6 +206,14 @@ function sebo_kopru_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi = 
             'alis'             => sebo_kopru_alis($pdo, $veri),
             'alis_sil'         => sebo_kopru_alis_sil($pdo, $veri),
             'alis_tam_bitti'   => sebo_kopru_alis_tam_bitti($pdo, $veri),
+            'stok_giris'           => sebo_kopru_alis($pdo, $veri, 'stok_giris'),
+            'stok_giris_sil'       => sebo_kopru_alis_sil($pdo, $veri, 'stok_giris'),
+            'stok_giris_tam_bitti' => sebo_kopru_alis_tam_bitti($pdo, $veri, 'stok_giris'),
+            'kasa'                 => sebo_kopru_kasa($pdo, $veri),
+            'kasa_sil'             => sebo_kopru_kasa_sil($pdo, $veri),
+            'kasa_tam_bitti'       => sebo_kopru_kasa_tam_bitti($pdo, $veri),
+            'cari_hareket'           => sebo_kopru_cari_hareket($pdo, $veri),
+            'cari_hareket_tam_bitti' => sebo_kopru_cari_hareket_tam_bitti($pdo, $veri),
             'maliyet'          => sebo_kopru_maliyet($pdo, $veri),
             'gonderim_al'     => sebo_kopru_gonderim_al($pdo, $veri),
             'gonderim_rezerv' => sebo_kopru_gonderim_rezerv($pdo, $veri),
@@ -242,7 +252,7 @@ function sebo_kopru_ajan_durum_temizle(mixed $d): array
     if (isset($d['palet_gunce']) && is_numeric($d['palet_gunce'])) $o['palet_gunce'] = (int)$d['palet_gunce'];
     if (isset($d['yukleme_gunce']) && is_numeric($d['yukleme_gunce'])) $o['yukleme_gunce'] = (int)$d['yukleme_gunce'];
     if (isset($d['fatura_gunce']) && is_numeric($d['fatura_gunce'])) $o['fatura_gunce'] = (int)$d['fatura_gunce'];
-    if (isset($d['alis_gunce']) && is_numeric($d['alis_gunce'])) $o['alis_gunce'] = (int)$d['alis_gunce'];
+    foreach (['alis_gunce', 'stok_giris_gunce', 'kasa_gunce', 'cari_hareket_gunce'] as $k) if (isset($d[$k]) && is_numeric($d[$k])) $o[$k] = (int)$d[$k];
     return $o;
 }
 
@@ -272,6 +282,14 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
         // Alış faturası aynası: aynı sözleşme (GUNCE 'AF'; ajan 1.8.0+)
         'alis_hazir' => sebo_alis_hazir($pdo),
         'alis_gunce' => sebo_alis_gunce_konum($pdo),
+        // Stok giriş fişi (GUNCE 'SG') + kasa fişi (GUNCE 'KF') aynaları: aynı sözleşme (ajan 1.9.0+)
+        'stok_giris_hazir' => sebo_stok_giris_hazir($pdo),
+        'stok_giris_gunce' => sebo_alis_gunce_konum($pdo, 'stok_giris'),
+        'kasa_hazir' => sebo_kasa_hazir($pdo),
+        'kasa_gunce' => sebo_kasa_gunce_konum($pdo),
+        // Cari hareketleri: yalnız tam okuma; gunce = son tam okumanın başındaki GUNCE sonu (cariyi etkileyen belgeler)
+        'cari_hareket_hazir' => sebo_cari_hareket_hazir($pdo),
+        'cari_hareket_gunce' => sebo_cari_hareket_gunce_konum($pdo),
         // Maliyet tanımları aynası (ajan 1.7.0+: 15 dakikada bir tam paket)
         'maliyet_hazir' => sebo_maliyet_hazir($pdo),
         // Faz 3: gönderim anahtarı + hedef veritabanı (ajan, bağlı olduğu FDB adı bununla aynıysa gonderim_al ister)

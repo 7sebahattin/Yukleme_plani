@@ -100,7 +100,7 @@ const html = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><base h
     await d.close();
 
     console.log('=== Statik: SEBO ekranları ===');
-    const dosyalar = ['sebo_esleme.php', 'sebo_gonderim.php', 'sebo_izleme.php', 'sebo_palet_fisleri.php', 'sebo_yukleme_fisleri.php', 'sebo_ihracat_faturalari.php', 'sebo_fatura_hazirla.php', 'sebo_alis_faturalari.php', 'config/sebo_yukleme_gonderim_ui.php'];
+    const dosyalar = ['sebo_esleme.php', 'sebo_gonderim.php', 'sebo_izleme.php', 'sebo_palet_fisleri.php', 'sebo_yukleme_fisleri.php', 'sebo_ihracat_faturalari.php', 'sebo_fatura_hazirla.php', 'sebo_alis_faturalari.php', 'config/sebo_alis_ui.php', 'sebo_kasa_fisleri.php', 'sebo_cari_hareketler.php', 'config/sebo_yukleme_gonderim_ui.php'];
     let tablo = 0, eksik = [];
     for (const f of dosyalar) {
       const k = fs.readFileSync(path.join(ROOT, f), 'utf8');

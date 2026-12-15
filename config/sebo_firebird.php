@@ -26,6 +26,9 @@ const SEBO_OKUNABILIR_TABLOLAR = [
     'IHRACATYUKLEME', 'IHRACATYUKLEMEDETAY',
     'IHRACATFATURASI', 'IHRACATFATURADETAY', 'IHRACATFATURAMALIYET', 'DOVIZTANIM',   // ihracat faturası aynası
     'ALISFATURASI', 'ALISFATURADETAY', 'BIRIMLER',   // alış faturası aynası (birim kodu BIRIMLER'den alt sorguyla)
+    'STOKGIRISFISI', 'STOKGIRISFISIDETAY',            // stok giriş fişi aynası (alış faturasıyla aynı kolonlar)
+    'KASAHAREKET', 'KASATANIM', 'KASAHAREKETTIP',    // kasa fişi aynası (kasa + hareket tipi adı alt sorguyla)
+    'CARIHAREKET',                                   // cari hareketleri aynası (tüm belgelerin cari kaydı; ekstre/bakiye)
     'GUNCE',   // Faz 1: SEBO değişiklik günlüğü (kullanıcı adları; Faz 2'de artımlı senkron)
     'AMBALAJSTOK', 'PALETSTOK', 'ORTAKMALIYETTANIM',   // maliyet tanımları aynası (reçeteler + ortak maliyet; docs/SEBO_MALIYET_COZUMLEME.md)
 ];
@@ -535,6 +538,47 @@ interface SeboAlisKaynagi
 }
 
 /**
+ * Stok giriş fişi aynası (STOKGIRISFISI + STOKGIRISFISIDETAY) ve GUNCE ('SG'). Başlık ve satır kolonları alış faturasıyla AYNI
+ * (SEBO_ALIS_BASLIK_KOLON / SEBO_ALIS_DETAY_KOLON; 2026-12-15 gerçek şemadan doğrulandı; detay → başlık bağı BELGE_REF). YAZMA YOK.
+ */
+interface SeboStokGirisKaynagi
+{
+    public function gunceSonRef(): int;
+    /** @return list<array{REF:mixed,BELGE_REF:mixed,USER_ACT:mixed}> */
+    public function stokGirisGunce(int $sonra, int $limit): array;
+    public function stokGirisBasliklarAralik(int $sonra, int $limit): array;
+    /** @param list<int> $refler */
+    public function stokGirisBasliklarRef(array $refler): array;
+    /** @param list<int> $belgeRefler */
+    public function stokGirisDetaylar(array $belgeRefler): array;
+}
+
+/**
+ * Kasa fişi aynası (KASAHAREKET; her hareket bir kayıt, satırı yok) ve GUNCE ('KF'; GUNCE.BELGE_REF = KASAHAREKET.REF). YAZMA YOK.
+ */
+interface SeboKasaKaynagi
+{
+    public function gunceSonRef(): int;
+    /** @return list<array{REF:mixed,BELGE_REF:mixed,USER_ACT:mixed}> */
+    public function kasaGunce(int $sonra, int $limit): array;
+    public function kasaHareketleriAralik(int $sonra, int $limit): array;
+    /** @param list<int> $refler */
+    public function kasaHareketleriRef(array $refler): array;
+}
+
+/**
+ * Cari hareketleri aynası (CARIHAREKET): her belgenin cari kaydı (alış/ihracat/satış faturası, stok giriş, kasa, çek, dövizli fiş).
+ * Kendi GUNCE tipi YOK (satırlar belgeyle birlikte yeniden yazılır, REF değişir) → ajan, cariyi etkileyebilen belgelerin GUNCE sonu
+ * (cariGunceSonRef: palet fişi / araç yükleme / stok dönüşüm / transfer HARİÇ) ilerleyince TAMAMINI okur.
+ */
+interface SeboCariHareketKaynagi
+{
+    public function cariGunceSonRef(): int;
+    /** @return list<array<string,mixed>> REF > $sonra, REF sırasıyla, en çok $limit */
+    public function cariHareketleriAralik(int $sonra, int $limit): array;
+}
+
+/**
  * Maliyet tanımları aynası (docs/SEBO_MALIYET_COZUMLEME.md): ambalaj/palet reçeteleri, ortak maliyet tanımları, stok kartının
  * maliyet referansı ve SEBO yordamıyla güncel maliyet fiyatı. YAZMA YOK; yordam yalnız güvenlik denetimi geçerse çağrılır.
  */
@@ -592,6 +636,21 @@ const SEBO_ALIS_DETAY_KOLON = 'D.REF, D.BELGE_REF AS BAG, D.SATIR_NO, D.STOK_REF
     . 'D.INDIRIM_ORANI1, D.INDIRIM_ORANI2, D.INDIRIM_ORANI3, D.INDIRIM_TUTARI1, D.INDIRIM_TUTARI2, D.INDIRIM_TUTARI3, D.RUSUM_ORANI, D.RUSUM_TUTARI, '
     . 'D.KDV_ORANI, D.KDV_TUTARI, D.KDV_TEV_ORANI, D.KDV_TEV_TUTARI, D.BURUT_TUTAR, D.NET_TUTAR, D.MARKA, D.PARTI_NO, D.ACIKLAMA, D.GTN';
 
+/** GUNCE.BELGE_TIPI: stok giriş fişi ('SG') ve kasa fişi ('KF'). Parametre olarak bağlanır. */
+const SEBO_STOK_GIRIS_GUNCE_TIPI = 'SG';
+const SEBO_KASA_GUNCE_TIPI = 'KF';
+/** Cari hareketi doğurmayan belge tipleri (GUNCE): palet fişi, araç yükleme, stok dönüşüm, transfer. Bunlar değişince cari aynası yeniden okunmaz. */
+const SEBO_CARI_ETKISIZ_GUNCE_TIPLERI = ['PF', 'AY', 'SD', 'TR'];
+
+/** Kasa hareketi sabit kolon listesi (KASAHAREKET; kasa ve hareket tipi adı alt sorguyla). */
+const SEBO_KASA_KOLON = 'K.REF, K.TARIH, K.BELGE_NO, K.BELGE_TIPI, K.BELGE_REF, K.KASA_REF, (SELECT T.ADI FROM KASATANIM T WHERE T.REF = K.KASA_REF) AS KASA_ADI, '
+    . 'K.CARI_REF, K.HAREKET_TIPI_REF, (SELECT H.ADI FROM KASAHAREKETTIP H WHERE H.REF = K.HAREKET_TIPI_REF) AS HAREKET_TIPI_ADI, K.GIREN, K.CIKAN, '
+    . 'K.VIRMAN_KASA_REF, K.TERS_REF, K.OZEL_KODU, K.ACIKLAMA, K.ACIKLAMA2, K.SUBE_REF, K.ETKISIZ, K.USER_NAME, K.USER_ACT, K.USER_TIME';
+
+/** Cari hareketi sabit kolon listesi (CARIHAREKET; döviz kodu DOVIZTANIM'dan alt sorguyla). */
+const SEBO_CARI_HAREKET_KOLON = 'C.REF, C.BELGE_TIPI, C.BELGE_REF, C.SATIR_REF, C.TARIH, C.CARI_REF, C.BORC, C.ALACAK, C.ACIKLAMA, C.SISTEM_ACIKLAMA, '
+    . 'C.HAREKET_SINIFI, C.SUBE_REF, C.DOV_REF, (SELECT V.ADI FROM DOVIZTANIM V WHERE V.REF = C.DOV_REF) AS DOV_KODU, C.DOV_KURU, C.DOV_BORC, C.DOV_ALACAK';
+
 /**
  * Araç yükleme başlığı sabit kolon listesi (IHRACATYUKLEME). Bilerek OKUNMAYANLAR (kişisel veri / kullanılmıyor):
  * SOFOR_TC, SOFOR_TEL, SOFOR_NOT, NOTLAR (BLOB).
@@ -605,7 +664,7 @@ const SEBO_YUKLEME_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMB
 /** Palet başlığı sabit kolon listesi (IHRACATPALET, 15 kolon). */
 const SEBO_PALET_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, ACIKLAMA2, YUKLEME_REF, SUBE_REF, TRN_SUBE_REF, USER_NAME, USER_ACT, USER_TIME';
 
-final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboAlisKaynagi, SeboMaliyetKaynagi, SeboTazelenebilir
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboAlisKaynagi, SeboStokGirisKaynagi, SeboKasaKaynagi, SeboCariHareketKaynagi, SeboMaliyetKaynagi, SeboTazelenebilir
 {
     private ?PDO $pdo = null;
     private bool $surucuSaltOkunur = false;
@@ -991,6 +1050,70 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         if (!$r) return [];
         return $this->sec('SELECT ' . SEBO_ALIS_DETAY_KOLON . ' FROM ALISFATURADETAY D WHERE D.BELGE_REF IN ('
             . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY D.BELGE_REF, D.REF', $r);
+    }
+
+    // --- Stok giriş fişi aynası (alış faturasıyla aynı kolonlar; GUNCE 'SG') ----------------------------
+
+    public function stokGirisGunce(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec("SELECT FIRST $limit REF, BELGE_REF, USER_ACT FROM GUNCE WHERE BELGE_TIPI = ? AND REF > ? ORDER BY REF", [SEBO_STOK_GIRIS_GUNCE_TIPI, max(0, $sonra)]);
+    }
+
+    public function stokGirisBasliklarAralik(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_ALIS_BASLIK_KOLON . ' FROM STOKGIRISFISI F WHERE F.REF > ? ORDER BY F.REF', [max(0, $sonra)]);
+    }
+
+    public function stokGirisBasliklarRef(array $refler): array
+    {
+        $r = self::refListesi($refler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_ALIS_BASLIK_KOLON . ' FROM STOKGIRISFISI F WHERE F.REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY F.REF', $r);
+    }
+
+    public function stokGirisDetaylar(array $belgeRefler): array
+    {
+        $r = self::refListesi($belgeRefler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_ALIS_DETAY_KOLON . ' FROM STOKGIRISFISIDETAY D WHERE D.BELGE_REF IN ('
+            . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY D.BELGE_REF, D.REF', $r);
+    }
+
+    // --- Kasa fişi aynası (KASAHAREKET; GUNCE 'KF') ------------------------------------------------------
+
+    public function kasaGunce(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec("SELECT FIRST $limit REF, BELGE_REF, USER_ACT FROM GUNCE WHERE BELGE_TIPI = ? AND REF > ? ORDER BY REF", [SEBO_KASA_GUNCE_TIPI, max(0, $sonra)]);
+    }
+
+    public function kasaHareketleriAralik(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_KASA_KOLON . ' FROM KASAHAREKET K WHERE K.REF > ? ORDER BY K.REF', [max(0, $sonra)]);
+    }
+
+    public function kasaHareketleriRef(array $refler): array
+    {
+        $r = self::refListesi($refler);
+        if (!$r) return [];
+        return $this->sec('SELECT ' . SEBO_KASA_KOLON . ' FROM KASAHAREKET K WHERE K.REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY K.REF', $r);
+    }
+
+    // --- Cari hareketleri aynası (CARIHAREKET; yalnız tam okuma) -----------------------------------------
+
+    public function cariGunceSonRef(): int
+    {
+        $haric = implode(', ', array_map(static fn(string $t): string => "'$t'", SEBO_CARI_ETKISIZ_GUNCE_TIPLERI));
+        return (int)($this->sec("SELECT MAX(REF) AS M FROM GUNCE WHERE BELGE_TIPI NOT IN ($haric)")[0]['M'] ?? 0);
+    }
+
+    public function cariHareketleriAralik(int $sonra, int $limit): array
+    {
+        $limit = max(1, min(5000, $limit));
+        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_CARI_HAREKET_KOLON . ' FROM CARIHAREKET C WHERE C.REF > ? ORDER BY C.REF', [max(0, $sonra)]);
     }
 
     // --- Maliyet tanımları aynası -----------------------------------------------------------------
