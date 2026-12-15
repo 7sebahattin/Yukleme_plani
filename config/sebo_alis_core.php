@@ -328,7 +328,7 @@ function sebo_alis_liste(PDO $pdo, array $f, string $tur = 'alis'): array
     }
     if ($f['tip'] !== '') { $w[] = 'h.fatura_tipi = ?'; $p[] = (int)$f['tip']; }
     if ($f['cari'] !== '') {
-        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CAST(h.cari_ref AS CHAR) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
+        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
         $desen = '%' . strtr($f['cari'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
         array_push($p, $desen, $desen);
     }

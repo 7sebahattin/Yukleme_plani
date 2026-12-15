@@ -1,0 +1,69 @@
+<?php
+// =========================================================
+// scripts/sebo_mysql_sorgu_smoke.php — SEBO ayna ekranlarının liste/rapor sorguları GERÇEK MySQL/MariaDB'de (SQLite'ta ATLANIR)
+//   ASYA_TEST_MYSQL_DSN='mysql:host=127.0.0.1;dbname=asya_test;charset=utf8mb4' ASYA_TEST_MYSQL_USER=… ASYA_TEST_MYSQL_PASS=… \
+//     php scripts/sebo_mysql_sorgu_smoke.php
+// Neden: SQLite testleri iki canlı hatayı göremedi (SEBO Cari Hareketleri "Beklenmeyen bir hata"):
+//   1) ifadeyle gruplama (GROUP BY CASE …) — ONLY_FULL_GROUP_BY'da 1055;
+//   2) CAST(ref AS CHAR) bağlantı harf düzeniyle (collation) gelir, tablonunkiyle karşılaşınca 1267 "Illegal mix of collations".
+// Bağlantı bilerek tablolardan FARKLI harf düzeninde (utf8mb4_general_ci; tablolar utf8mb4_unicode_ci) ve katı sql_mode'da çalışır.
+// =========================================================
+declare(strict_types=1);
+$dsn  = (string)(getenv('ASYA_TEST_MYSQL_DSN') ?: '');
+$user = (string)(getenv('ASYA_TEST_MYSQL_USER') ?: 'root');
+$pass = (string)(getenv('ASYA_TEST_MYSQL_PASS') ?: '');
+if ($dsn === '' || !str_starts_with($dsn, 'mysql:')) { echo "ATLANDI (ASYA_TEST_MYSQL_DSN yok)\n"; exit(getenv('TEST_ATLAMA_HATA') === '1' ? 1 : 0); }
+
+$ROOT = dirname(__DIR__);
+$pdo = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$pdo->exec("SET SESSION sql_mode = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
+$pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_general_ci");
+chdir($ROOT);
+require_once $ROOT . '/config/sebo_kopru_core.php';
+foreach (glob($ROOT . '/config/sebo_*core.php') as $f) require_once $f;
+require_once $ROOT . '/config/sebo_kopru_sema.php';
+
+$gecti = 0; $kaldi = 0;
+function ok(string $ad, bool $kosul = true, string $ek = ''): void { global $gecti, $kaldi; if ($kosul) { $gecti++; echo "  ✓ $ad\n"; } else { $kaldi++; echo "  ✗ $ad $ek\n"; } }
+
+// Şema (CREATE IF NOT EXISTS; migrate_mysql_smoke kurduysa dokunmaz)
+$semalar = ['sebo_kopru_tablolar', 'sebo_palet_tablolar', 'sebo_yukleme_tablolar', 'sebo_fatura_tablolar', 'sebo_alis_tablolar', 'sebo_stok_giris_tablolar',
+    'sebo_satis_tablolar', 'sebo_ek_ayna_tablolar', 'sebo_kasa_tablolar', 'sebo_cari_hareket_tablolar'];
+foreach ($semalar as $fn) foreach ($fn() as $ddl) $pdo->exec($ddl);
+
+// Örnek veri: bir cari kartı + TL ve EUR hareket (iki para birimi ayrı bakiye)
+$pdo->exec("DELETE FROM sebo_cari_hareketleri WHERE sebo_ref IN (990001, 990002, 990003)");
+$pdo->exec("DELETE FROM sebo_kartlar WHERE tur = 'cari' AND sebo_anahtar = '99005'");
+$pdo->exec("INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad) VALUES ('cari', '99005', 99005, 'MYS-01', 'MYSQL DENEME CARİ')");
+$pdo->exec("INSERT INTO sebo_cari_hareketleri (sebo_ref, belge_tipi, cari_ref, tarih, borc, alacak, dov_kodu) VALUES
+    (990001, 'AF', 99005, '2026-01-05', 100, 0, ''), (990002, 'KF', 99005, '2026-02-05', 0, 40, 'TL'), (990003, 'İF', 99005, '2026-02-10', 0, 25, 'EUR')");
+
+$cagir = static function (string $ad, callable $c) { try { $r = $c(); ok($ad); return $r; } catch (Throwable $e) { ok($ad, false, '→ ' . $e->getMessage()); return null; } };
+$getler = ['boş süzgeç' => [], 'arama' => ['ara' => 'DENEME'], 'tüm süzgeçler' => ['ara' => 'MYS', 'pb' => 'EUR', 'sifir' => '1', 'bas' => '2026-01-01', 'bit' => '2026-12-31', 'durum' => 'EUR']];
+foreach ($getler as $ad => $g) {
+    echo "— $ad\n";
+    $cagir("cari bakiyeleri ($ad)", fn() => sebo_cari_bakiyeler($pdo, sebo_cari_bakiye_suzgec($g)));
+    $cagir("cari ekstre ($ad)", fn() => sebo_cari_ekstre($pdo, ['cari' => 99005] + sebo_cari_ekstre_suzgec($g)));
+    foreach (['alis', 'stok_giris', 'satis'] as $t) $cagir("$t listesi ($ad)", fn() => sebo_alis_liste($pdo, sebo_alis_suzgec($g), $t));
+    $cagir("ihracat faturaları ($ad)", fn() => sebo_fatura_liste($pdo, sebo_fatura_suzgec($g)));
+    $cagir("kasa fişleri ($ad)", fn() => sebo_kasa_liste($pdo, sebo_kasa_suzgec($g)));
+    $cagir("palet fişleri ($ad)", fn() => sebo_palet_liste($pdo, sebo_palet_suzgec($g)));
+    $cagir("araç yüklemeleri ($ad)", fn() => sebo_yukleme_liste($pdo, sebo_yukleme_suzgec($g)));
+    $cagir("çek dekontu ($ad)", fn() => sebo_cek_liste($pdo, sebo_ek_suzgec($g)));
+    $cagir("dövizli cari fişleri ($ad)", fn() => sebo_dovizli_liste($pdo, sebo_ek_suzgec($g)));
+    foreach (['stok_donusum', 'transfer'] as $m) $cagir("$m ($ad)", fn() => sebo_ek_belge_liste($pdo, $m, sebo_ek_suzgec($g)));
+}
+
+echo "— sonuçlar\n";
+$b = sebo_cari_bakiyeler($pdo, sebo_cari_bakiye_suzgec(['ara' => 'DENEME']));
+$tl = array_values(array_filter($b['satirlar'], static fn($r) => $r['pb'] === 'TL'));
+$eur = array_values(array_filter($b['satirlar'], static fn($r) => $r['pb'] === 'EUR'));
+ok('bakiyeler: TL ve EUR ayrı satır, ad karttan geldi', count($tl) === 1 && count($eur) === 1 && $tl[0]['ad'] === 'MYSQL DENEME CARİ', json_encode($b['satirlar'], JSON_UNESCAPED_UNICODE));
+ok('bakiyeler: TL borç 100 / alacak 40 (boş ve "TL" döviz kodu birlikte)', $tl && abs((float)$tl[0]['borc'] - 100) < 0.001 && abs((float)$tl[0]['alacak'] - 40) < 0.001);
+$e = sebo_cari_ekstre($pdo, ['cari' => 99005, 'bas' => '2026-02-01', 'bit' => '']);
+ok('ekstre: TL devri 100 (başlangıçtan önceki), EUR bölümü ayrı', isset($e['TL'], $e['EUR']) && abs($e['TL']['devir'] - 100) < 0.001 && count($e['EUR']['satirlar']) === 1);
+
+$pdo->exec("DELETE FROM sebo_cari_hareketleri WHERE sebo_ref IN (990001, 990002, 990003)");
+$pdo->exec("DELETE FROM sebo_kartlar WHERE tur = 'cari' AND sebo_anahtar = '99005'");
+echo "\n$gecti geçti, $kaldi kaldı\n";
+exit($kaldi > 0 ? 1 : 0);

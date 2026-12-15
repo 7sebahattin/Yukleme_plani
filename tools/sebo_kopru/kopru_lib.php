@@ -16,6 +16,7 @@
 // Satış faturası + ek aynalar (1.10.0): SATISFATURASI (GUNCE 'SF', alış ile aynı satır sözleşmesi); çek dekontu, dövizli cari fiş,
 // stok dönüşüm ve transfer fişleri GUNCE'ye eksik düştüğü için modülün DEĞİŞİKLİK İMZASI (sayı, en büyük REF, toplamlar) sitedekinden
 // farklıysa (ya da tam istenince / günde bir) modülün tüm kümeleri okunur (ek_ayna · ek_ayna_bitti).
+// Sayaç denetimi (1.11.0): yazmadan önce SEBO üreteçleri kendi tablolarının en büyük REF'inin gerisindeyse yazmaz (SeboYaziciTaban::sayacDenetle).
 // Araç yükleme gönderimi (1.5.0): ajan yazabildiği modülleri bildirir (moduller); yükleme işleri SeboYuklemeYazici ile, palet fişleri SeboPaletYazici ile yazılır.
 // Site komutu "dur" ise Firebird'e hiç bağlanmaz, yalnız nabız atar.
 // Durum dosyası (sayaç + satır özetleri) ajanın veri klasöründedir; anahtar/parola günlüğe yazılmaz.
@@ -31,7 +32,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.10.0';
+const SEBO_AJAN_SURUM = '1.11.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa

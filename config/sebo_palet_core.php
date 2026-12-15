@@ -300,8 +300,8 @@ function sebo_palet_liste(PDO $pdo, array $f): array
     }
     if ($f['parti'] !== '') { $w[] = 'h.parti_no LIKE ?'; $p[] = '%' . $f['parti'] . '%'; }
     if ($f['cari'] !== '') {
-        $w[] = "(EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CAST(h.cari_ref AS CHAR) AND (k.ad LIKE ? OR k.kod LIKE ?))"
-             . " OR EXISTS (SELECT 1 FROM sebo_palet_detaylari d2 JOIN sebo_kartlar k2 ON k2.tur = 'cari' AND k2.sebo_anahtar = CAST(d2.cari_ref AS CHAR) WHERE d2.belge_ref = h.sebo_ref AND (k2.ad LIKE ? OR k2.kod LIKE ?)))";
+        $w[] = "(EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? OR k.kod LIKE ?))"
+             . " OR EXISTS (SELECT 1 FROM sebo_palet_detaylari d2 JOIN sebo_kartlar k2 ON k2.tur = 'cari' AND k2.sebo_anahtar = CONCAT('', d2.cari_ref) WHERE d2.belge_ref = h.sebo_ref AND (k2.ad LIKE ? OR k2.kod LIKE ?)))";
         array_push($p, '%' . $f['cari'] . '%', '%' . $f['cari'] . '%', '%' . $f['cari'] . '%', '%' . $f['cari'] . '%');
     }
     if (!$f['silinen']) $w[] = 'h.silindi = 0';

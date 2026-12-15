@@ -304,6 +304,6 @@ foreach (['UPDATE KASAHAREKET SET GIREN = 0', 'DELETE FROM CARIHAREKET', 'UPDATE
     ok("bekçi: yazma reddedilir ($q)", $__ok);
 }
 ok('cari GUNCE sonu palet fişi / araç yükleme / dönüşüm / transferi saymaz', SEBO_CARI_ETKISIZ_GUNCE_TIPLERI === ['PF', 'AY', 'SD', 'TR'] && SEBO_STOK_GIRIS_GUNCE_TIPI === 'SG' && SEBO_KASA_GUNCE_TIPI === 'KF');
-ok('ajan sürümü 1.10.0 (stok giriş + kasa + cari hareketleri aynası)', SEBO_AJAN_SURUM === '1.10.0');
+ok('ajan sürümü 1.11.0 (stok giriş + kasa + cari hareketleri aynası)', SEBO_AJAN_SURUM === '1.11.0');
 
 siparis_test_bitir();

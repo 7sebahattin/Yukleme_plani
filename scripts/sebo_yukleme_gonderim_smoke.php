@@ -299,7 +299,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     // Gerçek SEBO şemasının aynası: kolonlar, üreteçler ve tetikleyiciler (IHRACATYUKLEME_AI0 → yuklemedenpaletisaretle + gunce_kayit; detay
     // BI/BD0/BU0) gerçek kopyadaki kaynaklarla aynı mantıkta; veri uydurma.
     $ddl = "CREATE DATABASE '$fdb' DEFAULT CHARACTER SET WIN1254;\n"
-        . "CREATE GENERATOR GEN_IHRACATPALET;\nCREATE GENERATOR GEN_IHRACATPALETDETAY;\nCREATE GENERATOR GEN_IHRACATYUKLEME;\nCREATE GENERATOR GEN_IHRACATYUKLEMEDETAY;\nCREATE GENERATOR GEN_GUNCE;\n"
+        . "CREATE GENERATOR GEN_IHRACATPALET;\nCREATE GENERATOR GEN_IHRACATPALETDETAY;\nCREATE GENERATOR GEN_IHRACATYUKLEME;\nCREATE GENERATOR GEN_IHRACATYUKLEMEDETAY;\nCREATE GENERATOR GEN_GUNCE_ID;\n"
         . "SET GENERATOR GEN_IHRACATYUKLEME TO 748;\nSET GENERATOR GEN_IHRACATYUKLEMEDETAY TO 5000;\n"
         . "CREATE TABLE IHRACATPALET (REF INTEGER NOT NULL PRIMARY KEY, TARIH DATE, BELGE_NO NUMERIC(6,0), PARTI_NO VARCHAR(20),"
         . " CARI_REF INTEGER, PALET_REF INTEGER, PLT_DARA NUMERIC(12,4), ACIKLAMA VARCHAR(80), YUKLEME_REF INTEGER, SUBE_REF INTEGER,"
@@ -315,7 +315,8 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
         . "CREATE TABLE GUNCE (REF INTEGER NOT NULL PRIMARY KEY, BELGE_TIPI VARCHAR(4), BELGE_REF INTEGER, USER_NAME CHAR(10), USER_ACT CHAR(10), USER_TIME TIMESTAMP);\n"
         . "SET TERM ^ ;\n"
         . "CREATE PROCEDURE GUNCE_KAYIT (TIP VARCHAR(4), BREF INTEGER, UN CHAR(10), UA CHAR(10), UT TIMESTAMP) AS BEGIN"
-        . " INSERT INTO GUNCE (REF, BELGE_TIPI, BELGE_REF, USER_NAME, USER_ACT, USER_TIME) VALUES (GEN_ID(GEN_GUNCE, 1), :TIP, :BREF, :UN, :UA, :UT); END^\n"
+        . " INSERT INTO GUNCE (BELGE_TIPI, BELGE_REF, USER_NAME, USER_ACT, USER_TIME) VALUES (:TIP, :BREF, :UN, :UA, :UT); END^\n"
+        . "CREATE TRIGGER GUNCE_BI FOR GUNCE ACTIVE BEFORE INSERT POSITION 0 AS BEGIN IF (NEW.REF IS NULL) THEN NEW.REF = GEN_ID(GEN_GUNCE_ID, 1); END^\n"
         . "CREATE PROCEDURE YUKLEMEDENPALETISARETLE (YUKLEME_REF INTEGER) AS DECLARE VARIABLE PF_REF INTEGER; BEGIN"
         . " FOR SELECT YD.PALETFISI_REF FROM IHRACATYUKLEMEDETAY YD WHERE YD.BELGE_REF = :YUKLEME_REF INTO :PF_REF DO BEGIN"
         . " IF (COALESCE(PF_REF, 0) > 0) THEN UPDATE IHRACATPALET P SET P.YUKLEME_REF = :YUKLEME_REF WHERE P.REF = :PF_REF; END END^\n"
@@ -394,7 +395,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
         SeboPaletYazici::dbAdi($fbAyar), $fabrika);
     $eskiAjan = new KopruAjani($anahtar, $eskiKaynak, $tasima, new AjanDurum($GEC . '/durum_eski.json'), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
         SeboPaletYazici::dbAdi($fbAyar), $fabrika);
-    ok('ajan sürümü 1.10.0', SEBO_AJAN_SURUM === '1.10.0');
+    ok('ajan sürümü 1.11.0', SEBO_AJAN_SURUM === '1.11.0');
 
     // Önceki bölümlerin bekleyen işleri temizlenir; ilk tur: aynalar (palet + yükleme) SEBO'dan okunur.
     $sql("UPDATE sebo_sync_jobs SET durum = 'iptal' WHERE durum IN ('kuyrukta', 'tekrar_dene', 'calisiyor', 'belirsiz')");
@@ -442,7 +443,8 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     // Yarış: taslak hazırlandıktan sonra SEBO'da biri 12103'ü başka yüklemeye koyar → ajan yazmadan önce SEBO'yu yeniden okur, YAZMAZ.
     $yR = sebo_yukleme_gonderim_kaydet($db, 0, sebo_yukleme_gonderim_girdi($form(['parti_no' => 'YARIS'], ['12103'])), 1);
     $isR = sebo_yukleme_gonderim_gonder($db, $yR, 1);
-    $fbSorgu(["INSERT INTO IHRACATYUKLEMEDETAY (BELGE_REF, SATIR_NO, STOK_REF, AMBALAJ_REF, PALET_REF, PALETFISI_REF, ADET, DARALI, DARA, PLT_DARA, AMB_DARA, SAFI) VALUES (800, 1, 17, 6, 13, 12103, 120, 760, 60, 18, 0.35, 700)",
+    // SEBO kendi kaydını üreteçten alır: üreteç de 800'e gelir (yoksa yazıcının sayaç denetimi haklı olarak durdurur).
+    $fbSorgu(['SET GENERATOR GEN_IHRACATYUKLEME TO 800', "INSERT INTO IHRACATYUKLEMEDETAY (BELGE_REF, SATIR_NO, STOK_REF, AMBALAJ_REF, PALET_REF, PALETFISI_REF, ADET, DARALI, DARA, PLT_DARA, AMB_DARA, SAFI) VALUES (800, 1, 17, 6, 13, 12103, 120, 760, 60, 18, 0.35, 700)",
         "INSERT INTO IHRACATYUKLEME (REF, TARIH, BELGE_NO, CARI_REF, PALET, SUBE_REF, USER_NAME, USER_ACT) VALUES (800, '2026-12-13', 512, 102, 1, 1, 'SEBOKUL2', 'Eklendi')"]);
     $once = $ykSay();
     $t = $ajan->tur();

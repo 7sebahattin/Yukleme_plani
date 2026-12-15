@@ -197,15 +197,16 @@ function sebo_cari_bakiyeler(PDO $pdo, array $f): array
     $pb = sebo_cari_pb_sql();
     $w = []; $p = [];
     if ($f['ara'] !== '') {
-        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CAST(h.cari_ref AS CHAR) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
+        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
         $desen = '%' . strtr($f['ara'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
         array_push($p, $desen, $desen);
     }
     if ($f['pb'] !== '') { $w[] = "$pb = ?"; $p[] = $f['pb']; }
     $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
-    $having = $f['sifir'] ? '' : 'HAVING ABS(COALESCE(SUM(h.borc),0) - COALESCE(SUM(h.alacak),0)) >= 0.005';
-    $ic = "SELECT h.cari_ref, $pb AS pb, COALESCE(SUM(h.borc),0) AS borc, COALESCE(SUM(h.alacak),0) AS alacak, COUNT(*) AS adet, MAX(h.tarih) AS son_tarih
-        FROM sebo_cari_hareketleri h $where GROUP BY h.cari_ref, $pb $having";
+    $having = $f['sifir'] ? '' : 'HAVING ABS(COALESCE(SUM(y.borc),0) - COALESCE(SUM(y.alacak),0)) >= 0.005';
+    // Para birimi iç sorguda bir kez hesaplanır; dışta yalnız sütunla gruplanır (MySQL/MariaDB ONLY_FULL_GROUP_BY ifadeyle gruplamayı reddeder).
+    $ic = "SELECT y.cari_ref, y.pb, COALESCE(SUM(y.borc),0) AS borc, COALESCE(SUM(y.alacak),0) AS alacak, COUNT(*) AS adet, MAX(y.tarih) AS son_tarih
+        FROM (SELECT h.cari_ref, h.borc, h.alacak, h.tarih, $pb AS pb FROM sebo_cari_hareketleri h $where) y GROUP BY y.cari_ref, y.pb $having";
     $say = $pdo->prepare("SELECT COUNT(*) FROM ($ic) x");
     $say->execute($p);
     $adet = (int)$say->fetchColumn();
@@ -214,7 +215,7 @@ function sebo_cari_bakiyeler(PDO $pdo, array $f): array
     $toplam = [];
     foreach ($top->fetchAll(PDO::FETCH_ASSOC) as $r) $toplam[(string)$r['pb']] = ['borc' => (float)$r['borc'], 'alacak' => (float)$r['alacak']];
     $ofs = ($f['sayfa'] - 1) * SEBO_CARI_HAREKET_SAYFA;
-    $st = $pdo->prepare("SELECT x.*, k.kod, k.ad FROM ($ic) x LEFT JOIN sebo_kartlar k ON k.tur = 'cari' AND k.sebo_anahtar = CAST(x.cari_ref AS CHAR)
+    $st = $pdo->prepare("SELECT x.*, k.kod, k.ad FROM ($ic) x LEFT JOIN sebo_kartlar k ON k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', x.cari_ref)
         ORDER BY CASE WHEN k.kod IS NULL THEN 1 ELSE 0 END, k.kod, x.cari_ref, CASE WHEN x.pb = 'TL' THEN 0 ELSE 1 END, x.pb LIMIT " . SEBO_CARI_HAREKET_SAYFA . " OFFSET $ofs");
     $st->execute($p);
     return ['satirlar' => $st->fetchAll(PDO::FETCH_ASSOC), 'adet' => $adet, 'toplam' => $toplam];
@@ -239,7 +240,7 @@ function sebo_cari_ekstre(PDO $pdo, array $f): array
     $o = [];
     $dw = ['h.cari_ref = ?']; $dp = [$f['cari']];
     if ($f['bas'] !== '') {
-        $st = $pdo->prepare("SELECT $pb AS pb, COALESCE(SUM(h.borc),0) - COALESCE(SUM(h.alacak),0) AS devir FROM sebo_cari_hareketleri h WHERE h.cari_ref = ? AND h.tarih < ? GROUP BY $pb");
+        $st = $pdo->prepare("SELECT y.pb, COALESCE(SUM(y.borc),0) - COALESCE(SUM(y.alacak),0) AS devir FROM (SELECT h.borc, h.alacak, $pb AS pb FROM sebo_cari_hareketleri h WHERE h.cari_ref = ? AND h.tarih < ?) y GROUP BY y.pb");
         $st->execute([$f['cari'], $f['bas']]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(string)$r['pb']] = ['devir' => (float)$r['devir'], 'satirlar' => [], 'borc' => 0.0, 'alacak' => 0.0];
         $dw[] = 'h.tarih >= ?'; $dp[] = $f['bas'];

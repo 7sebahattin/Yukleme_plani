@@ -55,6 +55,7 @@ Test kopyası adı (ör. `ASYAFRESH_TEST.FDB`) hedefe yazılıyken ajan canlı `
 |---|---|
 | Rezerv siteye ulaşmadı | Firebird transaction geri alınır (yazılmadı). İş 15 dk sonra `tekrar_dene`. |
 | Firebird hatası (kilit, ağ …) | Geri alınır; `tekrar_dene` (en çok 5 deneme) ya da `kalici_hata`. Fiş `gönderim hatası` — düzeltilip yeniden gönderilebilir. |
+| SEBO sayacı geride (ajan 1.11.0+) | Yazmadan ÖNCE salt okuma denetimi: `GEN_GUNCE_ID`, `GEN_IHRACATPALET(DETAY)`, `GEN_IHRACATYUKLEME(DETAY)` üreteçlerinden biri kendi tablosundaki en büyük REF'in gerisindeyse hiçbir şey yazılmaz, `kalici_hata` + açık mesaj (üreteç, değer, en büyük REF). Neden: veritabanı SEBO açıkken kopyalanmış (test kopyasında görüldü: SEBO'nun `GUNCE_BI` tetikleyicisi var olan REF'i verip `-803 PK_GUNCE` ile düşüyordu). Çözüm SEBO tarafında: SEBO kapalıyken yeniden kopyala ya da yönetici üreteci en büyük REF'e getirsin. Üreteci biz DÜZELTMEYİZ. |
 | Commit sonucu bilinmiyor / sonuç siteye ulaşmadı | İş `belirsiz`; **yeniden YAZILMAZ**. Sonraki turda "kontrol": REF SEBO'da aranır → bulunursa `eşitlendi`, yoksa `gönderim hatası`. |
 | Taslak düzeltildi / silindi / geri alındı | Bekleyen eski iş iptal edilir (eski yük gönderilmez). Ajan işi aldıysa geri alınamaz. |
 

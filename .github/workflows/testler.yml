@@ -141,3 +141,6 @@ jobs:
 
       - name: Mail outbox yarış testi (MariaDB)
         run: php scripts/mail_race_mysql_smoke.php
+
+      - name: SEBO ayna liste sorguları (MariaDB, katı sql_mode + farklı collation)
+        run: php scripts/sebo_mysql_sorgu_smoke.php

@@ -356,8 +356,9 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     register_shutdown_function(static function () use ($GEC): void { foreach (glob($GEC . '/*') ?: [] as $f) @unlink($f); @rmdir($GEC); });
     $fdb = $GEC . '/SEBO_DENEME.FDB';
     // Gerçek SEBO şemasının aynası (sebo_firebird_sentetik_smoke 'ayna' ile aynı kolonlar/tetikleyiciler; veri uydurma).
-    $ddl = "CREATE DATABASE '$fdb' DEFAULT CHARACTER SET WIN1254;\nCREATE GENERATOR GEN_IHRACATPALET;\nCREATE GENERATOR GEN_IHRACATPALETDETAY;\n"
-        . "SET GENERATOR GEN_IHRACATPALET TO 12073;\nSET GENERATOR GEN_IHRACATPALETDETAY TO 12110;\n"
+    $ddl = "CREATE DATABASE '$fdb' DEFAULT CHARACTER SET WIN1254;\nCREATE GENERATOR GEN_IHRACATPALET;\nCREATE GENERATOR GEN_IHRACATPALETDETAY;\nCREATE GENERATOR GEN_GUNCE_ID;\n"
+        . "SET GENERATOR GEN_IHRACATPALET TO 12073;\nSET GENERATOR GEN_IHRACATPALETDETAY TO 12110;\nSET GENERATOR GEN_GUNCE_ID TO 500;\n"
+        . "CREATE TABLE GUNCE (REF INTEGER NOT NULL PRIMARY KEY, BELGE_TIPI VARCHAR(4), BELGE_REF INTEGER, USER_NAME CHAR(10), USER_ACT CHAR(10), USER_TIME TIMESTAMP);\n"
         . "CREATE TABLE IHRACATPALET (REF INTEGER NOT NULL PRIMARY KEY, TARIH DATE, BELGE_NO NUMERIC(6,0), PARTI_NO VARCHAR(20),"
         . " CARI_REF INTEGER, PALET_REF INTEGER, PLT_DARA NUMERIC(12,4), ACIKLAMA VARCHAR(80), YUKLEME_REF INTEGER, SUBE_REF INTEGER,"
         . " USER_NAME CHAR(10), USER_ACT CHAR(10), USER_TIME TIMESTAMP, TRN_SUBE_REF INTEGER, ACIKLAMA2 VARCHAR(80));\n"
@@ -366,7 +367,14 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
         . "SET TERM ^ ;\n"
         . "CREATE TRIGGER IHRACATPALET_BI FOR IHRACATPALET ACTIVE BEFORE INSERT POSITION 0 AS BEGIN IF (NEW.REF IS NULL) THEN NEW.REF = GEN_ID(GEN_IHRACATPALET, 1); END^\n"
         . "CREATE TRIGGER IHRACATPALETDETAY_BI FOR IHRACATPALETDETAY ACTIVE BEFORE INSERT POSITION 0 AS BEGIN IF (NEW.REF IS NULL) THEN NEW.REF = GEN_ID(GEN_IHRACATPALETDETAY, 1); END^\n"
+        // SEBO'daki gibi: GUNCE_BI üreteçten REF verir, IHRACATPALET_AI0 → GUNCE_KAYIT 'PF' satırı yazar.
+        . "CREATE TRIGGER GUNCE_BI FOR GUNCE ACTIVE BEFORE INSERT POSITION 0 AS BEGIN IF (NEW.REF IS NULL) THEN NEW.REF = GEN_ID(GEN_GUNCE_ID, 1); END^\n"
+        . "CREATE PROCEDURE GUNCE_KAYIT (TIP VARCHAR(4), BREF INTEGER, UN CHAR(10), UA CHAR(10), UT TIMESTAMP) AS BEGIN"
+        . " INSERT INTO GUNCE (BELGE_TIPI, BELGE_REF, USER_NAME, USER_ACT, USER_TIME) VALUES (:TIP, :BREF, :UN, :UA, :UT); END^\n"
+        . "CREATE TRIGGER IHRACATPALET_AI0 FOR IHRACATPALET ACTIVE AFTER INSERT POSITION 0 AS BEGIN"
+        . " EXECUTE PROCEDURE GUNCE_KAYIT('PF', NEW.REF, NEW.USER_NAME, 'Eklendi', NEW.USER_TIME); END^\n"
         . "SET TERM ; ^\n"
+        . "INSERT INTO GUNCE (REF, BELGE_TIPI, BELGE_REF) VALUES (500, 'PF', 12073);\n"
         . "INSERT INTO IHRACATPALET (REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, SUBE_REF, USER_NAME, USER_ACT, USER_TIME, ACIKLAMA2)"
         . " VALUES (12073, '2026-12-11', 11726, 'MEVCUT', 102, 13, 15, '', 1, 'SEBOKUL1', 'Degişti', '2026-12-11 21:12:36', '');\n"
         // Aynı şubede başka şubeden aktarılmış (TRN_SUBE_REF dolu) daha büyük belge no: şube kapsamında sayılmaz.
@@ -404,7 +412,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     $loglar = [];
     $ajan = new KopruAjani($anahtar, $kaynak, $tasima, new AjanDurum($durumDosyasi), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
         SeboPaletYazici::dbAdi($fbAyar), static fn(): SeboPaletYazici => new SeboPaletYazici($fbAyar));
-    ok('ajan sürümü 1.10.0, bağlı db adı yalnız dosya adı', SEBO_AJAN_SURUM === '1.10.0' && SeboPaletYazici::dbAdi($fbAyar) === 'SEBO_DENEME.FDB');
+    ok('ajan sürümü 1.11.0, bağlı db adı yalnız dosya adı', SEBO_AJAN_SURUM === '1.11.0' && SeboPaletYazici::dbAdi($fbAyar) === 'SEBO_DENEME.FDB');
 
     // Önceki bölümlerden kalan bekleyen işleri temizle; yeni, gerçek içerikli fiş.
     $sql("UPDATE sebo_sync_jobs SET durum = 'iptal' WHERE durum IN ('kuyrukta', 'tekrar_dene')");
@@ -508,8 +516,36 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     $e2 = $hata(fn() => $yazici->yaz(sebo_gonderim_yuk_dogrula($yukOrnek), static function (): void { throw new RuntimeException('site yok'); }));
     $yazici->kapat();
     ok('yazıcı: geçersiz yük reddedilir, rezerv hatası geri alınır — Firebird değişmedi', $e1 !== null && str_contains((string)$e2, 'site yok') && $basSay() === $once);
-    $gen = (string)shell_exec('echo ' . escapeshellarg('SELECT GEN_ID(GEN_IHRACATPALET, 0) FROM RDB$DATABASE;') . ' | ' . escapeshellarg($isql) . ' -q ' . escapeshellarg($fdb) . ' 2>&1');
-    ok('üreteç ilerlemiş olabilir ama boşluk zararsız (REF tekil kalır)', (bool)preg_match('/\d{5}/', $gen), $gen);
+    // Test bağlantısı (PDO; isql gömülü motorla açık veritabanına giremez). Yalnız test kurgusu için: üreteç oku/ayarla.
+    $fbTest = new PDO(sebo_dsn($fbAyar), 'SYSDBA', 'x', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_CASE => PDO::CASE_UPPER]);
+    $fbDeger = static function (string $q) use ($fbTest): int { $st = $fbTest->query($q); $v = (int)$st->fetchColumn(); $st->closeCursor(); return $v; };
+    $gen = $fbDeger('SELECT GEN_ID(GEN_IHRACATPALET, 0) FROM RDB$DATABASE');
+    ok('üreteç ilerlemiş olabilir ama boşluk zararsız (REF tekil kalır)', $gen >= 12074, (string)$gen);
+
+    // Canlı test bulgusu (v660): veritabanı SEBO açıkken kopyalanınca GEN_GUNCE_ID geride kalır → SEBO'nun kendi tetikleyicisi
+    // var olan GUNCE REF'ini yeniden verir (-803 PK_GUNCE). Yazıcı bunu yazmadan ÖNCE yakalar, açık mesaj verir, hiçbir şey yazmaz.
+    $fbKomut = static function (string $q) use ($fbTest): void { $fbTest->exec($q); };
+    $gunceMax = $fbDeger('SELECT MAX(REF) FROM GUNCE');
+    ok('GUNCE: başarılı gönderimler SEBO tetikleyicisiyle \'PF\' satırı yazdı', $gunceMax > 500, (string)$gunceMax);
+    $fbKomut('SET GENERATOR GEN_GUNCE_ID TO ' . ($gunceMax - 3));
+    $once = $basSay();
+    $yz = new SeboPaletYazici($fbAyar);
+    $rezervCagrildi = false;
+    $e3 = $hata(function () use ($yz, $yukOrnek, &$rezervCagrildi) { $yz->yaz(sebo_gonderim_yuk_dogrula($yukOrnek), function () use (&$rezervCagrildi): void { $rezervCagrildi = true; }); });
+    $yz->kapat();
+    ok('sayaç geride: yazılmaz, rezerv çağrılmaz, açık mesaj (üreteç + tablo + en büyük REF)', $e3 !== null && !$rezervCagrildi && $basSay() === $once
+        && str_contains($e3, 'sayaç geride') && str_contains($e3, 'GEN_GUNCE_ID = ' . ($gunceMax - 3)) && str_contains($e3, 'GUNCE en büyük REF = ' . $gunceMax), (string)$e3);
+    ok('sayaç denetimi üreteci İLERLETMEZ (GEN_ID(..., 0))', $fbDeger('SELECT GEN_ID(GEN_GUNCE_ID, 0) FROM RDB$DATABASE') === $gunceMax - 3);
+    $fbKomut('SET GENERATOR GEN_GUNCE_ID TO ' . $gunceMax);
+    $yz = new SeboPaletYazici($fbAyar);
+    $r = $yz->yaz(sebo_gonderim_yuk_dogrula(array_replace_recursive($yukOrnek, ['baslik' => ['parti_no' => 'SAYAC_SONRA']])), static function (): void {});
+    $yz->kapat();
+    ok('sayaç düzeltilince aynı yük yazılır; GUNCE\'ye yeni satır düşer', ($r['ref'] ?? 0) > 0 && $basSay() === $once + 1
+        && (function () use ($fbAyar, $gunceMax): bool {   // yeni bağlantı: pdo_firebird ilk anlık görüntüde kalır
+            $p = new PDO(sebo_dsn($fbAyar), 'SYSDBA', 'x', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            return (int)$p->query('SELECT MAX(REF) FROM GUNCE')->fetchColumn() === $gunceMax + 1;
+        })());
+    $fbTest = null;
 }
 
 echo "\n=== 9. Statik değişmezler ===\n";

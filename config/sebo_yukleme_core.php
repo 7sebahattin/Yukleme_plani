@@ -276,7 +276,7 @@ function sebo_yukleme_liste(PDO $pdo, array $f): array
     if ($f['parti'] !== '') { $w[] = 'h.parti_no LIKE ?'; $p[] = '%' . $f['parti'] . '%'; }
     if ($f['plaka'] !== '') { $w[] = '(h.plaka LIKE ? OR h.dorse LIKE ?)'; array_push($p, '%' . $f['plaka'] . '%', '%' . $f['plaka'] . '%'); }
     if ($f['cari'] !== '') {
-        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar IN (CAST(h.cari_ref AS CHAR), CAST(h.nakliyatci_ref AS CHAR)) AND (k.ad LIKE ? OR k.kod LIKE ?))";
+        $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar IN (CONCAT('', h.cari_ref), CONCAT('', h.nakliyatci_ref)) AND (k.ad LIKE ? OR k.kod LIKE ?))";
         array_push($p, '%' . $f['cari'] . '%', '%' . $f['cari'] . '%');
     }
     if (!$f['silinen']) $w[] = 'h.silindi = 0';

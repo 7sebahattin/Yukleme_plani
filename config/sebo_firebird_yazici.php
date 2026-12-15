@@ -11,6 +11,7 @@
 //   AFTER INSERT tetikleyicisi (IHRACATYUKLEME_AI0 → yuklemedenpaletisaretle) palet fişlerine YUKLEME_REF'i işaretler ve GUNCE'ye
 //   'AY' satırı yazar — SEBO uygulamasının yaptığıyla aynı sonuç; biz UPDATE çalıştırmayız. Palet fişleri tx İÇİNDE yeniden
 //   okunur (var mı, iptal mi, başka yüklemede mi, değerler yükle aynı mı); yazdıktan sonra çift kullanım ve işaret sayılır.
+// - Yazmadan önce sayaç denetimi (sayacDenetle, salt okuma): üreteç tablosunun en büyük REF'inin gerisindeyse yazılmaz (kalıcı hata).
 // - Tek fiş = tek Firebird transaction: başlık + tüm detaylar birlikte commit edilir ya da hiçbiri (yarım kayıt yok).
 // - REF commit'ten ÖNCE ayrılır ve siteye bildirilir (çağıranın işi): commit yanıtı kaybolursa REF ile SEBO'da ARANIR,
 //   körlemesine yeniden yazılmaz (idempotency; SeboIsDurumu::BELIRSIZ).
@@ -51,6 +52,22 @@ const SEBO_YAZMA_SQL = [
     'yk_palet_isaret'   => 'SELECT COUNT(*) AS N FROM IHRACATPALET WHERE YUKLEME_REF = ?',
     'yk_palet_cift'     => 'SELECT COUNT(*) AS N FROM IHRACATYUKLEMEDETAY A WHERE A.BELGE_REF <> ? AND A.PALETFISI_REF > 0'
                          . ' AND A.PALETFISI_REF IN (SELECT B.PALETFISI_REF FROM IHRACATYUKLEMEDETAY B WHERE B.BELGE_REF = ?)',
+    // --- Sayaç (üreteç) denetimi: GEN_ID(..., 0) DEĞER OKUR, artırmaz. Yazmadan önce her üreteç tablosundaki en büyük REF'in
+    //     altında mı bakılır (veritabanı SEBO açıkken kopyalanınca üreteç geride kalır → SEBO'nun kendi tetikleyicisi PK hatası verir).
+    'sayac_gunce'      => 'SELECT GEN_ID(GEN_GUNCE_ID, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM GUNCE) AS M FROM RDB$DATABASE',
+    'sayac_palet'      => 'SELECT GEN_ID(GEN_IHRACATPALET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM IHRACATPALET) AS M FROM RDB$DATABASE',
+    'sayac_palet_dty'  => 'SELECT GEN_ID(GEN_IHRACATPALETDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM IHRACATPALETDETAY) AS M FROM RDB$DATABASE',
+    'sayac_yukleme'    => 'SELECT GEN_ID(GEN_IHRACATYUKLEME, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM IHRACATYUKLEME) AS M FROM RDB$DATABASE',
+    'sayac_yukleme_dty'=> 'SELECT GEN_ID(GEN_IHRACATYUKLEMEDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM IHRACATYUKLEMEDETAY) AS M FROM RDB$DATABASE',
+];
+
+/** Sayaç denetimi: deyim adı → [üreteç, tablo] (kullanıcı mesajı için). */
+const SEBO_YAZMA_SAYACLAR = [
+    'sayac_gunce'       => ['GEN_GUNCE_ID', 'GUNCE'],
+    'sayac_palet'       => ['GEN_IHRACATPALET', 'IHRACATPALET'],
+    'sayac_palet_dty'   => ['GEN_IHRACATPALETDETAY', 'IHRACATPALETDETAY'],
+    'sayac_yukleme'     => ['GEN_IHRACATYUKLEME', 'IHRACATYUKLEME'],
+    'sayac_yukleme_dty' => ['GEN_IHRACATYUKLEMEDETAY', 'IHRACATYUKLEMEDETAY'],
 ];
 
 /** Commit belirsizliği: yazma çağrısı commit'e ulaştı ama sonuç bilinmiyor (bağlantı koptu). REF siteye bildirilmiştir. */
@@ -118,6 +135,29 @@ abstract class SeboYaziciTaban implements SeboYazici
         return $e instanceof PDOException ? sebo_pdo_hatasi($e, $this->ayar, 'yazma') : $e;
     }
 
+    /**
+     * Yazmadan ÖNCE (salt okuma): her üreteç kendi tablosundaki en büyük REF'e ulaşmış mı? Geride kalan varsa SEBO'nun kendi
+     * tetikleyicisi (ör. GUNCE_BI) var olan bir REF'i yeniden verir ve yazma PK hatasıyla düşer. Kalıcı hata: SEBO yöneticisi
+     * sayacı düzeltmeden (ya da veritabanı SEBO kapalıyken yeniden kopyalanmadan) gönderim yapılmaz. Üreteci biz DÜZELTMEYİZ.
+     * @param list<string> $adlar SEBO_YAZMA_SAYACLAR anahtarları
+     */
+    final protected function sayacDenetle(array $adlar): void
+    {
+        $geri = [];
+        foreach ($adlar as $ad) {
+            $r = $this->calistir($ad)[0] ?? [];
+            $g = (int)($r['G'] ?? 0); $m = (int)($r['M'] ?? 0);
+            if ($g < $m) {
+                [$uretec, $tablo] = SEBO_YAZMA_SAYACLAR[$ad];
+                $geri[] = "$uretec = $g, $tablo en büyük REF = $m";
+            }
+        }
+        if ($geri) {
+            throw new SeboHata(SeboHata::SEMA, 'SEBO veritabanında sayaç geride kalmış (' . implode('; ', $geri) . '). Hiçbir şey yazılmadı. '
+                . 'Veritabanı büyük olasılıkla SEBO açıkken kopyalanmış: SEBO kapalıyken yeniden kopyalayın ya da SEBO yöneticisi sayacı en büyük REF\'e getirsin.');
+        }
+    }
+
     final protected function txBaslat(): PDO
     {
         $pdo = $this->pdo();
@@ -165,6 +205,7 @@ final class SeboPaletYazici extends SeboYaziciTaban
         $pdo = $this->txBaslat();
         $ref = 0; $belgeNo = 0;
         try {
+            $this->sayacDenetle(['sayac_palet', 'sayac_palet_dty', 'sayac_gunce']);
             $max = $y['belge_kapsam'] === 'tum' ? $this->calistir('belge_max_tum') : $this->calistir('belge_max_sube', [$b['sube_ref']]);
             $belgeNo = (int)($max[0]['M'] ?? 0) + 1;
             if ($belgeNo > SEBO_YAZMA_SINIR['belge_no_azami']) throw new SeboHata(SeboHata::SORGU, 'Belge no sınırı (999999) aşıldı.');
@@ -208,6 +249,7 @@ final class SeboYuklemeYazici extends SeboYaziciTaban
         $pdo = $this->txBaslat();
         $ref = 0; $belgeNo = 0;
         try {
+            $this->sayacDenetle(['sayac_yukleme', 'sayac_yukleme_dty', 'sayac_gunce']);
             foreach ($y['detay'] as $d) $this->paletDenetle($d);
             $max = $y['belge_kapsam'] === 'tum' ? $this->calistir('yk_belge_max_tum') : $this->calistir('yk_belge_max_sube', [$b['sube_ref']]);
             $belgeNo = (int)($max[0]['M'] ?? 0) + 1;
