@@ -1,0 +1,318 @@
+<?php
+// =========================================================
+// scripts/sebo_gonderim_kopya_testi.php — SEBO gönderim kabul testi: GERÇEK SEBO veritabanı KOPYASINDA uçtan uca yazma
+//
+//   SEBO_TEST_FDB=/yol/asya_kopya.fdb php scripts/sebo_gonderim_kopya_testi.php
+//
+// Verilen dosyaya ASLA yazmaz: önce geçici klasöre KOPYALAR (SEBO_GONDERIM_KOPYA.FDB), bütün yazmalar o kopyaya gider, sonunda silinir.
+// Canlı SEBO'ya bağlanmaz (yalnız gömülü Firebird, sunucu/host kullanılmaz). Yol, şifre, sır repoya girmez: hepsi ortam değişkeninden.
+// Kaynak dosya çalışan bir SEBO sunucusunun açık tuttuğu dosya OLMAMALI (yedekten geri yüklenmiş kopya kullanın; gbak -c).
+//
+// Ne sınar (SEBO'nun KENDİ şeması, üreteçleri, tetikleyicileri ve yordamlarıyla; sentetik ayna değil):
+//   1 ajan ilk tur: kartlar + aynalar gerçek veriden okunur · 2 kopyadaki son boştaki palet fişinden ŞABLON (müşteri, palet, ürün,
+//   ambalaj, müstahsil, şube, kullanıcı) → yalnız bu geçici test veritabanında eşlenir (gerçek eşleme kararı DEĞİL)
+//   · 3 palet fişi: hedef ≠ bağlı db → yazılmaz; pilot günlük sınırı; geri al; gönder → SEBO'da başlık + detay, belge no = son + 1,
+//   GUNCE 'PF' (SEBO tetikleyicisi), Türkçe metin WIN1254 baytlarıyla, aynaya geri okuma, Faz 4 fark raporu = eşit
+//   · 4 ağ kesintisi: rezerv ulaşmaz → hiçbir şey yazılmaz, sonra yazılır; sonuç ulaşmaz → kontrolde bulunur, ÇİFT KAYIT YOK
+//   · 5 araç yükleme: yeni palet fişi + kopyadaki boştaki fiş → IHRACATYUKLEME + satırlar, SEBO tetikleyicisi palet fişlerine
+//   YUKLEME_REF koyar, GUNCE 'AY', ayna + SEBO'nun kendi tutarlılık denetimleri temiz · 6 yarış: SEBO kullanıcısı aynı palet fişini
+//   başka yüklemeye koyar → ajan yazmaz (kalıcı hata) · 7 yan etki: yalnız beklenen 5 tablo değişti.
+// Ayrıntı ve son çalıştırma sonuçları: docs/SEBO_GONDERIM_TEST.md
+// =========================================================
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli') exit(1);
+require_once __DIR__ . '/_cari_test_lib.php';
+require_once $ROOT . '/config/sebo_kopru_core.php';
+require_once $ROOT . '/tools/sebo_kopru/kopru_lib.php';
+require_once $ROOT . '/config/sebo_izleme_core.php';
+
+$kaynakFdb = (string)(getenv('SEBO_TEST_FDB') ?: '');
+if ($kaynakFdb === '' || !is_file($kaynakFdb) || !is_readable($kaynakFdb)) {
+    fwrite(STDERR, "SEBO_TEST_FDB ortam değişkeni okunabilir bir SEBO veritabanı KOPYASINI göstermeli (dosyaya yazılmaz; geçici kopyası kullanılır).\n");
+    exit(2);
+}
+if (!SeboPdoOkuyucu::surucuVar()) { fwrite(STDERR, "pdo_firebird yüklü değil.\n"); exit(2); }
+
+putenv('SEBO_KOPRU_ANAHTAR');
+putenv('HKS_CRED_KEY=test-ana-anahtar-0123456789abcdef');
+$GEC = sys_get_temp_dir() . '/sebo_kopya_testi_' . getmypid() . '_' . bin2hex(random_bytes(3));
+mkdir($GEC, 0700, true);
+register_shutdown_function(static function () use ($GEC): void { foreach (glob($GEC . '/*') ?: [] as $f) @unlink($f); @rmdir($GEC); });
+$fdb = $GEC . '/SEBO_GONDERIM_KOPYA.FDB';
+$kaynakOz = hash_file('sha256', $kaynakFdb);
+if (!copy($kaynakFdb, $fdb)) { fwrite(STDERR, "Kopya alınamadı.\n"); exit(2); }
+chmod($fdb, 0600);
+$fbKul = (string)(getenv('SEBO_TEST_USER') ?: 'SYSDBA');
+$fbSif = (string)(getenv('SEBO_TEST_PASS') ?: 'x');   // gömülü Firebird şifreye bakmaz
+// Kaynak salt okunur işaretliyse (önerilen: gfix -mode read_only) yalnız GEÇİCİ kopya yazılabilir yapılır.
+$salt = (int)(new PDO('firebird:dbname=' . $fdb . ';charset=UTF8', $fbKul, $fbSif))->query('SELECT MON$READ_ONLY FROM MON$DATABASE')->fetchColumn();
+if ($salt === 1) {
+    $gfix = trim((string)shell_exec('command -v gfix 2>/dev/null'));
+    if ($gfix === '') { fwrite(STDERR, "Kopya salt okunur; geçici kopyayı yazılabilir yapmak için gfix gerekli.\n"); exit(2); }
+    putenv('ISC_USER=' . $fbKul); putenv('ISC_PASSWORD=' . $fbSif);   // şifre komut satırına (süreç listesine) girmez
+    shell_exec(escapeshellarg($gfix) . ' -mode read_write ' . escapeshellarg($fdb) . ' 2>&1');
+    putenv('ISC_PASSWORD');
+}
+$fbAyar = sebo_ayar_yukle(['SEBO_FB_HOST' => '', 'SEBO_FB_DB' => $fdb, 'SEBO_FB_USER' => $fbKul, 'SEBO_FB_PASS' => $fbSif, 'SEBO_FB_GOMULU_IZIN' => '1']);
+$dbAdi = SeboPaletYazici::dbAdi($fbAyar);
+
+/** Test içi doğrudan Firebird erişimi (YALNIZ geçici kopya): denetim okumaları + yarış benzetimi (SEBO kullanıcısının kendi programı). */
+$fb = static function (array $komutlar, string $cs = 'UTF8') use ($fdb, $fbKul, $fbSif): array {
+    $p = new PDO('firebird:dbname=' . $fdb . ';charset=' . $cs, $fbKul, $fbSif, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $son = [];
+    foreach ($komutlar as $q) { $st = $p->query($q); $son = $st->columnCount() > 0 ? $st->fetchAll(PDO::FETCH_ASSOC) : []; }
+    $p = null;
+    return $son;
+};
+$fbTek = static fn(string $q) => array_values($fb([$q])[0] ?? [null])[0];
+/** Kullanıcı tablolarının satır sayıları (yan etki denetimi). */
+$tabloSay = static function () use ($fb): array {
+    $o = [];
+    foreach ($fb(["SELECT TRIM(RDB\$RELATION_NAME) AS T FROM RDB\$RELATIONS WHERE RDB\$SYSTEM_FLAG = 0 AND RDB\$VIEW_BLR IS NULL ORDER BY 1"]) as $r) {
+        $o[$r['T']] = (int)$fb(['SELECT COUNT(*) AS N FROM "' . str_replace('"', '', $r['T']) . '"'])[0]['N'];
+    }
+    return $o;
+};
+
+$db = db();
+cari_t_sema_kur($db);
+$db->exec("CREATE TABLE stok_tanimlar (id INTEGER PRIMARY KEY AUTOINCREMENT, tur TEXT, kod TEXT, ad TEXT, aktif INT DEFAULT 1)");
+$db->exec("CREATE TABLE stok_kartlar (id INTEGER PRIMARY KEY AUTOINCREMENT, kod TEXT, ad TEXT, tip TEXT, aktif INT DEFAULT 1, ambalaj_tip_id INT NULL)");
+$db->exec("CREATE TABLE depolar (id INTEGER PRIMARY KEY AUTOINCREMENT, kod TEXT, ad TEXT, aktif INT DEFAULT 1)");
+$GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
+sebo_kopru_migrate($db);
+$anahtar = sebo_kopru_anahtar_uret($db, 1);
+sebo_kopru_durum_ayarla($db, 'calis', null, 1);
+$sql = static fn(string $q, array $p = []) => (function () use ($db, $q, $p) { $st = $db->prepare($q); $st->execute($p); return $st; })();
+$hata = static function (callable $f): ?string { try { $f(); return null; } catch (Throwable $e) { return get_class($e) . ': ' . $e->getMessage(); } };
+const YK = SEBO_GONDERIM_MODUL_YUKLEME;
+
+$engel = '';   // 'gonderim_rezerv' / 'gonderim_sonuc' → o istek siteye ULAŞMAZ (ağ kesintisi benzetimi)
+$tasima = static function (string $govde, array $baslik) use ($db, &$engel): array {
+    $v = json_decode($govde, true);
+    if ($engel !== '' && ($v['islem'] ?? '') === $engel) return ['kod' => 0, 'govde' => ''];
+    $r = sebo_kopru_istek($db, array_change_key_case($baslik, CASE_LOWER), $govde, time(), '10.0.0.5');
+    return ['kod' => $r['kod'], 'govde' => (string)json_encode($r['yanit'], JSON_UNESCAPED_UNICODE)];
+};
+$loglar = [];
+$oku = new SeboPdoOkuyucu($fbAyar);
+// Üretimdeki ajanla AYNI kurulum (tools/sebo_kopru/ajan.php): gerçek okuyucu + modül başına yazıcı.
+$ajan = new KopruAjani($anahtar, $oku, $tasima, new AjanDurum($GEC . '/durum.json'), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
+    $dbAdi, static fn(string $modul = 'palet_fisi'): SeboYazici => $modul === YK ? new SeboYuklemeYazici($fbAyar) : new SeboPaletYazici($fbAyar));
+
+echo "=== 0. Kopya ===\n";
+ok('geçici kopya bağlı ve yazılabilir (kaynak ' . ($salt === 1 ? 'salt okunur' : 'yazılabilir') . '); db adı yalnız dosya adı', $dbAdi === 'SEBO_GONDERIM_KOPYA.FDB' && $kaynakOz !== ''
+    && (int)$fbTek('SELECT MON$READ_ONLY FROM MON$DATABASE') === 0);
+$sayIlk = $tabloSay();
+$genIlk = $fb(['SELECT GEN_ID(GEN_IHRACATPALET, 0) AS P, GEN_ID(GEN_IHRACATYUKLEME, 0) AS Y FROM RDB$DATABASE'])[0];
+echo '  kopya: ' . count($sayIlk) . ' tablo · IHRACATPALET ' . ($sayIlk['IHRACATPALET'] ?? 0) . ' · IHRACATYUKLEME ' . ($sayIlk['IHRACATYUKLEME'] ?? 0)
+    . ' · GUNCE ' . ($sayIlk['GUNCE'] ?? 0) . "\n";
+
+echo "\n=== 1. Ajan ilk tur (gönderim KAPALI) ===\n";
+$t0 = microtime(true);
+$t = $ajan->tur();
+echo '  ilk tur ' . round(microtime(true) - $t0, 1) . " sn\n";
+ok('ilk tur: palet + yükleme aynası tam okundu, gönderim kapalı', str_starts_with((string)($t['ozet']['palet'] ?? ''), 'tam ') && str_starts_with((string)($t['ozet']['yukleme'] ?? ''), 'tam ')
+    && in_array((string)($t['ozet']['gonderim'] ?? ''), ['kapali', ''], true), json_encode($t['ozet'], JSON_UNESCAPED_UNICODE));
+ok('kopyada hiçbir satır değişmedi (yalnız okuma)', $tabloSay() === $sayIlk);
+
+echo "\n=== 2. Şablon (kopyadaki son boştaki tek satırlı palet fişi) + test eşlemeleri ===\n";
+$sablonlar = $fb(["SELECT FIRST 3 P.REF, P.CARI_REF, P.PALET_REF, P.PLT_DARA, P.SUBE_REF, P.USER_NAME, MIN(D.CARI_REF) AS M_CARI, MIN(D.STOK_REF) AS STOK,"
+    . " MIN(D.AMBALAJ_REF) AS AMB, MIN(D.AMB_DARA) AS AMB_DARA, MIN(D.ADET) AS ADET, MIN(D.DARALI) AS DARALI, MIN(D.DARA) AS DARA"
+    . " FROM IHRACATPALET P JOIN IHRACATPALETDETAY D ON D.BELGE_REF = P.REF"
+    . " WHERE P.YUKLEME_REF IS NULL AND P.TRN_SUBE_REF IS NULL AND P.USER_ACT <> 'İptal'"
+    . " AND NOT EXISTS (SELECT 1 FROM IHRACATYUKLEMEDETAY Y WHERE Y.PALETFISI_REF = P.REF)"
+    . " GROUP BY P.REF, P.CARI_REF, P.PALET_REF, P.PLT_DARA, P.SUBE_REF, P.USER_NAME HAVING COUNT(*) = 1 AND MIN(D.DARALI) = CAST(MIN(D.DARALI) AS INTEGER)"
+    . " ORDER BY P.REF DESC"]);
+ok('kopyada en az 2 boştaki, tek satırlı, tam sayı daralılı palet fişi var', count($sablonlar) >= 2, (string)count($sablonlar));
+if (count($sablonlar) < 2) exit(1);
+$s = $sablonlar[0];
+$ykSablon = $fb(['SELECT FIRST 1 CARI_REF, DEPO_REF FROM IHRACATYUKLEME WHERE CARI_REF > 0 AND DEPO_REF > 0 ORDER BY REF DESC'])[0] ?? null;
+ok('kopyada müşterisi + deposu dolu bir araç yüklemesi var (yükleme şablonu)', $ykSablon !== null);
+if ($ykSablon === null) exit(1);
+$kul = trim((string)$s['USER_NAME']);
+// Yerel kartlar (YALNIZ bu geçici test veritabanında) — SEBO REF başına bir kart; gerçek eşleme kararı DEĞİL.
+$db->exec("INSERT INTO stok_tanimlar (tur, kod, ad) VALUES ('ambalaj_tip', 'kasa', 'KASA'), ('ambalaj_tip', 'palet', 'PALET')");
+$yerelCari = [];
+$cariKart = static function (int $ref, string $tip) use ($db, $sql, &$yerelCari): int {
+    if (!isset($yerelCari[$ref])) {
+        $sql("INSERT INTO cari_kartlar (kod, unvan, tip, aktif) VALUES (?, ?, ?, 1)", ['TST' . $ref, 'TEST CARİ ' . $ref, $tip]);
+        $yerelCari[$ref] = (int)$db->lastInsertId();
+        sebo_esleme_kaydet($db, 'cari', (string)$ref, $yerelCari[$ref], true, 'kopya testi', 1);
+    }
+    return $yerelCari[$ref];
+};
+$stokKart = static function (string $tur, int $ref, ?int $ambTip) use ($db, $sql): int {
+    $sql("INSERT INTO stok_kartlar (kod, ad, tip, aktif, ambalaj_tip_id) VALUES (?, ?, ?, 1, ?)", ['TST' . $tur . $ref, 'TEST ' . tr_buyuk($tur) . ' ' . $ref, $tur === 'stok' ? 'urun' : 'ambalaj', $ambTip]);
+    $id = (int)$db->lastInsertId();
+    sebo_esleme_kaydet($db, $tur, (string)$ref, $id, true, 'kopya testi', 1);
+    return $id;
+};
+$musteri = $cariKart((int)$s['CARI_REF'], 'musteri');
+$mustahsil = $cariKart((int)$s['M_CARI'], 'tedarikci');
+$urun = $stokKart('stok', (int)$s['STOK'], null);
+$kasa = $stokKart('ambalaj', (int)$s['AMB'], 1);
+$palet = $stokKart('palet', (int)$s['PALET_REF'], 2);
+$db->exec("INSERT INTO depolar (kod, ad) VALUES ('TST', 'TEST DEPO')");
+$depo = (int)$db->lastInsertId();
+sebo_esleme_kaydet($db, 'sube', (string)(int)$s['SUBE_REF'], $depo, true, 'kopya testi', 1);
+sebo_esleme_kaydet($db, 'depo', (string)(int)$ykSablon['DEPO_REF'], $depo, true, 'kopya testi', 1);
+sebo_esleme_kaydet($db, 'kullanici', $kul, 1, true, 'kopya testi', 1);
+$ykMusteri = $cariKart((int)$ykSablon['CARI_REF'], 'musteri');
+ok('eşlemeler kuruldu (kartlar ajanın okuduğu gerçek SEBO kartları)', (int)$sql("SELECT COUNT(*) FROM sebo_esleme WHERE birincil = 1")->fetchColumn() >= 7);
+
+echo "\n=== 3. Palet fişi gönderimi ===\n";
+$adet = (int)$s['ADET']; $darali = (int)$s['DARALI']; $dara = (string)(float)$s['DARA'];
+$form = static fn(array $ek = []): array => $ek + ['tarih' => date('Y-m-d'), 'parti_no' => 'gönderim testi', 'cari_id' => (string)$musteri, 'palet_id' => (string)$palet,
+    'plt_dara' => (string)(float)$s['PLT_DARA'], 'sube_id' => (string)$depo, 'aciklama' => 'şğüiöç ıi kopya testi', 'aciklama2' => '',
+    'satir' => [['mustahsil_id' => (string)$mustahsil, 'stok_id' => (string)$urun, 'ambalaj_id' => (string)$kasa, 'amb_dara' => (string)(float)$s['AMB_DARA'],
+        'adet' => (string)$adet, 'darali' => (string)$darali, 'dara' => $dara]]];
+$f1 = sebo_gonderim_fis_kaydet($db, 0, sebo_gonderim_girdi($form()), 1);
+$hz = sebo_gonderim_hazirla($db, sebo_gonderim_fis_getir($db, $f1), 1, sebo_gonderim_ayar($db));
+ok('hazırlık: eşlemeler tam, yük kuruldu', $hz['hatalar'] === [] && $hz['yuk'] !== null, implode(' | ', $hz['hatalar']));
+ok('gönderim KAPALI: gönder reddedilir', str_contains((string)$hata(fn() => sebo_gonderim_gonder($db, $f1, 1)), 'kapalı'));
+sebo_gonderim_ayar_kaydet($db, ['acik' => '1', 'hedef_db' => 'ASYAFRESH.FDB', 'gunluk_sinir' => '1'], 1);   // yanlış hedef: canlı adı
+$is1 = sebo_gonderim_gonder($db, $f1, 1);
+$t = $ajan->tur();
+ok('KİLİT: hedef (canlı adı) ≠ bağlı kopya → YAZILMADI, iş kuyrukta, kopyada satır değişmedi', ($t['ozet']['gonderim'] ?? '') === 'hedef_db_farkli'
+    && sebo_gonderim_is($db, $is1)['durum'] === SeboIsDurumu::KUYRUKTA && $tabloSay() === $sayIlk, json_encode($t['ozet'], JSON_UNESCAPED_UNICODE));
+$f2 = sebo_gonderim_fis_kaydet($db, 0, sebo_gonderim_girdi($form(['parti_no' => 'SINIR'])), 1);
+ok('pilot günlük sınırı (1): ikinci gönderim reddedilir', str_contains(mb_strtolower((string)$hata(fn() => sebo_gonderim_gonder($db, $f2, 1))), 'sınır'));
+sebo_gonderim_ayar_kaydet($db, ['gunluk_sinir' => '0'], 1);
+$is2 = sebo_gonderim_gonder($db, $f2, 1);
+sebo_gonderim_geri_al($db, $f2, 1);
+ok('geri al: iş iptal, fiş taslakta', sebo_gonderim_is($db, $is2)['durum'] === SeboIsDurumu::IPTAL && sebo_gonderim_fis_getir($db, $f2)['fis']['durum'] === SeboKayitDurumu::YEREL_TASLAK);
+sebo_gonderim_ayar_kaydet($db, ['hedef_db' => strtolower($dbAdi)], 1);
+$maxBelge = (int)$fbTek('SELECT MAX(BELGE_NO) FROM IHRACATPALET WHERE SUBE_REF = ' . (int)$s['SUBE_REF'] . ' AND TRN_SUBE_REF IS NULL');
+$t = $ajan->tur();
+$fis = sebo_gonderim_fis_getir($db, $f1)['fis'];
+$ref1 = (int)$fis['sebo_ref'];
+ok('hedef = bağlı kopya → yazıldı; tekrar okuma eşit → esitlendi, iş basarili (iptal edilen ikinci iş YAZILMADI)', ($t['ozet']['gonderim'] ?? '') === 'yazildi 1'
+    && $fis['durum'] === SeboKayitDurumu::ESITLENDI && sebo_gonderim_is($db, $is1)['durum'] === SeboIsDurumu::BASARILI, json_encode([$t['ozet'], $fis['son_mesaj'], array_slice($loglar, -3)], JSON_UNESCAPED_UNICODE));
+ok('BELGE_NO = şubedeki son belge + 1; REF = SEBO üreteci (GEN_IHRACATPALET + 1)', (int)$fis['sebo_belge_no'] === $maxBelge + 1 && $ref1 === (int)$genIlk['P'] + 1,
+    json_encode([$fis['sebo_belge_no'], $maxBelge, $ref1, $genIlk]));
+$b = $fb(["SELECT * FROM IHRACATPALET WHERE REF = $ref1"])[0] ?? [];
+$d = $fb(["SELECT * FROM IHRACATPALETDETAY WHERE BELGE_REF = $ref1"]);
+ok('SEBO başlığı: müşteri/palet/şube REF\'leri, palet darası, USER_NAME/USER_ACT, YUKLEME_REF + TRN_SUBE_REF boş, USER_TIME dolu',
+    (int)$b['CARI_REF'] === (int)$s['CARI_REF'] && (int)$b['PALET_REF'] === (int)$s['PALET_REF'] && (int)$b['SUBE_REF'] === (int)$s['SUBE_REF']
+    && abs((float)$b['PLT_DARA'] - (float)$s['PLT_DARA']) < 0.0001 && trim((string)$b['USER_NAME']) === $kul && trim((string)$b['USER_ACT']) === 'Eklendi'
+    && $b['YUKLEME_REF'] === null && $b['TRN_SUBE_REF'] === null && (string)$b['USER_TIME'] !== '', json_encode($b, JSON_UNESCAPED_UNICODE));
+ok('SEBO detayı: tek satır, REF SEBO üretecinden, müstahsil/ürün/ambalaj, safi = daralı − dara', count($d) === 1 && (int)$d[0]['REF'] > 0 && (int)$d[0]['CARI_REF'] === (int)$s['M_CARI']
+    && (int)$d[0]['STOK_REF'] === (int)$s['STOK'] && (int)$d[0]['AMBALAJ_REF'] === (int)$s['AMB'] && (int)$d[0]['ADET'] === $adet
+    && abs((float)$d[0]['SAFI'] - ($darali - (float)$dara)) < 0.0001, json_encode($d, JSON_UNESCAPED_UNICODE));
+ok('Türkçe metin: UTF8 okumada BÜYÜK HARF (i→İ, ı→I)', trim((string)$b['PARTI_NO']) === 'GÖNDERİM TESTİ' && trim((string)$b['ACIKLAMA']) === 'ŞĞÜİÖÇ Iİ KOPYA TESTİ', json_encode([$b['PARTI_NO'], $b['ACIKLAMA']], JSON_UNESCAPED_UNICODE));
+$ham = (string)($fb(["SELECT PARTI_NO FROM IHRACATPALET WHERE REF = $ref1"], 'NONE')[0]['PARTI_NO'] ?? '');
+ok('Türkçe metin WIN1254 baytlarıyla saklandı (İ = DD, Ö = D6) — SEBO programı aynı baytları okur', str_starts_with(bin2hex(rtrim($ham)), bin2hex(iconv('UTF-8', 'WINDOWS-1254', 'GÖNDERİM TESTİ'))),
+    bin2hex($ham));
+$gunce = $fb(["SELECT TRIM(BELGE_TIPI) AS T, TRIM(USER_NAME) AS U, TRIM(USER_ACT) AS A FROM GUNCE WHERE BELGE_REF = $ref1 AND BELGE_TIPI = 'PF'"]);
+ok('GUNCE: SEBO\'nun KENDİ tetikleyicisi \'PF ' . $ref1 . ' Eklendi\' yazdı', count($gunce) === 1 && $gunce[0]['A'] === 'Eklendi' && $gunce[0]['U'] === $kul, json_encode($gunce, JSON_UNESCAPED_UNICODE));
+$t = $ajan->tur();
+$ayna = $sql('SELECT * FROM sebo_palet_fisleri WHERE sebo_ref = ?', [$ref1])->fetch(PDO::FETCH_ASSOC);
+ok('ajan GUNCE ile yeni fişi aynaya okudu (artımlı)', is_array($ayna) && (int)$ayna['belge_no'] === (int)$fis['sebo_belge_no'] && (int)$ayna['silindi'] === 0, json_encode([$t['ozet']['palet'] ?? null, $ayna], JSON_UNESCAPED_UNICODE));
+$fr = array_values(array_filter(sebo_izleme_farklar($db, true), static fn(array $r): bool => (int)$r['fis_id'] === $f1));
+ok('Faz 4 fark raporu: gönderilen yük ↔ SEBO aynası EŞİT', count($fr) === 1 && $fr[0]['tur'] === 'esit', json_encode($fr, JSON_UNESCAPED_UNICODE));
+
+echo "\n=== 4. Ağ kesintisi (idempotency) ===\n";
+$fR = sebo_gonderim_fis_kaydet($db, 0, sebo_gonderim_girdi($form(['parti_no' => 'REZERV YOK'])), 1);
+$isR = sebo_gonderim_gonder($db, $fR, 1);
+$pfOnce = (int)$fbTek('SELECT COUNT(*) FROM IHRACATPALET');
+$engel = 'gonderim_rezerv';
+$t = $ajan->tur();
+$engel = '';
+ok('rezerv siteye ulaşmadı → Firebird transaction geri alındı, HİÇBİR ŞEY yazılmadı', ($t['ozet']['gonderim'] ?? '') === 'rezerv_yok 1' && (int)$fbTek('SELECT COUNT(*) FROM IHRACATPALET') === $pfOnce
+    && sebo_gonderim_is($db, $isR)['sebo_ref'] === null, json_encode($t['ozet'], JSON_UNESCAPED_UNICODE));
+$sql('UPDATE sebo_sync_jobs SET kilit_zamani = ? WHERE id = ?', [date('Y-m-d H:i:s', time() - SEBO_GONDERIM_KILIT_SN - 60), $isR]);
+$ajan->tur();
+$sql('UPDATE sebo_sync_jobs SET guncelleme = ? WHERE id = ?', [date('Y-m-d H:i:s', time() - 3600), $isR]);
+$ajan->tur();
+ok('zaman aşımı → tekrar_dene → sonraki turda yazıldı (tek kayıt)', sebo_gonderim_fis_getir($db, $fR)['fis']['durum'] === SeboKayitDurumu::ESITLENDI
+    && (int)$fbTek('SELECT COUNT(*) FROM IHRACATPALET') === $pfOnce + 1 && (int)sebo_gonderim_is($db, $isR)['deneme'] === 2);
+$fK = sebo_gonderim_fis_kaydet($db, 0, sebo_gonderim_girdi($form(['parti_no' => 'SONUC KAYIP'])), 1);
+$isK = sebo_gonderim_gonder($db, $fK, 1);
+$engel = 'gonderim_sonuc';
+try { $ajan->tur(); } catch (AjanSiteHatasi) { /* sonuç ulaşmadı */ }
+$engel = '';
+$jK = sebo_gonderim_is($db, $isK);
+ok('sonuç ulaşmadı: SEBO\'ya yazıldı, iş calisiyor + REF kayıtlı', (int)$fbTek('SELECT COUNT(*) FROM IHRACATPALET') === $pfOnce + 2 && $jK['durum'] === SeboIsDurumu::CALISIYOR && (int)$jK['sebo_ref'] > 0);
+$sql('UPDATE sebo_sync_jobs SET kilit_zamani = ? WHERE id = ?', [date('Y-m-d H:i:s', time() - SEBO_GONDERIM_KILIT_SN - 60), $isK]);
+$t = $ajan->tur();
+ok('bayat + REF → kontrol: SEBO\'da bulundu → esitlendi; ÇİFT KAYIT YOK', ($t['ozet']['gonderim'] ?? '') === 'kontrol_bulundu 1' && sebo_gonderim_fis_getir($db, $fK)['fis']['durum'] === SeboKayitDurumu::ESITLENDI
+    && (int)$fbTek('SELECT COUNT(*) FROM IHRACATPALET') === $pfOnce + 2, json_encode($t['ozet'], JSON_UNESCAPED_UNICODE));
+
+echo "\n=== 5. Araç yükleme gönderimi ===\n";
+$ajan->tur();   // yeni palet fişleri aynaya
+$p2 = (int)$sablonlar[1]['REF'];
+$ykForm = static fn(array $ek, array $paletler): array => $ek + ['tarih' => date('Y-m-d'), 'parti_no' => 'yük testi', 'cari_id' => (string)$ykMusteri, 'nakliyatci_id' => '',
+    'plaka' => '07 tst 07', 'dorse' => '', 'sofor' => 'test şoför', 'aciklama' => 'kopya testi ığü', 'aciklama2' => '', 'depo_id' => (string)$depo, 'sube_id' => (string)$depo,
+    'palet' => array_map('strval', $paletler)];
+$y1 = sebo_yukleme_gonderim_kaydet($db, 0, sebo_yukleme_gonderim_girdi($ykForm([], [$ref1, $p2])), 1);
+$hz = sebo_yukleme_gonderim_hazirla($db, sebo_yukleme_gonderim_getir($db, $y1), 1, sebo_gonderim_ayar($db));
+ok('hazırlık: yeni gönderilen palet fişi + kopyadaki boştaki fiş, SEBO dara kuralı', $hz['hatalar'] === [] && ($hz['yuk']['toplam']['palet'] ?? 0) === 2, implode(' | ', $hz['hatalar']));
+ok('yükleme anahtarı KAPALI iken gönder reddedilir', str_contains((string)$hata(fn() => sebo_yukleme_gonderim_gonder($db, $y1, 1)), 'kapalı'));
+sebo_gonderim_ayar_kaydet($db, ['yukleme_acik' => '1'], 1);
+$isY = sebo_yukleme_gonderim_gonder($db, $y1, 1);
+$genY = (int)$fbTek('SELECT GEN_ID(GEN_IHRACATYUKLEME, 0) FROM RDB$DATABASE');
+$t = $ajan->tur();
+$k = sebo_yukleme_gonderim_getir($db, $y1)['kayit'];
+$yRef = (int)$k['sebo_ref'];
+ok('ajan yazdı; tekrar okuma eşit → yükleme esitlendi, iş basarili', ($t['ozet']['gonderim'] ?? '') === 'yazildi 1' && $k['durum'] === SeboKayitDurumu::ESITLENDI
+    && sebo_gonderim_is($db, $isY)['durum'] === SeboIsDurumu::BASARILI && $yRef === $genY + 1, json_encode([$t['ozet'], $k['son_mesaj'], array_slice($loglar, -3)], JSON_UNESCAPED_UNICODE));
+$yb = $fb(["SELECT * FROM IHRACATYUKLEME WHERE REF = $yRef"])[0] ?? [];
+$yd = $fb(["SELECT * FROM IHRACATYUKLEMEDETAY WHERE BELGE_REF = $yRef ORDER BY SATIR_NO"]);
+ok('SEBO yükleme başlığı: müşteri, depo, şube, toplamlar = yük; plaka boşluksuz; şoför BÜYÜK HARF', (int)$yb['CARI_REF'] === (int)$ykSablon['CARI_REF'] && (int)$yb['DEPO_REF'] === (int)$ykSablon['DEPO_REF']
+    && (int)$yb['PALET'] === 2 && (int)$yb['SAFI'] === (int)$hz['yuk']['toplam']['safi'] && trim((string)$yb['PLAKA']) === '07TST07' && trim((string)$yb['SOFOR']) === 'TEST ŞOFÖR',
+    json_encode($yb, JSON_UNESCAPED_UNICODE));
+ok('SEBO yükleme satırları: SATIR_NO sırası, palet fişi REF\'leri', count($yd) === 2 && (int)$yd[0]['PALETFISI_REF'] === $ref1 && (int)$yd[1]['PALETFISI_REF'] === $p2);
+$isaret = array_map('intval', array_column($fb(["SELECT REF FROM IHRACATPALET WHERE YUKLEME_REF = $yRef ORDER BY REF"]), 'REF'));
+ok('SEBO\'nun KENDİ tetikleyicisi (yuklemedenpaletisaretle) iki palet fişine YUKLEME_REF koydu', $isaret === array_values(array_unique([min($ref1, $p2), max($ref1, $p2)])), json_encode($isaret));
+$gunceY = $fb(["SELECT TRIM(USER_ACT) AS A FROM GUNCE WHERE BELGE_TIPI = 'AY' AND BELGE_REF = $yRef"]);
+ok('GUNCE: \'AY ' . $yRef . ' Eklendi\' (SEBO tetikleyicisi)', count($gunceY) === 1 && $gunceY[0]['A'] === 'Eklendi', json_encode($gunceY));
+$t = $ajan->tur();
+$ydt = sebo_yukleme_detay($db, $yRef);
+ok('ajan yüklemeyi aynaya okudu; SEBO\'nun kendi tutarlılık denetimleri temiz', $ydt !== null && !array_filter($ydt['denetim'], static fn(array $x): bool => !$x['ok']),
+    json_encode([$t['ozet']['yukleme'] ?? null, array_values(array_filter($ydt['denetim'] ?? [], static fn(array $x): bool => !$x['ok']))], JSON_UNESCAPED_UNICODE));
+ok('palet aynası da güncellendi (GUNCE PF): iki fiş yükleme ' . $yRef . '\'e bağlı', (int)$sql('SELECT COUNT(*) FROM sebo_palet_fisleri WHERE yukleme_ref = ?', [$yRef])->fetchColumn() === 2);
+$ayYuk = json_decode((string)$k['gonderim_yuku'], true);
+$yfark = sebo_yukleme_karsilastir($ayYuk, $yb, $yd, (int)$k['sebo_belge_no']);
+ok('yük ↔ SEBO satırı karşılaştırması: fark yok', $yfark === [], json_encode($yfark, JSON_UNESCAPED_UNICODE));
+
+echo "\n=== 6. Yarış: SEBO kullanıcısı aynı palet fişini başka yüklemeye koyar ===\n";
+$p3 = (int)($sablonlar[2]['REF'] ?? 0);
+if ($p3 > 0) {
+    $y2 = sebo_yukleme_gonderim_kaydet($db, 0, sebo_yukleme_gonderim_girdi($ykForm(['parti_no' => 'YARIS'], [$p3])), 1);
+    $isY2 = sebo_yukleme_gonderim_gonder($db, $y2, 1);
+    $r3 = $fb(["SELECT P.PALET_REF, P.PLT_DARA, D.STOK_REF, D.AMBALAJ_REF, D.AMB_DARA, D.ADET, D.DARALI FROM IHRACATPALET P JOIN IHRACATPALETDETAY D ON D.BELGE_REF = P.REF WHERE P.REF = $p3"])[0];
+    // SEBO programının yapacağı gibi: satır önce, başlık sonra (tetikleyici palet fişini işaretler). YALNIZ geçici kopyada.
+    $yRefX = (int)$fbTek('SELECT GEN_ID(GEN_IHRACATYUKLEME, 1) FROM RDB$DATABASE');
+    $fb(["INSERT INTO IHRACATYUKLEMEDETAY (BELGE_REF, SATIR_NO, STOK_REF, AMBALAJ_REF, PALET_REF, PALETFISI_REF, ADET, DARALI, DARA, PLT_DARA, AMB_DARA, SAFI) VALUES ($yRefX, 1, "
+        . (int)$r3['STOK_REF'] . ', ' . (int)$r3['AMBALAJ_REF'] . ', ' . (int)$r3['PALET_REF'] . ", $p3, " . (int)$r3['ADET'] . ', ' . (int)$r3['DARALI'] . ', 0, ' . (float)$r3['PLT_DARA'] . ', ' . (float)$r3['AMB_DARA'] . ', 0)',
+        "INSERT INTO IHRACATYUKLEME (REF, TARIH, BELGE_NO, CARI_REF, PALET, SUBE_REF, USER_NAME, USER_ACT, USER_TIME) VALUES ($yRefX, CURRENT_DATE, 999999, " . (int)$ykSablon['CARI_REF'] . ", 1, "
+        . (int)$s['SUBE_REF'] . ", 'YARIS', 'Eklendi', CURRENT_TIMESTAMP)"]);
+    $once = (int)$fbTek('SELECT COUNT(*) FROM IHRACATYUKLEME');
+    $t = $ajan->tur();
+    $k2 = sebo_yukleme_gonderim_getir($db, $y2)['kayit'];
+    ok('ajan yazmadan önce SEBO\'yu yeniden okudu → YAZMADI, iş kalıcı hata, açıklayıcı mesaj', (int)$fbTek('SELECT COUNT(*) FROM IHRACATYUKLEME') === $once
+        && sebo_gonderim_is($db, $isY2)['durum'] === SeboIsDurumu::KALICI_HATA && str_contains((string)$k2['son_mesaj'], 'zaten bir araç yüklemesinde'),
+        json_encode([$t['ozet'], $k2['son_mesaj']], JSON_UNESCAPED_UNICODE));
+} else {
+    echo "  ATLANDI: kopyada üçüncü boştaki palet fişi yok.\n";
+}
+
+echo "\n=== 7. Yan etki ===\n";
+$saySon = $tabloSay();
+$degisen = [];
+foreach ($saySon as $tb => $n) if (($sayIlk[$tb] ?? -1) !== $n) $degisen[$tb] = $n - ($sayIlk[$tb] ?? 0);
+ksort($degisen);
+echo '  değişen tablolar: ' . json_encode($degisen) . "\n";
+ok('yalnız beklenen tablolar değişti (palet fişi, palet detayı, yükleme, yükleme satırı, GUNCE)',
+    array_keys($degisen) === array_values(array_intersect(['GUNCE', 'IHRACATPALET', 'IHRACATPALETDETAY', 'IHRACATYUKLEME', 'IHRACATYUKLEMEDETAY'], array_keys($degisen))),
+    json_encode($degisen));
+ok('palet: 3 fiş + 3 detay (rezerv kaybı ve sonuç kaybı çift kayıt üretmedi)', ($degisen['IHRACATPALET'] ?? 0) === 3 && ($degisen['IHRACATPALETDETAY'] ?? 0) === 3);
+ok('yükleme: bizim 1 + yarış benzetimi 1 (ajanın reddettiği iş yazılmadı)', ($degisen['IHRACATYUKLEME'] ?? 0) === ($p3 > 0 ? 2 : 1));
+ok('GUNCE: 3 palet ekleme + 1 yükleme + 2 palet işareti' . ($p3 > 0 ? ' + yarış (1 yükleme + 1 işaret)' : '') . ' — hepsi SEBO tetikleyicilerinden',
+    ($degisen['GUNCE'] ?? 0) === 6 + ($p3 > 0 ? 2 : 0));
+ok('ajan günlüğünde anahtar yok', !array_filter($loglar, static fn(string $m): bool => str_contains($m, $anahtar)));
+$oku = null; $ajan = null;
+ok('kaynak dosya DEĞİŞMEDİ (hash aynı)', hash_file('sha256', $kaynakFdb) === $kaynakOz);
+
+siparis_test_bitir();
