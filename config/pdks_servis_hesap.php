@@ -133,6 +133,31 @@ function pdks_servis_hesap_satirlari(?string $bas, ?string $bit, ?string $depo, 
     return array_values($out);
 }
 
+/**
+ * v662 — Çavuş toplamları (Servis Hesabı üst tablosu + XLSX). pdks_servis_hesap_ozet() ile AYNI kural:
+ * hakedis_eski (v532 öncesi çavuşa ödenmiş) satırlar adet/tutara girmez, ayrıca `eski_kurus`'ta durur.
+ * Bir çavuşun farklı para birimli günleri ayrı satırdır. Sıra: çavuş adı (TR), sonra para birimi.
+ * @return list<array{foreman_id:int, cavus:string, para:string, gun:int, buyuk:int, kucuk:int, tutar_kurus:int, eski_kurus:int, fiyatsiz_gun:int}>
+ */
+function pdks_servis_hesap_cavus_ozet(array $satirlar): array
+{
+    $o = [];
+    foreach ($satirlar as $s) {
+        $k = (int)$s['foreman_id'] . '|' . $s['para'];
+        $o[$k] = $o[$k] ?? ['foreman_id' => (int)$s['foreman_id'], 'cavus' => (string)$s['cavus'], 'para' => (string)$s['para'],
+                            'gun' => 0, 'buyuk' => 0, 'kucuk' => 0, 'tutar_kurus' => 0, 'eski_kurus' => 0, 'fiyatsiz_gun' => 0];
+        if ($s['hakedis_eski']) { $o[$k]['eski_kurus'] += $s['tutar_kurus']; continue; }
+        $o[$k]['gun']++;
+        $o[$k]['buyuk'] += $s['adet']['BUYUK'];
+        $o[$k]['kucuk'] += $s['adet']['KUCUK'];
+        $o[$k]['tutar_kurus'] += $s['tutar_kurus'];
+        if ($s['fiyatsiz']) $o[$k]['fiyatsiz_gun']++;
+    }
+    $o = array_values($o);
+    usort($o, static fn($x, $y) => [mb_strtolower($x['cavus'], 'UTF-8'), $x['para']] <=> [mb_strtolower($y['cavus'], 'UTF-8'), $y['para']]);
+    return $o;
+}
+
 /** Satırları para birimi başına özetler (hakedis_eski satırlar bakiyeye girmez). */
 function pdks_servis_hesap_ozet(array $satirlar): array
 {
