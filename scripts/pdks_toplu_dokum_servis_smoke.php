@@ -231,8 +231,8 @@ $bs = xlsx_satir_bul($sh, 'Tarih');
 $kB = xlsx_sutun_bul($sh, $bs, 'Servis — Büyük (adet)'); $kK = xlsx_sutun_bul($sh, $bs, 'Servis — Küçük (adet)');
 $tB = xlsx_sutun_bul($sh, $bs, 'Servis — Büyük Tutar'); $tK = xlsx_sutun_bul($sh, $bs, 'Servis — Küçük Tutar');
 oksv('7b) 4 servis sütunu var', $kB !== '' && $kK !== '' && $tB !== '' && $tK !== '');
-$kodS = xlsx_sutun_bul($sh, $bs, 'Çavuş Kodu');
-$satir1 = 0; for ($i = $bs + 1; $i < $bs + 8; $i++) if ($sh->getCell($kodS . $i)->getValue() === 'C1') $satir1 = $i;
+$kodS = xlsx_sutun_bul($sh, $bs, 'Çavuş');   // v661: Çavuş Kodu sütunu kalktı — satır çavuş ADIYLA bulunur
+$satir1 = 0; for ($i = $bs + 1; $i < $bs + 8; $i++) if ($sh->getCell($kodS . $i)->getValue() === 'Çavuş 1') $satir1 = $i;
 oksv('7c) S1: 2 / 3 adet, 1000 / 751,5 tutar (sayı hücresi)', $satir1 > 0 && (int)$sh->getCell($kB . $satir1)->getValue() === 2 && (int)$sh->getCell($kK . $satir1)->getValue() === 3
     && abs((float)$sh->getCell($tB . $satir1)->getValue() - 1000) < 0.001 && abs((float)$sh->getCell($tK . $satir1)->getValue() - 751.5) < 0.001);
 $tp = 0; for ($i = $bs + 1; $i < $bs + 8; $i++) if ($sh->getCell('A' . $i)->getValue() === 'TOPLAM') $tp = $i;

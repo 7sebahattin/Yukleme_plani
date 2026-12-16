@@ -47,6 +47,8 @@ $svOturum = $session ? (pdks_rapor_servis_oturum_toplu([(int)$session['id']], fa
 $svB = (int)($svOturum['BUYUK']['adet'] ?? 0); $svK = (int)($svOturum['KUCUK']['adet'] ?? 0);
 // Çift yevmiyeli kişi sayısı — ekran detayı ile AYNI kaynak
 $ciftN = $session ? (int)(pdks_rapor_cift_oturum_toplu([(int)$session['id']], [], $pdo)[(int)$session['id']]['toplam'] ?? 0) : 0;
+// v661: yarım gün kişi sayısı — ekran detayı ile AYNI kaynak
+$yarimN = $session ? (int)(pdks_rapor_yarim_oturum_toplu([(int)$session['id']], pdks_rapor_toplu_dokum_tip_idleri($pdo), $pdo)[(int)$session['id']]['toplam'] ?? 0) : 0;
 
 $ay = trim((string)($_GET['ay'] ?? ''));
 if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $ay)) {
@@ -87,6 +89,7 @@ render_print_page_start('Çavuş Kart Dökümü', 'account', $mode, $orientation
     <div class="print-summary-row">
         <div class="print-summary-box"><div class="psb-label">Kart / Katılım</div><div class="psb-value"><?= count($cards) ?></div></div>
         <div class="print-summary-box<?= $eksik > 0 ? ' psb-warn' : ' psb-ok' ?>"><div class="psb-label">Eksik Çıkış</div><div class="psb-value"><?= $eksik ?></div></div>
+        <?php if ($yarimN > 0): ?><div class="print-summary-box"><div class="psb-label">Yarım Gün</div><div class="psb-value"><?= $yarimN ?></div></div><?php endif; ?>
         <?php if ($ciftN > 0): ?><div class="print-summary-box"><div class="psb-label">Çift Yevmiye</div><div class="psb-value"><?= $ciftN ?></div></div><?php endif; ?>
         <?php if ($svB + $svK > 0): ?><div class="print-summary-box"><div class="psb-label">Servis — Büyük</div><div class="psb-value"><?= $svB ?></div></div>
         <div class="print-summary-box"><div class="psb-label">Servis — Küçük</div><div class="psb-value"><?= $svK ?></div></div><?php endif; ?>

@@ -241,7 +241,7 @@ echo "\n=== 4. Yazdırma ===\n";
 $o = sayfa($ALT, 'cavus_toplu_dokum_yazdir.php', ['ay' => $ay], $izinF, 'yaz');
 okc('4a) çalıştı, hata yok', $hataYok($o), $o[2] . substr($o[1], 0, 300));
 okc('4b) başlık + kırılım', str_contains($o[1], '<th>Toplam İşçi</th>') && (bool)preg_match('~<th>5\+ Saat</th>\s*<th>Çift Yevmiye</th>\s*<th>Toplam FM~', $o[1]) && str_contains($o[1], '<small>KADIN 2 · ERKEK 1</small>'));
-okc('4c) tfoot: Toplam İşçi 8 → Çift 3', (bool)preg_match('~<tfoot>.*?<td class="num">8</td>(\s*<td class="num">\d+</td>){5}\s*<td class="num">3</td>~s', $o[1]));
+okc('4c) tfoot: Toplam İşçi 8 → Çift 3', (bool)preg_match('~<tfoot>.*?<td class="num">8</td>(\s*<td class="num">\d+</td>){6}\s*<td class="num">3</td>~s', $o[1]));
 okc('4d) özet kutusu', str_contains($o[1], '<div class="psb-label">Çift Yevmiye</div><div class="psb-value">3</div>'));
 $os = sayfa($ALT, 'cavus_toplu_dokum_yazdir.php', ['ay' => '2020-05'], $izinF, 'yazS');
 okc('4e) çiftsiz ayda yazdırmada sütun yok', $hataYok($os) && !str_contains($os[1], 'Çift Yevmiye'));
@@ -252,10 +252,10 @@ $o = sayfa($ALT, 'cavus_toplu_dokum.php', ['ay' => $ay, 'xlsx' => '1'], $izinN, 
 okc('5a) geçerli zip', $o[0] === 0 && str_starts_with($o[1], "PK\x03\x04") && !str_contains($o[2], 'Fatal'), $o[2] . substr($o[1], 0, 200));
 $k = \PhpOffice\PhpSpreadsheet\IOFactory::load($o[3]); @unlink($o[3]); $sh = $k->getActiveSheet();
 $bs = xlsx_satir_bul($sh, 'Tarih');
-$kC = xlsx_sutun_bul($sh, $bs, 'Çift Yevmiye (kişi)'); $kT = xlsx_sutun_bul($sh, $bs, 'Toplam İşçi'); $kodS = xlsx_sutun_bul($sh, $bs, 'Çavuş Kodu');
-okc('5b) "Çift Yevmiye (kişi)" sütunu 1–5+ Saat\'in hemen sağında', $kC !== '' && $kT !== '' && ord($kC) === ord($kT) + 6, "$kT/$kC");
+$kC = xlsx_sutun_bul($sh, $bs, 'Çift Yevmiye (kişi)'); $kT = xlsx_sutun_bul($sh, $bs, 'Toplam İşçi'); $kodS = xlsx_sutun_bul($sh, $bs, 'Çavuş');   // v661: Çavuş Kodu sütunu kalktı
+okc('5b) "Çift Yevmiye (kişi)" sütunu 1–5+ Saat\'in hemen sağında (araya v661 Yarım Gün girer)', $kC !== '' && $kT !== '' && ord($kC) === ord($kT) + 7, "$kT/$kC");
 $s1 = 0; $tp = 0;
-for ($i = $bs + 1; $i < $bs + 8; $i++) { if ($sh->getCell($kodS . $i)->getValue() === 'C1') $s1 = $i; if ($sh->getCell('A' . $i)->getValue() === 'TOPLAM') $tp = $i; }
+for ($i = $bs + 1; $i < $bs + 8; $i++) { if ($sh->getCell($kodS . $i)->getValue() === 'Çavuş 1') $s1 = $i; if ($sh->getCell('A' . $i)->getValue() === 'TOPLAM') $tp = $i; }
 okc('5c) S1 hücresi 3 (sayı)', $s1 > 0 && $sh->getCell($kC . $s1)->getDataType() === 'n' && (int)$sh->getCell($kC . $s1)->getValue() === 3);
 okc('5d) TOPLAM SUBTOTAL', $tp > 0 && str_starts_with((string)$sh->getCell($kC . $tp)->getValue(), '=SUBTOTAL(9,'));
 $o = sayfa($ALT, 'cavus_toplu_dokum.php', ['ay' => '2020-05', 'xlsx' => '1'], $izinN, 'xlS');

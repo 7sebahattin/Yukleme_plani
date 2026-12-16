@@ -61,15 +61,15 @@ if ($cavusId !== null) {
 $toplamIsci = 0;
 $toplamTip = [];       // v299: tip kayıt defterinden — sutun anahtarı => toplam
 foreach (pdks_gunluk_tip_sutunlari() as $tc) $toplamTip[$tc['sutun']] = 0;
-$toplamEksik = 0;
 $toplamFm = 0;   // v407: toplam fazla mesai saati
 $toplamSvB = 0; $toplamSvK = 0;   // v512: toplam servis adedi
 $toplamCift = 0;   // çift yevmiyeli kişi (Toplam İşçi'nin İÇİNDE)
+$toplamYarim = 0;  // v661: yarım gün kişi (Toplam İşçi'nin İÇİNDE); sütun HEP görünür
 foreach ($satirlar as $r) {
     $toplamCift  += (int)($r['cift'] ?? 0);
     $toplamIsci  += (int)$r['toplam_isci'];
     foreach ($toplamTip as $sk => $_) $toplamTip[$sk] += (int)($r[$sk] ?? 0);
-    $toplamEksik += (int)$r['eksik_cikis'];
+    $toplamYarim += (int)($r['yarim'] ?? 0);
     $toplamFm    += (int)($r['fm_saat'] ?? 0);
     $toplamSvB   += (int)($r['servis_buyuk'] ?? 0);
     $toplamSvK   += (int)($r['servis_kucuk'] ?? 0);
@@ -81,7 +81,7 @@ $ciftGoster = $toplamCift > 0;               // ekranla AYNI kural
 // (bir kolon dolusu "—" basmak kâğıtta yer kaybıdır).
 // Rampacı sütunu 0 olsa da görünür; Karışık yalnız atanmamış kayıt varsa.
 $tipSut = array_values(array_filter(pdks_gunluk_tip_sutunlari(), static fn($c) => $c['sistem'] || (int)($toplamTip[$c['sutun']] ?? 0) > 0));
-$kolonSayisi = ($finansalGosterilebilir ? 8 : 7) + PDKS_FAZ8B_OZET_FM_SUTUN + count($tipSut) + ($svGoster ? 2 : 0) + ($ciftGoster ? 1 : 0);
+$kolonSayisi = ($finansalGosterilebilir ? 6 : 5) + PDKS_FAZ8B_OZET_FM_SUTUN + count($tipSut) + ($svGoster ? 2 : 0) + ($ciftGoster ? 1 : 0);
 $mode = 'summary';
 $orientation = print_orientation($mode, $kolonSayisi);
 
@@ -116,8 +116,8 @@ render_print_page_start('Çavuş Toplu Döküm', 'account', $mode, $orientation,
     <div class="print-summary-row">
         <?php foreach ($tipSut as $tc): ?><div class="print-summary-box"><div class="psb-label"><?= h($tc['sayac']) ?></div><div class="psb-value"><?= (int)$toplamTip[$tc['sutun']] ?></div></div><?php endforeach; ?>
         <div class="print-summary-box"><div class="psb-label">Toplam İşçi</div><div class="psb-value"><?= $toplamIsci ?></div></div>
+        <div class="print-summary-box"><div class="psb-label">Yarım Gün</div><div class="psb-value"><?= $toplamYarim ?></div></div>
         <?php if ($ciftGoster): ?><div class="print-summary-box"><div class="psb-label">Çift Yevmiye</div><div class="psb-value"><?= $toplamCift ?></div></div><?php endif; ?>
-        <div class="print-summary-box<?= $toplamEksik > 0 ? ' psb-warn' : '' ?>"><div class="psb-label">Eksik Çıkış</div><div class="psb-value"><?= $toplamEksik ?></div></div>
         <?php if ($svGoster): ?><div class="print-summary-box"><div class="psb-label">Servis — Büyük</div><div class="psb-value"><?= $toplamSvB ?></div></div>
         <div class="print-summary-box"><div class="psb-label">Servis — Küçük</div><div class="psb-value"><?= $toplamSvK ?></div></div><?php endif; ?>
         <div class="print-summary-box"><div class="psb-label">Toplam FM (saat)</div><div class="psb-value"><?= $toplamFm ?></div></div>
@@ -132,14 +132,12 @@ render_print_page_start('Çavuş Toplu Döküm', 'account', $mode, $orientation,
             <th>Çavuş</th>
             <?php foreach ($tipSut as $tc): ?><th><?= h($tc['kisa']) ?></th><?php endforeach; ?>
             <th>Toplam İşçi</th>
+            <th>Yarım Gün</th>
             <?php for ($fs = 1; $fs <= PDKS_FAZ8B_OZET_FM_SUTUN; $fs++): ?><th><?= $fs ?><?= $fs === PDKS_FAZ8B_OZET_FM_SUTUN ? '+' : '.' ?> Saat</th><?php endfor; ?>
             <?php if ($ciftGoster): ?><th>Çift Yevmiye</th><?php endif; ?>
             <th>Toplam FM (sa)</th>
             <?php if ($svGoster): ?><th>Servis — Büyük</th><th>Servis — Küçük</th><?php endif; ?>
             <?php if ($finansalGosterilebilir): ?><th>Hakediş</th><?php endif; ?>
-            <th>İlk Giriş</th>
-            <th>Son Çıkış</th>
-            <th>Eksik Çıkış</th>
         </tr>
         </thead>
         <tbody>
@@ -150,6 +148,8 @@ render_print_page_start('Çavuş Toplu Döküm', 'account', $mode, $orientation,
             <td><?= h($r['cavus_adi']) ?><?= $r['cavus_kodu'] !== '' ? ' (' . h($r['cavus_kodu']) . ')' : '' ?></td>
             <?php foreach ($tipSut as $tc): ?><td class="num"><?= (int)($r[$tc['sutun']] ?? 0) ?></td><?php endforeach; ?>
             <td class="num"><?= (int)$r['toplam_isci'] ?></td>
+            <?php $yarimN = (int)($r['yarim'] ?? 0); $yarimKir = pdks_rapor_cift_tip_metni((array)($r['yarim_tipler'] ?? [])); ?>
+            <td class="num"><?php if ($yarimN > 0): ?><?= $yarimN ?><?php if ($yarimKir !== ''): ?><br><small><?= h($yarimKir) ?></small><?php endif; ?><?php else: ?>·<?php endif; ?></td>
             <?php foreach (pdks_faz8b_fm_kovalari((array)($r['fm_dagilim'] ?? [])) as $kv): ?><td class="num"><?= $kv > 0 ? (int)$kv : '·' ?></td><?php endforeach; ?>
             <?php if ($ciftGoster): $ciftN = (int)($r['cift'] ?? 0); $ciftKir = pdks_rapor_cift_tip_metni((array)($r['cift_tipler'] ?? [])); ?>
             <td class="num"><?php if ($ciftN > 0): ?><?= $ciftN ?><?php if ($ciftKir !== ''): ?><br><small><?= h($ciftKir) ?></small><?php endif; ?><?php else: ?>·<?php endif; ?></td>
@@ -161,9 +161,6 @@ render_print_page_start('Çavuş Toplu Döküm', 'account', $mode, $orientation,
             <?php if ($finansalGosterilebilir): ?>
             <td><?php if ($hakedis === null): ?>Hesaplanmadı<?php else: ?><?= h(pdks_rapor_para_formatla($hakedis['total_amount'])) ?> <?= h($hakedis['currency']) ?> (<?= $hakedis['status'] === 'final' ? 'Kesin' : 'Taslak' ?>)<?php endif; ?></td>
             <?php endif; ?>
-            <td><?= $r['ilk_giris'] ? h(date('H:i', strtotime($r['ilk_giris']))) : '—' ?></td>
-            <td><?= $r['son_cikis'] ? h(date('H:i', strtotime($r['son_cikis']))) : '—' ?></td>
-            <td class="num"><?= (int)$r['eksik_cikis'] ?></td>
         </tr>
         <?php endforeach; ?>
         <?php if (empty($satirlar)): ?>
@@ -176,6 +173,7 @@ render_print_page_start('Çavuş Toplu Döküm', 'account', $mode, $orientation,
             <td colspan="2">TOPLAM (<?= count($satirlar) ?> mesai günü)</td>
             <?php foreach ($tipSut as $tc): ?><td class="num"><?= (int)$toplamTip[$tc['sutun']] ?></td><?php endforeach; ?>
             <td class="num"><?= $toplamIsci ?></td>
+            <td class="num"><?= $toplamYarim ?></td>
             <?php $kvTop = array_fill(1, PDKS_FAZ8B_OZET_FM_SUTUN, 0);
             foreach ($satirlar as $r) foreach (pdks_faz8b_fm_kovalari((array)($r['fm_dagilim'] ?? [])) as $kn => $kv) $kvTop[$kn] += $kv;
             foreach ($kvTop as $kv): ?><td class="num"><?= (int)$kv ?></td><?php endforeach; ?>
@@ -183,9 +181,6 @@ render_print_page_start('Çavuş Toplu Döküm', 'account', $mode, $orientation,
             <td class="num"><?= $toplamFm ?></td>
             <?php if ($svGoster): ?><td class="num"><?= $toplamSvB ?></td><td class="num"><?= $toplamSvK ?></td><?php endif; ?>
             <?php if ($finansalGosterilebilir): ?><td>—</td><?php endif; ?>
-            <td>—</td>
-            <td>—</td>
-            <td class="num"><?= $toplamEksik ?></td>
         </tr>
         </tfoot>
         <?php endif; ?>

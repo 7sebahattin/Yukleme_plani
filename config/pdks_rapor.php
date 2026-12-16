@@ -1333,6 +1333,76 @@ function pdks_rapor_cift_oturum_toplu(array $sessionIds, array $tipIds, PDO $pdo
 }
 
 /**
+ * Tip kayıt defteri kodları → worker_types.id ([kod => id]; satırı olmayan kod 0). Toplu Döküm ve
+ * kart dökümü detayı (Yarım Gün sayacı) TEK kaynağı. Kodlar sabit kayıttan gelir.
+ * @return array<string,int>
+ */
+function pdks_rapor_toplu_dokum_tip_idleri(PDO $pdo): array
+{
+    $tipKayit = function_exists('pdks_gunluk_tip_kayit') ? pdks_gunluk_tip_kayit() : [];
+    $tipIds = array_fill_keys(array_keys($tipKayit), 0);
+    if (!$tipKayit) return $tipIds;
+    $kodPh = implode(',', array_fill(0, count($tipKayit), '?'));
+    $stTip = $pdo->prepare("SELECT id, code FROM worker_types WHERE code IN ($kodPh)");
+    $stTip->execute(array_keys($tipKayit));
+    foreach ($stTip->fetchAll() as $t) {
+        if (isset($tipIds[$t['code']])) $tipIds[$t['code']] = (int)$t['id'];
+    }
+    return $tipIds;
+}
+
+/**
+ * v661 — YARIM GÜN (Yarım Mesai) oturum bazlı KİŞİ sayısı — Toplu Döküm ekran/yazdırma/XLSX/detay TEK kaynağı.
+ * Sahip şikâyeti: Toplu Döküm yarım günü listelemiyor, Kadın/Erkek sütununda Tam gibi görünüyordu.
+ * Sayım = TEK sınıflandırıcının etkin_sinif === 'yarim' dediği, yevmiyesiz, süresi bilinen (çıkışlı) dönemler —
+ * Mesai Detayı › Mesai Özeti "Yarım" sütunuyla AYNI kural (çıkışsız onaylı Yarım orada da "Eksik Çıkış"/"İçeride"
+ * sayılır). Otomatik Yarım YOKTUR (yalnız onaylı sınıf), bu yüzden ön süzgeç approved_attendance_class = 'yarim'
+ * olan etkin dönemi bulunan oturumlardır; YALNIZ onlar için tek sınıflandırıcı sorgusu çalışır (N+1 yok; Yarımsız
+ * ayda sınıflandırıcı hiç çalışmaz). Sistem tipi olmayan / atanmamış Karışık dönem sayılmaz. Yarım < 3 sa (ücret 0)
+ * yine Yarım sayılır (ekranda etiket aynı). Toplam İşçi'ye EKLENMEZ ("bunların kaçı yarım" bilgisi).
+ * $tipIds = [tip kodu => worker_types.id]. Kapı: Faz 8B şeması hazır değilse boş dizi. SALT OKUNUR.
+ * @return array<int, array{toplam:int, tipler:array<string,int>}> [session_id => ...] (yalnız Yarımı olan oturumlar)
+ */
+function pdks_rapor_yarim_oturum_toplu(array $sessionIds, array $tipIds, PDO $pdo): array
+{
+    $sessionIds = array_values(array_unique(array_filter(array_map('intval', $sessionIds), static fn($i) => $i > 0)));
+    if (!$sessionIds || !function_exists('pdks_faz8b_sema_hazir') || !pdks_faz8b_sema_hazir($pdo)) {
+        return [];
+    }
+    $etkin = pdks_gunluk_faz8j_etkin_kosul($pdo, 'p');
+    $ph = implode(',', array_fill(0, count($sessionIds), '?'));
+    $st = $pdo->prepare("SELECT DISTINCT p.session_id FROM daily_worker_work_periods p
+                          WHERE p.session_id IN ($ph) AND p.approved_attendance_class = 'yarim' AND " . $etkin);
+    $st->execute($sessionIds);
+    $adaylar = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    if (!$adaylar) return [];
+
+    $tipKayit = function_exists('pdks_gunluk_tip_kayit') ? pdks_gunluk_tip_kayit() : [];
+    $sistem = [];
+    foreach (pdks_gunluk_tip_sistem_sutunlari() as $tc) $sistem[(string)$tc['sutun']] = true;
+    $idSutun = [];
+    foreach ($tipIds as $kod => $id) {
+        $sutun = (string)($tipKayit[$kod]['sutun'] ?? '');
+        if ((int)$id > 0 && isset($sistem[$sutun])) $idSutun[(int)$id] = $sutun;
+    }
+    if (!$idSutun) return [];
+
+    $phA = implode(',', array_fill(0, count($adaylar), '?'));
+    $out = [];
+    foreach (pdks_faz8b_donem_sorgu($pdo, "p.session_id IN ($phA) AND p.approved_attendance_class = 'yarim'", $adaylar) as $d) {
+        $f = $d['faz8b'];
+        if (($f['etkin_sinif'] ?? null) !== 'yarim' || (int)($f['yevmiye'] ?? 0) > 0 || $f['toplam_dk'] === null) continue;
+        $sutun = $idSutun[(int)($d['worker_type_id_snapshot'] ?? 0)] ?? null;
+        if ($sutun === null) continue;
+        $sid = (int)$d['session_id'];
+        $out[$sid] ??= ['toplam' => 0, 'tipler' => []];
+        $out[$sid]['toplam']++;
+        $out[$sid]['tipler'][$sutun] = ($out[$sid]['tipler'][$sutun] ?? 0) + 1;
+    }
+    return $out;
+}
+
+/**
  * Çift yevmiye tip kırılımı metni: [sutun => n] → "Kadın 37 · Erkek 21" (tip kayıt defteri sırasıyla).
  * Birden az tip varsa '' (tek tipte kırılım gereksiz — sayfa göstermez).
  */
@@ -1437,17 +1507,7 @@ function pdks_rapor_cavus_toplu_dokum(
     // v299: sütunlar TİP KAYIT DEFTERİNDEN (pdks_gunluk_tip_kayit — Kadın, Erkek, Rampacı, Karışık)
     // döngüyle üretilir; satır anahtarı = kayıttaki 'sutun' (kadin/erkek/rampaci/seritci/karisik).
     $tipKayit = function_exists('pdks_gunluk_tip_kayit') ? pdks_gunluk_tip_kayit() : [];
-    $tipIds = array_fill_keys(array_keys($tipKayit), 0);
-    if ($tipKayit) {
-        $kodPh = implode(',', array_fill(0, count($tipKayit), '?'));
-        $stTip = $pdo->prepare("SELECT id, code FROM worker_types WHERE code IN ($kodPh)");
-        $stTip->execute(array_keys($tipKayit));
-        foreach ($stTip->fetchAll() as $t) {
-            if (isset($tipIds[$t['code']])) {
-                $tipIds[$t['code']] = (int)$t['id'];
-            }
-        }
-    }
+    $tipIds = pdks_rapor_toplu_dokum_tip_idleri($pdo);
     $tipSutunSql = '';
     foreach ($tipKayit as $kod => $k) {
         // id sistemde (int) → SQL'e güvenle gömülür; satır yoksa 0 hiçbir dönemle eşleşmez.
@@ -1544,6 +1604,15 @@ function pdks_rapor_cavus_toplu_dokum(
         $c = $ciftMap[$r['session_id']] ?? null;
         $r['cift'] = $c ? (int)$c['toplam'] : 0;
         $r['cift_tipler'] = $c ? $c['tipler'] : [];
+    }
+    unset($r);
+
+    // v661: Yarım gün — kişi sayısı + tip kırılımı (Toplam İşçi'ye KATILMAZ; finansal kapıya bağlı değil).
+    $yarimMap = $satirlar ? pdks_rapor_yarim_oturum_toplu(array_column($satirlar, 'session_id'), $tipIds, $pdo) : [];
+    foreach ($satirlar as &$r) {
+        $y = $yarimMap[$r['session_id']] ?? null;
+        $r['yarim'] = $y ? (int)$y['toplam'] : 0;
+        $r['yarim_tipler'] = $y ? $y['tipler'] : [];
     }
     unset($r);
 
