@@ -79,6 +79,7 @@ require_once __DIR__ . '/config/whatsapp_core.php';      // WhatsApp Yükleme Pl
 require_once __DIR__ . '/config/bi_rapor_core.php';      // ERP Faz 5 Yeni Raporlama & Dinamik BI Merkezi
 require_once __DIR__ . '/config/operasyon_tanim.php';    // v612 Operasyon Tanımları (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/invoice_core.php';       // v647 Invoice Arşivi (yalnız CREATE TABLE kartı)
+require_once __DIR__ . '/config/isci_takip_sema.php';    // İşçi Takip (yalnız CREATE TABLE kartı)
 
 // Çalıştırılacak migrasyon tanımları: kolon eklemeleri (idempotent)
 // her biri: [tablo, kolon, "ALTER ... SQL"]
@@ -188,6 +189,7 @@ $wa_results = []; $wa_ran = false;                          // WhatsApp Yükleme
 $bi_results = []; $bi_ran = false;                          // ERP Faz 5 Yeni Raporlama & Dinamik BI Merkezi
 $op_tanim_results = []; $op_tanim_ran = false;               // v612 Operasyon Tanımları
 $invoice_results = []; $invoice_ran = false;                 // v647 Invoice Arşivi
+$isci_takip_results = []; $isci_takip_ran = false;           // İşçi Takip (4 yeni tablo)
 $sabit_bh_results = []; $sabit_bh_ran = false;               // v624 Sabitleri Büyüt (mevcut sistem sabitleri)
 $erp_temizle_results = []; $erp_temizle_ran = false;        // v609: Kaldırılan ERP Faz 2/3/4 tabloları & test verisi temizliği
 
@@ -825,6 +827,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     foreach ($bi_results as $sr) {
         if ($sr['durum'] === 'olusturuldu') {
             audit_log_event('migrate', 'bi_raporlama', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'isci_takip') {
+    csrf_check($_POST['csrf'] ?? null);
+    $isci_takip_ran     = true;
+    $isci_takip_results = isci_takip_migrate($pdo);
+    foreach ($isci_takip_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'isci_takip', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -2825,6 +2836,26 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="invoice">
       <button type="submit" class="btn btn-primary">Invoice Arşivi Tablosunu Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+  <?php mg_kart_ac('isci-takip'); ?>
+    <h2 style="margin-top:0;">İşçi Takip</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>it_isciler</code>, <code>it_mesailer</code>, <code>it_ucretler</code> ve <code>it_odemeler</code> tablolarını ekler
+      (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz). Çalıştırılmazsa İşçi Takip sayfaları "kurulum gerekli" uyarısı verir; diğer her şey aynen çalışır.
+      <?php if ($isci_takip_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($isci_takip_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $isciTakipHazir = isci_takip_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $isciTakipHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $isciTakipHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="isci_takip">
+      <button type="submit" class="btn btn-primary">İşçi Takip Tablolarını Oluştur</button>
     </form>
   <?php mg_kart_kapat(); ?>
   <?php mg_kart_ac('sabit-buyuk-harf'); ?>

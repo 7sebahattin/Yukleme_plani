@@ -1,5 +1,5 @@
 // sw.js — Yükleme Planı PWA Service Worker
-const CACHE_NAME = 'yukleme-plani-v662';
+const CACHE_NAME = 'yukleme-plani-v663';
 const PUSH_META = 'asya-push-meta';   // v634: son gösterilen bildirim id'si (sürüm değişiminde SİLİNMEZ; veri yok, yalnız sayı)
 
 // Uygulama kabuğunu önbellekle (B-30: yalnız kimliksiz statik varlıklar; .php HTML asla önbelleğe alınmaz)
@@ -13,6 +13,8 @@ const SHELL = [
   './assets/hizli-maliyet-v2.js',
   './assets/hesap.css',
   './assets/hesap.js',
+  './assets/isci_takip.css',
+  './assets/isci_takip.js',
   './assets/icon.svg',
   './assets/icon-192.png',
   './assets/icon-maskable-192.png',
@@ -32,6 +34,7 @@ const SHELL = [
   './assets/nav-icons/siparis.svg',
   './assets/nav-icons/frugro.svg',
   './assets/nav-icons/ptak.svg',
+  './assets/nav-icons/3d/isci_takip.png',
   './assets/nav-icons/defs.svg',
   './assets/nav-icons/users.svg',
   './assets/nav-icons/roles.svg',
@@ -92,6 +95,8 @@ self.addEventListener('fetch', function(e) {
   if (/\/personel_kayit_sec\.php(\/|$)/.test(u.pathname)) return;
   // Aylık Puantaj Çizelgesi (v552): çalışan/çavuş listesi taşır — sayfa + yazdırma HİÇ önbelleğe alınmaz
   if (/\/puantaj_cizelgesi(_yazdir)?\.php(\/|$)/.test(u.pathname)) return;
+  // İşçi Takip: çavuş/işçi/ücret/ödeme verisi taşır — HİÇ önbelleğe alınmaz
+  if (/\/isci_takip(?:_[a-z_]+)?\.php(\/|$)/.test(u.pathname)) return;
   // Ürün Siparişleri (urun_siparis*.php): firma/şoför verisi taşır, aynı kural
   if (/\/urun_siparis(_[a-z]+)?\.php(\/|$)/.test(u.pathname)) return;
   // Frugro Siparişler (v512): frugro_siparis/view/pkl/invoice/yukle/kaydet… müşteri/ticari veri taşır — HİÇ önbelleğe alınmaz (assets/frugro_*.js/css SHELL'de DEĞİL)
