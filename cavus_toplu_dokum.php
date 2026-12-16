@@ -69,19 +69,19 @@ $bKapanislar = ($finansalGosterilebilir && pdks_faz8b_cavus_ucret_b_sema_hazir($
 $toplamIsci = 0;
 $toplamTip = [];       // v299: tip kayıt defterinden — sutun anahtarı => toplam (kadin/erkek/rampaci/karisik)
 foreach (pdks_gunluk_tip_sutunlari() as $tc) $toplamTip[$tc['sutun']] = 0;
-$toplamEksik = 0;
 $toplamFm = 0;   // v407: toplam fazla mesai saati
 $toplamSvB = 0; $toplamSvK = 0;   // v512: toplam servis adedi (Büyük / Küçük)
 $toplamCift = 0;   // çift yevmiyeli kişi sayısı (Toplam İşçi'nin İÇİNDE — ayrıca toplanmaz)
+$toplamYarim = 0;  // v661: yarım gün kişi sayısı (Toplam İşçi'nin İÇİNDE — ayrıca toplanmaz); sütun HEP görünür
 
 foreach ($satirlar as $r) {
     $toplamIsci += (int)$r['toplam_isci'];
     foreach ($toplamTip as $sk => $_) $toplamTip[$sk] += (int)($r[$sk] ?? 0);
-    $toplamEksik += (int)$r['eksik_cikis'];
     $toplamFm    += (int)($r['fm_saat'] ?? 0);
     $toplamSvB   += (int)($r['servis_buyuk'] ?? 0);
     $toplamSvK   += (int)($r['servis_kucuk'] ?? 0);
     $toplamCift  += (int)($r['cift'] ?? 0);
+    $toplamYarim += (int)($r['yarim'] ?? 0);
 }
 $svGoster = ($toplamSvB + $toplamSvK) > 0;   // v512: ayda servis varsa Servis — Büyük / Küçük sütunları açılır
 $ciftGoster = $toplamCift > 0;   // çift yevmiyeli kişi varsa "Çift Yevmiye" sütunu açılır (Toplam İşçi'ye katılmaz)
@@ -106,12 +106,13 @@ if (isset($_GET['xlsx'])) {
         if ($dolgu !== null) $k['dolgu'] = $dolgu;
         return $k;
     };
-    $sutunlar = [$kol('Tarih', 'tarih'), $kol('Çavuş'), $kol('Çavuş Kodu')];
+    $sutunlar = [$kol('Tarih', 'tarih'), $kol('Çavuş')];   // v661: Çavuş Kodu sütunu kalktı
     foreach ($tipSut as $tc) {
         $rn = $tipRenk[$tc['sutun']] ?? ['ac' => 'FFF3F4F6', 'koyu' => 'FFD1D5DB'];
         $sutunlar[] = $kol((string)$tc['kisa'], 'tamsayi', true, $rn['ac'], $rn['koyu']);
     }
     $sutunlar[] = $kol('Toplam İşçi', 'tamsayi', true);
+    $sutunlar[] = $kol('Yarım Gün (kişi)', 'tamsayi', true, 'FFEDE9FE', 'FFC4B5FD');   // v661: Toplam İşçi'nin kaçı yarım gün
     for ($fs = 1; $fs <= PDKS_FAZ8B_OZET_FM_SUTUN; $fs++) {   // v562: 1.–5+ Saat Toplam İşçi'nin hemen sağında
         $sutunlar[] = $kol($fs . ($fs === PDKS_FAZ8B_OZET_FM_SUTUN ? '+' : '.') . ' Saat', 'tamsayi', true, 'FFFFF8E1', 'FFFFE082');
     }
@@ -132,7 +133,7 @@ if (isset($_GET['xlsx'])) {
         $sutunlar[] = $kol('Para Birimi');
         $sutunlar[] = $kol('Durum');
     }
-    array_push($sutunlar, $kol('İlk Giriş'), $kol('Son Çıkış'), $kol('Eksik Çıkış', 'tamsayi', true));
+    // v661 (sahip kararı): İlk Giriş / Son Çıkış / Eksik Çıkış sütunları bu raporda YOK (kart dökümünde durur).
 
     $xs = []; $bant = []; $ust = [];
     $gSonX = null; $gNoX = 1;
@@ -141,9 +142,10 @@ if (isset($_GET['xlsx'])) {
         if ($yeni) { $gNoX = 1 - $gNoX; $gSonX = $r['tarih']; if ($i > 0) $ust[] = $i; }
         $bant[$i] = $gNoX;
         $h = $r['hakedis'] ?? null;
-        $sat = [$r['tarih'], (string)$r['cavus_adi'], (string)$r['cavus_kodu']];
+        $sat = [$r['tarih'], (string)$r['cavus_adi']];
         foreach ($tipSut as $tc) $sat[] = (int)($r[$tc['sutun']] ?? 0);
         $sat[] = (int)$r['toplam_isci'];
+        $sat[] = (int)($r['yarim'] ?? 0);
         foreach (pdks_faz8b_fm_kovalari((array)($r['fm_dagilim'] ?? [])) as $kv) $sat[] = $kv;
         if ($ciftGoster) $sat[] = (int)($r['cift'] ?? 0);
         $sat[] = (int)($r['fm_saat'] ?? 0);
@@ -160,9 +162,6 @@ if (isset($_GET['xlsx'])) {
             $sat[] = $h === null ? '' : (string)$h['currency'];
             $sat[] = $h === null ? 'Hesaplanmadı' : ($h['status'] === 'final' ? 'Kesin' : 'Taslak');
         }
-        $sat[] = $r['ilk_giris'] ? date('H:i', strtotime($r['ilk_giris'])) : '';
-        $sat[] = $r['son_cikis'] ? date('H:i', strtotime($r['son_cikis'])) : '';
-        $sat[] = (int)$r['eksik_cikis'];
         $xs[] = $sat;
     }
     $sayfa = [
@@ -189,7 +188,7 @@ render_flash();
     <div>
         <h1>👷 Çavuş Toplu Döküm</h1>
         <p class="muted" style="margin:4px 0 0">
-            Aylık (ya da seçilen gün aralığı) günlük işçi, giriş/çıkış ve hakediş özeti
+            Aylık (ya da seçilen gün aralığı) günlük işçi, yarım gün, fazla mesai ve hakediş özeti
         </p>
     </div>
     <div class="page-head-actions">
@@ -282,6 +281,10 @@ render_flash();
             <div class="lbl">Toplam İşçi</div>
             <div class="val"><?= $toplamIsci ?></div>
         </div>
+        <div class="pdks-kiosk-counter-box">
+            <div class="lbl">Yarım Gün</div>
+            <div class="val"><?= $toplamYarim ?></div>
+        </div>
         <?php if ($ciftGoster): ?>
         <div class="pdks-kiosk-counter-box">
             <div class="lbl">Çift Yevmiye</div>
@@ -302,10 +305,6 @@ render_flash();
             <div class="lbl">Toplam FM (saat)</div>
             <div class="val"><?= $toplamFm ?></div>
         </div>
-        <div class="pdks-kiosk-counter-box eksik">
-            <div class="lbl">Eksik Çıkış</div>
-            <div class="val"><?= $toplamEksik ?></div>
-        </div>
     </div>
 </div>
 
@@ -317,21 +316,19 @@ render_flash();
 <?php else: ?>
 
 <div class="table-wrap">
-<table class="data-table" id="ctdTable">
+<table class="data-table tablo-kart" id="ctdTable">
     <thead>
     <tr>
         <th>Tarih</th>
         <th>Çavuş</th>
         <?php foreach ($tipSut as $tc): ?><th><?= h($tc['kisa']) ?></th><?php endforeach; ?>
         <th>Toplam İşçi</th>
+        <th class="num" title="Toplam İşçi'nin kaçı yarım gün (Yarım Mesai) çalıştı">Yarım Gün</th>
         <?php for ($fs = 1; $fs <= PDKS_FAZ8B_OZET_FM_SUTUN; $fs++): ?><th class="num ctd-fm-th"><?= $fs ?><?= $fs === PDKS_FAZ8B_OZET_FM_SUTUN ? '+' : '.' ?> Saat</th><?php endfor; ?>
         <?php if ($ciftGoster): ?><th class="num">Çift Yevmiye</th><?php endif; ?>
         <th class="num" title="Bu günün toplam fazla mesai saati (onaylı)">Toplam FM (saat)</th>
         <?php if ($svGoster): ?><th class="num">Servis — Büyük</th><th class="num">Servis — Küçük</th><?php endif; ?>
         <th>Hakediş</th>
-        <th>İlk Giriş</th>
-        <th>Son Çıkış</th>
-        <th>Eksik Çıkış</th>
     </tr>
     </thead>
     <tbody>
@@ -361,6 +358,8 @@ render_flash();
         </td>
         <?php foreach ($tipSut as $tc): ?><td><?= (int)($r[$tc['sutun']] ?? 0) ?></td><?php endforeach; ?>
         <td><strong><?= (int)$r['toplam_isci'] ?></strong><?php if ((int)($r['karisik'] ?? 0) > 0): ?><div class="muted" style="font-size:.78rem"><?= (int)$r['karisik'] ?> Karışık</div><?php endif; ?></td>
+        <?php $yarimN = (int)($r['yarim'] ?? 0); $yarimKir = pdks_rapor_cift_tip_metni((array)($r['yarim_tipler'] ?? [])); ?>
+        <td class="num ctd-yarim"><?php if ($yarimN > 0): ?><strong><?= $yarimN ?></strong><?php if ($yarimKir !== ''): ?><div class="muted" style="font-size:.78rem"><?= h($yarimKir) ?></div><?php endif; ?><?php else: ?><span class="muted">0</span><?php endif; ?></td>
         <?php foreach (pdks_faz8b_fm_kovalari((array)($r['fm_dagilim'] ?? [])) as $kv): ?>
         <td class="num ctd-fm"><?= $kv > 0 ? '<strong>' . (int)$kv . '</strong>' : '<span class="muted">0</span>' ?></td>
         <?php endforeach; ?>
@@ -388,28 +387,6 @@ render_flash();
                 </div>
             <?php endif; ?>
         </td>
-
-        <td>
-            <?= $r['ilk_giris']
-                ? h(date('H:i', strtotime($r['ilk_giris'])))
-                : '—' ?>
-        </td>
-
-        <td>
-            <?= $r['son_cikis']
-                ? h(date('H:i', strtotime($r['son_cikis'])))
-                : '—' ?>
-        </td>
-
-        <td>
-            <?php if ((int)$r['eksik_cikis'] > 0): ?>
-                <span class="pdks-badge pdks-badge-eksik_cikis">
-                    <?= (int)$r['eksik_cikis'] ?>
-                </span>
-            <?php else: ?>
-                <span class="pdks-badge pdks-badge-tamamlandi">0</span>
-            <?php endif; ?>
-        </td>
     </tr>
     <?php endforeach; ?>
     </tbody>
@@ -427,7 +404,7 @@ render_flash();
 <h2 style="font-size:1.05rem;margin-top:24px">🧮 Çavuş Hakedişi (Yöntem B) — <?= h($aralik['etiket']) ?> Kapanışları</h2>
 <p class="muted" style="font-size:.82rem">Kapanış ödeme tarihine göre bu <?= $aralik['tam_ay'] ? 'aya' : 'aralığa' ?> düşer; depo filtresi uygulanmaz (dönem birden çok gün/depoyu kapsar).</p>
 <div class="table-wrap">
-<table class="data-table">
+<table class="data-table tablo-kart">
 <thead><tr><th>Kapanış Tarihi</th><th>Çavuş</th><th>Devreden</th><th>Dönem Kişi-Gün</th><th>Hakediş Adedi</th><th>Birim Ücret</th><th>Tutar</th><th>Yeni Devir</th></tr></thead>
 <tbody>
 <?php $bToplamlar = []; foreach ($bKapanislar as $k): $bToplamlar[$k['currency']] = ($bToplamlar[$k['currency']] ?? 0) + (float)$k['amount']; ?>

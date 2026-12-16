@@ -125,6 +125,8 @@ $svOturum = pdks_rapor_servis_oturum_toplu([(int)$session['id']], false, $pdo)[(
 $svB = (int)($svOturum['BUYUK']['adet'] ?? 0); $svK = (int)($svOturum['KUCUK']['adet'] ?? 0);
 // Çift yevmiyeli kişi sayısı — Toplu Döküm ile AYNI kaynak
 $ciftN = (int)(pdks_rapor_cift_oturum_toplu([(int)$session['id']], [], $pdo)[(int)$session['id']]['toplam'] ?? 0);
+// v661: yarım gün kişi sayısı — Toplu Döküm ile AYNI kaynak (tip kimlikleri gerekir: sistem tipi süzgeci)
+$yarimN = (int)(pdks_rapor_yarim_oturum_toplu([(int)$session['id']], pdks_rapor_toplu_dokum_tip_idleri($pdo), $pdo)[(int)$session['id']]['toplam'] ?? 0);
 ?>
 
 <div class="pdks-kiosk-counters rapor-genis" style="margin-bottom:16px">
@@ -138,6 +140,9 @@ $ciftN = (int)(pdks_rapor_cift_oturum_toplu([(int)$session['id']], [], $pdo)[(in
             <div class="lbl">Eksik Çıkış</div>
             <div class="val"><?= $eksik ?></div>
         </div>
+        <?php if ($yarimN > 0): ?>
+        <div class="pdks-kiosk-counter-box"><div class="lbl">Yarım Gün</div><div class="val"><?= $yarimN ?></div></div>
+        <?php endif; ?>
         <?php if ($ciftN > 0): ?>
         <div class="pdks-kiosk-counter-box"><div class="lbl">Çift Yevmiye</div><div class="val"><?= $ciftN ?></div></div>
         <?php endif; ?>
