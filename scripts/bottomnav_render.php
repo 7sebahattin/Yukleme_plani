@@ -250,6 +250,7 @@ $GATES = [
     'audit.php'             => ['audit.php', "if (!is_admin())", fn() => is_admin(), 'is_admin()'],
     'admin_db_backups.php'  => ['admin_db_backups.php', 'is_admin()', fn() => is_admin(), 'is_admin()'],
     'personel.php'          => ['personel.php', "require_pdks('employees');", fn() => is_admin() || can('attendance.employees'), 'pdks_can(employees) = is_admin() || attendance.employees'],
+    'isci_takip.php'        => ['isci_takip.php', "require_isci_takip('read');", fn() => can_isci_takip('read'), 'can_isci_takip(read) = isci_takip.read || is_admin()'],
     'depo_sec.php'          => ['depo_sec.php', 'require_login();', fn() => true, 'yalnız giriş'],
     'logout.php'            => ['logout.php', '<?php', fn() => true, 'kapı yok'],
 ];
@@ -259,7 +260,7 @@ $GATES = [
 $ANAHTAR_SAYFA = [
     'records' => 'records.php', 'cikma' => 'cikmalar.php', 'beyan' => 'beyanlar.php',
     'kantar' => 'kantar.php', 'hks' => 'halkayit/index.php', 'rapor' => 'reports.php', 'qcost' => 'hizli_maliyet.php',
-    'mstok' => 'malzeme_stok.php', 'hesap' => 'hesap.php', 'mail' => 'mail.php', 'siparis' => 'siparisler.php', 'frugro' => 'frugro_siparis.php', 'usip' => 'urun_siparis.php', 'ptak' => 'personel_takip.php',
+    'mstok' => 'malzeme_stok.php', 'hesap' => 'hesap.php', 'mail' => 'mail.php', 'siparis' => 'siparisler.php', 'frugro' => 'frugro_siparis.php', 'usip' => 'urun_siparis.php', 'ptak' => 'personel_takip.php', 'itak' => 'isci_takip.php',
     'users' => 'users.php', 'roles' => 'roles.php',
     'audit' => 'audit.php', 'backup' => 'admin_db_backups.php',
 ];
@@ -267,7 +268,7 @@ $ANAHTAR_SAYFA = [
 $ADAY_DEGIL = ['records', 'cikma', 'kantar'];
 $ESKI_YENI_UYG = array_map(fn($x) => $x . '.php', nav_eski_esleri());
 // Soğuk başlangıç önceliği: Yüklemeler, Bildirim, Personel, Raporlar, sonra sidebar sırası
-$SOGUK = ['records', 'hks', 'ptak', 'rapor', 'siparis', 'frugro', 'usip', 'beyan', 'mail', 'cikma', 'kantar', 'qcost', 'mstok', 'hesap', 'users', 'roles', 'audit', 'backup'];
+$SOGUK = ['records', 'hks', 'ptak', 'rapor', 'siparis', 'frugro', 'usip', 'beyan', 'mail', 'cikma', 'kantar', 'qcost', 'mstok', 'hesap', 'itak', 'users', 'roles', 'audit', 'backup'];
 foreach ($ANAHTAR_SAYFA as $k => $hedef) {
     if (!isset($GATES[$hedef])) { fwrite(STDERR, "Aday '$k' → $hedef kapı tablosunda YOK\n"); exit(1); }
 }

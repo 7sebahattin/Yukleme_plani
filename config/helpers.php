@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v662');
+    define('APP_SURUM', 'v663');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -502,6 +502,7 @@ function first_allowed_page(): ?string {
         // ⚠ Sidebar/bottomnav ile AYNI kapı (nav_ptak_gorunur) — izin listesi
         // TEK yerde durur, üçüncü bir kopya ayrışma riski doğururdu.
         'personel_takip.php' => nav_ptak_gorunur(),
+        'isci_takip.php'     => function_exists('can_isci_takip') && can_isci_takip('read'),
         'users.php'          => can('users.admin'),                     // require_perm('users.admin')
     ];
     foreach ($adaylar as $sayfa => $izinli) {
@@ -686,6 +687,7 @@ function nav_aktif_anahtar(): ?string {
     // onlar render_header()'ı hiç çağırmaz, kendi minimal HTML iskeletini
     // kullanır (sidebar zaten hiç basılmaz, "aktif" kavramı geçersizdir).
     $a_ptak = in_array($cur, nav_ptak_sayfalari(), true);
+    $a_itak = in_array($cur, ['isci_takip.php', 'isci_takip_mesai.php', 'isci_takip_ekle.php', 'isci_takip_liste.php', 'isci_takip_ucret.php', 'isci_takip_hakedis.php', 'isci_takip_odeme.php', 'isci_takip_cari.php', 'isci_takip_puantaj.php', 'isci_takip_rapor.php', 'isci_takip_yazdir.php'], true);
     $a_usr   = $cur === 'users.php';
     $a_rol   = $cur === 'roles.php';
     $a_aud   = $cur === 'audit.php';
@@ -703,6 +705,7 @@ function nav_aktif_anahtar(): ?string {
         'kantar' => $a_kant, 'hks' => $a_hks, 'qcost' => $a_quick, 'rapor' => $a_rep, 'mstok' => $a_mstok,
         'hesap' => $a_hes, 'mail' => $a_mail, 'siparis' => $a_sip, 'frugro' => $a_frg, 'usip' => $a_usip, 'ptak' => $a_ptak, 'users' => $a_usr,
         'roles' => $a_rol, 'audit' => $a_aud, 'backup' => $a_bkp,
+        'itak' => $a_itak,
     ] as $anahtar => $aktif) {
         if ($aktif) return $anahtar;
     }
@@ -749,6 +752,7 @@ function nav_menu_modeli(string $base): array {
     // DOĞRUDAN kontrol (pdks_gunluk_can() DEĞİL — config/pdks_gunluk.php de
     // yalnız kendi sayfalarında yüklenir).
     $p_gunluk = nav_ptak_gorunur();
+    $p_itak   = function_exists('can_isci_takip') && can_isci_takip('read');
 
     // Aktif bölüm TEK kaynaktan: nav_aktif_anahtar() — mobil alt çubuk da aynı
     // fonksiyonu okur (eskiden iki ayrı kopya vardı ve ayrışmıştı: Hal Kayıt'ta
@@ -772,6 +776,7 @@ function nav_menu_modeli(string $base): array {
     if ($p_quick && basename($_SERVER['PHP_SELF'] ?? '') === 'hizli_hesapla.php') $a_quick = true;   // v478
     $a_rep   = $ak === 'rapor' && !$a_quick;
     $a_ptak  = $ak === 'ptak';
+    $a_itak  = $ak === 'itak';
     $a_usr   = $ak === 'users';
     $a_rol   = $ak === 'roles';
     $a_aud   = $ak === 'audit';
@@ -823,6 +828,7 @@ function nav_menu_modeli(string $base): array {
     if ($p_gunluk) $o[] = $ge('personel_takip.php',
         '<span class="sbi-personel" aria-hidden="true"><span class="sbi-personel-arrow sbi-personel-arrow-in"></span><span class="sbi-personel-arrow sbi-personel-arrow-out"></span></span>',
         'Personel Takibi', $a_ptak, 'ptak');
+    if ($p_itak) $o[] = $ge('isci_takip.php', '👷', 'İşçi Takip', $a_itak, 'itak');
     $ekle('operasyon', 'Operasyon', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', $o);
 
     // v548: Malzeme Stok → Stok, Raporlar ("Eski Raporlar") → Raporlar, Hesap → Kullanıcı Ayarları grubuna taşındı.
@@ -1022,6 +1028,7 @@ function nav_alt_sayfalar(): array {
         'mstok'   => ['href' => 'malzeme_stok.php',     'etiket' => 'Malzeme Stok',         'kisa' => 'Malzeme',    'dar' => null,      'renk' => '#0c7f73', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/malzeme_stok.png'],
         'hesap'   => ['href' => 'hesap.php',            'etiket' => 'Hesap',                'kisa' => 'Hesap',      'dar' => null,      'renk' => '#d8336f', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/hesap.png'],
         'ptak'    => ['href' => 'personel_takip.php',   'etiket' => 'Personel Takibi',      'kisa' => 'Personel',   'dar' => null,      'renk' => '#0b5c34', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/ptak.svg'],
+        'itak'    => ['href' => 'isci_takip.php',       'etiket' => 'İşçi Takip',           'kisa' => 'İşçi Takip', 'dar' => null,      'renk' => '#0f766e', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/isci_takip.png'],
         'users'   => ['href' => 'users.php',            'etiket' => 'Kullanıcılar',         'kisa' => 'Kullanıcı',  'dar' => null,      'renk' => '#3d49b5', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/3d/users.png'],
         'roles'   => ['href' => 'roles.php',            'etiket' => 'Roller',               'kisa' => 'Roller',     'dar' => null,      'renk' => '#48566f', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/3d/roles.png'],
         'audit'   => ['href' => 'audit.php',            'etiket' => 'İşlem Geçmişi',        'kisa' => 'Geçmiş',     'dar' => null,      'renk' => '#b3163f', 'grup' => 'Yönetim',   'ikon' => 'assets/nav-icons/3d/audit.png'],
@@ -1066,6 +1073,7 @@ function nav_alt_izinler(): array {
         'frugro'  => $fn && role_matrix_page_can('siparis','frugro'), // frugro_siparis.php: require_siparis('read', 'frugro') — KENDİ sayfa izni
         'usip'    => $fn && role_matrix_page_can('siparis','urun'),    // urun_siparis.php: require_siparis('read') — aynı kapı
         'ptak'    => $fn && nav_ptak_gorunur(),     // personel_takip.php — TEK kaynak
+        'itak'    => function_exists('can_isci_takip') && can_isci_takip('read'), // isci_takip.php — TEK kaynak
         'users'   => $c('users.admin'),             // users.php: require_perm('users.admin')
         'roles'   => $c('users.admin'),             // roles.php: require_perm('users.admin')
         'audit'   => $adm,                          // audit.php: is_admin()
@@ -1486,6 +1494,9 @@ function render_header(string $title, bool $print_mode = false): void {
             <?php if ($_nav_stok): ?>
             <a href="<?= $base ?>stok.php" <?= $cur === 'stok.php' ? 'class="active"' : '' ?>>Ürün Stok</a>
             <a href="<?= $base ?>malzeme_stok.php" <?= $cur === 'malzeme_stok.php' ? 'class="active"' : '' ?>>Malzeme Stok</a>
+            <?php endif; ?>
+            <?php if (function_exists('can_isci_takip') && can_isci_takip('read')): ?>
+            <a href="<?= $base ?>isci_takip.php" <?= nav_aktif_anahtar() === 'itak' ? 'class="active"' : '' ?>>İşçi Takip</a>
             <?php endif; ?>
             <?php if ($_nav_users): ?>
             <a href="<?= $base ?>users.php" <?= $cur === 'users.php' ? 'class="active"' : '' ?>>Kullanıcılar</a>

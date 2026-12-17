@@ -59,6 +59,11 @@ function role_permission_matrix(): array {
             $row('hesap','Hesap','hesap.php',$crud('hesap')+['approve'=>$a('hesap.approve','Onayla'),'pay'=>$a('hesap.pay','Ödendi işaretle'),'admin'=>$a('hesap.admin','Tüm personelin hesaplarını yönet')],[],'Normal erişim yalnız kendi kayıtlarıdır. Tüm personel için hesap yönetimi gerekir.'),
             $row('uretim','Günlük Üretim','gunluk_uretim.php',['read'=>$a('uretim.read'),'create'=>$a('uretim.write','Veri gir (Excel / toplu / elle)'),'delete'=>$a('uretim.delete')],[],'İşlenen mal ve işçi başı verim raporu. Sayfaya Personel Takibi sayfasından ulaşılır; Personel Takibi için de Gör izni verin. Yönetici her zaman erişir.'),
             $row('attendance','Personel Takibi','personel_takip.php',['read'=>$a('attendance.hub.read')],$pdks,'Gör, genel ekranı açar. Alt sayfa izinleri ayrı seçilir; alt sayfayı gören genel ekrana da ulaşabilir.'),
+            $row('isci_takip', 'İşçi Takip', 'isci_takip.php',
+                $crud('isci_takip') + ['tum_cavuslar' => $a('isci_takip.tum_cavuslar', 'Tüm çavuşları gör')],
+                [],
+                'Varsayılan kapalı; yalnız seçilen rollere açılır. Yönetici her zaman erişir.'
+            ),
         ],
         'Yönetim'=>[
             // v574: 'Tanımlar' satırı kalktı (definitions.php = 410); defs.* yetkileri ölü, menü açmaz.
@@ -210,6 +215,7 @@ function role_matrix_catalog_additions(): array {
         'hks.read'=>'Hal Bildirimi görüntüle','hks.create'=>'Hal Bildirimi taslak oluştur ve bildirim gönder','hks.edit'=>'Hal Bildirimi taslak / kişi düzenle','hks.delete'=>'Hal Bildirimi taslak / kişi sil',
         'beyan.bek.read'=>'İşlem Bekleyen Beyanlar görüntüle','beyan.bek.edit'=>'İşlem Bekleyen Beyanlar düzenle','beyan.bek.delete'=>'İşlem Bekleyen Beyanlar sil',
         'beyan.kap.read'=>'Kapanan Beyanlar görüntüle','beyan.kap.edit'=>'Kapanan Beyanlar düzenle','beyan.kap.delete'=>'Kapanan Beyanlar sil',
+        'isci_takip.read'=>'İşçi Takip görüntüle','isci_takip.create'=>'İşçi Takip yeni kayıt ekle','isci_takip.edit'=>'İşçi Takip düzenle','isci_takip.delete'=>'İşçi Takip sil','isci_takip.tum_cavuslar'=>'İşçi Takip tüm çavuşları gör',
         'beyan.bsz.read'=>'Beyansız Yüklemeler sekmesini görüntüle','beyan.bsz_bek.read'=>'Bildirim Bekleyenler görüntüle','beyan.bsz_bek.delete'=>'Bildirim Bekleyenler sil','beyan.bsz_yap.read'=>'Bildirim Yapılanlar görüntüle','beyan.bsz_yap.delete'=>'Bildirim Yapılanlar sil'];
     foreach (['ogl_acik'=>'İşlem Bekleyen Sevkiyatlar','ogl_evrak'=>'Evrak Takımı Bekleyen Sevkiyatlar','ogl_kapali'=>'Kapanan Sevkiyatlar'] as $sec=>$secLabel)
         foreach (['read'=>'görüntüle','create'=>'ekle','edit'=>'düzenle','delete'=>'sil'] as $act=>$actLabel) $out["siparis.$sec.$act"] = "$secLabel $actLabel";
@@ -317,4 +323,13 @@ function role_hks_can(string $action): bool {
     if (!function_exists('can')) return false;
     if (function_exists('is_admin') && is_admin()) return true;
     return can('hks.access') && can("hks.$action");
+}
+
+/** İşçi Takip eylem kapısı (read|create|edit|delete|tum_cavuslar). Varsayılan kapalı; bilinmeyen eylem fail-closed. */
+function can_isci_takip(string $action = 'read'): bool {
+    if (!in_array($action, ['read', 'create', 'edit', 'delete', 'tum_cavuslar'], true)) return false;
+    if (function_exists('is_admin') && is_admin()) return true;
+    if (!function_exists('can')) return false;
+    if ($action === 'read') return can('isci_takip.read');
+    return can('isci_takip.read') && can('isci_takip.' . $action);
 }
