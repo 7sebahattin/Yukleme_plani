@@ -157,7 +157,7 @@ if ($tip === 'cari') {
         ?>
             <?= render_print_header_html(
                 'İŞÇİ CARİ DÖKÜMÜ',
-                $w['ad_soyad'] . ' · Dönem: ' . $donemMetin,
+                $w['ad_soyad'] . (!empty($w['isci_tipi_ad']) ? ' (' . $w['isci_tipi_ad'] . ')' : '') . ' · Dönem: ' . $donemMetin,
                 'Çavuş: ' . ($cavusAd !== '' ? $cavusAd : '—') . ' · Yazdırma: ' . date('d.m.Y H:i')
             ) ?>
 
@@ -166,9 +166,15 @@ if ($tip === 'cari') {
                     <span class="it-yz-kunye-etiket">İşçi</span>
                     <span class="it-yz-kunye-deger"><?= h($w['ad_soyad']) ?></span>
                 </div>
+                <?php if (!empty($w['isci_tipi_ad'])): ?>
                 <div class="it-yz-kunye-oge">
-                    <span class="it-yz-kunye-etiket">TC Kimlik No</span>
-                    <span class="it-yz-kunye-deger"><?= h($w['tc']) ?></span>
+                    <span class="it-yz-kunye-etiket">İşçi Tipi</span>
+                    <span class="it-yz-kunye-deger"><span class="pr-tag"><?= h($w['isci_tipi_ad']) ?></span></span>
+                </div>
+                <?php endif; ?>
+                <div class="it-yz-kunye-oge">
+                    <span class="it-yz-kunye-etiket">Kimlik</span>
+                    <span class="it-yz-kunye-deger"><?= h(it_kimlik_goster($w, false)) ?></span>
                 </div>
                 <div class="it-yz-kunye-oge">
                     <span class="it-yz-kunye-etiket">Telefon</span>
@@ -353,7 +359,7 @@ if ($tip === 'hakedis') {
             <tbody>
             <?php foreach ($isciler as $w): ?>
             <tr>
-                <td><?= h($w['ad_soyad']) ?></td>
+                <td><?= h($w['ad_soyad']) ?><?php if (!empty($w['isci_tipi_ad'])): ?> <span class="pr-tag"><?= h($w['isci_tipi_ad']) ?></span><?php endif; ?></td>
                 <td><?= ((int)$w['aktif'] === 1) ? 'Aktif' : 'Pasif' ?></td>
                 <td class="num"><?= (int)$w['tam'] ?></td>
                 <td class="num"><?= (int)$w['yarim'] ?></td>
@@ -459,7 +465,7 @@ if ($tip === 'puantaj') {
                 $oz = $s['ozet'];
             ?>
             <tr>
-                <td class="it-yz-isim"><?= h($s['ad_soyad']) ?><?= ((int)$s['aktif'] === 0) ? ' (Pasif)' : '' ?></td>
+                <td class="it-yz-isim"><?= h($s['ad_soyad']) ?><?php if (!empty($s['isci_tipi_ad'])): ?> <small class="it-yz-gk">· <?= h($s['isci_tipi_ad']) ?></small><?php endif; ?><?= ((int)$s['aktif'] === 0) ? ' (Pasif)' : '' ?></td>
                 <?php foreach ($gunler as $g):
                     $h = $s['hucre'][$g['tarih']] ?? null;
                     $gTip = $h ? (string)$h['gun_tipi'] : '';
@@ -606,17 +612,20 @@ if ($tur === 'gunluk') {
                     continue;
                 }
                 $t = substr((string)$m['tarih'], 0, 10);
-                $tutar = it_mesai_tutar($m, it_ucret_coz($tumUcretler, $iid, $t));
+                $wTipId = ($isciHarita[$iid]['isci_tipi_id'] ?? null) !== null ? (int)$isciHarita[$iid]['isci_tipi_id'] : null;
+                $tutar = it_mesai_tutar($m, it_ucret_coz($tumUcretler, $iid, $t, $wTipId));
                 $kayitlar[] = [
-                    'isci_id'     => $iid,
-                    'ad_soyad'    => (string)$isciHarita[$iid]['ad_soyad'],
-                    'tarih'       => $t,
-                    'kod'         => it_mesai_kod_olustur($g, $f),
-                    'gun_tutar'   => $tutar['gun_tutar'],
-                    'fazla_tutar' => $tutar['fazla_tutar'],
-                    'toplam'      => $tutar['toplam'],
-                    'ucret_eksik' => $tutar['ucret_eksik'],
-                    'notlar'      => (string)($m['notlar'] ?? ''),
+                    'isci_id'      => $iid,
+                    'ad_soyad'     => (string)$isciHarita[$iid]['ad_soyad'],
+                    'isci_tipi_id' => $wTipId,
+                    'isci_tipi_ad' => (string)($isciHarita[$iid]['isci_tipi_ad'] ?? ''),
+                    'tarih'        => $t,
+                    'kod'          => it_mesai_kod_olustur($g, $f),
+                    'gun_tutar'    => $tutar['gun_tutar'],
+                    'fazla_tutar'  => $tutar['fazla_tutar'],
+                    'toplam'       => $tutar['toplam'],
+                    'ucret_eksik'  => $tutar['ucret_eksik'],
+                    'notlar'       => (string)($m['notlar'] ?? ''),
                 ];
             }
         }
@@ -721,7 +730,7 @@ echo $ortakStil;
         ?>
         <tr>
             <td><?= h(fmt_date((string)$k['tarih'])) ?></td>
-            <td><?= h($k['ad_soyad']) ?></td>
+            <td><?= h($k['ad_soyad']) ?><?php if (!empty($k['isci_tipi_ad'])): ?> <span class="pr-tag"><?= h($k['isci_tipi_ad']) ?></span><?php endif; ?></td>
             <td><?= h($k['kod']) ?><?= !empty($k['ucret_eksik']) ? ' (Ücret Eksik)' : '' ?></td>
             <td class="num"><?= h(it_para_fmt((float)$k['gun_tutar'])) ?></td>
             <td class="num"><?= h(it_para_fmt((float)$k['fazla_tutar'])) ?></td>
@@ -809,7 +818,7 @@ echo $ortakStil;
         <tbody>
         <?php foreach ($isciler as $w): ?>
         <tr>
-            <td><?= h($w['ad_soyad']) ?></td>
+            <td><?= h($w['ad_soyad']) ?><?php if (!empty($w['isci_tipi_ad'])): ?> <span class="pr-tag"><?= h($w['isci_tipi_ad']) ?></span><?php endif; ?></td>
             <td class="num"><?= (int)$w['tam'] ?></td>
             <td class="num"><?= (int)$w['yarim'] ?></td>
             <td class="num"><?= (int)$w['cift'] ?></td>
@@ -858,7 +867,7 @@ echo $ortakStil;
         <tbody>
         <?php foreach ($isciler as $w): ?>
         <tr>
-            <td><?= h($w['ad_soyad']) ?><?= ((int)$w['aktif'] === 0) ? ' (Pasif)' : '' ?></td>
+            <td><?= h($w['ad_soyad']) ?><?php if (!empty($w['isci_tipi_ad'])): ?> <span class="pr-tag"><?= h($w['isci_tipi_ad']) ?></span><?php endif; ?><?= ((int)$w['aktif'] === 0) ? ' (Pasif)' : '' ?></td>
             <td class="num"><?= (int)$w['tam'] ?></td>
             <td class="num"><?= (int)$w['yarim'] ?></td>
             <td class="num"><?= (int)$w['cift'] ?></td>
@@ -898,7 +907,7 @@ echo $ortakStil;
         <?php foreach ($bireyselDokumler as $dok):
             $dw = $dok['isci']; $doz = $dok['ozet'];
         ?>
-        <h3 class="pr-section"><?= h($dw['ad_soyad']) ?> — Bireysel Hareketler</h3>
+        <h3 class="pr-section"><?= h($dw['ad_soyad']) ?><?php if (!empty($dw['isci_tipi_ad'])): ?> <span class="pr-tag"><?= h($dw['isci_tipi_ad']) ?></span><?php endif; ?> — Bireysel Hareketler</h3>
         <table class="print-table">
             <thead>
             <tr><th>Tarih</th><th>Tür / Kod</th><th>Açıklama</th><th class="num">Hakediş</th><th class="num">Ödeme</th><th class="num">Bakiye</th></tr>
@@ -982,7 +991,7 @@ echo $ortakStil;
         ?>
         <tr>
             <td><?= h(fmt_date((string)$o['odeme_tarihi'])) ?></td>
-            <td><?= h($o['isci_ad_soyad'] ?? ('İŞÇİ #' . (int)$o['isci_id'])) ?></td>
+            <td><?php $oTipAd = (string)($o['isci_tipi_ad'] ?? (isset($isciHarita[(int)$o['isci_id']]) ? ($isciHarita[(int)$o['isci_id']]['isci_tipi_ad'] ?? '') : '')); ?><?= h($o['isci_ad_soyad'] ?? ('İŞÇİ #' . (int)$o['isci_id'])) ?><?php if ($oTipAd !== ''): ?> <span class="pr-tag"><?= h($oTipAd) ?></span><?php endif; ?></td>
             <td><?= h($o['odeme_tipi_ad']) ?></td>
             <td class="num"><?= h(it_para_fmt((float)$o['tutar'])) ?></td>
             <td><?= $iptalMi ? 'İptal' : 'Geçerli' ?></td>
@@ -1020,7 +1029,7 @@ echo $ortakStil;
         <tbody>
         <?php foreach ($isciOzet as $io): ?>
         <tr>
-            <td><?= h($io['ad_soyad']) ?></td>
+            <td><?php $ioTipAd = (string)($io['isci_tipi_ad'] ?? (isset($isciHarita[(int)$io['isci_id']]) ? ($isciHarita[(int)$io['isci_id']]['isci_tipi_ad'] ?? '') : '')); ?><?= h($io['ad_soyad']) ?><?php if ($ioTipAd !== ''): ?> <span class="pr-tag"><?= h($ioTipAd) ?></span><?php endif; ?></td>
             <td class="num"><?= (int)$io['eksik_gun_say'] ?></td>
             <td><?= h(fmt_date((string)$io['ilk_tarih'])) ?></td>
             <td><?= h(fmt_date((string)$io['son_tarih'])) ?></td>
@@ -1036,7 +1045,7 @@ echo $ortakStil;
         <?php foreach ($kayitlar as $k): ?>
         <tr>
             <td><?= h(fmt_date((string)$k['tarih'])) ?></td>
-            <td><?= h($k['ad_soyad']) ?></td>
+            <td><?php $kTipAd = (string)($k['isci_tipi_ad'] ?? (isset($isciHarita[(int)$k['isci_id']]) ? ($isciHarita[(int)$k['isci_id']]['isci_tipi_ad'] ?? '') : '')); ?><?= h($k['ad_soyad']) ?><?php if ($kTipAd !== ''): ?> <span class="pr-tag"><?= h($kTipAd) ?></span><?php endif; ?></td>
             <td><?= h($k['kod']) ?></td>
         </tr>
         <?php endforeach; ?>

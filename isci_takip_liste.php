@@ -43,7 +43,17 @@ $aktif = (string)($_GET['aktif'] ?? 'tumu');
 if (!in_array($aktif, ['1', '0', 'tumu'], true)) {
     $aktif = 'tumu';
 }
+$tipFiltre = trim((string)($_GET['isci_tipi_id'] ?? 'tumu'));
+if (
+    $tipFiltre !== 'tumu'
+    && $tipFiltre !== 'tipsiz'
+    && $tipFiltre !== 'yok'
+    && !(ctype_digit($tipFiltre) && (int)$tipFiltre > 0)
+) {
+    $tipFiltre = 'tumu';
+}
 
+$tumTipler = [];
 $tumIsciler = [];
 $isciler = [];
 $toplamSay = 0;
@@ -51,6 +61,7 @@ $aktifSay = 0;
 $pasifSay = 0;
 
 if ($hazir && $ownerUid > 0) {
+    $tumTipler = it_isci_tipi_listele($pdo, $ownerUid, false);
     $tumIsciler = it_isci_listele($pdo, $ownerUid, ['aktif' => 'tumu']);
     $toplamSay = count($tumIsciler);
     foreach ($tumIsciler as $w) {
@@ -60,15 +71,20 @@ if ($hazir && $ownerUid > 0) {
             $pasifSay++;
         }
     }
-    $isciler = ($q === '' && $aktif === 'tumu')
+    $isciler = ($q === '' && $aktif === 'tumu' && $tipFiltre === 'tumu')
         ? $tumIsciler
-        : it_isci_listele($pdo, $ownerUid, ['q' => $q, 'aktif' => $aktif]);
+        : it_isci_listele($pdo, $ownerUid, [
+            'q'            => $q,
+            'aktif'        => $aktif,
+            'isci_tipi_id' => $tipFiltre,
+        ]);
 }
 
 $filtreParam = array_filter([
-    'q'         => $q !== '' ? $q : null,
-    'aktif'     => $aktif !== 'tumu' ? $aktif : null,
-    'cavus_uid' => !empty($ownerBilgi['tum_yetki']) && $ownerUid > 0 ? $ownerUid : null,
+    'q'            => $q !== '' ? $q : null,
+    'aktif'        => $aktif !== 'tumu' ? $aktif : null,
+    'isci_tipi_id' => $tipFiltre !== 'tumu' ? $tipFiltre : null,
+    'cavus_uid'    => !empty($ownerBilgi['tum_yetki']) && $ownerUid > 0 ? $ownerUid : null,
 ], static fn($v): bool => $v !== null);
 
 $csvUrl = 'isci_takip_liste.php?' . http_build_query($filtreParam + ['csv' => '1']);
@@ -86,9 +102,22 @@ if ($csvIst || $xlsxIst) {
         '0'     => 'Pasif',
         default => 'Tümü',
     };
+    $tipEtiket = '';
+    if ($tipFiltre === 'tipsiz' || $tipFiltre === 'yok') {
+        $tipEtiket = 'Tip: Tipsiz';
+    } elseif (ctype_digit($tipFiltre) && (int)$tipFiltre > 0) {
+        foreach ($tumTipler as $t) {
+            if ((int)$t['id'] === (int)$tipFiltre) {
+                $tipEtiket = 'Tip: ' . (string)$t['ad'];
+                break;
+            }
+        }
+    }
+
     $acikParca = array_filter([
         'Çavuş: ' . (string)$ownerBilgi['owner_ad'],
         'Durum: ' . $durumEtiket,
+        $tipEtiket,
         $q !== '' ? ('Arama: ' . $q) : '',
     ]);
 
@@ -96,7 +125,9 @@ if ($csvIst || $xlsxIst) {
     foreach ($isciler as $w) {
         $satirlar[] = [
             (string)$w['ad_soyad'],
-            (string)$w['tc'],
+            !empty($w['yabanci']) ? 'EVET' : 'HAYIR',
+            it_kimlik_goster($w, false),
+            (string)($w['isci_tipi_ad'] ?? ''),
             (string)$w['telefon'],
             (string)$w['medeni_durum'],
             (string)$w['egitim_durum'],
@@ -113,17 +144,19 @@ if ($csvIst || $xlsxIst) {
             'baslik'   => 'İşçi Listesi',
             'aciklama' => implode(' · ', $acikParca),
             'sutunlar' => [
-                ['baslik' => 'Ad Soyad',      'tip' => 'metin'],
-                ['baslik' => 'TC Kimlik No',  'tip' => 'metin'],
-                ['baslik' => 'Telefon',       'tip' => 'metin'],
-                ['baslik' => 'Medeni Durum',  'tip' => 'metin'],
-                ['baslik' => 'Eğitim Durumu', 'tip' => 'metin'],
-                ['baslik' => 'Durum',         'tip' => 'metin'],
-                ['baslik' => 'Açıklama',      'tip' => 'metin'],
+                ['baslik' => 'Ad Soyad',         'tip' => 'metin'],
+                ['baslik' => 'Yabancı',          'tip' => 'metin'],
+                ['baslik' => 'TC / Pasaport No', 'tip' => 'metin'],
+                ['baslik' => 'İşçi Tipi',        'tip' => 'metin'],
+                ['baslik' => 'Telefon',          'tip' => 'metin'],
+                ['baslik' => 'Medeni Durum',     'tip' => 'metin'],
+                ['baslik' => 'Eğitim Durumu',    'tip' => 'metin'],
+                ['baslik' => 'Durum',            'tip' => 'metin'],
+                ['baslik' => 'Açıklama',         'tip' => 'metin'],
             ],
             'satirlar' => $satirlar,
             'toplam'   => false,
-        ]], $csvUrl);
+        ]], $csvUrl, ['yazar' => 'İşçi Takip', 'baslik' => 'İşçi Listesi']);
     }
 
     export_audit('isci_takip', 'isci_listesi', 'csv', count($satirlar), $filtreParam);
@@ -131,7 +164,7 @@ if ($csvIst || $xlsxIst) {
     header('Content-Disposition: attachment; filename="' . $dosyaTaban . '.csv"');
     $out = fopen('php://output', 'w');
     fprintf($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['Ad Soyad', 'TC Kimlik No', 'Telefon', 'Medeni Durum', 'Eğitim Durumu', 'Durum', 'Açıklama'], ';', '"', '\\');
+    fputcsv($out, ['Ad Soyad', 'Yabancı', 'TC / Pasaport No', 'İşçi Tipi', 'Telefon', 'Medeni Durum', 'Eğitim Durumu', 'Durum', 'Açıklama'], ';', '"', '\\');
     foreach ($satirlar as $r) {
         foreach ($r as $i => $v) {
             if (is_string($v) && $v !== '' && strpos("=+-@\t\r", $v[0]) !== false) {
@@ -146,6 +179,10 @@ if ($csvIst || $xlsxIst) {
 
 $canCreate = isci_takip_can('create');
 $canEdit = isci_takip_can('edit');
+$cavusSorgu = !empty($ownerBilgi['tum_yetki']) && $ownerUid > 0 ? ('cavus_uid=' . $ownerUid) : '';
+$ekleUrl = 'isci_takip_ekle.php' . ($cavusSorgu !== '' ? ('?' . $cavusSorgu) : '');
+$temizleUrl = 'isci_takip_liste.php' . ($cavusSorgu !== '' ? ('?' . $cavusSorgu) : '');
+$filtreVarMi = $q !== '' || $aktif !== 'tumu' || $tipFiltre !== 'tumu';
 
 $base = base_url();
 render_header('İşçi Listesi · İşçi Takip');
@@ -171,7 +208,7 @@ isci_takip_ust_bar('liste', 'İşçi Listesi', $ownerBilgi, 'Kayıtlı işçiler
 
         <div class="it-arac-eylem">
             <?php if ($canCreate): ?>
-            <a href="isci_takip_ekle.php" class="btn btn-primary">+ İşçi Ekle</a>
+            <a href="<?= h($ekleUrl) ?>" class="btn btn-primary">+ İşçi Ekle</a>
             <?php endif; ?>
             <?= export_menu($csvUrl, $xlsxUrl) ?>
         </div>
@@ -189,8 +226,19 @@ isci_takip_ust_bar('liste', 'İşçi Listesi', $ownerBilgi, 'Kayıtlı işçiler
                        id="itListeAra"
                        name="q"
                        value="<?= h($q) ?>"
-                       placeholder="Ad soyad, TC veya telefon ara..."
+                       placeholder="Ad soyad, TC, pasaport, tip veya telefon ara..."
                        autocomplete="off">
+            </div>
+
+            <div class="it-filtre-alan it-filtre-alan--dar">
+                <label for="itListeTip">İşçi Tipi</label>
+                <select id="itListeTip" name="isci_tipi_id">
+                    <option value="tumu"<?= $tipFiltre === 'tumu' ? ' selected' : '' ?>>Tüm Tipler</option>
+                    <option value="tipsiz"<?= ($tipFiltre === 'tipsiz' || $tipFiltre === 'yok') ? ' selected' : '' ?>>Tipsiz</option>
+                    <?php foreach ($tumTipler as $t): ?>
+                    <option value="<?= (int)$t['id'] ?>"<?= $tipFiltre === (string)(int)$t['id'] ? ' selected' : '' ?>><?= h((string)$t['ad']) ?><?= (int)$t['aktif'] === 0 ? ' (Pasif)' : '' ?></option>
+                    <?php endforeach; ?>
+                </select>
             </div>
 
             <div class="it-filtre-alan it-filtre-alan--dar">
@@ -204,8 +252,8 @@ isci_takip_ust_bar('liste', 'İşçi Listesi', $ownerBilgi, 'Kayıtlı işçiler
 
             <div class="it-filtre-eylem">
                 <button type="submit" class="btn btn-primary">Filtrele</button>
-                <?php if ($q !== '' || $aktif !== 'tumu'): ?>
-                <a href="isci_takip_liste.php" class="btn btn-ghost">Temizle</a>
+                <?php if ($filtreVarMi): ?>
+                <a href="<?= h($temizleUrl) ?>" class="btn btn-ghost">Temizle</a>
                 <?php endif; ?>
             </div>
         </form>
@@ -222,7 +270,8 @@ isci_takip_ust_bar('liste', 'İşçi Listesi', $ownerBilgi, 'Kayıtlı işçiler
                 <thead>
                     <tr>
                         <th>Ad Soyad</th>
-                        <th>TC Kimlik No</th>
+                        <th>TC / Pasaport No</th>
+                        <th>İşçi Tipi</th>
                         <th>Telefon</th>
                         <th>Medeni Durum</th>
                         <th>Eğitim Durumu</th>
@@ -234,8 +283,8 @@ isci_takip_ust_bar('liste', 'İşçi Listesi', $ownerBilgi, 'Kayıtlı işçiler
                 <tbody>
                     <?php if ($isciler === []): ?>
                     <tr>
-                        <td colspan="8">
-                            <?php if ($q !== '' || $aktif !== 'tumu'): ?>
+                        <td colspan="9">
+                            <?php if ($filtreVarMi): ?>
                             Filtreye uygun işçi bulunamadı. Aramayı temizleyip tekrar deneyin.
                             <?php else: ?>
                             Henüz kayıtlı işçi yok.<?php if ($canCreate): ?> Yeni kayıt oluşturmak için <strong>+ İşçi Ekle</strong> butonuna dokunun.<?php endif; ?>
@@ -247,11 +296,34 @@ isci_takip_ust_bar('liste', 'İşçi Listesi', $ownerBilgi, 'Kayıtlı işçiler
                     <?php
                         $iid = (int)$w['id'];
                         $aktifMi = (int)$w['aktif'] === 1;
+                        $yabanciMi = !empty($w['yabanci']);
+                        $kimlikMetin = it_kimlik_goster($w, false);
+                        $tipAd = trim((string)($w['isci_tipi_ad'] ?? ''));
                         $aciklama = trim((string)($w['aciklama'] ?? ''));
+                        $duzenleUrl = 'isci_takip_ekle.php?id=' . $iid . ($cavusSorgu !== '' ? ('&' . $cavusSorgu) : '');
+                        $cariUrl = 'isci_takip_cari.php?isci_id=' . $iid . ($cavusSorgu !== '' ? ('&' . $cavusSorgu) : '');
                     ?>
                     <tr>
                         <td data-label=""><?= h($w['ad_soyad']) ?></td>
-                        <td style="font-variant-numeric: tabular-nums;"><?= h($w['tc']) ?></td>
+                        <td style="font-variant-numeric: tabular-nums;">
+                            <?php if ($yabanciMi): ?>
+                            <span class="it-kaynak-bilgi">
+                                <span class="it-rozet it-rozet-yabanci">YABANCI</span>
+                                <?php if (!empty($w['pasaport_no'])): ?>
+                                <span><?= h($kimlikMetin) ?></span>
+                                <?php endif; ?>
+                            </span>
+                            <?php else: ?>
+                            <?= h($kimlikMetin) ?>
+                            <?php endif; ?>
+                        </td>
+                        <td>
+                            <?php if ($tipAd !== ''): ?>
+                            <span class="it-rozet it-rozet-tip"><?= h($tipAd) ?></span>
+                            <?php else: ?>
+                            <span class="muted">—</span>
+                            <?php endif; ?>
+                        </td>
                         <td style="font-variant-numeric: tabular-nums;"><a href="tel:<?= h($w['telefon']) ?>"><?= h($w['telefon']) ?></a></td>
                         <td><?= h($w['medeni_durum']) ?></td>
                         <td><?= h($w['egitim_durum']) ?></td>
@@ -264,9 +336,9 @@ isci_takip_ust_bar('liste', 'İşçi Listesi', $ownerBilgi, 'Kayıtlı işçiler
                         <td class="actions-col">
                             <div class="it-islem-grup">
                                 <?php if ($canEdit): ?>
-                                <a href="isci_takip_ekle.php?id=<?= $iid ?>" class="btn btn-sm btn-ghost">Düzenle</a>
+                                <a href="<?= h($duzenleUrl) ?>" class="btn btn-sm btn-ghost">Düzenle</a>
                                 <?php endif; ?>
-                                <a href="isci_takip_cari.php?isci_id=<?= $iid ?>" class="btn btn-sm btn-ghost">Cari</a>
+                                <a href="<?= h($cariUrl) ?>" class="btn btn-sm btn-ghost">Cari</a>
                                 <?php if ($canEdit): ?>
                                 <button type="button"
                                         class="btn btn-sm <?= $aktifMi ? 'btn-ghost' : 'btn-secondary' ?>"

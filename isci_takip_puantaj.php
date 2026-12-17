@@ -180,7 +180,10 @@ if ($csvIst || $xlsxIst) {
                 'toplam'   => true,
             ],
         ];
-        xlsx_indir($dosyaAdi . '.xlsx', $sayfalar, $urlOlustur(['csv' => '1']));
+        xlsx_indir($dosyaAdi . '.xlsx', $sayfalar, $urlOlustur(['csv' => '1']), [
+            'baslik' => 'Aylık Puantaj Çizelgesi — ' . $tablo['ay_baslik'],
+            'yazar'  => 'İşçi Takip',
+        ]);
     }
 
     export_audit('isci_takip', 'aylik_puantaj', 'csv', $satirSay, $filtreAudit);
@@ -295,6 +298,7 @@ render_header('Aylık Puantaj Çizelgesi');
 .it-pnt-tum-sec input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
 .it-pnt-cubuk-tipler { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .it-pnt-ustune { display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; cursor: pointer; }
+.it-pnt-tip-etiket { display: inline-block; margin-left: 4px; padding: 1px 5px; border-radius: 4px; font-size: .68rem; font-weight: 700; line-height: 1.25; background: var(--primary-soft); color: var(--primary); vertical-align: middle; white-space: nowrap; }
 @media (max-width: 767px) {
     .it-sayfa input[type="month"] { font-size: 16px; flex: 1 1 auto; min-width: 0; }
     .it-pnt-ay { width: 100%; }
@@ -328,7 +332,7 @@ render_header('Aylık Puantaj Çizelgesi');
             <a class="btn btn-sm btn-ghost" href="<?= h($urlOlustur(['ay' => $sonrakiAy])) ?>" aria-label="Sonraki ay" title="Sonraki ay">›</a>
         </div>
         <div class="it-pnt-ara">
-            <input type="search" name="q" value="<?= h($q) ?>" placeholder="İşçi adı, TC veya telefon ara…" aria-label="İşçi ara" maxlength="80">
+            <input type="search" name="q" value="<?= h($q) ?>" placeholder="İşçi adı, tip, kimlik veya telefon ara…" aria-label="İşçi ara" maxlength="80">
         </div>
         <label class="it-pnt-pasif">
             <input type="checkbox" name="pasif" value="1"<?= $pasif ? ' checked' : '' ?> onchange="this.form.submit()">
@@ -432,6 +436,7 @@ render_header('Aylık Puantaj Çizelgesi');
             <?php foreach ($satirlar as $s):
                 $iid = (int)$s['id'];
                 $isim = (string)$s['ad_soyad'];
+                $tipAd = trim((string)($s['isci_tipi_ad'] ?? ''));
                 $aktifMi = (int)$s['aktif'] === 1;
                 $oz = $s['ozet'];
             ?>
@@ -441,6 +446,7 @@ render_header('Aylık Puantaj Çizelgesi');
                     <input type="checkbox" data-it-pnt-isci="<?= $iid ?>" value="<?= $iid ?>" aria-label="Seç: <?= h($isim) ?>">
                     <?php endif; ?>
                     <a href="isci_takip_cari.php?isci_id=<?= $iid ?><?= h($cavusQueryEk) ?>"><?= h($isim) ?></a>
+                    <?php if ($tipAd !== ''): ?><span class="it-pnt-tip-etiket"><?= h($tipAd) ?></span><?php endif; ?>
                     <?php if (!$aktifMi): ?><small class="muted">(Pasif)</small><?php endif; ?>
                 </th>
                 <?php foreach ($gunler as $g):
@@ -534,6 +540,7 @@ render_header('Aylık Puantaj Çizelgesi');
     <?php foreach ($satirlar as $s):
         $iid = (int)$s['id'];
         $isim = (string)$s['ad_soyad'];
+        $tipAd = trim((string)($s['isci_tipi_ad'] ?? ''));
         $aktifMi = (int)$s['aktif'] === 1;
         $oz = $s['ozet'];
     ?>
@@ -544,6 +551,7 @@ render_header('Aylık Puantaj Çizelgesi');
             <?php endif; ?>
             <span class="it-pnt-kisi-isim">
                 <strong><?= h($isim) ?></strong>
+                <?php if ($tipAd !== ''): ?><span class="it-pnt-tip-etiket"><?= h($tipAd) ?></span><?php endif; ?>
                 <?php if (!$aktifMi): ?><small class="muted">(Pasif)</small><?php endif; ?>
             </span>
             <span class="it-pnt-ozet-grup">

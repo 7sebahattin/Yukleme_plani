@@ -182,7 +182,19 @@
         } catch (_) {}
     }
 
-    function apiPost(payload) {
+    function jsonYanitCoz(res) {
+        var ct = res.headers.get('Content-Type') || '';
+        if (ct.indexOf('json') < 0) {
+            if (res.ok || res.redirected) {
+                throw new Error('Oturum süresi dolmuş olabilir — sayfayı yenileyin.');
+            }
+            throw new Error('Sunucudan beklenmeyen yanıt (HTTP ' + res.status + ').');
+        }
+        return res.json().then(function (j) {
+            return { status: res.status, httpOk: res.ok, json: j || {} };
+        });
+    }
+    function apiPostRaw(payload) {
         var body = Object.assign({}, payload || {});
         if (!body.csrf) body.csrf = csrfToken();
         if (!body.cavus_uid) {
@@ -199,20 +211,33 @@
                 'X-CSRF-Token': body.csrf || ''
             },
             body: JSON.stringify(body)
-        }).then(function (res) {
-            var ct = res.headers.get('Content-Type') || '';
-            if (ct.indexOf('json') < 0) {
-                if (res.ok || res.redirected) {
-                    throw new Error('Oturum süresi dolmuş olabilir — sayfayı yenileyin.');
-                }
-                throw new Error('Sunucudan beklenmeyen yanıt (HTTP ' + res.status + ').');
+        }).then(jsonYanitCoz);
+    }
+    function apiFormPostRaw(formData) {
+        var tok = csrfToken();
+        if (tok && !formData.has('csrf')) formData.append('csrf', tok);
+        if (!formData.has('cavus_uid')) {
+            var cu = cavusUid();
+            if (cu > 0) formData.append('cavus_uid', String(cu));
+        }
+        return fetch('isci_takip_kaydet.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'fetch',
+                'X-CSRF-Token': tok || ''
+            },
+            body: formData
+        }).then(jsonYanitCoz);
+    }
+    function apiPost(payload) {
+        return apiPostRaw(payload).then(function (r) {
+            var j = r.json;
+            if (!r.httpOk || !j || !j.ok) {
+                throw new Error((j && (j.hata || j.error)) || 'İşlem tamamlanamadı.');
             }
-            return res.json().then(function (j) {
-                if (!res.ok || !j || !j.ok) {
-                    throw new Error((j && (j.hata || j.error)) || 'İşlem tamamlanamadı.');
-                }
-                return j;
-            });
+            return j;
         });
     }
 
@@ -560,20 +585,76 @@
         var kok = qs('#itUcretKok') || (form ? form.closest('[data-it-cavus-uid]') : null);
         if (!form && !kok) return;
 
-        var tumuneCb = qs('#itUcretTumune');
-        var isciAlani = qs('#itUcretIsciAlani');
-        var araInput = qs('#itUcretIsciAra');
-        var tamInput = qs('#itUcretTam');
-        var ciftOnizleme = qs('#itUcretCiftOnizleme');
+        var kapsamKutu = form || kok;
+        var kapsamEls = qsa('[data-it-ucret-kapsam]', kapsamKutu);
+        var kapsamHidden = qs('#itUcretKapsam', kapsamKutu) || qs('input[type="hidden"][name="kapsam"]', kapsamKutu);
+        var tipAlani = qs('#itUcretTipAlani', kapsamKutu);
+        var tipSelect = qs('#itUcretTipSec', kapsamKutu) || (tipAlani ? qs('select', tipAlani) : null);
+        var tumuneCb = qs('#itUcretTumune', kapsamKutu);
+        var isciAlani = qs('#itUcretIsciAlani', kapsamKutu);
+        var araInput = qs('#itUcretIsciAra', kapsamKutu);
+        var tamInput = qs('#itUcretTam', kapsamKutu);
+        var ciftOnizleme = qs('#itUcretCiftOnizleme', kapsamKutu);
 
-        function tumuneDurumGuncelle() {
-            if (tumuneCb && isciAlani) {
-                isciAlani.hidden = !!tumuneCb.checked;
+        function aktifKapsamBul() {
+            if (kapsamEls.length) {
+                for (var i = 0; i < kapsamEls.length; i++) {
+                    var el = kapsamEls[i];
+                    if (el.tagName === 'INPUT' && el.checked) {
+                        return el.value || 'tumu';
+                    }
+                    if (el.tagName !== 'INPUT' && (el.classList.contains('is-aktif') || el.getAttribute('aria-pressed') === 'true')) {
+                        return el.getAttribute('data-it-ucret-kapsam') || el.getAttribute('data-kapsam') || 'tumu';
+                    }
+                }
+                if (kapsamHidden && kapsamHidden.value) return kapsamHidden.value;
             }
+            if (tumuneCb) return tumuneCb.checked ? 'tumu' : 'isci';
+            return 'tumu';
         }
-        if (tumuneCb) {
-            tumuneCb.addEventListener('change', tumuneDurumGuncelle);
-            tumuneDurumGuncelle();
+
+        function kapsamDurumGuncelle(secilen) {
+            var k = secilen || aktifKapsamBul();
+            if (k !== 'tip' && k !== 'tumu' && k !== 'isci') k = 'tumu';
+            if (kapsamHidden) kapsamHidden.value = k;
+
+            kapsamEls.forEach(function (el) {
+                if (el.tagName === 'INPUT') {
+                    var akt = (el.value || '') === k;
+                    el.checked = akt;
+                    var kart = el.closest('.it-kapsam-sec');
+                    if (kart) kart.classList.toggle('is-aktif', akt);
+                } else {
+                    var dv = el.getAttribute('data-it-ucret-kapsam') || el.getAttribute('data-kapsam') || '';
+                    var aktBtn = dv === k;
+                    el.classList.toggle('is-aktif', aktBtn);
+                    el.setAttribute('aria-pressed', aktBtn ? 'true' : 'false');
+                }
+            });
+
+            if (tipAlani) tipAlani.hidden = (k !== 'tip');
+            if (tipSelect) tipSelect.required = (k === 'tip');
+            if (isciAlani) isciAlani.hidden = (k !== 'isci');
+        }
+
+        if (kapsamEls.length) {
+            kapsamEls.forEach(function (el) {
+                if (el.tagName === 'INPUT') {
+                    el.addEventListener('change', function () {
+                        if (el.checked) kapsamDurumGuncelle(el.value);
+                    });
+                } else {
+                    el.addEventListener('click', function () {
+                        kapsamDurumGuncelle(el.getAttribute('data-it-ucret-kapsam') || el.getAttribute('data-kapsam') || 'tumu');
+                    });
+                }
+            });
+            kapsamDurumGuncelle();
+        } else if (tumuneCb) {
+            tumuneCb.addEventListener('change', function () {
+                kapsamDurumGuncelle(tumuneCb.checked ? 'tumu' : 'isci');
+            });
+            kapsamDurumGuncelle(tumuneCb.checked ? 'tumu' : 'isci');
         }
 
         if (araInput) {
@@ -804,11 +885,16 @@
             return typeof x === 'number' ? paraFmt(x) : String(x == null ? '0,00 ₺' : x);
         };
         var donem = v.donem || v.tarih_araligi || ((v.baslangic || v.bitis) ? (tarihTr(v.baslangic) + ' — ' + tarihTr(v.bitis)) : 'Tüm Zamanlar');
+        var kimlikMetin = isci.kimlik || (isci.tc ? ('TC: ' + isci.tc) : (isci.yabanci ? (isci.pasaport_no ? ('PASAPORT: ' + isci.pasaport_no) : 'YABANCI') : '—'));
+        var tipMetin = isci.tip || isci.isci_tipi_ad || '';
+        var ustMetaParcalar = [kimlikMetin, 'Tel: ' + (isci.telefon || '—')];
+        if (tipMetin) ustMetaParcalar.push('Tip: ' + tipMetin);
+
         var html = '<div class="it-wp-kart" style="box-sizing:border-box;width:720px;padding:24px 26px 20px;background:#ffffff;color:#111827;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:14px;line-height:1.4;border-top:8px solid #1d6cf0;text-align:left;">';
         html += '<table style="width:100%;border-collapse:collapse;margin-bottom:14px;"><tbody><tr>';
-        html += '<td style="border:0;padding:0;background:#ffffff;vertical-align:top;"><div style="font-size:11px;font-weight:700;letter-spacing:.08em;color:#1d6cf0;text-transform:uppercase;">ASYA FRESH · İŞÇİ CARİ EKSTRESİ</div>';
+        html += '<td style="border:0;padding:0;background:#ffffff;vertical-align:top;"><div style="font-size:11px;font-weight:700;letter-spacing:.08em;color:#1d6cf0;text-transform:uppercase;">İŞÇİ CARİ EKSTRESİ</div>';
         html += '<div style="font-size:21px;font-weight:800;color:#111827;margin-top:2px;">' + esc(isci.ad_soyad || '') + '</div>';
-        html += '<div style="font-size:13px;color:#4b5563;margin-top:3px;">TC: ' + esc(isci.tc || '—') + ' · Tel: ' + esc(isci.telefon || '—') + '</div></td>';
+        html += '<div style="font-size:13px;color:#4b5563;margin-top:3px;">' + esc(ustMetaParcalar.join(' · ')) + '</div></td>';
         html += '<td style="border:0;padding:0;background:#ffffff;text-align:right;vertical-align:top;">';
         if (v.cavus) html += '<div style="font-size:13px;font-weight:700;color:#111827;">Çavuş: ' + esc(v.cavus) + '</div>';
         html += '<div style="font-size:12px;color:#4b5563;margin-top:2px;">Dönem: ' + esc(donem) + '</div>';
@@ -859,7 +945,7 @@
             });
         }
         html += '</tbody></table>';
-        html += '<div style="margin-top:12px;padding-top:8px;border-top:1px solid #e5e7eb;font-size:11px;color:#6b7280;text-align:right;">Asya Fresh İşçi Takip · Oluşturulma: ' + esc(v.olusturma || new Date().toLocaleString('tr-TR')) + '</div>';
+        html += '<div style="margin-top:12px;padding-top:8px;border-top:1px solid #e5e7eb;font-size:11px;color:#6b7280;text-align:right;">İşçi Takip · Oluşturulma: ' + esc(v.olusturma || new Date().toLocaleString('tr-TR')) + '</div>';
         html += '</div>';
         return html;
     }
@@ -1362,6 +1448,782 @@
         pntCubukGuncelle();
     }
 
+    // ── 7. Tekil İşçi Formu: Yabancı / Kimlik Geçişi (#itIsciYabanci) ──
+    function initKimlikSecim() {
+        var yabanciCb = qs('#itIsciYabanci');
+        var kimlikInp = qs('#itIsciTc') || qs('#itIsciKimlik');
+        if (!yabanciCb || !kimlikInp) return;
+
+        var etiket = qs('#itKimlikEtiket');
+        var yardim = qs('#itKimlikYardim');
+
+        function guncelle() {
+            var yab = !!yabanciCb.checked;
+            if (yab) {
+                if (etiket) {
+                    etiket.innerHTML = 'Pasaport No <span class="muted">(İsteğe Bağlı)</span>';
+                }
+                kimlikInp.required = false;
+                kimlikInp.removeAttribute('required');
+                kimlikInp.removeAttribute('minlength');
+                kimlikInp.removeAttribute('pattern');
+                kimlikInp.maxLength = 40;
+                kimlikInp.setAttribute('inputmode', 'text');
+                kimlikInp.setAttribute('data-buyuk-harf', 'ascii');
+                kimlikInp.placeholder = 'Pasaport no (isteğe bağlı)';
+                if (yardim) {
+                    yardim.textContent = 'Yabancı uyruklu işçi için pasaport no isteğe bağlıdır (4–40 harf/rakam).';
+                }
+            } else {
+                if (etiket) {
+                    etiket.innerHTML = 'TC Kimlik No <span class="it-zorunlu" aria-hidden="true">*</span>';
+                }
+                kimlikInp.required = true;
+                kimlikInp.setAttribute('required', 'required');
+                kimlikInp.setAttribute('minlength', '11');
+                kimlikInp.maxLength = 11;
+                kimlikInp.setAttribute('pattern', '[1-9][0-9]{10}');
+                kimlikInp.setAttribute('inputmode', 'numeric');
+                kimlikInp.setAttribute('data-buyuk-harf', 'hayir');
+                kimlikInp.placeholder = '11 haneli TC Kimlik No';
+                if (yardim) {
+                    yardim.textContent = '0 ile başlamayan 11 haneli geçerli TC Kimlik Numarası.';
+                }
+            }
+        }
+
+        yabanciCb.addEventListener('change', guncelle);
+        guncelle();
+    }
+
+    // ── 8. İşçi Tipi Ayar Modalı (#itTipAyarModal) ──
+    function initTipAyarModal() {
+        var modal = qs('#itTipAyarModal');
+        var form = modal ? qs('#itTipAyarForm', modal) : null;
+        var listeEl = modal ? qs('#itTipAyarListe', modal) : null;
+        if (!modal || !form || !listeEl) return;
+
+        var kok = modal.closest('[data-it-cavus-uid]') || qs('[data-it-cavus-uid]');
+        var veriEl = qs('#itTipAyarVeri');
+        var tipler = [];
+        if (veriEl && veriEl.textContent) {
+            try {
+                var parsed = JSON.parse(veriEl.textContent);
+                if (Array.isArray(parsed)) tipler = parsed;
+            } catch (_) { tipler = []; }
+        }
+
+        var idInput = qs('#itTipAyarId', form);
+        var isimInput = qs('#itTipAyarIsim', form);
+        var kaydetBtn = qs('#itTipAyarKaydetBtn', form);
+        var vazgecBtn = qs('#itTipAyarVazgecBtn', form);
+        var hataKutu = qs('#itTipAyarHata', modal);
+        var canEdit = modal.getAttribute('data-it-can-edit') === '1';
+        var canDelete = modal.getAttribute('data-it-can-delete') === '1';
+
+        function modalHataGoster(msg) {
+            if (!hataKutu) return;
+            if (!msg) {
+                hataKutu.textContent = '';
+                hataKutu.hidden = true;
+                return;
+            }
+            hataKutu.textContent = msg;
+            hataKutu.hidden = false;
+        }
+
+        function tipBul(id) {
+            var n = parseInt(id || '0', 10);
+            for (var i = 0; i < tipler.length; i++) {
+                if (parseInt(tipler[i].id, 10) === n) return tipler[i];
+            }
+            return null;
+        }
+
+        function formSifirla() {
+            if (idInput) idInput.value = '0';
+            if (isimInput) isimInput.value = '';
+            if (kaydetBtn) kaydetBtn.textContent = 'Kaydet';
+            if (vazgecBtn) vazgecBtn.hidden = true;
+        }
+
+        function secimleriYenile(yeniTumTipler, yeniAktifTipler, secilecekYeniId) {
+            var aktifListe = Array.isArray(yeniAktifTipler)
+                ? yeniAktifTipler
+                : (yeniTumTipler || []).filter(function (t) { return parseInt(t.aktif, 10) === 1; });
+
+            qsa('[data-it-tip-select], #itIsciTipiSec, #itUcretTipSec').forEach(function (sel) {
+                if (!sel || sel.tagName !== 'SELECT') return;
+                var mevcut = String(sel.value || '');
+                if (secilecekYeniId > 0 && (sel.id === 'itIsciTipiSec' || sel.id === 'itUcretTipSec')) {
+                    mevcut = String(secilecekYeniId);
+                }
+                var ilkEtiket = '— Seçilmedi —';
+                if (sel.options && sel.options.length && sel.options[0].value === '') {
+                    ilkEtiket = sel.options[0].textContent || ilkEtiket;
+                }
+                var html = '<option value="">' + esc(ilkEtiket) + '</option>';
+                var seciliBulundu = (mevcut === '');
+                aktifListe.forEach(function (t) {
+                    var tid = String(t.id);
+                    if (tid === mevcut) seciliBulundu = true;
+                    html += '<option value="' + esc(tid) + '">' + esc(t.ad || '') + '</option>';
+                });
+                if (!seciliBulundu && mevcut !== '' && sel.getAttribute('data-it-pasif-koru') === '1') {
+                    var pasifTip = tipBul(mevcut);
+                    if (pasifTip) {
+                        html += '<option value="' + esc(String(pasifTip.id)) + '">' + esc((pasifTip.ad || '') + ' (Pasif)') + '</option>';
+                        seciliBulundu = true;
+                    }
+                }
+                sel.innerHTML = html;
+                sel.value = seciliBulundu ? mevcut : '';
+            });
+
+            if (typeof window.__itTopluTiplerGuncelle === 'function') {
+                window.__itTopluTiplerGuncelle(aktifListe);
+            }
+        }
+
+        function listeCiz() {
+            if (!tipler.length) {
+                listeEl.innerHTML = '<p class="muted">Henüz işçi tipi tanımlanmamış.</p>';
+                return;
+            }
+            listeEl.innerHTML = tipler.map(function (t) {
+                var tid = parseInt(t.id, 10) || 0;
+                var aktifMi = parseInt(t.aktif, 10) === 1;
+                var say = parseInt(t.aktif_isci_say || 0, 10) || 0;
+                var html = '<div class="it-tip-oge" data-tip-id="' + tid + '">';
+                html += '<div class="it-tip-oge-bilgi">';
+                html += '<span class="it-tip-oge-isim">' + esc(t.ad || '') + '</span>';
+                html += '<span class="it-rozet ' + (aktifMi ? 'it-rozet-aktif' : 'it-rozet-pasif') + '">' + (aktifMi ? 'Aktif' : 'Pasif') + '</span>';
+                html += '<span class="it-tip-oge-say">' + say + ' işçi</span>';
+                html += '</div>';
+                html += '<div class="it-tip-oge-islem">';
+                if (canEdit) {
+                    html += '<button type="button" class="btn btn-sm btn-ghost" data-tip-duzenle="' + tid + '">Düzenle</button>';
+                    html += '<button type="button" class="btn btn-sm btn-ghost" data-tip-durum="' + tid + '">' + (aktifMi ? 'Pasif Yap' : 'Aktif Yap') + '</button>';
+                }
+                if (canDelete) {
+                    html += '<button type="button" class="btn btn-sm btn-danger" data-tip-sil="' + tid + '">Sil</button>';
+                }
+                html += '</div></div>';
+                return html;
+            }).join('');
+        }
+
+        qsa('#itTipAyarAcBtn, [data-it-tip-ayar-ac]').forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                modalHataGoster('');
+                formSifirla();
+                listeCiz();
+                modalAc(modal, isimInput || modal);
+            });
+        });
+
+        if (vazgecBtn) {
+            vazgecBtn.addEventListener('click', function () {
+                modalHataGoster('');
+                formSifirla();
+                if (isimInput) isimInput.focus();
+            });
+        }
+
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            modalHataGoster('');
+            var id = idInput ? (parseInt(idInput.value || '0', 10) || 0) : 0;
+            var isim = isimInput ? trUpper(isimInput.value).trim() : '';
+            if (!isim) {
+                modalHataGoster('İşçi tipi adı boş bırakılamaz.');
+                if (isimInput) isimInput.focus();
+                return;
+            }
+            var mevcutTip = id > 0 ? tipBul(id) : null;
+            var aktifVal = mevcutTip ? (parseInt(mevcutTip.aktif, 10) === 1 ? 1 : 0) : 1;
+
+            if (kaydetBtn) kaydetBtn.disabled = true;
+            apiPost({
+                action: 'isci_tipi_kaydet',
+                id: id,
+                ad: isim,
+                aktif: aktifVal,
+                cavus_uid: cavusUid(kok)
+            }).then(function (j) {
+                tipler = Array.isArray(j.tipler) ? j.tipler : tipler;
+                listeCiz();
+                secimleriYenile(tipler, j.aktif_tipler, id === 0 ? parseInt(j.id || '0', 10) : 0);
+                formSifirla();
+                durum(j.mesaj || 'İşçi tipi kaydedildi.', 'ok');
+            }).catch(function (err) {
+                modalHataGoster(err.message || 'İşçi tipi kaydedilemedi.');
+            }).finally(function () {
+                if (kaydetBtn) kaydetBtn.disabled = false;
+            });
+        });
+
+        listeEl.addEventListener('click', function (e) {
+            var duzBtn = e.target && e.target.closest ? e.target.closest('[data-tip-duzenle]') : null;
+            if (duzBtn) {
+                var tid = parseInt(duzBtn.getAttribute('data-tip-duzenle') || '0', 10);
+                var tip = tipBul(tid);
+                if (!tip) return;
+                modalHataGoster('');
+                if (idInput) idInput.value = String(tid);
+                if (isimInput) {
+                    isimInput.value = tip.ad || '';
+                    isimInput.focus();
+                }
+                if (kaydetBtn) kaydetBtn.textContent = 'Güncelle';
+                if (vazgecBtn) vazgecBtn.hidden = false;
+                return;
+            }
+
+            var durBtn = e.target && e.target.closest ? e.target.closest('[data-tip-durum]') : null;
+            if (durBtn) {
+                var dId = parseInt(durBtn.getAttribute('data-tip-durum') || '0', 10);
+                var dTip = tipBul(dId);
+                if (!dTip) return;
+                var yeniAktif = parseInt(dTip.aktif, 10) === 1 ? 0 : 1;
+                modalHataGoster('');
+                durBtn.disabled = true;
+                apiPost({
+                    action: 'isci_tipi_kaydet',
+                    id: dId,
+                    ad: dTip.ad || '',
+                    aktif: yeniAktif,
+                    cavus_uid: cavusUid(kok)
+                }).then(function (j) {
+                    tipler = Array.isArray(j.tipler) ? j.tipler : tipler;
+                    listeCiz();
+                    secimleriYenile(tipler, j.aktif_tipler, 0);
+                    durum(j.mesaj || 'İşçi tipi güncellendi.', 'ok');
+                }).catch(function (err) {
+                    durBtn.disabled = false;
+                    modalHataGoster(err.message || 'Durum güncellenemedi.');
+                });
+                return;
+            }
+
+            var silBtn = e.target && e.target.closest ? e.target.closest('[data-tip-sil]') : null;
+            if (silBtn) {
+                var sId = parseInt(silBtn.getAttribute('data-tip-sil') || '0', 10);
+                var sTip = tipBul(sId);
+                if (!sTip) return;
+                if (!window.confirm((sTip.ad || 'Bu') + ' işçi tipini silmek istediğinize emin misiniz?')) return;
+                modalHataGoster('');
+                silBtn.disabled = true;
+                apiPost({
+                    action: 'isci_tipi_sil',
+                    tip_id: sId,
+                    cavus_uid: cavusUid(kok)
+                }).then(function (j) {
+                    tipler = Array.isArray(j.tipler) ? j.tipler : tipler;
+                    if (idInput && parseInt(idInput.value || '0', 10) === sId) {
+                        formSifirla();
+                    }
+                    listeCiz();
+                    secimleriYenile(tipler, j.aktif_tipler, 0);
+                    durum(j.mesaj || 'İşçi tipi silindi.', 'ok');
+                }).catch(function (err) {
+                    silBtn.disabled = false;
+                    modalHataGoster(err.message || 'İşçi tipi silinemedi.');
+                });
+            }
+        });
+    }
+
+    // ── 9. Toplu İşçi Ekle: Excel + Tablo (#itTopluKok) ──
+    function initTopluEkle() {
+        var kok = qs('#itTopluKok');
+        if (!kok) return;
+
+        var meta = { tipler: [], medeni: [], egitim: [] };
+        var metaEl = qs('#itTopluMeta');
+        if (metaEl && metaEl.textContent) {
+            try {
+                var m = JSON.parse(metaEl.textContent);
+                if (m && typeof m === 'object') {
+                    meta.tipler = Array.isArray(m.tipler) ? m.tipler : [];
+                    meta.medeni = Array.isArray(m.medeni) ? m.medeni : [];
+                    meta.egitim = Array.isArray(m.egitim) ? m.egitim : [];
+                }
+            } catch (_) {}
+        }
+
+        window.__itTopluTiplerGuncelle = function (yeniTipler) {
+            meta.tipler = Array.isArray(yeniTipler) ? yeniTipler : [];
+        };
+
+        var excelDosya = qs('#itExcelDosya', kok);
+        var excelYukleBtn = qs('#itExcelYukleBtn', kok);
+        var excelSonuc = qs('#itExcelSonuc', kok);
+        var topluSonuc = qs('#itTopluSonuc', kok);
+        var tablo = qs('#itTopluTablo', kok);
+        var tbody = qs('#itTopluTbody', kok);
+        var satirEkleBtn = qs('#itTopluSatirEkleBtn', kok);
+        var kontrolBtn = qs('#itTopluKontrolBtn', kok);
+        var kaydetBtn = qs('#itTopluKaydetBtn', kok);
+        if (!tbody) return;
+
+        var MAX_SATIR = 200;
+
+        function kutuMesaj(kutu, tur, baslik, ekListe) {
+            if (!kutu) return;
+            if (!baslik) {
+                kutu.innerHTML = '';
+                kutu.hidden = true;
+                return;
+            }
+            kutu.className = 'it-uyari-kutu' +
+                (tur === 'basari' ? ' it-uyari-kutu--basari' : (tur === 'hata' ? ' it-uyari-kutu--hata' : ''));
+            var html = '<strong>' + esc(baslik) + '</strong>';
+            if (Array.isArray(ekListe) && ekListe.length) {
+                html += '<ul class="it-uyari-liste">' + ekListe.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+            }
+            kutu.innerHTML = html;
+            kutu.hidden = false;
+        }
+
+        function tabloKartYenile() {
+            if (tablo && typeof window.tabloKartEtiketle === 'function') {
+                window.tabloKartEtiketle(tablo);
+            }
+        }
+
+        function satirKimlikModuUygula(tr) {
+            var yabCb = qs('[data-toplu-alan="yabanci"]', tr);
+            var kimlikInp = qs('[data-toplu-alan="kimlik"]', tr);
+            if (!yabCb || !kimlikInp) return;
+            if (yabCb.checked) {
+                kimlikInp.maxLength = 40;
+                kimlikInp.setAttribute('inputmode', 'text');
+                kimlikInp.setAttribute('data-buyuk-harf', 'ascii');
+                kimlikInp.placeholder = 'Pasaport (isteğe bağlı)';
+            } else {
+                kimlikInp.maxLength = 11;
+                kimlikInp.setAttribute('inputmode', 'numeric');
+                kimlikInp.setAttribute('data-buyuk-harf', 'hayir');
+                kimlikInp.placeholder = '11 haneli TC';
+            }
+        }
+
+        function satirCiftleri() {
+            return qsa('tr.it-toplu-satir', tbody).map(function (satirTr) {
+                var sonraki = satirTr.nextElementSibling;
+                var durumTr = (sonraki && sonraki.classList.contains('it-toplu-durum-satir')) ? sonraki : null;
+                return { satirTr: satirTr, durumTr: durumTr };
+            });
+        }
+
+        function satirlariNumarala() {
+            satirCiftleri().forEach(function (cift, idx) {
+                var no = idx + 1;
+                var siraEl = qs('[data-toplu-sira]', cift.satirTr);
+                if (siraEl) siraEl.textContent = String(no);
+                var yabCb = qs('[data-toplu-alan="yabanci"]', cift.satirTr);
+                if (yabCb) yabCb.setAttribute('aria-label', 'Satır ' + no + ' Yabancı');
+                var kimInp = qs('[data-toplu-alan="kimlik"]', cift.satirTr);
+                if (kimInp) kimInp.setAttribute('aria-label', 'Satır ' + no + ' TC veya Pasaport No');
+                var isimInp = qs('[data-toplu-alan="isim"]', cift.satirTr);
+                if (isimInp) isimInp.setAttribute('aria-label', 'Satır ' + no + ' Ad Soyad');
+                var telInp = qs('[data-toplu-alan="telefon"]', cift.satirTr);
+                if (telInp) telInp.setAttribute('aria-label', 'Satır ' + no + ' Telefon');
+                var tipSel = qs('[data-toplu-alan="isci_tipi_id"]', cift.satirTr);
+                if (tipSel) tipSel.setAttribute('aria-label', 'Satır ' + no + ' İşçi Tipi');
+                var medSel = qs('[data-toplu-alan="medeni_durum"]', cift.satirTr);
+                if (medSel) medSel.setAttribute('aria-label', 'Satır ' + no + ' Medeni Durum');
+                var egSel = qs('[data-toplu-alan="egitim_durum"]', cift.satirTr);
+                if (egSel) egSel.setAttribute('aria-label', 'Satır ' + no + ' Eğitim Durumu');
+                var acInp = qs('[data-toplu-alan="aciklama"]', cift.satirTr);
+                if (acInp) acInp.setAttribute('aria-label', 'Satır ' + no + ' Açıklama');
+                var silBtn = qs('[data-toplu-sil]', cift.satirTr);
+                if (silBtn) silBtn.setAttribute('aria-label', 'Satır ' + no + ' kaldır');
+            });
+        }
+
+        function secenekHtml(liste, seciliDeger, bosEtiket, tipModu) {
+            var html = '<option value="">' + esc(bosEtiket) + '</option>';
+            var sec = seciliDeger == null ? '' : String(seciliDeger);
+            (liste || []).forEach(function (oge) {
+                var val = tipModu ? String(oge.id) : String(oge);
+                var lbl = tipModu ? String(oge.ad || '') : String(oge);
+                var selected = (sec !== '' && val === sec) ? ' selected' : '';
+                html += '<option value="' + esc(val) + '"' + selected + '>' + esc(lbl) + '</option>';
+            });
+            return html;
+        }
+
+        function satirOlustur(no, veri) {
+            var v = veri || {};
+            var yab = !!v.yabanci;
+            var kimlik = v.kimlik_girdi != null ? String(v.kimlik_girdi) : (yab ? String(v.pasaport_no || '') : String(v.tc || ''));
+            var isim = String(v.ad_soyad || '');
+            var tel = String(v.telefon || '');
+            var tipId = v.isci_tipi_id && parseInt(v.isci_tipi_id, 10) > 0 ? String(v.isci_tipi_id) : '';
+            var med = String(v.medeni_durum || '');
+            var eg = String(v.egitim_durum || '');
+            var ac = String(v.aciklama || '');
+
+            var satirTr = document.createElement('tr');
+            satirTr.className = 'it-toplu-satir';
+            satirTr.innerHTML =
+                '<td class="it-toplu-sira-hucre"><strong data-toplu-sira>' + no + '</strong></td>' +
+                '<td class="it-toplu-yab-hucre"><input type="checkbox" data-toplu-alan="yabanci" value="1"' + (yab ? ' checked' : '') + ' aria-label="Satır ' + no + ' Yabancı"></td>' +
+                '<td class="tk-dikey"><input type="text" data-toplu-alan="kimlik" value="' + esc(kimlik) + '" autocomplete="off" aria-label="Satır ' + no + ' TC veya Pasaport No"></td>' +
+                '<td class="tk-dikey"><input type="text" data-toplu-alan="isim" value="' + esc(isim) + '" maxlength="150" autocomplete="off" placeholder="AD SOYAD" aria-label="Satır ' + no + ' Ad Soyad"></td>' +
+                '<td class="tk-dikey"><input type="tel" data-toplu-alan="telefon" value="' + esc(tel) + '" maxlength="20" inputmode="tel" data-buyuk-harf="hayir" autocomplete="off" placeholder="05XX XXX XX XX" aria-label="Satır ' + no + ' Telefon"></td>' +
+                '<td><select data-toplu-alan="isci_tipi_id" data-it-tip-select aria-label="Satır ' + no + ' İşçi Tipi">' + secenekHtml(meta.tipler, tipId, '— Seçilmedi —', true) + '</select></td>' +
+                '<td><select data-toplu-alan="medeni_durum" aria-label="Satır ' + no + ' Medeni Durum">' + secenekHtml(meta.medeni, med, '— Seçiniz —', false) + '</select></td>' +
+                '<td><select data-toplu-alan="egitim_durum" aria-label="Satır ' + no + ' Eğitim Durumu">' + secenekHtml(meta.egitim, eg, '— Seçiniz —', false) + '</select></td>' +
+                '<td class="tk-dikey"><input type="text" data-toplu-alan="aciklama" value="' + esc(ac) + '" maxlength="2000" autocomplete="off" placeholder="Not..." aria-label="Satır ' + no + ' Açıklama"></td>' +
+                '<td class="actions-col"><button type="button" class="it-toplu-sil" data-toplu-sil title="Satırı kaldır" aria-label="Satır ' + no + ' kaldır">×</button></td>';
+            satirKimlikModuUygula(satirTr);
+
+            var durumTr = document.createElement('tr');
+            durumTr.className = 'it-toplu-durum-satir';
+            durumTr.hidden = true;
+            durumTr.innerHTML = '<td colspan="10" class="tk-tek" data-toplu-durum></td>';
+
+            return { satirTr: satirTr, durumTr: durumTr };
+        }
+
+        function bosSatirlaraSifirla(adet) {
+            tbody.innerHTML = '';
+            for (var i = 1; i <= (adet || 3); i++) {
+                var c = satirOlustur(i, null);
+                tbody.appendChild(c.satirTr);
+                tbody.appendChild(c.durumTr);
+            }
+            tabloKartYenile();
+        }
+
+        function satirVerisiOku(satirTr, no) {
+            var yabCb = qs('[data-toplu-alan="yabanci"]', satirTr);
+            var kimInp = qs('[data-toplu-alan="kimlik"]', satirTr);
+            var isimInp = qs('[data-toplu-alan="isim"]', satirTr);
+            var telInp = qs('[data-toplu-alan="telefon"]', satirTr);
+            var tipSel = qs('[data-toplu-alan="isci_tipi_id"]', satirTr);
+            var medSel = qs('[data-toplu-alan="medeni_durum"]', satirTr);
+            var egSel = qs('[data-toplu-alan="egitim_durum"]', satirTr);
+            var acInp = qs('[data-toplu-alan="aciklama"]', satirTr);
+
+            var yab = !!(yabCb && yabCb.checked);
+            var kimlik = kimInp ? kimInp.value.trim() : '';
+            var isim = isimInp ? isimInp.value.trim() : '';
+            var tel = telInp ? telInp.value.trim() : '';
+            var tipVal = tipSel ? tipSel.value.trim() : '';
+            var med = medSel ? medSel.value.trim() : '';
+            var eg = egSel ? egSel.value.trim() : '';
+            var ac = acInp ? acInp.value.trim() : '';
+
+            var bosMu = !yab && !kimlik && !isim && !tel && !tipVal && !med && !eg && !ac;
+            return {
+                bosMu: bosMu,
+                veri: {
+                    satir_no: no,
+                    yabanci: yab ? 1 : 0,
+                    tc: yab ? '' : kimlik,
+                    pasaport_no: yab ? kimlik : '',
+                    ad_soyad: isim,
+                    telefon: tel,
+                    isci_tipi_id: tipVal ? parseInt(tipVal, 10) : 0,
+                    medeni_durum: med,
+                    egitim_durum: eg,
+                    aciklama: ac
+                }
+            };
+        }
+
+        function ciftDurumTemizle(cift) {
+            qsa('.is-hata', cift.satirTr).forEach(function (el) { el.classList.remove('is-hata'); });
+            cift.satirTr.classList.remove('is-durumlu');
+            if (cift.durumTr) {
+                var hucre = qs('[data-toplu-durum]', cift.durumTr);
+                if (hucre) hucre.innerHTML = '';
+                cift.durumTr.hidden = true;
+            }
+        }
+
+        function alanHataSinifUygula(satirTr, alanHatalari) {
+            if (!alanHatalari || typeof alanHatalari !== 'object') return;
+            var esleme = {
+                yabanci: '[data-toplu-alan="yabanci"]',
+                tc: '[data-toplu-alan="kimlik"]',
+                pasaport_no: '[data-toplu-alan="kimlik"]',
+                ad_soyad: '[data-toplu-alan="isim"]',
+                telefon: '[data-toplu-alan="telefon"]',
+                isci_tipi_id: '[data-toplu-alan="isci_tipi_id"]',
+                medeni_durum: '[data-toplu-alan="medeni_durum"]',
+                egitim_durum: '[data-toplu-alan="egitim_durum"]',
+                aciklama: '[data-toplu-alan="aciklama"]'
+            };
+            Object.keys(alanHatalari).forEach(function (key) {
+                var sel = esleme[key];
+                var inp = sel ? qs(sel, satirTr) : null;
+                if (inp) inp.classList.add('is-hata');
+            });
+        }
+
+        function ciftDurumYaz(cift, sonucSatir) {
+            ciftDurumTemizle(cift);
+            if (!sonucSatir || !cift.durumTr) return;
+            var hucre = qs('[data-toplu-durum]', cift.durumTr);
+            if (!hucre) return;
+
+            if (sonucSatir.ok) {
+                cift.satirTr.classList.add('is-durumlu');
+                cift.durumTr.hidden = false;
+                hucre.innerHTML = '<span class="it-satir-tamam">✓ Geçerli</span>';
+                return;
+            }
+
+            alanHataSinifUygula(cift.satirTr, sonucSatir.alan_hatalari);
+            var hatalar = Array.isArray(sonucSatir.hatalar) && sonucSatir.hatalar.length
+                ? sonucSatir.hatalar
+                : ['Satır verisi geçersiz.'];
+            cift.satirTr.classList.add('is-durumlu');
+            cift.durumTr.hidden = false;
+            hucre.innerHTML = hatalar.map(function (h) {
+                return '<div class="it-satir-hata">• ' + esc(h) + '</div>';
+            }).join('');
+        }
+
+        function butonKilitle(kilitli, aktifMod) {
+            [satirEkleBtn, kontrolBtn, kaydetBtn, excelYukleBtn].forEach(function (b) {
+                if (b) b.disabled = !!kilitli;
+            });
+            if (kontrolBtn) {
+                kontrolBtn.textContent = (kilitli && aktifMod === 'kontrol') ? 'Kontrol ediliyor…' : 'Kontrol et';
+            }
+            if (kaydetBtn) {
+                kaydetBtn.textContent = (kilitli && aktifMod === 'kaydet') ? 'Kaydediliyor…' : 'Kaydet';
+            }
+            if (excelYukleBtn) {
+                excelYukleBtn.textContent = (kilitli && aktifMod === 'excel') ? 'Okunuyor…' : 'Yükle ve kontrol et';
+            }
+        }
+
+        tbody.addEventListener('change', function (e) {
+            var target = e.target;
+            if (!target) return;
+            if (target.matches && target.matches('[data-toplu-alan="yabanci"]')) {
+                var tr = target.closest('tr.it-toplu-satir');
+                if (tr) satirKimlikModuUygula(tr);
+            }
+        });
+
+        tbody.addEventListener('input', function (e) {
+            var target = e.target;
+            if (target && target.classList && target.classList.contains('is-hata')) {
+                target.classList.remove('is-hata');
+            }
+        });
+
+        tbody.addEventListener('click', function (e) {
+            var silBtn = e.target && e.target.closest ? e.target.closest('[data-toplu-sil]') : null;
+            if (!silBtn) return;
+            var satirTr = silBtn.closest('tr.it-toplu-satir');
+            if (!satirTr) return;
+            var ciftler = satirCiftleri();
+            if (ciftler.length <= 1) {
+                bosSatirlaraSifirla(1);
+                return;
+            }
+            var sonraki = satirTr.nextElementSibling;
+            if (sonraki && sonraki.classList.contains('it-toplu-durum-satir')) {
+                sonraki.remove();
+            }
+            satirTr.remove();
+            satirlariNumarala();
+            tabloKartYenile();
+        });
+
+        if (satirEkleBtn) {
+            satirEkleBtn.addEventListener('click', function () {
+                var ciftler = satirCiftleri();
+                if (ciftler.length >= MAX_SATIR) {
+                    kutuMesaj(topluSonuc, 'uyari', 'Tek seferde en fazla ' + MAX_SATIR + ' satır girilebilir.');
+                    return;
+                }
+                var c = satirOlustur(ciftler.length + 1, null);
+                tbody.appendChild(c.satirTr);
+                tbody.appendChild(c.durumTr);
+                satirlariNumarala();
+                tabloKartYenile();
+                var odak = qs('[data-toplu-alan="kimlik"]', c.satirTr);
+                if (odak) odak.focus();
+            });
+        }
+
+        if (excelYukleBtn) {
+            excelYukleBtn.addEventListener('click', function () {
+                kutuMesaj(excelSonuc, '', '');
+                kutuMesaj(topluSonuc, '', '');
+                if (!excelDosya || !excelDosya.files || !excelDosya.files.length) {
+                    kutuMesaj(excelSonuc, 'uyari', 'Önce bir Excel (.xlsx, .xls veya .csv) dosyası seçin.');
+                    return;
+                }
+                var fd = new FormData();
+                fd.append('action', 'isci_excel_kontrol');
+                fd.append('excel', excelDosya.files[0]);
+
+                butonKilitle(true, 'excel');
+                apiFormPostRaw(fd).then(function (r) {
+                    var j = r.json || {};
+                    if (!r.httpOk || !j.ok || !Array.isArray(j.satirlar)) {
+                        kutuMesaj(excelSonuc, 'hata', j.hata || 'Excel dosyası okunamadı.');
+                        durum(j.hata || 'Excel dosyası okunamadı.', 'hata');
+                        return;
+                    }
+                    tbody.innerHTML = '';
+                    j.satirlar.forEach(function (s, idx) {
+                        var c = satirOlustur(idx + 1, s);
+                        tbody.appendChild(c.satirTr);
+                        tbody.appendChild(c.durumTr);
+                        ciftDurumYaz(c, s);
+                    });
+                    if (!j.satirlar.length) {
+                        bosSatirlaraSifirla(3);
+                    } else {
+                        satirlariNumarala();
+                        tabloKartYenile();
+                    }
+                    var gecerliSay = parseInt(j.gecerli_say || '0', 10);
+                    var hataliSay = parseInt(j.hatali_say || '0', 10);
+                    var toplamSay = parseInt(j.toplam_say || String(j.satirlar.length), 10);
+                    var dosyaEtiket = j.dosya_adi ? (' (' + j.dosya_adi + ')') : '';
+                    var ozet = 'Excel okundu' + dosyaEtiket + ': ' + toplamSay + ' satır — ' +
+                        gecerliSay + ' geçerli' + (hataliSay > 0 ? ', ' + hataliSay + ' hatalı' : '') +
+                        '. «Kaydet»e basmadan kimse eklenmez.';
+                    kutuMesaj(excelSonuc, hataliSay > 0 ? 'uyari' : 'basari', ozet);
+                    durum(gecerliSay + ' satır hazırlandı' + (hataliSay > 0 ? ', ' + hataliSay + ' satırda hata var.' : '.'), hataliSay > 0 ? 'uyari' : 'ok');
+                }).catch(function (err) {
+                    kutuMesaj(excelSonuc, 'hata', err.message || 'Excel yüklenemedi.');
+                    durum(err.message || 'Excel yüklenemedi.', 'hata');
+                }).finally(function () {
+                    butonKilitle(false, '');
+                });
+            });
+        }
+
+        function topluGonder(sadeceKontrol) {
+            kutuMesaj(topluSonuc, '', '');
+            var ciftler = satirCiftleri();
+            var doluKayitlar = [];
+
+            ciftler.forEach(function (cift, idx) {
+                ciftDurumTemizle(cift);
+                var no = idx + 1;
+                var okunan = satirVerisiOku(cift.satirTr, no);
+                if (!okunan.bosMu) {
+                    doluKayitlar.push({ cift: cift, satirNo: no, veri: okunan.veri });
+                }
+            });
+
+            if (!doluKayitlar.length) {
+                kutuMesaj(topluSonuc, 'uyari', 'En az bir işçi satırı doldurun.');
+                return;
+            }
+
+            butonKilitle(true, sadeceKontrol ? 'kontrol' : 'kaydet');
+            apiPostRaw({
+                action: 'isci_toplu_kaydet',
+                sadece_kontrol: sadeceKontrol ? 1 : 0,
+                satirlar: doluKayitlar.map(function (k) { return k.veri; }),
+                cavus_uid: cavusUid(kok)
+            }).then(function (r) {
+                var j = r.json || {};
+                var sonucSatirlar = Array.isArray(j.satirlar) ? j.satirlar : [];
+                if (!sonucSatirlar.length && !j.ok) {
+                    kutuMesaj(topluSonuc, 'hata', j.hata || 'İşlem tamamlanamadı.');
+                    durum(j.hata || 'İşlem tamamlanamadı.', 'hata');
+                    return;
+                }
+
+                var sonucByNo = {};
+                sonucSatirlar.forEach(function (s, idx) {
+                    var sno = parseInt(s.satir_no || '0', 10);
+                    if (sno > 0) sonucByNo[sno] = s;
+                    else if (doluKayitlar[idx]) sonucByNo[doluKayitlar[idx].satirNo] = s;
+                });
+
+                var gecerliSay = parseInt(j.gecerli_say || '0', 10);
+                var hataliSay = parseInt(j.hatali_say || '0', 10);
+                var eklenenSay = parseInt(j.eklenen_say || '0', 10);
+
+                if (sadeceKontrol) {
+                    doluKayitlar.forEach(function (k, idx) {
+                        var s = sonucByNo[k.satirNo] || sonucSatirlar[idx] || null;
+                        ciftDurumYaz(k.cift, s);
+                    });
+                    var kontrolMesaj = gecerliSay + ' satır geçerli' + (hataliSay > 0 ? ', ' + hataliSay + ' satır hatalı.' : '. Kaydetmek için «Kaydet»e basın.');
+                    kutuMesaj(topluSonuc, hataliSay > 0 ? 'uyari' : 'basari', kontrolMesaj);
+                    durum(kontrolMesaj, hataliSay > 0 ? 'uyari' : 'ok');
+                    return;
+                }
+
+                var hataliCiftler = [];
+                doluKayitlar.forEach(function (k, idx) {
+                    var s = sonucByNo[k.satirNo] || sonucSatirlar[idx] || null;
+                    if (s && !s.ok) {
+                        ciftDurumYaz(k.cift, s);
+                        hataliCiftler.push(k.cift);
+                    }
+                });
+
+                if (hataliCiftler.length === 0 && eklenenSay > 0) {
+                    bosSatirlaraSifirla(3);
+                    if (excelDosya) excelDosya.value = '';
+                    kutuMesaj(excelSonuc, '', '');
+                    var tamMesaj = eklenenSay + ' işçi eklendi.';
+                    kutuMesaj(topluSonuc, 'basari', tamMesaj);
+                    durum(tamMesaj, 'ok');
+                } else if (hataliCiftler.length > 0) {
+                    tbody.innerHTML = '';
+                    hataliCiftler.forEach(function (cift) {
+                        tbody.appendChild(cift.satirTr);
+                        if (cift.durumTr) tbody.appendChild(cift.durumTr);
+                    });
+                    satirlariNumarala();
+                    tabloKartYenile();
+                    var kismiMesaj = eklenenSay > 0
+                        ? (eklenenSay + ' işçi eklendi, ' + hataliCiftler.length + ' satır hatalı olduğu için tabloda bırakıldı.')
+                        : ('Kayıt yapılmadı: ' + hataliCiftler.length + ' satırda hata bulundu.');
+                    kutuMesaj(topluSonuc, eklenenSay > 0 ? 'uyari' : 'hata', kismiMesaj);
+                    durum(eklenenSay > 0 ? (eklenenSay + ' işçi eklendi, ' + hataliCiftler.length + ' hatalı.') : 'Hatalı satırları düzeltin.', eklenenSay > 0 ? 'uyari' : 'hata');
+                } else {
+                    kutuMesaj(topluSonuc, 'hata', j.hata || 'İşçiler kaydedilemedi.');
+                    durum(j.hata || 'İşçiler kaydedilemedi.', 'hata');
+                }
+            }).catch(function (err) {
+                kutuMesaj(topluSonuc, 'hata', err.message || 'Sunucu iletişim hatası.');
+                durum(err.message || 'Sunucu iletişim hatası.', 'hata');
+            }).finally(function () {
+                butonKilitle(false, '');
+            });
+        }
+
+        if (kontrolBtn) {
+            kontrolBtn.addEventListener('click', function () {
+                topluGonder(true);
+            });
+        }
+        if (kaydetBtn) {
+            kaydetBtn.addEventListener('click', function () {
+                topluGonder(false);
+            });
+        }
+
+        satirCiftleri().forEach(function (c) {
+            satirKimlikModuUygula(c.satirTr);
+        });
+        satirlariNumarala();
+        tabloKartYenile();
+    }
+
     function init() {
         flashGoster();
         initMesai();
@@ -1370,6 +2232,9 @@
         initOdeme();
         initCari();
         initPuantaj();
+        initKimlikSecim();
+        initTipAyarModal();
+        initTopluEkle();
     }
 
     if (document.readyState === 'loading') {

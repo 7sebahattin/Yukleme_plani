@@ -1,15 +1,16 @@
 <?php
 // =========================================================
-// config/isci_takip_core.php — İşçi Takip modülü çekirdek iş mantığı
+// config/isci_takip_core.php — İşçi Takip modülü çekirdek iş mantığı (v664)
 //
 // Kapsam:
 //   - Kataloglar (medeni durum, eğitim durumu, ödeme tipleri, mesai tipleri)
 //   - Yetki kapıları ve çavuş veri izolasyonu (owner_user_id)
-//   - Doğrulama & biçimleme (TC Kimlik mod-10/11, telefon, tarih, para/tutar)
-//   - İşçi CRUD (Türkçe BÜYÜK HARF, TC gizliliği korunmuş audit)
+//   - Doğrulama & biçimleme (TC Kimlik mod-10/11, pasaport no, telefon, tarih, para/tutar)
+//   - İşçi tipleri CRUD (it_isci_tipleri — per-çavuş izole)
+//   - İşçi CRUD + toplu / Excel (ReadDataOnly) ekleme (Türkçe BÜYÜK HARF, gizlilik korumalı audit)
 //   - Mesai kuralları (tam/yarim/cift/fazla) & toplu giriş
 //   - Aylık puantaj ızgarası & hücre/toplu güncelleme
-//   - Geçerlilik tarihli ücret motoru & hakediş hesaplama
+//   - Geçerlilik tarihli ücret motoru (işçiye özel > işçi tipine özel > tümü) & hakediş hesaplama
 //   - Ödeme kaydet/iptal & kronolojik cari döküm
 //   - Raporlar (gunluk, haftalik, aylik, odeme, secili, eksik_ucret)
 //   - Paylaşımlı üst bar & kurulum uyarısı
@@ -32,6 +33,8 @@ require_once __DIR__ . '/db_tx_helpers.php';
 const IT_PUANTAJ_TOPLU_ISCI_MAX  = 500;
 const IT_PUANTAJ_TOPLU_GUN_MAX   = 31;
 const IT_PUANTAJ_TOPLU_HUCRE_MAX = 15500;
+const IT_TOPLU_ISCI_MAX          = 200;
+const IT_EXCEL_MAX_BAYT          = 2097152; // 2 MB
 
 // ── Dahili küçük yardımcılar ──────────────────────────────────────────────
 
@@ -431,6 +434,143 @@ function it_tc_dogrula(string $tc): ?string
     return null;
 }
 
+function it_pasaport_temizle(string $p): string
+{
+    $s = tr_buyuk_ascii($p, false);
+    $s = (string)preg_replace('/[\s\x{00A0}]+/u', '', $s);
+    if (mb_strlen($s, 'UTF-8') > 40) {
+        $s = mb_substr($s, 0, 40, 'UTF-8');
+    }
+    return $s;
+}
+
+/**
+ * Pasaport No doğrulaması (isteğe bağlı: boş geçerlidir; doluysa 4..40 [A-Z0-9-]).
+ * Geçerliyse null, hatalıysa Türkçe hata mesajı döner.
+ */
+function it_pasaport_dogrula(string $p): ?string
+{
+    $s = tr_buyuk_ascii($p, false);
+    $s = (string)preg_replace('/[\s\x{00A0}]+/u', '', $s);
+    if ($s === '') {
+        return null;
+    }
+    if (!preg_match('/^[A-Z0-9\-]{4,40}$/', $s)) {
+        return 'Pasaport No 4 ile 40 karakter arasında yalnızca harf, rakam ve tire (-) içermelidir.';
+    }
+    return null;
+}
+
+/**
+ * İşçi kimliğini (TC veya Yabancı/Pasaport) ekranda/çıktıda tek biçimde döndürür.
+ */
+function it_kimlik_goster(array $isci, bool $maskele = false): string
+{
+    if (!empty($isci['yabanci'])) {
+        $pas = trim((string)($isci['pasaport_no'] ?? ''));
+        if ($pas === '') {
+            return 'YABANCI';
+        }
+        if (!$maskele) {
+            return 'PASAPORT: ' . $pas;
+        }
+        $len = strlen($pas);
+        $maskeli = $len >= 6
+            ? (str_repeat('*', $len - 4) . substr($pas, -4))
+            : str_repeat('*', $len);
+        return 'PASAPORT: ' . $maskeli;
+    }
+    $tc = trim((string)($isci['tc'] ?? ''));
+    if ($tc === '') {
+        return '';
+    }
+    if (!$maskele) {
+        return $tc;
+    }
+    $len = strlen($tc);
+    if ($len === 11) {
+        return substr($tc, 0, 3) . '*****' . substr($tc, -3);
+    }
+    return $len >= 4 ? (str_repeat('*', $len - 4) . substr($tc, -4)) : $tc;
+}
+
+function _it_ascii_anahtar(string $s): string
+{
+    $s = strtr($s, [
+        'İ' => 'I', 'ı' => 'I', 'i' => 'I',
+        'Ş' => 'S', 'ş' => 'S',
+        'Ç' => 'C', 'ç' => 'C',
+        'Ğ' => 'G', 'ğ' => 'G',
+        'Ö' => 'O', 'ö' => 'O',
+        'Ü' => 'U', 'ü' => 'U',
+        'Â' => 'A', 'â' => 'A',
+        'Î' => 'I', 'î' => 'I',
+        'Û' => 'U', 'û' => 'U',
+    ]);
+    $s = strtoupper($s);
+    return (string)preg_replace('/[^A-Z0-9]+/', '', $s);
+}
+
+function _it_bool_coz(mixed $v): ?bool
+{
+    if (is_bool($v)) {
+        return $v;
+    }
+    if (is_int($v) || is_float($v)) {
+        if ((int)$v === 1) {
+            return true;
+        }
+        if ((int)$v === 0) {
+            return false;
+        }
+        return null;
+    }
+    if (is_string($v)) {
+        $k = _it_ascii_anahtar($v);
+        if ($k === '' || in_array($k, ['0', 'H', 'HAYIR', 'FALSE', 'NO', 'N', 'OFF', 'TC', 'YERLI'], true)) {
+            return false;
+        }
+        if (in_array($k, ['1', 'E', 'EVET', 'TRUE', 'YES', 'Y', 'ON', 'YABANCI', 'X'], true)) {
+            return true;
+        }
+        return null;
+    }
+    return null;
+}
+
+function _it_medeni_coz(string $ham): ?string
+{
+    $k = _it_ascii_anahtar($ham);
+    if ($k === '') {
+        return null;
+    }
+    $harita = [
+        'BEKAR'    => 'BEKAR',
+        'EVLI'     => 'EVLİ',
+        'BOSANMIS' => 'BOŞANMIŞ',
+        'DUL'      => 'DUL',
+    ];
+    return $harita[$k] ?? null;
+}
+
+function _it_egitim_coz(string $ham): ?string
+{
+    $k = _it_ascii_anahtar($ham);
+    if ($k === '') {
+        return null;
+    }
+    $harita = [
+        'OKURYAZAR'    => 'OKUR-YAZAR',
+        'ILKOKUL'      => 'İLKOKUL',
+        'ORTAOKUL'     => 'ORTAOKUL',
+        'LISE'         => 'LİSE',
+        'ONLISANS'     => 'ÖNLİSANS',
+        'LISANS'       => 'LİSANS',
+        'YUKSEKLISANS' => 'YÜKSEK LİSANS',
+    ];
+    return $harita[$k] ?? null;
+}
+
 function it_telefon_temizle(string $tel): string
 {
     return (string)preg_replace('/[^0-9]/', '', $tel);
@@ -560,10 +700,245 @@ function it_para_fmt(float $tutar): string
     return number_format($tutar, 2, ',', '.') . ' ₺';
 }
 
+// ── İşçi Tipleri CRUD (it_isci_tipleri) ────────────────────────────────────
+
+/**
+ * Çavuşa ait işçi tiplerini listeler (her tipte kullanan işçi sayısı `isci_say` dahil).
+ *
+ * @return list<array<string,mixed>>
+ */
+function it_isci_tipi_listele(PDO $pdo, int $ownerUid, bool $sadeceAktif = false): array
+{
+    if ($ownerUid <= 0) {
+        return [];
+    }
+    $w = ['t.owner_user_id = ?'];
+    if ($sadeceAktif) {
+        $w[] = 't.aktif = 1';
+    }
+    $order = $sadeceAktif
+        ? 't.sira ASC, t.ad ASC, t.id ASC'
+        : 't.aktif DESC, t.sira ASC, t.ad ASC, t.id ASC';
+
+    $sql = 'SELECT t.*, '
+         . 'COALESCE(ic.toplam_say, 0) AS isci_say, '
+         . 'COALESCE(ic.aktif_say, 0) AS aktif_isci_say, '
+         . 'COALESCE(uc.ucret_say, 0) AS ucret_say '
+         . 'FROM it_isci_tipleri t '
+         . 'LEFT JOIN ('
+         . '  SELECT isci_tipi_id, COUNT(*) AS toplam_say, SUM(CASE WHEN aktif = 1 THEN 1 ELSE 0 END) AS aktif_say '
+         . '  FROM it_isciler WHERE owner_user_id = ? AND isci_tipi_id IS NOT NULL GROUP BY isci_tipi_id'
+         . ') ic ON ic.isci_tipi_id = t.id '
+         . 'LEFT JOIN ('
+         . '  SELECT isci_tipi_id, COUNT(*) AS ucret_say '
+         . '  FROM it_ucretler WHERE owner_user_id = ? AND isci_tipi_id IS NOT NULL GROUP BY isci_tipi_id'
+         . ') uc ON uc.isci_tipi_id = t.id '
+         . 'WHERE ' . implode(' AND ', $w) . ' '
+         . 'ORDER BY ' . $order;
+
+    $st = $pdo->prepare($sql);
+    $st->execute([$ownerUid, $ownerUid, $ownerUid]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as &$r) {
+        $r['id'] = (int)$r['id'];
+        $r['owner_user_id'] = (int)$r['owner_user_id'];
+        $r['aktif'] = (int)$r['aktif'];
+        $r['sira'] = (int)$r['sira'];
+        $r['isci_say'] = (int)($r['isci_say'] ?? 0);
+        $r['aktif_isci_say'] = (int)($r['aktif_isci_say'] ?? 0);
+        $r['ucret_say'] = (int)($r['ucret_say'] ?? 0);
+    }
+    unset($r);
+    return $rows;
+}
+
+function it_isci_tipi_getir(PDO $pdo, int $ownerUid, int $tipId): ?array
+{
+    if ($ownerUid <= 0 || $tipId <= 0) {
+        return null;
+    }
+    $st = $pdo->prepare(
+        'SELECT t.*, '
+        . '(SELECT COUNT(*) FROM it_isciler i WHERE i.owner_user_id = t.owner_user_id AND i.isci_tipi_id = t.id) AS isci_say, '
+        . '(SELECT COUNT(*) FROM it_ucretler u WHERE u.owner_user_id = t.owner_user_id AND u.isci_tipi_id = t.id) AS ucret_say '
+        . 'FROM it_isci_tipleri t '
+        . 'WHERE t.id = ? AND t.owner_user_id = ? LIMIT 1'
+    );
+    $st->execute([$tipId, $ownerUid]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$r) {
+        return null;
+    }
+    $r['id'] = (int)$r['id'];
+    $r['owner_user_id'] = (int)$r['owner_user_id'];
+    $r['aktif'] = (int)$r['aktif'];
+    $r['sira'] = (int)$r['sira'];
+    $r['isci_say'] = (int)($r['isci_say'] ?? 0);
+    $r['ucret_say'] = (int)($r['ucret_say'] ?? 0);
+    return $r;
+}
+
+/**
+ * İşçi tipi ekler (id=0) veya günceller (id>0).
+ *
+ * @return array{ok:bool,hata:?string,id?:int,alanlar?:array<string,string>,tip?:?array<string,mixed>}
+ */
+function it_isci_tipi_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): array
+{
+    if ($ownerUid <= 0) {
+        return ['ok' => false, 'hata' => 'Geçersiz çavuş kapsamı.'];
+    }
+    $id = max(0, (int)($veri['id'] ?? 0));
+    $eski = null;
+    if ($id > 0) {
+        $eski = it_isci_tipi_getir($pdo, $ownerUid, $id);
+        if ($eski === null) {
+            return ['ok' => false, 'hata' => 'İşçi tipi bulunamadı.'];
+        }
+    }
+
+    $ad = tr_buyuk((string)($veri['ad'] ?? ''), false);
+    if ($ad === '' || mb_strlen($ad, 'UTF-8') > 80) {
+        return [
+            'ok'      => false,
+            'hata'    => 'İşçi tipi adı 1 ile 80 karakter arasında olmalıdır.',
+            'alanlar' => ['ad' => 'İşçi tipi adı 1 ile 80 karakter arasında olmalıdır.'],
+        ];
+    }
+
+    $sira = array_key_exists('sira', $veri)
+        ? (int)$veri['sira']
+        : ($eski !== null ? (int)$eski['sira'] : 0);
+    $aktif = array_key_exists('aktif', $veri)
+        ? ((_it_bool_coz($veri['aktif']) === false) ? 0 : 1)
+        : ($eski !== null ? (int)$eski['aktif'] : 1);
+
+    $dup = $pdo->prepare('SELECT id FROM it_isci_tipleri WHERE owner_user_id = ? AND ad = ? AND id <> ? LIMIT 1');
+    $dup->execute([$ownerUid, $ad, $id]);
+    if ($dup->fetchColumn()) {
+        return [
+            'ok'      => false,
+            'hata'    => 'Bu işçi tipi adı zaten kayıtlı.',
+            'alanlar' => ['ad' => 'Bu işçi tipi adı zaten kayıtlı.'],
+        ];
+    }
+
+    $simdi = date('Y-m-d H:i:s');
+    $actorDb = $actorUid > 0 ? $actorUid : null;
+
+    try {
+        if ($id === 0) {
+            $st = $pdo->prepare(
+                'INSERT INTO it_isci_tipleri (owner_user_id, ad, aktif, sira, created_by, created_at, updated_at) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, ?)'
+            );
+            $st->execute([$ownerUid, $ad, $aktif, $sira, $actorDb, $simdi, $simdi]);
+            $yeniId = (int)$pdo->lastInsertId();
+            _it_audit('create', 'isci_takip_isci_tipi', $yeniId, null, [
+                'owner_user_id' => $ownerUid,
+                'ad'            => $ad,
+                'aktif'         => $aktif,
+                'sira'          => $sira,
+            ], $actorUid);
+            return [
+                'ok'   => true,
+                'hata' => null,
+                'id'   => $yeniId,
+                'tip'  => it_isci_tipi_getir($pdo, $ownerUid, $yeniId),
+            ];
+        }
+
+        $st = $pdo->prepare(
+            'UPDATE it_isci_tipleri SET ad = ?, aktif = ?, sira = ?, updated_at = ? WHERE id = ? AND owner_user_id = ?'
+        );
+        $st->execute([$ad, $aktif, $sira, $simdi, $id, $ownerUid]);
+        _it_audit('update', 'isci_takip_isci_tipi', $id, [
+            'owner_user_id' => $ownerUid,
+            'ad'            => (string)$eski['ad'],
+            'aktif'         => (int)$eski['aktif'],
+            'sira'          => (int)$eski['sira'],
+        ], [
+            'owner_user_id' => $ownerUid,
+            'ad'            => $ad,
+            'aktif'         => $aktif,
+            'sira'          => $sira,
+        ], $actorUid);
+        return [
+            'ok'   => true,
+            'hata' => null,
+            'id'   => $id,
+            'tip'  => it_isci_tipi_getir($pdo, $ownerUid, $id),
+        ];
+    } catch (PDOException $e) {
+        if ((string)$e->getCode() === '23000') {
+            return [
+                'ok'      => false,
+                'hata'    => 'Bu işçi tipi adı zaten kayıtlı.',
+                'alanlar' => ['ad' => 'Bu işçi tipi adı zaten kayıtlı.'],
+            ];
+        }
+        error_log('[it_isci_tipi_kaydet] ' . $e->getMessage());
+        return ['ok' => false, 'hata' => 'İşçi tipi kaydedilirken bir veritabanı hatası oluştu.'];
+    }
+}
+
+/**
+ * İşçi tipini siler (herhangi bir işçi veya ücret tanımında kullanılıyorsa silmeyi engeller).
+ *
+ * @return array{ok:bool,hata:?string,id?:int}
+ */
+function it_isci_tipi_sil(PDO $pdo, int $ownerUid, int $actorUid, int $tipId): array
+{
+    if ($ownerUid <= 0 || $tipId <= 0) {
+        return ['ok' => false, 'hata' => 'Geçersiz işçi tipi.'];
+    }
+
+    return db_tx($pdo, static function (PDO $pdo) use ($ownerUid, $actorUid, $tipId): array {
+        $lock = db_for_update($pdo);
+        $st = $pdo->prepare("SELECT * FROM it_isci_tipleri WHERE id = ? AND owner_user_id = ? LIMIT 1$lock");
+        $st->execute([$tipId, $ownerUid]);
+        $eski = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$eski) {
+            return ['ok' => false, 'hata' => 'İşçi tipi bulunamadı.'];
+        }
+
+        $stI = $pdo->prepare('SELECT COUNT(*) FROM it_isciler WHERE owner_user_id = ? AND isci_tipi_id = ?');
+        $stI->execute([$ownerUid, $tipId]);
+        $isciSay = (int)$stI->fetchColumn();
+        if ($isciSay > 0) {
+            return [
+                'ok'   => false,
+                'hata' => "Bu işçi tipine bağlı {$isciSay} işçi bulunduğu için silinemez; bunun yerine pasif yapabilirsiniz.",
+            ];
+        }
+
+        $stU = $pdo->prepare('SELECT COUNT(*) FROM it_ucretler WHERE owner_user_id = ? AND isci_tipi_id = ?');
+        $stU->execute([$ownerUid, $tipId]);
+        $ucretSay = (int)$stU->fetchColumn();
+        if ($ucretSay > 0) {
+            return [
+                'ok'   => false,
+                'hata' => "Bu işçi tipine tanımlı {$ucretSay} ücret kaydı bulunduğu için silinemez; bunun yerine pasif yapabilirsiniz.",
+            ];
+        }
+
+        $pdo->prepare('DELETE FROM it_isci_tipleri WHERE id = ? AND owner_user_id = ?')->execute([$tipId, $ownerUid]);
+
+        _it_audit('delete', 'isci_takip_isci_tipi', $tipId, [
+            'owner_user_id' => $ownerUid,
+            'ad'            => (string)$eski['ad'],
+            'aktif'         => (int)$eski['aktif'],
+            'sira'          => (int)$eski['sira'],
+        ], null, $actorUid);
+
+        return ['ok' => true, 'hata' => null, 'id' => $tipId];
+    });
+}
+
 // ── İşçi CRUD (it_isciler) ────────────────────────────────────────────────
 
 /**
- * @param array{q?:string,aktif?:string|int} $filtre
+ * @param array{q?:string,aktif?:string|int,isci_tipi_id?:string|int,yabanci?:string|int} $filtre
  * @return list<array<string,mixed>>
  */
 function it_isci_listele(PDO $pdo, int $ownerUid, array $filtre = []): array
@@ -571,22 +946,44 @@ function it_isci_listele(PDO $pdo, int $ownerUid, array $filtre = []): array
     if ($ownerUid <= 0) {
         return [];
     }
-    $w = ['owner_user_id = ?'];
+    $w = ['i.owner_user_id = ?'];
     $p = [$ownerUid];
 
     $aktif = (string)($filtre['aktif'] ?? 'tumu');
     if ($aktif === '1') {
-        $w[] = 'aktif = 1';
+        $w[] = 'i.aktif = 1';
     } elseif ($aktif === '0') {
-        $w[] = 'aktif = 0';
+        $w[] = 'i.aktif = 0';
+    }
+
+    $tipFiltre = $filtre['isci_tipi_id'] ?? null;
+    if ($tipFiltre !== null && $tipFiltre !== '' && (string)$tipFiltre !== 'tumu') {
+        $tipStr = trim((string)$tipFiltre);
+        if ($tipStr === 'yok' || $tipStr === 'tipsiz') {
+            $w[] = 'i.isci_tipi_id IS NULL';
+        } elseif (ctype_digit($tipStr) && (int)$tipStr > 0) {
+            $w[] = 'i.isci_tipi_id = ?';
+            $p[] = (int)$tipStr;
+        }
+    }
+
+    $yabanciFiltre = (string)($filtre['yabanci'] ?? 'tumu');
+    if ($yabanciFiltre === '1') {
+        $w[] = 'i.yabanci = 1';
+    } elseif ($yabanciFiltre === '0') {
+        $w[] = 'i.yabanci = 0';
     }
 
     $q = trim((string)($filtre['q'] ?? ''));
     if ($q !== '') {
-        $w[] = tr_arama_like(['ad_soyad', 'tc', 'telefon', 'aciklama'], $q, $p);
+        $w[] = tr_arama_like(['i.ad_soyad', 'i.tc', 'i.pasaport_no', 'i.telefon', 'i.aciklama', 't.ad'], $q, $p);
     }
 
-    $sql = 'SELECT * FROM it_isciler WHERE ' . implode(' AND ', $w) . ' ORDER BY aktif DESC, ad_soyad ASC, id ASC';
+    $sql = 'SELECT i.*, COALESCE(t.ad, \'\') AS isci_tipi_ad '
+         . 'FROM it_isciler i '
+         . 'LEFT JOIN it_isci_tipleri t ON t.id = i.isci_tipi_id AND t.owner_user_id = i.owner_user_id '
+         . 'WHERE ' . implode(' AND ', $w) . ' '
+         . 'ORDER BY i.aktif DESC, i.ad_soyad ASC, i.id ASC';
     $st = $pdo->prepare($sql);
     $st->execute($p);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -594,6 +991,11 @@ function it_isci_listele(PDO $pdo, int $ownerUid, array $filtre = []): array
         $r['id'] = (int)$r['id'];
         $r['owner_user_id'] = (int)$r['owner_user_id'];
         $r['aktif'] = (int)$r['aktif'];
+        $r['yabanci'] = (int)($r['yabanci'] ?? 0);
+        $r['tc'] = ($r['tc'] !== null && $r['tc'] !== '') ? (string)$r['tc'] : null;
+        $r['pasaport_no'] = ($r['pasaport_no'] !== null && $r['pasaport_no'] !== '') ? (string)$r['pasaport_no'] : null;
+        $r['isci_tipi_id'] = ($r['isci_tipi_id'] !== null && (int)$r['isci_tipi_id'] > 0) ? (int)$r['isci_tipi_id'] : null;
+        $r['isci_tipi_ad'] = (string)($r['isci_tipi_ad'] ?? '');
     }
     unset($r);
     return $rows;
@@ -604,7 +1006,12 @@ function it_isci_getir(PDO $pdo, int $ownerUid, int $isciId): ?array
     if ($ownerUid <= 0 || $isciId <= 0) {
         return null;
     }
-    $st = $pdo->prepare('SELECT * FROM it_isciler WHERE id = ? AND owner_user_id = ? LIMIT 1');
+    $st = $pdo->prepare(
+        'SELECT i.*, COALESCE(t.ad, \'\') AS isci_tipi_ad '
+        . 'FROM it_isciler i '
+        . 'LEFT JOIN it_isci_tipleri t ON t.id = i.isci_tipi_id AND t.owner_user_id = i.owner_user_id '
+        . 'WHERE i.id = ? AND i.owner_user_id = ? LIMIT 1'
+    );
     $st->execute([$isciId, $ownerUid]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
     if (!$r) {
@@ -613,12 +1020,17 @@ function it_isci_getir(PDO $pdo, int $ownerUid, int $isciId): ?array
     $r['id'] = (int)$r['id'];
     $r['owner_user_id'] = (int)$r['owner_user_id'];
     $r['aktif'] = (int)$r['aktif'];
+    $r['yabanci'] = (int)($r['yabanci'] ?? 0);
+    $r['tc'] = ($r['tc'] !== null && $r['tc'] !== '') ? (string)$r['tc'] : null;
+    $r['pasaport_no'] = ($r['pasaport_no'] !== null && $r['pasaport_no'] !== '') ? (string)$r['pasaport_no'] : null;
+    $r['isci_tipi_id'] = ($r['isci_tipi_id'] !== null && (int)$r['isci_tipi_id'] > 0) ? (int)$r['isci_tipi_id'] : null;
+    $r['isci_tipi_ad'] = (string)($r['isci_tipi_ad'] ?? '');
     return $r;
 }
 
 /**
  * İşçi kartı ekler (id=0) veya günceller (id>0).
- * Tüm metinler Türkçe BÜYÜK HARF ile kaydedilir; audit'e tam TC yazılmaz.
+ * Tüm metinler Türkçe BÜYÜK HARF ile kaydedilir; audit'e tam TC/Pasaport yazılmaz.
  *
  * @return array{ok:bool,hata:?string,id?:int,alanlar?:array<string,string>,isci?:?array<string,mixed>}
  */
@@ -642,11 +1054,13 @@ function it_isci_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): ar
         ['aciklama']
     );
 
-    $tc = it_tc_temizle((string)($veri['tc'] ?? ''));
+    $yabanci = (_it_bool_coz($veri['yabanci'] ?? false) === true);
     $adSoyad = (string)($veri['ad_soyad'] ?? '');
     $telHam = (string)($veri['telefon'] ?? '');
-    $medeni = (string)($veri['medeni_durum'] ?? '');
-    $egitim = (string)($veri['egitim_durum'] ?? '');
+    $medeniHam = (string)($veri['medeni_durum'] ?? '');
+    $egitimHam = (string)($veri['egitim_durum'] ?? '');
+    $medeni = _it_medeni_coz($medeniHam) ?? $medeniHam;
+    $egitim = _it_egitim_coz($egitimHam) ?? $egitimHam;
     $aciklama = (string)($veri['aciklama'] ?? '');
     $depo = trim((string)($veri['depo'] ?? ($eski['depo'] ?? _it_aktif_depo())));
     if (mb_strlen($depo, 'UTF-8') > 120) {
@@ -654,10 +1068,51 @@ function it_isci_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): ar
     }
 
     $alanlar = [];
-    $tcHata = it_tc_dogrula($tc);
-    if ($tcHata !== null) {
-        $alanlar['tc'] = $tcHata;
+    $tcDb = null;
+    $pasaportDb = null;
+
+    if ($yabanci) {
+        $pasHam = trim((string)($veri['pasaport_no'] ?? ''));
+        if ($pasHam === '' && trim((string)($veri['tc'] ?? '')) !== '') {
+            $pasHam = trim((string)$veri['tc']);
+        }
+        $pasHata = it_pasaport_dogrula($pasHam);
+        if ($pasHata !== null) {
+            $alanlar['pasaport_no'] = $pasHata;
+        } else {
+            $pasTemiz = it_pasaport_temizle($pasHam);
+            $pasaportDb = $pasTemiz === '' ? null : $pasTemiz;
+        }
+    } else {
+        $tc = it_tc_temizle((string)($veri['tc'] ?? ''));
+        $tcHata = it_tc_dogrula($tc);
+        if ($tcHata !== null) {
+            $alanlar['tc'] = $tcHata;
+        } else {
+            $tcDb = $tc;
+        }
     }
+
+    $tipIdDb = null;
+    if (array_key_exists('isci_tipi_id', $veri)) {
+        $hamTipId = max(0, (int)$veri['isci_tipi_id']);
+        $tipIdDb = $hamTipId > 0 ? $hamTipId : null;
+    } elseif ($eski !== null) {
+        $tipIdDb = $eski['isci_tipi_id'] !== null ? (int)$eski['isci_tipi_id'] : null;
+    }
+
+    if ($tipIdDb !== null) {
+        $tipKayit = it_isci_tipi_getir($pdo, $ownerUid, $tipIdDb);
+        if ($tipKayit === null) {
+            $alanlar['isci_tipi_id'] = 'Seçilen işçi tipi bulunamadı veya bu çavuşa ait değil.';
+        } else {
+            $eskiTipId = $eski !== null && $eski['isci_tipi_id'] !== null ? (int)$eski['isci_tipi_id'] : null;
+            if ((int)$tipKayit['aktif'] !== 1 && ($eski === null || $eskiTipId !== $tipIdDb)) {
+                $alanlar['isci_tipi_id'] = 'Pasif işçi tipi seçilemez.';
+            }
+        }
+    }
+
     if ($adSoyad === '' || mb_strlen($adSoyad, 'UTF-8') > 150) {
         $alanlar['ad_soyad'] = 'Ad Soyad 1 ile 150 karakter arasında olmalıdır.';
     }
@@ -682,38 +1137,56 @@ function it_isci_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): ar
     $telefon = it_telefon_temizle($telHam);
     $aciklamaDb = $aciklama === '' ? null : $aciklama;
     $aktif = array_key_exists('aktif', $veri)
-        ? (((string)$veri['aktif'] === '0' || $veri['aktif'] === 0 || $veri['aktif'] === false) ? 0 : 1)
+        ? ((_it_bool_coz($veri['aktif']) === false) ? 0 : 1)
         : ($eski !== null ? (int)$eski['aktif'] : 1);
 
-    $dup = $pdo->prepare('SELECT id FROM it_isciler WHERE owner_user_id = ? AND tc = ? AND id <> ? LIMIT 1');
-    $dup->execute([$ownerUid, $tc, $id]);
-    if ($dup->fetchColumn()) {
-        return [
-            'ok'      => false,
-            'hata'    => 'Bu TC Kimlik Numarası ile kayıtlı bir işçi zaten mevcut.',
-            'alanlar' => ['tc' => 'Bu TC Kimlik Numarası zaten kayıtlı.'],
-        ];
+    if (!$yabanci && $tcDb !== null) {
+        $dup = $pdo->prepare('SELECT id FROM it_isciler WHERE owner_user_id = ? AND tc = ? AND id <> ? LIMIT 1');
+        $dup->execute([$ownerUid, $tcDb, $id]);
+        if ($dup->fetchColumn()) {
+            return [
+                'ok'      => false,
+                'hata'    => 'Bu TC Kimlik Numarası ile kayıtlı bir işçi zaten mevcut.',
+                'alanlar' => ['tc' => 'Bu TC Kimlik Numarası zaten kayıtlı.'],
+            ];
+        }
+    }
+    if ($yabanci && $pasaportDb !== null) {
+        $dupP = $pdo->prepare('SELECT id FROM it_isciler WHERE owner_user_id = ? AND pasaport_no = ? AND id <> ? LIMIT 1');
+        $dupP->execute([$ownerUid, $pasaportDb, $id]);
+        if ($dupP->fetchColumn()) {
+            return [
+                'ok'      => false,
+                'hata'    => 'Bu Pasaport Numarası ile kayıtlı bir işçi zaten mevcut.',
+                'alanlar' => ['pasaport_no' => 'Bu Pasaport Numarası zaten kayıtlı.'],
+            ];
+        }
     }
 
     $simdi = date('Y-m-d H:i:s');
     $actorDb = $actorUid > 0 ? $actorUid : null;
+    $yabanciDb = $yabanci ? 1 : 0;
+    $kimlikSon4 = !$yabanci && $tcDb !== null
+        ? substr($tcDb, -4)
+        : ($pasaportDb !== null ? substr($pasaportDb, -4) : '');
 
     try {
         if ($id === 0) {
             $st = $pdo->prepare(
                 'INSERT INTO it_isciler '
-                . '(owner_user_id, tc, ad_soyad, telefon, medeni_durum, egitim_durum, aciklama, depo, aktif, created_by, updated_by, created_at, updated_at) '
-                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                . '(owner_user_id, tc, yabanci, pasaport_no, isci_tipi_id, ad_soyad, telefon, medeni_durum, egitim_durum, aciklama, depo, aktif, created_by, updated_by, created_at, updated_at) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $st->execute([
-                $ownerUid, $tc, $adSoyad, $telefon, $medeni, $egitim,
+                $ownerUid, $tcDb, $yabanciDb, $pasaportDb, $tipIdDb, $adSoyad, $telefon, $medeni, $egitim,
                 $aciklamaDb, $depo, $aktif, $actorDb, $actorDb, $simdi, $simdi,
             ]);
             $yeniId = (int)$pdo->lastInsertId();
             _it_audit('create', 'isci_takip_isci', $yeniId, null, [
                 'owner_user_id' => $ownerUid,
-                'tc_var'        => 1,
-                'tc_son4'       => substr($tc, -4),
+                'yabanci'       => $yabanciDb,
+                'kimlik_son4'   => $kimlikSon4,
+                'isci_tipi_id'  => $tipIdDb,
                 'medeni_durum'  => $medeni,
                 'egitim_durum'  => $egitim,
                 'aktif'         => $aktif,
@@ -723,22 +1196,32 @@ function it_isci_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): ar
 
         $st = $pdo->prepare(
             'UPDATE it_isciler '
-            . 'SET tc = ?, ad_soyad = ?, telefon = ?, medeni_durum = ?, egitim_durum = ?, aciklama = ?, depo = ?, aktif = ?, updated_by = ?, updated_at = ? '
+            . 'SET tc = ?, yabanci = ?, pasaport_no = ?, isci_tipi_id = ?, ad_soyad = ?, telefon = ?, medeni_durum = ?, egitim_durum = ?, aciklama = ?, depo = ?, aktif = ?, updated_by = ?, updated_at = ? '
             . 'WHERE id = ? AND owner_user_id = ?'
         );
         $st->execute([
-            $tc, $adSoyad, $telefon, $medeni, $egitim, $aciklamaDb,
+            $tcDb, $yabanciDb, $pasaportDb, $tipIdDb, $adSoyad, $telefon, $medeni, $egitim, $aciklamaDb,
             $depo, $aktif, $actorDb, $simdi, $id, $ownerUid,
         ]);
+
+        $eskiYabanci = !empty($eski['yabanci']) ? 1 : 0;
+        $eskiKimlikSon4 = $eskiYabanci === 0
+            ? substr((string)($eski['tc'] ?? ''), -4)
+            : (($eski['pasaport_no'] ?? null) !== null && $eski['pasaport_no'] !== '' ? substr((string)$eski['pasaport_no'], -4) : '');
+
         _it_audit('update', 'isci_takip_isci', $id, [
             'owner_user_id' => $ownerUid,
-            'tc_son4'       => substr((string)$eski['tc'], -4),
+            'yabanci'       => $eskiYabanci,
+            'kimlik_son4'   => $eskiKimlikSon4,
+            'isci_tipi_id'  => $eski['isci_tipi_id'],
             'medeni_durum'  => (string)$eski['medeni_durum'],
             'egitim_durum'  => (string)$eski['egitim_durum'],
             'aktif'         => (int)$eski['aktif'],
         ], [
             'owner_user_id' => $ownerUid,
-            'tc_son4'       => substr($tc, -4),
+            'yabanci'       => $yabanciDb,
+            'kimlik_son4'   => $kimlikSon4,
+            'isci_tipi_id'  => $tipIdDb,
             'medeni_durum'  => $medeni,
             'egitim_durum'  => $egitim,
             'aktif'         => $aktif,
@@ -748,13 +1231,752 @@ function it_isci_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): ar
         if ((string)$e->getCode() === '23000') {
             return [
                 'ok'      => false,
-                'hata'    => 'Bu TC Kimlik Numarası ile kayıtlı bir işçi zaten mevcut.',
-                'alanlar' => ['tc' => 'Bu TC Kimlik Numarası zaten kayıtlı.'],
+                'hata'    => 'Bu kimlik numarası ile kayıtlı bir işçi zaten mevcut.',
+                'alanlar' => [$yabanci ? 'pasaport_no' : 'tc' => 'Bu kimlik numarası zaten kayıtlı.'],
             ];
         }
         error_log('[it_isci_kaydet] ' . $e->getMessage());
         return ['ok' => false, 'hata' => 'İşçi kaydedilirken bir veritabanı hatası oluştu.'];
     }
+}
+
+// ── Toplu İşçi Ekleme ve Excel Okuma (v664) ───────────────────────────────
+
+/**
+ * Toplu işçi satırlarını doğrular (DB'ye yazmaz).
+ *
+ * @param list<array<string,mixed>> $satirlar
+ * @return array{ok:bool,hata:?string,sadece_kontrol:bool,toplam_say:int,gecerli_say:int,hatali_say:int,eklenen_say:int,satirlar:list<array<string,mixed>>}
+ */
+function it_isci_toplu_dogrula(PDO $pdo, int $ownerUid, array $satirlar): array
+{
+    return it_isci_toplu_kaydet($pdo, $ownerUid, 0, $satirlar, true);
+}
+
+/**
+ * En fazla IT_TOPLU_ISCI_MAX (200) işçiyi doğrular ve ($sadeceKontrol=false ise) geçerli olanları kaydeder.
+ * Hatalı satırlar atlanır ve exact hata mesajlarıyla birlikte geri döndürülür.
+ *
+ * @param list<array<string,mixed>> $satirlar
+ * @return array{ok:bool,hata:?string,sadece_kontrol:bool,toplam_say:int,gecerli_say:int,hatali_say:int,eklenen_say:int,satirlar:list<array<string,mixed>>}
+ */
+function it_isci_toplu_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $satirlar, bool $sadeceKontrol = false): array
+{
+    $bosSonuc = static fn(string $h): array => [
+        'ok'             => false,
+        'hata'           => $h,
+        'sadece_kontrol' => $sadeceKontrol,
+        'toplam_say'     => 0,
+        'gecerli_say'    => 0,
+        'hatali_say'     => 0,
+        'eklenen_say'    => 0,
+        'satirlar'       => [],
+    ];
+
+    if ($ownerUid <= 0) {
+        return $bosSonuc('Geçersiz çavuş kapsamı.');
+    }
+
+    // Tamamen boş satırları atla
+    $doluSatirlar = [];
+    foreach ($satirlar as $idx => $ham) {
+        if (!is_array($ham)) {
+            continue;
+        }
+        $tcS = trim((string)($ham['tc'] ?? ''));
+        $pasS = trim((string)($ham['pasaport_no'] ?? ''));
+        $adS = trim((string)($ham['ad_soyad'] ?? ''));
+        $telS = trim((string)($ham['telefon'] ?? ''));
+        $tipIdS = (int)($ham['isci_tipi_id'] ?? 0);
+        $tipAdS = trim((string)($ham['isci_tipi_ad'] ?? ''));
+        $medS = trim((string)($ham['medeni_durum'] ?? ''));
+        $egS = trim((string)($ham['egitim_durum'] ?? ''));
+        $acS = trim((string)($ham['aciklama'] ?? ''));
+        $yabHam = $ham['yabanci'] ?? '';
+        $yabDolu = is_string($yabHam)
+            ? (trim($yabHam) !== '' && _it_bool_coz($yabHam) !== false)
+            : (!empty($yabHam));
+
+        if (
+            $tcS === '' && $pasS === '' && $adS === '' && $telS === ''
+            && $tipIdS <= 0 && $tipAdS === '' && $medS === '' && $egS === '' && $acS === '' && !$yabDolu
+        ) {
+            continue;
+        }
+        $doluSatirlar[] = ['ham' => $ham, 'kaynak_index' => $idx];
+    }
+
+    if ($doluSatirlar === []) {
+        return $bosSonuc('Eklenecek en az bir işçi satırı girin.');
+    }
+    if (count($doluSatirlar) > IT_TOPLU_ISCI_MAX) {
+        return $bosSonuc('Tek seferde en çok ' . IT_TOPLU_ISCI_MAX . ' işçi eklenebilir (' . count($doluSatirlar) . ' satır gönderildi).');
+    }
+
+    // Mevcut işçi tiplerini ve mevcut TC / Pasaport kayıtlarını tek sorguda yükle
+    $tiplerById = [];
+    $aktifTiplerByAd = [];
+    $tumTiplerByAd = [];
+    foreach (it_isci_tipi_listele($pdo, $ownerUid, false) as $t) {
+        $tiplerById[(int)$t['id']] = $t;
+        $tumTiplerByAd[(string)$t['ad']] = $t;
+        if ((int)$t['aktif'] === 1) {
+            $aktifTiplerByAd[(string)$t['ad']] = $t;
+        }
+    }
+
+    $mevcutTc = [];
+    $mevcutPasaport = [];
+    $stM = $pdo->prepare('SELECT tc, pasaport_no FROM it_isciler WHERE owner_user_id = ?');
+    $stM->execute([$ownerUid]);
+    foreach ($stM->fetchAll(PDO::FETCH_ASSOC) as $mr) {
+        if ($mr['tc'] !== null && $mr['tc'] !== '') {
+            $mevcutTc[(string)$mr['tc']] = true;
+        }
+        if ($mr['pasaport_no'] !== null && $mr['pasaport_no'] !== '') {
+            $mevcutPasaport[(string)$mr['pasaport_no']] = true;
+        }
+    }
+
+    $gorulenTc = [];
+    $gorulenPasaport = [];
+    $hazirSatirlar = [];
+    $gecerliSay = 0;
+    $hataliSay = 0;
+
+    foreach ($doluSatirlar as $siraIdx => $paket) {
+        $ham = $paket['ham'];
+        $satirNo = isset($ham['satir_no']) && (int)$ham['satir_no'] > 0
+            ? (int)$ham['satir_no']
+            : ($siraIdx + 1);
+
+        $hatalar = [];
+        $alanHatalari = [];
+
+        // Yabancı flag çözümlemesi
+        $yabCoz = array_key_exists('yabanci', $ham) ? _it_bool_coz($ham['yabanci']) : false;
+        if ($yabCoz === null) {
+            $alanHatalari['yabanci'] = 'Yabancı alanı E/H (veya 1/0) olmalıdır.';
+            $hatalar[] = $alanHatalari['yabanci'];
+            $yabanci = false;
+        } else {
+            $yabanci = $yabCoz;
+        }
+
+        // Kimlik (TC / Pasaport No)
+        $tcRaw = trim((string)($ham['tc'] ?? ''));
+        $pasRaw = trim((string)($ham['pasaport_no'] ?? ''));
+        $tcTemiz = '';
+        $pasTemiz = '';
+        $tcDb = null;
+        $pasaportDb = null;
+
+        if ($yabanci) {
+            if ($pasRaw === '' && $tcRaw !== '') {
+                $pasRaw = $tcRaw;
+            }
+            $pasTemiz = it_pasaport_temizle($pasRaw);
+            $pasHata = it_pasaport_dogrula($pasRaw);
+            if ($pasHata !== null) {
+                $alanHatalari['pasaport_no'] = $pasHata;
+                $hatalar[] = $pasHata;
+            } elseif ($pasTemiz !== '') {
+                $pasaportDb = $pasTemiz;
+                if (isset($mevcutPasaport[$pasaportDb])) {
+                    $m = 'Bu Pasaport Numarası sistemde zaten kayıtlı.';
+                    $alanHatalari['pasaport_no'] = $m;
+                    $hatalar[] = $m;
+                } elseif (isset($gorulenPasaport[$pasaportDb])) {
+                    $m = 'Bu Pasaport Numarası listede birden fazla satırda kullanılmış (satır #' . $gorulenPasaport[$pasaportDb] . ').';
+                    $alanHatalari['pasaport_no'] = $m;
+                    $hatalar[] = $m;
+                } else {
+                    $gorulenPasaport[$pasaportDb] = $satirNo;
+                }
+            }
+        } else {
+            $tcTemiz = it_tc_temizle($tcRaw);
+            $tcHata = it_tc_dogrula($tcTemiz);
+            if ($tcHata !== null) {
+                $alanHatalari['tc'] = $tcHata;
+                $hatalar[] = $tcHata;
+            } else {
+                $tcDb = $tcTemiz;
+                if (isset($mevcutTc[$tcDb])) {
+                    $m = 'Bu TC Kimlik Numarası sistemde zaten kayıtlı.';
+                    $alanHatalari['tc'] = $m;
+                    $hatalar[] = $m;
+                } elseif (isset($gorulenTc[$tcDb])) {
+                    $m = 'Bu TC Kimlik Numarası listede birden fazla satırda kullanılmış (satır #' . $gorulenTc[$tcDb] . ').';
+                    $alanHatalari['tc'] = $m;
+                    $hatalar[] = $m;
+                } else {
+                    $gorulenTc[$tcDb] = $satirNo;
+                }
+            }
+        }
+
+        // Ad Soyad
+        $adSoyad = tr_buyuk((string)($ham['ad_soyad'] ?? ''), false);
+        if ($adSoyad === '' || mb_strlen($adSoyad, 'UTF-8') > 150) {
+            $alanHatalari['ad_soyad'] = 'Ad Soyad 1 ile 150 karakter arasında olmalıdır.';
+            $hatalar[] = $alanHatalari['ad_soyad'];
+        }
+
+        // Telefon
+        $telHam = trim((string)($ham['telefon'] ?? ''));
+        $telHata = it_telefon_dogrula($telHam);
+        $telTemiz = it_telefon_temizle($telHam);
+        if ($telHata !== null) {
+            $alanHatalari['telefon'] = $telHata;
+            $hatalar[] = $telHata;
+            $telSonuc = $telHam;
+        } else {
+            $telSonuc = $telTemiz;
+        }
+
+        // İşçi Tipi (isci_tipi_id veya isci_tipi_ad)
+        $tipIdHam = max(0, (int)($ham['isci_tipi_id'] ?? 0));
+        $tipAdHam = tr_buyuk((string)($ham['isci_tipi_ad'] ?? ''), false);
+        $tipIdDb = null;
+        $tipAdSonuc = '';
+
+        if ($tipIdHam > 0) {
+            if (!isset($tiplerById[$tipIdHam])) {
+                $m = 'Seçilen işçi tipi bulunamadı.';
+                $alanHatalari['isci_tipi_id'] = $m;
+                $hatalar[] = $m;
+            } elseif ((int)$tiplerById[$tipIdHam]['aktif'] !== 1) {
+                $m = 'Pasif işçi tipi seçilemez.';
+                $alanHatalari['isci_tipi_id'] = $m;
+                $hatalar[] = $m;
+                $tipAdSonuc = (string)$tiplerById[$tipIdHam]['ad'];
+            } else {
+                $tipIdDb = $tipIdHam;
+                $tipAdSonuc = (string)$tiplerById[$tipIdHam]['ad'];
+            }
+        } elseif ($tipAdHam !== '') {
+            if (isset($aktifTiplerByAd[$tipAdHam])) {
+                $tipIdDb = (int)$aktifTiplerByAd[$tipAdHam]['id'];
+                $tipAdSonuc = (string)$aktifTiplerByAd[$tipAdHam]['ad'];
+            } elseif (isset($tumTiplerByAd[$tipAdHam])) {
+                $m = "İşçi tipi '{$tipAdHam}' pasif durumda.";
+                $alanHatalari['isci_tipi_id'] = $m;
+                $hatalar[] = $m;
+                $tipAdSonuc = $tipAdHam;
+            } else {
+                $m = "İşçi tipi '{$tipAdHam}' bulunamadı.";
+                $alanHatalari['isci_tipi_id'] = $m;
+                $hatalar[] = $m;
+                $tipAdSonuc = $tipAdHam;
+            }
+        }
+
+        // Medeni Durum
+        $medHam = trim((string)($ham['medeni_durum'] ?? ''));
+        $medCoz = _it_medeni_coz($medHam);
+        if ($medCoz === null) {
+            $m = 'Geçerli bir medeni durum seçin (BEKAR, EVLİ, BOŞANMIŞ, DUL).';
+            $alanHatalari['medeni_durum'] = $m;
+            $hatalar[] = $m;
+            $medSonuc = tr_buyuk($medHam, false);
+        } else {
+            $medSonuc = $medCoz;
+        }
+
+        // Eğitim Durumu
+        $egHam = trim((string)($ham['egitim_durum'] ?? ''));
+        $egCoz = _it_egitim_coz($egHam);
+        if ($egCoz === null) {
+            $m = 'Geçerli bir eğitim durumu seçin.';
+            $alanHatalari['egitim_durum'] = $m;
+            $hatalar[] = $m;
+            $egSonuc = tr_buyuk($egHam, false);
+        } else {
+            $egSonuc = $egCoz;
+        }
+
+        // Açıklama
+        $aciklama = tr_buyuk((string)($ham['aciklama'] ?? ''), true);
+        if (mb_strlen($aciklama, 'UTF-8') > 2000) {
+            $m = 'Açıklama en çok 2000 karakter olabilir.';
+            $alanHatalari['aciklama'] = $m;
+            $hatalar[] = $m;
+        }
+
+        $okSatir = $hatalar === [];
+        if ($okSatir) {
+            $gecerliSay++;
+        } else {
+            $hataliSay++;
+        }
+
+        $hazirSatirlar[] = [
+            'satir_no'      => $satirNo,
+            'ok'            => $okSatir,
+            'durum'         => $okSatir ? 'gecerli' : 'hatali',
+            'id'            => null,
+            'hatalar'       => $hatalar,
+            'alan_hatalari' => $alanHatalari,
+            'yabanci'       => $yabanci ? 1 : 0,
+            'tc'            => $yabanci ? '' : ($tcDb ?? $tcTemiz),
+            'pasaport_no'   => $yabanci ? ($pasaportDb ?? ($pasTemiz !== '' ? $pasTemiz : $pasRaw)) : '',
+            'kimlik_girdi'  => $yabanci ? ($pasaportDb ?? ($pasTemiz !== '' ? $pasTemiz : $pasRaw)) : ($tcDb ?? $tcRaw),
+            'ad_soyad'      => $adSoyad,
+            'telefon'       => $telSonuc,
+            'isci_tipi_id'  => $tipIdDb,
+            'isci_tipi_ad'  => $tipAdSonuc,
+            'medeni_durum'  => $medSonuc,
+            'egitim_durum'  => $egSonuc,
+            'aciklama'      => $aciklama,
+            '_tc_db'        => $tcDb,
+            '_pas_db'       => $pasaportDb,
+        ];
+    }
+
+    if ($sadeceKontrol) {
+        foreach ($hazirSatirlar as &$hs) {
+            unset($hs['_tc_db'], $hs['_pas_db']);
+        }
+        unset($hs);
+        return [
+            'ok'             => true,
+            'hata'           => null,
+            'sadece_kontrol' => true,
+            'toplam_say'     => count($hazirSatirlar),
+            'gecerli_say'    => $gecerliSay,
+            'hatali_say'     => $hataliSay,
+            'eklenen_say'    => 0,
+            'satirlar'       => $hazirSatirlar,
+        ];
+    }
+
+    $depo = _it_aktif_depo();
+    if (mb_strlen($depo, 'UTF-8') > 120) {
+        $depo = mb_substr($depo, 0, 120, 'UTF-8');
+    }
+    $simdi = date('Y-m-d H:i:s');
+    $actorDb = $actorUid > 0 ? $actorUid : null;
+
+    return db_tx($pdo, static function (PDO $pdo) use ($ownerUid, $actorUid, $actorDb, $depo, $simdi, &$hazirSatirlar): array {
+        $ins = $pdo->prepare(
+            'INSERT INTO it_isciler '
+            . '(owner_user_id, tc, yabanci, pasaport_no, isci_tipi_id, ad_soyad, telefon, medeni_durum, egitim_durum, aciklama, depo, aktif, created_by, updated_by, created_at, updated_at) '
+            . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)'
+        );
+
+        $eklenenSay = 0;
+        $sonHataliSay = 0;
+
+        foreach ($hazirSatirlar as &$hs) {
+            $tcDb = $hs['_tc_db'];
+            $pasDb = $hs['_pas_db'];
+            unset($hs['_tc_db'], $hs['_pas_db']);
+
+            if (!$hs['ok']) {
+                $hs['durum'] = 'hatali';
+                $sonHataliSay++;
+                continue;
+            }
+
+            try {
+                $ins->execute([
+                    $ownerUid,
+                    $tcDb,
+                    (int)$hs['yabanci'],
+                    $pasDb,
+                    $hs['isci_tipi_id'],
+                    (string)$hs['ad_soyad'],
+                    (string)$hs['telefon'],
+                    (string)$hs['medeni_durum'],
+                    (string)$hs['egitim_durum'],
+                    $hs['aciklama'] === '' ? null : (string)$hs['aciklama'],
+                    $depo,
+                    $actorDb,
+                    $actorDb,
+                    $simdi,
+                    $simdi,
+                ]);
+                $hs['id'] = (int)$pdo->lastInsertId();
+                $hs['durum'] = 'eklendi';
+                $eklenenSay++;
+            } catch (PDOException $e) {
+                if ((string)$e->getCode() === '23000') {
+                    $hs['ok'] = false;
+                    $hs['durum'] = 'hatali';
+                    $m = 'Bu kimlik numarası sistemde zaten kayıtlı.';
+                    $hs['hatalar'][] = $m;
+                    $hs['alan_hatalari'][$hs['yabanci'] ? 'pasaport_no' : 'tc'] = $m;
+                    $sonHataliSay++;
+                    continue;
+                }
+                throw $e;
+            }
+        }
+        unset($hs);
+
+        if ($eklenenSay > 0) {
+            _it_audit('bulk_create', 'isci_takip_isci', null, null, [
+                'owner_user_id' => $ownerUid,
+                'eklenen_say'   => $eklenenSay,
+                'hatali_say'    => $sonHataliSay,
+                'toplam_say'    => count($hazirSatirlar),
+            ], $actorUid);
+        }
+
+        $okGenel = $eklenenSay > 0;
+        $hataGenel = $okGenel ? null : 'Hiçbir satır kaydedilemedi; lütfen hatalı satırları düzeltin.';
+
+        return [
+            'ok'             => $okGenel,
+            'hata'           => $hataGenel,
+            'sadece_kontrol' => false,
+            'toplam_say'     => count($hazirSatirlar),
+            'gecerli_say'    => $eklenenSay,
+            'hatali_say'     => $sonHataliSay,
+            'eklenen_say'    => $eklenenSay,
+            'satirlar'       => $hazirSatirlar,
+        ];
+    });
+}
+
+function _it_excel_baslik_normalle(string $s): string
+{
+    $s = strtr($s, [
+        'İ' => 'I', 'ı' => 'I', 'i' => 'I',
+        'Ş' => 'S', 'ş' => 'S',
+        'Ç' => 'C', 'ç' => 'C',
+        'Ğ' => 'G', 'ğ' => 'G',
+        'Ö' => 'O', 'ö' => 'O',
+        'Ü' => 'U', 'ü' => 'U',
+        'Â' => 'A', 'â' => 'A',
+        'Î' => 'I', 'î' => 'I',
+        'Û' => 'U', 'û' => 'U',
+    ]);
+    $s = strtoupper($s);
+    $s = (string)preg_replace('/[^A-Z0-9]+/', ' ', $s);
+    return trim((string)preg_replace('/\s+/', ' ', $s));
+}
+
+function _it_excel_hucre_metin(mixed $v, bool $cokSatir = false): string
+{
+    if (is_bool($v) || !is_scalar($v)) {
+        return '';
+    }
+    if (is_float($v)) {
+        $v = (floor($v) === $v && abs($v) < 1e15)
+            ? (string)(int)$v
+            : rtrim(rtrim(sprintf('%.10F', $v), '0'), '.');
+    }
+    $s = (string)$v;
+    $s = (string)preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $s);
+    if (!$cokSatir) {
+        $s = str_replace(["\r", "\n", "\t"], ' ', $s);
+        $s = (string)preg_replace('/\s+/u', ' ', $s);
+    } else {
+        $s = str_replace(["\r\n", "\r"], "\n", $s);
+    }
+    return trim($s);
+}
+
+/**
+ * Yüklenen .xlsx / .xls / .csv dosyasını önizleme / kontrol için bellekte okur (diske kaydetmez).
+ *
+ * @return array{ok:bool,hata:?string,dosya_adi?:string,sutunlar?:list<string>,toplam_say?:int,gecerli_say?:int,hatali_say?:int,eklenen_say?:int,satirlar?:list<array<string,mixed>>}
+ */
+function it_isci_excel_oku(PDO $pdo, int $ownerUid, string $tmpPath, string $dosyaAdi): array
+{
+    $bosHata = static fn(string $h): array => [
+        'ok'             => false,
+        'hata'           => $h,
+        'sadece_kontrol' => true,
+        'toplam_say'     => 0,
+        'gecerli_say'    => 0,
+        'hatali_say'     => 0,
+        'eklenen_say'    => 0,
+        'satirlar'       => [],
+    ];
+
+    if ($ownerUid <= 0) {
+        return $bosHata('Geçersiz çavuş kapsamı.');
+    }
+    if ($tmpPath === '' || !is_file($tmpPath) || !is_readable($tmpPath)) {
+        return $bosHata('Yüklenen dosya okunamadı.');
+    }
+    $bayt = (int)@filesize($tmpPath);
+    if ($bayt < 1) {
+        return $bosHata('Yüklenen dosya boş.');
+    }
+    if ($bayt > IT_EXCEL_MAX_BAYT) {
+        return $bosHata('Dosya çok büyük (en çok 2 MB).');
+    }
+
+    $ext = strtolower(pathinfo($dosyaAdi, PATHINFO_EXTENSION));
+    if (!in_array($ext, ['xlsx', 'xls', 'csv'], true)) {
+        return $bosHata('Yalnızca .xlsx, .xls veya .csv dosyaları kabul edilir.');
+    }
+
+    if ($ext === 'csv') {
+        $bas = (string)@file_get_contents($tmpPath, false, null, 0, 4096);
+        if (str_contains($bas, "\0") || strncmp($bas, "PK\x03\x04", 4) === 0) {
+            return $bosHata('Dosya içeriği geçerli bir CSV değil.');
+        }
+    } elseif ($ext === 'xlsx') {
+        $bas = (string)@file_get_contents($tmpPath, false, null, 0, 4);
+        if (strncmp($bas, "PK\x03\x04", 4) !== 0 || !class_exists('ZipArchive')) {
+            return $bosHata('Geçerli bir Excel (.xlsx) dosyası değil.');
+        }
+        $z = new ZipArchive();
+        if ($z->open($tmpPath, ZipArchive::RDONLY) !== true) {
+            return $bosHata('Excel dosyası açılamadı (bozuk olabilir).');
+        }
+        $sorun = null;
+        if ($z->numFiles > 100) {
+            $sorun = 'Excel dosyası beklenmedik sayıda parça içeriyor.';
+        } else {
+            $toplam = 0;
+            for ($i = 0; $i < $z->numFiles; $i++) {
+                $st = $z->statIndex($i);
+                if ($st === false) {
+                    $sorun = 'Excel dosyası okunamadı.';
+                    break;
+                }
+                $ad = (string)$st['name'];
+                $kucuk = strtolower($ad);
+                if (str_contains($ad, '..') || str_starts_with($ad, '/') || str_contains($ad, '\\')) {
+                    $sorun = 'Excel dosyası geçersiz parça yolu içeriyor.';
+                    break;
+                }
+                if (
+                    $kucuk === 'xl/vbaproject.bin'
+                    || str_starts_with($kucuk, 'xl/externallinks/')
+                    || str_starts_with($kucuk, 'xl/embeddings/')
+                    || str_starts_with($kucuk, 'xl/activex/')
+                ) {
+                    $sorun = 'Makro, dış bağlantı ya da gömülü nesne içeren Excel dosyası kabul edilmez.';
+                    break;
+                }
+                $boy = (int)$st['size'];
+                $sik = (int)$st['comp_size'];
+                if ($boy > 20 * 1048576) {
+                    $sorun = 'Excel dosyasındaki bir parça çok büyük.';
+                    break;
+                }
+                if ($sik > 0 && $boy / $sik > 200 && $boy > 1048576) {
+                    $sorun = 'Excel dosyası olağandışı sıkıştırılmış (zip bombası şüphesi).';
+                    break;
+                }
+                $toplam += $boy;
+            }
+            if ($sorun === null && $toplam > 50 * 1048576) {
+                $sorun = 'Excel dosyası açıldığında çok büyük.';
+            }
+            if ($sorun === null && ($z->locateName('[Content_Types].xml') === false || $z->locateName('xl/workbook.xml') === false)) {
+                $sorun = 'Geçerli bir Excel (.xlsx) dosyası değil.';
+            }
+        }
+        $z->close();
+        if ($sorun !== null) {
+            return $bosHata($sorun);
+        }
+    } else {
+        // .xls (OLE2 BIFF8)
+        $bas = (string)@file_get_contents($tmpPath, false, null, 0, 8);
+        if ($bas !== "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1") {
+            return $bosHata('Geçerli bir Excel (.xls) dosyası değil.');
+        }
+    }
+
+    require_once __DIR__ . '/xlsx_export.php';
+    xlsx_motor_yukle();
+    $lim = ini_get('memory_limit');
+    if ($lim !== false && $lim !== '-1' && xlsx_bayt((string)$lim) < 256 * 1048576) {
+        @ini_set('memory_limit', '256M');
+    }
+    @set_time_limit(60);
+
+    $maxSutun = 20;
+    $maxSatir = IT_TOPLU_ISCI_MAX + 30;
+    $ss = null;
+    $hamSatirlar = [];
+
+    try {
+        $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($tmpPath);
+        $beklenen = match ($ext) {
+            'xlsx'  => \PhpOffice\PhpSpreadsheet\Reader\Xlsx::class,
+            'xls'   => \PhpOffice\PhpSpreadsheet\Reader\Xls::class,
+            default => \PhpOffice\PhpSpreadsheet\Reader\Csv::class,
+        };
+        if (!($reader instanceof $beklenen)) {
+            return $bosHata('Dosya içeriği uzantısıyla uyuşmuyor.');
+        }
+
+        $reader->setReadDataOnly(true);
+
+        if ($reader instanceof \PhpOffice\PhpSpreadsheet\Reader\Csv) {
+            $rawCsv = (string)@file_get_contents($tmpPath);
+            if ($rawCsv !== '' && !mb_check_encoding($rawCsv, 'UTF-8')) {
+                $reader->setInputEncoding('Windows-1254');
+            }
+        } else {
+            if (method_exists($reader, 'setReadEmptyCells')) {
+                $reader->setReadEmptyCells(false);
+            }
+            if (method_exists($reader, 'listWorksheetNames')) {
+                $sayfalar = $reader->listWorksheetNames($tmpPath);
+                if (!$sayfalar) {
+                    return $bosHata('Excel dosyasında sayfa bulunamadı.');
+                }
+                if (method_exists($reader, 'setLoadSheetsOnly')) {
+                    $reader->setLoadSheetsOnly([(string)$sayfalar[0]]);
+                }
+            }
+            if (method_exists($reader, 'setReadFilter')) {
+                $reader->setReadFilter(new class($maxSatir, $maxSutun) implements \PhpOffice\PhpSpreadsheet\Reader\IReadFilter {
+                    public function __construct(private int $maxSatir, private int $maxSutun) {}
+                    public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
+                    {
+                        return $row <= $this->maxSatir
+                            && \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($columnAddress) <= $this->maxSutun;
+                    }
+                });
+            }
+        }
+
+        $ss = $reader->load($tmpPath);
+        $ws = $ss->getActiveSheet();
+
+        $hucreMap = [];
+        foreach ($ws->getCoordinates() as $koor) {
+            $c = $ws->getCell($koor);
+            [$harf, $satirNo] = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::coordinateFromString($koor);
+            $satirIdx = (int)$satirNo;
+            $sutunIdx = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($harf) - 1;
+            if ($satirIdx < 1 || $satirIdx > $maxSatir || $sutunIdx < 0 || $sutunIdx >= $maxSutun) {
+                continue;
+            }
+            if ($c->getDataType() === \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_FORMULA) {
+                // Güvenlik: formül kesinlikle çalıştırılmaz; yalnız dosyada önbelleklenmiş değer okunur
+                $onbellek = $c->getOldCalculatedValue();
+                $deger = ($onbellek !== null && is_scalar($onbellek)) ? _it_excel_hucre_metin($onbellek, true) : '';
+            } else {
+                $v = $c->getValue();
+                if (is_object($v)) {
+                    $v = method_exists($v, 'getPlainText') ? $v->getPlainText() : '';
+                }
+                $deger = _it_excel_hucre_metin($v, true);
+            }
+            if ($deger !== '') {
+                $hucreMap[$satirIdx][$sutunIdx] = $deger;
+            }
+        }
+
+        ksort($hucreMap);
+        foreach ($hucreMap as $satirIdx => $sutunlar) {
+            $maxCol = max(array_keys($sutunlar));
+            $rowArr = [];
+            for ($j = 0; $j <= $maxCol; $j++) {
+                $rowArr[$j] = $sutunlar[$j] ?? '';
+            }
+            if (implode('', $rowArr) === '') {
+                continue;
+            }
+            $hamSatirlar[] = ['excel_satir' => $satirIdx, 'hucreler' => $rowArr];
+        }
+    } catch (Throwable $e) {
+        error_log('[it_isci_excel_oku] ' . $e->getMessage());
+        return $bosHata('Excel dosyası okunamadı (bozuk veya desteklenmeyen biçim).');
+    } finally {
+        if ($ss !== null) {
+            $ss->disconnectWorksheets();
+        }
+    }
+
+    if ($hamSatirlar === []) {
+        return $bosHata('Dosyada okunabilir veri bulunamadı.');
+    }
+
+    $baslikEslesme = [
+        'yabanci'      => ['YABANCI', 'YABANCI MI', 'UYRUK', 'YABANCI UYRUK', 'YABANCI UYRUKLU'],
+        'tc'           => ['TC', 'TC NO', 'TCKN', 'TC KIMLIK', 'TC KIMLIK NO', 'TC KIMLIK NUMARASI', 'T C KIMLIK NO', 'KIMLIK', 'KIMLIK NO', 'TC PASAPORT', 'TC PASAPORT NO', 'TC VEYA PASAPORT', 'TC YADA PASAPORT', 'TC PASAPORT NUMARASI'],
+        'pasaport_no'  => ['PASAPORT', 'PASAPORT NO', 'PASAPORT NUMARASI', 'PASSPORT', 'PASSPORT NO'],
+        'ad_soyad'     => ['AD SOYAD', 'ADI SOYADI', 'AD SOYADI', 'ADSOYAD', 'AD', 'ADI', 'ISIM', 'ISIM SOYISIM', 'ISIM SOYAD', 'ISCI', 'ISCI ADI', 'PERSONEL', 'PERSONEL ADI', 'NAME', 'FULL NAME'],
+        'telefon'      => ['TELEFON', 'TEL', 'TEL NO', 'TELEFON NO', 'TELEFON NUMARASI', 'CEP', 'CEP TELEFONU', 'GSM', 'PHONE'],
+        'isci_tipi_ad' => ['ISCI TIPI', 'ISCI TIP', 'TIP', 'TIPI', 'GOREV', 'GOREVI', 'UNVAN', 'POZISYON', 'BRANS', 'MESLEK', 'KATEGORI'],
+        'medeni_durum' => ['MEDENI DURUM', 'MEDENI DURUMU', 'MEDENI HAL', 'MEDENI HALI', 'MEDENI'],
+        'egitim_durum' => ['EGITIM DURUMU', 'EGITIM DURUM', 'EGITIM', 'OGRENIM', 'OGRENIM DURUMU', 'MEZUNIYET'],
+        'aciklama'     => ['ACIKLAMA', 'NOT', 'NOTLAR', 'EK BILGI', 'DETAY'],
+    ];
+    $baslikHarita = [];
+    foreach ($baslikEslesme as $alan => $takmaAdlar) {
+        foreach ($takmaAdlar as $ta) {
+            $baslikHarita[$ta] ??= $alan;
+        }
+    }
+
+    $baslikIdx = -1;
+    $sutunHarita = [];
+    $taramaSinir = min(count($hamSatirlar), 10);
+    for ($i = 0; $i < $taramaSinir; $i++) {
+        $aday = [];
+        foreach ($hamSatirlar[$i]['hucreler'] as $colIdx => $hucreMetin) {
+            $norm = _it_excel_baslik_normalle((string)$hucreMetin);
+            if ($norm === '' || !isset($baslikHarita[$norm])) {
+                continue;
+            }
+            $alan = $baslikHarita[$norm];
+            if (!isset($aday[$alan])) {
+                $aday[$alan] = (int)$colIdx;
+            }
+        }
+        if (isset($aday['ad_soyad']) && count($aday) >= 2) {
+            $baslikIdx = $i;
+            $sutunHarita = $aday;
+            break;
+        }
+    }
+
+    if ($baslikIdx < 0) {
+        return $bosHata('Geçerli sütun başlıkları bulunamadı (Ad Soyad, Telefon, TC / Pasaport No vb.).');
+    }
+
+    $veriSatirlari = [];
+    for ($i = $baslikIdx + 1, $n = count($hamSatirlar); $i < $n; $i++) {
+        $huc = $hamSatirlar[$i]['hucreler'];
+        $rowObj = ['satir_no' => (int)$hamSatirlar[$i]['excel_satir']];
+        $dolu = false;
+        foreach ($sutunHarita as $alan => $colIdx) {
+            $val = isset($huc[$colIdx]) ? (string)$huc[$colIdx] : '';
+            if ($alan !== 'aciklama') {
+                $val = str_replace("\n", ' ', $val);
+            }
+            $val = trim($val);
+            $rowObj[$alan] = $val;
+            if ($val !== '') {
+                $dolu = true;
+            }
+        }
+        if (!$dolu) {
+            continue;
+        }
+        // YABANCI sütunu yoksa ve yalnızca PASAPORT NO sütunu doldurulmuşsa otomatik yabancı say
+        if (!isset($sutunHarita['yabanci']) && trim((string)($rowObj['pasaport_no'] ?? '')) !== '' && trim((string)($rowObj['tc'] ?? '')) === '') {
+            $rowObj['yabanci'] = 1;
+        }
+        $veriSatirlari[] = $rowObj;
+        if (count($veriSatirlari) > IT_TOPLU_ISCI_MAX) {
+            return $bosHata('Excel dosyasında en çok ' . IT_TOPLU_ISCI_MAX . ' işçi satırı olabilir.');
+        }
+    }
+
+    if ($veriSatirlari === []) {
+        return $bosHata('Excel dosyasında başlık dışında işçi satırı bulunamadı.');
+    }
+
+    $sonuc = it_isci_toplu_kaydet($pdo, $ownerUid, 0, $veriSatirlari, true);
+    $sonuc['dosya_adi'] = basename($dosyaAdi);
+    $sonuc['sutunlar'] = array_keys($sutunHarita);
+    return $sonuc;
 }
 
 /**
@@ -1434,9 +2656,9 @@ function it_puantaj_toplu_uygula(
 // ── Ücret Motoru (it_ucretler) ────────────────────────────────────────────
 
 /**
- * Geçerlilik tarihli ücret tanımı ekler (tümüne veya seçili işçilere).
+ * Geçerlilik tarihli ücret tanımı ekler (tümüne, işçi tipine veya seçili işçilere).
  *
- * @return array{ok:bool,hata:?string,eklenen_say?:int,ids?:list<int>}
+ * @return array{ok:bool,hata:?string,eklenen_say?:int,ids?:list<int>,kapsam?:string}
  */
 function it_ucret_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): array
 {
@@ -1446,7 +2668,23 @@ function it_ucret_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): a
 
     $veri = tr_buyuk_alanlar($veri, ['aciklama']);
 
-    $tumune = filter_var($veri['tumune'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    $hamKapsam = strtolower(trim((string)($veri['kapsam'] ?? '')));
+    if ($hamKapsam !== '') {
+        if (!in_array($hamKapsam, ['tip', 'tumu', 'isci'], true)) {
+            return ['ok' => false, 'hata' => 'Geçersiz ücret kapsamı.'];
+        }
+        $kapsam = $hamKapsam;
+    } else {
+        $tumune = filter_var($veri['tumune'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if ($tumune) {
+            $kapsam = 'tumu';
+        } elseif ((int)($veri['isci_tipi_id'] ?? 0) > 0 && empty($veri['isci_ids']) && empty($veri['isci_id'])) {
+            $kapsam = 'tip';
+        } else {
+            $kapsam = 'isci';
+        }
+    }
+
     $tarih = trim((string)($veri['gecerlilik_tarihi'] ?? ''));
     if (!it_tarih_gecerli($tarih)) {
         return ['ok' => false, 'hata' => 'Geçerli bir başlangıç (geçerlilik) tarihi girin.'];
@@ -1468,8 +2706,21 @@ function it_ucret_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): a
     }
     $aciklamaDb = $aciklama === '' ? null : $aciklama;
 
+    $hedefTipId = null;
     $hedefIdler = [];
-    if ($tumune) {
+
+    if ($kapsam === 'tumu') {
+        $hedefIdler = [null];
+    } elseif ($kapsam === 'tip') {
+        $tipId = max(0, (int)($veri['isci_tipi_id'] ?? 0));
+        if ($tipId <= 0) {
+            return ['ok' => false, 'hata' => 'Geçerli bir işçi tipi seçin.'];
+        }
+        $tipKayit = it_isci_tipi_getir($pdo, $ownerUid, $tipId);
+        if ($tipKayit === null) {
+            return ['ok' => false, 'hata' => 'Seçilen işçi tipi bulunamadı veya bu çavuşa ait değil.'];
+        }
+        $hedefTipId = $tipId;
         $hedefIdler = [null];
     } else {
         $hamIds = $veri['isci_ids'] ?? [];
@@ -1487,7 +2738,7 @@ function it_ucret_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): a
         }
         $secili = array_values($secili);
         if ($secili === []) {
-            return ['ok' => false, 'hata' => 'İşçi seçin veya "Tümüne Uygula" seçeneğini işaretleyin.'];
+            return ['ok' => false, 'hata' => 'İşçi seçin veya kapsam olarak Tümünü / İşçi Tipini seçin.'];
         }
 
         $bulunan = [];
@@ -1510,17 +2761,18 @@ function it_ucret_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): a
     $simdi = date('Y-m-d H:i:s');
     $actorDb = $actorUid > 0 ? $actorUid : null;
 
-    return db_tx($pdo, static function (PDO $pdo) use ($ownerUid, $actorUid, $actorDb, $tumune, $hedefIdler, $tarih, $tam, $yarim, $fazla, $aciklamaDb, $simdi): array {
+    return db_tx($pdo, static function (PDO $pdo) use ($ownerUid, $actorUid, $actorDb, $kapsam, $hedefTipId, $hedefIdler, $tarih, $tam, $yarim, $fazla, $aciklamaDb, $simdi): array {
         $ins = $pdo->prepare(
             'INSERT INTO it_ucretler '
-            . '(owner_user_id, isci_id, gecerlilik_tarihi, tam_ucret, yarim_ucret, fazla_saat_ucret, aciklama, created_by, created_at, updated_at) '
-            . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            . '(owner_user_id, isci_id, isci_tipi_id, gecerlilik_tarihi, tam_ucret, yarim_ucret, fazla_saat_ucret, aciklama, created_by, created_at, updated_at) '
+            . 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $ids = [];
         foreach ($hedefIdler as $hid) {
             $ins->execute([
                 $ownerUid,
                 $hid,
+                $kapsam === 'tip' ? $hedefTipId : null,
                 $tarih,
                 number_format($tam, 2, '.', ''),
                 number_format($yarim, 2, '.', ''),
@@ -1535,15 +2787,17 @@ function it_ucret_kaydet(PDO $pdo, int $ownerUid, int $actorUid, array $veri): a
 
         _it_audit('create', 'isci_takip_ucret', count($ids) === 1 ? $ids[0] : null, null, [
             'owner_user_id'     => $ownerUid,
-            'tumune'            => $tumune ? 1 : 0,
-            'isci_say'          => $tumune ? 0 : count($ids),
+            'kapsam'            => $kapsam,
+            'tumune'            => $kapsam === 'tumu' ? 1 : 0,
+            'isci_tipi_id'      => $kapsam === 'tip' ? $hedefTipId : null,
+            'isci_say'          => $kapsam === 'isci' ? count($ids) : 0,
             'gecerlilik_tarihi' => $tarih,
             'tam_ucret'         => $tam,
             'yarim_ucret'       => $yarim,
             'fazla_saat_ucret'  => $fazla,
         ], $actorUid);
 
-        return ['ok' => true, 'hata' => null, 'eklenen_say' => count($ids), 'ids' => $ids];
+        return ['ok' => true, 'hata' => null, 'eklenen_say' => count($ids), 'ids' => $ids, 'kapsam' => $kapsam];
     });
 }
 
@@ -1566,6 +2820,7 @@ function it_ucret_sil(PDO $pdo, int $ownerUid, int $actorUid, int $ucretId): arr
     _it_audit('delete', 'isci_takip_ucret', $ucretId, [
         'owner_user_id'     => $ownerUid,
         'isci_id'           => $eski['isci_id'] !== null ? (int)$eski['isci_id'] : null,
+        'isci_tipi_id'      => ($eski['isci_tipi_id'] ?? null) !== null ? (int)$eski['isci_tipi_id'] : null,
         'gecerlilik_tarihi' => (string)$eski['gecerlilik_tarihi'],
         'tam_ucret'         => (float)$eski['tam_ucret'],
         'yarim_ucret'       => (float)$eski['yarim_ucret'],
@@ -1582,9 +2837,11 @@ function it_ucret_listele(PDO $pdo, int $ownerUid): array
         return [];
     }
     $st = $pdo->prepare(
-        'SELECT u.*, i.ad_soyad AS isci_ad_soyad, i.aktif AS isci_aktif '
+        'SELECT u.*, i.ad_soyad AS isci_ad_soyad, i.aktif AS isci_aktif, '
+        . 'COALESCE(t.ad, \'\') AS isci_tipi_ad, t.aktif AS isci_tipi_aktif '
         . 'FROM it_ucretler u '
         . 'LEFT JOIN it_isciler i ON i.id = u.isci_id AND i.owner_user_id = u.owner_user_id '
+        . 'LEFT JOIN it_isci_tipleri t ON t.id = u.isci_tipi_id AND t.owner_user_id = u.owner_user_id '
         . 'WHERE u.owner_user_id = ? '
         . 'ORDER BY u.gecerlilik_tarihi DESC, u.id DESC'
     );
@@ -1593,27 +2850,39 @@ function it_ucret_listele(PDO $pdo, int $ownerUid): array
     foreach ($rows as &$r) {
         $r['id'] = (int)$r['id'];
         $r['owner_user_id'] = (int)$r['owner_user_id'];
-        $r['isci_id'] = $r['isci_id'] !== null ? (int)$r['isci_id'] : null;
+        $r['isci_id'] = ($r['isci_id'] !== null && (int)$r['isci_id'] > 0) ? (int)$r['isci_id'] : null;
+        $r['isci_tipi_id'] = ($r['isci_tipi_id'] !== null && (int)$r['isci_tipi_id'] > 0) ? (int)$r['isci_tipi_id'] : null;
+        $r['isci_tipi_ad'] = (string)($r['isci_tipi_ad'] ?? '');
         $r['gecerlilik_tarihi'] = substr((string)$r['gecerlilik_tarihi'], 0, 10);
         $r['tam_ucret'] = round((float)$r['tam_ucret'], 2);
         $r['yarim_ucret'] = round((float)$r['yarim_ucret'], 2);
         $r['fazla_saat_ucret'] = round((float)$r['fazla_saat_ucret'], 2);
-        $r['hedef_ad'] = $r['isci_id'] === null
-            ? 'TÜM İŞÇİLER'
-            : (string)($r['isci_ad_soyad'] ?? ('İŞÇİ #' . $r['isci_id']));
+
+        if ($r['isci_id'] !== null) {
+            $r['kapsam'] = 'isci';
+            $r['kapsam_etiket'] = (string)($r['isci_ad_soyad'] ?? ('İŞÇİ #' . $r['isci_id']));
+        } elseif ($r['isci_tipi_id'] !== null) {
+            $r['kapsam'] = 'tip';
+            $tipAd = $r['isci_tipi_ad'] !== '' ? $r['isci_tipi_ad'] : ('TİP #' . $r['isci_tipi_id']);
+            $r['kapsam_etiket'] = 'TİP: ' . $tipAd;
+        } else {
+            $r['kapsam'] = 'tumu';
+            $r['kapsam_etiket'] = 'TÜM İŞÇİLER';
+        }
+        $r['hedef_ad'] = $r['kapsam_etiket'];
     }
     unset($r);
     return $rows;
 }
 
 /**
- * Verilen işçi ve tarih için geçerli ücret tanımını çözer:
- *   1. gecerlilik_tarihi <= $tarih ve (isci_id IS NULL veya isci_id = $isciId)
+ * Verilen işçi, işçi tipi ve tarih için geçerli ücret tanımını çözer:
+ *   1. gecerlilik_tarihi <= $tarih ve (isci_id = $isciId | isci_tipi_id = $isciTipiId | genel)
  *   2. Daha büyük gecerlilik_tarihi kazanır.
- *   3. Aynı gecerlilik_tarihi'nde işçiye özel (isci_id != null), genel (null) olanı yener.
+ *   3. Aynı gecerlilik_tarihi'nde özgüllük: işçiye özel (3) > işçi tipine özel (2) > genel (1).
  *   4. Aynı tarih ve özgüllükte daha yüksek id kazanır.
  */
-function it_ucret_coz(array $tumUcretler, int $isciId, string $tarih): ?array
+function it_ucret_coz(array $tumUcretler, int $isciId, string $tarih, ?int $isciTipiId = null): ?array
 {
     if ($isciId <= 0 || $tarih === '') {
         return null;
@@ -1624,15 +2893,29 @@ function it_ucret_coz(array $tumUcretler, int $isciId, string $tarih): ?array
     $bestId = -1;
 
     foreach ($tumUcretler as $r) {
-        $rIsci = ($r['isci_id'] === null || $r['isci_id'] === '') ? null : (int)$r['isci_id'];
-        if ($rIsci !== null && $rIsci !== $isciId) {
-            continue;
+        $rIsci = ($r['isci_id'] === null || $r['isci_id'] === '' || (int)$r['isci_id'] <= 0) ? null : (int)$r['isci_id'];
+        $rTip = (!isset($r['isci_tipi_id']) || $r['isci_tipi_id'] === null || $r['isci_tipi_id'] === '' || (int)$r['isci_tipi_id'] <= 0)
+            ? null
+            : (int)$r['isci_tipi_id'];
+
+        if ($rIsci !== null) {
+            if ($rIsci !== $isciId) {
+                continue;
+            }
+            $rOzel = 3;
+        } elseif ($rTip !== null) {
+            if ($isciTipiId === null || $isciTipiId <= 0 || $rTip !== $isciTipiId) {
+                continue;
+            }
+            $rOzel = 2;
+        } else {
+            $rOzel = 1;
         }
+
         $rTarih = substr((string)($r['gecerlilik_tarihi'] ?? ''), 0, 10);
         if ($rTarih === '' || $rTarih > $tarih) {
             continue;
         }
-        $rOzel = $rIsci !== null ? 1 : 0;
         $rId = (int)($r['id'] ?? 0);
 
         $cmp = strcmp($rTarih, $bestTarih);
@@ -1772,7 +3055,11 @@ function it_hakedis_ozet(PDO $pdo, int $ownerUid, ?string $baslangic = null, ?st
         $agg[$iid] = [
             'isci_id'            => $iid,
             'ad_soyad'           => (string)$w['ad_soyad'],
-            'tc'                 => (string)$w['tc'],
+            'tc'                 => (string)($w['tc'] ?? ''),
+            'yabanci'            => (int)($w['yabanci'] ?? 0),
+            'pasaport_no'        => $w['pasaport_no'] ?? null,
+            'isci_tipi_id'       => $w['isci_tipi_id'] ?? null,
+            'isci_tipi_ad'       => (string)($w['isci_tipi_ad'] ?? ''),
             'telefon'            => (string)$w['telefon'],
             'aktif'              => (int)$w['aktif'],
             'tam'                => 0,
@@ -1805,7 +3092,8 @@ function it_hakedis_ozet(PDO $pdo, int $ownerUid, ?string $baslangic = null, ?st
             continue;
         }
 
-        $ucret = it_ucret_coz($tumUcretler, $iid, $t);
+        $tipId = $agg[$iid]['isci_tipi_id'] !== null ? (int)$agg[$iid]['isci_tipi_id'] : null;
+        $ucret = it_ucret_coz($tumUcretler, $iid, $t, $tipId);
         $tutar = it_mesai_tutar($m, $ucret);
 
         $agg[$iid]['genel_hakedis'] = round($agg[$iid]['genel_hakedis'] + $tutar['toplam'], 2);
@@ -2013,7 +3301,7 @@ function it_odeme_iptal(PDO $pdo, int $ownerUid, int $actorUid, int $odemeId, st
 }
 
 /**
- * @param array{isci_id?:int|string,baslangic?:?string,bitis?:?string,odeme_tipi?:string,durum?:string,q?:string} $filtre
+ * @param array{isci_id?:int|string,isci_tipi_id?:int|string,baslangic?:?string,bitis?:?string,odeme_tipi?:string,durum?:string,q?:string} $filtre
  * @return list<array<string,mixed>>
  */
 function it_odeme_listele(PDO $pdo, int $ownerUid, array $filtre = []): array
@@ -2028,6 +3316,17 @@ function it_odeme_listele(PDO $pdo, int $ownerUid, array $filtre = []): array
     if ($isciId > 0) {
         $w[] = 'o.isci_id = ?';
         $p[] = $isciId;
+    }
+
+    $tipFiltre = $filtre['isci_tipi_id'] ?? null;
+    if ($tipFiltre !== null && $tipFiltre !== '' && (string)$tipFiltre !== 'tumu') {
+        $tipStr = trim((string)$tipFiltre);
+        if ($tipStr === 'yok' || $tipStr === 'tipsiz') {
+            $w[] = 'i.isci_tipi_id IS NULL';
+        } elseif (ctype_digit($tipStr) && (int)$tipStr > 0) {
+            $w[] = 'i.isci_tipi_id = ?';
+            $p[] = (int)$tipStr;
+        }
     }
 
     $bas = trim((string)($filtre['baslangic'] ?? ''));
@@ -2056,12 +3355,15 @@ function it_odeme_listele(PDO $pdo, int $ownerUid, array $filtre = []): array
 
     $q = trim((string)($filtre['q'] ?? ''));
     if ($q !== '') {
-        $w[] = tr_arama_like(['i.ad_soyad', 'o.aciklama', 'o.iptal_nedeni'], $q, $p);
+        $w[] = tr_arama_like(['i.ad_soyad', 'i.tc', 'i.pasaport_no', 't.ad', 'o.aciklama', 'o.iptal_nedeni'], $q, $p);
     }
 
-    $sql = 'SELECT o.*, i.ad_soyad AS isci_ad_soyad, i.tc AS isci_tc '
+    $sql = 'SELECT o.*, i.ad_soyad AS isci_ad_soyad, i.tc AS isci_tc, '
+         . 'i.yabanci AS isci_yabanci, i.pasaport_no AS isci_pasaport_no, '
+         . 'i.isci_tipi_id AS isci_tipi_id, COALESCE(t.ad, \'\') AS isci_tipi_ad '
          . 'FROM it_odemeler o '
          . 'LEFT JOIN it_isciler i ON i.id = o.isci_id AND i.owner_user_id = o.owner_user_id '
+         . 'LEFT JOIN it_isci_tipleri t ON t.id = i.isci_tipi_id AND t.owner_user_id = o.owner_user_id '
          . 'WHERE ' . implode(' AND ', $w) . ' '
          . 'ORDER BY o.odeme_tarihi DESC, o.id DESC';
 
@@ -2074,6 +3376,12 @@ function it_odeme_listele(PDO $pdo, int $ownerUid, array $filtre = []): array
         $r['id'] = (int)$r['id'];
         $r['owner_user_id'] = (int)$r['owner_user_id'];
         $r['isci_id'] = (int)$r['isci_id'];
+        $r['isci_yabanci'] = (int)($r['isci_yabanci'] ?? 0);
+        $r['yabanci'] = $r['isci_yabanci'];
+        $r['isci_pasaport_no'] = ($r['isci_pasaport_no'] !== null && $r['isci_pasaport_no'] !== '') ? (string)$r['isci_pasaport_no'] : null;
+        $r['pasaport_no'] = $r['isci_pasaport_no'];
+        $r['isci_tipi_id'] = ($r['isci_tipi_id'] !== null && (int)$r['isci_tipi_id'] > 0) ? (int)$r['isci_tipi_id'] : null;
+        $r['isci_tipi_ad'] = (string)($r['isci_tipi_ad'] ?? '');
         $r['odeme_tarihi'] = substr((string)$r['odeme_tarihi'], 0, 10);
         $r['tutar'] = round((float)$r['tutar'], 2);
         $r['odeme_tipi_ad'] = $tipler[(string)$r['odeme_tipi']] ?? (string)$r['odeme_tipi'];
@@ -2094,6 +3402,7 @@ function it_cari_dokum(PDO $pdo, int $ownerUid, int $isciId, ?string $baslangic 
     if ($isci === null) {
         return null;
     }
+    $isciTipiId = $isci['isci_tipi_id'] !== null ? (int)$isci['isci_tipi_id'] : null;
 
     $bas = ($baslangic !== null && it_tarih_gecerli($baslangic)) ? $baslangic : null;
     $bit = ($bitis !== null && it_tarih_gecerli($bitis)) ? $bitis : null;
@@ -2129,7 +3438,7 @@ function it_cari_dokum(PDO $pdo, int $ownerUid, int $isciId, ?string $baslangic 
         if ($g === '' && $f <= 0) {
             continue;
         }
-        $ucret = it_ucret_coz($tumUcretler, $isciId, $t);
+        $ucret = it_ucret_coz($tumUcretler, $isciId, $t, $isciTipiId);
         $tutar = it_mesai_tutar($m, $ucret);
 
         if ($bas !== null && $t < $bas) {
@@ -2254,7 +3563,7 @@ function it_cari_dokum(PDO $pdo, int $ownerUid, int $isciId, ?string $baslangic 
  *
  * @return array{ay:string,ay_baslik:string,gunler:list<array<string,mixed>>,satirlar:list<array<string,mixed>>,gun_ozet:array<string,array<string,int>>,genel:array<string,mixed>}
  */
-function it_puantaj_aylik(PDO $pdo, int $ownerUid, string $ay, string $q = '', bool $pasifDahil = false): array
+function it_puantaj_aylik(PDO $pdo, int $ownerUid, string $ay, string $q = '', bool $pasifDahil = false, ?int $isciTipiId = null): array
 {
     $ay = trim($ay);
     if (!preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $ay, $m) || (int)$m[1] < 2000 || (int)$m[1] > 2100) {
@@ -2289,10 +3598,14 @@ function it_puantaj_aylik(PDO $pdo, int $ownerUid, string $ay, string $q = '', b
         $gunOzet[$t] = ['calisan' => 0, 'tam' => 0, 'yarim' => 0, 'cift' => 0, 'fazla_saat' => 0];
     }
 
-    $isciler = it_isci_listele($pdo, $ownerUid, [
+    $isciFiltre = [
         'q'     => $q,
         'aktif' => $pasifDahil ? 'tumu' : '1',
-    ]);
+    ];
+    if ($isciTipiId !== null && $isciTipiId > 0) {
+        $isciFiltre['isci_tipi_id'] = $isciTipiId;
+    }
+    $isciler = it_isci_listele($pdo, $ownerUid, $isciFiltre);
 
     $genel = [
         'isci_say'        => count($isciler),
@@ -2330,6 +3643,7 @@ function it_puantaj_aylik(PDO $pdo, int $ownerUid, string $ay, string $q = '', b
     $satirlar = [];
     foreach ($isciler as $w) {
         $iid = (int)$w['id'];
+        $wTipId = $w['isci_tipi_id'] !== null ? (int)$w['isci_tipi_id'] : null;
         $hucre = [];
         $ozet = [
             'tam'             => 0,
@@ -2353,7 +3667,7 @@ function it_puantaj_aylik(PDO $pdo, int $ownerUid, string $ay, string $q = '', b
                 continue;
             }
 
-            $ucret = it_ucret_coz($tumUcretler, $iid, $t);
+            $ucret = it_ucret_coz($tumUcretler, $iid, $t, $wTipId);
             $tutar = it_mesai_tutar($m, $ucret);
             $kod = it_mesai_kod_olustur($gTip, $fSaat);
 
@@ -2387,13 +3701,17 @@ function it_puantaj_aylik(PDO $pdo, int $ownerUid, string $ay, string $q = '', b
         }
 
         $satirlar[] = [
-            'id'       => $iid,
-            'ad_soyad' => (string)$w['ad_soyad'],
-            'tc'       => (string)$w['tc'],
-            'telefon'  => (string)$w['telefon'],
-            'aktif'    => (int)$w['aktif'],
-            'hucre'    => $hucre,
-            'ozet'     => $ozet,
+            'id'           => $iid,
+            'ad_soyad'     => (string)$w['ad_soyad'],
+            'tc'           => (string)($w['tc'] ?? ''),
+            'yabanci'      => (int)($w['yabanci'] ?? 0),
+            'pasaport_no'  => $w['pasaport_no'] ?? null,
+            'isci_tipi_id' => $wTipId,
+            'isci_tipi_ad' => (string)($w['isci_tipi_ad'] ?? ''),
+            'telefon'      => (string)$w['telefon'],
+            'aktif'        => (int)$w['aktif'],
+            'hucre'        => $hucre,
+            'ozet'         => $ozet,
         ];
 
         $genel['tam'] += $ozet['tam'];
@@ -2444,21 +3762,26 @@ function it_rapor_verisi(PDO $pdo, int $ownerUid, string $tur, array $filtre = [
                 continue;
             }
             $m = $harita[$iid];
-            $ucret = it_ucret_coz($tumUcretler, $iid, $tarih);
+            $wTipId = $w['isci_tipi_id'] !== null ? (int)$w['isci_tipi_id'] : null;
+            $ucret = it_ucret_coz($tumUcretler, $iid, $tarih, $wTipId);
             $tutar = it_mesai_tutar($m, $ucret);
             $kayitlar[] = [
-                'isci_id'     => $iid,
-                'ad_soyad'    => (string)$w['ad_soyad'],
-                'tc'          => (string)$w['tc'],
-                'tarih'       => $tarih,
-                'gun_tipi'    => (string)$m['gun_tipi'],
-                'fazla_saat'  => (int)$m['fazla_saat'],
-                'kod'         => (string)$m['kod'],
-                'gun_tutar'   => $tutar['gun_tutar'],
-                'fazla_tutar' => $tutar['fazla_tutar'],
-                'toplam'      => $tutar['toplam'],
-                'ucret_eksik' => $tutar['ucret_eksik'],
-                'notlar'      => (string)($m['notlar'] ?? ''),
+                'isci_id'      => $iid,
+                'ad_soyad'     => (string)$w['ad_soyad'],
+                'tc'           => (string)($w['tc'] ?? ''),
+                'yabanci'      => (int)($w['yabanci'] ?? 0),
+                'pasaport_no'  => $w['pasaport_no'] ?? null,
+                'isci_tipi_id' => $wTipId,
+                'isci_tipi_ad' => (string)($w['isci_tipi_ad'] ?? ''),
+                'tarih'        => $tarih,
+                'gun_tipi'     => (string)$m['gun_tipi'],
+                'fazla_saat'   => (int)$m['fazla_saat'],
+                'kod'          => (string)$m['kod'],
+                'gun_tutar'    => $tutar['gun_tutar'],
+                'fazla_tutar'  => $tutar['fazla_tutar'],
+                'toplam'       => $tutar['toplam'],
+                'ucret_eksik'  => $tutar['ucret_eksik'],
+                'notlar'       => (string)($m['notlar'] ?? ''),
             ];
         }
 
@@ -2504,16 +3827,16 @@ function it_rapor_verisi(PDO $pdo, int $ownerUid, string $tur, array $filtre = [
             $cur = $cur->modify('+1 day');
         }
 
-        $isciSet = [];
+        $isciTipHarita = [];
         foreach ($hakedis['isciler'] as $w) {
-            $isciSet[(int)$w['isci_id']] = true;
+            $isciTipHarita[(int)$w['isci_id']] = $w['isci_tipi_id'] !== null ? (int)$w['isci_tipi_id'] : null;
         }
-        if ($isciSet !== [] && $ownerUid > 0) {
+        if ($isciTipHarita !== [] && $ownerUid > 0) {
             $st = $pdo->prepare('SELECT * FROM it_mesailer WHERE owner_user_id = ? AND tarih >= ? AND tarih <= ? ORDER BY tarih ASC');
             $st->execute([$ownerUid, $bas, $bit]);
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $m) {
                 $iid = (int)$m['isci_id'];
-                if (!isset($isciSet[$iid])) {
+                if (!array_key_exists($iid, $isciTipHarita)) {
                     continue;
                 }
                 $tStr = substr((string)$m['tarih'], 0, 10);
@@ -2525,7 +3848,7 @@ function it_rapor_verisi(PDO $pdo, int $ownerUid, string $tur, array $filtre = [
                 if ($g === '' && $f <= 0) {
                     continue;
                 }
-                $tutar = it_mesai_tutar($m, it_ucret_coz($tumUcretler, $iid, $tStr));
+                $tutar = it_mesai_tutar($m, it_ucret_coz($tumUcretler, $iid, $tStr, $isciTipHarita[$iid]));
                 $gunler[$tStr]['calisan_say']++;
                 if ($g === 'tam') {
                     $gunler[$tStr]['tam']++;
@@ -2678,23 +4001,32 @@ function it_rapor_verisi(PDO $pdo, int $ownerUid, string $tur, array $filtre = [
                 continue;
             }
             $t = substr((string)$m['tarih'], 0, 10);
-            if (it_ucret_coz($tumUcretler, $iid, $t) !== null) {
+            $wTipId = $isciler[$iid]['isci_tipi_id'] !== null ? (int)$isciler[$iid]['isci_tipi_id'] : null;
+            if (it_ucret_coz($tumUcretler, $iid, $t, $wTipId) !== null) {
                 continue;
             }
             $kod = it_mesai_kod_olustur($g, $f);
             $kayitlar[] = [
-                'tarih'      => $t,
-                'isci_id'    => $iid,
-                'ad_soyad'   => (string)$isciler[$iid]['ad_soyad'],
-                'tc'         => (string)$isciler[$iid]['tc'],
-                'gun_tipi'   => $g,
-                'fazla_saat' => $f,
-                'kod'        => $kod,
+                'tarih'        => $t,
+                'isci_id'      => $iid,
+                'ad_soyad'     => (string)$isciler[$iid]['ad_soyad'],
+                'tc'           => (string)($isciler[$iid]['tc'] ?? ''),
+                'yabanci'      => (int)($isciler[$iid]['yabanci'] ?? 0),
+                'pasaport_no'  => $isciler[$iid]['pasaport_no'] ?? null,
+                'isci_tipi_id' => $wTipId,
+                'isci_tipi_ad' => (string)($isciler[$iid]['isci_tipi_ad'] ?? ''),
+                'gun_tipi'     => $g,
+                'fazla_saat'   => $f,
+                'kod'          => $kod,
             ];
             if (!isset($isciOzet[$iid])) {
                 $isciOzet[$iid] = [
                     'isci_id'       => $iid,
                     'ad_soyad'      => (string)$isciler[$iid]['ad_soyad'],
+                    'yabanci'       => (int)($isciler[$iid]['yabanci'] ?? 0),
+                    'pasaport_no'   => $isciler[$iid]['pasaport_no'] ?? null,
+                    'isci_tipi_id'  => $wTipId,
+                    'isci_tipi_ad'  => (string)($isciler[$iid]['isci_tipi_ad'] ?? ''),
                     'eksik_gun_say' => 0,
                     'ilk_tarih'     => $t,
                     'son_tarih'     => $t,

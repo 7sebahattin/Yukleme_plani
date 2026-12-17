@@ -150,20 +150,28 @@ if ($exportBicim !== '') {
         ];
     }
 
+    $exBilgi = [
+        ['İşçi', (string)$exIsci['ad_soyad'], 'metin'],
+        [(!empty($exIsci['yabanci']) ? 'Kimlik / Pasaport' : 'TC Kimlik No'), it_kimlik_goster($exIsci, false), 'metin'],
+    ];
+    if (!empty($exIsci['isci_tipi_ad'])) {
+        $exBilgi[] = ['İşçi Tipi', (string)$exIsci['isci_tipi_ad'], 'metin'];
+    }
+    $exBilgi = array_merge($exBilgi, [
+        ['Telefon', (string)$exIsci['telefon'], 'metin'],
+        ['Çavuş', (string)$ownerBilgi['owner_ad'], 'metin'],
+        ['Dönem', $donemMetin, 'metin'],
+        ['Devir Bakiye', (float)$exOzet['devir'], 'tutar'],
+        ['Dönem Hakediş', (float)$exOzet['donem_hakedis'], 'tutar'],
+        ['Dönem Ödeme', (float)$exOzet['donem_odeme'], 'tutar'],
+        ['Kalan Alacak', (float)$exOzet['kalan_alacak'], 'tutar'],
+    ]);
+
     $sayfa = [
         'ad'       => 'Cari Ekstre',
         'baslik'   => 'İşçi Cari Dökümü — ' . (string)$exIsci['ad_soyad'],
         'aciklama' => 'Çavuş: ' . (string)$ownerBilgi['owner_ad'] . ' · Dönem: ' . $donemMetin,
-        'bilgi'    => [
-            ['İşçi', (string)$exIsci['ad_soyad'], 'metin'],
-            ['Telefon', (string)$exIsci['telefon'], 'metin'],
-            ['Çavuş', (string)$ownerBilgi['owner_ad'], 'metin'],
-            ['Dönem', $donemMetin, 'metin'],
-            ['Devir Bakiye', (float)$exOzet['devir'], 'tutar'],
-            ['Dönem Hakediş', (float)$exOzet['donem_hakedis'], 'tutar'],
-            ['Dönem Ödeme', (float)$exOzet['donem_odeme'], 'tutar'],
-            ['Kalan Alacak', (float)$exOzet['kalan_alacak'], 'tutar'],
-        ],
+        'bilgi'    => $exBilgi,
         'sutunlar' => [
             ['baslik' => 'Tarih', 'tip' => 'tarih'],
             ['baslik' => 'Tür', 'tip' => 'metin'],
@@ -176,7 +184,7 @@ if ($exportBicim !== '') {
         'satirlar' => $xlsxSatirlar,
         'toplam'   => true,
     ];
-    xlsx_indir('isci_cari_' . $isciId . '_' . date('Y-m-d') . '.xlsx', [$sayfa], $csvUrl, ['baslik' => 'İşçi Cari Dökümü']);
+    xlsx_indir('isci_cari_' . $isciId . '_' . date('Y-m-d') . '.xlsx', [$sayfa], $csvUrl, ['baslik' => 'İşçi Cari Dökümü', 'yazar' => 'İşçi Takip']);
 }
 
 $bakiyeSinifi = static function (float $v): string {
@@ -226,10 +234,12 @@ render_header('İşçi Cari Döküm');
                     <label for="itCariIsciSec">İşçi Seç <span class="it-zorunlu">*</span></label>
                     <select name="isci_id" id="itCariIsciSec" required>
                         <option value="">— İşçi seçin —</option>
-                        <?php foreach ($tumIsciler as $w): ?>
+                        <?php foreach ($tumIsciler as $w):
+                            $wTip = trim((string)($w['isci_tipi_ad'] ?? ''));
+                        ?>
                             <option value="<?= (int)$w['id'] ?>"
                                     data-isim="<?= h($w['ad_soyad']) ?>"<?= (int)$w['id'] === $isciId ? ' selected' : '' ?>>
-                                <?= h($w['ad_soyad']) ?><?= (int)$w['aktif'] === 0 ? ' (PASİF)' : '' ?>
+                                <?= h($w['ad_soyad']) ?><?= $wTip !== '' ? ' (' . h($wTip) . ')' : '' ?><?= (int)$w['aktif'] === 0 ? ' (PASİF)' : '' ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -253,7 +263,7 @@ render_header('İşçi Cari Döküm');
 
         <?php if ($isciId <= 0): ?>
             <div class="empty">
-                <p>Cari hareket dökümünü görmek için yukarıdan bir işçi seçip <strong>Sorgula</strong> düğmesine basın veya <a href="isci_takip_hakedis.php">Hakedişler</a> tablosundan işçi adına tıklayın.</p>
+                <p>Cari hareket dökümünü görmek için yukarıdan bir işçi seçip <strong>Sorgula</strong> düğmesine basın veya <a href="isci_takip_hakedis.php<?= !empty($ownerBilgi['tum_yetki']) && $ownerUid > 0 ? ('?cavus_uid=' . $ownerUid) : '' ?>">Hakedişler</a> tablosundan işçi adına tıklayın.</p>
             </div>
         <?php elseif ($cari === null): ?>
             <div class="empty">
@@ -264,10 +274,10 @@ render_header('İşçi Cari Döküm');
             $ozet = $cari['ozet'];
             $hareketler = $cari['hareketler'];
 
-            $tcTam = (string)$isci['tc'];
-            $tcMaske = strlen($tcTam) === 11
-                ? (substr($tcTam, 0, 3) . '*****' . substr($tcTam, -3))
-                : (strlen($tcTam) >= 4 ? (str_repeat('*', strlen($tcTam) - 4) . substr($tcTam, -4)) : $tcTam);
+            $kimlikTam = it_kimlik_goster($isci, false);
+            $kimlikMaske = it_kimlik_goster($isci, true);
+            $isciTipiAd = trim((string)($isci['isci_tipi_ad'] ?? ''));
+            $yabanciMi = !empty($isci['yabanci']);
 
             $hareketlerWp = [];
             foreach ($hareketler as $h) {
@@ -290,8 +300,10 @@ render_header('İşçi Cari Döküm');
                     'id'       => (int)$isci['id'],
                     'isim'     => (string)$isci['ad_soyad'],
                     'ad_soyad' => (string)$isci['ad_soyad'],
-                    'tc_maske' => $tcMaske,
-                    'tc'       => $tcMaske,
+                    'kimlik'   => $kimlikMaske,
+                    'tip'      => $isciTipiAd,
+                    'tc_maske' => $kimlikMaske,
+                    'tc'       => $kimlikMaske,
                     'telefon'  => (string)$isci['telefon'],
                 ],
                 'tarih_aralik' => $donemMetin,
@@ -331,9 +343,24 @@ render_header('İşçi Cari Döküm');
                 </div>
                 <dl class="it-kimlik-dl">
                     <div>
-                        <dt>TC Kimlik No</dt>
-                        <dd><code><?= h($tcMaske) ?></code> <small class="muted">(<?= h($tcTam) ?>)</small></dd>
+                        <dt><?= $yabanciMi ? 'Kimlik / Pasaport' : 'TC Kimlik No' ?></dt>
+                        <dd>
+                            <?php if ($kimlikMaske !== ''): ?>
+                                <code><?= h($kimlikMaske) ?></code>
+                                <?php if ($kimlikTam !== '' && $kimlikTam !== $kimlikMaske): ?>
+                                    <small class="muted">(<?= h($kimlikTam) ?>)</small>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <span class="muted">—</span>
+                            <?php endif; ?>
+                        </dd>
                     </div>
+                    <?php if ($isciTipiAd !== ''): ?>
+                    <div>
+                        <dt>İşçi Tipi</dt>
+                        <dd><span class="it-rozet it-rozet-cift"><?= h($isciTipiAd) ?></span></dd>
+                    </div>
+                    <?php endif; ?>
                     <div>
                         <dt>Telefon</dt>
                         <dd><a href="tel:<?= h((string)$isci['telefon']) ?>"><?= h((string)$isci['telefon']) ?></a></dd>

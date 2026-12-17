@@ -129,7 +129,7 @@ html:not([data-theme="dark"]) .it-hub-cavus-rozet {
 /* Hub KPI şeridi */
 .it-hub-kpi {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
     margin-bottom: 22px;
 }
@@ -168,12 +168,6 @@ html:not([data-theme="dark"]) .it-hub-kpi-etiket {
 }
 html:not([data-theme="dark"]) .it-hub-kpi-deger {
     color: var(--text);
-}
-.it-hub-kpi-kutu.is-alacak .it-hub-kpi-deger {
-    color: #68e8a8;
-}
-html:not([data-theme="dark"]) .it-hub-kpi-kutu.is-alacak .it-hub-kpi-deger {
-    color: var(--success);
 }
 
 /* Hub Kart Izgarası */
@@ -301,14 +295,6 @@ html:not([data-theme="dark"]) .it-hub-card-alt {
 @media (min-width: 1120px) {
     .it-hub-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-}
-@media (max-width: 559px) {
-    .it-hub-kpi {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .it-hub-kpi-kutu.is-alacak {
-        grid-column: 1 / -1;
     }
 }
 @media (max-width: 420px) {
@@ -551,6 +537,19 @@ html[data-theme="dark"] .it-rozet-fazla {
     background: var(--success-soft);
     color: var(--success);
     border-color: var(--success);
+}
+.it-rozet-tip {
+    background: var(--primary-soft);
+    color: var(--primary-dark);
+    border-color: var(--primary);
+}
+html[data-theme="dark"] .it-rozet-tip {
+    color: var(--primary);
+}
+.it-rozet-yabanci {
+    background: var(--warn-soft);
+    color: var(--warn);
+    border-color: var(--warn);
 }
 .it-kaynak-bilgi {
     display: inline-flex;
@@ -1361,6 +1360,313 @@ html[data-theme="dark"] .it-pnt-kod-fazla { background: #311d4d; color: #e9d5ff;
     margin-bottom: 12px;
 }
 
+/* ── Yabancı & İşçi Tipi Alanları + Modal Listesi ── */
+.it-kimlik-ust {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.it-yabanci-sec {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .85rem;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+    margin: 0;
+}
+.it-yabanci-sec input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--primary);
+    flex: 0 0 auto;
+}
+.it-tip-satir {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.it-tip-satir select {
+    flex: 1 1 180px;
+    min-width: 0;
+}
+.it-tip-satir .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+.it-tip-form-satir {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.it-tip-form-satir input[type="text"] {
+    flex: 1 1 210px;
+    min-width: 0;
+}
+.it-tip-liste {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.it-tip-oge {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+}
+.it-tip-oge-bilgi {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    min-width: 0;
+    flex: 1 1 180px;
+}
+.it-tip-oge-isim {
+    font-weight: 700;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+.it-tip-oge-say {
+    font-size: .8rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.it-tip-oge-islem {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+/* ── Toplu İşçi Ekle (Excel + Tablo) ── */
+.it-toplu-alt {
+    margin: 0 0 12px;
+    font-size: .9rem;
+}
+.it-toplu-bolum {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    background: var(--card);
+    margin-top: 14px;
+}
+.it-toplu-bolum h3 {
+    margin: 0 0 6px;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+}
+.it-toplu-not {
+    margin: 0 0 12px;
+    font-size: .86rem;
+}
+.it-excel-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+.it-excel-dosya {
+    flex: 0 1 280px;
+    max-width: 100%;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: .86rem;
+}
+.it-toplu-bolum .it-uyari-kutu {
+    margin-top: 12px;
+    margin-bottom: 12px;
+}
+.it-toplu-tablo {
+    font-size: .83rem;
+}
+.it-toplu-tablo th,
+.it-toplu-tablo td {
+    padding: 6px 4px;
+    vertical-align: middle;
+}
+.it-toplu-tablo input[type="text"],
+.it-toplu-tablo input[type="tel"],
+.it-toplu-tablo select {
+    width: 100%;
+    min-width: 82px;
+    min-height: 36px;
+    padding: 6px 7px;
+    font-size: .83rem;
+}
+.it-toplu-tablo input[data-toplu-alan="kimlik"] {
+    min-width: 112px;
+}
+.it-toplu-tablo input[data-toplu-alan="isim"] {
+    min-width: 122px;
+}
+.it-toplu-tablo input[data-toplu-alan="telefon"] {
+    min-width: 108px;
+}
+.it-toplu-tablo input[data-toplu-alan="aciklama"] {
+    min-width: 86px;
+}
+.it-toplu-sira-hucre {
+    text-align: center;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.it-toplu-yab-hucre {
+    text-align: center;
+}
+.it-toplu-yab-hucre input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--primary);
+    cursor: pointer;
+}
+.it-toplu-sil {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--border-strong);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+}
+.it-toplu-sil:hover {
+    background: var(--danger-soft);
+    border-color: var(--danger);
+    color: var(--danger);
+}
+.it-toplu-tablo input.is-hata,
+.it-toplu-tablo select.is-hata {
+    border-color: var(--danger);
+    background: var(--danger-soft);
+}
+tr.it-toplu-durum-satir td {
+    padding: 6px 10px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+}
+.it-satir-hata {
+    color: var(--danger);
+    font-size: .84rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+.it-satir-tamam {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--success-soft);
+    color: var(--success);
+    border: 1px solid var(--success);
+    font-size: .78rem;
+    font-weight: 700;
+}
+.it-toplu-altbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+}
+.it-toplu-sag-btnler {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.it-toplu-dipnot {
+    margin: 8px 0 0;
+    font-size: .82rem;
+}
+
+/* ── Ücret Kapsam Seçici (3 Seçenek: Tip / Tümü / Seçili İşçi) ── */
+.it-kapsam-grup {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+}
+.it-kapsam-btn,
+.it-kapsam-sec {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 2px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: .88rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color .15s ease, background .15s ease;
+}
+.it-kapsam-sec input[type="radio"] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    flex: 0 0 auto;
+    accent-color: var(--primary);
+}
+.it-kapsam-btn:hover,
+.it-kapsam-sec:hover {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+}
+.it-kapsam-btn.is-aktif,
+.it-kapsam-btn[aria-pressed="true"],
+.it-kapsam-sec.is-aktif,
+.it-kapsam-sec:has(input:checked) {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    color: var(--primary-dark);
+}
+html[data-theme="dark"] .it-kapsam-btn.is-aktif,
+html[data-theme="dark"] .it-kapsam-btn[aria-pressed="true"],
+html[data-theme="dark"] .it-kapsam-sec.is-aktif,
+html[data-theme="dark"] .it-kapsam-sec:has(input:checked) {
+    color: var(--primary);
+}
+.it-ucret-tip-kutu {
+    margin-top: 8px;
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+}
+
 /* ── Mobil (<768px) Kurallar — iOS 16px, tek sütun form, taşma yok ── */
 @media (max-width: 767px) {
     .it-kok input[type="text"],
@@ -1369,10 +1675,12 @@ html[data-theme="dark"] .it-pnt-kod-fazla { background: #311d4d; color: #e9d5ff;
     .it-kok input[type="date"],
     .it-kok input[type="month"],
     .it-kok input[type="number"],
+    .it-kok input[type="file"],
+    .it-excel-dosya,
     .it-kok select,
     .it-kok textarea,
     .it-hub-shell select,
-    .pm-dialog input,
+    .pm-dialog input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
     .pm-dialog select,
     .pm-dialog textarea {
         font-size: 16px;
@@ -1406,6 +1714,68 @@ html[data-theme="dark"] .it-pnt-kod-fazla { background: #311d4d; color: #e9d5ff;
         width: 100%;
     }
     .it-filtre-eylem .btn {
+        flex: 1 1 auto;
+    }
+
+    .it-kapsam-grup {
+        grid-template-columns: 1fr;
+    }
+
+    .it-toplu-bolum {
+        padding: 12px;
+    }
+    .it-excel-bar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .it-excel-bar .btn,
+    .it-excel-dosya {
+        width: 100%;
+        flex: 0 0 auto;
+    }
+    table.tablo-kart.it-toplu-tablo input[type="text"],
+    table.tablo-kart.it-toplu-tablo input[type="tel"],
+    table.tablo-kart.it-toplu-tablo select {
+        font-size: 16px;
+        width: 100%;
+        max-width: none;
+        min-width: 0;
+    }
+    table.tablo-kart.it-toplu-tablo td.it-toplu-yab-hucre {
+        align-items: center;
+    }
+    table.tablo-kart.it-toplu-tablo td.it-toplu-yab-hucre input[type="checkbox"] {
+        width: 22px;
+        height: 22px;
+    }
+    table.tablo-kart.it-toplu-tablo tr.it-toplu-satir.is-durumlu {
+        margin-bottom: 0;
+        border-bottom: 0;
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+    table.tablo-kart.it-toplu-tablo tr.it-toplu-durum-satir {
+        margin-top: 0;
+        border-top: 1px dashed var(--border);
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+        background: var(--surface-2);
+    }
+    .it-toplu-sil {
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
+        min-height: 36px;
+    }
+    .it-toplu-altbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .it-toplu-altbar > .btn,
+    .it-toplu-sag-btnler {
+        width: 100%;
+    }
+    .it-toplu-sag-btnler .btn {
         flex: 1 1 auto;
     }
 

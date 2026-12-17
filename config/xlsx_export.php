@@ -230,7 +230,7 @@ function xlsx_olustur(array $sayfalar, array $ozellik = []): Spreadsheet
     xlsx_motor_yukle();
     $ss = new Spreadsheet();
     $ss->getProperties()
-        ->setCreator('Asya Fresh')
+        ->setCreator((string)($ozellik['yazar'] ?? 'Asya Fresh'))
         ->setTitle((string)($ozellik['baslik'] ?? ($sayfalar[0]['baslik'] ?? 'Rapor')));
     $ss->removeSheetByIndex(0);
     $kullanilan   = [];

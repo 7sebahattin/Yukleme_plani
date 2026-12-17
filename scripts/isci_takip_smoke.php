@@ -8,19 +8,18 @@
 //
 // Kapsam:
 //   1. Tablo yokken fail-soft (isci_takip_hazir=false, sayfalar 200 kurulum uyarısı, yazma ucu 503)
-//   2. Idempotent isci_takip_migrate() (olusturuldu -> mevcut) + şema kuralları (ALTER/FK/INSERT yok)
+//   2. 5 tablo şeması, v663 (4 tablo) -> v664 (5 tablo) yükseltme ve idempotent isci_takip_migrate()
 //   3. Varsayılan kapalı yetki kapıları (admin açık; ilgisiz roller kapalı; read yalnız okur;
 //      isci_takip.* tohum/türetmede YOK; first_allowed_page() çavuşu doğrudan isci_takip.php'ye yollar)
-//   4. TC Kimlik doğrulama, telefon doğrulama, Türkçe BÜYÜK HARF (i->İ, ı->I), audit TC gizliliği
-//   5. Sıkı çoklu kiracı (çavuş) izolasyonu: Çavuş A & B tamamen yalıtılmış; cavus_uid sahteciliği engelli;
-//      admin ve isci_takip.tum_cavuslar yetkili rol çavuşlar arası geçiş yapabilir
+//   4. TC Kimlik + Yabancı/Pasaport doğrulama, telefon, Türkçe BÜYÜK HARF, kimlik_son4 audit gizliliği
+//   5. İşçi tipleri (it_isci_tipi_kaydet/listele/sil + referans silme engeli) ve çoklu kiracı izolasyonu
 //   6. Birebir mesai iş kuralları (Tam/Yarım/Çift/Fazla çakışma & yükseltme, 2x Tam, F1..F7, it_mesai_sil)
-//   7. Geçerlilik tarihli ücret motoru (it_ucret_coz: 1. gün genel, 5. gün kişiye özel, 10. gün yeni genel;
-//      geçmiş hakedişler korunur; Çift = 2x Tam; eksik ücret günü bayraklanır)
+//   7. Geçerlilik tarihli ücret motoru (genel, işçi tipi AYAKÇI/ŞERİTÇİ, kişiye özel öncelik & çakışma)
 //   8. Ödeme & İptal, it_hakedis_ozet, it_cari_dokum (devir_bakiye + yürüyen bakiye),
 //      it_puantaj_aylik / hucre_kaydet / toplu_uygula, ve 6 raporun tamamı
 //   9. Gerçek HTTP uç/sayfa istekleri (405, CSRF, JSON/PRG, tüm 10 sayfa, yazdırma, CSV dışa aktarım)
-//  10. Statik güvenlik & reklam engelleyici (EasyList) taraması + CARI_E2E_DB örnek tohumu
+//  10. Toplu işçi ekleme (it_isci_toplu_kaydet dry-run + kısmi kayıt) ve Excel (.xlsx) şablon/okuma döngüsü
+//  11. Statik güvenlik (Hub'da Toplam Kalan Alacak yok, Asya Fresh yok, EasyList) + CARI_E2E_DB örnek tohumu
 // =========================================================
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') {
@@ -43,12 +42,15 @@ if ($CARI_T_MEVCUT) {
     $db->exec("DELETE FROM audit_log WHERE module LIKE 'isci_takip%'");
 }
 
-// Çavuş / supervisor hesaplarını hazırla (u1=Admin, u2=Çavuş A, u3=Çavuş B, u4=Bölge Sorumlusu)
+// Çavuş / supervisor hesaplarını hazırla (u1=Admin, u2=Çavuş A, u3=Çavuş B, u4=Bölge Sorumlusu/Çavuş C, u5=Çavuş D)
 $db->exec("UPDATE users SET username = 'admin', display_name = 'SİSTEM YÖNETİCİSİ' WHERE id = 1");
 $db->exec("UPDATE users SET username = 'cavus_a', display_name = 'AHMET KAYA (ÇAVUŞ A)' WHERE id = 2");
 $db->exec("UPDATE users SET username = 'cavus_b', display_name = 'HASAN DEMİR (ÇAVUŞ B)' WHERE id = 3");
 if ((int)$db->query("SELECT COUNT(*) FROM users WHERE id = 4")->fetchColumn() === 0) {
     $db->exec("INSERT INTO users (id, username, display_name, is_active) VALUES (4, 'bolge_sorumlu', 'MEHMET ÖZTÜRK (SORUMLU)', 1)");
+}
+if ((int)$db->query("SELECT COUNT(*) FROM users WHERE id = 5")->fetchColumn() === 0) {
+    $db->exec("INSERT INTO users (id, username, display_name, is_active) VALUES (5, 'cavus_d', 'KEMAL ARSLAN (ÇAVUŞ D)', 1)");
 }
 
 function it_say(string $t, string $w = '1=1', array $p = []): int
@@ -113,11 +115,11 @@ ok('yazma ucu tablo yokken 503 JSON',
     $p503['kod'] === 503 && str_contains($p503['govde'], 'kurulmamış'),
     $p503['kod'] . ' ' . $p503['govde']);
 
-echo "\n=== 2. Şema & Idempotent Migrate ===\n";
-ok('isci_takip_tablolar() = 4 tablo', isci_takip_tablolar() === ['it_isciler', 'it_mesailer', 'it_ucretler', 'it_odemeler']);
+echo "\n=== 2. Şema (5 Tablo), v663→v664 Yükseltme & Idempotent Migrate ===\n";
+ok('isci_takip_tablolar() = 5 tablo', isci_takip_tablolar() === ['it_isci_tipleri', 'it_isciler', 'it_mesailer', 'it_ucretler', 'it_odemeler']);
 foreach ([0 => 'MySQL', 1 => 'SQLite'] as $sq => $etiket) {
     $sema = isci_takip_semasi((bool)$sq);
-    $temizDdl = count($sema) === 4;
+    $temizDdl = count($sema) === 5;
     foreach ($sema as $tAd => $def) {
         if (!str_starts_with($def['sql'], 'CREATE TABLE IF NOT EXISTS')) {
             $temizDdl = false;
@@ -126,19 +128,129 @@ foreach ([0 => 'MySQL', 1 => 'SQLite'] as $sq => $etiket) {
             $temizDdl = false;
         }
     }
-    ok("$etiket DDL: 4 tablo, CREATE TABLE IF NOT EXISTS, ALTER/FK/INSERT/DROP yok", $temizDdl);
+    ok("$etiket DDL: 5 tablo, CREATE TABLE IF NOT EXISTS, ALTER/FK/INSERT/DROP yok", $temizDdl);
+}
+
+// v663 (4 tablo) veritabanını taklit et ve mevcut veriyle v664'e temiz yükselt
+$db->exec("CREATE TABLE `it_isciler` (
+  `id` INTEGER PRIMARY KEY AUTOINCREMENT,
+  `owner_user_id` INTEGER NOT NULL,
+  `tc` VARCHAR(11) NOT NULL,
+  `ad_soyad` VARCHAR(150) NOT NULL,
+  `telefon` VARCHAR(30) NOT NULL,
+  `medeni_durum` VARCHAR(20) NOT NULL,
+  `egitim_durum` VARCHAR(30) NOT NULL,
+  `aciklama` TEXT NULL DEFAULT NULL,
+  `depo` VARCHAR(120) NOT NULL DEFAULT '',
+  `aktif` INTEGER NOT NULL DEFAULT 1,
+  `created_by` INTEGER NULL DEFAULT NULL,
+  `updated_by` INTEGER NULL DEFAULT NULL,
+  `created_at` DATETIME NOT NULL,
+  `updated_at` DATETIME NOT NULL,
+  UNIQUE(`owner_user_id`, `tc`)
+)");
+$db->exec("CREATE INDEX `idx_it_isciler_owner_aktif_ad` ON `it_isciler` (`owner_user_id`, `aktif`, `ad_soyad`)");
+$db->exec("CREATE TABLE `it_mesailer` (
+  `id` INTEGER PRIMARY KEY AUTOINCREMENT,
+  `owner_user_id` INTEGER NOT NULL,
+  `isci_id` INTEGER NOT NULL,
+  `tarih` DATE NOT NULL,
+  `gun_tipi` VARCHAR(10) NOT NULL DEFAULT '',
+  `fazla_saat` INTEGER NOT NULL DEFAULT 0,
+  `notlar` VARCHAR(255) NULL DEFAULT NULL,
+  `depo` VARCHAR(120) NOT NULL DEFAULT '',
+  `created_by` INTEGER NULL DEFAULT NULL,
+  `updated_by` INTEGER NULL DEFAULT NULL,
+  `created_at` DATETIME NOT NULL,
+  `updated_at` DATETIME NOT NULL,
+  UNIQUE(`owner_user_id`, `isci_id`, `tarih`)
+)");
+$db->exec("CREATE TABLE `it_ucretler` (
+  `id` INTEGER PRIMARY KEY AUTOINCREMENT,
+  `owner_user_id` INTEGER NOT NULL,
+  `isci_id` INTEGER NULL DEFAULT NULL,
+  `gecerlilik_tarihi` DATE NOT NULL,
+  `tam_ucret` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `yarim_ucret` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `fazla_saat_ucret` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `aciklama` VARCHAR(200) NULL DEFAULT NULL,
+  `created_by` INTEGER NULL DEFAULT NULL,
+  `created_at` DATETIME NOT NULL,
+  `updated_at` DATETIME NOT NULL
+)");
+$db->exec("CREATE TABLE `it_odemeler` (
+  `id` INTEGER PRIMARY KEY AUTOINCREMENT,
+  `owner_user_id` INTEGER NOT NULL,
+  `isci_id` INTEGER NOT NULL,
+  `odeme_tarihi` DATE NOT NULL,
+  `tutar` DECIMAL(12,2) NOT NULL,
+  `odeme_tipi` VARCHAR(20) NOT NULL DEFAULT 'NAKIT',
+  `aciklama` VARCHAR(255) NULL DEFAULT NULL,
+  `durum` VARCHAR(15) NOT NULL DEFAULT 'gecerli',
+  `iptal_nedeni` VARCHAR(200) NULL DEFAULT NULL,
+  `iptal_by` INTEGER NULL DEFAULT NULL,
+  `iptal_at` DATETIME NULL DEFAULT NULL,
+  `depo` VARCHAR(120) NOT NULL DEFAULT '',
+  `created_by` INTEGER NULL DEFAULT NULL,
+  `created_at` DATETIME NOT NULL,
+  `updated_at` DATETIME NOT NULL
+)");
+$tcV663 = cari_t_tckn('999999991');
+$db->prepare("INSERT INTO it_isciler (owner_user_id, tc, ad_soyad, telefon, medeni_durum, egitim_durum, aciklama, depo, aktif, created_at, updated_at) VALUES (2, ?, 'ESKİ V663 İŞÇİ', '05329998877', 'EVLİ', 'LİSE', 'V663 KAYDI', '', 1, '2026-11-01 09:00:00', '2026-11-01 09:00:00')")->execute([$tcV663]);
+$db->exec("INSERT INTO it_ucretler (owner_user_id, isci_id, gecerlilik_tarihi, tam_ucret, yarim_ucret, fazla_saat_ucret, aciklama, created_at, updated_at) VALUES (2, NULL, '2026-11-01', 950.00, 475.00, 120.00, 'V663 GENEL', '2026-11-01 09:00:00', '2026-11-01 09:00:00')");
+$db->exec("INSERT INTO it_mesailer (owner_user_id, isci_id, tarih, gun_tipi, fazla_saat, created_at, updated_at) VALUES (2, 1, '2026-11-02', 'tam', 0, '2026-11-02 09:00:00', '2026-11-02 09:00:00')");
+$db->exec("INSERT INTO it_odemeler (owner_user_id, isci_id, odeme_tarihi, tutar, odeme_tipi, durum, created_at, updated_at) VALUES (2, 1, '2026-11-03', 300.00, 'NAKIT', 'gecerli', '2026-11-03 09:00:00', '2026-11-03 09:00:00')");
+
+ok('v663 4-tablo şemada isci_takip_hazir() = false (v664 kolon/tablo eksik)', !isci_takip_hazir($db));
+$p503V663 = it_json_post(['action' => 'isci_kaydet', 'ad_soyad' => 'DENEME']);
+ok('v663 DB yükseltilmeden yazma ucu 503 JSON döner', $p503V663['kod'] === 503);
+
+$rapUpgrade = isci_takip_migrate($db);
+$durumByTablo = array_column($rapUpgrade, 'durum', 'tablo');
+ok('v663 → v664 migrate: it_isci_tipleri olusturuldu, it_isciler/it_ucretler guncellendi, diğerleri mevcut',
+    ($durumByTablo['it_isci_tipleri'] ?? '') === 'olusturuldu'
+    && ($durumByTablo['it_isciler'] ?? '') === 'guncellendi'
+    && ($durumByTablo['it_mesailer'] ?? '') === 'mevcut'
+    && ($durumByTablo['it_ucretler'] ?? '') === 'guncellendi'
+    && ($durumByTablo['it_odemeler'] ?? '') === 'mevcut',
+    json_encode($rapUpgrade, JSON_UNESCAPED_UNICODE));
+
+$kolIsci = isci_takip_tablo_kolonlar($db, 'it_isciler');
+$kolUcret = isci_takip_tablo_kolonlar($db, 'it_ucretler');
+$v663Isci = it_isci_getir($db, 2, 1);
+$v663Ucret = it_ucret_listele($db, 2);
+ok('v663 → v664 sonrası isci_takip_hazir() = true, tc nullable ve mevcut v663 verileri korunmuş',
+    isci_takip_hazir($db)
+    && isset($kolIsci['yabanci'], $kolIsci['pasaport_no'], $kolIsci['isci_tipi_id'], $kolUcret['isci_tipi_id'])
+    && ($kolIsci['tc']['nullable'] ?? false) === true
+    && $v663Isci !== null && $v663Isci['ad_soyad'] === 'ESKİ V663 İŞÇİ'
+    && $v663Isci['tc'] === $tcV663 && (int)$v663Isci['yabanci'] === 0 && $v663Isci['pasaport_no'] === null && $v663Isci['isci_tipi_id'] === null
+    && count($v663Ucret) === 1 && (float)$v663Ucret[0]['tam_ucret'] === 950.0
+    && it_say('it_mesailer') === 1 && it_say('it_odemeler') === 1);
+
+$rapUpgradeIdemp = isci_takip_migrate($db);
+ok('v663 → v664 ikinci migrate idempotent: 5 tablo mevcut',
+    count($rapUpgradeIdemp) === 5 && array_unique(array_column($rapUpgradeIdemp, 'durum')) === ['mevcut'],
+    json_encode($rapUpgradeIdemp, JSON_UNESCAPED_UNICODE));
+
+// Sıfırdan 5 tablo kurulumunu doğrulamak için tabloları temizleyip yeniden kur
+foreach (isci_takip_tablolar() as $t) {
+    $db->exec("DROP TABLE IF EXISTS `$t`");
+}
+if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+    $db->exec("DELETE FROM sqlite_sequence WHERE name IN ('it_isci_tipleri','it_isciler','it_mesailer','it_ucretler','it_odemeler')");
 }
 
 $rap1 = isci_takip_migrate($db);
-ok('1. isci_takip_migrate(): 4 tablo olusturuldu',
-    count($rap1) === 4 && array_unique(array_column($rap1, 'durum')) === ['olusturuldu'],
+ok('1. sıfırdan isci_takip_migrate(): 5 tablo olusturuldu',
+    count($rap1) === 5 && array_unique(array_column($rap1, 'durum')) === ['olusturuldu'],
     json_encode($rap1, JSON_UNESCAPED_UNICODE));
-ok('isci_takip_hazir() = true; tohum yok',
-    isci_takip_hazir($db) && it_say('it_isciler') === 0 && it_say('it_mesailer') === 0 && it_say('it_ucretler') === 0 && it_say('it_odemeler') === 0);
+ok('isci_takip_hazir() = true; tohum yok (5 tablo boş)',
+    isci_takip_hazir($db) && it_say('it_isci_tipleri') === 0 && it_say('it_isciler') === 0 && it_say('it_mesailer') === 0 && it_say('it_ucretler') === 0 && it_say('it_odemeler') === 0);
 
 $rap2 = isci_takip_migrate($db);
-ok('2. isci_takip_migrate() idempotent: 4 tablo mevcut',
-    count($rap2) === 4 && array_unique(array_column($rap2, 'durum')) === ['mevcut'],
+ok('2. isci_takip_migrate() idempotent: 5 tablo mevcut',
+    count($rap2) === 5 && array_unique(array_column($rap2, 'durum')) === ['mevcut'],
     json_encode($rap2, JSON_UNESCAPED_UNICODE));
 
 echo "\n=== 3. Varsayılan Kapalı Yetkiler & first_allowed_page() ===\n";
@@ -264,8 +376,8 @@ ok('işçi kaydet + Türkçe BÜYÜK HARF (i→İ, ı→I, çok satır aciklama 
     json_encode($a1, JSON_UNESCAPED_UNICODE));
 
 $auditIsci = (string)$db->query("SELECT new_values FROM audit_log WHERE module = 'isci_takip_isci' ORDER BY id DESC LIMIT 1")->fetchColumn();
-ok('audit_log tam TC saklamaz (yalnız tc_son4)',
-    !str_contains($auditIsci, $tcA1) && str_contains($auditIsci, '"tc_son4":"' . substr($tcA1, -4) . '"'),
+ok('audit_log tam TC saklamaz (yalnız kimlik_son4)',
+    !str_contains($auditIsci, $tcA1) && !str_contains($auditIsci, '"tc_son4"') && str_contains($auditIsci, '"kimlik_son4":"' . substr($tcA1, -4) . '"'),
     $auditIsci);
 
 $dupSame = it_isci_kaydet($db, 2, 2, [
@@ -298,6 +410,128 @@ ok('pasif yapma + Türkçe büyük/küçük arama (iğdir / izmir)',
     && count(it_isci_listele($db, 2, ['aktif' => '0'])) === 1
     && count(it_isci_listele($db, 2, ['q' => 'iğdir'])) === 1
     && count(it_isci_listele($db, 2, ['q' => 'İZMİR'])) === 1);
+
+echo "\n=== 4b. İşçi Tipleri & Yabancı / Pasaportlu İşçiler (v664) ===\n";
+$tipC1 = it_isci_tipi_kaydet($db, 4, 4, ['ad' => 'ayakçı', 'sira' => 1]);
+$tipC2 = it_isci_tipi_kaydet($db, 4, 4, ['ad' => 'şeritçi', 'sira' => 2]);
+$tipCTemp = it_isci_tipi_kaydet($db, 4, 4, ['ad' => 'geçici tip', 'sira' => 3]);
+$tipCPasif = it_isci_tipi_kaydet($db, 4, 4, ['ad' => 'eski tip', 'sira' => 4, 'aktif' => 0]);
+$cAyakciTipId = (int)($tipC1['id'] ?? 0);
+$cSeritciTipId = (int)($tipC2['id'] ?? 0);
+$cTempTipId = (int)($tipCTemp['id'] ?? 0);
+$cPasifTipId = (int)($tipCPasif['id'] ?? 0);
+$tipD1 = it_isci_tipi_kaydet($db, 5, 5, ['ad' => 'AYAKÇI', 'sira' => 1]);
+$dAyakciTipId = (int)($tipD1['id'] ?? 0);
+
+ok('it_isci_tipi_kaydet: Türkçe BÜYÜK HARF (ayakçı→AYAKÇI, şeritçi→ŞERİTÇİ) ve farklı çavuşta aynı ad serbest',
+    $tipC1['ok'] && ($tipC1['tip']['ad'] ?? '') === 'AYAKÇI'
+    && $tipC2['ok'] && ($tipC2['tip']['ad'] ?? '') === 'ŞERİTÇİ'
+    && $tipCTemp['ok'] && $tipCPasif['ok'] && $tipD1['ok']
+    && count(it_isci_tipi_listele($db, 4, false)) === 4
+    && count(it_isci_tipi_listele($db, 4, true)) === 3
+    && count(it_isci_tipi_listele($db, 5, false)) === 1
+    && count(it_isci_tipi_listele($db, 2, false)) === 0);
+
+$tipCDup = it_isci_tipi_kaydet($db, 4, 4, ['ad' => 'Ayakçı']);
+ok('aynı çavuşta mükerrer işçi tipi reddedilir', !$tipCDup['ok'] && isset($tipCDup['alanlar']['ad']));
+ok('çavuş izolasyonu: Çavuş C Çavuş D tipini güncelleyemez veya silemez',
+    !it_isci_tipi_kaydet($db, 4, 4, ['id' => $dAyakciTipId, 'ad' => 'SALDIRI'])['ok']
+    && !it_isci_tipi_sil($db, 4, 4, $dAyakciTipId)['ok']);
+
+// Pasif tip ve başka çavuşa ait tip işçiye atanamaz
+ok('yeni işçide pasif veya başka çavuşa ait işçi tipi reddedilir',
+    !it_isci_kaydet($db, 4, 4, [
+        'tc' => cari_t_tckn('410000001'), 'ad_soyad' => 'DENEME', 'telefon' => '05321110001',
+        'medeni_durum' => 'BEKAR', 'egitim_durum' => 'LİSE', 'isci_tipi_id' => $cPasifTipId,
+    ])['ok']
+    && !it_isci_kaydet($db, 4, 4, [
+        'tc' => cari_t_tckn('410000001'), 'ad_soyad' => 'DENEME', 'telefon' => '05321110001',
+        'medeni_durum' => 'BEKAR', 'egitim_durum' => 'LİSE', 'isci_tipi_id' => $dAyakciTipId,
+    ])['ok']);
+
+// Ücret referanslı tip silinemez; ücret silinince tip silinebilir
+$uTipRef = it_ucret_kaydet($db, 4, 4, [
+    'kapsam' => 'tip', 'isci_tipi_id' => $cTempTipId,
+    'gecerlilik_tarihi' => '2026-12-01', 'tam_ucret' => '1400',
+]);
+$uTipRefId = (int)($uTipRef['ids'][0] ?? 0);
+ok('ücret kaydı bağlıyken it_isci_tipi_sil engellenir; ücret silinince silinir',
+    $uTipRef['ok'] && !it_isci_tipi_sil($db, 4, 4, $cTempTipId)['ok']
+    && it_ucret_sil($db, 4, 4, $uTipRefId)['ok']
+    && it_isci_tipi_sil($db, 4, 4, $cTempTipId)['ok']);
+
+// Yabancı işçi testleri (pasaportlu, pasaportsuz, çoklu NULL tc, mükerrer pasaport engeli)
+$badPasRes = it_isci_kaydet($db, 4, 4, [
+    'yabanci' => 1, 'pasaport_no' => 'AB1', 'ad_soyad' => 'YABANCI HATALI PASAPORT',
+    'telefon' => '05321110002', 'medeni_durum' => 'BEKAR', 'egitim_durum' => 'LİSE',
+]);
+ok('kısa/geçersiz pasaport no reddedilir', !$badPasRes['ok'] && isset($badPasRes['alanlar']['pasaport_no']));
+
+$rawPasC1 = 'tr99887766';
+$yabC1Res = it_isci_kaydet($db, 4, 4, [
+    'yabanci' => 1, 'pasaport_no' => $rawPasC1, 'isci_tipi_id' => $cAyakciTipId,
+    'ad_soyad' => 'ahmed mansur', 'telefon' => '05329990011',
+    'medeni_durum' => 'EVLİ', 'egitim_durum' => 'ORTAOKUL', 'aciklama' => 'pasaportlu yabancı işçi',
+]);
+$cYab1Id = (int)($yabC1Res['id'] ?? 0);
+$cYab1 = it_isci_getir($db, 4, $cYab1Id);
+ok('yabancı işçi (pasaportlu): tc=NULL, pasaport ASCII BÜYÜK HARF, tip bağlı, it_kimlik_goster doğru',
+    $yabC1Res['ok'] && $cYab1 !== null
+    && (int)$cYab1['yabanci'] === 1 && $cYab1['tc'] === null
+    && $cYab1['pasaport_no'] === 'TR99887766' && $cYab1['isci_tipi_ad'] === 'AYAKÇI'
+    && it_kimlik_goster($cYab1, false) === 'PASAPORT: TR99887766'
+    && it_kimlik_goster($cYab1, true) === 'PASAPORT: ******7766',
+    json_encode($cYab1, JSON_UNESCAPED_UNICODE));
+
+$auditYab1 = (string)$db->query("SELECT new_values FROM audit_log WHERE module = 'isci_takip_isci' AND record_id = " . $cYab1Id . " ORDER BY id DESC LIMIT 1")->fetchColumn();
+ok('audit_log yabancı işçide ham pasaport saklamaz (yalnız kimlik_son4)',
+    !str_contains($auditYab1, 'TR99887766') && !str_contains($auditYab1, $rawPasC1)
+    && str_contains($auditYab1, '"kimlik_son4":"7766"') && str_contains($auditYab1, '"yabanci":1'),
+    $auditYab1);
+
+ok('işçi bağlıyken it_isci_tipi_sil engellenir (AYAKÇI)', !it_isci_tipi_sil($db, 4, 4, $cAyakciTipId)['ok']);
+
+$dupPasRes = it_isci_kaydet($db, 4, 4, [
+    'yabanci' => 1, 'pasaport_no' => 'TR99887766', 'ad_soyad' => 'MÜKERRER PASAPORT',
+    'telefon' => '05329990012', 'medeni_durum' => 'BEKAR', 'egitim_durum' => 'LİSE',
+]);
+ok('aynı çavuş içinde mükerrer pasaport reddedilir', !$dupPasRes['ok'] && isset($dupPasRes['alanlar']['pasaport_no']));
+
+$diffCavPasRes = it_isci_kaydet($db, 5, 5, [
+    'yabanci' => 1, 'pasaport_no' => 'TR99887766', 'isci_tipi_id' => $dAyakciTipId,
+    'ad_soyad' => 'ÇAVUŞ D YABANCI', 'telefon' => '05329990013',
+    'medeni_durum' => 'BEKAR', 'egitim_durum' => 'LİSE',
+]);
+ok('farklı çavuşta aynı pasaport serbesttir', $diffCavPasRes['ok']);
+
+// Pasaportsuz iki yabancı işçi aynı çavuş altında (çoklu tc=NULL + pasaport_no=NULL izinli)
+$yabC2Res = it_isci_kaydet($db, 4, 4, [
+    'yabanci' => 1, 'pasaport_no' => '', 'isci_tipi_id' => $cSeritciTipId,
+    'ad_soyad' => 'faruk hassan', 'telefon' => '05329990014',
+    'medeni_durum' => 'BEKAR', 'egitim_durum' => 'İLKOKUL',
+]);
+$yabC3Res = it_isci_kaydet($db, 4, 4, [
+    'yabanci' => 1, 'tc' => '', 'pasaport_no' => '',
+    'ad_soyad' => 'omar ali', 'telefon' => '05329990015',
+    'medeni_durum' => 'EVLİ', 'egitim_durum' => 'ORTAOKUL',
+]);
+$cYab2Id = (int)($yabC2Res['id'] ?? 0);
+$cYab3Id = (int)($yabC3Res['id'] ?? 0);
+$cYab2 = it_isci_getir($db, 4, $cYab2Id);
+$auditYab2 = (string)$db->query("SELECT new_values FROM audit_log WHERE module = 'isci_takip_isci' AND record_id = " . $cYab2Id . " ORDER BY id DESC LIMIT 1")->fetchColumn();
+ok('aynı çavuş altında pasaportsuz birden fazla yabancı işçi (çoklu tc=NULL) kaydedilir; it_kimlik_goster=YABANCI',
+    $yabC2Res['ok'] && $yabC3Res['ok'] && $cYab2 !== null
+    && $cYab2['tc'] === null && $cYab2['pasaport_no'] === null
+    && it_kimlik_goster($cYab2, false) === 'YABANCI'
+    && str_contains($auditYab2, '"kimlik_son4":""'));
+
+ok('audit_log genel gizlilik kontrolü: hiçbir satırda ham TC veya ham pasaport yok',
+    it_say('audit_log', "module LIKE 'isci_takip%' AND (COALESCE(old_values,'') LIKE ? OR COALESCE(new_values,'') LIKE ? OR COALESCE(old_values,'') LIKE ? OR COALESCE(new_values,'') LIKE ?)", ['%' . $tcA1 . '%', '%' . $tcA1 . '%', '%TR99887766%', '%TR99887766%']) === 0);
+
+ok('it_isci_listele: tip, yabancı ve pasaport arama filtreleri doğru çalışır',
+    count(it_isci_listele($db, 4, ['q' => 'TR99887766'])) === 1
+    && count(it_isci_listele($db, 4, ['isci_tipi_id' => $cAyakciTipId])) === 1
+    && count(it_isci_listele($db, 4, ['yabanci' => '1'])) === 3);
 
 echo "\n=== 5. Sıkı Çoklu Kiracı (Çavuş) İzolasyonu ===\n";
 $kB2 = it_isci_kaydet($db, 3, 3, [
@@ -507,6 +741,74 @@ ok('Çavuş B kendi ücreti yokken Çavuş A ücretini devralmaz (ucret_eksik_gu
     (int)$hakB['toplamlar']['ucret_eksik_gun'] === 1 && (float)$hakB['toplamlar']['genel_hakedis'] === 0.0);
 it_ucret_kaydet($db, 3, 3, ['tumune' => '1', 'gecerlilik_tarihi' => '2026-12-01', 'tam_ucret' => '900', 'yarim_ucret' => '450', 'fazla_saat_ucret' => '100']);
 
+echo "\n=== 7b. İşçi Tipi Bazlı Ücret Motoru (AYAKÇI / ŞERİTÇİ / Genel / Kişiye Özel Öncelik) ===\n";
+$kCAyakciOzel = it_isci_kaydet($db, 4, 4, [
+    'tc' => cari_t_tckn('410000099'), 'ad_soyad' => 'ÖZEL ZAMLI AYAKÇI', 'telefon' => '05329990099',
+    'medeni_durum' => 'EVLİ', 'egitim_durum' => 'LİSE', 'isci_tipi_id' => $cAyakciTipId,
+]);
+$cAyakciOzelId = (int)($kCAyakciOzel['id'] ?? 0);
+ok('Çavuş C özel ücretli AYAKÇI işçisi oluşturuldu', $kCAyakciOzel['ok'] && $cAyakciOzelId > 0);
+
+// 2026-12-01: Genel=1000, AYAKÇI=1600, ŞERİTÇİ=1700, aynı gün kişiye özel ($cAyakciOzelId)=1850
+$uCGenel1 = it_ucret_kaydet($db, 4, 4, [
+    'kapsam' => 'tumu', 'gecerlilik_tarihi' => '2026-12-01',
+    'tam_ucret' => '1000', 'yarim_ucret' => '500', 'fazla_saat_ucret' => '150', 'aciklama' => 'genel taban',
+]);
+$uCAyakci1 = it_ucret_kaydet($db, 4, 4, [
+    'kapsam' => 'tip', 'isci_tipi_id' => $cAyakciTipId, 'gecerlilik_tarihi' => '2026-12-01',
+    'tam_ucret' => '1600', 'yarim_ucret' => '800', 'fazla_saat_ucret' => '200', 'aciklama' => 'ayakçı tarife',
+]);
+$uCSeritci1 = it_ucret_kaydet($db, 4, 4, [
+    'kapsam' => 'tip', 'isci_tipi_id' => $cSeritciTipId, 'gecerlilik_tarihi' => '2026-12-01',
+    'tam_ucret' => '1700', 'yarim_ucret' => '850', 'fazla_saat_ucret' => '220', 'aciklama' => 'şeritçi tarife',
+]);
+$uCOzel1 = it_ucret_kaydet($db, 4, 4, [
+    'kapsam' => 'isci', 'isci_ids' => [$cAyakciOzelId], 'gecerlilik_tarihi' => '2026-12-01',
+    'tam_ucret' => '1850', 'yarim_ucret' => '925', 'fazla_saat_ucret' => '250', 'aciklama' => 'aynı gün kişi özel',
+]);
+// 2026-12-05: daha yeni tarihli AYAKÇI tipi=1750 (2026-12-01 kişi özelinin önüne geçer)
+$uCAyakci2 = it_ucret_kaydet($db, 4, 4, [
+    'kapsam' => 'tip', 'isci_tipi_id' => $cAyakciTipId, 'gecerlilik_tarihi' => '2026-12-05',
+    'tam_ucret' => '1750', 'yarim_ucret' => '875', 'fazla_saat_ucret' => '230', 'aciklama' => 'ayakçı yeni tarih',
+]);
+// 2026-12-08: daha yeni tarihli kişiye özel=2000
+$uCOzel2 = it_ucret_kaydet($db, 4, 4, [
+    'kapsam' => 'isci', 'isci_ids' => [$cAyakciOzelId], 'gecerlilik_tarihi' => '2026-12-08',
+    'tam_ucret' => '2000', 'yarim_ucret' => '1000', 'fazla_saat_ucret' => '280', 'aciklama' => 'yeni kişi özel',
+]);
+// 2026-12-10: daha yeni tarihli genel=1200, 2026-12-12: daha yeni tarihli AYAKÇI=1900
+$uCGenel2 = it_ucret_kaydet($db, 4, 4, [
+    'kapsam' => 'tumu', 'gecerlilik_tarihi' => '2026-12-10',
+    'tam_ucret' => '1200', 'yarim_ucret' => '600', 'fazla_saat_ucret' => '180', 'aciklama' => 'yeni genel',
+]);
+$uCAyakci3 = it_ucret_kaydet($db, 4, 4, [
+    'kapsam' => 'tip', 'isci_tipi_id' => $cAyakciTipId, 'gecerlilik_tarihi' => '2026-12-12',
+    'tam_ucret' => '1900', 'yarim_ucret' => '950', 'fazla_saat_ucret' => '260', 'aciklama' => 'ayakçı zam',
+]);
+
+ok('tip bazlı ücretler kaydedildi',
+    $uCGenel1['ok'] && $uCAyakci1['ok'] && $uCSeritci1['ok'] && $uCOzel1['ok']
+    && $uCAyakci2['ok'] && $uCOzel2['ok'] && $uCGenel2['ok'] && $uCAyakci3['ok']);
+
+$uListeC = it_ucret_listele($db, 4);
+ok('it_ucret_coz (2026-12-03): AYAKÇI=1600, ŞERİTÇİ=1700, tipsiz genel=1000, aynı gün kişi özel=1850',
+    (float)it_ucret_coz($uListeC, $cYab1Id, '2026-12-03', $cAyakciTipId)['tam_ucret'] === 1600.0
+    && (float)it_ucret_coz($uListeC, $cYab2Id, '2026-12-03', $cSeritciTipId)['tam_ucret'] === 1700.0
+    && (float)it_ucret_coz($uListeC, $cYab3Id, '2026-12-03', null)['tam_ucret'] === 1000.0
+    && (float)it_ucret_coz($uListeC, $cAyakciOzelId, '2026-12-03', $cAyakciTipId)['tam_ucret'] === 1850.0);
+
+ok('it_ucret_coz yeni tarih önceliği: 2026-12-06 AYAKÇI(1750) > 12-01 kişi(1850); 12-09 kişi(2000); 12-11 genel(1200); 12-12 AYAKÇI(1900)',
+    (float)it_ucret_coz($uListeC, $cAyakciOzelId, '2026-12-06', $cAyakciTipId)['tam_ucret'] === 1750.0
+    && (float)it_ucret_coz($uListeC, $cAyakciOzelId, '2026-12-09', $cAyakciTipId)['tam_ucret'] === 2000.0
+    && (float)it_ucret_coz($uListeC, $cYab1Id, '2026-12-11', $cAyakciTipId)['tam_ucret'] === 1200.0
+    && (float)it_ucret_coz($uListeC, $cYab1Id, '2026-12-12', $cAyakciTipId)['tam_ucret'] === 1900.0);
+
+it_mesai_toplu_ekle($db, 4, 4, '2026-12-03', 'tam', [$cYab1Id, $cYab2Id, $cYab3Id, $cAyakciOzelId]);
+$hakC = it_hakedis_ozet($db, 4, '2026-12-03', '2026-12-03');
+ok('it_hakedis_ozet tip bazlı ücretlerle doğru hesaplar: 1600+1700+1000+1850 = 6150',
+    (float)$hakC['toplamlar']['donem_hakedis'] === 6150.0,
+    json_encode($hakC['toplamlar'], JSON_UNESCAPED_UNICODE));
+
 echo "\n=== 8. Ödeme / İptal, Hakediş, Cari Döküm, Puantaj & 6 Rapor ===\n";
 $od1 = it_odeme_kaydet($db, 2, 2, [
     'isci_id' => $a1Id, 'odeme_tarihi' => '2026-12-03', 'tutar' => '500,00',
@@ -704,11 +1006,214 @@ $csvRes = cari_t_istek([
 ok('CSV dışa aktarım 200 + UTF-8 BOM + ALİ VELİ İĞDİR',
     $csvRes['hata'] === null && $csvRes['kod'] === 200 && str_contains($csvRes['govde'], 'ALİ VELİ İĞDİR'));
 
-echo "\n=== 10. Statik Kontroller & Reklam Engelleyici (EasyList) Taraması ===\n";
+// v664 HTTP uç ve sayfa doğrulamaları (işçi tipleri + yabancı/pasaport + tip bazlı ücret render)
+$tipHttpAdd = it_json_post([
+    'action' => 'isci_tipi_kaydet', 'ad' => 'rampacı', 'cavus_uid' => '4',
+], ['admin' => true, 'uid' => 1]);
+$tipHttpAddJson = it_json_decode($tipHttpAdd['govde']);
+$tipHttpId = (int)($tipHttpAddJson['id'] ?? 0);
+$tipHttpSil = it_json_post([
+    'action' => 'isci_tipi_sil', 'tip_id' => (string)$tipHttpId, 'cavus_uid' => '4',
+], ['admin' => true, 'uid' => 1]);
+$tipHttpBlokSil = it_json_post([
+    'action' => 'isci_tipi_sil', 'tip_id' => (string)$cAyakciTipId, 'cavus_uid' => '4',
+], ['admin' => true, 'uid' => 1]);
+$tipHttpIzole = it_json_post([
+    'action' => 'isci_tipi_sil', 'tip_id' => (string)$cAyakciTipId, 'cavus_uid' => '4',
+], ['admin' => false, 'perms' => $cavusBPerms, 'uid' => 3]);
+ok('HTTP isci_tipi_kaydet / isci_tipi_sil: oluştur+sil 200, bağlı tip 422, Çavuş B Çavuş C tipini silemez',
+    $tipHttpAdd['kod'] === 200 && !empty($tipHttpAddJson['ok']) && $tipHttpId > 0
+    && $tipHttpSil['kod'] === 200 && !empty(it_json_decode($tipHttpSil['govde'])['ok'])
+    && $tipHttpBlokSil['kod'] === 422
+    && $tipHttpIzole['kod'] === 422);
+
+// Yabancı işçi form POST (isci_takip_ekle.php formu pasaportu `tc` alanında gönderir)
+$yabFormPost = it_json_post([
+    'action' => 'isci_kaydet', 'yabanci' => '1', 'tc' => 'pass445566',
+    'ad_soyad' => 'form yabancı işçi', 'telefon' => '05371112233',
+    'medeni_durum' => 'BEKAR', 'egitim_durum' => 'LİSE', 'cavus_uid' => '4',
+], ['admin' => true, 'uid' => 1]);
+$yabFormJson = it_json_decode($yabFormPost['govde']);
+ok('HTTP POST yabanci=1 + tc=pass445566 → pasaport_no=PASS445566, tc=null',
+    $yabFormPost['kod'] === 200 && !empty($yabFormJson['ok'])
+    && ($yabFormJson['isci']['pasaport_no'] ?? '') === 'PASS445566'
+    && ($yabFormJson['isci']['tc'] ?? null) === null);
+
+// Hub (isci_takip.php) ve Çavuş C v664 sayfaları render kontrolü
+$hubHtml = cari_t_istek(['dosya' => 'isci_takip.php', 'get' => ['cavus_uid' => '4'], 'admin' => true, 'uid' => 1]);
+ok('Hub (isci_takip.php) renderında "Toplam Kalan Alacak" YOK',
+    $hubHtml['hata'] === null && $hubHtml['kod'] === 200 && stripos($hubHtml['govde'], 'Toplam Kalan Alacak') === false);
+
+$listeC = cari_t_istek(['dosya' => 'isci_takip_liste.php', 'get' => ['cavus_uid' => '4'], 'admin' => true, 'uid' => 1]);
+$ucretC = cari_t_istek(['dosya' => 'isci_takip_ucret.php', 'get' => ['cavus_uid' => '4'], 'admin' => true, 'uid' => 1]);
+$ekleC = cari_t_istek(['dosya' => 'isci_takip_ekle.php', 'get' => ['cavus_uid' => '4', 'id' => (string)$cYab1Id], 'admin' => true, 'uid' => 1]);
+ok('v664 sayfalar (liste/ucret/ekle) AYAKÇI, ŞERİTÇİ, YABANCI ve PASAPORT bilgisini hatasız çizer',
+    $listeC['kod'] === 200 && str_contains($listeC['govde'], 'AYAKÇI') && str_contains($listeC['govde'], 'YABANCI') && str_contains($listeC['govde'], 'PASAPORT: TR99887766')
+    && $ucretC['kod'] === 200 && str_contains($ucretC['govde'], 'AYAKÇI') && str_contains($ucretC['govde'], 'ŞERİTÇİ')
+    && $ekleC['kod'] === 200 && str_contains($ekleC['govde'], 'TR99887766'));
+
+echo "\n=== 10. Toplu İşçi Ekleme (Dry-Run + Kısmi Kayıt) & Excel (.xlsx) Şablon / Okuma Döngüsü ===\n";
+$sayBeforeBulk = it_say('it_isciler', 'owner_user_id = 4');
+$tcBulk1 = cari_t_tckn('430000001');
+$tcBulk2 = cari_t_tckn('430000002');
+$tcBulk3 = cari_t_tckn('430000003');
+
+// 10a. Dry-run (sadece_kontrol=true): 2 geçerli + 2 hatalı → DB değişmez
+$dryRes = it_json_post([
+    'action' => 'isci_toplu_kaydet',
+    'sadece_kontrol' => '1',
+    'cavus_uid' => '4',
+    'satirlar' => [
+        ['tc' => $tcBulk1, 'ad_soyad' => 'toplu test bir', 'telefon' => '05380001101', 'isci_tipi_ad' => 'ayakçı', 'medeni_durum' => 'evli', 'egitim_durum' => 'lise'],
+        ['yabanci' => 'E', 'pasaport_no' => '', 'ad_soyad' => 'toplu yabancı boş pas', 'telefon' => '05380001102', 'medeni_durum' => 'bekar', 'egitim_durum' => 'ilkokul'],
+        ['tc' => '12345', 'ad_soyad' => 'hatalı tc satırı', 'telefon' => '05380001103', 'medeni_durum' => 'bekar', 'egitim_durum' => 'lise'],
+        ['tc' => $tcBulk1, 'ad_soyad' => 'mükerrer tc satırı', 'telefon' => '05380001104', 'medeni_durum' => 'bekar', 'egitim_durum' => 'lise'],
+    ],
+], ['admin' => true, 'uid' => 1]);
+$dryJson = it_json_decode($dryRes['govde']);
+ok('it_isci_toplu_kaydet dry-run: 2 geçerli, 2 hatalı, 0 eklenen (DB değişmez)',
+    $dryRes['kod'] === 200 && !empty($dryJson['ok'])
+    && (int)($dryJson['toplam_say'] ?? 0) === 4
+    && (int)($dryJson['gecerli_say'] ?? 0) === 2
+    && (int)($dryJson['hatali_say'] ?? 0) === 2
+    && (int)($dryJson['eklenen_say'] ?? -1) === 0
+    && it_say('it_isciler', 'owner_user_id = 4') === $sayBeforeBulk,
+    $dryRes['govde']);
+
+// 10b. Kısmi kayıt (sadece_kontrol=false): geçerli 2 satır eklenir, hatalı 2 satır alan_hatalari ile döner
+$partRes = it_json_post([
+    'action' => 'isci_toplu_kaydet',
+    'sadece_kontrol' => '0',
+    'cavus_uid' => '4',
+    'satirlar' => [
+        ['tc' => $tcBulk2, 'ad_soyad' => 'kısmi kayıt şeritçi', 'telefon' => '05380001105', 'isci_tipi_ad' => 'şeritçi', 'medeni_durum' => 'evli', 'egitim_durum' => 'önlisans', 'aciklama' => 'toplu not'],
+        ['yabanci' => 1, 'pasaport_no' => 'bulk778899', 'ad_soyad' => 'kısmi yabancı pas', 'telefon' => '05380001106', 'medeni_durum' => 'bekar', 'egitim_durum' => 'lise'],
+        ['tc' => $tcBulk3, 'ad_soyad' => 'hatalı telefonlu', 'telefon' => '123', 'medeni_durum' => 'bekar', 'egitim_durum' => 'lise'],
+        ['tc' => $tcBulk3, 'ad_soyad' => 'bilinmeyen tipli', 'telefon' => '05380001107', 'isci_tipi_ad' => 'OLMAYAN_TİP', 'medeni_durum' => 'bekar', 'egitim_durum' => 'lise'],
+    ],
+], ['admin' => true, 'uid' => 1]);
+$partJson = it_json_decode($partRes['govde']);
+$partEklenen = it_isci_listele($db, 4, ['q' => 'KISMİ KAYIT ŞERİTÇİ']);
+ok('it_isci_toplu_kaydet kısmi kayıt: 2 eklenen, 2 hatalı, tip + TR BÜYÜK HARF + yabancı/pasaport işlenir',
+    $partRes['kod'] === 200 && !empty($partJson['ok'])
+    && (int)($partJson['eklenen_say'] ?? 0) === 2
+    && (int)($partJson['hatali_say'] ?? 0) === 2
+    && it_say('it_isciler', 'owner_user_id = 4') === ($sayBeforeBulk + 2)
+    && count($partEklenen) === 1 && $partEklenen[0]['isci_tipi_ad'] === 'ŞERİTÇİ'
+    && !empty($partJson['satirlar'][2]['alan_hatalari']['telefon'])
+    && !empty($partJson['satirlar'][3]['alan_hatalari']['isci_tipi_id']),
+    $partRes['govde']);
+
+$allBadRes = it_json_post([
+    'action' => 'isci_toplu_kaydet',
+    'sadece_kontrol' => '0',
+    'cavus_uid' => '4',
+    'satirlar' => [
+        ['tc' => '11111', 'ad_soyad' => 'HATALI', 'telefon' => '05380001199', 'medeni_durum' => 'BEKAR', 'egitim_durum' => 'LİSE'],
+    ],
+], ['admin' => true, 'uid' => 1]);
+ok('it_isci_toplu_kaydet tüm satırlar hatalıyken 422 ve 0 eklenen döner',
+    $allBadRes['kod'] === 422 && (int)(it_json_decode($allBadRes['govde'])['eklenen_say'] ?? -1) === 0);
+
+// 10c. Excel (.xlsx) şablon indirme (?sablon=1) + doldurup it_isci_excel_oku() + it_isci_toplu_kaydet() round-trip
+$tmpSablon = sys_get_temp_dir() . '/it_sablon_' . getmypid() . '.xlsx';
+$tmpFilled = sys_get_temp_dir() . '/it_filled_' . getmypid() . '.xlsx';
+try {
+    $sabRes = cari_t_istek([
+        'dosya'       => 'isci_takip_ekle.php',
+        'get'         => ['sablon' => '1', 'cavus_uid' => '4'],
+        'govde_dosya' => $tmpSablon,
+        'admin'       => true,
+        'uid'         => 1,
+    ]);
+    $sabMagic = is_file($tmpSablon) ? (string)file_get_contents($tmpSablon, false, null, 0, 4) : '';
+    ok('isci_takip_ekle.php?sablon=1 → 200 geçerli .xlsx (PK ZIP) indirilir',
+        $sabRes['hata'] === null && $sabRes['kod'] === 200 && $sabMagic === "PK\x03\x04" && filesize($tmpSablon) > 1000,
+        (string)$sabRes['hata'] . ' kod=' . $sabRes['kod'] . ' size=' . @filesize($tmpSablon));
+
+    require_once $ROOT . '/config/xlsx_export.php';
+    xlsx_motor_yukle();
+    $ssSablon = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmpSablon);
+    $sayfaAdlari = $ssSablon->getSheetNames();
+    $secenekSheet = $ssSablon->getSheetByName('SEÇENEKLER');
+    $tipHucreler = $secenekSheet ? [$secenekSheet->getCell('A2')->getValue(), $secenekSheet->getCell('A3')->getValue()] : [];
+    ok('Excel şablonu İŞÇİLER + SEÇENEKLER sayfalarını ve aktif işçi tiplerini (AYAKÇI, ŞERİTÇİ) içerir',
+        $sayfaAdlari === ['İŞÇİLER', 'SEÇENEKLER']
+        && in_array('AYAKÇI', $tipHucreler, true) && in_array('ŞERİTÇİ', $tipHucreler, true),
+        json_encode([$sayfaAdlari, $tipHucreler], JSON_UNESCAPED_UNICODE));
+
+    $wsIsci = $ssSablon->getSheetByName('İŞÇİLER');
+    $strTip = \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING;
+    $tcXls1 = cari_t_tckn('440000001');
+    $ornekSatirlar = [
+        2 => ['H', $tcXls1, 'excel türk işçi iğdir', '05381112233', 'AYAKÇI', 'evli', 'lise', 'excel test'],
+        3 => ['E', 'xls112233', 'excel yabancı pasaportlu', '05381112234', 'ŞERİTÇİ', 'bekar', 'ortaokul', ''],
+        4 => ['E', '', 'excel yabancı pasaportsuz', '05381112235', '', 'dul', 'ilkokul', ''],
+        5 => ['H', '12345', 'excel hatalı tc', '05381112236', 'AYAKÇI', 'bekar', 'lise', ''],
+    ];
+    foreach ($ornekSatirlar as $rowIdx => $vals) {
+        foreach ($vals as $colIdx => $val) {
+            $colHarf = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colIdx + 1);
+            $wsIsci->setCellValueExplicit($colHarf . $rowIdx, (string)$val, $strTip);
+        }
+    }
+    \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($ssSablon, 'Xlsx')->save($tmpFilled);
+    $ssSablon->disconnectWorksheets();
+
+    $okuRes = it_isci_excel_oku($db, 4, $tmpFilled, 'dolu_sablon.xlsx');
+    ok('it_isci_excel_oku() doldurulmuş şablonu doğru çözümler (4 satır: 3 geçerli, 1 hatalı)',
+        $okuRes['ok'] && (int)$okuRes['toplam_say'] === 4
+        && (int)$okuRes['gecerli_say'] === 3 && (int)$okuRes['hatali_say'] === 1
+        && ($okuRes['satirlar'][0]['tc'] ?? '') === $tcXls1
+        && ($okuRes['satirlar'][0]['ad_soyad'] ?? '') === 'EXCEL TÜRK İŞÇİ İĞDİR'
+        && ($okuRes['satirlar'][0]['isci_tipi_ad'] ?? '') === 'AYAKÇI'
+        && (int)($okuRes['satirlar'][1]['yabanci'] ?? 0) === 1
+        && ($okuRes['satirlar'][1]['pasaport_no'] ?? '') === 'XLS112233'
+        && ($okuRes['satirlar'][1]['isci_tipi_ad'] ?? '') === 'ŞERİTÇİ'
+        && (int)($okuRes['satirlar'][2]['yabanci'] ?? 0) === 1
+        && ($okuRes['satirlar'][2]['pasaport_no'] ?? '') === ''
+        && empty($okuRes['satirlar'][3]['ok']) && !empty($okuRes['satirlar'][3]['alan_hatalari']['tc']),
+        json_encode($okuRes, JSON_UNESCAPED_UNICODE));
+
+    $gecerliExcelSatirlar = array_values(array_filter(
+        $okuRes['satirlar'] ?? [],
+        static fn(array $r): bool => !empty($r['ok'])
+    ));
+    $excelKaydetRes = it_isci_toplu_kaydet($db, 4, 4, $gecerliExcelSatirlar, false);
+    ok('Excel round-trip: 3 geçerli satır it_isci_toplu_kaydet ile DB\'ye kaydedilir',
+        $excelKaydetRes['ok'] && (int)$excelKaydetRes['eklenen_say'] === 3
+        && count(it_isci_listele($db, 4, ['q' => 'XLS112233'])) === 1
+        && count(it_isci_listele($db, 4, ['q' => 'EXCEL TÜRK İŞÇİ İĞDİR'])) === 1);
+
+    $excelNoFile = it_json_post(['action' => 'isci_excel_kontrol', 'cavus_uid' => '4'], ['admin' => true, 'uid' => 1]);
+    ok('HTTP isci_excel_kontrol dosya yokken 422 JSON döner', $excelNoFile['kod'] === 422);
+} finally {
+    @unlink($tmpSablon);
+    @unlink($tmpFilled);
+}
+
+echo "\n=== 11. Statik Kontroller, Marka/Hub Temizliği & Reklam Engelleyici (EasyList) Taraması ===\n";
+$hubKaynak = (string)file_get_contents($ROOT . '/isci_takip.php');
+ok('isci_takip.php kaynak ve HTML çıktısında "Toplam Kalan Alacak" YOK',
+    stripos($hubKaynak, 'Toplam Kalan Alacak') === false
+    && stripos($hubHtml['govde'] ?? '', 'Toplam Kalan Alacak') === false);
+
 $itDosyalar = glob($ROOT . '/isci_takip*.php') ?: [];
 $itDosyalar[] = $ROOT . '/assets/isci_takip.css';
 $itDosyalar[] = $ROOT . '/assets/isci_takip.js';
 $itDosyalar[] = $ROOT . '/config/isci_takip_core.php';
+$itDosyalar[] = $ROOT . '/config/isci_takip_sema.php';
+
+$asyaFreshDosyalar = [];
+foreach ($itDosyalar as $dosyaYol) {
+    $icerik = (string)file_get_contents($dosyaYol);
+    if (preg_match('/asya\s*fresh/iu', $icerik)) {
+        $asyaFreshDosyalar[] = basename($dosyaYol);
+    }
+}
+ok('tüm isci_takip*.php ve assets/isci_takip.js içinde sıfır "Asya Fresh" (case-insensitive)',
+    $asyaFreshDosyalar === [],
+    implode(', ', $asyaFreshDosyalar));
 
 $adblockerBulgular = [];
 foreach ($itDosyalar as $dosyaYol) {
@@ -760,14 +1265,15 @@ ok('sw.js: isci_takip_* sayfaları önbelleğe alınmaz + CSS/JS/3D ikon SHELL l
     str_contains((string)file_get_contents($ROOT . '/sw.js'), 'isci_takip')
     && is_file($ROOT . '/assets/nav-icons/3d/isci_takip.png'));
 
-// CARI_E2E_DB ayarlıysa görsel kontrol (tasarim_render.php) için gerçekçi örnek veriyle bırak
+// CARI_E2E_DB ayarlıysa görsel kontrol (tasarim_render.php) için gerçekçi v664 örnek veriyle bırak
 if (getenv('CARI_E2E_DB')) {
     $db->exec('DELETE FROM it_odemeler');
     $db->exec('DELETE FROM it_mesailer');
     $db->exec('DELETE FROM it_ucretler');
     $db->exec('DELETE FROM it_isciler');
+    $db->exec('DELETE FROM it_isci_tipleri');
     if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-        $db->exec("DELETE FROM sqlite_sequence WHERE name IN ('it_isciler','it_mesailer','it_ucretler','it_odemeler')");
+        $db->exec("DELETE FROM sqlite_sequence WHERE name IN ('it_isci_tipleri','it_isciler','it_mesailer','it_ucretler','it_odemeler')");
     }
 
     // Çavuş 1 (uid=1 — tasarim_render.php varsayılan yönetici/çavuş ekranlarında görünür) ve Çavuş 2 (uid=2)
@@ -783,37 +1289,61 @@ if (getenv('CARI_E2E_DB')) {
     $gecenAyBas = strtotime('first day of last month');
     $gecenAy = date('Y-m-10', $gecenAyBas);
 
+    // İşçi Tipleri (Çavuş 1: AYAKÇI, ŞERİTÇİ, PAKETLEME; Çavuş 2: YÜKLEME)
+    $tAyakci = (int)it_isci_tipi_kaydet($db, 1, 1, ['ad' => 'AYAKÇI', 'sira' => 1])['id'];
+    $tSeritci = (int)it_isci_tipi_kaydet($db, 1, 1, ['ad' => 'ŞERİTÇİ', 'sira' => 2])['id'];
+    $tPaket = (int)it_isci_tipi_kaydet($db, 1, 1, ['ad' => 'PAKETLEME', 'sira' => 3])['id'];
+    $tCav2Yuk = (int)it_isci_tipi_kaydet($db, 2, 2, ['ad' => 'YÜKLEME', 'sira' => 1])['id'];
+
     $w1 = (int)it_isci_kaydet($db, 1, 1, [
         'tc' => cari_t_tckn('500000001'), 'ad_soyad' => 'MEHMET YILMAZ', 'telefon' => '05324441122',
-        'medeni_durum' => 'EVLİ', 'egitim_durum' => 'LİSE', 'aciklama' => 'PAKETLEME EKİP BAŞI',
+        'isci_tipi_id' => $tAyakci, 'medeni_durum' => 'EVLİ', 'egitim_durum' => 'LİSE', 'aciklama' => 'PAKETLEME EKİP BAŞI',
     ])['id'];
     $w2 = (int)it_isci_kaydet($db, 1, 1, [
         'tc' => cari_t_tckn('500000002'), 'ad_soyad' => 'AYŞE DEMİRCİ', 'telefon' => '05335552233',
-        'medeni_durum' => 'EVLİ', 'egitim_durum' => 'ORTAOKUL', 'aciklama' => 'SEÇME VE TASNİF',
+        'isci_tipi_id' => $tSeritci, 'medeni_durum' => 'EVLİ', 'egitim_durum' => 'ORTAOKUL', 'aciklama' => 'SEÇME VE TASNİF',
     ])['id'];
     $w3 = (int)it_isci_kaydet($db, 1, 1, [
         'tc' => cari_t_tckn('500000003'), 'ad_soyad' => 'İBRAHİM ŞAHİN', 'telefon' => '05346663344',
-        'medeni_durum' => 'BEKAR', 'egitim_durum' => 'İLKOKUL', 'aciklama' => 'SOĞUK DEPO YÜKLEME',
+        'isci_tipi_id' => $tAyakci, 'medeni_durum' => 'BEKAR', 'egitim_durum' => 'İLKOKUL', 'aciklama' => 'SOĞUK DEPO YÜKLEME',
     ])['id'];
-    $w4 = (int)it_isci_kaydet($db, 2, 2, [
+    $w4 = (int)it_isci_kaydet($db, 1, 1, [
+        'yabanci' => 1, 'pasaport_no' => 'P77889900', 'ad_soyad' => 'AHMED AL-MANSUR', 'telefon' => '05368889900',
+        'isci_tipi_id' => $tSeritci, 'medeni_durum' => 'EVLİ', 'egitim_durum' => 'LİSE', 'aciklama' => 'PASAPORTLU YABANCI İŞÇİ',
+    ])['id'];
+    $w5 = (int)it_isci_kaydet($db, 1, 1, [
+        'yabanci' => 1, 'pasaport_no' => '', 'ad_soyad' => 'FARUK HASSAN', 'telefon' => '05379990011',
+        'isci_tipi_id' => $tPaket, 'medeni_durum' => 'BEKAR', 'egitim_durum' => 'ORTAOKUL', 'aciklama' => 'YABANCI İŞÇİ',
+    ])['id'];
+    $wCav2 = (int)it_isci_kaydet($db, 2, 2, [
         'tc' => cari_t_tckn('600000001'), 'ad_soyad' => 'OSMAN ÖZTÜRK', 'telefon' => '05357774455',
-        'medeni_durum' => 'EVLİ', 'egitim_durum' => 'LİSE', 'aciklama' => 'ÇAVUŞ 2 EKİBİ',
+        'isci_tipi_id' => $tCav2Yuk, 'medeni_durum' => 'EVLİ', 'egitim_durum' => 'LİSE', 'aciklama' => 'ÇAVUŞ 2 EKİBİ',
     ])['id'];
 
-    // Genel + Kişiye özel ücretler (geçmiş eksik ücret günü kalsın diye başlangıç tarihini geçen ayın 15'i yap)
+    // Genel + İşçi Tipine Özel (AYAKÇI=1600, ŞERİTÇİ=1700) + Kişiye Özel ücretler
     $genelBasTarih = date('Y-m-15', $gecenAyBas);
     it_ucret_kaydet($db, 1, 1, [
-        'tumune' => '1', 'gecerlilik_tarihi' => $genelBasTarih,
+        'kapsam' => 'tumu', 'gecerlilik_tarihi' => $genelBasTarih,
         'tam_ucret' => '1100', 'yarim_ucret' => '550', 'fazla_saat_ucret' => '175',
         'aciklama' => 'GENEL GÜNLÜK TARİFE',
     ]);
     it_ucret_kaydet($db, 1, 1, [
-        'tumune' => '0', 'isci_ids' => [$w1], 'gecerlilik_tarihi' => $ayBas,
-        'tam_ucret' => '1350', 'yarim_ucret' => '675', 'fazla_saat_ucret' => '220',
+        'kapsam' => 'tip', 'isci_tipi_id' => $tAyakci, 'gecerlilik_tarihi' => $genelBasTarih,
+        'tam_ucret' => '1600', 'yarim_ucret' => '800', 'fazla_saat_ucret' => '200',
+        'aciklama' => 'AYAKÇI GÜNLÜK TARİFE',
+    ]);
+    it_ucret_kaydet($db, 1, 1, [
+        'kapsam' => 'tip', 'isci_tipi_id' => $tSeritci, 'gecerlilik_tarihi' => $genelBasTarih,
+        'tam_ucret' => '1700', 'yarim_ucret' => '850', 'fazla_saat_ucret' => '225',
+        'aciklama' => 'ŞERİTÇİ GÜNLÜK TARİFE',
+    ]);
+    it_ucret_kaydet($db, 1, 1, [
+        'kapsam' => 'isci', 'isci_ids' => [$w1], 'gecerlilik_tarihi' => $ayBas,
+        'tam_ucret' => '1850', 'yarim_ucret' => '925', 'fazla_saat_ucret' => '250',
         'aciklama' => 'EKİP BAŞI ÖZEL TARİFE',
     ]);
     it_ucret_kaydet($db, 2, 2, [
-        'tumune' => '1', 'gecerlilik_tarihi' => $genelBasTarih,
+        'kapsam' => 'tumu', 'gecerlilik_tarihi' => $genelBasTarih,
         'tam_ucret' => '1000', 'yarim_ucret' => '500', 'fazla_saat_ucret' => '150',
         'aciklama' => 'ÇAVUŞ 2 GENEL TARİFE',
     ]);
@@ -822,22 +1352,22 @@ if (getenv('CARI_E2E_DB')) {
     it_mesai_toplu_ekle($db, 1, 1, $gecenAy, 'tam', [$w3]);
 
     // Farklı günlerde Tam, Yarım, Çift ve Fazla mesailer
-    it_mesai_toplu_ekle($db, 1, 1, $gun7, 'tam', [$w1, $w2]);
+    it_mesai_toplu_ekle($db, 1, 1, $gun7, 'tam', [$w1, $w2, $w4]);
     it_mesai_toplu_ekle($db, 1, 1, $gun7, 'fazla', [$w1], 2);
 
     it_mesai_toplu_ekle($db, 1, 1, $gun4, 'yarim', [$w2]);
-    it_mesai_toplu_ekle($db, 1, 1, $gun4, 'tam', [$w1, $w3]);
+    it_mesai_toplu_ekle($db, 1, 1, $gun4, 'tam', [$w1, $w3, $w4, $w5]);
     it_mesai_toplu_ekle($db, 1, 1, $gun4, 'cift', [$w1]);
 
-    it_mesai_toplu_ekle($db, 1, 1, $gun2, 'fazla', [$w3], 3);
-    it_mesai_toplu_ekle($db, 1, 1, $dun, 'tam', [$w1, $w2, $w3]);
+    it_mesai_toplu_ekle($db, 1, 1, $gun2, 'fazla', [$w3, $w4], 3);
+    it_mesai_toplu_ekle($db, 1, 1, $dun, 'tam', [$w1, $w2, $w3, $w4]);
     it_mesai_toplu_ekle($db, 1, 1, $dun, 'fazla', [$w2], 2);
-    it_mesai_toplu_ekle($db, 1, 1, $bugun, 'tam', [$w1, $w2]);
-    it_mesai_toplu_ekle($db, 1, 1, $bugun, 'yarim', [$w3]);
+    it_mesai_toplu_ekle($db, 1, 1, $bugun, 'tam', [$w1, $w2, $w4]);
+    it_mesai_toplu_ekle($db, 1, 1, $bugun, 'yarim', [$w3, $w5]);
 
     // Çavuş 2 mesaileri
-    it_mesai_toplu_ekle($db, 2, 2, $dun, 'tam', [$w4]);
-    it_mesai_toplu_ekle($db, 2, 2, $bugun, 'tam', [$w4]);
+    it_mesai_toplu_ekle($db, 2, 2, $dun, 'tam', [$wCav2]);
+    it_mesai_toplu_ekle($db, 2, 2, $bugun, 'tam', [$wCav2]);
 
     // Ödemeler (geçerli + iptal)
     it_odeme_kaydet($db, 1, 1, [
@@ -848,6 +1378,10 @@ if (getenv('CARI_E2E_DB')) {
         'isci_id' => $w2, 'odeme_tarihi' => $gun2, 'tutar' => '800',
         'odeme_tipi' => 'NAKIT', 'aciklama' => 'ELDEN AVANS',
     ]);
+    it_odeme_kaydet($db, 1, 1, [
+        'isci_id' => $w4, 'odeme_tarihi' => $dun, 'tutar' => '1200',
+        'odeme_tipi' => 'NAKIT', 'aciklama' => 'YABANCI İŞÇİ AVANS',
+    ]);
     $iptalOd = it_odeme_kaydet($db, 1, 1, [
         'isci_id' => $w3, 'odeme_tarihi' => $dun, 'tutar' => '400',
         'odeme_tipi' => 'AVANS', 'aciklama' => 'HATALI GİRİŞ',
@@ -855,12 +1389,17 @@ if (getenv('CARI_E2E_DB')) {
     it_odeme_iptal($db, 1, 1, (int)$iptalOd['id'], 'TUTAR YANLIŞ YAZILDI');
 
     it_odeme_kaydet($db, 2, 2, [
-        'isci_id' => $w4, 'odeme_tarihi' => $bugun, 'tutar' => '500',
+        'isci_id' => $wCav2, 'odeme_tarihi' => $bugun, 'tutar' => '500',
         'odeme_tipi' => 'NAKIT', 'aciklama' => 'ÇAVUŞ 2 ÖDEME',
     ]);
 
-    ok('CARI_E2E_DB örnek verisi tohumlandı (2 çavuş, 4 işçi, mesai/ücret/ödeme)',
-        $w1 === 1 && $w2 === 2 && it_say('it_isciler') === 4 && it_say('it_mesailer') >= 8 && it_say('it_ucretler') === 3 && it_say('it_odemeler') === 4);
+    ok('CARI_E2E_DB v664 örnek verisi tohumlandı (2 çavuş, 4 tip, 6 işçi, yabancı/pasaportlu, tip ücretleri)',
+        $w1 === 1 && $w2 === 2
+        && it_say('it_isci_tipleri') === 4
+        && it_say('it_isciler') === 6
+        && it_say('it_mesailer') >= 10
+        && it_say('it_ucretler') === 5
+        && it_say('it_odemeler') === 5);
 }
 
 siparis_test_bitir();

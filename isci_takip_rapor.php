@@ -197,20 +197,23 @@ if ($tur === 'gunluk') {
                     continue;
                 }
                 $t = substr((string)$m['tarih'], 0, 10);
-                $tutar = it_mesai_tutar($m, it_ucret_coz($tumUcretler, $iid, $t));
+                $wTipId = $isciHarita[$iid]['isci_tipi_id'] !== null ? (int)$isciHarita[$iid]['isci_tipi_id'] : null;
+                $tutar = it_mesai_tutar($m, it_ucret_coz($tumUcretler, $iid, $t, $wTipId));
                 $kayitlar[] = [
-                    'isci_id'     => $iid,
-                    'ad_soyad'    => (string)$isciHarita[$iid]['ad_soyad'],
-                    'tc'          => (string)$isciHarita[$iid]['tc'],
-                    'tarih'       => $t,
-                    'gun_tipi'    => $g,
-                    'fazla_saat'  => $f,
-                    'kod'         => it_mesai_kod_olustur($g, $f),
-                    'gun_tutar'   => $tutar['gun_tutar'],
-                    'fazla_tutar' => $tutar['fazla_tutar'],
-                    'toplam'      => $tutar['toplam'],
-                    'ucret_eksik' => $tutar['ucret_eksik'],
-                    'notlar'      => (string)($m['notlar'] ?? ''),
+                    'isci_id'      => $iid,
+                    'ad_soyad'     => (string)$isciHarita[$iid]['ad_soyad'],
+                    'tc'           => (string)$isciHarita[$iid]['tc'],
+                    'isci_tipi_id' => $wTipId,
+                    'isci_tipi_ad' => (string)($isciHarita[$iid]['isci_tipi_ad'] ?? ''),
+                    'tarih'        => $t,
+                    'gun_tipi'     => $g,
+                    'fazla_saat'   => $f,
+                    'kod'          => it_mesai_kod_olustur($g, $f),
+                    'gun_tutar'    => $tutar['gun_tutar'],
+                    'fazla_tutar'  => $tutar['fazla_tutar'],
+                    'toplam'       => $tutar['toplam'],
+                    'ucret_eksik'  => $tutar['ucret_eksik'],
+                    'notlar'       => (string)($m['notlar'] ?? ''),
                 ];
             }
         }
@@ -296,15 +299,17 @@ if ($csvIst || $xlsxIst) {
         $fazlaTop = 0.0;
         $genTop = 0.0;
         $xlsxSatir = [];
-        $csvBaslik = ['Tarih', 'İşçi', 'Mesai Kodu', 'Gün Tutarı (₺)', 'Fazla Mesai (₺)', 'Toplam (₺)', 'Ücret Durumu', 'Not'];
+        $csvBaslik = ['Tarih', 'İşçi', 'İşçi Tipi', 'Mesai Kodu', 'Gün Tutarı (₺)', 'Fazla Mesai (₺)', 'Toplam (₺)', 'Ücret Durumu', 'Not'];
         foreach ($kayitlar as $k) {
             $gunTop = round($gunTop + (float)$k['gun_tutar'], 2);
             $fazlaTop = round($fazlaTop + (float)$k['fazla_tutar'], 2);
             $genTop = round($genTop + (float)$k['toplam'], 2);
             $dur = !empty($k['ucret_eksik']) ? 'Ücret Eksik' : 'Normal';
+            $tipAdK = (string)($k['isci_tipi_ad'] ?? '');
             $xlsxSatir[] = [
                 (string)$k['tarih'],
                 (string)$k['ad_soyad'],
+                $tipAdK,
                 (string)$k['kod'],
                 (float)$k['gun_tutar'],
                 (float)$k['fazla_tutar'],
@@ -315,6 +320,7 @@ if ($csvIst || $xlsxIst) {
             $csvSatirlar[] = [
                 fmt_date((string)$k['tarih']),
                 $csvTemiz($k['ad_soyad']),
+                $csvTemiz($tipAdK),
                 $csvTemiz($k['kod']),
                 $csvPara((float)$k['gun_tutar']),
                 $csvPara((float)$k['fazla_tutar']),
@@ -323,7 +329,7 @@ if ($csvIst || $xlsxIst) {
                 $csvTemiz($k['notlar']),
             ];
         }
-        $csvSatirlar[] = ['TOPLAM', $satirSay . ' kayıt', '', $csvPara($gunTop), $csvPara($fazlaTop), $csvPara($genTop), '', ''];
+        $csvSatirlar[] = ['TOPLAM', $satirSay . ' kayıt', '', '', $csvPara($gunTop), $csvPara($fazlaTop), $csvPara($genTop), '', ''];
         $sayfalar[] = [
             'ad'       => 'Günlük Döküm',
             'baslik'   => 'İşçi Takip — Günlük Döküm',
@@ -337,6 +343,7 @@ if ($csvIst || $xlsxIst) {
             'sutunlar' => [
                 ['baslik' => 'Tarih', 'tip' => 'tarih'],
                 ['baslik' => 'İşçi', 'tip' => 'metin'],
+                ['baslik' => 'İşçi Tipi', 'tip' => 'metin'],
                 ['baslik' => 'Mesai Kodu', 'tip' => 'metin'],
                 ['baslik' => 'Gün Tutarı (₺)', 'tip' => 'tutar', 'topla' => true],
                 ['baslik' => 'Fazla Mesai (₺)', 'tip' => 'tutar', 'topla' => true],
@@ -394,6 +401,7 @@ if ($csvIst || $xlsxIst) {
         foreach ($isciler as $w) {
             $xlsxIsci[] = [
                 (string)$w['ad_soyad'],
+                (string)($w['isci_tipi_ad'] ?? ''),
                 (int)$w['tam'],
                 (int)$w['yarim'],
                 (int)$w['cift'],
@@ -429,6 +437,7 @@ if ($csvIst || $xlsxIst) {
                 'aciklama' => $aciklama,
                 'sutunlar' => [
                     ['baslik' => 'İşçi', 'tip' => 'metin'],
+                    ['baslik' => 'İşçi Tipi', 'tip' => 'metin'],
                     ['baslik' => 'X', 'tip' => 'tamsayi', 'topla' => true],
                     ['baslik' => 'Y', 'tip' => 'tamsayi', 'topla' => true],
                     ['baslik' => 'Ç', 'tip' => 'tamsayi', 'topla' => true],
@@ -446,12 +455,14 @@ if ($csvIst || $xlsxIst) {
         $isciler = (array)($rapor['satirlar'] ?? []);
         $oz = (array)($rapor['ozet'] ?? []);
         $satirSay = count($isciler);
-        $csvBaslik = ['İşçi', 'Durum', 'X (Tam)', 'Y (Yarım)', 'Ç (Çift)', 'F (sa)', 'Gün Hakediş (₺)', 'Fazla Hakediş (₺)', 'Dönem Hakediş (₺)', 'Dönem Ödeme (₺)', 'Dönem Net (₺)', 'Genel Kalan Alacak (₺)'];
+        $csvBaslik = ['İşçi', 'İşçi Tipi', 'Durum', 'X (Tam)', 'Y (Yarım)', 'Ç (Çift)', 'F (sa)', 'Gün Hakediş (₺)', 'Fazla Hakediş (₺)', 'Dönem Hakediş (₺)', 'Dönem Ödeme (₺)', 'Dönem Net (₺)', 'Genel Kalan Alacak (₺)'];
         $xlsxSatir = [];
         foreach ($isciler as $w) {
             $dur = ((int)$w['aktif'] === 1) ? 'Aktif' : 'Pasif';
+            $tipAdW = (string)($w['isci_tipi_ad'] ?? '');
             $xlsxSatir[] = [
                 (string)$w['ad_soyad'],
+                $tipAdW,
                 $dur,
                 (int)$w['tam'],
                 (int)$w['yarim'],
@@ -466,6 +477,7 @@ if ($csvIst || $xlsxIst) {
             ];
             $csvSatirlar[] = [
                 $csvTemiz($w['ad_soyad']),
+                $csvTemiz($tipAdW),
                 $dur,
                 (int)$w['tam'],
                 (int)$w['yarim'],
@@ -481,6 +493,7 @@ if ($csvIst || $xlsxIst) {
         }
         $csvSatirlar[] = [
             'TOPLAM',
+            '',
             $satirSay . ' işçi',
             (int)($oz['tam'] ?? 0),
             (int)($oz['yarim'] ?? 0),
@@ -499,6 +512,7 @@ if ($csvIst || $xlsxIst) {
             'aciklama' => $aciklama,
             'sutunlar' => [
                 ['baslik' => 'İşçi', 'tip' => 'metin'],
+                ['baslik' => 'İşçi Tipi', 'tip' => 'metin'],
                 ['baslik' => 'Durum', 'tip' => 'metin'],
                 ['baslik' => 'X (Tam)', 'tip' => 'tamsayi', 'topla' => true],
                 ['baslik' => 'Y (Yarım)', 'tip' => 'tamsayi', 'topla' => true],
@@ -518,9 +532,11 @@ if ($csvIst || $xlsxIst) {
             $bireyselSatir = [];
             foreach ($bireyselDokumler as $dok) {
                 $wIsim = (string)$dok['isci']['ad_soyad'];
+                $wTipAd = (string)($dok['isci']['isci_tipi_ad'] ?? '');
                 foreach ($dok['hareketler'] as $hr) {
                     $bireyselSatir[] = [
                         $wIsim,
+                        $wTipAd,
                         (string)$hr['tarih'],
                         $hr['tip'] === 'mesai' ? 'Mesai' : 'Ödeme',
                         (string)$hr['kod'],
@@ -537,6 +553,7 @@ if ($csvIst || $xlsxIst) {
                 'aciklama' => $aciklama,
                 'sutunlar' => [
                     ['baslik' => 'İşçi', 'tip' => 'metin'],
+                    ['baslik' => 'İşçi Tipi', 'tip' => 'metin'],
                     ['baslik' => 'Tarih', 'tip' => 'tarih'],
                     ['baslik' => 'Hareket', 'tip' => 'metin'],
                     ['baslik' => 'Kod', 'tip' => 'metin'],
@@ -554,7 +571,7 @@ if ($csvIst || $xlsxIst) {
         $tipOzeti = (array)($rapor['tip_ozeti'] ?? []);
         $oz = (array)($rapor['ozet'] ?? []);
         $satirSay = count($odemeler);
-        $csvBaslik = ['Tarih', 'İşçi', 'Ödeme Tipi', 'Tutar (₺)', 'Durum', 'Açıklama / İptal Nedeni'];
+        $csvBaslik = ['Tarih', 'İşçi', 'İşçi Tipi', 'Ödeme Tipi', 'Tutar (₺)', 'Durum', 'Açıklama / İptal Nedeni'];
         $xlsxSatir = [];
         $iptalVar = false;
         foreach ($odemeler as $o) {
@@ -565,9 +582,11 @@ if ($csvIst || $xlsxIst) {
             if ($iptalMi && !empty($o['iptal_nedeni'])) {
                 $acikMetin = ($acikMetin !== '' ? $acikMetin . ' · ' : '') . 'İptal: ' . (string)$o['iptal_nedeni'];
             }
+            $tipAdO = (string)($o['isci_tipi_ad'] ?? '');
             $xlsxSatir[] = [
                 (string)$o['odeme_tarihi'],
                 (string)($o['isci_ad_soyad'] ?? ('İŞÇİ #' . (int)$o['isci_id'])),
+                $tipAdO,
                 (string)$o['odeme_tipi_ad'],
                 (float)$o['tutar'],
                 $durMetin,
@@ -576,13 +595,14 @@ if ($csvIst || $xlsxIst) {
             $csvSatirlar[] = [
                 fmt_date((string)$o['odeme_tarihi']),
                 $csvTemiz($o['isci_ad_soyad'] ?? ('İŞÇİ #' . (int)$o['isci_id'])),
+                $csvTemiz($tipAdO),
                 $csvTemiz($o['odeme_tipi_ad']),
                 $csvPara((float)$o['tutar']),
                 $durMetin,
                 $csvTemiz($acikMetin),
             ];
         }
-        $csvSatirlar[] = ['TOPLAM (Geçerli)', (int)($oz['gecerli_adet'] ?? 0) . ' ödeme', '', $csvPara((float)($oz['gecerli_toplam'] ?? 0)), '', ''];
+        $csvSatirlar[] = ['TOPLAM (Geçerli)', (int)($oz['gecerli_adet'] ?? 0) . ' ödeme', '', '', $csvPara((float)($oz['gecerli_toplam'] ?? 0)), '', ''];
 
         $tipSatir = [];
         foreach ($tipOzeti as $tp) {
@@ -602,6 +622,7 @@ if ($csvIst || $xlsxIst) {
                 'sutunlar' => [
                     ['baslik' => 'Tarih', 'tip' => 'tarih'],
                     ['baslik' => 'İşçi', 'tip' => 'metin'],
+                    ['baslik' => 'İşçi Tipi', 'tip' => 'metin'],
                     ['baslik' => 'Ödeme Tipi', 'tip' => 'metin'],
                     ['baslik' => 'Tutar (₺)', 'tip' => 'tutar', 'topla' => !$iptalVar],
                     ['baslik' => 'Durum', 'tip' => 'metin'],
@@ -627,16 +648,17 @@ if ($csvIst || $xlsxIst) {
         $kayitlar = (array)($rapor['kayitlar'] ?? []);
         $isciOzet = (array)($rapor['isci_ozet'] ?? []);
         $satirSay = count($kayitlar);
-        $csvBaslik = ['Tarih', 'İşçi', 'Mesai Kodu'];
+        $csvBaslik = ['Tarih', 'İşçi', 'İşçi Tipi', 'Mesai Kodu'];
         $xlsxSatir = [];
         foreach ($kayitlar as $k) {
-            $xlsxSatir[] = [(string)$k['tarih'], (string)$k['ad_soyad'], (string)$k['kod']];
-            $csvSatirlar[] = [fmt_date((string)$k['tarih']), $csvTemiz($k['ad_soyad']), $csvTemiz($k['kod'])];
+            $tipAdK = (string)($k['isci_tipi_ad'] ?? '');
+            $xlsxSatir[] = [(string)$k['tarih'], (string)$k['ad_soyad'], $tipAdK, (string)$k['kod']];
+            $csvSatirlar[] = [fmt_date((string)$k['tarih']), $csvTemiz($k['ad_soyad']), $csvTemiz($tipAdK), $csvTemiz($k['kod'])];
         }
-        $csvSatirlar[] = ['TOPLAM', $satirSay . ' eksik kayıt', ''];
+        $csvSatirlar[] = ['TOPLAM', $satirSay . ' eksik kayıt', '', ''];
         $xlsxIsci = [];
         foreach ($isciOzet as $io) {
-            $xlsxIsci[] = [(string)$io['ad_soyad'], (int)$io['eksik_gun_say'], (string)$io['ilk_tarih'], (string)$io['son_tarih']];
+            $xlsxIsci[] = [(string)$io['ad_soyad'], (string)($io['isci_tipi_ad'] ?? ''), (int)$io['eksik_gun_say'], (string)$io['ilk_tarih'], (string)$io['son_tarih']];
         }
         $sayfalar = [
             [
@@ -646,6 +668,7 @@ if ($csvIst || $xlsxIst) {
                 'sutunlar' => [
                     ['baslik' => 'Tarih', 'tip' => 'tarih'],
                     ['baslik' => 'İşçi', 'tip' => 'metin'],
+                    ['baslik' => 'İşçi Tipi', 'tip' => 'metin'],
                     ['baslik' => 'Mesai Kodu', 'tip' => 'metin'],
                 ],
                 'satirlar' => $xlsxSatir,
@@ -657,6 +680,7 @@ if ($csvIst || $xlsxIst) {
                 'aciklama' => $aciklama,
                 'sutunlar' => [
                     ['baslik' => 'İşçi', 'tip' => 'metin'],
+                    ['baslik' => 'İşçi Tipi', 'tip' => 'metin'],
                     ['baslik' => 'Eksik Gün', 'tip' => 'tamsayi', 'topla' => true],
                     ['baslik' => 'İlk Tarih', 'tip' => 'tarih'],
                     ['baslik' => 'Son Tarih', 'tip' => 'tarih'],
@@ -675,7 +699,10 @@ if ($csvIst || $xlsxIst) {
     ]);
 
     if ($xlsxIst) {
-        xlsx_indir($dosyaAdi . '.xlsx', $sayfalar, $urlOlustur(['csv' => '1']));
+        xlsx_indir($dosyaAdi . '.xlsx', $sayfalar, $urlOlustur(['csv' => '1']), [
+            'baslik' => 'İşçi Takip — ' . $turler[$tur],
+            'yazar'  => 'İşçi Takip',
+        ]);
     }
 
     header('Content-Type: text/csv; charset=UTF-8');
@@ -722,6 +749,7 @@ render_header('Raporlar · İşçi Takip');
 .it-durum-gecerli { background: var(--success-soft); color: var(--success); }
 .it-durum-iptal { background: var(--danger-soft); color: var(--danger); }
 .it-durum-uyari { background: var(--warn-soft); color: var(--warn); }
+.it-tip-etiket { font-size: .72rem; padding: 1px 7px; margin-left: 4px; vertical-align: middle; }
 .it-rapor-bireysel summary { cursor: pointer; font-weight: 600; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
 .it-rapor-bireysel-ozet { display: flex; flex-wrap: wrap; gap: 6px; font-size: .84rem; font-weight: 500; }
 @media (max-width: 767px) {
@@ -792,7 +820,7 @@ render_header('Raporlar · İşçi Takip');
         <?php if ($tur !== 'secili'): ?>
         <div class="it-rapor-alan it-rapor-alan-ara">
             <label for="itRaporAra" class="form-label">Arama</label>
-            <input type="search" id="itRaporAra" name="q" value="<?= h($q) ?>" placeholder="İşçi adı veya açıklama ara…" maxlength="80">
+            <input type="search" id="itRaporAra" name="q" value="<?= h($q) ?>" placeholder="İşçi adı, tipi veya açıklama ara…" maxlength="80">
         </div>
         <?php endif; ?>
 
@@ -823,7 +851,7 @@ render_header('Raporlar · İşçi Takip');
                 ?>
                 <label class="it-secili-oge">
                     <input type="checkbox" name="isci_ids[]" value="<?= $wid ?>"<?= $seciliMi ? ' checked' : '' ?>>
-                    <span><?= h($w['ad_soyad']) ?><?= ((int)$w['aktif'] === 0) ? ' (Pasif)' : '' ?></span>
+                    <span><?= h($w['ad_soyad']) ?><?php if (!empty($w['isci_tipi_ad'])): ?> <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h($w['isci_tipi_ad']) ?></span><?php endif; ?><?= ((int)$w['aktif'] === 0) ? ' (Pasif)' : '' ?></span>
                 </label>
                 <?php endforeach; ?>
             </div>
@@ -879,7 +907,7 @@ render_header('Raporlar · İşçi Takip');
             ?>
             <tr>
                 <td><?= h(fmt_date((string)$k['tarih'])) ?></td>
-                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$k['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($k['ad_soyad']) ?></a></td>
+                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$k['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($k['ad_soyad']) ?></a><?php if (!empty($k['isci_tipi_ad'])): ?> <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h($k['isci_tipi_ad']) ?></span><?php endif; ?></td>
                 <td><strong><?= h($k['kod']) ?></strong><?php if (!empty($k['ucret_eksik'])): ?> <span class="it-durum-rozet it-durum-uyari">Ücret Eksik</span><?php endif; ?></td>
                 <td class="num"><?= h(it_para_fmt((float)$k['gun_tutar'])) ?></td>
                 <td class="num"><?= h(it_para_fmt((float)$k['fazla_tutar'])) ?></td>
@@ -1007,7 +1035,7 @@ render_header('Raporlar · İşçi Takip');
             <tbody>
             <?php foreach ($isciler as $w): ?>
             <tr>
-                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$w['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($w['ad_soyad']) ?></a></td>
+                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$w['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($w['ad_soyad']) ?></a><?php if (!empty($w['isci_tipi_ad'])): ?> <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h($w['isci_tipi_ad']) ?></span><?php endif; ?></td>
                 <td class="num"><?= (int)$w['tam'] ?></td>
                 <td class="num"><?= (int)$w['yarim'] ?></td>
                 <td class="num"><?= (int)$w['cift'] ?></td>
@@ -1075,7 +1103,7 @@ render_header('Raporlar · İşçi Takip');
             <?php foreach ($isciler as $w): ?>
             <tr>
                 <td>
-                    <a href="isci_takip_cari.php?isci_id=<?= (int)$w['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($w['ad_soyad']) ?></a>
+                    <a href="isci_takip_cari.php?isci_id=<?= (int)$w['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($w['ad_soyad']) ?></a><?php if (!empty($w['isci_tipi_ad'])): ?> <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h($w['isci_tipi_ad']) ?></span><?php endif; ?>
                     <?php if ((int)$w['aktif'] === 0): ?><small class="muted"> (Pasif)</small><?php endif; ?>
                 </td>
                 <td class="num"><?= (int)$w['tam'] ?></td>
@@ -1192,8 +1220,9 @@ render_header('Raporlar · İşçi Takip');
                 }
             ?>
             <tr>
+                <?php $oTipAd = (string)($o['isci_tipi_ad'] ?? (isset($isciHarita[(int)$o['isci_id']]) ? ($isciHarita[(int)$o['isci_id']]['isci_tipi_ad'] ?? '') : '')); ?>
                 <td><?= h(fmt_date((string)$o['odeme_tarihi'])) ?></td>
-                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$o['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($o['isci_ad_soyad'] ?? ('İŞÇİ #' . (int)$o['isci_id'])) ?></a></td>
+                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$o['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($o['isci_ad_soyad'] ?? ('İŞÇİ #' . (int)$o['isci_id'])) ?></a><?php if ($oTipAd !== ''): ?> <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h($oTipAd) ?></span><?php endif; ?></td>
                 <td><?= h($o['odeme_tipi_ad']) ?></td>
                 <td class="num"><strong><?= h(it_para_fmt((float)$o['tutar'])) ?></strong></td>
                 <td><span class="it-durum-rozet <?= $iptalMi ? 'it-durum-iptal' : 'it-durum-gecerli' ?>"><?= $iptalMi ? 'İptal' : 'Geçerli' ?></span></td>
@@ -1260,7 +1289,7 @@ render_header('Raporlar · İşçi Takip');
             <tbody>
             <?php foreach ($isciler as $w): ?>
             <tr>
-                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$w['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($w['ad_soyad']) ?></a></td>
+                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$w['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($w['ad_soyad']) ?></a><?php if (!empty($w['isci_tipi_ad'])): ?> <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h($w['isci_tipi_ad']) ?></span><?php endif; ?></td>
                 <td class="num"><?= (int)$w['tam'] ?></td>
                 <td class="num"><?= (int)$w['yarim'] ?></td>
                 <td class="num"><?= (int)$w['cift'] ?></td>
@@ -1310,7 +1339,7 @@ render_header('Raporlar · İşçi Takip');
 ?>
 <details class="card it-rapor-bireysel"<?= $tekSecili ? ' open' : '' ?>>
     <summary>
-        <span><?= h($dw['ad_soyad']) ?></span>
+        <span><?= h($dw['ad_soyad']) ?><?php if (!empty($dw['isci_tipi_ad'])): ?> <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h($dw['isci_tipi_ad']) ?></span><?php endif; ?></span>
         <span class="it-rapor-bireysel-ozet">
             <span>Devir: <?= h(it_para_fmt((float)$doz['devir'])) ?></span>
             <span>· Hakediş: <?= h(it_para_fmt((float)$doz['donem_hakedis'])) ?></span>
@@ -1409,7 +1438,8 @@ render_header('Raporlar · İşçi Takip');
                 $tEksik += (int)$io['eksik_gun_say'];
             ?>
             <tr>
-                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$io['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($io['ad_soyad']) ?></a></td>
+                <?php $ioTipAd = (string)($io['isci_tipi_ad'] ?? (isset($isciHarita[(int)$io['isci_id']]) ? ($isciHarita[(int)$io['isci_id']]['isci_tipi_ad'] ?? '') : '')); ?>
+                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$io['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($io['ad_soyad']) ?></a><?php if ($ioTipAd !== ''): ?> <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h($ioTipAd) ?></span><?php endif; ?></td>
                 <td class="num"><strong><?= (int)$io['eksik_gun_say'] ?></strong></td>
                 <td><?= h(fmt_date((string)$io['ilk_tarih'])) ?></td>
                 <td><?= h(fmt_date((string)$io['son_tarih'])) ?></td>
@@ -1448,7 +1478,8 @@ render_header('Raporlar · İşçi Takip');
             <?php foreach ($kayitlar as $k): ?>
             <tr>
                 <td><?= h(fmt_date((string)$k['tarih'])) ?></td>
-                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$k['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($k['ad_soyad']) ?></a></td>
+                <?php $kTipAd = (string)($k['isci_tipi_ad'] ?? (isset($isciHarita[(int)$k['isci_id']]) ? ($isciHarita[(int)$k['isci_id']]['isci_tipi_ad'] ?? '') : '')); ?>
+                <td><a href="isci_takip_cari.php?isci_id=<?= (int)$k['isci_id'] ?><?= h($cavusQueryEk) ?>"><?= h($k['ad_soyad']) ?></a><?php if ($kTipAd !== ''): ?> <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h($kTipAd) ?></span><?php endif; ?></td>
                 <td><span class="it-durum-rozet it-durum-uyari"><?= h($k['kod']) ?></span></td>
                 <td class="actions-col"><a class="btn btn-sm btn-ghost" href="isci_takip_ucret.php?isci_id=<?= (int)$k['isci_id'] ?>&tarih=<?= h($k['tarih']) ?><?= h($cavusQueryEk) ?>">Ücret Gir</a></td>
             </tr>
