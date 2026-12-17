@@ -1,4 +1,4 @@
-# Asya Fresh — Operasyon ve ERP Yönetim Paneli (`Yukleme_plani`)
+#  Operasyon ve ERP Yönetim Paneli (`Yukleme_plani`)
 
 PHP 8.3 + MySQL/MariaDB ile geliştirilmiş, çerçevesiz (vanilla PHP + vanilla JS/CSS), mobil öncelikli ve PWA destekli tarım ihracat operasyon ve ön muhasebe yönetim sistemi.
 
