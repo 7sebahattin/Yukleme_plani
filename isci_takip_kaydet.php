@@ -3,13 +3,17 @@
 // isci_takip_kaydet.php — İşçi Takip modülü: TÜM yazmaların TEK ucu (yalnız POST)
 //
 // Desteklenen işlemler (`action` veya `islem`):
-//   isci_kaydet          (create|edit)   — İşçi ekle/güncelle
+//   isci_kaydet          (create|edit)   — İşçi ekle/güncelle (TC veya yabancı/pasaport + tip)
 //   isci_durum           (edit)          — İşçi aktif/pasif yap
+//   isci_tipi_kaydet     (create|edit)   — İşçi tipi ekle/güncelle
+//   isci_tipi_sil        (delete)        — İşçi tipi sil
+//   isci_toplu_kaydet    (create)        — Toplu işçi doğrulama / kaydetme (en çok 200)
+//   isci_excel_kontrol   (create)        — Excel/CSV bellek içi okuma + doğrulama JSON
 //   mesai_toplu_ekle     (create)        — Seçilen işçilere toplu mesai ekle (tam/yarim/cift/fazla)
 //   mesai_sil            (delete)        — Mesai veya parçasını sil (tumu/gun/fazla)
 //   puantaj_hucre_kaydet (edit)          — Aylık puantaj tek hücre güncelle/temizle
 //   puantaj_toplu_uygula (edit)          — Aylık puantaj çoklu işçi × gün toplu uygula
-//   ucret_kaydet         (create)        — Geçerlilik tarihli ücret tanımı ekle
+//   ucret_kaydet         (create)        — Geçerlilik tarihli ücret tanımı ekle (tumu/tip/isci)
 //   ucret_sil            (delete)        — Ücret tanımı sil
 //   odeme_kaydet         (create)        — İşçi ödemesi kaydet
 //   odeme_iptal          (delete)        — Ödeme iptal et (neden zorunlu)
@@ -112,7 +116,8 @@ if ($isJsonBody) {
     $in = $_POST;
 }
 
-if (!$isAjax && ((string)($in['ajax'] ?? '')) === '1') {
+$action = trim((string)($in['action'] ?? ($in['islem'] ?? '')));
+if (!$isAjax && (((string)($in['ajax'] ?? '')) === '1' || $action === 'isci_excel_kontrol')) {
     $isAjax = true;
 }
 
@@ -135,19 +140,22 @@ if (!$jsonValid) {
 $pdo = db();
 if (!isci_takip_hazir($pdo)) {
     it_kaydet_yanit(
-        ['ok' => false, 'hata' => 'İşçi Takip tabloları kurulmamış. Yönetici: Şema Migrasyon › İşçi Takip.'],
+        ['ok' => false, 'hata' => 'İşçi Takip tabloları kurulmamış veya güncel değil. Yönetici: Şema Migrasyon › İşçi Takip.'],
         503,
         $isAjax,
         $geri
     );
 }
 
-$action = trim((string)($in['action'] ?? ($in['islem'] ?? '')));
 $kayitId = (int)($in['id'] ?? 0);
 
 $gerekliYetki = match ($action) {
     'isci_kaydet'          => $kayitId > 0 ? 'edit' : 'create',
     'isci_durum'           => 'edit',
+    'isci_tipi_kaydet'     => $kayitId > 0 ? 'edit' : 'create',
+    'isci_tipi_sil'        => 'delete',
+    'isci_toplu_kaydet'    => 'create',
+    'isci_excel_kontrol'   => 'create',
     'mesai_toplu_ekle'     => 'create',
     'mesai_sil'            => 'delete',
     'puantaj_hucre_kaydet' => 'edit',
@@ -183,7 +191,13 @@ if ($ownerUid <= 0) {
 try {
     switch ($action) {
         case 'isci_kaydet':
-            $sonuc = it_isci_kaydet($pdo, $ownerUid, $actorUid, $in);
+            $isciVeri = $in;
+            $isciVeri['yabanci'] = $in['yabanci'] ?? 0;
+            $isciVeri['pasaport_no'] = $in['pasaport_no'] ?? '';
+            if (array_key_exists('isci_tipi_id', $in)) {
+                $isciVeri['isci_tipi_id'] = $in['isci_tipi_id'];
+            }
+            $sonuc = it_isci_kaydet($pdo, $ownerUid, $actorUid, $isciVeri);
             $mesaj = $kayitId > 0 ? 'İşçi bilgileri güncellendi.' : 'Yeni işçi kaydedildi.';
             it_kaydet_yanit($sonuc, !empty($sonuc['ok']) ? 200 : 422, $isAjax, $geri, $mesaj);
 
@@ -193,6 +207,96 @@ try {
             $sonuc = it_isci_durum_degistir($pdo, $ownerUid, $actorUid, $isciId, $aktif);
             $mesaj = ((int)($sonuc['aktif'] ?? 0) === 1) ? 'İşçi aktif duruma alındı.' : 'İşçi pasif duruma alındı.';
             it_kaydet_yanit($sonuc, !empty($sonuc['ok']) ? 200 : 422, $isAjax, $geri, $mesaj);
+
+        case 'isci_tipi_kaydet':
+            $tipVeri = [
+                'id' => (int)($in['id'] ?? 0),
+                'ad' => (string)($in['ad'] ?? ''),
+            ];
+            if (array_key_exists('sira', $in)) {
+                $tipVeri['sira'] = (int)$in['sira'];
+            }
+            if (array_key_exists('aktif', $in)) {
+                $tipVeri['aktif'] = $in['aktif'];
+            }
+            $sonuc = it_isci_tipi_kaydet($pdo, $ownerUid, $actorUid, $tipVeri);
+            $tumTipler = it_isci_tipi_listele($pdo, $ownerUid, false);
+            $sonuc['tipler'] = $tumTipler;
+            $sonuc['aktif_tipler'] = array_values(array_filter(
+                $tumTipler,
+                static fn(array $t): bool => (int)$t['aktif'] === 1
+            ));
+            $mesaj = $kayitId > 0 ? 'İşçi tipi güncellendi.' : 'Yeni işçi tipi kaydedildi.';
+            it_kaydet_yanit($sonuc, !empty($sonuc['ok']) ? 200 : 422, $isAjax, $geri, $mesaj);
+
+        case 'isci_tipi_sil':
+            $tipId = (int)($in['tip_id'] ?? ($in['isci_tipi_id'] ?? ($in['id'] ?? 0)));
+            $sonuc = it_isci_tipi_sil($pdo, $ownerUid, $actorUid, $tipId);
+            $tumTipler = it_isci_tipi_listele($pdo, $ownerUid, false);
+            $sonuc['tipler'] = $tumTipler;
+            $sonuc['aktif_tipler'] = array_values(array_filter(
+                $tumTipler,
+                static fn(array $t): bool => (int)$t['aktif'] === 1
+            ));
+            it_kaydet_yanit($sonuc, !empty($sonuc['ok']) ? 200 : 422, $isAjax, $geri, 'İşçi tipi silindi.');
+
+        case 'isci_toplu_kaydet':
+            $satirlar = $in['satirlar'] ?? [];
+            if (is_string($satirlar)) {
+                $cozulenSatir = json_decode($satirlar, true);
+                $satirlar = is_array($cozulenSatir) ? $cozulenSatir : [];
+            }
+            if (!is_array($satirlar)) {
+                $satirlar = [];
+            }
+            $sadeceKontrol = filter_var($in['sadece_kontrol'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $sonuc = it_isci_toplu_kaydet($pdo, $ownerUid, $actorUid, array_values($satirlar), $sadeceKontrol);
+            $eklenenSay = (int)($sonuc['eklenen_say'] ?? 0);
+            $gecerliSay = (int)($sonuc['gecerli_say'] ?? 0);
+            $hataliSay = (int)($sonuc['hatali_say'] ?? 0);
+            $mesaj = $sadeceKontrol
+                ? ($gecerliSay . ' satır geçerli' . ($hataliSay > 0 ? ", {$hataliSay} satır hatalı." : '.'))
+                : ($eklenenSay . ' işçi kaydedildi' . ($hataliSay > 0 ? " ({$hataliSay} satır hatalı)." : '.'));
+            it_kaydet_yanit($sonuc, !empty($sonuc['ok']) ? 200 : 422, $isAjax, $geri, $mesaj);
+
+        case 'isci_excel_kontrol':
+            $dosya = $_FILES['excel'] ?? null;
+            if (!is_array($dosya) || is_array($dosya['error'] ?? null)) {
+                it_kaydet_yanit(['ok' => false, 'hata' => 'Excel dosyası seçilmedi.'], 422, true, $geri);
+            }
+            $err = (int)($dosya['error'] ?? UPLOAD_ERR_NO_FILE);
+            if ($err !== UPLOAD_ERR_OK) {
+                $yuklemeHata = match ($err) {
+                    UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE    => 'Dosya çok büyük (en çok 2 MB).',
+                    UPLOAD_ERR_PARTIAL                           => 'Dosya yarım yüklendi — tekrar deneyin.',
+                    UPLOAD_ERR_NO_FILE                           => 'Excel dosyası seçilmedi.',
+                    UPLOAD_ERR_NO_TMP_DIR, UPLOAD_ERR_CANT_WRITE => 'Sunucu geçici dosyayı okuyamadı.',
+                    UPLOAD_ERR_EXTENSION                         => 'Dosya yüklemesi sunucu tarafından engellendi.',
+                    default                                      => 'Dosya yüklenemedi.',
+                };
+                it_kaydet_yanit(['ok' => false, 'hata' => $yuklemeHata], 422, true, $geri);
+            }
+            $tmpPath = (string)($dosya['tmp_name'] ?? '');
+            $yuklemeKontrol = (PHP_SAPI === 'cli' && isset($GLOBALS['_it_yukleme_denetimi']) && is_callable($GLOBALS['_it_yukleme_denetimi']))
+                ? $GLOBALS['_it_yukleme_denetimi']
+                : 'is_uploaded_file';
+            if ($tmpPath === '' || !is_file($tmpPath) || !$yuklemeKontrol($tmpPath)) {
+                it_kaydet_yanit(['ok' => false, 'hata' => 'Yüklenen dosya doğrulanamadı — tekrar deneyin.'], 422, true, $geri);
+            }
+            $bayt = (int)@filesize($tmpPath);
+            if ($bayt < 1) {
+                it_kaydet_yanit(['ok' => false, 'hata' => 'Yüklenen dosya boş.'], 422, true, $geri);
+            }
+            if ($bayt > IT_EXCEL_MAX_BAYT) {
+                it_kaydet_yanit(['ok' => false, 'hata' => 'Dosya çok büyük (en çok 2 MB).'], 422, true, $geri);
+            }
+            $sonuc = it_isci_excel_oku($pdo, $ownerUid, $tmpPath, (string)($dosya['name'] ?? ''));
+            $gecerliSay = (int)($sonuc['gecerli_say'] ?? 0);
+            $hataliSay = (int)($sonuc['hatali_say'] ?? 0);
+            $mesaj = !empty($sonuc['ok'])
+                ? ($gecerliSay . ' satır geçerli' . ($hataliSay > 0 ? ", {$hataliSay} satır hatalı." : '.'))
+                : '';
+            it_kaydet_yanit($sonuc, !empty($sonuc['ok']) ? 200 : 422, true, $geri, $mesaj);
 
         case 'mesai_toplu_ekle':
             $tarih = trim((string)($in['tarih'] ?? ''));
@@ -235,7 +339,18 @@ try {
             it_kaydet_yanit($sonuc, !empty($sonuc['ok']) ? 200 : 422, $isAjax, $geri, $mesaj);
 
         case 'ucret_kaydet':
-            $sonuc = it_ucret_kaydet($pdo, $ownerUid, $actorUid, $in);
+            $ucretVeri = $in;
+            if (array_key_exists('kapsam', $in)) {
+                $ucretVeri['kapsam'] = $in['kapsam'];
+            }
+            if (array_key_exists('isci_tipi_id', $in)) {
+                $ucretVeri['isci_tipi_id'] = $in['isci_tipi_id'];
+            }
+            $ucretVeri['tumune'] = $in['tumune'] ?? false;
+            if (array_key_exists('isci_ids', $in)) {
+                $ucretVeri['isci_ids'] = is_array($in['isci_ids']) ? $in['isci_ids'] : [];
+            }
+            $sonuc = it_ucret_kaydet($pdo, $ownerUid, $actorUid, $ucretVeri);
             $mesaj = (int)($sonuc['eklenen_say'] ?? 0) . ' ücret tanımı kaydedildi.';
             it_kaydet_yanit($sonuc, !empty($sonuc['ok']) ? 200 : 422, $isAjax, $geri, $mesaj);
 

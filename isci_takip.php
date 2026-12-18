@@ -32,7 +32,6 @@ $canEdit = isci_takip_can('edit');
 
 $aktifIsciSay = 0;
 $bugunMesaiSay = 0;
-$toplamKalanAlacak = 0.0;
 
 if ($hazir && $ownerUid > 0) {
     $aktifIsciler = it_isci_listele($pdo, $ownerUid, ['aktif' => '1']);
@@ -44,9 +43,6 @@ if ($hazir && $ownerUid > 0) {
             $bugunMesaiSay++;
         }
     }
-
-    $hakedis = it_hakedis_ozet($pdo, $ownerUid);
-    $toplamKalanAlacak = (float)($hakedis['toplamlar']['genel_kalan_alacak'] ?? 0.0);
 }
 
 $base = base_url();
@@ -98,10 +94,6 @@ if (!$hazir) {
         <div class="it-hub-kpi-kutu">
             <span class="it-hub-kpi-etiket">Bugün Mesai Giren</span>
             <strong class="it-hub-kpi-deger"><?= (int)$bugunMesaiSay ?></strong>
-        </div>
-        <div class="it-hub-kpi-kutu is-alacak">
-            <span class="it-hub-kpi-etiket">Toplam Kalan Alacak</span>
-            <strong class="it-hub-kpi-deger"><?= h(it_para_fmt($toplamKalanAlacak)) ?></strong>
         </div>
     </div>
 

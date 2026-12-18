@@ -84,7 +84,9 @@ if ($hazir && $ownerUid > 0) {
         if ($q !== '') {
             $qKucuk = tr_kucuk($q);
             $eslesti = str_contains(tr_kucuk((string)$r['ad_soyad']), $qKucuk)
+                || str_contains(tr_kucuk((string)($r['isci_tipi_ad'] ?? '')), $qKucuk)
                 || str_contains((string)$r['tc'], $q)
+                || str_contains(tr_kucuk((string)($r['pasaport_no'] ?? '')), $qKucuk)
                 || str_contains((string)$r['telefon'], $q);
             if (!$eslesti) {
                 continue;
@@ -124,17 +126,30 @@ if ($exportBicim === 'csv') {
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
     $csvPara = static fn(float $v): string => number_format($v, 2, ',', '');
-    fputcsv($out, ['Tarih', 'İşçi', 'TC', 'Ödeme Tipi', 'Tutar (₺)', 'Açıklama', 'Durum', 'İptal Nedeni'], ';', '"', '\\');
+    $csvTemiz = static function (mixed $v): string {
+        $s = (string)$v;
+        if ($s !== '' && strpos("=+-@\t\r", $s[0]) !== false) {
+            return "'" . $s;
+        }
+        return $s;
+    };
+    fputcsv($out, ['Tarih', 'İşçi', 'İşçi Tipi', 'TC / Kimlik', 'Ödeme Tipi', 'Tutar (₺)', 'Açıklama', 'Durum', 'İptal Nedeni'], ';', '"', '\\');
     foreach ($odemeler as $o) {
+        $kimlikCsv = it_kimlik_goster([
+            'tc'          => $o['isci_tc'] ?? '',
+            'yabanci'     => $o['isci_yabanci'] ?? 0,
+            'pasaport_no' => $o['isci_pasaport_no'] ?? null,
+        ], false);
         fputcsv($out, [
             fmt_date((string)$o['odeme_tarihi']),
-            (string)($o['isci_ad_soyad'] ?? ('İŞÇİ #' . (int)$o['isci_id'])),
-            (string)($o['isci_tc'] ?? ''),
-            (string)$o['odeme_tipi_ad'],
+            $csvTemiz($o['isci_ad_soyad'] ?? ('İŞÇİ #' . (int)$o['isci_id'])),
+            $csvTemiz($o['isci_tipi_ad'] ?? ''),
+            $csvTemiz($kimlikCsv),
+            $csvTemiz($o['odeme_tipi_ad']),
             $csvPara((float)$o['tutar']),
-            (string)($o['aciklama'] ?? ''),
+            $csvTemiz($o['aciklama'] ?? ''),
             (string)$o['durum'] === 'gecerli' ? 'Geçerli' : 'İptal',
-            (string)($o['iptal_nedeni'] ?? ''),
+            $csvTemiz($o['iptal_nedeni'] ?? ''),
         ], ';', '"', '\\');
     }
     fclose($out);
@@ -145,10 +160,16 @@ if ($exportBicim === 'xlsx') {
     export_audit('isci_takip', 'odemeler', 'xlsx', count($odemeler), $sayfaParam);
     $xlsxSatirlar = [];
     foreach ($odemeler as $o) {
+        $kimlikXlsx = it_kimlik_goster([
+            'tc'          => $o['isci_tc'] ?? '',
+            'yabanci'     => $o['isci_yabanci'] ?? 0,
+            'pasaport_no' => $o['isci_pasaport_no'] ?? null,
+        ], false);
         $xlsxSatirlar[] = [
             (string)$o['odeme_tarihi'],
             (string)($o['isci_ad_soyad'] ?? ('İŞÇİ #' . (int)$o['isci_id'])),
-            (string)($o['isci_tc'] ?? ''),
+            (string)($o['isci_tipi_ad'] ?? ''),
+            $kimlikXlsx,
             (string)$o['odeme_tipi_ad'],
             (float)$o['tutar'],
             (string)($o['aciklama'] ?? ''),
@@ -183,7 +204,8 @@ if ($exportBicim === 'xlsx') {
         'sutunlar' => [
             ['baslik' => 'Tarih', 'tip' => 'tarih'],
             ['baslik' => 'İşçi', 'tip' => 'metin'],
-            ['baslik' => 'TC', 'tip' => 'metin'],
+            ['baslik' => 'İşçi Tipi', 'tip' => 'metin'],
+            ['baslik' => 'TC / Kimlik', 'tip' => 'metin'],
             ['baslik' => 'Ödeme Tipi', 'tip' => 'metin'],
             ['baslik' => 'Tutar (₺)', 'tip' => 'tutar', 'topla' => $durumF === 'gecerli'],
             ['baslik' => 'Açıklama', 'tip' => 'metin'],
@@ -193,7 +215,7 @@ if ($exportBicim === 'xlsx') {
         'satirlar' => $xlsxSatirlar,
         'toplam'   => $durumF === 'gecerli',
     ];
-    xlsx_indir('isci_odemeler_' . date('Y-m-d') . '.xlsx', [$sayfa], $csvUrl, ['baslik' => 'İşçi Ödemeleri']);
+    xlsx_indir('isci_odemeler_' . date('Y-m-d') . '.xlsx', [$sayfa], $csvUrl, ['baslik' => 'İşçi Ödemeleri', 'yazar' => 'İşçi Takip']);
 }
 
 $bakiyeSinifi = static function (float $v): string {
@@ -214,6 +236,7 @@ render_header('İşçi Ödeme Girişi');
 <link rel="stylesheet" href="assets/isci_takip.css?v=<?= @filemtime(__DIR__ . '/assets/isci_takip.css') ?: 1 ?>">
 <style>
 .it-isci-link{font-weight:600;color:var(--primary)}
+.it-tip-etiket{font-size:.7rem;padding:2px 7px;vertical-align:middle}
 .it-bakiye-alacak{color:var(--danger);font-weight:700}
 .it-bakiye-avans{color:var(--primary);font-weight:700}
 .it-bakiye-denk{color:var(--success);font-weight:700}
@@ -316,10 +339,13 @@ render_header('İşçi Ödeme Girişi');
                             ?>
                                 <tr class="it-odeme-satir"
                                     data-it-odeme-satir
-                                    data-isim="<?= h($r['ad_soyad']) ?>"
+                                    data-isim="<?= h($r['ad_soyad'] . (!empty($r['isci_tipi_ad']) ? ' ' . $r['isci_tipi_ad'] : '')) ?>"
                                     data-aktif="<?= $aktifMi ? '1' : '0' ?>"<?= $gizliMi ? ' hidden' : '' ?>>
                                     <td>
                                         <strong><?= h($r['ad_soyad']) ?></strong>
+                                        <?php if (!empty($r['isci_tipi_ad'])): ?>
+                                            <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h((string)$r['isci_tipi_ad']) ?></span>
+                                        <?php endif; ?>
                                         <?php if (!$aktifMi): ?>
                                             <span class="it-rozet it-rozet-pasif">Pasif</span>
                                         <?php endif; ?>
@@ -390,6 +416,9 @@ render_header('İşçi Ödeme Girişi');
                                     <td><strong><?= h(fmt_date((string)$o['odeme_tarihi'])) ?></strong></td>
                                     <td>
                                         <a href="<?= h($oCariLink) ?>" class="it-isci-link"><?= h($oIsciAd) ?></a>
+                                        <?php if (!empty($o['isci_tipi_ad'])): ?>
+                                            <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h((string)$o['isci_tipi_ad']) ?></span>
+                                        <?php endif; ?>
                                     </td>
                                     <td><span class="it-rozet it-rozet-cift"><?= h((string)$o['odeme_tipi_ad']) ?></span></td>
                                     <td class="num"><strong><?= h(it_para_fmt((float)$o['tutar'])) ?></strong></td>

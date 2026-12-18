@@ -834,8 +834,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     $isci_takip_ran     = true;
     $isci_takip_results = isci_takip_migrate($pdo);
     foreach ($isci_takip_results as $sr) {
-        if ($sr['durum'] === 'olusturuldu') {
-            audit_log_event('migrate', 'isci_takip', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        if ($sr['durum'] === 'olusturuldu' || $sr['durum'] === 'guncellendi') {
+            audit_log_event('migrate', 'isci_takip', null, null, [
+                'operation' => $sr['durum'] === 'olusturuldu' ? 'create_table' : 'alter_table',
+                'table'     => $sr['tablo'],
+            ]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -2841,8 +2844,8 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
   <?php mg_kart_ac('isci-takip'); ?>
     <h2 style="margin-top:0;">İşçi Takip</h2>
     <p style="color:#555;font-size:.9em;">
-      Yalnız ekleyici migrasyon: <code>it_isciler</code>, <code>it_mesailer</code>, <code>it_ucretler</code> ve <code>it_odemeler</code> tablolarını ekler
-      (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz). Çalıştırılmazsa İşçi Takip sayfaları "kurulum gerekli" uyarısı verir; diğer her şey aynen çalışır.
+      Yalnız ekleyici migrasyon: <code>it_isci_tipleri</code>, <code>it_isciler</code> (+ <code>yabanci</code>, <code>pasaport_no</code>, <code>isci_tipi_id</code>), <code>it_mesailer</code>, <code>it_ucretler</code> (+ <code>isci_tipi_id</code>) ve <code>it_odemeler</code> tablolarını/kolonlarını ekler
+      (mevcut veriye dokunmaz). Çalıştırılmazsa İşçi Takip sayfaları "kurulum gerekli" uyarısı verir; diğer her şey aynen çalışır.
       <?php if ($isci_takip_ran): ?>
       <br><strong>Son çalıştırma sonucu:</strong>
         <?php foreach ($isci_takip_results as $sr): ?>
@@ -2851,11 +2854,11 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <?php endif; ?>
     </p>
     <?php $isciTakipHazir = isci_takip_hazir($pdo); ?>
-    <p style="font-weight:600;color:<?= $isciTakipHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $isciTakipHazir ? '✓ Tablolar var' : '✗ Tablolar eksik' ?></p>
+    <p style="font-weight:600;color:<?= $isciTakipHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $isciTakipHazir ? '✓ Tablolar ve kolonlar hazır' : '✗ Tablo veya kolon eksik' ?></p>
     <form method="post" style="margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="isci_takip">
-      <button type="submit" class="btn btn-primary">İşçi Takip Tablolarını Oluştur</button>
+      <button type="submit" class="btn btn-primary">İşçi Takip Tablolarını Oluştur / Güncelle</button>
     </form>
   <?php mg_kart_kapat(); ?>
   <?php mg_kart_ac('sabit-buyuk-harf'); ?>

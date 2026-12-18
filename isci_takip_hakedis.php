@@ -125,15 +125,23 @@ if ($exportBicim === 'csv') {
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
     $csvPara = static fn(float $v): string => number_format($v, 2, ',', '');
+    $csvTemiz = static function (mixed $v): string {
+        $s = (string)$v;
+        if ($s !== '' && strpos("=+-@\t\r", $s[0]) !== false) {
+            return "'" . $s;
+        }
+        return $s;
+    };
     fputcsv($out, [
-        'İşçi', 'TC', 'Durum', 'Tam Gün (X)', 'Yarım Gün (Y)', 'Çift Yevmiye (Ç)',
+        'İşçi', 'İşçi Tipi', 'TC / Kimlik', 'Durum', 'Tam Gün (X)', 'Yarım Gün (Y)', 'Çift Yevmiye (Ç)',
         'Fazla Mesai (sa)', 'Dönem Hakediş (₺)', 'Dönem Ödeme (₺)',
         'Genel Hakediş (₺)', 'Toplam Ödeme (₺)', 'Genel Kalan Alacak (₺)', 'Ücretsiz Gün (Eksik Ücret)',
     ], ';', '"', '\\');
     foreach ($satirlar as $r) {
         fputcsv($out, [
-            (string)$r['ad_soyad'],
-            (string)$r['tc'],
+            $csvTemiz($r['ad_soyad']),
+            $csvTemiz($r['isci_tipi_ad'] ?? ''),
+            $csvTemiz(it_kimlik_goster($r, false)),
             (int)$r['aktif'] === 1 ? 'Aktif' : 'Pasif',
             (int)$r['tam'],
             (int)$r['yarim'],
@@ -148,7 +156,7 @@ if ($exportBicim === 'csv') {
         ], ';', '"', '\\');
     }
     fputcsv($out, [
-        'TOPLAM', '', count($satirlar) . ' işçi',
+        'TOPLAM', '', '', count($satirlar) . ' işçi',
         (int)$top['tam'], (int)$top['yarim'], (int)$top['cift'], (int)$top['fazla_saat'],
         $csvPara((float)$top['donem_hakedis']),
         $csvPara((float)$top['donem_odeme']),
@@ -167,7 +175,8 @@ if ($exportBicim === 'xlsx') {
     foreach ($satirlar as $r) {
         $xlsxSatirlar[] = [
             (string)$r['ad_soyad'],
-            (string)$r['tc'],
+            (string)($r['isci_tipi_ad'] ?? ''),
+            it_kimlik_goster($r, false),
             (int)$r['aktif'] === 1 ? 'Aktif' : 'Pasif',
             (int)$r['tam'],
             (int)$r['yarim'],
@@ -195,7 +204,8 @@ if ($exportBicim === 'xlsx') {
         ],
         'sutunlar' => [
             ['baslik' => 'İşçi', 'tip' => 'metin'],
-            ['baslik' => 'TC', 'tip' => 'metin'],
+            ['baslik' => 'İşçi Tipi', 'tip' => 'metin'],
+            ['baslik' => 'TC / Kimlik', 'tip' => 'metin'],
             ['baslik' => 'Durum', 'tip' => 'metin'],
             ['baslik' => 'Tam (X)', 'tip' => 'tamsayi', 'topla' => true],
             ['baslik' => 'Yarım (Y)', 'tip' => 'tamsayi', 'topla' => true],
@@ -211,7 +221,7 @@ if ($exportBicim === 'xlsx') {
         'satirlar' => $xlsxSatirlar,
         'toplam'   => true,
     ];
-    xlsx_indir('isci_hakedis_' . date('Y-m-d') . '.xlsx', [$sayfa], $csvUrl, ['baslik' => 'İşçi Hakedişleri']);
+    xlsx_indir('isci_hakedis_' . date('Y-m-d') . '.xlsx', [$sayfa], $csvUrl, ['baslik' => 'İşçi Hakedişleri', 'yazar' => 'İşçi Takip']);
 }
 
 $bakiyeSinifi = static function (float $v): string {
@@ -251,6 +261,7 @@ render_header('Hakedişler');
 .it-hizli-filtre{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .it-kpi-alt{font-size:.8rem;color:var(--muted);margin-top:4px}
 .it-isci-link{font-weight:600;color:var(--primary)}
+.it-tip-etiket{font-size:.7rem;padding:2px 7px;vertical-align:middle}
 .it-bakiye-alacak{color:var(--danger);font-weight:700}
 .it-bakiye-avans{color:var(--primary);font-weight:700}
 .it-bakiye-denk{color:var(--success);font-weight:700}
@@ -285,7 +296,7 @@ render_header('Hakedişler');
                 </div>
                 <div class="it-filtre-alan">
                     <label for="itHakAra">İşçi Ara</label>
-                    <input type="search" id="itHakAra" name="q" value="<?= h($q) ?>" placeholder="Ad soyad, TC veya telefon...">
+                    <input type="search" id="itHakAra" name="q" value="<?= h($q) ?>" placeholder="Ad soyad, tip, kimlik veya telefon...">
                 </div>
                 <div class="it-filtre-eylem">
                     <label class="switch">
@@ -390,6 +401,9 @@ render_header('Hakedişler');
                                 <tr>
                                     <td>
                                         <a href="<?= h($cariLink) ?>" class="it-isci-link"><strong><?= h($r['ad_soyad']) ?></strong></a>
+                                        <?php if (!empty($r['isci_tipi_ad'])): ?>
+                                            <span class="it-rozet it-rozet-cift it-tip-etiket"><?= h((string)$r['isci_tipi_ad']) ?></span>
+                                        <?php endif; ?>
                                         <?php if ((int)$r['aktif'] === 0): ?>
                                             <span class="it-rozet it-rozet-pasif">Pasif</span>
                                         <?php endif; ?>
