@@ -51,6 +51,45 @@ function mail_test_sema_kur(PDO $db): void
     }
 }
 
+/**
+ * Webmail v2 şeması (config/mail_v2_sema.php) için DDL kancası: CREATE TABLE → SQLite'a çevrilir,
+ * ALTER TABLE ADD COLUMN / CREATE INDEX iki motorda da aynı söz dizimiyle olduğu gibi çalışır.
+ * MySQL kipinde kanca yok (gerçek DDL). Yalnız çağıran testleri etkiler.
+ */
+function mail_test_v2_kanca(): ?callable
+{
+    if (function_exists('mail_test_mysql') && mail_test_mysql()) return null;
+    return static function (PDO $p, string $ad, string $ddl): void {
+        if (stripos(ltrim($ddl), 'CREATE TABLE') === 0) {
+            [$create, $ix] = mail_ddl_sqlite($ddl);
+            $p->exec($create);
+            foreach ($ix as $x) $p->exec($x);
+            return;
+        }
+        $p->exec($ddl);
+    };
+}
+/**
+ * v2 şemasını GERÇEK mail_v2_migrate() akışıyla kurar (önce mail_test_sema_kur() çağrılmış olmalı).
+ * Kancayı yalnız çağrı süresince takar, sonra eski hâline döndürür. @return list<array> migrate raporu
+ */
+function mail_test_v2_kur(PDO $db): array
+{
+    require_once dirname(__DIR__) . '/config/mail_v2_sema.php';
+    if (function_exists('mail_test_mysql') && mail_test_mysql()) {   // önceki koşudan kalan v2 tablolarını temizle
+        $db->exec('SET FOREIGN_KEY_CHECKS=0');
+        foreach (array_keys(mail_v2_tablolar()) as $t) $db->exec("DROP TABLE IF EXISTS `$t`");
+        $db->exec('SET FOREIGN_KEY_CHECKS=1');
+    }
+    $eski = $GLOBALS['_mail_v2_ddl_calistir'] ?? null;
+    $GLOBALS['_mail_v2_ddl_calistir'] = mail_test_v2_kanca();
+    try {
+        return mail_v2_migrate($db);
+    } finally {
+        $GLOBALS['_mail_v2_ddl_calistir'] = $eski;
+    }
+}
+
 /** Yalnız test: sahte (üretilmiş) anahtar; gerçek anahtar ASLA kullanılmaz. */
 function mail_test_anahtar_kur(): string
 {
