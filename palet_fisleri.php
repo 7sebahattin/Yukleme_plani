@@ -102,7 +102,7 @@ function pf_valid_date(string $value): bool {
 
 /**
  * Son işlem bilgisi (Eklendi / Çoğaltıldı / Düzeltildi + zaman + kullanıcı) audit_log'tan okunur; şema değişmez.
- * Bu sayfadan hiç işlem görmemiş paletlerde (ör. Yükleme Planı'ndan gelenler) boş kalır.
+ * Bu sayfadan hiç işlem görmemiş paletlerde (ör. Yükleme Planı'ndan gelenler) boş kalır; SEBO'dan gelenleri pf_islem_sebo doldurur.
  * audit_log / users okunamazsa sütunlar boş döner, liste yine çalışır.
  * @return array{0:string,1:string} [SELECT parçası, JOIN parçası]
  */
@@ -162,6 +162,69 @@ function pf_islem_batch(PDO $pdo, array $rows): array {
         $r['islem_kullanici'] = (string)($a['islem_kullanici'] ?? '');
     }
     unset($r);
+    return pf_islem_sebo($pdo, $rows);
+}
+
+/**
+ * SEBO'dan gelen paletlerde son işlem bilgisi SEBO'nun kendi kaydından okunur (IHRACATPALET USER_ACT / USER_TIME / USER_NAME,
+ * aynası sebo_palet_fisleri). Eşleyici bu satırları kullanıcı oturumu olmadan yazdığı için audit_log'ta sayfanın aradığı
+ * create/update kaydı yoktur. Bizde daha yeni bir Ekle/Düzelt kaydı varsa o gösterilir. SEBO kullanıcısı bizde bir
+ * kullanıcıya eşlenmişse onun adı, eşlenmemişse SEBO'daki kullanıcı adı yazılır. Tablolar yoksa satırlar değişmez.
+ * @param list<array<string,mixed>> $rows
+ * @return list<array<string,mixed>>
+ */
+function pf_islem_sebo(PDO $pdo, array $rows): array {
+    if ($rows === []) return $rows;
+    $ids = array_values(array_unique(array_map(static fn(array $r): int => (int)$r['id'], $rows)));
+    $map = [];
+    try {
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $ph = implode(',', array_fill(0, count($chunk), '?'));
+            $st = $pdo->prepare(
+                "SELECT bs.loading_pallet_id, f.user_act, f.user_time, f.user_name
+                 FROM sebo_palet_bag_satir bs
+                 INNER JOIN sebo_palet_fisleri f ON f.sebo_ref = bs.sebo_ref
+                 WHERE bs.loading_pallet_id IN ($ph)"
+            );
+            $st->execute($chunk);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $a) $map[(int)$a['loading_pallet_id']] = $a;
+        }
+    } catch (Throwable $e) {
+        return $rows; // SEBO tabloları yok / okunamıyor: audit_log bilgisi kalır
+    }
+    if ($map === []) return $rows;
+    $adlar = [];
+    $kullanicilar = array_values(array_unique(array_filter(array_map(static fn(array $a): string => trim((string)$a['user_name']), $map), static fn(string $k): bool => $k !== '')));
+    if ($kullanicilar) {
+        try {
+            $ph = implode(',', array_fill(0, count($kullanicilar), '?'));
+            $st = $pdo->prepare(
+                "SELECT e.sebo_anahtar, COALESCE(NULLIF(u.display_name, ''), u.username, '') AS ad
+                 FROM sebo_esleme e INNER JOIN users u ON u.id = e.yerel_id
+                 WHERE e.tur = 'kullanici' AND e.yerel_tablo = 'users' AND e.sebo_anahtar IN ($ph)"
+            );
+            $st->execute($kullanicilar);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $a) if ((string)$a['ad'] !== '') $adlar[(string)$a['sebo_anahtar']] = (string)$a['ad'];
+        } catch (Throwable $e) {
+            // eşleme okunamazsa SEBO'daki kullanıcı adı yazılır
+        }
+    }
+    foreach ($rows as &$r) {
+        $a = $map[(int)$r['id']] ?? null;
+        if ($a === null) continue;
+        $seboZaman = $a['user_time'] ?? null;
+        $yerelZaman = $r['islem_zaman'] ?? null;
+        // Bizde SEBO'dakinden yeni bir Ekle/Düzelt kaydı varsa o kalır
+        if (!empty($r['islem_kod']) && $yerelZaman && (!$seboZaman || strtotime((string)$yerelZaman) > strtotime((string)$seboZaman))) continue;
+        $act = trim((string)($a['user_act'] ?? ''));
+        $kul = trim((string)($a['user_name'] ?? ''));
+        $r['islem_kod']       = 'sebo';
+        $r['islem_sebo']      = $act !== '' ? $act : 'SEBO';
+        $r['islem_kopya']     = 0;
+        $r['islem_zaman']     = $seboZaman;
+        $r['islem_kullanici'] = $adlar[$kul] ?? $kul;
+    }
+    unset($r);
     return $rows;
 }
 
@@ -177,7 +240,7 @@ function pf_get_row(int $id): array {
     $row = $st->fetch();
     // v550: aktif depo kapsamı — başka depoya ait palet "bulunamadı" (save/delete/duplicate buna dayanır). Deposu boş kayıt görünür.
     if (!$row || !depot_visible_to_user((string)($row['depo'] ?? ''))) throw new RuntimeException('Palet fişi bulunamadı.');
-    return palet_fisleri_satir_adlari(db(), [$row])[0];
+    return pf_islem_sebo(db(), palet_fisleri_satir_adlari(db(), [$row]))[0];
 }
 
 /** İstemciye giden tek satır (liste hücreleri + Düzelt penceresi için ek alanlar). */
@@ -189,6 +252,7 @@ function pf_islem_adi(array $y): string {
     $kod = (string)($y['islem_kod'] ?? '');
     if ($kod === 'update') return 'Düzeltildi';
     if ($kod === 'create') return !empty($y['islem_kopya']) ? 'Çoğaltıldı' : 'Eklendi';
+    if ($kod === 'sebo') return (string)($y['islem_sebo'] ?? 'SEBO');
     return '';
 }
 function pf_satir_json(array $y): array {
