@@ -134,10 +134,10 @@ function invoice_firmalar(): array
         'asya' => [
             'ad' => 'Asya Fresh', 'logo' => 'assets/invoice/logo.png', 'amblem' => 'assets/invoice/amblem.png', 'cubuk' => ['#9a0300', '#016700'],
             'alanlar' => [
-                'exporterName' => 'ASYA FRESH',
-                'exporterAddr1' => 'HANCERLI MAH. DERVIS ZADE SK. NO:12 IC KAPI NO:3',
-                'exporterAddr2' => 'Ilkadim / Samsun / TURKEY',
-                'exporterVat' => '',
+                'exporterName' => 'ASYA FRESH SEBZE MEYVE NAKLİYAT VE TİC. LTD. ŞTİ.',
+                'exporterAddr1' => 'Hançerli Mah. Dervişzade Sk. No: 12 İç Kapı No: 3',
+                'exporterAddr2' => 'İlkadım / Samsun / TURKEY',
+                'exporterVat' => 'Gaziler Vergi Dairesi VAT: 8330514103',
                 'tradeMark' => 'ASYA FRESH',
                 'bankDetails' => '', 'bankAddress' => '', 'branch' => '', 'swiftCode' => '', 'ibanUsd' => '',   // boş: Agronatural bankası yanlış firmaya basılmasın; elle girilir
                 'footerLine1' => 'HANCERLI MAH. DERVIS ZADE SK. NO:12 IC KAPI NO:3 Ilkadim Distrcit - Samsun City - TURKIYE',
