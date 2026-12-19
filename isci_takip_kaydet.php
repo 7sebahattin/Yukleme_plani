@@ -303,11 +303,16 @@ try {
             $tip = trim((string)($in['tip'] ?? ''));
             $isciIds = is_array($in['isci_ids'] ?? null) ? $in['isci_ids'] : [];
             $fazlaSaat = (int)($in['fazla_saat'] ?? 0);
-            $sonuc = it_mesai_toplu_ekle($pdo, $ownerUid, $actorUid, $tarih, $tip, $isciIds, $fazlaSaat);
+            // Fazla mesai: "Sadece fazla mesai gir" işaretli değilse günlük kaydı olmayan işçiye Tam Mesai da eklenir.
+            $sadeceFazla = filter_var($in['sadece_fazla'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $sonuc = it_mesai_toplu_ekle($pdo, $ownerUid, $actorUid, $tarih, $tip, $isciIds, $fazlaSaat, !$sadeceFazla);
             $eklenenSay = count((array)($sonuc['eklenen'] ?? []));
             $engellenenSay = count((array)($sonuc['engellenen'] ?? []));
+            $otoTamSay = count(array_filter((array)($sonuc['eklenen'] ?? []), static fn($e): bool => !empty($e['oto_tam'])));
             $mesaj = $eklenenSay > 0
-                ? ($eklenenSay . ' işçi için mesai kaydedildi' . ($engellenenSay > 0 ? " ($engellenenSay işçi kural nedeniyle atlandı)." : '.'))
+                ? ($eklenenSay . ' işçi için mesai kaydedildi'
+                    . ($otoTamSay > 0 ? " ($otoTamSay işçiye Tam Mesai de otomatik eklendi)" : '')
+                    . ($engellenenSay > 0 ? " ($engellenenSay işçi kural nedeniyle atlandı)." : '.'))
                 : ($engellenenSay > 0 ? "Hiçbir işçi eklenemedi ($engellenenSay işçi kural nedeniyle engellendi)." : 'İşlem tamamlandı.');
             it_kaydet_yanit($sonuc, !empty($sonuc['ok']) ? 200 : 422, $isAjax, $geri, $mesaj);
 

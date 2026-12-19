@@ -288,6 +288,8 @@
         var tipInput = qs('#itMesaiTip', kok);
         var fazlaKutu = qs('#itFazlaSaatKutu', kok);
         var fazlaSelect = qs('#itFazlaSaat', kok);
+        var sadeceFazla = qs('#itSadeceFazla', kok);
+        var sadeceNot = qs('#itSadeceFazlaNot', kok);
         var tarihInput = qs('#itMesaiTarih', kok);
         var araInput = qs('#itMesaiAra', kok);
         var tumSecBtn = qs('#itMesaiTumSec', kok);
@@ -361,6 +363,12 @@
             var tip = tipInput ? tipInput.value : 'tam';
             var saat = fazlaSelect ? parseInt(fazlaSelect.value || '1', 10) : 1;
             var canCreate = kok.getAttribute('data-it-can-create') !== '0';
+            var otoTam = tip === 'fazla' && !(sadeceFazla && sadeceFazla.checked);
+            if (sadeceNot) {
+                sadeceNot.textContent = otoTam
+                    ? 'Günlük mesaisi olmayan işçiye Tam Mesai (X) de otomatik eklenir.'
+                    : 'Tam mesai eklenmez; yalnız fazla saat yazılır.';
+            }
             qsa('.it-mesai-satir', kok).forEach(function (tr) {
                 if (!tr.hasAttribute('data-gun-tipi')) return;
                 var g = tr.getAttribute('data-gun-tipi') || '';
@@ -380,7 +388,8 @@
                     tr.setAttribute('data-uygun', '1');
                     tr.removeAttribute('data-engel-neden');
                     if (cb) cb.disabled = !canCreate;
-                    if (rozetHucre) rozetHucre.innerHTML = '<span class="it-rozet it-rozet-aktif">Uygun</span>';
+                    if (rozetHucre) rozetHucre.innerHTML = '<span class="it-rozet it-rozet-aktif">'
+                        + (otoTam && g === '' ? 'Uygun · Tam Mesai da eklenir' : 'Uygun') + '</span>';
                 }
             });
             seciliSayisiniGuncelle();
@@ -402,6 +411,9 @@
 
         if (fazlaSelect) {
             fazlaSelect.addEventListener('change', uygunlukYenile);
+        }
+        if (sadeceFazla) {
+            sadeceFazla.addEventListener('change', uygunlukYenile);
         }
 
         if (tarihInput) {
@@ -513,6 +525,7 @@
                 var tip = tipInput ? tipInput.value : 'tam';
                 var tarih = tarihInput ? tarihInput.value : '';
                 var fazlaSaat = (tip === 'fazla' && fazlaSelect) ? parseInt(fazlaSelect.value || '1', 10) : 0;
+                var sadeceF = tip === 'fazla' && !!(sadeceFazla && sadeceFazla.checked);
 
                 kaydetBtn.disabled = true;
                 var eskiYazi = kaydetBtn.textContent;
@@ -523,6 +536,7 @@
                     tarih: tarih,
                     tip: tip,
                     fazla_saat: fazlaSaat,
+                    sadece_fazla: sadeceF ? 1 : 0,
                     isci_ids: seciliIds,
                     cavus_uid: cavusUid(kok)
                 }).then(function (j) {
@@ -534,6 +548,7 @@
                     window.location.href = 'isci_takip_mesai.php?tarih=' + encodeURIComponent(tarih)
                         + '&tip=' + encodeURIComponent(tip)
                         + (tip === 'fazla' ? '&saat=' + encodeURIComponent(fazlaSaat) : '')
+                        + (sadeceF ? '&sadece=1' : '')
                         + '&listele=1'
                         + (cavusUid(kok) > 0 ? '&cavus_uid=' + encodeURIComponent(cavusUid(kok)) : '');
                 }).catch(function (err) {

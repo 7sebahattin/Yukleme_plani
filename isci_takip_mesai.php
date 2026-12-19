@@ -44,6 +44,10 @@ if ($saat < 1 || $saat > 7) {
     $saat = 1;
 }
 
+// Fazla mesai: işaretliyse yalnız fazla saat girilir; işaretli değilse günlük kaydı olmayan işçiye Tam Mesai da eklenir.
+$sadeceFazla = $tip === 'fazla' && (string)($_GET['sadece'] ?? '') === '1';
+$otoTam = $tip === 'fazla' && !$sadeceFazla;
+
 $tipTanimlari = [
     'tam'   => ['kod' => 'X', 'baslik' => 'Tam Mesai',       'alt' => '1 tam yevmiye'],
     'yarim' => ['kod' => 'Y', 'baslik' => 'Yarım Mesai',     'alt' => 'Yarım gün yevmiye'],
@@ -144,6 +148,15 @@ foreach ($isciler as $w) {
                     <?php endfor; ?>
                 </select>
                 <span class="muted">En fazla 7 saat girilebilir.</span>
+                <label class="it-sadece-fazla" for="itSadeceFazla">
+                    <input type="checkbox" id="itSadeceFazla" name="sadece" value="1"<?= $sadeceFazla ? ' checked' : '' ?>>
+                    <span>Sadece fazla mesai gir</span>
+                </label>
+                <span class="muted it-sadece-fazla-not" id="itSadeceFazlaNot">
+                    <?= $sadeceFazla
+                        ? 'Tam mesai eklenmez; yalnız fazla saat yazılır.'
+                        : 'Günlük mesaisi olmayan işçiye Tam Mesai (X) de otomatik eklenir.' ?>
+                </span>
             </div>
 
             <div class="it-form-eylem">
@@ -285,7 +298,7 @@ foreach ($isciler as $w) {
                         </td>
                         <td data-it-durum-hucre>
                             <?php if ($uygun): ?>
-                            <span class="it-rozet it-rozet-aktif">Uygun</span>
+                            <span class="it-rozet it-rozet-aktif"><?= ($otoTam && $mevcutG === '') ? 'Uygun · Tam Mesai da eklenir' : 'Uygun' ?></span>
                             <?php else: ?>
                             <span class="it-rozet it-rozet-uyari"><?= h($engel) ?></span>
                             <?php endif; ?>
