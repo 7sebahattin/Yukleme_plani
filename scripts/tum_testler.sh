@@ -5,6 +5,9 @@
 #   bash scripts/tum_testler.sh                 → tüm PHP testleri (scripts/*_smoke.php + scripts/*_test.php)
 #   bash scripts/tum_testler.sh --js            → PHP testleri + Playwright tarayıcı testleri (scripts/*.js)
 #   bash scripts/tum_testler.sh --yalniz-js     → yalnız tarayıcı testleri
+#   JS_PARCA=2/6 bash scripts/tum_testler.sh --yalniz-js
+#                                               → tarayıcı testlerini 6 parçaya böler, yalnız 2. parçayı koşar
+#                                                 (sıralı liste, i. test → ((i-1) mod 6)+1. parça; CI'da paralel işler)
 #   bash scripts/tum_testler.sh scripts/a_smoke.php scripts/b_smoke.js
 #                                               → yalnız verilenler (.js için hazırlık adımları uygulanır)
 #   bash scripts/tum_testler.sh --liste [--js]  → ne çalışacağını yazar, çalıştırmaz
@@ -230,6 +233,26 @@ else
         for f in scripts/*.js; do case "$(basename "$f")" in _*) continue ;; esac; TESTLER+=("$f"); done   # _*.js = yardımcı (test değil)
     fi
     shopt -u nullglob
+fi
+
+# CI paralelliği: JS_PARCA="i/N" → (adsız seçim yokken) liste N parçaya yuvarlak-robin bölünür, yalnız i. parça koşar.
+# Her test kendi hazırlığını yaptığı için parçalar birbirinden bağımsızdır (ayrı çalıştırıcılarda koşar).
+if [ -n "${JS_PARCA:-}" ] && [ "${#SECILI[@]}" -eq 0 ]; then
+    case "$JS_PARCA" in
+        [1-9]*/[1-9]*) ;;
+        *) echo "JS_PARCA biçimi i/N olmalı (ör. 2/6): $JS_PARCA" >&2; exit 2 ;;
+    esac
+    PARCA_NO="${JS_PARCA%/*}"; PARCA_SAYI="${JS_PARCA#*/}"
+    if ! [[ "$PARCA_NO" =~ ^[0-9]+$ && "$PARCA_SAYI" =~ ^[0-9]+$ ]] || [ "$PARCA_NO" -gt "$PARCA_SAYI" ]; then
+        echo "JS_PARCA biçimi i/N olmalı, 1 <= i <= N: $JS_PARCA" >&2; exit 2
+    fi
+    SUZULEN=(); sira=0
+    for f in ${TESTLER[@]+"${TESTLER[@]}"}; do
+        [ $((sira % PARCA_SAYI)) -eq $((PARCA_NO - 1)) ] && SUZULEN+=("$f")
+        sira=$((sira + 1))
+    done
+    TESTLER=(${SUZULEN[@]+"${SUZULEN[@]}"})
+    echo "(parça $PARCA_NO/$PARCA_SAYI: ${#TESTLER[@]} test)"
 fi
 
 if [ "$LISTE" = 1 ]; then
