@@ -30,7 +30,15 @@ if ($mutasyon !== '') {
     $src = (string)file_get_contents($libYol);
     $orijinal = $src;
     if ($mutasyon === 'tarih') {         // eski → yeni yerine yeni → eski
-        $src = str_replace('return strcmp($ta, $tb);', 'return strcmp($tb, $ta);', $src);
+        $src = str_replace('$c = strcmp($ta, $tb);             // \'YYYY-MM-DD\' → eski önce', '$c = strcmp($tb, $ta);', $src);
+    } elseif ($mutasyon === 'sondan') {  // v665: "sondan" kipi tersine çevrilmez
+        $src = str_replace("return \$tarihSira === 'sondan' ? -\$c : \$c;", 'return $c;', $src);
+    } elseif ($mutasyon === 'rusum') {   // v665: rüsumu bilinmeyen künye (rusum 0) "rüsumlu" sayılır
+        $src = str_replace("if ((\$k['rusumBilgi'] ?? false) !== true) return '';", '', $src);
+    } elseif ($mutasyon === 'anlam') {   // v665: sahip kuralı tersine (rusum > 0 → rüsumlu)
+        $src = str_replace("> 0 ? 'rusumsuz' : 'rusumlu';", "> 0 ? 'rusumlu' : 'rusumsuz';", $src);
+    } elseif ($mutasyon === 'oncelik') { // v665: rüsum önceliği yok sayılır
+        $src = str_replace("if (\$rusumTercih !== '') {", 'if (false) {', $src);
     } elseif ($mutasyon === 'kalan') {   // küçük kalan yerine büyük kalan
         $src = str_replace("\$c = (float)\$a['kalan'] <=> (float)\$b['kalan'];", "\$c = (float)\$b['kalan'] <=> (float)\$a['kalan'];", $src);
     } elseif ($mutasyon === 'fiyat') {   // fiyat yakınlığı yok sayılır
@@ -117,6 +125,48 @@ ok('aynı fiyat farkı + tarih → küçük kalan önce', nolar($s) === [K2, K1]
 // Dışlama (yazım farkına dayanıklı).
 $s = hks_kunye_sirala([kunye(K1, '2026-01-01', 5), kunye(K2, '2026-02-01', 5)], 0.0, [' ' . K1 . ' ']);
 ok('dışlanan künye aday değil', nolar($s) === [K2]);
+
+echo "── v665 Otomatik seçim seçenekleri (rüsum önceliği + baştan/sondan) ──\n";
+// Sahip kuralı: kaynak bildirimde rüsum > 0 → bu künyeden gönderim RÜSUMSUZ; 0 → RÜSUMLU; etiketsiz → bilinmiyor.
+function rk(string $no, string $tarih, float $kalan, ?float $rusum, ?float $fiyat = null): array {
+    $k = kunye($no, $tarih, $kalan, $fiyat);
+    if ($rusum !== null) { $k['rusum'] = $rusum; $k['rusumBilgi'] = true; }
+    return $k;
+}
+$rl = [
+    rk(K1, '2026-03-01', 100, 12.5),          // rüsumsuz gönderim, en yeni
+    rk(K2, '2026-01-01', 100, 0.0),           // rüsumlu gönderim
+    rk(K3, '2026-02-01', 100, 3.0),           // rüsumsuz gönderim
+    rk(K4, '2026-01-15', 100, null),          // bilinmiyor
+    ['kunyeNo' => K5, 'tarih' => '2025-12-01', 'kalan' => 50, 'rusum' => 0.0],  // rusumBilgi yok → bilinmiyor
+];
+ok('gönderim türü: kaynak rüsum >0 → rüsumsuz, 0 → rüsumlu, etiketsiz → bilinmiyor',
+    hks_kunye_gonderim_rusum($rl[0]) === 'rusumsuz' && hks_kunye_gonderim_rusum($rl[1]) === 'rusumlu'
+    && hks_kunye_gonderim_rusum($rl[3]) === '' && hks_kunye_gonderim_rusum($rl[4]) === '');
+ok('seçenek beyaz listesi', hks_kunye_secim_secenek(['rusum' => 'x', 'tarihSira' => 'sondan']) === ['rusum' => '', 'tarihSira' => 'sondan']
+    && hks_kunye_secim_secenek(null) === ['rusum' => '', 'tarihSira' => '']);
+$s = hks_kunye_sirala($rl, 0.0, []);
+ok('seçenek yok → eski davranış (eski önce)', nolar($s) === [K5, K2, K4, K3, K1], implode(',', nolar($s)));
+$s = hks_kunye_sirala($rl, 0.0, [], ['rusum' => 'rusumsuz']);
+ok('Rüsumsuz: önce kaynak rüsumlu künyeler (K3, K1), sonra DİĞERLERİ (dışlama yok)', nolar($s) === [K3, K1, K5, K2, K4], implode(',', nolar($s)));
+$s = hks_kunye_sirala($rl, 0.0, [], ['rusum' => 'rusumlu']);
+ok('Rüsumlu: önce rüsum 0 (K2; etiketsiz K5 öne ALINMAZ), sonra diğerleri', nolar($s) === [K2, K5, K4, K3, K1], implode(',', nolar($s)));
+$s = hks_kunye_sirala($rl, 0.0, [], ['tarihSira' => 'sondan']);
+ok('Sondan: en yeni tarih önce', nolar($s) === [K1, K3, K4, K2, K5], implode(',', nolar($s)));
+$s = hks_kunye_sirala($rl, 0.0, [], ['tarihSira' => 'bastan']);
+ok('Baştan: en eski tarih önce', nolar($s) === [K5, K2, K4, K3, K1], implode(',', nolar($s)));
+$s = hks_kunye_sirala($rl, 0.0, [], ['rusum' => 'rusumsuz', 'tarihSira' => 'sondan']);
+ok('Rüsumsuz + Sondan: öncelik grubunda yeni önce, kalanlar da yeni önce', nolar($s) === [K1, K3, K4, K2, K5], implode(',', nolar($s)));
+// Tarih kipi fiyat yakınlığının ÖNÜNE geçer; boş tarih her kipte sonda.
+$fl = [kunye(K1, '2026-01-01', 10, 50.0), kunye(K2, '2026-05-01', 10, 99.0), kunye(K3, '', 10, 50.0)];
+$s = hks_kunye_sirala($fl, 50.0, []);
+ok('fiyat kipi: fiyata yakın önce (K1, K3 eşit fark → tarihli önce)', nolar($s) === [K1, K3, K2], implode(',', nolar($s)));
+$s = hks_kunye_sirala($fl, 50.0, [], ['tarihSira' => 'sondan']);
+ok('sondan: tarih fiyatın önünde, boş tarih sonda', nolar($s) === [K2, K1, K3], implode(',', nolar($s)));
+$s = hks_kunye_sirala($fl, 50.0, [], ['tarihSira' => 'bastan']);
+ok('baştan: boş tarih sonda', nolar($s) === [K1, K2, K3], implode(',', nolar($s)));
+$s = hks_kunye_sirala([kunye(K1, '2026-01-01', 900, 60.0), kunye(K2, '2026-01-01', 900, 51.0), kunye(K3, '2026-01-01', 5, 51.0)], 50.0, [], ['tarihSira' => 'sondan']);
+ok('aynı tarih: fiyat farkı, sonra küçük kalan', nolar($s) === [K3, K2, K1], implode(',', nolar($s)));
 
 echo "── Dağıtım ──\n";
 $d = hks_kunye_dagit([kunye(K1, 'x', 100.5), kunye(K2, 'x', 300), kunye(K3, 'x', 50)], 250.25);
@@ -263,6 +313,49 @@ $cok = [];
 for ($i = 1; $i <= 101; $i++) $cok[] = kunye(sprintf('26%017d', $i), '2026-01-01', 1);
 $p = hks_plan_kunye_coz_cekirdek(['planKg' => 101] + $ortak, fn($s) => $cok, null, []);
 ok('100 künye sınırı korunur', isset($p['hata']) && strpos($p['hata'], '101 künyeye dağıldı') !== false);
+
+echo "── v665 plan çekirdeği: rüsum önceliği + tarih sırası ──\n";
+$rstok = [kunye(K1, '2026-03-01', 400), kunye(K2, '2026-01-01', 300), kunye(K3, '2026-02-01', 200), kunye(K4, '2026-04-01', 100)];
+$rcagri = ['detay' => 0];
+$rgetir = fn(array $sec) => $rstok;
+$rdetay = function (int $ay) use (&$rcagri) {
+    $rcagri['detay']++;
+    return ['harita' => [
+        K1 => ['kunyeNo' => K1, 'rusum' => 10.0, 'rusumBilgi' => true],   // rüsumsuz gönderim
+        K2 => ['kunyeNo' => K2, 'rusum' => 0.0, 'rusumBilgi' => true],    // rüsumlu gönderim
+        K3 => ['kunyeNo' => K3, 'rusum' => 4.0, 'rusumBilgi' => true],    // rüsumsuz gönderim
+        // K4 detayda yok → bilinmiyor
+    ], 'kismiHata' => false];
+};
+$ro = ['planKg' => 500, 'sifatId' => 5];
+$p = hks_plan_kunye_coz_cekirdek($ro + ['planSorgu' => ['urunId' => 12, 'rusum' => 'rusumsuz']], $rgetir, $rdetay, []);
+ok('plan Rüsumsuz: fiyatsızda da detay istenir, önce kaynak rüsumlu künyeler (K3 eski → K1)',
+    $rcagri['detay'] === 1 && nolar($p['satirlar'] ?? []) === [K3, K1] && $p['satirlar'][1]['miktar'] === 300.0
+    && $p['rusumOncelik'] === ['tercih' => 2, 'diger' => 0], json_encode($p));
+$p = hks_plan_kunye_coz_cekirdek($ro + ['planSorgu' => ['urunId' => 12, 'rusum' => 'rusumsuz', 'tarihSira' => 'sondan']], $rgetir, $rdetay, []);
+ok('plan Rüsumsuz + Sondan: K1 önce', nolar($p['satirlar'] ?? []) === [K1, K3], json_encode($p));
+$p = hks_plan_kunye_coz_cekirdek(['planKg' => 400] + $ro + ['planSorgu' => ['urunId' => 12, 'rusum' => 'rusumlu']], $rgetir, $rdetay, []);
+ok('plan Rüsumlu yetmez → DİĞERLERİYLE devam (K2 300 + K3 100), hata yok',
+    !isset($p['hata']) && nolar($p['satirlar'] ?? []) === [K2, K3] && $p['satirlar'][1]['miktar'] === 100.0
+    && $p['rusumOncelik'] === ['tercih' => 1, 'diger' => 1], json_encode($p));
+$p = hks_plan_kunye_coz_cekirdek($ro + ['planSorgu' => ['urunId' => 12, 'rusum' => 'rusumsuz']], $rgetir, $patlak, []);
+ok('plan Rüsumsuz + detay istisnası → öncelik yok, normal sırayla gönderim (K2, K3)',
+    !isset($p['hata']) && nolar($p['satirlar'] ?? []) === [K2, K3] && $p['rusumOncelik'] === ['tercih' => 0, 'diger' => 2], json_encode($p));
+$p = hks_plan_kunye_coz_cekirdek(['planKg' => 1001] + $ro + ['planSorgu' => ['urunId' => 12, 'rusum' => 'rusumsuz']], $rgetir, $rdetay, []);
+ok('plan toplam stok yetmezse eski kural: hiçbir şey seçilmez', isset($p['hata']) && strpos($p['hata'], 'Stok yetersiz') === 0 && !isset($p['satirlar']), json_encode($p));
+$rcagri['detay'] = 0;
+$p = hks_plan_kunye_coz_cekirdek($ro + ['planSorgu' => ['urunId' => 12, 'tarihSira' => 'sondan']], $rgetir, $rdetay, []);
+ok('plan yalnız Sondan: detay çağrılmaz, en yeni önce (K4, K1)', $rcagri['detay'] === 0 && nolar($p['satirlar'] ?? []) === [K4, K1], json_encode($p));
+$p = hks_plan_kunye_coz_cekirdek($ro + ['planSorgu' => ['urunId' => 12, 'rusum' => 'ZZZ']], $rgetir, $rdetay, []);
+ok('plan bilinmeyen seçenek → eski davranış', nolar($p['satirlar'] ?? []) === [K2, K3] && !isset($p['rusumOncelik']), json_encode($p));
+ok('hks_soap: rusumBilgi etiket varlığından', (function () use ($KOK) {
+    $src = (string)file_get_contents("$KOK/halkayit/hks_soap.php");
+    return strpos($src, "'rusumBilgi'     => hks_deger(\$b, 'RusumMiktari') !== null") !== false;
+})());
+ok('tekrar gönder kopyası rusum/tarihSira taşır', (function () use ($KOK) {
+    $src = (string)file_get_contents("$KOK/halkayit/tekrar_gonder_lib.php");
+    return strpos($src, "'sirala', 'rusum', 'tarihSira'") !== false;
+})());
 
 echo "── Depo/Tasnif kaynak kuralı (HataKodu 108, v366) ──\n";
 $m108 = 'Depo/Tasnif sıfatından sevk ederken, ancak referans künye bildirimini yapan kişiye ve sıfatına geri bildirim yapabilirsiniz.. Referans künye no : "' . K2 . '"';
