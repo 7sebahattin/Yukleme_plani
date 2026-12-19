@@ -300,3 +300,99 @@ function sebo_ye_kilit_sayi(PDO $pdo): ?int
         return null;
     }
 }
+
+// ---------------------------------------------------------------------------
+// v676 — Yükleme Planları (records.php) eski ekranında SEBO araç yüklemesi satırları (sahip kararı: "Araç yüklemesi başına").
+// Ekran, sütunlar ve akış aynı kalır; eşleme açıkken her canlı SEBO araç yüklemesi tek satırdır, paletleri ▸ detayındadır.
+// Palet fişine bağlı (her palet fişi için açılmış) kayıtlar burada ayrı satır olmaz (Palet Fişleri'nde görünür).
+// Yalnız okur; hiçbir kayıt silinmez, SEBO'ya yazılmaz.
+// ---------------------------------------------------------------------------
+
+/**
+ * Yükleme Planları satır anahtarları: SEBO araç yüklemeleri ('S', sebo_ref) + SEBO dışı yükleme kayıtları ('R', id), tarihe göre.
+ * $depoSql: depo_sql_records() parçası ' AND (… {alias}.id …) ' — alias yerine 'r' / 'r2' konur; NAMED parametreler.
+ * @return array{anahtarlar:list<array{k:string,id:int}>,toplam:int}
+ */
+function sebo_ye_plan_anahtarlari(PDO $pdo, int $limit, int $offset, callable $depoSql): array
+{
+    $bas = function_exists('sebo_pe_baslangic') ? sebo_pe_baslangic($pdo) : '2026-10-01';
+    [$dR, $pR] = $depoSql('r', ':udr');
+    [$dS, $pS] = $depoSql('r2', ':uds');
+    // SEBO satırı depo süzgeci: satırlarındaki palet fişlerinden en az biri kullanıcının deposunda olmalı.
+    // records.php bugün SEBO satırlarını yalnız sebo_ye_gorebilir() (depo kısıtsız) kullanıcıya açar; bu süzgeç ek güvencedir.
+    $sDepo = $dS === '' ? '' : " AND EXISTS (SELECT 1 FROM sebo_yukleme_detaylari d2 JOIN sebo_palet_bag b2 ON b2.sebo_ref = d2.paletfisi_ref
+        JOIN loading_records r2 ON r2.id = b2.loading_record_id WHERE d2.belge_ref = h.sebo_ref $dS)";
+    $birlesik = "SELECT 'S' AS k, h.sebo_ref AS id, h.tarih AS t FROM sebo_yukleme_fisleri h
+            WHERE h.silindi = 0 AND h.iptal = 0 AND h.tarih >= :sbas $sDepo
+        UNION ALL
+        SELECT 'R' AS k, r.id AS id, r.tarih AS t FROM loading_records r
+            WHERE r.type = 'yukleme' AND NOT EXISTS (SELECT 1 FROM sebo_palet_bag sb WHERE sb.loading_record_id = r.id) $dR";
+    $p = array_merge([':sbas' => $bas], $pS, $pR);
+    $st = $pdo->prepare("SELECT COUNT(*) FROM ($birlesik) u");
+    foreach ($p as $k => $v) $st->bindValue($k, $v);
+    $st->execute();
+    $toplam = (int)$st->fetchColumn();
+    $st = $pdo->prepare("SELECT k, id FROM ($birlesik) u ORDER BY COALESCE(t, '0000-00-00') DESC, k ASC, id DESC LIMIT :lim OFFSET :off");
+    foreach ($p as $k => $v) $st->bindValue($k, $v);
+    $st->bindValue(':lim', $limit, PDO::PARAM_INT);
+    $st->bindValue(':off', $offset, PDO::PARAM_INT);
+    $st->execute();
+    $o = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[] = ['k' => (string)$r['k'], 'id' => (int)$r['id']];
+    return ['anahtarlar' => $o, 'toplam' => $toplam];
+}
+
+/**
+ * SEBO araç yüklemesi satırları (başlık + palet satırları + bizdeki palet fişi + kart adları + eşleme özeti).
+ * @param list<int> $refler
+ * @return array<int,array<string,mixed>> sebo_ref → satır
+ */
+function sebo_ye_plan_satirlari(PDO $pdo, array $refler): array
+{
+    $refler = array_values(array_unique(array_map('intval', $refler)));
+    if (!$refler) return [];
+    $ph = implode(',', array_fill(0, count($refler), '?'));
+    $st = $pdo->prepare("SELECT * FROM sebo_yukleme_fisleri WHERE sebo_ref IN ($ph)");
+    $st->execute($refler);
+    $bas = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $b) $bas[(int)$b['sebo_ref']] = $b + ['satirlar' => []];
+    $st = $pdo->prepare("SELECT d.*, p.belge_no AS pf_belge_no, bg.loading_record_id AS pf_bizde, bg.durum AS pf_bag_durum
+        FROM sebo_yukleme_detaylari d
+        LEFT JOIN sebo_palet_fisleri p ON p.sebo_ref = d.paletfisi_ref AND d.paletfisi_ref > 0
+        LEFT JOIN sebo_palet_bag bg ON bg.sebo_ref = d.paletfisi_ref AND d.paletfisi_ref > 0
+        WHERE d.belge_ref IN ($ph) ORDER BY d.belge_ref, d.satir_no, d.sebo_ref");
+    $st->execute($refler);
+    $tum = $st->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($tum as $s) if (isset($bas[(int)$s['belge_ref']])) $bas[(int)$s['belge_ref']]['satirlar'][] = $s;
+    $alanlar = array_merge(function_exists('sebo_yukleme_kart_alanlari') ? sebo_yukleme_kart_alanlari() : [['cari', 'cari_ref'], ['cari', 'nakliyatci_ref']],
+        [['depo', 'depo_ref'], ['stok', 'stok_ref'], ['ambalaj', 'ambalaj_ref']]);
+    $kart = sebo_palet_kart_cozum($pdo, array_merge(array_map(static fn($b) => array_diff_key($b, ['satirlar' => 1]), array_values($bas)), $tum), $alanlar);
+    $ad = static function (string $tur, mixed $ref) use ($kart): string {
+        if ($ref === null || $ref === '' || (int)$ref === 0) return '';
+        $k = $kart[$tur][(string)(int)$ref] ?? null;
+        if ($k === null) return '#' . (int)$ref;
+        return (string)($k['eslesen'] ?? '') !== '' ? (string)$k['eslesen'] : ((string)$k['ad'] !== '' ? (string)$k['ad'] : (string)$k['kod']);
+    };
+    foreach ($bas as $ref => &$b) {
+        $n = 0; $m = 0; $urun = [];
+        foreach ($b['satirlar'] as &$s) {
+            $s['stok_ad'] = $ad('stok', $s['stok_ref'] ?? null);
+            $s['ambalaj_ad'] = $ad('ambalaj', $s['ambalaj_ref'] ?? null);
+            if ($s['stok_ad'] !== '') $urun[$s['stok_ad']] = true;
+            if ((int)($s['paletfisi_ref'] ?? 0) > 0) {
+                $n++;
+                if ($s['pf_bizde'] !== null && (string)($s['pf_bag_durum'] ?? '') === 'eslesti') $m++;
+            }
+        }
+        unset($s);
+        $b['cari_ad'] = $ad('cari', $b['cari_ref'] ?? null);
+        $b['nakliyatci_ad'] = $ad('cari', $b['nakliyatci_ref'] ?? null);
+        $b['depo_ad'] = $ad('depo', $b['depo_ref'] ?? null);
+        $b['sube_ad'] = $ad('sube', $b['sube_ref'] ?? null);
+        $b['urun_ad'] = implode(', ', array_keys($urun));
+        $b['pf_say'] = $n;
+        $b['pf_bizde_say'] = $m;
+    }
+    unset($b);
+    return $bas;
+}

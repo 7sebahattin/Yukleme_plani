@@ -41,7 +41,8 @@
         kasa: 76,
         brut: 88,
         dara: 78,
-        net: 92
+        net: 92,
+        sebo: 150   // v676: SEBO eşleme kutusu (yalnız eşleme açıkken)
     };
     var SAYISAL_KOLONLAR = ['tarih', 'palet', 'kasa', 'brut', 'dara', 'net'];
 

@@ -18,7 +18,8 @@ $pdo = db();
 render_header('SEBO Araç Yüklemeleri');
 echo '<link rel="stylesheet" href="assets/sebo_esleme.css?v=' . h(APP_SURUM) . '">';
 echo '<div class="sebo-sayfa">';
-echo '<div class="sebo-baslik"><h1>SEBO Araç Yüklemeleri</h1><p class="muted">SEBO\'daki araç yüklemelerinin salt okunur ikizi. Kayıtlar SEBO\'da değişir; burada düzenlenmez.</p></div>';
+echo '<div class="sebo-baslik"><h1>SEBO Araç Yüklemeleri</h1><p class="muted">SEBO\'daki araç yüklemelerinin salt okunur ikizi. Kayıtlar SEBO\'da değişir; burada düzenlenmez.'
+    . (function_exists('sebo_ye_ekran_modu') && sebo_ye_ekran_modu($pdo) && sebo_ye_gorebilir() ? ' <a href="sebo_yukleme_bag.php">Palet fişi bağları →</a>' : '') . '</p></div>';
 
 if (!sebo_kopru_hazir($pdo) || !sebo_yukleme_hazir($pdo)) {
     echo '<div class="card"><h2>Kurulum gerekli</h2><p>SEBO araç yükleme aynası kurulmamış. Yönetici: Şema Migrasyon › <b>SEBO Köprüsü</b> kartı.</p>'

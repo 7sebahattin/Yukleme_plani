@@ -60,6 +60,11 @@ foreach ($getler as $ad => $g) {
 $cagir('Yükleme Planları ayrıntı', fn() => sebo_ye_satirlar($pdo, 1));
 $cagir('yüklenen palet fişi kilidinin olması gereken kümesi', fn() => sebo_ye_olmasi_gereken($pdo));
 $cagir('SEBO dışı eski kayıt sayısı', fn() => sebo_ye_eski_sayi($pdo));
+// v676: eski Yükleme Planları ekranında araç yüklemesi başına SEBO satırı (birleşik sıralı sayfalama + depo süzgeci)
+$cagir('Yükleme Planları SEBO + SEBO dışı satır anahtarları', fn() => sebo_ye_plan_anahtarlari($pdo, 50, 0, static fn(string $a, string $pfx): array => ['', []]));
+$cagir('Yükleme Planları satır anahtarları, depo kısıtlı', fn() => sebo_ye_plan_anahtarlari($pdo, 50, 50, static fn(string $a, string $pfx): array => [
+    " AND EXISTS (SELECT 1 FROM loading_pallets _udp WHERE _udp.loading_record_id = {$a}.id AND _udp.depo IN ({$pfx}0)) ", [$pfx . '0' => 'DENEME DEPO']]));
+$cagir('Yükleme Planları SEBO satır ayrıntıları', fn() => sebo_ye_plan_satirlari($pdo, [1, 2]));
 
 echo "— sonuçlar\n";
 $b = sebo_cari_bakiyeler($pdo, sebo_cari_bakiye_suzgec(['ara' => 'DENEME']));
