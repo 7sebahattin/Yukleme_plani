@@ -166,6 +166,7 @@ if ($sekme === 'ozet') {
             } elseif (!$bos) {
                 $ek = '';
                 foreach ($secili as $k) $ek .= '<input type="hidden" name="g[]" value="' . h($k) . '">';
+                $ek .= '<input type="hidden" name="imza" value="' . h($on['imza']) . '">';
                 $ek .= '<label class="sebo-onay">Onay için <b>' . h(SEBO_GECIS_ONAY) . '</b> yazın: <input type="text" name="onay" required autocomplete="off" data-buyuk-harf="hayir"></label> ';
                 echo $form('palet_gecis', 'Temiz geçişi çalıştır', 'btn btn-danger', 'Seçilen veri kalıcı olarak silinecek (yedekten geri dönülebilir). Devam?', $ek);
             }

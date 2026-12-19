@@ -91,7 +91,7 @@ try {
             if (!sebo_pe_hazir($pdo)) $git('error', 'Palet eşleme tabloları kurulmamış (Şema Migrasyon › SEBO Palet Eşleme).', 'palet_gecis');
             @set_time_limit(300);
             $g = isset($_POST['g']) && is_array($_POST['g']) ? array_map('strval', $_POST['g']) : [];
-            $r = sebo_gecis_calistir($pdo, $g, (string)($_POST['onay'] ?? ''), $uid);
+            $r = sebo_gecis_calistir($pdo, $g, (string)($_POST['onay'] ?? ''), $uid, (string)($_POST['imza'] ?? ''));
             if (empty($r['ok'])) $git('error', 'Temiz geçiş yapılmadı: ' . (string)$r['hata'], 'palet_gecis');
             $parca = [];
             foreach ($r['silinen'] as $t => $n) $parca[] = $t . ' ' . (int)$n;
@@ -120,9 +120,20 @@ try {
             $top = ['islenen' => 0, 'eslesti' => 0, 'eslesmedi' => 0, 'hatali' => 0, 'iptal' => 0, 'silindi' => 0, 'diger' => 0];
             $bas = microtime(true);
             do {
-                $r = sebo_pe_esle_bekleyen($pdo);
+                $r = sebo_pe_esle_bekleyen($pdo, SEBO_PE_TUR_AZAMI, max(1.0, 25 - (microtime(true) - $bas)));
                 foreach ($top as $k => $_) $top[$k] += (int)$r[$k];
             } while ($r['kalan'] && $r['islenen'] > 0 && microtime(true) - $bas < 25);
+            if ($r['kilitli']) $git('error', 'Eşleme şu an köprü tarafından çalışıyor; birkaç saniye sonra tekrar deneyin.', 'palet_gecis');
+            // Toplu eşle: eşleşmeyen / hatalı kalan TÜM fişler zorla yeniden denenir (kart eşlemesi yeni düzeltilmiş olabilir).
+            $son = 0;
+            $tekrarKalan = true;
+            while ($tekrarKalan && microtime(true) - $bas < 25) {
+                $t = sebo_pe_isle($pdo, sebo_pe_tekrar_denenecekler($pdo, SEBO_PE_TUR_AZAMI + 1, $son), SEBO_PE_TUR_AZAMI, true, max(1.0, 25 - (microtime(true) - $bas)));
+                foreach ($top as $k => $_) $top[$k] += (int)$t[$k];
+                $tekrarKalan = $t['kalan'] && $t['islenen'] > 0;
+                $son = $t['son_ref'];
+            }
+            $r['kalan'] = $r['kalan'] || $tekrarKalan;
             $git($top['hatali'] > 0 ? 'error' : 'success', ($islem === 'palet_esleme_ac' ? 'Eşleme açıldı. ' : '') . 'İşlenen ' . $top['islenen'] . ' fiş: ' . $top['eslesti'] . ' eşleşti, '
                 . $top['eslesmedi'] . ' eşleşmedi (kart eşlemesi eksik), ' . $top['hatali'] . ' hatalı' . ($top['iptal'] + $top['silindi'] > 0 ? ', ' . ($top['iptal'] + $top['silindi']) . ' iptal/silindi' : '')
                 . ($r['kalan'] ? '. Kalanlar köprünün sonraki turlarında işlenir (ya da tekrar Toplu eşle).' : '.'), 'palet_gecis');

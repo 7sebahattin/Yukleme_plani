@@ -119,16 +119,17 @@ ok('SEBO\'da satır silinince bizde de kalkar', $say('loading_pallets', 'loading
 echo "\n=== 7. SEBO'da iptal ===\n";
 sebo_kopru_palet($db, ['satirlar' => [$fis(5, ['user_act' => 'İptal'], [])]]);
 $b = $satir('SELECT * FROM sebo_palet_bag WHERE sebo_ref = 5');
-ok('iptal: bağ "iptal", bizdeki kayıt ve satırlar kalktı', $b['durum'] === 'iptal' && $b['loading_record_id'] === null && $say('loading_records', 'id = ?', [$rid5]) === 0 && $say('loading_pallets', 'loading_record_id = ?', [$rid5]) === 0);
+ok('iptal (1. adım): bağ "iptal", kayıt satırı kalır (üstü çizili), paletleri kalkar', $b['durum'] === 'iptal' && (int)$b['loading_record_id'] === $rid5 && $say('loading_records', 'id = ?', [$rid5]) === 1 && $say('loading_pallets', 'loading_record_id = ?', [$rid5]) === 0);
 ok('iptal edilen fişin son hâli bağda saklı', str_contains((string)$b['onceki_yerel'], 'NAR'));
 ok('iptal çöp kutusuna gitmez', $say('sebo_palet_cop') === 0);
 
 echo "\n=== 8. SEBO'da silme ===\n";
 $rid3 = (int)$tek('SELECT loading_record_id FROM sebo_palet_bag WHERE sebo_ref = 3');
 $db->prepare('INSERT INTO customs_declarations (loading_record_id) VALUES (?)')->execute([$rid2]);
-$r = sebo_kopru_palet_sil($db, ['refler' => [2, 3]]);
-ok('silme tetikledi', ($r['esleme']['silindi'] ?? 0) === 2, json_encode($r));
-ok('silinen fişler çöp kutusunda (2)', $say('sebo_palet_cop', "neden = 'sebo_silindi'") === 2 && str_contains((string)$tek('SELECT veri FROM sebo_palet_cop WHERE sebo_ref = 3'), 'LİMON'));
+$r = sebo_kopru_palet_sil($db, ['refler' => [2, 3, 5]]);
+ok('silme tetikledi', ($r['esleme']['silindi'] ?? 0) === 3, json_encode($r));
+ok('silinen fişler çöp kutusunda (3)', $say('sebo_palet_cop', "neden = 'sebo_silindi'") === 3 && str_contains((string)$tek('SELECT veri FROM sebo_palet_cop WHERE sebo_ref = 3'), 'LİMON'));
+ok('iptalden sonra silinen fiş (2. adım): çöp kutusunda, kayıt satırı kalktı', $say('sebo_palet_cop', 'sebo_ref = 5') === 1 && $say('loading_records', 'id = ?', [$rid5]) === 0);
 ok('bağsız kayıt tamamen kalktı', $say('loading_records', 'id = ?', [$rid3]) === 0 && $tek('SELECT durum FROM sebo_palet_bag WHERE sebo_ref = 3') === 'silindi');
 ok('HKS beyannamesi bağlı kayıt satırı korundu, paletleri kalktı, not düşüldü', $say('loading_records', 'id = ?', [$rid2]) === 1 && $say('loading_pallets', 'loading_record_id = ?', [$rid2]) === 0
     && str_contains((string)$tek('SELECT hata_mesaji FROM sebo_palet_bag WHERE sebo_ref = 2'), 'beyanname'));
@@ -136,10 +137,33 @@ ok('HKS beyannamesi bağlı kayıt satırı korundu, paletleri kalktı, not dü�
 echo "\n=== 9. Kapsam ===\n";
 sebo_kopru_palet($db, ['satirlar' => [$fis(6, ['tarih' => '2026-09-30'])]]);
 ok('1 Ekim öncesi fiş açılmaz, bağ da yazılmaz', $say('sebo_palet_bag', 'sebo_ref = 6') === 0);
+$db->exec("INSERT INTO sebo_palet_bag (sebo_ref, durum, kaynak_ozet, son_senkron) VALUES (6, 'eslesmedi', 'eski', '2026-01-01 00:00:00')");
+ok('kaydı açılmamış eski bağ bekleyenlerde', in_array(6, sebo_pe_bekleyenler($db), true));
+sebo_pe_esle_ref($db, 6);
+ok('kapsam dışına çıkan fişin kayıtsız bağı kalkar, bekleyenlerde dönmez', $say('sebo_palet_bag', 'sebo_ref = 6') === 0 && !in_array(6, sebo_pe_bekleyenler($db, 300, time() + 601), true));
 
 echo "\n=== 10. Çöp kutusu 30 gün ===\n";
 ok('30 gün dolmadan silinmez', sebo_pe_cop_temizle($db) === 0);
-ok('30 gün dolunca silinir', sebo_pe_cop_temizle($db, time() + 31 * 86400) === 2 && $say('sebo_palet_cop') === 0);
+ok('30 gün dolunca silinir', sebo_pe_cop_temizle($db, time() + 31 * 86400) === 3 && $say('sebo_palet_cop') === 0);
+
+echo "\n=== 10b. Kilitli kayıt (yüklendi) ===\n";
+sebo_kopru_palet($db, ['satirlar' => [$fis(7)]]);
+$rid7 = (int)$tek('SELECT loading_record_id FROM sebo_palet_bag WHERE sebo_ref = 7');
+$db->prepare("UPDATE loading_records SET durum = 'yuklendi', parti_no = 'KİLİTLİ' WHERE id = ?")->execute([$rid7]);
+sebo_kopru_palet($db, ['satirlar' => [$fis(7, ['parti_no' => 'P-7B', 'user_act' => 'Düzeltildi'])]]);
+ok('yüklendi kaydına SEBO değişikliği uygulanmaz, bağ hatalı + kilit notu', $tek('SELECT parti_no FROM loading_records WHERE id = ?', [$rid7]) === 'KİLİTLİ'
+    && $tek('SELECT durum FROM sebo_palet_bag WHERE sebo_ref = 7') === 'hatali' && str_contains((string)$tek('SELECT hata_mesaji FROM sebo_palet_bag WHERE sebo_ref = 7'), 'kilitli'));
+sebo_kopru_palet_sil($db, ['refler' => [7]]);
+ok('yüklendi kaydı SEBO silmesinde de korunur', $say('loading_records', 'id = ?', [$rid7]) === 1 && $say('loading_pallets', 'loading_record_id = ?', [$rid7]) === 1);
+
+echo "\n=== 10c. Toplu eşle tekrar denemesi ===\n";
+sebo_kopru_palet($db, ['satirlar' => [$fis(8, [], [['ref' => 80, 'cari_ref' => 12, 'stok_ref' => 23, 'ambalaj_ref' => 41, 'amb_dara' => '1.80', 'adet' => '10', 'darali' => '150', 'dara' => '20', 'safi' => '130']])]]);
+ok('eksik kartlı fiş eşleşmedi', $tek('SELECT durum FROM sebo_palet_bag WHERE sebo_ref = 8') === 'eslesmedi');
+$esle->execute(['stok', 23, 'stok_kartlar', $limon]);
+ok('10 dk dolmadan bekleyenlerde yok ama tekrar listesinde var', !in_array(8, sebo_pe_bekleyenler($db), true) && in_array(8, sebo_pe_tekrar_denenecekler($db), true));
+$t = sebo_pe_isle($db, sebo_pe_tekrar_denenecekler($db), 300, true);
+ok('zorla tekrar deneme eşler', $t['eslesti'] >= 1 && $tek('SELECT durum FROM sebo_palet_bag WHERE sebo_ref = 8') === 'eslesti');
+ok('süre sınırı: 0 sn sınırda ilk fiş işlenir, kalan işaretlenir', (function () use ($db): bool { $r = sebo_pe_isle($db, [8, 8, 8], 300, true, 0.000001); return $r['islenen'] >= 1 && ($r['islenen'] === 3 || $r['kalan']); })());
 
 echo "\n=== 11. Tetik hata fırlatmaz ===\n";
 $db->exec('ALTER TABLE sebo_palet_bag RENAME TO sebo_palet_bag_x');

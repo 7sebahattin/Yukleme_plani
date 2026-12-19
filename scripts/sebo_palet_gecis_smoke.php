@@ -32,7 +32,7 @@ $db->exec("CREATE TABLE kantar_fisleri (id INTEGER PRIMARY KEY AUTOINCREMENT, fi
 $db->exec('CREATE TABLE kantar_gruplar (id INTEGER PRIMARY KEY AUTOINCREMENT, fis_id INT NOT NULL)');
 $db->exec('CREATE TABLE kantar_kasa_palet_satir (id INTEGER PRIMARY KEY AUTOINCREMENT, fis_id INT NOT NULL)');
 $db->exec("CREATE TABLE material_stock_movements (id INTEGER PRIMARY KEY AUTOINCREMENT, movement_date TEXT, movement_type TEXT DEFAULT 'giris', quantity REAL DEFAULT 0, source_type TEXT NOT NULL DEFAULT '', source_id INT NULL)");
-$db->exec("CREATE TABLE stok_fisler (id INTEGER PRIMARY KEY AUTOINCREMENT, tur TEXT NOT NULL, durum TEXT NOT NULL DEFAULT 'gecerli', kaynak_modul TEXT NULL)");
+$db->exec("CREATE TABLE stok_fisler (id INTEGER PRIMARY KEY AUTOINCREMENT, tur TEXT NOT NULL, durum TEXT NOT NULL DEFAULT 'gecerli', kaynak_modul TEXT NULL, kaynak_id INT NULL)");
 $db->exec("CREATE TABLE database_backups (id INTEGER PRIMARY KEY AUTOINCREMENT, backup_date TEXT, filename TEXT NOT NULL, file_path TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'success', created_at TEXT NOT NULL)");
 $db->exec("CREATE TABLE hks_gonderilenler_ornek (id INTEGER PRIMARY KEY)");   // korunan tablo örneği: araç ona dokunmaz
 
@@ -89,11 +89,19 @@ sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '0', 1);
 $ekle("INSERT INTO sebo_palet_bag (sebo_ref, loading_record_id, durum, created_at) VALUES (999, ?, 'eslesti', ?)", [$r1, date('Y-m-d H:i:s')]);
 ok('SEBO\'dan yüklenmiş kayıt varken engel', (bool)array_filter(sebo_gecis_onizle($db, $hepsi)['engel'], fn($e) => str_contains($e, 'yüklenmiş')));
 $db->exec('DELETE FROM sebo_palet_bag');
-$r = sebo_gecis_calistir($db, $hepsi, 'evet', 1);
+$kfis = $ekle("INSERT INTO stok_fisler (tur, kaynak_modul, kaynak_id) VALUES ('giris', 'kantar', ?)", [$k1]);
+$e = sebo_gecis_onizle($db, $hepsi)['engel'];
+ok('mal kabul silinirken ona bağlı geçerli stok giriş fişi varsa engel (Stok giriş grubu seçilmemiş)', (bool)array_filter($e, fn($x) => str_contains($x, 'bağlı 1 geçerli stok giriş')));
+ok('Stok giriş grubu da seçilince bu engel kalkar', !array_filter(sebo_gecis_onizle($db, array_merge($hepsi, ['stok_giris']))['engel'], fn($x) => str_contains($x, 'stok giriş fişi var')));
+$db->prepare("UPDATE stok_fisler SET durum = 'iptal' WHERE id = ?")->execute([$kfis]);
+$imza = sebo_gecis_onizle($db, $hepsi)['imza'];
+$r = sebo_gecis_calistir($db, $hepsi, 'TEMİZ GEÇİŞ', 1, 'yanlis-imza');
+ok('önizleme imzası tutmazsa çalışmaz', !$r['ok'] && str_contains((string)$r['hata'], 'yeniden Önizle') && $say('loading_records') === 4);
+$r = sebo_gecis_calistir($db, $hepsi, 'evet', 1, $imza);
 ok('yanlış onayla çalışmaz, hiçbir şey silinmez', !$r['ok'] && str_contains((string)$r['hata'], 'TEMİZ GEÇİŞ') && $say('loading_records') === 4);
 
 echo "\n=== 3. Çalıştırma ===\n";
-$r = sebo_gecis_calistir($db, $hepsi, 'temiz geçiş', 1);
+$r = sebo_gecis_calistir($db, $hepsi, 'temiz geçiş', 1, $imza);
 ok('küçük harfle yazılan onay kabul (TR büyük harf)', $r['ok'] === true, (string)($r['hata'] ?? ''));
 ok('test beyannamesi, kalemi ve taslağı silindi', $say('customs_declarations', 'id = ?', [$bTest]) === 0 && $say('customs_declaration_items', 'declaration_id = ?', [$bTest]) === 0 && $say('beyan_hks_bildirim', 'beyan_id = ?', [$bTest]) === 0);
 ok('HKS\'ye gönderilmiş ve OGL bağlı beyannameler duruyor (bildirim ve OGL bağı dahil)', $say('customs_declarations') === 2 && $say('beyan_hks_bildirim', "durum = 'gonderildi'") === 1 && $say('siparis_beyan') === 2);
@@ -122,7 +130,10 @@ $nj = json_encode([$n['kod'], $n['hata'], $n['flash']], JSON_UNESCAPED_UNICODE);
 ok('yönetici olmayan: temiz geçiş POST reddedilir, hiçbir şey silinmez', ((int)$n['kod'] === 403 || str_contains((string)$nj, 'forbidden') || str_contains((string)$nj, 'Yalnız yönetici')) && $say('loading_records') === 3, (string)$nj);
 $p = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'palet_gecis', 'g' => ['palet'], 'onay' => '', 'csrf' => $CSRF]]);
 ok('onaysız POST reddedilir', str_contains((string)json_encode($p['flash'], JSON_UNESCAPED_UNICODE), 'Temiz geçiş yapılmadı') && $say('loading_records') === 3);
-$p = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'palet_gecis', 'g' => ['palet'], 'onay' => 'TEMİZ GEÇİŞ', 'csrf' => $CSRF]]);
+$p = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'palet_gecis', 'g' => ['palet'], 'onay' => 'TEMİZ GEÇİŞ', 'imza' => 'eski', 'csrf' => $CSRF]]);
+ok('imzasız/eski imzalı POST reddedilir', str_contains((string)json_encode($p['flash'], JSON_UNESCAPED_UNICODE), 'yeniden Önizle') && $say('loading_records') === 3);
+ok('önizleme formu imzayı taşır', str_contains($g['govde'], 'name="imza" value="' . sebo_gecis_onizle($db, ['palet'])['imza'] . '"'));
+$p = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'palet_gecis', 'g' => ['palet'], 'onay' => 'TEMİZ GEÇİŞ', 'imza' => sebo_gecis_onizle($db, ['palet'])['imza'], 'csrf' => $CSRF]]);
 ok('onaylı POST: yeni test kaydı silindi, korunanlar duruyor', str_contains((string)json_encode($p['flash'], JSON_UNESCAPED_UNICODE), 'Temiz geçiş tamam') && $say('loading_records') === 2, json_encode($p['flash'], JSON_UNESCAPED_UNICODE));
 
 // İlk yükleme: kartlar + SEBO fişi

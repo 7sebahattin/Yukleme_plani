@@ -92,6 +92,18 @@ function sebo_gecis_sebo_verisi_var(PDO $pdo): bool
  * Silinecek / korunacak kimlikler. Hiçbir şey yazmaz.
  * @param list<string> $secili
  */
+/** Kapsamın imzası: önizlemede gösterilen satırlarla çalıştırmada silinecek satırların aynı olduğunu doğrular. */
+function sebo_gecis_imza(array $k): string
+{
+    $o = [];
+    foreach (['beyan_sil', 'kayit_sil', 'palet_sil', 'kantar_sil', 'msm_sil', 'stok_iptal'] as $a) {
+        $v = array_map('intval', $k[$a] ?? []);
+        sort($v);
+        $o[$a] = $v;
+    }
+    return hash('sha256', (string)json_encode($o));
+}
+
 function sebo_gecis_kapsam(PDO $pdo, array $secili): array
 {
     $k = ['beyan_sil' => [], 'beyan_koru' => [], 'kayit_sil' => [], 'kayit_koru' => [], 'palet_sil' => [], 'kantar_sil' => [], 'msm_sil' => [], 'stok_iptal' => [], 'koru_neden' => []];
@@ -144,6 +156,13 @@ function sebo_gecis_kapsam(PDO $pdo, array $secili): array
     if (in_array('stok_giris', $secili, true) && sebo_gecis_tablo_var($pdo, 'stok_fisler')) {
         $k['stok_iptal'] = sebo_gecis_kolon($pdo, "SELECT id FROM stok_fisler WHERE tur = 'giris' AND durum = 'gecerli' AND (kaynak_modul IS NULL OR kaynak_modul = '' OR kaynak_modul = 'kantar') ORDER BY id");
     }
+    // Silinecek kantar fişlerine bağlı geçerli stok giriş fişleri (Stok giriş grubu seçilmeden kalırsa yok olmuş fişi gösterir → engel).
+    $k['kantar_stok'] = [];
+    if ($k['kantar_sil'] && sebo_gecis_tablo_var($pdo, 'stok_fisler')) {
+        foreach (sebo_gecis_parca($k['kantar_sil']) as $p) {
+            $k['kantar_stok'] = array_merge($k['kantar_stok'], sebo_gecis_kolon($pdo, "SELECT id FROM stok_fisler WHERE kaynak_modul = 'kantar' AND durum = 'gecerli' AND kaynak_id IN (" . implode(',', $p) . ')'));
+        }
+    }
     return $k;
 }
 
@@ -159,7 +178,7 @@ function sebo_gecis_say_in(PDO $pdo, string $tablo, string $kolon, array $ids): 
 /**
  * ÖNİZLEME: hiçbir şey yazmaz.
  * @param list<string> $secili
- * @return array{silinecek: array<string,int>, iptal: array<string,int>, korunacak: array<string,int>, engel: list<string>}
+ * @return array{imza: string, silinecek: array<string,int>, iptal: array<string,int>, korunacak: array<string,int>, engel: list<string>}
  */
 function sebo_gecis_onizle(PDO $pdo, array $secili): array
 {
@@ -182,7 +201,11 @@ function sebo_gecis_onizle(PDO $pdo, array $secili): array
     if (sebo_pe_acik($pdo)) $engel[] = 'SEBO palet eşleştiricisi açık; temiz geçiş eşleştirici açılmadan önce yapılır.';
     if (sebo_gecis_sebo_verisi_var($pdo)) $engel[] = 'SEBO\'dan yüklenmiş palet fişleri var; temiz geçiş artık çalıştırılamaz.';
     if (!sebo_gecis_yedek_taze($pdo)) $engel[] = 'Son ' . SEBO_GECIS_YEDEK_SAAT . ' saatte başarılı tam veritabanı yedeği yok (Yönetim › Veritabanı Yedekleri).';
+    if ($k['kantar_stok'] && !in_array('stok_giris', $secili, true)) {
+        $engel[] = 'Silinecek mal kabul fişlerine bağlı ' . count($k['kantar_stok']) . ' geçerli stok giriş fişi var; "Stok giriş fişleri" grubunu da seçin ya da "Mal kabul" grubunu çıkarın.';
+    }
     return [
+        'imza'      => sebo_gecis_imza($k),
         'silinecek' => array_filter($sil),
         'iptal'     => array_filter(['stok_fisler (giriş)' => count($k['stok_iptal'])]),
         'korunacak' => array_filter([
@@ -198,13 +221,15 @@ function sebo_gecis_onizle(PDO $pdo, array $secili): array
  * ÇALIŞTIRMA (yalnız sahibin açık onayıyla, ekrandan). Engel varsa hiçbir şey yapmaz.
  * @param list<string> $secili
  */
-function sebo_gecis_calistir(PDO $pdo, array $secili, string $onay, int $uid): array
+function sebo_gecis_calistir(PDO $pdo, array $secili, string $onay, int $uid, string $imza = ''): array
 {
     $on = sebo_gecis_onizle($pdo, $secili);
     if (tr_buyuk(trim($onay)) !== SEBO_GECIS_ONAY) $on['engel'][] = 'Onay için "' . SEBO_GECIS_ONAY . '" yazılmalı.';
+    if (!hash_equals($on['imza'], $imza)) $on['engel'][] = 'Önizlemeden sonra silinecek veri değişti; yeniden Önizle ve sayıları kontrol et.';
     if ($on['engel']) return ['ok' => false, 'hata' => implode(' ', $on['engel']), 'onizleme' => $on];
     $secili = array_values(array_intersect($secili, array_keys(sebo_gecis_gruplar())));
     $k = sebo_gecis_kapsam($pdo, $secili);
+    if (!hash_equals($on['imza'], sebo_gecis_imza($k))) return ['ok' => false, 'hata' => 'Silinecek veri çalıştırma sırasında değişti; yeniden Önizle.', 'onizleme' => $on];
 
     $silinen = [];
     $sil = static function (string $tablo, string $kolon, array $ids) use ($pdo, &$silinen): void {

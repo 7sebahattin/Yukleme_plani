@@ -6,7 +6,8 @@
 // Sahip kararları (2026-12-19, yol haritası "Operasyon palet fişi – SEBO eşleme"):
 //   - Tek iş tek veri: SEBO ana veritabanı. Çakışmada SEBO geçerli; bizdeki eski değer bağ tablosunda saklanır (onceki_yerel).
 //   - Bağ anahtarı SEBO REF (belge no tekrar edebilir). Kapsam: 1 Ekim 2026'dan itibaren (ayar: palet_esleme_baslangic).
-//   - SEBO'da iptal (USER_ACT 'İptal', detaylar SEBO'da silinir) → bizde fişin satırları kalkar, bağ "iptal" kalır, ekranda üstü çizili.
+//   - SEBO'da iptal (USER_ACT 'İptal', detaylar SEBO'da silinir) → bizde kayıt satırı kalır (ekranda üstü çizili), paletleri kalkar; bağ "iptal".
+//   - 'yuklendi' (kilitli) kayda eşleştirici dokunmaz: bağ "hatali" + kilit notu (CLAUDE.md: yalnız records.unlock açar).
 //   - SEBO'da silme → bizdeki kayıt çöp kutusuna (sebo_palet_cop) taşınır, 30 gün sonra kendiliğinden silinir.
 //   - Karışık palet: SEBO'daki her detay satırı bizde bir loading_pallets satırı; palet kartı yalnız ilk satıra yazılır (fiş tek palet).
 //   - Kart eşlemesi eksikse kayıt AÇILMAZ, bağ "eslesmedi" olur ve eksik kartlar yazılır (Tekrar eşle / Toplu eşle).
@@ -29,7 +30,10 @@ require_once __DIR__ . '/sebo_kopru_sema.php';
 
 const SEBO_PE_VARSAYILAN_BASLANGIC = '2026-10-01';
 const SEBO_PE_COP_GUN = 30;
-const SEBO_PE_TUR_AZAMI = 300;          // bir tetiklemede işlenecek en çok fiş (köprü isteği kısa kalsın)
+const SEBO_PE_TUR_AZAMI = 300;          // Toplu eşle'de bir turda işlenecek en çok fiş
+const SEBO_PE_TETIK_AZAMI = 40;         // köprü isteği içindeki tetiklemede en çok fiş (köprü ajanı beklemesin)
+const SEBO_PE_TETIK_SN = 4.0;           // köprü isteği içindeki tetiklemede en çok süre (sn); kalanı sonraki tur işler
+const SEBO_PE_KILIT = 'sebo_palet_esleme';
 const SEBO_PE_ESLESMEDI_TEKRAR_SN = 600; // eşleşmeyen fiş en erken 10 dk sonra kendiliğinden tekrar denenir
 
 /** Bağ durumları → [etiket, renk sınıfı]. Sıra = ekrandaki süzgeç sırası. */
@@ -265,6 +269,18 @@ function sebo_pe_yerel_goruntu(PDO $pdo, int $rid): array
     return ['kayit' => $kayit, 'paletler' => $paletler, 'malzemeler' => $malz];
 }
 
+/** Kayıt 'yuklendi' (kilitli) mi? CLAUDE.md: yalnız records.unlock açar; eşleştirici dokunmaz. */
+function sebo_pe_kayit_kilitli(PDO $pdo, int $rid): bool
+{
+    try {
+        $st = $pdo->prepare('SELECT durum FROM loading_records WHERE id = ?');
+        $st->execute([$rid]);
+        return (string)$st->fetchColumn() === 'yuklendi';
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /** loading_records satırına başka modül (HKS beyannamesi) bağlı mı? Bağlıysa kayıt satırı silinmez, yalnız paletleri kalkar. */
 function sebo_pe_kayit_bagli(PDO $pdo, int $rid): bool
 {
@@ -278,10 +294,10 @@ function sebo_pe_kayit_bagli(PDO $pdo, int $rid): bool
 }
 
 /**
- * Bizdeki fişi kaldırır (paletler + malzemeler + otomatik malzeme hareketleri; bağlı değilse kayıt satırı da).
+ * Bizdeki fişi kaldırır (paletler + malzemeler + otomatik malzeme hareketleri; $kayitDa ve bağlı değilse kayıt satırı da).
  * Çağıran işlem (transaction) içinde çağırır. @return bool kayıt satırı silindi mi
  */
-function sebo_pe_yerel_kaldir(PDO $pdo, int $rid): bool
+function sebo_pe_yerel_kaldir(PDO $pdo, int $rid, bool $kayitDa = true): bool
 {
     $st = $pdo->prepare('SELECT id FROM loading_pallets WHERE loading_record_id = ?');
     $st->execute([$rid]);
@@ -293,7 +309,7 @@ function sebo_pe_yerel_kaldir(PDO $pdo, int $rid): bool
         $pdo->prepare("DELETE FROM loading_pallets WHERE id IN ($ph)")->execute($ids);
     }
     try { $pdo->prepare("DELETE FROM material_stock_movements WHERE source_type = 'loading' AND source_id = ?")->execute([$rid]); } catch (PDOException $e) { /* tablo yoksa */ }
-    if (sebo_pe_kayit_bagli($pdo, $rid)) return false;
+    if (!$kayitDa || sebo_pe_kayit_bagli($pdo, $rid)) return false;
     $pdo->prepare('DELETE FROM loading_records WHERE id = ?')->execute([$rid]);
     return true;
 }
@@ -305,6 +321,25 @@ function sebo_pe_cop_temizle(PDO $pdo, ?int $simdi = null): int
     $st = $pdo->prepare('DELETE FROM sebo_palet_cop WHERE silinme < ?');
     $st->execute([$sinir]);
     return $st->rowCount();
+}
+
+// ---------------------------------------------------------------------------
+// Tek çalışma kilidi: köprü tetiklemesi ile Toplu eşle aynı anda çalışırsa aynı fiş iki kez açılabilir.
+// MySQL'de GET_LOCK (bağlantıya bağlı, süreç ölünce kendiliğinden düşer); başka sürücüde (test SQLite) kilit gerekmez.
+// ---------------------------------------------------------------------------
+
+function sebo_pe_kilit_al(PDO $pdo, int $bekle = 0): bool
+{
+    if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') return true;
+    $st = $pdo->prepare('SELECT GET_LOCK(?, ?)');
+    $st->execute([SEBO_PE_KILIT, max(0, $bekle)]);
+    return (int)$st->fetchColumn() === 1;
+}
+
+function sebo_pe_kilit_birak(PDO $pdo): void
+{
+    if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') return;
+    try { $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([SEBO_PE_KILIT]); } catch (Throwable $e) { /* bağlantı kapanınca düşer */ }
 }
 
 // ---------------------------------------------------------------------------
@@ -358,10 +393,17 @@ function sebo_pe_esle_ref(PDO $pdo, int $ref, bool $zorla = false): array
     $ortak = ['sebo_belge_no' => $f['belge_no'], 'plt_dara' => $f['plt_dara'], 'yukleme_ref' => $f['yukleme_ref'] ?: null, 'kaynak_ozet' => $ozet, 'son_senkron' => $simdi];
 
     if ((string)($f['tarih'] ?? '') !== '' && (string)$f['tarih'] < sebo_pe_baslangic($pdo) && $rid === null) {
+        // Kayıt açılmamış ve fiş kapsam dışına çıkmış: bağ satırı varsa kalkar ki fiş bekleyenler listesinde sonsuza dek dönmesin.
+        if ($b !== null) $pdo->prepare('DELETE FROM sebo_palet_bag WHERE sebo_ref = ? AND loading_record_id IS NULL')->execute([$ref]);
         return ['durum' => 'kapsam_disi', 'mesaj' => 'Fiş tarihi eşleme başlangıcından önce.', 'loading_record_id' => null];
     }
 
-    // --- SEBO'da silindi ya da iptal: bizdeki satırlar kalkar ---
+    // --- SEBO'da silindi ya da iptal: bizdeki satırlar kalkar (kayıt kilitli değilse) ---
+    if (((int)$f['silindi'] === 1 || (int)$f['iptal'] === 1) && $rid !== null && sebo_pe_kayit_kilitli($pdo, $rid)) {
+        sebo_pe_bag_yaz($pdo, $ref, $ortak + ['loading_record_id' => $rid, 'durum' => 'hatali', 'hata_alanlari' => sebo_pe_json(['kilit']),
+            'hata_mesaji' => "SEBO'da " . ((int)$f['silindi'] === 1 ? 'silindi' : 'iptal edildi') . ' ama bizdeki kayıt yüklendi durumunda (kilitli); dokunulmadı.']);
+        return ['durum' => 'hatali', 'mesaj' => 'Kayıt kilitli; SEBO silmesi/iptali uygulanmadı.', 'loading_record_id' => $rid];
+    }
     if ((int)$f['silindi'] === 1 || (int)$f['iptal'] === 1) {
         $silindi = (int)$f['silindi'] === 1;
         $durum = $silindi ? 'silindi' : 'iptal';
@@ -375,13 +417,15 @@ function sebo_pe_esle_ref(PDO $pdo, int $ref, bool $zorla = false): array
                     $pdo->prepare('INSERT INTO sebo_palet_cop (sebo_ref, loading_record_id, neden, veri, silinme) VALUES (?, ?, ?, ?, ?)')
                         ->execute([$ref, $rid, 'sebo_silindi', $onceki, $simdi]);
                 }
-                $kayitSilindi = sebo_pe_yerel_kaldir($pdo, $rid);
+                // İptal (1. adım): kayıt satırı kalır (ekranda üstü çizili), yalnız paletleri kalkar.
+                // Silme (2. adım): kayıt çöp kutusuna yazıldı, satır da kalkar (HKS beyannamesi bağlıysa satır korunur).
+                $kayitSilindi = sebo_pe_yerel_kaldir($pdo, $rid, $silindi);
                 $kalanRid = $kayitSilindi ? null : $rid;
             } else {
                 $kalanRid = null;
             }
             sebo_pe_bag_yaz($pdo, $ref, $ortak + ['loading_record_id' => $kalanRid, 'durum' => $durum, 'hata_alanlari' => null,
-                'hata_mesaji' => $kalanRid !== null ? 'Kayda HKS beyannamesi bağlı olduğu için kayıt satırı korundu, paletleri kaldırıldı.' : '']
+                'hata_mesaji' => ($silindi && $kalanRid !== null) ? 'Kayda HKS beyannamesi bağlı olduğu için kayıt satırı korundu, paletleri kaldırıldı.' : '']
                 + ($onceki !== null ? ['onceki_yerel' => $onceki] : []));
             $pdo->commit();
         } catch (Throwable $e) {
@@ -389,7 +433,7 @@ function sebo_pe_esle_ref(PDO $pdo, int $ref, bool $zorla = false): array
             throw $e;
         }
         if ($rid !== null) audit_log_event($silindi ? 'sebo_sil' : 'sebo_iptal', 'palet_fisleri', $rid, null, ['sebo_ref' => $ref, 'belge_no' => $f['belge_no']]);
-        return ['durum' => $durum, 'mesaj' => $silindi ? "SEBO'da silindi; bizdeki kayıt çöp kutusuna taşındı." : "SEBO'da iptal edildi.", 'loading_record_id' => null];
+        return ['durum' => $durum, 'mesaj' => $silindi ? "SEBO'da silindi; bizdeki kayıt çöp kutusuna taşındı." : "SEBO'da iptal edildi; kayıt üstü çizili kalır.", 'loading_record_id' => $kalanRid];
     }
 
     if (!$zorla && $b !== null && (string)$b['kaynak_ozet'] === $ozet && $b['durum'] === 'eslesti' && $rid !== null) {
@@ -399,12 +443,20 @@ function sebo_pe_esle_ref(PDO $pdo, int $ref, bool $zorla = false): array
     $st = $pdo->prepare('SELECT * FROM sebo_palet_detaylari WHERE belge_ref = ? ORDER BY sebo_ref');
     $st->execute([$ref]);
     $detay = $st->fetchAll(PDO::FETCH_ASSOC);
+    $kilitli = $rid !== null && sebo_pe_kayit_kilitli($pdo, $rid);
     $hata = static function (string $durum, array $alanlar, string $mesaj) use ($pdo, $ref, $ortak, $b, $rid): array {
+        // Bu arada başka bir çalışma bağı yazdıysa onu ezme (kayıt sahipsiz kalıp ikinci kez açılmasın).
+        $st = $pdo->prepare('SELECT loading_record_id FROM sebo_palet_bag WHERE sebo_ref = ?');
+        $st->execute([$ref]);
+        $simdiki = $st->fetchColumn();
+        if ($simdiki !== false && $simdiki !== null) $rid = (int)$simdiki;
         sebo_pe_bag_yaz($pdo, $ref, $ortak + ['loading_record_id' => $rid, 'durum' => $durum, 'hata_alanlari' => sebo_pe_json($alanlar),
             'hata_mesaji' => mb_substr($mesaj, 0, 500, 'UTF-8'), 'deneme_sayisi' => (int)($b['deneme_sayisi'] ?? 0) + 1]);
         return ['durum' => $durum, 'mesaj' => $mesaj, 'loading_record_id' => $rid];
     };
     if (!$detay) return $hata('hatali', ['detay'], "SEBO fişinde ürün satırı yok.");
+    // CLAUDE.md: 'yuklendi' = kilitli, yalnız records.unlock açar. Eşleştirici kilidi açmaz; fiş hatalı işaretlenir, SEBO farkı bekler.
+    if ($kilitli) return $hata('hatali', ['kilit'], "Kayıt yüklendi durumunda (kilitli). SEBO'daki değişiklik uygulanmadı; kilit açılınca Tekrar eşle.");
 
     // --- Kartlar ---
     $istek = ['cari' => [], 'palet' => [], 'sube' => [], 'stok' => [], 'ambalaj' => []];
@@ -528,22 +580,53 @@ function sebo_pe_bekleyenler(PDO $pdo, int $limit = SEBO_PE_TUR_AZAMI, ?int $sim
     return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
 }
 
-/** @return array{islenen:int,eslesti:int,eslesmedi:int,hatali:int,iptal:int,silindi:int,diger:int,kalan:bool} */
-function sebo_pe_esle_bekleyen(PDO $pdo, int $limit = SEBO_PE_TUR_AZAMI): array
+/**
+ * Bekleyen fişleri işler. Aynı anda tek çalışma (kilit alınamazsa hiçbir şey yapmaz, kalan=true döner).
+ * $sure > 0 ise o kadar saniye dolunca durur (kalan=true).
+ * @return array{islenen:int,eslesti:int,eslesmedi:int,hatali:int,iptal:int,silindi:int,diger:int,kalan:bool,kilitli:bool}
+ */
+function sebo_pe_esle_bekleyen(PDO $pdo, int $limit = SEBO_PE_TUR_AZAMI, float $sure = 0.0): array
 {
-    $say = ['islenen' => 0, 'eslesti' => 0, 'eslesmedi' => 0, 'hatali' => 0, 'iptal' => 0, 'silindi' => 0, 'diger' => 0, 'kalan' => false];
-    $refler = sebo_pe_bekleyenler($pdo, $limit + 1);
+    return sebo_pe_isle($pdo, sebo_pe_bekleyenler($pdo, $limit + 1), $limit, false, $sure);
+}
+
+/**
+ * Toplu eşle / tekrar dene: eşleşmeyen ve hatalı TÜM bağları, kaynak özeti değişmemiş ve 10 dk dolmamış olsa da zorla yeniden dener.
+ * (Kart eşlemesini yeni düzelten yöneticinin beklemesi gerekmez.)
+ * @return list<int> sebo_ref
+ */
+function sebo_pe_tekrar_denenecekler(PDO $pdo, int $limit = SEBO_PE_TUR_AZAMI, int $sonra = 0): array
+{
+    $st = $pdo->prepare("SELECT b.sebo_ref FROM sebo_palet_bag b JOIN sebo_palet_fisleri f ON f.sebo_ref = b.sebo_ref
+        WHERE b.durum IN ('eslesmedi', 'hatali') AND b.sebo_ref > ? ORDER BY b.sebo_ref LIMIT " . max(1, $limit));
+    $st->execute([$sonra]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/** @param list<int> $refler @return array{islenen:int,eslesti:int,eslesmedi:int,hatali:int,iptal:int,silindi:int,diger:int,kalan:bool,kilitli:bool,son_ref:int} */
+function sebo_pe_isle(PDO $pdo, array $refler, int $limit, bool $zorla, float $sure = 0.0): array
+{
+    $say = ['islenen' => 0, 'eslesti' => 0, 'eslesmedi' => 0, 'hatali' => 0, 'iptal' => 0, 'silindi' => 0, 'diger' => 0, 'kalan' => false, 'kilitli' => false, 'son_ref' => 0];
     if (count($refler) > $limit) { $say['kalan'] = true; $refler = array_slice($refler, 0, $limit); }
-    foreach ($refler as $ref) {
-        try {
-            $r = sebo_pe_esle_ref($pdo, $ref);
-        } catch (Throwable $e) {
-            error_log('[sebo_pe_esle_bekleyen] ' . $ref . ': ' . $e->getMessage());
-            $r = ['durum' => 'hatali'];
+    if (!$refler) return $say;
+    if (!sebo_pe_kilit_al($pdo)) { $say['kalan'] = true; $say['kilitli'] = true; return $say; }
+    $bas = microtime(true);
+    try {
+        foreach ($refler as $i => $ref) {
+            if ($sure > 0 && $i > 0 && microtime(true) - $bas >= $sure) { $say['kalan'] = true; break; }
+            try {
+                $r = sebo_pe_esle_ref($pdo, $ref, $zorla);
+            } catch (Throwable $e) {
+                error_log('[sebo_pe_isle] ' . $ref . ': ' . $e->getMessage());
+                $r = ['durum' => 'hatali'];
+            }
+            $say['islenen']++;
+            $say['son_ref'] = $ref;
+            $k = in_array($r['durum'], ['eslesti', 'eslesmedi', 'hatali', 'iptal', 'silindi'], true) ? $r['durum'] : 'diger';
+            $say[$k]++;
         }
-        $say['islenen']++;
-        $k = in_array($r['durum'], ['eslesti', 'eslesmedi', 'hatali', 'iptal', 'silindi'], true) ? $r['durum'] : 'diger';
-        $say[$k]++;
+    } finally {
+        sebo_pe_kilit_birak($pdo);
     }
     return $say;
 }
@@ -556,7 +639,7 @@ function sebo_pe_tetik(PDO $pdo): ?array
 {
     try {
         if (!sebo_pe_acik($pdo)) return null;
-        $r = sebo_pe_esle_bekleyen($pdo);
+        $r = sebo_pe_esle_bekleyen($pdo, SEBO_PE_TETIK_AZAMI, SEBO_PE_TETIK_SN);   // köprü isteği kısa kalsın; kalanı sonraki tur
         if (mt_rand(1, 50) === 1) sebo_pe_cop_temizle($pdo);
         return $r;
     } catch (Throwable $e) {
