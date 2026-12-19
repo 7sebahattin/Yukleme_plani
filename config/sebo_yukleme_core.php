@@ -195,6 +195,7 @@ function sebo_kopru_yukleme(PDO $pdo, array $veri): array
     }
     if ($gunce !== null) sebo_yukleme_gunce_yaz($pdo, $gunce, false, "artımlı: yeni $yeni · değişen $degisen · aynı $ayni");
     $pdo->commit();
+    if ($yeni + $degisen > 0) sebo_ye_tetik($pdo);   // yüklenen palet fişleri kilitlensin (kapalıysa hiçbir şey yapmaz, hata fırlatmaz)
     return ['yeni' => $yeni, 'degisen' => $degisen, 'ayni' => $ayni];
 }
 
@@ -216,6 +217,7 @@ function sebo_kopru_yukleme_sil(PDO $pdo, array $veri): array
     }
     if ($gunce !== null) sebo_yukleme_gunce_yaz($pdo, $gunce, false, "artımlı: SEBO'da silinen $silinen");
     $pdo->commit();
+    if ($silinen > 0) sebo_ye_tetik($pdo);   // silinen yüklemenin palet fişlerinin kilidi açılsın
     return ['silinen' => $silinen];
 }
 
@@ -239,6 +241,7 @@ function sebo_kopru_yukleme_tam_bitti(PDO $pdo, array $veri): array
     $silinen = $st->rowCount();
     sebo_yukleme_gunce_yaz($pdo, $gunce, true, "tam okuma: $okunan yükleme · silinen $silinen");
     $pdo->commit();
+    sebo_ye_tetik($pdo);   // tam okumadan sonra kilitler baştan eşitlenir
     return ['silinen' => $silinen, 'okunan' => $okunan];
 }
 

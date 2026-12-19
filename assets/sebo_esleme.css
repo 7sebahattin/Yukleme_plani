@@ -134,3 +134,14 @@
 /* Palet geçişi › Eşleşmeyen fişler: fiş listesi açılır bölüm */
 .sebo-detay { margin-top: 10px; }
 .sebo-detay > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+
+/* Yükleme Planları (SEBO görünümü): Atlas sütunları tek satır, alt toplam kartları */
+@media (min-width: 768px) {
+  .ys-tablo th, .ys-tablo td { padding: 7px 8px; white-space: nowrap; }
+  .ys-tablo td:nth-child(3) { white-space: normal; min-width: 14em; }
+}
+.ys-ozet { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.ys-ozet-kart { margin: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.ys-ozet-kart span { font-size: .78em; color: var(--muted); letter-spacing: .04em; }
+.ys-ozet-kart strong { font-size: 1.15em; font-variant-numeric: tabular-nums; }
+@media (max-width: 767px) { .ys-ozet { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
