@@ -149,7 +149,7 @@ $topluIk = function (string $ad): string {
         <div class="tv-servis" id="tpServis">
             <h4 class="tv-fm-bas"><?= $topluIk('kisiler') ?><span>Servis</span></h4>
             <p class="muted tv-fm-not">Bu günün servis adedi (Büyük / Küçük). Kişi kayıtlarıyla <strong>aynı anda</strong> yazılır; mesaide önceden girilmiş servise <em>eklenir</em>.</p>
-            <?php $svFiyatB = $topluServisFiyat ?? null; ?>
+            <?php $svFiyatB = !empty($servisGoster) ? ((isset($servisFiyat) && is_array($servisFiyat)) ? $servisFiyat : []) : null; /* yalnız Mesai Detayı: o günün servis fiyatı; diğer sayfalarda fiyat satırı yok */ ?>
             <div class="sv-sayaclar">
             <?php foreach ([['BUYUK', 'Büyük', '🚌', 'tpSvBuyuk', 'big_rate'], ['KUCUK', 'Küçük', '🚐', 'tpSvKucuk', 'small_rate']] as [$svTur, $svAd, $svIk, $svId, $svKol]):
                 $svF = is_array($svFiyatB) ? ($svFiyatB[$svKol] ?? null) : null; ?>

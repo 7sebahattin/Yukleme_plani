@@ -638,7 +638,6 @@ $tdKutu = function (array $k, string $gorunum) use ($kartsizKartIds, $karisikTip
     $topluWorkDate = $ekleWorkDate; $topluTipler = $duzeltmeTipler; $topluSabitCavus = $ekleSabitCavus;
     $topluUrlOnizle = 'gunluk_isci_puantaj_detay.php?id=' . (int)$id . '&ajax=toplu_onizle';
     $topluUrlEkle   = 'gunluk_isci_puantaj_detay.php?id=' . (int)$id . '&ajax=toplu_ekle';
-    $topluServisFiyat = $servisGoster ? ($servisFiyat ?: []) : null;   // servis sayaçlarındaki «fiyat» satırı (Servis Ücreti penceresiyle aynı)
     require __DIR__ . '/_puantaj_toplu.php';
 ?>
 <?php if ((int)$karisikOzet['karisik_kalan'] > 0): $kaN = (int)$karisikOzet['karisik_kalan']; ?>
