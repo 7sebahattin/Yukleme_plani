@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'terci
 // SEBO görünümü (2026-12-19 sahip kararı): palet eşleştiricisi açık ve araç yükleme aynası kuruluysa Yükleme Planları =
 // SEBO araç yüklemeleri (yalnız okunur). Eski yükleme kayıtları silinmedi: ?eski=1 SEBO dışı kalanları eski listeyle gösterir.
 require_once __DIR__ . '/config/sebo_yukleme_core.php';   // araç yükleme aynası + palet core + eşleştirici
-$rec_sebo_mod = sebo_ye_ekran_modu(db());
+$rec_sebo_mod = sebo_ye_ekran_modu(db()) && sebo_ye_gorebilir();   // yetkisi/depo kısıtı olan: eski liste (değişmedi)
 $rec_eski     = $rec_sebo_mod && !empty($_GET['eski']);
 if ($rec_sebo_mod && !$rec_eski) {
     require __DIR__ . '/config/yukleme_sebo_ekran.php';

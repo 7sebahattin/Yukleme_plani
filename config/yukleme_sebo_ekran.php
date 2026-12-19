@@ -6,7 +6,7 @@
 //   Ayrıntı: ?ref=<SEBO REF> — palet satırları, her satırın bizdeki palet fişi, ürün/ambalaj özeti.
 // Araç yüklemesi SEBO'da yapılır ve buraya kendiliğinden gelir; bu ekranda ekleme/düzenleme/silme YOKTUR.
 // SEBO dışı eski yükleme kayıtları: records.php?eski=1 (eski liste; hiçbir kayıt silinmedi).
-// Kapı: records.php (muhasebe_sayfa_can('arac_yukleme_fisleri') ya da records.loading.read).
+// Kapı: records.php sayfa kapısı + sebo_ye_gorebilir() (yönetici ya da muhasebe.sebo_yukleme_fisleri.read, depo kısıtsız; VARSAYILAN KAPALI — diğerleri eski listeyi görür).
 // =========================================================
 declare(strict_types=1);
 
@@ -32,6 +32,7 @@ $ysEskiSay = sebo_ye_eski_sayi($pdo);
 $ysKilit = sebo_ye_kilit_sayi($pdo);
 
 render_header('Yükleme Planları');
+render_flash();
 echo '<link rel="stylesheet" href="assets/sebo_esleme.css?v=' . h(APP_SURUM) . '">';
 echo '<div class="sebo-sayfa ys-sayfa">';
 echo '<div class="sebo-baslik"><h1>Yükleme Planları</h1><p class="muted">Araç yüklemeleri SEBO\'dan gelir: SEBO\'da yapılan araç yüklemesi buraya kendiliğinden düşer, '
@@ -51,6 +52,9 @@ if ($ysRef > 0) {
     $alanlar = array_merge(sebo_yukleme_kart_alanlari(), [['depo', 'depo_ref']]);
     $c = sebo_palet_kart_cozum($pdo, array_merge([$b], $y['satirlar']), $alanlar);
     $iptal = (int)$b['iptal'] === 1;
+    // "yüklendi" rozeti yalnız kilidi koyan yüklemede: iptal edilmemiş ve eşleme başlangıcından sonraki yükleme.
+    $ysBas = function_exists('sebo_pe_baslangic') ? sebo_pe_baslangic($pdo) : '2026-10-01';
+    $ysKilitler = !$iptal && ((string)($b['tarih'] ?? '') === '' || substr((string)$b['tarih'], 0, 10) >= $ysBas);
     $acik = trim((string)$b['aciklama'] . ((string)$b['aciklama2'] !== '' ? ' · ' . (string)$b['aciklama2'] : ''), ' ·');
     echo '<div class="card sebo-yukleme-baslik"><h2>Araç Yükleme ' . h((string)($b['belge_no'] ?? '')) . ($iptal ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . '</h2>'
         . '<dl class="sebo-yukleme-bilgi">'
@@ -80,7 +84,7 @@ if ($ysRef > 0) {
             $sebo = $pfRef <= 0 ? '<span class="muted">bağsız</span>'
                 : ($s['pf_belge_no'] === null ? '<span class="sebo-eksik" title="Palet fişi SEBO aynasında yok">ref ' . $pfRef . '</span>' : h((string)$s['pf_belge_no']));
             $rid = $s['pf_bizde'] === null ? 0 : (int)$s['pf_bizde'];
-            if ($rid > 0) $bizde = '<a href="record_view.php?id=' . $rid . '">' . $rid . '</a> <span class="sebo-rozet sebo-cevrimici">yüklendi</span>';
+            if ($rid > 0) $bizde = '<a href="record_view.php?id=' . $rid . '">' . $rid . '</a>' . ($ysKilitler ? ' <span class="sebo-rozet sebo-cevrimici">yüklendi</span>' : '');
             elseif ($pfRef > 0 && (string)($s['pf_bag_durum'] ?? '') === 'eslesmedi') $bizde = '<span class="sebo-rozet sebo-gecikmeli" title="Palet fişinin kartları bizde eşlenmemiş">eşleşmedi</span>';
             elseif ($pfRef > 0) $bizde = '<span class="sebo-rozet sebo-yok">bizde yok</span>';
             else $bizde = '<span class="muted">—</span>';
@@ -116,7 +120,7 @@ $c = sebo_palet_kart_cozum($pdo, $l['satirlar'], array_merge(sebo_yukleme_kart_a
 $sayfaSay = max(1, (int)ceil($l['adet'] / SEBO_YE_SAYFA));
 
 $bilgi = [];
-$bilgi[] = '<span>' . $l['adet'] . ' araç yüklemesi · ' . h($ysGun($f['bas'])) . ($f['bit'] !== '' ? ' – ' . h($ysGun($f['bit'])) : ' sonrası') . '</span>';
+$bilgi[] = '<span>' . $l['canli'] . ' araç yüklemesi' . ($l['adet'] > $l['canli'] ? ' (+' . ($l['adet'] - $l['canli']) . ' iptal)' : '') . ' · ' . h($ysGun($f['bas'])) . ($f['bit'] !== '' ? ' – ' . h($ysGun($f['bit'])) : ' sonrası') . '</span>';
 if ($ysKilit !== null) $bilgi[] = '<span>Yüklendi olarak kilitli palet fişi: <b>' . $ysKilit . '</b></span>';
 elseif (is_admin()) $bilgi[] = '<span class="sebo-eksik">Palet fişi kilidi için Şema Migrasyon › <a href="migrate.php#sebo-palet-esleme">SEBO Palet Eşleme</a> kartını çalıştırın.</span>';
 if ($ysEskiSay > 0) $bilgi[] = '<a href="records.php?eski=1">SEBO dışı eski kayıtlar (' . $ysEskiSay . ') →</a>';
@@ -187,7 +191,7 @@ echo '</div>';
 
 $t = $l['toplam'];
 echo '<div class="ys-ozet" aria-label="Toplamlar (iptal hariç)">';
-foreach ([['YÜKLEME', (string)$l['adet']], ['PALET', $ysKg($t['palet'])], ['ADET', $ysKg($t['adet'])], ['DARALI', $ysKg($t['darali'])], ['DARA', $ysKg($t['dara'])], ['SAFİ', $ysKg($t['safi'])]] as [$etiket, $deger]) {
+foreach ([['YÜKLEME', (string)$l['canli']], ['PALET', $ysKg($t['palet'])], ['ADET', $ysKg($t['adet'])], ['DARALI', $ysKg($t['darali'])], ['DARA', $ysKg($t['dara'])], ['SAFİ', $ysKg($t['safi'])]] as [$etiket, $deger]) {
     echo '<div class="card ys-ozet-kart"><span>' . h($etiket) . '</span><strong>' . h($deger) . '</strong></div>';
 }
 echo '</div>';

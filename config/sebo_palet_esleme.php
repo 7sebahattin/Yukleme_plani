@@ -635,6 +635,9 @@ function sebo_pe_isle(PDO $pdo, array $refler, int $limit, bool $zorla, float $s
     } finally {
         sebo_pe_kilit_birak($pdo);
     }
+    // Yeni eşleşen (ya da iptal/silinen) palet fişi bir araç yüklemesindeyse kilit eşitlensin — köprü, elle ve toplu
+    // eşlemenin hepsi buradan geçer. Kendi hatasını yutar; kapalıysa hiçbir şey yapmaz.
+    if ($say['eslesti'] + $say['iptal'] + $say['silindi'] > 0) sebo_ye_tetik($pdo);
     return $say;
 }
 
@@ -648,7 +651,6 @@ function sebo_pe_tetik(PDO $pdo): ?array
         if (!sebo_pe_acik($pdo)) return null;
         $r = sebo_pe_esle_bekleyen($pdo, SEBO_PE_TETIK_AZAMI, SEBO_PE_TETIK_SN);   // köprü isteği kısa kalsın; kalanı sonraki tur
         if (mt_rand(1, 50) === 1) sebo_pe_cop_temizle($pdo);
-        sebo_ye_tetik($pdo);   // yeni eşleşen palet fişi zaten bir araç yüklemesindeyse kilitlensin (kendi hatasını yutar)
         return $r;
     } catch (Throwable $e) {
         error_log('[sebo_pe_tetik] ' . $e->getMessage());

@@ -59,12 +59,28 @@ function sebo_ye_ekran_modu(PDO $pdo): bool
     return function_exists('sebo_pe_acik') && function_exists('sebo_yukleme_hazir') && sebo_pe_acik($pdo) && sebo_yukleme_hazir($pdo);
 }
 
-/** Kayıt kilidi bizim (SEBO araç yüklemesinden) mi? Eşleştirici bu kilide takılmaz: SEBO ana veritabanıdır. */
+/**
+ * Bu kullanıcı SEBO görünümünü görebilir mi? Yeni ekran varsayılan kapalı (CLAUDE.md): yönetici ya da Roller › SEBO araç
+ * yüklemeleri okuma yetkisi. Depo kısıtlı kullanıcı, SEBO yüklemeleri depo süzgeci olmadan görünmesin diye eski listede kalır.
+ */
+function sebo_ye_gorebilir(): bool
+{
+    if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('sebo_yukleme_fisleri')) return false;
+    if (function_exists('is_admin') && is_admin()) return true;   // yönetici her zaman (seçili depo olsa da)
+    return !function_exists('user_allowed_depots') || user_allowed_depots() === null;
+}
+
+/**
+ * Kayıt kilidi bizim (SEBO araç yüklemesinden) mi? Eşleştirici bu kilide takılmaz: SEBO ana veritabanıdır.
+ * Bizim sayılmaz: kayıt zaten kullanıcı tarafından kilitliyken yüklemeye girdiyse (onceki_durum='yuklendi') ya da
+ * kullanıcı kilidi açıp kendisi yeniden kilitlediyse (locked_by dolu). Kullanıcının kilidine yalnız records.unlock dokunur.
+ */
 function sebo_ye_kilit_bizim(PDO $pdo, int $rid): bool
 {
     if (!sebo_ye_hazir($pdo)) return false;
     try {
-        $st = $pdo->prepare('SELECT COUNT(*) FROM sebo_yukleme_kilit WHERE loading_record_id = ?');
+        $st = $pdo->prepare("SELECT COUNT(*) FROM sebo_yukleme_kilit k JOIN loading_records r ON r.id = k.loading_record_id
+            WHERE k.loading_record_id = ? AND k.onceki_durum <> 'yuklendi' AND r.durum = 'yuklendi' AND r.locked_by IS NULL");
         $st->execute([$rid]);
         return (int)$st->fetchColumn() > 0;
     } catch (PDOException $e) {
@@ -131,15 +147,17 @@ function sebo_ye_kilit_esitle(PDO $pdo): ?array
                 $say['kilitlenen']++;
             }
             if ($kilitle) {
-                $pdo->prepare("UPDATE loading_records SET durum = 'yuklendi', locked_at = COALESCE(locked_at, ?) WHERE id IN (" . implode(',', array_fill(0, count($kilitle), '?')) . ')')
+                // locked_by NULL kalır: bizim kilidimizin işareti (kullanıcı kilitlerse record_durum.php locked_by'ı doldurur).
+                $pdo->prepare("UPDATE loading_records SET durum = 'yuklendi', locked_at = ?, locked_by = NULL WHERE id IN (" . implode(',', array_fill(0, count($kilitle), '?')) . ')')
                     ->execute(array_merge([$simdi], $kilitle));
             }
         }
         // --- Yükleme ya da palet REF'i değişen kilitler ---
         $upd = $pdo->prepare('UPDATE sebo_yukleme_kilit SET palet_sebo_ref = ?, yukleme_sebo_ref = ? WHERE loading_record_id = ?');
         foreach ($degisen as $rid => $o) { $upd->execute([$o['palet'], $o['yukleme'], $rid]); $say['guncellenen']++; }
-        // --- Yüklemeden çıkan kayıtlar: bizim kilidimiz eski hâline döner ---
-        $geri = $pdo->prepare("UPDATE loading_records SET durum = ?, locked_at = ? WHERE id = ? AND durum = 'yuklendi'");
+        // --- Yüklemeden çıkan kayıtlar: kilit hâlâ bizimse eski hâline döner; kullanıcı arada açıp kendisi kilitlediyse
+        //     (locked_by dolu) ya da açık bıraktıysa (durum yuklendi değil) kayda dokunulmaz, yalnız kilit kaydı silinir. ---
+        $geri = $pdo->prepare("UPDATE loading_records SET durum = ?, locked_at = ? WHERE id = ? AND durum = 'yuklendi' AND locked_by IS NULL");
         $sil = $pdo->prepare('DELETE FROM sebo_yukleme_kilit WHERE loading_record_id = ?');
         foreach ($kalkan as $rid => $m) {
             if ((string)$m['onceki_durum'] !== 'yuklendi') $geri->execute([(string)$m['onceki_durum'], $m['onceki_locked_at'] ?: null, $rid]);
@@ -186,13 +204,13 @@ function sebo_ye_suzgec(PDO $pdo, array $get): array
     return [
         'bas' => $bas, 'bit' => $bit, 'belge' => preg_replace('/\D+/', '', $metin($get['belge'] ?? null, 12)) ?? '',
         'parti' => $metin($get['parti'] ?? null, 40), 'cari' => $metin($get['cari'] ?? null, 60), 'plaka' => $metin($get['plaka'] ?? null, 20),
-        'sayfa' => max(1, (int)($get['sayfa'] ?? 1)),
+        'sayfa' => min(max(1, (int)($get['sayfa'] ?? 1)), 100000),
     ];
 }
 
 /**
  * Liste: kapsam içindeki SEBO araç yüklemeleri (silinenler hariç; iptaller üstü çizili gösterilir) + bizdeki palet fişi bağı sayısı.
- * @return array{satirlar:list<array<string,mixed>>,toplam:array<string,float|int>,adet:int}
+ * @return array{satirlar:list<array<string,mixed>>,toplam:array<string,float|int>,adet:int,canli:int} adet iptaller dahil (sayfalama), canli iptalsiz
  */
 function sebo_ye_liste(PDO $pdo, array $f): array
 {
@@ -212,7 +230,7 @@ function sebo_ye_liste(PDO $pdo, array $f): array
         array_push($p, ...$refler, ...$refler);
     }
     $where = 'WHERE ' . implode(' AND ', $w);
-    $st = $pdo->prepare("SELECT COUNT(*) AS adet, COALESCE(SUM(CASE WHEN h.iptal = 0 THEN h.palet ELSE 0 END),0) AS palet,
+    $st = $pdo->prepare("SELECT COUNT(*) AS adet, COALESCE(SUM(CASE WHEN h.iptal = 0 THEN 1 ELSE 0 END),0) AS canli, COALESCE(SUM(CASE WHEN h.iptal = 0 THEN h.palet ELSE 0 END),0) AS palet,
         COALESCE(SUM(CASE WHEN h.iptal = 0 THEN h.adet ELSE 0 END),0) AS kasa, COALESCE(SUM(CASE WHEN h.iptal = 0 THEN h.darali ELSE 0 END),0) AS darali,
         COALESCE(SUM(CASE WHEN h.iptal = 0 THEN h.dara ELSE 0 END),0) AS dara, COALESCE(SUM(CASE WHEN h.iptal = 0 THEN h.safi ELSE 0 END),0) AS safi
         FROM sebo_yukleme_fisleri h $where");
@@ -230,6 +248,7 @@ function sebo_ye_liste(PDO $pdo, array $f): array
         'toplam' => ['palet' => (float)($t['palet'] ?? 0), 'adet' => (float)($t['kasa'] ?? 0), 'darali' => (float)($t['darali'] ?? 0),
                      'dara' => (float)($t['dara'] ?? 0), 'safi' => (float)($t['safi'] ?? 0)],
         'adet' => (int)($t['adet'] ?? 0),
+        'canli' => (int)($t['canli'] ?? 0),
     ];
 }
 

@@ -17,7 +17,7 @@ $db = db();
 cari_t_sema_kur($db);
 $db->exec("CREATE TABLE stok_kartlar (id INTEGER PRIMARY KEY AUTOINCREMENT, kod TEXT, ad TEXT, tip TEXT, aktif INT DEFAULT 1, ambalaj_tip_id INT NULL)");
 $db->exec("CREATE TABLE depolar (id INTEGER PRIMARY KEY AUTOINCREMENT, kod TEXT, ad TEXT, aktif INT DEFAULT 1)");
-$db->exec("CREATE TABLE loading_records (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL DEFAULT 'yukleme', tarih TEXT, firma TEXT NOT NULL DEFAULT '', parti_no TEXT NOT NULL DEFAULT '', urun TEXT NOT NULL DEFAULT '', durum TEXT NOT NULL DEFAULT '', locked_at TEXT NULL)");
+$db->exec("CREATE TABLE loading_records (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL DEFAULT 'yukleme', tarih TEXT, firma TEXT NOT NULL DEFAULT '', parti_no TEXT NOT NULL DEFAULT '', urun TEXT NOT NULL DEFAULT '', durum TEXT NOT NULL DEFAULT '', locked_at TEXT NULL, locked_by INTEGER NULL)");
 $db->exec("CREATE TABLE loading_pallets (id INTEGER PRIMARY KEY AUTOINCREMENT, loading_record_id INTEGER NOT NULL, palet_no TEXT DEFAULT '', kasa_adeti INTEGER DEFAULT 0, size TEXT DEFAULT '',
     brut_kg REAL DEFAULT 0, dara_kg REAL DEFAULT 0, net_kg REAL DEFAULT 0, kasa_cinsi_id INTEGER NULL, palet_tipi_id INTEGER NULL, urun_cinsi TEXT DEFAULT '', depo TEXT DEFAULT '', sira_no INTEGER DEFAULT 0,
     islendi INTEGER DEFAULT 0, aciklama1 TEXT NULL, aciklama2 TEXT NULL, mustahsil_id INT NULL, mustahsil_ad TEXT NULL, palet_stok_id INT NULL, kasa_stok_id INT NULL)");
@@ -108,6 +108,13 @@ sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(902, [$satir(9201, 1, 102)])]])
 $db->prepare("UPDATE loading_records SET durum = '' WHERE id = ?")->execute([$r2]);           // kullanıcı records.unlock ile açtı
 sebo_kopru_yukleme_sil($db, ['refler' => [902]]);
 ok('kullanıcının açtığı kayda dokunulmaz (yalnız kilit kaydı kalkar)', $durum($r2) === '' && $say('sebo_yukleme_kilit') === 0);
+sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(906, [$satir(9601, 1, 102)])]]);
+ok('bizim kilidimiz locked_by boş bırakır', $durum($r2) === 'yuklendi' && $tek('SELECT locked_by FROM loading_records WHERE id = ?', [$r2]) === null && sebo_ye_kilit_bizim($db, $r2));
+$db->prepare("UPDATE loading_records SET durum = 'yuklendi', locked_at = '2026-12-19 12:00:00', locked_by = 1 WHERE id = ?")->execute([$r2]);   // kullanıcı açıp kendisi kilitledi
+ok('kullanıcı yeniden kilitleyince kilit onun: eşleştirici için kilitli', !sebo_ye_kilit_bizim($db, $r2) && sebo_pe_kayit_kilitli($db, $r2));
+sebo_kopru_yukleme_sil($db, ['refler' => [906]]);
+ok('yüklemeden çıkınca kullanıcının kilidi kalır', $durum($r2) === 'yuklendi' && (int)$tek('SELECT locked_by FROM loading_records WHERE id = ?', [$r2]) === 1 && $say('sebo_yukleme_kilit') === 0);
+$db->prepare("UPDATE loading_records SET durum = '', locked_at = NULL, locked_by = NULL WHERE id = ?")->execute([$r2]);
 
 echo "\n=== 7. Kapalı / bozuk ===\n";
 sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(903, [$satir(9301, 1, 104)])]]);
@@ -130,7 +137,8 @@ $refler = array_map(static fn($x) => (int)$x['sebo_ref'], $l['satirlar']);
 ok('liste: silinenler yok, kapsam dışı (Eylül) yok, iptal üstte görünür', !in_array(901, $refler, true) && !in_array(905, $refler, true) && in_array(900, $refler, true) && in_array(904, $refler, true), json_encode($refler));
 $s904 = array_values(array_filter($l['satirlar'], static fn($x) => (int)$x['sebo_ref'] === 904))[0];
 ok('palet fişi bağı: 1 / 2 (555 bizde yok)', (int)$s904['satir_say'] === 2 && (int)$s904['bizde_say'] === 1);
-ok('toplamlar iptali saymaz', $l['toplam']['palet'] === 2.0 && $l['adet'] === 2);
+ok('toplamlar iptali saymaz (sayfalama adedi iptal dahil, YÜKLEME sayısı iptalsiz)', $l['toplam']['palet'] === 2.0 && $l['adet'] === 2 && $l['canli'] === 1);
+ok('süzgeç: sayfa üst sınırı', sebo_ye_suzgec($db, ['sayfa' => '99999999999'])['sayfa'] === 100000);
 ok('süzgeç: cari adı (nakliyatçı) ile', sebo_ye_liste($db, sebo_ye_suzgec($db, ['cari' => 'NAKLIYAT']))['adet'] === 2 && sebo_ye_liste($db, sebo_ye_suzgec($db, ['cari' => 'YOKBOYLE']))['adet'] === 0);
 ok('süzgeç: belge no ve plaka', sebo_ye_liste($db, sebo_ye_suzgec($db, ['belge' => '1404']))['adet'] === 1 && sebo_ye_liste($db, sebo_ye_suzgec($db, ['plaka' => 'DRS']))['adet'] === 2);
 $d = sebo_ye_satirlar($db, 904);
@@ -153,6 +161,8 @@ ok('ayrıntı: bizdeki palet fişi bağlantısı ve "bizde yok"', $g['kod'] === 
 $g = cari_t_istek(['dosya' => 'records.php', 'get' => ['eski' => '1']]);
 ok('eski liste: yalnız SEBO dışı kayıt, palet fişi kayıtları yok', $g['kod'] === 200 && str_contains($g['govde'], 'ESKİ PLAN FİRMA') && str_contains($g['govde'], 'SEBO dışı kayıtlar')
     && !str_contains($g['govde'], 'data-record-id="' . $r1 . '"'), (string)$g['hata']);
+$g = cari_t_istek(['dosya' => 'records.php', 'get' => [], 'admin' => false, 'perms' => ['records.loading.read', 'records.read']]);
+ok('yetkisiz (yönetici değil, SEBO araç yüklemeleri kapalı) kullanıcı eski listeyi görür', $g['kod'] === 200 && str_contains($g['govde'], 'id="recTable"') && !str_contains($g['govde'], 'records.php?ref=904'), (string)$g['hata'] . mb_substr($g['govde'], 0, 300));
 sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '0', 1);
 $g = cari_t_istek(['dosya' => 'records.php', 'get' => []]);
 ok('eşleştirici kapalıyken eski Yükleme Planları listesi aynen (tüm kayıtlar)', $g['kod'] === 200 && str_contains($g['govde'], 'id="recTable"') && str_contains($g['govde'], 'data-record-id="' . $r1 . '"'), (string)$g['hata']);
