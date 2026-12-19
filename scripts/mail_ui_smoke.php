@@ -181,7 +181,10 @@ ok('geçersiz filtre → gelen (enjeksiyon etkisiz)', str_contains($h, 'Kalın')
 $h = sayfa_render('mail.php', ['m' => (string)$mid, 'v' => 'tr']);
 ok('çeviri sağlayıcısı KAPALIYKEN "Şimdi çevir" düğmesi YOK (veri çıkış yolu görünmez)', !str_contains($h, 'ceviri_simdi') && str_contains($h, 'Çevrilmedi (çeviri yalnız istek üzerine yapılır)'));
 $IS_ADMIN = true; $PERMS = [];
-ok('hesap ekranı sağlayıcıyı KAPALI gösteriyor', str_contains(sayfa_render('mail_hesaplar.php'), 'KAPALI — mail içeriği hiçbir dış servise gönderilmiyor'));
+// Webmail v2 (sahip kararı 2026-12-19): çeviri KALDIRILDI — hesap ekranında çeviri/sağlayıcı/DeepSeek bölümü YOK.
+$hhC = sayfa_render('mail_hesaplar.php');
+ok('hesap ekranında çeviri bölümü YOK (sağlayıcı özeti, translate_enabled, hedef dil, DeepSeek testi)', !str_contains($hhC, 'Çeviri') && !str_contains($hhC, 'name="translate_enabled"')
+    && !str_contains($hhC, 'name="target_lang"') && !str_contains($hhC, 'deepseek_test') && !str_contains($hhC, 'DeepSeek'));
 $hh = sayfa_render('mail_hesaplar.php');
 ok('M8: kurulu sistemde senkron durumu/günlüğü paneli GÖRÜNÜR (hesap formuyla birlikte)', str_contains($hh, 'id="mail-sync-gunluk"') && str_contains($hh, 'name="islem" value="kaydet"'));
 define('MAIL_TRANSLATE_PROVIDER', 'mymemory');   // bu noktadan sonra sağlayıcı açık (sabit süreç boyunca kalır)
@@ -194,7 +197,7 @@ $h = sayfa_render('mail.php', ['m' => (string)$mid, 'v' => 'orj']);
 ok('v369: Orijinal sekmesinde de araç çubuğunda TEK "Türkçeye çevir" düğmesi (çeviri yalnız tıklamayla)', substr_count($h, 'value="ceviri_simdi"') === 1 && str_contains($h, 'Türkçeye çevir'));
 $h = sayfa_render('mail.php', []);
 ok('v369: otomatik çeviri kapalıyken listede "çeviri bekliyor" rozeti YOK', !str_contains($h, 'çeviri bekliyor'));
-ok('hesap ekranı sağlayıcıyı AÇIK gösteriyor', str_contains(sayfa_render('mail_hesaplar.php'), 'AÇIK — sağlayıcı: mymemory'));
+ok('sağlayıcı AÇIK olsa da hesap ekranında çeviri bölümü YOK (v2: çeviri kaldırıldı)', !str_contains(sayfa_render('mail_hesaplar.php'), 'sağlayıcı: mymemory'));
 // ── Dalga 3B: yalnız konu çevirisi + Gönderilenler satırları + kullanım özeti ──
 $hOrj = sayfa_render('mail.php', ['m' => (string)$mid, 'v' => 'orj']);
 ok('3B: Orijinal sekmesi araç çubuğunda "Yalnız konuyu çevir" (islem=ceviri_konu), tam çeviri düğmesinin yanında', substr_count($hOrj, 'value="ceviri_konu"') === 1 && str_contains($hOrj, 'Yalnız konuyu çevir') && substr_count($hOrj, 'value="ceviri_simdi"') === 1);
@@ -216,12 +219,12 @@ $hListe = sayfa_render('mail.php', []);
 ok('3B: Gönderilenler klasöründen okunan satır "Gelen" listesinde YOK', !str_contains($hListe, 'GÖNDERİLEN-SATIRI-UI') && str_contains($hListe, 'Kalın'));
 $IS_ADMIN = true; $PERMS = [];
 $hh = sayfa_render('mail_hesaplar.php');
-ok('3B: yönetici ekranı çeviri kullanımı (bugün/ay/sınır) gösterir', str_contains($hh, 'Çeviri kullanımı') && str_contains($hh, 'bu ay:') && str_contains($hh, 'günlük sınır:'));
+ok('v2: yönetici ekranında çeviri kullanımı (bugün/ay/sınır) YOK — çeviri kaldırıldı', !str_contains($hh, 'Çeviri kullanımı') && !str_contains($hh, 'günlük sınır:'));
 $kulDizin = sys_get_temp_dir() . '/mail_ui_kul_' . getmypid(); @mkdir($kulDizin, 0700, true);
 mail_ceviri_ayar(['dizin' => $kulDizin, 'limit' => 5000]);
 mail_ceviri_kullanim_kaydet('deepseek', 120, 300, 40);
 $hh = sayfa_render('mail_hesaplar.php');
-ok('3B: sayaç + sınır ekranda (karakter, token, çağrı, kalan)', str_contains($hh, '120 karakter') && str_contains($hh, '340 token') && str_contains($hh, '1 çağrı') && str_contains($hh, '5.000 karakter (kalan 4.880)'));
+ok('v2: çeviri sayacı hesap ekranına basılmaz', !str_contains($hh, '340 token') && !str_contains($hh, 'kalan 4.880'));
 mail_ceviri_ayar(['dizin' => $kulDizin, 'limit' => 0]);
 $IS_ADMIN = false; $PERMS = ['mail.read', 'mail.reply'];
 $IS_ADMIN = false; $PERMS = ['mail.read', 'mail.reply'];

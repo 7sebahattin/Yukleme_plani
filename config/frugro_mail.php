@@ -396,12 +396,13 @@ function frgm_baslat(PDO $pdo, int $uid, string $depo, array $opt = []): array
     if (!frgm_hazir($pdo)) return siparis_mail_hata(409, 'kurulmadi', 'Frugro mail sorgusu kurulu değil (Frugro / Mail Merkezi şeması, MAIL_MASTER_KEY ya da hks_kv eksik).');
     $ayar = frgm_ayar_oku($pdo);
     if (!frgm_ayarli_mi($ayar)) return siparis_mail_hata(400, 'ayarsiz', 'Frugro sorgusu için gönderen adresi ya da posta kutusu ayarlanmadı.');
-    $hesapIds = siparis_mail_tarama_hesaplari($pdo, $ayar, $uid);
-    if (!$hesapIds) return siparis_mail_hata(400, 'hesap', 'Ayarlı posta kutularından hiçbiri size atanmamış.');
+    $hesapIds = siparis_mail_tarama_hesaplari($pdo, $ayar, $uid);   // v2: siparis_tara hesapları (kullanıcıdan bağımsız); eski: görünür hesaplar
+    $kapsamMetin = siparis_mail_kapsam_metinleri($pdo);
+    if (!$hesapIds) return siparis_mail_hata(400, 'hesap', $kapsamMetin['hic']);
     $simdi = (string)($opt['simdi'] ?? date('Y-m-d H:i:s'));
     $ts = strtotime($simdi) ?: time();
 
-    return frgm_kilitli(function () use ($pdo, $uid, $depo, $ayar, $hesapIds, $simdi, $ts): array {
+    return frgm_kilitli(function () use ($pdo, $uid, $depo, $ayar, $hesapIds, $simdi, $ts, $kapsamMetin): array {
         $eski = siparis_mail_kv_oku($pdo, FRGM_KV_TARAMA);
         if ($eski !== null) {
             $yas = $ts - (int)($eski['guncel'] ?? 0);
@@ -413,7 +414,7 @@ function frgm_baslat(PDO $pdo, int $uid, string $depo, array $opt = []): array
         $plan = frgm_plan($pdo, $hesapIds, $ayar, $simdi);
         $uyarilar = $plan['uyarilar'];
         $atanmamis = count(array_diff(array_map('intval', $ayar['hesaplar']), $hesapIds));
-        if ($atanmamis > 0) array_unshift($uyarilar, 'Ayarlı ' . $atanmamis . ' posta kutusu size atanmamış — taranmadı.');
+        if ($atanmamis > 0) array_unshift($uyarilar, 'Ayarlı ' . $atanmamis . $kapsamMetin['eksik']);
         foreach (siparis_mail_bayatlik_uyarilari($pdo, $hesapIds, $ts) as $u) array_unshift($uyarilar, $u);
         $k = ['id' => bin2hex(random_bytes(8)), 'uid' => $uid, 'depo' => $depo, 'hesaplar' => $hesapIds, 'basla' => $ts, 'guncel' => $ts, 'i' => 0,
               'oge' => $plan['oge'], 'satirlar' => $plan['satirlar'], 'sayac' => $plan['sayac'], 'uyarilar' => $uyarilar, 'eksiz' => (int)$plan['eksiz']];
@@ -437,13 +438,14 @@ function frgm_adim(PDO $pdo, string $taramaId, int $uid, string $depo, array $op
         $saat = isset($opt['saat']) && is_callable($opt['saat']) ? $opt['saat'] : static fn(): float => microtime(true);
         $t0 = (float)$saat();
         $simdi = isset($opt['simdi']) ? (strtotime((string)$opt['simdi']) ?: time()) : time();
-        $gorunur = mail_gorunur_hesap_idleri($uid, $pdo);
+        $gorunur = siparis_mail_tarama_kapsami($pdo, $uid);
         $hesapIds = array_values(array_filter(array_map('intval', (array)$k['hesaplar']), static fn(int $i): bool => in_array($i, $gorunur, true)));
+        $dustuMetin = siparis_mail_kapsam_metinleri($pdo)['dustu'];
         $bu = 0;
         while ($k['i'] < count($k['oge'])) {
             if ($bu > 0 && ($bu >= FRGM_ADIM_EK || (float)$saat() - $t0 >= FRGM_ADIM_SN)) break;
             $oge = $k['oge'][$k['i']];
-            $satir = $hesapIds ? frgm_ek_isle($pdo, $oge, $uid, $depo, $hesapIds, $opt) : frgm_satir($oge, 'hata', ['hata' => 'Posta kutusu artık size atanmamış.']);
+            $satir = $hesapIds ? frgm_ek_isle($pdo, $oge, $uid, $depo, $hesapIds, $opt) : frgm_satir($oge, 'hata', ['hata' => $dustuMetin]);
             $k['satirlar'][] = $satir;
             $k['sayac'][frgm_sayac_anahtari($satir['durum'])]++;
             $k['i']++; $bu++;
@@ -486,13 +488,20 @@ function frgm_yarim(PDO $pdo, int $uid): ?array
 
 // ── SONUÇ HTML (sunucuda tek yerde çizilir; kullanıcı verisi h() ile kaçırılır) ──
 
-/** @param list<int> $hesapIds izleyenin görünür hesapları (gönderen/konu yalnız bunlardan gösterilir) */
+/**
+ * @param list<int> $hesapIds izleyenin görünür (v2: KENDİ) hesapları.
+ * Eski model: gönderen/konu yalnız bunlardan gösterilir. Mail v2: gönderen/konu sipariş taramasına açık hesaplardan da gösterilir,
+ * "Maili aç" bağlantısı YALNIZ mailin hesabı izleyene aitse çizilir; değilse soluk "Mail size ait değil" (sahip kararı 2026-12-19).
+ */
 function frgm_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
 {
     $satirlar = array_values(array_filter((array)($son['satirlar'] ?? []), 'is_array'));
     $mailIds = array_values(array_unique(array_map(static fn(array $s): int => (int)$s['m'], $satirlar)));
     $mailler = [];
     $hesapIds = array_values(array_map('intval', $hesapIds));
+    $kisisel = mail_kisisel_mi($pdo);
+    $kendi = $hesapIds;   // v2: "Maili aç" yalnız bunlarda
+    if ($kisisel) $hesapIds = array_values(array_unique(array_merge($hesapIds, mail_siparis_hesap_idleri($pdo))));
     if ($mailIds && $hesapIds) {
         foreach (array_chunk($mailIds, 300) as $parca) {
             $st = $pdo->prepare('SELECT id, account_id, from_name, from_addr, subject, received_at FROM mail_messages WHERE id IN (' . implode(',', array_fill(0, count($parca), '?')) . ') AND account_id IN (' . implode(',', array_fill(0, count($hesapIds), '?')) . ')');
@@ -518,6 +527,9 @@ function frgm_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
         foreach ($satirlar as $s) {
             $mm = $mailler[(int)$s['m']] ?? null;
             $mt = $mm ? h(trim((string)$mm['subject'])) . '<br><span class="frgm-soluk">' . h((string)$mm['from_addr']) . ' · ' . h((string)$mm['received_at']) . '</span>' : '<span class="frgm-soluk">#' . (int)$s['m'] . '</span>';
+            if ($kisisel) $mt .= in_array((int)($mm['account_id'] ?? 0), $kendi, true)
+                ? '<br><a href="mail.php?m=' . (int)$s['m'] . '">Maili aç</a>'
+                : '<br><span class="frgm-soluk">Mail size ait değil</span>';
             $pol = [];
             foreach ((array)($s['po'] ?? []) as $x) if (is_array($x)) $pol[] = h((string)($x['po'] ?? '')) . (($x['durum'] ?? '') !== '' ? ' <span class="frgm-soluk">(' . h((string)$x['durum']) . ')</span>' : '');
             $d = (string)($s['durum'] ?? '');

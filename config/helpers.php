@@ -343,15 +343,16 @@ function nav_ptak_sayfalari(): array {
  * (nav_alt_izinler), first_allowed_page(), index.php kartı ve mail_* sayfa /
  * AJAX kapılarının HEPSİ bunu çağırır ("kart görünüyor, sayfa 403" olmasın).
  *
- *  read  : mail.read              (gelen kutusu + çeviriyi okuma)
- *  reply : mail.reply  + read     (Türkçe cevap taslağı + çeviri önizleme)
- *  send  : mail.send   + read     (taslağı onayla ve gönder — taslağı yazan olması şart değil)
- *  admin : mail.admin             (hesap / kimlik bilgisi / kullanıcı ACL / log)
+ *  read  : mail.read              (Mail Merkezi; v2 kişisel modelde yalnız KENDİ hesapları + kendi hesabını ekle/düzenle)
+ *  reply : mail.reply  + read     (cevapla — eski anahtar; Gönder ile aynı)
+ *  send  : mail.send   + read     (mail gönder / cevapla / ilet)
+ *  admin : mail.admin             (sistem ayarları / senkron günlüğü; v2'de başkalarının kutusunu GÖRMEZ)
  *
  * is_admin() ve mail.admin her şeyi açar (admin rolüne seed uygulanmadığı için
  * can_beyan() ile aynı kilitlenme önlemi). can() yoksa FAIL-CLOSED (can_beyan'ın
  * tersine: mail içeriği hassas veri). Hesap bazlı kapsam ayrıca
- * mail_gorunur_hesap_idleri() ile (config/mail_core.php) denetlenir.
+ * mail_gorunur_hesap_idleri() ile (config/mail_core.php) denetlenir — v2 (mail_kisisel_mi)
+ * kapsam = YALNIZ sahibi olunan hesaplar; is_admin()/mail.admin kapsamı GENİŞLETMEZ.
  */
 function can_mail(string $perm): bool {
     if (!function_exists('can')) return false;
@@ -966,6 +967,7 @@ if (!defined('NAV_ALT_SLOT')) define('NAV_ALT_SLOT', 4);
 /**
  * Mail Merkezi okunmamış rozeti (kenar çubuğu · üst menü · alt çubuk) — istek başına BİR kez, TEK sorgu.
  * Yalnız can_mail('read') iken ve mail_core.php yalnız o zaman yüklenir (mail yetkisi olmayan sayfalar ağır dosya yüklemez).
+ * Kapsam mail_okunmamis_toplam() = mail_gorunur_hesap_idleri() ile aynı (v2: yalnız KENDİ aktif hesapları; yönetici dahil).
  * Tablo yok / her türlü hata → 0 (rozet sayfayı ASLA bozmaz). $sifirla yalnız testler içindir.
  */
 function nav_mail_okunmamis(bool $sifirla = false): int {

@@ -125,7 +125,9 @@ $mailPhp = oku('mail.php');
 ok('UI: çeviri düğmesi yalnız sağlayıcı AÇIK + hesapta çeviri AÇIKKEN görünür; görünür "ÜÇÜNCÜ TARAF" uyarısı yok (sahip kararı)', str_contains($mailPhp, 'mail_hesap_ceviri_acik($pdo') && !str_contains($mailPhp, 'ÜÇÜNCÜ TARAF çeviri servisine gönderilir'));
 // Sahip kararı (2026-10-08): çevrilmiş mailde sağlayıcı/üçüncü taraf notu YOK; yalnız yön etiketi "Rusça → Türkçe".
 ok('UI: çevrilmiş mailde yalnız "<dil> → Türkçe" yön etiketi; sağlayıcı/üçüncü taraf notu yok', str_contains($mailPhp, '→ Türkçe</div>') && !str_contains($mailPhp, 'ile üretildi') && !str_contains($mailPhp, 'bu servise gönderildi'));
-ok('hesap formu: çeviri onay kutusunda üçüncü taraf uyarısı', str_contains(oku('mail_hesaplar.php'), 'üçüncü taraf çeviri servisine gönderilir'));
+// Webmail v2 (sahip kararı 2026-12-19): çeviri kaldırıldı — hesap ekranı çeviri modülünü yüklemez, çeviri/DeepSeek alanı yok.
+ok('v2: mail_hesaplar.php çeviri modülünü yüklemez, translate_enabled / target_lang / deepseek_test yok', !str_contains(oku('mail_hesaplar.php'), 'mail_translate.php')
+    && !str_contains(oku('mail_hesaplar.php'), 'translate_enabled') && !str_contains(oku('mail_hesaplar.php'), 'target_lang') && !str_contains(oku('mail_hesaplar.php'), 'deepseek'));
 ok('çeviri sağlayıcısı varsayılan KAPALI (sabit yoksa none)', str_contains(oku('config/mail_translate.php'), "(string)MAIL_TRANSLATE_PROVIDER : 'none'") && !preg_match("/define\(\s*'MAIL_TRANSLATE_PROVIDER'/", php_strip_whitespace($ROOT . '/config/mail_translate.php')));
 ok('gizli Google/resmi olmayan uç yok (yalnız deepl/libretranslate/mymemory)', !preg_match('/translate\.googleapis|translate\.google\.com|clients5|gtx|bing\.com\/translator/i', oku('config/mail_translate.php')));
 
