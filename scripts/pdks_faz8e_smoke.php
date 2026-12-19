@@ -86,7 +86,7 @@ ok8e('Eski muhasebe kararı silinir ve taslak bayatlar', $row['approved_attendan
 ok8e('Normal tarama çıkış fonksiyonu yerinde', function_exists('pdks_gunluk_faz8a_cikis_kaydet'));
 $src = file_get_contents($root . '/cavus_toplu_dokum_detay.php');
 ok8e('Detayda Manuel rozeti ve yalnız eksik satır eylemi var', str_contains($src, 'Tamamlandı · Manuel') && str_contains($src, "\$c['eksik_cikis'] && \$c['exit_time'] === null"));
-ok8e('Faz 8D rapor/detay bağlantıları korunur', str_contains(file_get_contents($root . '/cavus_toplu_dokum.php'), 'cavus_toplu_dokum_detay.php'));
+ok8e('Faz 8D rapor/detay bağlantıları korunur (v669: satır → Mesai Detayı; kart dökümü sayfası yerinde)', str_contains(file_get_contents($root . '/cavus_toplu_dokum.php'), 'gunluk_isci_puantaj_detay.php?id=') && is_file($root . '/cavus_toplu_dokum_detay.php'));
 $formSource = file_get_contents($root . '/manuel_cikis.php');
 ok8e('Form yalnız çıkış zamanı, neden ve açıklama ister', str_contains($formSource, 'name="cikis_tarihi"')
     && str_contains($formSource, 'name="cikis_saati"') && str_contains($formSource, 'name="neden"')

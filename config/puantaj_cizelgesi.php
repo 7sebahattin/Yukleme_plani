@@ -496,3 +496,98 @@ function pc_lejant_metni(string $tur, bool $kodlar = true): string
     if ($kodlar) foreach (pi_kodlar() as $k => $kd) $m .= ' · ' . $k . ' = ' . $kd['ad'];
     return $m . ' · · = kayıt yok · gri sütun = hafta sonu';
 }
+
+/**
+ * v663: Günlük İşçi çizelgesinin (çavuş × gün) salt okunur kopyasını çizer — Çavuş Toplu Döküm özetinin üstünde kullanılır.
+ * $tablo = pc_tablo_gunluk_kur() çıktısı. ≥768px ızgara, <768px çavuş listesi (dokununca ay takvimi). Hiçbir şey yazmaz;
+ * sayfa .pc-page kapsayıcısıyla sarılır (css belirteçleri) ve id'siz çizilir, böylece puantaj_cizelgesi.js sığdırması devreye girmez.
+ */
+function pc_gunluk_blok_ciz(array $tablo, string $ay): void
+{
+    $gunler = $tablo['gunler'];
+    $genel = $tablo['genel'];
+    $ayUzun = pc_ay_adlari();
+    $ayNo = (int)substr($ay, 5, 2);
+    $say = count($tablo['satirlar']);
+    ?>
+<div class="pc-page pc-gomulu" data-tur="gunluk">
+<div class="table-wrap pc-grid-wrap">
+<table class="pc-grid">
+    <colgroup><col class="pc-col-isim"></colgroup>
+    <thead>
+    <tr>
+        <th class="pc-isim pc-kose" scope="col">Çavuş <span class="pc-isim-sayi">(<?= $say ?>)</span></th>
+        <?php foreach ($gunler as $g): ?>
+        <th class="pc-g<?= $g['hs'] ? ' pc-hs' : '' ?><?= $g['bugun'] ? ' pc-bugun' : '' ?>" scope="col" title="<?= h($g['n'] . ' ' . $ayUzun[$ayNo] . ' ' . pc_gun_adlari_uzun()[$g['hg']]) ?>"><span class="pc-gn"><?= $g['n'] ?></span><span class="pc-gk"><?= h($g['ad']) ?></span></th>
+        <?php endforeach; ?>
+        <th class="pc-oz" scope="col" title="Çalışılan gün">Gün</th>
+        <th class="pc-oz" scope="col" title="Toplam işçi-gün">İşçi-gün</th>
+        <th class="pc-oz" scope="col" title="Eksik çıkış">Eksik</th>
+    </tr>
+    </thead>
+    <tbody>
+    <?php foreach ($tablo['satirlar'] as $s): ?>
+    <tr>
+        <th class="pc-isim" scope="row"><span class="pc-isim-yazi"><?= h($s['ad']) ?></span><?php if ($s['alt'] !== ''): ?><small><?= h($s['alt']) ?></small><?php endif; ?></th>
+        <?php foreach ($gunler as $g):
+            [$cls, $ic, $tt] = pc_hucre_goster('gunluk', $s['hucre'][$g['tarih']] ?? null);
+            if ($ic !== '·') $tt = $g['n'] . ' ' . $ayUzun[$ayNo] . ' · ' . $tt; ?>
+        <td class="pc-h <?= $cls ?><?= $g['hs'] ? ' pc-hs' : '' ?><?= $g['bugun'] ? ' pc-bugun' : '' ?>"<?= $tt !== '' ? ' title="' . h($tt) . '"' : '' ?>><?= $ic ?></td>
+        <?php endforeach; ?>
+        <td class="pc-oz"><?= (int)$s['ozet']['gun'] ?></td>
+        <td class="pc-oz"><?= (int)$s['ozet']['toplam'] ?></td>
+        <td class="pc-oz<?= $s['ozet']['eksik'] >= 1 ? ' pc-uyari' : '' ?>"><?= (int)$s['ozet']['eksik'] >= 1 ? '! ' . (int)$s['ozet']['eksik'] : '0' ?></td>
+    </tr>
+    <?php endforeach; ?>
+    </tbody>
+    <tfoot>
+    <tr class="pc-say">
+        <th class="pc-isim" scope="row">O gün toplam işçi</th>
+        <?php foreach ($gunler as $g): $n = (int)($tablo['gun_say'][$g['tarih']] ?? 0); ?>
+        <td class="pc-h<?= $g['hs'] ? ' pc-hs' : '' ?><?= $g['bugun'] ? ' pc-bugun' : '' ?>"><?= $n > 0 ? $n : '·' ?></td>
+        <?php endforeach; ?>
+        <td class="pc-oz" colspan="3"></td>
+    </tr>
+    <tr class="pc-genel">
+        <th class="pc-isim" scope="row">Genel toplam</th>
+        <td class="pc-genel-bos" colspan="<?= count($gunler) ?>"><?= (int)$genel['kisi'] ?> çavuş</td>
+        <td class="pc-oz"><?= (int)$genel['gun'] ?></td>
+        <td class="pc-oz"><?= (int)$genel['toplam'] ?></td>
+        <td class="pc-oz<?= $genel['eksik'] >= 1 ? ' pc-uyari' : '' ?>"><?= (int)$genel['eksik'] >= 1 ? '! ' . (int)$genel['eksik'] : '0' ?></td>
+    </tr>
+    </tfoot>
+</table>
+</div>
+
+<div class="pc-liste">
+    <div class="pc-genel-kart">
+        <strong><?= (int)$genel['kisi'] ?> çavuş</strong>
+        <span class="pc-rz" title="Toplam çalışılan gün"><?= (int)$genel['gun'] ?> gün</span>
+        <span class="pc-rz" title="Toplam işçi-gün"><?= (int)$genel['toplam'] ?> işçi-gün</span>
+        <span class="pc-rz<?= $genel['eksik'] >= 1 ? ' pc-rz-uyari' : '' ?>" title="Eksik çıkış"><?= (int)$genel['eksik'] ?> eksik</span>
+    </div>
+    <?php $ilkHg = $gunler[0]['hg'];
+    foreach ($tablo['satirlar'] as $s): $oz = $s['ozet']; ?>
+    <details class="pc-kisi">
+        <summary>
+            <span class="pc-k-isim"><span class="pc-isim-yazi"><?= h($s['ad']) ?></span><?php if ($s['alt'] !== ''): ?><small><?= h($s['alt']) ?></small><?php endif; ?></span>
+            <span class="pc-rozetler">
+                <span class="pc-rz" title="Çalışılan gün"><?= (int)$oz['gun'] ?> gün</span>
+                <span class="pc-rz" title="Toplam işçi-gün"><?= (int)$oz['toplam'] ?> işçi</span>
+                <?php if ($oz['eksik'] >= 1): ?><span class="pc-rz pc-rz-uyari" title="Eksik çıkış">! <?= (int)$oz['eksik'] ?></span><?php endif; ?>
+            </span>
+        </summary>
+        <div class="pc-takvim" role="grid" aria-label="<?= h($s['ad'] . ' — ' . pc_ay_basligi($ay)) ?>">
+            <?php foreach (pc_gun_adlari() as $hn => $hk): ?><span class="pc-t-bas<?= $hn >= 6 ? ' pc-hs' : '' ?>"><?= h($hk) ?></span><?php endforeach; ?>
+            <?php for ($i = 1; $i < $ilkHg; $i++): ?><span class="pc-t pc-t-bos" aria-hidden="true"></span><?php endfor; ?>
+            <?php foreach ($gunler as $g):
+                [$cls, $ic, $tt] = pc_hucre_goster('gunluk', $s['hucre'][$g['tarih']] ?? null); ?>
+            <span class="pc-t <?= $cls ?><?= $g['hs'] ? ' pc-hs' : '' ?><?= $g['bugun'] ? ' pc-bugun' : '' ?>"<?= $tt !== '' ? ' title="' . h($tt) . '"' : '' ?>><span class="pc-t-n"><?= $g['n'] ?></span><span class="pc-t-ic"><?= $ic ?></span></span>
+            <?php endforeach; ?>
+        </div>
+    </details>
+    <?php endforeach; ?>
+</div>
+</div>
+<?php
+}
