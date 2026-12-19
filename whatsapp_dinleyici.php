@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// whatsapp_dinleyici.php — WhatsApp Otomatik Dinleyici paneli (v671, Faz 1 = yalnız kayıt)
+// whatsapp_dinleyici.php — WhatsApp Otomatik Dinleyici paneli (v675, Faz 1 = yalnız kayıt)
 //
 // Şirket sunucusundaki dinleyicinin (tools/wa_dinleyici) durumu, QR, dinlenen gruplar ve gelen beyan adayları.
 // Faz 1: beyan TASLAĞI AÇILMAZ; ayrıştırılan mesajlar WhatsApp Veri Çek › İncele ekranından elle onaylanır.

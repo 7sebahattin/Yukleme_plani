@@ -27,10 +27,19 @@
 .sebo-anahtar { margin: 10px 0; }
 .sebo-anahtar input { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; margin-top: 6px; }
 .sebo-uyari { border-left: 4px solid #d97706; }
+/* Palet geçişi sekmesi (temiz geçiş önizlemesi + ilk yükleme) */
+.sebo-secimler { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin: 8px 0; }
+.sebo-secim { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); cursor: pointer; }
+.sebo-secim input { margin-top: 3px; }
+.sebo-onay { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-right: 8px; }
+.sebo-onay input { width: 170px; }
+.sebo-uyari-metin { padding: 6px 10px; border-left: 4px solid var(--warn); background: var(--warn-soft); border-radius: var(--radius-sm); }
 @media (max-width: 767px) {
     .sebo-esle-form input[type="text"] { min-width: 0; flex-basis: 100%; }
     .sebo-dl { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: 6px 10px; }
     .sebo-dl dd { overflow-wrap: anywhere; }
+    .sebo-secimler { grid-template-columns: 1fr; }
+    .sebo-onay input { width: 100%; font-size: 16px; }
 }
 /* Faz 2 — sebo_palet_fisleri.php (SEBO palet fişi aynası; salt okunur) */
 .sebo-palet-durum { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
@@ -122,3 +131,6 @@
   .sebo-alis-tablo td.sebo-unvan { min-width: 15em; }
   .sebo-alis-tablo td.sayi, .sebo-alis-tablo th.sayi { white-space: nowrap; }
 }
+/* Palet geçişi › Eşleşmeyen fişler: fiş listesi açılır bölüm */
+.sebo-detay { margin-top: 10px; }
+.sebo-detay > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }

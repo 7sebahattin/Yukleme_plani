@@ -325,9 +325,9 @@ foreach ($dashboardProfiles as $name => $profile) {
         dashboard_check($imgNode !== null && str_starts_with($imgNode->getAttribute('src'), $beklenen), $name . ': 3B ikon var ' . $chref);
     }
     if ($name === 'admin') {
-        dashboard_check(count($home) === 72, 'admin: Ana Sayfa hariç 72 benzersiz kart (52 yetkili katalog sayfası [v612: + Operasyon Tanımları; v626: + Logo Aktarım; v647: + Invoice Hazırla; SEBO Faz 1: + SEBO Eşleme; Faz 2: + SEBO Palet Fişleri; Faz 3: + SEBO Gönderim; Faz 4: + SEBO İzleme; + SEBO Araç Yüklemeleri; + SEBO İhracat Faturaları; + SEBO Fatura Hazırlama; + SEBO Alış Faturaları; v657: + SEBO Stok Giriş / Kasa Fişleri / Cari Hareketleri; v658: + SEBO Satış / Stok Dönüşüm / Transfer / Çek / Dövizli Cari] + 1 Depo Tanımları + 1 WhatsApp Veri Çek + 1 WhatsApp Dinleyici (v671) + 17 modül kartı [+ İşçi Takip]; WhatsApp Senkron gizli)');
+        dashboard_check(count($home) === 72, 'admin: Ana Sayfa hariç 72 benzersiz kart (52 yetkili katalog sayfası [v612: + Operasyon Tanımları; v626: + Logo Aktarım; v647: + Invoice Hazırla; SEBO Faz 1: + SEBO Eşleme; Faz 2: + SEBO Palet Fişleri; Faz 3: + SEBO Gönderim; Faz 4: + SEBO İzleme; + SEBO Araç Yüklemeleri; + SEBO İhracat Faturaları; + SEBO Fatura Hazırlama; + SEBO Alış Faturaları; v657: + SEBO Stok Giriş / Kasa Fişleri / Cari Hareketleri; v658: + SEBO Satış / Stok Dönüşüm / Transfer / Çek / Dövizli Cari] + 1 Depo Tanımları + 1 WhatsApp Veri Çek + 1 WhatsApp Dinleyici (v675) + 17 modül kartı [+ İşçi Takip]; WhatsApp Senkron gizli)');
         dashboard_check(!in_array('whatsapp_yonetim.php', $homeHrefs, true), 'admin: WhatsApp Senkron ana sayfada gizli (v609)');
-        dashboard_check(in_array('whatsapp_dinleyici.php', $homeHrefs, true), 'admin: WhatsApp Dinleyici ana sayfada (v671)');
+        dashboard_check(in_array('whatsapp_dinleyici.php', $homeHrefs, true), 'admin: WhatsApp Dinleyici ana sayfada (v675)');
         dashboard_check(($sidebarGroups[count($sidebarGroups) - 1]['heading'] ?? '') === 'Yönetim', 'admin: Yönetim sidebar\'da EN SON grup (v580)');
         dashboard_check(($homeGroups[count($homeGroups) - 1]['heading'] ?? '') === 'Yönetim', 'admin: Yönetim ana sayfada EN SON grup (v580)');
         $sbQcost = $xpath->query('//nav[contains(concat(" ",normalize-space(@class)," ")," sidebar-nav ")]//a[@href="hizli_maliyet.php"]//img')->item(0);

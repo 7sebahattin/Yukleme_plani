@@ -3,6 +3,7 @@
 // sebo_esleme.php — SEBO Eşleme (Faz 1). YALNIZ GET; yazmalar sebo_esleme_kaydet.php'de.
 //   ?sekme=ozet|cari|stok|ambalaj|palet|sube|kullanici|kopru  ?suzgec=kullanilan_eslesmemis|eslesmemis|eslesmis|hepsi  ?q=
 //   ?sekme=ozet&oto=kullanilan|hepsi → Otomatik eşleme önizlemesi (yalnız sebo_oto_esle_can(): eşleme yazma + ui.sebo.oto_esle)
+//   ?sekme=palet_gecis[&g[]=beyanname…] → Palet Fişleri'nin SEBO'ya geçişi: temiz geçiş önizlemesi + ilk yükleme + eşleşmeyen fişler / eksik kartlar (yalnız yönetici)
 //   ?sekme=kopru&paket=1 → köprü ajanı paketi (zip; SIR İÇERMEZ; yalnız yönetici)
 // SEBO kartları köprü ajanının gönderdiği anlık görüntüdür (SEBO'daki gibi). Eşleme İNSAN işidir: öneri gösterilir; Özet'teki "Otomatik eşleme" kartı onayla toplu eşler (v659).
 // Kapılar: sayfa sebo_esleme_can() (Roller › muhasebe.sebo_esleme.read; VARSAYILAN KAPALI, yönetici her zaman) ·
@@ -13,6 +14,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_kopru_core.php';
 require_once __DIR__ . '/config/sebo_oto_esleme.php';
+require_once __DIR__ . '/config/sebo_palet_gecis.php';
 $auth_user = require_login();
 if (!muhasebe_sayfa_can('sebo_esleme')) { forbidden(); }
 header('Cache-Control: no-store');
@@ -21,7 +23,7 @@ $pdo = db();
 $turler = sebo_kart_turleri();
 $yonetici = sebo_kopru_yonet_can();
 $yaz = sebo_esleme_yaz_can();
-$sekmeler = ['ozet' => 'Özet'] + array_map(static fn(array $t): string => $t[0], $turler) + ($yonetici ? ['kopru' => 'Köprü'] : []);
+$sekmeler = ['ozet' => 'Özet'] + array_map(static fn(array $t): string => $t[0], $turler) + ($yonetici ? ['kopru' => 'Köprü', 'palet_gecis' => 'Palet geçişi'] : []);
 $sekme = isset($sekmeler[(string)($_GET['sekme'] ?? '')]) ? (string)$_GET['sekme'] : 'ozet';
 $suzgecler = sebo_esleme_suzgecleri();
 $suzgec = isset($suzgecler[(string)($_GET['suzgec'] ?? '')]) ? (string)$_GET['suzgec'] : 'kullanilan_eslesmemis';
@@ -107,6 +109,144 @@ if ($sekme === 'ozet') {
             . '<td class="sayi">' . $o['silinmis'] . '</td></tr>';
     }
     echo '</tbody></table></div><p class="muted">Kullanım = SEBO palet fişlerinde geçme sayısı (cari: müşteri + müstahsil). Eşleşmeyen kartlı belgeler SEBO\'ya gönderime kapalıdır.</p></div>';
+} elseif ($sekme === 'palet_gecis') {
+    $form = static function (string $islem, string $etiket, string $sinif = 'btn', string $onay = '', string $ek = ''): string {
+        return '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form"' . ($onay !== '' ? ' onsubmit="return confirm(' . h(json_encode($onay, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>'
+            . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="' . h($islem) . '">' . $ek
+            . '<button type="submit" class="' . h($sinif) . '">' . h($etiket) . '</button></form>';
+    };
+    if (!sebo_pe_hazir($pdo) || !sebo_palet_hazir($pdo)) {
+        echo '<div class="card"><h2>Kurulum gerekli</h2><p>Palet eşleme tabloları kurulmamış. Yönetici: Şema Migrasyon › <b>SEBO Palet Eşleme</b> kartı.</p>'
+            . '<p><a class="btn btn-primary" href="migrate.php#sebo-palet-esleme">Şema Migrasyon › SEBO Palet Eşleme</a></p></div>';
+    } else {
+        $acik = sebo_pe_acik($pdo);
+        $durumSay = [];
+        foreach ($pdo->query('SELECT durum, COUNT(*) AS n FROM sebo_palet_bag GROUP BY durum')->fetchAll(PDO::FETCH_ASSOC) as $r) $durumSay[(string)$r['durum']] = (int)$r['n'];
+        $stAyna = $pdo->prepare('SELECT COUNT(*) FROM sebo_palet_fisleri WHERE silindi = 0 AND tarih >= ?');
+        $stAyna->execute([sebo_pe_baslangic($pdo)]);
+        $aynaSay = (int)$stAyna->fetchColumn();
+        $yerelSay = sebo_gecis_tablo_var($pdo, 'loading_records')
+            ? (int)$pdo->query('SELECT COUNT(*) FROM loading_records r WHERE NOT EXISTS (SELECT 1 FROM sebo_palet_bag b WHERE b.loading_record_id = r.id)')->fetchColumn() : 0;
+        $yedek = sebo_gecis_son_yedek($pdo);
+        $bekleyen = $acik ? count(sebo_pe_bekleyenler($pdo, 5000)) : null;
+        echo '<div class="card"><h2>Durum</h2><dl class="sebo-dl">'
+            . '<dt>SEBO\'dan eşleme</dt><dd><span class="sebo-rozet ' . ($acik ? 'sebo-cevrimici' : 'sebo-yok') . '">' . ($acik ? 'AÇIK' : 'KAPALI') . '</span></dd>'
+            . '<dt>Bizden SEBO\'ya yazma</dt><dd><span class="sebo-rozet sebo-yok">KAPALI</span> <span class="muted">tam eşleşmeden sonra ayrıca açılır</span></dd>'
+            . '<dt>Kapsam</dt><dd>' . h(date('d.m.Y', (int)strtotime(sebo_pe_baslangic($pdo)))) . ' ve sonrası · SEBO\'da ' . $aynaSay . ' palet fişi</dd>'
+            . '<dt>Bizdeki SEBO dışı kayıt</dt><dd>' . $yerelSay . '</dd>'
+            . '<dt>Son tam yedek</dt><dd>' . ($yedek ? h($tarih($yedek['created_at'])) . (sebo_gecis_yedek_taze($pdo) ? '' : ' <span class="muted">(' . SEBO_GECIS_YEDEK_SAAT . ' saatten eski)</span>') : '—') . '</dd>'
+            . '</dl>';
+        if ($durumSay) {
+            echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Eşleme durumu</th><th class="sayi">Fiş</th></tr></thead><tbody>';
+            foreach (sebo_pe_durumlar() as $k => [$et]) if (isset($durumSay[$k])) echo '<tr><td>' . h($et) . '</td><td class="sayi">' . $durumSay[$k] . '</td></tr>';
+            echo '</tbody></table></div>';
+        }
+        echo '</div>';
+
+        // 1 · Temiz geçiş (önizleme GET, çalıştırma POST)
+        $gruplar = sebo_gecis_gruplar();
+        $secili = isset($_GET['g']) && is_array($_GET['g']) ? array_values(array_intersect(array_map('strval', $_GET['g']), array_keys($gruplar))) : array_values(array_diff(array_keys($gruplar), ['stok_giris']));
+        echo '<div class="card" id="temiz-gecis"><h2>1 · Temiz geçiş</h2><p>Bizdeki test verisini siler; kartlar, OGL, FruGro, HKS verisi ve gönderim raporları durur. Önce önizleyin; hiçbir şey silinmez.</p>'
+            . '<form method="get" action="sebo_esleme.php#temiz-gecis"><input type="hidden" name="sekme" value="palet_gecis"><div class="sebo-secimler">';
+        foreach ($gruplar as $k => $g) {
+            echo '<label class="sebo-secim"><input type="checkbox" name="g[]" value="' . h($k) . '"' . (in_array($k, $secili, true) ? ' checked' : '') . '> <span><b>' . h($g['ad']) . '</b><br><span class="muted">' . h($g['aciklama']) . '</span></span></label>';
+        }
+        echo '</div><p class="muted">Hiç dokunulmayan: ' . h(implode(' · ', sebo_gecis_korunan_veri())) . '.</p><p><button type="submit" class="btn">Önizle</button></p></form>';
+        if (isset($_GET['g'])) {
+            $on = sebo_gecis_onizle($pdo, $secili);
+            echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Ne olacak</th><th>Veri</th><th class="sayi">Satır</th></tr></thead><tbody>';
+            $bos = true;
+            foreach (['silinecek' => 'Silinir', 'iptal' => 'İptal edilir', 'korunacak' => 'Korunur'] as $kk => $et) {
+                foreach ($on[$kk] as $ad => $n) { $bos = false; echo '<tr><td>' . h($et) . '</td><td>' . h($ad) . '</td><td class="sayi">' . (int)$n . '</td></tr>'; }
+            }
+            if ($bos) echo '<tr><td colspan="3">Seçilen gruplarda silinecek veri yok.</td></tr>';
+            echo '</tbody></table></div>';
+            if ($on['engel']) {
+                echo '<div class="flash flash-error">' . implode('<br>', array_map('h', $on['engel'])) . '</div>';
+            } elseif (!$bos) {
+                $ek = '';
+                foreach ($secili as $k) $ek .= '<input type="hidden" name="g[]" value="' . h($k) . '">';
+                $ek .= '<input type="hidden" name="imza" value="' . h($on['imza']) . '">';
+                $ek .= '<label class="sebo-onay">Onay için <b>' . h(SEBO_GECIS_ONAY) . '</b> yazın: <input type="text" name="onay" required autocomplete="off" data-buyuk-harf="hayir"></label> ';
+                echo $form('palet_gecis', 'Temiz geçişi çalıştır', 'btn btn-danger', 'Seçilen veri kalıcı olarak silinecek (yedekten geri dönülebilir). Devam?', $ek);
+            }
+        }
+        echo '</div>';
+
+        // 2 · SEBO'dan ilk yükleme ve canlı eşleme
+        echo '<div class="card" id="ilk-yukleme"><h2>2 · SEBO\'dan ilk yükleme</h2>';
+        if (!$acik) {
+            echo '<p>Açınca SEBO\'daki palet fişleri Palet Fişleri\'nde açılır ve bundan sonra SEBO\'daki her değişiklik (yeni, düzeltme, iptal, silme) buraya yansır. Bizden SEBO\'ya hiçbir şey gitmez.</p>'
+                . ($yerelSay > 0 ? '<p class="sebo-uyari-metin">Bizde SEBO dışı ' . $yerelSay . ' kayıt var; çift kayıt olmaması için önce temiz geçişi yapın.</p>' : '')
+                . '<div class="sebo-dugmeler">' . $form('palet_esleme_ac', 'Eşlemeyi aç ve ilk yüklemeyi başlat', 'btn btn-primary', 'SEBO\'daki palet fişleri Palet Fişleri\'nde açılacak. Devam?') . '</div>';
+        } else {
+            echo '<p>Eşleme açık. Bekleyen fiş: <b>' . (int)$bekleyen . '</b>. Köprü her veri gönderdiğinde bekleyenler kendiliğinden işlenir; beklemeden işlemek için Toplu eşle.</p><div class="sebo-dugmeler">'
+                . $form('palet_toplu_esle', 'Toplu eşle', 'btn btn-primary')
+                . $form('palet_esleme_kapat', 'Eşlemeyi kapat', 'btn', 'Kapatınca SEBO\'daki değişiklikler Palet Fişleri\'ne yansımaz (köprü aynası çalışmaya devam eder). Devam?')
+                . '</div>';
+        }
+        echo '</div>';
+
+        // 3 · Eşleşmeyen fişler: hangi kart eksik, kaç fişi bekletiyor; eşleyince o fişler hemen yeniden denenir
+        $ee = sebo_pe_eslesmeyenler($pdo);
+        echo '<div class="card" id="eslesmeyen"><h2>3 · Eşleşmeyen fişler</h2>';
+        if ($ee['fis_say'] === 0) {
+            echo '<p class="muted">Kart eşlemesi bekleyen fiş yok.</p>';
+        } else {
+            echo '<p><b>' . $ee['fis_say'] . '</b> SEBO fişi, kartı bizde eşlenmediği için Palet Fişleri\'nde açılmadı. Aşağıdaki kartları eşleyin; '
+                . 'eşlediğiniz kartı bekleyen fişler hemen yeniden denenir. Eşleme yalnız bizde yapılır, SEBO\'ya bir şey yazılmaz.</p>';
+            if (sebo_oto_esle_can()) {
+                echo '<p><a class="btn" href="' . h($url(['sekme' => 'ozet', 'oto' => 'kullanilan'])) . '#oto-esleme">Otomatik eşleme önizlemesi</a> '
+                    . '<span class="muted">Aynı adlı kartlarımızı bulur, bulamazsa yeni kart açmayı önerir. Önce ne yapacağını gösterir; onaylamadan hiçbir şey değişmez.</span></p>';
+            }
+            if ($ee['bos_musteri'] > 0) {
+                echo '<p class="sebo-uyari-metin">' . $ee['bos_musteri'] . ' fişte SEBO\'da müşteri boş. Bunlar kart eşlemesiyle çözülmez; SEBO\'da fişe müşteri girilince kendiliğinden gelir.</p>';
+            }
+            if ($ee['kartlar']) {
+                $secenekler = [];
+                $yerelEt = static fn(array $y): string => ($y['kod'] !== '' && $y['kod'] !== $y['ad'] ? $y['kod'] . ' — ' : '') . $y['ad'];
+                echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Kart</th><th>SEBO kartı</th><th class="sayi">Bekleyen fiş</th><th>Bizim kart</th></tr></thead><tbody>';
+                foreach ($ee['kartlar'] as $k) {
+                    $tur = (string)$k['tur'];
+                    $turGecerli = sebo_kart_tur_gecerli($tur);
+                    echo '<tr><td>' . h($turGecerli ? $turler[$tur][0] : (string)$k['etiket']) . '</td>'
+                        . '<td>' . h($k['ad'] !== '' ? (string)$k['ad'] : '—') . '<br><span class="muted">SEBO ' . (int)$k['sebo_ref'] . ($k['kod'] !== '' && $k['kod'] !== (string)$k['sebo_ref'] ? ' · ' . h((string)$k['kod']) : '') . '</span></td>'
+                        . '<td class="sayi">' . (int)$k['fis_say'] . '</td><td>';
+                    if ($k['esli']) {
+                        echo '<span class="sebo-rozet sebo-cevrimici">eşlendi</span> <span class="muted">Fişler Toplu eşle ile yeniden denenir.</span>';
+                    } else {
+                        if ($k['oneri'] !== null && $turGecerli) {
+                            $secenekler[$tur] ??= sebo_yerel_secenekler($pdo, $tur);
+                            $y = $secenekler[$tur][(int)$k['oneri']] ?? null;
+                            if ($y !== null) {
+                                echo '<span class="sebo-oneri">Öneri: ' . h($yerelEt($y)) . '</span>';
+                                if ($yaz) {
+                                    echo '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form"><input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
+                                        . '<input type="hidden" name="islem" value="esle"><input type="hidden" name="don" value="palet_gecis"><input type="hidden" name="tur" value="' . h($tur) . '">'
+                                        . '<input type="hidden" name="anahtar" value="' . (int)$k['sebo_ref'] . '"><input type="hidden" name="yerel_id" value="' . (int)$y['id'] . '">'
+                                        . '<button class="btn btn-sm" type="submit">Öneriyi onayla</button></form>';
+                                }
+                                echo '<br>';
+                            }
+                        }
+                        if ($turGecerli) {
+                            echo '<a class="btn btn-sm" href="' . h($url(['sekme' => $tur, 'suzgec' => 'kullanilan_eslesmemis', 'q' => $k['ad'] !== '' ? mb_substr((string)$k['ad'], 0, 60) : (string)$k['sebo_ref']])) . '">Elle eşle</a>';
+                        }
+                    }
+                    echo '</td></tr>';
+                }
+                echo '</tbody></table></div>';
+            }
+            echo '<details class="sebo-detay"><summary>Fiş listesi' . ($ee['fis_say'] > count($ee['fisler']) ? ' (ilk ' . count($ee['fisler']) . ')' : '') . '</summary>'
+                . '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Belge no</th><th>Tarih</th><th>Parti</th><th>Eksik kart</th></tr></thead><tbody>';
+            foreach ($ee['fisler'] as $f) {
+                echo '<tr><td>' . h($f['belge_no'] === null ? '—' : (string)$f['belge_no']) . '<br><span class="muted">SEBO ' . (int)$f['sebo_ref'] . '</span></td>'
+                    . '<td>' . h($f['tarih'] ? date('d.m.Y', (int)strtotime((string)$f['tarih'])) : '—') . '</td><td>' . h((string)$f['parti_no']) . '</td><td>' . h((string)$f['eksik']) . '</td></tr>';
+            }
+            echo '</tbody></table></div></details>';
+        }
+        echo '</div>';
+    }
 } elseif ($sekme === 'kopru') {
     app_session_start();
     $yeniAnahtar = is_string($_SESSION['sebo_kopru_yeni_anahtar'] ?? null) ? (string)$_SESSION['sebo_kopru_yeni_anahtar'] : '';

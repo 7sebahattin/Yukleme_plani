@@ -36,7 +36,7 @@ const proof = { anonymous: true, liveApplication: false, physicalMobileDevice: f
             page.on('pageerror', error => errors.push(error.message));
             await page.goto(fixtures.admin);
             await page.locator('.home-card[href="hizli_maliyet.php"] img').waitFor({ state: 'attached' });
-            check(await page.locator('.home-card').count() === 73, name + ' all seventy-three admin destinations are cards (56 modül + Şifre Değiştirme; v626 + Logo Aktarım; v647 + Invoice Hazırla; SEBO Eşleme; SEBO Palet Fişleri; SEBO Gönderim; SEBO İzleme; SEBO Araç Yüklemeleri; v655 SEBO İhracat Faturaları; v656 SEBO Fatura Hazırlama; v656 SEBO Alış Faturaları; v657 SEBO Stok Giriş / Kasa Fişleri / Cari Hareketleri; v658 SEBO Satış / Stok Dönüşüm / Transfer / Çek / Dövizli Cari; v663 İşçi Takip; v671 WhatsApp Dinleyici)');
+            check(await page.locator('.home-card').count() === 73, name + ' all seventy-three admin destinations are cards (56 modül + Şifre Değiştirme; v626 + Logo Aktarım; v647 + Invoice Hazırla; SEBO Eşleme; SEBO Palet Fişleri; SEBO Gönderim; SEBO İzleme; SEBO Araç Yüklemeleri; v655 SEBO İhracat Faturaları; v656 SEBO Fatura Hazırlama; v656 SEBO Alış Faturaları; v657 SEBO Stok Giriş / Kasa Fişleri / Cari Hareketleri; v658 SEBO Satış / Stok Dönüşüm / Transfer / Çek / Dövizli Cari; v663 İşçi Takip; v675 WhatsApp Dinleyici)');
             check(await page.locator('.home-card-badge').count() === 0, name + ' zero .home-card-badge elements on homepage (v580)');
             check(await page.locator('.home-card-sub').count() === 0, name + ' zero .home-card-sub elements on homepage (v580)');
             check(await page.evaluate(() => {

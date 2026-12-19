@@ -2,9 +2,11 @@
 // =========================================================
 // sebo_esleme_kaydet.php — SEBO Eşleme: TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
 // Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → şema kapısı → sayfa kapısı → işleme göre kapı.
-// İşlemler (`islem`): esle · kaldir (sebo_esleme_yaz_can = muhasebe.sebo_esleme.edit) ·
+// İşlemler (`islem`): esle · kaldir (sebo_esleme_yaz_can = muhasebe.sebo_esleme.edit; esle + oto_esle sonrası o kartları bekleyen
+//   eşleşmeyen palet fişleri yeniden denenir, don=palet_gecis → Palet geçişi sekmesine döner) ·
 //   oto_esle (sebo_oto_esle_can = eşleme yazma + içerik ui.sebo.oto_esle; yeni kart açma ayrıca sebo_oto_izin(): cari/stok = hizli_kart_izin) ·
 //   kopru_calis · kopru_dur · kopru_tam · anahtar_uret (sebo_kopru_yonet_can = YALNIZ yönetici).
+//   palet_gecis (temiz geçiş: yedek + "TEMİZ GEÇİŞ" onayı) · palet_esleme_ac / palet_esleme_kapat · palet_toplu_esle (YALNIZ yönetici; sekme palet_gecis).
 // SEBO'ya (Firebird) hiçbir şey yazmaz; yalnız MySQL'deki sebo_esleme / sebo_kopru. Hepsi audit_log_event yazar (çekirdekte).
 // =========================================================
 declare(strict_types=1);
@@ -12,6 +14,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_kopru_core.php';
 require_once __DIR__ . '/config/sebo_oto_esleme.php';
+require_once __DIR__ . '/config/sebo_palet_gecis.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -45,8 +48,11 @@ try {
             $yerelId = (int)($_POST['yerel_id'] ?? 0);
             if ($yerelId <= 0 && preg_match('/#(\d{1,10})\s*$/', (string)($_POST['yerel'] ?? ''), $m)) $yerelId = (int)$m[1];
             if ($yerelId <= 0) $git('error', 'Listeden bir kart seçin.', $tur);
+            $don = ($_POST['don'] ?? '') === 'palet_gecis' && sebo_kopru_yonet_can() ? 'palet_gecis' : $tur;
             $r = sebo_esleme_kaydet($pdo, $tur, (string)($_POST['anahtar'] ?? ''), $yerelId, ($_POST['birincil'] ?? '') === '1', (string)($_POST['notu'] ?? ''), $uid);
-            $git('success', 'SEBO ' . (string)$r['yeni']['sebo_anahtar'] . ' eşlendi' . ((int)$r['yeni']['birincil'] === 1 ? ' (birincil).' : '.'), $tur);
+            // Bu kartı bekleyen eşleşmeyen palet fişleri hemen yeniden denenir (eşleme kapalıysa dokunulmaz).
+            $t = sebo_pe_eslesmeyen_tekrar($pdo, [[$tur, (string)$r['yeni']['sebo_anahtar']]], 8.0);
+            $git('success', 'SEBO ' . (string)$r['yeni']['sebo_anahtar'] . ' eşlendi' . ((int)$r['yeni']['birincil'] === 1 ? ' (birincil).' : '.') . sebo_pe_tekrar_metni($t), $don);
 
         case 'oto_esle':
             if (!sebo_oto_esle_can()) forbidden('Otomatik eşleme yetkiniz yok.');
@@ -57,8 +63,10 @@ try {
             $t = $r['toplam'];
             $hatalar = [];
             foreach ($r['turler'] as $tt => $x) foreach ($x['hatalar'] as $hm) $hatalar[] = sebo_kart_turleri()[$tt][0] . ' · ' . $hm;
+            $pt = $t['esle'] + $t['yeni'] > 0 ? sebo_pe_eslesmeyen_tekrar($pdo, null, 20.0) : ['aday' => 0];
             $git($t['hata'] > 0 ? 'error' : 'success', 'Otomatik eşleme: ' . $t['esle'] . ' kart mevcut karta eşlendi, ' . $t['yeni'] . ' yeni kart açılıp eşlendi'
-                . ($t['atla'] > 0 ? ', ' . $t['atla'] . ' atlandı' : '') . ($t['hata'] > 0 ? ', ' . $t['hata'] . ' hata (' . implode(' · ', array_slice($hatalar, 0, 3)) . ')' : '') . '.', 'ozet');
+                . ($t['atla'] > 0 ? ', ' . $t['atla'] . ' atlandı' : '') . ($t['hata'] > 0 ? ', ' . $t['hata'] . ' hata (' . implode(' · ', array_slice($hatalar, 0, 3)) . ')' : '') . '.'
+                . sebo_pe_tekrar_metni($pt), 'ozet');
 
         case 'kaldir':
             if (!sebo_esleme_yaz_can()) forbidden('SEBO eşlemesi düzenleme yetkiniz yok.');
@@ -84,6 +92,58 @@ try {
             $_SESSION['sebo_kopru_yeni_anahtar'] = $anahtar;   // bir kez gösterilir (sayfa okuyup siler)
             $git('success', 'Yeni anahtar üretildi; eski anahtar geçersiz.', 'kopru');
 
+        case 'palet_gecis':
+            if (!sebo_kopru_yonet_can()) forbidden('Yalnız yönetici.');
+            if (!sebo_pe_hazir($pdo)) $git('error', 'Palet eşleme tabloları kurulmamış (Şema Migrasyon › SEBO Palet Eşleme).', 'palet_gecis');
+            @set_time_limit(300);
+            $g = isset($_POST['g']) && is_array($_POST['g']) ? array_map('strval', $_POST['g']) : [];
+            $r = sebo_gecis_calistir($pdo, $g, (string)($_POST['onay'] ?? ''), $uid, (string)($_POST['imza'] ?? ''));
+            if (empty($r['ok'])) $git('error', 'Temiz geçiş yapılmadı: ' . (string)$r['hata'], 'palet_gecis');
+            $parca = [];
+            foreach ($r['silinen'] as $t => $n) $parca[] = $t . ' ' . (int)$n;
+            $git(count($r['stok_iptal_hata']) > 0 ? 'error' : 'success', 'Temiz geçiş tamam. Silinen: ' . ($parca ? implode(', ', $parca) : 'yok')
+                . ($r['stok_iptal'] > 0 ? '. İptal edilen stok giriş fişi: ' . (int)$r['stok_iptal'] : '')
+                . (count($r['stok_iptal_hata']) > 0 ? '. İptal edilemeyen stok giriş fişi: ' . count($r['stok_iptal_hata']) : '') . '.', 'palet_gecis');
+
+        case 'palet_esleme_ac':
+        case 'palet_esleme_kapat':
+        case 'palet_toplu_esle':
+            if (!sebo_kopru_yonet_can()) forbidden('Yalnız yönetici.');
+            if (!sebo_pe_hazir($pdo) || !sebo_palet_hazir($pdo)) $git('error', 'Palet eşleme tabloları kurulmamış (Şema Migrasyon › SEBO Palet Eşleme).', 'palet_gecis');
+            if ($islem === 'palet_esleme_kapat') {
+                sebo_pe_ayar_yaz($pdo, 'palet_esleme_acik', '0', $uid);
+                audit_log_event('sebo_esleme_kapat', 'palet_fisleri', null, null, ['palet_esleme_acik' => 0]);
+                $git('success', 'SEBO palet eşlemesi kapatıldı.', 'palet_gecis');
+            }
+            if ($islem === 'palet_esleme_ac') {
+                if (!sebo_pe_yerel_kolonlar_var($pdo)) $git('error', 'Palet Fişleri kolonları eksik (Şema Migrasyon › Palet Fişleri).', 'palet_gecis');
+                sebo_pe_ayar_yaz($pdo, 'palet_esleme_acik', '1', $uid);
+                audit_log_event('sebo_esleme_ac', 'palet_fisleri', null, null, ['palet_esleme_acik' => 1]);
+            } elseif (!sebo_pe_acik($pdo)) {
+                $git('error', 'Önce eşlemeyi açın.', 'palet_gecis');
+            }
+            @set_time_limit(120);
+            $top = ['islenen' => 0, 'eslesti' => 0, 'eslesmedi' => 0, 'hatali' => 0, 'iptal' => 0, 'silindi' => 0, 'diger' => 0];
+            $bas = microtime(true);
+            do {
+                $r = sebo_pe_esle_bekleyen($pdo, SEBO_PE_TUR_AZAMI, max(1.0, 25 - (microtime(true) - $bas)));
+                foreach ($top as $k => $_) $top[$k] += (int)$r[$k];
+            } while ($r['kalan'] && $r['islenen'] > 0 && microtime(true) - $bas < 25);
+            if ($r['kilitli']) $git('error', 'Eşleme şu an köprü tarafından çalışıyor; birkaç saniye sonra tekrar deneyin.', 'palet_gecis');
+            // Toplu eşle: eşleşmeyen / hatalı kalan TÜM fişler zorla yeniden denenir (kart eşlemesi yeni düzeltilmiş olabilir).
+            $son = 0;
+            $tekrarKalan = true;
+            while ($tekrarKalan && microtime(true) - $bas < 25) {
+                $t = sebo_pe_isle($pdo, sebo_pe_tekrar_denenecekler($pdo, SEBO_PE_TUR_AZAMI + 1, $son), SEBO_PE_TUR_AZAMI, true, max(1.0, 25 - (microtime(true) - $bas)));
+                foreach ($top as $k => $_) $top[$k] += (int)$t[$k];
+                $tekrarKalan = $t['kalan'] && $t['islenen'] > 0;
+                $son = $t['son_ref'];
+            }
+            $r['kalan'] = $r['kalan'] || $tekrarKalan;
+            $git($top['hatali'] > 0 ? 'error' : 'success', ($islem === 'palet_esleme_ac' ? 'Eşleme açıldı. ' : '') . 'İşlenen ' . $top['islenen'] . ' fiş: ' . $top['eslesti'] . ' eşleşti, '
+                . $top['eslesmedi'] . ' eşleşmedi (kart eşlemesi eksik), ' . $top['hatali'] . ' hatalı' . ($top['iptal'] + $top['silindi'] > 0 ? ', ' . ($top['iptal'] + $top['silindi']) . ' iptal/silindi' : '')
+                . ($r['kalan'] ? '. Kalanlar köprünün sonraki turlarında işlenir (ya da tekrar Toplu eşle).' : '.'), 'palet_gecis');
+
         default:
             $git('error', 'Bilinmeyen işlem.', 'ozet');
     }
@@ -92,5 +152,5 @@ try {
         error_log('[sebo_esleme_kaydet] ' . $e->getMessage());
         $git('error', 'Veritabanı hatası (ayrıntı sunucu günlüğünde).', sebo_kart_tur_gecerli($tur) ? $tur : 'ozet');
     }
-    $git('error', $e->getMessage(), sebo_kart_tur_gecerli($tur) ? $tur : (str_starts_with($islem, 'kopru') || $islem === 'anahtar_uret' ? 'kopru' : 'ozet'));
+    $git('error', $e->getMessage(), sebo_kart_tur_gecerli($tur) ? $tur : (str_starts_with($islem, 'kopru') || $islem === 'anahtar_uret' ? 'kopru' : (str_starts_with($islem, 'palet_') ? 'palet_gecis' : 'ozet')));
 }

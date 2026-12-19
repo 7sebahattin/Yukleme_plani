@@ -1,6 +1,6 @@
 'use strict';
 // =========================================================
-// scripts/wa_dinleyici_js_smoke.js — WhatsApp Otomatik Dinleyici (tools/wa_dinleyici, v671 Faz 1) Node testi.
+// scripts/wa_dinleyici_js_smoke.js — WhatsApp Otomatik Dinleyici (tools/wa_dinleyici, v675 Faz 1) Node testi.
 // Ağ YOK, whatsapp-web.js KURULU OLMASI GEREKMEZ (sahte Client), canlı DB YOK.
 //   1) lib: imza (PHP ile birebir) · sayaç · mesaj kimliği (_serialized / $1 / parçalar) · grup süzgeci · kuyruk · işçi kararları · tek sıra.
 //   2) Uçtan uca: dinleyici.js main() + sahte whatsapp-web.js istemcisi → GERÇEK PHP ucu (scripts/_wa_dinleyici_kopru.php:
