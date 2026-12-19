@@ -1,0 +1,260 @@
+'use strict';
+// =========================================================
+// tools/wa_dinleyici/dinleyici.js — Asya Fresh WhatsApp grup dinleyicisi (Faz 1, sürüm aşağıda)
+//
+// Şirket sunucusunda sürekli çalışır. whatsapp-web.js ile şirket numarasına "bağlı cihaz" olarak bağlanır,
+// panelde seçilen gruplardaki mesajları imzalı istekle siteye (api_whatsapp_dinleyici.php) iletir.
+//
+// KESİN KURALLAR (numaranın engellenme riskini en düşükte tutar):
+//   • HİÇ mesaj göndermez, yanıtlamaz, tepki bırakmaz, okundu İŞARETLEMEZ (bu dosyada ve lib/ altında
+//     gönderen hiçbir whatsapp-web.js çağrısı yok — scripts/wa_dinleyici_js_smoke.js bunu denetler).
+//   • Kişisel sohbetler ve seçilmemiş gruplar siteye HİÇ gönderilmez (burada düşürülür).
+//   • Medya dosyası indirilmez; yalnız açıklama metni gider.
+// Kurulum ve işletim: BENIOKU.md.
+// =========================================================
+const fs = require('fs');
+const path = require('path');
+const { Site } = require('./lib/site');
+const { Kuyruk } = require('./lib/kuyruk');
+const { birTur } = require('./lib/isci');
+const { mesajYuku, mesajKimligi, grupKimligi, grupListesi } = require('./lib/mesaj');
+
+const SURUM = '1.0.0';
+const KOK = __dirname;
+
+// ── Ayar ──────────────────────────────────────────────────
+function ayarOku() {
+  const dosya = path.join(KOK, 'ayar.json');
+  let a = {};
+  try { a = JSON.parse(fs.readFileSync(dosya, 'utf8')); } catch (e) {
+    if (fs.existsSync(dosya)) throw new Error('ayar.json okunamadı: ' + e.message);
+  }
+  return {
+    site: process.env.WA_DINLEYICI_SITE || a.site || '',
+    anahtar: process.env.WA_DINLEYICI_ANAHTAR || a.anahtar || '',
+    veriDizini: path.resolve(KOK, a.veriDizini || './veri'),
+    chromeYolu: process.env.WA_DINLEYICI_CHROME || a.chromeYolu || '',
+    waWebSurum: /^[0-9][0-9A-Za-z.-]{2,39}$/.test(String(a.waWebSurum || '')) ? String(a.waWebSurum) : '',
+    telafiLimit: Math.max(10, Math.min(500, Number(a.telafiLimit) || 100)),
+  };
+}
+
+function log(mesaj, ek) {
+  const satir = new Date().toISOString() + ' ' + mesaj + (ek ? ' ' + JSON.stringify(ek) : '');
+  console.log(satir);
+}
+
+function kutuphaneSurumu() {
+  try { return require('whatsapp-web.js/package.json').version; } catch (e) { return ''; }
+}
+
+const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ── Ana akış ─────────────────────────────────────────────
+// deps yalnız test içindir (scripts/wa_dinleyici_js_smoke.js): { ayar, wwebjs: {Client, LocalAuth}, fetch }.
+async function main(deps = {}) {
+  const ayar = deps.ayar || ayarOku();
+  const site = new Site({ adres: ayar.site, anahtar: ayar.anahtar, fetch: deps.fetch });
+  const kuyruk = new Kuyruk(path.join(ayar.veriDizini, 'kuyruk.json'));
+  const { Client, LocalAuth } = deps.wwebjs || require('whatsapp-web.js');
+
+  const durum = {
+    istemci: 'BASLIYOR', qr: '', numara: '', waweb: '',
+    komut: 'dur', aktif: new Set(), grupAdlari: new Map(),
+    hazir: false, telafiYapildi: false, aralikSn: 60, telafiSaat: 24,
+  };
+
+  // authStrategy her istemcide YENİ kurulur (LocalAuth örneği kurulduğu istemciye bağlanır).
+  const istemciAyari = () => ({
+    authStrategy: new LocalAuth({ clientId: 'asya', dataPath: path.join(ayar.veriDizini, 'oturum') }),
+    puppeteer: {
+      headless: true,
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+      ...(ayar.chromeYolu ? { executablePath: ayar.chromeYolu } : {}),
+    },
+    // WhatsApp Web sürümü: varsayılan, yüklenen sürüm yerelde saklanır. Bir güncelleme kütüphaneyi bozarsa
+    // ayar.json › waWebSurum ile çalıştığı bilinen sürüme sabitlenir (BENIOKU.md › "WhatsApp güncellemesi bozarsa").
+    ...(ayar.waWebSurum ? {
+      webVersion: ayar.waWebSurum,
+      webVersionCache: { type: 'remote', remotePath: 'https://raw.githubusercontent.com/wppconnect-team/wa-version/main/html/{version}.html' },
+    } : {
+      webVersionCache: { type: 'local', path: path.join(ayar.veriDizini, 'waweb') },
+    }),
+  });
+  let client = null;
+
+  // Nabız: durum bildirir; yanıtta komut (calis/dur) + dinlenecek gruplar gelir.
+  // Nabız sürerken yeni bir istek gelirse (ör. QR olayı) atlanmaz: süren bitince bir kez daha gönderilir.
+  let nabizSuruyor = false;
+  let nabizTekrar = false;
+  async function nabiz() {
+    if (nabizSuruyor) { nabizTekrar = true; return; }
+    nabizSuruyor = true;
+    try {
+      do { nabizTekrar = false; await nabizBir(); } while (nabizTekrar);
+    } finally {
+      nabizSuruyor = false;
+    }
+  }
+  async function nabizBir() {
+    const r = await site.istek({
+      islem: 'nabiz', durum: durum.istemci, qr: durum.istemci === 'QR_BEKLIYOR' ? durum.qr : '',
+      numara: durum.numara, surum: SURUM, kutuphane: kutuphaneSurumu(), waweb: durum.waweb,
+    });
+    if (r.kod !== 200 || !r.yanit) { log('Nabız başarısız', { kod: r.kod, hata: (r.yanit && r.yanit.hata) || r.hata }); return; }
+    const eskiKomut = durum.komut;
+    durum.komut = r.yanit.komut === 'calis' ? 'calis' : 'dur';
+    durum.aktif = new Set(Array.isArray(r.yanit.gruplar) ? r.yanit.gruplar : []);
+    durum.aralikSn = Math.max(30, Math.min(600, Number(r.yanit.aralik_sn) || 60));
+    durum.telafiSaat = Math.max(1, Math.min(72, Number(r.yanit.telafi_saat) || 24));
+    if (eskiKomut !== durum.komut) {
+      log('Komut değişti: ' + durum.komut);
+      if (durum.komut === 'calis') durum.telafiYapildi = false;
+    }
+    if (durum.komut === 'calis' && durum.hazir && !durum.telafiYapildi) telafi().catch((e) => log('Telafi hatası', { hata: e.message }));
+  }
+
+  async function gruplariBildir() {
+    if (!client || !durum.hazir) return;
+    try {
+      const liste = grupListesi(await client.getChats());
+      durum.grupAdlari = new Map(liste.map((g) => [g.jid, g.ad]));
+      const r = await site.istek({ islem: 'gruplar', gruplar: liste });
+      if (r.kod === 200 && r.yanit && Array.isArray(r.yanit.gruplar)) durum.aktif = new Set(r.yanit.gruplar);
+      log('Gruplar bildirildi', { grup: liste.length, dinlenen: durum.aktif.size });
+    } catch (e) {
+      log('Grup listesi alınamadı', { hata: e.message });
+    }
+  }
+
+  // Kapalıyken ya da program kapalıyken gelen mesajlar: son N saat yeniden gönderilir (site aynı mesajı ikinci kez işlemez).
+  async function telafi() {
+    if (!client || !durum.hazir || durum.komut !== 'calis') return;
+    durum.telafiYapildi = true;
+    const sinir = Math.floor(Date.now() / 1000) - durum.telafiSaat * 3600;
+    let eklenen = 0;
+    for (const jid of durum.aktif) {
+      try {
+        const sohbet = await client.getChatById(jid);
+        const mesajlar = await sohbet.fetchMessages({ limit: ayar.telafiLimit });
+        for (const m of mesajlar) {
+          if (!(m.timestamp >= sinir)) continue;
+          const yuk = mesajYuku(m, durum.aktif, durum.grupAdlari);
+          if (yuk && kuyruk.ekle({ islem: 'mesaj', mesaj: yuk })) eklenen++;
+        }
+      } catch (e) {
+        log('Telafi: grup okunamadı', { grup: jid, hata: e.message });
+      }
+    }
+    log('Telafi tamam', { eklenen, saat: durum.telafiSaat });
+  }
+
+  function mesajGeldi(msg) {
+    if (!durum.hazir || durum.komut !== 'calis') return;
+    const yuk = mesajYuku(msg, durum.aktif, durum.grupAdlari);
+    if (yuk) kuyruk.ekle({ islem: 'mesaj', mesaj: yuk });
+  }
+
+  function istemciKur() {
+    client = new Client(istemciAyari());
+    client.on('qr', (qr) => {
+      durum.istemci = 'QR_BEKLIYOR'; durum.qr = String(qr || ''); durum.hazir = false;
+      log('QR bekleniyor: panelde (WhatsApp Dinleyici › Durum) görünür.');
+      nabiz();
+    });
+    client.on('authenticated', () => { durum.istemci = 'DOGRULANDI'; durum.qr = ''; log('Doğrulandı'); nabiz(); });
+    client.on('auth_failure', (m) => { durum.istemci = 'HATA'; log('Doğrulama başarısız', { m: String(m) }); hataBildir('Doğrulama başarısız: ' + m); nabiz(); });
+    client.on('ready', async () => {
+      durum.istemci = 'HAZIR'; durum.qr = ''; durum.hazir = true;
+      try { durum.numara = (client.info && client.info.wid && client.info.wid.user) || ''; } catch (e) { durum.numara = ''; }
+      try { durum.waweb = String(await client.getWWebVersion()); } catch (e) { durum.waweb = ''; }
+      log('Hazır', { waweb: durum.waweb });
+      await nabiz();
+      await gruplariBildir();
+      if (durum.komut === 'calis' && !durum.telafiYapildi) telafi().catch((e) => log('Telafi hatası', { hata: e.message }));
+    });
+    client.on('disconnected', (neden) => {
+      durum.istemci = 'KOPUK'; durum.hazir = false;
+      log('Bağlantı koptu', { neden: String(neden) });
+      hataBildir('WhatsApp bağlantısı koptu: ' + neden);
+      nabiz();
+      yenidenBaslat();
+    });
+    client.on('message_create', mesajGeldi);
+    client.on('message_edit', (msg, yeniMetin) => {
+      if (!durum.hazir || durum.komut !== 'calis') return;
+      const yuk = mesajYuku(msg, durum.aktif, durum.grupAdlari, typeof yeniMetin === 'string' ? yeniMetin : undefined);
+      if (yuk) kuyruk.ekle({ islem: 'duzenleme', mesaj: yuk });
+    });
+    client.on('message_revoke_everyone', (sonra, once) => {
+      const kaynak = once || sonra;
+      const grup = grupKimligi(kaynak) || grupKimligi(sonra);
+      if (!grup || !durum.aktif.has(grup)) return;
+      const id = mesajKimligi(kaynak);
+      if (id) kuyruk.ekle({ islem: 'silme', id });
+    });
+    return client.initialize();
+  }
+
+  let yenidenBasliyor = false;
+  async function yenidenBaslat() {
+    if (yenidenBasliyor) return;
+    yenidenBasliyor = true;
+    try {
+      try { await client.destroy(); } catch (e) { /* zaten kapalı */ }
+      for (let deneme = 1; ; deneme++) {
+        await bekle(Math.min(300000, 15000 * deneme));
+        try { await istemciKur(); log('İstemci yeniden başlatıldı'); break; } catch (e) { log('Yeniden başlatma başarısız', { deneme, hata: e.message }); }
+      }
+    } finally {
+      yenidenBasliyor = false;
+    }
+  }
+
+  let sonHataBildirimi = 0;
+  function hataBildir(mesaj) {
+    if (Date.now() - sonHataBildirimi < 60000) return;   // dakikada en çok bir
+    sonHataBildirimi = Date.now();
+    site.istek({ islem: 'hata', mesaj: String(mesaj).slice(0, 500) }).catch(() => {});
+  }
+
+  // Kuyruk işçisi (tek sıra): site erişilemezse geri çekilerek bekler, mesaj kaybolmaz.
+  (async function isci() {
+    const bilgi = { hataSayisi: 0 };
+    for (;;) {
+      try {
+        const t = await birTur(kuyruk, site, bilgi, log);
+        if (t.durum === 'tamam' && t.yanit && t.yanit.durum === 'durduruldu') durum.komut = 'dur';
+        if (t.bekleMs) await bekle(t.bekleMs);
+      } catch (e) {
+        log('Kuyruk işçisi hatası', { hata: e.message });
+        await bekle(5000);
+      }
+    }
+  })();
+
+  // Nabız + grup listesi döngüleri
+  (async function nabizDongusu() {
+    for (;;) { await nabiz().catch((e) => log('Nabız hatası', { hata: e.message })); await bekle(durum.aralikSn * 1000); }
+  })();
+  setInterval(() => { gruplariBildir(); }, 30 * 60 * 1000);
+
+  process.on('unhandledRejection', (e) => { log('Yakalanmamış hata', { hata: String((e && e.message) || e) }); hataBildir(String((e && e.message) || e)); });
+  for (const sinyal of ['SIGINT', 'SIGTERM']) {
+    process.on(sinyal, async () => { log('Kapanıyor (' + sinyal + ')'); try { await client.destroy(); } catch (e) { /* */ } process.exit(0); });
+  }
+
+  log('Dinleyici ' + SURUM + ' başlıyor', { site: ayar.site, kuyruk: kuyruk.uzunluk });
+  try { await istemciKur(); } catch (e) {
+    durum.istemci = 'HATA';
+    log('İstemci başlatılamadı', { hata: e.message });
+    hataBildir('İstemci başlatılamadı: ' + e.message);
+    yenidenBaslat();
+  }
+}
+
+if (require.main === module) {
+  main().catch((e) => { console.error(new Date().toISOString() + ' Başlatılamadı: ' + e.message); process.exit(1); });
+}
+
+module.exports = { ayarOku, main, SURUM };

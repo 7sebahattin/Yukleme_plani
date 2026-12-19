@@ -80,6 +80,7 @@ require_once __DIR__ . '/config/bi_rapor_core.php';      // ERP Faz 5 Yeni Rapor
 require_once __DIR__ . '/config/operasyon_tanim.php';    // v612 Operasyon Tanımları (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/invoice_core.php';       // v647 Invoice Arşivi (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/isci_takip_sema.php';    // İşçi Takip (yalnız CREATE TABLE kartı)
+require_once __DIR__ . '/config/wa_dinleyici_core.php';  // v671 WhatsApp Otomatik Dinleyici (yalnız CREATE TABLE + durum satırı)
 
 // Çalıştırılacak migrasyon tanımları: kolon eklemeleri (idempotent)
 // her biri: [tablo, kolon, "ALTER ... SQL"]
@@ -190,6 +191,7 @@ $bi_results = []; $bi_ran = false;                          // ERP Faz 5 Yeni Ra
 $op_tanim_results = []; $op_tanim_ran = false;               // v612 Operasyon Tanımları
 $invoice_results = []; $invoice_ran = false;                 // v647 Invoice Arşivi
 $isci_takip_results = []; $isci_takip_ran = false;           // İşçi Takip (4 yeni tablo)
+$wa_dinleyici_results = []; $wa_dinleyici_ran = false;       // v671 WhatsApp Otomatik Dinleyici
 $sabit_bh_results = []; $sabit_bh_ran = false;               // v624 Sabitleri Büyüt (mevcut sistem sabitleri)
 $erp_temizle_results = []; $erp_temizle_ran = false;        // v609: Kaldırılan ERP Faz 2/3/4 tabloları & test verisi temizliği
 
@@ -827,6 +829,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     foreach ($bi_results as $sr) {
         if ($sr['durum'] === 'olusturuldu') {
             audit_log_event('migrate', 'bi_raporlama', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'wa_dinleyici') {
+    csrf_check($_POST['csrf'] ?? null);
+    $wa_dinleyici_ran     = true;
+    $wa_dinleyici_results = wa_dinleyici_migrate($pdo);
+    foreach ($wa_dinleyici_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'wa_dinleyici', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'isci_takip') {
@@ -2859,6 +2870,27 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="isci_takip">
       <button type="submit" class="btn btn-primary">İşçi Takip Tablolarını Oluştur / Güncelle</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+  <?php mg_kart_ac('wa-dinleyici'); ?>
+    <h2 style="margin-top:0;">WhatsApp Dinleyici (v671)</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>wa_dinleyici_ayar</code> (tek durum satırı; dinleyici DURDURULMUŞ başlar), <code>wa_dinleyici_gruplar</code> ve
+      <code>wa_dinleyici_mesajlar</code> tablolarını ekler (ALTER ve mevcut veriye dokunma YOK). Şirket sunucusundaki otomatik dinleyicinin
+      gönderdiği grup mesajları buraya kaydedilir; Faz 1'de beyan taslağı açılmaz. Çalıştırılmazsa WhatsApp Dinleyici sayfası "kurulmadı" der.
+      <?php if ($wa_dinleyici_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($wa_dinleyici_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $waDinleyiciHazir = wa_dinleyici_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $waDinleyiciHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $waDinleyiciHazir ? '✓ Tablolar hazır' : '✗ Tablo eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="wa_dinleyici">
+      <button type="submit" class="btn btn-primary">WhatsApp Dinleyici Tablolarını Oluştur</button>
     </form>
   <?php mg_kart_kapat(); ?>
   <?php mg_kart_ac('sabit-buyuk-harf'); ?>
