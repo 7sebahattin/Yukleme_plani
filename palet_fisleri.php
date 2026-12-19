@@ -181,7 +181,8 @@ function pf_islem_sebo(PDO $pdo, array $rows): array {
         foreach (array_chunk($ids, 500) as $chunk) {
             $ph = implode(',', array_fill(0, count($chunk), '?'));
             $st = $pdo->prepare(
-                "SELECT bs.loading_pallet_id, f.user_act, f.user_time, f.user_name
+                "SELECT bs.loading_pallet_id, bs.amb_dara, f.sebo_ref, f.belge_no, f.plt_dara, f.yukleme_ref, f.trn_sube_ref,
+                        f.user_act, f.user_time, f.user_name
                  FROM sebo_palet_bag_satir bs
                  INNER JOIN sebo_palet_fisleri f ON f.sebo_ref = bs.sebo_ref
                  WHERE bs.loading_pallet_id IN ($ph)"
@@ -209,9 +210,29 @@ function pf_islem_sebo(PDO $pdo, array $rows): array {
             // eşleme okunamazsa SEBO'daki kullanıcı adı yazılır
         }
     }
+    // v674: T.Şube = SEBO şube kartının adı (eşleme gerekmez; kart yoksa SEBO numarası)
+    $subeAd = [];
+    $subeRefler = array_values(array_unique(array_filter(array_map(static fn(array $a): string => (string)(int)($a['trn_sube_ref'] ?? 0), $map), static fn(string $k): bool => $k !== '0')));
+    if ($subeRefler) {
+        try {
+            $ph = implode(',', array_fill(0, count($subeRefler), '?'));
+            $st = $pdo->prepare("SELECT sebo_anahtar, ad FROM sebo_kartlar WHERE tur = 'sube' AND sebo_anahtar IN ($ph)");
+            $st->execute($subeRefler);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $a) if (trim((string)$a['ad']) !== '') $subeAd[(string)$a['sebo_anahtar']] = trim((string)$a['ad']);
+        } catch (Throwable $e) {
+            // kart tablosu okunamazsa SEBO numarası yazılır
+        }
+    }
     foreach ($rows as &$r) {
         $a = $map[(int)$r['id']] ?? null;
         if ($a === null) continue;
+        $trn = (int)($a['trn_sube_ref'] ?? 0);
+        $r['sebo_ref']      = (int)$a['sebo_ref'];
+        $r['sebo_belge_no'] = $a['belge_no'] === null ? null : (int)$a['belge_no'];
+        $r['plt_dara']      = $a['plt_dara'] === null ? null : (float)$a['plt_dara'];
+        $r['amb_dara']      = $a['amb_dara'] === null ? null : (float)$a['amb_dara'];
+        $r['yukleme_ref']   = (int)($a['yukleme_ref'] ?? 0) ?: null;
+        $r['trn_sube']      = $trn ? ($subeAd[(string)$trn] ?? (string)$trn) : '';
         $seboZaman = $a['user_time'] ?? null;
         $yerelZaman = $r['islem_zaman'] ?? null;
         // Bizde SEBO'dakinden yeni bir Ekle/Düzelt kaydı varsa o kalır
@@ -248,6 +269,9 @@ function pf_tr_tarih(?string $iso, bool $saat = false): string {
     $t = $iso ? strtotime($iso) : false;
     return $t ? date($saat ? 'd.m.Y H:i' : 'd.m.Y', $t) : '';
 }
+/** v674: SEBO alanlarının görünen değeri (bağsız satırda boş). */
+function pf_sayi2(mixed $v): string { return $v === null || $v === '' ? '' : number_format((float)$v, 2, ',', '.'); }
+function pf_tam(mixed $v): string { return $v === null || $v === '' || (int)$v === 0 ? '' : (string)(int)$v; }
 function pf_islem_adi(array $y): string {
     $kod = (string)($y['islem_kod'] ?? '');
     if ($kod === 'update') return 'Düzeltildi';
@@ -265,6 +289,8 @@ function pf_satir_json(array $y): array {
         'kasa_adeti' => (int)$y['kasa_adeti'], 'brut_kg' => (float)$y['brut_kg'], 'dara_kg' => (float)$y['dara_kg'], 'net_kg' => (float)$y['net_kg'],
         'aciklama1' => (string)($y['aciklama1'] ?? ''), 'aciklama2' => (string)($y['aciklama2'] ?? ''), 'mustahsil_ad' => (string)($y['mustahsil_ad'] ?? ''), 'kasa_adi' => (string)($y['kasa_adi'] ?? ''),
         'kilit' => (!empty($y['locked_at']) || ($y['durum'] ?? '') === 'yuklendi') ? 1 : 0,
+        'sebo_belge_no' => pf_tam($y['sebo_belge_no'] ?? null), 'sebo_ref' => pf_tam($y['sebo_ref'] ?? null), 'yukleme_ref' => pf_tam($y['yukleme_ref'] ?? null),
+        'plt_dara' => $y['plt_dara'] ?? null, 'amb_dara' => $y['amb_dara'] ?? null, 'trn_sube' => (string)($y['trn_sube'] ?? ''),
     ];
 }
 
@@ -608,13 +634,14 @@ if ($export === 'csv' || $export === 'xlsx') {
     require_perm('reports.export');
     $bas = ['Belge No', 'Tarih', 'Parti No', 'Palet', 'Ünvan', 'Ürün', 'Ambalaj', 'Adet', 'BRÜT', 'Dara', 'NET'];
     if ($has_mustahsil) $bas[] = 'Müstahsil';
-    array_push($bas, 'Analiz Durumu', 'Açıklama', 'İşlem', 'İşlem Tarihi', 'Kullanıcı', 'Şube');
+    array_push($bas, 'Açıklama-1', 'Açıklama-2', 'İşlem', 'İşlem Tarihi', 'Kullanıcı', 'Şube', 'SEBO Belge No', 'Ref', 'Plt.Dara', 'Amb.Dara', 'T.Şube', 'Yük.Ref');
     $satirlar = [];
     foreach ($rows as $r) {
         $x = [(int)$r['belge_no'], (string)$r['tarih'], (string)$r['parti_no'], (string)$r['palet_adi'], (string)$r['firma'], (string)$r['urun'], (string)$r['kasa_adi'],
               (int)$r['kasa_adeti'], (float)$r['brut_kg'], (float)$r['dara_kg'], (float)$r['net_kg']];
         if ($has_mustahsil) $x[] = (string)$r['mustahsil_ad'];
-        array_push($x, (string)$r['aciklama1'], (string)$r['aciklama2'], pf_islem_adi($r), pf_tr_tarih($r['islem_zaman'] ?? null, true), (string)($r['islem_kullanici'] ?? ''), (string)($r['depo'] ?? ''));
+        array_push($x, (string)$r['aciklama1'], (string)$r['aciklama2'], pf_islem_adi($r), pf_tr_tarih($r['islem_zaman'] ?? null, true), (string)($r['islem_kullanici'] ?? ''), (string)($r['depo'] ?? ''),
+            pf_tam($r['sebo_belge_no'] ?? null), pf_tam($r['sebo_ref'] ?? null), pf_sayi2($r['plt_dara'] ?? null), pf_sayi2($r['amb_dara'] ?? null), (string)($r['trn_sube'] ?? ''), pf_tam($r['yukleme_ref'] ?? null));
         $satirlar[] = $x;
     }
     export_audit('palet_fisleri', 'liste', $export, count($satirlar), ['baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen ? '1' : '0']);
@@ -667,21 +694,26 @@ render_header('Palet Fişleri');
     <div class="pf-table-wrap" id="pfTableWrap" tabindex="0" aria-label="Palet fişleri tablosu">
         <table class="pf-table" id="pfTable">
             <thead><tr>
-                <th data-col="belge_no">Belge No</th><th data-col="tarih">Tarih</th><th data-col="parti_no">Parti No</th><th data-col="palet_adi">Palet</th><th data-col="firma">Ünvan</th>
-                <th data-col="kasa_adi">Ambalaj</th><th data-col="kasa_adeti">Adet</th><th data-col="brut_kg">BRÜT</th><th data-col="dara_kg">Dara</th><th data-col="net_kg">NET</th>
+                <th data-col="belge_no">Belge No</th><th data-col="sebo_belge_no">SEBO Belge No</th><th data-col="sebo_ref">Ref</th><th data-col="tarih">Tarih</th><th data-col="parti_no">Parti No</th><th data-col="palet_adi">Palet</th><th data-col="plt_dara">Plt.Dara</th><th data-col="firma">Ünvan</th><th data-col="urun">Ürün</th>
+                <th data-col="kasa_adi">Ambalaj</th><th data-col="amb_dara">Amb.Dara</th><th data-col="kasa_adeti">Adet</th><th data-col="brut_kg">BRÜT</th><th data-col="dara_kg">Dara</th><th data-col="net_kg">NET</th>
                 <?php if ($has_mustahsil): ?><th data-col="mustahsil_ad">Müstahsil</th><?php endif; ?>
-                <th data-col="aciklama1">Analiz Durumu</th><th data-col="aciklama2">Açıklama</th>
-                <th data-col="islem">İşlem</th><th data-col="islem_zaman">İşlem Tarihi</th><th data-col="kullanici">Kullanıcı</th><th data-col="sube">Şube</th>
+                <th data-col="aciklama1">Açıklama-1</th><th data-col="aciklama2">Açıklama-2</th>
+                <th data-col="islem">İşlem</th><th data-col="islem_zaman">İşlem Tarihi</th><th data-col="kullanici">Kullanıcı</th><th data-col="sube">Şube</th><th data-col="trn_sube">T.Şube</th><th data-col="yukleme_ref">Yük.Ref</th>
             </tr></thead>
             <tbody id="pfBody">
             <?php foreach ($rows as $r): ?>
-                <tr data-id="<?= (int)$r['id'] ?>" data-record-id="<?= (int)$r['loading_record_id'] ?>" data-urun="<?= h($r['urun']) ?>" data-tarih="<?= h($r['tarih']) ?>" data-palet-id="<?= (int)($r['palet_stok_id'] ?? 0) ?>" data-palet-birim="<?= h((string)($r['palet_birim'] ?? 0)) ?>" data-palet-eski="<?= (int)($r['palet_eski'] ?? 0) ?>" data-kasa-id="<?= (int)($r['kasa_stok_id'] ?? 0) ?>" data-kasa-birim="<?= h((string)($r['kasa_birim'] ?? 0)) ?>" data-kasa-eski="<?= (int)($r['kasa_eski'] ?? 0) ?>" data-must-id="<?= (int)($r['mustahsil_id'] ?? 0) ?>" data-kilit="<?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 1 : 0 ?>" data-search="<?= h(mb_strtolower(implode(' ', [(string)$r['belge_no'], (string)$r['parti_no'], (string)$r['palet_adi'], (string)$r['firma'], (string)$r['urun']]), 'UTF-8')) ?>">
+                <tr data-id="<?= (int)$r['id'] ?>" data-record-id="<?= (int)$r['loading_record_id'] ?>" data-urun="<?= h($r['urun']) ?>" data-tarih="<?= h($r['tarih']) ?>" data-palet-id="<?= (int)($r['palet_stok_id'] ?? 0) ?>" data-palet-birim="<?= h((string)($r['palet_birim'] ?? 0)) ?>" data-palet-eski="<?= (int)($r['palet_eski'] ?? 0) ?>" data-kasa-id="<?= (int)($r['kasa_stok_id'] ?? 0) ?>" data-kasa-birim="<?= h((string)($r['kasa_birim'] ?? 0)) ?>" data-kasa-eski="<?= (int)($r['kasa_eski'] ?? 0) ?>" data-must-id="<?= (int)($r['mustahsil_id'] ?? 0) ?>" data-kilit="<?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 1 : 0 ?>" data-search="<?= h(mb_strtolower(implode(' ', [(string)$r['belge_no'], pf_tam($r['sebo_belge_no'] ?? null), (string)$r['parti_no'], (string)$r['palet_adi'], (string)$r['firma'], (string)$r['urun']]), 'UTF-8')) ?>">
                     <td class="pf-cell" data-col="belge_no" data-value="<?= (int)$r['belge_no'] ?>"><?= (int)$r['belge_no'] ?></td>
+                    <td class="pf-cell" data-col="sebo_belge_no" data-value="<?= h(pf_tam($r['sebo_belge_no'] ?? null)) ?>"><?= h(pf_tam($r['sebo_belge_no'] ?? null)) ?></td>
+                    <td class="pf-cell" data-col="sebo_ref" data-value="<?= h(pf_tam($r['sebo_ref'] ?? null)) ?>"><?= h(pf_tam($r['sebo_ref'] ?? null)) ?></td>
                     <td class="pf-cell" data-col="tarih" data-value="<?= h(pf_tr_tarih($r['tarih'])) ?>"><?= h(pf_tr_tarih($r['tarih'])) ?></td>
                     <td class="pf-cell" data-col="parti_no" data-value="<?= h($r['parti_no']) ?>"><?= h($r['parti_no']) ?></td>
                     <td class="pf-cell" data-col="palet_adi" data-value="<?= h($r['palet_adi']) ?>"><?= h($r['palet_adi']) ?></td>
+                    <td class="pf-cell pf-num" data-col="plt_dara" data-value="<?= h((string)($r['plt_dara'] ?? '')) ?>"><?= h(pf_sayi2($r['plt_dara'] ?? null)) ?></td>
                     <td class="pf-cell" data-col="firma" data-value="<?= h($r['firma']) ?>"><?= h($r['firma']) ?></td>
+                    <td class="pf-cell" data-col="urun" data-value="<?= h($r['urun']) ?>"><?= h($r['urun']) ?></td>
                     <td class="pf-cell" data-col="kasa_adi" data-value="<?= h($r['kasa_adi']) ?>"><?= h($r['kasa_adi']) ?></td>
+                    <td class="pf-cell pf-num" data-col="amb_dara" data-value="<?= h((string)($r['amb_dara'] ?? '')) ?>"><?= h(pf_sayi2($r['amb_dara'] ?? null)) ?></td>
                     <td class="pf-cell pf-num" data-col="kasa_adeti" data-value="<?= (int)$r['kasa_adeti'] ?>"><?= number_format((int)$r['kasa_adeti'], 0, ',', '.') ?></td>
                     <td class="pf-cell pf-num" data-col="brut_kg" data-value="<?= h($r['brut_kg']) ?>"><?= number_format((float)$r['brut_kg'], 0, ',', '.') ?></td>
                     <td class="pf-cell pf-num" data-col="dara_kg" data-value="<?= h($r['dara_kg']) ?>"><?= number_format((float)$r['dara_kg'], 0, ',', '.') ?></td>
@@ -693,6 +725,8 @@ render_header('Palet Fişleri');
                     <td class="pf-cell" data-col="islem_zaman" data-value="<?= h(pf_tr_tarih($r['islem_zaman'] ?? null, true)) ?>"><?= h(pf_tr_tarih($r['islem_zaman'] ?? null, true)) ?></td>
                     <td class="pf-cell" data-col="kullanici" data-value="<?= h($r['islem_kullanici'] ?? '') ?>"><?= h($r['islem_kullanici'] ?? '') ?></td>
                     <td class="pf-cell" data-col="sube" data-value="<?= h($r['depo'] ?? '') ?>"><?= h($r['depo'] ?? '') ?></td>
+                    <td class="pf-cell" data-col="trn_sube" data-value="<?= h($r['trn_sube'] ?? '') ?>"><?= h($r['trn_sube'] ?? '') ?></td>
+                    <td class="pf-cell" data-col="yukleme_ref" data-value="<?= h(pf_tam($r['yukleme_ref'] ?? null)) ?>"><?= h(pf_tam($r['yukleme_ref'] ?? null)) ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
@@ -799,8 +833,8 @@ render_header('Palet Fişleri');
                 <section class="card mk-card pf-card-not">
                     <h3 class="mk-sec-title"><span aria-hidden="true">📝</span> Analiz ve Açıklama</h3>
                     <div class="mk-g pf-g-not">
-                        <label class="mk-lbl pf-w6 pf-d3">Analiz Durumu <input name="aciklama1" maxlength="2000" autocomplete="off"></label>
-                        <label class="mk-lbl pf-w6 pf-d3">Açıklama <input name="aciklama2" maxlength="2000" autocomplete="off"></label>
+                        <label class="mk-lbl pf-w6 pf-d3">Açıklama-1 <input name="aciklama1" maxlength="2000" autocomplete="off"></label>
+                        <label class="mk-lbl pf-w6 pf-d3">Açıklama-2 <input name="aciklama2" maxlength="2000" autocomplete="off"></label>
                     </div>
                 </section>
             </div>
