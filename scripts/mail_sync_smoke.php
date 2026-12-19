@@ -371,7 +371,7 @@ $s18 = $db->query("SELECT * FROM mail_messages WHERE account_id = $a18 AND folde
 ok('gönderilen satırlar: okundu, cevap beklemez, çevrilmez (translate_enabled=1 olsa bile)', count(array_filter($s18, fn($x) => (int)$x['is_read'] === 1 && (int)$x['needs_reply'] === 0 && $x['tr_status'] === 'skipped')) === 4, json_encode(array_map(fn($x) => [$x['is_read'], $x['needs_reply'], $x['tr_status']], $s18)));
 $gelen18 = $db->query("SELECT message_id, needs_reply, replied_at, tr_status FROM mail_messages WHERE account_id = $a18 AND folder = 'INBOX' ORDER BY uid")->fetchAll();
 $g = array_column($gelen18, null, 'message_id');
-ok('gelen kutusu mailleri çeviri kuyruğuna girdi (pending), gönderilenler girmedi', $g['q1@musteri.com']['tr_status'] === 'pending' && sayi('mail_messages', "account_id = $a18 AND folder = 'Sent' AND tr_status = 'pending'") === 0);
+ok('çeviri kaldırıldı: hiçbir mail çeviri kuyruğuna girmez (tr_status = skipped)', $g['q1@musteri.com']['tr_status'] === 'skipped' && sayi('mail_messages', "account_id = $a18 AND tr_status = 'pending'") === 0);
 ok('In-Reply-To ile cevaplanan ebeveyn: replied_at dolu, needs_reply=0', $g['q1@musteri.com']['replied_at'] !== null && (int)$g['q1@musteri.com']['needs_reply'] === 0, json_encode($g['q1@musteri.com']));
 ok('yalnız References ile cevaplanan (son öğe = ebeveyn) da temizlenir', $g['q2@musteri.com']['replied_at'] !== null && (int)$g['q2@musteri.com']['needs_reply'] === 0);
 ok('cevaplanmayan mail hâlâ cevap bekliyor', (int)$g['q3@musteri.com']['needs_reply'] === 1 && $g['q3@musteri.com']['replied_at'] === null);

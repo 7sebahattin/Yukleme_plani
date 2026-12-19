@@ -229,11 +229,9 @@ function mail_mesaj_kaydet(PDO $pdo, array $hesap, string $klasor, int $uidvalid
     }
 
     $alindi = mail_ic_tarih($meta['date'] ?? null) ?? ($m['date'] ?? null) ?? $simdi;
-    // Dil YEREL tespit edilir (sunucudan çıkmaz). Mail zaten hedef dildeyse çeviri kuyruğuna hiç girmez.
+    // Dil YEREL tespit edilir (bilgi amaçlı; sunucudan çıkmaz). Çeviri özelliği kaldırıldı (webmail): tr_status hep 'skipped'.
     $dil = mail_dil_tespit((string)$m['body_text']);
-    $hedefDil = (string)($hesap['target_lang'] ?? 'tr');
-    $trDurum = empty($hesap['translate_enabled']) || ($dil !== null && $dil === $hedefDil) ? 'skipped' : 'pending';
-    if ($gonderilen) $trDurum = 'skipped';   // Gönderilenler: kendi yazdığımız mail ASLA çevirilmez (veri çıkışı yok)
+    $trDurum = 'skipped';
     $seen = in_array('\\Seen', (array)($meta['flags'] ?? []), true) ? 1 : 0;
     $kendi = $m['from_addr'] !== '' && strtolower($m['from_addr']) === strtolower((string)$hesap['email']);
     // Geri dolum (hesap eklenince geçmiş N günün içe alınması) "Cevap Bekleyen"i doldurmaz: hesabın İLK taraması
@@ -671,13 +669,6 @@ function mail_yapilandirma_uyarilari(PDO $pdo, array $opt = []): array
             foreach (mail_cron_durum_uyarilari($pdo, $opt) as $x) $u[] = $x;
         }
     } catch (Throwable $e) { /* tablo yoksa ekran zaten kurulum uyarısı verir */ }
-    if (function_exists('mail_ceviri_saglayici')) {
-        try {
-            $p = mail_ceviri_saglayici();
-            if ($p !== null && $p->ad() !== 'none') $u[] = ['seviye' => 'bilgi', 'mesaj' => 'Çeviri sağlayıcısı AÇIK (' . $p->ad() . '): mail metni (adres/başlık/ek hariç) üçüncü taraf servise gönderilir — '
-                . (function_exists('mail_ceviri_otomatik_acik') && mail_ceviri_otomatik_acik() ? 'gelen mailler OTOMATİK çevrilir.' : 'yalnız kullanıcı "Türkçeye çevir"e bastığında.')];
-        } catch (Throwable $e) { /* yapılandırma hatası ayrıca gösteriliyor */ }
-    }
     return $u;
 }
 
@@ -813,19 +804,6 @@ function mail_cron_calistir_ic(PDO $pdo, array $opt = []): array
         if (!mail_crypto_hazir()) return ['kod' => 1, 'satirlar' => ['FAIL MAIL_MASTER_KEY tanımlı/geçerli değil']];
         $sonuc = mail_sync_tum($pdo, $opt);
         $satirlar = []; $basarili = 0; $hatali = 0;
-        // Çeviri kuyruğu (varsa): hata/kapalı durumu senkronu ve çıkış kodunu ETKİLEMEZ.
-        // v369: YALNIZ otomatik çeviri açıkça açıldıysa (MAIL_TRANSLATE_AUTO) — varsayılan: gelen mail istenmeden çevrilmez.
-        $ceviriSatiri = null;
-        $ceviriOto = array_key_exists('ceviri_otomatik', $opt) ? (bool)$opt['ceviri_otomatik'] : (function_exists('mail_ceviri_otomatik_acik') && mail_ceviri_otomatik_acik());
-        if ($ceviriOto && function_exists('mail_ceviri_isle')) {
-            try {
-                $cs = mail_ceviri_isle($pdo, array_key_exists('ceviri_saglayici', $opt) ? $opt['ceviri_saglayici'] : mail_ceviri_saglayici(), ['dizin' => $opt['kilit_dizin'] ?? null, 'simdi' => $opt['simdi'] ?? null, 'sure' => 60.0]);
-                if ($cs['durum'] !== 'kapali') {
-                    $ceviriSatiri = "CEVIRI durum={$cs['durum']} ceviri={$cs['ceviri']} atlandi={$cs['atlandi']} hata={$cs['hata']} beklemede={$cs['beklemede']}"
-                        . ($cs['mesaj'] ? ' mesaj=' . mb_substr(mail_redact((string)$cs['mesaj']), 0, 120) : '');
-                }
-            } catch (Throwable $e) { $ceviriSatiri = 'CEVIRI durum=hata mesaj=' . mb_substr(mail_redact($e->getMessage()), 0, 120); }
-        }
         foreach ($sonuc as $id => $r) {
             if ($r['busy']) { $satirlar[] = "BUSY hesap=$id"; continue; }
             if (!empty($r['bekle'])) { $satirlar[] = "BEKLE hesap=$id " . ($r['notlar'][0] ?? ''); continue; }
@@ -833,7 +811,6 @@ function mail_cron_calistir_ic(PDO $pdo, array $opt = []): array
             else { $hatali++; $satirlar[] = "FAIL hesap=$id error=" . ($r['error'] ?? '?'); }
         }
         if (!$sonuc) $satirlar[] = 'OK aktif hesap yok';
-        if ($ceviriSatiri !== null) $satirlar[] = $ceviriSatiri;
         // 'sending'de takılı kalan (süreç ölümü) giden cevaplar → 'unknown'. ASLA otomatik yeniden gönderilmez.
         if (function_exists('mail_outbox_takili_isaretle')) {
             try { $tk = mail_outbox_takili_isaretle($pdo, $opt['simdi'] ?? null); if ($tk > 0) $satirlar[] = "UYARI belirsiz_gonderim=$tk (elle doğrulayın)"; } catch (Throwable $e) { /* bakım hatası senkronu bozmasın */ }
