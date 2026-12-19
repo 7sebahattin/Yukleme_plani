@@ -1,8 +1,13 @@
 <?php
 // =========================================================
-// config/mail_outbox.php — Cevap taslağı → çeviri önizleme → ONAY → gönderim durum makinesi (M5)
+// config/mail_outbox.php — Giden ileti (yeni / cevap / tümünü cevapla / ilet) → ONAY → gönderim durum makinesi (M5, F4)
 //
-// DURUMLAR:  draft → translated → approved → sending → sent
+// DOĞRUDAN GÖNDER (sahip kararı 2026-12-19): "Gönder" tek tık = satır kur → hash hesapla → onayla (approved_by = gönderen)
+// → mail_outbox_gonder, hepsi TEK çağrıda (config/mail_yaz.php). Ayrı önizle/onayla adımı arayüzden kalktı; durum makinesi
+// ve aşağıdaki değişmezler AYNEN geçerlidir. Çeviri KALDIRILDI: gönderilen metin = yazılan metin (body_out = body).
+// 'translated' durum adı geriye uyum için saklandı (eski satırlar çalışsın); anlamı artık "Hazır" (hash'li, onaya hazır).
+//
+// DURUMLAR:  draft → translated(=Hazır) → approved → sending → sent
 //                                               ↘ failed   (kabul EDİLMEDİ — kullanıcı açıkça tekrar dener)
 //                                               ↘ unknown  (kabul edilmiş OLABİLİR — otomatik tekrar YOK; insan doğrular)
 //            iptal: cancelled (draft | translated | approved | failed'dan)
@@ -10,16 +15,20 @@
 // DEĞİŞMEZLER (docs/MAIL_CENTER_AGENT_BRIDGE.md AD-6/AD-7, ChatGPT M0 onayı):
 //  1. SMTP'ye giden TEK yol mail_outbox_gonder(); o da yalnız status='approved' ∧ approved_by dolu ∧ Message-ID atanmış
 //     satırı ATOMİK sahiplenir (UPDATE … WHERE status='approved' → rowCount=1). Onaysız hiçbir kod SMTP çağırmaz.
-//  2. Onay, kullanıcının GÖRDÜĞÜ içeriğe bağlıdır: content_hash (alıcı + konu + çeviri + alıntı + hedef dil + thread başlıkları).
+//  2. Onay, kullanıcının GÖRDÜĞÜ içeriğe bağlıdır: content_hash (alıcılar + konu + gövde + alıntı + thread başlıkları + ekler).
+//     v2 hash (tek alıcı, eksiz, eski satırlar) DEĞİŞMEDİ; çoklu alıcı/Cc/Bcc/tür/ek kullanan satır v3 hash alır.
 //     İstemci hash'i, saklı hash'i ve DB'deki içeriğin yeniden hesaplanmış hash'i eşit olmalı (TOCTOU/kurcalama yok).
 //  3. Çift gönderim yok: UNIQUE(hesap, idempotency_key) + atomik sahiplenme + aynı içerik için ikinci onay reddi.
 //  4. Belirsizlikte (son "." sonrası yanıt yok / süreç ölümü) satır 'unknown' olur; Message-ID ve send_token korunur;
 //     ASLA otomatik yeniden gönderilmez. 'sending'de takılı kalan satır 20 dk sonra 'unknown' sayılır.
-//  5. Çeviri sağlayıcısı arızası taslağı SİLMEZ/GİZLEMEZ; kullanıcı çeviriyi elle girebilir.
+//  5. Ekler: yüklenen dosya storage (web'e kapalı) altında rastgele adla durur, hash'e (ad, boyut, sha256) girer; iletilen ek
+//     (kaynak mesaj + parça) yalnız gönderim ANINDA IMAP'tan çekilir. KESİN 'sent' sonrası yüklenen dosyalar silinir.
 //  6. Audit'e yalnız id/durum/sayı yazılır (gövde, adres, şifre YOK).
 //  7. 'approved' ve sonrası satır ÖNİZLEMEYLE yeniden yazılamaz (her yazma status+content_hash koşulludur); talep, ONAYLANAN
 //     hash'e (approved_hash) bağlıdır ve talepten sonra satır token ile yeniden okunur → "onaylanan = gönderilen" yapısaldır.
 //  8. Aynı cevabın (hesap+ebeveyn+içerik) ikinci kez onaylanması UNIQUE dedupe_key ile YAPISAL olarak engellenir.
+//     Ebeveynsiz ileti (yeni / ilet) için anahtar form anahtarını (idempotency_key) da kapsar: aynı form iki kez gitmez.
+//  9. Gizli alıcı (Bcc) hiçbir başlığa yazılmaz; yalnız SMTP zarfında (RCPT TO). Audit'e adres/gövde/dosya adı yazılmaz.
 // =========================================================
 declare(strict_types=1);
 
@@ -34,7 +43,7 @@ const MAIL_CEVAP_MAX = 20000;
 /** @return array<string,string> durum → etiket */
 function mail_outbox_durumlari(): array
 {
-    return ['draft' => 'Taslak', 'translated' => 'Çeviri hazır — onay bekliyor', 'approved' => 'Onaylandı — gönderilmeyi bekliyor', 'sending' => 'Gönderiliyor',
+    return ['draft' => 'Taslak', 'translated' => 'Hazır — gönderilmeyi bekliyor', 'approved' => 'Onaylandı — gönderilmeyi bekliyor', 'sending' => 'Gönderiliyor',
         'sent' => 'Gönderildi', 'failed' => 'Gönderilemedi', 'unknown' => 'Belirsiz — kontrol edin', 'cancelled' => 'İptal edildi'];
 }
 
@@ -47,23 +56,162 @@ function mail_outbox_hesap_kimligi(PDO $pdo, int $hesapId): array
 }
 
 /**
- * Onaylanan içeriğin parmak izi: kullanıcının GÖRDÜĞÜ her şey + thread başlıkları + GÖNDEREN KİMLİĞİ (hesap adresi, görünen ad,
- * Reply-To) — onay ile gönderim arasında bir yönetici hesabı değiştirirse hash tutmaz, gönderim yapılmaz.
+ * Webmail v2 şeması (config/mail_v2_sema.php, migrate.php kartı) giden tarafta hazır mı: çoklu alıcı/Cc/Bcc/tür/ilet
+ * kolonları + mail_outbox_ekler tablosu. Yoksa tek alıcılı, eksiz kip (yeni ileti + cevap + eksiz ilet yine çalışır).
  */
-function mail_outbox_hash(array $o, array $kimlik): string
+function mail_outbox_v2(PDO $pdo): bool
 {
-    return hash('sha256', json_encode([
-        'v' => 2, 'hesap' => (int)$o['account_id'], 'from' => strtolower((string)($kimlik['email'] ?? '')), 'ad' => (string)($kimlik['display_name'] ?? ''), 'rt' => strtolower((string)($kimlik['reply_to'] ?? '')),
-        'to' => strtolower((string)$o['to_addr']), 'cc' => (string)($o['cc_addr'] ?? ''),
-        'konu' => (string)$o['subject'], 'govde' => (string)$o['body_out'], 'alinti' => (string)($o['quote_text'] ?? ''),
-        'hedef' => (string)($o['target_lang'] ?? ''), 'ebeveyn' => (int)($o['in_reply_to_msg_id'] ?? 0),
-        'irt' => (string)($o['hdr_in_reply_to'] ?? ''), 'refs' => (string)($o['hdr_references'] ?? ''),
-    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+    if (!function_exists('mail_v2_kolon_var')) return false;
+    foreach (['to_addrs', 'cc_addrs', 'bcc_addrs', 'kind', 'fwd_msg_id'] as $k) if (!mail_v2_kolon_var($pdo, 'mail_outbox', $k)) return false;
+    return mail_tablo_var($pdo, 'mail_outbox_ekler');
 }
 
-/** Yapısal ikizlik anahtarı: aynı hesap + aynı ebeveyn + aynı onaylı içerik → TEK satır onaylanabilir (UNIQUE). */
+/** JSON adres listesi → list<{name,email}> (geçersizler atılır, e-posta küçük harf). */
+function mail_outbox_adres_listesi(?string $json): array
+{
+    $out = [];
+    foreach ((array)(json_decode((string)$json, true) ?: []) as $a) {
+        if (!is_array($a)) continue;
+        $e = strtolower(trim((string)($a['email'] ?? '')));
+        if ($e === '') continue;
+        $out[] = ['name' => (string)($a['name'] ?? ''), 'email' => $e];
+    }
+    return $out;
+}
+
+/** Satır v3 (çoklu alıcı / tür / ilet / ek) mi? Değilse v2 hash formülü (eski satırlar) kullanılır. */
+function mail_outbox_v3_mi(array $o, array $ekMeta = []): bool
+{
+    foreach (['to_addrs', 'cc_addrs', 'bcc_addrs', 'kind'] as $k) if (trim((string)($o[$k] ?? '')) !== '') return true;
+    return (int)($o['fwd_msg_id'] ?? 0) > 0 || $ekMeta !== [];
+}
+
+/**
+ * Satırın alıcıları. v3: to_addrs/cc_addrs/bcc_addrs JSON; v2: tek to_addr.
+ * @return array{to:list<array{name:string,email:string}>,cc:list<array>,bcc:list<array>,zarf:list<string>} zarf = tekilleştirilmiş RCPT listesi
+ */
+function mail_outbox_alicilar(array $o): array
+{
+    if (trim((string)($o['to_addrs'] ?? '')) !== '' || trim((string)($o['cc_addrs'] ?? '')) !== '' || trim((string)($o['bcc_addrs'] ?? '')) !== '') {
+        $to = mail_outbox_adres_listesi($o['to_addrs'] ?? null); $cc = mail_outbox_adres_listesi($o['cc_addrs'] ?? null); $bcc = mail_outbox_adres_listesi($o['bcc_addrs'] ?? null);
+    } else {
+        $to = trim((string)$o['to_addr']) !== '' ? [['name' => '', 'email' => strtolower(trim((string)$o['to_addr']))]] : []; $cc = []; $bcc = [];
+    }
+    $zarf = [];
+    foreach ([$to, $cc, $bcc] as $l) foreach ($l as $a) if (!in_array($a['email'], $zarf, true)) $zarf[] = $a['email'];
+    return ['to' => $to, 'cc' => $cc, 'bcc' => $bcc, 'zarf' => $zarf];
+}
+
+/**
+ * Onaylanan içeriğin parmak izi: kullanıcının GÖRDÜĞÜ her şey + thread başlıkları + GÖNDEREN KİMLİĞİ (hesap adresi, görünen ad,
+ * Reply-To) — onay ile gönderim arasında bir yönetici hesabı değiştirirse hash tutmaz, gönderim yapılmaz.
+ * v2 (eski satırlar: tek alıcı, eksiz, tür yok) formülü DEĞİŞMEZ → eski 'failed' satırlar yeniden denenebilir.
+ * v3: alıcı listeleri (To/Cc/Bcc, ad dahil), tür, iletilen mesaj, ek listesi (ad, boyut, sha256 | kaynak ref).
+ * @param list<array{ad:string,boyut:int,sha:string,ref:string}> $ekMeta mail_outbox_ek_meta() çıktısı
+ */
+function mail_outbox_hash(array $o, array $kimlik, array $ekMeta = []): string
+{
+    $bayrak = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE;
+    if (!mail_outbox_v3_mi($o, $ekMeta)) {
+        return hash('sha256', json_encode([
+            'v' => 2, 'hesap' => (int)$o['account_id'], 'from' => strtolower((string)($kimlik['email'] ?? '')), 'ad' => (string)($kimlik['display_name'] ?? ''), 'rt' => strtolower((string)($kimlik['reply_to'] ?? '')),
+            'to' => strtolower((string)$o['to_addr']), 'cc' => (string)($o['cc_addr'] ?? ''),
+            'konu' => (string)$o['subject'], 'govde' => (string)$o['body_out'], 'alinti' => (string)($o['quote_text'] ?? ''),
+            'hedef' => (string)($o['target_lang'] ?? ''), 'ebeveyn' => (int)($o['in_reply_to_msg_id'] ?? 0),
+            'irt' => (string)($o['hdr_in_reply_to'] ?? ''), 'refs' => (string)($o['hdr_references'] ?? ''),
+        ], $bayrak));
+    }
+    $al = mail_outbox_alicilar($o);
+    $liste = static fn(array $l): array => array_map(static fn(array $a): array => [$a['email'], $a['name']], $l);
+    return hash('sha256', json_encode([
+        'v' => 3, 'hesap' => (int)$o['account_id'], 'from' => strtolower((string)($kimlik['email'] ?? '')), 'ad' => (string)($kimlik['display_name'] ?? ''), 'rt' => strtolower((string)($kimlik['reply_to'] ?? '')),
+        'to' => $liste($al['to']), 'cc' => $liste($al['cc']), 'bcc' => $liste($al['bcc']),
+        'konu' => (string)$o['subject'], 'govde' => (string)$o['body_out'], 'alinti' => (string)($o['quote_text'] ?? ''),
+        'tur' => (string)($o['kind'] ?? ''), 'ebeveyn' => (int)($o['in_reply_to_msg_id'] ?? 0), 'fwd' => (int)($o['fwd_msg_id'] ?? 0),
+        'irt' => (string)($o['hdr_in_reply_to'] ?? ''), 'refs' => (string)($o['hdr_references'] ?? ''),
+        'ekler' => array_map(static fn(array $e): array => [(string)$e['ad'], (int)$e['boyut'], (string)$e['sha'], (string)$e['ref']], $ekMeta),
+    ], $bayrak));
+}
+
+// ── Giden ekler (mail_outbox_ekler; v2) ─────────────────────────────────
+
+/** Giden ek dosyalarının kök dizini (storage/mail/outbox — .htaccess ile web'e kapalı, mail_depo_dizini()). */
+function mail_outbox_ek_kok(): string
+{
+    $d = function_exists('mail_depo_dizini') ? mail_depo_dizini() : (defined('MAIL_STORAGE_DIR') ? (string)MAIL_STORAGE_DIR : dirname(__DIR__) . '/storage/mail');
+    return rtrim($d, '/') . '/outbox';
+}
+
+/** Saklı göreli yol (outbox/<id>/<32 hex>) → mutlak yol; biçim dışıysa null (yol geçişi / dışarıdan yol enjeksiyonu yok). */
+function mail_outbox_ek_yolu(?string $rel, int $outboxId): ?string
+{
+    if ($rel === null || !preg_match('#^outbox/(\d+)/([a-f0-9]{32})$#', $rel, $m) || (int)$m[1] !== $outboxId) return null;
+    return mail_outbox_ek_kok() . '/' . $m[1] . '/' . $m[2];
+}
+
+/** @return list<array> satırın ek kayıtları (id sırasıyla); tablo yoksa []. */
+function mail_outbox_ek_satirlari(PDO $pdo, int $outboxId): array
+{
+    if ($outboxId <= 0 || !mail_tablo_var($pdo, 'mail_outbox_ekler')) return [];
+    $st = $pdo->prepare('SELECT * FROM mail_outbox_ekler WHERE outbox_id = ? ORDER BY id');
+    $st->execute([$outboxId]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Ek kayıtlarının hash meta verisi. Yüklenen dosya: sha256 DİSKTEN hesaplanır (dosya kurcalanmış / yoksa hash tutmaz).
+ * İletilen ek: ref = "msg:<id>:<parça>" (bayt'lar gönderimde IMAP'tan çekilir).
+ * @param bool $veriOku true → yüklenen dosyanın baytları da 'veri' anahtarında döner (gönderim için)
+ * @return list<array{id:int,ad:string,mime:string,boyut:int,sha:string,ref:string,kaynak_msg_id:int,kaynak_part:string,veri?:?string}>
+ */
+function mail_outbox_ek_meta(array $satirlar, bool $veriOku = false): array
+{
+    $out = [];
+    foreach ($satirlar as $r) {
+        $e = ['id' => (int)$r['id'], 'ad' => (string)$r['dosya_adi'], 'mime' => (string)($r['mime'] ?? ''), 'boyut' => (int)$r['boyut'], 'sha' => '', 'ref' => '',
+            'kaynak_msg_id' => (int)($r['kaynak_msg_id'] ?? 0), 'kaynak_part' => (string)($r['kaynak_part'] ?? '')];
+        if ($e['kaynak_msg_id'] > 0) {
+            $e['ref'] = 'msg:' . $e['kaynak_msg_id'] . ':' . $e['kaynak_part'];
+        } else {
+            $yol = mail_outbox_ek_yolu($r['depo_yolu'] ?? null, (int)$r['outbox_id']);
+            $veri = $yol !== null && is_file($yol) ? file_get_contents($yol) : false;
+            $e['sha'] = $veri === false ? 'YOK' : hash('sha256', $veri);
+            if ($veriOku) $e['veri'] = $veri === false ? null : $veri;
+        }
+        $out[] = $e;
+    }
+    return $out;
+}
+
+/** Satırın (DB + diskteki ekler dahil) GÜNCEL içerik hash'i. */
+function mail_outbox_satir_hash(PDO $pdo, array $o, array $kimlik): string
+{
+    return mail_outbox_hash($o, $kimlik, mail_outbox_ek_meta(mail_outbox_ek_satirlari($pdo, (int)$o['id'])));
+}
+
+/** Satırın YÜKLENEN ek dosyalarını diskten siler (DB satırları kalır). Kesin 'sent' / iptal sonrası çağrılır; hata sessiz. */
+function mail_outbox_dosyalari_sil(PDO $pdo, int $outboxId): int
+{
+    $n = 0;
+    try {
+        foreach (mail_outbox_ek_satirlari($pdo, $outboxId) as $r) {
+            $yol = mail_outbox_ek_yolu($r['depo_yolu'] ?? null, $outboxId);
+            if ($yol !== null && is_file($yol) && @unlink($yol)) $n++;
+        }
+        $dz = mail_outbox_ek_kok() . '/' . $outboxId;
+        if (is_dir($dz)) @rmdir($dz);   // boşsa
+    } catch (Throwable $e) { /* temizlik gönderim sonucunu etkilemez */ }
+    return $n;
+}
+
+/** Yapısal ikizlik anahtarı: aynı hesap + aynı ebeveyn + aynı onaylı içerik → TEK satır onaylanabilir (UNIQUE).
+ *  Ebeveynsiz (yeni ileti / ilet): form anahtarı da dahil — bilinçli olarak aynı metni yeniden göndermek mümkün,
+ *  aynı formun ikinci gönderimi değil (o zaten UNIQUE(hesap, idempotency_key) ile tek satırdır). */
 function mail_outbox_dedupe_anahtari(array $o, string $hash): string
 {
+    if ((int)($o['in_reply_to_msg_id'] ?? 0) <= 0) {   // eski satırların hepsi cevaptı (ebeveyn zorunluydu) → formül onları etkilemez
+        return substr(sha1((int)$o['account_id'] . '|0|' . $hash . '|' . (string)($o['idempotency_key'] ?? '')), 0, 40);
+    }
     return substr(sha1((int)$o['account_id'] . '|' . (int)($o['in_reply_to_msg_id'] ?? 0) . '|' . $hash), 0, 40);
 }
 
@@ -172,60 +320,38 @@ function mail_outbox_taslak(PDO $pdo, int $msgId, array $hesapIds, int $uid, str
 }
 
 /**
- * 2. adım: çeviri önizleme. Sağlayıcı arızası/kapalıysa taslak KORUNUR (draft), kullanıcı çeviriyi elle girebilir.
- * HER yazma `status IN (draft, translated)` + okunan content_hash'e KOŞULLUDUR: çeviri sağlayıcısı beklenirken satır
- * onaylanıp gönderilmişse (ya da başkası değiştirmişse) önizleme satırı EZEMEZ (gönderilmiş cevabın yeniden "onaya
- * dönmesi" / onaylanmamış içeriğin gönderilmesi engellenir).
- * @param array $in body_tr?, target_lang?, body_out_manual? (kullanıcının kendi çevirisi/düzeltmesi), quote?
+ * 2. adım (eski cevap akışı): taslağı "Hazır" (translated) yapar — gönderilecek metin = yazılan metin (çeviri YOK).
+ * HER yazma `status IN (draft, translated)` + okunan content_hash'e KOŞULLUDUR: satır bu arada onaylanıp gönderilmişse
+ * (ya da başkası değiştirmişse) önizleme satırı EZEMEZ.
+ * GERİYE UYUM: eski imza (…, $uid, $ceviriSaglayici, $in) de kabul edilir — 5. argüman dizi değilse yok sayılır, girdi 6.'dır.
+ * @param array|mixed $in body_tr? (cevap metni), quote?   (target_lang / body_out_manual artık kullanılmaz)
  * @return array{ok:bool,mesaj:string,hash?:string}
  */
-function mail_outbox_onizle(PDO $pdo, int $id, array $hesapIds, int $uid, ?MailTranslationProviderInterface $p, array $in): array
+function mail_outbox_onizle(PDO $pdo, int $id, array $hesapIds, int $uid, $in = [], array $inEski = []): array
 {
+    if (!is_array($in)) $in = $inEski;   // eski çağıran: 5. argüman çeviri sağlayıcısıydı
     $o = mail_outbox_getir($pdo, $id, $hesapIds);
     if ($o === null) return ['ok' => false, 'mesaj' => 'Taslak bulunamadı.'];
     if (!in_array($o['status'], ['draft', 'translated'], true)) return ['ok' => false, 'mesaj' => 'Bu cevap artık düzenlenemez (durum: ' . (mail_outbox_durumlari()[$o['status']] ?? $o['status']) . ').'];
     $m = mail_mesaj_getir($pdo, (int)$o['in_reply_to_msg_id'], $hesapIds);
     if ($m === null) return ['ok' => false, 'mesaj' => 'Cevaplanan mesaj bulunamadı.'];
     $once = ['status' => ['draft', 'translated'], 'content_hash' => $o['content_hash']];   // yalnız okuduğumuz sürümü yazabiliriz
-    $degisti = ['ok' => false, 'mesaj' => 'Bu cevap siz çeviri beklerken değiştirildi ya da onaylandı. Sayfayı yenileyip güncel hâli kontrol edin (hiçbir şey ezilmedi).'];
+    $degisti = ['ok' => false, 'mesaj' => 'Bu cevap bu arada değiştirildi ya da gönderildi. Sayfayı yenileyip güncel hâli kontrol edin (hiçbir şey ezilmedi).'];
 
     $govde = array_key_exists('body_tr', $in) ? trim(mail_mime_temiz((string)$in['body_tr'])) : (string)$o['body_tr'];
     if ($govde === '') return ['ok' => false, 'mesaj' => 'Cevap metni boş olamaz.'];
     if (mb_strlen($govde) > MAIL_CEVAP_MAX) return ['ok' => false, 'mesaj' => 'Cevap çok uzun.'];
-    $hedef = strtolower(trim((string)($in['target_lang'] ?? $o['target_lang'])));
-    if (!preg_match('/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/', $hedef)) return ['ok' => false, 'mesaj' => 'Hedef dil kodu geçersiz.'];
-    $manuel = trim(mail_mime_temiz((string)($in['body_out_manual'] ?? '')));
-
-    $cikti = null; $saglayici = null;
-    if ($manuel !== '') { $cikti = $manuel; $saglayici = 'manual'; }
-    elseif ($hedef === 'tr') { $cikti = $govde; $saglayici = 'none'; }
-    else {
-        if ($p === null || $p->ad() === 'none') {
-            if (!mail_outbox_yaz($pdo, $id, ['body_tr' => $govde, 'target_lang' => $hedef], $once)) return $degisti;
-            return ['ok' => false, 'mesaj' => 'Çeviri sağlayıcısı kapalı. Çeviriyi aşağıdaki "Gönderilecek çeviri" kutusuna kendiniz yazabilirsiniz.'];
-        }
-        try {
-            $r = mail_ceviri_cevir($p, $govde, 'tr', $hedef);
-            $cikti = $r['metin']; $saglayici = $p->ad();
-        } catch (MailTranslateException $e) {
-            // Taslak (Türkçe metin) KAYBOLMAZ; kullanıcı yeniden dener ya da çeviriyi elle girer.
-            if (!mail_outbox_yaz($pdo, $id, ['body_tr' => $govde, 'target_lang' => $hedef, 'last_error' => mb_substr(mail_redact($e->getMessage()), 0, 250)], $once)) return $degisti;
-            return ['ok' => false, 'mesaj' => 'Çeviri yapılamadı: ' . mb_substr(mail_redact($e->getMessage()), 0, 160) . ' — Türkçe metniniz saklandı; tekrar deneyebilir ya da çeviriyi elle yazabilirsiniz.'];
-        }
-    }
-    if (trim((string)$cikti) === '') return ['ok' => false, 'mesaj' => 'Çeviri boş döndü.'];
 
     $alinti = !empty($in['quote']) || (!array_key_exists('quote', $in) && (int)$o['quote_original'] === 1) ? mail_alinti_olustur($m) : null;
     $kimlik = mail_outbox_hesap_kimligi($pdo, (int)$o['account_id']);
-    $yeni = ['body_tr' => $govde, 'body_out' => $cikti, 'quote_text' => $alinti, 'quote_original' => $alinti !== null ? 1 : 0, 'target_lang' => $hedef,
-        'tr_provider' => $saglayici, 'last_error' => null] + $o;
-    $hash = mail_outbox_hash($yeni, $kimlik);
-    $ok = mail_outbox_yaz($pdo, $id, ['body_tr' => $govde, 'body_out' => $cikti, 'quote_text' => $alinti, 'quote_original' => $alinti !== null ? 1 : 0,
-        'target_lang' => $hedef, 'tr_provider' => $saglayici, 'content_hash' => $hash, 'status' => 'translated', 'last_error' => null,
+    $yeni = ['body_tr' => $govde, 'body_out' => $govde, 'quote_text' => $alinti, 'quote_original' => $alinti !== null ? 1 : 0, 'tr_provider' => 'none', 'last_error' => null] + $o;
+    $hash = mail_outbox_satir_hash($pdo, $yeni, $kimlik);
+    $ok = mail_outbox_yaz($pdo, $id, ['body_tr' => $govde, 'body_out' => $govde, 'quote_text' => $alinti, 'quote_original' => $alinti !== null ? 1 : 0,
+        'tr_provider' => 'none', 'content_hash' => $hash, 'status' => 'translated', 'last_error' => null,
         'approved_by' => null, 'approved_at' => null], $once);
     if (!$ok) return $degisti;
-    audit_log_event('mail_reply_preview', 'mail_outbox', $id, null, ['saglayici' => $saglayici, 'hedef_dil' => $hedef, 'karakter' => mb_strlen($govde)]);
-    return ['ok' => true, 'mesaj' => 'Çeviri hazır. Lütfen iki metni de kontrol edip onaylayın.', 'hash' => $hash];
+    audit_log_event('mail_reply_preview', 'mail_outbox', $id, null, ['karakter' => mb_strlen($govde)]);
+    return ['ok' => true, 'mesaj' => 'Cevap gönderilmeye hazır.', 'hash' => $hash];
 }
 
 /** Aynı cevabın (aynı ebeveyn + aynı içerik) başka satırda zaten onaylı/gönderilmiş/belirsiz olup olmadığı (dostça ön kontrol; YAPISAL koruma UNIQUE dedupe_key). */
@@ -237,8 +363,9 @@ function mail_outbox_ikiz_var(PDO $pdo, array $o): bool
 }
 
 /**
- * 3. adım: "✅ Onayla ve Gönder". Yalnız $sendYetkisi=true (can_mail('send')) ile. Onay + gönderim TEK çağrı,
- * ama onay ile SMTP arasında atomik sahiplenme vardır. İkinci çağrı hiçbir şey göndermez.
+ * 3. adım: onay + gönderim (Doğrudan Gönder'de mail_yaz_gonder() bunu hemen çağırır; approved_by = gönderen).
+ * Yalnız $sendYetkisi=true (can_mail('send')) ile. Onay + gönderim TEK çağrı, ama onay ile SMTP arasında atomik
+ * sahiplenme vardır. İkinci çağrı hiçbir şey göndermez.
  * @param array $opt smtp: callable(array $hesapCred): MailSmtpClient · imap: callable (APPEND) · simdi
  * @return array{ok:bool,durum:string,mesaj:string}
  */
@@ -255,10 +382,10 @@ function mail_outbox_onayla(PDO $pdo, int $id, array $hesapIds, int $uid, bool $
         return ['ok' => false, 'durum' => 'translated', 'mesaj' => 'Ekrandaki içerik değişmiş; güncel metni kontrol edip yeniden onaylayın (gönderilmedi).'];
     }
     $kimlik = mail_outbox_hesap_kimligi($pdo, (int)$o['account_id']);
-    if (!hash_equals(mail_outbox_hash($o, $kimlik), (string)$o['content_hash'])) {
-        return ['ok' => false, 'durum' => 'translated', 'mesaj' => 'Kayıtlı içerik ya da gönderen kimliği (hesap adresi/adı/Reply-To) önizlemeden sonra değişmiş (gönderilmedi). Önizlemeyi yenileyin.'];
+    if (!hash_equals(mail_outbox_satir_hash($pdo, $o, $kimlik), (string)$o['content_hash'])) {
+        return ['ok' => false, 'durum' => 'translated', 'mesaj' => 'Kayıtlı içerik ya da gönderen kimliği (hesap adresi/adı/Reply-To) hazırlandıktan sonra değişmiş (gönderilmedi). İletiyi yeniden açıp gönderin.'];
     }
-    if (trim((string)$o['body_out']) === '') return ['ok' => false, 'durum' => 'translated', 'mesaj' => 'Gönderilecek çeviri boş.'];
+    if (trim((string)$o['body_out']) === '' && trim((string)($o['quote_text'] ?? '')) === '' && !mail_outbox_ek_satirlari($pdo, $id)) return ['ok' => false, 'durum' => 'translated', 'mesaj' => 'Gönderilecek metin boş.'];
     if ((int)$kimlik['is_active'] !== 1) return ['ok' => false, 'durum' => 'translated', 'mesaj' => 'Hesap pasif.'];
     if (mail_outbox_ikiz_var($pdo, $o)) return ['ok' => false, 'durum' => 'translated', 'mesaj' => 'Aynı cevap zaten onaylanmış/gönderilmiş. Çift gönderim engellendi.'];
     if (isset($opt['_kanca_onay_oncesi'])) ($opt['_kanca_onay_oncesi'])();   // YALNIZ test: ön kontrol ile onay yazımı arasındaki yarış penceresi
@@ -275,6 +402,25 @@ function mail_outbox_onayla(PDO $pdo, int $id, array $hesapIds, int $uid, bool $
     if (!$ok) return ['ok' => false, 'durum' => '', 'mesaj' => 'Bu cevap başka bir istekle işleme alındı ya da değiştirildi. Tekrar gönderilmedi.'];
     audit_log_event('mail_send_approve', 'mail_outbox', $id, null, ['onaylayan' => $uid]);
     return mail_outbox_gonder($pdo, $id, $opt);
+}
+
+/**
+ * İletilen (orijinal mesajdaki) eki gönderim anında IMAP'tan çeker — TEK yol mail_ek_hazirla() (parça beyaz listesi,
+ * UIDVALIDITY ve boyut denetimi orada). ACL: kaynak mesajın hesabı (yazma anında kullanıcının görünür hesabı olduğu
+ * mail_yaz_gonder()'de doğrulandı; satır hash'i ref'i kapsar). Test: $opt['ek_istemci'] = callable(array $hesapCred): MailImapClient.
+ * @return array{ok:bool,kod?:int,mesaj?:string,veri?:string,mime?:string}
+ */
+function mail_outbox_iletilen_ek_al(PDO $pdo, array $e, array $opt = []): array
+{
+    if (!function_exists('mail_ek_hazirla')) require_once __DIR__ . '/mail_attach.php';
+    if (!function_exists('mail_mesaj_getir')) require_once __DIR__ . '/mail_view.php';
+    $st = $pdo->prepare('SELECT account_id FROM mail_messages WHERE id = ?');
+    $st->execute([(int)$e['kaynak_msg_id']]);
+    $hesap = (int)$st->fetchColumn();
+    if ($hesap <= 0) return ['ok' => false, 'kod' => 404, 'mesaj' => 'İletilen mesaj bulunamadı'];
+    $r = mail_ek_hazirla($pdo, (int)$e['kaynak_msg_id'], (string)$e['kaynak_part'], [$hesap], isset($opt['ek_istemci']) ? ['istemci' => $opt['ek_istemci']] : []);
+    if (!$r['ok']) return ['ok' => false, 'kod' => (int)$r['kod'], 'mesaj' => (string)$r['mesaj']];
+    return ['ok' => true, 'veri' => (string)$r['veri'], 'mime' => (string)$r['mime']];
 }
 
 /**
@@ -312,30 +458,50 @@ function mail_outbox_gonder(PDO $pdo, int $id, array $opt = []): array
         return ['ok' => $durum === 'sent', 'durum' => $durum, 'mesaj' => $mesaj, '_yazildi' => $ok];
     };
     $kimlik = mail_outbox_hesap_kimligi($pdo, (int)$o['account_id']);
-    // Gönderilecek bayt'lar = ONAYLANAN hash'in baytları (kayıt kurcalanmışsa / hesap kimliği değişmişse HİÇ gönderme).
-    if (!hash_equals(mail_outbox_hash($o, $kimlik), (string)$o['approved_hash'])) {
+    // Ekler: yüklenen dosyalar diskten (sha256 hash'e girer), iletilenler yalnız ref ile — bayt'ları aşağıda IMAP'tan.
+    $ekler = mail_outbox_ek_meta(mail_outbox_ek_satirlari($pdo, $id), true);
+    // Gönderilecek bayt'lar = ONAYLANAN hash'in baytları (kayıt / ek dosyası kurcalanmışsa, hesap kimliği değişmişse HİÇ gönderme).
+    if (!hash_equals(mail_outbox_hash($o, $kimlik, $ekler), (string)$o['approved_hash'])) {
         audit_log_event('mail_send_failed', 'mail_outbox', $id, null, ['neden' => 'butunluk']);
-        return $sonlandir('failed', 'Gönderilmedi: içerik ya da gönderen kimliği onaylanandan farklı (bütünlük). Bu cevabı iptal edip yeniden hazırlayın.', 'İçerik/gönderen kimliği onaydan sonra değişmiş (bütünlük).');
+        return $sonlandir('failed', 'Gönderilmedi: içerik, ekler ya da gönderen kimliği onaylanandan farklı (bütünlük). Bu iletiyi iptal edip yeniden hazırlayın.', 'İçerik/ek/gönderen kimliği onaydan sonra değişmiş (bütünlük).');
     }
     $h = mail_hesap_cred_oku((int)$o['account_id'], $pdo);
     if ($h === null) {
         audit_log_event('mail_send_failed', 'mail_outbox', $id, null, ['neden' => 'kimlik_bilgisi']);
         return $sonlandir('failed', 'Gönderilmedi: hesap kimlik bilgisi çözülemedi (MAIL_MASTER_KEY).', 'Kimlik bilgisi çözülemedi.');
     }
+    // İletilen ekler: GÖNDERİM ANINDA, mail_ek_hazirla() ile (ACL + parça beyaz listesi + UIDVALIDITY denetimi orada).
+    // Alınamazsa SMTP'ye hiç gidilmez → 'failed' (kesin gönderilmedi; dosyalar ve satır yeniden denemeye hazır kalır).
+    $giden = [];
+    foreach ($ekler as $e) {
+        if ($e['kaynak_msg_id'] > 0) {
+            $r = mail_outbox_iletilen_ek_al($pdo, $e, $opt);
+            if (!$r['ok']) {
+                audit_log_event('mail_send_failed', 'mail_outbox', $id, null, ['neden' => 'iletilen_ek', 'kod' => (int)$r['kod']]);
+                return $sonlandir('failed', 'Gönderilmedi: iletilen ek alınamadı (' . $r['mesaj'] . '). Daha sonra "Tekrar dene" ile deneyebilirsiniz.', 'İletilen ek alınamadı: ' . $r['mesaj']);
+            }
+            $giden[] = ['ad' => $e['ad'], 'mime' => $e['mime'] !== '' ? $e['mime'] : $r['mime'], 'veri' => $r['veri']];
+        } else {
+            $giden[] = ['ad' => $e['ad'], 'mime' => $e['mime'], 'veri' => (string)$e['veri']];
+        }
+    }
+    $al = mail_outbox_alicilar($o);
     try {
-        $ham = mail_giden_mesaj(['from_email' => $kimlik['email'], 'from_name' => (string)($kimlik['display_name'] ?? ''), 'to' => [['name' => '', 'email' => $o['to_addr']]],
+        $ham = mail_giden_mesaj(['from_email' => $kimlik['email'], 'from_name' => (string)($kimlik['display_name'] ?? ''), 'to' => $al['to'], 'cc' => $al['cc'],
+            'alici_gizli' => $al['to'] === [] && $al['zarf'] !== [],
             'reply_to' => $kimlik['reply_to'] ?: null, 'subject' => $o['subject'], 'body' => $o['body_out'], 'quote' => $o['quote_text'],
             'message_id' => $o['out_message_id'], 'in_reply_to' => $o['hdr_in_reply_to'],
-            'references' => $o['hdr_references'] ? explode(' ', (string)$o['hdr_references']) : [], 'date' => $simdi]);
+            'references' => $o['hdr_references'] ? explode(' ', (string)$o['hdr_references']) : [], 'date' => $simdi, 'ekler' => $giden]);
     } catch (InvalidArgumentException $e) {
         audit_log_event('mail_send_failed', 'mail_outbox', $id, null, ['neden' => 'mesaj_olusturma']);
         return $sonlandir('failed', 'Gönderilmedi: mesaj oluşturulamadı (' . $e->getMessage() . ').', $e->getMessage());
     }
+    unset($giden, $ekler);   // büyük ek baytları bellekten bırak (ham mesajda zaten var)
 
     $smtp = null;
     try {
         $smtp = isset($opt['smtp']) ? ($opt['smtp'])($h) : mail_smtp_baglan($h, 20.0);
-        $r = $smtp->gonder((string)$kimlik['email'], [(string)$o['to_addr']], $ham);
+        $r = $smtp->gonder((string)$kimlik['email'], $al['zarf'], $ham);
     } catch (Throwable $e) {
         $dataFazi = $smtp instanceof MailSmtpClient && $smtp->dataFazi;
         $belirsiz = ($e instanceof MailSmtpException && $e->kind === 'unknown') || ($dataFazi && !($e instanceof MailSmtpException && $e->kind === 'data_reject'));
@@ -352,7 +518,7 @@ function mail_outbox_gonder(PDO $pdo, int $id, array $opt = []): array
     }
 
     // Mesaj GİTTİ. Sonucu yaz: süpürme satırı 'unknown'a çevirmiş olabilir (token hâlâ bizim) → 'sent' yine yazılır.
-    $sonuc = $sonlandir('sent', 'Cevap gönderildi.', null, ['sent_at' => date('Y-m-d H:i:s', $simdi)]);
+    $sonuc = $sonlandir('sent', $o['in_reply_to_msg_id'] ? 'Cevap gönderildi.' : 'İleti gönderildi.', null, ['sent_at' => date('Y-m-d H:i:s', $simdi)]);
     if (empty($sonuc['_yazildi'])) {
         // Başka biri (insan çözümü + yeni token) satırı almış: mesaj gitti ama kayıt bizim değil → SESLİCE geçme.
         audit_log_event('mail_send_sahiplik_kaybi', 'mail_outbox', $id, null, ['mesaj_gitti' => 1]);
@@ -360,7 +526,8 @@ function mail_outbox_gonder(PDO $pdo, int $id, array $opt = []): array
         $sonuc['mesaj'] = 'Cevap gönderildi AMA kayıt bu arada başka biri tarafından değiştirildi — durumu elle kontrol edin (çift gönderim riski).';
     }
     unset($sonuc['_yazildi']);
-    audit_log_event('mail_send', 'mail_outbox', $id, null, ['mesaj_id' => (int)$o['in_reply_to_msg_id'], 'alici_sayisi' => 1, 'red' => count($r['red'])]);
+    audit_log_event('mail_send', 'mail_outbox', $id, null, ['mesaj_id' => (int)$o['in_reply_to_msg_id'], 'alici_sayisi' => count($al['zarf']), 'red' => count($r['red'])]);
+    if (!empty($sonuc['ok'])) mail_outbox_dosyalari_sil($pdo, $id);   // KESİN gönderildi → yüklenen ek dosyaları silinir (DB satırları kalır)
     if ($o['in_reply_to_msg_id']) {   // orijinal "cevaplandı" sayılır
         try { $pdo->prepare('UPDATE mail_messages SET needs_reply = 0, replied_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', $simdi), (int)$o['in_reply_to_msg_id']]); } catch (Throwable $e) { /* gönderim sonucu bozulmasın */ }
     }
@@ -383,10 +550,10 @@ function mail_outbox_tekrar(PDO $pdo, int $id, array $hesapIds, int $uid, bool $
     if (!$sendYetkisi) return ['ok' => false, 'durum' => '', 'mesaj' => 'Göndermek için mail.send yetkisi gerekir.'];
     $o = mail_outbox_getir($pdo, $id, $hesapIds);
     if ($o === null) return ['ok' => false, 'durum' => '', 'mesaj' => 'Kayıt bulunamadı.'];
-    if ($o['status'] !== 'failed') return ['ok' => false, 'durum' => (string)$o['status'], 'mesaj' => 'Yalnız "Gönderilemedi" durumundaki cevap yeniden denenebilir.'];
+    if ($o['status'] !== 'failed') return ['ok' => false, 'durum' => (string)$o['status'], 'mesaj' => 'Yalnız "Gönderilemedi" durumundaki ileti yeniden denenebilir.'];
     $kimlik = mail_outbox_hesap_kimligi($pdo, (int)$o['account_id']);
-    if (!$o['out_message_id'] || !$o['content_hash'] || !hash_equals(mail_outbox_hash($o, $kimlik), (string)$o['content_hash'])) {
-        return ['ok' => false, 'durum' => 'failed', 'mesaj' => 'Kayıtlı içerik ya da gönderen kimliği doğrulanamadı; önizlemeyi yenileyip yeniden onaylayın.'];
+    if (!$o['out_message_id'] || !$o['content_hash'] || !hash_equals(mail_outbox_satir_hash($pdo, $o, $kimlik), (string)$o['content_hash'])) {
+        return ['ok' => false, 'durum' => 'failed', 'mesaj' => 'Kayıtlı içerik, ekler ya da gönderen kimliği doğrulanamadı; iletiyi iptal edip yeniden yazın.'];
     }
     if ((int)$kimlik['is_active'] !== 1) return ['ok' => false, 'durum' => 'failed', 'mesaj' => 'Hesap pasif.'];
     if (mail_outbox_ikiz_var($pdo, $o)) return ['ok' => false, 'durum' => 'failed', 'mesaj' => 'Aynı cevap zaten onaylanmış/gönderilmiş. Çift gönderim engellendi.'];
@@ -416,6 +583,7 @@ function mail_outbox_belirsiz_coz(PDO $pdo, int $id, array $hesapIds, int $uid, 
     if ($karar === 'gonderildi') {
         $ok = mail_outbox_yaz($pdo, $id, ['status' => 'sent', 'sent_at' => date('Y-m-d H:i:s'), 'last_error' => 'Belirsizlik, kullanıcı tarafından "gönderildi" olarak doğrulandı.'], ['status' => 'unknown']);
         if ($ok && $o['in_reply_to_msg_id']) $pdo->prepare('UPDATE mail_messages SET needs_reply = 0, replied_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s'), (int)$o['in_reply_to_msg_id']]);
+        if ($ok) mail_outbox_dosyalari_sil($pdo, $id);   // insan "gönderildi" dedi = kesin; yüklenen ekler artık gerekmez
     } elseif ($karar === 'gonderilmedi') {
         // İnsan "gönderilmedi" dedi → 'failed' ile aynı kural: dedupe_key serbest (tekrar dene anahtarı yeniden alır).
         $ok = mail_outbox_yaz($pdo, $id, ['status' => 'failed', 'dedupe_key' => null, 'last_error' => 'Belirsizlik, kullanıcı tarafından "gönderilmedi" olarak doğrulandı; tekrar denenebilir.'], ['status' => 'unknown']);
@@ -432,10 +600,11 @@ function mail_outbox_iptal(PDO $pdo, int $id, array $hesapIds, int $uid): array
         // dedupe_key serbest bırakılır: iptal edilen (hiç iletilmemiş) içerik sonradan yeniden onaylanabilsin.
         if ($o['status'] === $d && mail_outbox_yaz($pdo, $id, ['status' => 'cancelled', 'approved_by' => null, 'dedupe_key' => null], ['status' => $d])) {
             audit_log_event('mail_reply_cancel', 'mail_outbox', $id, null, ['onceki' => $d, 'kullanici' => $uid]);
-            return ['ok' => true, 'mesaj' => 'Cevap iptal edildi (gönderilmedi).'];
+            mail_outbox_dosyalari_sil($pdo, $id);
+            return ['ok' => true, 'mesaj' => 'İleti iptal edildi (gönderilmedi).'];
         }
     }
-    return ['ok' => false, 'mesaj' => 'Bu durumdaki cevap iptal edilemez (' . (mail_outbox_durumlari()[$o['status']] ?? $o['status']) . ').'];
+    return ['ok' => false, 'mesaj' => 'Bu durumdaki ileti iptal edilemez (' . (mail_outbox_durumlari()[$o['status']] ?? $o['status']) . ').'];
 }
 
 /**

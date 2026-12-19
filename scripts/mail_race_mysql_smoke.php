@@ -12,7 +12,6 @@ require_once $ROOT . '/config/mail_imap.php';
 require_once $ROOT . '/config/mail_mime.php';
 require_once $ROOT . '/config/mail_sync.php';
 require_once $ROOT . '/config/mail_view.php';
-require_once $ROOT . '/config/mail_translate.php';
 require_once $ROOT . '/config/mail_smtp.php';
 require_once $ROOT . '/config/mail_outbox.php';
 require_once __DIR__ . '/_mail_fake_smtp.php';
@@ -25,8 +24,7 @@ $ekle = function (string $mid) use ($db, $A) {
     $db->prepare("INSERT INTO mail_messages (account_id, folder, uidvalidity, uid, message_id, message_id_hash, subject, from_addr, received_at, body_text, to_addrs, cc_addrs) VALUES (?, 'INBOX', 1, ?, ?, ?, 'Re: x', 'ivan@musteri.ru', '2026-10-05 10:00:00', 'hi', '[]', '[]')")->execute([$A, $u, $mid, mail_mime_id_hash($mid)]);
     return (int)$db->lastInsertId();
 };
-final class S implements MailTranslationProviderInterface { public function ad(): string { return 's'; } public function parcaLimiti(): int { return 4000; } public function cevir(string $m, ?string $k, string $h): array { return ['metin' => 'EN: ' . $m, 'tespit' => 'tr']; } }
-function hazir(int $msg): int { global $db, $H; $t = mail_outbox_taslak($db, $msg, $H, 5, bin2hex(random_bytes(16)), ['body_tr' => 'Yarış testi cevabı', 'target_lang' => 'en']); mail_outbox_onizle($db, $t['id'], $H, 5, new S(), ['target_lang' => 'en']); return $t['id']; }
+function hazir(int $msg): int { global $db, $H; $t = mail_outbox_taslak($db, $msg, $H, 5, bin2hex(random_bytes(16)), ['body_tr' => 'Yarış testi cevabı', 'target_lang' => 'en']); mail_outbox_onizle($db, $t['id'], $H, 5, []); return $t['id']; }   // çeviri yok: 'translated' = Hazır
 /** N süreç çatalla; her biri KENDİ PDO bağlantısıyla $is'i çalıştırır; hepsi başlangıç sinyalini bekler. */
 function yaris(int $n, callable $is): array {
     global $PDO_TEST, $MAIL_TEST_MYSQL;
@@ -79,7 +77,7 @@ $res = yaris(6, fn(PDO $c, int $i) => mail_outbox_onayla($c, $ikizler[$i], $GLOB
 ok('6 ikiz satırdan yalnız BİRİ gönderildi (müşteriye 1 mesaj)', $say() === 1, 'gönderim=' . $say() . ' ' . json_encode(array_column($res, 'mesaj')));
 $sent = (int)$db->query("SELECT COUNT(*) FROM mail_outbox WHERE id IN (" . implode(',', $ikizler) . ") AND status = 'sent'")->fetchColumn();
 $kalan = (int)$db->query("SELECT COUNT(*) FROM mail_outbox WHERE id IN (" . implode(',', $ikizler) . ") AND status = 'translated'")->fetchColumn();
-ok('1 sent + 5 translated (onaylanamadı)', $sent === 1 && $kalan === 5, "sent=$sent translated=$kalan");
+ok('1 sent + 5 translated (=Hazır; onaylanamadı)', $sent === 1 && $kalan === 5, "sent=$sent translated=$kalan");
 
 echo "\n=== C. Aynı UID'li mesaj ekleme yarışı (senkron çakışması) ===\n";
 $res = yaris(8, function (PDO $c, int $i) use ($A) {
