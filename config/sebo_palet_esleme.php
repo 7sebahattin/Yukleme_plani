@@ -670,7 +670,11 @@ function sebo_pe_eslesmeyenler(PDO $pdo, int $fisSinir = 300): array
             if (!is_array($x) || !isset($x['tur'])) continue;
             $tur = (string)$x['tur'];
             $ref = (int)($x['sebo_ref'] ?? 0);
-            if ($ref === 0) { $bos = true; $eksik[] = (string)($x['etiket'] ?? 'Müşteri boş'); continue; }
+            if ($ref === 0) {   // eşleştirici 0 ref'i yalnız boş müşteri için yazar; başka türde gelirse ayrı eksik alan
+                if ($tur === 'cari') $bos = true;
+                $eksik[] = (string)($x['etiket'] ?? $tur);
+                continue;
+            }
             $k = $tur . '|' . $ref;
             $kart[$k] ??= ['tur' => $tur, 'sebo_ref' => $ref, 'etiket' => (string)($x['etiket'] ?? $tur), 'ad' => (string)($x['ad'] ?? ''), 'kod' => '',
                 'fis_say' => 0, 'esli' => false, 'oneri' => null];
@@ -715,27 +719,32 @@ function sebo_pe_eslesmeyenler(PDO $pdo, int $fisSinir = 300): array
 function sebo_pe_eslesmeyen_tekrar(PDO $pdo, ?array $kartlar, float $sure = 8.0): array
 {
     $bos = ['islenen' => 0, 'eslesti' => 0, 'eslesmedi' => 0, 'hatali' => 0, 'iptal' => 0, 'silindi' => 0, 'diger' => 0, 'kalan' => false, 'kilitli' => false, 'son_ref' => 0, 'aday' => 0];
-    if (!sebo_pe_hazir($pdo) || !sebo_pe_acik($pdo)) return $bos;
-    $ara = null;
-    if ($kartlar !== null) {
-        $ara = [];
-        foreach ($kartlar as [$tur, $ref]) $ara[(string)$tur . '|' . (int)$ref] = true;
-        if (!$ara) return $bos;
-    }
-    $refler = [];
-    foreach ($pdo->query("SELECT sebo_ref, hata_alanlari FROM sebo_palet_bag WHERE durum = 'eslesmedi' ORDER BY sebo_ref")->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        if ($ara !== null) {
-            $alan = json_decode((string)($r['hata_alanlari'] ?? ''), true);
-            $uyar = false;
-            foreach (is_array($alan) ? $alan : [] as $x) {
-                if (is_array($x) && isset($ara[(string)($x['tur'] ?? '') . '|' . (int)($x['sebo_ref'] ?? 0)])) { $uyar = true; break; }
-            }
-            if (!$uyar) continue;
+    try {
+        if (!sebo_pe_hazir($pdo) || !sebo_pe_acik($pdo)) return $bos;
+        $ara = null;
+        if ($kartlar !== null) {
+            $ara = [];
+            foreach ($kartlar as [$tur, $ref]) $ara[(string)$tur . '|' . (int)$ref] = true;
+            if (!$ara) return $bos;
         }
-        $refler[] = (int)$r['sebo_ref'];
+        $refler = [];
+        foreach ($pdo->query("SELECT sebo_ref, hata_alanlari FROM sebo_palet_bag WHERE durum = 'eslesmedi' ORDER BY sebo_ref")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if ($ara !== null) {
+                $alan = json_decode((string)($r['hata_alanlari'] ?? ''), true);
+                $uyar = false;
+                foreach (is_array($alan) ? $alan : [] as $x) {
+                    if (is_array($x) && isset($ara[(string)($x['tur'] ?? '') . '|' . (int)($x['sebo_ref'] ?? 0)])) { $uyar = true; break; }
+                }
+                if (!$uyar) continue;
+            }
+            $refler[] = (int)$r['sebo_ref'];
+        }
+        if (!$refler) return $bos;
+        return ['aday' => count($refler)] + sebo_pe_isle($pdo, $refler, count($refler), true, $sure);
+    } catch (Throwable $e) {   // kart eşlemesi kaydedilmiş olur; deneme hatası onu geri almaz, Toplu eşle kalır
+        error_log('[sebo_pe_eslesmeyen_tekrar] ' . $e->getMessage());
+        return $bos;
     }
-    if (!$refler) return $bos;
-    return ['aday' => count($refler)] + sebo_pe_isle($pdo, $refler, count($refler), true, $sure);
 }
 
 /** Kart eşlemesinden sonraki yeniden denemenin bildirim cümlesi (aday yoksa boş). @param array<string,mixed> $t */
