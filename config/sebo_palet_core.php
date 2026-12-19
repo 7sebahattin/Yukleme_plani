@@ -17,6 +17,7 @@ declare(strict_types=1);
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
 require_once __DIR__ . '/sebo_kopru_sema.php';
+require_once __DIR__ . '/sebo_palet_esleme.php';   // ayna yazıldıktan sonra Palet Fişleri eşleştiricisi (anahtar kapalıysa hiçbir şey yapmaz)
 
 const SEBO_PALET_ISTEK_AZAMI = 2000;   // tek istekte en çok başlık
 const SEBO_PALET_SAYFA = 100;          // ekranda sayfa başına başlık
@@ -219,7 +220,8 @@ function sebo_kopru_palet(PDO $pdo, array $veri): array
     }
     if ($gunce !== null) sebo_palet_gunce_yaz($pdo, $gunce, false, "artımlı: yeni $yeni · değişen $degisen · aynı $ayni");
     $pdo->commit();
-    return ['yeni' => $yeni, 'degisen' => $degisen, 'ayni' => $ayni];
+    $esleme = ($yeni + $degisen) > 0 ? sebo_pe_tetik($pdo) : null;
+    return ['yeni' => $yeni, 'degisen' => $degisen, 'ayni' => $ayni] + ($esleme !== null ? ['esleme' => $esleme] : []);
 }
 
 /** Eylem `palet_sil`: {refler:[int…], gunce_ref?:int} — SEBO'da artık olmayan başlıklar silindi=1 (ayna satırı kalır). */
@@ -240,7 +242,8 @@ function sebo_kopru_palet_sil(PDO $pdo, array $veri): array
     }
     if ($gunce !== null) sebo_palet_gunce_yaz($pdo, $gunce, false, "artımlı: SEBO'da silinen $silinen");
     $pdo->commit();
-    return ['silinen' => $silinen];
+    $esleme = $silinen > 0 ? sebo_pe_tetik($pdo) : null;
+    return ['silinen' => $silinen] + ($esleme !== null ? ['esleme' => $esleme] : []);
 }
 
 /** Eylem `palet_tam_bitti`: {tam_kimlik, gunce_ref} — bu tam turda görülmeyen başlıklar silindi=1, ilerleme noktası yazılır. */
@@ -263,7 +266,8 @@ function sebo_kopru_palet_tam_bitti(PDO $pdo, array $veri): array
     $silinen = $st->rowCount();
     sebo_palet_gunce_yaz($pdo, $gunce, true, "tam okuma: $okunan başlık · silinen $silinen");
     $pdo->commit();
-    return ['silinen' => $silinen, 'okunan' => $okunan];
+    $esleme = sebo_pe_tetik($pdo);   // tam tur: bekleyen her şey (eşleşmeyenlerin tekrarı dahil) işlenir
+    return ['silinen' => $silinen, 'okunan' => $okunan] + ($esleme !== null ? ['esleme' => $esleme] : []);
 }
 
 // ---------------------------------------------------------------------------

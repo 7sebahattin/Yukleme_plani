@@ -33,6 +33,7 @@ require_once __DIR__ . '/config/frugro_core.php';    // Frugro Siparişler (yaln
 require_once __DIR__ . '/config/cari_core.php';      // Cari İşlemler (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/logo_aktarim_sema.php'; // v626 Logo Aktarım (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/sebo_kopru_sema.php';   // SEBO köprüsü Faz 1 (yalnız CREATE TABLE kartı)
+require_once __DIR__ . '/config/sebo_palet_esleme.php'; // SEBO palet fişi → Palet Fişleri eşleştiricisi (3 bağ tablosu)
 require_once __DIR__ . '/config/depo_core.php';      // v574: Depolar kartı (auth.php de yükler; migrate_panel_smoke harness'i için açık)
 require_once __DIR__ . '/config/stok_core.php';      // Stok (muhasebe) (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/palet_fisleri_core.php'; // Palet Fişleri (loading_pallets'e kolon ekleyen kart)
@@ -163,6 +164,7 @@ $cari_results = []; $cari_ran = false;                          // Cari İşleml
 $cari_ek_results = []; $cari_ek_ran = false;                    // Cari ek şema (v611: tipler, TCKN/doğum tarihi, hızlı bayrağı)
 $logo_results = []; $logo_ran = false;                          // v626 Logo Aktarım (4 yeni tablo)
 $sebo_results = []; $sebo_ran = false;                          // SEBO köprüsü Faz 1 (5 yeni tablo) + Faz 2 (2 ayna tablo)
+$spe_results = []; $spe_ran = false;                            // SEBO Palet Eşleme (sebo_palet_bag / _bag_satir / _cop)
 $kt_results = []; $kt_ran = false;                              // Kullanıcı Tercihleri (kullanici_tercihleri)
 $aj_results = []; $aj_ran = false;                              // Ajanda (ajanda_kayitlar)
 $kal_results = []; $kal_ran = false;                              // Mal Kabul Alanları (kantar_fisleri kolonları: şoför, malın sahibi, müstahsil, bahçe)
@@ -568,6 +570,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     foreach ($sebo_results as $sr) {
         if ($sr['durum'] === 'olusturuldu') {
             audit_log_event('migrate', 'sebo_kopru', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'sebo_palet_esleme') {
+    csrf_check($_POST['csrf'] ?? null);
+    $spe_ran     = true;
+    $spe_results = sebo_pe_migrate($pdo);
+    foreach ($spe_results as $sr) {
+        if ($sr['durum'] === 'olusturuldu') {
+            audit_log_event('migrate', 'sebo_palet_esleme', null, null, ['operation' => 'create_table', 'table' => $sr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'kullanici_tercih') {
@@ -1542,6 +1553,29 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="sebo_kopru">
       <button type="submit" class="btn btn-primary">SEBO Köprüsü Tablolarını Oluştur</button>
+    </form>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('sebo-palet-esleme'); ?>
+    <h2 style="margin-top:0;">SEBO Palet Eşleme</h2>
+    <p style="color:#555;font-size:.9em;">
+      Yalnız ekleyici migrasyon: <code>sebo_palet_bag</code> (SEBO palet fişi REF ↔ Palet Fişleri kaydı, durum ve önceki değerler),
+      <code>sebo_palet_bag_satir</code> (SEBO detay satırı ↔ palet satırı) ve <code>sebo_palet_cop</code> (SEBO'da silinen fişlerin çöp kutusu, 30 gün) tablolarını ekler
+      (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz, SEBO'ya hiçbir şey yazmaz). Önce SEBO Köprüsü kartı çalışmış olmalı.
+      Eşleştirici <strong>kapalı</strong> başlar; tablolar kurulsa bile Palet Fişleri'ne hiçbir şey yazılmaz, temiz geçiş ve ilk yüklemeden sonra yönetici açar.
+      <?php if ($spe_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($spe_results as $sr): ?>
+        <br>&nbsp;&nbsp;<?= h($sr['tablo']) ?>: <?= h($sr['durum']) ?> — <?= h($sr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php $speHazir = sebo_pe_hazir($pdo); ?>
+    <p style="font-weight:600;color:<?= $speHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $speHazir ? '✓ Eşleme tabloları var' : '✗ Eşleme tabloları eksik' ?></p>
+    <form method="post" style="margin-top:12px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="sebo_palet_esleme">
+      <button type="submit" class="btn btn-primary">SEBO Palet Eşleme Tablolarını Oluştur</button>
     </form>
   <?php mg_kart_kapat(); ?>
 
