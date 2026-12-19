@@ -9,6 +9,7 @@ require_once __DIR__ . '/config/pdks_rapor.php';
 require_once __DIR__ . '/config/pdks_faz8b_cavus_b.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/xlsx_export.php';
+require_once __DIR__ . '/config/puantaj_cizelgesi.php';
 
 $auth_user = require_login();
 require_pdks_rapor();
@@ -181,6 +182,8 @@ render_header('Çavuş Toplu Döküm');
 $base = base_url();
 echo '<link rel="stylesheet" href="' . $base . 'assets/pdks.css?v='
     . @filemtime(__DIR__ . '/assets/pdks.css') . '">';
+echo '<link rel="stylesheet" href="' . $base . 'assets/puantaj_cizelgesi.css?v='
+    . @filemtime(__DIR__ . '/assets/puantaj_cizelgesi.css') . '">';
 render_flash();
 ?>
 
@@ -267,6 +270,17 @@ render_flash();
     </p>
 </div>
 <?php else: ?>
+
+<?php
+// v663: Aylık Puantaj › Günlük İşçi çizelgesinin kopyası (çavuş × gün; salt okunur, aynı satırlardan türetilir) — özetin üstünde
+$pcTablo = pc_tablo_gunluk_kur($ay, $satirlar);
+if (!empty($pcTablo['satirlar'])): ?>
+<div class="ctd-puantaj" style="margin-bottom:16px">
+    <h3 style="margin:0 0 6px">📅 Günlük İşçi Çizelgesi — <?= h(pc_ay_basligi($ay)) ?></h3>
+    <p class="muted" style="margin:0 0 8px;font-size:.85em">Satır = çavuş, hücre = o gün çavuşun mesaisinde giriş yapan kart sayısı. ! = çıkışı eksik kart var.</p>
+    <?php pc_gunluk_blok_ciz($pcTablo, $ay); ?>
+</div>
+<?php endif; ?>
 
 <div class="pdks-kiosk-counters rapor-genis" style="margin-bottom:16px">
     <h3><?= h($aralik['etiket']) ?> Özeti</h3>
