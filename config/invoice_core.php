@@ -99,7 +99,52 @@ function invoice_alan_anahtarlari(): array
     return ['title', 'invoiceNumber', 'invoiceDate', 'exporterName', 'exporterAddr1', 'exporterAddr2', 'exporterVat',
         'buyerName', 'buyerAddr1', 'buyerAddr2', 'buyerCity', 'buyerEmail', 'grandTotal', 'containerLabel', 'containerNo', 'harvest', 'hsCode',
         'tradeMark', 'deliveryTerms', 'bankDetails', 'bankAddress', 'branch', 'swiftCode', 'ibanUsd', 'countryOfOrigin', 'notes',
-        'footerLine1', 'footerLine2'];
+        'footerLine1', 'footerLine2',
+        // v667: düzenlenebilir etiketler (başlıklar, sütun adları, anahtar-değer etiketleri)
+        'lblInvoiceNumber', 'lblInvoiceDate', 'lblExporter', 'lblBuyer', 'lblAddrExp', 'lblAddrBuy',
+        'thNo', 'thPallets', 'thBoxes', 'thPacking', 'thDesc', 'thGross', 'thNet', 'thPrice', 'thTotal', 'lblGrandTotal',
+        'lblHarvest', 'lblHsCode', 'lblTradeMark', 'lblDelivery', 'lblBankDetails', 'lblBankAddress', 'lblBranch', 'lblSwift', 'lblIban', 'lblOrigin', 'lblNotes'];
+}
+
+/**
+ * v667: firma profilleri — editörde "Firma" seçilince üst logo, alt bilgi ve İHRACATÇI bilgileri otomatik yazılır
+ * (sonra elle düzenlenebilir). Yeni firma = buraya bir satır + assets/invoice/ altına logo. Anahtar yoksa o alana dokunulmaz; '' = alan temizlenir.
+ * @return array<string,array<string,mixed>>
+ */
+function invoice_firmalar(): array
+{
+    return [
+        'agronatural' => [
+            'ad' => 'Agronatural', 'logo' => 'assets/invoice/logo_agronatural.png', 'amblem' => '', 'cubuk' => ['#1f3d1a', '#8a6a3b'],
+            'alanlar' => [
+                'exporterName' => 'AGRONATURAL TARIM SANAYİ VE TİCARET ANONİM ŞİRKETİ',
+                'exporterAddr1' => 'GÖKSU MAH. ALTINOVA BUL.EKİNCİ İŞ MERKEZİ No: İÇ KAPI NO:13 07260',
+                'exporterAddr2' => 'Kepez / Antalya / TURKEY',
+                'exporterVat' => 'Antalya Kurumlar Vergi Dairesi VAT: 0091880872',
+                'tradeMark' => 'AGRONATURAL',
+                'bankDetails' => 'TÜRKİYE İŞ BANKASI A.Ş',
+                'bankAddress' => 'Merkez Mah. Gödene Caddesi No: 22/13 Kumluca, Antalya, TURKEY',
+                'branch' => 'KUMLUCA/ ANTALYA (6290) ŞUBESİ',
+                'swiftCode' => 'ISBKTRIS',
+                'ibanUsd' => 'TR89 0006 4000 0026 2900 1712 81',
+                'footerLine1' => 'GÖKSU MAH. ALTINOVA BUL. EKİNCİ İŞ MERKEZİ İÇ KAPI NO:13 Kepez - Antalya - TURKIYE',
+                'footerLine2' => 'Antalya Kurumlar Vergi Dairesi VAT: 0091880872',
+            ],
+        ],
+        'asya' => [
+            'ad' => 'Asya Fresh', 'logo' => 'assets/invoice/logo.png', 'amblem' => 'assets/invoice/amblem.png', 'cubuk' => ['#9a0300', '#016700'],
+            'alanlar' => [
+                'exporterName' => 'ASYA FRESH',
+                'exporterAddr1' => 'HANCERLI MAH. DERVIS ZADE SK. NO:12 IC KAPI NO:3',
+                'exporterAddr2' => 'Ilkadim / Samsun / TURKEY',
+                'exporterVat' => '',
+                'tradeMark' => 'ASYA FRESH',
+                'bankDetails' => '', 'bankAddress' => '', 'branch' => '', 'swiftCode' => '', 'ibanUsd' => '',   // boş: Agronatural bankası yanlış firmaya basılmasın; elle girilir
+                'footerLine1' => 'HANCERLI MAH. DERVIS ZADE SK. NO:12 IC KAPI NO:3 Ilkadim Distrcit - Samsun City - TURKIYE',
+                'footerLine2' => '+90 362 465 54 54&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;contact@asyafresh.com',
+            ],
+        ],
+    ];
 }
 
 /** Ürün satırı hücre anahtarları (editör collectState() ile aynı). */
@@ -213,7 +258,7 @@ function invoice_tarih_coz(string $s): ?string
 
 /**
  * İstemciden gelen state'i (fields/rows/bayraklar/partiNo) temizler. Bilinmeyen alan atılır, HTML beyaz listeden geçer.
- * @return array{fields:array<string,string>,rows:list<array<string,string>>,logoVisible:bool,footerVisible:bool,stampVisible:bool,autoCalcEnabled:bool,partiNo:string}
+ * @return array{fields:array<string,string>,rows:list<array<string,string>>,logoVisible:bool,footerVisible:bool,autoCalcEnabled:bool,firma:string,partiNo:string}
  */
 function invoice_payload_temizle(array $p): array
 {
@@ -235,8 +280,8 @@ function invoice_payload_temizle(array $p): array
         'rows' => $satirlar,
         'logoVisible' => $bool('logoVisible', true),
         'footerVisible' => $bool('footerVisible', true),
-        'stampVisible' => $bool('stampVisible', false),
         'autoCalcEnabled' => $bool('autoCalcEnabled', true),
+        'firma' => array_key_exists((string)($p['firma'] ?? ''), invoice_firmalar()) ? (string)$p['firma'] : '',
         'partiNo' => tr_buyuk(mb_substr(invoice_duz_metin($p['partiNo'] ?? ''), 0, 60)),
     ];
 }

@@ -180,7 +180,8 @@
     var izin = B.izin || {};
     var curId = B.id || 0;
     var kopyaId = B.kopya || 0;
-    var autoCalcEnabled = true, stampVisible = false, logoVisible = true, footerVisible = true;
+    var autoCalcEnabled = true, logoVisible = true, footerVisible = true, firma = '';
+    var FIRMALAR = B.firmalar || {};
     var efDolduruldu = false, kaydediliyor = false, sonKaydedilen = '', baslangicState = null;
     var page = $('invoicePage');
     var yazabilir = function () { return curId > 0 ? !!izin.edit : !!izin.create; };
@@ -215,6 +216,7 @@
       return (simge || '$') + amount.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
     function recalculateTotals() {
+      ozetGuncelle();
       if (!autoCalcEnabled) return;
       var simge = paraSimge();
       var grandTotal = 0;
@@ -295,16 +297,76 @@
       $('footerBarWrap').classList.toggle('is-hidden', !footerVisible);
       page.classList.toggle('no-footer', !footerVisible);
       dugmeDurum('btnFooter', footerVisible, 'Alt Bilgi: Açık', 'Alt Bilgi: Kapalı');
-      $('stampWrap').classList.toggle('stamp-hidden', !stampVisible);
-      dugmeDurum('btnStamp', stampVisible, 'Kaşe & İmza: Açık', 'Kaşe & İmza: Kapalı');
+      firmaGorunum();
       dugmeDurum('btnAutoCalc', autoCalcEnabled, 'Oto Hesap: Açık', 'Oto Hesap: Kapalı');
     }
     $('btnLogo').addEventListener('click', function () { logoVisible = !logoVisible; updateHeaderFooterUI(); degisti(); });
     $('btnFooter').addEventListener('click', function () { footerVisible = !footerVisible; updateHeaderFooterUI(); degisti(); });
-    $('btnStamp').addEventListener('click', function () { stampVisible = !stampVisible; updateHeaderFooterUI(); degisti(); });
     $('btnAutoCalc').addEventListener('click', function () { autoCalcEnabled = !autoCalcEnabled; updateHeaderFooterUI(); if (autoCalcEnabled) recalculateTotals(); degisti(); });
     $('btnSatirEkle').addEventListener('click', function () { addGoodsRow(null); });
+    $('btnSatirKopya').addEventListener('click', function () {
+      var son = document.querySelector('#goodsBody .goods-row:last-child');
+      if (!son) { addGoodsRow(null); return; }
+      var r = rowState(son); addGoodsRow(r);
+    });
 
+    /* ---- v667: firma profili (logo + alt bilgi + ihracatçı/banka alanları) ---- */
+    function firmaGorunum() {
+      var f = FIRMALAR[firma] || FIRMALAR.asya || {};        // firma seçilmemiş eski kayıt = eski (Asya) görünüm
+      var img = $('invLogoImg'); if (img && f.logo && img.getAttribute('src') !== f.logo) img.setAttribute('src', f.logo);
+      var am = $('invAmblem'); if (am) { am.hidden = !f.amblem; if (f.amblem && am.getAttribute('src') !== f.amblem) am.setAttribute('src', f.amblem); }
+      var c = f.cubuk || ['#9a0300', '#016700'];
+      $('footerBarWrap').style.background = 'linear-gradient(90deg, ' + c[0] + ' 0%, ' + c[0] + ' 44%, ' + c[1] + ' 47.5%, ' + c[1] + ' 100%)';
+      var sec = $('invFirma'); if (sec && sec.value !== firma) sec.value = firma;
+    }
+    function firmaAlanlariYaz(kod) {
+      var f = FIRMALAR[kod]; if (!f) return 0;
+      var n = 0;
+      Object.keys(f.alanlar || {}).forEach(function (k) {
+        var v = f.alanlar[k]; if (v == null) return;
+        var el = page.querySelector('[data-field="' + k + '"]'); if (el) { el.innerHTML = temizle(v); n++; }
+      });
+      return n;
+    }
+    function firmaSec(kod, alanlariYaz) {
+      firma = FIRMALAR[kod] ? kod : '';
+      var n = alanlariYaz && firma ? firmaAlanlariYaz(firma) : 0;
+      updateHeaderFooterUI();
+      if (alanlariYaz && firma) bant('<strong>' + esc(FIRMALAR[firma].ad) + '</strong> seçildi: logo, alt bilgi ve ihracatçı/banka bilgileri yazıldı (' + n + ' alan). Gerekirse sayfada düzenleyebilirsiniz.', false);
+      degisti();
+    }
+    $('invFirma').addEventListener('change', function () { firmaSec(this.value, true); });
+    $('btnFirmaYaz').addEventListener('click', function () {
+      if (!firma) { alert('Önce firma seçin.'); return; }
+      firmaSec(firma, true);
+    });
+
+    /* ---- v667: para birimi ---- */
+    function paraDegistir(simge) {
+      var kod = { '$': 'USD', '€': 'EUR', '£': 'GBP' }[simge] || 'USD';
+      document.querySelectorAll('#goodsBody .col-price, #goodsBody .col-total, #grandTotalField').forEach(function (el) {
+        el.innerHTML = el.innerHTML.replace(/[$€£]/g, simge);
+      });
+      var th = page.querySelector('[data-field="thPrice"]');
+      if (th) th.innerHTML = th.innerHTML.replace(/\b(USD|EUR|GBP)\b/g, kod);
+      var lb = page.querySelector('[data-field="lblIban"]');
+      if (lb) lb.innerHTML = lb.innerHTML.replace(/\b(USD|EUR|GBP)\b/g, kod);
+      recalculateTotals(); degisti();
+    }
+    $('invPara').addEventListener('change', function () { paraDegistir(this.value); });
+    function paraSecimGuncelle() { var p = $('invPara'); if (p) p.value = paraSimge(); }
+
+    /* ---- v667: satır toplamları (palet / koli / net kg) ---- */
+    function ozetGuncelle() {
+      var el = $('invOzet'); if (!el) return;
+      var p = 0, k = 0, n = 0, g = 0;
+      document.querySelectorAll('#goodsBody .goods-row').forEach(function (row) {
+        var t = function (c) { var v = parseNum((row.querySelector(c) || {}).innerText || ''); return isNaN(v) ? 0 : v; };
+        p += t('.col-pallets'); k += t('.col-boxes'); n += t('.col-net'); g += t('.col-gross');
+      });
+      var f = function (x) { return Math.round(x).toLocaleString('tr-TR'); };
+      el.textContent = 'Toplam: ' + f(p) + ' palet · ' + f(k) + ' koli · ' + f(g) + ' kg brüt · ' + f(n) + ' kg net';
+    }
     /* ---- yazdırma (şablon mantığı aynen) ---- */
     function disableEditingForPrint() {
       if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
@@ -339,26 +401,27 @@
     $('btnYazdir').addEventListener('click', printInvoice);
 
     /* ---- state ---- */
+    function rowState(row) {
+      var noClone = row.querySelector('.col-no').cloneNode(true);
+      var b = noClone.querySelector('.row-delete-btn'); if (b) b.remove();
+      return {
+        no: noClone.innerHTML.trim(),
+        pallets: row.querySelector('.col-pallets').innerHTML,
+        boxes: row.querySelector('.col-boxes').innerHTML,
+        packing: row.querySelector('.col-packing').innerHTML,
+        desc: row.querySelector('.col-desc').innerHTML,
+        gross: row.querySelector('.col-gross').innerHTML,
+        net: row.querySelector('.col-net').innerHTML,
+        price: row.querySelector('.col-price').innerHTML,
+        total: row.querySelector('.col-total').innerHTML
+      };
+    }
     function collectState() {
       var fields = {};
       document.querySelectorAll('#invoicePage [data-field]').forEach(function (el) { fields[el.getAttribute('data-field')] = el.innerHTML; });
       var rows = [];
-      document.querySelectorAll('#goodsBody .goods-row').forEach(function (row) {
-        var noClone = row.querySelector('.col-no').cloneNode(true);
-        var b = noClone.querySelector('.row-delete-btn'); if (b) b.remove();
-        rows.push({
-          no: noClone.innerHTML.trim(),
-          pallets: row.querySelector('.col-pallets').innerHTML,
-          boxes: row.querySelector('.col-boxes').innerHTML,
-          packing: row.querySelector('.col-packing').innerHTML,
-          desc: row.querySelector('.col-desc').innerHTML,
-          gross: row.querySelector('.col-gross').innerHTML,
-          net: row.querySelector('.col-net').innerHTML,
-          price: row.querySelector('.col-price').innerHTML,
-          total: row.querySelector('.col-total').innerHTML
-        });
-      });
-      return { fields: fields, rows: rows, stampVisible: stampVisible, autoCalcEnabled: autoCalcEnabled, logoVisible: logoVisible, footerVisible: footerVisible,
+      document.querySelectorAll('#goodsBody .goods-row').forEach(function (row) { rows.push(rowState(row)); });
+      return { fields: fields, rows: rows, firma: firma, autoCalcEnabled: autoCalcEnabled, logoVisible: logoVisible, footerVisible: footerVisible,
         partiNo: ($('invPartiNo').value || '').trim() };
     }
     function applyState(state) {
@@ -369,7 +432,7 @@
           if (el) el.innerHTML = temizle(state.fields[k]);
         });
       }
-      if (typeof state.stampVisible === 'boolean') stampVisible = state.stampVisible;
+      if (typeof state.firma === 'string') firma = FIRMALAR[state.firma] ? state.firma : '';
       if (typeof state.autoCalcEnabled === 'boolean') autoCalcEnabled = state.autoCalcEnabled;
       if (typeof state.logoVisible === 'boolean') logoVisible = state.logoVisible;
       if (typeof state.footerVisible === 'boolean') footerVisible = state.footerVisible;
@@ -380,6 +443,7 @@
       $('invPartiNo').value = typeof state.partiNo === 'string' ? state.partiNo : '';
       updateHeaderFooterUI();
       recalculateTotals();
+      paraSecimGuncelle();
     }
     function stateMetni() { return JSON.stringify(collectState()); }
 
@@ -584,6 +648,9 @@
       var s = JSON.parse(JSON.stringify(VARSAYILAN));
       s.fields.invoiceNumber = ''; s.fields.invoiceDate = esc(B.bugun || ''); s.fields.harvest = esc(B.yil || '');
       s.partiNo = '';
+      s.firma = FIRMALAR.agronatural ? 'agronatural' : '';
+      var pa = (FIRMALAR[s.firma] || {}).alanlar || {};
+      Object.keys(pa).forEach(function (k) { if (pa[k]) s.fields[k] = pa[k]; });
       return s;
     }
     if (B.payload) {
