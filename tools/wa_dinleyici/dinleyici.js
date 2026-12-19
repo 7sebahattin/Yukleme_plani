@@ -175,6 +175,7 @@ async function main(deps = {}) {
     });
     client.on('disconnected', (neden) => {
       durum.istemci = 'KOPUK'; durum.hazir = false;
+      durum.telafiYapildi = false;   // yeniden bağlanınca kopukken gelen mesajlar telafi edilsin
       log('Bağlantı koptu', { neden: String(neden) });
       hataBildir('WhatsApp bağlantısı koptu: ' + neden);
       nabiz();

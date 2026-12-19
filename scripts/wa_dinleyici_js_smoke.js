@@ -236,6 +236,10 @@ const OZEL = '905550000001@c.us';
   istemci.emit('disconnected', 'NAVIGATION');
   s = await kadar(async () => { const v = await sorgu(); return v.ayar.istemci_durum === 'KOPUK' && v.ayar.son_hata ? v : null; });
   ok('kopma: panelde KOPUK + hata açıklaması', !!s && /koptu/i.test(s.ayar.son_hata), s && s.ayar);
+  sohbetMesajlari[G1].push({ id: { _serialized: 'false_' + G1 + '_KOPUKKEN' }, from: G1, type: 'chat', body: ornek + '\nKOPUKKEN', timestamp: Math.floor(Date.now() / 1000) - 60 });
+  istemci.emit('ready');   // yeniden bağlandı
+  s = await kadar(async () => { const v = await sorgu(); return v.mesajlar.some((m) => m.wa_mesaj_id.endsWith('_KOPUKKEN') && m.durum === 'ayristirildi') ? v : null; });
+  ok('yeniden bağlanınca kopukken gelen mesaj telafi edilir', !!s, s && s.mesajlar);
   ok('dinleyici WhatsApp\'a hiçbir şey göndermedi (sendMessage/sendSeen çağrısı yok)', gonderimCagrilari.length === 0, gonderimCagrilari);
   ok('kuyruk boşaldı (her şey siteye ulaştı)', JSON.parse(fs.readFileSync(path.join(tmp, 'veri', 'kuyruk.json'), 'utf8')).length === 0);
   console.log = ozgunLog;

@@ -33,6 +33,10 @@ const WA_DINLEYICI_SAKLA_GUN     = 30;       // aday olmayan mesaj kaydının (m
 const WA_DINLEYICI_TELAFI_SAAT   = 24;       // yeniden açılışta geriye dönük taranacak süre
 const WA_DINLEYICI_METIN_AZAMI   = 10_000;   // cw_bridge_process_message ile aynı sınır
 const WA_DINLEYICI_DENEME_AZAMI  = 3;        // AI hatasında aynı mesaj en çok kaç kez denenir
+const WA_DINLEYICI_ISLENIYOR_SN = 300;     // 'isleniyor'da bu kadar kalan kayıt takılı sayılır (istek ayrıştırma ortasında öldü) → yeniden işlenir
+
+/** Mesaj şimdilik işlenemez, dinleyici kuyrukta tutup sonra göndersin (uç 503 döner; ör. kullanıcı seçilmemiş). */
+final class WaDinleyiciBekle extends RuntimeException {}
 const WA_DINLEYICI_GRUP_AZAMI    = 1000;
 
 /** Dinleyicinin bildirebileceği istemci durumları (panelde Türkçe etiketle). */
@@ -295,7 +299,9 @@ function wa_dinleyici_grup_ayarla(PDO $pdo, int $grupId, bool $aktif, string $te
 function wa_dinleyici_kucuk(string $s): string
 {
     $s = str_replace(["\u{00A0}", "\u{200B}", "\u{FEFF}"], ' ', $s);
-    $s = str_replace(['İ', 'I'], ['i', 'ı'], $s);
+    // Noktalı/noktasız i ayrımı KALDIRILIR (İ/I/ı → i): Türkçe klavyesiz yazılan "YENI BEYAN", "PARTI" da tanınsın,
+    // tetik "ACİL BEYAN" ile mesajdaki "ACIL BEYAN" eşleşsin.
+    $s = str_replace(['İ', 'I', 'ı'], 'i', $s);
     return trim((string)preg_replace('/\s+/u', ' ', mb_strtolower($s, 'UTF-8')));
 }
 
@@ -390,6 +396,8 @@ function wa_dinleyici_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi 
         };
     } catch (InvalidArgumentException $e) {
         return $hata(422, 'gecersiz', $e->getMessage());
+    } catch (WaDinleyiciBekle $e) {
+        return $hata(503, 'bekle', $e->getMessage());
     }
     if ($sonuc === null) return $hata(400, 'islem', 'Bilinmeyen işlem.');
     return ['kod' => 200, 'yanit' => ['ok' => true] + $sonuc];
@@ -511,7 +519,10 @@ function wa_dinleyici_mesaj_isle(PDO $pdo, array $ham, ?AIParserService $ai = nu
     $mst = $pdo->prepare('SELECT * FROM wa_dinleyici_mesajlar WHERE wa_mesaj_id = ?');
     $mst->execute([$m['id']]);
     $kayit = $mst->fetch(PDO::FETCH_ASSOC) ?: null;
-    $yenidenDene = $kayit !== null && $kayit['durum'] === 'hata' && (int)$kayit['deneme'] < WA_DINLEYICI_DENEME_AZAMI;
+    // 'hata' deneme sınırına kadar; 'isleniyor' takılı kaldıysa (istek ayrıştırma ortasında öldü) ISLENIYOR_SN sonra yeniden işlenir.
+    $takili = $kayit !== null && $kayit['durum'] === 'isleniyor'
+        && (time() - (strtotime((string)$kayit['updated_at']) ?: 0)) >= WA_DINLEYICI_ISLENIYOR_SN;
+    $yenidenDene = $kayit !== null && ((($kayit['durum'] === 'hata') && (int)$kayit['deneme'] < WA_DINLEYICI_DENEME_AZAMI) || $takili);
     if ($kayit !== null && !$yenidenDene) {
         return ['durum' => 'zaten', 'kayit_durum' => (string)$kayit['durum'], 'bridge_message_id' => $kayit['bridge_message_id'] !== null ? (int)$kayit['bridge_message_id'] : null];
     }
@@ -526,6 +537,9 @@ function wa_dinleyici_mesaj_isle(PDO $pdo, array $ham, ?AIParserService $ai = nu
         }
         return ['durum' => 'aday_degil', 'aday_puan' => $aday['puan']];
     }
+
+    // Mesajların düşeceği kullanıcı yoksa İŞLEME ve SAKLAMA: dinleyici 503 alır, mesajı kuyrukta tutar; kullanıcı seçilince gönderir.
+    if ((int)($ayar['kullanici_id'] ?? 0) <= 0) throw new WaDinleyiciBekle('Mesajların düşeceği kullanıcı seçilmemiş (WhatsApp Dinleyici › Kurulum).');
 
     // Yer tutucu (UNIQUE wa_mesaj_id): aynı mesaj aynı anda iki kez gelirse ikincisi burada düşer.
     if ($kayit === null) {

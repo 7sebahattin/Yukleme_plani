@@ -206,11 +206,21 @@ ok('bozuk kimlikle silme 422', wa_ist(['islem' => 'silme', 'id' => 'x'])['kod'] 
 $pdo->exec('UPDATE wa_dinleyici_ayar SET kullanici_id = NULL WHERE id = 1');
 $sayacOnce = $AI_SAYAC;
 $d = wa_ist($mesaj('false_' . $G1 . '_KULLANICISIZ', "Yeni beyan\nPARTİ 11-111\n2 PALET NAR\nBRÜT 900"));
-ok('mesajların düşeceği kullanıcı yoksa hata (AI çağrılmaz)', $d['yanit']['durum'] === 'hata' && $AI_SAYAC === $sayacOnce
-    && str_contains((string)$pdo->query("SELECT hata FROM wa_dinleyici_mesajlar WHERE wa_mesaj_id = 'false_{$G1}_KULLANICISIZ'")->fetchColumn(), 'kullanıcı'));
+ok('kullanıcı seçilmemişken beyan adayı 503 bekle (kuyrukta kalsın), AI çağrılmaz, kayıt AÇILMAZ', $d['kod'] === 503 && $d['yanit']['hata'] === 'bekle' && $AI_SAYAC === $sayacOnce
+    && !$pdo->query("SELECT COUNT(*) FROM wa_dinleyici_mesajlar WHERE wa_mesaj_id = 'false_{$G1}_KULLANICISIZ'")->fetchColumn());
 try { wa_dinleyici_kullanici_ayarla($pdo, 2, 5); ok('pasif kullanıcı seçilemez', false); } catch (InvalidArgumentException $e) { ok('pasif kullanıcı seçilemez', true); }
 wa_dinleyici_kullanici_ayarla($pdo, 5, 5);
 ok('aktif kullanıcı seçilir', (int)wa_dinleyici_ayar($pdo)['kullanici_id'] === 5);
+$d = wa_ist($mesaj('false_' . $G1 . '_KULLANICISIZ', "Yeni beyan\nPARTİ 11-111\n2 PALET NAR\nBRÜT 900"));
+ok('kullanıcı seçilince aynı mesaj yeniden gelir ve işlenir', $d['kod'] === 200 && $d['yanit']['durum'] === 'ayristirildi');
+
+// 9b. Takılı 'isleniyor' (istek ayrıştırma ortasında öldü)
+$pdo->prepare("INSERT INTO wa_dinleyici_mesajlar (wa_mesaj_id, grup_jid, mesaj_zamani, durum, aday_puan, created_at, updated_at) VALUES (?, ?, ?, 'isleniyor', 70, ?, ?)")
+    ->execute(['false_' . $G1 . '_TAKILI', $G1, date('Y-m-d H:i:s'), date('Y-m-d H:i:s'), date('Y-m-d H:i:s')]);
+$takiliMetin = "Yeni beyan\nPARTİ 22-222\n3 PALET NAR\nBRÜT 1500";
+ok('yeni "isleniyor" kaydı ikinci istekte beklenir (zaten)', wa_ist($mesaj('false_' . $G1 . '_TAKILI', $takiliMetin))['yanit']['durum'] === 'zaten');
+$pdo->prepare("UPDATE wa_dinleyici_mesajlar SET updated_at = ? WHERE wa_mesaj_id = ?")->execute([date('Y-m-d H:i:s', time() - 600), 'false_' . $G1 . '_TAKILI']);
+ok('5 dakikadan uzun "isleniyor" kalan kayıt yeniden işlenir', wa_ist($mesaj('false_' . $G1 . '_TAKILI', $takiliMetin))['yanit']['durum'] === 'ayristirildi');
 
 // 10. Hata bildirimi, saklama süresi, sayılar, liste
 wa_ist(['islem' => 'hata', 'mesaj' => "Bağlantı koptu\x01"]);
@@ -241,6 +251,8 @@ ok('aday: kısa sohbet değil', !wa_dinleyici_aday_puan('Tamam abi')['aday']);
 ok('aday: "Yeni beyan" + alan', wa_dinleyici_aday_puan("Yeni beyan\n4 palet nar")['aday']);
 ok('aday: "beyan" sözcüğü olmadan 3+ alan sinyali', wa_dinleyici_aday_puan("PARTİ 12-345\n20 PALET BİBER\nBRÜT 11630\nNET 9960\nALICI LTD")['aday']);
 ok('aday: Türkçe harfli sınır (BÜRÜT / ŞOFÖR) tanınır', wa_dinleyici_aday_puan("BÜRÜT 1000\nŞOFÖR ALİ\nPLAKA 34AB123\nKASA 200")['aday']);
+ok('aday: Türkçe klavyesiz büyük harf ("YENI BEYAN", "PARTI") tanınır', wa_dinleyici_aday_puan("YENI BEYAN\nPARTI 61-285\n4 PALET NAR")['aday']);
+ok('tetik: "ACİL BEYAN" ↔ "ACIL BEYAN" / "acil beyan" eşleşir', wa_dinleyici_aday_mi("ACIL BEYAN\n4 palet", 'ACİL BEYAN')['aday'] && wa_dinleyici_aday_mi("acil beyan", 'ACİL BEYAN')['aday']);
 ok('aday: "netice" net sayılmaz (sözcük sınırı)', wa_dinleyici_aday_puan("netice palet kasa")['puan'] === wa_dinleyici_aday_puan("palet kasa")['puan']);
 
 // ── C. Statik ──
