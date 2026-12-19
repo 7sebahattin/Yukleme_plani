@@ -217,7 +217,7 @@ $profilVeri = function (array $p): array {
       <form method="post" action="siparis_ayarlar.php#mail" class="sip-form sip-mail-ayar" data-sip-tek>
         <?= sipui_csrf() ?><input type="hidden" name="islem" value="mail_ayar">
         <fieldset class="sip-mail-hesaplar"><legend>Taranacak posta kutuları</legend>
-          <?php if (!$mailHesaplar): ?><p class="sip-soluk">Aktif posta kutusu yok (Mail Merkezi › Hesaplar).</p><?php endif; ?>
+          <?php if (!$mailHesaplar): ?><p class="sip-soluk"><?= mail_kisisel_mi($pdo) ? 'Sipariş taramasına açık posta kutusu yok — hesap sahibi Mail Merkezi › Hesaplar\'da "Sipariş taramasına aç" kutusunu işaretlemeli.' : 'Aktif posta kutusu yok (Mail Merkezi › Hesaplar).' ?></p><?php endif; ?>
           <?php foreach ($mailHesaplar as $mh): ?>
             <label class="sip-onay-satir"><input type="checkbox" name="hesaplar[]" value="<?= (int)$mh['id'] ?>"<?= in_array((int)$mh['id'], $mailAyar['hesaplar'], true) ? ' checked' : '' ?>> <?= h($mh['label']) ?> <span class="sip-soluk">(<?= h($mh['email']) ?>)</span></label>
           <?php endforeach; ?>

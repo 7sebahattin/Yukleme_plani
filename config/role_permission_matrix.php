@@ -47,7 +47,7 @@ function role_permission_matrix(): array {
             $row('urun_siparis','Siparişler','urun_siparis.php',$crud('siparis.urun')),
             $row('beyan','Beyanlar','beyanlar.php',$beyanActions,$beyan),
             $row('hks','Hal Bildirimi','halkayit/index.php',$crud('hks'),[],'Ekle: taslak hazırlama, kopyalama ve HKS’ye bildirim gönderme (geri alınamaz). Düzenle: taslak ve kişi düzenleme. Sil: taslak ve kişi silme. Firma tanımları yalnız sistem yöneticisidir.'),
-            $row('mail','Mail Merkezi','mail.php',['read'=>$a('mail.read'),'reply'=>$a('mail.reply','Cevap taslağı'),'send'=>$a('mail.send','Gönder'),'admin'=>$a('mail.admin','Hesap yönetimi')]),
+            $row('mail','Mail Merkezi','mail.php',['read'=>$a('mail.read'),'reply'=>$a('mail.reply','Cevapla (eski)'),'send'=>$a('mail.send','Gönder'),'admin'=>$a('mail.admin','Sistem ayarları')]),
             $row('records','Yükleme Planları','records.php',$crud('records.loading')+['lock'=>$a('records.lock','Kilitle'),'unlock'=>$a('records.unlock','Kilit aç'),'templates'=>$a('records.templates','Malzeme şablonlarını oluştur, düzenle ve sil')]),
             $row('cikmalar','Paletleme','cikmalar.php',$crud('records.pallet')),
             $row('kantar','Mal Kabul','kantar.php',$crud('kantar')),

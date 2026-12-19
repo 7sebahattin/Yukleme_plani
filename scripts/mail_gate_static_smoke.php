@@ -158,9 +158,11 @@ $mailPhp = oku('mail.php');
 ok('UI: çeviri düğmesi yalnız sağlayıcı AÇIK + hesapta çeviri AÇIKKEN görünür; görünür "ÜÇÜNCÜ TARAF" uyarısı yok (sahip kararı)', str_contains($mailPhp, 'mail_hesap_ceviri_acik($pdo') && !str_contains($mailPhp, 'ÜÇÜNCÜ TARAF çeviri servisine gönderilir'));
 // Sahip kararı (2026-10-08): çevrilmiş mailde sağlayıcı/üçüncü taraf notu YOK; yalnız yön etiketi "Rusça → Türkçe".
 ok('UI: çevrilmiş mailde yalnız "<dil> → Türkçe" yön etiketi; sağlayıcı/üçüncü taraf notu yok', str_contains($mailPhp, '→ Türkçe</div>') && !str_contains($mailPhp, 'ile üretildi') && !str_contains($mailPhp, 'bu servise gönderildi'));
-ok('hesap formu: çeviri onay kutusunda üçüncü taraf uyarısı', str_contains(oku('mail_hesaplar.php'), 'üçüncü taraf çeviri servisine gönderilir'));
 // Webmail dönüşümü F0: çeviri sistemi KALDIRILDI — üçüncü taraf çeviri servisine veri çıkışı yolu yok.
 ok('çeviri kodu kaldırıldı (config/mail_translate.php yok) ve mail_outbox.php çeviri çağırmıyor', !is_file($ROOT . '/config/mail_translate.php') && !preg_match('/mail_ceviri_|MailTranslat/', php_strip_whitespace($ROOT . '/config/mail_outbox.php')));
+// Webmail v2 (sahip kararı 2026-12-19): hesap ekranı çeviri modülünü yüklemez, çeviri/DeepSeek alanı yok.
+ok('v2: mail_hesaplar.php çeviri modülünü yüklemez, translate_enabled / target_lang / deepseek_test yok', !str_contains(oku('mail_hesaplar.php'), 'mail_translate.php')
+    && !str_contains(oku('mail_hesaplar.php'), 'translate_enabled') && !str_contains(oku('mail_hesaplar.php'), 'target_lang') && !str_contains(oku('mail_hesaplar.php'), 'deepseek'));
 
 echo "\n=== Service Worker + sürüm ===\n";
 ok('sw.js mail yollarını bypass ediyor (PATH_INFO dahil)', str_contains($sw, "/\\/mail(_[a-z]+)?\\.php(\\/|$)/.test(u.pathname)) return;"));
