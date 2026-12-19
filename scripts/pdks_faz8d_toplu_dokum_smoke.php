@@ -350,8 +350,8 @@ ok8d(
 );
 
 ok8d(
-    'Aylık satır kart detay sayfasına tıklanabilir (v296: ortak pdks-satir-link + data-href + birincil hücrede <a>)',
-    str_contains($listeSrc, 'cavus_toplu_dokum_detay.php')
+    'Aylık satır Mesai Detayı sayfasına tıklanabilir (v669; v296: ortak pdks-satir-link + data-href + birincil hücrede <a>)',
+    str_contains($listeSrc, 'gunluk_isci_puantaj_detay.php?id=')
         && str_contains($listeSrc, 'class="pdks-satir-link ')
         && str_contains($listeSrc, 'data-href="<?= h($detayUrl) ?>"')
         && str_contains($listeSrc, '<a href="<?= h($detayUrl) ?>" class="pdks-satir-ana">')

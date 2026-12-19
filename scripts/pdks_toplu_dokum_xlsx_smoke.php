@@ -104,7 +104,7 @@ $_GET = ['ay' => '2026-03', 'xlsx' => '1']; $_SERVER['REQUEST_METHOD'] = 'GET'; 
 $pageSrc = file_get_contents(__ROOT__ . '/cavus_toplu_dokum.php');
 $pageSrc = preg_replace('/^\s*require_once __DIR__ \. \'\/(config\/db|config\/pdks_gunluk|config\/pdks_hakedis|config\/pdks_cari|config\/pdks_rapor|config\/auth)\.php\';.*$/m', '', $pageSrc);
 $pageSrc = preg_replace('/^\s*\$auth_user = require_login\(\);\s*$/m', '$auth_user = current_user();', $pageSrc);
-foreach (['xlsx_export', 'puantaj_cizelgesi', 'pdks_faz8b_cavus_b'] as $_m) $pageSrc = str_replace("__DIR__ . '/config/$_m.php'", var_export(__ROOT__ . "/config/$_m.php", true), $pageSrc);
+foreach (['xlsx_export', 'puantaj_cizelgesi', 'pdks_faz8j', 'pdks_faz8b_cavus_b'] as $_m) $pageSrc = str_replace("__DIR__ . '/config/$_m.php'", var_export(__ROOT__ . "/config/$_m.php", true), $pageSrc);
 $pageSrc = preg_replace('/^<\?php\s*$/m', '', $pageSrc, 1);
 $pageSrc = preg_replace('/^declare\(strict_types=1\);\s*$/m', '', $pageSrc);
 eval($pageSrc);

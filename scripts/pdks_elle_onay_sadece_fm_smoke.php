@@ -159,7 +159,7 @@ ok('F5) Günlük Puantaj + Çavuş Hakediş FM/Servis sütunları (tek toplu sor
 ok('F6) Buçuklu Çıkışlar → Toplu Mesai Onayı butonu (bitiş tarihiyle, yetki kapılı)', str_contains($src('bucuklu_cikislar.php'), "mesai_toplu_onay.php?") && str_contains($src('bucuklu_cikislar.php'), "'tarih' => \$bitis") && str_contains($src('bucuklu_cikislar.php'), "pdks_hakedis_can('entitlements_finalize')"));
 $aj = $src('_puantaj_toplu_ajax.php'); $tp = $src('_puantaj_toplu.php');
 ok('F7) ajax: istemci tarihi yalnız geçerli + ≤ bugün; fm/yarım/oto_onay iç anahtarları HTTP ucundan geçmez', str_contains($aj, '$__tpIstTarih <= date(\'Y-m-d\')') && !str_contains($aj, "'fm' =>") && !str_contains($aj, "'oto_onay'") && str_contains($aj, "'tekrar_kontrol' => true"));
-ok('F8) pencere: Tarih kutusu + Sadece FM + Servis + Yine de ekle onayı', str_contains($tp, 'id="tpTarih"') && str_contains($tp, 'data-sfm-kisi') && str_contains($tp, 'id="tpSvBuyuk"') && str_contains($tp, 'tpTekrarOnay'));
+ok('F8) pencere: Tarih kutusu + Sadece FM + Servis + Yine de ekle onayı', str_contains($tp, 'id="tpTarih"') && str_contains($tp, 'data-sfm-kisi') && str_contains($tp, "'tpSvBuyuk'") && str_contains($tp, 'tpTekrarOnay'));
 ok('F9) Fiş Excel genel kayıt-anı onayını KAPATIR (kendi onay seçenekleri var)', str_contains($src('config/pdks_fis.php'), "'oto_onay' => false"));
 $cfg = $src('config/pdks_toplu_onay.php'); $cfgKod = preg_replace('#//[^\n]*|/\*.*?\*/#s', '', $cfg);
 ok('F10) kayıt anı onayı İKİNCİ YAZMA YOLU DEĞİL: toplu_onay config gövdesinde UPDATE/INSERT yok, tek yol degerlendirme_kaydet', !preg_match('/\b(UPDATE|INSERT)\b/i', $cfgKod) && str_contains($cfgKod, 'pdks_faz8b_degerlendirme_kaydet('));

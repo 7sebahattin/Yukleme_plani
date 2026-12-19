@@ -94,8 +94,7 @@ $topluIk = function (string $ad): string {
         <label class="tv-tarih"><span class="form-label"><?= $topluIk('takvim') ?>Tarih <span class="tv-gerekli">*</span></span>
             <input type="date" id="tpTarih" value="<?= h($topluWorkDate) ?>" max="<?= h(date('Y-m-d')) ?>" required></label>
         <p class="muted span-2 tv-tarih-not" id="tpTarihNot" hidden>Kartlı giriş listesi pencerenin açıldığı güne göre hazırlanmıştır; farklı bir gün seçtiyseniz kart çakışmaları kayıtta sunucuda denetlenir.</p>
-        <label><span class="form-label"><?= $topluIk('belge') ?>Ekleme nedeni <span class="tv-gerekli">*</span></span><textarea id="tpReason" maxlength="500" rows="2" placeholder="Örn. Kart okutma cihazı arızalıydı"></textarea></label>
-        <label><span class="form-label"><?= $topluIk('balon') ?>Açıklama</span><textarea id="tpNote" maxlength="1000" rows="2" placeholder="Varsa eklemek istediğiniz açıklama..."></textarea></label>
+        <label class="span-2 tv-neden"><span class="form-label"><?= $topluIk('belge') ?>Ekleme nedeni <span class="tv-gerekli">*</span></span><input type="text" id="tpReason" maxlength="500" placeholder="Örn. Kart okutma cihazı arızalıydı"></label>
     </div>
 
     <section class="tv-hizli" id="tpHizli" aria-label="Kişi sayısı ile hızlı giriş">
@@ -150,11 +149,22 @@ $topluIk = function (string $ad): string {
         <div class="tv-servis" id="tpServis">
             <h4 class="tv-fm-bas"><?= $topluIk('kisiler') ?><span>Servis</span></h4>
             <p class="muted tv-fm-not">Bu günün servis adedi (Büyük / Küçük). Kişi kayıtlarıyla <strong>aynı anda</strong> yazılır; mesaide önceden girilmiş servise <em>eklenir</em>.</p>
-            <div class="tv-sfm-kutular">
-                <label class="tv-sfm-kutu"><span class="form-label"><em>Büyük</em></span>
-                    <input type="number" min="0" max="99" step="1" inputmode="numeric" value="0" id="tpSvBuyuk" aria-label="Büyük servis adedi"></label>
-                <label class="tv-sfm-kutu"><span class="form-label"><em>Küçük</em></span>
-                    <input type="number" min="0" max="99" step="1" inputmode="numeric" value="0" id="tpSvKucuk" aria-label="Küçük servis adedi"></label>
+            <?php $svFiyatB = $topluServisFiyat ?? null; ?>
+            <div class="sv-sayaclar">
+            <?php foreach ([['BUYUK', 'Büyük', '🚌', 'tpSvBuyuk', 'big_rate'], ['KUCUK', 'Küçük', '🚐', 'tpSvKucuk', 'small_rate']] as [$svTur, $svAd, $svIk, $svId, $svKol]):
+                $svF = is_array($svFiyatB) ? ($svFiyatB[$svKol] ?? null) : null; ?>
+                <div class="sv-sayac" data-tp-sv="<?= h($svTur) ?>">
+                    <div class="sv-sayac-ust">
+                        <span class="sv-ad"><span aria-hidden="true"><?= $svIk ?></span> <?= h($svAd) ?></span>
+                        <?php if (is_array($svFiyatB)): ?><span class="sv-fiyat"><?= ($svF !== null && (float)$svF > 0) ? h(number_format((float)$svF, 2, ',', '.') . ' ' . (trim((string)($svFiyatB['currency'] ?? '')) ?: 'TRY')) : 'fiyat henüz yok' ?></span><?php endif; ?>
+                    </div>
+                    <div class="sv-kontrol">
+                        <button type="button" class="btn sv-eksi" aria-label="<?= h($svAd) ?> azalt">−</button>
+                        <input type="number" min="0" max="99" step="1" inputmode="numeric" value="0" id="<?= h($svId) ?>" aria-label="<?= h($svAd) ?> servis adedi">
+                        <button type="button" class="btn sv-arti" aria-label="<?= h($svAd) ?> artır">+</button>
+                    </div>
+                </div>
+            <?php endforeach; ?>
             </div>
         </div>
         <?php endif; ?>
@@ -243,6 +253,18 @@ $topluIk = function (string $ad): string {
         <button type="button" class="btn btn-ghost tv-btn tv-vazgec" onclick="this.closest('dialog').close()"><?= $topluIk('kapat') ?><span class="tv-bt">Vazgeç</span></button>
     </div>
 </form>
+<script>
+// Servis sayaçları: − / + düğmeleri (Servis Ücreti penceresindeki görünümle aynı). Değer değişince önizleme/Kaydet kapısı input olayıyla sıfırlanır.
+(function () {
+    document.querySelectorAll('#tpServis .sv-sayac').forEach(function (s) {
+        var inp = s.querySelector('input'), max = parseInt(inp.max, 10) || 99;
+        function v() { var n = parseInt(inp.value, 10); return isFinite(n) && n > 0 ? n : 0; }
+        function yaz(n) { inp.value = Math.max(0, Math.min(max, n)); inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); }
+        s.querySelector('.sv-eksi').addEventListener('click', function () { yaz(v() - 1); });
+        s.querySelector('.sv-arti').addEventListener('click', function () { yaz(v() + 1); });
+    });
+})();
+</script>
 <script>
 // v294 — Toplu İşlem penceresi. Veri sunucudadır: burada yalnız toplama, önizleme
 // çağrısı ve "temiz önizleme olmadan Kaydet yok" kapısı vardır.
@@ -431,7 +453,7 @@ $topluIk = function (string $ad): string {
         sfmKisiEls.forEach(function (c) { var n = tamsayi(c.value); if (!n) return; var tid = c.getAttribute('data-sfm-kisi'); hz.sadece_fm[tid] = { kisi: n, saat: (sfmSaatEl(tid).value || '').trim() }; });
         hizliKutular.forEach(function (c) { var n = tamsayi(c.value); if (!n) return; if (c.hasAttribute('data-hizli-cift')) hz.cift[c.getAttribute('data-hizli-cift')] = n; else if (c.hasAttribute('data-hizli-yarim')) hz.yarim[c.getAttribute('data-hizli-yarim')] = n; else hz.tam[c.getAttribute('data-hizli-tam')] = n; });
         return { hizli: hz, csrf: dlg.getAttribute('data-csrf'), istek_id: dlg.getAttribute('data-istek-id'), foreman_id: cavusSel ? (parseInt(cavusSel.value, 10) || 0) : sabitCavus,
-                 work_date: gun, servis: { buyuk: svAdet(svBuyukEl), kucuk: svAdet(svKucukEl) }, reason: document.getElementById('tpReason').value.trim(), note: document.getElementById('tpNote').value.trim(), gruplar: gr };
+                 work_date: gun, servis: { buyuk: svAdet(svBuyukEl), kucuk: svAdet(svKucukEl) }, reason: document.getElementById('tpReason').value.trim(), note: '', gruplar: gr };
     }
     function istemciHatalari(v) {
         var h = [];

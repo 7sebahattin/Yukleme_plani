@@ -249,9 +249,9 @@ const satir = (tip, no, hata, kartsiz) => ({ tip, worker_type_id: 1, kart_id: ka
         if (SHOT && ekran.k === 'pc') await page.screenshot({ path: path.join(SHOT, 'v297_toplu_onizle_pc.png') });
         if (SHOT && ekran.k === 'mob') await page.screenshot({ path: path.join(SHOT, 'v297_toplu_onizle_mob.png') });
         // Girdi değişince Kaydet tekrar pasif
-        await page.evaluate(() => { const e = document.getElementById('tpNote'); e.value = 'x'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+        await page.evaluate(() => { const e = document.getElementById('tpReason'); e.dataset.eski = e.value; e.value += 'x'; e.dispatchEvent(new Event('input', { bubbles: true })); });
         ok('önizlemeden sonra herhangi bir girdi değişince Kaydet tekrar PASİF', await page.evaluate(() => document.getElementById('tpKaydetBtn').disabled));
-        await page.evaluate(() => { document.getElementById('tpNote').value = ''; document.getElementById('tpNote').dispatchEvent(new Event('input', { bubbles: true })); });
+        await page.evaluate(() => { document.getElementById('tpReason').value = document.getElementById('tpReason').dataset.eski || ''; document.getElementById('tpReason').dispatchEvent(new Event('input', { bubbles: true })); });
         await page.evaluate(() => document.getElementById('tpOnizleBtn').click());
         await page.waitForTimeout(300);
         await page.evaluate(() => { const c = document.querySelector('#toplu .tp-grup .tp-kartlar input:not(:checked):not(:disabled)'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); });

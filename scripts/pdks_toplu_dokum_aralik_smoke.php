@@ -174,7 +174,7 @@ $_SERVER['REQUEST_METHOD'] = 'GET'; $_SERVER['REQUEST_URI'] = '/x.php';
 $pageSrc = file_get_contents(__ROOT__ . '/' . getenv('TD_SAYFA'));
 $pageSrc = preg_replace('/^\s*require_once __DIR__ \. \'\/(config\/db|config\/pdks_gunluk|config\/pdks_hakedis|config\/pdks_cari|config\/pdks_rapor|config\/auth)\.php\';.*$/m', '', $pageSrc);
 $pageSrc = preg_replace('/^\s*\$auth_user = require_login\(\);\s*$/m', '$auth_user = current_user();', $pageSrc);
-foreach (['xlsx_export', 'puantaj_cizelgesi', 'pdks_faz8b_cavus_b', 'pdks_faz8e', 'print_helpers'] as $_m) $pageSrc = str_replace("__DIR__ . '/config/$_m.php'", var_export(__ROOT__ . "/config/$_m.php", true), $pageSrc);
+foreach (['xlsx_export', 'puantaj_cizelgesi', 'pdks_faz8j', 'pdks_faz8b_cavus_b', 'pdks_faz8e', 'print_helpers'] as $_m) $pageSrc = str_replace("__DIR__ . '/config/$_m.php'", var_export(__ROOT__ . "/config/$_m.php", true), $pageSrc);
 $pageSrc = preg_replace('/^<\?php\s*$/m', '', $pageSrc, 1);
 $pageSrc = preg_replace('/^declare\(strict_types=1\);\s*$/m', '', $pageSrc);
 eval($pageSrc);
@@ -199,7 +199,7 @@ echo "\n=== 3. Ekran ===\n";
 $o = sayfa($ALT, 'cavus_toplu_dokum.php', ['ay' => '2026-11'], $izinF, 'ekranAy');
 oksv('3a) aylık açılış: hata yok', $o[0] === 0 && !preg_match('/Fatal|Warning|Notice|Deprecated/', $o[2] . $o[1]), $o[2] . substr($o[1], 0, 300));
 oksv('3b) Başlangıç/Bitiş kutuları ayın sınırlarıyla dolu', str_contains($o[1], 'name="bas" value="2026-11-01"') && str_contains($o[1], 'name="bit" value="2026-11-30"'));
-oksv('3c) 4 satır, "11/2026 Özeti", Tüm ay bağlantısı yok', substr_count($o[1], 'data-href="cavus_toplu_dokum_detay.php') === 4 && str_contains($o[1], '11/2026 Özeti') && !str_contains($o[1], 'Tüm ay'));
+oksv('3c) 4 satır, "11/2026 Özeti", Tüm ay bağlantısı yok', substr_count($o[1], 'data-href="gunluk_isci_puantaj_detay.php?id=') === 4 && str_contains($o[1], '11/2026 Özeti') && !str_contains($o[1], 'Tüm ay'));
 oksv('3d) ayın tamamında Yazdır/XLSX bağlantısında gün yok', !preg_match('/_yazdir\.php\?[^"]*bas=/', $o[1]) && !preg_match('/xlsx=1[^"]*bas=|bas=[^"]*xlsx=1/', $o[1]));
 $o = sayfa($ALT, 'cavus_toplu_dokum.php', ['ay' => '2026-11', 'bas' => '2026-11-10', 'bit' => '2026-11-20'], $izinF, 'ekranAr');
 if (getenv('TD_DUMP')) {   // tarayıcı ölçümü için (Playwright)
@@ -207,11 +207,11 @@ if (getenv('TD_DUMP')) {   // tarayıcı ölçümü için (Playwright)
     file_put_contents((string)getenv('TD_DUMP'), $css . str_replace(["HEADER\n", "FOOTER\n"], '', $o[1]));
 }
 oksv('3e) aralık: hata yok', $o[0] === 0 && !preg_match('/Fatal|Warning|Notice|Deprecated/', $o[2] . $o[1]), $o[2] . substr($o[1], 0, 300));
-oksv('3f) yalnız 20.11 ve 10.11 satırları', substr_count($o[1], 'data-href="cavus_toplu_dokum_detay.php') === 2 && str_contains($o[1], '20.11.2026') && str_contains($o[1], '10.11.2026') && !str_contains($o[1], '28.11.2026') && !str_contains($o[1], '03.11.2026'));
+oksv('3f) yalnız 20.11 ve 10.11 satırları', substr_count($o[1], 'data-href="gunluk_isci_puantaj_detay.php?id=') === 2 && str_contains($o[1], '20.11.2026') && str_contains($o[1], '10.11.2026') && !str_contains($o[1], '28.11.2026') && !str_contains($o[1], '03.11.2026'));
 oksv('3g) özet başlığı aralık', str_contains($o[1], '10.11.2026 – 20.11.2026 Özeti'));
 oksv('3h) Yazdır bağlantısı aralığı taşır', (bool)preg_match('~cavus_toplu_dokum_yazdir\.php\?ay=2026-11&amp;bas=2026-11-10&amp;bit=2026-11-20~', $o[1]));
 oksv('3i) XLSX bağlantısı aralığı taşır', (bool)preg_match('~cavus_toplu_dokum\.php\?ay=2026-11&amp;bas=2026-11-10&amp;bit=2026-11-20&amp;xlsx=1~', $o[1]));
-oksv('3j) satır detayı aralığı taşır', (bool)preg_match('~cavus_toplu_dokum_detay\.php\?session_id=\d+&amp;ay=2026-11&amp;bas=2026-11-10&amp;bit=2026-11-20~', $o[1]));
+oksv('3j) satır → Mesai Detayı (v669)', (bool)preg_match('~data-href="gunluk_isci_puantaj_detay\.php\?id=\d+"~', $o[1]));
 oksv('3k) "Tüm ay" bağlantısı var (gün yok)', (bool)preg_match('~href="cavus_toplu_dokum\.php\?ay=2026-11"[^>]*>↺ Tüm ay~', $o[1]));
 oksv('3l) ay değişince günleri dolduran betik', str_contains($o[1], 'data-ctd-ay') && str_contains($o[1], "bas.value = m[1] + '-' + m[2] + '-01'"));
 $o = sayfa($ALT, 'cavus_toplu_dokum.php', ['ay' => '2026-11', 'bas' => '2026-11-11', 'bit' => '2026-11-12'], $izinF, 'ekranBos');

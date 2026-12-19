@@ -8,6 +8,7 @@ require_once __DIR__ . '/config/pdks_cari.php';
 require_once __DIR__ . '/config/pdks_rapor.php';
 require_once __DIR__ . '/config/pdks_faz8b_cavus_b.php';
 require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/pdks_faz8j.php';
 require_once __DIR__ . '/config/xlsx_export.php';
 require_once __DIR__ . '/config/puantaj_cizelgesi.php';
 
@@ -45,6 +46,28 @@ $cavuslar = $pdo->query(
 )->fetchAll();
 
 $faz8aHazir = pdks_gunluk_faz8a_sema_hazir($pdo);
+
+// v669: Toplu İşlem penceresi (Günlük Puantaj ile AYNI partial + uçlar; yalnız yönetici, aktif depo, şema hazır). Gün varsayılanı = bugün,
+// pencerede Tarih kutusundan geçmiş gün seçilebilir; çavuş pencerede seçilir. Yazma yolu pdks_faz8j_toplu_ekle() (ikinci yol YOK).
+$bugunTr = date('Y-m-d');
+$topluYetkili = function_exists('is_admin') && is_admin() && $depo !== ''
+    && function_exists('pdks_faz8j_sema_hazir') && pdks_faz8j_sema_hazir($pdo) && function_exists('pdks_faz8j_gecmis_ekle');
+$topluKartlar = $topluTipler = [];
+if ($topluYetkili) {
+    $topluTipler = pdks_gunluk_desteklenen_tip_listele($pdo);
+    $ekleKartlar = pdks_faz8j_bos_kartlar($bugunTr, $pdo, null, $depo);
+    if ($ekleKartlar) {
+        $stTk = $pdo->prepare('SELECT id, card_no, worker_type_id FROM worker_cards WHERE id IN (' . implode(',', array_fill(0, count($ekleKartlar), '?')) . ') ORDER BY card_no');
+        $stTk->execute(array_map('intval', array_column($ekleKartlar, 'id')));
+        $topluKartlar = $stTk->fetchAll();
+        $ekleTanim = array_column($ekleKartlar, null, 'id');
+        foreach ($topluKartlar as &$tk) $tk += array_diff_key($ekleTanim[(int)$tk['id']] ?? [], ['id' => 1, 'card_no' => 1]);
+        unset($tk);
+    }
+}
+$topluAjaxKapi = $topluYetkili;
+$topluAjaxSabit = ['foreman_id' => null, 'work_date' => $bugunTr, 'depo' => $depo];
+if ($topluYetkili) require __DIR__ . '/_puantaj_toplu_ajax.php';   // yalnız yönetici; ajax POST'ları burada karşılanır
 
 $finansalGosterilebilir =
     pdks_rapor_can('financial')
@@ -195,6 +218,7 @@ render_flash();
         </p>
     </div>
     <div class="page-head-actions">
+        <?php if ($topluYetkili): ?><button type="button" class="btn btn-primary" onclick="pdksPuantajDialogAc('toplu')">👥 Toplu İşlem</button><?php endif; ?>
         <a href="<?= h('cavus_toplu_dokum_yazdir.php?' . http_build_query(array_filter(['ay' => $ay, 'bas' => $qBas, 'bit' => $qBit, 'cavus' => $cavusId], fn($v) => $v !== null && $v !== ''))) ?>" class="btn" target="_blank" rel="noopener">🖨️ Yazdır</a>
         <?php if (can('reports.export')): ?><a href="<?= h('cavus_toplu_dokum.php?' . http_build_query(array_filter(['ay' => $ay, 'bas' => $qBas, 'bit' => $qBit, 'cavus' => $cavusId, 'xlsx' => '1'], fn($v) => $v !== null && $v !== ''))) ?>" class="btn">📊 XLSX İndir</a><?php endif; ?>
         <a href="personel_takip.php" class="btn btn-geri btn-geri-ptak">← Personel Takibi</a>
@@ -351,11 +375,7 @@ if (!empty($pcTablo['satirlar'])): ?>
         $gYeni = ($gSon !== $r['tarih']);
         if ($gYeni) { $gNo = 1 - $gNo; $gSon = $r['tarih']; }
         $gSinif = 'ctd-g' . $gNo . ($gYeni ? ' ctd-gyeni' : '');
-        $detayUrl = 'cavus_toplu_dokum_detay.php?' . http_build_query([
-            'session_id' => (int)$r['session_id'],
-        ] + $aralikQ + [
-            'cavus' => $cavusId,
-        ]);
+        $detayUrl = 'gunluk_isci_puantaj_detay.php?id=' . (int)$r['session_id'];   // v669: satır → Mesai Detayı
 
         $hakedis = $r['hakedis'];
     ?>
@@ -363,7 +383,7 @@ if (!empty($pcTablo['satirlar'])): ?>
         class="pdks-satir-link <?= $gSinif ?>"
         tabindex="0"
         data-href="<?= h($detayUrl) ?>"
-        title="Kart dökümünü aç"
+        title="Mesai detayını aç"
     >
         <td><a href="<?= h($detayUrl) ?>" class="pdks-satir-ana"><strong><?= h(date('d.m.Y', strtotime($r['tarih']))) ?></strong></a></td>
         <td>
@@ -408,7 +428,7 @@ if (!empty($pcTablo['satirlar'])): ?>
 </div>
 
 <p class="muted" style="font-size:.82rem">
-    Satıra tıklayarak o günün kart dökümünü açabilirsiniz.
+    Satıra tıklayarak o çavuşun o günkü Mesai Detayı sayfasını açabilirsiniz.
 </p>
 
 
@@ -445,5 +465,18 @@ Toplam: <?= h(number_format($tp, 2, ',', '.')) ?> <?= h($cur) ?><br>
 
 <?php endif; ?>
 
+<?php if ($topluYetkili):
+    // v669: Toplu İşlem penceresi (Günlük Puantaj'dakiyle aynı; çavuş pencerede seçilir)
+    $topluWorkDate = $bugunTr; $topluCavuslar = $cavuslar; $topluSabitCavus = null;
+    $topluUrlOnizle = 'cavus_toplu_dokum.php?ajax=toplu_onizle';
+    $topluUrlEkle   = 'cavus_toplu_dokum.php?ajax=toplu_ekle';
+    require __DIR__ . '/_puantaj_toplu.php'; ?>
+<script>
+function pdksPuantajDialogAc(id) {
+    document.querySelectorAll('dialog[open]').forEach(function (d) { d.close(); });
+    document.getElementById(id).showModal();
+}
+</script>
+<?php endif; ?>
 <?php pdks_liste_ui_js(); ?>
 <?php render_footer(); ?>
