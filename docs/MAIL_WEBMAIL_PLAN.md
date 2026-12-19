@@ -46,8 +46,17 @@
 - `mail_outbox`: `cc_addrs TEXT`, `bcc_addrs TEXT`, `to_addrs TEXT` (çoklu), `kind VARCHAR(10)` (reply/replyall/forward/new), `fwd_msg_id INT NULL`.
 - Yeni `mail_outbox_ekler`: outbox_id, dosya_adi, mime, boyut, depo_yolu (storage/, web'e kapalı, gönderimden sonra silinir).
 
+## Ekip (2026-12-19 akşam)
+Ajanlar worktree'de çalışır, commit eder, PUSH ETMEZ; yönetici (ana oturum) birleştirir:
+- F2 IMAP yazma katmanı → `config/mail_imap_yaz.php` + sahte sunucu + `mail_imap_yaz_smoke`
+- Şema → `config/mail_v2_sema.php` (`mail_v2_hazir`, `mail_v2_kolon_var`) + migrate.php kartı `mail-webmail` + `mail_v2_sema_smoke`
+- F4 giden → `config/mail_yaz.php` + outbox/smtp multipart + `mail_yaz_smoke`
+- F1 kişisel → mail_core görünürlük, mail_hesaplar.php, sipariş/Frugro tarama + `mail_kisisel_smoke`
+- Ana oturum: F0, F3 (senkron, F2 sonrası), F5 (arayüz)
+Limit kesilirse: `git worktree list` ile ajan dallarını bul, commit'lenmemiş iş varsa ajanı SendMessage ile sürdür ya da elle bitir.
+
 ## Fazlar
-- [ ] F0 Çeviri kaldırma (kod + test güncelle; kolonlar kalır).
+- [~] F0 Çeviri kaldırma: senkron/cron/sağlayıcı BİTTİ (43793d5). mail.php + mail_view.php çeviri parçaları F5'te (mail.php şu an mail_translate.php'yi require ediyor → F5'e kadar bu dalda kırık, PR taslak). mail_outbox → F4 ajanı, mail_hesaplar → F1 ajanı.
 - [ ] F1 Kişisel hesap modeli: `mail_gorunur_hesap_idleri` = sahip olunan hesaplar (yönetici dahil yalnız kendi); mail_hesaplar.php herkese (`mail.read`) kendi hesabını ekle/düzenle; "Sipariş taramasına aç"; sipariş aday sorgusu `siparis_tara=1` hesaplar (kullanıcı görünürlüğünden bağımsız); "Maili aç" sahip değilse uyarı.
 - [ ] F2 IMAP yazma katmanı `config/mail_imap_yaz.php` (LIST+SPECIAL-USE+ad yedeği, SELECT, UID STORE, UID MOVE / COPY+STORE+UID EXPUNGE, STATUS) + sahte sunucu + testler.
 - [ ] F3 Çok klasör senkronu (mail_folders; gelen-türü süzgeci; bayrak tazeleme; silineni işaretle) — bütçe payı.
