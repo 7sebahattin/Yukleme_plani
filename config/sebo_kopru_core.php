@@ -271,6 +271,8 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
         ->execute([date('Y-m-d H:i:s'), mb_substr($ip, 0, 45), $surum, $durum]);
     $r = sebo_kopru_satir($pdo) ?? [];
     $calis = ($r['durum_istek'] ?? 'dur') === 'calis';
+    // Yüklenen palet fişi kilidi ara ara baştan eşitlenir (kaçan tetik olursa); kapalıysa hiçbir şey yapmaz, hata fırlatmaz.
+    if ($calis && mt_rand(1, 20) === 1) sebo_ye_tetik($pdo);
     return [
         'komut'     => $calis ? 'calis' : 'dur',
         'tam_iste'  => $calis && (int)($r['tam_iste'] ?? 0) === 1,

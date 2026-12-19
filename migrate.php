@@ -1560,7 +1560,8 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     <h2 style="margin-top:0;">SEBO Palet Eşleme</h2>
     <p style="color:#555;font-size:.9em;">
       Yalnız ekleyici migrasyon: <code>sebo_palet_bag</code> (SEBO palet fişi REF ↔ Palet Fişleri kaydı, durum ve önceki değerler),
-      <code>sebo_palet_bag_satir</code> (SEBO detay satırı ↔ palet satırı) ve <code>sebo_palet_cop</code> (SEBO'da silinen fişlerin çöp kutusu, 30 gün) tablolarını ekler
+      <code>sebo_palet_bag_satir</code> (SEBO detay satırı ↔ palet satırı) ve <code>sebo_palet_cop</code> (SEBO'da silinen fişlerin çöp kutusu, 30 gün) tablolarını ekler;
+      <code>sebo_yukleme_kilit</code> (SEBO araç yüklemesindeki palet fişlerine konan "yüklendi" kilidinin kaydı ve önceki durumu) da bu karttadır
       (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz, SEBO'ya hiçbir şey yazmaz). Önce SEBO Köprüsü kartı çalışmış olmalı.
       Eşleştirici <strong>kapalı</strong> başlar; tablolar kurulsa bile Palet Fişleri'ne hiçbir şey yazılmaz, temiz geçiş ve ilk yüklemeden sonra yönetici açar.
       <?php if ($spe_ran): ?>
@@ -1570,7 +1571,7 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
         <?php endforeach; ?>
       <?php endif; ?>
     </p>
-    <?php $speHazir = sebo_pe_hazir($pdo); ?>
+    <?php $speHazir = sebo_pe_hazir($pdo) && sebo_ye_hazir($pdo); ?>
     <p style="font-weight:600;color:<?= $speHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $speHazir ? '✓ Eşleme tabloları var' : '✗ Eşleme tabloları eksik' ?></p>
     <form method="post" style="margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">

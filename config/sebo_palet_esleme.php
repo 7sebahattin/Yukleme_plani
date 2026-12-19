@@ -27,6 +27,7 @@ declare(strict_types=1);
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
 require_once __DIR__ . '/sebo_kopru_sema.php';
+require_once __DIR__ . '/sebo_yukleme_esleme.php';   // Yükleme Planları = SEBO araç yüklemeleri + yüklenen palet fişi kilidi
 
 const SEBO_PE_VARSAYILAN_BASLANGIC = '2026-10-01';
 const SEBO_PE_COP_GUN = 30;
@@ -123,7 +124,8 @@ function sebo_pe_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;
-    foreach (sebo_pe_tablolar() as $ad => $ddl) {
+    // sebo_ye_tablolar() ayrı listede: sebo_pe_hazir onu beklemez (yeni tablo kurulmadan eşleştirici kapanmasın).
+    foreach (sebo_pe_tablolar() + sebo_ye_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }
@@ -269,13 +271,18 @@ function sebo_pe_yerel_goruntu(PDO $pdo, int $rid): array
     return ['kayit' => $kayit, 'paletler' => $paletler, 'malzemeler' => $malz];
 }
 
-/** Kayıt 'yuklendi' (kilitli) mi? CLAUDE.md: yalnız records.unlock açar; eşleştirici dokunmaz. */
+/**
+ * Kayıt 'yuklendi' (kilitli) mi? CLAUDE.md: yalnız records.unlock açar; eşleştirici dokunmaz.
+ * İstisna: kilidi SEBO araç yüklemesi koyduysa (sebo_yukleme_kilit) kilitli sayılmaz — SEBO ana veritabanıdır,
+ * SEBO'daki değişiklik bizdeki palet fişine yine işlenir.
+ */
 function sebo_pe_kayit_kilitli(PDO $pdo, int $rid): bool
 {
     try {
         $st = $pdo->prepare('SELECT durum FROM loading_records WHERE id = ?');
         $st->execute([$rid]);
-        return (string)$st->fetchColumn() === 'yuklendi';
+        if ((string)$st->fetchColumn() !== 'yuklendi') return false;
+        return !sebo_ye_kilit_bizim($pdo, $rid);
     } catch (PDOException $e) {
         return false;
     }
@@ -641,6 +648,7 @@ function sebo_pe_tetik(PDO $pdo): ?array
         if (!sebo_pe_acik($pdo)) return null;
         $r = sebo_pe_esle_bekleyen($pdo, SEBO_PE_TETIK_AZAMI, SEBO_PE_TETIK_SN);   // köprü isteği kısa kalsın; kalanı sonraki tur
         if (mt_rand(1, 50) === 1) sebo_pe_cop_temizle($pdo);
+        sebo_ye_tetik($pdo);   // yeni eşleşen palet fişi zaten bir araç yüklemesindeyse kilitlensin (kendi hatasını yutar)
         return $r;
     } catch (Throwable $e) {
         error_log('[sebo_pe_tetik] ' . $e->getMessage());

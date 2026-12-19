@@ -30,6 +30,7 @@ function ok(string $ad, bool $kosul = true, string $ek = ''): void { global $gec
 $semalar = ['sebo_kopru_tablolar', 'sebo_palet_tablolar', 'sebo_yukleme_tablolar', 'sebo_fatura_tablolar', 'sebo_alis_tablolar', 'sebo_stok_giris_tablolar',
     'sebo_satis_tablolar', 'sebo_ek_ayna_tablolar', 'sebo_kasa_tablolar', 'sebo_cari_hareket_tablolar'];
 foreach ($semalar as $fn) foreach ($fn() as $ddl) $pdo->exec($ddl);
+foreach (sebo_pe_tablolar() + sebo_ye_tablolar() as $ddl) $pdo->exec($ddl);   // Yükleme Planları (SEBO görünümü) sorguları palet bağını okur
 
 // Örnek veri: bir cari kartı + TL ve EUR hareket (iki para birimi ayrı bakiye)
 $pdo->exec("DELETE FROM sebo_cari_hareketleri WHERE sebo_ref IN (990001, 990002, 990003)");
@@ -49,10 +50,16 @@ foreach ($getler as $ad => $g) {
     $cagir("kasa fişleri ($ad)", fn() => sebo_kasa_liste($pdo, sebo_kasa_suzgec($g)));
     $cagir("palet fişleri ($ad)", fn() => sebo_palet_liste($pdo, sebo_palet_suzgec($g)));
     $cagir("araç yüklemeleri ($ad)", fn() => sebo_yukleme_liste($pdo, sebo_yukleme_suzgec($g)));
+    $cagir("Yükleme Planları SEBO listesi ($ad)", fn() => sebo_ye_liste($pdo, sebo_ye_suzgec($pdo, $g + ['cari' => 'DENEME', 'belge' => '12', 'parti' => 'X', 'plaka' => '34'])));
+    $cagir("Yükleme Planları SEBO listesi, süzgeçsiz ($ad)", fn() => sebo_ye_liste($pdo, sebo_ye_suzgec($pdo, $g)));
     $cagir("çek dekontu ($ad)", fn() => sebo_cek_liste($pdo, sebo_ek_suzgec($g)));
     $cagir("dövizli cari fişleri ($ad)", fn() => sebo_dovizli_liste($pdo, sebo_ek_suzgec($g)));
     foreach (['stok_donusum', 'transfer'] as $m) $cagir("$m ($ad)", fn() => sebo_ek_belge_liste($pdo, $m, sebo_ek_suzgec($g)));
 }
+
+$cagir('Yükleme Planları ayrıntı', fn() => sebo_ye_satirlar($pdo, 1));
+$cagir('yüklenen palet fişi kilidinin olması gereken kümesi', fn() => sebo_ye_olmasi_gereken($pdo));
+$cagir('SEBO dışı eski kayıt sayısı', fn() => sebo_ye_eski_sayi($pdo));
 
 echo "— sonuçlar\n";
 $b = sebo_cari_bakiyeler($pdo, sebo_cari_bakiye_suzgec(['ara' => 'DENEME']));

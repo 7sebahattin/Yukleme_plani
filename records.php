@@ -22,6 +22,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'terci
     exit;
 }
 
+// SEBO görünümü (2026-12-19 sahip kararı): palet eşleştiricisi açık ve araç yükleme aynası kuruluysa Yükleme Planları =
+// SEBO araç yüklemeleri (yalnız okunur). Eski yükleme kayıtları silinmedi: ?eski=1 SEBO dışı kalanları eski listeyle gösterir.
+require_once __DIR__ . '/config/sebo_yukleme_core.php';   // araç yükleme aynası + palet core + eşleştirici
+$rec_sebo_mod = sebo_ye_ekran_modu(db());
+$rec_eski     = $rec_sebo_mod && !empty($_GET['eski']);
+if ($rec_sebo_mod && !$rec_eski) {
+    require __DIR__ . '/config/yukleme_sebo_ekran.php';
+    exit;
+}
+
 // Ürün sahibi firma adına göre belirgin, sabit renk üret.
 // CİHAT → kırmızı, ASYA → mavi; diğer firmalar paletten otomatik (aynı ad hep aynı renk).
 function urun_sahibi_renk(string $name): string {
@@ -59,6 +69,11 @@ $params = [];
 if ($_depo_sql !== '') {
     $where .= $_depo_sql;
     $params = array_merge($params, $_depo_params);
+}
+
+// SEBO dışı kayıtlar: SEBO palet fişine bağlı (her palet fişi için açılmış) kayıtlar Palet Fişleri'nde görünür, burada değil.
+if ($rec_eski) {
+    $where .= ' AND NOT EXISTS (SELECT 1 FROM sebo_palet_bag sb WHERE sb.loading_record_id = r.id)';
 }
 
 // ── Toplam kayıt (sayfalama için) ──────────────────────────
@@ -197,6 +212,7 @@ render_flash();
         <div class="pf-title">
             <div>
                 <h1 style="color:#166534">Yükleme Planları</h1>
+                <?php if ($rec_eski): ?><p><strong>SEBO dışı kayıtlar</strong> · SEBO'ya bağlı olmayan eski yükleme kayıtları (silinmedi) · <a href="records.php">← SEBO araç yüklemeleri</a></p><?php endif; ?>
                 <p>Satıra tıklayınca görüntülenir · ▸ ile alt detay açılır · Başlıktan sürükle: sütun taşı · Kenardan sürükle: genişlik · Çift tık: sütunlar</p>
             </div>
             <div class="pf-tb-grup">
@@ -356,9 +372,10 @@ render_flash();
         <span>Toplam: <strong id="recCount"><?= count($rows) ?></strong><?php if ($total > count($rows)): ?> / <?= $total ?><?php endif; ?> kayıt</span>
         <?php if ($total_pages > 1): ?>
         <span class="pf-sayfalama" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px">
-            <?php if ($page > 1): ?><a class="btn btn-sm btn-ghost" href="records.php<?= $page - 1 > 1 ? '?page=' . ($page - 1) : '' ?>" aria-label="Önceki sayfa">‹ Önceki</a><?php endif; ?>
+            <?php $rec_q = static fn(int $pg): string => 'records.php' . (($qs = http_build_query(array_filter(['eski' => $rec_eski ? 1 : null, 'page' => $pg > 1 ? $pg : null]))) !== '' ? '?' . $qs : ''); ?>
+            <?php if ($page > 1): ?><a class="btn btn-sm btn-ghost" href="<?= h($rec_q($page - 1)) ?>" aria-label="Önceki sayfa">‹ Önceki</a><?php endif; ?>
             <span>Sayfa <?= $page ?> / <?= $total_pages ?></span>
-            <?php if ($page < $total_pages): ?><a class="btn btn-sm btn-ghost" href="records.php?page=<?= $page + 1 ?>" aria-label="Sonraki sayfa">Sonraki ›</a><?php endif; ?>
+            <?php if ($page < $total_pages): ?><a class="btn btn-sm btn-ghost" href="<?= h($rec_q($page + 1)) ?>" aria-label="Sonraki sayfa">Sonraki ›</a><?php endif; ?>
         </span>
         <?php endif; ?>
         <span class="pf-status" id="recStatus" role="status" aria-live="polite"></span>
