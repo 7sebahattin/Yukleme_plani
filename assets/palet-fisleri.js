@@ -775,18 +775,21 @@
         const yol = hizliVar(input.dataset.cb) ? 'Listeden seçin ya da “⚡ Hızlı ekle” ile stok kartı açın.' : (input.dataset.cb === 'mustahsil' && izin('Mus') ? 'Listeden seçin ya da “+ ekle” ile tanımlayın.' : 'Listeden seçin.');
         throw new Error(`${etiket}: “${text}” kayıtlı değil. ${yol}`);
     }
+    function fmt2(v) { return v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function trTarih(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; }
     function degerler(r) {
         return { belge_no: [r.belge_no, r.belge_no], parti_no: [r.parti_no, r.parti_no], palet_adi: [r.palet_adi, r.palet_adi], firma: [r.firma, r.firma], kasa_adi: [r.kasa_adi, r.kasa_adi],
             kasa_adeti: [r.kasa_adeti, fmt0(r.kasa_adeti)], brut_kg: [r.brut_kg, fmt0(r.brut_kg)], dara_kg: [r.dara_kg, fmt0(r.dara_kg)], net_kg: [r.net_kg, fmt0(r.net_kg)],
             mustahsil_ad: [r.mustahsil_ad, r.mustahsil_ad], aciklama1: [r.aciklama1, r.aciklama1], aciklama2: [r.aciklama2, r.aciklama2],
-            tarih: [trTarih(r.tarih), trTarih(r.tarih)], islem: [r.islem, r.islem], islem_zaman: [r.islem_zaman, r.islem_zaman], kullanici: [r.kullanici, r.kullanici], sube: [r.sube, r.sube] };
+            tarih: [trTarih(r.tarih), trTarih(r.tarih)], islem: [r.islem, r.islem], islem_zaman: [r.islem_zaman, r.islem_zaman], kullanici: [r.kullanici, r.kullanici], sube: [r.sube, r.sube],
+            urun: [r.urun, r.urun], sebo_belge_no: [r.sebo_belge_no, r.sebo_belge_no], sebo_ref: [r.sebo_ref, r.sebo_ref], yukleme_ref: [r.yukleme_ref, r.yukleme_ref], trn_sube: [r.trn_sube, r.trn_sube],
+            plt_dara: [r.plt_dara ?? '', fmt2(r.plt_dara)], amb_dara: [r.amb_dara ?? '', fmt2(r.amb_dara)] };
     }
     function satirOznitelik(tr, r) {
         tr.dataset.id = r.id; tr.dataset.recordId = r.loading_record_id;
         tr.dataset.urun = r.urun || ''; tr.dataset.tarih = r.tarih || ''; tr.dataset.paletId = r.palet_stok_id || 0; tr.dataset.paletBirim = r.palet_birim || 0; tr.dataset.paletEski = r.palet_eski ? 1 : 0;
         tr.dataset.kasaId = r.kasa_stok_id || 0; tr.dataset.kasaBirim = r.kasa_birim || 0; tr.dataset.kasaEski = r.kasa_eski ? 1 : 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0;
-        tr.dataset.search = [r.belge_no, r.parti_no, r.palet_adi, r.firma, r.urun].join(' ').toLocaleLowerCase('tr-TR');
+        tr.dataset.search = [r.belge_no, r.sebo_belge_no, r.parti_no, r.palet_adi, r.firma, r.urun].join(' ').toLocaleLowerCase('tr-TR');
     }
     function satirEkle(r) {
         const tr = document.createElement('tr');
@@ -795,7 +798,7 @@
         Array.from(table.tHead.rows[0].children).forEach(th => {
             const col = th.dataset.col; const [raw, shown] = deger[col] || ['', ''];
             const td = document.createElement('td');
-            td.className = 'pf-cell' + (['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg'].includes(col) ? ' pf-num' : '');
+            td.className = 'pf-cell' + (['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'].includes(col) ? ' pf-num' : '');
             td.dataset.col = col; td.dataset.value = String(raw ?? ''); td.textContent = String(shown ?? '');
             tr.appendChild(td);
         });
@@ -950,7 +953,7 @@
         const satirlar = Array.from(body.querySelectorAll('tr')).filter(r => satirDeger(r, 'parti_no') === parti);
         const kolonlar = ['belge_no', 'palet_adi', 'firma', 'kasa_adi', 'kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'mustahsil_ad']
             .filter(c => !gizli.has(c) && table.tHead.rows[0].querySelector(`th[data-col="${c}"]`));
-        const sayisal = ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg'];
+        const sayisal = ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'];
         const ad = c => table.tHead.rows[0].querySelector(`th[data-col="${c}"]`).childNodes[0]?.textContent.trim() || c;
         const hr = ozetDialog.querySelector('thead tr'), tb = ozetDialog.querySelector('tbody'), tf = ozetDialog.querySelector('tfoot');
         hr.innerHTML = ''; tb.innerHTML = ''; tf.innerHTML = '';
@@ -992,7 +995,7 @@
         const basliklar = Array.from(table.tHead.rows[0].children).filter(th => !gizli.has(th.dataset.col));
         const satirlar = Array.from(body.querySelectorAll('tr')).filter(r => !r.hidden);
         if (!satirlar.length) { setStatus('Yazdırılacak kayıt yok.'); return; }
-        const sayisal = ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg'];
+        const sayisal = ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'];
         const toplam = { kasa_adeti: 0, brut_kg: 0, dara_kg: 0, net_kg: 0 };
         let govde = '';
         satirlar.forEach(r => {
@@ -1022,7 +1025,7 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     const TERCIH_ANAHTAR = 'palet_fisleri.tablo';
     const YEREL_ANAHTAR = 'asya.palet-fisleri.tablo.v2';
     const tercihSunucu = !!window.PALET_FISLERI?.tercihSunucu;
-    const VARSAYILAN_GEN = { belge_no: 80, tarih: 90, islem: 100, islem_zaman: 130, kullanici: 130, sube: 130, parti_no: 130, palet_adi: 150, firma: 200, kasa_adi: 130, kasa_adeti: 70, brut_kg: 80, dara_kg: 70, net_kg: 80, mustahsil_ad: 150, aciklama1: 150, aciklama2: 150 };
+    const VARSAYILAN_GEN = { sebo_belge_no: 90, sebo_ref: 80, plt_dara: 70, urun: 160, amb_dara: 70, trn_sube: 120, yukleme_ref: 80, belge_no: 80, tarih: 90, islem: 100, islem_zaman: 130, kullanici: 130, sube: 130, parti_no: 130, palet_adi: 150, firma: 200, kasa_adi: 130, kasa_adeti: 70, brut_kg: 80, dara_kg: 70, net_kg: 80, mustahsil_ad: 150, aciklama1: 150, aciklama2: 150 };
     const headers = table.tHead.rows[0];
     let tercih = { genislik: {}, sira: [], gizli: [] };
     (function tercihYukle() {
