@@ -307,7 +307,7 @@
     $('btnSatirKopya').addEventListener('click', function () {
       var son = document.querySelector('#goodsBody .goods-row:last-child');
       if (!son) { addGoodsRow(null); return; }
-      var r = rowState(son); addGoodsRow(r);
+      var r = rowState(son); r.no = String(document.querySelectorAll('#goodsBody .goods-row').length + 1); addGoodsRow(r);
     });
 
     /* ---- v667: firma profili (logo + alt bilgi + ihracatçı/banka alanları) ---- */
