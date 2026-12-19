@@ -165,6 +165,34 @@ $t = sebo_pe_isle($db, sebo_pe_tekrar_denenecekler($db), 300, true);
 ok('zorla tekrar deneme eşler', $t['eslesti'] >= 1 && $tek('SELECT durum FROM sebo_palet_bag WHERE sebo_ref = 8') === 'eslesti');
 ok('süre sınırı: 0 sn sınırda ilk fiş işlenir, kalan işaretlenir', (function () use ($db): bool { $r = sebo_pe_isle($db, [8, 8, 8], 300, true, 0.000001); return $r['islenen'] >= 1 && ($r['islenen'] === 3 || $r['kalan']); })());
 
+echo "\n=== 10d. Eşleşmeyen fişler listesi + kart eşleyince yeniden deneme ===\n";
+$db->exec("INSERT INTO stok_kartlar (kod, ad, tip) VALUES ('U3', 'ARMUT', 'urun')");
+$armut = (int)$tek("SELECT id FROM stok_kartlar WHERE kod = 'U3'");
+$kartEkle->execute(['stok', '24', 24, 'ARMUT']);
+$kartEkle->execute(['ambalaj', '42', 42, 'KARTON']);
+$det = static fn(int $ref, int $stok, int $amb): array => [['ref' => $ref, 'cari_ref' => 12, 'stok_ref' => $stok, 'ambalaj_ref' => $amb, 'amb_dara' => '1.80', 'adet' => '10', 'darali' => '150', 'dara' => '20', 'safi' => '130']];
+sebo_kopru_palet($db, ['satirlar' => [$fis(9, [], $det(90, 24, 41)), $fis(10, [], $det(100, 24, 41)), $fis(11, [], $det(110, 21, 42))]]);
+$ee = sebo_pe_eslesmeyenler($db);
+$k0 = $ee['kartlar'][0] ?? [];
+ok('liste: 4 eşleşmeyen fiş (9, 10, 11 + müşterisi boş 4), 1 müşteri boş', $ee['fis_say'] === 4 && $ee['bos_musteri'] === 1, json_encode($ee, JSON_UNESCAPED_UNICODE));
+ok('kartlar fiş sayısına göre: önce Ürün ARMUT (2 fiş), sonra Ambalaj KARTON (1 fiş)', ($k0['tur'] ?? '') === 'stok' && (int)($k0['sebo_ref'] ?? 0) === 24 && (int)$k0['fis_say'] === 2 && ($k0['ad'] ?? '') === 'ARMUT'
+    && ($ee['kartlar'][1]['tur'] ?? '') === 'ambalaj' && (int)$ee['kartlar'][1]['fis_say'] === 1 && count($ee['kartlar']) === 2, json_encode($ee['kartlar'], JSON_UNESCAPED_UNICODE));
+ok('eşlenmemiş kartta aynı adlı bizim kart öneri olarak gelir', ($k0['esli'] ?? true) === false && ($k0['oneri'] ?? null) === $armut, json_encode($k0, JSON_UNESCAPED_UNICODE));
+ok('fiş listesi eksik kartı yazar', (function () use ($ee): bool { foreach ($ee['fisler'] as $f) if ($f['sebo_ref'] === 11) return str_contains($f['eksik'], 'KARTON'); return false; })());
+$t = sebo_pe_eslesmeyen_tekrar($db, [['stok', 24]]);
+ok('kart eşlenmeden yeniden deneme: 2 aday, eşleşen yok', $t['aday'] === 2 && $t['eslesti'] === 0 && $t['eslesmedi'] === 2, json_encode($t));
+$esle->execute(['stok', 24, 'stok_kartlar', $armut]);
+ok('liste: eşlenen kart "eşlendi" görünür', (sebo_pe_eslesmeyenler($db)['kartlar'][0]['esli'] ?? false) === true);
+$t = sebo_pe_eslesmeyen_tekrar($db, [['stok', '24']]);
+ok('ARMUT eşlenince yalnız onu bekleyen 2 fiş denenir ve açılır', $t['aday'] === 2 && $t['eslesti'] === 2 && $tek('SELECT durum FROM sebo_palet_bag WHERE sebo_ref = 9') === 'eslesti'
+    && $tek('SELECT durum FROM sebo_palet_bag WHERE sebo_ref = 11') === 'eslesmedi', json_encode($t));
+ok('bildirim cümlesi', sebo_pe_tekrar_metni($t) === ' Bekleyen 2 palet fişi yeniden denendi: 2 eşleşti.' && sebo_pe_tekrar_metni(['aday' => 0]) === '');
+$t = sebo_pe_eslesmeyen_tekrar($db, null);
+ok('tümü (otomatik eşleme sonrası): kalan 2 fiş denenir, kartı eksik olan eşleşmez', $t['aday'] === 2 && $t['eslesti'] === 0 && $t['eslesmedi'] === 2, json_encode($t));
+sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '0', 1);
+ok('eşleme kapalıyken yeniden deneme hiçbir şey yapmaz', sebo_pe_eslesmeyen_tekrar($db, null)['aday'] === 0);
+sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '1', 1);
+
 echo "\n=== 11. Tetik hata fırlatmaz ===\n";
 $db->exec('ALTER TABLE sebo_palet_bag RENAME TO sebo_palet_bag_x');
 ok('tablo bozukken tetik null döner, istisna yok', (function () use ($db): bool { try { sebo_pe_tetik($db); return true; } catch (Throwable $e) { return false; } })());

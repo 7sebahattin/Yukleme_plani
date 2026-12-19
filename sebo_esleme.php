@@ -3,7 +3,7 @@
 // sebo_esleme.php — SEBO Eşleme (Faz 1). YALNIZ GET; yazmalar sebo_esleme_kaydet.php'de.
 //   ?sekme=ozet|cari|stok|ambalaj|palet|sube|kullanici|kopru  ?suzgec=kullanilan_eslesmemis|eslesmemis|eslesmis|hepsi  ?q=
 //   ?sekme=ozet&oto=kullanilan|hepsi → Otomatik eşleme önizlemesi (yalnız sebo_oto_esle_can(): eşleme yazma + ui.sebo.oto_esle)
-//   ?sekme=palet_gecis[&g[]=beyanname…] → Palet Fişleri'nin SEBO'ya geçişi: temiz geçiş önizlemesi + ilk yükleme (yalnız yönetici)
+//   ?sekme=palet_gecis[&g[]=beyanname…] → Palet Fişleri'nin SEBO'ya geçişi: temiz geçiş önizlemesi + ilk yükleme + eşleşmeyen fişler / eksik kartlar (yalnız yönetici)
 //   ?sekme=kopru&paket=1 → köprü ajanı paketi (zip; SIR İÇERMEZ; yalnız yönetici)
 // SEBO kartları köprü ajanının gönderdiği anlık görüntüdür (SEBO'daki gibi). Eşleme İNSAN işidir: öneri gösterilir; Özet'teki "Otomatik eşleme" kartı onayla toplu eşler (v659).
 // Kapılar: sayfa sebo_esleme_can() (Roller › muhasebe.sebo_esleme.read; VARSAYILAN KAPALI, yönetici her zaman) ·
@@ -184,6 +184,66 @@ if ($sekme === 'ozet') {
                 . $form('palet_toplu_esle', 'Toplu eşle', 'btn btn-primary')
                 . $form('palet_esleme_kapat', 'Eşlemeyi kapat', 'btn', 'Kapatınca SEBO\'daki değişiklikler Palet Fişleri\'ne yansımaz (köprü aynası çalışmaya devam eder). Devam?')
                 . '</div>';
+        }
+        echo '</div>';
+
+        // 3 · Eşleşmeyen fişler: hangi kart eksik, kaç fişi bekletiyor; eşleyince o fişler hemen yeniden denenir
+        $ee = sebo_pe_eslesmeyenler($pdo);
+        echo '<div class="card" id="eslesmeyen"><h2>3 · Eşleşmeyen fişler</h2>';
+        if ($ee['fis_say'] === 0) {
+            echo '<p class="muted">Kart eşlemesi bekleyen fiş yok.</p>';
+        } else {
+            echo '<p><b>' . $ee['fis_say'] . '</b> SEBO fişi, kartı bizde eşlenmediği için Palet Fişleri\'nde açılmadı. Aşağıdaki kartları eşleyin; '
+                . 'eşlediğiniz kartı bekleyen fişler hemen yeniden denenir. Eşleme yalnız bizde yapılır, SEBO\'ya bir şey yazılmaz.</p>';
+            if (sebo_oto_esle_can()) {
+                echo '<p><a class="btn" href="' . h($url(['sekme' => 'ozet', 'oto' => 'kullanilan'])) . '#oto-esleme">Otomatik eşleme önizlemesi</a> '
+                    . '<span class="muted">Aynı adlı kartlarımızı bulur, bulamazsa yeni kart açmayı önerir. Önce ne yapacağını gösterir; onaylamadan hiçbir şey değişmez.</span></p>';
+            }
+            if ($ee['bos_musteri'] > 0) {
+                echo '<p class="sebo-uyari-metin">' . $ee['bos_musteri'] . ' fişte SEBO\'da müşteri boş. Bunlar kart eşlemesiyle çözülmez; SEBO\'da fişe müşteri girilince kendiliğinden gelir.</p>';
+            }
+            if ($ee['kartlar']) {
+                $secenekler = [];
+                $yerelEt = static fn(array $y): string => ($y['kod'] !== '' && $y['kod'] !== $y['ad'] ? $y['kod'] . ' — ' : '') . $y['ad'];
+                echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Kart</th><th>SEBO kartı</th><th class="sayi">Bekleyen fiş</th><th>Bizim kart</th></tr></thead><tbody>';
+                foreach ($ee['kartlar'] as $k) {
+                    $tur = (string)$k['tur'];
+                    $turGecerli = sebo_kart_tur_gecerli($tur);
+                    echo '<tr><td>' . h($turGecerli ? $turler[$tur][0] : (string)$k['etiket']) . '</td>'
+                        . '<td>' . h($k['ad'] !== '' ? (string)$k['ad'] : '—') . '<br><span class="muted">SEBO ' . (int)$k['sebo_ref'] . ($k['kod'] !== '' && $k['kod'] !== (string)$k['sebo_ref'] ? ' · ' . h((string)$k['kod']) : '') . '</span></td>'
+                        . '<td class="sayi">' . (int)$k['fis_say'] . '</td><td>';
+                    if ($k['esli']) {
+                        echo '<span class="sebo-rozet sebo-cevrimici">eşlendi</span> <span class="muted">Fişler Toplu eşle ile yeniden denenir.</span>';
+                    } else {
+                        if ($k['oneri'] !== null && $turGecerli) {
+                            $secenekler[$tur] ??= sebo_yerel_secenekler($pdo, $tur);
+                            $y = $secenekler[$tur][(int)$k['oneri']] ?? null;
+                            if ($y !== null) {
+                                echo '<span class="sebo-oneri">Öneri: ' . h($yerelEt($y)) . '</span>';
+                                if ($yaz) {
+                                    echo '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form"><input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
+                                        . '<input type="hidden" name="islem" value="esle"><input type="hidden" name="don" value="palet_gecis"><input type="hidden" name="tur" value="' . h($tur) . '">'
+                                        . '<input type="hidden" name="anahtar" value="' . (int)$k['sebo_ref'] . '"><input type="hidden" name="yerel_id" value="' . (int)$y['id'] . '">'
+                                        . '<button class="btn btn-sm" type="submit">Öneriyi onayla</button></form>';
+                                }
+                                echo '<br>';
+                            }
+                        }
+                        if ($turGecerli) {
+                            echo '<a class="btn btn-sm" href="' . h($url(['sekme' => $tur, 'suzgec' => 'kullanilan_eslesmemis', 'q' => $k['ad'] !== '' ? mb_substr((string)$k['ad'], 0, 60) : (string)$k['sebo_ref']])) . '">Elle eşle</a>';
+                        }
+                    }
+                    echo '</td></tr>';
+                }
+                echo '</tbody></table></div>';
+            }
+            echo '<details class="sebo-detay"><summary>Fiş listesi' . ($ee['fis_say'] > count($ee['fisler']) ? ' (ilk ' . count($ee['fisler']) . ')' : '') . '</summary>'
+                . '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Belge no</th><th>Tarih</th><th>Parti</th><th>Eksik kart</th></tr></thead><tbody>';
+            foreach ($ee['fisler'] as $f) {
+                echo '<tr><td>' . h($f['belge_no'] === null ? '—' : (string)$f['belge_no']) . '<br><span class="muted">SEBO ' . (int)$f['sebo_ref'] . '</span></td>'
+                    . '<td>' . h($f['tarih'] ? date('d.m.Y', (int)strtotime((string)$f['tarih'])) : '—') . '</td><td>' . h((string)$f['parti_no']) . '</td><td>' . h((string)$f['eksik']) . '</td></tr>';
+            }
+            echo '</tbody></table></div></details>';
         }
         echo '</div>';
     }

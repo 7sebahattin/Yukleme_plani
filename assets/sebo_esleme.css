@@ -131,3 +131,6 @@
   .sebo-alis-tablo td.sebo-unvan { min-width: 15em; }
   .sebo-alis-tablo td.sayi, .sebo-alis-tablo th.sayi { white-space: nowrap; }
 }
+/* Palet geçişi › Eşleşmeyen fişler: fiş listesi açılır bölüm */
+.sebo-detay { margin-top: 10px; }
+.sebo-detay > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }

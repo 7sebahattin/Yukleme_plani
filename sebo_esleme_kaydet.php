@@ -2,7 +2,8 @@
 // =========================================================
 // sebo_esleme_kaydet.php — SEBO Eşleme: TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
 // Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → şema kapısı → sayfa kapısı → işleme göre kapı.
-// İşlemler (`islem`): esle · kaldir (sebo_esleme_yaz_can = muhasebe.sebo_esleme.edit) ·
+// İşlemler (`islem`): esle · kaldir (sebo_esleme_yaz_can = muhasebe.sebo_esleme.edit; esle + oto_esle sonrası o kartları bekleyen
+//   eşleşmeyen palet fişleri yeniden denenir, don=palet_gecis → Palet geçişi sekmesine döner) ·
 //   oto_esle (sebo_oto_esle_can = eşleme yazma + içerik ui.sebo.oto_esle; yeni kart açma ayrıca sebo_oto_izin(): cari/stok = hizli_kart_izin) ·
 //   kopru_calis · kopru_dur · kopru_tam · anahtar_uret (sebo_kopru_yonet_can = YALNIZ yönetici).
 //   palet_gecis (temiz geçiş: yedek + "TEMİZ GEÇİŞ" onayı) · palet_esleme_ac / palet_esleme_kapat · palet_toplu_esle (YALNIZ yönetici; sekme palet_gecis).
@@ -47,8 +48,11 @@ try {
             $yerelId = (int)($_POST['yerel_id'] ?? 0);
             if ($yerelId <= 0 && preg_match('/#(\d{1,10})\s*$/', (string)($_POST['yerel'] ?? ''), $m)) $yerelId = (int)$m[1];
             if ($yerelId <= 0) $git('error', 'Listeden bir kart seçin.', $tur);
+            $don = ($_POST['don'] ?? '') === 'palet_gecis' && sebo_kopru_yonet_can() ? 'palet_gecis' : $tur;
             $r = sebo_esleme_kaydet($pdo, $tur, (string)($_POST['anahtar'] ?? ''), $yerelId, ($_POST['birincil'] ?? '') === '1', (string)($_POST['notu'] ?? ''), $uid);
-            $git('success', 'SEBO ' . (string)$r['yeni']['sebo_anahtar'] . ' eşlendi' . ((int)$r['yeni']['birincil'] === 1 ? ' (birincil).' : '.'), $tur);
+            // Bu kartı bekleyen eşleşmeyen palet fişleri hemen yeniden denenir (eşleme kapalıysa dokunulmaz).
+            $t = sebo_pe_eslesmeyen_tekrar($pdo, [[$tur, (string)$r['yeni']['sebo_anahtar']]], 8.0);
+            $git('success', 'SEBO ' . (string)$r['yeni']['sebo_anahtar'] . ' eşlendi' . ((int)$r['yeni']['birincil'] === 1 ? ' (birincil).' : '.') . sebo_pe_tekrar_metni($t), $don);
 
         case 'oto_esle':
             if (!sebo_oto_esle_can()) forbidden('Otomatik eşleme yetkiniz yok.');
@@ -59,8 +63,10 @@ try {
             $t = $r['toplam'];
             $hatalar = [];
             foreach ($r['turler'] as $tt => $x) foreach ($x['hatalar'] as $hm) $hatalar[] = sebo_kart_turleri()[$tt][0] . ' · ' . $hm;
+            $pt = $t['esle'] + $t['yeni'] > 0 ? sebo_pe_eslesmeyen_tekrar($pdo, null, 20.0) : ['aday' => 0];
             $git($t['hata'] > 0 ? 'error' : 'success', 'Otomatik eşleme: ' . $t['esle'] . ' kart mevcut karta eşlendi, ' . $t['yeni'] . ' yeni kart açılıp eşlendi'
-                . ($t['atla'] > 0 ? ', ' . $t['atla'] . ' atlandı' : '') . ($t['hata'] > 0 ? ', ' . $t['hata'] . ' hata (' . implode(' · ', array_slice($hatalar, 0, 3)) . ')' : '') . '.', 'ozet');
+                . ($t['atla'] > 0 ? ', ' . $t['atla'] . ' atlandı' : '') . ($t['hata'] > 0 ? ', ' . $t['hata'] . ' hata (' . implode(' · ', array_slice($hatalar, 0, 3)) . ')' : '') . '.'
+                . sebo_pe_tekrar_metni($pt), 'ozet');
 
         case 'kaldir':
             if (!sebo_esleme_yaz_can()) forbidden('SEBO eşlemesi düzenleme yetkiniz yok.');

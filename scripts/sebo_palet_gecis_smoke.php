@@ -160,6 +160,28 @@ ok('Eşlemeyi kapat: anahtar kapandı, kayıtlar duruyor', !sebo_pe_acik($db) &&
 $p = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'palet_gecis', 'g' => ['palet'], 'onay' => 'TEMİZ GEÇİŞ', 'csrf' => $CSRF]]);
 ok('SEBO verisi geldikten sonra temiz geçiş reddedilir', str_contains((string)json_encode($p['flash'], JSON_UNESCAPED_UNICODE), 'yüklenmiş') && $say('sebo_palet_bag', 'loading_record_id IS NOT NULL') === 1);
 
+echo "\n=== 4b. Eşleşmeyen fişler: eksik kart listesi, öneriyi onayla → fiş hemen açılır ===\n";
+cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'palet_esleme_ac', 'csrf' => $CSRF]]);
+$db->exec("INSERT INTO stok_kartlar (kod, ad, tip) VALUES ('U9', 'KAYISI', 'urun')");
+$kayisi = (int)$tek("SELECT id FROM stok_kartlar WHERE kod = 'U9'");
+$db->prepare("INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad, kullanim_say) VALUES ('stok', '29', 29, 'K29', 'KAYISI', 1)")->execute();
+sebo_kopru_palet($db, ['satirlar' => [['ref' => 8, 'tarih' => '2026-12-18', 'belge_no' => 80, 'parti_no' => 'P8', 'cari_ref' => 11, 'palet_ref' => null, 'plt_dara' => '25', 'aciklama' => '', 'aciklama2' => '',
+    'yukleme_ref' => null, 'sube_ref' => 51, 'trn_sube_ref' => null, 'user_name' => 'X', 'user_act' => 'Eklendi', 'user_time' => '2026-12-18 10:00:00',
+    'detay' => [['ref' => 81, 'cari_ref' => null, 'stok_ref' => 29, 'ambalaj_ref' => null, 'amb_dara' => '0', 'adet' => '10', 'darali' => '100', 'dara' => '10', 'safi' => '90']]]]]);
+ok('kartı eşlenmemiş fiş eşleşmedi', $tek('SELECT durum FROM sebo_palet_bag WHERE sebo_ref = 8') === 'eslesmedi');
+$g = cari_t_istek(['dosya' => 'sebo_esleme.php', 'admin' => true, 'get' => ['sekme' => 'palet_gecis']]);
+ok('Palet geçişi: Eşleşmeyen fişler kartı, eksik kart KAYISI, öneri + Öneriyi onayla + Elle eşle + fiş listesi', $g['hata'] === null && str_contains($g['govde'], '3 · Eşleşmeyen fişler')
+    && str_contains($g['govde'], 'KAYISI') && str_contains($g['govde'], 'Öneriyi onayla') && str_contains($g['govde'], 'name="don" value="palet_gecis"') && str_contains($g['govde'], 'Elle eşle')
+    && str_contains($g['govde'], 'Fiş listesi') && str_contains($g['govde'], 'Otomatik eşleme önizlemesi'), (string)$g['hata']);
+$p = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'esle', 'tur' => 'stok', 'anahtar' => '29', 'yerel_id' => (string)$kayisi, 'don' => 'palet_gecis', 'csrf' => $CSRF]]);
+$fl = (string)json_encode($p['flash'], JSON_UNESCAPED_UNICODE);
+ok('Öneriyi onayla: kart eşlendi, bekleyen fiş hemen açıldı, bildirimde yazılı', $tek("SELECT yerel_id FROM sebo_esleme WHERE tur = 'stok' AND sebo_anahtar = '29'") == $kayisi
+    && $tek('SELECT durum FROM sebo_palet_bag WHERE sebo_ref = 8') === 'eslesti' && str_contains($fl, '1 palet fişi yeniden denendi: 1 eşleşti'), $fl);
+ok('Palet geçişi sekmesine döner', str_contains(implode("\n", $p['basliklar'] ?? []), 'sekme=palet_gecis'), json_encode($p['basliklar'] ?? null));
+$g = cari_t_istek(['dosya' => 'sebo_esleme.php', 'admin' => true, 'get' => ['sekme' => 'palet_gecis']]);
+ok('liste boşaldı', str_contains($g['govde'], 'Kart eşlemesi bekleyen fiş yok'));
+cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'palet_esleme_kapat', 'csrf' => $CSRF]]);
+
 echo "\n=== 5. Statik ===\n";
 $kod = (string)file_get_contents($ROOT . '/config/sebo_palet_gecis.php');
 ok('şema değiştirmez (CREATE/ALTER/DROP/TRUNCATE yok)', !preg_match('/\b(CREATE|ALTER|DROP|TRUNCATE)\s+TABLE\b/i', $kod));

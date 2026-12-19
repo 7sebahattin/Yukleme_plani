@@ -647,3 +647,114 @@ function sebo_pe_tetik(PDO $pdo): ?array
         return null;
     }
 }
+
+/**
+ * Eşleşmeyen fişlerin eksik kartları (hata_alanlari JSON'undan) — Palet geçişi › Eşleşmeyen fişler. Yalnız okur.
+ * Kartlar, beklettikleri fiş sayısına göre sıralanır; her kartta SEBO adı/kodu, şimdi eşli mi ve ad benzerliği önerisi bulunur.
+ * SEBO fişinde müşteri boşsa (cari_ref 0) kart eşlemesiyle çözülmez: ayrı sayılır.
+ * @return array{fis_say:int,bos_musteri:int,fisler:list<array<string,mixed>>,kartlar:list<array<string,mixed>>}
+ */
+function sebo_pe_eslesmeyenler(PDO $pdo, int $fisSinir = 300): array
+{
+    $st = $pdo->query("SELECT b.sebo_ref, b.hata_alanlari, b.hata_mesaji, f.belge_no, f.tarih, f.parti_no
+        FROM sebo_palet_bag b LEFT JOIN sebo_palet_fisleri f ON f.sebo_ref = b.sebo_ref
+        WHERE b.durum = 'eslesmedi' ORDER BY f.tarih DESC, b.sebo_ref DESC");
+    $o = ['fis_say' => 0, 'bos_musteri' => 0, 'fisler' => [], 'kartlar' => []];
+    $kart = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $o['fis_say']++;
+        $alan = json_decode((string)($r['hata_alanlari'] ?? ''), true);
+        $eksik = [];
+        $bos = false;
+        foreach (is_array($alan) ? $alan : [] as $x) {
+            if (!is_array($x) || !isset($x['tur'])) continue;
+            $tur = (string)$x['tur'];
+            $ref = (int)($x['sebo_ref'] ?? 0);
+            if ($ref === 0) {   // eşleştirici 0 ref'i yalnız boş müşteri için yazar; başka türde gelirse ayrı eksik alan
+                if ($tur === 'cari') $bos = true;
+                $eksik[] = (string)($x['etiket'] ?? $tur);
+                continue;
+            }
+            $k = $tur . '|' . $ref;
+            $kart[$k] ??= ['tur' => $tur, 'sebo_ref' => $ref, 'etiket' => (string)($x['etiket'] ?? $tur), 'ad' => (string)($x['ad'] ?? ''), 'kod' => '',
+                'fis_say' => 0, 'esli' => false, 'oneri' => null];
+            $kart[$k]['fis_say']++;
+            $eksik[] = (string)($x['etiket'] ?? $tur) . ' ' . ((string)($x['ad'] ?? '') !== '' ? (string)$x['ad'] : 'SEBO ' . $ref);
+        }
+        if ($bos) $o['bos_musteri']++;
+        if (count($o['fisler']) < $fisSinir) {
+            $o['fisler'][] = ['sebo_ref' => (int)$r['sebo_ref'], 'belge_no' => $r['belge_no'] === null ? null : (int)$r['belge_no'], 'tarih' => $r['tarih'],
+                'parti_no' => (string)($r['parti_no'] ?? ''), 'eksik' => $eksik ? implode(', ', $eksik) : (string)$r['hata_mesaji']];
+        }
+    }
+    // SEBO kart adı / kodu, şimdiki eşleme ve öneri (sebo_esleme_liste: türdeki kartları tek seferde okur)
+    if ($kart && function_exists('sebo_esleme_liste')) {
+        $turler = array_unique(array_map(static fn(array $k): string => $k['tur'], $kart));
+        foreach ($turler as $tur) {
+            if (!sebo_kart_tur_gecerli($tur)) continue;
+            $dizin = [];
+            foreach (sebo_esleme_liste($pdo, $tur) as $r) $dizin[(string)$r['sebo_anahtar']] = $r;
+            foreach ($kart as &$k) {
+                if ($k['tur'] !== $tur || !isset($dizin[(string)$k['sebo_ref']])) continue;
+                $d = $dizin[(string)$k['sebo_ref']];
+                if ((string)$d['ad'] !== '') $k['ad'] = (string)$d['ad'];
+                $k['kod'] = (string)$d['kod'];
+                $k['esli'] = $d['yerel_id'] !== null;
+                $k['oneri'] = $d['oneri'] !== null ? (int)$d['oneri'] : null;
+            }
+            unset($k);
+        }
+    }
+    $o['kartlar'] = array_values($kart);
+    usort($o['kartlar'], static fn(array $a, array $b): int => [$b['fis_say'], $a['tur'], $a['ad']] <=> [$a['fis_say'], $b['tur'], $b['ad']]);
+    return $o;
+}
+
+/**
+ * Eşleşmeyen fişleri zorla yeniden dener. $kartlar verilirse yalnız o kartları (tür + SEBO ref) bekleyen fişler.
+ * Eşleme kapalıysa hiçbir şey yapmaz. Süre bütçesiyle; kalan olursa 'kalan' true (Toplu eşle ya da köprünün sonraki turu).
+ * @param list<array{0:string,1:int|string}>|null $kartlar
+ * @return array{islenen:int,eslesti:int,eslesmedi:int,hatali:int,iptal:int,silindi:int,diger:int,kalan:bool,kilitli:bool,son_ref:int,aday:int}
+ */
+function sebo_pe_eslesmeyen_tekrar(PDO $pdo, ?array $kartlar, float $sure = 8.0): array
+{
+    $bos = ['islenen' => 0, 'eslesti' => 0, 'eslesmedi' => 0, 'hatali' => 0, 'iptal' => 0, 'silindi' => 0, 'diger' => 0, 'kalan' => false, 'kilitli' => false, 'son_ref' => 0, 'aday' => 0];
+    try {
+        if (!sebo_pe_hazir($pdo) || !sebo_pe_acik($pdo)) return $bos;
+        $ara = null;
+        if ($kartlar !== null) {
+            $ara = [];
+            foreach ($kartlar as [$tur, $ref]) $ara[(string)$tur . '|' . (int)$ref] = true;
+            if (!$ara) return $bos;
+        }
+        $refler = [];
+        foreach ($pdo->query("SELECT sebo_ref, hata_alanlari FROM sebo_palet_bag WHERE durum = 'eslesmedi' ORDER BY sebo_ref")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if ($ara !== null) {
+                $alan = json_decode((string)($r['hata_alanlari'] ?? ''), true);
+                $uyar = false;
+                foreach (is_array($alan) ? $alan : [] as $x) {
+                    if (is_array($x) && isset($ara[(string)($x['tur'] ?? '') . '|' . (int)($x['sebo_ref'] ?? 0)])) { $uyar = true; break; }
+                }
+                if (!$uyar) continue;
+            }
+            $refler[] = (int)$r['sebo_ref'];
+        }
+        if (!$refler) return $bos;
+        return ['aday' => count($refler)] + sebo_pe_isle($pdo, $refler, count($refler), true, $sure);
+    } catch (Throwable $e) {   // kart eşlemesi kaydedilmiş olur; deneme hatası onu geri almaz, Toplu eşle kalır
+        error_log('[sebo_pe_eslesmeyen_tekrar] ' . $e->getMessage());
+        return $bos;
+    }
+}
+
+/** Kart eşlemesinden sonraki yeniden denemenin bildirim cümlesi (aday yoksa boş). @param array<string,mixed> $t */
+function sebo_pe_tekrar_metni(array $t): string
+{
+    $aday = (int)($t['aday'] ?? 0);
+    if ($aday === 0) return '';
+    if (!empty($t['kilitli'])) return ' Bekleyen ' . $aday . ' palet fişi şu an denenemedi (eşleme çalışıyor); Toplu eşle ile tekrar deneyin.';
+    return ' Bekleyen ' . $aday . ' palet fişi yeniden denendi: ' . (int)$t['eslesti'] . ' eşleşti'
+        . ((int)$t['eslesmedi'] > 0 ? ', ' . (int)$t['eslesmedi'] . ' hâlâ başka kart bekliyor' : '')
+        . ((int)$t['hatali'] > 0 ? ', ' . (int)$t['hatali'] . ' hatalı' : '')
+        . (!empty($t['kalan']) ? '; kalanlar için Toplu eşle' : '') . '.';
+}
