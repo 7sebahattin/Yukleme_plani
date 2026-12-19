@@ -286,6 +286,23 @@
   #kunyeListe.rusum-oncelik .rusum-rozet.bilinmiyor { display:inline-block; }
   html[data-theme="dark"] .kunye .rusum-rozet.rusumlu { background:rgba(230,169,60,.16); color:#f2c46d; }
   .kunye input.miktar { width:120px; padding:9px; font-size:14px; flex-shrink:0; border-radius:10px; text-align:right; }
+  /* v666/v667 PC düzeni (≥900px): kilo·fiyat·Otomatik Dağıt·Seçimi Kaldır TEK satır; künye kartları
+     ≥1100px'te 2 sütun (900–1099px tek sütun); kartta kalan kilo üstte, miktar girişi ALTINDA (sağ sütun).
+     Telefon/tablet (<900px) v665 düzeninde kalır. */
+  @media (min-width:900px) {
+    .kunye-kontrol { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; align-items:end; }
+    .kunye-kontrol .satir2 { display:contents; }
+    .kunye-kontrol .kk-kaldir { order:2; }
+    #kunyeListe { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; align-items:start; }
+    #kunyeListe .kunye { margin-bottom:0; }
+    .kunye .bilgi { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"no kalan" "detay miktar"; align-items:center; column-gap:12px; row-gap:4px; }
+    .kunye .no { grid-area:no; }
+    .kunye .detay { grid-area:detay; align-self:start; }
+    .kunye .kunye-alt { display:contents; }
+    .kunye .kalan { grid-area:kalan; text-align:right; }
+    .kunye input.miktar { grid-area:miktar; width:110px; }
+  }
+  @media (min-width:1100px) { #kunyeListe { grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px 10px; } }
 
   .rozet { display:inline-block; padding:3px 9px; border-radius:12px; font-size:11px; font-weight:800; }
   .rozet-yesil { background:var(--tamam-bg); color:var(--tamam-tx); }
@@ -1479,6 +1496,8 @@
     <div class="kart bk-kunye gizli" id="kartKunyeler">
       <h2 data-no="4">Künye Seçimi <span id="kunyeSayi" style="color:var(--soluk);font-weight:400"></span></h2>
       <!-- Toplam kilo + birim fiyat yan yana; altlarında iki işlem butonu yan yana -->
+      <!-- v667: PC'de (≥900px) dört öğe TEK satır: kilo · fiyat · Otomatik Dağıt · Seçimi Kaldır (CSS .kunye-kontrol) -->
+      <div class="kunye-kontrol">
       <div class="satir2">
         <div>
           <label>🎯 Toplam kilo</label>
@@ -1490,8 +1509,9 @@
         </div>
       </div>
       <div class="satir2" style="margin-top:8px">
-        <div><button class="btn btn-soluk" id="btnSecimKaldir" style="margin-top:0">✖️ Seçimi Kaldır</button></div>
+        <div class="kk-kaldir"><button class="btn btn-soluk" id="btnSecimKaldir" style="margin-top:0">✖️ Seçimi Kaldır</button></div>
         <div><button class="btn btn-ana" id="btnDagit" style="margin-top:0">⚡ Otomatik Dağıt</button></div>
+      </div>
       </div>
       <div class="mesaj" id="dagitMesaj"></div>
       <!-- Künyenin HKS'e KAYITLI (bize yapılan bildirimdeki) birim fiyatı —
