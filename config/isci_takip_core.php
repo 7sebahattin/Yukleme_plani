@@ -2081,10 +2081,15 @@ function it_mesai_kural_denetle(?array $mevcut, string $tip, int $fazlaSaat = 0)
 /**
  * Seçilen işçilere belirli bir tarihte toplu mesai ekler.
  *
+ * $otoTam (yalnız 'fazla' tipinde anlamlı): true ise o gün günlük kaydı (Tam/Yarım/Çift) OLMAYAN işçiye
+ * Fazla Mesai ile birlikte Tam Mesai (X) da otomatik eklenir; günlük kaydı olana dokunulmaz.
+ * false (varsayılan) = yalnız fazla saat yazılır (eski davranış). Mesai Girişi ekranı, "Sadece fazla
+ * mesai gir" kutusu İŞARETLİ DEĞİLSE true gönderir.
+ *
  * @param list<int|string> $isciIds
  * @return array{ok:bool,hata:?string,tarih?:string,tip?:string,eklenen:list<array<string,mixed>>,engellenen:list<array{isci_id:int,ad_soyad:string,neden:string}>}
  */
-function it_mesai_toplu_ekle(PDO $pdo, int $ownerUid, int $actorUid, string $tarih, string $tip, array $isciIds, int $fazlaSaat = 0): array
+function it_mesai_toplu_ekle(PDO $pdo, int $ownerUid, int $actorUid, string $tarih, string $tip, array $isciIds, int $fazlaSaat = 0, bool $otoTam = false): array
 {
     $bosHata = static fn(string $h): array => [
         'ok'         => false,
@@ -2122,7 +2127,7 @@ function it_mesai_toplu_ekle(PDO $pdo, int $ownerUid, int $actorUid, string $tar
     $actorDb = $actorUid > 0 ? $actorUid : null;
     $simdi = date('Y-m-d H:i:s');
 
-    return db_tx($pdo, static function (PDO $pdo) use ($ownerUid, $actorUid, $actorDb, $tarih, $tip, $idler, $fazlaSaat, $depo, $simdi): array {
+    return db_tx($pdo, static function (PDO $pdo) use ($ownerUid, $actorUid, $actorDb, $tarih, $tip, $idler, $fazlaSaat, $otoTam, $depo, $simdi): array {
         $isciler = [];
         foreach (array_chunk($idler, 200) as $parca) {
             $yer = implode(',', array_fill(0, count($parca), '?'));
@@ -2184,7 +2189,9 @@ function it_mesai_toplu_ekle(PDO $pdo, int $ownerUid, int $actorUid, string $tar
                 continue;
             }
 
-            $yeniGunTipi = $tip === 'fazla' ? (string)($mevcut['gun_tipi'] ?? '') : $tip;
+            $mevcutGun = (string)($mevcut['gun_tipi'] ?? '');
+            $otoTamEklendi = $tip === 'fazla' && $otoTam && $mevcutGun === '';
+            $yeniGunTipi = $tip === 'fazla' ? ($otoTamEklendi ? 'tam' : $mevcutGun) : $tip;
             $yeniFazla = $tip === 'fazla' ? $fazlaSaat : (int)($mevcut['fazla_saat'] ?? 0);
             $isciDepo = $depo !== '' ? $depo : (string)($isciler[$iid]['depo'] ?? '');
 
@@ -2203,6 +2210,7 @@ function it_mesai_toplu_ekle(PDO $pdo, int $ownerUid, int $actorUid, string $tar
                 'gun_tipi'   => $yeniGunTipi,
                 'fazla_saat' => $yeniFazla,
                 'kod'        => it_mesai_kod_olustur($yeniGunTipi, $yeniFazla),
+                'oto_tam'    => $otoTamEklendi,
             ];
         }
 
@@ -2212,6 +2220,8 @@ function it_mesai_toplu_ekle(PDO $pdo, int $ownerUid, int $actorUid, string $tar
                 'tarih'          => $tarih,
                 'tip'            => $tip,
                 'fazla_saat'     => $tip === 'fazla' ? $fazlaSaat : 0,
+                'sadece_fazla'   => $tip === 'fazla' && !$otoTam,
+                'oto_tam_say'    => count(array_filter($eklenen, static fn(array $e): bool => !empty($e['oto_tam']))),
                 'eklenen_say'    => count($eklenen),
                 'engellenen_say' => count($engellenen),
             ], $actorUid);

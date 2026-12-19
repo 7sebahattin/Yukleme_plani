@@ -658,6 +658,23 @@ ok('it_mesai_sil(tumu): kayıt tamamen silinir',
     it_mesai_sil($db, 2, 2, $a1Id, $dFazlaTek, 'tumu')['ok']
     && !isset(it_mesai_gun_haritasi($db, 2, $dFazlaTek)[$a1Id]));
 
+// Fazla mesai + otomatik Tam (v665): $otoTam=true → günlük kaydı yoksa Tam da eklenir; günlüğü olana dokunulmaz;
+// $otoTam=false ("Sadece fazla mesai gir") → yalnız F
+$dOto = '2026-10-05';
+$mOto = it_mesai_toplu_ekle($db, 2, 2, $dOto, 'fazla', [$a1Id], 2, true);
+ok('Fazla + otoTam: günlüğü olmayan işçiye X+F2 (Tam otomatik)',
+    $mOto['ok'] && ($mOto['eklenen'][0]['kod'] ?? '') === 'X+F2' && !empty($mOto['eklenen'][0]['oto_tam']));
+it_mesai_sil($db, 2, 2, $a1Id, $dOto, 'tumu');
+it_mesai_toplu_ekle($db, 2, 2, $dOto, 'yarim', [$a1Id]);
+$mOtoYarim = it_mesai_toplu_ekle($db, 2, 2, $dOto, 'fazla', [$a1Id], 3, true);
+ok('Fazla + otoTam: Yarım varsa Yarım korunur (Y+F3), Tam eklenmez',
+    ($mOtoYarim['eklenen'][0]['kod'] ?? '') === 'Y+F3' && empty($mOtoYarim['eklenen'][0]['oto_tam']));
+it_mesai_sil($db, 2, 2, $a1Id, $dOto, 'tumu');
+$mSadece = it_mesai_toplu_ekle($db, 2, 2, $dOto, 'fazla', [$a1Id], 4, false);
+ok('Fazla + sadece fazla (otoTam=false): yalnız F4, Tam eklenmez',
+    ($mSadece['eklenen'][0]['kod'] ?? '') === 'F4' && empty($mSadece['eklenen'][0]['oto_tam']));
+it_mesai_sil($db, 2, 2, $a1Id, $dOto, 'tumu');
+
 // Mesai test artıklarını temizle ve deterministik tarihli ücret/hakediş senaryosuna geç
 $db->exec('DELETE FROM it_mesailer WHERE owner_user_id IN (2, 3)');
 
