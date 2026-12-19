@@ -88,6 +88,34 @@ ok('IMAP: sunucuya yazan TEK komut APPEND (ekle() içinde, 1 adet)', preg_match_
 ok('IMAP: UNSEEN yok', !preg_match('/UNSEEN/i', $imapKod));
 preg_match_all('/UID FETCH [^"\']*/', $imapKod, $fm);
 ok('IMAP: tüm UID FETCH komutları BODY.PEEK (BODY[ ile \\Seen\'i DEĞİŞTİRMEZ)', count($fm[0]) >= 3 && !array_filter($fm[0], fn($l) => str_contains($l, 'BODY[')), 'bulunan komut sayısı: ' . count($fm[0]));
+echo "\n=== F2: IMAP yazma komutları YALNIZ config/mail_imap_yaz.php'de ===\n";
+// Sahip kararı (2026-12-19): sil/taşı/okundu sunucuya yansır — ama yalnız AYRI yazma katmanından. Senkron yolu salt okunur kalır.
+$yazDosya = 'config/mail_imap_yaz.php';
+$yazKod = is_file($ROOT . '/' . $yazDosya) ? php_strip_whitespace($ROOT . '/' . $yazDosya) : '';
+ok('config/mail_imap_yaz.php var + MailImapYazici extends MailImapClient', $yazKod !== '' && (bool)preg_match('/class MailImapYazici extends MailImapClient\b/', $yazKod));
+$yazmaDisari = [];
+foreach (array_merge(glob($ROOT . '/config/*.php') ?: [], glob($ROOT . '/*.php') ?: []) as $f) {
+    $rel = substr($f, strlen($ROOT) + 1);
+    if ($rel === $yazDosya) continue;
+    $k = php_strip_whitespace($f);
+    if (preg_match('/komut\(\s*[\'"](?:UID\s+)?(SELECT|STORE|COPY|MOVE|EXPUNGE|DELETE|RENAME|CREATE)\b/i', $k) || preg_match('/UID (STORE|EXPUNGE|COPY|MOVE)\b/', $k)) $yazmaDisari[] = $rel;
+}
+ok('SELECT/STORE/COPY/MOVE/EXPUNGE komutu mail_imap_yaz.php DIŞINDA hiçbir config/kök dosyada yok', $yazmaDisari === [], implode(',', $yazmaDisari));
+$appendSay = 0;
+foreach (glob($ROOT . '/config/*.php') ?: [] as $f) $appendSay += preg_match_all('/komut\(\s*[\'"]APPEND/i', php_strip_whitespace($f));
+ok('APPEND tüm config/ içinde TEK (MailImapClient::ekle) — yazma katmanı kendi APPEND\'ini üretmiyor', $appendSay === 1 && !preg_match('/APPEND/', $yazKod));
+ok('yazma katmanı: SELECT + UID STORE + UID MOVE + UID COPY + UID EXPUNGE + LIST + STATUS burada', (bool)preg_match("/komut\('SELECT '/", $yazKod) && str_contains($yazKod, "'UID STORE '") && str_contains($yazKod, "'UID MOVE '") && str_contains($yazKod, "'UID COPY '") && str_contains($yazKod, "'UID EXPUNGE '") && str_contains($yazKod, 'LIST "" "*"') && str_contains($yazKod, "'STATUS '"));
+ok('yazma katmanı: düz EXPUNGE / DELETE / RENAME / CREATE / SUBSCRIBE komutu YOK', !preg_match('/komut\(\s*[\'"](EXPUNGE|DELETE|RENAME|CREATE|SUBSCRIBE|UNSUBSCRIBE)\b/i', $yazKod));
+ok('yazma katmanı: STORE yalnız ±FLAGS.SILENT (FLAGS yerine koyma yok)', preg_match_all('/FLAGS\.SILENT/', $yazKod) >= 2 && !preg_match('/[\'"] FLAGS \(|FLAGS \(\'/', $yazKod));
+ok('yazma katmanı: bayrak beyaz listesi (\Seen \Flagged \Answered \Deleted \Draft) tek sabitte', (bool)preg_match("/const MAIL_IMAP_BAYRAKLAR = \['\\\\\\\\SEEN' => '\\\\\\\\Seen', '\\\\\\\\FLAGGED' => '\\\\\\\\Flagged', '\\\\\\\\ANSWERED' => '\\\\\\\\Answered', '\\\\\\\\DELETED' => '\\\\\\\\Deleted', '\\\\\\\\DRAFT' => '\\\\\\\\Draft'\];/", $yazKod));
+preg_match('/function kaliciSil\(.*?\n    }\n/s', (string)file_get_contents($ROOT . '/' . $yazDosya), $ks);
+ok('kaliciSil: UID EXPUNGE yalnız UIDPLUS denetiminden SONRA', isset($ks[0]) && strpos($ks[0], "yetenekVar('UIDPLUS')") !== false && strpos($ks[0], "yetenekVar('UIDPLUS')") < strpos($ks[0], 'UID EXPUNGE'));
+preg_match('/function tasi\(.*?\n    }\n/s', (string)file_get_contents($ROOT . '/' . $yazDosya), $ts);
+ok('tasi: COPY yedeğinde UID EXPUNGE yalnız $uidplus koşulunda', isset($ts[0]) && (bool)preg_match('/if \(\$uidplus\) \$this->komut\(\'UID EXPUNGE \'/', $ts[0]));
+$syncKod = php_strip_whitespace($ROOT . '/config/mail_sync.php');
+ok('mail_sync.php mail_imap_yaz.php\'yi require ETMEZ, yazıcıyı kullanmaz', !str_contains($syncKod, 'mail_imap_yaz') && !str_contains($syncKod, 'MailImapYazici') && !str_contains($syncKod, 'mail_imap_yazici_baglan'));
+ok('mail_imap.php: LIST/LSUB/STATUS yanıtı belirtecle() ile ayrıştırılır (boşluklu/literal ad)', (bool)preg_match("/\^\(LIST\|LSUB\|STATUS\).*?'belirtec' => self::belirtecle\(\\\$m\[2\], \\\$lits\)/s", $imapKod));
+
 $sync = oku('config/mail_sync.php');
 ok('senkron: UNSEEN kullanmıyor (yorumlar hariç)', !preg_match('/UNSEEN/i', php_strip_whitespace($ROOT . '/config/mail_sync.php')));
 ok('senkron: mail_messages DELETE/UPDATE ile veri silmiyor (yalnız uid eşleme güncellemesi)', !preg_match('/DELETE FROM mail_messages/i', $sync));
