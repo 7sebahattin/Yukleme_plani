@@ -15,11 +15,14 @@
 //
 //   v665 — Otomatik seçim seçenekleri (kullanıcı kararı; ortak.planSorgu.rusum /
 //   .tarihSira, istemcide 3. adımdaki "Rüsum" ve "Otomatik seçim" kutuları):
-//   · rusum = 'rusumlu' | 'rusumsuz' → yalnız o gruptaki künyeler aday olur.
-//     Grup HKS verisinden gelir: künyeyi doğuran bildirimin RusumMiktari'sı
-//     (BildirimciyeYapilanBildirimListesi, hks_kunye_detaylari_getir). Etiket
-//     yanıtta YOKSA (künye detayı bulunamadı / alan dönmedi) künye "bilinmiyor"
-//     sayılır ve filtre açıkken HİÇBİR gruba alınmaz (tahmin yok).
+//   · rusum = 'rusumlu' | 'rusumsuz' → GÖNDERİMİN rüsum türü; o türdeki künyelere
+//     ÖNCELİK verilir, DIŞLAMA YOKTUR (sahip kararı): tercih edilen künyeler hedefi
+//     karşılamazsa kalan kilo diğer künyelerden (normal sırayla) tamamlanır.
+//     Sahip kuralı: künyeyi doğuran bildirimde rüsum ALINMIŞSA (RusumMiktari > 0)
+//     o künyeden yapılan gönderim RÜSUMSUZ olur; rüsum 0 ise gönderim RÜSUMLU.
+//     Veri HKS'ten gelir (BildirimciyeYapilanBildirimListesi, hks_kunye_detaylari_getir).
+//     Etiket yanıtta YOKSA künye "bilinmiyor" sayılır ve tercih grubuna ALINMAZ
+//     (tahmin yok) — yalnız diğerleriyle birlikte sırasını bekler.
 //   · tarihSira = 'bastan' (en eski önce) | 'sondan' (en yeni önce) → tarih
 //     fiyat yakınlığının ÖNÜNE geçer; sonra fiyat farkı → kalan → künye no.
 //   Seçenek boşsa (varsayılan) davranış v338 ile BİREBİR aynıdır.
@@ -86,18 +89,21 @@ function hks_kunye_secim_secenek($ps): array {
   ];
 }
 
-// v665 — Künyenin rüsum grubu: 'rusumlu' | 'rusumsuz' | '' (bilinmiyor).
-// Yalnız HKS'in döndürdüğü bilgiye dayanır: 'rusumBilgi' === true (RusumMiktari
-// etiketi yanıtta vardı) değilse bilinmiyor.
-function hks_kunye_rusum_durumu(array $k): string {
+// v665 — Bu künyeden yapılacak GÖNDERİMİN rüsum türü: 'rusumsuz' | 'rusumlu' | '' (bilinmiyor).
+// Sahip kuralı: kaynak bildirimde rüsum alınmışsa (rusum > 0) gönderim RÜSUMSUZ,
+// rüsum 0 ise RÜSUMLU. Yalnız HKS'in döndürdüğü bilgiye dayanır: 'rusumBilgi' === true
+// (RusumMiktari etiketi yanıtta vardı) değilse bilinmiyor.
+function hks_kunye_gonderim_rusum(array $k): string {
   if (($k['rusumBilgi'] ?? false) !== true) return '';
-  return ((float)($k['rusum'] ?? 0)) > 0 ? 'rusumlu' : 'rusumsuz';
+  return ((float)($k['rusum'] ?? 0)) > 0 ? 'rusumsuz' : 'rusumlu';
 }
 
 // Aday künyeleri seçim sırasına dizer. Aday = kalan > 0 ve künye no
-// $dislanan'da değil (ve v665: rüsum seçeneği varsa o grupta).
+// $dislanan'da değil.
 // Anahtar (artan): [fiyatFarki, tarih, kalan, kunyeNo]; v665 tarihSira seçiliyse
 // [tarih (bastan: eski önce / sondan: yeni önce), fiyatFarki, kalan, kunyeNo].
+// v665 rusum seçiliyse EN ÖNE öncelik anahtarı gelir: o gönderim türündeki künye 0,
+// diğerleri (karşı tür + bilinmeyen) 1 — kimse dışlanmaz.
 function hks_kunye_sirala(array $kunyeler, float $satisFiyat, array $dislanan, array $secenek = []): array {
   $dis = [];
   foreach ($dislanan as $d) { $n = hks_kunye_no_norm($d); if ($n !== '') $dis[$n] = true; }
@@ -108,7 +114,6 @@ function hks_kunye_sirala(array $kunyeler, float $satisFiyat, array $dislanan, a
     if (!is_array($k)) continue;
     if ((float)($k['kalan'] ?? 0) <= 0) continue;
     if (isset($dis[hks_kunye_no_norm($k['kunyeNo'] ?? '')])) continue;
-    if ($sec['rusum'] !== '' && hks_kunye_rusum_durumu($k) !== $sec['rusum']) continue;
     $adaylar[] = $k;
   }
 
@@ -120,7 +125,12 @@ function hks_kunye_sirala(array $kunyeler, float $satisFiyat, array $dislanan, a
   };
 
   $tarihSira = $sec['tarihSira'];
-  usort($adaylar, function ($a, $b) use ($fark, $tarihSira) {
+  $rusumTercih = $sec['rusum'];
+  usort($adaylar, function ($a, $b) use ($fark, $tarihSira, $rusumTercih) {
+    if ($rusumTercih !== '') {
+      $c = (hks_kunye_gonderim_rusum($a) === $rusumTercih ? 0 : 1) <=> (hks_kunye_gonderim_rusum($b) === $rusumTercih ? 0 : 1);
+      if ($c !== 0) return $c;
+    }
     $ta = (string)($a['tarih'] ?? ''); $tb = (string)($b['tarih'] ?? '');
     $tarihKarsilastir = function () use ($ta, $tb, $tarihSira): int {
       if ($ta === $tb) return 0;
@@ -225,8 +235,7 @@ function hks_plan_kunye_coz_cekirdek(array $ortak, callable $kunyeGetir, ?callab
     catch (Throwable $e) { $detayHam = []; }   // best-effort: fiyatsız / kaynaksız devam
   }
   // (2b) v665 rüsum bilgisi — yalnız rüsum seçeneği varsa. Detay alınamazsa künye
-  // "bilinmiyor" kalır ve filtrede aday olmaz (fail-closed: yanlış gruba alınmaz).
-  $rusumDisi = ['adet' => 0, 'kg' => 0.0, 'bilinmeyen' => 0];
+  // "bilinmiyor" kalır: tercih grubuna girmez, normal sırayla diğerleriyle bekler.
   if ($secim['rusum'] !== '') {
     $rh = [];
     foreach ($detayHam as $no => $det) {
@@ -296,28 +305,6 @@ function hks_plan_kunye_coz_cekirdek(array $ortak, callable $kunyeGetir, ?callab
     }
   }
 
-  // (3c) v665 rüsum seçeneği: seçilen grupta olmayan (ya da rüsumu bilinmeyen) künyeler.
-  if ($secim['rusum'] !== '') {
-    $ek['atlananRusumDisi'] = [];
-    foreach ($kunyeler as $k) {
-      if (!is_array($k)) continue;
-      $n = hks_kunye_no_norm($k['kunyeNo'] ?? '');
-      $kalan = (float)($k['kalan'] ?? 0);
-      if ($n === '' || $kalan <= 0 || isset($dis[$n])) continue;
-      $durum = hks_kunye_rusum_durumu($k);
-      if ($durum === $secim['rusum']) continue;
-      $ek['atlananRusumDisi'][] = (string)$k['kunyeNo'];
-      $rusumDisi['adet']++;
-      $rusumDisi['kg'] += $kalan;
-      if ($durum === '') $rusumDisi['bilinmeyen']++;
-    }
-    if ($rusumDisi['adet'] > 0) {
-      $atlanNot .= ' ' . $rusumDisi['adet'] . ' künye (' . hks_kunye_kg_metni(round($rusumDisi['kg'], 3)) .
-        ' KG) "' . ($secim['rusum'] === 'rusumlu' ? 'Rüsumlu' : 'Rüsumsuz') . '" seçeneği nedeniyle atlandı' .
-        ($rusumDisi['bilinmeyen'] > 0 ? ' (' . $rusumDisi['bilinmeyen'] . ' tanesinin rüsum bilgisi HKS\'ten alınamadı)' : '') . '.';
-    }
-  }
-
   // (4) Sıralama + dağıtım.
   $adaylar = hks_kunye_sirala($kunyeler, $satisFiyat, array_keys($dis), $secim);
   $toplamKalan = 0.0;
@@ -349,6 +336,15 @@ function hks_plan_kunye_coz_cekirdek(array $ortak, callable $kunyeGetir, ?callab
   }
 
   $dag = hks_kunye_dagit($adaylar, $hedef);
+  // v665 rüsum önceliği bilgisi: seçilen künyelerin kaçı tercih edilen türden, kaçı diğerlerinden.
+  if ($secim['rusum'] !== '') {
+    $tur = [];
+    foreach ($adaylar as $k) $tur[hks_kunye_no_norm($k['kunyeNo'] ?? '')] = hks_kunye_gonderim_rusum($k);
+    $ek['rusumOncelik'] = ['tercih' => 0, 'diger' => 0];
+    foreach ($dag['satirlar'] as $sat) {
+      $ek['rusumOncelik'][($tur[hks_kunye_no_norm($sat['kunyeNo'])] ?? '') === $secim['rusum'] ? 'tercih' : 'diger']++;
+    }
+  }
   if ($dag['acik'] > 0) {
     return ['hata' => 'Künyeler hedef kiloyu karşılayamadı (' . hks_kunye_kg_metni($dag['acik']) .
       ' KG açık kaldı).' . $atlanNot . ' Hiçbir bildirim gönderilmedi, taslak silinmedi.'] + $ek;

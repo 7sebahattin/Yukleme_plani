@@ -275,14 +275,13 @@
   .oto-segment input:focus-visible + span { outline:2px solid var(--teal); outline-offset:-3px; }
   .oto-not { grid-column:1 / -1; font-size:11.5px; color:var(--soluk); line-height:1.4; }
   .oto-not:empty { display:none; }
-  /* Künyenin rüsum grubu (kaynak bildirimdeki RusumMiktari; v665) */
+  /* Bu künyeden yapılacak gönderimin rüsum türü (v665; kaynak bildirimde rüsum > 0 → rüsumsuz) */
   .kunye .rusum-rozet { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:99px; font-size:10.5px; font-weight:800; white-space:nowrap; }
   .kunye .rusum-rozet.rusumlu { background:#fff4d6; color:#8a5a00; }
-  .kunye .rusum-rozet.rusumsuz { background:var(--soluk-bg); color:var(--soluk); }
+  .kunye .rusum-rozet.rusumsuz { background:var(--tamam-bg); color:var(--tamam-tx); }
   .kunye .rusum-rozet.bilinmiyor { display:none; background:var(--soluk-bg); color:var(--soluk); }
-  #kunyeListe.rusum-filtre .rusum-rozet.bilinmiyor { display:inline-block; }
+  #kunyeListe.rusum-oncelik .rusum-rozet.bilinmiyor { display:inline-block; }
   html[data-theme="dark"] .kunye .rusum-rozet.rusumlu { background:rgba(230,169,60,.16); color:#f2c46d; }
-  .kunye.rusum-disi { opacity:.5; }
   .kunye input.miktar { width:88px; padding:9px; font-size:14px; flex-shrink:0; border-radius:10px; }
 
   .rozet { display:inline-block; padding:3px 9px; border-radius:12px; font-size:11px; font-weight:800; }
@@ -1372,14 +1371,15 @@
       </div>
       <!-- v665 — Otomatik seçim seçenekleri: "⚡ Otomatik Dağıt" ve plan taslağının gönderim
            anındaki künye çözümü (sunucu hks_kunye_sirala, ortak.planSorgu.rusum/tarihSira) bunları
-           kullanır. Elle seçimi kısıtlamaz. Varsayılan (Tümü + Fiyata yakın) = eski davranış. -->
+           kullanır. Rüsum seçeneği yalnız ÖNCELİK verir (künye dışlamaz; yetmezse diğer künyelerle
+           devam edilir). Elle seçimi kısıtlamaz. Varsayılan (Tümü + Fiyata yakın) = eski davranış. -->
       <div class="oto-secim" id="otoSecim">
         <fieldset class="oto-grup">
           <legend class="oto-baslik">Rüsum</legend>
           <div class="oto-segment">
             <label title="Rüsum durumuna bakılmaz"><input type="radio" name="kunyeRusum" value="" checked><span>Tümü</span></label>
-            <label title="Yalnız kaynak bildiriminde HKS'in rüsum hesapladığı künyeler"><input type="radio" name="kunyeRusum" value="rusumlu"><span>Rüsumlu</span></label>
-            <label title="Yalnız kaynak bildiriminde rüsum 0 olan künyeler"><input type="radio" name="kunyeRusum" value="rusumsuz"><span>Rüsumsuz</span></label>
+            <label title="Önce kaynak bildiriminde rüsum alınmamış künyeler (gönderim rüsum doğurur); yetmezse diğerleri"><input type="radio" name="kunyeRusum" value="rusumlu"><span>Rüsumlu</span></label>
+            <label title="Önce kaynak bildiriminde rüsum alınmış künyeler (gönderim rüsumsuz); yetmezse diğerleri"><input type="radio" name="kunyeRusum" value="rusumsuz"><span>Rüsumsuz</span></label>
           </div>
         </fieldset>
         <fieldset class="oto-grup">
@@ -4642,25 +4642,26 @@ function kunyeCiz() {
   });
   kap.querySelectorAll('input.miktar').forEach(inp => { binlikGirisBagla(inp); inp.oninput = ozetGuncelle; });
   kaynakRozetGuncelle();   // Depo/Tasnif kaynak rozeti (v366)
-  otoSecimGorunumGuncelle();   // v665 rüsum seçeneği soluklaştırması
+  otoSecimGorunumGuncelle();   // v665 rüsum seçeneği notu + bilinmeyen rozeti
 }
 
 // ================= v665 — OTOMATİK SEÇİM SEÇENEKLERİ =================
-// Rüsum grubu YALNIZ HKS verisinden: künyeyi doğuran bildirimin RusumMiktari'sı
-// (kunye_detay → rusum + rusumBilgi). Etiket yoksa "bilinmiyor" — filtre açıkken
-// otomatik seçime girmez (sunucudaki hks_kunye_rusum_durumu ile AYNI kural).
+// Bu künyeden yapılacak GÖNDERİMİN rüsum türü (sahip kuralı): kaynak bildirimde rüsum
+// alınmışsa (rusum > 0) gönderim RÜSUMSUZ, rüsum 0 ise RÜSUMLU. Veri yalnız HKS'ten
+// (kunye_detay → rusum + rusumBilgi); etiket yoksa "bilinmiyor" — tercih grubuna girmez
+// (sunucudaki hks_kunye_gonderim_rusum ile AYNI kural).
 function kunyeRusumDurum(k) {
   if (!k || k.rusumBilgi !== true) return '';
-  return Number(k.rusum) > 0 ? 'rusumlu' : 'rusumsuz';
+  return Number(k.rusum) > 0 ? 'rusumsuz' : 'rusumlu';
 }
 function kunyeRusumRozet(k) {
   const d = kunyeRusumDurum(k);
-  if (d === 'rusumlu') {
-    return '<span class="rusum-rozet rusumlu" title="Kaynak bildiriminde HKS rüsum hesapladı">rüsumlu' +
-      (Number(k.rusum) > 0 ? ' · ' + eHtml(fmt(Number(k.rusum))) + ' TL' : '') + '</span>';
+  if (d === 'rusumsuz') {
+    return '<span class="rusum-rozet rusumsuz" title="Kaynak bildiriminde ' + eHtml(fmt(Number(k.rusum))) +
+      ' TL rüsum alınmış — bu künyeden gönderim rüsumsuz">rüsumsuz</span>';
   }
-  if (d === 'rusumsuz') return '<span class="rusum-rozet rusumsuz" title="Kaynak bildiriminde rüsum 0">rüsumsuz</span>';
-  return '<span class="rusum-rozet bilinmiyor" title="Rüsum bilgisi HKS\'ten alınamadı — Rüsumlu/Rüsumsuz seçeneğinde otomatik seçilmez">rüsum ?</span>';
+  if (d === 'rusumlu') return '<span class="rusum-rozet rusumlu" title="Kaynak bildiriminde rüsum alınmamış — bu künyeden gönderim rüsum doğurur">rüsumlu</span>';
+  return '<span class="rusum-rozet bilinmiyor" title="Rüsum bilgisi HKS\'ten alınamadı — öncelik verilmez, diğer künyelerle sırasını bekler">rüsum ?</span>';
 }
 function otoSecimDegeri(ad) {
   const el = document.querySelector('input[name="' + ad + '"]:checked');
@@ -4679,15 +4680,12 @@ function otoSecimSecenek() {
 function otoSecimGorunumGuncelle() {
   const sec = otoSecimSecenek();
   const kap = $('kunyeListe');
-  kap.classList.toggle('rusum-filtre', !!sec.rusum);
-  kunyeler.forEach((k, i) => {
-    const cb = kap.querySelector(`input[type=checkbox][data-i="${i}"]`);
-    if (cb) cb.closest('.kunye').classList.toggle('rusum-disi', !!sec.rusum && kunyeRusumDurum(k) !== sec.rusum);
-  });
+  kap.classList.toggle('rusum-oncelik', !!sec.rusum);
   const not = [];
-  if (sec.rusum) not.push(sec.rusum === 'rusumlu'
-    ? 'Otomatik dağıtım yalnız kaynak bildiriminde rüsum hesaplanmış künyeleri seçer.'
-    : 'Otomatik dağıtım yalnız kaynak bildiriminde rüsum 0 olan künyeleri seçer.');
+  if (sec.rusum) not.push((sec.rusum === 'rusumsuz'
+    ? 'Önce rüsumsuz gönderilecek künyeler (kaynak bildiriminde rüsum alınmış) seçilir'
+    : 'Önce rüsumlu gönderilecek künyeler (kaynak bildiriminde rüsum alınmamış) seçilir') +
+    '; yetmezse diğer künyelerle devam edilir.');
   if (sec.tarihSira) not.push(sec.tarihSira === 'bastan' ? 'En eski tarihli künyeden başlanır.' : 'En yeni tarihli künyeden başlanır.');
   if (not.length) not.push('Elle seçim serbesttir.');
   $('otoSecimNot').textContent = not.join(' ');
@@ -4712,8 +4710,9 @@ function kunyeTarihAnahtar(t) {
   return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
 }
 // v665 secenek = {rusum:''|'rusumlu'|'rusumsuz', tarihSira:''|'bastan'|'sondan'} (hks_kunye_sirala aynası):
-// rusum doluysa yalnız o gruptaki künye aday; tarihSira doluysa tarih fiyat farkının ÖNÜNE geçer
-// (bastan: eski önce, sondan: yeni önce; boş tarih her kipte sonda).
+// rusum doluysa o gönderim türündeki künyeler ÖNE alınır (dışlama yok; diğerleri arkadan gelir);
+// tarihSira doluysa tarih fiyat farkının ÖNÜNE geçer (bastan: eski önce, sondan: yeni önce;
+// boş tarih her kipte sonda).
 function kunyeOncelikSirasi(liste, satisFiyat, secenek) {
   const sec = secenek || {};
   const rusum = ['rusumlu', 'rusumsuz'].includes(sec.rusum) ? sec.rusum : '';
@@ -4721,12 +4720,11 @@ function kunyeOncelikSirasi(liste, satisFiyat, secenek) {
   const adaylar = [];
   liste.forEach((k, i) => {
     if (!(k.kalan > 0) || k.sifatUyumsuz === true || k.kaynakBaska === true) return;
-    if (rusum && kunyeRusumDurum(k) !== rusum) return;
     let fark = 0;
     if (satisFiyat > 0) {
       fark = (k.fiyat > 0) ? Math.round(Math.abs(k.fiyat - satisFiyat) * 100) / 100 : KUNYE_FIYATSIZ_FARK;
     }
-    adaylar.push({ i, fark, tarih: kunyeTarihAnahtar(k.tarih), kalan: k.kalan, no: String(k.kunyeNo) });
+    adaylar.push({ i, oncelik: rusum && kunyeRusumDurum(k) === rusum ? 0 : 1, fark, tarih: kunyeTarihAnahtar(k.tarih), kalan: k.kalan, no: String(k.kunyeNo) });
   });
   const tarihKars = (x, y) => {
     if (x.tarih === y.tarih) return 0;
@@ -4736,6 +4734,7 @@ function kunyeOncelikSirasi(liste, satisFiyat, secenek) {
     return tarihSira === 'sondan' ? -c : c;
   };
   adaylar.sort((x, y) => {
+    if (x.oncelik !== y.oncelik) return x.oncelik - y.oncelik;   // v665 rüsum önceliği (rusum boşsa hepsi 1)
     if (tarihSira) { const c = tarihKars(x, y); if (c) return c; }
     if (x.fark !== y.fark) return x.fark - y.fark;
     if (!tarihSira) { const c = tarihKars(x, y); if (c) return c; }
@@ -4775,14 +4774,15 @@ $('btnDagit').onclick = () => {
   const atlanan = kunyeler.filter(k => k.kalan > 0 && k.sifatUyumsuz === true).length;
   const kaynakAtlanan = kunyeler.filter(k => k.kalan > 0 && k.sifatUyumsuz !== true && k.kaynakBaska === true).length;
   const kaynakNotu0 = kaynakAtlanan ? ` · ${kaynakAtlanan} künye başka kişiden geldiği için atlandı (Depo/Tasnif)` : '';
-  // v665 rüsum seçeneği dışında kalan (ya da rüsumu bilinmeyen) kalanlı künyeler
-  const rusumDisi = sec.rusum ? kunyeler.filter(k => k.kalan > 0 && k.sifatUyumsuz !== true && k.kaynakBaska !== true &&
-    kunyeRusumDurum(k) !== sec.rusum) : [];
-  const rusumBilinmeyen = rusumDisi.filter(k => kunyeRusumDurum(k) === '').length;
-  const rusumNotu = rusumDisi.length
-    ? ` · ${rusumDisi.length} künye "${sec.rusum === 'rusumlu' ? 'Rüsumlu' : 'Rüsumsuz'}" seçeneği nedeniyle atlandı` +
-      (rusumBilinmeyen ? ` (${rusumBilinmeyen} tanesinin rüsum bilgisi yok)` : '')
-    : '';
+  // v665 rüsum önceliği: seçilenlerin kaçı tercih edilen türden; yetmediyse diğerlerinden kaç künye eklendi
+  let rusumNotu = '';
+  if (sec.rusum) {
+    const turAd = sec.rusum === 'rusumsuz' ? 'rüsumsuz' : 'rüsumlu';
+    let tercih = 0, diger = 0;
+    secilen.forEach((_, i) => { if (kunyeRusumDurum(kunyeler[i]) === sec.rusum) tercih++; else diger++; });
+    rusumNotu = ` · önce ${turAd} künyeler kullanıldı (${tercih} künye)` +
+      (diger ? `; yetmediği için ${diger} künye diğerlerinden eklendi` : '');
+  }
   const kaynakNotu = kaynakNotu0 + rusumNotu;
   const nedenNot = (sec.tarihSira === 'bastan'
       ? 'en eski tarihli künyelerden başlanarak seçildi'

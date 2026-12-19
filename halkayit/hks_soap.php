@@ -851,7 +851,7 @@ function hks_bildirimsorgu_dto_ayikla($b) {
     'fiyat'          => (float)hks_deger($b, 'MalinSatisFiyati'),
     'rusum'          => (float)hks_deger($b, 'RusumMiktari'),
     // v665: RusumMiktari etiketi yanıtta VAR mı? Yoksa künyenin rüsum grubu
-    // "bilinmiyor" sayılır (hks_kunye_rusum_durumu) — 0'ı "rüsumsuz" sanmayalım.
+    // "bilinmiyor" sayılır (hks_kunye_gonderim_rusum) — eksik etiketi 0 sanmayalım.
     'rusumBilgi'     => hks_deger($b, 'RusumMiktari') !== null && trim((string)hks_deger($b, 'RusumMiktari')) !== '',
     'aracPlaka'      => trim((string)hks_deger($b, 'AracPlakaNo')),
     'belgeNo'        => trim((string)hks_deger($b, 'BelgeNo')),

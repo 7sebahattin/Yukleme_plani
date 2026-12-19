@@ -163,7 +163,7 @@ const mik = (r, no) => (r.sec.find(x => x[0] === no) || [])[1];
   const rz = await sayfa.evaluate(() => [...document.querySelectorAll('#kunyeListe .kunye')].map(d => {
     const r = d.querySelector('.rusum-rozet'); return r ? r.className.replace('rusum-rozet ', '') + (getComputedStyle(r).display === 'none' ? '-gizli' : '') : '-';
   }).join(','));
-  ok('v665 rozetler: rüsumlu/rüsumsuz; bilinmeyen filtre kapalıyken gizli', rz === 'rusumlu,rusumsuz,rusumlu,rusumsuz,bilinmiyor-gizli', rz);
+  ok('v665 rozet: kaynak rüsum >0 → rüsumsuz, 0 → rüsumlu; bilinmeyen varsayılanda gizli', rz === 'rusumsuz,rusumlu,rusumsuz,rusumlu,bilinmiyor-gizli', rz);
   const sec = async (rusum, sira) => sayfa.evaluate(([a, b]) => {
     document.querySelector(`input[name="kunyeRusum"][value="${a}"]`).click();
     document.querySelector(`input[name="kunyeTarihSira"][value="${b}"]`).click();
@@ -172,26 +172,30 @@ const mik = (r, no) => (r.sec.find(x => x[0] === no) || [])[1];
   ok('v665 varsayılan: eski davranış (R5 en eski, R1)', adlar(r) === 'R1,R5' && mik(r, 'R1') === '50', JSON.stringify(r.sec));
   await sec('', 'sondan');
   r = await dagit('150', '');
-  ok('v665 Sondan: en yeni (R4 tam, R3 kısmi 50)', adlar(r) === 'R3,R4' && mik(r, 'R3') === '50' && /en yeni tarihli/.test(r.mesaj), JSON.stringify(r) );
+  ok('v665 Sondan: en yeni (R4 tam, R3 kısmi 50)', adlar(r) === 'R3,R4' && mik(r, 'R3') === '50' && /en yeni tarihli/.test(r.mesaj), JSON.stringify(r));
   await sec('', 'bastan');
   r = await dagit('150', '50');
   ok('v665 Baştan (fiyat girili olsa da tarih önce): R5, R1 kısmi', adlar(r) === 'R1,R5' && mik(r, 'R1') === '50' && /en eski tarihli/.test(r.mesaj), JSON.stringify(r));
-  await sec('rusumlu', '');
-  r = await dagit('150', '');
-  ok('v665 Rüsumlu: yalnız R1 + R3 (bilinmeyen R5 alınmaz)', adlar(r) === 'R1,R3' && mik(r, 'R3') === '50' && /"Rüsumlu" seçeneği/.test(r.mesaj) && /1 tanesinin rüsum bilgisi yok/.test(r.mesaj), JSON.stringify(r));
-  const dim = await sayfa.evaluate(() => [...document.querySelectorAll('#kunyeListe .kunye')].map(d => d.classList.contains('rusum-disi') ? 1 : 0).join('')
-    + '|' + getComputedStyle(document.querySelector('#kunyeListe .rusum-rozet.bilinmiyor')).display + '|' + document.getElementById('otoSecimNot').textContent);
-  ok('v665 Rüsumlu: grup dışı satırlar soluk, bilinmeyen rozeti görünür, not yazılı', /^01011\|inline-block\|.*rüsum hesaplanmış/.test(dim), dim);
-  await sec('rusumlu', 'sondan');
-  r = await dagit('150', '');
-  ok('v665 Rüsumlu + Sondan: R3 tam, R1 kısmi', adlar(r) === 'R1,R3' && mik(r, 'R1') === '50' && mik(r, 'R3') === '100', JSON.stringify(r.sec));
   await sec('rusumsuz', '');
-  r = await dagit('500', '');
-  ok('v665 Rüsumsuz: yalnız R2 + R4, hedef karşılanamadı uyarısı', adlar(r) === 'R2,R4' && /KARŞILANAMADI/.test(r.mesaj) && /"Rüsumsuz" seçeneği/.test(r.mesaj), JSON.stringify(r));
+  r = await dagit('150', '');
+  ok('v665 Rüsumsuz: önce kaynak rüsumlu künyeler (R1 tam, R3 kısmi)', adlar(r) === 'R1,R3' && mik(r, 'R3') === '50' && /önce rüsumsuz künyeler kullanıldı \(2 künye\)/.test(r.mesaj) && !/diğerlerinden/.test(r.mesaj), JSON.stringify(r));
+  const gor = await sayfa.evaluate(() => [...document.querySelectorAll('#kunyeListe .kunye')].some(d => getComputedStyle(d).opacity !== '1')
+    + '|' + getComputedStyle(document.querySelector('#kunyeListe .rusum-rozet.bilinmiyor')).display + '|' + document.getElementById('otoSecimNot').textContent);
+  ok('v665 Rüsumsuz: satır soluklaşmaz, bilinmeyen rozeti görünür, not "yetmezse diğer"', /^false\|inline-block\|.*yetmezse diğer künyelerle devam/.test(gor), gor);
+  await sec('rusumsuz', 'sondan');
+  r = await dagit('150', '');
+  ok('v665 Rüsumsuz + Sondan: R3 tam, R1 kısmi', adlar(r) === 'R1,R3' && mik(r, 'R1') === '50' && mik(r, 'R3') === '100', JSON.stringify(r.sec));
+  await sec('rusumlu', '');
+  r = await dagit('250', '');
+  ok('v665 Rüsumlu yetmez → diğerleriyle devam (R2, R4 + R5 kısmi 50)', adlar(r) === 'R2,R4,R5' && mik(r, 'R5') === '50' &&
+    /✓ Hedefin tamamı/.test(r.mesaj) && /önce rüsumlu künyeler kullanıldı \(2 künye\); yetmediği için 1 künye diğerlerinden eklendi/.test(r.mesaj), JSON.stringify(r));
+  r = await dagit('600', '');
+  ok('v665 toplam stok yetmezse eski uyarı (öncelik dışlama yapmaz)', adlar(r) === 'R1,R2,R3,R4,R5' && /KARŞILANAMADI/.test(r.mesaj), JSON.stringify(r));
   // Elle seçim kısıtlanmaz
+  await sayfa.click('#btnSecimKaldir');
   await sayfa.evaluate(() => { document.querySelectorAll('#kunyeListe .kunye')[0].querySelector('input[type=checkbox]').click(); });
   const elleR = await sayfa.evaluate(() => document.querySelectorAll('#kunyeListe .kunye')[0].querySelector('input[type=checkbox]').checked);
-  ok('v665 grup dışı künye elle seçilebilir', elleR === true);
+  ok('v665 her künye elle seçilebilir', elleR === true);
   // Form temizlenince varsayılana döner
   await sayfa.evaluate(() => formuTemizle());
   const sifir = await sayfa.evaluate(() => document.querySelector('input[name="kunyeRusum"]:checked').value + '|' + document.querySelector('input[name="kunyeTarihSira"]:checked').value + '|' + document.getElementById('otoSecimNot').textContent);
