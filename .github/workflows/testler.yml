@@ -39,10 +39,16 @@ jobs:
         run: bash scripts/tum_testler.sh -v
 
   js:
-    name: Tarayıcı testleri (Playwright)
+    # Tarayıcı testleri 6 parçaya bölünüp paralel koşar (scripts/tum_testler.sh JS_PARCA=i/N); tek parça ≈ toplamın 1/6'sı.
+    name: Tarayıcı testleri (Playwright) ${{ matrix.parca }}/6
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parca: [1, 2, 3, 4, 5, 6]
     env:
+      JS_PARCA: ${{ matrix.parca }}/6
       PLAYWRIGHT_SURUM: '1.63.0'
       # Tarayıcı testi "Playwright/Chromium yok — ATLANDI" derse CI'da başarısız say
       TEST_ATLAMA_HATA: '1'
