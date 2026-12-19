@@ -144,6 +144,12 @@ final class MailSmtpClient
     {
         if (!filter_var($zarfGonderen, FILTER_VALIDATE_EMAIL)) throw new MailSmtpException('rcpt', 'Zarf gönderen adresi geçersiz.');
         if (strlen($ham) > $this->o['max_boyut']) throw new MailSmtpException('limit', 'Mesaj boyut sınırını aşıyor.');
+        // EHLO SIZE (RFC 1870): sunucu sınırını DATA'dan ÖNCE uygula → kesin "kabul edilmedi" (failed), belirsizlik yok.
+        foreach ($this->yetenekler as $y) {
+            if (preg_match('/^SIZE (\d+)$/', $y, $sm) && (int)$sm[1] > 0 && strlen($ham) > (int)$sm[1]) {
+                throw new MailSmtpException('limit', 'Mesaj, sunucunun kabul ettiği boyutu aşıyor (en çok ' . round((int)$sm[1] / 1048576, 1) . ' MB).');
+            }
+        }
         [$k, $m] = $this->komut('MAIL FROM:<' . $zarfGonderen . '>');
         if ($k !== 250) throw new MailSmtpException('rcpt', 'Gönderen reddedildi (' . $k . '): ' . mb_substr(mail_redact($m), 0, 100));
         $kabul = []; $red = [];
@@ -283,9 +289,17 @@ function mail_yeni_message_id(string $hesapEmail): string
     return '<' . bin2hex(random_bytes(16)) . '.' . time() . '@' . $alan . '>';
 }
 
+/** Giden ham mesajın üst sınırı (ekler base64 ile ~%37 şişer; SMTP istemcisi max_boyut ile aynı). */
+const MAIL_GIDEN_MAX = 25 * 1048576;
+
 /**
  * Giden mesajı RFC 5322 olarak kurar. Tüm başlık değerleri CR/LF'e karşı doğrulanır; gövde quoted-printable UTF-8.
- * @param array $p from_email, from_name, to (list<{name,email}>), reply_to?, subject, body, quote?, message_id, in_reply_to?, references?(list), date? (ts)
+ * Ek YOKSA çıktı tek parçalı text/plain'dir (eski biçim birebir). Ek varsa multipart/mixed: ilk parça text/plain (QP),
+ * sonra her ek base64 (Content-Type name = RFC 2047, Content-Disposition filename* = RFC 2231 + ASCII yedek filename).
+ * GİZLİ ALICI (Bcc) BAŞLIĞA ASLA YAZILMAZ — yalnız SMTP zarfında (RCPT TO) bulunur; bu fonksiyon Bcc almaz.
+ * @param array $p from_email, from_name, to (list<{name,email}>), cc? (list<{name,email}>), reply_to?, subject, body, quote?,
+ *                 message_id, in_reply_to?, references?(list), date? (ts), ekler? (list<{ad,mime,veri}>),
+ *                 alici_gizli? (true → To boşsa "undisclosed-recipients:;" yazılır; yalnız Bcc'li gönderim)
  */
 function mail_giden_mesaj(array $p): string
 {
@@ -294,8 +308,11 @@ function mail_giden_mesaj(array $p): string
     $h[] = mail_baslik_kat('From', mail_adres_baslik((string)($p['from_name'] ?? ''), (string)$p['from_email']));
     $to = [];
     foreach ((array)$p['to'] as $a) $to[] = mail_adres_baslik((string)($a['name'] ?? ''), (string)$a['email']);
-    if (!$to) throw new InvalidArgumentException('Alıcı yok.');
-    $h[] = mail_baslik_kat('To', implode(', ', $to));
+    $cc = [];
+    foreach ((array)($p['cc'] ?? []) as $a) $cc[] = mail_adres_baslik((string)($a['name'] ?? ''), (string)$a['email']);
+    if (!$to && empty($p['alici_gizli'])) throw new InvalidArgumentException('Alıcı yok.');
+    $h[] = $to ? mail_baslik_kat('To', implode(', ', $to)) : 'To: undisclosed-recipients:;';
+    if ($cc) $h[] = mail_baslik_kat('Cc', implode(', ', $cc));
     if (!empty($p['reply_to'])) $h[] = 'Reply-To: ' . mail_adres_baslik('', (string)$p['reply_to']);
     $h[] = 'Subject: ' . mail_baslik_kodla((string)$p['subject']);
     $mid = mail_baslik_guvenli((string)$p['message_id']);
@@ -311,12 +328,68 @@ function mail_giden_mesaj(array $p): string
         $h[] = mail_baslik_kat('References', implode(' ', $refs));
     }
     $h[] = 'MIME-Version: 1.0';
-    $h[] = 'Content-Type: text/plain; charset=UTF-8';
-    $h[] = 'Content-Transfer-Encoding: quoted-printable';
     $govde = str_replace(["\r\n", "\r"], "\n", (string)$p['body']);
     if (!empty($p['quote'])) $govde .= "\n\n" . str_replace(["\r\n", "\r"], "\n", (string)$p['quote']);
     $govde = mail_mime_temiz($govde);
-    return implode("\r\n", $h) . "\r\n\r\n" . quoted_printable_encode(str_replace("\n", "\r\n", $govde)) . "\r\n";
+    $metinQp = quoted_printable_encode(str_replace("\n", "\r\n", $govde));
+    $ekler = array_values((array)($p['ekler'] ?? []));
+    if (!$ekler) {
+        $h[] = 'Content-Type: text/plain; charset=UTF-8';
+        $h[] = 'Content-Transfer-Encoding: quoted-printable';
+        return implode("\r\n", $h) . "\r\n\r\n" . $metinQp . "\r\n";
+    }
+    // "=_" dizisi ne base64 ne quoted-printable çıktısında geçebilir → sınır gövdeyle ÇAKIŞAMAZ.
+    $sinir = '=_asya_' . bin2hex(random_bytes(12));
+    $h[] = 'Content-Type: multipart/mixed; boundary="' . $sinir . '"';
+    $out = implode("\r\n", $h) . "\r\n\r\nThis is a multi-part message in MIME format.\r\n\r\n";
+    $out .= '--' . $sinir . "\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . $metinQp . "\r\n";
+    foreach ($ekler as $e) {
+        $veri = (string)($e['veri'] ?? '');
+        $out .= '--' . $sinir . "\r\n" . implode("\r\n", mail_ek_parca_basliklari((string)($e['ad'] ?? 'ek'), (string)($e['mime'] ?? ''))) . "\r\n\r\n"
+            . rtrim(chunk_split(base64_encode($veri), 76, "\r\n"), "\r\n") . "\r\n";
+        if (strlen($out) > MAIL_GIDEN_MAX) throw new InvalidArgumentException('Mesaj ' . (MAIL_GIDEN_MAX / 1048576) . ' MB sınırını aşıyor.');
+    }
+    return $out . '--' . $sinir . "--\r\n";
+}
+
+/** Güvenli MIME türü (yalnız tür/alt-tür karakterleri); değilse application/octet-stream. */
+function mail_giden_mime(string $mime): string
+{
+    $mime = strtolower(trim($mime));
+    return preg_match('#^[a-z0-9][a-z0-9.+-]{0,60}/[a-z0-9][a-z0-9.+-]{0,90}$#', $mime) ? $mime : 'application/octet-stream';
+}
+
+/**
+ * Ek parçasının başlıkları. Dosya adı: Content-Type name="=?UTF-8?B?…?=" (RFC 2047, eski istemciler) +
+ * Content-Disposition filename="ascii-yedek"; filename*0*=UTF-8''%C3%A7… (RFC 2231 sürdürmeli, öncelikli).
+ * Ad mail_mime_gonder_adi() ile temizlenir (yön karakteri, yol ayracı, sondaki nokta yok); başlık enjeksiyonu yapılamaz.
+ * @return list<string>
+ */
+function mail_ek_parca_basliklari(string $ad, string $mime): array
+{
+    $ad = mail_mime_gonder_adi($ad);
+    $ad = (string)preg_replace('/[\x00-\x1f\x7f"\\\\]/u', '_', $ad);
+    if ($ad === '') $ad = 'ek';
+    $ascii = (string)preg_replace('/[^\x20-\x7e]/', '_', $ad);
+    $ascii = str_replace(['"', '\\'], '_', $ascii);
+    $sadeAscii = $ascii === $ad && !str_contains($ad, '=?');
+    $nameParam = $sadeAscii ? '"' . $ad . '"' : '"' . str_replace("\r\n ", ' ', mail_baslik_kodla($ad)) . '"';
+    $sat = ['Content-Type: ' . mail_giden_mime($mime) . ";\r\n name=" . $nameParam];
+    $disp = 'Content-Disposition: attachment;' . "\r\n filename=\"" . $ascii . '"';
+    if (!$sadeAscii) {
+        $kod = rawurlencode($ad);
+        $parcalar = []; $i = 0; $n = strlen($kod);
+        while ($i < $n) {
+            $uz = min(60, $n - $i);
+            // %XX ortasından bölme
+            if ($i + $uz < $n) { $p = strrpos(substr($kod, $i, $uz), '%'); if ($p !== false && $p > $uz - 3) $uz = $p; }
+            $parcalar[] = substr($kod, $i, $uz); $i += $uz;
+        }
+        foreach ($parcalar as $k => $pc) $disp .= ";\r\n filename*" . $k . '*=' . ($k === 0 ? "UTF-8''" : '') . $pc;
+    }
+    $sat[] = $disp;
+    $sat[] = 'Content-Transfer-Encoding: base64';
+    return $sat;
 }
 
 /** Alıntı bloğu: "On <tarih>, <ad> <adres> wrote:" + "> " ile alıntılanan orijinal (en çok 40 satır / 4000 karakter). */

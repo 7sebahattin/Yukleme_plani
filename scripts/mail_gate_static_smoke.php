@@ -133,7 +133,12 @@ ok('SMTP ->gonder() çağrısı yalnız mail_outbox_gonder() içinde', preg_matc
 ok('MailSmtpClient yalnız mail_smtp.php + mail_outbox_gonder (kurucu)', preg_match_all('/new MailSmtpClient/', preg_replace('#/\*FILE:mail_smtp\.php\*/.*?(?=/\*FILE:|$)#s', '', $tum)) === 0);
 ok('mail_outbox_gonder: atomik sahiplenme koşulu (approved ∧ approved_by ∧ Message-ID ∧ hash)', str_contains($gonder, "status = 'approved' AND approved_by IS NOT NULL AND out_message_id IS NOT NULL AND approved_hash IS NOT NULL AND content_hash = approved_hash") && str_contains($gonder, "rowCount() !== 1"));
 ok('mail_outbox_gonder: sahiplenmeden SONRA bütünlük (hash) doğrulaması', strpos($gonder, 'mail_outbox_hash') !== false && strpos($gonder, 'rowCount()') < strpos($gonder, 'mail_outbox_hash'));
-ok('mail_outbox_onayla: send yetkisi + hash_equals + bütünlük + ikiz kontrolü', (bool)preg_match('/function mail_outbox_onayla\(.*?sendYetkisi.*?hash_equals.*?mail_outbox_hash.*?mail_outbox_ikiz_var/s', $outbox));
+ok('mail_outbox_onayla: send yetkisi + hash_equals + bütünlük + ikiz kontrolü', (bool)preg_match('/function mail_outbox_onayla\(.*?sendYetkisi.*?hash_equals.*?mail_outbox_(?:satir_)?hash.*?mail_outbox_ikiz_var/s', $outbox));
+// F4 (webmail yazma): Doğrudan Gönder yine onay kapısından geçer — mail_yaz.php SMTP'ye DOĞRUDAN gitmez, mail_outbox_onayla() çağırır.
+$yaz = php_strip_whitespace($ROOT . '/config/mail_yaz.php');
+ok('mail_yaz.php: gönderim yalnız mail_outbox_onayla() üzerinden (SMTP/->gonder/mail_outbox_gonder doğrudan YOK)', str_contains($yaz, 'mail_outbox_onayla(') && !str_contains($yaz, 'mail_smtp_baglan(') && !str_contains($yaz, '->gonder(') && !str_contains($yaz, 'mail_outbox_gonder('));
+ok('mail_yaz.php: istemci MIME türüne güvenilmez (finfo) + uzantı yasağı', str_contains($yaz, 'FILEINFO_MIME_TYPE') && str_contains($yaz, 'mail_yaz_engelli_uzanti($ad)'));
+ok('mail_smtp.php: Bcc başlığı ÜRETİLMİYOR', !preg_match("/'Bcc:/i", php_strip_whitespace($ROOT . '/config/mail_smtp.php')));
 ok('belirsizlikte (unknown) otomatik yeniden gönderim yolu YOK: unknown → yalnız insan kararı', !preg_match("/'unknown'[^;]*mail_outbox_gonder\(|status = 'unknown'[^;]*status = 'approved'/", $outbox));
 ok('kimlik bilgisi kontrolü: gönderim yalnız mail_hesap_cred_oku ile', str_contains($gonder, 'mail_hesap_cred_oku('));
 ok('cron / senkron SMTP gönderimi YAPMIYOR (yalnız takılı işaretleme)', !str_contains(php_strip_whitespace($ROOT . '/scripts/mail_sync_cron.php'), 'mail_outbox_gonder') && !str_contains(php_strip_whitespace($ROOT . '/config/mail_sync.php'), 'mail_outbox_gonder('));
@@ -154,8 +159,8 @@ ok('UI: çeviri düğmesi yalnız sağlayıcı AÇIK + hesapta çeviri AÇIKKEN 
 // Sahip kararı (2026-10-08): çevrilmiş mailde sağlayıcı/üçüncü taraf notu YOK; yalnız yön etiketi "Rusça → Türkçe".
 ok('UI: çevrilmiş mailde yalnız "<dil> → Türkçe" yön etiketi; sağlayıcı/üçüncü taraf notu yok', str_contains($mailPhp, '→ Türkçe</div>') && !str_contains($mailPhp, 'ile üretildi') && !str_contains($mailPhp, 'bu servise gönderildi'));
 ok('hesap formu: çeviri onay kutusunda üçüncü taraf uyarısı', str_contains(oku('mail_hesaplar.php'), 'üçüncü taraf çeviri servisine gönderilir'));
-ok('çeviri sağlayıcısı varsayılan KAPALI (sabit yoksa none)', str_contains(oku('config/mail_translate.php'), "(string)MAIL_TRANSLATE_PROVIDER : 'none'") && !preg_match("/define\(\s*'MAIL_TRANSLATE_PROVIDER'/", php_strip_whitespace($ROOT . '/config/mail_translate.php')));
-ok('gizli Google/resmi olmayan uç yok (yalnız deepl/libretranslate/mymemory)', !preg_match('/translate\.googleapis|translate\.google\.com|clients5|gtx|bing\.com\/translator/i', oku('config/mail_translate.php')));
+// Webmail dönüşümü F0: çeviri sistemi KALDIRILDI — üçüncü taraf çeviri servisine veri çıkışı yolu yok.
+ok('çeviri kodu kaldırıldı (config/mail_translate.php yok) ve mail_outbox.php çeviri çağırmıyor', !is_file($ROOT . '/config/mail_translate.php') && !preg_match('/mail_ceviri_|MailTranslat/', php_strip_whitespace($ROOT . '/config/mail_outbox.php')));
 
 echo "\n=== Service Worker + sürüm ===\n";
 ok('sw.js mail yollarını bypass ediyor (PATH_INFO dahil)', str_contains($sw, "/\\/mail(_[a-z]+)?\\.php(\\/|$)/.test(u.pathname)) return;"));
@@ -174,7 +179,9 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($ROOT, Fil
     if (preg_match('/\bmail_ek_hazirla\s*\(/', php_strip_whitespace($yol))) $ekCagiran[] = $rel;
 }
 sort($ekCagiran);
-ok('mail_ek_hazirla( yalnız tanım (mail_attach) + mail_ek.php (GET indirme) + config/siparis_mail.php (Siparişler "mailden al") + config/frugro_mail.php (Frugro "mailden al")', $ekCagiran === ['config/frugro_mail.php', 'config/mail_attach.php', 'config/siparis_mail.php', 'mail_ek.php'], implode(',', $ekCagiran));
+// F4: config/mail_outbox.php — iletilen ek GÖNDERİM ANINDA mail_outbox_iletilen_ek_al() içinden çekilir (tek yer; bilinçli eklendi).
+ok('mail_ek_hazirla( yalnız tanım (mail_attach) + mail_ek.php (GET indirme) + config/siparis_mail.php (Siparişler "mailden al") + config/frugro_mail.php (Frugro "mailden al") + config/mail_outbox.php (iletilen ek, gönderim anı)', $ekCagiran === ['config/frugro_mail.php', 'config/mail_attach.php', 'config/mail_outbox.php', 'config/siparis_mail.php', 'mail_ek.php'], implode(',', $ekCagiran));
+ok('mail_outbox.php: mail_ek_hazirla yalnız mail_outbox_iletilen_ek_al() içinde (1 çağrı)', preg_match_all('/\bmail_ek_hazirla\s*\(/', php_strip_whitespace($ROOT . '/config/mail_outbox.php')) === 1 && (bool)preg_match('/function mail_outbox_iletilen_ek_al\(.*?mail_ek_hazirla\(/s', php_strip_whitespace($ROOT . '/config/mail_outbox.php')));
 $uidParcaCagiran = [];
 foreach (glob($ROOT . '/{,config/}*.php', GLOB_BRACE) as $f) if (preg_match('/->uidParca\(/', php_strip_whitespace($f))) $uidParcaCagiran[] = substr($f, strlen($ROOT) + 1);
 sort($uidParcaCagiran);
