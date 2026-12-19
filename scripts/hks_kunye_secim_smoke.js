@@ -51,7 +51,7 @@ const sunucu = http.createServer((q, s) => {
   const hatalar = [];
   sayfa.on('pageerror', e => hatalar.push(e.message));
   sayfa.on('dialog', d => d.accept());
-  let kunyeIstek = null, gonderYanit = {}, kunyeVeri = VERI;
+  let kunyeIstek = null, gonderYanit = {}, kunyeVeri = VERI, detayVeri = {};
   await sayfa.route('**/api.php*', async (route) => {
     const r = route.request();
     const action = new URL(r.url()).searchParams.get('action');
@@ -65,7 +65,7 @@ const sunucu = http.createServer((q, s) => {
       case 'taslaklar': return j({ taslaklar: [] });
       case 'gonderilenler': return j({ gonderilenler: [] });
       case 'kunyeler': kunyeIstek = JSON.parse(r.postData() || '{}'); return j({ kunyeler: JSON.parse(JSON.stringify(kunyeVeri)) });
-      case 'kunye_detay': return j({ detaylar: {} });
+      case 'kunye_detay': return j({ detaylar: detayVeri });
       case 'stok': return j({ stok: [] });
       case 'csrf': return j({ csrf: 'taze456' });
       case 'kisiler': return j({ kisiler: [] });
@@ -140,6 +140,74 @@ const mik = (r, no) => (r.sec.find(x => x[0] === no) || [])[1];
   r = await dagit('50', '50');
   ok('farklar 2 ondalığa yuvarlanır: eşit fark → eski tarih (X2)', adlar(r) === 'X2', adlar(r));
   kunyeVeri = VERI;
+
+  // ── v665: Rüsum + Baştan/Sondan seçenekleri (3. adım, Künyeleri Getir üstü) ──
+  const yer = await sayfa.evaluate(() => {
+    const blok = document.getElementById('otoSecim'), btn = document.getElementById('btnKunyeler');
+    return !!blok && blok.parentElement === btn.parentElement && blok.nextElementSibling === btn &&
+      document.querySelector('input[name="kunyeRusum"]:checked').value === '' &&
+      document.querySelector('input[name="kunyeTarihSira"]:checked').value === '';
+  });
+  ok('v665 kutular Künyeleri Getir düğmesinin hemen üstünde, varsayılan Tümü + Fiyata yakın', yer);
+  kunyeVeri = [K('R1', '2026-01-01', 100, 50), K('R2', '2026-02-01', 100, 50), K('R3', '2026-03-01', 100, 50),
+               K('R4', '2026-04-01', 100, 50), K('R5', '2025-12-01', 100, 50)];
+  detayVeri = {
+    R1: { kunyeNo: 'R1', fiyat: 50, rusum: 7.5, rusumBilgi: true },
+    R2: { kunyeNo: 'R2', fiyat: 50, rusum: 0, rusumBilgi: true },
+    R3: { kunyeNo: 'R3', fiyat: 50, rusum: 2, rusumBilgi: true },
+    R4: { kunyeNo: 'R4', fiyat: 50, rusum: 0, rusumBilgi: true },
+    // R5: detay yok → rüsum bilinmiyor
+  };
+  await getir();
+  await sayfa.waitForFunction(() => document.querySelector('#kunyeListe .no') && document.querySelector('#kunyeListe .no').textContent === 'R1');
+  const rz = await sayfa.evaluate(() => [...document.querySelectorAll('#kunyeListe .kunye')].map(d => {
+    const r = d.querySelector('.rusum-rozet'); return r ? r.className.replace('rusum-rozet ', '') + (getComputedStyle(r).display === 'none' ? '-gizli' : '') : '-';
+  }).join(','));
+  ok('v665 rozetler: rüsumlu/rüsumsuz; bilinmeyen filtre kapalıyken gizli', rz === 'rusumlu,rusumsuz,rusumlu,rusumsuz,bilinmiyor-gizli', rz);
+  const sec = async (rusum, sira) => sayfa.evaluate(([a, b]) => {
+    document.querySelector(`input[name="kunyeRusum"][value="${a}"]`).click();
+    document.querySelector(`input[name="kunyeTarihSira"][value="${b}"]`).click();
+  }, [rusum, sira]);
+  r = await dagit('150', '');
+  ok('v665 varsayılan: eski davranış (R5 en eski, R1)', adlar(r) === 'R1,R5' && mik(r, 'R1') === '50', JSON.stringify(r.sec));
+  await sec('', 'sondan');
+  r = await dagit('150', '');
+  ok('v665 Sondan: en yeni (R4 tam, R3 kısmi 50)', adlar(r) === 'R3,R4' && mik(r, 'R3') === '50' && /en yeni tarihli/.test(r.mesaj), JSON.stringify(r) );
+  await sec('', 'bastan');
+  r = await dagit('150', '50');
+  ok('v665 Baştan (fiyat girili olsa da tarih önce): R5, R1 kısmi', adlar(r) === 'R1,R5' && mik(r, 'R1') === '50' && /en eski tarihli/.test(r.mesaj), JSON.stringify(r));
+  await sec('rusumlu', '');
+  r = await dagit('150', '');
+  ok('v665 Rüsumlu: yalnız R1 + R3 (bilinmeyen R5 alınmaz)', adlar(r) === 'R1,R3' && mik(r, 'R3') === '50' && /"Rüsumlu" seçeneği/.test(r.mesaj) && /1 tanesinin rüsum bilgisi yok/.test(r.mesaj), JSON.stringify(r));
+  const dim = await sayfa.evaluate(() => [...document.querySelectorAll('#kunyeListe .kunye')].map(d => d.classList.contains('rusum-disi') ? 1 : 0).join('')
+    + '|' + getComputedStyle(document.querySelector('#kunyeListe .rusum-rozet.bilinmiyor')).display + '|' + document.getElementById('otoSecimNot').textContent);
+  ok('v665 Rüsumlu: grup dışı satırlar soluk, bilinmeyen rozeti görünür, not yazılı', /^01011\|inline-block\|.*rüsum hesaplanmış/.test(dim), dim);
+  await sec('rusumlu', 'sondan');
+  r = await dagit('150', '');
+  ok('v665 Rüsumlu + Sondan: R3 tam, R1 kısmi', adlar(r) === 'R1,R3' && mik(r, 'R1') === '50' && mik(r, 'R3') === '100', JSON.stringify(r.sec));
+  await sec('rusumsuz', '');
+  r = await dagit('500', '');
+  ok('v665 Rüsumsuz: yalnız R2 + R4, hedef karşılanamadı uyarısı', adlar(r) === 'R2,R4' && /KARŞILANAMADI/.test(r.mesaj) && /"Rüsumsuz" seçeneği/.test(r.mesaj), JSON.stringify(r));
+  // Elle seçim kısıtlanmaz
+  await sayfa.evaluate(() => { document.querySelectorAll('#kunyeListe .kunye')[0].querySelector('input[type=checkbox]').click(); });
+  const elleR = await sayfa.evaluate(() => document.querySelectorAll('#kunyeListe .kunye')[0].querySelector('input[type=checkbox]').checked);
+  ok('v665 grup dışı künye elle seçilebilir', elleR === true);
+  // Form temizlenince varsayılana döner
+  await sayfa.evaluate(() => formuTemizle());
+  const sifir = await sayfa.evaluate(() => document.querySelector('input[name="kunyeRusum"]:checked').value + '|' + document.querySelector('input[name="kunyeTarihSira"]:checked').value + '|' + document.getElementById('otoSecimNot').textContent);
+  ok('v665 formuTemizle: seçenekler varsayılana döner', sifir === '||', sifir);
+  // Mobil 390: segmentler sığar
+  await sayfa.setViewportSize({ width: 390, height: 800 });
+  await sec('rusumsuz', 'sondan');
+  const seg = await sayfa.evaluate(() => {
+    const b = document.getElementById('otoSecim').getBoundingClientRect();
+    const spans = [...document.querySelectorAll('#otoSecim .oto-segment span')];
+    return b.right <= window.innerWidth + 1 && spans.every(x => x.scrollWidth <= x.clientWidth + 1) && document.documentElement.scrollWidth <= window.innerWidth + 1;
+  });
+  ok('v665 mobil 390: kutular taşmaz, segment yazıları kesilmez', seg);
+  await sayfa.setViewportSize({ width: 1280, height: 900 });
+  kunyeVeri = VERI; detayVeri = {};
+  await ac();
 
   // Mobil: yatay taşma yok
   await sayfa.setViewportSize({ width: 390, height: 800 });

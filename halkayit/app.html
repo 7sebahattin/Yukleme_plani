@@ -259,6 +259,30 @@
   html[data-theme="dark"] .kunye .kaynak-baska { background:rgba(255,160,60,.16); color:#ffb870; }
   .kunye .sifat-uyumsuz { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:99px; font-size:10.5px; font-weight:800; background:var(--hata-bg,#fde8e8); color:var(--hata-tx,#b42318); white-space:nowrap; }
   .kunye .kalan-fiyat { font-size:11px; color:var(--tamam-tx); font-weight:700; white-space:nowrap; margin-top:1px; }
+  /* v665 — Otomatik seçim seçenekleri (3. adım, "Künyeleri Getir" üstü): Rüsum + tarih sırası.
+     Radyo düğmeleri segment görünümünde; telefonda grup alt alta, segmentler tam genişlik. */
+  .oto-secim { margin-top:12px; padding:10px 12px; border:1.5px solid var(--cizgi); border-radius:12px; background:var(--satir-cift);
+    display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px 14px; }
+  .oto-grup { min-width:0; border:0; padding:0; margin:0; }
+  .oto-baslik { display:block; padding:0; font-size:12px; font-weight:800; color:var(--soluk); margin-bottom:5px; }
+  .oto-segment { display:flex; border:1.5px solid var(--cip-kenar); border-radius:10px; overflow:hidden; background:var(--kart); }
+  .oto-segment label { flex:1 1 0; min-width:0; margin:0; position:relative; cursor:pointer; }
+  .oto-segment label + label { border-left:1.5px solid var(--cip-kenar); }
+  .oto-segment input { position:absolute; opacity:0; width:1px; height:1px; pointer-events:none; }
+  .oto-segment span { display:block; padding:8px 4px; text-align:center; font-size:13px; font-weight:700; color:var(--navy);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .oto-segment input:checked + span { background:var(--teal); color:#fff; }
+  .oto-segment input:focus-visible + span { outline:2px solid var(--teal); outline-offset:-3px; }
+  .oto-not { grid-column:1 / -1; font-size:11.5px; color:var(--soluk); line-height:1.4; }
+  .oto-not:empty { display:none; }
+  /* Künyenin rüsum grubu (kaynak bildirimdeki RusumMiktari; v665) */
+  .kunye .rusum-rozet { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:99px; font-size:10.5px; font-weight:800; white-space:nowrap; }
+  .kunye .rusum-rozet.rusumlu { background:#fff4d6; color:#8a5a00; }
+  .kunye .rusum-rozet.rusumsuz { background:var(--soluk-bg); color:var(--soluk); }
+  .kunye .rusum-rozet.bilinmiyor { display:none; background:var(--soluk-bg); color:var(--soluk); }
+  #kunyeListe.rusum-filtre .rusum-rozet.bilinmiyor { display:inline-block; }
+  html[data-theme="dark"] .kunye .rusum-rozet.rusumlu { background:rgba(230,169,60,.16); color:#f2c46d; }
+  .kunye.rusum-disi { opacity:.5; }
   .kunye input.miktar { width:88px; padding:9px; font-size:14px; flex-shrink:0; border-radius:10px; }
 
   .rozet { display:inline-block; padding:3px 9px; border-radius:12px; font-size:11px; font-weight:800; }
@@ -1345,6 +1369,28 @@
             <option value="artan">Tarihe Göre Artan</option>
           </select>
         </div>
+      </div>
+      <!-- v665 — Otomatik seçim seçenekleri: "⚡ Otomatik Dağıt" ve plan taslağının gönderim
+           anındaki künye çözümü (sunucu hks_kunye_sirala, ortak.planSorgu.rusum/tarihSira) bunları
+           kullanır. Elle seçimi kısıtlamaz. Varsayılan (Tümü + Fiyata yakın) = eski davranış. -->
+      <div class="oto-secim" id="otoSecim">
+        <fieldset class="oto-grup">
+          <legend class="oto-baslik">Rüsum</legend>
+          <div class="oto-segment">
+            <label title="Rüsum durumuna bakılmaz"><input type="radio" name="kunyeRusum" value="" checked><span>Tümü</span></label>
+            <label title="Yalnız kaynak bildiriminde HKS'in rüsum hesapladığı künyeler"><input type="radio" name="kunyeRusum" value="rusumlu"><span>Rüsumlu</span></label>
+            <label title="Yalnız kaynak bildiriminde rüsum 0 olan künyeler"><input type="radio" name="kunyeRusum" value="rusumsuz"><span>Rüsumsuz</span></label>
+          </div>
+        </fieldset>
+        <fieldset class="oto-grup">
+          <legend class="oto-baslik">Otomatik seçim</legend>
+          <div class="oto-segment">
+            <label title="Birim fiyata en yakın künyeler önce (fiyat yoksa en eski)"><input type="radio" name="kunyeTarihSira" value="" checked><span>Fiyata yakın</span></label>
+            <label title="En eski tarihli künyeden başla"><input type="radio" name="kunyeTarihSira" value="bastan"><span>Baştan</span></label>
+            <label title="En yeni tarihli künyeden başla"><input type="radio" name="kunyeTarihSira" value="sondan"><span>Sondan</span></label>
+          </div>
+        </fieldset>
+        <div class="oto-not" id="otoSecimNot"></div>
       </div>
       <button class="btn btn-teal" id="btnKunyeler">🔍 Künyeleri Getir</button>
       <div class="mesaj" id="kunyeMesaj"></div>
@@ -3167,6 +3213,7 @@ function formuTemizle() {
   $('sGun').value = '12';
   $('sKunyeIsyeriTuru').value = '';
   $('sKunyeSirala').value = 'azalan';
+  otoSecimAyarla('', '');   // v665: yeni form varsayılan seçimle başlar
   // Referanssız (Satın Alım) mal bilgileri
   ['oMalMiktar', 'oMalFiyat'].forEach(id => { $(id).value = ''; });
   ['sMalNitelik', 'sUretimSekli', 'sMalUrun', 'sGelenUlke', 'sUretimIl'].forEach(id => { $(id).value = ''; });
@@ -4576,6 +4623,7 @@ function kunyeCiz() {
       `<input type="checkbox" data-i="${i}">` +
       `<div class="bilgi"><div class="no">${k.kunyeNo}</div>` +
       `<div class="detay">${eHtml(k.tarih)} · ${eHtml(k.urun || '')} ${k.cins ? '· ' + eHtml(k.cins) : ''}` +
+      kunyeRusumRozet(k) +
       (k.sifatUyumsuz === true ? '<span class="sifat-uyumsuz" title="HKS bu künyeyi seçilen sıfatla kullanılamaz gösterdi / uyumsuz çıktı; otomatik dağıtıma girmez (elle seçebilirsiniz).">sıfat uyumsuz</span>' : '') +
       `</div></div>` +
       `<div class="kalan-blok"><div class="kalan">${fmt(k.kalan)} ${k.birim || 'KG'}</div>${fiyatSatiri}</div>` +
@@ -4594,7 +4642,59 @@ function kunyeCiz() {
   });
   kap.querySelectorAll('input.miktar').forEach(inp => { binlikGirisBagla(inp); inp.oninput = ozetGuncelle; });
   kaynakRozetGuncelle();   // Depo/Tasnif kaynak rozeti (v366)
+  otoSecimGorunumGuncelle();   // v665 rüsum seçeneği soluklaştırması
 }
+
+// ================= v665 — OTOMATİK SEÇİM SEÇENEKLERİ =================
+// Rüsum grubu YALNIZ HKS verisinden: künyeyi doğuran bildirimin RusumMiktari'sı
+// (kunye_detay → rusum + rusumBilgi). Etiket yoksa "bilinmiyor" — filtre açıkken
+// otomatik seçime girmez (sunucudaki hks_kunye_rusum_durumu ile AYNI kural).
+function kunyeRusumDurum(k) {
+  if (!k || k.rusumBilgi !== true) return '';
+  return Number(k.rusum) > 0 ? 'rusumlu' : 'rusumsuz';
+}
+function kunyeRusumRozet(k) {
+  const d = kunyeRusumDurum(k);
+  if (d === 'rusumlu') {
+    return '<span class="rusum-rozet rusumlu" title="Kaynak bildiriminde HKS rüsum hesapladı">rüsumlu' +
+      (Number(k.rusum) > 0 ? ' · ' + eHtml(fmt(Number(k.rusum))) + ' TL' : '') + '</span>';
+  }
+  if (d === 'rusumsuz') return '<span class="rusum-rozet rusumsuz" title="Kaynak bildiriminde rüsum 0">rüsumsuz</span>';
+  return '<span class="rusum-rozet bilinmiyor" title="Rüsum bilgisi HKS\'ten alınamadı — Rüsumlu/Rüsumsuz seçeneğinde otomatik seçilmez">rüsum ?</span>';
+}
+function otoSecimDegeri(ad) {
+  const el = document.querySelector('input[name="' + ad + '"]:checked');
+  return el ? el.value : '';
+}
+function otoSecimAyarla(rusum, tarihSira) {
+  const r = ['rusumlu', 'rusumsuz'].includes(rusum) ? rusum : '';
+  const t = ['bastan', 'sondan'].includes(tarihSira) ? tarihSira : '';
+  document.querySelectorAll('input[name="kunyeRusum"]').forEach(el => { el.checked = el.value === r; });
+  document.querySelectorAll('input[name="kunyeTarihSira"]').forEach(el => { el.checked = el.value === t; });
+  otoSecimGorunumGuncelle();
+}
+function otoSecimSecenek() {
+  return { rusum: otoSecimDegeri('kunyeRusum'), tarihSira: otoSecimDegeri('kunyeTarihSira') };
+}
+function otoSecimGorunumGuncelle() {
+  const sec = otoSecimSecenek();
+  const kap = $('kunyeListe');
+  kap.classList.toggle('rusum-filtre', !!sec.rusum);
+  kunyeler.forEach((k, i) => {
+    const cb = kap.querySelector(`input[type=checkbox][data-i="${i}"]`);
+    if (cb) cb.closest('.kunye').classList.toggle('rusum-disi', !!sec.rusum && kunyeRusumDurum(k) !== sec.rusum);
+  });
+  const not = [];
+  if (sec.rusum) not.push(sec.rusum === 'rusumlu'
+    ? 'Otomatik dağıtım yalnız kaynak bildiriminde rüsum hesaplanmış künyeleri seçer.'
+    : 'Otomatik dağıtım yalnız kaynak bildiriminde rüsum 0 olan künyeleri seçer.');
+  if (sec.tarihSira) not.push(sec.tarihSira === 'bastan' ? 'En eski tarihli künyeden başlanır.' : 'En yeni tarihli künyeden başlanır.');
+  if (not.length) not.push('Elle seçim serbesttir.');
+  $('otoSecimNot').textContent = not.join(' ');
+}
+document.querySelectorAll('input[name="kunyeRusum"], input[name="kunyeTarihSira"]').forEach(el => {
+  el.addEventListener('change', otoSecimGorunumGuncelle);
+});
 
 // Statik kilo/fiyat kutuları — canlı binlik biçimi (künye satırları kunyeCiz'de bağlanır).
 ['oMalMiktar', 'oMalFiyat', 'oPlanKilo', 'oPlanFiyat', 'oFiyat', 'hedefKilo'].forEach(id => binlikGirisBagla($(id)));
@@ -4611,23 +4711,34 @@ function kunyeTarihAnahtar(t) {
   m = t.match(/^(\d{2})[.\/](\d{2})[.\/](\d{4})/);   // GG.AA.YYYY → ISO
   return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
 }
-function kunyeOncelikSirasi(liste, satisFiyat) {
+// v665 secenek = {rusum:''|'rusumlu'|'rusumsuz', tarihSira:''|'bastan'|'sondan'} (hks_kunye_sirala aynası):
+// rusum doluysa yalnız o gruptaki künye aday; tarihSira doluysa tarih fiyat farkının ÖNÜNE geçer
+// (bastan: eski önce, sondan: yeni önce; boş tarih her kipte sonda).
+function kunyeOncelikSirasi(liste, satisFiyat, secenek) {
+  const sec = secenek || {};
+  const rusum = ['rusumlu', 'rusumsuz'].includes(sec.rusum) ? sec.rusum : '';
+  const tarihSira = ['bastan', 'sondan'].includes(sec.tarihSira) ? sec.tarihSira : '';
   const adaylar = [];
   liste.forEach((k, i) => {
     if (!(k.kalan > 0) || k.sifatUyumsuz === true || k.kaynakBaska === true) return;
+    if (rusum && kunyeRusumDurum(k) !== rusum) return;
     let fark = 0;
     if (satisFiyat > 0) {
       fark = (k.fiyat > 0) ? Math.round(Math.abs(k.fiyat - satisFiyat) * 100) / 100 : KUNYE_FIYATSIZ_FARK;
     }
     adaylar.push({ i, fark, tarih: kunyeTarihAnahtar(k.tarih), kalan: k.kalan, no: String(k.kunyeNo) });
   });
+  const tarihKars = (x, y) => {
+    if (x.tarih === y.tarih) return 0;
+    if (!x.tarih) return 1;
+    if (!y.tarih) return -1;
+    const c = x.tarih < y.tarih ? -1 : 1;
+    return tarihSira === 'sondan' ? -c : c;
+  };
   adaylar.sort((x, y) => {
+    if (tarihSira) { const c = tarihKars(x, y); if (c) return c; }
     if (x.fark !== y.fark) return x.fark - y.fark;
-    if (x.tarih !== y.tarih) {
-      if (!x.tarih) return 1;
-      if (!y.tarih) return -1;
-      return x.tarih < y.tarih ? -1 : 1;
-    }
+    if (!tarihSira) { const c = tarihKars(x, y); if (c) return c; }
     if (x.kalan !== y.kalan) return x.kalan - y.kalan;
     return x.no < y.no ? -1 : (x.no > y.no ? 1 : 0);
   });
@@ -4642,7 +4753,8 @@ $('btnDagit').onclick = () => {
   const kap = $('kunyeListe');
   kaynakRozetGuncelle();   // kaynak bayrakları güncel olsun
   const secilen = new Map();   // künye indeksi → miktar
-  kunyeOncelikSirasi(kunyeler, satisFiyat).forEach(i => {
+  const sec = otoSecimSecenek();   // v665 rüsum + tarih sırası
+  kunyeOncelikSirasi(kunyeler, satisFiyat, sec).forEach(i => {
     if (kalanHedef <= 0) return;
     const al = Math.min(kunyeler[i].kalan, kalanHedef);
     secilen.set(i, al);
@@ -4662,10 +4774,23 @@ $('btnDagit').onclick = () => {
   });
   const atlanan = kunyeler.filter(k => k.kalan > 0 && k.sifatUyumsuz === true).length;
   const kaynakAtlanan = kunyeler.filter(k => k.kalan > 0 && k.sifatUyumsuz !== true && k.kaynakBaska === true).length;
-  const kaynakNotu = kaynakAtlanan ? ` · ${kaynakAtlanan} künye başka kişiden geldiği için atlandı (Depo/Tasnif)` : '';
-  const nedenNot = (satisFiyat > 0
-      ? 'fiyata en yakın + en eski + küçük kalanlı künyeler seçildi'
-      : 'fiyat girilmediği için en eski + küçük kalanlı künyeler seçildi') +
+  const kaynakNotu0 = kaynakAtlanan ? ` · ${kaynakAtlanan} künye başka kişiden geldiği için atlandı (Depo/Tasnif)` : '';
+  // v665 rüsum seçeneği dışında kalan (ya da rüsumu bilinmeyen) kalanlı künyeler
+  const rusumDisi = sec.rusum ? kunyeler.filter(k => k.kalan > 0 && k.sifatUyumsuz !== true && k.kaynakBaska !== true &&
+    kunyeRusumDurum(k) !== sec.rusum) : [];
+  const rusumBilinmeyen = rusumDisi.filter(k => kunyeRusumDurum(k) === '').length;
+  const rusumNotu = rusumDisi.length
+    ? ` · ${rusumDisi.length} künye "${sec.rusum === 'rusumlu' ? 'Rüsumlu' : 'Rüsumsuz'}" seçeneği nedeniyle atlandı` +
+      (rusumBilinmeyen ? ` (${rusumBilinmeyen} tanesinin rüsum bilgisi yok)` : '')
+    : '';
+  const kaynakNotu = kaynakNotu0 + rusumNotu;
+  const nedenNot = (sec.tarihSira === 'bastan'
+      ? 'en eski tarihli künyelerden başlanarak seçildi'
+      : sec.tarihSira === 'sondan'
+        ? 'en yeni tarihli künyelerden başlanarak seçildi'
+        : satisFiyat > 0
+          ? 'fiyata en yakın + en eski + küçük kalanlı künyeler seçildi'
+          : 'fiyat girilmediği için en eski + küçük kalanlı künyeler seçildi') +
     ` (${secilen.size} künye)` +
     (atlanan ? ` · ${atlanan} künye sıfat uyumsuz olduğu için atlandı` : '') + kaynakNotu;
   if (kalanHedef > 0) {
@@ -5238,6 +5363,11 @@ $('btnPlanKaydet').onclick = async () => {
     isletmeTuruId: $('sKunyeIsyeriTuru').value || 0,
     sirala: $('sKunyeSirala').value,
   };
+  // v665 — Otomatik seçim seçenekleri yalnız varsayılandan farklıysa yazılır
+  // (sunucu hks_plan_kunye_coz_cekirdek gönderim anında aynı kuralla künye seçer).
+  const sec = otoSecimSecenek();
+  if (sec.rusum) ortak.planSorgu.rusum = sec.rusum;
+  if (sec.tarihSira) ortak.planSorgu.tarihSira = sec.tarihSira;
 
   try {
     await taslagiGonderKaydet({ firmaId: aktifFirma.id, satirlar: [], ortak });
@@ -5477,6 +5607,7 @@ async function taslakDuzenle(t, secenek) {
     if (ps.aySayisi)      $('sGun').value = String(ps.aySayisi);
     if (ps.isletmeTuruId) $('sKunyeIsyeriTuru').value = String(ps.isletmeTuruId);
     if (ps.sirala)        $('sKunyeSirala').value = ps.sirala;
+    otoSecimAyarla(ps.rusum || '', ps.tarihSira || '');   // v665
     $('oPlanKilo').value = sayiBicimle(o.planKg);
     if (o.fiyat) $('oPlanFiyat').value = sayiBicimle(o.fiyat);
     $('planBlok').classList.remove('gizli');

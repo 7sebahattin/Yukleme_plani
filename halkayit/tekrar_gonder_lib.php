@@ -56,7 +56,7 @@ function hks_kopya_ortak_anahtarlari(): array {
 
 // Plan sorgusunun yalnız künye sorgusunu kuran alanları (api.php hks_plan_kunye_coz).
 function hks_kopya_plan_sorgu_anahtarlari(): array {
-  return ['urunId', 'aySayisi', 'isletmeTuruId', 'sirala'];
+  return ['urunId', 'aySayisi', 'isletmeTuruId', 'sirala', 'rusum', 'tarihSira'];
 }
 
 // Skaler mi (string/int/float/bool/null)? Dizi/nesne değerler kopyaya girmez —
