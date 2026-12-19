@@ -1,0 +1,41 @@
+/* =========================================================
+   assets/wa_dinleyici.css — WhatsApp Dinleyici paneli (v671). Yalnız belirteçler (koyu tema kendiliğinden).
+   Sınıflar wad- önekli (reklam engelleyici süzgeçlerine takılan ad/ads/banner parçası YOK).
+   ========================================================= */
+.wad-rozet { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 600; white-space: nowrap;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); }
+.wad-rozet.wad-iyi   { background: var(--success-soft); border-color: var(--success); color: var(--success); }
+.wad-rozet.wad-uyari { background: var(--warn-soft); border-color: var(--warn); color: var(--text); }
+.wad-rozet.wad-kotu  { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+.wad-rozet.wad-bilgi { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+
+.wad-durum { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start; }
+.wad-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; }
+.wad-dl dt { color: var(--muted); }
+.wad-dl dd { margin: 0; overflow-wrap: anywhere; }
+.wad-dl dd select { width: 100%; max-width: 360px; }
+
+.wad-qr { text-align: center; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; max-width: 260px; }
+.wad-qr svg { width: 220px; height: 220px; display: block; margin: 0 auto 8px; }
+.wad-qr p { margin: 0; font-size: .85rem; color: #333; }
+
+.wad-sayilar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.wad-sayi { flex: 1 1 120px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.wad-sayi b { display: block; font-size: 1.4rem; line-height: 1.2; }
+.wad-sayi span { color: var(--muted); font-size: .85rem; }
+
+.wad-suzgec { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.wad-onizleme { color: var(--muted); font-size: .85rem; white-space: pre-line; max-width: 420px; }
+.wad-tetik { width: 100%; max-width: 220px; }
+.wad-anahtar { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; padding: 8px 10px; background: var(--surface-2);
+  border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); overflow-wrap: anywhere; user-select: all; }
+.wad-satir { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wad-uyari-kutu { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid var(--warn); margin: 0 0 12px; }
+
+@media (max-width: 767px) {
+  .wad-durum { grid-template-columns: 1fr; }
+  .wad-dl { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); }
+  .wad-qr { max-width: none; }
+  .wad-tetik { max-width: none; }
+  .wad-onizleme { max-width: none; }
+}
