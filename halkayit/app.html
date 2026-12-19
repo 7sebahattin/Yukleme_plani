@@ -286,6 +286,17 @@
   #kunyeListe.rusum-oncelik .rusum-rozet.bilinmiyor { display:inline-block; }
   html[data-theme="dark"] .kunye .rusum-rozet.rusumlu { background:rgba(230,169,60,.16); color:#f2c46d; }
   .kunye input.miktar { width:120px; padding:9px; font-size:14px; flex-shrink:0; border-radius:10px; text-align:right; }
+  /* v666 PC düzeni (≥900px): satır sayfaya yayılmasın (max 680px); kalan kilo künye no ile AYNI satırda
+     (sağında), miktar girişi iki satırın sağında. Telefon/tablet (<900px) v665 düzeninde kalır. */
+  @media (min-width:900px) {
+    .kunye { max-width:680px; }
+    .kunye .bilgi { display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"no kalan miktar" "detay detay miktar"; align-items:center; column-gap:12px; }
+    .kunye .no { grid-area:no; }
+    .kunye .detay { grid-area:detay; }
+    .kunye .kunye-alt { display:contents; }
+    .kunye .kalan { grid-area:kalan; text-align:right; }
+    .kunye input.miktar { grid-area:miktar; width:110px; }
+  }
 
   .rozet { display:inline-block; padding:3px 9px; border-radius:12px; font-size:11px; font-weight:800; }
   .rozet-yesil { background:var(--tamam-bg); color:var(--tamam-tx); }

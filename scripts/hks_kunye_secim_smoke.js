@@ -174,9 +174,17 @@ const mik = (r, no) => (r.sec.find(x => x[0] === no) || [])[1];
     return nb.height <= lh * 1.3 && no.scrollWidth <= no.clientWidth + 1 && nb.bottom <= db.top + 1 && db.bottom <= ab.top + 1 &&
       /^rusum-rozet,k-urun,kalan-fiyat,k-tarih/.test(sira);
   }));
-  ok('v665 düzen 1280: no tek satır, sonra rüsum·ürün·fiyat·tarih, en altta kilo + giriş', await duzen());
+  // v666 PC düzeni (≥900px): kalan kilo künye no ile aynı satırda sağında, detay altında, miktar girişi sağda; satır ≤ 680px
+  const pcDuzen = async () => sayfa.evaluate(() => [...document.querySelectorAll('#kunyeListe .kunye')].every(d => {
+    const no = d.querySelector('.no'), detay = d.querySelector('.detay'), kalan = d.querySelector('.kalan'), mk = d.querySelector('input.miktar');
+    if (!no || !detay || !kalan || !mk) return false;
+    const nb = no.getBoundingClientRect(), db = detay.getBoundingClientRect(), kb = kalan.getBoundingClientRect(), mb = mk.getBoundingClientRect(), r = d.getBoundingClientRect();
+    return Math.abs((kb.top + kb.bottom) / 2 - (nb.top + nb.bottom) / 2) <= 6 && kb.left >= nb.left && db.top >= nb.bottom - 1 &&
+      mb.left >= kb.left - 1 && mb.left >= db.right - 1 && r.width <= 681 && no.scrollWidth <= no.clientWidth + 1;
+  }));
+  ok('v666 PC düzeni 1280: kilo künye no satırında, detay altında, giriş sağda, satır ≤680px', await pcDuzen());
   await sayfa.setViewportSize({ width: 390, height: 800 });
-  ok('v665 düzen 390: aynı sıra, künye no taşmaz', await duzen() && await sayfa.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  ok('v665 düzen 390: no tek satır, rüsum·ürün·fiyat·tarih, en altta kilo + giriş; taşma yok', await duzen() && await sayfa.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await sayfa.setViewportSize({ width: 1280, height: 900 });
   const sec = async (rusum, sira) => sayfa.evaluate(([a, b]) => {
     document.querySelector(`input[name="kunyeRusum"][value="${a}"]`).click();
