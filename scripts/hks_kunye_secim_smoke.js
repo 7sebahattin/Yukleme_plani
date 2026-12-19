@@ -164,6 +164,20 @@ const mik = (r, no) => (r.sec.find(x => x[0] === no) || [])[1];
     const r = d.querySelector('.rusum-rozet'); return r ? r.className.replace('rusum-rozet ', '') + (getComputedStyle(r).display === 'none' ? '-gizli' : '') : '-';
   }).join(','));
   ok('v665 rozet: kaynak rüsum >0 → rüsumsuz, 0 → rüsumlu; bilinmeyen varsayılanda gizli', rz === 'rusumsuz,rusumlu,rusumsuz,rusumlu,bilinmiyor-gizli', rz);
+  // v665 satır düzeni: künye no tek satır → rüsum · ürün · fiyat · tarih → kalan kilo + miktar girişi
+  const duzen = async () => sayfa.evaluate(() => [...document.querySelectorAll('#kunyeListe .kunye')].every(d => {
+    const no = d.querySelector('.no'), detay = d.querySelector('.detay'), alt = d.querySelector('.kunye-alt');
+    if (!no || !detay || !alt || !alt.querySelector('.kalan') || !alt.querySelector('input.miktar')) return false;
+    const lh = parseFloat(getComputedStyle(no).lineHeight) || 20;
+    const sira = [...detay.children].map(e => e.className.split(' ')[0]).join(',');
+    const nb = no.getBoundingClientRect(), db = detay.getBoundingClientRect(), ab = alt.getBoundingClientRect();
+    return nb.height <= lh * 1.3 && no.scrollWidth <= no.clientWidth + 1 && nb.bottom <= db.top + 1 && db.bottom <= ab.top + 1 &&
+      /^rusum-rozet,k-urun,kalan-fiyat,k-tarih/.test(sira);
+  }));
+  ok('v665 düzen 1280: no tek satır, sonra rüsum·ürün·fiyat·tarih, en altta kilo + giriş', await duzen());
+  await sayfa.setViewportSize({ width: 390, height: 800 });
+  ok('v665 düzen 390: aynı sıra, künye no taşmaz', await duzen() && await sayfa.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await sayfa.setViewportSize({ width: 1280, height: 900 });
   const sec = async (rusum, sira) => sayfa.evaluate(([a, b]) => {
     document.querySelector(`input[name="kunyeRusum"][value="${a}"]`).click();
     document.querySelector(`input[name="kunyeTarihSira"][value="${b}"]`).click();
@@ -181,7 +195,7 @@ const mik = (r, no) => (r.sec.find(x => x[0] === no) || [])[1];
   ok('v665 Rüsumsuz: önce kaynak rüsumlu künyeler (R1 tam, R3 kısmi)', adlar(r) === 'R1,R3' && mik(r, 'R3') === '50' && /önce rüsumsuz künyeler kullanıldı \(2 künye\)/.test(r.mesaj) && !/diğerlerinden/.test(r.mesaj), JSON.stringify(r));
   const gor = await sayfa.evaluate(() => [...document.querySelectorAll('#kunyeListe .kunye')].some(d => getComputedStyle(d).opacity !== '1')
     + '|' + getComputedStyle(document.querySelector('#kunyeListe .rusum-rozet.bilinmiyor')).display + '|' + document.getElementById('otoSecimNot').textContent);
-  ok('v665 Rüsumsuz: satır soluklaşmaz, bilinmeyen rozeti görünür, not "yetmezse diğer"', /^false\|inline-block\|.*yetmezse diğer künyelerle devam/.test(gor), gor);
+  ok('v665 Rüsumsuz: satır soluklaşmaz, bilinmeyen rozeti görünür, not "yetmezse diğer"', /^false\|(inline-)?block\|.*yetmezse diğer künyelerle devam/.test(gor), gor);
   await sec('rusumsuz', 'sondan');
   r = await dagit('150', '');
   ok('v665 Rüsumsuz + Sondan: R3 tam, R1 kısmi', adlar(r) === 'R1,R3' && mik(r, 'R1') === '50' && mik(r, 'R3') === '100', JSON.stringify(r.sec));

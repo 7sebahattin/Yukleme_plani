@@ -249,16 +249,19 @@
   .kunye.secili { border-color:var(--teal); background:var(--cip-bg); }
   .kunye input[type=checkbox] { width:21px; height:21px; flex-shrink:0; accent-color:var(--teal); }
   .kunye .bilgi { flex:1; min-width:0; }
-  .kunye .no { font-weight:800; font-size:12.5px; word-break:break-all; }
-  .kunye .detay { font-size:11.5px; color:var(--soluk); margin-top:2px; }
+  /* v665 düzen: künye no tek satır → rüsum · ürün · fiyat · tarih → kalan kilo + miktar girişi */
+  .kunye .no { font-weight:800; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+  .kunye .detay { font-size:11.5px; color:var(--soluk); margin-top:3px; display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; }
+  .kunye .detay > span { margin-left:0; }
+  .kunye .detay .k-urun { color:var(--metin); font-weight:600; }
+  .kunye .kunye-alt { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; }
   /* Kalan kilo + birim fiyat sağda dikey öbek — fiyat kilonun HEMEN ALTINDA/yanında */
-  .kunye .kalan-blok { display:flex; flex-direction:column; align-items:flex-end; flex-shrink:0; }
   .kunye .kalan { font-weight:800; color:var(--navy); font-size:13px; white-space:nowrap; }
   /* Fiyat — künye listesiyle birlikte otomatik gelir (bkz. $('btnKunyeler').onclick — künye + fiyat tek render) */
   .kunye .kaynak-baska { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:99px; font-size:10.5px; font-weight:800; background:#fff1e0; color:#9a4a00; max-width:100%; }
   html[data-theme="dark"] .kunye .kaynak-baska { background:rgba(255,160,60,.16); color:#ffb870; }
   .kunye .sifat-uyumsuz { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:99px; font-size:10.5px; font-weight:800; background:var(--hata-bg,#fde8e8); color:var(--hata-tx,#b42318); white-space:nowrap; }
-  .kunye .kalan-fiyat { font-size:11px; color:var(--tamam-tx); font-weight:700; white-space:nowrap; margin-top:1px; }
+  .kunye .kalan-fiyat { font-size:11.5px; color:var(--tamam-tx); font-weight:700; white-space:nowrap; }
   /* v665 — Otomatik seçim seçenekleri (3. adım, "Künyeleri Getir" üstü): Rüsum + tarih sırası.
      Radyo düğmeleri segment görünümünde; telefonda grup alt alta, segmentler tam genişlik. */
   .oto-secim { margin-top:12px; padding:10px 12px; border:1.5px solid var(--cizgi); border-radius:12px; background:var(--satir-cift);
@@ -282,7 +285,7 @@
   .kunye .rusum-rozet.bilinmiyor { display:none; background:var(--soluk-bg); color:var(--soluk); }
   #kunyeListe.rusum-oncelik .rusum-rozet.bilinmiyor { display:inline-block; }
   html[data-theme="dark"] .kunye .rusum-rozet.rusumlu { background:rgba(230,169,60,.16); color:#f2c46d; }
-  .kunye input.miktar { width:88px; padding:9px; font-size:14px; flex-shrink:0; border-radius:10px; }
+  .kunye input.miktar { width:120px; padding:9px; font-size:14px; flex-shrink:0; border-radius:10px; text-align:right; }
 
   .rozet { display:inline-block; padding:3px 9px; border-radius:12px; font-size:11px; font-weight:800; }
   .rozet-yesil { background:var(--tamam-bg); color:var(--tamam-tx); }
@@ -4611,23 +4614,25 @@ function kunyeCiz() {
   kunyeler.forEach((k, i) => {
     const div = document.createElement('div');
     div.className = 'kunye';
-    // Birim fiyat — künye listesiyle birlikte arka planda otomatik gelir
-    // (btnKunyeler.onclick, künyelerle aynı anda). k.fiyat undefined ise fiyat alınamamıştır,
-    // satır hiç basılmaz. Kalan kilonun HEMEN ALTINDA gösterilir — kullanıcı
-    // isteğiyle "Miktar: X Kg" (orijinal/bildirilen miktar) satırı kaldırıldı,
-    // yalnızca bildirilebilecek (kalan) kilo gösterilir.
+    // v665 satır düzeni (sahip isteği): 1) künye no TEK satır · 2) rüsum · ürün · fiyat · tarih
+    // (+ sıfat/kaynak rozetleri) · 3) kalan kilo + miktar girişi. Birim fiyat künye listesiyle
+    // birlikte otomatik gelir (btnKunyeler.onclick); k.fiyat undefined = fiyat alınamadı → basılmaz.
+    // Yalnızca bildirilebilecek (kalan) kilo gösterilir.
     const fiyatSatiri = (k.fiyat !== undefined)
-      ? `<div class="kalan-fiyat">${k.fiyat > 0 ? `${fmt(k.fiyat)} TL/${k.birim || 'KG'}` : 'fiyat yok'}</div>`
+      ? `<span class="kalan-fiyat">${k.fiyat > 0 ? `${fmt(k.fiyat)} TL/${eHtml(k.birim || 'KG')}` : 'fiyat yok'}</span>`
       : '';
+    const urunMetni = eHtml(k.urun || '') + (k.cins ? ' · ' + eHtml(k.cins) : '');
     div.innerHTML =
       `<input type="checkbox" data-i="${i}">` +
-      `<div class="bilgi"><div class="no">${k.kunyeNo}</div>` +
-      `<div class="detay">${eHtml(k.tarih)} · ${eHtml(k.urun || '')} ${k.cins ? '· ' + eHtml(k.cins) : ''}` +
-      kunyeRusumRozet(k) +
+      `<div class="bilgi"><div class="no">${eHtml(k.kunyeNo)}</div>` +
+      `<div class="detay">` + kunyeRusumRozet(k) +
+      (urunMetni ? `<span class="k-urun">${urunMetni}</span>` : '') + fiyatSatiri +
+      (k.tarih ? `<span class="k-tarih">${eHtml(k.tarih)}</span>` : '') +
       (k.sifatUyumsuz === true ? '<span class="sifat-uyumsuz" title="HKS bu künyeyi seçilen sıfatla kullanılamaz gösterdi / uyumsuz çıktı; otomatik dağıtıma girmez (elle seçebilirsiniz).">sıfat uyumsuz</span>' : '') +
-      `</div></div>` +
-      `<div class="kalan-blok"><div class="kalan">${fmt(k.kalan)} ${k.birim || 'KG'}</div>${fiyatSatiri}</div>` +
-      `<input class="miktar" data-i="${i}" inputmode="decimal" placeholder="miktar" disabled>`;
+      `</div>` +
+      `<div class="kunye-alt"><div class="kalan">${fmt(k.kalan)} ${eHtml(k.birim || 'KG')}</div>` +
+      `<input class="miktar" data-i="${i}" inputmode="decimal" placeholder="miktar" disabled></div>` +
+      `</div>`;
     kap.appendChild(div);
   });
   kap.querySelectorAll('input[type=checkbox]').forEach(cb => {
