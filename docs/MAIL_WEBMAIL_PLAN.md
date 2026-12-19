@@ -16,9 +16,9 @@
 4. **Doğrudan Gönder** (Gmail gibi). Önizle→onayla adımı kalkar; çift gönderim koruması (dedupe_key, atomik sahiplenme, `unknown` güvencesi) KORUNUR.
 
 ## Açık sorular (sahibe sorulacak / varsayılan)
-- [ ] **DB migration GO** ("GO veriyorum") — aşağıdaki şema değişiklikleri için ŞART. Kod GO'suz yazılabilir; kolon yoksa özellik pasif kalır, migration yalnız migrate.php kartıyla.
+- [x] **DB migration GO VERİLDİ (2026-12-19, "GO veriyorum")** — şema yalnız migrate.php ayrı kartıyla kurulur; kolon yoksa özellik pasif kalır.
 - Varsayılan (sorulmadı, gerekirse değiştir): yazma editörü DÜZ METİN + imza (HTML editör sonraki faz). Klasör senkronu: INBOX + Gönderilmiş + Taslak + Çöp + İstenmeyen + Arşiv + kullanıcının seçtiği özel klasörler.
-- Mevcut hesapların (Asya Contact, Asya EXPORT) sahibi = `created_by` (yoksa ilk yönetici). Mevcut `mail_account_users` atamaları kişisel modelde ne olacak? → sahibe sor (öneri: atamalar okunmaz, yalnız sahip görür).
+- [x] Mevcut hesaplar (KARAR): sahibi = hesabı ekleyen (`created_by`; yoksa ilk yönetici). `mail_account_users` atamaları ARTIK KULLANILMAZ (tablo silinmez); paylaşım yok, başkası görmek isterse kendi adına ekler.
 
 ## Analiz bulguları (kritik)
 - IMAP istemcisi (`config/mail_imap.php`) bilerek SALT OKUNUR: EXAMINE, UID SEARCH/FETCH BODY.PEEK, tek yazma APPEND (`ekle()`). LIST/SELECT/STORE/MOVE/COPY/EXPUNGE YOK. `scripts/mail_gate_static_smoke.php:86-93` bunu sabitler → yazma komutları AYRI dosyada (`config/mail_imap_yaz.php`, `MailImapYazici`), statik test "yazma yalnız bu dosyada" diye güncellenir; senkron yolu EXAMINE+PEEK kalır.
