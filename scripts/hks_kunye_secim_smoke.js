@@ -174,15 +174,27 @@ const mik = (r, no) => (r.sec.find(x => x[0] === no) || [])[1];
     return nb.height <= lh * 1.3 && no.scrollWidth <= no.clientWidth + 1 && nb.bottom <= db.top + 1 && db.bottom <= ab.top + 1 &&
       /^rusum-rozet,k-urun,kalan-fiyat,k-tarih/.test(sira);
   }));
-  // v666 PC düzeni (≥900px): kalan kilo künye no ile aynı satırda sağında, detay altında, miktar girişi sağda; satır ≤ 680px
+  // v667 PC düzeni (≥1100px): 4 kontrol tek satır (kilo·fiyat·Otomatik Dağıt·Seçimi Kaldır), künye kartları 2 sütun,
+  // kartta kalan kilo ÜSTTE + miktar girişi ALTINDA (sağ sütun), detay solda.
+  const pcKontrol = async () => sayfa.evaluate(() => {
+    const el = ['hedefKilo', 'oFiyat', 'btnDagit', 'btnSecimKaldir'].map(id => document.getElementById(id).getBoundingClientRect());
+    const ust = el.map(r => r.top + r.height / 2);
+    return Math.max(...ust) - Math.min(...ust) <= 12 && el.every((r, i) => i === 0 || r.left > el[i - 1].left);
+  });
   const pcDuzen = async () => sayfa.evaluate(() => [...document.querySelectorAll('#kunyeListe .kunye')].every(d => {
     const no = d.querySelector('.no'), detay = d.querySelector('.detay'), kalan = d.querySelector('.kalan'), mk = d.querySelector('input.miktar');
     if (!no || !detay || !kalan || !mk) return false;
-    const nb = no.getBoundingClientRect(), db = detay.getBoundingClientRect(), kb = kalan.getBoundingClientRect(), mb = mk.getBoundingClientRect(), r = d.getBoundingClientRect();
-    return Math.abs((kb.top + kb.bottom) / 2 - (nb.top + nb.bottom) / 2) <= 6 && kb.left >= nb.left && db.top >= nb.bottom - 1 &&
-      mb.left >= kb.left - 1 && mb.left >= db.right - 1 && r.width <= 681 && no.scrollWidth <= no.clientWidth + 1;
+    const nb = no.getBoundingClientRect(), db = detay.getBoundingClientRect(), kb = kalan.getBoundingClientRect(), mb = mk.getBoundingClientRect();
+    return Math.abs((kb.top + kb.bottom) / 2 - (nb.top + nb.bottom) / 2) <= 6 && kb.bottom <= mb.top + 1 && Math.abs(kb.right - mb.right) <= 3 &&
+      db.right <= mb.left + 1 && db.top >= nb.bottom - 1 && no.scrollWidth <= no.clientWidth + 1;
   }));
-  ok('v666 PC düzeni 1280: kilo künye no satırında, detay altında, giriş sağda, satır ≤680px', await pcDuzen());
+  const sutunSayisi = async () => sayfa.evaluate(() => new Set([...document.querySelectorAll('#kunyeListe .kunye')].map(d => Math.round(d.getBoundingClientRect().left))).size);
+  ok('v667 PC 1280: kilo·fiyat·Otomatik Dağıt·Seçimi Kaldır tek satırda', await pcKontrol());
+  ok('v667 PC 1280: künye kartları 2 sütun', (await sutunSayisi()) === 2);
+  ok('v667 PC 1280: kalan kilo üstte, miktar girişi altında, detay solda', await pcDuzen());
+  await sayfa.setViewportSize({ width: 1000, height: 800 });
+  ok('v667 PC 1000: künye kartları tek sütun, kilo/giriş alt alta', (await sutunSayisi()) === 1 && await pcDuzen());
+  await sayfa.setViewportSize({ width: 1280, height: 900 });
   await sayfa.setViewportSize({ width: 390, height: 800 });
   ok('v665 düzen 390: no tek satır, rüsum·ürün·fiyat·tarih, en altta kilo + giriş; taşma yok', await duzen() && await sayfa.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
   await sayfa.setViewportSize({ width: 1280, height: 900 });
