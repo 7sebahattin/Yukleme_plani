@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v675');
+    define('APP_SURUM', 'v676');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -697,6 +697,7 @@ function nav_aktif_anahtar(): ?string {
     foreach (nav_muhasebe_gruplari() as $__g) {
         if (isset($__g[2][$cur])) { $a_cari = substr($cur, 0, -4); break; }
     }
+    if ($cur === 'sebo_yukleme_bag.php') $a_cari = 'sebo_yukleme_fisleri';   // v676: Araç Yükleme Bağları, SEBO Araç Yüklemeleri girişinin alt sayfası
 
     // Sıra önemli değil: bayraklar birbirini dışlar ($a_yuk '!$cikma' taşır,
     // $a_home '!$in_hks' taşır).

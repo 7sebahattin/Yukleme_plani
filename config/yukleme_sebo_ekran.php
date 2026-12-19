@@ -1,12 +1,12 @@
 <?php
 // =========================================================
-// config/yukleme_sebo_ekran.php — Yükleme Planları (SEBO görünümü). YALNIZ records.php içinden; YALNIZ GET, yalnız okur.
+// config/yukleme_sebo_ekran.php — SEBO araç yüklemeleri ↔ palet fişi bağları. YALNIZ sebo_yukleme_bag.php içinden; YALNIZ GET, yalnız okur.
+// v676 (sahip isteği): Yükleme Planları (records.php) operasyonun eski ekranı olarak AYNEN kalır; bu görünüm ayrı sayfadadır.
 //   Liste: SEBO araç yüklemeleri (IHRACATYUKLEME aynası) — Atlas "Araç Yükleme Fişleri" sütunları, eşleme başlangıcından beri.
 //     ?bas=&bit=&belge=&parti=&cari=&plaka=&sayfa=
 //   Ayrıntı: ?ref=<SEBO REF> — palet satırları, her satırın bizdeki palet fişi, ürün/ambalaj özeti.
 // Araç yüklemesi SEBO'da yapılır ve buraya kendiliğinden gelir; bu ekranda ekleme/düzenleme/silme YOKTUR.
-// SEBO dışı eski yükleme kayıtları: records.php?eski=1 (eski liste; hiçbir kayıt silinmedi).
-// Kapı: records.php sayfa kapısı + sebo_ye_gorebilir() (yönetici ya da muhasebe.sebo_yukleme_fisleri.read, depo kısıtsız; VARSAYILAN KAPALI — diğerleri eski listeyi görür).
+// Kapı: sebo_yukleme_bag.php — sebo_ye_gorebilir() (yönetici ya da muhasebe.sebo_yukleme_fisleri.read, depo kısıtsız; VARSAYILAN KAPALI).
 // =========================================================
 declare(strict_types=1);
 
@@ -28,21 +28,21 @@ $ysKart = static function (array $c, string $tur, mixed $ref, bool $rozet = true
     if ($k['eslesen'] !== null) return '<span title="Bizde: ' . h($k['eslesen']) . '">' . $ad . '</span>';
     return $ad . ($rozet ? ' <span class="sebo-rozet sebo-yok" title="Bu SEBO kartı bizde eşlenmemiş">eşlenmemiş</span>' : '');
 };
-$ysEskiSay = sebo_ye_eski_sayi($pdo);
 $ysKilit = sebo_ye_kilit_sayi($pdo);
 
-render_header('Yükleme Planları');
+$ysSayfa = 'sebo_yukleme_bag.php';
+render_header('Araç Yükleme Bağları');
 render_flash();
 echo '<link rel="stylesheet" href="assets/sebo_esleme.css?v=' . h(APP_SURUM) . '">';
 echo '<div class="sebo-sayfa ys-sayfa">';
-echo '<div class="sebo-baslik"><h1>Yükleme Planları</h1><p class="muted">Araç yüklemeleri SEBO\'dan gelir: SEBO\'da yapılan araç yüklemesi buraya kendiliğinden düşer, '
-    . 'satırlarındaki palet fişleri bizde "yüklendi" olarak kilitlenir. Bu ekranda ekleme ya da düzeltme yapılmaz.</p></div>';
+echo '<div class="sebo-baslik"><h1>Araç Yükleme Bağları</h1><p class="muted">SEBO araç yüklemeleri ve satırlarındaki palet fişlerinin bizdeki karşılığı. Satırdaki palet fişi bizde "yüklendi" olarak '
+    . 'kilitlenir. Yalnız okunur; Yükleme Planları ekranı değişmedi.</p></div>';
 
 // ---------------------------------------------------------------- Ayrıntı
 $ysRef = isset($_GET['ref']) && is_string($_GET['ref']) && ctype_digit($_GET['ref']) ? (int)$_GET['ref'] : 0;
 if ($ysRef > 0) {
     $y = sebo_ye_satirlar($pdo, $ysRef);
-    echo '<p><a href="records.php">← Yükleme Planları</a></p>';
+    echo '<p><a href="' . $ysSayfa . '">← Araç Yükleme Bağları</a></p>';
     if ($y === null) {
         echo '<div class="card"><p>Bu araç yüklemesi SEBO aynasında yok ya da SEBO\'da silinmiş.</p></div></div>';
         render_footer();
@@ -123,10 +123,9 @@ $bilgi = [];
 $bilgi[] = '<span>' . $l['canli'] . ' araç yüklemesi' . ($l['adet'] > $l['canli'] ? ' (+' . ($l['adet'] - $l['canli']) . ' iptal)' : '') . ' · ' . h($ysGun($f['bas'])) . ($f['bit'] !== '' ? ' – ' . h($ysGun($f['bit'])) : ' sonrası') . '</span>';
 if ($ysKilit !== null) $bilgi[] = '<span>Yüklendi olarak kilitli palet fişi: <b>' . $ysKilit . '</b></span>';
 elseif (is_admin()) $bilgi[] = '<span class="sebo-eksik">Palet fişi kilidi için Şema Migrasyon › <a href="migrate.php#sebo-palet-esleme">SEBO Palet Eşleme</a> kartını çalıştırın.</span>';
-if ($ysEskiSay > 0) $bilgi[] = '<a href="records.php?eski=1">SEBO dışı eski kayıtlar (' . $ysEskiSay . ') →</a>';
 echo '<div class="card sebo-palet-durum">' . implode('', $bilgi) . '</div>';
 
-echo '<form method="get" class="card sebo-suzgec sebo-palet-suzgec" action="records.php">'
+echo '<form method="get" class="card sebo-suzgec sebo-palet-suzgec" action="' . $ysSayfa . '">'
     . '<label>Başlangıç <input type="date" name="bas" value="' . h($f['bas']) . '"></label>'
     . '<label>Bitiş <input type="date" name="bit" value="' . h($f['bit']) . '"></label>'
     . '<label>Belge no <input type="text" name="belge" value="' . h($f['belge']) . '" inputmode="numeric" maxlength="12" data-buyuk-harf="hayir"></label>'
@@ -155,7 +154,7 @@ if (!$l['satirlar']) {
         $refNum = static fn(mixed $v): string => (int)($v ?? 0) > 0 ? '<code>' . (int)$v . '</code>' : '<span class="muted">—</span>';
         echo '<tr class="' . ($iptal ? 'sebo-iptal' : '') . '">'
             . '<td>' . h($ysGun($r['tarih'])) . '</td>'
-            . '<td class="sayi"><a href="records.php?ref=' . (int)$r['sebo_ref'] . '">' . h((string)($r['belge_no'] ?? '')) . '</a>' . ($iptal ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . '</td>'
+            . '<td class="sayi"><a href="' . $ysSayfa . '?ref=' . (int)$r['sebo_ref'] . '">' . h((string)($r['belge_no'] ?? '')) . '</a>' . ($iptal ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . '</td>'
             . '<td>' . $ysKart($c, 'cari', $r['cari_ref']) . '</td>'
             . '<td>' . h((string)$r['parti_no']) . '</td>'
             . '<td>' . $ysKart($c, 'cari', $r['nakliyatci_ref'], false) . '</td>'
@@ -180,7 +179,7 @@ if (!$l['satirlar']) {
     }
     echo '</tbody></table></div>';
     if ($sayfaSay > 1) {
-        $q = static fn(int $s): string => 'records.php?' . http_build_query(array_filter(['bas' => $f['bas'], 'bit' => $f['bit'], 'belge' => $f['belge'], 'parti' => $f['parti'],
+        $q = static fn(int $s): string => $ysSayfa . '?' . http_build_query(array_filter(['bas' => $f['bas'], 'bit' => $f['bit'], 'belge' => $f['belge'], 'parti' => $f['parti'],
             'cari' => $f['cari'], 'plaka' => $f['plaka'], 'sayfa' => $s > 1 ? $s : null], static fn($v) => $v !== null && $v !== ''));
         echo '<nav class="sebo-sayfalama" aria-label="Sayfalar"><span class="muted">Sayfa ' . $f['sayfa'] . ' / ' . $sayfaSay . '</span>'
             . ($f['sayfa'] > 1 ? '<a class="btn btn-sm" href="' . h($q($f['sayfa'] - 1)) . '">← Önceki</a>' : '')
