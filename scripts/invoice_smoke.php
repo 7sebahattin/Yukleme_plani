@@ -23,7 +23,7 @@ function inv_payload(array $f = [], array $rows = null, array $ek = []): array
     $rows ??= [['no' => '1', 'pallets' => '26', 'boxes' => '4.160', 'packing' => 'PLASTIC<br>CASE', 'desc' => 'FRESH POMEGRANATE', 'gross' => '24.500 KG', 'net' => '22.500 KG', 'price' => '$0,44', 'total' => '$9.900,00']];
     return $ek + ['fields' => $f + ['invoiceNumber' => 'IHR2026000000001', 'invoiceDate' => '12.12.2026', 'exporterName' => 'Örnek Tarım A.Ş', 'buyerName' => 'Örnek Fresh Trading Co.',
         'containerNo' => 'abcu1234567', 'grandTotal' => '$9.900,00', 'buyerEmail' => 'alici@example.com'], 'rows' => $rows,
-        'logoVisible' => true, 'footerVisible' => true, 'stampVisible' => false, 'autoCalcEnabled' => true, 'partiNo' => '61-75'];
+        'logoVisible' => true, 'footerVisible' => true, 'autoCalcEnabled' => true, 'partiNo' => '61-75'];
 }
 $FIKSTUR = json_decode((string)file_get_contents(__DIR__ . '/fixtures/invoice_efatura_segmentler.json'), true);
 
@@ -43,8 +43,8 @@ ok('tarih: 12.12.2026 → 2026-12-12; geçersiz → null', invoice_tarih_coz('12
 ok('TR sayı/biçim: 22.500 → 22500, 0,4400 → 0,44, 24500 → 24.500', invoice_tr_sayi('22.500') === 22500.0 && invoice_fiyat_bicim(0.44) === '0,44' && invoice_fiyat_bicim(0.4425) === '0,4425' && invoice_tr_miktar(24500) === '24.500');
 
 echo "\n=== 2. Payload temizleme / özet / toplam ===\n";
-$p = invoice_payload_temizle(inv_payload(['kotu' => 'x', 'notes' => '<script>x</script>Not'], null, ['stampVisible' => 'true']));
-ok('bilinmeyen alan atılır, notes temizlenir, bayrak bool olur', !isset($p['fields']['kotu']) && $p['fields']['notes'] === 'Not' && $p['stampVisible'] === true);
+$p = invoice_payload_temizle(inv_payload(['kotu' => 'x', 'notes' => '<script>x</script>Not'], null, ['autoCalcEnabled' => 'false', 'firma' => 'agronatural']));
+ok('bilinmeyen alan atılır, notes temizlenir, bayrak bool olur', !isset($p['fields']['kotu']) && $p['fields']['notes'] === 'Not' && $p['autoCalcEnabled'] === false && $p['firma'] === 'agronatural' && !isset($p['stampVisible']));
 ok('partiNo büyük harf düz metin', invoice_payload_temizle(['partiNo' => '<b>61-75 parti</b>'])['partiNo'] === '61-75 PARTİ');
 ok('satır sınırı 40', count(invoice_payload_temizle(['rows' => array_fill(0, 60, ['no' => '1'])])['rows']) === INVOICE_MAX_SATIR);
 $oz = invoice_ozet($p);
@@ -232,9 +232,9 @@ ok('liste arama ?ara=', str_contains(stok_t_istek(['dosya' => 'invoice_hazirla.p
     && !str_contains(stok_t_istek(['dosya' => 'invoice_hazirla.php', 'get' => ['ara' => 'yokboyle']])['govde'], 'IHR2026000000777'));
 $E = stok_t_istek(['dosya' => 'invoice_hazirla.php', 'get' => ['id' => (string)$id1]]);
 ok('editör: A4 sayfa + büyük harf istisnası + yerel görseller (base64 yok) + başlangıç JSON (payload)', $E['kod'] === 200 && str_contains($E['govde'], 'id="invoicePage" data-buyuk-harf="hayir"')
-    && str_contains($E['govde'], 'assets/invoice/logo.png') && str_contains($E['govde'], 'assets/invoice/kase.png') && str_contains($E['govde'], 'assets/invoice/amblem.png')
+    && str_contains($E['govde'], 'assets/invoice/logo_agronatural.png') && str_contains($E['govde'], 'assets/invoice/amblem.png')
     && !str_contains($E['govde'], 'base64,') && str_contains($E['govde'], 'id="invBaslangic"') && str_contains($E['govde'], 'IHR2026000000001') && str_contains($E['govde'], 'assets/invoice.js'));
-ok('editör: araç çubuğu kontrolleri (Kaydet, Yeni, PDF, Satır, Logo, Alt Bilgi, Kaşe, Oto Hesap, JSON, E-Fatura, Sil)', count(array_filter(['btnKaydet', 'btnYeni', 'btnYazdir', 'btnSatirEkle', 'btnLogo', 'btnFooter', 'btnStamp', 'btnAutoCalc', 'btnJsonKaydet', 'jsonImportInput', 'invEfDosya', 'btnSil'], fn($b) => str_contains($E['govde'], 'id="' . $b . '"'))) === 12);
+ok('editör: araç çubuğu kontrolleri (Kaydet, Yeni, PDF, Satır, Logo, Alt Bilgi, Firma, Oto Hesap, JSON, E-Fatura, Sil)', count(array_filter(['btnKaydet', 'btnYeni', 'btnYazdir', 'btnSatirEkle', 'btnLogo', 'btnFooter', 'invFirma', 'btnAutoCalc', 'btnJsonKaydet', 'jsonImportInput', 'invEfDosya', 'btnSil'], fn($b) => str_contains($E['govde'], 'id="' . $b . '"'))) === 12);
 ok('başlangıç JSON </script> kaçışlı (payload içindeki etiketler)', !preg_match('#id="invBaslangic">[^<]*</(?!script)#', $E['govde']));
 $Y = stok_t_istek(['dosya' => 'invoice_hazirla.php', 'get' => ['id' => (string)$id1], 'admin' => false, 'perms' => $OKU]);
 ok('yalnız Gör: editör açılır ama Kaydet/Sil/E-Fatura yok, "Salt okunur"', $Y['kod'] === 200 && !str_contains($Y['govde'], 'id="btnKaydet"') && !str_contains($Y['govde'], 'id="btnSil"')
