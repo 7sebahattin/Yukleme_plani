@@ -33,3 +33,9 @@ Sidebar › **Fatura** grubu › "Invoice Hazırla" (`nav_muhasebe_gruplari()['f
 
 ## CONTAINER NO etiketi düzenlenebilir (v647 sonrası)
 `CONTAINER NO` etiketi (`data-field="containerLabel"`, `.kv-key`) contenteditable'dır: sahip bu alana bazen sipariş no, bazen konteyner, bazen plaka yazıyor. Etiket de `invoice_alan_anahtarlari()` beyaz listesindedir; eski kayıtlarda anahtar yoksa şablondaki varsayılan "CONTAINER NO" kalır (applyState yalnız gelen anahtarları yazar). Özet kolon `container_no` yalnız DEĞERİ (`containerNo`) tutar, etiketi değil.
+
+## v669: firma profilleri, sol panel, düzenlenebilir etiketler
+- **Firma seçimi** (`invoice_firmalar()` — config/invoice_core.php; TEK yer): Agronatural + Asya Fresh. Seçince üst logo (`assets/invoice/logo_agronatural.png` / `logo.png`), alt bilgi satırları + amblem + renk çubuğu ve İHRACATÇI/banka alanları yazılır; sonra elle düzenlenir. Payload'da `firma` anahtarı (beyaz liste); `firma` boş eski kayıt = eski (Asya) görünüm. Yeni firma = o diziye satır + logo dosyası. Anahtarı olmayan alana dokunulmaz, `''` alanı temizler (Asya'da banka boş: yanlış firmaya Agronatural IBAN'ı basılmasın).
+- **Kaşe & İmza KALDIRILDI** (düğme, `stampVisible`, HTML/CSS). `kase.png` dosyası yerinde (silme); eski kayıttaki `stampVisible` yok sayılır.
+- **Tüm etiketler düzenlenebilir:** `lbl*` / `th*` data-field anahtarları `invoice_alan_anahtarlari()` beyaz listesinde; yeni etiket eklersen ikisine de ekle.
+- **Sol panel:** ≥1200px sidebar yanında dikey `.inv-arac` (sticky), dar ekranda üstte yatay kart; ayrıca para birimi seçici (`invPara`), "Son satırı çoğalt", palet/koli/kg özet satırı (`invOzet`).

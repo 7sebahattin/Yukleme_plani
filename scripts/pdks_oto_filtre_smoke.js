@@ -165,7 +165,7 @@ const sunucu = http.createServer((req, res) => {
     ok('Göster düğmesi görünmüyor', await page.locator('form[data-oto-filtre] button[type=submit]').count() === 0);
     ok('Eski satır script\'i (ctd-click-row) yok, satır ortak sınıfla', await page.locator('.ctd-click-row').count() === 0 && await page.locator('tr.pdks-satir-link').count() >= 1);
     await Promise.all([page.waitForURL(/_detay\.php/, { timeout: 4000 }).catch(() => {}), page.locator('tr.pdks-satir-link td').nth(2).click()]);
-    ok('Toplu döküm satır tıkı kart dökümüne gitti', /^\/cavus_toplu_dokum_detay\.php\?session_id=1&ay=/.test(yol()), yol());
+    ok('Toplu döküm satır tıkı Mesai Detayına gitti (v669)', /^\/gunluk_isci_puantaj_detay\.php\?id=1$/.test(yol()), yol());
     await page.goto(TURL);
     await Promise.all([page.waitForURL(/ay=2020-01/, { timeout: 4000 }).catch(() => {}), page.fill('input[name=ay]', '2020-01')]);
     ok('Ay seçilince ?ay=2020-01 ile gidildi', new URL(page.url()).searchParams.get('ay') === '2020-01', page.url());

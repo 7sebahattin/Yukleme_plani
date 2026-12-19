@@ -489,3 +489,7 @@ html[data-theme="dark"] .pk-d-sorun { color: #ff9d94; }
     .pc-aksiyon { flex-wrap: wrap; row-gap: 6px; }   /* Kişiler: + Kişi ekle · Excel'den ekle · Excel indir · Yazdır dar ekranda alt satıra iner */
 }
 @media (max-width: 359px) { .pg-pen-cift { grid-template-columns: minmax(0, 1fr); } }
+
+/* v663: Çavuş Toplu Döküm'e gömülü Günlük İşçi çizelgesi — sayfaya sığdırma yok, içeriği kadar yükselir */
+.pc-gomulu .pc-grid-wrap { min-height: 0; max-height: none; }
+@media (min-width: 768px) { .pc-gomulu .pc-grid-wrap { max-height: none; min-height: 0; } }

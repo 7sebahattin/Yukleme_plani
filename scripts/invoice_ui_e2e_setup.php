@@ -30,6 +30,6 @@ if ($mod === 'sablon') {
         'buyerName' => 'ORNEK FRESH TRADING CO.', 'buyerAddr1' => 'SAMPLE ADDRESS LINE 1', 'buyerAddr2' => 'SAMPLE ADDRESS LINE 2', 'buyerCity' => 'SAMPLE CITY',
         'buyerEmail' => 'alici@example.com', 'containerNo' => 'OLDU0000001', 'notes' => 'Kayıtlı şablon notu'],
         'rows' => [['no' => '1', 'pallets' => '20', 'boxes' => '3.000', 'packing' => 'PLASTIC<br>CASE', 'desc' => 'FRESH POMEGRANATE', 'gross' => '20.000 KG', 'net' => '18.000 KG', 'price' => '$0,40', 'total' => '$7.200,00']],
-        'logoVisible' => true, 'footerVisible' => true, 'stampVisible' => true, 'autoCalcEnabled' => true, 'partiNo' => '10-20'], 1);
+        'logoVisible' => true, 'footerVisible' => true, 'autoCalcEnabled' => true, 'partiNo' => '10-20'], 1);
 }
 echo "hazir $mod\n";

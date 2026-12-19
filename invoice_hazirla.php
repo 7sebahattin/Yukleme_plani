@@ -124,25 +124,42 @@ if (!$editor) {
         'izin' => $izin,
         'bugun' => date('d.m.Y'),
         'yil' => date('Y'),
+        'firmalar' => invoice_firmalar(),
         'meta' => $kayit ? ['olusturma' => (string)($kayit['created_at'] ?? ''), 'guncelleme' => (string)($kayit['updated_at'] ?? '')] : null,
     ];
     $yazabilir = $baslangic['id'] > 0 ? $izin['edit'] : $izin['create'];
     ?>
 <script type="application/json" id="invBaslangic"><?= invoice_json_gom($baslangic) ?></script>
 
-<div class="inv-arac no-print" role="toolbar" aria-label="Fatura araçları">
+<div class="inv-duzen">
+<aside class="inv-arac no-print" role="toolbar" aria-label="Fatura araçları">
   <div class="inv-arac-grup">
-    <span class="inv-arac-baslik">Invoice</span>
-    <?php if ($yazabilir): ?><button type="button" class="inv-btn inv-btn-kaydet" id="btnKaydet" title="Ctrl+S">💾 Veritabanına Kaydet</button><?php endif; ?>
-    <button type="button" class="inv-btn inv-btn-primary" id="btnYazdir">PDF Olarak Kaydet / Yazdır</button>
-    <?php if ($izin['create']): ?><a class="inv-btn" href="invoice_hazirla.php?yeni=1" id="btnYeni">Yeni Fatura</a><?php endif; ?>
-    <button type="button" class="inv-btn" id="btnSatirEkle">+ Satır Ekle</button>
-    <button type="button" class="inv-btn inv-btn-active" id="btnLogo">Üst Logo: Açık</button>
-    <button type="button" class="inv-btn inv-btn-active" id="btnFooter">Alt Bilgi: Açık</button>
-    <button type="button" class="inv-btn" id="btnStamp">Kaşe &amp; İmza: Kapalı</button>
-    <button type="button" class="inv-btn inv-btn-active" id="btnAutoCalc">Oto Hesap: Açık</button>
+    <span class="inv-arac-baslik">Kayıt</span>
+    <?php if ($yazabilir): ?><button type="button" class="inv-btn inv-btn-kaydet" id="btnKaydet" title="Ctrl+S">💾 Kaydet</button><?php endif; ?>
+    <button type="button" class="inv-btn inv-btn-primary" id="btnYazdir">🖨 PDF / Yazdır</button>
+    <?php if ($izin['create']): ?><a class="inv-btn" href="invoice_hazirla.php?yeni=1" id="btnYeni">+ Yeni Fatura</a><?php endif; ?>
+    <a class="inv-btn" href="invoice_hazirla.php" id="btnListe">☰ Kayıtlı Faturalar</a>
   </div>
   <div class="inv-arac-grup">
+    <span class="inv-arac-baslik">Firma</span>
+    <select id="invFirma" class="inv-sec" aria-label="Firma (ihracatçı)">
+      <option value="">Firma seçin…</option>
+      <?php foreach (invoice_firmalar() as $fk => $fv): ?><option value="<?= h($fk) ?>"><?= h($fv['ad']) ?></option><?php endforeach; ?>
+    </select>
+    <button type="button" class="inv-btn" id="btnFirmaYaz" title="Seçili firmanın logo, ihracatçı, banka ve alt bilgisini yeniden yazar">↻ Firma bilgilerini yaz</button>
+    <span class="inv-arac-baslik inv-arac-alt">Para birimi</span>
+    <select id="invPara" class="inv-sec" aria-label="Para birimi"><option value="$">USD ($)</option><option value="€">EUR (€)</option><option value="£">GBP (£)</option></select>
+  </div>
+  <div class="inv-arac-grup">
+    <span class="inv-arac-baslik">Sayfa</span>
+    <button type="button" class="inv-btn inv-btn-active" id="btnLogo">Üst Logo: Açık</button>
+    <button type="button" class="inv-btn inv-btn-active" id="btnFooter">Alt Bilgi: Açık</button>
+    <button type="button" class="inv-btn inv-btn-active" id="btnAutoCalc">Oto Hesap: Açık</button>
+    <button type="button" class="inv-btn" id="btnSatirEkle">+ Satır Ekle</button>
+    <button type="button" class="inv-btn" id="btnSatirKopya" title="Son ürün satırını çoğaltır">⧉ Son Satırı Çoğalt</button>
+  </div>
+  <div class="inv-arac-grup">
+    <span class="inv-arac-baslik">Veri</span>
     <?php if ($izin['create'] || $izin['edit']): ?>
       <label class="inv-btn" for="invEfDosya" title="GİB e-fatura PDF'ini yükle, alanları doldur">📄 E-Fatura Yükle</label>
       <input type="file" id="invEfDosya" class="inv-gizli-dosya" accept="application/pdf,.pdf" data-inv-ef-dosya>
@@ -152,35 +169,35 @@ if (!$editor) {
     <input type="file" id="jsonImportInput" class="inv-gizli-dosya" accept=".json,application/json">
     <button type="button" class="inv-btn inv-btn-danger" id="btnSifirla" title="Kaydedilmiş hâline / boş şablona dön">Sıfırla</button>
     <?php if ($izin['delete'] && $baslangic['id'] > 0): ?><button type="button" class="inv-btn inv-btn-danger" id="btnSil">Sil</button><?php endif; ?>
-    <a class="inv-btn" href="invoice_hazirla.php" id="btnListe">☰ Liste</a>
   </div>
-</div>
-
+</aside>
+<div class="inv-ana">
 <div class="inv-bilgi no-print">
   <span id="invKayitBilgi"><?= $baslangic['id'] > 0 ? 'Kayıt #' . (int)$baslangic['id'] : ($baslangic['kopya'] > 0 ? 'Yeni kayıt (#' . (int)$baslangic['kopya'] . ' kopyası)' : 'Yeni kayıt') ?></span>
   <label for="invPartiNo">Parti No <input type="text" id="invPartiNo" maxlength="60" autocomplete="off" placeholder="örn. 61-75"></label>
   <span class="inv-durum temiz" id="invDurum" aria-live="polite"></span>
+  <span class="inv-ozet" id="invOzet" title="Satırların toplamı"></span>
   <?php if (!$yazabilir): ?><span>Salt okunur: kaydetme yetkiniz yok.</span><?php endif; ?>
 </div>
 <div id="invBantlar" class="no-print"></div>
-<div class="inv-ipucu no-print">Metinlere tıklayıp doğrudan düzenleyebilirsiniz. Yazdırma penceresinde <em>Kenar Boşlukları: Yok</em> ve <em>Arka Plan Grafikleri: Açık</em> seçili olmalıdır.</div>
+<div class="inv-ipucu no-print">Sayfadaki her yazıya (başlıklar ve etiketler dahil) tıklayıp düzenleyebilirsiniz. Yazdırırken <em>Kenar Boşlukları: Yok</em> ve <em>Arka Plan Grafikleri: Açık</em> seçin. Ctrl+S kaydeder.</div>
 
 <div class="inv-sahne">
   <div class="page" id="invoicePage" data-buyuk-harf="hayir">
     <div class="page-inner">
 
       <div class="header-logo" id="headerLogoWrap">
-        <img src="assets/invoice/logo.png" alt="AsyaFresh Logo">
+        <img id="invLogoImg" src="assets/invoice/logo_agronatural.png" alt="Firma logosu">
       </div>
 
       <h1 class="invoice-title" contenteditable="true" data-field="title">INVOICE</h1>
 
       <div class="meta-row">
         <div class="meta-item">
-          INVOICE NUMBER: <strong contenteditable="true" data-field="invoiceNumber" id="invoiceNumberField">IHR2026000000196</strong>
+          <span contenteditable="true" data-field="lblInvoiceNumber">INVOICE NUMBER:</span> <strong contenteditable="true" data-field="invoiceNumber" id="invoiceNumberField">IHR2026000000196</strong>
         </div>
         <div class="meta-item">
-          INVOICE DATE: <strong contenteditable="true" data-field="invoiceDate">12.12.2026</strong>
+          <span contenteditable="true" data-field="lblInvoiceDate">INVOICE DATE:</span> <strong contenteditable="true" data-field="invoiceDate">12.12.2026</strong>
         </div>
       </div>
 
@@ -191,17 +208,17 @@ if (!$editor) {
         </colgroup>
         <tr>
           <td>
-            <div class="party-label">EXPORTER</div>
+            <div class="party-label" contenteditable="true" data-field="lblExporter">EXPORTER</div>
             <div class="party-name" contenteditable="true" data-field="exporterName">AGRONATURAL TARIM SANAYİ VE TİCARET ANONİM ŞİRKETİ</div>
-            <div class="party-addr-label">Address</div>
+            <div class="party-addr-label" contenteditable="true" data-field="lblAddrExp">Address</div>
             <div class="party-line" contenteditable="true" data-field="exporterAddr1">GÖKSU MAH. ALTINOVA BUL.EKİNCİ İŞ MERKEZİ No: İÇ KAPI NO:13 07260</div>
             <div class="party-line" contenteditable="true" data-field="exporterAddr2">Kepez / Antalya / TURKEY</div>
             <div class="party-line" contenteditable="true" data-field="exporterVat">Antalya Kurumlar Vergi Dairesi VAT: 0091880872</div>
           </td>
           <td>
-            <div class="party-label">Buyer / Consignee</div>
+            <div class="party-label" contenteditable="true" data-field="lblBuyer">Buyer / Consignee</div>
             <div class="party-name" contenteditable="true" data-field="buyerName">AQUA TRADING OFFICE CO.</div>
-            <div class="party-addr-label">Address</div>
+            <div class="party-addr-label" contenteditable="true" data-field="lblAddrBuy">Address</div>
             <div class="party-line" contenteditable="true" data-field="buyerAddr1">AZIZIYA CENTRAL FRUITS AND VEGETABLE MARKET NO:50-52-54</div>
             <div class="party-line" contenteditable="true" data-field="buyerAddr2">NO: AL SAFA DISTRICT IN FRONT OF BERMANHIGH SCHOOL KHALEEJ TIME NO:4977</div>
             <div class="buyer-bottom-row">
@@ -227,15 +244,15 @@ if (!$editor) {
           </colgroup>
           <thead>
             <tr>
-              <th>NO</th>
-              <th>Q-TY OF<br>PALLETS</th>
-              <th>Q-TY OF<br>BOXES</th>
-              <th>PACKING</th>
-              <th>DESCRIPTION OF GOODS</th>
-              <th>GROSS<br>WEIGHT</th>
-              <th>NET<br>WEIGHT</th>
-              <th>PRICE PER KG<br>USD</th>
-              <th>TOTAL<br>AMOUNT</th>
+              <th contenteditable="true" data-field="thNo">NO</th>
+              <th contenteditable="true" data-field="thPallets">Q-TY OF<br>PALLETS</th>
+              <th contenteditable="true" data-field="thBoxes">Q-TY OF<br>BOXES</th>
+              <th contenteditable="true" data-field="thPacking">PACKING</th>
+              <th contenteditable="true" data-field="thDesc">DESCRIPTION OF GOODS</th>
+              <th contenteditable="true" data-field="thGross">GROSS<br>WEIGHT</th>
+              <th contenteditable="true" data-field="thNet">NET<br>WEIGHT</th>
+              <th contenteditable="true" data-field="thPrice">PRICE PER KG<br>USD</th>
+              <th contenteditable="true" data-field="thTotal">TOTAL<br>AMOUNT</th>
             </tr>
           </thead>
           <tbody id="goodsBody">
@@ -253,7 +270,7 @@ if (!$editor) {
           </tbody>
           <tbody>
             <tr class="grand-total-row">
-              <td colspan="8" class="grand-total-label">GRAND TOTAL</td>
+              <td colspan="8" class="grand-total-label" contenteditable="true" data-field="lblGrandTotal">GRAND TOTAL</td>
               <td class="grand-total-value" contenteditable="true" id="grandTotalField" data-field="grandTotal">$9.900,00</td>
             </tr>
             <tr class="details-row">
@@ -263,26 +280,22 @@ if (!$editor) {
                 <div class="details-content">
                   <table class="kv-table">
                     <tr><td class="kv-key" contenteditable="true" data-field="containerLabel">CONTAINER NO</td><td class="kv-colon">:</td><td class="kv-val kv-val-lg" contenteditable="true" data-field="containerNo">SEGU9481781</td></tr>
-                    <tr><td class="kv-key">HARVEST</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="harvest">2026</td></tr>
-                    <tr><td class="kv-key">HS CODE</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="hsCode">8109075</td></tr>
-                    <tr><td class="kv-key">TRADE MARK</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="tradeMark">ASYA FRESH</td></tr>
-                    <tr><td class="kv-key">DELIVERY TERMS</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="deliveryTerms">FOB ANTALYA</td></tr>
-                    <tr><td class="kv-key">BANK DETAILS</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="bankDetails">TÜRKİYE İŞ BANKASI A.Ş</td></tr>
-                    <tr><td class="kv-key">BANK ADDRESS</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="bankAddress">Merkez Mah. Gödene Caddesi No: 22/13 Kumluca, Antalya, TURKEY</td></tr>
-                    <tr><td class="kv-key">BRANCH</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="branch">KUMLUCA/ ANTALYA (6290) ŞUBESİ</td></tr>
-                    <tr><td class="kv-key">SWIFT CODE</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="swiftCode">ISBKTRIS</td></tr>
-                    <tr><td class="kv-key">ACCOUNT IBAN USD</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="ibanUsd">TR89 0006 4000 0026 2900 1712 81</td></tr>
-                    <tr><td class="kv-key">COUNTRY OF ORIGIN</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="countryOfOrigin">TURKEY</td></tr>
+                    <tr><td class="kv-key" contenteditable="true" data-field="lblHarvest">HARVEST</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="harvest">2026</td></tr>
+                    <tr><td class="kv-key" contenteditable="true" data-field="lblHsCode">HS CODE</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="hsCode">8109075</td></tr>
+                    <tr><td class="kv-key" contenteditable="true" data-field="lblTradeMark">TRADE MARK</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="tradeMark">ASYA FRESH</td></tr>
+                    <tr><td class="kv-key" contenteditable="true" data-field="lblDelivery">DELIVERY TERMS</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="deliveryTerms">FOB ANTALYA</td></tr>
+                    <tr><td class="kv-key" contenteditable="true" data-field="lblBankDetails">BANK DETAILS</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="bankDetails">TÜRKİYE İŞ BANKASI A.Ş</td></tr>
+                    <tr><td class="kv-key" contenteditable="true" data-field="lblBankAddress">BANK ADDRESS</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="bankAddress">Merkez Mah. Gödene Caddesi No: 22/13 Kumluca, Antalya, TURKEY</td></tr>
+                    <tr><td class="kv-key" contenteditable="true" data-field="lblBranch">BRANCH</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="branch">KUMLUCA/ ANTALYA (6290) ŞUBESİ</td></tr>
+                    <tr><td class="kv-key" contenteditable="true" data-field="lblSwift">SWIFT CODE</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="swiftCode">ISBKTRIS</td></tr>
+                    <tr><td class="kv-key" contenteditable="true" data-field="lblIban">ACCOUNT IBAN USD</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="ibanUsd">TR89 0006 4000 0026 2900 1712 81</td></tr>
+                    <tr><td class="kv-key" contenteditable="true" data-field="lblOrigin">COUNTRY OF ORIGIN</td><td class="kv-colon">:</td><td class="kv-val" contenteditable="true" data-field="countryOfOrigin">TURKEY</td></tr>
                   </table>
 
                   <div>
                     <div class="notes-area">
-                      <strong>NOTES:</strong>
+                      <strong contenteditable="true" data-field="lblNotes">NOTES:</strong>
                       <span contenteditable="true" data-field="notes">We hereby declare and certify that the contents covered by this receipt are all Turkish origin and has nothing to do with Israel what so ever and the prices are true.</span>
-                    </div>
-
-                    <div class="stamp-wrap stamp-hidden" id="stampWrap">
-                      <img src="assets/invoice/kase.png" alt="Kaşe ve İmza">
                     </div>
                   </div>
                 </div>
@@ -294,7 +307,7 @@ if (!$editor) {
       </div>
 
       <div class="footer" id="footerWrap">
-        <img class="footer-emblem" src="assets/invoice/amblem.png" alt="AsyaFresh Emblem">
+        <img class="footer-emblem" id="invAmblem" src="assets/invoice/amblem.png" alt="Firma amblemi" hidden>
         <div class="footer-text" contenteditable="true" data-field="footerLine1">
           HANCERLI MAH. DERVIS ZADE SK. NO:12 IC KAPI NO:3 Ilkadim Distrcit - Samsun City - TURKIYE
         </div>
@@ -308,6 +321,8 @@ if (!$editor) {
     <div class="footer-bar" id="footerBarWrap"></div>
   </div>
 </div>
+</div><!-- /inv-ana -->
+</div><!-- /inv-duzen -->
 <?php
 }
 ?>
