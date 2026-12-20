@@ -33,7 +33,7 @@ $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): voi
 sebo_kopru_migrate($db);
 ok('kurulum öncesi kilit tablosu yok', !sebo_ye_hazir($db));
 $r = sebo_pe_migrate($db);
-ok('SEBO Palet Eşleme kartı kilit tablosunu da kurar (4 tablo)', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 4 && in_array('sebo_yukleme_kilit', array_column($r, 'tablo'), true));
+ok('SEBO Palet Eşleme kartı kilit + başlık bağ tablosunu da kurar (5 tablo, v686)', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 5 && in_array('sebo_yukleme_kilit', array_column($r, 'tablo'), true) && in_array('sebo_yukleme_kayit', array_column($r, 'tablo'), true));
 ok('kilit tablosu hazır; sebo_pe_tablolar onu içermez (eşleştirici yeni tabloyu beklemez)', sebo_ye_hazir($db) && !isset(sebo_pe_tablolar()['sebo_yukleme_kilit']));
 ok('DDL: ALTER / DROP / FOREIGN KEY yok', !preg_match('/\b(ALTER|FOREIGN\s+KEY|DROP)\b/i', implode("\n", sebo_ye_tablolar())));
 ok('eşleştirici kapalıyken ekran modu kapalı, kilit eşitleyici çalışmaz', !sebo_ye_ekran_modu($db) && sebo_ye_kilit_esitle($db) === null);

@@ -13,6 +13,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/sebo_yukleme_kayit.php';   // v686: başlık kayıtları maliyet aramasından çıkar
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/cost_calc.php';
 
@@ -49,6 +50,8 @@ function cost_link_search(string $q, int $limit = 20): array
         r.urun       LIKE ?
     )";
     $params = [$like, $like, $like, $like, $like];
+    // v686: SEBO araç yüklemesi başlık kaydı maliyete bağlanmaz (Maliyet Oluştur için ayrı iş yapılacak)
+    if (function_exists('syk_haric_sql')) $where .= syk_haric_sql(db(), 'r');
 
     [$depo_sql, $depo_params] = depo_sql_records_in('r');
     if ($depo_sql !== '') {

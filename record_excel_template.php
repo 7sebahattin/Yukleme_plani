@@ -35,6 +35,11 @@ $st->execute([':id' => $id]);
 $record = $st->fetch();
 if (!$record) { http_response_code(404); die('Kayıt bulunamadı.'); }
 
+// v686: SEBO araç yüklemesi başlık kaydı → bağlı palet fişlerinin paletleri (stok kartı adları, SEBO dara)
+require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
+$_syk = syk_sebo_ref(db(), $id) !== null;
+$pallets = $_syk ? (syk_baslik_paletleri(db(), $id) ?? []) : null;
+if ($pallets === null) {
 $st = db()->prepare("
     SELECT p.*, kc.name AS kasa_cinsi_adi, kc.unit_dara_kg AS kasa_unit_dara,
            pt.name AS palet_tipi_adi, pt.unit_dara_kg AS palet_unit_dara
@@ -45,6 +50,7 @@ $st = db()->prepare("
 ");
 $st->execute([':r' => $id]);
 $pallets = $st->fetchAll();
+}
 
 $st_pm = db()->prepare("
     SELECT pm.*, m.id AS def_id, m.name AS material_name, m.type AS material_type
@@ -59,6 +65,7 @@ $defs_by_id  = [];
 foreach (db()->query("SELECT id, type, name FROM material_definitions")->fetchAll() as $d) {
     $defs_by_id[(int)$d['id']] = $d;
 }
+if ($_syk) $defs_by_id += syk_tanimlar($pallets);
 
 // ── Stok çıkışları (kasa+palet+sarf, ADET) — type bazında topla ──
 $use_by_type = [];   // type => adet

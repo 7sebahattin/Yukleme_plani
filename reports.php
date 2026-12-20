@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/xlsx_export.php';
+require_once __DIR__ . '/config/sebo_yukleme_kayit.php';   // v686: SEBO araç yüklemesi başlık kayıtları (paletsiz) raporlarda sayılmaz
 $auth_user = require_login();
 if (($_GET['export'] ?? '') !== '') { if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('raporlar_listeler')) { require_perm('reports.read'); } require_perm('reports.export'); }
 elseif (function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can('raporlar_listeler')) { /* B-25: raporlar_listeler.php 302 geçiş senkronu */ }
@@ -162,7 +163,7 @@ if ($type === 'yukleme' || $type === 'cikma') {
                    r.created_at
             FROM loading_records r
             LEFT JOIN loading_pallets p ON p.loading_record_id = r.id
-            WHERE r.type = :rtype";
+            WHERE r.type = :rtype" . syk_haric_sql(db(), 'r');
     $p = [':rtype' => $type];
     if ($f_firma !== '') { $sql .= " AND r.firma = :firma"; $p[':firma'] = $f_firma; }
     if ($f_durum !== '' && $type === 'yukleme') { $sql .= " AND r.durum = :durum"; $p[':durum'] = $f_durum; }
@@ -252,7 +253,7 @@ if ($type === 'yukleme' || $type === 'cikma') {
         COALESCE(SUM(CASE WHEN (p.islendi IS NULL OR p.islendi=0) THEN p.net_kg ELSE 0 END),0)      AS nis_net
         FROM loading_records r
         LEFT JOIN loading_pallets p ON p.loading_record_id = r.id
-        WHERE r.type = :rtype2";
+        WHERE r.type = :rtype2" . syk_haric_sql(db(), 'r');
     $sp2 = [':rtype2' => $type];
     if ($f_firma !== '') { $sp .= " AND r.firma = :firma2"; $sp2[':firma2'] = $f_firma; }
     if ($f_durum !== '') { $sp .= " AND r.durum = :durum2"; $sp2[':durum2'] = $f_durum; }
@@ -320,7 +321,7 @@ if ($type === 'yukleme' || $type === 'cikma') {
                    ROUND(COALESCE(SUM(p.net_kg),0),3)  AS toplam_net
             FROM loading_records r
             LEFT JOIN loading_pallets p ON p.loading_record_id = r.id
-            WHERE 1=1";
+            WHERE 1=1" . syk_haric_sql(db(), 'r');
     $p = [];
     if ($f_urun  !== '') { $sql .= " AND r.urun LIKE :urun";    $p[':urun']  = '%'.$f_urun.'%'; }
     if ($f_firma !== '') { $sql .= " AND r.firma LIKE :firma";  $p[':firma'] = '%'.$f_firma.'%'; }
@@ -353,7 +354,7 @@ if ($type === 'yukleme' || $type === 'cikma') {
                    MAX(r.tarih)                      AS son_tarih
             FROM loading_records r
             LEFT JOIN loading_pallets p ON p.loading_record_id = r.id
-            WHERE 1=1";
+            WHERE 1=1" . syk_haric_sql(db(), 'r');
     $p = [];
     if ($f_firma !== '') { $sql .= " AND r.firma LIKE :firma"; $p[':firma'] = '%'.$f_firma.'%'; }
     rpt_date_filter($sql, $p, 'r.tarih', $f_from, $f_to);
@@ -529,7 +530,7 @@ if ($type === 'yukleme' || $type === 'cikma') {
                ROUND(COALESCE(SUM(p.net_kg),0),3)  AS toplam_net
         FROM loading_records r
         LEFT JOIN loading_pallets p ON p.loading_record_id=r.id
-        WHERE " . implode(' AND ', $yw) . "
+        WHERE " . implode(' AND ', $yw) . syk_haric_sql(db(), 'r') . "
         GROUP BY r.id ORDER BY r.tarih DESC, r.id DESC LIMIT 500");
     $st->execute($yp);
     $yk_rows = $st->fetchAll();
@@ -572,7 +573,7 @@ if ($type === 'yukleme' || $type === 'cikma') {
                ROUND(COALESCE(SUM(p.net_kg),0),3)  AS toplam_net
         FROM loading_records r
         LEFT JOIN loading_pallets p ON p.loading_record_id=r.id
-        WHERE " . implode(' AND ', $cw) . "
+        WHERE " . implode(' AND ', $cw) . syk_haric_sql(db(), 'r') . "
         GROUP BY r.id ORDER BY r.tarih DESC, r.id DESC LIMIT 500");
     $st->execute($cp);
     $ck_rows = $st->fetchAll();
@@ -627,7 +628,7 @@ if ($type === 'yukleme' || $type === 'cikma') {
                ROUND({$mk_agg_net},3)         AS toplam_net
         FROM loading_records r
         LEFT JOIN loading_pallets p ON p.loading_record_id=r.id
-        WHERE " . implode(' AND ', $mkw) . "
+        WHERE " . implode(' AND ', $mkw) . syk_haric_sql(db(), 'r') . "
         GROUP BY r.id{$mk_having}
         ORDER BY r.tarih DESC, r.id DESC LIMIT 500");
     $st->execute($mkp);

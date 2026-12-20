@@ -7,6 +7,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/calc.php';
 require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
 $auth_user = require_login();
 require_perm('records.edit');
 
@@ -21,8 +22,9 @@ if ($id <= 0) {
 // Deposu boş (atanmamış) kayıtlar her depoda düzenlenebilir — taşıma öncesi kilitli kalmasın.
 $_allowed_depots = function_exists('user_allowed_depots') ? user_allowed_depots() : null;
 if ($_allowed_depots !== null) {
-    $_dp = db()->prepare("SELECT DISTINCT depo FROM loading_pallets WHERE loading_record_id = ?");
-    $_dp->execute([$id]);
+    [$_dpw, $_dpa] = syk_in(syk_palet_kayitlari(db(), $id), 'loading_record_id');   // v686: başlıkta bağlı palet fişleri
+    $_dp = db()->prepare("SELECT DISTINCT depo FROM loading_pallets WHERE $_dpw");
+    $_dp->execute($_dpa);
     $_rec_depots = array_values(array_filter(array_map(fn($d) => trim((string)$d), $_dp->fetchAll(PDO::FETCH_COLUMN)), fn($d) => $d !== ''));
     $_match = false;
     foreach ($_rec_depots as $_rd) { if (depo_in_allowed($_rd, $_allowed_depots)) { $_match = true; break; } }
@@ -34,6 +36,10 @@ if ($_allowed_depots !== null) {
 
 $errors  = [];
 $pallets = [];
+// v686: SEBO araç yüklemesi başlık kaydı → SEBO alanları kilitli (DB'deki değer korunur), yerel alanlar kaydedilir,
+// paletler bağlı palet fişlerinden salt okunur gösterilir (silinmez, yeniden yazılmaz).
+$_syk_ref = syk_sebo_ref(db(), $id);
+$form_syk = $_syk_ref !== null;
 
 // POST işlem
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -87,7 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
     }
 
-    $raw = $_POST['pallets'] ?? [];
+    $raw = $form_syk ? [] : ($_POST['pallets'] ?? []);   // v686: başlıkta gönderilen paletler yok sayılır
     if (!is_array($raw)) $raw = [];
     $computed = [];
     foreach ($raw as $rp) {
@@ -163,20 +169,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // kırpma olurdu; ikisi de olmasın (Sprint Öneri-01).
     $record = clamp_loading_record_fields($record);
 
-    // Validate
+    // v686: SEBO'dan gelen alanlar formdan alınmaz; DB'deki (SEBO'dan yazılmış) değer aynen kalır.
+    if ($form_syk) {
+        $_kil = array_values(array_intersect(syk_kilitli_alanlar(), array_keys($record)));
+        $_kst = db()->prepare('SELECT `' . implode('`, `', $_kil) . '` FROM loading_records WHERE id = ?');
+        $_kst->execute([$id]);
+        $_krow = $_kst->fetch() ?: [];
+        foreach ($_kil as $_k) $record[$_k] = $_krow[$_k] ?? ($_k === 'tarih' ? null : '');
+    }
+
+    // Validate (v686: başlıkta SEBO alanları ve paletler doğrulanmaz — kullanıcı değiştiremez)
+    if (!$form_syk) {
     if (empty($record['tarih'])) $errors[] = 'Tarih zorunludur.';
     if ($record['firma'] === '')  $errors[] = 'Firma zorunludur.';
     if ($record['urun']  === '')  $errors[] = 'Ürün zorunludur.';
+    }
     if ($edit_is_cikma) {
         $_cn_izin = cikis_nedeni_listesi();
         if (($record['cikis_nedeni'] ?? '') === '' || !in_array($record['cikis_nedeni'], $_cn_izin, true)) {
             $errors[] = 'Çıkış nedeni seçilmelidir.';
         }
     }
-    $errors = array_merge($errors, validate_pallet_rows($computed));
-    role_require_pallet_depots($computed);
+    if (!$form_syk) {
+        $errors = array_merge($errors, validate_pallet_rows($computed));
+        role_require_pallet_depots($computed);
+    }
 
-    if (empty($errors)) {
+    if (empty($errors) && !$form_syk) {
         ensure_definition('firma', $record['firma']);
         ensure_definition('urun',  $record['urun']);
         if ($record['urun_cesidi'] !== '') ensure_definition('urun_cesidi', $record['urun_cesidi']);
@@ -284,7 +303,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $st->execute($upd_params);
             }
 
-            // Paletleri sıfırdan yaz
+            // Paletleri sıfırdan yaz (v686: SEBO başlığında atlanır — paletler bağlı palet fişlerinindir)
+            if (!$form_syk) {
             $pdo->prepare("DELETE FROM loading_pallets WHERE loading_record_id=:r")
                 ->execute([':r' => $id]); // pallet_materials cascade ile silinir
 
@@ -334,9 +354,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ]);
                 }
             }
+            }
 
             $pdo->commit();
-            sync_malzeme_kullanim($id);
+            if (!$form_syk) sync_malzeme_kullanim($id);
             audit_log_event('update', 'records', $id,
                 $_audit_old ?: null,
                 ['firma' => $record['firma'], 'tarih' => $record['tarih'], 'urun' => $record['urun']]
@@ -354,7 +375,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // POST hata durumu: gönderilen değerleri form için hazırla
     $record['id']   = $id;
     $record['type'] = $edit_type;
-    $pallets = $computed;
+    $pallets = $form_syk ? (syk_baslik_paletleri(db(), $id) ?? []) : $computed;
 }
 
 // GET — kayıt yükle (POST hata durumunda atlanır)
@@ -374,9 +395,13 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         }
     }
 
+    if ($form_syk) {
+        $pallets = syk_baslik_paletleri(db(), $id) ?? [];
+    } else {
     $st = db()->prepare("SELECT * FROM loading_pallets WHERE loading_record_id=:r ORDER BY sira_no, id");
     $st->execute([':r' => $id]);
     $pallets = $st->fetchAll();
+    }
 
     $st_pm = db()->prepare("SELECT * FROM pallet_materials WHERE loading_pallet_id=:p");
     foreach ($pallets as &$p) {

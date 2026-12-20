@@ -1,0 +1,327 @@
+<?php
+// =========================================================
+// config/sebo_yukleme_kayit.php — SEBO araç yüklemesinin bizdeki BAŞLIK kaydı (v686).
+// Sahip isteği (2026-12-20): Yükleme Planı (record_view.php?sebo=REF) ekranına eski düğmeler geri gelsin
+// (Düzenle · Yazdır · Özet Yazdır · Excel İndir · Malzeme Çıkışı · Kalan Palet Hesapla); düğmelerin çalışma ilkesi
+// bozulmasın, yalnız alan uyuşmazlıkları giderilsin. Maliyet Oluştur bu kayıtlarda gizli.
+//
+// Yol: her SEBO araç yüklemesi için bizde TEK bir loading_records satırı (type='yukleme', paletsiz başlık) açılır,
+// bağ tablosu sebo_yukleme_kayit (sebo_ref ↔ loading_record_id) tutar. Eski düğmeler bu kayıt numarasıyla çalışır.
+// Paletler başlığa KOPYALANMAZ: bağlı palet fişlerinin (sebo_palet_bag) kendi paletleri okunur.
+// Kasa/palet adı ve birim dara stok kartından (kasa_stok_id / palet_stok_id) gelir; Palet No = SEBO palet fişi no.
+// SEBO'ya hiçbir şey yazılmaz; SEBO tablolarına dokunulmaz; hiçbir kayıt silinmez.
+// Bağ tablosu yoksa (migrate.php › SEBO Palet Eşleme kartı çalışmadıysa) hiçbir şey açılmaz, ekran salt okunur kalır.
+// =========================================================
+declare(strict_types=1);
+
+if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
+
+const SYK_TABLO = 'sebo_yukleme_kayit';
+
+/** Bağ tablosu DDL (yalnız ekleyici; ALTER / yabancı anahtar yok). sebo_ye_tablolar() bunu da kurar. */
+function syk_ddl(): string
+{
+    return "CREATE TABLE IF NOT EXISTS `sebo_yukleme_kayit` (
+  `sebo_ref`            BIGINT         NOT NULL PRIMARY KEY,
+  `loading_record_id`   INT            NOT NULL,
+  `olusturma`           DATETIME       NOT NULL,
+  UNIQUE KEY `uq_syk_kayit_rec` (`loading_record_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC";
+}
+
+/** Bağ tablosu var mı? (yalnız "var" sonucu önbelleklenir) */
+function syk_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        $pdo->query('SELECT 1 FROM `' . SYK_TABLO . '` LIMIT 0');
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
+/**
+ * SEBO araç yüklemesi görünümünü bu kullanıcı açabilir mi (eşleştirici açık + SEBO araç yüklemeleri yetkisi, depo kısıtı yok)?
+ * Başlık kayıtları SEBO verisidir; role_require_record_access her sayfada bu kapıyı uygular.
+ */
+function syk_gorebilir(PDO $pdo): bool
+{
+    if (!function_exists('sebo_ye_gorebilir') || !function_exists('sebo_pe_acik')) require_once __DIR__ . '/yukleme_sebo_gorunum.php';
+    return sebo_ye_ekran_modu($pdo) && sebo_ye_gorebilir();
+}
+
+/**
+ * Başlığa bağlı palet fişlerinden biri kullanıcı tarafından kilitlenmiş mi? (SEBO yükleme kilidi — locked_by boş — sayılmaz:
+ * araçtaki her palet fişi o kilittedir; başlığın kendi kilidi ayrıca bakılır.)
+ */
+function syk_bagli_kilitli(PDO $pdo, int $rid): bool
+{
+    if (syk_sebo_ref($pdo, $rid) === null) return false;
+    [$w, $par] = syk_in(syk_palet_kayitlari($pdo, $rid), 'id');
+    $st = $pdo->prepare("SELECT COUNT(*) FROM loading_records WHERE $w AND locked_at IS NOT NULL AND locked_by IS NOT NULL");
+    $st->execute($par);
+    return (int)$st->fetchColumn() > 0;
+}
+
+/** Bu kayıt bir SEBO araç yüklemesinin başlığı mı? → SEBO REF; değilse null. */
+function syk_sebo_ref(PDO $pdo, int $rid): ?int
+{
+    if ($rid <= 0 || !syk_hazir($pdo)) return null;
+    try {
+        $st = $pdo->prepare('SELECT sebo_ref FROM `' . SYK_TABLO . '` WHERE loading_record_id = ?');
+        $st->execute([$rid]);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (int)$v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+/** SEBO REF'in başlık kaydı (yoksa null). */
+function syk_kayit_id(PDO $pdo, int $ref): ?int
+{
+    if ($ref <= 0 || !syk_hazir($pdo)) return null;
+    try {
+        $st = $pdo->prepare('SELECT loading_record_id FROM `' . SYK_TABLO . '` WHERE sebo_ref = ?');
+        $st->execute([$ref]);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (int)$v;
+    } catch (PDOException $e) {
+        return null;
+    }
+}
+
+/** SEBO'dan gelen başlık alanları: Düzenle'de kilitli, her açılışta SEBO'dan tazelenir. */
+function syk_kilitli_alanlar(): array
+{
+    return ['tarih', 'firma', 'parti_no', 'urun', 'nakliye_sirketi', 'sofor_adi', 'telefon', 'on_plaka', 'arka_plaka', 'etiket'];
+}
+
+/**
+ * ysg_veri() sonucu → loading_records alanları.
+ * Firma←cari · Nakliye Şirketi←Nakliyatçı · Şoför · Telefon←Tel · Ön Plaka←Plaka · Arka Plaka←Dorse · Not←Notlar.
+ * @return array<string,?string>
+ */
+function syk_baslik_degerleri(array $b): array
+{
+    $t = trim((string)($b['tarih'] ?? ''));
+    $tarih = preg_match('/^\d{4}-\d{2}-\d{2}/', $t) ? substr($t, 0, 10) : null;
+    $s = static fn(string $k): string => trim((string)($b[$k] ?? ''));
+    $parti = $b['parti_no'] ?? '';
+    if (is_float($parti) || (is_string($parti) && preg_match('/^\d+\.0+$/', $parti))) $parti = (string)(int)$parti;
+    $d = [
+        'tarih'           => $tarih,
+        'firma'           => $s('cari_ad'),
+        'parti_no'        => trim((string)$parti),
+        'urun'            => $s('urun_ad'),
+        'nakliye_sirketi' => $s('nakliyatci_ad'),
+        'sofor_adi'       => $s('sofor'),
+        'telefon'         => $s('sofor_tel'),
+        'on_plaka'        => $s('plaka'),
+        'arka_plaka'      => $s('dorse'),
+        'etiket'          => $s('notlar'),
+    ];
+    return function_exists('clamp_loading_record_fields') ? clamp_loading_record_fields($d) : $d;
+}
+
+/**
+ * SEBO araç yüklemesinin başlık kaydını bul ya da aç; SEBO alanlarını tazele (yerel alanlara dokunmaz).
+ * $b = ysg_veri() sonucu. Bağ tablosu yoksa null (hiçbir şey yazılmaz).
+ */
+function syk_kayit_hazirla(PDO $pdo, array $b): ?int
+{
+    $ref = (int)($b['sebo_ref'] ?? 0);
+    if ($ref <= 0 || !syk_hazir($pdo)) return null;
+    if ((int)($b['silindi'] ?? 0) === 1 || (int)($b['iptal'] ?? 0) === 1) return null;   // SEBO'da silinmiş/iptal → yalnız salt okunur görünüm
+    $deg = syk_baslik_degerleri($b);
+    $alanlar = array_keys($deg);
+    $rid = syk_kayit_id($pdo, $ref);
+    if ($rid !== null) {
+        try {
+            $st = $pdo->prepare('SELECT locked_at, ' . implode(', ', $alanlar) . ' FROM loading_records WHERE id = ?');
+            $st->execute([$rid]);
+            $mev = $st->fetch(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            error_log('[syk_kayit_hazirla] ' . $e->getMessage());
+            return $rid;                                   // tazelenemese de mevcut başlık açılır
+        }
+        if ($mev !== false) {
+            if (!empty($mev['locked_at'])) return $rid;   // kilitli başlık tazelenmez (kilit anındaki değerler kalır)
+            $fark = [];
+            foreach ($deg as $k => $v) if ((string)($mev[$k] ?? '') !== (string)($v ?? '')) $fark[$k] = $v;
+            if ($fark) {
+                $set = implode(', ', array_map(static fn($k) => "$k = ?", array_keys($fark)));
+                try { $pdo->prepare("UPDATE loading_records SET $set WHERE id = ?")->execute(array_merge(array_values($fark), [$rid])); }
+                catch (PDOException $e) { error_log('[syk_kayit_hazirla] ' . $e->getMessage()); }
+            }
+            return $rid;
+        }
+        // Başlık kaydı bizde yok olmuş (elle silinmiş) → yenisini açıp bağı ona çevir (bağ satırı silinmez, güncellenir).
+    }
+    $pdo->beginTransaction();
+    try {
+        $ph = implode(', ', array_fill(0, count($alanlar), '?'));
+        $pdo->prepare("INSERT INTO loading_records (type, " . implode(', ', $alanlar) . ") VALUES ('yukleme', $ph)")
+            ->execute(array_values($deg));
+        $yeni = (int)$pdo->lastInsertId();
+        if ($rid !== null) {
+            // Yalnız bağ hâlâ silinmiş kaydı gösteriyorsa çevrilir; aynı anda açan başka biri çevirmişse geri alınır, onunki kullanılır.
+            $up = $pdo->prepare('UPDATE `' . SYK_TABLO . '` SET loading_record_id = ? WHERE sebo_ref = ? AND loading_record_id = ?');
+            $up->execute([$yeni, $ref, $rid]);
+            if ($up->rowCount() !== 1) throw new PDOException('bağ başka açılışta çevrildi');
+        } else {
+            $pdo->prepare('INSERT INTO `' . SYK_TABLO . '` (sebo_ref, loading_record_id, olusturma) VALUES (?, ?, ?)')
+                ->execute([$ref, $yeni, date('Y-m-d H:i:s')]);
+        }
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        // Aynı anda iki açılış: diğeri bağı kurmuş olabilir.
+        $baska = syk_kayit_id($pdo, $ref);
+        if ($baska !== null && $baska !== $rid) return $baska;
+        error_log('[syk_kayit_hazirla] ' . $e->getMessage());
+        return null;
+    }
+    if (function_exists('audit_log_event')) {
+        try { audit_log_event('sebo_yukleme_baslik', 'records', $yeni, null, ['sebo_ref' => $ref, 'firma' => $deg['firma']]); } catch (Throwable $e) { /* günlük yazılamasa da sayfa açılır */ }
+    }
+    return $yeni;
+}
+
+/**
+ * Kaydın paletlerinin bulunduğu kayıtlar. SEBO başlığında: araç yüklemesindeki palet fişlerinin bizdeki kayıtları
+ * (SEBO satır sırasıyla); diğer kayıtlarda kaydın kendisi.
+ * @return list<int>
+ */
+function syk_palet_kayitlari(PDO $pdo, int $rid): array
+{
+    $ref = syk_sebo_ref($pdo, $rid);
+    if ($ref === null) return [$rid];
+    try {
+        $st = $pdo->prepare("SELECT b.loading_record_id FROM sebo_yukleme_detaylari d
+            JOIN sebo_palet_bag b ON b.sebo_ref = d.paletfisi_ref
+            JOIN sebo_yukleme_fisleri y ON y.sebo_ref = d.belge_ref AND y.silindi = 0 AND y.iptal = 0
+            WHERE d.belge_ref = ? AND d.paletfisi_ref > 0 AND b.loading_record_id IS NOT NULL AND b.loading_record_id <> ?
+              AND (b.durum IS NULL OR b.durum NOT IN ('silindi', 'iptal'))
+            GROUP BY b.loading_record_id ORDER BY MIN(d.satir_no), MIN(d.sebo_ref)");
+        $st->execute([$ref, $rid]);
+        return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    } catch (PDOException $e) {
+        return [];
+    }
+}
+
+/**
+ * "kolon IN (?,…)" parçası, parametreleri ve aynı sırayı koruyan ORDER BY parçası. Boş listede hiçbir satır gelmez.
+ * @param list<int> $ids @return array{0:string,1:list<int>,2:string}
+ */
+function syk_in(array $ids, string $kolon): array
+{
+    $ids = array_values(array_unique(array_map('intval', $ids)));
+    if (!$ids) return ['1 = 0', [], '1'];
+    $sira = 'CASE ' . $kolon;
+    foreach ($ids as $i => $id) $sira .= ' WHEN ' . $id . ' THEN ' . $i;   // kimlikler intval'lı; FIELD() yerine taşınabilir CASE
+    return [$kolon . ' IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', $ids, $sira . ' END'];
+}
+
+/**
+ * SEBO başlığının paletleri, record_view / print_loading / record_excel_template'in beklediği şekilde
+ * (p.* + kasa_cinsi_adi/_kg + palet_tipi_adi/_kg + kasa_unit_dara/palet_unit_dara). Başlık değilse null.
+ * Stok kartlı paletlerde kasa_cinsi_id / palet_tipi_id = -stok kartı id (yalnız ekran/çıktı içindir, hiçbir yere yazılmaz);
+ * syk_tanimlar() bu sahte kimliklerin tanımlarını verir. Palet No = SEBO palet fişi belge no.
+ * @return list<array<string,mixed>>|null
+ */
+function syk_baslik_paletleri(PDO $pdo, int $rid): ?array
+{
+    if (syk_sebo_ref($pdo, $rid) === null) return null;
+    $ids = syk_palet_kayitlari($pdo, $rid);
+    [$w, $par, $sira] = syk_in($ids, 'p.loading_record_id');
+    $st = $pdo->prepare("SELECT p.*, kc.name AS kasa_cinsi_adi, kc.unit_dara_kg AS kasa_cinsi_kg,
+            pt.name AS palet_tipi_adi, pt.unit_dara_kg AS palet_tipi_kg
+        FROM loading_pallets p
+        LEFT JOIN material_definitions kc ON kc.id = p.kasa_cinsi_id
+        LEFT JOIN material_definitions pt ON pt.id = p.palet_tipi_id
+        WHERE $w ORDER BY $sira, p.sira_no, p.id");
+    $st->execute($par);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rows) return [];
+
+    // Palet No = SEBO palet fişi belge no
+    $no = [];
+    try {
+        [$w2, $par2] = syk_in($ids, 'b.loading_record_id');
+        $st = $pdo->prepare("SELECT b.loading_record_id, f.belge_no FROM sebo_palet_bag b LEFT JOIN sebo_palet_fisleri f ON f.sebo_ref = b.sebo_ref WHERE $w2");
+        $st->execute($par2);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) {
+            if ($x['belge_no'] !== null && $x['belge_no'] !== '') $no[(int)$x['loading_record_id']] = (string)(int)$x['belge_no'];
+        }
+    } catch (PDOException $e) { /* belge no okunamazsa bizdeki palet no kalır */ }
+
+    // Kasa / palet adı ve birim darası stok kartından (eski tanım varsa o kalır)
+    $adli = $rows;
+    if (!function_exists('palet_fisleri_satir_adlari')) require_once __DIR__ . '/palet_fisleri_core.php';
+    if (!function_exists('stok_hazir')) require_once __DIR__ . '/stok_core.php';            // ad/dara okuması stok çekirdeğini ister
+    if (!function_exists('stok_ek_hazir') && is_file(__DIR__ . '/stok_ek_sema.php')) require_once __DIR__ . '/stok_ek_sema.php';
+    try { $adli = palet_fisleri_satir_adlari($pdo, $rows); } catch (Throwable $e) { /* ad çözülemezse boş kalır */ }
+
+    foreach ($rows as $i => &$p) {
+        $a = $adli[$i] ?? $p;
+        if (isset($no[(int)$p['loading_record_id']])) $p['palet_no'] = $no[(int)$p['loading_record_id']];
+        $ks = (int)($p['kasa_stok_id'] ?? 0);
+        if (empty($p['kasa_cinsi_id']) && $ks > 0) {
+            $p['kasa_cinsi_id'] = -$ks;
+            $p['kasa_cinsi_adi'] = (string)($a['kasa_adi'] ?? '');
+            $p['kasa_cinsi_kg'] = (float)($a['kasa_birim'] ?? 0);
+        }
+        $ps = (int)($p['palet_stok_id'] ?? 0);
+        if (empty($p['palet_tipi_id']) && $ps > 0) {
+            $p['palet_tipi_id'] = -$ps;
+            $p['palet_tipi_adi'] = (string)($a['palet_adi'] ?? '');
+            $p['palet_tipi_kg'] = (float)($a['palet_birim'] ?? 0);
+        }
+        $p['kasa_unit_dara'] = $p['kasa_cinsi_kg'];
+        $p['palet_unit_dara'] = $p['palet_tipi_kg'];
+    }
+    unset($p);
+    return $rows;
+}
+
+/**
+ * syk_baslik_paletleri()'nin sahte (eksi) kasa/palet kimlikleri için tanımlar — $defs_by_id'ye += ile eklenir,
+ * böylece stok çıkışları / dara dağılımı eski hesapla aynen çıkar.
+ * @return array<int,array{id:int,type:string,name:string,unit_dara_kg:float}>
+ */
+function syk_tanimlar(array $pallets): array
+{
+    $o = [];
+    foreach ($pallets as $p) {
+        foreach ([['kasa_cinsi_id', 'kasa_cinsi', 'kasa_cinsi_adi', 'kasa_cinsi_kg'], ['palet_tipi_id', 'palet_tipi', 'palet_tipi_adi', 'palet_tipi_kg']] as [$kol, $tip, $ad, $kg]) {
+            $id = (int)($p[$kol] ?? 0);
+            if ($id >= 0 || isset($o[$id])) continue;
+            $o[$id] = ['id' => $id, 'type' => $tip, 'name' => (string)($p[$ad] ?? ''), 'unit_dara_kg' => (float)($p[$kg] ?? 0)];
+        }
+    }
+    return $o;
+}
+
+/** record_totals() ile aynı anahtarlar, palet listesinden. */
+function syk_toplamlar(array $pallets): array
+{
+    $t = ['palet_count' => count($pallets), 'toplam_kasa' => 0, 'toplam_brut' => 0.0, 'toplam_dara' => 0.0, 'toplam_net' => 0.0];
+    foreach ($pallets as $p) {
+        $t['toplam_kasa'] += (int)($p['kasa_adeti'] ?? 0);
+        $t['toplam_brut'] += (float)($p['brut_kg'] ?? 0);
+        $t['toplam_dara'] += (float)($p['dara_kg'] ?? 0);
+        $t['toplam_net']  += (float)($p['net_kg'] ?? 0);
+    }
+    return $t;
+}
+
+/** Liste/sayım sorgularından başlık kayıtlarını çıkaran parça (bağ tablosu yoksa boş). */
+function syk_haric_sql(PDO $pdo, string $alias): string
+{
+    return syk_hazir($pdo) ? " AND NOT EXISTS (SELECT 1 FROM `" . SYK_TABLO . "` _syk WHERE _syk.loading_record_id = $alias.id)" : '';
+}

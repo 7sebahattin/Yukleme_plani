@@ -1332,7 +1332,8 @@ function ekranAlti() {
 
     /* Form gönder */
     formEl.addEventListener('submit', e => {
-        if (!pallets.length) {
+        // v686: SEBO araç yüklemesi başlığında paletler bağlı palet fişlerindedir → uyarı sorulmaz
+        if (!pallets.length && formEl.dataset.sykBaslik !== '1') {
             if (!confirm('Hiç palet satırı yok. Yine de kaydedilsin mi?')) {
                 e.preventDefault();
                 return;
