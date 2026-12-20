@@ -155,15 +155,67 @@ ok('Malzeme Çıkışı: palet sorguları kapsamı kullanır; başlıkta dara/ne
 ok('palet satırı silinmedi', $say('loading_pallets') === $palet0 && (string)$tek('SELECT SUM(dara_kg) FROM loading_pallets') === $dara0);
 
 echo "\n=== 7. Düzenle ===\n";
-$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'get' => ['id' => (string)$h], 'perms' => ['records.read', 'records.edit', 'records.loading.read', 'records.loading.edit']]);
+$_yt = ['records.read', 'records.edit', 'records.loading.read', 'records.loading.edit'];
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'get' => ['id' => (string)$h], 'perms' => $_yt]);
 $gv = (string)$g['govde'];
-ok('Düzenle açılır: SEBO alanları kilitli, salt okunur palet tablosu', $g['kod'] === 200 && preg_match('/name="sofor_adi"[^>]*disabled/', $gv) && preg_match('/name="firma"[^>]*disabled/', $gv)
-    && str_contains($gv, 'syk-palet-tablo') && str_contains($gv, 'data-syk-baslik="1"') && !preg_match('/name="gumruk"[^>]*disabled/', $gv), (string)$g['hata'] . ' ' . mb_substr($gv, 0, 600));
+$_pl = preg_match('#<script id="palletsInit" type="application/json">(.*?)</script>#s', $gv, $_m) ? (array)json_decode($_m[1], true) : [];
+ok('v691 Düzenle: SEBO alanları kilitli, eski palet kartları (salt okunur tablo yok)', $g['kod'] === 200 && preg_match('/name="sofor_adi"[^>]*disabled/', $gv) && preg_match('/name="firma"[^>]*disabled/', $gv)
+    && !str_contains($gv, 'syk-palet-tablo') && str_contains($gv, 'data-sebo-form="1"') && str_contains($gv, 'id="palletList"') && !preg_match('/name="gumruk"[^>]*disabled/', $gv), (string)$g['hata'] . ' ' . mb_substr($gv, 0, 600));
+ok('v691 Düzenle: paletler bağlı palet fişlerinden; Palet No = SEBO belge no; kasa/palet = -stok kartı id', count($_pl) === 2 && in_array('1101', array_column($_pl, 'palet_no'), true)
+    && (int)$_pl[0]['kasa_cinsi_id'] === -$kasa && (int)$_pl[0]['palet_tipi_id'] === -$palet && (int)$_pl[0]['sebo_pid'] > 0, json_encode($_pl, JSON_UNESCAPED_UNICODE));
+ok('v691 Düzenle: kasa/palet listesi stok kartları, depo listesi SEBO depoları; Yeni Palet / Yapıştır yok', str_contains($gv, '"id":-' . $kasa) && str_contains($gv, 'PLASTİK KASA') && str_contains($gv, 'MERKEZ DEPO')
+    && !str_contains($gv, 'id="addPalletBtn"') && !str_contains($gv, 'id="yapistirAcBtn"') && str_contains($gv, 'id="topluAcBtn"'));
+$_p1 = $db->query("SELECT * FROM loading_pallets WHERE loading_record_id = " . (int)$r1)->fetch();
+$_p2 = $db->query("SELECT * FROM loading_pallets WHERE loading_record_id = " . (int)$r2)->fetch();
+$_gonder = static fn(array $p, array $ek = []): array => $ek + ['sebo_pid' => (string)$p['id'], 'palet_no' => '', 'kasa_adeti' => (string)$p['kasa_adeti'], 'brut_kg' => (string)$p['brut_kg'],
+    'kasa_cinsi_id' => (string)(-(int)$p['kasa_stok_id']), 'palet_tipi_id' => (string)(-(int)$p['palet_stok_id']), 'urun_cinsi' => (string)$p['urun_cinsi'], 'depo' => (string)$p['depo']];
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h, 'gumruk' => 'YENİ GÜMRÜK',
+    'pallets' => [['palet_no' => '1', 'kasa_adeti' => '5', 'brut_kg' => '100']]], 'perms' => $_yt]);
+ok('v691 kaydet: SEBO bağı olmayan yeni palet reddedilir, hiçbir şey yazılmaz', $tek('SELECT gumruk FROM loading_records WHERE id = ?', [$h]) !== 'YENİ GÜMRÜK' && $say('loading_pallets') === $palet0
+    && str_contains((string)$g['govde'], 'yeni palet eklenemez'));
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h, 'firma' => 'BAŞKA FİRMA', 'sofor_adi' => 'BAŞKA ŞOFÖR', 'gumruk' => 'YENİ GÜMRÜK',
-    'pallets' => [['palet_no' => '1', 'kasa_adeti' => '5', 'brut_kg' => '100']]], 'perms' => ['records.read', 'records.edit', 'records.loading.read', 'records.loading.edit']]);
+    'pallets' => [$_gonder($_p1, ['brut_kg' => '950']), $_gonder($_p2, ['kasa_adeti' => '50'])]], 'perms' => $_yt]);
 $rec = $db->query("SELECT * FROM loading_records WHERE id = " . (int)$h)->fetch();
 ok('kaydet: yerel alan yazılır, SEBO alanları DB değeriyle kalır', $rec['gumruk'] === 'YENİ GÜMRÜK' && $rec['sofor_adi'] === 'ÖRNEK ŞOFÖR' && $rec['firma'] !== 'BAŞKA FİRMA', (string)$g['hata'] . ' ' . json_encode($g['basliklar']) . json_encode($g['flash'], JSON_UNESCAPED_UNICODE) . (preg_match_all('/class="(?:flash|err|error|alert)[^"]*"[^>]*>(.*?)<\//s', (string)$g['govde'], $_m) ? implode(' | ', $_m[1]) : ''));
-ok('kaydet: gönderilen paletler yok sayılır, bağlı paletlere dokunulmaz', $say('loading_pallets', 'loading_record_id = ?', [$h]) === 0 && $say('loading_pallets') === $palet0);
+$_y1 = $db->query("SELECT * FROM loading_pallets WHERE id = " . (int)$_p1['id'])->fetch();
+$_y2 = $db->query("SELECT * FROM loading_pallets WHERE id = " . (int)$_p2['id'])->fetch();
+ok('v691 kaydet: paletler yerinde güncellenir (aynı id, aynı palet fişi kaydı, SEBO satır bağı korunur)', $say('loading_pallets') === $palet0 && (int)$_y1['loading_record_id'] === $r1 && (int)$_y2['loading_record_id'] === $r2
+    && $say('loading_pallets', 'loading_record_id = ?', [$h]) === 0 && $say('sebo_palet_bag_satir', 'loading_pallet_id IN (?, ?)', [(int)$_p1['id'], (int)$_p2['id']]) === 2);
+ok('v691 kaydet: kasa adeti/kasa/palet aynıysa SEBO darası kalır, brüt/net güncellenir', abs((float)$_y1['brut_kg'] - 950) < 0.001 && abs((float)$_y1['dara_kg'] - (float)$_p1['dara_kg']) < 0.001 && abs((float)$_y1['net_kg'] - (950 - (float)$_p1['dara_kg'])) < 0.001, json_encode($_y1));
+ok('v691 kaydet: kasa adeti değişince dara stok kartı birim daralarıyla (50 × 1,8 + 25 = 115)', (int)$_y2['kasa_adeti'] === 50 && abs((float)$_y2['dara_kg'] - 115) < 0.001 && abs((float)$_y2['net_kg'] - ((float)$_y2['brut_kg'] - 115)) < 0.001, json_encode($_y2));
+ok('v691 kaydet: audit sebo_palet_guncellenen', (int)$tek("SELECT COUNT(*) FROM audit_log WHERE new_values LIKE '%sebo_palet_guncellenen%'") >= 1);
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h, 'pallets' => [$_gonder($_y1, ['depo' => 'OLMAYAN DEPO'])]], 'perms' => $_yt]);
+ok('v691 kaydet: SEBO depoları dışında depo reddedilir; gönderilmeyen palet silinmez', str_contains((string)$g['govde'], 'SEBO depoları arasında yok') && $say('loading_pallets') === $palet0);
+$_pi = static function (string $gv): array { return preg_match('#<script id="palletsInit" type="application/json">(.*?)</script>#s', $gv, $_m) ? (array)json_decode($_m[1], true) : []; };
+$db->prepare('UPDATE loading_pallets SET kasa_cinsi_id = 99 WHERE id = ?')->execute([(int)$_y1['id']]);
+$_a0 = $say('audit_log');
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h, 'gumruk' => 'GÜMRÜK 2',
+    'pallets' => [$_gonder($_y1, ['brut_kg' => '955']), $_gonder($_y2)]], 'perms' => $_yt]);
+$_z1 = $db->query("SELECT * FROM loading_pallets WHERE id = " . (int)$_y1['id'])->fetch();
+ok('v691 kaydet: stok kartı yazılan satırda eski kasa tanımı kimliği boşaltılır (görünüm/yazdır eski adı göstermez)', abs((float)$_z1['brut_kg'] - 955) < 0.001 && $_z1['kasa_cinsi_id'] === null, json_encode($_z1));
+ok('v691 kaydet: değişmeyen palet yazılmaz, audit yalnız değişeni sayar', str_contains((string)$tek("SELECT new_values FROM audit_log WHERE new_values LIKE '%sebo_palet_guncellenen%' ORDER BY id DESC LIMIT 1"), '"sebo_palet_guncellenen":1'));
+$db->prepare('UPDATE loading_pallets SET kasa_stok_id = NULL, kasa_cinsi_id = 99 WHERE id = ?')->execute([(int)$_y2['id']]);
+$_y2b = $db->query("SELECT * FROM loading_pallets WHERE id = " . (int)$_y2['id'])->fetch();
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h,
+    'pallets' => [$_gonder($_y2b, ['kasa_adeti' => '51', 'kasa_cinsi_id' => '', 'brut_kg' => '901'])]], 'perms' => $_yt]);
+$_pe = $_pi((string)$g['govde']);
+$_pe2 = array_values(array_filter($_pe, static fn($x) => (int)($x['sebo_pid'] ?? 0) === (int)$_y2['id']))[0] ?? [];
+ok('v691 kaydet: eski kasa tanımlı (kartsız) satırda dara yeniden hesaplanacaksa kasa kartı istenir, yazılmaz', str_contains((string)$g['govde'], 'kasa cinsi stok kartı seçilmeli') && (int)$tek('SELECT kasa_adeti FROM loading_pallets WHERE id = ?', [(int)$_y2['id']]) === 50);
+ok('v691 kaydet hatası: form gönderilen değerlerle yeniden dolar (DB değeriyle değil)', (int)($_pe2['kasa_adeti'] ?? 0) === 51 && abs((float)($_pe2['brut_kg'] ?? 0) - 901) < 0.001, json_encode($_pe2));
+$db->prepare('UPDATE loading_pallets SET kasa_stok_id = ?, kasa_cinsi_id = NULL WHERE id = ?')->execute([$kasa, (int)$_y2['id']]);
+$_js = (string)file_get_contents($ROOT . '/assets/app.js');
+ok('v691 app.js: SEBO formunda yeni palet yolları kapalı (pencere, boş liste, alt düğme, Toplu boş satır, yapıştırma, Enter)', str_contains($_js, "if (SEBO_FORM && idx === -1) return;") && str_contains($_js, "if (SEBO_FORM) return;\n        const addBottom")
+    && str_contains($_js, "} else if (!SEBO_FORM) {\n                addRow(refData(), -1);") && str_contains($_js, 'if (!tr && SEBO_FORM) return;') && str_contains($_js, "if (SEBO_FORM) return;   // v691: SEBO kaydına yeni satır eklenmez"));
+// palet fişi kaydı (yüklemeye girmemiş tek SEBO palet fişi; yüklenmiş olan SEBO kilidiyle kapalıdır) — aynı form; tarih/firma/parti/ürün kilitli
+$_p3 = $db->query("SELECT * FROM loading_pallets WHERE loading_record_id = " . (int)$r3)->fetch();
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'get' => ['id' => (string)$r3], 'perms' => $_yt]);
+$gv = (string)$g['govde'];
+ok('v691 palet fişi kaydı Düzenle: SEBO formu, firma/parti kilitli, tek palet kartı', $g['kod'] === 200 && str_contains($gv, 'data-sebo-form="1"') && preg_match('/name="firma"[^>]*disabled/', $gv) && preg_match('/name="parti_no"[^>]*disabled/', $gv)
+    && preg_match('#<script id="palletsInit" type="application/json">(.*?)</script>#s', $gv, $_m) && count((array)json_decode($_m[1], true)) === 1, (string)$g['hata'] . mb_substr($gv, 0, 300));
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$r3, 'firma' => 'BAŞKA', 'parti_no' => 'X-1',
+    'pallets' => [$_gonder($_p3, ['brut_kg' => '960'])]], 'perms' => $_yt]);
+ok('v691 palet fişi kaydet: palet yerinde güncellenir, firma/parti SEBO değeriyle kalır', abs((float)$tek('SELECT brut_kg FROM loading_pallets WHERE id = ?', [(int)$_p3['id']]) - 960) < 0.001
+    && $tek('SELECT parti_no FROM loading_records WHERE id = ?', [$r3]) === 'P-103' && $tek('SELECT firma FROM loading_records WHERE id = ?', [$r3]) !== 'BAŞKA' && $say('loading_pallets') === $palet0, (string)$g['hata']);
 
 echo "\n=== 7b. Yetki · kilit · silinmiş yükleme ===\n";
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$h, 'print' => '1'], 'admin' => false, 'perms' => ['records.read', 'records.loading.read']]);

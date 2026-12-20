@@ -184,7 +184,7 @@ $tarihsizId = (int)$db->lastInsertId();
 $g = cari_t_istek(['dosya' => 'records.php', 'get' => []]);
 
 ok('v680: Yükleme Planları Palet Fişleri tablosu düzeninde, SEBO alanları sütun, eski alanlar sütun değil', $g['kod'] === 200 && str_contains($g['govde'], 'id="recTable"') && str_contains($g['govde'], 'class="pf-table rec-table"')
-    && str_contains($g['govde'], '<th data-col="nakliyeci">Nakliyeci</th>') && str_contains($g['govde'], '<th data-col="ftr_ref">İF Ref</th>') && str_contains($g['govde'], '<th data-col="sebo">SEBO</th>')
+    && str_contains($g['govde'], '<th data-col="nakliyeci">Nakliye Şirketi</th>') && str_contains($g['govde'], '<th data-col="ftr_ref">Fatura Ref</th>') && str_contains($g['govde'], '<th data-col="sebo">SEBO</th>')
     && !str_contains($g['govde'], 'data-col="casus_no"') && !str_contains($g['govde'], 'data-col="alici"'), (string)$g['hata'] . mb_substr($g['govde'], 0, 300));
 ok('▸ düğmesi en solda (ilk sütun), alt liste sayfada çizilmez', (bool)preg_match('/<tr id="recHead">\s*<th class="rec-exp-th" data-col="_detay"/', $g['govde']) && !str_contains($g['govde'], 'rec-detail-row') && !str_contains($g['govde'], 'rec-sebo-palet-tablo'));
 ok('araç yüklemesi başına satır: SEBO 904 tek satır, palet fişi kayıtları ayrı satır değil', str_contains($g['govde'], 'data-record-id="s904"') && !str_contains($g['govde'], 'data-record-id="r' . $r1 . '"')
@@ -223,14 +223,14 @@ ok('v681: özet kartları ve alt satır tablodan önce yazılır (yüklenirken z
     && strpos($g['govde'], 'id="recCount"') < strpos($g['govde'], 'id="recWrap"'));
 $rv = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '904']]);
 ok('v681: record_view?sebo — Kayıt Görünümü düzeni (başlık kartı, Genel/Yükleme Planı, sağ özet), SEBO alanları', $rv['kod'] === 200 && str_contains($rv['govde'], 'view-hdr-card') && str_contains($rv['govde'], 'ÖRNEK İHRACAT LTD')
-    && str_contains($rv['govde'], '>Genel Bilgiler<') && str_contains($rv['govde'], 'Yükleme Planı') && str_contains($rv['govde'], 'rv-sebo-tablo') && str_contains($rv['govde'], 'Ürün / Ambalaj Özeti')
-    && str_contains($rv['govde'], '<th>Bizdeki Palet Fişi</th>') && str_contains($rv['govde'], '<th class="num">Plt.Dara</th>') && str_contains($rv['govde'], 'data-record-id="s904"'), (string)$rv['hata'] . mb_substr($rv['govde'], 0, 400));
+    && str_contains($rv['govde'], '>Genel Bilgiler<') && str_contains($rv['govde'], 'Yükleme Planı') && str_contains($rv['govde'], 'rv-sebo-tablo') && str_contains($rv['govde'], 'Ürün / Kasa Cinsi Özeti')
+    && str_contains($rv['govde'], '<th>Bizdeki Palet Fişi</th>') && str_contains($rv['govde'], '<th class="num">Palet Darası</th>') && str_contains($rv['govde'], 'data-record-id="s904"'), (string)$rv['hata'] . mb_substr($rv['govde'], 0, 400));
 ok('v681: record_view?sebo — bizdeki palet fişi bağlantısı + hatalı rozeti + "bizde yok"; eski alanlar ve Düzenle yok', str_contains($rv['govde'], 'record_view.php?id=' . $r1 . '">' . $r1 . '</a>') && str_contains($rv['govde'], '>hatalı</span>')
     && str_contains($rv['govde'], 'bizde yok') && !str_contains($rv['govde'], 'Casus No') && !str_contains($rv['govde'], '>Alıcı<') && !str_contains($rv['govde'], 'record_edit.php'));
-ok('v682: record_view?sebo — Tel, Şoför Notu (Nakliye) ve çok satırlı Notlar (kaçışlı) görünür', str_contains($rv['govde'], '<span class="lbl">Tel</span><strong>0555 111 22 33</strong>')
+ok('v682: record_view?sebo — Tel, Şoför Notu (Nakliye) ve çok satırlı Notlar (kaçışlı) görünür', str_contains($rv['govde'], '<span class="lbl">Telefon</span><strong>0555 111 22 33</strong>')
     && str_contains($rv['govde'], '<span class="lbl">Şoför Notu</span><strong>Gümrükte bekleyecek</strong>') && str_contains($rv['govde'], 'Birinci satır<br />') && str_contains($rv['govde'], 'İkinci &lt;satır&gt;') && !str_contains($rv['govde'], '<satır>'));
 $rv906 = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '980']]);
-ok('v682: notu olmayan yüklemede Notlar alanı çıkmaz', $rv906['kod'] === 200 && str_contains($rv906['govde'], '0555 999 99 99') && !str_contains($rv906['govde'], '<span class="lbl">Notlar</span>') && !str_contains($rv906['govde'], 'Şoför Notu'));
+ok('v682: notu olmayan yüklemede Notlar alanı çıkmaz', $rv906['kod'] === 200 && str_contains($rv906['govde'], '0555 999 99 99') && !str_contains($rv906['govde'], '<span class="lbl">Not</span>') && !str_contains($rv906['govde'], 'Şoför Notu'));
 sebo_kopru_yukleme_sil($db, ['refler' => [980]]);
 ok('v682: SEBO\'da silinen yüklemenin şoför telefonu / notları ek tablodan silinir (başlık aynası kalır)', (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_ek WHERE sebo_ref = 980') === 0
     && (int)$tek('SELECT silindi FROM sebo_yukleme_fisleri WHERE sebo_ref = 980') === 1 && (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_ek WHERE sebo_ref = 904') === 1);
@@ -252,11 +252,11 @@ ok('depo kısıtı: hiçbir paleti görmeyen kullanıcı SEBO satırı görmez',
 $ps = sebo_ye_plan_satirlari($db, [904, 904]);
 ok('plan satırları: cari/ürün adı, palet sayısı ve bizdeki palet fişleri', count($ps) === 1 && $ps[904]['pf_say'] === 2 && $ps[904]['pf_bizde_say'] === 1 && count($ps[904]['satirlar']) === 2 && $ps[904]['cari_ad'] !== '');
 $g = cari_t_istek(['dosya' => 'sebo_yukleme_bag.php', 'get' => []]);
-ok('Araç Yükleme Bağları: Atlas sütunları, belge no bağlantısı', $g['kod'] === 200 && str_contains($g['govde'], 'Cari Ünvanı') && str_contains($g['govde'], 'Nakliyeci')
-    && str_contains($g['govde'], 'İF Ref') && str_contains($g['govde'], 'sebo_yukleme_bag.php?ref=904') && !str_contains($g['govde'], 'records.php?'), (string)$g['hata'] . mb_substr($g['govde'], 0, 600));
+ok('Araç Yükleme Bağları: Atlas sütunları, belge no bağlantısı', $g['kod'] === 200 && str_contains($g['govde'], 'Firma') && str_contains($g['govde'], 'Nakliye Şirketi')
+    && str_contains($g['govde'], 'Fatura Ref') && str_contains($g['govde'], 'sebo_yukleme_bag.php?ref=904') && !str_contains($g['govde'], 'records.php?'), (string)$g['hata'] . mb_substr($g['govde'], 0, 600));
 ok('Araç Yükleme Bağları: kart adı + yerel eşleme, iptal üstü çizili', str_contains($g['govde'], 'ORNEK IHRACAT') && str_contains($g['govde'], 'class="sebo-iptal"'));
 $g = cari_t_istek(['dosya' => 'sebo_yukleme_bag.php', 'get' => ['ref' => '904']]);
-ok('ayrıntı: bizdeki palet fişi bağlantısı ve "bizde yok"', $g['kod'] === 200 && str_contains($g['govde'], 'record_view.php?id=' . $r1) && str_contains($g['govde'], 'bizde yok') && str_contains($g['govde'], 'Ürün / ambalaj özeti'));
+ok('ayrıntı: bizdeki palet fişi bağlantısı ve "bizde yok"', $g['kod'] === 200 && str_contains($g['govde'], 'record_view.php?id=' . $r1) && str_contains($g['govde'], 'bizde yok') && str_contains($g['govde'], 'Ürün / kasa cinsi özeti'));
 $g = cari_t_istek(['dosya' => 'sebo_yukleme_bag.php', 'get' => [], 'admin' => false, 'perms' => ['records.loading.read', 'records.read']]);
 ok('yetkisiz kullanıcı Araç Yükleme Bağları\'nı açamaz', $g['kod'] === 403 || str_contains((string)$g['hata'], 'forbidden'), 'kod ' . $g['kod'] . ' ' . $g['hata']);
 $g = cari_t_istek(['dosya' => 'sebo_yukleme_fisleri.php', 'get' => []]);

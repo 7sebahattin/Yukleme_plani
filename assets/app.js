@@ -605,6 +605,14 @@ function ekranAlti() {
     const palletsInit = JSON.parse(document.getElementById('palletsInit').textContent   || '[]');
     const DEPO_LIST  = JSON.parse((document.getElementById('depoListData') || {}).textContent || '[]');
     const URUN_LIST  = JSON.parse((document.getElementById('urunListData') || {}).textContent || '[]');
+    /* v691: SEBO'ya bağlı kayıt — paletler SEBO palet fişlerinin satırları (sebo_pid), yerinde güncellenir.
+       Kasa/palet listesi ambalaj stok kartları (-id). Dara, kasa adeti / kasa / palet değişmedikçe kayıttaki (SEBO) dara kalır. */
+    const SEBO_FORM  = formEl.dataset.seboForm === '1';
+    const seboDaraAnahtari = (ka, kc, pt) => `${parseInt(ka, 10) || 0}|${parseInt(kc, 10) || 0}|${parseInt(pt, 10) || 0}`;
+    function seboSabitDara(p, ka, kc, pt) {
+        if (!p || !p.sebo_pid || p.sebo_anahtar == null) return null;
+        return seboDaraAnahtari(ka, kc, pt) === p.sebo_anahtar ? (parseFloat(p.sebo_dara) || 0) : null;
+    }
 
     /* Materials tip grupları */
     const matsByType = {};
@@ -763,6 +771,8 @@ function ekranAlti() {
        stok takibi içindir; dara/net hesabına DAHİL EDİLMEZ. */
     function calcModalDara() {
         const ka = parseInt2(pmKasaAdeti.value);
+        const sabit = editingIdx >= 0 ? seboSabitDara(pallets[editingIdx], ka, pmKasaCinsi.value, pmPaletTipi.value) : null;
+        if (sabit !== null) return sabit;
         const kasaOpt  = pmKasaCinsi.options[pmKasaCinsi.selectedIndex];
         const paletOpt = pmPaletTipi.options[pmPaletTipi.selectedIndex];
         const kasaUnit  = parseNum(kasaOpt?.dataset.unit  || 0);
@@ -937,10 +947,12 @@ function ekranAlti() {
 
     /* ── Modal aç ── */
     function openModal(idx) {
+        if (SEBO_FORM && idx === -1) return;   // v691: SEBO kaydına yeni palet eklenmez (SEBO'ya yazma açılınca gelir)
         editingIdx = idx;
         const isNew = idx === -1;
         pmTitle.textContent = isNew ? 'Yeni Palet Ekle' : `Palet ${idx + 1} Düzenle`;
-        if (pmDelete) pmDelete.style.display = isNew ? 'none' : '';
+        if (pmDelete) pmDelete.style.display = (isNew || SEBO_FORM) ? 'none' : '';
+        pmPaletNo.readOnly = SEBO_FORM;   // v691: Palet No = SEBO palet fişi belge no
 
         /* Alanları sıfırla */
         pmPaletNo.value  = '';
@@ -1009,11 +1021,20 @@ function ekranAlti() {
 
         [pmKasaAdeti, pmBrutKg, pmKasaCinsi, pmPaletTipi].forEach(el => el.classList.remove('error'));
         let err = false;
-        if (!ka) { pmKasaAdeti.classList.add('error'); err = true; }
+        const prev = editingIdx >= 0 ? pallets[editingIdx] : null;
+        const seboSatir = !!(prev && prev.sebo_pid);
         if (!br) { pmBrutKg.classList.add('error');   err = true; }
+        if (seboSatir) {
+            // v691: SEBO satırı — karışık palette palet tipi yalnız ilk satırdadır; kasa adeti 0 olabilir
+            if (!kc && prev.kasa_cinsi_id) { pmKasaCinsi.classList.add('error'); err = true; }
+            if (err) { alert('Brüt KG ve Kasa Cinsi zorunludur.'); return; }
+            if (calcModalDara() > br) { pmBrutKg.classList.add('error'); alert('Dara, brüt ağırlıktan büyük olamaz.'); return; }
+        } else {
+        if (!ka) { pmKasaAdeti.classList.add('error'); err = true; }
         if (!kc) { pmKasaCinsi.classList.add('error'); err = true; }
         if (!pt) { pmPaletTipi.classList.add('error'); err = true; }
         if (err) { alert('Kasa adeti, Brüt KG, Kasa Cinsi ve Palet Tipi zorunludur.'); return; }
+        }
 
         const materials = pmMatCtrl ? pmMatCtrl.getMaterials() : [];
 
@@ -1030,6 +1051,12 @@ function ekranAlti() {
             islendi:       editingIdx >= 0 ? !!pallets[editingIdx].islendi : false,
             materials:     materials,
         };
+        if (seboSatir) {
+            p.palet_no     = prev.palet_no;
+            p.sebo_pid     = prev.sebo_pid;
+            p.sebo_dara    = prev.sebo_dara;
+            p.sebo_anahtar = prev.sebo_anahtar;
+        }
 
         const isNew = editingIdx === -1;
         if (isNew) {
@@ -1059,6 +1086,8 @@ function ekranAlti() {
     /* ── Palet dara (kart ve toplam için) ── */
     function calcPalletDara(p) {
         const ka = parseInt2(p.kasa_adeti);
+        const sabit = seboSabitDara(p, ka, p.kasa_cinsi_id, p.palet_tipi_id);
+        if (sabit !== null) return sabit;
         const kasaItem  = KASA_LIST.find(k => String(k.id) === String(p.kasa_cinsi_id));
         const paletItem = PALET_LIST.find(k => String(k.id) === String(p.palet_tipi_id));
         // Malzeme daraları net hesabına dahil edilmez
@@ -1068,6 +1097,7 @@ function ekranAlti() {
     /* ── Kart listesini render et ── */
     function renderCards() {
         if (!pallets.length) {
+            if (SEBO_FORM) { cardContainer.innerHTML = '<div class="pc-empty"><div class="pc-empty-text">Bu kayda bağlı palet fişi yok.</div></div>'; return; }
             cardContainer.innerHTML = `
                 <div class="pc-empty" id="pcEmpty" role="button" tabindex="0">
                     <div class="pc-empty-icon">📦</div>
@@ -1161,7 +1191,8 @@ function ekranAlti() {
             cardContainer.appendChild(card);
         });
 
-        // Alt + yeni palet ekle butonu
+        // Alt + yeni palet ekle butonu (v691: SEBO kaydında yok)
+        if (SEBO_FORM) return;
         const addBottom = document.createElement('button');
         addBottom.type = 'button';
         addBottom.className = 'btn btn-primary pallet-add-bottom';
@@ -1227,6 +1258,7 @@ function ekranAlti() {
                 depo: p.depo,
                 islendi: p.islendi ? 1 : 0,
             };
+            if (p.sebo_pid) scalar.sebo_pid = p.sebo_pid;   // v691: yerinde güncellenecek SEBO satırı
             Object.keys(scalar).forEach(k => {
                 const inp = document.createElement('input');
                 inp.type = 'hidden'; inp.className = 'pallet-hidden';
@@ -1332,8 +1364,8 @@ function ekranAlti() {
 
     /* Form gönder */
     formEl.addEventListener('submit', e => {
-        // v686: SEBO araç yüklemesi başlığında paletler bağlı palet fişlerindedir → uyarı sorulmaz
-        if (!pallets.length && formEl.dataset.sykBaslik !== '1') {
+        // v686/v691: SEBO kaydında paletler palet fişlerinden gelir (palet fişi iptal edilmiş olabilir) → uyarı sorulmaz
+        if (!pallets.length && !SEBO_FORM) {
             if (!confirm('Hiç palet satırı yok. Yine de kaydedilsin mi?')) {
                 e.preventDefault();
                 return;
@@ -1382,7 +1414,9 @@ function ekranAlti() {
             const ptSel    = tr.querySelector('[data-key=palet_tipi_id]');
             const kasaUnit = parseNum(kcSel.options[kcSel.selectedIndex]?.dataset.unit || 0);
             const palUnit  = parseNum(ptSel.options[ptSel.selectedIndex]?.dataset.unit || 0);
-            const dara     = ps * palUnit + ka * kasaUnit;
+            const oIdx     = tr.dataset.origIdx !== undefined ? parseInt(tr.dataset.origIdx, 10) : -1;
+            const sabit    = oIdx >= 0 ? seboSabitDara(origPallets[oIdx], ka, kcSel.value, ptSel.value) : null;
+            const dara     = sabit !== null ? sabit : ps * palUnit + ka * kasaUnit;
             const net      = Math.max(0, parseNum(tr.querySelector('[data-key=brut_kg]').value) - dara);
             tr.querySelector('.tp-dara').textContent = fmtKg(Math.round(dara));
             tr.querySelector('.tp-net').textContent  = fmtKg(Math.round(net));
@@ -1420,6 +1454,7 @@ function ekranAlti() {
             psInp.className = 'tp-cell';
             psInp.style.width = '52px';
             psInp.value = (from.palet_sayisi != null && from.palet_sayisi !== '') ? from.palet_sayisi : '1';
+            if (SEBO_FORM) { psInp.value = '1'; psInp.disabled = true; }   // v691: SEBO satırı bölünmez
             psTd.appendChild(psInp);
             tr.appendChild(psTd);
 
@@ -1520,7 +1555,7 @@ function ekranAlti() {
             silBtn.type = 'button'; silBtn.className = 'btn btn-sm btn-ghost tp-del';
             silBtn.textContent = '✕';
             silBtn.addEventListener('click', () => { tr.remove(); updateNos(); });
-            silTd.appendChild(silBtn);
+            if (!SEBO_FORM) silTd.appendChild(silBtn);   // v691: SEBO satırı buradan silinmez
             tr.appendChild(silTd);
 
             [psInp, kaInp, brutInp, kcSel, ptSel].forEach(el => {
@@ -1549,7 +1584,7 @@ function ekranAlti() {
             if (pallets.length) {
                 pallets.forEach((p, i) => addRow(p, i));
                 countEl.textContent = pallets.length + ' palet';
-            } else {
+            } else if (!SEBO_FORM) {
                 addRow(refData(), -1);
                 countEl.textContent = '';
             }
@@ -1563,7 +1598,7 @@ function ekranAlti() {
         kapatBtn.addEventListener('click', () => { panel.style.display = 'none'; });
 
         /* + Satır */
-        satirEkleBtn.addEventListener('click', () => {
+        satirEkleBtn?.addEventListener('click', () => {
             const tr = addRow(refData(), -1);
             setTimeout(() => tr.querySelector('[data-key=kasa_adeti]').focus(), 40);
         });
@@ -1674,6 +1709,7 @@ function ekranAlti() {
             let lastTr = null;
             grid.forEach((cells, i) => {
                 let tr = tbody.querySelectorAll('tr')[startRowIdx + i];
+                if (!tr && SEBO_FORM) return;   // v691: SEBO kaydında yapıştırma yeni satır açmaz
                 if (!tr) tr = addRow(tpl, -1);
                 cells.forEach((v, j) => {
                     const key = PASTE_KEYS[kIdx + j];
@@ -1742,7 +1778,10 @@ function ekranAlti() {
             const colIdx = cells.indexOf(cell);
 
             let nextRow = rows[rowIdx + 1];
-            if (!nextRow) nextRow = addRow(refData(), -1);
+            if (!nextRow) {
+                if (SEBO_FORM) return;   // v691: SEBO kaydına yeni satır eklenmez
+                nextRow = addRow(refData(), -1);
+            }
 
             const nextCells = Array.from(nextRow.querySelectorAll('.tp-cell'));
             setTimeout(() => (nextCells[colIdx] || nextCells[0]).focus(), 20);
@@ -1771,7 +1810,7 @@ function ekranAlti() {
                 const size          = tr.querySelector('[data-key=size]').value.trim();
 
                 if (ps <= 1) {
-                    origBase.palet_no      = String(pallets.length + 1);
+                    if (!origBase.sebo_pid) origBase.palet_no = String(pallets.length + 1);   // v691: SEBO belge no kalır
                     origBase.kasa_adeti    = totalKasa;
                     origBase.brut_kg       = totalBrut;
                     origBase.kasa_cinsi_id = kasa_cinsi_id;
@@ -2150,6 +2189,7 @@ function ekranAlti() {
                 urun_cesidi:   p.urun_cesidi   || '',
                 depo:          p.depo          || '',
                 islendi:       !!p.islendi,
+                ...(p.sebo_pid ? { sebo_pid: p.sebo_pid, sebo_dara: p.dara_kg, sebo_anahtar: p.sebo_anahtar } : {}),
                 materials: Array.isArray(p.materials) ? p.materials.map(m => ({
                     material_id: m.material_id,
                     quantity:    m.quantity,

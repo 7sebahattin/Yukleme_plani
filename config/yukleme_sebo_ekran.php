@@ -59,16 +59,16 @@ if ($ysRef > 0) {
     echo '<div class="card sebo-yukleme-baslik"><h2>Araç Yükleme ' . h((string)($b['belge_no'] ?? '')) . ($iptal ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . '</h2>'
         . '<dl class="sebo-yukleme-bilgi">'
         . '<div><dt>Tarih</dt><dd>' . h($ysGun($b['tarih'])) . '</dd></div>'
-        . '<div><dt>Cari</dt><dd>' . $ysKart($c, 'cari', $b['cari_ref']) . '</dd></div>'
+        . '<div><dt>Firma</dt><dd>' . $ysKart($c, 'cari', $b['cari_ref']) . '</dd></div>'
         . '<div><dt>Parti No</dt><dd>' . h((string)$b['parti_no']) . '</dd></div>'
-        . '<div><dt>Nakliyatçı</dt><dd>' . $ysKart($c, 'cari', $b['nakliyatci_ref']) . '</dd></div>'
-        . '<div><dt>Şoför</dt><dd>' . h((string)$b['sofor']) . '</dd></div>'
-        . '<div><dt>Plaka / Dorse</dt><dd>' . h(trim($b['plaka'] . ' / ' . $b['dorse'], ' /')) . '</dd></div>'
+        . '<div><dt>Nakliye Şirketi</dt><dd>' . $ysKart($c, 'cari', $b['nakliyatci_ref']) . '</dd></div>'
+        . '<div><dt>Şoför Adı</dt><dd>' . h((string)$b['sofor']) . '</dd></div>'
+        . '<div><dt>Ön / Arka Plaka No</dt><dd>' . h(trim($b['plaka'] . ' / ' . $b['dorse'], ' /')) . '</dd></div>'
         . '<div><dt>Depo</dt><dd>' . $ysKart($c, 'depo', $b['depo_ref']) . '</dd></div>'
         . '<div><dt>Şube</dt><dd>' . $ysKart($c, 'sube', $b['sube_ref']) . '</dd></div>'
         . '<div><dt>Açıklama</dt><dd>' . ($acik !== '' ? h($acik) : '<span class="muted">—</span>') . '</dd></div>'
         . '<div><dt>İşlem</dt><dd>' . h(trim((string)$b['user_act'])) . ' · ' . h((string)$b['user_name']) . '<br><span class="muted">' . h($ysSaat($b['user_time'])) . '</span></dd></div>'
-        . '<div><dt>Ref</dt><dd><code>' . (int)$b['sebo_ref'] . '</code>' . ((int)($b['ftr_ref'] ?? 0) > 0 ? ' · İF Ref <code>' . (int)$b['ftr_ref'] . '</code>' : '') . '</dd></div>'
+        . '<div><dt>Ref</dt><dd><code>' . (int)$b['sebo_ref'] . '</code>' . ((int)($b['ftr_ref'] ?? 0) > 0 ? ' · Fatura Ref <code>' . (int)$b['ftr_ref'] . '</code>' : '') . '</dd></div>'
         . '</dl></div>';
 
     echo '<div class="card"><h3>Paletler (' . count($y['satirlar']) . ')</h3>';
@@ -76,8 +76,8 @@ if ($ysRef > 0) {
         echo '<p class="muted">' . ($iptal ? 'İptal edilen araç yüklemesinin satırları SEBO\'da silinir; palet fişlerinin kilidi açılır.' : 'Satır yok.') . '</p></div>';
     } else {
         echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart ys-satir-tablo"><thead><tr>'
-            . '<th class="sayi">Pl.No</th><th>Palet Fişi (SEBO)</th><th>Bizdeki palet fişi</th><th>Ürün</th><th>Ambalaj</th><th>Palet</th>'
-            . '<th class="sayi">Adet</th><th class="sayi">Daralı</th><th class="sayi">Dara</th><th class="sayi">Safi</th><th>Açıklama</th>'
+            . '<th class="sayi">Palet No</th><th>Palet Fişi (SEBO)</th><th>Bizdeki palet fişi</th><th>Ürün</th><th>Kasa Cinsi</th><th>Palet Tipi</th>'
+            . '<th class="sayi">Kasa Adeti</th><th class="sayi">Brüt KG</th><th class="sayi">Dara KG</th><th class="sayi">Net KG</th><th>Açıklama</th>'
             . '</tr></thead><tbody>';
         foreach ($y['satirlar'] as $s) {
             $pfRef = (int)($s['paletfisi_ref'] ?? 0);
@@ -98,8 +98,8 @@ if ($ysRef > 0) {
         echo '</tbody><tfoot><tr><th colspan="6">Toplam (SEBO)</th><th class="sayi">' . h($ysKg($b['adet'])) . '</th><th class="sayi">' . h($ysKg($b['darali'])) . '</th>'
             . '<th class="sayi">' . h($ysKg($b['dara'])) . '</th><th class="sayi">' . h($ysKg($b['safi'])) . '</th><th></th></tr></tfoot></table></div></div>';
 
-        echo '<div class="card"><h3>Ürün / ambalaj özeti</h3><div class="table-wrap"><table class="data-table sebo-tablo tablo-kart ys-ozet-tablo"><thead><tr>'
-            . '<th>Ürün</th><th>Ambalaj</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Daralı</th><th class="sayi">Dara</th><th class="sayi">Safi</th>'
+        echo '<div class="card"><h3>Ürün / kasa cinsi özeti</h3><div class="table-wrap"><table class="data-table sebo-tablo tablo-kart ys-ozet-tablo"><thead><tr>'
+            . '<th>Ürün</th><th>Kasa Cinsi</th><th class="sayi">Palet Sayısı</th><th class="sayi">Kasa Adeti</th><th class="sayi">Brüt KG</th><th class="sayi">Dara KG</th><th class="sayi">Net KG</th>'
             . '</tr></thead><tbody>';
         foreach ($y['ozet'] as $o) {
             echo '<tr><td>' . $ysKart($c, 'stok', $o['stok_ref'], false) . '</td><td>' . $ysKart($c, 'ambalaj', $o['ambalaj_ref'], false) . '</td>'
@@ -139,8 +139,8 @@ if (!$l['satirlar']) {
     echo '<p class="muted">Bu süzgeçte araç yüklemesi yok.</p>';
 } else {
     echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart ys-tablo"><thead><tr>'
-        . '<th>Tarih</th><th class="sayi">Belge No</th><th>Cari Ünvanı</th><th>Parti No</th><th>Nakliyeci</th><th>Şoför</th><th>Plaka</th><th>Dorse</th><th>Depo</th>'
-        . '<th class="sayi">İF Ref</th><th class="sayi">Bİ Ref</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Daralı</th><th class="sayi">Dara</th><th class="sayi">Safi</th>'
+        . '<th>Tarih</th><th class="sayi">Belge No</th><th>Firma</th><th>Parti No</th><th>Nakliye Şirketi</th><th>Şoför Adı</th><th>Ön Plaka No</th><th>Arka Plaka No</th><th>Depo</th>'
+        . '<th class="sayi">Fatura Ref</th><th class="sayi">Bİ Ref</th><th class="sayi">Palet Sayısı</th><th class="sayi">Kasa Adeti</th><th class="sayi">Brüt KG</th><th class="sayi">Dara KG</th><th class="sayi">Net KG</th>'
         . '<th>Açıklama</th><th class="sayi">Ref</th><th>Şube</th><th>İşlem</th><th>Kullanıcı</th><th>İ.Zamanı</th><th>Palet fişi</th>'
         . '</tr></thead><tbody>';
     foreach ($l['satirlar'] as $r) {
