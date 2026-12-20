@@ -45,7 +45,19 @@ function whatsapp_tablolar_hazir(PDO $db): bool
     }
 }
 
-/** Tablolar + panel API kolonlarının tamamı mevcut mu? (migrate.php kartı için) */
+/** v686: yedek yapay zekâ anahtarı kolonu (yalnız migrate.php › WhatsApp kartı ekler). */
+function wa_ai_yedek_kolon_var(PDO $db): bool
+{
+    return whatsapp_tablolar_hazir($db) && wa_kolon_var($db, 'whatsapp_ayarlar', 'ai_yedek_api_key');
+}
+
+/** migrate.php kartı: temel şema + v686 yedek anahtar kolonu. */
+function whatsapp_sema_tam(PDO $db): bool
+{
+    return whatsapp_sema_hazir($db) && wa_ai_yedek_kolon_var($db);
+}
+
+/** Tablolar + panel API kolonlarının tamamı mevcut mu? (ayar okuma/yazma için; v686 yedek kolonu ARANMAZ) */
 function whatsapp_sema_hazir(PDO $db): bool
 {
     if (!whatsapp_tablolar_hazir($db)) return false;
@@ -109,7 +121,7 @@ function whatsapp_migrate(PDO $db): array
             $sonuc[] = ['tablo' => $ad, 'durum' => 'hata', 'mesaj' => $e->getMessage()];
         }
     }
-    foreach (['evolution_url', 'evolution_api_key', 'webhook_secret', 'ai_api_key'] as $kolon) {
+    foreach (['evolution_url', 'evolution_api_key', 'webhook_secret', 'ai_api_key', 'ai_yedek_api_key'] as $kolon) {
         if (wa_kolon_var($db, 'whatsapp_ayarlar', $kolon)) {
             $sonuc[] = ['tablo' => 'whatsapp_ayarlar.' . $kolon, 'durum' => 'mevcut', 'mesaj' => 'Kolon zaten mevcut.'];
             continue;
@@ -134,13 +146,17 @@ function whatsapp_migrate(PDO $db): array
 
 /**
  * Etkin yapay zekâ ayarı (anahtarın değeri DÖNMEZ).
- * @return array{tablo:bool, saglayici:string, anahtar_var:bool, kaynak:string}  kaynak: 'panel' | 'sunucu' | 'yok'
+ * @return array{tablo:bool, saglayici:string, anahtar_var:bool, kaynak:string, yedek_kolon:bool, yedek_saglayici:string,
+ *               yedek_var:bool, yedek_kaynak:string}  kaynak: 'panel' | 'sunucu' | 'yok'
  */
 function wa_ai_ayar_oku(PDO $db): array
 {
     $saglayici = in_array((string)AI_PROVIDER, ['groq', 'gemini'], true) ? (string)AI_PROVIDER : 'groq';
     $sunucu = trim((string)AI_API_KEY) !== '';
-    $a = ['tablo' => false, 'saglayici' => $saglayici, 'anahtar_var' => $sunucu, 'kaynak' => $sunucu ? 'sunucu' : 'yok'];
+    $yedekSunucu = trim((string)AI_YEDEK_API_KEY) !== '';
+    $a = ['tablo' => false, 'saglayici' => $saglayici, 'anahtar_var' => $sunucu, 'kaynak' => $sunucu ? 'sunucu' : 'yok',
+          'yedek_kolon' => false, 'yedek_saglayici' => wa_yedek_saglayici($saglayici),
+          'yedek_var' => $yedekSunucu, 'yedek_kaynak' => $yedekSunucu ? 'sunucu' : 'yok'];
     if (!whatsapp_sema_hazir($db)) return $a;
     $a['tablo'] = true;
     try {
@@ -152,6 +168,16 @@ function wa_ai_ayar_oku(PDO $db): array
         if (in_array((string)$r['ai_saglayici'], ['groq', 'gemini'], true)) $a['saglayici'] = (string)$r['ai_saglayici'];
         if (trim((string)($r['ai_api_key'] ?? '')) !== '') { $a['anahtar_var'] = true; $a['kaynak'] = 'panel'; }
     }
+    $a['yedek_saglayici'] = wa_yedek_saglayici($a['saglayici']);
+    if (wa_ai_yedek_kolon_var($db)) {
+        $a['yedek_kolon'] = true;
+        try {
+            $y = trim((string)$db->query('SELECT ai_yedek_api_key FROM whatsapp_ayarlar WHERE id = 1')->fetchColumn());
+        } catch (Throwable $e) {
+            $y = '';
+        }
+        if ($y !== '') { $a['yedek_var'] = true; $a['yedek_kaynak'] = 'panel'; }
+    }
     return $a;
 }
 
@@ -159,13 +185,21 @@ function wa_ai_ayar_oku(PDO $db): array
  * Yapay zekâ sağlayıcısını ve (verildiyse) API anahtarını kaydeder. Boş anahtar = mevcut anahtar KALIR.
  * $sil = true ise paneldeki anahtar silinir (sunucu sabiti varsa o kullanılır). Audit'e DEĞER yazılmaz.
  */
-function wa_ai_ayar_kaydet(PDO $db, string $saglayici, string $anahtar, bool $sil, ?int $kullaniciId): void
+function wa_ai_ayar_kaydet(PDO $db, string $saglayici, string $anahtar, bool $sil, ?int $kullaniciId, string $yedekAnahtar = '', bool $yedekSil = false): void
 {
     if (!whatsapp_sema_hazir($db)) throw new RuntimeException('WhatsApp ayar tablosu kurulmamış: Şema panelinde "WhatsApp" kartını çalıştırın.');
     if (!in_array($saglayici, ['groq', 'gemini'], true)) throw new InvalidArgumentException('Geçersiz yapay zekâ sağlayıcısı.');
     $anahtar = trim($anahtar);
     if ($anahtar !== '' && !preg_match('/^[\x21-\x7E]{20,255}$/', $anahtar)) {
         throw new InvalidArgumentException('API anahtarı geçersiz görünüyor (boşluksuz, en az 20 karakter). Sağlayıcının verdiği anahtarı tam olarak yapıştırın.');
+    }
+    $yedekAnahtar = trim($yedekAnahtar);
+    $yedekKolon = wa_ai_yedek_kolon_var($db);
+    if (($yedekAnahtar !== '' || $yedekSil) && !$yedekKolon) {
+        throw new RuntimeException('Yedek anahtar için Şema panelinde "WhatsApp" kartını çalıştırın.');
+    }
+    if ($yedekAnahtar !== '' && !preg_match('/^[\x21-\x7E]{20,255}$/', $yedekAnahtar)) {
+        throw new InvalidArgumentException('Yedek API anahtarı geçersiz görünüyor (boşluksuz, en az 20 karakter).');
     }
     $mevcut = $db->query('SELECT ai_saglayici, ai_api_key FROM whatsapp_ayarlar WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
     $yeniAnahtar = $sil ? '' : ($anahtar !== '' ? $anahtar : (string)($mevcut['ai_api_key'] ?? ''));
@@ -176,9 +210,13 @@ function wa_ai_ayar_kaydet(PDO $db, string $saglayici, string $anahtar, bool $si
         $db->prepare("INSERT INTO whatsapp_ayarlar (id, instance_adi, secili_gruplar, ai_saglayici, otomatik_taslak, ai_api_key, guncelleyen_id, updated_at) VALUES (1, '', '[]', ?, 0, ?, ?, ?)")
            ->execute([$saglayici, $yeniAnahtar, $kullaniciId, wa_simdi()]);
     }
+    if ($yedekKolon && ($yedekAnahtar !== '' || $yedekSil)) {
+        $db->prepare('UPDATE whatsapp_ayarlar SET ai_yedek_api_key = ? WHERE id = 1')->execute([$yedekSil ? '' : $yedekAnahtar]);
+    }
     if (function_exists('audit_log_event')) {
         audit_log_event('update', 'whatsapp_ai', 1,
             ['ai_saglayici' => (string)($mevcut['ai_saglayici'] ?? '')],
-            ['ai_saglayici' => $saglayici, 'anahtar_degisti' => $sil || $anahtar !== '', 'anahtar_silindi' => $sil]);
+            ['ai_saglayici' => $saglayici, 'anahtar_degisti' => $sil || $anahtar !== '', 'anahtar_silindi' => $sil,
+             'yedek_degisti' => $yedekSil || $yedekAnahtar !== '', 'yedek_silindi' => $yedekSil]);
     }
 }

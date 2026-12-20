@@ -1,4 +1,4 @@
-# Asya WhatsApp Dinleyici (Faz 1)
+# Asya WhatsApp Dinleyici (Faz 1 · 1.2.0)
 
 Şirket sunucusunda sürekli çalışan küçük bir program. Şirket numarasına WhatsApp'ta **bağlı cihaz** olarak bağlanır.
 Panelde seçtiğiniz gruplardaki mesajları siteye (`api_whatsapp_dinleyici.php`) iletir. Site beyan adayı mesajları
@@ -11,6 +11,8 @@ yapay zekâ ile ayrıştırır ve **WhatsApp Beyan › Mesajlar** listesine "inc
 - Program **hiç mesaj göndermez**: yanıt, tepki ve okundu işareti de yok. Numaranın engellenme riskini en düşükte tutan kullanım budur.
   Yine de whatsapp-web.js resmî olmayan bir yoldur; WhatsApp numarayı engelleyebilir. Bu yüzden **ayrı bir şirket numarası** kullanın.
 - Kişisel sohbetler ve seçilmemiş gruplar siteye **hiç gönderilmez**; program bunları kendi tarafında düşürür.
+- Resimler varsayılan olarak **okunmaz**. Yönetici panelden "Resimden araç bilgisi"ni açarsa (1.2.0) dinlenen gruptaki resim yalnız
+  okunup siteye gönderilir; resim diske ve kuyruğa yazılmaz, sitede de saklanmaz.
 - Bağlantı yalnız sunucudan siteye gider. Şirket sunucusunda gelen port açmaya gerek yok.
 - Her istek paylaşılan anahtarla imzalanır (HMAC + zaman + artan sayaç). Anahtarı yalnız panel üretir ve yalnız bir kez gösterir.
 
@@ -67,6 +69,9 @@ Panelde bir grubu **Dinle** olarak işaretlediğinizde dinleyici bunu en geç bi
   Site erişilemezse program bekler ve yeniden dener; mesaj kaybolmaz.
 - **Kesinti telafisi:** program açılınca ya da dinleyici yeniden başlatılınca her dinlenen grubun son 24 saatteki mesajları yeniden gönderilir.
   Site aynı mesajı ikinci kez işlemez.
+- **Resim (1.2.0, panelden açılırsa):** kuyruğa yalnız mesaj kimliği girer; gönderim sırası gelince resim WhatsApp'tan okunur
+  (en çok 3 MB, JPEG/PNG/WEBP) ve siteye gider. Site Gemini ile çekici/dorse plakasını, şoför adını ve telefonu okuyup aynı gruptaki
+  son beyan mesajına ekler. Okunamayan resim atlanır (günlükte `Resim atlandı`), sıra beklemez.
 - **Düzenlenen / silinen mesaj:** sitede yalnız işaretlenir. Faz 1'de beyan kaydına dokunulmaz.
 
 ## WhatsApp güncellemesi bozarsa
