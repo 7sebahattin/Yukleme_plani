@@ -33,7 +33,6 @@ const REC_PER_PAGE = 250;
 // v676 (sahip kararı "Araç yüklemesi başına"): SEBO palet eşlemesi açıkken her canlı SEBO araç yüklemesi tek satırdır;
 // palet fişine bağlı (her palet fişi için açılmış) kayıtlar ayrı satır olmaz. SEBO dışı kayıtlar aynen listelenir.
 $rec_sebo    = sebo_ye_ekran_modu(db()) && sebo_ye_gorebilir();   // SEBO satırları yalnız SEBO görünüm yetkisi olana; diğerleri SEBO dışı listeyi görür
-$rec_bag_can = $rec_sebo;
 $can_create  = can('records.loading.create');
 $can_edit    = can('records.edit');
 
@@ -118,7 +117,7 @@ if ($_rids) {
 // ── Ekran satırları (birleşik sıra) ──
 $rec_satirlar = [];
 foreach ($rec_liste as $_x) {
-    if ($_x['k'] === 'S' && isset($sebo_rows[$_x['id']])) $rec_satirlar[] = ypl_satir_sebo($sebo_rows[$_x['id']], $kul_ad, $rec_bag_can);
+    if ($_x['k'] === 'S' && isset($sebo_rows[$_x['id']])) $rec_satirlar[] = ypl_satir_sebo($sebo_rows[$_x['id']], $kul_ad);
     elseif ($_x['k'] === 'R' && isset($rec_by_id[$_x['id']])) $rec_satirlar[] = ypl_satir_yerel($rec_by_id[$_x['id']], $can_edit);
 }
 $REC_KOLONLAR = ypl_kolonlar($rec_sebo);
@@ -186,29 +185,7 @@ render_flash();
         </form>
     </div>
 
-    <div class="pf-table-wrap" id="recWrap" tabindex="0" aria-label="Yükleme planları tablosu">
-        <table class="pf-table rec-table" id="recTable">
-            <thead><tr id="recHead">
-                <th class="rec-exp-th" data-col="_detay" title="Alt palet listesini aç/kapat" aria-label="Alt palet listesi">▾</th>
-                <?php foreach ($REC_KOLONLAR as [$ck, $cl, $num]): ?><th data-col="<?= $ck ?>"<?= $num ? ' data-tip="sayi"' : '' ?>><?= h($cl) ?></th><?php endforeach; ?>
-            </tr></thead>
-            <tbody id="recBody">
-            <?php foreach ($rec_satirlar as $s): ?>
-                <tr class="rec-main-row<?= $s['tur'] === 'S' ? ' rec-sebo-row' : '' ?>" data-record-id="<?= h($s['anahtar']) ?>"<?= $s['href'] !== '' ? ' data-href="' . h($s['href']) . '"' : '' ?><?= $s['duzelt'] !== '' ? ' data-duzelt="' . h($s['duzelt']) . '"' : '' ?> data-tur="<?= $s['tur'] ?>">
-                    <td class="rec-exp-td" data-col="_detay"><button type="button" class="rec-exp-btn" aria-expanded="false" aria-label="Alt palet listesini aç/kapat" title="Alt palet listesini aç/kapat">▸</button></td>
-                    <?php foreach ($REC_KOLONLAR as [$ck, , $num]):
-                        if ($ck === 'sebo'): [$_km, $_ks, $_kb] = $s['sebo']; ?>
-                    <td class="pf-cell" data-col="sebo" data-value="<?= h($_km) ?>"><span class="sebo-rozet<?= $_ks !== '' ? ' ' . $_ks : '' ?>" title="<?= h($_kb) ?>"><?= h($_km) ?></span></td>
-                        <?php else: $_t = ypl_hucre_metin($s, $ck); ?>
-                    <td class="pf-cell<?= $num ? ' pf-num' : '' ?>" data-col="<?= $ck ?>" data-value="<?= h($num ? (string)$s['v'][$ck] : $_t) ?>"><?= h($_t) ?></td>
-                    <?php endif; endforeach; ?>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-        <div class="pf-empty" id="recEmpty" <?= $rec_satir_say ? 'hidden' : '' ?>><?= $rec_satir_say ? 'Aramanızla eşleşen kayıt yok.' : 'Seçilen tarihten sonra yükleme planı yok. Başlangıç tarihini geri alın' . ($can_create ? ' ya da F2 - Ekle ile başlayın.' : '.') ?></div>
-    </div>
-
+    <?php /* v681: özet kartları ve alt satır tablodan ÖNCE yazılır (CSS order ile altta görünür); büyük tablo akarken kartlar baştan yerinde durur, sayfa zıplamaz */ ?>
     <div class="pf-bottom rec-bottom" id="recOzet">
         <div class="pf-kart"><i aria-hidden="true">▤</i><div><span><em class="pf-u">PLAN</em><em class="pf-k">PLAN</em></span><strong data-sum="plan"><?= $_n0((float)$rec_satir_say) ?></strong></div></div>
         <div class="pf-kart"><i aria-hidden="true">▥</i><div><span><em class="pf-u">PALET TOPLAMI</em><em class="pf-k">PALET</em></span><strong data-sum="palet"><?= $_n0($sum['palet']) ?></strong></div></div>
@@ -223,6 +200,31 @@ render_flash();
         <?php if ($page > 1): ?><a class="btn btn-sm btn-ghost" href="<?= h($_pg_url($page - 1)) ?>" aria-label="Önceki sayfa">‹ Önceki</a><?php endif; ?>
         <span>Sayfa <?= $page ?> / <?= $total_pages ?></span>
         <?php if ($page < $total_pages): ?><a class="btn btn-sm btn-ghost" href="<?= h($_pg_url($page + 1)) ?>" aria-label="Sonraki sayfa">Sonraki ›</a><?php endif; ?></span><?php endif; ?><span class="pf-filtreler" id="recFiltreler" hidden></span><span class="pf-status" id="recStatus" role="status" aria-live="polite"></span></div>
+    <div class="pf-table-wrap" id="recWrap" tabindex="0" aria-label="Yükleme planları tablosu">
+        <table class="pf-table rec-table" id="recTable">
+            <thead><tr id="recHead">
+                <th class="rec-exp-th" data-col="_detay" title="Alt palet listesini aç/kapat" aria-label="Alt palet listesi">▾</th>
+                <?php foreach ($REC_KOLONLAR as [$ck, $cl, $num]): ?><th data-col="<?= $ck ?>"<?= $num ? ' data-tip="sayi"' : '' ?>><?= h($cl) ?></th><?php endforeach; ?>
+            </tr></thead>
+            <tbody id="recBody">
+            <?php foreach ($rec_satirlar as $s): ?>
+                <tr class="rec-main-row<?= $s['tur'] === 'S' ? ' rec-sebo-row' : '' ?>" data-record-id="<?= h($s['anahtar']) ?>"<?= $s['href'] !== '' ? ' data-href="' . h($s['href']) . '"' : '' ?><?= $s['duzelt'] !== '' ? ' data-duzelt="' . h($s['duzelt']) . '"' : '' ?> data-tur="<?= $s['tur'] ?>">
+                    <td class="rec-exp-td" data-col="_detay"><button type="button" class="rec-exp-btn" aria-expanded="false" aria-label="Alt palet listesini aç/kapat" title="Alt palet listesini aç/kapat">▸</button></td>
+                    <?php foreach ($REC_KOLONLAR as [$ck, , $num]):
+                        if ($ck === 'sebo'): [$_km, $_ks, $_kb] = $s['sebo']; ?>
+                    <td class="pf-cell" data-col="sebo" data-value="<?= h($_km) ?>"><span class="sebo-rozet<?= $_ks !== '' ? ' ' . $_ks : '' ?>" title="<?= h($_kb) ?>"><?= h($_km) ?></span></td>
+                        <?php elseif ($ck === 'belge_no' && $s['href'] !== '' && ($_t = ypl_hucre_metin($s, $ck)) !== ''): /* v681: Belge No'ya tek tık Kayıt Görünümü'nü açar (boş Belge No düz hücre; satıra çift tık yine açar) */ ?>
+                    <td class="pf-cell" data-col="belge_no" data-value="<?= h($_t) ?>"><a class="rec-ac" href="<?= h($s['href']) ?>" title="Kayıt görünümünde aç"><?= h($_t) ?></a></td>
+                        <?php else: $_t = ypl_hucre_metin($s, $ck); ?>
+                    <td class="pf-cell<?= $num ? ' pf-num' : '' ?>" data-col="<?= $ck ?>" data-value="<?= h($num ? (string)$s['v'][$ck] : $_t) ?>"><?= h($_t) ?></td>
+                    <?php endif; endforeach; ?>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        <div class="pf-empty" id="recEmpty" <?= $rec_satir_say ? 'hidden' : '' ?>><?= $rec_satir_say ? 'Aramanızla eşleşen kayıt yok.' : 'Seçilen tarihten sonra yükleme planı yok. Başlangıç tarihini geri alın' . ($can_create ? ' ya da F2 - Ekle ile başlayın.' : '.') ?></div>
+    </div>
+
 </section>
 
 <dialog class="pf-dialog pf-bul-dialog" id="recBulDialog">

@@ -262,4 +262,7 @@ $db->exec('DROP TABLE sebo_palet_bag_satir');
 $r = pf_get(['baslangic' => date('Y-m-d', strtotime('-1 day'))]);
 ok('SEBO tabloları yokken liste yine çalışır, sütunlar boş', $r['kod'] === 200 && pf_uyari_yok($r) && $hucre($r['govde'], $sp1, 'islem') === '', (string)$r['hata']);
 
+$g6 = $r['govde']; $css6 = (string)file_get_contents($ROOT . '/assets/palet-fisleri.css');
+ok('v681: özet kartları ve alt satır tablodan önce yazılır, CSS order ile altta (yüklenirken zıplamaz)', strpos($g6, 'class="pf-bottom') !== false && strpos($g6, 'class="pf-bottom') < strpos($g6, 'id="pfTableWrap"')
+    && strpos($g6, 'class="pf-foot') < strpos($g6, 'id="pfTableWrap"') && str_contains($css6, '.pf-page>.pf-table-wrap{order:1}') && str_contains($css6, '.pf-page>.pf-bottom{order:2}'));
 siparis_test_bitir();

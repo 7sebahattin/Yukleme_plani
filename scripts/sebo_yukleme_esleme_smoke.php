@@ -184,6 +184,23 @@ $db->exec("UPDATE sebo_palet_bag SET durum = 'hatali' WHERE loading_record_id = 
 $dj = cari_t_istek(['dosya' => 'records.php', 'get' => ['detay' => 's904']]);
 $dv = json_decode($dj['govde'], true);
 ok('hatalı bağlı palet fişi "bizde yok" değil: bağlantı + hatalı rozeti', is_array($dv) && str_contains($dv['html'], 'record_view.php?id=' . $r1 . '">' . $r1 . '</a> <span class="sebo-rozet sebo-gecikmeli"') && str_contains($dv['html'], '>hatalı</span>'));
+// ── v681: SEBO satırı Kayıt Görünümü'nde (record_view.php?sebo=REF) açılır; Belge No tek tıkla açar ──
+$g = cari_t_istek(['dosya' => 'records.php', 'get' => []]);
+ok('v681: SEBO satırının ayrıntısı Kayıt Görünümü (data-href + Belge No bağlantısı), eski bağlar sayfası değil', str_contains($g['govde'], 'data-href="record_view.php?sebo=904"')
+    && str_contains($g['govde'], '<a class="rec-ac" href="record_view.php?sebo=904"') && !str_contains($g['govde'], 'data-href="sebo_yukleme_bag.php'));
+ok('v681: SEBO dışı planın Belge No\'su da kendi kayıt görünümünü açar', str_contains($g['govde'], '<a class="rec-ac" href="record_view.php?id=' . $eskiId . '"'));
+ok('v681: özet kartları ve alt satır tablodan önce yazılır (yüklenirken zıplamaz)', strpos($g['govde'], 'id="recOzet"') !== false && strpos($g['govde'], 'id="recOzet"') < strpos($g['govde'], 'id="recWrap"')
+    && strpos($g['govde'], 'id="recCount"') < strpos($g['govde'], 'id="recWrap"'));
+$rv = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '904']]);
+ok('v681: record_view?sebo — Kayıt Görünümü düzeni (başlık kartı, Genel/Yükleme Planı, sağ özet), SEBO alanları', $rv['kod'] === 200 && str_contains($rv['govde'], 'view-hdr-card') && str_contains($rv['govde'], 'ÖRNEK İHRACAT LTD')
+    && str_contains($rv['govde'], '>Genel Bilgiler<') && str_contains($rv['govde'], 'Yükleme Planı') && str_contains($rv['govde'], 'rv-sebo-tablo') && str_contains($rv['govde'], 'Ürün / Ambalaj Özeti')
+    && str_contains($rv['govde'], '<th>Bizdeki Palet Fişi</th>') && str_contains($rv['govde'], '<th class="num">Plt.Dara</th>') && str_contains($rv['govde'], 'data-record-id="s904"'), (string)$rv['hata'] . mb_substr($rv['govde'], 0, 400));
+ok('v681: record_view?sebo — bizdeki palet fişi bağlantısı + hatalı rozeti + "bizde yok"; eski alanlar ve Düzenle yok', str_contains($rv['govde'], 'record_view.php?id=' . $r1 . '">' . $r1 . '</a>') && str_contains($rv['govde'], '>hatalı</span>')
+    && str_contains($rv['govde'], 'bizde yok') && !str_contains($rv['govde'], 'Casus No') && !str_contains($rv['govde'], '>Alıcı<') && !str_contains($rv['govde'], 'record_edit.php'));
+$rv = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '99999']]);
+ok('v681: record_view?sebo — olmayan ref listeye döner', in_array('Location: records.php', $rv['basliklar'] ?? [], true) && !str_contains($rv['govde'], 'rv-sebo-tablo'), 'kod ' . $rv['kod'] . ' ' . json_encode($rv['basliklar'] ?? []));
+$rv = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '904'], 'admin' => false, 'perms' => ['records.loading.read', 'records.read']]);
+ok('v681: record_view?sebo — SEBO görme yetkisi olmayan açamaz', ($rv['kod'] === 403 || str_contains((string)$rv['hata'], 'forbidden')) && !str_contains($rv['govde'], 'rv-sebo-tablo'), 'kod ' . $rv['kod'] . ' ' . $rv['hata']);
 $db->exec("UPDATE sebo_palet_bag SET durum = 'eslesti' WHERE loading_record_id = $r1");
 $kisitsiz = static fn(string $a, string $pfx): array => ['', []];
 $an = sebo_ye_plan_anahtarlari($db, 50, 0, $kisitsiz);

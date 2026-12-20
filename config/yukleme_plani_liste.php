@@ -94,7 +94,7 @@ function ypl_sebo_kutu(array $b): array
  * @param array<string,string> $kulAd
  * @return array<string,mixed>
  */
-function ypl_satir_sebo(array $b, array $kulAd, bool $bagCan): array
+function ypl_satir_sebo(array $b, array $kulAd): array
 {
     $ref = (int)$b['sebo_ref'];
     $kul = trim((string)($b['user_name'] ?? ''));
@@ -127,7 +127,8 @@ function ypl_satir_sebo(array $b, array $kulAd, bool $bagCan): array
         'kullanici'   => $kulAd[$kul] ?? $kul,
         'sube'        => (string)($b['sube_ad'] ?? ''),
     ];
-    return ['tur' => 'S', 'anahtar' => 's' . $ref, 'href' => $bagCan ? 'sebo_yukleme_bag.php?ref=' . $ref : '', 'duzelt' => '',
+    return ['tur' => 'S', 'anahtar' => 's' . $ref, 'href' => 'record_view.php?sebo=' . $ref,   // v681: Kayıt Görünümü (eski: Araç Yükleme Bağları)
+            'duzelt' => '',
             'v' => $v, 'sebo' => ypl_sebo_kutu($b)];
 }
 
