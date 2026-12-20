@@ -610,7 +610,7 @@ function wa_dinleyici_mesaj_isle(PDO $pdo, array $ham, ?AIParserService $ai = nu
                 // v686: aynı gruptan önce gelmiş, metin bekleyen araç resmi bu beyana eklenir
                 if ($durum === 'ayristirildi' && $bridgeId) {
                     try {
-                        wa_dinleyici_bekleyen_resmi_bagla($pdo, $bridgeId);
+                        wa_dinleyici_bekleyen_resmi_bagla($pdo, $bridgeId, $m['grup_jid']);
                     } catch (Throwable $e) {
                         error_log('[wa_dinleyici] resim baglama: ' . get_class($e));
                     }
@@ -876,18 +876,20 @@ function wa_dinleyici_resim_sonuca_ekle(array $ai, array $alanlar, string $waMes
 function wa_dinleyici_resim_ilistir(PDO $pdo, array $m, string $sohbet, array $alanlar, int $kullaniciId): array
 {
     $sinir = date('Y-m-d H:i:s', time() - WA_DINLEYICI_RESIM_ESLE_SAAT * 3600);
+    // Grup KİMLİĞİYLE eşlenir (aynı adlı iki dinlenen grup karışmasın): dinleyicinin bu gruptan işlediği mesajlar
     $temel = "SELECT id, ai_result_json FROM cw_bridge_messages WHERE chat_name = ? AND user_id = ? AND status = 'parsed'
-              AND declaration_id IS NULL AND created_at >= ?";
+              AND declaration_id IS NULL AND created_at >= ?
+              AND id IN (SELECT bridge_message_id FROM wa_dinleyici_mesajlar WHERE grup_jid = ? AND bridge_message_id IS NOT NULL)";
     $hedef = null;
     $parti = (string)(beyan_kalip_coz($m['aciklama'])['fields']['party_no'] ?? '');
     if ($parti !== '') {
         $st = $pdo->prepare($temel . ' AND reference_key = ? ORDER BY id DESC LIMIT 1');
-        $st->execute([$sohbet, $kullaniciId, $sinir, $parti]);
+        $st->execute([$sohbet, $kullaniciId, $sinir, $m['grup_jid'], $parti]);
         $hedef = $st->fetch(PDO::FETCH_ASSOC) ?: null;
     }
     if ($hedef === null) {
         $st = $pdo->prepare($temel . ' ORDER BY id DESC LIMIT 1');
-        $st->execute([$sohbet, $kullaniciId, $sinir]);
+        $st->execute([$sohbet, $kullaniciId, $sinir, $m['grup_jid']]);
         $hedef = $st->fetch(PDO::FETCH_ASSOC) ?: null;
     }
     $simdi = date('Y-m-d H:i:s');
@@ -922,15 +924,17 @@ function wa_dinleyici_resim_ilistir(PDO $pdo, array $m, string $sohbet, array $a
  * Yeni ayrıştırılan beyan mesajına, aynı gruptan son 12 saatte gelmiş ve metin bekleyen EN SON resim kaydını ekler.
  * Resim kaydı 'resim_birlesti' olur. Döner: birleşen resim kaydının kimliği ya da null.
  */
-function wa_dinleyici_bekleyen_resmi_bagla(PDO $pdo, int $bridgeId): ?int
+function wa_dinleyici_bekleyen_resmi_bagla(PDO $pdo, int $bridgeId, string $grupJid = ''): ?int
 {
     $st = $pdo->prepare('SELECT id, chat_name, user_id, ai_result_json FROM cw_bridge_messages WHERE id = ?');
     $st->execute([$bridgeId]);
     $beyan = $st->fetch(PDO::FETCH_ASSOC);
     if (!$beyan) return null;
+    $grupSart = $grupJid !== '' ? ' AND id IN (SELECT bridge_message_id FROM wa_dinleyici_mesajlar WHERE grup_jid = ? AND bridge_message_id IS NOT NULL)' : '';
     $st = $pdo->prepare("SELECT id, ai_result_json FROM cw_bridge_messages WHERE chat_name = ? AND user_id = ? AND status = 'resim_bekliyor'
-        AND created_at >= ? AND id <> ? ORDER BY id DESC LIMIT 1");
-    $st->execute([(string)$beyan['chat_name'], (int)$beyan['user_id'], date('Y-m-d H:i:s', time() - WA_DINLEYICI_RESIM_ESLE_SAAT * 3600), $bridgeId]);
+        AND created_at >= ? AND id <> ?" . $grupSart . ' ORDER BY id DESC LIMIT 1');
+    $st->execute(array_merge([(string)$beyan['chat_name'], (int)$beyan['user_id'], date('Y-m-d H:i:s', time() - WA_DINLEYICI_RESIM_ESLE_SAAT * 3600), $bridgeId],
+        $grupJid !== '' ? [$grupJid] : []));
     $resim = $st->fetch(PDO::FETCH_ASSOC);
     if (!$resim) return null;
     $rai = json_decode((string)$resim['ai_result_json'], true);

@@ -185,7 +185,7 @@ function beyan_kalip_coz(string $metin, array $alanlar = [], array $katalogUrunl
 
         // "09/07 PARTİ" (değer etiketten ÖNCE): yalnız parti için
         if (preg_match('/^([0-9][0-9a-z\/.\-]{0,30})\s+(?:parti|party|lot)\b\s*$/', $f, $m)) {
-            $koy('party_no', tr_buyuk_ascii($m[1]), 'etiket');
+            $koy('party_no', tr_buyuk(mb_substr($s, 0, mb_strlen($m[1], 'UTF-8'), 'UTF-8')), 'etiket');   // özgün yazımdan (katlama Türkçe harfi siler)
             continue;
         }
         if (!preg_match('/^(' . $desen . ')(?![a-z0-9])\s*(?:no\b|numarasi\b)?\s*[:=\-]?\s*(.*)$/u', $f, $m)) {

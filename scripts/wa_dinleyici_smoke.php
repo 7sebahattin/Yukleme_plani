@@ -327,6 +327,12 @@ $GORSEL_MOD = 'tablo';
 // b) Beyan mesajı yokken (başka grup): "resim — beyan bekleniyor" kaydı; sonraki beyan gelince birleşir
 $g2id = (int)$pdo->query("SELECT id FROM wa_dinleyici_gruplar WHERE grup_jid = '$G2'")->fetchColumn();
 wa_dinleyici_grup_ayarla($pdo, $g2id, true, '', 5);
+// Aynı adlı iki grup: resim grup KİMLİĞİYLE eşlenir, öbür grubun ("BEYAN GRUBU 2") beyanına eklenmez
+$d = wa_ist($resim('false_' . $G2 . '_RSMAD', $PNG, '', $G2));
+$adId = (int)($d['yanit']['bridge_message_id'] ?? 0);
+ok('aynı adlı başka gruptan gelen resim o grubun beyanına EKLENMEZ (grup kimliği)', $d['yanit']['durum'] === 'resim_okundu' && $adId !== $hedefId
+    && (string)$pdo->query("SELECT status FROM cw_bridge_messages WHERE id = $adId")->fetchColumn() === 'resim_bekliyor', json_encode($d));
+$pdo->exec("DELETE FROM cw_bridge_messages WHERE id = $adId");
 $d = wa_ist(['islem' => 'resim', 'mesaj' => ['grup_adi' => 'SOHBET'] + $resim('false_' . $G2 . '_RSM7', $PNG, 'ARAÇ BİLGİSİ', $G2)['mesaj']]);
 $rid = (int)($d['yanit']['bridge_message_id'] ?? 0);
 $rrow = $pdo->query("SELECT * FROM cw_bridge_messages WHERE id = $rid")->fetch();
