@@ -216,14 +216,14 @@ function mail_outbox_dedupe_anahtari(array $o, string $hash): string
 }
 
 /** ACL'li giden kayıt (hesap görünür değilse null). */
-function mail_outbox_getir(PDO $pdo, int $id, array $hesapIds): ?array
+function mail_outbox_getir(PDO $pdo, int $id, array $hesapIds, ?int $uid = null): ?array
 {
     if ($id <= 0 || !$hesapIds) return null;
     $st = $pdo->prepare('SELECT * FROM mail_outbox WHERE id = ?');
     $st->execute([$id]);
     $o = $st->fetch(PDO::FETCH_ASSOC);
     if (!$o || !in_array((int)$o['account_id'], array_map('intval', $hesapIds), true)) return null;
-    if (!mail_taslak_erisir_mi($o)) return null;   // başkasının taslağı: varlığı da sızdırılmaz
+    if (!mail_taslak_erisir_mi($o, $uid)) return null;   // başkasının taslağı: varlığı da sızdırılmaz ($uid yoksa oturumdaki kullanıcı)
     return $o;
 }
 
@@ -358,7 +358,7 @@ function mail_outbox_taslak(PDO $pdo, int $msgId, array $hesapIds, int $uid, str
 function mail_outbox_onizle(PDO $pdo, int $id, array $hesapIds, int $uid, $in = [], array $inEski = []): array
 {
     if (!is_array($in)) $in = $inEski;   // eski çağıran: 5. argüman çeviri sağlayıcısıydı
-    $o = mail_outbox_getir($pdo, $id, $hesapIds);
+    $o = mail_outbox_getir($pdo, $id, $hesapIds, $uid);
     if ($o === null) return ['ok' => false, 'mesaj' => 'Taslak bulunamadı.'];
     if (!in_array($o['status'], ['draft', 'translated'], true)) return ['ok' => false, 'mesaj' => 'Bu cevap artık düzenlenemez (durum: ' . (mail_outbox_durumlari()[$o['status']] ?? $o['status']) . ').'];
     $m = mail_mesaj_getir($pdo, (int)$o['in_reply_to_msg_id'], $hesapIds);
@@ -400,7 +400,7 @@ function mail_outbox_ikiz_var(PDO $pdo, array $o): bool
 function mail_outbox_onayla(PDO $pdo, int $id, array $hesapIds, int $uid, bool $sendYetkisi, string $istemciHash, array $opt = []): array
 {
     if (!$sendYetkisi) return ['ok' => false, 'durum' => '', 'mesaj' => 'Göndermek için mail.send yetkisi gerekir.'];
-    $o = mail_outbox_getir($pdo, $id, $hesapIds);
+    $o = mail_outbox_getir($pdo, $id, $hesapIds, $uid);
     if ($o === null) return ['ok' => false, 'durum' => '', 'mesaj' => 'Taslak bulunamadı.'];
     if ($o['status'] !== 'translated') {
         $d = mail_outbox_durumlari()[$o['status']] ?? $o['status'];
@@ -576,7 +576,7 @@ function mail_outbox_gonder(PDO $pdo, int $id, array $opt = []): array
 function mail_outbox_tekrar(PDO $pdo, int $id, array $hesapIds, int $uid, bool $sendYetkisi, array $opt = []): array
 {
     if (!$sendYetkisi) return ['ok' => false, 'durum' => '', 'mesaj' => 'Göndermek için mail.send yetkisi gerekir.'];
-    $o = mail_outbox_getir($pdo, $id, $hesapIds);
+    $o = mail_outbox_getir($pdo, $id, $hesapIds, $uid);
     if ($o === null) return ['ok' => false, 'durum' => '', 'mesaj' => 'Kayıt bulunamadı.'];
     if ($o['status'] !== 'failed') return ['ok' => false, 'durum' => (string)$o['status'], 'mesaj' => 'Yalnız "Gönderilemedi" durumundaki ileti yeniden denenebilir.'];
     $kimlik = mail_outbox_hesap_kimligi($pdo, (int)$o['account_id']);
@@ -605,7 +605,7 @@ function mail_outbox_tekrar(PDO $pdo, int $id, array $hesapIds, int $uid, bool $
 function mail_outbox_belirsiz_coz(PDO $pdo, int $id, array $hesapIds, int $uid, bool $sendYetkisi, string $karar): array
 {
     if (!$sendYetkisi) return ['ok' => false, 'mesaj' => 'Bu karar için mail.send yetkisi gerekir.'];
-    $o = mail_outbox_getir($pdo, $id, $hesapIds);
+    $o = mail_outbox_getir($pdo, $id, $hesapIds, $uid);
     if ($o === null) return ['ok' => false, 'mesaj' => 'Kayıt bulunamadı.'];
     if ($o['status'] !== 'unknown') return ['ok' => false, 'mesaj' => 'Yalnız "Belirsiz" durumdaki kayıt çözülebilir.'];
     if ($karar === 'gonderildi') {
@@ -622,7 +622,7 @@ function mail_outbox_belirsiz_coz(PDO $pdo, int $id, array $hesapIds, int $uid, 
 
 function mail_outbox_iptal(PDO $pdo, int $id, array $hesapIds, int $uid): array
 {
-    $o = mail_outbox_getir($pdo, $id, $hesapIds);
+    $o = mail_outbox_getir($pdo, $id, $hesapIds, $uid);
     if ($o === null) return ['ok' => false, 'mesaj' => 'Kayıt bulunamadı.'];
     foreach (['draft', 'translated', 'approved', 'failed'] as $d) {
         // dedupe_key serbest bırakılır: iptal edilen (hiç iletilmemiş) içerik sonradan yeniden onaylanabilsin.

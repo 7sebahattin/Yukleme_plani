@@ -498,7 +498,7 @@ function mail_yaz_gonder(PDO $pdo, array $ctx, array $in, array $dosyalar = [], 
     $k = mail_yaz_kaydet_ic($pdo, $ctx, $in, $dosyalar, $opt, true);
     if (!$k['ok'] || !empty($k['mevcut'])) return $k + ['durum' => ''];
     $id = $k['id']; $uid = (int)($ctx['uid'] ?? 0); $hesapIds = array_values(array_map('intval', (array)$ctx['hesapIds']));
-    $o = mail_outbox_getir($pdo, $id, $hesapIds);
+    $o = mail_outbox_getir($pdo, $id, $hesapIds, $uid);
     if ($o === null || $o['status'] !== 'draft') return ['ok' => false, 'mesaj' => 'İleti bulunamadı.', 'id' => $id, 'durum' => (string)($o['status'] ?? '')];
     $hash = mail_outbox_satir_hash($pdo, $o, mail_outbox_hesap_kimligi($pdo, (int)$o['account_id']));
     if (!mail_outbox_yaz($pdo, $id, ['content_hash' => $hash, 'status' => 'translated', 'approved_by' => null, 'approved_at' => null, 'last_error' => null], ['status' => 'draft'])) {
@@ -511,7 +511,7 @@ function mail_yaz_gonder(PDO $pdo, array $ctx, array $in, array $dosyalar = [], 
         mail_outbox_yaz($pdo, $id, ['status' => 'draft', 'content_hash' => null], ['status' => 'translated', 'content_hash' => $hash]);
         $r['durum'] = 'draft';
     }
-    return ['ok' => (bool)$r['ok'], 'mesaj' => (string)$r['mesaj'], 'id' => $id, 'durum' => (string)($r['durum'] ?: (mail_outbox_getir($pdo, $id, $hesapIds)['status'] ?? ''))];
+    return ['ok' => (bool)$r['ok'], 'mesaj' => (string)$r['mesaj'], 'id' => $id, 'durum' => (string)($r['durum'] ?: (mail_outbox_getir($pdo, $id, $hesapIds, $uid)['status'] ?? ''))];
 }
 
 /**
@@ -550,7 +550,7 @@ function mail_yaz_taslak_ac(PDO $pdo, int $id, array $hesapIds): array
 /** Taslağı siler (iptal: satır 'cancelled' olarak KALIR — id'ye bağlı audit kopmasın; yüklenen dosyalar silinir). */
 function mail_yaz_taslak_sil(PDO $pdo, int $id, array $hesapIds, int $uid): array
 {
-    $o = mail_outbox_getir($pdo, $id, $hesapIds);
+    $o = mail_outbox_getir($pdo, $id, $hesapIds, $uid);
     if ($o === null || $o['status'] !== 'draft') return ['ok' => false, 'mesaj' => 'Taslak bulunamadı.'];
     $r = mail_outbox_iptal($pdo, $id, $hesapIds, $uid);
     return ['ok' => $r['ok'], 'mesaj' => $r['ok'] ? 'Taslak silindi.' : $r['mesaj']];
