@@ -87,6 +87,7 @@ function giden(string $durum, array $o = []): int {
     return (int)$db->lastInsertId();
 }
 $G_UNK = giden('unknown'); $G_FAIL = giden('failed'); $G_SENT = giden('sent'); $G_DRAFT = giden('draft', ['subject' => 'Taslak: fiyat teklifi']);
+$db->prepare('UPDATE mail_outbox SET created_by = 2 WHERE id = ?')->execute([$G_DRAFT]);   // taslak yalnız yazanına: sayfalar uid 2 ile çizilir
 
 $PERMS = ['mail.read', 'mail.reply']; $UID = 2;
 $cssBase = file_get_contents($ROOT . '/assets/style.css');
