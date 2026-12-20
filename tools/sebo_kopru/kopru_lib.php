@@ -16,6 +16,7 @@
 // Satış faturası + ek aynalar (1.10.0): SATISFATURASI (GUNCE 'SF', alış ile aynı satır sözleşmesi); çek dekontu, dövizli cari fiş,
 // stok dönüşüm ve transfer fişleri GUNCE'ye eksik düştüğü için modülün DEĞİŞİKLİK İMZASI (sayı, en büyük REF, toplamlar) sitedekinden
 // farklıysa (ya da tam istenince / günde bir) modülün tüm kümeleri okunur (ek_ayna · ek_ayna_bitti).
+// Araç yükleme ek alanları (1.12.0): şoför telefonu, şoför notu ve notlar da gönderilir (şoför TC okunmaz).
 // Sayaç denetimi (1.11.0): yazmadan önce SEBO üreteçleri kendi tablolarının en büyük REF'inin gerisindeyse yazmaz (SeboYaziciTaban::sayacDenetle).
 // Araç yükleme gönderimi (1.5.0): ajan yazabildiği modülleri bildirir (moduller); yükleme işleri SeboYuklemeYazici ile, palet fişleri SeboPaletYazici ile yazılır.
 // Site komutu "dur" ise Firebird'e hiç bağlanmaz, yalnız nabız atar.
@@ -32,7 +33,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.11.0';
+const SEBO_AJAN_SURUM = '1.12.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -171,7 +172,8 @@ function ajan_palet_satirlari(array $basliklar, array $detaylar): array
 
 /**
  * Araç yükleme: Firebird başlık + detay satırları → site sözleşmesi (küçük harf anahtarlar, CHAR boşlukları kırpılmış, sayılar OLDUĞU GİBİ).
- * Şoför TC / telefon / not okuyucuda hiç seçilmez. @param list<array> $basliklar @param list<array> $detaylar (BAG = başlık REF)
+ * Şoför TC okuyucuda hiç seçilmez; 1.12.0'dan beri şoför telefonu / notu / NOTLAR gönderilir (geçersiz UTF-8 temizlenir, uzun not kırpılır).
+ * @param list<array> $basliklar @param list<array> $detaylar (BAG = başlık REF)
  * @return list<array<string,mixed>>
  */
 function ajan_yukleme_satirlari(array $basliklar, array $detaylar): array
@@ -191,6 +193,12 @@ function ajan_yukleme_satirlari(array $basliklar, array $detaylar): array
         $x = ['ref' => $ref];
         foreach (['TARIH', 'PARTI_NO', 'PLAKA', 'DORSE', 'SOFOR', 'ACIKLAMA', 'ACIKLAMA2', 'USER_NAME', 'USER_ACT', 'USER_TIME'] as $k) $x[strtolower($k)] = $metin($b[$k] ?? null);
         foreach (['BELGE_NO', 'CARI_REF', 'PALET', 'ADET', 'DARALI', 'DARA', 'SAFI', 'NAKLIYATCI_REF', 'DEPO_REF', 'DOV_REF', 'DOV_KURU', 'FTR_REF', 'SUBE_REF', 'BEK_REF'] as $k) $x[strtolower($k)] = $deger($b[$k] ?? null);
+        // 1.12.0: ek alanlar (NOTLAR BLOB'dur: kaynak bozuk karakter taşıyabilir → temizlenir; site 2000 karakterde keser)
+        foreach (['SOFOR_TEL' => 40, 'SOFOR_NOT' => 160, 'NOTLAR' => 2000] as $k => $uz) {
+            if (!array_key_exists($k, $b)) continue;   // okuyucu okuyamadı: anahtar gönderilmez, site kayıtlı değeri korur
+            $v = $b[$k];
+            $x[strtolower($k)] = is_scalar($v) ? mb_substr(trim(mb_scrub((string)$v, 'UTF-8')), 0, $uz) : null;
+        }
         $x['detay'] = $grup[$ref] ?? [];
         $o[] = $x;
     }

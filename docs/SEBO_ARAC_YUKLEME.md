@@ -22,7 +22,9 @@ Sahip kararı: sıradaki iş **Araç Yükleme**. Mal Kabul karşılığı (Stok 
 - Değişiklik günlüğü: `GUNCE`, `BELGE_TIPI = 'AY'` (Eklendi · Degişti · İptal · Silindi) — palet fişindeki `'PF'` ile aynı düzen.
 - SEBO toplam kuralı: başlık PALET = satır sayısı; ADET/DARALI/DARA/SAFI = satır toplamları (kopyada 478 yüklemenin tamamında tutuyor).
 
-**Bilerek okunmayan alanlar:** `SOFOR_TC`, `SOFOR_TEL`, `SOFOR_NOT`, `NOTLAR` (kişisel veri / kullanılmıyor). Okuyucu bu kolonları hiç seçmez; ayna tablosunda kolonları yok.
+**Bilerek okunmayan alan:** `SOFOR_TC` (kişisel veri). Okuyucu bu kolonu hiç seçmez.
+
+**v682 / ajan 1.12.0 (sahip isteği):** `SOFOR_TEL`, `SOFOR_NOT`, `NOTLAR` (BLOB) başlık sorgusunda DEĞİL; ayrı, hata-toleranslı sorguyla eklenir (`SeboPdoOkuyucu::yuklemeEkAlanlariEkle`, `sebo_not_metni`: RTF düz metne iner, çevrilemeyen bayt düşer; telefon 40, şoför notu 160, notlar 2000 karakter). Üçlü sorgu düşerse NOTLAR'sız denenir; okunamayan alanın anahtarı hiç gönderilmez, site kayıtlı değeri korur (eşitleme durmaz). Sitede ayrı tablo `sebo_yukleme_ek` (sebo_ref başına tek satır; migrate.php › SEBO Köprüsü kartı, ALTER yok). Ek alanlar başlığın `ozet_hash`'ine GİRMEZ (fatura taslağının "yükleme değişti" denetimi etkilenmez); yalnız değer değişince ek satırı yazılır. Tablo kurulu değilse ya da eski ajan çalışıyorsa ayna aynen yazılır, ek atlanır. SEBO'da silinen yüklemenin ek satırı silinir (kişisel veri). Yeni ajan kurulunca bir sonraki tam okumada (günde bir ya da Tam oku) tüm yüklemelerin ek alanları dolar. Kayıt Görünümü'nde Tel · Şoför Notu · Notlar, Yükleme Planları'nda Tel · Notlar sütunları.
 
 ## 3. Bileşenler
 

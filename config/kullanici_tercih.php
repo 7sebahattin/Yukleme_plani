@@ -70,8 +70,8 @@ function kt_dogrula(string $anahtar, mixed $deger): ?array
         return kt_tablo_temizle($deger, ['fis_no', 'tarih', 'plaka', 'sofor', 'firma', 'malin', 'mal_sahibi', 'mustahsil', 'bahce', 'geldigi', 'depo', 'palet', 'palet_cinsi', 'kasa', 'kasa_cinsi', 't1', 't2', 'brut', 'dara', 'net', 'aciklama', 'islem', 'islem_yapan', 'islem_zaman']);
     }
     if ($anahtar === 'records.tablo.v3') {   // v680: yeni sütun düzeni; v677'den kalan 'records.tablo' sırası/gizlileri yeni tabloyu karıştırmasın
-        return kt_tablo_temizle($deger, ['belge_no', 'sebo_ref', 'tarih', 'parti_no', 'firma', 'nakliyeci', 'plaka', 'dorse', 'sofor', 'urun', 'palet', 'adet', 'brut', 'dara', 'net',
-            'depo', 'ftr_ref', 'bek_ref', 'doviz', 'aciklama', 'aciklama2', 'islem', 'islem_zaman', 'kullanici', 'sube', 'sebo']);   // v680: config/yukleme_plani_liste.php ypl_kolonlar
+        return kt_tablo_temizle($deger, ['belge_no', 'sebo_ref', 'tarih', 'parti_no', 'firma', 'nakliyeci', 'plaka', 'dorse', 'sofor', 'sofor_tel', 'urun', 'palet', 'adet', 'brut', 'dara', 'net',
+            'depo', 'ftr_ref', 'bek_ref', 'doviz', 'aciklama', 'aciklama2', 'notlar', 'islem', 'islem_zaman', 'kullanici', 'sube', 'sebo']);   // v680: config/yukleme_plani_liste.php ypl_kolonlar
     }
     return null;
 }

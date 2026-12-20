@@ -29,8 +29,9 @@
 //   Kuyruk = Faz 1'in sebo_sync_jobs tablosu (yon = mysql_to_sebo, modul = palet_fisi). Denetim: sebo_gonderim_hazir.
 //
 // Araç Yükleme aynası (Faz 2 deseni, salt okunur; ikinci modül) — aynı kartla kurulan 2 tablo:
-//   sebo_yukleme_fisleri   — IHRACATYUKLEME başlıkları (sebo_ref tekil; SEBO'da silinen SİLİNMEZ, `silindi = 1`). Şoför TC/telefon
-//                            ve not alanları bilerek OKUNMAZ (kişisel veri). Denetim: sebo_yukleme_hazir.
+//   sebo_yukleme_fisleri   — IHRACATYUKLEME başlıkları (sebo_ref tekil; SEBO'da silinen SİLİNMEZ, `silindi = 1`). Şoför TC
+//                            bilerek OKUNMAZ (kişisel veri). Denetim: sebo_yukleme_hazir.
+//   sebo_yukleme_ek        — (ajan 1.12.0) şoför telefonu / şoför notu / NOTLAR; ana tabloya ALTER atmamak için ayrı. Denetim: sebo_yukleme_ek_hazir.
 //   sebo_yukleme_detaylari — IHRACATYUKLEMEDETAY satırları (paletfisi_ref = SEBO palet fişi REF'i; 0 = bağsız satır).
 //
 // İhracat faturası aynası (IHRACATFATURASI/DETAY/MALIYET; GUNCE 'İF') — aynı kartla kurulan 3 tablo (Denetim: sebo_fatura_hazir):
@@ -289,6 +290,24 @@ function sebo_yukleme_tablolar(): array
   UNIQUE KEY `uq_seboyd_ref` (`sebo_ref`),
   KEY `idx_seboyd_belge` (`belge_ref`),
   KEY `idx_seboyd_paletfisi` (`paletfisi_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/**
+ * Araç yükleme EK alanları (ajan 1.12.0, sahip isteği): şoför telefonu, şoför notu, NOTLAR. Ana ayna tablosuna ALTER atmamak için
+ * ayrı tablo (sebo_ref başına tek satır; yalnız migrate.php › "SEBO Köprüsü" kartı). Yoksa ayna eskisi gibi çalışır, ek alanlar yazılmaz.
+ * Şoför TC hiç okunmaz/saklanmaz. @return array<string,string>
+ */
+function sebo_yukleme_ek_tablolar(): array
+{
+    return [
+        'sebo_yukleme_ek' => "CREATE TABLE IF NOT EXISTS `sebo_yukleme_ek` (
+  `sebo_ref`        BIGINT         NOT NULL PRIMARY KEY,
+  `sofor_tel`       VARCHAR(40)    NOT NULL DEFAULT '',
+  `sofor_not`       VARCHAR(160)   NOT NULL DEFAULT '',
+  `notlar`          TEXT           NULL,
+  `guncelleme`      DATETIME       NULL DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
     ];
 }
@@ -1035,6 +1054,17 @@ function sebo_yukleme_hazir(PDO $pdo): bool
     }
 }
 
+/** Araç yükleme ek alan tablosu (sebo_yukleme_ek) var mı? Önbelleksiz (istek başına bir-iki ucuz sorgu; göç kartı sonrası hemen görünsün). */
+function sebo_yukleme_ek_hazir(PDO $pdo): bool
+{
+    try {
+        $pdo->query('SELECT 1 FROM `sebo_yukleme_ek` LIMIT 0');
+        return true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /** Faz 2 ayna tabloları var mı? (Faz 1'den ayrı; olumlu sonuç istek içi önbellekte.) */
 function sebo_palet_hazir(PDO $pdo): bool
 {
@@ -1072,7 +1102,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_ek_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }

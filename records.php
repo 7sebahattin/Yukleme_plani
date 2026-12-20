@@ -96,6 +96,7 @@ $kul_ad    = ypl_kullanici_adlari(db(), array_map(static fn($b) => (string)($b['
 $_rids = array_map('intval', array_column(array_filter($rec_liste, static fn($x) => $x['k'] === 'R'), 'id'));
 $_rec_cols = ['r.id', 'r.tarih', 'r.firma', 'r.parti_no', 'r.urun', 'r.sofor_adi', 'r.on_plaka', 'r.arka_plaka', 'r.nakliye_sirketi'];
 if (db_has_column('loading_records', 'urun_cesidi')) $_rec_cols[] = 'r.urun_cesidi';
+foreach (['telefon', 'etiket'] as $_c) if (db_has_column('loading_records', $_c)) $_rec_cols[] = 'r.' . $_c;   // v682: Tel / Notlar sütunları
 $_rec_sel = implode(', ', $_rec_cols);
 $rec_by_id = [];
 if ($_rids) {
