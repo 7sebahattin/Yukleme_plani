@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/wa_beyan_kalip_smoke.php — v685 WhatsApp beyan: kural tabanlı kalıp + yapay zekâ birleştirme +
+// scripts/wa_beyan_kalip_smoke.php — v686 WhatsApp beyan: kural tabanlı kalıp + yapay zekâ birleştirme +
 // Groq ↔ Gemini yedeğe geçiş + yedek anahtar ayarı + resim okuma isteği (Gemini).
 // Bellek içi SQLite + sahte AI taşıyıcıları (ağ YOK, canlı DB YOK). Örneklerde kişisel isim yok.
 // Kullanım: php scripts/wa_beyan_kalip_smoke.php

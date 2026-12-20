@@ -45,19 +45,19 @@ function whatsapp_tablolar_hazir(PDO $db): bool
     }
 }
 
-/** v685: yedek yapay zekâ anahtarı kolonu (yalnız migrate.php › WhatsApp kartı ekler). */
+/** v686: yedek yapay zekâ anahtarı kolonu (yalnız migrate.php › WhatsApp kartı ekler). */
 function wa_ai_yedek_kolon_var(PDO $db): bool
 {
     return whatsapp_tablolar_hazir($db) && wa_kolon_var($db, 'whatsapp_ayarlar', 'ai_yedek_api_key');
 }
 
-/** migrate.php kartı: temel şema + v685 yedek anahtar kolonu. */
+/** migrate.php kartı: temel şema + v686 yedek anahtar kolonu. */
 function whatsapp_sema_tam(PDO $db): bool
 {
     return whatsapp_sema_hazir($db) && wa_ai_yedek_kolon_var($db);
 }
 
-/** Tablolar + panel API kolonlarının tamamı mevcut mu? (ayar okuma/yazma için; v685 yedek kolonu ARANMAZ) */
+/** Tablolar + panel API kolonlarının tamamı mevcut mu? (ayar okuma/yazma için; v686 yedek kolonu ARANMAZ) */
 function whatsapp_sema_hazir(PDO $db): bool
 {
     if (!whatsapp_tablolar_hazir($db)) return false;

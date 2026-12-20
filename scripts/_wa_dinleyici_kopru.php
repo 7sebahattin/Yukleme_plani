@@ -6,7 +6,7 @@
 //   {"basliklar": {...}, "govde": "..."}  → {"kod":..,"yanit":{..}}
 //   {"komut": "durum", "calis": true|false} → dinleyiciyi başlat/durdur
 //   {"komut": "sorgu"}                      → mesaj kayıtları + taslak sayısı
-//   {"komut": "resim_ac"}                   → v685: yedek Gemini anahtarı + resim okumayı aç (görsel AI sahte)
+//   {"komut": "resim_ac"}                   → v686: yedek Gemini anahtarı + resim okumayı aç (görsel AI sahte)
 // =========================================================
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit(1);
@@ -26,7 +26,7 @@ $ai = new AIParserService('groq', 'test-key', 'openai/gpt-oss-120b', static func
     $p = kalem_payload(['party_no' => '61-285'], $GLOBALS['ornekKalemler']);
     return ['status' => 200, 'body' => json_encode(['choices' => [['message' => ['content' => json_encode($p, JSON_UNESCAPED_UNICODE)]]]])];
 });
-// v685: resim okuma için sahte Gemini (ağ YOK): Excel tablosu görüntüsünden çekici/dorse/şoför/telefon
+// v686: resim okuma için sahte Gemini (ağ YOK): Excel tablosu görüntüsünden çekici/dorse/şoför/telefon
 $GORSEL_SAYAC = 0;
 $gorsel = new AIParserService('gemini', 'test-gemini-key-0123456789', 'gemini-3.5-flash-lite', static function () use (&$GORSEL_SAYAC): array {
     $GORSEL_SAYAC++;

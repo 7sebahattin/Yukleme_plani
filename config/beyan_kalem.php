@@ -555,7 +555,7 @@ function beyan_kalem_metinden(string $metin, array $katalogUrunler = []): array 
 }
 
 /**
- * v685: beyan_kalem_metinden'in blok sayısı sınırı OLMAYAN hâli — tek "<N> PALET <ÜRÜN>" bloğu da döner
+ * v686: beyan_kalem_metinden'in blok sayısı sınırı OLMAYAN hâli — tek "<N> PALET <ÜRÜN>" bloğu da döner
  * (beyan kalıbı tek ürünlü mesajın ürününü buradan alır). Kalem biçimi beyan_kalem_metinden ile aynı.
  */
 function beyan_kalem_metin_bloklari(string $metin, array $katalogUrunler = []): array {

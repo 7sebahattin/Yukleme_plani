@@ -180,7 +180,7 @@ final class AIParserService
     }
 
     /**
-     * v685: WhatsApp grubuna atılan RESİMDEN araç bilgisi (çekici/dorse plakası, şoför adı, telefon) okur.
+     * v686: WhatsApp grubuna atılan RESİMDEN araç bilgisi (çekici/dorse plakası, şoför adı, telefon) okur.
      * Yalnız Gemini (görsel). Resim baytları yalnız bu çağrıda kullanılır; saklanmaz, günlüğe yazılmaz.
      * @return array{arac_bilgisi_var:bool, tractor_plate:?string, vehicle_plate:?string, driver_name:?string, driver_phone:?string, guven:int}
      */
@@ -807,7 +807,7 @@ TXT;
                 . mb_substr((string)($baglam['sender_name'] ?? ''), 0, 80, 'UTF-8')
                 . '"';
         }
-        // v685: kural tabanlı ön okuma (mesaj metninden etiketlerle bulunan değerler). Yalnız ipucu; mesaj esastır.
+        // v686: kural tabanlı ön okuma (mesaj metninden etiketlerle bulunan değerler). Yalnız ipucu; mesaj esastır.
         if (!empty($baglam['kalip']) && is_array($baglam['kalip'])) {
             $parca = [];
             foreach (array_slice($baglam['kalip'], 0, 20, true) as $k => $v) {

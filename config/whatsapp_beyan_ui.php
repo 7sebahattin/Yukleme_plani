@@ -20,7 +20,7 @@ function wab_mesaj_durumlari(): array
         'duplicate'     => ['Mükerrer', ''],
         'error'         => ['Hata', 'wad-kotu'],
         'rejected'      => ['Beyan değil', ''],
-        'resim_bekliyor'=> ['Resim: beyan mesajı bekleniyor', 'wad-uyari'],   // v685
+        'resim_bekliyor'=> ['Resim: beyan mesajı bekleniyor', 'wad-uyari'],   // v686
         'resim_birlesti'=> ['Resim beyana eklendi', ''],
     ];
 }

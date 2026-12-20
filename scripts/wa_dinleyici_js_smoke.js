@@ -6,7 +6,7 @@
 //   2) Uçtan uca: dinleyici.js main() + sahte whatsapp-web.js istemcisi → GERÇEK PHP ucu (scripts/_wa_dinleyici_kopru.php:
 //      wa_dinleyici_istek + cw_bridge_process_message + sahte AI). QR → panel · gruplar · durdurulmuşken hiçbir şey ·
 //      başlatınca telafi · canlı mesaj → inceleme bekliyor · kapalı grup/kişisel sohbet siteye GİTMEZ · düzenleme/silme · kopma.
-//   3) Statik: dinleyici WhatsApp'a hiçbir şey GÖNDERMEZ (sendMessage/sendSeen/reply/react… yok); downloadMedia yalnız resimHazirla'da (v685).
+//   3) Statik: dinleyici WhatsApp'a hiçbir şey GÖNDERMEZ (sendMessage/sendSeen/reply/react… yok); downloadMedia yalnız resimHazirla'da (v686).
 // Kullanım: node scripts/wa_dinleyici_js_smoke.js
 // =========================================================
 const assert = require('assert');
@@ -76,7 +76,7 @@ const OZEL = '905550000001@c.us';
   ok('yük: düzenlemede yeni metin', mesajYuku(m1, aktif, adlar, 'YENİ METİN').metin === 'YENİ METİN');
   const gl = grupListesi([{ isGroup: true, id: { _serialized: G1 }, name: 'A', participants: [1, 2] }, { isGroup: false, id: { _serialized: OZEL }, name: 'KİŞİ' }, { isGroup: true, id: { $1: G2 }, name: 'B' }]);
   ok('grup listesi: yalnız gruplar, $1 kimliği de', gl.length === 2 && gl[0].uye === 2 && gl[1].jid === G2, gl);
-  // v685: resim yükü (kuyruğa giden) baytı TAŞIMAZ; yalnız aktif gruptaki resim; büyük resim düşer
+  // v686: resim yükü (kuyruğa giden) baytı TAŞIMAZ; yalnız aktif gruptaki resim; büyük resim düşer
   const rm = { id: { _serialized: 'false_' + G1 + '_R1' }, from: G1, type: 'image', body: ' 61-285 PARTİ ', timestamp: 1766000000, _data: { size: 120000, notifyName: 'OPERASYON' } };
   const ry = resimYuku(rm, aktif, adlar);
   ok('resim yükü: kimlik + grup + açıklama, bayt (veri) YOK', ry && ry.id === 'false_' + G1 + '_R1' && ry.aciklama === '61-285 PARTİ' && !('veri' in ry) && !('tur' in ry), ry);
@@ -206,7 +206,7 @@ const OZEL = '905550000001@c.us';
     async sendSeen() { gonderimCagrilari.push('sendSeen'); }
   }
   class SahteLocalAuth { constructor(o) { this.o = o; } }
-  // v685: resim mesajları (getMessageById ile bulunur; downloadMedia yalnız okuma — çağrılar sayılır)
+  // v686: resim mesajları (getMessageById ile bulunur; downloadMedia yalnız okuma — çağrılar sayılır)
   const PNG_B64 = Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), Buffer.alloc(64)]).toString('base64');
   const indirilen = [];
   const resimMesajlari = {};
@@ -275,7 +275,7 @@ const OZEL = '905550000001@c.us';
   ok('düzenleme AI\'ı yeniden çağırmaz', s && s.ai === 2, s && s.ai);
   ok('kapalı gruptaki silme gönderilmez', !istekler.includes('silme') || istekler.filter((x) => x === 'silme').length === 1, istekler);
 
-  // v685: resim okuma kapalıyken resim kuyruğa girmez / indirilmez; açılınca okunur ve son beyan mesajına eklenir
+  // v686: resim okuma kapalıyken resim kuyruğa girmez / indirilmez; açılınca okunur ve son beyan mesajına eklenir
   istemci.emit('message_create', resimMesaji('RKAPALI', 'image/png'));
   await bekle(300);
   ok('resim okuma KAPALI: resim siteye gitmez, indirilmez', !istekler.includes('resim') && indirilen.length === 0, { istekler: istekler.slice(-5), indirilen });

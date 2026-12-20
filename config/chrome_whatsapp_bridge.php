@@ -17,7 +17,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/whatsapp_config.php';
 require_once __DIR__ . '/AIParserService.php';
 require_once __DIR__ . '/beyan_kalem.php';   // v644: kalemli beyan çekirdeği (tablo yoksa eski davranış)
-require_once __DIR__ . '/beyan_kalip.php';   // v685: etiketli alanları yapay zekâdan bağımsız okuyan kalıp
+require_once __DIR__ . '/beyan_kalip.php';   // v686: etiketli alanları yapay zekâdan bağımsız okuyan kalıp
 
 const CW_BRIDGE_SCHEMA_VERSION = 'beyan-schema-v2';   // v2 (v644): ürün kalemleri (items) + item_fields
 
@@ -626,7 +626,7 @@ function cw_bridge_resolve_ai_service(PDO $pdo, ?callable $transport = null): AI
 }
 
 /**
- * v685: yapay zekâ servisleri sırasıyla — [birincil, (yedek)]. Yedek = DİĞER sağlayıcı (Groq ↔ Gemini) ve yalnız
+ * v686: yapay zekâ servisleri sırasıyla — [birincil, (yedek)]. Yedek = DİĞER sağlayıcı (Groq ↔ Gemini) ve yalnız
  * anahtarı tanımlıysa (panel: whatsapp_ayarlar.ai_yedek_api_key, yoksa AI_YEDEK_API_KEY sabiti) listeye girer.
  * @return list<AIParserService>
  */
@@ -650,7 +650,7 @@ function cw_bridge_ai_servisleri(PDO $pdo, ?callable $transport = null): array
         $y = trim((string)$pdo->query('SELECT ai_yedek_api_key FROM whatsapp_ayarlar WHERE id = 1')->fetchColumn());
         if ($y !== '') $yedekKey = $y;
     } catch (Throwable $e) {
-        // v685 kolonu henüz yoksa sabit kullanılır.
+        // v686 kolonu henüz yoksa sabit kullanılır.
     }
     $liste = [new AIParserService($provider, $apiKey, wa_etkin_model($provider), $transport)];
     if ($yedekKey !== '') {
@@ -661,7 +661,7 @@ function cw_bridge_ai_servisleri(PDO $pdo, ?callable $transport = null): array
 }
 
 /**
- * v685: resim okuma için Gemini servisi — birincil ya da yedek sağlayıcı Gemini ve anahtarı tanımlıysa; yoksa null.
+ * v686: resim okuma için Gemini servisi — birincil ya da yedek sağlayıcı Gemini ve anahtarı tanımlıysa; yoksa null.
  */
 function cw_bridge_gemini_servisi(PDO $pdo, ?callable $transport = null): ?AIParserService
 {
@@ -928,7 +928,7 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
         if ($v !== null && $v !== '') $form[$nk] = $v;
     }
 
-    // v685: yapay zekâ ürünü TEK elemanlı items[] içine koyup üst düzeyi boş bıraktıysa kalem üst düzeye taşınır
+    // v686: yapay zekâ ürünü TEK elemanlı items[] içine koyup üst düzeyi boş bıraktıysa kalem üst düzeye taşınır
     // (≥2 kalem kuralı tek kalemi yok sayıyordu; "26 PALET KABAK" ürünü böyle kayboluyordu).
     $aiItemsHam = is_array($aiOut['items'] ?? null) ? array_values($aiOut['items']) : [];
     if (count($aiItemsHam) === 1 && is_array($aiItemsHam[0])) {
@@ -1008,7 +1008,7 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
         $form['note'] = mb_substr(trim((string)$aiFields['note']), 0, 2000, 'UTF-8');
     }
 
-    // v685: BEYAN KALIBI — mesajdaki etiketli değerler (PARTİ, ALICI, BRÜT, "26 PALET KABAK"…).
+    // v686: BEYAN KALIBI — mesajdaki etiketli değerler (PARTİ, ALICI, BRÜT, "26 PALET KABAK"…).
     // Sayı / plaka / telefon / parti: metindeki değer kazanır (yapay zekâ farklıysa çelişki notu).
     // Metin alanları: yapay zekâ doluysa o, boşsa kalıp. Kalemli beyanda ürün/miktar kalıptan alınmaz.
     if ($kalip === null) {
@@ -1116,7 +1116,7 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
 }
 
 /**
- * v685: beyan kalıbı değerlerini forma birleştirir. Döner: kalıptan dolan / düzeltilen alan adları.
+ * v686: beyan kalıbı değerlerini forma birleştirir. Döner: kalıptan dolan / düzeltilen alan adları.
  * @param array<string,mixed> $form
  * @param list<string> $uncertain
  * @param list<string> $conflicts
@@ -1212,11 +1212,11 @@ function cw_bridge_process_message(
     }
 
     $schema = cw_bridge_beyan_schema($pdo, true);
-    // v685: birincil yapay zekâ limit dolunca ya da hata verince otomatik olarak diğerine (Groq ↔ Gemini) geçilir
+    // v686: birincil yapay zekâ limit dolunca ya da hata verince otomatik olarak diğerine (Groq ↔ Gemini) geçilir
     $servisler = $ai !== null ? array_values(array_filter([$ai, $yedekAi])) : cw_bridge_ai_servisleri($pdo);
     $aiService = $servisler[0];
 
-    // v685: etiketli alanlar yapay zekâdan önce okunur; yapay zekâya ipucu olur, sonra birleştirilir
+    // v686: etiketli alanlar yapay zekâdan önce okunur; yapay zekâya ipucu olur, sonra birleştirilir
     $kalip = beyan_kalip_coz($rawText, $schema['fields'], $schema['hks_urunler'] ?? []);
 
     $aiContext = [
@@ -1286,8 +1286,8 @@ function cw_bridge_process_message(
         'missing_required'  => $validated['missing_required'],
         'uncertain_fields'  => $validated['uncertain_fields'],
         'conflicts'         => $validated['conflicts'],
-        'ai_gecis'          => $aiGecis,   // v685: birincil hata verip yedeğe geçildiyse {birincil, hata_turu, yedek}
-        // v685: inceleme/teşhis için yapay zekânın HAM çıktısı ve kalıbın bulduğu değerler (kalıp ≠ yapay zekâ farkı görülsün)
+        'ai_gecis'          => $aiGecis,   // v686: birincil hata verip yedeğe geçildiyse {birincil, hata_turu, yedek}
+        // v686: inceleme/teşhis için yapay zekânın HAM çıktısı ve kalıbın bulduğu değerler (kalıp ≠ yapay zekâ farkı görülsün)
         'kalip'             => $validated['kalip'],
         'ai_ham'            => [
             'fields' => array_filter(is_array($aiOut['fields'] ?? null) ? $aiOut['fields'] : [], static fn($v): bool => $v !== null && $v !== ''),

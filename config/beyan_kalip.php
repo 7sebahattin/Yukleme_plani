@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Beyan kalıbı (v685): WhatsApp beyan metninden ETİKETLİ alanları yapay zekâdan BAĞIMSIZ çıkarır.
+ * Beyan kalıbı (v686): WhatsApp beyan metninden ETİKETLİ alanları yapay zekâdan BAĞIMSIZ çıkarır.
  *
  * Kalıp sabit bir örnek değildir: etiketler Yeni Beyan şemasındaki alan adlarından (ör. "Parti No",
  * "Alıcı", "Çıkış Depo", "Şoför Adı") ve yaygın eş anlamlılardan (PARTİ, İLGİLİ, ÇIKIŞ, BÜRÜT, DORSE…)

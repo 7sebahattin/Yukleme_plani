@@ -58,7 +58,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         'durum' => $hazir && $dinEdit, 'grup' => $hazir && $dinEdit, 'yeniden_dene' => $hazir && $dinEdit,
         'kullanici' => $hazir && $yonet, 'anahtar_uret' => $hazir && $yonet,
         'ai_ayar' => $yonet,
-        'resim_ayar' => $yonet,   // v685: resimden araç bilgisi okuma (yalnız yönetici)
+        'resim_ayar' => $yonet,   // v686: resimden araç bilgisi okuma (yalnız yönetici)
     ];
     if (!isset($kapi[$op])) { set_flash('error', 'Bilinmeyen işlem.'); header('Location: ' . WAB_URL); exit; }
     if (!$kapi[$op]) forbidden();

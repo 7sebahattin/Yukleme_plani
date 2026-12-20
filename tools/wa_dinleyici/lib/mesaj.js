@@ -71,7 +71,7 @@ function mesajYuku(msg, aktif, grupAdlari, metinYerine) {
   };
 }
 
-// v685: araç resmi (Excel tablosu görüntüsü: plaka / şoför / telefon). Yalnız site resim okumayı açtıysa kuyruğa
+// v686: araç resmi (Excel tablosu görüntüsü: plaka / şoför / telefon). Yalnız site resim okumayı açtıysa kuyruğa
 // girer; kuyruğa resmin KENDİSİ yazılmaz (yalnız kimlik). Baytlar gönderim anında indirilir ve diske yazılmaz.
 const RESIM_TURLERI = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const RESIM_AZAMI_BAYT = 3000000;

@@ -92,7 +92,7 @@ okb('boş anahtar = mevcut anahtar KALIR (yalnız sağlayıcı değişir)', ($ai
 $ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'ai_ayar', 'ai_saglayici' => 'groq', 'ai_sil' => '1']]);
 okb('"anahtarı sil" paneldeki anahtarı siler', wa_ai_ayar_oku($db)['kaynak'] !== 'panel');
 
-// v685: yedek yapay zekâ anahtarı + resimden araç bilgisi (yalnız yönetici)
+// v686: yedek yapay zekâ anahtarı + resimden araç bilgisi (yalnız yönetici)
 $sahteYedek = 'AIzaORNEKyedekAnahtar0123456789abcdef';
 okb('Düzenle rolü resim okumayı açamaz (403)', $yasak($ist(['admin' => false, 'perms' => ['wa_dinleyici.read', 'wa_dinleyici.edit'], 'post' => ['csrf' => $csrf, 'op' => 'resim_ayar', 'resim_okuma' => '1']])));
 okb('resim okuma varsayılan KAPALI', (int)(wa_dinleyici_ayar($db)['resim_okuma'] ?? 0) === 0);

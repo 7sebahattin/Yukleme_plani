@@ -33,7 +33,7 @@ const WA_DINLEYICI_SAKLA_GUN     = 30;       // aday olmayan mesaj kaydının (m
 const WA_DINLEYICI_TELAFI_SAAT   = 24;       // yeniden açılışta geriye dönük taranacak süre
 const WA_DINLEYICI_METIN_AZAMI   = 10_000;   // cw_bridge_process_message ile aynı sınır
 const WA_DINLEYICI_DENEME_AZAMI  = 3;        // AI hatasında aynı mesaj en çok kaç kez denenir
-const WA_DINLEYICI_RESIM_GOVDE_AZAMI = 4_500_000;  // v685: yalnız 'resim' isteği (≤3 MB resim base64 ile ~4 MB)
+const WA_DINLEYICI_RESIM_GOVDE_AZAMI = 4_500_000;  // v686: yalnız 'resim' isteği (≤3 MB resim base64 ile ~4 MB)
 const WA_DINLEYICI_RESIM_BAYT        = 3_000_000;  // resmin kendisi en çok
 const WA_DINLEYICI_RESIM_GUNLUK      = 200;        // günde en çok okunacak resim (maliyet koruması)
 const WA_DINLEYICI_RESIM_ESLE_SAAT   = 12;         // resim, aynı gruptaki bu kadar saat içindeki beyan mesajına iliştirilir
@@ -66,7 +66,7 @@ function wa_dinleyici_mesaj_durumlari(): array
         'beyan_degil' => ['AI: beyan değil', 'badge-muted'],
         'mukerrer'    => ['Mükerrer', 'badge-muted'],
         'hata'        => ['Hata', 'badge-danger'],
-        'resim_okundu'=> ['Resim okundu', 'badge-info'],          // v685
+        'resim_okundu'=> ['Resim okundu', 'badge-info'],          // v686
         'resim_yok'   => ['Resimde araç bilgisi yok', 'badge-muted'],
     ];
 }
@@ -141,7 +141,7 @@ function wa_dinleyici_hazir(PDO $pdo): bool
     }
 }
 
-/** v685: resim okuma anahtarı kolonu (wa_dinleyici_ayar.resim_okuma) var mı? Yoksa özellik gizlidir. */
+/** v686: resim okuma anahtarı kolonu (wa_dinleyici_ayar.resim_okuma) var mı? Yoksa özellik gizlidir. */
 function wa_dinleyici_resim_kolon_var(PDO $pdo): bool
 {
     try {
@@ -153,7 +153,7 @@ function wa_dinleyici_resim_kolon_var(PDO $pdo): bool
 }
 
 /**
- * CREATE TABLE + durum satırı (id=1, durum_istek='dur') + v685'te tek ALTER (resim_okuma, VARSAYILAN KAPALI);
+ * CREATE TABLE + durum satırı (id=1, durum_istek='dur') + v686'te tek ALTER (resim_okuma, VARSAYILAN KAPALI);
  * veri dönüşümü yok. Yalnız migrate.php kartından.
  * @return list<array{tablo:string,durum:string,mesaj:string}>
  */
@@ -474,7 +474,7 @@ function wa_dinleyici_nabiz(PDO $pdo, array $veri, string $ip): array
         'gruplar'     => wa_dinleyici_aktif_gruplar($pdo),
         'aralik_sn'   => WA_DINLEYICI_NABIZ_SN,
         'telafi_saat' => WA_DINLEYICI_TELAFI_SAAT,
-        'resim'       => wa_dinleyici_resim_acik($pdo, $r),   // v685: dinleyici resimleri yalnız bu açıkken gönderir
+        'resim'       => wa_dinleyici_resim_acik($pdo, $r),   // v686: dinleyici resimleri yalnız bu açıkken gönderir
         'zaman'       => time(),
     ];
 }
@@ -607,7 +607,7 @@ function wa_dinleyici_mesaj_isle(PDO $pdo, array $ham, ?AIParserService $ai = nu
                 $durum = 'mukerrer';
             } elseif (!empty($res['ok'])) {
                 $durum = !empty($res['ai_result']['is_beyan']) ? 'ayristirildi' : 'beyan_degil';
-                // v685: aynı gruptan önce gelmiş, metin bekleyen araç resmi bu beyana eklenir
+                // v686: aynı gruptan önce gelmiş, metin bekleyen araç resmi bu beyana eklenir
                 if ($durum === 'ayristirildi' && $bridgeId) {
                     try {
                         wa_dinleyici_bekleyen_resmi_bagla($pdo, $bridgeId);
@@ -741,7 +741,7 @@ function wa_dinleyici_mesajlar(PDO $pdo, string $durum = '', int $limit = 100): 
 }
 
 // ---------------------------------------------------------------------------
-// v685: RESİMDEN ARAÇ BİLGİSİ (çekici / dorse plakası, şoför adı, telefon)
+// v686: RESİMDEN ARAÇ BİLGİSİ (çekici / dorse plakası, şoför adı, telefon)
 // Dinleyici resmi yalnız nabızdaki 'resim' bayrağı açıkken gönderir. Resim baytları yalnız Gemini çağrısında
 // kullanılır; diske/veritabanına YAZILMAZ, günlüğe girmez. Okunan alanlar aynı gruptaki son beyan mesajına
 // iliştirilir; beyan mesajı yoksa "resim — beyan bekleniyor" kaydı açılır ve sonraki beyan gelince birleşir.

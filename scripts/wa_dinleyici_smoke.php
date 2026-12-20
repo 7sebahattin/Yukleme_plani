@@ -79,7 +79,7 @@ function wa_ist(array $veri, ?int $sayac = null, ?int $zaman = null, ?string $an
         'x-wa-imza' => wa_dinleyici_imza($anahtar ?? $ANAHTAR, $zaman, $sayac, $govde),
     ], $govde, time(), '10.0.0.1', $ai, $GORSEL);
 }
-$GORSEL = null;   // v685: resim okuma için sahte Gemini (12. bölüm)
+$GORSEL = null;   // v686: resim okuma için sahte Gemini (12. bölüm)
 
 // 3. İmza
 ok('imza başlıkları yoksa 401', wa_dinleyici_istek($pdo, [], '{"islem":"nabiz"}')['kod'] === 401);
@@ -256,8 +256,8 @@ ok('aday: Türkçe klavyesiz büyük harf ("YENI BEYAN", "PARTI") tanınır', wa
 ok('tetik: "ACİL BEYAN" ↔ "ACIL BEYAN" / "acil beyan" eşleşir', wa_dinleyici_aday_mi("ACIL BEYAN\n4 palet", 'ACİL BEYAN')['aday'] && wa_dinleyici_aday_mi("acil beyan", 'ACİL BEYAN')['aday']);
 ok('aday: "netice" net sayılmaz (sözcük sınırı)', wa_dinleyici_aday_puan("netice palet kasa")['puan'] === wa_dinleyici_aday_puan("palet kasa")['puan']);
 
-// 12. v685: Resimden araç bilgisi (çekici/dorse/şoför/telefon) — Gemini sahte, resim saklanmaz
-echo "\n--- 12. Resim okuma (v685) ---\n";
+// 12. v686: Resimden araç bilgisi (çekici/dorse/şoför/telefon) — Gemini sahte, resim saklanmaz
+echo "\n--- 12. Resim okuma (v686) ---\n";
 $PNG = "\x89PNG\r\n\x1A\n" . str_repeat("\0", 64);
 $GORSEL_SAYAC = 0; $GORSEL_MOD = 'tablo'; $GORSEL_ISTEK = '';
 $GORSEL = new AIParserService('gemini', 'test-gemini-key-0123456789', 'gemini-3.5-flash-lite', static function (string $url, array $b, string $govde) use (&$GORSEL_SAYAC, &$GORSEL_MOD, &$GORSEL_ISTEK): array {
