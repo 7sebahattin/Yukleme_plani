@@ -161,11 +161,27 @@ const OZEL = '905550000001@c.us';
     ],
   };
   let istemci = null;
+  let getChatsSayac = 0;
+  let sayfaOkuma = 0;
+  // Yedek okuma: sayfadaki sohbet deposu (WAWebCollections.Chat). Sahte sayfa, dinleyicinin verdiği işlevi sahte bir window ile çalıştırır.
+  const sahteSayfa = {
+    async evaluate(fn) {
+      sayfaOkuma++;
+      const model = (user, server, ad, uye) => ({ id: { user, server, $1: user + '@' + server }, formattedTitle: ad, groupMetadata: uye === null ? undefined : { participants: { getModelsArray: () => new Array(uye).fill(0) } } });
+      const eski = global.window;
+      global.window = { require: (m) => (m === 'WAWebCollections' ? { Chat: { getModelsArray: () => [
+        model(G1.split('@')[0], 'g.us', 'BEYAN GRUBU', 3), model(G2.split('@')[0], 'g.us', 'GENEL SOHBET', null), model(OZEL.split('@')[0], 'c.us', 'KİŞİ', null),
+      ] } } : null) };
+      try { return fn(); } finally { global.window = eski; }
+    },
+  };
   class SahteClient extends EventEmitter {
-    constructor(o) { super(); this.o = o; this.info = { wid: { user: '905550000000' } }; istemci = this; }
+    constructor(o) { super(); this.o = o; this.info = { wid: { user: '905550000000' } }; this.pupPage = sahteSayfa; istemci = this; }
     async initialize() { setTimeout(() => this.emit('qr', '2@SAHTEQR0123456789,ABC==,DEF='), 30); }
     async getWWebVersion() { return '2.3000.1023204200'; }
+    // Gerçek makinede görülen arıza: WhatsApp Web güncellemesi getChats()'i "r" hatasıyla bozar → ilk çağrı atar, yedek okuma devreye girer.
     async getChats() {
+      if (++getChatsSayac === 1) throw new Error('r');
       return [{ isGroup: true, id: { _serialized: G1 }, name: 'BEYAN GRUBU', participants: [1, 2, 3] },
         { isGroup: true, id: { _serialized: G2 }, name: 'GENEL SOHBET', participants: [1] },
         { isGroup: false, id: { _serialized: OZEL }, name: 'KİŞİ' }];
@@ -196,9 +212,11 @@ const OZEL = '905550000001@c.us';
   istemci.emit('authenticated');
   istemci.emit('ready');
   s = await kadar(async () => { const v = await sorgu(); return v.gruplar.length === 2 && v.ayar.istemci_durum === 'HAZIR' ? v : null; });
-  ok('hazır: durum + numara + sürümler bildirilir', s && s.ayar.wa_numara === '905550000000' && s.ayar.istemci_surum === '1.0.0' && s.ayar.waweb_surum === '2.3000.1023204200', s && s.ayar);
+  ok('hazır: durum + numara + sürümler bildirilir', s && s.ayar.wa_numara === '905550000000' && s.ayar.istemci_surum === '1.0.1' && s.ayar.waweb_surum === '2.3000.1023204200', s && s.ayar);
   ok('hazır: YALNIZ gruplar bildirilir, hepsi KAPALI başlar', s && s.gruplar.every((g) => Number(g.aktif) === 0) && !s.gruplar.some((g) => g.grup_jid === OZEL), s && s.gruplar);
   ok('QR doğrulanınca panelden silinir', s && !s.ayar.qr_metin);
+  ok('getChats "r" hatası verince gruplar sayfadaki sohbet deposundan okunur (yedek yol; kişisel sohbet yok, üye sayısı var)', getChatsSayac === 1 && sayfaOkuma === 1
+    && s && s.gruplar.length === 2 && Number((s.gruplar.find((g) => g.grup_jid === G1) || {}).uye_sayisi) === 3, s && s.gruplar);
 
   // Durdurulmuşken (varsayılan) gelen mesaj siteye hiç gitmez
   const onceMesaj = istekler.filter((x) => x === 'mesaj').length;
