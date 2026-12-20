@@ -92,7 +92,7 @@ Türkçe çeviri sistemi (DeepSeek/DeepL/LibreTranslate/MyMemory, "Türkçeye ç
 
 **Sipariş taraması:** OGL/Frugro "Mailden al" + cron yalnız `siparis_tara = 1` hesapları tarar (kullanıcı görünürlüğünden bağımsız). Sipariş sonucu herkese görünür; "Maili aç" yalnız hesap sahibine açılır, diğerine "Mail size ait değil".
 
-**Klasör senkronu:** gelen kutusu + Gönderilmiş + Taslak + Çöp + İstenmeyen + Arşiv + özel klasörler (`mail_folders`, SPECIAL-USE ya da ad tahmini). Sipariş aday sorgusu, okunmamış rozeti ve Cevap Bekleyen sayacı yalnız GELEN klasörünü sayar.
+**Klasör senkronu:** gelen kutusu + Gönderilmiş + Taslak + Çöp + İstenmeyen + Arşiv + özel klasörler (`mail_folders`, SPECIAL-USE ya da ad tahmini). Okunmamış rozeti ve Cevap Bekleyen sayacı yalnız GELEN klasörünü sayar. Sipariş aday sorgusu (OGL/Frugro Mailden al, cron) silinmiş mailleri ve Çöp / İstenmeyen / Taslak klasörlerini dışlar; Gelen, Arşiv ve özel klasörler ("OGL", "Frugro 2026-2027" gibi) taranır. Kalıcı silme sunucu UIDPLUS desteklemiyorsa yapılmaz (mail silinmez, uyarı çıkar).
 
 **Sunucuya yansıyan işlemler** (`config/mail_imap_yaz.php`, `MailImapYazici`): okundu/okunmadı/yıldız = `UID STORE`; taşı = `UID MOVE` (yoksa COPY + EXPUNGE yalnız UIDPLUS ile); sil = Çöp'e taşı; Çöp'te sil = kalıcı (onaylı). Satırlar ASLA silinmez: taşımada satır yerinde güncellenir (COPYUID), kalıcı silmede `deleted_at` işaretlenir (sipariş/audit bağları kopmaz). Senkron yolu salt okunur kalır (EXAMINE/BODY.PEEK).
 

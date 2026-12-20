@@ -143,6 +143,11 @@ ok('COPYUID yoksa satır gizlenir (hedef senkronu yeniden alır)', satir('b1')['
 $sonra = senk($b, ['uzlas_zorla' => true]);
 ok('sonraki senkron Çöp\'teki kopyayı içe alır', $sonra['ok'] && (int)$db->query("SELECT COUNT(*) FROM mail_messages WHERE account_id = $b AND folder = 'Trash' AND deleted_at IS NULL")->fetchColumn() === 1);
 
+$copB = (int)$db->query("SELECT id FROM mail_messages WHERE account_id = $b AND folder = 'Trash' AND deleted_at IS NULL")->fetchColumn();
+$r = mail_islem_sil($db, [$copB], [$b], 7, true, opt());
+ok('UIDPLUS yok + Çöp\'te kalıcı sil: sunucuda silinmez, satır İŞARETLENMEZ (ekrandan kaybolmaz), açık hata', !$r['ok'] && $r['sayi'] === 0 && str_contains($r['mesaj'], 'SİLİNMEDİ')
+    && $db->query("SELECT deleted_at FROM mail_messages WHERE id = $copB")->fetchColumn() === null && count(kutu($b, 'Trash')) === 1, json_encode($r, JSON_UNESCAPED_UNICODE));
+
 echo "\n=== 7. Kaynak değişmezleri ===\n";
 $src = (string)file_get_contents($ROOT . '/config/mail_klasor.php');
 ok('mail_klasor.php DELETE FROM mail_messages içermez (satır silinmez)', !preg_match('/DELETE\s+FROM\s+mail_messages/i', $src));

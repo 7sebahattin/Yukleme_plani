@@ -307,7 +307,8 @@ function siparis_mail_ayarli_mi(array $ayar, string $tur): bool
 // ── ADAY SEÇİMİ + PDF EKLERİ ───────────────────────────────────────────
 
 /**
- * Pencere içindeki aday mailler (Gönderilenler klasörü DIŞLANIR — mail_gonderilen_disla_sql ZORUNLU).
+ * Pencere içindeki aday mailler (Gönderilenler klasörü DIŞLANIR — mail_gonderilen_disla_sql ZORUNLU; v2'de ayrıca
+ * mail_siparis_klasor_sql: silinmiş satırlar + Çöp/İstenmeyen/Taslaklar dışlanır, gelen/arşiv/özel klasörler taranır).
  * From TAM adres eşleşmesi (küçük harf); Reply-To / alan adı kullanılmaz.
  * v634: $gonderenler === null → GÖNDERİCİDEN BAĞIMSIZ (otomatik tarama): ek listesinde PDF/iletilmiş mail izi olan tüm mailler.
  * v634: sınır aşılırsa EN YENİLER seçilir (eskiden en eskiler seçiliyordu → 90 günlük pencerede yeni mail hiç sıraya girmezdi);
@@ -333,7 +334,7 @@ function siparis_mail_adaylar(PDO $pdo, array $hesapIds, ?array $gonderenler, st
     $st = $pdo->prepare("SELECT id, account_id, folder, message_id_hash, from_addr, subject, received_at, attachments_json, body_truncated, has_attachments
         FROM mail_messages
         WHERE account_id IN ($inH) AND has_attachments = 1 AND received_at >= ?" . $kosul
-        . mail_gonderilen_disla_sql() . ' ORDER BY received_at DESC, id DESC LIMIT ' . max(1, $limit));
+        . mail_gonderilen_disla_sql() . mail_siparis_klasor_sql($pdo) . ' ORDER BY received_at DESC, id DESC LIMIT ' . max(1, $limit));
     $st->execute($parametre);
     return array_reverse($st->fetchAll(PDO::FETCH_ASSOC));
 }

@@ -102,4 +102,27 @@ ok('Frugro sonuç: sahip "Maili aç" görür', str_contains($f2, 'href="mail.php
 ok('Frugro sonuç: sahip olmayan konu görür ama bağlantı yok ("Mail size ait değil"); kapalı kutu konusu sızmaz',
     str_contains($f4, 'KONU-A') && !str_contains($f4, 'mail.php?m=') && str_contains($f4, 'Mail size ait değil') && !str_contains($f4, 'KONU-B'));
 
+echo "\n=== E. Klasör süzgeci (v2: Çöp / İstenmeyen / Taslak / silinmiş dışlanır, özel klasör taranır) ===\n";
+foreach (['trash_folder VARCHAR(100) NULL', 'junk_folder VARCHAR(100) NULL', 'drafts_folder VARCHAR(100) NULL'] as $k) $db->exec('ALTER TABLE mail_accounts ADD COLUMN ' . $k);
+$db->exec('ALTER TABLE mail_messages ADD COLUMN deleted_at DATETIME NULL');
+$db->exec("CREATE TABLE mail_folders (id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INT NOT NULL, name VARCHAR(190) NOT NULL, role VARCHAR(10) NOT NULL DEFAULT 'custom')");
+$db->exec("UPDATE mail_accounts SET trash_folder = 'Trash', junk_folder = NULL, drafts_folder = NULL WHERE id = $A");
+$db->exec("INSERT INTO mail_folders (account_id, name, role) VALUES ($A, 'Spam', 'junk'), ($A, 'Taslaklar', 'drafts'), ($A, 'OGL DE', 'custom')");
+$E = [];
+foreach (['INBOX' => 'E-GELEN', 'OGL DE' => 'E-OZEL', 'Trash' => 'E-COP', 'Spam' => 'E-SPAM', 'Taslaklar' => 'E-TASLAK', 'INBOX#sil' => 'E-SILINMIS'] as $kl => $konu) {
+    $E[$konu] = smt_mail($A, $MAIL[$A], 'log@ornek.test', [smt_ek('2', $konu . '.pdf', smt_pdf($konu))], '2026-10-17 08:00:00',
+        ['subject' => $konu, 'folder' => explode('#', $kl)[0], 'mid' => 'e-' . $konu]);
+}
+$db->exec('UPDATE mail_messages SET deleted_at = ' . $db->quote('2026-10-17 09:00:00') . ' WHERE id = ' . (int)$E['E-SILINMIS']);
+$ad = array_column(siparis_mail_adaylar($db, [$A], null, '2026-10-17 00:00:00', 100), 'subject');
+sort($ad);
+ok('adaylar: Gelen + ÖZEL klasör (OGL DE) taranır', in_array('E-GELEN', $ad, true) && in_array('E-OZEL', $ad, true), json_encode($ad));
+ok('adaylar: Çöp (hesap trash_folder) · İstenmeyen / Taslak (mail_folders.role) · silinmiş mail DIŞLANIR',
+    !array_intersect(['E-COP', 'E-SPAM', 'E-TASLAK', 'E-SILINMIS'], $ad), json_encode($ad));
+ok('gönderici listesiyle de aynı süzgeç', array_column(siparis_mail_adaylar($db, [$A], ['log@ornek.test'], '2026-10-17 00:00:00', 100), 'subject') !== []
+    && !array_intersect(['E-COP', 'E-SPAM', 'E-TASLAK', 'E-SILINMIS'], array_column(siparis_mail_adaylar($db, [$A], ['log@ornek.test'], '2026-10-17 00:00:00', 100), 'subject')));
+$gk = mail_gelen_kutusu_sql($db, 'mm');
+$n = (int)$db->query("SELECT COUNT(*) FROM mail_messages mm WHERE mm.account_id = $A AND mm.subject LIKE 'E-%'" . $gk)->fetchColumn();
+ok('rozet süzgeci (mail_gelen_kutusu_sql): yalnız gelen kutusundaki silinmemiş mail sayılır', $n === 1, (string)$n);
+
 siparis_test_bitir();

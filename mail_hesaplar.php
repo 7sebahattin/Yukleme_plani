@@ -249,7 +249,7 @@ mail_assets();   // mail.css: hesap satırı mobil kart düzeni, durum rozetleri
 
             <div class="form-group"><label>Etiket</label><input type="text" name="label" maxlength="100" required value="<?= $v('label') ?>"></div>
             <div class="form-group"><label>E-posta adresi (From)</label><input type="email" name="email" maxlength="190" required value="<?= $v('email') ?>"></div>
-            <div class="form-group"><label>Gönderen adı</label><input type="text" name="display_name" maxlength="150" value="<?= $v('display_name') ?>"></div>
+            <div class="form-group"><label>Gönderen adı</label><input type="text" name="display_name" maxlength="150" data-buyuk-harf="hayir" value="<?= $v('display_name') ?>"></div>
             <div class="form-group"><label>Reply-To (isteğe bağlı)</label><input type="email" name="reply_to" maxlength="190" value="<?= $v('reply_to') ?>"></div>
 
             <h3>Gelen (IMAP)</h3>

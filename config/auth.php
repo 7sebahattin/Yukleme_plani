@@ -530,7 +530,7 @@ function permission_catalog(): array {
         ],
         'Mail Merkezi' => [
             'mail.read'  => "Mail Merkezi'ni kullan (yalnız kendi hesapları) — kendi posta kutusunu ekle / düzenle",
-            'mail.reply' => 'Mail — cevapla (eski; Gönder ile aynı)',
+            'mail.reply' => 'Mail — cevap / iletme taslağı yaz (göndermek için ayrıca mail.send)',
             'mail.send'  => 'Mail — mail gönder / cevapla / ilet',
             'mail.admin' => 'Mail sistem ayarları — başkalarının kutusunu GÖRMEZ',
         ],

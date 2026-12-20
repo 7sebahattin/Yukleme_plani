@@ -782,6 +782,37 @@ function mail_gonderilen_disla_sql(string $tablo = 'mail_messages'): string
         . " AND _ga.sent_folder <> _ga.sync_folder AND $tablo.folder = _ga.sent_folder)";
 }
 
+/**
+ * v2 (webmail şeması kuruluysa): GELEN-TÜRÜ sayaçlar (okunmamış rozeti, hesap sekmesi rozeti, cevapsız uyarısı) yalnız
+ * hesabın GELEN KUTUSUNU ve silinmemiş satırları sayar — İstenmeyen/Çöp/Arşiv/özel klasörler rozeti şişirmez
+ * (mail_web_sayaclar ile aynı kapsam). Şema öncesi '' (yalnız gelen kutusu + Gönderilenler senkronlanır; dışlama ayrı).
+ */
+function mail_gelen_kutusu_sql(PDO $pdo, string $tablo = 'mail_messages'): string
+{
+    if (!preg_match('/^[a-z_][a-z0-9_]*$/i', $tablo)) $tablo = 'mail_messages';
+    if (!function_exists('mail_v2_kolon_var') || !mail_v2_kolon_var($pdo, 'mail_messages', 'deleted_at')) return '';
+    return " AND $tablo.deleted_at IS NULL AND $tablo.folder = (SELECT _gk.sync_folder FROM mail_accounts _gk WHERE _gk.id = $tablo.account_id)";
+}
+
+/**
+ * v2: SİPARİŞ ADAYI klasör süzgeci (OGL/Frugro "Mailden al", cron, ödeme avizi). Silinmiş satırlar ile Çöp / İstenmeyen /
+ * Taslaklar klasörleri DIŞLANIR (rol hesabın *_folder kolonundan ya da mail_folders.role'den). Gelen kutusu, Arşiv ve
+ * ÖZEL klasörler (sunucu kuralıyla "OGL", "Frugro" klasörüne taşınan sipariş mailleri) TARANMAYA DEVAM EDER.
+ * Gönderilenler ayrıca mail_gonderilen_disla_sql() ile dışlanır. Şema öncesi ''.
+ */
+function mail_siparis_klasor_sql(PDO $pdo, string $tablo = 'mail_messages'): string
+{
+    if (!preg_match('/^[a-z_][a-z0-9_]*$/i', $tablo)) $tablo = 'mail_messages';
+    if (!function_exists('mail_v2_kolon_var') || !mail_v2_kolon_var($pdo, 'mail_messages', 'deleted_at')) return '';
+    $s = " AND $tablo.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM mail_accounts _sk WHERE _sk.id = $tablo.account_id"
+        . " AND $tablo.folder IN (COALESCE(_sk.trash_folder, ''), COALESCE(_sk.junk_folder, ''), COALESCE(_sk.drafts_folder, '')))";
+    if (mail_tablo_var($pdo, 'mail_folders')) {
+        $s .= " AND NOT EXISTS (SELECT 1 FROM mail_folders _sf WHERE _sf.account_id = $tablo.account_id AND _sf.name = $tablo.folder"
+            . " AND _sf.role IN ('trash', 'junk', 'drafts'))";
+    }
+    return $s;
+}
+
 /** Bu mesaj hesabın GÖNDERİLENLER klasöründen mi okundu (kendi yazdığımız mail)? Cevap yazılamaz / gelen listelerinde yer almaz. */
 function mail_mesaj_gonderilen_mi(PDO $pdo, array $m): bool
 {
@@ -810,7 +841,7 @@ function mail_okunmamis_sayilari(int $userId, ?PDO $pdo = null, ?bool $yonetici 
         $out = array_fill_keys($ids, 0);
         if ($sayilan === []) return $out;
         $in = implode(',', array_fill(0, count($sayilan), '?'));
-        $st = $pdo->prepare("SELECT account_id, COUNT(*) c FROM mail_messages WHERE is_read = 0 AND account_id IN ($in)" . mail_gonderilen_disla_sql() . " GROUP BY account_id");
+        $st = $pdo->prepare("SELECT account_id, COUNT(*) c FROM mail_messages WHERE is_read = 0 AND account_id IN ($in)" . mail_gonderilen_disla_sql() . mail_gelen_kutusu_sql($pdo) . " GROUP BY account_id");
         $st->execute($sayilan);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(int)$r['account_id']] = (int)$r['c'];
         return $out;
@@ -845,6 +876,7 @@ function mail_gorunur_say(string $kosul, array $par, int $userId, ?PDO $pdo, ?bo
 {
     try {
         $pdo = $pdo ?? db();
+        $kosul .= mail_gelen_kutusu_sql($pdo);   // v2: yalnız gelen kutusu + silinmemiş (sekme rozetiyle aynı kapsam)
         if (mail_kisisel_mi($pdo)) {   // v2: yalnız kendi AKTİF hesapları — yönetici ayrıcalığı YOK
             $st = $pdo->prepare("SELECT COUNT(*) FROM mail_messages WHERE $kosul AND account_id IN
                 (SELECT a.id FROM mail_accounts a WHERE a.owner_user_id = ? AND a.is_active = 1)");

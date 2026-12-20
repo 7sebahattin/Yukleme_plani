@@ -430,7 +430,9 @@ function mail_islem_sil(PDO $pdo, array $ids, array $hesapIds, int $uid, bool $k
         try {
             $ok = !$uidler || mail_islem_grup_calistir($pdo, $g, static fn($y) => $y->kaliciSil($g['klasor'], $uidler), $opt);
         } catch (Throwable $e) { $hatalar[] = mail_hata_metni($e); continue; }
-        if (!$ok) { $hatalar[] = 'Sunucu güvenli kalıcı silmeyi desteklemiyor (UIDPLUS yok); mail yalnız silinmek üzere işaretlendi.'; }
+        // UIDPLUS yoksa sunucuya HİÇBİR komut gitmez (kaliciSil false): satır İŞARETLENMEZ, mail listede kalır — ekrandan kaybolup
+        // sunucuda kalan "hayalet" silme olmasın (uzlaşma deleted_at'li satırı geri getirmez).
+        if (!$ok) { $hatalar[] = 'Mail sunucusu güvenli kalıcı silmeyi desteklemiyor (UIDPLUS yok); mail SİLİNMEDİ. Sağlayıcının kendi webmail\'inden silin.'; continue; }
         $idler = array_map(static fn($r) => (int)$r['id'], $g['satirlar']);
         $pdo->prepare('UPDATE mail_messages SET deleted_at = ? WHERE id IN (' . implode(',', array_fill(0, count($idler), '?')) . ')')->execute(array_merge([date('Y-m-d H:i:s')], $idler));
         $silinen += count($idler);
