@@ -35,6 +35,7 @@ function wab_tarih(?string $t): string
  */
 function wab_onizleme(string $metin, int $azami = 140): string
 {
+    if (!mb_check_encoding($metin, 'UTF-8')) $metin = mb_convert_encoding($metin, 'UTF-8', 'UTF-8');   // bozuk bayt önizlemeyi boşaltmasın
     $satirlar = preg_split('/\R/u', $metin) ?: [$metin];
     $satirlar = array_values(array_filter(array_map(static fn(string $x): string => trim((string)preg_replace('/\s+/u', ' ', $x)), $satirlar), static fn(string $x): bool => $x !== ''));
     $tek = implode(' · ', $satirlar);

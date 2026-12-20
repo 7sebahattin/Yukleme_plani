@@ -610,6 +610,6 @@ html:not([data-theme="dark"]) #pfDialog.pf-win .pf-dialog-foot .btn-ghost { back
 /* v681: kartlar/alt satır HTML'de tablodan önce gelir (sayfa yüklenirken baştan yerinde); görünüşte tablonun altında kalır */
 .pf-page>.pf-table-wrap{order:1}.pf-page>.pf-bottom{order:2}.pf-page>.pf-foot{order:3}
 
-/* v684: masaüstünde (≥900px) üst çubuk yok; JS'siz varsayılan da son yüksekliğe yakın olsun
+/* v684: masaüstünde (>900px) üst çubuk yok; JS'siz varsayılan da son yüksekliğe yakın olsun
    (main üst boşluğu 12px + alt pay 12px). Asıl ölçü pf_sayfa_ilk_boy ile ilk çizimden önce verilir. */
-@media(min-width:900px){.pf-page{height:calc(100dvh - 24px)}}
+@media(min-width:901px){.pf-page{height:calc(100dvh - 24px)}}

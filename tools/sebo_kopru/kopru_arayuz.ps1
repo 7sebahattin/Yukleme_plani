@@ -657,6 +657,14 @@ function Wa-Chrome-Temizle {
         $y = ''; try { $y = [string]$_.Path } catch { }
         $y -and $y.StartsWith($c, [StringComparison]::OrdinalIgnoreCase)
     } | Stop-Process -Force -ErrorAction SilentlyContinue
+    # v684: dinleyici bilgisayardaki Chrome/Edge ile çalıştıysa yalnız BİZİM oturum klasörümüzü (veri\oturum) kullanan
+    # tarayıcı süreçleri kapanır; kullanıcının kendi Chrome/Edge pencerelerine dokunulmaz.
+    $o = Join-Path (Join-Path $Script:WaDir 'veri') 'oturum'
+    try {
+        Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" -ErrorAction Stop | Where-Object {
+            $_.CommandLine -and $_.CommandLine.IndexOf($o, [StringComparison]::OrdinalIgnoreCase) -ge 0
+        } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    } catch { }
 }
 
 # Durdurma bayrağı bırakır, en çok $sn saniye bekler; kapanmazsa $zorla ise süreci ve Chrome'u sonlandırır.

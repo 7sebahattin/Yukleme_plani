@@ -266,8 +266,9 @@ $g6 = $r['govde']; $css6 = (string)file_get_contents($ROOT . '/assets/palet-fisl
 ok('v684: sayfa yüksekliği ilk çizimden önce verilir (section açılışının hemen ardında, tablodan önce satır içi betik); masaüstü CSS varsayılanı 100dvh-24px', (static function (string $g, string $css): bool {
     $a = strpos($g, '<section class="pf-page" id="pfPage"'); $b = strpos($g, "document.getElementById('pfPage')"); $t = strpos($g, 'id="pfTableWrap"');
     return $a !== false && $b !== false && $t !== false && $a < $b && $b < $t && str_contains($g, 'window.innerHeight-t-12')
-        && (bool)preg_match('/@media\(min-width:900px\)\{\.pf-page\{height:calc\(100dvh - 24px\)\}\}/', $css);
+        && (bool)preg_match('/@media\(min-width:901px\)\{\.pf-page\{height:calc\(100dvh - 24px\)\}\}/', $css);
 })($g6, $css6));
+ok('v684: Mal Kabul Fişleri (kantar.php, aynı .pf-page) da ilk boyu çizimden önce alır', (function (string $k): bool { $a = strpos($k, 'id="kfPage"'); $b = strpos($k, "pf_sayfa_ilk_boy('kfPage')"); return $a !== false && $b !== false && $a < $b; })((string)file_get_contents($ROOT . '/kantar.php')));
 ok('v681: özet kartları ve alt satır tablodan önce yazılır, CSS order ile altta (yüklenirken zıplamaz)', strpos($g6, 'class="pf-bottom') !== false && strpos($g6, 'class="pf-bottom') < strpos($g6, 'id="pfTableWrap"')
     && strpos($g6, 'class="pf-foot') < strpos($g6, 'id="pfTableWrap"') && str_contains($css6, '.pf-page>.pf-table-wrap{order:1}') && str_contains($css6, '.pf-page>.pf-bottom{order:2}'));
 siparis_test_bitir();

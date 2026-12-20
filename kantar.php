@@ -122,6 +122,7 @@ render_flash();
 ?>
 <link rel="stylesheet" href="assets/palet-fisleri.css?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.css') ?>">
 <section class="pf-page" id="kfPage" data-csrf="<?= h(csrf_token()) ?>">
+<?= pf_sayfa_ilk_boy('kfPage') ?>
     <div class="pf-top">
         <div class="pf-title">
             <div>

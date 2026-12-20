@@ -101,7 +101,8 @@ ok('v684 (paket 1.14.0): npm her zaman çıkış kodunu, süresini ve çıktıs�
 ok('v684 (paket 1.14.0): indirme olmazsa bilgisayardaki Chrome/Edge kullanılır (WA_DINLEYICI_CHROME yalnız kendi Chrome yokken); ikisi de yoksa açık hata', str_contains($ps, 'function Wa-Sistem-Tarayici') && str_contains($ps, "Microsoft\\Edge\\Application\\msedge.exe") && str_contains($ps, "Google\\Chrome\\Application\\chrome.exe")
     && str_contains($ps, 'if (-not (Wa-Kendi-Chrome-Var)) { $st = Wa-Sistem-Tarayici; if ($st) { $ortam.WA_DINLEYICI_CHROME = $st } }') && str_contains($ps, 'bilgisayardaki tarayıcı kullanılacak') && str_contains($ps, 'bilgisayarda Chrome/Edge bulunamadı')
     && str_contains((string)file_get_contents($ROOT . '/tools/wa_dinleyici/dinleyici.js'), 'process.env.WA_DINLEYICI_CHROME'));
-ok('v684: zorla durdurmada yalnız kendi chrome klasörümüzdeki süreçler kapanır (kullanıcının Chrome/Edge\'ine dokunulmaz)', (function () use ($fn): bool { $f = $fn('Wa-Chrome-Temizle'); return $f !== '' && str_contains($f, "Join-Path \$Script:WaDir 'chrome'") && str_contains($f, 'StartsWith($c') && !str_contains($f, 'msedge'); })());
+ok('v684: zorla durdurmada yalnız kendi chrome klasörümüzdeki ya da bizim oturum klasörümüzü (veri\\oturum) kullanan Chrome/Edge süreçleri kapanır (kullanıcının kendi pencerelerine dokunulmaz)', (function () use ($fn): bool { $f = $fn('Wa-Chrome-Temizle'); return $f !== '' && str_contains($f, "Join-Path \$Script:WaDir 'chrome'") && str_contains($f, 'StartsWith($c')
+    && str_contains($f, "Join-Path (Join-Path \$Script:WaDir 'veri') 'oturum'") && str_contains($f, "Name='msedge.exe'") && str_contains($f, '$_.CommandLine.IndexOf($o') && !preg_match('/Stop-Process -Name/i', $f); })());
 ok('v683: paket dinleyici dosyalarını taşır (program/wa_dinleyici)', (function () use ($ROOT): bool {
     require_once $ROOT . '/config/sebo_kopru_core.php';
     $d = sebo_ajan_paket_dosyalari();
