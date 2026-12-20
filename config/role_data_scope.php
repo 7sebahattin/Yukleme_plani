@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/sebo_yukleme_kayit.php';   // v686: SEBO araç yüklemesi başlık kayıtları (syk_*)
 
 // Stored alongside role permissions; no schema change or automatic migration.
 function role_data_scope_code(string $depot): string {
@@ -126,13 +127,16 @@ function role_require_record_access(int $recordId, string $action = 'read'): voi
     $viaMuhasebeYukleme = $module === 'loading' && $action === 'read'
         && function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can('arac_yukleme_fisleri');
     if ($module === null || (!$viaMuhasebeYukleme && !can('records.' . $module . '.' . $action))) forbidden('Bu kayıt için işlem yetkiniz yok.');
+    // v686: SEBO araç yüklemesi başlık kaydı SEBO verisidir → her sayfada (görünüm, yazdır, Excel, düzenle, malzeme, kalan)
+    // SEBO araç yüklemesi görünümüyle aynı kapı.
+    if ($module === 'loading' && syk_sebo_ref(db(), $recordId) !== null && !syk_gorebilir(db())) forbidden('SEBO araç yüklemelerini görme yetkiniz yok.');
 
     $strictRole = role_current_depot_scope_restricted();
     $allowed = function_exists('user_allowed_depots') ? user_allowed_depots() : null;
     if (!$strictRole && $allowed === null) return;
 
     // v686: SEBO araç yüklemesi başlık kaydının kendi paleti yoktur; depolar bağlı palet fişlerinden okunur.
-    $recIds = function_exists('syk_palet_kayitlari') ? syk_palet_kayitlari(db(), $recordId) : [$recordId];
+    $recIds = syk_palet_kayitlari(db(), $recordId);
     $depots = [];
     if ($recIds) {
         $stmt = db()->prepare('SELECT depo FROM loading_pallets WHERE loading_record_id IN (' . implode(',', array_fill(0, count($recIds), '?')) . ')');

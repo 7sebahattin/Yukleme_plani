@@ -22,8 +22,9 @@ if ($id <= 0) {
 // Deposu boş (atanmamış) kayıtlar her depoda düzenlenebilir — taşıma öncesi kilitli kalmasın.
 $_allowed_depots = function_exists('user_allowed_depots') ? user_allowed_depots() : null;
 if ($_allowed_depots !== null) {
-    $_dp = db()->prepare("SELECT DISTINCT depo FROM loading_pallets WHERE loading_record_id = ?");
-    $_dp->execute([$id]);
+    [$_dpw, $_dpa] = syk_in(syk_palet_kayitlari(db(), $id), 'loading_record_id');   // v686: başlıkta bağlı palet fişleri
+    $_dp = db()->prepare("SELECT DISTINCT depo FROM loading_pallets WHERE $_dpw");
+    $_dp->execute($_dpa);
     $_rec_depots = array_values(array_filter(array_map(fn($d) => trim((string)$d), $_dp->fetchAll(PDO::FETCH_COLUMN)), fn($d) => $d !== ''));
     $_match = false;
     foreach ($_rec_depots as $_rd) { if (depo_in_allowed($_rd, $_allowed_depots)) { $_match = true; break; } }

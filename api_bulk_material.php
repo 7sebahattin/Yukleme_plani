@@ -119,7 +119,7 @@ if (in_array($body['action'] ?? '', ['delete_selected_materials', 'delete_all_ex
     $lr->execute([$record_id]);
     $lrow = $lr->fetch();
     if (!$lrow) { echo json_encode(['ok' => false, 'error' => 'Kayıt bulunamadı']); exit; }
-    $locked = !empty($lrow['locked_at']) || (($lrow['durum'] ?? '') === 'yuklendi');
+    $locked = !empty($lrow['locked_at']) || (($lrow['durum'] ?? '') === 'yuklendi') || syk_bagli_kilitli(db(), $record_id);   // v686
     if ($locked && !can('records.unlock')) {
         echo json_encode(['ok' => false, 'error' => 'Kayıt kilitli; malzeme değişikliği yapılamaz.']); exit;
     }
@@ -241,7 +241,7 @@ if (($body['action'] ?? '') === 'delete_material_all_pallets') {
     $lr->execute([$record_id]);
     $lrow = $lr->fetch();
     if (!$lrow) { echo json_encode(['ok' => false, 'error' => 'Kayıt bulunamadı']); exit; }
-    $locked = !empty($lrow['locked_at']) || (($lrow['durum'] ?? '') === 'yuklendi');
+    $locked = !empty($lrow['locked_at']) || (($lrow['durum'] ?? '') === 'yuklendi') || syk_bagli_kilitli(db(), $record_id);   // v686
     if ($locked && !can('records.unlock')) {
         echo json_encode(['ok' => false, 'error' => 'Kayıt kilitli; malzeme değişikliği yapılamaz.']); exit;
     }

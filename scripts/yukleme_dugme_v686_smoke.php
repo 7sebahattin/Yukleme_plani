@@ -165,6 +165,24 @@ $rec = $db->query("SELECT * FROM loading_records WHERE id = " . (int)$h)->fetch(
 ok('kaydet: yerel alan yazılır, SEBO alanları DB değeriyle kalır', $rec['gumruk'] === 'YENİ GÜMRÜK' && $rec['sofor_adi'] === 'ÖRNEK ŞOFÖR' && $rec['firma'] !== 'BAŞKA FİRMA', (string)$g['hata'] . ' ' . json_encode($g['basliklar']) . json_encode($g['flash'], JSON_UNESCAPED_UNICODE) . (preg_match_all('/class="(?:flash|err|error|alert)[^"]*"[^>]*>(.*?)<\//s', (string)$g['govde'], $_m) ? implode(' | ', $_m[1]) : ''));
 ok('kaydet: gönderilen paletler yok sayılır, bağlı paletlere dokunulmaz', $say('loading_pallets', 'loading_record_id = ?', [$h]) === 0 && $say('loading_pallets') === $palet0);
 
+echo "\n=== 7b. Yetki · kilit · silinmiş yükleme ===\n";
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$h, 'print' => '1'], 'admin' => false, 'perms' => ['records.read', 'records.loading.read']]);
+ok('SEBO görme yetkisi olmayan başlığı ?id&print ile de açamaz', ($g['kod'] === 403 || str_contains((string)$g['hata'], 'forbidden')) && !str_contains((string)$g['govde'], 'asya-pallets'), $g['kod'] . ' ' . (string)$g['hata']);
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_excel_template.php', 'get' => ['id' => (string)$h], 'admin' => false, 'perms' => ['records.read', 'records.loading.read', 'reports.export']]);
+ok('SEBO görme yetkisi olmayan başlığın Excel\'ini indiremez', $g['kod'] === 403 || str_contains((string)$g['hata'], 'forbidden'), $g['kod'] . ' ' . (string)$g['hata']);
+ok('bağlı palet fişlerinde kullanıcı kilidi yok (SEBO yükleme kilidi sayılmaz)', !syk_bagli_kilitli($db, $h) && !syk_bagli_kilitli($db, $r1));
+$db->prepare('UPDATE loading_records SET locked_at = ?, locked_by = 1 WHERE id = ?')->execute(['2026-12-20 10:00:00', $r2]);
+ok('bağlı bir palet fişi kullanıcı tarafından kilitlenince başlık kilitli sayılır', syk_bagli_kilitli($db, $h));
+$db->prepare('UPDATE loading_records SET locked_at = NULL, locked_by = NULL WHERE id = ?')->execute([$r2]);
+$db->prepare("UPDATE loading_records SET locked_at = '2026-12-20 11:00:00', tarih = '2026-12-21' WHERE id = ?")->execute([$h]);
+ok('kilitli başlık açılışta SEBO değerleriyle tazelenmez', syk_kayit_hazirla($db, $b) === $h && $tek('SELECT tarih FROM loading_records WHERE id = ?', [$h]) === '2026-12-21');
+$db->prepare('UPDATE loading_records SET locked_at = NULL WHERE id = ?')->execute([$h]);
+$bs = $b; $bs['silindi'] = 1;
+ok('SEBO\'da silinmiş yüklemeye başlık açılmaz/döndürülmez (salt okunur görünüm)', syk_kayit_hazirla($db, $bs) === null && syk_kayit_hazirla($db, ['iptal' => 1] + $b) === null);
+$db->exec('UPDATE sebo_yukleme_fisleri SET silindi = 1 WHERE sebo_ref = 904');
+ok('silinmiş yüklemenin başlığında bağlı palet yok (Malzeme/Kalan boş kalır)', syk_palet_kayitlari($db, $h) === [] && syk_baslik_paletleri($db, $h) === []);
+$db->exec('UPDATE sebo_yukleme_fisleri SET silindi = 0 WHERE sebo_ref = 904');
+
 echo "\n=== 8. Statik ===\n";
 $k = (string)file_get_contents($ROOT . '/config/sebo_yukleme_kayit.php');
 ok('Firebird\'e bağlanmaz, SEBO tablolarına / aynasına yazmaz, silme yok', !preg_match('/ibase_|fbird_|sebo_fb_|IHRACAT/i', $k) && !preg_match('/(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?sebo_(palet|yukleme_(fis|det|ek|kilit))/i', $k) && !preg_match('/DELETE\s+FROM/i', $k));

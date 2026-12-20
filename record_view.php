@@ -30,11 +30,11 @@ require_once __DIR__ . '/config/cost_calc.php';   // v681: SEBO görünümünden
 $id = (int)($_GET['id'] ?? 0);
 // v686: başlık kaydı ?id= ile açılırsa (Düzenle'den dönüş, liste bağlantısı) ekran SEBO görünümüne yönlenir; yazdırma ?id= ile kalır.
 $_syk_ref = syk_sebo_ref(db(), $id);
+role_require_record_access($id, 'read');   // başlıkta SEBO araç yüklemesi görünümü kapısını da uygular (role_data_scope)
 if ($_syk_ref !== null && $_ysg === null && empty($_GET['print'])) {
     header('Location: record_view.php?sebo=' . $_syk_ref);
     exit;
 }
-role_require_record_access($id, 'read');
 $print = !empty($_GET['print']);
 if ($id <= 0) { set_flash('error', 'Geçersiz kayıt.'); header('Location: records.php'); exit; }
 

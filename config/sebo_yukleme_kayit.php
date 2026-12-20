@@ -43,6 +43,29 @@ function syk_hazir(PDO $pdo): bool
     }
 }
 
+/**
+ * SEBO araç yüklemesi görünümünü bu kullanıcı açabilir mi (eşleştirici açık + SEBO araç yüklemeleri yetkisi, depo kısıtı yok)?
+ * Başlık kayıtları SEBO verisidir; role_require_record_access her sayfada bu kapıyı uygular.
+ */
+function syk_gorebilir(PDO $pdo): bool
+{
+    if (!function_exists('sebo_ye_gorebilir') || !function_exists('sebo_pe_acik')) require_once __DIR__ . '/yukleme_sebo_gorunum.php';
+    return sebo_ye_ekran_modu($pdo) && sebo_ye_gorebilir();
+}
+
+/**
+ * Başlığa bağlı palet fişlerinden biri kullanıcı tarafından kilitlenmiş mi? (SEBO yükleme kilidi — locked_by boş — sayılmaz:
+ * araçtaki her palet fişi o kilittedir; başlığın kendi kilidi ayrıca bakılır.)
+ */
+function syk_bagli_kilitli(PDO $pdo, int $rid): bool
+{
+    if (syk_sebo_ref($pdo, $rid) === null) return false;
+    [$w, $par] = syk_in(syk_palet_kayitlari($pdo, $rid), 'id');
+    $st = $pdo->prepare("SELECT COUNT(*) FROM loading_records WHERE $w AND locked_at IS NOT NULL AND locked_by IS NOT NULL");
+    $st->execute($par);
+    return (int)$st->fetchColumn() > 0;
+}
+
 /** Bu kayıt bir SEBO araç yüklemesinin başlığı mı? → SEBO REF; değilse null. */
 function syk_sebo_ref(PDO $pdo, int $rid): ?int
 {
@@ -112,12 +135,13 @@ function syk_kayit_hazirla(PDO $pdo, array $b): ?int
 {
     $ref = (int)($b['sebo_ref'] ?? 0);
     if ($ref <= 0 || !syk_hazir($pdo)) return null;
+    if ((int)($b['silindi'] ?? 0) === 1 || (int)($b['iptal'] ?? 0) === 1) return null;   // SEBO'da silinmiş/iptal → yalnız salt okunur görünüm
     $deg = syk_baslik_degerleri($b);
     $alanlar = array_keys($deg);
     $rid = syk_kayit_id($pdo, $ref);
     if ($rid !== null) {
         try {
-            $st = $pdo->prepare('SELECT ' . implode(', ', $alanlar) . ' FROM loading_records WHERE id = ?');
+            $st = $pdo->prepare('SELECT locked_at, ' . implode(', ', $alanlar) . ' FROM loading_records WHERE id = ?');
             $st->execute([$rid]);
             $mev = $st->fetch(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
@@ -125,6 +149,7 @@ function syk_kayit_hazirla(PDO $pdo, array $b): ?int
             return $rid;                                   // tazelenemese de mevcut başlık açılır
         }
         if ($mev !== false) {
+            if (!empty($mev['locked_at'])) return $rid;   // kilitli başlık tazelenmez (kilit anındaki değerler kalır)
             $fark = [];
             foreach ($deg as $k => $v) if ((string)($mev[$k] ?? '') !== (string)($v ?? '')) $fark[$k] = $v;
             if ($fark) {
@@ -143,7 +168,10 @@ function syk_kayit_hazirla(PDO $pdo, array $b): ?int
             ->execute(array_values($deg));
         $yeni = (int)$pdo->lastInsertId();
         if ($rid !== null) {
-            $pdo->prepare('UPDATE `' . SYK_TABLO . '` SET loading_record_id = ? WHERE sebo_ref = ?')->execute([$yeni, $ref]);
+            // Yalnız bağ hâlâ silinmiş kaydı gösteriyorsa çevrilir; aynı anda açan başka biri çevirmişse geri alınır, onunki kullanılır.
+            $up = $pdo->prepare('UPDATE `' . SYK_TABLO . '` SET loading_record_id = ? WHERE sebo_ref = ? AND loading_record_id = ?');
+            $up->execute([$yeni, $ref, $rid]);
+            if ($up->rowCount() !== 1) throw new PDOException('bağ başka açılışta çevrildi');
         } else {
             $pdo->prepare('INSERT INTO `' . SYK_TABLO . '` (sebo_ref, loading_record_id, olusturma) VALUES (?, ?, ?)')
                 ->execute([$ref, $yeni, date('Y-m-d H:i:s')]);
@@ -175,6 +203,7 @@ function syk_palet_kayitlari(PDO $pdo, int $rid): array
     try {
         $st = $pdo->prepare("SELECT b.loading_record_id FROM sebo_yukleme_detaylari d
             JOIN sebo_palet_bag b ON b.sebo_ref = d.paletfisi_ref
+            JOIN sebo_yukleme_fisleri y ON y.sebo_ref = d.belge_ref AND y.silindi = 0 AND y.iptal = 0
             WHERE d.belge_ref = ? AND d.paletfisi_ref > 0 AND b.loading_record_id IS NOT NULL AND b.loading_record_id <> ?
               AND (b.durum IS NULL OR b.durum NOT IN ('silindi', 'iptal'))
             GROUP BY b.loading_record_id ORDER BY MIN(d.satir_no), MIN(d.sebo_ref)");
