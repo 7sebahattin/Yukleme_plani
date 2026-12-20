@@ -3,7 +3,7 @@
 // scripts/mail_wave3a_smoke.php — Mail Merkezi Dalga 3A regresyonları
 //   1) Okunmamış rozeti: kenar çubuğu · üst menü · alt çubuk (+ "Diğer" sayfası / güncel öğe) · 99+ sınırı · yetki · ACL · fail-safe
 //   2) Ana Sayfa "24 saattir cevapsız N mail" sayacı (ACL kapsamlı)
-//   3) "📝 Beyan Taslağı Oluştur": düğme kapısı, ACL (yabancı hesap maili reddedilir), tek kullanımlık oturum, audit'te yalnız mail id,
+//   3) "📝 Beyan Taslağı Oluştur" (v679: düğme arayüzden kalktı, uç yerinde): yetki kapısı, ACL (yabancı hesap maili reddedilir), tek kullanımlık oturum, audit'te yalnız mail id,
 //      gövde URL'ye taşınmaz, uzunluk sınırı, güvenilmez metin
 //   php scripts/mail_wave3a_smoke.php   → çıkış kodu 0 = tüm testler geçti
 // Bellek içi SQLite; canlı DB'ye dokunmaz. (Beyan formunun ön-doldurması: beyan_ui_smoke.php `[mail-taslak]`.)
@@ -202,17 +202,11 @@ function mail_sayfa(array $get, array $perms, bool $admin = false): string {
 }
 $mid = ekle(1, ['subject' => 'Order 55', 'body' => "PARTİ: 123\nÜRÜN: KAYISI\nNET KG: 1000"]);
 $d = mail_sayfa(['m' => $mid], ['mail.read', 'beyan.read', 'beyan.write']);
-ok('yetkili: "Beyan Taslağı Oluştur" düğmesi var', str_contains($d, 'id="mailBeyanTaslak"') && str_contains($d, 'Beyan Taslağı Oluştur'), substr($d, 0, 200));
-ok('düğme POST formu: action=mail_beyan_taslak.php, CSRF + YALNIZ mail id (gövde/metin yok)',
-   preg_match('#<form method="post" action="mail_beyan_taslak\.php"[^>]*>\s*<input type="hidden" name="csrf" value="[^"]+"><input type="hidden" name="m" value="' . $mid . '">\s*<button[^>]*id="mailBeyanTaslak"#s', $d) === 1);
-ok('düğme formunda başka veri alanı yok (hidden yalnız csrf + m)',
-   preg_match('#action="mail_beyan_taslak\.php"(.*?)</form>#s', $d, $mm) === 1 && substr_count($mm[1], '<input') === 2);
-$d2 = mail_sayfa(['m' => $mid], ['mail.read']);
-ok('beyan yetkisi yok: düğme YOK', !str_contains($d2, 'mailBeyanTaslak') && !str_contains($d2, 'mail_beyan_taslak.php') && str_contains($d2, 'Order 55'));   // mail okuyucu yine açık, yalnız düğme yok
-$d3 = mail_sayfa(['m' => $mid], ['mail.read', 'beyan.read']);
-ok('yalnız beyan.read: düğme YOK', !str_contains($d3, 'mailBeyanTaslak'));
+// v679 (sahip kararı): "Beyan Taslağı Oluştur" düğmesi okuyucudan KALDIRILDI. Uç (mail_beyan_taslak.php) ve
+// beyan_create kancası yerinde ve kapılı kalır (aşağıdaki testler); yalnız arayüzde bağlantı yok.
+ok('yetkili olsa da okuyucuda "Beyan Taslağı Oluştur" düğmesi YOK', !str_contains($d, 'mailBeyanTaslak') && !str_contains($d, 'mail_beyan_taslak.php') && !str_contains($d, 'Beyan Taslağı Oluştur') && str_contains($d, 'Order 55'), substr($d, 0, 200));
 $dl = mail_sayfa([], ['mail.read', 'beyan.read', 'beyan.write']);
-ok('liste ekranında düğme YOK (yalnız okuyucuda)', !str_contains($dl, 'mailBeyanTaslak'));
+ok('liste ekranında da düğme YOK', !str_contains($dl, 'mailBeyanTaslak'));
 
 echo "\n=== 7. Beyan Taslağı: metin seçimi + temizlik ===\n";
 $m = ['body_text' => "Hello\r\nPARTI: 5", 'body_tr' => "Merhaba\nPARTİ: 5", 'tr_status' => 'translated', 'body_html_safe' => null];
@@ -272,7 +266,7 @@ $bc = (string)file_get_contents($ROOT . '/beyan_create.php');
 ok('beyan_create: kanca yalnız GET + mail_taslak=1 + source.write; raw_text GET/URL\'den ALINMAZ', str_contains($bc, "=== 'GET' && (\$_GET['mail_taslak'] ?? '') === '1' && can_beyan('source.write')") && !preg_match('/\$_GET\[[\'"](raw|metin|text|body)/', $bc) && str_contains($bc, 'mail_beyan_taslak_al('));
 ok('beyan_create: kaydetme akışına (POST) dokunulmadı — kanca INSERT\'ten sonra, yalnız $f[raw_text] doldurur', substr_count($bc, '$f[\'raw_text\'] = $mt[\'metin\']') === 1);
 $mp = (string)file_get_contents($ROOT . '/mail.php');
-ok('mail.php: düğme kapısı uçla AYNI koşul (can_beyan create + source.write)', str_contains($mp, "can_beyan('create') && can_beyan('source.write')"));
+ok('mail.php: beyan taslağı düğmesi/formu yok (v679 sahip kararı)', !str_contains($mp, 'mail_beyan_taslak.php') && !str_contains($mp, 'mailBeyanTaslak'));
 ok('config/mail_beyan.php: tüm kullanıcı metni için DB yazımı yok (INSERT/UPDATE/DELETE)', !preg_match('/\b(INSERT|UPDATE|DELETE)\b/', (string)file_get_contents($ROOT . '/config/mail_beyan.php')));
 
 $ix = (string)file_get_contents($ROOT . '/index.php');

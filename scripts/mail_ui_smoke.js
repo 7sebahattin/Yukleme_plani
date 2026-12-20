@@ -398,17 +398,11 @@ const oran = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 
             }
         }
         for (const [w, h] of [[360, 740], [390, 844], [768, 900], [1280, 800]]) {
+            // v679 (sahip kararı): "Beyan Taslağı Oluştur" düğmesi kaldırıldı — beyan yetkili kullanıcıda da YOK
             const { ctx, page, hatalar } = await ac('detay_beyan', w, h);
-            const r = await olc(page, '#mailBeyanTaslak');
-            ok(`[${w}] beyan taslağı düğmesi görünür, ekran içinde`, !!r && r.gorunur && r.l >= 0 && r.r <= r.vw && r.tasma <= 0, JSON.stringify(r));
-            if (r && MOBIL(w)) ok(`[${w}] beyan taslağı düğmesi ≥ 40px`, r.h >= 39.5, r.h + '');
-            ok(`[${w}] beyan taslağı: araç çubuğu taşmıyor`, await page.$eval('.mail-okuyucu-arac', e => e.scrollWidth - e.clientWidth) <= 1);
-            ok(`[${w}] beyan taslağı: konsol hatası yok`, hatalar.length === 0, hatalar.join(' | '));
-            await ctx.close();
-        }
-        {
-            const { ctx, page } = await ac('detay_noreply', 390, 844);
-            ok('[390] beyan yetkisi yoksa düğme YOK', (await page.$('#mailBeyanTaslak')) === null);
+            ok(`[${w}] beyan yetkili: beyan taslağı düğmesi YOK`, (await page.$('#mailBeyanTaslak, form[action="mail_beyan_taslak.php"]')) === null);
+            ok(`[${w}] beyan yetkili: araç çubuğu taşmıyor`, await page.$eval('.mail-okuyucu-arac', e => e.scrollWidth - e.clientWidth) <= 1);
+            ok(`[${w}] beyan yetkili: konsol hatası yok`, hatalar.length === 0, hatalar.join(' | '));
             await ctx.close();
         }
     }
