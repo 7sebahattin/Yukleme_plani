@@ -2,7 +2,7 @@
 // =========================================================
 // scripts/chrome_whatsapp_bridge_smoke.php
 //
-// ASYA WHATSAPP WEB BRIDGE (Aşama 1) — İzole PHP Smoke Testi
+// WhatsApp beyan mesajı işleme çekirdeği (cw_bridge_*) — İzole PHP Smoke Testi (v681: eklenti testleri kaldırıldı)
 // Bellek içi SQLite + mock AI HTTP transport kullanır; canlı DB'ye ve ağa dokunmaz.
 // =========================================================
 declare(strict_types=1);
@@ -165,35 +165,6 @@ $nonBeyanSan = AIParserService::sanitizeBeyanBridge([
 ]);
 ok('is_beyan=false ise tüm alanlar null ve confidence=0', $nonBeyanSan['fields']['party_no'] === null && $nonBeyanSan['confidence'] === 0);
 
-// ── 3. Eşleştirme Kodu (Tek Kullanımlık / Süreli) + Token Hash & İptal ──
-$pair = cw_bridge_create_pairing_code($pdo, 1, 600);
-ok('eşleştirme kodu üretilir', str_starts_with($pair['code'], 'ASYA-'));
-$storedCode = (string)$pdo->query('SELECT code_hash FROM cw_bridge_pairings ORDER BY id DESC LIMIT 1')->fetchColumn();
-ok('eşleştirme kodu DB\'de düz metin değil hash saklanır', $storedCode !== $pair['code'] && strlen($storedCode) === 64);
-
-$ex1 = cw_bridge_exchange_pairing_code($pdo, $pair['code'], 'Test Chrome');
-ok('eşleştirme kodu token üretir', $ex1['ok'] === true && str_starts_with((string)$ex1['token'], 'cwb_'));
-$storedTok = (string)$pdo->query('SELECT token_hash FROM cw_bridge_tokens ORDER BY id DESC LIMIT 1')->fetchColumn();
-ok('token DB\'de hash olarak saklanır', $storedTok !== $ex1['token'] && strlen($storedTok) === 64);
-
-$exReuse = cw_bridge_exchange_pairing_code($pdo, $pair['code'], 'Tekrar');
-ok('tek kullanımlık kod ikinci kez reddedilir', $exReuse['ok'] === false);
-
-// Süresi dolmuş kod reddedilir
-$pairExp = cw_bridge_create_pairing_code($pdo, 1, 600);
-$pdo->exec("UPDATE cw_bridge_pairings SET expires_at = '2020-01-01 00:00:00' WHERE code_hash = " . $pdo->quote(cw_bridge_hash_secret($pairExp['code'])));
-ok('süresi dolmuş kod reddedilir', cw_bridge_exchange_pairing_code($pdo, $pairExp['code'])['ok'] === false);
-
-// Pasif kullanıcı kodu reddedilir
-$pairPassive = cw_bridge_create_pairing_code($pdo, 2, 600);
-ok('pasif kullanıcı eşleştirmesi reddedilir', cw_bridge_exchange_pairing_code($pdo, $pairPassive['code'])['ok'] === false);
-
-// Token doğrulama ve iptal
-$authOk = cw_bridge_authenticate_token($pdo, (string)$ex1['token']);
-ok('geçerli token kullanıcıyı doğrular', $authOk !== null && $authOk['user']['id'] === 1);
-ok('token iptal edilir', cw_bridge_revoke_token($pdo, (int)$ex1['token_id'], 1) === true);
-ok('iptal edilen token reddedilir', cw_bridge_authenticate_token($pdo, (string)$ex1['token']) === null);
-
 // ── 4. Mesaj İşleme, Mükerrer Kontrolü, Katalog Eşleştirme ─
 $mockAiOk = new AIParserService('groq', 'test-key', 'openai/gpt-oss-120b', static function () use ($mockPayload): array {
     return [
@@ -285,17 +256,7 @@ $procSameRef = cw_bridge_process_message($pdo, [
 ], ['id' => 1], 1, $mockAiOk);
 ok('farklı mesajda aynı parti no için referans uyarısı döner', $procSameRef['ok'] === true && count($procSameRef['duplicate_reference_warnings']) >= 1);
 
-// ── 6. Güvenlik: CORS, HTTPS ve Hız Sınırı ────────────────
-ok('CORS yalnız izinli originleri kabul eder',
-    cw_bridge_allowed_origin('https://asya.scai.tr') === 'https://asya.scai.tr'
-    && cw_bridge_allowed_origin('chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa') !== null
-    && cw_bridge_allowed_origin('https://evil.example.com') === null);
-
-$rl1 = cw_bridge_rate_limit('test-bucket', 2, 60, 1000);
-$rl2 = cw_bridge_rate_limit('test-bucket', 2, 60, 1001);
-$rl3 = cw_bridge_rate_limit('test-bucket', 2, 60, 1002);
-ok('hız sınırı limiti aşılınca engeller', $rl1['ok'] === true && $rl2['ok'] === true && $rl3['ok'] === false && $rl3['retry_after'] >= 1);
-
+// ── 6. Yapay zekâ hata senaryoları ───────────────────────
 // AI hata senaryoları (quota 429 → HTTP 429)
 $mockQuotaAi = new AIParserService('groq', 'test-key', 'openai/gpt-oss-120b', static fn() => ['status' => 429, 'body' => '{"error":{"message":"rate limit"}}']);
 $procErr = cw_bridge_process_message($pdo, [
@@ -304,13 +265,6 @@ $procErr = cw_bridge_process_message($pdo, [
     'raw_text' => 'Hata testi mesajı',
 ], ['id' => 1], 1, $mockQuotaAi);
 ok('AI 429 kota hatası düzgün HTTP 429 olarak döner', $procErr['ok'] === false && $procErr['http_status'] === 429);
-
-// ── 7. Chrome Eklentisi Tek-Tık ZIP Paketi ────────────────
-$extZip = cw_bridge_extension_zip($root . '/chrome-extension/asya-whatsapp-bridge');
-ok('eklenti ZIP geçerli PKZIP başlığıyla üretilir', strncmp($extZip, "PK\x03\x04", 4) === 0 && strlen($extZip) > 5000);
-foreach (['manifest.json', 'service-worker.js', 'content.js', 'popup.html', 'popup.css', 'popup.js', 'README.md'] as $zf) {
-    ok("eklenti ZIP dosyasını içerir: {$zf}", str_contains($extZip, 'asya-whatsapp-bridge/' . $zf));
-}
 
 // ── 8. Şehir/Ülke Çıkarımı + Deterministik Alan Destekleri ─
 $fbVal = cw_bridge_validate_and_match_ai($pdo, [
@@ -608,19 +562,10 @@ ok('popup biçimi (string, boş kalem): boş atılır, 2 kalem, büyük harf, to
     && (int)$pRow['pallet_count'] === 7 && (int)$pRow['crate_count'] === 576 && (float)$pRow['gross_kg'] === 4716.5 && (float)$pRow['net_kg'] === 4228.0
     && $pRow['product_name'] === 'NAR + LİMON');
 
-// 9f. Eklenti kaynakları: manifest sürümü, README, popup/SW kalem desteği
-$extRoot = $root . '/chrome-extension/asya-whatsapp-bridge';
-$man = json_decode((string)file_get_contents($extRoot . '/manifest.json'), true);
-ok('manifest sürümü artırıldı (>1.2.0)', version_compare((string)$man['version'], '1.2.0', '>'));
-ok('README çoklu ürünü anlatır', str_contains((string)file_get_contents($extRoot . '/README.md'), 'Ürün ekle') && str_contains((string)file_get_contents($extRoot . '/README.md'), 'Çoklu Ürün'));
-$popupSrc = (string)file_get_contents($extRoot . '/popup.js');
-ok('popup: CREATE_DRAFT items gönderir, ＋ Ürün ekle + Kaldır + canlı toplam',
-    str_contains($popupSrc, 'payload.items') && str_contains($popupSrc, '＋ Ürün ekle') && str_contains($popupSrc, 'removeItem') && str_contains($popupSrc, 'itemsTotals'));
-ok('popup: kalem tablosu kurulu değilken (items_enabled!==true) çok ürünlü arayüz kapalı', str_contains($popupSrc, 'items_enabled === true'));
-ok('service-worker: CREATE_DRAFT items\'ı iletir', str_contains((string)file_get_contents($extRoot . '/service-worker.js'), 'items: msg.items'));
-$apiSrc = (string)file_get_contents($root . '/api_chrome_whatsapp.php');
-ok('api: create_draft items\'ı geçirir; token/yetki/gövde sınırı kapıları yerinde',
-    str_contains($apiSrc, "\$body['items']") && str_contains($apiSrc, '$canCreate') && str_contains($apiSrc, 'CW_BRIDGE_MAX_BODY_BYTES') && str_contains($apiSrc, 'cw_bridge_authenticate_token'));
+// 9f. v681: Chrome eklentisi kaldırıldı — eşleştirme/belirteç fonksiyonları ve uç yok
+ok('v681: eklenti fonksiyonları yok (eşleştirme, belirteç, ZIP, CORS, hız sınırı)', !function_exists('cw_bridge_create_pairing_code') && !function_exists('cw_bridge_authenticate_token')
+    && !function_exists('cw_bridge_extension_zip') && !function_exists('cw_bridge_allowed_origin') && !function_exists('cw_bridge_rate_limit'));
+ok('v681: api_chrome_whatsapp.php = 410 tombstone, eklenti klasörü yok', str_contains((string)file_get_contents($root . '/api_chrome_whatsapp.php'), 'http_response_code(410)') && !is_dir($root . '/chrome-extension'));
 
 echo "chrome_whatsapp_bridge_smoke.php: {$tests} test, {$fails} başarısız\n";
 exit($fails === 0 ? 0 : 1);

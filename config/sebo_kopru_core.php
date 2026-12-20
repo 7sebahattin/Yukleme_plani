@@ -732,7 +732,7 @@ function sebo_kopru_ajan_canli(?array $satir, ?int $simdi = null): string
 function sebo_ajan_paket_dosyalari(): array
 {
     $k = dirname(__DIR__);
-    return [
+    $d = [
         'SeboKopru/SeboKopru.vbs'                 => $k . '/tools/sebo_kopru/SeboKopru.vbs',
         'SeboKopru/BENIOKU.txt'                   => $k . '/tools/sebo_kopru/BENIOKU.md',
         'SeboKopru/program/kopru_arayuz.ps1'      => $k . '/tools/sebo_kopru/kopru_arayuz.ps1',
@@ -744,6 +744,14 @@ function sebo_ajan_paket_dosyalari(): array
         'SeboKopru/program/lib/sebo_gonderim_ortak.php'  => $k . '/config/sebo_gonderim_ortak.php',    // Faz 3
         'SeboKopru/program/lib/sebo_firebird_yazici.php' => $k . '/config/sebo_firebird_yazici.php',   // Faz 3 (yazma yolu)
     ];
+    // v681: WhatsApp dinleyicisi (Köprü programının "4 · WhatsApp" sekmesi kurar; node_modules / ayar.json / oturum PAKETE GİRMEZ).
+    $wa = $k . '/tools/wa_dinleyici';
+    $lib = glob($wa . '/lib/*.js') ?: [];
+    sort($lib);
+    foreach (array_merge(['dinleyici.js', 'package.json', 'ayar.ornek.json', 'BENIOKU.md'], array_map(static fn(string $y): string => 'lib/' . basename($y), $lib)) as $f) {
+        $d['SeboKopru/program/wa_dinleyici/' . $f] = $wa . '/' . $f;
+    }
+    return $d;
 }
 
 /** Ajan sürümü (kopru_lib.php'deki SEBO_AJAN_SURUM; dosya yalnız CLI'da yüklenebildiği için metinden okunur). */

@@ -1,7 +1,7 @@
 <?php
 // =========================================================
 // scripts/_chrome_whatsapp_bridge_boot.php — Chrome WhatsApp Bridge testleri için ORTAK izole önyükleme
-// (chrome_whatsapp_bridge_smoke.php + chrome_whatsapp_bridge_popup_fixture.php). Bellek içi SQLite + stub'lar;
+// (chrome_whatsapp_bridge_smoke.php + wa_dinleyici testleri). Bellek içi SQLite + stub'lar;
 // canlı DB'ye, ağa, migrate'e dokunmaz. Doğrudan çalıştırılmaz.
 // =========================================================
 declare(strict_types=1);

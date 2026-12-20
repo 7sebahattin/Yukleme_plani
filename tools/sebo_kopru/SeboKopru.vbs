@@ -1,6 +1,6 @@
 ' SEBO Kopru programini acar (cift tiklayin). Konsol penceresi acilmaz.
-'   SeboKopru.vbs            -> sifre ekrani + Kurulum / Ayarlar / Calistir
-'   SeboKopru.vbs /arkaplan  -> pencere acmadan ajani baslatir (oturum acilisi kisayolu)
+'   SeboKopru.vbs            -> sifre ekrani + Kurulum / Ayarlar / Calistir / WhatsApp
+'   SeboKopru.vbs /arkaplan  -> pencere acmadan ajani ve/veya WhatsApp dinleyicisini baslatir (oturum acilisi kisayolu)
 ' Dosya ASCII kalmalidir; Turkce harfler T() ile uretilir.
 Option Explicit
 Dim fso, sh, klasor, ps1, ps, arg, rc

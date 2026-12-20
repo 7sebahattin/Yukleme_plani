@@ -54,7 +54,6 @@ bhs_ok('mail.php: Mail Merkezi yazma formu + Kime/Cc/Bcc/Konu/Gövde + arama dat
 bhs_ok('login.php: username data-buyuk-harf="hayir"', str_contains(bhs_oku('login.php'), 'data-buyuk-harf="hayir"'));
 bhs_ok('users.php: c_username ve e_username data-buyuk-harf="hayir"', substr_count(bhs_oku('users.php'), 'name="username" data-buyuk-harf="hayir"') >= 2);
 bhs_ok('mail_hesaplar.php: IMAP/SMTP teknik alanları data-buyuk-harf="hayir"', substr_count(bhs_oku('mail_hesaplar.php'), 'data-buyuk-harf="hayir"') >= 6);
-bhs_ok('whatsapp_yonetim.php: kurulum kodu ve instance adı data-buyuk-harf="hayir"', substr_count(bhs_oku('whatsapp_yonetim.php'), 'data-buyuk-harf="hayir"') >= 2);
 bhs_ok('config/muhasebe_ui.php: e-Logo servis_url ve kullanici_adi data-buyuk-harf="hayir"', substr_count(bhs_oku('config/muhasebe_ui.php'), 'data-buyuk-harf="hayir"') >= 2);
 bhs_ok('config/stok_ui.php: ingilizce_ad data-buyuk-harf="ascii"', str_contains(bhs_oku('config/stok_ui.php'), 'name="ingilizce_ad" data-buyuk-harf="ascii"'));
 bhs_ok('frugro_view.php: giden müşteri mail taslağı textarea data-buyuk-harf="hayir"', substr_count(bhs_oku('frugro_view.php'), 'data-sip-govde data-buyuk-harf="hayir"') >= 2);

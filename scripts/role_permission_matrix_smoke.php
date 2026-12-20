@@ -46,7 +46,7 @@ matrix_ok(count($catalogRoutes)===54,'Menu catalog size changed (v626: + Logo Ak
 foreach (['ihracat_faturasi_maliyeti.php','beyanname_siparis_proforma.php','dovizli_cari_fis.php','stok_donusum_fisleri.php','kantar_fisleri.php','wms_stok_yonetim.php','yukleme_v2.php','satinalma_yonetim.php','uretim_bom.php','onay_merkezi.php','banka_yonetim.php','ik_bordro.php','crm_yonetim.php','sabit_kiymet.php','finans_planlama.php'] as $goneRoute) matrix_ok(!in_array($goneRoute,$catalogRoutes,true),'Removed menu page reappeared: '.$goneRoute);
 $adminRoutes=array_column($adminRows,'route');
 foreach ($adminKonsolu as $route) matrix_ok(in_array($route,$adminRoutes,true),'Şube/Depo Tanımları must stay admin-only: '.$route);
-matrix_ok(!in_array('whatsapp_yonetim.php',$adminRoutes,true),'WhatsApp Senkron must stay hidden by default (v609)');
+matrix_ok(!in_array('whatsapp_yonetim.php',$adminRoutes,true),'WhatsApp Senkron row removed (v681)');
 $byKey=[]; foreach ($rows as $r) $byKey[$r['key']]=$r;
 foreach ($catalogRoutes as $route) if (!in_array($route,$adminKonsolu,true)) {
     $slug=pathinfo($route,PATHINFO_FILENAME);

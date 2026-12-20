@@ -47,8 +47,9 @@ function role_permission_matrix(): array {
             $row('urun_siparis','Siparişler','urun_siparis.php',$crud('siparis.urun')),
             $row('beyan','Beyanlar','beyanlar.php',$beyanActions,$beyan),
             $row('hks','Hal Bildirimi','halkayit/index.php',$crud('hks'),[],'Ekle: taslak hazırlama, kopyalama ve HKS’ye bildirim gönderme (geri alınamaz). Düzenle: taslak ve kişi düzenleme. Sil: taslak ve kişi silme. Firma tanımları yalnız sistem yöneticisidir.'),
-            // v677: WhatsApp Otomatik Dinleyici paneli. Varsayılan KAPALI (seed/türetme YOK; legacy_actions'a girmez). Kapı wa_dinleyici_can().
-            $row('wa_dinleyici','WhatsApp Dinleyici','whatsapp_dinleyici.php',['read'=>$a('wa_dinleyici.read'),'edit'=>$a('wa_dinleyici.edit','Grup seç, tetik, başlat/durdur, yeniden dene')],[],'Şirket sunucusundaki otomatik dinleyicinin durumu, dinlenen gruplar ve gelen beyan adayları (mesaj önizlemesi kişisel veri içerebilir). Anahtar üretme ve mesajların düşeceği kullanıcı yalnız yönetici. Varsayılan kapalı.'),
+            // v677: WhatsApp Otomatik Dinleyici. v681: WhatsApp Beyan sayfasının "Dinleyici" sekmesi (Mesajlar sekmesi Beyanlar izniyle açılır).
+            // Varsayılan KAPALI (seed/türetme YOK; legacy_actions'a girmez). Kapı wa_dinleyici_can().
+            $row('wa_dinleyici','WhatsApp Beyan › Dinleyici','whatsapp_beyan_aktar.php?sekme=dinleyici',['read'=>$a('wa_dinleyici.read'),'edit'=>$a('wa_dinleyici.edit','Grup seç, tetik, başlat/durdur, yeniden dene')],[],'Şirket sunucusundaki otomatik dinleyicinin durumu, dinlenen gruplar ve gelen beyan adayları (mesaj önizlemesi kişisel veri içerebilir). Mesajları inceleyip beyan taslağı açmak Beyanlar izniyle olur. Ayarlar (anahtar, mesajların düşeceği kullanıcı, yapay zekâ) yalnız yönetici. Varsayılan kapalı.'),
             $row('mail','Mail Merkezi','mail.php',['read'=>$a('mail.read'),'reply'=>$a('mail.reply','Cevap taslağı yaz'),'send'=>$a('mail.send','Gönder'),'admin'=>$a('mail.admin','Hesapları yönet')]),
             $row('records','Yükleme Planları','records.php',$crud('records.loading')+['lock'=>$a('records.lock','Kilitle'),'unlock'=>$a('records.unlock','Kilit aç'),'templates'=>$a('records.templates','Malzeme şablonlarını oluştur, düzenle ve sil')]),
             $row('cikmalar','Paletleme','cikmalar.php',$crud('records.pallet')),
@@ -75,10 +76,6 @@ function role_permission_matrix(): array {
             $row('backup','Veritabanı Yedekleri','admin_db_backups.php',[],[],'Yalnız sistem yöneticisi.',true),
             // v566/v574: Depo Tanımları (yalnız yönetici; Roller'den verilemez). Şube Tanımları kalktı (410).
             $row('depo_tanimlari','Depo Tanımları','depo_tanimlari.php',[],[],'Yalnız sistem yöneticisi.',true),
-            // v609: WhatsApp Senkron gizlendi; yalnız WHATSAPP_SENKRON_AKTIF === true iken Roller'de görünür.
-            ...(defined('WHATSAPP_SENKRON_AKTIF') && WHATSAPP_SENKRON_AKTIF ? [
-                $row('whatsapp_yonetim','WhatsApp Senkron','whatsapp_yonetim.php',[],[],'Yalnız sistem yöneticisi.',true),
-            ] : []),
         ],
         'Raporlar altındaki diğer sayfalar'=>[
             $row('maliyet','Detaylı Maliyet','maliyet.php',$crud('maliyet')+['unlock'=>$a('maliyet.unlock','Kilit aç'),'admin'=>$a('maliyet.admin','Alan ve şablon yönetimi')]),

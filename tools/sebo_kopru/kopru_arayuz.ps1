@@ -3,10 +3,12 @@
 #
 # SeboKopru.vbs bu betiği penceresiz PowerShell ile açar. Akış:
 #   ilk açılış  → şifre belirle → (program %LOCALAPPDATA%\SeboKopru\uygulama'ya kurulur, masaüstü kısayolu)
-#   sonraki     → şifre sor → 1 Kurulum (PHP + Firebird istemcisi) · 2 Ayarlar · 3 Çalıştır
+#   sonraki     → şifre sor → 1 Kurulum (PHP + Firebird istemcisi) · 2 Ayarlar · 3 Çalıştır · 4 WhatsApp
 #   "Arka plana al" → pencere kapanır, ajan (php-win.exe, penceresiz) çalışmaya devam eder;
 #   kısayola yeniden basınca şifre sorulur, ajan durdurulup yeniden başlatılabilir.
-#   -Arkaplan   → pencere açmadan ajanı başlatır (oturum açılışı kısayolu için).
+#   -Arkaplan   → pencere açmadan ajanı ve/veya WhatsApp dinleyicisini başlatır (oturum açılışı kısayolu için).
+#   4 WhatsApp  → (v681) WhatsApp dinleyicisi: Node.js + whatsapp-web.js'i bu klasöre kurar, penceresiz çalıştırır;
+#                 SEBO ajanından bağımsızdır (biri durmadan diğeri çalışır).
 #
 # Sırlar (köprü anahtarı + Firebird parolası) Windows DPAPI ile YALNIZ bu Windows kullanıcısı için şifreli
 # saklanır (arayuz.json); ayar.php'ye yazılmaz, ajana başlatılırken ortam değişkeniyle verilir. Program şifresi
@@ -23,6 +25,8 @@ $Script:Veri     = $env:SEBO_KOPRU_VERI
 if (-not $Script:Veri) { $Script:Veri = Join-Path $env:LOCALAPPDATA 'SeboKopru' }
 $Script:Uygulama = Join-Path $Script:Veri 'uygulama'
 $Script:PhpDir   = Join-Path $Script:Veri 'php'
+$Script:NodeDir  = Join-Path $Script:Veri 'node'                 # v681: WhatsApp dinleyicisinin Node.js'i
+$Script:WaDir    = Join-Path $Script:Veri 'wa'                   # v681: dinleyici + node_modules + oturum (güncellemede silinmez)
 $Script:AyarJson = Join-Path $Script:Veri 'arayuz.json'
 $Script:AyarPhp  = Join-Path $Script:Veri 'ayar.php'
 $Script:Entropi  = [Text.Encoding]::UTF8.GetBytes('SeboKopru/arayuz/1')
@@ -40,6 +44,7 @@ function Ayar-Varsayilan {
         site_url = ''; anahtar_k = ''; host = 'localhost'; port = '3050'; db = ''; user = ''; pass_k = ''
         fb_istemci = ''; php_mimari = ''; php_surum = ''; php_tamam = $false
         masaustu = $true; oto_baslat = $false
+        wa_site = ''; wa_anahtar_k = ''; wa_oto = $false
     }
 }
 
@@ -519,11 +524,201 @@ function Kisayollari-Uygula([hashtable]$a) {
     $oto = Join-Path ([Environment]::GetFolderPath('Startup')) 'SEBO Köprü (arka plan).lnk'
     try { Kisayol-Yaz $bas '' } catch { }
     if ($a.masaustu) { Kisayol-Yaz $masa '' } else { Remove-Item -LiteralPath $masa -ErrorAction SilentlyContinue }
-    if ($a.oto_baslat) { Kisayol-Yaz $oto ' /arkaplan' } else { Remove-Item -LiteralPath $oto -ErrorAction SilentlyContinue }
+    if ($a.oto_baslat -or $a.wa_oto) { Kisayol-Yaz $oto ' /arkaplan' } else { Remove-Item -LiteralPath $oto -ErrorAction SilentlyContinue }
 }
 
 function Ayni-Klasor([string]$x, [string]$y) {
     try { return ([IO.Path]::GetFullPath($x).TrimEnd('\', '/') -ieq [IO.Path]::GetFullPath($y).TrimEnd('\', '/')) } catch { return $false }
+}
+
+# =========================================================
+# WhatsApp dinleyicisi (v681) — Node.js + whatsapp-web.js bu programın klasöründe; SEBO ajanından BAĞIMSIZ.
+#   Veri\node      taşınabilir Node.js (program nodejs.org'dan indirir; yönetici hakkı gerekmez)
+#   Veri\wa        dinleyici dosyaları + node_modules + oturum (veri) + Chrome (chrome); güncellemede silinmez
+#   Veri\wa.log / wa.pid / wa.dur / wa_durum.json   günlük, süreç no, durdurma bayrağı, durum (dinleyici yazar)
+# Anahtar (sitede WhatsApp Beyan › Ayarlar › "Anahtar üret") DPAPI ile saklanır, ortam değişkeniyle verilir.
+# =========================================================
+
+function Wa-Site-Turet([string]$siteUrl) {
+    $s = ([string]$siteUrl).Trim()
+    if ($s -notmatch '^https://[^\s/]+/') { return '' }
+    if ($s -match '^(https://[^\s]+/)sebo_kopru\.php$') { return $Matches[1] + 'api_whatsapp_dinleyici.php' }
+    if ($s -match '^(https://[^/\s]+/)') { return $Matches[1] + 'api_whatsapp_dinleyici.php' }
+    return ''
+}
+
+function Wa-Denetle([hashtable]$a) {
+    if ([string]$a.wa_site -notmatch '^https://[^\s/]+/\S*api_whatsapp_dinleyici\.php$') { return 'Dinleyici adresi https ile başlamalı ve api_whatsapp_dinleyici.php ile bitmeli (sitede WhatsApp Beyan › Ayarlar).' }
+    if (-not $a.wa_anahtar_k) { return 'Dinleyici anahtarı girilmedi (sitede WhatsApp Beyan › Ayarlar › "Anahtar üret").' }
+    return ''
+}
+
+function Wa-Dosya([string]$ad) { return (Join-Path $Script:Veri $ad) }
+
+# Paket içindeki dinleyici dosyaları: önce kurulu uygulama, yoksa paketin açıldığı klasör.
+function Wa-Kaynak {
+    foreach ($k in @($Script:Uygulama, $Script:Kaynak)) {
+        $d = Join-Path $k 'program\wa_dinleyici'
+        if (Test-Path -LiteralPath (Join-Path $d 'dinleyici.js')) { return $d }
+    }
+    return ''
+}
+
+function Wa-Paket-Bilgi([string]$dizin) {
+    $f = Join-Path $dizin 'package.json'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    try {
+        $j = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json
+        $bag = ''
+        if ($j.dependencies) { $bag = (($j.dependencies.PSObject.Properties | Sort-Object Name | ForEach-Object { $_.Name + '@' + $_.Value }) -join ',') }
+        return @{ surum = [string]$j.version; bagimlilik = $bag }
+    } catch { return $null }
+}
+
+function Node-Exe { return (Join-Path $Script:NodeDir 'node.exe') }
+
+function Wa-Chrome-Var {
+    $c = Join-Path $Script:WaDir 'chrome'
+    if (-not (Test-Path -LiteralPath $c)) { return $false }
+    return ($null -ne (Get-ChildItem -LiteralPath $c -Recurse -Filter 'chrome*' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'chrome.exe' -or $_.Name -eq 'chrome' } | Select-Object -First 1))   # chrome = test (Linux)
+}
+
+# '' = dinleyici başlatılabilir; değilse kullanıcıya gösterilecek ilk eksik.
+function Wa-Hazir-Mi([hashtable]$a) {
+    if (-not (Test-Path -LiteralPath (Node-Exe))) { return 'Node.js kurulmadı ("Kur / güncelle").' }
+    if (-not (Test-Path -LiteralPath (Join-Path $Script:WaDir 'dinleyici.js'))) { return 'Dinleyici kurulmadı ("Kur / güncelle").' }
+    if (-not (Test-Path -LiteralPath (Join-Path $Script:WaDir 'node_modules\whatsapp-web.js'))) { return 'whatsapp-web.js kurulmadı ("Kur / güncelle").' }
+    $h = Wa-Denetle $a
+    if ($h) { return $h }
+    return ''
+}
+
+function Wa-Pid {
+    $f = Wa-Dosya 'wa.pid'
+    if (-not (Test-Path -LiteralPath $f)) { return 0 }
+    $p = 0
+    try { [void][int]::TryParse(([IO.File]::ReadAllText($f)).Trim(), [ref]$p) } catch { return 0 }
+    if ($p -le 0) { return 0 }
+    $pr = Get-Process -Id $p -ErrorAction SilentlyContinue
+    if (-not $pr -or $pr.ProcessName -notlike 'node*') { return 0 }
+    return $p
+}
+
+# Dinleyici sürecinin tanımı (saf): Surec-Tanimi ile aynı biçim; anahtar ŞİFRELİ kalır, Surec-Ac çözer.
+function Wa-Tanimi([hashtable]$a) {
+    $ortam = @{
+        PATH = ($Script:NodeDir + ';' + $env:PATH)
+        WA_DINLEYICI_SITE = [string]$a.wa_site
+        WA_DINLEYICI_VERI = (Join-Path $Script:WaDir 'veri')
+        WA_DINLEYICI_LOG = (Wa-Dosya 'wa.log')
+        WA_DINLEYICI_PID = (Wa-Dosya 'wa.pid')
+        WA_DINLEYICI_DUR = (Wa-Dosya 'wa.dur')
+        WA_DINLEYICI_DURUM = (Wa-Dosya 'wa_durum.json')
+        PUPPETEER_CACHE_DIR = (Join-Path $Script:WaDir 'chrome')
+    }
+    return @{
+        dosya = (Node-Exe); arg = ('"' + (Join-Path $Script:WaDir 'dinleyici.js') + '"'); calisma = $Script:WaDir
+        env = $ortam; gizli = @{ WA_DINLEYICI_ANAHTAR = [string]$a.wa_anahtar_k }
+        entropi = $Script:Entropi; yonlendir = $false; log = (Join-Path $Script:Veri 'arayuz.log')
+    }
+}
+
+function Wa-Baslat([hashtable]$a) {
+    Remove-Item -LiteralPath (Wa-Dosya 'wa.dur') -ErrorAction SilentlyContinue
+    Gunluk 'WhatsApp dinleyicisi başlatılıyor (node.exe, penceresiz).'
+    return (Surec-Ac (Wa-Tanimi $a)).surec
+}
+
+# Dinleyicinin açtığı ve sahipsiz kalan Chrome'ları kapatır (yalnız Veri\wa\chrome altındakiler).
+function Wa-Chrome-Temizle {
+    $c = Join-Path $Script:WaDir 'chrome'
+    Get-Process -Name 'chrome', 'chrome-headless-shell' -ErrorAction SilentlyContinue | Where-Object {
+        $y = ''; try { $y = [string]$_.Path } catch { }
+        $y -and $y.StartsWith($c, [StringComparison]::OrdinalIgnoreCase)
+    } | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
+# Durdurma bayrağı bırakır, en çok $sn saniye bekler; kapanmazsa $zorla ise süreci ve Chrome'u sonlandırır.
+function Wa-Durdur-Bekle([int]$sn, [bool]$zorla) {
+    $p = Wa-Pid
+    if ($p -eq 0) { return $true }
+    [IO.File]::WriteAllText((Wa-Dosya 'wa.dur'), (Get-Date).ToString('s'))
+    for ($i = 0; $i -lt ($sn * 4); $i++) {
+        Start-Sleep -Milliseconds 250
+        if ((Wa-Pid) -eq 0) { return $true }
+    }
+    if ($zorla) {
+        Stop-Process -Id $p -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 500
+        Wa-Chrome-Temizle
+        Remove-Item -LiteralPath (Wa-Dosya 'wa.dur'), (Wa-Dosya 'wa.pid'), (Wa-Dosya 'wa_durum.json') -ErrorAction SilentlyContinue
+        return ((Wa-Pid) -eq 0)
+    }
+    return $false
+}
+
+# Dinleyici dosyalarını Veri\wa'ya kopyalar (node_modules, veri, chrome, ayar.json DOKUNULMAZ).
+# Döner: $true = bağımlılıklar değişti ("npm install" gerekir), $false = yalnız betikler güncellendi.
+function Wa-Program-Esitle {
+    $kaynak = Wa-Kaynak
+    if (-not $kaynak) { throw 'Paket içinde WhatsApp dinleyicisi yok; siteden yeni SEBO Köprü paketini indirin.' }
+    $eski = Wa-Paket-Bilgi $Script:WaDir
+    $yeni = Wa-Paket-Bilgi $kaynak
+    if (-not (Test-Path -LiteralPath $Script:WaDir)) { [void](New-Item -ItemType Directory -Path $Script:WaDir -Force) }
+    $lib = Join-Path $Script:WaDir 'lib'
+    if (Test-Path -LiteralPath $lib) { Remove-Item -LiteralPath $lib -Recurse -Force }
+    Get-ChildItem -LiteralPath $kaynak | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $Script:WaDir -Recurse -Force }
+    try { Get-ChildItem -LiteralPath $Script:WaDir -File -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike '*\node_modules\*' } | Unblock-File -ErrorAction SilentlyContinue } catch { }
+    if (-not (Test-Path -LiteralPath (Join-Path $Script:WaDir 'node_modules\whatsapp-web.js'))) { return $true }
+    if ($null -eq $eski -or $null -eq $yeni) { return $true }
+    return ($eski.bagimlilik -ne $yeni.bagimlilik)
+}
+
+# Güncelleme var mı: kurulu dinleyici sürümü paketteki sürümden farklıysa paketteki sürüm, değilse ''.
+function Wa-Guncelleme {
+    $k = Wa-Kaynak
+    if (-not $k) { return '' }
+    $y = Wa-Paket-Bilgi $k
+    $e = Wa-Paket-Bilgi $Script:WaDir
+    if ($null -eq $y -or $null -eq $e) { return '' }
+    if ($y.surum -ne $e.surum) { return $y.surum }
+    return ''
+}
+
+function Wa-Durum-Oku {
+    $f = Wa-Dosya 'wa_durum.json'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    try { return ([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8) | ConvertFrom-Json) } catch { return $null }
+}
+
+# wa_durum.json → ekrandaki iki satır (durum, ayrıntı).
+function Wa-Durum-Metni($d) {
+    if ($null -eq $d) { return @('WhatsApp: başlıyor…', '') }
+    $ist = [string]$d.istemci
+    if ($ist -eq 'HAZIR') { $k = 'WhatsApp bağlı'; if ($d.numara) { $k += ' (' + [string]$d.numara + ')' } }
+    elseif ($ist -eq 'QR_BEKLIYOR') { $k = 'QR kodu okutulmayı bekliyor — sitede WhatsApp Beyan › Dinleyici sekmesindeki kodu telefonla okutun.' }
+    elseif ($ist -eq 'DOGRULANDI') { $k = 'Doğrulandı, WhatsApp Web açılıyor…' }
+    elseif ($ist -eq 'KOPUK' -or $ist -eq 'HATA') { $k = 'Bağlantı koptu; dinleyici kendiliğinden yeniden deniyor.' }
+    else { $k = 'WhatsApp: ' + $ist }
+    if ([string]$d.komut -eq 'calis') { $kt = 'Site: İŞLİYOR' } else { $kt = 'Site: DURDURULMUŞ (sitede "İşlemeyi başlat")' }
+    $t = $kt + ' · dinlenen grup ' + [string]$d.dinlenen + ' · kuyruk ' + [string]$d.kuyruk + ' · son nabız ' + [string]$d.zaman
+    return @($k, $t)
+}
+
+# Node.js indirme listesinden (nodejs.org/dist/index.json) en yeni LTS sürüm adı ('v22.12.0') ya da ''.
+function Node-Lts-Sec($liste) {
+    foreach ($s in @($liste)) {
+        if ($s.lts -and [string]$s.lts -ne 'False' -and [string]$s.version -match '^v\d+\.\d+\.\d+$') { return [string]$s.version }
+    }
+    return ''
+}
+
+function Node-Mimari {
+    $m = [string]$env:PROCESSOR_ARCHITEW6432
+    if (-not $m) { $m = [string]$env:PROCESSOR_ARCHITECTURE }
+    if ($m -ieq 'ARM64') { return 'arm64' }
+    if ($m -ieq 'AMD64') { return 'x64' }
+    return ''
 }
 
 # =========================================================
@@ -584,6 +779,109 @@ $Script:PhpKurIsi = {
     }
 }
 
+# WhatsApp dinleyicisi kurulumu (ayrı runspace): Node.js (gerekirse) → npm install (whatsapp-web.js + Chrome).
+# Node zip'i nodejs.org'un SHASUMS256.txt listesiyle doğrulanır. Çıktılar wa_kurulum.log'a yazılır.
+$Script:WaKurIsi = {
+    param($NodeDir, $WaDir, $Mimari, $NodeGerek, $Durum, $LogDosya)
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $utf8 = New-Object Text.UTF8Encoding $false
+    function Yaz($m) { try { [IO.File]::AppendAllText($LogDosya, (Get-Date).ToString('yyyy-MM-dd HH:mm:ss') + ' ' + $m + "`r`n", $utf8) } catch { } }
+    function Metin($url) {
+        $wc = New-Object Net.WebClient
+        $wc.Encoding = [Text.Encoding]::UTF8
+        try { return $wc.DownloadString($url) } finally { $wc.Dispose() }
+    }
+    function Indir($url, $hedef, $ad) {
+        $req = [Net.WebRequest]::Create($url); $req.Timeout = 60000
+        $res = $req.GetResponse(); $top = [double]$res.ContentLength
+        $in = $res.GetResponseStream(); $out = [IO.File]::Create($hedef)
+        try {
+            $buf = New-Object byte[] 65536; $say = 0
+            while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) {
+                $out.Write($buf, 0, $n); $say += $n
+                if ($top -gt 0) { $Durum.metin = ('{0} indiriliyor… {1:N1} / {2:N1} MB' -f $ad, ($say / 1MB), ($top / 1MB)) }
+                else { $Durum.metin = ('{0} indiriliyor… {1:N1} MB' -f $ad, ($say / 1MB)) }
+            }
+        } finally { $out.Close(); $in.Close(); $res.Close() }
+    }
+    function Npm($argumanlar, $ad, $dakika) {
+        $psi = New-Object Diagnostics.ProcessStartInfo
+        $psi.FileName = Join-Path $NodeDir 'node.exe'
+        $psi.Arguments = '"' + (Join-Path $NodeDir 'node_modules\npm\bin\npm-cli.js') + '" ' + $argumanlar
+        $psi.WorkingDirectory = $WaDir
+        $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+        $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+        $psi.EnvironmentVariables['PATH'] = $NodeDir + ';' + $env:PATH
+        $psi.EnvironmentVariables['PUPPETEER_CACHE_DIR'] = Join-Path $WaDir 'chrome'
+        $psi.EnvironmentVariables['npm_config_update_notifier'] = 'false'
+        Yaz ('npm ' + $argumanlar)
+        $p = [Diagnostics.Process]::Start($psi)
+        $o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
+        $bas = Get-Date
+        while (-not $p.HasExited) {
+            Start-Sleep -Milliseconds 500
+            $Durum.metin = ('{0}… {1} sn' -f $ad, [int]((Get-Date) - $bas).TotalSeconds)
+            if (((Get-Date) - $bas).TotalMinutes -gt $dakika) { try { $p.Kill() } catch { }; throw ($ad + ' ' + $dakika + ' dakikada bitmedi.') }
+        }
+        $p.WaitForExit()
+        $cikti = ([string]$o.Result + [string]$e.Result).Trim()
+        if ($cikti) { Yaz $cikti }
+        if ($p.ExitCode -ne 0) {
+            $kisa = $cikti; if ($kisa.Length -gt 500) { $kisa = $kisa.Substring($kisa.Length - 500) }
+            throw ($ad + ' başarısız (kod ' + $p.ExitCode + '): ' + $kisa)
+        }
+    }
+    function ChromeVar { $c = Join-Path $WaDir 'chrome'; return ((Test-Path -LiteralPath $c) -and $null -ne (Get-ChildItem -LiteralPath $c -Recurse -Filter 'chrome*' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'chrome.exe' -or $_.Name -eq 'chrome' } | Select-Object -First 1)) }
+
+    Yaz '--- WhatsApp dinleyicisi kurulumu başladı ---'
+    if ($NodeGerek) {
+        if (-not $Mimari) { throw 'Bu Windows 32 bit görünüyor; Node.js 64 bit (x64 ya da ARM64) Windows ister.' }
+        $Durum.metin = 'Node.js sürüm listesi alınıyor (nodejs.org)…'
+        $liste = (Metin 'https://nodejs.org/dist/index.json') | ConvertFrom-Json
+        $surum = ''
+        foreach ($s in @($liste)) { if ($s.lts -and [string]$s.lts -ne 'False' -and [string]$s.version -match '^v\d+\.\d+\.\d+$') { $surum = [string]$s.version; break } }
+        if (-not $surum) { throw 'nodejs.org listesinde LTS sürüm bulunamadı.' }
+        $ad = 'node-' + $surum + '-win-' + $Mimari
+        $kok = 'https://nodejs.org/dist/' + $surum + '/'
+        $gecici = Join-Path (Split-Path -Parent $NodeDir) ('_node_' + [Guid]::NewGuid().ToString('N'))
+        [void](New-Item -ItemType Directory -Path $gecici)
+        try {
+            $zip = Join-Path $gecici ($ad + '.zip')
+            Indir ($kok + $ad + '.zip') $zip ('Node.js ' + $surum)
+            $Durum.metin = 'Node.js doğrulanıyor (SHA-256)…'
+            $beklenen = ''
+            foreach ($sat in ((Metin ($kok + 'SHASUMS256.txt')) -split "`n")) {
+                $p = $sat.Trim() -split '\s+'
+                if ($p.Count -eq 2 -and $p[1] -eq ($ad + '.zip')) { $beklenen = $p[0].ToLowerInvariant() }
+            }
+            if (-not $beklenen) { throw ('SHASUMS256.txt içinde ' + $ad + '.zip yok.') }
+            $sha = [Security.Cryptography.SHA256]::Create()
+            $fs = [IO.File]::OpenRead($zip)
+            try { $gercek = (-join ($sha.ComputeHash($fs) | ForEach-Object { $_.ToString('x2') })) } finally { $fs.Close(); $sha.Dispose() }
+            if ($gercek -ne $beklenen) { throw 'Node.js zip doğrulanamadı (SHA-256 tutmuyor); indirme bozuk ya da değiştirilmiş.' }
+            $Durum.metin = 'Node.js açılıyor…'
+            [IO.Compression.ZipFile]::ExtractToDirectory($zip, $gecici)
+            $acik = Join-Path $gecici $ad
+            if (-not (Test-Path -LiteralPath (Join-Path $acik 'node.exe'))) { throw 'Zip içinde node.exe yok.' }
+            if (Test-Path -LiteralPath $NodeDir) { Remove-Item -LiteralPath $NodeDir -Recurse -Force }
+            Move-Item -LiteralPath $acik -Destination $NodeDir
+            Get-ChildItem -LiteralPath $NodeDir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
+            Yaz ('Node.js ' + $surum + ' (' + $Mimari + ') kuruldu.')
+        } finally {
+            Remove-Item -LiteralPath $gecici -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    Npm 'install --omit=dev --no-audit --no-fund --loglevel=error' 'whatsapp-web.js ve Chrome kuruluyor (birkaç dakika sürebilir)' 20
+    # Yeni npm sürümleri tarayıcı indiren kurulum betiğini (puppeteer) onaysız çalıştırmaz: Chrome'u ayrıca indir.
+    if (-not (ChromeVar)) { Npm 'exec --no -- puppeteer browsers install chrome' 'Chrome indiriliyor' 15 }
+    if (-not (ChromeVar)) { throw 'Chrome indirilemedi (wa_kurulum.log''a bakın). İnternet erişimini kontrol edip yeniden deneyin.' }
+    $Durum.metin = 'Kurulum tamam.'
+    Yaz '--- kurulum tamam ---'
+}
+
 # =========================================================
 # Arayüz
 # =========================================================
@@ -608,6 +906,11 @@ function Arayuz-Calistir {
     $Script:BaslatIs = $null
     $Script:Yenileniyor = $false
     $Script:CalNotu = ''
+    $Script:WaIs = $null
+    $Script:WaBaslatIs = $null
+    $Script:WaDurdurma = $null
+    $Script:WaSonBaslatilan = $null
+    $Script:WaNot = ''
     try { if (-not (Test-Path -LiteralPath $Script:Veri)) { [void](New-Item -ItemType Directory -Path $Script:Veri -Force) } } catch { }
     Gunluk ('Program açıldı (PowerShell ' + $PSVersionTable.PSVersion + ', ' + [Environment]::OSVersion.VersionString + ').')
 
@@ -690,6 +993,7 @@ function Arayuz-Calistir {
     $tabKur = New-Object Windows.Forms.TabPage; $tabKur.Text = '  1 · Kurulum  '; $tabs.TabPages.Add($tabKur)
     $tabAyar = New-Object Windows.Forms.TabPage; $tabAyar.Text = '  2 · Ayarlar  '; $tabs.TabPages.Add($tabAyar)
     $tabCal = New-Object Windows.Forms.TabPage; $tabCal.Text = '  3 · Çalıştır  '; $tabs.TabPages.Add($tabCal)
+    $tabWa = New-Object Windows.Forms.TabPage; $tabWa.Text = '  4 · WhatsApp  '; $tabs.TabPages.Add($tabWa)
     $btnSifreDegis = Nesne 'Button' $pnlAna 10 512 160 36 'Şifreyi değiştir'
     $lblSurum = Nesne 'Label' $pnlAna 185 520 300 24 ''; $lblSurum.ForeColor = $Script:Gri
     $btnArka = Nesne 'Button' $pnlAna 560 510 230 40 'Arka plana al  ▸'; $btnArka.Font = $kalin
@@ -763,6 +1067,29 @@ function Arayuz-Calistir {
     $txtLog = Nesne 'TextBox' $tabCal 15 196 740 250 ''
     $txtLog.Multiline = $true; $txtLog.ReadOnly = $true; $txtLog.ScrollBars = 'Vertical'; $txtLog.WordWrap = $false
     $txtLog.Font = New-Object Drawing.Font('Consolas', 9)
+
+    # --- 4 · WhatsApp (dinleyici; SEBO ajanından bağımsız) ---
+    $g4 = Nesne 'GroupBox' $tabWa 12 8 745 100 'Kurulum (Node.js + whatsapp-web.js + Chrome — yönetici hakkı gerekmez)'
+    $lblWaKur = Nesne 'Label' $g4 15 22 715 40 ''
+    $btnWaKur = Nesne 'Button' $g4 15 62 170 32 'Kur / güncelle'
+    $lblWaIs = Nesne 'Label' $g4 195 68 535 24 ''; $lblWaIs.ForeColor = $Script:Mavi
+    $g5 = Nesne 'GroupBox' $tabWa 12 112 745 128 'Bağlantı'
+    [void](Nesne 'Label' $g5 15 27 150 24 'Dinleyici adresi')
+    $txtWaSite = Nesne 'TextBox' $g5 170 24 560 26 ''
+    [void](Nesne 'Label' $g5 15 61 150 24 'Dinleyici anahtarı')
+    $txtWaAnahtar = Nesne 'TextBox' $g5 170 58 300 26 ''; $txtWaAnahtar.UseSystemPasswordChar = $true
+    $lblWaAnahtarDurum = Nesne 'Label' $g5 480 61 255 24 ''
+    $btnWaKaydet = Nesne 'Button' $g5 170 90 100 30 'Kaydet'
+    $chkWaOto = Nesne 'CheckBox' $g5 285 93 450 26 'Windows açılınca dinleyiciyi arka planda başlat'
+    $lblWa = Nesne 'Label' $tabWa 15 248 740 28 ''; $lblWa.Font = New-Object Drawing.Font('Segoe UI', 12, [Drawing.FontStyle]::Bold)
+    $lblWaDetay = Nesne 'Label' $tabWa 15 278 740 22 ''; $lblWaDetay.ForeColor = $Script:Gri
+    $btnWaBaslat = Nesne 'Button' $tabWa 15 304 140 34 '▶  Başlat'; $btnWaBaslat.Font = $kalin
+    $btnWaDurdur = Nesne 'Button' $tabWa 165 304 140 34 '■  Durdur'; $btnWaDurdur.Font = $kalin
+    $btnWaYeniden = Nesne 'Button' $tabWa 315 304 160 34 '↻  Yeniden başlat'
+    $l = Nesne 'Label' $tabWa 490 302 265 40 'Penceresizdir: "Arka plana al" ya da bu pencere kapansa da çalışır.'; $l.ForeColor = $Script:Gri
+    $txtWaLog = Nesne 'TextBox' $tabWa 15 344 740 105 ''
+    $txtWaLog.Multiline = $true; $txtWaLog.ReadOnly = $true; $txtWaLog.ScrollBars = 'Vertical'; $txtWaLog.WordWrap = $false
+    $txtWaLog.Font = New-Object Drawing.Font('Consolas', 9)
 
     $timer = New-Object Windows.Forms.Timer
     $timer.Interval = 2000
@@ -984,8 +1311,9 @@ function Arayuz-Calistir {
         Ayar-Yaz $Script:A
         try { Kisayollari-Uygula $Script:A } catch { }
         if ($calisiyordu -and -not (Hazir-Mi $Script:A)) { [void](Baslat-Dugmesi) }
+        $waNot = Wa-Guncelle-Kurulumda
         if ($eskiS) { $ne = 'güncellendi (' + $eskiS + ' → ' + $yeniS + ')' } else { $ne = 'bilgisayarınıza kuruldu' }
-        Mesaj ('SEBO Köprü ' + $ne + '.' + [Environment]::NewLine + [Environment]::NewLine + 'Bundan sonra masaüstündeki "SEBO Köprü" simgesini kullanın; indirdiğiniz zip''i ve açtığınız klasörü silebilirsiniz.') 'bilgi'
+        Mesaj ('SEBO Köprü ' + $ne + '.' + [Environment]::NewLine + [Environment]::NewLine + 'Bundan sonra masaüstündeki "SEBO Köprü" simgesini kullanın; indirdiğiniz zip''i ve açtığınız klasörü silebilirsiniz.' + $(if ($waNot) { [Environment]::NewLine + [Environment]::NewLine + $waNot } else { '' })) 'bilgi'
     }
 
     function Ana-Ekran {
@@ -994,6 +1322,8 @@ function Arayuz-Calistir {
         Ayarlar-Doldur
         Hazirlik-Guncelle
         Calistir-Yenile
+        WaAyar-Doldur
+        WaKurulum-Yenile
         $s = Paket-Surum $Script:Uygulama
         if (-not $s) { $s = Paket-Surum $Script:Kaynak }
         $lblSurum.Text = 'Sürüm ' + [string]$s
@@ -1107,6 +1437,193 @@ function Arayuz-Calistir {
         $t.Start()
     }
 
+    # ---- 4 · WhatsApp davranışları ----
+    function WaKurulum-Yenile {
+        $parca = @()
+        $node = Node-Exe
+        if (Test-Path -LiteralPath $node) {
+            $v = ''; try { $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($node).ProductVersion } catch { }
+            $parca += ('✓ Node.js ' + $v)
+        } else { $parca += '✗ Node.js yok' }
+        $pb = Wa-Paket-Bilgi $Script:WaDir
+        if ($null -ne $pb -and (Test-Path -LiteralPath (Join-Path $Script:WaDir 'node_modules\whatsapp-web.js'))) { $parca += ('✓ Dinleyici ' + $pb.surum) } else { $parca += '✗ Dinleyici kurulmadı' }
+        if (Wa-Chrome-Var) { $parca += '✓ Chrome' } else { $parca += '✗ Chrome yok' }
+        $t = $parca -join '   ·   '
+        $g = Wa-Guncelleme
+        if ($g) { $t += [Environment]::NewLine + 'Yeni dinleyici sürümü var (' + $g + '): "Kur / güncelle"ye basın.' }
+        elseif ($t.Contains('✗')) { $t += [Environment]::NewLine + 'Kurmak için "Kur / güncelle"ye basın (≈ 150 MB indirilir: nodejs.org + npm + Chrome).' }
+        $lblWaKur.Text = $t
+        if ($t.Contains('✗')) { $lblWaKur.ForeColor = $Script:Kirmizi } else { $lblWaKur.ForeColor = $Script:Yesil }
+        $btnWaKur.Enabled = ($null -eq $Script:WaIs)
+        $chkWaOto.Checked = [bool]$Script:A.wa_oto
+    }
+
+    function WaAyar-Doldur {
+        $s = [string]$Script:A.wa_site
+        if (-not $s) { $s = Wa-Site-Turet ([string]$Script:A.site_url) }
+        if (-not $s) { $s = Wa-Site-Turet (Paket-Site $Script:Uygulama) }
+        $txtWaSite.Text = $s
+        $txtWaAnahtar.Text = ''
+        if ($Script:A.wa_anahtar_k) { $lblWaAnahtarDurum.Text = '✓ kayıtlı (boş = aynı kalsın)'; $lblWaAnahtarDurum.ForeColor = $Script:Yesil }
+        else { $lblWaAnahtarDurum.Text = '✗ girilmedi'; $lblWaAnahtarDurum.ForeColor = $Script:Kirmizi }
+    }
+
+    function WaAyar-Kaydet {
+        $yeni = @{}
+        foreach ($k in $Script:A.Keys) { $yeni[$k] = $Script:A[$k] }
+        $yeni.wa_site = $txtWaSite.Text.Trim()
+        if ($txtWaAnahtar.Text.Trim()) {
+            $an = Anahtar-Bicimi $txtWaAnahtar.Text
+            if (-not $an) { return 'Dinleyici anahtarı geçersiz görünüyor (en az 32 karakter, boşluksuz). Sitedeki anahtarı tam olarak kopyalayın.' }
+            $yeni.wa_anahtar_k = Gizle $an
+        }
+        $h = Wa-Denetle $yeni
+        if ($h) { return $h }
+        Ayar-Yaz $yeni
+        $Script:A = $yeni
+        WaAyar-Doldur
+        Gunluk 'WhatsApp ayarları kaydedildi.'
+        return ''
+    }
+
+    function Wa-Yenile {
+        $bi = $Script:WaBaslatIs
+        if ($bi) {
+            if (Surec-Bitti $bi) {
+                $Script:WaBaslatIs = $null
+                if ($bi.S.hata) { $Script:WaNot = '✗ Dinleyici başlatılamadı (' + $bi.S.asama + '): ' + $bi.S.hata }
+                else { $Script:WaSonBaslatilan = $bi.S.surec }
+            } else {
+                $lblWa.Text = '●  Dinleyici başlatılıyor…'; $lblWa.ForeColor = $Script:Gri; $lblWaDetay.Text = 'Şu an: ' + $bi.S.asama
+                $btnWaBaslat.Enabled = $false; $btnWaDurdur.Enabled = $false; $btnWaYeniden.Enabled = $false
+                return
+            }
+        }
+        $p = Wa-Pid
+        $d = $Script:WaDurdurma
+        if ($d) {
+            if ($p -eq 0) {
+                $Script:WaDurdurma = $null
+                Gunluk 'WhatsApp dinleyicisi durdu.'
+                if ($d.sonra_baslat) { [void](Wa-Baslat-Dugmesi); return }
+            } elseif (((Get-Date) - $d.bas).TotalSeconds -gt 30 -and -not $d.soruldu) {
+                $d.soruldu = $true
+                if ((Sor 'Dinleyici 30 saniyede kapanmadı. Zorla kapatılsın mı? (WhatsApp oturumu korunur; QR yeniden istenmez.)' '2') -eq 'Yes') {
+                    [void](Wa-Durdur-Bekle 0 $true)
+                    Gunluk 'WhatsApp dinleyicisi zorla kapatıldı.'
+                } else { $Script:WaDurdurma = $null }
+                return
+            }
+        }
+        if ($Script:WaDurdurma) {
+            $lblWa.Text = '●  Dinleyici durduruluyor…'; $lblWa.ForeColor = $Script:Gri
+            $lblWaDetay.Text = 'Tarayıcı düzgün kapatılıyor (birkaç saniye).'
+        } elseif ($p -gt 0) {
+            $Script:WaNot = ''
+            $c = Wa-Durum-Metni (Wa-Durum-Oku)
+            $lblWa.Text = '●  ÇALIŞIYOR — ' + $c[0]; $lblWa.ForeColor = $Script:Yesil
+            $lblWaDetay.Text = $c[1]
+        } else {
+            $lblWa.Text = '●  Dinleyici DURDU'; $lblWa.ForeColor = $Script:Kirmizi
+            $h = Wa-Hazir-Mi $Script:A
+            if ($Script:WaNot) { $lblWaDetay.Text = $Script:WaNot }
+            elseif ($h) { $lblWaDetay.Text = 'Başlatmadan önce: ' + $h }
+            else { $lblWaDetay.Text = 'Hazır. "Başlat"a basın.' }
+        }
+        $btnWaBaslat.Enabled = ($p -eq 0 -and -not $Script:WaDurdurma -and $null -eq $Script:WaIs)
+        $btnWaDurdur.Enabled = ($p -gt 0 -and -not $Script:WaDurdurma)
+        $btnWaYeniden.Enabled = $btnWaDurdur.Enabled
+        $kaynak = Wa-Dosya 'wa.log'
+        if ($Script:WaIs -or -not (Test-Path -LiteralPath $kaynak)) { $kaynak = Wa-Dosya 'wa_kurulum.log' }
+        $yeni = Dosya-Kuyruk $kaynak 200
+        if (-not $yeni) { $yeni = '(Henüz günlük yok.)' }
+        if ($txtWaLog.Text -ne $yeni) { $txtWaLog.Text = $yeni; $txtWaLog.SelectionStart = $txtWaLog.Text.Length; $txtWaLog.ScrollToCaret() }
+        $sb = $Script:WaSonBaslatilan
+        if ($sb -and $sb.HasExited) {
+            $Script:WaSonBaslatilan = $null
+            Gunluk ('WhatsApp dinleyicisi kapandı (kod ' + $sb.ExitCode + ').')
+            if ($sb.ExitCode -ne 0) { $Script:WaNot = '✗ Dinleyici başladıktan hemen sonra kapandı (kod ' + $sb.ExitCode + '). Aşağıdaki günlüğe bakın.'; $lblWaDetay.Text = $Script:WaNot }
+        }
+    }
+
+    function Wa-Baslat-Dugmesi {
+        $h = Wa-Hazir-Mi $Script:A
+        if ($h) { Mesaj ('Dinleyici başlatılamaz: ' + $h) 'uyari'; return $false }
+        if ((Wa-Pid) -gt 0 -or $Script:WaBaslatIs) { return $true }
+        Remove-Item -LiteralPath (Wa-Dosya 'wa.dur') -ErrorAction SilentlyContinue
+        $Script:WaNot = ''
+        Gunluk 'WhatsApp dinleyicisi başlatılıyor (node.exe, penceresiz).'
+        $Script:WaBaslatIs = Surec-Arkada (Wa-Tanimi $Script:A)
+        Wa-Yenile
+        return $true
+    }
+
+    function Wa-Durdur-Dugmesi([bool]$sonraBaslat) {
+        if ((Wa-Pid) -eq 0) { if ($sonraBaslat) { [void](Wa-Baslat-Dugmesi) }; return }
+        [IO.File]::WriteAllText((Wa-Dosya 'wa.dur'), (Get-Date).ToString('s'))
+        Gunluk 'WhatsApp dinleyicisi için durdurma istendi.'
+        $Script:WaDurdurma = @{ bas = Get-Date; sonra_baslat = $sonraBaslat; soruldu = $false }
+        Wa-Yenile
+    }
+
+    function Wa-Kur {
+        if ($Script:WaIs) { return }
+        $calisiyordu = ((Wa-Pid) -gt 0)
+        if ($calisiyordu) {
+            if ((Sor 'Kurulum için dinleyici durdurulmalı (sonra yeniden başlatılır). Durdurulsun mu?' '2') -ne 'Yes') { return }
+            $form.Cursor = [Windows.Forms.Cursors]::WaitCursor
+            try { [void](Wa-Durdur-Bekle 30 $true) } finally { $form.Cursor = [Windows.Forms.Cursors]::Default }
+        }
+        try { [void](Wa-Program-Esitle) } catch { Mesaj ('Dinleyici dosyaları kopyalanamadı: ' + $_.Exception.Message) 'hata'; return }
+        $nodeGerek = -not (Test-Path -LiteralPath (Node-Exe))
+        $durum = [hashtable]::Synchronized(@{ metin = 'Başlıyor…' })
+        $ps = [powershell]::Create()
+        [void]$ps.AddScript($Script:WaKurIsi)
+        [void]$ps.AddArgument($Script:NodeDir).AddArgument($Script:WaDir).AddArgument((Node-Mimari)).AddArgument($nodeGerek).AddArgument($durum).AddArgument((Wa-Dosya 'wa_kurulum.log'))
+        $Script:WaIs = @{ ps = $ps; h = $ps.BeginInvoke(); durum = $durum; sonra_baslat = $calisiyordu }
+        Gunluk ('WhatsApp dinleyicisi kurulumu başladı (Node.js indirilecek: ' + $nodeGerek + ').')
+        WaKurulum-Yenile
+        $t = New-Object Windows.Forms.Timer
+        $t.Interval = 400
+        $t.Add_Tick({
+            param($s, $ev)
+            $i = $Script:WaIs
+            $lblWaIs.Text = [string]$i.durum.metin
+            if (-not $i.h.IsCompleted) { return }
+            $s.Stop(); $s.Dispose()
+            $hata = ''
+            try { [void]$i.ps.EndInvoke($i.h) } catch { $hata = $_.Exception.Message; if ($_.Exception.InnerException) { $hata = $_.Exception.InnerException.Message } }
+            if (-not $hata -and $i.ps.Streams.Error.Count -gt 0) { $hata = [string]$i.ps.Streams.Error[0] }
+            $i.ps.Dispose()
+            $Script:WaIs = $null
+            WaKurulum-Yenile
+            if ($hata) {
+                $lblWaIs.Text = ''
+                Gunluk ('WhatsApp kurulumu başarısız: ' + $hata)
+                Mesaj ('WhatsApp dinleyicisi kurulamadı: ' + $hata + [Environment]::NewLine + [Environment]::NewLine + 'Ayrıntı: ' + (Wa-Dosya 'wa_kurulum.log')) 'hata'
+            } else {
+                $lblWaIs.Text = 'Kurulum tamam.'
+                Gunluk 'WhatsApp dinleyicisi kuruldu.'
+                if ($i.sonra_baslat -or -not (Wa-Hazir-Mi $Script:A)) { [void](Wa-Baslat-Dugmesi) }
+                elseif (Wa-Denetle $Script:A) { Mesaj 'Kurulum tamam. Şimdi "Bağlantı" bölümüne sitedeki dinleyici anahtarını girip Kaydet''e, sonra Başlat''a basın.' 'bilgi' }
+            }
+            Wa-Yenile
+        })
+        $t.Start()
+    }
+
+    # Program güncellendiyse (Kurulum-Esitle) kurulu dinleyicinin betiklerini de güncelle.
+    function Wa-Guncelle-Kurulumda {
+        if (-not (Test-Path -LiteralPath (Join-Path $Script:WaDir 'node_modules\whatsapp-web.js'))) { return '' }
+        if (-not (Wa-Guncelleme)) { return '' }
+        $calisiyordu = ((Wa-Pid) -gt 0)
+        if ($calisiyordu) { [void](Wa-Durdur-Bekle 30 $true) }
+        try { $degisti = Wa-Program-Esitle } catch { Gunluk ('WhatsApp dinleyicisi güncellenemedi: ' + $_.Exception.Message); return '' }
+        if ($degisti) { return 'WhatsApp dinleyicisinin yeni sürümü yeni kitaplık istiyor: 4 · WhatsApp › "Kur / güncelle"ye basın.' }
+        if ($calisiyordu) { try { [void](Wa-Baslat $Script:A) } catch { Gunluk ('WhatsApp dinleyicisi yeniden başlatılamadı: ' + $_.Exception.Message) } }
+        return ''
+    }
+
     # ---- olaylar ----
     $btnYeni.Add_Click({
         $h = Sifre-Kurali $txtYeni1.Text $txtYeni2.Text
@@ -1137,12 +1654,13 @@ function Arayuz-Calistir {
     })
 
     $lnkUnuttum.Add_LinkClicked({
-        $m = 'Şifre kurtarılamaz. Sıfırlarsanız:' + [Environment]::NewLine + '• ajan durdurulur,' + [Environment]::NewLine + '• kayıtlı köprü anahtarı ve Firebird parolası silinir (yeniden girmeniz gerekir),' + [Environment]::NewLine + '• yeni bir program şifresi belirlersiniz.' + [Environment]::NewLine + [Environment]::NewLine + 'Sıfırlansın mı?'
+        $m = 'Şifre kurtarılamaz. Sıfırlarsanız:' + [Environment]::NewLine + '• ajan durdurulur,' + [Environment]::NewLine + '• WhatsApp dinleyicisi durdurulur,' + [Environment]::NewLine + '• kayıtlı köprü anahtarı, Firebird parolası ve dinleyici anahtarı silinir (yeniden girmeniz gerekir),' + [Environment]::NewLine + '• yeni bir program şifresi belirlersiniz.' + [Environment]::NewLine + [Environment]::NewLine + 'Sıfırlansın mı?'
         if ((Sor $m '2') -ne 'Yes') { return }
         [void](Ajan-Durdur-Bekle 10 $true)
+        [void](Wa-Durdur-Bekle 10 $true)
         $eski = $Script:A
         $Script:A = Ayar-Varsayilan
-        foreach ($k in @('site_url', 'host', 'port', 'db', 'user', 'fb_istemci', 'php_mimari', 'php_surum', 'php_tamam', 'masaustu', 'oto_baslat')) { $Script:A[$k] = $eski[$k] }
+        foreach ($k in @('site_url', 'host', 'port', 'db', 'user', 'fb_istemci', 'php_mimari', 'php_surum', 'php_tamam', 'masaustu', 'oto_baslat', 'wa_site', 'wa_oto')) { $Script:A[$k] = $eski[$k] }
         Ayar-Yaz $Script:A
         Remove-Item -LiteralPath $Script:AyarPhp, (Join-Path $Script:Veri 'canli.json') -ErrorAction SilentlyContinue
         Goster 'yeni'
@@ -1229,14 +1747,31 @@ function Arayuz-Calistir {
     $btnDurdur.Add_Click({ Guvenli { Durdur-Dugmesi $false } 'Durdur' })
     $btnYeniden.Add_Click({ Guvenli { Durdur-Dugmesi $true } 'Yeniden başlat' })
     $chkProgGunluk.Add_Click({ Guvenli { Calistir-Yenile } 'Günlük' })
+    $btnWaKur.Add_Click({ Guvenli { Wa-Kur } 'WhatsApp kur' })
+    $btnWaKaydet.Add_Click({
+        Guvenli {
+            $h = WaAyar-Kaydet
+            if ($h) { Mesaj $h 'uyari'; return }
+            $lblWaIs.Text = 'Kaydedildi. ' + (Get-Date).ToString('HH:mm:ss')
+            if ((Wa-Pid) -gt 0) { $lblWaIs.Text += ' — yeni ayarın geçmesi için "Yeniden başlat"a basın.' }
+            Wa-Yenile
+        } 'WhatsApp kaydet'
+    })
+    $chkWaOto.Add_Click({ $Script:A.wa_oto = $chkWaOto.Checked; Ayar-Yaz $Script:A; try { Kisayollari-Uygula $Script:A } catch { Mesaj ('Kısayol yazılamadı: ' + $_.Exception.Message) 'hata' } })
+    $btnWaBaslat.Add_Click({ Guvenli { [void](Wa-Baslat-Dugmesi) } 'WhatsApp başlat' })
+    $btnWaDurdur.Add_Click({ Guvenli { Wa-Durdur-Dugmesi $false } 'WhatsApp durdur' })
+    $btnWaYeniden.Add_Click({ Guvenli { Wa-Durdur-Dugmesi $true } 'WhatsApp yeniden başlat' })
 
-    $tabs.Add_SelectedIndexChanged({ Guvenli { if ($tabs.SelectedTab -eq $tabCal) { Hazirlik-Guncelle; Calistir-Yenile } } 'Sekme' })
+    $tabs.Add_SelectedIndexChanged({ Guvenli { if ($tabs.SelectedTab -eq $tabCal) { Hazirlik-Guncelle; Calistir-Yenile }; if ($tabs.SelectedTab -eq $tabWa) { WaKurulum-Yenile; Wa-Yenile } } 'Sekme' })
     $timer.Add_Tick({
         $Script:Nobet.zaman = [DateTime]::UtcNow.Ticks
         if ($Script:Yenileniyor) { return }
-        if (-not ($pnlAna.Visible -and ($tabs.SelectedTab -eq $tabCal -or $Script:Durdurma -or $Script:BaslatIs))) { return }
+        if (-not $pnlAna.Visible) { return }
+        $ajanYenile = ($tabs.SelectedTab -eq $tabCal -or $Script:Durdurma -or $Script:BaslatIs)
+        $waYenile = ($tabs.SelectedTab -eq $tabWa -or $Script:WaDurdurma -or $Script:WaBaslatIs)
+        if (-not ($ajanYenile -or $waYenile)) { return }
         $Script:Yenileniyor = $true
-        try { Calistir-Yenile } catch { Gunluk ('Yenileme hatası: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) } finally { $Script:Yenileniyor = $false }
+        try { if ($ajanYenile) { Calistir-Yenile }; if ($waYenile) { Wa-Yenile } } catch { Gunluk ('Yenileme hatası: ' + $_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber) } finally { $Script:Yenileniyor = $false }
     })
 
     $btnArka.Add_Click({
@@ -1285,6 +1820,9 @@ function Arayuz-Calistir {
         if ($null -ne $Script:Is) {
             if ((Sor 'PHP kurulumu sürüyor. Yine de kapatılsın mı? (Kurulum yarıda kalır.)' '2') -ne 'Yes') { $ev.Cancel = $true; return }
         }
+        if ($null -ne $Script:WaIs) {
+            if ((Sor 'WhatsApp dinleyicisi kurulumu sürüyor. Yine de kapatılsın mı? (Kurulum yarıda kalır; "Kur / güncelle" ile yeniden denenir.)' '2') -ne 'Yes') { $ev.Cancel = $true; return }
+        }
         $timer.Stop()
     })
 
@@ -1320,15 +1858,24 @@ function Arayuz-Calistir {
 if ($env:SEBO_KOPRU_ARAYUZ_TEST -eq '1') { return }   # testler yalnız fonksiyonları yükler
 
 if ($Arkaplan) {
-    # Oturum açılışı: pencere yok, şifre yok; yalnız ayarlar tamamsa ve ajan çalışmıyorsa başlatır.
-    try {
-        $a = Ayar-Oku
-        if (-not (Hazir-Mi $a) -and (Ajan-Pid) -eq 0) {
-            Remove-Item -LiteralPath (Join-Path $Script:Veri 'DUR') -ErrorAction SilentlyContinue
-            Gunluk 'Oturum açılışı: ajan arka planda başlatılıyor.'
-            [void](Ajan-Baslat $a)
-        }
-    } catch { }
+    # Oturum açılışı: pencere yok, şifre yok; işaretli olan (ajan / WhatsApp dinleyicisi) hazırsa ve çalışmıyorsa başlatılır.
+    $a = $null
+    try { $a = Ayar-Oku } catch { }
+    if ($a) {
+        try {
+            if ($a.oto_baslat -and -not (Hazir-Mi $a) -and (Ajan-Pid) -eq 0) {
+                Remove-Item -LiteralPath (Join-Path $Script:Veri 'DUR') -ErrorAction SilentlyContinue
+                Gunluk 'Oturum açılışı: ajan arka planda başlatılıyor.'
+                [void](Ajan-Baslat $a)
+            }
+        } catch { Gunluk ('Oturum açılışı: ajan başlatılamadı: ' + $_.Exception.Message) }
+        try {
+            if ($a.wa_oto -and -not (Wa-Hazir-Mi $a) -and (Wa-Pid) -eq 0) {
+                Gunluk 'Oturum açılışı: WhatsApp dinleyicisi arka planda başlatılıyor.'
+                [void](Wa-Baslat $a)
+            }
+        } catch { Gunluk ('Oturum açılışı: WhatsApp dinleyicisi başlatılamadı: ' + $_.Exception.Message) }
+    }
     exit 0
 }
 

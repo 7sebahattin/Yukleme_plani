@@ -18,15 +18,26 @@ Yeniden açınca şifre sorulur; ajanı oradan durdurup yeniden başlatabilirsin
 
 Ajan çalışsa bile sitede SEBO Eşleme > Köprü sekmesinde "Çalıştır" denmedikçe SEBO'yu okumaz.
 
+WHATSAPP DİNLEYİCİSİ (4 · WhatsApp)
+-----------------------------------
+WhatsApp grup mesajlarını siteye (WhatsApp Beyan) ileten dinleyici de bu programdan kurulur ve
+penceresiz çalışır. SEBO ajanından bağımsızdır; yalnız onu kullanmak da mümkündür.
+   - "Kur / güncelle": Node.js, whatsapp-web.js ve Chrome indirilir (≈ 150 MB, birkaç dakika).
+   - Dinleyici anahtarı: sitede WhatsApp Beyan > Ayarlar > "Anahtar üret". Yapıştırın, Kaydet, Başlat.
+   - QR kodu sitede WhatsApp Beyan > Dinleyici sekmesinde görünür; şirket telefonuyla okutun.
+   - "Windows açılınca dinleyiciyi arka planda başlat" kutusu işaretliyse oturum açılınca
+     pencere açmadan başlar. Elle çalıştırdığınız eski dinleyici penceresini kapatın.
+Günlük: %LOCALAPPDATA%\SeboKopru\wa.log (sekmenin altında da görünür).
+
 GÜNCELLEME
 ----------
 Siteden yeni paketi indirin, açın, "SeboKopru"ya çift tıklayın ve şifrenizi girin.
-Program ajanı durdurur, yeni sürümü kurar, ayarlarınızı korur ve ajanı yeniden başlatır.
+Program ajanı (ve WhatsApp dinleyicisini) durdurur, yeni sürümü kurar, ayarlarınızı korur ve yeniden başlatır.
 
 BİLMENİZ GEREKENLER
 -------------------
 - Yönetici hakkı gerekmez. Program %LOCALAPPDATA%\SeboKopru klasörüne kurulur.
-- Köprü anahtarı ve Firebird parolası yalnız sizin Windows hesabınızın çözebileceği
+- Köprü anahtarı, Firebird parolası ve dinleyici anahtarı yalnız sizin Windows hesabınızın çözebileceği
   şekilde şifreli saklanır.
 - Program SEBO'yu okur. SEBO'ya YAZMA (yeni palet fişi) yalnız şu üçü birlikte olunca yapılır:
   sitede yönetici "SEBO Gönderim > Ayarlar"da gönderimi AÇMIŞ olmalı, oraya yazılan
