@@ -239,25 +239,66 @@ ok('SEBO paleti: İşlem = SEBO USER_ACT, tarih = USER_TIME, kullanıcı eşlenm
 ok('SEBO kullanıcısı bizde eşlenmişse bizdeki kullanıcı adı yazılır', $hucre($r['govde'], $sp2, 'islem') === 'Düzeltildi' && $hucre($r['govde'], $sp2, 'kullanici') === 'Operatör Bir');
 ok('bizde SEBO\'dan sonra yapılmış Düzelt varsa o gösterilir', $hucre($r['govde'], $sp3, 'islem') === 'Düzeltildi' && $hucre($r['govde'], $sp3, 'islem_zaman') === '04.12.2026 12:00');
 ok('SEBO bağı olmayan palet etkilenmez (audit_log bilgisi aynen)', $hucre($r['govde'], $yid, 'islem') === 'Düzeltildi' && $hucre($r['govde'], $yid, 'kullanici') !== 'SEBOKUL1');
-echo "=== 10) v674: SEBO sütunları (SEBO Belge No, Ref, Plt.Dara, Ürün, Amb.Dara, T.Şube, Yük.Ref) ===\n";
-ok('başlıklar: SEBO Belge No · Ref · Plt.Dara · Ürün · Amb.Dara · T.Şube · Yük.Ref · Açıklama-1/2', (static function (string $h): bool {
-    foreach (['sebo_belge_no">SEBO Belge No', 'sebo_ref">Ref', 'plt_dara">Plt.Dara', 'urun">Ürün', 'amb_dara">Amb.Dara', 'trn_sube">T.Şube', 'yukleme_ref">Yük.Ref', 'aciklama1">Açıklama-1', 'aciklama2">Açıklama-2'] as $x) if (!str_contains($h, '<th data-col="' . $x . '</th>')) return false;
+echo "=== 10) v674/v685: SEBO sütunları (Belge No = SEBO belge no, Ref, Plt.Dara, Ürün, Amb.Dara, T.Şube, Yük.Ref) ===\n";
+ok('başlıklar: Belge No (SEBO) · Ref · Plt.Dara · Ürün · Amb.Dara · T.Şube · Yük.Ref · Açıklama-1/2; ayrı SEBO Belge No sütunu yok', (static function (string $h): bool {
+    if (str_contains($h, 'data-col="sebo_belge_no"') || !preg_match('#<th data-col="belge_no"[^>]*>Belge No</th>#', $h)) return false;
+    foreach (['sebo_ref">Ref', 'plt_dara">Plt.Dara', 'urun">Ürün', 'amb_dara">Amb.Dara', 'trn_sube">T.Şube', 'yukleme_ref">Yük.Ref', 'aciklama1">Açıklama-1', 'aciklama2">Açıklama-2'] as $x) if (!str_contains($h, '<th data-col="' . $x . '</th>')) return false;
     return true;
 })($r['govde']));
-ok('SEBO paleti: belge no, ref, plt.dara, amb.dara, yük.ref, ürün', $hucre($r['govde'], $sp1, 'sebo_belge_no') === '12779' && $hucre($r['govde'], $sp1, 'sebo_ref') === '9001' && (float)$hucre($r['govde'], $sp1, 'plt_dara') === 25.0
+ok('SEBO paleti: belge no (SEBO), ref, plt.dara, amb.dara, yük.ref, ürün', $hucre($r['govde'], $sp1, 'belge_no') === '12779' && $hucre($r['govde'], $sp1, 'sebo_ref') === '9001' && (float)$hucre($r['govde'], $sp1, 'plt_dara') === 25.0
     && (float)$hucre($r['govde'], $sp1, 'amb_dara') === 0.34 && $hucre($r['govde'], $sp1, 'yukleme_ref') === '4501' && $hucre($r['govde'], $sp1, 'urun') === 'DOMATES (SALKIM)');
 ok('Plt.Dara / Amb.Dara iki haneli gösterilir', preg_match('#data-col="plt_dara"[^>]*>25,00<#', $r['govde']) === 1 && preg_match('#data-col="amb_dara"[^>]*>0,34<#', $r['govde']) === 1);
 ok('T.Şube = SEBO şube kartı adı; kart yoksa SEBO numarası; boşsa boş', $hucre($r['govde'], $sp1, 'trn_sube') === 'MERKEZ DEPO' && $hucre($r['govde'], $sp2, 'trn_sube') === '7' && $hucre($r['govde'], $sp3, 'trn_sube') === '');
 ok('boş SEBO alanları boş kalır (Plt.Dara / Amb.Dara / Yük.Ref)', $hucre($r['govde'], $sp2, 'plt_dara') === '' && $hucre($r['govde'], $sp2, 'amb_dara') === '' && $hucre($r['govde'], $sp2, 'yukleme_ref') === '');
-ok('bizde Düzelt yapılmış SEBO paletinde de SEBO alanları dolu', $hucre($r['govde'], $sp3, 'sebo_belge_no') === '12781' && (float)$hucre($r['govde'], $sp3, 'plt_dara') === 18.5);
-ok('SEBO bağı olmayan paletin SEBO sütunları boş', $hucre($r['govde'], $yid, 'sebo_belge_no') === '' && $hucre($r['govde'], $yid, 'sebo_ref') === '' && $hucre($r['govde'], $yid, 'trn_sube') === '');
+ok('bizde Düzelt yapılmış SEBO paletinde de SEBO alanları dolu', $hucre($r['govde'], $sp3, 'belge_no') === '12781' && (float)$hucre($r['govde'], $sp3, 'plt_dara') === 18.5);
+ok('SEBO bağı olmayan paletin SEBO sütunları boş; Belge No "bekliyor" uyarı rengiyle', $hucre($r['govde'], $yid, 'belge_no') === ''
+    && preg_match('#<tr[^>]*data-id="' . $yid . '"[^>]*>\s*<td class="pf-cell pf-bekliyor" data-col="belge_no" data-value="" title="İç kayıt no: \d+">bekliyor</td>#u', $r['govde']) === 1 && $hucre($r['govde'], $yid, 'sebo_ref') === '' && $hucre($r['govde'], $yid, 'trn_sube') === '');
 ok('arama metninde SEBO belge no var', preg_match('#<tr[^>]*data-id="' . $sp1 . '"[^>]*data-search="[^"]*12779#', $r['govde']) === 1);
 $rx = pf_get(['baslangic' => date('Y-m-d', strtotime('-1 day')), 'export' => 'csv']);
-ok('CSV: yeni sütun başlıkları + SEBO değerleri', $rx['kod'] === 200 && str_contains($rx['govde'], 'Açıklama-1;Açıklama-2;İşlem;"İşlem Tarihi";Kullanıcı;Şube;"SEBO Belge No";Ref;Plt.Dara;Amb.Dara;T.Şube;Yük.Ref') && str_contains($rx['govde'], ';12779;9001;25,00;0,34;"MERKEZ DEPO";4501'), mb_substr((string)$rx['govde'], 0, 400));
+ok('CSV: yeni sütun başlıkları + SEBO değerleri', $rx['kod'] === 200 && str_contains($rx['govde'], 'Açıklama-1;Açıklama-2;İşlem;"İşlem Tarihi";Kullanıcı;Şube;Ref;Plt.Dara;Amb.Dara;T.Şube;Yük.Ref') && str_contains($rx['govde'], ';9001;25,00;0,34;"MERKEZ DEPO";4501')
+    && (bool)preg_match('/^\x{FEFF}?"Belge No";/u', (string)$rx['govde']) && (bool)preg_match('/\n12779;/', (string)$rx['govde']) && str_contains((string)$rx['govde'], "\nbekliyor;"), mb_substr((string)$rx['govde'], 0, 400));
 $rj = pf_post(['pf_action' => 'save', 'id' => (string)$sp2, 'tam' => '1', 'tarih' => date('Y-m-d'), 'parti_no' => 'SP-1', 'firma' => 'SEBO MÜŞTERİ', 'urun' => 'Domates (Salkım)', 'kasa_stok_id' => '', 'palet_stok_id' => '', 'kasa_adeti' => '5', 'brut_kg' => '100', 'dara_kg' => '10']);
 $js = pf_js($rj);
-ok('satır yanıtı (JSON) SEBO alanlarını taşır', ($js['row']['sebo_belge_no'] ?? '') === '12780' && ($js['row']['sebo_ref'] ?? '') === '9002' && ($js['row']['trn_sube'] ?? '') === '7' && array_key_exists('plt_dara', $js['row'] ?? []));
+ok('satır yanıtı (JSON) SEBO alanlarını taşır; belge_no = SEBO belge no', ($js['row']['belge_no'] ?? '') === '12780' && ($js['row']['sebo_belge_no'] ?? '') === '12780' && ($js['row']['sebo_ref'] ?? '') === '9002' && ($js['row']['trn_sube'] ?? '') === '7' && array_key_exists('plt_dara', $js['row'] ?? []));
 ok('SEBO paletinde bizde Düzelt yapılınca satır yanıtı Düzeltildi + bizim kullanıcıyı gösterir', ($js['ok'] ?? false) === true && ($js['row']['islem'] ?? '') === 'Düzeltildi' && ($js['row']['kullanici'] ?? '') !== 'Operatör Bir', json_encode($js, JSON_UNESCAPED_UNICODE));
+echo "=== 10b) v685: yeni fişte Belge No = SEBO'daki son numara + 1 (yalnız tahmin, kayda yazılmaz) ===\n";
+$db->exec('ALTER TABLE sebo_palet_fisleri ADD COLUMN sube_ref INTEGER NULL');
+$db->exec('ALTER TABLE sebo_palet_fisleri ADD COLUMN silindi INTEGER NOT NULL DEFAULT 0');
+$db->exec('UPDATE sebo_palet_fisleri SET sube_ref = 1');
+// transfer fişi (T.Şube dolu) ve SEBO'da silinmiş fiş en büyük numarayı belirlemez
+$db->exec("INSERT INTO sebo_palet_fisleri (sebo_ref, belge_no, sube_ref, trn_sube_ref, silindi) VALUES (9010, 13000, 1, 5, 0), (9011, 14000, 1, NULL, 1)");
+$r = pf_get(['baslangic' => date('Y-m-d', strtotime('-1 day'))]);
+$c = pf_cfg($r);
+ok('pencere: yeni fiş Belge No "tahmini <şubenin son SEBO no + 1>" (transfer ve silinen sayılmaz)', ($c['sonrakiBelge'] ?? '') === 'tahmini 12782' && str_contains($r['govde'], 'id="pfBelgeNo" value="tahmini 12782"'), json_encode($c['sonrakiBelge'] ?? null));
+$oncekiMax = (int)$db->query('SELECT MAX(id) FROM loading_records')->fetchColumn();
+$rc = pf_post(['pf_action' => 'create', 'tarih' => date('Y-m-d'), 'firma' => 'Deneme Gıda A.Ş.', 'urun' => 'Domates (Salkım)', 'kasa_adeti' => '3', 'brut_kg' => '90', 'dara_kg' => '0']);
+$jc = pf_js($rc);
+ok('kayıt sonrası: yeni fişin Belge No boş (SEBO verince gelir), sıradaki tahmin aynı şubeden; bizim sayaç tahmine yazılmaz', ($jc['ok'] ?? false) === true && ($jc['row']['belge_no'] ?? 'x') === '' && ($jc['next_belge'] ?? '') === 'tahmini 12782'
+    && (int)($jc['row']['loading_record_id'] ?? 0) === $oncekiMax + 1, json_encode($jc, JSON_UNESCAPED_UNICODE));
+$db->exec("INSERT INTO sebo_palet_fisleri (sebo_ref, belge_no, sube_ref, trn_sube_ref, silindi) VALUES (9012, 50, 2, NULL, 0)");
+$c = pf_cfg(pf_get(['baslangic' => date('Y-m-d', strtotime('-1 day'))]));
+ok('birden çok SEBO şubesi var ve aktif depo eşlenmemişse tahmin yapılmaz: "bekliyor"', ($c['sonrakiBelge'] ?? '') === 'bekliyor', json_encode($c['sonrakiBelge'] ?? null));
+$depoId = (int)$db->query("SELECT id FROM depolar WHERE ad = 'Merkez Depo'")->fetchColumn();
+if ($depoId <= 0) { $db->exec("INSERT INTO depolar (kod, ad, ad_anahtar, created_at) VALUES ('MRK', 'Merkez Depo', 'MERKEZ DEPO', '2026-12-01 00:00:00')"); $depoId = (int)$db->lastInsertId(); }
+$db->exec('ALTER TABLE sebo_kartlar ADD COLUMN sebo_ref INTEGER NULL');
+$db->exec('ALTER TABLE sebo_kartlar ADD COLUMN silindi INTEGER NOT NULL DEFAULT 0');
+$db->exec("INSERT INTO sebo_kartlar (tur, sebo_anahtar, ad, sebo_ref) VALUES ('sube', '2', 'İKİNCİ ŞUBE', 2)");
+$db->prepare("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES ('sube', '2', 'depolar', ?, 1)")->execute([$depoId]);
+$c = pf_cfg(pf_get(['baslangic' => date('Y-m-d', strtotime('-1 day'))]));
+ok('aktif depo SEBO şubesine eşliyse tahmin o şubenin son numarasından (diğer şubenin numarası karışmaz)', ($c['sonrakiBelge'] ?? '') === 'tahmini 51', json_encode($c['sonrakiBelge'] ?? null));
+$db->exec("UPDATE sebo_esleme SET yerel_id = 999999 WHERE tur = 'sube'");
+$c = pf_cfg(pf_get(['baslangic' => date('Y-m-d', strtotime('-1 day'))]));
+ok('şube eşlemesi kurulu ama aktif depo eşlenmemişse tahmin yok: "bekliyor" (başka şubenin numarası verilmez)', ($c['sonrakiBelge'] ?? '') === 'bekliyor', json_encode($c['sonrakiBelge'] ?? null));
+$db->exec("CREATE TABLE sebo_gonderim_ayar (anahtar TEXT PRIMARY KEY, deger TEXT NOT NULL DEFAULT '')");
+$db->exec("INSERT INTO sebo_gonderim_ayar (anahtar, deger) VALUES ('belge_kapsam', 'tum')");
+$c = pf_cfg(pf_get(['baslangic' => date('Y-m-d', strtotime('-1 day'))]));
+ok('SEBO Gönderim ayarı "tüm fişler" ise tahmin şubesiz en büyük numaradan (silinen sayılmaz; yazıcının belge_max_tum kuralı)', ($c['sonrakiBelge'] ?? '') === 'tahmini 13001', json_encode($c['sonrakiBelge'] ?? null));
+$db->exec('DROP TABLE sebo_gonderim_ayar');
+$db->exec("DELETE FROM sebo_esleme WHERE tur = 'sube'");
+$db->exec('DELETE FROM sebo_palet_fisleri WHERE sebo_ref IN (9010, 9011, 9012)');
+$js6 = (string)file_get_contents($ROOT . '/assets/palet-fisleri.js');
+ok('istemci: Belge No boşsa "bekliyor" + uyarı sınıfı; mesajlar bizim sayacı numara diye göstermez', str_contains($js6, "belge_no: [r.belge_no || '', r.belge_no || 'bekliyor']") && str_contains($js6, "col === 'belge_no' && !raw ? ' pf-bekliyor'")
+    && str_contains($js6, "td.classList.toggle('pf-bekliyor', !d[0])") && !str_contains($js6, 'sebo_belge_no') && str_contains((string)file_get_contents($ROOT . '/assets/palet-fisleri.css'), '.pf-bekliyor{color:var(--pf-warn)'));
 $db->exec('DROP TABLE sebo_palet_bag_satir');
 $r = pf_get(['baslangic' => date('Y-m-d', strtotime('-1 day'))]);
 ok('SEBO tabloları yokken liste yine çalışır, sütunlar boş', $r['kod'] === 200 && pf_uyari_yok($r) && $hucre($r['govde'], $sp1, 'islem') === '', (string)$r['hata']);
