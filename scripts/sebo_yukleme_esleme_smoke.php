@@ -129,7 +129,34 @@ ok('tablo bozukken tetik null döner, istisna yok', (function () use ($db): bool
 $db->exec('ALTER TABLE sebo_palet_bag_x RENAME TO sebo_palet_bag');
 
 echo "\n=== 8. Liste / ayrıntı sorguları ===\n";
-sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(904, [$satir(9401, 1, 101), $satir(9402, 2, 555)]), $yukleme(905, [$satir(9501, 1, 102)], ['tarih' => '2026-09-20'])]]);
+// v682: ek tablo yokken (göç kartı henüz çalıştırılmamış) ayna yine yazılır; ek alanlar sessizce atlanır
+$db->exec('ALTER TABLE sebo_yukleme_ek RENAME TO sebo_yukleme_ek_x');
+$ekOnce = (function () use ($db, $yukleme, $satir): ?array { try { return sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(980, [], ['sofor_tel' => '0555 000 00 00', 'tarih' => '2026-09-21'])]]); } catch (Throwable $e) { return null; } })();
+ok('v682: ek tablo kurulmadan da araç yüklemesi aynası yazılır (eski ajan / göç öncesi bozulmaz)', ($ekOnce['yeni'] ?? 0) === 1 && (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_fisleri WHERE sebo_ref = 980') === 1, json_encode($ekOnce));
+$db->exec('ALTER TABLE sebo_yukleme_ek_x RENAME TO sebo_yukleme_ek');
+$ekYuk = ['sofor_tel' => '0555 111 22 33', 'sofor_not' => 'Gümrükte bekleyecek', 'notlar' => "Birinci satır\nİkinci <satır>"];
+$r8 = sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(904, [$satir(9401, 1, 101), $satir(9402, 2, 555)], $ekYuk), $yukleme(905, [$satir(9501, 1, 102)], ['tarih' => '2026-09-20']), $yukleme(980, [], ['sofor_tel' => '0555 000 00 00', 'tarih' => '2026-09-21'])]]);
+ok('v682: ek alanlar başlık özetine girmez (aynı başlık "aynı" kalır, fatura taslağı yanlış "değişti" demez); ek satırı yine yazılır', $r8['yeni'] === 2 && $r8['ayni'] === 1
+    && $tek('SELECT sofor_tel FROM sebo_yukleme_ek WHERE sebo_ref = 980') === '0555 000 00 00', json_encode($r8));
+$h904 = $tek('SELECT ozet_hash FROM sebo_yukleme_fisleri WHERE sebo_ref = 904');
+ok('v682: özet hash ek alansız hesapla aynı', $h904 === sebo_yukleme_satir_normal($yukleme(904, [$satir(9401, 1, 101), $satir(9402, 2, 555)]))['baslik']['ozet_hash']);
+ok('v682: Şoför telefonu / notu / notlar ek tabloya yazılır', $tek('SELECT sofor_tel FROM sebo_yukleme_ek WHERE sebo_ref = 904') === '0555 111 22 33'
+    && $tek('SELECT sofor_not FROM sebo_yukleme_ek WHERE sebo_ref = 904') === 'Gümrükte bekleyecek' && $tek('SELECT notlar FROM sebo_yukleme_ek WHERE sebo_ref = 904') === "Birinci satır\nİkinci <satır>"
+    && $tek('SELECT COUNT(*) FROM sebo_yukleme_ek WHERE sebo_ref = 905') == 0);
+$r8b = sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(904, [$satir(9401, 1, 101), $satir(9402, 2, 555)], $ekYuk)]]);
+ok('v682: değişmeyen satır yeniden yazılmaz; ek satırı tek kalır', $r8b['ayni'] === 1 && (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_ek WHERE sebo_ref = 904') === 1, json_encode($r8b));
+$r8c = sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(980, [], ['sofor_tel' => '0555 999 99 99', 'tarih' => '2026-09-21'])]]);
+ok('v682: yalnız telefon değişince başlık değişmiş sayılmaz, ek satırı güncellenir', $r8c['ayni'] === 1 && $tek('SELECT sofor_tel FROM sebo_yukleme_ek WHERE sebo_ref = 980') === '0555 999 99 99', json_encode($r8c));
+sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(904, [$satir(9401, 1, 101), $satir(9402, 2, 555)])]]);
+ok('v682: eski ajan (ek anahtarı yok) kayıtlı telefon / notları SİLMEZ', $tek('SELECT sofor_tel FROM sebo_yukleme_ek WHERE sebo_ref = 904') === '0555 111 22 33' && $tek('SELECT notlar FROM sebo_yukleme_ek WHERE sebo_ref = 904') === "Birinci satır\nİkinci <satır>");
+sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(904, [$satir(9401, 1, 101), $satir(9402, 2, 555)], ['sofor_tel' => '0555 111 22 33', 'sofor_not' => 'Gümrükte bekleyecek'])]]);
+ok('v682: not okunamadığında (notlar anahtarı yok) kayıtlı not korunur', $tek('SELECT notlar FROM sebo_yukleme_ek WHERE sebo_ref = 904') === "Birinci satır\nİkinci <satır>");
+sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(980, [], ['sofor_tel' => '0555 999 99 99', 'sofor_not' => null, 'notlar' => 'Geçici', 'tarih' => '2026-09-21'])]]);
+sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(980, [], ['sofor_tel' => '0555 999 99 99', 'sofor_not' => null, 'notlar' => null, 'tarih' => '2026-09-21'])]]);
+ok('v682: SEBO\'da boşaltılan not (anahtar var, değer boş) sitede de boşalır', $tek('SELECT notlar FROM sebo_yukleme_ek WHERE sebo_ref = 980') === null);
+ok('v682: ek tablo göç kartında; DDL ALTER/DROP içermez', isset(sebo_yukleme_ek_tablolar()['sebo_yukleme_ek']) && !preg_match('/\b(ALTER|DROP|FOREIGN\s+KEY)\b/i', implode("\n", sebo_yukleme_ek_tablolar())));
+$pl = sebo_ye_plan_satirlari($db, [904, 980]);
+ok('v682: plan satırı ek alanları taşır', ($pl[904]['sofor_tel'] ?? '') === '0555 111 22 33' && ($pl[904]['sofor_not'] ?? '') === 'Gümrükte bekleyecek' && ($pl[980]['notlar'] ?? 'x') === '');
 $f = sebo_ye_suzgec($db, []);
 ok('süzgeç: başlangıç eşleme başlangıcı, öncesi verilemez', $f['bas'] === '2026-10-01' && sebo_ye_suzgec($db, ['bas' => '2026-01-01'])['bas'] === '2026-10-01');
 $l = sebo_ye_liste($db, $f);
@@ -184,6 +211,32 @@ $db->exec("UPDATE sebo_palet_bag SET durum = 'hatali' WHERE loading_record_id = 
 $dj = cari_t_istek(['dosya' => 'records.php', 'get' => ['detay' => 's904']]);
 $dv = json_decode($dj['govde'], true);
 ok('hatalı bağlı palet fişi "bizde yok" değil: bağlantı + hatalı rozeti', is_array($dv) && str_contains($dv['html'], 'record_view.php?id=' . $r1 . '">' . $r1 . '</a> <span class="sebo-rozet sebo-gecikmeli"') && str_contains($dv['html'], '>hatalı</span>'));
+// ── v681: SEBO satırı Kayıt Görünümü'nde (record_view.php?sebo=REF) açılır; Belge No tek tıkla açar ──
+$g = cari_t_istek(['dosya' => 'records.php', 'get' => []]);
+ok('v681: SEBO satırının ayrıntısı Kayıt Görünümü (data-href + Belge No bağlantısı), eski bağlar sayfası değil', str_contains($g['govde'], 'data-href="record_view.php?sebo=904"')
+    && str_contains($g['govde'], '<a class="rec-ac" href="record_view.php?sebo=904"') && !str_contains($g['govde'], 'data-href="sebo_yukleme_bag.php'));
+ok('v682: Yükleme Planları\'nda Tel ve Notlar sütunları; çok satırlı not tek satır', str_contains($g['govde'], 'data-col="sofor_tel"') && str_contains($g['govde'], 'data-col="notlar"')
+    && str_contains($g['govde'], '0555 111 22 33') && str_contains($g['govde'], 'Birinci satır · İkinci &lt;satır&gt;'));
+ok('v681: SEBO dışı planın Belge No\'su da kendi kayıt görünümünü açar', str_contains($g['govde'], '<a class="rec-ac" href="record_view.php?id=' . $eskiId . '"'));
+ok('v681: özet kartları ve alt satır tablodan önce yazılır (yüklenirken zıplamaz)', strpos($g['govde'], 'id="recOzet"') !== false && strpos($g['govde'], 'id="recOzet"') < strpos($g['govde'], 'id="recWrap"')
+    && strpos($g['govde'], 'id="recCount"') < strpos($g['govde'], 'id="recWrap"'));
+$rv = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '904']]);
+ok('v681: record_view?sebo — Kayıt Görünümü düzeni (başlık kartı, Genel/Yükleme Planı, sağ özet), SEBO alanları', $rv['kod'] === 200 && str_contains($rv['govde'], 'view-hdr-card') && str_contains($rv['govde'], 'ÖRNEK İHRACAT LTD')
+    && str_contains($rv['govde'], '>Genel Bilgiler<') && str_contains($rv['govde'], 'Yükleme Planı') && str_contains($rv['govde'], 'rv-sebo-tablo') && str_contains($rv['govde'], 'Ürün / Ambalaj Özeti')
+    && str_contains($rv['govde'], '<th>Bizdeki Palet Fişi</th>') && str_contains($rv['govde'], '<th class="num">Plt.Dara</th>') && str_contains($rv['govde'], 'data-record-id="s904"'), (string)$rv['hata'] . mb_substr($rv['govde'], 0, 400));
+ok('v681: record_view?sebo — bizdeki palet fişi bağlantısı + hatalı rozeti + "bizde yok"; eski alanlar ve Düzenle yok', str_contains($rv['govde'], 'record_view.php?id=' . $r1 . '">' . $r1 . '</a>') && str_contains($rv['govde'], '>hatalı</span>')
+    && str_contains($rv['govde'], 'bizde yok') && !str_contains($rv['govde'], 'Casus No') && !str_contains($rv['govde'], '>Alıcı<') && !str_contains($rv['govde'], 'record_edit.php'));
+ok('v682: record_view?sebo — Tel, Şoför Notu (Nakliye) ve çok satırlı Notlar (kaçışlı) görünür', str_contains($rv['govde'], '<span class="lbl">Tel</span><strong>0555 111 22 33</strong>')
+    && str_contains($rv['govde'], '<span class="lbl">Şoför Notu</span><strong>Gümrükte bekleyecek</strong>') && str_contains($rv['govde'], 'Birinci satır<br />') && str_contains($rv['govde'], 'İkinci &lt;satır&gt;') && !str_contains($rv['govde'], '<satır>'));
+$rv906 = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '980']]);
+ok('v682: notu olmayan yüklemede Notlar alanı çıkmaz', $rv906['kod'] === 200 && str_contains($rv906['govde'], '0555 999 99 99') && !str_contains($rv906['govde'], '<span class="lbl">Notlar</span>') && !str_contains($rv906['govde'], 'Şoför Notu'));
+sebo_kopru_yukleme_sil($db, ['refler' => [980]]);
+ok('v682: SEBO\'da silinen yüklemenin şoför telefonu / notları ek tablodan silinir (başlık aynası kalır)', (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_ek WHERE sebo_ref = 980') === 0
+    && (int)$tek('SELECT silindi FROM sebo_yukleme_fisleri WHERE sebo_ref = 980') === 1 && (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_ek WHERE sebo_ref = 904') === 1);
+$rv = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '99999']]);
+ok('v681: record_view?sebo — olmayan ref listeye döner', in_array('Location: records.php', $rv['basliklar'] ?? [], true) && !str_contains($rv['govde'], 'rv-sebo-tablo'), 'kod ' . $rv['kod'] . ' ' . json_encode($rv['basliklar'] ?? []));
+$rv = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '904'], 'admin' => false, 'perms' => ['records.loading.read', 'records.read']]);
+ok('v681: record_view?sebo — SEBO görme yetkisi olmayan açamaz', ($rv['kod'] === 403 || str_contains((string)$rv['hata'], 'forbidden')) && !str_contains($rv['govde'], 'rv-sebo-tablo'), 'kod ' . $rv['kod'] . ' ' . $rv['hata']);
 $db->exec("UPDATE sebo_palet_bag SET durum = 'eslesti' WHERE loading_record_id = $r1");
 $kisitsiz = static fn(string $a, string $pfx): array => ['', []];
 $an = sebo_ye_plan_anahtarlari($db, 50, 0, $kisitsiz);

@@ -5,7 +5,7 @@
 //      şema/idempotent · anahtar · imza/zaman/yeniden oynatma · nabız/QR · gruplar · durdurulmuşken/kapalı grupta HİÇ kayıt yok ·
 //      aday değilse METİNSİZ kayıt · aday → inceleme bekliyor (beyan TASLAĞI AÇILMAZ) · mükerrer · AI hatası + yeniden deneme sınırı ·
 //      tetik sözcüğü · düzenleme/silme işareti · kullanıcısız hata · saklama süresi · kişisel sohbet reddi.
-//   B) Gerçek sayfa (whatsapp_beyan_aktar.php = WhatsApp Beyan, v681; alt süreç harness'ı): yönetici açık · ilgisiz izinli rol kapalı · yalnız yeni kutulu rol açık ·
+//   B) Gerçek sayfa (whatsapp_beyan_aktar.php = WhatsApp Beyan, v683; alt süreç harness'ı): yönetici açık · ilgisiz izinli rol kapalı · yalnız yeni kutulu rol açık ·
 //      read/edit/yönet ayrımı · POST kapıları · kurulumsuz durum.
 //   C) Statik: tohum/türetme yok, taslak/HKS çağrısı yok, menü kapısı = sayfa kapısı.
 // Kullanım: php scripts/wa_dinleyici_smoke.php   (CARI_E2E_DB=/tmp/x.sqlite ile B bölümü verisi kalıcı olur → tasarim_render)

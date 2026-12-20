@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// config/whatsapp_beyan_ui.php — WhatsApp Beyan sayfasının (whatsapp_beyan_aktar.php) sekme çizimleri (v681)
+// config/whatsapp_beyan_ui.php — WhatsApp Beyan sayfasının (whatsapp_beyan_aktar.php) sekme çizimleri (v683)
 //
 // Yalnız HTML basar; veri ve yetki kararları sayfadan gelir ($c dizisi). Yazma YOK.
 // Sekmeler: mesajlar (beyan inceleme kuyruğu + taslak onayı) · dinleyici (durum/QR, gruplar, dinleyici kaydı) ·

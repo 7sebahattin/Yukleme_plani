@@ -2,7 +2,7 @@
 // =========================================================
 // scripts/chrome_whatsapp_bridge_smoke.php
 //
-// WhatsApp beyan mesajı işleme çekirdeği (cw_bridge_*) — İzole PHP Smoke Testi (v681: eklenti testleri kaldırıldı)
+// WhatsApp beyan mesajı işleme çekirdeği (cw_bridge_*) — İzole PHP Smoke Testi (v683: eklenti testleri kaldırıldı)
 // Bellek içi SQLite + mock AI HTTP transport kullanır; canlı DB'ye ve ağa dokunmaz.
 // =========================================================
 declare(strict_types=1);
@@ -562,10 +562,10 @@ ok('popup biçimi (string, boş kalem): boş atılır, 2 kalem, büyük harf, to
     && (int)$pRow['pallet_count'] === 7 && (int)$pRow['crate_count'] === 576 && (float)$pRow['gross_kg'] === 4716.5 && (float)$pRow['net_kg'] === 4228.0
     && $pRow['product_name'] === 'NAR + LİMON');
 
-// 9f. v681: Chrome eklentisi kaldırıldı — eşleştirme/belirteç fonksiyonları ve uç yok
-ok('v681: eklenti fonksiyonları yok (eşleştirme, belirteç, ZIP, CORS, hız sınırı)', !function_exists('cw_bridge_create_pairing_code') && !function_exists('cw_bridge_authenticate_token')
+// 9f. v683: Chrome eklentisi kaldırıldı — eşleştirme/belirteç fonksiyonları ve uç yok
+ok('v683: eklenti fonksiyonları yok (eşleştirme, belirteç, ZIP, CORS, hız sınırı)', !function_exists('cw_bridge_create_pairing_code') && !function_exists('cw_bridge_authenticate_token')
     && !function_exists('cw_bridge_extension_zip') && !function_exists('cw_bridge_allowed_origin') && !function_exists('cw_bridge_rate_limit'));
-ok('v681: api_chrome_whatsapp.php = 410 tombstone, eklenti klasörü yok', str_contains((string)file_get_contents($root . '/api_chrome_whatsapp.php'), 'http_response_code(410)') && !is_dir($root . '/chrome-extension'));
+ok('v683: api_chrome_whatsapp.php = 410 tombstone, eklenti klasörü yok', str_contains((string)file_get_contents($root . '/api_chrome_whatsapp.php'), 'http_response_code(410)') && !is_dir($root . '/chrome-extension'));
 
 echo "chrome_whatsapp_bridge_smoke.php: {$tests} test, {$fails} başarısız\n";
 exit($fails === 0 ? 0 : 1);

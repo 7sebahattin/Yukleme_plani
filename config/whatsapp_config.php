@@ -2,7 +2,7 @@
 // =========================================================
 // config/whatsapp_config.php — WhatsApp beyan ayrıştırması: yapay zekâ AYARI (sabitler)
 //
-// v681 (sahip kararı): eski Evolution API "WhatsApp Senkron" modülü kaldırıldı; Evolution / webhook /
+// v683 (sahip kararı): eski Evolution API "WhatsApp Senkron" modülü kaldırıldı; Evolution / webhook /
 // grup listesi sabitleri silindi. Mesajlar şirket sunucusundaki WhatsApp Dinleyici'den gelir.
 //
 // Gizli değerler depoya GİRMEZ: config/local.php (gitignore'lu) içinde define('AI_API_KEY', '…');

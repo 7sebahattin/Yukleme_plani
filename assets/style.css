@@ -8586,3 +8586,6 @@ html[data-theme="dark"] .bkh-tablo .bkh-eksik { color: #fbbf24; }
     table.tablo-kart td.tk-dikey select, table.tablo-kart td.tk-dikey input:not([type="checkbox"]):not([type="radio"]), table.tablo-kart td.tk-dikey textarea { width: 100%; max-width: none; min-width: 0; }
     table.tablo-kart tfoot tr { background: var(--surface-2, transparent); }
 }
+/* v681: Yükleme Planları — Belge No tek tıkla Kayıt Görünümü'nü açar */
+#recPage td a.rec-ac { color: var(--pf-link, #075b9e); font-weight: 600; text-decoration: none; }
+#recPage td a.rec-ac:hover { text-decoration: underline; }

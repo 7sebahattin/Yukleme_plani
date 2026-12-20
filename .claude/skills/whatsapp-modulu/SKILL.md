@@ -1,11 +1,11 @@
 ---
 name: whatsapp-modulu
-description: WhatsApp ortak altyapısı (v681): eski Evolution "WhatsApp Senkron" (whatsapp_yonetim.php, api_whatsapp_webhook.php, whatsapp-service/, WhatsAppService.php) ve Chrome eklentisi KALDIRILDI (410 tombstone); kalan config/whatsapp_config.php (AI sağlayıcı/anahtar), config/whatsapp_core.php (ayar tablosu + yapay zekâ anahtarı), config/AIParserService.php ve migrate.php › WhatsApp kartı. Bu dosyalara, yapay zekâ anahtarı ayarına ya da kaldırılan WhatsApp sayfalarına dokunurken kullan.
+description: WhatsApp ortak altyapısı (v683): eski Evolution "WhatsApp Senkron" (whatsapp_yonetim.php, api_whatsapp_webhook.php, whatsapp-service/, WhatsAppService.php) ve Chrome eklentisi KALDIRILDI (410 tombstone); kalan config/whatsapp_config.php (AI sağlayıcı/anahtar), config/whatsapp_core.php (ayar tablosu + yapay zekâ anahtarı), config/AIParserService.php ve migrate.php › WhatsApp kartı. Bu dosyalara, yapay zekâ anahtarı ayarına ya da kaldırılan WhatsApp sayfalarına dokunurken kullan.
 ---
 
-# WhatsApp ortak altyapısı (v582 → v681)
+# WhatsApp ortak altyapısı (v582 → v683)
 
-**v681 (sahip kararı):** eski WhatsApp Yükleme Planı / Evolution "WhatsApp Senkron" ve Chrome eklentisi KALDIRILDI.
+**v683 (sahip kararı):** eski WhatsApp Yükleme Planı / Evolution "WhatsApp Senkron" ve Chrome eklentisi KALDIRILDI.
 WhatsApp'tan beyan almanın TEK yolu artık **WhatsApp Dinleyici** (skill `wa-dinleyici`) ve TEK sayfa **WhatsApp Beyan**
 (`whatsapp_beyan_aktar.php`: Mesajlar · Dinleyici · Ayarlar sekmeleri).
 
@@ -26,5 +26,5 @@ WhatsApp'tan beyan almanın TEK yolu artık **WhatsApp Dinleyici** (skill `wa-di
 - `AIParserService::sanitize()` mesajda GEÇMEYEN plaka/telefonu düşürür; mesaj metni `<mesaj>` içinde VERİ olarak verilir (prompt injection).
 
 ## Test
-`php scripts/chrome_whatsapp_bridge_smoke.php` (işleme hattı + v681 kaldırma değişmezleri) · `php scripts/wa_dinleyici_smoke.php` ·
+`php scripts/chrome_whatsapp_bridge_smoke.php` (işleme hattı + v683 kaldırma değişmezleri) · `php scripts/wa_dinleyici_smoke.php` ·
 `php scripts/rol_kapilari_smoke.php` (tombstone'lar) · `php scripts/migrate_panel_smoke.php`.

@@ -15,7 +15,7 @@ function can_mail(string $permission): bool { return false; }
 function can_siparis(string $permission): bool { return false; }
 function beyan_sayfa_erisimi(): bool { return is_admin() || can('beyan.read'); }
 function nav_ptak_gorunur(): bool { return false; }
-// v681: WhatsApp Beyan menü kapısı (gerçeği config/helpers.php whatsapp_sayfa_can = beyan okuma VEYA dinleyici).
+// v683: WhatsApp Beyan menü kapısı (gerçeği config/helpers.php whatsapp_sayfa_can = beyan okuma VEYA dinleyici).
 function whatsapp_sayfa_can(): bool { return is_admin() || can('beyan.read') || wa_dinleyici_can('read'); }
 // GERÇEK can_hizli_maliyet() (config/helpers.php) kaynaktan alınır; kapı kopyası yok.
 $gateStart = strpos($source, 'function can_hizli_maliyet(string $perm): bool {');

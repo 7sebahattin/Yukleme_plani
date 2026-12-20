@@ -266,7 +266,7 @@ $TOMBSTONES = ['admin_db_backup_download.php', 'hesap_sahipsiz.php', 'depo_tasim
                'cari_aktarim.php',
                // v627: OGL "Haftalık ödeme" alanı kaldırıldı
                'siparis_vade.php',
-               // v681: Chrome eklentisi + eski Evolution WhatsApp Senkron kaldırıldı
+               // v683: Chrome eklentisi + eski Evolution WhatsApp Senkron kaldırıldı
                'api_chrome_whatsapp.php', 'api_whatsapp_webhook.php', 'whatsapp_yonetim.php'];
 $kaynaklar = array_merge(glob($ROOT . '/*.php'), glob($ROOT . '/config/*.php'), glob($ROOT . '/assets/*.js'));
 foreach ($TOMBSTONES as $t) {

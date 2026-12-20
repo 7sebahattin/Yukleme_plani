@@ -1,15 +1,25 @@
 <?php
 // =========================================================
-// record_view.php (v3)
+// record_view.php (v3; v681: ?sebo=REF → SEBO araç yüklemesi, config/yukleme_sebo_gorunum.php)
 // - Yazdırma modu (?print=1 veya yazdırma): ASYA FRESH şablonu
 // - Ekran modu: mobil uyumlu kart + PC tablo
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
-require_once __DIR__ . '/config/cost_calc.php';
 $auth_user = require_login();
 if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('arac_yukleme_fisleri')) { require_perm('records.read'); }
+
+// v681: SEBO araç yüklemesi (Yükleme Planları'ndaki SEBO satırı) aynı düzende açılır — record_view.php?sebo=REF (yalnız okur).
+if (isset($_GET['sebo'])) {
+    require_once __DIR__ . '/config/yukleme_sebo_gorunum.php';
+    if (!sebo_ye_ekran_modu(db()) || !sebo_ye_gorebilir()) forbidden('SEBO araç yüklemelerini görme yetkiniz yok.');
+    $_ysg = ysg_veri(db(), (int)$_GET['sebo']);
+    if ($_ysg === null) { set_flash('error', 'SEBO araç yüklemesi bulunamadı.'); header('Location: records.php'); exit; }
+    ysg_sayfa($_ysg);
+    exit;
+}
+require_once __DIR__ . '/config/cost_calc.php';   // v681: SEBO görünümünden sonra (o yol maliyet çekirdeğine gerek duymaz)
 
 $id = (int)($_GET['id'] ?? 0);
 role_require_record_access($id, 'read');

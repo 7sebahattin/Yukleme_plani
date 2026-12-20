@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// whatsapp_beyan_aktar.php — WhatsApp Beyan (v681: eski "WhatsApp Veri Çek" + "WhatsApp Dinleyici" TEK sayfa)
+// whatsapp_beyan_aktar.php — WhatsApp Beyan (v683: eski "WhatsApp Veri Çek" + "WhatsApp Dinleyici" TEK sayfa)
 //
 // Şirket sunucusundaki dinleyici (SEBO Köprü › WhatsApp sekmesi; tools/wa_dinleyici) seçili gruplardaki beyan mesajlarını
 // yakalar, yapay zekâ ile ayrıştırır ve cw_bridge_messages'a "inceleme bekliyor" olarak düşürür. İnsan burada inceler ve

@@ -7,7 +7,7 @@
 #   "Arka plana al" → pencere kapanır, ajan (php-win.exe, penceresiz) çalışmaya devam eder;
 #   kısayola yeniden basınca şifre sorulur, ajan durdurulup yeniden başlatılabilir.
 #   -Arkaplan   → pencere açmadan ajanı ve/veya WhatsApp dinleyicisini başlatır (oturum açılışı kısayolu için).
-#   4 WhatsApp  → (v681) WhatsApp dinleyicisi: Node.js + whatsapp-web.js'i bu klasöre kurar, penceresiz çalıştırır;
+#   4 WhatsApp  → (v683) WhatsApp dinleyicisi: Node.js + whatsapp-web.js'i bu klasöre kurar, penceresiz çalıştırır;
 #                 SEBO ajanından bağımsızdır (biri durmadan diğeri çalışır).
 #
 # Sırlar (köprü anahtarı + Firebird parolası) Windows DPAPI ile YALNIZ bu Windows kullanıcısı için şifreli
@@ -25,8 +25,8 @@ $Script:Veri     = $env:SEBO_KOPRU_VERI
 if (-not $Script:Veri) { $Script:Veri = Join-Path $env:LOCALAPPDATA 'SeboKopru' }
 $Script:Uygulama = Join-Path $Script:Veri 'uygulama'
 $Script:PhpDir   = Join-Path $Script:Veri 'php'
-$Script:NodeDir  = Join-Path $Script:Veri 'node'                 # v681: WhatsApp dinleyicisinin Node.js'i
-$Script:WaDir    = Join-Path $Script:Veri 'wa'                   # v681: dinleyici + node_modules + oturum (güncellemede silinmez)
+$Script:NodeDir  = Join-Path $Script:Veri 'node'                 # v683: WhatsApp dinleyicisinin Node.js'i
+$Script:WaDir    = Join-Path $Script:Veri 'wa'                   # v683: dinleyici + node_modules + oturum (güncellemede silinmez)
 $Script:AyarJson = Join-Path $Script:Veri 'arayuz.json'
 $Script:AyarPhp  = Join-Path $Script:Veri 'ayar.php'
 $Script:Entropi  = [Text.Encoding]::UTF8.GetBytes('SeboKopru/arayuz/1')
@@ -532,7 +532,7 @@ function Ayni-Klasor([string]$x, [string]$y) {
 }
 
 # =========================================================
-# WhatsApp dinleyicisi (v681) — Node.js + whatsapp-web.js bu programın klasöründe; SEBO ajanından BAĞIMSIZ.
+# WhatsApp dinleyicisi (v683) — Node.js + whatsapp-web.js bu programın klasöründe; SEBO ajanından BAĞIMSIZ.
 #   Veri\node      taşınabilir Node.js (program nodejs.org'dan indirir; yönetici hakkı gerekmez)
 #   Veri\wa        dinleyici dosyaları + node_modules + oturum (veri) + Chrome (chrome); güncellemede silinmez
 #   Veri\wa.log / wa.pid / wa.dur / wa_durum.json   günlük, süreç no, durdurma bayrağı, durum (dinleyici yazar)

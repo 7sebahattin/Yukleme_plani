@@ -1,5 +1,5 @@
 <?php
-// whatsapp_yonetim.php — KALDIRILDI (v681, sahip kararı: eski WhatsApp Senkron / Yükleme Planı paneli kaldırıldı).
+// whatsapp_yonetim.php — KALDIRILDI (v683, sahip kararı: eski WhatsApp Senkron / Yükleme Planı paneli kaldırıldı).
 // Deploy repodan silinen dosyayı sunucudan SİLMEZ → 410 tombstone. DB/oturum/kabuk erişimi YOK.
 // Kalıcı yol: whatsapp_beyan_aktar.php (WhatsApp Beyan; mesajlar şirket sunucusundaki dinleyiciden gelir)
 declare(strict_types=1);

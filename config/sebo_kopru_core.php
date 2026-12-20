@@ -744,7 +744,7 @@ function sebo_ajan_paket_dosyalari(): array
         'SeboKopru/program/lib/sebo_gonderim_ortak.php'  => $k . '/config/sebo_gonderim_ortak.php',    // Faz 3
         'SeboKopru/program/lib/sebo_firebird_yazici.php' => $k . '/config/sebo_firebird_yazici.php',   // Faz 3 (yazma yolu)
     ];
-    // v681: WhatsApp dinleyicisi (Köprü programının "4 · WhatsApp" sekmesi kurar; node_modules / ayar.json / oturum PAKETE GİRMEZ).
+    // v683: WhatsApp dinleyicisi (Köprü programının "4 · WhatsApp" sekmesi kurar; node_modules / ayar.json / oturum PAKETE GİRMEZ).
     $wa = $k . '/tools/wa_dinleyici';
     $lib = glob($wa . '/lib/*.js') ?: [];
     sort($lib);

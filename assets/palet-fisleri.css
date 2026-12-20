@@ -607,3 +607,5 @@ html:not([data-theme="dark"]) #pfDialog.pf-win .pf-dialog-foot .btn-ghost { back
   #pfDialog.pf-win .pf-birim[data-birim="kasa"]::after { content: none; }
   #pfDialog.pf-win .pf-birimli { padding-right: 10px !important; }
 }
+/* v681: kartlar/alt satır HTML'de tablodan önce gelir (sayfa yüklenirken baştan yerinde); görünüşte tablonun altında kalır */
+.pf-page>.pf-table-wrap{order:1}.pf-page>.pf-bottom{order:2}.pf-page>.pf-foot{order:3}

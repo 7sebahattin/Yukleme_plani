@@ -1,5 +1,5 @@
 /* =========================================================
-   assets/wa_dinleyici.css — WhatsApp Beyan sayfası (v677 dinleyici paneli; v681 Mesajlar/Dinleyici/Ayarlar sekmeleri).
+   assets/wa_dinleyici.css — WhatsApp Beyan sayfası (v677 dinleyici paneli; v683 Mesajlar/Dinleyici/Ayarlar sekmeleri).
    Yalnız belirteçler (koyu tema kendiliğinden).
    Sınıflar wad- önekli (reklam engelleyici süzgeçlerine takılan ad/ads/banner parçası YOK).
    ========================================================= */
@@ -41,7 +41,7 @@
   .wad-onizleme { max-width: none; }
 }
 
-/* ── v681: WhatsApp Beyan (Mesajlar / İnceleme / Ayarlar) ── */
+/* ── v683: WhatsApp Beyan (Mesajlar / İnceleme / Ayarlar) ── */
 .wab-sekmeler { margin: 0 0 14px; }
 .wab-sayi { display: inline-block; min-width: 1.4em; margin-left: 4px; padding: 0 6px; border-radius: 999px; font-size: .78rem;
   background: var(--surface-2); color: var(--muted); text-align: center; }

@@ -26,6 +26,7 @@ function ypl_kolonlar(bool $sebo): array
         ['plaka',       'Plaka',        false, false],
         ['dorse',       'Dorse',        false, false],
         ['sofor',       'Şoför',        false, false],
+        ['sofor_tel',   'Tel',          false, false],   // v682: SEBO SOFOR_TEL (yerel: telefon)
         ['urun',        'Ürün',         false, false],
         ['palet',       'Palet',        true,  false],
         ['adet',        'Adet',         true,  false],
@@ -38,6 +39,7 @@ function ypl_kolonlar(bool $sebo): array
         ['doviz',       'Döviz/Kur',    false, true],
         ['aciklama',    'Açıklama',     false, false],
         ['aciklama2',   'Açıklama-2',   false, false],
+        ['notlar',      'Notlar',       false, false],   // v682: SEBO NOTLAR (yerel: Not / etiket)
         ['islem',       'İşlem',        false, false],
         ['islem_zaman', 'İşlem Tarihi', false, false],
         ['kullanici',   'Kullanıcı',    false, false],
@@ -51,6 +53,13 @@ function ypl_tarih(?string $d, bool $saat = false): string
 {
     $t = $d ? strtotime($d) : false;
     return $t ? date($saat ? 'd.m.Y H:i' : 'd.m.Y', $t) : '';
+}
+
+/** Çok satırlı not → tablo hücresi için tek satır (satır sonları " · "). */
+function ypl_tek_satir(string $s): string
+{
+    $p = array_values(array_filter(array_map('trim', preg_split('/\R/u', $s) ?: []), static fn(string $x): bool => $x !== ''));
+    return implode(' · ', $p);
 }
 
 function ypl_tam(mixed $v): string { return $v === null || $v === '' || (int)$v === 0 ? '' : (string)(int)$v; }
@@ -94,7 +103,7 @@ function ypl_sebo_kutu(array $b): array
  * @param array<string,string> $kulAd
  * @return array<string,mixed>
  */
-function ypl_satir_sebo(array $b, array $kulAd, bool $bagCan): array
+function ypl_satir_sebo(array $b, array $kulAd): array
 {
     $ref = (int)$b['sebo_ref'];
     $kul = trim((string)($b['user_name'] ?? ''));
@@ -110,6 +119,7 @@ function ypl_satir_sebo(array $b, array $kulAd, bool $bagCan): array
         'plaka'       => (string)($b['plaka'] ?? ''),
         'dorse'       => (string)($b['dorse'] ?? ''),
         'sofor'       => (string)($b['sofor'] ?? ''),
+        'sofor_tel'   => (string)($b['sofor_tel'] ?? ''),
         'urun'        => (string)($b['urun_ad'] ?? ''),
         'palet'       => (float)($b['palet'] ?? 0),
         'adet'        => (float)($b['adet'] ?? 0),
@@ -122,12 +132,14 @@ function ypl_satir_sebo(array $b, array $kulAd, bool $bagCan): array
         'doviz'       => $dov > 0 ? ('#' . $dov . ($kur > 0 ? ' · ' . number_format($kur, 4, ',', '.') : '')) : '',
         'aciklama'    => (string)($b['aciklama'] ?? ''),
         'aciklama2'   => (string)($b['aciklama2'] ?? ''),
+        'notlar'      => ypl_tek_satir((string)($b['notlar'] ?? '')),
         'islem'       => trim((string)($b['user_act'] ?? '')),
         'islem_zaman' => ypl_tarih($b['user_time'] ?? null, true),
         'kullanici'   => $kulAd[$kul] ?? $kul,
         'sube'        => (string)($b['sube_ad'] ?? ''),
     ];
-    return ['tur' => 'S', 'anahtar' => 's' . $ref, 'href' => $bagCan ? 'sebo_yukleme_bag.php?ref=' . $ref : '', 'duzelt' => '',
+    return ['tur' => 'S', 'anahtar' => 's' . $ref, 'href' => 'record_view.php?sebo=' . $ref,   // v681: Kayıt Görünümü (eski: Araç Yükleme Bağları)
+            'duzelt' => '',
             'v' => $v, 'sebo' => ypl_sebo_kutu($b)];
 }
 
@@ -183,6 +195,7 @@ function ypl_satir_yerel(array $r, bool $duzeltCan): array
         'plaka'       => (string)($r['on_plaka'] ?? ''),
         'dorse'       => (string)($r['arka_plaka'] ?? ''),
         'sofor'       => (string)($r['sofor_adi'] ?? ''),
+        'sofor_tel'   => (string)($r['telefon'] ?? ''),
         'urun'        => trim($urun . ($cesit !== '' ? ' ' . $cesit : '')),
         'palet'       => (float)($r['toplam_palet'] ?? 0),
         'adet'        => (float)($r['toplam_kasa'] ?? 0),
@@ -195,6 +208,7 @@ function ypl_satir_yerel(array $r, bool $duzeltCan): array
         'doviz'       => '',
         'aciklama'    => '',
         'aciklama2'   => '',
+        'notlar'      => ypl_tek_satir((string)($r['etiket'] ?? '')),
         'islem'       => $kod === 'update' ? 'Düzeltildi' : ($kod === 'create' ? 'Eklendi' : ''),
         'islem_zaman' => $kod !== '' ? ypl_tarih($r['islem_zaman'] ?? null, true) : '',
         'kullanici'   => (string)($r['islem_kullanici'] ?? ''),

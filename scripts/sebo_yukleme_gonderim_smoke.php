@@ -395,7 +395,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
         SeboPaletYazici::dbAdi($fbAyar), $fabrika);
     $eskiAjan = new KopruAjani($anahtar, $eskiKaynak, $tasima, new AjanDurum($GEC . '/durum_eski.json'), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
         SeboPaletYazici::dbAdi($fbAyar), $fabrika);
-    ok('ajan sürümü 1.12.0', SEBO_AJAN_SURUM === '1.12.0');
+    ok('ajan sürümü 1.13.0', SEBO_AJAN_SURUM === '1.13.0');
 
     // Önceki bölümlerin bekleyen işleri temizlenir; ilk tur: aynalar (palet + yükleme) SEBO'dan okunur.
     $sql("UPDATE sebo_sync_jobs SET durum = 'iptal' WHERE durum IN ('kuyrukta', 'tekrar_dene', 'calisiyor', 'belirsiz')");
@@ -425,6 +425,8 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     $oku->tazele();
     $b = $oku->yuklemeBasliklarRef([749])[0] ?? [];
     $d = $oku->yuklemeDetaylar([749]);
+    ok('1.12.0: NOTLAR kolonu olmayan veritabanında üçlü sorgu düşer, dar sorguyla şoför telefonu / notu gelir; NOTLAR anahtarı konmaz (site eskisini korur)', $b !== [] && !array_key_exists('NOTLAR', $b)
+        && array_key_exists('SOFOR_TEL', $b) && array_key_exists('SOFOR_NOT', $b) && !array_key_exists('SOFOR_TC', $b), json_encode(array_keys($b)));
     ok('Firebird\'de başlık: Türkçe metin (BÜYÜK HARF), SEBO REF\'leri, toplamlar, plaka boşluksuz, USER_NAME/USER_ACT', trim((string)($b['PARTI_NO'] ?? '')) === 'İI-ŞĞ 2026'
         && trim((string)($b['ACIKLAMA'] ?? '')) === 'İLK GERÇEK YÜKLEME' && (int)($b['CARI_REF'] ?? 0) === 102 && (int)($b['NAKLIYATCI_REF'] ?? 0) === 50 && (int)($b['DEPO_REF'] ?? 0) === 1
         && (int)($b['SUBE_REF'] ?? 0) === 1 && (int)($b['PALET'] ?? 0) === 2 && (int)($b['ADET'] ?? 0) === 294 && (int)($b['DARALI'] ?? 0) === 1700 && (int)($b['DARA'] ?? 0) === 154

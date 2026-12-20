@@ -159,7 +159,7 @@ while (-not (Surec-Bitti $is) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Sta
 Ok 'Surec-Arkada: açılamayan süreçte hata + adım döner (pencere çökmez)' ($is.S.bitti -and $is.S.hata -ne '' -and $is.S.asama -match 'işlem açılıyor') $is.S.hata
 Ok 'Surec-Arkada: adımlar arayuz.log''a yazılır' ([IO.File]::ReadAllText((Join-Path $Veri 'arayuz.log')) -match 'Başlat: işlem açıldı \(işlem \d+') ''
 
-# --- v681: WhatsApp dinleyicisi (4 · WhatsApp sekmesi) ---
+# --- v683: WhatsApp dinleyicisi (4 · WhatsApp sekmesi) ---
 Ok 'Wa-Site-Turet: köprü adresinden dinleyici ucu' ((Wa-Site-Turet 'https://ornek.test/alt/sebo_kopru.php') -eq 'https://ornek.test/alt/api_whatsapp_dinleyici.php') (Wa-Site-Turet 'https://ornek.test/alt/sebo_kopru.php')
 Ok 'Wa-Site-Turet: kök adres + http reddi' ((Wa-Site-Turet 'https://ornek.test/') -eq 'https://ornek.test/api_whatsapp_dinleyici.php' -and (Wa-Site-Turet 'http://ornek.test/sebo_kopru.php') -eq '' -and (Wa-Site-Turet '') -eq '') ''
 $w = Ayar-Varsayilan

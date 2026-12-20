@@ -14,7 +14,7 @@ yapay zekâ ile ayrıştırır ve **WhatsApp Beyan › Mesajlar** listesine "inc
 - Bağlantı yalnız sunucudan siteye gider. Şirket sunucusunda gelen port açmaya gerek yok.
 - Her istek paylaşılan anahtarla imzalanır (HMAC + zaman + artan sayaç). Anahtarı yalnız panel üretir ve yalnız bir kez gösterir.
 
-## Windows sunucuda kurulum (önerilen: SEBO Köprü programı, v681)
+## Windows sunucuda kurulum (önerilen: SEBO Köprü programı, v683)
 
 Dinleyici SEBO Köprü programının **4 · WhatsApp** sekmesinden kurulur ve penceresiz çalışır; PowerShell penceresi açık tutmak gerekmez.
 SEBO ajanından bağımsızdır (biri durmadan diğeri çalışır). Yönetici hakkı gerekmez.

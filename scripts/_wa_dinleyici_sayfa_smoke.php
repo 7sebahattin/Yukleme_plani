@@ -1,7 +1,7 @@
 <?php
 // =========================================================
 // scripts/_wa_dinleyici_sayfa_smoke.php — wa_dinleyici_smoke.php'nin B bölümü (ayrı süreç; doğrudan da çalışır).
-// Gerçek whatsapp_beyan_aktar.php (v681 "WhatsApp Beyan": Mesajlar · Dinleyici · Ayarlar) alt süreç harness'ıyla
+// Gerçek whatsapp_beyan_aktar.php (v683 "WhatsApp Beyan": Mesajlar · Dinleyici · Ayarlar) alt süreç harness'ıyla
 // (scripts/_cari_istek.php): kapılar + görünüm + POST. CARI_E2E_DB verilirse örnek veri kalıcı kalır (tasarim_render.php için).
 // =========================================================
 declare(strict_types=1);

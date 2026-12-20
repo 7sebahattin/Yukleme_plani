@@ -290,7 +290,7 @@ const OZEL = '905550000001@c.us';
   ok('dinleyici WhatsApp\'a hiçbir şey göndermedi (sendMessage/sendSeen çağrısı yok)', gonderimCagrilari.length === 0, gonderimCagrilari);
   ok('kuyruk boşaldı (her şey siteye ulaştı)', JSON.parse(fs.readFileSync(path.join(tmp, 'veri', 'kuyruk.json'), 'utf8')).length === 0);
 
-  // ── Köprü programı kancaları (v681, dinleyici 1.1.0): günlük dosyası, PID, durum dosyası, durdurma bayrağı ──
+  // ── Köprü programı kancaları (v683, dinleyici 1.1.0): günlük dosyası, PID, durum dosyası, durdurma bayrağı ──
   const kkd = path.join(tmp, 'kopru');
   const ortam = { WA_DINLEYICI_LOG: path.join(kkd, 'wa.log'), WA_DINLEYICI_PID: path.join(kkd, 'wa.pid'), WA_DINLEYICI_DUR: path.join(kkd, 'wa.dur'), WA_DINLEYICI_DURUM: path.join(kkd, 'wa_durum.json') };
   fs.mkdirSync(kkd, { recursive: true });

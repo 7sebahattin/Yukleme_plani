@@ -2,7 +2,7 @@
 // =========================================================
 // config/chrome_whatsapp_bridge.php — WhatsApp beyan mesajı işleme çekirdeği (cw_bridge_*)
 //
-// v681 (sahip kararı): Chrome eklentisi ve eski Evolution "WhatsApp Senkron" modülü KALDIRILDI.
+// v683 (sahip kararı): Chrome eklentisi ve eski Evolution "WhatsApp Senkron" modülü KALDIRILDI.
 // Mesajlar artık yalnız şirket sunucusundaki WhatsApp Dinleyici'den gelir (config/wa_dinleyici_core.php
 // → cw_bridge_process_message). Eşleştirme kodu / eklenti belirteci fonksiyonları silindi;
 // cw_bridge_pairings / cw_bridge_tokens tabloları veri kaybı olmasın diye SİLİNMEDİ (kullanılmıyor).

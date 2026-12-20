@@ -361,7 +361,14 @@ function sebo_ye_plan_satirlari(PDO $pdo, array $refler): array
     $st = $pdo->prepare("SELECT * FROM sebo_yukleme_fisleri WHERE sebo_ref IN ($ph)");
     $st->execute($refler);
     $bas = [];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $b) $bas[(int)$b['sebo_ref']] = $b + ['satirlar' => []];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $b) $bas[(int)$b['sebo_ref']] = $b + ['satirlar' => [], 'sofor_tel' => '', 'sofor_not' => '', 'notlar' => ''];
+    if ($bas && function_exists('sebo_yukleme_ek_hazir') && sebo_yukleme_ek_hazir($pdo)) {   // ajan 1.12.0 ek alanları (tablo yoksa boş kalır)
+        $st = $pdo->prepare("SELECT sebo_ref, sofor_tel, sofor_not, notlar FROM sebo_yukleme_ek WHERE sebo_ref IN ($ph)");
+        $st->execute($refler);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) if (isset($bas[(int)$e['sebo_ref']])) {
+            foreach (['sofor_tel', 'sofor_not', 'notlar'] as $k) $bas[(int)$e['sebo_ref']][$k] = (string)($e[$k] ?? '');
+        }
+    }
     $st = $pdo->prepare("SELECT d.*, p.belge_no AS pf_belge_no, bg.loading_record_id AS pf_bizde, bg.durum AS pf_bag_durum
         FROM sebo_yukleme_detaylari d
         LEFT JOIN sebo_palet_fisleri p ON p.sebo_ref = d.paletfisi_ref AND d.paletfisi_ref > 0

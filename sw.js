@@ -1,5 +1,5 @@
 // sw.js — Yükleme Planı PWA Service Worker
-const CACHE_NAME = 'yukleme-plani-v681';
+const CACHE_NAME = 'yukleme-plani-v683';
 const PUSH_META = 'asya-push-meta';   // v634: son gösterilen bildirim id'si (sürüm değişiminde SİLİNMEZ; veri yok, yalnız sayı)
 
 // Uygulama kabuğunu önbellekle (B-30: yalnız kimliksiz statik varlıklar; .php HTML asla önbelleğe alınmaz)
@@ -101,7 +101,7 @@ self.addEventListener('fetch', function(e) {
   if (/\/urun_siparis(_[a-z]+)?\.php(\/|$)/.test(u.pathname)) return;
   // Frugro Siparişler (v512): frugro_siparis/view/pkl/invoice/yukle/kaydet… müşteri/ticari veri taşır — HİÇ önbelleğe alınmaz (assets/frugro_*.js/css SHELL'de DEĞİL)
   if (/\/frugro(_[a-z]+)?\.php(\/|$)/.test(u.pathname)) return;
-  // WhatsApp Beyan (v681; Veri Çek + Dinleyici tek sayfa): grup adları, mesaj metni, QR ve dinleyici ucu — HİÇ önbelleğe alınmaz
+  // WhatsApp Beyan (v683; Veri Çek + Dinleyici tek sayfa): grup adları, mesaj metni, QR ve dinleyici ucu — HİÇ önbelleğe alınmaz
   if (/\/(whatsapp_beyan_aktar|whatsapp_dinleyici|api_whatsapp_dinleyici)\.php(\/|$)/.test(u.pathname)) return;
   // Yükleme Bildir (v498): kişi/firma ad listesi döndürür, HİÇ önbelleğe alınmaz
   if (/\/api_beyansiz_yukleme\.php(\/|$)/.test(u.pathname)) return;

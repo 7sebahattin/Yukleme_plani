@@ -1,5 +1,5 @@
 <?php
-// api_chrome_whatsapp.php — KALDIRILDI (v681, sahip kararı: Chrome eklentisi köprüsü kaldırıldı).
+// api_chrome_whatsapp.php — KALDIRILDI (v683, sahip kararı: Chrome eklentisi köprüsü kaldırıldı).
 // Deploy repodan silinen dosyayı sunucudan SİLMEZ → 410 tombstone. DB/oturum/kabuk erişimi YOK.
 // Kalıcı yol: whatsapp_beyan_aktar.php (WhatsApp Beyan; mesajlar şirket sunucusundaki dinleyiciden gelir)
 declare(strict_types=1);

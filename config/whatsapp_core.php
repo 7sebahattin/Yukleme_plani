@@ -2,7 +2,7 @@
 // =========================================================
 // config/whatsapp_core.php — WhatsApp yapay zekâ ayarı + whatsapp_ayarlar şeması
 //
-// v681 (sahip kararı): eski Evolution API "WhatsApp Senkron / Yükleme Planı" modülü KALDIRILDI
+// v683 (sahip kararı): eski Evolution API "WhatsApp Senkron / Yükleme Planı" modülü KALDIRILDI
 // (whatsapp_yonetim.php ve api_whatsapp_webhook.php = 410). Bu dosyada yalnız şunlar kaldı:
 //   • whatsapp_ayarlar şeması (migrate.php › WhatsApp kartı; tablo ve kolonlar SİLİNMEDİ)
 //   • yapay zekâ sağlayıcısı + API anahtarı (whatsapp_ayarlar.ai_saglayici / ai_api_key) — WhatsApp beyan

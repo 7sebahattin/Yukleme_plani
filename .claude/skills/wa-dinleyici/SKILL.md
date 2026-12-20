@@ -1,6 +1,6 @@
 ---
 name: wa-dinleyici
-description: WhatsApp Otomatik Dinleyici (v677 Faz 1; v681 tek sayfa WhatsApp Beyan = whatsapp_beyan_aktar.php + config/whatsapp_beyan_ui.php, api_whatsapp_dinleyici.php, config/wa_dinleyici_core.php, assets/wa_dinleyici.css, tools/wa_dinleyici/ Node + whatsapp-web.js, SEBO Köprü programının 4 · WhatsApp sekmesi): şirket sunucusunda seçilen WhatsApp gruplarını dinleyip beyan mesajlarını AI ile ayrıştırır ve WhatsApp Beyan › Mesajlar inceleme kuyruğuna düşürür. Bu dosyalara, wa_dinleyici_* tablolarına ya da Chrome Bridge (cw_bridge_*) mesaj işleme akışına dokunurken kullan.
+description: WhatsApp Otomatik Dinleyici (v677 Faz 1; v683 tek sayfa WhatsApp Beyan = whatsapp_beyan_aktar.php + config/whatsapp_beyan_ui.php, api_whatsapp_dinleyici.php, config/wa_dinleyici_core.php, assets/wa_dinleyici.css, tools/wa_dinleyici/ Node + whatsapp-web.js, SEBO Köprü programının 4 · WhatsApp sekmesi): şirket sunucusunda seçilen WhatsApp gruplarını dinleyip beyan mesajlarını AI ile ayrıştırır ve WhatsApp Beyan › Mesajlar inceleme kuyruğuna düşürür. Bu dosyalara, wa_dinleyici_* tablolarına ya da Chrome Bridge (cw_bridge_*) mesaj işleme akışına dokunurken kullan.
 ---
 
 # WhatsApp Otomatik Dinleyici (v677, Faz 1 = yalnız kayıt)
@@ -9,7 +9,7 @@ Akış: `tools/wa_dinleyici/dinleyici.js` (whatsapp-web.js, şirket sunucusunda,
 → `wa_dinleyici_istek()` → seçili grup + beyan adayı ise `cw_bridge_process_message()` →
 `cw_bridge_messages` "inceleme bekliyor" → insan **WhatsApp Beyan › Mesajlar** (`whatsapp_beyan_aktar.php?incele=ID`) ekranında onaylar.
 
-## v681 — tek sayfa "WhatsApp Beyan" + Köprü'de çalışan dinleyici
+## v683 — tek sayfa "WhatsApp Beyan" + Köprü'de çalışan dinleyici
 - **Sayfa** `whatsapp_beyan_aktar.php` (eski WhatsApp Veri Çek + WhatsApp Dinleyici birleşti; ekran parçaları `config/whatsapp_beyan_ui.php`, stil `assets/wa_dinleyici.css` `wab-*`).
   Sekmeler: **Mesajlar** (inceleme kuyruğu, durum çipleri, İncele → "Onayla ve taslak aç") · **Dinleyici** (durum/QR, gruplar + tetik, dinleyici kaydı) ·
   **Ayarlar** (yalnız yönetici: anahtar üret, mesajlar kime düşer, yapay zekâ anahtarı, Köprü programı adımları + paket bağlantısı).
