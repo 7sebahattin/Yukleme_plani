@@ -8,6 +8,7 @@ require_once $ROOT . '/config/mail_imap.php';
 require_once $ROOT . '/config/mail_mime.php';
 require_once $ROOT . '/config/mail_sync.php';
 require_once $ROOT . '/config/mail_view.php';
+require_once $ROOT . '/config/mail_webmail.php';
 require_once $ROOT . '/config/mail_attach.php';
 require_once __DIR__ . '/_mail_fake_imap.php';
 
@@ -31,37 +32,50 @@ $a1 = ekle($A, 1, ['subject' => 'Sipariş %100 indirim_özel', 'tarih' => '2026-
 $a2 = ekle($A, 2, ['okundu' => 1, 'tarih' => '2026-10-02 10:00:00', 'replied' => '2026-10-02 12:00:00']);
 $a3 = ekle($A, 3, ['tarih' => '2026-10-03 10:00:00', 'tr' => 'failed']);
 $b1 = ekle($B, 1, ['subject' => 'B hesabının gizli maili', 'tarih' => '2026-10-04 10:00:00']);
+function liste(array $ids, string $f, string $q = '', int $p = 1): array { global $db; return mail_web_listele($db, $ids, $f, null, $q, $p); }
 
 echo "=== Liste + filtreler + ACL ===\n";
-$l = mail_mesaj_listele($db, [$A], 'gelen', '', 1);
+$l = liste([$A], 'gelen');
 ok('yalnız görünür hesabın mailleri, yeniden eskiye', array_column($l['satirlar'], 'id') == [$a3, $a2, $a1] && $l['toplam'] === 3);
 ok('B hesabının maili A kapsamında GÖRÜNMÜYOR', !in_array($b1, array_column($l['satirlar'], 'id')));
-ok('boş kapsam (atanmamış kullanıcı) → hiçbir şey', mail_mesaj_listele($db, [], 'gelen', '', 1) === ['satirlar' => [], 'toplam' => 0]);
-ok('okunmamış filtresi', array_column(mail_mesaj_listele($db, [$A], 'okunmamis', '', 1)['satirlar'], 'id') == [$a3, $a1]);
-ok('cevap bekleyen: needs_reply=1 ve cevaplanmamış', array_column(mail_mesaj_listele($db, [$A], 'cevap', '', 1)['satirlar'], 'id') == [$a3, $a1]);
-$l = mail_mesaj_listele($db, [$A, $B], 'gelen', '', 1);
+ok('boş kapsam (atanmamış kullanıcı) → hiçbir şey', liste([], 'gelen', '', 1) === ['satirlar' => [], 'toplam' => 0]);
+ok('okunmamış filtresi', array_column(liste([$A], 'okunmamis', '', 1)['satirlar'], 'id') == [$a3, $a1]);
+ok('cevap bekleyen: needs_reply=1 ve cevaplanmamış', array_column(liste([$A], 'cevap', '', 1)['satirlar'], 'id') == [$a3, $a1]);
+$l = liste([$A, $B], 'gelen', '', 1);
 ok('iki hesap birlikte', $l['toplam'] === 4);
-ok('arama konuda', array_column(mail_mesaj_listele($db, [$A], 'gelen', 'Sipariş', 1)['satirlar'], 'id') == [$a1]);
-ok('arama LIKE jokerlerini KAÇIRIYOR (% ve _ düz karakter)', mail_mesaj_listele($db, [$A], 'gelen', '%', 1)['toplam'] === 1 && mail_mesaj_listele($db, [$A], 'gelen', '_', 1)['toplam'] === 1 && mail_mesaj_listele($db, [$A], 'gelen', 'x%y', 1)['toplam'] === 0);
-ok('arama enjeksiyonu: tırnak/kaçış zararsız', mail_mesaj_listele($db, [$A], 'gelen', "' OR 1=1 --", 1)['toplam'] === 0);
-ok('arama gönderende', mail_mesaj_listele($db, [$A], 'gelen', 'ahmet@x', 1)['toplam'] === 3);
+ok('arama konuda', array_column(liste([$A], 'gelen', 'Sipariş', 1)['satirlar'], 'id') == [$a1]);
+ok('arama LIKE jokerlerini KAÇIRIYOR (% ve _ düz karakter)', liste([$A], 'gelen', '%', 1)['toplam'] === 1 && liste([$A], 'gelen', '_', 1)['toplam'] === 1 && liste([$A], 'gelen', 'x%y', 1)['toplam'] === 0);
+ok('arama enjeksiyonu: tırnak/kaçış zararsız', liste([$A], 'gelen', "' OR 1=1 --", 1)['toplam'] === 0);
+ok('arama gönderende', liste([$A], 'gelen', 'ahmet@x', 1)['toplam'] === 3);
 for ($i = 10; $i < 75; $i++) ekle($A, $i, ['tarih' => date('Y-m-d', strtotime('2026-08-01') + ($i - 9) * 86400) . ' 10:00:00']);   // geçerli tarihler (MySQL strict '09-31'i reddeder)
-$p1 = mail_mesaj_listele($db, [$A], 'gelen', '', 1); $p3 = mail_mesaj_listele($db, [$A], 'gelen', '', 3);
+$p1 = liste([$A], 'gelen'); $p3 = liste([$A], 'gelen', '', 3);
 ok('sayfalama: 30/sayfa, toplam doğru', count($p1['satirlar']) === 30 && $p1['toplam'] === 68 && count($p3['satirlar']) === 8, count($p3['satirlar']) . '/' . $p1['toplam']);
 ok('ozet alanı kısaltılıyor (≤300 karakter, SUBSTR)', strlen($p1['satirlar'][0]['ozet']) <= 300);
 ok('mail_oz kısaltma + alıntı işareti', mail_oz(str_repeat('a ', 200), 20) === 'a a a a a a a a a a…' || mb_strlen(mail_oz(str_repeat('a ', 200), 20)) === 20);
 
 echo "\n=== Sayılar ===\n";
-$sy = mail_filtre_sayilari($db, [$A]);
-ok('rozet sayıları', $sy['gelen'] === 68 && $sy['okunmamis'] === 67 && $sy['taslak'] === 0, json_encode($sy));
-ok('boş kapsam sayıları sıfır', array_sum(mail_filtre_sayilari($db, [])) === 0);
-$db->exec("INSERT INTO mail_outbox (account_id, idempotency_key, status, to_addr, subject, created_at) VALUES ($A, 'k1', 'translated', 'm@x.com', 'Taslak', '2026-10-05 10:00:00'), ($A, 'k2', 'sent', 'm@x.com', 'Gitti', '2026-10-05 11:00:00'), ($A, 'k3', 'failed', 'm@x.com', 'Patladı', '2026-10-05 12:00:00'), ($B, 'k4', 'sent', 'z@x.com', 'B gitti', '2026-10-05 12:00:00')");
-$sy = mail_filtre_sayilari($db, [$A]);
-ok('outbox sayıları yalnız görünür hesap', $sy['taslak'] === 1 && $sy['gonderilen'] === 1 && $sy['hatali'] === 2, json_encode($sy));   // 1 failed outbox + 1 tr failed mesaj
-ok('outbox listesi (gönderilen) yalnız görünür hesap', array_column(mail_outbox_listele($db, [$A], 'gonderilen', '', 1)['satirlar'], 'subject') == ['Gitti']);
-ok('taslak/bekleyen listesi', array_column(mail_outbox_listele($db, [$A], 'taslak', '', 1)['satirlar'], 'subject') == ['Taslak']);
-ok('çevirisi başarısız mailler hatalı görünümünde', array_column(mail_ceviri_hatalilari($db, [$A]), 'id') == [$a3]);
-ok('filtre doğrulama: bilinmeyen → gelen', mail_filtre_gecerli("x'; DROP") === 'gelen' && mail_filtre_gecerli('cevap') === 'cevap');
+$sy = mail_web_sayaclar($db, [$A]);
+ok('rozet sayıları (okunmamış · cevap bekleyen · giden kutusu)', $sy['okunmamis'] === 67 && $sy['cevap'] === 67 && $sy['giden'] === 0, json_encode($sy));
+ok('boş kapsam sayıları sıfır', mail_web_sayaclar($db, [])['okunmamis'] === 0 && mail_web_sayaclar($db, [])['giden'] === 0);
+$db->exec("INSERT INTO mail_outbox (account_id, idempotency_key, status, to_addr, subject, created_at, updated_at, sent_at) VALUES ($A, 'k1', 'draft', 'm@x.com', 'Taslak', '2026-10-05 10:00:00', NULL, NULL), ($A, 'k2', 'sent', 'm@x.com', 'Gitti', '2026-10-05 11:00:00', NULL, '" . date('Y-m-d H:i:s') . "'), ($A, 'k3', 'failed', 'm@x.com', 'Patladı', '2026-10-05 12:00:00', NULL, NULL), ($B, 'k4', 'sent', 'z@x.com', 'B gitti', '2026-10-05 12:00:00', NULL, '" . date('Y-m-d H:i:s') . "'), ($A, 'k5', 'sent', 'm@x.com', 'Eski gitti', '2026-01-05 12:00:00', NULL, '2026-01-05 12:00:00'), ($A, 'k6', 'cancelled', 'm@x.com', 'İptal', '2026-10-05 12:00:00', NULL, NULL)");
+$db->exec("UPDATE mail_outbox SET created_by = 7 WHERE idempotency_key = 'k1'");   // taslağı kullanıcı 7 yazdı
+$UID_ESKI = $GLOBALS['UID'] ?? null; $ADM_ESKI = $GLOBALS['IS_ADMIN'] ?? false; $GLOBALS['UID'] = 7; $GLOBALS['IS_ADMIN'] = false;
+$sy = mail_web_sayaclar($db, [$A]);
+ok('giden kutusu sayısı yalnız görünür hesap (taslak + hatalı), hata ayrıca', $sy['giden'] === 2 && $sy['giden_hata'] === 1, json_encode($sy));
+$gl = array_column(mail_web_giden_listele($db, [$A], '', 1)['satirlar'], 'subject');
+ok('giden kutusu: önce hatalı, sonra taslak, sonra son 7 günde gönderilen; eski gönderilen / iptal / başka hesap YOK', $gl == ['Patladı', 'Taslak', 'Gitti'], json_encode($gl));
+$tId = (int)$db->query("SELECT id FROM mail_outbox WHERE idempotency_key = 'k1'")->fetchColumn();
+ok('taslak yazanına açılır (mail_outbox_getir)', mail_outbox_getir($db, $tId, [$A]) !== null);
+$GLOBALS['UID'] = 8;   // aynı kutuyu gören BAŞKA kullanıcı
+$sy8 = mail_web_sayaclar($db, [$A]);
+$gl8 = array_column(mail_web_giden_listele($db, [$A], '', 1)['satirlar'], 'subject');
+ok('şirket içi: başkasının TASLAĞI giden kutusunda görünmez/sayılmaz (hatalı/gönderilen görünür)', $sy8['giden'] === 1 && $gl8 == ['Patladı', 'Gitti'], json_encode([$sy8['giden'], $gl8]));
+ok('şirket içi: başkasının taslağı açılamaz (null; varlık sızmaz)', mail_outbox_getir($db, $tId, [$A]) === null);
+$GLOBALS['IS_ADMIN'] = true;
+ok('yönetici her taslağı görür', mail_outbox_getir($db, $tId, [$A]) !== null && mail_web_sayaclar($db, [$A])['giden'] === 2);
+$GLOBALS['UID'] = $UID_ESKI; $GLOBALS['IS_ADMIN'] = $ADM_ESKI;
+ok('görünüm doğrulama: bilinmeyen → gelen, eski "hatali/taslak" → giden', mail_web_gorunum_gecerli("x'; DROP", false) === 'gelen' && mail_web_gorunum_gecerli('cevap', false) === 'cevap'
+    && mail_web_gorunum_gecerli('hatali', false) === 'giden' && mail_web_gorunum_gecerli('rol:trash', false) === 'gelen' && mail_web_gorunum_gecerli('rol:trash', true) === 'rol:trash');
 
 echo "\n=== Tek mesaj ACL (IDOR) ===\n";
 ok('görünür hesaptaki mesaj açılır', mail_mesaj_getir($db, $a1, [$A])['id'] == $a1);
@@ -128,7 +142,7 @@ $bozukBaslik = 'BatÄ± Akdeniz Ä°hracatÃ§Ä±lar BirliÄŸi';
 $dogruBaslik = 'Batı Akdeniz İhracatçılar Birliği';
 $db->prepare('UPDATE mail_messages SET subject = ?, from_name = ?, body_text = ?, body_html_safe = ? WHERE id = ?')
    ->execute([$bozukBaslik, 'Ä°hracat BirliÄŸi', 'GÃ¼naydÄ±n', '<p>GÃ¼naydÄ±n</p>', $a2]);
-$l = mail_mesaj_listele($db, [$A], 'gelen', '', 1);
+$l = liste([$A], 'gelen');
 $eski = array_values(array_filter($l['satirlar'], static fn($r) => (int)$r['id'] === $a2))[0] ?? null;
 ok('eski mailin liste konusu/göndericisi/gövde özeti düzelir',
     $eski !== null && $eski['subject'] === $dogruBaslik &&

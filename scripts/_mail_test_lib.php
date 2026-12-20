@@ -18,7 +18,7 @@ ini_set('error_log', sys_get_temp_dir() . '/mail_test_' . getmypid() . '.log');
 // MAIL_TEST_MYSQL_DSN verilirse (örn. 'mysql:host=127.0.0.1;dbname=mailtest;charset=utf8mb4' + MAIL_TEST_MYSQL_USER/PASS) testler GERÇEK
 // MySQL/MariaDB üzerinde koşar (tablolar her çalıştırmada SİLİNİP yeniden kurulur — YALNIZ boş bir test veritabanı verin!).
 // Verilmezse bellek içi SQLite (varsayılan; CI'da ağ/DB gerekmez).
-// MySQL kipinde desteklenenler: mail_outbox · mail_outbox_review · mail_sync · mail_translate · mail_smtp · mail_cron · mail_hardening · mail_imap · mail_view.
+// MySQL kipinde desteklenenler: mail_outbox · mail_outbox_review · mail_sync · mail_smtp · mail_cron · mail_hardening · mail_imap · mail_view.
 // SQLite'a özgü kurgusu olanlar (mail_core: migrate/DDL çevirisi, mail_review: strict-mod tetikleyicisi, mail_ui: tablo-yok senaryoları) yalnız SQLite'ta koşar.
 $MAIL_TEST_MYSQL = (string)(getenv('MAIL_TEST_MYSQL_DSN') ?: '');
 if ($MAIL_TEST_MYSQL !== '') {

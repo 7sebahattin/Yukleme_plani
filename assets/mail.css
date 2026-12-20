@@ -1,181 +1,200 @@
 /* =========================================================
-   assets/mail.css — Mail Merkezi (yalnız mail*.php sayfalarında yüklenir)
-   assets/style.css'e HİÇ dokunmaz → diğer sayfaların mobil düzeni etkilenmez (hesap.css / maliyet.css emsali).
-   Mobil öncelikli: <768 tek panel (liste YA DA mesaj), ≥768 iki panel, ≥1180 üç panel (klasörler sol).
-   Renkler style.css tokenlarından (açık/koyu tema otomatik). Dokunma hedefi ≥ 40px, mobil input 16px.
-   Alt çubuk payı --bn-h ile (sabit px YOK); sabit "Cevapla" çubuğu z-index 450 (< bottomnav 500).
+   assets/mail.css — Mail Merkezi (yalnız mail*.php sayfalarında yüklenir; style.css'e dokunmaz)
+   Webmail düzeni: üstte hesap sekmeleri; <768 tek panel (klasör seçici açılır kutu, liste YA DA okuyucu),
+   768–1179 klasörler + (liste YA DA okuyucu), ≥1180 üç sütun (klasörler · liste · okuyucu).
+   Renkler style.css belirteçlerinden (açık/koyu tema otomatik). Dokunma hedefi ≥ 40px, mobil input 16px.
    ========================================================= */
 [hidden] { display: none !important; }
 
 .mail-kap { min-width: 0; }
 .mail { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .mail > .card { margin: 0; }
-.mail-ust { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.mail-baslik { font-size: 1.25rem; margin: 0; }
-.mail-ust-eylem { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.mail-satir-form { display: inline-flex; gap: 6px; flex-wrap: wrap; margin: 0; }
-.mail-uyari { padding: 10px 12px; border-left: 4px solid var(--warn); background: var(--warn-soft); border-radius: var(--radius-sm); color: var(--text); }
-/* .mail-bilgi düz cümle kutusudur (BLOK): eskiden flex'ti ve cümle içindeki <strong>/<code>/<a> parçaları ayrı sütunlara kırılıyordu.
-   Düğme/form satırı gerekiyorsa içine .mail-bilgi-eylem (flex) konur. */
+.mail-kurulum { padding: 16px; }
+.mail-satir-form { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0; }
+.mail-uyari { padding: 10px 12px; border-left: 4px solid var(--warn); background: var(--warn-soft); border-radius: var(--radius-sm); color: var(--text); overflow-wrap: anywhere; }
+/* .mail-bilgi düz cümle kutusudur (BLOK); düğme satırı gerekiyorsa içine .mail-bilgi-eylem konur. */
 .mail-bilgi { padding: 10px 12px; border: 1px solid var(--border); background: var(--surface-2); border-radius: var(--radius-sm); margin: 8px 0; overflow-wrap: anywhere; }
 .mail-bilgi-eylem { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .mail-ince { color: var(--muted); font-size: .85rem; }
-/* Görsel olarak gizli, ekran okuyucuya açık metin (renk/nokta/! gibi yalnız-görsel işaretlerin metin karşılığı) */
+/* Görsel olarak gizli, ekran okuyucuya açık metin */
 .mail-gizli { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
-.mail-ceviri-not { font-size: .8rem; color: var(--muted); margin: 0 0 8px; }
-.mail-uclu-taraf { flex: 1 1 100%; font-size: .85rem; color: var(--text); }
 .mail-senkron-not { font-size: .82rem; color: var(--muted); }
 .mail-hata-metin { color: var(--danger); }
+.mail-ara-bosluk { margin-top: 12px; }
 
-/* Sol sütun sarmalayıcısı: dar ekranda görünmez (çocukları doğrudan akışa katılır), ≥1180'de gerçek sütun */
-.mail-sol { display: contents; }
-
-/* Çipler (hesap + klasör): yatay kayan şerit — SAYFA yatay taşmaz, şerit kendi içinde kayar */
-.mail-hesaplar, .mail-filtreler { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
-.mail-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 12px; border: 1px solid var(--border);
-    border-radius: 999px; background: var(--card); color: var(--text); text-decoration: none; font-size: .9rem; white-space: nowrap; }
-.mail-chip:hover { border-color: var(--primary); }
-.mail-chip.aktif { background: var(--primary); border-color: var(--primary); color: #fff; }
-.mail-chip.pasif { opacity: .6; }
-.mail-rozet, .mail-say { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 999px; font-size: .75rem; font-weight: 700; text-align: center; line-height: 1.5; }
+/* ───── Üst bar: başlık · hesap sekmeleri · eylemler ───── */
+.mail-ust { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.mail-baslik { font-size: 1.2rem; margin: 0; white-space: nowrap; }
+.mail-ust-eylem { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-left: auto; }
+/* Hesap sekmeleri: şerit kendi içinde yatay kayar (sayfa taşmaz) */
+.mail-sekmeler-hesap { order: 3; flex: 1 1 100%; display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--border);
+    -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.mail-hsekme { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 14px; margin-bottom: -1px;
+    border: 1px solid transparent; border-bottom: 3px solid transparent; border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    color: var(--muted); text-decoration: none; font-weight: 600; font-size: .92rem; white-space: nowrap; }
+.mail-hsekme:hover { color: var(--text); background: var(--surface-2); }
+.mail-hsekme.aktif { color: var(--primary-dark); background: var(--primary-soft); border-bottom-color: var(--primary); }
+html[data-theme="dark"] .mail-hsekme.aktif { color: var(--text); }
+.mail-hsekme.pasif { opacity: .6; }
+.mail-rozet, .mail-say { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 999px; font-size: .74rem; font-weight: 700; text-align: center; line-height: 1.5; }
 .mail-rozet { background: var(--danger); color: #fff; }
 .mail-say { background: var(--primary-soft); color: var(--primary-dark); }
-.mail-chip.aktif .mail-say { background: rgba(255,255,255,.25); color: #fff; }
+html[data-theme="dark"] .mail-say { color: var(--text); }
 .mail-hata-nokta { display: inline-block; width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 50%; background: var(--danger); color: #fff; font-size: .72rem; font-weight: 700; }
 
-.mail-ara { display: flex; gap: 6px; }
-.mail-ara input[type=search] { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text); }
+/* ───── Gövde ızgarası ───── */
+.mail-govde-izgara { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 
-/* Paneller */
-.mail-panes { display: block; min-width: 0; }
-.mail-liste { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.mail-oge { display: block; padding: 11px 14px; border-bottom: 1px solid var(--border); color: var(--text); text-decoration: none; min-width: 0; }
-.mail-oge:last-child { border-bottom: 0; }
-a.mail-oge:hover { background: var(--surface-2); }
-.mail-oge.secili { background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--primary); }
+/* Klasörler */
+.mail-klasorler { min-width: 0; }
+.mail-klasor-ac { display: none; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 8px 12px;
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.mail-k-liste { display: flex; flex-direction: column; gap: 1px; }
+.mail-k { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 10px 6px calc(10px + var(--derin, 0) * 12px);
+    border-radius: var(--radius-sm); color: var(--text); text-decoration: none; font-size: .92rem; min-width: 0; }
+.mail-k:hover { background: var(--surface-2); }
+.mail-k.aktif { background: var(--primary-soft); color: var(--primary-dark); font-weight: 700; }
+html[data-theme="dark"] .mail-k.aktif { color: var(--text); }
+.mail-k-ikon { flex: 0 0 18px; text-align: center; color: var(--muted); font-size: .9rem; }
+.mail-k-ad { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-k--hata .mail-say { background: var(--danger); color: #fff; }
+.mail-k-ayrac { height: 1px; background: var(--border); margin: 6px 4px; }
+.mail-k-baslik { margin: 10px 10px 2px; font-size: .74rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Liste */
+.mail-liste { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; min-width: 0; }
+.mail-liste-ust { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.mail-liste-baslik { margin: 0; font-size: 1rem; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-liste-not { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.mail-ara { display: flex; gap: 6px; flex: 1 1 220px; min-width: 0; }
+.mail-ara input[type=search] { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text); }
+.mail-toplu { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--surface-2); margin: 0; }
+.mail-toplu-tumu { display: inline-flex; align-items: center; justify-content: center; width: 34px; min-height: 36px; cursor: pointer; }
+.mail-toplu-tumu input, .mail-sec input { width: 18px; height: 18px; margin: 0; }
+.mail-tasi { display: inline-flex; gap: 4px; align-items: center; min-width: 0; }
+.mail-tasi select { max-width: 160px; min-height: 34px; padding: 4px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text); font: inherit; font-size: .88rem; }
+.mail-sil:hover { border-color: var(--danger); color: var(--danger); }
+
+.mail-oge-sar { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); }
+.mail-oge-sar:last-of-type { border-bottom: 0; }
+.mail-oge-sar.secili { background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--primary); }
+.mail-sec { flex: 0 0 40px; display: flex; align-items: flex-start; justify-content: center; padding-top: 13px; cursor: pointer; }
+.mail-oge { display: block; flex: 1 1 auto; min-width: 0; padding: 10px 12px 10px 2px; color: var(--text); text-decoration: none; }
+.mail-oge--giden { padding-left: 12px; border-bottom: 1px solid var(--border); }
+.mail-oge--giden.secili { background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--primary); }
+.mail-oge-sar:hover:not(.secili), a.mail-oge--giden:hover { background: var(--surface-2); }
 .mail-oge-ust { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .mail-kim { font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.mail-oge.okunmamis .mail-kim, .mail-oge.okunmamis .mail-konu { font-weight: 700; }
+.okunmamis .mail-kim, .okunmamis .mail-konu { font-weight: 700; }
 .mail-nokta { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); margin-right: 6px; vertical-align: middle; }
 .mail-zaman { font-size: .78rem; color: var(--muted); white-space: nowrap; flex: 0 0 auto; }
-.mail-konu { font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-yildiz { color: var(--warn); }
+.mail-konu { font-size: .93rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-oz { font-size: .82rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-hesap-etiket { margin-left: 6px; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; font-size: .72rem; }
-.mail-durum { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: .72rem; background: var(--surface-2); border: 1px solid var(--border); }
+.mail-durum { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: .72rem; background: var(--surface-2); border: 1px solid var(--border); vertical-align: middle; }
 .mail-durum--failed, .mail-durum--unknown { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
 .mail-durum--pending, .mail-durum--draft, .mail-durum--translated, .mail-durum--approved, .mail-durum--sending { background: var(--warn-soft); border-color: var(--warn); }
 .mail-durum--sent { background: var(--success-soft); border-color: var(--success); }
-.mail-bos { padding: 24px 14px; text-align: center; color: var(--muted); margin: 0; }
-.mail-alt-baslik { margin: 0; padding: 10px 14px; font-size: .85rem; background: var(--surface-2); border-bottom: 1px solid var(--border); }
-.mail-sayfalar { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 10px; border-top: 1px solid var(--border); }
-/* Cevap Bekleyen: toplu işaretleme (onay kutusu satırın DIŞINDA — bağlantı içine kutu konmaz) */
-.mail-toplu { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--surface-2); margin: 0; }
-.mail-toplu-tumu { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; font-size: .88rem; cursor: pointer; }
-.mail-oge-sar { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); }
-.mail-oge-sar:last-child { border-bottom: 0; }
-.mail-oge-sar .mail-oge { flex: 1 1 auto; min-width: 0; border-bottom: 0; padding-left: 2px; }
-.mail-sec { flex: 0 0 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.mail-sec input { width: 20px; height: 20px; margin: 0; }
-.mail-kurtar { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font: inherit; }
+.mail-bos { padding: 28px 14px; text-align: center; color: var(--muted); margin: 0; }
+.mail-sayfalar { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 8px; border-top: 1px solid var(--border); }
 
 /* Okuyucu */
 .mail-okuyucu { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; min-width: 0; }
-.mail-okuyucu-bos { color: var(--muted); text-align: center; padding: 40px 10px; }
-.mail-okuyucu-arac { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.mail-okuyucu-bos { color: var(--muted); text-align: center; padding: 48px 10px; }
+.mail-okuyucu-arac { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
+.mail-arac-form { gap: 6px; }
+/* Okuyucu ikincil işlemleri (okundu/yıldız/sil/cevaplandı) ikon + ipucu; yazı yalnız çok geniş ekranda */
+.mail-arac-form .mail-gizli-dar { display: none; }
+@media (min-width: 1600px) { .mail-arac-form .mail-gizli-dar { display: inline; } }
 .mail-okuyucu-konu { font-size: 1.15rem; margin: 4px 0 8px; overflow-wrap: anywhere; }
-.mail-meta { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 10px; font-size: .86rem; }
+.mail-meta { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 2px 10px; margin: 0 0 10px; font-size: .86rem; }
 .mail-meta dt { color: var(--muted); }
 .mail-meta dd { margin: 0; overflow-wrap: anywhere; }
 .mail-ekler { list-style: none; margin: 0 0 10px; padding: 8px 10px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); font-size: .88rem; }
 .mail-ekler li { padding: 3px 0; overflow-wrap: anywhere; }
 .mail-ek-boyut { color: var(--muted); font-size: .8rem; margin-left: 4px; }
-.mail-sekmeler { display: flex; gap: 4px; border-bottom: 2px solid var(--border); margin: 6px 0 10px; }
-.mail-sekmeler a { padding: 9px 14px; min-height: 40px; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -2px; font-weight: 600; }
-.mail-sekmeler a.aktif { color: var(--primary); border-bottom-color: var(--primary); }
 .mail-metin { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
 .mail-metin--ham { white-space: pre-wrap; font-family: inherit; margin: 0; }
-.mail-govde { display: block; width: 100%; height: 62vh; min-height: 280px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card, #fff); }
+.mail-govde { display: block; width: 100%; height: 62vh; min-height: 280px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
 html[data-theme="dark"] .mail-govde { background: #161d27; color-scheme: dark; }
 .mail-thread { margin-top: 12px; font-size: .88rem; }
 .mail-thread ul { margin: 6px 0 0; padding-left: 18px; }
-.mail-cevapbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.mail-cevapbar-not { font-size: .8rem; color: var(--muted); }
-.mail-cevap-yok { margin: 14px 0 0; }
-.mail-yaz { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.mail-yaz label { font-weight: 600; font-size: .9rem; }
-.mail-yaz textarea, .mail-yaz select { width: 100%; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text); font: inherit; box-sizing: border-box; }
-.mail-yaz textarea { min-height: 140px; resize: vertical; }
-.mail-onay-secenek { display: flex; gap: 8px; align-items: center; font-weight: 400 !important; }
-/* Onay kutuları: kapsayıcı SORGUSU okuyucu panelinin gerçek genişliğine bakar (ekran genişliğine DEĞİL) — yan yana ancak her kutuya
-   ~300px düşüyorsa; aksi hâlde alt alta (eskiden ≥768'de 127-229px'lik dar kutular çıkıyordu). Kapsayıcı yalnız bu sarmalayıcıdır:
-   .mail-okuyucu'ya container-type vermek position:fixed Cevapla çubuğunu bozardı (layout containment). */
-.mail-onay-kap { container-type: inline-size; }
-.mail-onay-kutular { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 10px 0; }
-@container (min-width: 620px) { .mail-onay-kutular { grid-template-columns: 1fr 1fr; } }
-.mail-onay-kutu { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface-2); min-width: 0; }
-.mail-onay-kutu--cikis { border-color: var(--primary); background: var(--primary-soft); }
-.mail-onay-kutu h3 { margin: 0 0 6px; font-size: .78rem; letter-spacing: .04em; color: var(--muted); }
-.mail-onay-metin { font-size: .95rem; }
-.mail-onay-form { margin: 12px 0; padding: 12px; border: 2px solid var(--primary); border-radius: var(--radius-sm); }
-.mail-onay-not { margin: 0 0 10px; font-size: .88rem; }
-.mail-onayla { min-height: 48px; width: 100%; font-size: 1rem; }
-.mail-cevapla[disabled] { opacity: .6; cursor: not-allowed; }
+.mail-cevap-yok { margin: 0 0 10px; }
+.mail-onay-not { margin: 0 0 10px; font-size: .88rem; flex: 1 1 100%; }
+
+/* Yazma penceresi */
+.mail-yaz { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.mail-yaz-alan { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 8px; }
+.mail-yaz-alan > label { font-weight: 600; font-size: .88rem; color: var(--muted); }
+.mail-yaz input[type=text], .mail-yaz textarea, .mail-yaz select { width: 100%; padding: 9px 11px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+    background: var(--card); color: var(--text); font: inherit; box-sizing: border-box; }
+.mail-yaz textarea { min-height: 240px; resize: vertical; line-height: 1.5; }
+.mail-yaz select:disabled { opacity: .8; }
+.mail-yaz-cc > summary { cursor: pointer; font-size: .86rem; color: var(--primary); padding: 2px 0 2px 72px; }
+.mail-yaz-cc[open] { display: flex; flex-direction: column; gap: 8px; }
+.mail-yaz-ekler { border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: 8px 10px; margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.mail-yaz-ekler legend { font-weight: 600; font-size: .85rem; padding: 0 4px; }
+.mail-yaz-ekler label { overflow-wrap: anywhere; }
+.mail-yaz-ek-sil { margin-left: 8px; color: var(--muted); font-size: .82rem; white-space: nowrap; }
+.mail-yaz-dosya input[type=file] { min-width: 0; max-width: 100%; }
+.mail-yaz-dosya .mail-ince { grid-column: 2; }
+.mail-yaz-alt { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; border-top: 1px solid var(--border); }
+.mail-onay-secenek { display: flex; gap: 8px; align-items: center; font-size: .9rem; }
 
 /* ───── Mobil (<768): tek panel ───── */
 @media (max-width: 767px) {
-    .mail input, .mail select, .mail textarea { font-size: 16px; }   /* iOS zoom önleme */
-    .mail--detay .mail-liste, .mail--detay .mail-hesaplar, .mail--detay .mail-filtreler, .mail--detay .mail-ara,
-    .mail--detay .mail-ust, .mail--detay .mail-senkron-not { display: none; }
+    .mail input, .mail select, .mail textarea, .mail-yaz input[type=text], .mail-yaz textarea, .mail-yaz select { font-size: 16px; }   /* iOS zoom önleme */
+    .mail-js .mail-klasor-ac { display: flex; }
+    .mail-js .mail-klasorler:not(.acik) .mail-k-liste { display: none; }
+    .mail-klasorler.acik .mail-k-liste { margin-top: 6px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+    .mail-k { min-height: 44px; }
+    .mail--detay .mail-liste, .mail--detay .mail-klasorler, .mail--detay .mail-sekmeler-hesap, .mail--detay .mail-senkron-not, .mail--detay .mail-ust { display: none; }
     .mail--liste .mail-okuyucu { display: none; }
-    .mail--detay .mail-okuyucu--bar { padding-bottom: 76px; }   /* sabit Cevapla çubuğunun altında kalmasın (çubuk yoksa boşluk da yok) */
-    .mail-toplu .btn { flex: 1 1 auto; min-height: 44px; }
-    .mail-cevapbar { position: fixed; left: 0; right: 0; z-index: 450; padding: 10px 16px; background: var(--card); border-top: 1px solid var(--border);
-        bottom: calc(var(--bn-h) + env(safe-area-inset-bottom, 0px)); }
-    .mail-cevapbar .btn { flex: 1 1 auto; min-height: 44px; }
-    .mail-cevapbar-not { display: none; }
-    .mail-ust-eylem .btn { min-height: 40px; }
+    .mail-ust-eylem .mail-gizli-dar, .mail-okuyucu-arac .mail-gizli-dar { display: none; }
+    .mail-ust-eylem .btn, .mail-okuyucu-arac .btn, .mail-toplu .btn { min-height: 40px; }
+    .mail-okuyucu-arac .btn { min-width: 44px; padding-left: 11px; padding-right: 11px; justify-content: center; }
+    .mail-okuyucu-arac .mail-tasi select { max-width: 116px; }
+    .mail-tasi select { max-width: 130px; min-height: 40px; }
+    .mail-yaz-alan { grid-template-columns: 1fr; gap: 2px; }
+    .mail-yaz-cc > summary { padding-left: 0; }
+    .mail-yaz-dosya .mail-ince { grid-column: 1; }
+    .mail-yaz-alt .btn { flex: 1 1 auto; min-height: 44px; }
+    .mail-govde { height: 70vh; }
 }
 
-/* ───── Tablet+ (≥768): liste + mesaj yan yana ───── */
+/* ───── Tablet+ (≥768): klasörler sol sütun + (liste YA DA okuyucu) ───── */
 @media (min-width: 768px) {
-    .mail-onayla { width: auto; min-width: 260px; }
-    .mail-geri { display: none; }
-    .mail-panes { display: grid; grid-template-columns: minmax(250px, 330px) minmax(0, 1fr); gap: 12px; align-items: start; }
-    .mail-liste { max-height: calc(100vh - 230px); overflow-y: auto; position: sticky; top: 8px; }
-    .mail-okuyucu { min-height: 300px; }
-    .mail-cevapbar { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .mail-govde-izgara { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 12px; align-items: start; }
+    .mail-klasorler { position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow-y: auto; }
+    .mail--detay .mail-liste { display: none; }
+    .mail--liste .mail-okuyucu { display: none; }
+    .mail-okuyucu { min-height: 320px; }
+    .mail-toplu .mail-gizli-dar { display: none; }
 }
-
-/* Onay/cevap paneli açıkken liste daralır (okuyucuya yer): iki metin kutusu rahat okunsun */
-@media (min-width: 768px) {
-    .mail--onay .mail-panes { grid-template-columns: minmax(220px, 270px) minmax(0, 1fr); }
-}
-/* Tablet (768–899): yapışkan üst bar (~57px) görünür; yapışkan liste onun ALTINA kayıp örtülmesin (≥900'de üst bar yok → 8px) */
+/* Tablet (768–899): yapışkan üst bar (~57px) görünür; yapışkan sütun onun ALTINA kayıp örtülmesin */
 @media (min-width: 768px) and (max-width: 899px) {
-    .mail-liste { top: 69px; max-height: calc(100vh - 69px - 24px); }
+    .mail-klasorler { top: 69px; max-height: calc(100vh - 69px - 24px); }
 }
 
-/* ───── Geniş (≥1180): klasörler sol sütun ───── */
+/* ───── Geniş (≥1180): üç sütun ───── */
 @media (min-width: 1180px) {
-    .mail { display: grid; grid-template-columns: 210px minmax(0, 1fr); column-gap: 14px; row-gap: 10px; align-items: start; }
-    .mail > .card, .mail-ust, .mail-uyari { grid-column: 1 / -1; }
-    .mail-sol { display: flex; flex-direction: column; gap: 10px; grid-column: 1; grid-row: 2 / span 2; min-width: 0; }
-    .mail-hesaplar, .mail-filtreler { flex-direction: column; overflow: visible; }
-    .mail-ara { grid-column: 2; grid-row: 2; }
-    .mail-panes { grid-column: 2; grid-row: 3; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); }
-    .mail--onay .mail-panes { grid-template-columns: minmax(240px, 290px) minmax(0, 1fr); }
-    .mail-chip { justify-content: space-between; border-radius: var(--radius-sm); }
+    .mail-govde-izgara { grid-template-columns: 196px minmax(300px, 380px) minmax(0, 1fr); }
+    .mail--detay .mail-liste, .mail--liste .mail-okuyucu { display: block; }
+    .mail-liste { position: sticky; top: 8px; max-height: calc(100vh - 24px); overflow-y: auto; }
+    .mail-geri { display: none; }
+    .mail-liste-ust { position: sticky; top: 0; z-index: 2; background: var(--card); }
 }
 
-/* Mail Hesapları: hesap satırının düğmeleri — masaüstünde yan yana sarar; mobilde satır KART olur, düğmeler tam genişlik
-   (eskiden 390px'te "Bağlantıyı Test Et"/"Pasifleştir" tablo kenarında kesiliyordu). */
-.mail-komut { display: block; margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface-2, rgba(127,127,127,.12)); font-size: .85rem; overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }
+/* Mail Hesapları sayfası (mail_hesaplar.php): satır düğmeleri; mobilde satır KART olur, düğmeler tam genişlik. */
+.mail-komut { display: block; margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); font-size: .85rem; overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }
 .mail-hesap-eylem { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .mail-hesap-eylem form { margin: 0; }
 @media (max-width: 767px) {
     .mail-hesap-tablo thead { display: none; }
     .mail-hesap-tablo, .mail-hesap-tablo tbody, .mail-hesap-tablo tr, .mail-hesap-tablo td { display: block; width: 100%; box-sizing: border-box; }
-    .mail-hesap-tablo tr { padding: 10px 12px; border-bottom: 1px solid var(--border, #e2e8f0); }
+    .mail-hesap-tablo tr { padding: 10px 12px; border-bottom: 1px solid var(--border); }
     .mail-hesap-tablo tr:last-child { border-bottom: 0; }
     .mail-hesap-tablo td { padding: 2px 0; border: 0; overflow-wrap: anywhere; }
     .mail-hesap-tablo td:first-child { font-weight: 600; }
@@ -183,19 +202,11 @@ html[data-theme="dark"] .mail-govde { background: #161d27; color-scheme: dark; }
     .mail-hesap-eylem > a, .mail-hesap-eylem > form { flex: 1 1 100%; }
     .mail-hesap-eylem .btn { width: 100%; min-height: 44px; }
 }
-@media (prefers-reduced-motion: no-preference) { .mail-chip, .mail-oge { transition: background-color .12s, border-color .12s; } }
+@media (prefers-reduced-motion: no-preference) { .mail-k, .mail-hsekme, .mail-oge-sar { transition: background-color .12s, border-color .12s; } }
 
-/* Dalga 3B: konunun Türkçesi (yalnız konu çevrilince ya da tam çeviriden sonra) */
-.mail-konu-tr { font-size: .8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mail-konu-tr--okuyucu { white-space: normal; overflow-wrap: anywhere; margin: -4px 0 8px; font-size: .9rem; }
-
-/* Masaüstü %80 ölçek yoğunluğu (mail_ui_smoke.js yükseklik kuralları korunur) */
+/* Masaüstü %80 ölçek yoğunluğu */
 @media screen and (min-width: 900px) {
-    .mail-ara input[type=search] { padding: 7px 10px; min-height: 34px; }
-    .mail-oge { padding: 8px 11px; min-height: 44px; }
-    .mail-chip { min-height: 40px; padding: 6px 10px; }
-    form.mail-yaz button[type=submit],
-    .mail-okuyucu .mail-satir-form button { min-height: 40px; }
-    .mail-onayla { min-height: 44px; }
+    .mail-ara input[type=search] { min-height: 34px; }
+    .mail-oge { min-height: 44px; }
+    form.mail-yaz button[type=submit], .mail-okuyucu .mail-satir-form button, .mail-okuyucu-arac .btn { min-height: 36px; }
 }
-

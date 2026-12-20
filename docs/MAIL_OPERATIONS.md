@@ -10,12 +10,12 @@ Mimari kararlar: `docs/MAIL_CENTER_AGENT_BRIDGE.md`.
 2. `config/local.php` (git'e girmez) içine ekle: `define('MAIL_MASTER_KEY', '<çıktı>');`
    İzin: `chmod 600 config/local.php` (cPanel Dosya Yöneticisi → İzinler: 600 ya da 640). Herkesçe okunabilir (o+r) ise
    Mail Hesapları ekranı uyarı gösterir.
-3. **Tabloları kur:** yönetici → `migrate.php` → "Mail Merkezi — Tablolar" kartı (yalnız açık karar sonrası; 7 tablo, yalnız `CREATE TABLE IF NOT EXISTS`, mevcut tablolara dokunmaz).
-4. **Hesap ekle:** Mail → Mail Hesapları. Gmail/Outlook için normal parola değil **uygulama şifresi** gerekir. Ardından "Bağlantıyı Test Et".
-5. **Kullanıcı ata:** hesabı görecek kullanıcıları işaretle (atama yoksa yalnız yönetici görür — fail-closed). Rollerde `mail.read/reply/send/admin` yetkilerini ver.
+3. **Tabloları kur:** yönetici → `migrate.php` → "Mail Merkezi — Tablolar" kartı (yalnız açık karar sonrası; 7 tablo, yalnız `CREATE TABLE IF NOT EXISTS`, mevcut tablolara dokunmaz), ardından **"Mail Merkezi — Webmail (v2)"** kartı (klasörler, taşı/sil, yıldız, Cc/Bcc/ek, sipariş taraması işareti; bkz. §8).
+4. **Hesap ekle:** Mail → Mail Hesapları. **Şirket içi model: hesabı YALNIZ yönetici (`mail.admin`) ekler; eklenen AKTİF posta kutularını Roller'de `mail.read` izni olan HERKES görür.** Gmail/Outlook için normal parola değil **uygulama şifresi** gerekir. Ardından "Bağlantıyı Test Et".
+5. **Yetki:** Rollerde `mail.read/reply/send` yetkilerini ver. Hesap yönetimi için `mail.admin`. OGL/Frugro siparişlerinin okunacağı hesapta yönetici **"Sipariş taramasına aç"** kutusunu işaretler; işaretli hesaplar OTOMATİK taranır (§8). Eski hesap ↔ kullanıcı atamaları (`mail_account_users`) artık okunmaz.
 6. **Cron (cPanel → Cron Jobs; SSH gerekmez):**
    `*/5 * * * * php /home/<hesap>/<site-klasoru>/scripts/mail_sync_cron.php >> /dev/null 2>&1`
-   Çıktı satırları: `OK` / `FAIL` / `BUSY` / `BEKLE` / `CEVIRI` / `UYARI`. Çıkış kodu 1 yalnız hiçbir hesap başarılı değilse.
+   Çıktı satırları: `OK` / `FAIL` / `BUSY` / `BEKLE` / `UYARI`. Çıkış kodu 1 yalnız hiçbir hesap başarılı değilse.
    Doğru komutun tam yolu Mail Hesapları ekranındaki cron uyarısında hazır yazılı gelir (kopyalanabilir kutu).
    cPanel'de `php` komutu CGI ikilisi olabilir (`PHP_SAPI = cgi-fcgi`); betik bunu da kabul eder (yalnız web isteği reddedilir).
    **Kalp atışı:** her cron çalışması `storage/mail/.cron_kalp.json`'a zaman + sonuç satırlarını yazar (0600, sır içermez;
@@ -25,21 +25,7 @@ Mimari kararlar: `docs/MAIL_CENTER_AGENT_BRIDGE.md`.
    - *"Cron çalışıyor ama hata veriyor: FAIL …"* → cron çalışıyor; neden mesajda (DB, anahtar, tablolar, kilit izni).
    - *"Cron çalışıyor; hesap … bekletiliyor"* → bir hesap art arda hata verdiği için geri çekilmede (5 dk → 6 sa);
      son hata "Senkron durumu ve günlüğü" bölümünde. Düzeltince "⟳ Şimdi senkronla" beklemeyi atlar.
-7. **Çeviri (isteğe bağlı, varsayılan KAPALI):** `config/local.php`'de `MAIL_TRANSLATE_PROVIDER` (`deepseek|deepl|libretranslate|mymemory`) + gerekli anahtar/adres sabitleri.
-   Açıldığında mail metni (hesabın kimliği/alıcı-gönderen başlıkları/ekler hariç) üçüncü taraf servise gider — KVKK/ticari sır açısından karar sahibindedir. Hesap bazında ayrıca "Bu hesapta çeviriye izin ver" işaretlenir.
-   **v369 — çeviri yalnız istek üzerine (sahip kararı, token tasarrufu):** gelen mailler cron ile OTOMATİK çevrilmez; kullanıcı mailde **"Türkçeye çevir"**e basınca yalnız o mail gönderilir. Eski davranış (cron kuyruğu) gerekirse `config/local.php`'de `define('MAIL_TRANSLATE_AUTO', true);` ile açılır. Cevap çevirisi zaten kullanıcının "önizle" tıklamasıyla yapılır.
-   **v370 — "Yalnız konuyu çevir", harcama sayacı, günlük sınır, sözlük:**
-   - Okuyucuda "Türkçeye çevir"in yanında **Yalnız konuyu çevir**: yalnız konu satırı (en çok 300 karakter) tek çağrıyla gider, yalnız `subject_tr` yazılır (`tr_status`/`body_tr` değişmez; tam çeviri sonradan çalışır ve `subject_tr`'yi günceller). Okuyucuda orijinal konunun altında, listede satırın altında soluk Türkçe konu görünür. Mail zaten hedef dildeyse sağlayıcıya gidilmez. Denetim kaydı `mail_translate_subject` (yalnız mail id + karakter sayısı).
-   - **Harcama sayacı** (şema yok): `storage/mail/.translate_usage.json` (0600, 60 gün; yalnız SAYILAR — sağlayıcı, gönderilen karakter, çağrı, hata, DeepSeek `usage` token'ları; mail içeriği/konu/adres ASLA yazılmaz). Mail Hesapları → Çeviri bölümünde bugün / bu ay toplamı ve sınır görünür. DeepSeek dışı sağlayıcılar token bildirmez (yalnız karakter). Hatalı çağrı karakter/token SAYILMAZ (yalnız hata sayacı).
-   - **Günlük sınır** (isteğe bağlı): `config/local.php` → `define('MAIL_TRANSLATE_GUNLUK_LIMIT', 50000);` = günde en çok bu kadar KARAKTER (tanımsız/0 = sınırsız). Sınır aşılacaksa istek sağlayıcıya GİTMEDEN reddedilir (net Türkçe mesaj): "Türkçeye çevir", "Yalnız konuyu çevir", cevap önizlemesi (Türkçe taslak korunur, çeviri elle girilebilir) ve otomatik kuyruk (`gunluk_limit`, mailler pending kalır). Gövde+konu toplamı baştan denetlenir (yarım çeviri olmaz). Kontrol–yazma arası atomik değildir: eşzamanlı iki istek sınırı bir parça aşabilir (yumuşak sınır). Gün yerel saate göre döner.
-   - **Ticari sözlük:** DeepSeek sistem istemine sabit kısa sözlük eklenir (`MAIL_CEVIRI_SOZLUK`, config/mail_translate.php: palet/kasa/CMR/fitosanitar sertifika/GTİP/brüt-net kg/plaka/Kapya-Çarliston biber/domates/salatalık/limon/mandalina/nar; TR–EN–RU). Her çağrıda ~150 token ekler.
-   **DeepSeek:** `config/local.php` dosyasına (mevcut `MAIL_MASTER_KEY` tanımını SİLMEDEN) şunları ekleyin:
-   ```php
-   define('MAIL_TRANSLATE_PROVIDER', 'deepseek');
-   define('MAIL_TRANSLATE_KEY', 'BURAYA_DEEPSEEK_API_ANAHTARINIZ');
-   ```
-   Anahtarı ChatGPT/Claude/GitHub/ekran görüntüsü ile paylaşmayın; yalnız sunucudaki gitignore'lu yerel dosyaya yazın. `MAIL_TRANSLATE_KEY` başka sağlayıcı için tanımlıysa ikinci kez `define` kullanmayın; mevcut tanımı güncelleyin. DeepSeek Flash (`deepseek-flash`) düşük maliyetli *non-thinking* kipte `https://api.deepseek.com/chat/completions` üzerinden çalışır; **ücretsiz değildir**, token kullanımı için API bakiyesi gerekir. SMTP/IMAP şifreleri ve ekler gönderilmez; fakat e-posta gövdesindeki ticari/sözleşmesel bilgiler DeepSeek'e gönderilir (yurt dışına veri aktarımı riskini değerlendirin). Dış servis çalışmasa bile orijinal mail okunabilir, taslak korunur; gönderimde insan onayı zorunludur.
-   **Başlatma:** `config/local.php` kaydedildikten sonra Mail → Mail Hesapları bölümündeki `DeepSeek Bağlantısını Test Et` düğmesine tıklayın (yalnız sabit örnek `Good morning.` API'ye gönderilir, gerçek müşteri verisi gitmez; küçük bir API ücreti oluşabilir). Test başarılıysa hesaba `Düzenle` → `Bu hesapta çeviriye izin ver` kutusunu işaretle, `Hedef dil: tr` bırak ve kaydet. Ardından ilgili mailde `Türkçeye çevir` kullan (`MAIL_TRANSLATE_AUTO` açıksa cron da çevirir; 7 günden eski pending kayıtlar o kuyruktan çıkar). Başlangıçta tek hesapla dene, sonra diğer hesaplarda aç.
+7. **Çeviri:** v678'de KALDIRILDI (bkz. §7).
 
 **Veritabanı gereksinimi:** MySQL ≥ 5.7 ya da MariaDB ≥ 10.2 (tablolar açık `ROW_FORMAT=DYNAMIC` ile kurulur; geniş sütunlar için gerekli). Eski sürümde `migrate.php` kartı ilgili tabloda hata satırı gösterir, mevcut verilere dokunulmaz.
 
@@ -84,10 +70,30 @@ Not: şifre blob'u biçimi `v1:<anahtar kimliği>:<base64>`; anahtar kimliği ya
 | `TLS el sıkışması başarısız` | Sertifika doğrulanamıyor (süresi dolmuş/yanlış host adı) | Sağlayıcının doğru host adını kullan; doğrulamayı kapatma |
 | Mailler gelmiyor ama hata yok | Cron çalışmıyor ya da hesap geri çekilmede | Mail Hesapları üstündeki cron uyarısı hangisi olduğunu söyler (kalp atışı); komut orada hazır |
 | "cron durmuş olabilir" (eski sürüm) ama cron kurulu | Eski uyarı yalnız senkron günlüğüne bakıyordu; hesap geri çekilmedeyken günlük satırı yazılmaz | Güncel sürümde kalp atışı ile ayrılır |
-| Çeviri "beklemede" kalıyor | Sağlayıcı kapalı ya da kota doldu | Bölüm 1/7; kota 6 sa duraklatılır |
-| "Çift gönderim engellendi" | Aynı cevap zaten onaylanmış/gönderilmiş | Beklenen davranış |
+| Klasörler / Taşı / Sil görünmüyor | Webmail (v2) şeması kurulmamış | migrate.php › "Mail Merkezi — Webmail (v2)" |
+| Kullanıcı hiç posta kutusu görmüyor | Rolde `mail.read` yok ya da hesap pasif | Roller'den `mail.read` ver / hesabı aktif yap |
+| OGL/Frugro "Mailden al" bir kutuyu taramıyor | Hesapta "Sipariş taramasına aç" kapalı | Yönetici Mail Hesapları'nda işaretler |
+| "Çift gönderim engellendi" | Aynı mail zaten gönderilmiş/gönderiliyor (aynı form iki kez gönderildi) | Beklenen davranış |
 
 ## 6. Siparişler "Mailden al" (v378) — cron bağımlılığı
 
 Siparişler sayfasındaki **Sipariş sorgula** (sipariş PO + fiyat onayı PC; ortak gönderen) ve **Lojistik sorgula** düğmeleri posta kutusunu canlı taramaz; cron'un doldurduğu `mail_messages` kayıtlarından son 15 günün aday maillerini seçer ve yalnız PDF ekini o an IMAP'tan (salt okunur, `BODY.PEEK`) çeker. Cron durmuşsa yeni mailler henüz DB'de olmaz — sonuç kartı "en son N dk önce senkronlandı" uyarısı verir (çözüm Mail Hesapları'ndaki cron uyarısıdır). Ayar (hangi posta kutuları, hangi gönderen adresleri) `Siparişler › Ayarlar › 📧 Mail sorgu ayarları` kartındadır; gönderen adresleri DB'de (hks_kv) saklanır, repoda yoktur. Mailde "X adına Y" görünüyorsa iki adres de eklenmelidir.
 
+
+## 7. Çeviri — KALDIRILDI (v678, sahip kararı)
+
+Türkçe çeviri sistemi (DeepSeek/DeepL/LibreTranslate/MyMemory, "Türkçeye çevir", cevap önizle→onayla) tamamen kaldırıldı; `config/mail_translate.php` silindi. `config/local.php`'deki `MAIL_TRANSLATE_*` sabitleri artık okunmaz (silinebilir). Veritabanındaki `subject_tr`, `body_tr`, `tr_*`, `translate_enabled`, `target_lang` kolonları SİLİNMEDİ (ALTER yok); eski çevrilmiş mailin `body_tr`'si yalnız "📝 Beyan Taslağı" metni için okunur.
+
+## 8. Webmail (v2) — klasörler, şirket içi hesaplar, doğrudan gönderim
+
+**Kurulum:** migrate.php › "Mail Merkezi — Webmail (v2)" kartı (`config/mail_v2_sema.php`; yeni tablolar `mail_folders`, `mail_outbox_ekler`; `mail_accounts`/`mail_messages`/`mail_outbox`'a yalnız kolon ekler). Kurulmadan ekran çalışır ama klasör ağacı, taşı/sil, yıldız, Cc/Bcc/ek ve sipariş taraması işareti kapalıdır (yöneticiye migrate notu görünür).
+
+**Şirket içi model (sahip kararı 2026-12-20):** hesapları yalnız yönetici (`is_admin` ya da `mail.admin`) ekler/düzenler (Mail Hesapları sayfası yalnız ona açık). `mail.read` izni olan HER kullanıcı tüm AKTİF posta kutularını görür (`mail_gorunur_hesap_idleri`); yönetici pasif hesapları da görür. Hesap başına kullanıcı ataması YOK; `owner_user_id` kolonu v2 şemasından çıkarıldı; eski `mail_account_users` tablosu durur ama okunmaz. Giden kutusundaki hatalı/belirsiz/gönderilen kayıtları o kutuyu gören herkes görür; **taslaklar yalnız yazanına ve yöneticiye** görünür. Mail silme / taşıma / Çöp'ten kalıcı silme `mail.read` izni olan herkese açıktır (sahip kararı).
+
+**Sipariş taraması:** OGL/Frugro "Mailden al" + cron yalnız `siparis_tara = 1` hesapları tarar (kullanıcıdan bağımsız); Siparişler/Frugro Ayarlar'da ayrıca kutu SEÇİLMEZ (salt okunur liste). Sipariş sonucu herkese görünür; "Maili aç" Mail Merkezi izni olana açılır, diğerine "Mail Merkezi izniniz yok".
+
+**Klasör senkronu:** gelen kutusu + Gönderilmiş + Taslak + Çöp + İstenmeyen + Arşiv + özel klasörler (`mail_folders`, SPECIAL-USE ya da ad tahmini). Okunmamış rozeti ve Cevap Bekleyen sayacı yalnız GELEN klasörünü sayar. Sipariş aday sorgusu (OGL/Frugro Mailden al, cron) silinmiş mailleri ve Çöp / İstenmeyen / Taslak klasörlerini dışlar; Gelen, Arşiv ve özel klasörler ("OGL", "Frugro 2026-2027" gibi) taranır. Kalıcı silme sunucu UIDPLUS desteklemiyorsa yapılmaz (mail silinmez, uyarı çıkar).
+
+**Sunucuya yansıyan işlemler** (`config/mail_imap_yaz.php`, `MailImapYazici`): okundu/okunmadı/yıldız = `UID STORE`; taşı = `UID MOVE` (yoksa COPY + EXPUNGE yalnız UIDPLUS ile); sil = Çöp'e taşı; Çöp'te sil = kalıcı (onaylı). Satırlar ASLA silinmez: taşımada satır yerinde güncellenir (COPYUID), kalıcı silmede `deleted_at` işaretlenir (sipariş/audit bağları kopmaz). Senkron yolu salt okunur kalır (EXAMINE/BODY.PEEK).
+
+**Yazma:** Yeni mail / Yanıtla / Tümünü yanıtla / İlet; çoklu Kime + Cc/Bcc, ek (en çok 20 dosya, toplam 20 MB; iletilen ekler IMAP'tan alınır), düz metin + hesap imzası. **Doğrudan Gönder** (önizleme/onay adımı yok); çift gönderim koruması (idempotency anahtarı, atomik sahiplenme) ve `unknown` güvencesi aynen geçerli. "Taslak kaydet" giden kutusunda taslak tutar. Yazılan metin tarayıcıda yedeklenir; oturum düşüp gönderim reddedilirse "Yedeği geri yükle" çıkar.

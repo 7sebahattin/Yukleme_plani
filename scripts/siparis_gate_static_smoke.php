@@ -436,6 +436,18 @@ $dbtK = kod_oku('config/siparis_debit.php');
 ok('v529 debit: ödeme/belge satırı açmaz (siparis_odeme_ekle / siparis_belgeler INSERT yok)', !str_contains($dbtK, 'siparis_odeme_ekle(') && !preg_match('/INSERT\s+INTO\s+siparis_belgeler/i', $dbtK));
 ok('v529 Ödemeler sayfası kesinti formu siparis_kesinti.php\'ye multipart POST', str_contains(oku('siparis_odemeler.php'), 'action="siparis_kesinti.php" enctype="multipart/form-data"'));
 
+echo "\n=== Mail şirket içi modeli (2026-12-20): sipariş taraması + Maili aç ===\n";
+$frgK = kod_oku('config/frugro_mail.php'); $ortK = kod_oku('_siparis_ortak.php'); $otoK = kod_oku('config/siparis_mail_oto.php');
+ok('tarama kapsamı TEK yardımcıda: siparis_mail_tarama_kapsami → mail_siparis_hesap_idleri (kullanıcıdan bağımsız)',
+    (bool)preg_match('/function siparis_mail_tarama_kapsami\(PDO \$pdo, int \$uid\): array\s*\{\s*return mail_siparis_hesap_idleri\(\$pdo\);\s*\}/', $sm));
+ok('OGL + Frugro adım fonksiyonları kapsamı her adımda siparis_mail_tarama_kapsami ile yeniden hesaplar (kullanıcı görünürlüğü değil)',
+    substr_count($sm, 'siparis_mail_tarama_kapsami($pdo, $uid)') >= 2 && str_contains($frgK, 'siparis_mail_tarama_kapsami($pdo, $uid)') && !str_contains($frgK, '$gorunur = mail_gorunur_hesap_idleri('));
+ok('ayar listesi + cron siparis_tara=1 hesaplarla sınırlı (siparis_mail_hesaplar)', str_contains($sm, "mail_hesap_v2_mi(\$pdo) ? ' AND siparis_tara = 1' : ''") && str_contains($otoK, 'siparis_mail_hesaplar($pdo)'));
+ok('işaretli kutular OTOMATİK: OGL + Frugro ayar_oku hesaplar = mail_siparis_hesap_idleri (v2)', substr_count($sm, '$isaretli = mail_hesap_v2_mi($pdo) ? mail_siparis_hesap_idleri($pdo) : null;') === 1
+    && str_contains($frgK, '$isaretli = mail_hesap_v2_mi($pdo) ? mail_siparis_hesap_idleri($pdo) : null;'));
+ok('"Maili aç" yalnız Mail Merkezi\'nde görene; değilse "Mail Merkezi izniniz yok" (OGL + Frugro sonuç kartı)', str_contains($ortK, 'Mail Merkezi izniniz yok') && str_contains($ortK, 'mail_siparis_hesap_idleri($pdo)')
+    && str_contains($frgK, 'Mail Merkezi izniniz yok') && str_contains($frgK, 'mail_siparis_hesap_idleri($pdo)') && !str_contains($ortK . $frgK, 'mail_kisisel_mi'));
+
 echo "\n";
 printf("%d geçti, %d başarısız\n", $pass, $fail);
 exit($fail === 0 ? 0 : 1);

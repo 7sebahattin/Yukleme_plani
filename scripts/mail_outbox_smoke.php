@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/mail_outbox_smoke.php — Cevap onayı + SMTP + at-most-once durum makinesi (M5)
+// scripts/mail_outbox_smoke.php — Cevap onayı + SMTP + at-most-once durum makinesi (M5; F4: çeviri kaldırıldı, gövde = yazılan metin)
 // Sahte SMTP/IMAP + bellek içi SQLite. Görev §12: gönder'e basmadan SMTP yok · çift gönderim engelli ·
 // aynı cevap iki kez gönderilemez · thread başlıkları doğru · credential/log sızıntısı yok.
 //   php scripts/mail_outbox_smoke.php   → çıkış kodu 0 = tüm testler geçti
@@ -10,22 +10,16 @@ require_once $ROOT . '/config/mail_imap.php';
 require_once $ROOT . '/config/mail_mime.php';
 require_once $ROOT . '/config/mail_sync.php';
 require_once $ROOT . '/config/mail_view.php';
-require_once $ROOT . '/config/mail_translate.php';
 require_once $ROOT . '/config/mail_smtp.php';
 require_once $ROOT . '/config/mail_outbox.php';
+require_once $ROOT . '/config/mail_yaz.php';
+require_once $ROOT . '/config/mail_webmail.php';
 require_once __DIR__ . '/_mail_fake_smtp.php';
 require_once __DIR__ . '/_mail_fake_imap.php';
 
 $db = db(); mail_test_diger_tablolar($db); mail_test_sema_kur($db); mail_test_anahtar_kur();
 $NOW = strtotime('2026-10-06 12:00:00');
 
-final class SahteSag implements MailTranslationProviderInterface {
-    public array $cagrilar = []; public $davranis;
-    public function __construct(?callable $d = null) { $this->davranis = $d ?? fn($m, $k, $h) => ['metin' => strtoupper($h) . ': ' . $m, 'tespit' => 'tr']; }
-    public function ad(): string { return 'sahte'; }
-    public function parcaLimiti(): int { return 4000; }
-    public function cevir(string $metin, ?string $kaynak, string $hedef): array { $this->cagrilar[] = [$metin, $kaynak, $hedef]; return ($this->davranis)($metin, $kaynak, $hedef); }
-}
 function hesap(string $e, array $ek = []): int {
     global $db;
     return mail_hesap_kaydet(array_merge(['label' => $e, 'email' => $e, 'imap_host' => 'i.t.com', 'imap_user' => $e, 'imap_pass' => 'imap-SIR-1', 'smtp_host' => 's.t.com', 'smtp_user' => $e, 'smtp_pass' => 'smtp-SIR-2', 'display_name' => 'Asya Fresh'], $ek), null, 1, $db)['id'];
@@ -53,7 +47,6 @@ function auditSay(string $eylem): int { global $db; return (int)$db->query("SELE
 $A = hesap('ceviri@asya.com'); $B = hesap('baska@asya.com');
 $m1 = gelen($A); $mB = gelen($B);
 $UID = 5; $H = [$A];
-$sag = new SahteSag();
 
 echo "=== 1. Taslak ===\n";
 $k1 = anahtar();
@@ -84,43 +77,30 @@ $ty = mail_outbox_taslak($db, $mYok, $H, $UID, anahtar(), ['body_tr' => 'x', 'ta
 ok('Message-ID\'siz mesaj: In-Reply-To yok (uydurulmaz)', satir($ty['id'])['hdr_in_reply_to'] === null);
 ok('SMTP: taslak aşamasında HİÇ bağlantı kurulmadı', $BAGLANTI === 0 && $SMTP->komutlar === []);
 
-echo "\n=== 2. Önizleme (çeviri) ===\n";
-$p = mail_outbox_onizle($db, $t['id'], $H, $UID, $sag, ['body_tr' => 'Merhaba, mallar pazartesi yola çıkıyor.', 'target_lang' => 'en', 'quote' => 1]);
+echo "\n=== 2. Hazırla (çeviri YOK: gönderilecek metin = yazılan metin) ===\n";
+$p = mail_outbox_onizle($db, $t['id'], $H, $UID, ['body_tr' => 'Merhaba, mallar pazartesi yola çıkıyor.', 'quote' => 1]);
 $o1 = satir($t['id']);
-ok('çeviri hazır: durum translated + hash + çıktı', $p['ok'] && $o1['status'] === 'translated' && $o1['body_out'] === 'EN: Merhaba, mallar pazartesi yola çıkıyor.' && strlen($o1['content_hash']) === 64 && $p['hash'] === $o1['content_hash'], json_encode($p));
-ok('çeviriye yalnız Türkçe gövde gitti (adres/başlık/alıntı YOK)', $sag->cagrilar === [['Merhaba, mallar pazartesi yola çıkıyor.', 'tr', 'en']]);
+ok('hazır: durum translated (=Hazır) + hash + çıktı = yazılan metin', $p['ok'] && $o1['status'] === 'translated' && $o1['body_out'] === 'Merhaba, mallar pazartesi yola çıkıyor.' && strlen($o1['content_hash']) === 64 && $p['hash'] === $o1['content_hash'], json_encode($p));
+ok('durum etiketi "Hazır"', str_starts_with(mail_outbox_durumlari()['translated'], 'Hazır'));
 ok('alıntı saklandı ("> " önekli, müşterinin yazısı)', str_contains($o1['quote_text'], '> Where is my order?') && str_contains($o1['quote_text'], 'wrote:'));
-ok('tr_provider = sahte', $o1['tr_provider'] === 'sahte');
+ok('tr_provider = none (çeviri yok)', $o1['tr_provider'] === 'none');
 $hash1 = $o1['content_hash'];
-ok('SMTP: önizlemede de HİÇ bağlantı yok', $BAGLANTI === 0);
-$p = mail_outbox_onizle($db, $t['id'], $H, $UID, $sag, ['body_tr' => 'Merhaba, mallar salı günü yola çıkıyor.', 'target_lang' => 'en', 'quote' => 1]);
+ok('SMTP: hazırlamada HİÇ bağlantı yok', $BAGLANTI === 0);
+$p = mail_outbox_onizle($db, $t['id'], $H, $UID, ['body_tr' => 'Merhaba, mallar salı günü yola çıkıyor.', 'quote' => 1]);
 ok('metin değişince hash DEĞİŞİR', $p['ok'] && satir($t['id'])['content_hash'] !== $hash1);
-$p = mail_outbox_onizle($db, $t['id'], $H, $UID, $sag, ['body_tr' => 'Merhaba, mallar salı günü yola çıkıyor.', 'target_lang' => 'en', 'quote' => 0]);
+$p = mail_outbox_onizle($db, $t['id'], $H, $UID, ['body_tr' => 'Merhaba, mallar salı günü yola çıkıyor.', 'quote' => 0]);
 ok('alıntı kapatılınca hash değişir + quote_text boş', satir($t['id'])['quote_text'] === null && (int)satir($t['id'])['quote_original'] === 0);
-$cagriOnce = count($sag->cagrilar);
-$p = mail_outbox_onizle($db, $t['id'], $H, $UID, $sag, ['body_out_manual' => 'Hello, goods leave on Tuesday (edited by hand).', 'quote' => 1]);
-ok('elle çeviri: sağlayıcı ÇAĞRILMAZ, tr_provider=manual', $p['ok'] && satir($t['id'])['body_out'] === 'Hello, goods leave on Tuesday (edited by hand).' && satir($t['id'])['tr_provider'] === 'manual' && count($sag->cagrilar) === $cagriOnce);
-$tt = mail_outbox_taslak($db, $m1, $H, $UID, anahtar(), ['body_tr' => 'Merhaba Türkçe cevap', 'target_lang' => 'tr']);
-$sagS = count($sag->cagrilar);
-$p = mail_outbox_onizle($db, $tt['id'], $H, $UID, $sag, ['target_lang' => 'tr']);
-ok('hedef dil Türkçe: çeviri YOK, sağlayıcıya gidilmez', $p['ok'] && satir($tt['id'])['body_out'] === 'Merhaba Türkçe cevap' && count($sag->cagrilar) === $sagS);
-// Sağlayıcı arızası: taslak KAYBOLMAZ
-$te = mail_outbox_taslak($db, $m1, $H, $UID, anahtar(), ['body_tr' => 'Önemli Türkçe cevap metni', 'target_lang' => 'de']);
-$bozuk = new SahteSag(fn() => throw new MailTranslateException('temp', 'Çeviri servisi hatası (HTTP 503).'));
-$p = mail_outbox_onizle($db, $te['id'], $H, $UID, $bozuk, ['target_lang' => 'de']);
-$se = satir($te['id']);
-ok('sağlayıcı arızası: önizleme başarısız ama TÜRKÇE METİN SAKLI, durum draft, onaya geçilemez', !$p['ok'] && $se['status'] === 'draft' && $se['body_tr'] === 'Önemli Türkçe cevap metni' && $se['content_hash'] === null && str_contains($p['mesaj'], 'elle'), $p['mesaj']);
-$p = mail_outbox_onizle($db, $te['id'], $H, $UID, null, ['target_lang' => 'de']);
-ok('sağlayıcı kapalı: elle çeviri yönlendirmesi, taslak korunur', !$p['ok'] && satir($te['id'])['status'] === 'draft' && str_contains($p['mesaj'], 'kendiniz'));
-$p = mail_outbox_onizle($db, $te['id'], $H, $UID, null, ['body_out_manual' => 'Wichtige deutsche Antwort', 'target_lang' => 'de']);
-ok('sağlayıcı yokken elle çeviri ile onaya hazır', $p['ok'] && satir($te['id'])['status'] === 'translated');
-ok('başka hesap kullanıcısı önizleyemez', !mail_outbox_onizle($db, $t['id'], [$B], $UID, $sag, ['body_tr' => 'x'])['ok']);
+$p = mail_outbox_onizle($db, $t['id'], $H, $UID, null, ['body_tr' => 'Eski imza ile çağrı', 'body_out_manual' => 'YOK SAYILIR', 'quote' => 1]);
+ok('eski imza (5. argüman sağlayıcı/null, girdi 6.) çalışır; elle "çeviri" alanı yok sayılır', $p['ok'] && satir($t['id'])['body_out'] === 'Eski imza ile çağrı');
+$v2once = mail_outbox_hash(['account_id' => 1, 'to_addr' => 'A@B.COM', 'cc_addr' => '', 'subject' => 'S', 'body_out' => 'G', 'quote_text' => null, 'target_lang' => 'en', 'in_reply_to_msg_id' => 7, 'hdr_in_reply_to' => '<x@y>', 'hdr_references' => '<r@y> <x@y>'], ['email' => 'Me@X.com', 'display_name' => 'Ad', 'reply_to' => '']);
+ok('v2 hash formülü DEĞİŞMEDİ (eski failed satırlar yeniden denenebilir) — sabit değer', $v2once === hash('sha256', json_encode(['v' => 2, 'hesap' => 1, 'from' => 'me@x.com', 'ad' => 'Ad', 'rt' => '', 'to' => 'a@b.com', 'cc' => '', 'konu' => 'S', 'govde' => 'G', 'alinti' => '', 'hedef' => 'en', 'ebeveyn' => 7, 'irt' => '<x@y>', 'refs' => '<r@y> <x@y>'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)));
+ok('başka hesap kullanıcısı hazırlayamaz', !mail_outbox_onizle($db, $t['id'], [$B], $UID, ['body_tr' => 'x'])['ok']);
 
 echo "\n=== 3. ONAY KAPISI: onaysız SMTP yok ===\n";
 $tg = mail_outbox_taslak($db, $m1, $H, $UID, anahtar(), ['body_tr' => 'Gönderim kapısı testi', 'target_lang' => 'en', 'quote' => 1]);
 $r = mail_outbox_gonder($db, $tg['id'], ['smtp' => $smtpFab, 'simdi' => $NOW]);
 ok('draft satırı gonder() ile GİTMEZ', !$r['ok'] && $BAGLANTI === 0 && satir($tg['id'])['status'] === 'draft');
-mail_outbox_onizle($db, $tg['id'], $H, $UID, $sag, ['target_lang' => 'en']);
+mail_outbox_onizle($db, $tg['id'], $H, $UID, ['target_lang' => 'en']);
 $r = mail_outbox_gonder($db, $tg['id'], ['smtp' => $smtpFab, 'simdi' => $NOW]);
 ok('translated (önizlenmiş ama ONAYLANMAMIŞ) satır gonder() ile GİTMEZ', !$r['ok'] && $BAGLANTI === 0 && satir($tg['id'])['status'] === 'translated');
 $db->exec("UPDATE mail_outbox SET status = 'approved' WHERE id = {$tg['id']}");
@@ -137,11 +117,11 @@ ok('boş hash → reddedilir', !$r['ok'] && $BAGLANTI === 0);
 $r = mail_outbox_onayla($db, $tg['id'], $H, $UID, true, str_repeat('a', 64), ['smtp' => $smtpFab, 'simdi' => $NOW]);
 ok('yanlış hash (ekrandaki içerik değişmiş) → reddedilir, gönderilmez', !$r['ok'] && str_contains($r['mesaj'], 'değişmiş') && $BAGLANTI === 0 && satir($tg['id'])['status'] === 'translated');
 $eskiHash = satir($tg['id'])['content_hash'];
-$db->exec("UPDATE mail_outbox SET body_out = 'EN: KURCALANMIŞ — hesap no değişti' WHERE id = {$tg['id']}");
+$db->exec("UPDATE mail_outbox SET body_out = 'KURCALANMIŞ — hesap no değişti' WHERE id = {$tg['id']}");
 $r = mail_outbox_onayla($db, $tg['id'], $H, $UID, true, $eskiHash, ['smtp' => $smtpFab, 'simdi' => $NOW]);
 ok('DB\'de içerik kurcalanmış (hash tutuyor ama içerik değişmiş) → bütünlük reddi, GÖNDERİLMEZ', !$r['ok'] && str_contains($r['mesaj'], 'değişmiş') && $BAGLANTI === 0 && $SMTP->mesajlar === []);
-$db->exec("UPDATE mail_outbox SET body_out = 'EN: Gönderim kapısı testi' WHERE id = {$tg['id']}");
-mail_outbox_onizle($db, $tg['id'], $H, $UID, $sag, ['target_lang' => 'en', 'quote' => 1]);
+$db->exec("UPDATE mail_outbox SET body_out = 'Gönderim kapısı testi' WHERE id = {$tg['id']}");
+mail_outbox_onizle($db, $tg['id'], $H, $UID, ['target_lang' => 'en', 'quote' => 1]);
 ok('yabancı hesap kullanıcısı onaylayamaz', !mail_outbox_onayla($db, $tg['id'], [$B], $UID, true, satir($tg['id'])['content_hash'], ['smtp' => $smtpFab])['ok'] && $BAGLANTI === 0);
 ok('hiçbir aşamada audit "mail_send" yok (henüz gönderilmedi)', auditSay('mail_send') === 0);
 
@@ -159,8 +139,8 @@ $ebeveyn = (string)$db->query("SELECT message_id FROM mail_messages WHERE id = $
 ok('In-Reply-To = ebeveynin Message-ID', $pm['in_reply_to'] === $ebeveyn);
 ok('References = kök + ebeveyn', $pm['references'] === ['root@musteri.ru', $ebeveyn], json_encode($pm['references']));
 ok('Subject = Re: Order 4411', $pm['subject'] === 'Re: Order 4411');
-ok('gövde: ONAYLANAN çeviri + alıntı (Türkçe metin gövdede YOK)', str_contains($pm['body_text'], 'EN: Gönderim kapısı testi') && str_contains($pm['body_text'], '> Where is my order?') && !str_contains($pm['body_text'], 'Gönderim kapısı testi') === false);
-ok('Türkçe ORİJİNAL metin (alıntı hariç) müşteriye GİTMEDİ', substr_count($pm['body_text'], 'Gönderim kapısı testi') === 1);   // yalnız "EN: …" çevirisinde geçer
+ok('gövde: ONAYLANAN metin (yazıldığı gibi) + alıntı', str_contains($pm['body_text'], 'Gönderim kapısı testi') && str_contains($pm['body_text'], '> Where is my order?'));
+ok('metin tek kez (çeviri/kopya yok)', substr_count($pm['body_text'], 'Gönderim kapısı testi') === 1);
 ok('orijinal mesaj "cevaplandı" oldu', $db->query("SELECT replied_at FROM mail_messages WHERE id = $m1")->fetchColumn() !== null && (int)$db->query("SELECT needs_reply FROM mail_messages WHERE id = $m1")->fetchColumn() === 0);
 ok('audit: mail_send_approve + mail_send yazıldı', auditSay('mail_send_approve') === 1 && auditSay('mail_send') === 1);
 ok('thread: gönderilen cevap, orijinalin thread\'ine KATILIR (başlıklarla)', (function () use ($db, $A, $pm, $m1) {
@@ -179,12 +159,12 @@ $r = mail_outbox_tekrar($db, $tg['id'], $H, $UID, true, ['smtp' => $smtpFab]);
 ok('sent satırı "tekrar" ile yeniden gönderilemez', !$r['ok'] && count($SMTP->mesajlar) === 1);
 // Aynı içerikli İKİNCİ taslak (farklı form anahtarı — iki sekme / kullanıcı yeniden doldurdu)
 $ik = mail_outbox_taslak($db, $m1, $H, $UID, anahtar(), ['body_tr' => 'Gönderim kapısı testi', 'target_lang' => 'en', 'quote' => 1]);
-mail_outbox_onizle($db, $ik['id'], $H, $UID, $sag, ['target_lang' => 'en', 'quote' => 1]);
+mail_outbox_onizle($db, $ik['id'], $H, $UID, ['target_lang' => 'en', 'quote' => 1]);
 $r = mail_outbox_onayla($db, $ik['id'], $H, $UID, true, satir($ik['id'])['content_hash'], ['smtp' => $smtpFab, 'simdi' => $NOW]);
 ok('AYNI CEVAP (aynı ebeveyn + aynı içerik) farklı kayıttan da gönderilemez', !$r['ok'] && str_contains($r['mesaj'], 'Çift gönderim') && count($SMTP->mesajlar) === 1 && satir($ik['id'])['status'] === 'translated', $r['mesaj']);
 // Yeniden giriş: SMTP bağlantısı kurulurken aynı kaydı bir başkası gönderse
 $tr1 = mail_outbox_taslak($db, gelen($A, ['mid' => 'reent@musteri.ru']), $H, $UID, anahtar(), ['body_tr' => 'Yeniden giriş testi', 'target_lang' => 'en']);
-mail_outbox_onizle($db, $tr1['id'], $H, $UID, $sag, ['target_lang' => 'en']);
+mail_outbox_onizle($db, $tr1['id'], $H, $UID, ['target_lang' => 'en']);
 $icCagri = null;
 $yeniden = function (array $h) use ($smtpFab, &$icCagri, $tr1, $NOW) { $icCagri = mail_outbox_gonder(db(), $tr1['id'], ['smtp' => $smtpFab, 'simdi' => $NOW]); return $smtpFab($h); };
 $say = count($SMTP->mesajlar);
@@ -193,9 +173,9 @@ ok('gönderim SIRASINDA eşzamanlı ikinci gönderim denemesi sahiplenemez (en f
 
 echo "\n=== 6. SMTP hataları: güvenli (failed) ve belirsiz (unknown) ===\n";
 function yeniCevap(string $metin): int {
-    global $db, $A, $H, $UID, $sag;
+    global $db, $A, $H, $UID;
     $t = mail_outbox_taslak($db, gelen($A), $H, $UID, anahtar(), ['body_tr' => $metin, 'target_lang' => 'en']);
-    mail_outbox_onizle($db, $t['id'], $H, $UID, $sag, ['target_lang' => 'en']);
+    mail_outbox_onizle($db, $t['id'], $H, $UID, ['target_lang' => 'en']);
     return $t['id'];
 }
 function onayla(int $id, array $opt = []): array { global $db, $H, $UID, $smtpFab, $NOW; return mail_outbox_onayla($db, $id, $H, $UID, true, satir($id)['content_hash'], $opt + ['smtp' => $smtpFab, 'simdi' => $NOW]); }
@@ -280,7 +260,7 @@ ok('draft iptal edilir', mail_outbox_iptal($db, $ic1['id'], $H, $UID)['ok'] && s
 $ic2 = yeniCevap('iptal translated');
 ok('translated iptal edilir; sonra onaylanamaz', mail_outbox_iptal($db, $ic2, $H, $UID)['ok'] && !onayla($ic2)['ok'] && satir($ic2)['status'] === 'cancelled');
 ok('sent / unknown iptal EDİLEMEZ', !mail_outbox_iptal($db, $f1, $H, $UID)['ok'] && !mail_outbox_iptal($db, $k, $H, $UID)['ok'] && satir($k)['status'] === 'unknown');
-ok('iptal edilmiş taslak önizlenemez/düzenlenemez', !mail_outbox_onizle($db, $ic1['id'], $H, $UID, $sag, ['body_tr' => 'x'])['ok']);
+ok('iptal edilmiş taslak önizlenemez/düzenlenemez', !mail_outbox_onizle($db, $ic1['id'], $H, $UID, ['body_tr' => 'x'])['ok']);
 ok('başka hesap kullanıcısı iptal edemez', !mail_outbox_iptal($db, yeniCevap('acl'), [$B], $UID)['ok']);
 
 echo "\n=== 9. Gönderilenler'e APPEND (best-effort) ===\n";
@@ -289,43 +269,40 @@ $SMTP = new FakeSmtpStream(['user' => 'append@asya.com', 'pass' => 'smtp-SIR-2']
 $IMAP = new FakeMailStream(['user' => 'append@asya.com', 'pass' => 'imap-SIR-1']);
 $imapFab = function (array $h) use (&$IMAP) { $c = new MailImapClient($IMAP->yeniBaglanti()); $c->baslat(false); $c->girisYap($h['imap_user'], $h['imap_pass']); return $c; };
 $t = mail_outbox_taslak($db, gelen($A2, ['mid' => 'ap@musteri.ru']), [$A2], $UID, anahtar(), ['body_tr' => 'append testi', 'target_lang' => 'en']);
-mail_outbox_onizle($db, $t['id'], [$A2], $UID, $sag, ['target_lang' => 'en']);
+mail_outbox_onizle($db, $t['id'], [$A2], $UID, ['target_lang' => 'en']);
 $r = mail_outbox_onayla($db, $t['id'], [$A2], $UID, true, satir($t['id'])['content_hash'], ['smtp' => $smtpFab, 'imap' => $imapFab, 'simdi' => $NOW]);
 ok('append açık: gönderilen kopya Gönderilenler klasörüne yazıldı (birebir aynı ham mesaj)', $r['ok'] && count($IMAP->eklenen) === 1 && $IMAP->eklenen[0]['klasor'] === 'G&APY-nderilmi&AV8- &ANY-&AMQ-geler' || (count($IMAP->eklenen) === 1 && str_contains($IMAP->eklenen[0]['klasor'], '&')), json_encode($IMAP->eklenen[0]['klasor'] ?? null));
 ok('APPEND içeriği = SMTP\'ye giden mesaj (CRLF normalize)', rtrim($IMAP->eklenen[0]['ham'] ?? '') === rtrim(preg_replace('/\r\n|\r|\n/', "\r\n", $SMTP->mesajlar[0] ?? '')));
 $t = mail_outbox_taslak($db, gelen($A2, ['mid' => 'ap2@musteri.ru']), [$A2], $UID, anahtar(), ['body_tr' => 'append hata', 'target_lang' => 'en']);
-mail_outbox_onizle($db, $t['id'], [$A2], $UID, $sag, ['target_lang' => 'en']);
+mail_outbox_onizle($db, $t['id'], [$A2], $UID, ['target_lang' => 'en']);
 $r = mail_outbox_onayla($db, $t['id'], [$A2], $UID, true, satir($t['id'])['content_hash'], ['smtp' => $smtpFab, 'imap' => function () { throw new MailImapException('connect', 'IMAP kapalı'); }, 'simdi' => $NOW]);
 ok('APPEND başarısız olsa da gönderim BAŞARILI kalır (geri alınmaz)', $r['ok'] && satir($t['id'])['status'] === 'sent' && auditSay('mail_send_append_failed') === 1);
 $say = count($IMAP->eklenen);
 $t = mail_outbox_taslak($db, gelen($A, ['mid' => 'ap3@musteri.ru']), $H, $UID, anahtar(), ['body_tr' => 'append kapalı', 'target_lang' => 'en']);
 $SMTP = new FakeSmtpStream(['user' => 'ceviri@asya.com', 'pass' => 'smtp-SIR-2']);
-mail_outbox_onizle($db, $t['id'], $H, $UID, $sag, ['target_lang' => 'en']);
+mail_outbox_onizle($db, $t['id'], $H, $UID, ['target_lang' => 'en']);
 mail_outbox_onayla($db, $t['id'], $H, $UID, true, satir($t['id'])['content_hash'], ['smtp' => $smtpFab, 'imap' => $imapFab, 'simdi' => $NOW]);
 ok('append kapalı hesapta IMAP\'e hiç bağlanılmaz', count($IMAP->eklenen) === $say);
 
-echo "\n=== 10. mail_post_isle (UI uçları) + yetkiler ===\n";
+echo "\n=== 10. mail_web_post_isle (webmail ekranı uçları) + yetkiler ===\n";
 $ctx = fn(array $ek = []) => $ek + ['uid' => $UID, 'hesapIds' => $H, 'yonetici' => false, 'cevap' => true, 'send' => true, 'a' => 0, 'm' => $m1, 'o' => 0];
 $SMTP = new FakeSmtpStream(['user' => 'ceviri@asya.com', 'pass' => 'smtp-SIR-2']);
 $mP = gelen($A, ['mid' => 'ui@musteri.ru']);
-$g = ['idem' => anahtar(), 'body_tr' => 'UI üzerinden cevap', 'target_lang' => 'en', 'quote' => '1'];
-$r = mail_post_isle($db, $ctx(['m' => $mP]), 'cevap_onizle', $g, ['sagl' => $sag, 'smtp' => $smtpFab]);
-ok('cevap_onizle: taslak + önizleme tek adımda, SMTP\'ye DOKUNMAZ', $r['ok'] && $r['o'] > 0 && satir($r['o'])['status'] === 'translated' && $SMTP->mesajlar === []);
-$oUI = $r['o'];
-$r = mail_post_isle($db, $ctx(['m' => $mP, 'cevap' => false]), 'cevap_onizle', ['idem' => anahtar(), 'body_tr' => 'x'], ['sagl' => $sag]);
-ok('cevap_onizle: mail.reply yoksa YASAK', $r['yasak'] !== null && str_contains($r['yasak'], 'mail.reply'));
-$r = mail_post_isle($db, $ctx(['o' => $oUI, 'send' => false]), 'cevap_onayla', ['hash' => satir($oUI)['content_hash']], ['smtp' => $smtpFab, 'simdi' => $NOW]);
-ok('cevap_onayla: mail.send yoksa YASAK, gönderilmez', $r['yasak'] !== null && str_contains($r['yasak'], 'mail.send') && $SMTP->mesajlar === [] && satir($oUI)['status'] === 'translated');
-$r = mail_post_isle($db, $ctx(['o' => $oUI]), 'cevap_onayla', ['hash' => 'yanlis'], ['smtp' => $smtpFab, 'simdi' => $NOW]);
-ok('cevap_onayla: yanlış hash → gönderilmez', !$r['ok'] && $SMTP->mesajlar === []);
-$r = mail_post_isle($db, $ctx(['o' => $oUI]), 'cevap_onizle', ['body_tr' => 'Düzeltilmiş cevap', 'target_lang' => 'en', 'body_out_manual' => 'EL YAZISI ÇEVİRİ', 'mod' => 'ceviri'], ['sagl' => $sag]);
-ok('mod=ceviri: elle metin YOK SAYILIR, çeviri yeniden üretilir', $r['ok'] && satir($oUI)['body_out'] === 'EN: Düzeltilmiş cevap' && satir($oUI)['tr_provider'] === 'sahte');
-$r = mail_post_isle($db, $ctx(['o' => $oUI]), 'cevap_onizle', ['body_tr' => 'Düzeltilmiş cevap', 'target_lang' => 'en', 'body_out_manual' => 'EL YAZISI ÇEVİRİ', 'mod' => 'manuel'], ['sagl' => $sag]);
-ok('mod=manuel: elle çeviri kullanılır', $r['ok'] && satir($oUI)['body_out'] === 'EL YAZISI ÇEVİRİ' && satir($oUI)['tr_provider'] === 'manual');
-$r = mail_post_isle($db, $ctx(['o' => $oUI]), 'cevap_onayla', ['hash' => satir($oUI)['content_hash']], ['smtp' => $smtpFab, 'simdi' => $NOW]);
-ok('cevap_onayla (send yetkisi + doğru hash): gönderildi, tek mesaj', $r['ok'] && satir($oUI)['status'] === 'sent' && count($SMTP->mesajlar) === 1 && str_contains(mail_mime_mesaj($SMTP->mesajlar[0])['body_text'], 'EL YAZISI ÇEVİRİ'));
-$r = mail_post_isle($db, $ctx(['o' => $oUI]), 'cevap_onayla', ['hash' => satir($oUI)['content_hash']], ['smtp' => $smtpFab, 'simdi' => $NOW]);
-ok('aynı POST tekrarlanınca (geri tuşu/çift tık) ikinci mesaj GİTMEZ', !$r['ok'] && count($SMTP->mesajlar) === 1);
+$idemUI = anahtar();
+$g = ['idem' => $idemUI, 'tur' => 'reply', 'msg_id' => $mP, 'account_id' => $A, 'to' => 'ivan@musteri.ru', 'konu' => 'Re: UI', 'govde' => 'UI üzerinden cevap', 'alinti' => '1'];
+$r = mail_web_post_isle($db, $ctx(['m' => $mP, 'cevap' => false]), 'yaz_gonder', $g, [], ['smtp' => $smtpFab, 'simdi' => $NOW]);
+ok('yaz_gonder (cevap): mail.reply yoksa YASAK, SMTP yok', $r['yasak'] !== null && str_contains($r['yasak'], 'mail.reply') && $SMTP->mesajlar === []);
+$r = mail_web_post_isle($db, $ctx(['m' => $mP, 'send' => false]), 'yaz_gonder', $g, [], ['smtp' => $smtpFab, 'simdi' => $NOW]);
+ok('yaz_gonder: mail.send yoksa YASAK, gönderilmez', $r['yasak'] !== null && str_contains($r['yasak'], 'mail.send') && $SMTP->mesajlar === []);
+$r = mail_web_post_isle($db, $ctx(['m' => $mP, 'send' => false]), 'yaz_taslak', ['govde' => 'EL YAZISI TASLAK'] + $g, [], ['smtp' => $smtpFab, 'simdi' => $NOW]);
+$oUI = (int)$db->query("SELECT id FROM mail_outbox WHERE idempotency_key = " . $db->quote($idemUI))->fetchColumn();
+ok('yaz_taslak: mail.send olmadan taslak kaydedilir, SMTP\'ye DOKUNMAZ', $r['ok'] && $oUI > 0 && satir($oUI)['status'] === 'draft' && $SMTP->mesajlar === [], json_encode($r));
+$r = mail_web_post_isle($db, $ctx(['m' => $mP]), 'yaz_gonder', ['govde' => 'EL YAZISI DÜZELTİLMİŞ CEVAP', 'taslak_id' => (string)$oUI] + $g, [], ['smtp' => $smtpFab, 'simdi' => $NOW]);
+ok('yaz_gonder (send + reply): taslaktan TEK adımda gönderildi, tek mesaj, yazılan metin', $r['ok'] && satir($oUI)['status'] === 'sent' && count($SMTP->mesajlar) === 1 && str_contains(mail_mime_mesaj($SMTP->mesajlar[0])['body_text'], 'EL YAZISI DÜZELTİLMİŞ'), json_encode($r));
+$r = mail_web_post_isle($db, $ctx(['m' => $mP]), 'yaz_gonder', ['govde' => 'EL YAZISI DÜZELTİLMİŞ CEVAP', 'taslak_id' => (string)$oUI] + $g, [], ['smtp' => $smtpFab, 'simdi' => $NOW]);
+ok('aynı POST tekrarlanınca (geri tuşu/çift tık) ikinci mesaj GİTMEZ', count($SMTP->mesajlar) === 1);
+$r = mail_post_isle($db, $ctx(['o' => $oUI, 'send' => false]), 'cevap_gonder_onayli', []);
+ok('giden kutusu "Gönder": mail.send yoksa YASAK', $r['yasak'] !== null && str_contains($r['yasak'], 'mail.send'));
 $r = mail_post_isle($db, $ctx(['o' => 12345]), 'cevap_iptal', []);
 ok('cevap_iptal: olmayan kayıt', !$r['ok']);
 $r = mail_post_isle($db, $ctx(['cevap' => false, 'send' => false, 'o' => $oUI]), 'cevap_iptal', []);

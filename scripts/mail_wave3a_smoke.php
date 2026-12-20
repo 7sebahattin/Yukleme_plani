@@ -13,10 +13,11 @@ require_once $ROOT . '/config/mail_imap.php';
 require_once $ROOT . '/config/mail_mime.php';
 require_once $ROOT . '/config/mail_sync.php';
 require_once $ROOT . '/config/mail_view.php';
-require_once $ROOT . '/config/mail_translate.php';
 require_once $ROOT . '/config/mail_smtp.php';
 require_once $ROOT . '/config/mail_outbox.php';
 require_once $ROOT . '/config/mail_beyan.php';
+require_once $ROOT . '/config/mail_yaz.php';
+require_once $ROOT . '/config/mail_webmail.php';
 
 ini_set('session.save_path', sys_get_temp_dir());
 ini_set('session.use_cookies', '0');
@@ -29,8 +30,7 @@ $db->exec("CREATE TABLE material_definitions (id INTEGER PRIMARY KEY AUTOINCREME
 foreach (['a1@asya.com', 'a2@asya.com', 'a3@asya.com'] as $e) {
     mail_hesap_kaydet(['label' => $e, 'email' => $e, 'imap_host' => 'i.test.com', 'imap_user' => $e, 'imap_pass' => 'p1', 'smtp_host' => 's.test.com', 'smtp_user' => $e, 'smtp_pass' => 'p2'], null, 1, $db);
 }
-mail_hesap_kullanici_ata(1, [2], $db);   // kullanıcı 2: yalnız hesap 1 (aktif)
-mail_hesap_kullanici_ata(3, [2], $db);   // hesap 3 atanmış ama PASİF olacak
+// ŞİRKET İÇİ model (2026-12-20): mail.read olan herkes TÜM AKTİF hesapları görür (atama yok); hesap 3 PASİF olacak
 $db->exec('UPDATE mail_accounts SET is_active = 0 WHERE id = 3');
 
 function ekle(int $acc, array $o = []): int {
@@ -44,24 +44,25 @@ function ekle(int $acc, array $o = []): int {
 }
 $eski = date('Y-m-d H:i:s', time() - 30 * 3600);   // 30 saat önce
 $taze = date('Y-m-d H:i:s', time() - 2 * 3600);
-// hesap 1 (kullanıcı 2 görür): 3 okunmamış (2'si 24 saatten eski + cevap bekliyor), 2 okunmuş (biri eski ama cevaplanmış)
+// hesap 1 (mail.read görür): 3 okunmamış (2'si 24 saatten eski + cevap bekliyor), 2 okunmuş (biri eski ama cevaplanmış)
 ekle(1, ['recv' => $eski]); ekle(1, ['recv' => $eski]); ekle(1, ['recv' => $taze]);
 ekle(1, ['okundu' => 1, 'recv' => $eski, 'needs' => 1, 'replied' => $taze]); ekle(1, ['okundu' => 1, 'recv' => $eski, 'needs' => 0]);
-// hesap 2 (kullanıcı 2 GÖRMEZ): 4 okunmamış, hepsi eski + cevap bekliyor
+// hesap 2 (aktif, mail.read görür): 4 okunmamış, hepsi eski + cevap bekliyor
 for ($i = 0; $i < 4; $i++) ekle(2, ['recv' => $eski]);
-// hesap 3 (PASİF, kullanıcı 2'ye atanmış): 5 okunmamış
+// hesap 3 (PASİF: kimse saymaz, yönetici sekmesini görür): 5 okunmamış
 for ($i = 0; $i < 5; $i++) ekle(3, ['recv' => $eski]);
 
 echo "=== 1. Sayaç işlevleri (ACL) ===\n";
-ok('kullanıcı 2: okunmamış = 3 (yabancı + pasif hesap sayılmaz)', mail_okunmamis_toplam(2, $db, false) === 3, (string)mail_okunmamis_toplam(2, $db, false));
-ok('yönetici: tüm hesaplar = 12', mail_okunmamis_toplam(2, $db, true) === 12, (string)mail_okunmamis_toplam(2, $db, true));
+$PERMS = ['mail.read'];
+ok('mail.read: okunmamış = 3 + 4 = 7 (pasif hesap sayılmaz)', mail_okunmamis_toplam(2, $db, false) === 7, (string)mail_okunmamis_toplam(2, $db, false));
+ok('yönetici: aktif hesaplar = 7 (pasif hesap rozete girmez)', mail_okunmamis_toplam(2, $db, true) === 7, (string)mail_okunmamis_toplam(2, $db, true));
 ok('toplam = mail_okunmamis_sayilari() toplamı (kullanıcı)', mail_okunmamis_toplam(2, $db, false) === array_sum(mail_okunmamis_sayilari(2, $db, false)));
 ok('toplam = mail_okunmamis_sayilari() toplamı (yönetici)', mail_okunmamis_toplam(2, $db, true) === array_sum(mail_okunmamis_sayilari(2, $db, true)));
-ok('atanmamış kullanıcı 3 → 0', mail_okunmamis_toplam(3, $db, false) === 0);
-ok('24 saattir cevapsız: kullanıcı 2 = 2 (taze, cevaplanmış, yabancı/pasif hesap hariç)', mail_cevapsiz_eski_sayisi(2, 24, $db, false) === 2, (string)mail_cevapsiz_eski_sayisi(2, 24, $db, false));
-ok('24 saattir cevapsız: yönetici = 2 + 4 + 5 + 0 (cevaplanmış hariç) = 11', mail_cevapsiz_eski_sayisi(2, 24, $db, true) === 11, (string)mail_cevapsiz_eski_sayisi(2, 24, $db, true));
+ok('24 saattir cevapsız: mail.read = 2 + 4 (taze, cevaplanmış, pasif hesap hariç)', mail_cevapsiz_eski_sayisi(2, 24, $db, false) === 6, (string)mail_cevapsiz_eski_sayisi(2, 24, $db, false));
+ok('24 saattir cevapsız: yönetici = 6', mail_cevapsiz_eski_sayisi(2, 24, $db, true) === 6, (string)mail_cevapsiz_eski_sayisi(2, 24, $db, true));
 ok('48 saat eşiğinde hiçbiri yok', mail_cevapsiz_eski_sayisi(2, 48, $db, true) === 0);
-ok('atanmamış kullanıcı için cevapsız = 0', mail_cevapsiz_eski_sayisi(3, 24, $db, false) === 0);
+$PERMS = [];
+ok('mail.read yok → okunmamış 0, cevapsız 0', mail_okunmamis_toplam(3, $db, false) === 0 && mail_cevapsiz_eski_sayisi(3, 24, $db, false) === 0);
 ok('rozet metni: 99 → 99, 100 → 99+, 0 → 0', nav_rozet_metni(99) === '99' && nav_rozet_metni(100) === '99+' && nav_rozet_metni(5000) === '99+' && nav_rozet_metni(0) === '0');
 ok('n<=0 → rozet işaretlemesi YOK', nav_rozet_html(0) === '' && nav_rozet_html(-3) === '');
 
@@ -72,15 +73,15 @@ ok('mail.read yok → 0 (okunmamış mail olsa da)', nav_mail_okunmamis(true) ==
 $PERMS = ['mail.reply'];
 ok('yalnız mail.reply (read yok) → 0', nav_mail_okunmamis(true) === 0);
 $PERMS = ['mail.read'];
-ok('mail.read → 3', nav_mail_okunmamis(true) === 3, (string)nav_mail_okunmamis(true));
+ok('mail.read → 7', nav_mail_okunmamis(true) === 7, (string)nav_mail_okunmamis(true));
 $db->exec("INSERT INTO mail_messages (account_id, folder, uidvalidity, uid, message_id_hash, received_at, is_read) VALUES (1,'INBOX',1,99999,'" . sha1('x') . "','" . date('Y-m-d H:i:s') . "',0)");
-ok('istek içinde ÖNBELLEKLİ (ikinci çağrı sorgu yapmaz, aynı değer)', nav_mail_okunmamis() === 3);
-ok('önbellek sıfırlanınca yeni değer (4)', nav_mail_okunmamis(true) === 4);
+ok('istek içinde ÖNBELLEKLİ (ikinci çağrı sorgu yapmaz, aynı değer)', nav_mail_okunmamis() === 7);
+ok('önbellek sıfırlanınca yeni değer (8)', nav_mail_okunmamis(true) === 8);
 $db->exec('DELETE FROM mail_messages WHERE uid = 99999');
 $PERMS = []; $IS_ADMIN = true;
-ok('is_admin → tüm hesaplar (12)', nav_mail_okunmamis(true) === 12, (string)nav_mail_okunmamis(true));
+ok('is_admin → aktif hesaplar (7)', nav_mail_okunmamis(true) === 7, (string)nav_mail_okunmamis(true));
 $IS_ADMIN = false; $PERMS = ['mail.admin'];
-ok('mail.admin → tüm hesaplar (12)', nav_mail_okunmamis(true) === 12);
+ok('mail.admin → aktif hesaplar (7)', nav_mail_okunmamis(true) === 7);
 $PERMS = ['mail.read'];
 // fail-safe: tablo bozuk/yok → 0, sayfa çizimi PATLAMAZ
 $db->exec('ALTER TABLE mail_messages RENAME TO mail_messages_yedek');
@@ -113,12 +114,12 @@ function parca(string $html, string $bas, string $son): string {
 }
 $h = sayfa_ciz('/index.php', ['dashboard.read', 'mail.read']);
 $sb = parca($h, '<aside class="desktop-sidebar"', '</aside>');
-ok('kenar çubuğu Mail Merkezi bağlantısında rozet "3" + aria-label', preg_match('#href="[^"]*mail\.php" class="sidebar-link"[^>]*aria-label="Mail Merkezi, 3 okunmamış"[^>]*>.*?<span class="nav-rozet" aria-hidden="true">3</span>#s', $sb) === 1, substr($sb, strpos($sb, 'mail.php') - 40, 400));
+ok('kenar çubuğu Mail Merkezi bağlantısında rozet "7" + aria-label', preg_match('#href="[^"]*mail\.php" class="sidebar-link"[^>]*aria-label="Mail Merkezi, 7 okunmamış"[^>]*>.*?<span class="nav-rozet" aria-hidden="true">7</span>#s', $sb) === 1, substr($sb, strpos($sb, 'mail.php') - 40, 400));
 $tn = parca($h, '<nav class="topnav">', '</nav>');
-ok('üst menü (tablet) Mail bağlantısında rozet', preg_match('#mail\.php"[^>]*aria-label="Mail, 3 okunmamış"[^>]*>Mail<span class="nav-rozet" aria-hidden="true">3</span>#', $tn) === 1, $tn);
+ok('üst menü (tablet) Mail bağlantısında rozet', preg_match('#mail\.php"[^>]*aria-label="Mail, 7 okunmamış"[^>]*>Mail<span class="nav-rozet" aria-hidden="true">7</span>#', $tn) === 1, $tn);
 $bn = parca($h, '<nav class="bottomnav"', '</nav>');
-ok('alt çubuk Mail karosunda rozet + bağlantı aria-label "Mail Merkezi, 3 okunmamış"',
-   preg_match('#<a href="[^"]*mail\.php" class="bn-item[^"]*"[^>]*data-nav="mail"[^>]*aria-label="Mail Merkezi, 3 okunmamış"[^>]*>.*?<span class="nav-rozet" aria-hidden="true">3</span></span>#s', $bn) === 1, $bn);
+ok('alt çubuk Mail karosunda rozet + bağlantı aria-label "Mail Merkezi, 7 okunmamış"',
+   preg_match('#<a href="[^"]*mail\.php" class="bn-item[^"]*"[^>]*data-nav="mail"[^>]*aria-label="Mail Merkezi, 7 okunmamış"[^>]*>.*?<span class="nav-rozet" aria-hidden="true">7</span></span>#s', $bn) === 1, $bn);
 // v575: "Diğer" düğmesi artık her rolde çizilir (herkese açık Şifre Değiştirme) → gizli `nav-rozet-more` sayacı da var; ASIL kural: görünür rozet YALNIZ Mail karosunda.
 ok('rozet yalnız Mail karosunda (başka karoda yok)', substr_count($bn, 'class="nav-rozet"') === 1, (string)substr_count($bn, 'class="nav-rozet"'));
 ok('alt çubuk işaretlemesi: rozet ni-wrap İÇİNDE (app.js yeni işaretleme üretmez)', preg_match('#<span class="ni-wrap"><img[^>]*><span class="nav-rozet"#', $bn) === 1);
@@ -189,7 +190,7 @@ function mail_sayfa(array $get, array $perms, bool $admin = false): string {
     global $ROOT, $PERMS, $IS_ADMIN, $UID;
     $PERMS = $perms; $IS_ADMIN = $admin; $UID = 2; nav_mail_okunmamis(true);
     $src = (string)file_get_contents($ROOT . '/mail.php');
-    $src = preg_replace("/^\s*require_once __DIR__ \. '\/config\/(db|auth|mail_core|mail_imap|mail_mime|mail_sync|mail_view|mail_translate|mail_smtp|mail_outbox)\.php';\s*$/m", '', $src);
+    $src = preg_replace("/^\s*require_once __DIR__ \. '\/config\/(db|auth|mail_core|mail_imap|mail_mime|mail_sync|mail_view|mail_smtp|mail_outbox|mail_yaz|mail_webmail|mail_klasor|mail_beyan)\.php';\s*$/m", '', $src);
     $src = preg_replace('/^\s*\$auth_user = require_login\(\);\s*$/m', '$auth_user = current_user();', $src);
     $tmp = sys_get_temp_dir() . '/mail_w3a_' . getmypid() . '.php';
     file_put_contents($tmp, $src);
@@ -230,8 +231,10 @@ $gorunur = mail_gorunur_hesap_idleri(2, $db, false);
 $yabanci = ekle(2, ['body' => 'YABANCI HESAP GİZLİ METİN']);
 $pasif   = ekle(3, ['body' => 'PASİF HESAP METİN']);
 unset($_SESSION[MAIL_BEYAN_OTURUM]);
-$sn = mail_beyan_taslak_hazirla($db, $yabanci, 2, $gorunur);
-ok('yabancı hesabın mail id\'si REDDEDİLİR, oturuma hiçbir şey yazılmaz', !$sn['ok'] && !isset($_SESSION[MAIL_BEYAN_OTURUM]) && !str_contains(json_encode($sn), 'GİZLİ'), json_encode($sn));
+ok('mail.read: aktif hesap 2 de görünür, pasif 3 görünmez', $gorunur === [1, 2]);
+$sn = mail_beyan_taslak_hazirla($db, $yabanci, 2, [1]);
+ok('görünür listede OLMAYAN hesabın mail id\'si REDDEDİLİR, oturuma hiçbir şey yazılmaz', !$sn['ok'] && !isset($_SESSION[MAIL_BEYAN_OTURUM]) && !str_contains(json_encode($sn), 'GİZLİ'), json_encode($sn));
+unset($_SESSION[MAIL_BEYAN_OTURUM]);
 $sn = mail_beyan_taslak_hazirla($db, $pasif, 2, $gorunur);
 ok('pasif (görünmeyen) hesabın maili reddedilir', !$sn['ok'] && !isset($_SESSION[MAIL_BEYAN_OTURUM]));
 ok('olmayan / 0 / negatif id reddedilir', !mail_beyan_taslak_hazirla($db, 999999, 2, $gorunur)['ok'] && !mail_beyan_taslak_hazirla($db, 0, 2, $gorunur)['ok'] && !mail_beyan_taslak_hazirla($db, -5, 2, $gorunur)['ok']);

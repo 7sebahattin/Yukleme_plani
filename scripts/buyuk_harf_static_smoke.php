@@ -46,7 +46,11 @@ bhs_ok('halkayit/app.html bağımsız SPA global opt-out Türkçe BÜYÜK HARF +
 );
 
 echo "\n=== 3. Teknik ve Mail Merkezi İstisnaları (data-buyuk-harf=\"hayir\" / \"ascii\") ===\n";
-bhs_ok('mail.php: Mail Merkezi giden cevap formları data-buyuk-harf="hayir"', substr_count(bhs_oku('mail.php'), 'class="mail-yaz" data-buyuk-harf="hayir"') >= 2);
+$bhsMail = bhs_oku('mail.php');
+bhs_ok('mail.php: Mail Merkezi yazma formu + Kime/Cc/Bcc/Konu/Gövde + arama data-buyuk-harf="hayir"',
+    (bool)preg_match('#<form method="post" class="mail-yaz"[^\n]*data-buyuk-harf="hayir"#', $bhsMail)
+    && count(array_filter(['mail-kime', 'mail-cc', 'mail-bcc', 'mail-konu', 'mail-govde-yaz'], fn($id) => (bool)preg_match('#id="' . $id . '"[^\n]*data-buyuk-harf="hayir"#', $bhsMail))) === 5
+    && (bool)preg_match('#type="search" name="q"[^\n]*data-buyuk-harf="hayir"#', $bhsMail));
 bhs_ok('login.php: username data-buyuk-harf="hayir"', str_contains(bhs_oku('login.php'), 'data-buyuk-harf="hayir"'));
 bhs_ok('users.php: c_username ve e_username data-buyuk-harf="hayir"', substr_count(bhs_oku('users.php'), 'name="username" data-buyuk-harf="hayir"') >= 2);
 bhs_ok('mail_hesaplar.php: IMAP/SMTP teknik alanları data-buyuk-harf="hayir"', substr_count(bhs_oku('mail_hesaplar.php'), 'data-buyuk-harf="hayir"') >= 6);

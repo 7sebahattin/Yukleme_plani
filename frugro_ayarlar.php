@@ -128,15 +128,23 @@ render_flash();
     <?php if (!$hazir): ?>
       <p class="sip-bilgi" role="note">Mail sorgusu kurulu değil: Frugro tabloları (migrate.php › Frugro Siparişler), Mail Merkezi tabloları, MAIL_MASTER_KEY ve Hal Kayıt ayar tablosu (hks_kv) gerekir.</p>
     <?php else: ?>
-      <p class="muted">Frugro Siparişler sayfasındaki <strong>Mailden al</strong> düğmesi yalnız burada işaretlenen posta kutularını ve yalnız aşağıdaki gönderen adreslerinden gelen mailleri tarar. Yalnız <code>.xlsx</code>/<code>.xlsm</code> ekler okunur ve içinde <em>Order Log</em> sayfası ile PO numarası bulunmalıdır; aynı PO ikinci kez gelirse (ör. "Geri Gönderim") yeni kayıt açılmaz. Adres alan adına göre değil, <strong>tam adrese</strong> göre eşleşir.</p>
+      <p class="muted">Frugro Siparişler sayfasındaki <strong>Mailden al</strong> düğmesi yalnız taranacak posta kutularını ve yalnız aşağıdaki gönderen adreslerinden gelen mailleri tarar. Yalnız <code>.xlsx</code>/<code>.xlsm</code> ekler okunur ve içinde <em>Order Log</em> sayfası ile PO numarası bulunmalıdır; aynı PO ikinci kez gelirse (ör. "Geri Gönderim") yeni kayıt açılmaz. Adres alan adına göre değil, <strong>tam adrese</strong> göre eşleşir.</p>
       <p class="sip-bilgi" role="note">Mailde 'X adına Y' görünüyorsa iki adresi de ekleyin.</p>
       <form method="post" action="frugro_ayarlar.php" class="sip-form sip-mail-ayar" data-sip-tek>
         <?= sipui_csrf() ?>
         <fieldset class="sip-mail-hesaplar"><legend>Taranacak posta kutuları</legend>
-          <?php if (!$hesaplar): ?><p class="sip-soluk">Aktif posta kutusu yok (Mail Merkezi › Hesaplar).</p><?php endif; ?>
-          <?php foreach ($hesaplar as $mh): ?>
-            <label class="sip-onay-satir"><input type="checkbox" name="hesaplar[]" value="<?= (int)$mh['id'] ?>"<?= in_array((int)$mh['id'], $ayar['hesaplar'], true) ? ' checked' : '' ?>> <?= h($mh['label']) ?> <span class="sip-soluk">(<?= h($mh['email']) ?>)</span></label>
-          <?php endforeach; ?>
+          <?php if (mail_hesap_v2_mi($pdo)): /* v2: işaretli kutular OTOMATİK taranır, seçim yok (sahip kararı 2026-12-20) */ ?>
+            <p class="sip-soluk">Mail Merkezi › Hesaplar'da <strong>"Sipariş taramasına aç"</strong> işaretli aktif kutuların hepsi otomatik taranır<?= can_mail('admin') ? ' (<a href="mail_hesaplar.php">Hesaplar</a>)' : '' ?>.</p>
+            <?php if (!$hesaplar): ?><p class="sip-soluk">Sipariş taramasına açık posta kutusu yok — yönetici Mail Merkezi › Hesaplar'da "Sipariş taramasına aç" kutusunu işaretlemeli.</p><?php endif; ?>
+            <?php foreach ($hesaplar as $mh): ?>
+              <div class="sip-onay-satir">✓ <?= h($mh['label']) ?> <span class="sip-soluk">(<?= h($mh['email']) ?>)</span></div>
+            <?php endforeach; ?>
+          <?php else: ?>
+            <?php if (!$hesaplar): ?><p class="sip-soluk">Aktif posta kutusu yok (Mail Merkezi › Hesaplar).</p><?php endif; ?>
+            <?php foreach ($hesaplar as $mh): ?>
+              <label class="sip-onay-satir"><input type="checkbox" name="hesaplar[]" value="<?= (int)$mh['id'] ?>"<?= in_array((int)$mh['id'], $ayar['hesaplar'], true) ? ' checked' : '' ?>> <?= h($mh['label']) ?> <span class="sip-soluk">(<?= h($mh['email']) ?>)</span></label>
+            <?php endforeach; ?>
+          <?php endif; ?>
         </fieldset>
         <label>Frugro sipariş mailleri gönderenleri
           <textarea name="gonderen" data-buyuk-harf="hayir" rows="4" maxlength="1500" autocomplete="off" spellcheck="false"><?= h(implode("\n", $ayar['gonderen'])) ?></textarea>

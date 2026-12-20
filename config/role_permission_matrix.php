@@ -49,7 +49,7 @@ function role_permission_matrix(): array {
             $row('hks','Hal Bildirimi','halkayit/index.php',$crud('hks'),[],'Ekle: taslak hazırlama, kopyalama ve HKS’ye bildirim gönderme (geri alınamaz). Düzenle: taslak ve kişi düzenleme. Sil: taslak ve kişi silme. Firma tanımları yalnız sistem yöneticisidir.'),
             // v677: WhatsApp Otomatik Dinleyici paneli. Varsayılan KAPALI (seed/türetme YOK; legacy_actions'a girmez). Kapı wa_dinleyici_can().
             $row('wa_dinleyici','WhatsApp Dinleyici','whatsapp_dinleyici.php',['read'=>$a('wa_dinleyici.read'),'edit'=>$a('wa_dinleyici.edit','Grup seç, tetik, başlat/durdur, yeniden dene')],[],'Şirket sunucusundaki otomatik dinleyicinin durumu, dinlenen gruplar ve gelen beyan adayları (mesaj önizlemesi kişisel veri içerebilir). Anahtar üretme ve mesajların düşeceği kullanıcı yalnız yönetici. Varsayılan kapalı.'),
-            $row('mail','Mail Merkezi','mail.php',['read'=>$a('mail.read'),'reply'=>$a('mail.reply','Cevap taslağı'),'send'=>$a('mail.send','Gönder'),'admin'=>$a('mail.admin','Hesap yönetimi')]),
+            $row('mail','Mail Merkezi','mail.php',['read'=>$a('mail.read'),'reply'=>$a('mail.reply','Cevap taslağı yaz'),'send'=>$a('mail.send','Gönder'),'admin'=>$a('mail.admin','Hesapları yönet')]),
             $row('records','Yükleme Planları','records.php',$crud('records.loading')+['lock'=>$a('records.lock','Kilitle'),'unlock'=>$a('records.unlock','Kilit aç'),'templates'=>$a('records.templates','Malzeme şablonlarını oluştur, düzenle ve sil')]),
             $row('cikmalar','Paletleme','cikmalar.php',$crud('records.pallet')),
             $row('kantar','Mal Kabul','kantar.php',$crud('kantar')),

@@ -204,7 +204,9 @@ function mail_imap_tarih(int $ts): string
     return gmdate('d', $ts) . '-' . $ay[(int)gmdate('n', $ts) - 1] . '-' . gmdate('Y', $ts);
 }
 
-final class MailImapClient
+// final DEĞİL: yazma komutları (SELECT/STORE/MOVE/COPY/EXPUNGE) YALNIZ alt sınıf MailImapYazici'de (config/mail_imap_yaz.php).
+// Bu sınıf ve senkron yolu salt okunur kalır (EXAMINE + BODY.PEEK); tek istisna ekle() içindeki APPEND.
+class MailImapClient
 {
     private int $tagSayac = 0;
     private float $bitis = 0.0;
@@ -325,7 +327,7 @@ final class MailImapClient
      * + son 'tamam' metni. NO/BAD → MailImapException.
      * @param callable|null $devam '+' devam isteğinde çağrılır (string|null döner → gönderilir)
      */
-    private function komut(string $cmd, ?callable $devam = null, ?string $gunlukMetni = null, ?int $maxSatir = null): array
+    protected function komut(string $cmd, ?callable $devam = null, ?string $gunlukMetni = null, ?int $maxSatir = null): array
     {
         if ($this->kapali) throw new MailImapException('connect', 'Bağlantı kapalı.');
         $this->bitis = $this->komutBitisi();
@@ -384,7 +386,11 @@ final class MailImapClient
             // Çok MB olabilir: belirteç dizisine BÖLÜNMEZ (yüz binlerce küçük dizge belleği şişirirdi); uidAra ham metni tarar.
             return ['tip' => 'SEARCH', 'sayi' => null, 'belirtec' => [], 'ham' => substr($satir, strlen($m[0]))];
         }
-        if (preg_match('/^(CAPABILITY|FLAGS|LIST|LSUB|STATUS)\b\s*(.*)$/si', $satir, $m)) {
+        if (preg_match('/^(LIST|LSUB|STATUS)\b\s*(.*)$/si', $satir, $m)) {
+            // Klasör adı quoted ("INBOX.Frugro 2026-2027"), literal ({n}) ya da NIL ayırıcı içerebilir → boşluktan BÖLÜNMEZ, belirteçlenir.
+            return ['tip' => strtoupper($m[1]), 'sayi' => null, 'belirtec' => self::belirtecle($m[2], $lits), 'ham' => $m[2]];
+        }
+        if (preg_match('/^(CAPABILITY|FLAGS)\b\s*(.*)$/si', $satir, $m)) {
             return ['tip' => strtoupper($m[1]), 'sayi' => null, 'belirtec' => preg_split('/\s+/', trim($m[2])) ?: [], 'ham' => $m[2]];
         }
         return ['tip' => 'DIGER', 'sayi' => null, 'belirtec' => [], 'ham' => $ham];
@@ -451,7 +457,7 @@ final class MailImapClient
     }
 
     /** ASCII güvenliyse quoted, değilse UTF-8 baytlarıyla quoted (UTF8=ACCEPT'siz sunucular için AUTH PLAIN tercih edilir). */
-    private function astring(string $s): string
+    protected function astring(string $s): string
     {
         return '"' . addcslashes($s, "\\\"") . '"';
     }
@@ -582,16 +588,20 @@ final class MailImapClient
     }
 
     /**
-     * Gönderilen kopyayı bir klasöre ekler (IMAP APPEND) — Mail Merkezi'nin sunucuya YAZDIĞI TEK komut.
-     * Yalnız giden mesajın kendi kopyası ve yalnız hesapta "Gönderilenler'e yaz" açıkken kullanılır; mevcut mesajlara dokunmaz.
+     * Gönderilen kopyayı bir klasöre ekler (IMAP APPEND) — bu sınıfın sunucuya YAZDIĞI TEK komut.
+     * Yalnız Mail Merkezi'nin kendi ürettiği mesaj (giden kopya / taslak) için kullanılır; mevcut mesajlara dokunmaz.
      * @param string $ham tam RFC 5322 mesajı (CRLF'li)
+     * @param string $bayrak boşlukla ayrılmış bir ya da daha çok bayrak ('\\Seen', '\\Draft \\Seen'); boş = bayraksız
+     * @return array{0:int,1:int}|null sunucu APPENDUID bildirdiyse [uidvalidity, uid] (UIDPLUS), yoksa null
      */
-    public function ekle(string $klasor, string $ham, string $bayrak = '\\Seen'): void
+    public function ekle(string $klasor, string $ham, string $bayrak = '\\Seen'): ?array
     {
-        if ($klasor === '' || preg_match('/[\r\n\0]/', $klasor) || !preg_match('/^\\\\?[A-Za-z]*$/', $bayrak)) throw new MailImapException('bad', 'Geçersiz klasör ya da bayrak.');
+        if ($klasor === '' || preg_match('/[\r\n\0]/', $klasor) || !preg_match('/^(?:\\\\?[A-Za-z]+(?: \\\\?[A-Za-z]+){0,4})?$/', $bayrak)) throw new MailImapException('bad', 'Geçersiz klasör ya da bayrak.');
         $n = strlen($ham);
         if ($n > 26214400) throw new MailImapException('limit', 'Mesaj APPEND için çok büyük.');
-        $this->komut('APPEND ' . $this->astring(mail_imap_utf7_encode($klasor)) . ' (' . $bayrak . ') {' . $n . '}', static fn() => $ham, 'APPEND "' . mb_substr($klasor, 0, 40) . '" ' . $n . ' bayt');
+        $r = $this->komut('APPEND ' . $this->astring(mail_imap_utf7_encode($klasor)) . ' (' . $bayrak . ') {' . $n . '}', static fn() => $ham, 'APPEND "' . mb_substr($klasor, 0, 40) . '" ' . $n . ' bayt');
+        if (preg_match('/^\[APPENDUID (\d{1,10}) (\d{1,10})\]/i', (string)$r['tamam'], $au) && (int)$au[1] > 0 && (int)$au[2] > 0) return [(int)$au[1], (int)$au[2]];
+        return null;
     }
 
     public function cikis(): void
