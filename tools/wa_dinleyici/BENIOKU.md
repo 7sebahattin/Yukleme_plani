@@ -71,6 +71,8 @@ nssm start AsyaWaDinleyici
 
 ## Nasıl çalışır
 
+Panelde bir grubu **Dinle** olarak işaretlediğinizde dinleyici bunu en geç bir nabız (≈1 dk) sonra öğrenir ve o grubun son 24 saatini tarar; arada atılan beyan mesajı kaybolmaz. Gelen her mesaj günlüğe `Mesaj alındı` (yalnız grup adı) olarak yazılır.
+
 - **Nabız (60 sn):** durum, QR ve sürümler siteye bildirilir. Yanıtta **başlat/durdur** komutu ve dinlenecek grup listesi gelir.
   Panel 10 dakika nabız alamazsa "Bağlantı yok" der.
 - **Mesaj:** seçili gruptaki her yeni mesaj diske yazılan kuyruğa (`veri/kuyruk.json`) girer ve sırayla gönderilir.

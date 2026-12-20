@@ -264,6 +264,15 @@ const OZEL = '905550000001@c.us';
   istemci.emit('ready');   // yeniden bağlandı
   s = await kadar(async () => { const v = await sorgu(); return v.mesajlar.some((m) => m.wa_mesaj_id.endsWith('_KOPUKKEN') && m.durum === 'ayristirildi') ? v : null; });
   ok('yeniden bağlanınca kopukken gelen mesaj telafi edilir', !!s, s && s.mesajlar);
+  // Panelde sonradan işaretlenen grup: işaretleme nabızla gelene kadar atılan mesaj o grubun telafisiyle alınır
+  sohbetMesajlari[G2] = [{ id: { _serialized: 'false_' + G2 + '_SONRADAN' }, fromMe: true, to: G2, from: '905550000000@c.us', type: 'chat', body: ornek + '\nSONRADAN', timestamp: Math.floor(Date.now() / 1000) - 30 }];
+  await kopru({ komut: 'grup_ac', jid: G2 });
+  istemci.emit('ready');   // nabız tetiklenir → G2 yeni dinlenen
+  s = await kadar(async () => { const v = await sorgu(); return v.mesajlar.some((m) => m.wa_mesaj_id.endsWith('_SONRADAN') && m.durum === 'ayristirildi') ? v : null; });
+  ok('yeni işaretlenen grup: işaretlemeden hemen önce atılan (kendi) mesaj telafiyle alınır', !!s, s && s.mesajlar);
+  ok('günlük: grup değişimi ve "Mesaj alındı" yazılır, mesaj metni günlüğe YAZILMAZ', gunluk.some((g) => g.includes('Dinlenen gruplar değişti') && g.includes('"eklenen":1'))
+    && gunluk.some((g) => g.includes('Mesaj alındı') && g.includes('BEYAN GRUBU')) && !gunluk.some((g) => g.includes('SONRADAN') || g.includes('CANLI')), gunluk.slice(-8));
+
   // Hazır bekçisi: oturum geri yüklenir ("authenticated") ama "ready" hiç gelmez → süre dolunca tarayıcı kapatılıp istemci yeniden kurulur
   istemci.emit('disconnected', 'NAVIGATION');
   await kadar(async () => (kurulum === 3 ? true : null));

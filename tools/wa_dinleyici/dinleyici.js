@@ -132,7 +132,7 @@ async function main(deps = {}) {
     if (r.kod !== 200 || !r.yanit) { log('Nabız başarısız', { kod: r.kod, hata: (r.yanit && r.yanit.hata) || r.hata }); return; }
     const eskiKomut = durum.komut;
     durum.komut = r.yanit.komut === 'calis' ? 'calis' : 'dur';
-    durum.aktif = new Set(Array.isArray(r.yanit.gruplar) ? r.yanit.gruplar : []);
+    aktifGuncelle(r.yanit.gruplar);
     durum.aralikSn = Math.max(30, Math.min(600, Number(r.yanit.aralik_sn) || 60));
     durum.telafiSaat = Math.max(1, Math.min(72, Number(r.yanit.telafi_saat) || 24));
     if (eskiKomut !== durum.komut) {
@@ -156,7 +156,7 @@ async function main(deps = {}) {
       const liste = grupListesi(sohbetler);
       durum.grupAdlari = new Map(liste.map((g) => [g.jid, g.ad]));
       const r = await site.istek({ islem: 'gruplar', gruplar: liste });
-      if (r.kod === 200 && r.yanit && Array.isArray(r.yanit.gruplar)) durum.aktif = new Set(r.yanit.gruplar);
+      if (r.kod === 200 && r.yanit && Array.isArray(r.yanit.gruplar)) aktifGuncelle(r.yanit.gruplar);
       log('Gruplar bildirildi', { grup: liste.length, dinlenen: durum.aktif.size });
     } catch (e) {
       log('Grup listesi alınamadı', { hata: e.message });
@@ -164,12 +164,27 @@ async function main(deps = {}) {
   }
 
   // Kapalıyken ya da program kapalıyken gelen mesajlar: son N saat yeniden gönderilir (site aynı mesajı ikinci kez işlemez).
-  async function telafi() {
+  // Dinlenen grup listesini günceller. Panelde YENİ işaretlenen grup için o grubun son telafiSaat saati taranır:
+  // işaretleme dinleyiciye en geç bir nabız (≈60 sn) sonra ulaşır, bu arada atılan mesaj böylece kaybolmaz.
+  function aktifGuncelle(liste) {
+    const onceki = durum.aktif;
+    durum.aktif = new Set(Array.isArray(liste) ? liste : []);
+    const yeniler = [...durum.aktif].filter((j) => !onceki.has(j));
+    const cikan = [...onceki].filter((j) => !durum.aktif.has(j)).length;
+    if (yeniler.length || cikan) log('Dinlenen gruplar değişti', { dinlenen: durum.aktif.size, eklenen: yeniler.length, cikan });
+    // Tam telafi henüz yapılmadıysa (açılış / başlat) o zaten tüm grupları tarayacak.
+    if (yeniler.length && durum.telafiYapildi && durum.hazir && durum.komut === 'calis') {
+      telafi(yeniler).catch((e) => log('Telafi hatası', { hata: e.message }));
+    }
+  }
+
+  // jidler verilirse yalnız o gruplar taranır (yeni işaretlenen grup); verilmezse tüm dinlenen gruplar (tam telafi).
+  async function telafi(jidler) {
     if (!client || !durum.hazir || durum.komut !== 'calis') return;
-    durum.telafiYapildi = true;
+    if (!jidler) durum.telafiYapildi = true;
     const sinir = Math.floor(Date.now() / 1000) - durum.telafiSaat * 3600;
     let eklenen = 0;
-    for (const jid of durum.aktif) {
+    for (const jid of (jidler || [...durum.aktif])) {
       try {
         const sohbet = await client.getChatById(jid);
         const mesajlar = await sohbet.fetchMessages({ limit: ayar.telafiLimit });
@@ -182,13 +197,14 @@ async function main(deps = {}) {
         log('Telafi: grup okunamadı', { grup: jid, hata: e.message });
       }
     }
-    log('Telafi tamam', { eklenen, saat: durum.telafiSaat });
+    log('Telafi tamam', { eklenen, saat: durum.telafiSaat, ...(jidler ? { grup: jidler.length } : {}) });
   }
 
   function mesajGeldi(msg) {
     if (!durum.hazir || durum.komut !== 'calis') return;
     const yuk = mesajYuku(msg, durum.aktif, durum.grupAdlari);
-    if (yuk) kuyruk.ekle({ islem: 'mesaj', mesaj: yuk });
+    // Günlüğe yalnız grup adı yazılır (mesaj metni ve gönderen YAZILMAZ).
+    if (yuk && kuyruk.ekle({ islem: 'mesaj', mesaj: yuk })) log('Mesaj alındı', { grup: yuk.grup_adi || yuk.grup_jid });
   }
 
   // ── Hazır bekçisi ──
