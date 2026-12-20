@@ -158,7 +158,10 @@
             if (current.col === 'firma' || current.col === 'parti_no') {
                 const pno = current.row.querySelector('[data-col="parti_no"]')?.dataset.value || '';
                 const firma = current.row.querySelector('[data-col="firma"]')?.dataset.value || '';
-                body.querySelectorAll(`tr[data-record-id="${CSS.escape(current.row.dataset.recordId)}"]`).forEach(sibling => { sibling.dataset.search = `${pno} ${firma} ${sibling.querySelector('[data-col="palet_adi"]')?.textContent || ''}`.toLocaleLowerCase('tr-TR'); });
+                body.querySelectorAll(`tr[data-record-id="${CSS.escape(current.row.dataset.recordId)}"]`).forEach(sibling => {
+                    const hucre = c => sibling.querySelector(`[data-col="${c}"]`);
+                    sibling.dataset.search = [hucre('belge_no')?.dataset.value || 'bekliyor', pno, hucre('palet_adi')?.textContent || '', firma, sibling.dataset.urun || ''].join(' ').toLocaleLowerCase('tr-TR');
+                });
             }
             toplamKirli();
             if (['kasa_adeti', 'brut_kg', 'dara_kg'].includes(current.col)) refreshTotals();
@@ -203,6 +206,8 @@
     }
     // Çoğalt: seçili satır hemen kopyalanır (yeni belge no) ve kopya Düzelt penceresinde açılır;
     // gerekirse değiştirip Güncelle ile kaydedilir, kapatılırsa kopya olduğu gibi kalır.
+    // v685: Belge No = SEBO belge no; SEBO henüz numara vermediyse "bekliyor".
+    function belgeAdi(no) { return no && no !== 'bekliyor' ? `${no} numaralı palet fişi` : 'Belge numarası beklenen palet fişi'; }
     async function coglat() {
         const row = seciliSatir();
         if (!izin('Ekle')) { setStatus('Çoğaltma için yetkiniz yok.'); return; }
@@ -212,7 +217,7 @@
             const r = await send('duplicate', { id: row.dataset.id });
             satirEkle(r.row);
             nextBelge = r.next_belge || nextBelge;
-            setStatus(`${r.row.belge_no} numaralı belge olarak kopyalandı; gerekirse düzeltip Güncelle'ye basın.`);
+            setStatus(`Fiş kopyalandı (Belge No, fiş SEBO'ya gönderilip eşleşince gelir); gerekirse düzeltip Güncelle'ye basın.`);
             openDialog('duzelt');
         } catch (error) { setStatus(error.message); }
     }
@@ -228,13 +233,13 @@
         const belge = row.querySelector('[data-col="belge_no"]')?.textContent.trim();
         if (!row.classList.contains('pf-row-silinecek')) {
             row.classList.add('pf-row-silinecek');
-            setStatus(`${belge} numaralı palet fişi silinmek üzere işaretlendi — silmek için Sil'e tekrar basın.`);
+            setStatus(`${belgeAdi(belge)} silinmek üzere işaretlendi — silmek için Sil'e tekrar basın.`);
             return;
         }
         silHedef = row;
         const ozet = ['parti_no', 'firma', 'brut_kg'].map(c => row.querySelector(`[data-col="${c}"]`)?.textContent.trim()).filter(Boolean).join(' · ');
         document.getElementById('pfSilMetin').innerHTML = '';
-        const b = document.createElement('b'); b.textContent = `${belge} numaralı palet fişi`;
+        const b = document.createElement('b'); b.textContent = belgeAdi(belge);
         document.getElementById('pfSilMetin').append(b, ` silinsin mi? Bu işlem geri alınamaz.${ozet ? ' (' + ozet + ')' : ''}`);
         silDialog.showModal();
         document.getElementById('pfSilIptal')?.focus();
@@ -251,7 +256,7 @@
             if (secili) { selectedCell = null; if (komsu) selectCell(ilkHucre(komsu)); else refreshTotals(); }
             else refreshTotals();
             empty.hidden = body.children.length > 0;
-            setStatus(`${belge} numaralı palet fişi silindi.`);
+            setStatus(`${belgeAdi(belge)} silindi.`);
             silHedef = null; silDialog.close();
         } catch (error) { silDialog.close(); setStatus(error.message); }
         finally { if (dugme) dugme.disabled = false; }
@@ -303,7 +308,7 @@
         kasa: 'Stok kartlarında ambalaj tipi “Kasa” olan aktif kart yok.',
     };
     const alanSirasi = ['tarih', 'parti_no', 'firma', 'mustahsil', 'palet', 'kasa', 'urun', 'kasa_adeti', 'brut_kg', 'aciklama1', 'aciklama2'];
-    let nextBelge = window.PALET_FISLERI?.sonrakiBelge || 1;
+    let nextBelge = window.PALET_FISLERI?.sonrakiBelge || 'bekliyor';
 
     function mesaj(text, ok) { errorBox.textContent = text || ''; errorBox.classList.toggle('pf-ok', !!ok); }
 
@@ -758,7 +763,7 @@
             if (!id && eski) a.dataset.eski = '1';
         };
         alan('tarih').value = tr.dataset.tarih || bugun();
-        alan('belge_no').value = v('belge_no');
+        alan('belge_no').value = v('belge_no') || 'bekliyor';
         alan('parti_no').value = v('parti_no');
         const paletId = Number(tr.dataset.paletId || 0), paletEski = tr.dataset.paletEski === '1';
         ambalaj('palet', (paletId || paletEski) ? v('palet_adi') : '', paletId, tr.dataset.paletBirim, paletEski);
@@ -831,18 +836,18 @@
     function fmt2(v) { return v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function trTarih(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; }
     function degerler(r) {
-        return { belge_no: [r.belge_no, r.belge_no], parti_no: [r.parti_no, r.parti_no], palet_adi: [r.palet_adi, r.palet_adi], firma: [r.firma, r.firma], kasa_adi: [r.kasa_adi, r.kasa_adi],
+        return { belge_no: [r.belge_no || '', r.belge_no || 'bekliyor'], parti_no: [r.parti_no, r.parti_no], palet_adi: [r.palet_adi, r.palet_adi], firma: [r.firma, r.firma], kasa_adi: [r.kasa_adi, r.kasa_adi],
             kasa_adeti: [r.kasa_adeti, fmt0(r.kasa_adeti)], brut_kg: [r.brut_kg, fmt0(r.brut_kg)], dara_kg: [r.dara_kg, fmt0(r.dara_kg)], net_kg: [r.net_kg, fmt0(r.net_kg)],
             mustahsil_ad: [r.mustahsil_ad, r.mustahsil_ad], aciklama1: [r.aciklama1, r.aciklama1], aciklama2: [r.aciklama2, r.aciklama2],
             tarih: [trTarih(r.tarih), trTarih(r.tarih)], islem: [r.islem, r.islem], islem_zaman: [r.islem_zaman, r.islem_zaman], kullanici: [r.kullanici, r.kullanici], sube: [r.sube, r.sube],
-            urun: [r.urun, r.urun], sebo_belge_no: [r.sebo_belge_no, r.sebo_belge_no], sebo_ref: [r.sebo_ref, r.sebo_ref], yukleme_ref: [r.yukleme_ref, r.yukleme_ref], trn_sube: [r.trn_sube, r.trn_sube],
+            urun: [r.urun, r.urun], sebo_ref: [r.sebo_ref, r.sebo_ref], yukleme_ref: [r.yukleme_ref, r.yukleme_ref], trn_sube: [r.trn_sube, r.trn_sube],
             plt_dara: [r.plt_dara ?? '', fmt2(r.plt_dara)], amb_dara: [r.amb_dara ?? '', fmt2(r.amb_dara)] };
     }
     function satirOznitelik(tr, r) {
         tr.dataset.id = r.id; tr.dataset.recordId = r.loading_record_id;
         tr.dataset.urun = r.urun || ''; tr.dataset.tarih = r.tarih || ''; tr.dataset.paletId = r.palet_stok_id || 0; tr.dataset.paletBirim = r.palet_birim || 0; tr.dataset.paletEski = r.palet_eski ? 1 : 0;
         tr.dataset.kasaId = r.kasa_stok_id || 0; tr.dataset.kasaBirim = r.kasa_birim || 0; tr.dataset.kasaEski = r.kasa_eski ? 1 : 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0;
-        tr.dataset.search = [r.belge_no, r.sebo_belge_no, r.parti_no, r.palet_adi, r.firma, r.urun].join(' ').toLocaleLowerCase('tr-TR');
+        tr.dataset.search = [r.belge_no || 'bekliyor', r.parti_no, r.palet_adi, r.firma, r.urun].join(' ').toLocaleLowerCase('tr-TR');
     }
     function satirEkle(r) {
         const tr = document.createElement('tr');
@@ -851,8 +856,9 @@
         Array.from(table.tHead.rows[0].children).forEach(th => {
             const col = th.dataset.col; const [raw, shown] = deger[col] || ['', ''];
             const td = document.createElement('td');
-            td.className = 'pf-cell' + (['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'].includes(col) ? ' pf-num' : '');
+            td.className = 'pf-cell' + (['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'].includes(col) ? ' pf-num' : '') + (col === 'belge_no' && !raw ? ' pf-bekliyor' : '');
             td.dataset.col = col; td.dataset.value = String(raw ?? ''); td.textContent = String(shown ?? '');
+            if (col === 'belge_no') td.title = `İç kayıt no: ${r.loading_record_id}`;
             tr.appendChild(td);
         });
         body.insertBefore(tr, body.firstChild);
@@ -866,7 +872,7 @@
         toplamKirli();
         satirOznitelik(tr, r);
         const deger = degerler(r);
-        tr.querySelectorAll('td.pf-cell').forEach(td => { const d = deger[td.dataset.col]; if (d) { td.dataset.value = String(d[0] ?? ''); td.textContent = String(d[1] ?? ''); } });
+        tr.querySelectorAll('td.pf-cell').forEach(td => { const d = deger[td.dataset.col]; if (d) { td.dataset.value = String(d[0] ?? ''); td.textContent = String(d[1] ?? ''); if (td.dataset.col === 'belge_no') td.classList.toggle('pf-bekliyor', !d[0]); } });
         selectCell(ilkHucre(tr));
     }
     let kaydediyor = false;
@@ -888,7 +894,7 @@
                     palet_stok_id: palet && palet.id ? palet.id : '', kasa_stok_id: kasa && kasa.id ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', mustahsil_duzenle: alan('mustahsil').disabled ? '' : 1,
                     kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara, aciklama1: alan('aciklama1').value, aciklama2: alan('aciklama2').value });
                 satirGuncelle(duzenlenen, sonuc.row);
-                setStatus(`${sonuc.row.belge_no} numaralı palet fişi güncellendi.`);
+                setStatus(`${belgeAdi(sonuc.row.belge_no)} güncellendi.`);
                 dialog.close();
                 return;
             }
@@ -899,12 +905,11 @@
             satirEkle(r.row);
             const parti = trUp(alan('parti_no').value);
             alan('parti_no').value = parti;
-            if (parti && !(L().parti || []).some(x => trUp(x.name) === trUp(parti))) (L().parti = L().parti || []).unshift({ id: 0, name: parti });
             nextBelge = r.next_belge; alan('belge_no').value = String(nextBelge);
             ['brut_kg', 'aciklama1', 'aciklama2', 'mustahsil'].forEach(n => { alan(n).value = ''; });
             delete alan('mustahsil').dataset.id;   // müstahsil palet başınadır, bir sonrakine taşınmaz
             daraOtomatik();   // palet/kasa/adet korunur → dara aynı kalır
-            mesaj(`${r.row.belge_no} numaralı belge kaydedildi.`, true);
+            mesaj(r.row.belge_no ? `${r.row.belge_no} numaralı belge kaydedildi.` : 'Palet fişi kaydedildi; kesin Belge No, fiş SEBO\'ya gönderilip eşleşince gelir.', true);
             alan('brut_kg').focus();
         } catch (error) { mesaj(error.message); }
         finally { kaydediyor = false; hesapla(); }
@@ -1080,7 +1085,7 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     const TERCIH_ANAHTAR = 'palet_fisleri.tablo';
     const YEREL_ANAHTAR = 'asya.palet-fisleri.tablo.v2';
     const tercihSunucu = !!window.PALET_FISLERI?.tercihSunucu;
-    const VARSAYILAN_GEN = { sebo_belge_no: 90, sebo_ref: 80, plt_dara: 70, urun: 160, amb_dara: 70, trn_sube: 120, yukleme_ref: 80, belge_no: 80, tarih: 90, islem: 100, islem_zaman: 130, kullanici: 130, sube: 130, parti_no: 130, palet_adi: 150, firma: 200, kasa_adi: 130, kasa_adeti: 70, brut_kg: 80, dara_kg: 70, net_kg: 80, mustahsil_ad: 150, aciklama1: 150, aciklama2: 150 };
+    const VARSAYILAN_GEN = { sebo_ref: 80, plt_dara: 70, urun: 160, amb_dara: 70, trn_sube: 120, yukleme_ref: 80, belge_no: 80, tarih: 90, islem: 100, islem_zaman: 130, kullanici: 130, sube: 130, parti_no: 130, palet_adi: 150, firma: 200, kasa_adi: 130, kasa_adeti: 70, brut_kg: 80, dara_kg: 70, net_kg: 80, mustahsil_ad: 150, aciklama1: 150, aciklama2: 150 };
     const headers = table.tHead.rows[0];
     let tercih = { genislik: {}, sira: [], gizli: [] };
     (function tercihYukle() {
