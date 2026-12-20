@@ -330,10 +330,6 @@ function ops_topbar_ikon_svg(string $href): string {
                 . '<rect data-stroke-only="" x="8" y="13" width="8" height="7" stroke="var(--ops-c-amber2, #fbbf24)" stroke-width="1.7" stroke-linejoin="round"/>'
                 . '<path data-stroke-only="" d="M8 16.5h8" stroke="var(--ops-c-amber, #f59e0b)" stroke-width="1.6"/>',
 
-            'whatsapp_yonetim.php' =>
-                '<path data-stroke-only="" d="M19.5 11a7.5 7.5 0 0 1-11 6.6L4.5 19l1.3-3.8A7.5 7.5 0 1 1 19.5 11z" stroke="var(--ops-c-green, #22c55e)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
-                . '<circle data-stroke-only="" cx="12" cy="11" r="2.3" stroke="var(--ops-c-sky, #38bdf8)" stroke-width="1.7"/>',
-
             'users.php' =>
                 '<circle data-stroke-only="" cx="9.5" cy="8.5" r="3" stroke="var(--ops-c-sky, #38bdf8)" stroke-width="1.8"/>'
                 . '<path data-stroke-only="" d="M3.5 19c.6-3.2 11.4-3.2 12 0" stroke="var(--ops-c-sky, #38bdf8)" stroke-width="1.8" stroke-linecap="round"/>'

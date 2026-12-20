@@ -2,7 +2,7 @@
 
 Şirket sunucusunda sürekli çalışan küçük bir program. Şirket numarasına WhatsApp'ta **bağlı cihaz** olarak bağlanır.
 Panelde seçtiğiniz gruplardaki mesajları siteye (`api_whatsapp_dinleyici.php`) iletir. Site beyan adayı mesajları
-yapay zekâ ile ayrıştırır ve **WhatsApp Veri Çek** listesine "inceleme bekliyor" olarak düşürür.
+yapay zekâ ile ayrıştırır ve **WhatsApp Beyan › Mesajlar** listesine "inceleme bekliyor" olarak düşürür.
 
 **Faz 1 = yalnız kayıt.** Beyan taslağı açılmaz, HKS'ye hiçbir şey gitmez. Onayı insan verir.
 
@@ -10,64 +10,52 @@ yapay zekâ ile ayrıştırır ve **WhatsApp Veri Çek** listesine "inceleme bek
 
 - Program **hiç mesaj göndermez**: yanıt, tepki ve okundu işareti de yok. Numaranın engellenme riskini en düşükte tutan kullanım budur.
   Yine de whatsapp-web.js resmî olmayan bir yoldur; WhatsApp numarayı engelleyebilir. Bu yüzden **ayrı bir şirket numarası** kullanın.
-  Chrome eklentisi yedek olarak kalır.
 - Kişisel sohbetler ve seçilmemiş gruplar siteye **hiç gönderilmez**; program bunları kendi tarafında düşürür.
 - Bağlantı yalnız sunucudan siteye gider. Şirket sunucusunda gelen port açmaya gerek yok.
 - Her istek paylaşılan anahtarla imzalanır (HMAC + zaman + artan sayaç). Anahtarı yalnız panel üretir ve yalnız bir kez gösterir.
 
-## Gereksinimler
+## Windows sunucuda kurulum (önerilen: SEBO Köprü programı, v683)
 
-- Node.js **18 veya üstü** (öneri: 20 LTS)
-- Yaklaşık 500 MB boş RAM; Chromium'u whatsapp-web.js kendisi indirir
-- Kalıcı disk: `veri/` klasöründe WhatsApp oturumu ve gönderim kuyruğu tutulur
-- Siteye HTTPS çıkışı
-- Ana telefon en az 14 günde bir internete bağlanmalı. Bağlanmazsa WhatsApp bağlı cihazların oturumunu kapatır ve yeni QR gerekir.
+Dinleyici SEBO Köprü programının **4 · WhatsApp** sekmesinden kurulur ve penceresiz çalışır; PowerShell penceresi açık tutmak gerekmez.
+SEBO ajanından bağımsızdır (biri durmadan diğeri çalışır). Yönetici hakkı gerekmez.
 
-## Kurulum
+1. **Sitede (yönetici):** `migrate.php` › **WhatsApp Dinleyici** kartı (bir kez). Sonra **WhatsApp Beyan › Ayarlar** › **Anahtar üret**
+   (yalnız bir kez gösterilir) ve **Köprü paketini indir**.
+2. **Sunucuda:** paketi açıp **SeboKopru** dosyasına çift tıklayın (kurulu programı günceller). Elle başlattığınız eski dinleyici
+   penceresi açıksa kapatın: aynı anda iki dinleyici çalışmamalı.
+3. Köprü › **4 · WhatsApp** › **Kur / güncelle**: Node.js (nodejs.org, SHA-256 doğrulamalı), whatsapp-web.js ve Chrome indirilir (≈ 150 MB).
+4. **Dinleyici anahtarı** kutusuna anahtarı yapıştırıp **Kaydet**, sonra **Başlat**. Bilgisayar açılınca kendiliğinden başlaması için
+   "Windows açılınca dinleyiciyi arka planda başlat" kutusunu işaretleyin.
+5. Sitede **WhatsApp Beyan › Dinleyici** sekmesinde çıkan QR kodunu şirket telefonunda WhatsApp › **Bağlı cihazlar** › **Cihaz bağla** ile okutun.
+   Gruplar listesinden dinlenecek grupları seçip **İşlemeyi başlat**'a basın.
 
-1. **Sitede (yönetici):** `migrate.php` › **WhatsApp Dinleyici** kartını çalıştırın. Sonra **WhatsApp Dinleyici** sayfası › **Kurulum** › **Anahtar üret**.
-   Anahtarı kopyalayın; yalnız bir kez gösterilir.
-2. **Sunucuda:** bu klasörü (`tools/wa_dinleyici`) sabit bir yere kopyalayın, örneğin `C:\asya\wa_dinleyici` ya da `/opt/asya/wa_dinleyici`.
-3. `ayar.ornek.json` dosyasını `ayar.json` adıyla kopyalayıp doldurun:
-   - `site`: paneldeki **Site adresi**
-   - `anahtar`: üretilen anahtar. İsterseniz dosyaya yazmayın; `WA_DINLEYICI_ANAHTAR` ortam değişkeni olarak verin.
-   - `chromeYolu`: boş bırakın. Ancak kurulu bir Chrome kullanmak isterseniz yolunu yazın.
-   - `waWebSurum`: boş bırakın (aşağıdaki "WhatsApp güncellemesi bozarsa" bölümüne bakın)
-   - `hazirBekleSn`: boş bırakılabilir (varsayılan 180). "Doğrulandı"dan sonra bu kadar saniyede "Hazır" gelmezse dinleyici tarayıcıyı kapatıp yeniden açar (60–1800).
-4. Klasörde şu komutu çalıştırın:
-   ```
-   npm install
-   ```
-   Sürüm `package.json`'da **sabittir** (whatsapp-web.js 1.34.8); kendiliğinden güncellenmez.
+Köprü dosyaları `%LOCALAPPDATA%\SeboKopru` altında tutar: `node\` (Node.js), `wa\` (dinleyici, `node_modules`, oturum `wa\veri`,
+Chrome `wa\chrome`), `wa.log` (günlük), `wa_kurulum.log`, `wa.pid`, `wa_durum.json`. Anahtar Windows DPAPI ile şifreli saklanır,
+dinleyiciye ortam değişkeniyle verilir (`ayar.json`'a yazılmaz). Köprü güncellenince yeni dinleyici betikleri kendiliğinden kopyalanır;
+yalnız whatsapp-web.js sürümü değiştiyse "Kur / güncelle" istenir. İsteğe bağlı ayarlar (`waWebSurum`, `hazirBekleSn`) için
+`%LOCALAPPDATA%\SeboKopru\wa\ayar.json` oluşturulabilir.
 
-   **Windows PowerShell'de:** `npm` "running scripts is disabled" hatası verirse `npm.cmd install` yazın (güvenlik ayarını değiştirmeye gerek yok).
-   Yeni npm sürümleri tarayıcı indiren kurulum betiğini onaysız çalıştırmaz (`allow-scripts … puppeteer` uyarısı). O zaman tarayıcıyı ayrıca indirin:
-   ```
-   npx.cmd puppeteer browsers install chrome
-   ```
-5. İlk çalıştırma:
-   ```
-   node dinleyici.js
-   ```
-   Panelde **Durum** kartında QR görünür. Şirket telefonunda WhatsApp › **Bağlı cihazlar** › **Cihaz bağla** ile okutun.
-   Oturum `veri/oturum` klasöründe saklanır; sonraki açılışlarda QR istenmez.
-6. Panelde **Gruplar** listesinde dinlenecek grupları işaretleyin. İsterseniz tetik sözcüğü yazın, sonra **Dinleyiciyi başlat**'a basın.
+**Sınır:** Windows oturumu kapatılırsa (sign out) dinleyici de kapanır; uzak masaüstü penceresini yalnız kapatmak yeterlidir.
 
-## Sürekli çalıştırma
+## Elle kurulum (Linux ya da Köprüsüz)
 
-**Windows (önerilen: NSSM):**
-```
-nssm install AsyaWaDinleyici "C:\Program Files\nodejs\node.exe" "C:\asya\wa_dinleyici\dinleyici.js"
-nssm set AsyaWaDinleyici AppDirectory C:\asya\wa_dinleyici
-nssm set AsyaWaDinleyici AppStdout C:\asya\wa_dinleyici\veri\dinleyici.log
-nssm set AsyaWaDinleyici AppStderr C:\asya\wa_dinleyici\veri\dinleyici.log
-nssm set AsyaWaDinleyici AppEnvironmentExtra WA_DINLEYICI_ANAHTAR=<anahtar>
-nssm start AsyaWaDinleyici
-```
+**Gereksinimler:** Node.js **18 veya üstü** (öneri: 20+ LTS) · yaklaşık 500 MB boş RAM · kalıcı disk (`veri/`: oturum + kuyruk) ·
+siteye HTTPS çıkışı. Ana telefon en az 14 günde bir internete bağlanmalı; bağlanmazsa WhatsApp bağlı cihaz oturumunu kapatır ve yeni QR gerekir.
 
-**Linux (systemd):** `ExecStart=/usr/bin/node /opt/asya/wa_dinleyici/dinleyici.js`, `WorkingDirectory=/opt/asya/wa_dinleyici`,
-`Restart=always`, `Environment=WA_DINLEYICI_ANAHTAR=<anahtar>`. Chromium'un sistem kütüphaneleri eksikse
-`npx puppeteer browsers install chrome --install-deps` kurar.
+1. Bu klasörü (`tools/wa_dinleyici`) sabit bir yere kopyalayın (ör. `/opt/asya/wa_dinleyici`).
+2. `ayar.ornek.json` dosyasını `ayar.json` adıyla kopyalayıp doldurun:
+   - `site`: WhatsApp Beyan › Ayarlar'daki **Site adresi** · `anahtar`: üretilen anahtar (ya da `WA_DINLEYICI_ANAHTAR` ortam değişkeni)
+   - `chromeYolu` / `waWebSurum`: boş bırakın · `hazirBekleSn`: boş = 180 (60–1800)
+3. `npm install` (sürüm `package.json`'da **sabit**: whatsapp-web.js 1.34.8). Yeni npm sürümleri tarayıcı indiren betiği onaysız
+   çalıştırmazsa: `npx puppeteer browsers install chrome` (Windows PowerShell'de `npm.cmd` / `npx.cmd`).
+4. `node dinleyici.js` → QR'ı sitede okutun; oturum `veri/oturum`'da saklanır, sonraki açılışlarda QR istenmez.
+5. Sürekli çalıştırma (systemd): `ExecStart=/usr/bin/node /opt/asya/wa_dinleyici/dinleyici.js`, `WorkingDirectory=/opt/asya/wa_dinleyici`,
+   `Restart=always`, `Environment=WA_DINLEYICI_ANAHTAR=<anahtar>`. Chromium kütüphaneleri eksikse
+   `npx puppeteer browsers install chrome --install-deps`.
+
+**Ortam değişkenleri** (hepsi isteğe bağlı; Köprü bunları kendisi verir): `WA_DINLEYICI_SITE` / `_ANAHTAR` · `_VERI` (oturum + kuyruk klasörü) ·
+`_LOG` (günlük dosyası, 5 MB'ta `.1`'e devredilir) · `_PID` (süreç no dosyası) · `_DUR` (bu dosya oluşunca tarayıcı düzgün kapanır, program çıkar) ·
+`_DURUM` (durum JSON'u: istemci, numara, hazır, kuyruk — mesaj metni/gönderen YAZILMAZ) · `PUPPETEER_CACHE_DIR` (Chrome klasörü).
 
 ## Nasıl çalışır
 
@@ -86,10 +74,9 @@ Panelde bir grubu **Dinle** olarak işaretlediğinizde dinleyici bunu en geç bi
 WhatsApp Web güncellemeleri whatsapp-web.js'i zaman zaman bozar (2026'da en az iki kez oldu). Belirtileri:
 panelde "Bağlantı yok", "WhatsApp bağlantısı koptu" ya da mesaj gelmemesi.
 
-1. Önce Chrome eklentisiyle elle aktarıma devam edin; sitedeki mükerrer kontrolü çift kaydı önler.
-2. whatsapp-web.js sürüm notlarına bakın: <https://github.com/wwebjs/whatsapp-web.js/releases>
-3. Düzeltilmiş sürüm çıktıysa önce bir test makinesinde deneyin. Sonra `package.json`'daki sürümü değiştirip `npm install` çalıştırın ve programı yeniden başlatın.
-4. Geçici çözüm: `ayar.json` › `waWebSurum` alanına çalıştığı bilinen bir WhatsApp Web sürümü yazın
+1. whatsapp-web.js sürüm notlarına bakın: <https://github.com/wwebjs/whatsapp-web.js/releases>
+2. Düzeltilmiş sürüm çıktıysa önce bir test makinesinde deneyin. Sonra `package.json`'daki sürümü değiştirin; yeni Köprü paketiyle güncelleyip 4 · WhatsApp › **Kur / güncelle**'ye basın (elle kurulumda `npm install` + yeniden başlat).
+3. Geçici çözüm: `ayar.json` › `waWebSurum` alanına çalıştığı bilinen bir WhatsApp Web sürümü yazın
    (ör. `"2.3000.1023204200"`; liste: <https://github.com/wppconnect-team/wa-version>).
 
 ### "Doğrulandı" yazıyor ama "Hazır" gelmiyor
@@ -97,7 +84,7 @@ panelde "Bağlantı yok", "WhatsApp bağlantısı koptu" ya da mesaj gelmemesi.
 whatsapp-web.js bazen kayıtlı oturumu açar ama yüklemeyi bitirmez (panelde "Doğrulandı, yükleniyor" kalır; 2026-12'de görüldü).
 Dinleyici 1.0.2'den beri bunu kendisi çözer: `hazirBekleSn` (varsayılan 180 sn) dolunca günlüğe `Hazır gelmedi, istemci yeniden
 başlatılıyor` yazar, panelde son hata olarak gösterir ve istemciyi yeniden kurar; art arda olursa bekleme uzar (en çok 5 dk).
-Sürekli tekrarlıyorsa yukarıdaki 3. ve 4. adımları uygulayın (ör. bir önceki kütüphane sürümüne dönmek).
+Sürekli tekrarlıyorsa yukarıdaki 2. ve 3. adımları uygulayın (ör. bir önceki kütüphane sürümüne dönmek).
 
 ## Dosyalar
 

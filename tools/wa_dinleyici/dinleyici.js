@@ -10,7 +10,14 @@
 //     gönderen hiçbir whatsapp-web.js çağrısı yok — scripts/wa_dinleyici_js_smoke.js bunu denetler).
 //   • Kişisel sohbetler ve seçilmemiş gruplar siteye HİÇ gönderilmez (burada düşürülür).
 //   • Medya dosyası indirilmez; yalnız açıklama metni gider.
-// Kurulum ve işletim: BENIOKU.md.
+// Kurulum ve işletim: BENIOKU.md. Windows sunucuda SEBO Köprü programının WhatsApp sekmesi bu dosyayı gizli
+// çalıştırır ve şu ortam değişkenleriyle yönetir (hepsi isteğe bağlı; elle çalıştırmada gerekmez):
+//   WA_DINLEYICI_SITE / _ANAHTAR   site ucu ve anahtar (ayar.json yerine)
+//   WA_DINLEYICI_VERI              oturum + kuyruk klasörü (varsayılan ./veri)
+//   WA_DINLEYICI_LOG               günlük dosyası (5 MB'ta .1'e devredilir; konsola da yazılır)
+//   WA_DINLEYICI_PID               süreç numarası dosyası (çıkışta silinir)
+//   WA_DINLEYICI_DUR               durdurma bayrağı: bu dosya oluşunca tarayıcı düzgün kapatılır ve program çıkar
+//   WA_DINLEYICI_DURUM             durum dosyası (JSON: istemci, numara, hazır, kuyruk; her nabızda yazılır)
 // =========================================================
 const fs = require('fs');
 const path = require('path');
@@ -19,7 +26,7 @@ const { Kuyruk } = require('./lib/kuyruk');
 const { birTur } = require('./lib/isci');
 const { mesajYuku, mesajKimligi, grupKimligi, grupListesi } = require('./lib/mesaj');
 
-const SURUM = '1.0.2';
+const SURUM = '1.1.0';
 const KOK = __dirname;
 
 // ── Ayar ──────────────────────────────────────────────────
@@ -32,7 +39,7 @@ function ayarOku() {
   return {
     site: String(process.env.WA_DINLEYICI_SITE || a.site || '').trim(),
     anahtar: String(process.env.WA_DINLEYICI_ANAHTAR || a.anahtar || '').trim(),
-    veriDizini: path.resolve(KOK, a.veriDizini || './veri'),
+    veriDizini: process.env.WA_DINLEYICI_VERI ? path.resolve(process.env.WA_DINLEYICI_VERI) : path.resolve(KOK, a.veriDizini || './veri'),
     chromeYolu: process.env.WA_DINLEYICI_CHROME || a.chromeYolu || '',
     waWebSurum: /^[0-9][0-9A-Za-z.-]{2,39}$/.test(String(a.waWebSurum || '')) ? String(a.waWebSurum) : '',
     telafiLimit: Math.max(10, Math.min(500, Number(a.telafiLimit) || 100)),
@@ -41,9 +48,17 @@ function ayarOku() {
   };
 }
 
+// Günlük: konsola ve (WA_DINLEYICI_LOG verildiyse) dosyaya. Dosya 5 MB'ı geçince .1'e devredilir (tek yedek).
+const GUNLUK_AZAMI = 5 * 1024 * 1024;
+let gunlukDosyasi = '';
 function log(mesaj, ek) {
   const satir = new Date().toISOString() + ' ' + mesaj + (ek ? ' ' + JSON.stringify(ek) : '');
   console.log(satir);
+  if (!gunlukDosyasi) return;
+  try {
+    try { if (fs.statSync(gunlukDosyasi).size > GUNLUK_AZAMI) fs.renameSync(gunlukDosyasi, gunlukDosyasi + '.1'); } catch (e) { /* dosya henüz yok */ }
+    fs.appendFileSync(gunlukDosyasi, satir + '\n', 'utf8');
+  } catch (e) { /* günlük yazılamazsa program durmaz */ }
 }
 
 function kutuphaneSurumu() {
@@ -76,6 +91,17 @@ async function sayfadanGruplar(client) {
 
 async function main(deps = {}) {
   const ayar = deps.ayar || ayarOku();
+  const ortam = deps.ortam || process.env;
+  const cikis = deps.cikis || ((kod) => process.exit(kod));
+  gunlukDosyasi = ortam.WA_DINLEYICI_LOG ? String(ortam.WA_DINLEYICI_LOG) : '';
+  const pidDosyasi = ortam.WA_DINLEYICI_PID ? String(ortam.WA_DINLEYICI_PID) : '';
+  const durDosyasi = ortam.WA_DINLEYICI_DUR ? String(ortam.WA_DINLEYICI_DUR) : '';
+  const durumDosyasi = ortam.WA_DINLEYICI_DURUM ? String(ortam.WA_DINLEYICI_DURUM) : '';
+  for (const d of [gunlukDosyasi, pidDosyasi, durDosyasi, durumDosyasi]) {
+    if (d) { try { fs.mkdirSync(path.dirname(d), { recursive: true }); } catch (e) { /* */ } }
+  }
+  if (durDosyasi) { try { fs.unlinkSync(durDosyasi); } catch (e) { /* eski bayrak yok */ } }
+  if (pidDosyasi) { try { fs.writeFileSync(pidDosyasi, String(process.pid), 'utf8'); } catch (e) { log('PID dosyası yazılamadı', { hata: e.message }); } }
   const site = new Site({ adres: ayar.site, anahtar: ayar.anahtar, fetch: deps.fetch });
   const kuyruk = new Kuyruk(path.join(ayar.veriDizini, 'kuyruk.json'));
   const { Client, LocalAuth } = deps.wwebjs || require('whatsapp-web.js');
@@ -124,7 +150,15 @@ async function main(deps = {}) {
       nabizSuruyor = false;
     }
   }
+  // Köprü programı için durum dosyası (yalnız durum; mesaj/grup adı YOK).
+  function durumYaz() {
+    if (!durumDosyasi) return;
+    const veri = { zaman: new Date().toISOString(), surum: SURUM, istemci: durum.istemci, numara: durum.numara,
+      hazir: durum.hazir, komut: durum.komut, dinlenen: durum.aktif.size, kuyruk: kuyruk.uzunluk, qr: durum.istemci === 'QR_BEKLIYOR' };
+    try { fs.writeFileSync(durumDosyasi + '.tmp', JSON.stringify(veri), 'utf8'); fs.renameSync(durumDosyasi + '.tmp', durumDosyasi); } catch (e) { /* */ }
+  }
   async function nabizBir() {
+    durumYaz();
     const r = await site.istek({
       islem: 'nabiz', durum: durum.istemci, qr: durum.istemci === 'QR_BEKLIYOR' ? durum.qr : '',
       numara: durum.numara, surum: SURUM, kutuphane: kutuphaneSurumu(), waweb: durum.waweb,
@@ -237,7 +271,7 @@ async function main(deps = {}) {
     client.on('qr', (qr) => {
       bekciDurdur();
       durum.istemci = 'QR_BEKLIYOR'; durum.qr = String(qr || ''); durum.hazir = false;
-      log('QR bekleniyor: panelde (WhatsApp Dinleyici › Durum) görünür.');
+      log('QR bekleniyor: sitede WhatsApp Beyan › Dinleyici sekmesinde görünür.');
       nabiz();
     });
     client.on('authenticated', () => {
@@ -327,12 +361,28 @@ async function main(deps = {}) {
   })();
   setInterval(() => { gruplariBildir(); }, 30 * 60 * 1000);
 
-  process.on('unhandledRejection', (e) => { log('Yakalanmamış hata', { hata: String((e && e.message) || e) }); hataBildir(String((e && e.message) || e)); });
-  for (const sinyal of ['SIGINT', 'SIGTERM']) {
-    process.on(sinyal, async () => { log('Kapanıyor (' + sinyal + ')'); try { await client.destroy(); } catch (e) { /* */ } process.exit(0); });
+  // Düzgün kapanış: tarayıcı (Chrome) kapatılır, PID/durum dosyaları silinir. Windows'ta Köprü SIGTERM gönderemez;
+  // onun yerine WA_DINLEYICI_DUR bayrağını oluşturur (2 sn'de bir bakılır).
+  let kapaniyor = false;
+  async function kapan(neden) {
+    if (kapaniyor) return;
+    kapaniyor = true;
+    bekciDurdur();
+    log('Kapanıyor (' + neden + ')');
+    try { await client.destroy(); } catch (e) { /* zaten kapalı */ }
+    for (const d of [pidDosyasi, durumDosyasi, durDosyasi]) { if (d) { try { fs.unlinkSync(d); } catch (e) { /* */ } } }
+    cikis(0);
+  }
+  if (durDosyasi) {
+    const bakici = setInterval(() => { if (fs.existsSync(durDosyasi)) { clearInterval(bakici); kapan('durdurma isteği'); } }, deps.durBakMs || 2000);
+  }
+  if (!deps.ortam) {
+    process.on('unhandledRejection', (e) => { log('Yakalanmamış hata', { hata: String((e && e.message) || e) }); hataBildir(String((e && e.message) || e)); });
+    for (const sinyal of ['SIGINT', 'SIGTERM']) process.on(sinyal, () => { kapan(sinyal); });
   }
 
   log('Dinleyici ' + SURUM + ' başlıyor', { site: ayar.site, kuyruk: kuyruk.uzunluk });
+  durumYaz();
   try { await istemciKur(); } catch (e) {
     durum.istemci = 'HATA';
     log('İstemci başlatılamadı', { hata: e.message });
@@ -345,4 +395,4 @@ if (require.main === module) {
   main().catch((e) => { console.error(new Date().toISOString() + ' Başlatılamadı: ' + e.message); process.exit(1); });
 }
 
-module.exports = { ayarOku, main, sayfadanGruplar, SURUM };
+module.exports = { ayarOku, main, sayfadanGruplar, SURUM, log };

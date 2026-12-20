@@ -197,7 +197,7 @@ const OZEL = '905550000001@c.us';
   }
   class SahteLocalAuth { constructor(o) { this.o = o; } }
 
-  const { main } = require(path.join(ARAC, 'dinleyici.js'));
+  const { main, SURUM, ayarOku } = require(path.join(ARAC, 'dinleyici.js'));
   const gunluk = [];
   const ozgunLog = console.log;
   console.log = (...a) => { const s = a.join(' '); if (/^(PASS|FAIL) /.test(s) || s.startsWith('\n')) ozgunLog(...a); else gunluk.push(s); };
@@ -216,7 +216,7 @@ const OZEL = '905550000001@c.us';
   istemci.emit('authenticated');
   istemci.emit('ready');
   s = await kadar(async () => { const v = await sorgu(); return v.gruplar.length === 2 && v.ayar.istemci_durum === 'HAZIR' ? v : null; });
-  ok('hazır: durum + numara + sürümler bildirilir', s && s.ayar.wa_numara === '905550000000' && s.ayar.istemci_surum === '1.0.2' && s.ayar.waweb_surum === '2.3000.1023204200', s && s.ayar);
+  ok('hazır: durum + numara + sürümler bildirilir', s && s.ayar.wa_numara === '905550000000' && s.ayar.istemci_surum === SURUM && s.ayar.waweb_surum === '2.3000.1023204200', s && s.ayar);
   ok('hazır: YALNIZ gruplar bildirilir, hepsi KAPALI başlar', s && s.gruplar.every((g) => Number(g.aktif) === 0) && !s.gruplar.some((g) => g.grup_jid === OZEL), s && s.gruplar);
   ok('QR doğrulanınca panelden silinir', s && !s.ayar.qr_metin);
   ok('getChats "r" hatası verince gruplar sayfadaki sohbet deposundan okunur (yedek yol; kişisel sohbet yok, üye sayısı var)', getChatsSayac === 1 && sayfaOkuma === 1
@@ -289,6 +289,40 @@ const OZEL = '905550000001@c.us';
   ok('hazır bekçisi: yeni istemci hazır olunca bir daha yeniden başlatmaz', kurulum === 4 && !!s, { kurulum, durum: s && s.ayar.istemci_durum });
   ok('dinleyici WhatsApp\'a hiçbir şey göndermedi (sendMessage/sendSeen çağrısı yok)', gonderimCagrilari.length === 0, gonderimCagrilari);
   ok('kuyruk boşaldı (her şey siteye ulaştı)', JSON.parse(fs.readFileSync(path.join(tmp, 'veri', 'kuyruk.json'), 'utf8')).length === 0);
+
+  // ── Köprü programı kancaları (v683, dinleyici 1.1.0): günlük dosyası, PID, durum dosyası, durdurma bayrağı ──
+  const kkd = path.join(tmp, 'kopru');
+  const ortam = { WA_DINLEYICI_LOG: path.join(kkd, 'wa.log'), WA_DINLEYICI_PID: path.join(kkd, 'wa.pid'), WA_DINLEYICI_DUR: path.join(kkd, 'wa.dur'), WA_DINLEYICI_DURUM: path.join(kkd, 'wa_durum.json') };
+  fs.mkdirSync(kkd, { recursive: true });
+  fs.writeFileSync(ortam.WA_DINLEYICI_DUR, '');   // eski (kalmış) bayrak açılışta silinmeli, programı durdurmamalı
+  let cikisKodu = null;
+  let ikinci = null;
+  class SahteClient2 extends EventEmitter {
+    constructor() { super(); this.kapandi = false; ikinci = this; }
+    async initialize() {}
+    async destroy() { this.kapandi = true; }
+  }
+  const sabitFetch = async () => ({ status: 200, json: async () => ({ ok: true, komut: 'dur', gruplar: [], aralik_sn: 60 }) });
+  await main({
+    ayar: { site: 'https://ornek.test/api_whatsapp_dinleyici.php', anahtar, veriDizini: path.join(kkd, 'veri'), chromeYolu: '', waWebSurum: '', telafiLimit: 100 },
+    wwebjs: { Client: SahteClient2, LocalAuth: SahteLocalAuth }, fetch: sabitFetch, ortam, cikis: (k) => { cikisKodu = k; }, durBakMs: 100,
+    sureler: { hazirBekleMs: 60000, yenidenTabanMs: 50 },
+  });
+  await bekle(300);
+  ok('kanca: PID dosyası süreç numarasını taşır', fs.existsSync(ortam.WA_DINLEYICI_PID) && fs.readFileSync(ortam.WA_DINLEYICI_PID, 'utf8') === String(process.pid));
+  ok('kanca: açılışta kalmış durdurma bayrağı silinir, program çalışmaya devam eder', !fs.existsSync(ortam.WA_DINLEYICI_DUR) && cikisKodu === null);
+  const dj = (() => { try { return JSON.parse(fs.readFileSync(ortam.WA_DINLEYICI_DURUM, 'utf8')); } catch (e) { return null; } })();
+  ok('kanca: durum dosyası (istemci, sürüm, kuyruk; mesaj/grup adı yok)', dj && dj.istemci === 'BASLIYOR' && dj.surum === SURUM && typeof dj.kuyruk === 'number' && !('gruplar' in dj), dj);
+  ok('kanca: günlük dosyaya da yazılır', fs.existsSync(ortam.WA_DINLEYICI_LOG) && fs.readFileSync(ortam.WA_DINLEYICI_LOG, 'utf8').includes('Dinleyici ' + SURUM + ' başlıyor'));
+  fs.writeFileSync(ortam.WA_DINLEYICI_DUR, '1');
+  await kadar(async () => (cikisKodu !== null ? true : null));
+  ok('kanca: durdurma bayrağı → tarayıcı kapatılır, program 0 ile çıkar', cikisKodu === 0 && ikinci && ikinci.kapandi, { cikisKodu });
+  ok('kanca: çıkışta PID, durum ve bayrak dosyaları silinir', !fs.existsSync(ortam.WA_DINLEYICI_PID) && !fs.existsSync(ortam.WA_DINLEYICI_DURUM) && !fs.existsSync(ortam.WA_DINLEYICI_DUR));
+  ok('kanca: günlükte kapanış nedeni yazılır', fs.readFileSync(ortam.WA_DINLEYICI_LOG, 'utf8').includes('Kapanıyor (durdurma isteği)'));
+  const eskiVeri = process.env.WA_DINLEYICI_VERI;
+  process.env.WA_DINLEYICI_VERI = path.join(kkd, 'baska_veri');
+  ok('kanca: WA_DINLEYICI_VERI oturum/kuyruk klasörünü belirler', ayarOku().veriDizini === path.resolve(kkd, 'baska_veri'));
+  if (eskiVeri === undefined) delete process.env.WA_DINLEYICI_VERI; else process.env.WA_DINLEYICI_VERI = eskiVeri;
   console.log = ozgunLog;
 
   console.log('\n=== 3. Statik ===');

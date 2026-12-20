@@ -1,5 +1,6 @@
 /* =========================================================
-   assets/wa_dinleyici.css — WhatsApp Dinleyici paneli (v677). Yalnız belirteçler (koyu tema kendiliğinden).
+   assets/wa_dinleyici.css — WhatsApp Beyan sayfası (v677 dinleyici paneli; v683 Mesajlar/Dinleyici/Ayarlar sekmeleri).
+   Yalnız belirteçler (koyu tema kendiliğinden).
    Sınıflar wad- önekli (reklam engelleyici süzgeçlerine takılan ad/ads/banner parçası YOK).
    ========================================================= */
 .wad-rozet { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .78rem; font-weight: 600; white-space: nowrap;
@@ -38,4 +39,38 @@
   .wad-qr { max-width: none; }
   .wad-tetik { max-width: none; }
   .wad-onizleme { max-width: none; }
+}
+
+/* ── v683: WhatsApp Beyan (Mesajlar / İnceleme / Ayarlar) ── */
+.wab-sekmeler { margin: 0 0 14px; }
+.wab-sayi { display: inline-block; min-width: 1.4em; margin-left: 4px; padding: 0 6px; border-radius: 999px; font-size: .78rem;
+  background: var(--surface-2); color: var(--muted); text-align: center; }
+.pill.active .wab-sayi { background: var(--card); color: var(--primary); }
+.wab-baslik { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.wab-baslik h2 { margin: 0; }
+.wab-hata-yazi { color: var(--danger); font-size: .85rem; margin-top: 3px; }
+.wab-liste { margin: 6px 0 0 18px; padding: 0; }
+.wab-inceleme { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.wab-bolum { margin: 0 0 8px; font-size: 1rem; }
+.wab-ham { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 10px; padding: 10px 12px; max-height: 420px; overflow: auto;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: .9rem; line-height: 1.5; }
+.wab-not { margin: 8px 0 0; font-size: .85rem; }
+.wab-tamam { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--success-soft); border: 1px solid var(--success); margin: 0; }
+.wab-alt-baslik { margin: 14px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 700; font-size: .85rem; }
+.wab-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.wab-alan { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wab-alan label { font-size: .85rem; font-weight: 600; }
+.wab-alan input, .wab-alan select, .wab-alan textarea { width: 100%; }
+.wab-alan.wab-genis { grid-column: 1 / -1; }
+.wab-belirsiz input, .wab-belirsiz select, .wab-belirsiz textarea { border-color: var(--warn); background: var(--warn-soft); }
+.wab-onay { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; margin-top: 16px; }
+.wab-ai-form { margin-top: 12px; max-width: 720px; }
+.wab-adimlar { margin: 0 0 12px 18px; padding: 0; line-height: 1.7; }
+
+@media (max-width: 767px) {
+  .wab-inceleme { grid-template-columns: 1fr; }
+  .wab-form { grid-template-columns: 1fr; }
+  .wab-onay { justify-content: stretch; }
+  .wab-onay .btn { width: 100%; }
+  .wab-alan input, .wab-alan select, .wab-alan textarea { font-size: 16px; }   /* tarih-saat kutusu da (iOS yakınlaştırması) */
 }

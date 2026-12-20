@@ -265,7 +265,9 @@ $TOMBSTONES = ['admin_db_backup_download.php', 'hesap_sahipsiz.php', 'depo_tasim
                // v621: tek seferlik Cari Aktarım kalktı (Hal Bildirimi "Kişi Seç" cari kartları listeler)
                'cari_aktarim.php',
                // v627: OGL "Haftalık ödeme" alanı kaldırıldı
-               'siparis_vade.php'];
+               'siparis_vade.php',
+               // v683: Chrome eklentisi + eski Evolution WhatsApp Senkron kaldırıldı
+               'api_chrome_whatsapp.php', 'api_whatsapp_webhook.php', 'whatsapp_yonetim.php'];
 $kaynaklar = array_merge(glob($ROOT . '/*.php'), glob($ROOT . '/config/*.php'), glob($ROOT . '/assets/*.js'));
 foreach ($TOMBSTONES as $t) {
     $src = (string)@file_get_contents($ROOT . '/' . $t);

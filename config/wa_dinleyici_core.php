@@ -9,12 +9,12 @@
 // FAZ 1 = YALNIZ KAYIT: seçili gruplardaki beyan adayı mesajlar mevcut beyan ayrıştırma hattından
 // (config/chrome_whatsapp_bridge.php › cw_bridge_process_message) geçer ve cw_bridge_messages'a "inceleme bekliyor"
 // olarak düşer. Beyan TASLAĞI AÇILMAZ (cw_bridge_create_beyan_draft ÇAĞRILMAZ), HKS'ye hiçbir şey gitmez.
-// İnsan isterse WhatsApp Veri Çek › İncele ekranından onaylar (bugünkü eklenti akışı).
+// İnsan isterse WhatsApp Beyan › Mesajlar › İncele ekranından onaylar.
 //
 // Kişisel veri: aday OLMAYAN mesajın METNİ saklanmaz (yalnız kimlik/grup/zaman/durum; 30 gün sonra silinir).
-// Grup adı ve gönderen adı WhatsApp'tan geldiği gibi saklanır (dış veri; eklentiyle aynı mükerrer anahtarı için).
+// Grup adı ve gönderen adı WhatsApp'tan geldiği gibi saklanır (dış veri; mükerrer anahtarı cw_bridge_find_duplicate ile aynı).
 // Şema YALNIZ migrate.php › "WhatsApp Dinleyici" kartından kurulur (wa_dinleyici_migrate); sayfa/uç ALTER atmaz.
-// Yazan fonksiyonlar yetki KONTROL ETMEZ (sayfanın işi: whatsapp_dinleyici.php); panel yazmaları audit_log_event yazar.
+// Yazan fonksiyonlar yetki KONTROL ETMEZ (sayfanın işi: whatsapp_beyan_aktar.php); panel yazmaları audit_log_event yazar.
 // =========================================================
 declare(strict_types=1);
 
@@ -293,7 +293,7 @@ function wa_dinleyici_grup_ayarla(PDO $pdo, int $grupId, bool $aktif, string $te
 }
 
 // ---------------------------------------------------------------------------
-// Beyan adayı tespiti (eklentideki scoreBeyanCandidate'in PHP aynası; karar SUNUCUDA)
+// Beyan adayı tespiti (eski Chrome eklentisindeki scoreBeyanCandidate'in PHP karşılığı; karar SUNUCUDA)
 // ---------------------------------------------------------------------------
 
 function wa_dinleyici_kucuk(string $s): string
@@ -539,7 +539,7 @@ function wa_dinleyici_mesaj_isle(PDO $pdo, array $ham, ?AIParserService $ai = nu
     }
 
     // Mesajların düşeceği kullanıcı yoksa İŞLEME ve SAKLAMA: dinleyici 503 alır, mesajı kuyrukta tutar; kullanıcı seçilince gönderir.
-    if ((int)($ayar['kullanici_id'] ?? 0) <= 0) throw new WaDinleyiciBekle('Mesajların düşeceği kullanıcı seçilmemiş (WhatsApp Dinleyici › Kurulum).');
+    if ((int)($ayar['kullanici_id'] ?? 0) <= 0) throw new WaDinleyiciBekle('Mesajların düşeceği kullanıcı seçilmemiş (WhatsApp Beyan › Ayarlar).');
 
     // Yer tutucu (UNIQUE wa_mesaj_id): aynı mesaj aynı anda iki kez gelirse ikincisi burada düşer.
     if ($kayit === null) {
@@ -557,7 +557,7 @@ function wa_dinleyici_mesaj_isle(PDO $pdo, array $ham, ?AIParserService $ai = nu
     $durum = 'hata'; $bridgeId = null; $hataMetni = null;
     $kullaniciId = (int)($ayar['kullanici_id'] ?? 0);
     if ($kullaniciId <= 0) {
-        $hataMetni = 'Mesajların düşeceği kullanıcı seçilmemiş (WhatsApp Dinleyici › Ayarlar).';
+        $hataMetni = 'Mesajların düşeceği kullanıcı seçilmemiş (WhatsApp Beyan › Ayarlar).';
     } else {
         try {
             $res = cw_bridge_process_message($pdo, [

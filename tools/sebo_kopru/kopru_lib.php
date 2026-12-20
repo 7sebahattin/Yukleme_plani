@@ -17,6 +17,7 @@
 // stok dönüşüm ve transfer fişleri GUNCE'ye eksik düştüğü için modülün DEĞİŞİKLİK İMZASI (sayı, en büyük REF, toplamlar) sitedekinden
 // farklıysa (ya da tam istenince / günde bir) modülün tüm kümeleri okunur (ek_ayna · ek_ayna_bitti).
 // Araç yükleme ek alanları (1.12.0): şoför telefonu, şoför notu ve notlar da gönderilir (şoför TC okunmaz).
+// Paket 1.13.0: Köprü programına 4 · WhatsApp sekmesi ve program/wa_dinleyici/ dosyaları eklendi (ajan davranışı 1.12.0 ile aynı).
 // Sayaç denetimi (1.11.0): yazmadan önce SEBO üreteçleri kendi tablolarının en büyük REF'inin gerisindeyse yazmaz (SeboYaziciTaban::sayacDenetle).
 // Araç yükleme gönderimi (1.5.0): ajan yazabildiği modülleri bildirir (moduller); yükleme işleri SeboYuklemeYazici ile, palet fişleri SeboPaletYazici ile yazılır.
 // Site komutu "dur" ise Firebird'e hiç bağlanmaz, yalnız nabız atar.
@@ -33,7 +34,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.12.0';
+const SEBO_AJAN_SURUM = '1.13.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa

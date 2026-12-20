@@ -43,8 +43,8 @@ ok('program şifresi PBKDF2 (Rfc2898DeriveBytes) + rastgele tuz; düz metin sakl
 ok('yanlış şifre sınırı (5 deneme → 30 sn bekleme)', str_contains($ps, '$Script:Yanlis -ge 5') && str_contains($ps, 'Interval = 30000'));
 ok('ajan kapatma: önce DUR bayrağı, zorla kapatma yalnız onayla/kurulumda', str_contains($ps, "Join-Path \$Script:Veri 'DUR'") && str_contains($ps, 'Zorla kapatılsın mı?'));
 ok('program Firebird\'e bağlanmaz/yazmaz (SQL yok; yalnız ajan.php --dene okur)', !preg_match('/\b(INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|isql|gfix|gbak)\b/i', $ps));
-ok('indirmeler yalnız php.net ve python.org (https)', preg_match_all('#https://[^\s\'"]+#', $ps, $m) > 0
-    && array_filter($m[0], static fn(string $u): bool => !str_contains($u, '[') && !preg_match('#^https://(downloads\.php\.net|www\.python\.org|asya\.scai\.tr|windows\.php\.net)/#', $u)) === [], implode(' ', $m[0] ?? []));
+ok('indirmeler yalnız php.net, python.org ve nodejs.org (https)', preg_match_all('#https://[^\s\'"]+#', $ps, $m) > 0
+    && array_filter($m[0], static fn(string $u): bool => !str_contains($u, '[') && !preg_match('#^https://(downloads\.php\.net|www\.python\.org|asya\.scai\.tr|windows\.php\.net|nodejs\.org)/#', $u)) === [], implode(' ', $m[0] ?? []));
 ok('pencere tek kopya (Local mutex); -Arkaplan şifresiz yalnız başlatır', str_contains($ps, "'Local\\SeboKopruArayuz'") && str_contains($ps, 'if ($Arkaplan)'));
 ok('test kancası yalnız fonksiyonları yükler', str_contains($ps, "if (\$env:SEBO_KOPRU_ARAYUZ_TEST -eq '1') { return }"));
 ok('ajan.php ayar hatasını günlüğe yazar (penceresiz çalışmada görünür)', str_contains((string)file_get_contents($ROOT . '/tools/sebo_kopru/ajan.php'), "ajan_logcu(\$veriKlasoru)('Ayar hatası: '"));
@@ -85,6 +85,21 @@ ok('v652: sır çözme (DPAPI) ve süreç açılışı pencere iş parçacığı
 ok('v652: Arka plana al başlatmanın bitmesini pencereyi dondurmadan bekler (DoEvents)',
     str_contains($ps, 'function Baslatma-Bekle') && str_contains($ps, '[Windows.Forms.Application]::DoEvents()') && str_contains($ps, 'Baslatma-Bekle 60'));
 ok('ağdaki Firebird istemcisi yerel klasöre kopyalanır', str_contains($ps, 'function Fbclient-Yerellestir') && substr_count($ps, 'Fbclient-Yerellestir $') >= 2);
+
+// --- v683: 4 · WhatsApp sekmesi (dinleyici; SEBO ajanından bağımsız) ---
+ok('v683: "4 · WhatsApp" sekmesi + Kur/güncelle, Başlat/Durdur/Yeniden başlat', str_contains($ps, "'  4 · WhatsApp  '") && str_contains($ps, "'Kur / güncelle'") && str_contains($ps, 'function Wa-Baslat-Dugmesi') && str_contains($ps, 'function Wa-Durdur-Dugmesi'));
+ok('v683: dinleyici anahtarı DPAPI ile saklanır, sürece şifreli verilir (düz ortamda yok)', str_contains($ps, '$yeni.wa_anahtar_k = Gizle $an') && str_contains($ps, 'gizli = @{ WA_DINLEYICI_ANAHTAR = [string]$a.wa_anahtar_k }') && !preg_match('/WA_DINLEYICI_ANAHTAR\s*=\s*\(?Ac\b/', $ps));
+ok('v683: Node.js zip SHA-256 (SHASUMS256.txt) ile doğrulanır, LTS seçilir', str_contains($ps, "SHASUMS256.txt") && str_contains($ps, 'SHA256]::Create()') && str_contains($ps, "https://nodejs.org/dist/index.json"));
+ok('v683: Node/dinleyici/oturum Veri altında; güncellemede silinen program\\ klasörüne KURULMAZ', str_contains($ps, "\$Script:NodeDir  = Join-Path \$Script:Veri 'node'") && str_contains($ps, "\$Script:WaDir    = Join-Path \$Script:Veri 'wa'") && str_contains($ps, 'calisma = $Script:WaDir'));
+ok('v683: eşitleme node_modules / veri / chrome klasörlerini silmez (yalnız lib yenilenir)', (function () use ($fn): bool { $f = $fn('Wa-Program-Esitle'); return $f !== '' && !preg_match("/Remove-Item[^\n]*(node_modules|'veri'|'chrome')/", $f) && str_contains($f, "Join-Path \$Script:WaDir 'lib'"); })());
+ok('v683: durdurma = wa.dur bayrağı; zorla kapatmada yalnız Veri\\wa\\chrome altındaki Chrome kapanır', str_contains($ps, "Wa-Dosya 'wa.dur'") && str_contains($ps, 'function Wa-Chrome-Temizle') && str_contains($ps, '$y.StartsWith($c, [StringComparison]::OrdinalIgnoreCase)'));
+ok('v683: -Arkaplan ajanı ve dinleyiciyi AYRI ayarla başlatır; açılış kısayolu ikisinden biri işaretliyse', str_contains($ps, '$a.oto_baslat -and -not (Hazir-Mi $a)') && str_contains($ps, '$a.wa_oto -and -not (Wa-Hazir-Mi $a)') && str_contains($ps, 'if ($a.oto_baslat -or $a.wa_oto) { Kisayol-Yaz $oto'));
+ok('v683: şifre sıfırlamada dinleyici durur, anahtarı silinir (adres/oto korunur)', str_contains($ps, '[void](Wa-Durdur-Bekle 10 $true)') && str_contains($ps, "'oto_baslat', 'wa_site', 'wa_oto')"));
+ok('v683: paket dinleyici dosyalarını taşır (program/wa_dinleyici)', (function () use ($ROOT): bool {
+    require_once $ROOT . '/config/sebo_kopru_core.php';
+    $d = sebo_ajan_paket_dosyalari();
+    return isset($d['SeboKopru/program/wa_dinleyici/dinleyici.js'], $d['SeboKopru/program/wa_dinleyici/package.json'], $d['SeboKopru/program/wa_dinleyici/lib/site.js']) && !preg_grep('#node_modules|ayar\.json$|/veri/#', array_keys($d));
+})());
 
 // --- dinamik (pwsh) ---
 $pwsh = (string)(getenv('SEBO_PWSH') ?: '');

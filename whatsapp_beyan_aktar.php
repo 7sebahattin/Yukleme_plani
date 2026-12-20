@@ -1,66 +1,78 @@
 <?php
 // =========================================================
-// whatsapp_beyan_aktar.php — ASYA WHATSAPP WEB BRIDGE (Aşama 1)
+// whatsapp_beyan_aktar.php — WhatsApp Beyan (v683: eski "WhatsApp Veri Çek" + "WhatsApp Dinleyici" TEK sayfa)
 //
-// Bağımsız Chrome eklentisi eşleştirme, son aktarılan mesajları takip
-// ve yapay zekâ beyan taslağı inceleme/onay ekranı.
+// Şirket sunucusundaki dinleyici (SEBO Köprü › WhatsApp sekmesi; tools/wa_dinleyici) seçili gruplardaki beyan mesajlarını
+// yakalar, yapay zekâ ile ayrıştırır ve cw_bridge_messages'a "inceleme bekliyor" olarak düşürür. İnsan burada inceler ve
+// onaylarsa beyan taslağı açılır (HKS'ye bildirim gitmez). Chrome eklentisi ve eski Evolution "WhatsApp Senkron" kaldırıldı.
 //
-// Mevcut whatsapp_yonetim.php ve beyan_create.php dosyalarına DOKUNMAZ.
+// Sekmeler (?sekme=):
+//   mesajlar  — inceleme kuyruğu (?durum=, ?incele=ID)        kapı whatsapp_mesaj_can()  (= can_beyan('read'))
+//   dinleyici — durum/QR, gruplar + tetik, dinleyici kaydı      kapı wa_dinleyici_can('read'); yazma wa_dinleyici_can('edit')
+//   ayarlar   — dinleyici anahtarı, kime düşer, yapay zekâ      yalnız yönetici (wa_dinleyici_yonet_can)
+// Sayfa kapısı whatsapp_sayfa_can() (menü ile AYNI). Taslak onayı ayrıca can_beyan('create').
 // =========================================================
 declare(strict_types=1);
 
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
-require_once __DIR__ . '/config/chrome_whatsapp_bridge.php';
+require_once __DIR__ . '/config/helpers.php';
+require_once __DIR__ . '/config/wa_dinleyici_core.php';   // chrome_whatsapp_bridge.php'yi de yükler
+require_once __DIR__ . '/config/whatsapp_core.php';
+require_once __DIR__ . '/config/whatsapp_beyan_ui.php';
 
 $auth_user = require_login();
-if (!can_beyan('read') && !can_beyan('create')) {
-    forbidden();
-}
-
-// Chrome eklentisi tek-tık ZIP indirme
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['indir'] ?? '') === 'chrome_eklenti') {
-    $zip = cw_bridge_extension_zip(__DIR__ . '/chrome-extension/asya-whatsapp-bridge');
-    header('Content-Type: application/zip');
-    header('Content-Disposition: attachment; filename="asya-whatsapp-bridge.zip"');
-    header('Content-Length: ' . strlen($zip));
-    header('Cache-Control: no-store');
-    echo $zip;
-    exit;
-}
+if (!whatsapp_sayfa_can()) forbidden();
 
 $pdo = db();
-cw_bridge_ensure_schema($pdo);
-$userId = (int)($auth_user['id'] ?? 0);
-$canCreate = can_beyan('create');
+$uid = (int)($auth_user['id'] ?? 0);
+$mesajCan = whatsapp_mesaj_can();
+$dinCan = wa_dinleyici_can('read');
+$dinEdit = wa_dinleyici_can('edit');
+$yonet = wa_dinleyici_yonet_can();
+$taslakCan = can_beyan('create');
+$yonetici = function_exists('is_admin') && is_admin();
 
-$newPairing = null;
-$reviewErrors = [];
-$reviewId = (int)($_GET['incele'] ?? $_POST['bridge_message_id'] ?? 0);
+$sekmeler = array_filter([
+    'mesajlar'  => $mesajCan ? 'Mesajlar' : null,
+    'dinleyici' => $dinCan ? 'Dinleyici' : null,
+    'ayarlar'   => $yonet ? 'Ayarlar' : null,
+]);
+$sekme = (string)($_GET['sekme'] ?? '');
+if (isset($_GET['incele']) || isset($_POST['bridge_message_id'])) $sekme = 'mesajlar';
+if (!isset($sekmeler[$sekme])) $sekme = (string)array_key_first($sekmeler);
+if (!isset($sekmeler[$sekme])) forbidden();
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+cw_bridge_ensure_schema($pdo);   // köprü tablolarını kendisi kurar (eski davranış)
+$hazir = wa_dinleyici_hazir($pdo);
+$yeniAnahtar = null;
+$incHatalar = [];
+$incId = $mesajCan ? (int)($_GET['incele'] ?? $_POST['bridge_message_id'] ?? 0) : 0;
+
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     csrf_check($_POST['csrf'] ?? null);
     $op = (string)($_POST['op'] ?? '');
+    // Yetki try DIŞINDA (forbidden() yakalanmasın): işlem → kapı.
+    $kapi = [
+        'approve_draft' => $mesajCan && $taslakCan,
+        'durum' => $hazir && $dinEdit, 'grup' => $hazir && $dinEdit, 'yeniden_dene' => $hazir && $dinEdit,
+        'kullanici' => $hazir && $yonet, 'anahtar_uret' => $hazir && $yonet,
+        'ai_ayar' => $yonet,
+    ];
+    if (!isset($kapi[$op])) { set_flash('error', 'Bilinmeyen işlem.'); header('Location: ' . WAB_URL); exit; }
+    if (!$kapi[$op]) forbidden();
 
-    if ($op === 'create_pairing') {
-        $newPairing = cw_bridge_create_pairing_code($pdo, $userId, CW_BRIDGE_PAIR_TTL_SEC);
-    } elseif ($op === 'revoke_token') {
-        $tokId = (int)($_POST['token_id'] ?? 0);
-        if ($tokId > 0 && cw_bridge_revoke_token($pdo, $tokId, $userId)) {
-            set_flash('success', 'Chrome eklentisi bağlantısı kesildi.');
-        } else {
-            set_flash('error', 'Bağlantı bulunamadı veya zaten iptal edilmiş.');
-        }
-        header('Location: whatsapp_beyan_aktar.php');
-        exit;
-    } elseif ($op === 'approve_draft') {
-        if (!$canCreate) {
-            forbidden();
-        }
+    if ($op === 'approve_draft') {
         $msgId = (int)($_POST['bridge_message_id'] ?? 0);
         $fields = is_array($_POST['f'] ?? null) ? $_POST['f'] : [];
+        // Sahiplik: ekrandaki kapsamla AYNI kural — yönetici değilse yalnız kendi kuyruğundaki mesaj.
+        if ($msgId > 0 && !$yonetici) {
+            $sst = $pdo->prepare('SELECT 1 FROM cw_bridge_messages WHERE id = ? AND user_id = ? LIMIT 1');
+            $sst->execute([$msgId, $uid]);
+            if (!$sst->fetchColumn()) forbidden();
+        }
         // v644: kalemli (çok ürünlü) mesaj — kalemler sunucuda saklı AI sonucundan alınır (istemciden DEĞİL);
-        // tablo hazır değilse / <2 kalem ise eski tek satır davranışı.
+        // tablo hazır değilse / <2 kalem ise tek satır davranışı.
         $kalemler = null;
         if ($msgId > 0 && function_exists('beyan_kalem_hazir') && beyan_kalem_hazir($pdo)) {
             $kst = $pdo->prepare('SELECT ai_result_json FROM cw_bridge_messages WHERE id = ? LIMIT 1');
@@ -71,381 +83,171 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $res = cw_bridge_create_beyan_draft($pdo, $fields, $auth_user, $msgId > 0 ? $msgId : null, true, $kalemler);
         if ($res['ok']) {
-            set_flash('success', 'Beyan taslağı #' . (int)$res['declaration_id'] . ' başarıyla oluşturuldu (WhatsApp kaynaklı).');
+            set_flash('success', 'Beyan taslağı #' . (int)$res['declaration_id'] . ' açıldı (WhatsApp kaynaklı).');
             header('Location: ' . (string)$res['view_url']);
             exit;
         }
-        $reviewErrors = $res['errors'] ?? ['Taslak oluşturulamadı.'];
-        $reviewId = $msgId;
+        $incHatalar = $res['errors'] ?? ['Taslak açılamadı.'];
+        $incId = $msgId;
+    } else {
+        $git = WAB_URL . '?sekme=dinleyici';
+        try {
+            if ($op === 'durum') {
+                $d = (string)($_POST['durum'] ?? '');
+                wa_dinleyici_durum_ayarla($pdo, $d, $uid);
+                set_flash('success', $d === 'calis' ? 'İşleme başlatıldı: seçili gruplardaki beyan mesajları ayrıştırılacak.' : 'İşleme durduruldu: yeni mesaj işlenmez.');
+            } elseif ($op === 'grup') {
+                wa_dinleyici_grup_ayarla($pdo, (int)($_POST['grup_id'] ?? 0), !empty($_POST['aktif']), (string)($_POST['tetik'] ?? ''), $uid);
+                set_flash('success', 'Grup ayarı kaydedildi.');
+                $git .= '#gruplar';
+            } elseif ($op === 'yeniden_dene') {
+                $s = wa_dinleyici_yeniden_dene($pdo, (int)($_POST['kayit_id'] ?? 0), $uid);
+                set_flash($s['durum'] === 'hata' ? 'error' : 'success', $s['durum'] === 'hata' ? 'Yeniden denendi, yine hata verdi.' : 'Mesaj yeniden ayrıştırıldı.');
+                $git .= '#kayit';
+            } elseif ($op === 'kullanici') {
+                $git = WAB_URL . '?sekme=ayarlar#baglanti';
+                wa_dinleyici_kullanici_ayarla($pdo, (int)($_POST['kullanici_id'] ?? 0), $uid);
+                set_flash('success', 'Mesajların düşeceği kullanıcı kaydedildi.');
+            } elseif ($op === 'anahtar_uret') {
+                $git = WAB_URL . '?sekme=ayarlar#baglanti';
+                $yeniAnahtar = wa_dinleyici_anahtar_uret($pdo, $uid);   // bir kez gösterilir; yönlendirme YOK
+                $sekme = 'ayarlar';
+            } elseif ($op === 'ai_ayar') {
+                $git = WAB_URL . '?sekme=ayarlar#yapay-zeka';
+                wa_ai_ayar_kaydet($pdo, (string)($_POST['ai_saglayici'] ?? ''), (string)($_POST['ai_api_key'] ?? ''), !empty($_POST['ai_sil']), $uid);
+                set_flash('success', 'Yapay zekâ ayarı kaydedildi.');
+            }
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            if ($e instanceof PDOException) throw $e;
+            set_flash('error', $e->getMessage());
+        }
+        if ($yeniAnahtar === null) { header('Location: ' . $git); exit; }
     }
 }
 
-$tokens = cw_bridge_list_tokens($pdo, $userId);
-$schema = cw_bridge_beyan_schema($pdo, true);
+// ── Veri ──────────────────────────────────────────────
+$ayar = $hazir ? (wa_dinleyici_ayar($pdo) ?? []) : [];
+$c = ['hazir' => $hazir, 'ayar' => $ayar];
 
-// Son aktarılan mesajlar (admin tümünü, diğer kullanıcılar kendininkini görür)
-if (function_exists('is_admin') && is_admin()) {
-    $st = $pdo->query('SELECT m.*, u.display_name AS user_display_name, u.username AS user_username
-        FROM cw_bridge_messages m
-        LEFT JOIN users u ON u.id = m.user_id
-        ORDER BY m.id DESC LIMIT 40');
-    $messages = $st->fetchAll(PDO::FETCH_ASSOC);
-} else {
-    $st = $pdo->prepare('SELECT m.*, u.display_name AS user_display_name, u.username AS user_username
-        FROM cw_bridge_messages m
-        LEFT JOIN users u ON u.id = m.user_id
-        WHERE m.user_id = ?
-        ORDER BY m.id DESC LIMIT 40');
-    $st->execute([$userId]);
-    $messages = $st->fetchAll(PDO::FETCH_ASSOC);
-}
+if ($sekme === 'mesajlar') {
+    // Kapsam: yönetici tümünü, diğerleri yalnız kendi kuyruğunu görür (dinleyici mesajları "kime düşer" kullanıcısına yazılır).
+    $kapsam = $yonetici ? '' : ' WHERE m.user_id = ?';
+    $kp = $yonetici ? [] : [$uid];
+    $sayilar = [];
+    $sst = $pdo->prepare('SELECT m.status, COUNT(*) AS n FROM cw_bridge_messages m' . $kapsam . ' GROUP BY m.status');
+    $sst->execute($kp);
+    foreach ($sst->fetchAll(PDO::FETCH_ASSOC) as $r) $sayilar[(string)$r['status']] = (int)$r['n'];
+    $suzgec = (string)($_GET['durum'] ?? 'parsed');
+    if ($suzgec !== 'hepsi' && !isset(wab_mesaj_durumlari()[$suzgec])) $suzgec = 'parsed';
+    $limit = 100;
+    $kosul = $kapsam;
+    $p = $kp;
+    if ($suzgec !== 'hepsi') { $kosul .= ($kosul === '' ? ' WHERE ' : ' AND ') . 'm.status = ?'; $p[] = $suzgec; }
+    $mst = $pdo->prepare('SELECT m.id, m.chat_name, m.sender_name, m.message_timestamp, m.created_at, m.raw_text, m.error_message,
+            m.reference_key, m.ai_confidence, m.status, m.declaration_id
+        FROM cw_bridge_messages m' . $kosul . ' ORDER BY m.id DESC LIMIT ' . $limit);
+    $mst->execute($p);
+    $c += ['sayilar' => $sayilar, 'suzgec' => $suzgec, 'limit' => $limit, 'mesajlar' => $mst->fetchAll(PDO::FETCH_ASSOC)];
 
-// İnceleme için seçili mesaj
-$reviewRow = null;
-$reviewAi = null;
-$reviewFormValues = [];
-$reviewRefWarnings = [];
-if ($reviewId > 0) {
-    $sql = (function_exists('is_admin') && is_admin())
-        ? 'SELECT * FROM cw_bridge_messages WHERE id = ? LIMIT 1'
-        : 'SELECT * FROM cw_bridge_messages WHERE id = ? AND user_id = ? LIMIT 1';
-    $rst = $pdo->prepare($sql);
-    $rst->execute((function_exists('is_admin') && is_admin()) ? [$reviewId] : [$reviewId, $userId]);
-    $reviewRow = $rst->fetch(PDO::FETCH_ASSOC) ?: null;
-    if ($reviewRow) {
-        $reviewAi = json_decode((string)($reviewRow['ai_result_json'] ?? ''), true);
-        if (!is_array($reviewAi)) $reviewAi = [];
-        $aiFields = is_array($reviewAi['form_fields'] ?? null) ? $reviewAi['form_fields'] : [];
-        if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['op'] ?? '') === 'approve_draft' && is_array($_POST['f'] ?? null)) {
-            $reviewFormValues = array_merge($aiFields, $_POST['f']);
+    $inc = null;
+    if ($incId > 0) {
+        $rst = $pdo->prepare('SELECT * FROM cw_bridge_messages WHERE id = ?' . ($yonetici ? '' : ' AND user_id = ?') . ' LIMIT 1');
+        $rst->execute($yonetici ? [$incId] : [$incId, $uid]);
+        $satir = $rst->fetch(PDO::FETCH_ASSOC) ?: null;
+        if ($satir) {
+            $ai = json_decode((string)($satir['ai_result_json'] ?? ''), true);
+            if (!is_array($ai)) $ai = [];
+            $aiAlan = is_array($ai['form_fields'] ?? null) ? $ai['form_fields'] : [];
+            $deg = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && is_array($_POST['f'] ?? null) ? array_merge($aiAlan, $_POST['f']) : $aiAlan;
+            if (empty($deg['raw_text'])) $deg['raw_text'] = (string)$satir['raw_text'];
+            if (empty($deg['status'])) $deg['status'] = 'taslak';
+            $inc = [
+                'satir' => $satir, 'ai' => $ai, 'degerler' => $deg, 'hatalar' => $incHatalar, 'taslak_can' => $taslakCan,
+                'schema' => cw_bridge_beyan_schema($pdo, true),
+                'ref_uyari' => cw_bridge_find_reference_warnings($pdo, (string)($deg['party_no'] ?? $satir['reference_key'] ?? ''), (int)$satir['id']),
+            ];
         } else {
-            $reviewFormValues = $aiFields;
+            set_flash('error', 'Mesaj bulunamadı ya da size ait değil.');
         }
-        if (empty($reviewFormValues['raw_text'])) {
-            $reviewFormValues['raw_text'] = (string)$reviewRow['raw_text'];
-        }
-        if (empty($reviewFormValues['status'])) {
-            $reviewFormValues['status'] = 'taslak';
-        }
-        $reviewRefWarnings = cw_bridge_find_reference_warnings($pdo, (string)($reviewFormValues['party_no'] ?? $reviewRow['reference_key'] ?? ''), (int)$reviewRow['id']);
     }
+    $c['inceleme'] = $inc;
+} elseif ($sekme === 'dinleyici') {
+    $istemci = (string)($ayar['istemci_durum'] ?? '');
+    $baglanti = $hazir ? wa_dinleyici_baglanti($ayar) : 'yok';
+    $kd = wa_dinleyici_mesaj_durumlari();
+    $kSuz = (string)($_GET['kayit'] ?? '');
+    if ($kSuz !== '' && !isset($kd[$kSuz])) $kSuz = '';
+    $servisId = (int)($ayar['kullanici_id'] ?? 0);
+    $c += [
+        'edit' => $dinEdit,
+        'baglanti' => $baglanti,
+        'qr' => $hazir ? wa_dinleyici_qr($ayar) : '',
+        'calisiyor' => ($ayar['durum_istek'] ?? 'dur') === 'calis',
+        'gruplar' => $hazir ? wa_dinleyici_gruplar($pdo) : [],
+        'sayilar' => $hazir ? wa_dinleyici_sayilar($pdo) : [],
+        'suzgec' => $kSuz,
+        'kayitlar' => $hazir ? wa_dinleyici_mesajlar($pdo, $kSuz, 100) : [],
+        // İncele: Mesajlar sekmesi açık VE kayıt bu kullanıcının kuyruğunda (yönetici hepsini görür).
+        'inceleyebilir' => $mesajCan && ($yonetici || ($servisId > 0 && $servisId === $uid)),
+        'yenile' => $hazir && $baglanti === 'canli' && in_array($istemci, ['QR_BEKLIYOR', 'BASLIYOR', 'DOGRULANDI'], true),
+    ];
+} else {   // ayarlar (yalnız yönetici)
+    $host = (string)($_SERVER['HTTP_HOST'] ?? '');
+    $yol = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
+    require_once __DIR__ . '/config/sebo_kopru_core.php';
+    $c += [
+        'yeni_anahtar' => $yeniAnahtar,
+        'anahtar_kaynak' => $hazir ? wa_dinleyici_anahtar_kaynak($pdo) : 'yok',
+        'uc_adres' => ($host !== '' ? 'https://' . $host . $yol : 'https://asya.scai.tr') . '/api_whatsapp_dinleyici.php',
+        'servis_id' => (int)($ayar['kullanici_id'] ?? 0),
+        'kullanicilar' => $hazir ? $pdo->query('SELECT id, username, display_name FROM users WHERE is_active = 1 ORDER BY display_name, username')->fetchAll(PDO::FETCH_ASSOC) : [],
+        'ai' => wa_ai_ayar_oku($pdo),
+        'kopru_paket' => sebo_kopru_hazir($pdo) && sebo_kopru_yonet_can(),   // paket indirme sebo_esleme.php'nin kendi kapısıyla aynı
+    ];
 }
 
-$statusLabels = [
-    'parsed'        => ['İnceleme Bekliyor', '#b45309', '#fef3c7'],
-    'draft_created' => ['Taslak Oluşturuldu', '#166534', '#dcfce7'],
-    'duplicate'     => ['Mükerrer', '#475569', '#e2e8f0'],
-    'error'         => ['Hata', '#991b1b', '#fee2e2'],
-    'rejected'      => ['Beyan Değil', '#64748b', '#f1f5f9'],
-];
-
-render_header('WhatsApp Beyan Aktar (Chrome Bridge)');
-render_flash();
+render_header('WhatsApp Beyan');
+echo '<link rel="stylesheet" href="assets/wa_dinleyici.css?v=' . h(APP_SURUM) . '">';
 ?>
-<style>
-.cwb-wrap { max-width: 1220px; margin: 0 auto; padding: 12px 0 36px; }
-.cwb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
-@media (max-width: 900px) { .cwb-grid { grid-template-columns: 1fr; } }
-.cwb-card { background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 16px; }
-.cwb-card h2 { margin: 0 0 10px; font-size: 16px; }
-.cwb-code-box { background: #f0fdf4; border: 1px dashed #16a34a; border-radius: 8px; padding: 12px 14px; margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.cwb-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 20px; font-weight: 700; letter-spacing: 1px; color: #14532d; }
-.cwb-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-.cwb-review { display: grid; grid-template-columns: 360px 1fr; gap: 18px; margin: 18px 0 24px; }
-@media (max-width: 960px) { .cwb-review { grid-template-columns: 1fr; } }
-.cwb-raw { white-space: pre-wrap; word-break: break-word; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.5; max-height: 420px; overflow: auto; }
-.cwb-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-.cwb-field { display: flex; flex-direction: column; gap: 4px; }
-.cwb-field.is-uncertain input,
-.cwb-field.is-uncertain select,
-.cwb-field.is-uncertain textarea { border-color: #d97706; background: #fffbeb; }
-.cwb-field-label { font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
-.cwb-pill-warn { background: #fef3c7; color: #92400e; font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
-.cwb-section-title { margin: 14px 0 8px; font-size: 13px; font-weight: 700; color: var(--muted, #475569); border-bottom: 1px solid var(--border, #e2e8f0); padding-bottom: 4px; }
-.cwb-alert { border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
-.cwb-alert-warn { background: #fffbeb; border: 1px solid #f59e0b; color: #78350f; }
-.cwb-alert-err { background: #fef2f2; border: 1px solid #ef4444; color: #7f1d1d; }
-.cwb-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.cwb-table th, .cwb-table td { padding: 8px 10px; border-bottom: 1px solid var(--border, #e2e8f0); text-align: left; vertical-align: top; }
-</style>
-
-<div class="cwb-wrap">
-    <div class="page-head" style="margin-bottom:14px;">
-        <div>
-            <h1>🧩 WhatsApp Beyan Aktar (Chrome Bridge)</h1>
-            <p class="muted">WhatsApp Web Chrome eklentisi ile beyan mesajlarını yapay zekâ eşleştirmesiyle inceleyip Yeni Beyan taslağı oluşturun.</p>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <a href="whatsapp_beyan_aktar.php?indir=chrome_eklenti" class="btn btn-primary">📦 Chrome Eklentisini İndir (.zip)</a>
-            <a href="beyanlar.php" class="btn btn-ghost">Beyanlar</a>
-            <?php if ($canCreate): ?><a href="beyan_create.php" class="btn btn-secondary">+ Manuel Yeni Beyan</a><?php endif; ?>
-        </div>
-    </div>
-
-    <?php if ($reviewRow !== null):
-        $uncertainSet = array_flip(is_array($reviewAi['uncertain_fields'] ?? null) ? $reviewAi['uncertain_fields'] : []);
-        $conflicts = is_array($reviewAi['conflicts'] ?? null) ? $reviewAi['conflicts'] : [];
-        $missingReq = is_array($reviewAi['missing_required'] ?? null) ? $reviewAi['missing_required'] : [];
-        $explanation = (string)($reviewAi['explanation'] ?? '');
-        $confidence = (int)($reviewAi['confidence'] ?? $reviewRow['ai_confidence'] ?? 0);
-        $alreadyDrafted = $reviewRow['declaration_id'] !== null;
-    ?>
-    <div class="cwb-card" style="margin-bottom:20px; border-color:#3b82f6;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-            <h2 style="margin:0;">🔍 Beyan Taslağı İnceleme (#<?= (int)$reviewRow['id'] ?>)</h2>
-            <a href="whatsapp_beyan_aktar.php" class="btn btn-ghost btn-sm">İncelemeyi Kapat</a>
-        </div>
-
-        <?php if ($reviewErrors): ?>
-        <div class="cwb-alert cwb-alert-err" role="alert">
-            <?php foreach ($reviewErrors as $err): ?><div>• <?= h($err) ?></div><?php endforeach; ?>
-        </div>
-        <?php endif; ?>
-
-        <?php if ($reviewRefWarnings): ?>
-        <div class="cwb-alert cwb-alert-warn" role="status">
-            <strong>⚠️ Aynı Parti / Referans Uyarısı:</strong> Sistemde aynı parti numarasıyla başka kayıt(lar) var. Mevcut kayıtlar otomatik değiştirilmez:
-            <ul style="margin:6px 0 0 18px;padding:0;">
-                <?php foreach ($reviewRefWarnings as $w): ?>
-                <li><?= $w['source'] === 'customs_declarations' ? 'Beyan #' . (int)$w['id'] : 'Aktarım #' . (int)$w['id'] ?> — Parti: <strong><?= h($w['party_no']) ?></strong> (<?= h($w['status']) ?>, <?= h($w['created_at']) ?>)</li>
-                <?php endforeach; ?>
-            </ul>
-        </div>
-        <?php endif; ?>
-
-        <?php if ($conflicts): ?>
-        <div class="cwb-alert cwb-alert-warn">
-            <strong>⚠️ AI Çelişki Tespiti:</strong>
-            <?php foreach ($conflicts as $c): ?><div>• <?= h($c) ?></div><?php endforeach; ?>
-        </div>
-        <?php endif; ?>
-
-        <div class="cwb-review">
-            <div>
-                <h3 style="margin:0 0 8px;font-size:14px;">A. WhatsApp Kaynak Mesajı</h3>
-                <div style="font-size:12px;color:var(--muted,#64748b);margin-bottom:8px;line-height:1.6;">
-                    <div><strong>Grup / Sohbet:</strong> <?= h((string)$reviewRow['chat_name']) ?> (<?= h((string)$reviewRow['chat_type']) ?>)</div>
-                    <div><strong>Gönderen:</strong> <?= h((string)($reviewRow['sender_name'] ?: '—')) ?></div>
-                    <div><strong>Mesaj Zamanı:</strong> <?= h((string)($reviewRow['message_timestamp'] ?: '—')) ?></div>
-                    <div><strong>AI Sağlayıcı:</strong> <?= h((string)($reviewRow['ai_provider'] ?: '—')) ?> · Güven: <strong>%<?= $confidence ?></strong></div>
-                </div>
-                <div class="cwb-raw"><?= h((string)$reviewRow['raw_text']) ?></div>
-                <?php if ($explanation !== ''): ?>
-                <div style="margin-top:10px;font-size:12px;background:#f1f5f9;padding:8px 10px;border-radius:6px;">
-                    <strong>AI Açıklaması:</strong> <?= h($explanation) ?>
-                </div>
-                <?php endif; ?>
-                <?php if ($missingReq): ?>
-                <div style="margin-top:8px;font-size:12px;color:#92400e;">
-                    <strong>Eksik Zorunlu Alanlar:</strong> <?= h(implode(', ', $missingReq)) ?>
-                </div>
-                <?php endif; ?>
-            </div>
-
-            <div>
-                <h3 style="margin:0 0 8px;font-size:14px;">B. Beyan Bilgileri (Gerçek Yeni Beyan Formu)</h3>
-                <?php if ($alreadyDrafted): ?>
-                    <div class="cwb-alert" style="background:#dcfce7;border:1px solid #16a34a;color:#14532d;">
-                        Bu mesaj için zaten <strong>#<?= (int)$reviewRow['declaration_id'] ?></strong> numaralı beyan taslağı oluşturuldu.
-                        <a href="beyan_view.php?id=<?= (int)$reviewRow['declaration_id'] ?>" class="btn btn-sm btn-primary" style="margin-left:8px;">Beyanı Aç</a>
-                    </div>
-                <?php else: ?>
-                <form method="post" action="whatsapp_beyan_aktar.php?incele=<?= (int)$reviewRow['id'] ?>">
-                    <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
-                    <input type="hidden" name="op" value="approve_draft">
-                    <input type="hidden" name="bridge_message_id" value="<?= (int)$reviewRow['id'] ?>">
-
-                    <datalist id="cwbHksFirmalar">
-                        <?php foreach ($schema['hks_firmalar'] as $hf): ?>
-                        <option value="<?= h($hf['ad']) ?>"></option>
-                        <?php endforeach; ?>
-                    </datalist>
-
-                    <?php foreach ($schema['sections'] as $secKey => $secTitle):
-                        $secFields = array_values(array_filter($schema['fields'], static fn($x) => $x['section'] === $secKey));
-                        if (!$secFields) continue;
-                    ?>
-                        <div class="cwb-section-title"><?= h($secTitle) ?></div>
-                        <div class="cwb-form-grid">
-                        <?php foreach ($secFields as $fld):
-                            $name = $fld['name'];
-                            $permGrp = $fld['permission_group'] ?? null;
-                            if ($permGrp !== null && !can_beyan($permGrp . '.read')) continue;
-                            $disabled = ($permGrp !== null && !can_beyan($permGrp . '.write')) || ($name === 'status' && !can_beyan('status'));
-                            $val = (string)($reviewFormValues[$name] ?? ($fld['default'] ?? ''));
-                            $isUnc = isset($uncertainSet[$name]);
-                        ?>
-                            <div class="cwb-field<?= $isUnc ? ' is-uncertain' : '' ?>"<?= $fld['type'] === 'textarea' ? ' style="grid-column: 1 / -1;"' : '' ?>>
-                                <label class="cwb-field-label" for="cwb_<?= h($name) ?>">
-                                    <?= h($fld['label']) ?><?= !empty($fld['required']) ? ' *' : '' ?>
-                                    <?php if ($isUnc): ?><span class="cwb-pill-warn">Kontrol Et</span><?php endif; ?>
-                                </label>
-                                <?php if ($name === 'status'): ?>
-                                    <select id="cwb_status" name="f[status]" class="form-control"<?= $disabled ? ' disabled' : '' ?>>
-                                        <?php foreach ($fld['options'] as $opt): ?>
-                                        <option value="<?= h($opt['value']) ?>"<?= $val === $opt['value'] ? ' selected' : '' ?>><?= h($opt['label']) ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                <?php elseif ($name === 'hks_ulke_id'): ?>
-                                    <select id="cwb_hks_ulke_id" name="f[hks_ulke_id]" class="form-control"<?= $disabled ? ' disabled' : '' ?>>
-                                        <option value="">— seçilmedi —</option>
-                                        <?php foreach ($schema['hks_ulkeler'] as $u): ?>
-                                        <option value="<?= h($u['id']) ?>"<?= $val === (string)$u['id'] ? ' selected' : '' ?>><?= h($u['ad']) ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                <?php elseif ($name === 'hks_urun_id'): ?>
-                                    <select id="cwb_hks_urun_id" name="f[hks_urun_id]" class="form-control"<?= $disabled ? ' disabled' : '' ?>>
-                                        <option value="">— otomatik / seçilmedi —</option>
-                                        <?php foreach ($schema['hks_urunler'] as $u): ?>
-                                        <option value="<?= h($u['id']) ?>"<?= $val === (string)$u['id'] ? ' selected' : '' ?>><?= h($u['ad']) ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                <?php elseif ($fld['type'] === 'textarea'): ?>
-                                    <textarea id="cwb_<?= h($name) ?>" name="f[<?= h($name) ?>]" rows="2" class="form-control"<?= $disabled ? ' disabled' : '' ?>><?= h($val) ?></textarea>
-                                <?php elseif ($fld['type'] === 'datetime'): ?>
-                                    <input type="datetime-local" id="cwb_<?= h($name) ?>" name="f[<?= h($name) ?>]" class="form-control" value="<?= h(str_replace(' ', 'T', substr($val, 0, 16))) ?>"<?= $disabled ? ' disabled' : '' ?>>
-                                <?php else: ?>
-                                    <input type="<?= $fld['type'] === 'tel' ? 'tel' : 'text' ?>" id="cwb_<?= h($name) ?>" name="f[<?= h($name) ?>]" class="form-control"
-                                           value="<?= h($val) ?>"<?= $name === 'sender_company_name' ? ' list="cwbHksFirmalar" required' : '' ?><?= $disabled ? ' disabled' : '' ?>>
-                                <?php endif; ?>
-                            </div>
-                        <?php endforeach; ?>
-                        </div>
-                    <?php endforeach; ?>
-
-                    <div style="margin-top:16px;display:flex;justify-content:flex-end;gap:10px;align-items:center;">
-                        <span class="muted" style="font-size:12px;">Onayınızla mevcut Yeni Beyan altyapısında taslak açılır; resmî HKS bildirimi gönderilmez.</span>
-                        <?php if ($canCreate): ?>
-                        <button type="submit" class="btn btn-primary">✅ Onayla ve Beyan Taslağı Oluştur</button>
-                        <?php endif; ?>
-                    </div>
-                </form>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
-    <?php endif; ?>
-
-    <div class="cwb-grid">
-        <div class="cwb-card">
-            <h2>1. Chrome Eklentisi Kurulum ve Eşleştirme</h2>
-            <ol class="muted" style="font-size:12.5px;margin:0 0 12px;padding-left:18px;line-height:1.6;">
-                <li>Aşağıdan <strong>Chrome Eklentisini İndir (.zip)</strong> deyip ZIP dosyasını bir klasöre çıkarın.</li>
-                <li>Chrome'da <code>chrome://extensions</code> açın → sağ üstten <strong>Geliştirici modu</strong>nu açın → <strong>Paketlenmemiş öğe yükle</strong> ile çıkardığınız <code>asya-whatsapp-bridge</code> klasörünü seçin.</li>
-                <li>Aşağıdan tek kullanımlık kod üretip eklentiye yapıştırın ve <strong>Bağlan</strong>'a basın.</li>
-            </ol>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <a href="whatsapp_beyan_aktar.php?indir=chrome_eklenti" class="btn btn-secondary">📦 Chrome Eklentisini İndir (.zip)</a>
-                <form method="post" action="whatsapp_beyan_aktar.php" style="display:inline;">
-                    <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
-                    <input type="hidden" name="op" value="create_pairing">
-                    <button type="submit" class="btn btn-primary">🔑 Yeni Eşleştirme Kodu Üret</button>
-                </form>
-            </div>
-
-            <?php if ($newPairing !== null): ?>
-            <div class="cwb-code-box" id="cwbPairingResult">
-                <div>
-                    <div style="font-size:12px;color:#166534;">Tek Kullanımlık Eşleştirme Kodu (Son geçerlilik: <?= h($newPairing['expires_at']) ?>)</div>
-                    <div class="cwb-code" id="cwbPairingCode"><?= h($newPairing['code']) ?></div>
-                </div>
-                <button type="button" class="btn btn-sm btn-secondary" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('cwbPairingCode').textContent)">Kopyala</button>
-            </div>
-            <?php endif; ?>
-        </div>
-
-        <div class="cwb-card">
-            <h2>2. Bağlı Chrome Eklentileri</h2>
-            <?php if (!$tokens): ?>
-                <p class="muted" style="font-size:13px;">Henüz eşleştirilmiş bir Chrome eklentisi yok.</p>
-            <?php else: ?>
-                <table class="cwb-table">
-                    <thead>
-                        <tr><th>Cihaz</th><th>Son Kullanım</th><th>Durum</th><th></th></tr>
-                    </thead>
-                    <tbody>
-                    <?php foreach ($tokens as $tk): $revoked = $tk['revoked_at'] !== null; ?>
-                        <tr>
-                            <td><?= h((string)($tk['device_label'] ?: 'Chrome Eklentisi')) ?></td>
-                            <td><?= h((string)($tk['last_used_at'] ?: $tk['created_at'])) ?></td>
-                            <td>
-                                <?php if ($revoked): ?>
-                                    <span class="cwb-badge" style="background:#f1f5f9;color:#64748b;">İptal Edildi</span>
-                                <?php else: ?>
-                                    <span class="cwb-badge" style="background:#dcfce7;color:#166534;">Aktif</span>
-                                <?php endif; ?>
-                            </td>
-                            <td>
-                                <?php if (!$revoked): ?>
-                                <form method="post" action="whatsapp_beyan_aktar.php" style="display:inline;">
-                                    <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
-                                    <input type="hidden" name="op" value="revoke_token">
-                                    <input type="hidden" name="token_id" value="<?= (int)$tk['id'] ?>">
-                                    <button type="submit" class="btn btn-sm btn-ghost" onclick="return confirm('Bu Chrome eklentisinin bağlantısı kesilsin mi?')">Bağlantıyı Kes</button>
-                                </form>
-                                <?php endif; ?>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                    </tbody>
-                </table>
-            <?php endif; ?>
-        </div>
-    </div>
-
-    <div class="cwb-card">
-        <h2>3. Son Aktarılan WhatsApp Mesajları ve Beyan Taslakları</h2>
-        <?php if (!$messages): ?>
-            <p class="muted" style="font-size:13px;">Henüz Chrome eklentisinden aktarılmış bir mesaj bulunmuyor. WhatsApp Web'de bir beyan grubunu açıp eklentiden <strong>BU GRUBU TARA</strong> butonuna basın.</p>
-        <?php else: ?>
-            <div style="overflow-x:auto;">
-            <table class="cwb-table">
-                <thead>
-                    <tr>
-                        <th>#</th>
-                        <th>Grup / Gönderen</th>
-                        <th>Mesaj Özeti</th>
-                        <th>Parti / Ref</th>
-                        <th>AI Güven</th>
-                        <th>Durum</th>
-                        <th>İşlem</th>
-                    </tr>
-                </thead>
-                <tbody>
-                <?php foreach ($messages as $m):
-                    [$stLabel, $stColor, $stBg] = $statusLabels[(string)$m['status']] ?? [(string)$m['status'], '#334155', '#e2e8f0'];
-                ?>
-                    <tr>
-                        <td>#<?= (int)$m['id'] ?></td>
-                        <td>
-                            <strong><?= h((string)$m['chat_name']) ?></strong><br>
-                            <span class="muted" style="font-size:12px;"><?= h((string)($m['sender_name'] ?: '—')) ?> · <?= h((string)($m['message_timestamp'] ?: $m['created_at'])) ?></span>
-                        </td>
-                        <td style="max-width:320px;">
-                            <div style="font-size:12px;color:#334155;"><?= h(mb_substr((string)$m['raw_text'], 0, 130, 'UTF-8')) ?><?= mb_strlen((string)$m['raw_text'], 'UTF-8') > 130 ? '…' : '' ?></div>
-                            <?php if (!empty($m['error_message'])): ?>
-                                <div style="font-size:11px;color:#991b1b;margin-top:3px;">Hata: <?= h((string)$m['error_message']) ?></div>
-                            <?php endif; ?>
-                        </td>
-                        <td><?= h((string)($m['reference_key'] ?: '—')) ?></td>
-                        <td><?= $m['ai_confidence'] !== null ? '%' . (int)$m['ai_confidence'] : '—' ?></td>
-                        <td><span class="cwb-badge" style="background:<?= h($stBg) ?>;color:<?= h($stColor) ?>;"><?= h($stLabel) ?></span></td>
-                        <td>
-                            <?php if ($m['declaration_id'] !== null): ?>
-                                <a href="beyan_view.php?id=<?= (int)$m['declaration_id'] ?>" class="btn btn-sm btn-primary">Beyan #<?= (int)$m['declaration_id'] ?></a>
-                            <?php elseif ((string)$m['status'] === 'parsed'): ?>
-                                <a href="whatsapp_beyan_aktar.php?incele=<?= (int)$m['id'] ?>" class="btn btn-sm btn-secondary">İncele &amp; Onayla</a>
-                            <?php else: ?>
-                                <a href="whatsapp_beyan_aktar.php?incele=<?= (int)$m['id'] ?>" class="btn btn-sm btn-ghost">Detay</a>
-                            <?php endif; ?>
-                        </td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-            </div>
-        <?php endif; ?>
-    </div>
+<div class="page-head">
+  <div>
+    <h1>WhatsApp Beyan</h1>
+    <p class="muted">Şirket sunucusundaki dinleyici seçili WhatsApp gruplarındaki beyan mesajlarını yakalar ve yapay zekâ ile ayrıştırır; siz inceleyip onaylayınca beyan taslağı açılır.</p>
+  </div>
+  <?php if ($mesajCan): ?><div class="page-head-actions"><a class="btn" href="beyanlar.php">Beyanlar</a></div><?php endif; ?>
 </div>
-<?php
-render_footer();
+<?php if (count($sekmeler) > 1): ?>
+<nav class="wad-suzgec wab-sekmeler" aria-label="Sekmeler">
+  <?php foreach ($sekmeler as $k => $et): ?>
+    <a class="pill <?= $k === $sekme ? 'active' : '' ?>" href="<?= WAB_URL ?>?sekme=<?= h($k) ?>"<?= $k === $sekme ? ' aria-current="page"' : '' ?>><?= h($et) ?></a>
+  <?php endforeach; ?>
+</nav>
+<?php endif; ?>
+<?php render_flash();
+
+if ($sekme === 'mesajlar') {
+    if ($c['inceleme'] !== null) wab_inceleme_karti($c['inceleme']);
+    wab_mesajlar_sekme($c);
+} elseif ($sekme === 'dinleyici') {
+    wab_dinleyici_sekme($c);
+} else {
+    wab_ayarlar_sekme($c);
+}
+
+if (($c['qr'] ?? '') !== ''): ?><script src="halkayit/qrcode.js?v=<?= h(APP_SURUM) ?>"></script><?php endif; ?>
+<script>
+(function () {
+  var kutu = document.querySelector('[data-wad-qr]');
+  if (kutu && typeof qrcode === 'function') {
+    try {
+      var q = qrcode(0, 'M');
+      q.addData(kutu.getAttribute('data-wad-qr'));
+      q.make();
+      kutu.insertAdjacentHTML('afterbegin', q.createSvgTag(4, 2, 'WhatsApp QR', 'WhatsApp QR'));
+    } catch (e) { kutu.insertAdjacentHTML('afterbegin', '<p>QR çizilemedi.</p>'); }
+  }
+  var yen = document.querySelector('[data-wad-yenile]');
+  if (yen) setTimeout(function () { if (!document.hidden) location.reload(); }, (parseInt(yen.getAttribute('data-wad-yenile'), 10) || 15) * 1000);
+})();
+</script>
+<?php render_footer();

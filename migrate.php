@@ -77,7 +77,7 @@ require_once __DIR__ . '/config/hesap_calc.php';         // B-01 hesap_migrate(t
 require_once __DIR__ . '/config/muhasebe_core.php';      // ERP-1 Genel Muhasebe (TDHP)
 require_once __DIR__ . '/config/edonusum_core.php';      // ERP-2 e-Dönüşüm (UBL-TR 1.2)
 require_once __DIR__ . '/config/erp_mutabakat_core.php'; // ERP-11a Cari Risk Limiti & Kur Farkı Değerleme
-require_once __DIR__ . '/config/whatsapp_core.php';      // WhatsApp Yükleme Planı (v591; v609'da WHATSAPP_SENKRON_AKTIF ile gizli)
+require_once __DIR__ . '/config/whatsapp_core.php';      // WhatsApp ayar tablosu + yapay zekâ anahtarı (v683: eski Senkron modülü kaldırıldı)
 require_once __DIR__ . '/config/bi_rapor_core.php';      // ERP Faz 5 Yeni Raporlama & Dinamik BI Merkezi
 require_once __DIR__ . '/config/operasyon_tanim.php';    // v612 Operasyon Tanımları (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/invoice_core.php';       // v647 Invoice Arşivi (yalnız CREATE TABLE kartı)
@@ -2844,11 +2844,11 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
   <?php mg_kart_kapat(); ?>
 
   <?php mg_kart_ac('whatsapp'); ?>
-    <h2 style="margin-top:0;">WhatsApp — Tablolar &amp; API Ayarları (v591)</h2>
+    <h2 style="margin-top:0;">WhatsApp — Ayar Tablosu &amp; Yapay Zekâ Anahtarı (v591)</h2>
     <p style="color:#555;font-size:.9em;">
-      Yalnız ekleyici migrasyon: <code>whatsapp_mesaj_loglari</code> ve <code>whatsapp_ayarlar</code> tablolarını oluşturur,
-      ekrandan API anahtarı kaydı için <code>evolution_url</code>, <code>evolution_api_key</code>, <code>webhook_secret</code>, <code>ai_api_key</code> kolonlarını ekler.
-      Mevcut tablolara dokunmaz. (WhatsApp Senkron arayüzü v609'da gizlidir; <code>whatsapp_ayarlar</code> Chrome Bridge tarafından da okunur.)
+      Yalnız ekleyici migrasyon: <code>whatsapp_mesaj_loglari</code> ve <code>whatsapp_ayarlar</code> tablolarını oluşturur, eksik kolonları ekler.
+      Mevcut tablolara dokunmaz. <strong>WhatsApp Beyan › Ayarlar</strong> ekranındaki yapay zekâ sağlayıcısı ve API anahtarı bu tabloda saklanır.
+      (v683: eski WhatsApp Senkron modülü kaldırıldı; kolonları veri kaybı olmasın diye durur.)
       <?php if ($wa_ran): ?>
       <br><strong>Son çalıştırma sonucu:</strong>
         <?php foreach ($wa_results as $sr): ?>

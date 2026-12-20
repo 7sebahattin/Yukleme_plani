@@ -264,7 +264,7 @@ if ($acik) { for ($i = 0; $i < $z->numFiles; $i++) { $ad = (string)$z->getNameIn
 @unlink($zip);
 sort($adlar);
 $paketJson = json_decode($parcalar['SeboKopru/paket.json'] ?? '', true);
-ok('yönetici: SEBO Köprü paketi zip (11 dosya: SeboKopru.vbs + program/…, paket.json site adresi + sürüm, SIR YOK)', $acik && count($adlar) === 11
+ok('yönetici: SEBO Köprü paketi zip (20 dosya: SeboKopru.vbs + program/… + v683 program/wa_dinleyici/…, paket.json site adresi + sürüm, SIR YOK)', $acik && count($adlar) === 20
     && in_array('SeboKopru/SeboKopru.vbs', $adlar, true) && in_array('SeboKopru/program/kopru_arayuz.ps1', $adlar, true) && in_array('SeboKopru/program/lib/sebo_firebird.php', $adlar, true)
     && in_array('SeboKopru/program/lib/sebo_firebird_yazici.php', $adlar, true) && in_array('SeboKopru/program/lib/sebo_gonderim_ortak.php', $adlar, true)
     && is_array($paketJson) && ($paketJson['site_url'] ?? '') === 'https://ornek.test/sebo_kopru.php' && ($paketJson['surum'] ?? '') === sebo_ajan_paket_surum()

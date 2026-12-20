@@ -158,3 +158,51 @@ $t0 = Get-Date
 while (-not (Surec-Bitti $is) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100 }
 Ok 'Surec-Arkada: açılamayan süreçte hata + adım döner (pencere çökmez)' ($is.S.bitti -and $is.S.hata -ne '' -and $is.S.asama -match 'işlem açılıyor') $is.S.hata
 Ok 'Surec-Arkada: adımlar arayuz.log''a yazılır' ([IO.File]::ReadAllText((Join-Path $Veri 'arayuz.log')) -match 'Başlat: işlem açıldı \(işlem \d+') ''
+
+# --- v683: WhatsApp dinleyicisi (4 · WhatsApp sekmesi) ---
+Ok 'Wa-Site-Turet: köprü adresinden dinleyici ucu' ((Wa-Site-Turet 'https://ornek.test/alt/sebo_kopru.php') -eq 'https://ornek.test/alt/api_whatsapp_dinleyici.php') (Wa-Site-Turet 'https://ornek.test/alt/sebo_kopru.php')
+Ok 'Wa-Site-Turet: kök adres + http reddi' ((Wa-Site-Turet 'https://ornek.test/') -eq 'https://ornek.test/api_whatsapp_dinleyici.php' -and (Wa-Site-Turet 'http://ornek.test/sebo_kopru.php') -eq '' -and (Wa-Site-Turet '') -eq '') ''
+$w = Ayar-Varsayilan
+Ok 'Ayar-Varsayilan: WhatsApp alanları (oto kapalı)' ($w.ContainsKey('wa_site') -and $w.ContainsKey('wa_anahtar_k') -and $w.wa_oto -eq $false) ''
+$w.wa_site = 'https://ornek.test/api_whatsapp_dinleyici.php'; $w.wa_anahtar_k = 'sifreli-deger'
+Ok 'Wa-Denetle: tam ayar geçerli' ((Wa-Denetle $w) -eq '') (Wa-Denetle $w)
+$h = $w.Clone(); $h.wa_site = 'https://ornek.test/sebo_kopru.php'; Ok 'Wa-Denetle: yanlış uç reddedilir' ((Wa-Denetle $h) -match 'api_whatsapp_dinleyici') ''
+$h = $w.Clone(); $h.wa_anahtar_k = ''; Ok 'Wa-Denetle: anahtar zorunlu' ((Wa-Denetle $h) -match 'anahtar') ''
+Ok 'Wa-Hazir-Mi: Node.js yokken açık neden' ((Wa-Hazir-Mi $w) -match 'Node') (Wa-Hazir-Mi $w)
+$T = Wa-Tanimi $w
+Ok 'Wa-Tanimi: anahtar ŞİFRELİ (gizli), düz ortamda yok; dosya yolları Veri altında' ($T.gizli.WA_DINLEYICI_ANAHTAR -eq 'sifreli-deger' -and -not $T.env.ContainsKey('WA_DINLEYICI_ANAHTAR') -and $T.env.WA_DINLEYICI_SITE -eq $w.wa_site -and $T.env.WA_DINLEYICI_PID -eq (Join-Path $Veri 'wa.pid') -and $T.env.WA_DINLEYICI_DUR -eq (Join-Path $Veri 'wa.dur') -and $T.env.WA_DINLEYICI_DURUM -eq (Join-Path $Veri 'wa_durum.json') -and $T.env.WA_DINLEYICI_LOG -eq (Join-Path $Veri 'wa.log')) ''
+Ok 'Wa-Tanimi: node.exe Veri\node, çalışma klasörü Veri\wa (güncellemede silinen program\ DEĞİL), Chrome Veri\wa\chrome' ($T.dosya -eq (Join-Path $Script:NodeDir 'node.exe') -and $T.calisma -eq $Script:WaDir -and $T.env.PUPPETEER_CACHE_DIR -eq (Join-Path $Script:WaDir 'chrome') -and $T.env.WA_DINLEYICI_VERI -eq (Join-Path $Script:WaDir 'veri') -and $T.yonlendir -eq $false) ''
+Ok 'Wa-Pid: pid dosyası yok → 0' ((Wa-Pid) -eq 0) ''
+[IO.File]::WriteAllText((Join-Path $Veri 'wa.pid'), [string]$PID)
+Ok 'Wa-Pid: node olmayan işlem sayılmaz' ((Wa-Pid) -eq 0) ''
+Remove-Item (Join-Path $Veri 'wa.pid')
+Ok 'Wa-Durdur-Bekle: çalışmıyorsa hemen döner' (Wa-Durdur-Bekle 1 $false) ''
+$d = Wa-Durum-Metni ([pscustomobject]@{ istemci = 'HAZIR'; numara = '905550000000'; komut = 'calis'; dinlenen = 2; kuyruk = 0; zaman = 'z' })
+Ok 'Wa-Durum-Metni: bağlı + işliyor' ($d[0] -match 'bağlı' -and $d[1] -match 'İŞLİYOR' -and $d[1] -match 'grup 2') ($d -join ' | ')
+$d = Wa-Durum-Metni ([pscustomobject]@{ istemci = 'QR_BEKLIYOR'; komut = 'dur'; dinlenen = 0; kuyruk = 3; zaman = 'z' })
+Ok 'Wa-Durum-Metni: QR → sitede okut, DURDURULMUŞ' ($d[0] -match 'QR' -and $d[0] -match 'Dinleyici' -and $d[1] -match 'DURDURULMUŞ') ($d -join ' | ')
+Ok 'Wa-Durum-Metni: durum dosyası yok' ((Wa-Durum-Metni $null)[0] -match 'başlıyor') ''
+$liste = '[{"version":"v25.1.0","lts":false},{"version":"v24.12.0","lts":"Krypton"},{"version":"v22.20.0","lts":"Jod"}]' | ConvertFrom-Json
+Ok 'Node-Lts-Sec: en yeni LTS seçilir (LTS olmayan atlanır)' ((Node-Lts-Sec $liste) -eq 'v24.12.0') (Node-Lts-Sec $liste)
+Ok 'Node-Lts-Sec: LTS yok → boş' ((Node-Lts-Sec ('[{"version":"v25.1.0","lts":false}]' | ConvertFrom-Json)) -eq '') ''
+# Program eşitleme: paketteki dinleyici Veri\wa'ya kopyalanır; node_modules / veri / chrome korunur.
+$Script:Uygulama = Join-Path $Veri 'uyg'
+$src = Join-Path $Script:Uygulama 'program/wa_dinleyici'
+[void](New-Item -ItemType Directory -Path (Join-Path $src 'lib') -Force)
+Copy-Item -Path (Join-Path $PSScriptRoot '../tools/wa_dinleyici/*') -Destination $src -Recurse -Force
+Ok 'Wa-Kaynak: kurulu uygulamadaki dinleyici bulunur' ((Wa-Kaynak) -eq $src) (Wa-Kaynak)
+Ok 'Wa-Program-Esitle: ilk kurulumda npm install gerekir' ((Wa-Program-Esitle) -eq $true) ''
+Ok 'Wa-Program-Esitle: dinleyici.js + lib kopyalandı' ((Test-Path (Join-Path $Script:WaDir 'dinleyici.js')) -and (Test-Path (Join-Path $Script:WaDir 'lib/site.js'))) ''
+[void](New-Item -ItemType Directory -Path (Join-Path $Script:WaDir 'node_modules/whatsapp-web.js') -Force)
+[void](New-Item -ItemType Directory -Path (Join-Path $Script:WaDir 'veri/oturum') -Force)
+[IO.File]::WriteAllText((Join-Path $Script:WaDir 'veri/oturum/x'), 'oturum')
+Ok 'Wa-Guncelleme: aynı sürümde güncelleme yok' ((Wa-Guncelleme) -eq '') (Wa-Guncelleme)
+$pj = Join-Path $src 'package.json'
+[IO.File]::WriteAllText($pj, ([IO.File]::ReadAllText($pj) -replace '"version": "[^"]+"', '"version": "9.9.9"'))
+[IO.File]::WriteAllText((Join-Path $Script:WaDir 'lib/eski_dosya.js'), 'eski')
+Ok 'Wa-Guncelleme: paketteki yeni sürüm bildirilir' ((Wa-Guncelleme) -eq '9.9.9') (Wa-Guncelleme)
+Ok 'Wa-Program-Esitle: yalnız sürüm değişti → npm install gerekmez' ((Wa-Program-Esitle) -eq $false) ''
+Ok 'Wa-Program-Esitle: oturum ve node_modules korunur, eski lib dosyası silinir' ((Test-Path (Join-Path $Script:WaDir 'veri/oturum/x')) -and (Test-Path (Join-Path $Script:WaDir 'node_modules/whatsapp-web.js')) -and -not (Test-Path (Join-Path $Script:WaDir 'lib/eski_dosya.js'))) ''
+[IO.File]::WriteAllText($pj, ([IO.File]::ReadAllText($pj) -replace '"whatsapp-web.js": "[^"]+"', '"whatsapp-web.js": "9.9.9"'))
+Ok 'Wa-Program-Esitle: bağımlılık değişti → npm install gerekir' ((Wa-Program-Esitle) -eq $true) ''
+Ok 'Wa-Chrome-Var: Chrome yokken false' (-not (Wa-Chrome-Var)) ''

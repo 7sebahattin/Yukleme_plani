@@ -5,7 +5,7 @@
 //      şema/idempotent · anahtar · imza/zaman/yeniden oynatma · nabız/QR · gruplar · durdurulmuşken/kapalı grupta HİÇ kayıt yok ·
 //      aday değilse METİNSİZ kayıt · aday → inceleme bekliyor (beyan TASLAĞI AÇILMAZ) · mükerrer · AI hatası + yeniden deneme sınırı ·
 //      tetik sözcüğü · düzenleme/silme işareti · kullanıcısız hata · saklama süresi · kişisel sohbet reddi.
-//   B) Gerçek sayfa (whatsapp_dinleyici.php, alt süreç harness'ı): yönetici açık · ilgisiz izinli rol kapalı · yalnız yeni kutulu rol açık ·
+//   B) Gerçek sayfa (whatsapp_beyan_aktar.php = WhatsApp Beyan, v683; alt süreç harness'ı): yönetici açık · ilgisiz izinli rol kapalı · yalnız yeni kutulu rol açık ·
 //      read/edit/yönet ayrımı · POST kapıları · kurulumsuz durum.
 //   C) Statik: tohum/türetme yok, taslak/HKS çağrısı yok, menü kapısı = sayfa kapısı.
 // Kullanım: php scripts/wa_dinleyici_smoke.php   (CARI_E2E_DB=/tmp/x.sqlite ile B bölümü verisi kalıcı olur → tasarim_render)
@@ -259,16 +259,27 @@ ok('aday: "netice" net sayılmaz (sözcük sınırı)', wa_dinleyici_aday_puan("
 echo "\n=== C. Statik ===\n";
 $core = (string)file_get_contents($ROOT_WA . '/config/wa_dinleyici_core.php');
 $uc = (string)file_get_contents($ROOT_WA . '/api_whatsapp_dinleyici.php');
-$sayfa = (string)file_get_contents($ROOT_WA . '/whatsapp_dinleyici.php');
+$sayfa = (string)file_get_contents($ROOT_WA . '/whatsapp_beyan_aktar.php') . (string)file_get_contents($ROOT_WA . '/config/whatsapp_beyan_ui.php');
+$yonlendir = (string)file_get_contents($ROOT_WA . '/whatsapp_dinleyici.php');
 $helpers = (string)file_get_contents($ROOT_WA . '/config/helpers.php');
 $matris = (string)file_get_contents($ROOT_WA . '/config/role_permission_matrix.php');
-ok('Faz 1: çekirdek/uç/sayfa beyan taslağı AÇMAZ (cw_bridge_create_beyan_draft yok)', !preg_match('/cw_bridge_create_beyan_draft\s*\(/', $core . $uc . $sayfa));
+ok('Faz 1: çekirdek/uç beyan taslağı AÇMAZ (cw_bridge_create_beyan_draft yok)', !preg_match('/cw_bridge_create_beyan_draft\s*\(/', $core . $uc));
+ok('taslak yalnız sayfada, insan onayıyla ve Beyan Ekle izniyle açılır', substr_count($sayfa, 'cw_bridge_create_beyan_draft(') === 1 && str_contains($sayfa, "'approve_draft' => \$mesajCan && \$taslakCan"));
 ok('Faz 1: HKS bildirimi yok', !preg_match('/\b(hks_soap|hks_taslak|taslak_gonder|beyan_hks_|bb_bildir)/i', preg_replace('/\/\/[^\n]*|\/\*.*?\*\//s', '', $core . $uc)));
 ok('uç: oturum/CSRF yok, yalnız imzalı istek', !str_contains($uc, 'require_login') && str_contains($uc, 'wa_dinleyici_istek('));
 ok('sayfa ALTER/CREATE atmaz (şema yalnız migrate kartı)', !preg_match('/\b(ALTER|CREATE)\s+TABLE\b/i', $sayfa . $uc) && str_contains((string)file_get_contents($ROOT_WA . '/migrate.php'), "wa_dinleyici_migrate(\$pdo)"));
-ok('menü girişi sayfayla AYNI kapı (wa_dinleyici_can(\'read\'))', str_contains($helpers, "wa_dinleyici_can('read')) \$o[] = \$ge('whatsapp_dinleyici.php'") && str_contains($sayfa, "if (!wa_dinleyici_can('read')) forbidden();"));
+ok('menü girişi sayfayla AYNI kapı (whatsapp_sayfa_can())', str_contains($helpers, "whatsapp_sayfa_can()) \$o[] = \$ge('whatsapp_beyan_aktar.php'") && str_contains($sayfa, "if (!whatsapp_sayfa_can()) forbidden();")
+    && !str_contains($helpers, "\$ge('whatsapp_dinleyici.php'"));
+ok('kapı: Mesajlar = beyan okuma, Dinleyici = wa_dinleyici_can(read)', str_contains($helpers, "return whatsapp_mesaj_can() || (function_exists('wa_dinleyici_can') && wa_dinleyici_can('read'));"));
+ok('eski whatsapp_dinleyici.php yalnız yönlendirir (DB/oturum yok)', str_contains($yonlendir, "Location: whatsapp_beyan_aktar.php?sekme=dinleyici") && !preg_match('/require|db\(|session_/', $yonlendir));
+ok('Chrome eklentisi kaldırıldı (klasör yok, uç 410, eşleştirme fonksiyonları yok)', !is_dir($ROOT_WA . '/chrome-extension')
+    && str_contains((string)file_get_contents($ROOT_WA . '/api_chrome_whatsapp.php'), 'http_response_code(410)')
+    && !preg_match('/function cw_bridge_(create_pairing_code|exchange_pairing_code|authenticate_token|extension_zip)\b/', (string)file_get_contents($ROOT_WA . '/config/chrome_whatsapp_bridge.php')));
+ok('eski WhatsApp Senkron kaldırıldı (panel + webhook 410, servis dosyaları yok)', str_contains((string)file_get_contents($ROOT_WA . '/whatsapp_yonetim.php'), 'http_response_code(410)')
+    && str_contains((string)file_get_contents($ROOT_WA . '/api_whatsapp_webhook.php'), 'http_response_code(410)')
+    && !is_file($ROOT_WA . '/config/WhatsAppService.php') && !is_dir($ROOT_WA . '/whatsapp-service'));
 ok('varsayılan kapalı: wa_dinleyici.* kurulum tohumunda yok', !preg_match('/\$(all_p|pdks_p)\s*=[^;]*wa_dinleyici/s', $helpers));
-ok('Roller satırı + katalog etiketi var', str_contains($matris, "\$row('wa_dinleyici','WhatsApp Dinleyici'") && str_contains($matris, "'wa_dinleyici.read'=>") && str_contains($matris, "'wa_dinleyici.edit'=>"));
+ok('Roller satırı + katalog etiketi var', str_contains($matris, "\$row('wa_dinleyici','WhatsApp Beyan › Dinleyici'") && str_contains($matris, "'wa_dinleyici.read'=>") && str_contains($matris, "'wa_dinleyici.edit'=>"));
 require_once $ROOT_WA . '/config/role_permission_matrix.php';
 $genis = role_matrix_expand_permissions(['records.read', 'records.write', 'beyan.read', 'beyan.create', 'users.admin', 'reports.export', 'hks.read', 'siparis.read', 'siparis.write']);
 ok('eski izinlerden wa_dinleyici.* TÜRETİLMEZ', !array_filter($genis, fn($p) => str_starts_with($p, 'wa_dinleyici.')));

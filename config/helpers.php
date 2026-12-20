@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v682');
+    define('APP_SURUM', 'v683');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -618,12 +618,8 @@ function nav_muhasebe_gruplari(): array {
  */
 function nav_yonetim_sayfalari(): array {
     // v574 (sahip kararı): Şube kavramı yok (sube_tanimlari.php = 410 tombstone); Tanımlar menüsü kalktı (definitions.php = 410).
-    // v609 (sahip kararı): WhatsApp Senkron (whatsapp_yonetim.php) gizlendi; yalnız WHATSAPP_SENKRON_AKTIF === true iken görünür.
-    $sayfalar = ['depo_tanimlari.php' => ['Depo Tanımları', '🏭']];
-    if (defined('WHATSAPP_SENKRON_AKTIF') && WHATSAPP_SENKRON_AKTIF) {
-        $sayfalar['whatsapp_yonetim.php'] = ['WhatsApp Senkron', '💬'];
-    }
-    return $sayfalar;
+    // v683 (sahip kararı): eski WhatsApp Senkron sayfası kaldırıldı (410); WhatsApp işleri WhatsApp Beyan sayfasında.
+    return ['depo_tanimlari.php' => ['Depo Tanımları', '🏭']];
 }
 
 /**
@@ -814,10 +810,8 @@ function nav_menu_modeli(string $base): array {
     $o = [];
     if ($p_recw)  $o[] = $ge('halkayit/index.php', '🏛', 'Hal Bildirimi', $a_hks, 'hks');
     if ($p_mail)  $o[] = $ge('mail.php', '📧', 'Mail Merkezi', $a_mail, 'mail', nav_mail_okunmamis());
-    // Sayfa kapısı: can_beyan('read') (admin ya da beyan.read) — beyan_sayfa_erisimi()'nden dar (yalnız yukleme_bildir 403 alırdı).
-    if (!$_fn || $p_adm || can('beyan.read')) $o[] = $ge('whatsapp_beyan_aktar.php', '💬', 'WhatsApp Veri Çek', basename($_SERVER['PHP_SELF'] ?? '') === 'whatsapp_beyan_aktar.php');
-    // v677: WhatsApp Dinleyici — kapı wa_dinleyici_can('read') (sayfa ile AYNI; varsayılan kapalı, yönetici hep görür).
-    if (!$_fn || wa_dinleyici_can('read')) $o[] = $ge('whatsapp_dinleyici.php', '🎧', 'WhatsApp Dinleyici', basename($_SERVER['PHP_SELF'] ?? '') === 'whatsapp_dinleyici.php');
+    // v683: WhatsApp Veri Çek + WhatsApp Dinleyici TEK sayfa "WhatsApp Beyan" — kapı whatsapp_sayfa_can() (sayfa ile AYNI).
+    if (!$_fn || whatsapp_sayfa_can()) $o[] = $ge('whatsapp_beyan_aktar.php', '💬', 'WhatsApp Beyan', in_array(basename($_SERVER['PHP_SELF'] ?? ''), ['whatsapp_beyan_aktar.php', 'whatsapp_dinleyici.php'], true));
     // v558: eski Yükleme Planı / Paletleme / Mal Kabul girişleri menüde YOK; eski sayfalarda seçili görünen giriş yeni karşılığıdır.
     $eskiAktif = isset(nav_eski_esleri()[(string)$ak]) ? [nav_eski_esleri()[(string)$ak] => true] : [];
     if (isset($muh['operasyon_fis'])) foreach ($muh['operasyon_fis'][2] as $d => [$et, $em]) {
@@ -3180,6 +3174,15 @@ function can_beyan(string $perm): bool {
         return in_array('beyan.' . $perm, $expanded, true);
     }
     return false;
+}
+
+/** v683: WhatsApp Beyan › Mesajlar sekmesi (inceleme kuyruğu + taslak onayı) — beyan okuma izni. */
+function whatsapp_mesaj_can(): bool {
+    return can_beyan('read');
+}
+/** v683: WhatsApp Beyan sayfasının TEK kapısı (sayfa + menü/ana sayfa kartı): Mesajlar ya da Dinleyici sekmesinden biri açık. */
+function whatsapp_sayfa_can(): bool {
+    return whatsapp_mesaj_can() || (function_exists('wa_dinleyici_can') && wa_dinleyici_can('read'));
 }
 
 // `beyansiz_yukleme` tablosu kurulu mu? (migrate.php kartı kurar.) Hata → false.
