@@ -1102,6 +1102,7 @@ function Arayuz-Calistir {
         if ($ne -eq 'giris') {
             $form.AcceptButton = $btnGiris
             if ((Ajan-Pid) -gt 0) { $lblGirisDurum.Text = 'Ajan şu an arka planda ÇALIŞIYOR.' } else { $lblGirisDurum.Text = 'Ajan şu an çalışmıyor.' }
+            if ((Wa-Pid) -gt 0) { $lblGirisDurum.Text += '  ·  WhatsApp dinleyicisi çalışıyor.' }
             $form.ActiveControl = $txtGiris
         }
         if ($ne -eq 'ana') { $form.AcceptButton = $null }
@@ -1330,6 +1331,8 @@ function Arayuz-Calistir {
         if (-not $Script:A.php_tamam -or -not $Script:A.fb_istemci) { $tabs.SelectedTab = $tabKur }
         elseif (Ayar-Denetle $Script:A) { $tabs.SelectedTab = $tabAyar }
         else { $tabs.SelectedTab = $tabCal }
+        # Yalnız WhatsApp dinleyicisi kullanılan sunucu: SEBO kurulmamışsa doğrudan 4 · WhatsApp açılır.
+        if ((-not $Script:A.php_tamam -or -not $Script:A.fb_istemci) -and (Test-Path -LiteralPath (Join-Path $Script:WaDir 'node_modules\whatsapp-web.js'))) { $tabs.SelectedTab = $tabWa }
         Goster 'ana'
         $timer.Start()
     }
@@ -1775,6 +1778,8 @@ function Arayuz-Calistir {
     })
 
     $btnArka.Add_Click({
+        # Yalnız WhatsApp dinleyicisi kullanılıyorsa (SEBO ajanı kurulmamış) sormadan kapat.
+        if ((Ajan-Pid) -eq 0 -and (Hazir-Mi $Script:A) -and (Wa-Pid) -gt 0) { Gunluk 'Arka plana alındı (yalnız WhatsApp dinleyicisi çalışıyor).'; $form.Close(); return }
         if ((Ajan-Pid) -eq 0) {
             $h = Hazir-Mi $Script:A
             if (-not $h) {
