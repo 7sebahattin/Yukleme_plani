@@ -10,6 +10,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/mail_klasor.php';
+require_once __DIR__ . '/mail_outbox.php';   // taslak süzgeci (mail_taslak_kapsam_sql)
 
 /** Sanal görünümler (klasörden bağımsız). @return array<string,string> */
 function mail_web_gorunumler(bool $v2): array
@@ -119,8 +120,9 @@ function mail_web_sayaclar(PDO $pdo, array $hesapIds): array
             }
         }
         if (mail_tablo_var($pdo, 'mail_outbox')) {
-            $st = $pdo->prepare("SELECT SUM(CASE WHEN status IN ('failed','unknown') THEN 1 ELSE 0 END) h, COUNT(*) t FROM mail_outbox WHERE account_id IN ($in) AND status IN ('draft','translated','approved','sending','failed','unknown')");
-            $st->execute($hesapIds);
+            [$tSql, $tPar] = mail_taslak_kapsam_sql();   // başkasının taslağı sayılmaz
+            $st = $pdo->prepare("SELECT SUM(CASE WHEN status IN ('failed','unknown') THEN 1 ELSE 0 END) h, COUNT(*) t FROM mail_outbox WHERE account_id IN ($in) AND status IN ('draft','translated','approved','sending','failed','unknown')$tSql");
+            $st->execute(array_merge($hesapIds, $tPar));
             $r = $st->fetch(PDO::FETCH_ASSOC) ?: [];
             $s['giden'] = (int)($r['t'] ?? 0); $s['giden_hata'] = (int)($r['h'] ?? 0);
         }
@@ -135,6 +137,8 @@ function mail_web_giden_listele(PDO $pdo, array $hesapIds, string $q, int $sayfa
     $in = implode(',', array_fill(0, count($hesapIds), '?'));
     $w = "account_id IN ($in) AND (status IN ('draft','translated','approved','sending','failed','unknown') OR (status = 'sent' AND sent_at >= ?))";
     $p = array_merge(array_map('intval', $hesapIds), [date('Y-m-d H:i:s', time() - 7 * 86400)]);
+    [$tSql, $tPar] = mail_taslak_kapsam_sql();   // taslak yalnız yazanına (+ yönetici)
+    $w .= $tSql; $p = array_merge($p, $tPar);
     if ($q !== '') { $w .= " AND (subject LIKE ? ESCAPE '!' OR to_addr LIKE ? ESCAPE '!')"; $l = mail_like($q); array_push($p, $l, $l); }
     $c = $pdo->prepare("SELECT COUNT(*) FROM mail_outbox WHERE $w"); $c->execute($p);
     $off = max(0, ($sayfa - 1) * $limit);

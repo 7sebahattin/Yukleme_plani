@@ -58,10 +58,22 @@ $sy = mail_web_sayaclar($db, [$A]);
 ok('rozet sayıları (okunmamış · cevap bekleyen · giden kutusu)', $sy['okunmamis'] === 67 && $sy['cevap'] === 67 && $sy['giden'] === 0, json_encode($sy));
 ok('boş kapsam sayıları sıfır', mail_web_sayaclar($db, [])['okunmamis'] === 0 && mail_web_sayaclar($db, [])['giden'] === 0);
 $db->exec("INSERT INTO mail_outbox (account_id, idempotency_key, status, to_addr, subject, created_at, updated_at, sent_at) VALUES ($A, 'k1', 'draft', 'm@x.com', 'Taslak', '2026-10-05 10:00:00', NULL, NULL), ($A, 'k2', 'sent', 'm@x.com', 'Gitti', '2026-10-05 11:00:00', NULL, '" . date('Y-m-d H:i:s') . "'), ($A, 'k3', 'failed', 'm@x.com', 'Patladı', '2026-10-05 12:00:00', NULL, NULL), ($B, 'k4', 'sent', 'z@x.com', 'B gitti', '2026-10-05 12:00:00', NULL, '" . date('Y-m-d H:i:s') . "'), ($A, 'k5', 'sent', 'm@x.com', 'Eski gitti', '2026-01-05 12:00:00', NULL, '2026-01-05 12:00:00'), ($A, 'k6', 'cancelled', 'm@x.com', 'İptal', '2026-10-05 12:00:00', NULL, NULL)");
+$db->exec("UPDATE mail_outbox SET created_by = 7 WHERE idempotency_key = 'k1'");   // taslağı kullanıcı 7 yazdı
+$UID_ESKI = $GLOBALS['UID'] ?? null; $ADM_ESKI = $GLOBALS['IS_ADMIN'] ?? false; $GLOBALS['UID'] = 7; $GLOBALS['IS_ADMIN'] = false;
 $sy = mail_web_sayaclar($db, [$A]);
 ok('giden kutusu sayısı yalnız görünür hesap (taslak + hatalı), hata ayrıca', $sy['giden'] === 2 && $sy['giden_hata'] === 1, json_encode($sy));
 $gl = array_column(mail_web_giden_listele($db, [$A], '', 1)['satirlar'], 'subject');
 ok('giden kutusu: önce hatalı, sonra taslak, sonra son 7 günde gönderilen; eski gönderilen / iptal / başka hesap YOK', $gl == ['Patladı', 'Taslak', 'Gitti'], json_encode($gl));
+$tId = (int)$db->query("SELECT id FROM mail_outbox WHERE idempotency_key = 'k1'")->fetchColumn();
+ok('taslak yazanına açılır (mail_outbox_getir)', mail_outbox_getir($db, $tId, [$A]) !== null);
+$GLOBALS['UID'] = 8;   // aynı kutuyu gören BAŞKA kullanıcı
+$sy8 = mail_web_sayaclar($db, [$A]);
+$gl8 = array_column(mail_web_giden_listele($db, [$A], '', 1)['satirlar'], 'subject');
+ok('şirket içi: başkasının TASLAĞI giden kutusunda görünmez/sayılmaz (hatalı/gönderilen görünür)', $sy8['giden'] === 1 && $gl8 == ['Patladı', 'Gitti'], json_encode([$sy8['giden'], $gl8]));
+ok('şirket içi: başkasının taslağı açılamaz (null; varlık sızmaz)', mail_outbox_getir($db, $tId, [$A]) === null);
+$GLOBALS['IS_ADMIN'] = true;
+ok('yönetici her taslağı görür', mail_outbox_getir($db, $tId, [$A]) !== null && mail_web_sayaclar($db, [$A])['giden'] === 2);
+$GLOBALS['UID'] = $UID_ESKI; $GLOBALS['IS_ADMIN'] = $ADM_ESKI;
 ok('görünüm doğrulama: bilinmeyen → gelen, eski "hatali/taslak" → giden', mail_web_gorunum_gecerli("x'; DROP", false) === 'gelen' && mail_web_gorunum_gecerli('cevap', false) === 'cevap'
     && mail_web_gorunum_gecerli('hatali', false) === 'giden' && mail_web_gorunum_gecerli('rol:trash', false) === 'gelen' && mail_web_gorunum_gecerli('rol:trash', true) === 'rol:trash');
 

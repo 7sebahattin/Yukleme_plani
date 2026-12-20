@@ -271,6 +271,14 @@ ok('taslak kaydedildi (status draft), SMTP YOK', $t['ok'] && satir($t['id'])['st
 $ac = mail_yaz_taslak_ac($db, $t['id'], $H);
 ok('taslak açılır: alıcılar, konu, gövde, ek listesi, aynı form anahtarı', $ac['ok'] && $ac['to_metin'] === 'alici@musteri.ru' && $ac['cc_metin'] === 'cfo@musteri.ru' && $ac['govde'] === 'Yarım taslak' && $ac['idem'] === $idemT && $ac['tur'] === 'reply' && $ac['msg_id'] === $m1 && count($ac['mevcut_ekler']) === 1);
 ok('yabancı kullanıcı taslağı açamaz', !mail_yaz_taslak_ac($db, $t['id'], [$B])['ok']);
+// şirket içi model: aynı kutuyu gören BAŞKA kullanıcı (uid 6) taslağı açamaz, güncelleyemez, gönderemez, silemez
+$UID = 6; $ctx6 = ['uid' => 6, 'hesapIds' => $H, 'sendYetki' => true];
+ok('başka kullanıcı (aynı kutu) taslağı AÇAMAZ', !mail_yaz_taslak_ac($db, $t['id'], $H)['ok']);
+ok('başka kullanıcı taslağı aynı form anahtarıyla GÜNCELLEYEMEZ / GÖNDEREMEZ', !mail_yaz_taslak_kaydet($db, $ctx6, ['idem' => $idemT, 'taslak_id' => $t['id'], 'tur' => 'new', 'account_id' => $A, 'to' => 'x@ornek.test', 'konu' => 'ele geçir', 'govde' => 'x'], [], $opt)['ok']
+    && !mail_yaz_gonder($db, $ctx6, ['idem' => $idemT, 'taslak_id' => $t['id'], 'tur' => 'new', 'account_id' => $A, 'to' => 'x@ornek.test', 'konu' => 'ele geçir', 'govde' => 'x'], [], $opt)['ok']
+    && satir($t['id'])['status'] === 'draft' && satir($t['id'])['body_out'] === 'Yarım taslak');
+ok('başka kullanıcı taslağı SİLEMEZ', !mail_yaz_taslak_sil($db, $t['id'], $H, 6)['ok'] && satir($t['id'])['status'] === 'draft');
+$UID = 5;
 $t2 = mail_yaz_taslak_kaydet($db, $ctx, ['idem' => $idemT, 'taslak_id' => $t['id'], 'tur' => 'reply', 'msg_id' => $m1, 'to' => 'alici@musteri.ru', 'konu' => 'Re: Order 4411', 'govde' => 'Tamamlanmış taslak', 'ek_sil' => [$ac['mevcut_ekler'][0]['id']]], [dosya('yeni.pdf', '%PDF-1.4 y')], $opt);
 ok('aynı form anahtarıyla güncelleme: aynı satır, eski ek silindi (dosyası da), yeni ek eklendi', $t2['ok'] && $t2['id'] === $t['id'] && satir($t['id'])['body_out'] === 'Tamamlanmış taslak' && count(ekler($t['id'])) === 1 && ekler($t['id'])[0]['dosya_adi'] === 'yeni.pdf');
 $g = mail_yaz_gonder($db, $ctx, ['idem' => $idemT, 'taslak_id' => $t['id'], 'tur' => 'reply', 'msg_id' => $m1, 'to' => 'alici@musteri.ru', 'konu' => 'Re: Order 4411', 'govde' => 'Tamamlanmış taslak'], [], $opt);

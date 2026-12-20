@@ -223,7 +223,35 @@ function mail_outbox_getir(PDO $pdo, int $id, array $hesapIds): ?array
     $st->execute([$id]);
     $o = $st->fetch(PDO::FETCH_ASSOC);
     if (!$o || !in_array((int)$o['account_id'], array_map('intval', $hesapIds), true)) return null;
+    if (!mail_taslak_erisir_mi($o)) return null;   // başkasının taslağı: varlığı da sızdırılmaz
     return $o;
+}
+
+/** Oturumdaki kullanıcı id'si (yoksa 0). */
+function mail_taslak_uid(): int
+{
+    $u = function_exists('current_user') ? current_user() : null;
+    return (int)($u['id'] ?? 0);
+}
+
+/**
+ * TASLAK (status='draft') yalnız YAZANINA (created_by) ve yöneticiye (can_mail('admin')) açıktır — şirket içi modelde posta
+ * kutusu ortak, taslak kişiseldir (sahip kararı 2026-12-20). Yazanı bilinmeyen eski taslak yalnız yöneticiye.
+ * Taslak dışındaki giden kayıtları (hatalı/belirsiz/gönderildi) kutuyu gören herkese açıktır.
+ */
+function mail_taslak_erisir_mi(array $o, ?int $uid = null): bool
+{
+    if ((string)($o['status'] ?? '') !== 'draft') return true;
+    if (function_exists('mail_tum_hesaplar_mi') && mail_tum_hesaplar_mi()) return true;
+    $uid = $uid ?? mail_taslak_uid();
+    return $uid > 0 && (int)($o['created_by'] ?? 0) === $uid;
+}
+
+/** mail_outbox liste/sayaç sorguları için taslak süzgeci (yönetici: süzgeç yok). @return array{0:string,1:list<int>} [" AND …", parametreler] */
+function mail_taslak_kapsam_sql(?int $uid = null): array
+{
+    if (function_exists('mail_tum_hesaplar_mi') && mail_tum_hesaplar_mi()) return ['', []];
+    return [" AND (status <> 'draft' OR created_by = ?)", [$uid ?? mail_taslak_uid()]];
 }
 
 /**

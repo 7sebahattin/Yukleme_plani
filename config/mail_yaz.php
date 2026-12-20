@@ -305,6 +305,7 @@ function mail_yaz_kaydet_ic(PDO $pdo, array $ctx, array $in, array $dosyalar, ar
 
     // Aynı form ikinci kez: taslak değilse ASLA yeniden işleme (çift tık / geri tuşu / yeniden gönderim).
     $mevcut = mail_yaz_anahtar_satiri($pdo, $idem, $hesapIds);
+    if ($mevcut !== null && !mail_taslak_erisir_mi($mevcut, $uid)) return $hata('Taslak bulunamadı.');   // başkasının taslağı
     if ($mevcut !== null && $mevcut['status'] !== 'draft') {
         $d = (string)$mevcut['status'];
         return ['ok' => $d === 'sent', 'mesaj' => 'Bu ileti zaten işleme alınmış (durum: ' . (mail_outbox_durumlari()[$d] ?? $d) . '). Tekrar gönderilmedi.', 'id' => (int)$mevcut['id'], 'durum' => $d, 'mevcut' => true];
