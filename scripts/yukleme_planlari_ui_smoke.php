@@ -384,8 +384,8 @@ yp_assert(
     'Req4: api_bulk_material.php çoklu materials[] dizi girişini destekliyor'
 );
 yp_assert(
-    str_contains($srcBulkApi, 'sync_malzeme_kullanim($record_id)'),
-    'Req4: api_bulk_material.php sync_malzeme_kullanim($record_id) çağırıyor'
+    str_contains($srcBulkApi, 'bm_sync($record_id)') && str_contains($srcBulkApi, 'sync_malzeme_kullanim($rid)'),
+    'Req4: api_bulk_material.php sync_malzeme_kullanim çağırıyor (v686: bm_sync — SEBO başlığında bağlı her kayıt için)'
 );
 yp_assert(
     str_contains($srcBulkApi, "audit_log_event('bulk_add_materials'"),

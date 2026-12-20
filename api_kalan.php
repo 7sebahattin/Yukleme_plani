@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/calc_helper.php';
 require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/sebo_yukleme_kayit.php';   // v686: SEBO başlığında paletler bağlı palet fişlerinden
 $auth_user = require_login();
 require_perm('records.read');
 
@@ -57,9 +58,10 @@ switch ($action) {
         role_require_record_access($rid, $action === 'save_target' ? 'edit' : 'read');
         if (!$rid) err('record_id gerekli');
 
+        [$_kIn, $_kArg] = syk_in(syk_palet_kayitlari(db(), $rid), 'loading_record_id');
         $st = db()->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(brut_kg),0) AS total_kg
-                             FROM loading_pallets WHERE loading_record_id=?");
-        $st->execute([$rid]);
+                             FROM loading_pallets WHERE {$_kIn}");
+        $st->execute($_kArg);
         $row = $st->fetch();
 
         $st2 = db()->prepare("SELECT target_kg, target_pallet_count FROM calc_targets WHERE loading_record_id=?");
@@ -123,10 +125,11 @@ switch ($action) {
         if (!$cc) err('Kasa adedi gerekli');
         if (!$rid) err('record_id gerekli');
 
+        [$_kIn, $_kArg] = syk_in(syk_palet_kayitlari(db(), $rid), 'loading_record_id');
         $st = db()->prepare("SELECT COUNT(*) AS cnt, AVG(brut_kg) AS avg_kg
                              FROM loading_pallets
-                             WHERE kasa_adeti=? AND brut_kg > 0 AND loading_record_id=?");
-        $st->execute([$cc, $rid]);
+                             WHERE kasa_adeti=? AND brut_kg > 0 AND {$_kIn}");
+        $st->execute(array_merge([$cc], $_kArg));
         $row = $st->fetch();
 
         if ((int)$row['cnt'] === 0) {
@@ -145,9 +148,10 @@ switch ($action) {
         if (!$target_kg || !$target_pc) err('Hedef bilgileri eksik');
         if (empty($types_raw) || !is_array($types_raw)) err('En az 1 kasa tipi gerekli');
 
+        [$_kIn, $_kArg] = syk_in(syk_palet_kayitlari(db(), $rid), 'loading_record_id');
         $st = db()->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(brut_kg),0) AS total_kg
-                             FROM loading_pallets WHERE loading_record_id=?");
-        $st->execute([$rid]);
+                             FROM loading_pallets WHERE {$_kIn}");
+        $st->execute($_kArg);
         $cur = $st->fetch();
 
         $current_kg    = (float)$cur['total_kg'];

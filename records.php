@@ -12,6 +12,7 @@ require_once __DIR__ . '/config/kullanici_tercih.php';
 require_once __DIR__ . '/config/xlsx_export.php';     // v680: Excel düğmesi (Palet Fişleri gibi)
 require_once __DIR__ . '/config/sebo_yukleme_core.php';   // v676: SEBO araç yüklemesi satırları (eşleme açıkken)
 require_once __DIR__ . '/config/yukleme_plani_liste.php'; // v680: satır eşlemesi + ▸ detayları
+require_once __DIR__ . '/config/sebo_yukleme_kayit.php';  // v686: başlık kayıtları SEBO dışı listeye girmez
 $auth_user = require_login();
 if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('arac_yukleme_fisleri')) { require_perm('records.loading.read'); }
 
@@ -69,7 +70,8 @@ $_limit  = $disa ? 1000000 : REC_PER_PAGE;
 $rec_anahtar = static function (int $limit, int $offset) use ($rec_sebo, $f_baslangic, $_depoFn): array {
     if ($rec_sebo) return sebo_ye_plan_anahtarlari(db(), $limit, $offset, $_depoFn, $f_baslangic);
     [$dSql, $dPar] = depo_sql_records('r');
-    $w = "WHERE r.type = 'yukleme' AND (r.tarih >= :bas OR r.tarih IS NULL) $dSql";
+    // v686: SEBO araç yüklemesi başlık kayıtları (sebo_yukleme_kayit) SEBO dışı listede ayrı satır olmaz.
+    $w = "WHERE r.type = 'yukleme' AND (r.tarih >= :bas OR r.tarih IS NULL)" . (function_exists('syk_haric_sql') ? syk_haric_sql(db(), 'r') : '') . " $dSql";
     $p = array_merge([':bas' => $f_baslangic], $dPar);
     $st = db()->prepare("SELECT COUNT(*) FROM loading_records r $w");
     $st->execute($p);

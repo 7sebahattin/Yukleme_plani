@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v687');
+    define('APP_SURUM', 'v689');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -619,7 +619,7 @@ function nav_muhasebe_gruplari(): array {
 function nav_yonetim_sayfalari(): array {
     // v574 (sahip kararı): Şube kavramı yok (sube_tanimlari.php = 410 tombstone); Tanımlar menüsü kalktı (definitions.php = 410).
     // v683 (sahip kararı): eski WhatsApp Senkron sayfası kaldırıldı (410); WhatsApp işleri WhatsApp Beyan sayfasında.
-    // v687 (sahip isteği): Şema Migrasyon Paneli Yönetim grubunda (yalnız yönetici; sayfa kapısı is_admin()).
+    // v689 (sahip isteği): Şema Migrasyon Paneli Yönetim grubunda (yalnız yönetici; sayfa kapısı is_admin()).
     return ['depo_tanimlari.php' => ['Depo Tanımları', '🏭'], 'migrate.php' => ['Şema Migrasyon', '🧩']];
 }
 
@@ -918,7 +918,7 @@ function render_desktop_sidebar(string $base, ?array $menu = null): void {
         <?php foreach ($g['ogeler'] as $o) $lnk($o); ?>
         </details>
         <?php endforeach; ?>
-        <!-- Şema Migrasyon: v687'den beri Yönetim grubunda (nav_yonetim_sayfalari). depo_tasima.php /
+        <!-- Şema Migrasyon: v689'den beri Yönetim grubunda (nav_yonetim_sayfalari). depo_tasima.php /
              firma_eslestirme.php v281'de 410 tombstone. -->
     </nav>
 

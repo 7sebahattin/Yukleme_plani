@@ -10,19 +10,31 @@ require_once __DIR__ . '/config/auth.php';
 $auth_user = require_login();
 if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('arac_yukleme_fisleri')) { require_perm('records.read'); }
 
-// v681: SEBO araç yüklemesi (Yükleme Planları'ndaki SEBO satırı) aynı düzende açılır — record_view.php?sebo=REF (yalnız okur).
+// v681: SEBO araç yüklemesi (Yükleme Planları'ndaki SEBO satırı) aynı düzende açılır — record_view.php?sebo=REF.
+// v686: her SEBO araç yüklemesine bir yerel başlık kaydı (sebo_yukleme_kayit) açılır; eski düğmeler
+// (Düzenle, Yazdır, Özet Yazdır, Excel İndir, Malzeme Çıkışı, Kalan Palet) bu kayıtla, paletler bağlı palet fişlerinden okunarak çalışır.
+// Bağ tablosu henüz kurulmamışsa eski salt okunur sayfa açılır. SEBO'ya hiçbir şey yazılmaz.
+require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
+$_ysg = null;
 if (isset($_GET['sebo'])) {
     require_once __DIR__ . '/config/yukleme_sebo_gorunum.php';
     if (!sebo_ye_ekran_modu(db()) || !sebo_ye_gorebilir()) forbidden('SEBO araç yüklemelerini görme yetkiniz yok.');
     $_ysg = ysg_veri(db(), (int)$_GET['sebo']);
     if ($_ysg === null) { set_flash('error', 'SEBO araç yüklemesi bulunamadı.'); header('Location: records.php'); exit; }
-    ysg_sayfa($_ysg);
-    exit;
+    $_syk_id = syk_kayit_hazirla(db(), $_ysg);
+    if ($_syk_id === null) { ysg_sayfa($_ysg); exit; }
+    $_GET['id'] = (string)$_syk_id;
 }
 require_once __DIR__ . '/config/cost_calc.php';   // v681: SEBO görünümünden sonra (o yol maliyet çekirdeğine gerek duymaz)
 
 $id = (int)($_GET['id'] ?? 0);
-role_require_record_access($id, 'read');
+// v686: başlık kaydı ?id= ile açılırsa (Düzenle'den dönüş, liste bağlantısı) ekran SEBO görünümüne yönlenir; yazdırma ?id= ile kalır.
+$_syk_ref = syk_sebo_ref(db(), $id);
+role_require_record_access($id, 'read');   // başlıkta SEBO araç yüklemesi görünümü kapısını da uygular (role_data_scope)
+if ($_syk_ref !== null && $_ysg === null && empty($_GET['print'])) {
+    header('Location: record_view.php?sebo=' . $_syk_ref);
+    exit;
+}
 $print = !empty($_GET['print']);
 if ($id <= 0) { set_flash('error', 'Geçersiz kayıt.'); header('Location: records.php'); exit; }
 
@@ -41,6 +53,8 @@ if (!empty($record['urun_sahibi_id'])) {
     $_urun_sahibi_adi = (string)($_us_st->fetchColumn() ?: '');
 }
 
+$pallets = $_syk_ref !== null ? (syk_baslik_paletleri(db(), $id) ?? []) : null;   // v686: başlık → bağlı palet fişlerinin paletleri
+if ($pallets === null) {
 $st = db()->prepare("
     SELECT p.*,
            kc.name AS kasa_cinsi_adi,
@@ -55,6 +69,7 @@ $st = db()->prepare("
 ");
 $st->execute([':r' => $id]);
 $pallets = $st->fetchAll();
+}
 
 // Depo sorumluluğu: aktif depo kapsamı dışındaki kayda doğrudan URL ile girilemez.
 // Deposu boş (henüz atanmamış) kayıtlar her depoda görünür — taşıma öncesi erişilebilir kalır.
@@ -86,7 +101,7 @@ foreach ($pallets as &$p) {
 }
 unset($p);
 
-$tot = record_totals($id);
+$tot = $_syk_ref !== null ? syk_toplamlar($pallets) : record_totals($id);
 $type_labels = definition_types();
 
 // Kasa cinsi dağılımı (toplam kasa yanında göstermek için)
@@ -116,6 +131,7 @@ $all_defs = db()->query("SELECT id, type, name, unit_dara_kg FROM material_defin
                          ORDER BY type, name")->fetchAll();
 $defs_by_id = [];
 foreach ($all_defs as $d) $defs_by_id[(int)$d['id']] = $d;
+if ($_syk_ref !== null) $defs_by_id += syk_tanimlar($pallets);   // v686: stok kartı kasa/palet (negatif sözde id)
 
 // stok_use[def_id] = ['adet'=>x, 'kg'=>y]
 $stok_use = [];
@@ -312,7 +328,8 @@ foreach ($pallets as $p) {
 // bu sayfa maliyet modülünden bağımsız çalışmalı; tablo yoksa (modül hiç
 // açılmamış) sorgu sessizce boş sonuç kabul edilir, sayfa çökmez.
 $maliyet_links = [];
-if ($_is_maliyet_eligible = (($record['type'] ?? 'yukleme') === 'yukleme' && can_maliyet('read'))) {
+// v686: SEBO araç yüklemesi başlığında maliyet düğmeleri gizlenir (Maliyet Oluştur'a ayrı bir iş yapılacak).
+if ($_is_maliyet_eligible = (($record['type'] ?? 'yukleme') === 'yukleme' && $_syk_ref === null && can_maliyet('read'))) {
     try {
         $st_ml = db()->prepare("SELECT id, sheet_no, status FROM cost_sheets
                                 WHERE record_id = ? AND deleted_at IS NULL ORDER BY id DESC");
@@ -377,7 +394,7 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
 <div class="page-head rv-head">
     <?php $_lpage = (strpos($list_url, 'cikmalar') !== false) ? 'cikmalar' : 'records'; ?>
     <a href="<?= h($list_url) ?>" class="btn btn-geri rv-back"
-       data-list-back="<?= $_lpage ?>" data-record-id="<?= (int)$id ?>">← Liste</a>
+       data-list-back="<?= $_lpage ?>" data-record-id="<?= $_syk_ref !== null ? 's' . (int)$_syk_ref : (int)$id ?>">← Liste</a>
     <div class="rv-actions">
         <?php if ((!$_is_locked || $_can_unlock) && can('records.' . (($record['type'] ?? '') === 'cikma' ? 'pallet' : 'loading') . '.edit')): ?>
         <a href="record_edit.php?id=<?= (int)$id ?>" class="btn rv-act-btn">
@@ -429,7 +446,9 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
 </div>
 <?php endif; ?>
 
-<?php if (!$print): ?>
+<?php if (!$print && $_ysg !== null): ?>
+<?php ysg_govde($_ysg); /* v686: SEBO araç yüklemesi gövdesi; düğmeler ve modallar eski kayıt sayfasınınki */ ?>
+<?php elseif (!$print): ?>
 <!-- ============================================================
      EKRAN MODU: mobil uyumlu özet (yazdırma değil)
      ============================================================ -->

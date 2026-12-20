@@ -4,6 +4,7 @@
 // Kayıt formu (create ve edit ortak kullanır)
 //   $record / $pallets / $form_action / $title / $submit_label
 //   $form_is_cikma — true ise nakliye + bazı genel alanlar gizlenir
+//   $form_syk      — v686: SEBO araç yüklemesi başlık kaydı; SEBO alanları kilitli, paletler salt okunur
 // =========================================================
 
 $kasa_cinsi_list = get_definitions_by_type('kasa_cinsi');
@@ -69,6 +70,12 @@ foreach ($all_materials as $m) {
 $is_edit_mode  = !empty($record['id']);
 $collapsed_class = $is_edit_mode ? ' collapsed' : '';
 $form_is_cikma = $form_is_cikma ?? false;
+$form_syk      = !$form_is_cikma && !empty($form_syk);
+if ($form_syk) $collapsed_class = '';   // v686: palet bölümü salt okunur → başlık kartları açık gelir
+$_syk_kilit    = $form_syk && function_exists('syk_kilitli_alanlar') ? syk_kilitli_alanlar() : [];
+// SEBO'dan gelen alan: kutu devre dışı (gönderilmez), sunucu DB değerini korur.
+$_kat = static fn(string $alan): string => in_array($alan, $_syk_kilit, true)
+    ? ' disabled title="SEBO\'dan gelir" data-syk-kilit="1"' : '';
 
 // ── Önerili serbest metin alanları (Sprint Öneri-01) ──────
 // $form_is_cikma NORMALİZE EDİLDİKTEN SONRA hesaplanmalı. Çıkma formunda
@@ -77,7 +84,7 @@ $_suggest_lists = $form_is_cikma ? [] : record_suggest_lists();
 // Şoför seçilince telefonu otomatik dolsun diye ad → son telefon eşlemesi
 $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 ?>
-<form method="post" action="<?= h($form_action) ?>" id="recordForm" class="record-form" novalidate>
+<form method="post" action="<?= h($form_action) ?>" id="recordForm" class="record-form" novalidate<?= $form_syk ? ' data-syk-baslik="1"' : '' ?>>
 <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
 <?php if ($is_edit_mode): ?>
     <input type="hidden" name="id" value="<?= (int)$record['id'] ?>">
@@ -97,6 +104,10 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
     </div>
 </div>
 
+<?php if ($form_syk): ?>
+<div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Firma, tarih, parti no, ürün, nakliye ve not alanları SEBO'dan okunur ve burada değiştirilemez;
+    paletler bağlı palet fişlerinden gelir. Diğer alanlar kaydedilir, SEBO'ya hiçbir şey yazılmaz.</div>
+<?php endif; ?>
 <!-- ============== GENEL BİLGİLER (açılır) ============== -->
 <section class="card collapsible-card<?= $collapsed_class ?>">
     <div class="card-head card-head-toggle">
@@ -106,7 +117,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
     <div class="card-body">
         <div class="grid">
             <label>Firma <span class="req">*</span>
-                <select name="firma"><?= sel_opt('firma', $_cur_firma, $_firma_names) ?></select>
+                <select name="firma"<?= $_kat('firma') ?>><?= sel_opt('firma', $_cur_firma, $_firma_names) ?></select>
                 <?php if (empty($_firma_names)): ?><small class="muted">Tanımlar → Firmalar'dan ekleyin</small><?php endif; ?>
             </label>
             <label>Bölge
@@ -115,11 +126,11 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             </label>
             <?php if (!$form_is_cikma): ?>
             <label>Parti No
-                <input type="text" name="parti_no" value="<?= h($record['parti_no'] ?? '') ?>" data-uppercase="tr">
+                <input type="text" name="parti_no" value="<?= h($record['parti_no'] ?? '') ?>" data-uppercase="tr"<?= $_kat('parti_no') ?>>
             </label>
             <?php endif; ?>
             <label>Tarih <span class="req">*</span>
-                <input type="date" name="tarih" value="<?= h($record['tarih'] ?? '') ?>">
+                <input type="date" name="tarih" value="<?= h($record['tarih'] ?? '') ?>"<?= $_kat('tarih') ?>>
             </label>
             <?php if ($form_is_cikma): ?>
             <label>Çıkış Nedeni <span class="req">*</span>
@@ -141,7 +152,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             </label>
             <?php endif; ?>
             <label>Ürün <span class="req">*</span>
-                <select name="urun" id="genelUrun"><?= sel_opt('urun', $_cur_urun, $_urun_names) ?></select>
+                <select name="urun" id="genelUrun"<?= $_kat('urun') ?>><?= sel_opt('urun', $_cur_urun, $_urun_names) ?></select>
                 <?php if (empty($_urun_names)): ?><small class="muted">Tanımlar → Ürünler'den ekleyin</small><?php endif; ?>
             </label>
             <label>Cinsi
@@ -182,7 +193,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
                        placeholder="yazın veya listeden seçin" <?= suggest_attrs('brand') ?>>
             </label>
             <label>Not
-                <input type="text" name="etiket" value="<?= h($record['etiket'] ?? '') ?>" placeholder="Yazdırmada görünecek not" style="border:2px solid #c00000;">
+                <input type="text" name="etiket" value="<?= h($record['etiket'] ?? '') ?>" placeholder="Yazdırmada görünecek not" style="border:2px solid #c00000;"<?= $_kat('etiket') ?>>
             </label>
             <label>Gümrük
                 <input type="text" name="gumruk" value="<?= h($record['gumruk'] ?? '') ?>" data-uppercase="tr"
@@ -207,23 +218,23 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
         <div class="grid grid-nakliye">
             <label>Nakliye Şirketi
                 <input type="text" name="nakliye_sirketi" value="<?= h($record['nakliye_sirketi'] ?? '') ?>" data-uppercase="tr"
-                       <?= suggest_attrs('nakliye_sirketi') ?>>
+                       <?= suggest_attrs('nakliye_sirketi') ?><?= $_kat('nakliye_sirketi') ?>>
             </label>
             <label>Şoför Adı
                 <input type="text" name="sofor_adi" value="<?= h($record['sofor_adi'] ?? '') ?>" data-uppercase="tr"
-                       <?= suggest_attrs('sofor_adi') ?>>
+                       <?= suggest_attrs('sofor_adi') ?><?= $_kat('sofor_adi') ?>>
             </label>
             <label>Telefon
                 <input type="tel" name="telefon" value="<?= h($record['telefon'] ?? '') ?>" inputmode="tel"
-                       <?= suggest_attrs('telefon') ?>>
+                       <?= suggest_attrs('telefon') ?><?= $_kat('telefon') ?>>
             </label>
             <label>Ön Plaka No
                 <input type="text" name="on_plaka" value="<?= h($record['on_plaka'] ?? '') ?>" data-uppercase="tr"
-                       <?= suggest_attrs('on_plaka') ?>>
+                       <?= suggest_attrs('on_plaka') ?><?= $_kat('on_plaka') ?>>
             </label>
             <label>Arka Plaka No
                 <input type="text" name="arka_plaka" value="<?= h($record['arka_plaka'] ?? '') ?>" data-uppercase="tr"
-                       <?= suggest_attrs('arka_plaka') ?>>
+                       <?= suggest_attrs('arka_plaka') ?><?= $_kat('arka_plaka') ?>>
             </label>
             <label>Ulaşım
                 <input type="text" name="ulasim" value="<?= h($record['ulasim'] ?? '') ?>" data-uppercase="tr"
@@ -238,8 +249,46 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 </section>
 <?php endif; ?>
 
+<?php if ($form_syk): ?>
+<!-- ============== v686: SEBO başlığı — paletler bağlı palet fişlerinden, salt okunur ============== -->
+<section class="card syk-paletler">
+    <div class="card-head"><h2>Yükleme Planı (Paletler)</h2>
+        <span class="muted" style="font-size:.85rem">Bağlı palet fişlerinden okunur · değiştirmek için ilgili palet fişini açın</span></div>
+    <div class="table-wrap" style="overflow-x:auto">
+    <table class="table syk-palet-tablo">
+        <thead><tr><th>#</th><th>Palet No</th><th>Ürün</th><th>Kasa</th><th class="num">Kasa Ad.</th><th>Palet</th>
+            <th class="num">Brüt</th><th class="num">Dara</th><th class="num">Net</th><th>Depo</th></tr></thead>
+        <tbody>
+        <?php if (!$pallets): ?>
+            <tr><td colspan="10" class="muted">Bu araç yüklemesine bağlı palet fişi bulunamadı.</td></tr>
+        <?php endif; ?>
+        <?php $_sT = ['k' => 0, 'b' => 0.0, 'd' => 0.0, 'n' => 0.0]; foreach ($pallets as $_si => $_sp):
+            $_sT['k'] += (int)($_sp['kasa_adeti'] ?? 0); $_sT['b'] += (float)($_sp['brut_kg'] ?? 0);
+            $_sT['d'] += (float)($_sp['dara_kg'] ?? 0);  $_sT['n'] += (float)($_sp['net_kg'] ?? 0); ?>
+            <tr>
+                <td><?= $_si + 1 ?></td>
+                <td><?= h((string)($_sp['palet_no'] ?? '')) ?></td>
+                <td><?= h(trim((string)($_sp['urun_cinsi'] ?? '') . ' ' . (string)($_sp['urun_cesidi'] ?? ''))) ?></td>
+                <td><?= h((string)($_sp['kasa_cinsi_adi'] ?? '')) ?></td>
+                <td class="num"><?= (int)($_sp['kasa_adeti'] ?? 0) ?></td>
+                <td><?= h((string)($_sp['palet_tipi_adi'] ?? '')) ?></td>
+                <td class="num"><?= h(fmt_kg((float)($_sp['brut_kg'] ?? 0))) ?></td>
+                <td class="num"><?= h(fmt_kg((float)($_sp['dara_kg'] ?? 0))) ?></td>
+                <td class="num"><?= h(fmt_kg((float)($_sp['net_kg'] ?? 0))) ?></td>
+                <td><?= h((string)($_sp['depo'] ?? '')) ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+        <?php if ($pallets): ?>
+        <tfoot><tr><th colspan="4">Toplam · <?= count($pallets) ?> palet</th><th class="num"><?= (int)$_sT['k'] ?></th><th></th>
+            <th class="num"><?= h(fmt_kg($_sT['b'])) ?></th><th class="num"><?= h(fmt_kg($_sT['d'])) ?></th><th class="num"><?= h(fmt_kg($_sT['n'])) ?></th><th></th></tr></tfoot>
+        <?php endif; ?>
+    </table>
+    </div>
+</section>
+<?php endif; ?>
 <!-- ============== YÜKLEME PLANI / PALETLER ============== -->
-<section class="card">
+<section class="card"<?= $form_syk ? ' hidden style="display:none"' : '' ?>>
     <div class="card-head pallet-card-head">
         <h2>Yükleme Planı (Paletler)</h2>
         <div class="pallet-actions">
@@ -458,7 +507,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             'material_id' => (int)($m['material_id'] ?? 0),
             'quantity'    => (float)($m['quantity'] ?? 0),
         ], $p['materials'] ?? []),
-    ]), $pallets),
+    ]), $form_syk ? [] : $pallets),   // v686: başlıkta düzenlenebilir palet listesi boş (paletler salt okunur tabloda)
     JSON_UNESCAPED_UNICODE) ?></script>
 <script id="suggestData" type="application/json"><?= json_encode($_suggest_lists, JSON_UNESCAPED_UNICODE) ?></script>
 <script id="soforTelefonData" type="application/json"><?= json_encode($_sofor_tel, JSON_UNESCAPED_UNICODE) ?></script>
