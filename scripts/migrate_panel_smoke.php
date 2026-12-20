@@ -85,6 +85,16 @@ echo "\n=== 4. POST sonrası kart kapatılmaz ===\n";
 $tok = csrf();
 $r = mig_sayfa(['csrf' => $tok, 'ne' => 'siparis_yurtici_gumruk']);
 ok('POST yanıtında hazır kart bile AÇIK (sonuç görünür)', $r['hata'] === null && preg_match('/mg-hazir" id="siparis-yurtici-gumruk"[^>]*\sopen\s/', $r['html']) === 1 && str_contains($r['html'], 'Son çalıştırma sonucu') && str_contains($r['html'], 'Kolon zaten mevcut'), (string)$r['hata']);
+// v689 (sahip isteği): çalıştırılıp hazır olan kart "Hazır Olmayanlar" sekmesinde kalır; sayfa "Hazır Olanlar"a atlamaz.
+ok('v689: POST sonrası çalıştırılan hazır kart data-yeni taşır (Hazır Olmayanlar sekmesinde görünür)', preg_match('/mg-hazir" id="siparis-yurtici-gumruk"[^>]*data-durum="hazir" data-yeni="1"/', $r['html']) === 1
+    && substr_count($r['html'], 'data-yeni="1"') === 1);
+ok('v689: POST sonrası etkin sekme HER ZAMAN "eksik" (Hazır Olmayanlar)', str_contains($r['html'], 'id="mgPanel" data-sekme="eksik"')
+    && preg_match('/class="mg-sekme aktif"[^>]*data-hedef="eksik"/', $r['html']) === 1);
+ok('v689: CSS + JS data-yeni kartı eksik sekmesinde gösterir, sekme değiştirmez', str_contains($r['html'], '.mg-panel[data-sekme="eksik"] .mg-kart[data-yeni] { display: block; }')
+    && str_contains($r['html'], "sonucKart.hasAttribute('data-yeni') ? 'eksik'"));
+if (getenv('MIG_DUMP')) file_put_contents(getenv('MIG_DUMP'), $r['html']);
+$r2 = mig_sayfa();
+ok('v689: sonraki GET açılışında data-yeni YOK (kart normal "Hazır Olanlar"da)', $r2['hata'] === null && !str_contains($r2['html'], 'data-yeni="1"'));
 
 echo "\n=== 5. v400 — Evrak takımı tek seferlik geçiş kartı ===\n";
 $lid = (int)siparis_sevkiyat_elle_ac(db(), 'TC900801.10', null, null, 1)['id'];
