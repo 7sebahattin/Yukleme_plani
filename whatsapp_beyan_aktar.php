@@ -58,6 +58,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         'durum' => $hazir && $dinEdit, 'grup' => $hazir && $dinEdit, 'yeniden_dene' => $hazir && $dinEdit,
         'kullanici' => $hazir && $yonet, 'anahtar_uret' => $hazir && $yonet,
         'ai_ayar' => $yonet,
+        'resim_ayar' => $yonet,   // v686: resimden araç bilgisi okuma (yalnız yönetici)
     ];
     if (!isset($kapi[$op])) { set_flash('error', 'Bilinmeyen işlem.'); header('Location: ' . WAB_URL); exit; }
     if (!$kapi[$op]) forbidden();
@@ -114,8 +115,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $sekme = 'ayarlar';
             } elseif ($op === 'ai_ayar') {
                 $git = WAB_URL . '?sekme=ayarlar#yapay-zeka';
-                wa_ai_ayar_kaydet($pdo, (string)($_POST['ai_saglayici'] ?? ''), (string)($_POST['ai_api_key'] ?? ''), !empty($_POST['ai_sil']), $uid);
+                wa_ai_ayar_kaydet($pdo, (string)($_POST['ai_saglayici'] ?? ''), (string)($_POST['ai_api_key'] ?? ''), !empty($_POST['ai_sil']), $uid,
+                    (string)($_POST['ai_yedek_api_key'] ?? ''), !empty($_POST['ai_yedek_sil']));
                 set_flash('success', 'Yapay zekâ ayarı kaydedildi.');
+            } elseif ($op === 'resim_ayar') {
+                $git = WAB_URL . '?sekme=ayarlar#resim';
+                $acik = !empty($_POST['resim_okuma']);
+                wa_dinleyici_resim_ayarla($pdo, $acik, $uid);
+                set_flash('success', $acik ? 'Resim okuma açıldı: dinlenen gruplardaki araç resimleri okunacak.' : 'Resim okuma kapatıldı.');
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
             if ($e instanceof PDOException) throw $e;
@@ -202,6 +209,11 @@ if ($sekme === 'mesajlar') {
         'servis_id' => (int)($ayar['kullanici_id'] ?? 0),
         'kullanicilar' => $hazir ? $pdo->query('SELECT id, username, display_name FROM users WHERE is_active = 1 ORDER BY display_name, username')->fetchAll(PDO::FETCH_ASSOC) : [],
         'ai' => wa_ai_ayar_oku($pdo),
+        'resim' => [
+            'kolon' => $hazir && wa_dinleyici_resim_kolon_var($pdo),
+            'acik' => (int)($ayar['resim_okuma'] ?? 0) === 1,
+            'gemini' => cw_bridge_gemini_servisi($pdo) !== null,
+        ],
         'kopru_paket' => sebo_kopru_hazir($pdo) && sebo_kopru_yonet_can(),   // paket indirme sebo_esleme.php'nin kendi kapısıyla aynı
     ];
 }

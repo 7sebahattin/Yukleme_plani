@@ -48,6 +48,7 @@ class Kuyruk {
     if (!o || !o.islem) return '';
     if (o.islem === 'silme') return 'silme|' + (o.id || '');
     if (o.islem === 'mesaj') return 'mesaj|' + ((o.mesaj && o.mesaj.id) || '');
+    if (o.islem === 'resim') return 'resim|' + ((o.mesaj && o.mesaj.id) || '');
     return '';   // düzenleme: her sürüm ayrı gider
   }
 }

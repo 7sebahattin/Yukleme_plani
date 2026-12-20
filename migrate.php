@@ -2856,8 +2856,8 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
         <?php endforeach; ?>
       <?php endif; ?>
     </p>
-    <?php $waHazir = whatsapp_sema_hazir($pdo); ?>
-    <p style="font-weight:600;color:<?= $waHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $waHazir ? '✓ Tablolar ve API kolonları hazır' : '✗ Tablo veya API kolonları eksik' ?></p>
+    <?php $waHazir = whatsapp_sema_tam($pdo); ?>
+    <p style="font-weight:600;color:<?= $waHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $waHazir ? '✓ Tablolar ve API kolonları hazır' : (whatsapp_sema_hazir($pdo) ? '✗ Yedek yapay zekâ anahtarı kolonu eksik (v686)' : '✗ Tablo veya API kolonları eksik') ?></p>
     <form method="post" style="margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="whatsapp">
@@ -2984,11 +2984,12 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <?php endif; ?>
     </p>
     <?php $waDinleyiciHazir = wa_dinleyici_hazir($pdo); ?>
-    <p style="font-weight:600;color:<?= $waDinleyiciHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $waDinleyiciHazir ? '✓ Tablolar hazır' : '✗ Tablo eksik' ?></p>
+    <?php $waResimKolon = $waDinleyiciHazir && wa_dinleyici_resim_kolon_var($pdo); ?>
+    <p style="font-weight:600;color:<?= $waResimKolon ? '#1f9d55' : '#c0392b' ?>;"><?= $waResimKolon ? '✓ Tablolar hazır' : ($waDinleyiciHazir ? '✗ Resim okuma kolonu eksik (v686)' : '✗ Tablo eksik') ?></p>
     <form method="post" style="margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
       <input type="hidden" name="ne" value="wa_dinleyici">
-      <button type="submit" class="btn btn-primary">WhatsApp Dinleyici Tablolarını Oluştur</button>
+      <button type="submit" class="btn btn-primary">WhatsApp Dinleyici Tablolarını Oluştur / Güncelle</button>
     </form>
   <?php mg_kart_kapat(); ?>
   <?php mg_kart_ac('sabit-buyuk-harf'); ?>

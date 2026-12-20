@@ -32,7 +32,8 @@ try {
     require_once __DIR__ . '/config/db.php';
     require_once __DIR__ . '/config/wa_dinleyici_core.php';
     @set_time_limit(120);   // AI ayrıştırma birkaç saniye sürebilir
-    $govde = (string)file_get_contents('php://input', false, null, 0, WA_DINLEYICI_GOVDE_AZAMI + 1);
+    // v686: resim isteği ≤ 4,5 MB okunur; diğer işlemler çekirdekte 256 KB ile sınırlıdır
+    $govde = (string)file_get_contents('php://input', false, null, 0, WA_DINLEYICI_RESIM_GOVDE_AZAMI + 1);
     $baslik = [
         'x-wa-zaman' => (string)($_SERVER['HTTP_X_WA_ZAMAN'] ?? ''),
         'x-wa-sayac' => (string)($_SERVER['HTTP_X_WA_SAYAC'] ?? ''),

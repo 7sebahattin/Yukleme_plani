@@ -92,6 +92,36 @@ okb('boş anahtar = mevcut anahtar KALIR (yalnız sağlayıcı değişir)', ($ai
 $ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'ai_ayar', 'ai_saglayici' => 'groq', 'ai_sil' => '1']]);
 okb('"anahtarı sil" paneldeki anahtarı siler', wa_ai_ayar_oku($db)['kaynak'] !== 'panel');
 
+// v686: yedek yapay zekâ anahtarı + resimden araç bilgisi (yalnız yönetici)
+$sahteYedek = 'AIzaORNEKyedekAnahtar0123456789abcdef';
+okb('Düzenle rolü resim okumayı açamaz (403)', $yasak($ist(['admin' => false, 'perms' => ['wa_dinleyici.read', 'wa_dinleyici.edit'], 'post' => ['csrf' => $csrf, 'op' => 'resim_ayar', 'resim_okuma' => '1']])));
+okb('resim okuma varsayılan KAPALI', (int)(wa_dinleyici_ayar($db)['resim_okuma'] ?? 0) === 0);
+$ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'ai_ayar', 'ai_saglayici' => 'groq', 'ai_api_key' => $sahte]]);
+$r = $ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'resim_ayar', 'resim_okuma' => '1']]);
+okb('Gemini anahtarı yokken resim okuma açılmaz (#resim\'e döner)', in_array('Location: whatsapp_beyan_aktar.php?sekme=ayarlar#resim', $r['basliklar'], true) && (int)(wa_dinleyici_ayar($db)['resim_okuma'] ?? 0) === 0, json_encode($r['basliklar']));
+$ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'ai_ayar', 'ai_saglayici' => 'groq', 'ai_yedek_api_key' => 'kisa']]);
+okb('geçersiz yedek anahtar reddedilir', !wa_ai_ayar_oku($db)['yedek_var']);
+$ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'ai_ayar', 'ai_saglayici' => 'groq', 'ai_yedek_api_key' => $sahteYedek]]);
+$ai = wa_ai_ayar_oku($db);
+okb('yönetici yedek anahtarı kaydeder; yedek sağlayıcı birincilin tersi (Gemini)', $ai['yedek_var'] && $ai['yedek_kaynak'] === 'panel' && $ai['yedek_saglayici'] === 'gemini' && $ai['kaynak'] === 'panel', json_encode($ai));
+$aud = (string)$db->query("SELECT GROUP_CONCAT(COALESCE(new_values,'') || COALESCE(old_values,''), ' ') FROM audit_log WHERE module = 'whatsapp_ai'")->fetchColumn();
+okb('audit: yedek anahtar DEĞERİ yazılmaz, yalnız işaret', !str_contains($aud, $sahteYedek) && str_contains($aud, 'yedek_degisti'), $aud);
+$r = $ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'resim_ayar', 'resim_okuma' => '1']]);
+okb('Gemini yedekte tanımlıyken yönetici resim okumayı açar', in_array('Location: whatsapp_beyan_aktar.php?sekme=ayarlar#resim', $r['basliklar'], true) && (int)(wa_dinleyici_ayar($db)['resim_okuma'] ?? 0) === 1, json_encode($r['basliklar']));
+$aud = (string)$db->query("SELECT COUNT(*) FROM audit_log WHERE module = 'wa_dinleyici' AND action = 'resim_okuma'")->fetchColumn();
+okb('audit: resim_okuma kaydı', (int)$aud >= 1, $aud);
+$r = $ist(['admin' => true, 'get' => $ayr]);
+okb('Ayarlar: Yedek satırı + resim kartı (Açık, Gemini tanımlı); yedek değeri sayfada yok, kutu büyük harfe çevrilmez', $r['kod'] === 200 && str_contains($r['govde'], 'id="resim"') && str_contains($r['govde'], 'Resimden araç bilgisi')
+    && str_contains($r['govde'], 'Tanımlı (birincil ya da yedek)') && str_contains($r['govde'], 'id="wabAiYedek"') && !str_contains($r['govde'], $sahteYedek)
+    && preg_match('/id="wabAiYedek"[^>]*data-buyuk-harf="hayir"/', $r['govde']) === 1 && str_contains($r['govde'], 'Yedek anahtarı sil'), (string)$r['hata']);
+$r = $ist(['admin' => false, 'perms' => ['wa_dinleyici.read', 'wa_dinleyici.edit'], 'get' => $ayr]);
+okb('Düzenle rolü Ayarlar\'da resim düğmesi görmez', $r['kod'] !== 200 || !str_contains($r['govde'], 'name="op" value="resim_ayar"'), (string)$r['hata']);
+$ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'resim_ayar']]);
+okb('yönetici resim okumayı kapatır', (int)(wa_dinleyici_ayar($db)['resim_okuma'] ?? 0) === 0);
+$ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'ai_ayar', 'ai_saglayici' => 'groq', 'ai_yedek_sil' => '1']]);
+okb('"Yedek anahtarı sil" yedeği siler, birincil kalır', !($ai = wa_ai_ayar_oku($db))['yedek_var'] && $ai['kaynak'] === 'panel', json_encode($ai));
+$ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'ai_ayar', 'ai_saglayici' => 'groq', 'ai_sil' => '1']]);
+
 // Örnek veri (kişisel veri YOK): gruplar + mesajlar + nabız
 $simdi = date('Y-m-d H:i:s');
 $db->exec("DELETE FROM wa_dinleyici_gruplar");

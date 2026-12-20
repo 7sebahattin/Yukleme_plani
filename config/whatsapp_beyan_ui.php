@@ -20,6 +20,8 @@ function wab_mesaj_durumlari(): array
         'duplicate'     => ['Mükerrer', ''],
         'error'         => ['Hata', 'wad-kotu'],
         'rejected'      => ['Beyan değil', ''],
+        'resim_bekliyor'=> ['Resim: beyan mesajı bekleniyor', 'wad-uyari'],   // v686
+        'resim_birlesti'=> ['Resim beyana eklendi', ''],
     ];
 }
 
@@ -140,7 +142,7 @@ function wab_inceleme_karti(array $c): void
     </div>
   <?php endif; ?>
   <?php if ($celiski): ?>
-    <div class="wad-uyari-kutu"><strong>Yapay zekâ çelişki buldu:</strong><ul class="wab-liste"><?php foreach ($celiski as $x): ?><li><?= h((string)$x) ?></li><?php endforeach; ?></ul></div>
+    <div class="wad-uyari-kutu"><strong>Kontrol edin:</strong><ul class="wab-liste"><?php foreach ($celiski as $x): ?><li><?= h((string)$x) ?></li><?php endforeach; ?></ul></div>
   <?php endif; ?>
 
   <div class="wab-inceleme">
@@ -150,9 +152,14 @@ function wab_inceleme_karti(array $c): void
         <dt>Grup</dt><dd><?= h((string)$row['chat_name']) ?></dd>
         <dt>Gönderen</dt><dd><?= h((string)($row['sender_name'] ?: '—')) ?></dd>
         <dt>Zaman</dt><dd><?= h(wab_tarih($row['message_timestamp'] ?: $row['created_at'])) ?></dd>
-        <dt>Yapay zekâ</dt><dd><?= h((string)($row['ai_provider'] ?: '—')) ?> · güven %<?= $guven ?></dd>
+        <dt>Yapay zekâ</dt><dd><?= h((string)($row['ai_provider'] ?: '—')) ?> · güven %<?= $guven ?>
+          <?php if (is_array($ai['ai_gecis'] ?? null)): ?><div class="muted">Birincil (<?= h((string)($ai['ai_gecis']['birincil'] ?? '')) ?>) hata verdi; yedek kullanıldı.</div><?php endif; ?></dd>
       </dl>
       <div class="wab-ham"><?= h((string)$row['raw_text']) ?></div>
+      <?php foreach ((is_array($ai['resim'] ?? null) ? $ai['resim'] : []) as $rsm):
+          if (!is_array($rsm['alanlar'] ?? null)) continue; ?>
+        <p class="wab-not"><span class="wad-rozet wad-uyari">Resimden</span> <?= h(wa_dinleyici_resim_ozet($rsm['alanlar'])) ?></p>
+      <?php endforeach; ?>
       <?php if ($aciklama !== ''): ?><p class="muted wab-not"><strong>Açıklama:</strong> <?= h($aciklama) ?></p><?php endif; ?>
       <?php if ($eksik): ?><p class="wab-hata-yazi wab-not"><strong>Eksik zorunlu alanlar:</strong> <?= h(implode(', ', array_map('strval', $eksik))) ?></p><?php endif; ?>
     </div>
@@ -466,6 +473,10 @@ function wab_ayarlar_sekme(array $c): void
         'sunucu' => '<span class="wad-rozet wad-iyi">Anahtar tanımlı</span> <span class="muted">(sunucu yapılandırmasında)</span>',
         default => '<span class="wad-rozet wad-kotu">Anahtar yok</span> <span class="muted">mesajlar ayrıştırılamaz</span>',
     } ?></dd>
+    <dt>Yedek</dt>
+    <dd><?= $ai['yedek_var']
+        ? '<span class="wad-rozet wad-iyi">Tanımlı</span> <span class="muted">' . h($ai['yedek_saglayici'] === 'gemini' ? 'Google Gemini' : 'Groq') . ' — birincil limit dolunca ya da hata verince kullanılır</span>'
+        : '<span class="muted">Yok — birincil hata verirse mesaj "hata" olarak kalır</span>' ?></dd>
   </dl>
   <?php if (!$ai['tablo']): ?>
     <p class="empty">Ayar tablosu kurulmamış: Şema panelinde <a href="migrate.php#whatsapp">WhatsApp</a> kartını çalıştırın.</p>
@@ -485,10 +496,51 @@ function wab_ayarlar_sekme(array $c): void
       <input type="password" id="wabAiAnahtar" name="ai_api_key" maxlength="255" data-buyuk-harf="hayir" autocomplete="new-password" spellcheck="false"
              placeholder="<?= $ai['anahtar_var'] ? 'Değiştirmek için yeni anahtarı yapıştırın' : 'Anahtarı yapıştırın' ?>">
     </div>
+    <?php $yedekAd = $ai['yedek_saglayici'] === 'gemini' ? 'Google Gemini' : 'Groq'; ?>
+    <div class="wab-alan">
+      <label for="wabAiYedek">Yedek anahtar (<?= h($yedekAd) ?>)</label>
+      <?php if ($ai['yedek_kolon']): ?>
+      <input type="password" id="wabAiYedek" name="ai_yedek_api_key" maxlength="255" data-buyuk-harf="hayir" autocomplete="new-password" spellcheck="false"
+             placeholder="<?= $ai['yedek_var'] ? 'Değiştirmek için yeni anahtarı yapıştırın' : 'İsteğe bağlı' ?>">
+      <?php else: ?>
+      <p class="muted wab-not">Yedek anahtar için Şema panelinde <a href="migrate.php#whatsapp">WhatsApp</a> kartını çalıştırın.</p>
+      <?php endif; ?>
+    </div>
     <div class="wab-alan wab-genis">
       <?php if ($ai['kaynak'] === 'panel'): ?><label class="wad-satir"><input type="checkbox" name="ai_sil" value="1"> Bu ekrandaki anahtarı sil</label><?php endif; ?>
+      <?php if ($ai['yedek_kaynak'] === 'panel'): ?><label class="wad-satir"><input type="checkbox" name="ai_yedek_sil" value="1"> Yedek anahtarı sil</label><?php endif; ?>
       <div><button type="submit" class="btn btn-primary btn-sm">Kaydet</button></div>
     </div>
+  </form>
+  <?php endif; ?>
+</div>
+
+<div class="card" id="resim">
+  <h2>Resimden araç bilgisi</h2>
+  <?php $rs = $c['resim']; ?>
+  <p class="muted">Gruba atılan araç tablosu resminden (PLAKA / ŞOFÖR / TELEFON satırları, ÇEKİCİ / DORSE sütunları) çekici ve dorse plakası,
+    şoför adı ve telefonu okunur, aynı gruptaki son beyan mesajına eklenir. Okuma Google Gemini ile yapılır; resim saklanmaz. Beyan mesajı gelmeyen okuma <?= (int)WA_DINLEYICI_RESIM_SAKLA_GUN ?> gün sonra silinir.</p>
+  <?php if (!$rs['kolon']): ?>
+    <p class="empty">Bu özellik için Şema panelinde <a href="migrate.php#wa-dinleyici">WhatsApp Dinleyici</a> kartını çalıştırın.</p>
+  <?php else: ?>
+  <dl class="wad-dl">
+    <dt>Durum</dt>
+    <dd><?= $rs['acik'] ? '<span class="wad-rozet wad-iyi">Açık</span>' : '<span class="wad-rozet">Kapalı</span>' ?>
+      <?php if ($rs['acik'] && !$rs['gemini']): ?> <span class="wab-hata-yazi">Gemini anahtarı yok: resimler okunmuyor.</span><?php endif; ?></dd>
+    <dt>Gemini anahtarı</dt>
+    <dd><?= $rs['gemini'] ? 'Tanımlı (birincil ya da yedek)' : '<span class="muted">Yok — Yapay zekâ kartında Gemini anahtarı tanımlayın</span>' ?></dd>
+    <dt>Günlük sınır</dt>
+    <dd><?= (int)WA_DINLEYICI_RESIM_GUNLUK ?> resim · en çok <?= (int)round(WA_DINLEYICI_RESIM_BAYT / 1000000) ?> MB</dd>
+  </dl>
+  <form method="post" action="<?= $url ?>#resim" class="wad-satir" style="margin-top:12px;">
+    <?= wab_csrf() ?>
+    <input type="hidden" name="op" value="resim_ayar">
+    <?php if ($rs['acik']): ?>
+      <button type="submit" class="btn btn-sm">Resim okumayı kapat</button>
+    <?php else: ?>
+      <input type="hidden" name="resim_okuma" value="1">
+      <button type="submit" class="btn btn-sm btn-primary"<?= $rs['gemini'] ? '' : ' disabled' ?>>Resim okumayı aç</button>
+    <?php endif; ?>
   </form>
   <?php endif; ?>
 </div>

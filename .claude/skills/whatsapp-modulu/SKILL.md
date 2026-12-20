@@ -25,6 +25,24 @@ WhatsApp'tan beyan almanın TEK yolu artık **WhatsApp Dinleyici** (skill `wa-di
   eşleştirme/jeton/CORS/zip kodu kaldırıldı; `ensure_schema` eski pairings/tokens tablolarını yine kurar (şema dokunulmaz).
 - `AIParserService::sanitize()` mesajda GEÇMEYEN plaka/telefonu düşürür; mesaj metni `<mesaj>` içinde VERİ olarak verilir (prompt injection).
 
+## v686 — kalıp okuma + yedeğe geçiş + resim (sahip isteği, Plan 1/2)
+- **Kalıp (kural tabanlı ön okuma) `config/beyan_kalip.php`** (DB yok): sabit bir örnek kalıba DEĞİL, beyan alanlarının etiketlerine +
+  eş anlamlılara (`beyan_kalip_es_anlamlilar`) bakar. Biçimler: `ETİKET: değer`, `ETİKET değer`, `değer PARTİ`; aynı satırda ikinci
+  `ETİKET:` varsa satır orada bölünür; TEK "N PALET ÜRÜN" bloğu ürün/kasa cinsi/palet/kasa/brüt/net verir (≥2 blok = kalem, üst düzey
+  sayı YAZILMAZ); etiketsiz satırda tam iki geçerli plaka = çekici + dorse; metinde tek telefon = şoför telefonu ("0 5XX XXX XX XX").
+  Kalıp yapay zekâya ipucu olarak da verilir (`$baglam['kalip']`).
+- **Birleştirme `cw_bridge_kalip_birlestir`:** boş alan kalıpla dolar ve "emin değil"/"eksik"ten çıkar; metin alanında yapay zekâ kazanır;
+  sayı/plaka/telefon/kod çatışmasında MESAJ METNİ kazanır + açıklama ("metindeki değer kullanıldı"). Yapay zekâ tek ürünü yalnız
+  `items[0]`'a koyduysa üst düzeye taşınır (#30 "KABAK" kaybı). Kayıtta `kalip` + `ai_ham` saklanır (inceleme/teşhis).
+- **Yedeğe geçiş:** `cw_bridge_ai_servisleri()` = [birincil, yedek]; yedek = birincilin TERSİ (`wa_yedek_saglayici`), anahtarı
+  `whatsapp_ayarlar.ai_yedek_api_key` (Ayarlar › Yapay zekâ › "Yedek anahtar"; audit yalnız `yedek_degisti`/`yedek_silindi`) ya da
+  `AI_YEDEK_API_KEY`. Birincil HERHANGİ bir `AIParserException` verirse yedek denenir; kayıtta `ai_gecis`. İkisi de düşerse hata
+  "Birincil (x) ve yedek yapay zekâ hata verdi." önekli. Kolon yalnız migrate.php › WhatsApp kartıyla (`whatsapp_sema_tam`;
+  `whatsapp_sema_hazir` BİLEREK eski 4 kolona bakar — yedek kolonu yokken ayarlar yine çalışır).
+- **Resim okuma `AIParserService::aracResmiOku()`** yalnız Gemini (inline_data, JSON şeması `aracResmiSemaGemini`; Groq → `config`
+  hatası). Talimat Excel tablosu görüntüsünü anlatır (satırlar PLAKA/ŞOFÖR/TELEFON, sütunlar ÇEKİCİ/DORSE). Akış: skill `wa-dinleyici`.
+
 ## Test
 `php scripts/chrome_whatsapp_bridge_smoke.php` (işleme hattı + v683 kaldırma değişmezleri) · `php scripts/wa_dinleyici_smoke.php` ·
-`php scripts/rol_kapilari_smoke.php` (tombstone'lar) · `php scripts/migrate_panel_smoke.php`.
+`php scripts/rol_kapilari_smoke.php` (tombstone'lar) · `php scripts/migrate_panel_smoke.php` · `php scripts/wa_beyan_kalip_smoke.php`
+(v686 kalıp + birleştirme + yedeğe geçiş + yedek anahtar + resim isteği).
