@@ -1,0 +1,8 @@
+{
+  "site": "https://asya.scai.tr/api_whatsapp_dinleyici.php",
+  "anahtar": "",
+  "veriDizini": "./veri",
+  "chromeYolu": "",
+  "waWebSurum": "",
+  "telafiLimit": 100
+}

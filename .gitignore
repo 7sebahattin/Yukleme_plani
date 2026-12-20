@@ -54,3 +54,8 @@ tools/sebo_kopru/ajan.pid
 tools/sebo_kopru/ajan.kilit
 tools/sebo_kopru/DUR
 tools/sebo_kopru/php/
+
+# WhatsApp Dinleyici (tools/wa_dinleyici) — sunucuda üretilir: ayar (anahtar), WhatsApp oturumu, kuyruk, node_modules
+tools/wa_dinleyici/ayar.json
+tools/wa_dinleyici/veri/
+tools/wa_dinleyici/node_modules/

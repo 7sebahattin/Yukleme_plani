@@ -1,0 +1,261 @@
+'use strict';
+// =========================================================
+// scripts/wa_dinleyici_js_smoke.js — WhatsApp Otomatik Dinleyici (tools/wa_dinleyici, v677 Faz 1) Node testi.
+// Ağ YOK, whatsapp-web.js KURULU OLMASI GEREKMEZ (sahte Client), canlı DB YOK.
+//   1) lib: imza (PHP ile birebir) · sayaç · mesaj kimliği (_serialized / $1 / parçalar) · grup süzgeci · kuyruk · işçi kararları · tek sıra.
+//   2) Uçtan uca: dinleyici.js main() + sahte whatsapp-web.js istemcisi → GERÇEK PHP ucu (scripts/_wa_dinleyici_kopru.php:
+//      wa_dinleyici_istek + cw_bridge_process_message + sahte AI). QR → panel · gruplar · durdurulmuşken hiçbir şey ·
+//      başlatınca telafi · canlı mesaj → inceleme bekliyor · kapalı grup/kişisel sohbet siteye GİTMEZ · düzenleme/silme · kopma.
+//   3) Statik: dinleyici WhatsApp'a hiçbir şey GÖNDERMEZ (sendMessage/sendSeen/reply/react… yok).
+// Kullanım: node scripts/wa_dinleyici_js_smoke.js
+// =========================================================
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, execFileSync } = require('child_process');
+const readline = require('readline');
+const { EventEmitter } = require('events');
+
+const KOK = path.resolve(__dirname, '..');
+const ARAC = path.join(KOK, 'tools', 'wa_dinleyici');
+const { imzala, sayacUretici } = require(path.join(ARAC, 'lib', 'imza'));
+const { mesajKimligi, grupKimligi, mesajYuku, mesajMetni, grupListesi } = require(path.join(ARAC, 'lib', 'mesaj'));
+const { Kuyruk } = require(path.join(ARAC, 'lib', 'kuyruk'));
+const { Site, kuyrukKarari } = require(path.join(ARAC, 'lib', 'site'));
+const { birTur } = require(path.join(ARAC, 'lib', 'isci'));
+
+let gecen = 0; let kalan = 0;
+function ok(ad, kosul, ek) {
+  if (kosul) { gecen++; console.log('PASS ' + ad); } else { kalan++; console.log('FAIL ' + ad + (ek !== undefined ? ' :: ' + (typeof ek === 'string' ? ek : JSON.stringify(ek)) : '')); }
+}
+const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+async function kadar(fn, ms = 8000) {
+  const son = Date.now() + ms;
+  for (;;) { const v = await fn(); if (v) return v; if (Date.now() > son) return v; await bekle(50); }
+}
+
+const G1 = '120363000000000001@g.us';
+const G2 = '120363000000000002@g.us';
+const OZEL = '905550000001@c.us';
+
+(async function () {
+  console.log('=== 1. lib ===');
+  // İmza: PHP çekirdeğiyle birebir (aynı formül, sitedeki fonksiyonla karşılaştırılır)
+  const govde = JSON.stringify({ islem: 'nabiz', durum: 'HAZIR', metin: 'İŞÇİ ĞÜŞ' });
+  const jsImza = imzala('a'.repeat(40), 1766000000, 1766000000123456, govde);
+  const phpImza = execFileSync('php', ['-r', 'function wa_dinleyici_imza(string $a,int $z,int $s,string $g):string{' +
+    (fs.readFileSync(path.join(KOK, 'config', 'wa_dinleyici_core.php'), 'utf8').match(/function wa_dinleyici_imza\([^)]*\): string\s*\{([\s\S]*?)\n\}/) || [, 'return "";'])[1]
+      .replace(/\$anahtar/g, '$a').replace(/\$zaman/g, '$z').replace(/\$sayac/g, '$s').replace(/\$govde/g, '$g') +
+    '} echo wa_dinleyici_imza(str_repeat("a",40),1766000000,1766000000123456,stream_get_contents(STDIN));'], { input: govde }).toString();
+  ok('imza PHP çekirdeğiyle birebir (wa_dinleyici_imza)', jsImza === phpImza && /^[0-9a-f]{64}$/.test(jsImza), { jsImza, phpImza });
+
+  let t = 1000;
+  const say = sayacUretici(() => t);
+  const s1 = say(); const s2 = say(); t = 999; const s3 = say(); t = 5000; const s4 = say();
+  ok('sayaç kesin artar (saat geri gitse de)', s1 < s2 && s2 < s3 && s3 < s4, [s1, s2, s3, s4]);
+
+  ok('mesaj kimliği: _serialized', mesajKimligi({ id: { _serialized: 'false_' + G1 + '_AAA' } }) === 'false_' + G1 + '_AAA');
+  ok('mesaj kimliği: 2026-07 adı $1', mesajKimligi({ id: { $1: 'false_' + G1 + '_BBB' } }) === 'false_' + G1 + '_BBB');
+  ok('mesaj kimliği: ikisi de yoksa parçalardan', mesajKimligi({ id: { fromMe: false, remote: { user: '120363000000000001', server: 'g.us' }, id: 'CCC', participant: { _serialized: '905550000002@c.us' } } })
+    === 'false_' + G1 + '_CCC_905550000002@c.us');
+  ok('mesaj kimliği: çözülemezse boş', mesajKimligi({ id: {} }) === '' && mesajKimligi({}) === '');
+  ok('grup kimliği: grup mesajı', grupKimligi({ from: G1, id: {} }) === G1);
+  ok('grup kimliği: kendi gönderdiği (fromMe → to)', grupKimligi({ fromMe: true, from: '905550000000@c.us', to: G1, id: {} }) === G1);
+  ok('grup kimliği: kişisel sohbet ve durum (status) grup DEĞİL', grupKimligi({ from: OZEL, id: { remote: OZEL } }) === '' && grupKimligi({ from: 'status@broadcast', id: {} }) === '');
+  ok('mesaj metni: yalnız metin + açıklamalı medya', mesajMetni({ type: 'chat', body: ' a ' }) === 'a' && mesajMetni({ type: 'image', body: 'açıklama' }) === 'açıklama'
+    && mesajMetni({ type: 'ptt', body: 'x' }) === '' && mesajMetni({ type: 'sticker', body: 'x' }) === '');
+  const aktif = new Set([G1]);
+  const adlar = new Map([[G1, 'BEYAN GRUBU']]);
+  const m1 = { id: { _serialized: 'false_' + G1 + '_M1' }, from: G1, type: 'chat', body: 'Yeni beyan\n4 palet', timestamp: 1766000000, _data: { notifyName: 'OPERASYON' } };
+  const y1 = mesajYuku(m1, aktif, adlar);
+  ok('yük: aktif gruptaki mesaj', y1 && y1.id === 'false_' + G1 + '_M1' && y1.grup_jid === G1 && y1.grup_adi === 'BEYAN GRUBU' && y1.gonderen === 'OPERASYON' && y1.zaman === 1766000000, y1);
+  ok('yük: seçilmemiş grup → null', mesajYuku({ ...m1, from: G2 }, aktif, adlar) === null);
+  ok('yük: kişisel sohbet → null', mesajYuku({ ...m1, from: OZEL, id: { _serialized: 'false_' + OZEL + '_X1' } }, aktif, adlar) === null);
+  ok('yük: boş metin / durum → null', mesajYuku({ ...m1, body: '  ' }, aktif, adlar) === null && mesajYuku({ ...m1, isStatus: true }, aktif, adlar) === null);
+  ok('yük: düzenlemede yeni metin', mesajYuku(m1, aktif, adlar, 'YENİ METİN').metin === 'YENİ METİN');
+  const gl = grupListesi([{ isGroup: true, id: { _serialized: G1 }, name: 'A', participants: [1, 2] }, { isGroup: false, id: { _serialized: OZEL }, name: 'KİŞİ' }, { isGroup: true, id: { $1: G2 }, name: 'B' }]);
+  ok('grup listesi: yalnız gruplar, $1 kimliği de', gl.length === 2 && gl[0].uye === 2 && gl[1].jid === G2, gl);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wad-'));
+  const kd = path.join(tmp, 'k', 'kuyruk.json');
+  const k = new Kuyruk(kd);
+  ok('kuyruk: ekle', k.ekle({ islem: 'mesaj', mesaj: { id: 'X1' } }) && k.ekle({ islem: 'silme', id: 'X1' }) && k.uzunluk === 2);
+  ok('kuyruk: aynı mesaj ikinci kez eklenmez', k.ekle({ islem: 'mesaj', mesaj: { id: 'X1' } }) === false && k.uzunluk === 2);
+  ok('kuyruk: düzenlemenin her sürümü ayrı gider', k.ekle({ islem: 'duzenleme', mesaj: { id: 'X1' } }) && k.ekle({ islem: 'duzenleme', mesaj: { id: 'X1' } }) && k.uzunluk === 4);
+  const k2 = new Kuyruk(kd);
+  ok('kuyruk: diske yazılır, yeniden açılınca kaldığı yerden', k2.uzunluk === 4 && k2.ilk().mesaj.id === 'X1');
+  fs.writeFileSync(kd, '{bozuk');
+  ok('kuyruk: bozuk dosyada boş başlar (çökmez)', new Kuyruk(kd).uzunluk === 0);
+
+  ok('karar: 200 tamam · 0/401/409/429/5xx tekrar · 400/413/422 at', kuyrukKarari({ kod: 200 }) === 'tamam'
+    && [0, 401, 409, 429, 500, 503].every((c) => kuyrukKarari({ kod: c }) === 'tekrar') && [400, 413, 422].every((c) => kuyrukKarari({ kod: c }) === 'at'));
+  const sahteSite = (kodlar) => ({ istek: async () => ({ kod: kodlar.shift(), yanit: {} }) });
+  const kq = new Kuyruk(path.join(tmp, 'q.json'));
+  kq.ekle({ islem: 'mesaj', mesaj: { id: 'Q1' } });
+  const bilgi = { hataSayisi: 0 };
+  let r = await birTur(kq, sahteSite([0]), bilgi);
+  ok('işçi: ağ hatasında öğe KALIR, 5 sn bekler', r.durum === 'tekrar' && r.bekleMs === 5000 && kq.uzunluk === 1);
+  r = await birTur(kq, sahteSite([503]), bilgi);
+  ok('işçi: ardışık hatada geri çekilme büyür', r.bekleMs === 15000 && kq.uzunluk === 1);
+  r = await birTur(kq, sahteSite([200]), bilgi);
+  ok('işçi: 200 → öğe silinir, sayaç sıfırlanır', r.durum === 'tamam' && kq.uzunluk === 0 && bilgi.hataSayisi === 0);
+  kq.ekle({ islem: 'mesaj', mesaj: { id: 'Q2' } });
+  r = await birTur(kq, sahteSite([409]), bilgi);
+  ok('işçi: 409 (sayaç) hemen bir kez yeniden', r.durum === 'tekrar' && r.bekleMs === 0 && kq.uzunluk === 1);
+  r = await birTur(kq, sahteSite([422]), bilgi);
+  ok('işçi: 422 kalıcı hata → atılır', r.durum === 'at' && kq.uzunluk === 0);
+  ok('işçi: boş kuyruk', (await birTur(kq, sahteSite([]), bilgi)).durum === 'bos');
+
+  // Tek sıra: yavaş ilk istek bitmeden ikincisi gönderilmez; sayaçlar gönderim sırasıyla artar.
+  const gonderilen = [];
+  let acik = 0; let enCokAcik = 0;
+  const site = new Site({
+    adres: 'https://ornek.test/api_whatsapp_dinleyici.php', anahtar: 'b'.repeat(40),
+    fetch: async (u, o) => {
+      acik++; enCokAcik = Math.max(enCokAcik, acik);
+      gonderilen.push(Number(o.headers['X-WA-Sayac']));
+      await bekle(JSON.parse(o.body).gecikme);
+      acik--;
+      return { status: 200, json: async () => ({ ok: true }) };
+    },
+  });
+  await Promise.all([site.istek({ gecikme: 80 }), site.istek({ gecikme: 1 }), site.istek({ gecikme: 1 })]);
+  ok('site: istekler TEK sırada, sayaç gönderim sırasıyla artar', enCokAcik === 1 && gonderilen.length === 3 && gonderilen[0] < gonderilen[1] && gonderilen[1] < gonderilen[2], { enCokAcik, gonderilen });
+  const hatali = new Site({ adres: 'https://ornek.test/x', anahtar: 'b'.repeat(40), fetch: async () => { throw new Error('ECONNREFUSED'); } });
+  const hr = await hatali.istek({});
+  ok('site: ağ hatası reddetmez, kod 0 döner', hr.kod === 0 && /ECONNREFUSED/.test(hr.hata));
+  let atti = false;
+  try { new Site({ adres: 'https://ornek.test/x', anahtar: 'kisa' }); } catch (e) { atti = true; }
+  ok('site: kısa anahtar reddedilir', atti);
+
+  console.log('\n=== 2. Uçtan uca (gerçek PHP ucu) ===');
+  const php = spawn('php', [path.join(__dirname, '_wa_dinleyici_kopru.php')], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const satirlar = readline.createInterface({ input: php.stdout });
+  const bekleyen = [];
+  let ilkSatir = null;
+  const ilk = new Promise((res) => { ilkSatir = res; });
+  satirlar.on('line', (l) => {
+    if (ilkSatir) { const f = ilkSatir; ilkSatir = null; f(JSON.parse(l)); return; }
+    const f = bekleyen.shift();
+    if (f) f(JSON.parse(l));
+  });
+  const kopru = (v) => new Promise((res) => { bekleyen.push(res); php.stdin.write(JSON.stringify(v) + '\n'); });
+  const { anahtar, ornek } = await ilk;
+  const sorgu = async () => (await kopru({ komut: 'sorgu' })).yanit;
+
+  const istekler = [];
+  const sahteFetch = async (url, o) => {
+    const govdeM = String(o.body);
+    istekler.push(JSON.parse(govdeM).islem);
+    const r = await kopru({ basliklar: o.headers, govde: govdeM });
+    return { status: r.kod, json: async () => r.yanit };
+  };
+
+  // Sahte whatsapp-web.js
+  const gonderimCagrilari = [];
+  const sohbetMesajlari = {
+    [G1]: [
+      { id: { _serialized: 'false_' + G1 + '_ESKI' }, from: G1, type: 'chat', body: ornek + '\nESKİ', timestamp: Math.floor(Date.now() / 1000) - 3 * 86400 },
+      { id: { $1: 'false_' + G1 + '_TELAFI' }, from: G1, type: 'chat', body: ornek + '\nTELAFİ', timestamp: Math.floor(Date.now() / 1000) - 3600, _data: { notifyName: 'OPERASYON' } },
+    ],
+  };
+  let istemci = null;
+  class SahteClient extends EventEmitter {
+    constructor(o) { super(); this.o = o; this.info = { wid: { user: '905550000000' } }; istemci = this; }
+    async initialize() { setTimeout(() => this.emit('qr', '2@SAHTEQR0123456789,ABC==,DEF='), 30); }
+    async getWWebVersion() { return '2.3000.1023204200'; }
+    async getChats() {
+      return [{ isGroup: true, id: { _serialized: G1 }, name: 'BEYAN GRUBU', participants: [1, 2, 3] },
+        { isGroup: true, id: { _serialized: G2 }, name: 'GENEL SOHBET', participants: [1] },
+        { isGroup: false, id: { _serialized: OZEL }, name: 'KİŞİ' }];
+    }
+    async getChatById(jid) { return { fetchMessages: async () => sohbetMesajlari[jid] || [] }; }
+    async destroy() {}
+    // Gönderen çağrılar: dinleyici bunlara HİÇ dokunmamalı
+    async sendMessage() { gonderimCagrilari.push('sendMessage'); }
+    async sendSeen() { gonderimCagrilari.push('sendSeen'); }
+  }
+  class SahteLocalAuth { constructor(o) { this.o = o; } }
+
+  const { main } = require(path.join(ARAC, 'dinleyici.js'));
+  const gunluk = [];
+  const ozgunLog = console.log;
+  console.log = (...a) => { const s = a.join(' '); if (/^(PASS|FAIL) /.test(s) || s.startsWith('\n')) ozgunLog(...a); else gunluk.push(s); };
+  await main({
+    ayar: { site: 'https://ornek.test/api_whatsapp_dinleyici.php', anahtar, veriDizini: path.join(tmp, 'veri'), chromeYolu: '', waWebSurum: '', telafiLimit: 100 },
+    wwebjs: { Client: SahteClient, LocalAuth: SahteLocalAuth },
+    fetch: sahteFetch,
+  });
+  ok('istemci her açılışta yeni LocalAuth ile kurulur (oturum veri dizininde)', istemci && istemci.o.authStrategy instanceof SahteLocalAuth && istemci.o.authStrategy.o.dataPath.startsWith(path.join(tmp, 'veri')));
+  ok('WhatsApp Web sürümü sabitlenmemişse yerel önbellek', istemci.o.webVersionCache.type === 'local' && !istemci.o.webVersion);
+
+  let s = await kadar(async () => { const v = await sorgu(); return v.ayar.istemci_durum === 'QR_BEKLIYOR' && v.ayar.qr_metin ? v : null; });
+  ok('QR olayı nabızla panele ulaşır (imza site tarafında doğrulandı)', s && s.ayar.qr_metin === '2@SAHTEQR0123456789,ABC==,DEF=', s && s.ayar);
+
+  istemci.emit('authenticated');
+  istemci.emit('ready');
+  s = await kadar(async () => { const v = await sorgu(); return v.gruplar.length === 2 && v.ayar.istemci_durum === 'HAZIR' ? v : null; });
+  ok('hazır: durum + numara + sürümler bildirilir', s && s.ayar.wa_numara === '905550000000' && s.ayar.istemci_surum === '1.0.0' && s.ayar.waweb_surum === '2.3000.1023204200', s && s.ayar);
+  ok('hazır: YALNIZ gruplar bildirilir, hepsi KAPALI başlar', s && s.gruplar.every((g) => Number(g.aktif) === 0) && !s.gruplar.some((g) => g.grup_jid === OZEL), s && s.gruplar);
+  ok('QR doğrulanınca panelden silinir', s && !s.ayar.qr_metin);
+
+  // Durdurulmuşken (varsayılan) gelen mesaj siteye hiç gitmez
+  const onceMesaj = istekler.filter((x) => x === 'mesaj').length;
+  istemci.emit('message_create', { id: { _serialized: 'false_' + G1 + '_DUR1' }, from: G1, type: 'chat', body: ornek, timestamp: Math.floor(Date.now() / 1000) });
+  await bekle(300);
+  ok('dinleyici durdurulmuşken mesaj siteye GÖNDERİLMEZ', istekler.filter((x) => x === 'mesaj').length === onceMesaj);
+
+  // Panelden: G1 dinlemeye aç + başlat; istemci yeniden hazır olunca (yeniden bağlanma) nabızla öğrenir ve telafi yapar
+  await kopru({ komut: 'grup_ac', jid: G1 });
+  await kopru({ komut: 'durum', calis: true });
+  istemci.emit('ready');
+  s = await kadar(async () => { const v = await sorgu(); return v.mesajlar.some((m) => m.wa_mesaj_id === 'false_' + G1 + '_TELAFI' && m.durum === 'ayristirildi') ? v : null; });
+  ok('başlatınca telafi: son 24 saatteki mesaj ayrıştırılır ($1 kimliği)', !!s, s && s.mesajlar);
+  ok('telafi: 24 saatten eski mesaj gönderilmez', s && !s.mesajlar.some((m) => m.wa_mesaj_id.endsWith('_ESKI')));
+
+  istemci.emit('message_create', { id: { _serialized: 'false_' + G1 + '_CANLI' }, from: G1, type: 'chat', body: ornek + '\nCANLI', timestamp: Math.floor(Date.now() / 1000), _data: { notifyName: 'OPERASYON' } });
+  istemci.emit('message_create', { id: { _serialized: 'false_' + G1 + '_SOHBET' }, from: G1, type: 'chat', body: 'Günaydın, araç kaçta?', timestamp: Math.floor(Date.now() / 1000) });
+  istemci.emit('message_create', { id: { _serialized: 'false_' + G2 + '_KAPALI' }, from: G2, type: 'chat', body: ornek + '\nKAPALI', timestamp: Math.floor(Date.now() / 1000) });
+  istemci.emit('message_create', { id: { _serialized: 'false_' + OZEL + '_OZEL' }, from: OZEL, type: 'chat', body: ornek + '\nÖZEL', timestamp: Math.floor(Date.now() / 1000) });
+  istemci.emit('message_create', { id: { _serialized: 'false_' + G1 + '_SES' }, from: G1, type: 'ptt', body: '', timestamp: Math.floor(Date.now() / 1000) });
+  s = await kadar(async () => { const v = await sorgu(); return v.mesajlar.some((m) => m.wa_mesaj_id.endsWith('_CANLI') && m.durum === 'ayristirildi') && v.mesajlar.some((m) => m.wa_mesaj_id.endsWith('_SOHBET')) ? v : null; });
+  ok('canlı beyan mesajı → "inceleme bekliyor"', !!s, s && s.mesajlar);
+  ok('sohbet mesajı: aday değil (AI\'a gitmez)', s && s.mesajlar.find((m) => m.wa_mesaj_id.endsWith('_SOHBET')).durum === 'aday_degil' && s.ai === 2, s && s.ai);
+  ok('kapalı grup / kişisel sohbet / sesli mesaj siteye HİÇ ulaşmaz', s && !s.mesajlar.some((m) => /_(KAPALI|OZEL|SES|DUR1)$/.test(m.wa_mesaj_id)));
+  ok('FAZ 1: hiçbir beyan taslağı açılmadı', s && s.beyan === 0);
+
+  istemci.emit('message_edit', { id: { _serialized: 'false_' + G1 + '_CANLI' }, from: G1, type: 'chat', body: ornek + '\nCANLI 2', timestamp: Math.floor(Date.now() / 1000) }, ornek + '\nCANLI 2', ornek + '\nCANLI');
+  istemci.emit('message_revoke_everyone', { id: { _serialized: 'false_' + G1 + '_TELAFI' }, from: G1, type: 'revoked', body: '' }, { id: { $1: 'false_' + G1 + '_TELAFI' }, from: G1, type: 'chat', body: ornek });
+  istemci.emit('message_revoke_everyone', { id: { _serialized: 'false_' + G2 + '_X' }, from: G2, type: 'revoked' }, null);
+  s = await kadar(async () => { const v = await sorgu(); const c = v.mesajlar.find((m) => m.wa_mesaj_id.endsWith('_CANLI')); const tt = v.mesajlar.find((m) => m.wa_mesaj_id.endsWith('_TELAFI')); return c && Number(c.duzenlendi) === 1 && tt && Number(tt.silindi) === 1 ? v : null; });
+  ok('düzenleme ve "herkesten silme" işaretlenir', !!s, s && s.mesajlar);
+  ok('düzenleme AI\'ı yeniden çağırmaz', s && s.ai === 2, s && s.ai);
+  ok('kapalı gruptaki silme gönderilmez', !istekler.includes('silme') || istekler.filter((x) => x === 'silme').length === 1, istekler);
+
+  istemci.emit('disconnected', 'NAVIGATION');
+  s = await kadar(async () => { const v = await sorgu(); return v.ayar.istemci_durum === 'KOPUK' && v.ayar.son_hata ? v : null; });
+  ok('kopma: panelde KOPUK + hata açıklaması', !!s && /koptu/i.test(s.ayar.son_hata), s && s.ayar);
+  sohbetMesajlari[G1].push({ id: { _serialized: 'false_' + G1 + '_KOPUKKEN' }, from: G1, type: 'chat', body: ornek + '\nKOPUKKEN', timestamp: Math.floor(Date.now() / 1000) - 60 });
+  istemci.emit('ready');   // yeniden bağlandı
+  s = await kadar(async () => { const v = await sorgu(); return v.mesajlar.some((m) => m.wa_mesaj_id.endsWith('_KOPUKKEN') && m.durum === 'ayristirildi') ? v : null; });
+  ok('yeniden bağlanınca kopukken gelen mesaj telafi edilir', !!s, s && s.mesajlar);
+  ok('dinleyici WhatsApp\'a hiçbir şey göndermedi (sendMessage/sendSeen çağrısı yok)', gonderimCagrilari.length === 0, gonderimCagrilari);
+  ok('kuyruk boşaldı (her şey siteye ulaştı)', JSON.parse(fs.readFileSync(path.join(tmp, 'veri', 'kuyruk.json'), 'utf8')).length === 0);
+  console.log = ozgunLog;
+
+  console.log('\n=== 3. Statik ===');
+  const kaynak = ['dinleyici.js', ...fs.readdirSync(path.join(ARAC, 'lib')).map((f) => 'lib/' + f)]
+    .map((f) => fs.readFileSync(path.join(ARAC, f), 'utf8').replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')).join('\n');
+  ok('kaynakta gönderen hiçbir WhatsApp çağrısı yok', !/\.(sendMessage|sendSeen|reply|react|forward|sendPresenceAvailable|sendStateTyping|markUnread|archive|pin|mute|delete|downloadMedia|setStatus|createGroup|acceptInvite|leave)\s*\(/.test(kaynak));
+  const paket = JSON.parse(fs.readFileSync(path.join(ARAC, 'package.json'), 'utf8'));
+  ok('whatsapp-web.js sürümü SABİT (^/~ yok)', /^\d+\.\d+\.\d+$/.test(paket.dependencies['whatsapp-web.js']), paket.dependencies);
+  const gi = fs.readFileSync(path.join(KOK, '.gitignore'), 'utf8');
+  ok('ayar.json (anahtar) + oturum verisi git dışında', gi.includes('tools/wa_dinleyici/ayar.json') && gi.includes('tools/wa_dinleyici/veri/'));
+  ok('örnek ayarda gerçek anahtar yok', !/[0-9a-f]{64}/.test(fs.readFileSync(path.join(ARAC, 'ayar.ornek.json'), 'utf8')));
+
+  php.stdin.end();
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log('\n' + gecen + ' geçti, ' + kalan + ' kaldı');
+  process.exit(kalan === 0 ? 0 : 1);
+})().catch((e) => { console.log('FAIL beklenmeyen hata :: ' + (e && e.stack || e)); process.exit(1); });

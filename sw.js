@@ -1,5 +1,5 @@
 // sw.js — Yükleme Planı PWA Service Worker
-const CACHE_NAME = 'yukleme-plani-v670';
+const CACHE_NAME = 'yukleme-plani-v677';
 const PUSH_META = 'asya-push-meta';   // v634: son gösterilen bildirim id'si (sürüm değişiminde SİLİNMEZ; veri yok, yalnız sayı)
 
 // Uygulama kabuğunu önbellekle (B-30: yalnız kimliksiz statik varlıklar; .php HTML asla önbelleğe alınmaz)
@@ -103,6 +103,8 @@ self.addEventListener('fetch', function(e) {
   if (/\/frugro(_[a-z]+)?\.php(\/|$)/.test(u.pathname)) return;
   // WhatsApp Yükleme Planı (v582): grup mesajları + şoför telefonu taşır — sayfa ve webhook HİÇ önbelleğe alınmaz
   if (/\/(whatsapp_yonetim|api_whatsapp_webhook)\.php(\/|$)/.test(u.pathname)) return;
+  // WhatsApp Dinleyici (v677): grup adları, mesaj önizlemesi, QR ve dinleyici ucu — HİÇ önbelleğe alınmaz
+  if (/\/(whatsapp_dinleyici|api_whatsapp_dinleyici)\.php(\/|$)/.test(u.pathname)) return;
   // Yükleme Bildir (v498): kişi/firma ad listesi döndürür, HİÇ önbelleğe alınmaz
   if (/\/api_beyansiz_yukleme\.php(\/|$)/.test(u.pathname)) return;
   // Hızlı Cari / Stok Ekle ucu (v611 Faz 2): kart seçenekleri + yeni kart yanıtı — HİÇ önbelleğe alınmaz (B-30 zaten .php'yi dışlar; açık kural)
