@@ -1,0 +1,334 @@
+<?php
+// =========================================================
+// config/yukleme_plani_liste.php — Yükleme Planları (records.php) liste satırları ve ▸ alt detayları (v678).
+// Tablo Palet Fişleri ile aynı yapıdadır; sütunlar SEBO araç yüklemesinin (IHRACATYUKLEME) alanlarıdır.
+// SEBO dışı (bizdeki) yükleme planları aynı sütunlara eşlenir; SEBO'da karşılığı olmayan eski alanlar (Ürün Sahibi,
+// Alıcı, Bölge, Casus No ve diğerleri) tabloda değil ▸ detayında görünür. Veri silinmez, SEBO'ya yazılmaz; yalnız gösterir.
+// ▸ detayı sayfayla birlikte basılmaz: tıklanınca records.php?detay=… ile istenir (sayfa ağırlığı).
+// =========================================================
+declare(strict_types=1);
+
+if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
+
+/**
+ * Tablo sütunları (▸ sütunu hariç; o her zaman en soldadır). [anahtar, başlık, sayısal mı, yalnız SEBO görünümünde mi]
+ * @return list<array{0:string,1:string,2:bool,3:bool}>
+ */
+function ypl_kolonlar(bool $sebo): array
+{
+    $hepsi = [
+        ['belge_no',    'Belge No',     false, false],
+        ['sebo_ref',    'Ref',          false, true],
+        ['tarih',       'Tarih',        false, false],
+        ['parti_no',    'Parti No',     false, false],
+        ['firma',       'Ünvan',        false, false],
+        ['nakliyeci',   'Nakliyeci',    false, false],
+        ['plaka',       'Plaka',        false, false],
+        ['dorse',       'Dorse',        false, false],
+        ['sofor',       'Şoför',        false, false],
+        ['urun',        'Ürün',         false, false],
+        ['palet',       'Palet',        true,  false],
+        ['adet',        'Adet',         true,  false],
+        ['brut',        'BRÜT',         true,  false],
+        ['dara',        'Dara',         true,  false],
+        ['net',         'NET',          true,  false],
+        ['depo',        'Depo',         false, true],
+        ['ftr_ref',     'İF Ref',       false, true],
+        ['bek_ref',     'Bek.Ref',      false, true],
+        ['doviz',       'Döviz/Kur',    false, true],
+        ['aciklama',    'Açıklama',     false, false],
+        ['aciklama2',   'Açıklama-2',   false, false],
+        ['islem',       'İşlem',        false, false],
+        ['islem_zaman', 'İşlem Tarihi', false, false],
+        ['kullanici',   'Kullanıcı',    false, false],
+        ['sube',        'Şube',         false, true],
+        ['sebo',        'SEBO',         false, true],
+    ];
+    return array_values(array_filter($hepsi, static fn(array $k): bool => $sebo || !$k[3]));
+}
+
+function ypl_tarih(?string $d, bool $saat = false): string
+{
+    $t = $d ? strtotime($d) : false;
+    return $t ? date($saat ? 'd.m.Y H:i' : 'd.m.Y', $t) : '';
+}
+
+function ypl_tam(mixed $v): string { return $v === null || $v === '' || (int)$v === 0 ? '' : (string)(int)$v; }
+
+/**
+ * SEBO kullanıcı adı → bizdeki kullanıcının adı (Palet Fişleri ile aynı kural: sebo_esleme 'kullanici'). Eşlenmemişse SEBO adı kalır.
+ * @param list<string> $kullanicilar
+ * @return array<string,string>
+ */
+function ypl_kullanici_adlari(PDO $pdo, array $kullanicilar): array
+{
+    $kullanicilar = array_values(array_unique(array_filter(array_map('trim', $kullanicilar), static fn(string $k): bool => $k !== '')));
+    if (!$kullanicilar) return [];
+    $o = [];
+    try {
+        $ph = implode(',', array_fill(0, count($kullanicilar), '?'));
+        $st = $pdo->prepare("SELECT e.sebo_anahtar, COALESCE(NULLIF(u.display_name, ''), u.username, '') AS ad
+            FROM sebo_esleme e INNER JOIN users u ON u.id = e.yerel_id
+            WHERE e.tur = 'kullanici' AND e.yerel_tablo = 'users' AND e.sebo_anahtar IN ($ph)");
+        $st->execute($kullanicilar);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $a) if ((string)$a['ad'] !== '') $o[(string)$a['sebo_anahtar']] = (string)$a['ad'];
+    } catch (Throwable $e) {
+        // eşleme okunamazsa SEBO'daki kullanıcı adı yazılır
+    }
+    return $o;
+}
+
+/** SEBO eşleme kutusu: [metin, css sınıfı, açıklama] */
+function ypl_sebo_kutu(array $b): array
+{
+    $n = (int)($b['pf_say'] ?? 0);
+    $m = (int)($b['pf_bizde_say'] ?? 0);
+    $belge = ypl_tam($b['belge_no'] ?? null);
+    if ($n > 0 && $m === $n) return ['Eşleşti · ' . $belge, 'sebo-cevrimici', 'Araç yüklemesindeki ' . $n . ' palet fişinin hepsi bizde'];
+    if ($n > 0) return ['Eksik ' . $m . '/' . $n . ' · ' . $belge, 'sebo-gecikmeli', ($n - $m) . ' palet fişi bizde eşleşmedi ya da yok'];
+    return ['Palet fişi yok · ' . $belge, 'sebo-yok', 'Araç yüklemesinin satırlarında palet fişi bağı yok'];
+}
+
+/**
+ * Bir SEBO araç yüklemesi satırı (sebo_ye_plan_satirlari() satırından).
+ * @param array<string,string> $kulAd
+ * @return array<string,mixed>
+ */
+function ypl_satir_sebo(array $b, array $kulAd, bool $bagCan): array
+{
+    $ref = (int)$b['sebo_ref'];
+    $kul = trim((string)($b['user_name'] ?? ''));
+    $dov = (int)($b['dov_ref'] ?? 0);
+    $kur = (float)($b['dov_kuru'] ?? 0);
+    $v = [
+        'belge_no'    => ypl_tam($b['belge_no'] ?? null),
+        'sebo_ref'    => (string)$ref,
+        'tarih'       => ypl_tarih($b['tarih'] ?? null),
+        'parti_no'    => (string)($b['parti_no'] ?? ''),
+        'firma'       => (string)($b['cari_ad'] ?? ''),
+        'nakliyeci'   => (string)($b['nakliyatci_ad'] ?? ''),
+        'plaka'       => (string)($b['plaka'] ?? ''),
+        'dorse'       => (string)($b['dorse'] ?? ''),
+        'sofor'       => (string)($b['sofor'] ?? ''),
+        'urun'        => (string)($b['urun_ad'] ?? ''),
+        'palet'       => (float)($b['palet'] ?? 0),
+        'adet'        => (float)($b['adet'] ?? 0),
+        'brut'        => (float)($b['darali'] ?? 0),
+        'dara'        => (float)($b['dara'] ?? 0),
+        'net'         => (float)($b['safi'] ?? 0),
+        'depo'        => (string)($b['depo_ad'] ?? ''),
+        'ftr_ref'     => ypl_tam($b['ftr_ref'] ?? null),
+        'bek_ref'     => ypl_tam($b['bek_ref'] ?? null),
+        'doviz'       => $dov > 0 ? ('#' . $dov . ($kur > 0 ? ' · ' . number_format($kur, 4, ',', '.') : '')) : '',
+        'aciklama'    => (string)($b['aciklama'] ?? ''),
+        'aciklama2'   => (string)($b['aciklama2'] ?? ''),
+        'islem'       => trim((string)($b['user_act'] ?? '')),
+        'islem_zaman' => ypl_tarih($b['user_time'] ?? null, true),
+        'kullanici'   => $kulAd[$kul] ?? $kul,
+        'sube'        => (string)($b['sube_ad'] ?? ''),
+    ];
+    return ['tur' => 'S', 'anahtar' => 's' . $ref, 'href' => $bagCan ? 'sebo_yukleme_bag.php?ref=' . $ref : '', 'duzelt' => '',
+            'v' => $v, 'sebo' => ypl_sebo_kutu($b)];
+}
+
+/**
+ * SEBO dışı planların son işlemi (Eklendi / Düzeltildi + zaman + kullanıcı) audit_log'tan, tek toplu sorguyla
+ * (Palet Fişleri ile aynı yöntem; updated_at otomatik güncellemelerle — ör. yükleme kilidi — değişebildiği için kullanılmaz).
+ * audit_log / users okunamazsa boş döner, liste yine çalışır.
+ * @param list<int> $ids
+ * @return array<int, array{islem_kod:string, islem_zaman:?string, islem_kullanici:string}>
+ */
+function ypl_yerel_islemler(PDO $pdo, array $ids): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+    $map = [];
+    if (!$ids) return $map;
+    try {
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $ph = implode(',', array_fill(0, count($chunk), '?'));
+            $st = $pdo->prepare("SELECT al.record_id, al.action AS islem_kod, al.created_at AS islem_zaman,
+                        COALESCE(NULLIF(u.display_name, ''), u.username, '') AS islem_kullanici
+                 FROM audit_log al
+                 INNER JOIN (SELECT record_id, MAX(id) AS max_id FROM audit_log
+                             WHERE module = 'records' AND action IN ('create', 'update') AND record_id IN ($ph) GROUP BY record_id) mx ON mx.max_id = al.id
+                 LEFT JOIN users u ON u.id = al.user_id");
+            $st->execute($chunk);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $a) {
+                $map[(int)$a['record_id']] = ['islem_kod' => (string)$a['islem_kod'], 'islem_zaman' => $a['islem_zaman'], 'islem_kullanici' => (string)$a['islem_kullanici']];
+            }
+        }
+    } catch (Throwable $e) {
+        return [];
+    }
+    return $map;
+}
+
+/**
+ * Bir SEBO dışı yükleme planı satırı (loading_records + palet toplamları).
+ * @return array<string,mixed>
+ */
+function ypl_satir_yerel(array $r, bool $duzeltCan): array
+{
+    $id = (int)$r['id'];
+    $urun = trim((string)($r['urun'] ?? ''));
+    $cesit = isset($r['urun_cesidi']) ? trim((string)$r['urun_cesidi']) : '';
+    $kod = (string)($r['islem_kod'] ?? '');
+    $v = [
+        'belge_no'    => (string)$id,
+        'sebo_ref'    => '',
+        'tarih'       => ypl_tarih($r['tarih'] ?? null),
+        'parti_no'    => (string)($r['parti_no'] ?? ''),
+        'firma'       => (string)($r['firma'] ?? ''),
+        'nakliyeci'   => (string)($r['nakliye_sirketi'] ?? ''),
+        'plaka'       => (string)($r['on_plaka'] ?? ''),
+        'dorse'       => (string)($r['arka_plaka'] ?? ''),
+        'sofor'       => (string)($r['sofor_adi'] ?? ''),
+        'urun'        => trim($urun . ($cesit !== '' ? ' ' . $cesit : '')),
+        'palet'       => (float)($r['toplam_palet'] ?? 0),
+        'adet'        => (float)($r['toplam_kasa'] ?? 0),
+        'brut'        => (float)($r['toplam_brut'] ?? 0),
+        'dara'        => (float)($r['toplam_dara'] ?? 0),
+        'net'         => (float)($r['toplam_net'] ?? 0),
+        'depo'        => '',
+        'ftr_ref'     => '',
+        'bek_ref'     => '',
+        'doviz'       => '',
+        'aciklama'    => '',
+        'aciklama2'   => '',
+        'islem'       => $kod === 'update' ? 'Düzeltildi' : ($kod === 'create' ? 'Eklendi' : ''),
+        'islem_zaman' => $kod !== '' ? ypl_tarih($r['islem_zaman'] ?? null, true) : '',
+        'kullanici'   => (string)($r['islem_kullanici'] ?? ''),
+        'sube'        => '',
+    ];
+    return ['tur' => 'R', 'anahtar' => 'r' . $id, 'href' => 'record_view.php?id=' . $id, 'duzelt' => $duzeltCan ? 'record_edit.php?id=' . $id : '',
+            'v' => $v, 'sebo' => ['SEBO dışı', '', 'SEBO araç yüklemesine bağlı olmayan yükleme planı']];
+}
+
+/** Tablo hücresinin görünen metni (sayılar Palet Fişleri gibi tam sayı, binlik noktalı). */
+function ypl_hucre_metin(array $satir, string $col): string
+{
+    $x = $satir['v'][$col] ?? '';
+    if (in_array($col, ['palet', 'adet', 'brut', 'dara', 'net'], true)) return number_format((float)$x, 0, ',', '.');
+    return (string)$x;
+}
+
+/** @param list<array{0:string,1:string}> $ciftler */
+function ypl_ciftler_html(array $ciftler): string
+{
+    $h = '<div class="rec-detail-wrap">';
+    $var = false;
+    foreach ($ciftler as [$l, $v]) {
+        $v = trim((string)$v);
+        if ($v === '') continue;
+        $var = true;
+        $h .= '<div class="rec-detail-item"><span class="rdi-label">' . h($l) . '</span><span class="rdi-value">' . h($v) . '</span></div>';
+    }
+    if (!$var) $h .= '<span class="rec-detail-empty">Ek bilgi bulunmuyor.</span>';
+    return $h . '</div>';
+}
+
+/** SEBO araç yüklemesinin ▸ detayı: alt palet listesi (Palet Fişi SEBO + bizdeki palet fişi + eşleme durumu). */
+function ypl_detay_sebo(array $b): string
+{
+    $h = ypl_ciftler_html([['SEBO Belge No', ypl_tam($b['belge_no'] ?? null)], ['SEBO Ref', (string)(int)$b['sebo_ref']], ['Palet fişi', (int)($b['pf_bizde_say'] ?? 0) . ' / ' . (int)($b['pf_say'] ?? 0) . ' bizde eşleşti']]);
+    if (!$b['satirlar']) return $h . '<div class="rec-detail-stok"><span class="rec-detail-empty">Bu araç yüklemesinde palet satırı yok.</span></div>';
+    $h .= '<div class="rec-detail-stok rec-sebo-paletler"><div class="table-wrap"><table class="data-table tablo-kart rec-sebo-palet-tablo">'
+        . '<thead><tr><th>Pl.No</th><th>Palet Fişi (SEBO)</th><th>Bizdeki palet fişi</th><th>Ürün</th><th>Ambalaj</th><th class="sayi">Adet</th><th class="sayi">Daralı</th><th class="sayi">Dara</th><th class="sayi">Safi</th></tr></thead><tbody>';
+    $rozetler = [
+        'eslesti'   => ['sebo-cevrimici', 'eşleşti', ''],
+        'eslesmedi' => ['sebo-gecikmeli', 'eşleşmedi', 'Palet fişinin kartları bizde eşlenmemiş'],
+        'hatali'    => ['sebo-gecikmeli', 'hatalı', 'Eşlemede hata var; palet fişinden düzeltilip yeniden eşlenebilir'],
+        'iptal'     => ['sebo-yok', 'SEBO\'da iptal', ''],
+        'silindi'   => ['sebo-yok', 'SEBO\'da silindi', ''],
+    ];
+    foreach ($b['satirlar'] as $s) {
+        $pf = (int)($s['paletfisi_ref'] ?? 0);
+        $rid = $s['pf_bizde'] === null ? 0 : (int)$s['pf_bizde'];
+        $rz = $rozetler[(string)($s['pf_bag_durum'] ?? '')] ?? null;
+        $rzHtml = $rz ? ' <span class="sebo-rozet ' . $rz[0] . '"' . ($rz[2] !== '' ? ' title="' . h($rz[2]) . '"' : '') . '>' . h($rz[1]) . '</span>' : '';
+        if ($pf <= 0) $biz = '<span class="muted">bağsız</span>';
+        elseif ($rid > 0) $biz = '<a href="record_view.php?id=' . $rid . '">' . $rid . '</a>' . $rzHtml;
+        elseif ($rz) $biz = ltrim($rzHtml);
+        else $biz = '<span class="sebo-rozet sebo-yok">bizde yok</span>';
+        $h .= '<tr><td class="sayi" data-label="Pl.No">' . h((string)($s['satir_no'] ?? '')) . '</td>'
+            . '<td data-label="Palet Fişi (SEBO)">' . ($pf > 0 ? h((string)($s['pf_belge_no'] ?? ('ref ' . $pf))) : '—') . '</td>'
+            . '<td data-label="Bizdeki palet fişi">' . $biz . '</td>'
+            . '<td data-label="Ürün">' . h((string)($s['stok_ad'] ?? '')) . '</td><td data-label="Ambalaj">' . h((string)($s['ambalaj_ad'] ?? '')) . '</td>'
+            . '<td class="sayi" data-label="Adet">' . h(fmt_kg($s['adet'] ?? 0)) . '</td><td class="sayi" data-label="Daralı">' . h(fmt_kg($s['darali'] ?? 0)) . '</td>'
+            . '<td class="sayi" data-label="Dara">' . h(fmt_kg($s['dara'] ?? 0)) . '</td><td class="sayi" data-label="Safi">' . h(fmt_kg($s['safi'] ?? 0)) . '</td></tr>';
+    }
+    return $h . '</tbody></table></div></div>';
+}
+
+/**
+ * SEBO dışı yükleme planının ▸ detayı: tablodan kaldırılan eski alanlar + kasa dağılımı + ek malzemeler.
+ * @return string|null null = kayıt yok ya da kullanıcının deposunda değil
+ */
+function ypl_detay_yerel(PDO $pdo, int $rid): ?string
+{
+    $cols = ['r.id', 'r.tarih', 'r.alici', 'r.bolge', 'r.casus_no', 'r.gumruk', 'r.ulasim', 'r.gidecek_ulke', 'r.telefon', 'r.fatura_no',
+             'r.nakliye_bedeli', 'r.avans', 'r.created_at', 'r.updated_at', 'r.urun_sahibi_id'];
+    foreach (['brand', 'etiket', 'locked_at', 'revision_reason'] as $c) if (db_has_column('loading_records', $c)) $cols[] = 'r.' . $c;
+    [$dSql, $dPar] = depo_sql_records('r');
+    $st = $pdo->prepare('SELECT ' . implode(', ', $cols) . ", us.name AS urun_sahibi_adi FROM loading_records r
+        LEFT JOIN material_definitions us ON us.id = r.urun_sahibi_id AND us.type = 'firma'
+        WHERE r.type = 'yukleme' AND r.id = :rid $dSql");
+    $st->bindValue(':rid', $rid, PDO::PARAM_INT);
+    foreach ($dPar as $k => $v) $st->bindValue($k, $v);
+    $st->execute();
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$r) return null;
+    $markalar = ['ASYA' => 'ASYA FRESH', 'URAL' => 'URAL', 'URAS' => 'URAS ENERGY', 'AGRO' => 'AGRONATURAL'];
+    $marka = strtoupper(trim((string)($r['brand'] ?? '')));
+    $h = ypl_ciftler_html([
+        ['Ürün Sahibi', (string)($r['urun_sahibi_adi'] ?? '')],
+        ['Alıcı', (string)($r['alici'] ?? '')],
+        ['Bölge', (string)($r['bolge'] ?? '')],
+        ['Casus No', (string)($r['casus_no'] ?? '')],
+        ['Gümrük', (string)($r['gumruk'] ?? '')],
+        ['Ulaşım', (string)($r['ulasim'] ?? '')],
+        ['Gideceği Ülke', (string)($r['gidecek_ulke'] ?? '')],
+        ['Telefon', (string)($r['telefon'] ?? '')],
+        ['Fatura No', (string)($r['fatura_no'] ?? '')],
+        ['Nakliye Bedeli', (float)($r['nakliye_bedeli'] ?? 0) > 0 ? fmt_money($r['nakliye_bedeli']) : ''],
+        ['Avans', (float)($r['avans'] ?? 0) > 0 ? fmt_money($r['avans']) : ''],
+        ['Marka', $marka !== '' ? ($markalar[$marka] ?? $marka) : ''],
+        ['Not', (string)($r['etiket'] ?? '')],
+        ['Oluşturma', ypl_tarih($r['created_at'] ?? null, true)],
+        ['Son Düzenleme', ypl_tarih($r['updated_at'] ?? null, true)],
+        ['Revizyon Nedeni', !empty($r['locked_at']) ? (string)($r['revision_reason'] ?? '') : ''],
+    ]);
+    // Kasa dağılımı + ek malzemeler (kasa bazlı: miktar × kasa adedi; palet bazlı: miktar)
+    $kasa = [];
+    $st = $pdo->prepare("SELECT p.kasa_adeti, COALESCE(kc.name, '—') AS ad FROM loading_pallets p
+        LEFT JOIN material_definitions kc ON kc.id = p.kasa_cinsi_id WHERE p.loading_record_id = ? AND p.kasa_adeti > 0");
+    $st->execute([$rid]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) { $ad = trim((string)$x['ad']) ?: '—'; $kasa[$ad] = ($kasa[$ad] ?? 0) + (int)$x['kasa_adeti']; }
+    $em = [];
+    $st = $pdo->prepare("SELECT p.kasa_adeti, pm.material_id, pm.quantity, m.name AS ad, m.type AS tur FROM pallet_materials pm
+        JOIN loading_pallets p ON p.id = pm.loading_pallet_id JOIN material_definitions m ON m.id = pm.material_id
+        WHERE p.loading_record_id = ? AND pm.quantity > 0");
+    $st->execute([$rid]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) {
+        $kid = (int)$x['material_id'];
+        $etk = material_calc_basis((string)$x['tur'], (string)$x['ad']) === 'kasa' ? (float)$x['quantity'] * (int)$x['kasa_adeti'] : (float)$x['quantity'];
+        $em[$kid] ??= ['ad' => (string)$x['ad'], 'palet' => 0, 'miktar' => 0.0];
+        $em[$kid]['palet']++;
+        $em[$kid]['miktar'] += $etk;
+    }
+    if ($kasa || $em) {
+        $h .= '<div class="rec-detail-stok">';
+        if ($kasa) {
+            $h .= '<div class="rds-block"><div class="rds-title">Kasa Dağılımı</div>';
+            foreach ($kasa as $ad => $n) $h .= '<div class="rds-row"><span>' . h((string)$ad) . '</span><strong>' . (int)$n . '</strong></div>';
+            $h .= '<div class="rds-row rds-total"><span>Toplam</span><strong>' . array_sum($kasa) . '</strong></div></div>';
+        }
+        if ($em) {
+            $h .= '<div class="rds-block rds-block-em"><div class="rds-title">Ek Malzemeler</div><div class="rds-em-grid">';
+            foreach ($em as $x) $h .= '<div class="rds-em-item"><span class="rds-em-name">' . h($x['ad']) . '</span><span class="rds-em-meta">' . (int)$x['palet'] . ' palet · ' . h(fmt_kg($x['miktar'])) . ' adet</span></div>';
+            $h .= '</div></div>';
+        }
+        $h .= '</div>';
+    }
+    return $h;
+}

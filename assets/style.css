@@ -7696,35 +7696,18 @@ html[data-theme="dark"] #recPage .pf-tb:not(.pf-tb-ekle):not(.rec-btn-yeni):hove
 }
 .rec-table thead tr#recHead th:not(.rec-exp-th) { cursor: grab; user-select: none; }
 .rec-table thead tr#recHead th.rec-exp-th { cursor: default; text-align: center; padding: 5px 4px; }
-.rec-table th.rec-sirali-art::after { content: " ▲"; font-size: .7em; }
-.rec-table th.rec-sirali-azal::after { content: " ▼"; font-size: .7em; }
-.rec-table thead tr.rec-filtre-satir th {
-    top: 0;
-    z-index: 2;
-    padding: 3px 4px;
-    cursor: default;
-    font-weight: 400;
-    background: var(--pf-bg);
-    border-bottom: 2px solid var(--pf-head);
-}
-.rec-filtre-satir input[type="search"] {
-    width: 100%;
-    min-height: 0;
-    padding: 4px 6px;
-    border: 1px solid var(--pf-border);
-    border-radius: 4px;
-    background: var(--pf-surface);
-    color: var(--pf-text);
-    box-sizing: border-box;
-}
-.rec-filtre-satir input[type="search"]::placeholder { color: var(--pf-muted); opacity: 1; }
-@media (min-width: 768px) { .rec-filtre-satir input[type="search"] { font-size: .8rem; } }
-
 .rec-table td.rec-exp-td {
     text-align: center;
     padding: 0 4px !important;
     cursor: pointer;
-    width: 40px;
+    width: 34px;
+}
+#recPage .rec-baslik {
+    margin: 0 6px 0 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #fff;
+    white-space: nowrap;
 }
 .rec-exp-btn {
     display: inline-flex;
@@ -7853,13 +7836,7 @@ html[data-theme="dark"] #recPage .pf-tb:not(.pf-tb-ekle):not(.rec-btn-yeni):hove
     margin-top: 1px;
 }
 
-#recPage .rec-bottom { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-@media (max-width: 767px) {
-    #recPage .rec-bottom { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-}
-
-.rec-table .td-son-duz { font-size: .7rem; color: var(--pf-muted); margin-left: 5px; }
-.rec-table .rec-cesit-sub { font-size: .74rem; color: var(--pf-muted); margin-left: 4px; }
+.rec-table tr.rec-detail-row .rec-sebo-paletler .table-wrap { max-width: 100%; }
 
 /* Mal Kabul formu: ek alanlar (şoför / malın sahibi / müstahsil / bahçe) */
 .mk-kal-uyari { margin: 0 0 10px; font-size: .85rem; }
