@@ -17,6 +17,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/whatsapp_config.php';
 require_once __DIR__ . '/AIParserService.php';
 require_once __DIR__ . '/beyan_kalem.php';   // v644: kalemli beyan çekirdeği (tablo yoksa eski davranış)
+require_once __DIR__ . '/beyan_kalip.php';   // v685: etiketli alanları yapay zekâdan bağımsız okuyan kalıp
 
 const CW_BRIDGE_SCHEMA_VERSION = 'beyan-schema-v2';   // v2 (v644): ürün kalemleri (items) + item_fields
 
@@ -621,8 +622,19 @@ function cw_bridge_find_reference_warnings(PDO $pdo, ?string $partyNo, ?int $exc
  */
 function cw_bridge_resolve_ai_service(PDO $pdo, ?callable $transport = null): AIParserService
 {
+    return cw_bridge_ai_servisleri($pdo, $transport)[0];
+}
+
+/**
+ * v685: yapay zekâ servisleri sırasıyla — [birincil, (yedek)]. Yedek = DİĞER sağlayıcı (Groq ↔ Gemini) ve yalnız
+ * anahtarı tanımlıysa (panel: whatsapp_ayarlar.ai_yedek_api_key, yoksa AI_YEDEK_API_KEY sabiti) listeye girer.
+ * @return list<AIParserService>
+ */
+function cw_bridge_ai_servisleri(PDO $pdo, ?callable $transport = null): array
+{
     $provider = (string)AI_PROVIDER;
     $apiKey   = (string)AI_API_KEY;
+    $yedekKey = trim((string)AI_YEDEK_API_KEY);
     try {
         $r = $pdo->query('SELECT ai_saglayici, ai_api_key FROM whatsapp_ayarlar WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
         if (is_array($r)) {
@@ -634,7 +646,29 @@ function cw_bridge_resolve_ai_service(PDO $pdo, ?callable $transport = null): AI
     } catch (Throwable $e) {
         // Tablo yoksa veya ai_api_key kolonu yoksa config sabitleri kullanılır.
     }
-    return new AIParserService($provider, $apiKey, wa_etkin_model($provider), $transport);
+    try {
+        $y = trim((string)$pdo->query('SELECT ai_yedek_api_key FROM whatsapp_ayarlar WHERE id = 1')->fetchColumn());
+        if ($y !== '') $yedekKey = $y;
+    } catch (Throwable $e) {
+        // v685 kolonu henüz yoksa sabit kullanılır.
+    }
+    $liste = [new AIParserService($provider, $apiKey, wa_etkin_model($provider), $transport)];
+    if ($yedekKey !== '') {
+        $yp = wa_yedek_saglayici($provider);
+        $liste[] = new AIParserService($yp, $yedekKey, wa_varsayilan_model($yp), $transport);
+    }
+    return $liste;
+}
+
+/**
+ * v685: resim okuma için Gemini servisi — birincil ya da yedek sağlayıcı Gemini ve anahtarı tanımlıysa; yoksa null.
+ */
+function cw_bridge_gemini_servisi(PDO $pdo, ?callable $transport = null): ?AIParserService
+{
+    foreach (cw_bridge_ai_servisleri($pdo, $transport) as $s) {
+        if ($s->saglayici() === 'gemini' && $s->anahtarVar()) return $s;
+    }
+    return null;
 }
 
 // ── AI Çıktısını Katalog ve Kurallarla Doğrulama ──────────
@@ -829,7 +863,7 @@ function cw_bridge_kalemleri_coz(array $aiItems, string $rawText, array $katalog
  *   items:list<array<string, mixed>>   (v644: ≥2 ürün kalemi varsa HKS eşleşmeli kalemler; yoksa [])
  * }
  */
-function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, string $rawText): array
+function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, string $rawText, ?array $kalip = null): array
 {
     $aiFields = is_array($aiOut['fields'] ?? null) ? $aiOut['fields'] : [];
     $uncertain = is_array($aiOut['uncertain_fields'] ?? null) ? $aiOut['uncertain_fields'] : [];
@@ -892,6 +926,17 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
     foreach (['pallet_count', 'crate_count', 'gross_kg', 'net_kg', 'sample_crate_count', 'sample_gross_kg', 'sample_net_kg'] as $nk) {
         $v = $aiFields[$nk] ?? null;
         if ($v !== null && $v !== '') $form[$nk] = $v;
+    }
+
+    // v685: yapay zekâ ürünü TEK elemanlı items[] içine koyup üst düzeyi boş bıraktıysa kalem üst düzeye taşınır
+    // (≥2 kalem kuralı tek kalemi yok sayıyordu; "26 PALET KABAK" ürünü böyle kayboluyordu).
+    $aiItemsHam = is_array($aiOut['items'] ?? null) ? array_values($aiOut['items']) : [];
+    if (count($aiItemsHam) === 1 && is_array($aiItemsHam[0])) {
+        foreach (['product_name', 'product_variety', 'crate_type', 'pallet_count', 'crate_count', 'gross_kg', 'net_kg'] as $tk) {
+            $v = $aiItemsHam[0][$tk] ?? null;
+            if ($form[$tk] !== '' || $v === null || trim((string)$v) === '') continue;
+            $form[$tk] = in_array($tk, ['product_name', 'product_variety', 'crate_type'], true) ? $upper(trim((string)$v)) : $v;
+        }
     }
 
     // v644: ÜRÜN KALEMLERİ. ≥2 kalem varsa ana satır alanları kalemlerin TOPLAMI/özeti olur
@@ -962,6 +1007,14 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
     if (!empty($aiFields['note'])) {
         $form['note'] = mb_substr(trim((string)$aiFields['note']), 0, 2000, 'UTF-8');
     }
+
+    // v685: BEYAN KALIBI — mesajdaki etiketli değerler (PARTİ, ALICI, BRÜT, "26 PALET KABAK"…).
+    // Sayı / plaka / telefon / parti: metindeki değer kazanır (yapay zekâ farklıysa çelişki notu).
+    // Metin alanları: yapay zekâ doluysa o, boşsa kalıp. Kalemli beyanda ürün/miktar kalıptan alınmaz.
+    if ($kalip === null) {
+        $kalip = beyan_kalip_coz($rawText, is_array($schema['fields'] ?? null) ? $schema['fields'] : [], is_array($schema['hks_urunler'] ?? null) ? $schema['hks_urunler'] : []);
+    }
+    $kalipUygulanan = cw_bridge_kalip_birlestir($form, $uncertain, $conflicts, is_array($kalip['fields'] ?? null) ? $kalip['fields'] : [], $kalemli, $schema);
 
     $hksMatches = [
         'firma' => ['matched' => false, 'id' => null, 'ad' => null],
@@ -1041,6 +1094,8 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
     foreach ($kalemValErrors as $ke) $valErrors[] = $ke;
 
     $missingReq = is_array($aiOut['missing_required'] ?? null) ? $aiOut['missing_required'] : [];
+    // Kalıp/kalem ile dolan alan artık eksik sayılmaz
+    $missingReq = array_values(array_filter($missingReq, static fn($m): bool => !array_key_exists((string)$m, $form) || trim((string)$form[(string)$m]) === ''));
     if (($schema['permissions']['hks_read'] ?? true) && trim((string)$form['sender_company_name']) === '') {
         $missingReq[] = 'sender_company_name';
     }
@@ -1056,7 +1111,52 @@ function cw_bridge_validate_and_match_ai(PDO $pdo, array $aiOut, array $schema, 
         'uncertain_fields'  => array_values(array_unique(array_map('strval', $uncertain))),
         'conflicts'         => array_values(array_unique(array_map('strval', $conflicts))),
         'items'             => $kalemli ? $kalemler : [],
+        'kalip'             => ['fields' => is_array($kalip['fields'] ?? null) ? $kalip['fields'] : [], 'uygulanan' => $kalipUygulanan],
     ];
+}
+
+/**
+ * v685: beyan kalıbı değerlerini forma birleştirir. Döner: kalıptan dolan / düzeltilen alan adları.
+ * @param array<string,mixed> $form
+ * @param list<string> $uncertain
+ * @param list<string> $conflicts
+ * @param array<string,mixed> $kalipAlan beyan_kalip_coz()['fields']
+ */
+function cw_bridge_kalip_birlestir(array &$form, array &$uncertain, array &$conflicts, array $kalipAlan, bool $kalemli, array $schema): array
+{
+    $etiket = [];
+    foreach ((array)($schema['fields'] ?? []) as $a) {
+        if (is_array($a) && !empty($a['name'])) $etiket[(string)$a['name']] = (string)($a['label'] ?? $a['name']);
+    }
+    $kalemAlani = ['product_name', 'product_variety', 'crate_type', 'pallet_count', 'crate_count', 'gross_kg', 'net_kg'];
+    $uygulanan = [];
+    foreach (beyan_kalip_alan_turleri() as $alan => $tur) {
+        if (!array_key_exists($alan, $kalipAlan) || !array_key_exists($alan, $form)) continue;
+        if ($kalemli && in_array($alan, $kalemAlani, true)) continue;
+        $kv = $kalipAlan[$alan];
+        if ($kv === null || trim((string)$kv) === '') continue;
+        $mevcut = $form[$alan];
+        $bos = $mevcut === null || trim((string)$mevcut) === '';
+        if ($bos) {
+            $form[$alan] = $kv;
+            $uygulanan[] = $alan;
+            $uncertain = array_values(array_diff($uncertain, [$alan]));
+            continue;
+        }
+        if ($tur === 'metin') continue;   // metin alanında yapay zekâ kazanır
+        $ayni = match ($tur) {
+            'sayi'    => is_numeric($mevcut) && abs((float)$mevcut - (float)$kv) <= 0.0005,
+            'plaka'   => preg_replace('/[^A-Z0-9]/', '', tr_buyuk_ascii((string)$mevcut)) === preg_replace('/[^A-Z0-9]/', '', (string)$kv),
+            'telefon' => beyan_kalip_telefon_rakam((string)$mevcut) === beyan_kalip_telefon_rakam((string)$kv),
+            default   => preg_replace('/\s+/u', '', tr_buyuk((string)$mevcut)) === preg_replace('/\s+/u', '', tr_buyuk((string)$kv)),
+        };
+        if ($ayni) continue;
+        $conflicts[] = ($etiket[$alan] ?? $alan) . ': mesaj metninde «' . $kv . '», yapay zekâ «' . $mevcut . '» buldu; metindeki değer kullanıldı.';
+        $form[$alan] = $kv;
+        $uygulanan[] = $alan;
+        if (!in_array($alan, $uncertain, true)) $uncertain[] = $alan;
+    }
+    return $uygulanan;
 }
 
 // ── Mesaj Aktarımı + AI Ayrıştırma Akışı ──────────────────
@@ -1071,7 +1171,8 @@ function cw_bridge_process_message(
     array $payload,
     array $authUser,
     ?int $tokenId = null,
-    ?AIParserService $ai = null
+    ?AIParserService $ai = null,
+    ?AIParserService $yedekAi = null
 ): array {
     cw_bridge_ensure_schema($pdo);
     $userId = (int)($authUser['id'] ?? 0);
@@ -1111,7 +1212,12 @@ function cw_bridge_process_message(
     }
 
     $schema = cw_bridge_beyan_schema($pdo, true);
-    $aiService = $ai ?? cw_bridge_resolve_ai_service($pdo);
+    // v685: birincil yapay zekâ limit dolunca ya da hata verince otomatik olarak diğerine (Groq ↔ Gemini) geçilir
+    $servisler = $ai !== null ? array_values(array_filter([$ai, $yedekAi])) : cw_bridge_ai_servisleri($pdo);
+    $aiService = $servisler[0];
+
+    // v685: etiketli alanlar yapay zekâdan önce okunur; yapay zekâya ipucu olur, sonra birleştirilir
+    $kalip = beyan_kalip_coz($rawText, $schema['fields'], $schema['hks_urunler'] ?? []);
 
     $aiContext = [
         'schema_version' => $schema['version'],
@@ -1120,11 +1226,24 @@ function cw_bridge_process_message(
         'hks_countries'  => array_map(static fn($x) => (string)$x['ad'], $schema['hks_ulkeler']),
         'chat_name'      => $chatName,
         'sender_name'    => $senderName,
+        'kalip'          => $kalip['fields'],
     ];
 
     $now = cw_bridge_now();
+    $aiGecis = null;
     try {
-        $aiOut = $aiService->parseBeyanBridge($rawText, $aiContext);
+        $aiOut = null;
+        foreach ($servisler as $si => $srv) {
+            $aiService = $srv;
+            try {
+                $aiOut = $srv->parseBeyanBridge($rawText, $aiContext);
+                break;
+            } catch (AIParserException $e) {
+                if ($si === count($servisler) - 1) throw $e;
+                $aiGecis = ['birincil' => $srv->saglayici(), 'hata_turu' => $e->tur, 'yedek' => $servisler[$si + 1]->saglayici()];
+                error_log('[cw_bridge] yapay zeka ' . $srv->saglayici() . ' hata (' . $e->tur . '); yedege geciliyor.');
+            }
+        }
     } catch (AIParserException $e) {
         $st = $pdo->prepare('INSERT INTO cw_bridge_messages
             (user_id, token_id, chat_name, chat_type, source_message_id, sender_name, message_timestamp,
@@ -1133,7 +1252,8 @@ function cw_bridge_process_message(
         $st->execute([
             $userId, $tokenId, $chatName, $chatType, $sourceMsgId ?: null, $senderName ?: null, $msgTs ?: null,
             $rawText, $hashes['normalized_hash'], $hashes['text_hash'], 'error',
-            $aiService->saglayici(), $aiService->model(), mb_substr($e->getMessage(), 0, 500, 'UTF-8'), $now, $now,
+            $aiService->saglayici(), $aiService->model(),
+            mb_substr(($aiGecis !== null ? 'Birincil (' . $aiGecis['birincil'] . ') ve yedek yapay zekâ hata verdi. ' : '') . $e->getMessage(), 0, 500, 'UTF-8'), $now, $now,
         ]);
         $httpCode = match ($e->tur) {
             'config' => 503,
@@ -1150,7 +1270,7 @@ function cw_bridge_process_message(
         ];
     }
 
-    $validated = cw_bridge_validate_and_match_ai($pdo, $aiOut, $schema, $rawText);
+    $validated = cw_bridge_validate_and_match_ai($pdo, $aiOut, $schema, $rawText, $kalip);
     $refKey = trim((string)($validated['form_fields']['party_no'] ?? '')) ?: null;
 
     $storedPayload = [
@@ -1166,6 +1286,13 @@ function cw_bridge_process_message(
         'missing_required'  => $validated['missing_required'],
         'uncertain_fields'  => $validated['uncertain_fields'],
         'conflicts'         => $validated['conflicts'],
+        'ai_gecis'          => $aiGecis,   // v685: birincil hata verip yedeğe geçildiyse {birincil, hata_turu, yedek}
+        // v685: inceleme/teşhis için yapay zekânın HAM çıktısı ve kalıbın bulduğu değerler (kalıp ≠ yapay zekâ farkı görülsün)
+        'kalip'             => $validated['kalip'],
+        'ai_ham'            => [
+            'fields' => array_filter(is_array($aiOut['fields'] ?? null) ? $aiOut['fields'] : [], static fn($v): bool => $v !== null && $v !== ''),
+            'items'  => is_array($aiOut['items'] ?? null) ? $aiOut['items'] : [],
+        ],
     ];
 
     $status = $aiOut['is_beyan'] ? 'parsed' : 'rejected';

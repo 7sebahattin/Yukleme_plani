@@ -12,6 +12,7 @@
 //   AI_PROVIDER   'groq' | 'gemini'                                   (varsayılan groq)
 //   AI_API_KEY    Groq / Google AI Studio anahtarı                    (varsayılan '')
 //   AI_MODEL      Model adı (groq: openai/gpt-oss-120b, gemini: gemini-3.5-flash-lite)
+//   AI_YEDEK_API_KEY  v685: DİĞER sağlayıcının anahtarı (groq birincilse Gemini, gemini birincilse Groq)  (varsayılan '')
 // =========================================================
 declare(strict_types=1);
 
@@ -32,6 +33,8 @@ if (!defined('AI_PROVIDER')) {
     unset($__p);
 }
 if (!defined('AI_API_KEY'))  define('AI_API_KEY', wa_env('AI_API_KEY'));
+// v685: diğer sağlayıcının anahtarı (birincil limit dolunca / hata verince otomatik geçilir; sağlayıcı = birincilin tersi)
+if (!defined('AI_YEDEK_API_KEY')) define('AI_YEDEK_API_KEY', wa_env('AI_YEDEK_API_KEY'));
 if (!defined('AI_MODEL'))    define('AI_MODEL', wa_env('AI_MODEL', AI_PROVIDER === 'gemini' ? 'gemini-3.5-flash-lite' : 'openai/gpt-oss-120b'));
 
 /** Sağlayıcıya göre varsayılan model (panelden sağlayıcı değişince AI_MODEL başka sağlayıcıya ait kalmasın). */
@@ -54,4 +57,10 @@ function wa_etkin_model(string $saglayici): string
 {
     if ($saglayici === AI_PROVIDER && !wa_kapali_model_mi((string)AI_MODEL)) return AI_MODEL;
     return wa_varsayilan_model($saglayici);
+}
+
+/** v685: birincil sağlayıcının yedeği (diğeri). */
+function wa_yedek_saglayici(string $birincil): string
+{
+    return $birincil === 'gemini' ? 'groq' : 'gemini';
 }

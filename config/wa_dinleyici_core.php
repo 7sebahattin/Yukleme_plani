@@ -33,6 +33,10 @@ const WA_DINLEYICI_SAKLA_GUN     = 30;       // aday olmayan mesaj kaydının (m
 const WA_DINLEYICI_TELAFI_SAAT   = 24;       // yeniden açılışta geriye dönük taranacak süre
 const WA_DINLEYICI_METIN_AZAMI   = 10_000;   // cw_bridge_process_message ile aynı sınır
 const WA_DINLEYICI_DENEME_AZAMI  = 3;        // AI hatasında aynı mesaj en çok kaç kez denenir
+const WA_DINLEYICI_RESIM_GOVDE_AZAMI = 4_500_000;  // v685: yalnız 'resim' isteği (≤3 MB resim base64 ile ~4 MB)
+const WA_DINLEYICI_RESIM_BAYT        = 3_000_000;  // resmin kendisi en çok
+const WA_DINLEYICI_RESIM_GUNLUK      = 200;        // günde en çok okunacak resim (maliyet koruması)
+const WA_DINLEYICI_RESIM_ESLE_SAAT   = 12;         // resim, aynı gruptaki bu kadar saat içindeki beyan mesajına iliştirilir
 const WA_DINLEYICI_ISLENIYOR_SN = 300;     // 'isleniyor'da bu kadar kalan kayıt takılı sayılır (istek ayrıştırma ortasında öldü) → yeniden işlenir
 
 /** Mesaj şimdilik işlenemez, dinleyici kuyrukta tutup sonra göndersin (uç 503 döner; ör. kullanıcı seçilmemiş). */
@@ -62,6 +66,8 @@ function wa_dinleyici_mesaj_durumlari(): array
         'beyan_degil' => ['AI: beyan değil', 'badge-muted'],
         'mukerrer'    => ['Mükerrer', 'badge-muted'],
         'hata'        => ['Hata', 'badge-danger'],
+        'resim_okundu'=> ['Resim okundu', 'badge-info'],          // v685
+        'resim_yok'   => ['Resimde araç bilgisi yok', 'badge-muted'],
     ];
 }
 
@@ -81,7 +87,7 @@ function wa_dinleyici_tablolar(PDO $pdo): array
                 kullanici_id INTEGER NULL, durum_istek TEXT NOT NULL DEFAULT \'dur\', son_nabiz TEXT NULL, son_ip TEXT NULL,
                 istemci_durum TEXT NULL, wa_numara TEXT NULL, istemci_surum TEXT NULL, kutuphane_surum TEXT NULL, waweb_surum TEXT NULL,
                 qr_metin TEXT NULL, qr_zamani TEXT NULL, son_mesaj TEXT NULL, son_hata TEXT NULL, son_hata_zamani TEXT NULL,
-                updated_at TEXT NULL, updated_by INTEGER NULL)',
+                updated_at TEXT NULL, updated_by INTEGER NULL, resim_okuma INTEGER NOT NULL DEFAULT 0)',
             'wa_dinleyici_gruplar' => 'CREATE TABLE wa_dinleyici_gruplar (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, grup_jid TEXT NOT NULL UNIQUE, grup_adi TEXT NOT NULL DEFAULT \'\',
                 aktif INTEGER NOT NULL DEFAULT 0, tetik TEXT NOT NULL DEFAULT \'\', uye_sayisi INTEGER NULL, son_gorulme TEXT NULL,
@@ -103,7 +109,8 @@ function wa_dinleyici_tablolar(PDO $pdo): array
             `istemci_surum` VARCHAR(20) NULL, `kutuphane_surum` VARCHAR(20) NULL, `waweb_surum` VARCHAR(40) NULL,
             `qr_metin` TEXT NULL, `qr_zamani` DATETIME NULL, `son_mesaj` DATETIME NULL,
             `son_hata` VARCHAR(500) NULL, `son_hata_zamani` DATETIME NULL,
-            `updated_at` DATETIME NULL, `updated_by` INT NULL
+            `updated_at` DATETIME NULL, `updated_by` INT NULL,
+            `resim_okuma` TINYINT(1) NOT NULL DEFAULT 0
         )' . $son,
         'wa_dinleyici_gruplar' => 'CREATE TABLE IF NOT EXISTS `wa_dinleyici_gruplar` (
             `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -134,8 +141,20 @@ function wa_dinleyici_hazir(PDO $pdo): bool
     }
 }
 
+/** v685: resim okuma anahtarı kolonu (wa_dinleyici_ayar.resim_okuma) var mı? Yoksa özellik gizlidir. */
+function wa_dinleyici_resim_kolon_var(PDO $pdo): bool
+{
+    try {
+        $pdo->query('SELECT resim_okuma FROM wa_dinleyici_ayar LIMIT 0');
+        return true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /**
- * Yalnız CREATE TABLE + durum satırı (id=1, durum_istek='dur'); ALTER/veri dönüşümü yok. Yalnız migrate.php kartından.
+ * CREATE TABLE + durum satırı (id=1, durum_istek='dur') + v685'te tek ALTER (resim_okuma, VARSAYILAN KAPALI);
+ * veri dönüşümü yok. Yalnız migrate.php kartından.
  * @return list<array{tablo:string,durum:string,mesaj:string}>
  */
 function wa_dinleyici_migrate(PDO $pdo): array
@@ -149,6 +168,16 @@ function wa_dinleyici_migrate(PDO $pdo): array
         } catch (PDOException $e) {
             error_log('[wa_dinleyici_migrate] ' . $ad . ': ' . $e->getMessage());
             $rapor[] = ['tablo' => $ad, 'durum' => 'hata', 'mesaj' => 'Tablo oluşturulamadı (ayrıntı sunucu günlüğünde).'];
+        }
+    }
+    if (!wa_dinleyici_resim_kolon_var($pdo)) {
+        try {
+            $tip = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'INTEGER NOT NULL DEFAULT 0' : 'TINYINT(1) NOT NULL DEFAULT 0';
+            $pdo->exec('ALTER TABLE wa_dinleyici_ayar ADD COLUMN resim_okuma ' . $tip);
+            $rapor[] = ['tablo' => 'wa_dinleyici_ayar.resim_okuma', 'durum' => 'olusturuldu', 'mesaj' => 'Resim okuma kolonu eklendi (kapalı başlar).'];
+        } catch (PDOException $e) {
+            error_log('[wa_dinleyici_migrate] resim_okuma: ' . $e->getMessage());
+            $rapor[] = ['tablo' => 'wa_dinleyici_ayar.resim_okuma', 'durum' => 'hata', 'mesaj' => 'Kolon eklenemedi (ayrıntı sunucu günlüğünde).'];
         }
     }
     try {
@@ -361,14 +390,14 @@ function wa_dinleyici_aday_mi(string $metin, string $tetik): array
  * Tek istek. $baslik: küçük harfli başlıklar (x-wa-zaman, x-wa-sayac, x-wa-imza).
  * @return array{kod:int,yanit:array<string,mixed>}
  */
-function wa_dinleyici_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi = null, string $ip = '', ?AIParserService $ai = null): array
+function wa_dinleyici_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi = null, string $ip = '', ?AIParserService $ai = null, ?AIParserService $gorselAi = null): array
 {
     $simdi ??= time();
     $hata = static fn(int $kod, string $neden, string $mesaj): array => ['kod' => $kod, 'yanit' => ['ok' => false, 'hata' => $neden, 'mesaj' => $mesaj]];
     if (!wa_dinleyici_hazir($pdo)) return $hata(503, 'kurulum', 'WhatsApp Dinleyici tabloları kurulu değil.');
     $anahtar = wa_dinleyici_anahtar($pdo);
     if ($anahtar === null) return $hata(503, 'anahtar_yok', 'Dinleyici anahtarı tanımlı değil.');
-    if (strlen($govde) > WA_DINLEYICI_GOVDE_AZAMI) return $hata(413, 'buyuk', 'İstek gövdesi çok büyük.');
+    if (strlen($govde) > WA_DINLEYICI_RESIM_GOVDE_AZAMI) return $hata(413, 'buyuk', 'İstek gövdesi çok büyük.');
     $zaman = (string)($baslik['x-wa-zaman'] ?? '');
     $sayac = (string)($baslik['x-wa-sayac'] ?? '');
     $imza  = strtolower((string)($baslik['x-wa-imza'] ?? ''));
@@ -384,6 +413,8 @@ function wa_dinleyici_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi 
 
     $veri = json_decode($govde, true);
     if (!is_array($veri)) return $hata(400, 'json', 'Gövde JSON değil.');
+    // Büyük gövde yalnız resim isteğine açıktır (diğer işlemler 256 KB)
+    if (strlen($govde) > WA_DINLEYICI_GOVDE_AZAMI && ($veri['islem'] ?? '') !== 'resim') return $hata(413, 'buyuk', 'İstek gövdesi çok büyük.');
     try {
         $sonuc = match ((string)($veri['islem'] ?? '')) {
             'nabiz'     => wa_dinleyici_nabiz($pdo, $veri, $ip),
@@ -391,6 +422,7 @@ function wa_dinleyici_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi 
             'mesaj'     => wa_dinleyici_mesaj_isle($pdo, is_array($veri['mesaj'] ?? null) ? $veri['mesaj'] : [], $ai),
             'duzenleme' => wa_dinleyici_duzenleme($pdo, is_array($veri['mesaj'] ?? null) ? $veri['mesaj'] : [], $ai),
             'silme'     => wa_dinleyici_silme($pdo, (string)($veri['id'] ?? '')),
+            'resim'     => wa_dinleyici_resim_isle($pdo, is_array($veri['mesaj'] ?? null) ? $veri['mesaj'] : [], $gorselAi),
             'hata'      => wa_dinleyici_hata_kaydet($pdo, (string)($veri['mesaj'] ?? '')),
             default     => null,
         };
@@ -442,6 +474,7 @@ function wa_dinleyici_nabiz(PDO $pdo, array $veri, string $ip): array
         'gruplar'     => wa_dinleyici_aktif_gruplar($pdo),
         'aralik_sn'   => WA_DINLEYICI_NABIZ_SN,
         'telafi_saat' => WA_DINLEYICI_TELAFI_SAAT,
+        'resim'       => wa_dinleyici_resim_acik($pdo, $r),   // v685: dinleyici resimleri yalnız bu açıkken gönderir
         'zaman'       => time(),
     ];
 }
@@ -574,6 +607,14 @@ function wa_dinleyici_mesaj_isle(PDO $pdo, array $ham, ?AIParserService $ai = nu
                 $durum = 'mukerrer';
             } elseif (!empty($res['ok'])) {
                 $durum = !empty($res['ai_result']['is_beyan']) ? 'ayristirildi' : 'beyan_degil';
+                // v685: aynı gruptan önce gelmiş, metin bekleyen araç resmi bu beyana eklenir
+                if ($durum === 'ayristirildi' && $bridgeId) {
+                    try {
+                        wa_dinleyici_bekleyen_resmi_bagla($pdo, $bridgeId);
+                    } catch (Throwable $e) {
+                        error_log('[wa_dinleyici] resim baglama: ' . get_class($e));
+                    }
+                }
             } else {
                 $hataMetni = (string)($res['error'] ?? 'Ayrıştırma başarısız.');
             }
@@ -697,4 +738,291 @@ function wa_dinleyici_mesajlar(PDO $pdo, string $durum = '', int $limit = 100): 
     $st = $pdo->prepare($sql);
     $st->execute($p);
     return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+
+// ---------------------------------------------------------------------------
+// v685: RESİMDEN ARAÇ BİLGİSİ (çekici / dorse plakası, şoför adı, telefon)
+// Dinleyici resmi yalnız nabızdaki 'resim' bayrağı açıkken gönderir. Resim baytları yalnız Gemini çağrısında
+// kullanılır; diske/veritabanına YAZILMAZ, günlüğe girmez. Okunan alanlar aynı gruptaki son beyan mesajına
+// iliştirilir; beyan mesajı yoksa "resim — beyan bekleniyor" kaydı açılır ve sonraki beyan gelince birleşir.
+// ---------------------------------------------------------------------------
+
+/** Resim okuma açık mı: kolon var + yönetici açtı + Gemini anahtarı (birincil ya da yedek) tanımlı. */
+function wa_dinleyici_resim_acik(PDO $pdo, ?array $ayar = null): bool
+{
+    if (!wa_dinleyici_resim_kolon_var($pdo)) return false;
+    $ayar ??= wa_dinleyici_ayar($pdo) ?? [];
+    if ((int)($ayar['resim_okuma'] ?? 0) !== 1) return false;
+    return cw_bridge_gemini_servisi($pdo) !== null;
+}
+
+/** Resim okumayı aç/kapat (yalnız yönetici; sayfa kapısı wa_dinleyici_yonet_can). */
+function wa_dinleyici_resim_ayarla(PDO $pdo, bool $acik, int $uid): void
+{
+    if (!wa_dinleyici_resim_kolon_var($pdo)) throw new RuntimeException('Resim okuma için Şema panelinde "WhatsApp Dinleyici" kartını çalıştırın.');
+    $eski = wa_dinleyici_ayar($pdo);
+    if ($eski === null) throw new RuntimeException('Dinleyici durum satırı yok.');
+    if ($acik && cw_bridge_gemini_servisi($pdo) === null) {
+        throw new InvalidArgumentException('Resim okuma Google Gemini ile yapılır: Yapay zekâ kartında Gemini anahtarı (birincil ya da yedek) tanımlayın.');
+    }
+    $pdo->prepare('UPDATE wa_dinleyici_ayar SET resim_okuma = ?, updated_at = ?, updated_by = ? WHERE id = 1')
+        ->execute([$acik ? 1 : 0, date('Y-m-d H:i:s'), $uid ?: null]);
+    if (function_exists('audit_log_event')) {
+        audit_log_event('resim_okuma', 'wa_dinleyici', 1, ['resim_okuma' => (int)($eski['resim_okuma'] ?? 0)], ['resim_okuma' => $acik ? 1 : 0]);
+    }
+}
+
+/** Baytların gerçek türü (sihirli baytlardan; dinleyicinin bildirdiğine güvenilmez). jpeg/png/webp değilse ''. */
+function wa_dinleyici_resim_turu(string $b): string
+{
+    if (strncmp($b, "\xFF\xD8\xFF", 3) === 0) return 'image/jpeg';
+    if (strncmp($b, "\x89PNG\r\n\x1A\n", 8) === 0) return 'image/png';
+    if (strlen($b) >= 12 && strncmp($b, 'RIFF', 4) === 0 && substr($b, 8, 4) === 'WEBP') return 'image/webp';
+    return '';
+}
+
+/**
+ * @return array{id:string,grup_jid:string,grup_adi:string,gonderen:string,zaman:int,aciklama:string,mime:string,bayt:string}
+ */
+function wa_dinleyici_resim_coz(array $m): array
+{
+    $t = wa_dinleyici_mesaj_coz(['metin' => is_string($m['aciklama'] ?? null) ? $m['aciklama'] : ''] + $m);
+    $veri = is_string($m['veri'] ?? null) ? $m['veri'] : '';
+    if ($veri === '' || strlen($veri) > (int)ceil(WA_DINLEYICI_RESIM_BAYT * 4 / 3) + 8) throw new InvalidArgumentException('Resim verisi eksik ya da çok büyük.');
+    $bayt = base64_decode($veri, true);
+    if ($bayt === false || $bayt === '' || strlen($bayt) > WA_DINLEYICI_RESIM_BAYT) throw new InvalidArgumentException('Resim verisi bozuk ya da çok büyük.');
+    $mime = wa_dinleyici_resim_turu($bayt);
+    if ($mime === '') throw new InvalidArgumentException('Desteklenmeyen resim türü (yalnız JPEG / PNG / WEBP).');
+    return [
+        'id' => $t['id'], 'grup_jid' => $t['grup_jid'], 'grup_adi' => $t['grup_adi'], 'gonderen' => $t['gonderen'],
+        'zaman' => $t['zaman'], 'aciklama' => mb_substr($t['metin'], 0, 1000, 'UTF-8'), 'mime' => $mime, 'bayt' => $bayt,
+    ];
+}
+
+/**
+ * Yapay zekânın okuduğu ham değerleri doğrular: geçerli Türk plakası, TR cep telefonu, harfli ad. Geçersiz = atılır.
+ * @return array<string,string> yalnız geçerli alanlar (tractor_plate, vehicle_plate, driver_name, driver_phone)
+ */
+function wa_dinleyici_resim_alanlari(array $okunan): array
+{
+    if (empty($okunan['arac_bilgisi_var'])) return [];
+    $o = [];
+    foreach (['tractor_plate', 'vehicle_plate'] as $k) {
+        $p = beyan_kalip_plakalar((string)($okunan[$k] ?? ''));
+        if ($p) $o[$k] = $p[0];
+    }
+    if (isset($o['tractor_plate'], $o['vehicle_plate']) && $o['tractor_plate'] === $o['vehicle_plate']) unset($o['vehicle_plate']);
+    $tel = beyan_kalip_telefon((string)($okunan['driver_phone'] ?? ''));
+    if ($tel !== '') $o['driver_phone'] = $tel;
+    $ad = trim((string)preg_replace('/[^\p{L}\s.\'-]+/u', ' ', (string)($okunan['driver_name'] ?? '')));
+    $ad = trim((string)preg_replace('/\s+/u', ' ', $ad), " .-'");
+    if (mb_strlen($ad, 'UTF-8') >= 3 && preg_match('/\p{L}{2}/u', $ad)) $o['driver_name'] = tr_buyuk(mb_substr($ad, 0, 80, 'UTF-8'));
+    return $o;
+}
+
+/** Resimden okunan alanların kısa özeti (kayıt metni ve inceleme notu için). */
+function wa_dinleyici_resim_ozet(array $alanlar): string
+{
+    $et = ['tractor_plate' => 'ÇEKİCİ', 'vehicle_plate' => 'DORSE', 'driver_name' => 'ŞOFÖR', 'driver_phone' => 'TEL'];
+    $p = [];
+    foreach ($et as $k => $e) if (($alanlar[$k] ?? '') !== '') $p[] = $e . ': ' . $alanlar[$k];
+    return implode(' · ', $p);
+}
+
+/**
+ * Resimden okunan alanları bir inceleme sonucuna (ai_result_json dizisi) birleştirir.
+ * Boş alan doldurulur ve "Kontrol et" işaretlenir; dolu alan farklıysa mesajdaki KORUNUR, fark not edilir.
+ */
+function wa_dinleyici_resim_sonuca_ekle(array $ai, array $alanlar, string $waMesajId): array
+{
+    $etiket = ['tractor_plate' => 'Çekici Plaka', 'vehicle_plate' => 'Dorse Plaka', 'driver_name' => 'Şoför Adı', 'driver_phone' => 'Şoför Telefonu'];
+    $form = is_array($ai['form_fields'] ?? null) ? $ai['form_fields'] : [];
+    $belirsiz = is_array($ai['uncertain_fields'] ?? null) ? $ai['uncertain_fields'] : [];
+    $farklar = is_array($ai['conflicts'] ?? null) ? $ai['conflicts'] : [];
+    $eklenen = [];
+    foreach ($alanlar as $k => $v) {
+        $mevcut = trim((string)($form[$k] ?? ''));
+        if ($mevcut === '') {
+            $form[$k] = $v;
+            $eklenen[] = $k;
+            if (!in_array($k, $belirsiz, true)) $belirsiz[] = $k;
+            continue;
+        }
+        $ayni = $k === 'driver_phone'
+            ? beyan_kalip_telefon_rakam($mevcut) === beyan_kalip_telefon_rakam($v)
+            : preg_replace('/[\s\-.]+/u', '', tr_buyuk($mevcut)) === preg_replace('/[\s\-.]+/u', '', tr_buyuk($v));
+        if (!$ayni) {
+            $farklar[] = 'Resimden okunan ' . $etiket[$k] . ' «' . $v . '», mesajdaki «' . $mevcut . '»; mesajdaki korundu.';
+            if (!in_array($k, $belirsiz, true)) $belirsiz[] = $k;
+        }
+    }
+    if ($eklenen) {
+        $farklar[] = 'Resimden eklendi: ' . implode(', ', array_map(static fn($k) => $etiket[$k], $eklenen)) . ' — resmi kontrol edin.';
+    }
+    $ai['form_fields'] = $form;
+    $ai['uncertain_fields'] = array_values(array_unique($belirsiz));
+    $ai['conflicts'] = array_values(array_unique($farklar));
+    $resimler = is_array($ai['resim'] ?? null) ? $ai['resim'] : [];
+    $resimler[] = ['wa_mesaj_id' => $waMesajId, 'alanlar' => $alanlar, 'eklenen' => $eklenen, 'zaman' => date('Y-m-d H:i:s')];
+    $ai['resim'] = $resimler;
+    return $ai;
+}
+
+/**
+ * Okunan alanları aynı gruptaki (aynı kullanıcı kuyruğu) son 12 saatin incelemesi bekleyen beyan mesajına iliştirir.
+ * Açıklamada parti no varsa önce o partinin mesajı aranır. Hedef yoksa "resim_bekliyor" kaydı açılır.
+ * @return array{bridge_message_id:int, yeni:bool}
+ */
+function wa_dinleyici_resim_ilistir(PDO $pdo, array $m, string $sohbet, array $alanlar, int $kullaniciId): array
+{
+    $sinir = date('Y-m-d H:i:s', time() - WA_DINLEYICI_RESIM_ESLE_SAAT * 3600);
+    $temel = "SELECT id, ai_result_json FROM cw_bridge_messages WHERE chat_name = ? AND user_id = ? AND status = 'parsed'
+              AND declaration_id IS NULL AND created_at >= ?";
+    $hedef = null;
+    $parti = (string)(beyan_kalip_coz($m['aciklama'])['fields']['party_no'] ?? '');
+    if ($parti !== '') {
+        $st = $pdo->prepare($temel . ' AND reference_key = ? ORDER BY id DESC LIMIT 1');
+        $st->execute([$sohbet, $kullaniciId, $sinir, $parti]);
+        $hedef = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+    if ($hedef === null) {
+        $st = $pdo->prepare($temel . ' ORDER BY id DESC LIMIT 1');
+        $st->execute([$sohbet, $kullaniciId, $sinir]);
+        $hedef = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+    $simdi = date('Y-m-d H:i:s');
+    if ($hedef !== null) {
+        $ai = json_decode((string)($hedef['ai_result_json'] ?? ''), true);
+        $ai = wa_dinleyici_resim_sonuca_ekle(is_array($ai) ? $ai : [], $alanlar, $m['id']);
+        $pdo->prepare('UPDATE cw_bridge_messages SET ai_result_json = ?, updated_at = ? WHERE id = ?')
+            ->execute([json_encode($ai, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $simdi, (int)$hedef['id']]);
+        return ['bridge_message_id' => (int)$hedef['id'], 'yeni' => false];
+    }
+    // Beyan mesajı henüz yok: resim kaydı açılır, sonraki beyan mesajı gelince birleştirilir
+    $metin = '[RESİM] ' . wa_dinleyici_resim_ozet($alanlar) . ($m['aciklama'] !== '' ? "\n" . $m['aciklama'] : '');
+    $hashes = cw_bridge_message_hashes($sohbet, $m['gonderen'], (string)$m['zaman'], 'resim:' . $m['id']);
+    $ai = wa_dinleyici_resim_sonuca_ekle([
+        'schema_version' => CW_BRIDGE_SCHEMA_VERSION, 'is_beyan' => false, 'confidence' => 0, 'field_confidence' => [],
+        'explanation' => 'Yalnız resimden okundu. Aynı gruptan ' . WA_DINLEYICI_RESIM_ESLE_SAAT . ' saat içinde gelen beyan mesajına eklenir.',
+        'form_fields' => ['raw_text' => $metin], 'items' => [], 'hks_matches' => [], 'validation_errors' => [],
+        'missing_required' => [], 'uncertain_fields' => [], 'conflicts' => [],
+    ], $alanlar, $m['id']);
+    $pdo->prepare("INSERT INTO cw_bridge_messages
+        (user_id, token_id, chat_name, chat_type, source_message_id, sender_name, message_timestamp, raw_text, normalized_hash, text_hash,
+         status, ai_provider, ai_model, ai_confidence, ai_result_json, created_at, updated_at)
+        VALUES (?, NULL, ?, 'group', ?, ?, ?, ?, ?, ?, 'resim_bekliyor', 'gemini', NULL, 0, ?, ?, ?)")
+        ->execute([
+            $kullaniciId, $sohbet, mb_substr($m['id'], 0, 180), $m['gonderen'] ?: null, date('d.m.Y H:i', $m['zaman']), $metin,
+            $hashes['normalized_hash'], $hashes['text_hash'], json_encode($ai, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $simdi, $simdi,
+        ]);
+    return ['bridge_message_id' => (int)$pdo->lastInsertId(), 'yeni' => true];
+}
+
+/**
+ * Yeni ayrıştırılan beyan mesajına, aynı gruptan son 12 saatte gelmiş ve metin bekleyen EN SON resim kaydını ekler.
+ * Resim kaydı 'resim_birlesti' olur. Döner: birleşen resim kaydının kimliği ya da null.
+ */
+function wa_dinleyici_bekleyen_resmi_bagla(PDO $pdo, int $bridgeId): ?int
+{
+    $st = $pdo->prepare('SELECT id, chat_name, user_id, ai_result_json FROM cw_bridge_messages WHERE id = ?');
+    $st->execute([$bridgeId]);
+    $beyan = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$beyan) return null;
+    $st = $pdo->prepare("SELECT id, ai_result_json FROM cw_bridge_messages WHERE chat_name = ? AND user_id = ? AND status = 'resim_bekliyor'
+        AND created_at >= ? AND id <> ? ORDER BY id DESC LIMIT 1");
+    $st->execute([(string)$beyan['chat_name'], (int)$beyan['user_id'], date('Y-m-d H:i:s', time() - WA_DINLEYICI_RESIM_ESLE_SAAT * 3600), $bridgeId]);
+    $resim = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$resim) return null;
+    $rai = json_decode((string)$resim['ai_result_json'], true);
+    $son = is_array($rai['resim'] ?? null) ? end($rai['resim']) : null;
+    if (!is_array($son) || !is_array($son['alanlar'] ?? null)) return null;
+    $ai = json_decode((string)$beyan['ai_result_json'], true);
+    $ai = wa_dinleyici_resim_sonuca_ekle(is_array($ai) ? $ai : [], $son['alanlar'], (string)($son['wa_mesaj_id'] ?? ''));
+    $simdi = date('Y-m-d H:i:s');
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('UPDATE cw_bridge_messages SET ai_result_json = ?, updated_at = ? WHERE id = ?')
+            ->execute([json_encode($ai, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $simdi, $bridgeId]);
+        $rai['birlestigi'] = $bridgeId;
+        $pdo->prepare("UPDATE cw_bridge_messages SET status = 'resim_birlesti', ai_result_json = ?, updated_at = ? WHERE id = ? AND status = 'resim_bekliyor'")
+            ->execute([json_encode($rai, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $simdi, (int)$resim['id']]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    return (int)$resim['id'];
+}
+
+/**
+ * Dinleyiciden gelen resim. Grup kapalı / dinleyici durdurulmuş / resim okuma kapalıysa HİÇBİR şey saklanmaz.
+ * @return array{durum:string,bridge_message_id?:int|null}
+ */
+function wa_dinleyici_resim_isle(PDO $pdo, array $ham, ?AIParserService $ai = null): array
+{
+    $m = wa_dinleyici_resim_coz($ham);
+    $ayar = wa_dinleyici_ayar($pdo) ?? [];
+    if (($ayar['durum_istek'] ?? 'dur') !== 'calis') return ['durum' => 'durduruldu'];
+    $gst = $pdo->prepare('SELECT grup_adi, aktif FROM wa_dinleyici_gruplar WHERE grup_jid = ?');
+    $gst->execute([$m['grup_jid']]);
+    $grup = $gst->fetch(PDO::FETCH_ASSOC);
+    if (!$grup || (int)$grup['aktif'] !== 1) return ['durum' => 'grup_kapali'];
+    if (!wa_dinleyici_resim_kolon_var($pdo) || (int)($ayar['resim_okuma'] ?? 0) !== 1) return ['durum' => 'resim_kapali'];
+
+    $mst = $pdo->prepare('SELECT * FROM wa_dinleyici_mesajlar WHERE wa_mesaj_id = ?');
+    $mst->execute([$m['id']]);
+    $kayit = $mst->fetch(PDO::FETCH_ASSOC) ?: null;
+    $takili = $kayit !== null && $kayit['durum'] === 'isleniyor'
+        && (time() - (strtotime((string)$kayit['updated_at']) ?: 0)) >= WA_DINLEYICI_ISLENIYOR_SN;
+    $yenidenDene = $kayit !== null && ((($kayit['durum'] === 'hata') && (int)$kayit['deneme'] < WA_DINLEYICI_DENEME_AZAMI) || $takili);
+    if ($kayit !== null && !$yenidenDene) {
+        return ['durum' => 'zaten', 'kayit_durum' => (string)$kayit['durum'], 'bridge_message_id' => $kayit['bridge_message_id'] !== null ? (int)$kayit['bridge_message_id'] : null];
+    }
+    $kullaniciId = (int)($ayar['kullanici_id'] ?? 0);
+    if ($kullaniciId <= 0) throw new WaDinleyiciBekle('Mesajların düşeceği kullanıcı seçilmemiş (WhatsApp Beyan › Ayarlar).');
+
+    // Günlük sınır (maliyet): bugün okunan resim sayısı
+    $gst = $pdo->prepare("SELECT COUNT(*) FROM wa_dinleyici_mesajlar WHERE durum IN ('resim_okundu', 'resim_yok') AND created_at >= ?");
+    $gst->execute([date('Y-m-d 00:00:00')]);
+    if ((int)$gst->fetchColumn() >= WA_DINLEYICI_RESIM_GUNLUK) return ['durum' => 'resim_sinir'];
+
+    $simdi = date('Y-m-d H:i:s');
+    if ($kayit === null) {
+        try {
+            $pdo->prepare("INSERT INTO wa_dinleyici_mesajlar (wa_mesaj_id, grup_jid, mesaj_zamani, durum, aday_puan, created_at, updated_at) VALUES (?, ?, ?, 'isleniyor', 0, ?, ?)")
+                ->execute([$m['id'], $m['grup_jid'], date('Y-m-d H:i:s', $m['zaman']), $simdi, $simdi]);
+        } catch (PDOException $e) {
+            return ['durum' => 'zaten', 'kayit_durum' => 'isleniyor', 'bridge_message_id' => null];
+        }
+    } else {
+        $pdo->prepare("UPDATE wa_dinleyici_mesajlar SET durum = 'isleniyor', updated_at = ? WHERE id = ?")->execute([$simdi, (int)$kayit['id']]);
+    }
+
+    $durum = 'hata'; $bridgeId = null; $hataMetni = null;
+    try {
+        $ai ??= cw_bridge_gemini_servisi($pdo);
+        if ($ai === null) {
+            $hataMetni = 'Resim okuma için Gemini anahtarı tanımlı değil (WhatsApp Beyan › Ayarlar › Yapay zekâ).';
+        } else {
+            $alanlar = wa_dinleyici_resim_alanlari($ai->aracResmiOku($m['bayt'], $m['mime'], $m['aciklama']));
+            if (!$alanlar) {
+                $durum = 'resim_yok';
+            } else {
+                $sohbet = $m['grup_adi'] !== '' ? $m['grup_adi'] : ((string)$grup['grup_adi'] !== '' ? (string)$grup['grup_adi'] : $m['grup_jid']);
+                $bag = wa_dinleyici_resim_ilistir($pdo, $m, mb_substr($sohbet, 0, 180, 'UTF-8'), $alanlar, $kullaniciId);
+                $bridgeId = $bag['bridge_message_id'];
+                $durum = 'resim_okundu';
+            }
+        }
+    } catch (AIParserException $e) {
+        $hataMetni = 'Resim okunamadı: ' . $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('[wa_dinleyici] resim: ' . get_class($e));
+        $hataMetni = 'Resim işlenirken beklenmeyen hata.';
+    }
+    unset($m['bayt']);
+    $pdo->prepare('UPDATE wa_dinleyici_mesajlar SET durum = ?, bridge_message_id = ?, hata = ?, deneme = deneme + ?, updated_at = ? WHERE wa_mesaj_id = ?')
+        ->execute([$durum, $bridgeId, $hataMetni !== null ? mb_substr($hataMetni, 0, 500, 'UTF-8') : null, $durum === 'hata' ? 1 : 0, date('Y-m-d H:i:s'), $m['id']]);
+    $pdo->prepare('UPDATE wa_dinleyici_ayar SET son_mesaj = ? WHERE id = 1')->execute([date('Y-m-d H:i:s')]);
+    return ['durum' => $durum, 'bridge_message_id' => $bridgeId];
 }

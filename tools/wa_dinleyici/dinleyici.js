@@ -9,7 +9,8 @@
 //   • HİÇ mesaj göndermez, yanıtlamaz, tepki bırakmaz, okundu İŞARETLEMEZ (bu dosyada ve lib/ altında
 //     gönderen hiçbir whatsapp-web.js çağrısı yok — scripts/wa_dinleyici_js_smoke.js bunu denetler).
 //   • Kişisel sohbetler ve seçilmemiş gruplar siteye HİÇ gönderilmez (burada düşürülür).
-//   • Medya dosyası indirilmez; yalnız açıklama metni gider.
+//   • Medya dosyası indirilmez; yalnız açıklama metni gider. TEK İSTİSNA (1.2.0): site "resim okuma"yı açtıysa
+//     dinlenen gruptaki RESİM gönderim anında okunur (downloadMedia = yalnız okuma), siteye gönderilir; diske yazılmaz.
 // Kurulum ve işletim: BENIOKU.md. Windows sunucuda SEBO Köprü programının WhatsApp sekmesi bu dosyayı gizli
 // çalıştırır ve şu ortam değişkenleriyle yönetir (hepsi isteğe bağlı; elle çalıştırmada gerekmez):
 //   WA_DINLEYICI_SITE / _ANAHTAR   site ucu ve anahtar (ayar.json yerine)
@@ -24,9 +25,9 @@ const path = require('path');
 const { Site } = require('./lib/site');
 const { Kuyruk } = require('./lib/kuyruk');
 const { birTur } = require('./lib/isci');
-const { mesajYuku, mesajKimligi, grupKimligi, grupListesi } = require('./lib/mesaj');
+const { mesajYuku, mesajKimligi, grupKimligi, grupListesi, resimYuku, resimVerisi } = require('./lib/mesaj');
 
-const SURUM = '1.1.0';
+const SURUM = '1.2.0';
 const KOK = __dirname;
 
 // ── Ayar ──────────────────────────────────────────────────
@@ -116,6 +117,7 @@ async function main(deps = {}) {
     istemci: 'BASLIYOR', qr: '', numara: '', waweb: '',
     komut: 'dur', aktif: new Set(), grupAdlari: new Map(),
     hazir: false, telafiYapildi: false, aralikSn: 60, telafiSaat: 24,
+    resim: false,   // 1.2.0: site resim okumayı açtı mı (nabız yanıtı)
   };
 
   // authStrategy her istemcide YENİ kurulur (LocalAuth örneği kurulduğu istemciye bağlanır).
@@ -169,6 +171,8 @@ async function main(deps = {}) {
     aktifGuncelle(r.yanit.gruplar);
     durum.aralikSn = Math.max(30, Math.min(600, Number(r.yanit.aralik_sn) || 60));
     durum.telafiSaat = Math.max(1, Math.min(72, Number(r.yanit.telafi_saat) || 24));
+    if ((r.yanit.resim === true) !== durum.resim) log('Resim okuma: ' + (r.yanit.resim === true ? 'açık' : 'kapalı'));
+    durum.resim = r.yanit.resim === true;
     if (eskiKomut !== durum.komut) {
       log('Komut değişti: ' + durum.komut);
       if (durum.komut === 'calis') durum.telafiYapildi = false;
@@ -226,6 +230,7 @@ async function main(deps = {}) {
           if (!(m.timestamp >= sinir)) continue;
           const yuk = mesajYuku(m, durum.aktif, durum.grupAdlari);
           if (yuk && kuyruk.ekle({ islem: 'mesaj', mesaj: yuk })) eklenen++;
+          if (resimKuyrukla(m)) eklenen++;
         }
       } catch (e) {
         log('Telafi: grup okunamadı', { grup: jid, hata: e.message });
@@ -239,7 +244,44 @@ async function main(deps = {}) {
     const yuk = mesajYuku(msg, durum.aktif, durum.grupAdlari);
     // Günlüğe yalnız grup adı yazılır (mesaj metni ve gönderen YAZILMAZ).
     if (yuk && kuyruk.ekle({ islem: 'mesaj', mesaj: yuk })) log('Mesaj alındı', { grup: yuk.grup_adi || yuk.grup_jid });
+    const rg = resimKuyrukla(msg);
+    if (rg) log('Resim alındı', { grup: rg });
   }
+
+  // 1.2.0: resim yalnız site açtıysa kuyruğa girer; kuyruğa kimlik yazılır, resim baytı YAZILMAZ. Döner: grup adı ya da ''.
+  function resimKuyrukla(msg) {
+    if (!durum.resim) return '';
+    const yuk = resimYuku(msg, durum.aktif, durum.grupAdlari);
+    return yuk && kuyruk.ekle({ islem: 'resim', mesaj: yuk }) ? (yuk.grup_adi || yuk.grup_jid) : '';
+  }
+
+  // Gönderim anında resmi okur (yalnız okuma; WhatsApp'a bir şey gitmez). Okunamazsa öğe atlanır (sıra tıkanmaz);
+  // bağlantı yokken atlanan resim yeniden bağlanınca telafi taramasıyla tekrar kuyruğa girer.
+  async function resimHazirla(oge) {
+    if (!durum.resim) return { atla: 'kapali' };
+    if (!client || !durum.hazir) return { atla: 'istemci_hazir_degil' };
+    let msg = null;
+    try { msg = await client.getMessageById(oge.mesaj.id); } catch (e) { msg = null; }
+    if (!msg || !resimYuku(msg, durum.aktif, durum.grupAdlari)) return { atla: 'bulunamadi' };
+    let medya = null;
+    try { medya = await msg.downloadMedia(); } catch (e) { return { atla: 'indirilemedi' }; }
+    const v = resimVerisi(medya);
+    if (v.atla) return v;
+    return { oge: { islem: 'resim', mesaj: { ...oge.mesaj, veri: v.veri, tur: v.tur } } };
+  }
+
+  // İşçinin kullandığı site: resim öğesi gönderilmeden hemen önce okunur.
+  const isciSite = {
+    istek: async (oge) => {
+      if (!oge || oge.islem !== 'resim') return site.istek(oge);
+      const h = await resimHazirla(oge);
+      if (h.atla) {
+        log('Resim atlandı', { neden: h.atla, grup: (oge.mesaj && (oge.mesaj.grup_adi || oge.mesaj.grup_jid)) || '' });
+        return { kod: 200, yanit: { ok: true, durum: 'resim_atlandi' } };
+      }
+      return site.istek(h.oge);
+    },
+  };
 
   // ── Hazır bekçisi ──
   // whatsapp-web.js bazen oturumu geri yükler ("authenticated") ama "ready" hiç gelmez (2026-12, 1.34.8'de
@@ -345,7 +387,7 @@ async function main(deps = {}) {
     const bilgi = { hataSayisi: 0 };
     for (;;) {
       try {
-        const t = await birTur(kuyruk, site, bilgi, log);
+        const t = await birTur(kuyruk, isciSite, bilgi, log);
         if (t.durum === 'tamam' && t.yanit && t.yanit.durum === 'durduruldu') durum.komut = 'dur';
         if (t.bekleMs) await bekle(t.bekleMs);
       } catch (e) {

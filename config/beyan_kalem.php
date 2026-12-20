@@ -550,6 +550,15 @@ function beyan_kalem_sayi_cikti(?float $v): int|float|null {
  * (kg tam sayıysa int, aksi halde float; bulunamayan null).
  */
 function beyan_kalem_metinden(string $metin, array $katalogUrunler = []): array {
+    $out = beyan_kalem_metin_bloklari($metin, $katalogUrunler);
+    return count($out) >= 2 ? $out : [];
+}
+
+/**
+ * v685: beyan_kalem_metinden'in blok sayısı sınırı OLMAYAN hâli — tek "<N> PALET <ÜRÜN>" bloğu da döner
+ * (beyan kalıbı tek ürünlü mesajın ürününü buradan alır). Kalem biçimi beyan_kalem_metinden ile aynı.
+ */
+function beyan_kalem_metin_bloklari(string $metin, array $katalogUrunler = []): array {
     $satirlar = preg_split('/\R/u', $metin) ?: [];
     $bloklar = [];
     $cur = null;
@@ -612,7 +621,7 @@ function beyan_kalem_metinden(string $metin, array $katalogUrunler = []): array 
         $isle($s, $cur);
     }
     if ($cur !== null) $bloklar[] = $cur;
-    if (count($bloklar) < 2) return [];
+    if (!$bloklar) return [];
 
     // Bilinen ürünler: yerleşik + katalog (sözcük dizisi, uzun olan önce)
     $bilinen = [];

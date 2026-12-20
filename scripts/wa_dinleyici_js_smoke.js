@@ -6,7 +6,7 @@
 //   2) Uçtan uca: dinleyici.js main() + sahte whatsapp-web.js istemcisi → GERÇEK PHP ucu (scripts/_wa_dinleyici_kopru.php:
 //      wa_dinleyici_istek + cw_bridge_process_message + sahte AI). QR → panel · gruplar · durdurulmuşken hiçbir şey ·
 //      başlatınca telafi · canlı mesaj → inceleme bekliyor · kapalı grup/kişisel sohbet siteye GİTMEZ · düzenleme/silme · kopma.
-//   3) Statik: dinleyici WhatsApp'a hiçbir şey GÖNDERMEZ (sendMessage/sendSeen/reply/react… yok).
+//   3) Statik: dinleyici WhatsApp'a hiçbir şey GÖNDERMEZ (sendMessage/sendSeen/reply/react… yok); downloadMedia yalnız resimHazirla'da (v685).
 // Kullanım: node scripts/wa_dinleyici_js_smoke.js
 // =========================================================
 const assert = require('assert');
@@ -20,7 +20,7 @@ const { EventEmitter } = require('events');
 const KOK = path.resolve(__dirname, '..');
 const ARAC = path.join(KOK, 'tools', 'wa_dinleyici');
 const { imzala, sayacUretici } = require(path.join(ARAC, 'lib', 'imza'));
-const { mesajKimligi, grupKimligi, mesajYuku, mesajMetni, grupListesi } = require(path.join(ARAC, 'lib', 'mesaj'));
+const { mesajKimligi, grupKimligi, mesajYuku, mesajMetni, grupListesi, resimYuku, resimVerisi } = require(path.join(ARAC, 'lib', 'mesaj'));
 const { Kuyruk } = require(path.join(ARAC, 'lib', 'kuyruk'));
 const { Site, kuyrukKarari } = require(path.join(ARAC, 'lib', 'site'));
 const { birTur } = require(path.join(ARAC, 'lib', 'isci'));
@@ -76,6 +76,15 @@ const OZEL = '905550000001@c.us';
   ok('yük: düzenlemede yeni metin', mesajYuku(m1, aktif, adlar, 'YENİ METİN').metin === 'YENİ METİN');
   const gl = grupListesi([{ isGroup: true, id: { _serialized: G1 }, name: 'A', participants: [1, 2] }, { isGroup: false, id: { _serialized: OZEL }, name: 'KİŞİ' }, { isGroup: true, id: { $1: G2 }, name: 'B' }]);
   ok('grup listesi: yalnız gruplar, $1 kimliği de', gl.length === 2 && gl[0].uye === 2 && gl[1].jid === G2, gl);
+  // v685: resim yükü (kuyruğa giden) baytı TAŞIMAZ; yalnız aktif gruptaki resim; büyük resim düşer
+  const rm = { id: { _serialized: 'false_' + G1 + '_R1' }, from: G1, type: 'image', body: ' 61-285 PARTİ ', timestamp: 1766000000, _data: { size: 120000, notifyName: 'OPERASYON' } };
+  const ry = resimYuku(rm, aktif, adlar);
+  ok('resim yükü: kimlik + grup + açıklama, bayt (veri) YOK', ry && ry.id === 'false_' + G1 + '_R1' && ry.aciklama === '61-285 PARTİ' && !('veri' in ry) && !('tur' in ry), ry);
+  ok('resim yükü: seçilmemiş grup / metin mesajı / 3 MB üstü → null', resimYuku({ ...rm, from: G2 }, aktif, adlar) === null && resimYuku({ ...rm, type: 'chat' }, aktif, adlar) === null
+    && resimYuku({ ...rm, _data: { size: 3000001 } }, aktif, adlar) === null);
+  ok('resim verisi: jpeg/png/webp kabul, başka tür / boş / büyük atlanır', resimVerisi({ mimetype: 'image/jpeg; x=y', data: 'QUJD' }).tur === 'image/jpeg'
+    && resimVerisi({ mimetype: 'video/mp4', data: 'QUJD' }).atla === 'tur' && resimVerisi(null).atla === 'indirilemedi'
+    && resimVerisi({ mimetype: 'image/png', data: 'A'.repeat(4000004) }).atla === 'buyuk');
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wad-'));
   const kd = path.join(tmp, 'k', 'kuyruk.json');
@@ -190,12 +199,23 @@ const OZEL = '905550000001@c.us';
         { isGroup: false, id: { _serialized: OZEL }, name: 'KİŞİ' }];
     }
     async getChatById(jid) { return { fetchMessages: async () => sohbetMesajlari[jid] || [] }; }
+    async getMessageById(id) { return resimMesajlari[id] || null; }
     async destroy() { kapatilan.push(this.no); }
     // Gönderen çağrılar: dinleyici bunlara HİÇ dokunmamalı
     async sendMessage() { gonderimCagrilari.push('sendMessage'); }
     async sendSeen() { gonderimCagrilari.push('sendSeen'); }
   }
   class SahteLocalAuth { constructor(o) { this.o = o; } }
+  // v685: resim mesajları (getMessageById ile bulunur; downloadMedia yalnız okuma — çağrılar sayılır)
+  const PNG_B64 = Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), Buffer.alloc(64)]).toString('base64');
+  const indirilen = [];
+  const resimMesajlari = {};
+  const resimMesaji = (son, mime) => {
+    const m = { id: { _serialized: 'false_' + G1 + '_' + son }, from: G1, type: 'image', body: '', timestamp: Math.floor(Date.now() / 1000), _data: { size: 2000, notifyName: 'OPERASYON' },
+      downloadMedia: async () => { indirilen.push(son); return { mimetype: mime, data: PNG_B64 }; } };
+    resimMesajlari[m.id._serialized] = m;
+    return m;
+  };
 
   const { main, SURUM, ayarOku } = require(path.join(ARAC, 'dinleyici.js'));
   const gunluk = [];
@@ -254,6 +274,25 @@ const OZEL = '905550000001@c.us';
   ok('düzenleme ve "herkesten silme" işaretlenir', !!s, s && s.mesajlar);
   ok('düzenleme AI\'ı yeniden çağırmaz', s && s.ai === 2, s && s.ai);
   ok('kapalı gruptaki silme gönderilmez', !istekler.includes('silme') || istekler.filter((x) => x === 'silme').length === 1, istekler);
+
+  // v685: resim okuma kapalıyken resim kuyruğa girmez / indirilmez; açılınca okunur ve son beyan mesajına eklenir
+  istemci.emit('message_create', resimMesaji('RKAPALI', 'image/png'));
+  await bekle(300);
+  ok('resim okuma KAPALI: resim siteye gitmez, indirilmez', !istekler.includes('resim') && indirilen.length === 0, { istekler: istekler.slice(-5), indirilen });
+  await kopru({ komut: 'resim_ac' });
+  istemci.emit('ready');   // nabız → site "resim: açık" der
+  await kadar(async () => (gunluk.some((g) => g.includes('Resim okuma: açık')) ? true : null));
+  ok('nabız yanıtı resim okumayı açar (günlükte)', gunluk.some((g) => g.includes('Resim okuma: açık')), gunluk.slice(-5));
+  istemci.emit('message_create', resimMesaji('RTABLO', 'image/png'));
+  s = await kadar(async () => { const v = await sorgu(); return v.mesajlar.some((m) => m.wa_mesaj_id.endsWith('_RTABLO') && m.durum === 'resim_okundu') ? v : null; });
+  ok('resim açıkken: gönderim anında indirilir, Gemini okur → "resim_okundu"', !!s && indirilen.includes('RTABLO') && s.gorsel === 1, s && { m: s.mesajlar.slice(-2), g: s.gorsel });
+  ok('resimden okunan çekici/dorse/şoför/telefon son beyan mesajına eklendi', s && s.resim_birlesen >= 1, s && s.resim_birlesen);
+  istemci.emit('message_create', resimMesaji('RVIDEO', 'video/mp4'));
+  await kadar(async () => (gunluk.some((g) => g.includes('Resim atlandı') && g.includes('"neden":"tur"')) ? true : null));
+  s = await sorgu();
+  ok('desteklenmeyen tür: indirilir ama siteye GÖNDERİLMEZ (atlanır, sıra tıkanmaz)', indirilen.includes('RVIDEO') && !s.mesajlar.some((m) => m.wa_mesaj_id.endsWith('_RVIDEO')) && s.gorsel === 1, { g: s.gorsel });
+  ok('resim baytı kuyruk dosyasına YAZILMAZ', !fs.readFileSync(path.join(tmp, 'veri', 'kuyruk.json'), 'utf8').includes(PNG_B64.slice(0, 12)));
+  ok('günlük: resim içeriği/açıklaması yazılmaz', !gunluk.some((g) => g.includes(PNG_B64.slice(0, 12)) || g.includes('55ASY69')));
 
   ok('hazır bekçisi: "Doğrulandı"dan hemen sonra "Hazır" gelince istemci yeniden kurulmaz', kurulum === 1 && kapatilan.length === 0, { kurulum, kapatilan });
   istemci.emit('disconnected', 'NAVIGATION');
@@ -328,7 +367,12 @@ const OZEL = '905550000001@c.us';
   console.log('\n=== 3. Statik ===');
   const kaynak = ['dinleyici.js', ...fs.readdirSync(path.join(ARAC, 'lib')).map((f) => 'lib/' + f)]
     .map((f) => fs.readFileSync(path.join(ARAC, f), 'utf8').replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')).join('\n');
-  ok('kaynakta gönderen hiçbir WhatsApp çağrısı yok', !/\.(sendMessage|sendSeen|reply|react|forward|sendPresenceAvailable|sendStateTyping|markUnread|archive|pin|mute|delete|downloadMedia|setStatus|createGroup|acceptInvite|leave)\s*\(/.test(kaynak));
+  ok('kaynakta gönderen hiçbir WhatsApp çağrısı yok', !/\.(sendMessage|sendSeen|reply|react|forward|sendPresenceAvailable|sendStateTyping|markUnread|archive|pin|mute|delete|setStatus|createGroup|acceptInvite|leave)\s*\(/.test(kaynak));
+  const indirme = kaynak.match(/\.downloadMedia\s*\(/g) || [];
+  const dj2 = fs.readFileSync(path.join(ARAC, 'dinleyici.js'), 'utf8');
+  const hazirla = (dj2.match(/async function resimHazirla\([\s\S]*?\n  \}/) || [''])[0];
+  ok('downloadMedia (yalnız okuma) TEK yerde: resimHazirla, resim okuma açıkken', indirme.length === 1 && /\.downloadMedia\s*\(/.test(hazirla) && /if \(!durum\.resim\)/.test(hazirla), { adet: indirme.length });
+  ok('resimHazirla diske dokunmaz (fs yok; bayt yalnız bellekte siteye gider)', hazirla !== '' && !/\bfs\./.test(hazirla));
   const paket = JSON.parse(fs.readFileSync(path.join(ARAC, 'package.json'), 'utf8'));
   ok('whatsapp-web.js sürümü SABİT (^/~ yok)', /^\d+\.\d+\.\d+$/.test(paket.dependencies['whatsapp-web.js']), paket.dependencies);
   const gi = fs.readFileSync(path.join(KOK, '.gitignore'), 'utf8');

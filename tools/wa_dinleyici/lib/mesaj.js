@@ -71,6 +71,41 @@ function mesajYuku(msg, aktif, grupAdlari, metinYerine) {
   };
 }
 
+// v685: araç resmi (Excel tablosu görüntüsü: plaka / şoför / telefon). Yalnız site resim okumayı açtıysa kuyruğa
+// girer; kuyruğa resmin KENDİSİ yazılmaz (yalnız kimlik). Baytlar gönderim anında indirilir ve diske yazılmaz.
+const RESIM_TURLERI = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const RESIM_AZAMI_BAYT = 3000000;
+
+/** Resim mesajının kuyruk yükü (bayt YOK) ya da null. */
+function resimYuku(msg, aktif, grupAdlari) {
+  if (!msg || String(msg.type || '') !== 'image') return null;
+  const grup = grupKimligi(msg);
+  if (!grup || !aktif || !aktif.has(grup)) return null;
+  if (msg.isStatus || msg.broadcast) return null;
+  const id = mesajKimligi(msg);
+  if (id.length < 6) return null;
+  const boyut = msg._data && Number(msg._data.size);
+  if (Number.isFinite(boyut) && boyut > RESIM_AZAMI_BAYT) return null;
+  const gonderen = (msg._data && typeof msg._data.notifyName === 'string') ? msg._data.notifyName : '';
+  return {
+    id,
+    grup_jid: grup,
+    grup_adi: (grupAdlari && grupAdlari.get(grup)) || '',
+    gonderen: gonderen.slice(0, 150),
+    zaman: Number.isFinite(msg.timestamp) ? Math.floor(msg.timestamp) : Math.floor(Date.now() / 1000),
+    aciklama: (typeof msg.body === 'string' ? msg.body : '').trim().slice(0, 1000),
+  };
+}
+
+/** downloadMedia() sonucunu doğrular → {veri, tur} ya da {atla: neden}. */
+function resimVerisi(medya) {
+  if (!medya || typeof medya.data !== 'string' || !medya.data) return { atla: 'indirilemedi' };
+  const tur = String(medya.mimetype || '').split(';')[0].trim().toLowerCase();
+  if (!RESIM_TURLERI.has(tur)) return { atla: 'tur' };
+  if (Math.floor(medya.data.length * 3 / 4) > RESIM_AZAMI_BAYT) return { atla: 'buyuk' };
+  return { veri: medya.data, tur };
+}
+
 /** getChats() sonucundan grup listesi. */
 function grupListesi(sohbetler) {
   const out = [];
@@ -85,4 +120,5 @@ function grupListesi(sohbetler) {
   return out;
 }
 
-module.exports = { kimlikMetni, mesajKimligi, grupKimligi, mesajMetni, mesajYuku, grupListesi, ISLENEN_TURLER };
+module.exports = { kimlikMetni, mesajKimligi, grupKimligi, mesajMetni, mesajYuku, grupListesi, ISLENEN_TURLER,
+  resimYuku, resimVerisi, RESIM_TURLERI, RESIM_AZAMI_BAYT };
