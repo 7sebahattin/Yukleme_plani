@@ -56,10 +56,15 @@ Ajanlar worktree'de çalışır, commit eder, PUSH ETMEZ; yönetici (ana oturum)
 Limit kesilirse: `git worktree list` ile ajan dallarını bul, commit'lenmemiş iş varsa ajanı SendMessage ile sürdür ya da elle bitir.
 
 ## Fazlar
-- [~] F0 Çeviri kaldırma: senkron/cron/sağlayıcı BİTTİ (43793d5). mail.php + mail_view.php çeviri parçaları F5'te (mail.php şu an mail_translate.php'yi require ediyor → F5'e kadar bu dalda kırık, PR taslak). mail_outbox → F4 ajanı, mail_hesaplar → F1 ajanı.
-- [ ] F1 Kişisel hesap modeli: `mail_gorunur_hesap_idleri` = sahip olunan hesaplar (yönetici dahil yalnız kendi); mail_hesaplar.php herkese (`mail.read`) kendi hesabını ekle/düzenle; "Sipariş taramasına aç"; sipariş aday sorgusu `siparis_tara=1` hesaplar (kullanıcı görünürlüğünden bağımsız); "Maili aç" sahip değilse uyarı.
-- [ ] F2 IMAP yazma katmanı `config/mail_imap_yaz.php` (LIST+SPECIAL-USE+ad yedeği, SELECT, UID STORE, UID MOVE / COPY+STORE+UID EXPUNGE, STATUS) + sahte sunucu + testler.
-- [ ] F3 Çok klasör senkronu (mail_folders; gelen-türü süzgeci; bayrak tazeleme; silineni işaretle) — bütçe payı.
-- [ ] F4 Giden: yeni/cevap/tümü/ilet, çoklu To/Cc/Bcc, multipart/mixed ek, iletilen ekleri IMAP'tan al, Taslak klasörüne APPEND, Doğrudan Gönder.
-- [ ] F5 Arayüz: üst hesap sekmeleri, klasör ağacı, liste (seçim/toplu), okuyucu araç çubuğu (Yanıtla/Tümünü yanıtla/İlet/Sil/Taşı/Okunmadı yap/Beyan Taslağı), yaz penceresi; mobil tek panel; tasarim-sistemi kontrolü.
-- [ ] F6 Testler + `_tasarim_kontrol.js` + belgeler (skill mail-merkezi, MAIL_OPERATIONS) + sürüm artır + PR.
+- [x] F0 Çeviri kaldırma (sağlayıcı, senkron/cron, ekran, giden kutusu, hesaplar).
+- [x] F1 Kişisel hesap modeli (`owner_user_id`, `mail_kisisel_mi`, `mail_siparis_hesap_idleri`, Mail Hesapları herkese, "Sipariş taramasına aç", "Mail size ait değil").
+- [x] F2 IMAP yazma katmanı `config/mail_imap_yaz.php` + sahte sunucu + `mail_imap_yaz_smoke`.
+- [x] F3 Çok klasör senkronu + kullanıcı işlemleri `config/mail_klasor.php` (`mail_klasor_smoke`).
+- [x] F4 Giden `config/mail_yaz.php` (yeni/yanıt/tümü/ilet, Cc/Bcc, ek, taslak, doğrudan gönder; `mail_yaz_smoke`).
+- [x] F5 Arayüz `mail.php` + `config/mail_webmail.php` + `assets/mail.css/js` (`mail_ui_smoke.php` + `mail_ui_smoke.js`, `_tasarim_kontrol.js` temiz).
+- [x] F6 Testler + belgeler (skill, MAIL_OPERATIONS §7–8, CLAUDE.md) + sürüm + PR.
+
+## Sahibe açık sorular (F1 ajanı; tahmin edilmedi)
+1. Siparişler/Frugro Ayarlar'daki "Taranacak posta kutuları" seçimi kalsın mı? Şu an iki koşul: sahibin işaretlemesi VE yöneticinin ayarda seçmesi. Yoksa işaretli hesaplar otomatik mi taransın?
+2. OGL/Frugro ayar listesinde yönetici taramaya açık başkalarının kutu etiketini/adresini görüyor; cron uyarısında hata alan hesap etiketi çıkabiliyor. Kabul mü?
+3. Yönetici başkalarının senkron hata günlüğünü göremiyor. Doğru mu?

@@ -105,6 +105,9 @@ html[data-theme="dark"] .mail-k.aktif { color: var(--text); }
 .mail-okuyucu-bos { color: var(--muted); text-align: center; padding: 48px 10px; }
 .mail-okuyucu-arac { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 10px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
 .mail-arac-form { gap: 6px; }
+/* Okuyucu ikincil işlemleri (okundu/yıldız/sil/cevaplandı) ikon + ipucu; yazı yalnız çok geniş ekranda */
+.mail-arac-form .mail-gizli-dar { display: none; }
+@media (min-width: 1600px) { .mail-arac-form .mail-gizli-dar { display: inline; } }
 .mail-okuyucu-konu { font-size: 1.15rem; margin: 4px 0 8px; overflow-wrap: anywhere; }
 .mail-meta { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 2px 10px; margin: 0 0 10px; font-size: .86rem; }
 .mail-meta dt { color: var(--muted); }
@@ -142,7 +145,7 @@ html[data-theme="dark"] .mail-govde { background: #161d27; color-scheme: dark; }
 
 /* ───── Mobil (<768): tek panel ───── */
 @media (max-width: 767px) {
-    .mail input, .mail select, .mail textarea { font-size: 16px; }   /* iOS zoom önleme */
+    .mail input, .mail select, .mail textarea, .mail-yaz input[type=text], .mail-yaz textarea, .mail-yaz select { font-size: 16px; }   /* iOS zoom önleme */
     .mail-js .mail-klasor-ac { display: flex; }
     .mail-js .mail-klasorler:not(.acik) .mail-k-liste { display: none; }
     .mail-klasorler.acik .mail-k-liste { margin-top: 6px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
@@ -151,6 +154,8 @@ html[data-theme="dark"] .mail-govde { background: #161d27; color-scheme: dark; }
     .mail--liste .mail-okuyucu { display: none; }
     .mail-ust-eylem .mail-gizli-dar, .mail-okuyucu-arac .mail-gizli-dar { display: none; }
     .mail-ust-eylem .btn, .mail-okuyucu-arac .btn, .mail-toplu .btn { min-height: 40px; }
+    .mail-okuyucu-arac .btn { min-width: 44px; padding-left: 11px; padding-right: 11px; justify-content: center; }
+    .mail-okuyucu-arac .mail-tasi select { max-width: 116px; }
     .mail-tasi select { max-width: 130px; min-height: 40px; }
     .mail-yaz-alan { grid-template-columns: 1fr; gap: 2px; }
     .mail-yaz-cc > summary { padding-left: 0; }

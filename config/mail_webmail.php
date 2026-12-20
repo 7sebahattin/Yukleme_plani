@@ -328,7 +328,7 @@ function mail_web_tasima_plani(PDO $pdo, array $ids, array $hesapIds, string $he
 /** Başarısız gönderimde yazılan metin kaybolmasın: tek seferlik oturum yedeği (gövde sunucuda, yalnız bu oturumda). */
 function mail_web_yaz_sakla(array $g): void
 {
-    if (session_status() !== PHP_SESSION_ACTIVE) return;
+    if (!isset($_SESSION) || !is_array($_SESSION)) return;   // oturum yoksa yedek de yok (form yine çalışır)
     $al = ['tur', 'msg_id', 'taslak_id', 'account_id', 'to', 'cc', 'bcc', 'konu', 'govde', 'alinti', 'idem'];
     $o = [];
     foreach ($al as $k) if (isset($g[$k]) && is_scalar($g[$k])) $o[$k] = mb_substr((string)$g[$k], 0, $k === 'govde' ? 200000 : 5000);
@@ -338,14 +338,14 @@ function mail_web_yaz_sakla(array $g): void
 /** @return ?array tek seferlik (okununca silinir) */
 function mail_web_yaz_al(): ?array
 {
-    if (session_status() !== PHP_SESSION_ACTIVE || empty($_SESSION['mail_yaz_geri']) || !is_array($_SESSION['mail_yaz_geri'])) return null;
+    if (!isset($_SESSION) || !is_array($_SESSION) || empty($_SESSION['mail_yaz_geri']) || !is_array($_SESSION['mail_yaz_geri'])) return null;
     $g = $_SESSION['mail_yaz_geri'];
     unset($_SESSION['mail_yaz_geri']);
     return $g;
 }
 
-/** "Hesaplar" bağlantısı: webmail şemasıyla her kullanıcı KENDİ hesaplarını yönetir; şema öncesi yalnız mail.admin. */
+/** "Hesaplar" bağlantısı — mail_hesaplar.php kapısıyla AYNI: kişisel modelde herkes KENDİ hesaplarını yönetir; öncesinde yalnız mail.admin. */
 function mail_web_hesap_yonetebilir(PDO $pdo, bool $yonetici): bool
 {
-    return $yonetici || (function_exists('mail_v2_hazir') && mail_v2_hazir($pdo));
+    return $yonetici || mail_kisisel_mi($pdo);
 }

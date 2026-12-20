@@ -353,10 +353,14 @@ mail_assets();
         $yBaslik = ['new' => 'Yeni mail', 'reply' => 'Yanıtla', 'replyall' => 'Tümünü yanıtla', 'forward' => 'İlet'][$yTur] ?? 'Mail yaz';
         $ccAcik = trim((string)$yaz['cc_metin']) !== '' || trim((string)$yaz['bcc_metin']) !== '';
         $geriUrl = $m ? $url(['yaz' => null]) : $url(['m' => null]);
+        // Yanıtlanan mailin Reply-To'su gönderenden farklıysa uyar (yanıt başka adrese gider — oltalama koruması)
+        $kaynakM = ($yTur === 'reply' || $yTur === 'replyall') && (int)$yaz['msg_id'] > 0 ? ($m && (int)$m['id'] === (int)$yaz['msg_id'] ? $m : mail_mesaj_getir($pdo, (int)$yaz['msg_id'], $hesapIds)) : null;
+        $rtFarkli = $kaynakM && trim((string)$kaynakM['reply_to_addr']) !== '' && strcasecmp(trim((string)$kaynakM['reply_to_addr']), trim((string)$kaynakM['from_addr'])) !== 0;
         ?>
-        <div class="mail-okuyucu-arac"><a class="btn btn-geri" href="<?= h($geriUrl) ?>">← Vazgeç</a></div>
+        <div class="mail-okuyucu-arac"><a class="btn btn-geri" href="<?= h($geriUrl) ?>" data-yaz-vazgec>← Vazgeç</a></div>
         <h2 class="mail-okuyucu-konu"><?= h($yBaslik) ?><?= !empty($yaz['taslak_id']) ? ' <span class="mail-durum mail-durum--draft">Taslak</span>' : '' ?></h2>
         <?php if ($yaz['uyari'] !== ''): ?><div class="mail-uyari"><?= h($yaz['uyari']) ?></div><?php endif; ?>
+        <?php if ($rtFarkli): ?><div class="mail-uyari"><strong>Dikkat — Reply-To farklı:</strong> mail <code><?= h($kaynakM['from_addr']) ?></code> adresinden geldi ama yanıt adresi <code><?= h($kaynakM['reply_to_addr']) ?></code>. Göndermeden önce Kime alanındaki adresin doğru kişiye ait olduğundan emin olun.</div><?php endif; ?>
         <?php if (!$yaz['hesaplar']): ?>
             <div class="mail-uyari"><strong>Gönderim yapılabilecek hesap yok.</strong> Hesabın etkin ve SMTP şifresinin tanımlı olması gerekir<?= $hesapYonet ? ' (<a href="mail_hesaplar.php">Hesaplar</a>)' : '' ?>.</div>
         <?php else: ?>
@@ -416,7 +420,7 @@ mail_assets();
                 <?php else: ?><span class="mail-ince">Göndermek için mail.send yetkisi gerekir; taslak olarak kaydedebilirsiniz.</span><?php endif; ?>
                 <button class="btn" type="submit" name="islem" value="yaz_taslak" formnovalidate>Taslak kaydet</button>
                 <?php if (!empty($yaz['taslak_id'])): ?><button class="btn mail-sil" type="submit" name="islem" value="taslak_sil" formnovalidate data-onay="Bu taslak silinsin mi?">Taslağı sil</button><?php endif; ?>
-                <a class="btn" href="<?= h($geriUrl) ?>">Vazgeç</a>
+                <a class="btn" href="<?= h($geriUrl) ?>" data-yaz-vazgec>Vazgeç</a>
             </div>
         </form>
         <?php endif; ?>
@@ -471,28 +475,29 @@ mail_assets();
             <a class="btn btn-geri mail-geri" href="<?= h($url(['m' => null])) ?>">← Liste</a>
             <?php if ($cevapAcik): ?>
             <a class="btn btn-primary" href="<?= h($url(['yaz' => 'reply'])) ?>">↩ Yanıtla</a>
-            <a class="btn" href="<?= h($url(['yaz' => 'replyall'])) ?>">↩↩<span class="mail-gizli-dar"> Tümünü yanıtla</span></a>
+            <a class="btn" href="<?= h($url(['yaz' => 'replyall'])) ?>" title="Tümünü yanıtla" aria-label="Tümünü yanıtla">↩↩<span class="mail-gizli-dar"> Tümünü yanıtla</span></a>
             <?php endif; ?>
-            <?php if ($yazYetki): ?><a class="btn" href="<?= h($url(['yaz' => 'forward'])) ?>">➥ İlet</a><?php endif; ?>
+            <?php if ($yazYetki): ?><a class="btn" href="<?= h($url(['yaz' => 'forward'])) ?>" title="İlet" aria-label="İlet">➥<span class="mail-gizli-dar"> İlet</span></a><?php endif; ?>
             <form method="post" class="mail-satir-form mail-arac-form">
                 <?= $gizliAlanlar() ?><input type="hidden" name="m" value="<?= (int)$m['id'] ?>">
-                <button class="btn" name="islem" value="<?= (int)$m['is_read'] === 1 ? 'okunmadi' : 'okundu' ?>" type="submit"><?= (int)$m['is_read'] === 1 ? 'Okunmadı yap' : 'Okundu yap' ?></button>
+                <button class="btn" name="islem" value="<?= (int)$m['is_read'] === 1 ? 'okunmadi' : 'okundu' ?>" type="submit" title="<?= (int)$m['is_read'] === 1 ? 'Okunmadı yap' : 'Okundu yap' ?>" aria-label="<?= (int)$m['is_read'] === 1 ? 'Okunmadı yap' : 'Okundu yap' ?>"><?= (int)$m['is_read'] === 1 ? '●' : '✉' ?><span class="mail-gizli-dar"> <?= (int)$m['is_read'] === 1 ? 'Okunmadı yap' : 'Okundu yap' ?></span></button>
                 <?php if ($v2): ?>
                 <button class="btn" name="islem" value="<?= (int)$m['flagged'] === 1 ? 'yildiz_kaldir' : 'yildiz' ?>" type="submit" title="<?= (int)$m['flagged'] === 1 ? 'Yıldızı kaldır' : 'Yıldızla' ?>" aria-pressed="<?= (int)$m['flagged'] === 1 ? 'true' : 'false' ?>"><?= (int)$m['flagged'] === 1 ? '★' : '☆' ?></button>
-                <span class="mail-tasi"><select name="hedef" aria-label="Taşınacak klasör"><?php
+                <span class="mail-tasi"><select name="hedef" aria-label="Taşınacak klasör"><option value="">Taşı…</option><?php
                     foreach ($hedefler[(int)$m['account_id']] ?? [] as $k) {
                         if ($k['name'] === $m['folder'] || $k['role'] === 'trash' || $k['role'] === 'drafts') continue;
                         echo '<option value="' . h('h' . (int)$m['account_id'] . ':' . $k['name']) . '">' . h($k['ad']) . '</option>';
                     } ?></select><button class="btn" name="islem" value="tasi" type="submit">Taşı</button></span>
                 <?php if ($mRol === 'trash' || $kaliciSor): ?>
-                <button class="btn mail-sil" name="islem" value="sil_kalici" type="submit" data-onay="Bu mail sunucudan KALICI olarak silinsin mi? Bu işlem geri alınamaz.">🗑 Kalıcı sil</button>
+                <button class="btn mail-sil" name="islem" value="sil_kalici" type="submit" aria-label="Kalıcı sil" data-onay="Bu mail sunucudan KALICI olarak silinsin mi? Bu işlem geri alınamaz.">🗑<span class="mail-gizli-dar"> Kalıcı sil</span></button>
                 <?php else: ?>
-                <button class="btn mail-sil" name="islem" value="sil" type="submit" title="Çöp kutusuna taşı">🗑 Sil</button>
+                <button class="btn mail-sil" name="islem" value="sil" type="submit" title="Çöp kutusuna taşı" aria-label="Sil">🗑<span class="mail-gizli-dar"> Sil</span></button>
                 <?php endif; ?>
                 <?php endif; ?>
                 <?php if ($cevapYetki && $mRol === 'inbox'): ?>
-                <button class="btn" name="islem" value="<?= $m['replied_at'] === null && (int)$m['needs_reply'] === 1 ? 'cevaplandi' : 'cevap_bekliyor' ?>" type="submit">
-                    <?= $m['replied_at'] === null && (int)$m['needs_reply'] === 1 ? '✔ Cevaplandı say' : 'Cevap bekliyor say' ?></button>
+                <?php $cvEt = $m['replied_at'] === null && (int)$m['needs_reply'] === 1 ? 'Cevaplandı say' : 'Cevap bekliyor say'; ?>
+                <button class="btn" name="islem" value="<?= $m['replied_at'] === null && (int)$m['needs_reply'] === 1 ? 'cevaplandi' : 'cevap_bekliyor' ?>" type="submit" title="<?= h($cvEt) ?>" aria-label="<?= h($cvEt) ?>">
+                    <?= $m['replied_at'] === null && (int)$m['needs_reply'] === 1 ? '✔' : '↺' ?><span class="mail-gizli-dar"> <?= h($cvEt) ?></span></button>
                 <?php endif; ?>
             </form>
             <?php if (can_beyan('create') && can_beyan('source.write')): /* Dalga 3A: mail_beyan_taslak_yetkisi() ile AYNI kapı; yalnız mail id'si POST edilir, kaydetmez */ ?>

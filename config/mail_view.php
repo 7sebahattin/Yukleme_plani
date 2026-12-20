@@ -268,7 +268,7 @@ function mail_post_isle(PDO $pdo, array $c, string $islem, array $g = [], array 
                 : ($r['ok'] ? "Senkron tamam: {$r['inserted']} yeni mail." . ($r['kalan'] > 0 ? " ({$r['kalan']} mail sonraki turda)" : '') : 'Senkron başarısız: ' . ($r['error'] ?? '?'));
             audit_log_event('mail_sync_manual', 'mail_accounts', $aSecili, null, ['inserted' => $r['inserted'], 'ok' => $r['ok'] ? 1 : 0]);
         } else {
-            $mesaj = $aSecili ? 'MAIL_MASTER_KEY tanımlı değil.' : 'Önce bir hesap seçin.';
+            $mesaj = ($aSecili && in_array($aSecili, $hesapIds, true)) ? 'MAIL_MASTER_KEY tanımlı değil.' : 'Önce bir hesap seçin.';
         }
     }
     return ['ok' => $ok, 'mesaj' => $mesaj, 'yasak' => null, 'o' => $yonlendirO];

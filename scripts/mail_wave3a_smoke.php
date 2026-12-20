@@ -13,10 +13,11 @@ require_once $ROOT . '/config/mail_imap.php';
 require_once $ROOT . '/config/mail_mime.php';
 require_once $ROOT . '/config/mail_sync.php';
 require_once $ROOT . '/config/mail_view.php';
-require_once $ROOT . '/config/mail_translate.php';
 require_once $ROOT . '/config/mail_smtp.php';
 require_once $ROOT . '/config/mail_outbox.php';
 require_once $ROOT . '/config/mail_beyan.php';
+require_once $ROOT . '/config/mail_yaz.php';
+require_once $ROOT . '/config/mail_webmail.php';
 
 ini_set('session.save_path', sys_get_temp_dir());
 ini_set('session.use_cookies', '0');
@@ -189,7 +190,7 @@ function mail_sayfa(array $get, array $perms, bool $admin = false): string {
     global $ROOT, $PERMS, $IS_ADMIN, $UID;
     $PERMS = $perms; $IS_ADMIN = $admin; $UID = 2; nav_mail_okunmamis(true);
     $src = (string)file_get_contents($ROOT . '/mail.php');
-    $src = preg_replace("/^\s*require_once __DIR__ \. '\/config\/(db|auth|mail_core|mail_imap|mail_mime|mail_sync|mail_view|mail_translate|mail_smtp|mail_outbox)\.php';\s*$/m", '', $src);
+    $src = preg_replace("/^\s*require_once __DIR__ \. '\/config\/(db|auth|mail_core|mail_imap|mail_mime|mail_sync|mail_view|mail_smtp|mail_outbox|mail_yaz|mail_webmail|mail_klasor|mail_beyan)\.php';\s*$/m", '', $src);
     $src = preg_replace('/^\s*\$auth_user = require_login\(\);\s*$/m', '$auth_user = current_user();', $src);
     $tmp = sys_get_temp_dir() . '/mail_w3a_' . getmypid() . '.php';
     file_put_contents($tmp, $src);

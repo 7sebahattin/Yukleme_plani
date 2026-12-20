@@ -160,9 +160,9 @@ ok('taslak In-Reply-To orijinal yazımı korur', satir($t['id'])['hdr_in_reply_t
 
 echo "\n=== B6. Reply-To farklıysa panel uyarır; alıntı açık gelir ===\n";
 $kaynak = (string)file_get_contents($ROOT . '/mail.php');
-ok('Reply-To ≠ From uyarısı onay panelinde', str_contains($kaynak, 'Reply-To farklı') && str_contains($kaynak, '$rtFarkli'));
-ok('onay panelinde gönderen kimliği gösterilir', str_contains($kaynak, '<dt>Gönderen</dt>'));
-ok('translated durumunda alıntı varsayılan AÇIK', str_contains($kaynak, "\$os === 'translated' ? 'open' : ''") && str_contains($kaynak, 'quote_text'));
+ok('Reply-To ≠ From uyarısı yazma penceresinde', str_contains($kaynak, 'Reply-To farklı') && str_contains($kaynak, '$rtFarkli'));
+ok('yazma penceresinde gönderen kimliği (Kimden) gösterilir', str_contains($kaynak, '<label for="mail-kimden">Kimden</label>'));
+ok('yanıt/iletide alıntı varsayılan AÇIK (alinti_ekle)', str_contains($kaynak, "\$yaz['alinti_ekle'] ? ' checked' : ''"));
 
 echo "\n=== B8. 'failed' (KESİN gönderilmedi) dedupe_key'i serbest bırakır; at-most-once korunur ===\n";
 $mp = gelen($A, 'b8@musteri.ru');

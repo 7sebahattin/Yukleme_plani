@@ -143,8 +143,9 @@ ok('belirsizlikte (unknown) otomatik yeniden gönderim yolu YOK: unknown → yal
 ok('kimlik bilgisi kontrolü: gönderim yalnız mail_hesap_cred_oku ile', str_contains($gonder, 'mail_hesap_cred_oku('));
 ok('cron / senkron SMTP gönderimi YAPMIYOR (yalnız takılı işaretleme)', !str_contains(php_strip_whitespace($ROOT . '/scripts/mail_sync_cron.php'), 'mail_outbox_gonder') && !str_contains(php_strip_whitespace($ROOT . '/config/mail_sync.php'), 'mail_outbox_gonder('));
 ok('SMTP: TLS doğrulamalı taşıma (MailSocketStream) + düz metin yok', str_contains($smtpSrc, 'MailSocketStream::baglan(') && !preg_match("/stream_socket_client|fsockopen/", $smtpSrc));
-ok('mail.php POST: cevap işlemleri mail_post_isle üzerinden, CSRF öncesi', strpos(oku('mail.php'), 'csrf_check(') < strpos(oku('mail.php'), 'mail_post_isle('));
-ok('onay formu: tek-gönderim işareti + gizli hash + islem alanı', str_contains(oku('mail.php'), 'data-tek-gonderim') && str_contains(oku('mail.php'), 'name="hash"') && str_contains(oku('mail.php'), 'value="cevap_onayla"'));
+ok('mail.php POST: tüm işlemler mail_web_post_isle üzerinden, CSRF öncesi', strpos(oku('mail.php'), 'csrf_check(') < strpos(oku('mail.php'), 'mail_web_post_isle('));
+ok('yazma formu: tek-gönderim işareti + form anahtarı (idem) + Gönder düğmesi', str_contains(oku('mail.php'), 'data-tek-gonderim') && str_contains(oku('mail.php'), 'name="idem"') && str_contains(oku('mail.php'), 'value="yaz_gonder"'));
+ok('webmail POST: gönderim yalnız mail_yaz_gonder (SMTP\'ye doğrudan yol yok)', str_contains(oku('config/mail_webmail.php'), 'mail_yaz_gonder(') && !preg_match('/mail_smtp_|mail_outbox_gonder\(/', php_strip_whitespace($ROOT . '/config/mail_webmail.php')));
 
 echo "\n=== M4/ChatGPT direktifleri: no-store + üçüncü taraf bildirimi ===\n";
 foreach (['mail.php', 'mail_hesaplar.php', 'mail_ek.php'] as $f) {
@@ -153,11 +154,7 @@ foreach (['mail.php', 'mail_hesaplar.php', 'mail_ek.php'] as $f) {
 ok('mail_no_store(): no-store + private + Pragma + Expires', str_contains($core, "'Cache-Control: no-store, no-cache, must-revalidate, private'") && str_contains($core, "header('Pragma: no-cache')"));
 ok('mail_no_store() çıktıdan ÖNCE (require_mail hemen ardından)', (bool)preg_match("/require_mail\('(?:read|admin)'\);\s*mail_no_store\(\);/", oku('mail.php') . oku('mail_hesaplar.php')));
 $mailPhp = oku('mail.php');
-// Sahip kararı (2026-10-08): düğmenin yanındaki "⚠ … ÜÇÜNCÜ TARAF …" uyarısı gereksiz tedirginlik → KALDIRILDI. Veri çıkışı yine KONTROLLÜ:
-// sağlayıcı yalnız config/local.php'den açılır, hesap bazlı translate_enabled şart, "Şimdi çevir" açık bir tıklama ister; düğmenin title'ı bilgi verir.
-ok('UI: çeviri düğmesi yalnız sağlayıcı AÇIK + hesapta çeviri AÇIKKEN görünür; görünür "ÜÇÜNCÜ TARAF" uyarısı yok (sahip kararı)', str_contains($mailPhp, 'mail_hesap_ceviri_acik($pdo') && !str_contains($mailPhp, 'ÜÇÜNCÜ TARAF çeviri servisine gönderilir'));
-// Sahip kararı (2026-10-08): çevrilmiş mailde sağlayıcı/üçüncü taraf notu YOK; yalnız yön etiketi "Rusça → Türkçe".
-ok('UI: çevrilmiş mailde yalnız "<dil> → Türkçe" yön etiketi; sağlayıcı/üçüncü taraf notu yok', str_contains($mailPhp, '→ Türkçe</div>') && !str_contains($mailPhp, 'ile üretildi') && !str_contains($mailPhp, 'bu servise gönderildi'));
+ok('UI: mail.php çeviri arayüzü taşımaz (Türkçe sekmesi / çeviri düğmesi / hedef dil yok)', !preg_match('/mail_ceviri|ceviri_simdi|target_lang|subject_tr|→ Türkçe/u', $mailPhp));
 // Webmail dönüşümü F0: çeviri sistemi KALDIRILDI — üçüncü taraf çeviri servisine veri çıkışı yolu yok.
 ok('çeviri kodu kaldırıldı (config/mail_translate.php yok) ve mail_outbox.php çeviri çağırmıyor', !is_file($ROOT . '/config/mail_translate.php') && !preg_match('/mail_ceviri_|MailTranslat/', php_strip_whitespace($ROOT . '/config/mail_outbox.php')));
 // Webmail v2 (sahip kararı 2026-12-19): hesap ekranı çeviri modülünü yüklemez, çeviri/DeepSeek alanı yok.

@@ -10,6 +10,8 @@ require_once $ROOT . '/config/mail_imap.php';
 require_once $ROOT . '/config/mail_mime.php';
 require_once $ROOT . '/config/mail_sync.php';
 require_once $ROOT . '/config/mail_view.php';
+require_once $ROOT . '/config/mail_webmail.php';
+$listele = fn(array $ids, string $f) => mail_web_listele($GLOBALS['db'], $ids, $f, null, '', 1);
 require_once __DIR__ . '/_mail_fake_imap.php';
 
 $db = db();
@@ -379,16 +381,17 @@ ok('ebeveyninden ÖNCE tarihli "cevap" ebeveyni temizlemez (zaman tutarlılığ�
 $t1 = (int)$db->query("SELECT thread_id FROM mail_messages WHERE account_id = $a18 AND message_id = 'q1@musteri.com'")->fetchColumn();
 ok('gönderilen cevap ebeveyniyle AYNI thread (başlıklarla bağlı)', $t1 > 0 && (int)$db->query("SELECT thread_id FROM mail_messages WHERE account_id = $a18 AND message_id = 's1@asya.com'")->fetchColumn() === $t1);
 $kimlik18 = [$a18];
-$gelenListe = mail_mesaj_listele($db, $kimlik18, 'gelen', '', 1);
+$gelenListe = $listele($kimlik18, 'gelen');
 ok('"Gelen" listesi Gönderilenler satırlarını İÇERMEZ', $gelenListe['toplam'] === 5 && !array_filter($gelenListe['satirlar'], fn($x) => str_ends_with((string)$x['subject'], 'Yeni konu') || str_starts_with((string)$x['subject'], 'Re: Order 1')), json_encode($gelenListe['toplam']));
-$say18 = mail_filtre_sayilari($db, $kimlik18);
-ok('sayaçlar: gelen=5, okunmamış=4 (q1..q4), cevap bekleyen=2 (q3,q4)', $say18['gelen'] === 5 && $say18['okunmamis'] === 4 && $say18['cevap'] === 2, json_encode($say18));
-ok('okunmamış/cevap listeleri de gönderilenleri içermez', mail_mesaj_listele($db, $kimlik18, 'okunmamis', '', 1)['toplam'] === 4 && mail_mesaj_listele($db, $kimlik18, 'cevap', '', 1)['toplam'] === 2);
+$say18 = mail_web_sayaclar($db, $kimlik18);
+ok('sayaçlar: okunmamış=4 (q1..q4), cevap bekleyen=2 (q3,q4)', $say18['okunmamis'] === 4 && $say18['cevap'] === 2, json_encode($say18));
+ok('okunmamış/cevap listeleri de gönderilenleri içermez', $listele($kimlik18, 'okunmamis')['toplam'] === 4 && $listele($kimlik18, 'cevap')['toplam'] === 2);
+ok('"Gönderilmiş" görünümü (şema öncesi: sent_folder) yalnız gönderilen 4 satırı listeler', $listele($kimlik18, 'rol:sent')['toplam'] === 4);
 // Gönderilenler satırı elle "okunmadı" yapılsa bile gelen sayaçlarına girmez
 $sid = (int)$db->query("SELECT id FROM mail_messages WHERE account_id = $a18 AND message_id = 's2@asya.com'")->fetchColumn();
 $db->exec("UPDATE mail_messages SET is_read = 0, needs_reply = 1 WHERE id = $sid");
-$say18b = mail_filtre_sayilari($db, $kimlik18);
-ok('(savunma) elle okunmadı/cevap bekliyor yapılan gönderilen satır gelen sayaçlarına girmez', $say18b['okunmamis'] === 4 && $say18b['cevap'] === 2 && $say18b['gelen'] === 5);
+$say18b = mail_web_sayaclar($db, $kimlik18);
+ok('(savunma) elle okunmadı/cevap bekliyor yapılan gönderilen satır gelen sayaçlarına girmez', $say18b['okunmamis'] === 4 && $say18b['cevap'] === 2 && $listele($kimlik18, 'gelen')['toplam'] === 5);
 ok('(savunma) ana sayfa okunmamış rozet sorgusu da dışlar', (mail_okunmamis_sayilari(1, $db, true)[$a18] ?? -1) === 4, json_encode(mail_okunmamis_sayilari(1, $db, true)));
 $db->exec("UPDATE mail_messages SET is_read = 1, needs_reply = 0 WHERE id = $sid");
 $gorunen = mail_thread_mesajlari($db, mail_mesaj_getir($db, (int)$db->query("SELECT id FROM mail_messages WHERE account_id = $a18 AND message_id = 'q1@musteri.com'")->fetchColumn(), $kimlik18));
@@ -406,7 +409,7 @@ ok('tekrar senkron: yeni mail yok, çift yok, replied_at değişmedi', $r['ok'] 
 // Sonradan Gönderilenler'e düşen cevap q3'ü temizler
 $srv18->cfg['klasorler']['Sent']['mesajlar'][5] = msgS('s5', 'Re: Order 3', '2026-10-05 15:00:00', ['body' => $ENG, 'extra' => ['In-Reply-To: <q3@musteri.com>']]);
 $r = senk($a18);
-ok('sonradan yazılan cevap (Outlook) q3\'ü "Cevap Bekleyen"den çıkarır', $r['ok'] && (int)$db->query("SELECT needs_reply FROM mail_messages WHERE account_id = $a18 AND message_id = 'q3@musteri.com'")->fetchColumn() === 0 && mail_filtre_sayilari($db, $kimlik18)['cevap'] === 1);
+ok('sonradan yazılan cevap (Outlook) q3\'ü "Cevap Bekleyen"den çıkarır', $r['ok'] && (int)$db->query("SELECT needs_reply FROM mail_messages WHERE account_id = $a18 AND message_id = 'q3@musteri.com'")->fetchColumn() === 0 && mail_web_sayaclar($db, $kimlik18)['cevap'] === 1);
 // append_sent ile kendi cevabımızın yeniden okunması: outbox zaten replied_at yazmış → ezilmez, yanlış işaretleme olmaz
 $db->exec("UPDATE mail_messages SET replied_at = '2026-10-05 14:10:00', needs_reply = 0 WHERE account_id = $a18 AND message_id = 'q4@musteri.com'");
 $srv18->cfg['klasorler']['Sent']['mesajlar'][6] = msgS('s6', 'Re: Order 4', '2026-10-05 14:20:00', ['body' => $ENG, 'extra' => ['In-Reply-To: <q4@musteri.com>']]);
@@ -420,7 +423,7 @@ $gelenMsg = mail_mesaj_getir($db, (int)$db->query("SELECT id FROM mail_messages 
 ok('Gönderilenler satırı "kendi mailiniz" diye tanınır; gelen satırı tanınmaz', mail_mesaj_gonderilen_mi($db, $sentMsg) && !mail_mesaj_gonderilen_mi($db, $gelenMsg));
 ok('Gönderilenler satırına cevap taslağı AÇILAMAZ; gelen mailde açılır', !mail_outbox_taslak($db, (int)$sentMsg['id'], $kimlik18, 1, bin2hex(random_bytes(16)), ['body_tr' => 'x', 'target_lang' => 'en'])['ok']
     && mail_outbox_taslak($db, (int)$gelenMsg['id'], $kimlik18, 1, bin2hex(random_bytes(16)), ['body_tr' => 'x', 'target_lang' => 'en'])['ok']);
-ok('mail_cevap_engeli: gönderilen satırda Türkçe neden, gelen satırda boş', str_contains(mail_cevap_engeli($db, $sentMsg), 'Gönderilenler klasöründeki kendi mailinizdir') && mail_cevap_engeli($db, $gelenMsg) === '');
+ok('mail_cevap_engeli: webmail\'de gönderilmiş maile de yanıt yazılabilir (asıl alıcılara gider); gelen satırda boş', mail_cevap_engeli($db, $sentMsg) === '' && mail_cevap_engeli($db, $gelenMsg) === '');
 
 echo "\n=== 19. Gönderilenler: hata yalıtımı, kalan, aynı klasör ===\n";
 $a19 = hesapEkle('sent19@asya.com', 'imap-parola-ABC', ['sent_folder' => 'Sent']);
@@ -468,7 +471,7 @@ mail_sync_isaret_yaz($a19d, ['aktif' => ['klasor' => 'Sent', 'uidv' => 1000, 'ui
 $r = senk($a19d);
 $stub = $db->query("SELECT subject, folder FROM mail_messages WHERE account_id = $a19d AND uid = 2 AND folder = 'Sent'")->fetch();
 ok('çökme işareti Gönderilenler\'de de çalışır: yer tutucu, sonraki mail alındı', $stub && str_starts_with((string)$stub['subject'], '(işlenemedi') && sayi('mail_messages', "account_id = $a19d AND folder = 'Sent' AND uid = 3") === 1, json_encode([$r['notlar'], $stub]));
-ok('yer tutucu da gelen listesinde görünmez', !array_filter(mail_mesaj_listele($db, [$a19d], 'gelen', '', 1)['satirlar'], fn($x) => str_starts_with((string)$x['subject'], '(işlenemedi')));
+ok('yer tutucu da gelen listesinde görünmez', !array_filter($listele([$a19d], 'gelen')['satirlar'], fn($x) => str_starts_with((string)$x['subject'], '(işlenemedi')));
 ok('çökme sonrası işaret dosyası temiz', !is_file(mail_sync_isaret_yolu($a19d, $KILIT)));
 $leak = json_encode($db->query('SELECT * FROM mail_sync_state')->fetchAll()) . json_encode($db->query('SELECT * FROM mail_sync_log')->fetchAll());
 ok('durum/günlük şifre İÇERMİYOR (Gönderilenler yolu)', !str_contains($leak, 'imap-parola-ABC'));
