@@ -19,7 +19,7 @@ const { Kuyruk } = require('./lib/kuyruk');
 const { birTur } = require('./lib/isci');
 const { mesajYuku, mesajKimligi, grupKimligi, grupListesi } = require('./lib/mesaj');
 
-const SURUM = '1.0.1';
+const SURUM = '1.0.2';
 const KOK = __dirname;
 
 // ── Ayar ──────────────────────────────────────────────────
@@ -36,6 +36,8 @@ function ayarOku() {
     chromeYolu: process.env.WA_DINLEYICI_CHROME || a.chromeYolu || '',
     waWebSurum: /^[0-9][0-9A-Za-z.-]{2,39}$/.test(String(a.waWebSurum || '')) ? String(a.waWebSurum) : '',
     telafiLimit: Math.max(10, Math.min(500, Number(a.telafiLimit) || 100)),
+    // Bekçi: "Doğrulandı"dan sonra bu kadar saniyede "Hazır" gelmezse tarayıcı kapatılıp yeniden açılır (60–1800, varsayılan 180).
+    hazirBekleSn: Math.max(60, Math.min(1800, Number(a.hazirBekleSn) || 180)),
   };
 }
 
@@ -51,7 +53,7 @@ function kutuphaneSurumu() {
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── Ana akış ─────────────────────────────────────────────
-// deps yalnız test içindir (scripts/wa_dinleyici_js_smoke.js): { ayar, wwebjs: {Client, LocalAuth}, fetch }.
+// deps yalnız test içindir (scripts/wa_dinleyici_js_smoke.js): { ayar, wwebjs: {Client, LocalAuth}, fetch, sureler }.
 /**
  * Yedek grup listesi: whatsapp-web.js'in kimlik çevirisine güvenmeden WhatsApp Web'in sohbet deposunu okur.
  * Kimlik id.user + '@g.us' ile kurulur (id._serialized / id.$1 adı değişse de çalışır). Yalnız okur.
@@ -77,6 +79,12 @@ async function main(deps = {}) {
   const site = new Site({ adres: ayar.site, anahtar: ayar.anahtar, fetch: deps.fetch });
   const kuyruk = new Kuyruk(path.join(ayar.veriDizini, 'kuyruk.json'));
   const { Client, LocalAuth } = deps.wwebjs || require('whatsapp-web.js');
+  // Süreler (ms). Testler kısaltır; gerçekte ayar.json › hazirBekleSn ve 15 sn'lik geri çekilme tabanı.
+  const sureler = {
+    hazirBekleMs: (Number(ayar.hazirBekleSn) || 180) * 1000,
+    yenidenTabanMs: 15000,
+    ...(deps.sureler || {}),
+  };
 
   const durum = {
     istemci: 'BASLIYOR', qr: '', numara: '', waweb: '',
@@ -124,7 +132,7 @@ async function main(deps = {}) {
     if (r.kod !== 200 || !r.yanit) { log('Nabız başarısız', { kod: r.kod, hata: (r.yanit && r.yanit.hata) || r.hata }); return; }
     const eskiKomut = durum.komut;
     durum.komut = r.yanit.komut === 'calis' ? 'calis' : 'dur';
-    durum.aktif = new Set(Array.isArray(r.yanit.gruplar) ? r.yanit.gruplar : []);
+    aktifGuncelle(r.yanit.gruplar);
     durum.aralikSn = Math.max(30, Math.min(600, Number(r.yanit.aralik_sn) || 60));
     durum.telafiSaat = Math.max(1, Math.min(72, Number(r.yanit.telafi_saat) || 24));
     if (eskiKomut !== durum.komut) {
@@ -148,7 +156,7 @@ async function main(deps = {}) {
       const liste = grupListesi(sohbetler);
       durum.grupAdlari = new Map(liste.map((g) => [g.jid, g.ad]));
       const r = await site.istek({ islem: 'gruplar', gruplar: liste });
-      if (r.kod === 200 && r.yanit && Array.isArray(r.yanit.gruplar)) durum.aktif = new Set(r.yanit.gruplar);
+      if (r.kod === 200 && r.yanit && Array.isArray(r.yanit.gruplar)) aktifGuncelle(r.yanit.gruplar);
       log('Gruplar bildirildi', { grup: liste.length, dinlenen: durum.aktif.size });
     } catch (e) {
       log('Grup listesi alınamadı', { hata: e.message });
@@ -156,12 +164,27 @@ async function main(deps = {}) {
   }
 
   // Kapalıyken ya da program kapalıyken gelen mesajlar: son N saat yeniden gönderilir (site aynı mesajı ikinci kez işlemez).
-  async function telafi() {
+  // Dinlenen grup listesini günceller. Panelde YENİ işaretlenen grup için o grubun son telafiSaat saati taranır:
+  // işaretleme dinleyiciye en geç bir nabız (≈60 sn) sonra ulaşır, bu arada atılan mesaj böylece kaybolmaz.
+  function aktifGuncelle(liste) {
+    const onceki = durum.aktif;
+    durum.aktif = new Set(Array.isArray(liste) ? liste : []);
+    const yeniler = [...durum.aktif].filter((j) => !onceki.has(j));
+    const cikan = [...onceki].filter((j) => !durum.aktif.has(j)).length;
+    if (yeniler.length || cikan) log('Dinlenen gruplar değişti', { dinlenen: durum.aktif.size, eklenen: yeniler.length, cikan });
+    // Tam telafi henüz yapılmadıysa (açılış / başlat) o zaten tüm grupları tarayacak.
+    if (yeniler.length && durum.telafiYapildi && durum.hazir && durum.komut === 'calis') {
+      telafi(yeniler).catch((e) => log('Telafi hatası', { hata: e.message }));
+    }
+  }
+
+  // jidler verilirse yalnız o gruplar taranır (yeni işaretlenen grup); verilmezse tüm dinlenen gruplar (tam telafi).
+  async function telafi(jidler) {
     if (!client || !durum.hazir || durum.komut !== 'calis') return;
-    durum.telafiYapildi = true;
+    if (!jidler) durum.telafiYapildi = true;
     const sinir = Math.floor(Date.now() / 1000) - durum.telafiSaat * 3600;
     let eklenen = 0;
-    for (const jid of durum.aktif) {
+    for (const jid of (jidler || [...durum.aktif])) {
       try {
         const sohbet = await client.getChatById(jid);
         const mesajlar = await sohbet.fetchMessages({ limit: ayar.telafiLimit });
@@ -174,25 +197,57 @@ async function main(deps = {}) {
         log('Telafi: grup okunamadı', { grup: jid, hata: e.message });
       }
     }
-    log('Telafi tamam', { eklenen, saat: durum.telafiSaat });
+    log('Telafi tamam', { eklenen, saat: durum.telafiSaat, ...(jidler ? { grup: jidler.length } : {}) });
   }
 
   function mesajGeldi(msg) {
     if (!durum.hazir || durum.komut !== 'calis') return;
     const yuk = mesajYuku(msg, durum.aktif, durum.grupAdlari);
-    if (yuk) kuyruk.ekle({ islem: 'mesaj', mesaj: yuk });
+    // Günlüğe yalnız grup adı yazılır (mesaj metni ve gönderen YAZILMAZ).
+    if (yuk && kuyruk.ekle({ islem: 'mesaj', mesaj: yuk })) log('Mesaj alındı', { grup: yuk.grup_adi || yuk.grup_jid });
+  }
+
+  // ── Hazır bekçisi ──
+  // whatsapp-web.js bazen oturumu geri yükler ("authenticated") ama "ready" hiç gelmez (2026-12, 1.34.8'de
+  // canlıda görüldü; kütüphanede açık hata). Bekçi süre dolunca tarayıcıyı kapatıp istemciyi yeniden kurar.
+  // Art arda dolarsa bekleme uzar (yenidenBaslat geri çekilmesi). "ready" gelince sayaç sıfırlanır.
+  let hazirBekcisi = null;
+  let hazirYokArdisik = 0;
+  function bekciDurdur() { if (hazirBekcisi) { clearTimeout(hazirBekcisi); hazirBekcisi = null; } }
+  function bekciKur(izlenen) {
+    bekciDurdur();
+    hazirBekcisi = setTimeout(() => {
+      hazirBekcisi = null;
+      if (izlenen !== client || durum.hazir) return;   // bu arada yeni istemci kuruldu ya da hazır oldu
+      hazirYokArdisik++;
+      let adres = '';
+      try { adres = izlenen.pupPage && typeof izlenen.pupPage.url === 'function' ? String(izlenen.pupPage.url()) : ''; } catch (e) { adres = ''; }
+      log('Hazır gelmedi, istemci yeniden başlatılıyor', { bekleyenSn: Math.round(sureler.hazirBekleMs / 1000), ardisik: hazirYokArdisik, sayfa: adres.slice(0, 120) });
+      hataBildir('WhatsApp oturumu doğrulandı ama ' + Math.round(sureler.hazirBekleMs / 1000) + ' sn içinde yüklenmedi; dinleyici yeniden başlatılıyor (' + hazirYokArdisik + '. kez).', true);
+      durum.istemci = 'BASLIYOR';
+      nabiz();
+      yenidenBaslat(hazirYokArdisik);
+    }, sureler.hazirBekleMs);
   }
 
   function istemciKur() {
+    bekciDurdur();
     client = new Client(istemciAyari());
+    const bu = client;
     client.on('qr', (qr) => {
+      bekciDurdur();
       durum.istemci = 'QR_BEKLIYOR'; durum.qr = String(qr || ''); durum.hazir = false;
       log('QR bekleniyor: panelde (WhatsApp Dinleyici › Durum) görünür.');
       nabiz();
     });
-    client.on('authenticated', () => { durum.istemci = 'DOGRULANDI'; durum.qr = ''; log('Doğrulandı'); nabiz(); });
-    client.on('auth_failure', (m) => { durum.istemci = 'HATA'; log('Doğrulama başarısız', { m: String(m) }); hataBildir('Doğrulama başarısız: ' + m); nabiz(); });
+    client.on('authenticated', () => {
+      durum.istemci = 'DOGRULANDI'; durum.qr = ''; log('Doğrulandı'); nabiz();
+      if (!durum.hazir) bekciKur(bu);
+    });
+    client.on('loading_screen', (yuzde, metin) => { log('Yükleniyor', { yuzde, metin: String(metin || '').slice(0, 60) }); });
+    client.on('auth_failure', (m) => { bekciDurdur(); durum.istemci = 'HATA'; log('Doğrulama başarısız', { m: String(m) }); hataBildir('Doğrulama başarısız: ' + m); nabiz(); });
     client.on('ready', async () => {
+      bekciDurdur(); hazirYokArdisik = 0;
       durum.istemci = 'HAZIR'; durum.qr = ''; durum.hazir = true;
       try { durum.numara = (client.info && client.info.wid && client.info.wid.user) || ''; } catch (e) { durum.numara = ''; }
       try { durum.waweb = String(await client.getWWebVersion()); } catch (e) { durum.waweb = ''; }
@@ -202,6 +257,7 @@ async function main(deps = {}) {
       if (durum.komut === 'calis' && !durum.telafiYapildi) telafi().catch((e) => log('Telafi hatası', { hata: e.message }));
     });
     client.on('disconnected', (neden) => {
+      bekciDurdur();
       durum.istemci = 'KOPUK'; durum.hazir = false;
       durum.telafiYapildi = false;   // yeniden bağlanınca kopukken gelen mesajlar telafi edilsin
       log('Bağlantı koptu', { neden: String(neden) });
@@ -226,13 +282,15 @@ async function main(deps = {}) {
   }
 
   let yenidenBasliyor = false;
-  async function yenidenBaslat() {
+  // ilkDeneme: bekleme bu denemeden başlar (bekçi art arda dolunca daha uzun bekler).
+  async function yenidenBaslat(ilkDeneme = 1) {
     if (yenidenBasliyor) return;
     yenidenBasliyor = true;
+    bekciDurdur();
     try {
       try { await client.destroy(); } catch (e) { /* zaten kapalı */ }
-      for (let deneme = 1; ; deneme++) {
-        await bekle(Math.min(300000, 15000 * deneme));
+      for (let deneme = Math.max(1, ilkDeneme); ; deneme++) {
+        await bekle(Math.min(300000, sureler.yenidenTabanMs * deneme));
         try { await istemciKur(); log('İstemci yeniden başlatıldı'); break; } catch (e) { log('Yeniden başlatma başarısız', { deneme, hata: e.message }); }
       }
     } finally {
@@ -241,8 +299,9 @@ async function main(deps = {}) {
   }
 
   let sonHataBildirimi = 0;
-  function hataBildir(mesaj) {
-    if (Date.now() - sonHataBildirimi < 60000) return;   // dakikada en çok bir
+  // zorla: bekçi bildirimi (kendisi zaten en az hazirBekleSn arayla gelir) dakika sınırına takılmaz.
+  function hataBildir(mesaj, zorla = false) {
+    if (!zorla && Date.now() - sonHataBildirimi < 60000) return;   // dakikada en çok bir
     sonHataBildirimi = Date.now();
     site.istek({ islem: 'hata', mesaj: String(mesaj).slice(0, 500) }).catch(() => {});
   }

@@ -33,6 +33,7 @@ yapay zekâ ile ayrıştırır ve **WhatsApp Veri Çek** listesine "inceleme bek
    - `anahtar`: üretilen anahtar. İsterseniz dosyaya yazmayın; `WA_DINLEYICI_ANAHTAR` ortam değişkeni olarak verin.
    - `chromeYolu`: boş bırakın. Ancak kurulu bir Chrome kullanmak isterseniz yolunu yazın.
    - `waWebSurum`: boş bırakın (aşağıdaki "WhatsApp güncellemesi bozarsa" bölümüne bakın)
+   - `hazirBekleSn`: boş bırakılabilir (varsayılan 180). "Doğrulandı"dan sonra bu kadar saniyede "Hazır" gelmezse dinleyici tarayıcıyı kapatıp yeniden açar (60–1800).
 4. Klasörde şu komutu çalıştırın:
    ```
    npm install
@@ -70,6 +71,8 @@ nssm start AsyaWaDinleyici
 
 ## Nasıl çalışır
 
+Panelde bir grubu **Dinle** olarak işaretlediğinizde dinleyici bunu en geç bir nabız (≈1 dk) sonra öğrenir ve o grubun son 24 saatini tarar; arada atılan beyan mesajı kaybolmaz. Gelen her mesaj günlüğe `Mesaj alındı` (yalnız grup adı) olarak yazılır.
+
 - **Nabız (60 sn):** durum, QR ve sürümler siteye bildirilir. Yanıtta **başlat/durdur** komutu ve dinlenecek grup listesi gelir.
   Panel 10 dakika nabız alamazsa "Bağlantı yok" der.
 - **Mesaj:** seçili gruptaki her yeni mesaj diske yazılan kuyruğa (`veri/kuyruk.json`) girer ve sırayla gönderilir.
@@ -88,6 +91,13 @@ panelde "Bağlantı yok", "WhatsApp bağlantısı koptu" ya da mesaj gelmemesi.
 3. Düzeltilmiş sürüm çıktıysa önce bir test makinesinde deneyin. Sonra `package.json`'daki sürümü değiştirip `npm install` çalıştırın ve programı yeniden başlatın.
 4. Geçici çözüm: `ayar.json` › `waWebSurum` alanına çalıştığı bilinen bir WhatsApp Web sürümü yazın
    (ör. `"2.3000.1023204200"`; liste: <https://github.com/wppconnect-team/wa-version>).
+
+### "Doğrulandı" yazıyor ama "Hazır" gelmiyor
+
+whatsapp-web.js bazen kayıtlı oturumu açar ama yüklemeyi bitirmez (panelde "Doğrulandı, yükleniyor" kalır; 2026-12'de görüldü).
+Dinleyici 1.0.2'den beri bunu kendisi çözer: `hazirBekleSn` (varsayılan 180 sn) dolunca günlüğe `Hazır gelmedi, istemci yeniden
+başlatılıyor` yazar, panelde son hata olarak gösterir ve istemciyi yeniden kurar; art arda olursa bekleme uzar (en çok 5 dk).
+Sürekli tekrarlıyorsa yukarıdaki 3. ve 4. adımları uygulayın (ör. bir önceki kütüphane sürümüne dönmek).
 
 ## Dosyalar
 

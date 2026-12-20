@@ -161,6 +161,8 @@ const OZEL = '905550000001@c.us';
     ],
   };
   let istemci = null;
+  let kurulum = 0;
+  const kapatilan = [];
   let getChatsSayac = 0;
   let sayfaOkuma = 0;
   // Yedek okuma: sayfadaki sohbet deposu (WAWebCollections.Chat). Sahte sayfa, dinleyicinin verdiği işlevi sahte bir window ile çalıştırır.
@@ -176,8 +178,9 @@ const OZEL = '905550000001@c.us';
     },
   };
   class SahteClient extends EventEmitter {
-    constructor(o) { super(); this.o = o; this.info = { wid: { user: '905550000000' } }; this.pupPage = sahteSayfa; istemci = this; }
-    async initialize() { setTimeout(() => this.emit('qr', '2@SAHTEQR0123456789,ABC==,DEF='), 30); }
+    constructor(o) { super(); this.o = o; this.info = { wid: { user: '905550000000' } }; this.pupPage = sahteSayfa; this.no = ++kurulum; istemci = this; }
+    // Yalnız ilk açılışta QR; sonraki kurulumlar kayıtlı oturumu geri yükler gibi davranır (olayları test sürer).
+    async initialize() { if (this.no === 1) setTimeout(() => this.emit('qr', '2@SAHTEQR0123456789,ABC==,DEF='), 30); }
     async getWWebVersion() { return '2.3000.1023204200'; }
     // Gerçek makinede görülen arıza: WhatsApp Web güncellemesi getChats()'i "r" hatasıyla bozar → ilk çağrı atar, yedek okuma devreye girer.
     async getChats() {
@@ -187,7 +190,7 @@ const OZEL = '905550000001@c.us';
         { isGroup: false, id: { _serialized: OZEL }, name: 'KİŞİ' }];
     }
     async getChatById(jid) { return { fetchMessages: async () => sohbetMesajlari[jid] || [] }; }
-    async destroy() {}
+    async destroy() { kapatilan.push(this.no); }
     // Gönderen çağrılar: dinleyici bunlara HİÇ dokunmamalı
     async sendMessage() { gonderimCagrilari.push('sendMessage'); }
     async sendSeen() { gonderimCagrilari.push('sendSeen'); }
@@ -202,6 +205,7 @@ const OZEL = '905550000001@c.us';
     ayar: { site: 'https://ornek.test/api_whatsapp_dinleyici.php', anahtar, veriDizini: path.join(tmp, 'veri'), chromeYolu: '', waWebSurum: '', telafiLimit: 100 },
     wwebjs: { Client: SahteClient, LocalAuth: SahteLocalAuth },
     fetch: sahteFetch,
+    sureler: { hazirBekleMs: 600, yenidenTabanMs: 50 },
   });
   ok('istemci her açılışta yeni LocalAuth ile kurulur (oturum veri dizininde)', istemci && istemci.o.authStrategy instanceof SahteLocalAuth && istemci.o.authStrategy.o.dataPath.startsWith(path.join(tmp, 'veri')));
   ok('WhatsApp Web sürümü sabitlenmemişse yerel önbellek', istemci.o.webVersionCache.type === 'local' && !istemci.o.webVersion);
@@ -212,7 +216,7 @@ const OZEL = '905550000001@c.us';
   istemci.emit('authenticated');
   istemci.emit('ready');
   s = await kadar(async () => { const v = await sorgu(); return v.gruplar.length === 2 && v.ayar.istemci_durum === 'HAZIR' ? v : null; });
-  ok('hazır: durum + numara + sürümler bildirilir', s && s.ayar.wa_numara === '905550000000' && s.ayar.istemci_surum === '1.0.1' && s.ayar.waweb_surum === '2.3000.1023204200', s && s.ayar);
+  ok('hazır: durum + numara + sürümler bildirilir', s && s.ayar.wa_numara === '905550000000' && s.ayar.istemci_surum === '1.0.2' && s.ayar.waweb_surum === '2.3000.1023204200', s && s.ayar);
   ok('hazır: YALNIZ gruplar bildirilir, hepsi KAPALI başlar', s && s.gruplar.every((g) => Number(g.aktif) === 0) && !s.gruplar.some((g) => g.grup_jid === OZEL), s && s.gruplar);
   ok('QR doğrulanınca panelden silinir', s && !s.ayar.qr_metin);
   ok('getChats "r" hatası verince gruplar sayfadaki sohbet deposundan okunur (yedek yol; kişisel sohbet yok, üye sayısı var)', getChatsSayac === 1 && sayfaOkuma === 1
@@ -251,13 +255,38 @@ const OZEL = '905550000001@c.us';
   ok('düzenleme AI\'ı yeniden çağırmaz', s && s.ai === 2, s && s.ai);
   ok('kapalı gruptaki silme gönderilmez', !istekler.includes('silme') || istekler.filter((x) => x === 'silme').length === 1, istekler);
 
+  ok('hazır bekçisi: "Doğrulandı"dan hemen sonra "Hazır" gelince istemci yeniden kurulmaz', kurulum === 1 && kapatilan.length === 0, { kurulum, kapatilan });
   istemci.emit('disconnected', 'NAVIGATION');
   s = await kadar(async () => { const v = await sorgu(); return v.ayar.istemci_durum === 'KOPUK' && v.ayar.son_hata ? v : null; });
   ok('kopma: panelde KOPUK + hata açıklaması', !!s && /koptu/i.test(s.ayar.son_hata), s && s.ayar);
   sohbetMesajlari[G1].push({ id: { _serialized: 'false_' + G1 + '_KOPUKKEN' }, from: G1, type: 'chat', body: ornek + '\nKOPUKKEN', timestamp: Math.floor(Date.now() / 1000) - 60 });
+  await kadar(async () => (kurulum === 2 ? true : null));
   istemci.emit('ready');   // yeniden bağlandı
   s = await kadar(async () => { const v = await sorgu(); return v.mesajlar.some((m) => m.wa_mesaj_id.endsWith('_KOPUKKEN') && m.durum === 'ayristirildi') ? v : null; });
   ok('yeniden bağlanınca kopukken gelen mesaj telafi edilir', !!s, s && s.mesajlar);
+  // Panelde sonradan işaretlenen grup: işaretleme nabızla gelene kadar atılan mesaj o grubun telafisiyle alınır
+  sohbetMesajlari[G2] = [{ id: { _serialized: 'false_' + G2 + '_SONRADAN' }, fromMe: true, to: G2, from: '905550000000@c.us', type: 'chat', body: ornek + '\nSONRADAN', timestamp: Math.floor(Date.now() / 1000) - 30 }];
+  await kopru({ komut: 'grup_ac', jid: G2 });
+  istemci.emit('ready');   // nabız tetiklenir → G2 yeni dinlenen
+  s = await kadar(async () => { const v = await sorgu(); return v.mesajlar.some((m) => m.wa_mesaj_id.endsWith('_SONRADAN') && m.durum === 'ayristirildi') ? v : null; });
+  ok('yeni işaretlenen grup: işaretlemeden hemen önce atılan (kendi) mesaj telafiyle alınır', !!s, s && s.mesajlar);
+  ok('günlük: grup değişimi ve "Mesaj alındı" yazılır, mesaj metni günlüğe YAZILMAZ', gunluk.some((g) => g.includes('Dinlenen gruplar değişti') && g.includes('"eklenen":1'))
+    && gunluk.some((g) => g.includes('Mesaj alındı') && g.includes('BEYAN GRUBU')) && !gunluk.some((g) => g.includes('SONRADAN') || g.includes('CANLI')), gunluk.slice(-8));
+
+  // Hazır bekçisi: oturum geri yüklenir ("authenticated") ama "ready" hiç gelmez → süre dolunca tarayıcı kapatılıp istemci yeniden kurulur
+  istemci.emit('disconnected', 'NAVIGATION');
+  await kadar(async () => (kurulum === 3 ? true : null));
+  const takilan = istemci;
+  takilan.emit('authenticated');
+  const yeni = await kadar(async () => (kurulum === 4 ? istemci : null));
+  ok('hazır bekçisi: "Hazır" gelmeyince eski istemci kapatılır, yenisi kurulur', !!yeni && kapatilan.includes(3), { kurulum, kapatilan });
+  ok('hazır bekçisi: günlüğe yazılır (kaçıncı kez, sayfa adresi alanı)', gunluk.some((g) => g.includes('Hazır gelmedi') && g.includes('"ardisik":1')), gunluk.slice(-5));
+  s = await kadar(async () => { const v = await sorgu(); return /yüklenmedi/.test(v.ayar.son_hata || '') ? v : null; });
+  ok('hazır bekçisi: panelde son hata açıklaması', !!s, s && s.ayar);
+  if (yeni) { yeni.emit('authenticated'); yeni.emit('ready'); }
+  await bekle(900);
+  s = await kadar(async () => { const v = await sorgu(); return v.ayar.istemci_durum === 'HAZIR' ? v : null; });
+  ok('hazır bekçisi: yeni istemci hazır olunca bir daha yeniden başlatmaz', kurulum === 4 && !!s, { kurulum, durum: s && s.ayar.istemci_durum });
   ok('dinleyici WhatsApp\'a hiçbir şey göndermedi (sendMessage/sendSeen çağrısı yok)', gonderimCagrilari.length === 0, gonderimCagrilari);
   ok('kuyruk boşaldı (her şey siteye ulaştı)', JSON.parse(fs.readFileSync(path.join(tmp, 'veri', 'kuyruk.json'), 'utf8')).length === 0);
   console.log = ozgunLog;
