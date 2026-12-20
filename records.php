@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/kullanici_tercih.php';
+require_once __DIR__ . '/config/sebo_yukleme_core.php';   // v676: SEBO araç yüklemesi satırları (eşleme açıkken)
 $auth_user = require_login();
 if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('arac_yukleme_fisleri')) { require_perm('records.loading.read'); }
 
@@ -61,6 +62,25 @@ if ($_depo_sql !== '') {
     $params = array_merge($params, $_depo_params);
 }
 
+// ── v676 (sahip kararı "Araç yüklemesi başına"): SEBO palet eşlemesi açıkken her canlı SEBO araç yüklemesi tek satır,
+//    paletleri ▸ detayında; palet fişine bağlı (her palet fişi için açılmış) kayıtlar ayrı satır olmaz. SEBO dışı kayıtlar aynen.
+//    Ekran, sütunlar ve akış değişmez; yalnız SEBO sütunu (eşleme kutusu) eklenir. Yalnız okur.
+$rec_sebo  = sebo_ye_ekran_modu(db()) && sebo_ye_gorebilir();   // SEBO satırları yalnız SEBO görünüm yetkisi olana (yönetici ya da muhasebe.sebo_yukleme_fisleri.read + depo kısıtsız); diğerleri eski listeyi görür
+$rec_liste = null;   // null = eski akış; dizi = [['k'=>'S'|'R','id'=>…], …] sıralı
+$sebo_rows = [];
+if ($rec_sebo) {
+    $_anh = sebo_ye_plan_anahtarlari(db(), REC_PER_PAGE, 0, static fn(string $a, string $pfx): array => depo_sql_records($a, $pfx));
+    $total       = $_anh['toplam'];
+    $total_pages = max(1, (int)ceil($total / REC_PER_PAGE));
+    $page        = min($page, $total_pages);
+    $offset      = ($page - 1) * REC_PER_PAGE;
+    if ($offset > 0) $_anh = sebo_ye_plan_anahtarlari(db(), REC_PER_PAGE, $offset, static fn(string $a, string $pfx): array => depo_sql_records($a, $pfx));
+    $rec_liste = $_anh['anahtarlar'];
+    $sebo_rows = sebo_ye_plan_satirlari(db(), array_column(array_filter($rec_liste, static fn($x) => $x['k'] === 'S'), 'id'));
+    $_rids = array_column(array_filter($rec_liste, static fn($x) => $x['k'] === 'R'), 'id');
+    $where .= $_rids ? ' AND r.id IN (' . implode(',', array_map('intval', $_rids)) . ')' : ' AND 1=0';
+    $offset = 0;   // R kayıtları zaten bu sayfanınkiler
+} else {
 // ── Toplam kayıt (sayfalama için) ──────────────────────────
 $st_count = db()->prepare("SELECT COUNT(*) FROM loading_records r $where");
 $st_count->execute($params);
@@ -68,6 +88,7 @@ $total       = (int)$st_count->fetchColumn();
 $total_pages = max(1, (int)ceil($total / REC_PER_PAGE));
 $page        = min($page, $total_pages);
 $offset      = ($page - 1) * REC_PER_PAGE;
+}
 
 // ── Ana sorgu — JOIN + GROUP BY (N+1 yok, açık kolon listesi) ──
 $_rec_cols = [
@@ -173,6 +194,7 @@ $REC_KOLONLAR = [
     ['dara',        'Dara',        'sayi'],
     ['net',         'Net',         'sayi'],
 ];
+if ($rec_sebo) $REC_KOLONLAR[] = ['sebo', 'SEBO', ''];   // v676: eşleme kutusu (yalnız eşleme açıkken)
 
 // İlk yükleme alt toplamları (JS süzgeç uyguladıkça dinamik günceller)
 $sum_palet = 0;
@@ -187,11 +209,34 @@ foreach ($rows as $_sr) {
     $sum_dara  += (float)$_sr['toplam_dara'];
     $sum_net   += (float)$_sr['toplam_net'];
 }
+foreach ($sebo_rows as $_sb) {
+    $sum_palet += (int)round((float)$_sb['palet']);
+    $sum_kasa  += (int)round((float)$_sb['adet']);
+    $sum_brut  += (float)$_sb['darali'];
+    $sum_dara  += (float)$_sb['dara'];
+    $sum_net   += (float)$_sb['safi'];
+}
+// Satır sırası: SEBO modunda birleşik sıra, değilse eski sıra.
+$rec_by_id = [];
+foreach ($rows as $_r0) $rec_by_id[(int)$_r0['id']] = $_r0;
+$rec_sira = [];
+if ($rec_liste !== null) {
+    foreach ($rec_liste as $_x) {
+        if ($_x['k'] === 'S' && isset($sebo_rows[$_x['id']])) $rec_sira[] = ['S', $sebo_rows[$_x['id']]];
+        elseif ($_x['k'] === 'R' && isset($rec_by_id[$_x['id']])) $rec_sira[] = ['R', $rec_by_id[$_x['id']]];
+    }
+} else {
+    foreach ($rows as $_r0) $rec_sira[] = ['R', $_r0];
+}
+$rec_satir_say = count($rec_sira);
+$rec_colspan   = count($REC_KOLONLAR) + 1;
+$rec_bag_can   = $rec_sebo && sebo_ye_gorebilir();
 
 render_header('Yükleme Planları');
 render_flash();
 ?>
 <link rel="stylesheet" href="assets/palet-fisleri.css?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.css') ?>">
+<?php if ($rec_sebo): ?><link rel="stylesheet" href="assets/sebo_esleme.css?v=<?= h(APP_SURUM) ?>"><?php endif; ?>
 <section class="pf-page" id="recPage" data-csrf="<?= h(csrf_token()) ?>">
     <div class="pf-top">
         <div class="pf-title">
@@ -223,7 +268,8 @@ render_flash();
             </tr>
             </thead>
             <tbody id="recBody">
-            <?php foreach ($rows as $r):
+            <?php foreach ($rec_sira as [$_tur, $r]):
+                if ($_tur === 'S') { require __DIR__ . '/config/yukleme_plani_sebo_satir.php'; continue; }
                 $rid        = (int)$r['id'];
                 $tarih_str  = fmt_date_short($r['tarih'] ?? null);
                 $upd_str    = !empty($r['updated_at']) ? fmt_dt_short($r['updated_at']) : '';
@@ -291,10 +337,11 @@ render_flash();
                     <td class="pf-cell pf-num" data-col="brut" data-value="<?= h($brut_fmt) ?>" data-sort="<?= h((string)$brut_num) ?>"><?= h($brut_fmt) ?></td>
                     <td class="pf-cell pf-num" data-col="dara" data-value="<?= h($dara_fmt) ?>" data-sort="<?= h((string)$dara_num) ?>"><?= h($dara_fmt) ?></td>
                     <td class="pf-cell pf-num strong" data-col="net" data-value="<?= h($net_fmt) ?>" data-sort="<?= h((string)$net_num) ?>"><?= h($net_fmt) ?></td>
+                    <?php if ($rec_sebo): ?><td class="pf-cell" data-col="sebo" data-value="SEBO dışı"><span class="sebo-rozet" title="SEBO araç yüklemesine bağlı olmayan yükleme planı">SEBO dışı</span></td><?php endif; ?>
                     <td class="rec-exp-td" data-col="_detay"><button type="button" class="rec-exp-btn" aria-expanded="false" aria-label="Alt detayları aç/kapat" title="Alt detayları aç/kapat">▸</button></td>
                 </tr>
                 <tr class="rec-detail-row" data-detail-for="<?= $rid ?>" hidden>
-                    <td colspan="14">
+                    <td colspan="<?= $rec_colspan ?>">
                         <div class="rec-detail-wrap">
                             <?php if (empty($detail_pairs)): ?>
                             <span class="rec-detail-empty">Ek bilgi bulunmuyor.</span>
@@ -340,11 +387,11 @@ render_flash();
             <?php endforeach; ?>
             </tbody>
         </table>
-        <div class="pf-empty" id="recEmpty" <?= $rows ? 'hidden' : '' ?>><?= $rows ? 'Süzgeçlerle eşleşen yükleme planı yok.' : 'Henüz yükleme planı yok.' ?><?php if (!$rows && $can_create): ?> <a href="record_create.php" class="pf-tb pf-tb-ekle rec-btn-yeni">+F2 Yeni</a><?php endif; ?></div>
+        <div class="pf-empty" id="recEmpty" <?= $rec_satir_say ? 'hidden' : '' ?>><?= $rec_satir_say ? 'Süzgeçlerle eşleşen yükleme planı yok.' : 'Henüz yükleme planı yok.' ?><?php if (!$rec_satir_say && $can_create): ?> <a href="record_create.php" class="pf-tb pf-tb-ekle rec-btn-yeni">+F2 Yeni</a><?php endif; ?></div>
     </div>
 
     <div class="pf-bottom rec-bottom" id="recOzet">
-        <div class="pf-kart"><i aria-hidden="true">▤</i><div><span><em class="pf-u">PLAN</em><em class="pf-k">PLAN</em></span><strong data-sum="plan"><?= count($rows) ?></strong></div></div>
+        <div class="pf-kart"><i aria-hidden="true">▤</i><div><span><em class="pf-u">PLAN</em><em class="pf-k">PLAN</em></span><strong data-sum="plan"><?= $rec_satir_say ?></strong></div></div>
         <div class="pf-kart"><i aria-hidden="true">▥</i><div><span><em class="pf-u">PALET</em><em class="pf-k">PALET</em></span><strong data-sum="palet"><?= $sum_palet ?></strong></div></div>
         <div class="pf-kart"><i aria-hidden="true">▢</i><div><span><em class="pf-u">KASA</em><em class="pf-k">KASA</em></span><strong data-sum="kasa"><?= $sum_kasa ?></strong></div></div>
         <div class="pf-kart"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">BRÜT KG</em><em class="pf-k">BRÜT</em></span><strong data-sum="brut"><?= h(fmt_kg($sum_brut)) ?></strong></div></div>
@@ -353,7 +400,7 @@ render_flash();
     </div>
 
     <div class="pf-foot">
-        <span>Toplam: <strong id="recCount"><?= count($rows) ?></strong><?php if ($total > count($rows)): ?> / <?= $total ?><?php endif; ?> kayıt</span>
+        <span>Toplam: <strong id="recCount"><?= $rec_satir_say ?></strong><?php if ($total > $rec_satir_say): ?> / <?= $total ?><?php endif; ?> kayıt</span>
         <?php if ($total_pages > 1): ?>
         <span class="pf-sayfalama" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px">
             <?php if ($page > 1): ?><a class="btn btn-sm btn-ghost" href="records.php<?= $page - 1 > 1 ? '?page=' . ($page - 1) : '' ?>" aria-label="Önceki sayfa">‹ Önceki</a><?php endif; ?>

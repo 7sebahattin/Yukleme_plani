@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v675');
+    define('APP_SURUM', 'v677');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -697,6 +697,7 @@ function nav_aktif_anahtar(): ?string {
     foreach (nav_muhasebe_gruplari() as $__g) {
         if (isset($__g[2][$cur])) { $a_cari = substr($cur, 0, -4); break; }
     }
+    if ($cur === 'sebo_yukleme_bag.php') $a_cari = 'sebo_yukleme_fisleri';   // v676: Araç Yükleme Bağları, SEBO Araç Yüklemeleri girişinin alt sayfası
 
     // Sıra önemli değil: bayraklar birbirini dışlar ($a_yuk '!$cikma' taşır,
     // $a_home '!$in_hks' taşır).
@@ -815,7 +816,7 @@ function nav_menu_modeli(string $base): array {
     if ($p_mail)  $o[] = $ge('mail.php', '📧', 'Mail Merkezi', $a_mail, 'mail', nav_mail_okunmamis());
     // Sayfa kapısı: can_beyan('read') (admin ya da beyan.read) — beyan_sayfa_erisimi()'nden dar (yalnız yukleme_bildir 403 alırdı).
     if (!$_fn || $p_adm || can('beyan.read')) $o[] = $ge('whatsapp_beyan_aktar.php', '💬', 'WhatsApp Veri Çek', basename($_SERVER['PHP_SELF'] ?? '') === 'whatsapp_beyan_aktar.php');
-    // v675: WhatsApp Dinleyici — kapı wa_dinleyici_can('read') (sayfa ile AYNI; varsayılan kapalı, yönetici hep görür).
+    // v677: WhatsApp Dinleyici — kapı wa_dinleyici_can('read') (sayfa ile AYNI; varsayılan kapalı, yönetici hep görür).
     if (!$_fn || wa_dinleyici_can('read')) $o[] = $ge('whatsapp_dinleyici.php', '🎧', 'WhatsApp Dinleyici', basename($_SERVER['PHP_SELF'] ?? '') === 'whatsapp_dinleyici.php');
     // v558: eski Yükleme Planı / Paletleme / Mal Kabul girişleri menüde YOK; eski sayfalarda seçili görünen giriş yeni karşılığıdır.
     $eskiAktif = isset(nav_eski_esleri()[(string)$ak]) ? [nav_eski_esleri()[(string)$ak] => true] : [];

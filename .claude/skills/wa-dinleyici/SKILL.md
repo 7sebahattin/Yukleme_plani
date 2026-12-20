@@ -1,9 +1,9 @@
 ---
 name: wa-dinleyici
-description: WhatsApp Otomatik Dinleyici (v675 Faz 1; whatsapp_dinleyici.php, api_whatsapp_dinleyici.php, config/wa_dinleyici_core.php, assets/wa_dinleyici.css, tools/wa_dinleyici/ Node + whatsapp-web.js): şirket sunucusunda seçilen WhatsApp gruplarını dinleyip beyan mesajlarını AI ile ayrıştırır ve WhatsApp Veri Çek inceleme kuyruğuna düşürür. Bu dosyalara, wa_dinleyici_* tablolarına ya da Chrome Bridge (cw_bridge_*) mesaj işleme akışına dokunurken kullan.
+description: WhatsApp Otomatik Dinleyici (v677 Faz 1; whatsapp_dinleyici.php, api_whatsapp_dinleyici.php, config/wa_dinleyici_core.php, assets/wa_dinleyici.css, tools/wa_dinleyici/ Node + whatsapp-web.js): şirket sunucusunda seçilen WhatsApp gruplarını dinleyip beyan mesajlarını AI ile ayrıştırır ve WhatsApp Veri Çek inceleme kuyruğuna düşürür. Bu dosyalara, wa_dinleyici_* tablolarına ya da Chrome Bridge (cw_bridge_*) mesaj işleme akışına dokunurken kullan.
 ---
 
-# WhatsApp Otomatik Dinleyici (v675, Faz 1 = yalnız kayıt)
+# WhatsApp Otomatik Dinleyici (v677, Faz 1 = yalnız kayıt)
 
 Akış: `tools/wa_dinleyici/dinleyici.js` (whatsapp-web.js, şirket sunucusunda, bağlı cihaz) → imzalı HTTPS → `api_whatsapp_dinleyici.php`
 → `wa_dinleyici_istek()` → seçili grup + beyan adayı ise `cw_bridge_process_message()` (Chrome eklentisinin AYNI hattı) →

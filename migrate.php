@@ -81,7 +81,7 @@ require_once __DIR__ . '/config/bi_rapor_core.php';      // ERP Faz 5 Yeni Rapor
 require_once __DIR__ . '/config/operasyon_tanim.php';    // v612 Operasyon Tanımları (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/invoice_core.php';       // v647 Invoice Arşivi (yalnız CREATE TABLE kartı)
 require_once __DIR__ . '/config/isci_takip_sema.php';    // İşçi Takip (yalnız CREATE TABLE kartı)
-require_once __DIR__ . '/config/wa_dinleyici_core.php';  // v675 WhatsApp Otomatik Dinleyici (yalnız CREATE TABLE + durum satırı)
+require_once __DIR__ . '/config/wa_dinleyici_core.php';  // v677 WhatsApp Otomatik Dinleyici (yalnız CREATE TABLE + durum satırı)
 
 // Çalıştırılacak migrasyon tanımları: kolon eklemeleri (idempotent)
 // her biri: [tablo, kolon, "ALTER ... SQL"]
@@ -193,7 +193,7 @@ $bi_results = []; $bi_ran = false;                          // ERP Faz 5 Yeni Ra
 $op_tanim_results = []; $op_tanim_ran = false;               // v612 Operasyon Tanımları
 $invoice_results = []; $invoice_ran = false;                 // v647 Invoice Arşivi
 $isci_takip_results = []; $isci_takip_ran = false;           // İşçi Takip (4 yeni tablo)
-$wa_dinleyici_results = []; $wa_dinleyici_ran = false;       // v675 WhatsApp Otomatik Dinleyici
+$wa_dinleyici_results = []; $wa_dinleyici_ran = false;       // v677 WhatsApp Otomatik Dinleyici
 $sabit_bh_results = []; $sabit_bh_ran = false;               // v624 Sabitleri Büyüt (mevcut sistem sabitleri)
 $erp_temizle_results = []; $erp_temizle_ran = false;        // v609: Kaldırılan ERP Faz 2/3/4 tabloları & test verisi temizliği
 
@@ -1571,7 +1571,8 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     <h2 style="margin-top:0;">SEBO Palet Eşleme</h2>
     <p style="color:#555;font-size:.9em;">
       Yalnız ekleyici migrasyon: <code>sebo_palet_bag</code> (SEBO palet fişi REF ↔ Palet Fişleri kaydı, durum ve önceki değerler),
-      <code>sebo_palet_bag_satir</code> (SEBO detay satırı ↔ palet satırı) ve <code>sebo_palet_cop</code> (SEBO'da silinen fişlerin çöp kutusu, 30 gün) tablolarını ekler
+      <code>sebo_palet_bag_satir</code> (SEBO detay satırı ↔ palet satırı) ve <code>sebo_palet_cop</code> (SEBO'da silinen fişlerin çöp kutusu, 30 gün) tablolarını ekler;
+      <code>sebo_yukleme_kilit</code> (SEBO araç yüklemesindeki palet fişlerine konan "yüklendi" kilidinin kaydı ve önceki durumu) da bu karttadır
       (ALTER ve yabancı anahtar YOK, mevcut veriye dokunmaz, SEBO'ya hiçbir şey yazmaz). Önce SEBO Köprüsü kartı çalışmış olmalı.
       Eşleştirici <strong>kapalı</strong> başlar; tablolar kurulsa bile Palet Fişleri'ne hiçbir şey yazılmaz, temiz geçiş ve ilk yüklemeden sonra yönetici açar.
       <?php if ($spe_ran): ?>
@@ -1581,7 +1582,7 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
         <?php endforeach; ?>
       <?php endif; ?>
     </p>
-    <?php $speHazir = sebo_pe_hazir($pdo); ?>
+    <?php $speHazir = sebo_pe_hazir($pdo) && sebo_ye_hazir($pdo); ?>
     <p style="font-weight:600;color:<?= $speHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $speHazir ? '✓ Eşleme tabloları var' : '✗ Eşleme tabloları eksik' ?></p>
     <form method="post" style="margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
@@ -2907,7 +2908,7 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     </form>
   <?php mg_kart_kapat(); ?>
   <?php mg_kart_ac('wa-dinleyici'); ?>
-    <h2 style="margin-top:0;">WhatsApp Dinleyici (v675)</h2>
+    <h2 style="margin-top:0;">WhatsApp Dinleyici (v677)</h2>
     <p style="color:#555;font-size:.9em;">
       Yalnız ekleyici migrasyon: <code>wa_dinleyici_ayar</code> (tek durum satırı; dinleyici DURDURULMUŞ başlar), <code>wa_dinleyici_gruplar</code> ve
       <code>wa_dinleyici_mesajlar</code> tablolarını ekler (ALTER ve mevcut veriye dokunma YOK). Şirket sunucusundaki otomatik dinleyicinin

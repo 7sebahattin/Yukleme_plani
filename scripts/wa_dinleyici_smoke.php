@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/wa_dinleyici_smoke.php — WhatsApp Otomatik Dinleyici (v675, Faz 1) site tarafı testi. Ağsız, canlı DB YOK.
+// scripts/wa_dinleyici_smoke.php — WhatsApp Otomatik Dinleyici (v677, Faz 1) site tarafı testi. Ağsız, canlı DB YOK.
 //   A) Çekirdek + imzalı uç (bellek içi SQLite, gerçek cw_bridge_process_message + sahte AI):
 //      şema/idempotent · anahtar · imza/zaman/yeniden oynatma · nabız/QR · gruplar · durdurulmuşken/kapalı grupta HİÇ kayıt yok ·
 //      aday değilse METİNSİZ kayıt · aday → inceleme bekliyor (beyan TASLAĞI AÇILMAZ) · mükerrer · AI hatası + yeniden deneme sınırı ·
