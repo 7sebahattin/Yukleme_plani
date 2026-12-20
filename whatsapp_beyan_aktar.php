@@ -65,6 +65,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     if ($op === 'approve_draft') {
         $msgId = (int)($_POST['bridge_message_id'] ?? 0);
         $fields = is_array($_POST['f'] ?? null) ? $_POST['f'] : [];
+        // Sahiplik: ekrandaki kapsamla AYNI kural — yönetici değilse yalnız kendi kuyruğundaki mesaj.
+        if ($msgId > 0 && !$yonetici) {
+            $sst = $pdo->prepare('SELECT 1 FROM cw_bridge_messages WHERE id = ? AND user_id = ? LIMIT 1');
+            $sst->execute([$msgId, $uid]);
+            if (!$sst->fetchColumn()) forbidden();
+        }
         // v644: kalemli (çok ürünlü) mesaj — kalemler sunucuda saklı AI sonucundan alınır (istemciden DEĞİL);
         // tablo hazır değilse / <2 kalem ise tek satır davranışı.
         $kalemler = null;

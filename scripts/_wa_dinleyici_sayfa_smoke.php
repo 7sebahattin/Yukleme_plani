@@ -149,6 +149,10 @@ $r = $ist(['admin' => false, 'perms' => ['beyan.read'], 'uid' => 1, 'get' => ['i
 okb('beyan okuma (Ekle yok): inceler ama onay düğmesi yok', $r['kod'] === 200 && str_contains($r['govde'], 'id="inceleme"') && !str_contains($r['govde'], 'Onayla ve taslak aç') && str_contains($r['govde'], 'Ekle izni gerekir'), (string)$r['hata']);
 $r = $ist(['admin' => false, 'perms' => ['beyan.read'], 'uid' => 7, 'get' => ['incele' => (string)$bid]]);
 okb('başka kullanıcının kuyruğundaki mesaj açılmaz', $r['kod'] === 200 && !str_contains($r['govde'], 'id="inceleme"') && !str_contains($r['govde'], 'KAPYA BİBER'));
+okb('başka kullanıcının mesajıyla taslak açılamaz (403, sahiplik)', $yasak($ist(['admin' => false, 'perms' => ['beyan.read', 'beyan.create'], 'uid' => 7, 'post' => ['csrf' => $csrf, 'op' => 'approve_draft', 'bridge_message_id' => (string)$bid, 'f' => ['sender_company_name' => '']]]))
+    && (int)$db->query("SELECT COUNT(*) FROM cw_bridge_messages WHERE id = $bid AND declaration_id IS NOT NULL")->fetchColumn() === 0);
+$r = $ist(['admin' => false, 'perms' => ['beyan.read', 'beyan.create'], 'uid' => 1, 'post' => ['csrf' => $csrf, 'op' => 'approve_draft', 'bridge_message_id' => (string)$bid, 'f' => ['sender_company_name' => '']]]);
+okb('kendi kuyruğundaki mesaj sahiplik kapısını geçer (eksik alan hatası döner, 403 değil)', $r['kod'] === 200 && str_contains($r['govde'], 'flash flash-error'), (string)$r['hata']);
 $r = $ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'approve_draft', 'bridge_message_id' => (string)$bid, 'f' => ['sender_company_name' => '']]]);
 okb('eksik alanla onay: taslak açılmaz, hata inceleme kartında görünür', $r['kod'] === 200 && str_contains($r['govde'], 'id="inceleme"') && str_contains($r['govde'], 'flash flash-error')
     && (int)$db->query("SELECT COUNT(*) FROM cw_bridge_messages WHERE id = $bid AND declaration_id IS NOT NULL")->fetchColumn() === 0, (string)$r['hata']);

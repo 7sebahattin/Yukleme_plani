@@ -14,7 +14,7 @@
 // Kişisel veri: aday OLMAYAN mesajın METNİ saklanmaz (yalnız kimlik/grup/zaman/durum; 30 gün sonra silinir).
 // Grup adı ve gönderen adı WhatsApp'tan geldiği gibi saklanır (dış veri; mükerrer anahtarı cw_bridge_find_duplicate ile aynı).
 // Şema YALNIZ migrate.php › "WhatsApp Dinleyici" kartından kurulur (wa_dinleyici_migrate); sayfa/uç ALTER atmaz.
-// Yazan fonksiyonlar yetki KONTROL ETMEZ (sayfanın işi: whatsapp_dinleyici.php); panel yazmaları audit_log_event yazar.
+// Yazan fonksiyonlar yetki KONTROL ETMEZ (sayfanın işi: whatsapp_beyan_aktar.php); panel yazmaları audit_log_event yazar.
 // =========================================================
 declare(strict_types=1);
 
