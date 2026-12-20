@@ -79,7 +79,7 @@ function grupListesi(sohbetler) {
     const jid = kimlikMetni(c.id);
     if (!/^[0-9-]{5,90}@g\.us$/.test(jid)) continue;
     const uye = c.groupMetadata && Array.isArray(c.groupMetadata.participants) ? c.groupMetadata.participants.length
-      : (Array.isArray(c.participants) ? c.participants.length : null);
+      : (Array.isArray(c.participants) ? c.participants.length : (Number.isInteger(c.uye) && c.uye >= 0 ? c.uye : null));
     out.push({ jid, ad: String(c.name || '').slice(0, 180), uye });
   }
   return out;
