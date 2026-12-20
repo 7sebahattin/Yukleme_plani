@@ -139,7 +139,7 @@ $sayfalar = [
     'cevap_bekleyen' => [['f' => 'cevap'], false, ['mail.read', 'mail.reply']],   // toplu "cevaplandı say"
     'detay_noreply'  => [['m' => (string)$ID_DUZ], false, ['mail.read']],          // yalnız okuma: Yanıtla/İlet yok
     'liste_hesapsiz' => [[], false, ['mail.read'], 3],                              // aktif şirket hesabı yokken (render sırasında hepsi pasif)
-    // Dalga 3A: okunmamış rozeti (kenar çubuğu / üst menü / alt çubuk / "Diğer") + okuyucuda "Beyan Taslağı Oluştur" düğmesi
+    // Dalga 3A: okunmamış rozeti (kenar çubuğu / üst menü / alt çubuk / "Diğer") + beyan yetkili okuyucu (v679: "Beyan Taslağı Oluştur" düğmesi YOK olmalı)
     'rozet_mail'     => [[], false, ['dashboard.read', 'mail.read', 'mail.reply']],
     'rozet_diger'    => [[], false, ['dashboard.read', 'records.read', 'reports.read', 'beyan.read', 'kantar.read', 'stok.read', 'hesap.read', 'mail.read']],
     'detay_beyan'    => [['m' => (string)$ID_DUZ], false, ['mail.read', 'mail.reply', 'mail.send', 'beyan.read', 'beyan.write']],
