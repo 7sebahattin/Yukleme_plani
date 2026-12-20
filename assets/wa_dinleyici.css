@@ -77,3 +77,11 @@
   .wab-onay .btn { width: 100%; }
   .wab-alan input, .wab-alan select, .wab-alan textarea { font-size: 16px; }   /* tarih-saat kutusu da (iOS yakınlaştırması) */
 }
+
+/* v690: çok ürünlü beyan — inceleme ekranında her ürün ayrı kalem kartı */
+.wab-kalemler { margin: 4px 0 10px; }
+.wab-kalem { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); padding: 10px 12px; margin: 0 0 10px; }
+.wab-kalem-bas { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.wab-kalem-no { font-weight: 700; }
+.wab-kalem-alt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.wab-kalem-toplam { font-weight: 600; color: var(--muted); }

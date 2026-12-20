@@ -11,6 +11,9 @@ declare(strict_types=1);
 
 const WAB_URL = 'whatsapp_beyan_aktar.php';
 
+/** v690: çok ürünlü beyanda üst düzey formdan çıkan (kalem kartlarına taşınan) alanlar. */
+const WAB_KALEM_UST_ALANLAR = ['product_name', 'product_variety', 'hks_urun_id', 'pallet_count', 'crate_count', 'crate_type', 'gross_kg', 'net_kg'];
+
 /** cw_bridge_messages durumları: [etiket, rozet sınıfı]. */
 function wab_mesaj_durumlari(): array
 {
@@ -109,6 +112,147 @@ function wab_mesajlar_sekme(array $c): void
 <?php
 }
 
+/** v690: kalem (ürün satırı) alanları — inceleme ekranında çok ürünlü beyanın her ürünü bu alanlarla düzenlenir. */
+function wab_kalem_alanlari(): array
+{
+    return [
+        'product_name'    => ['Ürün Adı', ''],
+        'product_variety' => ['Ürün Çeşidi', ''],
+        'pallet_count'    => ['Palet', 'numeric'],
+        'crate_count'     => ['Kasa Adedi', 'numeric'],
+        'crate_type'      => ['Kasa Cinsi', ''],
+        'gross_kg'        => ['Brüt KG', 'decimal'],
+        'net_kg'          => ['Net KG', 'decimal'],
+    ];
+}
+
+/** Kalem değeri → kutu metni (KG/adet tam sayıysa virgülsüz; boş/null → ''). */
+function wab_kalem_deger($v): string
+{
+    if ($v === null || $v === '') return '';
+    if (is_int($v) || (is_float($v) && floor($v) === $v)) return (string)(int)$v;
+    if (is_float($v)) return str_replace('.', ',', (string)$v);   // 12.5 → "12,5" (nokta binlik sanılmasın)
+    return is_scalar($v) ? trim((string)$v) : '';
+}
+
+/** Kalemlerin toplamı (palet/kasa/brüt/net); ekrandaki toplam şeridi için. Sayı olmayan değer atlanır. */
+function wab_kalem_toplam(array $kalemler): array
+{
+    $t = ['pallet_count' => 0.0, 'crate_count' => 0.0, 'gross_kg' => 0.0, 'net_kg' => 0.0];
+    foreach ($kalemler as $k) {
+        foreach ($t as $a => $_) {
+            try {   // kaydedilenle aynı kural (beyan_num_or_null): virgül ondalık, nokta yalnız üçlü gruplarda binlik
+                $t[$a] += (float)(beyan_num_or_null(str_replace(' ', '', wab_kalem_deger($k[$a] ?? ''))) ?? 0);
+            } catch (InvalidArgumentException $e) {
+                // sayı değil → toplamda atlanır (kayıtta doğrulama hatası verir)
+            }
+        }
+    }
+    return $t;
+}
+
+/**
+ * v690: Çok ürünlü beyanın kalem bölümü (her ürün ayrı kart; ekle/kaldır). Alan adları `k[N][alan]`;
+ * sunucu beyan_kalem_ek_oku + beyan_kalem_listesi_dogrula ile okur (istemciye güvenilmez).
+ * $hksGoster/$hksYaz: HKS ürün kutusu (beyanın hks yetki grubu).
+ */
+function wab_kalem_bolumu(array $kalemler, array $hksUrunler, bool $hksGoster, bool $hksYaz, bool $tabloHazir): void
+{
+    $alanlar = wab_kalem_alanlari();
+    $kutu = static function (string $n, array $k) use ($alanlar, $hksUrunler, $hksGoster, $hksYaz): string {
+        $h = '<div class="wab-kalem" data-wab-kalem><div class="wab-kalem-bas"><span class="wab-kalem-no" data-wab-kalem-no>Ürün</span>'
+           . '<button type="button" class="btn btn-sm" data-wab-kalem-kaldir>Kaldır</button></div><div class="wab-form">';
+        foreach ($alanlar as $a => [$etiket, $mod]) {
+            $fid = 'wabk_' . $n . '_' . $a;
+            $h .= '<div class="wab-alan"><label for="' . h($fid) . '">' . h($etiket) . '</label>'
+                . '<input type="text" id="' . h($fid) . '" name="k[' . h($n) . '][' . h($a) . ']" value="' . h(wab_kalem_deger($k[$a] ?? '')) . '"'
+                . ($mod !== '' ? ' inputmode="' . h($mod) . '" data-wab-toplam="' . h($a) . '"' : '') . ' autocomplete="off"></div>';
+            if ($a === 'product_name' && $hksGoster) {
+                $sec = (string)($k['hks_urun_id'] ?? '');
+                $hid = 'wabk_' . $n . '_hks_urun_id';
+                $h .= '<div class="wab-alan"><label for="' . h($hid) . '">HKS Ürün</label>'
+                    . '<select id="' . h($hid) . '" name="k[' . h($n) . '][hks_urun_id]"' . ($hksYaz ? '' : ' disabled') . '>'
+                    . '<option value="">— otomatik / seçilmedi —</option>';
+                foreach ($hksUrunler as $u) {
+                    $uid = (string)($u['id'] ?? '');
+                    $h .= '<option value="' . h($uid) . '"' . ($uid !== '' && $uid === $sec ? ' selected' : '') . '>' . h((string)($u['ad'] ?? '')) . '</option>';
+                }
+                $h .= '</select></div>';
+            }
+        }
+        return $h . '</div></div>';
+    };
+    $top = wab_kalem_toplam($kalemler);
+    ?>
+  <div class="wab-kalemler" data-wab-kalemler data-max="<?= (int)BEYAN_KALEM_MAX ?>">
+    <?php if (!$tabloHazir): ?>
+      <div class="flash flash-error" role="alert">Bu mesajda birden çok ürün var, ama beyan kalem tablosu kurulu değil.
+        Taslak açmak için yönetici <strong>migrate.php › Beyan Kalemleri</strong> kartını çalıştırmalı
+        (beklemeden açmak gerekirse fazla ürün kartlarını kaldırıp toplamı tek karta girin).</div>
+    <?php endif; ?>
+    <p class="muted wab-not">Mesajda <strong data-wab-kalem-sayi><?= count($kalemler) ?></strong> ürün bulundu. Her ürün beyana ayrı kalem olarak yazılır; kontrol edip düzeltin.</p>
+    <div data-wab-kalem-liste>
+      <?php foreach (array_values($kalemler) as $i => $k) echo $kutu((string)$i, is_array($k) ? $k : []); ?>
+    </div>
+    <template data-wab-kalem-sablon><?= $kutu('__N__', []) ?></template>
+    <div class="wab-kalem-alt">
+      <button type="button" class="btn btn-sm" data-wab-kalem-ekle>＋ Ürün ekle</button>
+      <span class="wab-kalem-toplam" data-wab-kalem-toplam>Toplam:
+        <span data-t="pallet_count"><?= (int)$top['pallet_count'] ?></span> palet ·
+        <span data-t="crate_count"><?= (int)$top['crate_count'] ?></span> kasa ·
+        brüt <span data-t="gross_kg"><?= (int)round($top['gross_kg']) ?></span> kg ·
+        net <span data-t="net_kg"><?= (int)round($top['net_kg']) ?></span> kg</span>
+    </div>
+  </div>
+  <script>
+  (function () {
+    var kap = document.querySelector('[data-wab-kalemler]');
+    if (!kap) return;
+    var liste = kap.querySelector('[data-wab-kalem-liste]');
+    var sablon = kap.querySelector('[data-wab-kalem-sablon]');
+    var sayac = liste.children.length;
+    var max = parseInt(kap.getAttribute('data-max'), 10) || 20;
+    function sayi(v) {
+      // sunucuyla aynı kural (beyan_num_or_null): virgül ondalık, nokta yalnız üçlü gruplarda binlik
+      v = String(v || '').replace(/\s/g, '');
+      if (/^\d{1,3}(\.\d{3})+(,\d{1,3})?$/.test(v)) v = v.replace(/\./g, '');
+      else if (!/^\d+([.,]\d{1,3})?$/.test(v)) return 0;
+      var n = parseFloat(v.replace(',', '.')); return isNaN(n) ? 0 : n;
+    }
+    function yenile() {
+      var bloklar = liste.querySelectorAll('[data-wab-kalem]');
+      bloklar.forEach(function (b, i) {
+        b.querySelector('[data-wab-kalem-no]').textContent = (i + 1) + '. ürün';
+        b.querySelector('[data-wab-kalem-kaldir]').hidden = bloklar.length <= 1;
+      });
+      kap.querySelector('[data-wab-kalem-sayi]').textContent = bloklar.length;
+      var ekle = kap.querySelector('[data-wab-kalem-ekle]');
+      ekle.disabled = bloklar.length >= max;
+      ekle.title = ekle.disabled ? 'Bir beyanda en fazla ' + max + ' ürün olabilir.' : '';
+      ['pallet_count', 'crate_count', 'gross_kg', 'net_kg'].forEach(function (a) {
+        var t = 0;
+        liste.querySelectorAll('[data-wab-toplam="' + a + '"]').forEach(function (g) { t += sayi(g.value); });
+        kap.querySelector('[data-t="' + a + '"]').textContent = Math.round(t);
+      });
+    }
+    kap.addEventListener('click', function (e) {
+      var kal = e.target.closest('[data-wab-kalem-kaldir]');
+      if (kal) { kal.closest('[data-wab-kalem]').remove(); yenile(); return; }
+      if (e.target.closest('[data-wab-kalem-ekle]')) {
+        if (liste.querySelectorAll('[data-wab-kalem]').length >= max) return;
+        var d = document.createElement('div');
+        d.innerHTML = sablon.innerHTML.replace(/__N__/g, String(sayac++));
+        var yeni = d.firstElementChild; liste.appendChild(yeni); yenile();
+        var ilk = yeni.querySelector('input'); if (ilk) ilk.focus();
+      }
+    });
+    kap.addEventListener('input', function (e) { if (e.target.matches('[data-wab-toplam]')) yenile(); });
+    yenile();
+  })();
+  </script>
+<?php
+}
+
 /** İnceleme kartı: kaynak mesaj + gerçek Yeni Beyan alanları + onay. */
 function wab_inceleme_karti(array $c): void
 {
@@ -123,6 +267,7 @@ function wab_inceleme_karti(array $c): void
     $guven = (int)($ai['confidence'] ?? $row['ai_confidence'] ?? 0);
     $taslakVar = $row['declaration_id'] !== null;
     $id = (int)$row['id'];
+    $kalemler = $c['kalemler'] ?? null;   // v690: ≥2 ürün → kalem kartları (null = tek ürünlü form)
     ?>
 <div class="card" id="inceleme">
   <div class="wab-baslik">
@@ -174,13 +319,18 @@ function wab_inceleme_karti(array $c): void
         <?= wab_csrf() ?>
         <input type="hidden" name="op" value="approve_draft">
         <input type="hidden" name="bridge_message_id" value="<?= $id ?>">
+        <?php if ($kalemler !== null): ?><input type="hidden" name="kalemli" value="1"><?php endif; ?>
         <datalist id="wabHksFirmalar">
           <?php foreach ($schema['hks_firmalar'] as $hf): ?><option value="<?= h((string)$hf['ad']) ?>"></option><?php endforeach; ?>
         </datalist>
         <?php foreach ($schema['sections'] as $secKey => $secTitle):
             $alanlar = array_values(array_filter($schema['fields'], static fn($x) => $x['section'] === $secKey));
-            if (!$alanlar) continue; ?>
+            // v690: çok ürünlü beyanda ürün/miktar alanları kalem kartlarındadır (üst düzeyde birleşik ad/toplam GÖSTERİLMEZ).
+            if ($kalemler !== null) $alanlar = array_values(array_filter($alanlar, static fn($x) => !in_array($x['name'], WAB_KALEM_UST_ALANLAR, true)));
+            if (!$alanlar && !($kalemler !== null && $secKey === 'urun')) continue; ?>
           <div class="wab-alt-baslik"><?= h((string)$secTitle) ?></div>
+          <?php if ($kalemler !== null && $secKey === 'urun') wab_kalem_bolumu($kalemler, $schema['hks_urunler'], can_beyan('hks.read'), can_beyan('hks.write'), $c['kalem_hazir']); ?>
+          <?php if (!$alanlar) continue; ?>
           <div class="wab-form">
           <?php foreach ($alanlar as $fld):
               $name = (string)$fld['name'];

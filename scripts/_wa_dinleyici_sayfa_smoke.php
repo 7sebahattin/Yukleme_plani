@@ -203,6 +203,50 @@ $r = $ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'approve_draft',
 okb('eksik alanla onay: taslak açılmaz, hata inceleme kartında görünür', $r['kod'] === 200 && str_contains($r['govde'], 'id="inceleme"') && str_contains($r['govde'], 'flash flash-error')
     && (int)$db->query("SELECT COUNT(*) FROM cw_bridge_messages WHERE id = $bid AND declaration_id IS NOT NULL")->fetchColumn() === 0, (string)$r['hata']);
 
+// v690: çok ürünlü beyan — inceleme ekranında her ürün ayrı kalem kartı (birleşik ad/toplam üst formda YOK)
+$kalemAi = ['form_fields' => ['party_no' => '09/29', 'product_name' => 'DOLMALIK BİBER + ŞİLİ BİBER + KABAK + KAPYA BİBER', 'pallet_count' => 26, 'gross_kg' => 21970, 'net_kg' => 19550, 'sender_company_name' => ''],
+    'items' => [
+        ['product_name' => 'DOLMALIK BİBER', 'product_variety' => '', 'pallet_count' => 3, 'crate_count' => 272, 'crate_type' => 'TAHTA', 'gross_kg' => 2250.0, 'net_kg' => 2000.0, 'hks_urun_id' => ''],
+        ['product_name' => 'ŞİLİ BİBER', 'product_variety' => '', 'pallet_count' => 1, 'crate_count' => 120, 'crate_type' => 'TAHTA', 'gross_kg' => 620.0, 'net_kg' => 530.0, 'hks_urun_id' => ''],
+        ['product_name' => 'KABAK', 'product_variety' => '', 'pallet_count' => 14, 'crate_count' => 1792, 'crate_type' => 'TAHTA', 'gross_kg' => 13100.0, 'net_kg' => 11680.0, 'hks_urun_id' => ''],
+        ['product_name' => 'KAPYA BİBER', 'product_variety' => '', 'pallet_count' => 8, 'crate_count' => 744, 'crate_type' => 'TAHTA', 'gross_kg' => 6000.0, 'net_kg' => 5340.0, 'hks_urun_id' => ''],
+    ]];
+$db->prepare("INSERT INTO cw_bridge_messages (user_id, chat_name, chat_type, source_message_id, sender_name, message_timestamp, raw_text, normalized_hash, text_hash, status, ai_confidence, ai_result_json, created_at, updated_at) VALUES (1, 'OPERASYON 1', 'group', 'kalem-1', 'OPERASYON 1', '', ?, 'kh1', 'kh1', 'parsed', 95, ?, ?, ?)")
+    ->execute(["YENİ BEYAN\nLTD PROGRESI\n09/29 PARTİ\n3 PALET DOLMALIK BİBER\n1 PALET ŞİLİ BİBER\n14 PALET KABAK\n8 PALET KAPYA BİBER", json_encode($kalemAi, JSON_UNESCAPED_UNICODE), $simdi, $simdi]);
+$kid = (int)$db->lastInsertId();
+$r = $ist(['admin' => true, 'get' => ['incele' => (string)$kid]]);
+okb('v690: çok ürünlü mesaj — 4 kalem kartı, ürün başına ayrı ad/palet/brüt/net', $r['kod'] === 200 && $r['hata'] === null && preg_match_all('/name="k\[\d+\]\[product_name\]"/', $r['govde']) === 4
+    && str_contains($r['govde'], 'name="k[2][product_name]" value="KABAK"') && str_contains($r['govde'], 'name="k[2][gross_kg]" value="13100"') && str_contains($r['govde'], 'name="k[0][crate_count]" value="272"')
+    && str_contains($r['govde'], 'name="kalemli" value="1"'), (string)$r['hata']);
+okb('v690: üst formda birleşik ürün adı ve toplam miktar alanı YOK; toplam şeridi kalemlerden', !str_contains($r['govde'], 'name="f[product_name]"') && !str_contains($r['govde'], 'name="f[gross_kg]"')
+    && !str_contains($r['govde'], 'DOLMALIK BİBER + ŞİLİ BİBER') && str_contains($r['govde'], '<span data-t="pallet_count">26</span>') && str_contains($r['govde'], '<span data-t="net_kg">19550</span>')
+    && str_contains($r['govde'], 'name="f[sender_company_name]"'));
+okb('v690: kalem şablonu (Ürün ekle) + HKS ürün kutusu kalem başına', str_contains($r['govde'], '<template data-wab-kalem-sablon>') && str_contains($r['govde'], 'name="k[__N__][product_name]"') && str_contains($r['govde'], 'name="k[0][hks_urun_id]"'));
+$kalemTabloVar = function_exists('beyan_kalem_hazir') && beyan_kalem_hazir($db);
+okb('v690: kalem tablosu yokken uyarı (migrate.php › Beyan Kalemleri)', $kalemTabloVar || str_contains($r['govde'], 'Beyan Kalemleri</strong> kartını çalıştırmalı'));
+$tekRes = $ist(['admin' => true, 'get' => ['incele' => (string)$bid]]);
+okb('v690: tek ürünlü mesaj eskisi gibi (kalem kartı yok, f[product_name] var)', !str_contains($tekRes['govde'], 'data-wab-kalemler') && str_contains($tekRes['govde'], 'name="f[product_name]"'));
+// Onay: düzeltilen kalemler gönderilir; hata olursa kartlarda KORUNUR, taslak açılmaz
+$kPost = ['0' => ['product_name' => 'dolmalık biber', 'pallet_count' => '3', 'gross_kg' => '2.250', 'net_kg' => '2.000'], '1' => ['product_name' => 'KABAK', 'pallet_count' => '14', 'gross_kg' => '13100', 'net_kg' => '11680'], '2' => ['product_name' => '']];
+$r = $ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'approve_draft', 'bridge_message_id' => (string)$kid, 'kalemli' => '1', 'k' => $kPost, 'f' => ['sender_company_name' => '']]]);
+okb('v690: hatalı onayda düzeltilen kalemler korunur (2 kart, boş kart atıldı), taslak açılmaz', $r['kod'] === 200 && str_contains($r['govde'], 'flash flash-error') && preg_match_all('/name="k\[\d+\]\[product_name\]"/', $r['govde']) === 2
+    && str_contains($r['govde'], 'value="dolmalık biber"') && (int)$db->query("SELECT COUNT(*) FROM cw_bridge_messages WHERE id = $kid AND declaration_id IS NOT NULL")->fetchColumn() === 0, (string)$r['hata']);
+if (!$kalemTabloVar) okb('v690: kalem tablosu yokken ≥2 kalem birleşik adla tek satır AÇILMAZ (açık hata)', str_contains($r['govde'], 'beyan kalem tablosu kurulu değil'));
+$r = $ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'approve_draft', 'bridge_message_id' => (string)$kid, 'kalemli' => '1', 'k' => ['0' => ['product_name' => '']], 'f' => ['sender_company_name' => '']]]);
+okb('v690: tüm kalemler boşsa "en az bir ürün" hatası', $r['kod'] === 200 && str_contains($r['govde'], 'En az bir ürün kalemi girilmelidir.'), (string)$r['hata']);
+$fazla = [];
+for ($i = 0; $i <= BEYAN_KALEM_MAX; $i++) $fazla[(string)$i] = ['product_name' => 'KABAK', 'pallet_count' => '1'];
+$r = $ist(['admin' => true, 'post' => ['csrf' => $csrf, 'op' => 'approve_draft', 'bridge_message_id' => (string)$kid, 'kalemli' => '1', 'k' => $fazla, 'f' => ['sender_company_name' => '']]]);
+okb('v690: ' . (BEYAN_KALEM_MAX + 1) . ' ürün sessizce düşmez, açık "en fazla" hatası', $r['kod'] === 200 && str_contains($r['govde'], 'en fazla ' . BEYAN_KALEM_MAX . ' ürün'), (string)$r['hata']);
+okb('v690: Ürün ekle düğmesi sınırı biliyor (data-max)', str_contains($r['govde'], 'data-wab-kalemler data-max="' . BEYAN_KALEM_MAX . '"'));
+$tt = wab_kalem_toplam([['pallet_count' => '12,5', 'gross_kg' => '2.250', 'net_kg' => 12.5], ['pallet_count' => '1', 'gross_kg' => '12.5', 'net_kg' => 'abc']]);
+okb('v690: toplam şeridi kayıtla aynı sayı kuralı (12,5 ondalık · 2.250 binlik · 12.5 ondalık · sayı değil atlanır)',
+    abs($tt['pallet_count'] - 13.5) < 1e-9 && abs($tt['gross_kg'] - 2262.5) < 1e-9 && abs($tt['net_kg'] - 12.5) < 1e-9, json_encode($tt));
+okb('v690: ondalıklı AI değeri virgülle basılır (12.5 → 12,5)', wab_kalem_deger(12.5) === '12,5' && wab_kalem_deger(2250.0) === '2250');
+// Başarılı onay (beyan kalemleriyle açılış) çekirdekte sınanır: chrome_whatsapp_bridge_smoke (kalemli taslak); bu harness'ın
+// customs_declarations tablosu sade olduğundan burada yalnız formdan gelen kalemlerin çekirdeğe ulaştığı (409) sınanır.
+if (!getenv('CARI_E2E_DB')) $db->prepare('DELETE FROM cw_bridge_messages WHERE id = ?')->execute([$kid]);   // tasarım kontrolü kalemli mesajı çizsin
+
 // QR görünümü
 $db->prepare("UPDATE wa_dinleyici_ayar SET istemci_durum = 'QR_BEKLIYOR', qr_metin = '2@ORNEKQR0123456789abcdef,ORNEK==,ORNEK=', qr_zamani = ? WHERE id = 1")->execute([date('Y-m-d H:i:s')]);
 $r = $ist(['admin' => true, 'get' => $din]);
