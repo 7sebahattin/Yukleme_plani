@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// config/yukleme_plani_liste.php — Yükleme Planları (records.php) liste satırları ve ▸ alt detayları (v679).
+// config/yukleme_plani_liste.php — Yükleme Planları (records.php) liste satırları ve ▸ alt detayları (v680).
 // Tablo Palet Fişleri ile aynı yapıdadır; sütunlar SEBO araç yüklemesinin (IHRACATYUKLEME) alanlarıdır.
 // SEBO dışı (bizdeki) yükleme planları aynı sütunlara eşlenir; SEBO'da karşılığı olmayan eski alanlar (Ürün Sahibi,
 // Alıcı, Bölge, Casus No ve diğerleri) tabloda değil ▸ detayında görünür. Veri silinmez, SEBO'ya yazılmaz; yalnız gösterir.

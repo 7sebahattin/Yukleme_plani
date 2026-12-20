@@ -1,4 +1,4 @@
-// Yükleme Planları listesi (records.php) — v679: Palet Fişleri tablosuyla aynı davranış.
+// Yükleme Planları listesi (records.php) — v680: Palet Fişleri tablosuyla aynı davranış.
 // Hücre seçimi + ok tuşları, Bul (Boşluk) ve süzgeç göstergeleri, Yazdır, Düzelt (F4), F2 - Ekle, çift tık / Enter: aç,
 // başlıktan sürükle: sütun taşı, kenardan sürükle: genişlik, başlığa çift tık: Sütunlar penceresi (kullanıcı bazında kayıt).
 // En soldaki ▸ alt palet listesini açar; liste tıklanınca sunucudan istenir (records.php?detay=…) ve bir kez alınır.

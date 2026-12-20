@@ -316,7 +316,7 @@ function sebo_ye_kilit_sayi(PDO $pdo): ?int
 function sebo_ye_plan_anahtarlari(PDO $pdo, int $limit, int $offset, callable $depoSql, ?string $baslangic = null): array
 {
     $bas = function_exists('sebo_pe_baslangic') ? sebo_pe_baslangic($pdo) : '2026-10-01';
-    // v679: ekrandaki Başlangıç Tarihi süzgeci (Palet Fişleri gibi). SEBO satırları eşleme kapsamından önceye gitmez; bizdeki kayıtlar tarihe göre süzülür.
+    // v680: ekrandaki Başlangıç Tarihi süzgeci (Palet Fişleri gibi). SEBO satırları eşleme kapsamından önceye gitmez; bizdeki kayıtlar tarihe göre süzülür.
     $rBas = '';
     if ($baslangic !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $baslangic)) {
         if ($baslangic > $bas) $bas = $baslangic;

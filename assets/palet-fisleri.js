@@ -34,7 +34,7 @@
     function visibleRows() { return Array.from(body.querySelectorAll('tr')).filter(row => !row.hidden); }
     function selectCell(cell) {
         if (!cell || cell.tagName !== 'TD') return;
-        // v679 (kasma): her ok tuşunda tüm tabloyu taramak yerine yalnız önceki seçimi temizle
+        // v680 (kasma): her ok tuşunda tüm tabloyu taramak yerine yalnız önceki seçimi temizle
         if (selectedCell && selectedCell !== cell) { selectedCell.classList.remove('pf-cell-selected'); selectedCell.parentElement?.classList.remove('pf-row-selected'); }
         else if (!selectedCell) {
             body.querySelectorAll('.pf-cell-selected').forEach(node => node.classList.remove('pf-cell-selected'));
@@ -73,7 +73,7 @@
         return Number.isFinite(n) ? n : 0;
     }
     function fmt0(value) { return Math.round(Number(value) || 0).toLocaleString('tr-TR'); }
-    // v679 (kasma): parti toplamı yalnız parti değişince ya da satırlar değişince (toplamKirli) yeniden hesaplanır;
+    // v680 (kasma): parti toplamı yalnız parti değişince ya da satırlar değişince (toplamKirli) yeniden hesaplanır;
     // aynı partide ok tuşuyla gezerken binlerce satır yeniden taranmaz.
     let toplamParti = null;
     function toplamKirli() { toplamParti = null; }
@@ -324,7 +324,7 @@
         .replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
         .toLowerCase().trim();
 
-    // v679 (kasma): kart adlarının arama biçimi bir kez hesaplanır (her tuşta 2000 adı yeniden dönüştürmez)
+    // v680 (kasma): kart adlarının arama biçimi bir kez hesaplanır (her tuşta 2000 adı yeniden dönüştürmez)
     const foldOnbellek = new WeakMap();
     function foldAd(x) {
         const c = foldOnbellek.get(x);
@@ -344,7 +344,7 @@
         let items = [], active = -1, oncekiAktif = -1;
         const kaynak = () => L()[kind] || [];
         function close() { box.hidden = true; active = -1; oncekiAktif = -1; }
-        // v679 (kasma): yalnız eski ve yeni etkin satır değişir (tüm listeyi dolaşmaz)
+        // v680 (kasma): yalnız eski ve yeni etkin satır değişir (tüm listeyi dolaşmaz)
         function updateActive() {
             const lis = box.children;
             if (oncekiAktif >= 0 && lis[oncekiAktif]) lis[oncekiAktif].classList.remove('pf-cb-aktif');
@@ -387,7 +387,7 @@
             box.appendChild(parca);
             box.hidden = !items.length;
         }
-        // v679 (kasma): liste en çok GOSTER_EN satır çizer (1000 müşteri / 2000 ürünün hepsi değil); kalanı için bilgi satırı.
+        // v680 (kasma): liste en çok GOSTER_EN satır çizer (1000 müşteri / 2000 ürünün hepsi değil); kalanı için bilgi satırı.
         // Arama kalanların içinde de yapılır, yalnız çizim sınırlıdır.
         const GOSTER_EN = 80;
         function kirp(liste) {

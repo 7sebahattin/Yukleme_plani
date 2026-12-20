@@ -214,7 +214,7 @@ mail_assets();
     <?php endif; ?>
 
     <header class="mail-ust">
-        <h1 class="mail-baslik">📧 Mail Merkezi</h1>
+        <h1 class="mail-gizli">Mail Merkezi</h1><?php /* başlık yalnız ekran okuyucuya; görünürde hesap sekmeleri en üst satırda (sahip kararı v679) */ ?>
         <nav class="mail-sekmeler-hesap" aria-label="Hesaplar">
             <a class="mail-hsekme<?= $aSecili === 0 ? ' aktif' : '' ?>" data-hesap="0" href="mail.php<?= $filtre !== 'gelen' && $filtre !== 'klasor' ? '?f=' . h(rawurlencode($filtre)) : '' ?>"<?= $aSecili === 0 ? ' aria-current="page"' : '' ?>>Tümü
                 <?php if (array_sum($okunmamis) > 0): ?><span class="mail-rozet"><?= (int)array_sum($okunmamis) ?></span><?php endif; ?></a>
@@ -228,7 +228,7 @@ mail_assets();
             <?php endforeach; ?>
         </nav>
         <div class="mail-ust-eylem">
-            <?php if ($yazYetki): ?><a class="btn btn-primary mail-yeni" href="<?= h($url(['yaz' => 'new', 'm' => null])) ?>">✏ Yeni mail</a><?php endif; ?>
+            <?php if ($yazYetki): ?><a class="btn btn-primary mail-yeni" href="<?= h($url(['yaz' => 'new', 'm' => null])) ?>" title="Yeni mail" aria-label="Yeni mail">✏<span class="mail-gizli-dar"> Yeni mail</span></a><?php endif; ?>
             <?php if ($aSecili): ?>
             <form method="post" class="mail-satir-form">
                 <?= $gizliAlanlar() ?><input type="hidden" name="islem" value="senkron">
@@ -500,12 +500,6 @@ mail_assets();
                     <?= $m['replied_at'] === null && (int)$m['needs_reply'] === 1 ? '✔' : '↺' ?><span class="mail-gizli-dar"> <?= h($cvEt) ?></span></button>
                 <?php endif; ?>
             </form>
-            <?php if (can_beyan('create') && can_beyan('source.write')): /* Dalga 3A: mail_beyan_taslak_yetkisi() ile AYNI kapı; yalnız mail id'si POST edilir, kaydetmez */ ?>
-            <form method="post" action="mail_beyan_taslak.php" class="mail-satir-form">
-                <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>"><input type="hidden" name="m" value="<?= (int)$m['id'] ?>">
-                <button class="btn" id="mailBeyanTaslak" type="submit" title="Mail metniyle yeni beyan formu açar; hiçbir şey kaydedilmez, kaydetmeden önce gözden geçirirsiniz">📝 Beyan Taslağı Oluştur</button>
-            </form>
-            <?php endif; ?>
         </div>
 
         <h2 class="mail-okuyucu-konu"><?= h($m['subject'] ?: '(konu yok)') ?></h2>

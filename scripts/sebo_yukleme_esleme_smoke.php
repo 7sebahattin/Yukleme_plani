@@ -156,7 +156,7 @@ $db->exec("INSERT INTO loading_records (type, tarih, firma, parti_no) VALUES ('y
 $tarihsizId = (int)$db->lastInsertId();
 $g = cari_t_istek(['dosya' => 'records.php', 'get' => []]);
 
-ok('v679: Yükleme Planları Palet Fişleri tablosu düzeninde, SEBO alanları sütun, eski alanlar sütun değil', $g['kod'] === 200 && str_contains($g['govde'], 'id="recTable"') && str_contains($g['govde'], 'class="pf-table rec-table"')
+ok('v680: Yükleme Planları Palet Fişleri tablosu düzeninde, SEBO alanları sütun, eski alanlar sütun değil', $g['kod'] === 200 && str_contains($g['govde'], 'id="recTable"') && str_contains($g['govde'], 'class="pf-table rec-table"')
     && str_contains($g['govde'], '<th data-col="nakliyeci">Nakliyeci</th>') && str_contains($g['govde'], '<th data-col="ftr_ref">İF Ref</th>') && str_contains($g['govde'], '<th data-col="sebo">SEBO</th>')
     && !str_contains($g['govde'], 'data-col="casus_no"') && !str_contains($g['govde'], 'data-col="alici"'), (string)$g['hata'] . mb_substr($g['govde'], 0, 300));
 ok('▸ düğmesi en solda (ilk sütun), alt liste sayfada çizilmez', (bool)preg_match('/<tr id="recHead">\s*<th class="rec-exp-th" data-col="_detay"/', $g['govde']) && !str_contains($g['govde'], 'rec-detail-row') && !str_contains($g['govde'], 'rec-sebo-palet-tablo'));

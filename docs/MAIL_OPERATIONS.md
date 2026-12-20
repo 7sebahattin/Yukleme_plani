@@ -82,7 +82,7 @@ Siparişler sayfasındaki **Sipariş sorgula** (sipariş PO + fiyat onayı PC; o
 
 ## 7. Çeviri — KALDIRILDI (v678, sahip kararı)
 
-Türkçe çeviri sistemi (DeepSeek/DeepL/LibreTranslate/MyMemory, "Türkçeye çevir", cevap önizle→onayla) tamamen kaldırıldı; `config/mail_translate.php` silindi. `config/local.php`'deki `MAIL_TRANSLATE_*` sabitleri artık okunmaz (silinebilir). Veritabanındaki `subject_tr`, `body_tr`, `tr_*`, `translate_enabled`, `target_lang` kolonları SİLİNMEDİ (ALTER yok); eski çevrilmiş mailin `body_tr`'si yalnız "📝 Beyan Taslağı" metni için okunur.
+Türkçe çeviri sistemi (DeepSeek/DeepL/LibreTranslate/MyMemory, "Türkçeye çevir", cevap önizle→onayla) tamamen kaldırıldı; `config/mail_translate.php` silindi. `config/local.php`'deki `MAIL_TRANSLATE_*` sabitleri artık okunmaz (silinebilir). Veritabanındaki `subject_tr`, `body_tr`, `tr_*`, `translate_enabled`, `target_lang` kolonları SİLİNMEDİ (ALTER yok); eski çevrilmiş mailin `body_tr`'si yalnız "📝 Beyan Taslağı" metni için okunur (v679: düğme arayüzden kalktı; uç yerinde).
 
 ## 8. Webmail (v2) — klasörler, şirket içi hesaplar, doğrudan gönderim
 
