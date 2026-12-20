@@ -11,6 +11,7 @@ putenv('HKS_CRED_KEY=test-ana-anahtar-0123456789abcdef');   // alt süreçler (s
 require_once __DIR__ . '/_cari_test_lib.php';
 require_once $ROOT . '/config/wa_dinleyici_core.php';
 require_once $ROOT . '/config/whatsapp_core.php';
+require_once $ROOT . '/config/whatsapp_beyan_ui.php';
 
 function okb(string $ad, bool $kosul, string $ek = ''): void { echo ($kosul ? 'PASS ' : 'FAIL ') . $ad . (!$kosul && $ek !== '' ? " :: $ek" : '') . "\n"; }
 $ist = static fn(array $s): array => cari_t_istek($s + ['dosya' => 'whatsapp_beyan_aktar.php']);
@@ -133,6 +134,21 @@ $g = $db->query("SELECT aktif, tetik FROM wa_dinleyici_gruplar WHERE id = $gid")
 okb('grup kaydet: dinlemeye açılır, tetik BÜYÜK HARF', (int)$g['aktif'] === 1 && $g['tetik'] === 'ACİL BEYAN', json_encode($g, JSON_UNESCAPED_UNICODE));
 $db->prepare('UPDATE wa_dinleyici_gruplar SET aktif = 0, tetik = ? WHERE id = ?')->execute(['', $gid]);
 
+
+$r = $ist(['admin' => true, 'get' => $din]);
+okb('v684: dinleyici haber verirken WhatsApp durumu olduğu gibi ("Bağlı ve dinliyor")', str_contains($r['govde'], 'Bağlı ve dinliyor') && !str_contains($r['govde'], 'dinleyici haber vermiyor'));
+// v684: dinleyici 3 saattir haber vermiyor → son bildirilen "HAZIR" bayat; WhatsApp "Bilinmiyor" görünür
+$db->prepare("UPDATE wa_dinleyici_ayar SET son_nabiz = ? WHERE id = 1")->execute([date('Y-m-d H:i:s', time() - 3 * 3600 - 60)]);
+$r = $ist(['admin' => true, 'get' => $din]);
+okb('v684: dinleyici sessizken WhatsApp "Bilinmiyor" (son bildirilen ayrıca), "Bağlı ve dinliyor" rozeti yok, gerçek süre yazılır', $r['kod'] === 200 && $r['hata'] === null
+    && str_contains($r['govde'], 'Bağlantı yok') && str_contains($r['govde'], '3 saattir haber yok') && str_contains($r['govde'], '>Bilinmiyor</span>')
+    && str_contains($r['govde'], 'son bildirdiği: Bağlı ve dinliyor') && !str_contains($r['govde'], 'wad-iyi">Bağlı ve dinliyor'), (string)$r['hata']);
+$db->prepare("UPDATE wa_dinleyici_ayar SET son_nabiz = ? WHERE id = 1")->execute([$simdi]);
+okb('v684: haber süresi metni (dakika/saat/gün)', wab_haber_yok_metni(date('Y-m-d H:i:s', 1000000 - 600), 1000000) === '10 dakikadır haber yok'
+    && wab_haber_yok_metni(date('Y-m-d H:i:s', 1000000 - 7200), 1000000) === '2 saattir haber yok' && wab_haber_yok_metni(date('Y-m-d H:i:s', 1000000 - 3 * 86400), 1000000) === '3 gündür haber yok' && wab_haber_yok_metni(null) === 'haber yok');
+okb('v684: önizleme boş satırları atar, satırları " · " ile dizer, uzunu keser', wab_onizleme("Yeni beyan\r\n\r\nLTD  PROGRESI\n\n\n  GÜRCİSTAN  \n") === 'Yeni beyan · LTD PROGRESI · GÜRCİSTAN'
+    && mb_strlen(wab_onizleme(str_repeat("satır\n\n", 80)), 'UTF-8') <= 141 && str_ends_with(wab_onizleme(str_repeat("satır\n\n", 80)), '…') && wab_onizleme('') === '');
+okb('v684: önizleme en çok 3 satır (CSS line-clamp), pre-line yok', (function () use ($ROOT): bool { $css = (string)file_get_contents($ROOT . '/assets/wa_dinleyici.css'); return (bool)preg_match('/\.wad-onizleme \{[^}]*-webkit-line-clamp: 3/', $css) && !preg_match('/\.wad-onizleme \{[^}]*pre-line/', $css); })());
 
 // Mesajlar sekmesi (inceleme kuyruğu)
 $r = $ist(['admin' => true]);

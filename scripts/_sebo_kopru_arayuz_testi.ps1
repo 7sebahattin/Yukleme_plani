@@ -205,4 +205,4 @@ Ok 'Wa-Program-Esitle: yalnız sürüm değişti → npm install gerekmez' ((Wa-
 Ok 'Wa-Program-Esitle: oturum ve node_modules korunur, eski lib dosyası silinir' ((Test-Path (Join-Path $Script:WaDir 'veri/oturum/x')) -and (Test-Path (Join-Path $Script:WaDir 'node_modules/whatsapp-web.js')) -and -not (Test-Path (Join-Path $Script:WaDir 'lib/eski_dosya.js'))) ''
 [IO.File]::WriteAllText($pj, ([IO.File]::ReadAllText($pj) -replace '"whatsapp-web.js": "[^"]+"', '"whatsapp-web.js": "9.9.9"'))
 Ok 'Wa-Program-Esitle: bağımlılık değişti → npm install gerekir' ((Wa-Program-Esitle) -eq $true) ''
-Ok 'Wa-Chrome-Var: Chrome yokken false' (-not (Wa-Chrome-Var)) ''
+Ok 'Wa-Kendi-Chrome-Var: Chrome yokken false' (-not (Wa-Kendi-Chrome-Var)) ''

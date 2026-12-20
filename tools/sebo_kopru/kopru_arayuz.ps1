@@ -577,11 +577,30 @@ function Wa-Paket-Bilgi([string]$dizin) {
 
 function Node-Exe { return (Join-Path $Script:NodeDir 'node.exe') }
 
-function Wa-Chrome-Var {
+# Kendi indirdiğimiz Chrome (Veri\wa\chrome altında) var mı?
+function Wa-Kendi-Chrome-Var {
     $c = Join-Path $Script:WaDir 'chrome'
     if (-not (Test-Path -LiteralPath $c)) { return $false }
     return ($null -ne (Get-ChildItem -LiteralPath $c -Recurse -Filter 'chrome*' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'chrome.exe' -or $_.Name -eq 'chrome' } | Select-Object -First 1))   # chrome = test (Linux)
 }
+
+# 1.14.0: bilgisayarda kurulu Google Chrome ya da Microsoft Edge (Windows 10/11'de hep vardır) — indirme engellenirse
+# dinleyici bunu kullanır (WA_DINLEYICI_CHROME → puppeteer executablePath; ayrı profil, kullanıcının tarayıcısına dokunmaz).
+function Wa-Sistem-Tarayici {
+    $aday = @()
+    foreach ($k in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA)) {
+        if ([string]::IsNullOrEmpty($k)) { continue }
+        $aday += (Join-Path $k 'Google\Chrome\Application\chrome.exe')
+    }
+    foreach ($k in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+        if ([string]::IsNullOrEmpty($k)) { continue }
+        $aday += (Join-Path $k 'Microsoft\Edge\Application\msedge.exe')
+    }
+    foreach ($y in $aday) { if (Test-Path -LiteralPath $y -PathType Leaf) { return $y } }
+    return ''
+}
+
+function Wa-Chrome-Var { return ((Wa-Kendi-Chrome-Var) -or [bool](Wa-Sistem-Tarayici)) }
 
 # '' = dinleyici başlatılabilir; değilse kullanıcıya gösterilecek ilk eksik.
 function Wa-Hazir-Mi([hashtable]$a) {
@@ -616,6 +635,8 @@ function Wa-Tanimi([hashtable]$a) {
         WA_DINLEYICI_DURUM = (Wa-Dosya 'wa_durum.json')
         PUPPETEER_CACHE_DIR = (Join-Path $Script:WaDir 'chrome')
     }
+    # Kendi Chrome'umuz yoksa bilgisayardaki Chrome/Edge kullanılır (indirme engellendiyse).
+    if (-not (Wa-Kendi-Chrome-Var)) { $st = Wa-Sistem-Tarayici; if ($st) { $ortam.WA_DINLEYICI_CHROME = $st } }
     return @{
         dosya = (Node-Exe); arg = ('"' + (Join-Path $Script:WaDir 'dinleyici.js') + '"'); calisma = $Script:WaDir
         env = $ortam; gizli = @{ WA_DINLEYICI_ANAHTAR = [string]$a.wa_anahtar_k }
@@ -636,6 +657,14 @@ function Wa-Chrome-Temizle {
         $y = ''; try { $y = [string]$_.Path } catch { }
         $y -and $y.StartsWith($c, [StringComparison]::OrdinalIgnoreCase)
     } | Stop-Process -Force -ErrorAction SilentlyContinue
+    # v684: dinleyici bilgisayardaki Chrome/Edge ile çalıştıysa yalnız BİZİM oturum klasörümüzü (veri\oturum) kullanan
+    # tarayıcı süreçleri kapanır; kullanıcının kendi Chrome/Edge pencerelerine dokunulmaz.
+    $o = Join-Path (Join-Path $Script:WaDir 'veri') 'oturum'
+    try {
+        Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" -ErrorAction Stop | Where-Object {
+            $_.CommandLine -and $_.CommandLine.IndexOf($o, [StringComparison]::OrdinalIgnoreCase) -ge 0
+        } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    } catch { }
 }
 
 # Durdurma bayrağı bırakır, en çok $sn saniye bekler; kapanmazsa $zorla ise süreci ve Chrome'u sonlandırır.
@@ -824,15 +853,30 @@ $Script:WaKurIsi = {
         while (-not $p.HasExited) {
             Start-Sleep -Milliseconds 500
             $Durum.metin = ('{0}… {1} sn' -f $ad, [int]((Get-Date) - $bas).TotalSeconds)
-            if (((Get-Date) - $bas).TotalMinutes -gt $dakika) { try { $p.Kill() } catch { }; throw ($ad + ' ' + $dakika + ' dakikada bitmedi.') }
+            if (((Get-Date) - $bas).TotalMinutes -gt $dakika) { try { $p.Kill() } catch { }; Yaz ($ad + ': ' + $dakika + ' dakikada bitmedi, durduruldu.'); throw ($ad + ' ' + $dakika + ' dakikada bitmedi.') }
         }
         $p.WaitForExit()
         $cikti = ([string]$o.Result + [string]$e.Result).Trim()
-        if ($cikti) { Yaz $cikti }
+        if ($cikti) { Yaz $cikti } else { Yaz '(çıktı yok)' }
+        Yaz ('npm bitti: çıkış kodu ' + $p.ExitCode + ', ' + [int]((Get-Date) - $bas).TotalSeconds + ' sn')
         if ($p.ExitCode -ne 0) {
             $kisa = $cikti; if ($kisa.Length -gt 500) { $kisa = $kisa.Substring($kisa.Length - 500) }
             throw ($ad + ' başarısız (kod ' + $p.ExitCode + '): ' + $kisa)
         }
+    }
+    function SistemTarayici {
+        $aday = @()
+        foreach ($k in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA)) { if (-not [string]::IsNullOrEmpty($k)) { $aday += (Join-Path $k 'Google\Chrome\Application\chrome.exe') } }
+        foreach ($k in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) { if (-not [string]::IsNullOrEmpty($k)) { $aday += (Join-Path $k 'Microsoft\Edge\Application\msedge.exe') } }
+        foreach ($y in $aday) { if (Test-Path -LiteralPath $y -PathType Leaf) { return $y } }
+        return ''
+    }
+    function ChromeKlasoruYaz {
+        $c = Join-Path $WaDir 'chrome'
+        if (-not (Test-Path -LiteralPath $c)) { Yaz 'chrome klasörü yok.'; return }
+        $d = @(Get-ChildItem -LiteralPath $c -Recurse -File -ErrorAction SilentlyContinue)
+        $mb = [math]::Round((($d | Measure-Object -Property Length -Sum).Sum) / 1MB, 1)
+        Yaz ('chrome klasörü: ' + $d.Count + ' dosya, ' + $mb + ' MB; chrome.exe ' + $(if ($d | Where-Object { $_.Name -eq 'chrome.exe' }) { 'VAR' } else { 'YOK' }))
     }
     function ChromeVar { $c = Join-Path $WaDir 'chrome'; return ((Test-Path -LiteralPath $c) -and $null -ne (Get-ChildItem -LiteralPath $c -Recurse -Filter 'chrome*' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'chrome.exe' -or $_.Name -eq 'chrome' } | Select-Object -First 1)) }
 
@@ -876,8 +920,29 @@ $Script:WaKurIsi = {
     }
     Npm 'install --omit=dev --no-audit --no-fund --loglevel=error' 'whatsapp-web.js ve Chrome kuruluyor (birkaç dakika sürebilir)' 20
     # Yeni npm sürümleri tarayıcı indiren kurulum betiğini (puppeteer) onaysız çalıştırmaz: Chrome'u ayrıca indir.
-    if (-not (ChromeVar)) { Npm 'exec --no -- puppeteer browsers install chrome' 'Chrome indiriliyor' 15 }
-    if (-not (ChromeVar)) { throw 'Chrome indirilemedi (wa_kurulum.log''a bakın). İnternet erişimini kontrol edip yeniden deneyin.' }
+    # 1.14.0: yarım kalmış indirme (klasör var, chrome.exe yok; ör. virüs programı sildi ya da indirme kesildi) puppeteer'ı
+    # "browser folder exists but the executable is missing" hatasında takar. Yalnız kendi chrome klasörümüzü silip baştan indiririz.
+    if (-not (ChromeVar)) {
+        $cDir = Join-Path $WaDir 'chrome'
+        if ($WaDir -and (Test-Path -LiteralPath $cDir)) {
+            Yaz 'Yarım kalmış Chrome klasörü bulundu (chrome.exe yok); silinip yeniden indirilecek.'
+            Remove-Item -LiteralPath $cDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        try { Npm 'exec --no -- puppeteer browsers install chrome' 'Chrome indiriliyor' 15 }
+        catch {
+            Yaz ('Chrome indirme denemesi başarısız: ' + $_.Exception.Message)
+            if ($WaDir) { Remove-Item -LiteralPath $cDir -Recurse -Force -ErrorAction SilentlyContinue }
+            Yaz 'Chrome klasörü silindi, bir kez daha deneniyor…'
+            try { Npm 'exec --no -- puppeteer browsers install chrome' 'Chrome yeniden indiriliyor' 15 }
+            catch { Yaz ('İkinci deneme de başarısız: ' + $_.Exception.Message) }
+        }
+        if (-not (ChromeVar)) { ChromeKlasoruYaz }
+    }
+    if (-not (ChromeVar)) {
+        $st = SistemTarayici
+        if ($st) { Yaz ('Chrome indirilemedi; bilgisayardaki tarayıcı kullanılacak: ' + $st) }
+        else { throw 'Chrome indirilemedi ve bilgisayarda Chrome/Edge bulunamadı. Olası neden: güvenlik duvarı/virüs programı indirmeyi engelliyor. Ayrıntı wa_kurulum.log''da.' }
+    }
     $Durum.metin = 'Kurulum tamam.'
     Yaz '--- kurulum tamam ---'
 }
@@ -1450,7 +1515,9 @@ function Arayuz-Calistir {
         } else { $parca += '✗ Node.js yok' }
         $pb = Wa-Paket-Bilgi $Script:WaDir
         if ($null -ne $pb -and (Test-Path -LiteralPath (Join-Path $Script:WaDir 'node_modules\whatsapp-web.js'))) { $parca += ('✓ Dinleyici ' + $pb.surum) } else { $parca += '✗ Dinleyici kurulmadı' }
-        if (Wa-Chrome-Var) { $parca += '✓ Chrome' } else { $parca += '✗ Chrome yok' }
+        if (Wa-Kendi-Chrome-Var) { $parca += '✓ Chrome' }
+        elseif (Wa-Sistem-Tarayici) { $parca += ('✓ ' + $(if ((Wa-Sistem-Tarayici) -like '*msedge.exe') { 'Edge' } else { 'Chrome' }) + ' (bilgisayardaki)') }
+        else { $parca += '✗ Chrome yok' }
         $t = $parca -join '   ·   '
         $g = Wa-Guncelleme
         if ($g) { $t += [Environment]::NewLine + 'Yeni dinleyici sürümü var (' + $g + '): "Kur / güncelle"ye basın.' }
