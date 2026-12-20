@@ -944,8 +944,12 @@ if (!function_exists('mg_durum')) {
         $d['toplam']++;
         if ($hazir) $d['hazir']++;
         $id = (string)$d['id'];
+        // v687 (sahip isteği): bu istekte çalıştırılıp hazır olan kart "Hazır Olmayanlar" sekmesinde KALIR (data-yeni);
+        // kullanıcı sekme değiştirmeden sıradaki eksik kartla devam eder. Sonraki açılışta normal "Hazır Olanlar"a geçer.
+        $yeni = $post && $hazir && str_contains($html, 'Son çalıştırma sonucu');
         echo '<details class="card mg-kart ' . ($hazir ? 'mg-hazir' : 'mg-eksik') . '"' . ($id !== '' ? ' id="' . h($id) . '"' : '')
-            . ($hazir && !$post ? '' : ' open') . ' style="margin:16px 0;padding:0;" data-durum="' . ($hazir ? 'hazir' : 'eksik') . '">'
+            . ($hazir && !$post ? '' : ' open') . ' style="margin:16px 0;padding:0;" data-durum="' . ($hazir ? 'hazir' : 'eksik') . '"'
+            . ($yeni ? ' data-yeni="1"' : '') . '>'
             . '<summary class="mg-ozet"><span class="mg-baslik">' . $baslik . '</span>'
             . '<span class="mg-rozet ' . ($hazir ? 'mg-rozet-ok' : 'mg-rozet-eksik') . '">' . ($hazir ? '✓ Hazır' : '✗ Eksik') . '</span></summary>'
             . '<div class="mg-govde">' . $html . '</div></details>';
@@ -3020,7 +3024,9 @@ $mgHtml = (string)ob_get_clean();
 $mg = mg_durum();
 $eksikSayi = $mg['toplam'] - $mg['hazir'];
 $hazirSayi = $mg['hazir'];
-$aktifSekme = $eksikSayi > 0 ? 'eksik' : 'hazir';
+$mgPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
+// v687: POST sonrası sayfa "Hazır Olmayanlar"da kalır (son kart da çalıştırılmış olsa bile) — "Hazır Olanlar"a atlamaz.
+$aktifSekme = ($eksikSayi > 0 || $mgPost) ? 'eksik' : 'hazir';
 $mgOzet = '<p class="mg-ozet-satir">' . ($mg['hazir'] === $mg['toplam']
         ? '✓ Tüm kartlar hazır (' . $mg['toplam'] . '/' . $mg['toplam'] . ').'
         : $mg['hazir'] . ' / ' . $mg['toplam'] . ' kart hazır; eksik olanlar açık.')
@@ -3055,6 +3061,7 @@ echo str_replace(['<!--MG-OZET-->', '<!--MG-SEKME-->'], [$mgOzet, $aktifSekme], 
   .mg-sekme-sayi--ok { color: #1f9d55; background: rgba(31, 157, 85, .12); }
   .mg-panel[data-sekme="eksik"] .mg-kart[data-durum="hazir"] { display: none; }
   .mg-panel[data-sekme="hazir"] .mg-kart[data-durum="eksik"] { display: none; }
+  .mg-panel[data-sekme="eksik"] .mg-kart[data-yeni] { display: block; }
   .mg-bos { display: none; padding: 20px 16px; text-align: center; color: var(--muted, #64748b); border: 1px dashed var(--border, #cbd5e1); border-radius: 10px; margin: 16px 0; }
   .mg-panel[data-sekme="eksik"] .mg-bos--eksik { display: block; }
   .mg-panel[data-sekme="hazir"] .mg-bos--hazir { display: block; }
@@ -3077,7 +3084,9 @@ echo str_replace(['<!--MG-OZET-->', '<!--MG-SEKME-->'], [$mgOzet, $aktifSekme], 
   var dugme = document.getElementById('mgTumu');
   function gorunurKartlar() {
     var sekme = panel ? panel.getAttribute('data-sekme') : 'eksik';
-    var secici = 'details.mg-kart[data-durum="' + (sekme === 'hazir' ? 'hazir' : 'eksik') + '"]';
+    var secici = sekme === 'hazir'
+      ? 'details.mg-kart[data-durum="hazir"]'
+      : 'details.mg-kart[data-durum="eksik"], details.mg-kart[data-yeni]';
     return Array.prototype.slice.call(document.querySelectorAll(secici));
   }
   function dugmeGuncelle() {
@@ -3113,18 +3122,18 @@ echo str_replace(['<!--MG-OZET-->', '<!--MG-SEKME-->'], [$mgOzet, $aktifSekme], 
     var id = decodeURIComponent((location.hash || '').slice(1));
     var k = id && document.getElementById(id);
     if (k && k.tagName === 'DETAILS') {
-      var durum = k.getAttribute('data-durum');
+      var durum = k.hasAttribute('data-yeni') ? 'eksik' : k.getAttribute('data-durum');
       if (durum) sekmeAc(durum);
       k.open = true;
       k.scrollIntoView();
     }
   }
-  // POST sonrası sonuç basılan kartı ilgili sekmede göster
+  // POST sonrası sonuç basılan kart: hazır olduysa da "Hazır Olmayanlar"da (data-yeni) gösterilir — sekme değişmez
   var sonucKart = Array.prototype.slice.call(document.querySelectorAll('details.mg-kart')).find(function (k) {
     return k.textContent.indexOf('Son çalıştırma sonucu') !== -1;
   });
   if (sonucKart && !location.hash) {
-    var durum = sonucKart.getAttribute('data-durum');
+    var durum = sonucKart.hasAttribute('data-yeni') ? 'eksik' : sonucKart.getAttribute('data-durum');
     if (durum) sekmeAc(durum);
     sonucKart.open = true;
     sonucKart.scrollIntoView({ block: 'nearest' });

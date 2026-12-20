@@ -406,7 +406,8 @@ foreach ($PROFILLER as $pk => $pr) {
     $izinli['sifre_degistirme.php'] = true;
 
     // v566/v574/v609: Depo Tanımları (Yönetim grubu; Şube kalktı, WhatsApp Senkron gizli) yalnız yönetici; kapı TABLOSU nav_yonetim_sayfalari()'ndan BAĞIMSIZ yazıldı.
-    foreach (['depo_tanimlari.php'] as $__dosya) $izinli[$__dosya] = is_admin();
+    // v687: Şema Migrasyon (migrate.php) da Yönetim grubunda, yalnız yönetici.
+    foreach (['depo_tanimlari.php', 'migrate.php'] as $__dosya) $izinli[$__dosya] = is_admin();
 
     // Çapraz kontroller: tablo, uygulamanın KENDİ fonksiyonlarıyla ayrışmasın.
     $fap = first_allowed_page();
