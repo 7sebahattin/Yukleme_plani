@@ -720,11 +720,92 @@ const SEBO_CARI_HAREKET_KOLON = 'C.REF, C.BELGE_TIPI, C.BELGE_REF, C.SATIR_REF, 
     . 'C.HAREKET_SINIFI, C.SUBE_REF, C.DOV_REF, (SELECT V.ADI FROM DOVIZTANIM V WHERE V.REF = C.DOV_REF) AS DOV_KODU, C.DOV_KURU, C.DOV_BORC, C.DOV_ALACAK';
 
 /**
- * Araç yükleme başlığı sabit kolon listesi (IHRACATYUKLEME). Bilerek OKUNMAYANLAR (kişisel veri / kullanılmıyor):
- * SOFOR_TC, SOFOR_TEL, SOFOR_NOT, NOTLAR (BLOB).
+ * Araç yükleme başlığı sabit kolon listesi (IHRACATYUKLEME). Bilerek OKUNMAYAN: SOFOR_TC (kişisel veri).
+ * Ajan 1.12.0 (sahip isteği): SOFOR_TEL, SOFOR_NOT, NOTLAR (BLOB) bu listede DEĞİL — ayrı, HATA-TOLERANSLI sorguyla eklenir
+ * (SeboPdoOkuyucu::yuklemeEkAlanlariEkle): bozuk bayt / RTF / okuma hatası eşitlemeyi durdurmaz; okunamayan alanın anahtarı hiç konmaz.
  */
 const SEBO_YUKLEME_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET, ADET, DARALI, DARA, SAFI, NAKLIYATCI_REF, PLAKA, DORSE, SOFOR, '
     . 'ACIKLAMA, ACIKLAMA2, DEPO_REF, DOV_REF, DOV_KURU, FTR_REF, SUBE_REF, BEK_REF, USER_NAME, USER_ACT, USER_TIME';
+
+/** Not metni üst sınırı (karakter; site de 2000'de keser). */
+const SEBO_NOT_AZAMI = 2000;
+
+/**
+ * SEBO not (BLOB) değeri → düz UTF-8 metin. Hiçbir durumda istisna atmaz: çevrilemeyen bayt atlanır,
+ * RTF ise düz metne indirilir, satır sonları \n, en çok SEBO_NOT_AZAMI karakter. Boş / okunamaz → null.
+ */
+function sebo_not_metni(mixed $v, string $kaynak, int $azami = SEBO_NOT_AZAMI): ?string
+{
+    if (is_resource($v)) $v = @stream_get_contents($v);
+    if (!is_string($v) || $v === '') return null;
+    $cp = preg_replace('/^WIN(\d{4})$/i', 'CP$1', $kaynak) ?? $kaynak;
+    $rtf = str_starts_with(ltrim($v), '{\\rtf');
+    if ($rtf) $v = sebo_rtf_duz($v, $cp);
+    elseif (!mb_check_encoding($v, 'UTF-8') && $cp !== '' && !in_array(strtoupper($cp), ['UTF8', 'UTF-8', 'NONE'], true)) {
+        $c = @iconv($cp, 'UTF-8//IGNORE', $v);
+        if (is_string($c)) $v = $c;
+    }
+    $v = mb_scrub($v, 'UTF-8');
+    $v = str_replace(["\r\n", "\r"], "\n", $v);
+    $v = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $v) ?? $v;
+    $v = preg_replace("/\n{3,}/", "\n\n", $v) ?? $v;
+    $v = trim(mb_substr(trim($v), 0, max(1, $azami)));
+    return $v === '' ? null : $v;
+}
+
+/**
+ * Basit RTF → düz metin (Delphi RichEdit notları için). Başlık grupları (font/renk/stil tablosu, {\\* …}, resim) atlanır;
+ * \\par/\\line → satır sonu, \\tab → sekme, \\'xx → kod sayfası (\\ansicpgN, yoksa $cp, yoksa CP1254) baytı, \\uN → Unicode.
+ */
+function sebo_rtf_duz(string $rtf, string $cp = ''): string
+{
+    if (preg_match('/\\\\ansicpg(\d{3,5})/', $rtf, $m)) $cp = 'CP' . $m[1];
+    if ($cp === '' || in_array(strtoupper($cp), ['UTF8', 'UTF-8', 'NONE'], true)) $cp = 'CP1254';
+    $atla = ['fonttbl', 'colortbl', 'stylesheet', 'info', 'pict', 'object', 'header', 'footer', 'generator', 'listtable', 'listoverridetable', 'rsidtbl', 'themedata', 'datastore', 'latentstyles'];
+    $out = '';
+    $yigin = [];
+    $skip = false;
+    $uc = 1;          // \uN'den sonra atlanacak yedek karakter sayısı
+    $atlaSay = 0;
+    $n = strlen($rtf);
+    for ($i = 0; $i < $n; $i++) {
+        $ch = $rtf[$i];
+        if ($ch === '{') { $yigin[] = [$skip, $uc]; continue; }
+        if ($ch === '}') { [$skip, $uc] = array_pop($yigin) ?? [false, 1]; continue; }
+        if ($ch === "\r" || $ch === "\n") continue;
+        if ($ch === '\\') {
+            $c = $rtf[$i + 1] ?? '';
+            if ($c === "'") {                                   // \'xx
+                $hex = substr($rtf, $i + 2, 2);
+                $i += 3;
+                if ($atlaSay > 0) { $atlaSay--; continue; }
+                if (!$skip && ctype_xdigit($hex)) { $u = @iconv($cp, 'UTF-8//IGNORE', chr((int)hexdec($hex))); if (is_string($u)) $out .= $u; }
+                continue;
+            }
+            if (preg_match('/\G\\\\([a-zA-Z]+)(-?\d+)? ?/', $rtf, $m, 0, $i)) {
+                $i += strlen($m[0]) - 1;
+                $w = strtolower($m[1]);
+                $arg = isset($m[2]) && $m[2] !== '' ? (int)$m[2] : null;
+                if (in_array($w, $atla, true)) { $skip = true; continue; }
+                if ($skip) continue;
+                if ($w === 'par' || $w === 'line') $out .= "\n";
+                elseif ($w === 'tab') $out .= "\t";
+                elseif ($w === 'uc' && $arg !== null) $uc = max(0, $arg);
+                elseif ($w === 'u' && $arg !== null) { $cpN = $arg < 0 ? $arg + 65536 : $arg; $out .= mb_chr($cpN, 'UTF-8') ?: ''; $atlaSay = $uc; }
+                continue;
+            }
+            $i++;                                               // denetim simgesi: \* \~ \- \{ \} \\
+            if ($c === '*') { $skip = true; continue; }
+            if ($skip) continue;
+            if ($c === '~') $out .= ' ';
+            elseif ($c === '{' || $c === '}' || $c === '\\') $out .= $c;
+            continue;
+        }
+        if ($atlaSay > 0) { $atlaSay--; continue; }
+        if (!$skip) $out .= $ch;
+    }
+    return $out;
+}
 
 /** Araç yükleme detayı sabit kolon listesi (IHRACATYUKLEMEDETAY; BELGE_REF ayrıca BAG olarak seçilir). */
 const SEBO_YUKLEME_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMBALAJ_REF, PALET_REF, PALETFISI_REF, ADET, DARALI, DARA, PLT_DARA, AMB_DARA, SAFI, ACIKLAMA';
@@ -789,6 +870,13 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
     /** Tek okuma kapısı: bekçi + parametreli SELECT. @return list<array<string,mixed>> */
     private function sec(string $sql, array $param = []): array
     {
+        $kaynak = (string)($this->ayar['kaynak_charset'] ?? '');
+        return array_map(static fn(array $r): array => sebo_satir_utf8($r, $kaynak), $this->secHam($sql, $param));
+    }
+
+    /** Bekçili TEK sorgu kapısı; metin çevirisi yapmaz (sec() ve hata-toleranslı NOTLAR okuması kullanır). */
+    private function secHam(string $sql, array $param = []): array
+    {
         SeboSqlBekcisi::dogrula($sql);
         try {
             $st = $this->pdo()->prepare($sql);
@@ -798,8 +886,7 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         } catch (PDOException $e) {
             throw sebo_pdo_hatasi($e, $this->ayar, 'sorgu');
         }
-        $kaynak = (string)($this->ayar['kaynak_charset'] ?? '');
-        return array_map(static fn(array $r): array => sebo_satir_utf8($r, $kaynak), $rows);
+        return $rows;
     }
 
     private static function tabloAdi(string $t): string
@@ -1036,14 +1123,47 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
     public function yuklemeBasliklarAralik(int $sonra, int $limit): array
     {
         $limit = max(1, min(5000, $limit));
-        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_YUKLEME_BASLIK_KOLON . ' FROM IHRACATYUKLEME WHERE REF > ? ORDER BY REF', [max(0, $sonra)]);
+        return $this->yuklemeEkAlanlariEkle($this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_YUKLEME_BASLIK_KOLON . ' FROM IHRACATYUKLEME WHERE REF > ? ORDER BY REF', [max(0, $sonra)]));
     }
 
     public function yuklemeBasliklarRef(array $refler): array
     {
         $r = self::refListesi($refler);
         if (!$r) return [];
-        return $this->sec('SELECT ' . SEBO_YUKLEME_BASLIK_KOLON . ' FROM IHRACATYUKLEME WHERE REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY REF', $r);
+        return $this->yuklemeEkAlanlariEkle($this->sec('SELECT ' . SEBO_YUKLEME_BASLIK_KOLON . ' FROM IHRACATYUKLEME WHERE REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY REF', $r));
+    }
+
+    /**
+     * Ajan 1.12.0: SOFOR_TEL, SOFOR_NOT, NOTLAR (BLOB) ayrı sorguyla, HATA-TOLERANSLI eklenir (bozuk bayt atlanır, RTF düz metne iner).
+     * Önce üçü birden; o düşerse NOTLAR'sız yeniden denenir. Okunamayan alanın ANAHTARI KONMAZ (null değil) → ajan göndermez,
+     * site kayıtlı değeri korur. Başlık satırları her durumda döner. @param list<array<string,mixed>> $rows
+     */
+    private function yuklemeEkAlanlariEkle(array $rows): array
+    {
+        if (!$rows) return $rows;
+        $kaynak = (string)($this->ayar['kaynak_charset'] ?? '');
+        $ek = [];
+        $tum = array_values(array_unique(array_filter(array_map(static fn(array $b): int => (int)($b['REF'] ?? 0), $rows), static fn(int $r): bool => $r > 0)));
+        foreach (array_chunk($tum, 500) as $parca) {
+            $yer = implode(',', array_fill(0, count($parca), '?'));
+            foreach (['SOFOR_TEL, SOFOR_NOT, NOTLAR', 'SOFOR_TEL, SOFOR_NOT'] as $kolon) {
+                try {
+                    $oku = [];
+                    foreach ($this->secHam("SELECT REF, $kolon FROM IHRACATYUKLEME WHERE REF IN ($yer)", $parca) as $x) {
+                        $e = ['SOFOR_TEL' => sebo_not_metni($x['SOFOR_TEL'] ?? null, $kaynak, 40), 'SOFOR_NOT' => sebo_not_metni($x['SOFOR_NOT'] ?? null, $kaynak, 160)];
+                        if (array_key_exists('NOTLAR', $x)) $e['NOTLAR'] = sebo_not_metni($x['NOTLAR'], $kaynak);
+                        $oku[(int)$x['REF']] = $e;
+                    }
+                    $ek += $oku;
+                    break;
+                } catch (Throwable $e) {
+                    // bu biçim okunamadı: daha dar sorguyla dene; o da düşerse bu parçanın ek alanları gönderilmez (site eskisini korur)
+                }
+            }
+        }
+        foreach ($rows as &$b) $b += $ek[(int)($b['REF'] ?? 0)] ?? [];
+        unset($b);
+        return $rows;
     }
 
     public function yuklemeDetaylar(array $belgeRefler): array

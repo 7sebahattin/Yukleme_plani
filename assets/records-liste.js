@@ -288,8 +288,8 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     const TERCIH_ANAHTAR = VERI.anahtar || 'records.tablo.v3';
     const YEREL_ANAHTAR = 'asya.records.tablo.v3';
     const tercihSunucu = !!VERI.tercihSunucu;
-    const VARSAYILAN_GEN = { _detay: 34, belge_no: 80, sebo_ref: 70, tarih: 90, parti_no: 120, firma: 200, nakliyeci: 160, plaka: 95, dorse: 95, sofor: 130, urun: 160,
-        palet: 60, adet: 70, brut: 85, dara: 75, net: 85, depo: 120, ftr_ref: 70, bek_ref: 70, doviz: 100, aciklama: 150, aciklama2: 150, islem: 90, islem_zaman: 130, kullanici: 120, sube: 120, sebo: 160 };
+    const VARSAYILAN_GEN = { _detay: 34, belge_no: 80, sebo_ref: 70, tarih: 90, parti_no: 120, firma: 200, nakliyeci: 160, plaka: 95, dorse: 95, sofor: 130, sofor_tel: 115, urun: 160,
+        palet: 60, adet: 70, brut: 85, dara: 75, net: 85, depo: 120, ftr_ref: 70, bek_ref: 70, doviz: 100, aciklama: 150, aciklama2: 150, notlar: 180, islem: 90, islem_zaman: 130, kullanici: 120, sube: 120, sebo: 160 };
     let tercih = { genislik: {}, sira: [], gizli: [] };
     (function tercihYukle() {
         let ham = tercihSunucu ? VERI.tercih : null;
@@ -319,7 +319,13 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     function siraKaydet() { tercih.sira = Array.from(headers.children).map(th => th.dataset.col).filter(c => c !== SABIT); tercihKaydet(); }
     function siraUygula() {
         const mevcut = Array.from(headers.children).map(th => th.dataset.col).filter(c => c !== SABIT);
-        const hedef = tercih.sira.filter(c => mevcut.includes(c)).concat(mevcut.filter(c => !tercih.sira.includes(c)));
+        const hedef = tercih.sira.filter(c => mevcut.includes(c));
+        // Kayıtlı sırada olmayan (sonradan eklenen) sütun varsayılan solundaki sütunun hemen sağına girsin, en sona düşmesin
+        mevcut.forEach((c, i) => {
+            if (hedef.includes(c)) return;
+            const sol = i > 0 ? hedef.indexOf(mevcut[i - 1]) : -1;
+            if (i === 0) hedef.unshift(c); else if (sol >= 0) hedef.splice(sol + 1, 0, c); else hedef.push(c);
+        });
         hedef.forEach((col, i) => {
             const simdi = Array.from(headers.children).findIndex(th => th.dataset.col === col);
             if (simdi !== i + 1) moveColumn(simdi, i + 1);

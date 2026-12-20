@@ -82,9 +82,11 @@ function ysg_sayfa(array $b): void
     $nakliye = array_filter([
         ['Nakliyatçı', (string)($b['nakliyatci_ad'] ?? '')],
         ['Şoför', (string)($b['sofor'] ?? '')],
+        ['Tel', (string)($b['sofor_tel'] ?? '')],
         ['Plaka', (string)($b['plaka'] ?? '')],
         ['Dorse', (string)($b['dorse'] ?? '')],
-    ], static fn($x) => $x[1] !== '');
+        ['Şoför Notu', (string)($b['sofor_not'] ?? '')],
+    ], static fn($x) => trim($x[1]) !== '');
     render_header(($b['cari_ad'] ?? '') !== '' ? (string)$b['cari_ad'] : 'Araç Yükleme', false);   // render_header kendisi kaçışlar
     render_flash();
     ?>
@@ -123,6 +125,7 @@ function ysg_sayfa(array $b): void
             <?php if (($b['sube_ad'] ?? '') !== ''): ?><div><span class="lbl">Şube</span><strong><?= h((string)$b['sube_ad']) ?></strong></div><?php endif; ?>
             <div class="span-2"><span class="lbl">Açıklama</span><strong><?= h($bos((string)($b['aciklama'] ?? ''))) ?></strong></div>
             <?php if (trim((string)($b['aciklama2'] ?? '')) !== ''): ?><div class="span-2"><span class="lbl">Açıklama 2</span><strong><?= h((string)$b['aciklama2']) ?></strong></div><?php endif; ?>
+            <?php if (trim((string)($b['notlar'] ?? '')) !== ''): ?><div class="span-2"><span class="lbl">Notlar</span><strong class="rv-notlar"><?= nl2br(h(trim((string)$b['notlar']))) ?></strong></div><?php endif; ?>
         </div>
     </div>
     <?php if ($nakliye): ?>

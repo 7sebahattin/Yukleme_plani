@@ -8,7 +8,9 @@
 // 1) Köprü ucu eylemleri (sebo_kopru_istek dağıtır): yukleme · yukleme_sil · yukleme_tam_bitti.
 //    İlerleme noktası (son işlenen GUNCE.REF, BELGE_TIPI 'AY') sitede: sebo_sync_state['yukleme'].son_ref.
 // 2) Ekran (sebo_yukleme_fisleri.php): liste + süzgeç + toplamlar · tek yükleme ayrıntısı (satırlar + palet fişi bağı + tutarlılık).
-// SEBO değerleri OLDUĞU GİBİ saklanır (yalnız kırpma; büyük harf dönüşümü YOK). Şoför TC / telefon / not hiç gelmez.
+// SEBO değerleri OLDUĞU GİBİ saklanır (yalnız kırpma; büyük harf dönüşümü YOK). Şoför TC hiç gelmez.
+// v682 / ajan 1.12.0: şoför telefonu, şoför notu ve NOTLAR gelir → sebo_yukleme_ek (kişisel veri: yükleme SEBO'da silinince satır da silinir;
+// özet hash'ine GİRMEZ — fatura taslağının "yükleme değişti" denetimi yalnız başlık/satır verisine bakar; gelmeyen alan kayıtlı değeri korur).
 // Firebird'e BAĞLANMAZ, SEBO'ya hiçbir şey yazmaz.
 // =========================================================
 declare(strict_types=1);
@@ -44,7 +46,7 @@ function sebo_yukleme_detay_kolonlar(): array
  * Ajandan gelen başlık + detay satırını doğrular. @return array{baslik:array<string,mixed>,detay:list<array<string,mixed>>}
  * @throws InvalidArgumentException
  */
-function sebo_yukleme_satir_normal(mixed $s): array
+function sebo_yukleme_satir_normal(mixed $s, bool $ek = false): array
 {
     if (!is_array($s)) throw new InvalidArgumentException('Yükleme satırı nesne olmalı.');
     $ref = sebo_palet_tamsayi($s['ref'] ?? null, 'ref', false);
@@ -109,7 +111,12 @@ function sebo_yukleme_satir_normal(mixed $s): array
     ksort($d);
     $d = array_values($d);
     $b['ozet_hash'] = sha1((string)json_encode([$b, $d], JSON_UNESCAPED_UNICODE));
-    return ['baslik' => $b, 'detay' => $d];
+    // Ajan 1.12.0 ek alanları (yalnız ek tablo kuruluyken): hash'e GİRMEZ; yalnız GELEN anahtarlar (eski ajan / okunamayan alan → yok → kayıtlı değer korunur).
+    $e = [];
+    if ($ek) foreach (['sofor_tel' => 40, 'sofor_not' => 160, 'notlar' => 2000] as $k => $uz) {
+        if (array_key_exists($k, $s)) $e[$k] = sebo_palet_metin(is_scalar($s[$k]) ? mb_scrub((string)$s[$k], 'UTF-8') : null, $uz, $k);
+    }
+    return ['baslik' => $b, 'detay' => $d, 'ek' => $e];
 }
 
 // ---------------------------------------------------------------------------
@@ -156,8 +163,9 @@ function sebo_kopru_yukleme(PDO $pdo, array $veri): array
     if ($tamKimlik !== '' && !preg_match('/^[A-Za-z0-9_-]{8,40}$/', $tamKimlik)) throw new InvalidArgumentException('tam_kimlik geçersiz.');
     $gunce = isset($veri['gunce_ref']) ? sebo_palet_tamsayi($veri['gunce_ref'], 'gunce_ref') : null;
 
+    $ekVar = sebo_yukleme_ek_hazir($pdo);
     $normal = [];
-    foreach ($satirlar as $s) { $n = sebo_yukleme_satir_normal($s); $normal[$n['baslik']['sebo_ref']] = $n; }
+    foreach ($satirlar as $s) { $n = sebo_yukleme_satir_normal($s, $ekVar); $normal[$n['baslik']['sebo_ref']] = $n; }
     $mevcut = [];
     foreach (array_chunk(array_keys($normal), 500) as $parca) {
         $st = $pdo->prepare('SELECT id, sebo_ref, ozet_hash, silindi FROM sebo_yukleme_fisleri WHERE sebo_ref IN (' . implode(',', array_fill(0, count($parca), '?')) . ')');
@@ -175,9 +183,26 @@ function sebo_kopru_yukleme(PDO $pdo, array $veri): array
     $gor = $pdo->prepare('UPDATE sebo_yukleme_fisleri SET tam_kimlik = CASE WHEN ? = \'\' THEN tam_kimlik ELSE ? END, son_gorulme = ? WHERE id = ?');
     $dsil = $pdo->prepare('DELETE FROM sebo_yukleme_detaylari WHERE belge_ref = ?');
     $dsilRef = $pdo->prepare('DELETE FROM sebo_yukleme_detaylari WHERE sebo_ref = ?');
+    $eksil = $ekVar ? $pdo->prepare('DELETE FROM sebo_yukleme_ek WHERE sebo_ref = ?') : null;
+    $ekins = $ekVar ? $pdo->prepare('INSERT INTO sebo_yukleme_ek (sebo_ref, sofor_tel, sofor_not, notlar, guncelleme) VALUES (?, ?, ?, ?, ?)') : null;
+    $ekMevcut = [];
+    if ($ekVar) foreach (array_chunk(array_keys(array_filter($normal, static fn(array $n): bool => $n['ek'] !== [])), 500) as $parca) {
+        $st = $pdo->prepare('SELECT sebo_ref, sofor_tel, sofor_not, notlar FROM sebo_yukleme_ek WHERE sebo_ref IN (' . implode(',', array_fill(0, count($parca), '?')) . ')');
+        $st->execute($parca);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $ekMevcut[(int)$r['sebo_ref']] = ['sofor_tel' => (string)$r['sofor_tel'], 'sofor_not' => (string)$r['sofor_not'], 'notlar' => (string)($r['notlar'] ?? '')];
+    }
     $dins = $pdo->prepare('INSERT INTO sebo_yukleme_detaylari (' . implode(', ', $dkol) . ') VALUES (' . implode(', ', array_fill(0, count($dkol), '?')) . ')');
     foreach ($normal as $ref => $n) {
         $b = $n['baslik'];
+        if ($ekVar && $n['ek'] !== []) {   // ek alanlar başlıktan bağımsız: yalnız değer değişince yazılır (sebo_ref başına tek satır; yalnız bu aynanın tablosu)
+            $eski = $ekMevcut[$ref] ?? null;
+            $yeniEk = array_merge($eski ?? ['sofor_tel' => '', 'sofor_not' => '', 'notlar' => ''], $n['ek']);   // gelmeyen alan kayıtlı değerini korur
+            $bos = $yeniEk['sofor_tel'] === '' && $yeniEk['sofor_not'] === '' && $yeniEk['notlar'] === '';
+            if ($eski === null ? !$bos : $yeniEk !== $eski) {
+                $eksil->execute([$ref]);
+                $ekins->execute([$ref, $yeniEk['sofor_tel'], $yeniEk['sofor_not'], $yeniEk['notlar'] !== '' ? $yeniEk['notlar'] : null, $simdi]);
+            }
+        }
         $deg = array_map(static fn(string $k) => $b[$k], $kol);
         $m = $mevcut[$ref] ?? null;
         if ($m !== null && (string)$m['ozet_hash'] === $b['ozet_hash'] && (int)$m['silindi'] === 0) {
@@ -199,6 +224,13 @@ function sebo_kopru_yukleme(PDO $pdo, array $veri): array
     return ['yeni' => $yeni, 'degisen' => $degisen, 'ayni' => $ayni];
 }
 
+/** SEBO'da silinmiş yüklemelerin ek satırları (şoför telefonu / notu / notlar: kişisel veri) silinir; ek tablo yoksa bir şey yapmaz. */
+function sebo_yukleme_ek_temizle(PDO $pdo): void
+{
+    if (!sebo_yukleme_ek_hazir($pdo)) return;
+    $pdo->exec('DELETE FROM sebo_yukleme_ek WHERE sebo_ref IN (SELECT sebo_ref FROM sebo_yukleme_fisleri WHERE silindi = 1)');
+}
+
 /** Eylem `yukleme_sil`: {refler:[int…]} — SEBO'da artık olmayan yüklemeler silindi=1 (ayna satırı kalır). */
 function sebo_kopru_yukleme_sil(PDO $pdo, array $veri): array
 {
@@ -215,6 +247,7 @@ function sebo_kopru_yukleme_sil(PDO $pdo, array $veri): array
         $st->execute(array_merge([$simdi], $parca));
         $silinen += $st->rowCount();
     }
+    if ($silinen > 0) sebo_yukleme_ek_temizle($pdo);   // silinen yüklemenin şoför telefonu / notları tutulmaz
     if ($gunce !== null) sebo_yukleme_gunce_yaz($pdo, $gunce, false, "artımlı: SEBO'da silinen $silinen");
     $pdo->commit();
     if ($silinen > 0) sebo_ye_tetik($pdo);   // silinen yüklemenin palet fişlerinin kilidi açılsın
@@ -239,6 +272,7 @@ function sebo_kopru_yukleme_tam_bitti(PDO $pdo, array $veri): array
     $st = $pdo->prepare('UPDATE sebo_yukleme_fisleri SET silindi = 1, degisme = ? WHERE silindi = 0 AND tam_kimlik <> ?');
     $st->execute([$simdi, $tamKimlik]);
     $silinen = $st->rowCount();
+    sebo_yukleme_ek_temizle($pdo);
     sebo_yukleme_gunce_yaz($pdo, $gunce, true, "tam okuma: $okunan yükleme · silinen $silinen");
     $pdo->commit();
     sebo_ye_tetik($pdo);   // tam okumadan sonra kilitler baştan eşitlenir

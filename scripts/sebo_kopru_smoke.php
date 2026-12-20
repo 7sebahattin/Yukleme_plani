@@ -30,7 +30,7 @@ echo "=== 1. Şema ===\n";
 ok('kurulum öncesi sebo_kopru_hazir false', !sebo_kopru_hazir($db));
 $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
 $r = sebo_kopru_migrate($db);
-ok('39 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1 + araç yükleme aynası: 2 + araç yükleme gönderimi: 2 + ihracat faturası aynası: 3 + maliyet tanımları aynası: 3 + fatura hazırlama taslakları: 3 + alış faturası aynası: 2 + stok giriş fişi aynası: 2 + kasa fişi aynası: 1 + cari hareketleri aynası: 1 + v658 satış faturası aynası: 2 + ek aynalar (çek 2, dövizli fiş 1, stok dönüşüm 2, transfer 2): 7) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 39 && in_array('tohum', array_column($r, 'durum'), true));
+ok('40 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1 + araç yükleme aynası: 2 + v682 araç yükleme ek alanları: 1 + araç yükleme gönderimi: 2 + ihracat faturası aynası: 3 + maliyet tanımları aynası: 3 + fatura hazırlama taslakları: 3 + alış faturası aynası: 2 + stok giriş fişi aynası: 2 + kasa fişi aynası: 1 + cari hareketleri aynası: 1 + v658 satış faturası aynası: 2 + ek aynalar (çek 2, dövizli fiş 1, stok dönüşüm 2, transfer 2): 7) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 40 && in_array('tohum', array_column($r, 'durum'), true));
 ok('sebo_kopru_hazir true', sebo_kopru_hazir($db));
 ok('ajan DURDURULMUŞ başlar, tam okuma istenmiş', $tek('SELECT durum_istek FROM sebo_kopru WHERE id = 1') === 'dur' && (int)$tek('SELECT tam_iste FROM sebo_kopru WHERE id = 1') === 1);
 $r2 = sebo_kopru_migrate($db);
@@ -562,8 +562,22 @@ ok('varsayılan KAPALI: eski izinlerden türetilmez, tohumda yok; katalogda yaln
     && isset(muhasebe_rol_katalog()['muhasebe.sebo_yukleme_fisleri.read']) && !isset(muhasebe_rol_katalog()['muhasebe.sebo_yukleme_fisleri.edit']));
 ok('menü: SEBO grubunda SEBO Araç Yüklemeleri', isset(nav_muhasebe_gruplari()['sebo'][2]['sebo_yukleme_fisleri.php']));
 $okuKod2 = (string)file_get_contents($ROOT . '/config/sebo_firebird.php');
-ok('okuyucu: yükleme sorgularında şoför TC / telefon / not / NOTLAR seçilmez', !preg_match('/SOFOR_TC|SOFOR_TEL|SOFOR_NOT|NOTLAR/', SEBO_YUKLEME_BASLIK_KOLON . SEBO_YUKLEME_DETAY_KOLON)
-    && str_contains($okuKod2, "BELGE_TIPI = 'AY'"));
+ok('okuyucu (1.12.0): şoför TC hiç seçilmez; şoför telefonu / notu / NOTLAR ana sorguda değil (ayrı, hata-toleranslı sorgu)', !preg_match('/SOFOR_TC|SOFOR_TEL|SOFOR_NOT|NOTLAR/', SEBO_YUKLEME_BASLIK_KOLON . SEBO_YUKLEME_DETAY_KOLON)
+    && str_contains($okuKod2, "BELGE_TIPI = 'AY'") && str_contains($okuKod2, "['SOFOR_TEL, SOFOR_NOT, NOTLAR', 'SOFOR_TEL, SOFOR_NOT']") && str_contains($okuKod2, 'catch (Throwable $e)'));
+foreach (['SOFOR_TEL, SOFOR_NOT, NOTLAR', 'SOFOR_TEL, SOFOR_NOT'] as $__k) {
+    try { SeboSqlBekcisi::dogrula("SELECT REF, $__k FROM IHRACATYUKLEME WHERE REF IN (?, ?)"); $__ok = true; } catch (SeboHata) { $__ok = false; }
+    ok("bekçi: ek alan sorgusunu kabul eder ($__k)", $__ok);
+}
+$__rtf = "{\\rtf1\\ansi\\ansicpg1254\\deff0{\\fonttbl{\\f0\\fnil\\fcharset162 Tahoma;}}{\\colortbl ;\\red0\\green0\\blue0;}\r\n{\\*\\generator Msftedit 5.41;}\\viewkind4\\uc1\\pard\\lang1055\\f0\\fs16 G\\'fcmr\\'fckte bekle\\par \\'d6NEML\\'dd: so\\u287?uk tut\\par\r\n}";
+ok('not: RTF düz metne iner (font/renk tablosu, \\\'xx, \\u, \\par)', sebo_not_metni($__rtf, 'WIN1254') === "Gümrükte bekle\nÖNEMLİ: soğuk tut", var_export(sebo_not_metni($__rtf, 'WIN1254'), true));
+ok('not: WIN1254 bayt metni çevrilir, çevrilemeyen bayt düşer, istisna yok', sebo_not_metni("D\xFC\xFEk \x81 bayt", 'WIN1254') !== null && str_starts_with((string)sebo_not_metni("D\xFC\xFEk \x81 bayt", 'WIN1254'), 'Düşk')
+    && sebo_not_metni("\xFF\xFE\x00bozuk", '') !== 'x');
+ok('not: CRLF → LF, boş / null → null, 2000 karakterde kesilir', sebo_not_metni("A\r\nB", '') === "A\nB" && sebo_not_metni('', '') === null && sebo_not_metni(null, '') === null && sebo_not_metni('   ', '') === null
+    && mb_strlen((string)sebo_not_metni(str_repeat('ş', 2500), '')) === 2000);
+$__ay = ajan_yukleme_satirlari([['REF' => 7, 'SOFOR_TEL' => ' 0555 111 22 33 ', 'SOFOR_NOT' => "Not\xFF", 'NOTLAR' => str_repeat('n', 2100)], ['REF' => 8]], []);
+ok('ajan 1.12.0: yükleme satırına sofor_tel / sofor_not / notlar eklenir (kırpılır, bozuk bayt temizlenir); okunamayan alan GÖNDERİLMEZ', $__ay[0]['sofor_tel'] === '0555 111 22 33' && mb_check_encoding((string)$__ay[0]['sofor_not'], 'UTF-8')
+    && str_starts_with((string)$__ay[0]['sofor_not'], 'Not') && mb_strlen((string)$__ay[0]['notlar']) === 2000 && !array_key_exists('sofor_tel', $__ay[1]) && !array_key_exists('notlar', $__ay[1]) && !array_key_exists('sofor_tc', $__ay[0]));
+ok('not: telefon / şoför notu kendi sınırında kesilir', mb_strlen((string)sebo_not_metni(str_repeat('9', 60), '', 40)) === 40);
 foreach (['yukleme', 'detay'] as $__t) {
     try { SeboSqlBekcisi::dogrula('SELECT ' . ($__t === 'yukleme' ? SEBO_YUKLEME_BASLIK_KOLON . ' FROM IHRACATYUKLEME' : SEBO_YUKLEME_DETAY_KOLON . ' FROM IHRACATYUKLEMEDETAY') . ' WHERE REF > ?'); $__ok = true; } catch (SeboHata) { $__ok = false; }
     ok("bekçi: $__t sorgusunu kabul eder (beyaz listeli tablo)", $__ok);
