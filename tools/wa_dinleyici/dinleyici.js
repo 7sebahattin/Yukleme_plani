@@ -19,7 +19,7 @@ const { Kuyruk } = require('./lib/kuyruk');
 const { birTur } = require('./lib/isci');
 const { mesajYuku, mesajKimligi, grupKimligi, grupListesi } = require('./lib/mesaj');
 
-const SURUM = '1.0.0';
+const SURUM = '1.0.1';
 const KOK = __dirname;
 
 // ── Ayar ──────────────────────────────────────────────────
@@ -30,8 +30,8 @@ function ayarOku() {
     if (fs.existsSync(dosya)) throw new Error('ayar.json okunamadı: ' + e.message);
   }
   return {
-    site: process.env.WA_DINLEYICI_SITE || a.site || '',
-    anahtar: process.env.WA_DINLEYICI_ANAHTAR || a.anahtar || '',
+    site: String(process.env.WA_DINLEYICI_SITE || a.site || '').trim(),
+    anahtar: String(process.env.WA_DINLEYICI_ANAHTAR || a.anahtar || '').trim(),
     veriDizini: path.resolve(KOK, a.veriDizini || './veri'),
     chromeYolu: process.env.WA_DINLEYICI_CHROME || a.chromeYolu || '',
     waWebSurum: /^[0-9][0-9A-Za-z.-]{2,39}$/.test(String(a.waWebSurum || '')) ? String(a.waWebSurum) : '',
@@ -52,6 +52,26 @@ const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── Ana akış ─────────────────────────────────────────────
 // deps yalnız test içindir (scripts/wa_dinleyici_js_smoke.js): { ayar, wwebjs: {Client, LocalAuth}, fetch }.
+/**
+ * Yedek grup listesi: whatsapp-web.js'in kimlik çevirisine güvenmeden WhatsApp Web'in sohbet deposunu okur.
+ * Kimlik id.user + '@g.us' ile kurulur (id._serialized / id.$1 adı değişse de çalışır). Yalnız okur.
+ */
+async function sayfadanGruplar(client) {
+  if (!client || !client.pupPage) throw new Error('Sayfa erişimi yok');
+  return client.pupPage.evaluate(() => {
+    const Chat = window.require('WAWebCollections').Chat;
+    const liste = typeof Chat.getModelsArray === 'function' ? Chat.getModelsArray() : (Chat.models || []);
+    return liste.filter((c) => c && c.id && c.id.server === 'g.us' && c.id.user).map((c) => {
+      let uye = null;
+      try {
+        const p = c.groupMetadata && c.groupMetadata.participants;
+        if (p) uye = typeof p.length === 'number' ? p.length : (typeof p.getModelsArray === 'function' ? p.getModelsArray().length : null);
+      } catch (e) { uye = null; }
+      return { isGroup: true, id: { _serialized: String(c.id.user) + '@g.us' }, name: String(c.formattedTitle || c.name || ''), uye };
+    });
+  });
+}
+
 async function main(deps = {}) {
   const ayar = deps.ayar || ayarOku();
   const site = new Site({ adres: ayar.site, anahtar: ayar.anahtar, fetch: deps.fetch });
@@ -117,7 +137,15 @@ async function main(deps = {}) {
   async function gruplariBildir() {
     if (!client || !durum.hazir) return;
     try {
-      const liste = grupListesi(await client.getChats());
+      let sohbetler;
+      try {
+        sohbetler = await client.getChats();
+      } catch (e) {
+        // WhatsApp Web güncellemesi getChats()'i bozabilir (2026: "r" hatası). Yedek: grupları sayfadaki sohbet deposundan oku.
+        log('getChats başarısız, yedek okuma deneniyor', { hata: e.message });
+        sohbetler = await sayfadanGruplar(client);
+      }
+      const liste = grupListesi(sohbetler);
       durum.grupAdlari = new Map(liste.map((g) => [g.jid, g.ad]));
       const r = await site.istek({ islem: 'gruplar', gruplar: liste });
       if (r.kod === 200 && r.yanit && Array.isArray(r.yanit.gruplar)) durum.aktif = new Set(r.yanit.gruplar);
@@ -258,4 +286,4 @@ if (require.main === module) {
   main().catch((e) => { console.error(new Date().toISOString() + ' Başlatılamadı: ' + e.message); process.exit(1); });
 }
 
-module.exports = { ayarOku, main, SURUM };
+module.exports = { ayarOku, main, sayfadanGruplar, SURUM };

@@ -38,7 +38,7 @@ while (($satir = fgets(STDIN)) !== false) {
         } elseif (($g['komut'] ?? '') === 'sorgu') {
             $yaz(['kod' => 200, 'yanit' => [
                 'mesajlar' => $pdo->query('SELECT wa_mesaj_id, durum, duzenlendi, silindi FROM wa_dinleyici_mesajlar ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
-                'gruplar' => $pdo->query('SELECT grup_jid, grup_adi, aktif FROM wa_dinleyici_gruplar ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+                'gruplar' => $pdo->query('SELECT grup_jid, grup_adi, aktif, uye_sayisi FROM wa_dinleyici_gruplar ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
                 'ayar' => array_intersect_key(wa_dinleyici_ayar($pdo), array_flip(['istemci_durum', 'wa_numara', 'istemci_surum', 'waweb_surum', 'qr_metin', 'son_hata'])),
                 'beyan' => (int)$pdo->query('SELECT COUNT(*) FROM customs_declarations')->fetchColumn(),
                 'ai' => $AI_SAYAC,

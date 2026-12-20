@@ -37,7 +37,13 @@ yapay zekâ ile ayrıştırır ve **WhatsApp Veri Çek** listesine "inceleme bek
    ```
    npm install
    ```
-   Sürüm `package.json`'da **sabittir** (whatsapp-web.js 1.34.7); kendiliğinden güncellenmez.
+   Sürüm `package.json`'da **sabittir** (whatsapp-web.js 1.34.8); kendiliğinden güncellenmez.
+
+   **Windows PowerShell'de:** `npm` "running scripts is disabled" hatası verirse `npm.cmd install` yazın (güvenlik ayarını değiştirmeye gerek yok).
+   Yeni npm sürümleri tarayıcı indiren kurulum betiğini onaysız çalıştırmaz (`allow-scripts … puppeteer` uyarısı). O zaman tarayıcıyı ayrıca indirin:
+   ```
+   npx.cmd puppeteer browsers install chrome
+   ```
 5. İlk çalıştırma:
    ```
    node dinleyici.js
