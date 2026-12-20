@@ -72,17 +72,25 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $sst->execute([$msgId, $uid]);
             if (!$sst->fetchColumn()) forbidden();
         }
-        // v644: kalemli (çok ürünlü) mesaj — kalemler sunucuda saklı AI sonucundan alınır (istemciden DEĞİL);
-        // tablo hazır değilse / <2 kalem ise tek satır davranışı.
+        // v690: çok ürünlü mesajda inceleme ekranı ürünleri kalem kartı olarak gönderir (k[N][alan]); kullanıcı düzelttiği
+        // kalemler sunucuda beyan_kalem_listesi_dogrula ile doğrulanır (BÜYÜK HARF, HKS eşleme, net ≤ brüt) — tablo kurulu
+        // değilse ≥2 kalem 409 ile reddedilir (birleşik adla tek satır AÇILMAZ).
+        // v644 (eski yol): kalem kartı gönderilmediyse kalemler sunucuda saklı AI sonucundan alınır.
         $kalemler = null;
-        if ($msgId > 0 && function_exists('beyan_kalem_hazir') && beyan_kalem_hazir($pdo)) {
+        if (isset($_POST['kalemli'])) {
+            $kalemler = beyan_kalem_ek_oku($_POST['k'] ?? []);   // boşsa [] → çekirdek "en az bir ürün" hatası verir
+        } elseif ($msgId > 0 && function_exists('beyan_kalem_hazir') && beyan_kalem_hazir($pdo)) {
             $kst = $pdo->prepare('SELECT ai_result_json FROM cw_bridge_messages WHERE id = ? LIMIT 1');
             $kst->execute([$msgId]);
             $kai = json_decode((string)$kst->fetchColumn(), true);
             $kit = is_array($kai['items'] ?? null) ? $kai['items'] : (is_array($kai['form_fields']['items'] ?? null) ? $kai['form_fields']['items'] : []);
             if (count($kit) >= 2) $kalemler = array_values($kit);
         }
-        $res = cw_bridge_create_beyan_draft($pdo, $fields, $auth_user, $msgId > 0 ? $msgId : null, true, $kalemler);
+        $res = $kalemler === []
+            ? ['ok' => false, 'errors' => ['En az bir ürün kalemi girilmelidir.']]
+            : (isset($_POST['kalemli']) && is_array($_POST['k'] ?? null) && count($_POST['k']) > BEYAN_KALEM_MAX
+                ? ['ok' => false, 'errors' => ['Bir beyanda en fazla ' . BEYAN_KALEM_MAX . ' ürün olabilir.']]   // fazlası sessizce düşmesin
+            : cw_bridge_create_beyan_draft($pdo, $fields, $auth_user, $msgId > 0 ? $msgId : null, true, $kalemler));
         if ($res['ok']) {
             set_flash('success', 'Beyan taslağı #' . (int)$res['declaration_id'] . ' açıldı (WhatsApp kaynaklı).');
             header('Location: ' . (string)$res['view_url']);
@@ -168,7 +176,16 @@ if ($sekme === 'mesajlar') {
             $deg = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && is_array($_POST['f'] ?? null) ? array_merge($aiAlan, $_POST['f']) : $aiAlan;
             if (empty($deg['raw_text'])) $deg['raw_text'] = (string)$satir['raw_text'];
             if (empty($deg['status'])) $deg['status'] = 'taslak';
+            // v690: çok ürünlü mesaj → kalem kartları. Hata sonrası (POST) kullanıcının düzelttiği kalemler korunur.
+            $kalemListe = null;
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['kalemli'])) {
+                $kalemListe = beyan_kalem_ek_oku($_POST['k'] ?? []) ?: [[]];
+            } else {
+                $aiKalem = is_array($ai['items'] ?? null) ? $ai['items'] : (is_array($aiAlan['items'] ?? null) ? $aiAlan['items'] : []);
+                if (count($aiKalem) >= 2) $kalemListe = array_values(array_filter($aiKalem, 'is_array'));
+            }
             $inc = [
+                'kalemler' => $kalemListe, 'kalem_hazir' => function_exists('beyan_kalem_hazir') && beyan_kalem_hazir($pdo),
                 'satir' => $satir, 'ai' => $ai, 'degerler' => $deg, 'hatalar' => $incHatalar, 'taslak_can' => $taslakCan,
                 'schema' => cw_bridge_beyan_schema($pdo, true),
                 'ref_uyari' => cw_bridge_find_reference_warnings($pdo, (string)($deg['party_no'] ?? $satir['reference_key'] ?? ''), (int)$satir['id']),
