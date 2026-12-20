@@ -25,7 +25,7 @@ Mimari kararlar: `docs/MAIL_CENTER_AGENT_BRIDGE.md`.
    - *"Cron çalışıyor ama hata veriyor: FAIL …"* → cron çalışıyor; neden mesajda (DB, anahtar, tablolar, kilit izni).
    - *"Cron çalışıyor; hesap … bekletiliyor"* → bir hesap art arda hata verdiği için geri çekilmede (5 dk → 6 sa);
      son hata "Senkron durumu ve günlüğü" bölümünde. Düzeltince "⟳ Şimdi senkronla" beklemeyi atlar.
-7. **Çeviri:** v671'de KALDIRILDI (bkz. §7).
+7. **Çeviri:** v678'de KALDIRILDI (bkz. §7).
 
 **Veritabanı gereksinimi:** MySQL ≥ 5.7 ya da MariaDB ≥ 10.2 (tablolar açık `ROW_FORMAT=DYNAMIC` ile kurulur; geniş sütunlar için gerekli). Eski sürümde `migrate.php` kartı ilgili tabloda hata satırı gösterir, mevcut verilere dokunulmaz.
 
@@ -80,7 +80,7 @@ Not: şifre blob'u biçimi `v1:<anahtar kimliği>:<base64>`; anahtar kimliği ya
 Siparişler sayfasındaki **Sipariş sorgula** (sipariş PO + fiyat onayı PC; ortak gönderen) ve **Lojistik sorgula** düğmeleri posta kutusunu canlı taramaz; cron'un doldurduğu `mail_messages` kayıtlarından son 15 günün aday maillerini seçer ve yalnız PDF ekini o an IMAP'tan (salt okunur, `BODY.PEEK`) çeker. Cron durmuşsa yeni mailler henüz DB'de olmaz — sonuç kartı "en son N dk önce senkronlandı" uyarısı verir (çözüm Mail Hesapları'ndaki cron uyarısıdır). Ayar (hangi posta kutuları, hangi gönderen adresleri) `Siparişler › Ayarlar › 📧 Mail sorgu ayarları` kartındadır; gönderen adresleri DB'de (hks_kv) saklanır, repoda yoktur. Mailde "X adına Y" görünüyorsa iki adres de eklenmelidir.
 
 
-## 7. Çeviri — KALDIRILDI (v671, sahip kararı)
+## 7. Çeviri — KALDIRILDI (v678, sahip kararı)
 
 Türkçe çeviri sistemi (DeepSeek/DeepL/LibreTranslate/MyMemory, "Türkçeye çevir", cevap önizle→onayla) tamamen kaldırıldı; `config/mail_translate.php` silindi. `config/local.php`'deki `MAIL_TRANSLATE_*` sabitleri artık okunmaz (silinebilir). Veritabanındaki `subject_tr`, `body_tr`, `tr_*`, `translate_enabled`, `target_lang` kolonları SİLİNMEDİ (ALTER yok); eski çevrilmiş mailin `body_tr`'si yalnız "📝 Beyan Taslağı" metni için okunur.
 
