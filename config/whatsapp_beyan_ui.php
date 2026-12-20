@@ -29,6 +29,29 @@ function wab_tarih(?string $t): string
     return $z ? date('d.m.Y H:i', $z) : '—';
 }
 
+/**
+ * Liste önizlemesi: boş satırlar atılır, satırlar " · " ile tek satıra dizilir, boşluklar sadeleşir,
+ * $azami karakterde kesilir (… eklenir). Tam metin İncele'de görünür.
+ */
+function wab_onizleme(string $metin, int $azami = 140): string
+{
+    $satirlar = preg_split('/\R/u', $metin) ?: [$metin];
+    $satirlar = array_values(array_filter(array_map(static fn(string $x): string => trim((string)preg_replace('/\s+/u', ' ', $x)), $satirlar), static fn(string $x): bool => $x !== ''));
+    $tek = implode(' · ', $satirlar);
+    return mb_strlen($tek, 'UTF-8') > $azami ? rtrim(mb_substr($tek, 0, $azami, 'UTF-8')) . '…' : $tek;
+}
+
+/** Dinleyiciden son haberin üzerinden geçen süre ("3 saattir haber yok" gibi). */
+function wab_haber_yok_metni(?string $sonNabiz, ?int $simdi = null): string
+{
+    $t = strtotime((string)$sonNabiz);
+    if (!$t) return 'haber yok';
+    $dk = max(0, intdiv(($simdi ?? time()) - $t, 60));
+    if ($dk < 60) return $dk . ' dakikadır haber yok';
+    if ($dk < 1440) return intdiv($dk, 60) . ' saattir haber yok';
+    return intdiv($dk, 1440) . ' gündür haber yok';
+}
+
 function wab_csrf(): string
 {
     return '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">';
@@ -62,7 +85,7 @@ function wab_mesajlar_sekme(array $c): void
       <tr>
         <td><strong><?= h((string)$m['chat_name']) ?></strong><div class="muted"><?= h(wab_tarih($m['message_timestamp'] ?: $m['created_at'])) ?></div></td>
         <td><?= h((string)($m['sender_name'] ?: '')) ?></td>
-        <td><div class="wad-onizleme"><?= h(mb_substr((string)$m['raw_text'], 0, 140, 'UTF-8')) ?><?= mb_strlen((string)$m['raw_text'], 'UTF-8') > 140 ? '…' : '' ?></div>
+        <td><div class="wad-onizleme"><?= h(wab_onizleme((string)$m['raw_text'])) ?></div>
           <?php if ((string)($m['error_message'] ?? '') !== ''): ?><div class="wab-hata-yazi"><?= h((string)$m['error_message']) ?></div><?php endif; ?></td>
         <td><?= h((string)($m['reference_key'] ?? '')) ?></td>
         <td class="sayi"><?= $m['ai_confidence'] !== null ? '%' . (int)$m['ai_confidence'] : '' ?></td>
@@ -235,11 +258,11 @@ function wab_dinleyici_sekme(array $c): void
       <dt>Dinleyici</dt>
       <dd>
         <?php if ($c['baglanti'] === 'canli'): ?><span class="wad-rozet wad-iyi">Bağlı</span>
-        <?php elseif ($c['baglanti'] === 'kopuk'): ?><span class="wad-rozet wad-kotu">Bağlantı yok</span> <span class="muted">(<?= (int)(WA_DINLEYICI_KOPUK_SN / 60) ?> dakikadır haber yok)</span>
+        <?php elseif ($c['baglanti'] === 'kopuk'): ?><span class="wad-rozet wad-kotu">Bağlantı yok</span> <span class="muted">(<?= h(wab_haber_yok_metni($ayar['son_nabiz'] ?? null)) ?>)</span>
         <?php else: ?><span class="wad-rozet">Hiç bağlanmadı</span><?php endif; ?>
       </dd>
       <dt>WhatsApp</dt>
-      <dd><?php if ($istemci === ''): ?>—<?php else: ?><span class="wad-rozet <?= $istemci === 'HAZIR' ? 'wad-iyi' : (in_array($istemci, ['KOPUK', 'HATA'], true) ? 'wad-kotu' : 'wad-uyari') ?>"><?= h($istemciEt) ?></span><?php endif; ?></dd>
+      <dd><?php if ($istemci === ''): ?>—<?php elseif ($c['baglanti'] !== 'canli'): ?><span class="wad-rozet">Bilinmiyor</span> <span class="muted">dinleyici haber vermiyor; son bildirdiği: <?= h($istemciEt) ?></span><?php else: ?><span class="wad-rozet <?= $istemci === 'HAZIR' ? 'wad-iyi' : (in_array($istemci, ['KOPUK', 'HATA'], true) ? 'wad-kotu' : 'wad-uyari') ?>"><?= h($istemciEt) ?></span><?php endif; ?></dd>
       <dt>İşleme</dt>
       <dd><?= $c['calisiyor'] ? '<span class="wad-rozet wad-iyi">Çalışıyor</span>' : '<span class="wad-rozet wad-uyari">Durduruldu</span> <span class="muted">yeni mesaj işlenmez</span>' ?></dd>
       <dt>Dinlenen grup</dt>
@@ -353,7 +376,7 @@ function wab_dinleyici_sekme(array $c): void
           <?php if ((string)($m['hata'] ?? '') !== ''): ?><div class="muted"><?= h((string)$m['hata']) ?></div><?php endif; ?>
         </td>
         <td class="sayi"><?= $m['ai_confidence'] !== null ? '%' . (int)$m['ai_confidence'] : '' ?></td>
-        <td><?php if ((string)($m['onizleme'] ?? '') !== ''): ?><div class="wad-onizleme"><?= h((string)$m['onizleme']) ?>…</div><?php endif; ?></td>
+        <td><?php if ((string)($m['onizleme'] ?? '') !== ''): ?><div class="wad-onizleme"><?= h(wab_onizleme((string)$m['onizleme'], 1000)) ?>…</div><?php endif; ?></td>
         <td>
           <div class="wad-satir">
             <?php if ($c['inceleyebilir'] && (int)$m['bridge_message_id'] > 0 && in_array($m['durum'], ['ayristirildi', 'mukerrer', 'beyan_degil'], true)): ?>

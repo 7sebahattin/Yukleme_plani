@@ -218,6 +218,7 @@ ok('v681: SEBO satırının ayrıntısı Kayıt Görünümü (data-href + Belge 
 ok('v682: Yükleme Planları\'nda Tel ve Notlar sütunları; çok satırlı not tek satır', str_contains($g['govde'], 'data-col="sofor_tel"') && str_contains($g['govde'], 'data-col="notlar"')
     && str_contains($g['govde'], '0555 111 22 33') && str_contains($g['govde'], 'Birinci satır · İkinci &lt;satır&gt;'));
 ok('v681: SEBO dışı planın Belge No\'su da kendi kayıt görünümünü açar', str_contains($g['govde'], '<a class="rec-ac" href="record_view.php?id=' . $eskiId . '"'));
+ok('v684: Yükleme Planları sayfa yüksekliği ilk çizimden önce verilir (tablodan önce satır içi betik)', ($ia = strpos($g['govde'], "document.getElementById('recPage')")) !== false && $ia > strpos($g['govde'], 'id="recPage"') && $ia < strpos($g['govde'], 'id="recWrap"'));
 ok('v681: özet kartları ve alt satır tablodan önce yazılır (yüklenirken zıplamaz)', strpos($g['govde'], 'id="recOzet"') !== false && strpos($g['govde'], 'id="recOzet"') < strpos($g['govde'], 'id="recWrap"')
     && strpos($g['govde'], 'id="recCount"') < strpos($g['govde'], 'id="recWrap"'));
 $rv = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '904']]);

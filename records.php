@@ -172,6 +172,7 @@ render_flash();
 <link rel="stylesheet" href="assets/palet-fisleri.css?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.css') ?>">
 <?php if ($rec_sebo): ?><link rel="stylesheet" href="assets/sebo_esleme.css?v=<?= h(APP_SURUM) ?>"><?php endif; ?>
 <section class="pf-page" id="recPage" data-csrf="<?= h(csrf_token()) ?>">
+<?= pf_sayfa_ilk_boy('recPage') ?>
     <div class="pf-top">
         <form class="pf-filtre" id="recFiltre" method="get" action="records.php">
             <h1 class="rec-baslik">Yükleme Planları</h1>

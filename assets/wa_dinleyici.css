@@ -26,7 +26,8 @@
 .wad-sayi span { color: var(--muted); font-size: .85rem; }
 
 .wad-suzgec { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
-.wad-onizleme { color: var(--muted); font-size: .85rem; white-space: pre-line; max-width: 420px; }
+.wad-onizleme { color: var(--muted); font-size: .85rem; white-space: normal; max-width: 420px; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }   /* v684: en çok 3 satır; tam metin İncele'de */
 .wad-tetik { width: 100%; max-width: 220px; }
 .wad-anahtar { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; padding: 8px 10px; background: var(--surface-2);
   border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); overflow-wrap: anywhere; user-select: all; }
