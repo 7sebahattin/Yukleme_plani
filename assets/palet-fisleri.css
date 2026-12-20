@@ -28,6 +28,7 @@ main.container:has(> .pf-page){max-width:none;margin:0;padding:12px 14px 8px;ove
 .pf-table td.pf-cell-selected{outline:2px solid #0782dc;outline-offset:-2px;position:relative;z-index:1}
 .pf-table td.pf-num{text-align:right;font-variant-numeric:tabular-nums}
 .pf-table td[data-col="belge_no"]{font-weight:650;color:var(--pf-link)}
+.pf-table td[data-col="belge_no"].pf-bekliyor{color:var(--pf-warn);font-weight:600;font-style:italic}
 .pf-table td[data-col="net_kg"]{font-weight:650}
 .pf-table td.pf-editing{padding:2px}
 .pf-table td .pf-editor{width:100%;min-width:70px;height:30px;border:1px solid #0782dc;border-radius:3px;padding:3px 6px;font:inherit;color:var(--pf-text);background:var(--pf-surface);outline:2px solid #0782dc}
@@ -422,6 +423,12 @@ html[data-theme="dark"] #pfDialog.pf-win .mk-card {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;
 }
+/* v685: Ürün kartı (Ürün geniş + Kasa Adedi) */
+#pfDialog.pf-win .pf-g-urun {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 10px 12px;
+}
 #pfDialog.pf-win .pf-g-not {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -530,6 +537,7 @@ html[data-theme="dark"] #pfDialog.pf-win .pf-cb-list li.pf-cb-aktif { background
 @container pfform (max-width: 400px) {
   #pfDialog.pf-win .pf-g-top,
   #pfDialog.pf-win .pf-g-amb,
+  #pfDialog.pf-win .pf-g-urun,
   #pfDialog.pf-win .pf-g-not { grid-template-columns: 1fr; }
 }
 
