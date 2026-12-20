@@ -9,8 +9,20 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/calc.php';
 require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
 $auth_user = require_login();
 require_perm('records.edit');
+
+// v686: SEBO araç yüklemesi başlık kaydında paletler bağlı palet fişlerindedir (syk_palet_kayitlari);
+// normal kayıtta liste yalnız kaydın kendisidir. Başlıkta dara/net yeniden hesaplanmaz (SEBO darası korunur),
+// stok hareketleri her bağlı palet fişi kaydı için yenilenir.
+function bm_kapsam(int $rid, string $kolon): array { return syk_in(syk_palet_kayitlari(db(), $rid), $kolon); }
+function bm_baslik(int $rid): bool { return syk_sebo_ref(db(), $rid) !== null; }
+function bm_sync(int $rid): void
+{
+    if (!bm_baslik($rid)) { sync_malzeme_kullanim($rid); return; }
+    foreach (syk_palet_kayitlari(db(), $rid) as $r) sync_malzeme_kullanim($r);
+}
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -23,6 +35,7 @@ role_require_record_access($record_id, ($_SERVER['REQUEST_METHOD'] ?? 'GET') ===
     $ck->execute([$record_id]);
     if (!$ck->fetch()) { echo json_encode(['ok' => false, 'error' => 'Kayıt bulunamadı']); exit; }
     require_once __DIR__ . '/config/helpers.php';
+    [$_kIn, $_kArg] = bm_kapsam($record_id, 'lp.loading_record_id');
     $st = db()->prepare("
         SELECT pm.id AS pm_id, pm.loading_pallet_id, pm.material_id, pm.quantity,
                m.name AS material_name, m.type AS material_type,
@@ -32,10 +45,10 @@ role_require_record_access($record_id, ($_SERVER['REQUEST_METHOD'] ?? 'GET') ===
         JOIN loading_pallets lp ON lp.id = pm.loading_pallet_id
         JOIN material_definitions m ON m.id = pm.material_id
         LEFT JOIN material_definitions kc ON kc.id = lp.kasa_cinsi_id
-        WHERE lp.loading_record_id = ?
+        WHERE {$_kIn}
         ORDER BY m.name, CAST(lp.palet_no AS UNSIGNED), lp.id
     ");
-    $st->execute([$record_id]);
+    $st->execute($_kArg);
     $rows = $st->fetchAll();
     $groups = [];
     foreach ($rows as $row) {
@@ -73,9 +86,12 @@ csrf_check($body['csrf'] ?? null);
 $record_id  = (int)($body['record_id'] ?? 0);
 role_require_record_access($record_id, ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? 'edit' : 'read');
 $pallet_ids = array_values(array_unique(array_map('intval', (array)($body['pallet_ids'] ?? []))));
+$_bm_baslik = $record_id > 0 && bm_baslik($record_id);
+[$_kIn, $_kArg, $_kSira] = $record_id > 0 ? bm_kapsam($record_id, 'lp.loading_record_id') : ['1 = 0', [], '1'];
 
 // Bir paletin dara/net değerlerini mevcut malzemelere göre yeniden hesaplar (dara = kasa+palet).
 function ms_recompute_pallet(PDO $pdo, int $pid): void {
+    if (!empty($GLOBALS['_bm_baslik'])) return;   // v686: SEBO başlığı → SEBO darası korunur
     $st_p = $pdo->prepare("SELECT * FROM loading_pallets WHERE id=?");
     $st_p->execute([$pid]);
     $pallet = $st_p->fetch();
@@ -119,18 +135,18 @@ if (in_array($body['action'] ?? '', ['delete_selected_materials', 'delete_all_ex
              FROM pallet_materials pm
              JOIN loading_pallets lp ON lp.id = pm.loading_pallet_id
              LEFT JOIN material_definitions m ON m.id = pm.material_id
-             WHERE lp.loading_record_id = ? AND pm.id IN ($ph)"
+             WHERE {$_kIn} AND pm.id IN ($ph)"
         );
-        $sel->execute(array_merge([$record_id], $pm_ids));
+        $sel->execute(array_merge($_kArg, $pm_ids));
     } else {
         $sel = $pdo->prepare(
             "SELECT pm.id, pm.loading_pallet_id, pm.material_id, m.name AS material_name
              FROM pallet_materials pm
              JOIN loading_pallets lp ON lp.id = pm.loading_pallet_id
              LEFT JOIN material_definitions m ON m.id = pm.material_id
-             WHERE lp.loading_record_id = ?"
+             WHERE {$_kIn}"
         );
-        $sel->execute([$record_id]);
+        $sel->execute($_kArg);
     }
     $rows = $sel->fetchAll();
     if (empty($rows)) { echo json_encode(['ok' => true, 'deleted' => 0]); exit; }
@@ -150,7 +166,7 @@ if (in_array($body['action'] ?? '', ['delete_selected_materials', 'delete_all_ex
         echo json_encode(['ok' => false, 'error' => $e->getMessage()]); exit;
     }
 
-    sync_malzeme_kullanim($record_id);   // stok hareketlerini güncelle
+    bm_sync($record_id);   // stok hareketlerini güncelle
     audit_log_event('bulk_delete_materials', 'records', $record_id, null, [
         'silinen_satir' => count($del_ids),
         'malzemeler'    => implode(', ', array_slice($names, 0, 15)),
@@ -168,9 +184,9 @@ if (($body['action'] ?? '') === 'delete') {
     $st = db()->prepare(
         "SELECT pm.id, pm.loading_pallet_id FROM pallet_materials pm
          JOIN loading_pallets lp ON lp.id = pm.loading_pallet_id
-         WHERE pm.id = ? AND lp.loading_record_id = ?"
+         WHERE pm.id = ? AND {$_kIn}"
     );
-    $st->execute([$pm_id, $record_id]);
+    $st->execute(array_merge([$pm_id], $_kArg));
     $pm_row = $st->fetch();
     if (!$pm_row) {
         echo json_encode(['ok' => false, 'error' => 'Malzeme bulunamadı']); exit;
@@ -180,6 +196,7 @@ if (($body['action'] ?? '') === 'delete') {
     $pdo->beginTransaction();
     try {
         $pdo->prepare("DELETE FROM pallet_materials WHERE id = ?")->execute([$pm_id]);
+        if (!$_bm_baslik) {   // v686: SEBO başlığında dara/net yeniden hesaplanmaz
         $st_p = $pdo->prepare("SELECT * FROM loading_pallets WHERE id=?");
         $st_p->execute([$pid]);
         $pallet = $st_p->fetch();
@@ -203,8 +220,9 @@ if (($body['action'] ?? '') === 'delete') {
         ]);
         $pdo->prepare("UPDATE loading_pallets SET dara_kg=?, net_kg=? WHERE id=?")
             ->execute([$computed['dara_kg'], $computed['net_kg'], $pid]);
+        }
         $pdo->commit();
-        sync_malzeme_kullanim($record_id);   // palet malzemesi silindi → stok hareketlerini güncelle
+        bm_sync($record_id);   // palet malzemesi silindi → stok hareketlerini güncelle
         echo json_encode(['ok' => true]);
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -233,9 +251,9 @@ if (($body['action'] ?? '') === 'delete_material_all_pallets') {
         FROM pallet_materials pm
         JOIN loading_pallets lp ON lp.id = pm.loading_pallet_id
         LEFT JOIN material_definitions m ON m.id = pm.material_id
-        WHERE lp.loading_record_id = ? AND pm.material_id = ?
+        WHERE {$_kIn} AND pm.material_id = ?
     ");
-    $sel->execute([$record_id, $material_id]);
+    $sel->execute(array_merge($_kArg, [$material_id]));
     $rows = $sel->fetchAll();
     if (empty($rows)) { echo json_encode(['ok' => true, 'deleted' => 0]); exit; }
     $del_ids   = array_map('intval', array_column($rows, 'id'));
@@ -251,7 +269,7 @@ if (($body['action'] ?? '') === 'delete_material_all_pallets') {
         if ($pdo->inTransaction()) $pdo->rollBack();
         echo json_encode(['ok' => false, 'error' => $e->getMessage()]); exit;
     }
-    sync_malzeme_kullanim($record_id);
+    bm_sync($record_id);
     audit_log_event('delete_material_all_pallets', 'records', $record_id, null, [
         'material_id' => $material_id, 'material_name' => $mat_name, 'silinen_satir' => count($del_ids),
     ]);
@@ -310,8 +328,8 @@ foreach ($materials_input as $m) {
 
 // Sadece bu kayda ait geçerli paletleri al
 $place2    = implode(',', array_fill(0, count($pallet_ids), '?'));
-$st        = db()->prepare("SELECT id FROM loading_pallets WHERE id IN ($place2) AND loading_record_id=?");
-$st->execute(array_merge($pallet_ids, [$record_id]));
+$st        = db()->prepare("SELECT lp.id FROM loading_pallets lp WHERE lp.id IN ($place2) AND {$_kIn}");
+$st->execute(array_merge($pallet_ids, $_kArg));
 $valid_ids = array_column($st->fetchAll(), 'id');
 
 if (empty($valid_ids)) {
@@ -325,8 +343,8 @@ $pdo = db();
 // Kayıttaki paletler sira_no/id sırasına göre ilk N tanesi seçilir — böylece "Casus"
 // gibi sınırlı malzemeler, kaç palet seçilirse seçilsin her zaman aynı ilk paletlere
 // eklenir. NULL/0 = sınırsız → seçilen tüm paletlere eklenir.
-$st_ord = $pdo->prepare("SELECT id FROM loading_pallets WHERE loading_record_id=? ORDER BY sira_no, id");
-$st_ord->execute([$record_id]);
+$st_ord = $pdo->prepare("SELECT lp.id FROM loading_pallets lp WHERE {$_kIn} ORDER BY {$_kSira}, lp.sira_no, lp.id");
+$st_ord->execute($_kArg);
 $ordered_record_pallets = array_column($st_ord->fetchAll(), 'id');
 $ordered_valid_pallets  = array_values(array_intersect($ordered_record_pallets, $valid_ids));
 
@@ -374,7 +392,8 @@ try {
             }
         }
 
-        // Dara/net yeniden hesapla
+        // Dara/net yeniden hesapla (v686: SEBO başlığında atlanır — SEBO darası korunur)
+        if ($_bm_baslik) continue;
         $st_p = $pdo->prepare("SELECT * FROM loading_pallets WHERE id=?");
         $st_p->execute([$pid]);
         $pallet = $st_p->fetch();
@@ -404,7 +423,7 @@ try {
     }
 
     $pdo->commit();
-    sync_malzeme_kullanim($record_id);   // palet malzemesi eklendi → stok hareketlerini güncelle
+    bm_sync($record_id);   // palet malzemesi eklendi → stok hareketlerini güncelle
     $added_summary = [];
     foreach ($materials_input as $m) {
         $mname = (string)($mats_db[$m['material_id']]['name'] ?? ('#' . $m['material_id']));

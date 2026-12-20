@@ -126,7 +126,8 @@ if ($sekme === 'ozet') {
         $stAyna->execute([sebo_pe_baslangic($pdo)]);
         $aynaSay = (int)$stAyna->fetchColumn();
         $yerelSay = sebo_gecis_tablo_var($pdo, 'loading_records')
-            ? (int)$pdo->query('SELECT COUNT(*) FROM loading_records r WHERE NOT EXISTS (SELECT 1 FROM sebo_palet_bag b WHERE b.loading_record_id = r.id)')->fetchColumn() : 0;
+            ? (int)$pdo->query('SELECT COUNT(*) FROM loading_records r WHERE NOT EXISTS (SELECT 1 FROM sebo_palet_bag b WHERE b.loading_record_id = r.id)'
+                . (function_exists('syk_haric_sql') ? syk_haric_sql($pdo, 'r') : ''))->fetchColumn() : 0;   // v686: Yükleme Planı başlık kayıtları SEBO dışı sayılmaz
         $yedek = sebo_gecis_son_yedek($pdo);
         $bekleyen = $acik ? count(sebo_pe_bekleyenler($pdo, 5000)) : null;
         echo '<div class="card"><h2>Durum</h2><dl class="sebo-dl">'

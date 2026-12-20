@@ -33,6 +33,11 @@ if (!$record || ($record['type'] ?? 'yukleme') !== 'yukleme') {
 }
 
 // ── Paletler ─────────────────────────────────────────────
+// v686: SEBO araç yüklemesi başlık kaydı → bağlı palet fişlerinin paletleri (stok kartı adları, SEBO dara)
+require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
+$_syk = syk_sebo_ref(db(), $id) !== null;
+$pallets = $_syk ? (syk_baslik_paletleri(db(), $id) ?? []) : null;
+if ($pallets === null) {
 $st = db()->prepare("
     SELECT p.*,
            kc.name          AS kasa_cinsi_adi,
@@ -47,6 +52,7 @@ $st = db()->prepare("
 ");
 $st->execute([':r' => $id]);
 $pallets = $st->fetchAll();
+}
 
 // ── Ek malzemeler ─────────────────────────────────────────
 $st_pm = db()->prepare("
@@ -63,12 +69,13 @@ foreach ($pallets as &$p) {
 unset($p);
 
 // ── Toplamlar (helpers.php record_totals) ────────────────
-$tot = record_totals($id);
+$tot = $_syk ? syk_toplamlar($pallets) : record_totals($id);
 
 // ── Malzeme tanımları ─────────────────────────────────────
 $all_defs    = db()->query("SELECT id, type, name, unit_dara_kg FROM material_definitions ORDER BY type, name")->fetchAll();
 $defs_by_id  = [];
 foreach ($all_defs as $d) $defs_by_id[(int)$d['id']] = $d;
+if ($_syk) $defs_by_id += syk_tanimlar($pallets);
 
 // ── Yardımcı: Türkçe-güvenli normalizasyon ───────────────
 function lp_tr_norm(string $s): string {

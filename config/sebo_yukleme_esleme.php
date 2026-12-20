@@ -22,6 +22,8 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 
 const SEBO_YE_KILIT_TABLO = 'sebo_yukleme_kilit';
 
+require_once __DIR__ . '/sebo_yukleme_kayit.php';   // v686: SEBO araç yüklemesinin bizdeki başlık kaydı (sebo_yukleme_kayit)
+
 /** @return array<string,string> */
 function sebo_ye_tablolar(): array
 {
@@ -37,6 +39,7 @@ function sebo_ye_tablolar(): array
   UNIQUE KEY `uq_syk_kayit` (`loading_record_id`),
   KEY `idx_syk_yukleme` (`yukleme_sebo_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+        'sebo_yukleme_kayit' => syk_ddl(),   // v686: Yükleme Planı düğmeleri (başlık kaydı ↔ SEBO REF)
     ];
 }
 
@@ -284,7 +287,7 @@ function sebo_ye_eski_sayi(PDO $pdo): int
 {
     try {
         return (int)$pdo->query("SELECT COUNT(*) FROM loading_records r WHERE r.type = 'yukleme'
-            AND NOT EXISTS (SELECT 1 FROM sebo_palet_bag b WHERE b.loading_record_id = r.id)")->fetchColumn();
+            AND NOT EXISTS (SELECT 1 FROM sebo_palet_bag b WHERE b.loading_record_id = r.id)" . syk_haric_sql($pdo, 'r'))->fetchColumn();
     } catch (PDOException $e) {
         return 0;
     }
@@ -332,7 +335,7 @@ function sebo_ye_plan_anahtarlari(PDO $pdo, int $limit, int $offset, callable $d
             WHERE h.silindi = 0 AND h.iptal = 0 AND h.tarih >= :sbas $sDepo
         UNION ALL
         SELECT 'R' AS k, r.id AS id, r.tarih AS t FROM loading_records r
-            WHERE r.type = 'yukleme'" . ($rBas !== '' ? ' AND (r.tarih >= :rbas OR r.tarih IS NULL)' : '') . " AND NOT EXISTS (SELECT 1 FROM sebo_palet_bag sb WHERE sb.loading_record_id = r.id) $dR";
+            WHERE r.type = 'yukleme'" . ($rBas !== '' ? ' AND (r.tarih >= :rbas OR r.tarih IS NULL)' : '') . " AND NOT EXISTS (SELECT 1 FROM sebo_palet_bag sb WHERE sb.loading_record_id = r.id)" . syk_haric_sql($pdo, 'r') . " $dR";
     $p = array_merge([':sbas' => $bas], $rBas !== '' ? [':rbas' => $rBas] : [], $pS, $pR);
     $st = $pdo->prepare("SELECT COUNT(*) FROM ($birlesik) u");
     foreach ($p as $k => $v) $st->bindValue($k, $v);

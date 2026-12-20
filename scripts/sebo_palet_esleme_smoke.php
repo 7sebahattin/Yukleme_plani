@@ -33,7 +33,7 @@ $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): voi
 sebo_kopru_migrate($db);
 ok('kurulum öncesi sebo_pe_hazir false', !sebo_pe_hazir($db));
 $r = sebo_pe_migrate($db);
-ok('4 tablo oluşturuldu (yükleme kilidi dahil)', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 4);
+ok('5 tablo oluşturuldu (yükleme kilidi + v686 başlık bağı dahil)', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 5);
 ok('ikinci çalıştırma: hepsi "var"', array_unique(array_column(sebo_pe_migrate($db), 'durum')) === ['var']);
 ok('DDL: ALTER / DROP / FOREIGN KEY yok', !preg_match('/\b(ALTER|FOREIGN\s+KEY|DROP)\b/i', implode("\n", sebo_pe_tablolar())));
 ok('eşleştirici ve SEBO yazma anahtarı varsayılan KAPALI', !sebo_pe_acik($db) && !sebo_pe_yazma_acik($db));

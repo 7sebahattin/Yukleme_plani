@@ -131,9 +131,14 @@ function role_require_record_access(int $recordId, string $action = 'read'): voi
     $allowed = function_exists('user_allowed_depots') ? user_allowed_depots() : null;
     if (!$strictRole && $allowed === null) return;
 
-    $stmt = db()->prepare('SELECT depo FROM loading_pallets WHERE loading_record_id = ?');
-    $stmt->execute([$recordId]);
-    $depots = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    // v686: SEBO araç yüklemesi başlık kaydının kendi paleti yoktur; depolar bağlı palet fişlerinden okunur.
+    $recIds = function_exists('syk_palet_kayitlari') ? syk_palet_kayitlari(db(), $recordId) : [$recordId];
+    $depots = [];
+    if ($recIds) {
+        $stmt = db()->prepare('SELECT depo FROM loading_pallets WHERE loading_record_id IN (' . implode(',', array_fill(0, count($recIds), '?')) . ')');
+        $stmt->execute($recIds);
+        $depots = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
 
     if ($strictRole) {
         if (!$depots) forbidden('Bu kayıt seçili depo kapsamına ait değil.');

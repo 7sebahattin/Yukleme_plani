@@ -54,8 +54,34 @@ function ysg_veri(PDO $pdo, int $ref): ?array
     return $b;
 }
 
-/** Sayfa (render_header … render_footer). $b = ysg_veri() sonucu. */
+/**
+ * Düğmesiz salt okunur sayfa (render_header … render_footer). $b = ysg_veri() sonucu.
+ * v686: başlık kaydı açılabildiğinde record_view.php eski düğme çubuğunu çizip yalnız ysg_govde() çağırır;
+ * bu sayfa yalnız bağ tablosu (sebo_yukleme_kayit) henüz kurulmamışken açılır.
+ */
 function ysg_sayfa(array $b): void
+{
+    $ref = (int)$b['sebo_ref'];
+    render_header(($b['cari_ad'] ?? '') !== '' ? (string)$b['cari_ad'] : 'Araç Yükleme', false);   // render_header kendisi kaçışlar
+    render_flash();
+    ?>
+<div class="page-head rv-head">
+    <a href="records.php" class="btn btn-geri rv-back" data-list-back="records" data-record-id="s<?= $ref ?>">← Liste</a>
+    <div class="rv-actions">
+        <button type="button" class="btn btn-primary rv-act-btn" onclick="window.print()"><span>Yazdır</span></button>
+    </div>
+</div>
+<?php if (function_exists('is_admin') && is_admin()): ?>
+<div class="flash flash-info">Düzenle, Yazdır, Özet Yazdır, Excel İndir, Malzeme Çıkışı ve Kalan Palet düğmeleri için
+    <a href="migrate.php#sebo-palet-esleme">Şema Migrasyon › SEBO Palet Eşleme</a> kartını bir kez çalıştırın (yalnız yeni tablo ekler).</div>
+<?php endif; ?>
+<?php
+    ysg_govde($b);
+    render_footer(false);
+}
+
+/** Görünüm gövdesi (başlık kartı · Genel/Nakliye Bilgileri · Yükleme Planı tablosu · sağ özet). render_header'dan sonra çağrılır. */
+function ysg_govde(array $b): void
 {
     $ref = (int)$b['sebo_ref'];
     $n0 = static fn(mixed $x): string => fmt_kg((float)$x);
@@ -87,15 +113,7 @@ function ysg_sayfa(array $b): void
         ['Dorse', (string)($b['dorse'] ?? '')],
         ['Şoför Notu', (string)($b['sofor_not'] ?? '')],
     ], static fn($x) => trim($x[1]) !== '');
-    render_header(($b['cari_ad'] ?? '') !== '' ? (string)$b['cari_ad'] : 'Araç Yükleme', false);   // render_header kendisi kaçışlar
-    render_flash();
     ?>
-<div class="page-head rv-head">
-    <a href="records.php" class="btn btn-geri rv-back" data-list-back="records" data-record-id="s<?= $ref ?>">← Liste</a>
-    <div class="rv-actions">
-        <button type="button" class="btn btn-primary rv-act-btn" onclick="window.print()"><span>Yazdır</span></button>
-    </div>
-</div>
 <section class="print-sheet view-sheet rv-sebo" data-sebo-ref="<?= $ref ?>">
 
 <?php if ((int)($b['silindi'] ?? 0) === 1 || (int)($b['iptal'] ?? 0) === 1): ?>
@@ -256,5 +274,4 @@ function ysg_sayfa(array $b): void
 </div><!-- /.rv-layout -->
 </section>
 <?php
-    render_footer(false);
 }
