@@ -59,15 +59,19 @@ function frgm_hazir(PDO $pdo): bool
 
 // ── AYAR ───────────────────────────────────────────────────────────────
 
-/** @return array{hesaplar:list<int>,gonderen:list<string>} okunamayan/bozuk ayar → boş (fail-closed). */
+/**
+ * @return array{hesaplar:list<int>,gonderen:list<string>} okunamayan/bozuk ayar → boş (fail-closed).
+ * Mail v2 şeması kuruluysa 'hesaplar' = "Sipariş taramasına aç" işaretli aktif kutular (OTOMATİK; kayıttaki seçim okunmaz — 2026-12-20).
+ */
 function frgm_ayar_oku(PDO $pdo): array
 {
+    $isaretli = mail_hesap_v2_mi($pdo) ? mail_siparis_hesap_idleri($pdo) : null;
     $j = siparis_mail_kv_oku($pdo, FRGM_KV_AYAR);
-    $out = ['hesaplar' => [], 'gonderen' => []];
+    $out = ['hesaplar' => $isaretli ?? [], 'gonderen' => []];
     if ($j === null) return $out;
     $h = [];
     foreach ((array)($j['hesaplar'] ?? []) as $v) if (is_numeric($v) && (int)$v > 0) $h[(int)$v] = true;
-    $out['hesaplar'] = array_keys($h);
+    $out['hesaplar'] = $isaretli ?? array_keys($h);
     $g = [];
     foreach ((array)($j['gonderen'] ?? []) as $a) {
         $a = strtolower(trim((string)$a));
@@ -92,7 +96,8 @@ function frgm_ayar_kaydet(PDO $pdo, array $girdi, int $uid): array
     if (!frgm_ayar_yetkisi()) return ['ok' => false, 'hata' => 'Frugro mail ayarlarını değiştirme yetkiniz yok.'];
     $aktif = array_column(siparis_mail_hesaplar($pdo), 'id');
     $hesaplar = [];
-    foreach ((array)($girdi['hesaplar'] ?? []) as $v) {
+    $isaretli = mail_hesap_v2_mi($pdo);   // v2: kutu seçimi YOK — işaretli kutular otomatik (girdideki 'hesaplar' yok sayılır)
+    if (!$isaretli) foreach ((array)($girdi['hesaplar'] ?? []) as $v) {
         if (!is_numeric($v) || !in_array((int)$v, $aktif, true)) return ['ok' => false, 'hata' => 'Geçersiz posta kutusu seçimi.'];
         $hesaplar[(int)$v] = true;
     }
@@ -107,7 +112,7 @@ function frgm_ayar_kaydet(PDO $pdo, array $girdi, int $uid): array
         return ['ok' => false, 'hata' => 'Ayar kaydedilemedi (hks_kv tablosu yazılamadı).'];
     }
     if (function_exists('audit_log_event')) {
-        audit_log_event('frugro_mail_ayar', 'frugro_mail', null, null, ['hesap_sayisi' => count($hesaplar), 'gonderen_sayisi' => count($l)], $uid);
+        audit_log_event('frugro_mail_ayar', 'frugro_mail', null, null, ['hesap_sayisi' => $isaretli ? count($aktif) : count($hesaplar), 'gonderen_sayisi' => count($l)], $uid);
     }
     return ['ok' => true];
 }
@@ -395,13 +400,15 @@ function frgm_baslat(PDO $pdo, int $uid, string $depo, array $opt = []): array
     if (!frgm_yetkisi()) return siparis_mail_hata(403, 'yetki', 'Frugro mail sorgusu için sipariş yazma ve Mail Merkezi okuma yetkisi gerekir.');
     if (!frgm_hazir($pdo)) return siparis_mail_hata(409, 'kurulmadi', 'Frugro mail sorgusu kurulu değil (Frugro / Mail Merkezi şeması, MAIL_MASTER_KEY ya da hks_kv eksik).');
     $ayar = frgm_ayar_oku($pdo);
+    if (!$ayar['hesaplar'] && $ayar['gonderen'] && mail_hesap_v2_mi($pdo)) return siparis_mail_hata(400, 'hesap', siparis_mail_kapsam_metinleri($pdo)['hic']);   // v2: işaretli kutu yok
     if (!frgm_ayarli_mi($ayar)) return siparis_mail_hata(400, 'ayarsiz', 'Frugro sorgusu için gönderen adresi ya da posta kutusu ayarlanmadı.');
-    $hesapIds = siparis_mail_tarama_hesaplari($pdo, $ayar, $uid);
-    if (!$hesapIds) return siparis_mail_hata(400, 'hesap', 'Ayarlı posta kutularından hiçbiri size atanmamış.');
+    $hesapIds = siparis_mail_tarama_hesaplari($pdo, $ayar, $uid);   // kullanıcıdan bağımsız (mail_siparis_hesap_idleri)
+    $kapsamMetin = siparis_mail_kapsam_metinleri($pdo);
+    if (!$hesapIds) return siparis_mail_hata(400, 'hesap', $kapsamMetin['hic']);
     $simdi = (string)($opt['simdi'] ?? date('Y-m-d H:i:s'));
     $ts = strtotime($simdi) ?: time();
 
-    return frgm_kilitli(function () use ($pdo, $uid, $depo, $ayar, $hesapIds, $simdi, $ts): array {
+    return frgm_kilitli(function () use ($pdo, $uid, $depo, $ayar, $hesapIds, $simdi, $ts, $kapsamMetin): array {
         $eski = siparis_mail_kv_oku($pdo, FRGM_KV_TARAMA);
         if ($eski !== null) {
             $yas = $ts - (int)($eski['guncel'] ?? 0);
@@ -413,7 +420,7 @@ function frgm_baslat(PDO $pdo, int $uid, string $depo, array $opt = []): array
         $plan = frgm_plan($pdo, $hesapIds, $ayar, $simdi);
         $uyarilar = $plan['uyarilar'];
         $atanmamis = count(array_diff(array_map('intval', $ayar['hesaplar']), $hesapIds));
-        if ($atanmamis > 0) array_unshift($uyarilar, 'Ayarlı ' . $atanmamis . ' posta kutusu size atanmamış — taranmadı.');
+        if ($atanmamis > 0) array_unshift($uyarilar, 'Ayarlı ' . $atanmamis . $kapsamMetin['eksik']);
         foreach (siparis_mail_bayatlik_uyarilari($pdo, $hesapIds, $ts) as $u) array_unshift($uyarilar, $u);
         $k = ['id' => bin2hex(random_bytes(8)), 'uid' => $uid, 'depo' => $depo, 'hesaplar' => $hesapIds, 'basla' => $ts, 'guncel' => $ts, 'i' => 0,
               'oge' => $plan['oge'], 'satirlar' => $plan['satirlar'], 'sayac' => $plan['sayac'], 'uyarilar' => $uyarilar, 'eksiz' => (int)$plan['eksiz']];
@@ -437,13 +444,14 @@ function frgm_adim(PDO $pdo, string $taramaId, int $uid, string $depo, array $op
         $saat = isset($opt['saat']) && is_callable($opt['saat']) ? $opt['saat'] : static fn(): float => microtime(true);
         $t0 = (float)$saat();
         $simdi = isset($opt['simdi']) ? (strtotime((string)$opt['simdi']) ?: time()) : time();
-        $gorunur = mail_gorunur_hesap_idleri($uid, $pdo);
+        $gorunur = siparis_mail_tarama_kapsami($pdo, $uid);
         $hesapIds = array_values(array_filter(array_map('intval', (array)$k['hesaplar']), static fn(int $i): bool => in_array($i, $gorunur, true)));
+        $dustuMetin = siparis_mail_kapsam_metinleri($pdo)['dustu'];
         $bu = 0;
         while ($k['i'] < count($k['oge'])) {
             if ($bu > 0 && ($bu >= FRGM_ADIM_EK || (float)$saat() - $t0 >= FRGM_ADIM_SN)) break;
             $oge = $k['oge'][$k['i']];
-            $satir = $hesapIds ? frgm_ek_isle($pdo, $oge, $uid, $depo, $hesapIds, $opt) : frgm_satir($oge, 'hata', ['hata' => 'Posta kutusu artık size atanmamış.']);
+            $satir = $hesapIds ? frgm_ek_isle($pdo, $oge, $uid, $depo, $hesapIds, $opt) : frgm_satir($oge, 'hata', ['hata' => $dustuMetin]);
             $k['satirlar'][] = $satir;
             $k['sayac'][frgm_sayac_anahtari($satir['durum'])]++;
             $k['i']++; $bu++;
@@ -486,13 +494,19 @@ function frgm_yarim(PDO $pdo, int $uid): ?array
 
 // ── SONUÇ HTML (sunucuda tek yerde çizilir; kullanıcı verisi h() ile kaçırılır) ──
 
-/** @param list<int> $hesapIds izleyenin görünür hesapları (gönderen/konu yalnız bunlardan gösterilir) */
+/**
+ * @param list<int> $hesapIds izleyenin Mail Merkezi'nde görebildiği hesaplar (mail_gorunur_hesap_idleri).
+ * Gönderen/konu sipariş taramasının okuduğu hesaplardan da gösterilir (sonuç herkese görünür); "Maili aç" bağlantısı YALNIZ
+ * mailin hesabı $hesapIds içindeyse çizilir, değilse soluk "Mail Merkezi izniniz yok" (şirket içi model 2026-12-20).
+ */
 function frgm_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
 {
     $satirlar = array_values(array_filter((array)($son['satirlar'] ?? []), 'is_array'));
     $mailIds = array_values(array_unique(array_map(static fn(array $s): int => (int)$s['m'], $satirlar)));
     $mailler = [];
     $hesapIds = array_values(array_map('intval', $hesapIds));
+    $kendi = $hesapIds;   // "Maili aç" yalnız izleyenin Mail Merkezi'nde görebildiği hesaplarda
+    $hesapIds = array_values(array_unique(array_merge($hesapIds, mail_siparis_hesap_idleri($pdo))));
     if ($mailIds && $hesapIds) {
         foreach (array_chunk($mailIds, 300) as $parca) {
             $st = $pdo->prepare('SELECT id, account_id, from_name, from_addr, subject, received_at FROM mail_messages WHERE id IN (' . implode(',', array_fill(0, count($parca), '?')) . ') AND account_id IN (' . implode(',', array_fill(0, count($hesapIds), '?')) . ')');
@@ -518,6 +532,9 @@ function frgm_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
         foreach ($satirlar as $s) {
             $mm = $mailler[(int)$s['m']] ?? null;
             $mt = $mm ? h(trim((string)$mm['subject'])) . '<br><span class="frgm-soluk">' . h((string)$mm['from_addr']) . ' · ' . h((string)$mm['received_at']) . '</span>' : '<span class="frgm-soluk">#' . (int)$s['m'] . '</span>';
+            if ($mm) $mt .= in_array((int)($mm['account_id'] ?? 0), $kendi, true)
+                ? '<br><a href="mail.php?m=' . (int)$s['m'] . '">Maili aç</a>'
+                : '<br><span class="frgm-soluk">Mail Merkezi izniniz yok</span>';
             $pol = [];
             foreach ((array)($s['po'] ?? []) as $x) if (is_array($x)) $pol[] = h((string)($x['po'] ?? '')) . (($x['durum'] ?? '') !== '' ? ' <span class="frgm-soluk">(' . h((string)$x['durum']) . ')</span>' : '');
             $d = (string)($s['durum'] ?? '');

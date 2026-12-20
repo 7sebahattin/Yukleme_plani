@@ -9,7 +9,6 @@ require_once $ROOT . '/config/mail_imap.php';
 require_once $ROOT . '/config/mail_mime.php';
 require_once $ROOT . '/config/mail_sync.php';
 require_once $ROOT . '/config/mail_view.php';
-require_once $ROOT . '/config/mail_translate.php';
 require_once __DIR__ . '/_mail_fake_imap.php';
 
 $db = db(); mail_test_diger_tablolar($db); mail_test_sema_kur($db); mail_test_anahtar_kur();
@@ -37,7 +36,7 @@ ok('süre dolunca yeniden denenir', $r['bekle'] === false && $cagri === 4);
 $r = $sen(600 + 301 + 10, ['zorla' => true]);
 ok('elle senkron ("zorla") geri çekilmeyi atlar', $cagri === 5 && $r['bekle'] === false);
 $say = $cagri;
-$cron = mail_cron_calistir($db, ['istemci' => $kotu, 'kilit_dizin' => $KILIT, 'simdi' => $T0 + 600 + 301 + 20, 'ceviri_saglayici' => null]);
+$cron = mail_cron_calistir($db, ['istemci' => $kotu, 'kilit_dizin' => $KILIT, 'simdi' => $T0 + 600 + 301 + 20]);
 ok('cron: geri çekilmedeki hesap BEKLE satırı, bağlantı yok, çıkış kodu 0', $cagri === $say && $cron['kod'] === 0 && (bool)array_filter($cron['satirlar'], fn($l) => str_starts_with($l, "BEKLE hesap=$A")), json_encode($cron['satirlar']));
 // Başarı sayacı sıfırlar
 $ok = fn(array $h) => (function () use ($h) { $s = new FakeMailStream(['user' => $h['imap_user'], 'pass' => $h['imap_pass'], 'mesajlar' => []]); $c = new MailImapClient($s); $c->baslat(false); $c->girisYap($h['imap_user'], $h['imap_pass']); return $c; })();
@@ -107,7 +106,7 @@ ok('taze senkronda cron uyarısı yok', !str_contains($mesajlar($u), 'cron'));
 echo "\n=== 4b. Cron kalp atışı (M9: \"cron durmuş olabilir\" yanlış alarmı) ===\n";
 $kd = sys_get_temp_dir() . '/mail_kalp_' . getmypid(); @mkdir($kd, 0700, true);
 mail_redact_sirlar('KALP-SIR-DEGER');
-$cr = mail_cron_calistir($db, ['istemci' => $kotu, 'kilit_dizin' => $kd, 'simdi' => $T0 + 200000, 'ceviri_saglayici' => null]);
+$cr = mail_cron_calistir($db, ['istemci' => $kotu, 'kilit_dizin' => $kd, 'simdi' => $T0 + 200000]);
 $k = mail_cron_kalp_oku($kd);
 ok('cron her çalışmada kalp atışı yazar (zaman, kod, SAPI, PHP sürümü, satırlar)', $k !== null && $k['zaman'] === $T0 + 200000 && $k['kod'] === $cr['kod'] && $k['sapi'] === PHP_SAPI && $k['php'] === PHP_VERSION && $k['satirlar'] === array_map(fn($l) => mb_substr($l, 0, 200), $cr['satirlar']), json_encode($k));
 ok('kalp dosyası izinleri 0600', (fileperms($kd . '/' . MAIL_CRON_KALP) & 0777) === 0600);
@@ -160,19 +159,8 @@ $ks = (string)file_get_contents($ROOT . '/config/mail_core.php');
 $a0 = strpos($ks, 'function mail_anahtar_donustur');
 $govde = substr($ks, $a0, 4000);
 ok('rotasyon: SELECT ... FOR UPDATE, transaction İÇİNDE (okuma-yazma arası kaydedilen parola ezilmez)', strpos($govde, 'beginTransaction') < strpos($govde, 'SELECT id, imap_pass_enc') && str_contains($govde, "' FOR UPDATE'"));
-// 4) yönlendirilmiş mail başlık bloğu sağlayıcıya GİTMEZ
-$fw = mail_ceviri_hazirla("---------- Forwarded message ---------\nFrom: Alice Buyer <alice.buyer@customer-corp.com>\nDate: Mon, 5 Oct 2026\nSubject: Offer\nTo: Bob <bob.internal@asya.com>, cfo@asya.com\n\nPlease find the price list attached.");
-ok('yönlendirme: gövde çevrilir ama From/To/Date/Subject başlık satırları (adresler) ASLA', str_contains($fw['metin'], 'price list') && !str_contains($fw['metin'], '@') && !str_contains($fw['metin'], 'Alice'), $fw['metin']);
-// 2) hesapta çeviri kapalıyken "Şimdi çevir" sağlayıcıya gitmez
-class SagKayit implements MailTranslationProviderInterface { public array $c = []; public function ad(): string { return 'sahte'; } public function parcaLimiti(): int { return 4000; } public function cevir(string $m, ?string $k, string $h): array { $this->c[] = $m; return ['metin' => 'X', 'tespit' => 'en']; } }
-$db->exec("UPDATE mail_accounts SET translate_enabled = 0 WHERE id = $S1");
-$db->prepare("INSERT INTO mail_messages (account_id, folder, uidvalidity, uid, message_id_hash, subject, from_addr, received_at, body_text, lang, tr_status, to_addrs, cc_addrs) VALUES (?, 'INBOX', 1, 1, 'h1', 'Gizli', 'x@y.com', '2026-10-05 10:00:00', 'Confidential amount 1.2M EUR', 'en', 'skipped', '[]', '[]')")->execute([$S1]);
-$mid = (int)$db->lastInsertId(); $sg = new SagKayit();
-$r = mail_ceviri_simdi($db, $sg, $mid, [$S1]);
-ok('hesapta çeviri KAPALI: "Şimdi çevir" reddedilir, sağlayıcıya HİÇBİR ŞEY gitmez', !$r['ok'] && $sg->c === [] && str_contains($r['mesaj'], 'kapalı'), json_encode($r));
-$db->exec("UPDATE mail_accounts SET translate_enabled = 1 WHERE id = $S1");
-$r = mail_ceviri_simdi($db, $sg, $mid, [$S1]);
-ok('hesapta çeviri AÇIK: aynı istek çalışır', $r['ok'] && count($sg->c) >= 1, json_encode($r));
+// 4) + 2) çeviri testleri: çeviri özelliği kaldırıldı (webmail dönüşümü) — sağlayıcıya veri çıkışı yolu YOK.
+ok('çeviri kodu kaldırıldı: config/mail_translate.php yok', !is_file($ROOT . '/config/mail_translate.php'));
 
 echo "\n=== 5. Senkron günlüğü ekranı verisi ===\n";
 mail_redact_sirlar('SIR-DEGER-XYZ');

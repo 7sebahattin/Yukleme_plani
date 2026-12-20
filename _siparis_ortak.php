@@ -821,6 +821,8 @@ function sipui_mail_uyari_detay_html(array $s, array $uyariMetin): string
  * Mail sorgusu sonuç kartı (SUNUCUDA, tek render: ilk açılış ve JS 'bitti' yanıtı aynı HTML'i kullanır).
  * Gönderen / konu / mail tarihi mail_messages'tan YALNIZ $hesapIds (izleyenin görünür hesapları) içindeki mailler için okunur;
  * görünmüyorsa "—". Kullanıcı verisinin tamamı h() ile kaçırılır.
+ * Gönderen/konu/tarih sipariş taramasının okuduğu hesaplardan da okunur (sonuç herkese görünür); "Maili aç" bağlantısı YALNIZ
+ * izleyen o hesabı Mail Merkezi'nde görebiliyorsa (= $hesapIds) çizilir, değilse soluk "Mail Merkezi izniniz yok" (şirket içi model 2026-12-20).
  * @param array $son siparis_mail_son() / siparis_mail_bitir() kaydı  @param list<int> $hesapIds
  */
 function sipui_mail_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
@@ -833,6 +835,8 @@ function sipui_mail_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
     $mailIds = array_values(array_unique(array_map(static fn(array $s): int => (int)$s['m'], $satirlar)));
     $mailler = [];
     $hesapIds = array_values(array_map('intval', $hesapIds));
+    $kendi = $hesapIds;   // "Maili aç" yalnız izleyenin Mail Merkezi'nde görebildiği hesaplarda
+    $hesapIds = array_values(array_unique(array_merge($hesapIds, mail_siparis_hesap_idleri($pdo))));
     if ($mailIds && $hesapIds) {
         foreach (array_chunk($mailIds, 300) as $parca) {
             $st = $pdo->prepare('SELECT id, account_id, from_name, from_addr, subject, received_at FROM mail_messages WHERE id IN (' . implode(',', array_fill(0, count($parca), '?')) . ') AND account_id IN (' . implode(',', array_fill(0, count($hesapIds), '?')) . ')');
@@ -872,12 +876,16 @@ function sipui_mail_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
     if ($onceden > 0) {
         $o .= '<p><button type="button" class="btn btn-sm" data-sip-mail-onceden aria-pressed="false">Daha önce alınmış ' . $onceden . ' satırı göster</button></p>';
     }
-    $mailBilgi = static function (int $mid) use ($mailler): array {
+    $mailBilgi = static function (int $mid) use ($mailler, $kendi): array {
         $m = $mailler[$mid] ?? null;
-        if ($m === null) return ['ad' => '—', 'konu' => '', 'tarih' => '—', 'kisa' => '—', 'link' => false];
+        if ($m === null) return ['ad' => '—', 'konu' => '', 'tarih' => '—', 'kisa' => '—', 'link' => false, 'yabanci' => false];
         $t = strtotime((string)$m['received_at']);
-        return ['ad' => mail_gonderen_adi($m), 'konu' => trim((string)($m['subject'] ?? '')), 'tarih' => $t !== false ? date('d.m.Y H:i', $t) : '—', 'kisa' => $t !== false ? date('d.m H:i', $t) : '—', 'link' => true];
+        $sahip = in_array((int)$m['account_id'], $kendi, true);
+        return ['ad' => mail_gonderen_adi($m), 'konu' => trim((string)($m['subject'] ?? '')), 'tarih' => $t !== false ? date('d.m.Y H:i', $t) : '—', 'kisa' => $t !== false ? date('d.m H:i', $t) : '—',
+                'link' => $sahip, 'yabanci' => !$sahip];
     };
+    $mailLink = static fn(array $mi, int $mid): string => $mi['link'] ? '<div class="sip-soluk"><a href="mail.php?m=' . $mid . '">Maili aç</a></div>'
+        : (!empty($mi['yabanci']) ? '<div class="sip-soluk">Mail Merkezi izniniz yok</div>' : '');
     $sat = static fn(array $s): string => ((string)($s['durum'] ?? '') === 'onceden' ? ' sip-mail-onceden' : '');
     $o .= '<div class="table-wrap pc-only sip-mail-tablo-kap"><table class="data-table sip-table sip-mail-tablo"><thead><tr><th>Mail tarihi</th><th>Gönderen</th><th>Dosya</th><th>Tür</th><th>Sonuç</th>' . ($odeme ? '' : '<th class="num">Çatışma</th><th class="num">Uyarı</th>') . '</tr></thead><tbody>';
     foreach ($satirlar as $s) {
@@ -885,7 +893,7 @@ function sipui_mail_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
         $konu = $mi['konu'] !== '' ? '<div class="sip-soluk sip-kes" title="' . h($mi['konu']) . '">' . h(siparis_kirp($mi['konu'], 80)) . '</div>' : '';
         $o .= '<tr class="sip-ms-satir' . $sat($s) . '" data-durum="' . h((string)$s['durum']) . '"><td class="nowrap">' . h($mi['tarih']) . '</td><td><span class="sip-kes">' . h($mi['ad']) . '</span>' . $konu . '</td>'
             . '<td><span class="sip-kes" title="' . h((string)$s['dosya']) . '">' . h((string)$s['dosya']) . '</span>'
-            . ($mi['link'] ? '<div class="sip-soluk"><a href="mail.php?m=' . (int)$s['m'] . '">Maili aç</a></div>' : '') . '</td>'
+            . $mailLink($mi, (int)$s['m']) . '</td>'
             . '<td>' . (empty($s['tur']) ? '—' : sipui_tur_rozeti((string)$s['tur'])) . '</td><td>' . sipui_mail_durum_html($s, $belgeGorunur, $tur) . sipui_mail_uyari_detay_html($s, $uyariMetin) . '</td>'
             . ($odeme ? '' : '<td class="num">' . (int)($s['catisma'] ?? 0) . '</td><td class="num">' . (int)($s['uyari'] ?? 0) . '</td>') . '</tr>';
     }
@@ -895,7 +903,7 @@ function sipui_mail_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
         $o .= '<div class="sip-mini-kart sip-ms-satir' . $sat($s) . '" data-durum="' . h((string)$s['durum']) . '"><div class="sip-mini-ust"><strong class="sip-kes" title="' . h((string)$s['dosya']) . '">' . h((string)$s['dosya']) . '</strong>'
             . (empty($s['tur']) ? '' : sipui_tur_rozeti((string)$s['tur'])) . '</div><div class="sip-soluk">' . h($mi['kisa']) . ' · ' . h($mi['ad']) . '</div><div>' . sipui_mail_durum_html($s, $belgeGorunur, $tur) . '</div>' . sipui_mail_uyari_detay_html($s, $uyariMetin);
         if (!$odeme && ((int)($s['catisma'] ?? 0) > 0 || (int)($s['uyari'] ?? 0) > 0)) $o .= '<div class="sip-soluk">Çatışma: ' . (int)($s['catisma'] ?? 0) . ' · Uyarı: ' . (int)($s['uyari'] ?? 0) . '</div>';
-        $o .= ($mi['link'] ? '<div class="sip-soluk"><a href="mail.php?m=' . (int)$s['m'] . '">Maili aç</a></div>' : '') . '</div>';
+        $o .= $mailLink($mi, (int)$s['m']) . '</div>';
     }
     return $o . '</div></section>';
 }
@@ -914,7 +922,7 @@ function sipui_mail_oto_satir(?array $o, int $simdi, bool $yonetici = false): st
     $durum = (string)($o['durum'] ?? '');
     $sayac = (array)($o['sayac'] ?? []);
     $p = ['⏱ Arka plan taraması: son ' . h(date('d.m H:i', $z))];
-    if ($durum === 'ayarsiz') $p[] = 'taranacak posta kutusu seçilmedi';
+    if ($durum === 'ayarsiz') $p[] = 'taranacak posta kutusu yok';
     else {
         $p[] = (int)($sayac['alindi'] ?? 0) . ' yeni belge';
         if ((int)($o['kalan'] ?? 0) > 0) $p[] = (int)$o['kalan'] . ' ek sırada (sonraki çalışmalarda)';

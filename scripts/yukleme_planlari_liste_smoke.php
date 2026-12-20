@@ -43,7 +43,7 @@ ok('records.php: yüklendi/işlendi işlevleri (#yukleModal, record_durum.php, d
 ok('records.php: İşlemler sütunu ve satır butonları (actions-col, pc-kebab) kaldırıldı',
     !str_contains($recPhp, 'actions-col') && !str_contains($recPhp, 'pc-kebab'));
 
-// ── 2) Yeşil ＋ F2 - Ekle butonu + F2 kısayolu (v678: Palet Fişleri araç çubuğu) ──
+// ── 2) Yeşil ＋ F2 - Ekle butonu + F2 kısayolu (v679: Palet Fişleri araç çubuğu) ──
 ok('records.php: ＋ F2 - Ekle yeşil buton mevcut',
     str_contains($recPhp, 'id="recAddBtn"')
     && str_contains($recPhp, 'rec-btn-yeni')
@@ -56,7 +56,7 @@ ok('assets/style.css: .rec-btn-yeni yeşil renk (#16a34a) tanımlı',
 ok('records.php: araç çubuğu Yazdır · Excel · Düzelt · Bul (Palet Fişleri ile aynı)',
     str_contains($recPhp, 'data-rec="yazdir"') && str_contains($recPhp, 'data-rec="duzelt"') && str_contains($recPhp, 'data-rec="bul"') && str_contains($recPhp, "export_menu("));
 
-// ── 3) v678: açılır alt palet listesi EN SOLDA (sahip düzeltmesi "soluna ekle"), tıklanınca istenir ──
+// ── 3) v679: açılır alt palet listesi EN SOLDA (sahip düzeltmesi "soluna ekle"), tıklanınca istenir ──
 ok('records.php: ▸ sütunu başlıkta ve satırda ilk hücre',
     (bool)preg_match('/<tr id="recHead">\s*<th class="rec-exp-th" data-col="_detay"/', $recPhp)
     && (bool)preg_match('/data-tur="[^"]*">\s*<td class="rec-exp-td" data-col="_detay"><button type="button" class="rec-exp-btn"/', str_replace("<?= \$s['tur'] ?>", 'X', $recPhp)));

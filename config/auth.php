@@ -529,10 +529,10 @@ function permission_catalog(): array {
             'hesap.admin'   => 'Hesap yöneticisi — TÜM personelin hesabını görür, onaylar/öder, kayıt sahibini değiştirir, ödenmiş kaydı açar',
         ],
         'Mail Merkezi' => [
-            'mail.read'  => 'Mail — atandığı hesapların gelen kutusunu ve çevirileri görüntüle',
-            'mail.reply' => 'Mail — Türkçe cevap taslağı yaz ve çeviri önizle (göndermez)',
-            'mail.send'  => 'Mail — çeviriyi onayla ve GÖNDER',
-            'mail.admin' => 'Mail yöneticisi — hesap, şifre, kullanıcı atama, senkron günlüğü (tüm hesapları görür)',
+            'mail.read'  => "Mail Merkezi'ni kullan — yöneticinin eklediği tüm şirket posta kutularını görür",
+            'mail.reply' => 'Mail — cevap / iletme taslağı yaz (göndermek için ayrıca mail.send)',
+            'mail.send'  => 'Mail — mail gönder / cevapla / ilet',
+            'mail.admin' => 'Mail hesapları ve sistem ayarları — hesap ekle / düzenle',
         ],
         'Personel Takibi' => [
             'attendance.read'               => 'Devam kayıtlarını görüntüle',

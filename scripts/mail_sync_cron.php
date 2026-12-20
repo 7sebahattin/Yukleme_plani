@@ -47,8 +47,8 @@ require_once __DIR__ . '/../config/mail_core.php';
 require_once __DIR__ . '/../config/mail_imap.php';
 require_once __DIR__ . '/../config/mail_mime.php';
 require_once __DIR__ . '/../config/mail_sync.php';
+require_once __DIR__ . '/../config/mail_klasor.php';   // webmail v2: ek klasörler + sunucu uzlaşması (şema yoksa etkisiz)
 require_once __DIR__ . '/../config/mail_view.php';
-require_once __DIR__ . '/../config/mail_translate.php';
 require_once __DIR__ . '/../config/mail_smtp.php';
 require_once __DIR__ . '/../config/mail_outbox.php';
 

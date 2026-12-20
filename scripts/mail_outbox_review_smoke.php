@@ -9,7 +9,6 @@ require_once $ROOT . '/config/mail_imap.php';
 require_once $ROOT . '/config/mail_mime.php';
 require_once $ROOT . '/config/mail_sync.php';
 require_once $ROOT . '/config/mail_view.php';
-require_once $ROOT . '/config/mail_translate.php';
 require_once $ROOT . '/config/mail_smtp.php';
 require_once $ROOT . '/config/mail_outbox.php';
 require_once __DIR__ . '/_mail_fake_smtp.php';
@@ -18,11 +17,6 @@ require_once __DIR__ . '/_mail_fake_imap.php';
 $db = db(); mail_test_diger_tablolar($db); mail_test_sema_kur($db); mail_test_anahtar_kur();
 $NOW = strtotime('2026-10-06 12:00:00');
 
-final class Sag implements MailTranslationProviderInterface {
-    public function ad(): string { return 'sahte'; }
-    public function parcaLimiti(): int { return 4000; }
-    public function cevir(string $metin, ?string $kaynak, string $hedef): array { return ['metin' => strtoupper($hedef) . ': ' . $metin, 'tespit' => 'tr']; }
-}
 function hesap(string $e): int {
     global $db;
     return mail_hesap_kaydet(['label' => $e, 'email' => $e, 'imap_host' => 'i.t.com', 'imap_user' => $e, 'imap_pass' => 'imap-SIR-1', 'smtp_host' => 's.t.com', 'smtp_user' => $e, 'smtp_pass' => 'smtp-SIR-2', 'display_name' => 'Asya Fresh'], null, 1, $db)['id'];
@@ -41,12 +35,12 @@ $fab = function (array $h) use (&$SMTP, &$BAG) { $BAG++; $c = new MailSmtpClient
 function satir(int $id): array { global $db; return $db->query("SELECT * FROM mail_outbox WHERE id = $id")->fetch(); }
 function anahtar(): string { return bin2hex(random_bytes(16)); }
 function auditSay(string $e): int { global $db; return (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = '$e'")->fetchColumn(); }
-$A = hesap('rv@asya.com'); $H = [$A]; $UID = 5; $sag = new Sag();
-/** translated (onaya hazır) bir cevap üretir. */
+$A = hesap('rv@asya.com'); $H = [$A]; $UID = 5;
+/** translated (=Hazır, onaya hazır) bir cevap üretir. */
 function hazir(int $msg, string $govde, array $ek = []): int {
-    global $db, $H, $UID, $sag;
+    global $db, $H, $UID;
     $t = mail_outbox_taslak($db, $msg, $H, $UID, anahtar(), ['body_tr' => $govde, 'target_lang' => 'en'] + $ek);
-    $p = mail_outbox_onizle($db, $t['id'], $H, $UID, $sag, ['target_lang' => 'en']);
+    $p = mail_outbox_onizle($db, $t['id'], $H, $UID, []);
     if (!$p['ok']) throw new RuntimeException('önizleme: ' . $p['mesaj']);
     return $t['id'];
 }
@@ -62,13 +56,13 @@ $h0 = satir($id)['content_hash'];
 $r = onayla($id);
 ok('hazırlık: onay + gönderim', $r['ok'] && satir($id)['status'] === 'sent');
 $once = satir($id);
-$p = mail_outbox_onizle($db, $id, $H, $UID, $sag, ['body_tr' => 'ONAYDAN SONRA DEĞİŞTİRİLDİ', 'target_lang' => 'en']);
+$p = mail_outbox_onizle($db, $id, $H, $UID, ['body_tr' => 'ONAYDAN SONRA DEĞİŞTİRİLDİ', 'target_lang' => 'en']);
 $son = satir($id);
 ok('sent satır önizlemeyle değiştirilemez; içerik/hash/durum aynen', !$p['ok'] && $son['body_out'] === $once['body_out'] && $son['content_hash'] === $once['content_hash'] && $son['status'] === 'sent');
 // Eski sürümü okuyan istek (hash değişmiş) → koşullu yazma 0 satır
 $id2 = hazir(gelen($A, 'b1b@musteri.ru'), 'Metin A');
 $eskiHash = satir($id2)['content_hash'];
-mail_outbox_onizle($db, $id2, $H, $UID, $sag, ['body_tr' => 'Metin B', 'target_lang' => 'en']);   // başka bir sekme güncelledi
+mail_outbox_onizle($db, $id2, $H, $UID, ['body_tr' => 'Metin B', 'target_lang' => 'en']);   // başka bir sekme güncelledi
 ok('yaz(): okunan sürümün hash\'i değişmişse 0 satır (kayıp güncelleme yok)', mail_outbox_yaz($db, $id2, ['body_out' => 'EZİLDİ'], ['status' => ['draft', 'translated'], 'content_hash' => $eskiHash]) === false && satir($id2)['body_out'] !== 'EZİLDİ');
 try { mail_outbox_yaz($db, $id2, ['body_out' => 'x'], []); $lg = false; } catch (LogicException $e) { $lg = true; }
 ok('yaz(): koşulsuz çağrı programlama hatası (LogicException)', $lg);
@@ -81,7 +75,7 @@ ok('farklı değerle + hash uyuşmuyor → false (ezilmez)', mail_outbox_yaz($db
 // onay yazımı: hash değişmişse onay verilemez
 $id3 = hazir(gelen($A, 'b1c@musteri.ru'), 'Onay öncesi');
 $eski3 = satir($id3)['content_hash'];
-$r = onayla($id3, ['_kanca_onay_oncesi' => function () use ($db, $id3, $H, $UID, $sag) { mail_outbox_onizle($db, $id3, $H, $UID, $sag, ['body_tr' => 'ARADA DEĞİŞTİ', 'target_lang' => 'en']); }]);
+$r = onayla($id3, ['_kanca_onay_oncesi' => function () use ($db, $id3, $H, $UID) { mail_outbox_onizle($db, $id3, $H, $UID, ['body_tr' => 'ARADA DEĞİŞTİ', 'target_lang' => 'en']); }]);
 ok('onay penceresinde içerik değişirse onay YAZILMAZ, gönderilmez', !$r['ok'] && satir($id3)['status'] === 'translated' && satir($id3)['approved_by'] === null && $SMTP->mesajlar !== [] && count(array_filter($SMTP->mesajlar, fn($x) => str_contains($x, 'ARADA'))) === 0);
 ok('değişen içerik yeni hash ile onaya hazır, eski onay hash\'i geçersiz', satir($id3)['content_hash'] !== $eski3);
 
@@ -166,9 +160,9 @@ ok('taslak In-Reply-To orijinal yazımı korur', satir($t['id'])['hdr_in_reply_t
 
 echo "\n=== B6. Reply-To farklıysa panel uyarır; alıntı açık gelir ===\n";
 $kaynak = (string)file_get_contents($ROOT . '/mail.php');
-ok('Reply-To ≠ From uyarısı onay panelinde', str_contains($kaynak, 'Reply-To farklı') && str_contains($kaynak, '$rtFarkli'));
-ok('onay panelinde gönderen kimliği gösterilir', str_contains($kaynak, '<dt>Gönderen</dt>'));
-ok('translated durumunda alıntı varsayılan AÇIK', str_contains($kaynak, "\$os === 'translated' ? 'open' : ''") && str_contains($kaynak, 'quote_text'));
+ok('Reply-To ≠ From uyarısı yazma penceresinde', str_contains($kaynak, 'Reply-To farklı') && str_contains($kaynak, '$rtFarkli'));
+ok('yazma penceresinde gönderen kimliği (Kimden) gösterilir', str_contains($kaynak, '<label for="mail-kimden">Kimden</label>'));
+ok('yanıt/iletide alıntı varsayılan AÇIK (alinti_ekle)', str_contains($kaynak, "\$yaz['alinti_ekle'] ? ' checked' : ''"));
 
 echo "\n=== B8. 'failed' (KESİN gönderilmedi) dedupe_key'i serbest bırakır; at-most-once korunur ===\n";
 $mp = gelen($A, 'b8@musteri.ru');

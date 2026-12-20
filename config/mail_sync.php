@@ -200,7 +200,7 @@ function mail_gonderilen_ebeveyn_cevaplandi(PDO $pdo, int $hesapId, array $m, st
  * Tek mesajı yazar. @return 'eklendi'|'tekrar'
  * @param array $hesap hesap satırı (id, email, translate_enabled …)
  */
-function mail_mesaj_kaydet(PDO $pdo, array $hesap, string $klasor, int $uidvalidity, int $uid, array $m, array $meta, bool $ilkTarama, string $simdi, ?int $oncekiEpoch = null, bool $gonderilen = false): string
+function mail_mesaj_kaydet(PDO $pdo, array $hesap, string $klasor, int $uidvalidity, int $uid, array $m, array $meta, bool $ilkTarama, string $simdi, ?int $oncekiEpoch = null, bool $gonderilen = false, bool $ekKlasor = false): string
 {
     $hid = (int)$hesap['id'];
     $st = $pdo->prepare('SELECT id FROM mail_messages WHERE account_id = ? AND folder = ? AND uidvalidity = ? AND uid = ?');
@@ -229,11 +229,9 @@ function mail_mesaj_kaydet(PDO $pdo, array $hesap, string $klasor, int $uidvalid
     }
 
     $alindi = mail_ic_tarih($meta['date'] ?? null) ?? ($m['date'] ?? null) ?? $simdi;
-    // Dil YEREL tespit edilir (sunucudan çıkmaz). Mail zaten hedef dildeyse çeviri kuyruğuna hiç girmez.
+    // Dil YEREL tespit edilir (bilgi amaçlı; sunucudan çıkmaz). Çeviri özelliği kaldırıldı (webmail): tr_status hep 'skipped'.
     $dil = mail_dil_tespit((string)$m['body_text']);
-    $hedefDil = (string)($hesap['target_lang'] ?? 'tr');
-    $trDurum = empty($hesap['translate_enabled']) || ($dil !== null && $dil === $hedefDil) ? 'skipped' : 'pending';
-    if ($gonderilen) $trDurum = 'skipped';   // Gönderilenler: kendi yazdığımız mail ASLA çevirilmez (veri çıkışı yok)
+    $trDurum = 'skipped';
     $seen = in_array('\\Seen', (array)($meta['flags'] ?? []), true) ? 1 : 0;
     $kendi = $m['from_addr'] !== '' && strtolower($m['from_addr']) === strtolower((string)$hesap['email']);
     // Geri dolum (hesap eklenince geçmiş N günün içe alınması) "Cevap Bekleyen"i doldurmaz: hesabın İLK taraması
@@ -241,7 +239,8 @@ function mail_mesaj_kaydet(PDO $pdo, array $hesap, string $klasor, int $uidvalid
     // yayıldığında hesap eklenmeden ÖNCE alınmış mailler cevap beklemiyor sayılır. Kullanıcı isterse elle işaretler.
     $hesapOlus = (string)($hesap['created_at'] ?? '');
     $geriDolum = ($ilkTarama && $oncekiEpoch === null) || ($hesapOlus !== '' && $alindi < $hesapOlus);
-    $cevapBekler = !$kendi && !$geriDolum && !$gonderilen;
+    // Webmail ek klasörleri (Arşiv/Çöp/İstenmeyen/özel): cevap beklemez; okundu bilgisi sunucudaki \Seen'dir.
+    $cevapBekler = !$kendi && !$geriDolum && !$gonderilen && !$ekKlasor;
     $own = !$pdo->inTransaction();
     for ($deneme = 0; ; $deneme++) {   // kilitlenme (MySQL 1213/1205) güvenle TEKRAR denenir; işlem baştan
     if ($own) $pdo->beginTransaction();
@@ -263,7 +262,7 @@ function mail_mesaj_kaydet(PDO $pdo, array $hesap, string $klasor, int $uidvalid
                 $m['body_text'], $m['body_html_safe'] !== '' ? $m['body_html_safe'] : null, (int)$m['body_truncated'],
                 $trDurum, $dil,
                 $m['attachments'] ? (json_encode($m['attachments'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: null) : null, $m['attachments'] ? 1 : 0, (int)$m['size'],
-                $seen, $gonderilen ? 1 : ($ilkTarama ? $seen : 0), $cevapBekler ? 1 : 0,
+                $seen, $gonderilen ? 1 : (($ilkTarama || $ekKlasor) ? $seen : 0), $cevapBekler ? 1 : 0,
             ]);
         $pdo->prepare('UPDATE mail_threads SET message_count = message_count + 1,
             last_message_at = CASE WHEN last_message_at IS NULL OR last_message_at < ? THEN ? ELSE last_message_at END WHERE id = ?')
@@ -332,7 +331,7 @@ function mail_sync_bekleme_sn(int $ardisikHata): int
  * $gonderilen=true: kayıtlar Gönderilenler satırı olarak yazılır (okundu, cevap beklemez, çevrilmez; ebeveyn cevaplandı sayılır).
  * @param array $ctx klasor · uidv · imlec (by-ref)
  */
-function mail_sync_klasor_isle(PDO $pdo, array $h, $istemci, string $klasor, bool $gonderilen, array &$s, array &$isaret, ?string $isaretDizin, array &$ctx, int $simdiTs, string $simdi, int $limit, float $bitis): void
+function mail_sync_klasor_isle(PDO $pdo, array $h, $istemci, string $klasor, bool $gonderilen, array &$s, array &$isaret, ?string $isaretDizin, array &$ctx, int $simdiTs, string $simdi, int $limit, float $bitis, bool $ekKlasor = false): void
 {
     $hesapId = (int)$h['id'];
     $ctx['klasor'] = $klasor;
@@ -390,7 +389,7 @@ function mail_sync_klasor_isle(PDO $pdo, array $h, $istemci, string $klasor, boo
             if ((int)($isaret['supheli'][$an] ?? 0) >= MAIL_SYNC_COKME_ESIK) {
                 // Bu mail art arda süreci öldürdü: ÇEKİLMEDEN görünür yer tutucu yazılır, imleç ilerler (hesap kalıcı takılmaz).
                 $stub = mail_mesaj_stub($hesapId, $klasor, $uidv, $uid, (int)$ms['size'], '(işlenemedi — mail çok büyük ya da bozuk; posta sağlayıcınızdan açın)', 'cokme');
-                $sonuc = mail_mesaj_kaydet($pdo, $h, $klasor, $uidv, $uid, $stub, $ms, $ilkTarama, $simdi, null, $gonderilen);
+                $sonuc = mail_mesaj_kaydet($pdo, $h, $klasor, $uidv, $uid, $stub, $ms, $ilkTarama, $simdi, null, $gonderilen, $ekKlasor);
                 unset($isaret['supheli'][$an]);
                 mail_sync_isaret_yaz($hesapId, $isaret, $isaretDizin);
                 error_log('[mail_sync] hesap=' . $hesapId . ' uid=' . $uid . ' art arda süreci durdurdu; yer tutucu yazıldı');
@@ -413,7 +412,7 @@ function mail_sync_klasor_isle(PDO $pdo, array $h, $istemci, string $klasor, boo
                 $m = mail_mesaj_stub($hesapId, $klasor, $uidv, $uid, strlen($r['raw']), '(ayrıştırılamadı)', 'parse');
             }
             try {
-                $sonuc = mail_mesaj_kaydet($pdo, $h, $klasor, $uidv, $uid, $m, $ms, $ilkTarama, $simdi, $oncekiEpoch, $gonderilen);
+                $sonuc = mail_mesaj_kaydet($pdo, $h, $klasor, $uidv, $uid, $m, $ms, $ilkTarama, $simdi, $oncekiEpoch, $gonderilen, $ekKlasor);
             } catch (PDOException $e) {
                 // YALNIZ VERİ SINIFI hatalar yer tutucuya düşer. Geçici/altyapı hataları (kilit zaman aşımı 1205, deadlock 1213,
                 // bağlantı kopması 2006/2013, FK…) mesajın kendisinde bir sorun DEĞİLDİR: yer tutucu yazmak gerçek maili kalıcı
@@ -425,7 +424,7 @@ function mail_sync_klasor_isle(PDO $pdo, array $h, $istemci, string $klasor, boo
                 error_log('[mail_sync] kayıt reddedildi uid=' . $uid . ': ' . mail_redact($e->getMessage()));
                 if ($pdo->inTransaction()) $pdo->rollBack();
                 $stub = mail_mesaj_stub($hesapId, $klasor, $uidv, $uid, (int)$ms['size'], '(kaydedilemedi — veri uyumsuz)', 'save');
-                mail_mesaj_kaydet($pdo, $h, $klasor, $uidv, $uid, $stub, $ms, $ilkTarama, $simdi, null, $gonderilen);
+                mail_mesaj_kaydet($pdo, $h, $klasor, $uidv, $uid, $stub, $ms, $ilkTarama, $simdi, null, $gonderilen, $ekKlasor);
                 $s['notlar'][] = 'uid ' . $uid . ' kaydedilemedi, yer tutucu yazıldı.';
                 $sonuc = 'tekrar';
             }
@@ -567,6 +566,11 @@ function mail_sync_hesap(PDO $pdo, int $hesapId, array $opt = []): array
                 mail_sync_gonderilen_calistir($pdo, $h, $gk, $s, $isaret, $isaretDizin, $simdiTs, $simdi, $limit, $bitis, $opt);
             }
         }
+        // Webmail (v2): diğer IMAP klasörleri (Taslak/Arşiv/Çöp/İstenmeyen/özel) + sunucu bayrak/silinme uzlaşması.
+        // config/mail_klasor.php yüklüyse çalışır; hatası gelen kutusu senkronunu ASLA bozmaz (yalnız not).
+        if (function_exists('mail_sync_ek_klasorler') && $s['kalan'] === 0 && microtime(true) < $bitis) {
+            mail_sync_ek_klasorler($pdo, $h, $s, $isaret, $isaretDizin, $simdiTs, $simdi, $bitis, $opt);
+        }
     } catch (MailSyncAtla $e) {
         // pasif hesap: hata değil
     } catch (Throwable $e) {
@@ -671,13 +675,6 @@ function mail_yapilandirma_uyarilari(PDO $pdo, array $opt = []): array
             foreach (mail_cron_durum_uyarilari($pdo, $opt) as $x) $u[] = $x;
         }
     } catch (Throwable $e) { /* tablo yoksa ekran zaten kurulum uyarısı verir */ }
-    if (function_exists('mail_ceviri_saglayici')) {
-        try {
-            $p = mail_ceviri_saglayici();
-            if ($p !== null && $p->ad() !== 'none') $u[] = ['seviye' => 'bilgi', 'mesaj' => 'Çeviri sağlayıcısı AÇIK (' . $p->ad() . '): mail metni (adres/başlık/ek hariç) üçüncü taraf servise gönderilir — '
-                . (function_exists('mail_ceviri_otomatik_acik') && mail_ceviri_otomatik_acik() ? 'gelen mailler OTOMATİK çevrilir.' : 'yalnız kullanıcı "Türkçeye çevir"e bastığında.')];
-        } catch (Throwable $e) { /* yapılandırma hatası ayrıca gösteriliyor */ }
-    }
     return $u;
 }
 
@@ -813,19 +810,6 @@ function mail_cron_calistir_ic(PDO $pdo, array $opt = []): array
         if (!mail_crypto_hazir()) return ['kod' => 1, 'satirlar' => ['FAIL MAIL_MASTER_KEY tanımlı/geçerli değil']];
         $sonuc = mail_sync_tum($pdo, $opt);
         $satirlar = []; $basarili = 0; $hatali = 0;
-        // Çeviri kuyruğu (varsa): hata/kapalı durumu senkronu ve çıkış kodunu ETKİLEMEZ.
-        // v369: YALNIZ otomatik çeviri açıkça açıldıysa (MAIL_TRANSLATE_AUTO) — varsayılan: gelen mail istenmeden çevrilmez.
-        $ceviriSatiri = null;
-        $ceviriOto = array_key_exists('ceviri_otomatik', $opt) ? (bool)$opt['ceviri_otomatik'] : (function_exists('mail_ceviri_otomatik_acik') && mail_ceviri_otomatik_acik());
-        if ($ceviriOto && function_exists('mail_ceviri_isle')) {
-            try {
-                $cs = mail_ceviri_isle($pdo, array_key_exists('ceviri_saglayici', $opt) ? $opt['ceviri_saglayici'] : mail_ceviri_saglayici(), ['dizin' => $opt['kilit_dizin'] ?? null, 'simdi' => $opt['simdi'] ?? null, 'sure' => 60.0]);
-                if ($cs['durum'] !== 'kapali') {
-                    $ceviriSatiri = "CEVIRI durum={$cs['durum']} ceviri={$cs['ceviri']} atlandi={$cs['atlandi']} hata={$cs['hata']} beklemede={$cs['beklemede']}"
-                        . ($cs['mesaj'] ? ' mesaj=' . mb_substr(mail_redact((string)$cs['mesaj']), 0, 120) : '');
-                }
-            } catch (Throwable $e) { $ceviriSatiri = 'CEVIRI durum=hata mesaj=' . mb_substr(mail_redact($e->getMessage()), 0, 120); }
-        }
         foreach ($sonuc as $id => $r) {
             if ($r['busy']) { $satirlar[] = "BUSY hesap=$id"; continue; }
             if (!empty($r['bekle'])) { $satirlar[] = "BEKLE hesap=$id " . ($r['notlar'][0] ?? ''); continue; }
@@ -833,7 +817,6 @@ function mail_cron_calistir_ic(PDO $pdo, array $opt = []): array
             else { $hatali++; $satirlar[] = "FAIL hesap=$id error=" . ($r['error'] ?? '?'); }
         }
         if (!$sonuc) $satirlar[] = 'OK aktif hesap yok';
-        if ($ceviriSatiri !== null) $satirlar[] = $ceviriSatiri;
         // 'sending'de takılı kalan (süreç ölümü) giden cevaplar → 'unknown'. ASLA otomatik yeniden gönderilmez.
         if (function_exists('mail_outbox_takili_isaretle')) {
             try { $tk = mail_outbox_takili_isaretle($pdo, $opt['simdi'] ?? null); if ($tk > 0) $satirlar[] = "UYARI belirsiz_gonderim=$tk (elle doğrulayın)"; } catch (Throwable $e) { /* bakım hatası senkronu bozmasın */ }

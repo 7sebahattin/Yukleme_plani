@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// records.php - Yükleme Planları listesi (v678: tablo Palet Fişleri ile aynı yapıda; sütunlar SEBO araç yüklemesi alanları)
+// records.php - Yükleme Planları listesi (v679: tablo Palet Fişleri ile aynı yapıda; sütunlar SEBO araç yüklemesi alanları)
 // Üstte Başlangıç Tarihi + araç çubuğu (Yazdır · Excel · Düzelt · Bul · F2-Ekle), hücre seçimi, Bul penceresi, alt toplam kartları.
 // En soldaki ▸ alt palet listesini açar; liste tıklanınca istenir (?detay=…), sayfayla birlikte basılmaz.
 // Yalnız okur; SEBO'ya yazmaz, veri silmez.
@@ -9,9 +9,9 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/kullanici_tercih.php';
-require_once __DIR__ . '/config/xlsx_export.php';     // v678: Excel düğmesi (Palet Fişleri gibi)
+require_once __DIR__ . '/config/xlsx_export.php';     // v679: Excel düğmesi (Palet Fişleri gibi)
 require_once __DIR__ . '/config/sebo_yukleme_core.php';   // v676: SEBO araç yüklemesi satırları (eşleme açıkken)
-require_once __DIR__ . '/config/yukleme_plani_liste.php'; // v678: satır eşlemesi + ▸ detayları
+require_once __DIR__ . '/config/yukleme_plani_liste.php'; // v679: satır eşlemesi + ▸ detayları
 $auth_user = require_login();
 if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('arac_yukleme_fisleri')) { require_perm('records.loading.read'); }
 

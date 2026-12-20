@@ -23,6 +23,7 @@ require_once __DIR__ . '/config/pdks.php';
 require_once __DIR__ . '/config/pdks_gunluk.php';
 // Mail Merkezi: tablolar YALNIZ buradan (admin, CSRF, audit) kurulur; sayfalar şema değiştirmez.
 require_once __DIR__ . '/config/mail_core.php';
+require_once __DIR__ . '/config/mail_v2_sema.php';   // Mail Merkezi Webmail (v2): yeni tablolar + kolonlar YALNIZ buradan
 // Siparişler (v371): tablolar YALNIZ buradan (admin, CSRF, audit) kurulur; sayfalar şema değiştirmez.
 require_once __DIR__ . '/config/siparis_core.php';
 require_once __DIR__ . '/config/beyansiz_yukleme.php';   // v498 Yükleme Bildir (beyansız yükleme) tablosu
@@ -154,6 +155,7 @@ $uretim_results = []; $uretim_ran = false;          // v507 Günlük Üretim tab
 $pdks_servis_results = []; $pdks_servis_ran = false;
 $pdks_sodeme_results = []; $pdks_sodeme_ran = false;   // v532 Servis Ödemeleri   // v299 Servis Ücreti (2 yeni tablo)
 $mail_results = []; $mail_ran = false;   // Mail Merkezi (7 yeni tablo)
+$mail_v2_results = []; $mail_v2_ran = false;   // Mail Merkezi Webmail v2 (2 tablo + kolonlar + sahip ataması)
 $siparis_results = []; $siparis_ran = false;   // Siparişler v371 (10 yeni tablo)
 $siparis_yig_results = []; $siparis_yig_ran = false;       // Siparişler v387 (yurt içi gümrük: 1 nullable kolon)
 $bsz_results = []; $bsz_ran = false;                            // v498 beyansiz_yukleme tablosu
@@ -456,6 +458,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
         if ($mr['durum'] === 'olusturuldu') {
             audit_log_event('migrate', 'mail', null, null,
                 ['operation' => 'create_table', 'table' => $mr['tablo']]);
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'mail_v2') {
+    csrf_check($_POST['csrf'] ?? null);
+    $mail_v2_ran     = true;
+    $mail_v2_results = mail_v2_migrate($pdo);
+    $mail_v2_islem   = static function (string $ad): string {
+        if (str_contains($ad, '#')) return 'add_index';
+        return str_contains($ad, '.') ? 'add_column' : 'create_table';
+    };
+    foreach ($mail_v2_results as $mvr) {
+        if ($mvr['durum'] === 'olusturuldu' || $mvr['durum'] === 'guncellendi') {
+            audit_log_event('migrate', 'mail_v2', null, null,
+                ['operation' => $mail_v2_islem($mvr['tablo']), 'table' => $mvr['tablo']]);
         }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'siparis') {
@@ -1177,6 +1193,52 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <summary style="cursor:pointer;color:#555;">CREATE TABLE SQL'lerini göster (phpMyAdmin için)</summary>
       <pre style="white-space:pre-wrap;background:#fff;padding:10px;border-radius:6px;overflow:auto;"><?php
         foreach (mail_tablolar() as $msql) { echo h($msql) . ";\n\n"; }
+      ?></pre>
+    </details>
+  <?php mg_kart_kapat(); ?>
+
+  <?php mg_kart_ac('mail-webmail'); ?>
+    <h2 style="margin-top:0;">Mail Merkezi — Webmail (v2)</h2>
+    <?php $mv2_temel = mail_sema_hazir($pdo); ?>
+    <p style="color:#555;font-size:.9em;">
+      Webmail için yalnız ekleyici migrasyon: yeni <code>mail_folders</code> (klasörler) ve <code>mail_outbox_ekler</code> (giden ekler)
+      tabloları; <code>mail_accounts</code> (sipariş taraması, klasör eşlemeleri, imza), <code>mail_messages</code>
+      (silindi işareti, yıldız) ve <code>mail_outbox</code> (çoklu To/Cc/Bcc, tür, iletilen mail) tablolarına NULL'lanabilir /
+      varsayılanlı kolonlar ve indeksler. Veri değiştirilmez. Hiçbir tablo, kolon ya da satır silinmez; <code>mail_account_users</code> yerinde kalır.
+      <?php if ($mail_v2_ran): ?>
+      <br><strong>Son çalıştırma sonucu:</strong>
+        <?php foreach ($mail_v2_results as $mvr): ?>
+        <br>&nbsp;&nbsp;<?= h($mvr['tablo']) ?>: <?= h($mvr['durum']) ?> — <?= h($mvr['mesaj']) ?>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </p>
+    <?php if (!$mv2_temel): ?>
+      <p style="color:#c0392b;font-weight:600;">✗ Önce "Mail Merkezi — Tablolar" kartını çalıştırın; webmail alanları temel mail tablolarına eklenir.</p>
+    <?php else: ?>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Öğe</th><th>Tür</th><th>Durum</th></tr></thead>
+        <tbody>
+        <?php foreach (mail_v2_durum($pdo) as $mv2): ?>
+          <tr>
+            <td><?= h($mv2['ad']) ?></td>
+            <td><?= h($mv2['tur']) ?></td>
+            <td style="color:<?= $mv2['ok'] ? '#1f9d55' : '#c0392b' ?>;font-weight:600;"><?= $mv2['ok'] ? '✓ Var' : '✗ Eksik' ?></td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+    <form method="post" style="margin-top:16px;">
+      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+      <input type="hidden" name="ne" value="mail_v2">
+      <button type="submit" class="btn btn-primary">Webmail Alanlarını Ekle</button>
+    </form>
+    <?php endif; ?>
+    <details style="margin-top:12px;">
+      <summary style="cursor:pointer;color:#555;">SQL'leri göster (phpMyAdmin için)</summary>
+      <pre style="white-space:pre-wrap;background:#fff;padding:10px;border-radius:6px;overflow:auto;"><?php
+        foreach (mail_v2_sql_listesi() as $mv2sql) { echo h($mv2sql) . ";\n\n"; }
       ?></pre>
     </details>
   <?php mg_kart_kapat(); ?>
