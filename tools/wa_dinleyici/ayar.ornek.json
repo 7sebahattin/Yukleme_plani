@@ -4,5 +4,6 @@
   "veriDizini": "./veri",
   "chromeYolu": "",
   "waWebSurum": "",
-  "telafiLimit": 100
+  "telafiLimit": 100,
+  "hazirBekleSn": 180
 }
