@@ -102,7 +102,7 @@ ok('eski izinler (stok.*, reports.*, records.*, users.admin, defs.*) hiçbir muh
 echo "=== palet_fisleri: aktif depo kapsamı + yetki bayrakları (v550) ===\n";
 ok('pf_liste_getir: depo_sql_in(\'p.depo\') süzgeci (liste + CSV/XLSX aynı sorgu)', str_contains($pf, "depo_sql_in('p.depo')") && str_contains($pf, '$st->execute([$baslangic, ...$depoPar])'));
 ok('pf_get_row: depot_visible_to_user yoksa "bulunamadı" (save/delete/duplicate buna dayanır)', (bool)preg_match("/depot_visible_to_user\\(\\(string\\)\\(\\\$row\\['depo'\\]/", $pf));
-ok('parti önerileri depo_sql_records_in ile süzülür', str_contains($pf, "depo_sql_records_in('loading_records')"));
+ok('parti önerileri yok (v685 sahip isteği; başka depodan parti sızamaz)', !str_contains($pf, 'GROUP BY parti_no ORDER BY MAX(id)') && !str_contains($pf, 'data-cb="parti"'));
 ok('sayfa data-izin-ekle/duzelt/sil/mus bayraklarını basar (mus = muhasebe_grup_can cari create)', str_contains($pf, 'data-izin-ekle') && str_contains($pf, 'data-izin-duzelt') && str_contains($pf, 'data-izin-sil') && str_contains($pf, "muhasebe_grup_can('cari', 'create')"));
 $js = (string)file_get_contents($ROOT . '/assets/palet-fisleri.js');
 ok('JS: F2/F3/Delete/F4/Ctrl+Shift+D/çift tık yolları izin() bayrağına bakar', str_contains($js, "izin('Ekle')") && str_contains($js, "izin('Sil')") && str_contains($js, "izin('Duzelt')") === false && str_contains($js, "'Duzelt'") && str_contains($js, "izin('Mus')"));

@@ -899,7 +899,6 @@
             satirEkle(r.row);
             const parti = trUp(alan('parti_no').value);
             alan('parti_no').value = parti;
-            if (parti && !(L().parti || []).some(x => trUp(x.name) === trUp(parti))) (L().parti = L().parti || []).unshift({ id: 0, name: parti });
             nextBelge = r.next_belge; alan('belge_no').value = String(nextBelge);
             ['brut_kg', 'aciklama1', 'aciklama2', 'mustahsil'].forEach(n => { alan(n).value = ''; });
             delete alan('mustahsil').dataset.id;   // müstahsil palet başınadır, bir sonrakine taşınmaz

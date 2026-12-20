@@ -268,6 +268,17 @@ ok('v684: sayfa yüksekliği ilk çizimden önce verilir (section açılışın�
     return $a !== false && $b !== false && $t !== false && $a < $b && $b < $t && str_contains($g, 'window.innerHeight-t-12')
         && (bool)preg_match('/@media\(min-width:901px\)\{\.pf-page\{height:calc\(100dvh - 24px\)\}\}/', $css);
 })($g6, $css6));
+ok('v685: Palet Fişi penceresi kartları alt alta — Genel · Palet ve Ambalaj (Palet + Kasa Ambalaj tek satır) · Ürün (Ürün + Kasa Adedi) · Tartım · Analiz ve Açıklama; yan yana satır kalktı', (function (string $g, string $css): bool {
+    $sira = ['pf-card-genel', 'pf-card-ambalaj', 'pf-card-urun', 'pf-card-tartim', 'pf-card-not']; $onceki = -1;
+    foreach ($sira as $k) { $i = strpos($g, 'class="card mk-card ' . $k); if ($i === false || $i < $onceki) return false; $onceki = $i; }
+    $amb = substr($g, strpos($g, 'pf-card-ambalaj'), strpos($g, 'pf-card-urun') - strpos($g, 'pf-card-ambalaj'));
+    $urn = substr($g, strpos($g, 'pf-card-urun'), strpos($g, 'pf-card-tartim') - strpos($g, 'pf-card-urun'));
+    return !str_contains($g, 'pf-cards-row"') && str_contains($amb, 'name="palet"') && str_contains($amb, 'name="kasa"') && !str_contains($amb, 'name="urun"')
+        && str_contains($urn, 'name="urun"') && str_contains($urn, 'name="kasa_adeti"') && str_contains($css, '.pf-g-urun');
+})((string)file_get_contents($ROOT . '/palet_fisleri.php'), (string)file_get_contents($ROOT . '/assets/palet-fisleri.css')));
+ok('v685: Parti No geçmiş parti listesi önermez (açılır kutu yok, sunucu listeyi hazırlamaz)', (function (string $g, string $js): bool {
+    return (bool)preg_match('/<input name="parti_no" maxlength="100"/', $g) && !str_contains($g, 'data-cb="parti"') && !str_contains($g, "'parti'     =>") && !str_contains($g, 'GROUP BY parti_no ORDER BY MAX(id)') && !str_contains($js, 'L().parti');
+})((string)file_get_contents($ROOT . '/palet_fisleri.php'), (string)file_get_contents($ROOT . '/assets/palet-fisleri.js')));
 ok('v684: Mal Kabul Fişleri (kantar.php, aynı .pf-page) da ilk boyu çizimden önce alır', (function (string $k): bool { $a = strpos($k, 'id="kfPage"'); $b = strpos($k, "pf_sayfa_ilk_boy('kfPage')"); return $a !== false && $b !== false && $a < $b; })((string)file_get_contents($ROOT . '/kantar.php')));
 ok('v681: özet kartları ve alt satır tablodan önce yazılır, CSS order ile altta (yüklenirken zıplamaz)', strpos($g6, 'class="pf-bottom') !== false && strpos($g6, 'class="pf-bottom') < strpos($g6, 'id="pfTableWrap"')
     && strpos($g6, 'class="pf-foot') < strpos($g6, 'id="pfTableWrap"') && str_contains($css6, '.pf-page>.pf-table-wrap{order:1}') && str_contains($css6, '.pf-page>.pf-bottom{order:2}'));

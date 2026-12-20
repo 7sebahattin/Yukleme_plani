@@ -492,12 +492,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['musteri_ara'])) {
     pf_json(['ok' => true, 'items' => $q === '' ? [] : palet_fisleri_musteri_listesi($pdo, 25, $q)]);
 }
 
-// v550: parti önerileri de aktif depo kapsamında (loading_records, palet deposu üzerinden).
-$pf_parti_sorgu = function (string $sql) use ($pdo): PDOStatement {
-    [$ds, $dp] = depo_sql_records_in('loading_records');
-    if ($ds !== '') $sql = str_replace(" GROUP BY", " AND $ds GROUP BY", $sql);
-    $st = $pdo->prepare($sql); $st->execute($dp); return $st;
-};
+// v685 (sahip isteği): Parti No'da geçmiş parti listesi önerilmez (yeni fiş benzersiz açılır, kopya eskisini taşır).
 $pf_fold = static function (string $s): string {
     static $map = ['İ'=>'i','I'=>'i','Ş'=>'s','Ğ'=>'g','Ü'=>'u','Ö'=>'o','Ç'=>'c','ı'=>'i','ş'=>'s','ğ'=>'g','ü'=>'u','ö'=>'o','ç'=>'c'];
     return strtolower(trim(strtr($s, $map)));
@@ -545,9 +540,6 @@ $pf_kasa_ham  = palet_fisleri_ambalaj_listesi($pdo, 'kasa');
 $pf_firma_ham = palet_fisleri_musteri_listesi($pdo, $PF_MUSTERI_LIMIT);
 $pf_firma_uzak = count($pf_firma_ham) >= $PF_MUSTERI_LIMIT;     // sınır doldu → istemci ?musteri_ara= ile de arar
 $pf_urun_ham  = palet_fisleri_urun_listesi($pdo);
-$pf_parti_ham = $pf_parti_sorgu("SELECT parti_no FROM loading_records WHERE type = 'yukleme' AND parti_no <> '' GROUP BY parti_no ORDER BY MAX(id) DESC LIMIT 300")->fetchAll(PDO::FETCH_COLUMN);
-$pf_parti_son3 = array_slice($pf_parti_ham, 0, 3);
-$pf_parti_items = array_map(fn($x) => ['id' => 0, 'name' => (string)$x], $pf_parti_ham);
 
 // "Son 3": palet/kasa yeni kolonlardan (stok kartı id → listedeki ad), müşteri/ürün yükleme kaydındaki metinden.
 $pf_id_ad = static function (array $idler, array $liste): array {
@@ -577,7 +569,6 @@ $pf_listeler = [
     'urun'      => $pf_son3_sirala($pf_urun_ham,  $pf_urun_son3),
     'kasa'      => $pf_son3_sirala($pf_kasa_ham,  $pf_kasa_son3),
     'mustahsil' => $pf_must_son3,
-    'parti'     => $pf_son3_sirala($pf_parti_items, $pf_parti_son3),
 ];
 $pf_sonraki_belge = (int)$pdo->query('SELECT COALESCE(MAX(id), 0) + 1 FROM loading_records')->fetchColumn();
 $desc1_sql = $has_aciklama1 ? 'p.aciklama1' : "'' AS aciklama1";
@@ -776,8 +767,8 @@ render_header('Palet Fişleri');
                         <label class="mk-lbl pf-w3 pf-d2">Belge No
                             <input name="belge_no" id="pfBelgeNo" value="<?= (int)$pf_sonraki_belge ?>" readonly tabindex="-1" class="pf-readonly" title="Otomatik verilir">
                         </label>
-                        <label class="mk-lbl pf-cb pf-w6 pf-d2">Parti No
-                            <input name="parti_no" data-cb="parti" maxlength="100" autocomplete="off">
+                        <label class="mk-lbl pf-w6 pf-d2">Parti No
+                            <input name="parti_no" maxlength="100" autocomplete="off">
                         </label>
                         <label class="mk-lbl pf-cb pf-w6 pf-d3">Müşteri <span class="req">*</span>
                             <input name="firma" data-cb="firma" maxlength="150" required autocomplete="off">
@@ -788,48 +779,52 @@ render_header('Palet Fişleri');
                     </div>
                 </section>
 
-                <!-- Ambalaj & Ürün (sol) + Tartım Bilgileri (sağ) yan yana -->
-                <div class="pf-cards-row">
-                    <section class="card mk-card pf-card-ambalaj">
-                        <h3 class="mk-sec-title"><span aria-hidden="true">📦</span> Palet, Ambalaj ve Ürün</h3>
-                        <div class="mk-g pf-g-amb">
-                            <label class="mk-lbl pf-cb pf-w6 pf-d3">Palet
-                                <input name="palet" data-cb="palet" class="pf-birimli" autocomplete="off"<?= $ambalaj_aktif ? '' : ' disabled placeholder="Kurulu değil"' ?>>
-                                <span class="pf-birim" data-birim="palet" hidden></span>
-                            </label>
-                            <label class="mk-lbl pf-cb pf-w6 pf-d3">Kasa Ambalaj
-                                <input name="kasa" data-cb="kasa" class="pf-birimli" autocomplete="off"<?= $ambalaj_aktif ? '' : ' disabled placeholder="Kurulu değil"' ?>>
-                                <span class="pf-birim" data-birim="kasa" hidden></span>
-                            </label>
-                            <label class="mk-lbl pf-cb pf-w4 pf-d3">Ürün <span class="req">*</span>
-                                <input name="urun" data-cb="urun" maxlength="150" required autocomplete="off">
-                            </label>
-                            <label class="mk-lbl pf-w2 pf-d3">Kasa Adedi
-                                <input name="kasa_adeti" inputmode="numeric" type="number" min="0" value="0" autocomplete="off">
-                            </label>
-                        </div>
-                        <?php if (!$ambalaj_aktif && is_admin()): ?><p class="pf-sema-not" id="pfSemaNot">Palet / kasa alanları için yönetici: migrate.php › <b>Palet Fişleri</b> ve <b>Stok — Ambalaj tipi</b> kartlarını basın.</p><?php endif; ?>
-                    </section>
+                <!-- v685 (sahip isteği): kartlar alt alta — Palet + Kasa Ambalaj tek satır, Ürün + Kasa Adedi, Tartım, Analiz -->
+                <section class="card mk-card pf-card-ambalaj">
+                    <h3 class="mk-sec-title"><span aria-hidden="true">📦</span> Palet ve Ambalaj</h3>
+                    <div class="mk-g pf-g-amb">
+                        <label class="mk-lbl pf-cb pf-w6 pf-d3">Palet
+                            <input name="palet" data-cb="palet" class="pf-birimli" autocomplete="off"<?= $ambalaj_aktif ? '' : ' disabled placeholder="Kurulu değil"' ?>>
+                            <span class="pf-birim" data-birim="palet" hidden></span>
+                        </label>
+                        <label class="mk-lbl pf-cb pf-w6 pf-d3">Kasa Ambalaj
+                            <input name="kasa" data-cb="kasa" class="pf-birimli" autocomplete="off"<?= $ambalaj_aktif ? '' : ' disabled placeholder="Kurulu değil"' ?>>
+                            <span class="pf-birim" data-birim="kasa" hidden></span>
+                        </label>
+                    </div>
+                    <?php if (!$ambalaj_aktif && is_admin()): ?><p class="pf-sema-not" id="pfSemaNot">Palet / kasa alanları için yönetici: migrate.php › <b>Palet Fişleri</b> ve <b>Stok — Ambalaj tipi</b> kartlarını basın.</p><?php endif; ?>
+                </section>
 
-                    <section class="card mk-card pf-card-tartim">
-                        <h3 class="mk-sec-title mk-sec-title--tartim"><span aria-hidden="true">⚖️</span> Tartım Bilgileri</h3>
-                        <div class="pf-kg-grid">
-                            <label class="mk-lbl pf-kg pf-w2">Brüt (kg)
-                                <span class="pf-kg-satir">
-                                    <input name="brut_kg" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false">
-                                    <button type="button" class="btn btn-ghost pf-kantar" hidden disabled title="Kantar entegrasyonu sonra bağlanacak">Kantardan al</button>
-                                </span>
-                            </label>
-                            <label class="mk-lbl pf-kg pf-w2">Dara (kg)
-                                <input name="dara_kg" id="pfDara" readonly tabindex="-1" class="pf-readonly" value="0" title="Palet + kasa adedi × kasa darasından otomatik hesaplanır">
-                            </label>
-                            <label class="mk-lbl pf-kg pf-kg-net pf-w2">Net (kg)
-                                <input name="net_kg" id="pfNet" readonly tabindex="-1" class="pf-readonly" value="0">
-                            </label>
-                        </div>
-                        <div class="pf-uyari" id="pfUyari" role="status" aria-live="polite"></div>
-                    </section>
-                </div>
+                <section class="card mk-card pf-card-urun">
+                    <h3 class="mk-sec-title"><span aria-hidden="true">🍎</span> Ürün</h3>
+                    <div class="mk-g pf-g-urun">
+                        <label class="mk-lbl pf-cb pf-w4 pf-d3">Ürün <span class="req">*</span>
+                            <input name="urun" data-cb="urun" maxlength="150" required autocomplete="off">
+                        </label>
+                        <label class="mk-lbl pf-w2 pf-d3">Kasa Adedi
+                            <input name="kasa_adeti" inputmode="numeric" type="number" min="0" value="0" autocomplete="off">
+                        </label>
+                    </div>
+                </section>
+
+                <section class="card mk-card pf-card-tartim">
+                    <h3 class="mk-sec-title mk-sec-title--tartim"><span aria-hidden="true">⚖️</span> Tartım Bilgileri</h3>
+                    <div class="pf-kg-grid">
+                        <label class="mk-lbl pf-kg pf-w2">Brüt (kg)
+                            <span class="pf-kg-satir">
+                                <input name="brut_kg" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false">
+                                <button type="button" class="btn btn-ghost pf-kantar" hidden disabled title="Kantar entegrasyonu sonra bağlanacak">Kantardan al</button>
+                            </span>
+                        </label>
+                        <label class="mk-lbl pf-kg pf-w2">Dara (kg)
+                            <input name="dara_kg" id="pfDara" readonly tabindex="-1" class="pf-readonly" value="0" title="Palet + kasa adedi × kasa darasından otomatik hesaplanır">
+                        </label>
+                        <label class="mk-lbl pf-kg pf-kg-net pf-w2">Net (kg)
+                            <input name="net_kg" id="pfNet" readonly tabindex="-1" class="pf-readonly" value="0">
+                        </label>
+                    </div>
+                    <div class="pf-uyari" id="pfUyari" role="status" aria-live="polite"></div>
+                </section>
 
                 <!-- Analiz & Açıklama kartı -->
                 <section class="card mk-card pf-card-not">

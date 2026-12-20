@@ -422,6 +422,12 @@ html[data-theme="dark"] #pfDialog.pf-win .mk-card {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;
 }
+/* v685: Ürün kartı (Ürün geniş + Kasa Adedi) */
+#pfDialog.pf-win .pf-g-urun {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 10px 12px;
+}
 #pfDialog.pf-win .pf-g-not {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -530,6 +536,7 @@ html[data-theme="dark"] #pfDialog.pf-win .pf-cb-list li.pf-cb-aktif { background
 @container pfform (max-width: 400px) {
   #pfDialog.pf-win .pf-g-top,
   #pfDialog.pf-win .pf-g-amb,
+  #pfDialog.pf-win .pf-g-urun,
   #pfDialog.pf-win .pf-g-not { grid-template-columns: 1fr; }
 }
 
