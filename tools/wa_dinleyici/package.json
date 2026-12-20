@@ -1,0 +1,16 @@
+{
+  "name": "asya-wa-dinleyici",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Asya Fresh — WhatsApp grup dinleyicisi (yalnız okur, mesaj göndermez). Mesajları imzalı istekle siteye iletir.",
+  "main": "dinleyici.js",
+  "scripts": {
+    "start": "node dinleyici.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "whatsapp-web.js": "1.34.7"
+  }
+}

@@ -47,6 +47,8 @@ function role_permission_matrix(): array {
             $row('urun_siparis','Siparişler','urun_siparis.php',$crud('siparis.urun')),
             $row('beyan','Beyanlar','beyanlar.php',$beyanActions,$beyan),
             $row('hks','Hal Bildirimi','halkayit/index.php',$crud('hks'),[],'Ekle: taslak hazırlama, kopyalama ve HKS’ye bildirim gönderme (geri alınamaz). Düzenle: taslak ve kişi düzenleme. Sil: taslak ve kişi silme. Firma tanımları yalnız sistem yöneticisidir.'),
+            // v677: WhatsApp Otomatik Dinleyici paneli. Varsayılan KAPALI (seed/türetme YOK; legacy_actions'a girmez). Kapı wa_dinleyici_can().
+            $row('wa_dinleyici','WhatsApp Dinleyici','whatsapp_dinleyici.php',['read'=>$a('wa_dinleyici.read'),'edit'=>$a('wa_dinleyici.edit','Grup seç, tetik, başlat/durdur, yeniden dene')],[],'Şirket sunucusundaki otomatik dinleyicinin durumu, dinlenen gruplar ve gelen beyan adayları (mesaj önizlemesi kişisel veri içerebilir). Anahtar üretme ve mesajların düşeceği kullanıcı yalnız yönetici. Varsayılan kapalı.'),
             $row('mail','Mail Merkezi','mail.php',['read'=>$a('mail.read'),'reply'=>$a('mail.reply','Cevap taslağı'),'send'=>$a('mail.send','Gönder'),'admin'=>$a('mail.admin','Hesap yönetimi')]),
             $row('records','Yükleme Planları','records.php',$crud('records.loading')+['lock'=>$a('records.lock','Kilitle'),'unlock'=>$a('records.unlock','Kilit aç'),'templates'=>$a('records.templates','Malzeme şablonlarını oluştur, düzenle ve sil')]),
             $row('cikmalar','Paletleme','cikmalar.php',$crud('records.pallet')),
@@ -211,7 +213,7 @@ function role_sections_fanout(array $p): array {
 
 function role_matrix_catalog_additions(): array {
     $out=['role.permissions.detailed'=>'Sayfa ve işlem matrisi ile ayrıntılı yetkilendirme',
-        'hizli_kart.create'=>'Hızlı Kart Ekle: operasyon ekranlarından eksik bilgili cari ve stok kartı aç (varsayılan kapalı)','hks.access'=>'Hal Bildirimi erişimi (Gör izninden türetilir)','records.templates'=>'Malzeme şablonlarını yönet','role.sections.detailed'=>'Kart / bölüm bazlı yetkilendirme (OGL, Beyan, Hal Bildirimi)',
+        'hizli_kart.create'=>'Hızlı Kart Ekle: operasyon ekranlarından eksik bilgili cari ve stok kartı aç (varsayılan kapalı)','wa_dinleyici.read'=>'WhatsApp Dinleyici: durum, gruplar ve gelen beyan adaylarını görüntüle (varsayılan kapalı)','wa_dinleyici.edit'=>'WhatsApp Dinleyici: grup seç, tetik, başlat/durdur, yeniden dene (varsayılan kapalı)','hks.access'=>'Hal Bildirimi erişimi (Gör izninden türetilir)','records.templates'=>'Malzeme şablonlarını yönet','role.sections.detailed'=>'Kart / bölüm bazlı yetkilendirme (OGL, Beyan, Hal Bildirimi)',
         'hks.read'=>'Hal Bildirimi görüntüle','hks.create'=>'Hal Bildirimi taslak oluştur ve bildirim gönder','hks.edit'=>'Hal Bildirimi taslak / kişi düzenle','hks.delete'=>'Hal Bildirimi taslak / kişi sil',
         'beyan.bek.read'=>'İşlem Bekleyen Beyanlar görüntüle','beyan.bek.edit'=>'İşlem Bekleyen Beyanlar düzenle','beyan.bek.delete'=>'İşlem Bekleyen Beyanlar sil',
         'beyan.kap.read'=>'Kapanan Beyanlar görüntüle','beyan.kap.edit'=>'Kapanan Beyanlar düzenle','beyan.kap.delete'=>'Kapanan Beyanlar sil',
@@ -323,6 +325,22 @@ function role_hks_can(string $action): bool {
     if (!function_exists('can')) return false;
     if (function_exists('is_admin') && is_admin()) return true;
     return can('hks.access') && can("hks.$action");
+}
+
+/**
+ * v677 WhatsApp Dinleyici kapısı — TEK yer (sayfa, menü girişi, panel yazmaları aynı fonksiyonu çağırır).
+ * read: panel; edit: grup seç/tetik/başlat-durdur/yeniden dene. Yönetici hep geçer; diğer roller Roller'den, VARSAYILAN KAPALI.
+ */
+function wa_dinleyici_can(string $eylem = 'read'): bool {
+    if (!in_array($eylem, ['read', 'edit'], true)) return false;
+    if (function_exists('is_admin') && is_admin()) return true;
+    if (!function_exists('can') || !can('wa_dinleyici.read')) return false;
+    return $eylem === 'read' || can('wa_dinleyici.edit');
+}
+
+/** v677 WhatsApp Dinleyici: anahtar üretme ve mesajların düşeceği kullanıcı — YALNIZ yönetici. */
+function wa_dinleyici_yonet_can(): bool {
+    return function_exists('is_admin') && is_admin();
 }
 
 /** İşçi Takip eylem kapısı (read|create|edit|delete|tum_cavuslar). Varsayılan kapalı; bilinmeyen eylem fail-closed. */

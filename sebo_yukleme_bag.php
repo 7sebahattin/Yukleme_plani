@@ -1,7 +1,7 @@
 <?php
 // =========================================================
 // sebo_yukleme_bag.php — Araç Yükleme Bağları: SEBO araç yüklemeleri + satırlarındaki palet fişlerinin bizdeki karşılığı.
-// YALNIZ GET, yalnız okur. Görünüm: config/yukleme_sebo_ekran.php (v675'te Yükleme Planları'nın yerine açılıyordu; v676 sahip
+// YALNIZ GET, yalnız okur. Görünüm: config/yukleme_sebo_ekran.php (v677'te Yükleme Planları'nın yerine açılıyordu; v676 sahip
 // isteğiyle Yükleme Planları eski ekranına döndü, bu görünüm buraya taşındı).
 // Kapı: sebo_ye_gorebilir() — yönetici ya da Roller › muhasebe.sebo_yukleme_fisleri.read ve depo kısıtı yok (VARSAYILAN KAPALI).
 // =========================================================
