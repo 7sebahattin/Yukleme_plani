@@ -37,6 +37,7 @@ const WA_DINLEYICI_RESIM_GOVDE_AZAMI = 4_500_000;  // v686: yalnız 'resim' iste
 const WA_DINLEYICI_RESIM_BAYT        = 3_000_000;  // resmin kendisi en çok
 const WA_DINLEYICI_RESIM_GUNLUK      = 200;        // günde en çok okunacak resim (maliyet koruması)
 const WA_DINLEYICI_RESIM_ESLE_SAAT   = 12;         // resim, aynı gruptaki bu kadar saat içindeki beyan mesajına iliştirilir
+const WA_DINLEYICI_RESIM_SAKLA_GUN   = 7;          // sahip kararı: beyan mesajı gelmeyen resim okuması (şoför adı/telefon) bu kadar gün sonra silinir
 const WA_DINLEYICI_ISLENIYOR_SN = 300;     // 'isleniyor'da bu kadar kalan kayıt takılı sayılır (istek ayrıştırma ortasında öldü) → yeniden işlenir
 
 /** Mesaj şimdilik işlenemez, dinleyici kuyrukta tutup sonra göndersin (uç 503 döner; ör. kullanıcı seçilmemiş). */
@@ -468,6 +469,7 @@ function wa_dinleyici_nabiz(PDO $pdo, array $veri, string $ip): array
     // Metinsiz "aday değil" kayıtları saklama süresinden sonra silinir (KVKK: gereğinden uzun tutma).
     $pdo->prepare("DELETE FROM wa_dinleyici_mesajlar WHERE durum = 'aday_degil' AND created_at < ?")
         ->execute([date('Y-m-d H:i:s', time() - WA_DINLEYICI_SAKLA_GUN * 86400)]);
+    wa_dinleyici_resim_temizle($pdo);
     $r = wa_dinleyici_ayar($pdo) ?? [];
     return [
         'komut'       => ($r['durum_istek'] ?? 'dur') === 'calis' ? 'calis' : 'dur',
@@ -754,6 +756,35 @@ function wa_dinleyici_resim_acik(PDO $pdo, ?array $ayar = null): bool
     $ayar ??= wa_dinleyici_ayar($pdo) ?? [];
     if ((int)($ayar['resim_okuma'] ?? 0) !== 1) return false;
     return cw_bridge_gemini_servisi($pdo) !== null;
+}
+
+/**
+ * Beyan mesajı gelmediği için "resim — beyan bekleniyor" durumunda kalan okumalar (şoför adı, telefon, plakalar)
+ * WA_DINLEYICI_RESIM_SAKLA_GUN gün sonra SİLİNİR (sahip kararı, KVKK). Nabızla çalışır; dinleyicinin kaydı metinsiz kalır.
+ * Döner: silinen kayıt sayısı.
+ */
+function wa_dinleyici_resim_temizle(PDO $pdo, ?int $simdi = null): int
+{
+    $sinir = date('Y-m-d H:i:s', ($simdi ?? time()) - WA_DINLEYICI_RESIM_SAKLA_GUN * 86400);
+    try {
+        $st = $pdo->prepare("SELECT id FROM cw_bridge_messages WHERE status = 'resim_bekliyor' AND created_at < ?");
+        $st->execute([$sinir]);
+        $idler = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    } catch (PDOException $e) {
+        return 0;   // köprü tablosu yoksa (kurulum öncesi) temizlenecek bir şey yok
+    }
+    if ($idler === []) return 0;
+    $yer = implode(',', array_fill(0, count($idler), '?'));
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("UPDATE wa_dinleyici_mesajlar SET bridge_message_id = NULL WHERE bridge_message_id IN ($yer)")->execute($idler);
+        $pdo->prepare("DELETE FROM cw_bridge_messages WHERE status = 'resim_bekliyor' AND id IN ($yer)")->execute($idler);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    return count($idler);
 }
 
 /** Resim okumayı aç/kapat (yalnız yönetici; sayfa kapısı wa_dinleyici_yonet_can). */

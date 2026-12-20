@@ -348,6 +348,23 @@ $yai = json_decode((string)$pdo->query("SELECT ai_result_json FROM cw_bridge_mes
 ok('sonraki beyan mesajı: bekleyen resim birleşir, resim kaydı resim_birlesti olur', $d['yanit']['durum'] === 'ayristirildi'
     && ($yai['form_fields']['vehicle_plate'] ?? '') === '55ASD12' && (string)$pdo->query("SELECT status FROM cw_bridge_messages WHERE id = $rid")->fetchColumn() === 'resim_birlesti', json_encode($yai['form_fields'] ?? null, JSON_UNESCAPED_UNICODE));
 
+// b2) Sahip kararı: beyan mesajı gelmeyen resim okuması 7 gün sonra silinir (nabızla)
+$d = wa_ist($resim('false_' . $G2 . '_RSMESKI', $PNG, '', $G2));
+$eskiId = (int)($d['yanit']['bridge_message_id'] ?? 0);
+$d2 = wa_ist($resim('false_' . $G2 . '_RSMYENI', $PNG, '', $G2));
+$yeniRid = (int)($d2['yanit']['bridge_message_id'] ?? 0);
+ok('bekleyen iki resim kaydı açıldı', $eskiId > 0 && $yeniRid > 0 && $eskiId !== $yeniRid && (string)$pdo->query("SELECT status FROM cw_bridge_messages WHERE id = $eskiId")->fetchColumn() === 'resim_bekliyor');
+$pdo->prepare('UPDATE cw_bridge_messages SET created_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - (WA_DINLEYICI_RESIM_SAKLA_GUN * 86400 + 60)), $eskiId]);
+$birlesenOnce = (int)$pdo->query("SELECT COUNT(*) FROM cw_bridge_messages WHERE status = 'resim_birlesti'")->fetchColumn();
+wa_ist(['islem' => 'nabiz', 'durum' => 'HAZIR']);
+ok('nabız: 7 günü geçen bekleyen resim kaydı (şoför adı/telefon) SİLİNİR, dinleyici kaydı metinsiz kalır',
+    (int)$pdo->query("SELECT COUNT(*) FROM cw_bridge_messages WHERE id = $eskiId")->fetchColumn() === 0
+    && $pdo->query("SELECT bridge_message_id FROM wa_dinleyici_mesajlar WHERE wa_mesaj_id = 'false_{$G2}_RSMESKI'")->fetchColumn() === null);
+ok('7 günü geçmeyen bekleyen kayıt ve birleşmiş kayıtlar kalır', (int)$pdo->query("SELECT COUNT(*) FROM cw_bridge_messages WHERE id = $yeniRid")->fetchColumn() === 1
+    && (int)$pdo->query("SELECT COUNT(*) FROM cw_bridge_messages WHERE status = 'resim_birlesti'")->fetchColumn() === $birlesenOnce);
+ok('temizlik: silinecek yoksa 0', wa_dinleyici_resim_temizle($pdo) === 0);
+$pdo->exec("DELETE FROM cw_bridge_messages WHERE id = $yeniRid");
+
 // c) Günlük sınır
 $pdo->prepare("UPDATE wa_dinleyici_mesajlar SET created_at = ? WHERE durum IN ('resim_okundu', 'resim_yok')")->execute([date('Y-m-d H:i:s')]);
 for ($i = 0; $i < WA_DINLEYICI_RESIM_GUNLUK; $i++) {

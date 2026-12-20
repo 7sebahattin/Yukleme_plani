@@ -519,7 +519,7 @@ function wab_ayarlar_sekme(array $c): void
   <h2>Resimden araç bilgisi</h2>
   <?php $rs = $c['resim']; ?>
   <p class="muted">Gruba atılan araç tablosu resminden (PLAKA / ŞOFÖR / TELEFON satırları, ÇEKİCİ / DORSE sütunları) çekici ve dorse plakası,
-    şoför adı ve telefonu okunur, aynı gruptaki son beyan mesajına eklenir. Okuma Google Gemini ile yapılır; resim saklanmaz.</p>
+    şoför adı ve telefonu okunur, aynı gruptaki son beyan mesajına eklenir. Okuma Google Gemini ile yapılır; resim saklanmaz. Beyan mesajı gelmeyen okuma <?= (int)WA_DINLEYICI_RESIM_SAKLA_GUN ?> gün sonra silinir.</p>
   <?php if (!$rs['kolon']): ?>
     <p class="empty">Bu özellik için Şema panelinde <a href="migrate.php#wa-dinleyici">WhatsApp Dinleyici</a> kartını çalıştırın.</p>
   <?php else: ?>

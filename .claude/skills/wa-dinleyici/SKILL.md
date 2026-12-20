@@ -53,7 +53,7 @@ Akış: `tools/wa_dinleyici/dinleyici.js` (whatsapp-web.js, şirket sunucusunda,
   Site Gemini ile çekici/dorse/şoför/telefonu okur (`wa_dinleyici_resim_alanlari` doğrular), AYNI sohbet+kullanıcıdaki son 12 saatlik
   ayrıştırılmış ve beyana dönüşmemiş mesaja ekler (açıklamadaki parti no öncelikli): boş alan dolar + "emin değil", farklı alan mesajdaki
   KORUNUR + çatışma notu. Hedef yoksa `resim_bekliyor` satırı açılır, sonraki beyan mesajı gelince birleşir (`resim_birlesti`).
-  Günlük sınır `WA_DINLEYICI_RESIM_GUNLUK` (200) → `resim_sinir`. **Resim saklanmaz** (saklama süresi ayrı sahip onayı ister).
+  Günlük sınır `WA_DINLEYICI_RESIM_GUNLUK` (200) → `resim_sinir`. **Resim saklanmaz** (sahip kararı 2026-12-20). Beyan mesajı gelmeyen `resim_bekliyor` kaydı (okunan şoför adı/telefon/plakalar) `WA_DINLEYICI_RESIM_SAKLA_GUN` (7) gün sonra nabızla SİLİNİR (`wa_dinleyici_resim_temizle`; dinleyici kaydının `bridge_message_id`'si boşalır).
 - **SW:** sayfa ve uç `sw.js`'de açıkça önbellek dışı.
 - Tetik sözcüğü `tr_buyuk` ile yazılır (BÜYÜK HARF kuralı).
 
