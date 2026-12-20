@@ -428,8 +428,7 @@ const oran = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 
             ok(`${sayfa}@${w}: yatay taşma yok (sayfa + tablo kutusu)`, r.tasma <= 0 && r.ic <= 0, JSON.stringify({ t: r.tasma, ic: r.ic }));
             ok(`${sayfa}@${w}: hesap düğmeleri kutunun İÇİNDE`, r.btn.length >= 1 && r.btn.every(b => b.r <= r.twR + 0.5 && b.l >= 0), JSON.stringify(r.btn.slice(0, 3)));
             if (MOBIL(w)) ok(`${sayfa}@${w}: mobilde düğmeler ≥ 44px`, r.btn.every(b => b.h >= 43.5), Math.min(...r.btn.map(b => b.h)) + '');
-            if (sayfa === 'hesaplar_yonetici') ok(`${sayfa}@${w}: cron komutu kartın içinde`, r.komut === true, String(r.komut));
-            else ok(`${sayfa}@${w}: kişisel sayfada cron komutu YOK`, r.komut === null, String(r.komut));
+            ok(`${sayfa}@${w}: cron komutu (yalnız yönetici sayfası) kartın içinde`, r.komut === true, String(r.komut));
             ok(`${sayfa}@${w}: konsol hatası yok`, hatalar.length === 0, hatalar.join(' | '));
             if (w === 390 || w === 1280) await page.screenshot({ path: path.join(SHOTS, `${w}_${sayfa}.png`) });
             await ctx.close();

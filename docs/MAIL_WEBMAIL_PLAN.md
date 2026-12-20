@@ -7,7 +7,7 @@
 - Roundcube benzeri düzen: hesaplar ÜST SEKME (+ "Tümü"), solda klasör ağacı, ortada liste, sağda okuyucu.
 - Yeni mail yaz, cevapla, tümünü cevapla, ilet, okundu/okunmadı, sil, klasöre taşı/dosyala.
 - Türkçe çeviri sistemi KALDIRILACAK.
-- Her kullanıcının mail alanı KİŞİSEL: eklediği hesabı yalnız kendisi görür ve yönetir.
+- ~~Her kullanıcının mail alanı KİŞİSEL~~ → **2026-12-20 karar değişti: ŞİRKET İÇİ** — hesabı yalnız yönetici ekler, `mail.read` izni olan herkes tüm aktif kutuları görür; işaretli ("Sipariş taramasına aç") kutular otomatik taranır.
 
 ## Sahip kararları (2026-12-19, AskUserQuestion)
 1. **Sunucuya yansısın:** sil = Çöp'e taşı (Çöp'te sil = kalıcı, onaylı), taşı = IMAP MOVE, okundu = `\Seen` STORE. Roundcube'da da aynı görünür.
@@ -40,7 +40,7 @@
 - Cron bütçesi 280 sn; klasör sayısı artınca OGL taramasını (200 sn) yememeli → klasör başına süre payı.
 
 ## Şema (GO sonrası, ayrı dosya `config/mail_v2_sema.php`, migrate.php ayrı kart, `pg_migrate` deseni)
-- `mail_accounts`: `owner_user_id INT NULL` (kişisel sahip), `siparis_tara TINYINT(1) DEFAULT 0`, `trash_folder/drafts_folder/junk_folder/archive_folder VARCHAR(100) NULL`, `signature TEXT NULL`.
+- `mail_accounts`: `siparis_tara TINYINT(1) DEFAULT 0`, `trash_folder/drafts_folder/junk_folder/archive_folder VARCHAR(100) NULL`, `signature TEXT NULL`.
 - `mail_messages`: `deleted_at DATETIME NULL` (yumuşak silme / sunucuda yok), `flagged TINYINT(1) DEFAULT 0`.
 - Yeni `mail_folders`: account_id, name (UTF-8), delimiter, special_use, role (inbox/sent/drafts/trash/junk/archive/custom), sync_enabled, unread/total sayaç, last_list_at; UNIQUE(account_id,name).
 - `mail_outbox`: `cc_addrs TEXT`, `bcc_addrs TEXT`, `to_addrs TEXT` (çoklu), `kind VARCHAR(10)` (reply/replyall/forward/new), `fwd_msg_id INT NULL`.
@@ -57,14 +57,14 @@ Limit kesilirse: `git worktree list` ile ajan dallarını bul, commit'lenmemiş 
 
 ## Fazlar
 - [x] F0 Çeviri kaldırma (sağlayıcı, senkron/cron, ekran, giden kutusu, hesaplar).
-- [x] F1 Kişisel hesap modeli (`owner_user_id`, `mail_kisisel_mi`, `mail_siparis_hesap_idleri`, Mail Hesapları herkese, "Sipariş taramasına aç", "Mail size ait değil").
+- [x] F1 Kişisel hesap modeli → 2026-12-20 ŞİRKET İÇİ modele çevrildi (`mail_hesap_v2_mi`, `mail_gorunur_hesap_idleri` = mail.read'e tüm aktifler, testler `mail_sirket_smoke` · `siparis_mail_sirket_smoke`). Eski: (`owner_user_id`, `mail_kisisel_mi`, `mail_siparis_hesap_idleri`, Mail Hesapları herkese, "Sipariş taramasına aç", "Mail size ait değil").
 - [x] F2 IMAP yazma katmanı `config/mail_imap_yaz.php` + sahte sunucu + `mail_imap_yaz_smoke`.
 - [x] F3 Çok klasör senkronu + kullanıcı işlemleri `config/mail_klasor.php` (`mail_klasor_smoke`).
 - [x] F4 Giden `config/mail_yaz.php` (yeni/yanıt/tümü/ilet, Cc/Bcc, ek, taslak, doğrudan gönder; `mail_yaz_smoke`).
 - [x] F5 Arayüz `mail.php` + `config/mail_webmail.php` + `assets/mail.css/js` (`mail_ui_smoke.php` + `mail_ui_smoke.js`, `_tasarim_kontrol.js` temiz).
 - [x] F6 Testler + belgeler (skill, MAIL_OPERATIONS §7–8, CLAUDE.md) + sürüm + PR.
 
-## Sahibe açık sorular (F1 ajanı; tahmin edilmedi)
+## Sahibe açık sorular (F1 ajanı) — YANITLANDI 2026-12-20: (1) işaretli kutular otomatik taranır, ayar seçimi yok; (2)–(3) şirket içi modelde geçersiz
 1. Siparişler/Frugro Ayarlar'daki "Taranacak posta kutuları" seçimi kalsın mı? Şu an iki koşul: sahibin işaretlemesi VE yöneticinin ayarda seçmesi. Yoksa işaretli hesaplar otomatik mi taransın?
 2. OGL/Frugro ayar listesinde yönetici taramaya açık başkalarının kutu etiketini/adresini görüyor; cron uyarısında hata alan hesap etiketi çıkabiliyor. Kabul mü?
 3. Yönetici başkalarının senkron hata günlüğünü göremiyor. Doğru mu?

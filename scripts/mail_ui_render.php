@@ -32,10 +32,8 @@ $db->exec("INSERT INTO material_definitions (name, type, color) VALUES ('MERKEZ 
 foreach (['info@asya.com' => 'Asya Info', 'satis@asya.com' => 'Asya Satış'] as $e => $l) {
     mail_hesap_kaydet(['label' => $l, 'email' => $e, 'imap_host' => 'i.test.com', 'imap_user' => $e, 'imap_pass' => 'p-imap-1', 'smtp_host' => 's.test.com', 'smtp_user' => $e, 'smtp_pass' => 'p-smtp-1'], null, 1, $db);
 }
-mail_hesap_kullanici_ata(1, [2], $db); mail_hesap_kullanici_ata(2, [2], $db);
-// Webmail şeması (v2): kişisel model — iki hesap da kullanıcı 2'nin; klasör ağacı (roller + özel klasörler)
+// Şirket içi model (2026-12-20): mail.read olan herkes iki AKTİF hesabı da görür. Webmail şeması (v2): klasör ağacı (roller + özel klasörler)
 mail_test_v2_kur($db);
-$db->exec('UPDATE mail_accounts SET owner_user_id = 2');
 foreach ([1 => ['OGL', 'OGL DE', 'OGL DE/2026'], 2 => ['Frugro 2026-2027']] as $hid => $ozel) {
     $hesap = $db->query("SELECT * FROM mail_accounts WHERE id = $hid")->fetch(PDO::FETCH_ASSOC);
     $liste = [];
@@ -139,24 +137,25 @@ $sayfalar = [
     'giden_sent'     => [['f' => 'giden', 'o' => (string)$G_SENT], false, $Y],
     'cevap_bekleyen' => [['f' => 'cevap'], false, ['mail.read', 'mail.reply']],   // toplu "cevaplandı say"
     'detay_noreply'  => [['m' => (string)$ID_DUZ], false, ['mail.read']],          // yalnız okuma: Yanıtla/İlet yok
-    'liste_hesapsiz' => [[], false, ['mail.read'], 3],                              // hesabı olmayan kullanıcı
+    'liste_hesapsiz' => [[], false, ['mail.read'], 3],                              // aktif şirket hesabı yokken (render sırasında hepsi pasif)
     // Dalga 3A: okunmamış rozeti (kenar çubuğu / üst menü / alt çubuk / "Diğer") + okuyucuda "Beyan Taslağı Oluştur" düğmesi
     'rozet_mail'     => [[], false, ['dashboard.read', 'mail.read', 'mail.reply']],
     'rozet_diger'    => [[], false, ['dashboard.read', 'records.read', 'reports.read', 'beyan.read', 'kantar.read', 'stok.read', 'hesap.read', 'mail.read']],
     'detay_beyan'    => [['m' => (string)$ID_DUZ], false, ['mail.read', 'mail.reply', 'mail.send', 'beyan.read', 'beyan.write']],
-    'hesaplar'       => [[], false, ['mail.read'], 2, 'mail_hesaplar.php'],      // kişisel: sahibin hesap tablosu (mobil kart), cron komutu yok
-    'hesaplar_yonetici' => [[], true, [], 1, 'mail_hesaplar.php'],             // yönetici: kendi hesabı + cron komutu
+    'hesaplar'       => [[], false, ['mail.admin'], 5, 'mail_hesaplar.php'],     // mail.admin: uzun etiketli hesap satırı (mobil kart) + cron komutu
+    'hesaplar_yonetici' => [[], true, [], 1, 'mail_hesaplar.php'],             // yönetici: tüm hesaplar + cron komutu
 ];
 $manifest = ['sayfalar' => [], 'id' => ['html' => $ID_HTML, 'duz' => $ID_DUZ, 'xss' => $ID_XSS, 'cop' => $ID_COP, 'ogl' => $K_OGL]];
 foreach ($sayfalar as $ad => $s) {
     if ($ad === 'hesaplar') {   // canlıdaki gibi uzun etiket + adres: dar ekranda tablo genişler, düğmeler kesiliyordu
         $yh = mail_hesap_kaydet(['label' => 'Asya EXPORT Uluslararası', 'email' => 'export.department@asyafresh-international.com', 'imap_host' => 'i.test.com',
             'imap_user' => 'export.department@asyafresh-international.com', 'imap_pass' => 'p-imap-1', 'smtp_host' => 's.test.com',
-            'smtp_user' => 'export.department@asyafresh-international.com', 'smtp_pass' => 'p-smtp-1'], null, 2, $db);
-        $db->exec('UPDATE mail_accounts SET owner_user_id = 2 WHERE id = ' . (int)$yh['id']);
-        $db->exec("UPDATE mail_accounts SET owner_user_id = 1 WHERE id = 2");   // yöneticinin kendi hesabı (sonraki sayfa)
+            'smtp_user' => 'export.department@asyafresh-international.com', 'smtp_pass' => 'p-smtp-1'], null, 1, $db);
     }
+    $aktifler = $ad === 'liste_hesapsiz' ? $db->query('SELECT id FROM mail_accounts WHERE is_active = 1')->fetchAll(PDO::FETCH_COLUMN) : [];
+    if ($aktifler) $db->exec('UPDATE mail_accounts SET is_active = 0');
     $html = basla_sayfa($s[0], $ad, $s[1] ?? false, $s[2] ?? $Y, $s[3] ?? 2, $s[4] ?? 'mail.php');
+    if ($aktifler) $db->exec('UPDATE mail_accounts SET is_active = 1 WHERE id IN (' . implode(',', array_map('intval', $aktifler)) . ')');
     file_put_contents("$OUT/$ad.html", $html);
     $manifest['sayfalar'][] = $ad;
 }

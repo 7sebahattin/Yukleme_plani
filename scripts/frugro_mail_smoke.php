@@ -232,7 +232,11 @@ $son = ['tarama_id' => 'x', 'uid' => 1, 'depo' => 'DEPO1', 'tur' => 'frugro', 'b
 $db->exec("UPDATE mail_messages SET subject = '<script>alert(1)</script>' WHERE id = " . (int)$son['satirlar'][0]['m']);
 $html = frgm_sonuc_html($db, $son, [$A]);
 ok('sonuç HTML kullanıcı verisini kaçırır (konu, dosya adı, hata, PO, uyarı)', !str_contains($html, '<script') && !str_contains($html, '<img') && !str_contains($html, '<b>uyarı') && !str_contains($html, '<i>26') && str_contains($html, '&lt;script&gt;'), $html);
-ok('görünmeyen hesap → gönderen/konu GÖSTERİLMEZ', !str_contains(frgm_sonuc_html($db, $son, []), '&lt;script&gt;alert(1)&lt;/script&gt;<br>') && !str_contains(frgm_sonuc_html($db, $son, []), $GON));
+ok('Mail Merkezi\'nde görmeyen izleyici: konu görünür (sonuç herkese), "Maili aç" YOK, "Mail Merkezi izniniz yok"', str_contains(frgm_sonuc_html($db, $son, []), '&lt;script&gt;alert(1)&lt;/script&gt;') && !str_contains(frgm_sonuc_html($db, $son, []), 'mail.php?m=') && str_contains(frgm_sonuc_html($db, $son, []), 'Mail Merkezi izniniz yok'));
+ok('görebilen izleyici: "Maili aç" bağlantısı', str_contains($html, 'href="mail.php?m=' . (int)$son['satirlar'][0]['m'] . '"'));
+$db->exec("UPDATE mail_accounts SET is_active = 0");
+ok('tarama kapsamı dışındaki (pasif) hesap → gönderen/konu GÖSTERİLMEZ', !str_contains(frgm_sonuc_html($db, $son, []), '&lt;script&gt;alert(1)&lt;/script&gt;<br>') && !str_contains(frgm_sonuc_html($db, $son, []), $GON));
+$db->exec("UPDATE mail_accounts SET is_active = 1 WHERE id IN ($A, $B)");
 $kv = frgm_kart_veri($db, 1);
 ok('frgm_kart_veri: yetkili+hazır+ayarlı → goster, csrf, url', $kv['goster'] && $kv['hazir'] && $kv['ayarli'] && $kv['csrf'] !== '' && $kv['url'] === 'frugro_mail.php' && $kv['ayar_yetkisi']);
 $IS_ADMIN = false; $PERMS = ['siparis.read'];

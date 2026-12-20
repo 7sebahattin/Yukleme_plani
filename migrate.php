@@ -465,7 +465,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['ne'] ?? '') === 'pdks') {
     $mail_v2_ran     = true;
     $mail_v2_results = mail_v2_migrate($pdo);
     $mail_v2_islem   = static function (string $ad): string {
-        if (str_contains($ad, '(sahip)')) return 'owner_backfill';
         if (str_contains($ad, '#')) return 'add_index';
         return str_contains($ad, '.') ? 'add_column' : 'create_table';
     };
@@ -1203,10 +1202,9 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     <?php $mv2_temel = mail_sema_hazir($pdo); ?>
     <p style="color:#555;font-size:.9em;">
       Webmail için yalnız ekleyici migrasyon: yeni <code>mail_folders</code> (klasörler) ve <code>mail_outbox_ekler</code> (giden ekler)
-      tabloları; <code>mail_accounts</code> (kişisel sahip, sipariş taraması, klasör eşlemeleri, imza), <code>mail_messages</code>
+      tabloları; <code>mail_accounts</code> (sipariş taraması, klasör eşlemeleri, imza), <code>mail_messages</code>
       (silindi işareti, yıldız) ve <code>mail_outbox</code> (çoklu To/Cc/Bcc, tür, iletilen mail) tablolarına NULL'lanabilir /
-      varsayılanlı kolonlar ve indeksler. Mevcut hesaplara <strong>ekleyen kişi</strong> sahip yazılır (ekleyeni yoksa en küçük
-      numaralı aktif yönetici). Hiçbir tablo, kolon ya da satır silinmez; <code>mail_account_users</code> yerinde kalır.
+      varsayılanlı kolonlar ve indeksler. Veri değiştirilmez. Hiçbir tablo, kolon ya da satır silinmez; <code>mail_account_users</code> yerinde kalır.
       <?php if ($mail_v2_ran): ?>
       <br><strong>Son çalıştırma sonucu:</strong>
         <?php foreach ($mail_v2_results as $mvr): ?>

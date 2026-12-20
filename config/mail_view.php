@@ -196,21 +196,6 @@ function mail_cevap_engeli(PDO $pdo, array $m): string
 }
 
 
-/** Kullanıcı Mail Merkezi'ni açabilir mi (mail.read / mail.admin / admin rolü)? Bilinemiyorsa null (rozet gösterilmez). */
-function mail_kullanici_okuyabilir_mi(int $userId, PDO $pdo): ?bool
-{
-    if (!function_exists('user_permissions')) return null;
-    $p = user_permissions($userId);
-    if (in_array('mail.read', $p, true) || in_array('mail.admin', $p, true)) return true;
-    try {
-        $st = $pdo->prepare("SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? AND r.slug = 'admin' LIMIT 1");
-        $st->execute([$userId]);
-        return (bool)$st->fetchColumn();
-    } catch (PDOException $e) {
-        return null;
-    }
-}
-
 /**
  * mail.php POST işlemleri (CSRF mail.php'de ÖNCEDEN doğrulanır). exit/header YOK → testte doğrudan çağrılır.
  * @param array{uid:int,hesapIds:list<int>,yonetici:bool,cevap:bool,send:bool,a:int,m:int,o:int} $c bağlam

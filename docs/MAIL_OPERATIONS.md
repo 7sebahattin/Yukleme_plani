@@ -10,9 +10,9 @@ Mimari kararlar: `docs/MAIL_CENTER_AGENT_BRIDGE.md`.
 2. `config/local.php` (git'e girmez) içine ekle: `define('MAIL_MASTER_KEY', '<çıktı>');`
    İzin: `chmod 600 config/local.php` (cPanel Dosya Yöneticisi → İzinler: 600 ya da 640). Herkesçe okunabilir (o+r) ise
    Mail Hesapları ekranı uyarı gösterir.
-3. **Tabloları kur:** yönetici → `migrate.php` → "Mail Merkezi — Tablolar" kartı (yalnız açık karar sonrası; 7 tablo, yalnız `CREATE TABLE IF NOT EXISTS`, mevcut tablolara dokunmaz), ardından **"Mail Merkezi — Webmail (v2)"** kartı (klasörler, taşı/sil, yıldız, Cc/Bcc/ek, kişisel hesap; bkz. §8).
-4. **Hesap ekle:** Mail → Mail Hesapları. **v2'den sonra her kullanıcı KENDİ hesabını ekler; eklediği hesabı yalnız kendisi görür (yönetici dahil başkası göremez).** Gmail/Outlook için normal parola değil **uygulama şifresi** gerekir. Ardından "Bağlantıyı Test Et".
-5. **Yetki:** Rollerde `mail.read/reply/send` yetkilerini ver. OGL/Frugro siparişlerinin okunacağı hesapta sahibi **"Sipariş taramasına aç"** kutusunu işaretler (§8). (v2 öncesi: hesabı görecek kullanıcılar elle atanırdı.)
+3. **Tabloları kur:** yönetici → `migrate.php` → "Mail Merkezi — Tablolar" kartı (yalnız açık karar sonrası; 7 tablo, yalnız `CREATE TABLE IF NOT EXISTS`, mevcut tablolara dokunmaz), ardından **"Mail Merkezi — Webmail (v2)"** kartı (klasörler, taşı/sil, yıldız, Cc/Bcc/ek, sipariş taraması işareti; bkz. §8).
+4. **Hesap ekle:** Mail → Mail Hesapları. **Şirket içi model: hesabı YALNIZ yönetici (`mail.admin`) ekler; eklenen AKTİF posta kutularını Roller'de `mail.read` izni olan HERKES görür.** Gmail/Outlook için normal parola değil **uygulama şifresi** gerekir. Ardından "Bağlantıyı Test Et".
+5. **Yetki:** Rollerde `mail.read/reply/send` yetkilerini ver. Hesap yönetimi için `mail.admin`. OGL/Frugro siparişlerinin okunacağı hesapta yönetici **"Sipariş taramasına aç"** kutusunu işaretler; işaretli hesaplar OTOMATİK taranır (§8). Eski hesap ↔ kullanıcı atamaları (`mail_account_users`) artık okunmaz.
 6. **Cron (cPanel → Cron Jobs; SSH gerekmez):**
    `*/5 * * * * php /home/<hesap>/<site-klasoru>/scripts/mail_sync_cron.php >> /dev/null 2>&1`
    Çıktı satırları: `OK` / `FAIL` / `BUSY` / `BEKLE` / `UYARI`. Çıkış kodu 1 yalnız hiçbir hesap başarılı değilse.
@@ -71,8 +71,8 @@ Not: şifre blob'u biçimi `v1:<anahtar kimliği>:<base64>`; anahtar kimliği ya
 | Mailler gelmiyor ama hata yok | Cron çalışmıyor ya da hesap geri çekilmede | Mail Hesapları üstündeki cron uyarısı hangisi olduğunu söyler (kalp atışı); komut orada hazır |
 | "cron durmuş olabilir" (eski sürüm) ama cron kurulu | Eski uyarı yalnız senkron günlüğüne bakıyordu; hesap geri çekilmedeyken günlük satırı yazılmaz | Güncel sürümde kalp atışı ile ayrılır |
 | Klasörler / Taşı / Sil görünmüyor | Webmail (v2) şeması kurulmamış | migrate.php › "Mail Merkezi — Webmail (v2)" |
-| Başka kullanıcının hesabı görünmüyor | Kişisel model (v2): hesap yalnız sahibine görünür | Beklenen davranış; kullanıcı kendi hesabını ekler |
-| OGL/Frugro "Mailden al" bir kutuyu taramıyor | Hesapta "Sipariş taramasına aç" kapalı | Hesap sahibi Mail Hesapları'nda işaretler |
+| Kullanıcı hiç posta kutusu görmüyor | Rolde `mail.read` yok ya da hesap pasif | Roller'den `mail.read` ver / hesabı aktif yap |
+| OGL/Frugro "Mailden al" bir kutuyu taramıyor | Hesapta "Sipariş taramasına aç" kapalı | Yönetici Mail Hesapları'nda işaretler |
 | "Çift gönderim engellendi" | Aynı mail zaten gönderilmiş/gönderiliyor (aynı form iki kez gönderildi) | Beklenen davranış |
 
 ## 6. Siparişler "Mailden al" (v378) — cron bağımlılığı
@@ -84,13 +84,13 @@ Siparişler sayfasındaki **Sipariş sorgula** (sipariş PO + fiyat onayı PC; o
 
 Türkçe çeviri sistemi (DeepSeek/DeepL/LibreTranslate/MyMemory, "Türkçeye çevir", cevap önizle→onayla) tamamen kaldırıldı; `config/mail_translate.php` silindi. `config/local.php`'deki `MAIL_TRANSLATE_*` sabitleri artık okunmaz (silinebilir). Veritabanındaki `subject_tr`, `body_tr`, `tr_*`, `translate_enabled`, `target_lang` kolonları SİLİNMEDİ (ALTER yok); eski çevrilmiş mailin `body_tr`'si yalnız "📝 Beyan Taslağı" metni için okunur.
 
-## 8. Webmail (v2) — klasörler, kişisel hesap, doğrudan gönderim
+## 8. Webmail (v2) — klasörler, şirket içi hesaplar, doğrudan gönderim
 
-**Kurulum:** migrate.php › "Mail Merkezi — Webmail (v2)" kartı (`config/mail_v2_sema.php`; yeni tablolar `mail_folders`, `mail_outbox_ekler`; `mail_accounts`/`mail_messages`/`mail_outbox`'a yalnız kolon ekler). Kurulmadan ekran çalışır ama klasör ağacı, taşı/sil, yıldız, Cc/Bcc/ek ve kişisel model kapalıdır (yöneticiye migrate notu görünür).
+**Kurulum:** migrate.php › "Mail Merkezi — Webmail (v2)" kartı (`config/mail_v2_sema.php`; yeni tablolar `mail_folders`, `mail_outbox_ekler`; `mail_accounts`/`mail_messages`/`mail_outbox`'a yalnız kolon ekler). Kurulmadan ekran çalışır ama klasör ağacı, taşı/sil, yıldız, Cc/Bcc/ek ve sipariş taraması işareti kapalıdır (yöneticiye migrate notu görünür).
 
-**Kişisel model:** hesabın sahibi `mail_accounts.owner_user_id` (mevcut hesaplarda hesabı ekleyen). Görünürlük yalnız sahip olunan hesaplar; yönetici başkasının kutusunu GÖREMEZ. Mail Hesapları sayfası `mail.read`'li herkese açıktır ve yalnız kendi hesaplarını listeler.
+**Şirket içi model (sahip kararı 2026-12-20):** hesapları yalnız yönetici (`is_admin` ya da `mail.admin`) ekler/düzenler (Mail Hesapları sayfası yalnız ona açık). `mail.read` izni olan HER kullanıcı tüm AKTİF posta kutularını görür (`mail_gorunur_hesap_idleri`); yönetici pasif hesapları da görür. Hesap başına kullanıcı ataması YOK; `owner_user_id` kolonu v2 şemasından çıkarıldı; eski `mail_account_users` tablosu durur ama okunmaz. Giden kutusu/taslaklar posta kutusuna aittir, o kutuyu gören herkes görür.
 
-**Sipariş taraması:** OGL/Frugro "Mailden al" + cron yalnız `siparis_tara = 1` hesapları tarar (kullanıcı görünürlüğünden bağımsız). Sipariş sonucu herkese görünür; "Maili aç" yalnız hesap sahibine açılır, diğerine "Mail size ait değil".
+**Sipariş taraması:** OGL/Frugro "Mailden al" + cron yalnız `siparis_tara = 1` hesapları tarar (kullanıcıdan bağımsız); Siparişler/Frugro Ayarlar'da ayrıca kutu SEÇİLMEZ (salt okunur liste). Sipariş sonucu herkese görünür; "Maili aç" Mail Merkezi izni olana açılır, diğerine "Mail Merkezi izniniz yok".
 
 **Klasör senkronu:** gelen kutusu + Gönderilmiş + Taslak + Çöp + İstenmeyen + Arşiv + özel klasörler (`mail_folders`, SPECIAL-USE ya da ad tahmini). Okunmamış rozeti ve Cevap Bekleyen sayacı yalnız GELEN klasörünü sayar. Sipariş aday sorgusu (OGL/Frugro Mailden al, cron) silinmiş mailleri ve Çöp / İstenmeyen / Taslak klasörlerini dışlar; Gelen, Arşiv ve özel klasörler ("OGL", "Frugro 2026-2027" gibi) taranır. Kalıcı silme sunucu UIDPLUS desteklemiyorsa yapılmaz (mail silinmez, uyarı çıkar).
 

@@ -529,10 +529,10 @@ function permission_catalog(): array {
             'hesap.admin'   => 'Hesap yöneticisi — TÜM personelin hesabını görür, onaylar/öder, kayıt sahibini değiştirir, ödenmiş kaydı açar',
         ],
         'Mail Merkezi' => [
-            'mail.read'  => "Mail Merkezi'ni kullan (yalnız kendi hesapları) — kendi posta kutusunu ekle / düzenle",
+            'mail.read'  => "Mail Merkezi'ni kullan — yöneticinin eklediği tüm şirket posta kutularını görür",
             'mail.reply' => 'Mail — cevap / iletme taslağı yaz (göndermek için ayrıca mail.send)',
             'mail.send'  => 'Mail — mail gönder / cevapla / ilet',
-            'mail.admin' => 'Mail sistem ayarları — başkalarının kutusunu GÖRMEZ',
+            'mail.admin' => 'Mail hesapları ve sistem ayarları — hesap ekle / düzenle',
         ],
         'Personel Takibi' => [
             'attendance.read'               => 'Devam kayıtlarını görüntüle',

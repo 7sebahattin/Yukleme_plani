@@ -83,17 +83,19 @@ ok('aday: Gönderilenler klasörü dışarıda (mail_gonderilen_disla_sql)', !in
 ok('aday: ayarlı olmayan kutu dışarıda', !in_array($m7, $idler, true));
 ok('aday: eki olmayan (has_attachments=0) dışarıda', !in_array($m8, $idler, true));
 ok('aday: boş gönderen / boş hesap listesi → boş', siparis_mail_adaylar($db, [$A], [], '2026-10-03 00:00:00', 10) === [] && siparis_mail_adaylar($db, [], ['log@ornek.test'], '2026-10-03 00:00:00', 10) === []);
-// görünmeyen kutu: kullanıcı 2 yalnız A'ya atanmış → B taranmaz + uyarı
-smt_ata($A, 2);
+// Şirket içi model (2026-12-20): tarama kapsamı KULLANICIDAN BAĞIMSIZ — hesap ataması yok; ayarlı tüm AKTİF kutular taranır
 $IS_ADMIN = false; $PERMS = ['siparis.read', 'siparis.write', 'mail.read']; $UID = 2;
 $r = siparis_mail_baslat($db, 'lojistik', 2, 'DEPO1', ['simdi' => $SIMDI]);
-ok('görünmeyen kutu taranmaz + "size atanmamış" uyarısı', $r['ok'] && (bool)preg_grep('/size atanmamış/', $r['uyarilar']), json_encode($r));
+ok('yönetici olmayan kullanıcı ayarlı tüm aktif kutuları tarar ("taranmadı" uyarısı yok)', $r['ok'] && !preg_grep('/taranmadı|atanmamış/', $r['uyarilar']), json_encode($r));
 siparis_mail_vazgec($db, (string)$r['tarama_id'], 2);
 $plan = siparis_mail_plan($db, 'lojistik', siparis_mail_tarama_hesaplari($db, siparis_mail_ayar_oku($db), 2), siparis_mail_ayar_oku($db), $SIMDI);
 $planIds = array_merge(array_column($plan['oge'], 'm'), array_column($plan['satirlar'], 'm'));
-ok('plan: B kutusunun maili (kullanıcı 2\'ye görünmez) planda YOK', !in_array($m9, $planIds, true) && in_array($m1, $planIds, true) && in_array($m5, $planIds, true));
+ok('plan: iki ayarlı kutunun mailleri de planda', in_array($m9, $planIds, true) && in_array($m1, $planIds, true) && in_array($m5, $planIds, true));
+ok('tarama kapsamı her kullanıcıya aynı', siparis_mail_tarama_hesaplari($db, siparis_mail_ayar_oku($db), 2) === siparis_mail_tarama_hesaplari($db, siparis_mail_ayar_oku($db), 3));
+$db->exec("UPDATE mail_accounts SET is_active = 0 WHERE id IN ($A, $B)");
 $r3 = siparis_mail_baslat($db, 'lojistik', 3, 'DEPO1', ['simdi' => $SIMDI]);
-ok('hiçbir ayarlı kutu atanmamışsa → 400 hesap', !$r3['ok'] && $r3['kod'] === 'hesap' && $r3['http'] === 400);
+ok('ayarlı kutuların hiçbiri aktif değilse → 400 hesap', !$r3['ok'] && $r3['kod'] === 'hesap' && $r3['http'] === 400, json_encode($r3));
+$db->exec("UPDATE mail_accounts SET is_active = 1 WHERE id IN ($A, $B)");
 $IS_ADMIN = true; $PERMS = []; $UID = 1;
 
 echo "\n=== C. PDF seçimi ===\n";
@@ -393,8 +395,10 @@ $son = ['tarama_id' => 'x', 'uid' => 1, 'depo' => 'DEPO1', 'tur' => 'lojistik', 
         siparis_mail_satir(['m' => $hGiz, 'p' => '2', 'dosya' => 'gizli.pdf'], 'onceden', ['belge_id' => 777]),
         siparis_mail_satir(['m' => 999999, 'p' => '2', 'dosya' => 'yok.pdf'], 'hata', ['hata' => 'x <u>y</u>']),
     ]];
+$db->exec("UPDATE mail_accounts SET is_active = 0 WHERE id = $B");   // pasif kutu: tarama kapsamı dışında
 $html = sipui_mail_sonuc_html($db, $son, [$A]);
-ok('görünmeyen kutunun maili: gönderen / konu "—", içerik SIZMAZ', !str_contains($html, 'GIZLI KONU') && !str_contains($html, 'Gizli Gönderen') && str_contains($html, 'gizli.pdf'));
+$db->exec("UPDATE mail_accounts SET is_active = 1 WHERE id = $B");
+ok('tarama kapsamı dışındaki (pasif) kutunun maili: gönderen / konu "—", içerik SIZMAZ', !str_contains($html, 'GIZLI KONU') && !str_contains($html, 'Gizli Gönderen') && str_contains($html, 'gizli.pdf'));
 ok('görünür kutunun gönderen adı ve konusu gösterilir (kaçışlı)', str_contains($html, 'Konu') && str_contains($html, 'Ayşe'));
 ok('kullanıcı verisi KAÇIŞLI: ham <script> / <img onerror> / <b> yok', !str_contains($html, '<script>') && !str_contains($html, '<img') && !str_contains($html, '<b>Yılmaz') && !str_contains($html, '<i>metni') && !str_contains($html, '<u>y</u>') && str_contains($html, '&lt;script&gt;'));
 $denge = true; $detay = '';

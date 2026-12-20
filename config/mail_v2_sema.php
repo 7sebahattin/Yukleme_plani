@@ -8,8 +8,8 @@
 //  • config/mail_core.php'ye DOKUNULMAZ: mail_tablolar() / mail_sema_hazir() aynı kalır,
 //    böylece v2 kurulmadan da Mail Merkezi + OGL/Frugro "Mailden al" çalışmaya devam eder.
 //  • Yalnız EKLER: 2 yeni tablo + mevcut tablolara NULL'lanabilir / DEFAULT'lu kolonlar +
-//    indeksler + tek veri adımı (sahipsiz hesaba sahip yazma). Hiçbir kolon/tablo/satır SİLİNMEZ
-//    (mail_account_users ve satırları yerinde kalır; artık kullanılmaz).
+//    indeksler. Veri adımı YOK (2026-12-20 şirket içi model: hesap sahibi kavramı yok).
+//    Hiçbir kolon/tablo/satır SİLİNMEZ (mail_account_users ve satırları yerinde kalır; artık kullanılmaz).
 //  • Özellik kodu v2 alanlarını yalnız mail_v2_hazir() / mail_v2_kolon_var() true iken kullanır.
 //  • İndeks anahtarları ≤ 767 bayt (utf8mb4 = 4 bayt/karakter, en kötü satır biçimi).
 //
@@ -80,7 +80,6 @@ function mail_v2_kolonlar(): array
 {
     return [
         'mail_accounts' => [
-            'owner_user_id'  => 'INT NULL DEFAULT NULL',
             'siparis_tara'   => 'TINYINT(1) NOT NULL DEFAULT 0',
             'trash_folder'   => 'VARCHAR(100) NULL DEFAULT NULL',
             'drafts_folder'  => 'VARCHAR(100) NULL DEFAULT NULL',
@@ -109,7 +108,6 @@ function mail_v2_kolonlar(): array
 function mail_v2_indeksler(): array
 {
     return [
-        'idx_ma_owner'    => ['mail_accounts', ['owner_user_id']],
         'idx_mm_fold_del' => ['mail_messages', ['account_id', 'folder', 'deleted_at']],   // 4 + 400 + 8 = 412 bayt
     ];
 }
@@ -187,41 +185,9 @@ function mail_v2_ddl(PDO $pdo, string $ad, string $ddl): void
     if (is_callable($kanca)) $kanca($pdo, $ad, $ddl); else $pdo->exec($ddl);
 }
 
-/** Sahipsiz (owner_user_id NULL) hesap sayısı; kolon/tablo yoksa null. */
-function mail_v2_sahipsiz_sayi(PDO $pdo): ?int
-{
-    if (!mail_v2_kolon_var($pdo, 'mail_accounts', 'owner_user_id')) return null;
-    try {
-        return (int)$pdo->query('SELECT COUNT(*) FROM `mail_accounts` WHERE `owner_user_id` IS NULL')->fetchColumn();
-    } catch (Throwable $e) {
-        return null;
-    }
-}
-
-/**
- * Sahipsiz hesap için yedek sahip: en küçük id'li AKTİF yönetici (user_roles ⨝ roles.slug='admin',
- * is_admin() ile aynı kaynak); yoksa en küçük id'li kullanıcı.
- * @return array{0:?int,1:string} [user_id, kaynak: 'yonetici'|'ilk_kullanici'|'yok']
- */
-function mail_v2_yedek_sahip(PDO $pdo): array
-{
-    try {
-        $id = $pdo->query("SELECT MIN(ur.user_id) FROM user_roles ur
-                           JOIN roles r ON r.id = ur.role_id
-                           JOIN users u ON u.id = ur.user_id
-                           WHERE r.slug = 'admin' AND u.is_active = 1")->fetchColumn();
-        if ($id !== false && $id !== null) return [(int)$id, 'yonetici'];
-    } catch (Throwable $e) { /* rol tabloları yoksa sonraki yedeğe düş */ }
-    try {
-        $id = $pdo->query('SELECT MIN(id) FROM users')->fetchColumn();
-        if ($id !== false && $id !== null) return [(int)$id, 'ilk_kullanici'];
-    } catch (Throwable $e) { /* users yoksa sahip atanamaz */ }
-    return [null, 'yok'];
-}
-
 /**
  * İDEMPOTENT. YALNIZ migrate.php (admin, CSRF, audit) çağırır.
- * Sıra: önkoşul (temel mail tabloları) → yeni tablolar → yeni kolonlar → indeksler → sahip veri adımı.
+ * Sıra: önkoşul (temel mail tabloları) → yeni tablolar → yeni kolonlar → indeksler.
  * @return list<array{tablo:string,durum:string,mesaj:string}> durum: var | olusturuldu | guncellendi | hata
  */
 function mail_v2_migrate(PDO $pdo): array
@@ -292,49 +258,12 @@ function mail_v2_migrate(PDO $pdo): array
         }
     }
 
-    // Veri adımı (sahip kararı): mevcut hesap = EKLEYENİN (created_by). Ekleyen yoksa en küçük id'li
-    // aktif yönetici (yoksa ilk kullanıcı). Yalnız owner_user_id NULL satırlar; iki kez çalışması zararsız.
-    $ad = 'mail_accounts.owner_user_id (sahip)';
-    if (mail_v2_kolon_var($pdo, 'mail_accounts', 'owner_user_id')) {
-        try {
-            $ekleyen = $pdo->exec('UPDATE `mail_accounts` SET `owner_user_id` = `created_by`
-                                   WHERE `owner_user_id` IS NULL AND `created_by` IS NOT NULL');
-            $ekleyen = (int)$ekleyen;
-            $yedekSayi = 0; $yedekNot = '';
-            if ((int)mail_v2_sahipsiz_sayi($pdo) > 0) {
-                [$uid, $kaynak] = mail_v2_yedek_sahip($pdo);
-                if ($uid !== null) {
-                    $st = $pdo->prepare('UPDATE `mail_accounts` SET `owner_user_id` = ? WHERE `owner_user_id` IS NULL');
-                    $st->execute([$uid]);
-                    $yedekSayi = $st->rowCount();
-                    $yedekNot = $kaynak === 'yonetici'
-                        ? " {$yedekSayi} hesap (ekleyeni yok) yöneticiye (#{$uid}) atandı."
-                        : " {$yedekSayi} hesap (ekleyeni yok, yönetici bulunamadı) ilk kullanıcıya (#{$uid}) atandı.";
-                }
-            }
-            $kalan = (int)mail_v2_sahipsiz_sayi($pdo);
-            if ($ekleyen === 0 && $yedekSayi === 0) {
-                $rapor[] = $kalan === 0
-                    ? ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Sahipsiz hesap yok.']
-                    : ['tablo' => $ad, 'durum' => 'hata', 'mesaj' => "{$kalan} hesaba sahip atanamadı (kullanıcı bulunamadı)."];
-            } else {
-                $rapor[] = ['tablo' => $ad, 'durum' => $kalan === 0 ? 'guncellendi' : 'hata',
-                            'mesaj' => ($ekleyen > 0 ? "{$ekleyen} hesap ekleyenine atandı." : '') . $yedekNot
-                                     . ($kalan > 0 ? " {$kalan} hesap hâlâ sahipsiz." : '')];
-            }
-        } catch (Throwable $e) {
-            $hataKaydi($ad, $e);
-            $rapor[] = ['tablo' => $ad, 'durum' => 'hata', 'mesaj' => 'Sahip ataması yapılamadı (ayrıntı sunucu günlüğünde).'];
-        }
-    } else {
-        $rapor[] = ['tablo' => $ad, 'durum' => 'hata', 'mesaj' => 'owner_user_id kolonu yok; sahip ataması atlandı.'];
-    }
     return $rapor;
 }
 
 /**
  * migrate.php kartı için durum satırları (salt okunur).
- * @return list<array{ad:string,tur:string,ok:bool}> tur: tablo | kolon | indeks | veri
+ * @return list<array{ad:string,tur:string,ok:bool}> tur: tablo | kolon | indeks
  */
 function mail_v2_durum(PDO $pdo): array
 {
@@ -350,8 +279,6 @@ function mail_v2_durum(PDO $pdo): array
     foreach (mail_v2_indeksler() as $indeks => [$tablo]) {
         $s[] = ['ad' => $tablo . ' › ' . $indeks, 'tur' => 'indeks', 'ok' => mail_v2_indeks_var($pdo, $tablo, $indeks)];
     }
-    $sahipsiz = mail_v2_sahipsiz_sayi($pdo);
-    $s[] = ['ad' => 'Sahipsiz hesap' . ($sahipsiz ? " ({$sahipsiz})" : ''), 'tur' => 'veri', 'ok' => $sahipsiz === 0];
     return $s;
 }
 
@@ -365,6 +292,5 @@ function mail_v2_sql_listesi(): array
     foreach (mail_v2_indeksler() as $indeks => [$tablo, $kolonlar]) {
         $l[] = 'CREATE INDEX `' . $indeks . '` ON `' . $tablo . '` (`' . implode('`, `', $kolonlar) . '`)';
     }
-    $l[] = 'UPDATE `mail_accounts` SET `owner_user_id` = `created_by` WHERE `owner_user_id` IS NULL AND `created_by` IS NOT NULL';
     return $l;
 }

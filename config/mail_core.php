@@ -5,7 +5,8 @@
 // İçerik: şema (tablolar/migrate/sema_hazir), kimlik bilgisi şifreleme
 // (AES-256-GCM + AAD), sır maskeleme, hesap deposu (CRUD + kullanıcı ACL).
 // IMAP/SMTP/MIME YOK — onlar ayrı dosyalarda.
-// v2 (2026-12-19, sahip kararı): KİŞİSEL hesap modeli — mail_kisisel_mi(); her kullanıcı yalnız kendi hesabını görür/yönetir.
+// ŞİRKET İÇİ model (sahip kararı 2026-12-20): hesapları YALNIZ yönetici (can_mail('admin')) ekler/düzenler; Roller'de mail.read
+// izni olan HERKES tüm AKTİF hesapları görür (hesap başına kullanıcı ataması YOK). 2026-12-19'daki kişisel model geri alındı.
 //
 // Kurallar (docs/MAIL_CENTER_AGENT_BRIDGE.md):
 //  • Tablolar YALNIZ migrate.php kartından kurulur (mail_migrate()); hiçbir
@@ -22,8 +23,8 @@ const MAIL_BLOB_SURUM   = 'v1';
 const MAIL_SIFRE_ALANLARI = ['imap_pass', 'smtp_pass'];
 const MAIL_IMZA_MAX = 2000;   // v2: hesap imzası (düz metin) en çok karakter
 
-// Webmail v2 şeması (kişisel hesap modeli, sipariş taraması, imza, klasörler): kolonlar YALNIZ migrate.php kartıyla kurulur.
-// Dosya/kolon yoksa her şey ESKİ davranışla çalışır (mail_kisisel_mi() false).
+// Webmail v2 şeması (sipariş taraması işareti, imza, klasörler): kolonlar YALNIZ migrate.php kartıyla kurulur.
+// Dosya/kolon yoksa bu özellikler kapalıdır (mail_hesap_v2_mi() false); görünürlük modeli şemadan BAĞIMSIZDIR.
 if (is_file(__DIR__ . '/mail_v2_sema.php')) require_once __DIR__ . '/mail_v2_sema.php';
 
 // ── ŞEMA ────────────────────────────────────────────────────────────────
@@ -442,41 +443,39 @@ function require_mail(string $perm): void
 
 // ── GÖRÜNÜRLÜK (hesap ACL — fail-closed) ───────────────────────────────
 
-/** Tüm hesapları yöneten kullanıcı mı (admin ya da mail.admin). v2 (kişisel model) görünürlüğünde KULLANILMAZ. */
+/** Tüm hesapları yöneten kullanıcı mı (admin ya da mail.admin). Görünürlükte TÜM hesaplar (pasif dahil). */
 function mail_tum_hesaplar_mi(): bool
 {
     return function_exists('can_mail') && can_mail('admin');
 }
 
 /**
- * v2 KİŞİSEL hesap modeli açık mı (sahip kararı 2026-12-19): mail_accounts.owner_user_id + siparis_tara kolonları kurulu
- * (config/mail_v2_sema.php, migrate.php kartı). Açıkken her kullanıcı YALNIZ kendi eklediği hesapları görür/yönetir; yönetici
- * (is_admin / mail.admin) BAŞKASININ kutusunu GÖRMEZ; mail_account_users atamaları kullanılmaz. Kapalıyken eski (atama) model.
+ * v2 hesap kolonları kurulu mu (migrate.php › "Mail Merkezi — Webmail (v2)"): "Sipariş taramasına aç" işareti (siparis_tara)
+ * ve hesap imzası. Görünürlük modelini DEĞİŞTİRMEZ — model her durumda şirket içidir (sahip kararı 2026-12-20);
+ * Hesap sahibi kavramı yoktur (v2 şeması owner_user_id eklemez).
  */
-function mail_kisisel_mi(?PDO $pdo = null): bool
+function mail_hesap_v2_mi(?PDO $pdo = null): bool
 {
     if (!function_exists('mail_v2_kolon_var')) return false;
     try {
-        $pdo = $pdo ?? db();
-        return mail_v2_kolon_var($pdo, 'mail_accounts', 'owner_user_id') && mail_v2_kolon_var($pdo, 'mail_accounts', 'siparis_tara');
+        return mail_v2_kolon_var($pdo ?? db(), 'mail_accounts', 'siparis_tara');
     } catch (Throwable $e) {
         return false;
     }
 }
 
-/** v2 hesap kolonu var mı (signature vb.; kişisel model kapalıyken hep false). */
+/** v2 hesap kolonu var mı (signature vb.; v2 şeması yokken hep false). */
 function mail_hesap_kolon_var(PDO $pdo, string $kolon): bool
 {
-    if (!mail_kisisel_mi($pdo)) return false;
+    if (!mail_hesap_v2_mi($pdo)) return false;
     try { return mail_v2_kolon_var($pdo, 'mail_accounts', $kolon); } catch (Throwable $e) { return false; }
 }
 
 /**
- * Kullanıcının görebildiği hesap id'leri.
- *  • v2 (kişisel): YALNIZ sahibi olduğu hesaplar (owner_user_id = kullanıcı), PASİF dahil (sahibi yeniden açabilsin).
- *    Yönetici de yalnız KENDİ hesaplarını görür ($yonetici yok sayılır).
- *  • Eski model: yönetici hepsi; diğerleri YALNIZ mail_account_users'ta atanmış + AKTİF hesaplar (satır yoksa boş = fail-closed).
- * Okuma yetkisi (can_mail('read')) AYRICA denetlenir — bu fonksiyon yalnız kapsamdır.
+ * Kullanıcının görebildiği hesap id'leri — ŞİRKET İÇİ model (sahip kararı 2026-12-20):
+ *  • Yönetici (can_mail('admin')): TÜM hesaplar (pasif dahil; yeniden açabilsin).
+ *  • Diğerleri: Roller'de mail.read varsa TÜM AKTİF hesaplar; yoksa boş (fail-closed). Hesap başına atama YOK.
+ * $userId oturumdaki kullanıcıdır (izin can_mail() ile oturumdan okunur); geçersiz id → boş.
  * @return list<int>
  */
 function mail_gorunur_hesap_idleri(int $userId, ?PDO $pdo = null, ?bool $yonetici = null): array
@@ -484,22 +483,12 @@ function mail_gorunur_hesap_idleri(int $userId, ?PDO $pdo = null, ?bool $yonetic
     $pdo = $pdo ?? db();
     if (!mail_tablo_var($pdo, 'mail_accounts')) return [];
     try {
-        if (mail_kisisel_mi($pdo)) {
-            if ($userId <= 0) return [];
-            $st = $pdo->prepare('SELECT id FROM mail_accounts WHERE owner_user_id = ? ORDER BY id');
-            $st->execute([$userId]);
-            return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
-        }
         $yonetici = $yonetici ?? mail_tum_hesaplar_mi();
         if ($yonetici) {
             return array_map('intval', $pdo->query("SELECT id FROM mail_accounts ORDER BY id")->fetchAll(PDO::FETCH_COLUMN));
         }
-        if (!mail_tablo_var($pdo, 'mail_account_users')) return [];
-        $st = $pdo->prepare("SELECT a.id FROM mail_accounts a
-            JOIN mail_account_users u ON u.account_id = a.id
-            WHERE u.user_id = ? AND a.is_active = 1 ORDER BY a.id");
-        $st->execute([$userId]);
-        return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+        if ($userId <= 0 || !function_exists('can_mail') || !can_mail('read')) return [];
+        return array_map('intval', $pdo->query("SELECT id FROM mail_accounts WHERE is_active = 1 ORDER BY id")->fetchAll(PDO::FETCH_COLUMN));
     } catch (PDOException $e) {
         return [];
     }
@@ -511,33 +500,17 @@ function mail_hesap_gorunur_mu(int $hesapId, int $userId, ?PDO $pdo = null, ?boo
 }
 
 /**
- * Hesabın sahibi bu kullanıcı mı? v2: owner_user_id = $uid (yönetici ayrıcalığı YOK).
- * Eski model (sahip kolonu yok): hesabı görebiliyorsa sahip sayılır (mail_hesap_gorunur_mu) — eski davranış korunur.
- */
-function mail_hesap_sahibi_mi(PDO $pdo, int $hesapId, int $uid): bool
-{
-    if ($hesapId <= 0 || $uid <= 0) return false;
-    if (!mail_kisisel_mi($pdo)) return mail_hesap_gorunur_mu($hesapId, $uid, $pdo);
-    try {
-        $st = $pdo->prepare('SELECT 1 FROM mail_accounts WHERE id = ? AND owner_user_id = ?');
-        $st->execute([$hesapId, $uid]);
-        return (bool)$st->fetchColumn();
-    } catch (Throwable $e) {
-        return false;
-    }
-}
-
-/**
  * OGL / Frugro "Mailden al" + cron otomatik sipariş taramasının okuyabileceği hesaplar — taramayı KİMİN başlattığından BAĞIMSIZ.
- *  • v2: AKTİF ve sahibinin "Sipariş taramasına aç" işaretlediği hesaplar (siparis_tara = 1).
- *  • Eski model: tüm AKTİF hesaplar (sipariş ayarındaki seçim ayrıca uygulanır).
+ *  • v2 şeması: AKTİF ve yöneticinin "Sipariş taramasına aç" işaretlediği hesaplar (siparis_tara = 1) — OTOMATİK taranır,
+ *    sipariş ayarlarında ayrıca kutu seçilmez (sahip kararı 2026-12-20).
+ *  • v2 öncesi: tüm AKTİF hesaplar (sipariş ayarındaki kutu seçimi ayrıca uygulanır).
  * @return list<int>
  */
 function mail_siparis_hesap_idleri(PDO $pdo): array
 {
     try {
         if (!mail_tablo_var($pdo, 'mail_accounts')) return [];
-        $sql = mail_kisisel_mi($pdo)
+        $sql = mail_hesap_v2_mi($pdo)
             ? 'SELECT id FROM mail_accounts WHERE is_active = 1 AND siparis_tara = 1 ORDER BY id'
             : 'SELECT id FROM mail_accounts WHERE is_active = 1 ORDER BY id';
         return array_map('intval', $pdo->query($sql)->fetchAll(PDO::FETCH_COLUMN));
@@ -576,7 +549,7 @@ function mail_hesap_dogrula(array $in, bool $yeni): array
         'target_lang'   => strtolower($s('target_lang', 10)) ?: 'tr',
         'imap_pass'     => (string)($in['imap_pass'] ?? ''),
         'smtp_pass'     => (string)($in['smtp_pass'] ?? ''),
-        // v2 (kişisel model): yalnız kolon kuruluysa yazılır (mail_hesap_kaydet karar verir). İmza düz metin; Türkçe büyütülmez (giden mail metni istisnası).
+        // v2: yalnız kolon kuruluysa yazılır (mail_hesap_kaydet karar verir). İmza düz metin; Türkçe büyütülmez (giden mail metni istisnası).
         'siparis_tara'  => !empty($in['siparis_tara']) ? 1 : 0,
         'signature'     => mb_substr(str_replace(["\r\n", "\r"], "\n", rtrim((string)($in['signature'] ?? ''))), 0, MAIL_IMZA_MAX),
     ];
@@ -608,10 +581,7 @@ function mail_hesap_kaydet(array $in, ?int $id, ?int $userId, ?PDO $pdo = null):
     $pdo = $pdo ?? db();
     if (!mail_sema_hazir($pdo)) return ['ok' => false, 'id' => 0, 'hatalar' => ['Mail tabloları kurulu değil (migrate.php).']];
     if (!mail_crypto_hazir()) return ['ok' => false, 'id' => 0, 'hatalar' => ['MAIL_MASTER_KEY tanımlı/geçerli değil — şifre saklanamaz.']];
-    $kisisel = mail_kisisel_mi($pdo);
-    // v2: yalnız SAHİBİ düzenler (yönetici dahil başkasının hesabı "bulunamadı" — varlığı bile sızmaz); sahipsiz yeni hesap açılmaz.
-    if ($kisisel && $id !== null && ($userId === null || !mail_hesap_sahibi_mi($pdo, $id, $userId))) return ['ok' => false, 'id' => 0, 'hatalar' => ['Hesap bulunamadı.']];
-    if ($kisisel && $id === null && ($userId === null || $userId <= 0)) return ['ok' => false, 'id' => 0, 'hatalar' => ['Hesap sahibi belirlenemedi.']];
+    $v2 = mail_hesap_v2_mi($pdo);   // yetki (yalnız yönetici) çağıranda: mail_hesaplar.php require_mail('admin')
     $d = mail_hesap_dogrula($in, $id === null);
     if (!$d['ok']) return ['ok' => false, 'id' => 0, 'hatalar' => $d['hatalar']];
     $v = $d['veri'];
@@ -621,7 +591,7 @@ function mail_hesap_kaydet(array $in, ?int $id, ?int $userId, ?PDO $pdo = null):
         'smtp_host','smtp_port','smtp_security','smtp_user','reply_to','sync_folder','sent_folder',
         'append_sent','initial_days','translate_enabled','target_lang'];
     $nullable = ['display_name','reply_to','sent_folder'];
-    if ($kisisel) {
+    if ($v2) {
         $alanlar[] = 'siparis_tara';
         if (mail_hesap_kolon_var($pdo, 'signature')) { $alanlar[] = 'signature'; $nullable[] = 'signature'; }
     }
@@ -643,7 +613,7 @@ function mail_hesap_kaydet(array $in, ?int $id, ?int $userId, ?PDO $pdo = null):
         }
     }
 
-    $own = !$pdo->inTransaction();   // çağıran (mail_hesaplar.php) kayıt + kullanıcı atamasını TEK transaction'da tutabilir
+    $own = !$pdo->inTransaction();   // çağıran açık bir transaction içindeyse onu kullanır
     try {
         if ($own) $pdo->beginTransaction();
         if ($id === null) {
@@ -651,7 +621,6 @@ function mail_hesap_kaydet(array $in, ?int $id, ?int $userId, ?PDO $pdo = null):
             $vals = [];
             foreach ($cols as $c) $vals[] = (in_array($c, $nullable, true) && $v[$c] === '') ? null : $v[$c];
             $cols[] = 'created_by'; $ph[] = '?'; $vals[] = $userId;
-            if ($kisisel) { $cols[] = 'owner_user_id'; $ph[] = '?'; $vals[] = $userId; }   // v2: hesabı ekleyen = sahibi (yalnız o görür)
             $pdo->prepare('INSERT INTO mail_accounts (' . implode(',', $cols) . ') VALUES (' . implode(',', $ph) . ')')->execute($vals);
             $id = (int)$pdo->lastInsertId();
         } else {
@@ -659,11 +628,9 @@ function mail_hesap_kaydet(array $in, ?int $id, ?int $userId, ?PDO $pdo = null):
             foreach ($alanlar as $c) { $set[] = "$c = ?"; $vals[] = (in_array($c, $nullable, true) && $v[$c] === '') ? null : $v[$c]; }
             $set[] = 'updated_at = ?'; $vals[] = date('Y-m-d H:i:s');
             $vals[] = $id;
-            $sahipKosul = '';
-            if ($kisisel) { $sahipKosul = ' AND owner_user_id = ?'; $vals[] = $userId; }   // yarış/IDOR: güncelleme de sahiple sınırlı
-            $st = $pdo->prepare('UPDATE mail_accounts SET ' . implode(', ', $set) . ' WHERE id = ?' . $sahipKosul);
+            $st = $pdo->prepare('UPDATE mail_accounts SET ' . implode(', ', $set) . ' WHERE id = ?');
             $st->execute($vals);
-            $var = $pdo->prepare('SELECT 1 FROM mail_accounts WHERE id = ?' . $sahipKosul); $var->execute($kisisel ? [$id, $userId] : [$id]);
+            $var = $pdo->prepare('SELECT 1 FROM mail_accounts WHERE id = ?'); $var->execute([$id]);
             if (!$var->fetchColumn()) { if ($own) $pdo->rollBack(); return ['ok' => false, 'id' => 0, 'hatalar' => ['Hesap bulunamadı.']]; }
         }
         foreach (MAIL_SIFRE_ALANLARI as $a) {
@@ -717,10 +684,10 @@ function mail_hesap_goster(int $id, ?PDO $pdo = null): ?array
 }
 
 /** Audit'e yazılabilen (SIRSIZ) hesap alanları: değişimin eski→yeni farkı. Parola/anahtar alanları KASTEN yok. */
-// v2: owner_user_id + siparis_tara eklendi; imza METNİ audit'e yazılmaz (kişisel içerik) — mail_hesaplar.php yalnız "imza_degisti" bayrağı yazar.
+// v2: siparis_tara eklendi; imza METNİ audit'e yazılmaz — mail_hesaplar.php yalnız "imza_degisti" bayrağı yazar.
 const MAIL_HESAP_AUDIT_ALANLARI = ['label', 'email', 'display_name', 'reply_to', 'imap_host', 'imap_port', 'imap_security', 'imap_user',
     'smtp_host', 'smtp_port', 'smtp_security', 'smtp_user', 'sync_folder', 'sent_folder', 'append_sent', 'initial_days', 'translate_enabled', 'target_lang',
-    'owner_user_id', 'siparis_tara'];
+    'siparis_tara'];
 
 /**
  * mail_hesap_goster() satırlarından yalnız DEĞİŞEN şifresiz alanları çıkarır.
@@ -739,36 +706,7 @@ function mail_hesap_audit_fark(?array $eski, ?array $yeni): array
     return ['eski' => $e, 'yeni' => $y];
 }
 
-/**
- * Hesaba erişecek kullanıcıların TAM listesini değiştirir (yalnız mail.admin çağırır; ESKİ model).
- * v2 (kişisel model): atamalar KULLANILMAZ — hiçbir şey yazılmaz (tablo silinmez, eski satırlar dokunulmadan kalır).
- */
-function mail_hesap_kullanici_ata(int $hesapId, array $userIds, ?PDO $pdo = null): void
-{
-    $pdo = $pdo ?? db();
-    if (mail_kisisel_mi($pdo)) return;
-    $ids = array_values(array_unique(array_filter(array_map('intval', $userIds), static fn($i) => $i > 0)));
-    $own = !$pdo->inTransaction();
-    if ($own) $pdo->beginTransaction();
-    try {
-        $pdo->prepare('DELETE FROM mail_account_users WHERE account_id = ?')->execute([$hesapId]);
-        $ins = $pdo->prepare('INSERT INTO mail_account_users (account_id, user_id) VALUES (?, ?)');
-        foreach ($ids as $u) $ins->execute([$hesapId, $u]);
-        if ($own) $pdo->commit();
-    } catch (Throwable $e) {
-        if ($own && $pdo->inTransaction()) $pdo->rollBack();
-        throw $e;
-    }
-}
-
-/** @return list<int> */
-function mail_hesap_kullanicilari(int $hesapId, ?PDO $pdo = null): array
-{
-    $pdo = $pdo ?? db();
-    $st = $pdo->prepare('SELECT user_id FROM mail_account_users WHERE account_id = ? ORDER BY user_id');
-    $st->execute([$hesapId]);
-    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
-}
+// mail_account_users (hesap başına kullanıcı ataması) şirket içi modelde (2026-12-20) KULLANILMAZ: tablo silinmez, okunmaz/yazılmaz.
 
 /**
  * Gelen kutusu sorgularına eklenen SQL parçası: hesabın GÖNDERİLENLER klasöründen okunmuş satırları (mail_messages.folder = hesabın
@@ -831,13 +769,11 @@ function mail_okunmamis_sayilari(int $userId, ?PDO $pdo = null, ?bool $yonetici 
     $ids = mail_gorunur_hesap_idleri($userId, $pdo, $yonetici);
     if ($ids === [] || !mail_tablo_var($pdo, 'mail_messages')) return [];
     try {
-        $sayilan = $ids;
-        if (mail_kisisel_mi($pdo)) {   // v2: rozetle (mail_gorunur_say) aynı kapsam — PASİF kendi hesabı 0 sayılır
-            $in = implode(',', array_fill(0, count($ids), '?'));
-            $q = $pdo->prepare("SELECT id FROM mail_accounts WHERE is_active = 1 AND id IN ($in) ORDER BY id");
-            $q->execute($ids);
-            $sayilan = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
-        }
+        // rozetle (mail_gorunur_say) aynı kapsam: PASİF hesap (yönetici görür) 0 sayılır
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $q = $pdo->prepare("SELECT id FROM mail_accounts WHERE is_active = 1 AND id IN ($in) ORDER BY id");
+        $q->execute($ids);
+        $sayilan = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
         $out = array_fill_keys($ids, 0);
         if ($sayilan === []) return $out;
         $in = implode(',', array_fill(0, count($sayilan), '?'));
@@ -852,8 +788,7 @@ function mail_okunmamis_sayilari(int $userId, ?PDO $pdo = null, ?bool $yonetici 
 
 /**
  * Görünür hesaplardaki okunmamış mail TOPLAMI — TEK sorgu (her sayfanın kenar çubuğu / alt çubuğu rozeti için).
- * Görünürlük mail_gorunur_hesap_idleri() ile AYNI: yönetici = tüm hesaplar, diğerleri = atanmış + AKTİF hesaplar.
- * v2 (kişisel model): YALNIZ kendi AKTİF hesapları (yönetici dahil).
+ * Görünürlük mail_gorunur_hesap_idleri() ile AYNI; yalnız AKTİF hesaplar sayılır (yönetici de).
  * Tablo yok / hata → 0 (rozet sayfayı ASLA bozmaz). mail_okunmamis_sayilari() toplamıyla birebir eşittir (test denetler).
  */
 function mail_okunmamis_toplam(int $userId, ?PDO $pdo = null, ?bool $yonetici = null): int
@@ -877,21 +812,12 @@ function mail_gorunur_say(string $kosul, array $par, int $userId, ?PDO $pdo, ?bo
     try {
         $pdo = $pdo ?? db();
         $kosul .= mail_gelen_kutusu_sql($pdo);   // v2: yalnız gelen kutusu + silinmemiş (sekme rozetiyle aynı kapsam)
-        if (mail_kisisel_mi($pdo)) {   // v2: yalnız kendi AKTİF hesapları — yönetici ayrıcalığı YOK
-            $st = $pdo->prepare("SELECT COUNT(*) FROM mail_messages WHERE $kosul AND account_id IN
-                (SELECT a.id FROM mail_accounts a WHERE a.owner_user_id = ? AND a.is_active = 1)");
-            $st->execute(array_merge($par, [$userId]));
-            return max(0, (int)$st->fetchColumn());
-        }
-        $yonetici = $yonetici ?? mail_tum_hesaplar_mi();
-        if ($yonetici) {
-            $st = $pdo->prepare("SELECT COUNT(*) FROM mail_messages WHERE $kosul");
-            $st->execute($par);
-        } else {
-            $st = $pdo->prepare("SELECT COUNT(*) FROM mail_messages WHERE $kosul AND account_id IN
-                (SELECT a.id FROM mail_accounts a JOIN mail_account_users u ON u.account_id = a.id WHERE u.user_id = ? AND a.is_active = 1)");
-            $st->execute(array_merge($par, [$userId]));
-        }
+        $ids = mail_gorunur_hesap_idleri($userId, $pdo, $yonetici);   // yönetici: tümü · mail.read: tüm aktifler · diğer: boş
+        if ($ids === []) return 0;
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $st = $pdo->prepare("SELECT COUNT(*) FROM mail_messages WHERE $kosul AND account_id IN
+            (SELECT a.id FROM mail_accounts a WHERE a.is_active = 1 AND a.id IN ($in))");
+        $st->execute(array_merge($par, $ids));
         return max(0, (int)$st->fetchColumn());
     } catch (Throwable $e) {
         return 0;

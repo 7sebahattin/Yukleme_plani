@@ -96,13 +96,13 @@ $h = sayfa_render('mail.php');
 ok('hesap yokken yönetici "Hesap Ekle" görür', str_contains($h, 'Hesap Ekle'));
 $IS_ADMIN = false; $PERMS = ['mail.read']; $UID = 2;
 $h = sayfa_render('mail.php');
-ok('yönetici olmayan (şema öncesi), hesap yoksa "size ait hesap yok", Hesap Ekle YOK', str_contains($h, 'Size ait bir mail hesabı yok') && !str_contains($h, 'Hesap Ekle'));
+ok('yönetici olmayan, hesap yoksa "aktif şirket mail hesabı yok", Hesap Ekle YOK', str_contains($h, 'Henüz aktif bir şirket mail hesabı yok') && !str_contains($h, 'Hesap Ekle'));
 
 // Hesapları yönetici ekler (gerçek sayfa akışı, gerçek CSRF)
 $IS_ADMIN = true; $PERMS = []; $UID = 9;
 $sifreI = 'ImapGizli-7731'; $sifreS = 'SmtpGizli-9942';
 $tok = (function () { ob_start(); $t = csrf_token(); ob_end_clean(); return $t; })();
-$post = ['csrf' => $tok, 'islem' => 'kaydet', 'kullanicilar_gonderildi' => '1', 'kullanicilar' => ['2'],
+$post = ['csrf' => $tok, 'islem' => 'kaydet', 'kullanicilar_gonderildi' => '1', 'kullanicilar' => ['2'],   // eski form alanları yok sayılır
     'label' => '<script>alert(1)</script>Asya', 'email' => 'info@asya.com',
     'imap_host' => 'imap.asya.com', 'imap_port' => '993', 'imap_security' => 'ssl', 'imap_user' => 'info@asya.com', 'imap_pass' => $sifreI,
     'smtp_host' => 'smtp.asya.com', 'smtp_port' => '465', 'smtp_security' => 'ssl', 'smtp_user' => 'info@asya.com', 'smtp_pass' => $sifreS,
@@ -119,7 +119,7 @@ ok('DB\'de şifre şifreli', !str_contains(json_encode($db->query('SELECT * FROM
 $au = $db->query("SELECT action, new_values FROM audit_log WHERE module='mail_accounts'")->fetchAll();
 ok('audit: mail_account_create yazıldı', count($au) === 1 && $au[0]['action'] === 'mail_account_create');
 ok('audit: şifre/değer YOK, yalnız alan adları', !str_contains(json_encode($au), 'Gizli') && str_contains($au[0]['new_values'], 'sifre_degisti'));
-ok('kullanıcı ataması kaydedildi', mail_hesap_kullanicilari(1, $db) === [2]);
+ok('kullanıcı ataması YAZILMAZ (şirket içi model)', (int)$db->query('SELECT COUNT(*) FROM mail_account_users')->fetchColumn() === 0);
 
 $h = sayfa_render('mail_hesaplar.php', ['duzenle' => '1']);
 ok('düzenleme formu "kayıtlı" ipucu gösteriyor, şifre değeri YOK',
@@ -136,20 +136,24 @@ $IS_ADMIN = false; $PERMS = ['mail.read', 'mail.reply', 'mail.send']; $UID = 2;
 $ret = sayfa_render('mail_hesaplar.php');
 ok('mail.read/reply/send sahibi hesap yönetimine giremiyor', str_contains($ret, '__HATA__') && str_contains($ret, 'mail.admin'));
 
-// ACL: user 2 atanmış hesabı görür, başka kullanıcı görmez
+// Şirket içi model: mail.read olan HER kullanıcı aktif hesabı görür; izni olmayan giremez
 $h = sayfa_render('mail.php');
-ok('atanan kullanıcı hesabını görüyor (etiket kaçırılmış)', str_contains($h, 'info@asya.com') && str_contains($h, '&lt;script&gt;') && !str_contains($h, '<script>alert'));
+ok('mail.read kullanıcı (2) hesabı görüyor (etiket kaçırılmış)', str_contains($h, 'info@asya.com') && str_contains($h, '&lt;script&gt;') && !str_contains($h, '<script>alert'));
 $UID = 3;
 $h = sayfa_render('mail.php');
-ok('atanmamış kullanıcı hesabı GÖRMÜYOR (IDOR)', !str_contains($h, 'info@asya.com') && str_contains($h, 'Size ait bir mail hesabı yok'));
+ok('başka mail.read kullanıcı (3) de aynı hesabı görüyor (atama yok)', str_contains($h, 'info@asya.com'));
+$PERMS = ['dashboard.read'];
+$h = sayfa_render('mail.php');
+ok('mail.read olmayan kullanıcı mail ekranına giremez', str_starts_with($h, '__HATA__') && str_contains($h, 'mail.read'));
+$PERMS = ['mail.read', 'mail.reply', 'mail.send'];
 
 echo "\n=== 4. Webmail: liste, okuyucu, ACL, GET yan etkisiz ===\n";
 mail_test_anahtar_kur();
 $IS_ADMIN = false; $PERMS = ['mail.read', 'mail.reply']; $UID = 2;
 $db->exec("UPDATE mail_accounts SET is_active = 1");
-mail_hesap_kullanici_ata(1, [2], $db);
 $yeni = mail_hesap_kaydet(['label' => 'Gizli Hesap', 'email' => 'gizli@asya.com', 'imap_host' => 'i.t.com', 'imap_user' => 'g', 'imap_pass' => 'p-g-1', 'smtp_host' => 's.t.com', 'smtp_user' => 'g', 'smtp_pass' => 'p-g-2'], null, 1, $db);
 $gizliHesap = $yeni['id'];
+$db->exec("UPDATE mail_accounts SET is_active = 0 WHERE id = $gizliHesap");   // PASİF hesap: yönetici olmayana görünmez (IDOR testleri)
 $ins = $db->prepare("INSERT INTO mail_messages (account_id, folder, uidvalidity, uid, message_id_hash, subject, from_name, from_addr, received_at, body_text, is_read, to_addrs, cc_addrs, body_html_safe)
     VALUES (?, 'INBOX', 1, ?, ?, ?, ?, 'x@y.com', '2026-10-05 10:00:00', ?, 0, '[]', '[]', ?)");
 $ins->execute([1, 1, sha1('m1'), '<b>Kalın</b> konu & "tırnak"', '<i>Gönderen</i>', 'Merhaba gövde', null]);
@@ -280,6 +284,7 @@ $db->exec("UPDATE mail_outbox SET status = 'unknown' WHERE id = $tid");
 $h = sayfa_render('mail.php', ['o' => (string)$tid]);
 ok('unknown: Message-ID tanı için görünür, Gönderildi/Gönderilmedi data-onay taşır (inline onclick yok)', str_contains($h, '&lt;x@asya.com&gt;') && substr_count($h, 'data-onay=') >= 2 && !str_contains(substr($h, (int)strpos($h, '<section class="mail-okuyucu')), 'onclick='));
 $yabanci = mail_hesap_kaydet(['label' => 'Yabancı', 'email' => 'yabanci@asya.com', 'imap_host' => 'i.t.com', 'imap_user' => 'g', 'imap_pass' => 'p-g-1', 'smtp_host' => 's.t.com', 'smtp_user' => 'g', 'smtp_pass' => 'p-g-2'], null, 1, $db)['id'];
+$db->exec("UPDATE mail_accounts SET is_active = 0 WHERE id = $yabanci");   // pasif: yönetici olmayana görünmez
 $db->prepare("INSERT INTO mail_outbox (account_id, idempotency_key, status, to_addr, subject, body_tr, body_out, created_at) VALUES (?, ?, 'failed', 'z@z.com', 'YABANCI HESAP CEVABI', 'gizli', 'gizli', '2026-10-06 10:00:00')")->execute([$yabanci, bin2hex(random_bytes(16))]);
 $yo = (int)$db->lastInsertId();
 $h = sayfa_render('mail.php', ['o' => (string)$yo]);
@@ -376,7 +381,7 @@ sayfa_render('mail_hesaplar.php', [], ['hedef' => 'x'] + $pas);
 ok('[durum] geçersiz hedef etkisiz', $durum(1) === 1);
 $h = sayfa_render('mail_hesaplar.php');
 ok('[durum] "Pasifleştir" data-onay taşır, "Aktifleştir" taşımaz (aktif hesap)', (bool)preg_match('/value="0">\s*<button class="btn" type="submit" data-onay="Hesap pasifleştirilsin mi/', $h));
-// kaydet: PRG + audit farkı (yalnız şifresiz alanlar, değer eski→yeni) + erişim farkı
+// kaydet: PRG + audit farkı (yalnız şifresiz alanlar, değer eski→yeni); eski 'kullanicilar' alanları yok sayılır
 $once = $db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'mail_account_update'")->fetchColumn();
 $duz = ['csrf' => $tok, 'islem' => 'kaydet', 'id' => '1', 'kullanicilar_gonderildi' => '1', 'kullanicilar' => ['3'],
     'label' => 'Asya Yeni Etiket', 'email' => 'info@asya.com', 'imap_host' => 'imap.asya.com', 'imap_port' => '993', 'imap_security' => 'ssl', 'imap_user' => 'info@asya.com',
@@ -389,18 +394,16 @@ ok('[audit] update: değişen alanlar eski→yeni (initial_days 30→45, reply_t
     && str_contains($au['old_values'], '"initial_days":"30"') && str_contains($au['new_values'], '"initial_days":"45"') && str_contains($au['old_values'], '"reply_to":""')
     && str_contains($au['new_values'], '"reply_to":"cevap@asya.com"') && str_contains($au['new_values'], '"label":"Asya Yeni Etiket"'), json_encode($au));
 ok('[audit] update: değişmeyen alan YOK (imap_host aynı), ŞİFRE değeri YOK, yalnız sifre_degisti', !str_contains($au['new_values'], 'imap_host') && !str_contains($au['old_values'] . $au['new_values'], 'YeniImapSir') && str_contains($au['new_values'], '"sifre_degisti":["imap_pass"]'));
-ok('[audit] update: erişim farkı eklenen/çıkarılan kullanıcı id (2 çıktı, 3 girdi)', str_contains($au['new_values'], '"erisim":{"eklenen":[3],"cikarilan":[2]}'), $au['new_values']);
-ok('[kaydet] erişim ataması kayıtla birlikte yazıldı', mail_hesap_kullanicilari(1, $db) === [3]);
+ok('[audit] update: erişim (atama) alanı YOK; atama tablosuna yazılmadı', !str_contains($au['new_values'], 'erisim') && (int)$db->query('SELECT COUNT(*) FROM mail_account_users')->fetchColumn() === 0, $au['new_values']);
 $h = sayfa_render('mail_hesaplar.php', ['duzenle' => '1']);
 ok('[kaydet] append_sent işaretli kaydedildi', (bool)preg_match('/name="append_sent" value="1" checked/', $h));
-// Doğrulama hatası: işaretlenmeyen kutu + erişim listesi POST\'tan dolar (DB\'den değil)
+// Doğrulama hatası: işaretlenmeyen kutu POST\'tan dolar (DB\'den değil)
 $bozuk = $duz; $bozuk['imap_host'] = 'http://evil'; unset($bozuk['append_sent']); $bozuk['kullanicilar'] = ['2'];
 $h = sayfa_render('mail_hesaplar.php', ['duzenle' => '1'], $bozuk);
 ok('[form] hata sonrası işareti KALDIRILAN append_sent işaretsiz kalır (DB\'deki 1 geri basılmaz)', str_contains($h, 'sunucu adı geçersiz') && !preg_match('/name="append_sent" value="1" checked/', $h));
-ok('[form] hata sonrası erişim listesi POST\'taki seçimi gösterir (2 işaretli, 3 işaretsiz)', (bool)preg_match('/name="kullanicilar\[\]" value="2" checked/', $h) && !preg_match('/name="kullanicilar\[\]" value="3" checked/', $h));
+ok('[form] kullanıcı ataması listesi YOK (şirket içi model)', !str_contains($h, 'kullanicilar[]') && !str_contains($h, 'Erişebilecek kullanıcılar'));
 ok('[form] hata sonrası düzenleme modu korunur (gizli id)', str_contains($h, 'name="id" value="1"'));
 ok('[form] hata sonrası şifre geri basılmaz', !str_contains($h, 'YeniImapSir'));
-ok('[form] mail.read olmayan kullanıcıya "mail.read yok" rozeti (u3), olanlarda yok (u1 admin, u2 mail.read)', (bool)preg_match('/value="3"[^>]*>\s*Kullanıcı 3\s*<span[^>]*>mail\.read yok</u', $h) && !preg_match('/Kullanıcı 1\s*<span[^>]*>mail\.read yok/u', $h) && !preg_match('/Kullanıcı 2\s*<span[^>]*>mail\.read yok/u', $h));
 ok('[form] #666 sabit renk yok, muted değişkeni', !str_contains((string)file_get_contents($ROOT . '/mail_hesaplar.php'), '#666') && str_contains((string)file_get_contents($ROOT . '/assets/mail.css'), '.mail-ince { color: var(--muted)'));
 $tek = $db->prepare("SELECT COUNT(*) FROM mail_accounts WHERE email = ?");
 $ya = $duz; unset($ya['id']); $ya['email'] = 'yeni-hesap@asya.com'; $ya['imap_pass'] = 'P1'; $ya['smtp_pass'] = 'P2'; $ya['kullanicilar'] = [];
@@ -409,19 +412,18 @@ $tek->execute(['yeni-hesap@asya.com']);
 ok('[kaydet] yeni hesap PRG; refresh simülasyonu "zaten var" hatası verirdi, artık yönlendirme', $r === '__YONLENDIR__mail_hesaplar.php' && (int)$tek->fetchColumn() === 1);
 $ca = $db->query("SELECT new_values FROM audit_log WHERE action = 'mail_account_create' ORDER BY id DESC LIMIT 1")->fetchColumn();
 ok('[audit] create: alanlar yeni değerlerle, şifre değeri YOK', str_contains((string)$ca, '"email":"yeni-hesap@asya.com"') && !str_contains((string)$ca, '"P1"') && !str_contains((string)$ca, '"P2"') && str_contains((string)$ca, 'sifre_degisti'));
-// Tek transaction: atama patlarsa hesap da yazılmaz
+// Atama tablosu yok olsa da hesap kaydı ÇALIŞIR (mail_account_users okunmaz/yazılmaz)
 $db->exec('ALTER TABLE mail_account_users RENAME TO mail_account_users_x');
-$ya2 = $ya; $ya2['email'] = 'atama-patlar@asya.com'; $ya2['kullanicilar'] = ['2'];
+$ya2 = $ya; $ya2['email'] = 'atama-yok@asya.com'; $ya2['kullanicilar'] = ['2'];
 $r = sayfa_render('mail_hesaplar.php', [], $ya2);
 $db->exec('ALTER TABLE mail_account_users_x RENAME TO mail_account_users');
-$tek->execute(['atama-patlar@asya.com']);
-ok('[kaydet] erişim ataması başarısızsa HESAP DA YAZILMAZ (tek transaction)', (int)$tek->fetchColumn() === 0 && str_contains($r, 'Hesap kaydedilemedi'), substr($r, 0, 120));
+$tek->execute(['atama-yok@asya.com']);
+ok('[kaydet] atama tablosu olmasa da hesap yazılır', (int)$tek->fetchColumn() === 1 && $r === '__YONLENDIR__mail_hesaplar.php', substr($r, 0, 120));
 ok('[kaydet] hata sonrası PDO transaction açık kalmadı', !$db->inTransaction());
 
-echo "\n=== 7. Webmail şeması kurulu: klasörler, taşı/sil, kişisel görünürlük ===\n";
+echo "\n=== 7. Webmail şeması kurulu: klasörler, taşı/sil, şirket içi görünürlük ===\n";
 mail_test_v2_kur($db);
-$db->exec("UPDATE mail_accounts SET owner_user_id = 2 WHERE id = 1");      // hesap 1 = kullanıcı 2'nin kutusu
-$db->exec("UPDATE mail_accounts SET owner_user_id = 9 WHERE id <> 1");     // diğerleri yöneticinin (9)
+ok("v2 şeması owner_user_id eklemez (sahip kavramı yok)", !mail_v2_kolon_var($db, "mail_accounts", "owner_user_id"));
 $db->exec("UPDATE mail_accounts SET sync_folder = 'INBOX', sent_folder = 'Sent' WHERE id = 1");
 mail_klasor_kaydet($db, $db->query('SELECT * FROM mail_accounts WHERE id = 1')->fetch(PDO::FETCH_ASSOC), [
     ['ad' => 'INBOX', 'ham' => 'INBOX', 'ayirac' => '/', 'nitelik' => [], 'ozel' => null, 'secilebilir' => true, 'rol' => 'inbox'],
@@ -442,11 +444,11 @@ $db->exec("UPDATE mail_messages SET deleted_at = '2026-12-01 10:00:00' WHERE sub
 $IS_ADMIN = false; $PERMS = ['mail.read', 'mail.reply', 'mail.send']; $UID = 2;
 $h = sayfa_render('mail.php');
 $oglK = (int)$db->query("SELECT id FROM mail_folders WHERE account_id = 1 AND name = 'OGL DE'")->fetchColumn();
-ok('v2: kullanıcı yalnız KENDİ hesabını görür (atama değil sahiplik)', str_contains($h, 'data-hesap="1"') && !str_contains($h, 'data-hesap="' . $gizliHesap . '"') && !str_contains($h, 'GİZLİ HESAP MAİLİ'));
+ok('v2: mail.read tüm AKTİF hesapları görür ; PASİF hesap görünmez', str_contains($h, 'data-hesap="1"') && !str_contains($h, 'data-hesap="' . $gizliHesap . '"') && !str_contains($h, 'GİZLİ HESAP MAİLİ'));
 ok('v2: rol klasörleri (Arşiv · Çöp · Gönderilmiş) + Yıldızlı + özel klasör (OGL DE)', str_contains($h, 'data-filtre="rol:archive"') && str_contains($h, 'data-filtre="rol:trash"') && str_contains($h, 'data-filtre="rol:sent"') && str_contains($h, 'data-filtre="yildiz"') && str_contains($h, 'data-filtre="k' . $oglK . '"') && str_contains($h, '>OGL DE<'));
 ok('v2: Gelen yalnız gelen kutusu klasörü (özel klasör / Çöp / silinmiş YOK)', str_contains($h, 'Kalın') && !str_contains($h, 'OGL KLASÖR MAİLİ') && !str_contains($h, 'ÇÖPTEKİ MAİL') && !str_contains($h, 'SİLİNMİŞ MAİL'));
 ok('v2: toplu işlem çubuğunda Yıldız · Taşı (klasör listesi) · Sil', str_contains($h, 'value="yildiz"') && str_contains($h, 'name="hedef"') && str_contains($h, 'value="tasi"') && str_contains($h, 'value="sil"') && str_contains($h, '>OGL DE</option>'));
-ok('v2: "Hesaplar" bağlantısı yönetici olmayan sahibe de görünür', str_contains($h, 'href="mail_hesaplar.php"'));
+ok('"Hesaplar" bağlantısı yönetici OLMAYANA görünmez (hesapları yalnız yönetici yönetir)', !str_contains($h, 'href="mail_hesaplar.php"'));
 $h = sayfa_render('mail.php', ['k' => (string)$oglK]);
 ok('v2: ?k=<klasör> o klasörün maillerini listeler, başlık klasör adı', str_contains($h, 'OGL KLASÖR MAİLİ') && !str_contains($h, 'Kalın') && (bool)preg_match('/class="mail-liste-baslik">OGL DE/', $h));
 $h = sayfa_render('mail.php', ['f' => 'rol:trash']);
@@ -464,9 +466,9 @@ ok('v2: taşıma planı yalnız görünür hesaptaki maili kapsar, rol → hesab
 ok('v2: "h<id>:ad" hedefi başka hesabın klasörüne taşıyamaz', mail_web_tasima_plani($db, [$mid], [1], 'h' . $gizliHesap . ':INBOX') === [] && mail_web_tasima_plani($db, [$mid], [1], 'h1:YOK') === []);
 $IS_ADMIN = true; $PERMS = []; $UID = 9;
 $h = sayfa_render('mail.php');
-ok('v2: YÖNETİCİ başkasının kutusunu GÖRMEZ (yalnız kendi hesapları)', !str_contains($h, 'data-hesap="1"') && !str_contains($h, 'Kalın') && !str_contains($h, 'OGL KLASÖR MAİLİ'));
+ok('yönetici tüm hesapları görür (pasif dahil) + "Hesaplar" bağlantısı', str_contains($h, 'data-hesap="1"') && str_contains($h, 'data-hesap="' . $gizliHesap . '"') && str_contains($h, 'Kalın') && str_contains($h, 'href="mail_hesaplar.php"'));
 $h = sayfa_render('mail.php', ['m' => (string)$mid]);
-ok('v2: yönetici ?m=<başkasının maili> açamaz', !str_contains($h, 'Merhaba gövde'));
+ok('yönetici her hesabın mailini açar', str_contains($h, 'Merhaba gövde'));
 
 // Anahtar yokken yönetici uyarısı
 putenv('MAIL_MASTER_KEY');

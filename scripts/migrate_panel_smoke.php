@@ -387,22 +387,25 @@ db()->exec("INSERT INTO mail_accounts (label, email, imap_host, imap_user, smtp_
 $r = mig_sayfa();
 ok('temel tablolar varken: kart EKSİK, durum tablosu + form ne=mail_v2', $r['hata'] === null
     && preg_match('/<details class="card mg-kart mg-eksik" id="mail-webmail"[^>]*\sopen\s/', $r['html']) === 1
-    && str_contains($r['html'], 'name="ne" value="mail_v2"') && str_contains($r['html'], 'Webmail Alanlarını Ekle') && str_contains($r['html'], 'mail_accounts.owner_user_id'), (string)$r['hata']);
+    && str_contains($r['html'], 'name="ne" value="mail_v2"') && str_contains($r['html'], 'Webmail Alanlarını Ekle') && str_contains($r['html'], 'mail_accounts.siparis_tara') && !str_contains($r['html'], 'owner_user_id'), (string)$r['hata']);
 $GLOBALS['_mail_v2_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void {
     if (stripos($ddl, 'CREATE TABLE') === 0) { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); return; }
     $p->exec($ddl);
 };
 $r = mig_sayfa(['csrf' => csrf(), 'ne' => 'mail_v2']);
-ok('POST ne=mail_v2: 2 tablo oluşturuldu + kolonlar eklendi + sahip yazıldı, kart açık kalır', $r['hata'] === null
+ok('POST ne=mail_v2: 2 tablo oluşturuldu + kolonlar eklendi (veri adımı yok), kart açık kalır', $r['hata'] === null
     && str_contains($r['html'], 'mail_folders: olusturuldu') && str_contains($r['html'], 'mail_outbox_ekler: olusturuldu')
-    && str_contains($r['html'], 'mail_accounts.owner_user_id: olusturuldu') && str_contains($r['html'], 'guncellendi')
+    && str_contains($r['html'], 'mail_accounts.siparis_tara: olusturuldu') && !str_contains($r['html'], 'guncellendi')
     && preg_match('/id="mail-webmail"[^>]*\sopen\s/', $r['html']) === 1, (string)$r['hata']);
-ok('veri: mail_v2_hazir true; hesap sahibi = ekleyen (#7)', mail_v2_hazir(db()) && (int)db()->query('SELECT owner_user_id FROM mail_accounts')->fetchColumn() === 7);
+ok('veri: mail_v2_hazir true; owner_user_id kolonu eklenmedi', mail_v2_hazir(db()) && !mail_v2_kolon_var(db(), 'mail_accounts', 'owner_user_id'));
 ok('kaynak: oluşturulan her öğe audit_log_event(migrate, mail_v2) ile kaydedilir', str_contains($kaynak, "audit_log_event('migrate', 'mail_v2', null, null,"));
 $r = mig_sayfa();
 ok('sonraki GET: mail-webmail kartı HAZIR (kapalı, ✓)', preg_match('/<details class="card mg-kart mg-hazir" id="mail-webmail" style=/', $r['html']) === 1, (string)$r['hata']);
+db()->exec("INSERT INTO mail_accounts (label, email, imap_host, imap_user, smtp_host, smtp_user, created_by) VALUES ('H2', 'h2@ornek.test', 'i', 'u', 's', 'u', 3)");
+$r = mig_sayfa();
+ok('yeni hesap eklendikten sonra kart HÂLÂ hazır (sahipsiz hesap durumu yok)', preg_match('/<details class="card mg-kart mg-hazir" id="mail-webmail" style=/', $r['html']) === 1 && !str_contains($r['html'], 'Sahipsiz'), (string)$r['hata']);
 $r = mig_sayfa(['csrf' => csrf(), 'ne' => 'mail_v2']);
-ok('ikinci POST: hiçbir şey yeniden kurulmaz (idempotent)', $r['hata'] === null && !str_contains($r['html'], ': olusturuldu') && str_contains($r['html'], 'mail_folders: var') && str_contains($r['html'], 'Sahipsiz hesap yok'));
+ok('ikinci POST: hiçbir şey yeniden kurulmaz (idempotent)', $r['hata'] === null && !str_contains($r['html'], ': olusturuldu') && str_contains($r['html'], 'mail_folders: var') && !str_contains($r['html'], 'guncellendi'));
 unset($GLOBALS['_mail_v2_ddl_calistir']);
 
 siparis_test_bitir();

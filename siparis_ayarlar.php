@@ -211,16 +211,24 @@ $profilVeri = function (array $p): array {
     <?php if (!$mailHazir): ?>
       <p class="sip-bilgi" role="note">Mail sorgusu kurulu değil: Mail Merkezi tabloları, MAIL_MASTER_KEY ve Hal Kayıt ayar tablosu (hks_kv) gerekir.</p>
     <?php else: ?>
-      <p class="muted">Siparişler sayfasındaki <strong>Sipariş sorgula</strong> (sipariş PO + fiyat onayı PC) ve <strong>Lojistik sorgula</strong> ve <strong>Ödeme sorgula</strong> (OGL ödeme avizosu ve debit note PDF'leri) düğmeleri yalnız burada işaretlenen posta kutularını ve yalnız aşağıdaki gönderen adreslerinden gelen mailleri tarar. Belge türü PDF içeriğinden anlaşılır; adres alan adına göre değil, <strong>tam adrese</strong> göre eşleşir.</p>
+      <p class="muted">Siparişler sayfasındaki <strong>Sipariş sorgula</strong> (sipariş PO + fiyat onayı PC) ve <strong>Lojistik sorgula</strong> ve <strong>Ödeme sorgula</strong> (OGL ödeme avizosu ve debit note PDF'leri) düğmeleri yalnız taranacak posta kutularını ve yalnız aşağıdaki gönderen adreslerinden gelen mailleri tarar. Belge türü PDF içeriğinden anlaşılır; adres alan adına göre değil, <strong>tam adrese</strong> göre eşleşir.</p>
       <p class="sip-bilgi" role="note">Mailde 'X adına Y' görünüyorsa iki adresi de ekleyin.</p>
       <p class="sip-bilgi" role="note">Ödeme sorgusu ödemeyi <strong>onay sormadan</strong> Ödemeler'e kaydeder; adresleri yalnız OGL muhasebe adresiyle sınırlayın. Düğme yalnız Cari Döküm (reports.export) ve ödeme yazma (yönetici / hesap.pay) yetkisi olana görünür.</p>
       <form method="post" action="siparis_ayarlar.php#mail" class="sip-form sip-mail-ayar" data-sip-tek>
         <?= sipui_csrf() ?><input type="hidden" name="islem" value="mail_ayar">
         <fieldset class="sip-mail-hesaplar"><legend>Taranacak posta kutuları</legend>
-          <?php if (!$mailHesaplar): ?><p class="sip-soluk"><?= mail_kisisel_mi($pdo) ? 'Sipariş taramasına açık posta kutusu yok — hesap sahibi Mail Merkezi › Hesaplar\'da "Sipariş taramasına aç" kutusunu işaretlemeli.' : 'Aktif posta kutusu yok (Mail Merkezi › Hesaplar).' ?></p><?php endif; ?>
-          <?php foreach ($mailHesaplar as $mh): ?>
-            <label class="sip-onay-satir"><input type="checkbox" name="hesaplar[]" value="<?= (int)$mh['id'] ?>"<?= in_array((int)$mh['id'], $mailAyar['hesaplar'], true) ? ' checked' : '' ?>> <?= h($mh['label']) ?> <span class="sip-soluk">(<?= h($mh['email']) ?>)</span></label>
-          <?php endforeach; ?>
+          <?php if (mail_hesap_v2_mi($pdo)): /* v2: işaretli kutular OTOMATİK taranır, seçim yok (sahip kararı 2026-12-20) */ ?>
+            <p class="sip-soluk">Mail Merkezi › Hesaplar'da <strong>"Sipariş taramasına aç"</strong> işaretli aktif kutuların hepsi otomatik taranır<?= can_mail('admin') ? ' (<a href="mail_hesaplar.php">Hesaplar</a>)' : '' ?>.</p>
+            <?php if (!$mailHesaplar): ?><p class="sip-soluk">Sipariş taramasına açık posta kutusu yok — yönetici Mail Merkezi › Hesaplar'da "Sipariş taramasına aç" kutusunu işaretlemeli.</p><?php endif; ?>
+            <?php foreach ($mailHesaplar as $mh): ?>
+              <div class="sip-onay-satir">✓ <?= h($mh['label']) ?> <span class="sip-soluk">(<?= h($mh['email']) ?>)</span></div>
+            <?php endforeach; ?>
+          <?php else: ?>
+            <?php if (!$mailHesaplar): ?><p class="sip-soluk">Aktif posta kutusu yok (Mail Merkezi › Hesaplar).</p><?php endif; ?>
+            <?php foreach ($mailHesaplar as $mh): ?>
+              <label class="sip-onay-satir"><input type="checkbox" name="hesaplar[]" value="<?= (int)$mh['id'] ?>"<?= in_array((int)$mh['id'], $mailAyar['hesaplar'], true) ? ' checked' : '' ?>> <?= h($mh['label']) ?> <span class="sip-soluk">(<?= h($mh['email']) ?>)</span></label>
+            <?php endforeach; ?>
+          <?php endif; ?>
         </fieldset>
         <div class="sip-mail-gonderenler">
           <?php foreach (['siparis' => ['g_siparis', 'Sipariş + fiyat onayı (PO / Price Confirmation) gönderenleri'], 'lojistik' => ['g_lojistik', 'Lojistik (Loading List) gönderenleri'], 'odeme' => ['g_odeme', 'Ödeme avizosu (Payment advice) gönderenleri']] as $t => [$ad, $et]): ?>

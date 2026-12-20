@@ -112,7 +112,7 @@ function siparis_mail_oto_calistir(PDO $pdo, array $opt = []): array
     $hesapIds = siparis_mail_oto_hesaplar($pdo, $ayar);
     if (!$hesapIds) {
         $durumYaz(['durum' => 'ayarsiz', 'sayac' => $sayac, 'kalan' => 0]);
-        return $sonuc(true, 'ayarsiz', 'Sipariş ayarlarında posta kutusu seçilmemiş — atlandı.');
+        return $sonuc(true, 'ayarsiz', (mail_hesap_v2_mi($pdo) ? 'Sipariş taramasına açık posta kutusu yok' : 'Sipariş ayarlarında posta kutusu seçilmemiş') . ' — atlandı.');
     }
     $tarama = siparis_mail_kv_oku($pdo, SIPARIS_MAIL_KV_TARAMA);
     if ($tarama !== null && $ts - (int)($tarama['guncel'] ?? 0) < SIPARIS_MAIL_KIRA_SN) {

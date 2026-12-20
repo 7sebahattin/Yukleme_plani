@@ -3,7 +3,7 @@
 // mail.php — Mail Merkezi (webmail): hesap sekmeleri · klasörler · liste · okuyucu · yazma
 //
 // Kapı: can_mail('read') — sidebar / alt çubuk / index kartı / first_allowed_page ile AYNI fonksiyon.
-// Her sorgu mail_gorunur_hesap_idleri() ile sınırlıdır (kullanıcının KENDİ hesapları; fail-closed).
+// Her sorgu mail_gorunur_hesap_idleri() ile sınırlıdır (yönetici: tümü · mail.read: tüm aktif hesaplar; fail-closed).
 // Sayfa sunucuda çizilir; JS yalnız kolaylıktır. HTML mail sandbox'lı iframe'de (script yok, same-origin yok).
 // Durum değişiklikleri POST + CSRF + PRG; GET hiçbir şeyi değiştirmez.
 // Okundu / yıldız / taşı / sil SUNUCUYA (IMAP) yansır (config/mail_klasor.php); yazma/gönderme config/mail_yaz.php
@@ -198,10 +198,10 @@ mail_assets();
 <?php elseif (!$hesapIds): ?>
     <div class="card mail-kurulum">
         <?php if ($hesapYonet): ?>
-            <p><strong>Henüz mail hesabınız yok.</strong> Eklediğiniz hesabı yalnız siz görürsünüz.</p>
+            <p><strong>Henüz mail hesabı yok.</strong> Eklediğiniz aktif hesabı Mail Merkezi izni olan tüm kullanıcılar görür.</p>
             <p><a class="btn btn-primary" href="mail_hesaplar.php">Hesap Ekle</a></p>
         <?php else: ?>
-            <p>Size ait bir mail hesabı yok. Sistem yöneticisinden hesap eklemesini isteyin.</p>
+            <p>Henüz aktif bir şirket mail hesabı yok. Sistem yöneticisinden hesap eklemesini isteyin.</p>
         <?php endif; ?>
     </div>
 <?php else: ?>
@@ -235,7 +235,7 @@ mail_assets();
                 <button class="btn" type="submit" title="Bu hesabı şimdi senkronla">⟳<span class="mail-gizli-dar"> Senkronla</span></button>
             </form>
             <?php endif; ?>
-            <?php if ($hesapYonet): ?><a class="btn" href="mail_hesaplar.php" title="Mail hesaplarım">⚙<span class="mail-gizli-dar"> Hesaplar</span></a><?php endif; ?>
+            <?php if ($hesapYonet): ?><a class="btn" href="mail_hesaplar.php" title="Mail hesapları">⚙<span class="mail-gizli-dar"> Hesaplar</span></a><?php endif; ?>
         </div>
     </header>
     <?php if ($aSecili && isset($durumlar[$aSecili])): $du = $durumlar[$aSecili]; ?>

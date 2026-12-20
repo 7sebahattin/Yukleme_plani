@@ -27,7 +27,7 @@ echo "\n=== 2. Temel şema var, v2 yok (eski kurulum) ===\n";
 mail_test_sema_kur($db);
 ok('temel mail şeması hazır', mail_sema_hazir($db) === true);
 ok('v2 kurulmadan mail_v2_hazir=false', mail_v2_hazir($db) === false);
-ok('v2 kurulmadan mail_v2_kolon_var=false', mail_v2_kolon_var($db, 'mail_accounts', 'owner_user_id') === false);
+ok('v2 kurulmadan mail_v2_kolon_var=false', mail_v2_kolon_var($db, 'mail_accounts', 'siparis_tara') === false);
 // rol tabloları: kullanıcı 2 aktif yönetici (is_admin() ile aynı kaynak: user_roles ⨝ roles.slug='admin')
 if ($mysql) { $db->exec('DROP TABLE IF EXISTS user_roles'); $db->exec('DROP TABLE IF EXISTS roles'); }
 $db->exec('CREATE TABLE roles (id INT PRIMARY KEY, slug VARCHAR(40))');
@@ -47,12 +47,11 @@ echo "\n=== 3. İlk migrate (gerçek akış) ===\n";
 $r = mail_test_v2_kur($db);
 $say = fn(array $r, string $d) => count(array_filter($r, fn($x) => $x['durum'] === $d));
 $kolonSay = array_sum(array_map('count', mail_v2_kolonlar()));
-$beklenen = count(mail_v2_tablolar()) + $kolonSay + count(mail_v2_indeksler()) + 1;
-ok("rapor satır sayısı = tablo + kolon + indeks + sahip ($beklenen)", count($r) === $beklenen, (string)count($r));
+$beklenen = count(mail_v2_tablolar()) + $kolonSay + count(mail_v2_indeksler());
+ok("rapor satır sayısı = tablo + kolon + indeks ($beklenen)", count($r) === $beklenen, (string)count($r));
 ok('hata yok', $say($r, 'hata') === 0, json_encode(array_values(array_filter($r, fn($x) => $x['durum'] === 'hata')), JSON_UNESCAPED_UNICODE));
-ok('2 tablo + tüm kolonlar + indeksler oluşturuldu', $say($r, 'olusturuldu') === $beklenen - 1, (string)$say($r, 'olusturuldu'));
-ok('sahip adımı "guncellendi" (ekleyene 1, yöneticiye 1)', $say($r, 'guncellendi') === 1
-    && (function () use ($r) { foreach ($r as $x) if ($x['durum'] === 'guncellendi') return str_contains($x['mesaj'], '1 hesap ekleyenine') && str_contains($x['mesaj'], 'yöneticiye (#2)'); return false; })());
+ok('2 tablo + tüm kolonlar + indeksler oluşturuldu', $say($r, 'olusturuldu') === $beklenen, (string)$say($r, 'olusturuldu'));
+ok('veri adımı YOK (şirket içi model: sahip kavramı yok, hiçbir satır güncellenmez)', $say($r, 'guncellendi') === 0);
 ok('artık mail_v2_hazir=true', mail_v2_hazir($db) === true);
 ok('temel şema hâlâ hazır (OGL/Frugro "Mailden al" etkilenmez)', mail_sema_hazir($db) === true);
 foreach (mail_v2_kolonlar() as $t => $kl) foreach (array_keys($kl) as $k) {
@@ -60,8 +59,7 @@ foreach (mail_v2_kolonlar() as $t => $kl) foreach (array_keys($kl) as $k) {
 }
 ok('tüm yeni kolonlar okunabiliyor', true);
 foreach (mail_v2_indeksler() as $ix => [$t]) ok("indeks var: $t › $ix", mail_v2_indeks_var($db, $t, $ix));
-ok('sahip: ekleyeni olan hesap → ekleyen (#3)', (int)$db->query("SELECT owner_user_id FROM mail_accounts WHERE id = $hA")->fetchColumn() === 3);
-ok('sahip: ekleyeni olmayan hesap → en küçük id\'li aktif yönetici (#2)', (int)$db->query("SELECT owner_user_id FROM mail_accounts WHERE id = $hB")->fetchColumn() === 2);
+ok('owner_user_id kolonu EKLENMEZ (şirket içi model)', !mail_v2_kolon_var($db, 'mail_accounts', 'owner_user_id') && !function_exists('mail_v2_yedek_sahip'));
 ok('varsayılanlar: siparis_tara=0, imza NULL', $db->query("SELECT siparis_tara FROM mail_accounts WHERE id = $hA")->fetchColumn() == 0
     && $db->query("SELECT signature FROM mail_accounts WHERE id = $hA")->fetchColumn() === null);
 ok('mail_account_users tablosu SİLİNMEDİ', mail_tablo_var($db, 'mail_account_users'));
@@ -69,11 +67,10 @@ ok('mail_account_users tablosu SİLİNMEDİ', mail_tablo_var($db, 'mail_account_
 echo "\n=== 4. İkinci migrate: idempotent ===\n";
 $r2 = mail_test_v2_kur($db);
 ok('ikinci koşuda hepsi "var" (hiçbir şey yeniden kurulmaz)', count($r2) === $beklenen && $say($r2, 'var') === $beklenen, json_encode(array_column($r2, 'durum')));
-ok('sahipler değişmedi', (int)$db->query("SELECT owner_user_id FROM mail_accounts WHERE id = $hB")->fetchColumn() === 2);
 
 echo "\n=== 5. Eski INSERT'ler bozulmaz + yeni tablolar ===\n";
 $hC = $hesapEkle('c@ornek.test', null);
-ok('v1 INSERT v2 kolonlarıyla çalışır (owner NULL, siparis_tara 0)', $db->query("SELECT owner_user_id FROM mail_accounts WHERE id = $hC")->fetchColumn() === null);
+ok('v1 INSERT v2 kolonlarıyla çalışır (siparis_tara 0)', $db->query("SELECT siparis_tara FROM mail_accounts WHERE id = $hC")->fetchColumn() == 0);
 $db->exec("INSERT INTO mail_messages (account_id, folder, uidvalidity, uid, message_id_hash, received_at) VALUES ($hA, 'INBOX', 1, 1, '" . sha1('m1') . "', '2026-12-01 10:00:00')");
 ok('v1 mail_messages INSERT: deleted_at NULL, flagged 0', $db->query('SELECT deleted_at FROM mail_messages')->fetchColumn() === null && $db->query('SELECT flagged FROM mail_messages')->fetchColumn() == 0);
 $db->exec("INSERT INTO mail_outbox (account_id, idempotency_key, to_addr, subject) VALUES ($hA, 'k1', 'x@ornek.test', 'Konu')");
@@ -91,13 +88,9 @@ ok('aynı hesapta aynı klasör adı ikinci kez eklenemez (UNIQUE account_id+nam
 ok('varsayılan rol custom, sync_enabled 1', $db->query("SELECT role FROM mail_folders WHERE name_hash = '" . sha1('arşiv') . "'")->fetchColumn() === 'custom'
     && $db->query('SELECT MIN(sync_enabled) FROM mail_folders')->fetchColumn() == 1);
 
-echo "\n=== 6. Sahip yedeği: yönetici yoksa ilk kullanıcı ===\n";
-$db->exec('DELETE FROM user_roles');
-ok('yönetici yok → yedek sahip ilk kullanıcı (#1)', mail_v2_yedek_sahip($db) === [1, 'ilk_kullanici']);
+echo "\n=== 6. Hesap eklendikten sonra kart hâlâ hazır ===\n";
 $r3 = mail_test_v2_kur($db);
-ok('3. koşu: yeni sahipsiz hesap ilk kullanıcıya atanır, rapor bunu söyler', (int)$db->query("SELECT owner_user_id FROM mail_accounts WHERE id = $hC")->fetchColumn() === 1
-    && $say($r3, 'guncellendi') === 1 && $say($r3, 'olusturuldu') === 0);
-ok('durum: sahipsiz hesap kalmadı (veri satırı ✓)', mail_v2_sahipsiz_sayi($db) === 0 && array_slice(mail_v2_durum($db), -1)[0]['ok'] === true);
+ok('3. koşu (yeni hesap eklendikten sonra): hiçbir şey kurulmaz/güncellenmez', $say($r3, 'guncellendi') === 0 && $say($r3, 'olusturuldu') === 0 && $say($r3, 'hata') === 0);
 ok('durum satırlarının hepsi ok', !in_array(false, array_column(mail_v2_durum($db), 'ok'), true));
 
 echo "\n=== 7. Statik DDL kuralları (mail_schema_static_smoke ile aynı) ===\n";
@@ -133,7 +126,7 @@ foreach (mail_v2_tablolar() as $ad => $ddl) {
 }
 foreach (mail_v2_indeksler() as $ixAd => [$t, $kolonlar]) $olc($t, $ixAd, $kolonlar);
 ok("v2 indeks/anahtarları ($kontrol adet) ≤ $LIMIT bayt (utf8mb4, en kötü satır biçimi)", $kotu === [], implode(' | ', $kotu));
-ok('indeks ayrıştırıcı gerçekten indeks buldu (test boş geçmesin)', $kontrol >= 5, (string)$kontrol);
+ok('indeks ayrıştırıcı gerçekten indeks buldu (test boş geçmesin)', $kontrol >= 4, (string)$kontrol);
 $dinamik = true; foreach (mail_v2_tablolar() as $ddl) if (!str_contains($ddl, 'ROW_FORMAT=DYNAMIC') || !str_contains($ddl, 'CHARSET=utf8mb4')) $dinamik = false;
 ok('her yeni tablo ROW_FORMAT=DYNAMIC + utf8mb4', $dinamik);
 $guvenli = true; $kotuKol = [];
@@ -147,8 +140,8 @@ ok('FK tipleri eşleşir: outbox_id/kaynak_msg_id/fwd_msg_id BIGINT (mail_outbox
 ok('mail_tablolar() v2 tablosu içermez (mail_sema_hazir ölçütü değişmedi)', array_intersect_key(mail_tablolar(), mail_v2_tablolar()) === []);
 ok('config/mail_core.php hâlâ ALTER içermez', stripos((string)file_get_contents($ROOT . '/config/mail_core.php'), 'ALTER TABLE') === false);
 $sqlListe = implode(";\n", mail_v2_sql_listesi());
-ok('phpMyAdmin SQL listesi tablolar + ALTER + CREATE INDEX + sahip UPDATE içerir', substr_count($sqlListe, 'ADD COLUMN') === $kolonSay
-    && substr_count($sqlListe, 'CREATE INDEX') === count(mail_v2_indeksler()) && str_contains($sqlListe, 'SET `owner_user_id` = `created_by`'));
+ok('phpMyAdmin SQL listesi tablolar + ALTER + CREATE INDEX içerir, UPDATE içermez', substr_count($sqlListe, 'ADD COLUMN') === $kolonSay
+    && substr_count($sqlListe, 'CREATE INDEX') === count(mail_v2_indeksler()) && stripos($sqlListe, 'UPDATE `') === false);
 
 echo "\n=== 8. Şema yalnız migrate.php'den kurulur ===\n";
 $cagiran = [];

@@ -344,8 +344,8 @@ function mail_web_yaz_al(): ?array
     return $g;
 }
 
-/** "Hesaplar" bağlantısı — mail_hesaplar.php kapısıyla AYNI: kişisel modelde herkes KENDİ hesaplarını yönetir; öncesinde yalnız mail.admin. */
+/** "Hesaplar" bağlantısı — mail_hesaplar.php kapısıyla AYNI: yalnız yönetici (can_mail('admin'); şirket içi model 2026-12-20). */
 function mail_web_hesap_yonetebilir(PDO $pdo, bool $yonetici): bool
 {
-    return $yonetici || mail_kisisel_mi($pdo);
+    return $yonetici;
 }
