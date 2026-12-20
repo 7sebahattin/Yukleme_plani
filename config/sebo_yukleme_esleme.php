@@ -313,9 +313,15 @@ function sebo_ye_kilit_sayi(PDO $pdo): ?int
  * $depoSql: depo_sql_records() parçası ' AND (… {alias}.id …) ' — alias yerine 'r' / 'r2' konur; NAMED parametreler.
  * @return array{anahtarlar:list<array{k:string,id:int}>,toplam:int}
  */
-function sebo_ye_plan_anahtarlari(PDO $pdo, int $limit, int $offset, callable $depoSql): array
+function sebo_ye_plan_anahtarlari(PDO $pdo, int $limit, int $offset, callable $depoSql, ?string $baslangic = null): array
 {
     $bas = function_exists('sebo_pe_baslangic') ? sebo_pe_baslangic($pdo) : '2026-10-01';
+    // v680: ekrandaki Başlangıç Tarihi süzgeci (Palet Fişleri gibi). SEBO satırları eşleme kapsamından önceye gitmez; bizdeki kayıtlar tarihe göre süzülür.
+    $rBas = '';
+    if ($baslangic !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $baslangic)) {
+        if ($baslangic > $bas) $bas = $baslangic;
+        $rBas = $baslangic;
+    }
     [$dR, $pR] = $depoSql('r', ':udr');
     [$dS, $pS] = $depoSql('r2', ':uds');
     // SEBO satırı depo süzgeci: satırlarındaki palet fişlerinden en az biri kullanıcının deposunda olmalı.
@@ -326,8 +332,8 @@ function sebo_ye_plan_anahtarlari(PDO $pdo, int $limit, int $offset, callable $d
             WHERE h.silindi = 0 AND h.iptal = 0 AND h.tarih >= :sbas $sDepo
         UNION ALL
         SELECT 'R' AS k, r.id AS id, r.tarih AS t FROM loading_records r
-            WHERE r.type = 'yukleme' AND NOT EXISTS (SELECT 1 FROM sebo_palet_bag sb WHERE sb.loading_record_id = r.id) $dR";
-    $p = array_merge([':sbas' => $bas], $pS, $pR);
+            WHERE r.type = 'yukleme'" . ($rBas !== '' ? ' AND (r.tarih >= :rbas OR r.tarih IS NULL)' : '') . " AND NOT EXISTS (SELECT 1 FROM sebo_palet_bag sb WHERE sb.loading_record_id = r.id) $dR";
+    $p = array_merge([':sbas' => $bas], $rBas !== '' ? [':rbas' => $rBas] : [], $pS, $pR);
     $st = $pdo->prepare("SELECT COUNT(*) FROM ($birlesik) u");
     foreach ($p as $k => $v) $st->bindValue($k, $v);
     $st->execute();

@@ -43,39 +43,38 @@ ok('records.php: yüklendi/işlendi işlevleri (#yukleModal, record_durum.php, d
 ok('records.php: İşlemler sütunu ve satır butonları (actions-col, pc-kebab) kaldırıldı',
     !str_contains($recPhp, 'actions-col') && !str_contains($recPhp, 'pc-kebab'));
 
-// ── 2) Yeşil +F2 Yeni butonu + F2 kısayolu ──
-ok('records.php: +F2 Yeni yeşil buton mevcut',
+// ── 2) Yeşil ＋ F2 - Ekle butonu + F2 kısayolu (v680: Palet Fişleri araç çubuğu) ──
+ok('records.php: ＋ F2 - Ekle yeşil buton mevcut',
     str_contains($recPhp, 'id="recAddBtn"')
     && str_contains($recPhp, 'rec-btn-yeni')
     && str_contains($recPhp, 'pf-tb-ekle')
-    && str_contains($recPhp, '>+F2 Yeni</a>'));
-ok('assets/records-liste.js: F2 kısayolu record_create.php yönlendirmesi mevcut',
-    str_contains($recJs, "e.key !== 'F2'") && str_contains($recJs, "window.location.href = 'record_create.php'"));
+    && str_contains($recPhp, '>＋ F2 - Ekle</a>'));
+ok('assets/records-liste.js: F2 kısayolu Ekle düğmesine gider',
+    str_contains($recJs, "event.key !== 'F2'") && str_contains($recJs, "document.getElementById('recAddBtn')"));
 ok('assets/style.css: .rec-btn-yeni yeşil renk (#16a34a) tanımlı',
     str_contains($styleCss, '.rec-btn-yeni') && str_contains($styleCss, '#16a34a'));
+ok('records.php: araç çubuğu Yazdır · Excel · Düzelt · Bul (Palet Fişleri ile aynı)',
+    str_contains($recPhp, 'data-rec="yazdir"') && str_contains($recPhp, 'data-rec="duzelt"') && str_contains($recPhp, 'data-rec="bul"') && str_contains($recPhp, "export_menu("));
 
-// ── 3) Açılır alt detay üçgeni + satır tıklayınca görüntüleme ──
-ok('records.php: detay açma üçgeni (.rec-exp-btn, ▸) ve .rec-detail-row mevcut',
-    str_contains($recPhp, 'class="rec-exp-td"')
-    && str_contains($recPhp, 'class="rec-exp-btn"')
-    && str_contains($recPhp, '>▸</button>')
-    && str_contains($recPhp, 'class="rec-detail-row"'));
-ok('records.php: satırlar data-record-id ve data-href="record_view.php?id=..." taşıyor',
-    str_contains($recPhp, 'data-record-id=') && str_contains($recPhp, 'data-href="record_view.php?id='));
-ok('assets/records-liste.js: üçgen tıklaması detayı aç/kapa, satır tıklaması record_view ekranına gider',
-    str_contains($recJs, "e.target.closest('.rec-exp-btn, .rec-exp-td')")
-    && str_contains($recJs, 'detayAcKapa(')
-    && str_contains($recJs, 'planaGit(row)'));
+// ── 3) v680: açılır alt palet listesi EN SOLDA (sahip düzeltmesi "soluna ekle"), tıklanınca istenir ──
+ok('records.php: ▸ sütunu başlıkta ve satırda ilk hücre',
+    (bool)preg_match('/<tr id="recHead">\s*<th class="rec-exp-th" data-col="_detay"/', $recPhp)
+    && (bool)preg_match('/data-tur="[^"]*">\s*<td class="rec-exp-td" data-col="_detay"><button type="button" class="rec-exp-btn"/', str_replace("<?= \$s['tur'] ?>", 'X', $recPhp)));
+ok('records.php: alt liste sayfayla basılmaz (rec-detail-row yok), ?detay= JSON ucu var',
+    !str_contains($recPhp, 'class="rec-detail-row"') && str_contains($recPhp, "\$_GET['detay']") && str_contains($recPhp, 'ypl_detay_sebo(') && str_contains($recPhp, 'ypl_detay_yerel('));
+ok('records.php: satırlar data-record-id + data-href + data-tur taşıyor',
+    str_contains($recPhp, 'data-record-id=') && str_contains($recPhp, 'data-href=') && str_contains($recPhp, 'data-tur='));
+ok('assets/records-liste.js: ▸ tıklaması detayı ister ve önbelleğe alır, çift tık / Enter açar, F4 düzeltir',
+    str_contains($recJs, "records.php?detay=") && str_contains($recJs, 'detayOnbellek') && str_contains($recJs, 'function detayAcKapa(')
+    && str_contains($recJs, "body.addEventListener('dblclick'") && str_contains($recJs, "event.key === 'F4'"));
+ok('assets/records-liste.js: ▸ sütunu taşınmaz/gizlenmez (SABIT, moveColumn sınır 1)',
+    str_contains($recJs, "const SABIT = '_detay'") && str_contains($recJs, 'from < 1 || to < 1'));
 
-// ── 4) İlk satırda süz kutuları ──
-ok('records.php: #recFiltreSatiri içinde placeholder="süz" arama kutuları mevcut',
-    str_contains($recPhp, 'id="recFiltreSatiri"')
-    && str_contains($recPhp, 'data-f="')
-    && str_contains($recPhp, 'placeholder="süz"'));
-ok('assets/records-liste.js: Türkçe büyük/küçük harf duyarsız süzme ve detay senkronu mevcut',
-    str_contains($recJs, "toLocaleLowerCase('tr-TR')")
-    && str_contains($recJs, 'sonucuGuncelle')
-    && str_contains($recJs, 'detayAcKapa(r, false)'));
+// ── 4) Bul (Boşluk) + süzgeç göstergeleri (Palet Fişleri ile aynı; eski süz satırı kalktı) ──
+ok('records.php: eski süz satırı yok, Bul penceresi ve süzgeç alanı var',
+    !str_contains($recPhp, 'id="recFiltreSatiri"') && str_contains($recPhp, 'id="recBulDialog"') && str_contains($recPhp, 'id="recFiltreler"'));
+ok('assets/records-liste.js: Türkçe harf duyarsız süzgeç, süzülünce alt liste de gizlenir',
+    str_contains($recJs, "toLocaleLowerCase('tr-TR')") && str_contains($recJs, 'function filtreUygula(') && str_contains($recJs, 'detaySatiri(row)'));
 
 // ── 5) Palet Fişleri tarzı sütun genişliği + sürükle-bırak taşıma + sütun gizleme ──
 ok('records.php: palet-fisleri.css ve #recSutunDialog mevcut',
@@ -91,9 +90,9 @@ ok('assets/records-liste.js: sürükle-bırak sütun taşıma (.pf-hayalet, .pf-
     && str_contains($recJs, 'pf-birak')
     && str_contains($recJs, 'function moveColumn(')
     && str_contains($recJs, "e.key === 'Escape'"));
-ok('assets/records-liste.js: sütun gizleme penceresi + detay colspan güncelleme',
+ok('assets/records-liste.js: sütun gizleme penceresi + alt liste tüm sütunlara yayılır',
     str_contains($recJs, 'sutunPenceresiAc')
-    && str_contains($recJs, 'td.colSpan = colspan'));
+    && str_contains($recJs, 'td0.colSpan = Number(VERI.kolonSayisi)'));
 
 // ── 6) Performans & güvenlik değişmezleri ──
 ok('records.php: açık kolon listesi ($_rec_sel), SELECT r.* ve r.etiket_foto YOK',
@@ -102,25 +101,25 @@ ok('records.php: açık kolon listesi ($_rec_sel), SELECT r.* ve r.etiket_foto Y
     && !str_contains($recPhp, "'r.etiket_foto'"));
 ok('records.php: tercih_kaydet POST CSRF + records.tablo kapılı',
     str_contains($recPhp, "csrf_check(\$_POST['csrf'] ?? null)")
-    && str_contains($recPhp, "\$anahtar === 'records.tablo'"));
+    && str_contains($recPhp, "\$anahtar === 'records.tablo.v3'"));
 ok('assets/style.css: yasaklı .st- öneki yok ve html overflow-x: clip korunuyor',
     !preg_match('/\.st-[a-z0-9_-]+/i', $styleCss)
     && str_contains($styleCss, 'overflow-x: clip'));
 
-// ── 7) Bellek-içi SQLite: kullanici_tercihleri ('records.tablo') tam döngü ──
+// ── 7) Bellek-içi SQLite: kullanici_tercihleri ('records.tablo.v3') tam döngü ──
 require_once $KOK . '/config/kullanici_tercih.php';
 require_once $KOK . '/config/kullanici_ayar.php';
 
 $tabloListesi = ka_tablo_tercihleri();
 ok('ka_tablo_tercihleri() records.tablo anahtarını içeriyor',
-    isset($tabloListesi['records.tablo'])
-    && $tabloListesi['records.tablo'][0] === 'Yükleme Planları'
-    && $tabloListesi['records.tablo'][1] === 'asya.records.tablo.v1');
+    isset($tabloListesi['records.tablo.v3'])
+    && $tabloListesi['records.tablo.v3'][0] === 'Yükleme Planları'
+    && $tabloListesi['records.tablo.v3'][1] === 'asya.records.tablo.v3');
 
-$dogrulanan = kt_dogrula('records.tablo', [
+$dogrulanan = kt_dogrula('records.tablo.v3', [
     'genislik' => ['firma' => 220, 'net' => 110, 'gecersiz_kolon' => 999, 'tarih' => 10],
     'sira'     => ['firma', 'tarih', 'net', 'sahte_kolon', 'firma'],
-    'gizli'    => ['bolge', 'casus_no', 'sahte_kolon'],
+    'gizli'    => ['nakliyeci', 'ftr_ref', 'casus_no', 'sahte_kolon'],
 ]);
 ok('kt_dogrula(records.tablo) geçerli genişlik/sıra/gizli döndürür, sahte kolonları eler',
     is_array($dogrulanan)
@@ -128,7 +127,7 @@ ok('kt_dogrula(records.tablo) geçerli genişlik/sıra/gizli döndürür, sahte 
     && ($dogrulanan['genislik']['tarih'] ?? 0) === 30 // min 30 clamp
     && !isset($dogrulanan['genislik']['gecersiz_kolon'])
     && $dogrulanan['sira'] === ['firma', 'tarih', 'net']
-    && $dogrulanan['gizli'] === ['bolge', 'casus_no']);
+    && $dogrulanan['gizli'] === ['nakliyeci', 'ftr_ref']);
 
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -140,15 +139,15 @@ $pdo->exec("CREATE TABLE kullanici_tercihleri (
     PRIMARY KEY (user_id, anahtar)
 )");
 ok('SQLite kt_hazir() true döner', kt_hazir($pdo) === true);
-ok('SQLite kt_yaz(records.tablo) başarılı', kt_yaz($pdo, 42, 'records.tablo', $dogrulanan) === true);
-$okunan = kt_oku($pdo, 42, 'records.tablo');
+ok('SQLite kt_yaz(records.tablo) başarılı', kt_yaz($pdo, 42, 'records.tablo.v3', $dogrulanan) === true);
+$okunan = kt_oku($pdo, 42, 'records.tablo.v3');
 ok('SQLite kt_oku(records.tablo) yazılan sırayı ve genişliği geri verir',
     is_array($okunan)
     && ($okunan['genislik']['firma'] ?? 0) === 220
     && $okunan['sira'] === ['firma', 'tarih', 'net']
-    && $okunan['gizli'] === ['bolge', 'casus_no']);
+    && $okunan['gizli'] === ['nakliyeci', 'ftr_ref']);
 ok('SQLite kt_sil(records.tablo) tercihi siler',
-    kt_sil($pdo, 42, 'records.tablo') === true && kt_oku($pdo, 42, 'records.tablo') === null);
+    kt_sil($pdo, 42, 'records.tablo.v3') === true && kt_oku($pdo, 42, 'records.tablo.v3') === null);
 
 echo "\nToplam: " . ($gecen + $kalan) . " kontrol, {$gecen} geçti, {$kalan} başarısız.\n";
 exit($kalan === 0 ? 0 : 1);

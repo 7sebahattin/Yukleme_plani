@@ -34,8 +34,12 @@
     function visibleRows() { return Array.from(body.querySelectorAll('tr')).filter(row => !row.hidden); }
     function selectCell(cell) {
         if (!cell || cell.tagName !== 'TD') return;
-        body.querySelectorAll('.pf-cell-selected').forEach(node => node.classList.remove('pf-cell-selected'));
-        body.querySelectorAll('.pf-row-selected').forEach(node => node.classList.remove('pf-row-selected'));
+        // v680 (kasma): her ok tuşunda tüm tabloyu taramak yerine yalnız önceki seçimi temizle
+        if (selectedCell && selectedCell !== cell) { selectedCell.classList.remove('pf-cell-selected'); selectedCell.parentElement?.classList.remove('pf-row-selected'); }
+        else if (!selectedCell) {
+            body.querySelectorAll('.pf-cell-selected').forEach(node => node.classList.remove('pf-cell-selected'));
+            body.querySelectorAll('.pf-row-selected').forEach(node => node.classList.remove('pf-row-selected'));
+        }
         cell.classList.add('pf-cell-selected');
         cell.parentElement.classList.add('pf-row-selected');
         selectedCell = cell;
@@ -69,11 +73,17 @@
         return Number.isFinite(n) ? n : 0;
     }
     function fmt0(value) { return Math.round(Number(value) || 0).toLocaleString('tr-TR'); }
+    // v680 (kasma): parti toplamı yalnız parti değişince ya da satırlar değişince (toplamKirli) yeniden hesaplanır;
+    // aynı partide ok tuşuyla gezerken binlerce satır yeniden taranmaz.
+    let toplamParti = null;
+    function toplamKirli() { toplamParti = null; }
     function refreshTotals() {
         const set = (key, text) => { const el = document.querySelector(`[data-sum="${key}"]`); if (el) el.textContent = text; };
         const cell = selectedCell;
-        if (!cell) { set('parti', '—'); ['palet', 'adet', 'brut', 'dara', 'net'].forEach(k => set(k, '0')); set('ort', '0'); return; }
+        if (!cell) { toplamParti = null; set('parti', '—'); ['palet', 'adet', 'brut', 'dara', 'net'].forEach(k => set(k, '0')); set('ort', '0'); return; }
         const parti = cell.parentElement.querySelector('[data-col="parti_no"]')?.dataset.value ?? '';
+        if (toplamParti === parti) return;
+        toplamParti = parti;
         let palet = 0, adet = 0, brut = 0, dara = 0, net = 0;
         body.querySelectorAll('tr').forEach(row => {
             if ((row.querySelector('[data-col="parti_no"]')?.dataset.value ?? '') !== parti) return;
@@ -150,6 +160,7 @@
                 const firma = current.row.querySelector('[data-col="firma"]')?.dataset.value || '';
                 body.querySelectorAll(`tr[data-record-id="${CSS.escape(current.row.dataset.recordId)}"]`).forEach(sibling => { sibling.dataset.search = `${pno} ${firma} ${sibling.querySelector('[data-col="palet_adi"]')?.textContent || ''}`.toLocaleLowerCase('tr-TR'); });
             }
+            toplamKirli();
             if (['kasa_adeti', 'brut_kg', 'dara_kg'].includes(current.col)) refreshTotals();
             setStatus('Değişiklik kaydedildi.');
             selectCell(current.cell);
@@ -236,8 +247,9 @@
             await send('delete', { id: row.dataset.id });
             const secili = row === seciliSatir();
             const komsu = row.nextElementSibling || row.previousElementSibling;
-            row.remove(); sayacDegis(-1);
+            row.remove(); sayacDegis(-1); toplamKirli();
             if (secili) { selectedCell = null; if (komsu) selectCell(ilkHucre(komsu)); else refreshTotals(); }
+            else refreshTotals();
             empty.hidden = body.children.length > 0;
             setStatus(`${belge} numaralı palet fişi silindi.`);
             silHedef = null; silDialog.close();
@@ -312,6 +324,16 @@
         .replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
         .toLowerCase().trim();
 
+    // v680 (kasma): kart adlarının arama biçimi bir kez hesaplanır (her tuşta 2000 adı yeniden dönüştürmez)
+    const foldOnbellek = new WeakMap();
+    function foldAd(x) {
+        const c = foldOnbellek.get(x);
+        if (c && c.ad === x.name) return c.f;
+        const f = fold(x.name);
+        foldOnbellek.set(x, { ad: x.name, f });
+        return f;
+    }
+
     // İmleç gelince (focus/click) + yazdıkça bul: en son 3 işlem üstte, kalanı alfabetik; listede yoksa müstahsilde "+ ekle", diğerlerinde "⚡ Hızlı ekle"
     function makeCombo(input) {
         const kind = input.dataset.cb;
@@ -319,19 +341,35 @@
         const box = document.createElement('ul');
         box.className = 'pf-cb-list'; box.hidden = true; box.setAttribute('role', 'listbox');
         input.parentElement.appendChild(box);
-        let items = [], active = -1;
+        let items = [], active = -1, oncekiAktif = -1;
         const kaynak = () => L()[kind] || [];
-        function close() { box.hidden = true; active = -1; }
+        function close() { box.hidden = true; active = -1; oncekiAktif = -1; }
+        // v680 (kasma): yalnız eski ve yeni etkin satır değişir (tüm listeyi dolaşmaz)
         function updateActive() {
-            const lis = box.querySelectorAll('li');
-            lis.forEach((li, i) => {
-                const on = i === active;
-                li.classList.toggle('pf-cb-aktif', on);
-                if (on && typeof li.scrollIntoView === 'function') li.scrollIntoView({ block: 'nearest' });
-            });
+            const lis = box.children;
+            if (oncekiAktif >= 0 && lis[oncekiAktif]) lis[oncekiAktif].classList.remove('pf-cb-aktif');
+            const li = active >= 0 ? lis[active] : null;
+            if (li) { li.classList.add('pf-cb-aktif'); if (typeof li.scrollIntoView === 'function') li.scrollIntoView({ block: 'nearest' }); }
+            oncekiAktif = active;
         }
+        // Ok tuşları bilgi satırının (seçilemez) üstünden atlar
+        function adim(yon) {
+            let i = active;
+            do { i += yon; } while (i >= 0 && i < items.length && items[i].type === 'bos');
+            if (i >= 0 && i < items.length) active = i;
+        }
+        // Tek dinleyici: liste her çizildiğinde satır başına dinleyici bağlanmaz
+        box.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            const li = e.target.closest('li[data-i]');
+            if (!li) return;
+            const it = items[Number(li.dataset.i)];
+            if (it && it.type !== 'bos') choose(it);
+        });
         function draw() {
-            box.innerHTML = '';
+            box.textContent = '';
+            oncekiAktif = active;
+            const parca = document.createDocumentFragment();
             items.forEach((it, i) => {
                 const li = document.createElement('li');
                 li.setAttribute('role', 'option');
@@ -341,12 +379,21 @@
                 if (it.sonBitis) cls.push('pf-cb-son-bitis');
                 if (i === active) cls.push('pf-cb-aktif');
                 li.className = cls.join(' ');
-                if (it.type === 'bos') { cls.length = 0; cls.push('pf-cb-bos'); li.className = cls.join(' '); li.setAttribute('aria-disabled', 'true'); li.textContent = it.ad; li.addEventListener('pointerdown', e => e.preventDefault()); box.appendChild(li); return; }
+                li.dataset.i = String(i);
+                if (it.type === 'bos') { cls.length = 0; cls.push('pf-cb-bos'); li.className = cls.join(' '); li.setAttribute('aria-disabled', 'true'); li.textContent = it.ad; parca.appendChild(li); return; }
                 li.textContent = it.type === 'ekle' ? `+ “${it.ad}” ekle` : it.type === 'hizli' ? `⚡ Hızlı ekle: ${it.ad}` : it.x.name;
-                li.addEventListener('pointerdown', e => { e.preventDefault(); choose(it); });
-                box.appendChild(li);
+                parca.appendChild(li);
             });
+            box.appendChild(parca);
             box.hidden = !items.length;
+        }
+        // v680 (kasma): liste en çok GOSTER_EN satır çizer (1000 müşteri / 2000 ürünün hepsi değil); kalanı için bilgi satırı.
+        // Arama kalanların içinde de yapılır, yalnız çizim sınırlıdır.
+        const GOSTER_EN = 80;
+        function kirp(liste) {
+            if (liste.length <= GOSTER_EN) return liste;
+            const kalan = liste.length - GOSTER_EN;
+            return liste.slice(0, GOSTER_EN).concat([{ type: 'bos', ad: `${kalan.toLocaleString('tr-TR')} kayıt daha — aramayı daraltmak için yazmaya devam edin.` }]);
         }
         function render() {
             if (input.disabled || input.readOnly) { close(); return; }
@@ -356,23 +403,29 @@
             items = [];
             if (!q) {
                 let lastRecentIdx = -1;
-                for (let i = 0; i < all.length; i++) {
+                const sinir = Math.min(all.length, GOSTER_EN + 1);
+                for (let i = 0; i < sinir; i++) {
                     if (all[i].recent) lastRecentIdx = i;
                     items.push({ type: 'var', x: all[i] });
                 }
                 if (lastRecentIdx >= 0 && lastRecentIdx < items.length - 1) {
                     items[lastRecentIdx].sonBitis = true;
                 }
+                if (all.length > GOSTER_EN) { items.length = GOSTER_EN; items.push({ type: 'bos', ad: `${(all.length - GOSTER_EN).toLocaleString('tr-TR')} kayıt daha — aramak için yazın.` }); }
                 // v613: liste stok kartlarından gelir — boşsa nedenini söyle (seçilemez bilgi satırı)
                 if (!all.length && BOS_NOT[kind]) items.push({ type: 'bos', ad: BOS_NOT[kind] + (hizliVar(kind) ? ' Adı yazıp “⚡ Hızlı ekle” ile açabilirsiniz.' : '') });
                 active = -1;
             } else {
-                const skor = x => { const n = fold(x.name); return n === q ? 0 : n.startsWith(q) ? 1 : 2; };
-                const matched = all.filter(x => fold(x.name).includes(q))
-                    .map((x, idx) => ({ x, idx, s: skor(x) }))
-                    .sort((a, b) => (a.s - b.s) || (a.idx - b.idx));
-                items = matched.map(m => ({ type: 'var', x: m.x }));
-                const tam = all.some(x => fold(x.name) === q);
+                const skor = n => n === q ? 0 : n.startsWith(q) ? 1 : 2;
+                let tam = false;
+                const matched = [];
+                for (let idx = 0; idx < all.length; idx++) {
+                    const n = foldAd(all[idx]);
+                    if (n === q) tam = true;
+                    if (n.includes(q)) matched.push({ x: all[idx], idx, s: skor(n) });
+                }
+                matched.sort((a, b) => (a.s - b.s) || (a.idx - b.idx));
+                items = kirp(matched.map(m => ({ type: 'var', x: m.x })));
                 if (canAdd && !tam) items.push({ type: 'ekle', ad: trUp(raw) });
                 else if (!tam && hizliVar(kind)) items.push({ type: 'hizli', ad: raw.replace(/\s+/g, ' ') });
                 active = -1;
@@ -452,8 +505,8 @@
                 if (event.key === 'ArrowDown') { event.preventDefault(); render(); }
                 return;
             }
-            if (event.key === 'ArrowDown') { event.preventDefault(); active = Math.min(items.length - 1, active + 1); updateActive(); }
-            else if (event.key === 'ArrowUp') { event.preventDefault(); active = Math.max(0, active - 1); updateActive(); }
+            if (event.key === 'ArrowDown') { event.preventDefault(); adim(1); updateActive(); }
+            else if (event.key === 'ArrowUp') { event.preventDefault(); if (active > 0) adim(-1); else if (active < 0) adim(1); updateActive(); }
             else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
             else if (event.key === 'Enter' && active >= 0 && items[active]) { event.preventDefault(); event.stopPropagation(); if (await choose(items[active])) siradaki(input); }
         });
@@ -803,12 +856,14 @@
             tr.appendChild(td);
         });
         body.insertBefore(tr, body.firstChild);
+        toplamKirli();
         empty.hidden = true;
         sayacDegis(1);
         selectCell(ilkHucre(tr));
         wrap.scrollTop = 0;
     }
     function satirGuncelle(tr, r) {
+        toplamKirli();
         satirOznitelik(tr, r);
         const deger = degerler(r);
         tr.querySelectorAll('td.pf-cell').forEach(td => { const d = deger[td.dataset.col]; if (d) { td.dataset.value = String(d[0] ?? ''); td.textContent = String(d[1] ?? ''); } });
