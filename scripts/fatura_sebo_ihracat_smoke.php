@@ -113,7 +113,18 @@ ok('liste satırında gib = 1', (int)(array_values(array_filter(fsi_liste($db, $
 $x = fsi_gib_isaretle($db, 701, false, 1);
 ok('kaldır: satır silinmez, gönderildi = 0; audit sebo_fatura_gib_kaldir', $x['ok'] && !fsi_gib_gonderildi($db, 701) && (int)$tek('SELECT COUNT(*) FROM sebo_fatura_gib WHERE sebo_ref = 701') === 1
     && $aud('sebo_fatura_gib_kaldir') === 1);
+ok('kaldır: Logo notu SİLİNMEZ; audit eski notu da tutar', fsi_gib_oku($db, 701)['aciklama'] === 'LOGO-2026-0042'
+    && str_contains((string)$tek("SELECT old_values FROM audit_log WHERE action = 'sebo_fatura_gib_kaldir'"), 'LOGO-2026-0042'));
 fsi_gib_isaretle($db, 701, true, 1, 'LOGO-2026-0042');
+// SEBO'da "sil ve aynı numarayla yeniden faturala": işaret silinen eski REF'te kalır, yeni REF onu taşır.
+$ekleF(['sebo_ref' => 705, 'belge_no' => 520, 'tarih' => $eski, 'silindi' => 1, 'tutar' => 10, 'sube_ref' => 3]);
+$ekleF(['sebo_ref' => 706, 'belge_no' => 520, 'tarih' => $eski, 'tutar' => 10, 'sube_ref' => 3]);
+$ekleF(['sebo_ref' => 707, 'belge_no' => 520, 'tarih' => $eski, 'tutar' => 10, 'sube_ref' => 4]);
+$sql("INSERT INTO sebo_fatura_gib (sebo_ref, gonderildi, isaretleyen, isaret_zamani, aciklama, updated_at) VALUES (705, 1, 1, ?, 'LOGO-520', ?)", [$simdi, $simdi]);
+ok('yeniden faturalanan belge (aynı şube, aynı no) eski işareti taşır; başka şubedeki aynı no taşımaz', fsi_gib_gonderildi($db, 706) && (fsi_gib_onceki($db, 706)['aciklama'] ?? '') === 'LOGO-520'
+    && !fsi_gib_gonderildi($db, 707) && fsi_gib_onceki($db, 707) === null);
+$sql('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref IN (705, 706, 707)');
+$sql('DELETE FROM sebo_fatura_gib WHERE sebo_ref = 705');
 
 echo "\n=== 4. Sayfa ===\n";
 $r = $istek(['admin' => true]);
@@ -137,7 +148,8 @@ ok('detay: data-sayfa=detay, SEBO rozeti, belge no, cari adı, açık satır iş
     && str_contains($h, '<h2 class="ft-unvan">513</h2>') && str_contains($h, 'ÖRNEK İHRACAT MÜŞTERİSİ') && (bool)preg_match('#data-sebo-ref="701"[^>]*aria-current="true"#', $h), substr($r['govde'], 0, 600) . $r['hata']);
 ok('detay: bizim etiketler (Brüt KG · Net KG · Fatura KG), Daralı / Safi yok', str_contains($h, '>Brüt KG<') && str_contains($h, '>Net KG<') && str_contains($h, 'Fatura KG') && !str_contains($h, 'Daralı') && !str_contains($h, '>Safi<'));
 ok('detay: satır maliyeti = maliyet fiyatı × Net KG; satır K/Z = tutar × kur − maliyet', str_contains($h, '21.600,00') && str_contains($h, number_format(633.6 * 50 - 21600, 2, ',', '.')));
-ok('detay: toplamlar KDV %1, TL tutar (tutar × kur + KDV), Maliyet, K/Z', str_contains($h, 'KDV %1') && str_contains($h, '50.010,00 TL') && str_contains($h, '35.000,00 TL') && str_contains($h, '15.010,00 TL'));
+ok('detay: toplamlar KDV %1, TL tutar (tutar × kur + KDV), Maliyet; K/Z KDV\'siz (tutar × kur − maliyet, satırlarla aynı)', str_contains($h, 'KDV %1') && str_contains($h, '50.010,00 TL') && str_contains($h, '35.000,00 TL')
+    && str_contains($h, '<dt>K/Z (TL)</dt><dd>15.000,00 TL</dd>') && !str_contains($h, '15.010,00'));
 ok('detay: maliyet grupları A · B · E (E = Özel maliyet), ortak kalem "Tüm ürünler"', str_contains($h, 'A · Ürün') && str_contains($h, 'B · Ambalaj malzemesi') && str_contains($h, 'E · Özel maliyet')
     && str_contains($h, 'Tüm ürünler') && str_contains($h, '35.000,00'));
 ok('detay: GİB işaretli — tarih + not, Kaldır düğmesi onaylı', str_contains($h, "GİB'e gönderildi</span>") && str_contains($h, 'LOGO-2026-0042') && str_contains($h, 'GİB işaretini kaldır')

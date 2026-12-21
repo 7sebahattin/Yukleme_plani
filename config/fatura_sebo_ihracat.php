@@ -54,11 +54,30 @@ function fsi_gib_oku(PDO $pdo, int $ref): ?array
     return $r ?: null;
 }
 
-/** GİB'e gönderildi mi? Faturanın içinden palet düzenleme bu true olunca kapanır. */
+/**
+ * SEBO'da "sil ve aynı numarayla yeniden faturala" akışında işaret eski (silinen) REF'te kalır. Aynı şubede aynı belge
+ * numaralı, SİLİNMİŞ ve GİB işaretli eski fatura varsa onun belge no'sunu döner (yeni fatura da gönderilmiş sayılır).
+ */
+function fsi_gib_onceki(PDO $pdo, int $ref): ?array
+{
+    if (!fsi_gib_hazir($pdo)) return null;
+    $st = $pdo->prepare("SELECT o.sebo_ref, o.belge_no, g.aciklama FROM sebo_ihracat_faturalari f
+        JOIN sebo_ihracat_faturalari o ON o.belge_no = f.belge_no AND COALESCE(o.sube_ref, 0) = COALESCE(f.sube_ref, 0)
+            AND o.sebo_ref <> f.sebo_ref AND o.silindi = 1
+        JOIN sebo_fatura_gib g ON g.sebo_ref = o.sebo_ref AND g.gonderildi = 1
+        WHERE f.sebo_ref = ? AND f.silindi = 0 AND f.belge_no IS NOT NULL
+        ORDER BY o.sebo_ref DESC LIMIT 1");
+    $st->execute([$ref]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    return $r ?: null;
+}
+
+/** GİB'e gönderildi mi? Faturanın içinden palet düzenleme bu true olunca kapanır (yeniden faturalanan belge eski işareti taşır). */
 function fsi_gib_gonderildi(PDO $pdo, int $ref): bool
 {
     $g = fsi_gib_oku($pdo, $ref);
-    return $g !== null && (int)$g['gonderildi'] === 1;
+    if ($g !== null && (int)$g['gonderildi'] === 1) return true;
+    return $g === null && fsi_gib_onceki($pdo, $ref) !== null;
 }
 
 /**
@@ -80,16 +99,27 @@ function fsi_gib_isaretle(PDO $pdo, int $ref, bool $gonderildi, int $uid, string
     $eskiDeger = $eski !== null && (int)$eski['gonderildi'] === 1;
     if ($eskiDeger === $gonderildi) return ['ok' => true, 'mesaj' => $gonderildi ? 'Fatura zaten GİB\'e gönderildi olarak işaretli.' : 'Faturada GİB işareti yok.'];
     $simdi = date('Y-m-d H:i:s');
+    // İşaret kaldırılırken not (Logo fatura no) SİLİNMEZ; yeni not yalnız işaret konurken yazılır.
+    $yeniNot = $gonderildi ? ($aciklama !== '' ? $aciklama : null) : ($eski['aciklama'] ?? null);
+    $guncelle = $pdo->prepare('UPDATE sebo_fatura_gib SET gonderildi = ?, isaretleyen = ?, isaret_zamani = ?, aciklama = ?, updated_at = ? WHERE sebo_ref = ?');
     if ($eski === null) {
-        $pdo->prepare('INSERT INTO sebo_fatura_gib (sebo_ref, gonderildi, isaretleyen, isaret_zamani, aciklama, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([$ref, $gonderildi ? 1 : 0, $uid, $simdi, $aciklama !== '' ? $aciklama : null, $simdi]);
+        try {
+            $pdo->prepare('INSERT INTO sebo_fatura_gib (sebo_ref, gonderildi, isaretleyen, isaret_zamani, aciklama, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([$ref, $gonderildi ? 1 : 0, $uid, $simdi, $yeniNot, $simdi]);
+        } catch (PDOException $e) {
+            // Aynı anda iki istek: satırı öteki açtı. Durum aynıysa "zaten", değilse güncelle.
+            $simdiki = fsi_gib_oku($pdo, $ref);
+            if ($simdiki === null) throw $e;
+            if (((int)$simdiki['gonderildi'] === 1) === $gonderildi) return ['ok' => true, 'mesaj' => $gonderildi ? 'Fatura zaten GİB\'e gönderildi olarak işaretli.' : 'Faturada GİB işareti yok.'];
+            $guncelle->execute([$gonderildi ? 1 : 0, $uid, $simdi, $yeniNot, $simdi, $ref]);
+        }
     } else {
-        $pdo->prepare('UPDATE sebo_fatura_gib SET gonderildi = ?, isaretleyen = ?, isaret_zamani = ?, aciklama = ?, updated_at = ? WHERE sebo_ref = ?')
-            ->execute([$gonderildi ? 1 : 0, $uid, $simdi, $aciklama !== '' ? $aciklama : null, $simdi, $ref]);
+        $guncelle->execute([$gonderildi ? 1 : 0, $uid, $simdi, $yeniNot, $simdi, $ref]);
     }
     if (function_exists('audit_log_event')) {
         audit_log_event($gonderildi ? 'sebo_fatura_gib_isaret' : 'sebo_fatura_gib_kaldir', 'fatura', $ref,
-            ['gonderildi' => $eskiDeger ? 1 : 0], ['gonderildi' => $gonderildi ? 1 : 0, 'belge_no' => $f['belge_no'], 'aciklama' => $aciklama], $uid);
+            ['gonderildi' => $eskiDeger ? 1 : 0, 'aciklama' => $eski['aciklama'] ?? null],
+            ['gonderildi' => $gonderildi ? 1 : 0, 'belge_no' => $f['belge_no'], 'aciklama' => $yeniNot], $uid);
     }
     return ['ok' => true, 'mesaj' => $gonderildi ? 'Fatura ' . $f['belge_no'] . ' GİB\'e gönderildi olarak işaretlendi.' : 'Fatura ' . $f['belge_no'] . ' için GİB işareti kaldırıldı.'];
 }
@@ -229,6 +259,11 @@ function fsi_detay_html(PDO $pdo, int $ref, array $q = []): string
             ? '<span class="ft-rozet ft-rozet--tamam">GİB\'e gönderildi</span> <small class="ft-ipucu">' . h(fatura_tarih_tr(substr((string)$gib['isaret_zamani'], 0, 10))) . ($kim !== '' ? ' · ' . h($kim) : '')
                 . ((string)($gib['aciklama'] ?? '') !== '' ? ' · ' . h((string)$gib['aciklama']) : '') . '</small>'
             : '<span class="ft-rozet ft-rozet--uyari">GİB\'e gönderilmedi</span>';
+        $onceki = (!$gibVar && $gib === null) ? fsi_gib_onceki($pdo, $ref) : null;
+        if ($onceki !== null) {
+            $durum = '<span class="ft-rozet ft-rozet--tamam">GİB\'e gönderildi</span> <small class="ft-ipucu">SEBO\'da silinip aynı numarayla yeniden kesilen eski faturada işaretli'
+                . ((string)($onceki['aciklama'] ?? '') !== '' ? ' · ' . h((string)$onceki['aciklama']) : '') . '. İşareti bu faturaya da koyabilirsiniz.</small>';
+        }
         $btn = '';
         if (fsi_gib_can() && !$silindi && !($iptal && !$gibVar)) {
             $btn = '<form method="post" action="sebo_fatura_gib.php" class="ft-gib-form" data-ft-ajax novalidate data-ok="' . ($gibVar ? 'GİB işareti kaldırıldı' : 'GİB\'e gönderildi olarak işaretlendi') . '"'
@@ -284,7 +319,9 @@ function fsi_detay_html(PDO $pdo, int $ref, array $q = []): string
     ];
     if ($maliyetCan) {
         $top[] = ['Maliyet (TL)', $para($b['maliyet_tutar']) . ' TL'];
-        $top[] = ['K/Z (TL)', $kurYok ? 'kur yok' : $para($tlTutar - (float)($b['maliyet_tutar'] ?? 0)) . ' TL'];
+        // K/Z = KDV'siz tutar × kur − maliyet (satır K/Z ile aynı hesap; KDV kâr değildir).
+        $kurKz = (float)($b['dov_kuru'] ?? 0);
+        $top[] = ['K/Z (TL)', $kurYok ? 'kur yok' : $para(round((float)($b['tutar'] ?? 0) * ($kurKz > 0 ? $kurKz : 1.0), 2) - (float)($b['maliyet_tutar'] ?? 0)) . ' TL'];
     }
     if ((float)($b['avans'] ?? 0) != 0.0) $top[] = ['Avans', $para($b['avans']) . ' ' . $dv];
     $topH = '<dl class="ft-dl ft-sebo-toplam">';
