@@ -206,7 +206,7 @@ if ($sekme === 'ozet') {
             if ($ee['kartlar']) {
                 $secenekler = [];
                 // Onaylı yeni kart: eşlemesi ve önerisi olmayan, adı okunmuş kart işaretlenebilir; "Seçilenleri aç" onay penceresinde listeyi gösterir
-                $ykIzin = $yaz ? sebo_oto_izin() : [];
+                $ykIzin = $yaz && $yonetici ? sebo_oto_izin() : [];
                 $ykOnbellek = [];
                 $ykSay = 0;
                 $oneriForm = static function (string $tur, int $ref, int $yerelId): string {
@@ -234,7 +234,7 @@ if ($sekme === 'ozet') {
                                 if ($yaz) echo $oneriForm($tur, (int)$k['sebo_ref'], (int)$y['id']);
                                 echo '<br>';
                             }
-                        } elseif ($yaz && $turGecerli) {
+                        } elseif ($yaz && $yonetici && $turGecerli) {
                             $on = sebo_yeni_kart_on($pdo, $tur, (string)$k['sebo_ref'], $ykOnbellek, $ykIzin);
                             if ($on['acilir']) {
                                 $ykSay++;
@@ -242,11 +242,10 @@ if ($sekme === 'ozet') {
                                 $ykEt = $turler[$tur][0] . ' · ' . $ykAd . ' · ' . $on['tip_etiket'] . ' · kod ' . $on['yerel_kod'];
                                 echo '<label class="sebo-yeni-kart"><input type="checkbox" name="sec[]" form="yeniKartForm" value="' . h($tur . '|' . (int)$k['sebo_ref']) . '" data-etiket="' . h($ykEt) . '"> Bizde yeni kart aç</label>'
                                     . '<br><span class="muted">' . h($on['tip_etiket']) . ' · bizdeki kod: ' . h($on['yerel_kod']) . '</span><br>';
-                            } elseif ($on['benzer'] !== null) {
-                                $secenekler[$tur] ??= sebo_yerel_secenekler($pdo, $tur);
-                                $y = $secenekler[$tur][(int)$on['benzer']] ?? sebo_yerel_secenekler($pdo, $tur, (int)$on['benzer'])[(int)$on['benzer']] ?? null;
-                                echo '<span class="sebo-oneri">' . h($on['neden']) . ($y !== null ? ' Öneri: ' . h($yerelEt($y)) . ($y['aktif'] ? '' : ' (pasif)') : '') . '</span>';
-                                if ($y !== null && $y['aktif']) echo $oneriForm($tur, (int)$k['sebo_ref'], (int)$y['id']);
+                            } elseif ($on['benzer'] !== null && $on['benzer_esle']) {
+                                $y = sebo_yerel_secenekler($pdo, $tur, (int)$on['benzer'])[(int)$on['benzer']] ?? null;
+                                echo '<span class="sebo-oneri">' . h($on['neden']) . ($y !== null ? ' Öneri: ' . h($yerelEt($y)) : '') . '</span>';
+                                if ($y !== null) echo $oneriForm($tur, (int)$k['sebo_ref'], (int)$y['id']);
                                 echo '<br>';
                             } elseif ($on['neden'] !== '' && $on['neden'] !== 'Zaten eşli.') {
                                 echo '<span class="muted">' . h($on['neden']) . '</span><br>';

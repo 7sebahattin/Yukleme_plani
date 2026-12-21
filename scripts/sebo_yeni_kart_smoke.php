@@ -31,6 +31,10 @@ echo "=== 1. Hazırlık ===\n";
 ok('şemalar hazır (cari, stok + ek, depo, sebo, palet eşleme)', cari_hazir($db) && stok_hazir($db) && stok_ek_hazir($db) && depo_hazir($db) && sebo_kopru_hazir($db) && sebo_pe_hazir($db));
 $c1 = (int)cari_kart_kaydet($db, ['kod' => 'C00001', 'unvan' => 'MEVCUT FİRMA', 'tip' => 'musteri', 'para_birimi' => 'TRY'], 1)['id'];
 $c2 = (int)cari_kart_kaydet($db, ['kod' => 'C00002', 'unvan' => 'PASİF FİRMA', 'tip' => 'musteri', 'para_birimi' => 'TRY', 'aktif' => '0'], 1)['id'];
+$c3 = (int)cari_kart_kaydet($db, ['kod' => 'C00003', 'unvan' => 'İKİZ FİRMA', 'tip' => 'musteri', 'para_birimi' => 'TRY'], 1)['id'];
+$c4 = (int)cari_kart_kaydet($db, ['kod' => 'C00004', 'unvan' => 'İKİZ FİRMA', 'tip' => 'musteri', 'para_birimi' => 'TRY'], 1)['id'];
+$sMal = (int)stok_kart_kaydet($db, ['ad' => 'KARTON KUTU', 'tip' => 'malzeme', 'ana_birim' => 'adet', 'kdv_orani' => '1'], 1)['id'];
+$sKod = (string)$tek('SELECT kod FROM stok_kartlar WHERE id = ?', [$sMal]);
 ok('yerel örnek kartlar (biri pasif)', $c1 > 0 && $c2 > 0 && (int)$tek('SELECT aktif FROM cari_kartlar WHERE id = ?', [$c2]) === 0);
 $kart = function (string $tur, string $anahtar, string $kod, string $ad, array $rol = [], int $silindi = 0, ?float $kg = null) use ($db): void {
     $simdi = date('Y-m-d H:i:s');
@@ -49,6 +53,9 @@ $kart('cari', '364', 'M000094', 'ELLE EŞLİ', ['musteri' => 1]);
 $kart('cari', '365', 'M000095', 'ÇİFT YENİ', ['musteri' => 1]);
 $kart('cari', '366', 'M000096', 'çift yeni', ['musteri' => 1]);         // aynı onayda aynı ad → ikincisi açılmaz
 $kart('stok', '41', 'S41', 'AYVA', [], 0);
+$kart('cari', '367', 'M000097', 'ikiz firma', ['musteri' => 1]);       // iki aktif aynı adlı yerel kart → belirsiz, düğme yok
+$kart('ambalaj', '52', 'A52', 'Karton Kutu', [], 0, 0.5);              // başka tipte (malzeme) aynı adlı stok kartı → açılmaz
+$kart('stok', '42', $sKod, 'İNCİR', [], 0);                            // SEBO kodu yerel stok koduyla aynı ama ad farklı → AÇILIR (kod yalnız caride)
 $kart('ambalaj', '51', 'A51', 'KARTON KASA', [], 0, 1.2);
 $kart('depo', '71', '1', 'SOĞUK HAVA');
 sebo_esleme_kaydet($db, 'cari', '364', $c1, false, 'ELLE', 1);
@@ -63,11 +70,17 @@ ok('357 açılır: tür Müşteri, bizdeki kod SEBO kodu', $a['acilir'] && sebo_
 $a = $on('cari', '358');
 ok('358 müstahsil rolü → tedarikçi/müstahsil tipi', $a['acilir'] && in_array(sebo_fold($a['tip_etiket']), [sebo_fold('Tedarikçi'), sebo_fold('Müstahsil')], true), json_encode($a, JSON_UNESCAPED_UNICODE));
 $a = $on('cari', '359');
-ok('aynı adlı yerel kart → açılmaz, benzer = o kart', !$a['acilir'] && $a['benzer'] === $c1 && str_contains($a['neden'], 'aynı adlı'));
+ok('aynı adlı tek aktif yerel kart → açılmaz, öneri o kart (eşlenebilir)', !$a['acilir'] && $a['benzer'] === $c1 && $a['benzer_esle'] && str_contains($a['neden'], 'aynı adlı'));
 $a = $on('cari', '360');
-ok('aynı adlı PASİF yerel kart → yine açılmaz', !$a['acilir'] && $a['benzer'] === $c2);
+ok('aynı adlı yalnız PASİF yerel kart → açılmaz, düğmesiz ("aktif edin")', !$a['acilir'] && $a['benzer'] === $c2 && !$a['benzer_esle'] && str_contains($a['neden'], 'aktif edin'));
+$a = $on('cari', '367');
+ok('iki aktif aynı adlı yerel kart → belirsiz, öneri yok ("elle eşleyin")', !$a['acilir'] && $a['benzer'] === null && str_contains($a['neden'], 'birden çok'));
+$a = $on('ambalaj', '52');
+ok('kasa: başka tipte aynı adlı stok kartı → açılmaz, o karta tek tıkla eşlenmez', !$a['acilir'] && $a['benzer'] === $sMal && !$a['benzer_esle'] && str_contains($a['neden'], 'başka türde'));
+$a = $on('stok', '42');
+ok('stok: yalnız kodu tutan yerel kart engel değil (kod otomatik verilir)', $a['acilir'], json_encode($a, JSON_UNESCAPED_UNICODE));
 $a = $on('cari', '361');
-ok('aynı kodlu yerel kart → açılmaz', !$a['acilir'] && $a['benzer'] === $c1 && str_contains($a['neden'], 'aynı kodlu'));
+ok('cari: aynı kodlu yerel kart → açılmaz', !$a['acilir'] && $a['benzer'] === $c1 && str_contains($a['neden'], 'aynı kodlu'));
 $a = $on('cari', '362');
 ok('adı okunmamış → "Tam yeniden oku"', !$a['acilir'] && str_contains($a['neden'], 'Tam yeniden oku'));
 $a = $on('cari', '999');
@@ -93,8 +106,11 @@ ok('357: yeni cari, kod M000083, tip müşteri, SEBO kartına bağlı, not ONAYL
 ok('358 seçilmediği için AÇILMADI', $yer('cari', '358') === false && (int)$tek("SELECT COUNT(*) FROM cari_kartlar WHERE unvan = 'ÖRNEK ÜRETİCİ'") === 0);
 ok('ÇİFT YENİ yalnız bir kez açıldı', (int)$tek("SELECT COUNT(*) FROM cari_kartlar WHERE unvan = 'ÇİFT YENİ'") === 1 && $yer('cari', '366') === false);
 ok('stok AYVA ürün kartı açıldı ve bağlandı', ($s = stok_kart_oku($db, (int)$yer('stok', '41'))) && $s['ad'] === 'AYVA' && $s['tip'] === 'urun');
-ok('audit: her açılış için yeni_kart_onayli (onaylayan kullanıcıyla)', (int)$tek("SELECT COUNT(*) FROM audit_log WHERE module='sebo_esleme' AND action='yeni_kart_onayli'") === 3
-    && str_contains((string)$tek("SELECT new_values FROM audit_log WHERE action='yeni_kart_onayli' ORDER BY id LIMIT 1"), '"onaylayan":7'));
+ok('audit: her açılış için yeni_kart_onayli (onaylayan kullanıcı + kod; kayıt id = eşleme satırı)', (int)$tek("SELECT COUNT(*) FROM audit_log WHERE module='sebo_esleme' AND action='yeni_kart_onayli'") === 3
+    && str_contains((string)$tek("SELECT new_values FROM audit_log WHERE action='yeni_kart_onayli' ORDER BY id LIMIT 1"), '"onaylayan":7')
+    && str_contains((string)$tek("SELECT new_values FROM audit_log WHERE action='yeni_kart_onayli' ORDER BY id LIMIT 1"), '"kod":"M000083"')
+    && (int)$tek("SELECT record_id FROM audit_log WHERE action='yeni_kart_onayli' ORDER BY id LIMIT 1") === (int)$tek("SELECT id FROM sebo_esleme WHERE tur='cari' AND sebo_anahtar='357'"));
+ok('acilan: gerçek kod, önizlemeyle aynı', $r['acilan'][0]['kod'] === 'M000083' && $r['acilan'][0]['kod_farkli'] === false);
 $r = sebo_yeni_kart_ac_onayli($db, [['cari', '357']], 7, $izin);
 ok('ikinci deneme: zaten eşli, yeni kart açılmaz', $r['acilan'] === [] && str_contains($r['hatalar'][0], 'Zaten eşli') && (int)$tek("SELECT COUNT(*) FROM cari_kartlar WHERE unvan = 'ÖRNEK ALICI'") === 1);
 try { sebo_yeni_kart_ac_onayli($db, array_fill(0, SEBO_ONAYLI_AZAMI + 1, ['cari', '358']), 7, $izin); $ok = false; } catch (InvalidArgumentException $e) { $ok = true; }
@@ -127,7 +143,7 @@ ok('sayfa açılır, Eşleşmeyen fişler kartı', $g['hata'] === null && str_co
 ok('358: "Bizde yeni kart aç" kutusu + tür + bizdeki kod; kutu onay formuna bağlı', str_contains($gv, 'value="cari|358"') && str_contains($gv, 'form="yeniKartForm"')
     && str_contains($gv, 'Bizde yeni kart aç') && str_contains($gv, 'bizdeki kod: T000001'));
 ok('359 (aynı adlı aktif kart): kutu YOK; Öneri + Öneriyi onayla', !str_contains($gv, 'value="cari|359"') && str_contains($gv, 'Öneri: C00001') && str_contains($gv, 'name="yerel_id" value="' . $c1 . '"'));
-ok('360 (aynı adlı PASİF kart): kutu YOK; "aynı adlı kart var … (pasif)", ona eşle düğmesi yok', !str_contains($gv, 'value="cari|360"') && str_contains($gv, 'Bizde aynı adlı kart var.') && str_contains($gv, '(pasif)')
+ok('360 (aynı adlı PASİF kart): kutu YOK; "pasif kart var … aktif edin", ona eşle düğmesi yok', !str_contains($gv, 'value="cari|360"') && str_contains($gv, 'pasif kart var') && str_contains($gv, 'aktif edin')
     && !str_contains($gv, 'name="yerel_id" value="' . $c2 . '"'));
 ok('362: kutu YOK; "Önce Köprü › Tam yeniden oku"', !str_contains($gv, 'value="cari|362"') && str_contains($gv, 'Tam yeniden oku'));
 ok('depo: kutu yok', !str_contains($gv, 'value="depo|71"'));
@@ -143,9 +159,11 @@ ok('CSRF yoksa kart açılmaz', $yer('cari', '358') === false);
 $p = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'yeni_kart_ac', 'sec' => ['cari|358'], 'csrf' => $CSRF]]);
 ok('onay penceresi onaylanmadan (onay≠1) kart açılmaz', $yer('cari', '358') === false && str_contains((string)json_encode($p['flash'], JSON_UNESCAPED_UNICODE), 'onaylanmadı'));
 $p = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => false, 'perms' => ['muhasebe.sebo_esleme.read'], 'post' => ['islem' => 'yeni_kart_ac', 'sec' => ['cari|358'], 'onay' => '1', 'csrf' => $CSRF]]);
-ok('yalnız okuma yetkisi: reddedilir', $yer('cari', '358') === false && ($p['kod'] === 403 || str_contains((string)$p['hata'], 'forbidden') || str_contains((string)json_encode($p['flash'], JSON_UNESCAPED_UNICODE), 'yetkiniz')));
+ok('yalnız okuma yetkisi: reddedilir', $yer('cari', '358') === false && ($p['kod'] === 403 || str_contains((string)$p['hata'], 'forbidden') || str_contains((string)json_encode($p['flash'], JSON_UNESCAPED_UNICODE), 'yönetici')));
 $p = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => false, 'perms' => ['muhasebe.sebo_esleme.read', 'muhasebe.sebo_esleme.edit'], 'post' => ['islem' => 'yeni_kart_ac', 'sec' => ['cari|358'], 'onay' => '1', 'csrf' => $CSRF]]);
-ok('eşleme yetkisi var, kart açma yetkisi yok: açılmaz, neden yazılı', $yer('cari', '358') === false && str_contains((string)json_encode($p['flash'], JSON_UNESCAPED_UNICODE), 'yetkiniz yok'), json_encode($p['flash'], JSON_UNESCAPED_UNICODE));
+ok('eşleme yetkisi var ama yönetici değil: reddedilir (kart açılmaz)', $yer('cari', '358') === false && ($p['kod'] === 403 || str_contains((string)$p['hata'], 'forbidden') || str_contains((string)json_encode($p['flash'], JSON_UNESCAPED_UNICODE), 'yönetici')), json_encode([$p['kod'], $p['hata'], $p['flash']], JSON_UNESCAPED_UNICODE));
+$g = cari_t_istek(['dosya' => 'sebo_esleme.php', 'admin' => false, 'perms' => ['muhasebe.sebo_esleme.read', 'muhasebe.sebo_esleme.edit'], 'get' => ['sekme' => 'palet_gecis']]);
+ok('yönetici olmayan: sayfada kutu / form yok', !str_contains((string)$g['govde'], 'yeniKartForm'));
 $p = cari_t_istek(['dosya' => 'sebo_esleme_kaydet.php', 'admin' => true, 'post' => ['islem' => 'yeni_kart_ac', 'sec' => ['cari|358', 'kötü değer', 'cari|362'], 'onay' => '1', 'csrf' => $CSRF]]);
 $fl = (string)json_encode($p['flash'], JSON_UNESCAPED_UNICODE);
 ok('yönetici + onay: 358 açıldı ve bağlandı; 362 açılmadı (neden bildirimde)', $yer('cari', '358') !== false && $yer('cari', '362') === false && str_contains($fl, '1 kart bizde açıldı') && str_contains($fl, 'Tam yeniden oku'), $fl . $p['hata']);
