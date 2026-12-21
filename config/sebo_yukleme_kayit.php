@@ -19,7 +19,7 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 const SYK_TABLO = 'sebo_yukleme_kayit';
 
 require_once __DIR__ . '/yerel_yukleme.php';   // v693: bizde açılan araç yükleme fişi (Palet Fişinden Yükle)
-require_once __DIR__ . '/yukleme_maliyet_kilit.php';   // v693: fatura maliyete alınınca yükleme kilidi (yalnız OKUR)
+require_once __DIR__ . '/yukleme_fatura_kilit.php';   // v693: fatura kesilince yükleme kilidi (yalnız OKUR)
 
 /** Bağ tablosu DDL (yalnız ekleyici; ALTER / yabancı anahtar yok). sebo_ye_tablolar() bunu da kurar. */
 function syk_ddl(): string

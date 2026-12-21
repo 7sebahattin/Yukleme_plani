@@ -1,18 +1,20 @@
 <?php
 // =========================================================
-// config/yukleme_maliyet_kilit.php — v693: araç yüklemesinin "maliyete alındı" kilidi (yalnız OKUR; köprü aynası tabloları)
-// Kullanıcı kararı (2026-12-21): ihracat faturası maliyet kısmına alınınca araç yüklemesi değiştirilemez.
+// config/yukleme_fatura_kilit.php — v693: araç yüklemesinin "ihracat faturası kesildi" kilidi (yalnız OKUR; köprü aynası tabloları)
+// Kullanıcı kararı (2026-12-21, ihracat faturası incelemesi): fatura kesilip yüklemeye bağlanınca yükleme ve paletleri
+// değiştirilemez; fatura silinir ya da iptal edilirse kilit kalkar.
 // =========================================================
 declare(strict_types=1);
 
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
 /**
- * v693: araç yükleme fişinin ihracat faturası maliyete alındı mı? (kullanıcı kararı: "ihracat faturası maliyet kısmına alınca" yükleme kilitlenir)
- * * Yüklemenin SEBO REF'i (SEBO başlığı ya da SEBO'ya eşitlenmiş yerel yükleme) üzerinden: araç yüklemesinin fatura REF'i (ftr_ref) ya da fatura detayındaki
- * YUKLEME_REF ile bağlı, silinmemiş ihracat faturasının maliyet satırı varsa true. Tablolar yoksa / SEBO REF'i yoksa false.
+ * v693: araç yükleme fişine ihracat faturası kesildi mi?
+ * Yüklemenin SEBO REF'i (SEBO başlığı ya da SEBO'ya eşitlenmiş yerel yükleme) üzerinden: araç yüklemesine yazılan fatura REF'i (ftr_ref)
+ * ya da fatura detayındaki YUKLEME_REF ile bağlı, silinmemiş ve iptal edilmemiş bir ihracat faturası varsa true.
+ * Tablolar yoksa / SEBO REF'i yoksa false (fatura aynaya henüz gelmediyse de false: köprü okuyunca kilitlenir).
  */
-function syk_maliyet_kilidi(PDO $pdo, int $rid): bool
+function syk_fatura_kilidi(PDO $pdo, int $rid): bool
 {
     if ($rid <= 0) return false;
     $ref = syk_sebo_ref($pdo, $rid);
@@ -27,10 +29,9 @@ function syk_maliyet_kilidi(PDO $pdo, int $rid): bool
     if ($ref === null || $ref <= 0) return false;
     try {
         $st = $pdo->prepare('SELECT 1 FROM sebo_ihracat_faturalari f
-            WHERE f.silindi = 0
+            WHERE f.silindi = 0 AND f.iptal = 0
               AND (f.sebo_ref IN (SELECT y.ftr_ref FROM sebo_yukleme_fisleri y WHERE y.sebo_ref = ? AND y.ftr_ref IS NOT NULL)
                    OR f.sebo_ref IN (SELECT d.belge_ref FROM sebo_ihracat_fatura_detaylari d WHERE d.yukleme_ref = ?))
-              AND EXISTS (SELECT 1 FROM sebo_ihracat_fatura_maliyetleri m WHERE m.belge_ref = f.sebo_ref)
             LIMIT 1');
         $st->execute([$ref, $ref]);
         return $st->fetchColumn() !== false;
