@@ -42,6 +42,12 @@ Durum: kod hazır (2026-12-15, v656). Tablolar migrate.php › **SEBO Köprüsü
 - **Ayrıntı** (`?ref=`): başlık bilgileri (vade, irsaliye, iade belgesi, tutarlar, belge ödemesi, depo/şube, kullanıcı) · tutarlılık denetimi · satırlar (Stok · Miktar (KG tam sayı) · Birim · Fiyat · Brüt · İndirim · KDV % · KDV · Net · Açıklama).
 - Telefonda tablolar kart olur (`tablo-kart`); görsel kontrol 390/768/1280 + koyu temiz.
 
+### Fatura › Alış Faturaları içinde (v695, ikiz)
+
+- Kullanıcı kararı (2026-12-21): ikiz uygulama — SEBO'nun alış faturaları bizim **Alış Faturaları** listesinde yerel belgelerle tarihe göre karışık görünür ("SEBO" rozeti). SEBO `IADE = 1` → **Alış İadesi** çipi, değilse **Alış**; Müstahsil çipinde SEBO satırı yok.
+- Ayrıntı bizim etiketlerle: satırlar # · Kod · Ürün / hizmet (+ üretici, parti) · Miktar (+ birim) · B.fiyat · İsk % · KDV · Tutar (KDV hariç = Brüt − İskonto + Rüsum); toplamlar Ara toplam (= SEBO Brüt) · İskonto · KDV matrahı · KDV · Genel toplam (+ sıfır değilse Rüsum, Tevkifat, Ödenecek, Belge ödemesi); SEBO toplam kuralları özet satırı.
+- Salt okunur: cari alacağını ve stok girişini SEBO yazar; düzenleme şimdilik SEBO'da. Yeni tablo YOK (göç gerekmez). Kod `config/fatura_sebo_alis.php`, test `scripts/fatura_sebo_alis_smoke.php`. Görmek için Alış Faturaları + SEBO Alış Faturaları izni; SEBO belgeleri depoya göre süzülmediğinden depo kısıtlı kullanıcıya gösterilmez (yönetici her zaman görür).
+
 ## 4. Yetki (varsayılan KAPALI, yönetici her zaman)
 
 `muhasebe.sebo_alis_faturalari.read` (Roller › SEBO › SEBO Alış Faturaları › Gör) — sayfa salt okunur olduğundan Ekle/Düzenle/Sil yok. Kapı `sebo_alis_can()` = `muhasebe_sayfa_can('sebo_alis_faturalari')`; menü, ana sayfa kartı ve sayfa aynı kapıyı kullanır. Eski izinlerden türetilmez, kurulum tohumunda yok.

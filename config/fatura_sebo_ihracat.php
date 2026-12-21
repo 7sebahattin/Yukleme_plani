@@ -26,6 +26,7 @@ const FSI_LISTE_AZAMI = 100;
 function fsi_kullanilir(PDO $pdo): bool
 {
     if (!function_exists('sebo_fatura_can') || !sebo_fatura_can()) return false;
+    if (!fatura_sebo_depo_serbest()) return false;   // v695: depo kısıtlı kullanıcıya SEBO satırı yok
     return sebo_kopru_hazir($pdo) && sebo_fatura_hazir($pdo);
 }
 

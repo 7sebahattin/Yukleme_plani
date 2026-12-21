@@ -181,6 +181,8 @@ ok('SEBO izni yok: kısmi detay 404', $r['kod'] === 404 && !str_contains($r['gov
 $r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['sebo' => '701']]);
 ok('SEBO Gör izni (maliyet izni yok): detay açılır, maliyet bölümü / satır maliyeti / K/Z GİZLİ', $uyariYok($r) && str_contains($r['govde'], 'id="ftDetay" data-sebo-ref="701"')
     && !str_contains($r['govde'], 'Maliyet (TL)') && !str_contains($r['govde'], 'Özel maliyet') && !str_contains($r['govde'], '35.000,00') && !str_contains($r['govde'], 'Satır K/Z'), $r['hata'] ?? '');
+$r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'aktif_depo' => 'Merkez Depo', 'depolar' => ['Merkez Depo']]);
+ok('depo kısıtlı kullanıcı: SEBO ihracat satırı YOK (v695)', $uyariYok($r) && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'data-sebo-ref='), $r['hata'] ?? '');
 $r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_maliyet'], 'get' => ['sebo' => '701']]);
 ok('SEBO Gör + maliyet içerik anahtarı: maliyet görünür', $uyariYok($r) && str_contains($r['govde'], 'E · Özel maliyet') && str_contains($r['govde'], '35.000,00 TL'));
 $r = $istek(['admin' => false, 'perms' => ['muhasebe.satis_faturalari.read', 'muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['sebo' => '704']]);
@@ -224,7 +226,8 @@ ok('yazılan tek tablo sebo_fatura_gib (SEBO aynası, cari, stok, fatura tablola
 ok('cari / stok çekirdeği çağrılmaz (dekont, stok fişi, fatura kaydı yok)', !preg_match('/\b(cari_dekont|cari_hareket_ekle|stok_fis_kaydet|fatura_kaydet|fatura_iptal)\s*\(/', $k));
 ok('Firebird adaptörü yüklenmez', !preg_match('~sebo_firebird|SeboPdoOkuyucu~', $k));
 ok('uç: CSRF ve fatura edit kapısı yazmadan önce', (function () use ($kod): bool { $u = $kod('sebo_fatura_gib.php'); $c = strpos($u, 'csrf_check('); $e = strpos($u, "fatura_kapi('edit')"); $w = strpos($u, 'fsi_gib_isaretle('); return $c !== false && $e !== false && $w !== false && $c < $w && $e < $w; })());
-ok('sürüm v694 (APP_SURUM = sw.js önbelleği)', str_contains((string)file_get_contents($ROOT . '/config/helpers.php'), "define('APP_SURUM', 'v694')") && str_contains((string)file_get_contents($ROOT . '/sw.js'), "'yukleme-plani-v694'"));
+ok('sürüm v694 ya da sonrası (APP_SURUM = sw.js önbelleği)', preg_match("/define\\('APP_SURUM', 'v(\\d+)'\\)/", (string)file_get_contents($ROOT . '/config/helpers.php'), $sm) === 1 && (int)$sm[1] >= 694
+    && str_contains((string)file_get_contents($ROOT . '/sw.js'), "'yukleme-plani-v" . $sm[1] . "'"));
 ok('JS: SEBO satırı kısmi detayı ?sebo= ile ister', str_contains((string)file_get_contents($ROOT . '/assets/fatura.js'), "'?sebo=' + encodeURIComponent(sebo)"));
 
 siparis_test_bitir();
