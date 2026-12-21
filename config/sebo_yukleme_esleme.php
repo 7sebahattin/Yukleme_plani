@@ -40,7 +40,7 @@ function sebo_ye_tablolar(): array
   KEY `idx_syk_yukleme` (`yukleme_sebo_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
         'sebo_yukleme_kayit' => syk_ddl(),   // v686: Yükleme Planı düğmeleri (başlık kaydı ↔ SEBO REF)
-    ];
+    ] + yy_tablolar();   // v692: bizde açılan araç yükleme fişi + bağlı palet fişleri
 }
 
 function sebo_ye_hazir(PDO $pdo): bool
@@ -80,6 +80,7 @@ function sebo_ye_gorebilir(): bool
  */
 function sebo_ye_kilit_bizim(PDO $pdo, int $rid): bool
 {
+    if (yy_kilit_bizim($pdo, $rid)) return true;   // v692: bizdeki araç yükleme fişinin kilidi de bizimdir (SEBO değişikliği akar)
     if (!sebo_ye_hazir($pdo)) return false;
     try {
         $st = $pdo->prepare("SELECT COUNT(*) FROM sebo_yukleme_kilit k JOIN loading_records r ON r.id = k.loading_record_id
@@ -312,6 +313,17 @@ function sebo_ye_kilit_sayi(PDO $pdo): ?int
 // ---------------------------------------------------------------------------
 
 /**
+ * v692: Yükleme Planları'nda "bizdeki" satır koşulu. Araç yükleme fişi tablosu kuruluysa YALNIZ bizde açılan araç yükleme
+ * fişleri (Palet Fişinden Yükle) listelenir; palet fişi olmadan açılmış eski planlar ve tek tek palet fişi kayıtları GİZLENİR
+ * (sahip kararı "Gizle": hiçbiri silinmez, Palet Fişleri ve raporlarda kalır). Tablo yoksa eski kural (SEBO dışı kayıtlar).
+ */
+function yy_plan_kosul(PDO $pdo, string $a): string
+{
+    if (yy_hazir($pdo)) return "EXISTS (SELECT 1 FROM `" . YY_KAYIT . "` _yp WHERE _yp.loading_record_id = $a.id)";
+    return "NOT EXISTS (SELECT 1 FROM sebo_palet_bag sb WHERE sb.loading_record_id = $a.id)" . syk_haric_sql($pdo, $a);
+}
+
+/**
  * Yükleme Planları satır anahtarları: SEBO araç yüklemeleri ('S', sebo_ref) + SEBO dışı yükleme kayıtları ('R', id), tarihe göre.
  * $depoSql: depo_sql_records() parçası ' AND (… {alias}.id …) ' — alias yerine 'r' / 'r2' konur; NAMED parametreler.
  * @return array{anahtarlar:list<array{k:string,id:int}>,toplam:int}
@@ -335,7 +347,7 @@ function sebo_ye_plan_anahtarlari(PDO $pdo, int $limit, int $offset, callable $d
             WHERE h.silindi = 0 AND h.iptal = 0 AND h.tarih >= :sbas $sDepo
         UNION ALL
         SELECT 'R' AS k, r.id AS id, r.tarih AS t FROM loading_records r
-            WHERE r.type = 'yukleme'" . ($rBas !== '' ? ' AND (r.tarih >= :rbas OR r.tarih IS NULL)' : '') . " AND NOT EXISTS (SELECT 1 FROM sebo_palet_bag sb WHERE sb.loading_record_id = r.id)" . syk_haric_sql($pdo, 'r') . " $dR";
+            WHERE r.type = 'yukleme'" . ($rBas !== '' ? ' AND (r.tarih >= :rbas OR r.tarih IS NULL)' : '') . ' AND ' . yy_plan_kosul($pdo, 'r') . " $dR";
     $p = array_merge([':sbas' => $bas], $rBas !== '' ? [':rbas' => $rBas] : [], $pS, $pR);
     $st = $pdo->prepare("SELECT COUNT(*) FROM ($birlesik) u");
     foreach ($p as $k => $v) $st->bindValue($k, $v);

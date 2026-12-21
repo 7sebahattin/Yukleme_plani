@@ -214,8 +214,11 @@ function ypl_satir_yerel(array $r, bool $duzeltCan): array
         'kullanici'   => (string)($r['islem_kullanici'] ?? ''),
         'sube'        => '',
     ];
+    $sebo = !empty($r['yy'])   // v692: bizde Palet Fişinden Yükle ile açılan araç yükleme fişi
+        ? ['Bizde açıldı', '', "Bizde palet fişlerinden açılan araç yükleme fişi. SEBO'ya yazma açılınca SEBO'ya gönderilir."]
+        : ['SEBO dışı', '', 'SEBO araç yüklemesine bağlı olmayan yükleme planı'];
     return ['tur' => 'R', 'anahtar' => 'r' . $id, 'href' => 'record_view.php?id=' . $id, 'duzelt' => $duzeltCan ? 'record_edit.php?id=' . $id : '',
-            'v' => $v, 'sebo' => ['SEBO dışı', '', 'SEBO araç yüklemesine bağlı olmayan yükleme planı']];
+            'v' => $v, 'sebo' => $sebo];
 }
 
 /** Tablo hücresinin görünen metni (sayılar Palet Fişleri gibi tam sayı, binlik noktalı). */
@@ -275,6 +278,26 @@ function ypl_detay_sebo(array $b): string
 }
 
 /**
+ * v692: bizde açılan araç yükleme fişinin ▸ palet listesi (bağlı palet fişlerinin paletleri; syk_kayit_paletleri biçimi).
+ * @param list<array<string,mixed>> $pl
+ */
+function ypl_palet_tablosu(array $pl): string
+{
+    if (!$pl) return '<div class="rec-detail-stok"><span class="rec-detail-empty">Bu araç yüklemesine henüz palet fişi alınmadı.</span></div>';
+    $h = '<div class="rec-detail-stok rec-sebo-paletler"><div class="table-wrap"><table class="data-table tablo-kart rec-sebo-palet-tablo">'
+        . '<thead><tr><th>Palet No</th><th>Palet fişi</th><th>Ürün</th><th>Kasa Cinsi</th><th class="sayi">Kasa Adeti</th><th class="sayi">Brüt KG</th><th class="sayi">Dara KG</th><th class="sayi">Net KG</th></tr></thead><tbody>';
+    foreach ($pl as $s) {
+        $rid = (int)($s['loading_record_id'] ?? 0);
+        $h .= '<tr><td class="sayi" data-label="Palet No">' . h((string)($s['palet_no'] ?? '')) . '</td>'
+            . '<td data-label="Palet fişi"><a href="record_view.php?id=' . $rid . '">' . $rid . '</a></td>'
+            . '<td data-label="Ürün">' . h((string)($s['urun_cinsi'] ?? '')) . '</td><td data-label="Kasa Cinsi">' . h((string)($s['kasa_cinsi_adi'] ?? '')) . '</td>'
+            . '<td class="sayi" data-label="Kasa Adeti">' . h(fmt_kg($s['kasa_adeti'] ?? 0)) . '</td><td class="sayi" data-label="Brüt KG">' . h(fmt_kg($s['brut_kg'] ?? 0)) . '</td>'
+            . '<td class="sayi" data-label="Dara KG">' . h(fmt_kg($s['dara_kg'] ?? 0)) . '</td><td class="sayi" data-label="Net KG">' . h(fmt_kg($s['net_kg'] ?? 0)) . '</td></tr>';
+    }
+    return $h . '</tbody></table></div></div>';
+}
+
+/**
  * SEBO dışı yükleme planının ▸ detayı: tablodan kaldırılan eski alanlar + kasa dağılımı + ek malzemeler.
  * @return string|null null = kayıt yok ya da kullanıcının deposunda değil
  */
@@ -313,16 +336,27 @@ function ypl_detay_yerel(PDO $pdo, int $rid): ?string
         ['Revizyon Nedeni', !empty($r['locked_at']) ? (string)($r['revision_reason'] ?? '') : ''],
     ]);
     // Kasa dağılımı + ek malzemeler (kasa bazlı: miktar × kasa adedi; palet bazlı: miktar)
+    // v692: bizde açılan araç yükleme fişinde paletler bağlı palet fişlerindedir; ▸ detayı palet listesini de gösterir.
+    $yy = function_exists('yy_baslik_mi') && yy_baslik_mi($pdo, $rid);
+    $kayitlar = $yy ? yy_palet_kayitlari($pdo, $rid) : [$rid];
     $kasa = [];
-    $st = $pdo->prepare("SELECT p.kasa_adeti, COALESCE(kc.name, '—') AS ad FROM loading_pallets p
-        LEFT JOIN material_definitions kc ON kc.id = p.kasa_cinsi_id WHERE p.loading_record_id = ? AND p.kasa_adeti > 0");
-    $st->execute([$rid]);
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) { $ad = trim((string)$x['ad']) ?: '—'; $kasa[$ad] = ($kasa[$ad] ?? 0) + (int)$x['kasa_adeti']; }
+    if ($yy) {
+        $pl = $kayitlar ? syk_kayit_paletleri($pdo, $kayitlar) : [];
+        foreach ($pl as $x) if ((int)$x['kasa_adeti'] > 0) { $ad = trim((string)($x['kasa_cinsi_adi'] ?? '')) ?: '—'; $kasa[$ad] = ($kasa[$ad] ?? 0) + (int)$x['kasa_adeti']; }
+        $h .= ypl_palet_tablosu($pl);
+    } else {
+        $st = $pdo->prepare("SELECT p.kasa_adeti, COALESCE(kc.name, '—') AS ad FROM loading_pallets p
+            LEFT JOIN material_definitions kc ON kc.id = p.kasa_cinsi_id WHERE p.loading_record_id = ? AND p.kasa_adeti > 0");
+        $st->execute([$rid]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) { $ad = trim((string)$x['ad']) ?: '—'; $kasa[$ad] = ($kasa[$ad] ?? 0) + (int)$x['kasa_adeti']; }
+    }
     $em = [];
+    if (!$kayitlar) $kayitlar = [0];
+    $ph = implode(',', array_fill(0, count($kayitlar), '?'));
     $st = $pdo->prepare("SELECT p.kasa_adeti, pm.material_id, pm.quantity, m.name AS ad, m.type AS tur FROM pallet_materials pm
         JOIN loading_pallets p ON p.id = pm.loading_pallet_id JOIN material_definitions m ON m.id = pm.material_id
-        WHERE p.loading_record_id = ? AND pm.quantity > 0");
-    $st->execute([$rid]);
+        WHERE p.loading_record_id IN ($ph) AND pm.quantity > 0");
+    $st->execute($kayitlar);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) {
         $kid = (int)$x['material_id'];
         $etk = material_calc_basis((string)$x['tur'], (string)$x['ad']) === 'kasa' ? (float)$x['quantity'] * (int)$x['kasa_adeti'] : (float)$x['quantity'];
