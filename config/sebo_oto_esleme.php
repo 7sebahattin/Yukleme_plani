@@ -249,3 +249,159 @@ function sebo_oto_izin(): array
         'stok' => hizli_kart_izin('stok', 'create'),
     ];
 }
+
+// ---------------------------------------------------------
+// ONAYLI YENİ KART (sahip kararı 2026-12-21: "eşleme olmayan kartlar için yeni açılabilir ve benden onay alabilir").
+// Palet geçişi › Eşleşmeyen fişler'de kullanıcı tek tek işaretler, onay penceresinde listeyi görür; YALNIZ işaretlenenler açılır.
+// Kart, otomatik eşlemenin açan çekirdeğiyle (sebo_oto_kart_ac) açılır ve hemen SEBO kartına bağlanır. Aynı ADLI (stokta tüm stok
+// kartları) ya da cari için aynı KODLU yerel kart (pasif dahil) varsa açılmaz: tek aktif aday "Öneri: eşle", birden çok aday
+// "elle eşleyin", yalnız pasif aday "aktif edin ya da elle eşleyin" (çift kart yok). Adı okunmamış SEBO kartı açılmaz
+// (önce Köprü › Tam yeniden oku). Kod yalnız caride bakılır. Şube / depo / kullanıcı açılmaz. Uç yalnız yönetici (sekme gibi). Her açılış audit'e (açan kullanıcıyla) yazılır.
+// SEBO'ya (Firebird) hiçbir şey yazmaz.
+// ---------------------------------------------------------
+const SEBO_ONAYLI_NOT = 'ONAYLI YENİ KART';
+const SEBO_ONAYLI_AZAMI = 50;   // bir onayda açılacak en çok kart
+
+/**
+ * Çift kart koruması dizini: fold(ad) / fold(kod) → [[id, aktif], …] (PASİF DAHİL, aday sırası id artan).
+ * Stok türlerinde (ürün / kasa / palet) TÜM stok kartlarına bakılır (başka tipte aynı adlı kart da çift sayılır).
+ */
+function sebo_yeni_kart_dizin(PDO $pdo, string $tur): array
+{
+    $d = ['ad' => [], 'kod' => []];
+    if (sebo_oto_modul($tur) === 'stok') {
+        $sec = [];
+        foreach ($pdo->query('SELECT id, kod, ad, aktif FROM stok_kartlar ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $sec[(int)$r['id']] = ['id' => (int)$r['id'], 'kod' => trim((string)$r['kod']), 'ad' => trim((string)$r['ad']), 'aktif' => (int)$r['aktif'] === 1];
+        }
+    } else {
+        $sec = sebo_yerel_secenekler($pdo, $tur, null, 1_000_000);
+        ksort($sec);
+    }
+    foreach ($sec as $s) {
+        foreach (['ad', 'kod'] as $a) {
+            $f = sebo_fold((string)$s[$a]);
+            if ($f !== '') $d[$a][$f][] = [(int)$s['id'], (bool)$s['aktif']];
+        }
+    }
+    return $d;
+}
+
+/**
+ * Çift kart adaylarından sonuç: tek aktif aday → öneri (bu türde eşlenebiliyorsa düğmeli); birden çok aktif → belirsiz (elle);
+ * yalnız pasif → pasif kart (önce aktif edin ya da elle eşleyin). @param list<array{0:int,1:bool}> $adaylar
+ * @return array{neden:string,benzer:?int,benzer_esle:bool}
+ */
+function sebo_yeni_kart_benzer(PDO $pdo, string $tur, array $adaylar, string $neye): array
+{
+    $aktif = array_values(array_filter($adaylar, static fn(array $x): bool => $x[1]));
+    if (count($aktif) > 1) return ['neden' => 'Bizde aynı ' . $neye . ' birden çok kart var; elle eşleyin.', 'benzer' => null, 'benzer_esle' => false];
+    if (count($aktif) === 1) {
+        $id = (int)$aktif[0][0];
+        $uygun = sebo_yerel_secenekler($pdo, $tur, $id) !== [];
+        return ['neden' => 'Bizde aynı ' . $neye . ' kart var' . ($uygun ? '.' : ' (başka türde; elle eşleyin).'), 'benzer' => $id, 'benzer_esle' => $uygun];
+    }
+    return ['neden' => 'Bizde aynı ' . $neye . ' pasif kart var; kartı aktif edin ya da elle eşleyin.', 'benzer' => (int)$adaylar[0][0], 'benzer_esle' => false];
+}
+
+/**
+ * Onaylı yeni kart ön kontrolü (Palet geçişi sayfası ve uç AYNI fonksiyonu çağırır; yalnız okur).
+ * $onbellek: istek içi tür önbelleği (dizin + modül engeli). $izin: sebo_oto_izin().
+ * benzer: çift kart adayı (öneri); benzer_esle: o karta bu türde tek tıkla eşlenebilir mi.
+ * @return array{acilir:bool,neden:string,benzer:?int,benzer_esle:bool,kart:?array<string,mixed>,yerel_kod:string,tip_etiket:string}
+ */
+function sebo_yeni_kart_on(PDO $pdo, string $tur, string $anahtar, array &$onbellek, array $izin): array
+{
+    $o = ['acilir' => false, 'neden' => '', 'benzer' => null, 'benzer_esle' => false, 'kart' => null, 'yerel_kod' => '', 'tip_etiket' => ''];
+    $modul = sebo_kart_tur_gecerli($tur) ? sebo_oto_modul($tur) : null;
+    if ($modul === null) { $o['neden'] = 'Bu türde bizde yeni kart açılmaz; elle eşleyin.'; return $o; }
+    if (!isset($onbellek[$tur])) {
+        $engel = sebo_oto_modul_engel($pdo, $modul, $tur);
+        if ($engel === '' && !($izin[$modul] ?? false)) $engel = 'Yeni kart açma yetkiniz yok.';
+        $onbellek[$tur] = ['engel' => $engel, 'dizin' => $engel === '' ? sebo_yeni_kart_dizin($pdo, $tur) : ['ad' => [], 'kod' => []]];
+    }
+    if ($onbellek[$tur]['engel'] !== '') { $o['neden'] = $onbellek[$tur]['engel']; return $o; }
+    $st = $pdo->prepare('SELECT k.*, e.id AS esleme_id FROM sebo_kartlar k LEFT JOIN sebo_esleme e ON e.tur = k.tur AND e.sebo_anahtar = k.sebo_anahtar
+        WHERE k.tur = ? AND k.sebo_anahtar = ? LIMIT 1');
+    $st->execute([$tur, $anahtar]);
+    $k = $st->fetch(PDO::FETCH_ASSOC);
+    if ($k === false || trim((string)($k['ad'] ?? '')) === '') {
+        $o['neden'] = 'SEBO kartı bizde okunmadı (adı yok). Önce Köprü › Tam yeniden oku.';
+        return $o;
+    }
+    $o['kart'] = $k;
+    if ((int)$k['silindi'] === 1) { $o['neden'] = 'SEBO\'da silinmiş kart.'; return $o; }
+    if ($k['esleme_id'] !== null) { $o['neden'] = 'Zaten eşli.'; return $o; }
+    $ad = trim((string)$k['ad']);
+    if (mb_strlen($ad) < 2) { $o['neden'] = 'SEBO adı çok kısa.'; return $o; }
+    $dizin = $onbellek[$tur]['dizin'];
+    $fa = sebo_fold($ad);
+    $fk = sebo_fold((string)($k['kod'] ?? ''));
+    if (isset($dizin['ad'][$fa])) return sebo_yeni_kart_benzer($pdo, $tur, $dizin['ad'][$fa], 'adlı') + $o;
+    // Kod yalnız caride bakılır: SEBO kodu bizde de kod olur. Stokta kod otomatik verilir ve kod sıraları bağımsızdır.
+    if ($modul === 'cari' && $fk !== '' && isset($dizin['kod'][$fk])) return sebo_yeni_kart_benzer($pdo, $tur, $dizin['kod'][$fk], 'kodlu') + $o;
+    if ($modul === 'cari') {
+        $kod = cari_kod_normalize((string)($k['kod'] ?? ''));
+        $o['yerel_kod'] = $kod !== '' && preg_match('/^[A-Z0-9._-]{1,30}$/', $kod) ? $kod : 'otomatik';
+        $tipler = cari_tipler($pdo);
+        $tip = sebo_oto_cari_tip($pdo, $k);
+        $o['tip_etiket'] = (string)($tipler[$tip] ?? $tip);
+    } else {
+        $o['yerel_kod'] = 'otomatik';
+        $o['tip_etiket'] = match ($tur) { 'stok' => 'Ürün', 'ambalaj' => 'Kasa', default => 'Palet' };
+    }
+    $o['acilir'] = true;
+    return $o;
+}
+
+/**
+ * Kullanıcının onayladığı kartları açar ve SEBO kartına bağlar. Her kart ayrı korunur (biri hata verse diğerleri sürer).
+ * Aynı onaydaki iki SEBO kartı aynı adı taşıyorsa ikincisi açılmaz (çift kart yok; ilki açıldıktan sonra dizine girer).
+ * @param list<array{0:string,1:string}> $secim [tür, SEBO anahtarı]
+ * @return array{acilan:list<array{tur:string,anahtar:string,ad:string,id:int,kod:string,kod_farkli:bool}>,hatalar:list<string>}
+ */
+function sebo_yeni_kart_ac_onayli(PDO $pdo, array $secim, int $uid, array $izin): array
+{
+    $o = ['acilan' => [], 'hatalar' => []];
+    if (count($secim) > SEBO_ONAYLI_AZAMI) throw new InvalidArgumentException('Bir seferde en çok ' . SEBO_ONAYLI_AZAMI . ' kart açılabilir.');
+    $onbellek = [];
+    $gorulen = [];
+    foreach ($secim as [$tur, $anahtar]) {
+        $tur = (string)$tur;
+        $anahtar = (string)$anahtar;
+        if (isset($gorulen[$tur . '|' . $anahtar])) continue;
+        $gorulen[$tur . '|' . $anahtar] = true;
+        $on = sebo_yeni_kart_on($pdo, $tur, $anahtar, $onbellek, $izin);
+        $etiket = ($on['kart'] !== null ? trim((string)$on['kart']['ad']) : '') ?: ('SEBO ' . $anahtar);
+        if (!$on['acilir']) { $o['hatalar'][] = $etiket . ': ' . $on['neden']; continue; }
+        $yid = null;
+        try {
+            $ac = sebo_oto_kart_ac($pdo, $tur, $on['kart'], $uid);
+            if ($ac['id'] === null) { $o['hatalar'][] = $etiket . ': ' . $ac['hata']; continue; }
+            $yid = (int)$ac['id'];
+            // Kart açıldı: bağ başarısız olsa da aynı adlı (cari: aynı kodlu) ikinci kart açılmasın
+            $onbellek[$tur]['dizin']['ad'][sebo_fold(trim((string)$on['kart']['ad']))][] = [$yid, true];
+            $fk = sebo_fold((string)($on['kart']['kod'] ?? ''));
+            if ($fk !== '') $onbellek[$tur]['dizin']['kod'][$fk][] = [$yid, true];
+            $bag = sebo_esleme_kaydet($pdo, $tur, $anahtar, $yid, false, SEBO_ONAYLI_NOT, $uid);
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('[sebo_yeni_kart_ac_onayli] ' . $tur . ' ' . $anahtar . ': ' . $e->getMessage());
+            $o['hatalar'][] = $etiket . ': ' . ($e instanceof InvalidArgumentException ? $e->getMessage() : 'kaydedilemedi')
+                . ($yid !== null ? ' (kart açıldı #' . $yid . ', eşlenemedi; elle eşleyin)' : '');
+            continue;
+        }
+        // Gerçek kod (cari: SEBO kodu kaydedilemezse çekirdek otomatik koda düşer; önizlemedekinden farklıysa bildirilir)
+        $kodT = sebo_oto_modul($tur) === 'cari' ? 'cari_kartlar' : 'stok_kartlar';
+        $kodSt = $pdo->prepare('SELECT kod FROM ' . $kodT . ' WHERE id = ?');
+        $kodSt->execute([$yid]);
+        $kod = (string)($kodSt->fetchColumn() ?: '');
+        if (function_exists('audit_log_event')) {
+            audit_log_event('yeni_kart_onayli', 'sebo_esleme', (int)($bag['yeni']['id'] ?? 0), null, ['tur' => $tur, 'sebo_anahtar' => $anahtar, 'ad' => $etiket,
+                'yerel_tablo' => $kodT, 'yerel_id' => $yid, 'kod' => $kod, 'onaylayan' => $uid]);
+        }
+        $o['acilan'][] = ['tur' => $tur, 'anahtar' => $anahtar, 'ad' => $etiket, 'id' => $yid, 'kod' => $kod,
+            'kod_farkli' => $on['yerel_kod'] !== 'otomatik' && $kod !== $on['yerel_kod']];
+    }
+    return $o;
+}
