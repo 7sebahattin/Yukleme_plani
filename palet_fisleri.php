@@ -11,6 +11,7 @@ require_once __DIR__ . '/config/hizli_kart.php';       // v612: Ekle/Düzelt pen
 require_once __DIR__ . '/config/hizli_kart_ui.php';
 require_once __DIR__ . '/config/xlsx_export.php';
 require_once __DIR__ . '/config/kullanici_tercih.php';
+require_once __DIR__ . '/config/yerel_yukleme.php';     // v693: araç yüklemesine alınmış fiş silinmez
 $auth_user = require_login();
 if (!muhasebe_sayfa_can('palet_fisleri')) { forbidden(); }
 
@@ -477,6 +478,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
             pf_yetki('delete');
             $old = pf_get_row($id);
             if ((!empty($old['locked_at']) || ($old['durum'] ?? '') === 'yuklendi') && !can('records.unlock')) throw new RuntimeException('Kilitli kayıtlar silinemez. Silmek için records.unlock yetkisi gereklidir.');
+            $_yyu = yy_fis_yuklemesi($pdo, (int)$old['loading_record_id']);
+            if ($_yyu !== null) throw new RuntimeException('Bu palet fişi #' . $_yyu . ' numaralı araç yükleme fişine alınmış. Silmeden önce o yüklemeden çıkarın.');
             $pdo->beginTransaction();
             try {
                 $pdo->prepare('DELETE FROM pallet_materials WHERE loading_pallet_id = ?')->execute([$id]);
@@ -766,7 +769,7 @@ render_header('Palet Fişleri');
             </tr></thead>
             <tbody id="pfBody">
             <?php foreach ($rows as $r): ?>
-                <tr data-id="<?= (int)$r['id'] ?>" data-record-id="<?= (int)$r['loading_record_id'] ?>" data-urun="<?= h($r['urun']) ?>" data-tarih="<?= h($r['tarih']) ?>" data-palet-id="<?= (int)($r['palet_stok_id'] ?? 0) ?>" data-palet-birim="<?= h((string)($r['palet_birim'] ?? 0)) ?>" data-palet-eski="<?= (int)($r['palet_eski'] ?? 0) ?>" data-kasa-id="<?= (int)($r['kasa_stok_id'] ?? 0) ?>" data-kasa-birim="<?= h((string)($r['kasa_birim'] ?? 0)) ?>" data-kasa-eski="<?= (int)($r['kasa_eski'] ?? 0) ?>" data-must-id="<?= (int)($r['mustahsil_id'] ?? 0) ?>" data-kilit="<?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 1 : 0 ?>" data-search="<?= h(mb_strtolower(implode(' ', [pf_tam($r['sebo_belge_no'] ?? null) ?: 'bekliyor', (string)$r['parti_no'], (string)$r['palet_adi'], (string)$r['firma'], (string)$r['urun']]), 'UTF-8')) ?>">
+                <tr data-id="<?= (int)$r['id'] ?>" data-record-id="<?= (int)$r['loading_record_id'] ?>" data-urun="<?= h($r['urun']) ?>" data-tarih="<?= h($r['tarih']) ?>" data-palet-id="<?= (int)($r['palet_stok_id'] ?? 0) ?>" data-palet-birim="<?= h((string)($r['palet_birim'] ?? 0)) ?>" data-palet-eski="<?= (int)($r['palet_eski'] ?? 0) ?>" data-kasa-id="<?= (int)($r['kasa_stok_id'] ?? 0) ?>" data-kasa-birim="<?= h((string)($r['kasa_birim'] ?? 0)) ?>" data-kasa-eski="<?= (int)($r['kasa_eski'] ?? 0) ?>" data-must-id="<?= (int)($r['mustahsil_id'] ?? 0) ?>" data-kilit="<?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 1 : 0 ?>" <?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 'title="Araç yüklemesine alındı; kilitli"' : '' ?> data-search="<?= h(mb_strtolower(implode(' ', [pf_tam($r['sebo_belge_no'] ?? null) ?: 'bekliyor', (string)$r['parti_no'], (string)$r['palet_adi'], (string)$r['firma'], (string)$r['urun']]), 'UTF-8')) ?>">
                     <?php $pf_bn = pf_tam($r['sebo_belge_no'] ?? null); ?>
                     <td class="pf-cell<?= $pf_bn === '' ? ' pf-bekliyor' : '' ?>" data-col="belge_no" data-value="<?= h($pf_bn) ?>" title="İç kayıt no: <?= (int)$r['loading_record_id'] ?>"><?= $pf_bn === '' ? 'bekliyor' : h($pf_bn) ?></td>
                     <td class="pf-cell" data-col="sebo_ref" data-value="<?= h(pf_tam($r['sebo_ref'] ?? null)) ?>"><?= h(pf_tam($r['sebo_ref'] ?? null)) ?></td>

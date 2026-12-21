@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// config/yerel_yukleme.php — v692: bizde açılan ARAÇ YÜKLEME FİŞİ (SEBO "Palet Fişinden Yükle" mantığı)
+// config/yerel_yukleme.php — v693: bizde açılan ARAÇ YÜKLEME FİŞİ (SEBO "Palet Fişinden Yükle" mantığı)
 //
 // Sahip isteği (2026-12-21): Yükleme Planı'na palet fişi olmadan ürün eklenemesin. Paletler yalnız "Palet Fişinden Yükle"
 // penceresinde seçilen palet fişlerinden gelir; yüklemeye alınan palet fişi Palet Fişleri'nde gri/pasif olur ve
@@ -81,7 +81,9 @@ function yy_palet_kayitlari(PDO $pdo, int $rid): array
 {
     if ($rid <= 0 || !yy_hazir($pdo)) return [];
     try {
-        $st = $pdo->prepare('SELECT palet_record_id FROM `' . YY_PALET . '` WHERE yukleme_record_id = ? ORDER BY sira, id');
+        // SEBO'da silinip bizde de kaldırılan fişin artık bağı sayılmaz (kayıt yoksa listeye girmez).
+        $st = $pdo->prepare('SELECT b.palet_record_id FROM `' . YY_PALET . '` b JOIN loading_records r ON r.id = b.palet_record_id
+            WHERE b.yukleme_record_id = ? ORDER BY b.sira, b.id');
         $st->execute([$rid]);
         return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
     } catch (PDOException $e) {
@@ -173,23 +175,24 @@ function yy_adaylar(PDO $pdo, string $baslangic, string $ara = '', int $haricYuk
     try { $pdo->query('SELECT 1 FROM sebo_palet_bag LIMIT 0'); $bag = true; } catch (PDOException $e) { /* yok */ }
     if ($ara !== '') {
         $l = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($ara, 'UTF-8')) . '%';
-        $w .= ' AND (LOWER(r.parti_no) LIKE ? OR LOWER(r.firma) LIKE ? OR LOWER(r.urun) LIKE ?' . ($bag ? ' OR CAST(b.sebo_belge_no AS CHAR) LIKE ?' : '') . ')';
+        $w .= ' AND (LOWER(r.parti_no) LIKE ? OR LOWER(r.firma) LIKE ? OR LOWER(r.urun) LIKE ?'
+            . ($bag ? ' OR EXISTS (SELECT 1 FROM sebo_palet_bag _ba WHERE _ba.loading_record_id = r.id AND CAST(_ba.sebo_belge_no AS CHAR) LIKE ?)' : '') . ')';
         array_push($par, $l, $l, $l);
         if ($bag) $par[] = $l;
     }
     [$depoSql, $depoPar] = function_exists('depo_sql_in') ? depo_sql_in('p.depo') : ['', []];
     if ($depoSql !== '') { $w .= " AND $depoSql"; $par = array_merge($par, $depoPar); }
-    $bagSel = $bag ? 'b.sebo_belge_no, b.sebo_ref' : 'NULL AS sebo_belge_no, NULL AS sebo_ref';
-    $bagJoin = $bag ? 'LEFT JOIN sebo_palet_bag b ON b.loading_record_id = r.id' : '';
+    // Bağ sütunları alt sorguyla (ONLY_FULL_GROUP_BY uyumlu; birden çok bağ satırı palet toplamlarını katlamaz).
+    $bagSel = $bag ? '(SELECT MAX(b.sebo_belge_no) FROM sebo_palet_bag b WHERE b.loading_record_id = r.id) AS sebo_belge_no,
+            (SELECT MAX(b.sebo_ref) FROM sebo_palet_bag b WHERE b.loading_record_id = r.id) AS sebo_ref' : 'NULL AS sebo_belge_no, NULL AS sebo_ref';
     $st = $pdo->prepare("SELECT r.id, r.tarih, r.parti_no, r.firma, r.urun, $bagSel,
             COUNT(p.id) AS palet, COALESCE(SUM(p.kasa_adeti), 0) AS kasa, COALESCE(SUM(p.brut_kg), 0) AS brut,
             COALESCE(SUM(p.dara_kg), 0) AS dara, COALESCE(SUM(p.net_kg), 0) AS net, MIN(p.depo) AS depo,
             MIN(p.kasa_stok_id) AS kasa_stok_id, MIN(p.palet_stok_id) AS palet_stok_id
         FROM loading_records r
         JOIN loading_pallets p ON p.loading_record_id = r.id
-        $bagJoin
         WHERE $w
-        GROUP BY r.id
+        GROUP BY r.id, r.tarih, r.parti_no, r.firma, r.urun
         ORDER BY r.tarih DESC, r.id DESC
         LIMIT " . max(1, min(2000, $limit)));
     $st->execute($par);

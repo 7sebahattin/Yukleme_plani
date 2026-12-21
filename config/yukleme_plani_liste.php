@@ -214,7 +214,7 @@ function ypl_satir_yerel(array $r, bool $duzeltCan): array
         'kullanici'   => (string)($r['islem_kullanici'] ?? ''),
         'sube'        => '',
     ];
-    $sebo = !empty($r['yy'])   // v692: bizde Palet Fişinden Yükle ile açılan araç yükleme fişi
+    $sebo = !empty($r['yy'])   // v693: bizde Palet Fişinden Yükle ile açılan araç yükleme fişi
         ? ['Bizde açıldı', '', "Bizde palet fişlerinden açılan araç yükleme fişi. SEBO'ya yazma açılınca SEBO'ya gönderilir."]
         : ['SEBO dışı', '', 'SEBO araç yüklemesine bağlı olmayan yükleme planı'];
     return ['tur' => 'R', 'anahtar' => 'r' . $id, 'href' => 'record_view.php?id=' . $id, 'duzelt' => $duzeltCan ? 'record_edit.php?id=' . $id : '',
@@ -278,7 +278,7 @@ function ypl_detay_sebo(array $b): string
 }
 
 /**
- * v692: bizde açılan araç yükleme fişinin ▸ palet listesi (bağlı palet fişlerinin paletleri; syk_kayit_paletleri biçimi).
+ * v693: bizde açılan araç yükleme fişinin ▸ palet listesi (bağlı palet fişlerinin paletleri; syk_kayit_paletleri biçimi).
  * @param list<array<string,mixed>> $pl
  */
 function ypl_palet_tablosu(array $pl): string
@@ -336,7 +336,7 @@ function ypl_detay_yerel(PDO $pdo, int $rid): ?string
         ['Revizyon Nedeni', !empty($r['locked_at']) ? (string)($r['revision_reason'] ?? '') : ''],
     ]);
     // Kasa dağılımı + ek malzemeler (kasa bazlı: miktar × kasa adedi; palet bazlı: miktar)
-    // v692: bizde açılan araç yükleme fişinde paletler bağlı palet fişlerindedir; ▸ detayı palet listesini de gösterir.
+    // v693: bizde açılan araç yükleme fişinde paletler bağlı palet fişlerindedir; ▸ detayı palet listesini de gösterir.
     $yy = function_exists('yy_baslik_mi') && yy_baslik_mi($pdo, $rid);
     $kayitlar = $yy ? yy_palet_kayitlari($pdo, $rid) : [$rid];
     $kasa = [];

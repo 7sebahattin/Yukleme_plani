@@ -40,7 +40,7 @@ function sebo_ye_tablolar(): array
   KEY `idx_syk_yukleme` (`yukleme_sebo_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
         'sebo_yukleme_kayit' => syk_ddl(),   // v686: Yükleme Planı düğmeleri (başlık kaydı ↔ SEBO REF)
-    ] + yy_tablolar();   // v692: bizde açılan araç yükleme fişi + bağlı palet fişleri
+    ] + yy_tablolar();   // v693: bizde açılan araç yükleme fişi + bağlı palet fişleri
 }
 
 function sebo_ye_hazir(PDO $pdo): bool
@@ -80,7 +80,7 @@ function sebo_ye_gorebilir(): bool
  */
 function sebo_ye_kilit_bizim(PDO $pdo, int $rid): bool
 {
-    if (yy_kilit_bizim($pdo, $rid)) return true;   // v692: bizdeki araç yükleme fişinin kilidi de bizimdir (SEBO değişikliği akar)
+    if (yy_kilit_bizim($pdo, $rid)) return true;   // v693: bizdeki araç yükleme fişinin kilidi de bizimdir (SEBO değişikliği akar)
     if (!sebo_ye_hazir($pdo)) return false;
     try {
         $st = $pdo->prepare("SELECT COUNT(*) FROM sebo_yukleme_kilit k JOIN loading_records r ON r.id = k.loading_record_id
@@ -313,7 +313,7 @@ function sebo_ye_kilit_sayi(PDO $pdo): ?int
 // ---------------------------------------------------------------------------
 
 /**
- * v692: Yükleme Planları'nda "bizdeki" satır koşulu. Araç yükleme fişi tablosu kuruluysa YALNIZ bizde açılan araç yükleme
+ * v693: Yükleme Planları'nda "bizdeki" satır koşulu. Araç yükleme fişi tablosu kuruluysa YALNIZ bizde açılan araç yükleme
  * fişleri (Palet Fişinden Yükle) listelenir; palet fişi olmadan açılmış eski planlar ve tek tek palet fişi kayıtları GİZLENİR
  * (sahip kararı "Gizle": hiçbiri silinmez, Palet Fişleri ve raporlarda kalır). Tablo yoksa eski kural (SEBO dışı kayıtlar).
  */

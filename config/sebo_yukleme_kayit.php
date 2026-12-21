@@ -18,7 +18,8 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 
 const SYK_TABLO = 'sebo_yukleme_kayit';
 
-require_once __DIR__ . '/yerel_yukleme.php';   // v692: bizde açılan araç yükleme fişi (Palet Fişinden Yükle)
+require_once __DIR__ . '/yerel_yukleme.php';   // v693: bizde açılan araç yükleme fişi (Palet Fişinden Yükle)
+require_once __DIR__ . '/yukleme_maliyet_kilit.php';   // v693: fatura maliyete alınınca yükleme kilidi (yalnız OKUR)
 
 /** Bağ tablosu DDL (yalnız ekleyici; ALTER / yabancı anahtar yok). sebo_ye_tablolar() bunu da kurar. */
 function syk_ddl(): string
@@ -201,7 +202,7 @@ function syk_kayit_hazirla(PDO $pdo, array $b): ?int
 function syk_palet_kayitlari(PDO $pdo, int $rid): array
 {
     $ref = syk_sebo_ref($pdo, $rid);
-    if ($ref === null) return yy_baslik_mi($pdo, $rid) ? yy_palet_kayitlari($pdo, $rid) : [$rid];   // v692: bizdeki araç yükleme fişi
+    if ($ref === null) return yy_baslik_mi($pdo, $rid) ? yy_palet_kayitlari($pdo, $rid) : [$rid];   // v693: bizdeki araç yükleme fişi
     try {
         $st = $pdo->prepare("SELECT b.loading_record_id FROM sebo_yukleme_detaylari d
             JOIN sebo_palet_bag b ON b.sebo_ref = d.paletfisi_ref
@@ -353,13 +354,14 @@ function syk_toplamlar(array $pallets): array
 /** Liste/sayım sorgularından başlık kayıtlarını çıkaran parça (bağ tablosu yoksa boş). */
 function syk_haric_sql(PDO $pdo, string $alias): string
 {
-    // v692: bizde açılan araç yükleme fişi başlıkları da (kendi paleti yok, fişleri bağlıdır) aynı nedenle dışarıda kalır.
+    // v693: bizde açılan araç yükleme fişi başlıkları da (kendi paleti yok, fişleri bağlıdır) aynı nedenle dışarıda kalır.
     return (syk_hazir($pdo) ? " AND NOT EXISTS (SELECT 1 FROM `" . SYK_TABLO . "` _syk WHERE _syk.loading_record_id = $alias.id)" : '')
         . yy_haric_sql($pdo, $alias);
 }
 
-/** v692: Kayıt paletleri bağlı palet fişlerinden okunan bir başlık mı? (SEBO araç yüklemesi ya da bizde açılan araç yükleme fişi) */
+/** v693: Kayıt paletleri bağlı palet fişlerinden okunan bir başlık mı? (SEBO araç yüklemesi ya da bizde açılan araç yükleme fişi) */
 function syk_baslik_mi(PDO $pdo, int $rid): bool
 {
     return syk_sebo_ref($pdo, $rid) !== null || yy_baslik_mi($pdo, $rid);
 }
+

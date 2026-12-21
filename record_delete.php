@@ -5,6 +5,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/sebo_yukleme_kayit.php';   // v693: yerel araç yükleme bağı (config/yerel_yukleme.php)
 $auth_user = require_login();
 require_perm('records.delete');
 
@@ -13,6 +14,24 @@ role_require_record_access($id, 'delete');
 if ($id <= 0) {
     set_flash('error', 'Geçersiz kayıt.');
     header('Location: records.php'); exit;
+}
+
+// v693: araç yükleme fişi ile ona alınmış palet fişleri bağlıyken silinmez (fişler kilitli kalır, bağ kopardı).
+// v693: ihracat faturası maliyete alınmış araç yüklemesi silinmez (kullanıcı kararı).
+if (syk_maliyet_kilidi(db(), $id)) {
+    set_flash('error', 'Bu araç yüklemesinin ihracat faturası maliyete alınmış; yükleme silinemez.');
+    header('Location: record_view.php?id=' . $id); exit;
+}
+if (yy_hazir(db())) {
+    if (yy_baslik_mi(db(), $id) && yy_palet_kayitlari(db(), $id)) {
+        set_flash('error', 'Bu araç yükleme fişinde palet fişleri var. Silmeden önce Düzenle ile palet fişlerini yüklemeden çıkarın.');
+        header('Location: record_view.php?id=' . $id); exit;
+    }
+    $_yy_ust = yy_fis_yuklemesi(db(), $id);
+    if ($_yy_ust !== null) {
+        set_flash('error', 'Bu palet fişi #' . $_yy_ust . ' numaralı araç yükleme fişine alınmış. Silmeden önce o yüklemeden çıkarın.');
+        header('Location: records.php'); exit;
+    }
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -42,6 +61,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "DELETE FROM material_stock_movements WHERE source_type='loading' AND source_id=?"
         )->execute([$id]);
         db()->prepare("DELETE FROM loading_records WHERE id=:id")->execute([':id' => $id]);
+        // v693: silinen boş araç yükleme fişinin işaret satırı ve kalmış bağ satırları da kalkar (aynı numara yeni kayda geçmesin).
+        if (yy_hazir(db())) {
+            db()->prepare('DELETE FROM `' . YY_PALET . '` WHERE yukleme_record_id = ?')->execute([$id]);
+            db()->prepare('DELETE FROM `' . YY_KAYIT . '` WHERE loading_record_id = ?')->execute([$id]);
+        }
         audit_log_event('delete', 'records', $id, $_audit_del ?: null);
         set_flash('success', 'Kayıt silindi (#' . $id . ').');
     } catch (Throwable $e) {

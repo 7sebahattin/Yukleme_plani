@@ -6,6 +6,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/calc.php';
 require_once __DIR__ . '/config/auth.php';
+require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
+require_once __DIR__ . '/config/yp_sebo_form.php';
 $auth_user = require_login();
 require_perm('records.loading.create');
 
@@ -17,6 +19,25 @@ $record = [
     'tarih' => date('Y-m-d'), 'alici' => '', 'urun' => '', 'urun_cesidi' => '', 'etiket' => '', 'brand' => '',
 ];
 $pallets = [];
+
+// v693: yeni araç yükleme fişi yalnız palet fişlerinden açılır (kullanıcı kararı: elle palet / paletsiz satır olmasın).
+// Başlık bizde yazılır; paletler "Palet Fişinden Yükle" ile seçilen palet fişlerinden gelir, fişler yüklenince kilitlenir.
+$form_yerel = yy_hazir(db());
+$form_sebo_tur = $form_yerel ? 'yerel' : null;
+$_yy_fisler = [];
+$_yy_red = [];
+$_sf_satirlar = [];
+
+if (!$form_yerel) {
+    // Tablolar henüz yok → eski elle palet formu açılmaz (paletsiz / elle plan oluşmasın).
+    render_header('Yeni Yükleme Kaydı');
+    echo '<div class="flash flash-error">Yeni araç yükleme fişi artık palet fişlerinden açılır. Bunun için önce '
+        . (is_admin() ? '<a href="migrate.php">migrate.php</a> sayfasındaki' : 'yöneticinin migrate.php sayfasındaki')
+        . ' “SEBO Palet Eşleme Tablolarını Oluştur” kartı çalıştırılmalıdır.</div>';
+    echo '<p><a class="btn btn-ghost" href="records.php">← Yükleme Planları</a></p>';
+    render_footer();
+    exit;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check($_POST['csrf'] ?? null);
@@ -56,12 +77,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // kırpma olurdu; ikisi de olmasın (Sprint Öneri-01).
     $record = clamp_loading_record_fields($record);
 
+    // v693: seçilen palet fişleri (en az bir)
+    $_yy_fisler = array_values(array_unique(array_filter(array_map('intval', is_array($_POST['palet_fisleri'] ?? null) ? $_POST['palet_fisleri'] : []), static fn(int $x): bool => $x > 0)));
+    if (!$_yy_fisler) $errors[] = 'En az bir palet fişi seçilmelidir (Palet Fişinden Yükle).';
+    if (count($_yy_fisler) > YY_SECIM_AZAMI) $errors[] = 'Bir yüklemeye en çok ' . YY_SECIM_AZAMI . ' palet fişi bağlanabilir.';
+    $_yy_red = yy_uygun_olmayanlar(db(), $_yy_fisler, 0);
+    if ($_yy_red) $errors[] = 'Şu palet fişleri yüklemeye alınamaz (başka yüklemede, kilitli ya da iptal): ' . implode(', ', array_slice($_yy_red, 0, 20)) . (count($_yy_red) > 20 ? '…' : '') . '.';
+    if ($_yy_fisler && !$_yy_red) {
+        [$_yw, $_ya] = syk_in($_yy_fisler, 'loading_record_id');
+        $_yd = db()->prepare("SELECT DISTINCT depo FROM loading_pallets WHERE $_yw");
+        $_yd->execute($_ya);
+        role_require_pallet_depots(array_map(static fn($d) => ['depo' => (string)$d], $_yd->fetchAll(PDO::FETCH_COLUMN)));
+    }
+    if ($record['urun'] === '' && $_yy_fisler) {
+        $_yu = db()->prepare('SELECT urun FROM loading_records WHERE id = ?');
+        $_yu->execute([$_yy_fisler[0]]);
+        $record['urun'] = normalize_urun((string)($_yu->fetchColumn() ?: ''));
+    }
+
     if ($record['tarih'] === '') $errors[] = 'Tarih zorunludur.';
     if ($record['firma'] === '') $errors[] = 'Firma zorunludur.';
     if ($record['urun']  === '') $errors[] = 'Ürün zorunludur.';
 
-    // Paletler
-    $raw_pallets = $_POST['pallets'] ?? [];
+    // Paletler (v693: elle palet yok; seçilen fişlerin paletleri ypsf_hazirla ile yerinde güncellenir)
+    [$_sf_satirlar, $_sf_hata] = ypsf_hazirla(db(), 0, 'yerel', is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : [], $record, array_values(array_diff($_yy_fisler, $_yy_red)));
+    $errors = array_merge($errors, $_sf_hata);
+    $_sf_degisen = array_values(array_filter($_sf_satirlar, static fn($x) => !empty($x['degisti'])));
+    if ($_sf_degisen) {
+        $_sf_depo = [];
+        foreach ($_sf_degisen as $x) { $_sf_depo[] = ['depo' => $x['depo']]; if ($x['eski_depo'] !== $x['depo']) $_sf_depo[] = ['depo' => $x['eski_depo']]; }
+        role_require_pallet_depots($_sf_depo);
+        $_sf_kilit = ypsf_kilit_hatasi(db(), array_values(array_unique(array_map(static fn($x) => (int)$x['loading_record_id'], $_sf_degisen))));
+        if ($_sf_kilit !== null) $errors[] = $_sf_kilit;
+    }
+    $raw_pallets = [];
     if (!is_array($raw_pallets)) $raw_pallets = [];
     $computed = [];
     foreach ($raw_pallets as $rp) {
@@ -95,7 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     unset($p);
 
-    $errors = array_merge($errors, validate_pallet_rows($computed));
+    if (!$form_yerel) $errors = array_merge($errors, validate_pallet_rows($computed));   // v693: paletler seçilen palet fişlerinden (ypsf_hazirla doğrular)
     role_require_pallet_depots($computed);
     if (empty($errors)) {
         ensure_definition('firma', $record['firma']);
@@ -182,6 +231,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $st->execute($ins_params);
             $rec_id = (int)$pdo->lastInsertId();
 
+            // v693: yerel araç yükleme başlığı + seçilen palet fişlerinin bağı (fişler kilitlenir) + palet düzenlemeleri yerinde
+            yy_baslik_ac($pdo, $rec_id, (int)($auth_user['id'] ?? 0) ?: null);
+            $_yy_sonuc = yy_esitle($pdo, $rec_id, $_yy_fisler, (int)($auth_user['id'] ?? 0) ?: null);
+            if ($_yy_sonuc['hata']) throw new RuntimeException(implode(' ', $_yy_sonuc['hata']));
+            $_sf_kayitlar = ypsf_yaz($pdo, $_sf_satirlar);
+
             $st_p = $pdo->prepare(
                 "INSERT INTO loading_pallets
                  (loading_record_id, palet_no, kasa_adeti, size, brut_kg, dara_kg, net_kg,
@@ -232,8 +287,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pdo->commit();
             sync_malzeme_kullanim($rec_id);
-            audit_log_event('create', 'records', $rec_id, null, ['firma' => $record['firma'], 'tarih' => $record['tarih'], 'urun' => $record['urun'], 'palet_sayisi' => count($computed)]);
-            set_flash('success', 'Kayıt başarıyla oluşturuldu (#' . $rec_id . ').'
+            foreach ($_sf_kayitlar as $_sfk) sync_malzeme_kullanim($_sfk);
+            audit_log_event('create', 'records', $rec_id, null, ['firma' => $record['firma'], 'tarih' => $record['tarih'], 'urun' => $record['urun'],
+                'yerel_yukleme' => 1, 'palet_fisi_eklenen' => $_yy_sonuc['eklenen'],
+                'sebo_palet_guncellenen' => count(array_filter($_sf_satirlar, static fn($x) => !empty($x['degisti'])))]);
+            set_flash('success', 'Araç yükleme fişi oluşturuldu (#' . $rec_id . '), ' . count($_yy_sonuc['eklenen']) . ' palet fişi yüklemeye alındı.'
                 . (!$has_gidecek_ulke ? ' ⚠️ "Gideceği Ülke" kaydedilemedi — veritabanında "gidecek_ulke" kolonu eksik ve otomatik eklenemedi. migrate.php sayfasından elle ekleyin.' : ''));
             header('Location: record_view.php?id=' . $rec_id);
             exit;
@@ -244,8 +302,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // Hata durumunda formu girilen değerlerle tekrar çiz
-    $pallets = $computed;
+    // Hata durumunda formu girilen değerlerle tekrar çiz (geçerli seçili fişlerin paletleri + gönderilen düzenlemeler)
+    $pallets = ypsf_gonderileni_uygula(ypsf_paletler_kayitlardan(db(), array_values(array_diff($_yy_fisler, $_yy_red))), is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : []);
 }
 
 $form_action  = 'record_create.php';
