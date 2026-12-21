@@ -30,6 +30,8 @@ require_once __DIR__ . '/config/cost_calc.php';   // v681: SEBO görünümünden
 $id = (int)($_GET['id'] ?? 0);
 // v686: başlık kaydı ?id= ile açılırsa (Düzenle'den dönüş, liste bağlantısı) ekran SEBO görünümüne yönlenir; yazdırma ?id= ile kalır.
 $_syk_ref = syk_sebo_ref(db(), $id);
+$_yy_baslik = yy_baslik_mi(db(), $id);   // v693: bizde palet fişlerinden açılan araç yükleme fişi
+$_fatura_kilit = ($_syk_ref !== null || $_yy_baslik) && syk_fatura_kilidi(db(), $id);   // v693: ihracat faturası kesildi → değiştirilemez
 role_require_record_access($id, 'read');   // başlıkta SEBO araç yüklemesi görünümü kapısını da uygular (role_data_scope)
 if ($_syk_ref !== null && $_ysg === null && empty($_GET['print'])) {
     header('Location: record_view.php?sebo=' . $_syk_ref);
@@ -330,7 +332,7 @@ foreach ($pallets as $p) {
 // açılmamış) sorgu sessizce boş sonuç kabul edilir, sayfa çökmez.
 $maliyet_links = [];
 // v686: SEBO araç yüklemesi başlığında maliyet düğmeleri gizlenir (Maliyet Oluştur'a ayrı bir iş yapılacak).
-if ($_is_maliyet_eligible = (($record['type'] ?? 'yukleme') === 'yukleme' && $_syk_ref === null && can_maliyet('read'))) {
+if ($_is_maliyet_eligible = (($record['type'] ?? 'yukleme') === 'yukleme' && $_syk_ref === null && !$_yy_baslik && can_maliyet('read'))) {
     try {
         $st_ml = db()->prepare("SELECT id, sheet_no, status FROM cost_sheets
                                 WHERE record_id = ? AND deleted_at IS NULL ORDER BY id DESC");
@@ -397,7 +399,7 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
     <a href="<?= h($list_url) ?>" class="btn btn-geri rv-back"
        data-list-back="<?= $_lpage ?>" data-record-id="<?= $_syk_ref !== null ? 's' . (int)$_syk_ref : (int)$id ?>">← Liste</a>
     <div class="rv-actions">
-        <?php if ((!$_is_locked || $_can_unlock) && can('records.' . (($record['type'] ?? '') === 'cikma' ? 'pallet' : 'loading') . '.edit')): ?>
+        <?php if (!$_fatura_kilit && (!$_is_locked || $_can_unlock) && can('records.' . (($record['type'] ?? '') === 'cikma' ? 'pallet' : 'loading') . '.edit')): ?>
         <a href="record_edit.php?id=<?= (int)$id ?>" class="btn rv-act-btn">
             <svg class="rv-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
             <span>Düzenle</span>
@@ -447,6 +449,9 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
 </div>
 <?php endif; ?>
 
+<?php if (!$print && $_fatura_kilit): ?>
+<div class="flash flash-info no-print">Bu araç yüklemesine ihracat faturası kesildi; yükleme kilitli ve değiştirilemez. Fatura silinir ya da iptal edilirse kilit kalkar.</div>
+<?php endif; ?>
 <?php if (!$print && $_ysg !== null): ?>
 <?php ysg_govde($_ysg); /* v686: SEBO araç yüklemesi gövdesi; düğmeler ve modallar eski kayıt sayfasınınki */ ?>
 <?php elseif (!$print): ?>
@@ -660,6 +665,37 @@ $_rv_show_nakliye = $_rv_is_yukleme && $_rv_has_nakliye;
 
 <!-- Sağ: Kasa dağılımı + Ek malzemeler -->
 <div class="rv-materials-col">
+    <?php if ($_yy_baslik && !empty($pallets)):
+        // v693: SEBO araç yüklemesi görünümündeki gibi ürün / kasa cinsi özeti + toplamlar (bağlı palet fişlerinden)
+        $_yo = []; $_yfis = [];
+        foreach ($pallets as $_p) {
+            $_ka = trim((string)($_p['kasa_cinsi_adi'] ?? ''));
+            $_k = mb_strtolower((string)($_p['urun_cinsi'] ?? ''), 'UTF-8') . '|' . mb_strtolower($_ka, 'UTF-8');
+            $_yo[$_k] ??= ['urun' => (string)($_p['urun_cinsi'] ?? ''), 'kasa' => $_ka, 'palet' => 0, 'adet' => 0, 'brut' => 0.0, 'dara' => 0.0, 'net' => 0.0];
+            $_yo[$_k]['palet']++; $_yo[$_k]['adet'] += (int)$_p['kasa_adeti'];
+            $_yo[$_k]['brut'] += (float)$_p['brut_kg']; $_yo[$_k]['dara'] += (float)$_p['dara_kg']; $_yo[$_k]['net'] += (float)$_p['net_kg'];
+            if (!empty($_p['loading_record_id'])) $_yfis[(int)$_p['loading_record_id']] = true;
+        }
+    ?>
+    <div class="rv-mat-section">
+        <div class="rv-mat-section-title">Ürün / Kasa Cinsi Özeti</div>
+        <?php foreach ($_yo as $_o): ?>
+        <div class="rv-mat-item">
+            <div class="rv-mat-name"><?= h($_o['urun'] !== '' ? $_o['urun'] : '—') ?><?= $_o['kasa'] !== '' ? ' · ' . h($_o['kasa']) : '' ?></div>
+            <div class="rv-mat-meta"><?= (int)$_o['palet'] ?> palet · <?= h(fmt_kg($_o['adet'])) ?> kasa · brüt <?= h(fmt_kg(round($_o['brut']))) ?> · dara <?= h(fmt_kg(round($_o['dara']))) ?> · net <?= h(fmt_kg(round($_o['net']))) ?></div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <div class="rv-mat-section">
+        <div class="rv-mat-section-title">Toplam</div>
+        <div class="rv-mat-row"><span>Palet Fişi</span><strong><?= count($_yfis) ?></strong></div>
+        <div class="rv-mat-row"><span>Palet Sayısı</span><strong><?= count($pallets) ?></strong></div>
+        <div class="rv-mat-row"><span>Kasa Adeti</span><strong><?= (int)$tot['toplam_kasa'] ?></strong></div>
+        <div class="rv-mat-row"><span>Brüt KG</span><strong><?= h(fmt_kg($tot['toplam_brut'])) ?></strong></div>
+        <div class="rv-mat-row"><span>Dara KG</span><strong><?= h(fmt_kg(round((float)$tot['toplam_dara']))) ?></strong></div>
+        <div class="rv-mat-row rv-mat-total"><span>Net KG</span><strong><?= h(fmt_kg(round((float)$tot['toplam_net']))) ?></strong></div>
+    </div>
+    <?php endif; ?>
     <?php if (!empty($kasa_breakdown)): ?>
     <div class="rv-mat-section">
         <div class="rv-mat-section-title">Kasa Dağılımı</div>

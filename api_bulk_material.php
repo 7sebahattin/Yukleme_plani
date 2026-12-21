@@ -17,7 +17,7 @@ require_perm('records.edit');
 // normal kayıtta liste yalnız kaydın kendisidir. Başlıkta dara/net yeniden hesaplanmaz (SEBO darası korunur),
 // stok hareketleri her bağlı palet fişi kaydı için yenilenir.
 function bm_kapsam(int $rid, string $kolon): array { return syk_in(syk_palet_kayitlari(db(), $rid), $kolon); }
-function bm_baslik(int $rid): bool { return syk_sebo_ref(db(), $rid) !== null; }
+function bm_baslik(int $rid): bool { return syk_baslik_mi(db(), $rid); }   // v693: yerel araç yükleme fişi de başlık
 function bm_sync(int $rid): void
 {
     if (!bm_baslik($rid)) { sync_malzeme_kullanim($rid); return; }
@@ -86,6 +86,12 @@ csrf_check($body['csrf'] ?? null);
 $record_id  = (int)($body['record_id'] ?? 0);
 role_require_record_access($record_id, ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? 'edit' : 'read');
 $pallet_ids = array_values(array_unique(array_map('intval', (array)($body['pallet_ids'] ?? []))));
+// v693: ihracat faturası kesilmiş araç yüklemesinde malzeme değiştirilmez (kullanıcı kararı).
+if ($record_id > 0 && syk_fatura_kilidi(db(), $record_id)) {
+    http_response_code(409);
+    echo json_encode(['ok' => false, 'error' => 'Bu araç yüklemesine ihracat faturası kesildi; malzeme değiştirilemez.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 $_bm_baslik = $record_id > 0 && bm_baslik($record_id);
 [$_kIn, $_kArg, $_kSira] = $record_id > 0 ? bm_kapsam($record_id, 'lp.loading_record_id') : ['1 = 0', [], '1'];
 

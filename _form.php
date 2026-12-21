@@ -77,6 +77,7 @@ $form_sebo_tur = !$form_is_cikma ? ($form_sebo_tur ?? ($form_syk ? 'baslik' : nu
 $form_sebo     = $form_sebo_tur !== null && function_exists('ypsf_listeler');
 if ($form_syk) $collapsed_class = '';   // v686: başlık kartları açık gelir
 $_syk_kilit    = $form_sebo ? ypsf_kilitli_alanlar($form_sebo_tur) : [];
+$_form_yerel   = $form_sebo && $form_sebo_tur === 'yerel';   // v693: palet fişlerinden açılan araç yükleme fişi
 // v691: SEBO formunda kutu içleri SEBO'ya eşlenmiş kartlardan; eski Tanımlar listeleri (firma/ürün/depo/kasa/palet) kullanılmaz.
 $_sf_l = $form_sebo ? ypsf_listeler(db(), $pallets ?? []) : null;
 if ($_sf_l !== null) {
@@ -95,7 +96,7 @@ $_suggest_lists = $form_is_cikma ? [] : record_suggest_lists();
 // Şoför seçilince telefonu otomatik dolsun diye ad → son telefon eşlemesi
 $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 ?>
-<form method="post" action="<?= h($form_action) ?>" id="recordForm" class="record-form" novalidate<?= $form_syk ? ' data-syk-baslik="1"' : '' ?><?= $form_sebo ? ' data-sebo-form="1"' : '' ?>>
+<form method="post" action="<?= h($form_action) ?>" id="recordForm" class="record-form" novalidate<?= $form_syk ? ' data-syk-baslik="1"' : '' ?><?= $form_sebo ? ' data-sebo-form="1"' : '' ?><?= $_form_yerel ? ' data-yerel-yukleme="1" data-yukleme-id="' . (int)($record['id'] ?? 0) . '"' : '' ?>>
 <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
 <?php if ($is_edit_mode): ?>
     <input type="hidden" name="id" value="<?= (int)$record['id'] ?>">
@@ -118,6 +119,10 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 <?php if ($form_syk): ?>
 <div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Firma, tarih, parti no, ürün, nakliye ve not alanları SEBO'dan okunur;
     paletler bağlı palet fişlerinden gelir ve buradan düzenlenebilir. Yeni palet ekleme ve palet silme palet fişinden yapılır.</div>
+<?php elseif ($form_sebo && $form_sebo_tur === 'yerel'): ?>
+<div class="flash flash-info">Araç yükleme fişi palet fişlerinden oluşur: paletleri <strong>Palet Fişinden Yükle</strong> ile seçin.
+    Yüklemeye alınan palet fişleri Palet Fişleri ekranında gri ve kilitli görünür; bir fişi çıkarmak için kartına dokunup <strong>Yüklemeden Çıkar</strong>'a basın.
+    SEBO'ya yazma açılınca bu yükleme SEBO'ya gönderilir.</div>
 <?php elseif ($form_sebo): ?>
 <div class="flash flash-info">Bu kayıt SEBO palet fişinden gelir. Firma, tarih, parti no ve ürün SEBO'dan okunur; paletler buradan düzenlenebilir.</div>
 <?php endif; ?>
@@ -273,6 +278,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
                 <button type="button" class="btn btn-ghost btn-sm" id="topluIsleBtn">✓ Toplu Raporla</button>
             </div>
             <?php if (!$form_sebo): ?><button type="button" class="btn btn-primary pallet-add-main" id="addPalletBtn">+ Yeni Palet Ekle</button><?php endif; ?>
+            <?php if ($_form_yerel): ?><button type="button" class="btn btn-primary pallet-add-main" id="pfYukleBtn">＋ Palet Fişinden Yükle</button><?php endif; ?>
         </div>
     </div>
 
@@ -490,6 +496,42 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 <script id="urunListData" type="application/json"><?= json_encode($_urun_names, JSON_UNESCAPED_UNICODE) ?></script>
 
 </form>
+
+<?php if ($_form_yerel): ?>
+<!-- ── v693: PALET FİŞİNDEN YÜKLE (SEBO'daki gibi: fişleri işaretle, sağ üstteki Seç ile yüklemeye al) ── -->
+<div id="pfsOverlay" class="pm-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pfsTitle">
+  <div class="pm-dialog pfs-dialog">
+    <div class="pm-header pfs-header">
+      <h2 class="pm-title" id="pfsTitle">Palet Fişleri</h2>
+      <div class="pfs-head-btns">
+        <button type="button" class="btn btn-primary btn-sm" id="pfsSec" disabled>Seç</button>
+        <button type="button" class="pm-close" id="pfsClose" aria-label="Kapat">✕</button>
+      </div>
+    </div>
+    <div class="pfs-suzgec">
+      <label>Başlangıç
+        <input type="date" id="pfsBaslangic" value="<?= h(date('Y-m-d', strtotime('-30 days'))) ?>">
+      </label>
+      <label class="pfs-ara">Ara
+        <input type="search" id="pfsAra" placeholder="Parti no, firma, ürün, belge no" data-uppercase="tr" autocomplete="off">
+      </label>
+      <button type="button" class="btn btn-ghost btn-sm" id="pfsListele">Listele</button>
+    </div>
+    <p class="muted pfs-bilgi" id="pfsBilgi">Yüklemeye alınabilecek palet fişleri listelenir; başka yüklemeye alınmış ya da kilitli fişler çıkmaz.</p>
+    <div class="table-wrap pfs-tablo-wrap">
+      <table class="data-table tablo-kart pfs-tablo">
+        <thead><tr>
+          <th class="pfs-sec-th"><input type="checkbox" id="pfsHepsi" aria-label="Tümünü seç"></th>
+          <th>Belge No</th><th>Tarih</th><th>Parti No</th><th>Firma</th><th>Ürün</th>
+          <th>Kasa Cinsi</th><th>Palet Tipi</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Brüt</th><th class="sayi">Net</th><th>Depo</th>
+        </tr></thead>
+        <tbody id="pfsGovde"><tr><td colspan="13" class="empty">Listele'ye basın.</td></tr></tbody>
+      </table>
+    </div>
+    <div class="pfs-alt muted" id="pfsSecili">0 fiş seçili</div>
+  </div>
+</div>
+<?php endif; ?>
 
 <!-- ── PALET EKLEME / DÜZENLEME MODAL ── -->
 <div id="pmOverlay" class="pm-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pmTitle">

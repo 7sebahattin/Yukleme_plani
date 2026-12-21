@@ -846,7 +846,7 @@
     function satirOznitelik(tr, r) {
         tr.dataset.id = r.id; tr.dataset.recordId = r.loading_record_id;
         tr.dataset.urun = r.urun || ''; tr.dataset.tarih = r.tarih || ''; tr.dataset.paletId = r.palet_stok_id || 0; tr.dataset.paletBirim = r.palet_birim || 0; tr.dataset.paletEski = r.palet_eski ? 1 : 0;
-        tr.dataset.kasaId = r.kasa_stok_id || 0; tr.dataset.kasaBirim = r.kasa_birim || 0; tr.dataset.kasaEski = r.kasa_eski ? 1 : 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0;
+        tr.dataset.kasaId = r.kasa_stok_id || 0; tr.dataset.kasaBirim = r.kasa_birim || 0; tr.dataset.kasaEski = r.kasa_eski ? 1 : 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0; if (r.kilit) tr.title = 'Araç yüklemesine alındı; kilitli'; else tr.removeAttribute('title');
         tr.dataset.search = [r.belge_no || 'bekliyor', r.parti_no, r.palet_adi, r.firma, r.urun].join(' ').toLocaleLowerCase('tr-TR');
     }
     function satirEkle(r) {

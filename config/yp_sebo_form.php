@@ -16,11 +16,15 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/sebo_yukleme_kayit.php';
 
-/** Kayıt SEBO formu mu? 'baslik' (SEBO araç yüklemesi başlığı) · 'palet' (SEBO palet fişi kaydı) · null. */
+/**
+ * Kayıt SEBO formu mu? 'baslik' (SEBO araç yüklemesi başlığı) · 'yerel' (v693: bizde Palet Fişinden Yükle ile açılan
+ * araç yükleme fişi; paletler bağlı palet fişlerinden, fiş eklenir / çıkarılır) · 'palet' (SEBO palet fişi kaydı) · null.
+ */
 function ypsf_tur(PDO $pdo, int $rid): ?string
 {
     if ($rid <= 0) return null;
     if (syk_sebo_ref($pdo, $rid) !== null) return 'baslik';
+    if (yy_baslik_mi($pdo, $rid)) return 'yerel';
     try {
         $st = $pdo->prepare('SELECT 1 FROM sebo_palet_bag WHERE loading_record_id = ? LIMIT 1');
         $st->execute([$rid]);
@@ -33,7 +37,7 @@ function ypsf_tur(PDO $pdo, int $rid): ?string
 /** Formdaki paletlerin ait olduğu kayıtlar (başlıkta bağlı palet fişleri, palet fişinde kendisi). @return list<int> */
 function ypsf_palet_kayitlari(PDO $pdo, int $rid, string $tur): array
 {
-    return $tur === 'baslik' ? syk_palet_kayitlari($pdo, $rid) : [$rid];
+    return ($tur === 'baslik' || $tur === 'yerel') ? syk_palet_kayitlari($pdo, $rid) : [$rid];
 }
 
 /** Stok çekirdeği + ambalaj şeması (liste ve ad okumaları ister). */
@@ -51,7 +55,19 @@ function ypsf_stok_yukle(): void
  */
 function ypsf_paletler(PDO $pdo, int $rid, string $tur): array
 {
-    $rows = syk_kayit_paletleri($pdo, ypsf_palet_kayitlari($pdo, $rid, $tur));
+    return ypsf_paletler_kayitlardan($pdo, ypsf_palet_kayitlari($pdo, $rid, $tur));
+}
+
+/**
+ * v693: verilen palet fişi kayıtlarının form paletleri (ypsf_paletler ile aynı biçim + fis_id = paletin palet fişi kaydı).
+ * "Palet Fişinden Yükle" penceresinde seçilen fişlerin kartları da bu biçimle gelir.
+ * @param list<int> $ids
+ * @return list<array<string,mixed>>
+ */
+function ypsf_paletler_kayitlardan(PDO $pdo, array $ids): array
+{
+    if (!$ids) return [];
+    $rows = syk_kayit_paletleri($pdo, $ids);
     $st_pm = $pdo->prepare('SELECT * FROM pallet_materials WHERE loading_pallet_id = ?');
     foreach ($rows as &$p) {
         $ks = (int)($p['kasa_stok_id'] ?? 0);
@@ -61,6 +77,7 @@ function ypsf_paletler(PDO $pdo, int $rid, string $tur): array
         if ($ks <= 0 && (int)($p['kasa_cinsi_id'] ?? 0) > 0) $p['kasa_cinsi_id'] = '';   // eski tanım kimliği listede yok
         if ($ps <= 0 && (int)($p['palet_tipi_id'] ?? 0) > 0) $p['palet_tipi_id'] = '';
         $p['sebo_pid'] = (int)$p['id'];
+        $p['fis_id'] = (int)$p['loading_record_id'];
         $p['sebo_dara'] = (float)($p['dara_kg'] ?? 0);
         $p['sebo_anahtar'] = ypsf_dara_anahtari($p['kasa_adeti'] ?? 0, $p['kasa_cinsi_id'] ?? '', $p['palet_tipi_id'] ?? '');
         try {
@@ -147,10 +164,11 @@ function ypsf_stok_kart(PDO $pdo, int $id): ?array
  * @param array<string,mixed> $record  normalize edilmiş başlık alanları (urun / urun_cesidi boş paletleri doldurmak için)
  * @return array{0:list<array<string,mixed>>,1:list<string>} [güncellenecek satırlar, hatalar]
  */
-function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record): array
+function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record, ?array $kayitlar = null): array
 {
     ypsf_stok_yukle();
-    $ids = ypsf_palet_kayitlari($pdo, $rid, $tur);
+    // Yerel yüklemede formda seçilen palet fişleri (henüz bağlanmamış olabilir) geçerli kümedir.
+    $ids = $kayitlar !== null ? array_values(array_unique(array_map('intval', $kayitlar))) : ypsf_palet_kayitlari($pdo, $rid, $tur);
     [$w, $par] = syk_in($ids, 'loading_record_id');
     $st = $pdo->prepare("SELECT * FROM loading_pallets WHERE $w");
     $st->execute($par);
@@ -179,7 +197,9 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
         $n++;
         $pid = (int)($rp['sebo_pid'] ?? 0);
         if ($pid <= 0 || !isset($mevcut[$pid])) {
-            $hata[] = "Palet $n: bu kayıtta yeni palet eklenemez (paletler SEBO palet fişlerinden gelir; ekleme SEBO'ya yazma açılınca gelir).";
+            $hata[] = $tur === 'yerel'
+                ? "Palet $n: bu yüklemede elle palet eklenemez; paletler Palet Fişinden Yükle ile seçilen palet fişlerinden gelir."
+                : "Palet $n: bu kayıtta yeni palet eklenemez (paletler SEBO palet fişlerinden gelir; ekleme SEBO'ya yazma açılınca gelir).";
             continue;
         }
         if (isset($gorulen[$pid])) { $hata[] = "Palet $n: aynı palet iki kez gönderildi (Toplu Düzenle'de palet sayısı 1 olmalı)."; continue; }
@@ -217,7 +237,8 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
 
         // Ürün: ürün stok kartı adı (değişmeyen eski yazım korunur)
         $uc = trim((string)($rp['urun_cinsi'] ?? ''));
-        if ($uc === '') $uc = (string)($m['urun_cinsi'] ?? '') !== '' ? (string)$m['urun_cinsi'] : (string)($record['urun'] ?? '');
+        // v693: yerel araç yüklemesinde fişler farklı ürünlerden olabilir; başlığın ürünü/çeşidi palet fişine yazılmaz.
+        if ($uc === '') $uc = (string)($m['urun_cinsi'] ?? '') !== '' ? (string)$m['urun_cinsi'] : ($tur === 'yerel' ? '' : (string)($record['urun'] ?? ''));
         if (palet_fisleri_fold($uc) !== palet_fisleri_fold((string)($m['urun_cinsi'] ?? ''))) {
             if (!isset($urunler[palet_fisleri_fold($uc)])) $hata[] = "Palet $n: ürün “" . $uc . '” ürün stok kartlarında yok.';
             else $uc = $urunler[palet_fisleri_fold($uc)];
@@ -230,7 +251,7 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
         if ($dp !== (string)($m['depo'] ?? '') && $dp !== '' && !isset($depolar[$dp])) $hata[] = "Palet $n: depo “" . $dp . '” SEBO depoları arasında yok.';
 
         $cs = trim((string)($rp['urun_cesidi'] ?? ''));
-        $cs = $cs !== '' ? mb_substr(tr_upper($cs), 0, 150, 'UTF-8') : (string)($record['urun_cesidi'] ?? '');
+        $cs = $cs !== '' ? mb_substr(tr_upper($cs), 0, 150, 'UTF-8') : ($tur === 'yerel' ? (string)($m['urun_cesidi'] ?? '') : (string)($record['urun_cesidi'] ?? ''));
 
         // Ek malzemeler (yerel stok takibi; SEBO'da karşılığı yok)
         $mats = [];
@@ -306,6 +327,7 @@ function ypsf_kilit_hatasi(PDO $pdo, array $kayitlar): ?string
 /** Formda kilitli (SEBO'dan okunan) başlık alanları. */
 function ypsf_kilitli_alanlar(string $tur): array
 {
+    if ($tur === 'yerel') return [];   // v693: bizdeki araç yükleme fişinin başlığı bizde yazılır
     return $tur === 'baslik' ? syk_kilitli_alanlar() : ['tarih', 'firma', 'parti_no', 'urun'];
 }
 

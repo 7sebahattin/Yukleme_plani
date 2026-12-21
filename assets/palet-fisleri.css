@@ -621,3 +621,7 @@ html:not([data-theme="dark"]) #pfDialog.pf-win .pf-dialog-foot .btn-ghost { back
 /* v684: masaüstünde (>900px) üst çubuk yok; JS'siz varsayılan da son yüksekliğe yakın olsun
    (main üst boşluğu 12px + alt pay 12px). Asıl ölçü pf_sayfa_ilk_boy ile ilk çizimden önce verilir. */
 @media(min-width:901px){.pf-page{height:calc(100dvh - 24px)}}
+/* v693: araç yüklemesine alınan (yüklendi / kilitli) palet fişi SEBO'daki gibi gri ve pasif görünür; "Yüklenen Paletleri Göster" ile listelenir */
+.pf-table tbody tr[data-kilit="1"] td,.pf-table tbody tr[data-kilit="1"]:nth-child(even) td{background:color-mix(in srgb,var(--pf-surface) 80%,#8a8f98);color:var(--pf-muted);font-style:italic}
+.pf-table tbody tr[data-kilit="1"]:hover td{background:color-mix(in srgb,var(--pf-surface) 72%,#8a8f98)}
+.pf-table tbody tr[data-kilit="1"] td[data-col="belge_no"]::after{content:" · yüklendi";font-size:.85em}

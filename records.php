@@ -72,6 +72,9 @@ $rec_anahtar = static function (int $limit, int $offset) use ($rec_sebo, $f_basl
     [$dSql, $dPar] = depo_sql_records('r');
     // v686: SEBO araç yüklemesi başlık kayıtları (sebo_yukleme_kayit) SEBO dışı listede ayrı satır olmaz.
     $w = "WHERE r.type = 'yukleme' AND (r.tarih >= :bas OR r.tarih IS NULL)" . (function_exists('syk_haric_sql') ? syk_haric_sql(db(), 'r') : '') . " $dSql";
+    // v693: araç yükleme fişi tablosu kurulu → yalnız bizde açılan araç yükleme fişleri (eski paletsiz planlar gizli, silinmez);
+    // eşleştirici kapalıyken de (yeni yükleme yalnız bu yolla açılır, listeden düşmesin).
+    if (yy_hazir(db())) $w = "WHERE r.type = 'yukleme' AND (r.tarih >= :bas OR r.tarih IS NULL) AND " . yy_plan_kosul(db(), 'r') . " $dSql";
     $p = array_merge([':bas' => $f_baslangic], $dPar);
     $st = db()->prepare("SELECT COUNT(*) FROM loading_records r $w");
     $st->execute($p);
@@ -115,6 +118,18 @@ if ($_rids) {
     $st->execute();
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $_r) $rec_by_id[(int)$_r['id']] = $_r;
     foreach (ypl_yerel_islemler(db(), $_rids) as $_id => $_a) if (isset($rec_by_id[$_id])) $rec_by_id[$_id] += $_a;
+    // v693: bizde açılan araç yükleme fişinin kendi paleti yok; toplamlar bağlı palet fişlerinden.
+    if (yy_hazir(db())) {
+        $st = db()->prepare("SELECT k.loading_record_id AS id, COUNT(p.id) AS toplam_palet, COALESCE(SUM(p.kasa_adeti),0) AS toplam_kasa,
+                COALESCE(SUM(p.brut_kg),0) AS toplam_brut, COALESCE(SUM(p.dara_kg),0) AS toplam_dara, COALESCE(SUM(p.net_kg),0) AS toplam_net
+            FROM yerel_yukleme_kayit k
+            LEFT JOIN yerel_yukleme_palet b ON b.yukleme_record_id = k.loading_record_id
+            LEFT JOIN loading_pallets p ON p.loading_record_id = b.palet_record_id
+            WHERE k.loading_record_id IN (" . implode(',', $_rids) . ")
+            GROUP BY k.loading_record_id");
+        $st->execute();
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $_t) if (isset($rec_by_id[(int)$_t['id']])) $rec_by_id[(int)$_t['id']] = ['yy' => true] + $_t + $rec_by_id[(int)$_t['id']];
+    }
 }
 
 // ── Ekran satırları (birleşik sıra) ──

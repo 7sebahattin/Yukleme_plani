@@ -240,6 +240,6 @@ $k = (string)file_get_contents($ROOT . '/config/sebo_yukleme_kayit.php');
 ok('Firebird\'e bağlanmaz, SEBO tablolarına / aynasına yazmaz, silme yok', !preg_match('/ibase_|fbird_|sebo_fb_|IHRACAT/i', $k) && !preg_match('/(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?sebo_(palet|yukleme_(fis|det|ek|kilit))/i', $k) && !preg_match('/DELETE\s+FROM/i', $k));
 ok('doğrudan erişim 404', str_contains($k, 'http_response_code(404)'));
 $rv = (string)file_get_contents($ROOT . '/record_view.php');
-ok('record_view: başlıkta maliyet uygunluğu kapalı', str_contains($rv, "\$_syk_ref === null && can_maliyet('read')"));
+ok('record_view: başlıkta maliyet uygunluğu kapalı', str_contains($rv, "\$_syk_ref === null && !\$_yy_baslik && can_maliyet('read')"));
 
 siparis_test_bitir();
