@@ -257,10 +257,11 @@
 
     /* ═════════ Liste: master-detail (≥1024: sayfa yenilemeden detay) + ray ═════════ */
     var liste = document.getElementById('ftListe');
-    function detayYukle(id, href, push) {
+    function detayYukle(id, href, push, sebo) {
         var d = document.getElementById('ftDetay');
         if (d) d.classList.add('ft-yukleniyor');
-        return fetch(S.sayfa + '?id=' + encodeURIComponent(id) + '&parca=detay', { headers: { 'X-Requested-With': 'fetch', 'Accept': 'text/html' }, credentials: 'same-origin' })
+        /* v694: SEBO ihracat faturası satırı (data-sebo-ref) → ?sebo=REF&parca=detay */
+        return fetch(S.sayfa + (sebo ? '?sebo=' + encodeURIComponent(sebo) : '?id=' + encodeURIComponent(id)) + '&parca=detay', { headers: { 'X-Requested-With': 'fetch', 'Accept': 'text/html' }, credentials: 'same-origin' })
             .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
             .then(function (h) {
                 var yeni = $('#ftDetay', htmlParca(h));
@@ -270,7 +271,7 @@
                 if (FF) { formBitir(); }
                 var ana = $('.ft-ana', KOK); if (ana) { ana.classList.add('ft-ana--detay'); ana.classList.remove('ft-ana--form'); ana.classList.remove('ft-liste--acik'); }
                 KOK.setAttribute('data-sayfa', 'detay');
-                $$('#ftListe a.ft-satir').forEach(function (a) { if (a.getAttribute('data-id') === String(id)) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+                $$('#ftListe a.ft-satir').forEach(function (a) { var es = sebo ? a.getAttribute('data-sebo-ref') === String(sebo) : a.getAttribute('data-id') === String(id); if (es) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
                 if (push) { try { history.pushState({ ftId: id }, '', href); } catch (x) { /* kritik değil */ } }
             })
             .catch(function () { location.assign(href); });
@@ -281,11 +282,11 @@
             if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0 || !masaustu()) return;
             if (FF && degisti && !window.confirm('Kaydedilmemiş değişiklikler var. Form kapanacak; devam edilsin mi?')) { e.preventDefault(); return; }
             e.preventDefault();
-            detayYukle(a.getAttribute('data-id'), a.getAttribute('href'), true);
+            detayYukle(a.getAttribute('data-id'), a.getAttribute('href'), true, a.getAttribute('data-sebo-ref'));
         });
         window.addEventListener('popstate', function () {
-            var id = new URLSearchParams(location.search).get('id');
-            if (id && masaustu() && !FF) detayYukle(id, location.href, false); else location.reload();
+            var sp = new URLSearchParams(location.search), id = sp.get('id'), sb = sp.get('sebo');
+            if ((id || sb) && masaustu() && !FF) detayYukle(id, location.href, false, sb); else location.reload();
         });
         var sec = $('#ftListe a.ft-satir[aria-current="true"]');
         if (sec && masaustu()) { try { sec.scrollIntoView({ block: 'nearest' }); } catch (x) { /* eski tarayıcı */ } }

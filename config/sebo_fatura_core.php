@@ -23,7 +23,7 @@ const SEBO_FATURA_MALIYET_AZAMI = 1000;  // bir faturada en çok maliyet satır�
 const SEBO_FATURA_SAYFA = 100;           // ekranda sayfa başına fatura
 
 /** Maliyet grupları (SEBO IHRACATFATURAMALIYET.GRUBU). */
-const SEBO_FATURA_MALIYET_GRUPLARI = ['A' => 'Ürün', 'B' => 'Ambalaj malzemesi', 'C' => 'Palet malzemesi', 'D' => 'Ortak maliyet'];
+const SEBO_FATURA_MALIYET_GRUPLARI = ['A' => 'Ürün', 'B' => 'Ambalaj malzemesi', 'C' => 'Palet malzemesi', 'D' => 'Ortak maliyet', 'E' => 'Özel maliyet'];
 
 /** Sayfa kapısı: yönetici ya da Roller'de muhasebe.sebo_ihracat_faturalari.read (varsayılan KAPALI). */
 function sebo_fatura_can(): bool
