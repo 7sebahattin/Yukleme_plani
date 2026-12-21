@@ -867,6 +867,11 @@ function fatura_parca(PDO $pdo, string $sinif): bool
         echo fsi_detay_html($pdo, (int)$_GET['sebo'], fatura_filtre_sorgu(fatura_filtre($sinif)));
         return true;
     }
+    if ($parca === 'detay' && $sinif === 'alis' && (int)($_GET['sebo'] ?? 0) > 0 && function_exists('fsa_kullanilir')) {   // v695: SEBO alış faturası
+        if (!fsa_kullanilir($pdo)) { http_response_code(404); echo '<div class="flash flash-error" role="alert">Belge bulunamadı.</div>'; return true; }
+        echo fsa_detay_html($pdo, (int)$_GET['sebo'], fatura_filtre_sorgu(fatura_filtre($sinif)));
+        return true;
+    }
     if ($parca === 'detay') {
         $b = fatura_oku($pdo, max(0, (int)($_GET['id'] ?? 0)));
         if ($b === null || !in_array((string)$b['tur'], $turler, true) || !fatura_gorunur($b)) { http_response_code(404); echo '<div class="flash flash-error" role="alert">Belge bulunamadı.</div>'; return true; }
@@ -932,6 +937,17 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
             $seboEk = ['ogeler' => fsi_liste_ogeleri($pdo, $SL, $seboRef > 0 ? $seboRef : null, fatura_filtre_sorgu($F)), 'toplam' => $SL['toplam_satir']];
         }
     }
+    // v695: SEBO alış faturaları Alış / Alış İadesi türünde listelenir ve açılır (config/fatura_sebo_alis.php; salt okunur).
+    $seboDetay = null;
+    if ($sinif === 'alis' && function_exists('fsa_kullanilir') && fsa_kullanilir($pdo)) {
+        $seboRef = max(0, (int)($_GET['sebo'] ?? 0));
+        $SL = fsa_liste($pdo, fatura_liste_suzgec($F));
+        foreach ($SL['tur_say'] as $t => $n) if ($n > 0 && isset($turSay[$t])) $turSay[$t] += $n;
+        if ($SL['satirlar']) $seboEk = ['ogeler' => fsa_liste_ogeleri($pdo, $SL, $seboRef > 0 ? $seboRef : null, fatura_filtre_sorgu($F)), 'toplam' => $SL['toplam_satir']];
+        $seboDetay = 'fsa_detay_html';
+    } elseif ($seboRef > 0) {
+        $seboDetay = 'fsi_detay_html';
+    }
     $b = null; $sag = ''; $form = false; $not = '';
     if ($id > 0) {
         $b = fatura_oku($pdo, $id);
@@ -941,8 +957,8 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
     $seboAcik = false;
     if ($b !== null) {
         $sag = fatura_detay_html($b, fatura_kaynak_satir_bilgileri($pdo, array_filter(array_column($b['satirlar'], 'kaynak_satir_id'))));
-    } elseif ($seboRef > 0 && $id === 0 && !$yeni && $kopyaId === 0) {
-        $sag = fsi_detay_html($pdo, $seboRef, fatura_filtre_sorgu($F));
+    } elseif ($seboRef > 0 && $seboDetay !== null && $id === 0 && !$yeni && $kopyaId === 0) {
+        $sag = $seboDetay($pdo, $seboRef, fatura_filtre_sorgu($F));
         $seboAcik = true;
     } elseif (($yeni || $kopyaId > 0) && fatura_can('create')) {
         $o = ['tur' => (string)($_GET['tur'] ?? '')];

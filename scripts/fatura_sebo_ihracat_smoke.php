@@ -224,7 +224,8 @@ ok('yazılan tek tablo sebo_fatura_gib (SEBO aynası, cari, stok, fatura tablola
 ok('cari / stok çekirdeği çağrılmaz (dekont, stok fişi, fatura kaydı yok)', !preg_match('/\b(cari_dekont|cari_hareket_ekle|stok_fis_kaydet|fatura_kaydet|fatura_iptal)\s*\(/', $k));
 ok('Firebird adaptörü yüklenmez', !preg_match('~sebo_firebird|SeboPdoOkuyucu~', $k));
 ok('uç: CSRF ve fatura edit kapısı yazmadan önce', (function () use ($kod): bool { $u = $kod('sebo_fatura_gib.php'); $c = strpos($u, 'csrf_check('); $e = strpos($u, "fatura_kapi('edit')"); $w = strpos($u, 'fsi_gib_isaretle('); return $c !== false && $e !== false && $w !== false && $c < $w && $e < $w; })());
-ok('sürüm v694 (APP_SURUM = sw.js önbelleği)', str_contains((string)file_get_contents($ROOT . '/config/helpers.php'), "define('APP_SURUM', 'v694')") && str_contains((string)file_get_contents($ROOT . '/sw.js'), "'yukleme-plani-v694'"));
+ok('sürüm v694 ya da sonrası (APP_SURUM = sw.js önbelleği)', preg_match("/define\\('APP_SURUM', 'v(\\d+)'\\)/", (string)file_get_contents($ROOT . '/config/helpers.php'), $sm) === 1 && (int)$sm[1] >= 694
+    && str_contains((string)file_get_contents($ROOT . '/sw.js'), "'yukleme-plani-v" . $sm[1] . "'"));
 ok('JS: SEBO satırı kısmi detayı ?sebo= ile ister', str_contains((string)file_get_contents($ROOT . '/assets/fatura.js'), "'?sebo=' + encodeURIComponent(sebo)"));
 
 siparis_test_bitir();
