@@ -1,0 +1,333 @@
+<?php
+// =========================================================
+// config/yp_sebo_form.php — v691: SEBO'ya bağlı kayıtlarda Kayıt Düzenle (eski ekran, kutu içleri SEBO kartlarından)
+//
+// SEBO formu = SEBO araç yüklemesi başlık kaydı (sebo_yukleme_kayit) ya da SEBO palet fişinden açılmış kayıt (sebo_palet_bag).
+//   · Ekran eskisi gibi: palet kartları, Palet Düzenle penceresi, Toplu Düzenle, Toplu Raporla.
+//   · Kutu içleri SEBO'ya eşlenmiş kartlardan: Kasa Cinsi / Palet Tipi = ambalaj stok kartları (birim darası ile),
+//     Ürün = ürün stok kartları, Depo = SEBO şubesine eşlenmiş depolar, Palet No = SEBO palet fişi belge no.
+//     Eski Tanımlar listeleri (material_definitions firma/ürün/depo/kasa/palet) bu kayıtlarda kullanılmaz.
+//   · Kaydet = bağlı loading_pallets satırlarının YERİNDE güncellenmesi (sil-yeniden yaz yok; SEBO bağları korunur).
+//     Yeni palet ekleme / palet silme SEBO'ya yazma açılınca gelir; şimdilik kabul edilmez.
+//   · Hiçbir şey SEBO'ya yazılmaz (SEBO'ya gönderim ayrı modüldür ve kendi aç/kapa anahtarına bağlıdır).
+// Kasa / palet sözde kimliği = -stok kartı id (syk_baslik_paletleri ile aynı kural); sunucu bunu kasa_stok_id / palet_stok_id'ye çevirir.
+// =========================================================
+declare(strict_types=1);
+
+require_once __DIR__ . '/sebo_yukleme_kayit.php';
+
+/** Kayıt SEBO formu mu? 'baslik' (SEBO araç yüklemesi başlığı) · 'palet' (SEBO palet fişi kaydı) · null. */
+function ypsf_tur(PDO $pdo, int $rid): ?string
+{
+    if ($rid <= 0) return null;
+    if (syk_sebo_ref($pdo, $rid) !== null) return 'baslik';
+    try {
+        $st = $pdo->prepare('SELECT 1 FROM sebo_palet_bag WHERE loading_record_id = ? LIMIT 1');
+        $st->execute([$rid]);
+        return $st->fetchColumn() !== false ? 'palet' : null;
+    } catch (PDOException $e) {
+        return null;   // eşleme tabloları kurulu değil
+    }
+}
+
+/** Formdaki paletlerin ait olduğu kayıtlar (başlıkta bağlı palet fişleri, palet fişinde kendisi). @return list<int> */
+function ypsf_palet_kayitlari(PDO $pdo, int $rid, string $tur): array
+{
+    return $tur === 'baslik' ? syk_palet_kayitlari($pdo, $rid) : [$rid];
+}
+
+/** Stok çekirdeği + ambalaj şeması (liste ve ad okumaları ister). */
+function ypsf_stok_yukle(): void
+{
+    if (!function_exists('palet_fisleri_ambalaj_listesi')) require_once __DIR__ . '/palet_fisleri_core.php';
+    if (!function_exists('stok_hazir')) require_once __DIR__ . '/stok_core.php';
+    if (!function_exists('stok_ek_hazir') && is_file(__DIR__ . '/stok_ek_sema.php')) require_once __DIR__ . '/stok_ek_sema.php';
+}
+
+/**
+ * Formun paletleri: syk_kayit_paletleri() + sebo_pid (yerinde güncellenecek satır) + SEBO darası anahtarı + ek malzemeler.
+ * Kasa / palet her zaman stok kartından (-id); Palet No = SEBO belge no.
+ * @return list<array<string,mixed>>
+ */
+function ypsf_paletler(PDO $pdo, int $rid, string $tur): array
+{
+    $rows = syk_kayit_paletleri($pdo, ypsf_palet_kayitlari($pdo, $rid, $tur));
+    $st_pm = $pdo->prepare('SELECT * FROM pallet_materials WHERE loading_pallet_id = ?');
+    foreach ($rows as &$p) {
+        $ks = (int)($p['kasa_stok_id'] ?? 0);
+        $ps = (int)($p['palet_stok_id'] ?? 0);
+        if ($ks > 0) $p['kasa_cinsi_id'] = -$ks;
+        if ($ps > 0) $p['palet_tipi_id'] = -$ps;
+        if ($ks <= 0 && (int)($p['kasa_cinsi_id'] ?? 0) > 0) $p['kasa_cinsi_id'] = '';   // eski tanım kimliği listede yok
+        if ($ps <= 0 && (int)($p['palet_tipi_id'] ?? 0) > 0) $p['palet_tipi_id'] = '';
+        $p['sebo_pid'] = (int)$p['id'];
+        $p['sebo_dara'] = (float)($p['dara_kg'] ?? 0);
+        $p['sebo_anahtar'] = ypsf_dara_anahtari($p['kasa_adeti'] ?? 0, $p['kasa_cinsi_id'] ?? '', $p['palet_tipi_id'] ?? '');
+        try {
+            $st_pm->execute([(int)$p['id']]);
+            $p['materials'] = $st_pm->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            $p['materials'] = [];
+        }
+    }
+    unset($p);
+    return $rows;
+}
+
+/** Dara bu üç değer değişmedikçe SEBO'daki (kayıttaki) haliyle kalır. JS'deki seboDaraAnahtari() ile aynı biçim. */
+function ypsf_dara_anahtari(mixed $kasaAdeti, mixed $kasaId, mixed $paletId): string
+{
+    return (int)$kasaAdeti . '|' . (int)$kasaId . '|' . (int)$paletId;
+}
+
+/**
+ * Pencere / Toplu Düzenle listeleri.
+ * kasa / palet: [{id:-stok id, name, unit}] · urun: [ad] · depo: [ad] (SEBO şubesine eşlenmiş depolar; eşleme yoksa aktif depolar).
+ * Formdaki paletlerin mevcut kartı listede yoksa (pasif kart) eklenir ki seçim boş görünmesin.
+ * @return array{kasa:list<array>,palet:list<array>,urun:list<string>,depo:list<string>}
+ */
+function ypsf_listeler(PDO $pdo, array $pallets = []): array
+{
+    ypsf_stok_yukle();
+    $eksi = static fn(array $l): array => array_map(static fn(array $k): array => ['id' => -(int)$k['id'], 'name' => (string)$k['name'], 'unit' => (float)$k['unit']], $l);
+    $o = [
+        'kasa'  => $eksi(palet_fisleri_ambalaj_listesi($pdo, 'kasa')),
+        'palet' => $eksi(palet_fisleri_ambalaj_listesi($pdo, 'palet')),
+        'urun'  => array_values(array_unique(array_map(static fn(array $u): string => (string)$u['name'], palet_fisleri_urun_listesi($pdo)))),
+        'depo'  => ypsf_depolar($pdo),
+    ];
+    foreach ([['kasa', 'kasa_cinsi_id', 'kasa_cinsi_adi', 'kasa_cinsi_kg'], ['palet', 'palet_tipi_id', 'palet_tipi_adi', 'palet_tipi_kg']] as [$l, $kol, $ad, $kg]) {
+        $var = array_flip(array_map(static fn(array $k): int => (int)$k['id'], $o[$l]));
+        foreach ($pallets as $p) {
+            $id = (int)($p[$kol] ?? 0);
+            if ($id >= 0 || isset($var[$id])) continue;
+            $o[$l][] = ['id' => $id, 'name' => (string)($p[$ad] ?? ''), 'unit' => (float)($p[$kg] ?? 0)];
+            $var[$id] = true;
+        }
+    }
+    return $o;
+}
+
+/** SEBO şubesine eşlenmiş depoların adları (eşleme kurulu değilse aktif depolar). @return list<string> */
+function ypsf_depolar(PDO $pdo): array
+{
+    try {
+        $st = $pdo->query("SELECT DISTINCT d.ad FROM depolar d
+            JOIN sebo_esleme e ON e.tur = 'sube' AND e.yerel_tablo = 'depolar' AND e.yerel_id = d.id
+            ORDER BY d.ad");
+        $l = array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN));
+        if ($l) return $l;
+    } catch (PDOException $e) { /* eşleme tablosu yok */ }
+    try {
+        return array_map('strval', $pdo->query('SELECT ad FROM depolar WHERE aktif = 1 ORDER BY ad')->fetchAll(PDO::FETCH_COLUMN));
+    } catch (PDOException $e) {
+        return [];
+    }
+}
+
+/** Stok kartını adı ve birim darasıyla okur (değişmeyen eşlenmiş kasa/palet kartı için). */
+function ypsf_stok_kart(PDO $pdo, int $id): ?array
+{
+    if ($id <= 0) return null;
+    try {
+        $st = $pdo->prepare('SELECT id, ad, birim_dara_kg FROM stok_kartlar WHERE id = ?');
+        $st->execute([$id]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        return null;
+    }
+    return $r ? ['id' => (int)$r['id'], 'name' => (string)$r['ad'], 'unit' => palet_fisleri_birim($r['birim_dara_kg'])] : null;
+}
+
+/**
+ * Gönderilen paletleri bağlı satırlara eşler ve doğrular (yazmaz).
+ * Her gönderilen palet formdaki bir SEBO satırına (sebo_pid) karşılık gelmeli; yeni palet ya da başka kayda ait satır reddedilir.
+ * Formdan düşen satır silinmez (aynen kalır).
+ * @param array<mixed> $raw  $_POST['pallets']
+ * @param array<string,mixed> $record  normalize edilmiş başlık alanları (urun / urun_cesidi boş paletleri doldurmak için)
+ * @return array{0:list<array<string,mixed>>,1:list<string>} [güncellenecek satırlar, hatalar]
+ */
+function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record): array
+{
+    ypsf_stok_yukle();
+    $ids = ypsf_palet_kayitlari($pdo, $rid, $tur);
+    [$w, $par] = syk_in($ids, 'loading_record_id');
+    $st = $pdo->prepare("SELECT * FROM loading_pallets WHERE $w");
+    $st->execute($par);
+    $mevcut = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $mevcut[(int)$r['id']] = $r;
+    $eskiMat = [];   // değişiklik tespiti için: palet id → "malzeme:miktar|…"
+    if ($mevcut) {
+        try {
+            [$wm, $pm] = syk_in(array_keys($mevcut), 'loading_pallet_id');
+            $sm = $pdo->prepare("SELECT loading_pallet_id, material_id, quantity FROM pallet_materials WHERE $wm ORDER BY material_id");
+            $sm->execute($pm);
+            foreach ($sm->fetchAll(PDO::FETCH_ASSOC) as $r) $eskiMat[(int)$r['loading_pallet_id']][] = (int)$r['material_id'] . ':' . round((float)$r['quantity'], 3);
+        } catch (PDOException $e) { /* malzeme tablosu yok */ }
+    }
+
+    $urunler = [];
+    foreach (palet_fisleri_urun_listesi($pdo) as $u) $urunler[palet_fisleri_fold((string)$u['name'])] = (string)$u['name'];
+    $depolar = array_flip(ypsf_depolar($pdo));
+
+    $hata = [];
+    $out = [];
+    $gorulen = [];
+    $n = 0;
+    foreach ($raw as $rp) {
+        if (!is_array($rp)) continue;
+        $n++;
+        $pid = (int)($rp['sebo_pid'] ?? 0);
+        if ($pid <= 0 || !isset($mevcut[$pid])) {
+            $hata[] = "Palet $n: bu kayıtta yeni palet eklenemez (paletler SEBO palet fişlerinden gelir; ekleme SEBO'ya yazma açılınca gelir).";
+            continue;
+        }
+        if (isset($gorulen[$pid])) { $hata[] = "Palet $n: aynı palet iki kez gönderildi (Toplu Düzenle'de palet sayısı 1 olmalı)."; continue; }
+        $gorulen[$pid] = true;
+        $m = $mevcut[$pid];
+        $ka = max(0, min(1000000, intval_safe($rp['kasa_adeti'] ?? 0)));
+        $br = max(0.0, min(999999999.0, parse_decimal($rp['brut_kg'] ?? 0)));
+
+        // Kasa / palet: -stok id → stok kartı (değişmeyen pasif kart da kabul)
+        $kart = static function (string $kod, mixed $v, int $mevcutId) use ($pdo, $n, &$hata): ?array {
+            $id = -(int)$v;
+            if ($id <= 0) return null;
+            // Değişmeyen kart (SEBO eşlemesinden gelen) ambalaj tipi tanımlı olmasa da kabul edilir.
+            $k = $id === $mevcutId ? ypsf_stok_kart($pdo, $id) : palet_fisleri_ambalaj_kart($pdo, $id, $kod, $mevcutId > 0 ? $mevcutId : null);
+            if ($k === null) $hata[] = "Palet $n: " . ($kod === 'kasa' ? 'kasa cinsi' : 'palet tipi') . ' stok kartı bulunamadı ya da pasif.';
+            return $k;
+        };
+        $kasa = $kart('kasa', $rp['kasa_cinsi_id'] ?? '', (int)($m['kasa_stok_id'] ?? 0));
+        $palet = $kart('palet', $rp['palet_tipi_id'] ?? '', (int)($m['palet_stok_id'] ?? 0));
+        if ($kasa === null && (int)($m['kasa_stok_id'] ?? 0) > 0) $hata[] = "Palet $n: kasa cinsi seçilmeli.";
+
+        // Dara: kasa adeti / kasa / palet değişmediyse kayıttaki (SEBO'daki) dara kalır; değiştiyse stok kartı birim daralarıyla.
+        $eskiAnahtar = ypsf_dara_anahtari($m['kasa_adeti'] ?? 0, -(int)($m['kasa_stok_id'] ?? 0), -(int)($m['palet_stok_id'] ?? 0));
+        $yeniAnahtar = ypsf_dara_anahtari($ka, $kasa !== null ? -$kasa['id'] : 0, $palet !== null ? -$palet['id'] : 0);
+        if ($eskiAnahtar !== $yeniAnahtar) {
+            // Eski (stok kartı olmayan) kasa / palet tanımlı satırda dara yeniden hesaplanacaksa kart seçilmeli; yoksa o pay sessizce düşerdi.
+            if ($kasa === null && $ka > 0 && (int)($m['kasa_cinsi_id'] ?? 0) > 0) $hata[] = "Palet $n: dara yeniden hesaplanacak; kasa cinsi stok kartı seçilmeli.";
+            if ($palet === null && (int)($m['palet_tipi_id'] ?? 0) > 0) $hata[] = "Palet $n: dara yeniden hesaplanacak; palet tipi stok kartı seçilmeli.";
+        }
+        $dara = $eskiAnahtar === $yeniAnahtar
+            ? (float)$m['dara_kg']
+            : round($ka * (float)($kasa['unit'] ?? 0) + (float)($palet['unit'] ?? 0), 3);
+        if ($br > 0 && $dara > $br) $hata[] = "Palet $n: dara (" . fmt_kg($dara) . ') brüt ağırlıktan büyük olamaz.';
+        if ($br <= 0) $hata[] = "Palet $n: Brüt KG zorunludur.";
+
+        // Ürün: ürün stok kartı adı (değişmeyen eski yazım korunur)
+        $uc = trim((string)($rp['urun_cinsi'] ?? ''));
+        if ($uc === '') $uc = (string)($m['urun_cinsi'] ?? '') !== '' ? (string)$m['urun_cinsi'] : (string)($record['urun'] ?? '');
+        if (palet_fisleri_fold($uc) !== palet_fisleri_fold((string)($m['urun_cinsi'] ?? ''))) {
+            if (!isset($urunler[palet_fisleri_fold($uc)])) $hata[] = "Palet $n: ürün “" . $uc . '” ürün stok kartlarında yok.';
+            else $uc = $urunler[palet_fisleri_fold($uc)];
+        } else {
+            $uc = (string)$m['urun_cinsi'];
+        }
+
+        // Depo: SEBO şubesine eşlenmiş depo (değişmeyen eski değer korunur)
+        $dp = trim((string)($rp['depo'] ?? ''));
+        if ($dp !== (string)($m['depo'] ?? '') && $dp !== '' && !isset($depolar[$dp])) $hata[] = "Palet $n: depo “" . $dp . '” SEBO depoları arasında yok.';
+
+        $cs = trim((string)($rp['urun_cesidi'] ?? ''));
+        $cs = $cs !== '' ? mb_substr(tr_upper($cs), 0, 150, 'UTF-8') : (string)($record['urun_cesidi'] ?? '');
+
+        // Ek malzemeler (yerel stok takibi; SEBO'da karşılığı yok)
+        $mats = [];
+        if (!empty($rp['materials']) && is_array($rp['materials'])) {
+            foreach ($rp['materials'] as $mt) {
+                $mid = (int)($mt['material_id'] ?? 0);
+                $q = parse_decimal($mt['quantity'] ?? 1);
+                if ($mid > 0 && $q > 0) $mats[] = ['material_id' => $mid, 'quantity' => $q, 'total_dara_kg' => 0.0];
+            }
+        }
+
+        $yeniMat = array_map(static fn(array $x): string => $x['material_id'] . ':' . round((float)$x['quantity'], 3), $mats);
+        sort($yeniMat);
+        $eski = $eskiMat[$pid] ?? [];
+        sort($eski);
+        $depoYeni = $dp !== '' ? $dp : (string)($m['depo'] ?? '');
+        $sizeYeni = mb_substr(trim((string)($rp['size'] ?? '')), 0, 50, 'UTF-8');
+        $degisti = (int)$m['kasa_adeti'] !== $ka || abs((float)$m['brut_kg'] - $br) > 0.0005 || abs((float)$m['dara_kg'] - $dara) > 0.0005
+            || (int)($m['kasa_stok_id'] ?? 0) !== (int)($kasa['id'] ?? 0) || (int)($m['palet_stok_id'] ?? 0) !== (int)($palet['id'] ?? 0)
+            || (string)$m['urun_cinsi'] !== mb_substr($uc, 0, 150, 'UTF-8') || (string)($m['urun_cesidi'] ?? '') !== $cs || (string)($m['size'] ?? '') !== $sizeYeni
+            || (string)($m['depo'] ?? '') !== $depoYeni || (int)!empty($m['islendi']) !== (int)!empty($rp['islendi']) || $eski !== $yeniMat;
+        $out[] = [
+            'degisti' => $degisti, 'eski_depo' => (string)($m['depo'] ?? ''),
+            'id' => $pid, 'kasa_adeti' => $ka, 'brut_kg' => $br, 'dara_kg' => $dara, 'net_kg' => round(max(0, $br - $dara), 3),
+            'kasa_stok_id' => $kasa['id'] ?? null, 'palet_stok_id' => $palet['id'] ?? null,
+            'urun_cinsi' => mb_substr($uc, 0, 150, 'UTF-8'), 'urun_cesidi' => $cs, 'size' => $sizeYeni,
+            'depo' => $depoYeni, 'islendi' => !empty($rp['islendi']) ? 1 : 0, 'materials' => $mats,
+            'loading_record_id' => (int)$m['loading_record_id'],
+        ];
+    }
+    return [$out, $hata];
+}
+
+/**
+ * Hazırlanan satırlardan değişenleri yerinde günceller (çağıranın transaction'ı içinde). Kilit denetimi yapmaz:
+ * çağıran önce ypsf_kilit_hatasi() ile bakmalıdır. Stok kartı yazılan sütunda eski tanım kimliği (kasa_cinsi_id / palet_tipi_id) boşaltılır.
+ * @param list<array<string,mixed>> $satirlar
+ * @return list<int> değişen kayıt kimlikleri (sync_malzeme_kullanim için)
+ */
+function ypsf_yaz(PDO $pdo, array $satirlar): array
+{
+    $upd = $pdo->prepare('UPDATE loading_pallets SET kasa_adeti = ?, brut_kg = ?, dara_kg = ?, net_kg = ?, kasa_stok_id = ?, palet_stok_id = ?,
+        kasa_cinsi_id = CASE WHEN ? IS NULL THEN kasa_cinsi_id ELSE NULL END, palet_tipi_id = CASE WHEN ? IS NULL THEN palet_tipi_id ELSE NULL END,
+        urun_cinsi = ?, urun_cesidi = ?, size = ?, depo = ?, islendi = ? WHERE id = ?');
+    $del = $pdo->prepare('DELETE FROM pallet_materials WHERE loading_pallet_id = ?');
+    $ins = $pdo->prepare('INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg) VALUES (?, ?, ?, ?)');
+    $kayitlar = [];
+    foreach ($satirlar as $s) {
+        if (empty($s['degisti'])) continue;
+        $upd->execute([$s['kasa_adeti'], $s['brut_kg'], $s['dara_kg'], $s['net_kg'], $s['kasa_stok_id'], $s['palet_stok_id'], $s['kasa_stok_id'], $s['palet_stok_id'],
+            $s['urun_cinsi'], $s['urun_cesidi'], $s['size'], $s['depo'], $s['islendi'], $s['id']]);
+        $del->execute([$s['id']]);
+        foreach ($s['materials'] as $m) $ins->execute([$s['id'], $m['material_id'], $m['quantity'], $m['total_dara_kg']]);
+        $kayitlar[$s['loading_record_id']] = true;
+    }
+    return array_map('intval', array_keys($kayitlar));
+}
+
+/**
+ * Değişen paletlerin palet fişlerinden biri KULLANICI kilidinde ise (records.unlock gerekir) hata metni; değilse null.
+ * SEBO yükleme kilidi (locked_by NULL) bilerek sayılmaz: yüklenmiş paletler araç yüklemesinin (başlığın) Kayıt Düzenle'sinden
+ * düzenlenir (kullanıcı isteği v691: eski Palet Düzenle çalışsın). SEBO'ya yazılmaz; SEBO fişi değişirse SEBO kazanır.
+ */
+function ypsf_kilit_hatasi(PDO $pdo, array $kayitlar): ?string
+{
+    if (!$kayitlar || can('records.unlock')) return null;
+    [$w, $par] = syk_in($kayitlar, 'id');
+    $st = $pdo->prepare("SELECT COUNT(*) FROM loading_records WHERE $w AND locked_at IS NOT NULL AND locked_by IS NOT NULL");
+    $st->execute($par);
+    return (int)$st->fetchColumn() > 0 ? 'Paletlerden biri kilitli bir palet fişine ait (yüklendi). Değiştirmek için kilit açma yetkisi gerekir.' : null;
+}
+
+/** Formda kilitli (SEBO'dan okunan) başlık alanları. */
+function ypsf_kilitli_alanlar(string $tur): array
+{
+    return $tur === 'baslik' ? syk_kilitli_alanlar() : ['tarih', 'firma', 'parti_no', 'urun'];
+}
+
+/**
+ * Kaydet hata verince formu gönderilen değerlerle yeniden doldurur: DB'den okunan satırların üstüne sebo_pid'e göre gönderilenler.
+ * @param list<array<string,mixed>> $pallets ypsf_paletler() çıktısı
+ * @param array<mixed> $raw $_POST['pallets']
+ */
+function ypsf_gonderileni_uygula(array $pallets, array $raw): array
+{
+    $gelen = [];
+    foreach ($raw as $rp) if (is_array($rp) && (int)($rp['sebo_pid'] ?? 0) > 0) $gelen[(int)$rp['sebo_pid']] = $rp;
+    foreach ($pallets as &$p) {
+        $rp = $gelen[(int)($p['sebo_pid'] ?? 0)] ?? null;
+        if ($rp === null) continue;
+        foreach (['kasa_adeti', 'brut_kg', 'kasa_cinsi_id', 'palet_tipi_id', 'urun_cinsi', 'urun_cesidi', 'size', 'depo'] as $k)
+            if (array_key_exists($k, $rp) && !is_array($rp[$k])) $p[$k] = (string)$rp[$k];
+        if (isset($p['kasa_adeti'])) $p['kasa_adeti'] = intval_safe($p['kasa_adeti']);
+        if (isset($p['brut_kg'])) $p['brut_kg'] = parse_decimal($p['brut_kg']);
+        $p['islendi'] = !empty($rp['islendi']) ? 1 : 0;
+    }
+    unset($p);
+    return $pallets;
+}
+

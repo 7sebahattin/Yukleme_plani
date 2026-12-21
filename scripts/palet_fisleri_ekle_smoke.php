@@ -66,7 +66,7 @@ ok('Bul: 9 arama biçimi (Başlayan … Eşit Olmayan), varsayılan Akıllı ara
 ok('Bul: filtre seçili hücrenin sütununa uygulanır, sütunlar birlikte', str_contains($js, "selectedCell?.dataset.col") && str_contains($js, 'const filtreler = new Map()'));
 ok('Bul: onay ✔ / vazgeç ✖ düğmeleri, eski arama kutusu yok', str_contains($php, 'id="pfBulTamam"') && str_contains($php, 'id="pfBulIptal"') && !str_contains($php, 'id="pfBulKutu"'));
 ok('Seçili hücre ayrı renklenir (sabit Parti No arka planı yok)', !str_contains((string)file_get_contents(__DIR__ . '/../assets/palet-fisleri.css'), 'td[data-col="parti_no"]{background:#0b78d0'));
-ok('Ambalaj sütunu (kasa cinsi adı): liste + Excel + tercih beyaz listesi', str_contains($php, '<th data-col="kasa_adi">Ambalaj</th>') && str_contains($core0, 'function palet_fisleri_satir_adlari(') && str_contains($php, "'Ambalaj'") && str_contains($kt, "'kasa_adi'"));
+ok('Ambalaj sütunu (kasa cinsi adı): liste + Excel + tercih beyaz listesi', str_contains($php, '<th data-col="kasa_adi">Kasa Cinsi</th>') && str_contains($core0, 'function palet_fisleri_satir_adlari(') && str_contains($php, "'Kasa Cinsi'") && str_contains($kt, "'kasa_adi'"));
 // ── Mobil düzen + koyu tema (v538) ──
 $css = (string)file_get_contents(__DIR__ . '/../assets/palet-fisleri.css');
 ok('Durum satırında sabit ipucu yazısı yok (yalnız işlem mesajı)', !str_contains($php, 'Kartlar seçili satırın partisini gösterir') && str_contains($css, '.pf-status:empty{display:none}'));
@@ -82,10 +82,10 @@ ok('"Kantardan al" düğmesi gizli (hidden)', str_contains($php, 'class="btn btn
 ok('Mobil: Ekle/Düzelt penceresi tam ekran, kartlı yapı ve sabit alt çubuk (v607)', str_contains($css, '#pfDialog.pf-win') && str_contains($php, 'pf-kg pf-w2') && str_contains($php, 'id="pfWinDock"'));
 // ── İşlem sütunları + dara göstergesi (v541) ──
 $cssd = (string)file_get_contents(__DIR__ . '/../assets/palet-fisleri.css');
-ok('Yeni sütunlar: Tarih · İşlem · İşlem Tarihi · Kullanıcı · Şube (başlık + hücre + tercih beyaz listesi)', str_contains($php, '<th data-col="tarih">Tarih</th>') && str_contains($php, '<th data-col="islem">İşlem</th><th data-col="islem_zaman">İşlem Tarihi</th><th data-col="kullanici">Kullanıcı</th><th data-col="sube">Şube</th>') && str_contains($php, 'data-col="sube"') && str_contains($kt, "'islem_zaman', 'kullanici', 'sube'"));
+ok('Yeni sütunlar: Tarih · İşlem · İşlem Tarihi · Kullanıcı · Şube (başlık + hücre + tercih beyaz listesi)', str_contains($php, '<th data-col="tarih">Tarih</th>') && str_contains($php, '<th data-col="islem">İşlem</th><th data-col="islem_zaman">İşlem Tarihi</th><th data-col="kullanici">Kullanıcı</th><th data-col="sube">Depo</th>') && str_contains($php, 'data-col="sube"') && str_contains($kt, "'islem_zaman', 'kullanici', 'sube'"));
 ok('İşlem bilgisi audit_log + users\'tan okunur (şema değişmez), tablo yoksa boş döner', str_contains($php, 'function pf_islem_sql(PDO $pdo)') && str_contains($php, "a2.module = 'palet_fisleri'") && str_contains($php, "a2.action IN ('create', 'update')") && str_contains($php, "SELECT 1 FROM audit_log LIMIT 0") && !str_contains($php, 'ALTER TABLE'));
 ok('İşlem adları: Eklendi / Çoğaltıldı (duplicate_of) / Düzeltildi', str_contains($php, "'Düzeltildi'") && str_contains($php, "'Çoğaltıldı'") && str_contains($php, "'Eklendi'") && str_contains($php, 'duplicate_of'));
-ok('Şube = paletin depo damgası; Excel/CSV sonuna İşlem·İşlem Tarihi·Kullanıcı·Şube eklenir', str_contains($php, "r.locked_at, p.depo") && str_contains($php, "'İşlem', 'İşlem Tarihi', 'Kullanıcı', 'Şube'"));
+ok('Şube = paletin depo damgası; Excel/CSV sonuna İşlem·İşlem Tarihi·Kullanıcı·Şube eklenir', str_contains($php, "r.locked_at, p.depo") && str_contains($php, "'İşlem', 'İşlem Tarihi', 'Kullanıcı', 'Depo'"));
 ok('Kayıt/güncelle/çoğalt yanıtı da işlem alanlarını taşır (satır anında güncellenir)', str_contains($php, "'islem' => pf_islem_adi(\$y)") && str_contains($js, 'islem_zaman: [r.islem_zaman'));
 ok('Pencerede seçilen paletin ve ambalajın darası kutunun yanında yazar', str_contains($php, 'data-birim="palet"') && str_contains($php, 'data-birim="kasa"') && str_contains($js, 'function birimGoster()'));
 ok('Brüt/Dara/Net kutuları belirgin zeminli (açık + koyu)', str_contains($cssd, '.pf-form-grid>label.pf-kg{background:var(--pf-kg-bg)') && str_contains($cssd, '--pf-kg-bg:#14304d'));

@@ -365,7 +365,7 @@ function pf_save_fields(int $id): void {
     $net = round(max(0, $brut - $dara), 3);
     $aciklama1 = pf_input_text('aciklama1', 2000);
     $aciklama2 = pf_input_text('aciklama2', 2000);
-    if ($firma === '') throw new RuntimeException('Ünvan boş bırakılamaz.');
+    if ($firma === '') throw new RuntimeException('Firma boş bırakılamaz.');
     if ($dara > $brut) throw new RuntimeException('Dara, brüt ağırlıktan büyük olamaz.');
     // Düzelt penceresi (tam=1): tarih, ürün, palet, kasa ve müstahsil da güncellenir.
     $tam = !empty($_POST['tam']);
@@ -679,9 +679,9 @@ if ($export === 'csv' || $export === 'xlsx') {
 // Excel / CSV (aynı filtre). Ortak kapı: reports.export; her iki kolda export_audit.
 if ($export === 'csv' || $export === 'xlsx') {
     require_perm('reports.export');
-    $bas = ['Belge No', 'Tarih', 'Parti No', 'Palet', 'Ünvan', 'Ürün', 'Ambalaj', 'Adet', 'BRÜT', 'Dara', 'NET'];
+    $bas = ['Belge No', 'Tarih', 'Parti No', 'Palet Tipi', 'Firma', 'Ürün', 'Kasa Cinsi', 'Kasa Adeti', 'Brüt KG', 'Dara KG', 'Net KG'];   // v691: bizim alan adlarımız
     if ($has_mustahsil) $bas[] = 'Müstahsil';
-    array_push($bas, 'Açıklama-1', 'Açıklama-2', 'İşlem', 'İşlem Tarihi', 'Kullanıcı', 'Şube', 'Ref', 'Plt.Dara', 'Amb.Dara', 'T.Şube', 'Yük.Ref');
+    array_push($bas, 'Açıklama-1', 'Açıklama-2', 'İşlem', 'İşlem Tarihi', 'Kullanıcı', 'Depo', 'Ref', 'Palet Darası', 'Kasa Darası', 'Transfer Deposu', 'Yükleme Ref');
     $satirlar = [];
     foreach ($rows as $r) {
         $sbn = pf_tam($r['sebo_belge_no'] ?? null);   // v685: Belge No = SEBO belge no; yoksa "bekliyor"
@@ -709,8 +709,8 @@ if ($export === 'csv' || $export === 'xlsx') {
         fclose($out);
         exit;
     }
-    $tip = ['Belge No' => 'sayi', 'Tarih' => 'tarih', 'Adet' => 'tamsayi', 'BRÜT' => 'kg', 'Dara' => 'kg', 'NET' => 'kg'];
-    $topla = ['Adet' => true, 'BRÜT' => true, 'Dara' => true, 'NET' => true];
+    $tip = ['Belge No' => 'sayi', 'Tarih' => 'tarih', 'Kasa Adeti' => 'tamsayi', 'Brüt KG' => 'kg', 'Dara KG' => 'kg', 'Net KG' => 'kg'];
+    $topla = ['Kasa Adeti' => true, 'Brüt KG' => true, 'Dara KG' => true, 'Net KG' => true];
     xlsx_indir($dosya . '.xlsx', [
         ['ad' => 'Palet Fişleri', 'baslik' => 'Asya Fresh — Palet Fişleri',
          'aciklama' => 'Başlangıç: ' . date('d.m.Y', strtotime($f_baslangic)) . ' · ' . ($f_yuklenen ? 'yüklenen paletler dahil' : 'yüklenen paletler hariç') . ' · ' . count($satirlar) . ' kayıt',
@@ -744,11 +744,11 @@ render_header('Palet Fişleri');
     <div class="pf-bottom">
         <div class="pf-kart pf-kart-parti" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">▤</i><div><span><em class="pf-u">PARTİ</em><em class="pf-k">PARTİ</em></span><strong data-sum="parti">—</strong></div></div>
         <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">▥</i><div><span><em class="pf-u">PALET TOPLAMI</em><em class="pf-k">PALET</em></span><strong data-sum="palet">0</strong></div></div>
-        <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">▢</i><div><span><em class="pf-u">AMBALAJ TOPLAMI</em><em class="pf-k">AMB.</em></span><strong data-sum="adet">0</strong></div></div>
+        <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">▢</i><div><span><em class="pf-u">KASA TOPLAMI</em><em class="pf-k">KASA</em></span><strong data-sum="adet">0</strong></div></div>
         <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">BRÜT</em><em class="pf-k">BRÜT</em></span><strong data-sum="brut">0</strong></div></div>
         <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">DARA</em><em class="pf-k">DARA</em></span><strong data-sum="dara">0</strong></div></div>
         <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">NET</em><em class="pf-k">NET</em></span><strong data-sum="net">0</strong></div></div>
-        <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">▮</i><div><span><em class="pf-u">AMB. ORTALAMA</em><em class="pf-k">ORT.</em></span><strong data-sum="ort">0</strong></div></div>
+        <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">▮</i><div><span><em class="pf-u">KASA ORTALAMA</em><em class="pf-k">ORT.</em></span><strong data-sum="ort">0</strong></div></div>
     </div>
     <div class="pf-foot"><span>T.Kayıt: <strong id="pfCount"><?= count($rows) ?></strong><?php if ($pf_total > count($rows)): ?> / <?= $pf_total ?><?php endif; ?></span><?php if ($pf_total_pages > 1): ?><span class="pf-sayfalama" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px"><?php
         $pf_pg_url = static fn(int $p): string => 'palet_fisleri.php?' . http_build_query(array_filter(['baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen ? '1' : '', 'sayfa' => $p > 1 ? (string)$p : ''], static fn($v) => $v !== ''));
@@ -758,11 +758,11 @@ render_header('Palet Fişleri');
     <div class="pf-table-wrap" id="pfTableWrap" tabindex="0" aria-label="Palet fişleri tablosu">
         <table class="pf-table" id="pfTable">
             <thead><tr>
-                <th data-col="belge_no" title="SEBO belge numarası. SEBO'ya henüz yazılmamış ya da eşleşmemiş fişte “bekliyor”.">Belge No</th><th data-col="sebo_ref">Ref</th><th data-col="tarih">Tarih</th><th data-col="parti_no">Parti No</th><th data-col="palet_adi">Palet</th><th data-col="plt_dara">Plt.Dara</th><th data-col="firma">Ünvan</th><th data-col="urun">Ürün</th>
-                <th data-col="kasa_adi">Ambalaj</th><th data-col="amb_dara">Amb.Dara</th><th data-col="kasa_adeti">Adet</th><th data-col="brut_kg">BRÜT</th><th data-col="dara_kg">Dara</th><th data-col="net_kg">NET</th>
+                <th data-col="belge_no" title="SEBO belge numarası. SEBO'ya henüz yazılmamış ya da eşleşmemiş fişte “bekliyor”.">Belge No</th><th data-col="sebo_ref">Ref</th><th data-col="tarih">Tarih</th><th data-col="parti_no">Parti No</th><th data-col="palet_adi">Palet Tipi</th><th data-col="plt_dara">Palet Darası</th><th data-col="firma">Firma</th><th data-col="urun">Ürün</th>
+                <th data-col="kasa_adi">Kasa Cinsi</th><th data-col="amb_dara">Kasa Darası</th><th data-col="kasa_adeti">Kasa Adeti</th><th data-col="brut_kg">Brüt KG</th><th data-col="dara_kg">Dara KG</th><th data-col="net_kg">Net KG</th>
                 <?php if ($has_mustahsil): ?><th data-col="mustahsil_ad">Müstahsil</th><?php endif; ?>
                 <th data-col="aciklama1">Açıklama-1</th><th data-col="aciklama2">Açıklama-2</th>
-                <th data-col="islem">İşlem</th><th data-col="islem_zaman">İşlem Tarihi</th><th data-col="kullanici">Kullanıcı</th><th data-col="sube">Şube</th><th data-col="trn_sube">T.Şube</th><th data-col="yukleme_ref">Yük.Ref</th>
+                <th data-col="islem">İşlem</th><th data-col="islem_zaman">İşlem Tarihi</th><th data-col="kullanici">Kullanıcı</th><th data-col="sube">Depo</th><th data-col="trn_sube">Transfer Deposu</th><th data-col="yukleme_ref">Yükleme Ref</th>
             </tr></thead>
             <tbody id="pfBody">
             <?php foreach ($rows as $r): ?>
@@ -836,15 +836,15 @@ render_header('Palet Fişleri');
                     </div>
                 </section>
 
-                <!-- v685 (sahip isteği): kartlar alt alta — Palet + Kasa Ambalaj tek satır, Ürün + Kasa Adedi, Tartım, Analiz -->
+                <!-- v685 (sahip isteği): kartlar alt alta — Palet Tipi + Kasa Cinsi tek satır, Ürün + Kasa Adedi, Tartım, Analiz -->
                 <section class="card mk-card pf-card-ambalaj">
-                    <h3 class="mk-sec-title"><span aria-hidden="true">📦</span> Palet ve Ambalaj</h3>
+                    <h3 class="mk-sec-title"><span aria-hidden="true">📦</span> Palet ve Kasa</h3>
                     <div class="mk-g pf-g-amb">
-                        <label class="mk-lbl pf-cb pf-w6 pf-d3">Palet
+                        <label class="mk-lbl pf-cb pf-w6 pf-d3">Palet Tipi
                             <input name="palet" data-cb="palet" class="pf-birimli" autocomplete="off"<?= $ambalaj_aktif ? '' : ' disabled placeholder="Kurulu değil"' ?>>
                             <span class="pf-birim" data-birim="palet" hidden></span>
                         </label>
-                        <label class="mk-lbl pf-cb pf-w6 pf-d3">Kasa Ambalaj
+                        <label class="mk-lbl pf-cb pf-w6 pf-d3">Kasa Cinsi
                             <input name="kasa" data-cb="kasa" class="pf-birimli" autocomplete="off"<?= $ambalaj_aktif ? '' : ' disabled placeholder="Kurulu değil"' ?>>
                             <span class="pf-birim" data-birim="kasa" hidden></span>
                         </label>
@@ -858,7 +858,7 @@ render_header('Palet Fişleri');
                         <label class="mk-lbl pf-cb pf-w4 pf-d3">Ürün <span class="req">*</span>
                             <input name="urun" data-cb="urun" maxlength="150" required autocomplete="off">
                         </label>
-                        <label class="mk-lbl pf-w2 pf-d3">Kasa Adedi
+                        <label class="mk-lbl pf-w2 pf-d3">Kasa Adeti
                             <input name="kasa_adeti" inputmode="numeric" type="number" min="0" value="0" autocomplete="off">
                         </label>
                     </div>
@@ -867,16 +867,16 @@ render_header('Palet Fişleri');
                 <section class="card mk-card pf-card-tartim">
                     <h3 class="mk-sec-title mk-sec-title--tartim"><span aria-hidden="true">⚖️</span> Tartım Bilgileri</h3>
                     <div class="pf-kg-grid">
-                        <label class="mk-lbl pf-kg pf-w2">Brüt (kg)
+                        <label class="mk-lbl pf-kg pf-w2">Brüt KG
                             <span class="pf-kg-satir">
                                 <input name="brut_kg" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false">
                                 <button type="button" class="btn btn-ghost pf-kantar" hidden disabled title="Kantar entegrasyonu sonra bağlanacak">Kantardan al</button>
                             </span>
                         </label>
-                        <label class="mk-lbl pf-kg pf-w2">Dara (kg)
+                        <label class="mk-lbl pf-kg pf-w2">Dara KG
                             <input name="dara_kg" id="pfDara" readonly tabindex="-1" class="pf-readonly" value="0" title="Palet + kasa adedi × kasa darasından otomatik hesaplanır">
                         </label>
-                        <label class="mk-lbl pf-kg pf-kg-net pf-w2">Net (kg)
+                        <label class="mk-lbl pf-kg pf-kg-net pf-w2">Net KG
                             <input name="net_kg" id="pfNet" readonly tabindex="-1" class="pf-readonly" value="0">
                         </label>
                     </div>

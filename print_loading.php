@@ -35,8 +35,8 @@ if (!$record || ($record['type'] ?? 'yukleme') !== 'yukleme') {
 // ── Paletler ─────────────────────────────────────────────
 // v686: SEBO araç yüklemesi başlık kaydı → bağlı palet fişlerinin paletleri (stok kartı adları, SEBO dara)
 require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
-$_syk = syk_sebo_ref(db(), $id) !== null;
-$pallets = $_syk ? (syk_baslik_paletleri(db(), $id) ?? []) : null;
+$pallets = syk_form_paletleri(db(), $id);   // v691: SEBO başlığı ya da SEBO palet fişi kaydı → stok kartı adları, belge no
+$_syk = $pallets !== null;
 if ($pallets === null) {
 $st = db()->prepare("
     SELECT p.*,

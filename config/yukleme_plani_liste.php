@@ -21,25 +21,25 @@ function ypl_kolonlar(bool $sebo): array
         ['sebo_ref',    'Ref',          false, true],
         ['tarih',       'Tarih',        false, false],
         ['parti_no',    'Parti No',     false, false],
-        ['firma',       'Ünvan',        false, false],
-        ['nakliyeci',   'Nakliyeci',    false, false],
-        ['plaka',       'Plaka',        false, false],
-        ['dorse',       'Dorse',        false, false],
-        ['sofor',       'Şoför',        false, false],
-        ['sofor_tel',   'Tel',          false, false],   // v682: SEBO SOFOR_TEL (yerel: telefon)
+        ['firma',       'Firma',        false, false],
+        ['nakliyeci',   'Nakliye Şirketi', false, false],
+        ['plaka',       'Ön Plaka No',  false, false],
+        ['dorse',       'Arka Plaka No', false, false],
+        ['sofor',       'Şoför Adı',    false, false],
+        ['sofor_tel',   'Telefon',      false, false],   // v682: SEBO SOFOR_TEL (yerel: telefon)
         ['urun',        'Ürün',         false, false],
-        ['palet',       'Palet',        true,  false],
-        ['adet',        'Adet',         true,  false],
-        ['brut',        'BRÜT',         true,  false],
-        ['dara',        'Dara',         true,  false],
-        ['net',         'NET',          true,  false],
+        ['palet',       'Palet Sayısı', true,  false],
+        ['adet',        'Kasa Adeti',   true,  false],
+        ['brut',        'Brüt KG',      true,  false],
+        ['dara',        'Dara KG',      true,  false],
+        ['net',         'Net KG',       true,  false],
         ['depo',        'Depo',         false, true],
-        ['ftr_ref',     'İF Ref',       false, true],
+        ['ftr_ref',     'Fatura Ref',   false, true],
         ['bek_ref',     'Bek.Ref',      false, true],
         ['doviz',       'Döviz/Kur',    false, true],
         ['aciklama',    'Açıklama',     false, false],
         ['aciklama2',   'Açıklama-2',   false, false],
-        ['notlar',      'Notlar',       false, false],   // v682: SEBO NOTLAR (yerel: Not / etiket)
+        ['notlar',      'Not',          false, false],   // v682: SEBO NOTLAR (yerel: Not / etiket)
         ['islem',       'İşlem',        false, false],
         ['islem_zaman', 'İşlem Tarihi', false, false],
         ['kullanici',   'Kullanıcı',    false, false],
@@ -247,7 +247,7 @@ function ypl_detay_sebo(array $b): string
     $h = ypl_ciftler_html([['SEBO Belge No', ypl_tam($b['belge_no'] ?? null)], ['SEBO Ref', (string)(int)$b['sebo_ref']], ['Palet fişi', (int)($b['pf_bizde_say'] ?? 0) . ' / ' . (int)($b['pf_say'] ?? 0) . ' bizde eşleşti']]);
     if (!$b['satirlar']) return $h . '<div class="rec-detail-stok"><span class="rec-detail-empty">Bu araç yüklemesinde palet satırı yok.</span></div>';
     $h .= '<div class="rec-detail-stok rec-sebo-paletler"><div class="table-wrap"><table class="data-table tablo-kart rec-sebo-palet-tablo">'
-        . '<thead><tr><th>Pl.No</th><th>Palet Fişi (SEBO)</th><th>Bizdeki palet fişi</th><th>Ürün</th><th>Ambalaj</th><th class="sayi">Adet</th><th class="sayi">Daralı</th><th class="sayi">Dara</th><th class="sayi">Safi</th></tr></thead><tbody>';
+        . '<thead><tr><th>Palet No</th><th>Palet Fişi (SEBO)</th><th>Bizdeki palet fişi</th><th>Ürün</th><th>Kasa Cinsi</th><th class="sayi">Kasa Adeti</th><th class="sayi">Brüt KG</th><th class="sayi">Dara KG</th><th class="sayi">Net KG</th></tr></thead><tbody>';
     $rozetler = [
         'eslesti'   => ['sebo-cevrimici', 'eşleşti', ''],
         'eslesmedi' => ['sebo-gecikmeli', 'eşleşmedi', 'Palet fişinin kartları bizde eşlenmemiş'],
@@ -264,12 +264,12 @@ function ypl_detay_sebo(array $b): string
         elseif ($rid > 0) $biz = '<a href="record_view.php?id=' . $rid . '">' . $rid . '</a>' . $rzHtml;
         elseif ($rz) $biz = ltrim($rzHtml);
         else $biz = '<span class="sebo-rozet sebo-yok">bizde yok</span>';
-        $h .= '<tr><td class="sayi" data-label="Pl.No">' . h((string)($s['satir_no'] ?? '')) . '</td>'
+        $h .= '<tr><td class="sayi" data-label="Palet No">' . h((string)($s['satir_no'] ?? '')) . '</td>'
             . '<td data-label="Palet Fişi (SEBO)">' . ($pf > 0 ? h((string)($s['pf_belge_no'] ?? ('ref ' . $pf))) : '—') . '</td>'
             . '<td data-label="Bizdeki palet fişi">' . $biz . '</td>'
-            . '<td data-label="Ürün">' . h((string)($s['stok_ad'] ?? '')) . '</td><td data-label="Ambalaj">' . h((string)($s['ambalaj_ad'] ?? '')) . '</td>'
-            . '<td class="sayi" data-label="Adet">' . h(fmt_kg($s['adet'] ?? 0)) . '</td><td class="sayi" data-label="Daralı">' . h(fmt_kg($s['darali'] ?? 0)) . '</td>'
-            . '<td class="sayi" data-label="Dara">' . h(fmt_kg($s['dara'] ?? 0)) . '</td><td class="sayi" data-label="Safi">' . h(fmt_kg($s['safi'] ?? 0)) . '</td></tr>';
+            . '<td data-label="Ürün">' . h((string)($s['stok_ad'] ?? '')) . '</td><td data-label="Kasa Cinsi">' . h((string)($s['ambalaj_ad'] ?? '')) . '</td>'
+            . '<td class="sayi" data-label="Kasa Adeti">' . h(fmt_kg($s['adet'] ?? 0)) . '</td><td class="sayi" data-label="Brüt KG">' . h(fmt_kg($s['darali'] ?? 0)) . '</td>'
+            . '<td class="sayi" data-label="Dara KG">' . h(fmt_kg($s['dara'] ?? 0)) . '</td><td class="sayi" data-label="Net KG">' . h(fmt_kg($s['safi'] ?? 0)) . '</td></tr>';
     }
     return $h . '</tbody></table></div></div>';
 }

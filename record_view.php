@@ -53,7 +53,8 @@ if (!empty($record['urun_sahibi_id'])) {
     $_urun_sahibi_adi = (string)($_us_st->fetchColumn() ?: '');
 }
 
-$pallets = $_syk_ref !== null ? (syk_baslik_paletleri(db(), $id) ?? []) : null;   // v686: başlık → bağlı palet fişlerinin paletleri
+$pallets = syk_form_paletleri(db(), $id);   // v686/v691: başlık → bağlı palet fişlerinin paletleri; SEBO palet fişi → stok kartı adları
+$_sebo_pal = $pallets !== null;
 if ($pallets === null) {
 $st = db()->prepare("
     SELECT p.*,
@@ -101,7 +102,7 @@ foreach ($pallets as &$p) {
 }
 unset($p);
 
-$tot = $_syk_ref !== null ? syk_toplamlar($pallets) : record_totals($id);
+$tot = $_sebo_pal ? syk_toplamlar($pallets) : record_totals($id);
 $type_labels = definition_types();
 
 // Kasa cinsi dağılımı (toplam kasa yanında göstermek için)
@@ -131,7 +132,7 @@ $all_defs = db()->query("SELECT id, type, name, unit_dara_kg FROM material_defin
                          ORDER BY type, name")->fetchAll();
 $defs_by_id = [];
 foreach ($all_defs as $d) $defs_by_id[(int)$d['id']] = $d;
-if ($_syk_ref !== null) $defs_by_id += syk_tanimlar($pallets);   // v686: stok kartı kasa/palet (negatif sözde id)
+if ($_sebo_pal) $defs_by_id += syk_tanimlar($pallets);   // v686: stok kartı kasa/palet (negatif sözde id)
 
 // stok_use[def_id] = ['adet'=>x, 'kg'=>y]
 $stok_use = [];

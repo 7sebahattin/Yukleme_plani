@@ -237,7 +237,35 @@ function syk_in(array $ids, string $kolon): array
 function syk_baslik_paletleri(PDO $pdo, int $rid): ?array
 {
     if (syk_sebo_ref($pdo, $rid) === null) return null;
-    $ids = syk_palet_kayitlari($pdo, $rid);
+    return syk_kayit_paletleri($pdo, syk_palet_kayitlari($pdo, $rid));
+}
+
+/**
+ * v691: Görünüm / yazdır / Excel için SEBO paletleri — başlıkta bağlı palet fişlerinin, SEBO palet fişi kaydında kendisinin
+ * (kasa / palet adı ve birim darası stok kartından, Palet No = belge no). SEBO'ya bağlı değilse null (eski okuma).
+ * @return list<array<string,mixed>>|null
+ */
+function syk_form_paletleri(PDO $pdo, int $rid): ?array
+{
+    $b = syk_baslik_paletleri($pdo, $rid);
+    if ($b !== null) return $b;
+    try {
+        $st = $pdo->prepare('SELECT 1 FROM sebo_palet_bag WHERE loading_record_id = ? LIMIT 1');
+        $st->execute([$rid]);
+        if ($st->fetchColumn() === false) return null;
+    } catch (PDOException $e) {
+        return null;
+    }
+    return syk_kayit_paletleri($pdo, [$rid]);
+}
+
+/**
+ * v691: verilen kayıtların (sırası korunur) paletleri, syk_baslik_paletleri() ile aynı biçimde.
+ * Başlıkta bağlı palet fişleri, SEBO palet fişi kaydında kaydın kendisi (config/yp_sebo_form.php).
+ * @param list<int> $ids @return list<array<string,mixed>>
+ */
+function syk_kayit_paletleri(PDO $pdo, array $ids): array
+{
     [$w, $par, $sira] = syk_in($ids, 'p.loading_record_id');
     $st = $pdo->prepare("SELECT p.*, kc.name AS kasa_cinsi_adi, kc.unit_dara_kg AS kasa_cinsi_kg,
             pt.name AS palet_tipi_adi, pt.unit_dara_kg AS palet_tipi_kg

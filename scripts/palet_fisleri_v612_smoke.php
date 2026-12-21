@@ -242,7 +242,7 @@ ok('SEBO bağı olmayan palet etkilenmez (audit_log bilgisi aynen)', $hucre($r['
 echo "=== 10) v674/v685: SEBO sütunları (Belge No = SEBO belge no, Ref, Plt.Dara, Ürün, Amb.Dara, T.Şube, Yük.Ref) ===\n";
 ok('başlıklar: Belge No (SEBO) · Ref · Plt.Dara · Ürün · Amb.Dara · T.Şube · Yük.Ref · Açıklama-1/2; ayrı SEBO Belge No sütunu yok', (static function (string $h): bool {
     if (str_contains($h, 'data-col="sebo_belge_no"') || !preg_match('#<th data-col="belge_no"[^>]*>Belge No</th>#', $h)) return false;
-    foreach (['sebo_ref">Ref', 'plt_dara">Plt.Dara', 'urun">Ürün', 'amb_dara">Amb.Dara', 'trn_sube">T.Şube', 'yukleme_ref">Yük.Ref', 'aciklama1">Açıklama-1', 'aciklama2">Açıklama-2'] as $x) if (!str_contains($h, '<th data-col="' . $x . '</th>')) return false;
+    foreach (['sebo_ref">Ref', 'plt_dara">Palet Darası', 'urun">Ürün', 'amb_dara">Kasa Darası', 'trn_sube">Transfer Deposu', 'yukleme_ref">Yükleme Ref', 'aciklama1">Açıklama-1', 'aciklama2">Açıklama-2'] as $x) if (!str_contains($h, '<th data-col="' . $x . '</th>')) return false;
     return true;
 })($r['govde']));
 ok('SEBO paleti: belge no (SEBO), ref, plt.dara, amb.dara, yük.ref, ürün', $hucre($r['govde'], $sp1, 'belge_no') === '12779' && $hucre($r['govde'], $sp1, 'sebo_ref') === '9001' && (float)$hucre($r['govde'], $sp1, 'plt_dara') === 25.0
@@ -255,7 +255,7 @@ ok('SEBO bağı olmayan paletin SEBO sütunları boş; Belge No "bekliyor" uyar�
     && preg_match('#<tr[^>]*data-id="' . $yid . '"[^>]*>\s*<td class="pf-cell pf-bekliyor" data-col="belge_no" data-value="" title="İç kayıt no: \d+">bekliyor</td>#u', $r['govde']) === 1 && $hucre($r['govde'], $yid, 'sebo_ref') === '' && $hucre($r['govde'], $yid, 'trn_sube') === '');
 ok('arama metninde SEBO belge no var', preg_match('#<tr[^>]*data-id="' . $sp1 . '"[^>]*data-search="[^"]*12779#', $r['govde']) === 1);
 $rx = pf_get(['baslangic' => date('Y-m-d', strtotime('-1 day')), 'export' => 'csv']);
-ok('CSV: yeni sütun başlıkları + SEBO değerleri', $rx['kod'] === 200 && str_contains($rx['govde'], 'Açıklama-1;Açıklama-2;İşlem;"İşlem Tarihi";Kullanıcı;Şube;Ref;Plt.Dara;Amb.Dara;T.Şube;Yük.Ref') && str_contains($rx['govde'], ';9001;25,00;0,34;"MERKEZ DEPO";4501')
+ok('CSV: yeni sütun başlıkları + SEBO değerleri', $rx['kod'] === 200 && str_contains($rx['govde'], 'Açıklama-1;Açıklama-2;İşlem;"İşlem Tarihi";Kullanıcı;Depo;Ref;"Palet Darası";"Kasa Darası";"Transfer Deposu";"Yükleme Ref"') && str_contains($rx['govde'], ';9001;25,00;0,34;"MERKEZ DEPO";4501')
     && (bool)preg_match('/^\x{FEFF}?"Belge No";/u', (string)$rx['govde']) && (bool)preg_match('/\n12779;/', (string)$rx['govde']) && str_contains((string)$rx['govde'], "\nbekliyor;"), mb_substr((string)$rx['govde'], 0, 400));
 $rj = pf_post(['pf_action' => 'save', 'id' => (string)$sp2, 'tam' => '1', 'tarih' => date('Y-m-d'), 'parti_no' => 'SP-1', 'firma' => 'SEBO MÜŞTERİ', 'urun' => 'Domates (Salkım)', 'kasa_stok_id' => '', 'palet_stok_id' => '', 'kasa_adeti' => '5', 'brut_kg' => '100', 'dara_kg' => '10']);
 $js = pf_js($rj);

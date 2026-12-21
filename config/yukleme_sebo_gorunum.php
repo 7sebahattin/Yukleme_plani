@@ -106,11 +106,11 @@ function ysg_govde(array $b): void
     $islem = trim(implode(' ', array_filter([trim((string)($b['user_act'] ?? '')), ypl_tarih($b['user_time'] ?? null, true)])));
     $top = $b['toplam'];
     $nakliye = array_filter([
-        ['Nakliyatçı', (string)($b['nakliyatci_ad'] ?? '')],
-        ['Şoför', (string)($b['sofor'] ?? '')],
-        ['Tel', (string)($b['sofor_tel'] ?? '')],
-        ['Plaka', (string)($b['plaka'] ?? '')],
-        ['Dorse', (string)($b['dorse'] ?? '')],
+        ['Nakliye Şirketi', (string)($b['nakliyatci_ad'] ?? '')],
+        ['Şoför Adı', (string)($b['sofor'] ?? '')],
+        ['Telefon', (string)($b['sofor_tel'] ?? '')],
+        ['Ön Plaka No', (string)($b['plaka'] ?? '')],
+        ['Arka Plaka No', (string)($b['dorse'] ?? '')],
         ['Şoför Notu', (string)($b['sofor_not'] ?? '')],
     ], static fn($x) => trim($x[1]) !== '');
     ?>
@@ -137,13 +137,13 @@ function ysg_govde(array $b): void
         <div class="info-grid">
             <div><span class="lbl">Tarih</span><strong><?= h($bos(ypl_tarih($b['tarih'] ?? null))) ?></strong></div>
             <div><span class="lbl">Belge No</span><strong><?= h($bos(ypl_tam($b['belge_no'] ?? null))) ?></strong></div>
-            <div><span class="lbl">Cari Kodu</span><strong><?= h($bos((string)($b['cari_kod'] ?? ''))) ?></strong></div>
+            <div><span class="lbl">Firma Kodu</span><strong><?= h($bos((string)($b['cari_kod'] ?? ''))) ?></strong></div>
             <div><span class="lbl">Ürün</span><strong><?= h($bos((string)($b['urun_ad'] ?? ''))) ?></strong></div>
             <div><span class="lbl">Depo</span><strong><?= h($bos((string)($b['depo_ad'] ?? ''))) ?></strong></div>
             <?php if (($b['sube_ad'] ?? '') !== ''): ?><div><span class="lbl">Şube</span><strong><?= h((string)$b['sube_ad']) ?></strong></div><?php endif; ?>
             <div class="span-2"><span class="lbl">Açıklama</span><strong><?= h($bos((string)($b['aciklama'] ?? ''))) ?></strong></div>
             <?php if (trim((string)($b['aciklama2'] ?? '')) !== ''): ?><div class="span-2"><span class="lbl">Açıklama 2</span><strong><?= h((string)$b['aciklama2']) ?></strong></div><?php endif; ?>
-            <?php if (trim((string)($b['notlar'] ?? '')) !== ''): ?><div class="span-2"><span class="lbl">Notlar</span><strong class="rv-notlar"><?= nl2br(h(trim((string)$b['notlar']))) ?></strong></div><?php endif; ?>
+            <?php if (trim((string)($b['notlar'] ?? '')) !== ''): ?><div class="span-2"><span class="lbl">Not</span><strong class="rv-notlar"><?= nl2br(h(trim((string)$b['notlar']))) ?></strong></div><?php endif; ?>
         </div>
     </div>
     <?php if ($nakliye): ?>
@@ -165,18 +165,18 @@ function ysg_govde(array $b): void
     <table class="print-table view-table rv-sebo-tablo">
         <thead>
         <tr>
-            <th class="num">Pl.No</th>
+            <th class="num">Palet No</th>
             <th>Palet Fişi (SEBO)</th>
             <th>Bizdeki Palet Fişi</th>
             <th>Ürün</th>
-            <th>Ambalaj</th>
-            <th>Palet</th>
-            <th class="num">Adet</th>
-            <th class="num">Daralı</th>
-            <th class="num">Plt.Dara</th>
-            <th class="num">Amb.Dara</th>
-            <th class="num">Dara</th>
-            <th class="num">Safi</th>
+            <th>Kasa Cinsi</th>
+            <th>Palet Tipi</th>
+            <th class="num">Kasa Adeti</th>
+            <th class="num">Brüt KG</th>
+            <th class="num">Palet Darası</th>
+            <th class="num">Kasa Darası</th>
+            <th class="num">Dara KG</th>
+            <th class="num">Net KG</th>
             <th>Açıklama</th>
         </tr>
         </thead>
@@ -227,25 +227,25 @@ function ysg_govde(array $b): void
             </div>
             <div class="vc-grid">
                 <div><span>Ürün</span><strong><?= h($bos((string)$s['stok_ad'])) ?></strong></div>
-                <div><span>Ambalaj</span><strong><?= h($bos((string)$s['ambalaj_ad'])) ?></strong></div>
-                <div><span>Palet</span><strong><?= h($bos((string)$s['palet_ad'])) ?></strong></div>
+                <div><span>Kasa Cinsi</span><strong><?= h($bos((string)$s['ambalaj_ad'])) ?></strong></div>
+                <div><span>Palet Tipi</span><strong><?= h($bos((string)$s['palet_ad'])) ?></strong></div>
                 <div><span>Palet Fişi</span><strong><?= $pf > 0 ? h((string)($s['pf_belge_no'] ?? ('ref ' . $pf))) : '—' ?></strong></div>
                 <div class="span-2"><span>Bizdeki Palet Fişi</span><strong><?= $bizde($s) ?></strong></div>
                 <?php if (trim((string)($s['aciklama'] ?? '')) !== ''): ?><div class="span-2"><span>Açıklama</span><strong><?= h((string)$s['aciklama']) ?></strong></div><?php endif; ?>
             </div>
             <div class="vc-totals">
-                <div><span>Daralı</span><strong><?= h($n0($s['darali'] ?? 0)) ?></strong></div>
-                <div><span>Dara</span><strong><?= h($n0($s['dara'] ?? 0)) ?></strong></div>
-                <div><span>Safi</span><strong class="strong"><?= h($n0($s['safi'] ?? 0)) ?></strong></div>
+                <div><span>Brüt KG</span><strong><?= h($n0($s['darali'] ?? 0)) ?></strong></div>
+                <div><span>Dara KG</span><strong><?= h($n0($s['dara'] ?? 0)) ?></strong></div>
+                <div><span>Net KG</span><strong class="strong"><?= h($n0($s['safi'] ?? 0)) ?></strong></div>
             </div>
         </div>
     <?php endforeach; ?>
     <div class="totals view-totals-mobile">
-        <div><span>Palet</span><strong><?= (int)$top['palet'] ?></strong></div>
-        <div><span>Adet</span><strong><?= h($n0($top['adet'])) ?></strong></div>
-        <div><span>Daralı</span><strong><?= h($n0($top['darali'])) ?></strong></div>
-        <div class="tot-orange"><span>Dara</span><strong><?= h($n0($top['dara'])) ?></strong></div>
-        <div class="tot-orange"><span>Safi</span><strong class="strong"><?= h($n0($top['safi'])) ?></strong></div>
+        <div><span>Palet Sayısı</span><strong><?= (int)$top['palet'] ?></strong></div>
+        <div><span>Kasa Adeti</span><strong><?= h($n0($top['adet'])) ?></strong></div>
+        <div><span>Brüt KG</span><strong><?= h($n0($top['darali'])) ?></strong></div>
+        <div class="tot-orange"><span>Dara KG</span><strong><?= h($n0($top['dara'])) ?></strong></div>
+        <div class="tot-orange"><span>Net KG</span><strong class="strong"><?= h($n0($top['safi'])) ?></strong></div>
     </div>
 </div>
 </div><!-- /.rv-pallet-col -->
@@ -253,22 +253,22 @@ function ysg_govde(array $b): void
 <div class="rv-materials-col">
     <?php if ($b['ozet']): ?>
     <div class="rv-mat-section">
-        <div class="rv-mat-section-title">Ürün / Ambalaj Özeti</div>
+        <div class="rv-mat-section-title">Ürün / Kasa Cinsi Özeti</div>
         <?php foreach ($b['ozet'] as $o): ?>
         <div class="rv-mat-item">
             <div class="rv-mat-name"><?= h($bos((string)$o['urun'])) ?><?= $o['ambalaj'] !== '' ? ' · ' . h((string)$o['ambalaj']) : '' ?></div>
-            <div class="rv-mat-meta"><?= (int)$o['palet'] ?> palet · <?= h($n0($o['adet'])) ?> adet · daralı <?= h($n0($o['darali'])) ?> · dara <?= h($n0($o['dara'])) ?> · safi <?= h($n0($o['safi'])) ?></div>
+            <div class="rv-mat-meta"><?= (int)$o['palet'] ?> palet · <?= h($n0($o['adet'])) ?> kasa · brüt <?= h($n0($o['darali'])) ?> · dara <?= h($n0($o['dara'])) ?> · net <?= h($n0($o['safi'])) ?></div>
         </div>
         <?php endforeach; ?>
     </div>
     <?php endif; ?>
     <div class="rv-mat-section">
         <div class="rv-mat-section-title">Toplam</div>
-        <div class="rv-mat-row"><span>Palet</span><strong><?= (int)$top['palet'] ?></strong></div>
-        <div class="rv-mat-row"><span>Adet</span><strong><?= h($n0($top['adet'])) ?></strong></div>
-        <div class="rv-mat-row"><span>Daralı</span><strong><?= h($n0($top['darali'])) ?></strong></div>
-        <div class="rv-mat-row"><span>Dara</span><strong><?= h($n0($top['dara'])) ?></strong></div>
-        <div class="rv-mat-row rv-mat-total"><span>Safi</span><strong><?= h($n0($top['safi'])) ?></strong></div>
+        <div class="rv-mat-row"><span>Palet Sayısı</span><strong><?= (int)$top['palet'] ?></strong></div>
+        <div class="rv-mat-row"><span>Kasa Adeti</span><strong><?= h($n0($top['adet'])) ?></strong></div>
+        <div class="rv-mat-row"><span>Brüt KG</span><strong><?= h($n0($top['darali'])) ?></strong></div>
+        <div class="rv-mat-row"><span>Dara KG</span><strong><?= h($n0($top['dara'])) ?></strong></div>
+        <div class="rv-mat-row rv-mat-total"><span>Net KG</span><strong><?= h($n0($top['safi'])) ?></strong></div>
     </div>
 </div>
 </div><!-- /.rv-layout -->

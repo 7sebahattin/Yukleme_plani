@@ -4,7 +4,9 @@
 // Kayıt formu (create ve edit ortak kullanır)
 //   $record / $pallets / $form_action / $title / $submit_label
 //   $form_is_cikma — true ise nakliye + bazı genel alanlar gizlenir
-//   $form_syk      — v686: SEBO araç yüklemesi başlık kaydı; SEBO alanları kilitli, paletler salt okunur
+//   $form_syk      — v686: SEBO araç yüklemesi başlık kaydı; SEBO alanları kilitli
+//   $form_sebo_tur — v691: 'baslik' | 'palet' | null — SEBO'ya bağlı kayıt: eski palet kartları / pencere aynen,
+//                    kutu içleri SEBO kartlarından (config/yp_sebo_form.php), eski Tanımlar listeleri kapalı
 // =========================================================
 
 $kasa_cinsi_list = get_definitions_by_type('kasa_cinsi');
@@ -71,8 +73,17 @@ $is_edit_mode  = !empty($record['id']);
 $collapsed_class = $is_edit_mode ? ' collapsed' : '';
 $form_is_cikma = $form_is_cikma ?? false;
 $form_syk      = !$form_is_cikma && !empty($form_syk);
-if ($form_syk) $collapsed_class = '';   // v686: palet bölümü salt okunur → başlık kartları açık gelir
-$_syk_kilit    = $form_syk && function_exists('syk_kilitli_alanlar') ? syk_kilitli_alanlar() : [];
+$form_sebo_tur = !$form_is_cikma ? ($form_sebo_tur ?? ($form_syk ? 'baslik' : null)) : null;
+$form_sebo     = $form_sebo_tur !== null && function_exists('ypsf_listeler');
+if ($form_syk) $collapsed_class = '';   // v686: başlık kartları açık gelir
+$_syk_kilit    = $form_sebo ? ypsf_kilitli_alanlar($form_sebo_tur) : [];
+// v691: SEBO formunda kutu içleri SEBO'ya eşlenmiş kartlardan; eski Tanımlar listeleri (firma/ürün/depo/kasa/palet) kullanılmaz.
+$_sf_l = $form_sebo ? ypsf_listeler(db(), $pallets ?? []) : null;
+if ($_sf_l !== null) {
+    $_urun_names  = $_sf_l['urun'];
+    $_depo_names  = $_sf_l['depo'];
+    $_firma_names = [];   // firma kilitli: yalnız kayıttaki değer görünür
+}
 // SEBO'dan gelen alan: kutu devre dışı (gönderilmez), sunucu DB değerini korur.
 $_kat = static fn(string $alan): string => in_array($alan, $_syk_kilit, true)
     ? ' disabled title="SEBO\'dan gelir" data-syk-kilit="1"' : '';
@@ -84,7 +95,7 @@ $_suggest_lists = $form_is_cikma ? [] : record_suggest_lists();
 // Şoför seçilince telefonu otomatik dolsun diye ad → son telefon eşlemesi
 $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 ?>
-<form method="post" action="<?= h($form_action) ?>" id="recordForm" class="record-form" novalidate<?= $form_syk ? ' data-syk-baslik="1"' : '' ?>>
+<form method="post" action="<?= h($form_action) ?>" id="recordForm" class="record-form" novalidate<?= $form_syk ? ' data-syk-baslik="1"' : '' ?><?= $form_sebo ? ' data-sebo-form="1"' : '' ?>>
 <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
 <?php if ($is_edit_mode): ?>
     <input type="hidden" name="id" value="<?= (int)$record['id'] ?>">
@@ -105,8 +116,10 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 </div>
 
 <?php if ($form_syk): ?>
-<div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Firma, tarih, parti no, ürün, nakliye ve not alanları SEBO'dan okunur ve burada değiştirilemez;
-    paletler bağlı palet fişlerinden gelir. Diğer alanlar kaydedilir, SEBO'ya hiçbir şey yazılmaz.</div>
+<div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Firma, tarih, parti no, ürün, nakliye ve not alanları SEBO'dan okunur;
+    paletler bağlı palet fişlerinden gelir ve buradan düzenlenebilir. Yeni palet ekleme ve palet silme palet fişinden yapılır.</div>
+<?php elseif ($form_sebo): ?>
+<div class="flash flash-info">Bu kayıt SEBO palet fişinden gelir. Firma, tarih, parti no ve ürün SEBO'dan okunur; paletler buradan düzenlenebilir.</div>
 <?php endif; ?>
 <!-- ============== GENEL BİLGİLER (açılır) ============== -->
 <section class="card collapsible-card<?= $collapsed_class ?>">
@@ -249,55 +262,17 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 </section>
 <?php endif; ?>
 
-<?php if ($form_syk): ?>
-<!-- ============== v686: SEBO başlığı — paletler bağlı palet fişlerinden, salt okunur ============== -->
-<section class="card syk-paletler">
-    <div class="card-head"><h2>Yükleme Planı (Paletler)</h2>
-        <span class="muted" style="font-size:.85rem">Bağlı palet fişlerinden okunur · değiştirmek için ilgili palet fişini açın</span></div>
-    <div class="table-wrap" style="overflow-x:auto">
-    <table class="table syk-palet-tablo">
-        <thead><tr><th>#</th><th>Palet No</th><th>Ürün</th><th>Kasa</th><th class="num">Kasa Ad.</th><th>Palet</th>
-            <th class="num">Brüt</th><th class="num">Dara</th><th class="num">Net</th><th>Depo</th></tr></thead>
-        <tbody>
-        <?php if (!$pallets): ?>
-            <tr><td colspan="10" class="muted">Bu araç yüklemesine bağlı palet fişi bulunamadı.</td></tr>
-        <?php endif; ?>
-        <?php $_sT = ['k' => 0, 'b' => 0.0, 'd' => 0.0, 'n' => 0.0]; foreach ($pallets as $_si => $_sp):
-            $_sT['k'] += (int)($_sp['kasa_adeti'] ?? 0); $_sT['b'] += (float)($_sp['brut_kg'] ?? 0);
-            $_sT['d'] += (float)($_sp['dara_kg'] ?? 0);  $_sT['n'] += (float)($_sp['net_kg'] ?? 0); ?>
-            <tr>
-                <td><?= $_si + 1 ?></td>
-                <td><?= h((string)($_sp['palet_no'] ?? '')) ?></td>
-                <td><?= h(trim((string)($_sp['urun_cinsi'] ?? '') . ' ' . (string)($_sp['urun_cesidi'] ?? ''))) ?></td>
-                <td><?= h((string)($_sp['kasa_cinsi_adi'] ?? '')) ?></td>
-                <td class="num"><?= (int)($_sp['kasa_adeti'] ?? 0) ?></td>
-                <td><?= h((string)($_sp['palet_tipi_adi'] ?? '')) ?></td>
-                <td class="num"><?= h(fmt_kg((float)($_sp['brut_kg'] ?? 0))) ?></td>
-                <td class="num"><?= h(fmt_kg((float)($_sp['dara_kg'] ?? 0))) ?></td>
-                <td class="num"><?= h(fmt_kg((float)($_sp['net_kg'] ?? 0))) ?></td>
-                <td><?= h((string)($_sp['depo'] ?? '')) ?></td>
-            </tr>
-        <?php endforeach; ?>
-        </tbody>
-        <?php if ($pallets): ?>
-        <tfoot><tr><th colspan="4">Toplam · <?= count($pallets) ?> palet</th><th class="num"><?= (int)$_sT['k'] ?></th><th></th>
-            <th class="num"><?= h(fmt_kg($_sT['b'])) ?></th><th class="num"><?= h(fmt_kg($_sT['d'])) ?></th><th class="num"><?= h(fmt_kg($_sT['n'])) ?></th><th></th></tr></tfoot>
-        <?php endif; ?>
-    </table>
-    </div>
-</section>
-<?php endif; ?>
 <!-- ============== YÜKLEME PLANI / PALETLER ============== -->
-<section class="card"<?= $form_syk ? ' hidden style="display:none"' : '' ?>>
+<section class="card">
     <div class="card-head pallet-card-head">
         <h2>Yükleme Planı (Paletler)</h2>
         <div class="pallet-actions">
             <div class="pallet-sec-btns">
                 <button type="button" class="btn btn-ghost btn-sm" id="topluAcBtn">⊞ Toplu Düzenle</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="yapistirAcBtn">📋 Yapıştır</button>
+                <?php if (!$form_sebo): ?><button type="button" class="btn btn-ghost btn-sm" id="yapistirAcBtn">📋 Yapıştır</button><?php endif; ?>
                 <button type="button" class="btn btn-ghost btn-sm" id="topluIsleBtn">✓ Toplu Raporla</button>
             </div>
-            <button type="button" class="btn btn-primary pallet-add-main" id="addPalletBtn">+ Yeni Palet Ekle</button>
+            <?php if (!$form_sebo): ?><button type="button" class="btn btn-primary pallet-add-main" id="addPalletBtn">+ Yeni Palet Ekle</button><?php endif; ?>
         </div>
     </div>
 
@@ -307,7 +282,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             <strong>Toplu Palet Düzenleme</strong>
             <span class="muted" id="topluCount" style="font-size:.82rem"></span>
             <div style="margin-left:auto;display:flex;gap:8px">
-                <button type="button" id="topluSatirEkle" class="btn btn-sm btn-ghost">+ Satır</button>
+                <?php if (!$form_sebo): ?><button type="button" id="topluSatirEkle" class="btn btn-sm btn-ghost">+ Satır</button><?php endif; ?>
                 <button type="button" id="topluListeyeEkle" class="btn btn-sm btn-primary">✓ Kaydet</button>
                 <button type="button" id="topluKapat" class="btn btn-sm btn-ghost">✕</button>
             </div>
@@ -489,8 +464,8 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 </div>
 
 <script id="materialsData" type="application/json"><?= json_encode($mat_js, JSON_UNESCAPED_UNICODE) ?></script>
-<script id="kasaCinsiData" type="application/json"><?= json_encode(array_map(fn($r)=>['id'=>(int)$r['id'],'name'=>$r['name'],'unit'=>(float)$r['unit_dara_kg']], $kasa_cinsi_list), JSON_UNESCAPED_UNICODE) ?></script>
-<script id="paletTipiData" type="application/json"><?= json_encode(array_map(fn($r)=>['id'=>(int)$r['id'],'name'=>$r['name'],'unit'=>(float)$r['unit_dara_kg']], $palet_tipi_list), JSON_UNESCAPED_UNICODE) ?></script>
+<script id="kasaCinsiData" type="application/json"><?= json_encode($_sf_l !== null ? $_sf_l['kasa'] : array_map(fn($r)=>['id'=>(int)$r['id'],'name'=>$r['name'],'unit'=>(float)$r['unit_dara_kg']], $kasa_cinsi_list), JSON_UNESCAPED_UNICODE) ?></script>
+<script id="paletTipiData" type="application/json"><?= json_encode($_sf_l !== null ? $_sf_l['palet'] : array_map(fn($r)=>['id'=>(int)$r['id'],'name'=>$r['name'],'unit'=>(float)$r['unit_dara_kg']], $palet_tipi_list), JSON_UNESCAPED_UNICODE) ?></script>
 <script id="materialTypesData" type="application/json"><?= json_encode($type_labels, JSON_UNESCAPED_UNICODE) ?></script>
 <script id="palletMaterialTypesData" type="application/json"><?= json_encode(pallet_material_types(), JSON_UNESCAPED_UNICODE) ?></script>
 <script id="palletsInit" type="application/json"><?= json_encode(
@@ -507,7 +482,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             'material_id' => (int)($m['material_id'] ?? 0),
             'quantity'    => (float)($m['quantity'] ?? 0),
         ], $p['materials'] ?? []),
-    ]), $form_syk ? [] : $pallets),   // v686: başlıkta düzenlenebilir palet listesi boş (paletler salt okunur tabloda)
+    ]), $pallets),   // v691: SEBO formunda da paletler kartlarda (sebo_pid / sebo_dara / sebo_anahtar ile)
     JSON_UNESCAPED_UNICODE) ?></script>
 <script id="suggestData" type="application/json"><?= json_encode($_suggest_lists, JSON_UNESCAPED_UNICODE) ?></script>
 <script id="soforTelefonData" type="application/json"><?= json_encode($_sofor_tel, JSON_UNESCAPED_UNICODE) ?></script>

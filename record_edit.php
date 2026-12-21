@@ -2,12 +2,14 @@
 // =========================================================
 // record_edit.php - Mevcut kayıt düzenle
 // Strateji: paletleri sil-tekrar oluştur (basit ve güvenli)
+// v691: SEBO'ya bağlı kayıtta (config/yp_sebo_form.php) paletler YERİNDE güncellenir, silinmez / yeniden yazılmaz.
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/calc.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
+require_once __DIR__ . '/config/yp_sebo_form.php';
 $auth_user = require_login();
 require_perm('records.edit');
 
@@ -40,6 +42,10 @@ $pallets = [];
 // paletler bağlı palet fişlerinden salt okunur gösterilir (silinmez, yeniden yazılmaz).
 $_syk_ref = syk_sebo_ref(db(), $id);
 $form_syk = $_syk_ref !== null;
+// v691: SEBO formu (başlık ya da SEBO palet fişi kaydı) → eski ekran, kutu içleri SEBO kartlarından, paletler yerinde güncellenir.
+$form_sebo_tur = ypsf_tur(db(), $id);
+$form_sebo = $form_sebo_tur !== null;
+$_sf_satirlar = [];
 
 // POST işlem
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -93,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
     }
 
-    $raw = $form_syk ? [] : ($_POST['pallets'] ?? []);   // v686: başlıkta gönderilen paletler yok sayılır
+    $raw = $form_sebo ? [] : ($_POST['pallets'] ?? []);   // v691: SEBO formunda paletler ypsf_hazirla() ile ayrıca işlenir
     if (!is_array($raw)) $raw = [];
     $computed = [];
     foreach ($raw as $rp) {
@@ -170,16 +176,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $record = clamp_loading_record_fields($record);
 
     // v686: SEBO'dan gelen alanlar formdan alınmaz; DB'deki (SEBO'dan yazılmış) değer aynen kalır.
-    if ($form_syk) {
-        $_kil = array_values(array_intersect(syk_kilitli_alanlar(), array_keys($record)));
+    if ($form_sebo) {
+        $_kil = array_values(array_intersect(ypsf_kilitli_alanlar($form_sebo_tur), array_keys($record)));
         $_kst = db()->prepare('SELECT `' . implode('`, `', $_kil) . '` FROM loading_records WHERE id = ?');
         $_kst->execute([$id]);
         $_krow = $_kst->fetch() ?: [];
         foreach ($_kil as $_k) $record[$_k] = $_krow[$_k] ?? ($_k === 'tarih' ? null : '');
     }
 
-    // Validate (v686: başlıkta SEBO alanları ve paletler doğrulanmaz — kullanıcı değiştiremez)
-    if (!$form_syk) {
+    // Validate (v686: SEBO alanları doğrulanmaz — kullanıcı değiştiremez; v691: SEBO paletleri ypsf_hazirla doğrular)
+    if (!$form_sebo) {
     if (empty($record['tarih'])) $errors[] = 'Tarih zorunludur.';
     if ($record['firma'] === '')  $errors[] = 'Firma zorunludur.';
     if ($record['urun']  === '')  $errors[] = 'Ürün zorunludur.';
@@ -190,12 +196,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'Çıkış nedeni seçilmelidir.';
         }
     }
-    if (!$form_syk) {
+    if (!$form_sebo) {
         $errors = array_merge($errors, validate_pallet_rows($computed));
         role_require_pallet_depots($computed);
+    } else {
+        [$_sf_satirlar, $_sf_hata] = ypsf_hazirla(db(), $id, $form_sebo_tur, is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : [], $record);
+        $errors = array_merge($errors, $_sf_hata);
+        // Depo yetkisi ve kullanıcı kilidi yalnız DEĞİŞEN paletler için (yalnız başlık alanı düzenleyen depo kısıtlı kullanıcı engellenmez).
+        $_sf_degisen = array_values(array_filter($_sf_satirlar, static fn($x) => !empty($x['degisti'])));
+        if ($_sf_degisen) {
+            $_sf_depo = [];
+            foreach ($_sf_degisen as $x) { $_sf_depo[] = ['depo' => $x['depo']]; if ($x['eski_depo'] !== $x['depo']) $_sf_depo[] = ['depo' => $x['eski_depo']]; }
+            role_require_pallet_depots($_sf_depo);
+            $_sf_kilit = ypsf_kilit_hatasi(db(), array_values(array_unique(array_map(static fn($x) => (int)$x['loading_record_id'], $_sf_degisen))));
+            if ($_sf_kilit !== null) $errors[] = $_sf_kilit;
+        }
     }
 
-    if (empty($errors) && !$form_syk) {
+    if (empty($errors) && !$form_sebo) {
         ensure_definition('firma', $record['firma']);
         ensure_definition('urun',  $record['urun']);
         if ($record['urun_cesidi'] !== '') ensure_definition('urun_cesidi', $record['urun_cesidi']);
@@ -303,8 +321,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $st->execute($upd_params);
             }
 
-            // Paletleri sıfırdan yaz (v686: SEBO başlığında atlanır — paletler bağlı palet fişlerinindir)
-            if (!$form_syk) {
+            // v691: SEBO formu → bağlı satırlar yerinde güncellenir (silme / yeniden yazma yok)
+            $_sf_kayitlar = $form_sebo ? ypsf_yaz($pdo, $_sf_satirlar) : [];
+            // Paletleri sıfırdan yaz (v686/v691: SEBO formunda atlanır — paletler SEBO palet fişlerinindir)
+            if (!$form_sebo) {
             $pdo->prepare("DELETE FROM loading_pallets WHERE loading_record_id=:r")
                 ->execute([':r' => $id]); // pallet_materials cascade ile silinir
 
@@ -357,10 +377,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->commit();
-            if (!$form_syk) sync_malzeme_kullanim($id);
+            if (!$form_sebo) sync_malzeme_kullanim($id);
+            foreach ($_sf_kayitlar as $_sfk) sync_malzeme_kullanim($_sfk);
             audit_log_event('update', 'records', $id,
                 $_audit_old ?: null,
                 ['firma' => $record['firma'], 'tarih' => $record['tarih'], 'urun' => $record['urun']]
+                + ($form_sebo ? ['sebo_palet_guncellenen' => count(array_filter($_sf_satirlar, static fn($x) => !empty($x['degisti'])))] : [])
             );
             set_flash('success', 'Kayıt güncellendi.'
                 . ((!$edit_is_cikma && !$has_gidecek_ulke) ? ' ⚠️ "Gideceği Ülke" kaydedilemedi — veritabanında "gidecek_ulke" kolonu eksik ve otomatik eklenemedi. migrate.php sayfasından elle ekleyin.' : ''));
@@ -375,7 +397,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // POST hata durumu: gönderilen değerleri form için hazırla
     $record['id']   = $id;
     $record['type'] = $edit_type;
-    $pallets = $form_syk ? (syk_baslik_paletleri(db(), $id) ?? []) : $computed;
+    $pallets = $form_sebo ? ypsf_gonderileni_uygula(ypsf_paletler(db(), $id, $form_sebo_tur), is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : []) : $computed;
 }
 
 // GET — kayıt yükle (POST hata durumunda atlanır)
@@ -395,8 +417,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         }
     }
 
-    if ($form_syk) {
-        $pallets = syk_baslik_paletleri(db(), $id) ?? [];
+    if ($form_sebo) {
+        $pallets = ypsf_paletler(db(), $id, $form_sebo_tur);
     } else {
     $st = db()->prepare("SELECT * FROM loading_pallets WHERE loading_record_id=:r ORDER BY sira_no, id");
     $st->execute([':r' => $id]);
