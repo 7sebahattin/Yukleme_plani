@@ -11,7 +11,8 @@
 // Veri: köprü aynası (sebo_ihracat_faturalari + _detaylari + _maliyetleri) — SALT OKUNUR. Yazılan tek şey bizim işaret tablomuz
 //   sebo_fatura_gib (sebo_ref → GİB'e gönderildi). Kurulum: Şema Migrasyon › SEBO Köprüsü kartı.
 // Kapı: listeyi ve ayrıntıyı görmek için Satış Faturaları sayfası + SEBO İhracat Faturaları okuma izni (sebo_fatura_can);
-//   maliyet ayrıca ui.sebo.fatura_maliyet (sebo_fatura_maliyet_can); işaret koymak/kaldırmak fatura 'edit'.
+//   maliyet ayrıca ui.sebo.fatura_maliyet (sebo_fatura_maliyet_can); işaret koymak/kaldırmak fsi_gib_can()
+//   (fatura 'edit' + içerik anahtarı ui.sebo.fatura_gib, varsayılan KAPALI; yönetici her zaman).
 // =========================================================
 declare(strict_types=1);
 
@@ -26,6 +27,14 @@ function fsi_kullanilir(PDO $pdo): bool
 {
     if (!function_exists('sebo_fatura_can') || !sebo_fatura_can()) return false;
     return sebo_kopru_hazir($pdo) && sebo_fatura_hazir($pdo);
+}
+
+/** GİB işaretini koyma/kaldırma kapısı: ekrandaki düğme ve sebo_fatura_gib.php AYNI fonksiyonu kullanır. */
+function fsi_gib_can(): bool
+{
+    if (!function_exists('sebo_fatura_can') || !sebo_fatura_can()) return false;
+    if (!function_exists('fatura_can') || !fatura_can('edit')) return false;
+    return function_exists('icerik_can') && icerik_can('sebo.fatura_gib');
 }
 
 /** GİB işaret tablosu (sebo_fatura_gib) kurulu mu? Önbelleksiz: göç kartından hemen sonra görünsün. */
@@ -66,6 +75,7 @@ function fsi_gib_isaretle(PDO $pdo, int $ref, bool $gonderildi, int $uid, string
     if ((int)$f['silindi'] === 1) return ['ok' => false, 'mesaj' => 'Bu fatura SEBO\'da silinmiş; işaret konamaz.'];
     if ($gonderildi && (int)$f['iptal'] === 1) return ['ok' => false, 'mesaj' => 'İptal edilen fatura GİB\'e gönderildi olarak işaretlenemez.'];
     $aciklama = mb_substr(trim($aciklama), 0, 160);
+    if ($aciklama !== '' && function_exists('tr_buyuk')) $aciklama = tr_buyuk($aciklama);
     $eski = fsi_gib_oku($pdo, $ref);
     $eskiDeger = $eski !== null && (int)$eski['gonderildi'] === 1;
     if ($eskiDeger === $gonderildi) return ['ok' => true, 'mesaj' => $gonderildi ? 'Fatura zaten GİB\'e gönderildi olarak işaretli.' : 'Faturada GİB işareti yok.'];
@@ -220,13 +230,13 @@ function fsi_detay_html(PDO $pdo, int $ref, array $q = []): string
                 . ((string)($gib['aciklama'] ?? '') !== '' ? ' · ' . h((string)$gib['aciklama']) : '') . '</small>'
             : '<span class="ft-rozet ft-rozet--uyari">GİB\'e gönderilmedi</span>';
         $btn = '';
-        if (fatura_can('edit') && !$silindi && !($iptal && !$gibVar)) {
+        if (fsi_gib_can() && !$silindi && !($iptal && !$gibVar)) {
             $btn = '<form method="post" action="sebo_fatura_gib.php" class="ft-gib-form" data-ft-ajax novalidate data-ok="' . ($gibVar ? 'GİB işareti kaldırıldı' : 'GİB\'e gönderildi olarak işaretlendi') . '"'
                 . ($gibVar ? ' data-onay="GİB işareti kaldırılsın mı? Faturanın içinden palet düzenleme yeniden açılır."' : '') . '>'
                 . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
                 . '<input type="hidden" name="ref" value="' . $ref . '"><input type="hidden" name="gonderildi" value="' . ($gibVar ? '0' : '1') . '">'
                 . '<input type="hidden" name="geri" value="' . h(fsi_url($ref, $q)) . '">'
-                . (!$gibVar ? '<input type="text" name="aciklama" maxlength="160" placeholder="Logo fatura no (isteğe bağlı)" aria-label="Logo fatura numarası ya da not" data-buyuk-harf="hayir">' : '')
+                . (!$gibVar ? '<input type="text" name="aciklama" maxlength="160" placeholder="Logo fatura no (isteğe bağlı)" aria-label="Logo fatura numarası ya da not">' : '')
                 . '<button type="submit" class="btn' . ($gibVar ? '' : ' btn-primary') . '">'
                 . ($gibVar ? 'GİB işaretini kaldır' : 'GİB\'e gönderildi olarak işaretle') . '</button></form>';
         }
@@ -294,10 +304,10 @@ function fsi_detay_html(PDO $pdo, int $ref, array $q = []): string
             $mlyH .= '<div><dt><b>Toplam maliyet</b></dt><dd><b>' . h($para(array_sum(array_column($gruplar, 'tutar')))) . '</b></dd></div></dl>';
             foreach ($gruplar as $kod => $g) {
                 $mlyH .= '<details class="ft-sebo-grup"><summary>' . h($kod . ' · ' . $g['ad']) . ' <small class="ft-ipucu">' . count($g['satirlar']) . ' kalem</small></summary>'
-                    . '<div class="table-wrap"><table class="data-table ft-tablo"><thead><tr><th>Kalem</th><th>Ürün</th><th class="ft-sayi">Miktar</th><th class="ft-sayi">Fiyat</th><th class="ft-sayi">Tutar</th></tr></thead><tbody>';
+                    . '<div class="table-wrap"><table class="data-table ft-tablo tablo-kart"><thead><tr><th scope="col">Kalem</th><th scope="col">Ürün</th><th scope="col" class="ft-sayi">Miktar</th><th scope="col" class="ft-sayi">Fiyat</th><th scope="col" class="ft-sayi">Tutar</th></tr></thead><tbody>';
                 foreach ($g['satirlar'] as $m) {
-                    $mlyH .= '<tr><td>' . h($kart('stok', $m['stok_ref'])) . '</td><td>' . ((int)($m['urun_ref'] ?? 0) > 0 ? h($kart('stok', $m['urun_ref'])) : '<span class="ft-ipucu">Tüm ürünler</span>') . '</td>'
-                        . '<td class="ft-sayi">' . h($ondalik($m['miktar'])) . '</td><td class="ft-sayi">' . h($ondalik($m['fiyat'])) . '</td><td class="ft-sayi">' . h($para($m['tutar'])) . '</td></tr>';
+                    $mlyH .= '<tr><td data-label="Kalem">' . h($kart('stok', $m['stok_ref'])) . '</td><td data-label="Ürün">' . ((int)($m['urun_ref'] ?? 0) > 0 ? h($kart('stok', $m['urun_ref'])) : '<span class="ft-ipucu">Tüm ürünler</span>') . '</td>'
+                        . '<td class="ft-sayi" data-label="Miktar">' . h($ondalik($m['miktar'])) . '</td><td class="ft-sayi" data-label="Fiyat">' . h($ondalik($m['fiyat'])) . '</td><td class="ft-sayi" data-label="Tutar">' . h($para($m['tutar'])) . '</td></tr>';
                 }
                 $mlyH .= '</tbody></table></div></details>';
             }

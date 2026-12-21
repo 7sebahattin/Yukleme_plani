@@ -173,6 +173,14 @@ $r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat
 ok('SEBO Gör + maliyet içerik anahtarı: maliyet görünür', $uyariYok($r) && str_contains($r['govde'], 'E · Özel maliyet') && str_contains($r['govde'], '35.000,00 TL'));
 $r = $istek(['admin' => false, 'perms' => ['muhasebe.satis_faturalari.read', 'muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['sebo' => '704']]);
 ok('fatura düzenleme izni yok: GİB düğmesi YOK (durum görünür)', $uyariYok($r) && str_contains($r['govde'], "GİB'e gönderilmedi") && !str_contains($r['govde'], 'sebo_fatura_gib.php'));
+$r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['sebo' => '704']]);
+ok('fatura düzenleme var, GİB içerik anahtarı yok: GİB düğmesi YOK', $uyariYok($r) && str_contains($r['govde'], "GİB'e gönderilmedi") && !str_contains($r['govde'], 'sebo_fatura_gib.php'));
+$r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_gib'], 'get' => ['sebo' => '704']]);
+ok('fatura düzenleme + GİB içerik anahtarı: GİB düğmesi görünür, not alanı büyük harf (opt-out yok)', $uyariYok($r) && str_contains($r['govde'], 'action="sebo_fatura_gib.php"')
+    && str_contains($r['govde'], 'name="aciklama"') && !preg_match('~name="aciklama"[^>]*data-buyuk-harf~', $r['govde']));
+$ic = role_content_flat()['ui.sebo.fatura_gib'] ?? null;
+ok('içerik anahtarı ui.sebo.fatura_gib: since 0 (eski rollere açılmaz), ön koşul SEBO İhracat Faturaları Gör', $ic !== null && (int)($ic['since'] ?? -1) === 0
+    && in_array('muhasebe.sebo_ihracat_faturalari.read', (array)($ic['gerek'] ?? []), true), json_encode($ic, JSON_UNESCAPED_UNICODE));
 
 $uc = static fn(array $s): array => fatura_t_istek_cagri($s + ['dosya' => 'sebo_fatura_gib.php', 'server' => ['HTTP_X_REQUESTED_WITH' => 'fetch', 'HTTP_ACCEPT' => 'application/json']]);
 $j = static fn(array $r): array => is_array($x = json_decode(trim($r['govde']), true)) ? $x : ['_cozulemedi' => $r['govde']];
@@ -184,10 +192,12 @@ $r = $uc(['admin' => false, 'perms' => ['muhasebe.satis_faturalari.read', 'muhas
 ok('uç: fatura düzenleme izni yok → 403', $r['kod'] === 403 && !fsi_gib_gonderildi($db, 704), $r['kod'] . ' ' . substr($r['govde'], 0, 200));
 $r = $uc(['admin' => false, 'perms' => $faturaGor, 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '704', 'gonderildi' => '1']]);
 ok('uç: SEBO izni yok → 403', $r['kod'] === 403 && !fsi_gib_gonderildi($db, 704), $r['kod'] . ' ' . substr($r['govde'], 0, 200));
-$r = $uc(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '704', 'gonderildi' => '1', 'aciklama' => 'LOGO-9123',
+$r = $uc(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '704', 'gonderildi' => '1']]);
+ok('uç: GİB içerik anahtarı yok → 403', $r['kod'] === 403 && !fsi_gib_gonderildi($db, 704), $r['kod'] . ' ' . substr($r['govde'], 0, 200));
+$r = $uc(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_gib'], 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '704', 'gonderildi' => '1', 'aciklama' => 'logo-9123 ışık',
     'geri' => 'satis_faturalari.php?sebo=704']]);
 ok('uç: izinli → JSON ok, yonlendir geri adres, işaret konur, audit', $r['kod'] === 200 && ($j($r)['ok'] ?? false) === true && ($j($r)['yonlendir'] ?? '') === 'satis_faturalari.php?sebo=704'
-    && fsi_gib_gonderildi($db, 704) && fsi_gib_oku($db, 704)['aciklama'] === 'LOGO-9123', $r['kod'] . ' ' . $r['govde']);
+    && fsi_gib_gonderildi($db, 704) && fsi_gib_oku($db, 704)['aciklama'] === 'LOGO-9123 IŞIK', $r['kod'] . ' ' . $r['govde'] . ' ' . json_encode(fsi_gib_oku($db, 704), JSON_UNESCAPED_UNICODE));
 $r = $uc(['admin' => true, 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '702', 'gonderildi' => '1', 'geri' => 'https://kotu.example/x']]);
 ok('uç: iptal faturada 422 + hata; dış adres geri olarak kabul edilmez', $r['kod'] === 422 && ($j($r)['ok'] ?? true) === false && ($j($r)['yonlendir'] ?? null) === null, $r['govde']);
 $r = fatura_t_istek_cagri(['dosya' => 'sebo_fatura_gib.php', 'admin' => true, 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '704', 'gonderildi' => '0', 'geri' => 'satis_faturalari.php?sebo=704']]);

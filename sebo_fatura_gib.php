@@ -3,7 +3,8 @@
 // sebo_fatura_gib.php — v694: SEBO ihracat faturasına "GİB'e gönderildi" işaretini koyar / kaldırır (yalnız POST; GET → 405).
 //   Alanlar: csrf · ref (SEBO ihracat faturası REF) · gonderildi (1 koy / 0 kaldır) · aciklama (isteğe bağlı; ör. Logo fatura no) · geri.
 //   Yazılan tek tablo bizim sebo_fatura_gib'imiz; SEBO'ya ve SEBO aynasına HİÇBİR ŞEY yazılmaz. Cari / stok hareketi yok.
-// Kapı: Satış Faturaları sayfası + fatura 'edit' + SEBO İhracat Faturaları okuma izni (fsi_kullanilir). Her değişiklik audit_log'da.
+// Kapı: Satış Faturaları sayfası + fatura 'edit' + SEBO İhracat Faturaları okuma izni (fsi_kullanilir) + içerik anahtarı
+//   ui.sebo.fatura_gib (fsi_gib_can; ekrandaki düğmeyle aynı kapı, varsayılan KAPALI). Her değişiklik audit_log'da.
 // Yanıt: fetch (X-Requested-With: fetch) → JSON {ok, hata, yonlendir}; klasik form → set_flash + 303 geri.
 // =========================================================
 declare(strict_types=1);
@@ -41,6 +42,7 @@ $cevap = static function (array $s, int $kod = 200) use ($json, $geri): never {
 };
 
 if (!fsi_kullanilir($pdo)) $cevap(['ok' => false, 'hata' => 'SEBO ihracat faturalarını görme izniniz yok ya da ayna kurulmamış.'], 403);
+if (!fsi_gib_can()) $cevap(['ok' => false, 'hata' => 'GİB işaretini koyma izniniz yok (Roller › SEBO İhracat Faturaları › GİB işareti).'], 403);
 $ref = (int)($_POST['ref'] ?? 0);
 if ($ref <= 0) $cevap(['ok' => false, 'hata' => 'Fatura seçilmedi.'], 422);
 $gonderildi = (string)($_POST['gonderildi'] ?? '') === '1';
