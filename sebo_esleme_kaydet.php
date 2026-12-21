@@ -5,6 +5,7 @@
 // İşlemler (`islem`): esle · kaldir (sebo_esleme_yaz_can = muhasebe.sebo_esleme.edit; esle + oto_esle sonrası o kartları bekleyen
 //   eşleşmeyen palet fişleri yeniden denenir, don=palet_gecis → Palet geçişi sekmesine döner) ·
 //   oto_esle (sebo_oto_esle_can = eşleme yazma + içerik ui.sebo.oto_esle; yeni kart açma ayrıca sebo_oto_izin(): cari/stok = hizli_kart_izin) ·
+//   yeni_kart_ac (onaylı yeni kart: YALNIZ yönetici + eşleme yazma + kart açma izni; yalnız işaretlenen + onay penceresi onayı, sonra bekleyen fişler yeniden denenir) ·
 //   kopru_calis · kopru_dur · kopru_tam · anahtar_uret (sebo_kopru_yonet_can = YALNIZ yönetici).
 //   palet_gecis (temiz geçiş: yedek + "TEMİZ GEÇİŞ" onayı) · palet_esleme_ac / palet_esleme_kapat · palet_toplu_esle (YALNIZ yönetici; sekme palet_gecis).
 // SEBO'ya (Firebird) hiçbir şey yazmaz; yalnız MySQL'deki sebo_esleme / sebo_kopru. Hepsi audit_log_event yazar (çekirdekte).
@@ -67,6 +68,27 @@ try {
             $git($t['hata'] > 0 ? 'error' : 'success', 'Otomatik eşleme: ' . $t['esle'] . ' kart mevcut karta eşlendi, ' . $t['yeni'] . ' yeni kart açılıp eşlendi'
                 . ($t['atla'] > 0 ? ', ' . $t['atla'] . ' atlandı' : '') . ($t['hata'] > 0 ? ', ' . $t['hata'] . ' hata (' . implode(' · ', array_slice($hatalar, 0, 3)) . ')' : '') . '.'
                 . sebo_pe_tekrar_metni($pt), 'ozet');
+
+        case 'yeni_kart_ac':
+            // Onaylı yeni kart: yalnız kullanıcının ekranda işaretleyip onay penceresinde onayladığı kartlar (onay=1 pencereden gelir).
+            // Kapı: ekran (Palet geçişi sekmesi) gibi YALNIZ yönetici + eşleme yazma + kart açma izni (sebo_oto_izin, çekirdekte).
+            if (!sebo_kopru_yonet_can() || !sebo_esleme_yaz_can()) forbidden('Yeni kartı yalnız yönetici açabilir.');
+            $don = 'palet_gecis';
+            if (($_POST['onay'] ?? '') !== '1') $git('error', 'Kartlar açılmadı: onay penceresi onaylanmadı.', $don);
+            $secim = [];
+            foreach (isset($_POST['sec']) && is_array($_POST['sec']) ? $_POST['sec'] : [] as $v) {
+                if (!is_string($v) || !preg_match('/^([a-z]{2,12})\|([A-Za-z0-9._-]{1,40})$/', $v, $m)) continue;
+                $secim[] = [$m[1], $m[2]];
+            }
+            if (!$secim) $git('error', 'Açılacak kart seçilmedi.', $don);
+            @set_time_limit(120);
+            $r = sebo_yeni_kart_ac_onayli($pdo, $secim, $uid, sebo_oto_izin());
+            $t = $r['acilan'] ? sebo_pe_eslesmeyen_tekrar($pdo, array_map(static fn(array $a): array => [$a['tur'], $a['anahtar']], $r['acilan']), 20.0) : ['aday' => 0];
+            $msj = count($r['acilan']) . ' kart bizde açıldı ve SEBO kartına bağlandı'
+                . ($r['acilan'] ? ': ' . implode(', ', array_map(static fn(array $a): string => $a['ad'] . ($a['kod_farkli'] ? ' (SEBO kodu kullanılamadı, kod ' . $a['kod'] . ')' : ''), array_slice($r['acilan'], 0, 8))) . (count($r['acilan']) > 8 ? ' …' : '') : '') . '.'
+                . ($r['hatalar'] ? ' Açılmayan ' . count($r['hatalar']) . ': ' . implode(' · ', array_slice($r['hatalar'], 0, 4)) . (count($r['hatalar']) > 4 ? ' …' : '') . '.' : '')
+                . sebo_pe_tekrar_metni($t);
+            $git($r['hatalar'] ? 'error' : 'success', $msj, $don);
 
         case 'kaldir':
             if (!sebo_esleme_yaz_can()) forbidden('SEBO eşlemesi düzenleme yetkiniz yok.');

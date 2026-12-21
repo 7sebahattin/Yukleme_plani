@@ -205,6 +205,16 @@ if ($sekme === 'ozet') {
             }
             if ($ee['kartlar']) {
                 $secenekler = [];
+                // Onaylı yeni kart: eşlemesi ve önerisi olmayan, adı okunmuş kart işaretlenebilir; "Seçilenleri aç" onay penceresinde listeyi gösterir
+                $ykIzin = $yaz && $yonetici ? sebo_oto_izin() : [];
+                $ykOnbellek = [];
+                $ykSay = 0;
+                $oneriForm = static function (string $tur, int $ref, int $yerelId): string {
+                    return '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form"><input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
+                        . '<input type="hidden" name="islem" value="esle"><input type="hidden" name="don" value="palet_gecis"><input type="hidden" name="tur" value="' . h($tur) . '">'
+                        . '<input type="hidden" name="anahtar" value="' . $ref . '"><input type="hidden" name="yerel_id" value="' . $yerelId . '">'
+                        . '<button class="btn btn-sm" type="submit">Öneriyi onayla</button></form>';
+                };
                 $yerelEt = static fn(array $y): string => ($y['kod'] !== '' && $y['kod'] !== $y['ad'] ? $y['kod'] . ' — ' : '') . $y['ad'];
                 echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Kart</th><th>SEBO kartı</th><th class="sayi">Bekleyen fiş</th><th>Bizim kart</th></tr></thead><tbody>';
                 foreach ($ee['kartlar'] as $k) {
@@ -221,13 +231,24 @@ if ($sekme === 'ozet') {
                             $y = $secenekler[$tur][(int)$k['oneri']] ?? null;
                             if ($y !== null) {
                                 echo '<span class="sebo-oneri">Öneri: ' . h($yerelEt($y)) . '</span>';
-                                if ($yaz) {
-                                    echo '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form"><input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
-                                        . '<input type="hidden" name="islem" value="esle"><input type="hidden" name="don" value="palet_gecis"><input type="hidden" name="tur" value="' . h($tur) . '">'
-                                        . '<input type="hidden" name="anahtar" value="' . (int)$k['sebo_ref'] . '"><input type="hidden" name="yerel_id" value="' . (int)$y['id'] . '">'
-                                        . '<button class="btn btn-sm" type="submit">Öneriyi onayla</button></form>';
-                                }
+                                if ($yaz) echo $oneriForm($tur, (int)$k['sebo_ref'], (int)$y['id']);
                                 echo '<br>';
+                            }
+                        } elseif ($yaz && $yonetici && $turGecerli) {
+                            $on = sebo_yeni_kart_on($pdo, $tur, (string)$k['sebo_ref'], $ykOnbellek, $ykIzin);
+                            if ($on['acilir']) {
+                                $ykSay++;
+                                $ykAd = trim((string)$on['kart']['ad']);
+                                $ykEt = $turler[$tur][0] . ' · ' . $ykAd . ' · ' . $on['tip_etiket'] . ' · kod ' . $on['yerel_kod'];
+                                echo '<label class="sebo-yeni-kart"><input type="checkbox" name="sec[]" form="yeniKartForm" value="' . h($tur . '|' . (int)$k['sebo_ref']) . '" data-etiket="' . h($ykEt) . '"> Bizde yeni kart aç</label>'
+                                    . '<br><span class="muted">' . h($on['tip_etiket']) . ' · bizdeki kod: ' . h($on['yerel_kod']) . '</span><br>';
+                            } elseif ($on['benzer'] !== null && $on['benzer_esle']) {
+                                $y = sebo_yerel_secenekler($pdo, $tur, (int)$on['benzer'])[(int)$on['benzer']] ?? null;
+                                echo '<span class="sebo-oneri">' . h($on['neden']) . ($y !== null ? ' Öneri: ' . h($yerelEt($y)) : '') . '</span>';
+                                if ($y !== null) echo $oneriForm($tur, (int)$k['sebo_ref'], (int)$y['id']);
+                                echo '<br>';
+                            } elseif ($on['neden'] !== '' && $on['neden'] !== 'Zaten eşli.') {
+                                echo '<span class="muted">' . h($on['neden']) . '</span><br>';
                             }
                         }
                         if ($turGecerli) {
@@ -237,11 +258,21 @@ if ($sekme === 'ozet') {
                     echo '</td></tr>';
                 }
                 echo '</tbody></table></div>';
+                if ($ykSay > 0) {
+                    // Onay penceresi: işaretli kartları tek tek listeler; onaylanınca onay=1 gider (uç onaysız isteği reddeder)
+                    $ykJs = "var l=Array.prototype.map.call(document.querySelectorAll('input[form=yeniKartForm]:checked'),function(c){return '- '+c.getAttribute('data-etiket');});"
+                        . "if(!l.length){alert('Önce açılacak kartları işaretleyin.');return false;}"
+                        . "if(!confirm('Şu '+l.length+' kart bizde yeni kart olarak açılıp SEBO kartına bağlanacak:\\n\\n'+l.join('\\n')+'\\n\\nSEBO\\'ya bir şey yazılmaz. Onaylıyor musunuz?'))return false;"
+                        . "this.querySelector('input[name=onay]').value='1';return true;";
+                    echo '<form method="post" action="sebo_esleme_kaydet.php" id="yeniKartForm" class="sebo-dugmeler" onsubmit="' . h($ykJs) . '">'
+                        . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="yeni_kart_ac"><input type="hidden" name="onay" value="">'
+                        . '<button class="btn btn-primary" type="submit">Seçilenleri aç</button> <span class="muted">Yalnız işaretlediğiniz kartlar açılır; açmadan önce liste onayınıza gelir. Bekleyen fişler hemen yeniden denenir.</span></form>';
+                }
             }
             echo '<details class="sebo-detay"><summary>Fiş listesi' . ($ee['fis_say'] > count($ee['fisler']) ? ' (ilk ' . count($ee['fisler']) . ')' : '') . '</summary>'
                 . '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Belge no</th><th>Tarih</th><th>Parti</th><th>Eksik kart</th></tr></thead><tbody>';
             foreach ($ee['fisler'] as $f) {
-                echo '<tr><td>' . h($f['belge_no'] === null ? '—' : (string)$f['belge_no']) . '<br><span class="muted">SEBO ' . (int)$f['sebo_ref'] . '</span></td>'
+                echo '<tr><td>' . h($f['belge_no'] === null ? '—' : (string)$f['belge_no']) . '<br><span class="muted">Ref ' . (int)$f['sebo_ref'] . '</span></td>'
                     . '<td>' . h($f['tarih'] ? date('d.m.Y', (int)strtotime((string)$f['tarih'])) : '—') . '</td><td>' . h((string)$f['parti_no']) . '</td><td>' . h((string)$f['eksik']) . '</td></tr>';
             }
             echo '</tbody></table></div></details>';
