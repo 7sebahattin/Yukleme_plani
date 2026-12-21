@@ -181,6 +181,8 @@ ok('SEBO izni yok: kısmi detay 404', $r['kod'] === 404 && !str_contains($r['gov
 $r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['sebo' => '701']]);
 ok('SEBO Gör izni (maliyet izni yok): detay açılır, maliyet bölümü / satır maliyeti / K/Z GİZLİ', $uyariYok($r) && str_contains($r['govde'], 'id="ftDetay" data-sebo-ref="701"')
     && !str_contains($r['govde'], 'Maliyet (TL)') && !str_contains($r['govde'], 'Özel maliyet') && !str_contains($r['govde'], '35.000,00') && !str_contains($r['govde'], 'Satır K/Z'), $r['hata'] ?? '');
+$r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'aktif_depo' => 'Merkez Depo', 'depolar' => ['Merkez Depo']]);
+ok('depo kısıtlı kullanıcı: SEBO ihracat satırı YOK (v695)', $uyariYok($r) && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'data-sebo-ref='), $r['hata'] ?? '');
 $r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_maliyet'], 'get' => ['sebo' => '701']]);
 ok('SEBO Gör + maliyet içerik anahtarı: maliyet görünür', $uyariYok($r) && str_contains($r['govde'], 'E · Özel maliyet') && str_contains($r['govde'], '35.000,00 TL'));
 $r = $istek(['admin' => false, 'perms' => ['muhasebe.satis_faturalari.read', 'muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['sebo' => '704']]);

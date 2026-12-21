@@ -70,7 +70,7 @@ $ekleD(['sebo_ref' => 6012, 'belge_ref' => 601, 'satir_no' => 2, 'stok_ref' => 4
     'indirim_orani1' => 2, 'indirim_orani2' => 1.33, 'indirim_tutari1' => 6, 'indirim_tutari2' => 4, 'kdv_orani' => 1, 'kdv_tutari' => 2.9, 'net_tutar' => 292.9]);
 $ekleD(['sebo_ref' => 6041, 'belge_ref' => 604, 'satir_no' => 1, 'stok_ref' => 5, 'birim_ref' => 2, 'birim_kodu' => 'KG', 'miktar' => 25, 'fiyat' => 8, 'burut_tutar' => 200, 'kdv_orani' => 1, 'kdv_tutari' => 2, 'net_tutar' => 202]);
 $kart = static fn(string $tur, string $anahtar, string $kod, string $ad) => $sql('INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad) VALUES (?, ?, ?, ?, ?)', [$tur, $anahtar, (int)$anahtar, $kod, $ad]);
-$kart('cari', '50', 'T050', 'ÖRNEK TEDARİKÇİ'); $kart('cari', '51', 'T051', 'BAŞKA SATICI'); $kart('cari', '52', 'U052', 'ÖRNEK ÜRETİCİ');
+$kart('cari', '50', 'T050', 'ÖRNEK TEDARİKÇİ'); $kart('cari', '51', '32051', 'BAŞKA SATICI'); $kart('cari', '52', 'U052', 'ÖRNEK ÜRETİCİ');
 $kart('stok', '5', 'AYVA', 'AYVA DÖKME'); $kart('stok', '41', 'KASA', 'PLASTİK KASA 30X50'); $kart('sube', '3', 'MRK', 'MERKEZ ŞUBE');
 $yerelCari = (int)array_values($C)[1];
 $digerCari = (int)array_values($C)[2];
@@ -86,6 +86,8 @@ ok('tür: alis → iade olmayanlar; alis_iade → yalnız iade; müstahsil → S
 ok('durum: geçerli → iptal yok; iptal → yalnız iptal', $ref(fsa_liste($db, ['durum' => 'gecerli'] + $F0)) === [601, 604] && $ref(fsa_liste($db, ['durum' => 'iptal'] + $F0)) === [602]);
 ok('ara: belge no 4101 · irsaliye IRS-88 · cari adı', $ref(fsa_liste($db, ['ara' => '4101'] + $F0)) === [601] && $ref(fsa_liste($db, ['ara' => 'IRS-88'] + $F0)) === [601]
     && $ref(fsa_liste($db, ['ara' => 'BAŞKA'] + $F0)) === [604]);
+ok('ara: ürün adı (satırdaki stok) · rakamla cari kodu', $ref(fsa_liste($db, ['ara' => 'PLASTİK'] + $F0)) === [601] && $ref(fsa_liste($db, ['ara' => 'DÖKME'] + $F0)) === [601, 604]
+    && fsa_liste($db, ['ara' => '051'] + $F0)['satirlar'] !== [] && $ref(fsa_liste($db, ['ara' => '051'] + $F0)) === [604]);
 ok('ara: % ve _ joker DEĞİL', fsa_liste($db, ['ara' => '%'] + $F0)['toplam_satir'] === 0 && fsa_liste($db, ['ara' => '_'] + $F0)['toplam_satir'] === 0);
 ok('cari süzgeci: bizim cari kartı → SEBO eşlemesi (cari 50); eşlenmemiş cari → boş', $ref(fsa_liste($db, ['cari_id' => $yerelCari] + $F0)) === [601, 602]
     && fsa_liste($db, ['cari_id' => $digerCari] + $F0)['toplam_satir'] === 0);
@@ -113,7 +115,7 @@ $h = $bolge($r['govde']);
 ok('detay: data-sayfa=detay, SEBO rozeti, belge no, cari adı, açık satır işaretli', $uyariYok($r) && str_contains($h, 'data-sayfa="detay"') && str_contains($h, 'id="ftDetay" data-sebo-ref="601"')
     && str_contains($h, '<h2 class="ft-unvan">4101</h2>') && str_contains($h, 'ÖRNEK TEDARİKÇİ') && (bool)preg_match('#data-sebo-ref="601"[^>]*aria-current="true"#', $h), substr($r['govde'], 0, 600) . $r['hata']);
 ok('detay: bizim satır başlıkları (Kod · Ürün / hizmet · B.fiyat · İsk %); ürün, birim, üretici', str_contains($h, '>Ürün / hizmet<') && str_contains($h, '>B.fiyat (TL)<') && str_contains($h, '>İsk %<')
-    && str_contains($h, 'AYVA DÖKME') && str_contains($h, '<small>KG</small>') && str_contains($h, 'Üretici: ÖRNEK ÜRETİCİ') && str_contains($h, '>2+1,33<'));
+    && str_contains($h, 'AYVA DÖKME') && str_contains($h, '>100 <small>KG</small>') && str_contains($h, 'Üretici: ÖRNEK ÜRETİCİ') && str_contains($h, '>2+1,33<'));
 ok('detay: satır Tutar KDV hariç (Brüt − İskonto): 760,00 ve 290,00', str_contains($h, '>760,00<') && str_contains($h, '>290,00<'));
 ok('detay: toplamlar bizim adlarla (Ara toplam · İskonto · KDV matrahı · Genel toplam), SEBO adları yok', str_contains($h, '<dt>Ara toplam</dt><dd>1.100,00 TL</dd>') && str_contains($h, '<dt>İskonto</dt><dd>50,00 TL</dd>')
     && str_contains($h, '<dt>KDV matrahı</dt><dd>1.050,00 TL</dd>') && str_contains($h, '1.060,50 TL') && str_contains($h, '<dt>Belge ödemesi</dt><dd>500,00 TL</dd>')
@@ -153,6 +155,10 @@ $r = $istek(['admin' => false, 'perms' => $faturaGor, 'get' => ['sebo' => '601',
 ok('SEBO Alış izni yok: kısmi detay 404', $r['kod'] === 404 && !str_contains($r['govde'], 'ft-detay-kart'));
 $r = $istek(['admin' => false, 'perms' => ['muhasebe.alis_faturalari.read', 'muhasebe.sebo_alis_faturalari.read'], 'get' => ['sebo' => '601']]);
 ok('Alış Faturaları + SEBO Alış Faturaları Gör: liste ve detay açılır', $uyariYok($r) && str_contains($r['govde'], 'id="ftDetay" data-sebo-ref="601"') && str_contains($r['govde'], 'data-sebo-ref="604"'), $r['hata'] ?? '');
+$r = $istek(['admin' => false, 'perms' => ['muhasebe.alis_faturalari.read', 'muhasebe.sebo_alis_faturalari.read'], 'aktif_depo' => 'Merkez Depo', 'depolar' => ['Merkez Depo']]);
+ok('depo kısıtlı kullanıcı: SEBO satırı YOK (SEBO belgeleri depoya göre süzülmez)', $uyariYok($r) && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'data-sebo-ref='), $r['hata'] ?? '');
+$r = $istek(['admin' => false, 'perms' => ['muhasebe.alis_faturalari.read', 'muhasebe.sebo_alis_faturalari.read'], 'aktif_depo' => 'Merkez Depo', 'depolar' => ['Merkez Depo'], 'get' => ['sebo' => '601', 'parca' => 'detay']]);
+ok('depo kısıtlı kullanıcı: ?sebo= kısmi detay 404', $r['kod'] === 404);
 $r = $istek(['admin' => false, 'perms' => ['muhasebe.sebo_alis_faturalari.read'], 'get' => ['sebo' => '601']]);
 ok('Alış Faturaları sayfa izni yok: sayfa açılmaz (SEBO izni tek başına yetmez)', $r['kod'] === 403 || !str_contains($r['govde'], 'ÖRNEK TEDARİKÇİ'), (string)$r['kod']);
 

@@ -329,6 +329,16 @@ function fatura_turleri(): array
 
 function fatura_tur_bilgi(string $tur): ?array { return fatura_turleri()[$tur] ?? null; }
 
+/**
+ * SEBO belgeleri depoya göre süzülmez; bu yüzden depo kısıtlı kullanıcıya hiç gösterilmez (sebo_ye_gorebilir ile aynı kural).
+ * Yönetici her zaman görür.
+ */
+function fatura_sebo_depo_serbest(): bool
+{
+    if (function_exists('is_admin') && is_admin()) return true;
+    return !function_exists('user_allowed_depots') || user_allowed_depots() === null;
+}
+
 /** @return list<string> sınıftaki türler (fatura_turleri sırasıyla) */
 function fatura_sinif_turleri(string $sinif): array
 {

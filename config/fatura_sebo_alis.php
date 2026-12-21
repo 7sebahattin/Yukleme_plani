@@ -21,7 +21,7 @@ const FSA_LISTE_AZAMI = 100;
 /** SEBO alış faturaları bu kullanıcıya Alış Faturaları içinde gösterilir mi? (izin + ayna kurulu) */
 function fsa_kullanilir(PDO $pdo): bool
 {
-    if (!sebo_alis_can('alis')) return false;
+    if (!sebo_alis_can('alis') || !fatura_sebo_depo_serbest()) return false;
     return sebo_kopru_hazir($pdo) && sebo_alis_hazir($pdo);
 }
 
@@ -45,13 +45,15 @@ function fsa_liste(PDO $pdo, array $f, int $limit = FSA_LISTE_AZAMI): array
     $ara = trim((string)($f['ara'] ?? ''));
     if ($ara !== '') {
         if (ctype_digit($ara)) {
-            $w[] = "(h.belge_no = ? OR h.irsaliye_no LIKE ? ESCAPE '!')";
-            array_push($p, (int)$ara, $kac($ara));
+            $w[] = "(h.belge_no = ? OR h.irsaliye_no LIKE ? ESCAPE '!' OR EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND k.kod LIKE ? ESCAPE '!'))";
+            array_push($p, (int)$ara, $kac($ara), $kac($ara));
         } else {
             $w[] = "(h.irsaliye_no LIKE ? ESCAPE '!' OR h.aciklama LIKE ? ESCAPE '!'
-                OR EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!')))";
+                OR EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))
+                OR EXISTS (SELECT 1 FROM sebo_alis_fatura_detaylari d JOIN sebo_kartlar k ON k.tur = 'stok' AND k.sebo_anahtar = CONCAT('', d.stok_ref)
+                    WHERE d.belge_ref = h.sebo_ref AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!')))";
             $d = $kac($ara);
-            array_push($p, $d, $d, $d, $d);
+            array_push($p, $d, $d, $d, $d, $d, $d);
         }
     }
     $durum = (string)($f['durum'] ?? 'tumu');
@@ -157,7 +159,9 @@ function fsa_detay_html(PDO $pdo, int $ref, array $q = []): string
         return $k === null ? ['kod' => '', 'ad' => '#' . (int)$r] : ['kod' => (string)$k['kod'], 'ad' => (string)($k['ad'] !== '' ? $k['ad'] : $k['kod'])];
     };
     $para = static fn(mixed $v): string => sebo_alis_para($v);
-    $miktar = static fn(mixed $v): string => $v === null || $v === '' ? '' : rtrim(rtrim(number_format((float)$v, 3, ',', '.'), '0'), ',');
+    // KG ekranda tam sayı ve ayraçsız (proje kuralı); diğer birimler 3 haneye kadar.
+    $miktar = static fn(mixed $v, string $birim = ''): string => $v === null || $v === '' ? ''
+        : (mb_strtoupper($birim) === 'KG' ? (string)(int)round((float)$v) : rtrim(rtrim(number_format((float)$v, 3, ',', '.'), '0'), ','));
     $fiyat = static fn(mixed $v): string => $v === null || $v === '' ? '' : rtrim(rtrim(number_format((float)$v, 4, ',', '.'), '0'), ',');
     $iptal = (int)$b['iptal'] === 1;
     $silindi = (int)$b['silindi'] === 1;
@@ -172,11 +176,11 @@ function fsa_detay_html(PDO $pdo, int $ref, array $q = []): string
         $isk = fsa_isk_oran($r);
         $tutar = fsa_satir_tutar($r);
         $tr .= '<tr><td class="ft-sayi">' . ($n + 1) . '</td><td>' . h($s['kod']) . '</td><td>' . h($s['ad']) . ($ek ? '<small class="ft-ipucu"> · ' . h(implode(' · ', $ek)) . '</small>' : '') . '</td>'
-            . '<td class="ft-sayi">' . h($miktar($r['miktar'])) . ($birim !== '' ? ' <small>' . h($birim) . '</small>' : '') . '</td>'
+            . '<td class="ft-sayi">' . h($miktar($r['miktar'], $birim)) . ($birim !== '' ? ' <small>' . h($birim) . '</small>' : '') . '</td>'
             . '<td class="ft-sayi">' . h($fiyat($r['fiyat'])) . '</td><td class="ft-sayi">' . h($isk) . '</td><td class="ft-sayi">%' . h(sebo_alis_oran($r['kdv_orani'])) . '</td>'
             . '<td class="ft-sayi">' . h($para($tutar)) . '</td></tr>';
         $kartlar .= '<article class="ft-hk"><div class="ft-hk-ust"><span><b>' . h($s['ad']) . '</b>' . ($s['kod'] !== '' ? ' · ' . h($s['kod']) : '') . '</span>'
-            . '<span class="ft-miktar">' . h($miktar($r['miktar'])) . ' ' . h($birim) . '</span></div><div class="ft-hk-alt"><span>' . h($fiyat($r['fiyat'])) . ($isk !== '' ? ' · İsk %' . h($isk) : '')
+            . '<span class="ft-miktar">' . h($miktar($r['miktar'], $birim)) . ' ' . h($birim) . '</span></div><div class="ft-hk-alt"><span>' . h($fiyat($r['fiyat'])) . ($isk !== '' ? ' · İsk %' . h($isk) : '')
             . ' · KDV %' . h(sebo_alis_oran($r['kdv_orani'])) . ' · <b>' . h($para($tutar)) . ' TL</b></span>' . ($ek ? '<span>' . h(implode(' · ', $ek)) . '</span>' : '') . '</div></article>';
     }
     $th = '<th scope="col" class="ft-sayi">#</th><th scope="col">Kod</th><th scope="col">Ürün / hizmet</th><th scope="col" class="ft-sayi">Miktar</th>'
@@ -195,7 +199,7 @@ function fsa_detay_html(PDO $pdo, int $ref, array $q = []): string
     $topH = '<dl class="ft-dl ft-sebo-toplam">';
     foreach ($top as [$ad, $v]) $topH .= '<div><dt>' . h($ad) . '</dt><dd>' . h($para($v)) . ' TL</dd></div>';
     $topH .= '<div><dt><b>Genel toplam</b></dt><dd><b>' . h($para($b['fatura_toplami'])) . ' TL</b></dd></div>';
-    if (abs((float)($b['belge_toplami'] ?? 0) - (float)($b['fatura_toplami'] ?? 0)) >= 0.01) $topH .= '<div><dt>Ödenecek</dt><dd>' . h($para($b['belge_toplami'])) . ' TL</dd></div>';
+    if ($b['belge_toplami'] !== null && abs((float)$b['belge_toplami'] - (float)($b['fatura_toplami'] ?? 0)) >= 0.01) $topH .= '<div><dt>Ödenecek</dt><dd>' . h($para($b['belge_toplami'])) . ' TL</dd></div>';
     if ((float)($b['ilk_tahsilat'] ?? 0) != 0.0) $topH .= '<div><dt>Belge ödemesi</dt><dd>' . h($para($b['ilk_tahsilat'])) . ' TL</dd></div>';
     $topH .= '</dl>';
 
@@ -208,14 +212,16 @@ function fsa_detay_html(PDO $pdo, int $ref, array $q = []): string
 
     // Diğer bilgiler
     $tarih = static fn(mixed $v): string => (string)($v ?? '') !== '' ? fatura_tarih_tr(substr((string)$v, 0, 10)) : '';
+    $birles = static fn(array $p): string => implode(' · ', array_filter(array_map(static fn($x): string => trim((string)$x), $p), static fn(string $x): bool => $x !== ''));
+    $zaman = (string)($b['user_time'] ?? '') !== '' ? strtotime((string)$b['user_time']) : false;
     $ek = [
         'Vade' => $tarih($b['vade'] ?? null),
-        'İrsaliye' => trim((string)($b['irsaliye_no'] ?? '') . ((string)($b['irsaliye_tarihi'] ?? '') !== '' ? ' · ' . $tarih($b['irsaliye_tarihi']) : ''), ' ·'),
+        'İrsaliye' => $birles([$b['irsaliye_no'] ?? '', $tarih($b['irsaliye_tarihi'] ?? null)]),
         'Fatura tipi' => sebo_alis_tip_ad($b['fatura_tipi'] ?? null),
-        'İade edilen belge' => trim((string)($b['iade_belge_no'] ?? '') . ((string)($b['iade_belge_tarihi'] ?? '') !== '' ? ' · ' . $tarih($b['iade_belge_tarihi']) : ''), ' ·'),
+        'İade edilen belge' => $birles([$b['iade_belge_no'] ?? '', $tarih($b['iade_belge_tarihi'] ?? null)]),
         'Depo' => (int)($b['depo_ref'] ?? 0) > 0 ? $kart('depo', $b['depo_ref'])['ad'] : '',
         'Şube' => (int)($b['sube_ref'] ?? 0) > 0 ? $kart('sube', $b['sube_ref'])['ad'] : '',
-        'SEBO kaydı' => trim((string)($b['user_name'] ?? '') . ' · ' . trim((string)($b['user_act'] ?? '')) . ' · ' . ((string)($b['user_time'] ?? '') !== '' ? date('d.m.Y H:i', (int)strtotime((string)$b['user_time'])) : ''), ' ·'),
+        'SEBO kaydı' => $birles([$b['user_name'] ?? '', $b['user_act'] ?? '', $zaman !== false && $zaman > 0 ? date('d.m.Y H:i', $zaman) : '']),
         'SEBO Ref' => (string)$ref,
     ];
     $dl = [];
