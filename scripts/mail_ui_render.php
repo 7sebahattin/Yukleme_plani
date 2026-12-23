@@ -11,6 +11,7 @@ require_once $ROOT . '/config/mail_imap.php';
 require_once $ROOT . '/config/mail_mime.php';
 require_once $ROOT . '/config/mail_sync.php';
 require_once $ROOT . '/config/mail_view.php';
+require_once $ROOT . '/config/siparis_mail.php';
 require_once $ROOT . '/config/mail_smtp.php';
 require_once $ROOT . '/config/mail_outbox.php';
 require_once $ROOT . '/config/mail_beyan.php';
@@ -99,7 +100,7 @@ function basla_sayfa(array $get, string $ad, bool $yonetici = false, array $perm
     $PERMS = $perms; $IS_ADMIN = $yonetici; $UID = $uid;
     nav_mail_okunmamis(true);   // okunmamış rozeti istek başına önbelleklenir; sayfalar arası yetki/kullanıcı değişir
     $src = (string)file_get_contents($ROOT . '/' . $dosya);
-    $src = preg_replace("/^\s*require_once __DIR__ \. '\/config\/(db|auth|mail_core|mail_imap|mail_mime|mail_sync|mail_view|mail_smtp|mail_outbox|mail_yaz|mail_webmail|mail_klasor|mail_beyan)\.php';\s*$/m", '', $src);
+    $src = preg_replace("/^\s*require_once __DIR__ \. '\/config\/(db|auth|mail_core|mail_imap|mail_mime|mail_sync|mail_view|siparis_mail|mail_smtp|mail_outbox|mail_yaz|mail_webmail|mail_klasor|mail_beyan)\.php';\s*$/m", '', $src);
     $src = preg_replace('/^\s*\$auth_user = require_login\(\);\s*$/m', '$auth_user = current_user();', $src);
     $tmp = sys_get_temp_dir() . '/mail_ui_render_' . getmypid() . '.php';
     file_put_contents($tmp, $src);

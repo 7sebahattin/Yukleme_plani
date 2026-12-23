@@ -11,6 +11,7 @@ require_once $ROOT . '/config/mail_imap.php';
 require_once $ROOT . '/config/mail_mime.php';
 require_once $ROOT . '/config/mail_sync.php';
 require_once $ROOT . '/config/mail_view.php';
+require_once $ROOT . '/config/siparis_mail.php';
 require_once $ROOT . '/config/mail_smtp.php';
 require_once $ROOT . '/config/mail_outbox.php';
 require_once $ROOT . '/config/mail_yaz.php';
@@ -25,7 +26,7 @@ function user_permissions(int $uid): array { return $uid === 2 ? ['mail.read'] :
 function sayfa_render(string $dosya, array $get = [], array $post = []): string {
     global $ROOT;
     $src = (string)file_get_contents($ROOT . '/' . $dosya);
-    $src = preg_replace("/^\s*require_once __DIR__ \. '\/config\/(db|auth|mail_core|mail_imap|mail_mime|mail_sync|mail_view|mail_smtp|mail_outbox|mail_yaz|mail_webmail)\.php';\s*$/m", '', $src);
+    $src = preg_replace("/^\s*require_once __DIR__ \. '\/config\/(db|auth|mail_core|mail_imap|mail_mime|mail_sync|mail_view|siparis_mail|mail_smtp|mail_outbox|mail_yaz|mail_webmail)\.php';\s*$/m", '', $src);
     $src = preg_replace('/^\s*\$auth_user = require_login\(\);\s*$/m', '$auth_user = current_user();', $src);
     $tmp = sys_get_temp_dir() . '/mail_ui_' . getmypid() . '_' . basename($dosya);
     file_put_contents($tmp, $src);

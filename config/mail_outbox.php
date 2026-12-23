@@ -451,6 +451,37 @@ function mail_outbox_iletilen_ek_al(PDO $pdo, array $e, array $opt = []): array
     return ['ok' => true, 'veri' => (string)$r['veri'], 'mime' => (string)$r['mime']];
 }
 
+/** Gönderilen kopyayı KENDİSİ yazan sağlayıcılar (IMAP APPEND çift kopya olurdu) — "kopya kapalı" notu bunlarda gösterilmez. */
+function mail_outbox_sunucu_kopyalar(string $smtpHost): bool
+{
+    return (bool)preg_match('/(^|\.)(gmail\.com|googlemail\.com|office365\.com|outlook\.com)$/i', trim($smtpHost));
+}
+
+/** Sunucunun kabul yanıtı: sırlar + e-posta adresleri temizlenir, 120 karakter (audit + giden ayrıntısı). */
+function mail_outbox_sunucu_yaniti(string $yanit): string
+{
+    $s = preg_replace('/[^\s<>@]+@[^\s<>@]+/u', '***', mail_redact($yanit)) ?? '';
+    return mb_substr(trim(preg_replace('/\s+/u', ' ', $s) ?? ''), 0, 120);
+}
+
+/**
+ * Gönderilmiş iletinin teslim bilgisi (audit'ten; şema yok). Eski gönderimlerde yanıt kaydı yoktur → '' / null.
+ * @return array{yanit:string,kopya:?bool} kopya: true yazıldı · false yazılamadı · null kapalı/bilinmiyor
+ */
+function mail_outbox_gonderim_bilgisi(PDO $pdo, int $id): array
+{
+    $b = ['yanit' => '', 'kopya' => null];
+    try {
+        $st = $pdo->prepare("SELECT action, new_values FROM audit_log WHERE module = 'mail_outbox' AND record_id = ? AND action IN ('mail_send', 'mail_send_append', 'mail_send_append_failed') ORDER BY id");
+        $st->execute([$id]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if ($r['action'] === 'mail_send') $b['yanit'] = (string)(json_decode((string)$r['new_values'], true)['yanit'] ?? '');
+            else $b['kopya'] = $r['action'] === 'mail_send_append';
+        }
+    } catch (Throwable $e) { /* bilgi satırı — ekran bozulmasın */ }
+    return $b;
+}
+
 /**
  * SMTP'ye giden TEK yol. status='approved' ∧ approved_by dolu ∧ Message-ID atanmış ∧ content_hash = ONAYLANAN hash ∧ hesap aktif
  * satırı atomik sahiplenir; sahiplenme sonrası satır token ile YENİDEN okunur ve içerik onaylanan hash'le doğrulanır.
@@ -546,7 +577,9 @@ function mail_outbox_gonder(PDO $pdo, int $id, array $opt = []): array
     }
 
     // Mesaj GİTTİ. Sonucu yaz: süpürme satırı 'unknown'a çevirmiş olabilir (token hâlâ bizim) → 'sent' yine yazılır.
-    $sonuc = $sonlandir('sent', $o['in_reply_to_msg_id'] ? 'Cevap gönderildi.' : 'İleti gönderildi.', null, ['sent_at' => date('Y-m-d H:i:s', $simdi)]);
+    // v696: sunucunun KABUL ETMEDİĞİ alıcılar kullanıcıya açıkça söylenir (eskiden yalnız audit'te sayıydı; ekran "Gönderildi" diyordu).
+    $redMetin = $r['red'] ? 'Sunucu şu alıcıları KABUL ETMEDİ, onlara gitmedi: ' . implode(', ', $r['red']) : null;
+    $sonuc = $sonlandir('sent', ($o['in_reply_to_msg_id'] ? 'Cevap gönderildi.' : 'İleti gönderildi.') . ($redMetin !== null ? ' DİKKAT — ' . $redMetin : ''), $redMetin, ['sent_at' => date('Y-m-d H:i:s', $simdi)]);
     if (empty($sonuc['_yazildi'])) {
         // Başka biri (insan çözümü + yeni token) satırı almış: mesaj gitti ama kayıt bizim değil → SESLİCE geçme.
         audit_log_event('mail_send_sahiplik_kaybi', 'mail_outbox', $id, null, ['mesaj_gitti' => 1]);
@@ -554,18 +587,29 @@ function mail_outbox_gonder(PDO $pdo, int $id, array $opt = []): array
         $sonuc['mesaj'] = 'Cevap gönderildi AMA kayıt bu arada başka biri tarafından değiştirildi — durumu elle kontrol edin (çift gönderim riski).';
     }
     unset($sonuc['_yazildi']);
-    audit_log_event('mail_send', 'mail_outbox', $id, null, ['mesaj_id' => (int)$o['in_reply_to_msg_id'], 'alici_sayisi' => count($al['zarf']), 'red' => count($r['red'])]);
+    audit_log_event('mail_send', 'mail_outbox', $id, null, ['mesaj_id' => (int)$o['in_reply_to_msg_id'], 'alici_sayisi' => count($al['zarf']), 'red' => count($r['red']),
+        'yanit' => mail_outbox_sunucu_yaniti((string)($r['yanit'] ?? ''))]);   // v696: sunucunun kabul yanıtı (kuyruk no) — teslim sorusunda sunucu yöneticisine verilir
     if (!empty($sonuc['ok'])) mail_outbox_dosyalari_sil($pdo, $id);   // KESİN gönderildi → yüklenen ek dosyaları silinir (DB satırları kalır)
     if ($o['in_reply_to_msg_id']) {   // orijinal "cevaplandı" sayılır
         try { $pdo->prepare('UPDATE mail_messages SET needs_reply = 0, replied_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', $simdi), (int)$o['in_reply_to_msg_id']]); } catch (Throwable $e) { /* gönderim sonucu bozulmasın */ }
     }
     // Gönderilen kopya: best-effort, YALNIZ hesapta açıksa. Hata gönderimi geri almaz/etkilemez.
-    if ((int)$kimlik['append_sent'] === 1 && trim((string)$kimlik['sent_folder']) !== '') {
+    // v696: klasör adı boşsa keşfedilen Gönderilenler klasörü kullanılır; kopya yazılamadıysa / kapalıysa SESSİZ kalınmaz.
+    $klasor = trim((string)$kimlik['sent_folder']);
+    if ($klasor === '' && function_exists('mail_klasor_rol_adi')) $klasor = (string)mail_klasor_rol_adi($pdo, (int)$o['account_id'], 'sent');
+    if ((int)$kimlik['append_sent'] !== 1) {
+        if (!mail_outbox_sunucu_kopyalar((string)($h['smtp_host'] ?? ''))) $sonuc['mesaj'] .= ' Kopyası Gönderilenler klasörüne yazılmadı (Mail Hesapları\'nda kapalı).';
+    } elseif ($klasor === '') {
+        $sonuc['mesaj'] .= ' Kopyası yazılamadı: Gönderilenler klasörü bilinmiyor (Mail Hesapları\'nda yazın).';
+        audit_log_event('mail_send_append_failed', 'mail_outbox', $id, null, ['neden' => 'klasor_yok']);
+    } else {
         $imap = null;
         try {
             $imap = isset($opt['imap']) ? ($opt['imap'])($h) : mail_imap_baglan($h, 15.0);
-            $imap->ekle((string)$kimlik['sent_folder'], $ham, '\\Seen');
+            $imap->ekle($klasor, $ham, '\\Seen');
+            audit_log_event('mail_send_append', 'mail_outbox', $id, null, ['tamam' => 1]);
         } catch (Throwable $e) {
+            $sonuc['mesaj'] .= ' Ancak kopyası Gönderilenler klasörüne yazılamadı.';
             audit_log_event('mail_send_append_failed', 'mail_outbox', $id, null, ['neden' => mb_substr(mail_hata_metni($e), 0, 80)]);
         } finally { if ($imap instanceof MailImapClient) $imap->cikis(); }
     }

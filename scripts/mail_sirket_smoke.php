@@ -13,6 +13,7 @@ require_once $ROOT . '/config/mail_imap.php';
 require_once $ROOT . '/config/mail_mime.php';
 require_once $ROOT . '/config/mail_sync.php';
 require_once $ROOT . '/config/mail_view.php';
+require_once $ROOT . '/config/siparis_mail.php';
 
 if (!function_exists('mail_v2_kolon_var')) {
     function mail_v2_kolon_var(PDO $pdo, string $tablo, string $kolon): bool
@@ -25,7 +26,7 @@ if (!function_exists('mail_v2_kolon_var')) {
 function sayfa_render(string $dosya, array $get = [], array $post = []): string {
     global $ROOT;
     $src = (string)file_get_contents($ROOT . '/' . $dosya);
-    $src = preg_replace("/^\s*require_once __DIR__ \. '\/config\/(db|auth|mail_core|mail_imap|mail_mime|mail_sync|mail_view|mail_translate|mail_smtp|mail_outbox)\.php';\s*$/m", '', $src);
+    $src = preg_replace("/^\s*require_once __DIR__ \. '\/config\/(db|auth|mail_core|mail_imap|mail_mime|mail_sync|mail_view|siparis_mail|mail_translate|mail_smtp|mail_outbox)\.php';\s*$/m", '', $src);
     $src = preg_replace('/^\s*\$auth_user = require_login\(\);\s*$/m', '$auth_user = current_user();', $src);
     $tmp = sys_get_temp_dir() . '/mail_sirket_' . getmypid() . '_' . basename($dosya);
     file_put_contents($tmp, $src);

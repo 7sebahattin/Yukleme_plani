@@ -59,7 +59,25 @@ $st = array_column((array)($r['son']['satirlar'] ?? []), 'durum', 'm');
 ok('yönetici olmayan kullanıcı taramayı çalıştırır; işaretli kutunun PDF\'i alındı', $r['ok'] && ($st[$mA] ?? '') === 'alindi', json_encode($r));
 ok('işaretsiz kutunun maili planda YOK', !isset($st[$mB]));
 ok('"taranmadı / atanmamış" uyarısı YOK (seçim = işaretli kutular)', !preg_grep('/taranmadı|atanmamış/', (array)$r['son']['uyarilar']), json_encode($r['son']['uyarilar'] ?? []));
-$db->exec("UPDATE mail_accounts SET siparis_tara = 0 WHERE id = $A");
+$db->exec("UPDATE mail_accounts SET siparis_tara = 0 WHERE id IN ($A, $D)");
+// v696: v2 kartı tüm kutuları işaretsiz bırakır → yönetici işareti hiç kullanmadıysa eski seçim (kayıtta $B) taranır
+ok('işaret HİÇ kullanılmadı → eski OGL seçimi sürer (ayar + kapsam + cron + ekran aynı kutu)', siparis_mail_eski_secim_mi($db)
+    && siparis_mail_ayar_oku($db)['hesaplar'] === [$B] && siparis_mail_tarama_kapsami($db, 4) === [$B]
+    && siparis_mail_oto_hesaplar($db, siparis_mail_ayar_oku($db)) === [$B] && array_column(siparis_mail_hesaplar($db), 'id') === [$B]);
+$IS_ADMIN = true;
+siparis_mail_ayar_kaydet($db, ['gonderen' => ['lojistik' => 'log@ornek.test']], 1);
+$IS_ADMIN = false;
+ok('v2 ekranından ayar kaydı eski seçimi SİLMEZ', siparis_mail_ayar_oku($db)['hesaplar'] === [$B]);
+$r = smt_tara('lojistik', 4, 'DEPO1', ['simdi' => $SIMDI]);
+$st = array_column((array)($r['son']['satirlar'] ?? []), 'durum', 'm');
+ok('eski seçimdeki kutunun Loading List maili alınır', $r['ok'] && ($st[$mB] ?? '') === 'alindi', json_encode($r));
+$db->exec('UPDATE mail_accounts SET is_active = 0 WHERE id = ' . $B);
+ok('eski seçimdeki PASİF kutu taranmaz', siparis_mail_kutu_idleri($db) === []);
+$db->exec('UPDATE mail_accounts SET is_active = 1 WHERE id = ' . $B);
+smt_ayar([], ['lojistik' => ['log@ornek.test']]);
+ok('kayıtlı seçim boşaltılmışsa daha önce eki taranmış kutular (defter)', siparis_mail_kutu_idleri($db) === [$A, $B], json_encode(siparis_mail_kutu_idleri($db)));
+audit_log_event('mail_account_update', 'mail_accounts', $A, ['siparis_tara' => '1'], ['siparis_tara' => '0']);
+ok('yönetici işareti kullanıp kaldırdıysa eski seçime DÖNÜLMEZ', siparis_mail_kutu_idleri($db) === [] && !siparis_mail_eski_secim_mi($db));
 $r = siparis_mail_baslat($db, 'lojistik', 4, 'DEPO1', ['simdi' => $SIMDI]);
 ok('işaretli kutu yoksa → 400 hesap + "Sipariş taramasına aç" yönlendirmesi', !$r['ok'] && $r['kod'] === 'hesap' && str_contains($r['mesaj'], 'Sipariş taramasına aç'), json_encode($r));
 $db->exec("UPDATE mail_accounts SET siparis_tara = 1 WHERE id = $A");

@@ -19,6 +19,7 @@ require_once __DIR__ . '/config/mail_imap.php';
 require_once __DIR__ . '/config/mail_mime.php';
 require_once __DIR__ . '/config/mail_sync.php';
 require_once __DIR__ . '/config/mail_view.php';
+require_once __DIR__ . '/config/siparis_mail.php';
 $auth_user = require_login();
 $pdo     = db();
 $v2 = mail_hesap_v2_mi($pdo);   // siparis_tara + imza kolonları
@@ -29,6 +30,8 @@ $uid      = (int)$auth_user['id'];
 $hazir    = mail_sema_hazir($pdo);
 $imzaVar  = mail_hesap_kolon_var($pdo, 'signature');
 $hatalar  = [];
+// v696: hiç işaret yokken eski seçimle taranan kutular (config/siparis_mail.php)
+$eskiKutular = $v2 && $hazir && siparis_mail_eski_secim_mi($pdo) ? siparis_mail_kutu_idleri($pdo) : [];
 
 $duzenleId = isset($_GET['duzenle']) ? (int)$_GET['duzenle'] : 0;
 $geriDon = 'mail_hesaplar.php' . ($duzenleId > 0 ? '?duzenle=' . $duzenleId : '');   // PRG hedefi: aynı düzenleme bağlamı
@@ -132,7 +135,7 @@ mail_assets();   // mail.css: hesap satırı mobil kart düzeni, durum rozetleri
                 <tr>
                     <td><?= h($a['label']) ?></td><td><?= h($a['email']) ?></td>
                     <td><?= (int)$a['is_active'] === 1 ? 'Aktif' : 'Pasif' ?></td>
-                    <?php if ($v2): ?><td><?= (int)($a['siparis_tara'] ?? 0) === 1 ? 'Sipariş taramasına açık' : 'Sipariş taramasına kapalı' ?></td><?php endif; ?>
+                    <?php if ($v2): ?><td><?= (int)($a['siparis_tara'] ?? 0) === 1 ? 'Sipariş taramasına açık' : (in_array((int)$a['id'], $eskiKutular, true) ? 'İşaretsiz — önceki ayarla taranıyor' : 'Sipariş taramasına kapalı') ?></td><?php endif; ?>
                     <td><div class="mail-hesap-eylem">
                         <a class="btn" href="mail_hesaplar.php?duzenle=<?= (int)$a['id'] ?>">Düzenle</a>
                         <form method="post">
@@ -220,7 +223,7 @@ mail_assets();   // mail.css: hesap satırı mobil kart düzeni, durum rozetleri
             <?php if ($v2): ?>
             <h3>Sipariş ve imza</h3>
             <div class="form-group"><label><input type="checkbox" name="siparis_tara" value="1"<?= !empty($f['siparis_tara']) ? ' checked' : '' ?>> Sipariş taramasına aç</label>
-                <p class="mail-ince" style="margin:4px 0 0">OGL / Frugro siparişleri bu kutudaki PDF / Excel eklerini otomatik okur (sipariş ayarlarında ayrıca kutu seçilmez).</p></div>
+                <p class="mail-ince" style="margin:4px 0 0">OGL / Frugro siparişleri bu kutudaki PDF / Excel eklerini otomatik okur (sipariş ayarlarında ayrıca kutu seçilmez).<?php if ($eskiKutular): ?> Şu an hiçbir kutu işaretli değil, önceki ayarda seçili kutular taranıyor; bir kutuyu işaretlediğinizde yalnız işaretli kutular taranır.<?php endif; ?></p></div>
             <?php if ($imzaVar): ?>
             <div class="form-group"><label>İmza</label><textarea name="signature" rows="4" maxlength="<?= MAIL_IMZA_MAX ?>" data-buyuk-harf="hayir"><?= $v('signature') ?></textarea></div>
             <?php endif; ?>

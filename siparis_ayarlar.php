@@ -219,6 +219,7 @@ $profilVeri = function (array $p): array {
         <fieldset class="sip-mail-hesaplar"><legend>Taranacak posta kutuları</legend>
           <?php if (mail_hesap_v2_mi($pdo)): /* v2: işaretli kutular OTOMATİK taranır, seçim yok (sahip kararı 2026-12-20) */ ?>
             <p class="sip-soluk">Mail Merkezi › Hesaplar'da <strong>"Sipariş taramasına aç"</strong> işaretli aktif kutuların hepsi otomatik taranır<?= can_mail('admin') ? ' (<a href="mail_hesaplar.php">Hesaplar</a>)' : '' ?>.</p>
+            <?php if (siparis_mail_eski_secim_mi($pdo)): ?><p class="sip-bilgi" role="note">Hiçbir kutu işaretlenmemiş; şimdilik önceki ayarda seçili kutular taranıyor. Kalıcı olması için bu kutularda "Sipariş taramasına aç" işaretlenmeli.</p><?php endif; ?>
             <?php if (!$mailHesaplar): ?><p class="sip-soluk">Sipariş taramasına açık posta kutusu yok — yönetici Mail Merkezi › Hesaplar'da "Sipariş taramasına aç" kutusunu işaretlemeli.</p><?php endif; ?>
             <?php foreach ($mailHesaplar as $mh): ?>
               <div class="sip-onay-satir">✓ <?= h($mh['label']) ?> <span class="sip-soluk">(<?= h($mh['email']) ?>)</span></div>

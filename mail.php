@@ -294,7 +294,7 @@ mail_assets();
             <div class="mail-oge-ust"><span class="mail-kim">→ <?= h(implode(', ', array_map(static fn($a) => $a['email'], $al['to'])) ?: '(alıcı yok)') ?></span><span class="mail-zaman"><?= h(mail_zaman_fmt($o['zaman'])) ?></span></div>
             <div class="mail-konu"><?= h($o['subject'] ?: '(konu yok)') ?></div>
             <div class="mail-oz"><span class="mail-durum mail-durum--<?= h($o['status']) ?>"><?= h($o['status'] === 'draft' ? 'Taslak' : ($durumEtiket[$o['status']] ?? $o['status'])) ?></span>
-                <?php if (!empty($o['last_error']) && in_array($o['status'], ['failed', 'unknown'], true)): ?> <span class="mail-hata-metin"><?= h($o['last_error']) ?></span><?php endif; ?>
+                <?php if (!empty($o['last_error']) && in_array($o['status'], ['failed', 'unknown', 'sent'], true)): ?> <span class="mail-hata-metin"><?= h($o['last_error']) ?></span><?php endif; ?>
                 <?php if (count($etiketler) > 1): ?><span class="mail-hesap-etiket"><?= h($etiketler[(int)$o['account_id']] ?? '') ?></span><?php endif; ?></div>
         </a>
         <?php endforeach; ?>
@@ -441,9 +441,13 @@ mail_assets();
             <dt>Kime</dt><dd><?= h($adresler($al['to'])) ?></dd>
             <?php if ($al['cc']): ?><dt>Cc</dt><dd><?= h($adresler($al['cc'])) ?></dd><?php endif; ?>
             <?php if ($al['bcc']): ?><dt>Bcc</dt><dd><?= h($adresler($al['bcc'])) ?></dd><?php endif; ?>
+            <?php if ($os === 'sent'): $gb = mail_outbox_gonderim_bilgisi($pdo, (int)$oPanel['id']); ?>
+                <?php if ($gb['yanit'] !== ''): ?><dt>Sunucu yanıtı</dt><dd><code><?= h($gb['yanit']) ?></code></dd><?php endif; ?>
+                <?php if ($gb['kopya'] !== null): ?><dt>Kopya</dt><dd><?= $gb['kopya'] ? 'Gönderilenler klasörüne yazıldı' : 'Gönderilenler klasörüne yazılamadı' ?></dd><?php endif; ?>
+            <?php endif; ?>
             <?php if ($oPanel['out_message_id'] && in_array($os, ['sent', 'unknown', 'sending', 'approved'], true)): ?><dt>Message-ID</dt><dd><code><?= h($oPanel['out_message_id']) ?></code></dd><?php endif; ?>
         </dl>
-        <?php if (!empty($oPanel['last_error']) && in_array($os, ['failed', 'unknown'], true)): ?><div class="mail-uyari"><?= h($oPanel['last_error']) ?></div><?php endif; ?>
+        <?php if (!empty($oPanel['last_error']) && in_array($os, ['failed', 'unknown', 'sent'], true)): ?><div class="mail-uyari"><?= h($oPanel['last_error']) ?></div><?php endif; ?>
         <div class="mail-metin"><?= nl2br(h((string)(($oPanel['body_out'] ?? '') !== '' ? $oPanel['body_out'] : $oPanel['body_tr']))) ?></div>
         <?php if ($os === 'approved' && $sendYetki): ?>
             <form method="post" class="mail-satir-form" data-tek-gonderim><?= $ortakAlan ?>
