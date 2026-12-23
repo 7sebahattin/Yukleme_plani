@@ -166,20 +166,74 @@ function siparis_mail_liste_ayir(mixed $girdi): array
     return array_values(array_filter(array_map('trim', $parcalar), static fn(string $s): bool => $s !== ''));
 }
 
+/** Kayıtlı ayardaki (hks_kv) posta kutusu seçimi — v2'de ekranda gösterilmez ama geri düşüş için SAKLANIR. @return list<int> */
+function siparis_mail_kayitli_secim(?array $j): array
+{
+    $h = [];
+    foreach ((array)($j['hesaplar'] ?? []) as $v) if (is_numeric($v) && (int)$v > 0) $h[(int)$v] = true;
+    return array_keys($h);
+}
+
+/**
+ * v696 — v2 şeması kurulduğunda TÜM kutular "Sipariş taramasına aç" işaretsiz başlar (siparis_tara = 0) ve eski seçim okunmazdı →
+ * tarama sessizce durdu. Yönetici işareti HİÇ kullanmadıysa (audit'te siparis_tara = 1 izi yok) eski düzen sürer:
+ *   OGL / Frugro ayarında kayıtlı seçim; o ayar boşaltılmışsa daha önce eki taranmış kutular (defter: audit 'siparis_mail_ek' / 'frugro_mail_ek').
+ * İşaret bir kez kullanıldıktan sonra yalnız işaret geçerlidir (işaretin kaldırılması taramayı kapatır). Audit okunamazsa → [] (fail-closed).
+ * @return list<int> aktif hesaplar
+ */
+function siparis_mail_eski_kutular(PDO $pdo): array
+{
+    try {
+        $st = $pdo->query("SELECT 1 FROM audit_log WHERE module = 'mail_accounts' AND action IN ('mail_account_create', 'mail_account_update')
+                           AND (new_values LIKE '%\"siparis_tara\":\"1\"%' OR old_values LIKE '%\"siparis_tara\":\"1\"%') LIMIT 1");
+        if ($st->fetchColumn() !== false) return [];
+        $ids = [];
+        foreach ([[SIPARIS_MAIL_KV_AYAR, 'siparis_mail', 'siparis_mail_ek'], ['frugro_mail_ayar', 'frugro_mail', 'frugro_mail_ek']] as [$anahtar, $modul, $eylem]) {
+            $secim = siparis_mail_kayitli_secim(siparis_mail_kv_oku($pdo, $anahtar));
+            if (!$secim) {
+                $q = $pdo->prepare('SELECT DISTINCT m.account_id FROM audit_log a JOIN mail_messages m ON m.id = a.record_id WHERE a.module = ? AND a.action = ?');
+                $q->execute([$modul, $eylem]);
+                $secim = array_map('intval', $q->fetchAll(PDO::FETCH_COLUMN));
+            }
+            foreach ($secim as $i) $ids[$i] = true;
+        }
+        if (!$ids) return [];
+        $aktif = array_map('intval', $pdo->query('SELECT id FROM mail_accounts WHERE is_active = 1 ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+        return array_values(array_filter($aktif, static fn(int $i): bool => isset($ids[$i])));
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * OGL + Frugro + cron taramasının okuyacağı posta kutuları — TEK KAYNAK. v2: işaretli aktif kutular; hiç işaretli yoksa eski seçim
+ * (siparis_mail_eski_kutular). v2 öncesi: tüm aktif kutular (ayardaki seçim ayrıca uygulanır).
+ * @return list<int>
+ */
+function siparis_mail_kutu_idleri(PDO $pdo): array
+{
+    $ids = mail_siparis_hesap_idleri($pdo);
+    return $ids || !mail_hesap_v2_mi($pdo) ? $ids : siparis_mail_eski_kutular($pdo);
+}
+
+/** v2'de işaretli kutu yok ve eski seçim mi kullanılıyor (ayar ekranları + Mail Hesapları bilgi notu). */
+function siparis_mail_eski_secim_mi(PDO $pdo): bool
+{
+    return mail_hesap_v2_mi($pdo) && !mail_siparis_hesap_idleri($pdo) && siparis_mail_eski_kutular($pdo) !== [];
+}
+
 /**
  * @return array{hesaplar:list<int>,gonderen:array<string,list<string>>} okunamayan/bozuk ayar → boş yapı (fail-closed).
  * Mail v2 şeması kuruluysa 'hesaplar' kayıttan OKUNMAZ: yöneticinin "Sipariş taramasına aç" işaretlediği aktif kutular
- * (mail_siparis_hesap_idleri) OTOMATİK taranır (sahip kararı 2026-12-20). v2 öncesi ayardaki kutu seçimi geçerlidir.
+ * (siparis_mail_kutu_idleri; hiç işaret yoksa eski seçim) OTOMATİK taranır (sahip kararı 2026-12-20). v2 öncesi ayardaki kutu seçimi geçerlidir.
  */
 function siparis_mail_ayar_oku(PDO $pdo): array
 {
-    $isaretli = mail_hesap_v2_mi($pdo) ? mail_siparis_hesap_idleri($pdo) : null;
+    $isaretli = mail_hesap_v2_mi($pdo) ? siparis_mail_kutu_idleri($pdo) : null;
     $bos = ['hesaplar' => $isaretli ?? [], 'gonderen' => array_fill_keys(array_keys(siparis_mail_turleri()), [])];
     $j = siparis_mail_kv_oku($pdo, SIPARIS_MAIL_KV_AYAR);
     if ($j === null) return $bos;
-    $h = [];
-    foreach ((array)($j['hesaplar'] ?? []) as $v) if (is_numeric($v) && (int)$v > 0) $h[(int)$v] = true;
-    $out = ['hesaplar' => $isaretli ?? array_keys($h), 'gonderen' => $bos['gonderen']];
+    $out = ['hesaplar' => $isaretli ?? siparis_mail_kayitli_secim($j), 'gonderen' => $bos['gonderen']];
     foreach (array_keys($out['gonderen']) as $t) {
         $l = [];
         // v381: kaldırılan 'fiyat' listesi (v378-v380) Sipariş listesine katılır — aynı gönderenden gelen PC kaybolmasın
@@ -196,18 +250,19 @@ function siparis_mail_ayar_oku(PDO $pdo): array
 
 /**
  * Ayar ekranı + otomatik tarama için seçilebilir (aktif) posta kutuları.
- * Mail v2 şeması (mail_hesap_v2_mi): YALNIZ yöneticinin "Sipariş taramasına aç" işaretlediği aktif hesaplar (siparis_tara = 1).
+ * Mail v2 şeması (mail_hesap_v2_mi): YALNIZ siparis_mail_kutu_idleri() ("Sipariş taramasına aç" işaretli aktif hesaplar; hiç işaret yoksa eski seçim).
  * @return list<array{id:int,label:string,email:string}>
  */
 function siparis_mail_hesaplar(PDO $pdo): array
 {
     try {
-        $kosul = mail_hesap_v2_mi($pdo) ? ' AND siparis_tara = 1' : '';
-        $r = $pdo->query('SELECT id, label, email FROM mail_accounts WHERE is_active = 1' . $kosul . ' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $kutular = siparis_mail_kutu_idleri($pdo);
+        $r = array_filter($pdo->query('SELECT id, label, email FROM mail_accounts WHERE is_active = 1 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+            static fn(array $x): bool => in_array((int)$x['id'], $kutular, true));
     } catch (Throwable $e) {
         return [];
     }
-    return array_map(static fn(array $x): array => ['id' => (int)$x['id'], 'label' => (string)$x['label'], 'email' => (string)$x['email']], $r);
+    return array_map(static fn(array $x): array => ['id' => (int)$x['id'], 'label' => (string)$x['label'], 'email' => (string)$x['email']], array_values($r));
 }
 
 /**
@@ -239,7 +294,9 @@ function siparis_mail_ayar_kaydet(PDO $pdo, array $girdi, int $uid): array
         if (count($l) > SIPARIS_MAIL_GONDEREN_MAX) return ['ok' => false, 'hata' => $m['etiket'] . ' için en çok ' . SIPARIS_MAIL_GONDEREN_MAX . ' gönderen adresi girilebilir.'];
         $gonderen[$tur] = array_keys($l);
     }
-    if (!siparis_mail_kv_yaz($pdo, SIPARIS_MAIL_KV_AYAR, ['hesaplar' => array_keys($hesaplar), 'gonderen' => $gonderen])) {
+    // v2: ekranda seçim yok → kayıtlı eski seçim KORUNUR (boş yazılırsa siparis_mail_eski_kutular geri düşüşü kaybolurdu)
+    $kayitli = $isaretli ? siparis_mail_kayitli_secim(siparis_mail_kv_oku($pdo, SIPARIS_MAIL_KV_AYAR)) : array_keys($hesaplar);
+    if (!siparis_mail_kv_yaz($pdo, SIPARIS_MAIL_KV_AYAR, ['hesaplar' => $kayitli, 'gonderen' => $gonderen])) {
         return ['ok' => false, 'hata' => 'Ayar kaydedilemedi (hks_kv tablosu yazılamadı).'];
     }
     siparis_audit('siparis_mail_ayar', null, null, ['hesap_sayisi' => $isaretli ? count($aktif) : count($hesaplar), 'gonderen_sayisi' => array_map('count', $gonderen)], $uid);
@@ -775,12 +832,12 @@ function siparis_mail_kullanici_adi(PDO $pdo, int $uid): string
 
 /**
  * Sipariş taramasının okuyabileceği hesaplar — taramayı KİMİN başlattığından bağımsız (sistem taraması; sipariş kullanıcısının
- * Mail Merkezi izni GEREKMEZ): mail_siparis_hesap_idleri() (v2: aktif + "Sipariş taramasına aç"; öncesi: tüm aktifler).
+ * Mail Merkezi izni GEREKMEZ): siparis_mail_kutu_idleri() (v2: aktif + "Sipariş taramasına aç", hiç işaret yoksa eski seçim; öncesi: tüm aktifler).
  * @return list<int>
  */
 function siparis_mail_tarama_kapsami(PDO $pdo, int $uid): array
 {
-    return mail_siparis_hesap_idleri($pdo);
+    return siparis_mail_kutu_idleri($pdo);
 }
 
 function siparis_mail_tarama_hesaplari(PDO $pdo, array $ayar, int $uid): array
@@ -912,7 +969,7 @@ function siparis_mail_adim(PDO $pdo, string $taramaId, int $uid, string $depo, a
         $saat = isset($opt['saat']) && is_callable($opt['saat']) ? $opt['saat'] : static fn(): float => microtime(true);
         $t0 = (float)$saat();
         $simdi = isset($opt['simdi']) ? (strtotime((string)$opt['simdi']) ?: time()) : time();
-        $gorunur = siparis_mail_tarama_kapsami($pdo, $uid);   // kullanıcıdan bağımsız (mail_siparis_hesap_idleri)
+        $gorunur = siparis_mail_tarama_kapsami($pdo, $uid);   // kullanıcıdan bağımsız (siparis_mail_kutu_idleri)
         $hesapIds = array_values(array_filter(array_map('intval', (array)$k['hesaplar']), static fn(int $i): bool => in_array($i, $gorunur, true)));
         $dustuMetin = siparis_mail_kapsam_metinleri($pdo)['dustu'];
         $beklenen = siparis_mail_turleri()[$k['tur']]['belgeler'];

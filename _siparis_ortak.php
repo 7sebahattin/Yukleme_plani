@@ -836,7 +836,7 @@ function sipui_mail_sonuc_html(PDO $pdo, array $son, array $hesapIds): string
     $mailler = [];
     $hesapIds = array_values(array_map('intval', $hesapIds));
     $kendi = $hesapIds;   // "Maili aç" yalnız izleyenin Mail Merkezi'nde görebildiği hesaplarda
-    $hesapIds = array_values(array_unique(array_merge($hesapIds, mail_siparis_hesap_idleri($pdo))));
+    $hesapIds = array_values(array_unique(array_merge($hesapIds, siparis_mail_kutu_idleri($pdo))));
     if ($mailIds && $hesapIds) {
         foreach (array_chunk($mailIds, 300) as $parca) {
             $st = $pdo->prepare('SELECT id, account_id, from_name, from_addr, subject, received_at FROM mail_messages WHERE id IN (' . implode(',', array_fill(0, count($parca), '?')) . ') AND account_id IN (' . implode(',', array_fill(0, count($hesapIds), '?')) . ')');

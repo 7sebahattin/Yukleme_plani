@@ -438,15 +438,15 @@ ok('v529 Ödemeler sayfası kesinti formu siparis_kesinti.php\'ye multipart POST
 
 echo "\n=== Mail şirket içi modeli (2026-12-20): sipariş taraması + Maili aç ===\n";
 $frgK = kod_oku('config/frugro_mail.php'); $ortK = kod_oku('_siparis_ortak.php'); $otoK = kod_oku('config/siparis_mail_oto.php');
-ok('tarama kapsamı TEK yardımcıda: siparis_mail_tarama_kapsami → mail_siparis_hesap_idleri (kullanıcıdan bağımsız)',
-    (bool)preg_match('/function siparis_mail_tarama_kapsami\(PDO \$pdo, int \$uid\): array\s*\{\s*return mail_siparis_hesap_idleri\(\$pdo\);\s*\}/', $sm));
+ok('tarama kapsamı TEK yardımcıda: siparis_mail_tarama_kapsami → siparis_mail_kutu_idleri (kullanıcıdan bağımsız)',
+    (bool)preg_match('/function siparis_mail_tarama_kapsami\(PDO \$pdo, int \$uid\): array\s*\{\s*return siparis_mail_kutu_idleri\(\$pdo\);\s*\}/', $sm) && str_contains($sm, '$ids = mail_siparis_hesap_idleri($pdo);'));
 ok('OGL + Frugro adım fonksiyonları kapsamı her adımda siparis_mail_tarama_kapsami ile yeniden hesaplar (kullanıcı görünürlüğü değil)',
     substr_count($sm, 'siparis_mail_tarama_kapsami($pdo, $uid)') >= 2 && str_contains($frgK, 'siparis_mail_tarama_kapsami($pdo, $uid)') && !str_contains($frgK, '$gorunur = mail_gorunur_hesap_idleri('));
-ok('ayar listesi + cron siparis_tara=1 hesaplarla sınırlı (siparis_mail_hesaplar)', str_contains($sm, "mail_hesap_v2_mi(\$pdo) ? ' AND siparis_tara = 1' : ''") && str_contains($otoK, 'siparis_mail_hesaplar($pdo)'));
-ok('işaretli kutular OTOMATİK: OGL + Frugro ayar_oku hesaplar = mail_siparis_hesap_idleri (v2)', substr_count($sm, '$isaretli = mail_hesap_v2_mi($pdo) ? mail_siparis_hesap_idleri($pdo) : null;') === 1
-    && str_contains($frgK, '$isaretli = mail_hesap_v2_mi($pdo) ? mail_siparis_hesap_idleri($pdo) : null;'));
-ok('"Maili aç" yalnız Mail Merkezi\'nde görene; değilse "Mail Merkezi izniniz yok" (OGL + Frugro sonuç kartı)', str_contains($ortK, 'Mail Merkezi izniniz yok') && str_contains($ortK, 'mail_siparis_hesap_idleri($pdo)')
-    && str_contains($frgK, 'Mail Merkezi izniniz yok') && str_contains($frgK, 'mail_siparis_hesap_idleri($pdo)') && !str_contains($ortK . $frgK, 'mail_kisisel_mi'));
+ok('ayar listesi + cron taranan kutularla sınırlı (siparis_mail_hesaplar)', str_contains($sm, '$kutular = siparis_mail_kutu_idleri($pdo);') && str_contains($otoK, 'siparis_mail_hesaplar($pdo)'));
+ok('işaretli kutular OTOMATİK: OGL + Frugro ayar_oku hesaplar = siparis_mail_kutu_idleri (v2)', substr_count($sm, '$isaretli = mail_hesap_v2_mi($pdo) ? siparis_mail_kutu_idleri($pdo) : null;') === 1
+    && str_contains($frgK, '$isaretli = mail_hesap_v2_mi($pdo) ? siparis_mail_kutu_idleri($pdo) : null;'));
+ok('"Maili aç" yalnız Mail Merkezi\'nde görene; değilse "Mail Merkezi izniniz yok" (OGL + Frugro sonuç kartı)', str_contains($ortK, 'Mail Merkezi izniniz yok') && str_contains($ortK, 'siparis_mail_kutu_idleri($pdo)')
+    && str_contains($frgK, 'Mail Merkezi izniniz yok') && str_contains($frgK, 'siparis_mail_kutu_idleri($pdo)') && !str_contains($ortK . $frgK, 'mail_kisisel_mi'));
 
 echo "\n";
 printf("%d geçti, %d başarısız\n", $pass, $fail);

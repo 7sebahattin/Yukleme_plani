@@ -277,12 +277,23 @@ $t = mail_outbox_taslak($db, gelen($A2, ['mid' => 'ap2@musteri.ru']), [$A2], $UI
 mail_outbox_onizle($db, $t['id'], [$A2], $UID, ['target_lang' => 'en']);
 $r = mail_outbox_onayla($db, $t['id'], [$A2], $UID, true, satir($t['id'])['content_hash'], ['smtp' => $smtpFab, 'imap' => function () { throw new MailImapException('connect', 'IMAP kapalı'); }, 'simdi' => $NOW]);
 ok('APPEND başarısız olsa da gönderim BAŞARILI kalır (geri alınmaz)', $r['ok'] && satir($t['id'])['status'] === 'sent' && auditSay('mail_send_append_failed') === 1);
+ok('v696: kopya yazılamadıysa kullanıcıya söylenir + ayrıntıda "yazılamadı"', str_contains($r['mesaj'], 'yazılamadı') && mail_outbox_gonderim_bilgisi($db, $t['id'])['kopya'] === false, $r['mesaj']);
 $say = count($IMAP->eklenen);
 $t = mail_outbox_taslak($db, gelen($A, ['mid' => 'ap3@musteri.ru']), $H, $UID, anahtar(), ['body_tr' => 'append kapalı', 'target_lang' => 'en']);
 $SMTP = new FakeSmtpStream(['user' => 'ceviri@asya.com', 'pass' => 'smtp-SIR-2']);
 mail_outbox_onizle($db, $t['id'], $H, $UID, ['target_lang' => 'en']);
 mail_outbox_onayla($db, $t['id'], $H, $UID, true, satir($t['id'])['content_hash'], ['smtp' => $smtpFab, 'imap' => $imapFab, 'simdi' => $NOW]);
 ok('append kapalı hesapta IMAP\'e hiç bağlanılmaz', count($IMAP->eklenen) === $say);
+$gb = mail_outbox_gonderim_bilgisi($db, $t['id']);
+ok('v696: sunucunun kabul yanıtı kaydedilir; kopya kapalıysa "yazıldı" denmez', $gb['yanit'] !== '' && $gb['kopya'] === null, json_encode($gb));
+ok('v696: sunucu yanıtından e-posta adresi ve sır temizlenir', mail_outbox_sunucu_yaniti("2.0.0 <a@ornek.test> kuyruk\r\n id=AB12") === '2.0.0 <***> kuyruk id=AB12');
+ok('v696: kopyayı kendisi yazan sağlayıcılar', mail_outbox_sunucu_kopyalar('smtp.gmail.com') && mail_outbox_sunucu_kopyalar('smtp.office365.com') && !mail_outbox_sunucu_kopyalar('mail.ornek.test') && !mail_outbox_sunucu_kopyalar('notgmail.com'));
+// bir alıcı kabul, biri ret → 'sent' ama reddedilen açıkça yazılır
+$smtpRed = fn(array $h) => new class { public function gonder(string $f, array $a, string $ham): array { return ['kabul' => [$a[0]], 'red' => ['reddedilen@ornek.test'], 'yanit' => '2.0.0 Ok: queued as K1']; } };
+$t = mail_outbox_taslak($db, gelen($A, ['mid' => 'red1@musteri.ru']), $H, $UID, anahtar(), ['body_tr' => 'kısmi ret', 'target_lang' => 'en']);
+mail_outbox_onizle($db, $t['id'], $H, $UID, ['target_lang' => 'en']);
+$r = mail_outbox_onayla($db, $t['id'], $H, $UID, true, satir($t['id'])['content_hash'], ['smtp' => $smtpRed, 'imap' => $imapFab, 'simdi' => $NOW]);
+ok('v696: kısmi ret → gönderildi + reddedilen alıcı mesajda ve kayıtta', $r['ok'] && str_contains($r['mesaj'], 'reddedilen@ornek.test') && str_contains((string)satir($t['id'])['last_error'], 'reddedilen@ornek.test'), json_encode($r));
 
 echo "\n=== 10. mail_web_post_isle (webmail ekranı uçları) + yetkiler ===\n";
 $ctx = fn(array $ek = []) => $ek + ['uid' => $UID, 'hesapIds' => $H, 'yonetici' => false, 'cevap' => true, 'send' => true, 'a' => 0, 'm' => $m1, 'o' => 0];
