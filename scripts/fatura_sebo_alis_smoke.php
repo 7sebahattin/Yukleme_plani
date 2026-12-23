@@ -168,6 +168,8 @@ $k = $kod('config/fatura_sebo_alis.php');
 ok('hiçbir tabloya yazma yok (SEBO aynası, cari, stok, fatura)', !preg_match('/\b(INSERT\s+INTO|UPDATE\s+`?[a-z_]+`?\s+SET|DELETE\s+FROM|REPLACE\s+INTO)\b/i', $k));
 ok('cari / stok çekirdeği çağrılmaz', !preg_match('/\b(cari_dekont|cari_hareket_ekle|stok_fis_kaydet|fatura_kaydet|fatura_iptal)\s*\(/', $k));
 ok('Firebird adaptörü yüklenmez', !preg_match('~sebo_firebird|SeboPdoOkuyucu~', $k));
-ok('sürüm v695 (APP_SURUM = sw.js önbelleği)', str_contains((string)file_get_contents($ROOT . '/config/helpers.php'), "define('APP_SURUM', 'v695')") && str_contains((string)file_get_contents($ROOT . '/sw.js'), "'yukleme-plani-v695'"));
+preg_match("/define\('APP_SURUM', 'v(\d+)'\)/", (string)file_get_contents($ROOT . '/config/helpers.php'), $sa);
+preg_match("/'yukleme-plani-v(\d+)'/", (string)file_get_contents($ROOT . '/sw.js'), $sb);
+ok('sürüm ≥ v695 (APP_SURUM = sw.js önbelleği)', (int)($sa[1] ?? 0) >= 695 && ($sa[1] ?? '') === ($sb[1] ?? null), json_encode([$sa[1] ?? null, $sb[1] ?? null]));
 
 siparis_test_bitir();
