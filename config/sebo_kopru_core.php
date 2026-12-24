@@ -32,7 +32,7 @@ require_once __DIR__ . '/sebo_ek_ayna_core.php'; // Ek aynalar: çek · dövizli
 require_once __DIR__ . '/sebo_maliyet_core.php'; // Maliyet tanımları aynası (maliyet: reçeteler + ortak tanımlar + güncel fiyatlar)
 require_once __DIR__ . '/sebo_gonderim_core.php'; // Faz 3: SEBO'ya gönderim kuyruğu (gonderim_al · gonderim_rezerv · gonderim_sonuc)
 require_once __DIR__ . '/sebo_duzeltme_core.php'; // v701: SEBO'daki var olan kaydı düzeltme
-require_once __DIR__ . '/sebo_palet_duzelt_kuyruk.php'; // v702: Palet Fişleri'nde Düzelt / Sil → SEBO
+require_once __DIR__ . '/sebo_palet_duzelt_kuyruk.php'; // v705: Palet Fişleri'nde Düzelt / Sil → SEBO
 require_once __DIR__ . '/sebo_yukleme_gonderim_core.php'; // araç yükleme gönderimi (taslak + hazırlık; kuyruk/köprü ucu sebo_gonderim_core ile ortak)
 
 const SEBO_KOPRU_GOVDE_AZAMI = 4_000_000;

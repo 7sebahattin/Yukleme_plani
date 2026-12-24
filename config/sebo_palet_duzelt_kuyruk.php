@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// config/sebo_palet_duzelt_kuyruk.php — Palet Fişleri'nde Düzelt / Sil → SEBO kuyruğu (v702, modül 'palet_duzelt'; include-only)
+// config/sebo_palet_duzelt_kuyruk.php — Palet Fişleri'nde Düzelt / Sil → SEBO kuyruğu (v705, modül 'palet_duzelt'; include-only)
 //
 // Akış: palet_fisleri.php kaydı bizde günceller → AYNI transaction'da SEBO aynasıyla fark çıkarılır (sebo_pd_fark) → sebo_duzeltmeler satırı +
 //   sebo_sync_jobs işi → ajan (1.17.0+) SEBO'daki fişi kilitleyip yazar (SeboPaletDuzeltYazici) → sonuç → sebo_pdz_birak.

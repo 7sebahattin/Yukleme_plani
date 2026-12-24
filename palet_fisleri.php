@@ -11,7 +11,7 @@ require_once __DIR__ . '/config/hizli_kart.php';       // v612: Ekle/Düzelt pen
 require_once __DIR__ . '/config/hizli_kart_ui.php';
 require_once __DIR__ . '/config/xlsx_export.php';
 require_once __DIR__ . '/config/kullanici_tercih.php';
-require_once __DIR__ . '/config/sebo_kopru_core.php';    // v702: SEBO'ya bağlı fişte Düzelt / Sil SEBO'ya da yazılır (sebo_palet_duzelt_kuyruk.php)
+require_once __DIR__ . '/config/sebo_kopru_core.php';    // v705: SEBO'ya bağlı fişte Düzelt / Sil SEBO'ya da yazılır (sebo_palet_duzelt_kuyruk.php)
 require_once __DIR__ . '/config/yerel_yukleme.php';     // v693: araç yüklemesine alınmış fiş silinmez
 $auth_user = require_login();
 if (!muhasebe_sayfa_can('palet_fisleri')) { forbidden(); }
@@ -196,7 +196,7 @@ function pf_islem_sebo(PDO $pdo, array $rows): array {
         return $rows; // SEBO tabloları yok / okunamıyor: audit_log bilgisi kalır
     }
     if ($map === []) return $rows;
-    $bekleyen = [];   // v702: SEBO'ya yazılmayı bekleyen düzeltmeler
+    $bekleyen = [];   // v705: SEBO'ya yazılmayı bekleyen düzeltmeler
     if (sebo_duzeltme_hazir($pdo)) {
         foreach (array_chunk(array_values(array_unique(array_map(static fn(array $a): int => (int)$a['sebo_ref'], $map))), 500) as $p) {
             foreach (sebo_duzeltme_acik_satirlar($pdo, SEBO_PDZ_MODUL, $p) as $x) $bekleyen[(int)$x['hedef_ref']] = true;
@@ -348,7 +348,7 @@ function pf_islem_kisa(array $y): string {
     return '';
 }
 /**
- * v702: SEBO'ya bağlı fişte satırın içerik izi. Düzelt penceresi açıkken SEBO'da (ya da başka kullanıcıda) değişen fişin üstüne eski
+ * v705: SEBO'ya bağlı fişte satırın içerik izi. Düzelt penceresi açıkken SEBO'da (ya da başka kullanıcıda) değişen fişin üstüne eski
  * değerler yazılmasın diye kaydederken karşılaştırılır. Bağsız fişte boş.
  */
 function pf_iz(array $y): string {
@@ -414,7 +414,7 @@ function pf_save_fields(int $id): void {
         $must_dokun = $has_mustahsil && !empty($_POST['mustahsil_duzenle']);
         if ($must_dokun) [$must_id, $must_ad] = pf_mustahsil_coz($pdo);
     }
-    $sebo = sebo_pdz_hedef($pdo, (int)$old['loading_record_id'], (int)($GLOBALS['auth_user']['id'] ?? 0));   // v702: null = yalnız bizde
+    $sebo = sebo_pdz_hedef($pdo, (int)$old['loading_record_id'], (int)($GLOBALS['auth_user']['id'] ?? 0));   // v705: null = yalnız bizde
     if ($sebo !== null) {
         pf_sebo_kilitle($pdo);
         $old = pf_get_row($id);
@@ -534,7 +534,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
             if ($_yyu !== null) throw new RuntimeException('Bu palet fişi #' . $_yyu . ' numaralı araç yükleme fişine alınmış. Silmeden önce o yüklemeden çıkarın.');
             $_seboUid = (int)($auth_user['id'] ?? 0);
             $_sebo = sebo_pdz_hedef($pdo, (int)$old['loading_record_id'], $_seboUid);
-            if ($_sebo !== null) {   // v702: SEBO'ya bağlı fişte Sil = SEBO'da İptal; satırlar iptal SEBO'dan gelince kalkar, o ana dek listede gizlidir
+            if ($_sebo !== null) {   // v705: SEBO'ya bağlı fişte Sil = SEBO'da İptal; satırlar iptal SEBO'dan gelince kalkar, o ana dek listede gizlidir
                 $stSay = $pdo->prepare('SELECT COUNT(*) FROM loading_pallets WHERE loading_record_id = ?');
                 $stSay->execute([(int)$old['loading_record_id']]);
                 if ((int)$stSay->fetchColumn() !== 1) throw new RuntimeException('Bu fişte birden çok ürün satırı var; tek satır silinemez. Fişin tamamı SEBO programından iptal edilmeli.');
@@ -715,7 +715,7 @@ $export = (string)($_GET['export'] ?? '');
 $pf_per_page = 250;
 $pf_page = max(1, (int)($_GET['sayfa'] ?? 1));
 
-/** v702: SEBO'da iptal edilmekte olan fişler listede görünmez. */
+/** v705: SEBO'da iptal edilmekte olan fişler listede görünmez. */
 function pf_gizli_sql(PDO $pdo): string {
     static $s = null;
     if ($s === null) { $g = sebo_pdz_gizli_kayitlar($pdo); $s = $g ? ' AND r.id NOT IN (' . implode(',', $g) . ')' : ''; }

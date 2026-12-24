@@ -337,7 +337,7 @@ ok('diğer alanlar aynı; palet bağları korundu; cari hareket ve satır sayıl
     && array_keys(array_diff_assoc($tabloSay(), $say1)) === ['GUNCE'], json_encode([array_diff_assoc($bosNull($once), $bosNull($son)), array_diff_assoc($tabloSay(), $say1)], JSON_UNESCAPED_UNICODE));
 ok('site eşitlendi', sebo_ye_plan_satirlari($db, [$yRef])[$yRef]['sofor'] === 'DÜZELTİLEN ŞOFÖR' && sebo_duzeltme_durumu($db, SEBO_DUZELTME_YUKLEME, $yRef) === null);
 
-echo "\n=== 9. Var olan palet fişini düzeltme + iptal (v702) ===\n";
+echo "\n=== 9. Var olan palet fişini düzeltme + iptal (v705) ===\n";
 $rR = (int)sebo_gonderim_fis_getir($db, $fR)['fis']['sebo_ref'];
 $rK = (int)sebo_gonderim_fis_getir($db, $fK)['fis']['sebo_ref'];
 $pfB = static fn(int $r): array => $fb(["SELECT * FROM IHRACATPALET WHERE REF = $r"])[0] ?? [];

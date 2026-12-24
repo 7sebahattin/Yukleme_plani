@@ -345,7 +345,7 @@ const SEBO_DUZELTME_TANIM = [
         'dorse'          => ['metin', 20, 'DORSE'],
         'sofor_not'      => ['metin', 20, 'SOFOR_NOT'],
     ],
-    // Palet fişi (v702 / ajan 1.17.0): başlık alanları; ürün satırları SEBO_PALET_DUZELT_DETAY. Yükü ve yazıcısı ayrıdır (aşağıda).
+    // Palet fişi (v705 / ajan 1.17.0): başlık alanları; ürün satırları SEBO_PALET_DUZELT_DETAY. Yükü ve yazıcısı ayrıdır (aşağıda).
     'palet_duzelt' => [
         'tarih'     => ['tarih', 0, 'TARIH'],
         'parti_no'  => ['metin', 20, 'PARTI_NO'],

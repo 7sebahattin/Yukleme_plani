@@ -73,7 +73,7 @@ SEBO_TEST_FDB=/yol/sebo_kopyasi.fdb php scripts/sebo_gonderim_kopya_testi.php
 
 Gerçek kopyanın geçici kopyasında 46/46: palet fişi, araç yükleme, var olan yüklemenin başlığını düzeltme (GUNCE dışında satır sayısı ve CARIHAREKET değişmedi, palet bağları korundu, tur 0,36 sn). Bulgular: belge no `PARAMS` sayacından alınmalı; pdo_firebird otomatik kayıt kapatılmazsa transaction geri alınmıyor. İkisi de düzeltildi.
 
-## 2026-12-24 (v702, ajan 1.17.0)
+## 2026-12-24 (v705, ajan 1.17.0)
 
 Test kopyasında (Firebird 2.5 dosyası `gbak` ile yedeklenip Firebird 3'e geri yüklendi) **51 / 51 geçti**. Yeni 9. bölüm: var olan palet fişini
 düzeltme ve iptal. Düzeltmede yalnız GUNCE'ye satır eklendi; iptalde detay satırlarını SEBO'nun kendi tetikleyicisi sildi; araca yüklü fiş reddedildi.

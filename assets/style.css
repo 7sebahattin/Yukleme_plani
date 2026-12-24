@@ -2000,20 +2000,25 @@ dialog.pm-dialog:not([open]) { display: none; }
 /* ── v700: Palet penceresi (_palet_pencere.php) ── */
 .pm-tartim { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
 .pm-tartim .pm-label > span { white-space: nowrap; }
+/* v703 (sahip isteği): tartım kutuları iki kat yüksek, yazı iki kat büyük */
+.pm-tartim input.num, .pm-tartim .pm-sonuc { height: 5.2rem; min-height: 5.2rem; font-size: 2rem; font-weight: 700; line-height: 1.1; }
 .pm-sonuc {
     display: flex; align-items: center; justify-content: flex-end;
     flex: 1 1 auto; padding: 0 10px; box-sizing: border-box;   /* boyu yandaki kutulardan alır */
     border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2);
     color: var(--text); font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
-.pm-sonuc-net { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+.pm-sonuc-net { border: 2px solid var(--success); background: var(--success-soft); color: var(--success); }
 .pm-palet .materials-block { margin: 14px 0 0; padding: 8px 10px; background: var(--surface-2); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); }
 .pm-palet .materials-block-head { margin-bottom: 0; gap: 8px; }
 .pm-hata { margin-top: 12px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger); font-size: .88rem; }
 @media (max-width: 480px) {
     .pm-tartim { gap: 6px; }
     .pm-tartim .pm-label { font-size: .74rem; }
-    .pm-tartim input, .pm-sonuc { padding-left: 6px; padding-right: 6px; }
+}
+@media (max-width: 767px) {
+    /* v703: dört kutu tek satırda; yazı ekrana göre küçülür ki 1.234,5 kesilmesin */
+    .pm-tartim input.num, .pm-tartim .pm-sonuc { padding-left: 5px; padding-right: 5px; font-size: min(2rem, 4.5vw); letter-spacing: -.02em; }
 }
 /* Yazarak aranan seçim kutusu (app.js aramaliSecim): <select> gizli değer deposudur */
 .arama-secim { position: relative; min-width: 0; }

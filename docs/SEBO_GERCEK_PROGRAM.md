@@ -7,7 +7,7 @@ kayıt sayıları. Yalnız okundu. Veritabanı Firebird 2.5'tir (ODS 11.2).
 
 | Sıra | SEBO ekranı | Tablo | Kayıt | Sitede |
 |---|---|---|---|---|
-| 1 | Palet Fişleri | IHRACATPALET / DETAY | 9192 | ayna + yeni fiş gönderimi (kapalı); düzeltme ve iptal gönderimi (v702, kapalı) |
+| 1 | Palet Fişleri | IHRACATPALET / DETAY | 9192 | ayna + yeni fiş gönderimi (kapalı); düzeltme ve iptal gönderimi (v705, kapalı) |
 | 2 | Araç Yükleme Fişleri | IHRACATYUKLEME / DETAY | 583 | ayna + yeni yükleme gönderimi (kapalı) |
 | 3 | Cari, stok, palet, ambalaj kartları | CARIKART · STOKKART · PALETTANIM · AMBALAJTANIM | 251 · 123 · 23 · 28 | yalnız eşleme için okunur |
 | 4 | Stok Giriş, Transfer Fişleri | STOKGIRISFISI · TRANSFERFISI | 443 · 2 | ayna |
@@ -41,7 +41,7 @@ SEBO'ya yeni belge yazan her yol sayacı aynı transaction'da artırmalıdır; y
 `IHRACATYUKLEMEDETAY` satırı UPDATE ya da DELETE edilince `_BU0` / `_BD0` tetikleyicisi palet fişinin `YUKLEME_REF` alanını boşaltır.
 Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden işaretler. Satır değişikliği başlık yazılmadan bitirilmemelidir.
 
-## Palet Fişleri'nden SEBO'ya düzeltme ve iptal (v702, ajan 1.17.0)
+## Palet Fişleri'nden SEBO'ya düzeltme ve iptal (v705, ajan 1.17.0)
 
 - SEBO fişine bağlı palet Palet Fişleri'nde düzeltilince değişen alanlar, silinince iptal, SEBO'ya kendiliğinden yazılır. Ek düğme yok.
 - Yazılanlar: tarih, parti no, müşteri, palet, palet darası, açıklama 1-2; satırda müstahsil, ürün, ambalaj, birim dara, adet, daralı, dara, safi.

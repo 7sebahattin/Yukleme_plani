@@ -156,7 +156,7 @@ function yy_uygun_kosul(PDO $pdo, int $haricYukleme = 0): array
         $w .= " AND NOT EXISTS (SELECT 1 FROM sebo_palet_bag _sb WHERE _sb.loading_record_id = r.id
             AND (_sb.durum IN ('silindi', 'iptal') OR COALESCE(_sb.yukleme_ref, 0) > 0))";
         require_once __DIR__ . '/sebo_kopru_core.php';
-        $gizli = sebo_pdz_gizli_kayitlar($pdo);   // v702: silinmiş, SEBO'da iptal edilmeyi bekleyen fişler
+        $gizli = sebo_pdz_gizli_kayitlar($pdo);   // v705: silinmiş, SEBO'da iptal edilmeyi bekleyen fişler
         if ($gizli) $w .= ' AND r.id NOT IN (' . implode(',', $gizli) . ')';
     } catch (PDOException $e) { /* eşleme tabloları yok */ }
     return [$w, $par];

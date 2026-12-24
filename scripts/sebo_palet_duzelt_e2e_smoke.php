@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/sebo_palet_duzelt_e2e_smoke.php — Palet Fişleri'nde Düzelt / Sil → SEBO, uçtan uca (v702, modül 'palet_duzelt')
+// scripts/sebo_palet_duzelt_e2e_smoke.php — Palet Fişleri'nde Düzelt / Sil → SEBO, uçtan uca (v705, modül 'palet_duzelt')
 //   GERÇEK palet_fisleri.php (alt süreç) → kuyruk → GERÇEK ajan + yazıcı → sentetik Firebird (SEBO tetikleyicileriyle) → ayna → eşleştirici.
 //   1 kapılar (anahtar kapalı = eski davranış; yetki; SEBO kullanıcısı) · 2 düzeltme · 3 kart değişimi · 4 çakışma · 5 ekran izi · 6 bekleyen iş
 //   · 7 karışık palet · 8 sil = SEBO'da İptal · 9 araca yüklenmiş · 10 yazıcı: geri alma. SEBO'ya bağlanmaz; veri uydurma.
