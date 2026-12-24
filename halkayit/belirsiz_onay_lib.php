@@ -150,7 +150,8 @@ function hks_belirsiz_gonderildi_say(PDO $db, array $t, array $tablolar, array $
   $kunyeGun = (string)(reset($secilen)['tarih'] ?? '');
   if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $kunyeGun) && $kunyeGun !== substr($zaman, 0, 10)) $zaman = $kunyeGun . ' 00:00:00';
   $kg = round($kg, 3);
-  $gid = 'g' . round(microtime(true) * 1000);
+  // Rastgele ek: yalnız milisaniye, aynı anda kapatılan iki taslağa AYNI id'yi verip sahte "künye yazılmış" 409'u üretiyordu.
+  $gid = 'g' . round(microtime(true) * 1000) . bin2hex(random_bytes(3));
   $kayit = [
     'yeniKunyeler' => $kunyeler, 'sonuclar' => $sonuclar, 'kopya' => hks_gonderim_kopyasi($veri),
     'gonderen' => (array)($deneme['gonderen'] ?? []), 'partiNo' => hks_taslak_parti_no($ortak), 'yurtDisi' => empty($ortak['yurtIci']),
