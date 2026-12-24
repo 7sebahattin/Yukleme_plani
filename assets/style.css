@@ -971,7 +971,8 @@ input.brut-kg    { background-color: #fff3e0 !important; }
 .ysg-duz { font-size: .72rem; font-weight: 500; color: var(--warn); }
 [data-palet-sec] { cursor: pointer; }
 @media (hover: hover) {
-    tr[data-palet-sec]:hover > td { background: var(--primary-soft); }
+    .view-table tbody tr[data-palet-sec]:hover > td { background: var(--primary-soft); }
+    tr[data-palet-sec]:hover > td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
     .view-card[data-palet-sec]:hover { border-color: var(--primary); }
 }
 /* Sağ sütun: Ürün Cinsi · Kasa Cinsi · Palet Tipi */

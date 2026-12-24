@@ -87,6 +87,16 @@ const ok = (ad, kosul, ek) => { kosul ? gecti++ : kaldi++; console.log((kosul ? 
     p.yanit = { ok: true };
     await Promise.all([p.waitForNavigation(), p.locator('#pmSave').click()]);
     ok(ad + 'başarılı kayıtta sayfa yenilenir', !await p.locator('#pmOverlay').isVisible());
+    // Satırdaki HER hücre (yalnız palet fişi numarası değil) pencereyi açar
+    const hucreler = p.locator('[data-palet-sec]:visible').first().locator(w >= 1024 ? 'td' : '.vc-head, .vc-grid > div, .vc-totals > div');
+    let acilan = 0;
+    const adet = await hucreler.count();
+    for (let i = 0; i < adet; i++) {
+      await hucreler.nth(i).click();
+      if (await p.locator('#pmOverlay').isVisible()) acilan++;
+      await p.locator('#pmClose').click();
+    }
+    ok(ad + 'satırdaki her hücre pencereyi açar', adet >= 8 && acilan === adet, { adet, acilan });
     // İkinci paletin kayıtlı Size / Cinsi değeri istekte korunur; satırın boş yerine tıklamak da açar
     await p.locator('[data-palet-sec]:visible').nth(1).click({ position: { x: 5, y: 5 } });
     ok(ad + 'satırın herhangi bir yeri pencereyi açar', (await p.locator('#pmTitle').textContent()).includes('1101'));
