@@ -97,10 +97,10 @@ if ($sekme === 'ayar' && $ayarCan) {
         . '<label>Ekleme kaydı USER_ACT <select name="user_act" data-buyuk-harf="hayir">';
     foreach (SEBO_YAZMA_USER_ACT_IZINLI as $ua) echo '<option value="' . h($ua) . '"' . ($ua === $ayar['user_act'] ? ' selected' : '') . '>' . h($ua) . '</option>';
     echo '</select></label><label>Belge no <select name="belge_kapsam">'
-        . '<option value="sube"' . ($ayar['belge_kapsam'] === 'sube' ? ' selected' : '') . '>Aynı şubedeki (aktarım dışı) en büyük + 1</option>'
-        . '<option value="tum"' . ($ayar['belge_kapsam'] === 'tum' ? ' selected' : '') . '>Tüm fişlerin en büyüğü + 1</option></select></label>'
+        . '<option value="sube"' . ($ayar['belge_kapsam'] === 'sube' ? ' selected' : '') . '>Şubenin SEBO sayacından</option>'
+        . '<option value="tum"' . ($ayar['belge_kapsam'] === 'tum' ? ' selected' : '') . '>Tüm fişlerin en büyüğünden sonra</option></select></label>'
         . '<label>Pilot: günlük en çok gönderim <input type="number" name="gunluk_sinir" min="0" max="1000" step="1" value="' . h($ayar['gunluk_sinir']) . '" data-buyuk-harf="hayir"> <small class="muted">0 = sınırsız; palet fişi ve araç yükleme ayrı sayılır · bugün ' . sebo_gonderim_bugun_sayisi($pdo) . ($yukHazir ? ' / ' . sebo_gonderim_bugun_sayisi($pdo, SEBO_GONDERIM_MODUL_YUKLEME) : '') . '</small></label>'
-        . '</div><p class="muted">Ajanın şu an bildirdiği veritabanı: <b>' . h($ajanDb !== '' ? $ajanDb : '(henüz bildirmedi — ajan 1.3.0 gerekir; araç yükleme için 1.5.0)') . '</b>. USER_ACT ve belge no kuralı test kopyasında SEBO programıyla açılan bir fişe bakılarak teyit edilmelidir.</p>'
+        . '</div><p class="muted">Ajanın şu an bildirdiği veritabanı: <b>' . h($ajanDb !== '' ? $ajanDb : '(henüz bildirmedi)') . '</b>. SEBO\'ya yazmak için köprü programı ' . h(SEBO_GONDERIM_ASGARI_AJAN) . ' ya da üstü olmalı' . (sebo_gonderim_ajan_eski($pdo) ? '; <b>bağlı olan daha eski, güncelleyin</b>' : '') . '.</p>'
         . '<button class="btn btn-primary" type="submit">Kaydet</button></form>';
 } elseif ($sekme === 'yukleme' || $sekme === 'yukleme_form') {
     // --- Araç yüklemeleri (config/sebo_yukleme_gonderim_ui.php) ---------------------

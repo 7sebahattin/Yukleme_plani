@@ -8710,5 +8710,6 @@ html[data-theme="dark"] .bkh-tablo .bkh-eksik { color: #fbbf24; }
     .pfs-suzgec input { font-size: 16px; }
 }
 
-/* v701: SEBO araç yüklemesi Kayıt Düzenle — SEBO'dan okunan salt okunur alanlar */
+/* v701: SEBO araç yüklemesi Kayıt Düzenle — SEBO alanları (salt okunur ya da yazılabilir) */
+.ypsf-baslik .grid label > .arama-secim { margin-top: 4px; }
 .ypsf-baslik .grid input[readonly], .ypsf-baslik .grid textarea[readonly] { background: var(--surface-2); color: var(--text); border-color: var(--border); box-shadow: none; cursor: default; resize: none; }

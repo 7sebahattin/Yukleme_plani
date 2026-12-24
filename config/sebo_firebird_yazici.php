@@ -5,8 +5,8 @@
 // Okuma adaptöründen (config/sebo_firebird.php, SeboSqlBekcisi = yalnız SELECT) AYRIDIR: ayrı sınıf, ayrı bağlantı.
 // - Sitede yüklenmez (sitede Firebird yok); ajan yalnız site "gönderim açık" dediğinde VE hedef veritabanı adı tutunca çağırır.
 // - Çalıştırılabilen SQL YALNIZ SEBO_YAZMA_SQL sabitindeki deyimlerdir (ad ile seçilir; serbest SQL yolu YOK):
-//   belge no hesabı (MAX + 1), REF ayırma (GEN_ID — SEBO'nun BEFORE INSERT tetikleyicisi verilen REF'i korur),
-//   başlık + detay INSERT, belge no çakışma sayımı. DELETE / DDL YOK; UPDATE yalnız kayıt düzeltmede (aşağıda).
+//   belge no (SEBO'nun PARAMS sayacından; sayaç aynı transaction'da 1 ilerletilir), REF ayırma (GEN_ID — SEBO'nun BEFORE INSERT tetikleyicisi verilen REF'i korur),
+//   başlık + detay INSERT, belge no çakışma sayımı. DELETE / DDL YOK; UPDATE yalnız kayıt düzeltmede (aşağıda) ve belge no sayacında.
 // - Kayıt düzeltme (SeboDuzeltYazici; ajan 1.16.0): var olan kaydın yalnız SEBO_DUZELTME_TANIM'daki alanları, tek sabit UPDATE ile.
 //   Kayıt tx İÇİNDE kilitlenip yeniden okunur; değişen alanın eski değeri SEBO'da artık farklıysa YAZILMAZ (çakışma, kalıcı hata).
 // - Araç yükleme (SeboYuklemeYazici): satırlar ÖNCE (BELGE_REF = ayrılan REF), başlık SONRA eklenir; böylece SEBO'nun KENDİ
@@ -26,6 +26,10 @@ require_once __DIR__ . '/sebo_gonderim_ortak.php';   // yük denetimi + karşıl
 
 /** Yazma yolunun çalıştırabildiği TÜM deyimler (başka SQL çalıştırılamaz). */
 const SEBO_YAZMA_SQL = [
+    // Belge no sayacı: SEBO yeni belgenin numarasını buradan alır (DEGER = SIRADAKİ numara; şube başına satır). Biz de ilerletmezsek
+    // SEBO bir sonraki belgeye bizimkiyle AYNI numarayı verir (gerçek kopyada doğrulandı, 2026-12-24).
+    'belge_sayac_kilitle' => 'SELECT REF, DEGER FROM PARAMS WHERE ADI = ? AND SUBE = ? WITH LOCK',
+    'belge_sayac_yaz'     => 'UPDATE PARAMS SET DEGER = ? WHERE REF = ?',
     'belge_max_sube' => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM IHRACATPALET WHERE SUBE_REF = ? AND TRN_SUBE_REF IS NULL',
     'belge_max_tum'  => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM IHRACATPALET',
     'belge_say_sube' => 'SELECT COUNT(*) AS N FROM IHRACATPALET WHERE BELGE_NO = ? AND SUBE_REF = ? AND TRN_SUBE_REF IS NULL',
@@ -116,6 +120,9 @@ abstract class SeboYaziciTaban implements SeboYazici
         try {
             $p = new PDO(sebo_dsn($this->ayar), $this->ayar['user'], $this->ayar['pass'], [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_CASE => PDO::CASE_UPPER,
+                // ŞART: pdo_firebird (PHP 8.3) otomatik kayıt açıkken beginTransaction içinde bile her deyimi ayrı ayrı kesinleştirir →
+                // rollBack hiçbir şeyi geri almaz, WITH LOCK kilidi hemen bırakılır. (Denendi, 2026-12-24.)
+                PDO::ATTR_AUTOCOMMIT => 0,
             ]);
             $p->setAttribute(PDO::FB_ATTR_DATE_FORMAT, '%Y-%m-%d');
             $p->setAttribute(PDO::FB_ATTR_TIMESTAMP_FORMAT, '%Y-%m-%d %H:%M:%S');
@@ -166,6 +173,23 @@ abstract class SeboYaziciTaban implements SeboYazici
         }
     }
 
+    /**
+     * Belge no: SEBO'nun şube sayacındaki sıradaki numara (geride kalmışsa $max + 1); sayaç aynı transaction'da bir sonrakine ilerletilir.
+     * Satır kilitlenir: aynı anda SEBO da numara alıyorsa kilit hatası (geri alınır, yeniden denenir).
+     */
+    final protected function belgeNoAl(string $param, int $sube, int $max): int
+    {
+        $r = $this->calistir('belge_sayac_kilitle', [$param, $sube]);
+        $d = trim((string)($r[0]['DEGER'] ?? ''));
+        if (count($r) !== 1 || !ctype_digit($d)) {
+            throw new SeboHata(SeboHata::SEMA, "SEBO'nun belge no sayacı okunamadı ($param, şube $sube). Hiçbir şey yazılmadı.");
+        }
+        $no = max((int)$d, $max + 1);
+        if ($no > SEBO_YAZMA_SINIR['belge_no_azami']) throw new SeboHata(SeboHata::SORGU, 'Belge no sınırı (999999) aşıldı.');
+        $this->calistir('belge_sayac_yaz', [(string)($no + 1), (int)$r[0]['REF']]);
+        return $no;
+    }
+
     final protected function txBaslat(): PDO
     {
         $pdo = $this->pdo();
@@ -196,7 +220,7 @@ abstract class SeboYaziciTaban implements SeboYazici
 
 /**
  * Palet fişi yazıcısı. Kendi bağlantısını açar (okuyucudan ayrı); yalnız SEBO_YAZMA_SQL deyimlerini çalıştırır.
- * Akış (yaz): tx başlat → belge no (MAX + 1) → REF ayır (GEN_ID) → $rezerv(ref, belge_no) geri çağrısı (site REF'i
+ * Akış (yaz): tx başlat → belge no (SEBO sayacı) → REF ayır (GEN_ID) → $rezerv(ref, belge_no) geri çağrısı (site REF'i
  * kaydeder; hata atarsa geri alınır, hiçbir şey yazılmaz) → başlık + detay INSERT → belge no çakışma sayımı → commit.
  */
 final class SeboPaletYazici extends SeboYaziciTaban
@@ -215,8 +239,7 @@ final class SeboPaletYazici extends SeboYaziciTaban
         try {
             $this->sayacDenetle(['sayac_palet', 'sayac_palet_dty', 'sayac_gunce']);
             $max = $y['belge_kapsam'] === 'tum' ? $this->calistir('belge_max_tum') : $this->calistir('belge_max_sube', [$b['sube_ref']]);
-            $belgeNo = (int)($max[0]['M'] ?? 0) + 1;
-            if ($belgeNo > SEBO_YAZMA_SINIR['belge_no_azami']) throw new SeboHata(SeboHata::SORGU, 'Belge no sınırı (999999) aşıldı.');
+            $belgeNo = $this->belgeNoAl('PALET_FISI_NO', (int)$b['sube_ref'], (int)($max[0]['M'] ?? 0));
             $ref = (int)($this->calistir('ref_ayir')[0]['R'] ?? 0);
             if ($ref <= 0) throw new SeboHata(SeboHata::SEMA, 'GEN_IHRACATPALET üreteci REF vermedi.');
             $rezerv($ref, $belgeNo);   // site REF'i kaydeder; atarsa aşağıda geri alınır (yazılmamış olur)
@@ -240,7 +263,7 @@ final class SeboPaletYazici extends SeboYaziciTaban
 /**
  * Araç yükleme yazıcısı (IHRACATYUKLEME + IHRACATYUKLEMEDETAY). Tek yükleme = tek transaction.
  * Akış: tx → her palet fişini SEBO'da yeniden oku ve yükle karşılaştır (var, iptal değil, tek ürün/ambalaj, başka yüklemede değil,
- * değerler aynı) → belge no (MAX + 1) → REF ayır → $rezerv → satırlar (BELGE_REF = REF) → başlık (SEBO tetikleyicisi palet fişlerini
+ * değerler aynı) → belge no (SEBO sayacı) → REF ayır → $rezerv → satırlar (BELGE_REF = REF) → başlık (SEBO tetikleyicisi palet fişlerini
  * işaretler) → denetim: belge no tekil, işaretli palet sayısı = satır sayısı, palet fişi başka yüklemede yok → commit.
  * Palet fişi uyuşmazlığı KALICI hata (taslak yenilenmeli); belge no / işaret çakışması geçici (kilit, yeniden denenir).
  */
@@ -260,8 +283,7 @@ final class SeboYuklemeYazici extends SeboYaziciTaban
             $this->sayacDenetle(['sayac_yukleme', 'sayac_yukleme_dty', 'sayac_gunce']);
             foreach ($y['detay'] as $d) $this->paletDenetle($d);
             $max = $y['belge_kapsam'] === 'tum' ? $this->calistir('yk_belge_max_tum') : $this->calistir('yk_belge_max_sube', [$b['sube_ref']]);
-            $belgeNo = (int)($max[0]['M'] ?? 0) + 1;
-            if ($belgeNo > SEBO_YAZMA_SINIR['belge_no_azami']) throw new SeboHata(SeboHata::SORGU, 'Belge no sınırı (999999) aşıldı.');
+            $belgeNo = $this->belgeNoAl('ARAC_YUKLEME_NO', (int)$b['sube_ref'], (int)($max[0]['M'] ?? 0));
             $ref = (int)($this->calistir('yk_ref_ayir')[0]['R'] ?? 0);
             if ($ref <= 0) throw new SeboHata(SeboHata::SEMA, 'GEN_IHRACATYUKLEME üreteci REF vermedi.');
             $rezerv($ref, $belgeNo);   // site REF'i kaydeder; atarsa geri alınır (yazılmamış olur)

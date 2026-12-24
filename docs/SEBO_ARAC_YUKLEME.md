@@ -68,7 +68,7 @@ Yerel araç yükleme taslağı → köprü ajanı → SEBO `IHRACATYUKLEME` + `I
 **Taslak = başlık + SEBO'da ZATEN OLAN palet fişlerinin seçimi.** Başlık bizim kartlarla girilir (müşteri, nakliyatçı (boş = SEBO 0), depo, şube; plaka/dorse boşluksuz, şoför, açıklamalar; Türkçe BÜYÜK HARF). Satırlar ELLE girilmez: gönderimde SEBO palet aynasından türetilir — SEBO'nun kendi kuralı (gerçek kopyada palet fişine bağlı 6007 satırın tamamı):
 
 - satır `STOK/AMBALAJ/PALET_REF/PLT_DARA/AMB_DARA/ADET/DARALI` = palet fişininki · `DARA = yuvarla(ADET × AMB_DARA + PLT_DARA)` (.5 yukarı, kayan nokta yok — `sebo_yukleme_dara`) · `SAFI = DARALI − DARA`
-- başlık `PALET/ADET/DARALI/DARA/SAFI` = satır toplamları · `BELGE_NO` = aynı şubedeki en büyük + 1 (ya da tümü; palet ayarıyla aynı) · `REF` = `GEN_IHRACATYUKLEME`
+- başlık `PALET/ADET/DARALI/DARA/SAFI` = satır toplamları · `BELGE_NO` = SEBO'nun şube sayacındaki sıradaki numara (`PARAMS`, `ADI='ARAC_YUKLEME_NO'`; v701 / ajan 1.16.0: sayaç aynı transaction'da 1 ilerletilir, yoksa SEBO sıradaki belgeye aynı numarayı verirdi) · `REF` = `GEN_IHRACATYUKLEME`
 
 **Gönderilemez (varsayım YOK):** müşteri/depo/şube/kullanıcı birincil SEBO eşlemesi yok · palet fişi aynada yok, iptal/silinmiş, SEBO'da zaten bir yüklemede (YUKLEME_REF ya da yükleme aynasında satır), başka bir yerel yükleme gönderiminde, birden çok ürün/ambalaj içeriyor, adet/daralı küsuratlı.
 
@@ -92,3 +92,16 @@ Yerel araç yükleme taslağı → köprü ajanı → SEBO `IHRACATYUKLEME` + `I
 **Kurulum (sahip):** (1) migrate.php › SEBO Köprüsü (✓ "Araç yükleme gönderim taslak tabloları"). (2) Köprü programını yeni paketle güncelleyin (ajan **1.5.0**). (3) SEBO Eşleme › **Depo** sekmesinde depoları eşleyin. (4) Anahtarı **palet fişi pilotu kabul edildikten sonra**, hedef = test kopyası adıyla açın.
 
 **Doğrulama:** `php scripts/sebo_yukleme_gonderim_smoke.php` — şema/ayar, dara kuralı, yük doğrulama + karşılaştırma, taslak, hazırlık (eşleme varsayımı yok), kuyruk + eski ajana iş verilmemesi, yetki kapıları ve **sentetik Firebird'e uçtan uca ajan yazımı** (gerçek tetikleyici mantığı: palet işaretleme + GUNCE 'AY'; yarışta hiçbir şey yazılmaz; rezerv ulaşmazsa geri alınır). Gerçek SEBO kopyasının yazılabilir test kopyasında yazıcı ayrıca denendi (2026-12-13): 3 palet → REF 749 / belge 512, tekrar okuma farksız, GUNCE'de 'AY' + palet fişleri için 'PF Degişti' (SEBO tetikleyicisi), aynı palet fişiyle ikinci deneme yazmadan reddedildi. Uçtan uca kabul testi (site + ajan + gerçek tetikleyiciler): `scripts/sebo_gonderim_kopya_testi.php`, sonuçlar `docs/SEBO_GONDERIM_TEST.md`.
+
+## Var olan yüklemenin başlığını düzeltme (v701, ajan 1.16.0)
+
+Sahip kararı (2026-12-24): iki sistem aynı veritabanını kullanıyormuş gibi çalışsın. Kayıt Düzenle'de (SEBO araç yüklemesi) **Güncelle**'ye basınca Genel Bilgiler / Nakliye Bilgileri değişikliği ayrı bir gönder düğmesi olmadan SEBO'ya yazılır.
+
+- **Akış:** `sebo_duzeltme_kaydet` → `sebo_duzeltmeler` satırı (yalnız değişen alanlar, eski → yeni) + `sebo_sync_jobs` (`modul = yukleme_duzelt`) → ajan `SeboDuzeltYazici` → tekrar okuma → ayna. Ajan almadan yapılan ikinci kaydetme ilkiyle birleşir. Bekleyen değer ekranlarda hemen görünür (`sebo_ye_plan_satirlari`).
+- **Alanlar:** `SEBO_DUZELTME_TANIM` (firma, tarih, parti no, depo, açıklama 1/2, nakliyatçı, şoför, telefon, plaka, dorse, şoför notu). Firma, yüklemenin ihracat faturası varsa (`FTR_REF > 0`) değişmez. Belge no, şube, döviz, fatura/bekleme ref, not salt okunur.
+- **İki taraf aynı anda değiştirirse:** kayıt SEBO'da kilitlenip yeniden okunur; aynı alan değişmişse üstüne YAZILMAZ, SEBO'daki kalır, kullanıcı formda ve Kayıt Görünümü'nde nedenini görür. Farklı alanlar değişmişse ikisi de kalır.
+- **Gecikme:** ajan turlar arasında `SEBO_KOPRU_HIZLI_SN` (5) saniyede bir SEBO günlüğünün (GUNCE) ve site kuyruğunun sonuna bakar (`hizliBak`, uç `bekleyen`); ilerlemişse hemen tur yapar.
+- **Kapılar:** yönetici anahtarı `duzeltme_acik` (VARSAYILAN KAPALI) + hedef veritabanı adı · içerik izni `ui.sebo.duzelt` (varsayılan kapalı) · kullanıcının SEBO karşılığı · kayıt kilitli / iptal / silinmiş değil. Kapalıysa kutular salt okunur ve nedeni yazar.
+- **pdo_firebird tuzağı:** `PDO::ATTR_AUTOCOMMIT => 0` verilmezse PHP 8.3 transaction içindeki her deyimi ayrı kesinleştirir; `rollBack` geri almaz, `WITH LOCK` tutmaz. 1.16.0 öncesi ajanda bu açık vardı; bu yüzden site yazma işini yalnız 1.16.0 ve üstüne verir (`SEBO_GONDERIM_ASGARI_AJAN`).
+- **Kurulum (sahip):** migrate.php › SEBO Köprüsü · köprü paketini 1.16.0'a güncelle · SEBO Eşleme › Kullanıcı · SEBO Gönderim › Ayarlar'da hedef veritabanı + "SEBO kayıtlarını buradan düzeltme açık".
+- **Test:** `php scripts/sebo_duzeltme_smoke.php` · `node scripts/sebo_duzeltme_ui_smoke.js` · `php scripts/yukleme_dugme_v686_smoke.php` · gerçek kopyada `scripts/sebo_gonderim_kopya_testi.php` bölüm 8.

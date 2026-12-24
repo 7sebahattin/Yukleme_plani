@@ -48,6 +48,20 @@ function sebo_gonderim_moduller(): array
     ] + array_fill_keys(array_keys(SEBO_DUZELTME_TANIM), ['tablo' => 'sebo_duzeltmeler', 'anahtar' => 'duzeltme_acik', 'audit' => 'sebo_duzeltme', 'etiket' => 'Kayıt düzeltme']);
 }
 
+/** SEBO'ya yazan işler yalnız bu ve üstü ajana verilir: öncekiler yarım kalan yazmayı geri alamıyor, belge no sayacını ilerletmiyordu. */
+const SEBO_GONDERIM_ASGARI_AJAN = '1.16.0';
+
+/** Bağlanan köprü programı yazmak için eski mi? (sürüm bilinmiyorsa hayır) */
+function sebo_gonderim_ajan_eski(PDO $pdo): bool
+{
+    try {
+        $s = trim((string)$pdo->query('SELECT ajan_surum FROM sebo_kopru WHERE id = 1')->fetchColumn());
+    } catch (PDOException) {
+        return false;
+    }
+    return $s !== '' && version_compare($s, SEBO_GONDERIM_ASGARI_AJAN, '<');
+}
+
 /** Tablosu kurulu modüller (kurulmamış modülün işi olamaz). @return list<string> */
 function sebo_gonderim_kurulu_moduller(PDO $pdo): array
 {
@@ -710,6 +724,7 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
     if (!sebo_gonderim_db_ayni($ajanDb, $ayar['hedef_db']) || !sebo_gonderim_db_ayni(sebo_gonderim_ajan_db($pdo), $ayar['hedef_db'])) {
         return ['isler' => [], 'neden' => $acik ? 'hedef_db' : 'kapali', 'hedef_db' => $ayar['hedef_db']];
     }
+    if (sebo_gonderim_ajan_eski($pdo)) return ['isler' => [], 'neden' => 'ajan_eski'];
     $istenen = is_array($veri['moduller'] ?? null) ? array_values(array_filter($veri['moduller'], 'is_string')) : [SEBO_GONDERIM_MODUL];
     // Kontrol (belirsiz; SEBO'ya YAZMAZ) anahtar kapalı modülde de yapılır; yeni yazma yalnız anahtarı açık modülde.
     $kontrolModul = array_values(array_intersect($bilinen, $istenen));

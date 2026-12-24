@@ -223,6 +223,42 @@ $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edi
 ok('v691 palet fişi kaydet: palet yerinde güncellenir, firma/parti SEBO değeriyle kalır', abs((float)$tek('SELECT brut_kg FROM loading_pallets WHERE id = ?', [(int)$_p3['id']]) - 960) < 0.001
     && $tek('SELECT parti_no FROM loading_records WHERE id = ?', [$r3]) === 'P-103' && $tek('SELECT firma FROM loading_records WHERE id = ?', [$r3]) !== 'BAŞKA' && $say('loading_pallets') === $palet0, (string)$g['hata']);
 
+echo "\n=== 7c. v701: başlık SEBO'ya yazılır (Kaydet) ===\n";
+$_yo = array_merge($_yt, ['muhasebe.sebo_yukleme_fisleri.read']);   // görür, düzeltemez
+$_yz = array_merge($_yo, ['ui.sebo.duzelt']);
+$_ac = static fn(array $perms, array $ek = []): string => (string)cari_t_istek($ek + ['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'get' => ['id' => (string)$h], 'perms' => $perms, 'admin' => false])['govde'];
+ok('anahtar kapalı: kutular salt okunur, nedeni yazar', !str_contains($_ac($_yz), 'data-sebo-yaz') && str_contains($_ac($_yz), 'yazma kapalı'));
+sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'DENEME.FDB', 'duzeltme_acik' => '1'], 1);
+ok('kullanıcı eşlemesi yok: salt okunur, nereden eşleneceğini söyler', !str_contains($_ac($_yz), 'data-sebo-yaz') && str_contains($_ac($_yz), 'SEBO Eşleme › Kullanıcı'));
+$db->exec("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES ('kullanici', 'SEBOKUL1', 'users', 1, 1)");
+ok('izni olmayan rol: salt okunur', !str_contains($_ac($_yo), 'data-sebo-yaz') && str_contains($_ac($_yo), 'yetkiniz yok'));
+$gv = $_ac($_yz);
+$_kutular = preg_match_all('/name="sebo_yeni\[([a-z0-9_]+)\]"/', $gv, $_m) ? $_m[1] : [];
+ok('izinli rol: 11 alan yazılabilir; faturalı yüklemede firma kilitli; Belge No / Şube / Fatura Ref salt okunur', count($_kutular) === 11 && !in_array('cari_ref', $_kutular, true)
+    && $_alan($gv, 'firma') === 'ÖRNEK İHRACAT LTD' && $_alan($gv, 'belge_no') === '1404' && $_alan($gv, 'ftr_ref') === '7001', json_encode($_kutular));
+ok('nakliye şirketi ve depo yazarak seçilir (data-arama), kayıttaki değer seçili', preg_match('/<select name="sebo_yeni\[nakliyatci_ref\]"[^>]*data-arama>.*?<option value="13" selected>/s', $gv) === 1
+    && preg_match('/<select name="sebo_yeni\[depo_ref\]"[^>]*data-arama>.*?<option value="61" selected>/s', $gv) === 1);
+preg_match_all('/name="sebo_eski\[([a-z0-9_]+)\]" value="([^"]*)"/', $gv, $_m);
+$_eski = array_combine($_m[1], array_map(static fn($x) => html_entity_decode($x, ENT_QUOTES), $_m[2]));
+$_kay = static fn(array $yeni, array $perms): array => cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'perms' => $perms, 'admin' => false,
+    'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h, 'sebo_eski' => $_eski, 'sebo_yeni' => $yeni + $_eski]]);
+$_dzSay = static fn(): int => $say('sebo_duzeltmeler');
+$g = $_kay(['sofor' => 'izinsiz'], $_yo);
+ok('izinsiz istek: hiçbir şey kuyruğa girmez, neden yazılır', $_dzSay() === 0 && str_contains((string)$g['govde'], 'yetkiniz yok'));
+$g = $_kay(['parti_no' => 'ON ALTI KARAKTERLİ PARTİ'], $_yz);
+ok('SEBO sınırını aşan değer: hata, yazılan kutuda kalır, kuyruğa girmez', $_dzSay() === 0 && str_contains((string)$g['govde'], 'en çok 15 karakter') && str_contains((string)$g['govde'], 'value="ON ALTI KARAKTERLİ PARTİ"'), (string)$g['hata']);
+$g = $_kay([], $_yz);
+ok('değişiklik yoksa kuyruğa iş girmez', $_dzSay() === 0 && ($g['flash']['type'] ?? '') === 'success' && !str_contains((string)$g['flash']['msg'], 'SEBO'), json_encode($g['flash'], JSON_UNESCAPED_UNICODE) . $g['hata']);
+$g = $_kay(['sofor' => 'yeni ışık şoför', 'nakliyatci_ref' => '11', 'cari_ref' => '12'], $_yz);
+$_yk = json_decode((string)$tek('SELECT gonderim_yuku FROM sebo_duzeltmeler ORDER BY id DESC LIMIT 1'), true);
+ok('kaydet: değişen alanlar BÜYÜK HARF kuyruğa girer; faturalı yüklemede firma isteği yok sayılır', array_keys($_yk['degisen'] ?? []) === ['nakliyatci_ref', 'sofor'] && $_yk['degisen']['sofor']['yeni'] === 'YENİ IŞIK ŞOFÖR'
+    && $_yk['hedef_ref'] === 904 && str_contains((string)$g['flash']['msg'], 'Şoför Adı'), json_encode([$_yk, $g['flash']], JSON_UNESCAPED_UNICODE));
+$gv = $_ac($_yz);
+$_gr = (string)cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['sebo' => '904'], 'admin' => true])['govde'];
+ok('yeni değer formda ve Kayıt Görünümü\'nde hemen görünür, "bekliyor" yazar', str_contains($gv, 'value="YENİ IŞIK ŞOFÖR"') && str_contains($gv, 'yazılmayı bekliyor') && str_contains($_gr, 'YENİ IŞIK ŞOFÖR') && str_contains($_gr, 'yazılmayı bekliyor'));
+$db->exec("DELETE FROM sebo_duzeltmeler"); $db->exec("DELETE FROM sebo_sync_jobs WHERE modul = 'yukleme_duzelt'");
+sebo_gonderim_ayar_kaydet($db, ['duzeltme_acik' => '0'], 1);
+
 echo "\n=== 7a. v700: satıra tıklayınca palet penceresi ===\n";
 $_uc = static fn(array $post, array $ek = []): array => cari_t_istek($ek + ['on_yukle' => ['role_data_scope.php'], 'dosya' => 'yukleme_palet_kaydet.php', 'post' => $post + ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h], 'perms' => $_yt]);
 $_al = static fn(int $id): array => (array)$db->query('SELECT * FROM loading_pallets WHERE id = ' . $id)->fetch();

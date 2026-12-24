@@ -15,6 +15,7 @@ declare(strict_types=1);
 
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
+require_once __DIR__ . '/sebo_kopru_core.php';
 require_once __DIR__ . '/sebo_gonderim_core.php';
 
 const SEBO_DUZELTME_YUKLEME = 'yukleme_duzelt';
@@ -148,6 +149,7 @@ function sebo_duzeltme_durumu(PDO $pdo, string $modul, int $ref): ?array
 {
     if (!sebo_duzeltme_hazir($pdo)) return null;
     if (sebo_duzeltme_acik_satirlar($pdo, $modul, [$ref])) {
+        if (sebo_gonderim_ajan_eski($pdo)) return ['tur' => 'error', 'metin' => 'Son düzeltmeniz SEBO\'ya yazılamıyor: köprü programı eski. Yönetici SEBO Eşleme › Köprü sekmesinden yeni paketi (' . SEBO_GONDERIM_ASGARI_AJAN . ') kurunca kendiliğinden yazılır.'];
         return ['tur' => 'info', 'metin' => 'Son düzeltmeniz SEBO\'ya yazılmayı bekliyor. Köprü programı açıksa birkaç saniye sürer.'];
     }
     $st = $pdo->prepare('SELECT * FROM sebo_duzeltmeler WHERE modul = ? AND hedef_ref = ? AND durum <> ? ORDER BY id DESC LIMIT 1');

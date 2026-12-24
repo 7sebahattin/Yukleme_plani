@@ -301,6 +301,8 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     $ddl = "CREATE DATABASE '$fdb' DEFAULT CHARACTER SET WIN1254;\n"
         . "CREATE GENERATOR GEN_IHRACATPALET;\nCREATE GENERATOR GEN_IHRACATPALETDETAY;\nCREATE GENERATOR GEN_IHRACATYUKLEME;\nCREATE GENERATOR GEN_IHRACATYUKLEMEDETAY;\nCREATE GENERATOR GEN_GUNCE_ID;\n"
         . "SET GENERATOR GEN_IHRACATYUKLEME TO 748;\nSET GENERATOR GEN_IHRACATYUKLEMEDETAY TO 5000;\n"
+        . "CREATE TABLE PARAMS (REF INTEGER NOT NULL PRIMARY KEY, ADI VARCHAR(40), SUBE SMALLINT, DEGER VARCHAR(100));\n"
+        . "INSERT INTO PARAMS VALUES (1, 'ARAC_YUKLEME_NO', 1, '511');\nINSERT INTO PARAMS VALUES (2, 'ARAC_YUKLEME_NO', 3, '9001');\nCOMMIT;\n"
         . "CREATE TABLE IHRACATPALET (REF INTEGER NOT NULL PRIMARY KEY, TARIH DATE, BELGE_NO NUMERIC(6,0), PARTI_NO VARCHAR(20),"
         . " CARI_REF INTEGER, PALET_REF INTEGER, PLT_DARA NUMERIC(12,4), ACIKLAMA VARCHAR(80), YUKLEME_REF INTEGER, SUBE_REF INTEGER,"
         . " USER_NAME CHAR(10), USER_ACT CHAR(10), USER_TIME TIMESTAMP, TRN_SUBE_REF INTEGER, ACIKLAMA2 VARCHAR(80));\n"
@@ -441,6 +443,9 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
         $fbSorgu(["SELECT BELGE_TIPI, BELGE_REF, USER_NAME, USER_ACT FROM GUNCE WHERE BELGE_TIPI = 'AY' ORDER BY REF"]));
     ok('GUNCE\'ye SEBO tetikleyicisiyle \'AY 749 SEBOKUL1 Eklendi\' kaydı düştü', in_array('AY 749 SEBOKUL1 Eklendi', $gc, true), json_encode($gc, JSON_UNESCAPED_UNICODE));
     ok('ajan günlüğünde belge no + REF, sır yok', (bool)array_filter($loglar, fn($m) => str_contains($m, 'Araç yükleme iş #') && str_contains($m, 'belge no 511, REF 749')) && !array_filter($loglar, fn($m) => str_contains($m, $anahtar)));
+
+    ok('SEBO belge no sayacı da ilerledi (512): SEBO\'nun kendi sıradaki yüklemesi aynı numarayı almaz; başka şubeninki aynı',
+        array_map('trim', array_column($fbSorgu(["SELECT DEGER FROM PARAMS WHERE ADI = 'ARAC_YUKLEME_NO' ORDER BY SUBE"]), 'DEGER')) === ['512', '9001']);
 
     // Yarış: taslak hazırlandıktan sonra SEBO'da biri 12103'ü başka yüklemeye koyar → ajan yazmadan önce SEBO'yu yeniden okur, YAZMAZ.
     $yR = sebo_yukleme_gonderim_kaydet($db, 0, sebo_yukleme_gonderim_girdi($form(['parti_no' => 'YARIS'], ['12103'])), 1);
