@@ -82,6 +82,14 @@ try {
             if (!empty($s['ok'])) $geri = $turSayfa . '?id=' . (int)$s['id'];
             stok_cevap($s, $geri, !empty($s['tekrar']) ? 'Fiş zaten kaydedilmişti' : 'Fiş kaydedildi', $json);
 
+        case 'fis_duzelt':
+            stok_kapi('create');
+            stok_kapi('delete');
+            $s = sebo_sg_duzelt($pdo, $id, $P, $uid);
+            $turSayfa = stok_fis_turleri()[(string)($P['tur'] ?? '')]['sayfa'] ?? 'stok_giris_fisleri.php';
+            if (!empty($s['ok'])) $geri = $turSayfa . '?id=' . (int)$s['id'];
+            stok_cevap($s, $geri, 'Fiş güncellendi', $json);
+
         case 'fis_iptal':
             stok_kapi('delete');
             $s = sebo_sg_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid) ?? stok_fis_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);   // fiş SEBO'daysa önce orada iptal

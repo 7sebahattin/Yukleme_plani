@@ -125,7 +125,7 @@ $tur();
 $yeniId = (int)$bag(201)['fis_id']; $f = $bfis($yeniId); $e = $bfis($eskiId);
 ok('SEBO\'da düzeltilen fiş: yeni hâl geçerli, eski sürüm iptal, evrak no korunur', $yeniId !== $eskiId && $f['satirlar'][0]['milli'] === 900000 && $e['durum'] === 'iptal' && $e['iptal_neden'] === STOK_FIS_ESKI_SURUM && $f['evrak_no'] === 'EVRAK-1', $goster([$bag(201), $e['iptal_neden'] ?? '', $f['evrak_no'] ?? '']));
 ok('stok yeni hâle eşit', $mik('Merkez Depo', $URUN) - $m0[0] === -650000 && $mik('Şube Depo', $URUN) - $m0[1] === 650000);
-ok('eski sürüm güncel fişe bağlanır', ($du($eskiId)['link'] ?? 0) === $yeniId, $goster($du($eskiId)));
+ok('eski sürüm güncel fişe bağlanır', stok_fis_guncel_id($db, $bfis($eskiId)) === $yeniId);
 $sebo("UPDATE TRANSFERFISI SET USER_ACT = 'İptal', USER_TIME = CURRENT_TIMESTAMP WHERE REF = 202;\n");
 $tur();
 ok('SEBO\'da iptal → bizde iptal, stok geri', $bfis((int)$bag(202)['fis_id'])['durum'] === 'iptal' && $bag(202)['durum'] === 'iptal' && $mik('Merkez Depo', $URUN) - $m0[0] === -900000);
@@ -223,6 +223,29 @@ ok('SEBO sayacı gerideyse yazılmaz; fişte neden ve "Yeniden dene"', ($du($y)[
 $sebo("ALTER SEQUENCE GEN_TRANSFERFISI RESTART WITH 900;\n");
 $istek('sebo_stok_giris_kaydet.php', ['islem' => 'gonder', 'id' => (string)$y]); $tur();
 ok('yeniden denenince yazılır', (int)($bagF($y)['sebo_ref'] ?? 0) === 901, $goster([$du($y), array_slice($loglar, -2)]));
+
+echo "\n=== 8b. Bizde Düzelt ===\n";
+$duz = static fn(int $id, array $ek = [], array $satir = []): array => $istek('stok_kaydet.php', $formu($ek + ['islem' => 'fis_duzelt', 'id' => (string)$id], $satir));
+$tur(); $a0 = $adet(); $no0 = $bfis($y)['fis_no']; $sr = (int)$sdet(901)[0]['REF']; $m1 = [$mik('Merkez Depo', $URUN), $mik('Şube Depo', $URUN)];
+$r = $duz($y, ['aciklama' => 'DÜZELDİ'], ['kart_id' => [(string)$URUN], 'miktar' => ['1.300'], 'birim' => ['kg'], 'lot' => ['L-9'], 'satir_aciklama' => ['']]);
+$y2 = (int)($r['j']['id'] ?? 0);
+ok('düzeltilen transfer: aynı numara, tek SEBO işi', $y2 > $y && $bfis($y2)['fis_no'] === $no0 && $bfis($y)['iptal_neden'] === STOK_FIS_DUZELTILDI && $is() === 1, mb_substr($r['govde'], 0, 500));
+$tur(); $b = $sfis(901); $d = $sdet(901);
+ok('SEBO\'da aynı fiş düzeldi: satır yerinde, çıkan satır silindi', $adet() === $a0 && $b['ACIKLAMA'] === 'DÜZELDİ' && $b['USER_ACT'] === SEBO_DUZELTME_USER_ACT && count($d) === 1 && (int)$d[0]['REF'] === $sr && (float)$d[0]['MIKTAR'] === 1300.0, $goster([$b, $d, array_slice($loglar, -4)]));
+ok('stok iki depoda yeni miktara göre', $mik('Merkez Depo', $URUN) - $m1[0] === -50000 && $mik('Şube Depo', $URUN) - $m1[1] === 50000);
+$n = $say(); $tur(); $tur();
+ok('geri okununca yeni sürüm açılmaz', $say() === $n && $bag(901)['durum'] === 'esit' && (int)$bag(901)['fis_id'] === $y2, $goster($bag(901)));
+$r = $duz($y2, ['depo' => 'Şube Depo', 'hedef_depo' => 'Merkez Depo']);
+ok('SEBO\'da karşılığı olmayan şubeyle düzeltilemez; iki tarafta da değişmez', empty($r['j']['ok']) && str_contains((string)($r['j']['hata'] ?? ''), 'burada da değişmedi') && (int)$bag(901)['fis_id'] === $y2 && $bfis($y2)['durum'] === 'gecerli' && $is() === 0, mb_substr($r['govde'], 0, 400));
+$sql("INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad) VALUES ('sube', '52', 52, '', 'SEBO ŞUBE 52')");
+$sql("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES ('sube', '52', 'depolar', ?, 1)", [$SUBE]);
+$r = $duz($y2, ['depo' => 'Şube Depo', 'hedef_depo' => 'Merkez Depo']); $y3 = (int)($r['j']['id'] ?? 0);
+$sebo("UPDATE TRANSFERFISI SET ACIKLAMA = 'SEBODA', USER_ACT = 'Degişti', USER_TIME = CURRENT_TIMESTAMP WHERE REF = 901;\n");
+$tur(); $tur(); $g = (int)$bag(901)['fis_id'];
+ok('SEBO\'da da değişen fişte SEBO\'daki hâl kalır, kullanıcıya söylenir', $g !== $y3 && $bfis($g)['aciklama'] === 'SEBODA' && $bfis($g)['depo'] === 'Merkez Depo' && str_contains($du($g)['neden'] ?? '', 'değişti'), $goster([$bag(901), $du($g)]));
+$istek('sebo_stok_giris_kaydet.php', ['islem' => 'tamam', 'id' => (string)$g, 'duzeltme' => (string)($du($g)['tamam'] ?? 0)]);
+$duz($g, ['depo' => 'Şube Depo', 'hedef_depo' => 'Merkez Depo']); $tur();
+ok('depolar ters çevrildi: SEBO\'da da', (int)$sfis(901)['GONDEREN_DEPO_REF'] === 62 && (int)$sfis(901)['ALAN_DEPO_REF'] === 61 && (int)$sfis(901)['GONDEREN_SUBE_REF'] === 52 && (int)$sfis(901)['SUBE_REF'] === 51 && count($sdet(901)) === 2 && $bag(901)['durum'] === 'esit', $goster([$sfis(901), $bag(901)]));
 
 echo "\n=== 9. Ekran ===\n";
 $r = $istek('transfer_fisleri.php', [], ['get' => ['id' => (string)$yeniId]]);

@@ -50,16 +50,17 @@ function sebo_gonderim_moduller(): array
 
 /** SEBO'ya yazan işler yalnız bu ve üstü ajana verilir: öncekiler yarım kalan yazmayı geri alamıyor, belge no sayacını ilerletmiyordu. */
 const SEBO_GONDERIM_ASGARI_AJAN = '1.16.0';
+const SEBO_STOK_FIS_DUZELT_AJAN = '1.22.0';   // stok giriş / transfer fişini düzeltebilen (islem 'duzelt') ilk köprü sürümü
 
 /** Bağlanan köprü programı yazmak için eski mi? (sürüm bilinmiyorsa hayır) */
-function sebo_gonderim_ajan_eski(PDO $pdo): bool
+function sebo_gonderim_ajan_eski(PDO $pdo, string $enAz = SEBO_GONDERIM_ASGARI_AJAN): bool
 {
     try {
         $s = trim((string)$pdo->query('SELECT ajan_surum FROM sebo_kopru WHERE id = 1')->fetchColumn());
     } catch (PDOException) {
         return false;
     }
-    return $s !== '' && version_compare($s, SEBO_GONDERIM_ASGARI_AJAN, '<');
+    return $s !== '' && version_compare($s, $enAz, '<');
 }
 
 /** Tablosu kurulu modüller (kurulmamış modülün işi olamaz). @return list<string> */
@@ -806,6 +807,7 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
             if ($j['durum'] === SeboIsDurumu::TEKRAR_DENE && strtotime((string)$j['guncelleme']) > $simdi - SEBO_GONDERIM_TEKRAR_SN * max(1, (int)$j['deneme'])) continue;
             $modul = (string)$j['modul'];
             $yuk = $yukGetir($modul, (int)$j['yerel_id']);
+            if (in_array($modul, ['stok_giris', 'transfer'], true) && ($yuk['islem'] ?? '') === 'duzelt' && sebo_gonderim_ajan_eski($pdo, SEBO_STOK_FIS_DUZELT_AJAN)) continue;   // eski köprü düzeltmeyi bilmez: iş yenisini bekler
             $pdo->beginTransaction();
             try {
                 if ($yuk === null) {
