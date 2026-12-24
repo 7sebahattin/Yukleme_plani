@@ -1653,7 +1653,7 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
         <?php endforeach; ?>
       <?php endif; ?>
     </p>
-    <?php $speHazir = sebo_pe_hazir($pdo) && sebo_ye_hazir($pdo) && sebo_py_hazir($pdo) && syk_hazir($pdo) && yy_hazir($pdo); ?>
+    <?php $speHazir = sebo_pe_hazir($pdo) && sebo_ye_hazir($pdo) && sebo_py_hazir($pdo) && sebo_yn_hazir($pdo) && syk_hazir($pdo) && yy_hazir($pdo); ?>
     <p style="font-weight:600;color:<?= $speHazir ? '#1f9d55' : '#c0392b' ?>;"><?= $speHazir ? '✓ Eşleme tabloları var' : '✗ Eşleme tabloları eksik' ?></p>
     <form method="post" style="margin-top:12px;">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">

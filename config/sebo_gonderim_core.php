@@ -141,7 +141,7 @@ function sebo_gonderim_ayar_can(): bool
  */
 function sebo_gonderim_ayar_varsayilan(): array
 {
-    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0', 'palet_oto' => '0'];
+    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0', 'palet_oto' => '0', 'yukleme_oto' => '0'];
 }
 
 /**
@@ -200,6 +200,11 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
     if ($eski['palet_oto'] === '1' && ($yeni['acik'] !== '1' || $yeni['duzeltme_acik'] !== '1')) $yeni['palet_oto'] = '0';   // yazmayı durduran yönetici engellenmez
     if ($yeni['palet_oto'] === '1' && ($yeni['acik'] !== '1' || $yeni['duzeltme_acik'] !== '1')) {   // düzeltme kapalıyken yazılmış fişin sonraki değişikliği SEBO'ya gitmez, kaybolurdu
         throw new InvalidArgumentException("Yeni palet fişinin kendiliğinden gitmesi için önce «SEBO'ya gönderim açık» ve «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli.");
+    }
+    if (array_key_exists('yukleme_oto', $g)) $yeni['yukleme_oto'] = ((string)$g['yukleme_oto'] === '1') ? '1' : '0';   // v708: aynı kural, araç yükleme fişi
+    if ($eski['yukleme_oto'] === '1' && ($yeni['yukleme_acik'] !== '1' || $yeni['duzeltme_acik'] !== '1')) $yeni['yukleme_oto'] = '0';
+    if ($yeni['yukleme_oto'] === '1' && ($yeni['yukleme_acik'] !== '1' || $yeni['duzeltme_acik'] !== '1')) {
+        throw new InvalidArgumentException("Yeni araç yükleme fişinin kendiliğinden gitmesi için önce «Araç yükleme gönderimi açık» ve «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli.");
     }
     if (($yeni['acik'] === '1' || $yeni['yukleme_acik'] === '1' || $yeni['duzeltme_acik'] === '1') && $yeni['hedef_db'] === '') throw new InvalidArgumentException('Gönderimi açmadan önce hedef veritabanı adını yazın.');
     $simdi = date('Y-m-d H:i:s');
@@ -838,6 +843,7 @@ function sebo_kopru_gonderim_rezerv(PDO $pdo, array $veri): array
     if ($st->rowCount() !== 1) throw new InvalidArgumentException('İş bu arada değişti.');
     $pdo->prepare('UPDATE ' . sebo_gonderim_modul((string)$j['modul'])['tablo'] . ' SET sebo_ref = ?, sebo_belge_no = ? WHERE id = ? AND durum = ?')->execute([$ref, $bn, (int)$j['yerel_id'], SeboKayitDurumu::GONDERILIYOR]);
     if ($j['modul'] === SEBO_GONDERIM_MODUL) sebo_py_rezerv($pdo, (int)$j['yerel_id'], $ref, $bn);   // v706
+    if ($j['modul'] === SEBO_GONDERIM_MODUL_YUKLEME) sebo_yn_rezerv($pdo, (int)$j['yerel_id'], $ref);   // v708
     return ['kabul' => true];
 }
 
@@ -907,6 +913,7 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
     }
     if ($modul === 'palet_duzelt') sebo_pdz_birak($pdo, $fisId);
     if ($modul === SEBO_GONDERIM_MODUL) sebo_py_sonuc($pdo, $fisId);   // v706
+    if ($modul === SEBO_GONDERIM_MODUL_YUKLEME) sebo_yn_sonuc($pdo, $fisId);   // v708
     if (function_exists('audit_log_event')) {
         audit_log_event('sebo_sonuc', sebo_gonderim_modul($modul)['audit'], $fisId, ['is_durum' => $durum], ['sonuc' => $sonuc, 'is_id' => $isId, 'sebo_ref' => $veri['sebo_ref'] ?? $j['sebo_ref'], 'fark_say' => count($farklar)]);
     }

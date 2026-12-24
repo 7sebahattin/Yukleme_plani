@@ -129,7 +129,7 @@ function role_require_record_access(int $recordId, string $action = 'read'): voi
     if ($module === null || (!$viaMuhasebeYukleme && !can('records.' . $module . '.' . $action))) forbidden('Bu kayıt için işlem yetkiniz yok.');
     // v686: SEBO araç yüklemesi başlık kaydı SEBO verisidir → her sayfada (görünüm, yazdır, Excel, düzenle, malzeme, kalan)
     // SEBO araç yüklemesi görünümüyle aynı kapı.
-    if ($module === 'loading' && syk_sebo_ref(db(), $recordId) !== null && !syk_gorebilir(db())) forbidden('SEBO araç yüklemelerini görme yetkiniz yok.');
+    if ($module === 'loading' && syk_sebo_ref(db(), $recordId) !== null && !syk_kayit_gorebilir(db(), $recordId)) forbidden('SEBO araç yüklemelerini görme yetkiniz yok.');
 
     $strictRole = role_current_depot_scope_restricted();
     $allowed = function_exists('user_allowed_depots') ? user_allowed_depots() : null;

@@ -72,11 +72,13 @@ try {
 
         case 'yk_kaydet':
             if (!sebo_gonderim_islem_can($id > 0 ? 'edit' : 'create')) forbidden('Araç yükleme taslağı ' . ($id > 0 ? 'düzenleme' : 'ekleme') . ' yetkiniz yok.');
+            if (sebo_yn_kayit($pdo, $id) !== null) throw new InvalidArgumentException('Bu yükleme Yükleme Planları\'nda açıldı; oradan düzenleyin, değişiklik SEBO\'ya kendiliğinden gider.');
             $yeni = sebo_yukleme_gonderim_kaydet($pdo, $id, sebo_yukleme_gonderim_girdi($_POST), $uid);
             $git('success', 'Araç yükleme taslağı kaydedildi.', $ykSayfa($yeni));
 
         case 'yk_sil':
             if (!sebo_gonderim_islem_can('delete')) forbidden('Araç yükleme taslağı silme yetkiniz yok.');
+            if (sebo_yn_kayit($pdo, $id) !== null) throw new InvalidArgumentException('Bu yükleme Yükleme Planları\'nda açıldı; oradan silin.');
             sebo_yukleme_gonderim_sil($pdo, $id, $uid);
             $git('success', 'Araç yükleme taslağı silindi.', ['sekme' => 'yukleme']);
 
@@ -102,6 +104,7 @@ try {
                 ...(sebo_yukleme_gonderim_hazir($pdo) ? ['yukleme_acik' => ($_POST['yukleme_acik'] ?? '') === '1' ? '1' : '0'] : []),
                 ...(sebo_duzeltme_hazir($pdo) ? ['duzeltme_acik' => ($_POST['duzeltme_acik'] ?? '') === '1' ? '1' : '0'] : []),
                 ...(sebo_py_hazir($pdo) ? ['palet_oto' => ($_POST['palet_oto'] ?? '') === '1' ? '1' : '0'] : []),
+                ...(sebo_yn_hazir($pdo) ? ['yukleme_oto' => ($_POST['yukleme_oto'] ?? '') === '1' ? '1' : '0'] : []),
                 'hedef_db' => (string)($_POST['hedef_db'] ?? ''),
                 'user_act' => (string)($_POST['user_act'] ?? ''), 'belge_kapsam' => (string)($_POST['belge_kapsam'] ?? ''),
                 'gunluk_sinir' => (string)($_POST['gunluk_sinir'] ?? '0'),
