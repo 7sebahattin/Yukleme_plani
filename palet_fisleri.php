@@ -477,6 +477,7 @@ function pf_save_fields(int $id): void {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
     csrf_check($_POST['csrf'] ?? null);
+    session_write_close();   // oturum kilidi kayıt bitene (SEBO kilidi beklemesi dahil) kadar tutulmaz; aynı kullanıcının diğer istekleri beklemez
     try {
         $action = (string)$_POST['pf_action'];
         if ($action === 'create') {
