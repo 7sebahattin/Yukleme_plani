@@ -109,6 +109,20 @@ const ok = (ad, kosul, ek) => { kosul ? gecti++ : kaldi++; console.log((kosul ? 
     await p.close();
   }
 
+  // Büyük tartım yazısı hiçbir genişlikte kesilmez
+  const g = await ac('record_view_sebo_904.html', 360, 800, false);
+  await g.locator('[data-palet-sec]:visible').first().click();
+  const kesik = [];
+  for (const w of [360, 390, 430, 481, 560, 641, 768, 1440]) {
+    await g.setViewportSize({ width: w, height: 800 });
+    await g.locator('#pmKasaAdeti').fill('1234');
+    await g.locator('#pmBrutKg').fill('1.234,5');
+    await g.waitForTimeout(120);
+    kesik.push(...await g.evaluate(w => ['pmKasaAdeti', 'pmBrutKg', 'pmDara', 'pmNet'].filter(id => { const e = document.getElementById(id); return e.scrollWidth > e.clientWidth; }).map(id => { const e = document.getElementById(id); return `${id}@${w} ${e.scrollWidth}/${e.clientWidth}`; }), w));
+  }
+  ok('tartım kutularında 1.234,5 her genişlikte sığar', kesik.length === 0, kesik);
+  await g.close();
+
   // Kayıt Düzenle: aynı pencere kart listesiyle çalışır
   const p = await ac('record_edit_id_3.html', 1440, 900, false);
   await p.locator('.pallet-card').first().click();
