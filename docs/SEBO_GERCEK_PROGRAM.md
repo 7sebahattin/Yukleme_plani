@@ -96,5 +96,15 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - Tarihi palet eşlemesinin başlangıcından önce olan yükleme SEBO'ya gönderilmez (listeden düşer, palet kilitleri açılırdı); fiş de açılmaz.
 - SEBO araç yüklemelerini görme yetkisi olmayan kullanıcı, bizde açılmış yüklemeyi SEBO'ya yazıldıktan sonra da görür (depo denetimi palet fişlerinden sürer); SEBO'da açılmış yüklemeler ona kapalı kalır.
 - Kayıt Görünümü'ndeki **Sil** yalnız SEBO'ya yazılmamış yüklemede çıkar; palet fişleri silinmez, serbest kalır.
-- **Henüz yok:** SEBO'ya yazılmış yüklemeye buradan palet ekleme / çıkarma ve yüklemenin iptali.
+- SEBO'ya yazılmış yüklemeye palet ekleme / çıkarma ve iptal: aşağıdaki v709 bölümü.
 - Kod: `config/sebo_yukleme_yeni.php`. Test: `sebo_yukleme_yeni_e2e_smoke`.
+
+## SEBO araç yüklemesine palet ekleme / çıkarma ve iptal (v709, ajan 1.18.0)
+
+- Kayıt Görünümü › **Paletleri Değiştir** (`sebo_yukleme_palet.php?ref=`). Çıkacak ve eklenecek paletler işaretlenip tek seferde kaydedilir; SEBO'ya bir işlemde yazılır ya da hiç yazılmaz.
+- Kurallar: faturası olan, iptal ya da silinmiş yükleme değişmez · yüklemede en az bir palet kalır · başka yüklemedeki, iptal ya da değişikliği yazılmakta olan palet fişi eklenemez. Köprü yazmadan önce hepsini SEBO'dan yeniden denetler.
+- SEBO tarafı: çıkan paletin `IHRACATYUKLEMEDETAY` satırı silinir (fiş durur), yeni satır en sona eklenir ve palet fişinin açıklamasını taşır (SEBO'nun kendi satırlarında da öyle). Ardından başlık toplamları güncellenir; `YUKLEME_REF` işaretlerini SEBO'nun tetikleyicileri koyar ve kaldırır, köprü sayıp doğrular.
+- İptal: başlık `İptal` olur, satırları SEBO'nun kendi tetikleyicisi siler, paletler boşa çıkar.
+- Sonuç gelene kadar bizde bir şey değişmez; liste SEBO'dan geri okununca güncellenir. Köprü almadan "Değişikliği geri al" çalışır. Yazılamazsa neden Kayıt Görünümü'nde görünür.
+- **Kapılar (varsayılan kapalı):** düzeltme anahtarı + hedef veritabanı adı · içerik izni `ui.sebo.yukleme_palet` · yükleme düzenleme izni · kullanıcının SEBO karşılığı. Yeni tablo yok.
+- Kod: `config/sebo_yukleme_palet.php`, `SeboYuklemePaletYazici`. Test: `sebo_yukleme_palet_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 10. bölüm.

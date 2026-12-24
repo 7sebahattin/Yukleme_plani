@@ -355,6 +355,8 @@ const SEBO_DUZELTME_TANIM = [
         'aciklama'  => ['metin', 80, 'ACIKLAMA'],
         'aciklama2' => ['metin', 80, 'ACIKLAMA2'],
     ],
+    // Araç yüklemesine palet ekleme / çıkarma ve yükleme iptali (v709 / ajan 1.18.0): alan listesi yok; yükü sebo_yukleme_palet_yuk_dogrula.
+    'yukleme_palet' => [],
 ];
 
 /** Palet fişinin düzeltilebilen ürün satırı alanları (IHRACATPALETDETAY). Satır ekleme / silme YOK. */
@@ -422,6 +424,7 @@ function sebo_duzeltme_yuk_dogrula(string $modul, mixed $yuk): array
     $t = SEBO_DUZELTME_TANIM[$modul] ?? null;
     if ($t === null) throw new InvalidArgumentException('Bilinmeyen düzeltme türü.');
     if ($modul === 'palet_duzelt') return sebo_palet_duzelt_yuk_dogrula($yuk);
+    if ($modul === 'yukleme_palet') return sebo_yukleme_palet_yuk_dogrula($yuk);
     if (!is_array($yuk) || !is_array($yuk['degisen'] ?? null) || !$yuk['degisen']) throw new InvalidArgumentException('Düzeltme yükü boş ya da bozuk.');
     $ref = $yuk['hedef_ref'] ?? null; $bn = $yuk['belge_no'] ?? null;
     if (!is_int($ref) || $ref <= 0 || $ref > 2147483647) throw new InvalidArgumentException('Geçersiz SEBO REF (hedef).');
@@ -450,6 +453,56 @@ function sebo_duzeltme_farklar(string $modul, array $yuk, array $satir, string $
         $t = SEBO_DUZELTME_TANIM[$modul][$alan];
         try { $g = sebo_duzeltme_deger($alan, $t, $satir[$t[2]] ?? null, false); } catch (InvalidArgumentException) { $g = null; }
         if ($g !== $v[$yan]) $f[] = $alan;
+    }
+    return $f;
+}
+
+/**
+ * Araç yüklemesinin palet değişikliği / iptali. cikan = yüklemeden çıkan palet fişi REF'leri; eklenen = yeni yükleme satırları
+ * (sebo_yukleme_yuk_dogrula ile AYNI satır kuralı; satir_no'yu yazıcı verir). degisen yalnız ortak kuyruk kodu için boş durur.
+ * @return array{islem:string,hedef_ref:int,belge_no:int,user_name:string,cikan:list<int>,eklenen:list<array<string,mixed>>,degisen:array<never>}
+ */
+function sebo_yukleme_palet_yuk_dogrula(mixed $yuk): array
+{
+    $islem = is_array($yuk) ? ($yuk['islem'] ?? '') : '';
+    if (!in_array($islem, ['degistir', 'iptal'], true)) throw new InvalidArgumentException('Yükleme değişikliği yükü boş ya da bozuk.');
+    $ref = $yuk['hedef_ref'] ?? null; $bn = $yuk['belge_no'] ?? null;
+    if (!is_int($ref) || $ref <= 0 || $ref > 2147483647) throw new InvalidArgumentException('Geçersiz SEBO REF (yükleme).');
+    if (!is_int($bn) || $bn <= 0 || $bn > SEBO_YAZMA_SINIR['belge_no_azami']) throw new InvalidArgumentException('Geçersiz belge no.');
+    $kul = trim((string)($yuk['user_name'] ?? ''));
+    if ($kul === '' || mb_strlen($kul) > SEBO_YAZMA_SINIR['user_name'] || preg_match('/[\x00-\x1F\x7F]/u', $kul)) throw new InvalidArgumentException('SEBO kullanıcı adı (USER_NAME) geçersiz.');
+    $cikan = $yuk['cikan'] ?? []; $eklenen = $yuk['eklenen'] ?? [];
+    if (!is_array($cikan) || !array_is_list($cikan) || !is_array($eklenen)) throw new InvalidArgumentException('Palet listesi bozuk.');
+    foreach ($cikan as $c) if (!is_int($c) || $c <= 0 || $c > 2147483647) throw new InvalidArgumentException('Geçersiz palet fişi REF\'i.');
+    if (count($cikan) !== count(array_unique($cikan)) || count($cikan) > SEBO_YUKLEME_SINIR['detay_azami']) throw new InvalidArgumentException('Çıkan palet listesi bozuk.');
+    if ($islem === 'iptal') {
+        if ($cikan || $eklenen) throw new InvalidArgumentException('İptalde palet listesi olmaz.');
+    } else {
+        if (!$cikan && !$eklenen) throw new InvalidArgumentException('Eklenen ya da çıkan palet yok.');
+        if ($eklenen) $eklenen = sebo_yukleme_yuk_dogrula(['baslik' => ['tarih' => '2026-01-01', 'parti_no' => '-', 'plaka' => '-', 'cari_ref' => 1, 'depo_ref' => 1, 'sube_ref' => 1,
+            'user_name' => $kul, 'user_act' => SEBO_YAZMA_USER_ACT_IZINLI[0]], 'detay' => $eklenen])['detay'];   // başlık yalnız satır kuralını çalıştırmak için
+        if (array_intersect($cikan, array_column($eklenen, 'paletfisi_ref'))) throw new InvalidArgumentException('Aynı palet fişi hem ekleniyor hem çıkıyor.');
+    }
+    return ['islem' => $islem, 'hedef_ref' => $ref, 'belge_no' => $bn, 'user_name' => $kul, 'cikan' => $cikan, 'eklenen' => $eklenen, 'degisen' => []];
+}
+
+/**
+ * Değişiklik SEBO'da var mı? @param array<string,mixed> $baslik @param list<array<string,mixed>> $satirlar BÜYÜK harfli kolonlar
+ * @return list<string> farklar (boş = istenen hâl)
+ */
+function sebo_yukleme_palet_farklar(array $yuk, array $baslik, array $satirlar): array
+{
+    $iptal = trim((string)($baslik['USER_ACT'] ?? '')) === 'İptal';
+    if ($yuk['islem'] === 'iptal') return array_merge($iptal ? [] : ['yükleme iptal edilmemiş'], $satirlar ? ['iptal edilen yüklemenin satırları kaldı'] : []);
+    if ($iptal) return ['yükleme SEBO\'da iptal'];
+    $var = [];
+    foreach ($satirlar as $s) if ((int)($s['PALETFISI_REF'] ?? 0) > 0) $var[(int)$s['PALETFISI_REF']] = $s;
+    $f = [];
+    foreach ($yuk['cikan'] as $c) if (isset($var[$c])) $f[] = "palet fişi $c yüklemede kaldı";
+    foreach ($yuk['eklenen'] as $d) {
+        $s = $var[$d['paletfisi_ref']] ?? null;
+        if ($s === null) { $f[] = "palet fişi {$d['paletfisi_ref']} yüklemede yok"; continue; }
+        foreach (['adet' => 'ADET', 'darali' => 'DARALI', 'dara' => 'DARA', 'safi' => 'SAFI'] as $k => $kol) if (abs((float)($s[$kol] ?? 0) - (float)$d[$k]) > 0.00005) $f[] = "palet fişi {$d['paletfisi_ref']} $kol";
     }
     return $f;
 }
