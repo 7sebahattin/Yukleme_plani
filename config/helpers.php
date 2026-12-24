@@ -866,7 +866,7 @@ function nav_menu_modeli(string $base): array {
     // v654: SEBO grubu Operasyon'un HEMEN ALTINDA (izinli sayfası yoksa hiç çizilmez).
     if (isset($muh['sebo'])) {
         $sebo = $muh['sebo'];
-        unset($sebo[2]['sebo_ihracat_faturalari.php'], $sebo[2]['sebo_fatura_hazirla.php']);   // v705: Operasyon › İhracat ve Maliyet'te
+        unset($sebo[2]['sebo_ihracat_faturalari.php'], $sebo[2]['sebo_fatura_hazirla.php']);   // v706: Operasyon › İhracat ve Maliyet'te
         $muhGrup('sebo', ...$sebo);
     }
     foreach ($muh as $slug => [$bas, $svgYol, $sayfalar]) {
