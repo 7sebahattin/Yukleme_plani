@@ -159,8 +159,13 @@ $_yt = ['records.read', 'records.edit', 'records.loading.read', 'records.loading
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'get' => ['id' => (string)$h], 'perms' => $_yt]);
 $gv = (string)$g['govde'];
 $_pl = preg_match('#<script id="palletsInit" type="application/json">(.*?)</script>#s', $gv, $_m) ? (array)json_decode($_m[1], true) : [];
-ok('v691 Düzenle: SEBO alanları kilitli, eski palet kartları (salt okunur tablo yok)', $g['kod'] === 200 && preg_match('/name="sofor_adi"[^>]*disabled/', $gv) && preg_match('/name="firma"[^>]*disabled/', $gv)
-    && !str_contains($gv, 'syk-palet-tablo') && str_contains($gv, 'data-sebo-form="1"') && str_contains($gv, 'id="palletList"') && !preg_match('/name="gumruk"[^>]*disabled/', $gv), (string)$g['hata'] . ' ' . mb_substr($gv, 0, 600));
+$_alan = static fn(string $gv, string $a): ?string => preg_match('/<input type="text" value="([^"]*)"[^>]*readonly data-sebo-alan="' . $a . '"/', $gv, $_m) ? html_entity_decode($_m[1], ENT_QUOTES) : null;
+ok('v701 Düzenle: SEBO araç yüklemesi alanları salt okunur (Belge No, Firma Kodu, Şube, Açıklama, Fatura Ref, nakliye…)', $_alan($gv, 'belge_no') === '1404' && $_alan($gv, 'firma') === 'ÖRNEK İHRACAT LTD'
+    && $_alan($gv, 'sube') === 'MERKEZ DEPO' && $_alan($gv, 'aciklama') === 'GÜMRÜK' && $_alan($gv, 'ftr_ref') === '7001' && $_alan($gv, 'on_plaka') === '34ABC123' && $_alan($gv, 'sofor_adi') === 'ÖRNEK ŞOFÖR'
+    && $_alan($gv, 'cari_kod') !== null && $_alan($gv, 'sofor_not') !== null, json_encode(array_map(static fn($a) => $_alan($gv, $a), ['belge_no', 'firma', 'sube', 'aciklama', 'ftr_ref', 'on_plaka', 'sofor_adi']), JSON_UNESCAPED_UNICODE));
+ok('v701 Düzenle: SEBO araç yüklemesinde olmayan alanlar yok', !preg_match('/name="(firma|bolge|alici|urun|urun_cesidi|depo_varsayilan|urun_sahibi_id|brand|gumruk|casus_no|ulasim|gidecek_ulke)"/', $gv));
+ok('v691 Düzenle: eski palet kartları (salt okunur tablo yok)', $g['kod'] === 200
+    && !str_contains($gv, 'syk-palet-tablo') && str_contains($gv, 'data-sebo-form="1"') && str_contains($gv, 'id="palletList"'), (string)$g['hata'] . ' ' . mb_substr($gv, 0, 600));
 ok('v691 Düzenle: paletler bağlı palet fişlerinden; Palet No = SEBO belge no; kasa/palet = -stok kartı id', count($_pl) === 2 && in_array('1101', array_column($_pl, 'palet_no'), true)
     && (int)$_pl[0]['kasa_cinsi_id'] === -$kasa && (int)$_pl[0]['palet_tipi_id'] === -$palet && (int)$_pl[0]['sebo_pid'] > 0, json_encode($_pl, JSON_UNESCAPED_UNICODE));
 ok('v691 Düzenle: kasa/palet listesi stok kartları, depo listesi SEBO depoları; Yeni Palet / Yapıştır yok', str_contains($gv, '"id":-' . $kasa) && str_contains($gv, 'PLASTİK KASA') && str_contains($gv, 'MERKEZ DEPO')
@@ -173,10 +178,11 @@ $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edi
     'pallets' => [['palet_no' => '1', 'kasa_adeti' => '5', 'brut_kg' => '100']]], 'perms' => $_yt]);
 ok('v691 kaydet: SEBO bağı olmayan yeni palet reddedilir, hiçbir şey yazılmaz', $tek('SELECT gumruk FROM loading_records WHERE id = ?', [$h]) !== 'YENİ GÜMRÜK' && $say('loading_pallets') === $palet0
     && str_contains((string)$g['govde'], 'yeni palet eklenemez'));
+$db->prepare("UPDATE loading_records SET gumruk = 'YEREL GÜMRÜK', fatura_no = 'F-9', alici = 'ESKİ ALICI', avans = 5, urun_sahibi_id = 7 WHERE id = ?")->execute([$h]);
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h, 'firma' => 'BAŞKA FİRMA', 'sofor_adi' => 'BAŞKA ŞOFÖR', 'gumruk' => 'YENİ GÜMRÜK',
     'pallets' => [$_gonder($_p1, ['brut_kg' => '950']), $_gonder($_p2, ['kasa_adeti' => '50'])]], 'perms' => $_yt]);
 $rec = $db->query("SELECT * FROM loading_records WHERE id = " . (int)$h)->fetch();
-ok('kaydet: yerel alan yazılır, SEBO alanları DB değeriyle kalır', $rec['gumruk'] === 'YENİ GÜMRÜK' && $rec['sofor_adi'] === 'ÖRNEK ŞOFÖR' && $rec['firma'] !== 'BAŞKA FİRMA', (string)$g['hata'] . ' ' . json_encode($g['basliklar']) . json_encode($g['flash'], JSON_UNESCAPED_UNICODE) . (preg_match_all('/class="(?:flash|err|error|alert)[^"]*"[^>]*>(.*?)<\//s', (string)$g['govde'], $_m) ? implode(' | ', $_m[1]) : ''));
+ok('v701 kaydet: ekrandan kalkan alanlar kayıtlı eski değerleriyle, SEBO alanları DB değeriyle kalır', $rec['gumruk'] === 'YEREL GÜMRÜK' && $rec['fatura_no'] === 'F-9' && $rec['alici'] === 'ESKİ ALICI' && (float)$rec['avans'] === 5.0 && (int)$rec['urun_sahibi_id'] === 7 && $rec['sofor_adi'] === 'ÖRNEK ŞOFÖR' && $rec['firma'] !== 'BAŞKA FİRMA', json_encode($rec, JSON_UNESCAPED_UNICODE) . (string)$g['hata'] . ' ' . json_encode($g['basliklar']) . json_encode($g['flash'], JSON_UNESCAPED_UNICODE) . (preg_match_all('/class="(?:flash|err|error|alert)[^"]*"[^>]*>(.*?)<\//s', (string)$g['govde'], $_m) ? implode(' | ', $_m[1]) : ''));
 $_y1 = $db->query("SELECT * FROM loading_pallets WHERE id = " . (int)$_p1['id'])->fetch();
 $_y2 = $db->query("SELECT * FROM loading_pallets WHERE id = " . (int)$_p2['id'])->fetch();
 ok('v691 kaydet: paletler yerinde güncellenir (aynı id, aynı palet fişi kaydı, SEBO satır bağı korunur)', $say('loading_pallets') === $palet0 && (int)$_y1['loading_record_id'] === $r1 && (int)$_y2['loading_record_id'] === $r2

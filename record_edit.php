@@ -38,8 +38,8 @@ if ($_allowed_depots !== null) {
 
 $errors  = [];
 $pallets = [];
-// v686: SEBO araç yüklemesi başlık kaydı → SEBO alanları kilitli (DB'deki değer korunur), yerel alanlar kaydedilir,
-// paletler bağlı palet fişlerinden salt okunur gösterilir (silinmez, yeniden yazılmaz).
+// v686 / v701: SEBO araç yüklemesi başlık kaydı → başlık alanlarının hepsi SEBO'dan, salt okunur (DB'deki değer korunur);
+// paletler bağlı palet fişlerinden gelir, yerinde güncellenir (silinmez, yeniden yazılmaz).
 $_syk_ref = syk_sebo_ref(db(), $id);
 $form_syk = $_syk_ref !== null;
 // v691: SEBO formu (başlık ya da SEBO palet fişi kaydı) → eski ekran, kutu içleri SEBO kartlarından, paletler yerinde güncellenir.
@@ -181,11 +181,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // v686: SEBO'dan gelen alanlar formdan alınmaz; DB'deki (SEBO'dan yazılmış) değer aynen kalır.
     if ($form_sebo && ypsf_kilitli_alanlar($form_sebo_tur)) {   // v693: yerel yüklemede kilitli alan yok
-        $_kil = array_values(array_intersect(ypsf_kilitli_alanlar($form_sebo_tur), array_keys($record)));
-        $_kst = db()->prepare('SELECT `' . implode('`, `', $_kil) . '` FROM loading_records WHERE id = ?');
+        // v701: SEBO araç yüklemesi başlığında formda yalnız SEBO alanları var ve hepsi salt okunur → başlığın HİÇBİR alanı formdan alınmaz
+        // (ekrandan kalkan Bölge, Alıcı, Gümrük, Marka, Casus No, Fatura No… kayıtlı eski değerleriyle kalır).
+        $_kst = db()->prepare('SELECT * FROM loading_records WHERE id = ?');
         $_kst->execute([$id]);
         $_krow = $_kst->fetch() ?: [];
-        foreach ($_kil as $_k) $record[$_k] = $_krow[$_k] ?? ($_k === 'tarih' ? null : '');
+        $_kil = $form_syk ? array_keys($record) : array_values(array_intersect(ypsf_kilitli_alanlar($form_sebo_tur), array_keys($record)));
+        foreach ($_kil as $_k) $record[$_k] = $_krow[$_k] ?? (in_array($_k, ['tarih', 'brand', 'urun_sahibi_id'], true) ? null : '');
     }
 
     // Validate (v686: SEBO alanları doğrulanmaz — kullanıcı değiştiremez; v691: SEBO paletleri ypsf_hazirla doğrular)
@@ -438,6 +440,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $record['type'] = $edit_type;
     $pallets = $form_yerel ? ypsf_gonderileni_uygula(ypsf_paletler_kayitlardan(db(), array_values(array_diff($_yy_fisler, $_yy_red ?? []))), is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : [])
         : ($form_sebo ? ypsf_gonderileni_uygula(ypsf_paletler(db(), $id, $form_sebo_tur), is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : []) : $computed);
+}
+
+// v701: Genel / Nakliye kartlarının SEBO verisi; açılışta başlık kaydı da görünümdeki gibi tazelenir (kilitli başlık tazelenmez).
+$form_ysg = null;
+if ($form_syk) {
+    require_once __DIR__ . '/config/yukleme_sebo_gorunum.php';
+    require_once __DIR__ . '/config/yp_baslik_kart.php';
+    $form_ysg = ysg_veri(db(), (int)$_syk_ref);
+    if ($form_ysg !== null && $_SERVER['REQUEST_METHOD'] !== 'POST') syk_kayit_hazirla(db(), $form_ysg);
 }
 
 // GET — kayıt yükle (POST hata durumunda atlanır)

@@ -5,6 +5,7 @@
 //   $record / $pallets / $form_action / $title / $submit_label
 //   $form_is_cikma — true ise nakliye + bazı genel alanlar gizlenir
 //   $form_syk      — v686: SEBO araç yüklemesi başlık kaydı; SEBO alanları kilitli
+//   $form_ysg      — v701: başlık kaydında ysg_veri() sonucu (Genel / Nakliye kartları SEBO alanlarıyla çizilir)
 //   $form_sebo_tur — v691: 'baslik' | 'palet' | null — SEBO'ya bağlı kayıt: eski palet kartları / pencere aynen,
 //                    kutu içleri SEBO kartlarından (config/yp_sebo_form.php), eski Tanımlar listeleri kapalı
 // =========================================================
@@ -117,7 +118,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 </div>
 
 <?php if ($form_syk): ?>
-<div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Firma, tarih, parti no, ürün, nakliye ve not alanları SEBO'dan okunur;
+<div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Genel Bilgiler ve Nakliye Bilgileri SEBO'dan okunur, SEBO'da düzeltilir;
     paletler bağlı palet fişlerinden gelir ve buradan düzenlenebilir. Yeni palet ekleme ve palet silme palet fişinden yapılır.</div>
 <?php elseif ($form_sebo && $form_sebo_tur === 'yerel'): ?>
 <div class="flash flash-info">Araç yükleme fişi palet fişlerinden oluşur: paletleri <strong>Palet Fişinden Yükle</strong> ile seçin.
@@ -126,6 +127,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 <?php elseif ($form_sebo): ?>
 <div class="flash flash-info">Bu kayıt SEBO palet fişinden gelir. Firma, tarih, parti no ve ürün SEBO'dan okunur; paletler buradan düzenlenebilir.</div>
 <?php endif; ?>
+<?php if ($form_syk): ypsf_baslik_kartlari($record, $form_ysg ?? null); else: ?>
 <!-- ============== GENEL BİLGİLER (açılır) ============== -->
 <section class="card collapsible-card<?= $collapsed_class ?>">
     <div class="card-head card-head-toggle">
@@ -267,6 +269,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 </section>
 <?php endif; ?>
 
+<?php endif; /* $form_syk */ ?>
 <!-- ============== YÜKLEME PLANI / PALETLER ============== -->
 <section class="card">
     <div class="card-head pallet-card-head">
