@@ -46,6 +46,11 @@ if (($_yn_engel = sebo_yn_engel(db(), $id)) !== null) {   // v708: SEBO'ya yazı
     header('Location: records.php'); exit;
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['yerel_form'] ?? '') === '1' && !yy_baslik_mi(db(), $id)) {   // v708: form açıkken yükleme SEBO'ya yazıldı; alanlar artık başka
+    set_flash('error', "Siz düzenlerken bu yükleme SEBO'ya yazıldı; değişiklikleriniz kaydedilmedi. Güncel hâli aşağıda, yeniden düzeltip kaydedin.");
+    header('Location: record_edit.php?id=' . $id); exit;
+}
+
 $errors  = [];
 $pallets = [];
 // v686 / v701: SEBO araç yüklemesi başlık kaydı → başlık alanları SEBO'nundur: değişiklik SEBO'ya yazılmak üzere kuyruğa girer, DB'deki kopya SEBO verisinden tazelenir;
@@ -257,7 +262,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             role_require_pallet_depots($_sf_depo);
             $_sf_kilit = ypsf_kilit_hatasi(db(), array_values(array_unique(array_map(static fn($x) => (int)$x['loading_record_id'], $_sf_degisen))));
             if ($_sf_kilit !== null) $errors[] = $_sf_kilit;
-            if ($form_yerel && sebo_yn_acik(db())) $errors[] = 'Yükleme SEBO\'ya yazılırken palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
+            if ($form_yerel && sebo_yn_acik(db()) && array_filter($_sf_degisen, static fn($x) => !empty($x['sebo_degisti']))) $errors[] = 'Yükleme SEBO\'ya yazılırken palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
         }
     }
 
@@ -318,6 +323,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$has_urun_sahibi) { unset($record['urun_sahibi_id']); }
 
             $pdo->beginTransaction();
+            if ($form_yerel && sebo_yn_acik($pdo)) sebo_yn_sirala($pdo);
 
             if ($edit_is_cikma) {
                 $st = $pdo->prepare(

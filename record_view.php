@@ -18,7 +18,7 @@ require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
 $_ysg = null;
 if (isset($_GET['sebo'])) {
     require_once __DIR__ . '/config/yukleme_sebo_gorunum.php';
-    if (!sebo_ye_ekran_modu(db()) || !sebo_ye_gorebilir()) forbidden('SEBO araç yüklemelerini görme yetkiniz yok.');
+    if (!syk_kayit_gorebilir(db(), (int)syk_kayit_id(db(), (int)$_GET['sebo']))) forbidden('SEBO araç yüklemelerini görme yetkiniz yok.');
     $_ysg = ysg_veri(db(), (int)$_GET['sebo']);
     if ($_ysg === null) { set_flash('error', 'SEBO araç yüklemesi bulunamadı.'); header('Location: records.php'); exit; }
     $_syk_id = syk_kayit_hazirla(db(), $_ysg);
@@ -404,6 +404,12 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
         <a href="record_edit.php?id=<?= (int)$id ?>" class="btn rv-act-btn">
             <svg class="rv-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
             <span>Düzenle</span>
+        </a>
+        <?php endif; ?>
+        <?php if ($_yy_baslik && can('records.delete') && can('records.loading.delete') && (!$_is_locked || $_can_unlock)): ?>
+        <a href="record_delete.php?id=<?= (int)$id ?>" class="btn rv-act-btn">
+            <svg class="rv-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+            <span>Sil</span>
         </a>
         <?php endif; ?>
         <a href="record_view.php?id=<?= (int)$id ?>&print=1" class="btn btn-primary rv-act-btn" target="_blank">

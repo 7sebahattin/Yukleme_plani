@@ -91,7 +91,17 @@ function sebo_yn_engel(PDO $pdo, int $rid): ?string
 /** Formdaki Firma / Nakliye Şirketi listesi: SEBO'ya eşlenmiş, aktif cari kartların adları. @return list<string> */
 function sebo_yn_kart_adlari(PDO $pdo): array
 {
-    return array_values(array_unique(array_column(array_filter(sebo_gonderim_secenekler($pdo, 'cari'), static fn(array $k): bool => !$k['pasif']), 'ad')));
+    return array_values(array_unique(array_map(static fn(array $k): string => mb_substr($k['ad'], 0, 150),   // kaydın firma alanı 150 karakter
+        array_filter(sebo_gonderim_secenekler($pdo, 'cari'), static fn(array $k): bool => !$k['pasif']))));
+}
+
+/**
+ * Yükleme gönderimlerini sıraya sokar. Transaction'ın İLK sorgusu olmalı: MySQL'in REPEATABLE READ görüntüsü kilitten SONRA alınsın,
+ * yoksa "palet başka gönderimde mi" denetimi beklediği öteki kaydı görmez.
+ */
+function sebo_yn_sirala(PDO $pdo): void
+{
+    $pdo->prepare('UPDATE sebo_gonderim_ayar SET deger = deger WHERE anahtar = ?')->execute(['yukleme_acik']);
 }
 
 /** Bekleyen gönderimi kuyruktan alır. @throws InvalidArgumentException ajan almış / yazılmış */
@@ -122,10 +132,14 @@ function sebo_yn_gonder(PDO $pdo, int $rid, int $uid): void
     $r = $st->fetch(PDO::FETCH_ASSOC);
     $kayitlar = yy_palet_kayitlari($pdo, $rid);
     if (!$r || !$kayitlar) throw new InvalidArgumentException('Yüklemede palet fişi yok.');
+    $bas = sebo_pe_baslangic($pdo);
+    if ((string)$r['tarih'] < $bas) throw new InvalidArgumentException('Yükleme tarihi SEBO eşlemesinin başlangıcından (' . date('d.m.Y', strtotime($bas)) . ') önce olamaz.');   // listeden düşer, palet kilitleri açılırdı
 
     // Ad → SEBO'ya eşlenmiş kart (formdaki listeler de bunlardan kurulur: sebo_yn_kart_adlari).
     $bul = static function (string $tur, string $ad, string $etiket) use ($pdo): int {
-        $id = array_keys(array_filter(sebo_gonderim_secenekler($pdo, $tur), static fn(array $k): bool => sebo_fold($k['ad']) === sebo_fold($ad)));
+        $kartlar = array_map(static fn(array $k): string => mb_substr($k['ad'], 0, 150), array_filter(sebo_gonderim_secenekler($pdo, $tur), static fn(array $k): bool => !$k['pasif']));
+        $id = array_keys($kartlar, mb_substr($ad, 0, 150), true);   // önce birebir ad: yalnız yazımı benzeyen ikinci kart seçimi engellemesin
+        if (!$id) $id = array_keys(array_filter($kartlar, static fn(string $x): bool => sebo_fold($x) === sebo_fold($ad)));
         if (count($id) !== 1) throw new InvalidArgumentException($id ? "$etiket adıyla birden çok kart var: $ad" : "$etiket SEBO'ya eşlenmiş kartlarda yok: $ad (listeden seçin ya da SEBO Eşleme ekranından eşleyin)");
         return $id[0];
     };
@@ -266,12 +280,13 @@ function sebo_yn_rozetler(PDO $pdo, array $ridler): array
     if (!$ridler || !sebo_yn_hazir($pdo)) return [];
     $o = [];
     foreach (array_chunk(array_values(array_unique($ridler)), 500) as $c) {
-        $st = $pdo->prepare('SELECT y.loading_record_id, g.durum, g.son_mesaj, j.durum AS is_durum FROM sebo_yukleme_yeni y JOIN sebo_yukleme_gonderimleri g ON g.id = y.gonderim_id
-            LEFT JOIN sebo_sync_jobs j ON j.id = g.son_is_id WHERE y.loading_record_id IN (' . implode(',', array_fill(0, count($c), '?')) . ')');
+        $st = $pdo->prepare('SELECT y.loading_record_id, g.durum, g.son_mesaj, g.sebo_belge_no, j.durum AS is_durum, s.sebo_ref AS devir FROM sebo_yukleme_yeni y JOIN sebo_yukleme_gonderimleri g ON g.id = y.gonderim_id
+            LEFT JOIN sebo_sync_jobs j ON j.id = g.son_is_id LEFT JOIN `' . SYK_TABLO . '` s ON s.loading_record_id = y.loading_record_id WHERE y.loading_record_id IN (' . implode(',', array_fill(0, count($c), '?')) . ')');
         $st->execute($c);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $m = (string)$r['son_mesaj'];
             $o[(int)$r['loading_record_id']] = match (true) {
+                $r['devir'] !== null => ["SEBO'da · " . (int)$r['sebo_belge_no'], 'sebo-cevrimici', "SEBO'ya yazıldı."],
                 $r['durum'] === SeboKayitDurumu::YEREL_TASLAK => ["SEBO'ya gönderilmedi", 'sebo-yok', $m],
                 $r['durum'] === SeboKayitDurumu::INCELEME_GEREKLI => ["SEBO'da kontrol edilmeli", 'sebo-yok', $m],
                 $r['durum'] === SeboKayitDurumu::GONDERIM_HATASI && $r['is_durum'] !== SeboIsDurumu::TEKRAR_DENE => ["SEBO'ya yazılamadı", 'sebo-yok', $m . ' Düzenle ile kaydederseniz yeniden gönderilir.'],

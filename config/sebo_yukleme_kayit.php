@@ -55,6 +55,27 @@ function syk_gorebilir(PDO $pdo): bool
     return sebo_ye_ekran_modu($pdo) && sebo_ye_gorebilir();
 }
 
+/** v708: Bu başlık Yükleme Planları'nda (bizde) açılıp SEBO'ya yazılmış yükleme mi? */
+function syk_bizde_acilan(PDO $pdo, int $rid): bool
+{
+    try {
+        $st = $pdo->prepare('SELECT 1 FROM sebo_yukleme_yeni WHERE loading_record_id = ?');
+        $st->execute([$rid]);
+        return $st->fetchColumn() !== false;
+    } catch (PDOException) {
+        return false;   // tablo kurulmamış
+    }
+}
+
+/**
+ * Bu başlık açılabilir mi? SEBO yüklemelerini görme yetkisi ya da (v708) bizde açılmış yükleme: SEBO'ya yazılınca açan kullanıcıya
+ * kapanmasın. Depo denetimini role_require_record_access bağlı palet fişlerinden ayrıca yapar.
+ */
+function syk_kayit_gorebilir(PDO $pdo, int $rid): bool
+{
+    return syk_gorebilir($pdo) || (sebo_ye_ekran_modu($pdo) && syk_bizde_acilan($pdo, $rid));
+}
+
 /**
  * Başlığa bağlı palet fişlerinden biri kullanıcı tarafından kilitlenmiş mi? (SEBO yükleme kilidi — locked_by boş — sayılmaz:
  * araçtaki her palet fişi o kilittedir; başlığın kendi kilidi ayrıca bakılır.)
@@ -129,6 +150,18 @@ function syk_baslik_degerleri(array $b): array
     return function_exists('clamp_loading_record_fields') ? clamp_loading_record_fields($d) : $d;
 }
 
+/** Bu yüklemenin telefonu SEBO'ya düzeltme olarak yazıldı mı? */
+function syk_telefon_yazildi(PDO $pdo, int $ref): bool
+{
+    try {
+        $st = $pdo->prepare("SELECT 1 FROM sebo_duzeltmeler WHERE modul = 'yukleme_duzelt' AND hedef_ref = ? AND durum = 'esitlendi' AND gonderim_yuku LIKE '%\"sofor_tel\"%' LIMIT 1");
+        $st->execute([$ref]);
+        return $st->fetchColumn() !== false;
+    } catch (PDOException) {
+        return false;
+    }
+}
+
 /**
  * SEBO araç yüklemesinin başlık kaydını bul ya da aç; SEBO alanlarını tazele (yerel alanlara dokunmaz).
  * $b = ysg_veri() sonucu. Bağ tablosu yoksa null (hiçbir şey yazılmaz).
@@ -157,6 +190,8 @@ function syk_kayit_hazirla(PDO $pdo, array $b): ?int
         if ($mev !== false) {
             if (!empty($mev['locked_at'])) return $rid;   // kilitli başlık tazelenmez (kilit anındaki değerler kalır)
             $fark = [];
+            // v708: bizde açılan yüklemenin telefonu SEBO'ya ayrı düzeltmeyle gider; o yazılana kadar SEBO'daki boş değer bizdeki numarayı silmez.
+            if ((string)($deg['telefon'] ?? '') === '' && syk_bizde_acilan($pdo, $rid) && !syk_telefon_yazildi($pdo, $ref)) unset($deg['telefon']);
             foreach ($deg as $k => $v) if ((string)($mev[$k] ?? '') !== (string)($v ?? '')) $fark[$k] = $v;
             if ($fark) {
                 $set = implode(', ', array_map(static fn($k) => "$k = ?", array_keys($fark)));

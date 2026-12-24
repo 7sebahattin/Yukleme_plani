@@ -134,6 +134,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 <?php elseif ($form_sebo && $form_sebo_tur === 'yerel'): ?>
 <div class="flash flash-info">Araç yükleme fişi palet fişlerinden oluşur: paletleri <strong>Palet Fişinden Yükle</strong> ile seçin.
     Yüklemeye alınan palet fişleri Palet Fişleri ekranında gri ve kilitli görünür; bir fişi çıkarmak için kartına dokunup <strong>Yüklemeden Çıkar</strong>'a basın.
+    <input type="hidden" form="recordForm" name="yerel_form" value="1">
     <?= sebo_yn_acik(db()) ? "Kaydedince yükleme SEBO'ya da yazılır; birkaç saniye içinde SEBO belge numarasıyla listede görünür." : "SEBO'ya yazma açılınca bu yükleme SEBO'ya gönderilir." ?></div>
 <?php elseif ($form_sebo): ?>
 <div class="flash flash-info">Bu kayıt SEBO palet fişinden gelir. Firma, tarih, parti no ve ürün SEBO'dan okunur; paletler buradan düzenlenebilir.</div>

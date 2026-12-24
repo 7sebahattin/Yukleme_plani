@@ -14,7 +14,7 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
  * Tablo sütunları (▸ sütunu hariç; o her zaman en soldadır). [anahtar, başlık, sayısal mı, yalnız SEBO görünümünde mi]
  * @return list<array{0:string,1:string,2:bool,3:bool}>
  */
-function ypl_kolonlar(bool $sebo): array
+function ypl_kolonlar(bool $sebo, bool $durum = false): array
 {
     $hepsi = [
         ['belge_no',    'Belge No',     false, false],
@@ -46,7 +46,7 @@ function ypl_kolonlar(bool $sebo): array
         ['sube',        'Şube',         false, true],
         ['sebo',        'SEBO',         false, true],
     ];
-    return array_values(array_filter($hepsi, static fn(array $k): bool => $sebo || !$k[3]));
+    return array_values(array_filter($hepsi, static fn(array $k): bool => $sebo || !$k[3] || ($durum && $k[0] === 'sebo')));
 }
 
 function ypl_tarih(?string $d, bool $saat = false): string
