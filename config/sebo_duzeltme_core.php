@@ -93,6 +93,10 @@ function sebo_duzeltme_kaydet(PDO $pdo, string $modul, int $ref, int $belgeNo, a
                 throw new InvalidArgumentException('Önceki düzeltme şu an SEBO\'ya yazılıyor; birkaç saniye sonra yeniden kaydedin.');
             }
             foreach ($r['yuk']['degisen'] as $alan => $v) {
+                // Form, bekleyen düzeltmeden önce açılmışsa başkasının kaydettiği değer sessizce ezilmez.
+                if (isset($degisen[$alan]) && $degisen[$alan]['eski'] !== $v['yeni'] && $degisen[$alan]['yeni'] !== $v['yeni']) {
+                    throw new InvalidArgumentException(SEBO_DUZELTME_ETIKET[$alan] . ' siz düzenlerken başkası tarafından değiştirildi. Sayfayı yenileyip yeniden düzeltin.');
+                }
                 $degisen[$alan] = ['eski' => $v['eski'], 'yeni' => $degisen[$alan]['yeni'] ?? $v['yeni']];
             }
         }
@@ -144,7 +148,7 @@ function sebo_duzeltme_bekleyen_uygula(PDO $pdo, string $modul, array &$baslikla
     }
 }
 
-/** Kaydın son düzeltmesinin ekrandaki durumu. @return array{tur:string,metin:string}|null (null = söylenecek bir şey yok) */
+/** Kaydın son düzeltmesinin ekrandaki durumu. @return array{tur:string,metin:string,id?:int}|null (id = 'görüldü' ile kapatılabilen uyarı; null = söylenecek bir şey yok) */
 function sebo_duzeltme_durumu(PDO $pdo, string $modul, int $ref): ?array
 {
     if (!sebo_duzeltme_hazir($pdo)) return null;
@@ -157,9 +161,41 @@ function sebo_duzeltme_durumu(PDO $pdo, string $modul, int $ref): ?array
     $r = $st->fetch(PDO::FETCH_ASSOC);
     if (!$r || !in_array($r['durum'], [SeboKayitDurumu::GONDERIM_HATASI, SeboKayitDurumu::INCELEME_GEREKLI], true)) return null;
     $y = json_decode((string)$r['gonderim_yuku'], true);
-    $ad = array_map(static fn(string $a): string => SEBO_DUZELTME_ETIKET[$a] ?? $a, array_keys(is_array($y['degisen'] ?? null) ? $y['degisen'] : []));
+    $degisen = is_array($y['degisen'] ?? null) ? $y['degisen'] : [];
+    if ($degisen && sebo_duzeltme_aynada($pdo, $modul, $ref, $degisen)) return null;   // SEBO'da artık istenen değerler var (elle düzeltilmiş ya da yazılmış)
+    $ad = array_map(static fn(string $a): string => SEBO_DUZELTME_ETIKET[$a] ?? $a, array_keys($degisen));
     $neden = strtr((string)$r['son_mesaj'], SEBO_DUZELTME_ETIKET);
-    return ['tur' => 'error', 'metin' => 'Son düzeltme (' . implode(', ', $ad) . ') SEBO\'ya işlenmedi. Aşağıda SEBO\'daki değerler var; gerekirse yeniden düzeltin. Neden: ' . $neden];
+    $sonuc = $r['durum'] === SeboKayitDurumu::INCELEME_GEREKLI ? 'SEBO\'ya gönderildi ama SEBO\'daki değer farklı görünüyor' : 'SEBO\'ya işlenmedi';
+    return ['tur' => 'error', 'id' => (int)$r['id'], 'metin' => 'Son düzeltme (' . implode(', ', $ad) . ') ' . $sonuc . '. Aşağıda SEBO\'daki değerler var; gerekirse yeniden düzeltin, doğruysa Kayıt Düzenle\'de Güncelle\'ye basmanız yeterli. Neden: ' . $neden];
+}
+
+/** İstenen yeni değerlerin hepsi SEBO aynasında var mı? @param array<string,array{eski:mixed,yeni:mixed}> $degisen */
+function sebo_duzeltme_aynada(PDO $pdo, string $modul, int $ref, array $degisen): bool
+{
+    if ($modul !== SEBO_DUZELTME_YUKLEME) return false;
+    $oku = static function (string $tablo) use ($pdo, $ref): array {
+        $st = $pdo->prepare("SELECT * FROM $tablo WHERE sebo_ref = ?");
+        $st->execute([$ref]);
+        return $st->fetch(PDO::FETCH_ASSOC) ?: [];
+    };
+    $s = $oku('sebo_yukleme_fisleri') + (sebo_yukleme_ek_hazir($pdo) ? $oku('sebo_yukleme_ek') : []);
+    foreach ($degisen as $alan => $v) {
+        if (!isset(SEBO_DUZELTME_TANIM[$modul][$alan]) || !array_key_exists($alan, $s)) return false;
+        if (sebo_duzeltme_normal($modul, $alan, $s[$alan]) !== sebo_duzeltme_normal($modul, $alan, $v['yeni'])) return false;
+    }
+    return true;
+}
+
+/** Kullanıcı uyarıyı ekranda görüp kaydetti: o ve daha eski sonuçlanmış hatalı düzeltmeler kapanır (yeniden denenecek iş kapanmaz). */
+function sebo_duzeltme_goruldu(PDO $pdo, string $modul, int $ref, int $id): void
+{
+    if ($id <= 0 || !sebo_duzeltme_hazir($pdo)) return;
+    $acik = array_map(static fn(array $r): int => (int)$r['id'], sebo_duzeltme_acik_satirlar($pdo, $modul, [$ref]));
+    $st = $pdo->prepare('SELECT id, durum FROM sebo_duzeltmeler WHERE modul = ? AND hedef_ref = ? AND id <= ? AND durum IN (?, ?)');
+    $st->execute([$modul, $ref, $id, SeboKayitDurumu::GONDERIM_HATASI, SeboKayitDurumu::INCELEME_GEREKLI]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        if (!in_array((int)$r['id'], $acik, true)) sebo_gonderim_durum_yaz($pdo, (int)$r['id'], [(string)$r['durum'], SeboKayitDurumu::YEREL_TASLAK], [], $modul);
+    }
 }
 
 /** Ajan "yazıldı" dedi ve tekrar okuma eşit: yeni değerler aynaya da işlenir (ajanın sıradaki okuması zaten aynısını getirir). */

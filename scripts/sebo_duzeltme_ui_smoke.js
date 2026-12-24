@@ -42,8 +42,9 @@ const ok = (ad, kosul, ek) => { kosul ? gecti++ : kaldi++; console.log((kosul ? 
     await nk.click(); await nk.fill('igdir');
     const secenek = p.locator('.arama-secim:has(select[name="sebo_yeni[nakliyatci_ref]"]) .arama-liste li');
     ok(`${w}: Türkçe harfe takılmadan süzer`, (await secenek.allTextContents()).join() === 'IĞDIR NAKLİYAT', await secenek.allTextContents());
-    await secenek.first().click();
-    ok(`${w}: seçilince kutuya yazılır, liste kapanır`, (await nk.inputValue()) === 'IĞDIR NAKLİYAT' && !(await secenek.first().isVisible()));
+    await nk.press('Enter');
+    await p.waitForTimeout(200);
+    ok(`${w}: Enter seçer, liste kapanır, form GÖNDERİLMEZ`, govde === null && p.url().endsWith('/sayfa') && (await nk.inputValue()) === 'IĞDIR NAKLİYAT' && !(await secenek.first().isVisible()));
     await p.fill('input[name="sebo_yeni[sofor]"]', '');
     await p.type('input[name="sebo_yeni[sofor]"]', 'ali ışık');
     const kutular = await p.evaluate(() => [...document.querySelectorAll('.ypsf-baslik .grid label')].map(l => { const k = l.querySelector('.arama-kutu, input:not([type=hidden]), textarea').getBoundingClientRect(); return [l.innerText.trim().split('\n')[0], Math.round(k.height), k.right <= innerWidth]; }));

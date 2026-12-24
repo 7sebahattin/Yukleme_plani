@@ -68,6 +68,7 @@ $kaydet(['sofor' => 'ÜÇÜNCÜ', 'aciklama' => 'NOT'], $eski2);
 $y = json_decode((string)$tek('SELECT gonderim_yuku FROM sebo_duzeltmeler ORDER BY id DESC LIMIT 1'), true)['degisen'];
 ok('ajan almadan ikinci kaydetme birleşir: tek iş, SEBO\'daki ilk eski değer korunur', $isSay() === 1 && $y['sofor'] === ['eski' => 'ESKİ ŞOFÖR', 'yeni' => 'ÜÇÜNCÜ'] && $y['plaka'] === ['eski' => '07X1', 'yeni' => '34ABC1']
     && $y['aciklama']['yeni'] === 'NOT', json_encode($y, JSON_UNESCAPED_UNICODE));
+ok('bekleyen düzeltmeden önce açılmış form başkasının değerini ezemez', str_contains($hata(fn() => $kaydet(['sofor' => 'DÖRDÜNCÜ'], $eski2)), 'başkası tarafından') && $isSay() === 1 && $satir()['sofor'] === 'ÜÇÜNCÜ');
 $kaydet($mev, ['sofor' => 'ÜÇÜNCÜ', 'plaka' => '34ABC1', 'aciklama' => 'NOT'] + $mev);
 ok('eski değerlere dönülürse bekleyen iş kalkar', $isSay() === 0 && $satir()['sofor'] === 'ESKİ ŞOFÖR' && sebo_duzeltme_durumu($db, YD, 700) === null);
 $aud = (string)$tek("SELECT GROUP_CONCAT(new_values) FROM audit_log WHERE module = 'sebo_duzeltme'");
@@ -164,6 +165,14 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     $ajan->tur(); $ajan->tur();
     ok('aynı alan SEBO\'da da değiştiyse ÜSTÜNE YAZILMAZ; ekranda SEBO değeri + anlaşılır mesaj', $fb('SELECT PLAKA FROM IHRACATYUKLEME WHERE REF = 700')[0]['PLAKA'] === '06SEBO1' && $satir()['plaka'] === '06SEBO1'
         && str_contains((string)(sebo_duzeltme_durumu($db, YD, 700)['metin'] ?? ''), 'Ön Plaka No'), json_encode(sebo_duzeltme_durumu($db, YD, 700), JSON_UNESCAPED_UNICODE));
+    $uy = sebo_duzeltme_durumu($db, YD, 700);
+    $db->exec("UPDATE sebo_yukleme_fisleri SET plaka = '06SITE1' WHERE sebo_ref = 700");
+    ok('SEBO\'da istenen değer varsa uyarı kendiliğinden kalkar', sebo_duzeltme_durumu($db, YD, 700) === null);
+    $db->exec("UPDATE sebo_yukleme_fisleri SET plaka = '06SEBO1' WHERE sebo_ref = 700");
+    sebo_duzeltme_goruldu($db, YD, 700, 0);
+    $kaldi = sebo_duzeltme_durumu($db, YD, 700) !== null;
+    sebo_duzeltme_goruldu($db, YD, 700, (int)$uy['id']);
+    ok('uyarı yalnız görülüp kaydedilince kapanır', $kaldi && sebo_duzeltme_durumu($db, YD, 700) === null);
     $m = $mevc();
     $kaydet(['aciklama2' => 'SİTE'], $m);
     $fb("UPDATE IHRACATYUKLEME SET PARTI_NO = 'SEBO-P', USER_NAME = 'SEBOKUL2' WHERE REF = 700");
