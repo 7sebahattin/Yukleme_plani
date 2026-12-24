@@ -2,7 +2,7 @@
 // =========================================================
 // config/yukleme_sebo_gorunum.php — SEBO araç yüklemesinin Kayıt Görünümü (record_view.php?sebo=REF) (v681).
 // Sahip isteği (2026-12-20): Yükleme Planları'nda SEBO satırına girince ayrı "Araç Yükleme Bağları" sayfası değil,
-// record_view.php'nin düzeni (başlık kartı · Genel/Nakliye Bilgileri · Yükleme Planı tablosu · sağ özet sütunu)
+// record_view.php'nin düzeni (üst kart · Yükleme Planı tablosu · sağ özet sütunu)
 // bozulmadan, SEBO Araç Yükleme Fişi'ne göre doldurulmuş hali açılır.
 // Yalnız okur (GET); hiçbir kayıt silinmez/değişmez, SEBO'ya yazılmaz. Şoför telefonu / not köprüyle hiç gelmez (gösterilmez).
 // Kapı: record_view.php'nin kendi okuma kapısı + sebo_ye_ekran_modu() + sebo_ye_gorebilir() (Yükleme Planları'ndaki SEBO satırlarıyla aynı).
@@ -80,7 +80,7 @@ function ysg_sayfa(array $b): void
     render_footer(false);
 }
 
-/** Görünüm gövdesi (başlık kartı · Genel/Nakliye Bilgileri · Yükleme Planı tablosu · sağ özet). render_header'dan sonra çağrılır. */
+/** Görünüm gövdesi (üst kart: firma, Tarih/Parti/Belge, Yükleme/Araç/Şoför grupları, notlar, Ref · Yükleme Planı tablosu · sağ özet). render_header'dan sonra çağrılır. */
 function ysg_govde(array $b): void
 {
     $ref = (int)$b['sebo_ref'];
@@ -88,13 +88,17 @@ function ysg_govde(array $b): void
     $bos = static fn(string $x): string => $x !== '' ? $x : '—';
     $islem = trim(implode(' ', array_filter([trim((string)($b['user_act'] ?? '')), ypl_tarih($b['user_time'] ?? null, true)])));
     $top = $b['toplam'];
-    $nakliye = array_filter([
-        ['Nakliye Şirketi', (string)($b['nakliyatci_ad'] ?? '')],
-        ['Şoför Adı', (string)($b['sofor'] ?? '')],
-        ['Telefon', (string)($b['sofor_tel'] ?? '')],
-        ['Ön Plaka No', (string)($b['plaka'] ?? '')],
-        ['Arka Plaka No', (string)($b['dorse'] ?? '')],
+    $plaka = implode(' / ', array_filter([trim((string)($b['plaka'] ?? '')), trim((string)($b['dorse'] ?? ''))], static fn($x) => $x !== ''));
+    $gruplar = [
+        ['Yükleme', [['Depo', (string)($b['depo_ad'] ?? '')], ['Şube', (string)($b['sube_ad'] ?? '')]]],
+        ['Araç', [['Nakliye Şirketi', (string)($b['nakliyatci_ad'] ?? '')], ['Plaka', $plaka]]],
+        ['Şoför', [['Şoför Adı', (string)($b['sofor'] ?? '')], ['Telefon', (string)($b['sofor_tel'] ?? '')]]],
+    ];
+    $notlar = array_filter([
+        ['Açıklama', (string)($b['aciklama'] ?? '')],
+        ['Açıklama 2', (string)($b['aciklama2'] ?? '')],
         ['Şoför Notu', (string)($b['sofor_not'] ?? '')],
+        ['Not', (string)($b['notlar'] ?? '')],
     ], static fn($x) => trim($x[1]) !== '');
     ?>
 <section class="print-sheet view-sheet rv-sebo" data-sebo-ref="<?= $ref ?>">
@@ -103,40 +107,28 @@ function ysg_govde(array $b): void
 <div class="flash flash-error"><?= (int)($b['silindi'] ?? 0) === 1 ? 'Bu araç yüklemesi SEBO\'da silinmiş.' : 'Bu araç yüklemesi SEBO\'da iptal edilmiş.' ?></div>
 <?php endif; ?>
 
-<div class="view-hdr-card">
-    <div class="view-hdr-main">
-        <div class="view-hdr-firma"><?= h($bos((string)($b['cari_ad'] ?? ''))) ?></div>
-        <div class="view-hdr-parti">Parti No: <strong><?= h($bos((string)($b['parti_no'] ?? ''))) ?></strong></div>
+<div class="ysg-ust">
+    <div class="ysg-ust-firma"><?= h($bos((string)($b['cari_ad'] ?? ''))) ?></div>
+    <?php if (trim((string)($b['cari_kod'] ?? '')) !== ''): ?><div class="ysg-ust-kod">Firma Kodu <?= h((string)$b['cari_kod']) ?></div><?php endif; ?>
+    <div class="ysg-ust-kutular">
+        <div class="ysg-kutu"><span class="lbl">Tarih</span><strong><?= h($bos(ypl_tarih($b['tarih'] ?? null))) ?></strong></div>
+        <div class="ysg-kutu"><span class="lbl">Parti No</span><strong><?= h($bos((string)($b['parti_no'] ?? ''))) ?></strong></div>
+        <div class="ysg-kutu"><span class="lbl">Belge No</span><strong><?= h($bos(ypl_tam($b['belge_no'] ?? null))) ?></strong></div>
     </div>
-    <div class="view-hdr-meta">
-        <div><span>SEBO Belge No:</span> <?= h($bos(ypl_tam($b['belge_no'] ?? null))) ?> · <span>Ref:</span> <?= $ref ?></div>
-        <?php if ($islem !== ''): ?><div><span>SEBO işlem:</span> <?= h($islem) ?><?= ($b['kullanici_ad'] ?? '') !== '' ? ' · ' . h((string)$b['kullanici_ad']) : '' ?></div><?php endif; ?>
-    </div>
-</div>
-
-<div class="view-info-cols<?= $nakliye ? '' : ' view-info-cols-single' ?>">
-    <div class="view-info-col">
-        <h3 class="section-title">Genel Bilgiler</h3>
-        <div class="info-grid">
-            <div><span class="lbl">Tarih</span><strong><?= h($bos(ypl_tarih($b['tarih'] ?? null))) ?></strong></div>
-            <div><span class="lbl">Belge No</span><strong><?= h($bos(ypl_tam($b['belge_no'] ?? null))) ?></strong></div>
-            <div><span class="lbl">Firma Kodu</span><strong><?= h($bos((string)($b['cari_kod'] ?? ''))) ?></strong></div>
-            <div><span class="lbl">Ürün</span><strong><?= h($bos((string)($b['urun_ad'] ?? ''))) ?></strong></div>
-            <div><span class="lbl">Depo</span><strong><?= h($bos((string)($b['depo_ad'] ?? ''))) ?></strong></div>
-            <?php if (($b['sube_ad'] ?? '') !== ''): ?><div><span class="lbl">Şube</span><strong><?= h((string)$b['sube_ad']) ?></strong></div><?php endif; ?>
-            <div class="span-2"><span class="lbl">Açıklama</span><strong><?= h($bos((string)($b['aciklama'] ?? ''))) ?></strong></div>
-            <?php if (trim((string)($b['aciklama2'] ?? '')) !== ''): ?><div class="span-2"><span class="lbl">Açıklama 2</span><strong><?= h((string)$b['aciklama2']) ?></strong></div><?php endif; ?>
-            <?php if (trim((string)($b['notlar'] ?? '')) !== ''): ?><div class="span-2"><span class="lbl">Not</span><strong class="rv-notlar"><?= nl2br(h(trim((string)$b['notlar']))) ?></strong></div><?php endif; ?>
+    <div class="ysg-ust-gruplar">
+        <?php foreach ($gruplar as [$baslik, $satirlar]): ?>
+        <div class="ysg-grup">
+            <div class="ysg-grup-bas"><?= h($baslik) ?></div>
+            <?php foreach ($satirlar as [$l, $v]): ?><div class="ysg-satir"><span class="lbl"><?= h($l) ?></span><strong><?= h($bos(trim($v))) ?></strong></div><?php endforeach; ?>
         </div>
+        <?php endforeach; ?>
     </div>
-    <?php if ($nakliye): ?>
-    <div class="view-info-col">
-        <h3 class="section-title">Nakliye Bilgileri</h3>
-        <div class="info-grid">
-            <?php foreach ($nakliye as [$l, $v]): ?><div><span class="lbl"><?= h($l) ?></span><strong><?= h($v) ?></strong></div><?php endforeach; ?>
-        </div>
+    <?php if ($notlar): ?>
+    <div class="ysg-ust-not">
+        <?php foreach ($notlar as [$l, $v]): ?><div><span class="lbl"><?= h($l) ?></span><strong class="rv-notlar"><?= nl2br(h(trim($v))) ?></strong></div><?php endforeach; ?>
     </div>
     <?php endif; ?>
+    <div class="ysg-ust-alt">Ref <?= $ref ?><?php if ($islem !== ''): ?> · son işlem <?= h($islem) ?><?= ($b['kullanici_ad'] ?? '') !== '' ? ' · ' . h((string)$b['kullanici_ad']) : '' ?><?php endif; ?></div>
 </div>
 
 <h3 class="section-title">Yükleme Planı</h3>
