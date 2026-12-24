@@ -50,11 +50,6 @@ $_sf_satirlar = [];
 $form_yerel = $form_sebo_tur === 'yerel';
 $_yy_fisler = [];
 $_yy_sonuc = ['eklenen' => [], 'cikan' => [], 'hata' => []];
-// v693: ihracat faturası kesilen araç yüklemesi kilitlidir (kullanıcı kararı).
-if (($form_sebo_tur === 'baslik' || $form_yerel) && syk_fatura_kilidi(db(), $id)) {
-    set_flash('error', 'Bu araç yüklemesine ihracat faturası kesildi; yükleme değiştirilemez.');
-    header('Location: record_view.php?id=' . $id); exit;
-}
 
 // POST işlem
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

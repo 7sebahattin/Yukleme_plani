@@ -15,7 +15,7 @@ require_once __DIR__ . '/sebo_yukleme_core.php';     // sebo_ye_* (eşleme) + ka
 require_once __DIR__ . '/yukleme_plani_liste.php';   // ypl_tarih / ypl_tam / ypl_kullanici_adlari
 
 /**
- * Görünüm verisi: başlık + palet satırları (kart adları, palet tipi, bizdeki palet fişi) + ürün/ambalaj özeti + toplamlar.
+ * Görünüm verisi: başlık + palet satırları (kart adları, palet tipi, palet fişi) + ürün/ambalaj özeti + toplamlar.
  * @return array<string,mixed>|null null = böyle bir SEBO araç yüklemesi yok
  */
 function ysg_veri(PDO $pdo, int $ref): ?array
@@ -86,23 +86,6 @@ function ysg_govde(array $b): void
     $ref = (int)$b['sebo_ref'];
     $n0 = static fn(mixed $x): string => fmt_kg((float)$x);
     $bos = static fn(string $x): string => $x !== '' ? $x : '—';
-    $rozetler = [
-        'eslesti'   => ['sebo-cevrimici', 'eşleşti', ''],
-        'eslesmedi' => ['sebo-gecikmeli', 'eşleşmedi', 'Palet fişinin kartları bizde eşlenmemiş'],
-        'hatali'    => ['sebo-gecikmeli', 'hatalı', 'Eşlemede hata var; palet fişinden düzeltilip yeniden eşlenebilir'],
-        'iptal'     => ['sebo-yok', 'SEBO\'da iptal', ''],
-        'silindi'   => ['sebo-yok', 'SEBO\'da silindi', ''],
-    ];
-    $bizde = static function (array $s) use ($rozetler): string {
-        $pf = (int)($s['paletfisi_ref'] ?? 0);
-        $rid = $s['pf_bizde'] === null ? 0 : (int)$s['pf_bizde'];
-        $rz = $rozetler[(string)($s['pf_bag_durum'] ?? '')] ?? null;
-        $rzHtml = $rz ? ' <span class="sebo-rozet ' . $rz[0] . '"' . ($rz[2] !== '' ? ' title="' . h($rz[2]) . '"' : '') . '>' . h($rz[1]) . '</span>' : '';
-        if ($pf <= 0) return '<span class="muted">bağsız</span>';
-        if ($rid > 0) return '<a href="record_view.php?id=' . $rid . '">' . $rid . '</a>' . $rzHtml;
-        if ($rz) return ltrim($rzHtml);
-        return '<span class="sebo-rozet sebo-yok">bizde yok</span>';
-    };
     $islem = trim(implode(' ', array_filter([trim((string)($b['user_act'] ?? '')), ypl_tarih($b['user_time'] ?? null, true)])));
     $top = $b['toplam'];
     $nakliye = array_filter([
@@ -156,7 +139,7 @@ function ysg_govde(array $b): void
     <?php endif; ?>
 </div>
 
-<h3 class="section-title">Yükleme Planı <span class="muted" style="font-weight:400;font-size:.8rem">· palet fişi <?= (int)($b['pf_bizde_say'] ?? 0) ?> / <?= (int)($b['pf_say'] ?? 0) ?> bizde eşleşti</span></h3>
+<h3 class="section-title">Yükleme Planı</h3>
 
 <div class="rv-layout">
 <div class="rv-pallet-col">
@@ -166,15 +149,12 @@ function ysg_govde(array $b): void
         <thead>
         <tr>
             <th class="num">Palet No</th>
-            <th>Palet Fişi (SEBO)</th>
-            <th>Bizdeki Palet Fişi</th>
+            <th>Palet Fişi</th>
             <th>Ürün</th>
             <th>Kasa Cinsi</th>
             <th>Palet Tipi</th>
             <th class="num">Kasa Adeti</th>
             <th class="num">Brüt KG</th>
-            <th class="num">Palet Darası</th>
-            <th class="num">Kasa Darası</th>
             <th class="num">Dara KG</th>
             <th class="num">Net KG</th>
             <th>Açıklama</th>
@@ -182,20 +162,17 @@ function ysg_govde(array $b): void
         </thead>
         <tbody>
         <?php if (!$b['satirlar']): ?>
-            <tr><td colspan="13" class="muted center">Bu araç yüklemesinde palet satırı yok.</td></tr>
+            <tr><td colspan="10" class="muted center">Bu araç yüklemesinde palet satırı yok.</td></tr>
         <?php endif; ?>
-        <?php foreach ($b['satirlar'] as $s): $pf = (int)($s['paletfisi_ref'] ?? 0); ?>
+        <?php foreach ($b['satirlar'] as $s): ?>
             <tr>
                 <td class="num"><?= h((string)($s['satir_no'] ?? '')) ?></td>
-                <td><?= $pf > 0 ? h((string)($s['pf_belge_no'] ?? ('ref ' . $pf))) : '—' ?></td>
-                <td><?= $bizde($s) ?></td>
+                <td><?= ypl_palet_fisi_hucre($s) ?></td>
                 <td><?= h((string)$s['stok_ad']) ?></td>
                 <td><?= h((string)$s['ambalaj_ad']) ?></td>
                 <td><?= h((string)$s['palet_ad']) ?></td>
                 <td class="num"><?= h($n0($s['adet'] ?? 0)) ?></td>
                 <td class="num"><?= h($n0($s['darali'] ?? 0)) ?></td>
-                <td class="num"><?= h(number_format((float)($s['plt_dara'] ?? 0), 2, ',', '.')) ?></td>
-                <td class="num"><?= h(number_format((float)($s['amb_dara'] ?? 0), 2, ',', '.')) ?></td>
                 <td class="num"><?= h($n0($s['dara'] ?? 0)) ?></td>
                 <td class="num strong"><?= h($n0($s['safi'] ?? 0)) ?></td>
                 <td><?= h((string)($s['aciklama'] ?? '')) ?></td>
@@ -204,11 +181,10 @@ function ysg_govde(array $b): void
         </tbody>
         <tfoot>
         <tr class="totals-row">
-            <td class="right strong" colspan="5">TOPLAM</td>
+            <td class="right strong" colspan="4">TOPLAM</td>
             <td class="num strong"><?= (int)$top['palet'] ?> palet</td>
             <td class="num strong"><?= h($n0($top['adet'])) ?></td>
             <td class="num strong"><?= h($n0($top['darali'])) ?></td>
-            <td colspan="2"></td>
             <td class="num strong tot-orange"><?= h($n0($top['dara'])) ?></td>
             <td class="num strong tot-orange"><?= h($n0($top['safi'])) ?></td>
             <td></td>
@@ -219,7 +195,7 @@ function ysg_govde(array $b): void
 
 <div class="view-cards mobile-only">
     <?php if (!$b['satirlar']): ?><p class="muted">Bu araç yüklemesinde palet satırı yok.</p><?php endif; ?>
-    <?php foreach ($b['satirlar'] as $s): $pf = (int)($s['paletfisi_ref'] ?? 0); ?>
+    <?php foreach ($b['satirlar'] as $s): ?>
         <div class="view-card">
             <div class="vc-head">
                 <div class="vc-no">Palet <?= h((string)($s['satir_no'] ?? '')) ?></div>
@@ -229,8 +205,7 @@ function ysg_govde(array $b): void
                 <div><span>Ürün</span><strong><?= h($bos((string)$s['stok_ad'])) ?></strong></div>
                 <div><span>Kasa Cinsi</span><strong><?= h($bos((string)$s['ambalaj_ad'])) ?></strong></div>
                 <div><span>Palet Tipi</span><strong><?= h($bos((string)$s['palet_ad'])) ?></strong></div>
-                <div><span>Palet Fişi</span><strong><?= $pf > 0 ? h((string)($s['pf_belge_no'] ?? ('ref ' . $pf))) : '—' ?></strong></div>
-                <div class="span-2"><span>Bizdeki Palet Fişi</span><strong><?= $bizde($s) ?></strong></div>
+                <div><span>Palet Fişi</span><strong><?= ypl_palet_fisi_hucre($s) ?></strong></div>
                 <?php if (trim((string)($s['aciklama'] ?? '')) !== ''): ?><div class="span-2"><span>Açıklama</span><strong><?= h((string)$s['aciklama']) ?></strong></div><?php endif; ?>
             </div>
             <div class="vc-totals">

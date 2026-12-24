@@ -17,11 +17,6 @@ if ($id <= 0) {
 }
 
 // v693: araç yükleme fişi ile ona alınmış palet fişleri bağlıyken silinmez (fişler kilitli kalır, bağ kopardı).
-// v693: ihracat faturası kesilmiş araç yüklemesi silinmez (kullanıcı kararı).
-if (syk_fatura_kilidi(db(), $id)) {
-    set_flash('error', 'Bu araç yüklemesine ihracat faturası kesildi; yükleme silinemez.');
-    header('Location: record_view.php?id=' . $id); exit;
-}
 if (yy_hazir(db())) {
     if (yy_baslik_mi(db(), $id) && yy_palet_kayitlari(db(), $id)) {
         set_flash('error', 'Bu araç yükleme fişinde palet fişleri var. Silmeden önce Düzenle ile palet fişlerini yüklemeden çıkarın.');
