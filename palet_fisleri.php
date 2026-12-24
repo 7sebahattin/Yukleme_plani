@@ -200,7 +200,7 @@ function pf_islem_sebo(PDO $pdo, array $rows): array {
             if ((int)$r['loading_record_id'] !== $_rid) continue;
             $r['sebo_belge_no'] = $_d['belge_no'];
             if ($_d['belge_no'] === null) $r['sebo_ek'] = $_d['ek'];
-            $r['sebo_taslak'] = $_d['taslak'];
+            $r['sebo_taslak'] = $_d['taslak'] && $_d['acan'] === (int)($GLOBALS['auth_user']['id'] ?? 0);   // başkasının henüz düzelttiği kopya bu ekrandan gönderilmez
         }
         unset($r);
     }
@@ -544,7 +544,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
             $_rid = (int)pf_get_row($id)['loading_record_id'];
             $pdo->beginTransaction();
             try {
-                if ((sebo_py_fis($pdo, $_rid)['durum'] ?? '') === SeboKayitDurumu::YEREL_TASLAK && sebo_py_acik($pdo)) sebo_py_gonder($pdo, $_rid, (int)($auth_user['id'] ?? 0));
+                $_pf = sebo_py_fis($pdo, $_rid);
+                if (($_pf['durum'] ?? '') === SeboKayitDurumu::YEREL_TASLAK && (int)$_pf['created_by'] === (int)($auth_user['id'] ?? 0) && sebo_py_acik($pdo)) sebo_py_gonder($pdo, $_rid, (int)($auth_user['id'] ?? 0));
                 $pdo->commit();
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
@@ -830,10 +831,50 @@ if ($export === 'csv' || $export === 'xlsx') {
     ], 'palet_fisleri.php?' . http_build_query(['baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen ? '1' : '', 'export' => 'csv']));
 }
 
+// v707: satırlar önce üretilir; ?canli=<iz> isteği burada yanıtlanıp biter (assets/canli-liste.js)
+ob_start(); ?>
+            <?php foreach ($rows as $r): ?>
+                <tr data-id="<?= (int)$r['id'] ?>" data-iz="<?= h(pf_iz($r)) ?>"<?= !empty($r['sebo_taslak']) ? ' data-sebo-taslak="1"' : '' ?> data-record-id="<?= (int)$r['loading_record_id'] ?>" data-urun="<?= h($r['urun']) ?>" data-tarih="<?= h($r['tarih']) ?>" data-palet-id="<?= (int)($r['palet_stok_id'] ?? 0) ?>" data-palet-birim="<?= h((string)($r['palet_birim'] ?? 0)) ?>" data-palet-eski="<?= (int)($r['palet_eski'] ?? 0) ?>" data-kasa-id="<?= (int)($r['kasa_stok_id'] ?? 0) ?>" data-kasa-birim="<?= h((string)($r['kasa_birim'] ?? 0)) ?>" data-kasa-eski="<?= (int)($r['kasa_eski'] ?? 0) ?>" data-must-id="<?= (int)($r['mustahsil_id'] ?? 0) ?>" data-kilit="<?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 1 : 0 ?>" <?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 'title="Araç yüklemesine alındı; kilitli"' : '' ?> data-search="<?= h(mb_strtolower(implode(' ', [pf_tam($r['sebo_belge_no'] ?? null) ?: 'bekliyor', (string)$r['parti_no'], (string)$r['palet_adi'], (string)$r['firma'], (string)$r['urun']]), 'UTF-8')) ?>">
+                    <?php $pf_bn = pf_tam($r['sebo_belge_no'] ?? null); ?>
+                    <td class="pf-cell<?= $pf_bn === '' ? ' pf-bekliyor' : '' ?>" data-col="belge_no" data-value="<?= h($pf_bn) ?>" title="İç kayıt no: <?= (int)$r['loading_record_id'] ?>"><?= $pf_bn === '' ? 'bekliyor' : h($pf_bn) ?></td>
+                    <td class="pf-cell" data-col="sebo_ref" data-value="<?= h(pf_tam($r['sebo_ref'] ?? null)) ?>"><?= h(pf_tam($r['sebo_ref'] ?? null)) ?></td>
+                    <td class="pf-cell" data-col="tarih" data-value="<?= h(pf_tr_tarih($r['tarih'])) ?>"><?= h(pf_tr_tarih($r['tarih'])) ?></td>
+                    <td class="pf-cell" data-col="parti_no" data-value="<?= h($r['parti_no']) ?>"><?= h($r['parti_no']) ?></td>
+                    <td class="pf-cell" data-col="palet_adi" data-value="<?= h($r['palet_adi']) ?>"><?= h($r['palet_adi']) ?></td>
+                    <td class="pf-cell pf-num" data-col="plt_dara" data-value="<?= h((string)($r['plt_dara'] ?? '')) ?>"><?= h(pf_sayi2($r['plt_dara'] ?? null)) ?></td>
+                    <td class="pf-cell" data-col="firma" data-value="<?= h($r['firma']) ?>"><?= h($r['firma']) ?></td>
+                    <td class="pf-cell" data-col="urun" data-value="<?= h($r['urun']) ?>"><?= h($r['urun']) ?></td>
+                    <td class="pf-cell" data-col="kasa_adi" data-value="<?= h($r['kasa_adi']) ?>"><?= h($r['kasa_adi']) ?></td>
+                    <td class="pf-cell pf-num" data-col="amb_dara" data-value="<?= h((string)($r['amb_dara'] ?? '')) ?>"><?= h(pf_sayi2($r['amb_dara'] ?? null)) ?></td>
+                    <td class="pf-cell pf-num" data-col="kasa_adeti" data-value="<?= (int)$r['kasa_adeti'] ?>"><?= number_format((int)$r['kasa_adeti'], 0, ',', '.') ?></td>
+                    <td class="pf-cell pf-num" data-col="brut_kg" data-value="<?= h($r['brut_kg']) ?>"><?= number_format((float)$r['brut_kg'], 0, ',', '.') ?></td>
+                    <td class="pf-cell pf-num" data-col="dara_kg" data-value="<?= h($r['dara_kg']) ?>"><?= number_format((float)$r['dara_kg'], 0, ',', '.') ?></td>
+                    <td class="pf-cell pf-num" data-col="net_kg" data-value="<?= h($r['net_kg']) ?>"><?= number_format((float)$r['net_kg'], 0, ',', '.') ?></td>
+                    <?php if ($has_mustahsil): ?><td class="pf-cell" data-col="mustahsil_ad" data-value="<?= h($r['mustahsil_ad']) ?>"><?= h($r['mustahsil_ad']) ?></td><?php endif; ?>
+                    <td class="pf-cell" data-col="aciklama1" data-value="<?= h($r['aciklama1']) ?>"><?= h($r['aciklama1']) ?></td>
+                    <td class="pf-cell" data-col="aciklama2" data-value="<?= h($r['aciklama2']) ?>"><?= h($r['aciklama2']) ?></td>
+                    <td class="pf-cell" data-col="islem" data-value="<?= h(pf_islem_adi($r)) ?>"><?= h(pf_islem_adi($r)) ?></td>
+                    <td class="pf-cell" data-col="islem_zaman" data-value="<?= h(pf_tr_tarih($r['islem_zaman'] ?? null, true)) ?>"><?= h(pf_tr_tarih($r['islem_zaman'] ?? null, true)) ?></td>
+                    <td class="pf-cell" data-col="kullanici" data-value="<?= h($r['islem_kullanici'] ?? '') ?>"><?= h($r['islem_kullanici'] ?? '') ?></td>
+                    <td class="pf-cell" data-col="sube" data-value="<?= h($r['depo'] ?? '') ?>"><?= h($r['depo'] ?? '') ?></td>
+                    <td class="pf-cell" data-col="trn_sube" data-value="<?= h($r['trn_sube'] ?? '') ?>"><?= h($r['trn_sube'] ?? '') ?></td>
+                    <td class="pf-cell" data-col="yukleme_ref" data-value="<?= h(pf_tam($r['yukleme_ref'] ?? null)) ?>"><?= h(pf_tam($r['yukleme_ref'] ?? null)) ?></td>
+                </tr>
+            <?php endforeach; ?>
+<?php
+$pf_satirlar = (string)ob_get_clean();
+ob_start(); ?><?= $pf_total > count($rows) ? ' / ' . $pf_total : '' ?><?php if ($pf_total_pages > 1): ?><span class="pf-sayfalama" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px"><?php
+        $pf_pg_url = static fn(int $p): string => 'palet_fisleri.php?' . http_build_query(array_filter(['baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen ? '1' : '', 'sayfa' => $p > 1 ? (string)$p : ''], static fn($v) => $v !== ''));
+        if ($pf_page > 1): ?><a class="btn btn-sm btn-ghost" href="<?= h($pf_pg_url($pf_page - 1)) ?>" aria-label="Önceki sayfa">‹ Önceki</a><?php endif; ?>
+        <span>Sayfa <?= $pf_page ?> / <?= $pf_total_pages ?></span>
+        <?php if ($pf_page < $pf_total_pages): ?><a class="btn btn-sm btn-ghost" href="<?= h($pf_pg_url($pf_page + 1)) ?>" aria-label="Sonraki sayfa">Sonraki ›</a><?php endif; ?></span><?php endif; ?><?php
+$pf_satirlar_alt = (string)ob_get_clean();
+$pf_satirlar_canli = pf_canli_yanit($pf_satirlar, $pf_satirlar_alt);
+
 render_header('Palet Fişleri');
 ?>
 <link rel="stylesheet" href="assets/palet-fisleri.css?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.css') ?>">
-<section class="pf-page" id="pfPage" data-csrf="<?= h(csrf_token()) ?>" data-izin-ekle="<?= muhasebe_palet_can('create') ? '1' : '0' ?>" data-izin-duzelt="<?= muhasebe_palet_can('edit') ? '1' : '0' ?>" data-izin-sil="<?= muhasebe_palet_can('delete') ? '1' : '0' ?>" data-izin-mus="<?= muhasebe_grup_can('cari', 'create') ? '1' : '0' ?>">
+<section class="pf-page" id="pfPage" <?= $pf_satirlar_canli ?> data-csrf="<?= h(csrf_token()) ?>" data-izin-ekle="<?= muhasebe_palet_can('create') ? '1' : '0' ?>" data-izin-duzelt="<?= muhasebe_palet_can('edit') ? '1' : '0' ?>" data-izin-sil="<?= muhasebe_palet_can('delete') ? '1' : '0' ?>" data-izin-mus="<?= muhasebe_grup_can('cari', 'create') ? '1' : '0' ?>">
 <?= pf_sayfa_ilk_boy('pfPage') ?>
     <div class="pf-top">
         <form class="pf-filtre" id="pfFiltre" method="get" action="palet_fisleri.php">
@@ -863,11 +904,7 @@ render_header('Palet Fişleri');
         <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">NET</em><em class="pf-k">NET</em></span><strong data-sum="net">0</strong></div></div>
         <div class="pf-kart" role="button" tabindex="0" data-pf-liste title="Partinin palet listesini aç"><i aria-hidden="true">▮</i><div><span><em class="pf-u">KASA ORTALAMA</em><em class="pf-k">ORT.</em></span><strong data-sum="ort">0</strong></div></div>
     </div>
-    <div class="pf-foot"><span>T.Kayıt: <strong id="pfCount"><?= count($rows) ?></strong><?php if ($pf_total > count($rows)): ?> / <?= $pf_total ?><?php endif; ?></span><?php if ($pf_total_pages > 1): ?><span class="pf-sayfalama" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px"><?php
-        $pf_pg_url = static fn(int $p): string => 'palet_fisleri.php?' . http_build_query(array_filter(['baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen ? '1' : '', 'sayfa' => $p > 1 ? (string)$p : ''], static fn($v) => $v !== ''));
-        if ($pf_page > 1): ?><a class="btn btn-sm btn-ghost" href="<?= h($pf_pg_url($pf_page - 1)) ?>" aria-label="Önceki sayfa">‹ Önceki</a><?php endif; ?>
-        <span>Sayfa <?= $pf_page ?> / <?= $pf_total_pages ?></span>
-        <?php if ($pf_page < $pf_total_pages): ?><a class="btn btn-sm btn-ghost" href="<?= h($pf_pg_url($pf_page + 1)) ?>" aria-label="Sonraki sayfa">Sonraki ›</a><?php endif; ?></span><?php endif; ?><span class="pf-filtreler" id="pfFiltreler" hidden></span><span class="pf-status" id="pfStatus" role="status" aria-live="polite"></span></div>
+    <div class="pf-foot"><span>T.Kayıt: <strong id="pfCount"><?= count($rows) ?></strong><span id="pfAlt"><?= $pf_satirlar_alt ?></span></span><span class="pf-filtreler" id="pfFiltreler" hidden></span><span class="pf-status" id="pfStatus" role="status" aria-live="polite"></span></div>
     <div class="pf-table-wrap" id="pfTableWrap" tabindex="0" aria-label="Palet fişleri tablosu">
         <table class="pf-table" id="pfTable">
             <thead><tr>
@@ -878,34 +915,7 @@ render_header('Palet Fişleri');
                 <th data-col="islem">İşlem</th><th data-col="islem_zaman">İşlem Tarihi</th><th data-col="kullanici">Kullanıcı</th><th data-col="sube">Depo</th><th data-col="trn_sube">Transfer Deposu</th><th data-col="yukleme_ref">Yükleme Ref</th>
             </tr></thead>
             <tbody id="pfBody">
-            <?php foreach ($rows as $r): ?>
-                <tr data-id="<?= (int)$r['id'] ?>" data-iz="<?= h(pf_iz($r)) ?>"<?= !empty($r['sebo_taslak']) ? ' data-sebo-taslak="1"' : '' ?> data-record-id="<?= (int)$r['loading_record_id'] ?>" data-urun="<?= h($r['urun']) ?>" data-tarih="<?= h($r['tarih']) ?>" data-palet-id="<?= (int)($r['palet_stok_id'] ?? 0) ?>" data-palet-birim="<?= h((string)($r['palet_birim'] ?? 0)) ?>" data-palet-eski="<?= (int)($r['palet_eski'] ?? 0) ?>" data-kasa-id="<?= (int)($r['kasa_stok_id'] ?? 0) ?>" data-kasa-birim="<?= h((string)($r['kasa_birim'] ?? 0)) ?>" data-kasa-eski="<?= (int)($r['kasa_eski'] ?? 0) ?>" data-must-id="<?= (int)($r['mustahsil_id'] ?? 0) ?>" data-kilit="<?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 1 : 0 ?>" <?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 'title="Araç yüklemesine alındı; kilitli"' : '' ?> data-search="<?= h(mb_strtolower(implode(' ', [pf_tam($r['sebo_belge_no'] ?? null) ?: 'bekliyor', (string)$r['parti_no'], (string)$r['palet_adi'], (string)$r['firma'], (string)$r['urun']]), 'UTF-8')) ?>">
-                    <?php $pf_bn = pf_tam($r['sebo_belge_no'] ?? null); ?>
-                    <td class="pf-cell<?= $pf_bn === '' ? ' pf-bekliyor' : '' ?>" data-col="belge_no" data-value="<?= h($pf_bn) ?>" title="İç kayıt no: <?= (int)$r['loading_record_id'] ?>"><?= $pf_bn === '' ? 'bekliyor' : h($pf_bn) ?></td>
-                    <td class="pf-cell" data-col="sebo_ref" data-value="<?= h(pf_tam($r['sebo_ref'] ?? null)) ?>"><?= h(pf_tam($r['sebo_ref'] ?? null)) ?></td>
-                    <td class="pf-cell" data-col="tarih" data-value="<?= h(pf_tr_tarih($r['tarih'])) ?>"><?= h(pf_tr_tarih($r['tarih'])) ?></td>
-                    <td class="pf-cell" data-col="parti_no" data-value="<?= h($r['parti_no']) ?>"><?= h($r['parti_no']) ?></td>
-                    <td class="pf-cell" data-col="palet_adi" data-value="<?= h($r['palet_adi']) ?>"><?= h($r['palet_adi']) ?></td>
-                    <td class="pf-cell pf-num" data-col="plt_dara" data-value="<?= h((string)($r['plt_dara'] ?? '')) ?>"><?= h(pf_sayi2($r['plt_dara'] ?? null)) ?></td>
-                    <td class="pf-cell" data-col="firma" data-value="<?= h($r['firma']) ?>"><?= h($r['firma']) ?></td>
-                    <td class="pf-cell" data-col="urun" data-value="<?= h($r['urun']) ?>"><?= h($r['urun']) ?></td>
-                    <td class="pf-cell" data-col="kasa_adi" data-value="<?= h($r['kasa_adi']) ?>"><?= h($r['kasa_adi']) ?></td>
-                    <td class="pf-cell pf-num" data-col="amb_dara" data-value="<?= h((string)($r['amb_dara'] ?? '')) ?>"><?= h(pf_sayi2($r['amb_dara'] ?? null)) ?></td>
-                    <td class="pf-cell pf-num" data-col="kasa_adeti" data-value="<?= (int)$r['kasa_adeti'] ?>"><?= number_format((int)$r['kasa_adeti'], 0, ',', '.') ?></td>
-                    <td class="pf-cell pf-num" data-col="brut_kg" data-value="<?= h($r['brut_kg']) ?>"><?= number_format((float)$r['brut_kg'], 0, ',', '.') ?></td>
-                    <td class="pf-cell pf-num" data-col="dara_kg" data-value="<?= h($r['dara_kg']) ?>"><?= number_format((float)$r['dara_kg'], 0, ',', '.') ?></td>
-                    <td class="pf-cell pf-num" data-col="net_kg" data-value="<?= h($r['net_kg']) ?>"><?= number_format((float)$r['net_kg'], 0, ',', '.') ?></td>
-                    <?php if ($has_mustahsil): ?><td class="pf-cell" data-col="mustahsil_ad" data-value="<?= h($r['mustahsil_ad']) ?>"><?= h($r['mustahsil_ad']) ?></td><?php endif; ?>
-                    <td class="pf-cell" data-col="aciklama1" data-value="<?= h($r['aciklama1']) ?>"><?= h($r['aciklama1']) ?></td>
-                    <td class="pf-cell" data-col="aciklama2" data-value="<?= h($r['aciklama2']) ?>"><?= h($r['aciklama2']) ?></td>
-                    <td class="pf-cell" data-col="islem" data-value="<?= h(pf_islem_adi($r)) ?>"><?= h(pf_islem_adi($r)) ?></td>
-                    <td class="pf-cell" data-col="islem_zaman" data-value="<?= h(pf_tr_tarih($r['islem_zaman'] ?? null, true)) ?>"><?= h(pf_tr_tarih($r['islem_zaman'] ?? null, true)) ?></td>
-                    <td class="pf-cell" data-col="kullanici" data-value="<?= h($r['islem_kullanici'] ?? '') ?>"><?= h($r['islem_kullanici'] ?? '') ?></td>
-                    <td class="pf-cell" data-col="sube" data-value="<?= h($r['depo'] ?? '') ?>"><?= h($r['depo'] ?? '') ?></td>
-                    <td class="pf-cell" data-col="trn_sube" data-value="<?= h($r['trn_sube'] ?? '') ?>"><?= h($r['trn_sube'] ?? '') ?></td>
-                    <td class="pf-cell" data-col="yukleme_ref" data-value="<?= h(pf_tam($r['yukleme_ref'] ?? null)) ?>"><?= h(pf_tam($r['yukleme_ref'] ?? null)) ?></td>
-                </tr>
-            <?php endforeach; ?>
+            <?= $pf_satirlar ?>
             </tbody>
         </table>
         <div class="pf-empty" id="pfEmpty" <?= $rows ? 'hidden' : '' ?>><?= $rows ? 'Aramanızla eşleşen kayıt yok.' : 'Seçilen filtreye uyan palet fişi yok. Başlangıç tarihini geri alın ya da “Yüklenen Paletleri Göster”i işaretleyip Getir’e basın; ya da F2 - Ekle ile başlayın.' ?></div>
@@ -1057,6 +1067,7 @@ render_header('Palet Fişleri');
     <div class="pf-ozet-gov"><table class="pf-ozet-tablo" id="pfOzetTablo"><thead><tr></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
 </dialog>
 <script>window.PALET_FISLERI = <?= json_encode(['listeler' => $pf_listeler, 'sonrakiBelge' => $pf_sonraki_belge, 'mustahsilAktif' => $mustahsil_aktif, 'tercihSunucu' => kt_hazir($pdo), 'tercih' => kt_oku($pdo, (int)($auth_user['id'] ?? 0), 'palet_fisleri.tablo'), 'baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen, 'ambalajAktif' => $ambalaj_aktif, 'ambalajTip' => ['palet' => palet_fisleri_ambalaj_tip_id($pdo, 'palet'), 'kasa' => palet_fisleri_ambalaj_tip_id($pdo, 'kasa')], 'firmaUzak' => $pf_firma_uzak, 'mustahsilTip' => palet_fisleri_mustahsil_tipi($pdo)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script src="assets/canli-liste.js?v=<?= (int)@filemtime(__DIR__ . '/assets/canli-liste.js') ?>" defer></script>
 <script src="assets/palet-fisleri.js?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.js') ?>" defer></script>
 <?php
 // v612: ortak "⚡ Hızlı ekle" penceresi (sayfa betiğinden SONRA, bir kez). İzin (cari/stok create) ya da şema yoksa '' — öğe hiç çizilmez.

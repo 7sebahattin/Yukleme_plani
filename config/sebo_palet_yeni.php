@@ -231,13 +231,13 @@ function sebo_py_sahiplen(PDO $pdo, int $rid, int $seboRef, array $detay): array
     return [$dref => (int)$id[0]];
 }
 
-/** Liste için: SEBO'dan henüz geri okunmamış yeni fişler. @param list<int> $ridler @return array<int,array{ek:string,belge_no:?int,mesaj:string}> */
+/** Liste için: SEBO'dan henüz geri okunmamış yeni fişler. @param list<int> $ridler @return array<int,array{ek:string,taslak:bool,acan:int,belge_no:?int,mesaj:string}> */
 function sebo_py_durumlar(PDO $pdo, array $ridler): array
 {
     if (!$ridler || !sebo_py_hazir($pdo)) return [];
     $o = [];
     foreach (array_chunk(array_values(array_unique($ridler)), 500) as $c) {
-        $st = $pdo->prepare('SELECT y.loading_record_id, f.durum, f.sebo_belge_no, f.son_mesaj, j.durum AS is_durum FROM sebo_palet_yeni y JOIN sebo_gonderim_fisleri f ON f.id = y.gonderim_id
+        $st = $pdo->prepare('SELECT y.loading_record_id, f.durum, f.created_by, f.sebo_belge_no, f.son_mesaj, j.durum AS is_durum FROM sebo_palet_yeni y JOIN sebo_gonderim_fisleri f ON f.id = y.gonderim_id
             LEFT JOIN sebo_sync_jobs j ON j.id = f.son_is_id WHERE y.loading_record_id IN (' . implode(',', array_fill(0, count($c), '?')) . ')');
         $st->execute($c);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -247,7 +247,7 @@ function sebo_py_durumlar(PDO $pdo, array $ridler): array
                     $r['durum'] === SeboKayitDurumu::INCELEME_GEREKLI => "SEBO'da kontrol edilmeli",
                     $r['durum'] === SeboKayitDurumu::GONDERIM_HATASI && $r['is_durum'] !== SeboIsDurumu::TEKRAR_DENE => "SEBO'ya yazılamadı",
                     default => "SEBO'ya yazılıyor",
-                }, 'taslak' => $r['durum'] === SeboKayitDurumu::YEREL_TASLAK,
+                }, 'taslak' => $r['durum'] === SeboKayitDurumu::YEREL_TASLAK, 'acan' => (int)$r['created_by'],
                 'belge_no' => $r['durum'] === SeboKayitDurumu::ESITLENDI && $r['sebo_belge_no'] !== null ? (int)$r['sebo_belge_no'] : null, 'mesaj' => (string)$r['son_mesaj'],
             ];
         }

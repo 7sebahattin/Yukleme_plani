@@ -19,7 +19,12 @@
     const ilkHucre = row => gorHuc(row)[0] || row.children[0];
     const editable = new Set(['parti_no', 'firma', 'kasa_adeti', 'brut_kg', 'dara_kg', 'aciklama1', 'aciklama2']);   // v612: palet yalnız Düzelt penceresinden (stok kartı)
 
+    let islemSayaci = 0, islemSuruyor = 0;   // v707: istek sürerken yerel işlem olursa canlı yanıt atılır
     async function send(action, data) {
+        islemSayaci++; islemSuruyor++;
+        try { return await gonder(action, data); } finally { islemSayaci++; islemSuruyor--; }
+    }
+    async function gonder(action, data) {
         const fd = new FormData();
         fd.append('csrf', page.dataset.csrf || '');
         fd.append('pf_action', action);
@@ -963,7 +968,7 @@
         }
     }
     function sutunAdi(col) { return table.tHead.rows[0].querySelector(`th[data-col="${col}"]`)?.childNodes[0]?.textContent.trim() || col; }
-    function filtreUygula() {
+    function filtreUygula(canli) {
         let say = 0;
         body.querySelectorAll('tr').forEach(row => {
             let gorunur = true;
@@ -987,7 +992,7 @@
             });
         }
         const gorunen = body.querySelector('tr:not([hidden])');
-        if (selectedCell && selectedCell.parentElement.hidden && gorunen) selectCell(gorHuc(gorunen)[gorHuc(selectedCell.parentElement).indexOf(selectedCell)] || ilkHucre(gorunen));
+        if (canli !== true && selectedCell && selectedCell.parentElement.hidden && gorunen) selectCell(gorHuc(gorunen)[gorHuc(selectedCell.parentElement).indexOf(selectedCell)] || ilkHucre(gorunen));
     }
     let bulSutun = 'parti_no';
     function bulAc() {
@@ -1326,4 +1331,27 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     window.addEventListener('resize', fitPage);
     window.addEventListener('load', fitPage);
     wrap.addEventListener('click', () => wrap.focus({ preventScroll: true }));
+
+    // v707: SEBO'dan / başka kullanıcıdan gelen değişiklik kendiliğinden listeye düşer (assets/canli-liste.js).
+    // Düzelt ya da Sil penceresinde açık satıra dokunulmaz: eski izle kaydedilirse sunucu "fiş değişti" der, değişiklik ezilmez.
+    window.canliListe?.({
+        body, baslik: table.tHead.rows[0], satir: 'tr', iz: page.dataset.canliIz, anahtar: tr => tr.dataset.id,
+        sayac: () => islemSayaci,
+        mesgul: () => islemSuruyor > 0 || !!surukle || !!editor,
+        atla: tr => (tr === duzenlenen && (!!dialog?.open || pfMinimized)) || (tr === silHedef && !!silDialog?.open),
+        depo: page.dataset.canliDepo, durdu: setStatus,
+        uygulandi: s => {
+            const alt = document.getElementById('pfAlt'); if (alt && alt.innerHTML !== s.alt) alt.innerHTML = s.alt;
+            if (!s.eklenen && !s.silinen && !s.degisen.length) return;
+            toplamKirli();
+            filtreUygula(true);
+            // Seçili fiş listeden çıktıysa seçim BAŞKA satıra kaymaz: sıradaki düğme yanlış fişte çalışırdı
+            if (selectedCell && (!selectedCell.isConnected || selectedCell.parentElement.hidden)) {
+                selectedCell.classList.remove('pf-cell-selected'); selectedCell.parentElement?.classList.remove('pf-row-selected');
+                selectedCell = null;
+                setStatus('Seçili fiş listeden çıktı; yeniden satır seçin.');
+            }
+            refreshTotals();
+        },
+    });
 })();

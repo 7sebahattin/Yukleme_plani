@@ -75,3 +75,10 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - **Kapılar (hepsi varsayılan kapalı):** SEBO Gönderim › Ayarlar'da gönderim + düzeltme + "Palet Fişleri'nde eklenen ve çoğaltılan fiş SEBO'ya kendiliğinden
   yazılsın" · içerik izni `ui.sebo.gonder` · kullanıcının SEBO karşılığı · hedef veritabanı adı. Tablo: migrate.php › "SEBO Palet Eşleme" kartı.
 - Kod: `config/sebo_palet_yeni.php`. Test: `sebo_palet_yeni_e2e_smoke`.
+
+## Canlı liste (v707)
+
+- Palet Fişleri ve Yükleme Planları açıkken sayfa 5 saniyede bir kendi `?canli=<iz>` ucunu sorar (sekme arkadayken sormaz, hata olursa 30 saniye bekler).
+- İz = gösterilen satırların özeti. Aynıysa kısa yanıt döner; değiştiyse satırlar gelir, yalnız farklı hücreler değişir ve satır kısa süre parlar.
+- Seçim, sütun düzeni, süzgeç ve kaydırma korunur. Düzelt ya da Sil penceresinde açık satıra dokunulmaz; eski hâlden kaydetmeyi sunucu yine reddeder.
+- SEBO'daki değişiklik ekrana köprünün bakış aralığı (5 sn) + bu aralık kadar sonra düşer. Kod: `pf_canli_yanit`, `assets/canli-liste.js`.
