@@ -28,6 +28,7 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 
 require_once __DIR__ . '/sebo_kopru_sema.php';
 require_once __DIR__ . '/sebo_yukleme_esleme.php';   // Yükleme Planları = SEBO araç yüklemeleri + yüklenen palet fişi kilidi
+require_once __DIR__ . '/sebo_palet_yeni.php';         // v706: bizde açılan yeni fiş ↔ SEBO
 
 const SEBO_PE_VARSAYILAN_BASLANGIC = '2026-10-01';
 const SEBO_PE_COP_GUN = 30;
@@ -516,6 +517,7 @@ function sebo_pe_esle_ref(PDO $pdo, int $ref, bool $zorla = false): array
         $st->execute([$ref, $rid]);
         $bagli = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) $bagli[(int)$x['sebo_detay_ref']] = (int)$x['loading_pallet_id'];
+        if (!$bagli && $onceki !== null) $bagli = sebo_py_sahiplen($pdo, $rid, $ref, $detay);   // v706: bizde açılıp SEBO'ya yazılmış fiş
         $kalan = [];
         $upd = $pdo->prepare('UPDATE loading_pallets SET kasa_adeti = ?, brut_kg = ?, dara_kg = ?, net_kg = ?, urun_cinsi = ?, depo = ?, sira_no = ?,
             aciklama1 = ?, aciklama2 = ?, mustahsil_id = ?, mustahsil_ad = ?, palet_stok_id = ?, kasa_stok_id = ? WHERE id = ?');

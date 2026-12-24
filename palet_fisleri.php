@@ -195,6 +195,15 @@ function pf_islem_sebo(PDO $pdo, array $rows): array {
     } catch (Throwable $e) {
         return $rows; // SEBO tabloları yok / okunamıyor: audit_log bilgisi kalır
     }
+    foreach (sebo_py_durumlar($pdo, array_map(static fn(array $r): int => (int)$r['loading_record_id'], array_filter($rows, static fn(array $r): bool => !isset($map[(int)$r['id']])))) as $_rid => $_d) {   // v706
+        foreach ($rows as &$r) {
+            if ((int)$r['loading_record_id'] !== $_rid) continue;
+            $r['sebo_belge_no'] = $_d['belge_no'];
+            $r[$_d['yazilamadi'] ? 'sebo_yazilamadi' : 'sebo_bekliyor'] = true;
+            $r['sebo_mesaj'] = $_d['mesaj'];
+        }
+        unset($r);
+    }
     if ($map === []) return $rows;
     $bekleyen = [];   // v705: SEBO'ya yazılmayı bekleyen düzeltmeler
     if (sebo_duzeltme_hazir($pdo)) {
@@ -338,7 +347,7 @@ function pf_belge_etiket(PDO $pdo): string {
     return $n === null ? 'bekliyor' : 'tahmini ' . $n;
 }
 function pf_islem_adi(array $y): string {
-    return pf_islem_kisa($y) . (!empty($y['sebo_bekliyor']) ? " · SEBO'ya yazılıyor" : '');
+    return pf_islem_kisa($y) . (!empty($y['sebo_yazilamadi']) ? " · SEBO'ya yazılamadı" : (!empty($y['sebo_bekliyor']) ? " · SEBO'ya yazılıyor" : ''));
 }
 function pf_islem_kisa(array $y): string {
     $kod = (string)($y['islem_kod'] ?? '');
@@ -452,6 +461,9 @@ function pf_save_fields(int $id): void {
             if (palet_fisleri_fold($urun) === palet_fisleri_fold((string)$old['urun'])) $pdo->prepare('UPDATE loading_pallets SET urun_cinsi = ? WHERE id = ?')->execute([$old['urun_cinsi'], $id]);
             elseif ($ilk !== $id) $pdo->prepare('UPDATE loading_records SET urun = ? WHERE id = ?')->execute([$old['urun'], $rid]);
             sebo_pdz_kaydet($pdo, $sebo, 'duzelt', (int)($GLOBALS['auth_user']['id'] ?? 0), $sebo_once);
+        } elseif (sebo_py_bekliyor(sebo_py_fis($pdo, (int)$old['loading_record_id']))) {   // v706: SEBO'ya henüz yazılmamış yeni fiş, son hâliyle gider
+            $_uid = (int)($GLOBALS['auth_user']['id'] ?? 0);
+            if (sebo_py_acik($pdo)) sebo_py_gonder($pdo, (int)$old['loading_record_id'], $_uid); else sebo_py_vazgec($pdo, (int)$old['loading_record_id'], $_uid);
         }
         $pdo->commit();
     } catch (Throwable $e) {
@@ -501,6 +513,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
                     VALUES (?, '', ?, '', ?, ?, ?, ?, ?, 0, 0, ?, ?$ek_val)")
                     ->execute([$record_id, $adet, $brut, $dara, $net, $urun, active_depot() ?? '', $aciklama1, $aciklama2, ...$ek_par]);
                 $pallet_id = (int)$pdo->lastInsertId();
+                if (sebo_py_acik($pdo)) sebo_py_gonder($pdo, $record_id, (int)($auth_user['id'] ?? 0));   // v706
                 $pdo->commit();
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
@@ -553,6 +566,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
             }
             $pdo->beginTransaction();
             try {
+                sebo_py_vazgec($pdo, (int)$old['loading_record_id'], $_seboUid);   // v706: SEBO'ya henüz yazılmamış yeni fiş
                 $pdo->prepare('DELETE FROM pallet_materials WHERE loading_pallet_id = ?')->execute([$id]);
                 $pdo->prepare('DELETE FROM loading_pallets WHERE id = ?')->execute([$id]);
                 $pdo->commit();
@@ -587,6 +601,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
                 $pdo->prepare("INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg)
                                SELECT ?, material_id, quantity, total_dara_kg FROM pallet_materials WHERE loading_pallet_id = ?")
                     ->execute([$new_id, $id]);
+                if (sebo_py_acik($pdo)) sebo_py_gonder($pdo, $new_record_id, (int)($auth_user['id'] ?? 0));   // v706
                 $pdo->commit();
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
@@ -823,7 +838,7 @@ render_header('Palet Fişleri');
         </form>
     </div>
     <?php if (!$has_aciklama1 || !$has_aciklama2): ?><div class="flash flash-error">Açıklama alanları için veritabanı güncellemesi gerekli: migrate.php › Palet Fişleri kartını çalıştırın.</div><?php endif; ?>
-    <?php foreach (sebo_pdz_hatalar($pdo, (int)($auth_user['id'] ?? 0)) as $_m): ?><div class="flash flash-error"><?= h($_m) ?></div><?php endforeach; ?>
+    <?php foreach ([...sebo_pdz_hatalar($pdo, (int)($auth_user['id'] ?? 0)), ...sebo_py_hatalar($pdo, (int)($auth_user['id'] ?? 0))] as $_m): ?><div class="flash flash-error"><?= h($_m) ?></div><?php endforeach; ?>
     <?php if (sebo_pdz_ajan_eski($pdo)): ?><div class="flash flash-error">Palet fişi değişiklikleri SEBO'ya yazılamıyor: köprü programı eski. Yönetici SEBO Eşleme › Köprü sekmesinden yeni paketi (<?= h(SEBO_PDZ_ASGARI_AJAN) ?>) kurunca kendiliğinden yazılır.</div><?php endif; ?>
     <?php /* v681: özet kartları ve alt satır tablodan ÖNCE yazılır (CSS order ile altta görünür); büyük tablo akarken kartlar baştan yerinde durur, sayfa zıplamaz */ ?>
     <div class="pf-bottom">

@@ -40,7 +40,7 @@ function sebo_ye_tablolar(): array
   KEY `idx_syk_yukleme` (`yukleme_sebo_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
         'sebo_yukleme_kayit' => syk_ddl(),   // v686: Yükleme Planı düğmeleri (başlık kaydı ↔ SEBO REF)
-    ] + yy_tablolar();   // v693: bizde açılan araç yükleme fişi + bağlı palet fişleri
+    ] + sebo_py_tablolar() + yy_tablolar();   // v693: bizde açılan araç yükleme fişi + bağlı palet fişleri
 }
 
 function sebo_ye_hazir(PDO $pdo): bool

@@ -118,7 +118,7 @@ ok('kartı olmayan müşteri', $red(fn() => $fark(101), 'bulunamadı'));
 $kayit(101, "firma = 'ÖRNEK İHRACAT LTD'");
 $db->prepare("INSERT INTO loading_pallets (loading_record_id, urun_cinsi) VALUES (?, 'NAR')")->execute([$rid(102)]);
 ok("SEBO'da olmayan satır", $red(fn() => $fark(102), 'satır ekleme'));
-ok('aynada olmayan fiş', $red(fn() => $fark(777), 'aynasında yok'));
+ok('aynada olmayan fiş', $red(fn() => $fark(777), 'henüz okunmadı'));
 
 echo "\n=== 7. İptal ===\n";
 $y = sebo_pd_iptal($db, 101, 1);

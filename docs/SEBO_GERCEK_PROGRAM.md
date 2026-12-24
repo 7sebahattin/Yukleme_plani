@@ -7,7 +7,7 @@ kayıt sayıları. Yalnız okundu. Veritabanı Firebird 2.5'tir (ODS 11.2).
 
 | Sıra | SEBO ekranı | Tablo | Kayıt | Sitede |
 |---|---|---|---|---|
-| 1 | Palet Fişleri | IHRACATPALET / DETAY | 9192 | ayna + yeni fiş gönderimi (kapalı); düzeltme ve iptal gönderimi (v705, kapalı) |
+| 1 | Palet Fişleri | IHRACATPALET / DETAY | 9192 | ayna + yeni fiş gönderimi (kapalı); düzeltme ve iptal gönderimi (v705, kapalı); Ekle / Çoğalt kendiliğinden (v706, kapalı) |
 | 2 | Araç Yükleme Fişleri | IHRACATYUKLEME / DETAY | 583 | ayna + yeni yükleme gönderimi (kapalı) |
 | 3 | Cari, stok, palet, ambalaj kartları | CARIKART · STOKKART · PALETTANIM · AMBALAJTANIM | 251 · 123 · 23 · 28 | yalnız eşleme için okunur |
 | 4 | Stok Giriş, Transfer Fişleri | STOKGIRISFISI · TRANSFERFISI | 443 · 2 | ayna |
@@ -56,6 +56,19 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - Birden çok ürün satırlı fişte tek satır silinemez; SEBO'da iptal fişin tamamını kapsar.
 - **Kapılar (hepsi varsayılan kapalı):** SEBO Gönderim › Ayarlar "SEBO kayıtlarını buradan düzeltme açık" · Roller içerik izni `ui.sebo.palet_duzelt`
   (yönetici hep açık) · SEBO Eşleme'de kullanıcının SEBO karşılığı · hedef veritabanı adı = köprünün bağlı olduğu dosya. Anahtar kapalıyken ekran eskisi gibi çalışır.
-- **Henüz kapsamda değil:** Ekle / Çoğalt ile açılan yeni fiş SEBO'ya kendiliğinden gitmez; Kayıt Görünümü palet penceresindeki düzeltme yalnız bizde kalır.
+- **Henüz kapsamda değil:** Kayıt Görünümü palet penceresindeki düzeltme yalnız bizde kalır.
 - Kod: `config/sebo_palet_duzelt_core.php` (fark) · `config/sebo_palet_duzelt_kuyruk.php` (kuyruk, kapı) · `SeboPaletDuzeltYazici` (köprü).
   Test: `sebo_palet_duzelt_smoke` · `sebo_palet_duzelt_e2e_smoke` · gerçek kopyada `sebo_gonderim_kopya_testi` 9. bölüm.
+
+## Palet Fişleri'nden SEBO'ya yeni fiş (v706, ajan 1.16.0+; düzeltme için 1.17.0)
+
+- Ekle ve Çoğalt ile açılan fiş aynı anda SEBO kuyruğuna girer. Belge numarasını SEBO'nun sayacı verir; o ana dek listede "bekliyor" yazar.
+- Eksik eşleme, boş müstahsil / palet / kasa / parti no ya da yetki yoksa kayıt bizde de açılmaz, neden söylenir.
+- Dara ve net SEBO kartlarının ağırlığıyla, SEBO kuralıyla hesaplanır; ekrandaki tahmin farklıysa kaydedilen değer SEBO'nunkidir.
+- Köprü numarayı ayırırken (SEBO'ya kesinleşmeden önce) kayıt o REF'e bağlanır. Böylece SEBO'dan geri okunan fiş ikinci kez açılmaz.
+- Köprü almadan düzeltmek işi yeniler, silmek işi iptal eder. Yazılırken düzeltme ve silme birkaç saniye reddedilir.
+- Yazılamazsa kayıt bizde kalır, "SEBO'ya yazılamadı" görünür; Düzelt'ten kaydetmek yeniden gönderir.
+- Anahtar açılmadan önce açılmış yerel fişler gönderilmez.
+- **Kapılar (hepsi varsayılan kapalı):** SEBO Gönderim › Ayarlar'da gönderim + düzeltme + "Palet Fişleri'nde eklenen ve çoğaltılan fiş SEBO'ya kendiliğinden
+  yazılsın" · içerik izni `ui.sebo.gonder` · kullanıcının SEBO karşılığı · hedef veritabanı adı. Tablo: migrate.php › "SEBO Palet Eşleme" kartı.
+- Kod: `config/sebo_palet_yeni.php`. Test: `sebo_palet_yeni_e2e_smoke`.
