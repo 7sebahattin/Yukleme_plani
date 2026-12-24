@@ -19,6 +19,24 @@ function sebo_tr_icerik(array $b, array $satirlar): string
     return sha1((string)json_encode($h, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
 }
 
+/**
+ * Başlığı aynı kalıp yalnız satırı değişen fişleri yeniden eşitlemeye bırakır (ayna özeti başlığa aittir). Aynanın bütün olduğu tam okuma
+ * bitince çalışır; işaretlenen bağı sebo_sg_sira alır.
+ */
+function sebo_tr_satir_farklari(PDO $pdo): void
+{
+    if (!sebo_sg_hazir($pdo, 'transfer')) return;
+    $kosul = "FROM sebo_transfer_bag b JOIN sebo_transfer_fisleri h ON h.sebo_ref = b.sebo_ref AND h.ozet_hash = b.ayna_hash";
+    $satirlar = [];
+    foreach ($pdo->query("SELECT d.* $kosul JOIN sebo_transfer_detaylari d ON d.belge_ref = h.sebo_ref WHERE b.durum = 'esit' ORDER BY d.belge_ref, d.satir_no, d.sebo_ref")->fetchAll(PDO::FETCH_ASSOC) as $d) {
+        $satirlar[(int)$d['belge_ref']][] = $d;
+    }
+    $isaretle = $pdo->prepare("UPDATE sebo_transfer_bag SET ayna_hash = 'satir' WHERE id = ? AND durum = 'esit'");
+    foreach ($pdo->query("SELECT h.*, b.id AS bag_id, b.icerik AS bag_icerik $kosul WHERE b.durum = 'esit'")->fetchAll(PDO::FETCH_ASSOC) as $h) {
+        if (sebo_tr_icerik($h, $satirlar[(int)$h['sebo_ref']] ?? []) !== (string)$h['bag_icerik']) $isaretle->execute([(int)$h['bag_id']]);
+    }
+}
+
 /** SEBO stok kartlarının birimi: REF → BIRIMLER.REF (kart bilgisi henüz okunmadıysa 0). @param list<int> $refler @return array<int,int> */
 function sebo_tr_birimler(PDO $pdo, array $refler): array
 {

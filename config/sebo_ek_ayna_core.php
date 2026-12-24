@@ -176,6 +176,7 @@ function sebo_kopru_ek_ayna_bitti(PDO $pdo, array $veri): array
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
+    if ($modul === 'transfer') sebo_tr_satir_farklari($pdo);   // başlık özeti satırları kapsamaz
     if ($modul === 'transfer') sebo_sg_tetik($pdo, 'transfer');   // v713: bizdeki Transfer Fişleri
     return ['silinen' => $silinen, 'okunan' => $sayi];
 }

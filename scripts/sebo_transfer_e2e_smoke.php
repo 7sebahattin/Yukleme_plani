@@ -144,6 +144,12 @@ $kesik = false; $tur();
 ok('okuma tamamlanınca ikisi de işlenir', ($bag(211)['durum'] ?? '') === 'esit' && $bfis((int)$bag(201)['fis_id'])['satirlar'][0]['milli'] === 800000, $goster([$bag(211), $bag(201)]));
 $yeniId = (int)$bag(201)['fis_id'];
 
+$sebo("UPDATE TRANSFERFISIDETAY SET MIKTAR = 790 WHERE BELGE_REF = 201 AND SATIR_NO = 1;\n");   // başlığa dokunmadan (USER_TIME aynı)
+$tur();
+ok('yalnız satırı değişen fiş de yenilenir', (int)$bag(201)['fis_id'] !== $yeniId && $bfis((int)$bag(201)['fis_id'])['satirlar'][0]['milli'] === 790000, $goster($bag(201)));
+$yeniId = (int)$bag(201)['fis_id']; $n = $say(); $tur();
+ok('sonraki okuma yeni sürüm açmaz', $say() === $n && (int)$bag(201)['fis_id'] === $yeniId);
+
 echo "\n=== 5. Buraya alınamayan fişler ===\n";
 $bek = sebo_sg_bekleyenler($db, 'transfer'); $bn = array_column($bek, 'neden', 'belge_no');
 ok('eşlenmemiş depo, farklı birim, aynı depoya eşleme, kesirli kg nedeniyle bekler', count($bek) === 4 && str_contains($bn[11] ?? '', 'tam sayı') && str_contains($bn[3] ?? '', 'Alan depo eşlenmemiş') && str_contains($bn[2] ?? '', 'birimi') && str_contains($bn[1] ?? '', 'aynı depoya'), $goster($bek));
