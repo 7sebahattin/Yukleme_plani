@@ -696,6 +696,13 @@ $pf_son3_cek = static function (string $sql) use ($pdo): array {
         return [];
     }
 };
+// Müşteri / ürün "son 3": önce en yeni 500 kayda bakılır. Orada 3 farklı değer varsa sonuç kesindir (daha eski kayıtta kalan bir değerin
+// son id'si bu 500'den küçüktür); yoksa tüm geçmişi tarayan sorguya dönülür. Gruplama ikisinde de veritabanının harf düzeniyle yapılır.
+$pf_son3_metin = static function (string $kolon) use ($pf_son3_cek): array {
+    $kosul = "FROM loading_records WHERE type = 'yukleme' AND $kolon <> ''";
+    $son = $pf_son3_cek("SELECT $kolon FROM (SELECT id, $kolon $kosul ORDER BY id DESC LIMIT 500) s GROUP BY $kolon ORDER BY MAX(id) DESC LIMIT 3");
+    return count($son) >= 3 ? $son : $pf_son3_cek("SELECT $kolon $kosul GROUP BY $kolon ORDER BY MAX(id) DESC LIMIT 3");
+};
 // v612: öneriler yeni kayıt sisteminden — müşteri = cari kartları, ürün / palet / kasa = stok kartları (eski tanım tablosu OKUNMAZ).
 $PF_MUSTERI_LIMIT = 1000;
 $pf_palet_ham = palet_fisleri_ambalaj_listesi($pdo, 'palet');   // [id, name, unit=birim_dara_kg]
@@ -711,8 +718,8 @@ $pf_id_ad = static function (array $idler, array $liste): array {
 };
 $pf_palet_son3 = $ambalaj_aktif ? $pf_id_ad($pf_son3_cek("SELECT palet_stok_id FROM loading_pallets WHERE palet_stok_id > 0 GROUP BY palet_stok_id ORDER BY MAX(id) DESC LIMIT 3"), $pf_palet_ham) : [];
 $pf_kasa_son3  = $ambalaj_aktif ? $pf_id_ad($pf_son3_cek("SELECT kasa_stok_id FROM loading_pallets WHERE kasa_stok_id > 0 GROUP BY kasa_stok_id ORDER BY MAX(id) DESC LIMIT 3"), $pf_kasa_ham) : [];
-$pf_firma_son3 = $pf_son3_cek("SELECT firma FROM loading_records WHERE type = 'yukleme' AND firma <> '' GROUP BY firma ORDER BY MAX(id) DESC LIMIT 3");
-$pf_urun_son3  = $pf_son3_cek("SELECT urun FROM loading_records WHERE type = 'yukleme' AND urun <> '' GROUP BY urun ORDER BY MAX(id) DESC LIMIT 3");
+$pf_firma_son3 = $pf_son3_metin('firma');
+$pf_urun_son3  = $pf_son3_metin('urun');
 // B-28: 5000 satır peşin yüklenmez; yalnız en son kullanılan 3 müstahsil ön-öneri olarak gelir, istemci yazdıkça ?mustahsil_ara=... ile çeker.
 $pf_must_son3 = [];
 if ($mustahsil_aktif) {
