@@ -1,7 +1,7 @@
 <?php
 // =========================================================
 // scripts/fatura_sebo_ihracat_smoke.php — v694: Satış Faturaları › İhracat içinde SEBO ihracat faturası ikizi (config/fatura_sebo_ihracat.php)
-//   v708: kullanıcı kararıyla KAPATILDI — SEBO ihracat faturaları Operasyon › İhracat ve Maliyet'te (scripts/ihracat_maliyet_smoke.php). Burada kapalı olduğu sınanır.
+//   v709: kullanıcı kararıyla KAPATILDI — SEBO ihracat faturaları Operasyon › İhracat ve Maliyet'te (scripts/ihracat_maliyet_smoke.php). Burada kapalı olduğu sınanır.
 //   php scripts/fatura_sebo_ihracat_smoke.php   → çıkış kodu 0 = hepsi geçti. Dosya tabanlı geçici SQLite; canlı DB'ye ve SEBO'ya dokunmaz.
 //   1 şema (sebo_fatura_gib, migrate kartı) · 2 liste süzgeci (silinen yok, durum, arama, cari eşlemesi, dönem, joker güvenliği) ·
 //   3 GİB işareti (silinen / iptal korunur, tekrar "zaten", kaldır, audit) · 4 sayfa (tarihe göre karışık liste, İhracat çipi sayısı,
@@ -127,9 +127,9 @@ ok('yeniden faturalanan belge (aynı şube, aynı no) eski işareti taşır; ba�
 $sql('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref IN (705, 706, 707)');
 $sql('DELETE FROM sebo_fatura_gib WHERE sebo_ref = 705');
 
-echo "\n=== 4. Sayfa (v708: SEBO ihracat faturaları Satış Faturaları'nda YOK — ayrı alan: Operasyon › İhracat ve Maliyet) ===\n";
+echo "\n=== 4. Sayfa (v709: SEBO ihracat faturaları Satış Faturaları'nda YOK — ayrı alan: Operasyon › İhracat ve Maliyet) ===\n";
 $GLOBALS['IS_ADMIN'] = true;
-ok('fsi_kullanilir: yönetici + ayna kurulu olsa da false (v708 kullanıcı kararı)', !fsi_kullanilir($db));
+ok('fsi_kullanilir: yönetici + ayna kurulu olsa da false (v709 kullanıcı kararı)', !fsi_kullanilir($db));
 $GLOBALS['IS_ADMIN'] = false;
 $r = $istek(['admin' => true]);
 ok('liste (yönetici): SEBO satırı YOK, yerel belgeler var', $uyariYok($r) && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'data-sebo-ref='), substr((string)$r['hata'], 0, 200));
@@ -150,7 +150,7 @@ ok('bozuk ?sebo= yönlendirmez, sayfa hatasız', $uyariYok($r) && $r['kod'] === 
 $r = $istek(['admin' => true, 'get' => ['id' => (string)$yerelIh['id']]]);
 ok('yerel belge detayı (?id=) eskisi gibi açılır', $uyariYok($r) && str_contains($r['govde'], 'data-sayfa="detay"') && !str_contains($r['govde'], 'id="ftDetay" data-sebo-ref'));
 
-echo "\n=== 5. GİB işaret ucu (v708: kapalı — GİB Logo'dan yapılır; tablo ve işaretler durur) ===\n";
+echo "\n=== 5. GİB işaret ucu (v709: kapalı — GİB Logo'dan yapılır; tablo ve işaretler durur) ===\n";
 $uc = static fn(array $s): array => fatura_t_istek_cagri($s + ['dosya' => 'sebo_fatura_gib.php', 'server' => ['HTTP_X_REQUESTED_WITH' => 'fetch', 'HTTP_ACCEPT' => 'application/json']]);
 $r = fatura_t_istek_cagri(['dosya' => 'sebo_fatura_gib.php', 'admin' => true]);
 ok('uç: GET → 405', $r['kod'] === 405);

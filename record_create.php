@@ -8,6 +8,7 @@ require_once __DIR__ . '/config/calc.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
 require_once __DIR__ . '/config/yp_sebo_form.php';
+require_once __DIR__ . '/config/sebo_kopru_core.php';
 $auth_user = require_login();
 require_perm('records.loading.create');
 
@@ -110,6 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_sf_kilit = ypsf_kilit_hatasi(db(), array_values(array_unique(array_map(static fn($x) => (int)$x['loading_record_id'], $_sf_degisen))));
         if ($_sf_kilit !== null) $errors[] = $_sf_kilit;
     }
+    $_yn_acik = sebo_yn_acik(db());
+    if ($_yn_acik && array_filter($_sf_satirlar, static fn($x) => !empty($x['sebo_degisti']))) $errors[] = 'Yükleme SEBO\'ya yazılırken palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
     $raw_pallets = [];
     if (!is_array($raw_pallets)) $raw_pallets = [];
     $computed = [];
@@ -145,7 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     unset($p);
 
     if (!$form_yerel) $errors = array_merge($errors, validate_pallet_rows($computed));   // v693: paletler seçilen palet fişlerinden (ypsf_hazirla doğrular)
-    role_require_pallet_depots($computed);
+    if ($computed) role_require_pallet_depots($computed);   // paletler seçilen fişlerden gelir; depoları yukarıda denetlendi (boş liste depo kısıtlı kullanıcıyı engelliyordu)
     if (empty($errors)) {
         ensure_definition('firma', $record['firma']);
         ensure_definition('urun',  $record['urun']);
@@ -173,6 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 "ALTER TABLE `loading_pallets` ADD COLUMN `urun_cesidi` VARCHAR(150) NOT NULL DEFAULT ''");
 
             $pdo->beginTransaction();
+            if ($_yn_acik) sebo_yn_sirala($pdo);
 
             $st = $pdo->prepare(
                 "INSERT INTO loading_records
@@ -236,6 +240,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_yy_sonuc = yy_esitle($pdo, $rec_id, $_yy_fisler, (int)($auth_user['id'] ?? 0) ?: null);
             if ($_yy_sonuc['hata']) throw new RuntimeException(implode(' ', $_yy_sonuc['hata']));
             $_sf_kayitlar = ypsf_yaz($pdo, $_sf_satirlar);
+            if ($_yn_acik) sebo_yn_gonder($pdo, $rec_id, (int)($auth_user['id'] ?? 0));   // v708: SEBO'ya da yazılır (eksik eşleme varsa fiş de açılmaz)
 
             $st_p = $pdo->prepare(
                 "INSERT INTO loading_pallets
@@ -291,7 +296,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             audit_log_event('create', 'records', $rec_id, null, ['firma' => $record['firma'], 'tarih' => $record['tarih'], 'urun' => $record['urun'],
                 'yerel_yukleme' => 1, 'palet_fisi_eklenen' => $_yy_sonuc['eklenen'],
                 'sebo_palet_guncellenen' => count(array_filter($_sf_satirlar, static fn($x) => !empty($x['degisti'])))]);
-            set_flash('success', 'Araç yükleme fişi oluşturuldu (#' . $rec_id . '), ' . count($_yy_sonuc['eklenen']) . ' palet fişi yüklemeye alındı.'
+            set_flash('success', 'Araç yükleme fişi oluşturuldu (#' . $rec_id . '), ' . count($_yy_sonuc['eklenen']) . ' palet fişi yüklemeye alındı.' . ($_yn_acik ? ' SEBO\'ya yazılıyor.' : '')
                 . (!$has_gidecek_ulke ? ' ⚠️ "Gideceği Ülke" kaydedilemedi — veritabanında "gidecek_ulke" kolonu eksik ve otomatik eklenemedi. migrate.php sayfasından elle ekleyin.' : ''));
             header('Location: record_view.php?id=' . $rec_id);
             exit;

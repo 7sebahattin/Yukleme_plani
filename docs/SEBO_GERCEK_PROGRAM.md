@@ -8,7 +8,7 @@ kayıt sayıları. Yalnız okundu. Veritabanı Firebird 2.5'tir (ODS 11.2).
 | Sıra | SEBO ekranı | Tablo | Kayıt | Sitede |
 |---|---|---|---|---|
 | 1 | Palet Fişleri | IHRACATPALET / DETAY | 9192 | ayna + yeni fiş gönderimi (kapalı); düzeltme ve iptal gönderimi (v705, kapalı); Ekle / Çoğalt kendiliğinden (v706, kapalı) |
-| 2 | Araç Yükleme Fişleri | IHRACATYUKLEME / DETAY | 583 | ayna + yeni yükleme gönderimi (kapalı) |
+| 2 | Araç Yükleme Fişleri | IHRACATYUKLEME / DETAY | 583 | ayna + yeni yükleme gönderimi (kapalı); Yükleme Planları'nda açılan fiş kendiliğinden (v708, kapalı) |
 | 3 | Cari, stok, palet, ambalaj kartları | CARIKART · STOKKART · PALETTANIM · AMBALAJTANIM | 251 · 123 · 23 · 28 | yalnız eşleme için okunur |
 | 4 | Stok Giriş, Transfer Fişleri | STOKGIRISFISI · TRANSFERFISI | 443 · 2 | ayna |
 | 5 | İhracat Faturası ve Maliyet | IHRACATFATURASI / DETAY / MALIYET | 571 | ayna + yerel taslak |
@@ -82,3 +82,19 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - İz = gösterilen satırların özeti. Aynıysa kısa yanıt döner; değiştiyse satırlar gelir, yalnız farklı hücreler değişir ve satır kısa süre parlar.
 - Seçim, sütun düzeni, süzgeç ve kaydırma korunur. Düzelt ya da Sil penceresinde açık satıra dokunulmaz; eski hâlden kaydetmeyi sunucu yine reddeder.
 - SEBO'daki değişiklik ekrana köprünün bakış aralığı (5 sn) + bu aralık kadar sonra düşer. Kod: `pf_canli_yanit`, `assets/canli-liste.js`.
+
+## Yükleme Planları'ndan SEBO'ya yeni araç yüklemesi (v708, ajan 1.16.0+; telefon düzeltmesi dahil)
+
+- Yeni Yükleme ile açılan fiş kaydedilince SEBO kuyruğuna girer; belge numarasını SEBO'nun `ARAC_YUKLEME_NO` sayacı verir. Eksik eşleme, boş plaka ya da yetki yoksa fiş bizde de açılmaz, neden söylenir.
+- Firma ve Nakliye Şirketi, SEBO'ya eşlenmiş cari kartlardan seçilir. Depo ve şube palet fişlerinin deposundan (birden çoksa seçili depodan) gelir. Not iki açıklama alanına yazılır.
+- Satır değerleri SEBO palet fişlerinden okunur; bu formda palet değeri değiştirilemez. SEBO'da karşılığı olmayan ya da düzeltmesi yazılmakta olan palet fişi alınamaz.
+- Yükleme SEBO'dan geri okununca bizdeki AYNI kayıt o yüklemenin başlığı olur (devir): listede bir kez görünür, Alıcı / Bölge gibi yalnız bizde olan alanlar kalır. Telefon ardından ayrı düzeltme olarak yazılır.
+- Köprü almadan düzenlemek işi yeniler, silmek iptal eder ve paletleri serbest bırakır. Yazılırken ikisi de birkaç saniye reddedilir. Yazılamazsa fiş bizde kalır, "SEBO'ya yazılamadı" görünür; Düzenle'den kaydetmek yeniden gönderir.
+- Günlük sınır doluysa fiş bizde kalır, "SEBO'ya gönderilmedi" yazar. Anahtar açılmadan önce açılmış yerel fiş gönderilmez; Düzenle'den kaydedilirse gider.
+- **Kapılar (hepsi varsayılan kapalı):** SEBO Gönderim › Ayarlar'da araç yükleme gönderimi + düzeltme + "Yükleme Planları'nda açılan araç yükleme fişi SEBO'ya
+  kendiliğinden yazılsın" · içerik izni `ui.sebo.yukleme_gonder` · kullanıcının SEBO karşılığı · hedef veritabanı adı. Tablo: migrate.php › "SEBO Palet Eşleme" kartı.
+- Tarihi palet eşlemesinin başlangıcından önce olan yükleme SEBO'ya gönderilmez (listeden düşer, palet kilitleri açılırdı); fiş de açılmaz.
+- SEBO araç yüklemelerini görme yetkisi olmayan kullanıcı, bizde açılmış yüklemeyi SEBO'ya yazıldıktan sonra da görür (depo denetimi palet fişlerinden sürer); SEBO'da açılmış yüklemeler ona kapalı kalır.
+- Kayıt Görünümü'ndeki **Sil** yalnız SEBO'ya yazılmamış yüklemede çıkar; palet fişleri silinmez, serbest kalır.
+- **Henüz yok:** SEBO'ya yazılmış yüklemeye buradan palet ekleme / çıkarma ve yüklemenin iptali.
+- Kod: `config/sebo_yukleme_yeni.php`. Test: `sebo_yukleme_yeni_e2e_smoke`.

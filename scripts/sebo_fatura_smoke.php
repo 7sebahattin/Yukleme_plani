@@ -229,7 +229,7 @@ $lk = sebo_fatura_liste($db, sebo_fatura_suzgec([]));
 ok('liste: kursuz RUB faturası TL tutara girmez, kur_yok = 1; döviz tablosunda RUB ayrı', abs($lk['toplam']['tl_tutar'] - $l['toplam']['tl_tutar']) < 0.01
     && $lk['toplam']['kur_yok'] === 1 && in_array('RUB', array_column($lk['doviz'], 'dov_kodu'), true), json_encode($lk['toplam']));
 $rk = cari_t_istek(['admin' => true, 'dosya' => 'ihracat_maliyet.php']);
-ok('ekran (v708: İhracat ve Maliyet): kursuz satırda "kur yok" rozeti + toplam notu', str_contains($rk['govde'], 'kur yok') && str_contains($rk['govde'], 'uru girilmemiş 1 döviz faturası'), (string)$rk['hata']);
+ok('ekran (v709: İhracat ve Maliyet): kursuz satırda "kur yok" rozeti + toplam notu', str_contains($rk['govde'], 'kur yok') && str_contains($rk['govde'], 'uru girilmemiş 1 döviz faturası'), (string)$rk['hata']);
 $db->exec('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref = 9901');
 ok('KDV oranı ondalıkla gösterilir (0,5 · 18 · 18,5)', sebo_fatura_oran('0.5') === '0,5' && sebo_fatura_oran('18.0000') === '18' && sebo_fatura_oran('18.5') === '18,5');
 ok('cari / takip süzgecinde % ve _ joker DEĞİL', sebo_fatura_liste($db, sebo_fatura_suzgec(['takip' => '%']))['adet_baslik'] === 0
@@ -237,7 +237,7 @@ ok('cari / takip süzgecinde % ve _ joker DEĞİL', sebo_fatura_liste($db, sebo_
 
 echo "\n=== 5. Yetki kapıları ===\n";
 sebo_esleme_kaydet($db, 'cari', '90', $yerelCari, true, '', 1);
-$sayfa = static fn(array $s) => cari_t_istek($s + ['dosya' => 'ihracat_maliyet.php']);   // v708: eski sayfa buraya yönlenir
+$sayfa = static fn(array $s) => cari_t_istek($s + ['dosya' => 'ihracat_maliyet.php']);   // v709: eski sayfa buraya yönlenir
 $r = $sayfa(['admin' => true]);
 ok('yönetici: liste açılır; tüm satır tıklanır (ref 605), cari adı, Maliyet + K/Z sütunu', $r['hata'] === null && str_contains($r['govde'], 'data-href="ihracat_maliyet.php?ref=605"')
     && str_contains($r['govde'], 'class="row-link') && str_contains($r['govde'], 'ÖRNEK İHRACAT MÜŞTERİSİ') && str_contains($r['govde'], 'Maliyet (TL)') && str_contains($r['govde'], 'K/Z (TL)'), (string)$r['hata']);

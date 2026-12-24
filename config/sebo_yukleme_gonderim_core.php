@@ -108,7 +108,8 @@ function sebo_yukleme_gonderim_kaydet(PDO $pdo, int $id, array $girdi, int $uid)
     $k = $girdi['kayit'];
     $kol = ['tarih', 'parti_no', 'cari_id', 'nakliyatci_id', 'plaka', 'dorse', 'sofor', 'aciklama', 'aciklama2', 'depo_id', 'sube_id'];
     $deg = array_map(static fn(string $c) => $k[$c], $kol);
-    $pdo->beginTransaction();
+    $icte = $pdo->inTransaction();   // çağıranın transaction'ı varsa onu kullanır (sebo_yukleme_yeni.php)
+    if (!$icte) $pdo->beginTransaction();
     try {
         $eski = null;
         if ($id > 0) {
@@ -128,9 +129,9 @@ function sebo_yukleme_gonderim_kaydet(PDO $pdo, int $id, array $girdi, int $uid)
         }
         $ins = $pdo->prepare('INSERT INTO sebo_yukleme_gonderim_paletleri (gonderim_id, sira, paletfisi_ref) VALUES (?, ?, ?)');
         foreach ($girdi['paletler'] as $i => $ref) $ins->execute([$id, $i + 1, $ref]);
-        $pdo->commit();
+        if (!$icte) $pdo->commit();
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
+        if (!$icte && $pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
     if (function_exists('audit_log_event')) {
@@ -148,16 +149,17 @@ function sebo_yukleme_gonderim_sil(PDO $pdo, int $id, int $uid): void
     $eski = sebo_yukleme_gonderim_getir($pdo, $id);
     if ($eski === null) throw new InvalidArgumentException('Yükleme taslağı bulunamadı.');
     if (!sebo_gonderim_duzenlenebilir($eski['kayit'])) throw new InvalidArgumentException('SEBO\'ya gönderim sürecindeki ya da gönderilmiş yükleme silinemez.');
-    $pdo->beginTransaction();
+    $icte = $pdo->inTransaction();   // çağıranın transaction'ı varsa onu kullanır (sebo_yukleme_yeni.php)
+    if (!$icte) $pdo->beginTransaction();
     try {
         $st = $pdo->prepare('DELETE FROM sebo_yukleme_gonderimleri WHERE id = ? AND durum = ? AND sebo_ref IS NULL');
         $st->execute([$id, $eski['kayit']['durum']]);
         if ($st->rowCount() !== 1) throw new InvalidArgumentException('Taslak bu arada değişti; sayfayı yenileyin.');
         $pdo->prepare('DELETE FROM sebo_yukleme_gonderim_paletleri WHERE gonderim_id = ?')->execute([$id]);
         sebo_gonderim_eski_is_iptal($pdo, $eski['kayit']);
-        $pdo->commit();
+        if (!$icte) $pdo->commit();
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
+        if (!$icte && $pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
     if (function_exists('audit_log_event')) audit_log_event('delete', SEBO_YUKLEME_GONDERIM_AUDIT, $id, ['durum' => $eski['kayit']['durum'], 'palet_say' => count($eski['paletler'])], null);
@@ -211,13 +213,16 @@ function sebo_yukleme_yerelde_kullanilan(PDO $pdo, array $refler, int $haricId =
     $kd = sebo_yukleme_kilitli_durumlar();
     $canli = sebo_yukleme_canli_is_durumlari();
     $yer = static fn(array $a): string => implode(', ', array_fill(0, count($a), '?'));
+    // v708: yazılmış yükleme SEBO aynasına geldiyse paletin durumunu ayna söyler (sebo_yukleme_aynada_kullanilan): SEBO'da iptal edilen
+    // ya da yüklemeden çıkarılan palet yeniden yüklenebilsin.
+    $aynada = sebo_yukleme_hazir($pdo) ? ' AND NOT (g.durum = ? AND EXISTS (SELECT 1 FROM sebo_yukleme_fisleri y WHERE y.sebo_ref = g.sebo_ref))' : '';
     $o = [];
     foreach (array_chunk(array_values($refler), 500) as $parca) {
         $st = $pdo->prepare('SELECT p.paletfisi_ref, g.id FROM sebo_yukleme_gonderim_paletleri p JOIN sebo_yukleme_gonderimleri g ON g.id = p.gonderim_id'
             . ' LEFT JOIN sebo_sync_jobs j ON j.id = g.son_is_id'
             . ' WHERE g.id <> ? AND (g.durum IN (' . $yer($kd) . ') OR (g.durum = ? AND j.durum IN (' . $yer($canli) . ')))'
-            . ' AND p.paletfisi_ref IN (' . $yer($parca) . ')');
-        $st->execute([$haricId, ...$kd, SeboKayitDurumu::GONDERIM_HATASI, ...$canli, ...$parca]);
+            . ' AND p.paletfisi_ref IN (' . $yer($parca) . ')' . $aynada);
+        $st->execute([$haricId, ...$kd, SeboKayitDurumu::GONDERIM_HATASI, ...$canli, ...$parca, ...($aynada !== '' ? [SeboKayitDurumu::ESITLENDI] : [])]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['paletfisi_ref']] = (int)$r['id'];
     }
     return $o;
@@ -338,7 +343,8 @@ function sebo_yukleme_gonderim_gonder(PDO $pdo, int $id, int $uid): int
     $no = (int)$t['kayit']['gonderim_no'] + 1;
     $idem = sebo_idempotency_anahtari(SEBO_GONDERIM_MODUL_YUKLEME, $id, $hz['yuk'] + ['gonderim_no' => $no]);
     $simdi = date('Y-m-d H:i:s');
-    $pdo->beginTransaction();
+    $icte = $pdo->inTransaction();   // çağıranın transaction'ı varsa onu kullanır (sebo_yukleme_yeni.php)
+    if (!$icte) $pdo->beginTransaction();
     try {
         // Yükleme gönderimlerini SIRAYA sok: ortak ayar satırına yazma kilidi (InnoDB satır kilidi; SQLite zaten tek yazar).
         // Aynı anda gönderilen iki taslaktan ikincisi birincinin commit'ini bekler, sonra aşağıdaki denetim onun paletlerini GÖRÜR.
@@ -354,9 +360,9 @@ function sebo_yukleme_gonderim_gonder(PDO $pdo, int $id, int $uid): int
             'gonderen_id' => $uid ?: null, 'gonderim_zamani' => $simdi, 'son_mesaj' => null, 'sebo_belge_no' => null,
         ], SEBO_GONDERIM_MODUL_YUKLEME);
         if (!$ok) throw new InvalidArgumentException('Taslak bu arada değişti; sayfayı yenileyin.');
-        $pdo->commit();
+        if (!$icte) $pdo->commit();
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
+        if (!$icte && $pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
     if (function_exists('audit_log_event')) audit_log_event('sebo_gonder', SEBO_YUKLEME_GONDERIM_AUDIT, $id, ['durum' => $durum],

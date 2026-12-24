@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// config/ihracat_maliyet_core.php — Operasyon › İhracat ve Maliyet (v708): SEBO "İhracat Faturası / Maliyet" ekranının ikizi.
+// config/ihracat_maliyet_core.php — Operasyon › İhracat ve Maliyet (v709): SEBO "İhracat Faturası / Maliyet" ekranının ikizi.
 //   Eski iki SEBO sayfasını birleştirir: sebo_ihracat_faturalari (SEBO'daki faturalar, salt okunur ayna) +
 //   sebo_fatura_hazirla (yüklemeden yerel fatura/maliyet taslağı). Yetki anahtarları DEĞİŞMEDİ (ikisinden biri yeter).
 // Veri ve mantık SEBO'nunki (config/sebo_fatura_core.php · config/sebo_fatura_hazirla_core.php):

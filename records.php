@@ -35,6 +35,7 @@ const REC_PER_PAGE = 250;
 // v676 (sahip kararı "Araç yüklemesi başına"): SEBO palet eşlemesi açıkken her canlı SEBO araç yüklemesi tek satırdır;
 // palet fişine bağlı (her palet fişi için açılmış) kayıtlar ayrı satır olmaz. SEBO dışı kayıtlar aynen listelenir.
 $rec_sebo    = sebo_ye_ekran_modu(db()) && sebo_ye_gorebilir();   // SEBO satırları yalnız SEBO görünüm yetkisi olana; diğerleri SEBO dışı listeyi görür
+$rec_yn      = !$rec_sebo && sebo_yn_acik(db());   // v708: SEBO görünümü olmayan kullanıcı da kendi açtığı yüklemenin SEBO'ya yazılıp yazılmadığını görür
 $can_create  = can('records.loading.create');
 $can_edit    = can('records.edit');
 
@@ -77,7 +78,9 @@ $rec_anahtar = static function (int $limit, int $offset) use ($rec_sebo, $f_basl
     $w = "WHERE r.type = 'yukleme' AND (r.tarih >= :bas OR r.tarih IS NULL)" . (function_exists('syk_haric_sql') ? syk_haric_sql(db(), 'r') : '') . " $dSql";
     // v693: araç yükleme fişi tablosu kurulu → yalnız bizde açılan araç yükleme fişleri (eski paletsiz planlar gizli, silinmez);
     // eşleştirici kapalıyken de (yeni yükleme yalnız bu yolla açılır, listeden düşmesin).
-    if (yy_hazir(db())) $w = "WHERE r.type = 'yukleme' AND (r.tarih >= :bas OR r.tarih IS NULL) AND " . yy_plan_kosul(db(), 'r') . " $dSql";
+    if (yy_hazir(db())) $w = "WHERE r.type = 'yukleme' AND (r.tarih >= :bas OR r.tarih IS NULL) AND (" . yy_plan_kosul(db(), 'r')
+        . (sebo_yn_hazir(db()) ? " OR EXISTS (SELECT 1 FROM sebo_yukleme_yeni _yn JOIN sebo_yukleme_kayit _ys ON _ys.loading_record_id = _yn.loading_record_id
+            JOIN sebo_yukleme_fisleri _yf ON _yf.sebo_ref = _ys.sebo_ref AND _yf.silindi = 0 AND _yf.iptal = 0 WHERE _yn.loading_record_id = r.id)" : '') . ") $dSql";   // v708: bizde açılıp SEBO'ya yazılan yükleme de
     $p = array_merge([':bas' => $f_baslangic], $dPar);
     $st = db()->prepare("SELECT COUNT(*) FROM loading_records r $w");
     $st->execute($p);
@@ -136,13 +139,24 @@ if ($_rids) {
     }
 }
 
+// v708: bizde açılıp SEBO'ya yazılmış yükleme (yalnız SEBO görünümü olmayan listede ayrı satır): toplamlar SEBO'daki palet fişlerinden.
+if (!$rec_sebo && sebo_yn_hazir(db())) foreach ($_rids as $_id) {
+    if (!isset($rec_by_id[$_id]) || syk_sebo_ref(db(), $_id) === null || !($_pk = syk_palet_kayitlari(db(), $_id))) continue;
+    [$_w, $_par] = syk_in($_pk, 'loading_record_id');
+    $st = db()->prepare("SELECT COUNT(*) AS toplam_palet, COALESCE(SUM(kasa_adeti),0) AS toplam_kasa, COALESCE(SUM(brut_kg),0) AS toplam_brut, COALESCE(SUM(dara_kg),0) AS toplam_dara,
+        COALESCE(SUM(net_kg),0) AS toplam_net FROM loading_pallets WHERE $_w");
+    $st->execute($_par);
+    $rec_by_id[$_id] = $st->fetch(PDO::FETCH_ASSOC) + $rec_by_id[$_id];
+}
+if ($rec_sebo || $rec_yn) foreach (sebo_yn_rozetler(db(), $_rids) as $_id => $_b) if (isset($rec_by_id[$_id])) $rec_by_id[$_id]['sebo_durum'] = $_b;   // v708
+
 // ── Ekran satırları (birleşik sıra) ──
 $rec_satirlar = [];
 foreach ($rec_liste as $_x) {
     if ($_x['k'] === 'S' && isset($sebo_rows[$_x['id']])) $rec_satirlar[] = ypl_satir_sebo($sebo_rows[$_x['id']], $kul_ad);
     elseif ($_x['k'] === 'R' && isset($rec_by_id[$_x['id']])) $rec_satirlar[] = ypl_satir_yerel($rec_by_id[$_x['id']], $can_edit);
 }
-$REC_KOLONLAR = ypl_kolonlar($rec_sebo);
+$REC_KOLONLAR = ypl_kolonlar($rec_sebo, $rec_yn);
 $rec_satir_say = count($rec_satirlar);
 
 // ── Excel / CSV (aynı süzgeç, tüm sayfalar). Ortak kapı: reports.export; her iki kolda export_audit. ──
@@ -213,9 +227,10 @@ $rec_govde_canli = pf_canli_yanit($rec_govde, $rec_govde_alt);
 
 render_header('Yükleme Planları');
 render_flash();
+foreach (sebo_yn_hatalar(db(), (int)($auth_user['id'] ?? 0)) as $_m) echo '<div class="flash flash-error">' . h($_m) . '</div>';   // v708
 ?>
 <link rel="stylesheet" href="assets/palet-fisleri.css?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.css') ?>">
-<?php if ($rec_sebo): ?><link rel="stylesheet" href="assets/sebo_esleme.css?v=<?= h(APP_SURUM) ?>"><?php endif; ?>
+<?php if ($rec_sebo || $rec_yn): ?><link rel="stylesheet" href="assets/sebo_esleme.css?v=<?= h(APP_SURUM) ?>"><?php endif; ?>
 <section class="pf-page" id="recPage" <?= $rec_govde_canli ?> data-csrf="<?= h(csrf_token()) ?>">
 <?= pf_sayfa_ilk_boy('recPage') ?>
     <div class="pf-top">
