@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_yukleme_kayit.php';   // v693: yerel araç yükleme bağı (config/yerel_yukleme.php)
+require_once __DIR__ . '/config/sebo_kopru_core.php';       // v706: SEBO'ya yazılmayı bekleyen yeni fiş
 $auth_user = require_login();
 require_perm('records.delete');
 
@@ -50,6 +51,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_del_row = db()->prepare("SELECT firma, tarih, urun, alici, parti_no FROM loading_records WHERE id=:id");
         $_del_row->execute([':id' => $id]);
         $_audit_del = $_del_row->fetch() ?: null;
+
+        if (sebo_py_fis(db(), $id) !== null) {   // v706: kuyruktaki iş kalkar; yazılmaktaysa silinmez
+            db()->beginTransaction();
+            try {
+                sebo_py_vazgec(db(), $id, (int)($auth_user['id'] ?? 0));
+                db()->commit();
+            } catch (Throwable $e) {
+                if (db()->inTransaction()) db()->rollBack();
+                throw $e;
+            }
+        }
 
         // Malzeme stok hareketlerini önce temizle (FK CASCADE kapsamı dışında)
         db()->prepare(

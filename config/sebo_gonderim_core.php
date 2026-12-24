@@ -197,6 +197,7 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
     if (array_key_exists('yukleme_acik', $g)) $yeni['yukleme_acik'] = ((string)$g['yukleme_acik'] === '1') ? '1' : '0';
     if (array_key_exists('duzeltme_acik', $g)) $yeni['duzeltme_acik'] = ((string)$g['duzeltme_acik'] === '1') ? '1' : '0';
     if (array_key_exists('palet_oto', $g)) $yeni['palet_oto'] = ((string)$g['palet_oto'] === '1') ? '1' : '0';
+    if ($eski['palet_oto'] === '1' && ($yeni['acik'] !== '1' || $yeni['duzeltme_acik'] !== '1')) $yeni['palet_oto'] = '0';   // yazmayı durduran yönetici engellenmez
     if ($yeni['palet_oto'] === '1' && ($yeni['acik'] !== '1' || $yeni['duzeltme_acik'] !== '1')) {   // düzeltme kapalıyken yazılmış fişin sonraki değişikliği SEBO'ya gitmez, kaybolurdu
         throw new InvalidArgumentException("Yeni palet fişinin kendiliğinden gitmesi için önce «SEBO'ya gönderim açık» ve «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli.");
     }

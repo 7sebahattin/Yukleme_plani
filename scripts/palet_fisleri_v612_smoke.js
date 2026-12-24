@@ -287,6 +287,20 @@ async function senaryo(browser, srv, db, vp, dokunmatik) {
     const kayit = srv.istekler.slice(once2).find(i => i.post && i.post.pf_action === 'save');
     const es = dbSor(db, `SELECT palet_tipi_id, kasa_cinsi_id, palet_stok_id, kasa_stok_id, dara_kg FROM loading_pallets WHERE id = ${Number(kayit && kayit.post.id || 0)}`);
     ok(`[${w}] eski satır kaydı: eski id'ler yerinde, yeni kolon boş, dara 32`, !!kayit && kayit.kod === 200 && es.length === 1 && Number(es[0].palet_tipi_id) > 0 && Number(es[0].kasa_cinsi_id) > 0 && es[0].palet_stok_id === null && es[0].kasa_stok_id === null && Number(es[0].dara_kg) === 32, JSON.stringify({ kayit: kayit && kayit.post, es }));
+
+    // ── v706: Çoğalt'ın SEBO taslağı pencere KAPANINCA gönderilir; işaretsiz satırda istek gitmez
+    const kapat = async isaret => {
+      const bas = srv.istekler.length;
+      await p.evaluate(v => { document.querySelector('#pfBody tr[data-palet-eski="1"]').dataset.seboTaslak = v; }, isaret);
+      await p.dblclick('#pfBody tr[data-palet-eski="1"] td[data-col="firma"]');
+      await bekle(200);
+      const acikken = srv.istekler.slice(bas).filter(i => i.post && i.post.pf_action === 'sebo_gonder').length;
+      await p.click('#pfCancel');
+      await bekle(900);
+      return [acikken, srv.istekler.slice(bas).filter(i => i.post && i.post.pf_action === 'sebo_gonder' && i.kod === 200).length];
+    };
+    const k1 = await kapat('1'), k0 = await kapat('');
+    ok(`[${w}] v706: taslak kopya pencere kapanınca bir kez gönderilir, işaretsiz satır gönderilmez`, k1.join() === '0,1' && k0.join() === '0,0', JSON.stringify([k1, k0]));
   }
   await ctx.close();
 }

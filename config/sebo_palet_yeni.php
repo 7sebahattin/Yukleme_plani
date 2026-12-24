@@ -96,9 +96,10 @@ function sebo_py_geri_al(PDO $pdo, array $fis, int $uid): void
 /**
  * Kaydedilmiş yeni palet fişini SEBO kuyruğuna koyar (daha önce konmuşsa yeni içerikle değiştirir). Çağıranın transaction'ı İÇİNDE çalışır:
  * eksik eşleme / yetki varsa kayıt da açılmaz. Dara ve net SEBO kuralıyla (kart ağırlıkları) hesaplanıp bizdeki satıra da yazılır.
+ * $taslak = Çoğalt: kopya, açılan Düzelt penceresi kaydedilince / kapatılınca gönderilir (değiştirilmemiş kopya SEBO'ya gitmesin).
  * @throws InvalidArgumentException mesaj kullanıcıya gösterilir
  */
-function sebo_py_gonder(PDO $pdo, int $rid, int $uid): void
+function sebo_py_gonder(PDO $pdo, int $rid, int $uid, bool $taslak = false): void
 {
     if (!$pdo->inTransaction()) throw new LogicException('sebo_py_gonder transaction içinde çağrılmalı.');
     if (!function_exists('icerik_can') || !icerik_can('sebo.gonder')) throw new InvalidArgumentException("Yeni palet fişi SEBO'ya da yazılıyor; SEBO'ya gönderme yetkiniz yok.");
@@ -147,7 +148,28 @@ function sebo_py_gonder(PDO $pdo, int $rid, int $uid): void
     $pdo->prepare('UPDATE loading_pallets SET dara_kg = ?, net_kg = ? WHERE id = ?')->execute([$h['dara'], round($brut - $h['dara'], 3), (int)$p['id']]);
     $gid = sebo_gonderim_fis_kaydet($pdo, (int)($eski['id'] ?? 0), $girdi, $uid);
     if ($eski === null) $pdo->prepare('INSERT INTO sebo_palet_yeni (loading_record_id, gonderim_id, created_at) VALUES (?, ?, ?)')->execute([$rid, $gid, date('Y-m-d H:i:s')]);
+    $sinir = (int)sebo_gonderim_ayar($pdo)['gunluk_sinir'];
+    $dolu = !$taslak && $sinir > 0 && sebo_gonderim_bugun_sayisi($pdo) >= $sinir;   // sınır palet girişini durdurmaz: fiş bizde kalır, gönderilmez
+    if ($taslak || $dolu) {
+        $pdo->prepare('UPDATE sebo_gonderim_fisleri SET son_mesaj = ? WHERE id = ?')->execute([$dolu ? "Günlük gönderim sınırı doldu ($sinir)." : 'Kopya henüz kaydedilmedi.', $gid]);
+        return;
+    }
     sebo_gonderim_gonder($pdo, $gid, $uid);
+}
+
+/** Kayıt yeni fiş olarak SEBO'ya yazılmayı bekliyorsa başka ekrandan değiştirilemez: kuyruktaki yük eski kalır, değişiklik kaybolurdu. */
+function sebo_py_engel(PDO $pdo, int $rid): ?string
+{
+    return sebo_py_bekliyor(sebo_py_fis($pdo, $rid)) ? "Bu palet fişi SEBO'ya yazılmayı bekliyor; Palet Fişleri ekranından düzeltin." : null;
+}
+
+/** SEBO'ya yazılmayı bekleyen yeni fişlerin kayıtları (araç yüklemesine seçilemez). @return list<int> */
+function sebo_py_bekleyen_kayitlar(PDO $pdo): array
+{
+    if (!sebo_py_hazir($pdo)) return [];
+    $st = $pdo->prepare('SELECT y.loading_record_id FROM sebo_palet_yeni y JOIN sebo_gonderim_fisleri f ON f.id = y.gonderim_id WHERE f.durum <> ? AND NOT (f.durum = ? AND f.sebo_ref IS NOT NULL)');
+    $st->execute([SeboKayitDurumu::ESITLENDI, SeboKayitDurumu::INCELEME_GEREKLI]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
 }
 
 /** Bekleyen gönderimden vazgeçer (fiş bizde silindi ya da kendiliğinden gönderim kapandı): iş, taslak ve bağ kalkar. Transaction içinde çağrılır. */
@@ -167,7 +189,7 @@ function sebo_py_rezerv(PDO $pdo, int $gonderimId, int $ref, int $belgeNo): void
     if ($rid === null) return;
     $st = $pdo->prepare('SELECT COUNT(*) FROM loading_records WHERE id = ?');
     $st->execute([$rid]);
-    if ((int)$st->fetchColumn() === 0) return;   // kayıt başka ekrandan silinmiş: fiş SEBO'dan yeni kayıt olarak gelir
+    if ((int)$st->fetchColumn() === 0) throw new InvalidArgumentException('Palet fişi bizde silinmiş; SEBO\'ya yazılmayacak.');
     $pdo->prepare("DELETE FROM sebo_palet_bag WHERE loading_record_id = ? AND durum = 'gonderimde'")->execute([$rid]);   // önceki yarım deneme
     sebo_pe_bag_yaz($pdo, $ref, ['loading_record_id' => $rid, 'sebo_belge_no' => $belgeNo, 'durum' => 'gonderimde', 'kaynak_ozet' => 'yeni']);
 }
@@ -209,7 +231,7 @@ function sebo_py_sahiplen(PDO $pdo, int $rid, int $seboRef, array $detay): array
     return [$dref => (int)$id[0]];
 }
 
-/** Liste için: SEBO'dan henüz geri okunmamış yeni fişler. @param list<int> $ridler @return array<int,array{yazilamadi:bool,belge_no:?int,mesaj:string}> */
+/** Liste için: SEBO'dan henüz geri okunmamış yeni fişler. @param list<int> $ridler @return array<int,array{ek:string,belge_no:?int,mesaj:string}> */
 function sebo_py_durumlar(PDO $pdo, array $ridler): array
 {
     if (!$ridler || !sebo_py_hazir($pdo)) return [];
@@ -220,7 +242,12 @@ function sebo_py_durumlar(PDO $pdo, array $ridler): array
         $st->execute($c);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $o[(int)$r['loading_record_id']] = [
-                'yazilamadi' => in_array($r['durum'], [SeboKayitDurumu::YEREL_TASLAK, SeboKayitDurumu::INCELEME_GEREKLI], true) || ($r['durum'] === SeboKayitDurumu::GONDERIM_HATASI && $r['is_durum'] !== SeboIsDurumu::TEKRAR_DENE),
+                'ek' => match (true) {
+                    $r['durum'] === SeboKayitDurumu::YEREL_TASLAK => "SEBO'ya gönderilmedi",
+                    $r['durum'] === SeboKayitDurumu::INCELEME_GEREKLI => "SEBO'da kontrol edilmeli",
+                    $r['durum'] === SeboKayitDurumu::GONDERIM_HATASI && $r['is_durum'] !== SeboIsDurumu::TEKRAR_DENE => "SEBO'ya yazılamadı",
+                    default => "SEBO'ya yazılıyor",
+                }, 'taslak' => $r['durum'] === SeboKayitDurumu::YEREL_TASLAK,
                 'belge_no' => $r['durum'] === SeboKayitDurumu::ESITLENDI && $r['sebo_belge_no'] !== null ? (int)$r['sebo_belge_no'] : null, 'mesaj' => (string)$r['son_mesaj'],
             ];
         }
@@ -233,8 +260,8 @@ function sebo_py_hatalar(PDO $pdo, int $uid): array
 {
     if (!sebo_py_hazir($pdo)) return [];
     $st = $pdo->prepare('SELECT f.parti_no, f.durum, f.son_mesaj FROM sebo_palet_yeni y JOIN sebo_gonderim_fisleri f ON f.id = y.gonderim_id LEFT JOIN sebo_sync_jobs j ON j.id = f.son_is_id
-        WHERE f.gonderen_id = ? AND f.gonderim_zamani >= ? AND f.durum IN (?, ?) AND (j.durum IS NULL OR j.durum <> ?) ORDER BY f.id DESC LIMIT 5');
-    $st->execute([$uid, date('Y-m-d H:i:s', time() - 86400), SeboKayitDurumu::GONDERIM_HATASI, SeboKayitDurumu::INCELEME_GEREKLI, SeboIsDurumu::TEKRAR_DENE]);
+        WHERE (f.gonderen_id = ? OR (f.gonderen_id IS NULL AND f.created_by = ?)) AND COALESCE(f.gonderim_zamani, f.created_at) >= ? AND f.durum IN (?, ?, ?) AND (j.durum IS NULL OR j.durum <> ?) ORDER BY f.id DESC LIMIT 5');
+    $st->execute([$uid, $uid, date('Y-m-d H:i:s', time() - 86400), SeboKayitDurumu::YEREL_TASLAK, SeboKayitDurumu::GONDERIM_HATASI, SeboKayitDurumu::INCELEME_GEREKLI, SeboIsDurumu::TEKRAR_DENE]);
     return array_map(static fn(array $r): string => "{$r['parti_no']} partili yeni palet fişiniz " . ($r['durum'] === SeboKayitDurumu::INCELEME_GEREKLI
         ? "SEBO'da kontrol edilmeli. " . $r['son_mesaj'] : "SEBO'ya yazılamadı. Düzelt'ten kaydederseniz yeniden gönderilir. Neden: " . $r['son_mesaj']), $st->fetchAll(PDO::FETCH_ASSOC));
 }

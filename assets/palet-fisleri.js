@@ -219,7 +219,19 @@
             nextBelge = r.next_belge || nextBelge;
             setStatus(`Fiş kopyalandı (Belge No, fiş SEBO'ya gönderilip eşleşince gelir); gerekirse düzeltip Güncelle'ye basın.`);
             openDialog('duzelt');
+            if (!dialog?.open) seboTaslakGonder(body.querySelector(`tr[data-id="${r.row.id}"]`));
         } catch (error) { setStatus(error.message); }
+    }
+    // v706: kopya SEBO'ya pencere kaydedilince (save) ya da değiştirilmeden kapatılınca gider; değiştirilecek kopya eski değerlerle gitmez.
+    async function seboTaslakGonder(tr) {
+        if (!tr || tr.dataset.seboTaslak !== '1') return;
+        tr.dataset.seboTaslak = '';
+        try {
+            const r = await send('sebo_gonder', { id: tr.dataset.id });
+            satirOznitelik(tr, r.row);
+            const td = tr.querySelector('[data-col="islem"]');
+            if (td) { td.dataset.value = r.row.islem; td.textContent = r.row.islem; }
+        } catch (error) { setStatus(`Kopya SEBO'ya gönderilemedi: ${error.message}`); }
     }
     // Sil: ilk basış satırı KIRMIZI işaretler (başka satıra geçilse de kırmızı kalır); işaretli satırda ikinci basış
     // (düğme / F3 / Delete) Sil · Geri Al · İptal penceresini açar. Sil: siler. Geri Al: kırmızılık kalkar. İptal: kırmızı kalır.
@@ -644,7 +656,7 @@
         dialog.hidden = true;
         pfMinimized = false;
         if (pfWinDock) pfWinDock.hidden = true;
-        if (mod === 'duzelt') { mod = 'ekle'; duzenlenen = null; formSifirla(); }
+        if (mod === 'duzelt') { const tr = duzenlenen; mod = 'ekle'; duzenlenen = null; formSifirla(); seboTaslakGonder(tr); }
     }
     function pfMinimizeWin() {
         if (!dialog.open) return;
@@ -855,7 +867,7 @@
             plt_dara: [r.plt_dara ?? '', fmt2(r.plt_dara)], amb_dara: [r.amb_dara ?? '', fmt2(r.amb_dara)] };
     }
     function satirOznitelik(tr, r) {
-        tr.dataset.id = r.id; tr.dataset.iz = r.iz || ''; tr.dataset.recordId = r.loading_record_id;
+        tr.dataset.id = r.id; tr.dataset.iz = r.iz || ''; tr.dataset.seboTaslak = r.sebo_taslak ? 1 : ''; tr.dataset.recordId = r.loading_record_id;
         tr.dataset.urun = r.urun || ''; tr.dataset.tarih = r.tarih || ''; tr.dataset.paletId = r.palet_stok_id || 0; tr.dataset.paletBirim = r.palet_birim || 0; tr.dataset.paletEski = r.palet_eski ? 1 : 0;
         tr.dataset.kasaId = r.kasa_stok_id || 0; tr.dataset.kasaBirim = r.kasa_birim || 0; tr.dataset.kasaEski = r.kasa_eski ? 1 : 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0; if (r.kilit) tr.title = 'Araç yüklemesine alındı; kilitli'; else tr.removeAttribute('title');
         tr.dataset.search = [r.belge_no || 'bekliyor', r.parti_no, r.palet_adi, r.firma, r.urun].join(' ').toLocaleLowerCase('tr-TR');

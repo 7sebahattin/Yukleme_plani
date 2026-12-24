@@ -66,7 +66,10 @@ ok('listede SEBO belge no ve REF görünür, «yazılıyor» kalktı', str_conta
 echo "\n=== 3. Çoğalt ===\n";
 $j = pdz_post(['pf_action' => 'duplicate', 'id' => $id]);
 $kid2 = (int)($j['id'] ?? 0);
-ok('kopya kendi işiyle kuyrukta', ($j['ok'] ?? false) && $kuyruk() === 1 && $kid2 !== $id, $goster($j));
+ok('kopya hemen açılır ama değiştirilmemiş hâliyle kuyruğa GİRMEZ', ($j['ok'] ?? false) && $kuyruk() === 0 && $kid2 !== $id && $j['row']['sebo_taslak'] === 1 && str_contains($j['row']['islem'], "SEBO'ya gönderilmedi"), $goster($j));
+ok('yenilenen listede de taslak işareti durur', str_contains(pdz_istek(['get' => ['baslangic' => '2026-12-01'], 'aktif_depo' => $depoAd])['govde'], 'data-sebo-taslak="1"'));
+$j = pdz_post(['pf_action' => 'sebo_gonder', 'id' => $kid2]);
+ok('pencere değiştirilmeden kapatılınca kopya kuyruğa girer; ikinci istek iş çoğaltmaz', ($j['ok'] ?? false) && $j['row']['sebo_taslak'] === 0 && $kuyruk() === 1 && (pdz_post(['pf_action' => 'sebo_gonder', 'id' => $kid2])['ok'] ?? false) && $kuyruk() === 1, $goster($j));
 $ajan->tur(); $ajan->tur();
 $ref2 = (int)$tek('SELECT sebo_ref FROM sebo_palet_bag WHERE loading_record_id = ?', [$ridOf($kid2)]);
 ok('SEBO\'da ayrı fiş, sıradaki numara; bizde çift yok', $ref2 > 0 && $ref2 !== $ref && (int)$fis($ref2)['BELGE_NO'] === 1106 && $say('loading_records') === $n + 1 && $bag($ref2) === 'eslesti');
@@ -89,7 +92,7 @@ $f0 = $fbSay(); $ajan->tur();
 $g = pdz_istek(['get' => ['baslangic' => '2026-12-01'], 'aktif_depo' => $depoAd])['govde'];
 $dr = sebo_py_durumlar($db, [$ridOf($h1)])[$ridOf($h1)];
 ok('SEBO\'ya yazılmadı, bağ kalmadı, kayıt bizde duruyor ve kullanıcı uyarılır', $fbSay() === $f0 && (int)$tek('SELECT COUNT(*) FROM sebo_palet_bag WHERE loading_record_id = ?', [$ridOf($h1)]) === 0 && str_contains($g, 'data-id="' . $h1 . '"')
-    && $dr['yazilamadi'] && str_contains($g, 'SAYAÇSIZ partili yeni palet fişiniz'), $goster([$dr, array_slice($loglar, -2)]));
+    && $dr['ek'] === "SEBO'ya yazılamadı" && str_contains($g, 'SAYAÇSIZ partili yeni palet fişiniz'), $goster([$dr, array_slice($loglar, -2)]));
 $fb("UPDATE PARAMS SET DEGER = '1200' WHERE REF = 1");
 $j = pdz_post($form2($h1));
 $ajan->tur(); $ajan->tur();
@@ -117,12 +120,35 @@ $ajan->tur(); $ajan->tur();
 ok('silinince SEBO\'da İptal, bizden kalkar', ($j['sebo_iptal'] ?? false) && $fis($ref2)['USER_ACT'] === 'İptal' && (int)$tek('SELECT COUNT(*) FROM loading_pallets WHERE id = ?', [$kid2]) === 0, $goster($j));
 $j = pdz_post($form2($yalniz, ['aciklama2' => 'ESKİ']));
 ok('anahtar açılmadan önce açılmış yerel fiş kendiliğinden SEBO\'ya gitmez', ($j['ok'] ?? false) && $kuyruk() === 0);
+$j = pdz_post(['pf_action' => 'duplicate', 'id' => $id]); $k3 = (int)($j['id'] ?? 0);
+$j = pdz_post($form2($k3, ['parti_no' => 'KOPYA-DÜZELT']));
+ok('kopya pencerede değiştirilip kaydedilince yalnız son hâli kuyrukta', ($j['ok'] ?? false) && $kuyruk() === 1 && $tek("SELECT parti_no FROM sebo_gonderim_fisleri WHERE durum = 'gonderim_bekliyor'") === 'KOPYA-DÜZELT', $goster($j));
+$ajan->tur(); $ajan->tur();
+
+echo "\n=== 7b. Sınır, başka ekranlar, durdurma ===\n";
+sebo_gonderim_ayar_kaydet($db, ['gunluk_sinir' => '1'], 1);
+$n = $say('loading_records');
+$j = $ekle(['parti_no' => 'SINIR']); $s1 = (int)($j['id'] ?? 0);
+ok('günlük sınır dolunca palet girişi DURMAZ: fiş bizde, gönderilmedi, neden söylenir', ($j['ok'] ?? false) && $say('loading_records') === $n + 1 && $kuyruk() === 0 && str_contains($j['row']['islem'], "SEBO'ya gönderilmedi")
+    && str_contains(implode(' ', sebo_py_hatalar($db, 1)), 'sınırı doldu'), $goster([$j, sebo_py_hatalar($db, 1)]));
+sebo_gonderim_ayar_kaydet($db, ['gunluk_sinir' => '0'], 1);
+$j = pdz_post($form2($s1));
+ok('sınır kalkınca Düzelt gönderir; beklerken başka ekrandan değiştirilemez, araç yüklemesine seçilemez', ($j['ok'] ?? false) && $kuyruk() === 1 && sebo_py_engel($db, $ridOf($s1)) !== null && sebo_py_engel($db, $rid) === null
+    && in_array($ridOf($s1), sebo_py_bekleyen_kayitlar($db), true) && !in_array($rid, sebo_py_bekleyen_kayitlar($db), true), $goster($j));
+$f0 = $fbSay();
+$sql('DELETE FROM loading_records WHERE id = ?', [$ridOf($s1)]);
+$ajan->tur();
+ok('kaydı bizde silinmiş fiş SEBO\'ya yazılmaz', $fbSay() === $f0, $goster(array_slice($loglar, -2)));
 $j = $ekle(['parti_no' => 'KAPANDI']);
-sebo_gonderim_ayar_kaydet($db, ['palet_oto' => '0'], 1);
+sebo_gonderim_ayar_kaydet($db, ['duzeltme_acik' => '0'], 1);
+ok('üst anahtar kapatılınca kendiliğinden gönderim de kapanır (yönetici engellenmez)', sebo_gonderim_ayar($db)['palet_oto'] === '0' && sebo_gonderim_ayar($db)['duzeltme_acik'] === '0');
+sebo_gonderim_ayar_kaydet($db, ['duzeltme_acik' => '1'], 1);
 $j = pdz_post($form2((int)$j['id'], ['aciklama2' => 'YALNIZ']));
 ok('kendiliğinden gönderim kapatılınca düzeltilen bekleyen fiş yalnız bizde kalır', ($j['ok'] ?? false) && $kuyruk() === 0 && !str_contains($j['row']['islem'], 'SEBO'), $goster($j));
 
 echo "\n=== 8. Statik ===\n";
+$rd = (string)file_get_contents($ROOT . '/record_delete.php');
+ok('Kayıt Sil kuyruktaki işi silmeden ÖNCE kaldırır; Kayıt Düzenle bekleyen fişi açmaz', strpos($rd, 'sebo_py_vazgec(db()') !== false && strpos($rd, 'sebo_py_vazgec(db()') < strpos($rd, 'DELETE FROM loading_records') && str_contains((string)file_get_contents($ROOT . '/record_edit.php'), 'sebo_py_engel(db(), $id)'));
 $k = (string)file_get_contents($ROOT . '/sebo_gonderim_kaydet.php');
 ok('SEBO Gönderim ekranı bu fişleri düzenleyemez / silemez', substr_count($k, 'sebo_py_kayit($pdo, $id) !== null') === 2);
 ok('anahtar varsayılan kapalı; tablo yalnız ekleyici', sebo_gonderim_ayar_varsayilan()['palet_oto'] === '0' && !preg_match('/\b(ALTER|DROP|FOREIGN)\b/', implode('', sebo_py_tablolar())));

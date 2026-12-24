@@ -62,12 +62,15 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 
 ## Palet Fişleri'nden SEBO'ya yeni fiş (v706, ajan 1.16.0+; düzeltme için 1.17.0)
 
-- Ekle ve Çoğalt ile açılan fiş aynı anda SEBO kuyruğuna girer. Belge numarasını SEBO'nun sayacı verir; o ana dek listede "bekliyor" yazar.
+- Ekle ile açılan fiş aynı anda SEBO kuyruğuna girer. Çoğalt'ın kopyası, açılan Düzelt penceresi kaydedilince ya da kapatılınca girer (değiştirilmemiş kopya gitmesin). Belge numarasını SEBO'nun sayacı verir; o ana dek listede "bekliyor" yazar.
 - Eksik eşleme, boş müstahsil / palet / kasa / parti no ya da yetki yoksa kayıt bizde de açılmaz, neden söylenir.
 - Dara ve net SEBO kartlarının ağırlığıyla, SEBO kuralıyla hesaplanır; ekrandaki tahmin farklıysa kaydedilen değer SEBO'nunkidir.
 - Köprü numarayı ayırırken (SEBO'ya kesinleşmeden önce) kayıt o REF'e bağlanır. Böylece SEBO'dan geri okunan fiş ikinci kez açılmaz.
 - Köprü almadan düzeltmek işi yeniler, silmek işi iptal eder. Yazılırken düzeltme ve silme birkaç saniye reddedilir.
 - Yazılamazsa kayıt bizde kalır, "SEBO'ya yazılamadı" görünür; Düzelt'ten kaydetmek yeniden gönderir.
+- Günlük sınır doluysa palet girişi durmaz: fiş bizde kalır, "SEBO'ya gönderilmedi" yazar; sınır açılınca Düzelt'ten kaydetmek gönderir.
+- Bekleyen fiş Kayıt Düzenle'den değiştirilemez ve araç yüklemesine seçilemez; Kayıt Sil bekleyen işi de kaldırır.
+- Gönderim ya da düzeltme anahtarı kapatılınca kendiliğinden gönderim de kapanır.
 - Anahtar açılmadan önce açılmış yerel fişler gönderilmez.
 - **Kapılar (hepsi varsayılan kapalı):** SEBO Gönderim › Ayarlar'da gönderim + düzeltme + "Palet Fişleri'nde eklenen ve çoğaltılan fiş SEBO'ya kendiliğinden
   yazılsın" · içerik izni `ui.sebo.gonder` · kullanıcının SEBO karşılığı · hedef veritabanı adı. Tablo: migrate.php › "SEBO Palet Eşleme" kartı.

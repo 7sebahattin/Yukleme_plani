@@ -199,8 +199,8 @@ function pf_islem_sebo(PDO $pdo, array $rows): array {
         foreach ($rows as &$r) {
             if ((int)$r['loading_record_id'] !== $_rid) continue;
             $r['sebo_belge_no'] = $_d['belge_no'];
-            $r[$_d['yazilamadi'] ? 'sebo_yazilamadi' : 'sebo_bekliyor'] = true;
-            $r['sebo_mesaj'] = $_d['mesaj'];
+            if ($_d['belge_no'] === null) $r['sebo_ek'] = $_d['ek'];
+            $r['sebo_taslak'] = $_d['taslak'];
         }
         unset($r);
     }
@@ -347,7 +347,7 @@ function pf_belge_etiket(PDO $pdo): string {
     return $n === null ? 'bekliyor' : 'tahmini ' . $n;
 }
 function pf_islem_adi(array $y): string {
-    return pf_islem_kisa($y) . (!empty($y['sebo_yazilamadi']) ? " · SEBO'ya yazılamadı" : (!empty($y['sebo_bekliyor']) ? " · SEBO'ya yazılıyor" : ''));
+    return pf_islem_kisa($y) . (!empty($y['sebo_ek']) ? ' · ' . $y['sebo_ek'] : (!empty($y['sebo_bekliyor']) ? " · SEBO'ya yazılıyor" : ''));
 }
 function pf_islem_kisa(array $y): string {
     $kod = (string)($y['islem_kod'] ?? '');
@@ -376,7 +376,7 @@ function pf_sebo_kilitle(PDO $pdo): void {
 }
 function pf_satir_json(array $y): array {
     return [
-        'iz' => pf_iz($y),
+        'iz' => pf_iz($y), 'sebo_taslak' => !empty($y['sebo_taslak']) ? 1 : 0,
         'sube' => (string)($y['depo'] ?? ''), 'islem' => pf_islem_adi($y), 'islem_zaman' => pf_tr_tarih($y['islem_zaman'] ?? null, true), 'kullanici' => (string)($y['islem_kullanici'] ?? ''),
         'id' => (int)$y['id'], 'loading_record_id' => (int)$y['loading_record_id'], 'belge_no' => pf_tam($y['sebo_belge_no'] ?? null), 'parti_no' => (string)$y['parti_no'],
         'palet_stok_id' => (int)($y['palet_stok_id'] ?? 0), 'palet_adi' => (string)($y['palet_adi'] ?? ''), 'palet_birim' => (float)($y['palet_birim'] ?? 0), 'palet_eski' => (int)($y['palet_eski'] ?? 0),
@@ -539,6 +539,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
             pf_save_fields($id);
             pf_json(['ok' => true, 'row' => pf_satir_json(pf_get_row($id))]);
         }
+        if ($action === 'sebo_gonder') {   // v706: Çoğalt'ın açtığı pencere değiştirilmeden kapatıldı
+            pf_yetki('create');
+            $_rid = (int)pf_get_row($id)['loading_record_id'];
+            $pdo->beginTransaction();
+            try {
+                if ((sebo_py_fis($pdo, $_rid)['durum'] ?? '') === SeboKayitDurumu::YEREL_TASLAK && sebo_py_acik($pdo)) sebo_py_gonder($pdo, $_rid, (int)($auth_user['id'] ?? 0));
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $e;
+            }
+            pf_json(['ok' => true, 'row' => pf_satir_json(pf_get_row($id))]);
+        }
         if ($action === 'delete') {
             pf_yetki('delete');
             $old = pf_get_row($id);
@@ -601,7 +614,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
                 $pdo->prepare("INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg)
                                SELECT ?, material_id, quantity, total_dara_kg FROM pallet_materials WHERE loading_pallet_id = ?")
                     ->execute([$new_id, $id]);
-                if (sebo_py_acik($pdo)) sebo_py_gonder($pdo, $new_record_id, (int)($auth_user['id'] ?? 0));   // v706
+                if (sebo_py_acik($pdo)) sebo_py_gonder($pdo, $new_record_id, (int)($auth_user['id'] ?? 0), true);   // v706: açılan pencere kaydedilince / kapatılınca gider
                 $pdo->commit();
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
@@ -866,7 +879,7 @@ render_header('Palet Fişleri');
             </tr></thead>
             <tbody id="pfBody">
             <?php foreach ($rows as $r): ?>
-                <tr data-id="<?= (int)$r['id'] ?>" data-iz="<?= h(pf_iz($r)) ?>" data-record-id="<?= (int)$r['loading_record_id'] ?>" data-urun="<?= h($r['urun']) ?>" data-tarih="<?= h($r['tarih']) ?>" data-palet-id="<?= (int)($r['palet_stok_id'] ?? 0) ?>" data-palet-birim="<?= h((string)($r['palet_birim'] ?? 0)) ?>" data-palet-eski="<?= (int)($r['palet_eski'] ?? 0) ?>" data-kasa-id="<?= (int)($r['kasa_stok_id'] ?? 0) ?>" data-kasa-birim="<?= h((string)($r['kasa_birim'] ?? 0)) ?>" data-kasa-eski="<?= (int)($r['kasa_eski'] ?? 0) ?>" data-must-id="<?= (int)($r['mustahsil_id'] ?? 0) ?>" data-kilit="<?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 1 : 0 ?>" <?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 'title="Araç yüklemesine alındı; kilitli"' : '' ?> data-search="<?= h(mb_strtolower(implode(' ', [pf_tam($r['sebo_belge_no'] ?? null) ?: 'bekliyor', (string)$r['parti_no'], (string)$r['palet_adi'], (string)$r['firma'], (string)$r['urun']]), 'UTF-8')) ?>">
+                <tr data-id="<?= (int)$r['id'] ?>" data-iz="<?= h(pf_iz($r)) ?>"<?= !empty($r['sebo_taslak']) ? ' data-sebo-taslak="1"' : '' ?> data-record-id="<?= (int)$r['loading_record_id'] ?>" data-urun="<?= h($r['urun']) ?>" data-tarih="<?= h($r['tarih']) ?>" data-palet-id="<?= (int)($r['palet_stok_id'] ?? 0) ?>" data-palet-birim="<?= h((string)($r['palet_birim'] ?? 0)) ?>" data-palet-eski="<?= (int)($r['palet_eski'] ?? 0) ?>" data-kasa-id="<?= (int)($r['kasa_stok_id'] ?? 0) ?>" data-kasa-birim="<?= h((string)($r['kasa_birim'] ?? 0)) ?>" data-kasa-eski="<?= (int)($r['kasa_eski'] ?? 0) ?>" data-must-id="<?= (int)($r['mustahsil_id'] ?? 0) ?>" data-kilit="<?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 1 : 0 ?>" <?= (!empty($r['locked_at']) || ($r['durum'] ?? '') === 'yuklendi') ? 'title="Araç yüklemesine alındı; kilitli"' : '' ?> data-search="<?= h(mb_strtolower(implode(' ', [pf_tam($r['sebo_belge_no'] ?? null) ?: 'bekliyor', (string)$r['parti_no'], (string)$r['palet_adi'], (string)$r['firma'], (string)$r['urun']]), 'UTF-8')) ?>">
                     <?php $pf_bn = pf_tam($r['sebo_belge_no'] ?? null); ?>
                     <td class="pf-cell<?= $pf_bn === '' ? ' pf-bekliyor' : '' ?>" data-col="belge_no" data-value="<?= h($pf_bn) ?>" title="İç kayıt no: <?= (int)$r['loading_record_id'] ?>"><?= $pf_bn === '' ? 'bekliyor' : h($pf_bn) ?></td>
                     <td class="pf-cell" data-col="sebo_ref" data-value="<?= h(pf_tam($r['sebo_ref'] ?? null)) ?>"><?= h(pf_tam($r['sebo_ref'] ?? null)) ?></td>
