@@ -3,8 +3,9 @@
 // config/stok_giris_sebo_sema.php — Stok giriş fişi: indirim oranı + SEBO bağı şeması (v712; include-only; yalnız fonksiyon bildirir)
 //
 //   stok_fis_satirlar.indirim_orani DECIMAL(5,2) NULL   (satır indirimi %; `tutar` indirimden SONRAKİ KDV hariç tutardır)
+//   sebo_transfer_bag                                    (v713: SEBO transfer fişi ↔ bizdeki transfer fişi; aynı kolonlar)
 //   sebo_stok_giris_bag                                  (SEBO stok giriş fişi ↔ bizdeki stok fişi; mantık config/sebo_stok_giris.php)
-// Şema YALNIZ migrate.php › "Stok Giriş Fişleri — SEBO eşitleme · indirim" kartından kurulur (stok_giris_sebo_migrate; açık GO ile).
+// Şema YALNIZ migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartından kurulur (stok_giris_sebo_migrate; açık GO ile).
 // Kolon / tablo yokken indirim alanı ve SEBO eşitleme gizlidir; stok fişleri eskisi gibi çalışır (fail-soft).
 // =========================================================
 declare(strict_types=1);
@@ -14,7 +15,7 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 /** @return array<string,string> tablo → CREATE */
 function stok_giris_sebo_tablolar(): array
 {
-    return ['sebo_stok_giris_bag' => "CREATE TABLE IF NOT EXISTS `sebo_stok_giris_bag` (
+    $ddl = static fn(string $ad, string $on): string => "CREATE TABLE IF NOT EXISTS `$ad` (
   `id`           INT AUTO_INCREMENT PRIMARY KEY,
   `sebo_ref`     BIGINT        NULL DEFAULT NULL,
   `fis_id`       INT           NULL DEFAULT NULL,
@@ -27,10 +28,11 @@ function stok_giris_sebo_tablolar(): array
   `neden`        VARCHAR(300)  NOT NULL DEFAULT '',
   `created_at`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at`   DATETIME      NULL DEFAULT NULL,
-  UNIQUE KEY `uq_sebosgb_ref` (`sebo_ref`),
-  KEY `idx_sebosgb_fis` (`fis_id`),
-  KEY `idx_sebosgb_durum` (`durum`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC"];
+  UNIQUE KEY `uq_{$on}_ref` (`sebo_ref`),
+  KEY `idx_{$on}_fis` (`fis_id`),
+  KEY `idx_{$on}_durum` (`durum`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC";
+    return ['sebo_stok_giris_bag' => $ddl('sebo_stok_giris_bag', 'sebosgb'), 'sebo_transfer_bag' => $ddl('sebo_transfer_bag', 'sebotrb')];
 }
 
 /** Sorgu çalışıyor mu? (olumlu sonuç PDO başına önbellekte → migrasyondan sonra sayfa hemen görür) */
@@ -49,9 +51,9 @@ function stok_indirim_hazir(PDO $pdo, bool $onbellek = true): bool
 }
 
 /** SEBO bağ tablosu kurulu mu? */
-function stok_giris_sebo_bag_hazir(PDO $pdo, bool $onbellek = true): bool
+function stok_giris_sebo_bag_hazir(PDO $pdo, bool $onbellek = true, string $tablo = 'sebo_stok_giris_bag'): bool
 {
-    return stok_giris_sebo_var($pdo, 'SELECT 1 FROM sebo_stok_giris_bag LIMIT 0', $onbellek);
+    return stok_giris_sebo_var($pdo, "SELECT 1 FROM $tablo LIMIT 0", $onbellek);
 }
 
 /**
@@ -75,7 +77,7 @@ function stok_giris_sebo_migrate(PDO $pdo): array
     $adim('stok_fis_satirlar.indirim_orani', stok_indirim_hazir($pdo, false), static fn() => $pdo->exec('ALTER TABLE `stok_fis_satirlar` ADD COLUMN `indirim_orani` DECIMAL(5,2) NULL DEFAULT NULL'));
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // test: SQLite çevirisi
     foreach (stok_giris_sebo_tablolar() as $ad => $ddl) {
-        $adim($ad, stok_giris_sebo_bag_hazir($pdo, false), static fn() => is_callable($kanca) ? $kanca($pdo, $ad, $ddl) : $pdo->exec($ddl));
+        $adim($ad, stok_giris_sebo_bag_hazir($pdo, false, $ad), static fn() => is_callable($kanca) ? $kanca($pdo, $ad, $ddl) : $pdo->exec($ddl));
     }
     return $rapor;
 }

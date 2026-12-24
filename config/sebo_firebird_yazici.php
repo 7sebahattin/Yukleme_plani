@@ -16,6 +16,7 @@
 //   okunur (var mı, iptal mi, başka yüklemede mi, değerler yükle aynı mı); yazdıktan sonra çift kullanım ve işaret sayılır.
 // - Stok giriş fişi (SeboStokGirisYazici; ajan 1.20.0): yeni fiş (satırlar + başlık) ve iptal (USER_ACT = 'İptal'). Cari hareketini ve GUNCE satırını SEBO'nun
 //   KENDİ tetikleyicileri yazar / siler; CARIHAREKET ve KASAHAREKET'e hiçbir yazıcı dokunmaz.
+// - Transfer fişi (SeboTransferYazici; ajan 1.21.0): yeni fiş ve iptal; cari / kasa etkisi yoktur, GUNCE 'TR' satırını SEBO'nun tetikleyicisi yazar.
 // - Yazmadan önce sayaç denetimi (sayacDenetle, salt okuma): üreteç tablosunun en büyük REF'inin gerisindeyse yazılmaz (kalıcı hata).
 // - Tek fiş = tek Firebird transaction: başlık + tüm detaylar birlikte commit edilir ya da hiçbiri (yarım kayıt yok).
 // - REF commit'ten ÖNCE ayrılır ve siteye bildirilir (çağıranın işi): commit yanıtı kaybolursa REF ile SEBO'da ARANIR,
@@ -136,6 +137,18 @@ const SEBO_YAZMA_SQL = [
     'sg_satirlar'       => 'SELECT REF, SATIR_NO, STOK_REF, BIRIM_REF, MIKTAR, FIYAT, INDIRIM_ORANI1, INDIRIM_TUTARI1, KDV_ORANI, KDV_TUTARI, BURUT_TUTAR, NET_TUTAR, PARTI_NO, ACIKLAMA'
                          . ' FROM STOKGIRISFISIDETAY WHERE BELGE_REF = ? ORDER BY SATIR_NO, REF WITH LOCK',
     'sg_iptal'          => 'UPDATE STOKGIRISFISI SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    // --- Transfer fişi (SeboTransferYazici; ajan 1.21.0): yeni fiş ve iptal. İptalde satırları SEBO'nun tetikleyicisi siler. Fiyat 0 yazılır (SEBO da fiyatsız transferi kabul eder).
+    'tr_belge_max_sube' => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM TRANSFERFISI WHERE SUBE_REF = ?',
+    'tr_belge_max_tum'  => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM TRANSFERFISI',
+    'tr_belge_say_sube' => 'SELECT COUNT(*) AS N FROM TRANSFERFISI WHERE BELGE_NO = ? AND SUBE_REF = ?',
+    'tr_belge_say_tum'  => 'SELECT COUNT(*) AS N FROM TRANSFERFISI WHERE BELGE_NO = ?',
+    'tr_ref_ayir'       => 'SELECT GEN_ID(GEN_TRANSFERFISI, 1) AS R FROM RDB$DATABASE',
+    'tr_baslik_ekle'    => 'INSERT INTO TRANSFERFISI (REF, BELGE_NO, TARIH, GONDEREN_SUBE_REF, GONDEREN_DEPO_REF, ALAN_SUBE_REF, ALAN_DEPO_REF, SUBE_REF, ACIKLAMA, USER_NAME, USER_ACT, USER_TIME, BELGE_TOPLAMI)'
+                         . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 0)',
+    'tr_satir_ekle'     => 'INSERT INTO TRANSFERFISIDETAY (BELGE_REF, SATIR_NO, STOK_REF, MIKTAR, PARTI_NO, ACIKLAMA, ADET, ILK_FIYAT, FIYAT, NET_TUTAR) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 0)',
+    'tr_kilitle'        => 'SELECT REF, BELGE_NO, TARIH, GONDEREN_SUBE_REF, GONDEREN_DEPO_REF, ALAN_SUBE_REF, ALAN_DEPO_REF, SUBE_REF, ACIKLAMA, USER_ACT FROM TRANSFERFISI WHERE REF = ? WITH LOCK',
+    'tr_satirlar'       => 'SELECT REF, SATIR_NO, STOK_REF, MIKTAR, PARTI_NO, ACIKLAMA FROM TRANSFERFISIDETAY WHERE BELGE_REF = ? ORDER BY SATIR_NO, REF WITH LOCK',
+    'tr_iptal'          => 'UPDATE TRANSFERFISI SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     // --- Sayaç (üreteç) denetimi: GEN_ID(..., 0) DEĞER OKUR, artırmaz. Yazmadan önce her üreteç tablosundaki en büyük REF'in
     //     altında mı bakılır (veritabanı SEBO açıkken kopyalanınca üreteç geride kalır → SEBO'nun kendi tetikleyicisi PK hatası verir).
     'sayac_gunce'      => 'SELECT GEN_ID(GEN_GUNCE_ID, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM GUNCE) AS M FROM RDB$DATABASE',
@@ -149,6 +162,8 @@ const SEBO_YAZMA_SQL = [
     'sayac_kart_palet'   => 'SELECT GEN_ID(GEN_PALETTANIM, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM PALETTANIM) AS M FROM RDB$DATABASE',
     'sayac_sg'           => 'SELECT GEN_ID(GEN_STOKGIRISFISI, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM STOKGIRISFISI) AS M FROM RDB$DATABASE',
     'sayac_sg_dty'       => 'SELECT GEN_ID(GEN_STOKGIRISFISIDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM STOKGIRISFISIDETAY) AS M FROM RDB$DATABASE',
+    'sayac_tr'           => 'SELECT GEN_ID(GEN_TRANSFERFISI, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM TRANSFERFISI) AS M FROM RDB$DATABASE',
+    'sayac_tr_dty'       => 'SELECT GEN_ID(GEN_TRANSFERFISIDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM TRANSFERFISIDETAY) AS M FROM RDB$DATABASE',
     'sayac_cari_hareket' => 'SELECT GEN_ID(GEN_CARIHAREKET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CARIHAREKET) AS M FROM RDB$DATABASE',
 ];
 
@@ -165,6 +180,8 @@ const SEBO_YAZMA_SAYACLAR = [
     'sayac_kart_palet'   => ['GEN_PALETTANIM', 'PALETTANIM'],
     'sayac_sg'           => ['GEN_STOKGIRISFISI', 'STOKGIRISFISI'],
     'sayac_sg_dty'       => ['GEN_STOKGIRISFISIDETAY', 'STOKGIRISFISIDETAY'],
+    'sayac_tr'           => ['GEN_TRANSFERFISI', 'TRANSFERFISI'],
+    'sayac_tr_dty'       => ['GEN_TRANSFERFISIDETAY', 'TRANSFERFISIDETAY'],
     'sayac_cari_hareket' => ['GEN_CARIHAREKET', 'CARIHAREKET'],
 ];
 
@@ -648,6 +665,61 @@ final class SeboStokGirisYazici extends SeboYaziciTaban
         }
         $rezerv($ref, (int)$b['BELGE_NO']);
         $this->calistir('sg_iptal', [$y['user_name'], 'İptal', $ref]);
+        return [$ref, (int)$b['BELGE_NO']];
+    }
+}
+
+/**
+ * Transfer fişi yazıcısı (TRANSFERFISI + TRANSFERFISIDETAY). Sıra ve kilitler SeboStokGirisYazici ile aynıdır; cari / kasa etkisi yoktur.
+ */
+final class SeboTransferYazici extends SeboYaziciTaban
+{
+    /** @return array{ref:int,belge_no:int} */
+    public function yaz(array $yuk, callable $rezerv): array
+    {
+        $y = sebo_transfer_yuk_dogrula($yuk);
+        $pdo = $this->txBaslat();
+        try {
+            $this->sayacDenetle(['sayac_tr', 'sayac_tr_dty', 'sayac_gunce']);
+            [$ref, $belgeNo] = $y['islem'] === 'iptal' ? $this->iptal($y, $rezerv) : $this->ekle($y, $rezerv);
+            $fark = sebo_transfer_farklar($y, $this->calistir('tr_kilitle', [$ref])[0] ?? [], $this->calistir('tr_satirlar', [$ref]));
+            if ($fark) throw new SeboHata(SeboHata::SEMA, 'Yazılan transfer fişi SEBO\'da farklı okundu (' . implode(', ', $fark) . '); geri alındı.');
+        } catch (Throwable $e) {
+            throw $this->geriAl($e);
+        }
+        $this->txBitir($pdo, $ref, $belgeNo);
+        return ['ref' => $ref, 'belge_no' => $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} [REF, belge no] */
+    private function ekle(array $y, callable $rezerv): array
+    {
+        $f = $y['fis'];
+        $tum = $y['belge_kapsam'] === 'tum';
+        $max = $tum ? $this->calistir('tr_belge_max_tum') : $this->calistir('tr_belge_max_sube', [$f['sube_ref']]);
+        $belgeNo = $this->belgeNoAl('TRANSFER_FISI_NO', $f['sube_ref'], (int)($max[0]['M'] ?? 0));
+        $ref = (int)($this->calistir('tr_ref_ayir')[0]['R'] ?? 0);
+        if ($ref <= 0) throw new SeboHata(SeboHata::SEMA, 'GEN_TRANSFERFISI üreteci REF vermedi.');
+        $rezerv($ref, $belgeNo);
+        $this->calistir('tr_baslik_ekle', [$ref, $belgeNo, $f['tarih'], $f['gonderen_sube_ref'], $f['gonderen_depo_ref'], $f['alan_sube_ref'], $f['alan_depo_ref'], $f['sube_ref'], $f['aciklama'], $y['user_name'], $y['user_act']]);
+        foreach ($y['satirlar'] as $s) $this->calistir('tr_satir_ekle', [$ref, $s['satir_no'], $s['stok_ref'], $s['miktar'], $s['parti_no'], $s['aciklama']]);
+        $say = $tum ? $this->calistir('tr_belge_say_tum', [$belgeNo]) : $this->calistir('tr_belge_say_sube', [$belgeNo, $f['sube_ref']]);
+        if ((int)($say[0]['N'] ?? 0) !== 1) throw new SeboHata(SeboHata::KILIT, 'Belge no ' . $belgeNo . ' aynı anda SEBO\'da da kullanıldı; geri alındı, yeniden denenecek.', null, true);
+        return [$ref, $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} */
+    private function iptal(array $y, callable $rezerv): array
+    {
+        $ref = $y['hedef_ref'];
+        $b = $this->calistir('tr_kilitle', [$ref])[0] ?? null;
+        if ($b === null) throw new InvalidArgumentException('Transfer fişi SEBO\'da bulunamadı (silinmiş).');
+        if (trim((string)($b['USER_ACT'] ?? '')) === 'İptal') throw new InvalidArgumentException('Transfer fişi SEBO\'da zaten iptal.');
+        if ((int)$b['GONDEREN_DEPO_REF'] !== $y['gonderen_depo_ref'] || (int)$b['ALAN_DEPO_REF'] !== $y['alan_depo_ref'] || count($this->calistir('tr_satirlar', [$ref])) !== $y['satir_say']) {
+            throw new InvalidArgumentException('Fiş bu arada SEBO\'da değişti; güncel hâli gelince yeniden deneyin.');
+        }
+        $rezerv($ref, (int)$b['BELGE_NO']);
+        $this->calistir('tr_iptal', [$y['user_name'], 'İptal', $ref]);
         return [$ref, (int)$b['BELGE_NO']];
     }
 }

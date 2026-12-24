@@ -217,6 +217,10 @@ function sebo_duzeltme_aynaya_isle(PDO $pdo, string $modul, int $id): void
         $pdo->prepare("UPDATE sebo_stok_giris_fisleri SET iptal = 1, user_act = 'İptal', ozet_hash = '' WHERE sebo_ref = (SELECT hedef_ref FROM sebo_duzeltmeler WHERE id = ? AND durum = ? AND hedef_ref > 0)")->execute([$id, SeboKayitDurumu::ESITLENDI]);
         return;
     }
+    if ($modul === 'transfer') {
+        $pdo->prepare("UPDATE sebo_transfer_fisleri SET user_act = 'İptal', ozet_hash = '' WHERE sebo_ref = (SELECT hedef_ref FROM sebo_duzeltmeler WHERE id = ? AND durum = ? AND hedef_ref > 0)")->execute([$id, SeboKayitDurumu::ESITLENDI]);
+        return;
+    }
     if ($modul !== SEBO_DUZELTME_YUKLEME) return;
     $r = sebo_gonderim_kayit_satir($pdo, $modul, $id);
     $y = $r !== null && $r['durum'] === SeboKayitDurumu::ESITLENDI ? json_decode((string)$r['gonderim_yuku'], true) : null;

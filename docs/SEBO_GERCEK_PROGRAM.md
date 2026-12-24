@@ -135,5 +135,5 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - Liste ve açık fiş 5 saniyede bir kendiliğinden yenilenir (`?parca=canli`; form ya da pencere açıkken sorulmaz).
 - **Çift kayıt uyarısı:** SEBO stok girişi cariye de alacak yazar. Aynı döneme ait cari hareketleri Logo aktarımıyla geldiyse başlangıç tarihini o dönemin sonrasına koyun.
 - Tarihi başlangıçtan önce olan fişe iki yönde de dokunulmaz. Stok fişinde "Düzelt" yok: iptal + Kopyala.
-- **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Stok Giriş Fişleri SEBO ile eşitlensin" + başlangıç tarihi + hedef veritabanı adı · içerik izni `ui.sebo.stok_giris` · stok fişi izni · kullanıcının SEBO karşılığı. Tablo: migrate.php › "Stok Giriş Fişleri — SEBO eşitleme · indirim" kartı.
+- **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Stok Giriş Fişleri SEBO ile eşitlensin" + başlangıç tarihi + hedef veritabanı adı · içerik izni `ui.sebo.stok_giris` · stok fişi izni · kullanıcının SEBO karşılığı. Tablo: migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartı.
 - Kod: `config/sebo_stok_giris.php`, `config/stok_giris_sebo_sema.php`, `sebo_stok_giris_kaydet.php`, `SeboStokGirisYazici`. Test: `sebo_stok_giris_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 12. bölüm.

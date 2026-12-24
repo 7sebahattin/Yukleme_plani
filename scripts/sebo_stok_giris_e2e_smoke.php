@@ -95,12 +95,12 @@ $formu = static fn(array $ek = [], array $satir = []): array => $ek + ['islem' =
 echo "=== 1. Kapılar ===\n";
 $once = $say(); $bak0 = $bakiye(); $stk0 = $stokMik($URUN);
 $tur();
-ok('SEBO fişleri aynada; tablo kurulmadan stok fişleri eskisi gibi', (int)$tek('SELECT COUNT(*) FROM sebo_stok_giris_fisleri') === 6 && $say() === $once && !sebo_sg_hazir($db), $goster([$cikti, array_slice($loglar, -4)]));
+ok('SEBO fişleri aynada; tablo kurulmadan stok fişleri eskisi gibi', (int)$tek('SELECT COUNT(*) FROM sebo_stok_giris_fisleri') === 6 && $say() === $once && !sebo_sg_hazir($db, 'stok_giris'), $goster([$cikti, array_slice($loglar, -4)]));
 $db->exec('ALTER TABLE stok_fis_satirlar DROP COLUMN indirim_orani');   // v712 öncesi kurulum
 $r1 = stok_giris_sebo_migrate($db); $r2 = stok_giris_sebo_migrate($db);
-ok('kurulum: kolon + tablo, ikinci çalıştırma değişiklik yapmaz', array_column($r1, 'durum') === ['eklendi', 'eklendi'] && array_column($r2, 'durum') === ['var', 'var'] && sebo_sg_hazir($db), $goster([$r1, $r2]));
+ok('kurulum: kolon + tablo, ikinci çalıştırma değişiklik yapmaz', array_column($r1, 'durum') === ['eklendi', 'eklendi', 'eklendi'] && array_column($r2, 'durum') === ['var', 'var', 'var'] && sebo_sg_hazir($db, 'stok_giris'), $goster([$r1, $r2]));
 $tur();
-ok('anahtar kapalıyken fiş açılmaz', $say() === $once && sebo_sg_acik($db) === null);
+ok('anahtar kapalıyken fiş açılmaz', $say() === $once && sebo_sg_acik($db, 'stok_giris') === null);
 $oge = role_content_flat()['ui.sebo.stok_giris'] ?? null;
 ok('içerik izni katalogda, varsayılan kapalı, eski rollere açılmaz', $oge !== null && (int)$oge['since'] === 0 && !in_array('ui.sebo.stok_giris', role_content_expand(['muhasebe.stok_giris_fisleri.read'], 0), true));
 ok('başlangıç tarihi olmadan açılmaz', str_contains($hata(static fn() => sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '1', 'stok_giris_oto' => '1'], 1)), 'başlangıç tarihi'));
@@ -141,7 +141,7 @@ $tur();
 ok('SEBO\'da iptal → bizde iptal, stok geri', $bfis((int)$bag(202)['fis_id'])['durum'] === 'iptal' && $bag(202)['durum'] === 'iptal' && $stokMik($URUN) - $stk0 === 900000);
 
 echo "\n=== 4. Buraya alınamayan fişler ===\n";
-$bek = array_column(sebo_sg_bekleyenler($db), 'neden', 'belge_no');
+$bek = array_column(sebo_sg_bekleyenler($db, 'stok_giris'), 'neden', 'belge_no');
 ok('eşli olmayan cari, farklı birim ve iade nedeniyle bekler', count($bek) === 3 && str_contains($bek[3] ?? '', 'Cari eşlenmemiş') && str_contains($bek[2] ?? '', 'birimi') && str_contains($bek[1] ?? '', 'İade'), $goster($bek));
 $sql("INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad) VALUES ('cari', '99', 99, '', 'SEBO 99')");
 $sql("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES ('cari', '99', 'cari_kartlar', ?, 1)", [$MUS]);
@@ -233,7 +233,7 @@ ok('canlı uç: liste + ayrıntı, sayfa kabuğu yok', $r['kod'] === 200 && str_
 $r2 = $istek('stok_giris_fisleri.php', [], ['get' => ['parca' => 'canli', 'id' => (string)$yeniId, 'iz' => md5($r['govde'])]]);
 ok('değişiklik yoksa boş yanıt (204)', $r2['kod'] === 204 && trim($r2['govde']) === '', $goster([$r2['kod'], mb_substr($r2['govde'], 0, 200)]));
 sebo_gonderim_ayar_kaydet($db, ['duzeltme_acik' => '0'], 1);
-ok('düzeltme kapatılınca eşitleme de kapanır', sebo_gonderim_ayar($db)['stok_giris_oto'] === '0' && sebo_sg_acik($db) === null);
+ok('düzeltme kapatılınca eşitleme de kapanır', sebo_gonderim_ayar($db)['stok_giris_oto'] === '0' && sebo_sg_acik($db, 'stok_giris') === null);
 $r = $istek('stok_giris_fisleri.php', []);
 ok('kapalıyken sayfa eskisi gibi, canlı sorgu yok', $r['kod'] === 200 && !str_contains($r['govde'], ' data-canli>') && !str_contains($r['govde'], 'Buraya alınamayan'));
 

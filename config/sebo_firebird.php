@@ -539,6 +539,13 @@ interface SeboAlisKaynagi
     public function alisDetaylar(array $belgeRefler): array;
 }
 
+/** Tek transfer fişi (yazdıktan sonra / belirsiz işte tekrar okuma; ayna SeboEkAynaKaynagi ile gelir). */
+interface SeboTransferKaynagi
+{
+    /** @return array{baslik:array<string,mixed>,satirlar:list<array<string,mixed>>}|null null = SEBO'da yok */
+    public function transferOku(int $ref): ?array;
+}
+
 /**
  * Stok giriş fişi aynası (STOKGIRISFISI + STOKGIRISFISIDETAY) ve GUNCE ('SG'). Başlık ve satır kolonları alış faturasıyla AYNI
  * (SEBO_ALIS_BASLIK_KOLON / SEBO_ALIS_DETAY_KOLON; 2026-12-15 gerçek şemadan doğrulandı; detay → başlık bağı BELGE_REF). YAZMA YOK.
@@ -813,7 +820,7 @@ const SEBO_YUKLEME_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMB
 /** Palet başlığı sabit kolon listesi (IHRACATPALET, 15 kolon). */
 const SEBO_PALET_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, ACIKLAMA2, YUKLEME_REF, SUBE_REF, TRN_SUBE_REF, USER_NAME, USER_ACT, USER_TIME';
 
-final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboAlisKaynagi, SeboStokGirisKaynagi, SeboKasaKaynagi, SeboCariHareketKaynagi, SeboSatisKaynagi, SeboEkAynaKaynagi, SeboMaliyetKaynagi, SeboTazelenebilir
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboAlisKaynagi, SeboStokGirisKaynagi, SeboTransferKaynagi, SeboKasaKaynagi, SeboCariHareketKaynagi, SeboSatisKaynagi, SeboEkAynaKaynagi, SeboMaliyetKaynagi, SeboTazelenebilir
 {
     private ?PDO $pdo = null;
     private bool $surucuSaltOkunur = false;
@@ -1333,6 +1340,15 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         $tablo = self::tabloAdi($tablo);
         $limit = max(1, min(5000, $limit));
         return $this->sec("SELECT FIRST $limit $kolon FROM $tablo X WHERE X.REF > ? ORDER BY X.REF", [max(0, $sonra)]);
+    }
+
+    public function transferOku(int $ref): ?array
+    {
+        [, $kolon] = SEBO_EK_AYNA_SQL['transfer'];
+        $b = $this->sec("SELECT $kolon FROM TRANSFERFISI X WHERE X.REF = ?", [$ref])[0] ?? null;
+        if ($b === null) return null;
+        [, $kolon] = SEBO_EK_AYNA_SQL['transfer_detay'];
+        return ['baslik' => $b, 'satirlar' => $this->sec("SELECT $kolon FROM TRANSFERFISIDETAY X WHERE X.BELGE_REF = ? ORDER BY X.SATIR_NO, X.REF", [$ref])];
     }
 
     // --- Kasa fişi aynası (KASAHAREKET; GUNCE 'KF') ------------------------------------------------------

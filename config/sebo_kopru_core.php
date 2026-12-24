@@ -280,7 +280,7 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
     $calis = ($r['durum_istek'] ?? 'dur') === 'calis';
     // Yüklenen palet fişi kilidi ara ara baştan eşitlenir (kaçan tetik olursa); kapalıysa hiçbir şey yapmaz, hata fırlatmaz.
     if ($calis && mt_rand(1, 20) === 1) sebo_ye_tetik($pdo);
-    if ($calis) sebo_sg_tetik($pdo);   // v712: eşlemesi beklenen stok giriş fişleri
+    if ($calis) foreach (array_keys(SEBO_STOK_FIS) as $sgModul) sebo_sg_tetik($pdo, $sgModul);   // v712 · v713: eşlemesi beklenen stok giriş ve transfer fişleri
     return [
         'komut'     => $calis ? 'calis' : 'dur',
         'tam_iste'  => $calis && (int)($r['tam_iste'] ?? 0) === 1,

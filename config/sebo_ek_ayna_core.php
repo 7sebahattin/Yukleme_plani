@@ -170,11 +170,13 @@ function sebo_kopru_ek_ayna_bitti(PDO $pdo, array $veri): array
         $ozet = 'tam okuma: ' . implode(' · ', array_map(static fn(string $k): string => $k . ' ' . $sayi[$k], $kumeler)) . ' · kaldırılan ' . array_sum($silinen);
         sebo_ek_ayna_durum_yaz($pdo, 'ek_' . $modul, $sayi[$kumeler[0]], $ozet, $simdi);
         sebo_ek_ayna_durum_yaz($pdo, 'ek_' . $modul . '_imza', null, $imza, $simdi);
+        sebo_ek_ayna_durum_yaz($pdo, 'ek_' . $modul . '_kimlik', null, $tamKimlik, $simdi);   // aynanın bütün olduğu son okuma (sebo_sg_ayna_butun)
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
+    if ($modul === 'transfer') sebo_sg_tetik($pdo, 'transfer');   // v713: bizdeki Transfer Fişleri
     return ['silinen' => $silinen, 'okunan' => $sayi];
 }
 
@@ -192,6 +194,15 @@ function sebo_ek_ayna_durum_yaz(PDO $pdo, string $kapsam, ?int $sayi, string $oz
     }
 }
 
+/** Aynanın bütün olduğu son tam okumanın kimliği (yoksa null). */
+function sebo_ek_ayna_kimlik(PDO $pdo, string $modul): ?string
+{
+    $st = $pdo->prepare('SELECT ozet FROM sebo_sync_state WHERE kapsam = ?');
+    $st->execute(['ek_' . $modul . '_kimlik']);
+    $v = $st->fetchColumn();
+    return is_string($v) && $v !== '' ? $v : null;
+}
+
 /** Nabız için: modülün sitedeki son imzası (yoksa null → ajan tam okur). */
 function sebo_ek_ayna_imza(PDO $pdo, string $modul): ?string
 {
@@ -199,6 +210,7 @@ function sebo_ek_ayna_imza(PDO $pdo, string $modul): ?string
         $st = $pdo->prepare('SELECT ozet FROM sebo_sync_state WHERE kapsam = ?');
         $st->execute(['ek_' . $modul . '_imza']);
         $v = $st->fetchColumn();
+        if ($modul === 'transfer' && sebo_ek_ayna_kimlik($pdo, $modul) === null) return null;   // v713 öncesi okuma: bütünlüğü bilinmiyor
         return is_string($v) && preg_match('/^[0-9a-f]{40}$/', $v) ? $v : null;
     } catch (PDOException $e) {
         return null;
