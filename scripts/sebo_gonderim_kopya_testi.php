@@ -336,7 +336,33 @@ $bosNull = static fn(array $r): array => array_map(static fn($v): string => trim
 ok('diğer alanlar aynı; palet bağları korundu; cari hareket ve satır sayıları değişmedi (yalnız GUNCE)', $bosNull($once) === $bosNull($son) && $bag() === $bagOnce && (int)$fbTek('SELECT COUNT(*) FROM CARIHAREKET') === $cariOnce
     && array_keys(array_diff_assoc($tabloSay(), $say1)) === ['GUNCE'], json_encode([array_diff_assoc($bosNull($once), $bosNull($son)), array_diff_assoc($tabloSay(), $say1)], JSON_UNESCAPED_UNICODE));
 ok('site eşitlendi', sebo_ye_plan_satirlari($db, [$yRef])[$yRef]['sofor'] === 'DÜZELTİLEN ŞOFÖR' && sebo_duzeltme_durumu($db, SEBO_DUZELTME_YUKLEME, $yRef) === null);
-$oku = null; $ajan = null;
+
+echo "\n=== 9. Var olan palet fişini düzeltme + iptal (v705) ===\n";
+$rR = (int)sebo_gonderim_fis_getir($db, $fR)['fis']['sebo_ref'];
+$rK = (int)sebo_gonderim_fis_getir($db, $fK)['fis']['sebo_ref'];
+$pfB = static fn(int $r): array => $fb(["SELECT * FROM IHRACATPALET WHERE REF = $r"])[0] ?? [];
+$pfD = static fn(int $r): array => $fb(["SELECT * FROM IHRACATPALETDETAY WHERE BELGE_REF = $r ORDER BY REF"]);
+$say4 = static fn($v): string => number_format((float)$v, 4, '.', '');
+$pdYaz = ajan_yazici(SEBO_PDZ_MODUL, $fbAyar);
+$pdYuk = static fn(int $r, array $ek): array => $ek + ['islem' => 'duzelt', 'hedef_ref' => $r, 'belge_no' => (int)$pfB($r)['BELGE_NO'], 'user_name' => $kul, 'degisen' => [], 'satirlar' => array_map('intval', array_column($pfD($r), 'REF')), 'detay' => []];
+$b0 = $pfB($rR); $d0 = $pfD($rR)[0]; $say2 = $tabloSay();
+$yeniDarali = (string)((int)$d0['DARALI'] + 10);
+$pdYaz->yaz($pdYuk($rR, ['degisen' => ['parti_no' => ['eski' => trim((string)$b0['PARTI_NO']), 'yeni' => 'DÜZELTİLDİ ŞĞ']],
+    'detay' => [(int)$d0['REF'] => ['darali' => ['eski' => $say4($d0['DARALI']), 'yeni' => $say4($yeniDarali)], 'safi' => ['eski' => $say4($d0['SAFI']), 'yeni' => $say4((string)((float)$d0['SAFI'] + 10))]]]]), static function (): void {});
+$b1 = $pfB($rR); $d1 = $pfD($rR)[0]; $fark = array_diff_assoc($tabloSay(), $say2);
+$sil = static fn(array $r, array $k): array => array_map(static fn($v): string => trim((string)$v), array_diff_key($r, array_flip($k)));
+ok('gerçek şemada düzeltildi: başlık + satır, Türkçe metin, USER_ACT; diğer alanlar aynı', trim((string)$b1['PARTI_NO']) === 'DÜZELTİLDİ ŞĞ' && (float)$d1['DARALI'] === (float)$yeniDarali && trim((string)$b1['USER_ACT']) === 'Degişti'
+    && $sil($b0, ['PARTI_NO', 'USER_NAME', 'USER_ACT', 'USER_TIME']) === $sil($b1, ['PARTI_NO', 'USER_NAME', 'USER_ACT', 'USER_TIME']) && $sil($d0, ['DARALI', 'SAFI']) === $sil($d1, ['DARALI', 'SAFI']), json_encode([$b1, $d1], JSON_UNESCAPED_UNICODE));
+ok('yalnız GUNCE\'ye satır eklendi (SEBO tetikleyicisi)', array_keys($fark) === ['GUNCE'], json_encode($fark));
+$pdYaz->yaz($pdYuk($rK, ['islem' => 'iptal']), static function (): void {});
+$g = $fb(["SELECT FIRST 1 TRIM(USER_ACT) AS A FROM GUNCE WHERE BELGE_TIPI = 'PF' AND BELGE_REF = $rK ORDER BY REF DESC"])[0]['A'] ?? '';
+ok('iptal: fiş durur, USER_ACT = İptal, satırlarını SEBO\'nun KENDİ tetikleyicisi siler, GUNCE\'ye İptal düşer', trim((string)$pfB($rK)['USER_ACT']) === 'İptal' && $pfD($rK) === [] && $g === 'İptal', json_encode([$pfB($rK)['USER_ACT'] ?? null, $pfD($rK), $g], JSON_UNESCAPED_UNICODE));
+ok('araca yüklenmiş gerçek fişe düzeltme de iptal de yazılmaz', $hata(fn() => $pdYaz->yaz($pdYuk($ref1, ['islem' => 'iptal']), static function (): void {})) !== null && $pfD($ref1) !== [] && trim((string)$pfB($ref1)['USER_ACT']) !== 'İptal');
+$ajan->tur();
+$ip = $sql('SELECT iptal FROM sebo_palet_fisleri WHERE sebo_ref = ?', [$rK])->fetchColumn();
+ok('ikisi de aynaya döndü', (int)$ip === 1 && $sql('SELECT parti_no FROM sebo_palet_fisleri WHERE sebo_ref = ?', [$rR])->fetchColumn() === 'DÜZELTİLDİ ŞĞ', json_encode($ip));
+
 ok('kaynak dosya DEĞİŞMEDİ (hash aynı)', hash_file('sha256', $kaynakFdb) === $kaynakOz);
+$oku = null; $ajan = null;
 
 siparis_test_bitir();

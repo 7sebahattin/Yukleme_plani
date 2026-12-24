@@ -64,6 +64,14 @@ const SEBO_YAZMA_SQL = [
                                . ' SOFOR_NOT, FTR_REF, USER_ACT FROM IHRACATYUKLEME WHERE REF = ? WITH LOCK',
     'yukleme_duzelt_guncelle' => 'UPDATE IHRACATYUKLEME SET CARI_REF = ?, TARIH = ?, PARTI_NO = ?, DEPO_REF = ?, ACIKLAMA = ?, ACIKLAMA2 = ?, NAKLIYATCI_REF = ?,'
                                . ' SOFOR = ?, SOFOR_TEL = ?, PLAKA = ?, DORSE = ?, SOFOR_NOT = ?, USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    // --- Kayıt düzeltme: palet fişi (SeboPaletDuzeltYazici; ajan 1.17.0). SEBO programının sırası: önce satırlar, sonra başlık (başlık
+    //     UPDATE'i GUNCE'ye 'PF' yazar). İptalde satırları SEBO'nun KENDİ tetikleyicisi siler (IHRACATPALET_AU0); biz silmeyiz.
+    'palet_duzelt_kilitle'  => 'SELECT REF, BELGE_NO, TARIH, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, ACIKLAMA2, YUKLEME_REF, USER_ACT FROM IHRACATPALET WHERE REF = ? WITH LOCK',
+    'palet_duzelt_satirlar' => 'SELECT REF, CARI_REF, STOK_REF, AMBALAJ_REF, AMB_DARA, ADET, DARALI, DARA, SAFI FROM IHRACATPALETDETAY WHERE BELGE_REF = ? ORDER BY REF WITH LOCK',
+    'palet_duzelt_satir'    => 'UPDATE IHRACATPALETDETAY SET CARI_REF = ?, STOK_REF = ?, AMBALAJ_REF = ?, AMB_DARA = ?, ADET = ?, DARALI = ?, DARA = ?, SAFI = ? WHERE REF = ? AND BELGE_REF = ?',
+    'palet_duzelt_guncelle' => 'UPDATE IHRACATPALET SET TARIH = ?, PARTI_NO = ?, CARI_REF = ?, PALET_REF = ?, PLT_DARA = ?, ACIKLAMA = ?, ACIKLAMA2 = ?,'
+                             . ' USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    'palet_duzelt_iptal'    => 'UPDATE IHRACATPALET SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     // --- Sayaç (üreteç) denetimi: GEN_ID(..., 0) DEĞER OKUR, artırmaz. Yazmadan önce her üreteç tablosundaki en büyük REF'in
     //     altında mı bakılır (veritabanı SEBO açıkken kopyalanınca üreteç geride kalır → SEBO'nun kendi tetikleyicisi PK hatası verir).
     'sayac_gunce'      => 'SELECT GEN_ID(GEN_GUNCE_ID, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM GUNCE) AS M FROM RDB$DATABASE',
@@ -379,6 +387,58 @@ final class SeboDuzeltYazici extends SeboYaziciTaban
             $this->calistir($guncelle, [...$p, $y['user_name'], SEBO_DUZELTME_USER_ACT, $ref]);
             $son = $this->calistir($oku, [$ref])[0] ?? [];
             $fark = sebo_duzeltme_farklar($this->modul, $y, $son, 'yeni');
+            if ($fark) throw new SeboHata(SeboHata::SEMA, 'Yazılan değer SEBO\'da farklı okundu (' . implode(', ', $fark) . '); geri alındı.');
+        } catch (Throwable $e) {
+            throw $this->geriAl($e);
+        }
+        $this->txBitir($pdo, $ref, $belgeNo);
+        return ['ref' => $ref, 'belge_no' => $belgeNo];
+    }
+}
+
+/**
+ * Palet fişi düzeltme / iptal yazıcısı (IHRACATPALET + IHRACATPALETDETAY). Tek fiş = tek transaction.
+ * Akış: tx → başlığı ve satırları KİLİTLE + oku → yok / iptal / araca yüklenmişse ya da değişen alanın eski değeri artık farklıysa kalıcı
+ * hata → $rezerv → satır UPDATE'leri → başlık UPDATE'i (iptalde yalnız USER_ACT) → tekrar oku → commit. Satır eklenmez, biz satır silmeyiz.
+ */
+final class SeboPaletDuzeltYazici extends SeboYaziciTaban
+{
+    /** @return array{ref:int,belge_no:int} */
+    public function yaz(array $yuk, callable $rezerv): array
+    {
+        $y = sebo_palet_duzelt_yuk_dogrula($yuk);
+        $ref = $y['hedef_ref'];
+        $pdo = $this->txBaslat();
+        try {
+            $this->sayacDenetle(['sayac_gunce']);
+            $b = $this->calistir('palet_duzelt_kilitle', [$ref])[0] ?? null;
+            if ($b === null) throw new InvalidArgumentException('Palet fişi SEBO\'da bulunamadı (silinmiş).');
+            if (trim((string)($b['USER_ACT'] ?? '')) === 'İptal') throw new InvalidArgumentException('Palet fişi SEBO\'da iptal edilmiş.');
+            if ((int)($b['YUKLEME_REF'] ?? 0) > 0 || (int)($this->calistir('yk_palet_kullanim', [$ref])[0]['N'] ?? 0) > 0) {
+                throw new InvalidArgumentException('Palet fişi SEBO\'da araca yüklenmiş; önce araç yüklemesinden çıkarılmalı.');
+            }
+            $satirlar = $this->calistir('palet_duzelt_satirlar', [$ref]);
+            $cakisan = sebo_palet_duzelt_farklar($y, $b, $satirlar, 'eski');
+            if ($cakisan) throw new InvalidArgumentException('Fiş bu arada SEBO\'da değişti (' . implode(', ', $cakisan) . ').');
+            $belgeNo = (int)$b['BELGE_NO'];
+            $rezerv($ref, $belgeNo);
+            $deger = static function (array $tanim, array $degisen, array $satir): array {
+                $p = [];
+                foreach ($tanim as $alan => $t) $p[] = isset($degisen[$alan]) ? $degisen[$alan]['yeni'] : ($satir[$t[2]] ?? null);
+                return $p;
+            };
+            if ($y['islem'] === 'iptal') {
+                $this->calistir('palet_duzelt_iptal', [$y['user_name'], 'İptal', $ref]);
+            } else {
+                foreach ($satirlar as $s) {
+                    $d = $y['detay'][(int)$s['REF']] ?? null;
+                    if ($d !== null) $this->calistir('palet_duzelt_satir', [...$deger(SEBO_PALET_DUZELT_DETAY, $d, $s), (int)$s['REF'], $ref]);
+                }
+                $this->calistir('palet_duzelt_guncelle', [...$deger(SEBO_DUZELTME_TANIM['palet_duzelt'], $y['degisen'], $b), $y['user_name'], SEBO_DUZELTME_USER_ACT, $ref]);
+            }
+            $son = $this->calistir('palet_duzelt_satirlar', [$ref]);
+            $fark = sebo_palet_duzelt_farklar($y, $this->calistir('palet_duzelt_kilitle', [$ref])[0] ?? [], $son, 'yeni');
+            if ($y['islem'] === 'iptal' && $son) $fark[] = 'iptal edilen fişin satırları kaldı';
             if ($fark) throw new SeboHata(SeboHata::SEMA, 'Yazılan değer SEBO\'da farklı okundu (' . implode(', ', $fark) . '); geri alındı.');
         } catch (Throwable $e) {
             throw $this->geriAl($e);

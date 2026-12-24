@@ -128,7 +128,7 @@ ok('sayı girişi: TR (1.234,5) ve EN (1234.5); eksi / harf reddedilir', sfh_say
 
 echo "\n=== 3. Akış (kaydet ucu) ===\n";
 $uc = static fn(array $post, array $s = []) => cari_t_istek($s + ['dosya' => 'sebo_fatura_hazirla_kaydet.php', 'post' => $post + ['csrf' => 'test-csrf-belirteci']]);
-$sayfa = static fn(array $s = []) => cari_t_istek($s + ['dosya' => 'ihracat_maliyet.php']);   // v705: taslaklar İhracat ve Maliyet sayfasında
+$sayfa = static fn(array $s = []) => cari_t_istek($s + ['dosya' => 'ihracat_maliyet.php']);   // v706: taslaklar İhracat ve Maliyet sayfasında
 $kaydetBos = $db->prepare("DELETE FROM sebo_sync_state WHERE kapsam = 'maliyet'");
 $kaydetBos->execute();
 $r = $uc(['islem' => 'olustur', 'yukleme_ref' => '508']);
@@ -264,7 +264,7 @@ $ilgisiz = ['records.read', 'records.write', 'users.admin', 'reports.export', 'm
     'muhasebe.sebo_esleme.read', 'muhasebe.sebo_yukleme_fisleri.read', 'muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_maliyet', 'muhasebe.sebo_gonderim.read', 'muhasebe.sebo_gonderim.create',
     'muhasebe.sebo_gonderim.edit', 'muhasebe.invoice_hazirla.read', 'muhasebe.invoice_hazirla.create', 'maliyet.read', 'maliyet.write'];
 $__r = $sayfa(['admin' => false, 'perms' => $ilgisiz]);
-ok('ilgisiz izinli rol (v705: SEBO İhracat Faturaları Gör ile ortak sayfa açılır): taslak sekmeleri yok, taslak editörü KAPALI', $__r['hata'] === null && !str_contains($__r['govde'], 'sekme=taslaklar')
+ok('ilgisiz izinli rol (v706: SEBO İhracat Faturaları Gör ile ortak sayfa açılır): taslak sekmeleri yok, taslak editörü KAPALI', $__r['hata'] === null && !str_contains($__r['govde'], 'sekme=taslaklar')
     && !str_contains($__r['govde'], 'Yüklemeden fatura aç') && $yasak($sayfa(['admin' => false, 'perms' => $ilgisiz, 'get' => ['taslak' => (string)$tid]])), (string)$__r['hata']);
 $__dar = array_values(array_diff($ilgisiz, ['muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_maliyet']));
 ok('SEBO fatura / taslak izni olmayan rol: sayfa tamamen KAPALI', $yasak($sayfa(['admin' => false, 'perms' => $__dar])));
@@ -288,7 +288,7 @@ $katalog = muhasebe_rol_katalog();
 ok('varsayılan KAPALI: eski izinlerden türetilmez, tohumda yok; katalogda Gör + Ekle + Düzenle + Sil', !array_filter($genis, fn($p) => str_contains($p, 'sebo_fatura_hazirla'))
     && !str_contains((string)file_get_contents($ROOT . '/config/helpers.php'), "'muhasebe.sebo_fatura_hazirla") && isset($katalog['muhasebe.sebo_fatura_hazirla.read'], $katalog['muhasebe.sebo_fatura_hazirla.create'],
     $katalog['muhasebe.sebo_fatura_hazirla.edit'], $katalog['muhasebe.sebo_fatura_hazirla.delete']));
-ok('katalog: izin anahtarı SEBO grubunda duruyor (v705: menüde İhracat ve Maliyet\'e katıldı); eski adres yeni sayfaya 302', (function () use ($ROOT): bool {
+ok('katalog: izin anahtarı SEBO grubunda duruyor (v706: menüde İhracat ve Maliyet\'e katıldı); eski adres yeni sayfaya 302', (function () use ($ROOT): bool {
     $s = array_keys(nav_muhasebe_gruplari()['sebo'][2]);
     $i = array_search('sebo_ihracat_faturalari.php', $s, true);
     return $i !== false && ($s[$i + 1] ?? '') === 'sebo_fatura_hazirla.php' && is_file($ROOT . '/assets/nav-icons/3d/ihracat_maliyet.png');

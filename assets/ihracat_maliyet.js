@@ -1,4 +1,4 @@
-/* ihracat_maliyet.js — İhracat ve Maliyet (v705): fatura satırına dokununca "Satır maliyet dağılımı" kartını o satırla doldurur; Yazdır düğmesi.
+/* ihracat_maliyet.js — İhracat ve Maliyet (v706): fatura satırına dokununca "Satır maliyet dağılımı" kartını o satırla doldurur; Yazdır düğmesi.
  * Tüm liste satırı tıklanması ortak .row-link (assets/app.js) ile yapılır; burada yalnız fatura içi satır seçimi var. */
 (function () {
   'use strict';

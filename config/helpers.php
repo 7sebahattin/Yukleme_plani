@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v705');
+    define('APP_SURUM', 'v706');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -591,7 +591,7 @@ function nav_muhasebe_gruplari(): array {
             // SEBO araç yüklemelerinin salt okunur ikizi (config/sebo_yukleme_core.php)
             'sebo_yukleme_fisleri.php' => ['SEBO Araç Yüklemeleri', '🚚'],
             // SEBO ihracat faturaları + maliyetlerinin salt okunur ikizi (config/sebo_fatura_core.php)
-            // v705: bu iki giriş menüde ÇİZİLMEZ — ikisi Operasyon › İhracat ve Maliyet'te (ihracat_maliyet.php) birleşti; burada yalnız Roller yetkisi için durur.
+            // v706: bu iki giriş menüde ÇİZİLMEZ — ikisi Operasyon › İhracat ve Maliyet'te (ihracat_maliyet.php) birleşti; burada yalnız Roller yetkisi için durur.
             'sebo_ihracat_faturalari.php' => ['SEBO İhracat Faturaları', '🧾'],
             // Adım 3: SEBO araç yüklemesinden YEREL ihracat faturası + maliyet taslağı (SEBO'ya yazmaz; config/sebo_fatura_hazirla_core.php)
             'sebo_fatura_hazirla.php' => ['SEBO Fatura Hazırlama', '🧮'],
@@ -708,7 +708,7 @@ function nav_aktif_anahtar(): ?string {
         if (isset($__g[2][$cur])) { $a_cari = substr($cur, 0, -4); break; }
     }
     if ($cur === 'sebo_yukleme_bag.php') $a_cari = 'sebo_yukleme_fisleri';   // v676: Araç Yükleme Bağları, SEBO Araç Yüklemeleri girişinin alt sayfası
-    if ($cur === 'ihracat_maliyet.php') $a_cari = 'ihracat_maliyet';           // v705: Operasyon › İhracat ve Maliyet
+    if ($cur === 'ihracat_maliyet.php') $a_cari = 'ihracat_maliyet';           // v706: Operasyon › İhracat ve Maliyet
 
     // Sıra önemli değil: bayraklar birbirini dışlar ($a_yuk '!$cikma' taşır,
     // $a_home '!$in_hks' taşır).
@@ -832,7 +832,7 @@ function nav_menu_modeli(string $base): array {
     if (isset($muh['operasyon_fis'])) foreach ($muh['operasyon_fis'][2] as $d => [$et, $em]) {
         $slug = substr($d, 0, -4);
         if (muhasebe_sayfa_can($slug)) $o[] = $ge($d, $em, $et, $ak === $slug || isset($eskiAktif[$slug]));
-        // v705: İhracat ve Maliyet, Yükleme Planları'nın hemen altında. Kapı = eski iki SEBO girişinden biri (ikisi de VARSAYILAN KAPALI).
+        // v706: İhracat ve Maliyet, Yükleme Planları'nın hemen altında. Kapı = eski iki SEBO girişinden biri (ikisi de VARSAYILAN KAPALI).
         if ($slug === 'arac_yukleme_fisleri' && (muhasebe_sayfa_can('sebo_ihracat_faturalari') || muhasebe_sayfa_can('sebo_fatura_hazirla'))) {
             $o[] = $ge('ihracat_maliyet.php', '🧾', 'İhracat ve Maliyet', $ak === 'ihracat_maliyet');
         }

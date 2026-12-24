@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/ihracat_maliyet_smoke.php — Operasyon › İhracat ve Maliyet (v705) testi (Firebird GEREKMEZ; geçici SQLite)
+// scripts/ihracat_maliyet_smoke.php — Operasyon › İhracat ve Maliyet (v706) testi (Firebird GEREKMEZ; geçici SQLite)
 //   1 saf kurallar (K/Z KDV dahil, kur yok, satır maliyet dağılımı A/B/C/D, E satıra dağılmaz) · 2 düzeltme taslağı
 //   (SEBO faturasından kopya, tekrar açınca aynı taslak, iptal / çok yüklemeli / yüklemesiz red, "yeniden hesapla" kapalı)
 //   · 3 ekran (liste tüm satır tıklanır, fatura ekranı dağılım + maliyet + Düzenle, düzeltme editörü) · 4 yetki · 5 yönlendirme
