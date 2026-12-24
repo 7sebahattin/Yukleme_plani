@@ -301,6 +301,27 @@ function syk_form_paletleri(PDO $pdo, int $rid): ?array
 }
 
 /**
+ * Paletlerin ek malzemeleri, tek sorguda (palet başına ayrı sorgu yerine). Her palet kimliği için liste döner; malzemesi yoksa [].
+ * $adli: malzeme tanımının adı/türü/birimi de gelir ve tanımı silinmiş satır listelenmez (Kayıt Görünümü); yoksa ham satırlar (form).
+ * @param list<int> $paletIdler @return array<int,list<array<string,mixed>>>
+ */
+function syk_palet_malzemeleri(PDO $pdo, array $paletIdler, bool $adli): array
+{
+    $paletIdler = array_values(array_unique(array_map('intval', $paletIdler)));
+    $o = array_fill_keys($paletIdler, []);
+    $sec = $adli
+        ? 'pm.*, m.id AS def_id, m.name AS material_name, m.type AS material_type, m.unit_dara_kg AS material_unit
+            FROM pallet_materials pm JOIN material_definitions m ON m.id = pm.material_id'
+        : 'pm.* FROM pallet_materials pm';
+    foreach (array_chunk($paletIdler, 500) as $parca) {
+        $st = $pdo->prepare("SELECT $sec WHERE pm.loading_pallet_id IN (" . implode(',', array_fill(0, count($parca), '?')) . ') ORDER BY pm.loading_pallet_id, pm.id');
+        $st->execute($parca);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $m) $o[(int)$m['loading_pallet_id']][] = $m;
+    }
+    return $o;
+}
+
+/**
  * v691: verilen kayıtların (sırası korunur) paletleri, syk_baslik_paletleri() ile aynı biçimde.
  * Başlıkta bağlı palet fişleri, SEBO palet fişi kaydında kaydın kendisi (config/yp_sebo_form.php).
  * @param list<int> $ids @return list<array<string,mixed>>
