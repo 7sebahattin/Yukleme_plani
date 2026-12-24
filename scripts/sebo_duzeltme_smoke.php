@@ -33,7 +33,7 @@ ok('migrate: sebo_duzeltmeler; yalnız ekleyici DDL', sebo_duzeltme_hazir($db) &
 ok('anahtar VARSAYILAN KAPALI; açmak için hedef veritabanı zorunlu', sebo_gonderim_ayar($db)['duzeltme_acik'] === '0'
     && $hata(fn() => sebo_gonderim_ayar_kaydet($db, ['duzeltme_acik' => '1'], 1)) !== '' && sebo_gonderim_ayar($db)['duzeltme_acik'] === '0');
 sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '1'], 1);
-ok('diğer anahtarlardan bağımsız: yalnız düzeltme modülü açık', sebo_gonderim_acik_moduller(sebo_gonderim_ayar($db)) === [YD]);
+ok('diğer anahtarlardan bağımsız: yalnız düzeltme modülleri açık', sebo_gonderim_acik_moduller(sebo_gonderim_ayar($db)) === array_keys(SEBO_DUZELTME_TANIM));
 
 echo "\n=== 2. Kapılar ===\n";
 ok('yetkisiz kullanıcı düzeltemez (yönetici / izinli rol: yukleme_dugme_v686_smoke)', str_contains(sebo_duzeltme_engel($db, 1), 'yetkiniz yok'));
@@ -197,8 +197,8 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
 
 echo "\n=== 5. Statik ===\n";
 $kod = static fn(string $f): string => (string)file_get_contents($ROOT . '/' . $f);
-ok('SEBO\'da silme yok; güncelleme yalnız başlık düzeltme + belge no sayacı', !preg_match('/\bDELETE\b/i', implode("\n", SEBO_YAZMA_SQL))
-    && array_keys(array_filter(SEBO_YAZMA_SQL, static fn(string $q): bool => str_starts_with($q, 'UPDATE'))) === ['belge_sayac_yaz', 'yukleme_duzelt_guncelle']);
+ok('SEBO\'da silme yok; güncelleme yalnız kayıt düzeltme + belge no sayacı', !preg_match('/\bDELETE\b/i', implode("\n", SEBO_YAZMA_SQL))
+    && array_keys(array_filter(SEBO_YAZMA_SQL, static fn(string $q): bool => str_starts_with($q, 'UPDATE'))) === ['belge_sayac_yaz', 'yukleme_duzelt_guncelle', 'palet_duzelt_satir', 'palet_duzelt_guncelle', 'palet_duzelt_iptal']);
 ok('site tarafı Firebird yazıcısını yüklemez', !str_contains($kod('config/sebo_duzeltme_core.php'), 'sebo_firebird') && !str_contains($kod('config/yp_baslik_kart.php'), 'sebo_firebird'));
 ok('düzeltme alan listesi ekrandaki kutularla aynı', (static function () use ($ROOT): bool { require_once $ROOT . '/config/yp_baslik_kart.php'; $a = array_values(YPSF_BASLIK_ALAN); $b = array_keys(SEBO_DUZELTME_TANIM[YD]); sort($a); sort($b); $c = array_keys(SEBO_DUZELTME_ETIKET); sort($c); return $a === $b && $b === $c; })());
 

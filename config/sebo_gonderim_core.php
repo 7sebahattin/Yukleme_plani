@@ -716,6 +716,7 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
                 if ($pdo->inTransaction()) $pdo->rollBack();
                 throw $e;
             }
+            if ($j['modul'] === 'palet_duzelt') sebo_pdz_birak($pdo, (int)$j['yerel_id']);
         } else {
             sebo_gonderim_is_durum($pdo, (int)$j['id'], SeboIsDurumu::CALISIYOR, SeboIsDurumu::BELIRSIZ, ['hata_kategori' => 'zaman_asimi', 'hata_ozet' => 'Ajan yanıtı gelmedi; REF ' . $j['sebo_ref'] . ' SEBO\'da aranacak.']);
         }
@@ -893,6 +894,7 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
+    if ($modul === 'palet_duzelt') sebo_pdz_birak($pdo, $fisId);
     if (function_exists('audit_log_event')) {
         audit_log_event('sebo_sonuc', sebo_gonderim_modul($modul)['audit'], $fisId, ['is_durum' => $durum], ['sonuc' => $sonuc, 'is_id' => $isId, 'sebo_ref' => $veri['sebo_ref'] ?? $j['sebo_ref'], 'fark_say' => count($farklar)]);
     }

@@ -390,6 +390,9 @@ function sebo_pe_esle_ref(PDO $pdo, int $ref, bool $zorla = false): array
     $st->execute([$ref]);
     $b = $st->fetch(PDO::FETCH_ASSOC) ?: null;
     $rid = $b !== null && $b['loading_record_id'] !== null ? (int)$b['loading_record_id'] : null;
+    if ($b !== null && $b['durum'] === 'gonderimde') {   // bizdeki düzeltme SEBO'ya yazılıyor: sonuç gelince sebo_pdz_birak bırakır
+        return ['durum' => 'gonderimde', 'mesaj' => "Bizdeki değişiklik SEBO'ya yazılıyor.", 'loading_record_id' => $rid];
+    }
     if ($rid !== null) {
         $st = $pdo->prepare('SELECT COUNT(*) FROM loading_records WHERE id = ?');
         $st->execute([$rid]);

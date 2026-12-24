@@ -345,6 +345,34 @@ const SEBO_DUZELTME_TANIM = [
         'dorse'          => ['metin', 20, 'DORSE'],
         'sofor_not'      => ['metin', 20, 'SOFOR_NOT'],
     ],
+    // Palet fişi (v702 / ajan 1.17.0): başlık alanları; ürün satırları SEBO_PALET_DUZELT_DETAY. Yükü ve yazıcısı ayrıdır (aşağıda).
+    'palet_duzelt' => [
+        'tarih'     => ['tarih', 0, 'TARIH'],
+        'parti_no'  => ['metin', 20, 'PARTI_NO'],
+        'cari_ref'  => ['ref', 0, 'CARI_REF'],
+        'palet_ref' => ['ref', 0, 'PALET_REF'],
+        'plt_dara'  => ['sayi', 4, 'PLT_DARA'],
+        'aciklama'  => ['metin', 80, 'ACIKLAMA'],
+        'aciklama2' => ['metin', 80, 'ACIKLAMA2'],
+    ],
+];
+
+/** Palet fişinin düzeltilebilen ürün satırı alanları (IHRACATPALETDETAY). Satır ekleme / silme YOK. */
+const SEBO_PALET_DUZELT_DETAY = [
+    'cari_ref'    => ['ref', 0, 'CARI_REF'],
+    'stok_ref'    => ['ref', 0, 'STOK_REF'],
+    'ambalaj_ref' => ['ref', 0, 'AMBALAJ_REF'],
+    'amb_dara'    => ['sayi', 2, 'AMB_DARA'],
+    'adet'        => ['sayi', 0, 'ADET'],
+    'darali'      => ['sayi', 4, 'DARALI'],
+    'dara'        => ['sayi', 4, 'DARA'],
+    'safi'        => ['sayi', 4, 'SAFI'],
+];
+
+/** Kullanıcıya gösterilen alan adları (Palet Fişleri ekranındaki adlar). */
+const SEBO_PALET_DUZELT_ETIKET = [
+    'baslik' => ['tarih' => 'Tarih', 'parti_no' => 'Parti No', 'cari_ref' => 'Firma', 'palet_ref' => 'Palet Tipi', 'plt_dara' => 'Palet Darası', 'aciklama' => 'Açıklama-1', 'aciklama2' => 'Açıklama-2'],
+    'detay'  => ['cari_ref' => 'Müstahsil', 'stok_ref' => 'Ürün', 'ambalaj_ref' => 'Kasa Cinsi', 'amb_dara' => 'Kasa Darası', 'adet' => 'Kasa Adeti', 'darali' => 'Brüt KG', 'dara' => 'Dara KG', 'safi' => 'Net KG'],
 ];
 
 /** SEBO'nun düzeltilen kayda yazdığı USER_ACT (gerçek veritabanındaki yazımı; ğ yerine g). */
@@ -361,6 +389,13 @@ function sebo_duzeltme_deger(string $alan, array $tanim, mixed $v, bool $uzunluk
         }
         if ((is_int($v) || (is_string($v) && ctype_digit($v))) && (int)$v > 0 && (int)$v <= 2147483647) return (int)$v;
         throw new InvalidArgumentException("Geçersiz SEBO REF ($alan).");
+    }
+    if ($tip === 'sayi') {   // $uz = ondalık basamak (SEBO kolonunun ölçeği); sonuç sabit biçimli metin → karşılaştırma birebir
+        if (($v === null || $v === '') && !$uzunlukBak) $v = '0';
+        if (!(is_int($v) || is_float($v) || (is_string($v) && is_numeric(trim($v))))) throw new InvalidArgumentException("Geçersiz sayı ($alan).");
+        $n = round((float)$v, $uz);
+        if ($uzunlukBak && ($n < 0 || $n > SEBO_YAZMA_SINIR['kg_azami'])) throw new InvalidArgumentException("Sayı sınır dışında ($alan).");
+        return number_format($n == 0.0 ? 0.0 : $n, $uz, '.', '');
     }
     if ($v !== null && !is_string($v)) throw new InvalidArgumentException("Geçersiz metin ($alan).");
     $s = trim((string)$v);
@@ -386,6 +421,7 @@ function sebo_duzeltme_yuk_dogrula(string $modul, mixed $yuk): array
 {
     $t = SEBO_DUZELTME_TANIM[$modul] ?? null;
     if ($t === null) throw new InvalidArgumentException('Bilinmeyen düzeltme türü.');
+    if ($modul === 'palet_duzelt') return sebo_palet_duzelt_yuk_dogrula($yuk);
     if (!is_array($yuk) || !is_array($yuk['degisen'] ?? null) || !$yuk['degisen']) throw new InvalidArgumentException('Düzeltme yükü boş ya da bozuk.');
     $ref = $yuk['hedef_ref'] ?? null; $bn = $yuk['belge_no'] ?? null;
     if (!is_int($ref) || $ref <= 0 || $ref > 2147483647) throw new InvalidArgumentException('Geçersiz SEBO REF (hedef).');
@@ -416,4 +452,74 @@ function sebo_duzeltme_farklar(string $modul, array $yuk, array $satir, string $
         if ($g !== $v[$yan]) $f[] = $alan;
     }
     return $f;
+}
+
+/**
+ * Palet fişi düzeltme / iptal yükü. degisen = başlık alanları, detay = [SEBO satır REF => alanlar]; ikisi de alan => ['eski', 'yeni'].
+ * satirlar = düzeltmenin dayandığı TÜM SEBO satır REF'leri (palet darası satırlara dağıtıldığı için satır kümesi değişmişse yazılmaz).
+ * @return array{islem:string,hedef_ref:int,belge_no:int,user_name:string,degisen:array<string,array{eski:string|int,yeni:string|int}>,satirlar:list<int>,detay:array<int,array<string,array{eski:string|int,yeni:string|int}>>}
+ */
+function sebo_palet_duzelt_yuk_dogrula(mixed $yuk): array
+{
+    if (!is_array($yuk) || !in_array($yuk['islem'] ?? null, ['duzelt', 'iptal'], true)) throw new InvalidArgumentException('Palet düzeltme yükü bozuk.');
+    $ref = $yuk['hedef_ref'] ?? null; $bn = $yuk['belge_no'] ?? null;
+    if (!is_int($ref) || $ref <= 0 || $ref > 2147483647) throw new InvalidArgumentException('Geçersiz SEBO REF (hedef).');
+    if (!is_int($bn) || $bn <= 0 || $bn > SEBO_YAZMA_SINIR['belge_no_azami']) throw new InvalidArgumentException('Geçersiz belge no.');
+    $kul = trim((string)($yuk['user_name'] ?? ''));
+    if ($kul === '' || mb_strlen($kul) > SEBO_YAZMA_SINIR['user_name'] || preg_match('/[\x00-\x1F\x7F]/u', $kul)) throw new InvalidArgumentException('SEBO kullanıcı adı (USER_NAME) geçersiz.');
+    $alanlar = static function (mixed $d, array $tanim): array {
+        if (!is_array($d)) throw new InvalidArgumentException('Palet düzeltme yükü bozuk.');
+        $o = [];
+        foreach ($d as $alan => $v) {
+            if (!is_string($alan) || !isset($tanim[$alan]) || !is_array($v)) throw new InvalidArgumentException('Bu alan SEBO\'da düzeltilemez: ' . mb_substr((string)$alan, 0, 40) . '.');
+            $e = sebo_duzeltme_deger($alan, $tanim[$alan], $v['eski'] ?? null, false);
+            $y = sebo_duzeltme_deger($alan, $tanim[$alan], $v['yeni'] ?? null);
+            if ($e !== $y) $o[$alan] = ['eski' => $e, 'yeni' => $y];
+        }
+        return $o;
+    };
+    $b = $alanlar($yuk['degisen'] ?? [], SEBO_DUZELTME_TANIM['palet_duzelt']);
+    $satirlar = $yuk['satirlar'] ?? null;
+    if (!is_array($satirlar) || !array_is_list($satirlar) || count($satirlar) > 200 || array_filter($satirlar, static fn(mixed $r): bool => !is_int($r) || $r <= 0)) throw new InvalidArgumentException('Satır listesi geçersiz.');
+    sort($satirlar);
+    $detay = [];
+    if (!is_array($yuk['detay'] ?? [])) throw new InvalidArgumentException('Palet düzeltme yükü bozuk.');
+    foreach ($yuk['detay'] ?? [] as $dref => $d) {
+        if (!in_array($dref, $satirlar, true)) throw new InvalidArgumentException('Düzeltilen satır fişin satırı değil.');
+        $x = $alanlar($d, SEBO_PALET_DUZELT_DETAY);
+        if (isset($x['adet']) && (int)$x['adet']['yeni'] <= 0) throw new InvalidArgumentException('Kasa adedi sıfırdan büyük olmalı.');
+        if ($x) $detay[$dref] = $x;
+    }
+    if ($yuk['islem'] === 'iptal') {
+        if ($b || $detay) throw new InvalidArgumentException('İptal yükünde alan olamaz.');
+    } elseif (!$b && !$detay) throw new InvalidArgumentException('Değişen alan yok.');
+    elseif (!$satirlar) throw new InvalidArgumentException('Fişin ürün satırı yok.');
+    return ['islem' => $yuk['islem'], 'hedef_ref' => $ref, 'belge_no' => $bn, 'user_name' => $kul, 'degisen' => $b, 'satirlar' => $satirlar, 'detay' => $detay];
+}
+
+/**
+ * SEBO'daki fiş yükün 'eski' ya da 'yeni' tarafıyla aynı mı? Yük doğrulanmış olmalı.
+ * @param array<string,mixed> $baslik @param list<array<string,mixed>> $detaylar BÜYÜK harfli kolonlar
+ * @return list<string> farklı olanların ekrandaki adları (boş = aynı)
+ */
+function sebo_palet_duzelt_farklar(array $yuk, array $baslik, array $detaylar, string $yan): array
+{
+    $iptal = trim((string)($baslik['USER_ACT'] ?? '')) === 'İptal';
+    if ($yuk['islem'] === 'iptal') return $iptal === ($yan === 'yeni') ? [] : ['İptal'];
+    $bak = static function (array $degisen, array $tanim, array $satir, array $etiket) use ($yan): array {
+        $f = [];
+        foreach ($degisen as $alan => $v) {
+            try { $g = sebo_duzeltme_deger($alan, $tanim[$alan], $satir[$tanim[$alan][2]] ?? null, false); } catch (InvalidArgumentException) { $g = null; }
+            if ($g !== $v[$yan]) $f[] = $etiket[$alan];
+        }
+        return $f;
+    };
+    $f = $iptal ? ['İptal'] : [];
+    array_push($f, ...$bak($yuk['degisen'], SEBO_DUZELTME_TANIM['palet_duzelt'], $baslik, SEBO_PALET_DUZELT_ETIKET['baslik']));
+    $sebo = [];
+    foreach ($detaylar as $d) $sebo[(int)$d['REF']] = $d;
+    ksort($sebo);
+    if (array_keys($sebo) !== $yuk['satirlar']) $f[] = 'Ürün satırları';
+    foreach ($yuk['detay'] as $dref => $d) if (isset($sebo[$dref])) array_push($f, ...$bak($d, SEBO_PALET_DUZELT_DETAY, $sebo[$dref], SEBO_PALET_DUZELT_ETIKET['detay']));
+    return array_values(array_unique($f));
 }

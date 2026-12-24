@@ -82,16 +82,16 @@ echo "\n=== 3. Başlık ve satır farkı ===\n";
 $kayit(101, "parti_no = 'YENİ-1', tarih = '2026-12-20'");
 $palSatir(1010, "aciklama2 = 'NOT'");
 $y = $fark(101);
-ok('yalnız değişen başlık alanları, eski + yeni', $y['baslik'] === ['tarih' => ['eski' => '2026-12-18', 'yeni' => '2026-12-20'], 'parti_no' => ['eski' => 'P-101', 'yeni' => 'YENİ-1'], 'aciklama2' => ['eski' => '', 'yeni' => 'NOT']] && $y['detay'] === []);
-ok("kullanıcı + USER_ACT 'Degişti' (SEBO yazımı)", $y['user_name'] === 'SEBOKUL1' && $y['user_act'] === 'Degişti' && $y['ref'] === 101 && $y['islem'] === 'duzelt');
+ok('yalnız değişen başlık alanları, eski + yeni', $y['degisen'] === ['tarih' => ['eski' => '2026-12-18', 'yeni' => '2026-12-20'], 'parti_no' => ['eski' => 'P-101', 'yeni' => 'YENİ-1'], 'aciklama2' => ['eski' => '', 'yeni' => 'NOT']] && $y['detay'] === []);
+ok('yük ortak doğrulamadan geçer: SEBO kullanıcısı, belge no, fişin satır listesi', $y['user_name'] === 'SEBOKUL1' && $y['belge_no'] === 1101 && $y['satirlar'] === [1010] && $y['hedef_ref'] === 101 && $y['islem'] === 'duzelt' && sebo_palet_duzelt_yuk_dogrula($y) === $y);
 $palSatir(1010, 'kasa_adeti = 70, brut_kg = 1000');
 $d = $fark(101)['detay'][1010];
-ok('adet + daralı değişince dara ve safi SEBO kuralıyla (70 × 1,8 + 25 = 151)', array_keys($d) === ['adet', 'darali', 'dara', 'safi'] && $d['adet'] === ['eski' => 60, 'yeni' => 70] && $d['dara']['yeni'] === '151.0000' && $d['safi']['yeni'] === '849.0000');
+ok('adet + daralı değişince dara ve safi SEBO kuralıyla (70 × 1,8 + 25 = 151)', array_keys($d) === ['adet', 'darali', 'dara', 'safi'] && $d['adet'] === ['eski' => '60', 'yeni' => '70'] && $d['dara']['yeni'] === '151.0000' && $d['safi']['yeni'] === '849.0000');
 
 echo "\n=== 4. Kart değişimi ===\n";
 $palSatir(1020, 'kasa_stok_id = ?, palet_stok_id = ?, urun_cinsi = ?', [$stokId('K2'), $stokId('P2'), 'ÜZÜM']);
 $y = $fark(102);
-ok('palet: REF + SEBO kart ağırlığı', $y['baslik'] === ['palet_ref' => ['eski' => 31, 'yeni' => 32], 'plt_dara' => ['eski' => $y['baslik']['plt_dara']['eski'], 'yeni' => '30.0000']]);
+ok('palet: REF + SEBO kart ağırlığı', $y['degisen'] === ['palet_ref' => ['eski' => 31, 'yeni' => 32], 'plt_dara' => ['eski' => $y['degisen']['plt_dara']['eski'], 'yeni' => '30.0000']]);
 ok('ürün + ambalaj REF, ambalaj darası, dara (60 × 0,5 + 30 = 60)', $y['detay'][1020]['stok_ref']['yeni'] === 22 && $y['detay'][1020]['ambalaj_ref']['yeni'] === 42 && $y['detay'][1020]['amb_dara']['yeni'] === '0.50' && $y['detay'][1020]['dara']['yeni'] === '60.0000' && $y['detay'][1020]['safi']['yeni'] === '840.0000');
 
 echo "\n=== 5. Çok satırlı fiş ===\n";
@@ -122,7 +122,7 @@ ok('aynada olmayan fiş', $red(fn() => $fark(777), 'aynasında yok'));
 
 echo "\n=== 7. İptal ===\n";
 $y = sebo_pd_iptal($db, 101, 1);
-ok("iptal yükü: USER_ACT 'İptal', eski değer taşınır", $y['islem'] === 'iptal' && $y['baslik']['user_act'] === ['eski' => 'Eklendi', 'yeni' => 'İptal'] && $y['detay'] === []);
+ok('iptal yükü: alan taşımaz, satır listesini taşır', $y['islem'] === 'iptal' && $y['degisen'] === [] && $y['detay'] === [] && $y['satirlar'] === [1010]);
 sebo_kopru_palet($db, ['satirlar' => [$fis(104, ['user_act' => 'İptal', 'detay' => []])]]);
 ok('iptal edilmiş fiş yeniden iptal edilemez', $red(fn() => sebo_pd_iptal($db, 104, 1), 'iptal edilmiş'));
 

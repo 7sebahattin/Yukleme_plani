@@ -249,14 +249,14 @@
         const belge = row.querySelector('[data-col="belge_no"]')?.textContent.trim();
         const dugme = document.getElementById('pfSilOnay'); if (dugme) dugme.disabled = true;
         try {
-            await send('delete', { id: row.dataset.id });
+            const sonuc = await send('delete', { id: row.dataset.id, iz: row.dataset.iz || '' });
             const secili = row === seciliSatir();
             const komsu = row.nextElementSibling || row.previousElementSibling;
             row.remove(); sayacDegis(-1); toplamKirli();
             if (secili) { selectedCell = null; if (komsu) selectCell(ilkHucre(komsu)); else refreshTotals(); }
             else refreshTotals();
             empty.hidden = body.children.length > 0;
-            setStatus(`${belgeAdi(belge)} silindi.`);
+            setStatus(sonuc.sebo_iptal ? `${belgeAdi(belge)} silindi; SEBO'da iptal ediliyor.` : `${belgeAdi(belge)} silindi.`);
             silHedef = null; silDialog.close();
         } catch (error) { silDialog.close(); setStatus(error.message); }
         finally { if (dugme) dugme.disabled = false; }
@@ -844,7 +844,7 @@
             plt_dara: [r.plt_dara ?? '', fmt2(r.plt_dara)], amb_dara: [r.amb_dara ?? '', fmt2(r.amb_dara)] };
     }
     function satirOznitelik(tr, r) {
-        tr.dataset.id = r.id; tr.dataset.recordId = r.loading_record_id;
+        tr.dataset.id = r.id; tr.dataset.iz = r.iz || ''; tr.dataset.recordId = r.loading_record_id;
         tr.dataset.urun = r.urun || ''; tr.dataset.tarih = r.tarih || ''; tr.dataset.paletId = r.palet_stok_id || 0; tr.dataset.paletBirim = r.palet_birim || 0; tr.dataset.paletEski = r.palet_eski ? 1 : 0;
         tr.dataset.kasaId = r.kasa_stok_id || 0; tr.dataset.kasaBirim = r.kasa_birim || 0; tr.dataset.kasaEski = r.kasa_eski ? 1 : 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0; if (r.kilit) tr.title = 'Araç yüklemesine alındı; kilitli'; else tr.removeAttribute('title');
         tr.dataset.search = [r.belge_no || 'bekliyor', r.parti_no, r.palet_adi, r.firma, r.urun].join(' ').toLocaleLowerCase('tr-TR');
@@ -890,7 +890,7 @@
             const mustahsil = alan('mustahsil').disabled ? null : coz('mustahsil', false, 'Müstahsil');
             if (mod === 'duzelt') {
                 kaydediyor = true; saveBtn.disabled = true;
-                const sonuc = await send('save', { id: duzenlenen.dataset.id, tam: 1, tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name, urun_stok_id: urun.id || '',
+                const sonuc = await send('save', { id: duzenlenen.dataset.id, iz: duzenlenen.dataset.iz || '', tam: 1, tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name, urun_stok_id: urun.id || '',
                     palet_stok_id: palet && palet.id ? palet.id : '', kasa_stok_id: kasa && kasa.id ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', mustahsil_duzenle: alan('mustahsil').disabled ? '' : 1,
                     kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara, aciklama1: alan('aciklama1').value, aciklama2: alan('aciklama2').value });
                 satirGuncelle(duzenlenen, sonuc.row);

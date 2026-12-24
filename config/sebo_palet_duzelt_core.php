@@ -15,7 +15,7 @@
 //   - Kart değişince dara SEBO kartının ağırlığından alınır; kart değişmediyse fişteki dara anlık görüntüsü korunur.
 //   - Silme SEBO'da iki adımdır; bizdeki "Sil" SEBO'da İPTAL'dir (kayıt satırı durur, detayları SEBO tetikleyicisi siler).
 // Eşleme varsayımı YOK: yeni seçilen kartın birincil SEBO eşlemesi yoksa hata. Değişmeyen kart kendi SEBO REF'inde kalır.
-// Test: php scripts/sebo_palet_duzelt_smoke.php
+// Test: php scripts/sebo_palet_duzelt_smoke.php · php scripts/sebo_palet_duzelt_e2e_smoke.php
 // =========================================================
 declare(strict_types=1);
 
@@ -24,9 +24,6 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 require_once __DIR__ . '/sebo_palet_esleme.php';
 require_once __DIR__ . '/sebo_gonderim_core.php';
 require_once __DIR__ . '/buyuk_harf.php';
-
-const SEBO_PD_ACT_DUZELT = 'Degişti';   // SEBO programının yazdığı biçim (ğ'siz)
-const SEBO_PD_ACT_IPTAL = 'İptal';
 
 /** loading_records satırının bağlı olduğu SEBO palet fişi REF'i ya da null (bağsız / eşlenmemiş). */
 function sebo_pd_ref(PDO $pdo, int $rid): ?int
@@ -87,7 +84,7 @@ function sebo_pd_kullanici(PDO $pdo, int $uid): string
 
 /**
  * Bizdeki kaydın (kaydedilmiş hâli) SEBO'dan farkı. Fark yoksa null.
- * @return array{islem:string,ref:int,user_name:string,user_act:string,baslik:array<string,array{eski:mixed,yeni:mixed}>,detay:array<int,array<string,array{eski:mixed,yeni:mixed}>>}|null
+ * @return array<string,mixed>|null yük (sebo_palet_duzelt_yuk_dogrula biçimi)
  * @throws InvalidArgumentException SEBO'ya yazılamaz (mesaj kullanıcıya gösterilir)
  */
 function sebo_pd_fark(PDO $pdo, int $seboRef, int $uid): ?array
@@ -206,17 +203,18 @@ function sebo_pd_fark(PDO $pdo, int $seboRef, int $uid): ?array
     }
     $fark = array_filter($fark);
     if (!$b && !$fark) return null;
-    return ['islem' => 'duzelt', 'ref' => $seboRef, 'user_name' => sebo_pd_kullanici($pdo, $uid), 'user_act' => SEBO_PD_ACT_DUZELT, 'baslik' => $b, 'detay' => $fark];
+    return sebo_palet_duzelt_yuk_dogrula(['islem' => 'duzelt', 'hedef_ref' => $seboRef, 'belge_no' => (int)$f['belge_no'], 'user_name' => sebo_pd_kullanici($pdo, $uid),
+        'degisen' => $b, 'satirlar' => array_map(static fn(array $d): int => (int)$d['sebo_ref'], $detay), 'detay' => $fark]);
 }
 
 /**
- * Bizde silinen fişin SEBO karşılığı: İPTAL. 'eski' SEBO'nun son bildiğimiz hâlidir (ajan çakışma denetimi için).
+ * Bizde silinen fişin SEBO karşılığı: İPTAL. Satırlar da taşınır: SEBO'da satır eklenmiş / çıkarılmışsa ajan iptal etmez.
  * @throws InvalidArgumentException
  */
 function sebo_pd_iptal(PDO $pdo, int $seboRef, int $uid): array
 {
-    $f = sebo_pd_ayna($pdo, $seboRef)['fis'];
+    ['fis' => $f, 'detay' => $detay] = sebo_pd_ayna($pdo, $seboRef);
     if (($e = sebo_pd_engel($f)) !== null) throw new InvalidArgumentException($e);
-    return ['islem' => 'iptal', 'ref' => $seboRef, 'user_name' => sebo_pd_kullanici($pdo, $uid), 'user_act' => SEBO_PD_ACT_IPTAL,
-        'baslik' => ['user_act' => ['eski' => (string)$f['user_act'], 'yeni' => SEBO_PD_ACT_IPTAL]], 'detay' => []];
+    return sebo_palet_duzelt_yuk_dogrula(['islem' => 'iptal', 'hedef_ref' => $seboRef, 'belge_no' => (int)$f['belge_no'], 'user_name' => sebo_pd_kullanici($pdo, $uid),
+        'degisen' => [], 'satirlar' => array_map(static fn(array $d): int => (int)$d['sebo_ref'], $detay), 'detay' => []]);
 }
