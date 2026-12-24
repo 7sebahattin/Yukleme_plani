@@ -59,6 +59,9 @@ const kisaBekle = async (p, fn, arg, ms) => { try { await p.waitForFunction(fn, 
 const postSay = p => p.srv.sayi(/^POST \/fatura_kaydet/);
 async function postBekle(p, n0) {
   for (let i = 0; i < 120 && postSay(p) <= n0; i++) await bekle(100);
+  // Başarılı kayıt sayfayı yeniler: yeni sayfa sunucudan çıkana kadar bekle (sabit süre yoğun makinede yetmiyordu).
+  const l = p.srv.istekler, son = l.map(i => i.yontem).lastIndexOf('POST');
+  if (l[son] && /"ok":\s*true/.test(l[son].ham || '')) for (let i = 0; i < 80 && !l.slice(son + 1).some(x => x.yontem === 'GET' && /\.php/.test(x.url)); i++) await bekle(100);
   await bekle(400); await p.waitForLoadState('load'); await bekle(450);
 }
 const sonPost = p => { const l = p.srv.istekler.filter(i => i.yontem === 'POST'); const x = l[l.length - 1]; try { return JSON.parse(x.ham); } catch (e) { return { _ham: x && x.ham, kod: x && x.kod }; } };
