@@ -41,6 +41,10 @@ if (($_py_engel = sebo_py_engel(db(), $id)) !== null) {   // v706
     set_flash('error', $_py_engel);
     header('Location: palet_fisleri.php'); exit;
 }
+if (($_yn_engel = sebo_yn_engel(db(), $id)) !== null) {   // v708: SEBO'ya yazılmakta olan / az önce yazılmış araç yükleme fişi
+    set_flash('error', $_yn_engel);
+    header('Location: records.php'); exit;
+}
 
 $errors  = [];
 $pallets = [];
@@ -253,6 +257,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             role_require_pallet_depots($_sf_depo);
             $_sf_kilit = ypsf_kilit_hatasi(db(), array_values(array_unique(array_map(static fn($x) => (int)$x['loading_record_id'], $_sf_degisen))));
             if ($_sf_kilit !== null) $errors[] = $_sf_kilit;
+            if ($form_yerel && sebo_yn_acik(db())) $errors[] = 'Yükleme SEBO\'ya yazılırken palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
         }
     }
 
@@ -394,6 +399,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($_yy_sonuc['hata']) throw new RuntimeException(implode(' ', $_yy_sonuc['hata']));
             }
             $_sf_kayitlar = $form_sebo ? ypsf_yaz($pdo, $_sf_satirlar) : [];
+            if ($form_yerel) {   // v708: son hâli SEBO kuyruğuna girer; kendiliğinden gönderim kapatıldıysa bekleyen iş kalkar
+                if (sebo_yn_acik($pdo)) sebo_yn_gonder($pdo, $id, (int)($auth_user['id'] ?? 0)); else sebo_yn_vazgec($pdo, $id, (int)($auth_user['id'] ?? 0));
+            }
             // Paletleri sıfırdan yaz (v686/v691: SEBO formunda atlanır — paletler SEBO palet fişlerinindir)
             if (!$form_sebo) {
             $pdo->prepare("DELETE FROM loading_pallets WHERE loading_record_id=:r")

@@ -214,9 +214,9 @@ function ypl_satir_yerel(array $r, bool $duzeltCan): array
         'kullanici'   => (string)($r['islem_kullanici'] ?? ''),
         'sube'        => '',
     ];
-    $sebo = !empty($r['yy'])   // v693: bizde Palet Fişinden Yükle ile açılan araç yükleme fişi
+    $sebo = isset($r['sebo_durum']) ? $r['sebo_durum'] : (!empty($r['yy'])   // v693: bizde Palet Fişinden Yükle ile açılan araç yükleme fişi
         ? ['Bizde açıldı', '', "Bizde palet fişlerinden açılan araç yükleme fişi. SEBO'ya yazma açılınca SEBO'ya gönderilir."]
-        : ['SEBO dışı', '', 'SEBO araç yüklemesine bağlı olmayan yükleme planı'];
+        : ['SEBO dışı', '', 'SEBO araç yüklemesine bağlı olmayan yükleme planı']);
     return ['tur' => 'R', 'anahtar' => 'r' . $id, 'href' => 'record_view.php?id=' . $id, 'duzelt' => $duzeltCan ? 'record_edit.php?id=' . $id : '',
             'v' => $v, 'sebo' => $sebo];
 }

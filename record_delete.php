@@ -17,12 +17,8 @@ if ($id <= 0) {
     header('Location: records.php'); exit;
 }
 
-// v693: araç yükleme fişi ile ona alınmış palet fişleri bağlıyken silinmez (fişler kilitli kalır, bağ kopardı).
+// v693: yüklemeye alınmış palet fişi silinmez. Araç yükleme fişinin kendisi silinince paletleri serbest kalır (v708; önceden silinemiyordu: Düzenle en az bir fiş ister).
 if (yy_hazir(db())) {
-    if (yy_baslik_mi(db(), $id) && yy_palet_kayitlari(db(), $id)) {
-        set_flash('error', 'Bu araç yükleme fişinde palet fişleri var. Silmeden önce Düzenle ile palet fişlerini yüklemeden çıkarın.');
-        header('Location: record_view.php?id=' . $id); exit;
-    }
     $_yy_ust = yy_fis_yuklemesi(db(), $id);
     if ($_yy_ust !== null) {
         set_flash('error', 'Bu palet fişi #' . $_yy_ust . ' numaralı araç yükleme fişine alınmış. Silmeden önce o yüklemeden çıkarın.');
@@ -52,6 +48,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_del_row->execute([':id' => $id]);
         $_audit_del = $_del_row->fetch() ?: null;
 
+        if (sebo_yn_fis(db(), $id) !== null && yy_baslik_mi(db(), $id)) {   // v708: SEBO kuyruğundaki araç yükleme fişi
+            db()->beginTransaction();
+            try {
+                sebo_yn_vazgec(db(), $id, (int)($auth_user['id'] ?? 0));
+                db()->commit();
+            } catch (Throwable $e) {
+                if (db()->inTransaction()) db()->rollBack();
+                throw $e;
+            }
+        }
         if (sebo_py_fis(db(), $id) !== null) {   // v706: kuyruktaki iş kalkar; yazılmaktaysa silinmez
             db()->beginTransaction();
             try {
@@ -62,6 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw $e;
             }
         }
+
+        if (yy_baslik_mi(db(), $id)) yy_cikar(db(), $id, yy_palet_kayitlari(db(), $id));   // paletler yüklemeden önceki durumuna döner
 
         // Malzeme stok hareketlerini önce temizle (FK CASCADE kapsamı dışında)
         db()->prepare(

@@ -81,11 +81,14 @@ if ($form_syk) $collapsed_class = '';   // v686: başlık kartları açık gelir
 $_syk_kilit    = $form_sebo ? ypsf_kilitli_alanlar($form_sebo_tur) : [];
 $_form_yerel   = $form_sebo && $form_sebo_tur === 'yerel';   // v693: palet fişlerinden açılan araç yükleme fişi
 // v691: SEBO formunda kutu içleri SEBO'ya eşlenmiş kartlardan; eski Tanımlar listeleri (firma/ürün/depo/kasa/palet) kullanılmaz.
+$_yn_cari = $_form_yerel && sebo_yn_acik(db()) ? sebo_yn_kart_adlari(db()) : [];
 $_sf_l = $form_sebo ? ypsf_listeler(db(), $pallets ?? []) : null;
 if ($_sf_l !== null) {
     $_urun_names  = $_sf_l['urun'];
     $_depo_names  = $_sf_l['depo'];
-    $_firma_names = [];   // firma kilitli: yalnız kayıttaki değer görünür
+    if (!$_form_yerel) $_firma_names = [];   // firma kilitli: yalnız kayıttaki değer görünür
+    elseif ($_yn_cari) $_firma_names = $_yn_cari;   // v708: SEBO'ya da yazılır → yalnız SEBO'ya eşlenmiş cari kartlar
+    else $_firma_names = array_values(array_unique([...array_column(array_filter(sebo_yerel_secenekler(db(), 'cari'), static fn(array $k): bool => $k['aktif']), 'ad'), ...$_firma_names]));
 }
 // SEBO'dan gelen alan: kutu devre dışı (gönderilmez), sunucu DB değerini korur.
 $_kat = static fn(string $alan): string => in_array($alan, $_syk_kilit, true)
@@ -131,7 +134,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 <?php elseif ($form_sebo && $form_sebo_tur === 'yerel'): ?>
 <div class="flash flash-info">Araç yükleme fişi palet fişlerinden oluşur: paletleri <strong>Palet Fişinden Yükle</strong> ile seçin.
     Yüklemeye alınan palet fişleri Palet Fişleri ekranında gri ve kilitli görünür; bir fişi çıkarmak için kartına dokunup <strong>Yüklemeden Çıkar</strong>'a basın.
-    SEBO'ya yazma açılınca bu yükleme SEBO'ya gönderilir.</div>
+    <?= sebo_yn_acik(db()) ? "Kaydedince yükleme SEBO'ya da yazılır; birkaç saniye içinde SEBO belge numarasıyla listede görünür." : "SEBO'ya yazma açılınca bu yükleme SEBO'ya gönderilir." ?></div>
 <?php elseif ($form_sebo): ?>
 <div class="flash flash-info">Bu kayıt SEBO palet fişinden gelir. Firma, tarih, parti no ve ürün SEBO'dan okunur; paletler buradan düzenlenebilir.</div>
 <?php endif; ?>
@@ -145,7 +148,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
     <div class="card-body">
         <div class="grid">
             <label>Firma <span class="req">*</span>
-                <select name="firma"<?= $_kat('firma') ?>><?= sel_opt('firma', $_cur_firma, $_firma_names) ?></select>
+                <select name="firma"<?= $_form_yerel ? ' data-arama' : '' ?><?= $_kat('firma') ?>><?= sel_opt('firma', $_cur_firma, $_firma_names) ?></select>
                 <?php if (empty($_firma_names)): ?><small class="muted">Tanımlar → Firmalar'dan ekleyin</small><?php endif; ?>
             </label>
             <label>Bölge
@@ -245,8 +248,10 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
     <div class="card-body">
         <div class="grid grid-nakliye">
             <label>Nakliye Şirketi
+                <?php if ($_yn_cari): ?><select name="nakliye_sirketi" data-arama><?= sel_opt('nakliye_sirketi', (string)($record['nakliye_sirketi'] ?? ''), $_yn_cari) ?></select><?php else: ?>
                 <input type="text" name="nakliye_sirketi" value="<?= h($record['nakliye_sirketi'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('nakliye_sirketi') ?><?= $_kat('nakliye_sirketi') ?>>
+                <?php endif; ?>
             </label>
             <label>Şoför Adı
                 <input type="text" name="sofor_adi" value="<?= h($record['sofor_adi'] ?? '') ?>" data-uppercase="tr"

@@ -141,6 +141,10 @@ function syk_kayit_hazirla(PDO $pdo, array $b): ?int
     $deg = syk_baslik_degerleri($b);
     $alanlar = array_keys($deg);
     $rid = syk_kayit_id($pdo, $ref);
+    if ($rid === null && function_exists('sebo_yn_devret') && !$pdo->inTransaction()) {   // v708: bizde açılmış yükleme henüz devredilmediyse ikinci başlık açılmasın
+        try { sebo_yn_devret($pdo); } catch (Throwable $e) { error_log('[sebo_yn_devret] ' . $e->getMessage()); }
+        $rid = syk_kayit_id($pdo, $ref);
+    }
     if ($rid !== null) {
         try {
             $st = $pdo->prepare('SELECT locked_at, ' . implode(', ', $alanlar) . ' FROM loading_records WHERE id = ?');

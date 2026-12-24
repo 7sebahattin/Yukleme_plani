@@ -136,6 +136,8 @@ if ($_rids) {
     }
 }
 
+if ($rec_sebo) foreach (sebo_yn_rozetler(db(), $_rids) as $_id => $_b) if (isset($rec_by_id[$_id])) $rec_by_id[$_id]['sebo_durum'] = $_b;   // v708
+
 // ── Ekran satırları (birleşik sıra) ──
 $rec_satirlar = [];
 foreach ($rec_liste as $_x) {
@@ -213,6 +215,7 @@ $rec_govde_canli = pf_canli_yanit($rec_govde, $rec_govde_alt);
 
 render_header('Yükleme Planları');
 render_flash();
+if ($rec_sebo) foreach (sebo_yn_hatalar(db(), (int)($auth_user['id'] ?? 0)) as $_m) echo '<div class="flash flash-error">' . h($_m) . '</div>';   // v708
 ?>
 <link rel="stylesheet" href="assets/palet-fisleri.css?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.css') ?>">
 <?php if ($rec_sebo): ?><link rel="stylesheet" href="assets/sebo_esleme.css?v=<?= h(APP_SURUM) ?>"><?php endif; ?>

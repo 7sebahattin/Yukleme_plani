@@ -22,6 +22,7 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 
 const SEBO_YE_KILIT_TABLO = 'sebo_yukleme_kilit';
 
+require_once __DIR__ . '/sebo_yukleme_yeni.php';    // v708: bizde açılan araç yükleme fişi → SEBO
 require_once __DIR__ . '/sebo_yukleme_kayit.php';   // v686: SEBO araç yüklemesinin bizdeki başlık kaydı (sebo_yukleme_kayit)
 
 /** @return array<string,string> */
@@ -40,7 +41,7 @@ function sebo_ye_tablolar(): array
   KEY `idx_syk_yukleme` (`yukleme_sebo_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
         'sebo_yukleme_kayit' => syk_ddl(),   // v686: Yükleme Planı düğmeleri (başlık kaydı ↔ SEBO REF)
-    ] + sebo_py_tablolar() + yy_tablolar();   // v693: bizde açılan araç yükleme fişi + bağlı palet fişleri
+    ] + sebo_py_tablolar() + sebo_yn_tablolar() + yy_tablolar();   // v693: bizde açılan araç yükleme fişi + bağlı palet fişleri
 }
 
 function sebo_ye_hazir(PDO $pdo): bool
@@ -120,6 +121,7 @@ function sebo_ye_olmasi_gereken(PDO $pdo): array
 function sebo_ye_kilit_esitle(PDO $pdo): ?array
 {
     if (!sebo_ye_hazir($pdo) || !sebo_ye_ekran_modu($pdo)) return null;
+    sebo_yn_devret($pdo);   // v708: bizde açılıp SEBO'ya yazılmış yükleme aynaya geldiyse kilitleri buradan yönetilir
     $olmali = sebo_ye_olmasi_gereken($pdo);
     $mevcut = [];
     foreach ($pdo->query('SELECT loading_record_id, palet_sebo_ref, yukleme_sebo_ref, onceki_durum, onceki_locked_at FROM sebo_yukleme_kilit')->fetchAll(PDO::FETCH_ASSOC) as $r) {
