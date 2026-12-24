@@ -646,3 +646,8 @@ html:not([data-theme="dark"]) #pfDialog.pf-win .pf-dialog-foot .btn-ghost { back
 /* v704: Kasa Adeti ok düğmeleri gizli; rakam Brüt/Dara/Net ile aynı hizada */
 #pfDialog.pf-win .pf-kg input[name="kasa_adeti"] { appearance: textfield; -moz-appearance: textfield; }
 #pfDialog.pf-win .pf-kg input[name="kasa_adeti"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* v707 canlı liste: yeni gelen / değişen satır kısa süre parlar (assets/canli-liste.js) */
+@keyframes pf-canli { from { background-color: rgba(34, 197, 94, .38); } to { background-color: rgba(34, 197, 94, 0); } }
+.pf-table tr.pf-canli > td { animation: pf-canli 2.4s ease-out; }
+@media (prefers-reduced-motion: reduce) { .pf-table tr.pf-canli > td { animation: none; outline: 1px solid rgba(34, 197, 94, .7); outline-offset: -1px; } }

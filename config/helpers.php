@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v705');
+    define('APP_SURUM', 'v707');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -5171,6 +5171,28 @@ function beyan_whatsapp_metin(array $b, ?array $kalemler = null): string {
     }
 
     return implode("\n\n" . beyan_whatsapp_ayrac() . "\n\n", $bol);
+}
+
+/**
+ * v707 canlı liste ucu (assets/canli-liste.js): `?canli=<iz>` isteğinde satırların izi aynıysa kısa yanıt, değiştiyse satır HTML'i JSON döner ve çıkar.
+ * Sayfanın kendi kapıları, süzgeci ve depo kısıtı aynen geçerlidir (çağrı sorgudan SONRA yapılır). $alt = kayıt sayısı + sayfa bağlantıları.
+ * Sayfa başka depoyla açılmışsa satır verilmez (başlık eski depoda kalırdı). @return string sayfa kabına basılacak nitelikler
+ */
+function pf_canli_yanit(string $html, string $alt): string
+{
+    $iz = md5($alt . '|' . $html);
+    $depo = function_exists('active_depot') ? (string)active_depot() : '';
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' || !isset($_GET['canli'])) return 'data-canli-iz="' . $iz . '" data-canli-depo="' . htmlspecialchars($depo, ENT_QUOTES, 'UTF-8') . '"';
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $al = static fn(string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
+    echo json_encode(match (true) {
+        $al('canli_depo') !== $depo => ['ok' => true, 'depo_degisti' => true],
+        hash_equals($iz, $al('canli')) => ['ok' => true, 'ayni' => true],
+        default => ['ok' => true, 'iz' => $iz, 'alt' => $alt, 'html' => $html],
+    },
+        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
 }
 
 /**

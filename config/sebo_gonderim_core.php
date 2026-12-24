@@ -141,7 +141,7 @@ function sebo_gonderim_ayar_can(): bool
  */
 function sebo_gonderim_ayar_varsayilan(): array
 {
-    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0'];
+    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0', 'palet_oto' => '0'];
 }
 
 /**
@@ -196,6 +196,11 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
     if (array_key_exists('acik', $g)) $yeni['acik'] = ((string)$g['acik'] === '1') ? '1' : '0';
     if (array_key_exists('yukleme_acik', $g)) $yeni['yukleme_acik'] = ((string)$g['yukleme_acik'] === '1') ? '1' : '0';
     if (array_key_exists('duzeltme_acik', $g)) $yeni['duzeltme_acik'] = ((string)$g['duzeltme_acik'] === '1') ? '1' : '0';
+    if (array_key_exists('palet_oto', $g)) $yeni['palet_oto'] = ((string)$g['palet_oto'] === '1') ? '1' : '0';
+    if ($eski['palet_oto'] === '1' && ($yeni['acik'] !== '1' || $yeni['duzeltme_acik'] !== '1')) $yeni['palet_oto'] = '0';   // yazmayı durduran yönetici engellenmez
+    if ($yeni['palet_oto'] === '1' && ($yeni['acik'] !== '1' || $yeni['duzeltme_acik'] !== '1')) {   // düzeltme kapalıyken yazılmış fişin sonraki değişikliği SEBO'ya gitmez, kaybolurdu
+        throw new InvalidArgumentException("Yeni palet fişinin kendiliğinden gitmesi için önce «SEBO'ya gönderim açık» ve «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli.");
+    }
     if (($yeni['acik'] === '1' || $yeni['yukleme_acik'] === '1' || $yeni['duzeltme_acik'] === '1') && $yeni['hedef_db'] === '') throw new InvalidArgumentException('Gönderimi açmadan önce hedef veritabanı adını yazın.');
     $simdi = date('Y-m-d H:i:s');
     foreach ($yeni as $k => $v) {
@@ -370,7 +375,8 @@ function sebo_gonderim_fis_kaydet(PDO $pdo, int $id, array $girdi, int $uid): in
 {
     $simdi = date('Y-m-d H:i:s');
     $f = $girdi['fis'];
-    $pdo->beginTransaction();
+    $icte = $pdo->inTransaction();   // çağıranın transaction'ı varsa onu kullanır (sebo_palet_yeni.php)
+    if (!$icte) $pdo->beginTransaction();
     try {
         if ($id > 0) {
             $eski = sebo_gonderim_fis_getir($pdo, $id);
@@ -395,9 +401,9 @@ function sebo_gonderim_fis_kaydet(PDO $pdo, int $id, array $girdi, int $uid): in
         foreach ($girdi['satirlar'] as $s) {
             $ins->execute([$id, $s['sira'], $s['mustahsil_id'], $s['stok_id'], $s['ambalaj_id'], $s['amb_dara'], $s['adet'], $s['darali'], $s['dara'], $s['safi']]);
         }
-        $pdo->commit();
+        if (!$icte) $pdo->commit();
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
+        if (!$icte && $pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
     if (function_exists('audit_log_event')) {
@@ -412,16 +418,17 @@ function sebo_gonderim_fis_sil(PDO $pdo, int $id, int $uid): void
     $eski = sebo_gonderim_fis_getir($pdo, $id);
     if ($eski === null) throw new InvalidArgumentException('Fiş bulunamadı.');
     if (!sebo_gonderim_duzenlenebilir($eski['fis'])) throw new InvalidArgumentException('SEBO\'ya gönderim sürecindeki ya da gönderilmiş fiş silinemez.');
-    $pdo->beginTransaction();
+    $icte = $pdo->inTransaction();   // çağıranın transaction'ı varsa onu kullanır (sebo_palet_yeni.php)
+    if (!$icte) $pdo->beginTransaction();
     try {
         $st = $pdo->prepare('DELETE FROM sebo_gonderim_fisleri WHERE id = ? AND durum = ? AND sebo_ref IS NULL');
         $st->execute([$id, $eski['fis']['durum']]);
         if ($st->rowCount() !== 1) throw new InvalidArgumentException('Fiş bu arada değişti; sayfayı yenileyin.');
         $pdo->prepare('DELETE FROM sebo_gonderim_satirlari WHERE fis_id = ?')->execute([$id]);
         sebo_gonderim_eski_is_iptal($pdo, $eski['fis']);
-        $pdo->commit();
+        if (!$icte) $pdo->commit();
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
+        if (!$icte && $pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
     if (function_exists('audit_log_event')) audit_log_event('delete', 'sebo_gonderim', $id, ['fis' => $eski['fis'], 'satir_say' => count($eski['satirlar'])], null);
@@ -526,7 +533,8 @@ function sebo_gonderim_gonder(PDO $pdo, int $fisId, int $uid): int
     $no = (int)$kayit['fis']['gonderim_no'] + 1;
     $idem = sebo_idempotency_anahtari(SEBO_GONDERIM_MODUL, $fisId, $hz['yuk'] + ['gonderim_no' => $no]);
     $simdi = date('Y-m-d H:i:s');
-    $pdo->beginTransaction();
+    $icte = $pdo->inTransaction();   // çağıranın transaction'ı varsa onu kullanır (sebo_palet_yeni.php)
+    if (!$icte) $pdo->beginTransaction();
     try {
         sebo_gonderim_eski_is_iptal($pdo, $kayit['fis']);
         $pdo->prepare('INSERT INTO sebo_sync_jobs (yon, modul, yerel_id, idempotency, durum, deneme, isteyen_user_id, olusturma, guncelleme) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)')
@@ -537,9 +545,9 @@ function sebo_gonderim_gonder(PDO $pdo, int $fisId, int $uid): int
             'gonderen_id' => $uid ?: null, 'gonderim_zamani' => $simdi, 'son_mesaj' => null, 'sebo_belge_no' => null,
         ]);
         if (!$ok) throw new InvalidArgumentException('Fiş bu arada değişti; sayfayı yenileyin.');
-        $pdo->commit();
+        if (!$icte) $pdo->commit();
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
+        if (!$icte && $pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
     if (function_exists('audit_log_event')) audit_log_event('sebo_gonder', 'sebo_gonderim', $fisId, ['durum' => $durum],
@@ -562,7 +570,8 @@ function sebo_gonderim_geri_al(PDO $pdo, int $fisId, int $uid, string $modul = S
     if ($f === null) throw new InvalidArgumentException('Fiş bulunamadı.');
     $durum = (string)$f['durum'];
     if (!in_array($durum, [SeboKayitDurumu::GONDERIM_BEKLIYOR, SeboKayitDurumu::GONDERIM_HATASI], true)) throw new InvalidArgumentException('Yalnız kuyrukta bekleyen gönderim geri alınabilir.');
-    $pdo->beginTransaction();
+    $icte = $pdo->inTransaction();   // çağıranın transaction'ı varsa onu kullanır (sebo_palet_yeni.php)
+    if (!$icte) $pdo->beginTransaction();
     try {
         if ($f['son_is_id'] !== null) {
             $st = $pdo->prepare('UPDATE sebo_sync_jobs SET durum = ?, guncelleme = ? WHERE id = ? AND durum IN (?, ?)');
@@ -572,9 +581,9 @@ function sebo_gonderim_geri_al(PDO $pdo, int $fisId, int $uid, string $modul = S
         if (!sebo_gonderim_durum_yaz($pdo, $fisId, [$durum, SeboKayitDurumu::YEREL_TASLAK], ['son_mesaj' => 'Gönderim geri alındı.'], $modul)) {
             throw new InvalidArgumentException('Fiş bu arada değişti; sayfayı yenileyin.');
         }
-        $pdo->commit();
+        if (!$icte) $pdo->commit();
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
+        if (!$icte && $pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
     if (function_exists('audit_log_event')) audit_log_event('sebo_geri_al', sebo_gonderim_modul($modul)['audit'], $fisId, ['durum' => $durum], ['durum' => SeboKayitDurumu::YEREL_TASLAK]);
@@ -828,6 +837,7 @@ function sebo_kopru_gonderim_rezerv(PDO $pdo, array $veri): array
     $st->execute([(string)$ref, (string)$bn, $simdi, $simdi, (int)$j['id'], SeboIsDurumu::CALISIYOR]);
     if ($st->rowCount() !== 1) throw new InvalidArgumentException('İş bu arada değişti.');
     $pdo->prepare('UPDATE ' . sebo_gonderim_modul((string)$j['modul'])['tablo'] . ' SET sebo_ref = ?, sebo_belge_no = ? WHERE id = ? AND durum = ?')->execute([$ref, $bn, (int)$j['yerel_id'], SeboKayitDurumu::GONDERILIYOR]);
+    if ($j['modul'] === SEBO_GONDERIM_MODUL) sebo_py_rezerv($pdo, (int)$j['yerel_id'], $ref, $bn);   // v706
     return ['kabul' => true];
 }
 
@@ -896,6 +906,7 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
         throw $e;
     }
     if ($modul === 'palet_duzelt') sebo_pdz_birak($pdo, $fisId);
+    if ($modul === SEBO_GONDERIM_MODUL) sebo_py_sonuc($pdo, $fisId);   // v706
     if (function_exists('audit_log_event')) {
         audit_log_event('sebo_sonuc', sebo_gonderim_modul($modul)['audit'], $fisId, ['is_durum' => $durum], ['sonuc' => $sonuc, 'is_id' => $isId, 'sebo_ref' => $veri['sebo_ref'] ?? $j['sebo_ref'], 'fark_say' => count($farklar)]);
     }

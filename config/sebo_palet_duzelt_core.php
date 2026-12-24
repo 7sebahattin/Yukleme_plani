@@ -55,7 +55,7 @@ function sebo_pd_hesapla(array $satirlar, float $pltDara): array
 /** SEBO fişi (ayna) şu an değiştirilebilir mi? Değilse kullanıcıya gösterilecek neden. */
 function sebo_pd_engel(?array $fis): ?string
 {
-    if ($fis === null) return 'Bu fiş SEBO aynasında yok.';
+    if ($fis === null) return "Bu fiş SEBO'dan henüz okunmadı; birkaç saniye sonra yeniden deneyin.";
     if ((int)$fis['silindi'] === 1) return "Bu fiş SEBO'da silinmiş.";
     if ((int)$fis['iptal'] === 1) return "Bu fiş SEBO'da iptal edilmiş; değiştirilemez.";
     if ((int)($fis['yukleme_ref'] ?? 0) > 0) return "Bu fiş SEBO'da araca yüklenmiş; önce araç yüklemesinden çıkarılmalı.";
