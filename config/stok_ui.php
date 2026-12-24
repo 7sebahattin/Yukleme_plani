@@ -328,6 +328,7 @@ function stok_detay_html(PDO $pdo, array $k): string
               . '<input type="hidden" name="geri" value="stok_kartlari.php"><button type="submit" class="btn st-tehlike" data-st-islem="kart_sil">Sil</button></form>')
         . '</div>';
     $uyari = $pasif ? '<div class="flash flash-error st-pasif-uyari">Bu kart pasif: yeni fişte seçilemez. Mevcut hareketler korunur.</div>' : '';
+    if (function_exists('sebo_kart_durum_html')) $uyari .= sebo_kart_durum_html($pdo, 'stok', $k);   // v710
 
     $kutu = '<div class="st-bk-kutu' . ($kritik ? ' st-bk-kutu--kritik' : '') . '"><div class="st-bk-ad">Toplam' . ($kritik ? ' · <span class="st-rozet st-rozet--kritik">Kritik</span>' : '') . '</div>'
         . '<div class="st-bk-deger" data-milli="' . (int)$B['toplam_milli'] . '">' . h(stok_miktar_birim((int)$B['toplam_milli'], $birim)) . '</div></div>';

@@ -409,7 +409,7 @@ foreach ($PROFILLER as $pk => $pr) {
     // v689: Şema Migrasyon (migrate.php) da Yönetim grubunda, yalnız yönetici.
     foreach (['depo_tanimlari.php', 'migrate.php'] as $__dosya) $izinli[$__dosya] = is_admin();
 
-    // v710: Operasyon › İhracat ve Maliyet (ihracat_maliyet.php) — kapı eski iki SEBO fatura sayfasından biri
+    // v711: Operasyon › İhracat ve Maliyet (ihracat_maliyet.php) — kapı eski iki SEBO fatura sayfasından biri
     // (yönetici ya da muhasebe.sebo_ihracat_faturalari.read / muhasebe.sebo_fatura_hazirla.read); im_can()'dan BAĞIMSIZ yazıldı.
     $izinli['ihracat_maliyet.php'] = is_admin() || can('muhasebe.sebo_ihracat_faturalari.read') || can('muhasebe.sebo_fatura_hazirla.read');
 

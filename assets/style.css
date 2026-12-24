@@ -8729,3 +8729,13 @@ html[data-theme="dark"] .bkh-tablo .bkh-eksik { color: #fbbf24; }
 /* v701: SEBO araç yüklemesi Kayıt Düzenle — SEBO alanları (salt okunur ya da yazılabilir) */
 .ypsf-baslik .grid label > .arama-secim { margin-top: 4px; }
 .ypsf-baslik .grid input[readonly], .ypsf-baslik .grid textarea[readonly] { background: var(--surface-2); color: var(--text); border-color: var(--border); box-shadow: none; cursor: default; resize: none; }
+
+/* v710: Cari / Stok kartı ayrıntısında SEBO durum satırı (config/sebo_kart_yaz.php) */
+.sebo-kart-durum { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-size: .9rem; overflow-wrap: anywhere; }
+.sebo-kart-durum--hata { border-left-color: var(--danger); background: var(--danger-soft); }
+.sebo-kart-durum p { margin: 0; }
+.sebo-kart-durum p + p { margin-top: 4px; }
+.sebo-kart-durum-islem { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.sebo-kart-durum-islem form { margin: 0; }
+.sebo-kart-kod { margin: 0 0 8px; color: var(--muted); font-size: .86rem; }
+@media (min-width: 1024px) { .sebo-kart-durum, .sebo-kart-kod { margin: 0 16px 8px; } }

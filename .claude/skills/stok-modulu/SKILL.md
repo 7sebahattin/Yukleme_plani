@@ -5,6 +5,8 @@ description: Stok (muhasebe) modülü (stok_kartlari/tanimlari/kaydet.php + 4 fi
 
 # Stok (muhasebe) — stok_*
 
+**v710 — Kart kaydı SEBO'ya da yazılır (varsayılan KAPALI):** `stok_kaydet.php` kart_kaydet / kart_durum dalları ve `api_hizli_kart.php` çekirdek çağrısını `sebo_kart_once` / `sebo_kart_sonra` (`config/sebo_kart_yaz.php`) ile sarar. Çekirdeğe SEBO kodu EKLEME (toplu aktarım SEBO'ya gitmesin). SEBO'daki değişiklik bizim karta yalnız `stok_kart_kaydet` ile, tüm satır birleştirilerek yazılır: karta yeni alan eklersen `sebo_kart_uygula`'nın onu korumasını denetle. Test: `sebo_kart_e2e_smoke`.
+
 **v616 — Stok kartına `ingilizce_ad` + `gtip` (şema yalnız `migrate.php#stok-ihracat`, `ne=stok_ihracat`, `config/stok_ihracat_sema.php`):** `stok_kartlar` + `ingilizce_ad VARCHAR(200) NULL` (`urun` ve `malzeme`, `diger` → NULL) + `gtip VARCHAR(12) NULL` (yalnız `urun`, `^\d{1,12}$`, diğer tiplerde NULL). Fail-soft: `stok_ihracat_hazir($pdo)` false iken alanlar gizli/yazılmaz; düzenlemede anahtarı gelmeyen alan korunur. `stok_kart_listesi()` araması `ingilizce_ad` içerir; `stok_kart_secenekleri()` her iki alanı döndürür. Test: `scripts/stok_ihracat_smoke.php`.
 
 **v632 — Logo'dan toplu kart açma:** `config/logo_stok.php` (Logo Aktarım › Stok kartları; skill `cari-modulu` v632) dönem faturalarında kullanılan Logo malzeme kartlarını YALNIZ `stok_kart_kaydet` ile açar (hareket/maliyet yok). `stok_core` `cari_core`'u yalnız `cari_tx` tanımlı değilse yükler (test köprüsü çekirdeği geçici kopyadan yükler).

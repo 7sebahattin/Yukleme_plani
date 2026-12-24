@@ -62,6 +62,8 @@
 .sebo-form-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; margin: 0 0 14px; }
 .sebo-form-izgara label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
 .sebo-form-izgara label:has(input[type="checkbox"]) { flex-direction: row; align-items: center; }
+/* Telefonda açıklama, etiketin yanına sıkışmaz; altına iner. */
+@media (max-width: 767px) { .sebo-form-izgara label:has(input[type="checkbox"]) { display: grid; grid-template-columns: auto 1fr; } .sebo-form-izgara label:has(input[type="checkbox"]) > small { grid-column: 2; } }
 .sebo-form-izgara .sebo-genis { grid-column: span 2; }
 .sebo-gonderim-satirlar select { min-width: 170px; max-width: 260px; }
 .sebo-gonderim-satirlar input[type="text"] { width: 90px; text-align: right; }

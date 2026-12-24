@@ -12,6 +12,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/stok_core.php';
+require_once __DIR__ . '/config/sebo_kart_yaz.php';   // v710: kaydedilen kart SEBO'ya da yazılır (kapalıyken hiçbir şey yapmaz)
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -40,13 +41,15 @@ try {
         case 'kart_kaydet':
             stok_kapi($id > 0 ? 'edit' : 'create');
             $P['aktif'] = isset($P['aktif']) && (string)$P['aktif'] !== '0' ? '1' : '0';   // onay kutusu: gelmediyse pasif
-            $s = stok_kart_kaydet($pdo, $P, $uid, $id > 0 ? $id : null);
+            $once = sebo_kart_once($pdo, 'stok', $id);
+            $s = sebo_kart_sonra($pdo, 'stok', stok_kart_kaydet($pdo, $P, $uid, $id > 0 ? $id : null), $once, $uid);
             if (!empty($s['ok']) && $id <= 0 && !str_contains($geri, 'id=')) $geri = 'stok_kartlari.php?id=' . (int)$s['id'];
             stok_cevap($s, $geri, $id > 0 ? 'Stok kartı güncellendi' : 'Stok kartı kaydedildi', $json);
 
         case 'kart_durum':
             stok_kapi('edit');
-            $s = stok_kart_durum($pdo, $id, (string)($P['aktif'] ?? '') === '1', $uid);
+            $once = sebo_kart_once($pdo, 'stok', $id);
+            $s = sebo_kart_sonra($pdo, 'stok', stok_kart_durum($pdo, $id, (string)($P['aktif'] ?? '') === '1', $uid), $once, $uid);
             stok_cevap($s, $geri, 'Stok kartı güncellendi', $json);
 
         case 'kart_sil':
