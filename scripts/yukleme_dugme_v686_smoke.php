@@ -278,6 +278,22 @@ ok('kaydet: tek palet yerinde güncellenir; Size, Cinsi ve Raporlandı kayıttak
 $gv = $_rv([...$_sg, 'records.edit', 'records.loading.edit']);
 ok('kaydedilen değer ekranda görünür, "düzeltildi" önceki brütü söyler; toplam da değişir', str_contains($gv, '<td class="num">940</td>') && preg_match('/title="Önceki: [^"]*Brüt KG 900/u', $gv) === 1
     && str_contains($gv, '<strong>' . fmt_kg(940 + (float)$_al((int)$_p2['id'])['brut_kg'] + 900) . '</strong>'));
+require_once dirname(__DIR__) . '/config/yukleme_sebo_gorunum.php';
+$_lb = sebo_ye_plan_satirlari($db, [904]); $_l0 = $_lb[904];
+ysg_liste_uygula($db, $_lb);
+$_rvT = ysg_veri($db, 904)['toplam'];
+ok('Yükleme Planları listesi ve detayı da düzeltilmiş brütü gösterir (başlık yalnız fark kadar değişir)', abs((float)$_lb[904]['darali'] - (float)$_l0['darali'] - 40) < 0.001
+    && abs(array_sum(array_column($_lb[904]['satirlar'], 'darali')) - (float)$_rvT['darali']) < 0.001 && str_contains(ypl_detay_sebo($_lb[904]), 'düzeltildi'), json_encode([$_l0['darali'], $_lb[904]['darali'], $_rvT]));
+$_ucAd = (string)$_v2['urun_cinsi'];
+$db->prepare("UPDATE loading_pallets SET urun_cinsi = 'KARTIN ESKİ ADI' WHERE id = ?")->execute([(int)$_p1['id']]);
+$_ad = array_column(ysg_veri($db, 904)['satirlar'], 'stok_ad');
+ok('ürün kartının adı sonradan değiştiyse eski ad düzeltme sayılmaz', !in_array('KARTIN ESKİ ADI', $_ad, true), json_encode($_ad, JSON_UNESCAPED_UNICODE));
+$db->prepare('UPDATE loading_pallets SET urun_cinsi = ? WHERE id = ?')->execute([$_ucAd, (int)$_p1['id']]);
+$db->exec("INSERT INTO material_definitions (type, name, unit_dara_kg, is_active) VALUES ('kosebent', 'PASİF KÖŞEBENT', 1, 0)");
+$_pm = (int)$db->lastInsertId();
+$_ml = array_column(malzeme_listesi_kullanilanla([['materials' => [['material_id' => $_pm]]]]), 'name');
+ok('palette kayıtlı pasif malzeme pencere listesinde kalır, kullanılmayan pasif gelmez', in_array('PASİF KÖŞEBENT', $_ml, true) && !in_array('PASİF KÖŞEBENT', array_column(malzeme_listesi_kullanilanla([]), 'name'), true));
+$db->exec('DELETE FROM material_definitions WHERE id = ' . $_pm);
 $_r = static fn(array $g): bool => (json_decode((string)$g['govde'], true)['ok'] ?? null) !== true;
 $_h0 = json_encode([$_al((int)$_p1['id']), $_al((int)$_p3['id'])]);
 $_red = ['başka fişin paleti' => $_uc(['pallets' => [$_gonder($_al((int)$_p3['id']), ['brut_kg' => '1'])]]), 'yeni palet' => $_uc(['pallets' => [['kasa_adeti' => '5', 'brut_kg' => '100']]]),
