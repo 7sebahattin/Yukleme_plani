@@ -123,6 +123,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
       && !(await p.$eval('.ft-kaynak-ipucu', e => e.hidden)) && (await p.inputValue('#ftForm [name="vade_tarihi"]')) !== '');
     // klavye satır girişi
     await p.fill(R(1) + ' [name="kart_ara[]"]', 'STK-0001'); await p.press(R(1) + ' [name="kart_ara[]"]', 'Enter');
+    await kisaBekle(p, q => !!document.querySelector(q), R(1) + ' [data-son-fiyat-uygula]');   // ipucu bir sonraki çizimde yazılır (hesapla geciktirmeli)
     ok('Enter: kart çözülür ("KOD — Ad"), odak miktara geçer; ipucu "Mevcut … · son 12,3456" + [Uygula]', (await p.inputValue(R(1) + ' [name="kart_ara[]"]')) === 'STK-0001 — DOMATES (SALKIM)'
       && await p.evaluate(() => document.activeElement.name === 'miktar[]') && /Mevcut .* son 12,3456/.test(await metin(p, R(1) + ' .ft-fs-ipucu')) && !!(await p.$(R(1) + ' [data-son-fiyat-uygula]')));
     ok('son fiyat OTOMATİK yazılmaz (yalnız placeholder)', (await p.inputValue(R(1) + ' [name="birim_fiyat[]"]')) === '' && (await p.getAttribute(R(1) + ' [name="birim_fiyat[]"]', 'placeholder')) === '12,3456');

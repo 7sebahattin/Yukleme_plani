@@ -404,7 +404,7 @@ a.st-cip:hover { text-decoration: none; }
 .st-alan--genis, .st-alan--cari { grid-column: 1 / -1; }
 .st-takas-kutu { display: flex; align-items: flex-end; justify-content: center; }
 .st-takas { min-width: 44px; min-height: 44px; padding: 0 10px; font-size: 1.1rem; }
-.st-form--fiyatsiz .st-alan--pb, .st-form--fiyatsiz .st-fs-fiyat, .st-form--fiyatsiz .st-fs-kdv, .st-form--fiyatsiz .st-fs-tutar, .st-form--fiyatsiz .st-fs-fiyat-ozet { display: none !important; }
+.st-form--fiyatsiz .st-alan--pb, .st-form--fiyatsiz .st-fs-fiyat, .st-form--fiyatsiz .st-fs-ind, .st-form--fiyatsiz .st-fs-kdv, .st-form--fiyatsiz .st-fs-tutar, .st-form--fiyatsiz .st-fs-fiyat-ozet { display: none !important; }
 
 /* Satır tablosu: mobilde her satır bir kart (tablo → ızgara) */
 .st-ftablo-kaydir { min-width: 0; }
@@ -419,10 +419,11 @@ a.st-cip:hover { text-decoration: none; }
 .st-fs-no { display: none !important; }
 .st-fs-kart { grid-column: 1 / -1; padding-right: 48px !important; }
 .st-fs-tutar { grid-column: 1 / -1; text-align: right; }
+.st-fs-ind ~ .st-fs-tutar { grid-column: auto; }   /* indirim varken: fiyat | indirim, KDV | tutar */
 .st-fs-sil { position: absolute; top: 4px; right: 4px; }
 .st-fs-etiket { display: block; margin-bottom: 3px; font-size: .74rem; font-weight: 600; color: var(--muted); }
 .st-fsatir input[type="text"], .st-fsatir select { width: 100%; min-width: 0; }
-.st-fsatir input[name="miktar[]"], .st-fsatir input[name="birim_fiyat[]"] { text-align: right; font-variant-numeric: tabular-nums; }
+.st-fsatir input[name="miktar[]"], .st-fsatir input[name="birim_fiyat[]"], .st-fsatir input[name="indirim_orani[]"] { text-align: right; font-variant-numeric: tabular-nums; }
 .st-fs-tutar-deger { font-weight: 700; font-variant-numeric: tabular-nums; }
 .st-fs-ipucu { display: block; margin-top: 3px; font-size: .76rem; color: var(--muted); min-height: 1em; }
 .st-fs-ipucu:empty { display: none; }
@@ -503,7 +504,14 @@ a.st-cip:hover { text-decoration: none; }
     th.st-fs-miktar, td.st-fs-miktar { width: 86px; }
     th.st-fs-birim, td.st-fs-birim { width: 84px; }
     th.st-fs-fiyat, td.st-fs-fiyat { width: 86px; }
+    th.st-fs-ind, td.st-fs-ind { width: 58px; }
     th.st-fs-kdv, td.st-fs-kdv { width: 66px; }
+    .st-ftablo:has(.st-fs-ind) .st-fs-miktar { width: 76px; }   /* indirim kolonu varken stok kartı alanına yer kalsın */
+    .st-ftablo:has(.st-fs-ind) .st-fs-birim { width: 68px; }
+    .st-ftablo:has(.st-fs-ind) .st-fs-fiyat { width: 76px; }
+    .st-ftablo:has(.st-fs-ind) .st-fs-ind { width: 48px; }
+    .st-ftablo:has(.st-fs-ind) .st-fs-kdv { width: 60px; }
+    .st-ftablo:has(.st-fs-ind) :is(.st-fs-miktar, .st-fs-birim, .st-fs-fiyat, .st-fs-ind, .st-fs-kdv) { padding-left: 3px; padding-right: 3px; }
     th.st-fs-tutar, td.st-fs-tutar { width: 94px; text-align: right; padding-top: 14px !important; }
     td.st-fs-kdv select, td.st-fs-birim select { padding-left: 6px; padding-right: 22px; }
     .st-fsatir--eksik > td { background: var(--st-cikis-bg); }
@@ -602,3 +610,13 @@ a.st-cip:hover { text-decoration: none; }
     .st--tek-ekran .st-ana { gap: 10px; }
 }
 
+/* v712: Stok Giriş Fişleri ↔ SEBO */
+.st-rozet--sebo { background: var(--primary-soft); border-color: transparent; color: var(--primary); font-variant-numeric: tabular-nums; }
+.st-sebo-bekleyen { margin: 8px 10px; padding: 8px 10px; border: 1px solid var(--warn); border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--text); font-size: .84rem; }
+.st-sebo-bekleyen summary { min-height: 32px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.st-sebo-bekleyen summary::before { content: '▸'; margin-right: 6px; }
+.st-sebo-bekleyen[open] summary::before { content: '▾'; }
+.st-sebo-bekleyen p { margin: 4px 0; }
+.st-sebo-bekleyen ul { max-height: 240px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.st-sebo-bekleyen li { padding: 6px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.st-sebo-bekleyen small { display: block; color: var(--muted); }

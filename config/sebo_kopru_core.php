@@ -35,6 +35,7 @@ require_once __DIR__ . '/sebo_duzeltme_core.php'; // v701: SEBO'daki var olan ka
 require_once __DIR__ . '/sebo_palet_duzelt_kuyruk.php'; // v705: Palet Fişleri'nde Düzelt / Sil → SEBO
 require_once __DIR__ . '/sebo_palet_yeni.php'; // v706: Palet Fişleri'nde Ekle / Çoğalt → SEBO
 require_once __DIR__ . '/sebo_kart_yaz.php'; // v710: cari ve stok kartları iki yönlü
+require_once __DIR__ . '/sebo_stok_giris.php'; // v712: Stok Giriş Fişleri iki yönlü
 require_once __DIR__ . '/sebo_yukleme_gonderim_core.php'; // araç yükleme gönderimi (taslak + hazırlık; kuyruk/köprü ucu sebo_gonderim_core ile ortak)
 
 const SEBO_KOPRU_GOVDE_AZAMI = 4_000_000;
@@ -279,6 +280,7 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
     $calis = ($r['durum_istek'] ?? 'dur') === 'calis';
     // Yüklenen palet fişi kilidi ara ara baştan eşitlenir (kaçan tetik olursa); kapalıysa hiçbir şey yapmaz, hata fırlatmaz.
     if ($calis && mt_rand(1, 20) === 1) sebo_ye_tetik($pdo);
+    if ($calis) sebo_sg_tetik($pdo);   // v712: eşlemesi beklenen stok giriş fişleri
     return [
         'komut'     => $calis ? 'calis' : 'dur',
         'tam_iste'  => $calis && (int)($r['tam_iste'] ?? 0) === 1,

@@ -163,14 +163,14 @@ $istek = static function (array $veri) use ($db, $anahtar): array {
     return sebo_kopru_istek($db, ['x-sebo-zaman' => (string)$z, 'x-sebo-sayac' => (string)$sayac, 'x-sebo-imza' => sebo_kopru_imza($anahtar, $z, $sayac, $govde)], $govde, $z, '127.0.0.1');
 };
 sebo_kopru_durum_ayarla($db, 'calis', false, 1);
-$nb = $istek(['islem' => 'nabiz', 'surum' => '1.19.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH.FDB']]);
+$nb = $istek(['islem' => 'nabiz', 'surum' => '1.20.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH.FDB']]);
 ok('nabız: gönderim bilgisi (açık, hedef, 1 bekleyen); ajanın bağlı db adı saklanır', $nb['kod'] === 200 && $nb['yanit']['gonderim']['acik'] === true && $nb['yanit']['gonderim']['hedef_db'] === 'ASYAFRESH_TEST.FDB'
     && $nb['yanit']['gonderim']['bekleyen'] === 1 && sebo_gonderim_ajan_db($db) === 'ASYAFRESH.FDB', json_encode($nb['yanit']['gonderim'] ?? null));
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH.FDB']);
 ok('KİLİT: ajan CANLI SEBO\'ya bağlıyken (db ≠ hedef) iş verilmez', $al['kod'] === 200 && $al['yanit']['isler'] === [] && $al['yanit']['neden'] === 'hedef_db' && sebo_gonderim_is($db, $is1)['durum'] === SeboIsDurumu::KUYRUKTA);
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH_TEST.FDB']);
 ok('KİLİT: istek db\'si hedefle aynı ama nabızdaki db farklı → yine verilmez', $al['yanit']['isler'] === [] && $al['yanit']['neden'] === 'hedef_db');
-$istek(['islem' => 'nabiz', 'surum' => '1.19.0', 'durum' => ['fb' => 'tamam', 'db' => 'asyafresh_test.fdb']]);
+$istek(['islem' => 'nabiz', 'surum' => '1.20.0', 'durum' => ['fb' => 'tamam', 'db' => 'asyafresh_test.fdb']]);
 sebo_gonderim_ayar_kaydet($db, ['acik' => '0'], 1);
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH_TEST.FDB']);
 ok('KİLİT: anahtar kapalıyken iş verilmez (neden kapali)', $al['yanit']['isler'] === [] && $al['yanit']['neden'] === 'kapali');
@@ -414,7 +414,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     $loglar = [];
     $ajan = new KopruAjani($anahtar, $kaynak, $tasima, new AjanDurum($durumDosyasi), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
         SeboPaletYazici::dbAdi($fbAyar), static fn(): SeboPaletYazici => new SeboPaletYazici($fbAyar));
-    ok('ajan sürümü 1.19.0, bağlı db adı yalnız dosya adı', SEBO_AJAN_SURUM === '1.19.0' && SeboPaletYazici::dbAdi($fbAyar) === 'SEBO_DENEME.FDB');
+    ok('ajan sürümü 1.20.0, bağlı db adı yalnız dosya adı', SEBO_AJAN_SURUM === '1.20.0' && SeboPaletYazici::dbAdi($fbAyar) === 'SEBO_DENEME.FDB');
 
     // Önceki bölümlerden kalan bekleyen işleri temizle; yeni, gerçek içerikli fiş.
     $sql("UPDATE sebo_sync_jobs SET durum = 'iptal' WHERE durum IN ('kuyrukta', 'tekrar_dene')");

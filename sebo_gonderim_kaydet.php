@@ -104,6 +104,7 @@ try {
                 ...(sebo_yukleme_gonderim_hazir($pdo) ? ['yukleme_acik' => ($_POST['yukleme_acik'] ?? '') === '1' ? '1' : '0'] : []),
                 ...(sebo_duzeltme_hazir($pdo) ? ['duzeltme_acik' => ($_POST['duzeltme_acik'] ?? '') === '1' ? '1' : '0'] : []),
                 ...(sebo_duzeltme_hazir($pdo) ? ['kart_oto' => ($_POST['kart_oto'] ?? '') === '1' ? '1' : '0'] : []),
+                ...(sebo_duzeltme_hazir($pdo) && stok_giris_sebo_bag_hazir($pdo) ? ['stok_giris_oto' => ($_POST['stok_giris_oto'] ?? '') === '1' ? '1' : '0', 'stok_giris_bas' => (string)($_POST['stok_giris_bas'] ?? '')] : []),
                 ...(sebo_py_hazir($pdo) ? ['palet_oto' => ($_POST['palet_oto'] ?? '') === '1' ? '1' : '0'] : []),
                 ...(sebo_yn_hazir($pdo) ? ['yukleme_oto' => ($_POST['yukleme_oto'] ?? '') === '1' ? '1' : '0'] : []),
                 'hedef_db' => (string)($_POST['hedef_db'] ?? ''),

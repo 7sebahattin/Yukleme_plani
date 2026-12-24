@@ -121,3 +121,19 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - Logo aktarımı gibi toplu işlemler SEBO'ya kart göndermez.
 - **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Cari ve stok kartları iki yönlü eşitlensin" + hedef veritabanı adı · içerik izni `ui.sebo.kart` · kartın kendi düzenleme izni · kullanıcının SEBO karşılığı. Yeni tablo yok.
 - Kod: `config/sebo_kart_yaz.php`, `sebo_kart_kaydet.php`, `SeboKartYazici`. Test: `sebo_kart_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 11. bölüm.
+
+## Stok Giriş Fişleri = SEBO stok giriş fişi (v712, ajan 1.20.0)
+
+İş bizim **Stok Giriş Fişleri** ekranından yürür (sahip kararı); "SEBO" menüsündeki ayna sayfası eşleştirmeler bitince kalkacak.
+
+- **SEBO'dan bize:** başlangıç tarihinden sonraki SEBO fişi, stok ve cari hareketiyle bizim fişimiz olur; tutarlar kuruşu kuruşuna aynıdır. SEBO'da düzeltilen fişte bizim defter değişmez kaldığı için eski sürüm iptal edilir (varsayılan listede gizli) ve yeni sürüm açılır. SEBO'da iptal bizde de iptal eder.
+- **Bizden SEBO'ya:** kaydedilen fiş kuyruğa girer; numarayı SEBO'nun `STOK_GIRIS_FISI_NO` sayacı verir. Yazılamazsa fiş bizde kalır, nedeni ve "Yeniden dene" fişin üstünde görünür. Ağ kesilse de ikinci fiş açılmaz.
+- **İptal:** önce SEBO'da yapılır, SEBO onaylayınca bizde de iptal olur. SEBO'da faturaya bağlanmış ya da bu arada değişmiş fiş iptal edilmez. Henüz yazılmamış fişte iş geri çekilir.
+- **Alınamayan fişler** (eşlenmemiş cari / stok / şube, birimi farklı kart, iade, tahsilatlı, dövizli, ikinci indirimli) listenin üstünde nedeniyle bekler; eşleme tamamlanınca kendiliğinden gelir.
+- **SEBO'nun istediği:** TL, cari seçili, birim adet / kg / m, depo bir SEBO şubesine eşli.
+- Satır indirimi (%) eklendi: `tutar` indirim düşülmüş, KDV hariç tutardır.
+- Liste ve açık fiş 5 saniyede bir kendiliğinden yenilenir (`?parca=canli`; form ya da pencere açıkken sorulmaz).
+- **Çift kayıt uyarısı:** SEBO stok girişi cariye de alacak yazar. Aynı döneme ait cari hareketleri Logo aktarımıyla geldiyse başlangıç tarihini o dönemin sonrasına koyun.
+- Tarihi başlangıçtan önce olan fişe iki yönde de dokunulmaz. Stok fişinde "Düzelt" yok: iptal + Kopyala.
+- **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Stok Giriş Fişleri SEBO ile eşitlensin" + başlangıç tarihi + hedef veritabanı adı · içerik izni `ui.sebo.stok_giris` · stok fişi izni · kullanıcının SEBO karşılığı. Tablo: migrate.php › "Stok Giriş Fişleri — SEBO eşitleme · indirim" kartı.
+- Kod: `config/sebo_stok_giris.php`, `config/stok_giris_sebo_sema.php`, `sebo_stok_giris_kaydet.php`, `SeboStokGirisYazici`. Test: `sebo_stok_giris_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 12. bölüm.
