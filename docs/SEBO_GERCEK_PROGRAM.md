@@ -137,3 +137,15 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - Tarihi başlangıçtan önce olan fişe iki yönde de dokunulmaz. Stok fişinde "Düzelt" yok: iptal + Kopyala.
 - **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Stok Giriş Fişleri SEBO ile eşitlensin" + başlangıç tarihi + hedef veritabanı adı · içerik izni `ui.sebo.stok_giris` · stok fişi izni · kullanıcının SEBO karşılığı. Tablo: migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartı.
 - Kod: `config/sebo_stok_giris.php`, `config/stok_giris_sebo_sema.php`, `sebo_stok_giris_kaydet.php`, `SeboStokGirisYazici`. Test: `sebo_stok_giris_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 12. bölüm.
+
+## Transfer Fişleri = SEBO transfer fişi (v713, ajan 1.21.0)
+
+İş bizim **Transfer Fişleri** ekranından yürür; stok giriş fişiyle aynı motoru kullanır (`SEBO_STOK_FIS`), kuralları da aynıdır: SEBO'da düzeltilen fiş yeni sürüm açar, iptal önce SEBO'da yapılır, yazılamayan fiş nedeniyle bizde kalır.
+
+- **SEBO'nun transfer fişi:** `TRANSFERFISI` / `TRANSFERFISIDETAY`, numara `TRANSFER_FISI_NO` sayacından (şube bazında), GUNCE 'TR'. SEBO miktarı `MIKTAR`'a yazar, `ADET` ve fiyatlar 0'dır; cari ve kasa hareketi yoktur. İptalde satırları SEBO'nun kendi tetikleyicisi siler.
+- **Depo eşlemesi şart:** gönderen ve alan depo SEBO Eşleme › depo ile bizdeki iki ayrı depoya bağlı olmalı. SEBO'daki iki depo bizde tek depoya bağlıysa fiş alınmaz.
+- **Şube:** fişin şubesi gönderen deponun SEBO şubesidir; alan deponun şubesi eşli değilse gönderenin şubesi yazılır.
+- **Yarım okuma güvenliği:** SEBO transferleri başlık ve satır olarak ayrı okunur; ikisi aynı okumadan değilse hiçbir fiş işlenmez. SEBO'da silinen fiş bizde iptal olur.
+- **Alınamayan fişler** (eşlenmemiş depo / stok, birimi farklı kart, kesirli kg) listenin üstünde nedeniyle bekler.
+- **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Transfer Fişleri SEBO ile eşitlensin" + başlangıç tarihi + hedef veritabanı adı · içerik izni `ui.sebo.transfer` · stok fişi izni · kullanıcının SEBO karşılığı. Tablo `sebo_transfer_bag`: migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartı.
+- Kod: `config/sebo_stok_giris.php`, `config/sebo_transfer.php`, `SeboTransferYazici`. Test: `sebo_transfer_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 13. bölüm.
