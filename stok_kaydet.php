@@ -13,6 +13,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/stok_core.php';
 require_once __DIR__ . '/config/sebo_kart_yaz.php';   // v710: kaydedilen kart SEBO'ya da yazılır (kapalıyken hiçbir şey yapmaz)
+require_once __DIR__ . '/config/sebo_stok_giris.php';   // v712: stok giriş fişi SEBO ile eşit tutulur (kapalıyken hiçbir şey yapmaz)
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -76,14 +77,15 @@ try {
         case 'fis_kaydet':
             stok_kapi('create');
             $s = stok_fis_kaydet($pdo, $P, $uid);
+            $s = sebo_sg_sonra($pdo, $s, $uid);
             $turSayfa = stok_fis_turleri()[(string)($P['tur'] ?? '')]['sayfa'] ?? 'stok_giris_fisleri.php';
             if (!empty($s['ok'])) $geri = $turSayfa . '?id=' . (int)$s['id'];
             stok_cevap($s, $geri, !empty($s['tekrar']) ? 'Fiş zaten kaydedilmişti' : 'Fiş kaydedildi', $json);
 
         case 'fis_iptal':
             stok_kapi('delete');
-            $s = stok_fis_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);
-            stok_cevap($s, $geri, 'Fiş iptal edildi', $json);
+            $s = sebo_sg_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid) ?? stok_fis_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);   // fiş SEBO'daysa önce orada iptal
+            stok_cevap($s, $geri, $s['mesaj'] ?? 'Fiş iptal edildi', $json);
 
         default:
             stok_cevap($yok, $geri, '', $json);

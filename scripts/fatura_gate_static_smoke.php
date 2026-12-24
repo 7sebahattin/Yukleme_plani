@@ -147,8 +147,8 @@ foreach (['config/cari_core.php', 'config/stok_core.php', 'config/stok_ui.php', 
     ok("$f 'fatura' sözcüğü içermez (cari/stok fatura'yı bilmez)", is_file($ROOT . '/' . $f) && stripos((string)file_get_contents($ROOT . '/' . $f), 'fatura') === false);
 }
 $sc = kod($ROOT . '/config/stok_core.php');
-ok("stok_core: çekirdek kaynak bağı genel (\$kaynak; 'kantar' hariç), POST yolu yalnız kantar", str_contains($sc, 'function stok_fis_kaydet(PDO $pdo, array $g, int $uid, ?array $kaynak = null): array')
-    && str_contains($sc, 'function stok_fis_iptal(PDO $pdo, int $id, string $neden, int $uid, ?string $kaynakModul = null): array') && str_contains((string)govde($sc, 'stok_fis_dogrula'), "if (\$km !== 'kantar' || \$tur !== 'giris')"));
+ok("stok_core: çekirdek kaynak bağı genel (\$kaynak; 'kantar' hariç), POST yolu yalnız kantar", str_contains($sc, 'function stok_fis_kaydet(PDO $pdo, array $g, int $uid, ?array $kaynak = null, ?array $ic = null): array')
+    && str_contains($sc, 'function stok_fis_iptal(PDO $pdo, int $id, string $neden, int $uid, ?string $kaynakModul = null, bool $ic = false): array') && str_contains((string)govde($sc, 'stok_fis_dogrula'), "if (\$km !== 'kantar' || \$tur !== 'giris')"));
 
 echo "\n=== 7. Şema yalnız migrate.php'den ===\n";
 $gecerli = [];

@@ -582,6 +582,15 @@ function stok_fis_parca(PDO $pdo, string $tur): bool
         echo stok_fis_detay_html($pdo, $f);
         return true;
     }
+    if ($parca === 'canli' && stok_fis_canli($pdo, $tur)) {   // açık sayfa birkaç saniyede bir sorar; değişmediyse gövde yok
+        $f = stok_fis_oku($pdo, max(0, (int)($_GET['id'] ?? 0)));
+        if ($f !== null && ($f['tur'] !== $tur || !stok_fis_gorunur($f))) $f = null;
+        $html = stok_fis_liste_kol_html($pdo, $tur, $F = stok_fis_filtre(), stok_fis_listesi_filtreli($pdo, $tur, $F), $f !== null ? (int)$f['id'] : null) . ($f !== null ? stok_fis_detay_html($pdo, $f) : '');
+        $iz = md5($html);
+        if (!headers_sent()) header('X-Canli-Iz: ' . $iz);
+        if (hash_equals($iz, (string)($_GET['iz'] ?? ''))) http_response_code(204); else echo $html;
+        return true;
+    }
     if ($parca === 'kantar_oneri' && $tur === 'giris') {
         if (!headers_sent()) header('Content-Type: application/json; charset=utf-8');
         $o = stok_kantar_oneri($pdo, max(0, (int)($_GET['kantar_id'] ?? 0)));
@@ -591,6 +600,17 @@ function stok_fis_parca(PDO $pdo, string $tur): bool
     }
     http_response_code(400);
     return true;
+}
+
+/** Liste kendiliğinden yenilensin mi? (yalnız SEBO ile eşitlenen giriş fişleri) */
+function stok_fis_canli(PDO $pdo, string $tur): bool
+{
+    return $tur === 'giris' && function_exists('sebo_sg_acik') && sebo_sg_acik($pdo) !== null;
+}
+
+function stok_fis_listesi_filtreli(PDO $pdo, string $tur, array $F): array
+{
+    return stok_fis_listesi($pdo, $tur, ['bas' => $F['bas'], 'bit' => $F['bit'], 'durum' => $F['durum'], 'neden_id' => $F['neden'], 'ara' => $F['ara']], 100);
 }
 
 /** "18.450 kg" ya da birim karışıksa yalnız sayı. */
@@ -621,7 +641,8 @@ function stok_fis_liste_satiri(array $f, bool $secili): string
     $sag = '<span class="st-miktar">' . h(stok_fis_miktar_ozet((int)$f['toplam_milli'], (string)$f['birim'])) . '</span>'
         . ($tut !== null ? '<small class="st-satir-tutar">' . h(cari_tutar_bicim($tut, (string)$f['para_birimi'])) . '</small>' : '')
         . ($iptal ? '<span class="st-rozet st-rozet--iptal">İPTAL</span>' : '')
-        . (!$iptal && !empty($f['uyari']) ? '<span class="st-rozet st-rozet--uyari" title="' . h($f['uyari']) . '">Eksi</span>' : '');
+        . (!$iptal && !empty($f['uyari']) ? '<span class="st-rozet st-rozet--uyari" title="' . h($f['uyari']) . '">Eksi</span>' : '')
+        . (!empty($f['sebo']) ? '<span class="st-rozet ' . h($f['sebo']['sinif']) . '">' . h($f['sebo']['metin']) . '</span>' : '');
     return '<li><a class="st-satir st-fis-satir' . ($iptal ? ' st-satir--iptal' : '') . '" href="' . h(stok_fis_sayfa($tur) . '?id=' . (int)$f['id']) . '" data-id="' . (int)$f['id'] . '"' . ($secili ? ' aria-current="true"' : '') . '>'
         . '<span class="st-satir-ust"><span class="st-fisno-metin">' . h($f['fis_no']) . '</span> ' . stok_tur_rozet($tur, (string)($f['neden_ad'] ?? '')) . ($yon !== '' ? ' <span class="st-rozet st-rozet--yon">' . h($yon) . '</span>' : '') . '</span>'
         . '<span class="st-satir-alt">' . h(implode(' · ', $alt)) . '</span><span class="st-satir-sag">' . $sag . '</span></a></li>';
@@ -660,7 +681,8 @@ function stok_fis_liste_kol_html(PDO $pdo, string $tur, array $F, array $L, ?int
         $ned .= '</select>';
     }
     $liste = '';
-    foreach ($L['satirlar'] as $f) $liste .= stok_fis_liste_satiri($f, $seciliId !== null && (int)$f['id'] === $seciliId);
+    $sebo = $tur === 'giris' && function_exists('sebo_sg_rozetler') ? sebo_sg_rozetler($pdo, array_map(static fn(array $f): int => (int)$f['id'], $L['satirlar'])) : [];   // v712
+    foreach ($L['satirlar'] as $f) $liste .= stok_fis_liste_satiri($f + ['sebo' => $sebo[(int)$f['id']] ?? null], $seciliId !== null && (int)$f['id'] === $seciliId);
     $filtreli = $F['ara'] !== '' || $F['durum'] !== 'tumu' || $F['donem'] !== 'tumu' || $F['neden'] > 0;
     $bos = !$L['satirlar']
         ? ($filtreli ? '<p class="st-liste-bos">Eşleşen fiş yok. <a href="' . h($sayfa) . '">Filtreleri temizle</a></p>'
@@ -675,6 +697,7 @@ function stok_fis_liste_kol_html(PDO $pdo, string $tur, array $F, array $L, ?int
         . '<div class="st-filtre-satir' . ($ned === '' ? ' st-filtre-satir--tek' : '') . '"><select name="donem" data-oto-gonder aria-label="Dönem">' . $don . '</select>' . $ned . '</div>'
         . ($F['durum'] !== 'tumu' ? '<input type="hidden" name="durum" value="' . h($F['durum']) . '">' : '')
         . '<noscript><button type="submit" class="btn btn-sm">Uygula</button></noscript></form></div>'
+        . '<div id="stSeboBekleyen">' . ($tur === 'giris' && function_exists('sebo_sg_bekleyen_html') ? sebo_sg_bekleyen_html($pdo) : '') . '</div>'
         . $bos
         . '<ul class="st-liste" id="stListe" aria-label="' . h($M['baslik']) . '">' . $liste . '</ul>'
         . '<div class="st-liste-alt"><span id="stSayi">' . count($L['satirlar']) . ($L['toplam_satir'] > count($L['satirlar']) ? ' / ' . (int)$L['toplam_satir'] : '') . ' fiş</span><span>Aktif depo</span></div></div>';
@@ -685,8 +708,11 @@ function stok_fis_liste_kol_html(PDO $pdo, string $tur, array $F, array $L, ?int
 /** Satır tablosu + kartları (detay). $satirlar: stok_fis_oku satırları. */
 function stok_fis_satir_tablo(array $satirlar, string $tur, string $pb, string $baslik): string
 {
-    $fiyat = false;
-    foreach ($satirlar as $s) if ($s['birim_fiyat'] !== null && $s['birim_fiyat'] !== '') { $fiyat = true; break; }
+    $fiyat = false; $ind = false;
+    foreach ($satirlar as $s) {
+        if ($s['birim_fiyat'] !== null && $s['birim_fiyat'] !== '') $fiyat = true;
+        if ((float)($s['indirim_orani'] ?? 0) > 0) $ind = true;
+    }
     $trs = ''; $kart = ''; $topT = 0; $topK = 0; $topM = 0; $birimler = []; $topMil = 0;
     foreach ($satirlar as $n => $s) {
         $b = (string)($s['ana_birim'] ?? ''); $birimler[$b] = true; $topMil += (int)$s['milli'];
@@ -695,20 +721,20 @@ function stok_fis_satir_tablo(array $satirlar, string $tur, string $pb, string $
         $mik = h(stok_miktar_birim((int)$s['milli'], $b));
         $fy = $s['birim_fiyat'] !== null && $s['birim_fiyat'] !== '' ? stok_fiyat_bicim((int)round((float)$s['birim_fiyat'] * 10000)) : '—';
         $mal = $s['maliyet_kurus'] !== null ? cari_tutar_bicim((int)$s['maliyet_kurus'], 'TRY') : '—';
-        $lot = (string)($s['lot'] ?? '');
+        $lot = (string)($s['lot'] ?? ''); $in = (float)($s['indirim_orani'] ?? 0) > 0 ? '%' . stok_indirim_bicim($s['indirim_orani']) : '';
         $trs .= '<tr><td class="st-sayi">' . ($n + 1) . '</td><td class="st-fisno">' . h($s['kod'] ?? '') . '</td><td>' . h($s['ad'] ?? ('#' . $s['kart_id'])) . ($lot !== '' ? ' <small class="st-ipucu">Lot ' . h($lot) . '</small>' : '') . '</td>'
             . '<td class="st-sayi">' . $mik . '</td>'
-            . ($fiyat ? '<td class="st-sayi">' . h($fy) . '</td><td class="st-sayi">' . ($s['kdv_orani'] !== null ? '%' . (int)$s['kdv_orani'] : '—') . '</td><td class="st-sayi">' . ($t !== null ? h(cari_tutar_bicim($t, $pb)) : '—') . '</td>' : '')
+            . ($fiyat ? '<td class="st-sayi">' . h($fy) . '</td>' . ($ind ? '<td class="st-sayi">' . ($in !== '' ? h($in) : '—') . '</td>' : '') . '<td class="st-sayi">' . ($s['kdv_orani'] !== null ? '%' . (int)$s['kdv_orani'] : '—') . '</td><td class="st-sayi">' . ($t !== null ? h(cari_tutar_bicim($t, $pb)) : '—') . '</td>' : '')
             . '<td class="st-sayi" title="Defter değeri (TRY, KDV hariç)">' . h($mal) . '</td></tr>';
         $kart .= '<article class="st-hk"><div class="st-hk-ust"><span><b>' . h($s['ad'] ?? '') . '</b> <small class="st-ipucu">' . h($s['kod'] ?? '') . '</small></span><span class="st-miktar">' . $mik . '</span></div>'
-            . '<div class="st-hk-alt"><span>' . ($fiyat && $t !== null ? 'Fiyat ' . h($fy) . ' · Tutar ' . h(cari_tutar_bicim($t, $pb)) : 'Maliyet ' . h($mal)) . '</span>' . ($lot !== '' ? '<span>Lot ' . h($lot) . '</span>' : '') . '</div></article>';
+            . '<div class="st-hk-alt"><span>' . ($fiyat && $t !== null ? 'Fiyat ' . h($fy) . ($in !== '' ? ' · İndirim ' . h($in) : '') . ' · Tutar ' . h(cari_tutar_bicim($t, $pb)) : 'Maliyet ' . h($mal)) . '</span>' . ($lot !== '' ? '<span>Lot ' . h($lot) . '</span>' : '') . '</div></article>';
     }
     $tekBirim = count($birimler) === 1 ? (string)array_key_first($birimler) : '';
     $foot = '<tr><th scope="row" colspan="3">Toplam</th><td class="st-sayi">' . h(stok_fis_miktar_ozet($topMil, $tekBirim)) . '</td>'
-        . ($fiyat ? '<td></td><td class="st-sayi" title="KDV">' . h(cari_tutar_bicim($topK, $pb)) . '</td><td class="st-sayi">' . h(cari_tutar_bicim($topT, $pb)) . '</td>' : '')
+        . ($fiyat ? '<td></td>' . ($ind ? '<td></td>' : '') . '<td class="st-sayi" title="KDV">' . h(cari_tutar_bicim($topK, $pb)) . '</td><td class="st-sayi">' . h(cari_tutar_bicim($topT, $pb)) . '</td>' : '')
         . '<td class="st-sayi">' . h(cari_tutar_bicim($topM, 'TRY')) . '</td></tr>';
     return '<div class="st-hareket-kaydir table-wrap"><table class="data-table st-tablo st-fis-tablo"><caption class="st-sr">' . h($baslik) . '</caption><thead><tr><th scope="col" class="st-sayi">#</th><th scope="col">Kod</th><th scope="col">Stok kartı</th><th scope="col" class="st-sayi">Miktar</th>'
-        . ($fiyat ? '<th scope="col" class="st-sayi">Birim fiyat</th><th scope="col" class="st-sayi">KDV</th><th scope="col" class="st-sayi">Tutar</th>' : '')
+        . ($fiyat ? '<th scope="col" class="st-sayi">Birim fiyat</th>' . ($ind ? '<th scope="col" class="st-sayi">İnd.</th>' : '') . '<th scope="col" class="st-sayi">KDV</th><th scope="col" class="st-sayi">Tutar</th>' : '')
         . '<th scope="col" class="st-sayi">Maliyet ₺</th></tr></thead><tbody>' . $trs . '</tbody><tfoot>' . $foot . '</tfoot></table></div>'
         . '<div class="st-hareket-kartlar" aria-label="' . h($baslik) . '">' . $kart . '</div>';
 }
@@ -746,7 +772,7 @@ function stok_fis_detay_html(PDO $pdo, array $f): string
         . '<a class="st-geri" href="' . h($sayfa) . '"><span aria-hidden="true">&#8592;</span> Liste</a>'
         . '<header class="st-baslik"><div class="st-baslik-satir"><h2 class="st-unvan">' . h($f['fis_no']) . '</h2><span class="st-baslik-rozet">' . stok_tur_rozet($tur, (string)($f['neden_ad'] ?? ''))
         . ($iptal ? ' <span class="st-rozet st-rozet--iptal">İPTAL</span>' : '') . '</span></div><div class="st-meta">' . $meta . '</div></header>'
-        . $serit . $uyari . $islem
+        . $serit . $uyari . (function_exists('sebo_sg_durum_html') ? sebo_sg_durum_html($pdo, $f) : '') . $islem
         . '<div class="st-fis-icerik">' . $satir
         . (!empty($f['aciklama']) ? '<p class="st-notlar"><b>Açıklama:</b> ' . nl2br(h((string)$f['aciklama'])) . '</p>' : '')
         . $cariH . stok_bagimsiz_not() . '</div>'
@@ -766,8 +792,8 @@ function stok_fis_birim_opt(?array $kart, string $secili): string
     return $o;
 }
 
-/** Tek form satırı (PC tablo satırı / mobil kart). $s: kart_id, miktar, birim, birim_fiyat, kdv_orani, lot, satir_aciklama. */
-function stok_fis_form_satiri(string $tur, string $yon, array $s, ?array $kart, int $no): string
+/** Tek form satırı (PC tablo satırı / mobil kart). $s: kart_id, miktar, birim, birim_fiyat, indirim_orani, kdv_orani, lot, satir_aciklama. $ind: indirim kolonu kurulu. */
+function stok_fis_form_satiri(string $tur, string $yon, array $s, ?array $kart, int $no, bool $ind): string
 {
     $fiyatli = $tur === 'giris' || $tur === 'cikis';
     $kartMetin = $kart !== null ? $kart['kod'] . ' — ' . $kart['ad'] : (string)($s['kart_ara'] ?? '');
@@ -787,6 +813,7 @@ function stok_fis_form_satiri(string $tur, string $yon, array $s, ?array $kart, 
         . '<td class="st-fs-birim"><span class="st-fs-etiket">Birim</span><select name="birim[]" aria-label="Birim">' . stok_fis_birim_opt($kart, (string)($s['birim'] ?? '')) . '</select></td>'
         . ($fiyatli
             ? '<td class="st-fs-fiyat"><span class="st-fs-etiket">Birim fiyat</span><input type="text" name="birim_fiyat[]" value="' . h((string)($s['birim_fiyat'] ?? '')) . '" inputmode="decimal" autocomplete="off" aria-label="Birim fiyat (ana birim, KDV hariç)"></td>'
+              . ($ind ? '<td class="st-fs-ind"><span class="st-fs-etiket">İndirim %</span><input type="text" name="indirim_orani[]" value="' . h((string)($s['indirim_orani'] ?? '')) . '" inputmode="decimal" maxlength="6" autocomplete="off" aria-label="İndirim yüzdesi"></td>' : '')
               . '<td class="st-fs-kdv"><span class="st-fs-etiket">KDV %</span><select name="kdv_orani[]" aria-label="KDV oranı">' . $kdvOpt . '</select></td>'
               . '<td class="st-fs-tutar"><span class="st-fs-etiket">Tutar</span><output class="st-fs-tutar-deger">—</output></td>'
             : '')
@@ -794,17 +821,17 @@ function stok_fis_form_satiri(string $tur, string $yon, array $s, ?array $kart, 
 }
 
 /** Satır tablosu (form). */
-function stok_fis_form_tablo(string $tur, string $yon, array $satirlar, array $kartlar, string $baslik): string
+function stok_fis_form_tablo(string $tur, string $yon, array $satirlar, array $kartlar, string $baslik, bool $ind): string
 {
     $fiyatli = $tur === 'giris' || $tur === 'cikis';
     $tr = ''; $no = 0;
     foreach ($satirlar as $s) {
-        $tr .= stok_fis_form_satiri($tur, $yon, $s, $kartlar[(int)($s['kart_id'] ?? 0)] ?? null, ++$no);
+        $tr .= stok_fis_form_satiri($tur, $yon, $s, $kartlar[(int)($s['kart_id'] ?? 0)] ?? null, ++$no, $ind);
     }
-    if ($no === 0) $tr = stok_fis_form_satiri($tur, $yon, [], null, 1);
+    if ($no === 0) $tr = stok_fis_form_satiri($tur, $yon, [], null, 1, $ind);
     return '<div class="st-satirlar" data-yon="' . h($yon) . '"><div class="st-ftablo-kaydir"><table class="st-ftablo"><caption class="st-sr">' . h($baslik) . '</caption><thead><tr>'
         . '<th scope="col" class="st-fs-no">#</th><th scope="col" class="st-fs-kart">Stok kartı</th><th scope="col" class="st-fs-miktar">Miktar</th><th scope="col" class="st-fs-birim">Birim</th>'
-        . ($fiyatli ? '<th scope="col" class="st-fs-fiyat">Birim fiyat</th><th scope="col" class="st-fs-kdv">KDV</th><th scope="col" class="st-fs-tutar">Tutar</th>' : '')
+        . ($fiyatli ? '<th scope="col" class="st-fs-fiyat">Birim fiyat</th>' . ($ind ? '<th scope="col" class="st-fs-ind">İnd. %</th>' : '') . '<th scope="col" class="st-fs-kdv">KDV</th><th scope="col" class="st-fs-tutar">Tutar</th>' : '')
         . '<th scope="col" class="st-fs-sil"><span class="st-sr">Sil</span></th></tr></thead><tbody class="st-fsatirlar">' . $tr . '</tbody></table></div>'
         . '<button type="button" class="btn st-satir-ekle" data-satir-ekle="' . h($yon) . '">＋ Satır ekle</button></div>';
 }
@@ -864,7 +891,7 @@ function stok_fis_form_html(PDO $pdo, string $tur, array $o): string
     $bas .= $alan('Açıklama', '<input type="text" name="aciklama" maxlength="500" value="' . h((string)($o['aciklama'] ?? '')) . '" autocomplete="off">', 'st-alan--genis');
 
     $sat = $o['satirlar'] ?? [];
-    $govde = stok_fis_form_tablo($tur, $tur === 'giris' ? 'G' : 'C', $sat, $kartlar, 'Fiş satırları');
+    $govde = stok_fis_form_tablo($tur, $tur === 'giris' ? 'G' : 'C', $sat, $kartlar, 'Fiş satırları', $ind = $fiyatli && stok_indirim_hazir($pdo));
     $kaynak = '';
     if (!empty($o['kaynak_modul'])) {
         $kaynak = '<input type="hidden" name="kaynak_modul" value="' . h((string)$o['kaynak_modul']) . '"><input type="hidden" name="kaynak_id" value="' . (int)$o['kaynak_id'] . '">';
@@ -878,7 +905,7 @@ function stok_fis_form_html(PDO $pdo, string $tur, array $o): string
     foreach ($kartlar as $k) $datalist .= '<option value="' . h($k['kod'] . ' — ' . $k['ad']) . '"></option>';
     $datalist .= '</datalist>';
     if ($cariler) { $datalist .= '<datalist id="stCariListe">'; foreach ($cariler as $c) $datalist .= '<option value="' . h($c['kod'] . ' — ' . $c['unvan']) . '"></option>'; $datalist .= '</datalist>'; }
-    $sablonSatir = stok_fis_form_satiri($tur, $tur === 'giris' ? 'G' : 'C', [], null, 1);
+    $sablonSatir = stok_fis_form_satiri($tur, $tur === 'giris' ? 'G' : 'C', [], null, 1, $ind);
     return '<section class="st-detay st-fis-form-detay" id="stDetay" data-form="' . h($tur) . '" aria-label="' . h($M['yeni']) . '"><div class="st-detay-kart">'
         . '<a class="st-geri" href="' . h($sayfa) . '"><span aria-hidden="true">&#8592;</span> Liste</a>'
         . '<form method="post" action="stok_kaydet.php" class="st-form st-fis-form st-fis-form--' . h($tur) . ($fiyatsiz ? ' st-form--fiyatsiz' : '') . '" id="stFisForm" data-st-fis data-tur="' . h($tur) . '" novalidate>'
@@ -960,7 +987,7 @@ function stok_fis_sayfa_govde(PDO $pdo, string $tur): string
 {
     $M = stok_fis_metin($tur); $sayfa = stok_fis_sayfa($tur);
     $F = stok_fis_filtre();
-    $L = stok_fis_listesi($pdo, $tur, ['bas' => $F['bas'], 'bit' => $F['bit'], 'durum' => $F['durum'], 'neden_id' => $F['neden'], 'ara' => $F['ara']], 100);
+    $L = stok_fis_listesi_filtreli($pdo, $tur, $F);
     $id = max(0, (int)($_GET['id'] ?? 0));
     $kopyaId = max(0, (int)($_GET['kopya'] ?? 0));
     $yeni = ($_GET['yeni'] ?? '') === '1';
@@ -992,7 +1019,7 @@ function stok_fis_sayfa_govde(PDO $pdo, string $tur): string
             . '<p><a class="btn btn-primary" href="' . h($sayfa . '?yeni=1') . '">' . h($M['yeni']) . '</a></p></div></section>';
     }
     $detayAcik = $fis !== null || $form;
-    return '<div class="stok st--tek-ekran st--fis" id="stok" data-sayfa="fis" data-tur="' . h($tur) . '">' . stok_ust_menu($M['sekme'])
+    return '<div class="stok st--tek-ekran st--fis" id="stok" data-sayfa="fis" data-tur="' . h($tur) . '"' . (stok_fis_canli($pdo, $tur) ? ' data-canli' : '') . '>' . stok_ust_menu($M['sekme'])
         . ($not !== '' && $detayAcik ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '')
         . '<div class="st-ana' . ($detayAcik ? ' st-ana--detay' : '') . ($form ? ' st-ana--form' : '') . '">'
         . stok_fis_liste_kol_html($pdo, $tur, $F, $L, $fis !== null ? (int)$fis['id'] : null)

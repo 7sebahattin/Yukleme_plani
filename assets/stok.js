@@ -90,7 +90,7 @@
             .then(function (s) {
                 f.dataset.kilit = ''; btn.forEach(function (b) { b.disabled = false; });
                 if (s.j && s.j.ok) {
-                    var msg = f.getAttribute('data-ok') || S.m.kaydedildi;
+                    var msg = s.j.mesaj || f.getAttribute('data-ok') || S.m.kaydedildi;
                     if (s.j.uyari) msg += ' — ' + s.j.uyari;
                     yenileToastla(msg, s.j.yonlendir);
                     return;
@@ -330,6 +330,46 @@
         });
     }
 
+    /* ═════════ Canlı liste (Stok Giriş Fişleri: SEBO'dan gelen değişiklik sayfa yenilenmeden görünür) ═════════ */
+    if (KOK.hasAttribute('data-canli')) {
+        var canliIz = '', canliSn = 5000;
+        var canliMesgul = function () {
+            return document.hidden || document.getElementById('stFisForm') || $('.pm-overlay:not([hidden])') || $('.st-yukleniyor', KOK) || document.activeElement === document.getElementById('stArama');
+        };
+        var canliDegis = function (sec, t) {
+            var y = $(sec, t), e = $(sec, KOK);
+            if (!y || !e || y.outerHTML === e.outerHTML) return;
+            var kay = e.scrollTop, ic = $('.st-fis-icerik', e), icKay = ic ? ic.scrollTop : 0, acik = $('details[open]', e);
+            e.parentNode.replaceChild(y, e);
+            y.scrollTop = kay;
+            if (ic && $('.st-fis-icerik', y)) $('.st-fis-icerik', y).scrollTop = icKay;
+            if (acik && $('details', y)) $('details', y).open = true;
+        };
+        var canliSor = function () {
+            if (canliMesgul()) { window.setTimeout(canliSor, canliSn); return; }
+            var adres = location.search, q = new URLSearchParams(adres);
+            q.set('parca', 'canli'); q.set('iz', canliIz);
+            fetch(S.sayfa + '?' + q.toString(), { headers: { 'X-Requested-With': 'fetch', 'Accept': 'text/html' }, credentials: 'same-origin' })
+                .then(function (r) {
+                    if (r.status === 204) return '';
+                    if (!r.ok || r.redirected) throw new Error('HTTP ' + r.status);
+                    return r.text().then(function (h) { return { iz: r.headers.get('X-Canli-Iz') || '', h: h }; });
+                })
+                .then(function (o) {
+                    canliSn = 5000;
+                    if (!o || location.search !== adres || canliMesgul()) return;   // bu arada başka fişe geçildi / form açıldı
+                    var t = htmlParca(o.h);
+                    if (!$('#stListe', t)) throw new Error('liste yok');
+                    canliIz = o.iz;
+                    ['#stSeboBekleyen', '#stSayi', '#stListe'].forEach(function (s) { canliDegis(s, t); });
+                    if ($('#stDetay', t)) canliDegis('#stDetay', t);
+                })
+                .catch(function () { canliSn = 30000; })
+                .then(function () { window.setTimeout(canliSor, canliSn); });
+        };
+        window.setTimeout(canliSor, canliSn);
+    }
+
     /* ═════════ Tanımlar: sekme + satır içi düzenleme ═════════ */
     var nav = $$('.st-tanim-nav-oge', KOK);
     nav.forEach(function (t) {
@@ -457,6 +497,11 @@
             var b = el(tr, 'birim').value;
             return b && b === k.cevrim_birim ? m * Number(k.cevrim_katsayi || 0) : m;
         }
+        /** Satır tutarı (kuruş; indirim düşülmüş, KDV hariç) ya da NaN */
+        function satirTutar(tr, ana) {
+            var fy = sayiOku(el(tr, 'birim_fiyat') ? el(tr, 'birim_fiyat').value : ''), ind = el(tr, 'indirim_orani') ? sayiOku(el(tr, 'indirim_orani').value) : NaN;
+            return Math.round(ana * fy * 100 * (1 - (isNaN(ind) ? 0 : Math.min(ind, 100)) / 100));
+        }
         function satirGuncelle(tr) {
             var k = satirKart(tr), ana = anaMiktar(tr), ip = $('.st-fs-ipucu', tr), cv = $('.st-cevrim', tr);
             var dusen = tur === 'cikis' || tur === 'transfer';
@@ -473,8 +518,8 @@
             }
             var out = $('.st-fs-tutar-deger', tr);
             if (out) {
-                var fy = sayiOku(el(tr, 'birim_fiyat') ? el(tr, 'birim_fiyat').value : '');
-                out.textContent = !isNaN(ana) && !isNaN(fy) ? para(Math.round(ana * fy * 100)) : '—';
+                var t2 = satirTutar(tr, ana);
+                out.textContent = isNaN(t2) ? '—' : para(t2);
             }
         }
         function toplamlar() {
@@ -482,9 +527,9 @@
             satirlar().forEach(function (tr) {
                 var k = satirKart(tr), ana = anaMiktar(tr); if (!k || isNaN(ana)) return;
                 mik += ana;
-                var fy = sayiOku(el(tr, 'birim_fiyat') ? el(tr, 'birim_fiyat').value : '');
-                if (!isNaN(fy)) {
-                    var t = Math.round(ana * fy * 100); tut += t;
+                var t = satirTutar(tr, ana);
+                if (!isNaN(t)) {
+                    tut += t;
                     var kv = el(tr, 'kdv_orani') ? el(tr, 'kdv_orani').value : '';
                     kdv += Math.round(t * (kv === '' ? (k.kdv || 0) : Number(kv)) / 100);
                 }

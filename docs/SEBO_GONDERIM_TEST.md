@@ -85,3 +85,7 @@ Test kopyasında 59 denetimin 59'u geçti. 10. bölüm: var olan yüklemeye pale
 ## 2026-12-24 (v710, ajan 1.19.0)
 
 Test kopyasında 72 denetimin 72'si geçti. 11. bölüm: cari (müşteri, üretici), ürün, kasa ve palet kartının açılması ve düzeltilmesi, SEBO kodunun sayaçtan gelmesi, aynı ünvanla ikinci kartın reddi. SEBO yeni cari kart için `UYEDETAY` satırını kendi tetikleyicisiyle açar.
+
+## 2026-12-24 (v712, ajan 1.20.0)
+
+Test kopyasında 77 denetimin 77'si geçti. 12. bölüm: stok giriş fişinin açılması (numara şubenin sayacından, cari alacağı SEBO'nun tetikleyicisinden) ve iptali. Ayrıca kopyadaki 443 stok giriş fişinin hepsi, kartların tümü eşli sayılarak bizim fişe çevrildi: 443'ü de açıldı, cari alacak toplamı SEBO ile kuruşu kuruşuna aynı çıktı.
