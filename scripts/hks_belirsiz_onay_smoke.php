@@ -100,7 +100,7 @@ $say = fn(array $g) => calistir($SAY, 'belirsiz_gonderildi_say', $g);
 $BUGUN = date('Y-m-d');
 $sira = 0;
 $kur = function (string $plaka = '33TST01', array $ekOrtak = [], bool $isaret = true, float $kg = 21000) use ($db, &$sira, $BUGUN): string {
-    $id = 't' . (++$sira);
+    $id = 't' . (1766580000000 + ++$sira);   // gerçek id uzunluğu
     $db->prepare('INSERT INTO hks_taslaklar VALUES (?,?,?,?,?)')->execute([$id, "$BUGUN 09:00:00", 'f1', 'ÖRNEK FİRMA', json_encode([
         'satirlar' => [['kunyeNo' => '1', 'miktar' => $kg]],
         'ortak' => $ekOrtak + ['plaka' => $plaka, 'belgeNo' => '', 'urunAd' => 'Nar', 'ulkeAd' => 'Rusya', 'fiyat' => 25, 'ikinciTc' => '10000000146'],
@@ -132,23 +132,23 @@ ok('ilk kaynak hata verirse FIRLATIR (fail-closed)', $firladi);
 
 echo "\n── tam eşleşme ──\n";
 $id = $kur();
-$tam = [$k('2026-111', 20000, 'NAR', 100.5), $k('2026-112', 1000, 'NAR', 10.0)];
+$tam = [$k('3601000000000000111', 20000, 'NAR', 100.5), $k('3601000000000000121', 1000, 'NAR', 10.0)];
 $hks($tam, $tam);
 [$kod, $v] = $kunyeler(['id' => $id, 'firmaId' => 'f1']);
 ok('aday listesi: 2 künye, taslak özeti, deneme zamanı', $kod === 200 && count($v['kunyeler']) === 2 && $v['taslak']['kg'] == 21000 && $v['denemeZamani'] === "$BUGUN 10:00:00", json_encode($v));
 ok('aday listesi hiçbir şey yazmaz', $taslakVar($id) && $gonSay() === 0);
-[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['2026-111', '2026-112']]);
+[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000111', '3601000000000000121']]);
 ok('gönderildi sayıldı', $kod === 200 && !empty($v['tamam']) && $v['uyari'] === '', json_encode($v, JSON_UNESCAPED_UNICODE));
 $g = $db->query('SELECT * FROM hks_gonderilenler')->fetch(); $gv = json_decode($g['veri'], true);
 ok('Gönderilenler: zaman = deneme zamanı, kg/adet/rüsum HKS\'ten', $g['zaman'] === "$BUGUN 10:00:00" && (float)$g['toplam_kg'] === 21000.0 && (int)$g['adet'] === 2 && (float)$g['rusum'] === 110.5 && (int)$g['hata_sayisi'] === 0);
-ok('Gönderilenler: künyeler + tür + ülke + gönderen (denemeyi yapan)', $gv['yeniKunyeler'] === ['2026-111', '2026-112'] && $g['bildirim_turu'] === 'SATIS' && $g['ulke_ad'] === 'Rusya' && $gv['gonderen']['ad'] === 'ÖRNEK GÖNDEREN');
+ok('Gönderilenler: künyeler + tür + ülke + gönderen (denemeyi yapan)', $gv['yeniKunyeler'] === ['3601000000000000111', '3601000000000000121'] && $g['bildirim_turu'] === 'SATIS' && $g['ulke_ad'] === 'Rusya' && $gv['gonderen']['ad'] === 'ÖRNEK GÖNDEREN');
 ok('onay izi: onaylayan ayrı, kilolar, zamanlar', $gv['belirsizOnay']['kullanici']['ad'] === 'ÖRNEK ONAYLAYAN' && $gv['belirsizOnay']['taslakKg'] == 21000 && $gv['belirsizOnay']['hksKg'] == 21000 && $gv['belirsizOnay']['denemeZamani'] === "$BUGUN 10:00:00");
 ok('"Tekrar gönder" kopyası var, kişisel alan taşımaz', !empty($gv['kopya']) && strpos(json_encode($gv['kopya']), 'ikinciDogum') === false);
 ok('taslak ve işaret kalktı', !$taslakVar($id) && hks_belirsiz_liste_firma('f1', $BUGUN) === []);
 $a = $db->query("SELECT * FROM audit_log WHERE action='hks_gonderildi_say'")->fetch(); $av = json_decode($a['new_values'] ?? '', true);
 ok('audit: modül, taslak/gönderim id, künyeler, kilolar', $a && $a['module'] === 'hks_belirsiz' && $av['taslak_id'] === $id && $av['gonderim_id'] === $g['id'] && count($av['kunyeler']) === 2 && $av['hks_kg'] == 21000, (string)($a['new_values'] ?? ''));
 ok('audit: TC yok', strpos((string)$a['new_values'], '10000000146') === false);
-[$kod] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['2026-111']]);
+[$kod] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000111']]);
 ok('ikinci basış → 404, kayıt tek', $kod === 404 && $gonSay() === 1);
 
 echo "\n── reddedilenler (hiçbir şey değişmez) ──\n";
@@ -158,48 +158,48 @@ $id = $kur('33TST01');
 $hks($tam, $tam);
 [$kod, $v] = $kunyeler(['id' => $id, 'firmaId' => 'f1']);
 ok('Gönderilenler\'de olan künye aday değildir', $kod === 200 && $v['kunyeler'] === []);
-[$kod] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['2026-111']]);
+[$kod] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000111']]);
 ok('aynı künye ikinci taslağa yazılamaz → 409', $kod === 409 && $degismedi($id));
-$yeni = [$k('300', 21000, 'NAR', 1.0)]; $hks($yeni, $yeni);
-[$kod] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['300', '301']]);
+$yeni = [$k('3601000000000000300', 21000, 'NAR', 1.0)]; $hks($yeni, $yeni);
+[$kod] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000300', '3601000000000000301']]);
 ok('HKS\'te olmayan künye seçilmişse → 409', $kod === 409 && $degismedi($id));
 [$kod] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => []]);
 ok('künye seçilmemişse → 400', $kod === 400 && $degismedi($id));
-[$kod] = $say(['id' => $id, 'firmaId' => 'f2', 'kunyeler' => ['300']]);
+[$kod] = $say(['id' => $id, 'firmaId' => 'f2', 'kunyeler' => ['3601000000000000300']]);
 ok('başka firma → 404', $kod === 404 && $degismedi($id));
 $hks(new Exception('zaman aşımı'));
-[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['300']]);
+[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000300']]);
 ok('HKS sorgu hatası → 409, hiçbir şey değişmez', $kod === 409 && strpos($v['hata'], 'doğrulanamadı') !== false && $degismedi($id));
 [$kod] = $kunyeler(['id' => $id, 'firmaId' => 'f1']);
 ok('aday listesinde HKS sorgu hatası → 409', $kod === 409);
 $idIsaretsiz = $kur('07TST07', [], false);
-$bs = [$k('400', 21000, 'NAR', 1.0, '07TST07')]; $hks($bs, $bs);
-[$kod] = $say(['id' => $idIsaretsiz, 'firmaId' => 'f1', 'kunyeler' => ['400']]);
+$bs = [$k('3601000000000000400', 21000, 'NAR', 1.0, '07TST07')]; $hks($bs, $bs);
+[$kod] = $say(['id' => $idIsaretsiz, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000400']]);
 ok('belirsiz işareti olmayan taslak → 409', $kod === 409 && $taslakVar($idIsaretsiz) && $gonSay() === $n0);
 $idKomsu = $kur('33TST01', [], false);
 $hks($yeni, $yeni);
-[$kod] = $say(['id' => $idKomsu, 'firmaId' => 'f1', 'kunyeler' => ['300']]);
+[$kod] = $say(['id' => $idKomsu, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000300']]);
 ok('aynı plakalı BAŞKA taslağın işaretiyle kapatılamaz → 409', $kod === 409 && $taslakVar($idKomsu) && $gonSay() === $n0);
 // sorgu sürerken taslak gönderim için sahiplenildi
 $t = $db->query("SELECT * FROM hks_taslaklar WHERE id='$id'")->fetch();
 $tablolar = ['taslaklar' => 'hks_taslaklar', 'gonderilenler' => 'hks_gonderilenler', 'kv' => 'hks_kv'];
-$r = hks_belirsiz_gonderildi_say($db, $t, $tablolar, ['300'], '', function () use ($db, $id, $yeni) {
+$r = hks_belirsiz_gonderildi_say($db, $t, $tablolar, ['3601000000000000300'], '', function () use ($db, $id, $yeni) {
     $db->exec("UPDATE hks_taslaklar SET veri = veri || ' ' WHERE id='$id'");
     return ['satirlar' => $yeni, 'eksik' => false];
 }, ['id' => 7, 'ad' => 'X'], 'SATIS');
 ok('sorgu sürerken taslak değiştiyse → 409, geri alınır', ($r['kod'] ?? 0) === 409 && $degismedi($id));
 // eşzamanlı: künye kv'de başka işlemce tutulmuş
-hks_kv_yaz(HKS_BELIRSIZ_KUNYE_ONEK . md5('f1|300'), ['gonderimId' => 'gX']);
+hks_kv_yaz(HKS_BELIRSIZ_KUNYE_ONEK . md5('f1|3601000000000000300'), ['gonderimId' => 'gX']);
 $hks($yeni, $yeni);
-[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['300']]);
+[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000300']]);
 ok('künye eşzamanlı başka kayda yazılmışsa → 409, taslak geri gelir', $kod === 409 && $degismedi($id), json_encode($v));
-hks_kv_sil(HKS_BELIRSIZ_KUNYE_ONEK . md5('f1|300'));
+hks_kv_sil(HKS_BELIRSIZ_KUNYE_ONEK . md5('f1|3601000000000000300'));
 
 echo "\n── fark ve açıklama ──\n";
-$fark = [$k('500', 15000, 'NAR', null)]; $hks($fark, $fark);
-[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['500'], 'aciklama' => ' x ']);
+$fark = [$k('3601000000000000500', 15000, 'NAR', null)]; $hks($fark, $fark);
+[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000500'], 'aciklama' => ' x ']);
 ok('kilo farkı + açıklama yok/kısa → 422', $kod === 422 && strpos($v['hata'], 'Kilo') !== false && $degismedi($id));
-[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['500'], 'aciklama' => 'bir satır eksik işlendi']);
+[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000500'], 'aciklama' => 'bir satır eksik işlendi']);
 $g = $db->query('SELECT * FROM hks_gonderilenler ORDER BY rowid DESC LIMIT 1')->fetch(); $gv = json_decode($g['veri'], true);
 ok('açıklamayla geçer; kg HKS\'ten; açıklama BÜYÜK HARF', $kod === 200 && (float)$g['toplam_kg'] === 15000.0 && $gv['belirsizOnay']['aciklama'] === 'BİR SATIR EKSİK İŞLENDİ', json_encode($gv['belirsizOnay'], JSON_UNESCAPED_UNICODE));
 ok('rüsum okunamadıysa NULL + bilinmiyor bayrağı (0 yazılmaz)', $g['rusum'] === null && $gv['belirsizOnay']['rusumBilinmiyor'] === true && $v['rusum'] === null);
@@ -211,13 +211,13 @@ echo "\n── beyan bağı ──\n";
 $db->exec("INSERT INTO customs_declarations (id, party_no, status, hks_durum) VALUES (5, 'P-5', 'beyan_acildi', 'taslak')");
 $id = $kur('34BYN34', ['kaynak' => ['tip' => 'beyan', 'beyanId' => 5, 'partiNo' => 'P-5']]);
 $db->prepare("INSERT INTO beyan_hks_bildirim (beyan_id, taslak_id, durum) VALUES (5, ?, 'taslak')")->execute([$id]);
-$by = [$k('600', 21000, 'NAR', 1.0, '34BYN34')]; $hks($by, $by);
-[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['600']]);
+$by = [$k('3601000000000000600', 21000, 'NAR', 1.0, '34BYN34')]; $hks($by, $by);
+[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000600']]);
 $b = $db->query('SELECT * FROM beyan_hks_bildirim WHERE beyan_id = 5')->fetch();
 ok('beyan bağı "gonderildi" + gönderim id\'si, uyarı yok', $kod === 200 && $b['durum'] === 'gonderildi' && $b['gonderim_id'] === $v['id'] && $v['uyari'] === '', json_encode([$v, $b], JSON_UNESCAPED_UNICODE));
 $id = $kur('35BYN35', ['kaynak' => ['tip' => 'beyan', 'beyanId' => 77, 'partiNo' => 'P-7']]);
-$by = [$k('601', 21000, 'NAR', 1.0, '35BYN35')]; $hks($by, $by);
-[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['601']]);
+$by = [$k('3601000000000000601', 21000, 'NAR', 1.0, '35BYN35')]; $hks($by, $by);
+[$kod, $v] = $say(['id' => $id, 'firmaId' => 'f1', 'kunyeler' => ['3601000000000000601']]);
 ok('beyan bağı kurulamadıysa kayıt yine yazılır ama UYARI döner', $kod === 200 && !empty($v['tamam']) && $v['uyari'] !== '');
 
 echo "\n── \"HKS'te kontrol ettim\" ──\n";

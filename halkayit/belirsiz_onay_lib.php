@@ -197,7 +197,7 @@ function hks_belirsiz_onay_audit(array $t, array $s): void {
   try {
     if (!function_exists('audit_log_event')) return;
     audit_log_event('hks_gonderildi_say', 'hks_belirsiz', null, null, [
-      'firma_id' => hks_belirsiz_metin($t['firma_id'], 60), 'taslak_id' => hks_belirsiz_metin($t['id'], 40),
+      'firma_id' => hks_belirsiz_kimlik($t['firma_id'], 60), 'taslak_id' => hks_belirsiz_kimlik($t['id']),
       'gonderim_id' => $s['id'], 'isaret_idler' => array_column($s['isaretler'], 'id'),
       'kunyeler' => array_slice($s['kunyeler'], 0, 100), 'kunye_sayisi' => count($s['kunyeler']),
       'taslak_kg' => $s['ozet']['kg'], 'hks_kg' => $s['kg'], 'farklar' => $s['farklar'], 'aciklama_var' => $s['aciklama'] !== '',

@@ -76,9 +76,14 @@ $bsk = $oku('f1', 't777', '33NCN99', $BUGUN, $canli);
 ok('aynı plakalı başka taslak: yine kontrol edilir ama kendi=false', count($bsk) === 1 && $bsk[0]['kendi'] === false);
 ok('aynı plakalı başka taslak: iki gün sonra karışmaz', $oku('f1', 't777', '33NCN99', '2026-10-24', $canli) === []);
 ok('başka plakalı başka taslak: karışmaz', $oku('f1', 't777', '07ABC12', $BUGUN, $canli) === []);
-ok('taslağı silinmiş işaret ertesi gün geçerli, yeni taslağın kendisi sayılır',
-    ($y = $oku('f1', 'tYENI', '33NCN99', '2026-10-23', ['tYENI' => true])) && $y[0]['kendi'] === true);
-ok('taslağı silinmiş işaret iki gün sonra yok sayılır', $oku('f1', 'tYENI', '33NCN99', '2026-10-24', ['tYENI' => true]) === []);
+ok('gönderim sürerken tabloda görünmeyen taslağın işareti SAHİPSİZ sayılmaz (kendi=false)',
+    ($y = $oku('f1', 'tYENI', '33NCN99', $BUGUN, ['tYENI' => true])) && $y[0]['kendi'] === false && hks_belirsiz_temizle_taslak($y) === 0);
+$yedek = $GLOBALS['KV'];
+hks_belirsiz_taslak_silindi('f1', 't123', '2026-10-30');
+ok('silinen taslak: süre SİLİNME gününden işler, yeni taslağın kendisi sayılır',
+    ($y = $oku('f1', 'tYENI', '33NCN99', '2026-10-31', ['tYENI' => true])) && $y[0]['kendi'] === true && $y[0]['gun'] === $BUGUN);
+ok('silinen taslak: silinmeden iki gün sonra yok sayılır', $oku('f1', 'tYENI', '33NCN99', '2026-11-01', ['tYENI' => true]) === []);
+$GLOBALS['KV'] = $yedek;
 ok('başka taslağın işareti temizle_taslak ile SİLİNMEZ', hks_belirsiz_temizle_taslak($bsk) === 0 && $oku('f1', 't123', '33NCN99', $BUGUN, $canli) !== []);
 ok('Düzenle: işaret yeni taslağa taşınır, id/plaka/gün korunur', hks_belirsiz_tasi('f1', 't123', 't124') === 1
     && ($y = $oku('f1', 't124', '07ABC12', '2026-11-01', ['t124' => true])) && $y[0]['id'] === $m['id'] && $y[0]['pk'] === $m['pk'] && $y[0]['gun'] === $m['gun']);
@@ -90,8 +95,14 @@ ok('temizle_taslak kendi işaretlerinin hepsini siler', hks_belirsiz_liste_firma
 $GLOBALS['KV'] = [];
 hks_belirsiz_isaretle('f1', 't1', '33NCN99', '', 1, 'x', 'istisna', $BUGUN);
 ok('temizle_eskiler: duran taslağın işaretine dokunmaz', hks_belirsiz_temizle_eskiler('f1', '2026-12-01', ['t1' => true]) === 0);
-ok('temizle_eskiler: yetim işaret 7 günden önce silinmez, sonra silinir',
-    hks_belirsiz_temizle_eskiler('f1', '2026-10-25') === 0 && hks_belirsiz_temizle_eskiler('f1', '2026-10-30') === 1 && $GLOBALS['KV'] === []);
+ok('temizle_eskiler: silinmesi kayıtlı olmayan yetim 60 günden önce silinmez', hks_belirsiz_temizle_eskiler('f1', '2026-12-01') === 0);
+hks_belirsiz_taslak_silindi('f1', 't1', '2026-10-23');
+ok('temizle_eskiler: silinen taslağın işareti 7 gün sonra silinir',
+    hks_belirsiz_temizle_eskiler('f1', '2026-10-28') === 0 && hks_belirsiz_temizle_eskiler('f1', '2026-10-31') === 1 && $GLOBALS['KV'] === []);
+$gercek = hks_belirsiz_isaretle('f1', 't1766580000123', '', 'ABC2026000000001', 1, 'x', 'istisna', $BUGUN);
+ok('gerçek uzunlukta taslak id ve belge no MASKELENMEZ', $gercek['taslakId'] === 't1766580000123' && $gercek['belgeNo'] === 'ABC2026000000001');
+ok('gerçek 19 haneli künye no maskelenmez', hks_belirsiz_fazla_kunyeler([['kunyeNo' => '3601000000000000777']], [])[0]['kunyeNo'] === '3601000000000000777');
+$GLOBALS['KV'] = [];
 
 $GLOBALS['KV'] = [];
 $m = hks_belirsiz_isaretle('f1', 't1', '33NCN99', '', 100, str_repeat('x', 500) . ' TC 12345678901 cep 05395025214', 'istisna', $BUGUN);
@@ -264,9 +275,10 @@ ok('kapat: CSRF (merkezi kapı, muaf listede DEĞİL) + firma izolasyonu (yalnı
     && strpos($kg, 'hks_belirsiz_liste_firma($fid') !== false && strpos($kg, ', 404)') !== false && strpos($kg, 'hks_belirsiz_audit(') !== false);
 ok('kapat: gönderim yapmaz, taslağa dokunmaz (hks_ / tablo yazımı yok)', !preg_match('/hks_bildirim_kaydet|hks_toplu_kunye|hks_belirsiz_hks_sorgula|INSERT|UPDATE|DELETE/', $kg));
 ok("api.php lib'i yüklüyor", strpos($api, "require_once __DIR__ . '/belirsiz_gonderim_lib.php';") !== false);
-ok('taslak_sil işareti SİLMEZ (plaka+gün anahtarlı; taslağa bağlı değil)', (function () use ($api) {
+ok('taslak_sil işareti SİLMEZ, silinme gününü yazar', (function () use ($api) {
     $a = strpos($api, "case 'taslak_sil':"); $b = strpos($api, "case 'belirsiz_isaret_kapat':", $a);
-    return $a !== false && $b !== false && strpos(substr($api, $a, $b - $a), 'hks_belirsiz_') === false; })());
+    $x = substr($api, $a, $b - $a);
+    return strpos($x, 'hks_belirsiz_taslak_silindi(') !== false && strpos($x, 'hks_belirsiz_temizle') === false; })());
 
 echo "\n── kaynak denetimi: hks_soap.php / db.php / app.html ──\n";
 $soap = (string)file_get_contents("$KOK/halkayit/hks_soap.php");

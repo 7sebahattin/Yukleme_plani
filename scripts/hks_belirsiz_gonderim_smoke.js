@@ -177,7 +177,7 @@ const sunucu = http.createServer((q, s) => {
   ok('(E) bağlantı koptu: alert YOK, kalıcı kutu, onay düğmesi gizli', dialoglar.length === 0 && !(await sayfa.isVisible('#btnOnay')) && /BİLİNMİYOR/.test(await sayfa.innerText('#belirsizKutu')));
   await sayfa.waitForFunction(() => document.querySelector('.taslak-kart'));
   ok('(E) Taslaklar listesi tazelendi (işaret kartta görünsün)', D.istekler.some(i => i.action === 'taslaklar'));
-  D.taslaklar = [TASLAK('t1', '33NCN99', BELIRSIZ), TASLAK('t2', '07ABC12', { isaretId: 'bgNEW1', gun: '2026-10-22', zaman: '2026-10-22 11:00:00', neden: 'istisna' })];
+  D.taslaklar = [TASLAK('t1', '33NCN99', BELIRSIZ), TASLAK('t2', '07ABC12', { isaretId: 'bgNEW1', gun: '2026-10-22', zaman: '2026-10-22 11:00:00', neden: 'istisna', kendi: true })];
   await sayfa.click('#btnVazgec');
   await sayfa.waitForSelector('.taslak-kart');
   ok('(E) "Taslağa Dön" kutuyu kapatır', !(await sayfa.locator('#modal').evaluate(el => el.classList.contains('acik'))));
@@ -246,7 +246,7 @@ const sunucu = http.createServer((q, s) => {
   D.taslaklar = [TASLAK('t1', '33NCN99', BELIRSIZ), TASLAK('t2', '33NCN99', { ...BELIRSIZ, kendi: false }), TASLAK('t3', '07ABC12', null)];
   await sayfa.evaluate(() => taslakEkraniAc());
   await sayfa.waitForFunction(() => document.querySelectorAll('.taslak-kart').length === 3);
-  ok('(S) düğme yalnız işareti KENDİSİNE ait taslakta', await kart(0).locator('[data-gonderildi-say]').count() === 1 && await kart(1).locator('[data-gonderildi-say]').count() === 0 && await kart(2).locator('[data-gonderildi-say]').count() === 0);
+  ok('(S) düğme yalnız işareti KENDİSİNE ait taslakta', await kart(0).locator('[data-gonderildi-say]').count() === 1 && await kart(1).locator('.tk-belirsiz').count() === 1 && await kart(1).locator('.tk-belirsiz button').count() === 0 && await kart(2).locator('[data-gonderildi-say]').count() === 0);
   await sayfa.evaluate(() => document.body.classList.add('icx-belirsiz_gonderildi'));
   ok('(S) yetkisi olmayan rolde düğme görünmez', !(await kart(0).locator('[data-gonderildi-say]').isVisible()));
   await sayfa.evaluate(() => document.body.classList.remove('icx-belirsiz_gonderildi'));

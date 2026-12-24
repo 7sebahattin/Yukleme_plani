@@ -740,6 +740,10 @@ try {
         beyan_hks_taslak_isaretle((string)($g['id'] ?? ''), 'silindi',
           ['hata_metni' => 'Taslak Hal Kayıt ekranından silindi.']);
       }
+      if ($st->rowCount() > 0) {
+        try { hks_belirsiz_taslak_silindi($fid, (string)($g['id'] ?? ''), date('Y-m-d')); }
+        catch (Throwable $e) { error_log('[hks] belirsiz işaret güncellenemedi: ' . get_class($e)); }
+      }
       hks_json_cikti(['tamam' => true]);
     }
     // v417: kullanıcı HKS'te (hks.hal.gov.tr / Bildirim Sorgulama) kontrol edip belirsiz
@@ -754,7 +758,8 @@ try {
       if (!$__is) hks_json_cikti(['hata' => 'İşaret bulunamadı (süresi dolmuş ya da zaten kapatılmış olabilir).'], 404);
       // Aynı taslağın farklı günlerdeki denemeleri birlikte kapanır (kartta tek uyarı görünür).
       foreach ($__liste as $__m) {
-        if ($__m['id'] === $__is['id'] || (string)($__m['taslakId'] ?? '') === (string)($__is['taslakId'] ?? '')) {
+        $__sahip = (string)($__m['taslakId'] ?? '');
+        if ($__m['id'] === $__is['id'] || ($__sahip === (string)($__is['taslakId'] ?? '') && strpos($__sahip, '*') === false)) {
           hks_belirsiz_temizle_anahtar((string)$__m['anahtar']);
         }
       }

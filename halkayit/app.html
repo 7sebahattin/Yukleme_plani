@@ -5488,11 +5488,14 @@ async function taslakEkraniAc() {
           (t.partiNo ? `<span class="tk-parti" title="Parti No">Parti: ${eHtml(t.partiNo)}</span>` : '') + (t.ayniPlakaBugun > 0
           ? `<span class="tk-uyari">⚠ Bugün bu plakaya ${Number(t.ayniPlakaBugun)} gönderim yapıldı</span>` : '') +
           (t.belirsizGonderim
-            ? `<span class="tk-uyari tk-belirsiz" role="alert"><span class="tk-belirsiz-metin">⚠ Önceki gönderim belirsiz — HKS'te kontrol edilecek</span>` +
-              `<button type="button" class="tk-belirsiz-kapat" data-belirsiz-kapat="${eHtml(t.belirsizGonderim.isaretId)}" ` +
-              `title="HKS'te kontrol ettiniz mi? İşareti kaldırır; gönderim yapmaz">HKS'te kontrol ettim</button>` +
+            ? `<span class="tk-uyari tk-belirsiz" role="alert"><span class="tk-belirsiz-metin">⚠ ${t.belirsizGonderim.kendi
+                ? "Önceki gönderim belirsiz — HKS'te kontrol edilecek"
+                : "Aynı plakalı başka taslağın gönderimi belirsiz — HKS'te kontrol edilecek"}</span>` +
+              // İşaret başka taslağınsa düğme yok: kapatmak O taslağın uyarısını kaldırırdı.
               (t.belirsizGonderim.kendi
-                ? `<button type="button" class="tk-belirsiz-kapat tk-gonderildi-say" data-gonderildi-say="${eHtml(t.id)}" ` +
+                ? `<button type="button" class="tk-belirsiz-kapat" data-belirsiz-kapat="${eHtml(t.belirsizGonderim.isaretId)}" ` +
+                  `title="HKS'te kontrol ettiniz mi? İşareti kaldırır; gönderim yapmaz">HKS'te kontrol ettim</button>` +
+                  `<button type="button" class="tk-belirsiz-kapat tk-gonderildi-say" data-gonderildi-say="${eHtml(t.id)}" ` +
                   `title="Künye HKS'te oluştuysa taslağı kapatıp Gönderilenler'e yazar; HKS'e bildirim göndermez">Gönderildi say</button>` : '') +
               `</span>` : '')) +
         _satir('', (t.ortak.yurtIci ? '🏠' : '🌍') + ' Ülke', _ulke) +

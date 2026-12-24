@@ -26,7 +26,8 @@
 // v699 — İŞARET TASLAĞA AİTTİR: taslak durduğu sürece SÜRESİZ geçerlidir ve yalnız o taslak
 // sonuçlanınca (başarılı gönderim · "Gönderildi say" · elle kapatma) silinir; Düzenle'de yeni
 // taslağa taşınır. AYNI plakalı başka taslaklar da ek güvenlik olarak kontrol edilir, ama yalnız
-// işaret gününü izleyen günün sonuna kadar (silinip yeniden açılan taslak bu yolla yakalanır).
+// işaret gününü izleyen günün sonuna kadar. Taslak SİLİNİRSE işarete silinme günü yazılır ve süre
+// o günden sayılır (silinip yeniden açılan taslak bu yolla yakalanır).
 // İşarette TC / doğum tarihi / cep / şifre YOKTUR; hata metninden uzun rakam
 // dizileri de temizlenir.
 //
@@ -57,7 +58,7 @@ function hks_belirsiz_anahtar($firmaId, $plaka, $belgeNo, string $gun, $taslakId
 }
 
 // Taslağı duran işaret süresiz geçerlidir ($canli = {taslakId: true}); taslağı olmayan işaret,
-// işaretlendiği günü izleyen günün sonuna kadar (gece yarısı geçişini kapsar).
+// silindiği (bilinmiyorsa işaretlendiği) günü izleyen günün sonuna kadar.
 function hks_belirsiz_gecerli_mi($isaret, string $bugun, array $canli = []): bool {
   if (!is_array($isaret) || empty($isaret['gun']) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$isaret['gun'])) return false;
   if (isset($canli[(string)($isaret['taslakId'] ?? '')])) return true;
@@ -65,7 +66,7 @@ function hks_belirsiz_gecerli_mi($isaret, string $bugun, array $canli = []): boo
 }
 
 function hks_belirsiz_suresi_var(array $isaret, string $bugun): bool {
-  return $bugun <= date('Y-m-d', strtotime((string)($isaret['gun'] ?? '1970-01-01') . ' +1 day'));
+  return $bugun <= date('Y-m-d', strtotime((string)($isaret['silindi'] ?? $isaret['gun'] ?? '1970-01-01') . ' +1 day'));
 }
 
 // Firmanın duran taslakları {taslakId: true} (yalnız SELECT). $ek: gönderim için sahiplenilmiş
@@ -92,6 +93,12 @@ function hks_belirsiz_metin($s, int $uzunluk = 200): string {
   return function_exists('mb_substr') ? mb_substr($s, 0, $uzunluk, 'UTF-8') : substr($s, 0, $uzunluk);
 }
 
+// Makine kimliği / belge no / künye no: hks_belirsiz_metin'in uzun rakam maskesi UYGULANMAZ
+// (taslak id'si 13, künye no 19 hanedir; maskelenirse eşleşmez). Yalnız güvenli karakterler kalır.
+function hks_belirsiz_kimlik($s, int $uzunluk = 40): string {
+  return mb_substr(preg_replace('/[^\p{L}\p{N}_.\/ \-]/u', '', is_scalar($s) ? mb_scrub((string)$s, 'UTF-8') : ''), 0, $uzunluk, 'UTF-8');
+}
+
 // "Kesin gönderilmedi" = isteğin HKS'e hiç ulaşamadığı bağlantı hataları
 // (cURL 6 DNS, 7 bağlanamadı, 35 TLS el sıkışması, 60 sertifika). Başka HER ŞEY
 // (28 zaman aşımı, 52/56 yanıt kesildi, HTTP 5xx, bilinmeyen) BELİRSİZ sayılır.
@@ -113,9 +120,9 @@ function hks_belirsiz_isaretle($firmaId, $taslakId, $plaka, $belgeNo, $toplamKg,
     'id' => (is_array($onceki) && !empty($onceki['id'])) ? (string)$onceki['id'] : 'bg' . bin2hex(random_bytes(6)),
     'anahtar' => $anahtar,
     'pk' => hks_belirsiz_plaka_anahtari($plaka, $belgeNo),
-    'taslakId' => hks_belirsiz_metin($taslakId, 40),
+    'taslakId' => hks_belirsiz_kimlik($taslakId),
     'plaka' => hks_belirsiz_metin($plaka, 20),
-    'belgeNo' => hks_belirsiz_metin($belgeNo, 40),
+    'belgeNo' => hks_belirsiz_kimlik($belgeNo, 60),
     'gun' => $gun,
     'zaman' => (is_array($onceki) && !empty($onceki['zaman'])) ? (string)$onceki['zaman'] : ($simdi ?: date('Y-m-d H:i:s')),
     'kg' => round((float)$toplamKg, 3),
@@ -147,11 +154,20 @@ function hks_belirsiz_liste_firma($firmaId, string $bugun, array $canli = []): a
   return $out;
 }
 
-// İşaret bu taslağın KENDİSİNE mi ait? Kendi taslakId'si ya da taslağı artık durmayan (silinip
-// yeniden oluşturulmuş) aynı plakalı işaret. Başka DURAN taslağın işareti ait değildir.
-function hks_belirsiz_kendi_mi(array $isaret, string $taslakId, array $canli): bool {
+// İşaret bu taslağın KENDİSİNE mi ait? Kendi taslakId'si ya da taslağı SİLİNMİŞ aynı plakalı işaret.
+// Satırın tabloda görünmemesi yetmez: gönderim sürerken taslak geçici olarak tablodan çıkar.
+// v699 öncesi işaretlerde taslakId maskeliydi ('t***'): sahibi bilinemez, eskisi gibi plakaya bakılır.
+function hks_belirsiz_kendi_mi(array $isaret, string $taslakId): bool {
   $sahip = (string)($isaret['taslakId'] ?? '');
-  return $sahip === $taslakId || !isset($canli[$sahip]);
+  return $sahip === $taslakId || !empty($isaret['silindi']) || strpos($sahip, '*') !== false;
+}
+
+// Taslak silindi → işaretlerine silinme günü yazılır (süre bu günden işler).
+function hks_belirsiz_taslak_silindi($firmaId, string $taslakId, string $bugun): void {
+  if ($taslakId === '') return;
+  foreach (hks_kv_onekli(hks_belirsiz_firma_onek($firmaId)) as $anahtar => $k) {
+    if (is_array($k) && (string)($k['taslakId'] ?? '') === $taslakId) hks_kv_yaz((string)$anahtar, ['silindi' => $bugun] + $k);
+  }
 }
 
 // Bu taslağın gönderiminde bakılacak işaretler: önce kendi işaretleri (plaka sonradan değişse de,
@@ -162,7 +178,7 @@ function hks_belirsiz_taslak_isaretleri(array $liste, string $taslakId, $plaka, 
   foreach ($liste as $m) {
     if ((string)($m['taslakId'] ?? '') === $taslakId) { $kendi[] = $m + ['kendi' => true]; continue; }
     if ($pk === '' || ($m['pk'] ?? '') !== $pk || !hks_belirsiz_suresi_var($m, $bugun)) continue;
-    $k = hks_belirsiz_kendi_mi($m, $taslakId, $canli);
+    $k = hks_belirsiz_kendi_mi($m, $taslakId);
     if ($k) $kendi[] = $m + ['kendi' => true]; else $diger[] = $m + ['kendi' => false];
   }
   $yeni = fn($a, $b) => strcmp((string)$b['zaman'], (string)$a['zaman']);
@@ -228,14 +244,13 @@ function hks_belirsiz_tasi($firmaId, string $eskiId, string $yeniId): int {
   return $n;
 }
 
-// Taslağı kalmamış ve en az 7 gün geçmiş yetim işaretleri siler. 7 gün payı: o an gönderim için
-// sahiplenilmiş (tabloda geçici olarak görünmeyen) taslağın işareti yanlışlıkla silinmesin.
+// Yetim işaretleri siler: taslağı silinmişse 7 gün sonra; silindiği kayıtlı değilse 60 gün sonra
+// (o an gönderilen, tabloda geçici görünmeyen taslağın işareti yanlışlıkla silinmesin).
 function hks_belirsiz_temizle_eskiler($firmaId, string $bugun, array $canli = []): int {
   $n = 0;
-  $sinir = hks_belirsiz_gun_oncesi($bugun, 7);
   foreach (hks_kv_onekli(hks_belirsiz_firma_onek($firmaId)) as $anahtar => $k) {
     if (hks_belirsiz_gecerli_mi($k, $bugun, $canli)) continue;
-    if (is_array($k) && (string)($k['gun'] ?? '') > $sinir) continue;
+    if (is_array($k) && (string)($k['silindi'] ?? $k['gun'] ?? '') > hks_belirsiz_gun_oncesi($bugun, empty($k['silindi']) ? 60 : 7)) continue;
     hks_belirsiz_temizle_anahtar((string)$anahtar); $n++;
   }
   return $n;
@@ -283,7 +298,7 @@ function hks_belirsiz_fazla_kunyeler(array $hksKunyeler, array $bilinenNolari): 
     if ($n === '' || isset($bil[$n]) || isset($gorulen[$n])) continue;
     $gorulen[$n] = true;
     $out[] = [
-      'kunyeNo' => hks_belirsiz_metin($r['kunyeNo'] ?? '', 30),
+      'kunyeNo' => hks_belirsiz_kimlik($r['kunyeNo'] ?? '', 30),
       'urun' => hks_belirsiz_metin($r['urun'] ?? '', 60),
       'miktar' => (float)($r['miktar'] ?? 0),
       'birim' => hks_belirsiz_metin($r['birim'] ?? 'Kg', 10),
@@ -351,8 +366,8 @@ function hks_belirsiz_audit(string $action, string $firmaId, array $isaretler, a
     $m = $isaretler[0] ?? [];
     $p = (string)($m['plaka'] ?? '');
     $payload = [
-      'isaret_id' => hks_belirsiz_metin($m['id'] ?? '', 30),
-      'firma_id' => hks_belirsiz_metin($firmaId, 60),
+      'isaret_id' => hks_belirsiz_kimlik($m['id'] ?? '', 30),
+      'firma_id' => hks_belirsiz_kimlik($firmaId, 60),
       'plaka_son3' => substr(preg_replace('/[^0-9A-Z]/', '', strtoupper($p)), -3),
       'gun' => hks_belirsiz_metin($m['gun'] ?? '', 10),
     ];
