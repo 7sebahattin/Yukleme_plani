@@ -7,16 +7,16 @@
 // - Çalıştırılabilen SQL YALNIZ SEBO_YAZMA_SQL sabitindeki deyimlerdir (ad ile seçilir; serbest SQL yolu YOK):
 //   belge no (SEBO'nun PARAMS sayacından; sayaç aynı transaction'da 1 ilerletilir), REF ayırma (GEN_ID — SEBO'nun BEFORE INSERT tetikleyicisi verilen REF'i korur),
 //   başlık + detay INSERT, belge no çakışma sayımı. DDL YOK; UPDATE yalnız kayıt düzeltmede (aşağıda) ve belge no sayacında;
-//   tek DELETE yüklemeden çıkan paletin yükleme satırıdır (yk_satir_sil).
+//   DELETE yalnız belgeden çıkan satır içindir: yük satırı (yk_satir_sil), düzeltilen stok giriş / transfer fişinin satırı (sg_satir_sil, tr_satir_sil).
 // - Kayıt düzeltme (SeboDuzeltYazici; ajan 1.16.0): var olan kaydın yalnız SEBO_DUZELTME_TANIM'daki alanları, tek sabit UPDATE ile.
 //   Kayıt tx İÇİNDE kilitlenip yeniden okunur; değişen alanın eski değeri SEBO'da artık farklıysa YAZILMAZ (çakışma, kalıcı hata).
 // - Araç yükleme (SeboYuklemeYazici): satırlar ÖNCE (BELGE_REF = ayrılan REF), başlık SONRA eklenir; böylece SEBO'nun KENDİ
 //   AFTER INSERT tetikleyicisi (IHRACATYUKLEME_AI0 → yuklemedenpaletisaretle) palet fişlerine YUKLEME_REF'i işaretler ve GUNCE'ye
 //   'AY' satırı yazar — SEBO uygulamasının yaptığıyla aynı sonuç; biz UPDATE çalıştırmayız. Palet fişleri tx İÇİNDE yeniden
 //   okunur (var mı, iptal mi, başka yüklemede mi, değerler yükle aynı mı); yazdıktan sonra çift kullanım ve işaret sayılır.
-// - Stok giriş fişi (SeboStokGirisYazici; ajan 1.20.0): yeni fiş (satırlar + başlık) ve iptal (USER_ACT = 'İptal'). Cari hareketini ve GUNCE satırını SEBO'nun
+// - Stok giriş fişi (SeboStokGirisYazici; ajan 1.20.0): yeni fiş (satırlar + başlık), düzeltme (1.22.0) ve iptal (USER_ACT = 'İptal'). Cari hareketini ve GUNCE satırını SEBO'nun
 //   KENDİ tetikleyicileri yazar / siler; CARIHAREKET ve KASAHAREKET'e hiçbir yazıcı dokunmaz.
-// - Transfer fişi (SeboTransferYazici; ajan 1.21.0): yeni fiş ve iptal; cari / kasa etkisi yoktur, GUNCE 'TR' satırını SEBO'nun tetikleyicisi yazar.
+// - Transfer fişi (SeboTransferYazici; ajan 1.21.0): yeni fiş, düzeltme (1.22.0) ve iptal; cari / kasa etkisi yoktur, GUNCE 'TR' satırını SEBO'nun tetikleyicisi yazar.
 // - Yazmadan önce sayaç denetimi (sayacDenetle, salt okuma): üreteç tablosunun en büyük REF'inin gerisindeyse yazılmaz (kalıcı hata).
 // - Tek fiş = tek Firebird transaction: başlık + tüm detaylar birlikte commit edilir ya da hiçbiri (yarım kayıt yok).
 // - REF commit'ten ÖNCE ayrılır ve siteye bildirilir (çağıranın işi): commit yanıtı kaybolursa REF ile SEBO'da ARANIR,
@@ -76,7 +76,7 @@ const SEBO_YAZMA_SQL = [
     'palet_duzelt_guncelle' => 'UPDATE IHRACATPALET SET TARIH = ?, PARTI_NO = ?, CARI_REF = ?, PALET_REF = ?, PLT_DARA = ?, ACIKLAMA = ?, ACIKLAMA2 = ?,'
                              . ' USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     'palet_duzelt_iptal'    => 'UPDATE IHRACATPALET SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
-    // --- Araç yüklemesine palet ekleme / çıkarma, yükleme iptali (SeboYuklemePaletYazici; ajan 1.18.0). Tek DELETE budur: yüklemeden çıkan
+    // --- Araç yüklemesine palet ekleme / çıkarma, yükleme iptali (SeboYuklemePaletYazici; ajan 1.18.0). Tek DELETE'i yüklemeden çıkan
     //     paletin yükleme satırı (palet fişi SİLİNMEZ). Satır silinince SEBO tetikleyicisi (_BD0) o paletin YUKLEME_REF'ini boşaltır; ardından
     //     başlık UPDATE'i kalan satırların paletlerini yeniden işaretler. İptalde satırları SEBO'nun KENDİ tetikleyicisi siler.
     'yk_satirlar'           => 'SELECT REF, PALETFISI_REF, SATIR_NO, ADET, DARALI, DARA, SAFI FROM IHRACATYUKLEMEDETAY WHERE BELGE_REF = ? ORDER BY SATIR_NO, REF WITH LOCK',
@@ -116,7 +116,7 @@ const SEBO_YAZMA_SQL = [
     'kart_palet_ayni_isim'  => "SELECT FIRST 1 REF, '' AS KODU FROM PALETTANIM WHERE ADI = ? AND REF <> ?",
     'kart_palet_ref_ayir'   => 'SELECT GEN_ID(GEN_PALETTANIM, 1) AS R FROM RDB$DATABASE',
     'kart_palet_ekle'       => 'INSERT INTO PALETTANIM (REF, ADI, AGIRLIK, YABANCI_ADI, PASIF) VALUES (?, ?, ?, ?, ?)',
-    // --- Stok giriş fişi (SeboStokGirisYazici; ajan 1.20.0): yeni fiş ve iptal. Cari hareketi (CARIHAREKET, alacak) ve GUNCE 'SG' satırını SEBO'nun
+    // --- Stok giriş fişi (SeboStokGirisYazici; ajan 1.20.0): yeni fiş, düzeltme ve iptal. Cari hareketi (CARIHAREKET, alacak) ve GUNCE 'SG' satırını SEBO'nun
     //     tetikleyicisi yazar; iptalde satırları ve cari hareketini yine SEBO siler. Sabit değerler programın kendi yeni fişiyle aynıdır (kopyadaki 443 fiş).
     'sg_belge_max_sube' => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM STOKGIRISFISI WHERE SUBE_REF = ?',
     'sg_belge_max_tum'  => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM STOKGIRISFISI',
