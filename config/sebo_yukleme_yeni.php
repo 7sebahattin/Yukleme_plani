@@ -211,14 +211,15 @@ function sebo_yn_sonuc(PDO $pdo, int $gonderimId): void
 
 /**
  * SEBO aynasına gelen yüklemeler: fiş SEBO yüklemesinin başlık kaydı olur (sebo_yukleme_kayit), palet kilitleri SEBO kilidine geçer
- * (yüklemeden önceki durum korunur), yerel bağ satırları kalkar. Telefon SEBO'ya ayrı düzeltme olarak gider (yükleme ekleme yükünde yok).
+ * (yüklemeden önceki durum korunur), yerel bağ satırları kalkar. SEBO'da hemen iptal edilmiş yükleme de devredilir: kilit eşitleme
+ * paletlerini serbest bırakır, yoksa fiş bizde kilitli kalırdı. Bir fişin hatası ötekileri ve kilit eşitlemeyi durdurmaz. Telefon SEBO'ya ayrı düzeltme olarak gider (yükleme ekleme yükünde yok).
  * @return int devredilen fiş sayısı
  */
 function sebo_yn_devret(PDO $pdo): int
 {
     if (!sebo_yn_hazir($pdo) || !sebo_yukleme_hazir($pdo)) return 0;
     $st = $pdo->query('SELECT k.loading_record_id AS rid, k.sebo_ref, y.belge_no, r.telefon, g.gonderen_id FROM `' . YY_KAYIT . '` k
-        JOIN sebo_yukleme_fisleri y ON y.sebo_ref = k.sebo_ref AND y.silindi = 0 AND y.iptal = 0
+        JOIN sebo_yukleme_fisleri y ON y.sebo_ref = k.sebo_ref
         JOIN loading_records r ON r.id = k.loading_record_id
         JOIN sebo_yukleme_yeni n ON n.loading_record_id = k.loading_record_id
         JOIN sebo_yukleme_gonderimleri g ON g.id = n.gonderim_id AND g.sebo_ref = k.sebo_ref
@@ -243,7 +244,8 @@ function sebo_yn_devret(PDO $pdo): int
             $pdo->commit();
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            throw $e;
+            error_log('[sebo_yn_devret] ' . $rid . ' → ' . $ref . ': ' . $e->getMessage());
+            continue;
         }
         $n++;
         if (function_exists('audit_log_event')) audit_log_event('sebo_devir', 'records', $rid, null, ['sebo_ref' => $ref]);

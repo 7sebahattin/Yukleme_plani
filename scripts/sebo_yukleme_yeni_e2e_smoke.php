@@ -159,6 +159,16 @@ ok('sonuç yanıtı kaybolsa da yükleme SEBO aynasından gelince devredilir', s
 $ajan->tur(); $ajan->tur(); $ajan->tur();
 ok('yeniden gönderildi, kayıp yanıt çift yükleme açmaz, devredildi', $fb("SELECT COUNT(*) AS N FROM IHRACATYUKLEME WHERE PARTI_NO = 'YÜK-4'")[0]['N'] == 1 && syk_sebo_ref($db, $y4) !== null && sebo_yn_hatalar($db, 1) === [], $goster([sebo_yn_fis($db, $y4)['durum'] ?? null, array_slice($loglar, -5)]));
 
+$g = $ac([103], ['parti_no' => 'YÜK-6', 'telefon' => '']);
+$y6 = $sonYuk();
+$db->exec("CREATE TRIGGER t_devir_engel BEFORE INSERT ON sebo_yukleme_kayit BEGIN SELECT RAISE(ABORT, 'deneme'); END");
+$ajan->tur(); $ajan->tur();
+ok('devir hatası köprüyü ve kilit eşitlemeyi durdurmaz; fiş beklerken düzenlenemez', yy_baslik_mi($db, $y6) && sebo_yn_engel($db, $y6) !== null && $durum(103) === 'yuklendi', $goster(array_slice($loglar, -4)));
+$fb("UPDATE IHRACATYUKLEME SET USER_ACT = 'İptal' WHERE PARTI_NO = 'YÜK-6'");
+$db->exec('DROP TRIGGER t_devir_engel');
+$ajan->tur(); $ajan->tur();
+ok('devredilmeden SEBO\'da iptal edilen yükleme bizde kilitli kalmaz', !yy_baslik_mi($db, $y6) && $durum(103) !== 'yuklendi', $goster([$durum(103), array_slice($loglar, -4)]));
+
 echo "\n=== 6. Sınır ve kapatma ===\n";
 sebo_gonderim_ayar_kaydet($db, ['gunluk_sinir' => '1'], 1);
 $g = $ac([103], ['parti_no' => 'YÜK-5', 'telefon' => '']);

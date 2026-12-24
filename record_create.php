@@ -8,7 +8,7 @@ require_once __DIR__ . '/config/calc.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
 require_once __DIR__ . '/config/yp_sebo_form.php';
-require_once __DIR__ . '/config/sebo_kopru_core.php';   // v708: yeni yükleme SEBO'ya da yazılır
+require_once __DIR__ . '/config/sebo_kopru_core.php';
 $auth_user = require_login();
 require_perm('records.loading.create');
 
