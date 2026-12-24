@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// ihracat_maliyet.php — Operasyon › İhracat ve Maliyet (v709): SEBO "İhracat Faturası / Maliyet" ekranının ikizi. YALNIZ GET.
+// ihracat_maliyet.php — Operasyon › İhracat ve Maliyet (v710): SEBO "İhracat Faturası / Maliyet" ekranının ikizi. YALNIZ GET.
 //   ?sekme=faturalar (varsayılan) SEBO'daki ihracat faturaları: özet kartları, süzgeç, tüm satır tıklanır (telefonda kart)
 //                                 süzgeç ?bas=&bit= (varsayılan son 30 gün) · ?belge= · ?fatura= · ?cari= · ?takip= · ?doviz= · ?maliyetsiz=1 · ?silinen=1 · ?sayfa=
 //   ?sekme=yuklemeler&bas=        faturası kesilmemiş araç yüklemeleri → "Fatura aç" (yerel taslak)

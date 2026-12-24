@@ -4,7 +4,7 @@ SEBO araç yüklemesinden **yerel** ihracat faturası + maliyet taslağı hazır
 (çözümleme: `docs/SEBO_MALIYET_COZUMLEME.md`). **SEBO'ya hiçbir şey yazmaz**; fatura/maliyet gönderimi adım 4'tür (ayrı GO, anahtar kapalı).
 Eski Maliyet modülüne (`maliyet*.php`) dokunulmaz — bu sayfa SEBO yapısına göre baştan tasarlandı.
 
-> **v709:** ekran artık **Operasyon › İhracat ve Maliyet** (`ihracat_maliyet.php`, çekirdek `config/ihracat_maliyet_core.php`).
+> **v710:** ekran artık **Operasyon › İhracat ve Maliyet** (`ihracat_maliyet.php`, çekirdek `config/ihracat_maliyet_core.php`).
 > `sebo_fatura_hazirla.php` ve `sebo_ihracat_faturalari.php` 302 ile oraya yönlenir (`?id=N` → `?taslak=N`, `?sekme=yuklemeler` aynı, `?ref=N` aynı).
 > Yeni: SEBO'daki faturada **Düzenle** → yerel düzeltme taslağı (`sebo_ref` dolu; yüklemeden yeniden hesaplanmaz), E · Özel maliyet grubu,
 > taslakta satır başına kg maliyeti, K/Z KDV dahil. Kaydet ucu ve tablolar aynı. Test: `scripts/ihracat_maliyet_smoke.php`.

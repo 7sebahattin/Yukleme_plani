@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// sebo_fatura_hazirla_kaydet.php — İhracat ve Maliyet taslakları (v709; eski adı SEBO Fatura Hazırlama): TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
+// sebo_fatura_hazirla_kaydet.php — İhracat ve Maliyet taslakları (v710; eski adı SEBO Fatura Hazırlama): TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
 // Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → sayfa kapısı → şema kapısı → işleme göre kapı.
 // İşlemler (`islem`):
 //   olustur (create)                          — yüklemeden taslak hazırla

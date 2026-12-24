@@ -597,8 +597,9 @@ ok('ajan: Firebird\'e kendi yazma yolu yok (exec/beginTransaction/DML metni yaln
 $okuKod = $kod('config/sebo_firebird.php');
 ok('okuma adaptörü (sebo_firebird.php): yazma yolu yok', !preg_match('/->(exec|beginTransaction|commit)\s*\(/', $okuKod) && !preg_match('/\b(INSERT\s+INTO|UPDATE\s+[A-Z_]+\s+SET|DELETE\s+FROM)\b/i', $okuKod));
 $yazKod = $kod('config/sebo_firebird_yazici.php');
-ok('yazıcı: DELETE / DDL / EXECUTE yok; UPDATE yalnız belge no sayacı (PARAMS) + düzeltme (araç yükleme başlığı, palet fişi satırı + başlığı); INSERT yalnız IHRACATPALET + IHRACATPALETDETAY + IHRACATYUKLEMEDETAY + IHRACATYUKLEME', !preg_match('/\b(DELETE\s+FROM|CREATE|ALTER|DROP|RECREATE|EXECUTE\s+(PROCEDURE|BLOCK)|GRANT|REVOKE)\b/i', $yazKod)
-    && preg_match_all('/UPDATE\s+([A-Z_]+)\s+SET/', $yazKod, $u) === 5 && $u[1] === ['PARAMS', 'IHRACATYUKLEME', 'IHRACATPALETDETAY', 'IHRACATPALET', 'IHRACATPALET']
+ok('yazıcı: DDL / EXECUTE yok; tek DELETE yüklemeden çıkan paletin satırı; UPDATE yalnız belge no sayacı (PARAMS) + düzeltme (araç yükleme başlığı, palet fişi satırı + başlığı); INSERT yalnız IHRACATPALET + IHRACATPALETDETAY + IHRACATYUKLEMEDETAY + IHRACATYUKLEME', !preg_match('/\b(CREATE|ALTER|DROP|RECREATE|EXECUTE\s+(PROCEDURE|BLOCK)|GRANT|REVOKE)\b/i', $yazKod)
+    && preg_match_all('/DELETE\s+FROM\s+[^\']*/i', $yazKod, $sl) === 1 && $sl[0][0] === 'DELETE FROM IHRACATYUKLEMEDETAY WHERE REF = ? AND BELGE_REF = ?'
+    && preg_match_all('/UPDATE\s+([A-Z_]+)\s+SET/', $yazKod, $u) === 7 && $u[1] === ['PARAMS', 'IHRACATYUKLEME', 'IHRACATPALETDETAY', 'IHRACATPALET', 'IHRACATPALET', 'IHRACATYUKLEME', 'IHRACATYUKLEME']
     && preg_match_all('/INSERT\s+INTO\s+([A-Z_]+)/i', $yazKod, $m) === 4 && array_map('strtoupper', $m[1]) === ['IHRACATPALET', 'IHRACATPALETDETAY', 'IHRACATYUKLEMEDETAY', 'IHRACATYUKLEME']);
 ok('yazıcı: SQL yalnız SEBO_YAZMA_SQL sabitinden (prepare tek yerde, dışarıdan SQL almaz)', substr_count($yazKod, '->prepare(') === 1 && str_contains($yazKod, 'SEBO_YAZMA_SQL[$ad]') && !str_contains($yazKod, '->query('));
 ok('ajan: yalnız CLI', str_contains($kod('tools/sebo_kopru/kopru_lib.php'), "PHP_SAPI !== 'cli'") && str_contains($kod('tools/sebo_kopru/ajan.php'), "PHP_SAPI !== 'cli'"));

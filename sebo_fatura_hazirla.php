@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// sebo_fatura_hazirla.php — v709'ten beri Operasyon › İhracat ve Maliyet'e (ihracat_maliyet.php) taşındı.
+// sebo_fatura_hazirla.php — v710'ten beri Operasyon › İhracat ve Maliyet'e (ihracat_maliyet.php) taşındı.
 // Eski bağlantılar kırılmasın diye yönlendirir: ?id=N → ?taslak=N · ?sekme=yuklemeler(&bas=) → aynı · diğer → ?sekme=taslaklar.
 // Kapı aynı: Roller › muhasebe.sebo_fatura_hazirla.read (VARSAYILAN KAPALI).
 // =========================================================

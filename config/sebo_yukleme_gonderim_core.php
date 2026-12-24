@@ -260,6 +260,38 @@ function sebo_yukleme_palet_adaylari(PDO $pdo, array $suz = [], int $haricId = 0
 // ---------------------------------------------------------------------------
 
 /**
+ * Palet fişlerinden SEBO yükleme satırları (yeni yükleme ve var olan yüklemeye ekleme ortak). Uymayan fişin nedeni $h'ye yazılır.
+ * @param list<int> $refler @param list<string> $h @return list<array<string,mixed>>
+ */
+function sebo_yukleme_detay_hazirla(PDO $pdo, array $refler, int $haricId, array &$h): array
+{
+    $oz = sebo_yukleme_palet_ozetleri($pdo, $refler);
+    $ayna = sebo_yukleme_aynada_kullanilan($pdo, $refler);
+    $yerel = sebo_yukleme_yerelde_kullanilan($pdo, $refler, $haricId);
+    $detay = [];
+    foreach ($refler as $r) {
+        $o = $oz[$r] ?? null;
+        $ad = 'Palet fişi ' . ($o !== null && $o['belge_no'] !== null ? (int)$o['belge_no'] : 'REF ' . $r);
+        if ($o === null) { $h[] = "$ad SEBO aynasında yok."; continue; }
+        if ((int)$o['silindi'] === 1 || (int)$o['iptal'] === 1) { $h[] = "$ad SEBO'da silinmiş ya da iptal."; continue; }
+        if ((int)($o['yukleme_ref'] ?? 0) !== 0 || isset($ayna[$r])) { $h[] = "$ad SEBO'da zaten bir araç yüklemesinde."; continue; }
+        if (isset($yerel[$r])) { $h[] = "$ad başka bir yükleme gönderiminde (#{$yerel[$r]}) kullanılıyor."; continue; }
+        if ((int)$o['n'] === 0) { $h[] = "$ad satırı yok."; continue; }
+        if ((int)$o['ns'] !== 1 || (int)$o['na'] !== 1 || abs((float)$o['amb_min'] - (float)$o['amb_max']) > 0.00001) { $h[] = "$ad birden çok ürün/ambalaj içeriyor."; continue; }
+        if (abs((float)$o['adet'] - round((float)$o['adet'])) > 0.00001 || abs((float)$o['darali'] - round((float)$o['darali'])) > 0.00001) {
+            $h[] = "$ad: adet ya da daralı tam sayı değil (SEBO yükleme satırı tam kg ister)."; continue;
+        }
+        if ($o['palet_ref'] === null || $o['plt_dara'] === null || $o['stok_ref'] === null || $o['ambalaj_ref'] === null || $o['amb_min'] === null) { $h[] = "$ad: palet/ürün/ambalaj bilgisi eksik."; continue; }
+        $detay[] = [
+            'paletfisi_ref' => $r, 'stok_ref' => (int)$o['stok_ref'], 'ambalaj_ref' => (int)$o['ambalaj_ref'], 'palet_ref' => (int)$o['palet_ref'],
+            'adet' => (int)round((float)$o['adet']), 'darali' => (int)round((float)$o['darali']),
+            'plt_dara' => number_format((float)$o['plt_dara'], 4, '.', ''), 'amb_dara' => number_format((float)$o['amb_min'], 4, '.', ''),
+        ];
+    }
+    return $detay;
+}
+
+/**
  * Taslağı SEBO yüküne çevirir; eksik/yanlış her şeyi listeler (varsayım YOK).
  * @param array{kayit:array<string,mixed>,paletler:list<int>} $t @return array{hatalar:list<string>,yuk:?array<string,mixed>}
  */
@@ -293,29 +325,7 @@ function sebo_yukleme_gonderim_hazirla(PDO $pdo, array $t, int $uid, array $ayar
     $refler = $t['paletler'];
     if (!$refler) $h[] = 'En az bir palet fişi seçin.';
     if (!sebo_palet_hazir($pdo)) $h[] = 'SEBO palet fişi aynası kurulmamış.';
-    $oz = sebo_yukleme_palet_ozetleri($pdo, $refler);
-    $ayna = sebo_yukleme_aynada_kullanilan($pdo, $refler);
-    $yerel = sebo_yukleme_yerelde_kullanilan($pdo, $refler, (int)$k['id']);
-    $detay = [];
-    foreach ($refler as $i => $r) {
-        $o = $oz[$r] ?? null;
-        $ad = 'Palet fişi ' . ($o !== null && $o['belge_no'] !== null ? (int)$o['belge_no'] : 'REF ' . $r);
-        if ($o === null) { $h[] = "$ad SEBO aynasında yok."; continue; }
-        if ((int)$o['silindi'] === 1 || (int)$o['iptal'] === 1) { $h[] = "$ad SEBO'da silinmiş ya da iptal."; continue; }
-        if ((int)($o['yukleme_ref'] ?? 0) !== 0 || isset($ayna[$r])) { $h[] = "$ad SEBO'da zaten bir araç yüklemesinde."; continue; }
-        if (isset($yerel[$r])) { $h[] = "$ad başka bir yükleme gönderiminde (#{$yerel[$r]}) kullanılıyor."; continue; }
-        if ((int)$o['n'] === 0) { $h[] = "$ad satırı yok."; continue; }
-        if ((int)$o['ns'] !== 1 || (int)$o['na'] !== 1 || abs((float)$o['amb_min'] - (float)$o['amb_max']) > 0.00001) { $h[] = "$ad birden çok ürün/ambalaj içeriyor."; continue; }
-        if (abs((float)$o['adet'] - round((float)$o['adet'])) > 0.00001 || abs((float)$o['darali'] - round((float)$o['darali'])) > 0.00001) {
-            $h[] = "$ad: adet ya da daralı tam sayı değil (SEBO yükleme satırı tam kg ister)."; continue;
-        }
-        if ($o['palet_ref'] === null || $o['plt_dara'] === null || $o['stok_ref'] === null || $o['ambalaj_ref'] === null || $o['amb_min'] === null) { $h[] = "$ad: palet/ürün/ambalaj bilgisi eksik."; continue; }
-        $detay[] = [
-            'paletfisi_ref' => $r, 'stok_ref' => (int)$o['stok_ref'], 'ambalaj_ref' => (int)$o['ambalaj_ref'], 'palet_ref' => (int)$o['palet_ref'],
-            'adet' => (int)round((float)$o['adet']), 'darali' => (int)round((float)$o['darali']),
-            'plt_dara' => number_format((float)$o['plt_dara'], 4, '.', ''), 'amb_dara' => number_format((float)$o['amb_min'], 4, '.', ''),
-        ];
-    }
+    $detay = sebo_yukleme_detay_hazirla($pdo, $refler, (int)$k['id'], $h);
     if ($h) return ['hatalar' => array_values(array_unique($h)), 'yuk' => null];
     try {
         $yuk = sebo_yukleme_yuk_dogrula(['baslik' => $baslik, 'detay' => $detay, 'belge_kapsam' => (string)$ayar['belge_kapsam']]);   // ajanla AYNI kural

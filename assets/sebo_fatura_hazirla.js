@@ -117,7 +117,7 @@
       var h3 = q(tr, 'satir_maliyet');
       if (h3) h3.textContent = para(yuvarla(yuvarla(tl, 4) * sf, 2));
     });
-    // İhracat ve Maliyet (v709): K/Z KDV dahil — Tutar (TL) = tutar × kur + KDV (oran form[data-kdv]; yeni taslakta boş → KDV yok)
+    // İhracat ve Maliyet (v710): K/Z KDV dahil — Tutar (TL) = tutar × kur + KDV (oran form[data-kdv]; yeni taslakta boş → KDV yok)
     var kdvOran = parseFloat(form.getAttribute('data-kdv'));
     var kdv = kurVar && !isNaN(kdvOran) ? yuvarla(tutarT * kdvOran / 100, 2) : null;
     var satisTl = kurVar ? tutarT * kur + (kdv || 0) : null;
