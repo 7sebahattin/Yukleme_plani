@@ -81,3 +81,7 @@ düzeltme ve iptal. Düzeltmede yalnız GUNCE'ye satır eklendi; iptalde detay s
 ## 2026-12-24 (v709, ajan 1.18.0)
 
 Test kopyasında 59 denetimin 59'u geçti. 10. bölüm: var olan yüklemeye palet ekleme / çıkarma, SEBO tetikleyicilerinin palet işaretleri, faturalı yüklemenin reddi ve yükleme iptali.
+
+## 2026-12-24 (v710, ajan 1.19.0)
+
+Test kopyasında 72 denetimin 72'si geçti. 11. bölüm: cari (müşteri, üretici), ürün, kasa ve palet kartının açılması ve düzeltilmesi, SEBO kodunun sayaçtan gelmesi, aynı ünvanla ikinci kartın reddi. SEBO yeni cari kart için `UYEDETAY` satırını kendi tetikleyicisiyle açar.

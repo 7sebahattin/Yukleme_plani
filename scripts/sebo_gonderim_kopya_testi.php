@@ -391,6 +391,43 @@ $ajan->tur();
 ok('iptal aynaya döndü', (int)$sql('SELECT iptal FROM sebo_yukleme_fisleri WHERE sebo_ref = ?', [$yRef])->fetchColumn() === 1);
 $ypYaz = null;
 
+echo "\n=== 11. Kartlar: yeni + düzeltme (v710) ===\n";
+$kYaz = static fn(string $m): SeboYazici => ajan_yazici($m, $fbAyar);
+$deg = static fn(array $yeni, array $eski = []): array => array_map(static fn($v, $a): array => ['eski' => $eski[$a] ?? '', 'yeni' => $v], $yeni, array_keys($yeni));
+$kYuk = static fn(string $m, int $id, int $tip, array $a): array => ['islem' => 'ekle', 'hedef_ref' => -$id, 'yerel_id' => $id, 'tip' => $tip, 'user_name' => $kul, 'degisen' => array_combine(array_keys($a), $deg($a))];
+$kTablo = ['kart_cari' => 'CARIKART', 'kart_stok' => 'STOKKART', 'kart_ambalaj' => 'AMBALAJTANIM', 'kart_palet' => 'PALETTANIM'];
+$say5 = $tabloSay();
+$bosAd = ['yabanci_adi' => 'KOPYA TEST', 'pasif' => '0'];
+$yeniK = [
+    ['kart_cari', 1, $cM = ['unvan' => 'KOPYA TESTİ MÜŞTERİ ŞĞIİ', 'vtck' => '', 'vergi_dairesi' => 'KUMLUCA', 'gsm' => '05320000000', 'e_posta' => 'ornek@example.com', 'adres1' => 'ADRES BİR', 'adres2' => '', 'pasif' => '0']],
+    ['kart_cari', 2, ['unvan' => 'KOPYA TESTİ ÜRETİCİ'] + $cM],
+    ['kart_stok', 0, ['adi' => 'KOPYA TESTİ ÜRÜN', 'gtip' => '070960', 'kdv' => '1', 'birim_ref' => 2] + $bosAd],
+    ['kart_ambalaj', 0, ['adi' => 'KOPYA TESTİ KASA', 'agirlik' => '1.35'] + $bosAd],
+    ['kart_palet', 0, ['adi' => 'KOPYA TESTİ PALET', 'agirlik' => '22.50'] + $bosAd],
+];
+foreach ($yeniK as $i => [$m, $tip, $a]) {
+    $T = $kTablo[$m];
+    $sr = $fb(["SELECT FIRST 1 * FROM $T" . ($m === 'kart_cari' ? " WHERE TIP_REF = $tip AND USER_ACT = 'Eklendi'" : ($m === 'kart_stok' ? ' WHERE TIP_REF = 1' : '')) . ' ORDER BY REF DESC'])[0] ?? [];
+    $rz = 0;
+    $h1 = $hata(function () use ($kYaz, $kYuk, $m, $i, $tip, $a, &$rz): void { $kYaz($m)->yaz($kYuk($m, 7000 + $i, $tip, $a), static function (int $r) use (&$rz): void { $rz = $r; }); });
+    $y = $fb(["SELECT * FROM $T WHERE REF = $rz"])[0] ?? [];
+    // Program kendi açtığı kartta hangi kolonu dolduruyorsa bizimki de dolu olmalı (boş kalan kolon program ekranında hata verebilir).
+    $bosKalan = array_keys(array_filter($sr, static fn($v, string $k): bool => $v !== null && trim((string)$v) !== '' && ($y[$k] ?? null) === null, ARRAY_FILTER_USE_BOTH));
+    ok("$m (tip $tip): gerçek şemada açıldı", $h1 === null && $rz > 0 && trim((string)($y['UNVANI'] ?? $y['ADI'] ?? '')) === ($a['unvan'] ?? $a['adi']), json_encode([$h1, $y], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    echo '       kod ' . trim((string)($y['KODU'] ?? '-')) . ' (önceki ' . trim((string)($sr['KODU'] ?? '-')) . ') · önceki kartta dolu, bizde NULL: ' . (implode(', ', $bosKalan) ?: 'yok') . "\n";
+    $isimA = isset($a['unvan']) ? 'unvan' : 'adi';
+    $h2 = $hata(fn() => $kYaz($m)->yaz(['hedef_ref' => $rz, 'belge_no' => min($rz, 999999), 'user_name' => $kul, 'degisen' => [$isimA => ['eski' => $a[$isimA], 'yeni' => $a[$isimA] . ' 2']]], static function (): void {}));
+    $y2 = $fb(["SELECT * FROM $T WHERE REF = $rz"])[0] ?? [];
+    $kor2 = ['UNVANI', 'ADI', 'USER_NAME', 'USER_ACT', 'USER_TIME'];
+    ok("$m: düzeltildi; diğer kolonlar aynı", $h2 === null && trim((string)($y2['UNVANI'] ?? $y2['ADI'])) === $a[$isimA] . ' 2' && $sil($y, $kor2) === $sil($y2, $kor2), json_encode([$h2, $y2], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+}
+$ayniIsim = trim((string)$fbTek('SELECT FIRST 1 UNVANI FROM CARIKART WHERE UNVANI IS NOT NULL ORDER BY REF'));
+ok('gerçek karttaki ünvanla ikinci kart açılmaz', str_contains((string)$hata(fn() => $kYaz('kart_cari')->yaz($kYuk('kart_cari', 7100, 1, ['unvan' => $ayniIsim] + $cM), static function (): void {})), 'aynı adlı'));
+$fark = array_diff_assoc($tabloSay(), $say5);
+ok('yalnız kart tabloları büyüdü (UYEDETAY satırını SEBO\'nun kendi tetikleyicisi açar)', array_diff(array_keys($fark), [...array_values($kTablo), 'UYEDETAY']) === [], json_encode($fark));
+$t = $ajan->tur();
+ok('yeni kartlar aynaya okundu (ek alanlarla)', str_contains((string)$sql("SELECT ek FROM sebo_kartlar WHERE tur = 'cari' AND ad = 'KOPYA TESTİ MÜŞTERİ ŞĞIİ 2'")->fetchColumn(), 'KUMLUCA'), json_encode($t['ozet']['kart'] ?? null));
+
 ok('kaynak dosya DEĞİŞMEDİ (hash aynı)', hash_file('sha256', $kaynakFdb) === $kaynakOz);
 $oku = null; $ajan = null;
 

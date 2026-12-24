@@ -414,6 +414,7 @@ function cari_detay_html(PDO $pdo, array $k, array $E, string $sekme = 'ekstre')
             . '<span>Eksik: ' . h(implode(', ', $ekl)) . '</span>'
             . '<button type="button" class="btn btn-sm" data-cr-modal="kart" data-duzenle="1">Düzenle</button></div>';
     }
+    if (function_exists('sebo_kart_durum_html')) $uyari .= sebo_kart_durum_html($pdo, 'cari', $k);   // v710
     // v629: üçüncü sekme "HKS Bildirim" (config/cari_hks.php; kapı cari_hks_can — Roller'de varsayılan kapalı)
     $hksVar = function_exists('cari_hks_can') && cari_hks_can();
     if ($sekme === 'hks' && !$hksVar) $sekme = 'ekstre';

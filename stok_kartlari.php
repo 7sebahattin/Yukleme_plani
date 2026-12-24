@@ -12,6 +12,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/stok_core.php';
 require_once __DIR__ . '/config/stok_ui.php';
+require_once __DIR__ . '/config/sebo_kart_yaz.php';   // v710: ayrıntıdaki SEBO durum satırı
 require_once __DIR__ . '/config/hizli_kart.php';      // v611 Faz 2: ortak Hızlı Ekle (stok türü)
 require_once __DIR__ . '/config/hizli_kart_ui.php';
 $auth_user = require_login();
