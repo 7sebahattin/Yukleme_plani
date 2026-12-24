@@ -187,7 +187,7 @@ $istek = static function (array $veri) use ($db, $anahtar): array {
     return sebo_kopru_istek($db, ['x-sebo-zaman' => (string)$z, 'x-sebo-sayac' => (string)$sayac, 'x-sebo-imza' => sebo_kopru_imza($anahtar, $z, $sayac, $govde)], $govde, $z, '127.0.0.1');
 };
 sebo_kopru_durum_ayarla($db, 'calis', false, 1);
-$nb = $istek(['islem' => 'nabiz', 'surum' => '1.16.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH_TEST.FDB']]);
+$nb = $istek(['islem' => 'nabiz', 'surum' => '1.17.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH_TEST.FDB']]);
 ok('nabız: yalnız yükleme açıkken de gönderim "açık" ve 1 bekleyen; modüller listesi', $nb['kod'] === 200 && $nb['yanit']['gonderim']['acik'] === true && (int)$nb['yanit']['gonderim']['bekleyen'] === 1
     && ($nb['yanit']['gonderim']['moduller'] ?? null) === [YK], json_encode($nb['yanit']['gonderim'] ?? null));
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH_TEST.FDB']);
@@ -397,7 +397,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
         SeboPaletYazici::dbAdi($fbAyar), $fabrika);
     $eskiAjan = new KopruAjani($anahtar, $eskiKaynak, $tasima, new AjanDurum($GEC . '/durum_eski.json'), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
         SeboPaletYazici::dbAdi($fbAyar), $fabrika);
-    ok('ajan sürümü 1.16.0', SEBO_AJAN_SURUM === '1.16.0');
+    ok('ajan sürümü 1.17.0', SEBO_AJAN_SURUM === '1.17.0');
 
     // Önceki bölümlerin bekleyen işleri temizlenir; ilk tur: aynalar (palet + yükleme) SEBO'dan okunur.
     $sql("UPDATE sebo_sync_jobs SET durum = 'iptal' WHERE durum IN ('kuyrukta', 'tekrar_dene', 'calisiyor', 'belirsiz')");
@@ -505,7 +505,8 @@ $cekirdek = $kod('config/sebo_yukleme_gonderim_core.php');
 ok('çekirdek: kapı TEK fonksiyon (sayfa izni + içerik anahtarı), taslak/gönder/sil audit yazar, metin tr_buyuk ile', str_contains($cekirdek, "sebo_gonderim_can() && function_exists('icerik_can') && icerik_can('sebo.yukleme_gonder')")
     && substr_count($cekirdek, 'audit_log_event(') >= 3 && str_contains($cekirdek, 'tr_buyuk($s)'));
 $yz = (string)file_get_contents($ROOT . '/config/sebo_firebird_yazici.php');
-ok('yükleme yazıcısı: SEBO palet fişine UPDATE YOK (işareti SEBO tetikleyicisi koyar); yalnız 2 INSERT', !preg_match('/UPDATE\s+IHRACATPALET/i', $yz)
+$ykSql = implode("\n", array_filter(SEBO_YAZMA_SQL, static fn(string $ad): bool => str_starts_with($ad, 'yk_') || str_starts_with($ad, 'yukleme_'), ARRAY_FILTER_USE_KEY));
+ok('yükleme yazıcısı: SEBO palet fişine UPDATE YOK (işareti SEBO tetikleyicisi koyar); yalnız 2 INSERT', $ykSql !== '' && !preg_match('/UPDATE\s+IHRACATPALET/i', $ykSql)
     && preg_match_all("/'yk_[a-z_]+'\s*=>\s*'INSERT INTO (IHRACATYUKLEMEDETAY|IHRACATYUKLEME) /", $yz) === 2);
 ok('paket: ajan + yazıcı + ortak dosya ajan paketinde; UI dosyası pakette YOK', isset(sebo_ajan_paket_dosyalari()['SeboKopru/program/lib/sebo_firebird_yazici.php'])
     && !array_filter(array_keys(sebo_ajan_paket_dosyalari()), fn($k) => str_contains($k, 'yukleme_gonderim')));

@@ -1,0 +1,61 @@
+# Gerçek SEBO programı: ekranlar, kurallar, sıra (2026-12-24)
+
+Kaynak: SEBO (Atlaspro) programının kendi menüsü ve palet fişi ekranı, `BOŞ.FDB` şeması (168 tablo, tetikleyiciler) ve test kopyasındaki
+kayıt sayıları. Yalnız okundu. Veritabanı Firebird 2.5'tir (ODS 11.2).
+
+## Kullanılan ekranlar ve önerilen yazma sırası
+
+| Sıra | SEBO ekranı | Tablo | Kayıt | Sitede |
+|---|---|---|---|---|
+| 1 | Palet Fişleri | IHRACATPALET / DETAY | 9192 | ayna + yeni fiş gönderimi (kapalı); düzeltme ve iptal gönderimi (v705, kapalı) |
+| 2 | Araç Yükleme Fişleri | IHRACATYUKLEME / DETAY | 583 | ayna + yeni yükleme gönderimi (kapalı) |
+| 3 | Cari, stok, palet, ambalaj kartları | CARIKART · STOKKART · PALETTANIM · AMBALAJTANIM | 251 · 123 · 23 · 28 | yalnız eşleme için okunur |
+| 4 | Stok Giriş, Transfer Fişleri | STOKGIRISFISI · TRANSFERFISI | 443 · 2 | ayna |
+| 5 | İhracat Faturası ve Maliyet | IHRACATFATURASI / DETAY / MALIYET | 571 | ayna + yerel taslak |
+| 6 | Alış, Satış Faturaları | ALISFATURASI · SATISFATURASI | 737 · 11 | ayna |
+| 7 | Kasa Fişleri | KASAHAREKET | 636 | ayna |
+| 8 | Çek Dekontu, Dövizli Cari Fiş | CEKDEKONT · DOVIZLIFISHAREKET | 54 · 47 | ayna |
+| 9 | Cari Dekont, Günlük Kurlar | CARIDEKONT · KURLAR | 6 · 524 | yok |
+
+Kaydı olmayan ekranlar: Senet, Pos, Mal Kabul, Kantar, Stok Çıkış, İrsaliye, Alınan Sipariş, Müstahsil, Hal, Ziraat, Muhasebe Fişi, e-Belge.
+`CARIHAREKET` satırlarını belge tetikleyicileri üretir; doğrudan YAZILMAZ.
+
+## Belge numarası
+
+SEBO numarayı `MAX + 1` ile değil, `PARAMS` sayacından verir (`ADI = 'PALET_FISI_NO'`, `'ARAC_YUKLEME_NO'` …; `SUBE` = şube).
+`DEGER` SIRADAKİ numaradır; yeni belge kaydedilince 1 artar (kopyada şube 1: 13287, son palet fişi 13286; 624, son yükleme 623).
+SEBO'ya yeni belge yazan her yol sayacı aynı transaction'da artırmalıdır; yoksa SEBO aynı numarayı yeniden verir.
+
+## Palet fişi kuralları
+
+- `YUKLEME_REF > 0` olan fiş düzeltilemez, iptal edilemez. İptal edilmiş fiş düzeltilemez.
+- Düzeltme: önce detaylar, sonra başlık; `USER_NAME`, `USER_TIME`, `USER_ACT = 'Degişti'`.
+- Silme iki adımdır: önce `USER_ACT = 'İptal'` (tetikleyici detayları siler), iptal fiş ikinci kez silinirse satır kalkar.
+- Satır darası = yuvarla(adet × AMB_DARA + yuvarla(PLT_DARA ÷ toplam daralı × satır daralısı)); safi = daralı − dara.
+  Kopyadaki 9192 fişin 9032'sinde aynen tutuyor; kalanı sonradan değişmiş dara değerleri gibi görünüyor (tek tek incelenmedi).
+- GUNCE: düzeltme ve iptal `IHRACATPALET_AU0` ile 'PF' olarak düşer; bizim yazdığımız değişiklik de aynaya bu yoldan döner.
+  Detay satırının tek başına değişmesi GUNCE'ye düşmez; bu yüzden başlık her zaman birlikte yazılır.
+
+## Araç yükleme tuzağı
+
+`IHRACATYUKLEMEDETAY` satırı UPDATE ya da DELETE edilince `_BU0` / `_BD0` tetikleyicisi palet fişinin `YUKLEME_REF` alanını boşaltır.
+Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden işaretler. Satır değişikliği başlık yazılmadan bitirilmemelidir.
+
+## Palet Fişleri'nden SEBO'ya düzeltme ve iptal (v705, ajan 1.17.0)
+
+- SEBO fişine bağlı palet Palet Fişleri'nde düzeltilince değişen alanlar, silinince iptal, SEBO'ya kendiliğinden yazılır. Ek düğme yok.
+- Yazılanlar: tarih, parti no, müşteri, palet, palet darası, açıklama 1-2; satırda müstahsil, ürün, ambalaj, birim dara, adet, daralı, dara, safi.
+  Belge no, şube ve yükleme bağı yazılamaz (köprü reddeder). Dara SEBO kuralıyla hesaplanır; elle girilen dara SEBO fişinde geçerli değildir.
+- Yalnız o kaydetmede değiştirilen alanlar gider. Daha önce yalnız bizde değişmiş alan SEBO'ya gitmez; yazma sonuçlanınca kayıt SEBO'daki değerlere döner.
+- Anahtar kapatılınca köprünün almadığı işler bırakılır, fişler SEBO'daki hâline döner. Eşleştirici kapalıyken yazma da kapalıdır.
+- Elle kilitlenmiş fiş önce açılmalıdır. Silinmeyi bekleyen fiş yeni araç yüklemesine seçilemez.
+- İş beklerken bağ `gonderimde` olur: eşleştirici bizdeki yeni değeri eski SEBO değeriyle ezmez. Köprü almadan yeniden kaydetmek aynı işi yeniler.
+- Köprü yazmadan önce SEBO'daki kaydı kilitleyip okur. Aynı alan orada da değiştiyse, fiş araca yüklendiyse ya da iptal edildiyse HİÇBİR ŞEY yazmaz;
+  bizdeki satır SEBO değerine döner ve kullanıcı ekranda uyarılır. Farklı alanlar değiştiyse iki değişiklik de kalır.
+- Pencere açıkken fiş SEBO'dan yenilendiyse kaydetme reddedilir (satır izi), eski ekran değerleri geri yazılmaz.
+- Birden çok ürün satırlı fişte tek satır silinemez; SEBO'da iptal fişin tamamını kapsar.
+- **Kapılar (hepsi varsayılan kapalı):** SEBO Gönderim › Ayarlar "SEBO kayıtlarını buradan düzeltme açık" · Roller içerik izni `ui.sebo.palet_duzelt`
+  (yönetici hep açık) · SEBO Eşleme'de kullanıcının SEBO karşılığı · hedef veritabanı adı = köprünün bağlı olduğu dosya. Anahtar kapalıyken ekran eskisi gibi çalışır.
+- **Henüz kapsamda değil:** Ekle / Çoğalt ile açılan yeni fiş SEBO'ya kendiliğinden gitmez; Kayıt Görünümü palet penceresindeki düzeltme yalnız bizde kalır.
+- Kod: `config/sebo_palet_duzelt_core.php` (fark) · `config/sebo_palet_duzelt_kuyruk.php` (kuyruk, kapı) · `SeboPaletDuzeltYazici` (köprü).
+  Test: `sebo_palet_duzelt_smoke` · `sebo_palet_duzelt_e2e_smoke` · gerçek kopyada `sebo_gonderim_kopya_testi` 9. bölüm.

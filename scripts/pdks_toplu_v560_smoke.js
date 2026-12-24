@@ -57,6 +57,8 @@ const satirOk = { tip: 'KADIN', worker_type_id: 1, kart_id: null, kart_no: 'KART
         page.on('pageerror', e => jsHata.push(String(e)));
         page.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) jsHata.push(m.text()); });
 
+        // Koşul gerçekleşene dek bekler; gerçekleşmezse sessizce döner, asıl denetim (ok) hatayı yazar.
+        const bekle = kosul => page.waitForFunction(kosul, null, { timeout: 5000 }).catch(() => {});
         let onceki = { adet: 3, tipler: { 'Kadın': 2, 'Erkek': 1 }, son: '2026-11-20 14:32:10' };
         const istekler = [];
         await page.route('**/*ajax=toplu_*', async route => {
@@ -127,7 +129,7 @@ const satirOk = { tip: 'KADIN', worker_type_id: 1, kart_id: null, kart_no: 'KART
 
         // ── Önizleme: gönderilen yük ──
         await page.click('#tpOnizleBtn');
-        await page.waitForTimeout(300);
+        await bekle(() => !!document.querySelector('#tpOnizle .tp-tekrar'));   // sabit süre değil: yavaş CI'da yanıt 300 ms'yi aşabiliyor
         const y = istekler[istekler.length - 1] || {};
         const g = y.govde || {};
         const tid = Object.keys((g.hizli || {}).sadece_fm || {})[0];
@@ -160,7 +162,7 @@ const satirOk = { tip: 'KADIN', worker_type_id: 1, kart_id: null, kart_no: 'KART
         await page.waitForTimeout(350);
         await page.evaluate(() => { document.querySelector('#toplu details.tv-gelismis').open = true; });
         await page.fill('[data-sfm-kisi]', '1'); await page.fill('[data-sfm-saat]', '1'); await page.fill('#tpReason', 'x');
-        await page.click('#tpOnizleBtn'); await page.waitForTimeout(300);
+        await page.click('#tpOnizleBtn'); await bekle(() => document.getElementById('tpKaydetBtn').disabled === false);
         const v = await page.evaluate(() => ({ uyari: !!document.querySelector('#tpOnizle .tp-tekrar'), kaydet: document.getElementById('tpKaydetBtn').disabled }));
         ok('Önceki ekleme yoksa uyarı/kutu YOK ve Kaydet doğrudan açılır', !v.uyari && v.kaydet === false, JSON.stringify(v));
 

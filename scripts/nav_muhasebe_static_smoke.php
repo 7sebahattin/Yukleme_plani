@@ -102,7 +102,7 @@ foreach ($gruplar as $slug => $g) {
             ok("$dosya: çalışan modül — op_tanim_govde( (tablo yoksa kurulum notu)", str_contains($s, 'op_tanim_govde('));
             ok("$dosya: çalışan modül — yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
             ok("$dosya: çalışan modül — yalnız GET (\$_POST yok)", !str_contains($s, '$_POST'));
-        } elseif (str_contains($s, 'config/sebo_kopru_core.php') || str_contains($s, 'config/sebo_izleme_core.php')) {
+        } elseif ((str_contains($s, 'config/sebo_kopru_core.php') || str_contains($s, 'config/sebo_izleme_core.php')) && $dosya !== 'palet_fisleri.php') {   // v705: palet_fisleri.php SEBO kuyruğu için yükler — kendi dalında denetlenir
             // SEBO köprüsü Faz 1 (sebo_esleme) … Faz 4 (sebo_izleme; çekirdeği sebo_kopru_core'u yükler): çalışan sayfa; şema yoksa kurulum kartı; yalnız GET (yazma sebo_esleme_kaydet.php); Firebird adaptörünü YÜKLEMEZ.
             ok("$dosya: çalışan modül — sebo_kopru_hazir( (tablo yoksa kurulum kartı)", str_contains($s, 'sebo_kopru_hazir('));
             ok("$dosya: çalışan modül — render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
@@ -122,6 +122,7 @@ foreach ($gruplar as $slug => $g) {
             ok("$dosya: BRÜT / NET başlıkları; v674 (sahip isteği): SEBO Ref / Yükleme Ref sütunları var (v691 adlar)", str_contains($s, '>BRÜT<') && str_contains($s, '>NET<') && str_contains($s, '>Yükleme Ref<') && str_contains($s, '>Ref<'));
             ok("$dosya: render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
             ok("$dosya: yazma işlemleri muhasebe_palet_can ile kapılı", str_contains($s, "muhasebe_palet_can('edit')") || str_contains($s, "pf_yetki('edit')"));
+            ok("$dosya: SEBO Firebird adaptörünü YÜKLEMEZ; SEBO'ya yalnız kuyruktan (v705)", !preg_match('/(require|include)[^;]*sebo_(firebird|senkron)/', $s) && str_contains($s, 'sebo_pdz_kaydet('));
             ok("$dosya: cari tablolarına YAZMAZ (cari_kart_kaydet/cari_hareket_ekle yok; yazma cari_kaydet.php)", !str_contains($s, 'cari_kart_kaydet(') && !str_contains($s, 'cari_hareket_ekle(') && !preg_match('/(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?cari_/i', $s));
         } elseif (in_array($dosya, ['sifre_degistirme.php', 'ajanda.php', 'kullanici_tercihleri.php'], true)) {
             // v574: Kullanıcı Ayarları grubu çalışan sayfalar (kendi POST'u PRG + CSRF'li; ayrıntılı denetim scripts/kullanici_ayar_smoke.php).

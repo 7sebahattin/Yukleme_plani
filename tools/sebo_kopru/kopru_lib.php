@@ -20,6 +20,7 @@
 // Paket 1.13.0: Köprü programına 4 · WhatsApp sekmesi ve program/wa_dinleyici/ dosyaları eklendi (ajan davranışı 1.12.0 ile aynı).
 // Paket 1.14.0: WhatsApp kurulumu yarım kalmış Chrome klasörünü (chrome.exe yok) silip yeniden indirir, olmazsa bir kez daha dener (ajan davranışı aynı).
 // Paket 1.15.0: WhatsApp dinleyicisi 1.2.0 (site açtıysa dinlenen gruptaki araç resmini okuyup siteye gönderir; ajan davranışı aynı).
+// Palet fişi düzeltme / iptal (1.17.0): Palet Fişleri'nde yapılan Düzelt ve Sil SEBO'daki fişe işlenir (SeboPaletDuzeltYazici; Sil = SEBO'da İptal).
 // Kayıt düzeltme + hızlı tur (1.16.0): siteden SEBO'daki kaydın izinli alanları düzeltilir (SeboDuzeltYazici; ilk tür araç yükleme başlığı).
 // Turlar arasında ajan birkaç saniyede bir SEBO günlüğünün (GUNCE) sonuna ve site kuyruğuna bakar (hizliBak); biri ilerlediyse beklemeden tur atar.
 // Sayaç denetimi (1.11.0): yazmadan önce SEBO üreteçleri kendi tablolarının en büyük REF'inin gerisindeyse yazmaz (SeboYaziciTaban::sayacDenetle).
@@ -38,7 +39,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.16.0';
+const SEBO_AJAN_SURUM = '1.17.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -836,7 +837,7 @@ final class KopruAjani
     /** Bu ajanın yazabildiği gönderim modülleri (okuyucu yükleme okuyabiliyorsa araç yükleme de; eski site bu alanı yok sayar). @return list<string> */
     private function gonderimModulleri(): array
     {
-        return $this->kaynak instanceof SeboYuklemeKaynagi ? ['palet_fisi', 'arac_yukleme', 'yukleme_duzelt'] : ['palet_fisi'];
+        return $this->kaynak instanceof SeboYuklemeKaynagi ? ['palet_fisi', 'palet_duzelt', 'arac_yukleme', 'yukleme_duzelt'] : ['palet_fisi', 'palet_duzelt'];
     }
 
     private function gonderimTur(mixed $g): string
@@ -916,6 +917,12 @@ final class KopruAjani
             // Yazıcının commit'i okuyucunun ESKİ anlık görüntüsünde görünmez → önce tazele (yoksa yazılan kayıt "yok" sanılır).
             if ($k instanceof SeboTazelenebilir) $k->tazele();
             try {
+                if ($modul === 'palet_duzelt') {
+                    $b = $k->paletBasliklarRef([$ref])[0] ?? null;
+                    if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
+                    return ['var' => true, 'farklar' => array_map(static fn(string $a): string => "$a SEBO'da farklı", sebo_palet_duzelt_farklar($yuk, $b, $k->paletDetaylar([$ref]), 'yeni')),
+                            'belge_no' => (int)($b['BELGE_NO'] ?? 0)];
+                }
                 if ($duzelt) {
                     /** @var SeboPaletKaynagi&SeboYuklemeKaynagi $k */
                     $b = $k->yuklemeBasliklarRef([$ref])[0] ?? null;
@@ -997,6 +1004,7 @@ final class KopruAjani
 /** Modülün yazıcısı (ajan ve testler AYNI fabrikayı kullanır). @param array<string,string> $fb */
 function ajan_yazici(string $modul, #[\SensitiveParameter] array $fb): SeboYazici
 {
+    if ($modul === 'palet_duzelt') return new SeboPaletDuzeltYazici($fb);
     if (isset(SEBO_DUZELTME_TANIM[$modul])) return new SeboDuzeltYazici($fb, $modul);
     return $modul === 'arac_yukleme' ? new SeboYuklemeYazici($fb) : new SeboPaletYazici($fb);
 }
