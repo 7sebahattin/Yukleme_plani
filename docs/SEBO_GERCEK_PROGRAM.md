@@ -93,5 +93,8 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - Günlük sınır doluysa fiş bizde kalır, "SEBO'ya gönderilmedi" yazar. Anahtar açılmadan önce açılmış yerel fiş gönderilmez; Düzenle'den kaydedilirse gider.
 - **Kapılar (hepsi varsayılan kapalı):** SEBO Gönderim › Ayarlar'da araç yükleme gönderimi + düzeltme + "Yükleme Planları'nda açılan araç yükleme fişi SEBO'ya
   kendiliğinden yazılsın" · içerik izni `ui.sebo.yukleme_gonder` · kullanıcının SEBO karşılığı · hedef veritabanı adı. Tablo: migrate.php › "SEBO Palet Eşleme" kartı.
+- Tarihi palet eşlemesinin başlangıcından önce olan yükleme SEBO'ya gönderilmez (listeden düşer, palet kilitleri açılırdı); fiş de açılmaz.
+- SEBO araç yüklemelerini görme yetkisi olmayan kullanıcı, bizde açılmış yüklemeyi SEBO'ya yazıldıktan sonra da görür (depo denetimi palet fişlerinden sürer); SEBO'da açılmış yüklemeler ona kapalı kalır.
+- Kayıt Görünümü'ndeki **Sil** yalnız SEBO'ya yazılmamış yüklemede çıkar; palet fişleri silinmez, serbest kalır.
 - **Henüz yok:** SEBO'ya yazılmış yüklemeye buradan palet ekleme / çıkarma ve yüklemenin iptali.
 - Kod: `config/sebo_yukleme_yeni.php`. Test: `sebo_yukleme_yeni_e2e_smoke`.
