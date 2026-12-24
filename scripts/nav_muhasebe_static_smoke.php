@@ -122,7 +122,7 @@ foreach ($gruplar as $slug => $g) {
             ok("$dosya: BRÜT / NET başlıkları; v674 (sahip isteği): SEBO Ref / Yükleme Ref sütunları var (v691 adlar)", str_contains($s, '>BRÜT<') && str_contains($s, '>NET<') && str_contains($s, '>Yükleme Ref<') && str_contains($s, '>Ref<'));
             ok("$dosya: render_header/render_footer", str_contains($s, 'render_header(') && str_contains($s, 'render_footer()'));
             ok("$dosya: yazma işlemleri muhasebe_palet_can ile kapılı", str_contains($s, "muhasebe_palet_can('edit')") || str_contains($s, "pf_yetki('edit')"));
-            ok("$dosya: SEBO Firebird adaptörünü YÜKLEMEZ; SEBO'ya yalnız kuyruktan (v702)", !preg_match('/sebo_(firebird|senkron)/', $s) && str_contains($s, 'sebo_pdz_kaydet('));
+            ok("$dosya: SEBO Firebird adaptörünü YÜKLEMEZ; SEBO'ya yalnız kuyruktan (v702)", !preg_match('/(require|include)[^;]*sebo_(firebird|senkron)/', $s) && str_contains($s, 'sebo_pdz_kaydet('));
             ok("$dosya: cari tablolarına YAZMAZ (cari_kart_kaydet/cari_hareket_ekle yok; yazma cari_kaydet.php)", !str_contains($s, 'cari_kart_kaydet(') && !str_contains($s, 'cari_hareket_ekle(') && !preg_match('/(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?cari_/i', $s));
         } elseif (in_array($dosya, ['sifre_degistirme.php', 'ajanda.php', 'kullanici_tercihleri.php'], true)) {
             // v574: Kullanıcı Ayarları grubu çalışan sayfalar (kendi POST'u PRG + CSRF'li; ayrıntılı denetim scripts/kullanici_ayar_smoke.php).
