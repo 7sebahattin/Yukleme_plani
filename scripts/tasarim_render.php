@@ -20,7 +20,8 @@ for ($k = 2; $k < $argc; $k += 2) {
     $dosya = $argv[$k];
     $get = json_decode($argv[$k + 1] ?? '{}', true);
     if (!is_array($get)) $get = [];
-    $r = cari_t_istek(['dosya' => $dosya, 'get' => $get, 'admin' => true]);
+    $on = str_contains((string)@file_get_contents("$kok/$dosya"), 'role_require_') ? ['on_yukle' => ['role_data_scope.php'], 'perms' => ['records.read', 'records.edit', 'records.loading.read', 'records.loading.edit', 'reports.export']] : [];   // kayıt sayfaları gerçek depo/rol kapsamını ister
+    $r = cari_t_istek($on + ['dosya' => $dosya, 'get' => $get, 'admin' => true]);
     $govde = (string)preg_replace('#"(\.\./)+(assets/|manifest)#', '"$2', (string)$r['govde']);
     $govde = (string)preg_replace('/<head>/i', '<head><base href="file://' . $kok . '/">', $govde, 1);
     $ad = preg_replace('/\W+/', '_', basename($dosya, '.php') . ($get ? '_' . http_build_query($get) : ''));

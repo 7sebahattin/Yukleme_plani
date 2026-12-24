@@ -933,25 +933,57 @@ input.brut-kg    { background-color: #fff3e0 !important; }
 }
 .view-hdr-meta span { font-weight: 600; color: var(--text); }
 
-/* v698: SEBO araç yüklemesi üst kartı (firma · Tarih/Parti/Belge kutuları ·
-   Yükleme/Araç/Şoför grupları · notlar · Ref). Mobilde alt alta, ≥720px yan yana. */
-.ysg-ust { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; background: var(--card, #fff); }
-.ysg-ust-firma { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
-.ysg-ust-kod { font-size: .82rem; color: var(--muted); margin-top: 2px; }
-.ysg-ust-kutular { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-.ysg-kutu { background: rgba(0,0,0,.04); border-radius: 8px; padding: 7px 10px; display: flex; flex-direction: column; min-width: 0; }
-.ysg-kutu strong { font-size: 1rem; word-break: break-word; }
-.ysg-ust .lbl { color: var(--muted); font-size: .74rem; }
-.ysg-ust-gruplar { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); font-size: .88rem; }
-.ysg-grup-bas { font-weight: 700; margin-bottom: 4px; }
-.ysg-satir { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
-.ysg-satir strong { font-weight: 500; text-align: right; word-break: break-word; }
-.ysg-ust-not { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: .88rem; display: grid; gap: 6px; }
-.ysg-ust-not > div { display: flex; flex-direction: column; }
-.ysg-ust-not strong { font-weight: 500; }
-.ysg-ust-alt { margin-top: 10px; font-size: .76rem; color: var(--muted); }
-@media (min-width: 720px) { .ysg-ust-gruplar { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; } }
-@media print { .ysg-ust { border: 0; padding: 0; } }
+/* v700: SEBO araç yüklemesi üst bölümü — "Yükleme Planı — Özet" yazdırmasının düzeni:
+   marka + tarih/parti, etiketli bilgi tablosu, Palet/Kasa/Brüt/Dara/Net kutuları. */
+.ysg-ust { margin-bottom: 14px; }
+.ysg-bas { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 2px solid var(--text); }
+.ysg-marka { font-size: 1.15rem; font-weight: 800; letter-spacing: .06em; line-height: 1.2; }
+.ysg-alt-bas { font-size: .88rem; color: var(--muted); }
+.ysg-bas-sag { display: flex; flex-direction: column; text-align: right; font-size: .84rem; }
+.ysg-bas-sag span { color: var(--muted); }
+.ysg-bilgi { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 0 10px; border: 1px solid var(--border-strong); border-width: 1px 0 0 1px; font-size: .88rem; }
+.ysg-bilgi > div { display: grid; grid-template-columns: 122px minmax(0, 1fr); border: 1px solid var(--border-strong); border-width: 0 1px 1px 0; }
+.ysg-bilgi dt { padding: 5px 8px; background: var(--surface-2); border-right: 1px solid var(--border-strong); font-size: .78rem; font-weight: 700; text-transform: uppercase; display: flex; align-items: center; }
+.ysg-bilgi dd { margin: 0; padding: 5px 8px; font-weight: 500; overflow-wrap: anywhere; align-self: center; }
+.ysg-kod { color: var(--muted); font-size: .8rem; font-weight: 400; white-space: nowrap; }
+.ysg-kutular { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.ysg-kutu { grid-column: span 2; display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); line-height: 1.25; }
+.ysg-kutu:nth-child(-n+2) { grid-column: span 3; }
+.ysg-kutu span { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.ysg-kutu strong { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ysg-kutu small { font-size: .7rem; color: var(--muted); }
+.ysg-kutu-net { border-color: var(--primary); background: var(--primary-soft); }
+.ysg-kutu-net strong { color: var(--primary); }
+.ysg-ust-alt { margin-top: 8px; font-size: .76rem; color: var(--muted); }
+@media (min-width: 720px) {
+    .ysg-bilgi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ysg-genis { grid-column: 1 / -1; }
+    .ysg-kutular { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .ysg-kutu, .ysg-kutu:nth-child(-n+2) { grid-column: auto; }
+}
+@media (max-width: 719px) { .ysg-sag { order: 1; } .ysg-genis { order: 2; } }   /* telefonda önce yükleme, sonra araç/şoför bilgisi */
+/* Palet tablosu hizası: başlık hücrenin hizasını izler (metin sola, sayı sağa), sayılar ve numaralar satır kırmaz */
+.view-table th { text-align: left; vertical-align: middle; }
+.view-table th.num { text-align: right; }
+.view-table th.center { text-align: center; }
+.view-table td { vertical-align: middle; }
+.rv-sebo-tablo .num, .rv-sebo-tablo .center, .rv-sebo-tablo .ysg-fis { white-space: nowrap; }
+.ysg-duz { font-size: .72rem; font-weight: 500; color: var(--warn); }
+[data-palet-sec] { cursor: pointer; }
+@media (hover: hover) {
+    tr[data-palet-sec]:hover > td { background: var(--primary-soft); }
+    .view-card[data-palet-sec]:hover { border-color: var(--primary); }
+}
+/* Sağ sütun: Ürün Cinsi · Kasa Cinsi · Palet Tipi */
+.ysg-ozet-bas { margin: 14px 0 5px; padding-bottom: 3px; border-bottom: 1px solid var(--text); font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.ysg-ozet-bas:first-child { margin-top: 0; }
+table.ysg-ozet { width: 100%; border-collapse: collapse; font-size: .84rem; }
+table.ysg-ozet tr > th, table.ysg-ozet tr > td { padding: 4px 7px !important; border: 1px solid var(--border-strong); text-align: left; vertical-align: middle; text-transform: none; letter-spacing: 0; }
+table.ysg-ozet th { white-space: nowrap; }
+table.ysg-ozet tr > .num { text-align: right; white-space: nowrap; }
+table.ysg-ozet tbody tr:last-child td { border-bottom: 1px solid var(--border-strong); }
+@media (min-width: 900px) { .rv-sebo .rv-layout { grid-template-columns: minmax(0, 1fr) 280px; } }
+@media (min-width: 1500px) { .rv-sebo .rv-layout { grid-template-columns: minmax(0, 1fr) 320px; } }
 
 .print-actions { margin-bottom: 14px; display: flex; gap: 8px; }
 
@@ -1962,6 +1994,41 @@ dialog.pm-dialog:not([open]) { display: none; }
     outline: 2px solid rgba(217,67,67,0.18);
     outline-offset: -1px;
 }
+/* ── v700: Palet penceresi (_palet_pencere.php) ── */
+.pm-tartim { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.pm-tartim .pm-label > span { white-space: nowrap; }
+.pm-sonuc {
+    display: flex; align-items: center; justify-content: flex-end;
+    flex: 1 1 auto; padding: 0 10px; box-sizing: border-box;   /* boyu yandaki kutulardan alır */
+    border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2);
+    color: var(--text); font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.pm-sonuc-net { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+.pm-palet .materials-block { margin: 14px 0 0; padding: 8px 10px; background: var(--surface-2); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); }
+.pm-palet .materials-block-head { margin-bottom: 0; gap: 8px; }
+.pm-hata { margin-top: 12px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger); font-size: .88rem; }
+@media (max-width: 480px) {
+    .pm-tartim { gap: 6px; }
+    .pm-tartim .pm-label { font-size: .74rem; }
+    .pm-tartim input, .pm-sonuc { padding-left: 6px; padding-right: 6px; }
+}
+/* Yazarak aranan seçim kutusu (app.js aramaliSecim): <select> gizli değer deposudur */
+.arama-secim { position: relative; min-width: 0; }
+.arama-secim > select.arama-depo { display: none; }
+.arama-secim > input.arama-kutu { width: 100%; padding-right: 26px; text-overflow: ellipsis; }
+.arama-secim::after {
+    content: ""; position: absolute; right: 11px; top: 50%; width: 7px; height: 7px; margin-top: -6px;
+    border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none;
+}
+.arama-secim > select.error + .arama-kutu { border-color: var(--danger); outline: 2px solid var(--danger-soft); outline-offset: -1px; }
+.arama-liste {
+    position: fixed; z-index: 5; margin: 0; padding: 4px; list-style: none; overflow-y: auto; box-sizing: border-box;
+    background: var(--card); color: var(--text); border: 1px solid var(--primary); border-radius: var(--radius-sm); box-shadow: 0 10px 28px rgba(0,0,0,.28);
+}
+.arama-liste[hidden] { display: none; }
+.arama-liste li { padding: 9px 10px; border-radius: 5px; font-size: .9rem; font-weight: 500; line-height: 1.3; cursor: pointer; }
+.arama-liste li:hover, .arama-liste li.arama-aktif { background: var(--primary-soft); color: var(--primary); }
+.arama-liste li.arama-bos { color: var(--muted); background: none; cursor: default; }
 @media (max-width: 360px) {
     .pm-grid { grid-template-columns: 1fr; }
     .pm-span2 { grid-column: 1; }
@@ -2123,6 +2190,14 @@ dialog.pm-dialog:not([open]) { display: none; }
     .mat-pick-table input.mat-pick-qty {
         min-width: 72px;
     }
+    /* v700: palet penceresinde Adet sütunu kaydırmadan görünür */
+    .pm-palet .mat-pick-table { min-width: 0; table-layout: fixed; }
+    .pm-palet .mat-pick-table td { padding-left: 3px; padding-right: 3px; }
+    .pm-palet .mat-pick-table thead th { padding: 6px 4px; letter-spacing: 0; }
+    .pm-palet .mat-pick-table thead th:nth-child(1) { width: 36%; }
+    .pm-palet .mat-pick-table thead th:nth-child(2) { width: 38%; }
+    .pm-palet .mat-pick-table .arama-kutu { padding-left: 8px; }
+    .pm-palet .mat-pick-table input.mat-pick-qty { min-width: 0; padding: 6px; }
 }
 
 /* ── Palet kart listesi ── */
@@ -5936,8 +6011,9 @@ html[data-theme="dark"] .ms-edit-btn:hover   { background: #22345a; }
    ========================================================= */
 
 /* — Form vurgulu girişler (kayıt formu) — */
-html[data-theme="dark"] body:not(.print-mode) input.kasa-adeti { background: #182740; }
-html[data-theme="dark"] body:not(.print-mode) input.brut-kg   { background: #2b2410; }
+/* !important: açık temadaki vurgu da !important — yoksa koyu temada kutu açık renk kalıp yazı okunmuyordu (v700) */
+html[data-theme="dark"] body:not(.print-mode) input.kasa-adeti { background-color: #182740 !important; }
+html[data-theme="dark"] body:not(.print-mode) input.brut-kg   { background-color: #2b2410 !important; }
 
 /* — Görüntüleme kartları / malzeme blokları — */
 html[data-theme="dark"] body:not(.print-mode) .view-card { background: var(--card); }
