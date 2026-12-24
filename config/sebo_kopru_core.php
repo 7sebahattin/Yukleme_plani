@@ -31,11 +31,13 @@ require_once __DIR__ . '/sebo_cari_hareket_core.php'; // Cari hareketleri aynas�
 require_once __DIR__ . '/sebo_ek_ayna_core.php'; // Ek aynalar: çek · dövizli fiş · stok dönüşüm · transfer (ek_ayna · ek_ayna_bitti; imzayla tam okuma)
 require_once __DIR__ . '/sebo_maliyet_core.php'; // Maliyet tanımları aynası (maliyet: reçeteler + ortak tanımlar + güncel fiyatlar)
 require_once __DIR__ . '/sebo_gonderim_core.php'; // Faz 3: SEBO'ya gönderim kuyruğu (gonderim_al · gonderim_rezerv · gonderim_sonuc)
+require_once __DIR__ . '/sebo_duzeltme_core.php'; // v701: SEBO'daki var olan kaydı düzeltme
 require_once __DIR__ . '/sebo_yukleme_gonderim_core.php'; // araç yükleme gönderimi (taslak + hazırlık; kuyruk/köprü ucu sebo_gonderim_core ile ortak)
 
 const SEBO_KOPRU_GOVDE_AZAMI = 4_000_000;
 const SEBO_KOPRU_SATIR_AZAMI = 5000;
 const SEBO_KOPRU_ARALIK_SN = 60;           // ajanın çalışırken tur aralığı (sn)
+const SEBO_KOPRU_HIZLI_SN = 5;              // turlar arasında hızlı bakış (ajan 1.16.0: SEBO günlüğü / site kuyruğu ilerlediyse hemen tur)
 const SEBO_KOPRU_ARALIK_DUR_SN = 120;      // durdurulmuşken yalnız nabız aralığı (sn)
 
 // ---------------------------------------------------------------------------
@@ -221,6 +223,7 @@ function sebo_kopru_istek(PDO $pdo, array $baslik, string $govde, ?int $simdi = 
             'ek_ayna'          => sebo_kopru_ek_ayna($pdo, $veri),
             'ek_ayna_bitti'    => sebo_kopru_ek_ayna_bitti($pdo, $veri),
             'maliyet'          => sebo_kopru_maliyet($pdo, $veri),
+            'bekleyen'        => sebo_kopru_bekleyen($pdo),
             'gonderim_al'     => sebo_kopru_gonderim_al($pdo, $veri),
             'gonderim_rezerv' => sebo_kopru_gonderim_rezerv($pdo, $veri),
             'gonderim_sonuc'  => sebo_kopru_gonderim_sonuc($pdo, $veri),
@@ -277,6 +280,7 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
         'komut'     => $calis ? 'calis' : 'dur',
         'tam_iste'  => $calis && (int)($r['tam_iste'] ?? 0) === 1,
         'aralik_sn' => $calis ? SEBO_KOPRU_ARALIK_SN : SEBO_KOPRU_ARALIK_DUR_SN,
+        'hizli_sn'  => $calis ? SEBO_KOPRU_HIZLI_SN : 0,
         'zaman'     => time(),
         // Faz 2: palet aynası kurulu mu + sitenin bildiği son işlenen GUNCE.REF (null = tam okuma gerekir)
         'palet_hazir' => sebo_palet_hazir($pdo),

@@ -81,6 +81,7 @@ $db->exec("CREATE TABLE stok_kartlar (id INTEGER PRIMARY KEY AUTOINCREMENT, kod 
 $db->exec("CREATE TABLE depolar (id INTEGER PRIMARY KEY AUTOINCREMENT, kod TEXT, ad TEXT, aktif INT DEFAULT 1)");
 $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
 sebo_kopru_migrate($db);
+sebo_pe_migrate($db);
 $anahtar = sebo_kopru_anahtar_uret($db, 1);
 sebo_kopru_durum_ayarla($db, 'calis', null, 1);
 $sql = static fn(string $q, array $p = []) => (function () use ($db, $q, $p) { $st = $db->prepare($q); $st->execute($p); return $st; })();
@@ -98,7 +99,7 @@ $loglar = [];
 $oku = new SeboPdoOkuyucu($fbAyar);
 // Üretimdeki ajanla AYNI kurulum (tools/sebo_kopru/ajan.php): gerçek okuyucu + modül başına yazıcı.
 $ajan = new KopruAjani($anahtar, $oku, $tasima, new AjanDurum($GEC . '/durum.json'), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
-    $dbAdi, static fn(string $modul = 'palet_fisi'): SeboYazici => $modul === YK ? new SeboYuklemeYazici($fbAyar) : new SeboPaletYazici($fbAyar));
+    $dbAdi, static fn(string $modul = 'palet_fisi'): SeboYazici => ajan_yazici($modul, $fbAyar));
 
 echo "=== 0. Kopya ===\n";
 ok('geçici kopya bağlı ve yazılabilir (kaynak ' . ($salt === 1 ? 'salt okunur' : 'yazılabilir') . '); db adı yalnız dosya adı', $dbAdi === 'SEBO_GONDERIM_KOPYA.FDB' && $kaynakOz !== ''
@@ -189,6 +190,8 @@ $fis = sebo_gonderim_fis_getir($db, $f1)['fis'];
 $ref1 = (int)$fis['sebo_ref'];
 ok('hedef = bağlı kopya → yazıldı; tekrar okuma eşit → esitlendi, iş basarili (iptal edilen ikinci iş YAZILMADI)', ($t['ozet']['gonderim'] ?? '') === 'yazildi 1'
     && $fis['durum'] === SeboKayitDurumu::ESITLENDI && sebo_gonderim_is($db, $is1)['durum'] === SeboIsDurumu::BASARILI, json_encode([$t['ozet'], $fis['son_mesaj'], array_slice($loglar, -3)], JSON_UNESCAPED_UNICODE));
+$sayac = static fn(string $ad): int => (int)trim((string)$fbTek("SELECT DEGER FROM PARAMS WHERE ADI = '$ad' AND SUBE = " . (int)$s['SUBE_REF']));
+ok('SEBO\'nun belge no sayacı ilerledi (sıradaki fiş aynı numarayı almaz)', $sayac('PALET_FISI_NO') === (int)$fis['sebo_belge_no'] + 1, (string)$sayac('PALET_FISI_NO'));
 ok('BELGE_NO = şubedeki son belge + 1; REF = SEBO üreteci (GEN_IHRACATPALET + 1)', (int)$fis['sebo_belge_no'] === $maxBelge + 1 && $ref1 === (int)$genIlk['P'] + 1,
     json_encode([$fis['sebo_belge_no'], $maxBelge, $ref1, $genIlk]));
 $b = $fb(["SELECT * FROM IHRACATPALET WHERE REF = $ref1"])[0] ?? [];
@@ -312,6 +315,27 @@ ok('yükleme: bizim 1 + yarış benzetimi 1 (ajanın reddettiği iş yazılmadı
 ok('GUNCE: 3 palet ekleme + 1 yükleme + 2 palet işareti' . ($p3 > 0 ? ' + yarış (1 yükleme + 1 işaret)' : '') . ' — hepsi SEBO tetikleyicilerinden',
     ($degisen['GUNCE'] ?? 0) === 6 + ($p3 > 0 ? 2 : 0));
 ok('ajan günlüğünde anahtar yok', !array_filter($loglar, static fn(string $m): bool => str_contains($m, $anahtar)));
+
+echo "\n=== 8. Var olan yüklemenin başlığını düzeltme (v701) ===\n";
+sebo_gonderim_ayar_kaydet($db, ['duzeltme_acik' => '1'], 1);
+$yo = static fn(): array => $fb(["SELECT * FROM IHRACATYUKLEME WHERE REF = $yRef"])[0];
+$bag = static fn(): array => $fb(["SELECT REF, YUKLEME_REF FROM IHRACATPALET WHERE YUKLEME_REF = $yRef ORDER BY REF"]);
+$once = $yo(); $bagOnce = $bag(); $cariOnce = (int)$fbTek('SELECT COUNT(*) FROM CARIHAREKET');
+$ajan->tur(); $ajan->hizliBak();
+$say1 = $tabloSay();
+$e = [];
+foreach (SEBO_DUZELTME_TANIM[SEBO_DUZELTME_YUKLEME] as $a => $t) $e[$a] = (string)sebo_duzeltme_normal(SEBO_DUZELTME_YUKLEME, $a, sebo_ye_plan_satirlari($db, [$yRef])[$yRef][$a] ?? null);
+sebo_duzeltme_kaydet($db, SEBO_DUZELTME_YUKLEME, $yRef, (int)$once['BELGE_NO'], $e, ['sofor' => 'DÜZELTİLEN ŞOFÖR', 'plaka' => '34İĞŞ1', 'sofor_not' => 'ÇÖÜ'] + $e, 1);
+ok('kaydedilince hızlı bakış tur ister', $ajan->hizliBak());
+$t0 = microtime(true); $t = $ajan->tur(); echo '  tur ' . round(microtime(true) - $t0, 2) . " sn\n";
+$son = $yo();
+ok('gerçek şemada yazıldı; Türkçe metin doğru; USER_ACT SEBO yazımıyla', ($t['ozet']['gonderim'] ?? '') === 'yazildi 1' && trim((string)$son['SOFOR']) === 'DÜZELTİLEN ŞOFÖR' && trim((string)$son['PLAKA']) === '34İĞŞ1'
+    && trim((string)$son['SOFOR_NOT']) === 'ÇÖÜ' && trim((string)$son['USER_ACT']) === 'Degişti', json_encode([$t['ozet'], $loglar ? end($loglar) : null], JSON_UNESCAPED_UNICODE));
+$dz = array_flip(['SOFOR', 'PLAKA', 'SOFOR_NOT', 'USER_NAME', 'USER_ACT', 'USER_TIME']);
+$bosNull = static fn(array $r): array => array_map(static fn($v): string => trim((string)$v), array_diff_key($r, $dz));
+ok('diğer alanlar aynı; palet bağları korundu; cari hareket ve satır sayıları değişmedi (yalnız GUNCE)', $bosNull($once) === $bosNull($son) && $bag() === $bagOnce && (int)$fbTek('SELECT COUNT(*) FROM CARIHAREKET') === $cariOnce
+    && array_keys(array_diff_assoc($tabloSay(), $say1)) === ['GUNCE'], json_encode([array_diff_assoc($bosNull($once), $bosNull($son)), array_diff_assoc($tabloSay(), $say1)], JSON_UNESCAPED_UNICODE));
+ok('site eşitlendi', sebo_ye_plan_satirlari($db, [$yRef])[$yRef]['sofor'] === 'DÜZELTİLEN ŞOFÖR' && sebo_duzeltme_durumu($db, SEBO_DUZELTME_YUKLEME, $yRef) === null);
 $oku = null; $ajan = null;
 ok('kaynak dosya DEĞİŞMEDİ (hash aynı)', hash_file('sha256', $kaynakFdb) === $kaynakOz);
 
