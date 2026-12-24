@@ -53,7 +53,7 @@ $okuyucu = new SeboPdoOkuyucu($ayar['fb']);
 // Faz 3: yazıcı (modül başına: palet fişi / araç yükleme) yalnız sitede gönderim açık + hedef veritabanı adı bu ajanın FDB adıyla aynı + kuyrukta iş varsa açılır.
 $dbAdi = SeboPaletYazici::dbAdi($ayar['fb']);
 $ajan = new KopruAjani($ayar['anahtar'], $okuyucu, ajan_http_gonderici($ayar['site_url'], $ayar['ca_dosyasi']), $durum, null, $log,
-    $dbAdi, static fn(string $modul = 'palet_fisi'): SeboYazici => $modul === 'arac_yukleme' ? new SeboYuklemeYazici($ayar['fb']) : new SeboPaletYazici($ayar['fb']));
+    $dbAdi, static fn(string $modul = 'palet_fisi'): SeboYazici => ajan_yazici($modul, $ayar['fb']));
 
 if (isset($secenek['dene'])) {
     try {
@@ -124,12 +124,15 @@ while (true) {
         $cikisKodu = 3;
     }
     if ($birKez) exit($cikisKodu);
-    for ($i = 0; $i < $bekle; $i++) {
+    $hizli = $cikisKodu === 0 ? $ajan->hizliAralik() : 0;
+    for ($i = 1; $i <= $bekle; $i++) {
         if (is_file($durBayragi)) {
             @unlink($durBayragi);
             $log('DUR bayrağı görüldü; ajan kapandı.');
             exit(0);
         }
         sleep(1);
+        // SEBO'da bir belge değiştiyse ya da sitede yeni iş varsa sıradaki turu bekleme (iki yönde birkaç saniye).
+        if ($hizli > 0 && $i % $hizli === 0 && $ajan->hizliBak()) break;
     }
 }

@@ -54,6 +54,7 @@
 //   sebo_yukleme_gonderimleri       — yerel araç yükleme taslağı (bizim kartlar) + SEBO durumu + dondurulmuş yük + sonuç.
 //   sebo_yukleme_gonderim_paletleri — taslağa seçilen SEBO palet fişleri (paletfisi_ref); kg değerleri gönderimde aynadan türetilir.
 //   Kuyruk = sebo_sync_jobs (modul = arac_yukleme). Denetim: sebo_yukleme_gonderim_hazir.
+//   sebo_duzeltmeler                — (v701) SEBO'da var olan kaydın siteden düzeltilmesi (modul = yukleme_duzelt). Denetim: sebo_duzeltme_hazir.
 //
 // Fatura hazırlama (adım 3) — aynı kartla kurulan 3 tablo (Denetim: sebo_hazirlik_hazir): sebo_fatura_taslaklari (yükleme başına tek
 //   YEREL taslak) · sebo_fatura_taslak_satirlari (ürün × ambalaj satırları) · sebo_fatura_taslak_maliyetleri (A/B/C/D). SEBO'ya yazılmaz.
@@ -954,6 +955,48 @@ function sebo_gonderim_tablolar(): array
 }
 
 /**
+ * Kayıt düzeltme (v701): SEBO'da VAR OLAN kaydın siteden düzeltilmesi. Bir satır = bir kaydetme; yük yalnız değişen alanları
+ * (eski → yeni) taşır. hedef_ref = düzeltilen SEBO kaydı; sebo_ref / sebo_belge_no kuyruğun rezerv alanlarıdır. @return array<string,string>
+ */
+function sebo_duzeltme_tablolar(): array
+{
+    return [
+        'sebo_duzeltmeler' => "CREATE TABLE IF NOT EXISTS `sebo_duzeltmeler` (
+  `id`               INT AUTO_INCREMENT PRIMARY KEY,
+  `modul`            VARCHAR(30)    NOT NULL,
+  `hedef_ref`        BIGINT         NOT NULL,
+  `durum`            VARCHAR(20)    NOT NULL DEFAULT 'gonderim_bekliyor',
+  `gonderim_no`      INT            NOT NULL DEFAULT 0,
+  `son_is_id`        BIGINT         NULL DEFAULT NULL,
+  `gonderim_yuku`    MEDIUMTEXT     NULL,
+  `sebo_ref`         BIGINT         NULL DEFAULT NULL,
+  `sebo_belge_no`    BIGINT         NULL DEFAULT NULL,
+  `son_mesaj`        VARCHAR(400)   NULL DEFAULT NULL,
+  `gonderen_id`      INT            NULL DEFAULT NULL,
+  `gonderim_zamani`  DATETIME       NULL DEFAULT NULL,
+  `esitlenme_zamani` DATETIME       NULL DEFAULT NULL,
+  `created_at`       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY `idx_sebodz_hedef` (`modul`, `hedef_ref`, `id`),
+  KEY `idx_sebodz_durum` (`durum`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Düzeltme tablosu var mı? (yalnız "var" sonucu önbelleklenir) */
+function sebo_duzeltme_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        $pdo->query('SELECT 1 FROM `sebo_duzeltmeler` LIMIT 0');
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
+/**
  * Araç yükleme gönderimi: yerel taslak (bizim kartlar) + seçilen SEBO palet fişleri (yalnız migrate.php › "SEBO Köprüsü" kartı).
  * Satırlar SEBO palet fişi REF'idir; değerler gönderimde SEBO aynasından türetilir (elle kg girilmez). @return array<string,string>
  */
@@ -1135,7 +1178,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_ek_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_fatura_tablolar() + sebo_fatura_gib_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_ek_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_duzeltme_tablolar() + sebo_fatura_tablolar() + sebo_fatura_gib_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }

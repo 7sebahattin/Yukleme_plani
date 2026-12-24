@@ -55,6 +55,7 @@ $seboKullanici = sebo_gonderim_kullanici($pdo, $uid);
 echo '<div class="card sebo-palet-durum">'
     . '<span>Gönderim: ' . ($acik ? '<span class="sebo-rozet sebo-cevrimici">AÇIK</span>' : '<span class="sebo-rozet sebo-yok">KAPALI</span>') . '</span>'
     . ($yukHazir ? '<span>Araç yükleme: ' . ($ayar['yukleme_acik'] === '1' && $ayar['hedef_db'] !== '' ? '<span class="sebo-rozet sebo-cevrimici">AÇIK</span>' : '<span class="sebo-rozet sebo-yok">KAPALI</span>') . '</span>' : '')
+    . (sebo_duzeltme_hazir($pdo) ? '<span>Kayıt düzeltme: ' . ($ayar['duzeltme_acik'] === '1' && $ayar['hedef_db'] !== '' ? '<span class="sebo-rozet sebo-cevrimici">AÇIK</span>' : '<span class="sebo-rozet sebo-yok">KAPALI</span>') . '</span>' : '')
     . '<span>Hedef veritabanı: <b>' . h($ayar['hedef_db'] !== '' ? $ayar['hedef_db'] : '—') . '</b></span>'
     . '<span>Ajan: <span class="sebo-rozet sebo-' . h($canli) . '">' . h(['cevrimici' => 'Çevrimiçi', 'gecikmeli' => 'Nabız gecikmeli', 'yok' => 'Hiç bağlanmadı'][$canli]) . '</span>'
     . ($ajanDb !== '' ? ' · bağlı: <b>' . h($ajanDb) . '</b> ' . ($ayar['hedef_db'] === '' ? '' : ($dbAyni ? '✓' : '<span class="sebo-eksik">✗ hedefle aynı değil</span>')) : '') . '</span>'
@@ -91,6 +92,7 @@ if ($sekme === 'ayar' && $ayarCan) {
         . '<div class="sebo-form-izgara">'
         . '<label><input type="checkbox" name="acik" value="1"' . ($ayar['acik'] === '1' ? ' checked' : '') . '> <b>SEBO\'ya gönderim açık</b> (palet fişi)</label>'
         . ($yukHazir ? '<label><input type="checkbox" name="yukleme_acik" value="1"' . ($ayar['yukleme_acik'] === '1' ? ' checked' : '') . '> <b>Araç yükleme gönderimi açık</b> <small class="muted">(palet pilotu kabul edildikten sonra)</small></label>' : '')
+        . (sebo_duzeltme_hazir($pdo) ? '<label><input type="checkbox" name="duzeltme_acik" value="1"' . ($ayar['duzeltme_acik'] === '1' ? ' checked' : '') . '> <b>SEBO kayıtlarını buradan düzeltme açık</b> <small class="muted">(araç yüklemesi: Kayıt Düzenle ekranında kaydedilen değişiklik SEBO\'ya kendiliğinden yazılır; köprü 1.16.0 gerekir)</small></label>' : '')
         . '<label>Hedef veritabanı (dosya adı) <input type="text" name="hedef_db" value="' . h($ayar['hedef_db']) . '" maxlength="80" placeholder="ASYAFRESH_TEST.FDB" data-buyuk-harf="hayir" autocomplete="off"></label>'
         . '<label>Ekleme kaydı USER_ACT <select name="user_act" data-buyuk-harf="hayir">';
     foreach (SEBO_YAZMA_USER_ACT_IZINLI as $ua) echo '<option value="' . h($ua) . '"' . ($ua === $ayar['user_act'] ? ' selected' : '') . '>' . h($ua) . '</option>';

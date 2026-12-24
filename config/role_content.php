@@ -138,6 +138,7 @@ function role_content_catalog(): array {
         'muhasebe_sebo' => [   // v654: SEBO sayfaları kendi menü grubunda (Roller satırı muhasebe_sebo)
             'SEBO Gönderim' => [
                 'ui.sebo.gonder' => $i('SEBO\'ya gönder · kuyruktan geri al · inceleme sonucunu onayla', 'dugme', 'muhasebe.sebo_gonderim.read', false, 'Taslak palet fişini köprü ajanıyla SEBO veritabanına YAZDIRIR. Gönderim anahtarı yönetici tarafından açık olmalı; kullanıcının SEBO karşılığı eşlenmiş olmalı. Varsayılan kapalı.', 0),
+                'ui.sebo.duzelt' => $i('SEBO kaydını buradan düzelt (araç yüklemesi: Genel Bilgiler ve Nakliye Bilgileri)', 'dugme', 'muhasebe.sebo_yukleme_fisleri.read', false, 'Kayıt Düzenle ekranında kaydedilen değişiklik köprü ajanıyla SEBO veritabanına kendiliğinden YAZILIR. Düzeltme anahtarı yönetici tarafından açık olmalı; kullanıcının SEBO karşılığı eşlenmiş olmalı. Varsayılan kapalı.', 0),
                 'ui.sebo.yukleme_gonder' => $i('Araç yüklemesini SEBO\'ya gönder · kuyruktan geri al · inceleme sonucunu onayla', 'dugme', 'muhasebe.sebo_gonderim.read', false, 'Seçilen SEBO palet fişlerinden araç yükleme taslağını köprü ajanıyla SEBO veritabanına YAZDIRIR (IHRACATYUKLEME). Araç yükleme gönderim anahtarı yönetici tarafından açık olmalı; kullanıcının SEBO karşılığı eşlenmiş olmalı. Varsayılan kapalı.', 0),
             ],
             'SEBO Eşleme' => [
