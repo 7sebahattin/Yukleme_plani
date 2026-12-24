@@ -304,7 +304,7 @@ function sebo_fatura_suzgec(array $get): array
         'silinen' => !empty($get['silinen']), 'sayfa' => max(1, (int)($get['sayfa'] ?? 1)),
         // v705 (İhracat ve Maliyet): döviz kodu ve "maliyeti yok" süzgeci
         'doviz' => preg_match('/^[A-Z]{1,10}$/', $metin($get['doviz'] ?? null, 10)) ? $metin($get['doviz'] ?? null, 10) : '',
-        'maliyetsiz' => !empty($get['maliyetsiz']),
+        'maliyetsiz' => !empty($get['maliyetsiz']) && sebo_fatura_maliyet_can(),   // maliyet bilgisidir: içerik anahtarı olmadan yok sayılır
     ];
 }
 

@@ -77,6 +77,7 @@ $ref = isset($_GET['ref']) && is_string($_GET['ref']) && ctype_digit($_GET['ref'
 // ================================================================ Fatura (SEBO'daki)
 if ($ref > 0) {
     if (!$faturaCan) { forbidden(); }
+    $maliyetCan = $seboMaliyetCan;   // SEBO faturasının maliyeti yalnız İçerik › maliyet anahtarıyla (taslak yetkisi yetmez)
     $y = sebo_fatura_detay($pdo, $ref);
     echo '<p class="im-geri"><a href="' . h(im_url()) . '">← Liste</a></p>';
     if ($y === null) {
@@ -102,7 +103,7 @@ if ($ref > 0) {
     $dugmeler .= '<button type="button" class="btn btn-sm" data-im-yazdir>Yazdır</button>';
     if ($duzId !== null) {
         $dugmeler .= '<a class="btn btn-sm btn-primary" href="' . h(im_url(['taslak' => $duzId])) . '">Düzeltme taslağını aç</a>';
-    } elseif ($createCan && $etkin) {
+    } elseif ($createCan && $seboMaliyetCan && $etkin) {   // uç da maliyet içerik anahtarı ister
         $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form">' . $csrf
             . '<input type="hidden" name="islem" value="duzelt"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
             . '<button type="submit" class="btn btn-sm btn-primary">Düzenle</button></form>';
@@ -138,10 +139,8 @@ if ($ref > 0) {
             . '<th class="sayi">#</th><th>Ürün</th><th>Ambalaj</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Brüt KG</th><th class="sayi">Net KG</th>'
             . '<th class="sayi">Fire</th><th class="sayi">Fatura KG</th><th class="sayi">Fiyat (' . h($dv) . ')</th><th class="sayi">Tutar</th>'
             . ($maliyetCan ? '<th class="sayi">Maliyet fiyatı</th><th class="sayi">Satır maliyeti</th><th class="sayi">Satır K/Z</th>' : '') . '</tr></thead><tbody>';
-        $tMal = 0.0; $tKz = 0.0; $kzYok = false;
         foreach ($y['satirlar'] as $i => $r) {
             $d = $dag[im_satir_anahtar($r)] ?? null;
-            if ($d !== null) { $tMal += $d['maliyet']; if ($d['kz'] === null) $kzYok = true; else $tKz += $d['kz']; }
             $urunAd = (static function () use ($c, $r): string { $k = $c['stok'][(string)(int)($r['stok_ref'] ?? 0)] ?? null; return $k === null ? '' : ($k['ad'] !== '' ? $k['ad'] : $k['kod']); })();
             $veri = $d === null ? '' : ' data-im-urun="' . h($urunAd) . '" data-im-a="' . h($ondalik($d['A'])) . '" data-im-b="' . h($ondalik($d['B'])) . '" data-im-c="' . h($ondalik($d['C']))
                 . '" data-im-d="' . h($ondalik($d['D'])) . '" data-im-fiyat="' . h($ondalik($d['fiyat'])) . '" data-im-maliyet="' . h($para($d['maliyet'])) . '" data-im-kz="' . h($d['kz'] === null ? 'kur yok' : $para($d['kz'])) . '"';
@@ -156,7 +155,8 @@ if ($ref > 0) {
         echo '</tbody><tfoot><tr><th colspan="3">Toplam · ' . count($y['satirlar']) . ' satır</th><th class="sayi">' . h($kg($b['palet'])) . '</th><th class="sayi">' . h($kg($b['adet'])) . '</th>'
             . '<th class="sayi">' . h($kg($b['darali'])) . '</th><th class="sayi">' . h($kg($b['safi'])) . '</th><th class="sayi">' . h($kg($b['fire'])) . '</th><th class="sayi">' . h($kg($b['net'])) . '</th>'
             . '<th></th><th class="sayi">' . h($para($b['tutar'])) . '</th>'
-            . ($maliyetCan ? '<th></th><th class="sayi">' . h($para($tMal)) . '</th><th class="sayi">' . ($kzYok ? '' : $kz(round($tKz, 2))) . '</th>' : '') . '</tr></tfoot></table></div></div>';
+            . ($maliyetCan ? '<th></th><th></th><th></th>' : '') . '</tr></tfoot></table></div>'
+            . ($maliyetCan ? '<p class="muted im-not">Satır maliyeti SEBO\'nun satır kuralıyla bulunur: palet (C) maliyeti ürünün her satırına yazılır, özel maliyet (E) satıra dağılmaz. Bu yüzden satırların toplamı faturanın maliyetine eşit olmayabilir; faturanın maliyeti ve K/Z\'si sağdaki Toplamlar\'dadır.</p>' : '') . '</div>';
     }
 
     // Satır maliyet dağılımı (seçili satır; JS satıra dokununca günceller)
@@ -292,6 +292,9 @@ if ($taslakId > 0) {
         . ($onay !== '' ? ' data-onay="' . h($onay) . '"' : '') . '>' . $csrf . '<input type="hidden" name="islem" value="' . h($islem) . '"><input type="hidden" name="id" value="' . $taslakId . '">'
         . '<button type="submit" class="' . h($sinif) . '">' . h($etiket) . '</button></form>';
 
+    // Düzeltme taslağı SEBO'nun tutarlarını taşır: tutar fiyat × miktar ile çıkmıyorsa (fiyatsız, miktarı 0, yuvarlama) kaydet tutarı korusun.
+    $tutarEsas = static fn(mixed $tutar, float $miktar, mixed $fiyat): string => $duzeltme && $tutar !== null
+        && ($fiyat === null || abs(sfh_tutar($miktar, (float)$fiyat) - (float)$tutar) > 0.005) ? '1' : '0';
     $dugmeler = '<a class="btn btn-sm" href="#im-maliyet">Maliyet</a><button type="button" class="btn btn-sm" data-im-yazdir>Yazdır</button>';
     if ($duzeltme && $faturaCan) $dugmeler .= '<a class="btn btn-sm" href="' . h(im_url(['ref' => (int)$b['sebo_ref']])) . '">SEBO\'daki fatura</a>';
     if ($duzenlenir && !$duzeltme && !$yd['yok']) {
@@ -353,7 +356,7 @@ if ($taslakId > 0) {
             . '<td class="sayi" data-sfh="net">' . h($kg($s['net'])) . '</td>'
             . '<td class="sayi"><input class="im-giris" type="text" inputmode="decimal" name="fiyat[' . $sid . ']" data-sfh="fiyat" aria-label="Fiyat" value="' . h($gv('fiyat', $sid, $giris($s['fiyat']))) . '"' . $dis . '></td>'
             . '<td class="sayi"><input class="im-giris" type="text" inputmode="decimal" name="tutar[' . $sid . ']" data-sfh="tutar" aria-label="Tutar" value="' . h($gv('tutar', $sid, $s['tutar'] === null ? '' : number_format((float)$s['tutar'], 2, ',', ''))) . '"' . $dis . '>'
-            . '<input type="hidden" name="tutar_elle[' . $sid . ']" data-sfh="tutar_elle" value="' . h($gv('tutar_elle', $sid, '0')) . '"></td>'
+            . '<input type="hidden" name="tutar_elle[' . $sid . ']" data-sfh="tutar_elle" value="' . h($gv('tutar_elle', $sid, $tutarEsas($s['tutar'], (float)$s['net'], $s['fiyat']))) . '"></td>'
             . '<td class="sayi" data-sfh="kg_maliyet_tl">' . ($d === null ? '' : h($ondalik($d['fiyat']))) . '</td>'
             . '<td class="sayi" data-sfh="satir_maliyet">' . ($d === null ? '' : h($para($d['maliyet']))) . '</td>'
             . '<td><span class="sebo-rozet">' . h(SFH_KAYNAKLAR[$kaynak] ?? ($kaynak === '' ? '—' : $kaynak)) . '</span></td></tr>';
@@ -392,7 +395,7 @@ if ($taslakId > 0) {
                     : '<span data-sfh="mmiktar_metin" data-deger="' . h((string)(float)$m['miktar']) . '">' . h($ondalik($m['miktar'])) . '</span>') . '</td>'
                 . '<td class="sayi"><input class="im-giris" type="text" inputmode="decimal" name="mfiyat[' . $mid . ']" data-sfh="mfiyat" aria-label="Fiyat" value="' . h($gv('mfiyat', $mid, $giris($m['fiyat']))) . '"' . $dis . '></td>'
                 . '<td class="sayi"><input class="im-giris" type="text" inputmode="decimal" name="mtutar[' . $mid . ']" data-sfh="mtutar" aria-label="Tutar" value="' . h($gv('mtutar', $mid, number_format((float)$m['tutar'], 2, ',', ''))) . '"' . $dis . '>'
-                . '<input type="hidden" name="mtutar_elle[' . $mid . ']" data-sfh="mtutar_elle" value="' . h($gv('mtutar_elle', $mid, '0')) . '"></td>'
+                . '<input type="hidden" name="mtutar_elle[' . $mid . ']" data-sfh="mtutar_elle" value="' . h($gv('mtutar_elle', $mid, $tutarEsas($m['tutar'], (float)$m['miktar'], $m['fiyat']))) . '"></td>'
                 . '<td class="sayi">' . ($m['hesaplanan_fiyat'] === null ? '<span class="muted">—</span>' : h($ondalik($m['hesaplanan_fiyat']))) . '</td>'
                 . '<td><span class="sebo-rozet">' . h(SFH_KAYNAKLAR[$kaynak] ?? ($kaynak === '' ? '—' : $kaynak)) . '</span></td></tr>';
         }

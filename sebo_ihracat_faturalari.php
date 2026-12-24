@@ -14,5 +14,5 @@ if (!muhasebe_sayfa_can('sebo_ihracat_faturalari')) { forbidden(); }
 $p = array_intersect_key($_GET, array_flip(['ref', 'bas', 'bit', 'belge', 'fatura', 'cari', 'takip', 'silinen', 'sayfa']));
 $p = array_filter($p, 'is_string');
 $q = substr(im_url($p), strlen(IM_SAYFA));
-header('Location: ihracat_maliyet.php' . $q, true, 301);
+header('Location: ihracat_maliyet.php' . $q, true, 302);
 exit;

@@ -4,7 +4,7 @@
 // Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → sayfa kapısı → şema kapısı → işleme göre kapı.
 // İşlemler (`islem`):
 //   olustur (create)                          — yüklemeden taslak hazırla
-//   duzelt (create + fatura görme)            — SEBO'daki faturadan düzeltme taslağı aç (fatura_ref); varsa olanı açar
+//   duzelt (create + fatura + maliyet görme)           — SEBO'daki faturadan düzeltme taslağı aç (fatura_ref); varsa olanı açar
 //   kaydet · yenile · fiyat_oner (edit)       — fire/fiyat/tutar; yüklemeden yeniden hesapla; maliyet fiyatlarını yeniden öner
 //   sil (delete)
 // Kapı: sfh_islem_can() = muhasebe.sebo_fatura_hazirla.{create,edit,delete} (VARSAYILAN KAPALI; yönetici her zaman).
@@ -43,7 +43,7 @@ if (!isset($kapi[$islem])) $git('error', 'Bilinmeyen işlem.', ['sekme' => 'tasl
 if (!sfh_islem_can($kapi[$islem])) {
     forbidden('SEBO fatura taslağı ' . match ($kapi[$islem]) { 'create' => 'hazırlama', 'edit' => 'düzenleme', default => 'silme' } . ' yetkiniz yok.');
 }
-if ($islem === 'duzelt' && !im_fatura_can()) { forbidden('İhracat faturalarını görme yetkiniz yok.'); }
+if ($islem === 'duzelt' && (!im_fatura_can() || !sebo_fatura_maliyet_can())) { forbidden('İhracat faturalarını ve maliyetlerini görme yetkiniz yok.'); }   // taslak faturanın maliyetini kopyalar
 $taslakSayfa = static fn(int $i): array => $i > 0 ? ['taslak' => $i] : ['sekme' => 'taslaklar'];
 $faturaRef = (int)($_POST['fatura_ref'] ?? 0);
 

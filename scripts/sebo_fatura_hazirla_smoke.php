@@ -288,13 +288,13 @@ $katalog = muhasebe_rol_katalog();
 ok('varsayılan KAPALI: eski izinlerden türetilmez, tohumda yok; katalogda Gör + Ekle + Düzenle + Sil', !array_filter($genis, fn($p) => str_contains($p, 'sebo_fatura_hazirla'))
     && !str_contains((string)file_get_contents($ROOT . '/config/helpers.php'), "'muhasebe.sebo_fatura_hazirla") && isset($katalog['muhasebe.sebo_fatura_hazirla.read'], $katalog['muhasebe.sebo_fatura_hazirla.create'],
     $katalog['muhasebe.sebo_fatura_hazirla.edit'], $katalog['muhasebe.sebo_fatura_hazirla.delete']));
-ok('katalog: izin anahtarı SEBO grubunda duruyor (v705: menüde İhracat ve Maliyet\'e katıldı); eski adres yeni sayfaya 301', (function () use ($ROOT): bool {
+ok('katalog: izin anahtarı SEBO grubunda duruyor (v705: menüde İhracat ve Maliyet\'e katıldı); eski adres yeni sayfaya 302', (function () use ($ROOT): bool {
     $s = array_keys(nav_muhasebe_gruplari()['sebo'][2]);
     $i = array_search('sebo_ihracat_faturalari.php', $s, true);
     return $i !== false && ($s[$i + 1] ?? '') === 'sebo_fatura_hazirla.php' && is_file($ROOT . '/assets/nav-icons/3d/ihracat_maliyet.png');
 })());
 $r = cari_t_istek(['dosya' => 'sebo_fatura_hazirla.php', 'get' => ['id' => '7']]);
-ok('eski Fatura Hazırlama adresi → ihracat_maliyet.php?taslak=7 (301)', $r['kod'] === 301 && in_array('Location: ihracat_maliyet.php?taslak=7', $r['basliklar'], true), json_encode($r['basliklar']));
+ok('eski Fatura Hazırlama adresi → ihracat_maliyet.php?taslak=7 (302)', $r['kod'] === 302 && in_array('Location: ihracat_maliyet.php?taslak=7', $r['basliklar'], true), json_encode($r['basliklar']));
 
 echo "\n=== 6. Statik ===\n";
 $kod = static fn(string $f): string => (string)preg_replace(['~//[^\n]*~', '~/\*.*?\*/~s'], '', (string)file_get_contents($ROOT . '/' . $f));

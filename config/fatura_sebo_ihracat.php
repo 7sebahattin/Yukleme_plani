@@ -40,7 +40,7 @@ function fsi_eski_bag_yonlendir(): void
 {
     $r = $_GET['sebo'] ?? null;
     if (!is_string($r) || !ctype_digit($r) || (int)$r <= 0 || !function_exists('sebo_fatura_can') || !sebo_fatura_can()) return;
-    header('Location: ihracat_maliyet.php?ref=' . (int)$r, true, 301);
+    header('Location: ihracat_maliyet.php?ref=' . (int)$r, true, 302);
     exit;
 }
 

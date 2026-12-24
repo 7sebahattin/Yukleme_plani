@@ -15,5 +15,5 @@ $id = isset($_GET['id']) && is_string($_GET['id']) && ctype_digit($_GET['id']) ?
 $p = $id > 0 ? ['taslak' => $id]
     : ((string)($_GET['sekme'] ?? '') === 'yuklemeler' ? ['sekme' => 'yuklemeler', 'bas' => is_string($_GET['bas'] ?? null) ? $_GET['bas'] : null] : ['sekme' => 'taslaklar']);
 $q = substr(im_url($p), strlen(IM_SAYFA));
-header('Location: ihracat_maliyet.php' . $q, true, 301);
+header('Location: ihracat_maliyet.php' . $q, true, 302);
 exit;

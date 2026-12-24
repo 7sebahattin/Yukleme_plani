@@ -171,7 +171,11 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
-        if ($e instanceof PDOException && str_contains(strtolower($e->getMessage()), 'unique')) throw new InvalidArgumentException('Bu araç yüklemesi için zaten bir taslak var.');
+        if ($e instanceof PDOException && ((string)$e->getCode() === '23000' || str_contains(strtolower($e->getMessage()), 'unique') || str_contains(strtolower($e->getMessage()), 'duplicate'))) {
+            $var = im_duzeltme_taslak_id($pdo, $faturaRef);   // iki hızlı tık: diğer istek az önce açtı
+            if ($var !== null) return $var;
+            throw new InvalidArgumentException('Bu araç yüklemesi için zaten bir taslak var.');
+        }
         throw $e;
     }
     if (function_exists('audit_log_event')) audit_log_event('create', SFH_AUDIT, $id, null, ['islem' => 'duzelt', 'fatura_ref' => $faturaRef, 'yukleme_ref' => $yuklemeRef, 'satir' => count($sat), 'maliyet_satir' => count($mal)]);
