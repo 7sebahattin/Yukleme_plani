@@ -260,6 +260,13 @@ function ypl_palet_fisi_hucre(array $s): string
     return $html;
 }
 
+/** v700: bizde düzeltilmiş palet satırının işareti (üzerine gelince önceki değerler). */
+function ypl_duzeltildi(array $s): string
+{
+    $d = (string)($s['duzeltildi'] ?? '');
+    return $d !== '' ? ' <span class="ysg-duz" title="Önceki: ' . h($d) . '">düzeltildi</span>' : '';
+}
+
 /** SEBO araç yüklemesinin ▸ detayı: alt palet listesi (v697: tek "Palet Fişi" sütunu, SEBO numarası). */
 function ypl_detay_sebo(array $b): string
 {
@@ -269,7 +276,7 @@ function ypl_detay_sebo(array $b): string
         . '<thead><tr><th>Palet No</th><th>Palet Fişi</th><th>Ürün</th><th>Kasa Cinsi</th><th class="sayi">Kasa Adeti</th><th class="sayi">Brüt KG</th><th class="sayi">Dara KG</th><th class="sayi">Net KG</th></tr></thead><tbody>';
     foreach ($b['satirlar'] as $s) {
         $h .= '<tr><td class="sayi" data-label="Palet No">' . h((string)($s['satir_no'] ?? '')) . '</td>'
-            . '<td data-label="Palet Fişi">' . ypl_palet_fisi_hucre($s) . '</td>'
+            . '<td data-label="Palet Fişi">' . ypl_palet_fisi_hucre($s) . ypl_duzeltildi($s) . '</td>'
             . '<td data-label="Ürün">' . h((string)($s['stok_ad'] ?? '')) . '</td><td data-label="Kasa Cinsi">' . h((string)($s['ambalaj_ad'] ?? '')) . '</td>'
             . '<td class="sayi" data-label="Kasa Adeti">' . h(fmt_kg($s['adet'] ?? 0)) . '</td><td class="sayi" data-label="Brüt KG">' . h(fmt_kg($s['darali'] ?? 0)) . '</td>'
             . '<td class="sayi" data-label="Dara KG">' . h(fmt_kg($s['dara'] ?? 0)) . '</td><td class="sayi" data-label="Net KG">' . h(fmt_kg($s['safi'] ?? 0)) . '</td></tr>';

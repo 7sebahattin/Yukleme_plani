@@ -203,6 +203,18 @@ function get_definitions_by_type(string $type): array {
     return $st->fetchAll();
 }
 
+/** Aktif malzemeler + bu paletlerde kayıtlı pasif malzemeler (v700: pencerede görünmeyen pasif malzeme kaydedince silinmesin). */
+function malzeme_listesi_kullanilanla(array $pallets): array {
+    $liste = get_all_active_materials();
+    $eksik = [];
+    foreach ($pallets as $p) foreach ((array)($p['materials'] ?? []) as $m) $eksik[(int)($m['material_id'] ?? 0)] = true;
+    unset($eksik[0]);
+    foreach ($liste as $m) unset($eksik[(int)$m['id']]);
+    if (!$eksik) return $liste;
+    $st = db()->prepare('SELECT id, type, name, unit_dara_kg FROM material_definitions WHERE id IN (' . implode(',', array_fill(0, count($eksik), '?')) . ') ORDER BY type, name');
+    $st->execute(array_keys($eksik));
+    return array_merge($liste, $st->fetchAll());
+}
 function get_all_active_materials(): array {
     return db()->query("SELECT id, type, name, unit_dara_kg
                         FROM material_definitions

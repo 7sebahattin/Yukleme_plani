@@ -970,6 +970,8 @@ input.brut-kg    { background-color: #fff3e0 !important; }
 .rv-sebo-tablo .num, .rv-sebo-tablo .center, .rv-sebo-tablo .ysg-fis { white-space: nowrap; }
 .ysg-duz { font-size: .72rem; font-weight: 500; color: var(--warn); }
 [data-palet-sec] { cursor: pointer; }
+/* Satırın tamamı düğme gibidir: fiş numarası ayrı bağlantı gibi görünmez */
+[data-palet-sec] .ysg-fis a { color: inherit; font-weight: 600; text-decoration: none; }
 @media (hover: hover) {
     .view-table tbody tr[data-palet-sec]:hover > td { background: var(--primary-soft); }
     tr[data-palet-sec]:hover > td:first-child { box-shadow: inset 3px 0 0 var(--primary); }

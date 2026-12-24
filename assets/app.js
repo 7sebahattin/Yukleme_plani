@@ -860,7 +860,9 @@ function ekranAlti() {
         kutu.addEventListener('click', () => { if (liste.hidden) ac(''); });
         kutu.addEventListener('input', () => ac(kutu.value));
         kutu.addEventListener('blur', () => {
-            if (kutu.value.trim() === '' && sel.value !== '') { sec(''); return; }
+            // Zorunlu ya da boş seçeneği olmayan alanda kutuyu boşaltmak seçimi silmez (yalnız arama içindir)
+            if (kutu.value.trim() === '' && sel.value !== '' && !('zorunlu' in sel.dataset)
+                && Array.from(sel.options).some(o => o.value === '')) { sec(''); return; }
             kapat();
             tazele();   // yarım kalan arama metni seçili değere döner
         });

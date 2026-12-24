@@ -363,7 +363,7 @@ function ypsf_pencere_formu(PDO $pdo, int $rid): void
     $pallets = ypsf_paletler($pdo, $rid, 'baslik');
     $l = ypsf_listeler($pdo, $pallets);
     $mat = [];
-    foreach (get_all_active_materials() as $m) $mat[(int)$m['id']] = ['type' => $m['type'], 'name' => $m['name'], 'unit' => (float)$m['unit_dara_kg']];
+    foreach (malzeme_listesi_kullanilanla($pallets) as $m) $mat[(int)$m['id']] = ['type' => $m['type'], 'name' => $m['name'], 'unit' => (float)$m['unit_dara_kg']];
     $init = array_map(static fn(array $p): array => [
         'sebo_pid' => (int)$p['sebo_pid'], 'sebo_anahtar' => $p['sebo_anahtar'], 'palet_no' => (string)$p['palet_no'],
         'kasa_adeti' => (int)$p['kasa_adeti'], 'brut_kg' => (float)$p['brut_kg'], 'dara_kg' => (float)$p['dara_kg'],

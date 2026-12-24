@@ -21,15 +21,15 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
         </label>
         <div class="pm-label">
           <span>Depo <span class="req">*</span></span>
-          <select id="pmDepo" aria-label="Depo"><option value="">-- Depo seçiniz --</option></select>
+          <select id="pmDepo" data-zorunlu aria-label="Depo"><option value="">-- Depo seçiniz --</option></select>
         </div>
         <div class="pm-label">
           <span>Palet Tipi <span class="req">*</span></span>
-          <select id="pmPaletTipi" aria-label="Palet Tipi"><option value="">-- palet tipi seçiniz --</option></select>
+          <select id="pmPaletTipi" data-zorunlu aria-label="Palet Tipi"><option value="">-- palet tipi seçiniz --</option></select>
         </div>
         <div class="pm-label">
           <span>Kasa Cinsi <span class="req">*</span></span>
-          <select id="pmKasaCinsi" aria-label="Kasa Cinsi"><option value="">-- kasa cinsi seçiniz --</option></select>
+          <select id="pmKasaCinsi" data-zorunlu aria-label="Kasa Cinsi"><option value="">-- kasa cinsi seçiniz --</option></select>
         </div>
         <div class="pm-label pm-span2">
           <span>Ürün</span>

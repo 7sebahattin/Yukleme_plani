@@ -83,6 +83,15 @@ function ysg_yerel_paletler(PDO $pdo, array &$satirlar): void
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $d) $detay[(int)$d['belge_ref']][] = $d;
         $yerel = [];
         foreach (syk_kayit_paletleri($pdo, array_values(array_unique(array_map(static fn(array $l): int => (int)$satirlar[$l[0]]['pf_bizde'], $fisler)))) as $p) $yerel[(int)$p['id']] = $p;
+        // Ürün adı farkı yalnız listeden başka bir ürün kartı seçildiyse düzeltmedir; kartın adı sonradan değiştiyse eski ad düzeltme sayılmaz.
+        $kartAd = [];
+        foreach (array_chunk(array_values(array_unique(array_filter(array_map(static fn(array $p): string => trim((string)($p['urun_cinsi'] ?? '')), $yerel)))), 500) as $adlar) {
+            $st = $pdo->prepare('SELECT ad FROM stok_kartlar WHERE ad IN (' . implode(',', array_fill(0, count($adlar), '?')) . ')');
+            $st->execute($adlar);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $ad) $kartAd[trim((string)$ad)] = true;
+        }
+        foreach ($yerel as &$p) $p['urun_kart_var'] = isset($kartAd[trim((string)($p['urun_cinsi'] ?? ''))]);
+        unset($p);
     } catch (PDOException $e) {
         return;
     }
@@ -105,6 +114,28 @@ function ysg_yerel_paletler(PDO $pdo, array &$satirlar): void
     }
 }
 
+/**
+ * v700: Yükleme Planları listesi ve ▸ detayı, Kayıt Görünümü ile aynı düzeltilmiş değerleri gösterir.
+ * SEBO başlık toplamları korunur, yalnız düzeltilen satırların farkı eklenir. $rows = sebo_ye_plan_satirlari() sonucu.
+ * @param array<int,array<string,mixed>> $rows
+ */
+function ysg_liste_uygula(PDO $pdo, array &$rows): void
+{
+    $duz = [];
+    $yer = [];
+    foreach ($rows as $ref => $b) foreach ($b['satirlar'] as $i => $s) { $duz[] = $s; $yer[] = [$ref, $i]; }
+    if (!$duz) return;
+    $once = $duz;
+    ysg_yerel_paletler($pdo, $duz);
+    foreach ($duz as $n => $s) {
+        if (($s['duzeltildi'] ?? '') === '') continue;
+        [$ref, $i] = $yer[$n];
+        $rows[$ref]['satirlar'][$i] = $s;
+        foreach (['adet', 'darali', 'dara', 'safi'] as $a) $rows[$ref][$a] = (float)($rows[$ref][$a] ?? 0) + (float)($s[$a] ?? 0) - (float)($once[$n][$a] ?? 0);
+        $rows[$ref]['urun_ad'] = implode(', ', array_unique(array_filter(array_map(static fn(array $x): string => (string)$x['stok_ad'], $rows[$ref]['satirlar']), 'strlen')));
+    }
+}
+
 /** Tek satır: palet bağı + (düzeltilmişse) bizdeki değerler. $d = SEBO palet fişi satırı, $p = syk_kayit_paletleri() satırı. */
 function ysg_yerel_uygula(array &$s, array $d, array $p): void
 {
@@ -119,6 +150,7 @@ function ysg_yerel_uygula(array &$s, array $d, array $p): void
     // Adlar yalnız yükleme satırı ile palet fişi aynı karttaysa karşılaştırılır; karışık palette palet tipi yalnız ilk satırdadır.
     foreach ([['stok_ad', 'urun_cinsi', 'stok_ref', 'Ürün'], ['ambalaj_ad', 'kasa_cinsi_adi', 'ambalaj_ref', 'Kasa Cinsi'], ['palet_ad', 'palet_tipi_adi', 'palet_ref', 'Palet Tipi']] as [$k, $y, $r, $et]) {
         $ad = trim((string)($p[$y] ?? ''));
+        if (!isset($s[$k]) || ($k === 'stok_ad' && empty($p['urun_kart_var']))) continue;
         if ($ad === '' || (int)($s[$r] ?? 0) !== (int)($d[$r] ?? 0) || $ad === mb_substr(trim((string)$s[$k]), 0, 150, 'UTF-8')) continue;
         $eski[] = $et . ' ' . (string)$s[$k];
         $s[$k] = $ad;
@@ -196,7 +228,7 @@ function ysg_govde(array $b, bool $duzenle = false): void
     }
     $aciklamaVar = array_filter($b['satirlar'], static fn(array $s): bool => trim((string)($s['aciklama'] ?? '')) !== '') !== [];
     $sec = static fn(array $s): string => $duzenle && (int)($s['palet_id'] ?? 0) > 0 ? ' data-palet-sec="' . (int)$s['palet_id'] . '" title="Palet fişini düzenle"' : '';
-    $duz = static fn(array $s): string => (string)($s['duzeltildi'] ?? '') !== '' ? ' <span class="ysg-duz" title="Önceki: ' . h((string)$s['duzeltildi']) . '">düzeltildi</span>' : '';
+    $duz = 'ypl_duzeltildi';
     ?>
 <section class="print-sheet view-sheet rv-sebo" data-sebo-ref="<?= $ref ?>">
 

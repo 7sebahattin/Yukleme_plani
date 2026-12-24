@@ -70,6 +70,9 @@ const ok = (ad, kosul, ek) => { kosul ? gecti++ : kaldi++; console.log((kosul ? 
     await kutu(p, 'pmUrunCinsi').fill('olmayan');
     await p.locator('#pmPaletNo').click();
     ok(ad + 'eşleşmeyen metin seçimi bozmaz, kutu seçili değere döner', await kutu(p, 'pmUrunCinsi').inputValue() === 'ÜZÜM SULTANİ');
+    await kutu(p, 'pmPaletTipi').fill('');
+    await p.locator('#pmPaletNo').click();
+    ok(ad + 'zorunlu alanda kutuyu boşaltmak seçimi silmez', await p.locator('#pmPaletTipi').evaluate(e => e.value) !== '' && await kutu(p, 'pmPaletTipi').inputValue() !== '');
     await p.locator('#pmKasaAdeti').fill('40');
     await p.locator('#pmBrutKg').fill('800');
     ok(ad + 'dara ve net canlı (40 × 1,8 + 25 = 97 → 703)', await p.locator('#pmDara').textContent() === '97' && await p.locator('#pmNet').textContent() === '703');

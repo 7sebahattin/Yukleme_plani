@@ -60,7 +60,7 @@ if (!function_exists('suggest_attrs')) {
 }
 
 $mat_js = [];
-foreach ($all_materials as $m) {
+foreach (malzeme_listesi_kullanilanla($pallets ?? []) as $m) {
     $mat_js[(int)$m['id']] = [
         'type' => $m['type'],
         'name' => $m['name'],
