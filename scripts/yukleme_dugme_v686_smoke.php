@@ -217,6 +217,52 @@ $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edi
 ok('v691 palet fişi kaydet: palet yerinde güncellenir, firma/parti SEBO değeriyle kalır', abs((float)$tek('SELECT brut_kg FROM loading_pallets WHERE id = ?', [(int)$_p3['id']]) - 960) < 0.001
     && $tek('SELECT parti_no FROM loading_records WHERE id = ?', [$r3]) === 'P-103' && $tek('SELECT firma FROM loading_records WHERE id = ?', [$r3]) !== 'BAŞKA' && $say('loading_pallets') === $palet0, (string)$g['hata']);
 
+echo "\n=== 7a. v700: satıra tıklayınca palet penceresi ===\n";
+$_uc = static fn(array $post, array $ek = []): array => cari_t_istek($ek + ['on_yukle' => ['role_data_scope.php'], 'dosya' => 'yukleme_palet_kaydet.php', 'post' => $post + ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h], 'perms' => $_yt]);
+$_al = static fn(int $id): array => (array)$db->query('SELECT * FROM loading_pallets WHERE id = ' . $id)->fetch();
+$db->prepare("UPDATE loading_pallets SET size = '40', urun_cesidi = 'HİCAZ', islendi = 1 WHERE id = ?")->execute([(int)$_p1['id']]);
+$_v1 = $_al((int)$_p1['id']);
+$_rv = static fn(array $perms): string => (string)cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['sebo' => '904'], 'admin' => false, 'perms' => $perms])['govde'];
+$_sg = ['records.read', 'records.loading.read', 'muhasebe.sebo_yukleme_fisleri.read'];
+$gv = $_rv([...$_sg, 'records.edit', 'records.loading.edit']);
+ok('düzenleme yetkisiyle: bağlı iki satır tıklanır (tablo + kart), bağsız satır tıklanmaz; pencere ve tek palet formu var', substr_count($gv, 'data-palet-sec="' . (int)$_p1['id'] . '"') === 2 && substr_count($gv, 'data-palet-sec="') === 4
+    && str_contains($gv, 'data-tek-palet="1"') && substr_count($gv, 'id="pmOverlay"') === 1, mb_substr($gv, 0, 300));
+$_gs = $_rv($_sg);
+ok('yalnız görme yetkisiyle: satır tıklanmaz, pencere yok, fiş numarası bağlantı kalır', str_contains($_gs, 'rv-sebo-tablo') && !str_contains($_gs, 'data-palet-sec') && !str_contains($_gs, 'id="pmOverlay"') && str_contains($_gs, 'record_view.php?id=' . $r1), mb_substr($_gs, 0, 300));
+$g = $_uc(['pallets' => [1 => $_gonder($_v1, ['brut_kg' => '940', 'size' => 'X', 'urun_cesidi' => 'X', 'islendi' => '0'])]]);
+$_v2 = $_al((int)$_p1['id']);
+ok('kaydet: tek palet yerinde güncellenir; Size, Cinsi ve Raporlandı kayıttaki değerle kalır', (json_decode((string)$g['govde'], true)['ok'] ?? false) === true && abs((float)$_v2['brut_kg'] - 940) < 0.001
+    && $_v2['size'] === '40' && $_v2['urun_cesidi'] === 'HİCAZ' && (int)$_v2['islendi'] === 1 && $say('loading_pallets') === $palet0, $g['kod'] . ' ' . $g['hata'] . mb_substr((string)$g['govde'], 0, 400));
+$gv = $_rv([...$_sg, 'records.edit', 'records.loading.edit']);
+ok('kaydedilen değer ekranda görünür, "düzeltildi" önceki brütü söyler; toplam da değişir', str_contains($gv, '<td class="num">940</td>') && preg_match('/title="Önceki: [^"]*Brüt KG 900/u', $gv) === 1
+    && str_contains($gv, '<strong>' . fmt_kg(940 + (float)$_al((int)$_p2['id'])['brut_kg'] + 900) . '</strong>'));
+require_once dirname(__DIR__) . '/config/yukleme_sebo_gorunum.php';
+$_lb = sebo_ye_plan_satirlari($db, [904]); $_l0 = $_lb[904];
+ysg_liste_uygula($db, $_lb);
+$_rvT = ysg_veri($db, 904)['toplam'];
+ok('Yükleme Planları listesi ve detayı da düzeltilmiş brütü gösterir (başlık yalnız fark kadar değişir)', abs((float)$_lb[904]['darali'] - (float)$_l0['darali'] - 40) < 0.001
+    && abs(array_sum(array_column($_lb[904]['satirlar'], 'darali')) - (float)$_rvT['darali']) < 0.001 && str_contains(ypl_detay_sebo($_lb[904]), 'düzeltildi'), json_encode([$_l0['darali'], $_lb[904]['darali'], $_rvT]));
+$_ucAd = (string)$_v2['urun_cinsi'];
+$db->prepare("UPDATE loading_pallets SET urun_cinsi = 'KARTIN ESKİ ADI' WHERE id = ?")->execute([(int)$_p1['id']]);
+$_ad = array_column(ysg_veri($db, 904)['satirlar'], 'stok_ad');
+ok('ürün kartının adı sonradan değiştiyse eski ad düzeltme sayılmaz', !in_array('KARTIN ESKİ ADI', $_ad, true), json_encode($_ad, JSON_UNESCAPED_UNICODE));
+$db->prepare('UPDATE loading_pallets SET urun_cinsi = ? WHERE id = ?')->execute([$_ucAd, (int)$_p1['id']]);
+$db->exec("INSERT INTO material_definitions (type, name, unit_dara_kg, is_active) VALUES ('kosebent', 'PASİF KÖŞEBENT', 1, 0)");
+$_pm = (int)$db->lastInsertId();
+$_ml = array_column(malzeme_listesi_kullanilanla([['materials' => [['material_id' => $_pm]]]]), 'name');
+ok('palette kayıtlı pasif malzeme pencere listesinde kalır, kullanılmayan pasif gelmez', in_array('PASİF KÖŞEBENT', $_ml, true) && !in_array('PASİF KÖŞEBENT', array_column(malzeme_listesi_kullanilanla([]), 'name'), true));
+$db->exec('DELETE FROM material_definitions WHERE id = ' . $_pm);
+$_r = static fn(array $g): bool => (json_decode((string)$g['govde'], true)['ok'] ?? null) !== true;
+$_h0 = json_encode([$_al((int)$_p1['id']), $_al((int)$_p3['id'])]);
+$_red = ['başka fişin paleti' => $_uc(['pallets' => [$_gonder($_al((int)$_p3['id']), ['brut_kg' => '1'])]]), 'yeni palet' => $_uc(['pallets' => [['kasa_adeti' => '5', 'brut_kg' => '100']]]),
+    'dara brütten büyük' => $_uc(['pallets' => [$_gonder($_v2, ['brut_kg' => '10'])]]), 'SEBO yüklemesi olmayan kayıt' => $_uc(['id' => (string)$r1, 'pallets' => [$_gonder($_v2, ['brut_kg' => '930'])]]),
+    'düzenleme yetkisi yok' => $_uc(['pallets' => [$_gonder($_v2, ['brut_kg' => '930'])]], ['admin' => false, 'perms' => $_sg]), 'SEBO görme yetkisi yok' => $_uc(['pallets' => [$_gonder($_v2, ['brut_kg' => '930'])]], ['admin' => false, 'perms' => $_yt])];
+ok('reddedilenler hiçbir şey yazmaz', !array_filter($_red, static fn($g) => !$_r($g)) && json_encode([$_al((int)$_p1['id']), $_al((int)$_p3['id'])]) === $_h0, json_encode(array_map(static fn($g) => [$g['kod'], mb_substr((string)$g['govde'], 0, 120)], $_red), JSON_UNESCAPED_UNICODE));
+$db->prepare("UPDATE loading_records SET locked_at = '2026-12-20 11:00:00' WHERE id = ?")->execute([$h]);
+$g = $_uc(['pallets' => [$_gonder($_v2, ['brut_kg' => '930'])]], ['admin' => false, 'perms' => [...$_yt, 'muhasebe.sebo_yukleme_fisleri.read']]);
+ok('kilitli yüklemede kilit açma yetkisi olmadan kaydedilmez', $g['kod'] === 403 && abs((float)$_al((int)$_p1['id'])['brut_kg'] - 940) < 0.001, $g['kod'] . ' ' . mb_substr((string)$g['govde'], 0, 200));
+$db->prepare('UPDATE loading_records SET locked_at = NULL WHERE id = ?')->execute([$h]);
+
 echo "\n=== 7b. Yetki · kilit · silinmiş yükleme ===\n";
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$h, 'print' => '1'], 'admin' => false, 'perms' => ['records.read', 'records.loading.read']]);
 ok('SEBO görme yetkisi olmayan başlığı ?id&print ile de açamaz', ($g['kod'] === 403 || str_contains((string)$g['hata'], 'forbidden')) && !str_contains((string)$g['govde'], 'asya-pallets'), $g['kod'] . ' ' . (string)$g['hata']);

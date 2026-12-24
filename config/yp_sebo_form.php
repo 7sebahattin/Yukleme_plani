@@ -353,3 +353,28 @@ function ypsf_gonderileni_uygula(array $pallets, array $raw): array
     return $pallets;
 }
 
+/**
+ * v700: Kayıt Görünümü'nde (record_view.php?sebo=REF) palet fişi satırına tıklayınca açılan düzenleme penceresi:
+ * gizli form + app.js'in beklediği listeler + ortak pencere (_palet_pencere.php). Kaydet → yukleme_palet_kaydet.php (tek palet).
+ * Çağıran düzenleme yetkisini ve başlık kilidini denetlemiş olmalıdır (uç yeniden denetler).
+ */
+function ypsf_pencere_formu(PDO $pdo, int $rid): void
+{
+    $pallets = ypsf_paletler($pdo, $rid, 'baslik');
+    $l = ypsf_listeler($pdo, $pallets);
+    $mat = [];
+    foreach (malzeme_listesi_kullanilanla($pallets) as $m) $mat[(int)$m['id']] = ['type' => $m['type'], 'name' => $m['name'], 'unit' => (float)$m['unit_dara_kg']];
+    $init = array_map(static fn(array $p): array => [
+        'sebo_pid' => (int)$p['sebo_pid'], 'sebo_anahtar' => $p['sebo_anahtar'], 'palet_no' => (string)$p['palet_no'],
+        'kasa_adeti' => (int)$p['kasa_adeti'], 'brut_kg' => (float)$p['brut_kg'], 'dara_kg' => (float)$p['dara_kg'],
+        'size' => (string)($p['size'] ?? ''), 'urun_cinsi' => (string)$p['urun_cinsi'], 'urun_cesidi' => (string)($p['urun_cesidi'] ?? ''),
+        'kasa_cinsi_id' => $p['kasa_cinsi_id'] ?? '', 'palet_tipi_id' => $p['palet_tipi_id'] ?? '', 'depo' => (string)$p['depo'], 'islendi' => !empty($p['islendi']),
+        'materials' => array_map(static fn(array $m): array => ['material_id' => (int)$m['material_id'], 'quantity' => (float)$m['quantity']], $p['materials']),
+    ], $pallets);
+    $js = static fn(string $id, mixed $v): string => '<script id="' . $id . '" type="application/json">' . json_encode($v, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . "</script>\n";
+    echo '<form id="recordForm" method="post" action="yukleme_palet_kaydet.php" data-sebo-form="1" data-tek-palet="1" hidden>'
+        . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="id" value="' . $rid . '"></form>' . "\n";
+    echo $js('materialsData', (object)$mat), $js('kasaCinsiData', $l['kasa']), $js('paletTipiData', $l['palet']), $js('materialTypesData', definition_types()),
+        $js('palletMaterialTypesData', pallet_material_types()), $js('palletsInit', $init), $js('depoListData', $l['depo']), $js('urunListData', $l['urun']);
+    require dirname(__DIR__) . '/_palet_pencere.php';
+}

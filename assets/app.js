@@ -612,6 +612,8 @@ function ekranAlti() {
        bir fiş "Yüklemeden Çıkar" ile tüm paletleriyle çıkarılır. Kaydet'te seçili fişler palet_fisleri[] olarak gider. */
     const YEREL_YUKLEME = SEBO_FORM && formEl.dataset.yerelYukleme === '1';
     const YUKLEME_ID = parseInt(formEl.dataset.yuklemeId || '0', 10) || 0;
+    /* v700: Kayıt Görünümü (record_view.php?sebo=) — kart listesi yok; palet fişi satırına tıklanınca pencere açılır, tek palet kaydedilir. */
+    const TEK_PALET = SEBO_FORM && formEl.dataset.tekPalet === '1';
     const seboDaraAnahtari = (ka, kc, pt) => `${parseInt(ka, 10) || 0}|${parseInt(kc, 10) || 0}|${parseInt(pt, 10) || 0}`;
     function seboSabitDara(p, ka, kc, pt) {
         if (!p || !p.sebo_pid || p.sebo_anahtar == null) return null;
@@ -732,12 +734,10 @@ function ekranAlti() {
     const pmNet      = document.getElementById('pmNet');
     const pmPaletNo  = document.getElementById('pmPaletNo');
     const pmKasaAdeti = document.getElementById('pmKasaAdeti');
-    const pmSize     = document.getElementById('pmSize');
     const pmBrutKg   = document.getElementById('pmBrutKg');
     const pmKasaCinsi = document.getElementById('pmKasaCinsi');
     const pmPaletTipi = document.getElementById('pmPaletTipi');
     const pmUrunCinsi = document.getElementById('pmUrunCinsi');
-    const pmUrunCesidi = document.getElementById('pmUrunCesidi');
     const pmDepo     = document.getElementById('pmDepo');
     const pmMatList  = document.getElementById('pmMaterialsList');
     const pmMatTableWrap = document.getElementById('pmMatTableWrap');
@@ -745,7 +745,154 @@ function ekranAlti() {
     const pmAddMatRow = document.getElementById('pmAddMatRow');
     const pmAddMaterial = document.getElementById('pmAddMaterial');
     const pmDelete   = document.getElementById('pmDelete');
+    const pmSave     = document.getElementById('pmSave');
+    const pmHata     = document.getElementById('pmHata');
     let pmMatCtrl    = null;
+
+    /* ── v700: Yazarak aranan seçim kutusu ──
+       <select> değer deposu olarak kalır (value / options / change eskisi gibi çalışır), üstüne arama kutusu çizilir.
+       Liste yazınca ya da kutuya tıklayınca açılır; Enter / tıklama seçer, Esc listeyi kapatır, kutu boşaltılırsa seçim kalkar.
+       Seçenekler ya da değer koddan değişirse aramaTazele(select) çağrılır. */
+    function aramaKatla(s) {
+        return String(s == null ? '' : s).toLocaleLowerCase('tr-TR')
+            .replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ç/g, 'c').replace(/ö/g, 'o').replace(/ü/g, 'u')
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    }
+    function aramaTazele(sel) { if (sel && sel._arama) sel._arama.tazele(); }
+    function aramaliSecim(sel) {
+        if (!sel || sel._arama) return;
+        const kap = document.createElement('div');
+        kap.className = 'arama-secim';
+        sel.parentNode.insertBefore(kap, sel);
+        kap.appendChild(sel);
+        sel.classList.add('arama-depo');
+        sel.tabIndex = -1;
+        const kutu = document.createElement('input');
+        kutu.type = 'text';
+        kutu.className = 'arama-kutu';
+        kutu.autocomplete = 'off';
+        kutu.spellcheck = false;
+        kutu.dataset.buyukHarf = 'hayir';   // yalnız arama metni; kaydedilen değer <select>'ten gelir
+        kutu.setAttribute('role', 'combobox');
+        kutu.setAttribute('aria-expanded', 'false');
+        kutu.setAttribute('aria-autocomplete', 'list');
+        if (sel.getAttribute('aria-label')) kutu.setAttribute('aria-label', sel.getAttribute('aria-label'));
+        const liste = document.createElement('ul');
+        liste.className = 'arama-liste';
+        liste.setAttribute('role', 'listbox');
+        liste.hidden = true;
+        kap.appendChild(kutu);
+        kap.appendChild(liste);
+        let bulunan = [], aktif = -1;
+
+        const secili = () => (sel.value !== '' && sel.selectedIndex >= 0) ? sel.options[sel.selectedIndex] : null;
+        function tazele() {
+            const o = secili();
+            kutu.value = o ? o.textContent : '';
+            kutu.title = kutu.value;
+            const bos = Array.from(sel.options).find(x => x.value === '');
+            kutu.placeholder = bos ? bos.textContent.replace(/^[-—\s]+|[-—\s]+$/g, '') : '';
+            kutu.disabled = sel.disabled;
+        }
+        function yerlestir() {
+            if (liste.hidden) return;
+            const r = kutu.getBoundingClientRect();
+            const vv = window.visualViewport;
+            const alt = (vv ? vv.offsetTop + vv.height : window.innerHeight) - r.bottom - 8;
+            const ust = r.top - (vv ? vv.offsetTop : 0) - 8;
+            const yukari = alt < 160 && ust > alt;
+            liste.style.maxHeight = Math.max(90, Math.min(260, yukari ? ust : alt)) + 'px';
+            // Dar kutuda (telefonda yarım sütun) liste uzun adlar için genişler, ekrandan taşmaz
+            const en = Math.max(r.width, Math.min(300, window.innerWidth - 16));
+            liste.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - en)) + 'px';
+            liste.style.width = en + 'px';
+            liste.style.top = yukari ? Math.max(4, r.top - 2 - liste.offsetHeight) + 'px' : (r.bottom + 2) + 'px';
+        }
+        function isaretle(i) {
+            aktif = i;
+            Array.from(liste.children).forEach((li, k) => {
+                li.classList.toggle('arama-aktif', k === i);
+                if (k === i) li.scrollIntoView({ block: 'nearest' });
+            });
+        }
+        function ac(metin) {
+            const parca = aramaKatla(metin).split(' ').filter(Boolean);
+            bulunan = Array.from(sel.options).filter(o => {
+                if (o.value === '') return false;
+                const t = aramaKatla(o.textContent);
+                return parca.every(p => t.includes(p));
+            });
+            liste.innerHTML = '';
+            bulunan.forEach(o => {
+                const li = document.createElement('li');
+                li.setAttribute('role', 'option');
+                li.setAttribute('aria-selected', o.value === sel.value ? 'true' : 'false');
+                li.textContent = o.textContent;
+                li.addEventListener('mousedown', e => e.preventDefault());   // kutu odağını kaybetmesin
+                li.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); sec(o.value); });
+                liste.appendChild(li);
+            });
+            if (!bulunan.length) {
+                const li = document.createElement('li');
+                li.className = 'arama-bos';
+                li.textContent = 'Eşleşen kayıt yok.';
+                liste.appendChild(li);
+            }
+            liste.hidden = false;
+            kutu.setAttribute('aria-expanded', 'true');
+            yerlestir();
+            const s = bulunan.findIndex(o => o.value === sel.value);
+            isaretle(bulunan.length ? (parca.length ? 0 : s) : -1);
+        }
+        function kapat() {
+            liste.hidden = true;
+            kutu.setAttribute('aria-expanded', 'false');
+        }
+        function sec(deger) {
+            const degisti = sel.value !== deger;
+            sel.value = deger;
+            kapat();
+            tazele();
+            sel.classList.remove('error');
+            if (degisti) sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        kutu.addEventListener('focus', () => kutu.select());
+        kutu.addEventListener('click', () => { if (liste.hidden) ac(''); });
+        kutu.addEventListener('input', () => ac(kutu.value));
+        kutu.addEventListener('blur', () => {
+            // Zorunlu ya da boş seçeneği olmayan alanda kutuyu boşaltmak seçimi silmez (yalnız arama içindir)
+            if (kutu.value.trim() === '' && sel.value !== '' && !('zorunlu' in sel.dataset)
+                && Array.from(sel.options).some(o => o.value === '')) { sec(''); return; }
+            kapat();
+            tazele();   // yarım kalan arama metni seçili değere döner
+        });
+        kutu.addEventListener('keydown', e => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (liste.hidden) { ac(''); return; }
+                if (bulunan.length) isaretle((aktif + (e.key === 'ArrowDown' ? 1 : -1) + bulunan.length) % bulunan.length);
+            } else if (e.key === 'Enter') {
+                if (!liste.hidden && aktif >= 0 && bulunan[aktif]) sec(bulunan[aktif].value);
+            } else if (e.key === 'Escape' && !liste.hidden) {
+                e.stopPropagation();
+                kapat();
+                tazele();
+            }
+        });
+        // Pencere / tablo kayınca liste kutuyla birlikte gider; kopan satırın dinleyicisi kendini kaldırır.
+        const izle = e => {
+            if (!kap.isConnected) {
+                window.removeEventListener('scroll', izle, true);
+                window.removeEventListener('resize', izle);
+                return;
+            }
+            if (e.target !== liste) yerlestir();
+        };
+        window.addEventListener('scroll', izle, true);
+        window.addEventListener('resize', izle);
+        sel._arama = { tazele };
+        tazele();
+    }
 
     /* ── Select seçenekleri oluştur (ID tabanlı — kasa/palet) ── */
     function buildOptions(items, selectedId, placeholder) {
@@ -838,7 +985,7 @@ function ekranAlti() {
                 chip.className = 'mat-chip';
                 chip.innerHTML = `<span>${escHtml(mat.name)} × ${escHtml(fmtQty(qty))}</span><button type="button" class="mat-chip-rm" title="Kaldır">×</button>`;
                 chip.querySelector('.mat-chip-rm').addEventListener('click', () => {
-                    if (nameSel) nameSel.value = '';
+                    if (nameSel) { nameSel.value = ''; aramaTazele(nameSel); }
                     if (qtyInp)  qtyInp.value = '';
                     syncSelected();
                 });
@@ -863,6 +1010,7 @@ function ekranAlti() {
 
             typeSel.addEventListener('change', () => {
                 nameSel.innerHTML = buildNameOpts(typeSel.value, '');
+                aramaTazele(nameSel);
                 qtyInp.value = '';
                 syncSelected();
             });
@@ -883,6 +1031,8 @@ function ekranAlti() {
                 });
             }
             tbodyEl.appendChild(tr);
+            aramaliSecim(typeSel);
+            aramaliSecim(nameSel);
             return tr;
         }
 
@@ -925,7 +1075,7 @@ function ekranAlti() {
                 if (!defaultType) return;
                 const tr = createRow(defaultType, '', 0, true);
                 syncSelected();
-                tr.querySelector('.mat-pick-name')?.focus();
+                tr.querySelector('.mat-pick-name')?.closest('.arama-secim')?.querySelector('.arama-kutu')?.focus();
             };
         }
 
@@ -954,7 +1104,9 @@ function ekranAlti() {
         if (SEBO_FORM && idx === -1) return;   // v691: SEBO kaydına yeni palet eklenmez (SEBO'ya yazma açılınca gelir)
         editingIdx = idx;
         const isNew = idx === -1;
-        pmTitle.textContent = isNew ? 'Yeni Palet Ekle' : `Palet ${idx + 1} Düzenle`;
+        pmTitle.textContent = isNew ? 'Yeni Palet Ekle'
+            : (TEK_PALET ? `Palet Fişi ${pallets[idx].palet_no} Düzenle` : `Palet ${idx + 1} Düzenle`);
+        if (pmHata) pmHata.hidden = true;
         if (pmDelete) {
             pmDelete.style.display = (isNew || (SEBO_FORM && !YEREL_YUKLEME)) ? 'none' : '';
             if (YEREL_YUKLEME) pmDelete.textContent = '✕ Yüklemeden Çıkar';
@@ -964,10 +1116,8 @@ function ekranAlti() {
         /* Alanları sıfırla */
         pmPaletNo.value  = '';
         pmKasaAdeti.value = '';
-        pmSize.value     = '';
         pmBrutKg.value   = '';
         pmUrunCinsi.value = '';
-        if (pmUrunCesidi) pmUrunCesidi.value = '';
         pmDepo.value     = '';
         if (pmMatTableWrap) pmMatTableWrap.style.display = 'none';
         if (pmAddMaterial)  pmAddMaterial.textContent = '+ Malzeme Ekle';
@@ -986,25 +1136,20 @@ function ekranAlti() {
             pmDepo.innerHTML = buildTextOptions(DEPO_LIST, depoDefault, '-- Depo seçiniz --');
             const urunDefault = (document.getElementById('genelUrun') || {}).value || last?.urun_cinsi || '';
             pmUrunCinsi.innerHTML = buildTextOptions(URUN_LIST, urunDefault, '-- ürün seçiniz --');
-            const cesitDefault = (document.getElementById('genelUrunCesidi') || {}).value || last?.urun_cesidi || '';
-            if (pmUrunCesidi) pmUrunCesidi.value = cesitDefault;
-            if (last) {
-                pmSize.value = last.size || '';
-                if (Array.isArray(last.materials)) initMats = last.materials;
-            }
+            if (last && Array.isArray(last.materials)) initMats = last.materials;
         } else {
             const p = pallets[idx];
             pmPaletNo.value  = p.palet_no || '';
             pmKasaAdeti.value = p.kasa_adeti !== '' && p.kasa_adeti != null ? p.kasa_adeti : '';
-            pmSize.value     = p.size || '';
             pmBrutKg.value   = (p.brut_kg > 0) ? fmtInput(p.brut_kg) : '';
             pmKasaCinsi.innerHTML = buildOptions(KASA_LIST, p.kasa_cinsi_id, '-- kasa cinsi seçiniz --');
             pmPaletTipi.innerHTML = buildOptions(PALET_LIST, p.palet_tipi_id, '-- palet tipi seçiniz --');
             pmDepo.innerHTML = buildTextOptions(DEPO_LIST, p.depo || '', '-- Depo seçiniz --');
             pmUrunCinsi.innerHTML = buildTextOptions(URUN_LIST, p.urun_cinsi || '', '-- ürün seçiniz --');
-            if (pmUrunCesidi) pmUrunCesidi.value = p.urun_cesidi || '';
             if (Array.isArray(p.materials)) initMats = p.materials;
         }
+
+        [pmDepo, pmPaletTipi, pmKasaCinsi, pmUrunCinsi].forEach(aramaTazele);
 
         pmMatCtrl = createMaterialPickerTable(pmMatTbody, pmMatList, pmAddMatRow, initMats);
 
@@ -1048,12 +1193,14 @@ function ekranAlti() {
         const p = {
             palet_no:      pmPaletNo.value.trim() || String(editingIdx === -1 ? pallets.length + 1 : editingIdx + 1),
             kasa_adeti:    ka,
-            size:          pmSize.value.trim(),
+            // v700: pencerede Size / Cinsi yok — düzenlenen palette kayıtlı değer korunur, yeni palette Cinsi genel alandan gelir
+            size:          prev ? (prev.size || '') : '',
             brut_kg:       br,
             kasa_cinsi_id: kc,
             palet_tipi_id: pt,
             urun_cinsi:    pmUrunCinsi.value.trim(),
-            urun_cesidi:   pmUrunCesidi ? pmUrunCesidi.value.trim().toLocaleUpperCase('tr-TR') : '',
+            urun_cesidi:   prev ? (prev.urun_cesidi || '')
+                : ((document.getElementById('genelUrunCesidi') || {}).value || '').trim().toLocaleUpperCase('tr-TR'),
             depo:          pmDepo.value.trim(),
             islendi:       editingIdx >= 0 ? !!pallets[editingIdx].islendi : false,
             materials:     materials,
@@ -1065,6 +1212,7 @@ function ekranAlti() {
             p.sebo_anahtar = prev.sebo_anahtar;
             if (prev.fis_id) p.fis_id = prev.fis_id;
         }
+        if (TEK_PALET) { tekPaletKaydet(p); return; }
 
         const isNew = editingIdx === -1;
         if (isNew) {
@@ -1091,6 +1239,26 @@ function ekranAlti() {
         }
     }
 
+    /* ── v700: Kayıt Görünümü'nde tek palet kaydı (yukleme_palet_kaydet.php) ── */
+    async function tekPaletKaydet(p) {
+        const hata = m => { pmHata.textContent = m; pmHata.hidden = false; pmHata.scrollIntoView({ block: 'nearest' }); };
+        pmHata.hidden = true;
+        pmSave.disabled = true;
+        pmSave.textContent = 'Kaydediliyor…';
+        generateHiddenInputs([p]);
+        try {
+            const r = await fetch(formEl.action, { method: 'POST', body: new FormData(formEl), credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
+            let j = null;
+            try { j = await r.json(); } catch (_) { /* JSON olmayan yanıt: oturum / yetki sayfası */ }
+            if (j && j.ok) { location.reload(); return; }
+            hata((j && (j.hata || j.error)) || 'Kaydedilemedi. Sayfayı yenileyip yeniden deneyin; sürerse düzenleme yetkinizi kontrol ettirin.');
+        } catch (_) {
+            hata('Bağlantı kurulamadı, palet kaydedilmedi. Yeniden deneyin.');
+        }
+        pmSave.disabled = false;
+        pmSave.textContent = 'Kaydet';
+    }
+
     /* ── Palet dara (kart ve toplam için) ── */
     function calcPalletDara(p) {
         const ka = parseInt2(p.kasa_adeti);
@@ -1104,6 +1272,7 @@ function ekranAlti() {
 
     /* ── Kart listesini render et ── */
     function renderCards() {
+        if (!cardContainer) return;   // v700: Kayıt Görünümü'nde kart listesi yok
         if (!pallets.length) {
             if (YEREL_YUKLEME) {
                 cardContainer.innerHTML = `
@@ -1220,6 +1389,7 @@ function ekranAlti() {
 
     /* ── Alt toplamlar ── */
     function recomputeTotals() {
+        if (!document.getElementById('totKasa')) return;
         let totKasa = 0, totBrut = 0, totDara = 0, totNet = 0;
         let isAdet=0,  isKasa=0,  isBrut=0,  isDara=0,  isNet=0;
         let nisAdet=0, nisKasa=0, nisBrut=0, nisDara=0, nisNet=0;
@@ -1259,7 +1429,7 @@ function ekranAlti() {
     }
 
     /* ── Hidden input'lar oluştur (form submit'te çağrılır) ── */
-    function generateHiddenInputs() {
+    function generateHiddenInputs(liste = pallets) {
         formEl.querySelectorAll('.pallet-hidden').forEach(el => el.remove());
         const frag = document.createDocumentFragment();
         if (YEREL_YUKLEME) {
@@ -1271,7 +1441,7 @@ function ekranAlti() {
                 frag.appendChild(inp);
             });
         }
-        pallets.forEach((p, idx) => {
+        liste.forEach((p, idx) => {
             const n = idx + 1;
             const scalar = {
                 palet_no: p.palet_no, kasa_adeti: p.kasa_adeti, size: p.size,
@@ -1345,7 +1515,9 @@ function ekranAlti() {
     document.getElementById('addPalletBtn')?.addEventListener('click', () => openModal(-1));
     document.getElementById('pmClose')?.addEventListener('click', closeModal);
     document.getElementById('pmCancel')?.addEventListener('click', closeModal);
-    document.getElementById('pmSave')?.addEventListener('click', saveModal);
+    pmSave?.addEventListener('click', saveModal);
+    [pmDepo, pmPaletTipi, pmKasaCinsi, pmUrunCinsi].forEach(aramaliSecim);
+    document.querySelectorAll('select[data-arama]').forEach(aramaliSecim);   // formdaki öteki alanlar: <select data-arama>
     pmDelete?.addEventListener('click', () => {
         if (editingIdx < 0) return;
         if (YEREL_YUKLEME) {
@@ -2373,6 +2545,19 @@ function ekranAlti() {
 
     renderCards();
     recomputeTotals();
+
+    /* v700: Kayıt Görünümü — palet fişi satırı / kartı tıklanınca düzenleme penceresi (Ctrl/orta tık fişin sayfasını açar) */
+    if (TEK_PALET) {
+        document.addEventListener('click', e => {
+            const satir = e.target.closest('[data-palet-sec]');
+            if (!satir || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+            if (String(window.getSelection ? window.getSelection() : '') !== '') return;   // metin seçiyor
+            const i = pallets.findIndex(p => String(p.sebo_pid) === satir.dataset.paletSec);
+            if (i < 0) return;
+            e.preventDefault();
+            openModal(i);
+        });
+    }
 })();
 
 /* =========================================================
