@@ -15,6 +15,8 @@ require_once __DIR__ . '/config/fatura_core.php';
 require_once __DIR__ . '/config/fatura_ui.php';
 require_once __DIR__ . '/config/fatura_sebo_ihracat.php';   // v694: SEBO ihracat faturaları İhracat türünde (salt okunur + GİB işareti)
 $auth_user = require_login();
+// v705: SEBO ihracat faturası artık Operasyon › İhracat ve Maliyet'te; eski ?sebo=REF bağlantıları oraya gider.
+fsi_eski_bag_yonlendir();
 if (!muhasebe_sayfa_can('satis_faturalari')) { forbidden(); }
 fatura_kapi('read');
 fatura_no_store();

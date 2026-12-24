@@ -21,13 +21,27 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 require_once __DIR__ . '/sebo_kopru_core.php';
 
 const FSI_LISTE_AZAMI = 100;
+/** v711: SEBO ihracat faturaları Satış Faturaları'nda GÖSTERİLMEZ (ayrı alan: ihracat_maliyet.php). */
+const FSI_SATISTA_GOSTER = false;
 
-/** SEBO ihracat faturaları bu kullanıcıya Satış Faturaları içinde gösterilir mi? (izin + ayna kurulu) */
+/** SEBO ihracat faturaları bu kullanıcıya Satış Faturaları içinde gösterilir mi? (izin + ayna kurulu)
+ *  v711 (kullanıcı kararı 2026-12-24): HAYIR — ihracat faturaları SEBO'daki gibi AYRI alandadır: Operasyon › İhracat ve Maliyet
+ *  (ihracat_maliyet.php). Satış Faturaları'nda SEBO satırı yok; ?sebo=REF yeni sayfaya yönlenir. Kod ve GİB tablosu durur, veri silinmez. */
 function fsi_kullanilir(PDO $pdo): bool
 {
+    if (FSI_SATISTA_GOSTER === false) return false;
     if (!function_exists('sebo_fatura_can') || !sebo_fatura_can()) return false;
     if (!fatura_sebo_depo_serbest()) return false;   // v695: depo kısıtlı kullanıcıya SEBO satırı yok
     return sebo_kopru_hazir($pdo) && sebo_fatura_hazir($pdo);
+}
+
+/** v711: eski Satış Faturaları ?sebo=REF bağlantısı → Operasyon › İhracat ve Maliyet (ihracat_maliyet.php?ref=REF). Yetkisizde hiçbir şey yapmaz. */
+function fsi_eski_bag_yonlendir(): void
+{
+    $r = $_GET['sebo'] ?? null;
+    if (!is_string($r) || !ctype_digit($r) || (int)$r <= 0 || !function_exists('sebo_fatura_can') || !sebo_fatura_can()) return;
+    header('Location: ihracat_maliyet.php?ref=' . (int)$r, true, 302);
+    exit;
 }
 
 /** GİB işaretini koyma/kaldırma kapısı: ekrandaki düğme ve sebo_fatura_gib.php AYNI fonksiyonu kullanır. */
@@ -370,7 +384,7 @@ function fsi_detay_html(PDO $pdo, int $ref, array $q = []): string
     $diger = $dl ? '<h3 class="ft-bolum-baslik">Diğer bilgiler</h3><dl class="ft-dl">' . implode('', $dl) . '</dl>' : '';
 
     $bag = [];
-    if (muhasebe_sayfa_can('sebo_ihracat_faturalari')) $bag[] = '<a href="sebo_ihracat_faturalari.php?ref=' . $ref . '">SEBO ayrıntısı ve tutarlılık</a>';
+    if (muhasebe_sayfa_can('sebo_ihracat_faturalari')) $bag[] = '<a href="ihracat_maliyet.php?ref=' . $ref . '">SEBO ayrıntısı ve tutarlılık</a>';
     if (function_exists('sebo_cari_hareket_hazir') && sebo_cari_hareket_hazir($pdo) && muhasebe_sayfa_can('sebo_cari_hareketler') && (int)($b['cari_ref'] ?? 0) > 0) {
         $bag[] = '<a href="sebo_cari_hareketler.php?cari=' . (int)$b['cari_ref'] . '">Cari ekstre (SEBO)</a>';
     }

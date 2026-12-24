@@ -1,19 +1,21 @@
 <?php
 // =========================================================
-// sebo_fatura_hazirla_kaydet.php — SEBO Fatura Hazırlama (adım 3): TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
+// sebo_fatura_hazirla_kaydet.php — İhracat ve Maliyet taslakları (v711; eski adı SEBO Fatura Hazırlama): TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
 // Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → sayfa kapısı → şema kapısı → işleme göre kapı.
 // İşlemler (`islem`):
 //   olustur (create)                          — yüklemeden taslak hazırla
+//   duzelt (create + fatura + maliyet görme)           — SEBO'daki faturadan düzeltme taslağı aç (fatura_ref); varsa olanı açar
 //   kaydet · yenile · fiyat_oner (edit)       — fire/fiyat/tutar; yüklemeden yeniden hesapla; maliyet fiyatlarını yeniden öner
 //   sil (delete)
 // Kapı: sfh_islem_can() = muhasebe.sebo_fatura_hazirla.{create,edit,delete} (VARSAYILAN KAPALI; yönetici her zaman).
+// Dönüş: ihracat_maliyet.php (?taslak=N · ?sekme=yuklemeler · ?sekme=taslaklar · ?ref=N).
 // YALNIZ yerel taslak tablolarına yazar; SEBO'ya ve aynaya YAZMAZ. Hepsi audit yazar (çekirdekte).
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_kopru_core.php';
-require_once __DIR__ . '/config/sebo_fatura_hazirla_core.php';
+require_once __DIR__ . '/config/ihracat_maliyet_core.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -32,22 +34,29 @@ $islem = (string)($_POST['islem'] ?? '');
 $id = (int)($_POST['id'] ?? 0);
 $git = static function (string $tip, string $mesaj, array $p) : never {
     set_flash($tip, $mesaj);
-    header('Location: sebo_fatura_hazirla.php' . ($p ? '?' . http_build_query($p) : ''), true, 303);
+    header('Location: ' . im_url($p), true, 303);
     exit;
 };
-if (!sfh_hazir($pdo)) $git('error', 'Fatura hazırlama tabloları kurulmamış (Şema Migrasyon › SEBO Köprüsü).', []);
-$kapi = ['olustur' => 'create', 'kaydet' => 'edit', 'yenile' => 'edit', 'fiyat_oner' => 'edit', 'sil' => 'delete'];
-if (!isset($kapi[$islem])) $git('error', 'Bilinmeyen işlem.', []);
+if (!sfh_hazir($pdo)) $git('error', 'Fatura hazırlama tabloları kurulmamış (Şema Migrasyon › SEBO Köprüsü).', ['sekme' => 'taslaklar']);
+$kapi = ['olustur' => 'create', 'duzelt' => 'create', 'kaydet' => 'edit', 'yenile' => 'edit', 'fiyat_oner' => 'edit', 'sil' => 'delete'];
+if (!isset($kapi[$islem])) $git('error', 'Bilinmeyen işlem.', ['sekme' => 'taslaklar']);
 if (!sfh_islem_can($kapi[$islem])) {
     forbidden('SEBO fatura taslağı ' . match ($kapi[$islem]) { 'create' => 'hazırlama', 'edit' => 'düzenleme', default => 'silme' } . ' yetkiniz yok.');
 }
-$taslakSayfa = static fn(int $i): array => $i > 0 ? ['id' => $i] : [];
+if ($islem === 'duzelt' && (!im_fatura_can() || !sebo_fatura_maliyet_can())) { forbidden('İhracat faturalarını ve maliyetlerini görme yetkiniz yok.'); }   // taslak faturanın maliyetini kopyalar
+$taslakSayfa = static fn(int $i): array => $i > 0 ? ['taslak' => $i] : ['sekme' => 'taslaklar'];
+$faturaRef = (int)($_POST['fatura_ref'] ?? 0);
 
 try {
     switch ($islem) {
         case 'olustur':
             $yeni = sfh_taslak_olustur($pdo, (int)($_POST['yukleme_ref'] ?? 0), $uid);
-            $git('success', 'Fatura taslağı hazırlandı. Satış fiyatlarını ve fireyi girip kaydedin.', ['id' => $yeni]);
+            $git('success', 'Fatura taslağı hazırlandı. Satış fiyatlarını ve fireyi girip kaydedin.', ['taslak' => $yeni]);
+
+        case 'duzelt':
+            $onceki = im_duzeltme_taslak_id($pdo, $faturaRef);
+            $yeni = im_duzeltme_olustur($pdo, $faturaRef, $uid);
+            $git('success', $onceki !== null ? 'Bu faturanın düzeltme taslağı zaten var; o açıldı.' : 'Düzeltme taslağı açıldı. Değerleri düzeltip kaydedin; SEBO\'daki fatura değişmez.', ['taslak' => $yeni]);
 
         case 'kaydet':
             sfh_taslak_kaydet($pdo, $id, $_POST, $uid);
@@ -63,10 +72,10 @@ try {
 
         case 'sil':
             sfh_taslak_sil($pdo, $id, $uid);
-            $git('success', 'Taslak silindi.', []);
+            $git('success', 'Taslak silindi.', ['sekme' => 'taslaklar']);
     }
 } catch (InvalidArgumentException | RuntimeException | LogicException $e) {
-    $hedef = $islem === 'olustur' ? ['sekme' => 'yuklemeler'] : $taslakSayfa($id);
+    $hedef = match ($islem) { 'olustur' => ['sekme' => 'yuklemeler'], 'duzelt' => $faturaRef > 0 ? ['ref' => $faturaRef] : ['sekme' => 'taslaklar'], default => $taslakSayfa($id) };
     if ($e instanceof PDOException) {
         error_log('[sebo_fatura_hazirla_kaydet] ' . $e->getMessage());
         $git('error', 'Veritabanı hatası (ayrıntı sunucu günlüğünde).', $hedef);

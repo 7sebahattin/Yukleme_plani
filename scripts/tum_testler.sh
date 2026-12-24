@@ -279,9 +279,9 @@ HATALILAR=(); ATLANANLAR=(); KARARSIZLAR=()
 goster_cikti() {
     [ "$AYRINTI" = 1 ] || return 0
     # Uzun testte düşen denetim son 40 satırın üstünde kalabilir: önce onu (ve altındaki ayrıntı satırını) yaz.
-    if grep -q -F '*** FAIL' "$2"; then
+    if grep -q -F -e '*** FAIL' -e '*** HATA' "$2"; then
         echo "----- $1 (düşen denetimler) -----"
-        grep -F -A 1 '*** FAIL' "$2" | head -n 40 | cut -c 1-1500
+        grep -F -A 1 -e '*** FAIL' -e '*** HATA' "$2" | head -n 40 | cut -c 1-1500
     fi
     echo "----- $1 (son 40 satır) -----"
     tail -n 40 "$2"

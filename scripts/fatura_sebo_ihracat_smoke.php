@@ -1,6 +1,7 @@
 <?php
 // =========================================================
 // scripts/fatura_sebo_ihracat_smoke.php — v694: Satış Faturaları › İhracat içinde SEBO ihracat faturası ikizi (config/fatura_sebo_ihracat.php)
+//   v711: kullanıcı kararıyla KAPATILDI — SEBO ihracat faturaları Operasyon › İhracat ve Maliyet'te (scripts/ihracat_maliyet_smoke.php). Burada kapalı olduğu sınanır.
 //   php scripts/fatura_sebo_ihracat_smoke.php   → çıkış kodu 0 = hepsi geçti. Dosya tabanlı geçici SQLite; canlı DB'ye ve SEBO'ya dokunmaz.
 //   1 şema (sebo_fatura_gib, migrate kartı) · 2 liste süzgeci (silinen yok, durum, arama, cari eşlemesi, dönem, joker güvenliği) ·
 //   3 GİB işareti (silinen / iptal korunur, tekrar "zaten", kaldır, audit) · 4 sayfa (tarihe göre karışık liste, İhracat çipi sayısı,
@@ -126,97 +127,37 @@ ok('yeniden faturalanan belge (aynı şube, aynı no) eski işareti taşır; ba�
 $sql('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref IN (705, 706, 707)');
 $sql('DELETE FROM sebo_fatura_gib WHERE sebo_ref = 705');
 
-echo "\n=== 4. Sayfa ===\n";
+echo "\n=== 4. Sayfa (v711: SEBO ihracat faturaları Satış Faturaları'nda YOK — ayrı alan: Operasyon › İhracat ve Maliyet) ===\n";
+$GLOBALS['IS_ADMIN'] = true;
+ok('fsi_kullanilir: yönetici + ayna kurulu olsa da false (v711 kullanıcı kararı)', !fsi_kullanilir($db));
+$GLOBALS['IS_ADMIN'] = false;
 $r = $istek(['admin' => true]);
-$h = $bolge($r['govde']);
-ok('liste (yönetici): SEBO satırları yerel belgelerle aynı listede (#ftListe), SEBO + GİB rozeti, silinen yok', $uyariYok($r) && preg_match('#<ul class="ft-liste" id="ftListe"[^>]*>.*data-sebo-ref="701".*</ul>#s', $h)
-    && str_contains($h, 'ft-rozet--sebo') && str_contains($h, '>GİB</span>') && !str_contains($h, 'data-sebo-ref="703"') && str_contains($h, 'href="satis_faturalari.php?sebo=701"'), substr($r['govde'], 0, 400) . $r['hata']);
-$yerelIlk = strpos($h, 'data-id="'); $s701 = strpos($h, 'data-sebo-ref="701"'); $s704 = strpos($h, 'data-sebo-ref="704"');
-ok('tarihe göre karışık: bugünkü SEBO faturası en üstte, 40 gün önceki en altta', $s701 !== false && $yerelIlk !== false && $s701 < $yerelIlk && $s704 > $yerelIlk);
-ok('İhracat çipi ve toplam SEBO faturalarını sayar', (bool)preg_match('#tur=satis_ihracat"[^>]*>[^<]*<span class="ft-cip-say">(\d+)</span>#', $h, $m) && (int)$m[1] === 3 + (int)$tek("SELECT COUNT(*) FROM fatura_belgeler WHERE tur = 'satis_ihracat'"), $m[1] ?? '?');
+ok('liste (yönetici): SEBO satırı YOK, yerel belgeler var', $uyariYok($r) && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'data-sebo-ref='), substr((string)$r['hata'], 0, 200));
 $r = $istek(['admin' => true, 'get' => ['tur' => 'satis_ihracat']]);
-ok('İhracat süzgecinde SEBO satırları var', $uyariYok($r) && str_contains($r['govde'], 'data-sebo-ref="701"'));
-$baska = array_values(array_diff(fatura_sinif_turleri('satis'), ['satis_ihracat']))[0];
-$r = $istek(['admin' => true, 'get' => ['tur' => $baska]]);
-ok("başka tür süzgecinde ($baska) SEBO satırı yok", $uyariYok($r) && !str_contains($r['govde'], 'data-sebo-ref='));
-$r = $istek(['admin' => true, 'get' => ['ara' => '516']]);
-ok('arama listede SEBO faturasını bulur', $uyariYok($r) && str_contains($r['govde'], 'data-sebo-ref="704"') && !str_contains($r['govde'], 'data-sebo-ref="701"'));
-
+ok('İhracat süzgecinde de SEBO satırı yok; çip yalnız yerel belgeleri sayar', $uyariYok($r) && !str_contains($r['govde'], 'data-sebo-ref=')
+    && (bool)preg_match('#tur=satis_ihracat"[^>]*>[^<]*<span class="ft-cip-say">(\d+)</span>#', $r['govde'], $m) && (int)$m[1] === (int)$tek("SELECT COUNT(*) FROM fatura_belgeler WHERE tur = 'satis_ihracat'"), $m[1] ?? '?');
 $r = $istek(['admin' => true, 'get' => ['sebo' => '701']]);
-$h = $bolge($r['govde']);
-ok('detay: data-sayfa=detay, SEBO rozeti, belge no, cari adı, açık satır işaretli', $uyariYok($r) && str_contains($h, 'data-sayfa="detay"') && str_contains($h, 'id="ftDetay" data-sebo-ref="701"')
-    && str_contains($h, '<h2 class="ft-unvan">513</h2>') && str_contains($h, 'ÖRNEK İHRACAT MÜŞTERİSİ') && (bool)preg_match('#data-sebo-ref="701"[^>]*aria-current="true"#', $h), substr($r['govde'], 0, 600) . $r['hata']);
-ok('detay: bizim etiketler (Brüt KG · Net KG · Fatura KG), Daralı / Safi yok', str_contains($h, '>Brüt KG<') && str_contains($h, '>Net KG<') && str_contains($h, 'Fatura KG') && !str_contains($h, 'Daralı') && !str_contains($h, '>Safi<'));
-ok('detay: satır maliyeti = maliyet fiyatı × Net KG; satır K/Z = tutar × kur − maliyet', str_contains($h, '21.600,00') && str_contains($h, number_format(633.6 * 50 - 21600, 2, ',', '.')));
-ok('detay: toplamlar KDV %1, TL tutar (tutar × kur + KDV), Maliyet; K/Z KDV\'siz (tutar × kur − maliyet, satırlarla aynı)', str_contains($h, 'KDV %1') && str_contains($h, '50.010,00 TL') && str_contains($h, '35.000,00 TL')
-    && str_contains($h, '<dt>K/Z (TL)</dt><dd>15.000,00 TL</dd>') && !str_contains($h, '15.010,00'));
-ok('detay: maliyet grupları A · B · E (E = Özel maliyet), ortak kalem "Tüm ürünler"', str_contains($h, 'A · Ürün') && str_contains($h, 'B · Ambalaj malzemesi') && str_contains($h, 'E · Özel maliyet')
-    && str_contains($h, 'Tüm ürünler') && str_contains($h, '35.000,00'));
-ok('detay: GİB işaretli — tarih + not, Kaldır düğmesi onaylı', str_contains($h, "GİB'e gönderildi</span>") && str_contains($h, 'LOGO-2026-0042') && str_contains($h, 'GİB işaretini kaldır')
-    && str_contains($h, 'data-onay="GİB işareti kaldırılsın mı?') && str_contains($h, 'name="csrf" value="test-csrf-belirteci"'));
-$dt = substr($h, (int)strpos($h, '<section class="ft-detay"'));
-ok('detay: SEBO bilgisi (cari borcu SEBO yazar, burada hareket yok); yazdır / düzenle / iptal yok', str_contains($dt, 'Cari borcu SEBO yazar') && !str_contains($dt, 'fatura_cikti.php?id=') && !str_contains($dt, 'duzenle=') && !str_contains($dt, 'data-modal-iptal'));
-ok('detay: açıklama kaçışlı (XSS yok); Fatura No 0 gösterilmez', str_contains($h, 'ÖRNEK &lt;b&gt;AÇIKLAMA&lt;/b&gt;') && !str_contains($h, 'Fatura No (Logo eşleşmesi)'));
-ok('detay: HTML dengeli, yinelenen id yok', $denge($h) === [], implode(' | ', $denge($h)));
-$r = $istek(['admin' => true, 'get' => ['sebo' => '704']]);
-ok('Fatura No dolu (Logo eşleşmesi notu) ve TL fatura; GİB işaretle düğmesi + not alanı', $uyariYok($r) && str_contains($r['govde'], 'Fatura No (Logo eşleşmesi)') && str_contains($r['govde'], '9123')
-    && str_contains($r['govde'], "GİB'e gönderildi olarak işaretle") && str_contains($r['govde'], 'name="aciklama"'));
-$r = $istek(['admin' => true, 'get' => ['sebo' => '702']]);
-ok('iptal fatura: İPTAL şeridi, işaret düğmesi yok', $uyariYok($r) && str_contains($r['govde'], "SEBO'da iptal edildi") && !str_contains($r['govde'], 'olarak işaretle</button>'));
-$r = $istek(['admin' => true, 'get' => ['sebo' => '701', 'parca' => 'detay']]);
-ok('kısmi detay (?sebo=&parca=detay): yalnız #ftDetay, sayfa başlığı yok', $uyariYok($r) && str_starts_with(trim($r['govde']), '<section class="ft-detay" id="ftDetay" data-sebo-ref="701"') && !str_contains($r['govde'], '<html'), substr($r['govde'], 0, 200));
-$r = $istek(['admin' => true, 'get' => ['sebo' => '88888']]);
-ok('olmayan SEBO ref: "aynada yok" mesajı, hata yok', $uyariYok($r) && str_contains($r['govde'], 'Bu SEBO faturası aynada yok'));
+// header() config dosyasından çağrılır (alt süreç yalnız sayfa dosyasındakini kaydeder) → kod 302 + boş gövde; hedef statik denetimde.
+ok('eski ?sebo=701 bağlantısı → 302, sayfa çizilmez', $r['kod'] === 302 && trim($r['govde']) === '', $r['kod'] . ' ' . substr($r['govde'], 0, 120));
+ok('yönlendirme hedefi ihracat_maliyet.php?ref=', str_contains((string)file_get_contents($ROOT . '/config/fatura_sebo_ihracat.php'), "header('Location: ihracat_maliyet.php?ref=' . (int)\$r, true, 302);"));
+$faturaGor = ['muhasebe.satis_faturalari.read', 'muhasebe.satis_faturalari.create', 'muhasebe.satis_faturalari.edit'];
+$r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['sebo' => '701']]);
+ok('SEBO Gör izni olan: ?sebo= yeni sayfaya yönlenir (302)', $r['kod'] === 302 && trim($r['govde']) === '', (string)$r['kod']);
+$r = $istek(['admin' => false, 'perms' => $faturaGor, 'get' => ['sebo' => '701']]);
+ok('SEBO izni yok: ?sebo= yönlenmez, SEBO faturası görünmez', $uyariYok($r) && $r['kod'] === 200 && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'ÖRNEK İHRACAT MÜŞTERİSİ'));
+$r = $istek(['admin' => true, 'get' => ['sebo' => 'abc']]);
+ok('bozuk ?sebo= yönlendirmez, sayfa hatasız', $uyariYok($r) && $r['kod'] === 200);
 $r = $istek(['admin' => true, 'get' => ['id' => (string)$yerelIh['id']]]);
 ok('yerel belge detayı (?id=) eskisi gibi açılır', $uyariYok($r) && str_contains($r['govde'], 'data-sayfa="detay"') && !str_contains($r['govde'], 'id="ftDetay" data-sebo-ref'));
 
-echo "\n=== 5. Yetki ===\n";
-$faturaGor = ['muhasebe.satis_faturalari.read', 'muhasebe.fatura.edit', 'records.read'];
-$r = $istek(['admin' => false, 'perms' => $faturaGor]);
-ok('SEBO izni olmayan fatura kullanıcısı: liste açılır, SEBO satırı YOK', $uyariYok($r) && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'data-sebo-ref='), substr($r['govde'], 0, 300) . $r['hata']);
-$r = $istek(['admin' => false, 'perms' => $faturaGor, 'get' => ['sebo' => '701']]);
-ok('SEBO izni yok: ?sebo= detay açmaz', $uyariYok($r) && !str_contains($r['govde'], 'data-sebo-ref="701"') && !str_contains($r['govde'], 'ÖRNEK İHRACAT MÜŞTERİSİ'));
-$r = $istek(['admin' => false, 'perms' => $faturaGor, 'get' => ['sebo' => '701', 'parca' => 'detay']]);
-ok('SEBO izni yok: kısmi detay 404', $r['kod'] === 404 && !str_contains($r['govde'], 'ft-detay-kart'));
-$r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['sebo' => '701']]);
-ok('SEBO Gör izni (maliyet izni yok): detay açılır, maliyet bölümü / satır maliyeti / K/Z GİZLİ', $uyariYok($r) && str_contains($r['govde'], 'id="ftDetay" data-sebo-ref="701"')
-    && !str_contains($r['govde'], 'Maliyet (TL)') && !str_contains($r['govde'], 'Özel maliyet') && !str_contains($r['govde'], '35.000,00') && !str_contains($r['govde'], 'Satır K/Z'), $r['hata'] ?? '');
-$r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'aktif_depo' => 'Merkez Depo', 'depolar' => ['Merkez Depo']]);
-ok('depo kısıtlı kullanıcı: SEBO ihracat satırı YOK (v695)', $uyariYok($r) && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'data-sebo-ref='), $r['hata'] ?? '');
-$r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_maliyet'], 'get' => ['sebo' => '701']]);
-ok('SEBO Gör + maliyet içerik anahtarı: maliyet görünür', $uyariYok($r) && str_contains($r['govde'], 'E · Özel maliyet') && str_contains($r['govde'], '35.000,00 TL'));
-$r = $istek(['admin' => false, 'perms' => ['muhasebe.satis_faturalari.read', 'muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['sebo' => '704']]);
-ok('fatura düzenleme izni yok: GİB düğmesi YOK (durum görünür)', $uyariYok($r) && str_contains($r['govde'], "GİB'e gönderilmedi") && !str_contains($r['govde'], 'sebo_fatura_gib.php'));
-$r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['sebo' => '704']]);
-ok('fatura düzenleme var, GİB içerik anahtarı yok: GİB düğmesi YOK', $uyariYok($r) && str_contains($r['govde'], "GİB'e gönderilmedi") && !str_contains($r['govde'], 'sebo_fatura_gib.php'));
-$r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_gib'], 'get' => ['sebo' => '704']]);
-ok('fatura düzenleme + GİB içerik anahtarı: GİB düğmesi görünür, not alanı büyük harf (opt-out yok)', $uyariYok($r) && str_contains($r['govde'], 'action="sebo_fatura_gib.php"')
-    && str_contains($r['govde'], 'name="aciklama"') && !preg_match('~name="aciklama"[^>]*data-buyuk-harf~', $r['govde']));
-$ic = role_content_flat()['ui.sebo.fatura_gib'] ?? null;
-ok('içerik anahtarı ui.sebo.fatura_gib: since 0 (eski rollere açılmaz), ön koşul SEBO İhracat Faturaları Gör', $ic !== null && (int)($ic['since'] ?? -1) === 0
-    && in_array('muhasebe.sebo_ihracat_faturalari.read', (array)($ic['gerek'] ?? []), true), json_encode($ic, JSON_UNESCAPED_UNICODE));
-
+echo "\n=== 5. GİB işaret ucu (v711: kapalı — GİB Logo'dan yapılır; tablo ve işaretler durur) ===\n";
 $uc = static fn(array $s): array => fatura_t_istek_cagri($s + ['dosya' => 'sebo_fatura_gib.php', 'server' => ['HTTP_X_REQUESTED_WITH' => 'fetch', 'HTTP_ACCEPT' => 'application/json']]);
-$j = static fn(array $r): array => is_array($x = json_decode(trim($r['govde']), true)) ? $x : ['_cozulemedi' => $r['govde']];
 $r = fatura_t_istek_cagri(['dosya' => 'sebo_fatura_gib.php', 'admin' => true]);
 ok('uç: GET → 405', $r['kod'] === 405);
-$r = $uc(['admin' => true, 'post' => ['ref' => '704', 'gonderildi' => '1']]);
-ok('uç: CSRF yok → reddedilir, işaret yok', $r['kod'] !== 200 && !fsi_gib_gonderildi($db, 704), $r['kod'] . ' ' . substr($r['govde'], 0, 200));
-$r = $uc(['admin' => false, 'perms' => ['muhasebe.satis_faturalari.read', 'muhasebe.sebo_ihracat_faturalari.read'], 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '704', 'gonderildi' => '1']]);
-ok('uç: fatura düzenleme izni yok → 403', $r['kod'] === 403 && !fsi_gib_gonderildi($db, 704), $r['kod'] . ' ' . substr($r['govde'], 0, 200));
-$r = $uc(['admin' => false, 'perms' => $faturaGor, 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '704', 'gonderildi' => '1']]);
-ok('uç: SEBO izni yok → 403', $r['kod'] === 403 && !fsi_gib_gonderildi($db, 704), $r['kod'] . ' ' . substr($r['govde'], 0, 200));
-$r = $uc(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '704', 'gonderildi' => '1']]);
-ok('uç: GİB içerik anahtarı yok → 403', $r['kod'] === 403 && !fsi_gib_gonderildi($db, 704), $r['kod'] . ' ' . substr($r['govde'], 0, 200));
-$r = $uc(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_gib'], 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '704', 'gonderildi' => '1', 'aciklama' => 'logo-9123 ışık',
-    'geri' => 'satis_faturalari.php?sebo=704']]);
-ok('uç: izinli → JSON ok, yonlendir geri adres, işaret konur, audit', $r['kod'] === 200 && ($j($r)['ok'] ?? false) === true && ($j($r)['yonlendir'] ?? '') === 'satis_faturalari.php?sebo=704'
-    && fsi_gib_gonderildi($db, 704) && fsi_gib_oku($db, 704)['aciklama'] === 'LOGO-9123 IŞIK', $r['kod'] . ' ' . $r['govde'] . ' ' . json_encode(fsi_gib_oku($db, 704), JSON_UNESCAPED_UNICODE));
-$r = $uc(['admin' => true, 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '702', 'gonderildi' => '1', 'geri' => 'https://kotu.example/x']]);
-ok('uç: iptal faturada 422 + hata; dış adres geri olarak kabul edilmez', $r['kod'] === 422 && ($j($r)['ok'] ?? true) === false && ($j($r)['yonlendir'] ?? null) === null, $r['govde']);
-$r = fatura_t_istek_cagri(['dosya' => 'sebo_fatura_gib.php', 'admin' => true, 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '704', 'gonderildi' => '0', 'geri' => 'satis_faturalari.php?sebo=704']]);
-ok('uç: klasik form → flash + 303 geri; işaret kalkar', in_array('Location: satis_faturalari.php?sebo=704', $r['basliklar'], true) && ($r['flash']['type'] ?? '') === 'success' && !fsi_gib_gonderildi($db, 704),
-    json_encode([$r['basliklar'], $r['flash']], JSON_UNESCAPED_UNICODE));
+$once = (int)$tek('SELECT COUNT(*) FROM sebo_fatura_gib');
+$r = $uc(['admin' => true, 'post' => ['csrf' => 'test-csrf-belirteci', 'ref' => '704', 'gonderildi' => '1']]);
+ok('uç: yönetici bile → 403, işaret yazılmaz', $r['kod'] === 403 && !fsi_gib_gonderildi($db, 704) && (int)$tek('SELECT COUNT(*) FROM sebo_fatura_gib') === $once, $r['kod'] . ' ' . substr($r['govde'], 0, 200));
+ok('eski işaretler silinmez (veri durur)', (int)$tek('SELECT COUNT(*) FROM sebo_fatura_gib') >= 1);
 
 echo "\n=== 6. Statik ===\n";
 $kod = static fn(string $f): string => (string)preg_replace(['~//[^\n]*~', '~/\*.*?\*/~s'], '', (string)file_get_contents($ROOT . '/' . $f));
@@ -228,6 +169,5 @@ ok('Firebird adaptörü yüklenmez', !preg_match('~sebo_firebird|SeboPdoOkuyucu~
 ok('uç: CSRF ve fatura edit kapısı yazmadan önce', (function () use ($kod): bool { $u = $kod('sebo_fatura_gib.php'); $c = strpos($u, 'csrf_check('); $e = strpos($u, "fatura_kapi('edit')"); $w = strpos($u, 'fsi_gib_isaretle('); return $c !== false && $e !== false && $w !== false && $c < $w && $e < $w; })());
 ok('sürüm v694 ya da sonrası (APP_SURUM = sw.js önbelleği)', preg_match("/define\\('APP_SURUM', 'v(\\d+)'\\)/", (string)file_get_contents($ROOT . '/config/helpers.php'), $sm) === 1 && (int)$sm[1] >= 694
     && str_contains((string)file_get_contents($ROOT . '/sw.js'), "'yukleme-plani-v" . $sm[1] . "'"));
-ok('JS: SEBO satırı kısmi detayı ?sebo= ile ister', str_contains((string)file_get_contents($ROOT . '/assets/fatura.js'), "'?sebo=' + encodeURIComponent(sebo)"));
 
 siparis_test_bitir();

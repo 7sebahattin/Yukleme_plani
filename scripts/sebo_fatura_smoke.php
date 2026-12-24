@@ -228,8 +228,8 @@ $db->prepare("INSERT INTO sebo_ihracat_faturalari (sebo_ref, tarih, belge_no, do
 $lk = sebo_fatura_liste($db, sebo_fatura_suzgec([]));
 ok('liste: kursuz RUB faturası TL tutara girmez, kur_yok = 1; döviz tablosunda RUB ayrı', abs($lk['toplam']['tl_tutar'] - $l['toplam']['tl_tutar']) < 0.01
     && $lk['toplam']['kur_yok'] === 1 && in_array('RUB', array_column($lk['doviz'], 'dov_kodu'), true), json_encode($lk['toplam']));
-$rk = cari_t_istek(['admin' => true, 'dosya' => 'sebo_ihracat_faturalari.php']);
-ok('ekran: kursuz satırda "kur yok" rozeti + toplam notu', str_contains($rk['govde'], 'kur yok') && str_contains($rk['govde'], 'kuru girilmemiş 1 döviz faturası'), (string)$rk['hata']);
+$rk = cari_t_istek(['admin' => true, 'dosya' => 'ihracat_maliyet.php']);
+ok('ekran (v711: İhracat ve Maliyet): kursuz satırda "kur yok" rozeti + toplam notu', str_contains($rk['govde'], 'kur yok') && str_contains($rk['govde'], 'uru girilmemiş 1 döviz faturası'), (string)$rk['hata']);
 $db->exec('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref = 9901');
 ok('KDV oranı ondalıkla gösterilir (0,5 · 18 · 18,5)', sebo_fatura_oran('0.5') === '0,5' && sebo_fatura_oran('18.0000') === '18' && sebo_fatura_oran('18.5') === '18,5');
 ok('cari / takip süzgecinde % ve _ joker DEĞİL', sebo_fatura_liste($db, sebo_fatura_suzgec(['takip' => '%']))['adet_baslik'] === 0
@@ -237,26 +237,28 @@ ok('cari / takip süzgecinde % ve _ joker DEĞİL', sebo_fatura_liste($db, sebo_
 
 echo "\n=== 5. Yetki kapıları ===\n";
 sebo_esleme_kaydet($db, 'cari', '90', $yerelCari, true, '', 1);
-$sayfa = static fn(array $s) => cari_t_istek($s + ['dosya' => 'sebo_ihracat_faturalari.php']);
+$sayfa = static fn(array $s) => cari_t_istek($s + ['dosya' => 'ihracat_maliyet.php']);   // v711: eski sayfa buraya yönlenir
 $r = $sayfa(['admin' => true]);
-ok('yönetici: liste açılır; belge 513 bağlantısı, cari + eşleşen kart, Maliyet sütunu', $r['hata'] === null && str_contains($r['govde'], 'sebo_ihracat_faturalari.php?ref=605')
-    && str_contains($r['govde'], '↳ ÖRNEK İHRACAT MÜŞTERİSİ') && str_contains($r['govde'], 'Maliyet (TL)') && str_contains($r['govde'], 'SEBO Eşleme →'), (string)$r['hata']);
+ok('yönetici: liste açılır; tüm satır tıklanır (ref 605), cari adı, Maliyet + K/Z sütunu', $r['hata'] === null && str_contains($r['govde'], 'data-href="ihracat_maliyet.php?ref=605"')
+    && str_contains($r['govde'], 'class="row-link') && str_contains($r['govde'], 'ÖRNEK İHRACAT MÜŞTERİSİ') && str_contains($r['govde'], 'Maliyet (TL)') && str_contains($r['govde'], 'K/Z (TL)'), (string)$r['hata']);
 $r = $sayfa(['admin' => true, 'get' => ['ref' => '605']]);
-ok('yönetici: ayrıntı — satırlar, maliyet dökümü A/B/C/D, ortak maliyet "Tüm ürünler", tutarlılık ✓', $r['hata'] === null && str_contains($r['govde'], 'Maliyet dökümü')
-    && str_contains($r['govde'], 'Palet malzemesi') && str_contains($r['govde'], 'Tüm ürünler') && str_contains($r['govde'], 'sebo_yukleme_fisleri.php?ref=508') && str_contains($r['govde'], 'NAKLİYE') && str_contains($r['govde'], '✓ Net = Safi − Fire')
-    && !str_contains($r['govde'], '✗'), (string)$r['hata']);
-ok('sayfada yazma yok: form POST / düzenle / sil yok', !preg_match('/method="post"/i', $r['govde']) && !str_contains($r['govde'], 'Sil<'));
+ok('yönetici: ayrıntı — satırlar, maliyet dökümü A/B/C/D, ortak maliyet "Tüm ürünler", yükleme bağlantısı, tutarlılık ✓', $r['hata'] === null && str_contains($r['govde'], 'id="im-maliyet"')
+    && str_contains($r['govde'], 'Palet malzemesi') && str_contains($r['govde'], 'Tüm ürünler') && (bool)preg_match('~(record_view\.php\?sebo=508|sebo_yukleme_fisleri\.php\?ref=508)~', $r['govde']) && str_contains($r['govde'], 'NAKLİYE')
+    && str_contains($r['govde'], 'SEBO toplam kuralları tutuyor') && !str_contains($r['govde'], '✗'), (string)$r['hata']);
+preg_match_all('~<form method="post" action="([^"]+)"~i', $r['govde'], $__fm);
+ok('ayrıntıda tek yazma yolu yerel taslak ucu (Düzenle → düzeltme taslağı); SEBO aynasına form yok, Sil yok', array_unique($__fm[1]) === [] || array_values(array_unique($__fm[1])) === ['sebo_fatura_hazirla_kaydet.php']
+    && !str_contains($r['govde'], '>Sil<'));
 $ilgisiz = ['records.read', 'records.write', 'users.admin', 'reports.export', 'muhasebe.palet_fisleri.read', 'muhasebe.cari.read', 'muhasebe.fatura.read', 'muhasebe.satis_faturalari.read',
     'muhasebe.sebo_esleme.read', 'muhasebe.sebo_palet_fisleri.read', 'muhasebe.sebo_yukleme_fisleri.read', 'muhasebe.sebo_izleme.read', 'muhasebe.invoice_hazirla.read', 'siparis.read', 'ui.sebo.fatura_maliyet'];
 ok('ilgisiz izinli rol (SEBO aynaları, Fatura, Invoice, users.admin, yalnız maliyet kutusu …): sayfa KAPALI', $yasak($sayfa(['admin' => false, 'perms' => $ilgisiz])));
 $r = $sayfa(['admin' => false, 'perms' => ['muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['ref' => '605']]);
 ok('yalnız muhasebe.sebo_ihracat_faturalari.read: ayrıntı açılır; MALİYET (sütun, döküm, maliyet fiyatı, maliyet kuralı) GİZLİ; yükleme bağlantı değil', $r['hata'] === null
-    && str_contains($r['govde'], 'Satırlar (2)') && !str_contains($r['govde'], 'Maliyet dökümü') && !str_contains($r['govde'], 'Maliyet fiyatı') && !str_contains($r['govde'], 'maliyet satırları toplamı')
-    && !str_contains($r['govde'], '9.415,00') && !str_contains($r['govde'], 'sebo_yukleme_fisleri.php?ref='), (string)$r['hata']);
+    && str_contains($r['govde'], '>Satırlar') && !str_contains($r['govde'], 'id="im-maliyet"') && !str_contains($r['govde'], 'Maliyet fiyatı') && !str_contains($r['govde'], 'maliyet satırları toplamı')
+    && !str_contains($r['govde'], '9.415,00') && !str_contains($r['govde'], 'K/Z (TL)') && !str_contains($r['govde'], 'sebo_yukleme_fisleri.php?ref=') && !str_contains($r['govde'], 'record_view.php?sebo='), (string)$r['hata']);
 $r = $sayfa(['admin' => false, 'perms' => ['muhasebe.sebo_ihracat_faturalari.read']]);
-ok('yalnız Gör: listede Maliyet sütunu yok, SEBO Eşleme bağlantısı yok', $r['hata'] === null && !str_contains($r['govde'], 'Maliyet (TL)') && !str_contains($r['govde'], 'SEBO Eşleme →'));
+ok('yalnız Gör: listede Maliyet / K/Z sütunu yok, taslak sekmeleri yok', $r['hata'] === null && !str_contains($r['govde'], 'Maliyet (TL)') && !str_contains($r['govde'], 'K/Z (TL)') && !str_contains($r['govde'], 'sekme=taslaklar'));
 $r = $sayfa(['admin' => false, 'perms' => ['muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_maliyet'], 'get' => ['ref' => '605']]);
-ok('Gör + İçerik › maliyet kutusu: maliyet dökümü görünür', $r['hata'] === null && str_contains($r['govde'], 'Maliyet dökümü') && str_contains($r['govde'], '9.415,00'), (string)$r['hata']);
+ok('Gör + İçerik › maliyet kutusu: maliyet dökümü görünür', $r['hata'] === null && str_contains($r['govde'], 'id="im-maliyet"') && str_contains($r['govde'], '9.415,00'), (string)$r['hata']);
 $genis = role_matrix_expand_permissions(['records.read', 'records.write', 'reports.read', 'reports.export', 'users.admin', 'muhasebe.sebo_yukleme_fisleri.read', 'muhasebe.fatura.read', 'muhasebe.satis_faturalari.read']);
 ok('varsayılan KAPALI: eski izinlerden türetilmez (sayfa + maliyet), tohumda yok; katalogda yalnız Gör', !array_filter($genis, fn($p) => str_contains($p, 'sebo_ihracat') || str_contains($p, 'fatura_maliyet'))
     && !str_contains((string)file_get_contents($ROOT . '/config/helpers.php'), "'muhasebe.sebo_ihracat") && isset(muhasebe_rol_katalog()['muhasebe.sebo_ihracat_faturalari.read'])
@@ -272,7 +274,7 @@ ok('3B ana sayfa ikonu var', is_file($ROOT . '/assets/nav-icons/3d/sebo_ihracat_
 
 echo "\n=== 6. Statik ===\n";
 $kod = static fn(string $f): string => (string)preg_replace(['~//[^\n]*~', '~/\*.*?\*/~s'], '', (string)file_get_contents($ROOT . '/' . $f));
-foreach (['sebo_ihracat_faturalari.php', 'config/sebo_fatura_core.php'] as $f) {
+foreach (['ihracat_maliyet.php', 'config/ihracat_maliyet_core.php', 'sebo_ihracat_faturalari.php', 'config/sebo_fatura_core.php'] as $f) {
     ok("$f: Firebird adaptörünü yüklemez (sitede Firebird yok)", !preg_match('~(require|include)(_once)?[^;]*sebo_firebird~', $kod($f)) && !preg_match('~SeboPdoOkuyucu|sebo_dsn\s*\(~', $kod($f)));
 }
 ok('okuyucu: NOTLAR / PALET_REFLERI (BLOB) seçilmez; GUNCE tipi parametreyle (İF)', !preg_match('/NOTLAR|PALET_REFLERI/', SEBO_FATURA_BASLIK_KOLON . SEBO_FATURA_DETAY_KOLON . SEBO_FATURA_MALIYET_KOLON)

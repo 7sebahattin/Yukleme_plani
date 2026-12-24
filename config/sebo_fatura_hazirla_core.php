@@ -24,7 +24,8 @@ require_once __DIR__ . '/buyuk_harf.php';
 
 const SFH_SAYFA = 'sebo_fatura_hazirla';
 const SFH_AUDIT = 'sebo_fatura_hazirla';
-const SFH_GRUPLAR = ['A' => 'Ürün', 'B' => 'Ambalaj', 'C' => 'Palet', 'D' => 'Ortak maliyet'];
+// E (özel maliyet) yalnız SEBO faturasından açılan düzeltme taslağında gelir (yüklemeden hesaplanan taslakta yoktur).
+const SFH_GRUPLAR = ['A' => 'Ürün', 'B' => 'Ambalaj', 'C' => 'Palet', 'D' => 'Ortak maliyet', 'E' => 'Özel maliyet'];
 const SFH_KAYNAKLAR = ['sebo' => 'SEBO hesabı', 'son' => 'son fatura', 'elle' => 'elle', 'yok' => 'fiyat yok'];
 const SFH_SINIR = ['satir_azami' => 200, 'maliyet_azami' => 2000, 'sayi_azami' => 1.0e12];
 
@@ -601,6 +602,8 @@ function sfh_taslak_yenile(PDO $pdo, int $id, int $uid, bool $fiyatSifirla = fal
     $t = sfh_taslak_getir($pdo, $id);
     if ($t === null) throw new InvalidArgumentException('Taslak bulunamadı.');
     if ($t['taslak']['durum'] !== 'taslak') throw new InvalidArgumentException('Bu taslak düzenlenemez.');
+    // Düzeltme taslağı SEBO'daki faturanın kopyasıdır (ihracat_maliyet_core): yüklemeden yeniden kurulursa faturanın kalemleri kaybolur.
+    if ((int)($t['taslak']['sebo_ref'] ?? 0) > 0) throw new InvalidArgumentException('Bu taslak SEBO\'daki faturadan açıldı; yüklemeden yeniden hesaplanmaz. Değerleri elle düzeltin.');
     $yk = sfh_yukleme_oku($pdo, (int)$t['taslak']['yukleme_ref']);
     if ($yk === null || (int)$yk['baslik']['silindi'] === 1 || (int)$yk['baslik']['iptal'] === 1) throw new InvalidArgumentException('Araç yüklemesi SEBO\'da yok ya da iptal edilmiş; taslağı silin.');
     $icerik = sfh_kur($pdo, $yk, $t['satirlar'], $t['maliyet'], $fiyatSifirla);
