@@ -229,21 +229,19 @@ ok('v681: özet kartları ve alt satır tablodan önce yazılır (yüklenirken z
     && strpos($g['govde'], 'id="recCount"') < strpos($g['govde'], 'id="recWrap"'));
 $rv = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '904']]);
 ok('v681/v698: record_view?sebo — Kayıt Görünümü düzeni (üst kart, Yükleme Planı, sağ özet), SEBO alanları', $rv['kod'] === 200 && str_contains($rv['govde'], 'class="ysg-ust"') && str_contains($rv['govde'], 'ÖRNEK İHRACAT LTD')
-    && str_contains($rv['govde'], 'Yükleme Planı') && str_contains($rv['govde'], 'rv-sebo-tablo') && str_contains($rv['govde'], 'Ürün / Kasa Cinsi Özeti')
+    && str_contains($rv['govde'], 'Yükleme Planı') && str_contains($rv['govde'], 'rv-sebo-tablo') && str_contains($rv['govde'], 'data-tablo="urun"')
     && str_contains($rv['govde'], '<th>Palet Fişi</th>') && !str_contains($rv['govde'], 'Bizdeki Palet Fişi') && !str_contains($rv['govde'], 'Palet Darası') && !str_contains($rv['govde'], 'Kasa Darası')
     && str_contains($rv['govde'], '<th class="num">Dara KG</th>') && str_contains($rv['govde'], 'data-record-id="s904"'), (string)$rv['hata'] . mb_substr($rv['govde'], 0, 400));
 ok('v697: record_view?sebo — SEBO palet fişi no bizdeki fişe bağlantı, rozet/"bizde yok"/"bizde eşleşti" yok; eski alanlar ve Düzenle yok', str_contains($rv['govde'], 'href="record_view.php?id=' . $r1 . '"') && str_contains($rv['govde'], 'ref 555') && !str_contains($rv['govde'], '>hatalı</span>')
     && !str_contains($rv['govde'], 'bizde yok') && !str_contains($rv['govde'], 'bizde eşleşti') && !str_contains($rv['govde'], 'Casus No') && !str_contains($rv['govde'], '>Alıcı<') && !str_contains($rv['govde'], 'record_edit.php'));
-ok('v682/v698: record_view?sebo — Tel (Şoför grubu), Şoför Notu ve çok satırlı Notlar (kaçışlı) görünür', str_contains($rv['govde'], '<span class="lbl">Telefon</span><strong>0555 111 22 33</strong>')
-    && str_contains($rv['govde'], '<span class="lbl">Şoför Notu</span><strong class="rv-notlar">Gümrükte bekleyecek</strong>') && str_contains($rv['govde'], 'Birinci satır<br />') && str_contains($rv['govde'], 'İkinci &lt;satır&gt;') && !str_contains($rv['govde'], '<satır>'));
+ok('v682/v700: record_view?sebo — Tel, Şoför Notu ve çok satırlı Notlar (kaçışlı) görünür', str_contains($rv['govde'], '<dt>Telefon</dt><dd>0555 111 22 33</dd>')
+    && str_contains($rv['govde'], '<dt>Şoför Notu</dt><dd class="rv-notlar">Gümrükte bekleyecek</dd>') && str_contains($rv['govde'], 'Birinci satır<br />') && str_contains($rv['govde'], 'İkinci &lt;satır&gt;') && !str_contains($rv['govde'], '<satır>'));
 $ust = (string)preg_replace('~^.*?<div class="ysg-ust">(.*?)<h3 class="section-title">Yükleme Planı</h3>.*$~s', '$1', $rv['govde']);
-ok('v698: üst kart — Tarih/Parti No/Belge No kutuları, Yükleme/Araç/Şoför grupları, altta yalnız "Ref 904"; ürün ve SEBO ayrımı yok', $ust !== $rv['govde']
-    && substr_count($ust, 'class="ysg-kutu"') === 3 && str_contains($ust, '<span class="lbl">Parti No</span>') && str_contains($ust, '<span class="lbl">Belge No</span>')
-    && str_contains($ust, '>Yükleme</div>') && str_contains($ust, '>Araç</div>') && str_contains($ust, '>Şoför</div>') && str_contains($ust, '<span class="lbl">Plaka</span>')
-    && str_contains($ust, 'class="ysg-ust-alt">Ref 904 · son işlem') && !str_contains($ust, 'SEBO Ref') && !str_contains($ust, 'SEBO Belge') && !str_contains($ust, 'SEBO işlem') && !str_contains($ust, '<span class="lbl">Ürün</span>')
-    && !str_contains($rv['govde'], '>Genel Bilgiler<') && !str_contains($rv['govde'], '>Nakliye Bilgileri<'), mb_substr($ust, 0, 600));
+ok('v700: üst bölüm özet yazdırma düzeninde — bilgi tablosu + 5 kutu; ürün, bölge, alıcı, fatura no ve SEBO ayrımı yok', $ust !== $rv['govde'] && substr_count($ust, 'class="ysg-kutu') - substr_count($ust, 'class="ysg-kutular') === 5
+    && !array_filter(['Firma', 'Tarih', 'Parti No', 'Belge No', 'Nakliye Şirketi', 'Şoför', 'Telefon', 'Ön Plaka', 'Arka Plaka'], static fn($x) => !str_contains($ust, "<dt>$x</dt>"))
+    && !array_filter(['Ürün', 'Bölge', 'Alıcı', 'Fatura No'], static fn($x) => str_contains($ust, "<dt>$x</dt>")) && str_contains($ust, 'Ref 904 · son işlem') && !str_contains($ust, 'SEBO '), mb_substr($ust, 0, 600));
 $rv906 = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '980']]);
-ok('v682: notu olmayan yüklemede Notlar alanı çıkmaz', $rv906['kod'] === 200 && str_contains($rv906['govde'], '0555 999 99 99') && !str_contains($rv906['govde'], '<span class="lbl">Not</span>') && !str_contains($rv906['govde'], 'Şoför Notu'));
+ok('v682: notu olmayan yüklemede Notlar alanı çıkmaz', $rv906['kod'] === 200 && str_contains($rv906['govde'], '0555 999 99 99') && !str_contains($rv906['govde'], '<dt>Not</dt>') && !str_contains($rv906['govde'], 'Şoför Notu'));
 sebo_kopru_yukleme_sil($db, ['refler' => [980]]);
 ok('v682: SEBO\'da silinen yüklemenin şoför telefonu / notları ek tablodan silinir (başlık aynası kalır)', (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_ek WHERE sebo_ref = 980') === 0
     && (int)$tek('SELECT silindi FROM sebo_yukleme_fisleri WHERE sebo_ref = 980') === 1 && (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_ek WHERE sebo_ref = 904') === 1);

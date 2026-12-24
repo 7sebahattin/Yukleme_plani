@@ -449,7 +449,12 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
 <?php endif; ?>
 
 <?php if (!$print && $_ysg !== null): ?>
-<?php ysg_govde($_ysg); /* v686: SEBO araç yüklemesi gövdesi; düğmeler ve modallar eski kayıt sayfasınınki */ ?>
+<?php
+    // v700: palet fişi satırı tıklanınca düzenleme penceresi — Düzenle düğmesiyle aynı kapı
+    $_ysg_duzenle = (!$_is_locked || $_can_unlock) && can('records.edit') && can('records.loading.edit');
+    ysg_govde($_ysg, $_ysg_duzenle);
+    if ($_ysg_duzenle) { require_once __DIR__ . '/config/yp_sebo_form.php'; ypsf_pencere_formu(db(), $id); }
+    /* v686: SEBO araç yüklemesi gövdesi; düğmeler ve modallar eski kayıt sayfasınınki */ ?>
 <?php elseif (!$print): ?>
 <!-- ============================================================
      EKRAN MODU: mobil uyumlu özet (yazdırma değil)
