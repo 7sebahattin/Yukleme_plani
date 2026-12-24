@@ -348,6 +348,7 @@ html[data-theme="dark"] #pfDialog.pf-win {
   box-shadow: 0 24px 64px rgba(0, 0, 0, .65), 0 0 0 1px rgba(148, 163, 184, .16);
 }
 #pfDialog.pf-win .mk-win-bar-title { margin: 0; font-size: .88rem; font-weight: 700; color: #f8fafc; }
+#pfDialog.pf-win .pf-win-scroll > .mk-card:last-child { margin-bottom: 0; }
 #pfDialog.pf-win .pf-win-scroll {
   container-type: inline-size;
   container-name: pfform;
@@ -423,10 +424,10 @@ html[data-theme="dark"] #pfDialog.pf-win .mk-card {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;
 }
-/* v685: Ürün kartı (Ürün geniş + Kasa Adedi) */
+/* v704: Ürün kartında yalnız Ürün (Kasa Adeti tartım satırında, Brüt KG'nin solunda) */
 #pfDialog.pf-win .pf-g-urun {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px 12px;
 }
 #pfDialog.pf-win .pf-g-not {
@@ -436,7 +437,7 @@ html[data-theme="dark"] #pfDialog.pf-win .mk-card {
 }
 #pfDialog.pf-win .pf-kg-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 #pfDialog.pf-win .pf-card-tartim { display: flex; flex-direction: column; }
@@ -465,6 +466,7 @@ html[data-theme="dark"] #pfDialog.pf-win .pf-kg.pf-kg-net {
   min-width: 0;
 }
 #pfDialog.pf-win .pf-kg-satir > input { flex: 1 1 auto; min-width: 0; }
+#pfDialog.pf-win .pf-kg input[name="kasa_adeti"],
 #pfDialog.pf-win .pf-kg input[name="brut_kg"],
 #pfDialog.pf-win .pf-kg input[name="dara_kg"],
 #pfDialog.pf-win .pf-kg input[name="net_kg"] {
@@ -475,6 +477,7 @@ html[data-theme="dark"] #pfDialog.pf-win .pf-kg.pf-kg-net {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+#pfDialog.pf-win .pf-kg input[name="kasa_adeti"],
 #pfDialog.pf-win .pf-kg input[name="brut_kg"] { background: var(--pf-surface); }
 #pfDialog.pf-win .pf-kg.pf-kg-net input[name="net_kg"] { color: var(--primary, #1d4ed8); }
 html[data-theme="dark"] #pfDialog.pf-win .pf-kg.pf-kg-net input[name="net_kg"] { color: #7cb3ff; }
@@ -530,6 +533,9 @@ html[data-theme="dark"] #pfDialog.pf-win .pf-cb-list li.pf-cb-aktif { background
   #pfDialog.pf-win .pf-cards-row { grid-template-columns: 1fr; }
 }
 @container pfform (max-width: 520px) {
+  /* Dar pencere / telefon: Kasa Adeti üstte tam satır, Brüt · Dara · Net altında tek satır */
+  #pfDialog.pf-win .pf-kg-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #pfDialog.pf-win .pf-kg-adet { grid-column: 1 / -1; }
   #pfDialog.pf-win .pf-g-top,
   #pfDialog.pf-win .pf-g-amb,
   #pfDialog.pf-win .pf-g-not { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -625,3 +631,18 @@ html:not([data-theme="dark"]) #pfDialog.pf-win .pf-dialog-foot .btn-ghost { back
 .pf-table tbody tr[data-kilit="1"] td,.pf-table tbody tr[data-kilit="1"]:nth-child(even) td{background:color-mix(in srgb,var(--pf-surface) 80%,#8a8f98);color:var(--pf-muted);font-style:italic}
 .pf-table tbody tr[data-kilit="1"]:hover td{background:color-mix(in srgb,var(--pf-surface) 72%,#8a8f98)}
 .pf-table tbody tr[data-kilit="1"] td[data-col="belge_no"]::after{content:" · yüklendi";font-size:.85em}
+/* v704: kısa ekranda (dizüstü) pencere kaydırmadan sığsın diye satır araları sıkışır */
+@media (min-width: 768px) and (max-height: 760px) {
+  #pfDialog.pf-win .pf-win-scroll { padding: 6px 10px; }
+  #pfDialog.pf-win .mk-card { padding: 6px 10px; margin-bottom: 6px; }
+  #pfDialog.pf-win .mk-sec-title { margin-bottom: 5px; padding: 2px 8px; }
+  #pfDialog.pf-win .mk-lbl > input, #pfDialog.pf-win .mk-lbl > .pf-kg-satir { margin-top: 2px; }
+  #pfDialog.pf-win input { min-height: 30px; padding: 3px 9px; }
+  #pfDialog.pf-win .pf-kg { padding: 5px 8px 6px; }
+  #pfDialog.pf-win .pf-kg input[name] { min-height: 34px; padding: 2px 9px; }
+  #pfDialog.pf-win .pf-dialog-foot { padding: 5px 12px; }
+  #pfDialog.pf-win .pf-dialog-foot .btn { min-height: 32px; }
+}
+/* v704: Kasa Adeti ok düğmeleri gizli; rakam Brüt/Dara/Net ile aynı hizada */
+#pfDialog.pf-win .pf-kg input[name="kasa_adeti"] { appearance: textfield; -moz-appearance: textfield; }
+#pfDialog.pf-win .pf-kg input[name="kasa_adeti"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }

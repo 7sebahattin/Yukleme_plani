@@ -134,6 +134,33 @@ async function senaryo(browser, srv, db, vp, dokunmatik) {
   await bekle(400);
   ok(`[${w}] Ekle penceresi açık`, await p.evaluate(() => !document.getElementById('pfDialog').hidden));
 
+  // ── v704: Kasa Adeti Brüt KG'nin solunda; bilgisayarda pencere kaydırmadan tam sığar (kısa ekranda da)
+  const kutu = () => p.evaluate(() => {
+    const r = n => { const b = document.querySelector(`#pfForm input[name="${n}"]`).closest('.pf-kg').getBoundingClientRect(); return { x: b.x, y: Math.round(b.y), sag: b.right }; };
+    const s = document.querySelector('#pfDialog .pf-win-scroll'), d = document.getElementById('pfDialog').getBoundingClientRect();
+    return { a: r('kasa_adeti'), b: r('brut_kg'), n: r('net_kg'), kay: s.scrollHeight - s.clientHeight, ust: d.top, alt: innerHeight - d.bottom };
+  });
+  if (!dokunmatik) {
+    let k = await kutu();
+    ok(`[${w}] v704: Kasa Adeti · Brüt · Dara · Net tek satır, Kasa Adeti solda`, k.a.y === k.b.y && k.b.y === k.n.y && k.a.sag <= k.b.x, JSON.stringify(k));
+    for (const [gw, gh] of [[1920, 950], [1440, 900], [1536, 730], [1366, 650], [1280, 600]]) {
+      await p.setViewportSize({ width: gw, height: gh });
+      await p.reload({ waitUntil: 'load' });
+      await kisaBekle(p, () => !!window.HizliKart && !!window.PALET_FISLERI);
+      await p.click('#pfAdd');
+      await bekle(300);
+      await p.evaluate(() => document.querySelectorAll('#pfDialog .pf-birim').forEach(b => { b.hidden = false; b.textContent = 'Dara 25 kg'; }));
+      k = await kutu();
+      ok(`[${gw}×${gh}] v704: pencere kaydırmadan tam sığar`, k.kay <= 0 && k.ust >= 0 && k.alt >= 0, JSON.stringify(k));
+      if (SHOT) await p.screenshot({ path: path.join(SHOT, `pf_${gw}x${gh}.png`) });
+      await p.evaluate(() => document.querySelectorAll('#pfDialog .pf-birim').forEach(b => { b.hidden = true; b.textContent = ''; }));
+    }
+    await p.setViewportSize(vp);
+  } else {
+    const k = await kutu();
+    ok(`[${w}] v704: Kasa Adeti üstte, Brüt · Dara · Net altında tek satır`, k.a.y < k.b.y && k.b.y === k.n.y, JSON.stringify(k));
+  }
+
   // ── v613: liste boşken açılır kutuda seçilemez bilgi satırı (palet listesi geçici boşaltılır, sonra geri konur)
   const bosLi = await p.evaluate(async () => {
     const L = window.PALET_FISLERI.listeler, yedek = L.palet; L.palet = [];
