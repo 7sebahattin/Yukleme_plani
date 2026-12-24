@@ -127,7 +127,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 <div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Genel Bilgiler ve Nakliye Bilgileri şu an buradan düzeltilemez: <?= h($_syk_engel) ?>
     Paletler bağlı palet fişlerinden gelir ve buradan düzenlenebilir.</div>
 <?php endif; ?>
-<?php if (!empty($form_syk_durum)): ?><div class="flash flash-<?= h($form_syk_durum['tur']) ?>" data-sebo-durum><?= h($form_syk_durum['metin']) ?></div><?php endif; ?>
+<?php if (!empty($form_syk_durum)): ?><div class="flash flash-<?= h($form_syk_durum['tur']) ?>" data-sebo-durum><?= h($form_syk_durum['metin']) ?></div><?php if (!empty($form_syk_durum['id'])): ?><input type="hidden" form="recordForm" name="sebo_goruldu" value="<?= (int)$form_syk_durum['id'] ?>"><?php endif; endif; ?>
 <?php elseif ($form_sebo && $form_sebo_tur === 'yerel'): ?>
 <div class="flash flash-info">Araç yükleme fişi palet fişlerinden oluşur: paletleri <strong>Palet Fişinden Yükle</strong> ile seçin.
     Yüklemeye alınan palet fişleri Palet Fişleri ekranında gri ve kilitli görünür; bir fişi çıkarmak için kartına dokunup <strong>Yüklemeden Çıkar</strong>'a basın.

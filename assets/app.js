@@ -872,6 +872,7 @@ function ekranAlti() {
                 if (liste.hidden) { ac(''); return; }
                 if (bulunan.length) isaretle((aktif + (e.key === 'ArrowDown' ? 1 : -1) + bulunan.length) % bulunan.length);
             } else if (e.key === 'Enter') {
+                e.preventDefault();   // seçim yapar; içinde bulunduğu formu göndermez
                 if (!liste.hidden && aktif >= 0 && bulunan[aktif]) sec(bulunan[aktif].value);
             } else if (e.key === 'Escape' && !liste.hidden) {
                 e.stopPropagation();

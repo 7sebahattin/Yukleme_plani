@@ -450,6 +450,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 + ($form_sebo ? ['sebo_palet_guncellenen' => count(array_filter($_sf_satirlar, static fn($x) => !empty($x['degisti'])))] : [])
                 + ($form_yerel ? ['palet_fisi_eklenen' => $_yy_sonuc['eklenen'], 'palet_fisi_cikan' => $_yy_sonuc['cikan']] : [])
             );
+            if ($form_syk) sebo_duzeltme_goruldu(db(), SEBO_DUZELTME_YUKLEME, (int)$_syk_ref, (int)($_POST['sebo_goruldu'] ?? 0));
             set_flash('success', 'Kayıt güncellendi.' . ($_syk_yazilan ? ' Değişiklik SEBO\'ya yazılıyor (' . implode(', ', array_map(static fn(string $a): string => SEBO_DUZELTME_ETIKET[$a], $_syk_yazilan)) . ').' : '')
                 . ((!$edit_is_cikma && !$has_gidecek_ulke) ? ' ⚠️ "Gideceği Ülke" kaydedilemedi — veritabanında "gidecek_ulke" kolonu eksik ve otomatik eklenemedi. migrate.php sayfasından elle ekleyin.' : ''));
             header('Location: record_view.php?id=' . $id);
@@ -510,7 +511,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 if ($form_syk) {
     $form_syk_engel = ypsf_baslik_engel(db(), $_lck_row ?? $record, $form_ysg, (int)($auth_user['id'] ?? 0));
     $form_syk_durum = sebo_duzeltme_durumu(db(), SEBO_DUZELTME_YUKLEME, (int)$_syk_ref);
-    if (empty($errors)) $form_syk_istek = null;
+    if (empty($errors) || $_syk_yazilan) $form_syk_istek = null;   // kuyruğa girdiyse form güncel değerlerle çizilir; aynı düzeltme ikinci kez gitmesin
 }
 
 $form_action  = 'record_edit.php';
