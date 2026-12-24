@@ -384,6 +384,9 @@ function sebo_ye_plan_satirlari(PDO $pdo, array $refler): array
             foreach (['sofor_tel', 'sofor_not', 'notlar'] as $k) $bas[(int)$e['sebo_ref']][$k] = (string)($e[$k] ?? '');
         }
     }
+    // v701: siteden kaydedilip henüz SEBO'ya yazılmamış başlık düzeltmesi hemen görünür.
+    require_once __DIR__ . '/sebo_duzeltme_core.php';
+    if ($bas) sebo_duzeltme_bekleyen_uygula($pdo, SEBO_DUZELTME_YUKLEME, $bas);
     $st = $pdo->prepare("SELECT d.*, p.belge_no AS pf_belge_no, bg.loading_record_id AS pf_bizde, bg.durum AS pf_bag_durum
         FROM sebo_yukleme_detaylari d
         LEFT JOIN sebo_palet_fisleri p ON p.sebo_ref = d.paletfisi_ref AND d.paletfisi_ref > 0

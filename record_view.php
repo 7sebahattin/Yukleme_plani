@@ -362,6 +362,8 @@ render_header(h($record['firma'] ?? 'Kayıt'), $print);
 <?php endif; ?>
 <?php if (!$print): ?>
 <?php render_flash(); ?>
+<?php $_dz = !$print && $_ysg !== null && function_exists('sebo_duzeltme_durumu') ? sebo_duzeltme_durumu(db(), SEBO_DUZELTME_YUKLEME, (int)$_ysg['sebo_ref']) : null;   // v701: Kaydet'ten sonra SEBO'ya yazılamayan düzeltme burada da görünür
+if ($_dz !== null): ?><div class="flash flash-<?= h($_dz['tur']) ?>" data-sebo-durum><?= h($_dz['metin']) ?></div><?php endif; ?>
 <?php
 $_is_locked   = !empty($record['locked_at']);
 $_can_unlock  = function_exists('can') && can('records.unlock');

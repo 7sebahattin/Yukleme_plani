@@ -38,11 +38,17 @@ if ($_allowed_depots !== null) {
 
 $errors  = [];
 $pallets = [];
-// v686: SEBO araç yüklemesi başlık kaydı → SEBO alanları kilitli (DB'deki değer korunur), yerel alanlar kaydedilir,
-// paletler bağlı palet fişlerinden salt okunur gösterilir (silinmez, yeniden yazılmaz).
+// v686 / v701: SEBO araç yüklemesi başlık kaydı → başlık alanları SEBO'nundur: değişiklik SEBO'ya yazılmak üzere kuyruğa girer, DB'deki kopya SEBO verisinden tazelenir;
+// paletler bağlı palet fişlerinden gelir, yerinde güncellenir (silinmez, yeniden yazılmaz).
 $_syk_ref = syk_sebo_ref(db(), $id);
 $form_syk = $_syk_ref !== null;
 // v691: SEBO formu (başlık ya da SEBO palet fişi kaydı) → eski ekran, kutu içleri SEBO kartlarından, paletler yerinde güncellenir.
+$form_syk_istek = null;   // v701: başlıkta yazılan [eski, yeni] SEBO alanları
+$_syk_yazilan = [];
+if ($form_syk) {
+    require_once __DIR__ . '/config/yukleme_sebo_gorunum.php';
+    require_once __DIR__ . '/config/yp_baslik_kart.php';
+}
 $form_sebo_tur = ypsf_tur(db(), $id);
 $form_sebo = $form_sebo_tur !== null;
 $_sf_satirlar = [];
@@ -181,11 +187,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // v686: SEBO'dan gelen alanlar formdan alınmaz; DB'deki (SEBO'dan yazılmış) değer aynen kalır.
     if ($form_sebo && ypsf_kilitli_alanlar($form_sebo_tur)) {   // v693: yerel yüklemede kilitli alan yok
-        $_kil = array_values(array_intersect(ypsf_kilitli_alanlar($form_sebo_tur), array_keys($record)));
-        $_kst = db()->prepare('SELECT `' . implode('`, `', $_kil) . '` FROM loading_records WHERE id = ?');
+        // v701: SEBO araç yüklemesi başlığında başlığın HİÇBİR alanı bu tabloya formdan alınmaz; SEBO alanları aşağıda sebo_duzeltme_kaydet ile gider
+        // (ekrandan kalkan Bölge, Alıcı, Gümrük, Marka, Casus No, Fatura No… kayıtlı eski değerleriyle kalır).
+        $_kst = db()->prepare('SELECT * FROM loading_records WHERE id = ?');
         $_kst->execute([$id]);
         $_krow = $_kst->fetch() ?: [];
-        foreach ($_kil as $_k) $record[$_k] = $_krow[$_k] ?? ($_k === 'tarih' ? null : '');
+        $_kil = $form_syk ? array_keys($record) : array_values(array_intersect(ypsf_kilitli_alanlar($form_sebo_tur), array_keys($record)));
+        foreach ($_kil as $_k) $record[$_k] = $_krow[$_k] ?? (in_array($_k, ['tarih', 'brand', 'urun_sahibi_id'], true) ? null : '');
     }
 
     // Validate (v686: SEBO alanları doğrulanmaz — kullanıcı değiştiremez; v691: SEBO paletleri ypsf_hazirla doğrular)
@@ -254,6 +262,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!empty($p['depo']))        ensure_definition('depo', $p['depo']);
             if (!empty($p['urun_cinsi']))  ensure_definition('urun', $p['urun_cinsi']);
             if (!empty($p['urun_cesidi'])) ensure_definition('urun_cesidi', $p['urun_cesidi']);
+        }
+    }
+
+    // v701: başlıktaki değişiklik SEBO'ya yazılmak üzere kuyruğa girer (ajan yazar). Son doğrulama adımıdır: geçersizse hiçbir şey kaydedilmez.
+    if ($form_syk) {
+        $form_syk_istek = ypsf_baslik_istek($_POST);
+        if (empty($errors) && $form_syk_istek[1]) {
+            $_duz_ysg = ysg_veri(db(), (int)$_syk_ref);
+            $_duz_engel = ypsf_baslik_engel(db(), $_lck_row ?: [], $_duz_ysg, (int)($auth_user['id'] ?? 0));
+            if ($_duz_engel === '') {
+                try {
+                    if ((int)($_duz_ysg['ftr_ref'] ?? 0) > 0) unset($form_syk_istek[0]['cari_ref'], $form_syk_istek[1]['cari_ref']);
+                    $_syk_yazilan = sebo_duzeltme_kaydet(db(), SEBO_DUZELTME_YUKLEME, (int)$_syk_ref, (int)$_duz_ysg['belge_no'], $form_syk_istek[0], $form_syk_istek[1], (int)($auth_user['id'] ?? 0));
+                } catch (InvalidArgumentException $e) {
+                    $errors[] = $e->getMessage();
+                }
+            } elseif ($form_syk_istek[0] !== $form_syk_istek[1]) {
+                $errors[] = 'Genel Bilgiler / Nakliye Bilgileri kaydedilmedi: ' . $_duz_engel;
+            }
         }
     }
 
@@ -423,13 +450,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 + ($form_sebo ? ['sebo_palet_guncellenen' => count(array_filter($_sf_satirlar, static fn($x) => !empty($x['degisti'])))] : [])
                 + ($form_yerel ? ['palet_fisi_eklenen' => $_yy_sonuc['eklenen'], 'palet_fisi_cikan' => $_yy_sonuc['cikan']] : [])
             );
-            set_flash('success', 'Kayıt güncellendi.'
+            if ($form_syk) sebo_duzeltme_goruldu(db(), SEBO_DUZELTME_YUKLEME, (int)$_syk_ref, (int)($_POST['sebo_goruldu'] ?? 0));
+            set_flash('success', 'Kayıt güncellendi.' . ($_syk_yazilan ? ' Değişiklik SEBO\'ya yazılıyor (' . implode(', ', array_map(static fn(string $a): string => SEBO_DUZELTME_ETIKET[$a], $_syk_yazilan)) . ').' : '')
                 . ((!$edit_is_cikma && !$has_gidecek_ulke) ? ' ⚠️ "Gideceği Ülke" kaydedilemedi — veritabanında "gidecek_ulke" kolonu eksik ve otomatik eklenemedi. migrate.php sayfasından elle ekleyin.' : ''));
             header('Location: record_view.php?id=' . $id);
             exit;
         } catch (Throwable $e) {
             if (db()->inTransaction()) db()->rollBack();
-            $errors[] = 'Güncelleme hatası: ' . $e->getMessage();
+            $errors[] = 'Güncelleme hatası: ' . $e->getMessage() . ($_syk_yazilan ? ' (Genel ve Nakliye Bilgileri kaydedildi; yalnız paletler kaydedilemedi.)' : '');
         }
     }
 
@@ -438,6 +466,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $record['type'] = $edit_type;
     $pallets = $form_yerel ? ypsf_gonderileni_uygula(ypsf_paletler_kayitlardan(db(), array_values(array_diff($_yy_fisler, $_yy_red ?? []))), is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : [])
         : ($form_sebo ? ypsf_gonderileni_uygula(ypsf_paletler(db(), $id, $form_sebo_tur), is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : []) : $computed);
+}
+
+// v701: Genel / Nakliye kartlarının SEBO verisi; açılışta başlık kaydı da görünümdeki gibi tazelenir (kilitli başlık tazelenmez).
+$form_ysg = null;
+if ($form_syk) {
+    $form_ysg = ysg_veri(db(), (int)$_syk_ref);
+    if ($form_ysg !== null && $_SERVER['REQUEST_METHOD'] !== 'POST') syk_kayit_hazirla(db(), $form_ysg);
 }
 
 // GET — kayıt yükle (POST hata durumunda atlanır)
@@ -471,6 +506,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         $p['materials'] = $st_pm->fetchAll();
     }
     unset($p);
+}
+
+if ($form_syk) {
+    $form_syk_engel = ypsf_baslik_engel(db(), $_lck_row ?? $record, $form_ysg, (int)($auth_user['id'] ?? 0));
+    $form_syk_durum = sebo_duzeltme_durumu(db(), SEBO_DUZELTME_YUKLEME, (int)$_syk_ref);
+    if (empty($errors) || $_syk_yazilan) $form_syk_istek = null;   // kuyruğa girdiyse form güncel değerlerle çizilir; aynı düzeltme ikinci kez gitmesin
 }
 
 $form_action  = 'record_edit.php';

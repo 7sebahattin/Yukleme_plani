@@ -44,7 +44,7 @@ Test kopyası adı (ör. `ASYAFRESH_TEST.FDB`) hedefe yazılıyken ajan canlı `
 
 ## 3. Belge no ve REF
 
-- `BELGE_NO` = aynı şubede (`SUBE_REF`, `TRN_SUBE_REF IS NULL`) en büyük + 1 (ayar: `belge_kapsam = sube`) ya da tüm tabloda en büyük + 1 (`tum`). Test günü SEBO uygulamasının hangisini yaptığı doğrulanıp ayar ona göre seçilir.
+- `BELGE_NO` = SEBO'nun şube sayacındaki sıradaki numara (`PARAMS`, `ADI='PALET_FISI_NO'`; v701 / ajan 1.16.0: sayaç aynı transaction'da 1 ilerletilir, yoksa SEBO sıradaki belgeye aynı numarayı verirdi). Önceki kural: `BELGE_NO` = aynı şubede (`SUBE_REF`, `TRN_SUBE_REF IS NULL`) en büyük + 1 (ayar: `belge_kapsam = sube`) ya da tüm tabloda en büyük + 1 (`tum`). Test günü SEBO uygulamasının hangisini yaptığı doğrulanıp ayar ona göre seçilir.
 - `REF` = `GEN_ID(GEN_IHRACATPALET, 1)` (başlık BI tetikleyicisi dolu REF'i korur); detay REF'leri tetikleyiciyle.
 - INSERT'ten sonra aynı belge no'dan tam 1 kayıt var mı bakılır; değilse ROLLBACK + `kilit` hatası (yeniden denenir).
 - `USER_ACT` ayarlanabilir (`Eklendi` varsayılan; izinli liste), `USER_TIME` = `CURRENT_TIMESTAMP`, `YUKLEME_REF` / `TRN_SUBE_REF` boş.
