@@ -21,11 +21,11 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 require_once __DIR__ . '/sebo_kopru_core.php';
 
 const FSI_LISTE_AZAMI = 100;
-/** v706: SEBO ihracat faturaları Satış Faturaları'nda GÖSTERİLMEZ (ayrı alan: ihracat_maliyet.php). */
+/** v708: SEBO ihracat faturaları Satış Faturaları'nda GÖSTERİLMEZ (ayrı alan: ihracat_maliyet.php). */
 const FSI_SATISTA_GOSTER = false;
 
 /** SEBO ihracat faturaları bu kullanıcıya Satış Faturaları içinde gösterilir mi? (izin + ayna kurulu)
- *  v706 (kullanıcı kararı 2026-12-24): HAYIR — ihracat faturaları SEBO'daki gibi AYRI alandadır: Operasyon › İhracat ve Maliyet
+ *  v708 (kullanıcı kararı 2026-12-24): HAYIR — ihracat faturaları SEBO'daki gibi AYRI alandadır: Operasyon › İhracat ve Maliyet
  *  (ihracat_maliyet.php). Satış Faturaları'nda SEBO satırı yok; ?sebo=REF yeni sayfaya yönlenir. Kod ve GİB tablosu durur, veri silinmez. */
 function fsi_kullanilir(PDO $pdo): bool
 {
@@ -35,7 +35,7 @@ function fsi_kullanilir(PDO $pdo): bool
     return sebo_kopru_hazir($pdo) && sebo_fatura_hazir($pdo);
 }
 
-/** v706: eski Satış Faturaları ?sebo=REF bağlantısı → Operasyon › İhracat ve Maliyet (ihracat_maliyet.php?ref=REF). Yetkisizde hiçbir şey yapmaz. */
+/** v708: eski Satış Faturaları ?sebo=REF bağlantısı → Operasyon › İhracat ve Maliyet (ihracat_maliyet.php?ref=REF). Yetkisizde hiçbir şey yapmaz. */
 function fsi_eski_bag_yonlendir(): void
 {
     $r = $_GET['sebo'] ?? null;

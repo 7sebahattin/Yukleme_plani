@@ -36,6 +36,12 @@ if ($_allowed_depots !== null) {
     }
 }
 
+require_once __DIR__ . '/config/sebo_kopru_core.php';
+if (($_py_engel = sebo_py_engel(db(), $id)) !== null) {   // v706
+    set_flash('error', $_py_engel);
+    header('Location: palet_fisleri.php'); exit;
+}
+
 $errors  = [];
 $pallets = [];
 // v686 / v701: SEBO araç yüklemesi başlık kaydı → başlık alanları SEBO'nundur: değişiklik SEBO'ya yazılmak üzere kuyruğa girer, DB'deki kopya SEBO verisinden tazelenir;
