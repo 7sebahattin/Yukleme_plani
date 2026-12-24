@@ -2183,9 +2183,6 @@ dialog.pm-dialog:not([open]) { display: none; }
     }
     .mat-pick-table select.mat-pick-type,
     .mat-pick-table select.mat-pick-name,
-    .pm-palet .mat-pick-table { min-width: 0; }   /* v700: palet penceresinde Adet sütunu kaydırmadan görünür */
-    .pm-palet .mat-pick-table td { padding-left: 3px; padding-right: 3px; }
-    .pm-palet .mat-pick-table .arama-kutu { padding-left: 8px; }
     .mat-pick-table input.mat-pick-qty {
         font-size: 16px;
         min-height: 38px;
@@ -2193,6 +2190,14 @@ dialog.pm-dialog:not([open]) { display: none; }
     .mat-pick-table input.mat-pick-qty {
         min-width: 72px;
     }
+    /* v700: palet penceresinde Adet sütunu kaydırmadan görünür */
+    .pm-palet .mat-pick-table { min-width: 0; table-layout: fixed; }
+    .pm-palet .mat-pick-table td { padding-left: 3px; padding-right: 3px; }
+    .pm-palet .mat-pick-table thead th { padding: 6px 4px; letter-spacing: 0; }
+    .pm-palet .mat-pick-table thead th:nth-child(1) { width: 36%; }
+    .pm-palet .mat-pick-table thead th:nth-child(2) { width: 38%; }
+    .pm-palet .mat-pick-table .arama-kutu { padding-left: 8px; }
+    .pm-palet .mat-pick-table input.mat-pick-qty { min-width: 0; padding: 6px; }
 }
 
 /* ── Palet kart listesi ── */
