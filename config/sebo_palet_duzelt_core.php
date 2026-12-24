@@ -82,17 +82,9 @@ function sebo_pd_kullanici(PDO $pdo, int $uid): string
     return $k;
 }
 
-/**
- * Bizdeki kaydın (kaydedilmiş hâli) SEBO'dan farkı. Fark yoksa null.
- * @return array<string,mixed>|null yük (sebo_palet_duzelt_yuk_dogrula biçimi)
- * @throws InvalidArgumentException SEBO'ya yazılamaz (mesaj kullanıcıya gösterilir)
- */
-function sebo_pd_fark(PDO $pdo, int $seboRef, int $uid): ?array
+/** SEBO fişinin bizdeki kaydı ve satırları (satır anahtarı = SEBO detay REF'i). @return array{kayit:array<string,mixed>,satir:array<int,array<string,mixed>>} */
+function sebo_pd_yerel(PDO $pdo, int $seboRef): array
 {
-    ['fis' => $f, 'detay' => $detay] = sebo_pd_ayna($pdo, $seboRef);
-    if (($e = sebo_pd_engel($f)) !== null) throw new InvalidArgumentException($e);
-    if (!$detay) throw new InvalidArgumentException("SEBO fişinde ürün satırı yok.");
-
     $st = $pdo->prepare('SELECT r.* FROM sebo_palet_bag b JOIN loading_records r ON r.id = b.loading_record_id WHERE b.sebo_ref = ?');
     $st->execute([$seboRef]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
@@ -105,6 +97,24 @@ function sebo_pd_fark(PDO $pdo, int $seboRef, int $uid): ?array
         if ($p['sebo_detay_ref'] === null) throw new InvalidArgumentException("Fişte SEBO'da olmayan bir satır var; satır ekleme SEBO'ya henüz yazılamıyor.");
         $yerel[(int)$p['sebo_detay_ref']] = $p;
     }
+    return ['kayit' => $r, 'satir' => $yerel];
+}
+
+/**
+ * Bizdeki kaydın (kaydedilmiş hâli) SEBO'dan farkı. Fark yoksa null.
+ * $once = kaydetmeden ÖNCEKİ hâl (sebo_pd_yerel): verilirse yalnız bu kaydetmede değişen alanlar yüke girer. Kartın adı ya da eşlemesi
+ * sonradan değişmiş, yazma kapalıyken yalnız bizde düzeltilmiş alanlar kullanıcının haberi olmadan SEBO'ya gitmez.
+ * $bekleyen = köprünün henüz almadığı önceki yük: alanları korunur.
+ * @return array<string,mixed>|null yük (sebo_palet_duzelt_yuk_dogrula biçimi)
+ * @throws InvalidArgumentException SEBO'ya yazılamaz (mesaj kullanıcıya gösterilir)
+ */
+function sebo_pd_fark(PDO $pdo, int $seboRef, int $uid, ?array $once = null, ?array $bekleyen = null): ?array
+{
+    ['fis' => $f, 'detay' => $detay] = sebo_pd_ayna($pdo, $seboRef);
+    if (($e = sebo_pd_engel($f)) !== null) throw new InvalidArgumentException($e);
+    if (!$detay) throw new InvalidArgumentException("SEBO fişinde ürün satırı yok.");
+
+    ['kayit' => $r, 'satir' => $yerel] = sebo_pd_yerel($pdo, $seboRef);
     foreach ($detay as $d) if (!isset($yerel[(int)$d['sebo_ref']])) throw new InvalidArgumentException("SEBO fişindeki bir satır bizde yok; satır silme SEBO'ya henüz yazılamıyor.");
 
     // --- Kartlar: şu anki SEBO REF'inin bizdeki karşılığı aynıysa kart DEĞİŞMEMİŞTİR (birden çok SEBO kartı aynı karta bağlı olabilir) ---
@@ -131,22 +141,33 @@ function sebo_pd_fark(PDO $pdo, int $seboRef, int $uid): ?array
     };
     $ayni = static fn(mixed $a, mixed $b): bool => tr_buyuk(trim((string)$a)) === tr_buyuk(trim((string)$b));
 
+    /** Alan bu kaydetmede değişti mi (ya da bekleyen işte var mı)? $dref 0 = başlık */
+    $dokundu = static function (string $alan, mixed $simdi, mixed $onceki, int $dref = 0) use ($once, $bekleyen): bool {
+        if ($once === null) return true;
+        $bek = $dref === 0 ? ($bekleyen['degisen'] ?? []) : ($bekleyen['detay'][$dref] ?? []);
+        if (isset($bek[$alan])) return true;
+        return is_numeric($simdi) && is_numeric($onceki) ? abs((float)$simdi - (float)$onceki) > 0.0005 : trim((string)$simdi) !== trim((string)$onceki);
+    };
+    $rOnce = $once['kayit'] ?? [];
+
     $b = [];
     $koy = static function (array &$hedef, string $alan, mixed $eski, mixed $yeni): void { $hedef[$alan] = ['eski' => $eski, 'yeni' => $yeni]; };
-    if ((string)$r['tarih'] !== (string)$f['tarih']) {
+    if ((string)$r['tarih'] !== (string)$f['tarih'] && $dokundu('tarih', $r['tarih'], $rOnce['tarih'] ?? null)) {
         $dt = DateTimeImmutable::createFromFormat('!Y-m-d', (string)$r['tarih']);
         if (!$dt || $dt->format('Y-m-d') !== (string)$r['tarih'] || (int)$dt->format('Y') < 2000) throw new InvalidArgumentException('Geçersiz tarih.');
         $koy($b, 'tarih', $f['tarih'], $r['tarih']);
     }
     $ilk = $yerel[(int)$detay[0]['sebo_ref']];
-    foreach ([['parti_no', $r['parti_no'], 'Parti no'], ['aciklama', $ilk['aciklama1'] ?? '', 'Açıklama-1'], ['aciklama2', $ilk['aciklama2'] ?? '', 'Açıklama-2']] as [$alan, $yeni, $etiket]) {
-        if ($ayni($f[$alan], $yeni)) continue;
+    $ilkOnce = $once['satir'][(int)$detay[0]['sebo_ref']] ?? [];
+    foreach ([['parti_no', $r['parti_no'], 'Parti no', $rOnce['parti_no'] ?? ''], ['aciklama', $ilk['aciklama1'] ?? '', 'Açıklama-1', $ilkOnce['aciklama1'] ?? ''],
+        ['aciklama2', $ilk['aciklama2'] ?? '', 'Açıklama-2', $ilkOnce['aciklama2'] ?? '']] as [$alan, $yeni, $etiket, $onceki]) {
+        if ($ayni($f[$alan], $yeni) || !$dokundu($alan, $yeni, $onceki)) continue;
         $y = trim((string)$yeni);
         if (mb_strlen($y) > SEBO_YAZMA_SINIR[$alan]) throw new InvalidArgumentException("$etiket SEBO'da en çok " . SEBO_YAZMA_SINIR[$alan] . ' karakter olabilir.');
         if (preg_match('/[\x00-\x1F\x7F]/u', $y)) throw new InvalidArgumentException("$etiket tek satır olmalı (SEBO).");
         $koy($b, $alan, (string)$f[$alan], $y);
     }
-    if (!$ayni($su('cari', $f['cari_ref'])['ad'], $r['firma'])) {
+    if (!$ayni($su('cari', $f['cari_ref'])['ad'], $r['firma']) && $dokundu('cari_ref', $r['firma'], $rOnce['firma'] ?? '')) {
         $koy($b, 'cari_ref', (int)$f['cari_ref'], $yeniKart('cari', $adla('cari_kartlar', 'unvan', (string)$r['firma'], 'Müşteri'), 'Müşteri')['sebo_ref']);
     }
     $agirlik = static function (array $k, string $etiket, int $ondalik): string {
@@ -156,7 +177,7 @@ function sebo_pd_fark(PDO $pdo, int $seboRef, int $uid): ?array
     $pltDara = (float)($f['plt_dara'] ?? 0);
     $hesap = false;
     $pid = $ilk['palet_stok_id'] !== null ? (int)$ilk['palet_stok_id'] : null;
-    if ($su('palet', $f['palet_ref'])['id'] !== $pid) {
+    if ($su('palet', $f['palet_ref'])['id'] !== $pid && $dokundu('palet_ref', $pid, $ilkOnce['palet_stok_id'] ?? null)) {
         $k = $yeniKart('palet', $pid, 'Palet');
         $koy($b, 'palet_ref', (int)$f['palet_ref'], $k['sebo_ref']);
         $yd = $agirlik($k, 'Palet', 4);
@@ -167,16 +188,16 @@ function sebo_pd_fark(PDO $pdo, int $seboRef, int $uid): ?array
 
     $fark = []; $satir = [];
     foreach ($detay as $i => $d) {
-        $dref = (int)$d['sebo_ref']; $p = $yerel[$dref]; $n = count($detay) > 1 ? 'Satır ' . ($i + 1) . ': ' : '';
+        $dref = (int)$d['sebo_ref']; $p = $yerel[$dref]; $po = $once['satir'][$dref] ?? []; $n = count($detay) > 1 ? 'Satır ' . ($i + 1) . ': ' : '';
         $x = [];
         $mid = $p['mustahsil_id'] !== null ? (int)$p['mustahsil_id'] : null;
-        if ($su('cari', $d['cari_ref'])['id'] !== $mid) $koy($x, 'cari_ref', $d['cari_ref'] === null ? null : (int)$d['cari_ref'], $yeniKart('cari', $mid, $n . 'Müstahsil')['sebo_ref']);
-        if (!$ayni($su('stok', $d['stok_ref'])['ad'], $p['urun_cinsi'])) {
+        if ($su('cari', $d['cari_ref'])['id'] !== $mid && $dokundu('cari_ref', $mid, $po['mustahsil_id'] ?? null, $dref)) $koy($x, 'cari_ref', $d['cari_ref'] === null ? null : (int)$d['cari_ref'], $yeniKart('cari', $mid, $n . 'Müstahsil')['sebo_ref']);
+        if (!$ayni($su('stok', $d['stok_ref'])['ad'], $p['urun_cinsi']) && $dokundu('stok_ref', $p['urun_cinsi'], $po['urun_cinsi'] ?? '', $dref)) {
             $koy($x, 'stok_ref', (int)$d['stok_ref'], $yeniKart('stok', $adla('stok_kartlar', 'ad', (string)$p['urun_cinsi'], $n . 'Ürün', " AND tip = 'urun'"), $n . 'Ürün')['sebo_ref']);
         }
         $ambDara = (float)($d['amb_dara'] ?? 0);
         $kid = $p['kasa_stok_id'] !== null ? (int)$p['kasa_stok_id'] : null;
-        if ($su('ambalaj', $d['ambalaj_ref'])['id'] !== $kid) {
+        if ($su('ambalaj', $d['ambalaj_ref'])['id'] !== $kid && $dokundu('ambalaj_ref', $kid, $po['kasa_stok_id'] ?? null, $dref)) {
             $k = $yeniKart('ambalaj', $kid, $n . 'Ambalaj');
             $koy($x, 'ambalaj_ref', (int)$d['ambalaj_ref'], $k['sebo_ref']);
             $yd = $agirlik($k, $n . 'Ambalaj', 2);
@@ -184,7 +205,9 @@ function sebo_pd_fark(PDO $pdo, int $seboRef, int $uid): ?array
             $ambDara = (float)$yd;
             $hesap = true;
         }
-        $adet = (int)$p['kasa_adeti']; $darali = round((float)$p['brut_kg'], 3);
+        // Dokunulmayan kilo / adet SEBO'daki değerdir: dara onun üzerinden hesaplanır.
+        $adet = $dokundu('adet', $p['kasa_adeti'], $po['kasa_adeti'] ?? null, $dref) ? (int)$p['kasa_adeti'] : (int)round((float)$d['adet']);
+        $darali = round((float)($dokundu('darali', $p['brut_kg'], $po['brut_kg'] ?? null, $dref) ? $p['brut_kg'] : $d['darali']), 3);
         if ($adet <= 0 || $adet > SEBO_YAZMA_SINIR['adet_azami']) throw new InvalidArgumentException($n . 'Kasa adedi sıfırdan büyük olmalı.');
         if ($darali <= 0 || $darali > SEBO_YAZMA_SINIR['kg_azami']) throw new InvalidArgumentException($n . 'Brüt kilo sıfırdan büyük olmalı.');
         if ($adet !== (int)round((float)$d['adet'])) { $koy($x, 'adet', (int)round((float)$d['adet']), $adet); $hesap = true; }

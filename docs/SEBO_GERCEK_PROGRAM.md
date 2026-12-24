@@ -46,6 +46,9 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - SEBO fişine bağlı palet Palet Fişleri'nde düzeltilince değişen alanlar, silinince iptal, SEBO'ya kendiliğinden yazılır. Ek düğme yok.
 - Yazılanlar: tarih, parti no, müşteri, palet, palet darası, açıklama 1-2; satırda müstahsil, ürün, ambalaj, birim dara, adet, daralı, dara, safi.
   Belge no, şube ve yükleme bağı yazılamaz (köprü reddeder). Dara SEBO kuralıyla hesaplanır; elle girilen dara SEBO fişinde geçerli değildir.
+- Yalnız o kaydetmede değiştirilen alanlar gider. Daha önce yalnız bizde değişmiş alan SEBO'ya gitmez; yazma sonuçlanınca kayıt SEBO'daki değerlere döner.
+- Anahtar kapatılınca köprünün almadığı işler bırakılır, fişler SEBO'daki hâline döner. Eşleştirici kapalıyken yazma da kapalıdır.
+- Elle kilitlenmiş fiş önce açılmalıdır. Silinmeyi bekleyen fiş yeni araç yüklemesine seçilemez.
 - İş beklerken bağ `gonderimde` olur: eşleştirici bizdeki yeni değeri eski SEBO değeriyle ezmez. Köprü almadan yeniden kaydetmek aynı işi yeniler.
 - Köprü yazmadan önce SEBO'daki kaydı kilitleyip okur. Aynı alan orada da değiştiyse, fiş araca yüklendiyse ya da iptal edildiyse HİÇBİR ŞEY yazmaz;
   bizdeki satır SEBO değerine döner ve kullanıcı ekranda uyarılır. Farklı alanlar değiştiyse iki değişiklik de kalır.

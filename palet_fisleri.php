@@ -420,6 +420,7 @@ function pf_save_fields(int $id): void {
         $old = pf_get_row($id);
         pf_iz_denetle($old);
     }
+    $sebo_once = $sebo !== null ? sebo_pd_yerel($pdo, $sebo) : null;   // SEBO'ya yalnız bu kaydetmede değişen alanlar gider
     $pdo->beginTransaction();
     try {
         if ($tam) {
@@ -450,7 +451,7 @@ function pf_save_fields(int $id): void {
             // Karışık palette ürün satırındır; listede/pencerede fişin ilk ürünü yazar → ürün değişmediyse satırın kendi ürünü korunur.
             if (palet_fisleri_fold($urun) === palet_fisleri_fold((string)$old['urun'])) $pdo->prepare('UPDATE loading_pallets SET urun_cinsi = ? WHERE id = ?')->execute([$old['urun_cinsi'], $id]);
             elseif ($ilk !== $id) $pdo->prepare('UPDATE loading_records SET urun = ? WHERE id = ?')->execute([$old['urun'], $rid]);
-            sebo_pdz_kaydet($pdo, $sebo, 'duzelt', (int)($GLOBALS['auth_user']['id'] ?? 0));
+            sebo_pdz_kaydet($pdo, $sebo, 'duzelt', (int)($GLOBALS['auth_user']['id'] ?? 0), $sebo_once);
         }
         $pdo->commit();
     } catch (Throwable $e) {

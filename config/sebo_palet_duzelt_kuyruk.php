@@ -27,10 +27,10 @@ function sebo_pdz_can(): bool
     return function_exists('icerik_can') && icerik_can('sebo.palet_duzelt');
 }
 
-/** Tablolar kurulu ve yönetici anahtarı açık mı? */
+/** Tablolar kurulu, eşleştirici ve yönetici anahtarı açık mı? (sonucu bizdeki kayda eşleştirici işler; o kapalıyken SEBO'ya yazılmaz) */
 function sebo_pdz_acik(PDO $pdo): bool
 {
-    if (!sebo_pe_hazir($pdo) || !sebo_duzeltme_hazir($pdo)) return false;
+    if (!sebo_pe_acik($pdo) || !sebo_duzeltme_hazir($pdo)) return false;
     $a = sebo_gonderim_ayar($pdo);
     return $a['duzeltme_acik'] === '1' && $a['hedef_db'] !== '';
 }
@@ -45,6 +45,7 @@ function sebo_pdz_hedef(PDO $pdo, int $rid, int $uid): ?int
     $ref = sebo_pd_ref($pdo, $rid);
     if ($ref === null) return null;
     if (!sebo_pdz_can()) throw new InvalidArgumentException("Bu fiş SEBO'ya bağlı; SEBO kaydını değiştirme yetkiniz yok.");
+    if (sebo_pe_kayit_kilitli($pdo, $rid)) throw new InvalidArgumentException('Bu fiş elle kilitlenmiş (yüklendi). Önce kilidini açın; kilitliyken SEBO ile eşitlenemez.');
     sebo_pd_kullanici($pdo, $uid);
     if (($e = sebo_pd_engel(sebo_pd_ayna($pdo, $ref)['fis'])) !== null) throw new InvalidArgumentException($e);
     return $ref;
@@ -60,16 +61,18 @@ function sebo_pdz_guncel_mi(PDO $pdo, int $ref): bool
 
 /**
  * Kaydedilmiş düzeltmeyi ('duzelt') ya da iptali ('iptal') kuyruğa koyar. Çağıranın transaction'ı İÇİNDE çalışır ve çağıran
- * eşleştirici kilidini (sebo_pe_kilit_al) tutar. Ajanın henüz almadığı önceki iş bununla değişir (fark hep SEBO aynasına göredir).
+ * eşleştirici kilidini (sebo_pe_kilit_al) tutar. $once = düzeltmeden önceki hâl (sebo_pd_yerel). Ajanın henüz almadığı önceki iş bununla değişir (fark hep SEBO aynasına göredir).
  * @return bool kuyruğa iş girdi mi (false = SEBO'dan farkı yok) @throws InvalidArgumentException
  */
-function sebo_pdz_kaydet(PDO $pdo, int $ref, string $islem, int $uid): bool
+function sebo_pdz_kaydet(PDO $pdo, int $ref, string $islem, int $uid, ?array $once = null): bool
 {
     if (!$pdo->inTransaction()) throw new LogicException('sebo_pdz_kaydet transaction içinde çağrılmalı.');
     if (!sebo_pdz_guncel_mi($pdo, $ref)) throw new InvalidArgumentException("SEBO'daki son değişiklik bu fişe henüz işlenmedi. Birkaç saniye sonra sayfayı yenileyip yeniden deneyin.");
     $simdi = date('Y-m-d H:i:s');
     $pdo->prepare('UPDATE sebo_gonderim_ayar SET deger = deger WHERE anahtar = ?')->execute(['duzeltme_acik']);
+    $bekleyen = null;
     foreach (sebo_duzeltme_acik_satirlar($pdo, SEBO_PDZ_MODUL, [$ref]) as $r) {
+        $bekleyen = $r['yuk'];
         if (($r['yuk']['islem'] ?? '') === 'iptal') throw new InvalidArgumentException("Bu fiş SEBO'da iptal ediliyor.");
         $st = $pdo->prepare('UPDATE sebo_sync_jobs SET durum = ?, guncelleme = ? WHERE id = ? AND durum IN (?, ?)');
         $st->execute([SeboIsDurumu::IPTAL, $simdi, (int)$r['son_is_id'], SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
@@ -77,7 +80,7 @@ function sebo_pdz_kaydet(PDO $pdo, int $ref, string $islem, int $uid): bool
             throw new InvalidArgumentException("Önceki değişiklik şu an SEBO'ya yazılıyor; birkaç saniye sonra yeniden kaydedin.");
         }
     }
-    $yuk = $islem === 'iptal' ? sebo_pd_iptal($pdo, $ref, $uid) : sebo_pd_fark($pdo, $ref, $uid);
+    $yuk = $islem === 'iptal' ? sebo_pd_iptal($pdo, $ref, $uid) : sebo_pd_fark($pdo, $ref, $uid, $once, $bekleyen);
     sebo_pdz_dara_esitle($pdo, $ref, $yuk);
     $pdo->prepare('UPDATE sebo_palet_bag SET durum = ?, updated_at = ? WHERE sebo_ref = ?')->execute([$yuk === null ? 'eslesti' : 'gonderimde', $simdi, $ref]);
     if ($yuk === null) return false;
@@ -90,14 +93,15 @@ function sebo_pdz_kaydet(PDO $pdo, int $ref, string $islem, int $uid): bool
     return true;
 }
 
-/** Bizdeki dara / net = SEBO'nun hesabı (yükteki yeni değer, değişmediyse aynadaki): iki tarafta aynı kilo görünür. */
+/** Bizdeki dara / net = SEBO'nun hesabı (yükteki yeni değer, değişmediyse aynadaki). Adedi / kilosu SEBO'dan farklı duran satıra dokunulmaz. */
 function sebo_pdz_dara_esitle(PDO $pdo, int $ref, ?array $yuk): void
 {
     if (($yuk['islem'] ?? '') === 'iptal') return;
-    $st = $pdo->prepare('UPDATE loading_pallets SET dara_kg = ?, net_kg = ? WHERE id = (SELECT loading_pallet_id FROM sebo_palet_bag_satir WHERE sebo_detay_ref = ?)');
+    $st = $pdo->prepare('UPDATE loading_pallets SET dara_kg = ?, net_kg = ? WHERE id = (SELECT loading_pallet_id FROM sebo_palet_bag_satir WHERE sebo_detay_ref = ?) AND kasa_adeti = ? AND ABS(brut_kg - ?) < 0.001');
     foreach (sebo_pd_ayna($pdo, $ref)['detay'] as $d) {
         $x = $yuk['detay'][(int)$d['sebo_ref']] ?? [];
-        $st->execute([round((float)($x['dara']['yeni'] ?? $d['dara']), 3), round((float)($x['safi']['yeni'] ?? $d['safi']), 3), (int)$d['sebo_ref']]);
+        $st->execute([round((float)($x['dara']['yeni'] ?? $d['dara']), 3), round((float)($x['safi']['yeni'] ?? $d['safi']), 3), (int)$d['sebo_ref'],
+            (int)round((float)($x['adet']['yeni'] ?? $d['adet'])), (float)($x['darali']['yeni'] ?? $d['darali'])]);
     }
 }
 
@@ -121,8 +125,8 @@ function sebo_pdz_aynaya_isle(PDO $pdo, int $id): void
 }
 
 /**
- * İş sonuçlandıysa bağı eşleştiriciye geri bırakır. Yazıldıysa bizdeki kayıt zaten aynıdır; yazılamadıysa SEBO'daki değerler bizdeki
- * kayda geri yüklenir (o an eşleştirici meşgulse sonraki turda). Hata fırlatmaz: köprü yanıtı buna bağlı değildir.
+ * İş sonuçlandıysa bağı eşleştiriciye geri bırakır ve kaydı SEBO aynasından yeniden işletir: yazılamadıysa SEBO'daki değerler geri gelir;
+ * yazıldıysa beklerken SEBO'dan gelmiş (atlanmış) başka değişiklik ya da iptal uygulanır. Eşleştirici meşgulse sonraki turda. Hata fırlatmaz: köprü yanıtı buna bağlı değildir.
  */
 function sebo_pdz_birak(PDO $pdo, int $id): void
 {
@@ -131,15 +135,37 @@ function sebo_pdz_birak(PDO $pdo, int $id): void
         if ($r === null) return;
         $ref = (int)$r['hedef_ref'];
         if (sebo_duzeltme_acik_satirlar($pdo, SEBO_PDZ_MODUL, [$ref])) return;   // yeniden denenecek ya da arkasında yeni iş var
-        if ($r['durum'] === SeboKayitDurumu::ESITLENDI) {
-            $pdo->prepare("UPDATE sebo_palet_bag SET durum = 'eslesti', kaynak_ozet = (SELECT f.ozet_hash FROM sebo_palet_fisleri f WHERE f.sebo_ref = sebo_palet_bag.sebo_ref) WHERE sebo_ref = ? AND durum = 'gonderimde'")->execute([$ref]);
-            return;
-        }
         $pdo->prepare("UPDATE sebo_palet_bag SET durum = 'eslesti', kaynak_ozet = 'geri_yukle' WHERE sebo_ref = ? AND durum = 'gonderimde'")->execute([$ref]);
         if (sebo_pe_acik($pdo)) sebo_pe_isle($pdo, [$ref], 1, true);
     } catch (Throwable $e) {
         error_log('[sebo_pdz_birak] ' . $id . ': ' . $e->getMessage());
     }
+}
+
+/** Yönetici düzeltme anahtarını kapattı: köprünün almadığı işler iptal edilir, fişler SEBO'daki hâline döner, kullanıcılar uyarılır. @return int iptal edilen iş */
+function sebo_pdz_bekleyenleri_birak(PDO $pdo): int
+{
+    if (!sebo_pe_hazir($pdo) || !sebo_duzeltme_hazir($pdo)) return 0;
+    $st = $pdo->prepare('SELECT d.id, d.durum, d.son_is_id FROM sebo_duzeltmeler d JOIN sebo_sync_jobs j ON j.id = d.son_is_id WHERE d.modul = ? AND j.durum IN (?, ?)');
+    $st->execute([SEBO_PDZ_MODUL, SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
+    $n = 0;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $pdo->beginTransaction();
+        try {
+            $u = $pdo->prepare('UPDATE sebo_sync_jobs SET durum = ?, guncelleme = ? WHERE id = ? AND durum IN (?, ?)');
+            $u->execute([SeboIsDurumu::IPTAL, date('Y-m-d H:i:s'), (int)$r['son_is_id'], SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
+            $yol = [SeboKayitDurumu::GONDERIM_BEKLIYOR, SeboKayitDurumu::GONDERILIYOR, SeboKayitDurumu::GONDERIM_HATASI];
+            if ($r['durum'] === SeboKayitDurumu::GONDERIM_HATASI) array_unshift($yol, SeboKayitDurumu::GONDERIM_HATASI);
+            if ($u->rowCount() !== 1 || !sebo_gonderim_durum_yaz($pdo, (int)$r['id'], $yol, ['son_mesaj' => "Yönetici SEBO'ya yazmayı kapattı."], SEBO_PDZ_MODUL)) { $pdo->rollBack(); continue; }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        sebo_pdz_birak($pdo, (int)$r['id']);
+        $n++;
+    }
+    return $n;
 }
 
 /** SEBO'da iptal edilen / edilmekte olan fişlerin bizdeki kayıtları (paletleri henüz kalkmamış olanlar) → listede gösterilmez. @return list<int> */

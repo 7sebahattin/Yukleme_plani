@@ -206,6 +206,7 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
             $pdo->prepare('INSERT INTO sebo_gonderim_ayar (anahtar, deger, updated_at, updated_by) VALUES (?, ?, ?, ?)')->execute([$k, $v, $simdi, $uid ?: null]);
         }
     }
+    if ($eski['duzeltme_acik'] === '1' && $yeni['duzeltme_acik'] === '0' && function_exists('sebo_pdz_bekleyenleri_birak')) sebo_pdz_bekleyenleri_birak($pdo);
     $degisen = array_diff_assoc($yeni, $eski);
     if ($degisen && function_exists('audit_log_event')) audit_log_event('ayar', 'sebo_gonderim', null, array_intersect_key($eski, $degisen), $degisen);
     return $yeni;

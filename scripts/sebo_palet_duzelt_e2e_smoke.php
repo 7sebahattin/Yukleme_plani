@@ -4,6 +4,7 @@
 //   GERÇEK palet_fisleri.php (alt süreç) → kuyruk → GERÇEK ajan + yazıcı → sentetik Firebird (SEBO tetikleyicileriyle) → ayna → eşleştirici.
 //   1 kapılar (anahtar kapalı = eski davranış; yetki; SEBO kullanıcısı) · 2 düzeltme · 3 kart değişimi · 4 çakışma · 5 ekran izi · 6 bekleyen iş
 //   · 7 karışık palet · 8 sil = SEBO'da İptal · 9 araca yüklenmiş · 10 yazıcı: geri alma. SEBO'ya bağlanmaz; veri uydurma.
+//   · 11 canlı öncesi inceleme kusurları (yalnız değişen alan, kayıp sonuç, anahtar kapanması, elle kilit).
 //   pdo_firebird / isql-fb yoksa ATLANIR (çıkış 0).
 // =========================================================
 declare(strict_types=1);
@@ -109,7 +110,9 @@ $kaynak = new class($oku) implements SeboKartKaynagi, SeboPaletKaynagi, SeboTaze
 };
 $anahtar = sebo_kopru_anahtar_uret($db, 1);
 sebo_kopru_durum_ayarla($db, 'calis', null, 1);
-$tasima = static function (string $govde, array $baslik) use ($db): array {
+$kayipSonuc = false;
+$tasima = static function (string $govde, array $baslik) use ($db, &$kayipSonuc): array {
+    if ($kayipSonuc && (json_decode($govde, true)['islem'] ?? '') === 'gonderim_sonuc') return ['kod' => 0, 'govde' => ''];   // ağ kesintisi
     if ((json_decode($govde, true)['islem'] ?? '') === 'kartlar') return ['kod' => 200, 'govde' => '{"ok":true}'];   // kartlar elle kuruldu; boş okuma onları silmesin
     $r = sebo_kopru_istek($db, array_change_key_case($baslik, CASE_LOWER), $govde, time(), '10.0.0.5');
     return ['kod' => $r['kod'], 'govde' => (string)json_encode($r['yanit'], JSON_UNESCAPED_UNICODE)];
@@ -247,5 +250,56 @@ $e = $hata(fn() => $yz->yaz($yuk(['degisen' => ['aciklama' => ['eski' => 'KARIŞ
 ok('site rezervi almazsa hiçbir şey yazılmaz', $e === 'ağ koptu' && [$fis(102), $det(102)] === $once, $e);
 ok('satır kümesi SEBO\'da değiştiyse yazılmaz', str_contains($hata(fn() => $yz->yaz($yuk(['satirlar' => [1020], 'degisen' => ['aciklama' => ['eski' => 'KARIŞIK', 'yeni' => 'X']]]), static function (): void {})), 'Ürün satırları'));
 ok('listede olmayan alan (belge no, şube) reddedilir', str_contains($hata(fn() => $yz->yaz($yuk(['degisen' => ['belge_no' => ['eski' => '1', 'yeni' => '2']]]), static function (): void {})), 'düzeltilemez') && [$fis(102), $det(102)] === $once);
+
+echo "\n=== 11. Canlı öncesi inceleme kusurları ===\n";
+foreach (range(105, 110) as $r) foreach ([$pf($r), $pd($r * 10, $r), "INSERT INTO GUNCE (BELGE_TIPI, BELGE_REF, USER_ACT) VALUES ('PF', $r, 'Eklendi')"] as $q) $fb(rtrim($q, ";\n"));
+$ajan->tur();
+ok('ek fişler geldi', $bag(105) === 'eslesti' && $bag(110) === 'eslesti');
+$sonYuk = static fn(): array => json_decode((string)$tek('SELECT gonderim_yuku FROM sebo_duzeltmeler ORDER BY id DESC LIMIT 1'), true);
+
+// a) yalnız bizde kalan eski düzeltme + adı değişen kart, ilgisiz bir düzeltmeyle SEBO'ya gitmez
+$sql('UPDATE loading_pallets SET brut_kg = 750 WHERE id = ?', [$pid(1050)]);
+$sql('UPDATE cari_kartlar SET unvan = ? WHERE id = ?', ['YENİ ÜNVAN', $MUS]);
+$j = pdz_post($form(1050, ['aciklama2' => 'TEK ALAN']));
+ok('yalnız değiştirilen alan yüke girer (yerel kilo farkı ve kart adı değişikliği gitmez)', ($j['ok'] ?? false) && $sonYuk()['degisen'] === ['aciklama2' => ['eski' => '', 'yeni' => 'TEK ALAN']] && $sonYuk()['detay'] === [], json_encode([$j, $sonYuk()], JSON_UNESCAPED_UNICODE));
+$ajan->tur();
+ok("yazıldıktan sonra kayıt SEBO'nun değerlerine döner; SEBO kilosu değişmedi", (float)$det(105)[0]['DARALI'] === 900.0 && (float)$pal(1050)['brut_kg'] === 900.0 && $pal(1050)['firma'] === 'YENİ ÜNVAN' && $fis(105)['ACIKLAMA2'] === 'TEK ALAN', json_encode($pal(1050), JSON_UNESCAPED_UNICODE));
+$sql('UPDATE cari_kartlar SET unvan = ? WHERE id = ?', [$MUSAD, $MUS]);
+$db->exec("UPDATE sebo_palet_bag SET kaynak_ozet = 'x' WHERE sebo_ref = 105"); sebo_pe_isle($db, [105], 1, true);
+
+// b) sonuç kaybolur, iptal önce aynadan gelir → fiş yine de kalkar
+$j = pdz_post(['pf_action' => 'delete', 'id' => $pid(1060)]);
+$rid6 = (int)$tek('SELECT loading_record_id FROM sebo_palet_bag WHERE sebo_ref = 106');
+$is6 = (int)$tek("SELECT son_is_id FROM sebo_duzeltmeler ORDER BY id DESC LIMIT 1");
+ok('silinmesi beklenen fiş yeni araç yüklemesine seçilemez', str_contains((static function () use ($db): string { require_once $GLOBALS['ROOT'] . '/config/yerel_yukleme.php'; return yy_uygun_kosul($db)[0]; })(), 'r.id NOT IN (' . $rid6 . ')'));
+$kayipSonuc = true;
+try { $ajan->tur(); } catch (AjanSiteHatasi) { }
+$kayipSonuc = false;
+$ajan->tur();   // iptal aynaya düşer, bağ hâlâ gönderimde
+ok('sonuç kayıp: SEBO iptal etti, bağ «gönderimde» bekliyor', $fis(106)['USER_ACT'] === 'İptal' && $bag(106) === 'gonderimde', $bag(106));
+$sql('UPDATE sebo_sync_jobs SET kilit_zamani = ? WHERE id = ?', ['2026-01-01 00:00:00', $is6]);
+$ajan->tur(); $ajan->tur();
+ok('kontrol sonucu gelince iptal uygulanır, paletler kalkar', $bag(106) === 'iptal' && (int)$tek('SELECT COUNT(*) FROM loading_pallets WHERE loading_record_id = ?', [$rid6]) === 0,
+    json_encode([$bag(106), $sql('SELECT durum, hata_ozet FROM sebo_sync_jobs WHERE id = ?', [$is6])->fetch(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE));
+
+// c) anahtar kapatılınca bekleyen işler bırakılır
+pdz_post(['pf_action' => 'delete', 'id' => $pid(1070)]);
+pdz_post($form(1080, ['parti_no' => 'BEKLEYEN']));
+sebo_gonderim_ayar_kaydet($db, ['duzeltme_acik' => '0'], 1);
+ok("anahtar kapanınca bekleyen işler iptal, fiş geri görünür, değerler SEBO'daki, kullanıcı uyarılır", $isSay() === 0 && sebo_pdz_gizli_kayitlar($db) === [] && $bag(107) === 'eslesti' && $bag(108) === 'eslesti'
+    && $pal(1080)['parti_no'] === 'P-108' && str_contains(implode(' ', sebo_pdz_hatalar($db, 1)), 'yazmayı kapattı'), json_encode([$isSay(), $bag(107), $bag(108), sebo_pdz_hatalar($db, 1)], JSON_UNESCAPED_UNICODE));
+sebo_gonderim_ayar_kaydet($db, ['duzeltme_acik' => '1'], 1);
+$ajan->tur();
+ok("yeniden açılınca unutulmuş iş SEBO'ya gitmez", $fis(107)['USER_ACT'] === 'Eklendi' && $fis(108)['PARTI_NO'] === 'P-108');
+
+// d) eşleştirici kapalı → SEBO'ya yazılmaz (sonucu işleyecek kimse yok)
+sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '0', 1);
+ok('eşleştirici kapalıyken yazma da kapalıdır', !sebo_pdz_acik($db));
+sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '1', 1);
+
+// e) kullanıcının elle kilitlediği fiş
+$sql("UPDATE loading_records SET durum = 'yuklendi', locked_by = 1, locked_at = '2026-12-20 10:00:00' WHERE id = ?", [(int)$pal(1090)['loading_record_id']]);
+$j = pdz_post($form(1090, ['parti_no' => 'KİLİTLİ']), ['perms' => ['records.unlock']]); $j2 = pdz_post(['pf_action' => 'delete', 'id' => $pid(1090)], ['perms' => ['records.unlock']]);
+ok('elle kilitlenmiş fiş kilidi açılmadan düzeltilemez / silinemez', !$j['ok'] && !$j2['ok'] && str_contains($j['error'], 'elle kilitlenmiş') && str_contains($j2['error'], 'elle kilitlenmiş'), json_encode([$j, $j2], JSON_UNESCAPED_UNICODE));
 
 siparis_test_bitir();
