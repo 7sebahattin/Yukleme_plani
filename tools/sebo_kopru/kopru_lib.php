@@ -20,6 +20,7 @@
 // Paket 1.13.0: Köprü programına 4 · WhatsApp sekmesi ve program/wa_dinleyici/ dosyaları eklendi (ajan davranışı 1.12.0 ile aynı).
 // Paket 1.14.0: WhatsApp kurulumu yarım kalmış Chrome klasörünü (chrome.exe yok) silip yeniden indirir, olmazsa bir kez daha dener (ajan davranışı aynı).
 // Paket 1.15.0: WhatsApp dinleyicisi 1.2.0 (site açtıysa dinlenen gruptaki araç resmini okuyup siteye gönderir; ajan davranışı aynı).
+// Kartlar (1.19.0): cari / stok / ambalaj / palet kartı açma ve düzeltme (SeboKartYazici); kart listesi eşitlenen alanları da taşır.
 // Yükleme paletleri (1.18.0): SEBO'daki araç yüklemesine palet ekleme / çıkarma ve yükleme iptali (SeboYuklemePaletYazici).
 // Palet fişi düzeltme / iptal (1.17.0): Palet Fişleri'nde yapılan Düzelt ve Sil SEBO'daki fişe işlenir (SeboPaletDuzeltYazici; Sil = SEBO'da İptal).
 // Kayıt düzeltme + hızlı tur (1.16.0): siteden SEBO'daki kaydın izinli alanları düzeltilir (SeboDuzeltYazici; ilk tür araç yükleme başlığı).
@@ -40,7 +41,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.18.0';
+const SEBO_AJAN_SURUM = '1.19.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -114,6 +115,16 @@ function ajan_kart_satirlari(string $tur, array $ham): array
         foreach (['GRUP_KODU' => 'grup_kodu', 'YABANCI_ADI' => 'yabanci_adi', 'OZEL_KODU' => 'ozel_kodu', 'STOK_REF' => 'stok_ref'] as $k => $a) {
             $v = ajan_metin($r[$k] ?? null);
             if ($v !== '') $ek[$a] = $v;
+        }
+        if (array_key_exists($tur === 'cari' ? 'VTCK_NO' : 'BIRIM_REF', $r)) {   // 1.19.0: eşitlenen alanlar okundu ('tam' = boş olan gerçekten boş)
+            $ek['tam'] = '1';
+            foreach (['VTCK_NO' => 'vtck', 'VERGI_DAIRESI' => 'vergi_dairesi', 'GSM' => 'gsm', 'E_POSTA' => 'e_posta', 'ADRES1' => 'adres1', 'ADRES2' => 'adres2',
+                      'GTIP_NO' => 'gtip', 'KDV_ORANI' => 'kdv', 'BIRIM_REF' => 'birim_ref'] as $k => $a) {
+                $v = ajan_metin($r[$k] ?? null);
+                if ($v !== '') $ek[$a] = $v;
+            }
+        } elseif ($tur === 'ambalaj' || $tur === 'palet') {
+            $ek['tam'] = '1';
         }
         $o[(string)$ref] = [
             'anahtar' => (string)$ref,
@@ -838,7 +849,8 @@ final class KopruAjani
     /** Bu ajanın yazabildiği gönderim modülleri (okuyucu yükleme okuyabiliyorsa araç yükleme de; eski site bu alanı yok sayar). @return list<string> */
     private function gonderimModulleri(): array
     {
-        return $this->kaynak instanceof SeboYuklemeKaynagi ? ['palet_fisi', 'palet_duzelt', 'arac_yukleme', 'yukleme_duzelt', 'yukleme_palet'] : ['palet_fisi', 'palet_duzelt'];
+        $kart = ['kart_cari', 'kart_stok', 'kart_ambalaj', 'kart_palet'];
+        return $this->kaynak instanceof SeboYuklemeKaynagi ? ['palet_fisi', 'palet_duzelt', 'arac_yukleme', 'yukleme_duzelt', 'yukleme_palet', ...$kart] : ['palet_fisi', 'palet_duzelt', ...$kart];
     }
 
     private function gonderimTur(mixed $g): string
@@ -884,6 +896,15 @@ final class KopruAjani
         return implode(' ', array_map(static fn(string $k, int $n): string => "$k $n", array_keys($say), $say));
     }
 
+    /** SEBO'daki tek kart (düzeltme yazıcısının kolon adlarıyla) ya da null. @return array<string,mixed>|null */
+    private function kartOku(string $tur, int $ref): ?array
+    {
+        foreach ($this->kaynak->kartHam($tur) as $r) {
+            if ((int)($r['REF'] ?? 0) === $ref) return $tur === 'cari' ? $r + ['UNVANI' => $r['ADI'] ?? null] : $r;
+        }
+        return null;
+    }
+
     /** Tek iş: 'yaz' (tek transaction + tekrar okuma) ya da 'kontrol' (belirsiz: REF ile ara; YAZMAZ). @return string sonuç kısaltması */
     private function gonderimIs(SeboYazici $yazici, string $modul, array $is): string
     {
@@ -903,21 +924,28 @@ final class KopruAjani
                 $ref = (int)($is['sebo_ref'] ?? 0);
                 if ($k instanceof SeboTazelenebilir) $k->tazele();
                 try {
-                    $b = $ref > 0 ? ($yukleme ? $k->yuklemeBasliklarRef([$ref]) : $k->paletBasliklarRef([$ref])) : [];
+                    $kart = sebo_kart_modul_tur($modul);
+                    $b = $ref > 0 ? ($kart !== null ? array_filter([$this->kartOku($kart, $ref)]) : ($yukleme ? $k->yuklemeBasliklarRef([$ref]) : $k->paletBasliklarRef([$ref]))) : [];
                 } catch (SeboHata $h) {
                     return 'kontrol_okunamadi';
                 }
                 if (!$b) { $sonuc(['sonuc' => 'yok']); return 'kontrol_yok'; }
-                $sonuc(['sonuc' => 'yazildi', 'sebo_ref' => $ref, 'belge_no' => (int)($b[0]['BELGE_NO'] ?? 0), 'farklar' => ['yük doğrulanamadı, karşılaştırılamadı: ' . $e->getMessage()]]);
+                $sonuc(['sonuc' => 'yazildi', 'sebo_ref' => $ref, 'belge_no' => (int)($b[0]['BELGE_NO'] ?? $ref), 'farklar' => ['yük doğrulanamadı, karşılaştırılamadı: ' . $e->getMessage()]]);
                 return 'kontrol_bulundu';
             }
             $sonuc(['sonuc' => 'hata', 'kategori' => 'veri', 'mesaj' => 'Ajan yükü reddetti: ' . $e->getMessage(), 'yeniden' => false]);
             return 'gecersiz';
         }
-        $tekrarOku = static function (int $ref, ?int $belgeNo) use ($k, $yuk, $yukleme, $duzelt, $modul): array {
+        $tekrarOku = function (int $ref, ?int $belgeNo) use ($k, $yuk, $yukleme, $duzelt, $modul): array {
             // Yazıcının commit'i okuyucunun ESKİ anlık görüntüsünde görünmez → önce tazele (yoksa yazılan kayıt "yok" sanılır).
             if ($k instanceof SeboTazelenebilir) $k->tazele();
             try {
+                if (($kart = sebo_kart_modul_tur($modul)) !== null) {
+                    $b = $this->kartOku($kart, $ref);
+                    if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
+                    $f = array_filter(sebo_duzeltme_farklar($modul, $yuk, $b, 'yeni'), static fn(string $a): bool => array_key_exists(SEBO_DUZELTME_TANIM[$modul][$a][2], $b));
+                    return ['var' => true, 'farklar' => array_map(static fn(string $a): string => (SEBO_KART_ETIKET[$a] ?? $a) . ' SEBO\'da farklı', array_values($f)), 'belge_no' => $belgeNo ?? $ref];
+                }
                 if ($modul === 'palet_duzelt') {
                     $b = $k->paletBasliklarRef([$ref])[0] ?? null;
                     if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
@@ -953,13 +981,13 @@ final class KopruAjani
                 return ['var' => null, 'farklar' => ['tekrar okunamadı: ' . $e->getMessage()], 'belge_no' => null];
             }
         };
-        $ad = $duzelt ? 'Düzeltme' : ($yukleme ? 'Araç yükleme' : 'Gönderim');
+        $ad = sebo_kart_modul_tur($modul) !== null ? 'Kart' : ($duzelt ? 'Düzeltme' : ($yukleme ? 'Araç yükleme' : 'Gönderim'));
         if (($is['mod'] ?? '') === 'kontrol') {
             $ref = (int)($is['sebo_ref'] ?? 0);
             $o = $tekrarOku($ref, isset($is['sebo_belge_no']) ? (int)$is['sebo_belge_no'] : null);
             if ($o['var'] === null) return 'kontrol_okunamadi';   // sonraki turda yeniden kontrol
             // Düzeltmede kayıt hep vardır: yeni değerler yoksa düzeltme yazılmamıştır.
-            if ($duzelt && $o['farklar']) $o = ['var' => false, 'farklar' => [], 'belge_no' => null];
+            if ($duzelt && ($yuk['islem'] ?? '') !== 'ekle' && $o['farklar']) $o = ['var' => false, 'farklar' => [], 'belge_no' => null];
             if ($o['var'] === false) { $sonuc(['sonuc' => 'yok']); ($this->log)("$ad kontrol: REF $ref SEBO'da yok (yazılmamış)."); return 'kontrol_yok'; }
             $sonuc(['sonuc' => 'yazildi', 'sebo_ref' => $ref, 'belge_no' => $o['belge_no'], 'farklar' => $o['farklar']]);
             ($this->log)("$ad kontrol: REF $ref SEBO'da bulundu" . ($o['farklar'] ? ' (fark var)' : '') . '.');
@@ -1013,6 +1041,7 @@ function ajan_yazici(string $modul, #[\SensitiveParameter] array $fb): SeboYazic
 {
     if ($modul === 'palet_duzelt') return new SeboPaletDuzeltYazici($fb);
     if ($modul === 'yukleme_palet') return new SeboYuklemePaletYazici($fb);
+    if (sebo_kart_modul_tur($modul) !== null) return new SeboKartYazici($fb, $modul);
     if (isset(SEBO_DUZELTME_TANIM[$modul])) return new SeboDuzeltYazici($fb, $modul);
     return $modul === 'arac_yukleme' ? new SeboYuklemeYazici($fb) : new SeboPaletYazici($fb);
 }

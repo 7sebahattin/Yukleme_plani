@@ -80,6 +80,39 @@ const SEBO_YAZMA_SQL = [
     'yk_satir_sil'          => 'DELETE FROM IHRACATYUKLEMEDETAY WHERE REF = ? AND BELGE_REF = ?',
     'yk_toplam_guncelle'    => 'UPDATE IHRACATYUKLEME SET PALET = ?, ADET = ?, DARALI = ?, DARA = ?, SAFI = ?, USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     'yk_iptal'              => 'UPDATE IHRACATYUKLEME SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    // --- Kartlar (SeboKartYazici; ajan 1.19.0). Yeni kartın kodu SEBO'nun sayacından: cari → CARITIP (ön kod + sayaç), stok → PARAMS
+    //     STOK_KAYIT. Alan varsayılanları SEBO'nun kendi "yeni kart" kaydıyla aynıdır (program kaynağı + kopyadaki son kartlar, 2026-12-24).
+    'kart_cari_kilitle'     => 'SELECT REF, UNVANI, VTCK_NO, VERGI_DAIRESI, GSM, E_POSTA, ADRES1, ADRES2, PASIF FROM CARIKART WHERE REF = ? WITH LOCK',
+    'kart_cari_guncelle'    => 'UPDATE CARIKART SET UNVANI = ?, VTCK_NO = ?, VERGI_DAIRESI = ?, GSM = ?, E_POSTA = ?, ADRES1 = ?, ADRES2 = ?, PASIF = ?,'
+                             . ' USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    'kart_cari_ayni_isim'   => 'SELECT FIRST 1 REF, KODU FROM CARIKART WHERE UNVANI = ? AND REF <> ?',
+    'kart_cari_ayni_vtck'   => 'SELECT FIRST 1 REF, KODU FROM CARIKART WHERE VTCK_NO = ? AND REF <> ?',
+    'kart_cari_kod_say'     => 'SELECT COUNT(*) AS N FROM CARIKART WHERE KODU = ?',
+    'kart_cari_sayac'       => 'SELECT REF, ON_KOD, SAYAC FROM CARITIP WHERE REF = ? WITH LOCK',
+    'kart_cari_sayac_yaz'   => 'UPDATE CARITIP SET SAYAC = ? WHERE REF = ?',
+    'kart_cari_ref_ayir'    => 'SELECT GEN_ID(GEN_CARIKART, 1) AS R, (SELECT MIN(S.REF) FROM SUBELER S) AS SUBE, (SELECT K.KOMISYON FROM HALKESINTITANIM K WHERE K.REF = 1) AS KOMISYON FROM RDB$DATABASE',
+    'kart_cari_ekle'        => 'INSERT INTO CARIKART (REF, TIP_REF, KODU, KISAKOD, SUBE_REF, KOMISYON_ORANI, UNVANI, VTCK_NO, VERGI_DAIRESI, GSM, E_POSTA, ADRES1, ADRES2, PASIF, USER_NAME, USER_ACT, USER_TIME,'
+                             . ' FATURA_TIPI, ODEME_SEKLI, BELGE_SEKLI, SATIS_TIPI, VERGI_TIPI, IRSALIYE_TIPI, SATIS_FIYATI, DOVIZ_REF, STOK_ARTIKEL, VCARD, VADE, MUTABAKAT, TOPLAMA_MAL, HKS_KAYITLI,'
+                             . ' HKS_STOK_YASI, URUN_SON_FIYAT, RISK_LIMITI, DIGER_KESINTI_ORANI1, DIGER_KESINTI_ORANI2, GIZLI, KILITLI, UYARI)'
+                             . " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 1, 1, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '')",
+    'kart_stok_kilitle'     => 'SELECT REF, ADI, YABANCI_ADI, GTIP_NO, KDV_ORANI, BIRIM_REF, PASIF FROM STOKKART WHERE REF = ? WITH LOCK',
+    'kart_stok_guncelle'    => 'UPDATE STOKKART SET ADI = ?, YABANCI_ADI = ?, GTIP_NO = ?, KDV_ORANI = ?, BIRIM_REF = ?, PASIF = ?, USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    'kart_stok_ayni_isim'   => 'SELECT FIRST 1 REF, KODU FROM STOKKART WHERE ADI = ? AND REF <> ?',
+    'kart_stok_kod_say'     => 'SELECT COUNT(*) AS N FROM STOKKART WHERE KODU = ?',
+    'kart_stok_ref_ayir'    => 'SELECT GEN_ID(GEN_STOKKART, 1) AS R FROM RDB$DATABASE',
+    'kart_stok_ekle'        => 'INSERT INTO STOKKART (REF, TIP_REF, KODU, KISAKOD, ADI, YABANCI_ADI, GTIP_NO, KDV_ORANI, BIRIM_REF, PASIF, USER_NAME, USER_ACT, USER_TIME,'
+                             . ' SF_KDV, AF_KDV, SF_DOVIZ, AF_DOVIZ, BIRIM2_CARPAN, HKS_BIRIMI_HANGISI, HAL_KDV_OTO, ADETKILOORAN, FATURA_BIRIMI_HANGISI, PBDARAYOK, FIRE_ORANI, PBDARA, MALIYET_REFERANSI, S_FIYATI2, S_FIYATI3, TERAZI)'
+                             . " VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 'H', 'H', 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0)",
+    'kart_ambalaj_kilitle'  => 'SELECT REF, ADI, AGIRLIK, YABANCI_ADI, PASIF FROM AMBALAJTANIM WHERE REF = ? WITH LOCK',
+    'kart_ambalaj_guncelle' => 'UPDATE AMBALAJTANIM SET ADI = ?, AGIRLIK = ?, YABANCI_ADI = ?, PASIF = ? WHERE REF = ?',
+    'kart_ambalaj_ayni_isim' => "SELECT FIRST 1 REF, '' AS KODU FROM AMBALAJTANIM WHERE ADI = ? AND REF <> ?",
+    'kart_ambalaj_ref_ayir' => 'SELECT GEN_ID(GEN_AMBALAJTANIM, 1) AS R FROM RDB$DATABASE',
+    'kart_ambalaj_ekle'     => 'INSERT INTO AMBALAJTANIM (REF, ADI, AGIRLIK, YABANCI_ADI, PASIF) VALUES (?, ?, ?, ?, ?)',
+    'kart_palet_kilitle'    => 'SELECT REF, ADI, AGIRLIK, YABANCI_ADI, PASIF FROM PALETTANIM WHERE REF = ? WITH LOCK',
+    'kart_palet_guncelle'   => 'UPDATE PALETTANIM SET ADI = ?, AGIRLIK = ?, YABANCI_ADI = ?, PASIF = ? WHERE REF = ?',
+    'kart_palet_ayni_isim'  => "SELECT FIRST 1 REF, '' AS KODU FROM PALETTANIM WHERE ADI = ? AND REF <> ?",
+    'kart_palet_ref_ayir'   => 'SELECT GEN_ID(GEN_PALETTANIM, 1) AS R FROM RDB$DATABASE',
+    'kart_palet_ekle'       => 'INSERT INTO PALETTANIM (REF, ADI, AGIRLIK, YABANCI_ADI, PASIF) VALUES (?, ?, ?, ?, ?)',
     // --- Sayaç (üreteç) denetimi: GEN_ID(..., 0) DEĞER OKUR, artırmaz. Yazmadan önce her üreteç tablosundaki en büyük REF'in
     //     altında mı bakılır (veritabanı SEBO açıkken kopyalanınca üreteç geride kalır → SEBO'nun kendi tetikleyicisi PK hatası verir).
     'sayac_gunce'      => 'SELECT GEN_ID(GEN_GUNCE_ID, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM GUNCE) AS M FROM RDB$DATABASE',
@@ -87,6 +120,10 @@ const SEBO_YAZMA_SQL = [
     'sayac_palet_dty'  => 'SELECT GEN_ID(GEN_IHRACATPALETDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM IHRACATPALETDETAY) AS M FROM RDB$DATABASE',
     'sayac_yukleme'    => 'SELECT GEN_ID(GEN_IHRACATYUKLEME, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM IHRACATYUKLEME) AS M FROM RDB$DATABASE',
     'sayac_yukleme_dty'=> 'SELECT GEN_ID(GEN_IHRACATYUKLEMEDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM IHRACATYUKLEMEDETAY) AS M FROM RDB$DATABASE',
+    'sayac_kart_cari'    => 'SELECT GEN_ID(GEN_CARIKART, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CARIKART) AS M FROM RDB$DATABASE',
+    'sayac_kart_stok'    => 'SELECT GEN_ID(GEN_STOKKART, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM STOKKART) AS M FROM RDB$DATABASE',
+    'sayac_kart_ambalaj' => 'SELECT GEN_ID(GEN_AMBALAJTANIM, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM AMBALAJTANIM) AS M FROM RDB$DATABASE',
+    'sayac_kart_palet'   => 'SELECT GEN_ID(GEN_PALETTANIM, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM PALETTANIM) AS M FROM RDB$DATABASE',
 ];
 
 /** Sayaç denetimi: deyim adı → [üreteç, tablo] (kullanıcı mesajı için). */
@@ -96,6 +133,10 @@ const SEBO_YAZMA_SAYACLAR = [
     'sayac_palet_dty'   => ['GEN_IHRACATPALETDETAY', 'IHRACATPALETDETAY'],
     'sayac_yukleme'     => ['GEN_IHRACATYUKLEME', 'IHRACATYUKLEME'],
     'sayac_yukleme_dty' => ['GEN_IHRACATYUKLEMEDETAY', 'IHRACATYUKLEMEDETAY'],
+    'sayac_kart_cari'    => ['GEN_CARIKART', 'CARIKART'],
+    'sayac_kart_stok'    => ['GEN_STOKKART', 'STOKKART'],
+    'sayac_kart_ambalaj' => ['GEN_AMBALAJTANIM', 'AMBALAJTANIM'],
+    'sayac_kart_palet'   => ['GEN_PALETTANIM', 'PALETTANIM'],
 ];
 
 /** Commit belirsizliği: yazma çağrısı commit'e ulaştı ama sonuç bilinmiyor (bağlantı koptu). REF siteye bildirilmiştir. */
@@ -517,5 +558,120 @@ final class SeboYuklemePaletYazici extends SeboYaziciTaban
         }
         $this->txBitir($pdo, $ref, $belgeNo);
         return ['ref' => $ref, 'belge_no' => $belgeNo];
+    }
+}
+
+/**
+ * Kart yazıcısı: CARIKART · STOKKART · AMBALAJTANIM · PALETTANIM — yeni kart (islem 'ekle') ya da var olan kartın düzeltilmesi. Tek kart = tek tx.
+ * Düzeltme: kartı KİLİTLE + oku → yoksa ya da değişen alanın eski değeri artık farklıysa kalıcı hata → $rezerv → UPDATE → tekrar oku → commit.
+ * Yeni kart: aynı ad / aynı vergi no varsa kalıcı hata → kod SEBO'nun sayacından (sayaç ilerletilir) → REF ayır → $rezerv → INSERT → tekrar oku → commit.
+ * Dönen belge_no kartın REF'idir (kartların belge numarası yoktur).
+ */
+final class SeboKartYazici extends SeboYaziciTaban
+{
+    private readonly string $tur;
+
+    /** @param array<string,string> $ayar */
+    public function __construct(#[\SensitiveParameter] array $ayar, private readonly string $modul)
+    {
+        $this->tur = sebo_kart_modul_tur($modul) ?? throw new SeboHata(SeboHata::BEKCI, 'Bilinmeyen kart türü: ' . $modul);
+        parent::__construct($ayar);
+    }
+
+    /** @return array{ref:int,belge_no:int} */
+    public function yaz(array $yuk, callable $rezerv): array
+    {
+        $y = sebo_duzeltme_yuk_dogrula($this->modul, $yuk);
+        $ekle = ($y['islem'] ?? '') === 'ekle';
+        $ref = $ekle ? 0 : $y['hedef_ref'];
+        $yeni = array_map(static fn(array $v): string|int => $v['yeni'], $y['degisen']);
+        $pdo = $this->txBaslat();
+        try {
+            $r = null;
+            if (!$ekle) {
+                $r = $this->calistir("kart_{$this->tur}_kilitle", [$ref])[0] ?? null;
+                if ($r === null) throw new InvalidArgumentException('Kart SEBO\'da bulunamadı (silinmiş).');
+                $cakisan = sebo_duzeltme_farklar($this->modul, $y, $r, 'eski');
+                if ($cakisan) throw new InvalidArgumentException('Kart bu arada SEBO\'da değişti (' . self::adlar($cakisan) . ').');
+            }
+            $this->tekrarDenetle($yeni, $ref);
+            if ($ekle) {
+                $ref = $this->ekle($y, $yeni, $rezerv);
+            } else {
+                $rezerv($ref, self::no($ref));
+                $p = [];
+                foreach (SEBO_DUZELTME_TANIM[$this->modul] as $alan => $t) $p[] = $yeni[$alan] ?? ($r[$t[2]] ?? null);
+                if ($this->tur === 'cari' || $this->tur === 'stok') array_push($p, $y['user_name'], SEBO_KART_USER_ACT['duzelt']);
+                $this->calistir("kart_{$this->tur}_guncelle", [...$p, $ref]);
+            }
+            $fark = sebo_duzeltme_farklar($this->modul, $y, $this->calistir("kart_{$this->tur}_kilitle", [$ref])[0] ?? [], 'yeni');
+            if ($fark) throw new SeboHata(SeboHata::SEMA, 'Yazılan değer SEBO\'da farklı okundu (' . self::adlar($fark) . '); geri alındı.');
+        } catch (Throwable $e) {
+            throw $this->geriAl($e);
+        }
+        $this->txBitir($pdo, $ref, self::no($ref));
+        return ['ref' => $ref, 'belge_no' => self::no($ref)];
+    }
+
+    /** SEBO da aynı ünvan / vergi no ile ikinci kart açtırmaz (CARI_MUKERRER_* ayarları). */
+    private function tekrarDenetle(array $yeni, int $haric): void
+    {
+        $isim = (string)($yeni[$this->tur === 'cari' ? 'unvan' : 'adi'] ?? '');
+        if ($isim !== '' && ($k = $this->calistir("kart_{$this->tur}_ayni_isim", [$isim, $haric])[0] ?? null) !== null) {
+            throw new InvalidArgumentException('SEBO\'da aynı adlı başka bir kart var (' . trim((string)$k['KODU'] . ' #' . $k['REF']) . ').');
+        }
+        $no = (string)($yeni['vtck'] ?? '');
+        if (!sebo_kart_vtck_ortak($no) && ($k = $this->calistir('kart_cari_ayni_vtck', [$no, $haric])[0] ?? null) !== null) {
+            throw new InvalidArgumentException('SEBO\'da aynı vergi no / TCKN ile başka bir kart var (' . trim((string)$k['KODU'] . ' #' . $k['REF']) . ').');
+        }
+    }
+
+    private function ekle(array $y, array $yeni, callable $rezerv): int
+    {
+        $this->sayacDenetle(['sayac_kart_' . $this->tur]);
+        $bas = [];
+        if ($this->tur === 'cari') {
+            $kod = $this->cariKod($y['tip']);
+        } elseif ($this->tur === 'stok') {
+            $no = $this->belgeNoAl('STOK_KAYIT', -1, 0);
+            $kod = str_pad((string)$no, 6, '0', STR_PAD_LEFT);
+            if ((int)($this->calistir('kart_stok_kod_say', [$kod])[0]['N'] ?? 0) > 0) throw new SeboHata(SeboHata::SEMA, "SEBO'nun sıradaki stok kodu ($kod) zaten kullanılmış. Hiçbir şey yazılmadı.");
+        }
+        $a = $this->calistir("kart_{$this->tur}_ref_ayir")[0] ?? [];
+        $ref = (int)($a['R'] ?? 0);
+        if ($ref <= 0) throw new SeboHata(SeboHata::SEMA, 'SEBO yeni kart için REF vermedi.');
+        $rezerv($ref, self::no($ref));   // site REF'i kaydeder; atarsa geri alınır (yazılmamış olur)
+        if ($this->tur === 'cari') {
+            if ((int)($a['SUBE'] ?? 0) <= 0) throw new SeboHata(SeboHata::SEMA, 'SEBO\'da şube bulunamadı.');
+            $bas = [$y['tip'], $kod, $ref, (int)$a['SUBE'], $y['tip'] === 2 ? (string)($a['KOMISYON'] ?? '0') : '0'];
+        } elseif ($this->tur === 'stok') {
+            $bas = [$kod, $no];
+        }
+        $son = $bas ? [$y['user_name'], SEBO_KART_USER_ACT['ekle']] : [];
+        $this->calistir("kart_{$this->tur}_ekle", [$ref, ...$bas, ...array_values($yeni), ...$son]);
+        return $ref;
+    }
+
+    /** Cari kodu: tipin ön kodu + sıradaki sayaç (SEBO'nun kuralı); sayaç aynı transaction'da bir ilerletilir. */
+    private function cariKod(int $tip): string
+    {
+        $s = $this->calistir('kart_cari_sayac', [$tip])[0] ?? null;
+        $sayac = trim((string)($s['SAYAC'] ?? ''));
+        if (!ctype_digit($sayac)) throw new SeboHata(SeboHata::SEMA, "SEBO'nun cari kod sayacı okunamadı (tip $tip). Hiçbir şey yazılmadı.");
+        $kod = trim((string)$s['ON_KOD']) . $sayac;
+        if ((int)($this->calistir('kart_cari_kod_say', [$kod])[0]['N'] ?? 0) > 0) throw new SeboHata(SeboHata::SEMA, "SEBO'nun sıradaki cari kodu ($kod) zaten kullanılmış. Hiçbir şey yazılmadı.");
+        $this->calistir('kart_cari_sayac_yaz', [str_pad((string)((int)$sayac + 1), strlen($sayac), '0', STR_PAD_LEFT), $tip]);
+        return $kod;
+    }
+
+    private static function no(int $ref): int
+    {
+        return min($ref, SEBO_YAZMA_SINIR['belge_no_azami']);
+    }
+
+    /** @param list<string> $alanlar */
+    private static function adlar(array $alanlar): string
+    {
+        return implode(', ', array_unique(array_map(static fn(string $a): string => SEBO_KART_ETIKET[$a] ?? $a, $alanlar)));
     }
 }

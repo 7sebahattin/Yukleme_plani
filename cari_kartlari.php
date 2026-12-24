@@ -12,6 +12,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/cari_core.php';
 require_once __DIR__ . '/config/cari_ui.php';
+require_once __DIR__ . '/config/sebo_kart_yaz.php';   // v710: ayrıntıdaki SEBO durum satırı
 require_once __DIR__ . '/config/cari_hks.php';        // v629: "HKS Bildirim" sekmesi (salt okunur; kapı cari_hks_can)
 require_once __DIR__ . '/config/hizli_kart.php';      // v611 Faz 2: ortak Hızlı Ekle (yalnız cari türü; stok çekirdeği yüklenmez)
 require_once __DIR__ . '/config/hizli_kart_ui.php';

@@ -141,7 +141,7 @@ function sebo_gonderim_ayar_can(): bool
  */
 function sebo_gonderim_ayar_varsayilan(): array
 {
-    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0', 'palet_oto' => '0', 'yukleme_oto' => '0'];
+    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0', 'palet_oto' => '0', 'yukleme_oto' => '0', 'kart_oto' => '0'];
 }
 
 /**
@@ -205,6 +205,11 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
     if ($eski['yukleme_oto'] === '1' && ($yeni['yukleme_acik'] !== '1' || $yeni['duzeltme_acik'] !== '1')) $yeni['yukleme_oto'] = '0';
     if ($yeni['yukleme_oto'] === '1' && ($yeni['yukleme_acik'] !== '1' || $yeni['duzeltme_acik'] !== '1')) {
         throw new InvalidArgumentException("Yeni araç yükleme fişinin kendiliğinden gitmesi için önce «Araç yükleme gönderimi açık» ve «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli.");
+    }
+    if (array_key_exists('kart_oto', $g)) $yeni['kart_oto'] = ((string)$g['kart_oto'] === '1') ? '1' : '0';   // v710: cari ve stok kartları iki yönlü eşitlensin
+    if ($eski['kart_oto'] === '1' && $yeni['duzeltme_acik'] !== '1') $yeni['kart_oto'] = '0';
+    if ($yeni['kart_oto'] === '1' && $yeni['duzeltme_acik'] !== '1') {
+        throw new InvalidArgumentException("Kart eşitlemesi için önce «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli.");
     }
     if (($yeni['acik'] === '1' || $yeni['yukleme_acik'] === '1' || $yeni['duzeltme_acik'] === '1') && $yeni['hedef_db'] === '') throw new InvalidArgumentException('Gönderimi açmadan önce hedef veritabanı adını yazın.');
     $simdi = date('Y-m-d H:i:s');
@@ -912,6 +917,7 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
         throw $e;
     }
     if ($modul === 'palet_duzelt') sebo_pdz_birak($pdo, $fisId);
+    if (sebo_kart_modul_tur($modul) !== null) sebo_kart_sonuc($pdo, $modul, $fisId);   // v710
     if ($modul === SEBO_GONDERIM_MODUL) sebo_py_sonuc($pdo, $fisId);   // v706
     if ($modul === SEBO_GONDERIM_MODUL_YUKLEME) sebo_yn_sonuc($pdo, $fisId);   // v708
     if (function_exists('audit_log_event')) {

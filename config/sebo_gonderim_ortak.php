@@ -324,6 +324,13 @@ function sebo_yukleme_karsilastir(array $yuk, ?array $baslik, array $detaylar, ?
 // Kayıt DÜZELTME (SEBO'da var olan kaydın izinli alanları) — site ve ajan ORTAK kuralları
 // ---------------------------------------------------------------------------
 
+const SEBO_KART_TANIM_ALANLAR = [   // AMBALAJTANIM ve PALETTANIM aynı yapıdadır
+    'adi'         => ['metin', 60, 'ADI'],
+    'agirlik'     => ['sayi', 2, 'AGIRLIK'],
+    'yabanci_adi' => ['metin', 60, 'YABANCI_ADI'],
+    'pasif'       => ['sayi', 0, 'PASIF'],
+];
+
 /**
  * Düzeltilebilen kayıt türleri: modül → SEBO alanları [tip, uzunluk, KOLON]. Tip: tarih · metin · ref (kart REF'i) · ref0 (boş = 0 olabilir).
  * Uzunluklar gerçek SEBO şemasından (2026-12-24 kopyası; SOFOR_NOT 20 karakterdir). Listede olmayan alan SEBO'ya yazılamaz.
@@ -357,7 +364,40 @@ const SEBO_DUZELTME_TANIM = [
     ],
     // Araç yüklemesine palet ekleme / çıkarma ve yükleme iptali (v709 / ajan 1.18.0): alan listesi yok; yükü sebo_yukleme_palet_yuk_dogrula.
     'yukleme_palet' => [],
+    // Kartlar (v710 / ajan 1.19.0): var olan kartın düzeltilmesi + yeni kart (islem = 'ekle'). Yazıcı SeboKartYazici.
+    'kart_cari' => [
+        'unvan'         => ['metin', 60, 'UNVANI'],
+        'vtck'          => ['metin', 11, 'VTCK_NO'],
+        'vergi_dairesi' => ['metin', 30, 'VERGI_DAIRESI'],
+        'gsm'           => ['metin', 15, 'GSM'],
+        'e_posta'       => ['metin', 100, 'E_POSTA'],
+        'adres1'        => ['metin', 80, 'ADRES1'],
+        'adres2'        => ['metin', 80, 'ADRES2'],
+        'pasif'         => ['sayi', 0, 'PASIF'],
+    ],
+    'kart_stok' => [
+        'adi'         => ['metin', 60, 'ADI'],
+        'yabanci_adi' => ['metin', 60, 'YABANCI_ADI'],
+        'gtip'        => ['metin', 30, 'GTIP_NO'],
+        'kdv'         => ['sayi', 0, 'KDV_ORANI'],
+        'birim_ref'   => ['ref', 0, 'BIRIM_REF'],
+        'pasif'       => ['sayi', 0, 'PASIF'],
+    ],
+    'kart_ambalaj' => SEBO_KART_TANIM_ALANLAR,
+    'kart_palet'   => SEBO_KART_TANIM_ALANLAR,
 ];
+
+/** Kart alanlarının kullanıcıya gösterilen adları (bizim kart ekranlarındaki adlar). */
+const SEBO_KART_ETIKET = [
+    'unvan' => 'Ünvan', 'vtck' => 'Vergi no / TCKN', 'vergi_dairesi' => 'Vergi dairesi', 'gsm' => 'Telefon', 'e_posta' => 'E-posta', 'adres1' => 'Adres', 'adres2' => 'Adres',
+    'adi' => 'Ad', 'yabanci_adi' => 'İngilizce ad', 'gtip' => 'GTİP', 'kdv' => 'KDV oranı', 'birim_ref' => 'Ana birim', 'agirlik' => 'Birim dara', 'pasif' => 'Aktif / pasif',
+];
+
+/** SEBO'nun kartlara yazdığı USER_ACT: yeni kart · düzeltilen kart (belgelerdekinden farklı yazılır). */
+const SEBO_KART_USER_ACT = ['ekle' => 'Eklendi', 'duzelt' => 'Değişti'];
+
+/** Yeni cari kartın açılabileceği SEBO tipleri (CARITIP). */
+const SEBO_KART_CARI_TIPLER = [1, 2, 3, 4, 7];
 
 /** Palet fişinin düzeltilebilen ürün satırı alanları (IHRACATPALETDETAY). Satır ekleme / silme YOK. */
 const SEBO_PALET_DUZELT_DETAY = [
@@ -425,6 +465,7 @@ function sebo_duzeltme_yuk_dogrula(string $modul, mixed $yuk): array
     if ($t === null) throw new InvalidArgumentException('Bilinmeyen düzeltme türü.');
     if ($modul === 'palet_duzelt') return sebo_palet_duzelt_yuk_dogrula($yuk);
     if ($modul === 'yukleme_palet') return sebo_yukleme_palet_yuk_dogrula($yuk);
+    if (is_array($yuk) && ($yuk['islem'] ?? '') === 'ekle') return sebo_kart_ekle_yuk_dogrula($modul, $yuk);
     if (!is_array($yuk) || !is_array($yuk['degisen'] ?? null) || !$yuk['degisen']) throw new InvalidArgumentException('Düzeltme yükü boş ya da bozuk.');
     $ref = $yuk['hedef_ref'] ?? null; $bn = $yuk['belge_no'] ?? null;
     if (!is_int($ref) || $ref <= 0 || $ref > 2147483647) throw new InvalidArgumentException('Geçersiz SEBO REF (hedef).');
@@ -455,6 +496,43 @@ function sebo_duzeltme_farklar(string $modul, array $yuk, array $satir, string $
         if ($g !== $v[$yan]) $f[] = $alan;
     }
     return $f;
+}
+
+/** SEBO kart türü (kart_cari → cari) ya da null. */
+function sebo_kart_modul_tur(string $modul): ?string
+{
+    return str_starts_with($modul, 'kart_') && isset(SEBO_DUZELTME_TANIM[$modul]) ? substr($modul, 5) : null;
+}
+
+/**
+ * Yeni kart yükü. hedef_ref = -(bizdeki kart id): SEBO REF'i henüz yoktur, yazıcı ayırır. degisen = kartın TÜM alanları (eski boş).
+ * tip yalnız caride kullanılır (CARITIP).
+ * @return array{islem:string,hedef_ref:int,yerel_id:int,belge_no:int,tip:int,user_name:string,degisen:array<string,array{eski:string|int,yeni:string|int}>}
+ */
+function sebo_kart_ekle_yuk_dogrula(string $modul, array $yuk): array
+{
+    $tur = sebo_kart_modul_tur($modul);
+    if ($tur === null) throw new InvalidArgumentException('Bu türde yeni kart açılamaz.');
+    $yid = $yuk['yerel_id'] ?? null;
+    if (!is_int($yid) || $yid <= 0 || ($yuk['hedef_ref'] ?? null) !== -$yid) throw new InvalidArgumentException('Yeni kartın kimliği geçersiz.');
+    $tip = $yuk['tip'] ?? 0;
+    if ($tur === 'cari' ? !in_array($tip, SEBO_KART_CARI_TIPLER, true) : $tip !== 0) throw new InvalidArgumentException('Cari tipinin SEBO karşılığı yok.');
+    $kul = trim((string)($yuk['user_name'] ?? ''));
+    if ($kul === '' || mb_strlen($kul) > SEBO_YAZMA_SINIR['user_name'] || preg_match('/[\x00-\x1F\x7F]/u', $kul)) throw new InvalidArgumentException('SEBO kullanıcı adı (USER_NAME) geçersiz.');
+    $g = is_array($yuk['degisen'] ?? null) ? $yuk['degisen'] : [];
+    if (array_diff_key($g, SEBO_DUZELTME_TANIM[$modul])) throw new InvalidArgumentException('Kartta bilinmeyen alan var.');
+    $d = [];
+    foreach (SEBO_DUZELTME_TANIM[$modul] as $alan => $t) {
+        $d[$alan] = ['eski' => sebo_duzeltme_deger($alan, $t, null, false), 'yeni' => sebo_duzeltme_deger($alan, $t, $g[$alan]['yeni'] ?? null)];
+    }
+    if ($d[$tur === 'cari' ? 'unvan' : 'adi']['yeni'] === '') throw new InvalidArgumentException('Kart adı boş olamaz.');
+    return ['islem' => 'ekle', 'hedef_ref' => -$yid, 'yerel_id' => $yid, 'belge_no' => 1, 'tip' => $tip, 'user_name' => $kul, 'degisen' => $d];
+}
+
+/** Kişi / firma ayırt etmeyen numaralar (aynı numara çok kartta olabilir): 11111111111, yurt dışı 2222222222 … */
+function sebo_kart_vtck_ortak(string $no): bool
+{
+    return $no === '' || preg_match('/^(\d)\1+$/', $no) === 1;
 }
 
 /**

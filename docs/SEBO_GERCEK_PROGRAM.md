@@ -108,3 +108,16 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - Sonuç gelene kadar bizde bir şey değişmez; liste SEBO'dan geri okununca güncellenir. Köprü almadan "Değişikliği geri al" çalışır. Yazılamazsa neden Kayıt Görünümü'nde görünür.
 - **Kapılar (varsayılan kapalı):** düzeltme anahtarı + hedef veritabanı adı · içerik izni `ui.sebo.yukleme_palet` · yükleme düzenleme izni · kullanıcının SEBO karşılığı. Yeni tablo yok.
 - Kod: `config/sebo_yukleme_palet.php`, `SeboYuklemePaletYazici`. Test: `sebo_yukleme_palet_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 10. bölüm.
+
+## Cari, stok, kasa ve palet kartları iki yönlü (v710, ajan 1.19.0)
+
+- **Bizden SEBO'ya:** Cari Kartları, Stok Kartları ve Hızlı ekle'de kaydedilen kart SEBO'ya kendiliğinden yazılır. Eşli kartta yalnız o kayıtta değişen alanlar gider; yeni kart SEBO'da da açılır ve kendiliğinden eşlenir.
+- **Kart karşılıkları:** cari → `CARIKART` · ürün → `STOKKART` · ambalaj tipi Kasa → `AMBALAJTANIM` · ambalaj tipi Palet → `PALETTANIM`. Diğer stok kartları bizde kalır.
+- **Alanlar:** cari: ünvan, vergi no / TCKN, vergi dairesi, telefon, e-posta, adres (SEBO'da 2 × 80 karakter), pasif · ürün: ad, yabancı ad, GTİP, KDV, birim (adet, kg, m), pasif · kasa ve palet: ad, dara, yabancı ad, pasif.
+- **Yeni kart kodu SEBO'nun sayacından:** cari `CARITIP.ON_KOD + SAYAC`, stok `PARAMS STOK_KAYIT` (şube -1). Sayaç aynı işlemde ilerletilir; SEBO programı sıradaki kartı çakışmadan açar.
+- **Aynı kart SEBO'da varsa** (aynı vergi no, yoksa aynı ad) yenisi açılmaz, ona eşlenir. Birden çoksa ya da başka kartımıza bağlıysa yazılmaz, neden söylenir.
+- **SEBO'dan bize:** eşli kartta SEBO'da değişen alan, bizdeki değer SEBO'nun eski değeriyse ya da boşsa bizim karta işlenir. İki tarafta da değişmişse kimsenin değeri ezilmez; SEBO'daki değer SEBO'da kalır, kart ekranında nedeni ve "SEBO'daki bilgiyi al" düğmesi görünür. Kart değişikliği SEBO günlüğüne (`GUNCE`) düşmediği için normal turda gelir (yaklaşık 2 dakika).
+- **Eşi olmayan SEBO kartı kendiliğinden açılmaz** (SEBO Eşleme'deki onaylı akış, sahip kararı).
+- Logo aktarımı gibi toplu işlemler SEBO'ya kart göndermez.
+- **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Cari ve stok kartları iki yönlü eşitlensin" + hedef veritabanı adı · içerik izni `ui.sebo.kart` · kartın kendi düzenleme izni · kullanıcının SEBO karşılığı. Yeni tablo yok.
+- Kod: `config/sebo_kart_yaz.php`, `sebo_kart_kaydet.php`, `SeboKartYazici`. Test: `sebo_kart_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 11. bölüm.
