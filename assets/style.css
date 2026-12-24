@@ -933,6 +933,26 @@ input.brut-kg    { background-color: #fff3e0 !important; }
 }
 .view-hdr-meta span { font-weight: 600; color: var(--text); }
 
+/* v698: SEBO araç yüklemesi üst kartı (firma · Tarih/Parti/Belge kutuları ·
+   Yükleme/Araç/Şoför grupları · notlar · Ref). Mobilde alt alta, ≥720px yan yana. */
+.ysg-ust { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; background: var(--card, #fff); }
+.ysg-ust-firma { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
+.ysg-ust-kod { font-size: .82rem; color: var(--muted); margin-top: 2px; }
+.ysg-ust-kutular { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.ysg-kutu { background: rgba(0,0,0,.04); border-radius: 8px; padding: 7px 10px; display: flex; flex-direction: column; min-width: 0; }
+.ysg-kutu strong { font-size: 1rem; word-break: break-word; }
+.ysg-ust .lbl { color: var(--muted); font-size: .74rem; }
+.ysg-ust-gruplar { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); font-size: .88rem; }
+.ysg-grup-bas { font-weight: 700; margin-bottom: 4px; }
+.ysg-satir { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+.ysg-satir strong { font-weight: 500; text-align: right; word-break: break-word; }
+.ysg-ust-not { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: .88rem; display: grid; gap: 6px; }
+.ysg-ust-not > div { display: flex; flex-direction: column; }
+.ysg-ust-not strong { font-weight: 500; }
+.ysg-ust-alt { margin-top: 10px; font-size: .76rem; color: var(--muted); }
+@media (min-width: 720px) { .ysg-ust-gruplar { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; } }
+@media print { .ysg-ust { border: 0; padding: 0; } }
+
 .print-actions { margin-bottom: 14px; display: flex; gap: 8px; }
 
 /* ---------- Görünürlük yardımcıları ---------- */
