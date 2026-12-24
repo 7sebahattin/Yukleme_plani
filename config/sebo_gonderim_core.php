@@ -724,7 +724,7 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
     if (!sebo_gonderim_db_ayni($ajanDb, $ayar['hedef_db']) || !sebo_gonderim_db_ayni(sebo_gonderim_ajan_db($pdo), $ayar['hedef_db'])) {
         return ['isler' => [], 'neden' => $acik ? 'hedef_db' : 'kapali', 'hedef_db' => $ayar['hedef_db']];
     }
-    if (sebo_gonderim_ajan_eski($pdo)) return ['isler' => [], 'neden' => 'ajan_eski'];
+    if (sebo_gonderim_ajan_eski($pdo)) return ['isler' => [], 'neden' => $acik ? 'ajan_eski' : 'kapali'];
     $istenen = is_array($veri['moduller'] ?? null) ? array_values(array_filter($veri['moduller'], 'is_string')) : [SEBO_GONDERIM_MODUL];
     // Kontrol (belirsiz; SEBO'ya YAZMAZ) anahtar kapalı modülde de yapılır; yeni yazma yalnız anahtarı açık modülde.
     $kontrolModul = array_values(array_intersect($bilinen, $istenen));

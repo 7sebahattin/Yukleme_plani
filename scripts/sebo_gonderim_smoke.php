@@ -163,14 +163,14 @@ $istek = static function (array $veri) use ($db, $anahtar): array {
     return sebo_kopru_istek($db, ['x-sebo-zaman' => (string)$z, 'x-sebo-sayac' => (string)$sayac, 'x-sebo-imza' => sebo_kopru_imza($anahtar, $z, $sayac, $govde)], $govde, $z, '127.0.0.1');
 };
 sebo_kopru_durum_ayarla($db, 'calis', false, 1);
-$nb = $istek(['islem' => 'nabiz', 'surum' => '1.3.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH.FDB']]);
+$nb = $istek(['islem' => 'nabiz', 'surum' => '1.16.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH.FDB']]);
 ok('nabız: gönderim bilgisi (açık, hedef, 1 bekleyen); ajanın bağlı db adı saklanır', $nb['kod'] === 200 && $nb['yanit']['gonderim']['acik'] === true && $nb['yanit']['gonderim']['hedef_db'] === 'ASYAFRESH_TEST.FDB'
     && $nb['yanit']['gonderim']['bekleyen'] === 1 && sebo_gonderim_ajan_db($db) === 'ASYAFRESH.FDB', json_encode($nb['yanit']['gonderim'] ?? null));
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH.FDB']);
 ok('KİLİT: ajan CANLI SEBO\'ya bağlıyken (db ≠ hedef) iş verilmez', $al['kod'] === 200 && $al['yanit']['isler'] === [] && $al['yanit']['neden'] === 'hedef_db' && sebo_gonderim_is($db, $is1)['durum'] === SeboIsDurumu::KUYRUKTA);
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH_TEST.FDB']);
 ok('KİLİT: istek db\'si hedefle aynı ama nabızdaki db farklı → yine verilmez', $al['yanit']['isler'] === [] && $al['yanit']['neden'] === 'hedef_db');
-$istek(['islem' => 'nabiz', 'surum' => '1.3.0', 'durum' => ['fb' => 'tamam', 'db' => 'asyafresh_test.fdb']]);
+$istek(['islem' => 'nabiz', 'surum' => '1.16.0', 'durum' => ['fb' => 'tamam', 'db' => 'asyafresh_test.fdb']]);
 sebo_gonderim_ayar_kaydet($db, ['acik' => '0'], 1);
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH_TEST.FDB']);
 ok('KİLİT: anahtar kapalıyken iş verilmez (neden kapali)', $al['yanit']['isler'] === [] && $al['yanit']['neden'] === 'kapali');

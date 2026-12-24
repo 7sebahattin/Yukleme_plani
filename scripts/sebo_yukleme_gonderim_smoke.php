@@ -187,7 +187,7 @@ $istek = static function (array $veri) use ($db, $anahtar): array {
     return sebo_kopru_istek($db, ['x-sebo-zaman' => (string)$z, 'x-sebo-sayac' => (string)$sayac, 'x-sebo-imza' => sebo_kopru_imza($anahtar, $z, $sayac, $govde)], $govde, $z, '127.0.0.1');
 };
 sebo_kopru_durum_ayarla($db, 'calis', false, 1);
-$nb = $istek(['islem' => 'nabiz', 'surum' => '1.4.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH_TEST.FDB']]);
+$nb = $istek(['islem' => 'nabiz', 'surum' => '1.16.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH_TEST.FDB']]);
 ok('nabız: yalnız yükleme açıkken de gönderim "açık" ve 1 bekleyen; modüller listesi', $nb['kod'] === 200 && $nb['yanit']['gonderim']['acik'] === true && (int)$nb['yanit']['gonderim']['bekleyen'] === 1
     && ($nb['yanit']['gonderim']['moduller'] ?? null) === [YK], json_encode($nb['yanit']['gonderim'] ?? null));
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH_TEST.FDB']);
