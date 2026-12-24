@@ -362,6 +362,35 @@ $ajan->tur();
 $ip = $sql('SELECT iptal FROM sebo_palet_fisleri WHERE sebo_ref = ?', [$rK])->fetchColumn();
 ok('ikisi de aynaya döndü', (int)$ip === 1 && $sql('SELECT parti_no FROM sebo_palet_fisleri WHERE sebo_ref = ?', [$rR])->fetchColumn() === 'DÜZELTİLDİ ŞĞ', json_encode($ip));
 
+echo "\n=== 10. Var olan yüklemeye palet ekleme / çıkarma + iptal (v709) ===\n";
+require_once $ROOT . '/config/sebo_yukleme_palet.php';
+$ajan->tur();
+$say3 = $tabloSay(); $b0 = $yo(); $yaz = static fn(array $b): array => array_map('intval', array_intersect_key($b, array_flip(['PALET', 'ADET', 'DARALI', 'DARA', 'SAFI'])));
+$satir = static fn(): array => $fb(["SELECT * FROM IHRACATYUKLEMEDETAY WHERE BELGE_REF = $yRef ORDER BY SATIR_NO"]);
+sebo_ypl_kaydet($db, $yRef, 'degistir', [$p2], [$rR], 1);
+$t = $ajan->tur();
+$b1 = $yo(); $sn = $satir();
+$tp = static fn(string $k): int => (int)round(array_sum(array_map(static fn(array $x): float => (float)$x[$k], $sn)));
+ok('gerçek şemada: çıkan satır gitti, yeni satır sonda; başlık toplamı = satırlar', array_map('intval', array_column($sn, 'PALETFISI_REF')) === [$ref1, $rR] && (int)$sn[1]['SATIR_NO'] === 3
+    && $yaz($b1) === ['PALET' => 2, 'ADET' => $tp('ADET'), 'DARALI' => $tp('DARALI'), 'DARA' => $tp('DARA'), 'SAFI' => $tp('SAFI')] && trim((string)$b1['USER_ACT']) === 'Degişti', json_encode([$t['ozet'], $yaz($b1), $sn, end($loglar)], JSON_UNESCAPED_UNICODE));
+ok('satır açıklaması palet fişinden (SEBO gibi)', trim((string)$sn[1]['ACIKLAMA']) === trim(mb_substr((string)$pfB($rR)['ACIKLAMA'], 0, 60)));
+ok('SEBO tetikleyicileri: çıkan palet boşta, kalan + eklenen yüklemeye bağlı', (int)$pfB($p2)['YUKLEME_REF'] === 0 && (int)$pfB($ref1)['YUKLEME_REF'] === $yRef && (int)$pfB($rR)['YUKLEME_REF'] === $yRef);
+$kor = ['PALET', 'ADET', 'DARALI', 'DARA', 'SAFI', 'USER_NAME', 'USER_ACT', 'USER_TIME'];
+ok('başlığın diğer alanları ve satır sayıları aynı (yalnız GUNCE büyür)', $sil($b0, $kor) === $sil($b1, $kor) && array_keys(array_diff_assoc($tabloSay(), $say3)) === ['GUNCE'], json_encode(array_diff_assoc($tabloSay(), $say3)));
+$ajan->tur();
+$ydt = sebo_yukleme_detay($db, $yRef);
+ok('aynaya döndü; tutarlılık denetimleri temiz; ekranda bekleyen yok', !array_filter($ydt['denetim'], static fn(array $x): bool => !$x['ok']) && sebo_ypl_durumu($db, $yRef) === null,
+    json_encode([array_values(array_filter($ydt['denetim'], static fn(array $x): bool => !$x['ok'])), sebo_ypl_durumu($db, $yRef)], JSON_UNESCAPED_UNICODE));
+$ftrli = $fb(['SELECT FIRST 1 REF, BELGE_NO FROM IHRACATYUKLEME WHERE FTR_REF > 0 ORDER BY REF DESC'])[0] ?? null;
+$ypYaz = ajan_yazici(SEBO_YPL_MODUL, $fbAyar);
+if ($ftrli !== null) ok('faturalı gerçek yükleme reddedilir', str_contains((string)$hata(fn() => $ypYaz->yaz(['islem' => 'iptal', 'hedef_ref' => (int)$ftrli['REF'], 'belge_no' => (int)$ftrli['BELGE_NO'], 'user_name' => $kul], static function (): void {})), 'faturası var'));
+sebo_ypl_kaydet($db, $yRef, 'iptal', [], [], 1);
+$ajan->tur();
+ok('yükleme iptali: başlık İptal, satırları SEBO siler, paletler boşta', trim((string)$yo()['USER_ACT']) === 'İptal' && $satir() === [] && $bag() === [], json_encode([$satir(), $bag(), end($loglar)], JSON_UNESCAPED_UNICODE));
+$ajan->tur();
+ok('iptal aynaya döndü', (int)$sql('SELECT iptal FROM sebo_yukleme_fisleri WHERE sebo_ref = ?', [$yRef])->fetchColumn() === 1);
+$ypYaz = null;
+
 ok('kaynak dosya DEĞİŞMEDİ (hash aynı)', hash_file('sha256', $kaynakFdb) === $kaynakOz);
 $oku = null; $ajan = null;
 

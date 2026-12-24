@@ -202,6 +202,10 @@ function sebo_duzeltme_goruldu(PDO $pdo, string $modul, int $ref, int $id): void
 function sebo_duzeltme_aynaya_isle(PDO $pdo, string $modul, int $id): void
 {
     if ($modul === 'palet_duzelt') { sebo_pdz_aynaya_isle($pdo, $id); return; }
+    if ($modul === 'yukleme_palet') {   // satırlar SEBO'dan okununca gelir; boş özet = henüz okunmadı (sebo_ypl_bekleyen 'okunuyor')
+        $pdo->prepare("UPDATE sebo_yukleme_fisleri SET ozet_hash = '' WHERE sebo_ref = (SELECT hedef_ref FROM sebo_duzeltmeler WHERE id = ? AND durum = ?)")->execute([$id, SeboKayitDurumu::ESITLENDI]);
+        return;
+    }
     if ($modul !== SEBO_DUZELTME_YUKLEME) return;
     $r = sebo_gonderim_kayit_satir($pdo, $modul, $id);
     $y = $r !== null && $r['durum'] === SeboKayitDurumu::ESITLENDI ? json_decode((string)$r['gonderim_yuku'], true) : null;

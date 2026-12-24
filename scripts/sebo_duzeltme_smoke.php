@@ -206,8 +206,8 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
 
 echo "\n=== 5. Statik ===\n";
 $kod = static fn(string $f): string => (string)file_get_contents($ROOT . '/' . $f);
-ok('SEBO\'da silme yok; güncelleme yalnız kayıt düzeltme + belge no sayacı', !preg_match('/\bDELETE\b/i', implode("\n", SEBO_YAZMA_SQL))
-    && array_keys(array_filter(SEBO_YAZMA_SQL, static fn(string $q): bool => str_starts_with($q, 'UPDATE'))) === ['belge_sayac_yaz', 'yukleme_duzelt_guncelle', 'palet_duzelt_satir', 'palet_duzelt_guncelle', 'palet_duzelt_iptal']);
+ok('tek silme yüklemeden çıkan paletin satırı; güncelleme yalnız kayıt düzeltme + belge no sayacı', array_keys(preg_grep('/\bDELETE\b/i', SEBO_YAZMA_SQL)) === ['yk_satir_sil']
+    && array_keys(array_filter(SEBO_YAZMA_SQL, static fn(string $q): bool => str_starts_with($q, 'UPDATE'))) === ['belge_sayac_yaz', 'yukleme_duzelt_guncelle', 'palet_duzelt_satir', 'palet_duzelt_guncelle', 'palet_duzelt_iptal', 'yk_toplam_guncelle', 'yk_iptal']);
 ok('site tarafı Firebird yazıcısını yüklemez', !str_contains($kod('config/sebo_duzeltme_core.php'), 'sebo_firebird') && !str_contains($kod('config/yp_baslik_kart.php'), 'sebo_firebird'));
 ok('düzeltme alan listesi ekrandaki kutularla aynı', (static function () use ($ROOT): bool { require_once $ROOT . '/config/yp_baslik_kart.php'; $a = array_values(YPSF_BASLIK_ALAN); $b = array_keys(SEBO_DUZELTME_TANIM[YD]); sort($a); sort($b); $c = array_keys(SEBO_DUZELTME_ETIKET); sort($c); return $a === $b && $b === $c; })());
 

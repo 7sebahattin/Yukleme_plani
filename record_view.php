@@ -15,6 +15,7 @@ if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('arac_yukleme_
 // (Düzenle, Yazdır, Özet Yazdır, Excel İndir, Malzeme Çıkışı, Kalan Palet) bu kayıtla, paletler bağlı palet fişlerinden okunarak çalışır.
 // Bağ tablosu henüz kurulmamışsa eski salt okunur sayfa açılır. SEBO'ya hiçbir şey yazılmaz.
 require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
+require_once __DIR__ . '/config/sebo_yukleme_palet.php';
 $_ysg = null;
 if (isset($_GET['sebo'])) {
     require_once __DIR__ . '/config/yukleme_sebo_gorunum.php';
@@ -364,6 +365,8 @@ render_header(h($record['firma'] ?? 'Kayıt'), $print);
 <?php render_flash(); ?>
 <?php $_dz = !$print && $_ysg !== null && function_exists('sebo_duzeltme_durumu') ? sebo_duzeltme_durumu(db(), SEBO_DUZELTME_YUKLEME, (int)$_ysg['sebo_ref']) : null;   // v701: Kaydet'ten sonra SEBO'ya yazılamayan düzeltme burada da görünür
 if ($_dz !== null): ?><div class="flash flash-<?= h($_dz['tur']) ?>" data-sebo-durum><?= h($_dz['metin']) ?></div><?php endif; ?>
+<?php $_yp = $_ysg !== null ? sebo_ypl_durumu(db(), (int)$_ysg['sebo_ref']) : null;   // v709: palet ekleme / çıkarma / iptal SEBO'ya yazılıyor mu?
+if ($_yp !== null): ?><div class="flash flash-<?= h($_yp['tur']) ?>" data-sebo-palet-durum><?= h($_yp['metin']) ?></div><?php endif; ?>
 <?php
 $_is_locked   = !empty($record['locked_at']);
 $_can_unlock  = function_exists('can') && can('records.unlock');
@@ -404,6 +407,12 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
         <a href="record_edit.php?id=<?= (int)$id ?>" class="btn rv-act-btn">
             <svg class="rv-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
             <span>Düzenle</span>
+        </a>
+        <?php endif; ?>
+        <?php if ($_ysg !== null && (!$_is_locked || $_can_unlock) && sebo_ypl_can() && sebo_ypl_acik(db()) && sebo_ypl_kapali($_ysg) === ''): ?>
+        <a href="sebo_yukleme_palet.php?ref=<?= (int)$_ysg['sebo_ref'] ?>" class="btn rv-act-btn">
+            <svg class="rv-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/><rect x="2" y="2" width="20" height="20" rx="3"/></svg>
+            <span>Paletleri Değiştir</span>
         </a>
         <?php endif; ?>
         <?php if ($_yy_baslik && can('records.delete') && can('records.loading.delete') && (!$_is_locked || $_can_unlock)): ?>

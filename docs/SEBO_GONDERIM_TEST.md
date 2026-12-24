@@ -77,3 +77,7 @@ Gerçek kopyanın geçici kopyasında 46/46: palet fişi, araç yükleme, var ol
 
 Test kopyasında (Firebird 2.5 dosyası `gbak` ile yedeklenip Firebird 3'e geri yüklendi) **51 / 51 geçti**. Yeni 9. bölüm: var olan palet fişini
 düzeltme ve iptal. Düzeltmede yalnız GUNCE'ye satır eklendi; iptalde detay satırlarını SEBO'nun kendi tetikleyicisi sildi; araca yüklü fiş reddedildi.
+
+## 2026-12-24 (v709, ajan 1.18.0)
+
+Test kopyasında 59 denetimin 59'u geçti. 10. bölüm: var olan yüklemeye palet ekleme / çıkarma, SEBO tetikleyicilerinin palet işaretleri, faturalı yüklemenin reddi ve yükleme iptali.
