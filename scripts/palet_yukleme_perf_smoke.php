@@ -45,5 +45,35 @@ foreach ([true, false] as $adli) {
 $db->n = 0;
 ok('palet yoksa sorgu da yok', syk_palet_malzemeleri($db, [], true) === [] && $db->n === 0);
 
+// ── Dar palet okuması (Yükleme Planları) = tam okumanın aynı alanları ──
+require_once dirname(__DIR__) . '/config/palet_fisleri_core.php';
+require_once dirname(__DIR__) . '/config/stok_core.php';
+if (is_file(dirname(__DIR__) . '/config/stok_ek_sema.php')) require_once dirname(__DIR__) . '/config/stok_ek_sema.php';
+foreach (array_keys(stok_tablolar()) as $t) {
+    $db->exec("CREATE TABLE `$t` (id INTEGER PRIMARY KEY" . ($t === 'stok_kartlar' ? ', kod TEXT, ad TEXT, ambalaj_tip_id INT, birim_dara_kg REAL, hks_urun_id TEXT, hks_urun_ad TEXT, hizli INT' : '') . ')');
+}
+$db->exec("CREATE TABLE loading_pallets (id INTEGER PRIMARY KEY, loading_record_id INT, sira_no INT, palet_no TEXT, urun_cinsi TEXT, kasa_adeti INT, brut_kg REAL, dara_kg REAL,
+    net_kg REAL, depo TEXT, kasa_cinsi_id INT, palet_tipi_id INT, kasa_stok_id INT, palet_stok_id INT)");
+$kartSql = $db->prepare('INSERT INTO stok_kartlar (id, kod, ad) VALUES (?,?,?)');
+foreach ([[11, 'S11', 'PLASTİK KASA'], [12, 'S12', 'TAHTA KASA'], [13, 'S13', 'EURO PALET']] as $k) $kartSql->execute($k);
+$sec = static fn(array $l): ?int => $l[mt_rand(0, count($l) - 1)];
+for ($i = 1; $i <= 400; $i++) {
+    // eski tanım / silinmiş tanım (99) / 0 / boş × stok kartı / olmayan kart (77) / boş
+    $db->prepare('INSERT INTO loading_pallets VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$i, mt_rand(1, 60), mt_rand(1, 3), 'P' . $i, 'NAR', mt_rand(0, 90), mt_rand(1, 9999) / 10, 5.5,
+        mt_rand(1, 9999) / 10, '', $sec([null, 0, 1, 99]), $sec([null, 0, 2, 99]), $sec([null, 0, 11, 12, 77]), $sec([null, 0, 13, 77])]);
+}
+$alan = array_flip(['id', 'kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'urun_cinsi', 'kasa_cinsi_adi', 'palet_tipi_adi']);
+$dar = static function (array $rows) use ($alan): array {
+    $o = [];
+    foreach ($rows as $r) { $r = array_intersect_key($r, $alan); ksort($r); $o[(int)$r['id']] = $r; }
+    ksort($o);
+    return $o;
+};
+$kayitlar = [5, 3, 3, 40, 12, 60, 999, ...range(20, 35)];
+$tam = $dar(syk_kayit_paletleri($db, $kayitlar));
+ok('dar okuma = tam okuma', count($tam) > 50 && $dar(syk_karsilastirma_paletleri($db, $kayitlar)) === $tam);
+ok('stok kartı adı örnekte var', in_array('PLASTİK KASA', array_column($tam, 'kasa_cinsi_adi'), true) && in_array('', array_column($tam, 'kasa_cinsi_adi'), true) && in_array(null, array_column($tam, 'palet_tipi_adi'), true));
+ok('kayıt yoksa boş', syk_karsilastirma_paletleri($db, []) === []);
+
 echo "Performans paketi 1: $gecti geçti, $kaldi kaldı\n";
 exit($kaldi ? 1 : 0);

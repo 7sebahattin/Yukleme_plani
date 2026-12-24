@@ -380,6 +380,48 @@ function syk_kayit_paletleri(PDO $pdo, array $ids): array
 }
 
 /**
+ * Yükleme satırı ↔ bizdeki palet karşılaştırması (ysg_yerel_paletler) için paletler: syk_kayit_paletleri() ile AYNI değerler,
+ * yalnız gereken alanlar (id, kasa_adeti, brut/dara/net_kg, urun_cinsi, kasa_cinsi_adi, palet_tipi_adi). Sırasızdır.
+ * Liste binlerce palet okur; tüm kolonlar, belge no, birim dara ve kayıt sırası burada kullanılmaz.
+ * @param list<int> $ids @return list<array<string,mixed>>
+ */
+function syk_karsilastirma_paletleri(PDO $pdo, array $ids): array
+{
+    $ids = array_values(array_unique(array_map('intval', $ids)));
+    if (!$ids) return [];
+    try {
+        $st = $pdo->prepare('SELECT id, kasa_adeti, brut_kg, dara_kg, net_kg, urun_cinsi, kasa_cinsi_id, palet_tipi_id, kasa_stok_id, palet_stok_id
+            FROM loading_pallets WHERE loading_record_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+        $st->execute($ids);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        return syk_kayit_paletleri($pdo, $ids);   // stok kartı kolonları henüz eklenmemiş kurulum: eski okuma
+    }
+    if (!function_exists('palet_fisleri_stok_adlari')) require_once __DIR__ . '/palet_fisleri_core.php';
+    if (!function_exists('stok_hazir')) require_once __DIR__ . '/stok_core.php';
+    if (!function_exists('stok_ek_hazir') && is_file(__DIR__ . '/stok_ek_sema.php')) require_once __DIR__ . '/stok_ek_sema.php';
+    // Eski tanım varsa adı tanımdan, yoksa stok kartından (syk_kayit_paletleri ile aynı öncelik)
+    $stokId = $tanimId = [];
+    foreach ($rows as $p) foreach ([['kasa_cinsi_id', 'kasa_stok_id'], ['palet_tipi_id', 'palet_stok_id']] as [$t, $s]) {
+        if (!empty($p[$t])) $tanimId[(int)$p[$t]] = true;
+        elseif ((int)($p[$s] ?? 0) > 0) $stokId[(int)$p[$s]] = true;
+    }
+    $tanim = [];
+    foreach (array_chunk(array_keys($tanimId), 500) as $parca) {
+        $st = $pdo->prepare('SELECT id, name FROM material_definitions WHERE id IN (' . implode(',', array_fill(0, count($parca), '?')) . ')');
+        $st->execute($parca);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $m) $tanim[(int)$m['id']] = $m['name'];
+    }
+    $stok = palet_fisleri_stok_adlari($pdo, array_keys($stokId));
+    foreach ($rows as &$p) foreach ([['kasa_cinsi_adi', 'kasa_cinsi_id', 'kasa_stok_id'], ['palet_tipi_adi', 'palet_tipi_id', 'palet_stok_id']] as [$ad, $t, $s]) {
+        if (!empty($p[$t])) $p[$ad] = $tanim[(int)$p[$t]] ?? null;
+        else $p[$ad] = (int)($p[$s] ?? 0) > 0 ? ($stok[(int)$p[$s]]['name'] ?? '') : null;
+    }
+    unset($p);
+    return $rows;
+}
+
+/**
  * syk_baslik_paletleri()'nin sahte (eksi) kasa/palet kimlikleri için tanımlar — $defs_by_id'ye += ile eklenir,
  * böylece stok çıkışları / dara dağılımı eski hesapla aynen çıkar.
  * @return array<int,array{id:int,type:string,name:string,unit_dara_kg:float}>
