@@ -513,9 +513,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?$ek_val)")
                     ->execute([$new_record_id, $old['palet_no'], $old['kasa_adeti'], $old['size'], $old['brut_kg'], $old['dara_kg'], $old['net_kg'], $old['kasa_cinsi_id'], $old['palet_tipi_id'], $old['urun_cinsi'], $old['depo'], $old['aciklama1'] ?? '', $old['aciklama2'] ?? '', ...$ek_par]);
                 $new_id = (int)$pdo->lastInsertId();
-                $pdo->prepare("INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg)
-                               SELECT ?, material_id, quantity, total_dara_kg FROM pallet_materials WHERE loading_pallet_id = ?")
-                    ->execute([$new_id, $id]);
+                require_once __DIR__ . '/config/yukleme_stok_kopru.php';
+                if (yukleme_stok_sarf_kolon_var($pdo)) {
+                    $pdo->prepare("INSERT INTO pallet_materials (loading_pallet_id, material_id, stok_kart_id, quantity, total_dara_kg)
+                                   SELECT ?, material_id, stok_kart_id, quantity, total_dara_kg FROM pallet_materials WHERE loading_pallet_id = ?")
+                        ->execute([$new_id, $id]);
+                } else {
+                    $pdo->prepare("INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg)
+                                   SELECT ?, material_id, quantity, total_dara_kg FROM pallet_materials WHERE loading_pallet_id = ?")
+                        ->execute([$new_id, $id]);
+                }
                 $pdo->commit();
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
@@ -839,7 +846,7 @@ render_header('Palet Fişleri');
                     </div>
                 </section>
 
-                <!-- v685 (sahip isteği): kartlar alt alta — Palet Tipi + Kasa Cinsi tek satır, Ürün + Kasa Adedi, Tartım, Analiz -->
+                <!-- v685 (sahip isteği): kartlar alt alta — Palet Tipi + Kasa Cinsi tek satır, Ürün, Tartım (v704: Kasa Adeti · Brüt · Dara · Net), Analiz -->
                 <section class="card mk-card pf-card-ambalaj">
                     <h3 class="mk-sec-title"><span aria-hidden="true">📦</span> Palet ve Kasa</h3>
                     <div class="mk-g pf-g-amb">
@@ -861,15 +868,15 @@ render_header('Palet Fişleri');
                         <label class="mk-lbl pf-cb pf-w4 pf-d3">Ürün <span class="req">*</span>
                             <input name="urun" data-cb="urun" maxlength="150" required autocomplete="off">
                         </label>
-                        <label class="mk-lbl pf-w2 pf-d3">Kasa Adeti
-                            <input name="kasa_adeti" inputmode="numeric" type="number" min="0" value="0" autocomplete="off">
-                        </label>
                     </div>
                 </section>
 
                 <section class="card mk-card pf-card-tartim">
                     <h3 class="mk-sec-title mk-sec-title--tartim"><span aria-hidden="true">⚖️</span> Tartım Bilgileri</h3>
                     <div class="pf-kg-grid">
+                        <label class="mk-lbl pf-kg pf-kg-adet pf-w2">Kasa Adeti
+                            <input name="kasa_adeti" inputmode="numeric" type="number" min="0" value="0" autocomplete="off">
+                        </label>
                         <label class="mk-lbl pf-kg pf-w2">Brüt KG
                             <span class="pf-kg-satir">
                                 <input name="brut_kg" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false">

@@ -17,11 +17,6 @@ if ($id <= 0) {
 }
 
 // v693: araç yükleme fişi ile ona alınmış palet fişleri bağlıyken silinmez (fişler kilitli kalır, bağ kopardı).
-// v693: ihracat faturası kesilmiş araç yüklemesi silinmez (kullanıcı kararı).
-if (syk_fatura_kilidi(db(), $id)) {
-    set_flash('error', 'Bu araç yüklemesine ihracat faturası kesildi; yükleme silinemez.');
-    header('Location: record_view.php?id=' . $id); exit;
-}
 if (yy_hazir(db())) {
     if (yy_baslik_mi(db(), $id) && yy_palet_kayitlari(db(), $id)) {
         set_flash('error', 'Bu araç yükleme fişinde palet fişleri var. Silmeden önce Düzenle ile palet fişlerini yüklemeden çıkarın.');
@@ -56,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_del_row->execute([':id' => $id]);
         $_audit_del = $_del_row->fetch() ?: null;
 
-        // v697: Bağlı Stok Kartları sarf çıkış fişlerini iptal et (eski material_stock_movements kaldırıldı)
+        // v705: Bağlı Stok Kartları sarf çıkış fişlerini iptal et (eski material_stock_movements kaldırıldı)
         require_once __DIR__ . '/config/yukleme_stok_kopru.php';
         yukleme_stok_iptal(db(), $id, (int)($auth_user['id'] ?? 0), 'YÜKLEME KAYDI SİLİNDİ');
         db()->prepare("DELETE FROM loading_records WHERE id=:id")->execute([':id' => $id]);

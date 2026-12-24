@@ -127,7 +127,7 @@ $PROFILLER = [
         'perms' => ['attendance.foremen','attendance.worker_cards','attendance.daily_scan','attendance.daily_reports'],
     ],
     'dort_sayfa' => [
-        // Tam 4 aday sayfa (hks, rapor, beyan, hesap — v558: eski records/cikma/kantar; v697: mstok kaldırıldı): 390px ve üstünde
+        // Tam 4 aday sayfa (hks, rapor, beyan, hesap — v558: eski records/cikma/kantar; v705: mstok kaldırıldı): 390px ve üstünde
         // 4 slot → "Diğer" GEREKSİZ; 390 altında 4. slot (hesap) gizlenir → "Diğer" (yalnız dar ekranda) o sayfayı taşır.
         // records.read/kantar.read bilerek durur: eski sayfalar açılabilir ama menüde HİÇBİR girişi yoktur.
         'ad' => 'Özel rol: tam 4 aday sayfa', 'admin' => false, 'depo' => 'KARAMAN CİHAT',

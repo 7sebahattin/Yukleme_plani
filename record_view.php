@@ -31,7 +31,6 @@ $id = (int)($_GET['id'] ?? 0);
 // v686: başlık kaydı ?id= ile açılırsa (Düzenle'den dönüş, liste bağlantısı) ekran SEBO görünümüne yönlenir; yazdırma ?id= ile kalır.
 $_syk_ref = syk_sebo_ref(db(), $id);
 $_yy_baslik = yy_baslik_mi(db(), $id);   // v693: bizde palet fişlerinden açılan araç yükleme fişi
-$_fatura_kilit = ($_syk_ref !== null || $_yy_baslik) && syk_fatura_kilidi(db(), $id);   // v693: ihracat faturası kesildi → değiştirilemez
 role_require_record_access($id, 'read');   // başlıkta SEBO araç yüklemesi görünümü kapısını da uygular (role_data_scope)
 if ($_syk_ref !== null && $_ysg === null && empty($_GET['print'])) {
     header('Location: record_view.php?sebo=' . $_syk_ref);
@@ -363,6 +362,8 @@ render_header(h($record['firma'] ?? 'Kayıt'), $print);
 <?php endif; ?>
 <?php if (!$print): ?>
 <?php render_flash(); ?>
+<?php $_dz = !$print && $_ysg !== null && function_exists('sebo_duzeltme_durumu') ? sebo_duzeltme_durumu(db(), SEBO_DUZELTME_YUKLEME, (int)$_ysg['sebo_ref']) : null;   // v701: Kaydet'ten sonra SEBO'ya yazılamayan düzeltme burada da görünür
+if ($_dz !== null): ?><div class="flash flash-<?= h($_dz['tur']) ?>" data-sebo-durum><?= h($_dz['metin']) ?></div><?php endif; ?>
 <?php
 $_is_locked   = !empty($record['locked_at']);
 $_can_unlock  = function_exists('can') && can('records.unlock');
@@ -399,7 +400,7 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
     <a href="<?= h($list_url) ?>" class="btn btn-geri rv-back"
        data-list-back="<?= $_lpage ?>" data-record-id="<?= $_syk_ref !== null ? 's' . (int)$_syk_ref : (int)$id ?>">← Liste</a>
     <div class="rv-actions">
-        <?php if (!$_fatura_kilit && (!$_is_locked || $_can_unlock) && can('records.' . (($record['type'] ?? '') === 'cikma' ? 'pallet' : 'loading') . '.edit')): ?>
+        <?php if ((!$_is_locked || $_can_unlock) && can('records.' . (($record['type'] ?? '') === 'cikma' ? 'pallet' : 'loading') . '.edit')): ?>
         <a href="record_edit.php?id=<?= (int)$id ?>" class="btn rv-act-btn">
             <svg class="rv-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
             <span>Düzenle</span>
@@ -449,11 +450,13 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
 </div>
 <?php endif; ?>
 
-<?php if (!$print && $_fatura_kilit): ?>
-<div class="flash flash-info no-print">Bu araç yüklemesine ihracat faturası kesildi; yükleme kilitli ve değiştirilemez. Fatura silinir ya da iptal edilirse kilit kalkar.</div>
-<?php endif; ?>
 <?php if (!$print && $_ysg !== null): ?>
-<?php ysg_govde($_ysg); /* v686: SEBO araç yüklemesi gövdesi; düğmeler ve modallar eski kayıt sayfasınınki */ ?>
+<?php
+    // v700: palet fişi satırı tıklanınca düzenleme penceresi — Düzenle düğmesiyle aynı kapı
+    $_ysg_duzenle = (!$_is_locked || $_can_unlock) && can('records.edit') && can('records.loading.edit');
+    ysg_govde($_ysg, $_ysg_duzenle);
+    if ($_ysg_duzenle) { require_once __DIR__ . '/config/yp_sebo_form.php'; ypsf_pencere_formu(db(), $id); }
+    /* v686: SEBO araç yüklemesi gövdesi; düğmeler ve modallar eski kayıt sayfasınınki */ ?>
 <?php elseif (!$print): ?>
 <!-- ============================================================
      EKRAN MODU: mobil uyumlu özet (yazdırma değil)

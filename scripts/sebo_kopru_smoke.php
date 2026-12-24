@@ -30,7 +30,7 @@ echo "=== 1. Şema ===\n";
 ok('kurulum öncesi sebo_kopru_hazir false', !sebo_kopru_hazir($db));
 $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
 $r = sebo_kopru_migrate($db);
-ok('41 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1 + araç yükleme aynası: 2 + v682 araç yükleme ek alanları: 1 + araç yükleme gönderimi: 2 + ihracat faturası aynası: 3 + maliyet tanımları aynası: 3 + fatura hazırlama taslakları: 3 + alış faturası aynası: 2 + stok giriş fişi aynası: 2 + kasa fişi aynası: 1 + cari hareketleri aynası: 1 + v658 satış faturası aynası: 2 + ek aynalar (çek 2, dövizli fiş 1, stok dönüşüm 2, transfer 2): 7 + v694 ihracat faturası GİB işareti: 1) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 41 && in_array('tohum', array_column($r, 'durum'), true));
+ok('42 tablo (Faz 1: 5 + Faz 2 ayna: 2 + Faz 3 gönderim: 3 + Faz 4 açıklama: 1 + araç yükleme aynası: 2 + v682 araç yükleme ek alanları: 1 + araç yükleme gönderimi: 2 + ihracat faturası aynası: 3 + maliyet tanımları aynası: 3 + fatura hazırlama taslakları: 3 + alış faturası aynası: 2 + stok giriş fişi aynası: 2 + kasa fişi aynası: 1 + cari hareketleri aynası: 1 + v658 satış faturası aynası: 2 + ek aynalar (çek 2, dövizli fiş 1, stok dönüşüm 2, transfer 2): 7 + v694 ihracat faturası GİB işareti: 1 + v701 kayıt düzeltme: 1) oluşturuldu + durum satırı tohumu', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 42 && in_array('tohum', array_column($r, 'durum'), true));
 ok('sebo_kopru_hazir true', sebo_kopru_hazir($db));
 ok('ajan DURDURULMUŞ başlar, tam okuma istenmiş', $tek('SELECT durum_istek FROM sebo_kopru WHERE id = 1') === 'dur' && (int)$tek('SELECT tam_iste FROM sebo_kopru WHERE id = 1') === 1);
 $r2 = sebo_kopru_migrate($db);
@@ -597,7 +597,8 @@ ok('ajan: Firebird\'e kendi yazma yolu yok (exec/beginTransaction/DML metni yaln
 $okuKod = $kod('config/sebo_firebird.php');
 ok('okuma adaptörü (sebo_firebird.php): yazma yolu yok', !preg_match('/->(exec|beginTransaction|commit)\s*\(/', $okuKod) && !preg_match('/\b(INSERT\s+INTO|UPDATE\s+[A-Z_]+\s+SET|DELETE\s+FROM)\b/i', $okuKod));
 $yazKod = $kod('config/sebo_firebird_yazici.php');
-ok('yazıcı: UPDATE / DELETE / DDL / EXECUTE yok; INSERT yalnız IHRACATPALET + IHRACATPALETDETAY + IHRACATYUKLEMEDETAY + IHRACATYUKLEME', !preg_match('/\b(UPDATE\s+[A-Z_]+\s+SET|DELETE\s+FROM|CREATE|ALTER|DROP|RECREATE|EXECUTE\s+(PROCEDURE|BLOCK)|GRANT|REVOKE)\b/i', $yazKod)
+ok('yazıcı: DELETE / DDL / EXECUTE yok; UPDATE yalnız belge no sayacı (PARAMS) + araç yükleme başlığı; INSERT yalnız IHRACATPALET + IHRACATPALETDETAY + IHRACATYUKLEMEDETAY + IHRACATYUKLEME', !preg_match('/\b(DELETE\s+FROM|CREATE|ALTER|DROP|RECREATE|EXECUTE\s+(PROCEDURE|BLOCK)|GRANT|REVOKE)\b/i', $yazKod)
+    && preg_match_all('/UPDATE\s+([A-Z_]+)\s+SET/', $yazKod, $u) === 2 && $u[1] === ['PARAMS', 'IHRACATYUKLEME']
     && preg_match_all('/INSERT\s+INTO\s+([A-Z_]+)/i', $yazKod, $m) === 4 && array_map('strtoupper', $m[1]) === ['IHRACATPALET', 'IHRACATPALETDETAY', 'IHRACATYUKLEMEDETAY', 'IHRACATYUKLEME']);
 ok('yazıcı: SQL yalnız SEBO_YAZMA_SQL sabitinden (prepare tek yerde, dışarıdan SQL almaz)', substr_count($yazKod, '->prepare(') === 1 && str_contains($yazKod, 'SEBO_YAZMA_SQL[$ad]') && !str_contains($yazKod, '->query('));
 ok('ajan: yalnız CLI', str_contains($kod('tools/sebo_kopru/kopru_lib.php'), "PHP_SAPI !== 'cli'") && str_contains($kod('tools/sebo_kopru/ajan.php'), "PHP_SAPI !== 'cli'"));

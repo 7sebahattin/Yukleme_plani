@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// config/yukleme_stok_kopru.php — Yükleme / Palet Fişi → Stok Kartları Köprüsü (v697)
+// config/yukleme_stok_kopru.php — Yükleme / Palet Fişi → Stok Kartları Köprüsü (v705)
 //
 // Eski Malzeme Stok (material_stock_movements) yerine yeni Stok (muhasebe) defteriyle
 // (stok_kartlar / stok_fisler / stok_hareketler) tam entegrasyon.
@@ -162,6 +162,40 @@ function yukleme_stok_kart_esle_ad(PDO $pdo, string $ad): ?int
         if (tr_buyuk((string)$k['ad']) === $hedef) return (int)$k['id'];
     }
     return null;
+}
+
+/**
+ * Bir grup material_definitions.id için aktif malzeme stok kartı (tip='malzeme') eşlemesi döndürür.
+ * @param list<int> $materialIds
+ * @return array<int,int> material_id => stok_kart_id (yalnız eşleşenler)
+ */
+function yukleme_stok_material_id_esle(PDO $pdo, array $materialIds): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $materialIds), static fn(int $x): bool => $x > 0)));
+    if (!$ids) return [];
+    $kartlar = yukleme_stok_malzeme_kartlari($pdo);
+    if (!$kartlar) return [];
+    $adHarita = [];
+    foreach ($kartlar as $k) {
+        $anahtar = tr_buyuk((string)($k['ad'] ?? ''));
+        if ($anahtar !== '' && !isset($adHarita[$anahtar])) $adHarita[$anahtar] = (int)$k['id'];
+    }
+    if (!$adHarita) return [];
+    try {
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $st = $pdo->prepare("SELECT id, name FROM material_definitions WHERE id IN ($ph)");
+        $st->execute($ids);
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $anahtar = tr_buyuk((string)($r['name'] ?? ''));
+            if ($anahtar !== '' && isset($adHarita[$anahtar])) {
+                $out[(int)$r['id']] = $adHarita[$anahtar];
+            }
+        }
+        return $out;
+    } catch (PDOException $e) {
+        return [];
+    }
 }
 
 /**

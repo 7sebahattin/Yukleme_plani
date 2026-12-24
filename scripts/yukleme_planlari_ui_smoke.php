@@ -93,6 +93,7 @@ $srcMigrate   = (string)file_get_contents($ROOT . '/migrate.php');
 $srcRecords   = (string)file_get_contents($ROOT . '/records.php');
 $srcRecView   = (string)file_get_contents($ROOT . '/record_view.php');
 $srcForm      = (string)file_get_contents($ROOT . '/_form.php');
+$srcForm     .= (string)file_get_contents(dirname(__DIR__) . '/_palet_pencere.php');   // v700: palet penceresi ayrı dosyada (_form.php include eder)
 $srcRecCreate = (string)file_get_contents($ROOT . '/record_create.php');
 $srcRecEdit   = (string)file_get_contents($ROOT . '/record_edit.php');
 $srcCikma     = (string)file_get_contents($ROOT . '/cikma_create.php');
@@ -295,7 +296,7 @@ yp_assert(
     'Req3: assets/app.js palet modal malzeme tablosu kontrollerini bağlıyor'
 );
 
-// v697: sync_malzeme_kullanim() artık eski material_stock_movements yerine yeni Stok Kartları
+// v705: sync_malzeme_kullanim() artık eski material_stock_movements yerine yeni Stok Kartları
 // köprüsüne (config/yukleme_stok_kopru.php → yukleme_stok_senkronize) delege eder.
 // Uçtan uca stok düşümü + idempotentlik + iptal testleri scripts/yukleme_stok_kopru_smoke.php'dedir.
 yp_assert(
@@ -428,9 +429,10 @@ yp_assert(
 );
 yp_assert(
     str_contains($srcForm, 'id="genelUrunCesidi"')
-    && str_contains($srcForm, 'id="pmUrunCesidi"')
+    && !str_contains($srcForm, 'id="pmUrunCesidi"')   // v700: palet penceresinde Cinsi / Size kutusu yok
+    && !str_contains($srcForm, 'id="pmSize"')
     && str_contains($srcForm, 'id="ypUrunCesidi"'),
-    'Req5: _form.php #genelUrunCesidi, #pmUrunCesidi ve #ypUrunCesidi alanlarını içeriyor'
+    'Req5: _form.php #genelUrunCesidi ve #ypUrunCesidi alanlarını içeriyor; palet penceresinde Cinsi / Size yok'
 );
 foreach ([
     'record_create.php' => $srcRecCreate,

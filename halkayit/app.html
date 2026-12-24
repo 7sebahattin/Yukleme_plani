@@ -355,10 +355,29 @@
   /* v417: önceki gönderim BELİRSİZ — kartta plaka satırında rozet, onayda/409'da kalıcı kutu */
   .tk-satir .tk-uyari.tk-belirsiz { color:#991b1b; background:#fee2e2; border-color:#ef4444; letter-spacing:0;
     display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; justify-content:flex-end; max-width:100%; }
-  .tk-belirsiz-kapat { font:inherit; font-size:11px; font-weight:700; padding:2px 8px; border-radius:6px; cursor:pointer;
+  .tk-belirsiz-metin { flex:1 1 100%; text-align:right; }
+  .tk-belirsiz-kapat { font:inherit; font-size:12px; font-weight:700; padding:4px 8px; min-height:32px; white-space:nowrap; border-radius:6px; cursor:pointer;
     border:1px solid #ef4444; background:#fff; color:#991b1b; }
   html[data-theme="dark"] .tk-satir .tk-uyari.tk-belirsiz { color:#fecaca; background:#7f1d1d; border-color:#ef4444; }
   html[data-theme="dark"] .tk-belirsiz-kapat { background:#450a0a; color:#fecaca; border-color:#ef4444; }
+  .tk-belirsiz-kapat.tk-gonderildi-say { background:#991b1b; color:#fff; border-color:#991b1b; }
+  html[data-theme="dark"] .tk-belirsiz-kapat.tk-gonderildi-say { background:#fecaca; color:#450a0a; border-color:#fecaca; }
+  /* v699: "Gönderildi say" penceresi — künyeler dokunulabilir satır (tablo YOK, telefonda yatay kaymaz) */
+  #gsPencere .kisi-dlg { height:auto; max-width:480px; }
+  #gsPencere .gs-kunye { display:flex; gap:12px; align-items:flex-start; margin:8px 0 0; padding:10px 12px; border:1.5px solid var(--cizgi);
+    border-radius:12px; cursor:pointer; font-weight:400; color:var(--metin); }
+  #gsPencere .gs-kunye:has(input:checked) { border-color:var(--teal); background:var(--cip-bg); }
+  #gsPencere .gs-kunye input { width:20px; height:20px; margin:1px 0 0; flex:0 0 auto; accent-color:var(--teal); }
+  #gsPencere .gs-kunye input:not(:focus-visible) { box-shadow:none; }
+  #gsPencere .gs-kunye b { display:block; font-size:14.5px; overflow-wrap:anywhere; }
+  #gsPencere .gs-kunye small { display:block; font-size:12.5px; color:var(--soluk); margin-top:2px; overflow-wrap:anywhere; }
+  #gsPencere .gs-ozet { font-size:13.5px; padding:7px 0; border-bottom:1px solid var(--cizgi); display:flex; justify-content:space-between; gap:10px; }
+  #gsPencere .gs-ozet b { text-align:right; overflow-wrap:anywhere; }
+  #gsPencere .gs-metin { font-size:13.5px; line-height:1.45; margin:0 0 6px; }
+  #gsPencere .kisi-uyari { margin:10px 0 0; }
+  #gsPencere textarea { width:100%; box-sizing:border-box; padding:10px 12px; border:1.5px solid var(--cizgi); border-radius:10px;
+    background:var(--kart); color:var(--metin); font-family:inherit; font-size:16px; min-height:64px; resize:vertical; }
+  @media (max-width:767px) { #gsPencere .kisi-dlg { height:auto; max-height:94dvh; } }
   .belirsiz-kutu { margin-top:10px; padding:10px 12px; border-radius:10px; font-size:13px; line-height:1.45;
     background:#fee2e2; border:1px solid #ef4444; color:#7f1d1d; overflow-wrap:anywhere; }
   .belirsiz-kutu b { color:#991b1b; }
@@ -1104,6 +1123,7 @@
   body.icx-rusum_borc #btnRusumBorc, body.icx-rusum_borc #rusumKart,
   body.icx-gonder [data-gonder],
   body.icx-taslak_kopyala [data-kopyala],
+  body.icx-belirsiz_gonderildi [data-gonderildi-say],
   body.icx-tekrar_gonder .g-btn-tekrar,
   body.icx-liste_guncelle #btnListeler { display: none !important; }
 
@@ -1857,6 +1877,20 @@
   </div>
 </div>
 
+<div id="gsPencere" class="kisi-ovl">
+  <div class="kisi-dlg" role="dialog" aria-modal="true" aria-labelledby="gsBaslik">
+    <div class="kisi-bas">
+      <h3 id="gsBaslik">Gönderildi say</h3>
+      <button type="button" class="kisi-x" id="btnGsKapat" aria-label="Kapat">✕</button>
+    </div>
+    <div class="kisi-form-govde" id="gsIcerik"></div>
+    <div class="kisi-alt">
+      <button type="button" class="btn btn-soluk" id="btnGsIptal">Vazgeç</button>
+      <button type="button" class="btn btn-teal" id="btnGsOnay" disabled>Gönderildi say</button>
+    </div>
+  </div>
+</div>
+
 <!-- Modallar -->
 <div id="modal">
   <div class="kutu" id="modalOnayKutu">
@@ -2189,6 +2223,8 @@ const API_ROTA = {
   'POST /api/ayni_plaka': 'ayni_plaka_bugun',
   // v417: belirsiz gönderim işaretini kapat (kullanıcı HKS'te kontrol etti; gönderim YAPMAZ)
   'POST /api/belirsiz_isaret_kapat': 'belirsiz_isaret_kapat',
+  'POST /api/belirsiz_kunyeler': 'belirsiz_kunyeler',
+  'POST /api/belirsiz_gonderildi_say': 'belirsiz_gonderildi_say',
   // "Tekrar gönder": önceki gönderimden form tohumu (SALT OKUNUR — hiçbir şey yazmaz)
   'GET /api/gonderilen_tohum': 'gonderilen_tohum',
   // Yurt içi (Sevk Etme) referans/doğrulama
@@ -2238,7 +2274,7 @@ async function csrfTazele() {
 // Yeni yazan uç eklenirse BURAYA da ekle (statik test: hks_csrf_kapsam_smoke.php).
 const API_GOVDE_CSRF = {
   kisi_kaydet: 1, kisi_sil: 1, cari_kisi_kaydet: 1, firma_kaydet: 1, firma_sil: 1, listeler_yenile: 1,
-  taslak_kaydet: 1, taslak_sil: 1, taslak_gonder: 1, belirsiz_isaret_kapat: 1, taslak_fiyat_yaz: 1, taslak_kopya_firmaya: 1, gonderilen_fatura: 1,
+  taslak_kaydet: 1, taslak_sil: 1, taslak_gonder: 1, belirsiz_isaret_kapat: 1, belirsiz_kunyeler: 1, belirsiz_gonderildi_say: 1, taslak_fiyat_yaz: 1, taslak_kopya_firmaya: 1, gonderilen_fatura: 1,
 };
 async function api(yol, metod, govde, tekrar) {
   metod = metod || 'GET';
@@ -5452,9 +5488,16 @@ async function taslakEkraniAc() {
           (t.partiNo ? `<span class="tk-parti" title="Parti No">Parti: ${eHtml(t.partiNo)}</span>` : '') + (t.ayniPlakaBugun > 0
           ? `<span class="tk-uyari">⚠ Bugün bu plakaya ${Number(t.ayniPlakaBugun)} gönderim yapıldı</span>` : '') +
           (t.belirsizGonderim
-            ? `<span class="tk-uyari tk-belirsiz" role="alert">⚠ Önceki gönderim belirsiz — HKS'te kontrol edilecek ` +
-              `<button type="button" class="tk-belirsiz-kapat" data-belirsiz-kapat="${eHtml(t.belirsizGonderim.isaretId)}" ` +
-              `title="HKS'te kontrol ettiniz mi? İşareti kaldırır; gönderim yapmaz">HKS'te kontrol ettim</button></span>` : '')) +
+            ? `<span class="tk-uyari tk-belirsiz" role="alert"><span class="tk-belirsiz-metin">⚠ ${t.belirsizGonderim.kendi
+                ? "Önceki gönderim belirsiz — HKS'te kontrol edilecek"
+                : "Aynı plakalı başka taslağın gönderimi belirsiz — HKS'te kontrol edilecek"}</span>` +
+              // İşaret başka taslağınsa düğme yok: kapatmak O taslağın uyarısını kaldırırdı.
+              (t.belirsizGonderim.kendi
+                ? `<button type="button" class="tk-belirsiz-kapat" data-belirsiz-kapat="${eHtml(t.belirsizGonderim.isaretId)}" ` +
+                  `title="HKS'te kontrol ettiniz mi? İşareti kaldırır; gönderim yapmaz">HKS'te kontrol ettim</button>` +
+                  `<button type="button" class="tk-belirsiz-kapat tk-gonderildi-say" data-gonderildi-say="${eHtml(t.id)}" ` +
+                  `title="Künye HKS'te oluştuysa taslağı kapatıp Gönderilenler'e yazar; HKS'e bildirim göndermez">Gönderildi say</button>` : '') +
+              `</span>` : '')) +
         _satir('', (t.ortak.yurtIci ? '🏠' : '🌍') + ' Ülke', _ulke) +
         _satir('', (_urunAd ? urunIkonu(_urunAd) : '🍎') + ' Ürün', eHtml(_urunAd || '—')) +
         _satir('tk-kilo' + (dusukTonajMu(toplam) ? ' tk-dusuk' : ''), '⚖️ Kilo',
@@ -5496,7 +5539,7 @@ async function taslakEkraniAc() {
       b.onclick = async (ev) => {
         ev.stopPropagation();
         if (!confirm('HKS\'te (hks.hal.gov.tr veya Bildirim Sorgulama) bu plakanın künyesini kontrol ettiniz mi?\n\n' +
-          'İşareti kaldırırsanız bu plaka için tekrar gönderimde otomatik HKS kontrolü YAPILMAZ.')) return;
+          'İşareti kaldırırsanız bu taslak için tekrar gönderimde otomatik HKS kontrolü YAPILMAZ.')) return;
         try {
           await api('/api/belirsiz_isaret_kapat', 'POST', { isaretId: b.dataset.belirsizKapat, sonuc: 'kunye_yok',
             firmaId: aktifFirma ? aktifFirma.id : '' });
@@ -5504,12 +5547,15 @@ async function taslakEkraniAc() {
         taslakEkraniAc();
       };
     });
+    kap.querySelectorAll('[data-gonderildi-say]').forEach(b => {
+      b.onclick = (ev) => { ev.stopPropagation(); gonderildiSayAc(taslaklar.find(t => t.id === b.dataset.gonderildiSay)); };
+    });
     kap.querySelectorAll('[data-sil]').forEach(b => {
       b.onclick = async () => {
         const _tSil = taslaklar.find(t => t.id === b.dataset.sil);
         if (!confirm('Bu taslak silinsin mi?' + (_tSil && _tSil.belirsizGonderim
           ? '\n\n⚠ Bu plaka için önceki gönderim BELİRSİZ. Taslağı silip aynı plakayı yeniden oluşturursanız da ' +
-            'tekrar gönderimde HKS kontrolü yapılır (işaret plaka + güne bağlıdır, taslağa değil).' : ''))) return;
+            'tekrar gönderimde HKS kontrolü yapılır (yarın gün sonuna kadar).' : ''))) return;
         await api('/api/taslaklar/sil', 'POST', { id: b.dataset.sil, firmaId: aktifFirma ? aktifFirma.id : '' });
         taslakEkraniAc();
       };
@@ -5928,6 +5974,106 @@ $('modal').addEventListener('click', (e) => {
   if (e.target === $('modal') && $('modal').dataset.sonuc === '1') sonucKapat();
 });
 
+// ── v699 "Gönderildi say" ──────────────────────────────────────────────────
+// Belirsiz kalan gönderimin künyesi HKS'te bulunduysa taslağı kapatıp Gönderilenler'e yazar. HKS'e
+// bildirim GÖNDERMEZ. Sunucu onayda künyeleri yeniden doğrular; buradaki karşılaştırma yalnız gösterimdir.
+let gsDurum = null;       // {taslak, kunyeler, ozet} — null = pencere kapalı
+let gsNo = 0;             // geç gelen eski yanıt atılır
+let gsYaziliyor = false;
+function gonderildiSayKapat() {
+  if (gsYaziliyor) return;               // kayıt sürerken kapanmaz: sonuç görünmeli
+  $('gsPencere').classList.remove('acik'); gsDurum = null; gsNo++;
+}
+const gsSecilenler = () => gsDurum ? gsDurum.kunyeler.filter((k, i) => $('gsKunye' + i) && $('gsKunye' + i).checked) : [];
+// Sunucudaki hks_belirsiz_farklar() aynası — İKİSİNİ BİRLİKTE değiştir.
+function gsFarklar(ozet, secilen) {
+  const f = [], n = (x) => gAraNorm(String(x || '').trim());
+  if (secilen.some(k => k.benim === false)) f.push('Künyelerden biri bu firmanın yaptığı bildirimler arasında görünmüyor.');
+  if (secilen.some(k => n(k.urun) !== n(ozet.urun))) f.push('Ürün taslaktakiyle aynı değil.');
+  if (secilen.some(k => n(k.birim || 'Kg') !== 'kg')) f.push('Künyelerden birinin birimi kilogram değil.');
+  else if (Math.abs(secilen.reduce((t, k) => t + Number(k.miktar || 0), 0) - Number(ozet.kg)) > 1) f.push('Kilo taslaktakiyle aynı değil.');
+  return f;
+}
+function gsGuncelle() {
+  const s = gsSecilenler(), f = s.length ? gsFarklar(gsDurum.ozet, s) : [];
+  $('gsSecKg').textContent = s.length ? fmt(Math.round(s.reduce((t, k) => t + Number(k.miktar || 0), 0))) + ' KG · ' + s.length + ' künye' : 'Künye seçilmedi';
+  $('gsFark').classList.toggle('gizli', !f.length);
+  $('gsFark').textContent = f.join(' ');
+  $('gsNotEtiket').textContent = f.length ? 'Açıklama (zorunlu)' : 'Açıklama (isteğe bağlı)';
+  $('btnGsOnay').disabled = gsYaziliyor || !s.length || (f.length > 0 && $('gsNot').value.trim().length < 5);
+}
+async function gonderildiSayAc(t) {
+  if (!t) return;
+  const no = ++gsNo;
+  gsDurum = { taslak: t, kunyeler: [], ozet: null };
+  $('btnGsOnay').disabled = true;
+  $('gsIcerik').innerHTML = '<div class="kisi-durum">⏳ Künyeler HKS\'ten sorgulanıyor…</div>';
+  $('gsPencere').classList.add('acik');
+  setTimeout(() => $('btnGsIptal').focus(), 30);
+  let j;
+  try { j = await api('/api/belirsiz_kunyeler', 'POST', { id: t.id, firmaId: t.firmaId || (aktifFirma ? aktifFirma.id : '') }); }
+  catch (e) {
+    if (no === gsNo) $('gsIcerik').innerHTML = '<div class="kisi-durum hata" role="alert">' + eHtml(e.message) + '</div>';
+    return;
+  }
+  if (no !== gsNo) return;
+  gsDurum.kunyeler = j.kunyeler || []; gsDurum.ozet = j.taslak;
+  const eksikNot = j.eksik ? '<div class="kisi-uyari">HKS\'in ikinci listesi okunamadı; bazı künyeler ya da rüsum görünmeyebilir.</div>' : '';
+  if (!gsDurum.kunyeler.length) {
+    $('gsIcerik').innerHTML = '<div class="kisi-durum">Bu gönderime ait künye HKS\'te bulunamadı.<br>Birkaç dakika sonra yeniden deneyin ' +
+      'ya da hks.hal.gov.tr\'den kontrol edin. Taslak olduğu gibi duruyor.</div>' + eksikNot;
+    return;
+  }
+  // Tam uyan liste işaretli gelir; uymuyorsa seçim kullanıcıya bırakılır.
+  const uyuyor = !gsFarklar(j.taslak, gsDurum.kunyeler).length;
+  const satir = (e, d, id) => '<div class="gs-ozet"><span>' + e + '</span><b' + (id ? ' id="' + id + '"' : '') + '>' + eHtml(d) + '</b></div>';
+  $('gsIcerik').innerHTML =
+    '<p class="gs-metin">Bu taslağa ait künyeleri seçin. Taslak kapanır ve kayıt Gönderilenler\'e geçer; HKS\'e yeni bildirim gönderilmez.</p>' +
+    satir('Plaka', j.taslak.plaka || j.taslak.belgeNo || '—') +
+    satir('Gönderim denemesi', gsZaman(j.denemeZamani)) +
+    satir('Taslak', (j.taslak.urun || '—') + ' · ' + fmt(Math.round(j.taslak.kg)) + ' KG') +
+    satir('Seçilen', '', 'gsSecKg') +
+    gsDurum.kunyeler.map((k, i) => '<label class="gs-kunye"><input type="checkbox" id="gsKunye' + i + '"' + (uyuyor ? ' checked' : '') + '><span><b>' +
+      eHtml(k.kunyeNo) + '</b><small>' + [k.urun, fmt(Math.round(Number(k.miktar) || 0)) + ' ' + (k.birim || 'Kg'),
+        String(k.tarih || '').split('-').reverse().join('.'), k.rusum === null ? 'rüsum bilinmiyor' : 'rüsum ' + fmt(k.rusum) + ' TL',
+        k.benim === false ? 'bildiren: ' + (k.bildirimci || 'başka firma') : '']
+        .filter(Boolean).map(eHtml).join(' · ') + '</small></span></label>').join('') +
+    eksikNot + '<div class="kisi-uyari gizli" id="gsFark" role="status"></div>' +
+    '<label for="gsNot" id="gsNotEtiket">Açıklama</label><textarea id="gsNot" maxlength="300"></textarea>' +
+    '<div class="mesaj hata" id="gsHata" role="alert" style="display:none"></div>';
+  $('gsIcerik').querySelectorAll('input').forEach(x => { x.onchange = gsGuncelle; });
+  $('gsNot').oninput = gsGuncelle;
+  gsGuncelle();
+}
+$('btnGsIptal').onclick = gonderildiSayKapat;
+$('btnGsKapat').onclick = gonderildiSayKapat;
+$('gsPencere').addEventListener('click', (ev) => { if (ev.target === $('gsPencere')) gonderildiSayKapat(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('gsPencere').classList.contains('acik')) { e.preventDefault(); e.stopPropagation(); gonderildiSayKapat(); }
+}, true);
+$('btnGsOnay').onclick = async () => {
+  const d = gsDurum, s = gsSecilenler();
+  if (!d || !s.length || gsYaziliyor) return;
+  gsYaziliyor = true; gsGuncelle();
+  $('gsHata').style.display = 'none';
+  $('btnGsOnay').textContent = '⏳ HKS\'te doğrulanıyor…';
+  let j = null;
+  try {
+    j = await api('/api/belirsiz_gonderildi_say', 'POST', { id: d.taslak.id, firmaId: d.taslak.firmaId || (aktifFirma ? aktifFirma.id : ''),
+      kunyeler: s.map(k => k.kunyeNo), aciklama: $('gsNot').value.trim() });
+  } catch (e) {
+    $('gsHata').textContent = e.message; $('gsHata').style.display = 'block';
+    $('gsHata').scrollIntoView({ block: 'nearest' });
+  }
+  gsYaziliyor = false;
+  $('btnGsOnay').textContent = 'Gönderildi say';
+  if (!j) { gsGuncelle(); return; }
+  gonderildiSayKapat();
+  toast('✓ Gönderildi sayıldı — ' + s.length + ' künye Gönderilenler\'e yazıldı');
+  if (j.uyari) alert(j.uyari);
+  if (!$('ekranTaslaklar').classList.contains('gizli')) taslakEkraniAc();
+};
+
 // v417: sunucu belirsiz gönderim nedeniyle 409 ile durdurdu → kalıcı kutu (alert DEĞİL).
 // Kullanıcı HKS'te kontrol ettiğini onaylamadan düğme pasif; künye bulunduysa ikinci ayrı onay.
 // Kullanıcı/HKS verisi yalnız eHtml ile basılır. Taslak sunucuda korunmuştur.
@@ -5955,6 +6101,11 @@ function belirsizDurduruldu(g) {
     h += '<label class="bg-onay"><input type="checkbox" id="bgOnay2"> <span>Yukarıdaki künyelerin bu taslakla ilgisi OLMADIĞINI ' +
       'biliyorum; yeni bildirim mükerrer olmayacak.</span></label>';
   }
+  // v699: künye bu taslağın kendi denemesine ait olabilir → yeniden göndermek yerine "Gönderildi say".
+  const sayTaslak = kunyeGerek && g.kendi ? { id: gonderilecekTaslakId } : null;
+  if (sayTaslak) {
+    h += '<div class="bg-git" data-gonderildi-say><button type="button" class="btn btn-teal" id="bgGonderildiSay">✓ Bu künyeler bu taslağın — Gönderildi say</button></div>';
+  }
   h += '<div class="bg-git"><button type="button" class="btn btn-soluk" id="bgGonderilenler">📋 Gönderilenler\'e git</button></div></div>';
   $('modalBaslik').textContent = '⚠️ Önceki Gönderim Belirsiz';
   $('modalIcerik').innerHTML = h;
@@ -5967,6 +6118,7 @@ function belirsizDurduruldu(g) {
   };
   $('bgOnay1').onchange = guncelle;
   if ($('bgOnay2')) $('bgOnay2').onchange = guncelle;
+  if (sayTaslak) $('bgGonderildiSay').onclick = () => { sonucKapat(); gonderildiSayAc(sayTaslak); };
   $('bgGonderilenler').onclick = () => { sonucKapat(); gonderilenEkraniAc(); };
   $('btnVazgec').textContent = 'Taslağa Dön';
   $('btnVazgec').onclick = sonucKapat;   // Taslaklar açıksa sonucKapat listeyi tazeler
@@ -6292,6 +6444,8 @@ function faturaTikla(btn) {
   else faturaUygula(g, true);                       // kesilmedi → kesildi: doğrudan
 }
 
+// 'YYYY-AA-GG SS:DD:ss' → 'GG.AA.YYYY SS:DD'
+const gsZaman = (z) => { const x = String(z || ''); return x ? x.slice(8, 10) + '.' + x.slice(5, 7) + '.' + x.slice(0, 4) + ' ' + x.slice(11, 16) : ''; };
 function gonderilenKartIcerik(g, i, gomulu) {
   const tarih = new Date(g.zaman).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const durumRozet = (g.hataSayisi > 0 || g.genelHata)
@@ -6327,7 +6481,7 @@ function gonderilenKartIcerik(g, i, gomulu) {
     _gs('tk-kilo', '⚖️ Kilo', `${fmt(g.toplamKg)} KG`) +
     _gs('', '📦 Künye', `${g.adet} adet`) +
     _gs('', '💰 Fiyat', `${fmt(g.fiyat)} TL`) +
-    _gs('', '🧾 Rüsum', g.rusum ? `${fmt(g.rusum)} TL` : '—') +
+    _gs('', '🧾 Rüsum', g.belirsizOnay && g.belirsizOnay.rusumBilinmiyor ? 'bilinmiyor' : (g.rusum ? `${fmt(g.rusum)} TL` : '—')) +
     _gs('', '🧾 Fatura', faturaAnahtarHtml(g, i, true)) +
     (gomulu ? '' :
       `<div class="g-kart-eylem">` +
@@ -6337,6 +6491,10 @@ function gonderilenKartIcerik(g, i, gomulu) {
     `<div class="g-detay-baslik">Künye Numaraları</div>` +
     `<div class="cipler">${kunyeChips}</div>` +
     (g.gonderen ? `<div class="g-detay-baslik g-gonderen-baslik">Gönderen</div><div class="g-gonderen">${eHtml(g.gonderen)}</div>` : '') +
+    (g.belirsizOnay ? `<div class="g-detay-baslik g-gonderen-baslik">HKS'ten doğrulanarak kapatıldı</div><div class="g-gonderen" data-belirsiz-onay>` +
+      [['Gönderim denemesi', gsZaman(g.belirsizOnay.denemeZamani)], ['Onaylayan', g.belirsizOnay.onaylayan], ['Onay zamanı', gsZaman(g.belirsizOnay.zaman)],
+        ['Taslaktaki kilo', fmt(Math.round(g.belirsizOnay.taslakKg)) + ' KG'], ['Açıklama', g.belirsizOnay.aciklama]]
+        .filter(x => x[1]).map(x => `${x[0]}: ${eHtml(x[1])}`).join('<br>') + `</div>` : '') +
     `</div>`;
 }
 

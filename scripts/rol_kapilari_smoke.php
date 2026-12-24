@@ -268,7 +268,7 @@ $TOMBSTONES = ['admin_db_backup_download.php', 'hesap_sahipsiz.php', 'depo_tasim
                'siparis_vade.php',
                // v683: Chrome eklentisi + eski Evolution WhatsApp Senkron kaldırıldı
                'api_chrome_whatsapp.php', 'api_whatsapp_webhook.php', 'whatsapp_yonetim.php',
-               // v697: Eski Malzeme Stok kaldırıldı (tüm süreç Stok Kartları üzerinden yürür)
+               // v705: Eski Malzeme Stok kaldırıldı (tüm süreç Stok Kartları üzerinden yürür)
                'malzeme_stok.php', 'malzeme_stok_islem.php', 'malzeme_hareketleri.php',
                'malzeme_stok_rapor.php', 'malzeme_stok_tehis.php', 'malzeme_stok_import.php'];
 $kaynaklar = array_merge(glob($ROOT . '/*.php'), glob($ROOT . '/config/*.php'), glob($ROOT . '/assets/*.js'));

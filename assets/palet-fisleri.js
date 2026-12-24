@@ -611,10 +611,21 @@
         const top = Math.max(0, Math.min(r.top, Math.max(0, vh - 44)));
         return { left, top, width: w, height: h };
     };
+    // v704: pencere içeriğinin tamamı kadar açılır (kaydırma yok); ekran kısaysa ekrana kadar. Birim dara satırları için yer ayrılır.
+    const pfTamBoy = width => {
+        const govde = dialog.querySelector('.pf-win-scroll');
+        const birimler = Array.from(dialog.querySelectorAll('.pf-birim')).map(b => [b, b.hidden, b.textContent]);
+        birimler.forEach(([b, , metin]) => { b.hidden = false; if (!metin) b.textContent = 'Dara 0 kg'; });
+        dialog.style.width = width + 'px';
+        dialog.style.height = PF_MIN_H + 'px';
+        const boy = dialog.offsetHeight - govde.clientHeight + govde.scrollHeight;
+        birimler.forEach(([b, gizli, metin]) => { b.hidden = gizli; if (!metin) b.textContent = ''; });
+        return Math.min(boy + 2, window.innerHeight - 16);
+    };
     const pfCenterWin = () => {
         const vw = window.innerWidth, vh = window.innerHeight;
         const width = Math.min(960, Math.max(PF_MIN_W, vw - 40));
-        const height = Math.min(Math.round(vh * 0.86), 640);
+        const height = pfTamBoy(width);
         pfRect = pfClampRect({ left: Math.round((vw - width) / 2), top: Math.round((vh - height) / 2), width, height });
         pfHasRect = true;
         pfApplyRect(pfRect);
@@ -669,7 +680,7 @@
             e.preventDefault();
             if (pfMaximized) {
                 const ratio = e.clientX / Math.max(1, window.innerWidth);
-                const r = pfSavedRect || { width: Math.min(960, window.innerWidth - 40), height: Math.min(Math.round(window.innerHeight * 0.86), 640) };
+                const r = pfSavedRect || { width: Math.min(960, window.innerWidth - 40), height: window.innerHeight - 16 };
                 pfMaximized = false;
                 dialog.classList.remove('is-max');
                 pfRect = pfClampRect({ left: e.clientX - r.width * ratio, top: Math.max(0, e.clientY - 18), width: r.width, height: r.height });

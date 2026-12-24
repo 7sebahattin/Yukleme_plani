@@ -1,5 +1,5 @@
 <?php
-// malzeme_stok_tehis.php — KALDIRILDI (v697, sahip kararı: tüm süreç Stok Kartları üzerinden yürür).
+// malzeme_stok_tehis.php — KALDIRILDI (v705, sahip kararı: tüm süreç Stok Kartları üzerinden yürür).
 // Deploy repodan silinen dosyayı sunucudan SİLMEZ → 410 tombstone. DB/oturum/kabuk erişimi YOK.
 // Kalıcı yol: stok_kartlari.php
 declare(strict_types=1);

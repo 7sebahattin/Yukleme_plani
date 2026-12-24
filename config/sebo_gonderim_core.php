@@ -15,7 +15,7 @@
 //   3) Kullanıcı: "SEBO'ya gönder" = sayfa izni + içerik anahtarı ui.sebo.gonder (VARSAYILAN KAPALI).
 //   4) Eşlemesiz kart / eşlemesiz kullanıcı → reddedilir (varsayımla eşleme YOK).
 //   5) Belirsiz sonuç (commit yanıtı kayıp) körlemesine yeniden yazılmaz: REF ile SEBO'da aranır.
-// SEBO'dan silme / güncelleme YOK (çift yönlü silme yok). Yazan fonksiyonlar yetki KONTROL ETMEZ (uçların işi) ve audit yazar.
+// SEBO'dan silme YOK; var olan kaydı düzeltme ayrı modüldür (config/sebo_duzeltme_core.php; aynı kuyruk ve kilitler). Yazan fonksiyonlar yetki KONTROL ETMEZ (uçların işi) ve audit yazar.
 // Test: php scripts/sebo_gonderim_smoke.php
 // =========================================================
 declare(strict_types=1);
@@ -45,7 +45,30 @@ function sebo_gonderim_moduller(): array
     return [
         SEBO_GONDERIM_MODUL => ['tablo' => 'sebo_gonderim_fisleri', 'anahtar' => 'acik', 'audit' => 'sebo_gonderim', 'etiket' => 'Palet fişi'],
         SEBO_GONDERIM_MODUL_YUKLEME => ['tablo' => 'sebo_yukleme_gonderimleri', 'anahtar' => 'yukleme_acik', 'audit' => 'sebo_yukleme_gonderim', 'etiket' => 'Araç yükleme'],
-    ];
+    ] + array_fill_keys(array_keys(SEBO_DUZELTME_TANIM), ['tablo' => 'sebo_duzeltmeler', 'anahtar' => 'duzeltme_acik', 'audit' => 'sebo_duzeltme', 'etiket' => 'Kayıt düzeltme']);
+}
+
+/** SEBO'ya yazan işler yalnız bu ve üstü ajana verilir: öncekiler yarım kalan yazmayı geri alamıyor, belge no sayacını ilerletmiyordu. */
+const SEBO_GONDERIM_ASGARI_AJAN = '1.16.0';
+
+/** Bağlanan köprü programı yazmak için eski mi? (sürüm bilinmiyorsa hayır) */
+function sebo_gonderim_ajan_eski(PDO $pdo): bool
+{
+    try {
+        $s = trim((string)$pdo->query('SELECT ajan_surum FROM sebo_kopru WHERE id = 1')->fetchColumn());
+    } catch (PDOException) {
+        return false;
+    }
+    return $s !== '' && version_compare($s, SEBO_GONDERIM_ASGARI_AJAN, '<');
+}
+
+/** Tablosu kurulu modüller (kurulmamış modülün işi olamaz). @return list<string> */
+function sebo_gonderim_kurulu_moduller(PDO $pdo): array
+{
+    $o = [SEBO_GONDERIM_MODUL];
+    if (sebo_yukleme_gonderim_hazir($pdo)) $o[] = SEBO_GONDERIM_MODUL_YUKLEME;
+    if (sebo_duzeltme_hazir($pdo)) $o = array_merge($o, array_keys(SEBO_DUZELTME_TANIM));
+    return $o;
 }
 
 function sebo_gonderim_modul(string $modul): array
@@ -113,11 +136,12 @@ function sebo_gonderim_ayar_can(): bool
 
 /**
  * gunluk_sinir (Faz 4 pilot): bir günde kuyruğa alınabilecek en çok gönderim ('0' = sınırsız). Pilot süresince küçük tutulur.
- * @return array{acik:string,hedef_db:string,user_act:string,belge_kapsam:string,gunluk_sinir:string,yukleme_acik:string}
+ * duzeltme_acik: SEBO'daki var olan kaydı düzeltme anahtarı (v701; diğerlerinden AYRI, VARSAYILAN KAPALI).
+ * @return array{acik:string,hedef_db:string,user_act:string,belge_kapsam:string,gunluk_sinir:string,yukleme_acik:string,duzeltme_acik:string}
  */
 function sebo_gonderim_ayar_varsayilan(): array
 {
-    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0'];
+    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0'];
 }
 
 /**
@@ -171,7 +195,8 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
     }
     if (array_key_exists('acik', $g)) $yeni['acik'] = ((string)$g['acik'] === '1') ? '1' : '0';
     if (array_key_exists('yukleme_acik', $g)) $yeni['yukleme_acik'] = ((string)$g['yukleme_acik'] === '1') ? '1' : '0';
-    if (($yeni['acik'] === '1' || $yeni['yukleme_acik'] === '1') && $yeni['hedef_db'] === '') throw new InvalidArgumentException('Gönderimi açmadan önce hedef veritabanı adını yazın.');
+    if (array_key_exists('duzeltme_acik', $g)) $yeni['duzeltme_acik'] = ((string)$g['duzeltme_acik'] === '1') ? '1' : '0';
+    if (($yeni['acik'] === '1' || $yeni['yukleme_acik'] === '1' || $yeni['duzeltme_acik'] === '1') && $yeni['hedef_db'] === '') throw new InvalidArgumentException('Gönderimi açmadan önce hedef veritabanı adını yazın.');
     $simdi = date('Y-m-d H:i:s');
     foreach ($yeni as $k => $v) {
         if ($v === $eski[$k] && sebo_gonderim_ayar_satir_var($pdo, $k)) continue;
@@ -586,7 +611,7 @@ function sebo_gonderim_nabiz(PDO $pdo): array
         $bekleyen = (int)$st->fetchColumn();
     }
     // Anahtarı KAPALI modülde de çözülmesi gereken işler (belirsiz → SEBO'da salt okuma kontrolü; bayat calisiyor → sitede çözülür).
-    $kapali = array_values(array_diff([SEBO_GONDERIM_MODUL, SEBO_GONDERIM_MODUL_YUKLEME], $moduller));
+    $kapali = array_values(array_diff(array_keys(sebo_gonderim_moduller()), $moduller));
     $kontrol = 0;
     if ($kapali && $a['hedef_db'] !== '') {
         [$in, $mp] = sebo_gonderim_modul_in($kapali);
@@ -598,7 +623,23 @@ function sebo_gonderim_nabiz(PDO $pdo): array
             $kontrol = 0;
         }
     }
-    return ['hazir' => true, 'acik' => $acik, 'hedef_db' => ($acik || $kontrol > 0) ? $a['hedef_db'] : '', 'bekleyen' => $bekleyen, 'moduller' => $moduller, 'kontrol' => $kontrol];
+    return ['hazir' => true, 'acik' => $acik, 'hedef_db' => ($acik || $kontrol > 0) ? $a['hedef_db'] : '', 'bekleyen' => $bekleyen, 'moduller' => $moduller, 'kontrol' => $kontrol,
+            'son_is' => sebo_kopru_bekleyen($pdo)['son_is']];
+}
+
+/**
+ * Ajanın turlar arasındaki ucuz sorusu (ajan 1.16.0 › hizliBak; birkaç saniyede bir): kuyruktaki en yeni iş hangisi? Yalnız okur.
+ * @return array{son_is:int}
+ */
+function sebo_kopru_bekleyen(PDO $pdo): array
+{
+    if (!sebo_gonderim_hazir($pdo)) return ['son_is' => 0];
+    $moduller = sebo_gonderim_acik_moduller(sebo_gonderim_ayar($pdo));
+    if (!$moduller) return ['son_is' => 0];
+    [$in, $mp] = sebo_gonderim_modul_in($moduller);
+    $st = $pdo->prepare('SELECT MAX(id) FROM sebo_sync_jobs WHERE yon = ? AND ' . $in . ' AND durum = ?');
+    $st->execute([SeboYon::GONDERIM, ...$mp, SeboIsDurumu::KUYRUKTA]);
+    return ['son_is' => (int)$st->fetchColumn()];
 }
 
 /** Ajanın son bildirdiği bağlı veritabanı adı (nabız durumu). */
@@ -653,8 +694,7 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
     if (!sebo_gonderim_hazir($pdo)) return ['isler' => [], 'neden' => 'kurulum'];
     $ayar = sebo_gonderim_ayar($pdo);
     $acik = sebo_gonderim_acik_moduller($ayar);
-    $bilinen = [SEBO_GONDERIM_MODUL];
-    if (sebo_yukleme_gonderim_hazir($pdo)) $bilinen[] = SEBO_GONDERIM_MODUL_YUKLEME;
+    $bilinen = sebo_gonderim_kurulu_moduller($pdo);
     $simdi = time();
     $tarih = static fn(int $t): string => date('Y-m-d H:i:s', $t);
     // 1) Bayat calisiyor (yalnız DB; ANAHTAR KAPALI modülde de — yoksa kapatılınca kayıt 'gonderiliyor'da sonsuza dek kalır):
@@ -684,6 +724,7 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
     if (!sebo_gonderim_db_ayni($ajanDb, $ayar['hedef_db']) || !sebo_gonderim_db_ayni(sebo_gonderim_ajan_db($pdo), $ayar['hedef_db'])) {
         return ['isler' => [], 'neden' => $acik ? 'hedef_db' : 'kapali', 'hedef_db' => $ayar['hedef_db']];
     }
+    if (sebo_gonderim_ajan_eski($pdo)) return ['isler' => [], 'neden' => $acik ? 'ajan_eski' : 'kapali'];
     $istenen = is_array($veri['moduller'] ?? null) ? array_values(array_filter($veri['moduller'], 'is_string')) : [SEBO_GONDERIM_MODUL];
     // Kontrol (belirsiz; SEBO'ya YAZMAZ) anahtar kapalı modülde de yapılır; yeni yazma yalnız anahtarı açık modülde.
     $kontrolModul = array_values(array_intersect($bilinen, $istenen));
@@ -818,6 +859,7 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
                        'son_mesaj' => $farklar ? mb_substr('SEBO\'ya yazıldı ama tekrar okumada fark var: ' . implode(' · ', $farklar), 0, 400) : 'SEBO\'ya yazıldı ve tekrar okuma eşit.'];
                 if (!$farklar) $ek['esitlenme_zamani'] = $simdi;
                 if (!sebo_gonderim_durum_yaz($pdo, $fisId, [SeboKayitDurumu::GONDERILIYOR, SeboKayitDurumu::DOGRULANIYOR, $hedef], $ek, $modul)) throw new InvalidArgumentException('Fiş beklenen durumda değil.');
+                if (isset(SEBO_DUZELTME_TANIM[$modul])) sebo_duzeltme_aynaya_isle($pdo, $modul, $fisId);
                 break;
             case 'hata':
                 if ($durum !== SeboIsDurumu::CALISIYOR) throw new InvalidArgumentException('İş hata beklemiyor (durum: ' . $durum . ').');

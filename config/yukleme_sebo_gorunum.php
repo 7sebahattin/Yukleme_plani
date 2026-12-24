@@ -2,7 +2,7 @@
 // =========================================================
 // config/yukleme_sebo_gorunum.php — SEBO araç yüklemesinin Kayıt Görünümü (record_view.php?sebo=REF) (v681).
 // Sahip isteği (2026-12-20): Yükleme Planları'nda SEBO satırına girince ayrı "Araç Yükleme Bağları" sayfası değil,
-// record_view.php'nin düzeni (başlık kartı · Genel/Nakliye Bilgileri · Yükleme Planı tablosu · sağ özet sütunu)
+// record_view.php'nin düzeni (üst kart · Yükleme Planı tablosu · sağ özet sütunu)
 // bozulmadan, SEBO Araç Yükleme Fişi'ne göre doldurulmuş hali açılır.
 // Yalnız okur (GET); hiçbir kayıt silinmez/değişmez, SEBO'ya yazılmaz. Şoför telefonu / not köprüyle hiç gelmez (gösterilmez).
 // Kapı: record_view.php'nin kendi okuma kapısı + sebo_ye_ekran_modu() + sebo_ye_gorebilir() (Yükleme Planları'ndaki SEBO satırlarıyla aynı).
@@ -15,7 +15,7 @@ require_once __DIR__ . '/sebo_yukleme_core.php';     // sebo_ye_* (eşleme) + ka
 require_once __DIR__ . '/yukleme_plani_liste.php';   // ypl_tarih / ypl_tam / ypl_kullanici_adlari
 
 /**
- * Görünüm verisi: başlık + palet satırları (kart adları, palet tipi, bizdeki palet fişi) + ürün/ambalaj özeti + toplamlar.
+ * Görünüm verisi: başlık + palet satırları (kart adları, palet tipi, palet fişi) + ürün/ambalaj özeti + toplamlar.
  * @return array<string,mixed>|null null = böyle bir SEBO araç yüklemesi yok
  */
 function ysg_veri(PDO $pdo, int $ref): ?array
@@ -34,17 +34,18 @@ function ysg_veri(PDO $pdo, int $ref): ?array
     };
     $cari = $kart['cari'][(string)(int)($b['cari_ref'] ?? 0)] ?? null;
     $b['cari_kod'] = $cari === null ? '' : (string)$cari['kod'];
+    foreach ($b['satirlar'] as &$s) $s['palet_ad'] = $paletAd($s['palet_ref'] ?? null);
+    unset($s);
+    ysg_yerel_paletler($pdo, $b['satirlar']);   // v700: bizde düzeltilen paletin güncel değerleri (tablo, özet ve toplam birlikte)
     $ozet = [];
     $top = ['palet' => 0, 'adet' => 0.0, 'darali' => 0.0, 'dara' => 0.0, 'safi' => 0.0];
-    foreach ($b['satirlar'] as &$s) {
-        $s['palet_ad'] = $paletAd($s['palet_ref'] ?? null);
+    foreach ($b['satirlar'] as $s) {
         $k = $s['stok_ad'] . '|' . $s['ambalaj_ad'];
         $ozet[$k] ??= ['urun' => $s['stok_ad'], 'ambalaj' => $s['ambalaj_ad'], 'palet' => 0, 'adet' => 0.0, 'darali' => 0.0, 'dara' => 0.0, 'safi' => 0.0];
         $ozet[$k]['palet']++;
         $top['palet']++;
         foreach (['adet', 'darali', 'dara', 'safi'] as $a) { $ozet[$k][$a] += (float)($s[$a] ?? 0); $top[$a] += (float)($s[$a] ?? 0); }
     }
-    unset($s);
     // Toplam = listelenen satırların toplamı (tablo, özet ve toplam aynı sayıyı göstersin); satırı hiç olmayan yüklemede SEBO başlığındaki toplam.
     if ($b['satirlar'] === []) foreach (['palet', 'adet', 'darali', 'dara', 'safi'] as $a) if ($b[$a] !== null && $b[$a] !== '') $top[$a] = (float)$b[$a];
     $kul = trim((string)($b['user_name'] ?? ''));
@@ -52,6 +53,109 @@ function ysg_veri(PDO $pdo, int $ref): ?array
     $b['ozet'] = array_values($ozet);
     $b['toplam'] = $top;
     return $b;
+}
+
+/**
+ * v700: yükleme satırlarını bizdeki paletlere (loading_pallets) bağlar: `palet_id` = satıra tıklayınca düzenlenecek palet.
+ * Palet burada düzeltilmişse (SEBO palet fişi satırından farklıysa) satır düzeltilmiş değerleri gösterir; yazdırma ve Excel de bunları kullanır.
+ * `duzeltildi` = düzeltmeden önceki değerlerin kısa metni. Yalnız durumu "eslesti" olan fişler bağlanır; bağ tabloları yoksa satırlar değişmez.
+ * Eşleme SEBO ↔ SEBO satırı üzerinden yapılır (karışık palet: ürün, kasa, adet, brüt), bizdeki düzeltmeden etkilenmez.
+ * @param list<array<string,mixed>> $satirlar
+ */
+function ysg_yerel_paletler(PDO $pdo, array &$satirlar): void
+{
+    $fisler = [];
+    foreach ($satirlar as $i => $s) {
+        $satirlar[$i]['palet_id'] = 0;
+        $satirlar[$i]['duzeltildi'] = '';
+        if (($s['pf_bizde'] ?? null) !== null && (string)($s['pf_bag_durum'] ?? '') === 'eslesti') $fisler[(int)$s['paletfisi_ref']][] = $i;
+    }
+    if (!$fisler || !function_exists('syk_kayit_paletleri')) return;
+    $ph = implode(',', array_fill(0, count($fisler), '?'));
+    try {
+        $st = $pdo->prepare("SELECT d.belge_ref, d.stok_ref, d.ambalaj_ref, d.adet, d.darali, d.dara, d.safi, f.palet_ref, b.loading_pallet_id, b.sira
+            FROM sebo_palet_detaylari d
+            JOIN sebo_palet_bag_satir b ON b.sebo_detay_ref = d.sebo_ref
+            JOIN sebo_palet_fisleri f ON f.sebo_ref = d.belge_ref
+            WHERE d.belge_ref IN ($ph) ORDER BY d.belge_ref, b.sira, d.sebo_ref");
+        $st->execute(array_keys($fisler));
+        $detay = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $d) $detay[(int)$d['belge_ref']][] = $d;
+        $yerel = [];
+        foreach (syk_kayit_paletleri($pdo, array_values(array_unique(array_map(static fn(array $l): int => (int)$satirlar[$l[0]]['pf_bizde'], $fisler)))) as $p) $yerel[(int)$p['id']] = $p;
+        // Ürün adı farkı yalnız listeden başka bir ürün kartı seçildiyse düzeltmedir; kartın adı sonradan değiştiyse eski ad düzeltme sayılmaz.
+        $kartAd = [];
+        foreach (array_chunk(array_values(array_unique(array_filter(array_map(static fn(array $p): string => trim((string)($p['urun_cinsi'] ?? '')), $yerel)))), 500) as $adlar) {
+            $st = $pdo->prepare('SELECT ad FROM stok_kartlar WHERE ad IN (' . implode(',', array_fill(0, count($adlar), '?')) . ')');
+            $st->execute($adlar);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $ad) $kartAd[trim((string)$ad)] = true;
+        }
+        foreach ($yerel as &$p) $p['urun_kart_var'] = isset($kartAd[trim((string)($p['urun_cinsi'] ?? ''))]);
+        unset($p);
+    } catch (PDOException $e) {
+        return;
+    }
+    $ayniRef = static fn(array $s, array $d, string $k): bool => (int)($s[$k] ?? 0) === (int)($d[$k] ?? 0);
+    $esit = static fn(mixed $x, mixed $y): bool => abs((float)$x - (float)$y) < 0.01;
+    foreach ($fisler as $ref => $idx) {
+        $kalan = $detay[$ref] ?? [];
+        // Önce birebir satır, sonra aynı ürün, en son sıradaki satır
+        foreach ([static fn(array $s, array $d): bool => $ayniRef($s, $d, 'stok_ref') && $ayniRef($s, $d, 'ambalaj_ref') && $esit($s['adet'] ?? 0, $d['adet'] ?? 0) && $esit($s['darali'] ?? 0, $d['darali'] ?? 0),
+            static fn(array $s, array $d): bool => $ayniRef($s, $d, 'stok_ref'), static fn(array $s, array $d): bool => true] as $kural) {
+            foreach ($idx as $n => $i) {
+                foreach ($kalan as $k => $d) {
+                    if (!isset($yerel[(int)$d['loading_pallet_id']]) || !$kural($satirlar[$i], $d)) continue;
+                    ysg_yerel_uygula($satirlar[$i], $d, $yerel[(int)$d['loading_pallet_id']]);
+                    unset($kalan[$k], $idx[$n]);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/**
+ * v700: Yükleme Planları listesi ve ▸ detayı, Kayıt Görünümü ile aynı düzeltilmiş değerleri gösterir.
+ * SEBO başlık toplamları korunur, yalnız düzeltilen satırların farkı eklenir. $rows = sebo_ye_plan_satirlari() sonucu.
+ * @param array<int,array<string,mixed>> $rows
+ */
+function ysg_liste_uygula(PDO $pdo, array &$rows): void
+{
+    $duz = [];
+    $yer = [];
+    foreach ($rows as $ref => $b) foreach ($b['satirlar'] as $i => $s) { $duz[] = $s; $yer[] = [$ref, $i]; }
+    if (!$duz) return;
+    $once = $duz;
+    ysg_yerel_paletler($pdo, $duz);
+    foreach ($duz as $n => $s) {
+        if (($s['duzeltildi'] ?? '') === '') continue;
+        [$ref, $i] = $yer[$n];
+        $rows[$ref]['satirlar'][$i] = $s;
+        foreach (['adet', 'darali', 'dara', 'safi'] as $a) $rows[$ref][$a] = (float)($rows[$ref][$a] ?? 0) + (float)($s[$a] ?? 0) - (float)($once[$n][$a] ?? 0);
+        $rows[$ref]['urun_ad'] = implode(', ', array_unique(array_filter(array_map(static fn(array $x): string => (string)$x['stok_ad'], $rows[$ref]['satirlar']), 'strlen')));
+    }
+}
+
+/** Tek satır: palet bağı + (düzeltilmişse) bizdeki değerler. $d = SEBO palet fişi satırı, $p = syk_kayit_paletleri() satırı. */
+function ysg_yerel_uygula(array &$s, array $d, array $p): void
+{
+    $s['palet_id'] = (int)$p['id'];
+    $eski = [];
+    foreach ([['adet', 'kasa_adeti', 'Kasa Adeti'], ['darali', 'brut_kg', 'Brüt KG'], ['dara', 'dara_kg', 'Dara KG'], ['safi', 'net_kg', 'Net KG']] as [$k, $y, $et]) {
+        $fark = $k === 'adet' ? (int)round((float)($d[$k] ?? 0)) !== (int)$p[$y] : abs((float)($d[$k] ?? 0) - (float)$p[$y]) >= 0.01;
+        if (!$fark) continue;
+        $eski[] = $et . ' ' . fmt_kg((float)($s[$k] ?? 0));
+        $s[$k] = (float)$p[$y];
+    }
+    // Adlar yalnız yükleme satırı ile palet fişi aynı karttaysa karşılaştırılır; karışık palette palet tipi yalnız ilk satırdadır.
+    foreach ([['stok_ad', 'urun_cinsi', 'stok_ref', 'Ürün'], ['ambalaj_ad', 'kasa_cinsi_adi', 'ambalaj_ref', 'Kasa Cinsi'], ['palet_ad', 'palet_tipi_adi', 'palet_ref', 'Palet Tipi']] as [$k, $y, $r, $et]) {
+        $ad = trim((string)($p[$y] ?? ''));
+        if (!isset($s[$k]) || ($k === 'stok_ad' && empty($p['urun_kart_var']))) continue;
+        if ($ad === '' || (int)($s[$r] ?? 0) !== (int)($d[$r] ?? 0) || $ad === mb_substr(trim((string)$s[$k]), 0, 150, 'UTF-8')) continue;
+        $eski[] = $et . ' ' . (string)$s[$k];
+        $s[$k] = $ad;
+    }
+    $s['duzeltildi'] = implode(' · ', $eski);
 }
 
 /**
@@ -80,39 +184,51 @@ function ysg_sayfa(array $b): void
     render_footer(false);
 }
 
-/** Görünüm gövdesi (başlık kartı · Genel/Nakliye Bilgileri · Yükleme Planı tablosu · sağ özet). render_header'dan sonra çağrılır. */
-function ysg_govde(array $b): void
+/**
+ * Görünüm gövdesi: "Yükleme Planı — Özet" yazdırmasının düzeninde üst bölüm (etiketli tablo + Palet/Kasa/Brüt/Dara/Net kutuları),
+ * Yükleme Planı tablosu, sağda Ürün Cinsi · Kasa Cinsi · Palet Tipi tabloları. render_header'dan sonra çağrılır.
+ * $duzenle: palet fişi satırı tıklanınca düzenleme penceresi açılır (çağıran ypsf_pencere_formu() da basar).
+ */
+function ysg_govde(array $b, bool $duzenle = false): void
 {
     $ref = (int)$b['sebo_ref'];
     $n0 = static fn(mixed $x): string => fmt_kg((float)$x);
-    $bos = static fn(string $x): string => $x !== '' ? $x : '—';
-    $rozetler = [
-        'eslesti'   => ['sebo-cevrimici', 'eşleşti', ''],
-        'eslesmedi' => ['sebo-gecikmeli', 'eşleşmedi', 'Palet fişinin kartları bizde eşlenmemiş'],
-        'hatali'    => ['sebo-gecikmeli', 'hatalı', 'Eşlemede hata var; palet fişinden düzeltilip yeniden eşlenebilir'],
-        'iptal'     => ['sebo-yok', 'SEBO\'da iptal', ''],
-        'silindi'   => ['sebo-yok', 'SEBO\'da silindi', ''],
-    ];
-    $bizde = static function (array $s) use ($rozetler): string {
-        $pf = (int)($s['paletfisi_ref'] ?? 0);
-        $rid = $s['pf_bizde'] === null ? 0 : (int)$s['pf_bizde'];
-        $rz = $rozetler[(string)($s['pf_bag_durum'] ?? '')] ?? null;
-        $rzHtml = $rz ? ' <span class="sebo-rozet ' . $rz[0] . '"' . ($rz[2] !== '' ? ' title="' . h($rz[2]) . '"' : '') . '>' . h($rz[1]) . '</span>' : '';
-        if ($pf <= 0) return '<span class="muted">bağsız</span>';
-        if ($rid > 0) return '<a href="record_view.php?id=' . $rid . '">' . $rid . '</a>' . $rzHtml;
-        if ($rz) return ltrim($rzHtml);
-        return '<span class="sebo-rozet sebo-yok">bizde yok</span>';
-    };
-    $islem = trim(implode(' ', array_filter([trim((string)($b['user_act'] ?? '')), ypl_tarih($b['user_time'] ?? null, true)])));
+    $bos = static fn(string $x): string => trim($x) !== '' ? trim($x) : '—';
+    $al = static fn(string $k): string => trim((string)($b[$k] ?? ''));
+    $islem = trim(implode(' ', array_filter([$al('user_act'), ypl_tarih($b['user_time'] ?? null, true)])));
     $top = $b['toplam'];
-    $nakliye = array_filter([
-        ['Nakliye Şirketi', (string)($b['nakliyatci_ad'] ?? '')],
-        ['Şoför Adı', (string)($b['sofor'] ?? '')],
-        ['Telefon', (string)($b['sofor_tel'] ?? '')],
-        ['Ön Plaka No', (string)($b['plaka'] ?? '')],
-        ['Arka Plaka No', (string)($b['dorse'] ?? '')],
-        ['Şoför Notu', (string)($b['sofor_not'] ?? '')],
-    ], static fn($x) => trim($x[1]) !== '');
+    $tarih = ypl_tarih($b['tarih'] ?? null);
+    $kod = $al('cari_kod');
+    $depo = $al('depo_ad');
+    $sube = $al('sube_ad');
+    $subeAyri = $sube !== '' && $depo !== '' && $sube !== $depo;
+    $ust = [
+        [['Firma', $al('cari_ad')], ['Nakliye Şirketi', $al('nakliyatci_ad')]],
+        [['Tarih', $tarih], ['Şoför', $al('sofor')]],
+        [['Parti No', $al('parti_no')], ['Telefon', $al('sofor_tel')]],
+        [['Belge No', (string)ypl_tam($b['belge_no'] ?? null)], ['Ön Plaka', $al('plaka')]],
+        [[$subeAyri ? 'Depo / Şube' : 'Depo', $subeAyri ? $depo . ' / ' . $sube : ($depo !== '' ? $depo : $sube)], ['Arka Plaka', $al('dorse')]],
+    ];
+    $notlar = array_filter([['Açıklama', $al('aciklama')], ['Açıklama 2', $al('aciklama2')], ['Şoför Notu', $al('sofor_not')]], static fn(array $x): bool => $x[1] !== '');
+    $kutular = [['Palet', (string)(int)$top['palet'], 'adet'], ['Kasa', $n0($top['adet']), 'adet'], ['Brüt KG', $n0($top['darali']), 'kg'], ['Dara KG', $n0($top['dara']), 'kg'], ['Net KG', $n0($top['safi']), 'kg']];
+    // Sağ sütun: ürün → kasa + net, kasa cinsi → kasa, palet tipi → palet (karışık palet tek palet sayılır)
+    $urun = $kasa = $tip = $sayilan = [];
+    foreach ($b['satirlar'] as $s) {
+        $u = $bos((string)$s['stok_ad']);
+        $urun[$u] ??= [0.0, 0.0];
+        $urun[$u][0] += (float)($s['adet'] ?? 0);
+        $urun[$u][1] += (float)($s['safi'] ?? 0);
+        $k = $bos((string)$s['ambalaj_ad']);
+        $kasa[$k] = ($kasa[$k] ?? 0.0) + (float)($s['adet'] ?? 0);
+        $pf = (int)($s['paletfisi_ref'] ?? 0);
+        if ($pf > 0 && isset($sayilan[$pf])) continue;
+        $sayilan[$pf] = true;
+        $t = $bos((string)$s['palet_ad']);
+        $tip[$t] = ($tip[$t] ?? 0) + 1;
+    }
+    $aciklamaVar = array_filter($b['satirlar'], static fn(array $s): bool => trim((string)($s['aciklama'] ?? '')) !== '') !== [];
+    $sec = static fn(array $s): string => $duzenle && (int)($s['palet_id'] ?? 0) > 0 ? ' data-palet-sec="' . (int)$s['palet_id'] . '" title="Palet fişini düzenle"' : '';
+    $duz = 'ypl_duzeltildi';
     ?>
 <section class="print-sheet view-sheet rv-sebo" data-sebo-ref="<?= $ref ?>">
 
@@ -120,43 +236,31 @@ function ysg_govde(array $b): void
 <div class="flash flash-error"><?= (int)($b['silindi'] ?? 0) === 1 ? 'Bu araç yüklemesi SEBO\'da silinmiş.' : 'Bu araç yüklemesi SEBO\'da iptal edilmiş.' ?></div>
 <?php endif; ?>
 
-<div class="view-hdr-card">
-    <div class="view-hdr-main">
-        <div class="view-hdr-firma"><?= h($bos((string)($b['cari_ad'] ?? ''))) ?></div>
-        <div class="view-hdr-parti">Parti No: <strong><?= h($bos((string)($b['parti_no'] ?? ''))) ?></strong></div>
+<div class="ysg-ust">
+    <div class="ysg-bas">
+        <div>
+            <div class="ysg-marka">ASYA FRESH</div>
+            <div class="ysg-alt-bas">YÜKLEME PLANI</div>
+        </div>
+        <div class="ysg-bas-sag"><strong><?= h($bos($tarih)) ?></strong><span>Parti: <?= h($bos($al('parti_no'))) ?></span></div>
     </div>
-    <div class="view-hdr-meta">
-        <div><span>SEBO Belge No:</span> <?= h($bos(ypl_tam($b['belge_no'] ?? null))) ?> · <span>Ref:</span> <?= $ref ?></div>
-        <?php if ($islem !== ''): ?><div><span>SEBO işlem:</span> <?= h($islem) ?><?= ($b['kullanici_ad'] ?? '') !== '' ? ' · ' . h((string)$b['kullanici_ad']) : '' ?></div><?php endif; ?>
+    <dl class="ysg-bilgi">
+        <?php foreach ($ust as $satir): foreach ($satir as $sag => [$l, $v]): ?>
+        <div<?= $sag ? ' class="ysg-sag"' : '' ?>><dt><?= h($l) ?></dt><dd><?= h($bos($v)) ?><?= $l === 'Firma' && $kod !== '' ? ' <span class="ysg-kod">' . h($kod) . '</span>' : '' ?></dd></div>
+        <?php endforeach; endforeach; ?>
+        <?php foreach ($notlar as [$l, $v]): ?>
+        <div class="ysg-genis"><dt><?= h($l) ?></dt><dd class="rv-notlar"><?= nl2br(h($v)) ?></dd></div>
+        <?php endforeach; ?>
+    </dl>
+    <div class="ysg-kutular">
+        <?php foreach ($kutular as [$l, $v, $br]): ?>
+        <div class="ysg-kutu<?= $l === 'Net KG' ? ' ysg-kutu-net' : '' ?>"><span><?= h($l) ?></span><strong><?= h($v) ?></strong><small><?= $br ?></small></div>
+        <?php endforeach; ?>
     </div>
+    <div class="ysg-ust-alt">Ref <?= $ref ?><?php if ($islem !== ''): ?> · son işlem <?= h($islem) ?><?= ($b['kullanici_ad'] ?? '') !== '' ? ' · ' . h((string)$b['kullanici_ad']) : '' ?><?php endif; ?></div>
 </div>
 
-<div class="view-info-cols<?= $nakliye ? '' : ' view-info-cols-single' ?>">
-    <div class="view-info-col">
-        <h3 class="section-title">Genel Bilgiler</h3>
-        <div class="info-grid">
-            <div><span class="lbl">Tarih</span><strong><?= h($bos(ypl_tarih($b['tarih'] ?? null))) ?></strong></div>
-            <div><span class="lbl">Belge No</span><strong><?= h($bos(ypl_tam($b['belge_no'] ?? null))) ?></strong></div>
-            <div><span class="lbl">Firma Kodu</span><strong><?= h($bos((string)($b['cari_kod'] ?? ''))) ?></strong></div>
-            <div><span class="lbl">Ürün</span><strong><?= h($bos((string)($b['urun_ad'] ?? ''))) ?></strong></div>
-            <div><span class="lbl">Depo</span><strong><?= h($bos((string)($b['depo_ad'] ?? ''))) ?></strong></div>
-            <?php if (($b['sube_ad'] ?? '') !== ''): ?><div><span class="lbl">Şube</span><strong><?= h((string)$b['sube_ad']) ?></strong></div><?php endif; ?>
-            <div class="span-2"><span class="lbl">Açıklama</span><strong><?= h($bos((string)($b['aciklama'] ?? ''))) ?></strong></div>
-            <?php if (trim((string)($b['aciklama2'] ?? '')) !== ''): ?><div class="span-2"><span class="lbl">Açıklama 2</span><strong><?= h((string)$b['aciklama2']) ?></strong></div><?php endif; ?>
-            <?php if (trim((string)($b['notlar'] ?? '')) !== ''): ?><div class="span-2"><span class="lbl">Not</span><strong class="rv-notlar"><?= nl2br(h(trim((string)$b['notlar']))) ?></strong></div><?php endif; ?>
-        </div>
-    </div>
-    <?php if ($nakliye): ?>
-    <div class="view-info-col">
-        <h3 class="section-title">Nakliye Bilgileri</h3>
-        <div class="info-grid">
-            <?php foreach ($nakliye as [$l, $v]): ?><div><span class="lbl"><?= h($l) ?></span><strong><?= h($v) ?></strong></div><?php endforeach; ?>
-        </div>
-    </div>
-    <?php endif; ?>
-</div>
-
-<h3 class="section-title">Yükleme Planı <span class="muted" style="font-weight:400;font-size:.8rem">· palet fişi <?= (int)($b['pf_bizde_say'] ?? 0) ?> / <?= (int)($b['pf_say'] ?? 0) ?> bizde eşleşti</span></h3>
+<h3 class="section-title">Yükleme Planı</h3>
 
 <div class="rv-layout">
 <div class="rv-pallet-col">
@@ -165,72 +269,53 @@ function ysg_govde(array $b): void
     <table class="print-table view-table rv-sebo-tablo">
         <thead>
         <tr>
-            <th class="num">Palet No</th>
-            <th>Palet Fişi (SEBO)</th>
-            <th>Bizdeki Palet Fişi</th>
+            <th class="center">Palet No</th>
+            <th>Palet Fişi</th>
             <th>Ürün</th>
             <th>Kasa Cinsi</th>
             <th>Palet Tipi</th>
             <th class="num">Kasa Adeti</th>
             <th class="num">Brüt KG</th>
-            <th class="num">Palet Darası</th>
-            <th class="num">Kasa Darası</th>
             <th class="num">Dara KG</th>
             <th class="num">Net KG</th>
-            <th>Açıklama</th>
+            <?php if ($aciklamaVar): ?><th>Açıklama</th><?php endif; ?>
         </tr>
         </thead>
         <tbody>
         <?php if (!$b['satirlar']): ?>
-            <tr><td colspan="13" class="muted center">Bu araç yüklemesinde palet satırı yok.</td></tr>
+            <tr><td colspan="9" class="muted center">Bu araç yüklemesinde palet satırı yok.</td></tr>
         <?php endif; ?>
-        <?php foreach ($b['satirlar'] as $s): $pf = (int)($s['paletfisi_ref'] ?? 0); ?>
-            <tr>
-                <td class="num"><?= h((string)($s['satir_no'] ?? '')) ?></td>
-                <td><?= $pf > 0 ? h((string)($s['pf_belge_no'] ?? ('ref ' . $pf))) : '—' ?></td>
-                <td><?= $bizde($s) ?></td>
+        <?php foreach ($b['satirlar'] as $s): ?>
+            <tr<?= $sec($s) ?>>
+                <td class="center"><?= h((string)($s['satir_no'] ?? '')) ?></td>
+                <td class="ysg-fis"><?= ypl_palet_fisi_hucre($s) . $duz($s) ?></td>
                 <td><?= h((string)$s['stok_ad']) ?></td>
                 <td><?= h((string)$s['ambalaj_ad']) ?></td>
                 <td><?= h((string)$s['palet_ad']) ?></td>
                 <td class="num"><?= h($n0($s['adet'] ?? 0)) ?></td>
                 <td class="num"><?= h($n0($s['darali'] ?? 0)) ?></td>
-                <td class="num"><?= h(number_format((float)($s['plt_dara'] ?? 0), 2, ',', '.')) ?></td>
-                <td class="num"><?= h(number_format((float)($s['amb_dara'] ?? 0), 2, ',', '.')) ?></td>
                 <td class="num"><?= h($n0($s['dara'] ?? 0)) ?></td>
                 <td class="num strong"><?= h($n0($s['safi'] ?? 0)) ?></td>
-                <td><?= h((string)($s['aciklama'] ?? '')) ?></td>
+                <?php if ($aciklamaVar): ?><td><?= h((string)($s['aciklama'] ?? '')) ?></td><?php endif; ?>
             </tr>
         <?php endforeach; ?>
         </tbody>
-        <tfoot>
-        <tr class="totals-row">
-            <td class="right strong" colspan="5">TOPLAM</td>
-            <td class="num strong"><?= (int)$top['palet'] ?> palet</td>
-            <td class="num strong"><?= h($n0($top['adet'])) ?></td>
-            <td class="num strong"><?= h($n0($top['darali'])) ?></td>
-            <td colspan="2"></td>
-            <td class="num strong tot-orange"><?= h($n0($top['dara'])) ?></td>
-            <td class="num strong tot-orange"><?= h($n0($top['safi'])) ?></td>
-            <td></td>
-        </tr>
-        </tfoot>
     </table>
 </div>
 
 <div class="view-cards mobile-only">
     <?php if (!$b['satirlar']): ?><p class="muted">Bu araç yüklemesinde palet satırı yok.</p><?php endif; ?>
-    <?php foreach ($b['satirlar'] as $s): $pf = (int)($s['paletfisi_ref'] ?? 0); ?>
-        <div class="view-card">
+    <?php foreach ($b['satirlar'] as $s): ?>
+        <div class="view-card"<?= $sec($s) ?>>
             <div class="vc-head">
                 <div class="vc-no">Palet <?= h((string)($s['satir_no'] ?? '')) ?></div>
-                <div class="vc-kasa"><?= h($n0($s['adet'] ?? 0)) ?> adet</div>
+                <div class="vc-kasa"><?= h($n0($s['adet'] ?? 0)) ?> kasa</div>
             </div>
             <div class="vc-grid">
+                <div><span>Palet Fişi</span><strong class="ysg-fis"><?= ypl_palet_fisi_hucre($s) . $duz($s) ?></strong></div>
                 <div><span>Ürün</span><strong><?= h($bos((string)$s['stok_ad'])) ?></strong></div>
                 <div><span>Kasa Cinsi</span><strong><?= h($bos((string)$s['ambalaj_ad'])) ?></strong></div>
                 <div><span>Palet Tipi</span><strong><?= h($bos((string)$s['palet_ad'])) ?></strong></div>
-                <div><span>Palet Fişi</span><strong><?= $pf > 0 ? h((string)($s['pf_belge_no'] ?? ('ref ' . $pf))) : '—' ?></strong></div>
-                <div class="span-2"><span>Bizdeki Palet Fişi</span><strong><?= $bizde($s) ?></strong></div>
                 <?php if (trim((string)($s['aciklama'] ?? '')) !== ''): ?><div class="span-2"><span>Açıklama</span><strong><?= h((string)$s['aciklama']) ?></strong></div><?php endif; ?>
             </div>
             <div class="vc-totals">
@@ -240,37 +325,28 @@ function ysg_govde(array $b): void
             </div>
         </div>
     <?php endforeach; ?>
-    <div class="totals view-totals-mobile">
-        <div><span>Palet Sayısı</span><strong><?= (int)$top['palet'] ?></strong></div>
-        <div><span>Kasa Adeti</span><strong><?= h($n0($top['adet'])) ?></strong></div>
-        <div><span>Brüt KG</span><strong><?= h($n0($top['darali'])) ?></strong></div>
-        <div class="tot-orange"><span>Dara KG</span><strong><?= h($n0($top['dara'])) ?></strong></div>
-        <div class="tot-orange"><span>Net KG</span><strong class="strong"><?= h($n0($top['safi'])) ?></strong></div>
-    </div>
 </div>
 </div><!-- /.rv-pallet-col -->
 
+<?php if ($b['satirlar']): ?>
 <div class="rv-materials-col">
-    <?php if ($b['ozet']): ?>
-    <div class="rv-mat-section">
-        <div class="rv-mat-section-title">Ürün / Kasa Cinsi Özeti</div>
-        <?php foreach ($b['ozet'] as $o): ?>
-        <div class="rv-mat-item">
-            <div class="rv-mat-name"><?= h($bos((string)$o['urun'])) ?><?= $o['ambalaj'] !== '' ? ' · ' . h((string)$o['ambalaj']) : '' ?></div>
-            <div class="rv-mat-meta"><?= (int)$o['palet'] ?> palet · <?= h($n0($o['adet'])) ?> kasa · brüt <?= h($n0($o['darali'])) ?> · dara <?= h($n0($o['dara'])) ?> · net <?= h($n0($o['safi'])) ?></div>
-        </div>
-        <?php endforeach; ?>
-    </div>
-    <?php endif; ?>
-    <div class="rv-mat-section">
-        <div class="rv-mat-section-title">Toplam</div>
-        <div class="rv-mat-row"><span>Palet Sayısı</span><strong><?= (int)$top['palet'] ?></strong></div>
-        <div class="rv-mat-row"><span>Kasa Adeti</span><strong><?= h($n0($top['adet'])) ?></strong></div>
-        <div class="rv-mat-row"><span>Brüt KG</span><strong><?= h($n0($top['darali'])) ?></strong></div>
-        <div class="rv-mat-row"><span>Dara KG</span><strong><?= h($n0($top['dara'])) ?></strong></div>
-        <div class="rv-mat-row rv-mat-total"><span>Net KG</span><strong><?= h($n0($top['safi'])) ?></strong></div>
-    </div>
+    <div class="ysg-ozet-bas">Ürün Cinsi</div>
+    <table class="data-table ysg-ozet" data-tablo="urun">
+        <thead><tr><th>Ürün</th><th class="num">Kasa</th><th class="num">Net KG</th></tr></thead>
+        <tbody><?php foreach ($urun as $ad => [$a, $n]): ?><tr><td><?= h((string)$ad) ?></td><td class="num"><?= h($n0($a)) ?></td><td class="num"><?= h($n0($n)) ?></td></tr><?php endforeach; ?></tbody>
+    </table>
+    <div class="ysg-ozet-bas">Kasa Cinsi</div>
+    <table class="data-table ysg-ozet">
+        <thead><tr><th>Kasa Cinsi</th><th class="num">Adet</th></tr></thead>
+        <tbody><?php foreach ($kasa as $ad => $a): ?><tr><td><?= h((string)$ad) ?></td><td class="num"><?= h($n0($a)) ?></td></tr><?php endforeach; ?></tbody>
+    </table>
+    <div class="ysg-ozet-bas">Palet Tipi</div>
+    <table class="data-table ysg-ozet">
+        <thead><tr><th>Palet Tipi</th><th class="num">Adet</th></tr></thead>
+        <tbody><?php foreach ($tip as $ad => $a): ?><tr><td><?= h((string)$ad) ?></td><td class="num"><?= (int)$a ?></td></tr><?php endforeach; ?></tbody>
+    </table>
 </div>
+<?php endif; ?>
 </div><!-- /.rv-layout -->
 </section>
 <?php

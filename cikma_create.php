@@ -124,11 +124,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   . ($has_pal_cesit ? ", :ucs" : "")
                   . ", :dp, :sn)"
             );
-            $st_m = $pdo->prepare(
-                "INSERT INTO pallet_materials
-                 (loading_pallet_id, material_id, quantity, total_dara_kg)
-                 VALUES (:p, :m, :q, :t)"
-            );
+            require_once __DIR__ . '/config/yukleme_stok_kopru.php';
+            $_pm_stok_var = yukleme_stok_sarf_kolon_var($pdo);
+            $_pm_stok_map = [];
+            if ($_pm_stok_var) {
+                $_pm_mids = [];
+                foreach ($computed as $p) foreach ($p['materials'] as $m) $_pm_mids[] = (int)$m['material_id'];
+                $_pm_stok_map = yukleme_stok_material_id_esle($pdo, $_pm_mids);
+            }
+            $st_m = $_pm_stok_var
+                ? $pdo->prepare(
+                    "INSERT INTO pallet_materials
+                     (loading_pallet_id, material_id, stok_kart_id, quantity, total_dara_kg)
+                     VALUES (:p, :m, :sk, :q, :t)"
+                )
+                : $pdo->prepare(
+                    "INSERT INTO pallet_materials
+                     (loading_pallet_id, material_id, quantity, total_dara_kg)
+                     VALUES (:p, :m, :q, :t)"
+                );
 
             foreach ($computed as $i => $p) {
                 $p_params = [
@@ -151,12 +165,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $st_p->execute($p_params);
                 $pid = (int)$pdo->lastInsertId();
                 foreach ($p['materials'] as $m) {
-                    $st_m->execute([
+                    $mp = [
                         ':p' => $pid,
                         ':m' => $m['material_id'],
                         ':q' => $m['quantity'],
                         ':t' => $m['total_dara_kg'],
-                    ]);
+                    ];
+                    if ($_pm_stok_var) $mp[':sk'] = $_pm_stok_map[(int)$m['material_id']] ?? null;
+                    $st_m->execute($mp);
                 }
             }
 

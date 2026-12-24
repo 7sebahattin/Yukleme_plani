@@ -121,6 +121,8 @@ function role_content_catalog(): array {
             ],
             'İşlemler' => [
                 'ui.hks.gonder'         => $i('HKS’ye bildirim gönder', 'dugme', 'hks.create', false, 'Geri alınamaz ve rüsum doğurur. Kapalıyken kullanıcı taslak hazırlar ama gönderemez.'),
+                // v699 (varsayılan KAPALI: since = 0, sürüm artmaz). Kapı: halkayit/api.php hks_eylem_kapisi (Düzenle + bu anahtar).
+                'ui.hks.belirsiz_gonderildi' => $i('Belirsiz gönderimi “Gönderildi say”', 'dugme', 'hks.edit', false, 'Bağlantı kopunca sonucu bilinmeyen bildirimi, HKS’te bulunan künyelerle Gönderilenler’e yazar ve taslağı kapatır.', 0),
                 'ui.hks.taslak_kopyala' => $i('Taslağı kopyala / başka firmaya kopyala', 'dugme', 'hks.create'),
                 'ui.hks.tekrar_gonder'  => $i('Gönderileni tekrar gönder (formu doldur)', 'dugme', 'hks.create'),
                 'ui.hks.kisi_havuzu'    => $i('Kişi Havuzu’nu yönet', 'dugme', ['hks.create', 'hks.edit', 'hks.delete']),
@@ -136,6 +138,7 @@ function role_content_catalog(): array {
         'muhasebe_sebo' => [   // v654: SEBO sayfaları kendi menü grubunda (Roller satırı muhasebe_sebo)
             'SEBO Gönderim' => [
                 'ui.sebo.gonder' => $i('SEBO\'ya gönder · kuyruktan geri al · inceleme sonucunu onayla', 'dugme', 'muhasebe.sebo_gonderim.read', false, 'Taslak palet fişini köprü ajanıyla SEBO veritabanına YAZDIRIR. Gönderim anahtarı yönetici tarafından açık olmalı; kullanıcının SEBO karşılığı eşlenmiş olmalı. Varsayılan kapalı.', 0),
+                'ui.sebo.duzelt' => $i('SEBO kaydını buradan düzelt (araç yüklemesi: Genel Bilgiler ve Nakliye Bilgileri)', 'dugme', 'muhasebe.sebo_yukleme_fisleri.read', false, 'Kayıt Düzenle ekranında kaydedilen değişiklik köprü ajanıyla SEBO veritabanına kendiliğinden YAZILIR. Düzeltme anahtarı yönetici tarafından açık olmalı; kullanıcının SEBO karşılığı eşlenmiş olmalı. Varsayılan kapalı.', 0),
                 'ui.sebo.yukleme_gonder' => $i('Araç yüklemesini SEBO\'ya gönder · kuyruktan geri al · inceleme sonucunu onayla', 'dugme', 'muhasebe.sebo_gonderim.read', false, 'Seçilen SEBO palet fişlerinden araç yükleme taslağını köprü ajanıyla SEBO veritabanına YAZDIRIR (IHRACATYUKLEME). Araç yükleme gönderim anahtarı yönetici tarafından açık olmalı; kullanıcının SEBO karşılığı eşlenmiş olmalı. Varsayılan kapalı.', 0),
             ],
             'SEBO Eşleme' => [

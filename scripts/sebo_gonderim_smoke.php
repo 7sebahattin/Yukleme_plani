@@ -163,14 +163,14 @@ $istek = static function (array $veri) use ($db, $anahtar): array {
     return sebo_kopru_istek($db, ['x-sebo-zaman' => (string)$z, 'x-sebo-sayac' => (string)$sayac, 'x-sebo-imza' => sebo_kopru_imza($anahtar, $z, $sayac, $govde)], $govde, $z, '127.0.0.1');
 };
 sebo_kopru_durum_ayarla($db, 'calis', false, 1);
-$nb = $istek(['islem' => 'nabiz', 'surum' => '1.3.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH.FDB']]);
+$nb = $istek(['islem' => 'nabiz', 'surum' => '1.16.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH.FDB']]);
 ok('nabız: gönderim bilgisi (açık, hedef, 1 bekleyen); ajanın bağlı db adı saklanır', $nb['kod'] === 200 && $nb['yanit']['gonderim']['acik'] === true && $nb['yanit']['gonderim']['hedef_db'] === 'ASYAFRESH_TEST.FDB'
     && $nb['yanit']['gonderim']['bekleyen'] === 1 && sebo_gonderim_ajan_db($db) === 'ASYAFRESH.FDB', json_encode($nb['yanit']['gonderim'] ?? null));
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH.FDB']);
 ok('KİLİT: ajan CANLI SEBO\'ya bağlıyken (db ≠ hedef) iş verilmez', $al['kod'] === 200 && $al['yanit']['isler'] === [] && $al['yanit']['neden'] === 'hedef_db' && sebo_gonderim_is($db, $is1)['durum'] === SeboIsDurumu::KUYRUKTA);
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH_TEST.FDB']);
 ok('KİLİT: istek db\'si hedefle aynı ama nabızdaki db farklı → yine verilmez', $al['yanit']['isler'] === [] && $al['yanit']['neden'] === 'hedef_db');
-$istek(['islem' => 'nabiz', 'surum' => '1.3.0', 'durum' => ['fb' => 'tamam', 'db' => 'asyafresh_test.fdb']]);
+$istek(['islem' => 'nabiz', 'surum' => '1.16.0', 'durum' => ['fb' => 'tamam', 'db' => 'asyafresh_test.fdb']]);
 sebo_gonderim_ayar_kaydet($db, ['acik' => '0'], 1);
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH_TEST.FDB']);
 ok('KİLİT: anahtar kapalıyken iş verilmez (neden kapali)', $al['yanit']['isler'] === [] && $al['yanit']['neden'] === 'kapali');
@@ -359,6 +359,8 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     $ddl = "CREATE DATABASE '$fdb' DEFAULT CHARACTER SET WIN1254;\nCREATE GENERATOR GEN_IHRACATPALET;\nCREATE GENERATOR GEN_IHRACATPALETDETAY;\nCREATE GENERATOR GEN_GUNCE_ID;\n"
         . "SET GENERATOR GEN_IHRACATPALET TO 12073;\nSET GENERATOR GEN_IHRACATPALETDETAY TO 12110;\nSET GENERATOR GEN_GUNCE_ID TO 500;\n"
         . "CREATE TABLE GUNCE (REF INTEGER NOT NULL PRIMARY KEY, BELGE_TIPI VARCHAR(4), BELGE_REF INTEGER, USER_NAME CHAR(10), USER_ACT CHAR(10), USER_TIME TIMESTAMP);\n"
+        . "CREATE TABLE PARAMS (REF INTEGER NOT NULL PRIMARY KEY, ADI VARCHAR(40), SUBE SMALLINT, DEGER VARCHAR(100));\n"
+        . "INSERT INTO PARAMS VALUES (1, 'PALET_FISI_NO', 1, '11727');\nINSERT INTO PARAMS VALUES (2, 'PALET_FISI_NO', 7, '1');\nCOMMIT;\n"
         . "CREATE TABLE IHRACATPALET (REF INTEGER NOT NULL PRIMARY KEY, TARIH DATE, BELGE_NO NUMERIC(6,0), PARTI_NO VARCHAR(20),"
         . " CARI_REF INTEGER, PALET_REF INTEGER, PLT_DARA NUMERIC(12,4), ACIKLAMA VARCHAR(80), YUKLEME_REF INTEGER, SUBE_REF INTEGER,"
         . " USER_NAME CHAR(10), USER_ACT CHAR(10), USER_TIME TIMESTAMP, TRN_SUBE_REF INTEGER, ACIKLAMA2 VARCHAR(80));\n"
@@ -412,7 +414,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     $loglar = [];
     $ajan = new KopruAjani($anahtar, $kaynak, $tasima, new AjanDurum($durumDosyasi), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
         SeboPaletYazici::dbAdi($fbAyar), static fn(): SeboPaletYazici => new SeboPaletYazici($fbAyar));
-    ok('ajan sürümü 1.15.0, bağlı db adı yalnız dosya adı', SEBO_AJAN_SURUM === '1.15.0' && SeboPaletYazici::dbAdi($fbAyar) === 'SEBO_DENEME.FDB');
+    ok('ajan sürümü 1.16.0, bağlı db adı yalnız dosya adı', SEBO_AJAN_SURUM === '1.16.0' && SeboPaletYazici::dbAdi($fbAyar) === 'SEBO_DENEME.FDB');
 
     // Önceki bölümlerden kalan bekleyen işleri temizle; yeni, gerçek içerikli fiş.
     $sql("UPDATE sebo_sync_jobs SET durum = 'iptal' WHERE durum IN ('kuyrukta', 'tekrar_dene')");

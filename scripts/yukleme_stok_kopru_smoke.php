@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/yukleme_stok_kopru_smoke.php — v697: Yükleme / Palet Fişi → Stok Kartları Köprüsü testi
+// scripts/yukleme_stok_kopru_smoke.php — v705: Yükleme / Palet Fişi → Stok Kartları Köprüsü testi
 //   php scripts/yukleme_stok_kopru_smoke.php     → çıkış kodu 0 = hepsi geçti
 // Bellek içi SQLite + gerçek stok_core.php (stok_fis_kaydet / stok_fis_iptal). Canlı DB'ye DOKUNMAZ.
 // Kapsam:
@@ -195,6 +195,41 @@ ok('cost_link_materials: yeni kasa_stok_id (120) ve palet_stok_id (2) okundu',
     in_array("KASA 6'LI PLASTİK", $clNames, true) && (float)($clQtys["KASA 6'LI PLASTİK"] ?? 0) === 120.0
     && in_array('EURO PALET', $clNames, true) && (float)($clQtys['EURO PALET'] ?? 0) === 2.0,
     json_encode($cl, JSON_UNESCAPED_UNICODE));
+
+echo "\n=== 8. yukleme_stok_material_id_esle() + ypsf_yaz() stok_kart_id koruması (v700/v705) ===\n";
+$esle = yukleme_stok_material_id_esle($db, [50, 51, 999]);
+ok('yukleme_stok_material_id_esle: ad eşleşen malzemeler stok_kart_id döner',
+    ($esle[50] ?? null) === $SAPKA && ($esle[51] ?? null) === $ETIKET && !isset($esle[999]),
+    json_encode($esle));
+
+// ypsf_yaz() yukleme_palet_kaydet.php (v700) ve record_edit.php (SEBO) tarafından kullanılır:
+// pallet_materials yeniden yazılırken mevcut stok_kart_id korunmalı, yeni eklenenler adla eşlenmelidir.
+$db->exec("ALTER TABLE loading_pallets ADD COLUMN urun_cesidi TEXT DEFAULT ''");
+$db->exec("INSERT INTO material_definitions (id, type, name, is_active) VALUES (53, 'etiket', 'STOK KARTI OLMAYAN', 1)");
+// Palet 1001 üzerinde 50 (SAPKA) + 51 (ETIKET, adla eşleşecek) + 53 (eşleşmeyecek → NULL) yaz:
+$ypsfSrc = (string)file_get_contents($ROOT . '/config/yp_sebo_form.php');
+$ypsfSrc = preg_replace('/^<\?php\s*/', '', $ypsfSrc);
+$ypsfSrc = preg_replace('/^\s*declare\(strict_types=1\);\s*$/m', '', $ypsfSrc);
+$ypsfSrc = preg_replace('/^\s*require_once\b[^\n]*$/m', '', $ypsfSrc);
+eval($ypsfSrc);
+$degKayit = ypsf_yaz($db, [[
+    'degisti' => true, 'id' => 1001, 'loading_record_id' => 101,
+    'kasa_adeti' => 80, 'brut_kg' => 500.0, 'dara_kg' => 50.0, 'net_kg' => 450.0,
+    'kasa_stok_id' => $KASA, 'palet_stok_id' => $PALET,
+    'urun_cinsi' => 'DOMATES', 'urun_cesidi' => '', 'size' => '', 'depo' => 'Merkez Depo', 'islendi' => 0,
+    'materials' => [
+        ['material_id' => 50, 'quantity' => 2.0, 'total_dara_kg' => 0.0],
+        ['material_id' => 51, 'quantity' => 1.0, 'total_dara_kg' => 0.0],
+        ['material_id' => 53, 'quantity' => 1.0, 'total_dara_kg' => 0.0],
+    ],
+]]);
+$pmSatir = [];
+foreach ($db->query('SELECT material_id, stok_kart_id FROM pallet_materials WHERE loading_pallet_id = 1001')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+    $pmSatir[(int)$r['material_id']] = $r['stok_kart_id'] === null ? null : (int)$r['stok_kart_id'];
+}
+ok('ypsf_yaz: pallet_materials.stok_kart_id korundu/eşlendi (50→SAPKA, 51→ETIKET, 53→null)',
+    $degKayit === [101] && ($pmSatir[50] ?? -1) === $SAPKA && ($pmSatir[51] ?? -1) === $ETIKET && array_key_exists(53, $pmSatir) && $pmSatir[53] === null,
+    json_encode($pmSatir));
 
 echo "\n$pass geçti, $fail kaldı\n";
 exit($fail > 0 ? 1 : 0);

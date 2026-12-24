@@ -165,7 +165,7 @@ $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_vie
 ok('Kayıt Görünümü: Ürün / Kasa Cinsi Özeti ve Toplam (2 fiş, 4 palet, 240 kasa)', $g['kod'] === 200 && str_contains((string)$g['govde'], 'Ürün / Kasa Cinsi Özeti') && str_contains((string)$g['govde'], 'Palet Fişi'), (string)$g['hata'] . mb_substr(strip_tags((string)$g['govde']), -1500));
 $rd = (string)file_get_contents($ROOT . '/record_delete.php');
 ok('record_delete: bağlı fişi olan başlık ve yüklemedeki fiş silinmez', str_contains($rd, 'yy_palet_kayitlari') && str_contains($rd, 'yy_fis_yuklemesi'));
-ok('record_delete: fatura kilidi + boş başlığın işaret satırı da kalkar', str_contains($rd, 'syk_fatura_kilidi') && str_contains($rd, "DELETE FROM `' . YY_KAYIT"));
+ok('record_delete: boş başlığın işaret satırı da kalkar', str_contains($rd, "DELETE FROM `' . YY_KAYIT"));
 $db->exec("INSERT INTO loading_records (type, tarih, firma, parti_no) VALUES ('yukleme', '2026-12-21', 'BOŞ', 'B-1')");
 $bos = (int)$db->lastInsertId();
 yy_baslik_ac($db, $bos, null);
@@ -178,33 +178,23 @@ ok('record_edit: çıkarılan fişlerin deposu da yetkiye bakılır', str_contai
 $pf = (string)file_get_contents($ROOT . '/palet_fisleri.php');
 ok('Palet Fişleri: yüklemedeki fiş silinmez', str_contains($pf, 'yy_fis_yuklemesi'));
 
-echo "\n=== 7. İhracat faturası kilidi ===\n";
-ok('SEBO REF yokken kilit yok', !syk_fatura_kilidi($db, $y1));
+echo "\n=== 7. Fatura kesilse de yükleme düzenlenir (v697: kilit kaldırıldı, GİB Logo'dan) ===\n";
 $db->exec("UPDATE yerel_yukleme_kayit SET sebo_ref = 7777 WHERE loading_record_id = $y1");
 $db->exec("INSERT INTO sebo_yukleme_fisleri (sebo_ref, ftr_ref, silindi) VALUES (7777, 8888, 0)");
-ok('yüklemeye fatura no yazıldı ama fatura aynada yok → kilit yok', !syk_fatura_kilidi($db, $y1));
 $db->exec("INSERT INTO sebo_ihracat_faturalari (sebo_ref, silindi) VALUES (8888, 0)");
-ok('fatura kesildi (maliyet satırı olmadan da) → kilitli', syk_fatura_kilidi($db, $y1));
-$db->exec("UPDATE sebo_ihracat_faturalari SET iptal = 1 WHERE sebo_ref = 8888");
-ok('fatura iptal → kilit kalkar', !syk_fatura_kilidi($db, $y1));
-$db->exec("UPDATE sebo_ihracat_faturalari SET iptal = 0, silindi = 1 WHERE sebo_ref = 8888");
-ok('fatura silindi → kilit kalkar', !syk_fatura_kilidi($db, $y1));
-$db->exec("UPDATE sebo_yukleme_fisleri SET ftr_ref = NULL WHERE sebo_ref = 7777");
-$db->exec("INSERT INTO sebo_ihracat_faturalari (sebo_ref, silindi) VALUES (8889, 0)");
-$db->exec("INSERT INTO sebo_ihracat_fatura_detaylari (sebo_ref, belge_ref, yukleme_ref) VALUES (1, 8889, 7777)");
-ok('fatura detayındaki yükleme REF\'iyle bağlı fatura → kilitli', syk_fatura_kilidi($db, $y1));
+$db->exec("INSERT INTO sebo_ihracat_fatura_detaylari (sebo_ref, belge_ref, yukleme_ref) VALUES (1, 8888, 7777)");
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'get' => ['id' => (string)$y1], 'perms' => $_yt]);
-ok('kilitli yükleme Düzenle\'ye girmez', in_array($g['kod'], [301, 302, 303], true) || preg_grep('/record_view\.php\?id=' . $y1 . '/', (array)$g['basliklar']), $g['kod'] . json_encode($g['basliklar']));
-$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_delete.php', 'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$y1], 'perms' => array_merge($_yt, ['records.delete', 'records.unlock'])]);
-ok('faturası kesilmiş yükleme silinmez', $say('loading_records', 'id = ?', [$y1]) === 1);
-ok('Toplu Malzeme: fatura kilidinde yazma reddedilir', str_contains((string)file_get_contents($ROOT . '/api_bulk_material.php'), 'syk_fatura_kilidi(db(), $record_id)'));
+ok('faturası kesilmiş yükleme Düzenle\'de açılır', $g['kod'] === 200 && !preg_grep('/record_view\.php\?id=' . $y1 . '/', (array)$g['basliklar']), $g['kod'] . json_encode($g['basliklar']) . (string)$g['hata']);
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$y1], 'perms' => $_yt]);
-ok('Kayıt Görünümü\'nde Düzenle yok, kilit notu var', !str_contains((string)$g['govde'], 'record_edit.php?id=' . $y1) && str_contains((string)$g['govde'], 'ihracat faturası kesildi'));
+ok('Kayıt Görünümü\'nde Düzenle var, kilit notu yok', str_contains((string)$g['govde'], 'record_edit.php?id=' . $y1) && !str_contains((string)$g['govde'], 'ihracat faturası kesildi'));
+$_kod = '';
+foreach (['record_view.php', 'record_edit.php', 'record_delete.php', 'api_bulk_material.php', 'config/sebo_yukleme_kayit.php'] as $_f) $_kod .= (string)file_get_contents($ROOT . '/' . $_f);
+ok('fatura kilidi kodu hiçbir yerde çağrılmıyor', !str_contains($_kod, 'syk_fatura_kilidi') && !str_contains($_kod, 'yukleme_fatura_kilit') && !is_file($ROOT . '/config/yukleme_fatura_kilit.php'));
 
 echo "\n=== 8. Statik ===\n";
 $yy = (string)file_get_contents($ROOT . '/config/yerel_yukleme.php');
 preg_match_all('/DELETE\s+FROM\s+`?(\w+|\'\s*\.\s*YY_\w+\s*\.\s*\')/i', $yy, $_d);
 ok('yerel_yukleme.php: tek DELETE, yalnız bağ satırı', count($_d[0]) === 1 && str_contains($_d[0][0], 'YY_PALET'), json_encode($_d[0]));
-ok('SEBO tablolarına yazma yok', !preg_match('/(INSERT\s+INTO|UPDATE)\s+`?sebo_/i', $yy . (string)file_get_contents($ROOT . '/config/yukleme_fatura_kilit.php')));
+ok('SEBO tablolarına yazma yok', !preg_match('/(INSERT\s+INTO|UPDATE)\s+`?sebo_/i', $yy));
 
 siparis_test_bitir();
