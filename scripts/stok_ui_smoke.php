@@ -132,7 +132,7 @@ ok('detay başlık/meta: ad, kod STK-0001, Ürün, Taze Ürün, 1 kasa = 8 kg, K
 ok('bakiye kutuları: Toplam 14.300 kg · Merkez Depo 7.050 kg · Şube Depo 7.250 kg', str_contains($b, 'data-milli="14300000">14.300 kg') && (bool)preg_match('/Merkez Depo<\/div><div class="st-bk-deger">7\.050 kg/', $b) && (bool)preg_match('/Şube Depo<\/div><div class="st-bk-deger">7\.250 kg/', $b));
 $M = stok_maliyet_durumu($db, $K['Domates (Salkım)']);
 ok('ort. maliyet + değer: DB ile aynı (' . cari_tutar_bicim((int)round($M['ort']), 'TRY') . '/kg)', str_contains($b, h(cari_tutar_bicim((int)round($M['ort']), 'TRY')) . '/kg') && str_contains($b, h(cari_tutar_bicim((int)round(14300 * $M['ort']), 'TRY'))));
-ok('bağımsız defter notu görünür', str_contains($b, 'Bu defter Ürün Stoğu (stok.php) ve Malzeme Stok ekranlarından bağımsızdır.'));
+ok('bağımsız defter notu görünür', str_contains($b, 'Bu defter Ürün Stoğu (stok.php) ekranından bağımsızdır.'));
 $tbl = substr($b, (int)strpos($b, '<table class="data-table st-tablo">'), 20000);
 ok('hareket tablosu: 6 satır (iptal fişi 2 satır dahil), en yeni önce (CKS satış ilk)', substr_count(substr($tbl, 0, (int)strpos($tbl, '</table>')), '<tr data-id=') + substr_count(substr($tbl, 0, (int)strpos($tbl, '</table>')), '<tr class="st-iptal" data-id=') === 6
     && (bool)preg_match('/<tbody><tr data-id="\d+"><td class="st-tar">\d{2}\.11\.\d{4}<\/td><td class="st-fisno"><a href="stok_cikis_fisleri\.php\?id=\d+">CKS-/', $tbl));

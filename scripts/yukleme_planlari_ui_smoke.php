@@ -295,61 +295,19 @@ yp_assert(
     'Req3: assets/app.js palet modal malzeme tablosu kontrollerini bağlıyor'
 );
 
-// In-memory SQLite sync_malzeme_kullanim() testi (palet bazlı + kasa bazlı)
-$TEST_PDO->exec("
-    INSERT INTO material_definitions (id, type, name, unit_dara_kg, is_active) VALUES
-    (1, 'kasa_cinsi',   'H-9 YEŞİL KASA',   1.5, 1),
-    (2, 'palet_tipi',   'İHRACAT PALETİ',  20.0, 1),
-    (3, 'sapka',        'KARTON ŞAPKA',     0.5, 1),
-    (4, 'kasa_etiketi', '30X50 ETİKET',     0.0, 1),
-    (5, 'kenar_kartonu','KENAR KARTONU 50', 0.1, 1);
-");
-$TEST_PDO->exec("
-    INSERT INTO loading_records (id, type, tarih, urun, urun_cesidi) VALUES
-    (100, 'yukleme', '2026-07-10', 'NEKTARİN', 'BIG TOP');
-");
-$TEST_PDO->exec("
-    INSERT INTO loading_pallets
-        (id, loading_record_id, palet_no, kasa_adeti, size, brut_kg, dara_kg, net_kg,
-         kasa_cinsi_id, palet_tipi_id, urun_cinsi, urun_cesidi, depo, sira_no, islendi)
-    VALUES
-        (201, 100, '1', 80, 'AA', 1000, 140, 860, 1, 2, 'NEKTARİN', 'BIG TOP', 'MERKEZ DEPO', 0, 0);
-");
-// 3 = sapka (palet bazlı: qty=2 -> 2), 4 = kasa_etiketi (kasa bazlı: qty=1 * 80 = 80),
-// 5 = kenar_kartonu (isim bazlı kasa: qty=0.5 * 80 = 40)
-$TEST_PDO->exec("
-    INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg) VALUES
-    (201, 3, 2,   0),
-    (201, 4, 1,   0),
-    (201, 5, 0.5, 0);
-");
-
-// İki kez çağırarak idempotency de doğrulanır
-sync_malzeme_kullanim(100);
-sync_malzeme_kullanim(100);
-
-$mvRows = $TEST_PDO->query("
-    SELECT material_id, material_type, movement_type, quantity, depo, source_type, source_id
-    FROM material_stock_movements
-    WHERE source_type = 'loading' AND source_id = 100
-    ORDER BY material_id ASC
-")->fetchAll();
-
-yp_assert_eq(5, count($mvRows), 'Req3: sync_malzeme_kullanim() idempotent 5 hareket üretti (kasa + palet + 3 sarf)');
-$mvByMat = [];
-foreach ($mvRows as $r) {
-    $mvByMat[(int)$r['material_id']] = $r;
-}
-yp_assert_eq('kullanim', $mvByMat[1]['movement_type'] ?? null, 'Req3: kasa hareketi movement_type=kullanim');
-yp_assert_eq(80.0, (float)($mvByMat[1]['quantity'] ?? 0), 'Req3: kasa miktarı kasa_adeti (80)');
-yp_assert_eq('kullanim', $mvByMat[2]['movement_type'] ?? null, 'Req3: palet hareketi movement_type=kullanim');
-yp_assert_eq(1.0, (float)($mvByMat[2]['quantity'] ?? 0), 'Req3: palet miktarı 1');
-yp_assert_eq('kullanim', $mvByMat[3]['movement_type'] ?? null, 'Req3: palet bazlı sarf (sapka) movement_type=kullanim');
-yp_assert_eq(2.0, (float)($mvByMat[3]['quantity'] ?? 0), 'Req3: palet bazlı sarf miktarı doğrudan 2');
-yp_assert_eq('kullanim', $mvByMat[4]['movement_type'] ?? null, 'Req3: kasa bazlı sarf (kasa_etiketi) movement_type=kullanim');
-yp_assert_eq(80.0, (float)($mvByMat[4]['quantity'] ?? 0), 'Req3: kasa bazlı sarf miktarı 1 * 80 = 80');
-yp_assert_eq('kullanim', $mvByMat[5]['movement_type'] ?? null, 'Req3: kasa bazlı sarf (kenar_kartonu) movement_type=kullanim');
-yp_assert_eq(40.0, (float)($mvByMat[5]['quantity'] ?? 0), 'Req3: kasa bazlı sarf miktarı 0.5 * 80 = 40');
+// v697: sync_malzeme_kullanim() artık eski material_stock_movements yerine yeni Stok Kartları
+// köprüsüne (config/yukleme_stok_kopru.php → yukleme_stok_senkronize) delege eder.
+// Uçtan uca stok düşümü + idempotentlik + iptal testleri scripts/yukleme_stok_kopru_smoke.php'dedir.
+yp_assert(
+    str_contains($srcHelpers, 'yukleme_stok_senkronize(') && is_file(dirname(__DIR__) . '/config/yukleme_stok_kopru.php'),
+    'Req3: sync_malzeme_kullanim() yeni Stok Kartları köprüsüne (yukleme_stok_senkronize) bağlı'
+);
+$srcKopru = (string)file_get_contents(dirname(__DIR__) . '/config/yukleme_stok_kopru.php');
+yp_assert(
+    str_contains($srcKopru, 'stok_fis_kaydet(') && str_contains($srcKopru, 'stok_fis_iptal(')
+    && str_contains($srcKopru, "['modul' => 'yukleme'"),
+    'Req3: config/yukleme_stok_kopru.php yalnız stok_fis_kaydet / stok_fis_iptal (kaynak yukleme) kullanır'
+);
 
 // =========================================================================
 // REQ 4: record_view.php #bmPanelSingle çoklu malzeme tablosu + api_bulk_material.php
@@ -436,17 +394,23 @@ yp_assert(
 yp_assert(isset($suggestFlds['urun_cesidi']), 'Req5: urun_cesidi record_suggest_fields() içinde');
 yp_assert_eq(150, $textLimits['urun_cesidi'] ?? null, 'Req5: urun_cesidi loading_record_text_limits() içinde (150)');
 
+$TEST_PDO->exec("
+    INSERT INTO material_definitions (id, type, name, unit_dara_kg, is_active) VALUES
+    (501, 'kasa_cinsi', 'H-9 YEŞİL KASA',  1.5, 1),
+    (502, 'palet_tipi', 'İHRACAT PALETİ', 20.0, 1),
+    (503, 'sapka',      'KARTON ŞAPKA',    0.5, 1);
+");
 $computedRow = compute_pallet_row([
     'palet_no'      => '7',
     'kasa_adeti'    => 50,
     'size'          => 'AAA',
     'brut_kg'       => '600,5',
-    'kasa_cinsi_id' => 1,
-    'palet_tipi_id' => 2,
+    'kasa_cinsi_id' => 501,
+    'palet_tipi_id' => 502,
     'urun_cinsi'    => 'NEKTARİN',
     'urun_cesidi'   => '  BIG TOP  ',
     'depo'          => 'MERKEZ DEPO',
-    'materials'     => [['material_id' => 3, 'quantity' => 1]],
+    'materials'     => [['material_id' => 503, 'quantity' => 1]],
 ]);
 yp_assert_eq('BIG TOP', $computedRow['urun_cesidi'] ?? null, 'Req5: compute_pallet_row() urun_cesidi alanını kırparak koruyor');
 yp_assert_eq(95.0, $computedRow['dara_kg'], 'Req5: compute_pallet_row() dara hesabı doğru (50*1.5 + 20 = 95)');

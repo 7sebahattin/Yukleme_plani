@@ -45,7 +45,7 @@ if (!function_exists('cekirdek_tablo_var')) {
         $gerekliTablolar = [
             'account_transactions', 'account_files', 'daily_reports', 'daily_report_items',
             'database_backups', 'kantar_fisleri', 'kantar_gruplar', 'kantar_kasa_palet_satir',
-            'dev_notes', 'material_stock_movements', 'stock_counts',
+            'dev_notes', 'stock_counts',
             'users', 'user_sessions', 'roles', 'role_permissions', 'user_roles',
             'user_depolar', 'audit_log', 'customs_declarations', 'beyan_hks_bildirim', 'hks_eslesme',
         ];

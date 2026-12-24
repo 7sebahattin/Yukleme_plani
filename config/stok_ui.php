@@ -51,7 +51,7 @@ function stok_bos(string $baslik, string $ack, string $eylem = '', string $etike
 /** "Bu defter bağımsızdır" bilgi satırı (iki stok doğrusu riski: plan §8-1). */
 function stok_bagimsiz_not(): string
 {
-    return '<p class="st-not">Bu defter Ürün Stoğu (stok.php) ve Malzeme Stok ekranlarından bağımsızdır.</p>';
+    return '<p class="st-not">Bu defter Ürün Stoğu (stok.php) ekranından bağımsızdır.</p>';
 }
 
 function stok_json_attr(mixed $v): string
@@ -547,7 +547,7 @@ function stok_tanimlari_govde(PDO $pdo): string
     return '<div class="stok" id="stok">' . stok_ust_menu('tanimlar') . '<div class="st-ustsatir"><h1>Stok Tanımları</h1></div><div class="st-tanim">'
         . '<div class="st-tanim-nav" role="tablist" aria-label="Tanım türleri">' . $nav . '</div><div class="st-tanim-icerik">' . $paneller . '</div></div>'
         . (!$ek && is_admin() ? '<p class="st-not st-ek-kurulum" role="note">' . h(STOK_EK_SEMA_MESAJ) . ' <a href="migrate.php#stok-ek">Şema Migrasyon</a></p>' : '')
-        . '<p class="st-bilgi-kutu">Kart tipi, birim listesi ve KDV oranları sabittir; yalnız stok grubu, giriş/çıkış nedenleri' . ($ek ? ' ve ambalaj tipleri' : '') . ' tanımlanır. ' . h('Bu defter Ürün Stoğu (stok.php) ve Malzeme Stok ekranlarından bağımsızdır.') . '</p></div>';
+        . '<p class="st-bilgi-kutu">Kart tipi, birim listesi ve KDV oranları sabittir; yalnız stok grubu, giriş/çıkış nedenleri' . ($ek ? ' ve ambalaj tipleri' : '') . ' tanımlanır. ' . h('Bu defter Ürün Stoğu (stok.php) ekranından bağımsızdır.') . '</p></div>';
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

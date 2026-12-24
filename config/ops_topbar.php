@@ -229,10 +229,6 @@ function ops_topbar_ikon_svg(string $href): string {
                 '<rect data-stroke-only="" x="3.5" y="3.5" width="17" height="17" rx="2" stroke="var(--ops-c-violet, #a78bfa)" stroke-width="1.8"/>'
                 . '<path data-stroke-only="" d="M3.5 9.5h17M3.5 15h17M10 9.5v11" stroke="var(--ops-c-violet2, #c4b5fd)" stroke-width="1.7" stroke-linecap="round"/>',
 
-            'malzeme_stok.php' =>
-                '<path data-stroke-only="" d="M12 3l7.5 4v6L12 17l-7.5-4V7L12 3z" stroke="var(--ops-c-emerald, #34d399)" stroke-width="1.8" stroke-linejoin="round"/>'
-                . '<path data-stroke-only="" d="M4.5 7L12 11l7.5-4M12 11v6M5.5 16.5L12 20l6.5-3.5" stroke="var(--ops-c-amber2, #fbbf24)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
-
             // ── Fatura grubu ──
             'alis_faturalari.php' =>
                 '<path data-stroke-only="" d="M5.5 3h11v18l-2.5-1.6-3 1.6-3-1.6L5.5 21V3z" stroke="var(--ops-c-sky, #38bdf8)" stroke-width="1.8" stroke-linejoin="round"/>'

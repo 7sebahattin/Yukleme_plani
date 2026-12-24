@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v696');
+    define('APP_SURUM', 'v697');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -490,7 +490,7 @@ function first_allowed_page(): ?string {
         'kantar.php'         => can('kantar.read'),                     // kantar.php: kantar.read || muhasebe_sayfa_can('mal_kabul_fisleri')
         'halkayit/index.php' => can('hks.access'),                      // halkayit/index.php: require_perm('hks.access')
         'reports.php'        => can('reports.read'),                    // reports.php: reports.read || muhasebe_sayfa_can('raporlar_listeler')
-        'malzeme_stok.php'   => can('stok.read'),                       // require_perm('stok.read')
+        'stok.php'           => can('stok.read'),                       // stok.php: require_perm('stok.read') (eski malzeme_stok kaldırıldı)
         'hesap.php'          => can('hesap.read') || $adm,              // hesap_can('read')
         'mail.php'           => can_mail('read'),                       // mail.php: can_mail('read')
         'cikmalar.php'       => role_matrix_page_can('records','pallet'),
@@ -648,8 +648,6 @@ function nav_aktif_anahtar(): ?string {
     $a_kant  = in_array($cur, ['kantar.php','kantar_view.php'], true);
     $a_hks   = $in_hks;
     $a_beyan = in_array($cur, ['beyanlar.php','beyan_create.php','beyan_edit.php','beyan_view.php','beyan_delete.php'], true);
-    $a_mstok = in_array($cur, ['malzeme_stok.php', 'malzeme_stok_islem.php', 'malzeme_hareketleri.php',
-                               'malzeme_stok_rapor.php', 'malzeme_stok_tehis.php', 'malzeme_stok_import.php'], true);
     $a_hes   = in_array($cur, ['hesap.php','hesap_liste.php','hesap_kayit.php','hesap_muhasebe.php',
                                'hesap_sil.php','hesap_muhasebe_fis_pdf.php',
                                'hesap_personel.php'], true);
@@ -700,7 +698,7 @@ function nav_aktif_anahtar(): ?string {
     // $a_home '!$in_hks' taşır).
     foreach ([
         'home' => $a_home, 'records' => $a_yuk, 'cikma' => $a_cik, 'beyan' => $a_beyan,
-        'kantar' => $a_kant, 'hks' => $a_hks, 'qcost' => $a_quick, 'rapor' => $a_rep, 'mstok' => $a_mstok,
+        'kantar' => $a_kant, 'hks' => $a_hks, 'qcost' => $a_quick, 'rapor' => $a_rep,
         'hesap' => $a_hes, 'mail' => $a_mail, 'siparis' => $a_sip, 'frugro' => $a_frg, 'usip' => $a_usip, 'ptak' => $a_ptak, 'users' => $a_usr,
         'roles' => $a_rol, 'audit' => $a_aud, 'backup' => $a_bkp,
         'itak' => $a_itak,
@@ -727,7 +725,6 @@ function nav_menu_modeli(string $base): array {
     $p_cik = !$_fn || role_matrix_page_can('records','pallet');
     $p_recw  = !$_fn || can('hks.access');
     $p_kant  = !$_fn || can('kantar.read');
-    $p_stok  = !$_fn || can('stok.read');
     $p_rep   = !$_fn || can('reports.read');
     $p_usr   = $_fn && can('users.admin');
     $p_adm   = function_exists('is_admin') && is_admin();
@@ -762,7 +759,6 @@ function nav_menu_modeli(string $base): array {
     $a_kant  = $ak === 'kantar';
     $a_hks   = $ak === 'hks';
     $a_beyan = $ak === 'beyan';
-    $a_mstok = $ak === 'mstok';
     $a_hes   = $ak === 'hesap';
     $a_mail  = $ak === 'mail';
     $a_sip   = $ak === 'siparis';
@@ -829,10 +825,10 @@ function nav_menu_modeli(string $base): array {
     if ($p_itak) $o[] = $ge('isci_takip.php', '👷', 'İşçi Takip', $a_itak, 'itak');
     $ekle('operasyon', 'Operasyon', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', $o);
 
-    // v548: Malzeme Stok → Stok, Raporlar ("Eski Raporlar") → Raporlar, Hesap → Kullanıcı Ayarları grubuna taşındı.
+    // v548: Raporlar ("Eski Raporlar") → Raporlar, Hesap → Kullanıcı Ayarları grubuna taşındı.
+    // v697: Eski Malzeme Stok kaldırıldı (tüm süreç Stok Kartları üzerinden yürür).
     // Bu sayfalar admin olmayan rollere de açıktır → grup, yetkili bağlantısı varsa çizilir. [href, emoji, etiket, aktif, izin, nav]
     $ek = [
-        'stok'              => [['malzeme_stok.php', '📦', 'Malzeme Stok', $a_mstok, $p_stok, 'mstok']],
         'raporlar_grup'     => [['reports.php', '📊', 'Eski Raporlar', $a_rep, $p_rep, 'rapor']],
         'kullanici_konsolu' => [['hesap.php', '🏦', 'Hesap', $a_hes, $p_hes, 'hesap']],
     ];
@@ -1023,7 +1019,6 @@ function nav_alt_sayfalar(): array {
         'kantar'  => ['href' => 'kantar.php',           'etiket' => 'Mal Kabul',            'kisa' => 'Kabul',      'dar' => 'Kabul',   'renk' => '#12824a', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/mal_kabul_fisleri.png'],
         'rapor'   => ['href' => 'reports.php',          'etiket' => 'Eski Raporlar',        'kisa' => 'Eski Rapor', 'dar' => 'Rapor',   'renk' => '#132a66', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/reports.png'],
         'qcost'   => ['href' => 'hizli_maliyet.php',    'etiket' => 'Hızlı Maliyet',        'kisa' => 'Hızlı Maliyet', 'dar' => 'Maliyet', 'renk' => '#1d6cf0', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/hizli_maliyet.png'],
-        'mstok'   => ['href' => 'malzeme_stok.php',     'etiket' => 'Malzeme Stok',         'kisa' => 'Malzeme',    'dar' => null,      'renk' => '#0c7f73', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/malzeme_stok.png'],
         'hesap'   => ['href' => 'hesap.php',            'etiket' => 'Hesap',                'kisa' => 'Hesap',      'dar' => null,      'renk' => '#d8336f', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/hesap.png'],
         'ptak'    => ['href' => 'personel_takip.php',   'etiket' => 'Personel Takibi',      'kisa' => 'Personel',   'dar' => null,      'renk' => '#0b5c34', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/ptak.svg'],
         'itak'    => ['href' => 'isci_takip.php',       'etiket' => 'İşçi Takip',           'kisa' => 'İşçi Takip', 'dar' => null,      'renk' => '#0f766e', 'grup' => 'Operasyon', 'ikon' => 'assets/nav-icons/3d/isci_takip.png'],
@@ -1059,12 +1054,12 @@ function nav_alt_izinler(): array {
     $c   = fn(string $p): bool => $fn && can($p);
     $adm = function_exists('is_admin') && is_admin();
     // v558: records / cikma / kantar (eski Yükleme Planı / Paletleme / Mal Kabul) aday DEĞİL — menülerden kalktı.
+    // v697: mstok (eski Malzeme Stok) kaldırıldı.
     return [
         'beyan'   => beyan_sayfa_erisimi() || $adm, // beyanlar.php: beyan_sayfa_erisimi()
         'hks'     => $c('hks.access'),           // halkayit/index.php: require_perm('records.write')
         'rapor'   => $c('reports.read'),            // reports.php: require_perm('reports.read')
         'qcost'   => $fn && can_hizli_maliyet('read'), // hizli_maliyet.php: can_hizli_maliyet('read') — TEK kaynak (maliyet.* izni AÇMAZ)
-        'mstok'   => $c('stok.read'),               // malzeme_stok.php: require_perm('stok.read')
         'hesap'   => $c('hesap.read') || $adm,      // hesap.php: require_hesap('read')
         'mail'    => $fn && can_mail('read'),       // mail.php: can_mail('read') — TEK kaynak
         'siparis' => $fn && role_matrix_page_can('siparis','ogl'),    // siparisler.php: require_siparis('read') — TEK kaynak
@@ -1491,7 +1486,6 @@ function render_header(string $title, bool $print_mode = false): void {
             <?php endif; ?>
             <?php if ($_nav_stok): ?>
             <a href="<?= $base ?>stok.php" <?= $cur === 'stok.php' ? 'class="active"' : '' ?>>Ürün Stok</a>
-            <a href="<?= $base ?>malzeme_stok.php" <?= $cur === 'malzeme_stok.php' ? 'class="active"' : '' ?>>Malzeme Stok</a>
             <?php endif; ?>
             <?php if (function_exists('can_isci_takip') && can_isci_takip('read')): ?>
             <a href="<?= $base ?>isci_takip.php" <?= nav_aktif_anahtar() === 'itak' ? 'class="active"' : '' ?>>İşçi Takip</a>
@@ -2890,137 +2884,22 @@ function material_calc_basis(string $type, string $name): string {
     return 'palet';
 }
 
-// ── Malzeme Stok: Yükleme/Çıkma hareketlerini senkronize et ──
-// Yükleme/çıkma kaydı kaydedildikten/güncellendikten sonra çağrılır.
-// Kaynaklar → material_stock_movements (idempotent sync):
-//   A) loading_pallets.kasa_cinsi_id  (kasa kullanımı, quantity = kasa_adeti)
-//   B) loading_pallets.palet_tipi_id  (palet kullanımı, quantity = 1)
-//   C) pallet_materials               (sarf malzeme kullanımı)
-// Yön: type='yukleme' → 'kullanim' (stoktan düş) · type='cikma' → 'giris' (stoğa dön).
-// Yalnızca source_type='loading' + source_id=loading_record_id hareketleri silinip
-// yeniden yazılır; manuel hareketlere dokunulmaz.
+// ── Yükleme → Stok Kartları: sarf çıkış fişini senkronize et (v697) ──
+// Yükleme / palet fişi kaydedildikten veya güncellendikten sonra çağrılır.
+// Eski material_stock_movements tablosu yerine yeni Stok (muhasebe) defterine
+// (stok_fisler / stok_hareketler) kaynak_modul='yukleme' olarak idempotent SARF
+// çıkış fişi yazar (config/yukleme_stok_kopru.php).
 function sync_malzeme_kullanim(int $loading_record_id): void {
     try {
-        $pdo = db();
-        // material_stock_movements tablosu yoksa çık
-        $pdo->query("SELECT 1 FROM `material_stock_movements` LIMIT 0");
-
-        // Kayıt türü → hareket yönü
-        $lr_st = $pdo->prepare("SELECT type, tarih FROM loading_records WHERE id=? LIMIT 1");
-        $lr_st->execute([$loading_record_id]);
-        $lr = $lr_st->fetch();
-        if (!$lr) return;
-        $is_cikma = (($lr['type'] ?? 'yukleme') === 'cikma');
-
-        // Sprint 36: Çıkma kayıtları artık stok hareketi ÜRETMEZ.
-        // Daha önce oluşmuş otomatik (loading kaynaklı) hareketleri temizle ve çık.
-        if ($is_cikma) {
-            try {
-                $pdo->prepare("DELETE FROM material_stock_movements WHERE source_type='loading' AND source_id=?")
-                    ->execute([$loading_record_id]);
-            } catch (PDOException $e) {}
-            return;
+        if (!function_exists('yukleme_stok_senkronize')) {
+            $kopru = __DIR__ . '/yukleme_stok_kopru.php';
+            if (!is_file($kopru)) return;
+            require_once $kopru;
         }
-
-        $mv_type  = 'kullanim';
-        $lr_tarih = $lr['tarih'] ?: date('Y-m-d');
-
-        // Okunabilir açıklamalar (yalnız yükleme)
-        $note_kasa  = 'Yükleme kasa kullanımı';
-        $note_palet = 'Yükleme palet kullanımı';
-        $note_sarf  = 'Yükleme malzeme kullanımı';
-
-        // A+B) Kasa & palet — loading_pallets + tanım LEFT JOIN (pasif tanım da dahil)
-        $pal_st = $pdo->prepare("
-            SELECT lp.id AS pallet_id, lp.depo, lp.kasa_adeti,
-                   lp.kasa_cinsi_id, kc.name AS kasa_name, kc.type AS kasa_type, kc.unit_dara_kg AS kasa_dara,
-                   lp.palet_tipi_id, pt.name AS palet_name, pt.type AS palet_type, pt.unit_dara_kg AS palet_dara
-            FROM loading_pallets lp
-            LEFT JOIN material_definitions kc ON kc.id = lp.kasa_cinsi_id
-            LEFT JOIN material_definitions pt ON pt.id = lp.palet_tipi_id
-            WHERE lp.loading_record_id = ?
-            ORDER BY lp.id
-        ");
-        $pal_st->execute([$loading_record_id]);
-        $pallets = $pal_st->fetchAll();
-
-        // C) Sarf malzeme — pallet_materials + kasa_adeti (effective_qty hesabı için)
-        $mat_st = $pdo->prepare("
-            SELECT pm.loading_pallet_id, pm.material_id, pm.quantity, pm.total_dara_kg,
-                   md.name AS mat_name, md.type AS mat_type, md.unit_dara_kg,
-                   lp.depo, lp.kasa_adeti
-            FROM pallet_materials pm
-            JOIN material_definitions md ON md.id = pm.material_id
-            JOIN loading_pallets lp ON lp.id = pm.loading_pallet_id
-            WHERE lp.loading_record_id = ?
-            ORDER BY pm.loading_pallet_id, pm.id
-        ");
-        $mat_st->execute([$loading_record_id]);
-        $materials = $mat_st->fetchAll();
-
-        $pdo->beginTransaction();
-        try {
-            // Sadece bu kayda ait otomatik hareketleri temizle (idempotent)
-            $pdo->prepare(
-                "DELETE FROM material_stock_movements WHERE source_type='loading' AND source_id=?"
-            )->execute([$loading_record_id]);
-
-            $ins = $pdo->prepare("
-                INSERT INTO material_stock_movements
-                    (movement_date, movement_type, material_id, material_name, material_type,
-                     depo, quantity, unit, unit_dara_kg, total_dara_kg,
-                     source_type, source_id, source_detail_id, note)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'adet', ?, ?, 'loading', ?, ?, ?)
-            ");
-
-            foreach ($pallets as $p) {
-                // A) Kasa kullanımı — kasa_cinsi_id dolu ve kasa_adeti > 0
-                $kasa_qty = (float)$p['kasa_adeti'];
-                if (!empty($p['kasa_cinsi_id']) && $kasa_qty > 0) {
-                    $kasa_dara = (float)($p['kasa_dara'] ?? 0);
-                    $ins->execute([
-                        $lr_tarih, $mv_type,
-                        (int)$p['kasa_cinsi_id'], $p['kasa_name'] ?? '', $p['kasa_type'] ?? 'kasa_cinsi',
-                        $p['depo'], $kasa_qty,
-                        $kasa_dara, round($kasa_qty * $kasa_dara, 3),
-                        $loading_record_id, $p['pallet_id'], $note_kasa,
-                    ]);
-                }
-                // B) Palet kullanımı — palet adedi kolonu yok; her loading_pallets satırı = 1 palet
-                if (!empty($p['palet_tipi_id'])) {
-                    $palet_dara = (float)($p['palet_dara'] ?? 0);
-                    $ins->execute([
-                        $lr_tarih, $mv_type,
-                        (int)$p['palet_tipi_id'], $p['palet_name'] ?? '', $p['palet_type'] ?? 'palet_tipi',
-                        $p['depo'], 1,
-                        $palet_dara, round($palet_dara, 3),
-                        $loading_record_id, $p['pallet_id'], $note_palet,
-                    ]);
-                }
-            }
-
-            // C) Sarf malzeme kullanımı — kasa bazlı malzemeler kasa_adeti ile çarpılır
-            foreach ($materials as $r) {
-                if ((float)$r['quantity'] <= 0) continue;
-                $basis   = material_calc_basis($r['mat_type'], $r['mat_name']);
-                $eff_qty = ($basis === 'kasa')
-                    ? round((float)$r['quantity'] * (int)($r['kasa_adeti'] ?? 0), 3)
-                    : (float)$r['quantity'];
-                if ($eff_qty <= 0) continue;
-                $ins->execute([
-                    $lr_tarih, $mv_type,
-                    $r['material_id'], $r['mat_name'], $r['mat_type'],
-                    $r['depo'], $eff_qty,
-                    $r['unit_dara_kg'], $r['total_dara_kg'],
-                    $loading_record_id, $r['loading_pallet_id'], $note_sarf,
-                ]);
-            }
-
-            $pdo->commit();
-        } catch (PDOException $e) {
-            $pdo->rollBack();
-        }
-    } catch (PDOException $e) {}
+        yukleme_stok_senkronize(db(), $loading_record_id);
+    } catch (Throwable $e) {
+        error_log('[sync_malzeme_kullanim] ' . $e->getMessage());
+    }
 }
 
 // ── Kantar Hesaplama ─────────────────────────────────────

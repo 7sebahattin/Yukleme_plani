@@ -162,7 +162,7 @@ $IS_ADMIN = false;
 
 // first_allowed_page'in döndürdüğü her sayfa gerçekten var mı?
 foreach (['records.php','beyanlar.php','kantar.php','halkayit/index.php','reports.php',
-          'malzeme_stok.php','hesap.php','mail.php','siparisler.php','maliyet.php','personel_takip.php',
+          'stok.php','hesap.php','mail.php','siparisler.php','maliyet.php','personel_takip.php',
           'users.php'] as $sayfa) {
     ok("hedef dosya mevcut: $sayfa", file_exists($ROOT . '/' . $sayfa));
 }
@@ -267,7 +267,10 @@ $TOMBSTONES = ['admin_db_backup_download.php', 'hesap_sahipsiz.php', 'depo_tasim
                // v627: OGL "Haftalık ödeme" alanı kaldırıldı
                'siparis_vade.php',
                // v683: Chrome eklentisi + eski Evolution WhatsApp Senkron kaldırıldı
-               'api_chrome_whatsapp.php', 'api_whatsapp_webhook.php', 'whatsapp_yonetim.php'];
+               'api_chrome_whatsapp.php', 'api_whatsapp_webhook.php', 'whatsapp_yonetim.php',
+               // v697: Eski Malzeme Stok kaldırıldı (tüm süreç Stok Kartları üzerinden yürür)
+               'malzeme_stok.php', 'malzeme_stok_islem.php', 'malzeme_hareketleri.php',
+               'malzeme_stok_rapor.php', 'malzeme_stok_tehis.php', 'malzeme_stok_import.php'];
 $kaynaklar = array_merge(glob($ROOT . '/*.php'), glob($ROOT . '/config/*.php'), glob($ROOT . '/assets/*.js'));
 foreach ($TOMBSTONES as $t) {
     $src = (string)@file_get_contents($ROOT . '/' . $t);

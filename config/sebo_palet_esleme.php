@@ -315,7 +315,12 @@ function sebo_pe_yerel_kaldir(PDO $pdo, int $rid, bool $kayitDa = true): bool
         $pdo->prepare("DELETE FROM sebo_palet_bag_satir WHERE loading_pallet_id IN ($ph)")->execute($ids);
         $pdo->prepare("DELETE FROM loading_pallets WHERE id IN ($ph)")->execute($ids);
     }
-    try { $pdo->prepare("DELETE FROM material_stock_movements WHERE source_type = 'loading' AND source_id = ?")->execute([$rid]); } catch (PDOException $e) { /* tablo yoksa */ }
+    if (!function_exists('yukleme_stok_iptal') && is_file(__DIR__ . '/yukleme_stok_kopru.php')) {
+        require_once __DIR__ . '/yukleme_stok_kopru.php';
+    }
+    if (function_exists('yukleme_stok_iptal')) {
+        try { yukleme_stok_iptal($pdo, $rid, null, 'SEBO PALET FİŞİ KALDIRILDI'); } catch (Throwable $e) { /* stok kurulu değilse */ }
+    }
     if (!$kayitDa || sebo_pe_kayit_bagli($pdo, $rid)) return false;
     $pdo->prepare('DELETE FROM loading_records WHERE id = ?')->execute([$rid]);
     return true;

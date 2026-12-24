@@ -362,6 +362,20 @@ foreach ($materials_input as $m) {
     $mat_allowed[$mid] = $limit > 0 ? array_flip(array_slice($ordered_valid_pallets, 0, $limit)) : null;
 }
 
+require_once __DIR__ . '/config/yukleme_stok_kopru.php';
+$_bm_sarf_kolon = yukleme_stok_sarf_kolon_var($pdo);
+$_bm_stok_esle  = [];
+if ($_bm_sarf_kolon) {
+    foreach ($materials_input as $m) {
+        $mid = $m['material_id'];
+        if (array_key_exists($mid, $_bm_stok_esle)) continue;
+        $verilen = (int)($m['stok_kart_id'] ?? 0);
+        $_bm_stok_esle[$mid] = $verilen > 0
+            ? $verilen
+            : yukleme_stok_kart_esle_ad($pdo, (string)($mats_db[$mid]['name'] ?? ''));
+    }
+}
+
 $pdo->beginTransaction();
 
 try {
@@ -378,6 +392,7 @@ try {
             // Kasa-bazlı çarpım (kasa_etiketi/şale/kenar kartonu vb.) görüntü/stok
             // hesabında material_calc_basis ile bir kez yapılır → ekle/düzenle balon yapmaz.
             $qty = $m['quantity'];
+            $skId = $_bm_sarf_kolon ? ($_bm_stok_esle[$mid] ?? null) : null;
 
             $st_chk = $pdo->prepare(
                 "SELECT id, quantity FROM pallet_materials WHERE loading_pallet_id=? AND material_id=?"
@@ -388,13 +403,25 @@ try {
             // Sarf/giydirme malzeme darası HİÇBİR yere girmez → total_dara_kg her zaman 0
             if ($existing) {
                 $new_qty = round(parse_decimal($existing['quantity']) + $qty, 3);   // DB "90.000" → 90
-                $pdo->prepare("UPDATE pallet_materials SET quantity=?, total_dara_kg=0 WHERE id=?")
-                    ->execute([$new_qty, (int)$existing['id']]);
+                if ($_bm_sarf_kolon && $skId !== null) {
+                    $pdo->prepare("UPDATE pallet_materials SET quantity=?, total_dara_kg=0, stok_kart_id=COALESCE(stok_kart_id, ?) WHERE id=?")
+                        ->execute([$new_qty, $skId, (int)$existing['id']]);
+                } else {
+                    $pdo->prepare("UPDATE pallet_materials SET quantity=?, total_dara_kg=0 WHERE id=?")
+                        ->execute([$new_qty, (int)$existing['id']]);
+                }
             } else {
-                $pdo->prepare(
-                    "INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg)
-                     VALUES (?,?,?,0)"
-                )->execute([$pid, $mid, $qty]);
+                if ($_bm_sarf_kolon) {
+                    $pdo->prepare(
+                        "INSERT INTO pallet_materials (loading_pallet_id, material_id, stok_kart_id, quantity, total_dara_kg)
+                         VALUES (?,?,?,?,0)"
+                    )->execute([$pid, $mid, $skId, $qty]);
+                } else {
+                    $pdo->prepare(
+                        "INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg)
+                         VALUES (?,?,?,0)"
+                    )->execute([$pid, $mid, $qty]);
+                }
             }
         }
 
