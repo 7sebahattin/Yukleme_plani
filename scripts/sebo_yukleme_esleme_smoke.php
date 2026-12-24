@@ -234,8 +234,8 @@ ok('v681/v698: record_view?sebo — Kayıt Görünümü düzeni (üst kart, Yük
     && str_contains($rv['govde'], '<th class="num">Dara KG</th>') && str_contains($rv['govde'], 'data-record-id="s904"'), (string)$rv['hata'] . mb_substr($rv['govde'], 0, 400));
 ok('v697: record_view?sebo — SEBO palet fişi no bizdeki fişe bağlantı, rozet/"bizde yok"/"bizde eşleşti" yok; eski alanlar ve Düzenle yok', str_contains($rv['govde'], 'href="record_view.php?id=' . $r1 . '"') && str_contains($rv['govde'], 'ref 555') && !str_contains($rv['govde'], '>hatalı</span>')
     && !str_contains($rv['govde'], 'bizde yok') && !str_contains($rv['govde'], 'bizde eşleşti') && !str_contains($rv['govde'], 'Casus No') && !str_contains($rv['govde'], '>Alıcı<') && !str_contains($rv['govde'], 'record_edit.php'));
-ok('v682/v700: record_view?sebo — Tel, Şoför Notu ve çok satırlı Notlar (kaçışlı) görünür', str_contains($rv['govde'], '<dt>Telefon</dt><dd>0555 111 22 33</dd>')
-    && str_contains($rv['govde'], '<dt>Şoför Notu</dt><dd class="rv-notlar">Gümrükte bekleyecek</dd>') && str_contains($rv['govde'], 'Birinci satır<br />') && str_contains($rv['govde'], 'İkinci &lt;satır&gt;') && !str_contains($rv['govde'], '<satır>'));
+ok('v682/v700: record_view?sebo — Tel ve Şoför Notu görünür; Notlar ve alt TOPLAM satırı çıkmaz (sahip isteği)', str_contains($rv['govde'], '<dt>Telefon</dt><dd>0555 111 22 33</dd>')
+    && str_contains($rv['govde'], '<dt>Şoför Notu</dt><dd class="rv-notlar">Gümrükte bekleyecek</dd>') && !str_contains($rv['govde'], '<dt>Not</dt>') && !str_contains($rv['govde'], 'Birinci satır') && !str_contains($rv['govde'], 'TOPLAM'));
 $ust = (string)preg_replace('~^.*?<div class="ysg-ust">(.*?)<h3 class="section-title">Yükleme Planı</h3>.*$~s', '$1', $rv['govde']);
 ok('v700: üst bölüm özet yazdırma düzeninde — bilgi tablosu + 5 kutu; ürün, bölge, alıcı, fatura no ve SEBO ayrımı yok', $ust !== $rv['govde'] && substr_count($ust, 'class="ysg-kutu') - substr_count($ust, 'class="ysg-kutular') === 5
     && !array_filter(['Firma', 'Tarih', 'Parti No', 'Belge No', 'Nakliye Şirketi', 'Şoför', 'Telefon', 'Ön Plaka', 'Arka Plaka'], static fn($x) => !str_contains($ust, "<dt>$x</dt>"))

@@ -177,7 +177,7 @@ function ysg_govde(array $b, bool $duzenle = false): void
         [['Belge No', (string)ypl_tam($b['belge_no'] ?? null)], ['Ön Plaka', $al('plaka')]],
         [[$subeAyri ? 'Depo / Şube' : 'Depo', $subeAyri ? $depo . ' / ' . $sube : ($depo !== '' ? $depo : $sube)], ['Arka Plaka', $al('dorse')]],
     ];
-    $notlar = array_filter([['Açıklama', $al('aciklama')], ['Açıklama 2', $al('aciklama2')], ['Şoför Notu', $al('sofor_not')], ['Not', $al('notlar')]], static fn(array $x): bool => $x[1] !== '');
+    $notlar = array_filter([['Açıklama', $al('aciklama')], ['Açıklama 2', $al('aciklama2')], ['Şoför Notu', $al('sofor_not')]], static fn(array $x): bool => $x[1] !== '');
     $kutular = [['Palet', (string)(int)$top['palet'], 'adet'], ['Kasa', $n0($top['adet']), 'adet'], ['Brüt KG', $n0($top['darali']), 'kg'], ['Dara KG', $n0($top['dara']), 'kg'], ['Net KG', $n0($top['safi']), 'kg']];
     // Sağ sütun: ürün → kasa + net, kasa cinsi → kasa, palet tipi → palet (karışık palet tek palet sayılır)
     $urun = $kasa = $tip = $sayilan = [];
@@ -268,17 +268,6 @@ function ysg_govde(array $b, bool $duzenle = false): void
             </tr>
         <?php endforeach; ?>
         </tbody>
-        <tfoot>
-        <tr class="totals-row">
-            <td class="strong" colspan="4">TOPLAM</td>
-            <td class="strong"><?= (int)$top['palet'] ?> palet</td>
-            <td class="num strong"><?= h($n0($top['adet'])) ?></td>
-            <td class="num strong"><?= h($n0($top['darali'])) ?></td>
-            <td class="num strong tot-orange"><?= h($n0($top['dara'])) ?></td>
-            <td class="num strong tot-orange"><?= h($n0($top['safi'])) ?></td>
-            <?php if ($aciklamaVar): ?><td></td><?php endif; ?>
-        </tr>
-        </tfoot>
     </table>
 </div>
 
