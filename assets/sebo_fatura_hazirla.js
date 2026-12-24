@@ -1,4 +1,4 @@
-/* sebo_fatura_hazirla.js — SEBO Fatura Hazırlama taslak editörü: canlı hesap (sunucu kuralının aynası, config/sebo_fatura_hazirla_core.php).
+/* sebo_fatura_hazirla.js — İhracat ve Maliyet taslak editörü (ihracat_maliyet.php?taslak=; eski adı SEBO Fatura Hazırlama): canlı hesap (sunucu kuralının aynası, config/sebo_fatura_hazirla_core.php).
  * Satır: net = safi − fire; fiyat yazılırsa tutar = net × fiyat; tutar yazılırsa (tutar_elle=1) fiyat = tutar ÷ net.
  * Maliyet: aynı kural (miktar × fiyat), D grubunda miktar da değişebilir.
  * Kg başı maliyet (SEBO MALIYET_FIYAT): A(ürün) ÷ ürün safi + (B(ürün, satırın ambalajı) + C(ürün)) ÷ satır safi + D ÷ toplam safi; döviz = TL ÷ kur.
@@ -95,34 +95,42 @@
       var u = tr.getAttribute('data-stok');
       urunSafi[u] = (urunSafi[u] || 0) + safi;
     });
-    var grup = { A: 0, B: 0, C: 0, D: 0 }, A = {}, B = {}, C = {};
+    var grup = { A: 0, B: 0, C: 0, D: 0, E: 0 }, A = {}, B = {}, C = {};
     maliyetler().forEach(function (tr) {
       var g = tr.getAttribute('data-grup'), u = tr.getAttribute('data-urun');
       var t = sayi(q(tr, 'mtutar').value);
       t = t && !isNaN(t) ? t : 0;
-      grup[g] += t;
+      grup[g] = (grup[g] || 0) + t;
       if (g === 'A') A[u] = (A[u] || 0) + t;
       else if (g === 'B') { var k = u + '|' + tr.getAttribute('data-tanim'); B[k] = (B[k] || 0) + t; }
       else if (g === 'C') C[u] = (C[u] || 0) + t;
     });
-    var maliyet = grup.A + grup.B + grup.C + grup.D;
+    var maliyet = grup.A + grup.B + grup.C + grup.D + grup.E;
     var dKg = safiT > 0 ? grup.D / safiT : 0;
     satirlar().forEach(function (tr) {
       var u = tr.getAttribute('data-stok'), sf = parseFloat(tr.getAttribute('data-safi')) || 0;
       var tl = (urunSafi[u] > 0 ? (A[u] || 0) / urunSafi[u] : 0) + (sf > 0 ? ((B[u + '|' + tr.getAttribute('data-amb')] || 0) + (C[u] || 0)) / sf : 0) + dKg;
       var h = q(tr, 'kg_maliyet');
       if (h) h.textContent = kurVar ? ondalik(yuvarla(tl / kur, 4)) : '';
+      var h2 = q(tr, 'kg_maliyet_tl');
+      if (h2) h2.textContent = ondalik(yuvarla(tl, 4));
+      var h3 = q(tr, 'satir_maliyet');
+      if (h3) h3.textContent = para(yuvarla(yuvarla(tl, 4) * sf, 2));
     });
-    var satisTl = kurVar ? tutarT * kur : null;
+    // İhracat ve Maliyet (v705): K/Z KDV dahil — Tutar (TL) = tutar × kur + KDV (oran form[data-kdv]; yeni taslakta boş → KDV yok)
+    var kdvOran = parseFloat(form.getAttribute('data-kdv'));
+    var kdv = kurVar && !isNaN(kdvOran) ? yuvarla(tutarT * kdvOran / 100, 2) : null;
+    var satisTl = kurVar ? tutarT * kur + (kdv || 0) : null;
     var kar = satisTl == null ? null : satisTl - maliyet;
-    yaz('net', kg(netT) + ' kg'); yaz('net2', kg(netT)); yaz('fire', kg(fireT));
+    yaz('net', kg(netT) + ' kg'); yaz('net2', kg(netT)); yaz('fire', kg(fireT)); yaz('fire2', kg(fireT));
     yaz('tutar', para(tutarT) + (dovKodu ? ' ' + dovKodu : '')); yaz('tutar2', para(tutarT));
+    if (kdv != null) yaz('kdv', para(kdv));
     yaz('satis_tl', satisTl == null ? 'kur yok' : para(satisTl));
     yaz('maliyet', para(maliyet));
     yaz('kar', kar == null ? '—' : para(kar) + (satisTl ? ' (%' + ondalik(yuvarla(kar / satisTl * 100, 2), 2) + ')' : ''));
     yaz('kg_maliyet', (safiT > 0 ? ondalik(yuvarla(maliyet / safiT, 4)) : '—') + ' TL');
     yaz('kg_satis_tl', (satisTl != null && netT > 0 ? ondalik(yuvarla(satisTl / netT, 4)) : '—') + ' TL');
-    ['A', 'B', 'C', 'D'].forEach(function (g) { yaz('grup_' + g, para(grup[g])); });
+    ['A', 'B', 'C', 'D', 'E'].forEach(function (g) { yaz('grup_' + g, para(grup[g])); });
   }
 
   form.addEventListener('input', function (e) {

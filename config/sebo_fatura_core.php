@@ -302,6 +302,9 @@ function sebo_fatura_suzgec(array $get): array
         'fatura' => preg_replace('/\D+/', '', $metin($get['fatura'] ?? null, 12)) ?? '',
         'cari' => $metin($get['cari'] ?? null, 60), 'takip' => $metin($get['takip'] ?? null, 20),
         'silinen' => !empty($get['silinen']), 'sayfa' => max(1, (int)($get['sayfa'] ?? 1)),
+        // v705 (İhracat ve Maliyet): döviz kodu ve "maliyeti yok" süzgeci
+        'doviz' => preg_match('/^[A-Z]{1,10}$/', $metin($get['doviz'] ?? null, 10)) ? $metin($get['doviz'] ?? null, 10) : '',
+        'maliyetsiz' => !empty($get['maliyetsiz']),
     ];
 }
 
@@ -325,6 +328,8 @@ function sebo_fatura_liste(PDO $pdo, array $f): array
         $desen = '%' . strtr($f['cari'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
         array_push($p, $desen, $desen);
     }
+    if (($f['doviz'] ?? '') !== '') { $w[] = "COALESCE(h.dov_kodu, '') = ?"; $p[] = $f['doviz']; }
+    if (!empty($f['maliyetsiz'])) $w[] = '(h.maliyet_tutar IS NULL OR h.maliyet_tutar = 0)';
     if (!$f['silinen']) $w[] = 'h.silindi = 0';
     $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
     $etkin = ($w ? ' AND' : ' WHERE') . ' h.iptal = 0 AND h.silindi = 0';
@@ -337,6 +342,7 @@ function sebo_fatura_liste(PDO $pdo, array $f): array
     $top = $pdo->prepare("SELECT COUNT(*) AS fatura, COALESCE(SUM(h.palet),0) AS palet, COALESCE(SUM(h.adet),0) AS adet, COALESCE(SUM(h.safi),0) AS safi,
         COALESCE(SUM(h.fire),0) AS fire, COALESCE(SUM(h.net),0) AS net, COALESCE(SUM(h.maliyet_tutar),0) AS maliyet,
         COALESCE(SUM(CASE WHEN $kurYok THEN 0 ELSE h.tutar * CASE WHEN h.dov_kuru > 0 THEN h.dov_kuru ELSE 1 END + COALESCE(h.kdv_tutari, 0) END),0) AS tl_tutar,
+        COALESCE(SUM(CASE WHEN $kurYok THEN 0 ELSE h.tutar * CASE WHEN h.dov_kuru > 0 THEN h.dov_kuru ELSE 1 END + COALESCE(h.kdv_tutari, 0) - COALESCE(h.maliyet_tutar, 0) END),0) AS kz,
         COALESCE(SUM(CASE WHEN $kurYok THEN 1 ELSE 0 END),0) AS kur_yok FROM sebo_ihracat_faturalari h $where$etkin");
     $top->execute($p);
     $t = $top->fetch(PDO::FETCH_ASSOC) ?: [];
@@ -351,7 +357,7 @@ function sebo_fatura_liste(PDO $pdo, array $f): array
         'satirlar' => $st->fetchAll(PDO::FETCH_ASSOC),
         'toplam' => ['fatura' => (int)($t['fatura'] ?? 0), 'palet' => (float)($t['palet'] ?? 0), 'adet' => (float)($t['adet'] ?? 0),
                      'safi' => (float)($t['safi'] ?? 0), 'fire' => (float)($t['fire'] ?? 0), 'net' => (float)($t['net'] ?? 0),
-                     'maliyet' => (float)($t['maliyet'] ?? 0), 'tl_tutar' => (float)($t['tl_tutar'] ?? 0), 'kur_yok' => (int)($t['kur_yok'] ?? 0)],
+                     'maliyet' => (float)($t['maliyet'] ?? 0), 'tl_tutar' => (float)($t['tl_tutar'] ?? 0), 'kz' => (float)($t['kz'] ?? 0), 'kur_yok' => (int)($t['kur_yok'] ?? 0)],
         'doviz' => $dv->fetchAll(PDO::FETCH_ASSOC),
         'adet_baslik' => $adetBaslik,
     ];

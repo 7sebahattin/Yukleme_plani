@@ -128,7 +128,7 @@ ok('sayı girişi: TR (1.234,5) ve EN (1234.5); eksi / harf reddedilir', sfh_say
 
 echo "\n=== 3. Akış (kaydet ucu) ===\n";
 $uc = static fn(array $post, array $s = []) => cari_t_istek($s + ['dosya' => 'sebo_fatura_hazirla_kaydet.php', 'post' => $post + ['csrf' => 'test-csrf-belirteci']]);
-$sayfa = static fn(array $s = []) => cari_t_istek($s + ['dosya' => 'sebo_fatura_hazirla.php']);
+$sayfa = static fn(array $s = []) => cari_t_istek($s + ['dosya' => 'ihracat_maliyet.php']);   // v705: taslaklar İhracat ve Maliyet sayfasında
 $kaydetBos = $db->prepare("DELETE FROM sebo_sync_state WHERE kapsam = 'maliyet'");
 $kaydetBos->execute();
 $r = $uc(['islem' => 'olustur', 'yukleme_ref' => '508']);
@@ -140,7 +140,7 @@ ok('GET → 405', $uc([], ['server' => ['REQUEST_METHOD' => 'GET']])['kod'] === 
 ok('CSRF yanlış → 403', cari_t_istek(['dosya' => 'sebo_fatura_hazirla_kaydet.php', 'post' => ['islem' => 'olustur', 'yukleme_ref' => '508', 'csrf' => 'yanlis']])['kod'] === 403);
 $r = $uc(['islem' => 'olustur', 'yukleme_ref' => '508']);
 $tid = (int)$tek('SELECT id FROM sebo_fatura_taslaklari WHERE yukleme_ref = 508');
-ok('taslak hazırla: 303 → editör; 2 satır + 7 maliyet satırı', $tid > 0 && ($r['flash']['type'] ?? '') === 'success' && in_array('Location: sebo_fatura_hazirla.php?id=' . $tid, $r['basliklar'], true)
+ok('taslak hazırla: 303 → editör; 2 satır + 7 maliyet satırı', $tid > 0 && ($r['flash']['type'] ?? '') === 'success' && in_array('Location: ihracat_maliyet.php?taslak=' . $tid, $r['basliklar'], true)
     && (int)$tek('SELECT COUNT(*) FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ?', [$tid]) === 2 && (int)$tek('SELECT COUNT(*) FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ?', [$tid]) === 7,
     json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
 $t = sfh_taslak_getir($db, $tid);
@@ -194,7 +194,7 @@ foreach (['fire' => [$i1 => '5000'], 'fiyat' => [$i2 => '-1'], 'dov_kuru' => '0'
         (string)($r['flash']['msg'] ?? ''));
 }
 $r = $uc(array_replace($post, ['fire' => [$i1 => '5000', $i2 => '0']]), ['sid' => $sid]);
-$r = $sayfa(['get' => ['id' => (string)$tid], 'sid' => $sid]);
+$r = $sayfa(['get' => ['taslak' => (string)$tid], 'sid' => $sid]);
 ok('doğrulama hatasından sonra form yazılanlarla bir kez yeniden dolar', str_contains($r['govde'], 'name="fire[' . $i1 . ']" data-sfh="fire" aria-label="Fire" value="5000"'), (string)$r['hata']);
 // Yükleme SEBO'da değişti: (6,8) satırına bir palet daha
 $ykd->execute([5084, 508, 4, 6, 8, 10, 104, 4, 100]);
@@ -202,7 +202,7 @@ $db->exec("UPDATE sebo_yukleme_fisleri SET ozet_hash = 'h508b' WHERE sebo_ref = 
 $r = $uc($post);
 ok('kaydet: kimlikler sabit kalır (ikinci kayıt aynı formla çalışır)', ($r['flash']['type'] ?? '') === 'success', (string)($r['flash']['msg'] ?? ''));
 ok('yükleme değişti algılanır', sfh_taslak_yukleme_durumu($db, sfh_taslak_getir($db, $tid)['taslak'])['degisti'] === true);
-$r = $sayfa(['get' => ['id' => (string)$tid]]);
+$r = $sayfa(['get' => ['taslak' => (string)$tid]]);
 ok('editör: "Araç yüklemesi SEBO\'da değişti" uyarısı', str_contains($r['govde'], 'Araç yüklemesi SEBO\'da değişti'), (string)$r['hata']);
 $r = $uc(['islem' => 'yenile', 'id' => (string)$tid]);
 $t = sfh_taslak_getir($db, $tid);
@@ -224,8 +224,8 @@ ok('maliyet fiyatlarını yeniden öner: elle maliyet fiyatları öneriye döner
     && (float)$t['satirlar'][1]['fiyat'] === 1.25 && (float)$t['satirlar'][0]['fire'] === 100.0);
 
 echo "\n=== 4. Ekran ===\n";
-$r = $sayfa([]);
-ok('Taslaklar sekmesi: taslak satırı, net kg tam sayı, döviz + maliyet + kâr', $r['hata'] === null && str_contains($r['govde'], 'sebo_fatura_hazirla.php?id=' . $tid) && str_contains($r['govde'], 'AY-508')
+$r = $sayfa(['get' => ['sekme' => 'taslaklar']]);
+ok('Taslaklar sekmesi: taslak satırı, net kg tam sayı, döviz + maliyet + kâr', $r['hata'] === null && str_contains($r['govde'], 'ihracat_maliyet.php?taslak=' . $tid) && str_contains($r['govde'], 'AY-508')
     && str_contains($r['govde'], '>2300<') && str_contains($r['govde'], ' USD') && str_contains($r['govde'], 'ÖRNEK İHRACAT MÜŞTERİSİ') && str_contains($r['govde'], 'class="data-table sebo-tablo tablo-kart"'), (string)$r['hata']);
 $r = $sayfa(['get' => ['sekme' => 'yuklemeler']]);
 ok('Yüklemeler sekmesi: yalnız faturası kesilmemiş, iptal olmayan, tarih süzgecine giren; taslağı olan "Taslağı aç"', $r['hata'] === null && str_contains($r['govde'], 'AY-508')
@@ -233,11 +233,11 @@ ok('Yüklemeler sekmesi: yalnız faturası kesilmemiş, iptal olmayan, tarih sü
 $ykd->execute([5111, 511, 1, 5, 7, 10, 110, 10, 100]);
 $yk->execute([511, $bugun, 'AY-511', 1, 10, 110, 10, 100, '06 TST 511', null, null, 0, 'h511', $simdi, $simdi, $simdi]);
 $r = $sayfa(['get' => ['sekme' => 'yuklemeler', 'bas' => date('Y-m-d', strtotime('-120 days'))]]);
-ok('Yüklemeler: başlangıç tarihi geriye alınınca eski yükleme de görünür; taslaksız satırda "Taslak hazırla" formu', str_contains($r['govde'], 'AY-300')
-    && str_contains($r['govde'], 'name="yukleme_ref" value="511"') && str_contains($r['govde'], 'Taslak hazırla'));
-$r = $sayfa(['get' => ['id' => (string)$tid]]);
-ok('editör: özet, satırlar, A/B/C/D dökümü, kaynak rozetleri, kart adları, düğmeler', $r['hata'] === null && str_contains($r['govde'], 'id="sfhOzet"') && str_contains($r['govde'], 'Fatura satırları (2)')
-    && str_contains($r['govde'], 'A · Ürün') && str_contains($r['govde'], 'D · Ortak maliyet') && str_contains($r['govde'], 'GÜMRÜK') && str_contains($r['govde'], 'kg başı (toplam safi)')
+ok('Yüklemeler: başlangıç tarihi geriye alınınca eski yükleme de görünür; taslaksız satırda "Fatura aç" formu', str_contains($r['govde'], 'AY-300')
+    && str_contains($r['govde'], 'name="yukleme_ref" value="511"') && str_contains($r['govde'], 'Fatura aç<'));
+$r = $sayfa(['get' => ['taslak' => (string)$tid]]);
+ok('editör: özet, satırlar, A/B/C/D dökümü, kaynak rozetleri, kart adları, düğmeler', $r['hata'] === null && str_contains($r['govde'], 'id="sfhOzet"') && str_contains($r['govde'], '>Satırlar ')
+    && str_contains($r['govde'], 'A · Ürün') && str_contains($r['govde'], 'D · Ortak maliyet') && str_contains($r['govde'], 'GÜMRÜK') && str_contains($r['govde'], 'kg başı (toplam net KG)')
     && str_contains($r['govde'], 'SEBO hesabı') && str_contains($r['govde'], 'son fatura') && str_contains($r['govde'], 'PLASTİK KASA 30X50') && str_contains($r['govde'], '100X120 PALET')
     && str_contains($r['govde'], 'Yüklemeden yeniden hesapla') && str_contains($r['govde'], 'Taslağı sil') && str_contains($r['govde'], 'data-onay=')
     && str_contains($r['govde'], 'assets/sebo_fatura_hazirla.js') && !str_contains($r['govde'], 'SEBO\'da kesildi'), (string)$r['hata']);
@@ -245,14 +245,14 @@ ok('editör: özet, satırlar, A/B/C/D dökümü, kaynak rozetleri, kart adları
 $f->execute([602, $bugun, 'IF-602', 2625, 99999, $simdi, $simdi, $simdi]);
 $fd->execute([6021, 602, 5, 7, 1.1, 2625, 508]);
 $fm->execute([6201, 602, 'A', 5, 5, 5, 1800, 10, 18000]);
-$r = $sayfa(['get' => ['id' => (string)$tid]]);
+$r = $sayfa(['get' => ['taslak' => (string)$tid]]);
 ok('SEBO\'da faturası kesildi: karşılaştırma kartı (satış aynı, grup farkları), fatura bağlantısı', str_contains($r['govde'], 'Bu yüklemenin faturası SEBO\'da kesildi')
-    && str_contains($r['govde'], 'IF-602') && str_contains($r['govde'], '>aynı<') && str_contains($r['govde'], 'sebo_ihracat_faturalari.php?ref=602'), (string)$r['hata']);
+    && str_contains($r['govde'], 'IF-602') && str_contains($r['govde'], '>aynı<') && str_contains($r['govde'], 'ihracat_maliyet.php?ref=602'), (string)$r['hata']);
 $r = $uc(['islem' => 'sil', 'id' => (string)$tid]);
 ok('sil: taslak + satırlar + maliyet satırları silinir; audit', ($r['flash']['type'] ?? '') === 'success' && $tek('SELECT COUNT(*) FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) == 0
     && $tek('SELECT COUNT(*) FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ?', [$tid]) == 0 && $tek('SELECT COUNT(*) FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ?', [$tid]) == 0
     && (int)$tek("SELECT COUNT(*) FROM audit_log WHERE module = 'sebo_fatura_hazirla' AND action = 'delete'") === 1);
-ok('silinmiş taslak: "bulunamadı"', str_contains($sayfa(['get' => ['id' => (string)$tid]])['govde'], 'Taslak bulunamadı'));
+ok('silinmiş taslak: "bulunamadı"', str_contains($sayfa(['get' => ['taslak' => (string)$tid]])['govde'], 'Taslak bulunamadı'));
 ok('ayna tablolarına dokunulmadı (yükleme 5 + fatura 3 + reçete 2)', (int)$tek('SELECT COUNT(*) FROM sebo_yukleme_fisleri') === 6 && (int)$tek('SELECT COUNT(*) FROM sebo_ihracat_faturalari') === 3
     && (int)$tek('SELECT COUNT(*) FROM sebo_maliyet_receteleri') === 2);
 
@@ -263,14 +263,18 @@ $tid = (int)$tek('SELECT id FROM sebo_fatura_taslaklari WHERE yukleme_ref = 508'
 $ilgisiz = ['records.read', 'records.write', 'users.admin', 'reports.export', 'muhasebe.cari.read', 'muhasebe.fatura.read', 'muhasebe.fatura.create', 'muhasebe.fatura.edit', 'muhasebe.satis_faturalari.read',
     'muhasebe.sebo_esleme.read', 'muhasebe.sebo_yukleme_fisleri.read', 'muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_maliyet', 'muhasebe.sebo_gonderim.read', 'muhasebe.sebo_gonderim.create',
     'muhasebe.sebo_gonderim.edit', 'muhasebe.invoice_hazirla.read', 'muhasebe.invoice_hazirla.create', 'maliyet.read', 'maliyet.write'];
-ok('ilgisiz izinli rol (SEBO aynaları/gönderim, Fatura, Invoice, eski Maliyet, users.admin …): sayfa KAPALI', $yasak($sayfa(['admin' => false, 'perms' => $ilgisiz])));
+$__r = $sayfa(['admin' => false, 'perms' => $ilgisiz]);
+ok('ilgisiz izinli rol (v705: SEBO İhracat Faturaları Gör ile ortak sayfa açılır): taslak sekmeleri yok, taslak editörü KAPALI', $__r['hata'] === null && !str_contains($__r['govde'], 'sekme=taslaklar')
+    && !str_contains($__r['govde'], 'Yüklemeden fatura aç') && $yasak($sayfa(['admin' => false, 'perms' => $ilgisiz, 'get' => ['taslak' => (string)$tid]])), (string)$__r['hata']);
+$__dar = array_values(array_diff($ilgisiz, ['muhasebe.sebo_ihracat_faturalari.read', 'ui.sebo.fatura_maliyet']));
+ok('SEBO fatura / taslak izni olmayan rol: sayfa tamamen KAPALI', $yasak($sayfa(['admin' => false, 'perms' => $__dar])));
 ok('ilgisiz izinli rol: kaydet ucu KAPALI (yazmaz)', $yasak($uc(['islem' => 'olustur', 'yukleme_ref' => '511'], ['admin' => false, 'perms' => $ilgisiz]))
     && $tek('SELECT COUNT(*) FROM sebo_fatura_taslaklari WHERE yukleme_ref = 511') == 0);
 $okur = ['muhasebe.sebo_fatura_hazirla.read'];
-$r = $sayfa(['admin' => false, 'perms' => $okur, 'get' => ['id' => (string)$tid]]);
-ok('yalnız Gör: editör açılır, girişler kilitli, Kaydet / Diğer işlemler yok', $r['hata'] === null && str_contains($r['govde'], 'Fatura satırları') && str_contains($r['govde'], ' disabled')
+$r = $sayfa(['admin' => false, 'perms' => $okur, 'get' => ['taslak' => (string)$tid]]);
+ok('yalnız Gör: editör açılır, girişler kilitli, Kaydet / Diğer işlemler yok', $r['hata'] === null && str_contains($r['govde'], '>Satırlar ') && str_contains($r['govde'], ' disabled')
     && !str_contains($r['govde'], '>Kaydet<') && !str_contains($r['govde'], 'Taslağı sil') && !str_contains($r['govde'], 'Yüklemeden yeniden hesapla'), (string)$r['hata']);
-ok('yalnız Gör: yüklemeler sekmesinde "Taslak hazırla" yok', !str_contains($sayfa(['admin' => false, 'perms' => $okur, 'get' => ['sekme' => 'yuklemeler']])['govde'], 'Taslak hazırla'));
+ok('yalnız Gör: yüklemeler sekmesinde "Fatura aç" yok', !str_contains($sayfa(['admin' => false, 'perms' => $okur, 'get' => ['sekme' => 'yuklemeler']])['govde'], 'Fatura aç<'));
 ok('yalnız Gör: kaydet / sil / oluştur KAPALI', $yasak($uc(['islem' => 'kaydet', 'id' => (string)$tid], ['admin' => false, 'perms' => $okur]))
     && $yasak($uc(['islem' => 'sil', 'id' => (string)$tid], ['admin' => false, 'perms' => $okur])) && $yasak($uc(['islem' => 'olustur', 'yukleme_ref' => '511'], ['admin' => false, 'perms' => $okur])));
 $r = $uc(['islem' => 'olustur', 'yukleme_ref' => '511'], ['admin' => false, 'perms' => [...$okur, 'muhasebe.sebo_fatura_hazirla.create']]);
@@ -284,15 +288,17 @@ $katalog = muhasebe_rol_katalog();
 ok('varsayılan KAPALI: eski izinlerden türetilmez, tohumda yok; katalogda Gör + Ekle + Düzenle + Sil', !array_filter($genis, fn($p) => str_contains($p, 'sebo_fatura_hazirla'))
     && !str_contains((string)file_get_contents($ROOT . '/config/helpers.php'), "'muhasebe.sebo_fatura_hazirla") && isset($katalog['muhasebe.sebo_fatura_hazirla.read'], $katalog['muhasebe.sebo_fatura_hazirla.create'],
     $katalog['muhasebe.sebo_fatura_hazirla.edit'], $katalog['muhasebe.sebo_fatura_hazirla.delete']));
-ok('menü: SEBO grubunda SEBO Fatura Hazırlama (İhracat Faturaları\'nın hemen ardından); 3B ikon var', (function () use ($ROOT): bool {
+ok('katalog: izin anahtarı SEBO grubunda duruyor (v705: menüde İhracat ve Maliyet\'e katıldı); eski adres yeni sayfaya 301', (function () use ($ROOT): bool {
     $s = array_keys(nav_muhasebe_gruplari()['sebo'][2]);
     $i = array_search('sebo_ihracat_faturalari.php', $s, true);
-    return $i !== false && ($s[$i + 1] ?? '') === 'sebo_fatura_hazirla.php' && is_file($ROOT . '/assets/nav-icons/3d/sebo_fatura_hazirla.png');
+    return $i !== false && ($s[$i + 1] ?? '') === 'sebo_fatura_hazirla.php' && is_file($ROOT . '/assets/nav-icons/3d/ihracat_maliyet.png');
 })());
+$r = cari_t_istek(['dosya' => 'sebo_fatura_hazirla.php', 'get' => ['id' => '7']]);
+ok('eski Fatura Hazırlama adresi → ihracat_maliyet.php?taslak=7 (301)', $r['kod'] === 301 && in_array('Location: ihracat_maliyet.php?taslak=7', $r['basliklar'], true), json_encode($r['basliklar']));
 
 echo "\n=== 6. Statik ===\n";
 $kod = static fn(string $f): string => (string)preg_replace(['~//[^\n]*~', '~/\*.*?\*/~s'], '', (string)file_get_contents($ROOT . '/' . $f));
-foreach (['sebo_fatura_hazirla.php', 'sebo_fatura_hazirla_kaydet.php', 'config/sebo_fatura_hazirla_core.php'] as $dosya) {
+foreach (['ihracat_maliyet.php', 'config/ihracat_maliyet_core.php', 'sebo_fatura_hazirla_kaydet.php', 'config/sebo_fatura_hazirla_core.php'] as $dosya) {
     ok("$dosya: Firebird adaptörünü yüklemez (sitede Firebird yok)", !preg_match('~(require|include)(_once)?[^;]*sebo_firebird~', $kod($dosya)) && !preg_match('~SeboPdoOkuyucu|sebo_dsn\s*\(~', $kod($dosya)));
 }
 $cekirdek = $kod('config/sebo_fatura_hazirla_core.php');
@@ -302,8 +308,8 @@ ok('çekirdek gönderim kuyruğuna iş koymaz', !str_contains($cekirdek, 'sebo_s
 $uKod = $kod('sebo_fatura_hazirla_kaydet.php');
 ok('kaydet ucu: POST zorunlu, CSRF yazmadan önce, sayfa kapısı + işlem kapısı', strpos($uKod, "!== 'POST'") < strpos($uKod, 'csrf_check(') && strpos($uKod, 'csrf_check(') < strpos($uKod, 'sfh_taslak_')
     && str_contains($uKod, 'sfh_can()') && str_contains($uKod, 'sfh_islem_can($kapi[$islem])'));
-ok('sayfa: tablolar tablo-kart; class="table" yok; sw.js /sebo_*.php önbelleğe almaz', !str_contains($kod('sebo_fatura_hazirla.php'), 'class="table"')
-    && substr_count($kod('sebo_fatura_hazirla.php'), 'tablo-kart') >= 5 && (bool)preg_match('~sebo_~', (string)file_get_contents($ROOT . '/sw.js')));
+ok('sayfa: tablolar tablo-kart; class="table" yok; sw.js /sebo_*.php önbelleğe almaz', !str_contains($kod('ihracat_maliyet.php'), 'class="table"')
+    && substr_count($kod('ihracat_maliyet.php'), 'tablo-kart') >= 8 && (bool)preg_match('~sebo_~', (string)file_get_contents($ROOT . '/sw.js')));
 ok('JS: sunucu kuralının aynası (fire/net, tutar_elle, kg başı maliyet formülü)', (function () use ($ROOT): bool {
     $js = (string)file_get_contents($ROOT . '/assets/sebo_fatura_hazirla.js');
     return str_contains($js, "elle.value = '1'") && str_contains($js, "B[u + '|' + tr.getAttribute('data-amb')]") && str_contains($js, 'grup.D / safiT') && str_contains($js, 'data-onay');

@@ -1,0 +1,78 @@
+/* ihracat_maliyet.css — Operasyon › İhracat ve Maliyet (v705). Ortak SEBO görünümü assets/sebo_esleme.css'ten gelir. */
+.im-baslik { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
+.im-baslik h1 { margin: 0 0 4px; }
+.im-baslik p { margin: 0; }
+.im-dugmeler { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.im-dugmeler form { margin: 0; }
+.im-sayac { display: inline-block; min-width: 1.6em; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--surface-2); color: var(--text); font-size: .8rem; text-align: center; }
+.sebo-sekmeler a.aktif .im-sayac { background: rgba(255, 255, 255, .25); color: #fff; }
+.im-geri { margin: 0 0 8px; }
+.im-not { font-size: .85rem; margin: 8px 0 0; }
+.im-eksik { display: inline-block; padding: 0 6px; border: 1px dashed var(--border); border-radius: var(--radius-sm); color: var(--muted); font-size: .82rem; }
+.im-arti { color: #1f9d55; font-weight: 600; }
+.im-eksi { color: #c0392b; font-weight: 600; }
+.im-sayfa .sebo-rozet.sfh-elle { background: var(--warn-soft); color: var(--text); }
+.im-sayfa .sebo-uyari-metin { margin: 6px 0 0; color: var(--warn); font-weight: 600; }
+.im-sayfa tfoot th { font-weight: 600; }
+
+/* Liste: özet kartları + süzgeç */
+.im-ozet { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 0 0 12px; }
+.im-ozet .card { margin: 0; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.im-ozet .card span { color: var(--muted); font-size: .85rem; }
+.im-ozet .card b { font-size: 1.15rem; }
+.im-liste td, .im-liste th { white-space: nowrap; }
+
+/* Fatura / taslak: üst şerit + ana sütun + sağ toplamlar */
+.im-ust { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.im-ust h1 { margin: 0 0 4px; font-size: 1.3rem; }
+.im-ust p { margin: 2px 0 0; }
+.im-yerlesim { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px; align-items: start; }
+.im-ana, .im-yan { min-width: 0; }
+.im-yan { position: sticky; top: 12px; }
+.im-kartlar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.im-kartlar .card { margin: 0 0 12px; }
+.im-kartlar h3 { margin: 0 0 8px; }
+.im-bilgi { margin: 0; display: grid; gap: 6px; }
+.im-bilgi > div { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 8px; }
+.im-bilgi dt { color: var(--muted); font-size: .85rem; }
+.im-bilgi dd { margin: 0; overflow-wrap: anywhere; }
+.im-toplam { margin: 0; display: grid; gap: 4px; }
+.im-toplam > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.im-toplam > div:last-child { border-bottom: 0; }
+.im-toplam dt { color: var(--muted); }
+.im-toplam dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.im-toplam .im-vurgu dt { color: var(--text); font-weight: 600; }
+.im-toplam .im-vurgu dd { font-weight: 700; }
+
+/* Satırlar: seçili satır + dağılım kartları */
+.im-satirlar td.sayi, .im-satirlar th.sayi { white-space: nowrap; }
+.im-satirlar tr.im-secilir { cursor: pointer; }
+.im-satirlar tr.im-secilir:hover > td { background: rgba(37, 99, 235, .05); }
+.im-satirlar tr.im-secili > td { background: var(--primary-soft); }
+.im-dagilim { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.im-dagilim li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.im-dagilim li span { color: var(--muted); font-size: .85rem; }
+.im-dagilim li.im-vurgu { border-color: var(--primary); background: var(--primary-soft); }
+.im-giris { width: 7.5em; text-align: right; }
+.im-kaydet { position: sticky; bottom: 0; z-index: 5; padding: 10px 0; background: var(--bg); }
+.im-kaydet .btn { width: 100%; }
+.im-kars > summary { cursor: pointer; }
+
+@media (max-width: 1100px) {
+  .im-yerlesim { grid-template-columns: minmax(0, 1fr); }
+  .im-yan { position: static; }
+  .im-kartlar { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 767px) {
+  .im-kartlar { grid-template-columns: 1fr; }
+  .im-liste td, .im-liste th { white-space: normal; }
+  .im-giris { width: 100%; }
+  .im-kaydet { bottom: calc(var(--bn-h) + env(safe-area-inset-bottom, 0px)); }
+  .im-dagilim { grid-template-columns: 1fr 1fr; }
+  .im-ozet { grid-template-columns: 1fr 1fr; }
+}
+@media print {
+  .im-dugmeler, .im-geri, .sebo-sekmeler, .im-kaydet { display: none !important; }
+  .im-yerlesim { grid-template-columns: 1fr; }
+  .im-yan { position: static; }
+}
