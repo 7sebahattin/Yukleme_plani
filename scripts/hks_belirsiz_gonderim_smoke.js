@@ -23,7 +23,7 @@ const LISTELER = {
   sifatlar: [{ id: 1, ad: 'İhracat' }], isletmeTurleri: [{ id: 1, ad: 'Hal' }], bildirimTurleri: [{ id: 1, ad: 'Satış' }],
 };
 const FIRMALAR = [{ id: 7, ad: 'Test Firma A', vergiNo: '1111111111', renk: 'teal' }];
-const BELIRSIZ = { isaretId: 'bgABC123', gun: '2026-10-22', zaman: '2026-10-22 10:00:00', neden: 'istisna' };
+const BELIRSIZ = { isaretId: 'bgABC123', gun: '2026-10-22', zaman: '2026-10-22 10:00:00', neden: 'istisna', kendi: true };
 const TASLAK = (id, plaka, belirsiz) => ({ id, zaman: '2026-10-22T10:00:00+03:00', firmaId: 7, firmaAd: 'Test Firma A',
   satirlar: [{ kunyeNo: '3601000000000001', miktar: 22000 }], ortak: { plaka, belgeNo: '', urunAd: 'Nar', ulkeAd: 'Rusya', fiyat: 25 },
   ayniPlakaBugun: 0, belirsizGonderim: belirsiz || null });
@@ -33,16 +33,18 @@ const BULUNAN = [
   { kunyeNo: '3601000000000778', urun: 'Nar', miktar: 500, birim: 'Kg', tarih: '2026-10-22', bildirimci: 'Örnek A.Ş.' },
 ];
 
-const D = { istekler: [], taslaklar: [], gonder: null };
+const D = { istekler: [], taslaklar: [], gonder: null, adaylar: null, say: null, gonderilenler: [], firmalar: FIRMALAR };
 async function apiYanit(action, g) {
   D.istekler.push({ action, govde: g });
   switch (action) {
-    case 'firmalar': return [200, { firmalar: FIRMALAR }];
+    case 'firmalar': return [200, { firmalar: D.firmalar, icerik: D.icerik }];
     case 'sonlar': return [200, { ulkeler: [], urunler: [] }];
     case 'listeler': return [200, LISTELER];
     case 'taslaklar': return [200, { taslaklar: D.taslaklar }];
     case 'ayni_plaka_bugun': return [200, { gonderimler: [] }];
-    case 'gonderilenler': return [200, { gonderilenler: [] }];
+    case 'gonderilenler': return [200, { gonderilenler: D.gonderilenler }];
+    case 'belirsiz_kunyeler': return D.adaylar(g);
+    case 'belirsiz_gonderildi_say': return D.say(g);
     case 'csrf': return [200, { csrf: 'taze456' }];
     case 'belirsiz_isaret_kapat': return [200, { tamam: true }];
     case 'taslak_gonder': return D.gonder(g);
@@ -103,7 +105,7 @@ const sunucu = http.createServer((q, s) => {
 
   // (A) kart rozeti
   ok('(A) işaretli taslakta plaka satırında rozet + "HKS\'te kontrol ettim" düğmesi',
-     await kart(0).locator('.tk-plaka .tk-belirsiz').count() === 1 && await kart(0).locator('.tk-belirsiz-kapat').count() === 1);
+     await kart(0).locator('.tk-plaka .tk-belirsiz').count() === 1 && await kart(0).locator('[data-belirsiz-kapat]').count() === 1);
   ok('(A) işaretsiz taslakta rozet YOK', await kart(1).locator('.tk-belirsiz').count() === 0);
   const satirSay = [await kart(0).locator('.tk-satir').count(), await kart(1).locator('.tk-satir').count()];
   ok('(A) kart satır SAYISI aynı (rozet satır eklemez), düğme ızgarası 4 düğme', satirSay[0] === satirSay[1] && await kart(0).locator('.tk-butonlar > button').count() === 4, JSON.stringify(satirSay));
@@ -235,6 +237,68 @@ const sunucu = http.createServer((q, s) => {
   await sayfa.evaluate(() => taslakEkraniAc());
   await sayfa.waitForFunction(() => document.querySelectorAll('.taslak-kart').length === 1);
   ok('(I) belirsizGonderim alanı hiç yoksa rozet yok, sayfa çalışır', await sayfa.locator('.tk-belirsiz').count() === 0);
+
+  // (S) v699 "Gönderildi say"
+  const ADAY = [{ kunyeNo: '3601000000000777', urun: 'NAR', miktar: 20000, birim: 'Kg', tarih: '2026-10-22', bildirimci: 'Örnek ' + XSS, rusum: 100.5, benim: true },
+    { kunyeNo: '3601000000000778', urun: 'NAR', miktar: 2000, birim: 'Kg', tarih: '2026-10-22', bildirimci: 'Örnek', rusum: null, benim: true }];
+  const OZET = { urun: 'Nar', kg: 22000, plaka: '33NCN99', belgeNo: '' };
+  D.adaylar = () => [200, { kunyeler: ADAY, eksik: false, taslak: OZET, denemeZamani: '2026-10-22 10:00:00' }];
+  D.taslaklar = [TASLAK('t1', '33NCN99', BELIRSIZ), TASLAK('t2', '33NCN99', { ...BELIRSIZ, kendi: false }), TASLAK('t3', '07ABC12', null)];
+  await sayfa.evaluate(() => taslakEkraniAc());
+  await sayfa.waitForFunction(() => document.querySelectorAll('.taslak-kart').length === 3);
+  ok('(S) düğme yalnız işareti KENDİSİNE ait taslakta', await kart(0).locator('[data-gonderildi-say]').count() === 1 && await kart(1).locator('[data-gonderildi-say]').count() === 0 && await kart(2).locator('[data-gonderildi-say]').count() === 0);
+  await sayfa.evaluate(() => document.body.classList.add('icx-belirsiz_gonderildi'));
+  ok('(S) yetkisi olmayan rolde düğme görünmez', !(await kart(0).locator('[data-gonderildi-say]').isVisible()));
+  await sayfa.evaluate(() => document.body.classList.remove('icx-belirsiz_gonderildi'));
+  D.istekler.length = 0;
+  await kart(0).locator('[data-gonderildi-say]').click();
+  await sayfa.waitForSelector('#gsPencere.acik #gsKunye1');
+  ok('(S) tam uyan künyeler işaretli gelir, düğme açık, fark uyarısı yok', await sayfa.isChecked('#gsKunye0') && await sayfa.isChecked('#gsKunye1') && !(await sayfa.isDisabled('#btnGsOnay')) && !(await sayfa.isVisible('#gsFark')));
+  ok('(S) toplam, rüsum bilinmiyor ve deneme zamanı görünür', /22\.000 KG · 2 künye/.test(await sayfa.innerText('#gsSecKg')) && /rüsum bilinmiyor/.test(await sayfa.innerText('#gsIcerik')) && /22\.10\.2026 10:00/.test(await sayfa.innerText('#gsIcerik')));
+  await sayfa.uncheck('#gsKunye1');
+  ok('(S) seçim eksilince kilo farkı + açıklama zorunlu, düğme pasif', /Kilo/.test(await sayfa.innerText('#gsFark')) && await sayfa.isDisabled('#btnGsOnay') && /zorunlu/.test(await sayfa.innerText('#gsNotEtiket')));
+  await sayfa.fill('#gsNot', 'eksik satır');
+  ok('(S) açıklama yazılınca düğme açılır', !(await sayfa.isDisabled('#btnGsOnay')));
+  D.say = () => [409, { hata: 'HKS şu an doğrulanamadı. Hiçbir şey değişmedi.' }];
+  await sayfa.click('#btnGsOnay');
+  await sayfa.waitForSelector('#gsHata:visible');
+  ok('(S) sunucu reddi pencerede görünür, pencere ve seçim kalır', /doğrulanamadı/.test(await sayfa.innerText('#gsHata')) && await sayfa.isChecked('#gsKunye0') && !(await sayfa.isDisabled('#btnGsOnay')));
+  D.say = () => [200, { tamam: true, id: 'g1', kunyeler: ['3601000000000777'], uyari: '' }];
+  D.taslaklar = [TASLAK('t3', '07ABC12', null)];
+  dialoglar.length = 0; D.istekler.length = 0;
+  await sayfa.click('#btnGsOnay');
+  await sayfa.waitForFunction(() => document.querySelectorAll('.taslak-kart').length === 1);
+  const gs = D.istekler.find(i => i.action === 'belirsiz_gonderildi_say').govde;
+  ok('(S) istek: taslak, firma, seçilen künye, açıklama, csrf; bildirim gönderilmez', gs.id === 't1' && String(gs.firmaId) === '7' && JSON.stringify(gs.kunyeler) === '["3601000000000777"]' && /^EKSİK SATIR$/.test(gs.aciklama) && !!gs.csrf && !D.istekler.some(i => i.action === 'taslak_gonder'), JSON.stringify(gs));
+  ok('(S) pencere kapanır, uyarı kutusu çıkmaz', !(await sayfa.isVisible('#gsPencere')) && dialoglar.length === 0);
+  // künye yok / sorgu hatası / başkasının bildirimi
+  D.adaylar = () => [200, { kunyeler: [], eksik: true, taslak: OZET, denemeZamani: '' }];
+  await sayfa.evaluate(() => gonderildiSayAc({ id: 't1' }));
+  ok('(S) künye yoksa açıklama + eksik liste uyarısı, düğme pasif', /bulunamadı/.test(await sayfa.innerText('#gsIcerik')) && /ikinci listesi/.test(await sayfa.innerText('#gsIcerik')) && await sayfa.isDisabled('#btnGsOnay'));
+  D.adaylar = () => [409, { hata: 'HKS şu an sorgulanamadı' }];
+  await sayfa.evaluate(() => gonderildiSayAc({ id: 't1' }));
+  ok('(S) sorgu hatası pencerede', /sorgulanamadı/.test(await sayfa.innerText('#gsIcerik')) && await sayfa.isDisabled('#btnGsOnay'));
+  D.adaylar = () => [200, { kunyeler: [{ ...ADAY[0], miktar: 22000, benim: false }], eksik: false, taslak: OZET, denemeZamani: '' }];
+  await sayfa.evaluate(() => gonderildiSayAc({ id: 't1' }));
+  await sayfa.check('#gsKunye0');
+  ok('(S) başkasının bildirimi: işaretsiz gelir, bildiren yazar (HTML yorumlanmaz), açıklama ister', /arasında görünmüyor/.test(await sayfa.innerText('#gsFark')) && await sayfa.locator('#gsIcerik img').count() === 0 && await sayfa.isDisabled('#btnGsOnay'));
+  await sayfa.keyboard.press('Escape');
+  ok('(S) Esc pencereyi kapatır', !(await sayfa.isVisible('#gsPencere')));
+  // durdurma ekranından
+  D.adaylar = () => [200, { kunyeler: ADAY, eksik: false, taslak: OZET, denemeZamani: '2026-10-22 10:00:00' }];
+  D.gonder = () => [409, { hata: 'DURDURULDU', kod: 'belirsiz_gonderim_kunye_var', belirsiz: true, taslakKorundu: true, isaretId: 'bgABC123', bulunan: BULUNAN, kendi: true }];
+  D.taslaklar = [TASLAK('t1', '33NCN99', BELIRSIZ)];
+  await sayfa.evaluate(() => taslakEkraniAc());
+  await sayfa.waitForSelector('.tk-belirsiz');
+  await onayAc(sayfa, 0); await sayfa.click('#btnOnay');
+  await sayfa.click('#bgGonderildiSay');
+  await sayfa.waitForSelector('#gsKunye1');
+  ok('(S) durdurma ekranındaki düğme aynı pencereyi bu taslakla açar', !(await sayfa.isVisible('#modal')) && D.istekler.filter(i => i.action === 'belirsiz_kunyeler').pop().govde.id === 't1');
+  await sayfa.click('#btnGsIptal');
+  // Gönderilenler kartı
+  const onayKart = await sayfa.evaluate((x) => gonderilenKartIcerik({ id: 'g1', zaman: '2026-10-22 10:00:00', firmaAd: 'A', plaka: '33', toplamKg: 1, adet: 1, fiyat: 1, rusum: 0, yeniKunyeler: ['1'],
+    belirsizOnay: { zaman: '2026-10-23 09:15:00', onaylayan: 'ÖRNEK ' + x, denemeZamani: '2026-10-22 10:00:00', aciklama: '', taslakKg: 22000, rusumBilinmiyor: true } }, 0, false), XSS);
+  ok('(S) Gönderilenler kartı: doğrulanarak kapatıldı + onay zamanı + rüsum bilinmiyor', /HKS'ten doğrulanarak kapatıldı/.test(onayKart) && /23\.10\.2026 09:15/.test(onayKart) && /bilinmiyor/.test(onayKart) && !onayKart.includes('<img src=x'));
   await ctx.close();
 
   // ================= mobil 390 + koyu tema =================
@@ -268,6 +332,25 @@ const sunucu = http.createServer((q, s) => {
   await m.sayfa.waitForSelector('.tk-belirsiz');
   const koyuRozet = await m.sayfa.evaluate(() => getComputedStyle(document.querySelector('.tk-belirsiz')).backgroundColor);
   ok('(M) koyu tema: kart rozeti koyu zeminli', koyuRozet === 'rgb(127, 29, 29)', koyuRozet);
+  await m.sayfa.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+  const GSHOT = process.env.GSHOT;
+  if (GSHOT) await m.sayfa.screenshot({ path: path.join(GSHOT, 'kart_390.png') });
+  await m.sayfa.click('[data-gonderildi-say]');
+  await m.sayfa.waitForSelector('#gsKunye1');
+  await m.sayfa.uncheck('#gsKunye1');
+  const gm = await m.sayfa.evaluate(() => {
+    const d = document.querySelector('#gsPencere .kisi-dlg').getBoundingClientRect(), b = document.getElementById('btnGsOnay').getBoundingClientRect(), g = document.getElementById('gsIcerik');
+    return { ekranda: d.left >= 0 && d.right <= innerWidth && b.bottom <= innerHeight + 1 && b.top > 0, tasma: g.scrollWidth > g.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1,
+      yazi: parseFloat(getComputedStyle(document.getElementById('gsNot')).fontSize) };
+  });
+  ok('(M) 390px: Gönderildi say penceresi ekranda, yatay taşma yok, açıklama ≥16px', gm.ekranda && !gm.tasma && gm.yazi >= 16, JSON.stringify(gm));
+  if (GSHOT) {
+    const cek = async (w, h, ad) => { await m.sayfa.setViewportSize({ width: w, height: h }); await m.sayfa.waitForTimeout(250); await m.sayfa.screenshot({ path: path.join(GSHOT, ad) }); };
+    await cek(390, 800, 'pencere_390.png'); await cek(768, 900, 'pencere_768.png'); await cek(1280, 800, 'pencere_1280.png');
+    await m.sayfa.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await cek(390, 800, 'pencere_390_koyu.png');
+    await m.sayfa.click('#btnGsIptal'); await cek(1280, 800, 'kart_1280_koyu.png');
+  }
   await m.ctx.close();
 
   ok('sayfa hatası yok', hatalar.length === 0, hatalar.join(' | '));

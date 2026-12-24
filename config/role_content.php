@@ -121,6 +121,8 @@ function role_content_catalog(): array {
             ],
             'İşlemler' => [
                 'ui.hks.gonder'         => $i('HKS’ye bildirim gönder', 'dugme', 'hks.create', false, 'Geri alınamaz ve rüsum doğurur. Kapalıyken kullanıcı taslak hazırlar ama gönderemez.'),
+                // v699 (varsayılan KAPALI: since = 0, sürüm artmaz). Kapı: halkayit/api.php hks_eylem_kapisi (Düzenle + bu anahtar).
+                'ui.hks.belirsiz_gonderildi' => $i('Belirsiz gönderimi “Gönderildi say”', 'dugme', 'hks.edit', false, 'Bağlantı kopunca sonucu bilinmeyen bildirimi, HKS’te bulunan künyelerle Gönderilenler’e yazar ve taslağı kapatır.', 0),
                 'ui.hks.taslak_kopyala' => $i('Taslağı kopyala / başka firmaya kopyala', 'dugme', 'hks.create'),
                 'ui.hks.tekrar_gonder'  => $i('Gönderileni tekrar gönder (formu doldur)', 'dugme', 'hks.create'),
                 'ui.hks.kisi_havuzu'    => $i('Kişi Havuzu’nu yönet', 'dugme', ['hks.create', 'hks.edit', 'hks.delete']),

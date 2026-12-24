@@ -58,24 +58,40 @@ echo "\n── işaretle / oku / temizle ──\n";
 $GLOBALS['KV'] = [];
 $m = hks_belirsiz_isaretle('f1', 't123', '33 ncn-99', '', 21500, 'Bağlantı hatası: Operation timed out', 'istisna', $BUGUN, "$BUGUN 10:00:00");
 ok('işaret yazıldı, id/gun/zaman/pk', is_array($m) && $m['id'] !== '' && $m['gun'] === $BUGUN && $m['zaman'] === "$BUGUN 10:00:00" && $m['pk'] === '33NCN99');
-$m2 = hks_belirsiz_isaretle('f1', 't999', '33NCN99', '', 21500, 'ikinci', 'istisna', $BUGUN, "$BUGUN 11:00:00");
-ok('aynı anahtar tekrar işaretlenirse ilk id/zaman KORUNUR', $m2['id'] === $m['id'] && $m2['zaman'] === "$BUGUN 10:00:00");
+$m2 = hks_belirsiz_isaretle('f1', 't123', '33NCN99', '', 21500, 'ikinci', 'istisna', $BUGUN, "$BUGUN 11:00:00");
+ok('aynı taslak+gün tekrar işaretlenirse ilk id/zaman KORUNUR', $m2['id'] === $m['id'] && $m2['zaman'] === "$BUGUN 10:00:00");
 ok('kv\'de tek kayıt', count($GLOBALS['KV']) === 1);
 ok('plaka+belge yoksa null', hks_belirsiz_isaretle('f1', 't1', '', '', 1, 'x') === null);
-$bul = hks_belirsiz_oku_gunler('f1', '33ncn 99', '', $BUGUN);
-ok('oku: bugün işaretini bulur (yazımı farklı plaka)', count($bul) === 1 && $bul[0]['id'] === $m['id']);
-ok('oku: başka firma bulamaz (izolasyon)', hks_belirsiz_oku_gunler('f2', '33NCN99', '', $BUGUN) === []);
-ok('oku: başka plaka bulamaz', hks_belirsiz_oku_gunler('f1', '07ABC12', '', $BUGUN) === []);
-ok('ertesi gün (gece yarısı geçişi) işaret hâlâ geçerli', count(hks_belirsiz_oku_gunler('f1', '33NCN99', '', '2026-10-23')) === 1);
-$ikiGun = hks_belirsiz_oku_gunler('f1', '33NCN99', '', '2026-10-24');
-ok('iki gün sonra: işaret yok sayılır (TTL)', $ikiGun === []);
-ok('süresi dolan yetim kayıt temizle_eskiler ile silinir; geçerli olana dokunmaz',
-    hks_belirsiz_temizle_eskiler('f1', '2026-10-24') === 1 && count($GLOBALS['KV']) === 0);
+$g = hks_belirsiz_isaretle('f9', 't1', '33NCN99', '', 1, 'x', 'istisna', $BUGUN, null, ['id' => 5, 'ad' => 'ÖRNEK KİŞİ']);
+ok('gönderen (id, ad) işarette saklanır', $g['gonderen'] === ['id' => 5, 'ad' => 'ÖRNEK KİŞİ']);
+$oku = fn($firma, $taslak, $plaka, $gun, $canli) => hks_belirsiz_taslak_isaretleri(
+    hks_belirsiz_liste_firma($firma, $gun, $canli), $taslak, $plaka, '', $gun, $canli);
+$canli = ['t123' => true, 't777' => true];
+$bul = $oku('f1', 't123', '33ncn 99', $BUGUN, $canli);
+ok('kendi taslağı işareti bulur (kendi=true)', count($bul) === 1 && $bul[0]['id'] === $m['id'] && $bul[0]['kendi'] === true);
+ok('başka firma bulamaz (izolasyon)', $oku('f2', 't123', '33NCN99', $BUGUN, $canli) === []);
+ok('taslak DURDUKÇA işaret süresizdir (10 gün sonra da)', count($oku('f1', 't123', '33NCN99', '2026-11-01', $canli)) === 1);
+ok('plakası düzenlenen taslak kendi işaretini kaybetmez', count($oku('f1', 't123', '07ABC12', $BUGUN, $canli)) === 1);
+$bsk = $oku('f1', 't777', '33NCN99', $BUGUN, $canli);
+ok('aynı plakalı başka taslak: yine kontrol edilir ama kendi=false', count($bsk) === 1 && $bsk[0]['kendi'] === false);
+ok('aynı plakalı başka taslak: iki gün sonra karışmaz', $oku('f1', 't777', '33NCN99', '2026-10-24', $canli) === []);
+ok('başka plakalı başka taslak: karışmaz', $oku('f1', 't777', '07ABC12', $BUGUN, $canli) === []);
+ok('taslağı silinmiş işaret ertesi gün geçerli, yeni taslağın kendisi sayılır',
+    ($y = $oku('f1', 'tYENI', '33NCN99', '2026-10-23', ['tYENI' => true])) && $y[0]['kendi'] === true);
+ok('taslağı silinmiş işaret iki gün sonra yok sayılır', $oku('f1', 'tYENI', '33NCN99', '2026-10-24', ['tYENI' => true]) === []);
+ok('başka taslağın işareti temizle_taslak ile SİLİNMEZ', hks_belirsiz_temizle_taslak($bsk) === 0 && $oku('f1', 't123', '33NCN99', $BUGUN, $canli) !== []);
+ok('Düzenle: işaret yeni taslağa taşınır, id/plaka/gün korunur', hks_belirsiz_tasi('f1', 't123', 't124') === 1
+    && ($y = $oku('f1', 't124', '07ABC12', '2026-11-01', ['t124' => true])) && $y[0]['id'] === $m['id'] && $y[0]['pk'] === $m['pk'] && $y[0]['gun'] === $m['gun']);
+ok('taşıma başka firmanın işaretine dokunmaz', hks_belirsiz_tasi('f2', 't124', 't125') === 0);
+ok('taşınan taslak başka plakayla aynı gün yine belirsiz kalırsa eski plakanın işareti EZİLMEZ',
+    hks_belirsiz_isaretle('f1', 't124', '07ABC12', '', 1, 'x', 'istisna', $BUGUN) !== null && count($oku('f1', 't124', '07ABC12', $BUGUN, ['t124' => true])) === 2);
+hks_belirsiz_temizle_taslak($oku('f1', 't124', '07ABC12', $BUGUN, ['t124' => true]));
+ok('temizle_taslak kendi işaretlerinin hepsini siler', hks_belirsiz_liste_firma('f1', $BUGUN, ['t124' => true]) === []);
 $GLOBALS['KV'] = [];
 hks_belirsiz_isaretle('f1', 't1', '33NCN99', '', 1, 'x', 'istisna', $BUGUN);
-ok('geçerli işarete temizle_eskiler dokunmaz', hks_belirsiz_temizle_eskiler('f1', '2026-10-23') === 0 && count($GLOBALS['KV']) === 1);
-$GLOBALS['KV'] = [];
-hks_belirsiz_isaretle('f1', 't1', '33NCN99', '', 1, 'x', 'istisna', $BUGUN, "$BUGUN 10:00:00");
+ok('temizle_eskiler: duran taslağın işaretine dokunmaz', hks_belirsiz_temizle_eskiler('f1', '2026-12-01', ['t1' => true]) === 0);
+ok('temizle_eskiler: yetim işaret 7 günden önce silinmez, sonra silinir',
+    hks_belirsiz_temizle_eskiler('f1', '2026-10-25') === 0 && hks_belirsiz_temizle_eskiler('f1', '2026-10-30') === 1 && $GLOBALS['KV'] === []);
 
 $GLOBALS['KV'] = [];
 $m = hks_belirsiz_isaretle('f1', 't1', '33NCN99', '', 100, str_repeat('x', 500) . ' TC 12345678901 cep 05395025214', 'istisna', $BUGUN);
@@ -85,11 +101,9 @@ ok('hata metninde 9+ haneli sayı (TC/cep) YOK', !preg_match('/\d{9,}/', $m3['ha
 $raw = json_encode($GLOBALS['KV']);
 ok('kv kaydında kişisel alan anahtarı yok (tc/dogum/cep/sifre)', !preg_match('/"(tc|dogum|cep|sifre|password)[A-Za-z_]*":/i', $raw));
 ok('liste_firma: yalnız o firma, geçerli olanlar (salt okunur)', count(hks_belirsiz_liste_firma('f1', $BUGUN)) === 2 && hks_belirsiz_liste_firma('f2', $BUGUN) === []);
-$ozet = hks_belirsiz_taslak_icin(hks_belirsiz_liste_firma('f1', $BUGUN), '33 ncn-99', '');
-ok('taslak_icin: plakaya uyan en yeni işaretin özeti, ayrıntı sızmaz', is_array($ozet) && array_keys($ozet) === ['isaretId', 'gun', 'zaman', 'neden'] && $ozet['gun'] === $BUGUN);
-ok('taslak_icin: uymayan plaka → null', hks_belirsiz_taslak_icin(hks_belirsiz_liste_firma('f1', $BUGUN), '07ABC12', '') === null);
-$n = hks_belirsiz_temizle_plaka('f1', '33NCN99', '', $BUGUN);
-ok('temizle_plaka bugün+dün işaretlerini siler', $n === 2 && $GLOBALS['KV'] === []);
+$ozet = hks_belirsiz_taslak_icin(hks_belirsiz_liste_firma('f1', $BUGUN), 't1', '33 ncn-99', '', $BUGUN, ['t1' => true]);
+ok('taslak_icin: plakaya uyan en yeni işaretin özeti, ayrıntı sızmaz', is_array($ozet) && array_keys($ozet) === ['isaretId', 'gun', 'zaman', 'neden', 'kendi'] && $ozet['gun'] === $BUGUN);
+ok('taslak_icin: uymayan plaka → null', hks_belirsiz_taslak_icin(hks_belirsiz_liste_firma('f1', $BUGUN), 't9', '07ABC12', '', $BUGUN, []) === null);
 
 echo "\n── id doğrulama (bilinçli geçiş) ──\n";
 $GLOBALS['KV'] = [];
@@ -108,7 +122,7 @@ $f = hks_belirsiz_fazla_kunyeler($hks, ['222']);
 ok('bilinen (başı sıfırlı yazım dahil) çıkarılır; kalan tekilleştirilir; boş/0 atlanır', count($f) === 1 && $f[0]['kunyeNo'] === '2026-000111', json_encode($f));
 ok('bilinen yoksa hepsi (tekil) döner', count(hks_belirsiz_fazla_kunyeler($hks, [])) === 2);
 ok('boş HKS listesi → boş', hks_belirsiz_fazla_kunyeler([], ['1']) === []);
-ok('alan seti: kunyeNo/urun/miktar/birim/tarih/bildirimci (TC vb. yok)', array_keys($f[0]) === ['kunyeNo', 'urun', 'miktar', 'birim', 'tarih', 'bildirimci']);
+ok('alan seti: kunyeNo/urun/miktar/birim/tarih/bildirimci /rusum (TC vb. yok)', array_keys($f[0]) === ['kunyeNo', 'urun', 'miktar', 'birim', 'tarih', 'bildirimci', 'rusum', 'benim']);
 
 echo "\n── Gönderilenler'den bilinen künyeler (yalnız SELECT) ──\n";
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -136,6 +150,10 @@ $sorgu = function (array $satirlarPerGun) use (&$cagrilar) {
     };
 };
 $k = hks_belirsiz_kontrol($isaret, $sorgu([]), [], $BUGUN);
+ok('kontrol: künye yok ama ikinci kaynak okunamadı → kontrol_edilemedi (boş sonuç "gitmedi" sayılmaz)',
+    hks_belirsiz_kontrol($isaret, fn() => ['satirlar' => [], 'eksik' => true], [], $BUGUN)['durum'] === 'kontrol_edilemedi');
+$k3 = hks_belirsiz_kontrol($isaret, fn() => ['satirlar' => $hks, 'eksik' => true], [], $BUGUN);
+ok('kontrol: künye var + ikinci kaynak eksik → kunye_var, eksik=true', $k3['durum'] === 'kunye_var' && $k3['eksik'] === true);
 ok('kontrol: HKS boş → temiz', $k['durum'] === 'temiz' && $k['bulunan'] === [] && $cagrilar === [[$BUGUN, '33 NCN 99', '']], json_encode($cagrilar));
 $cagrilar = [];
 $k = hks_belirsiz_kontrol($isaret, $sorgu([$BUGUN => $hks]), ['222', '2026000111'], $BUGUN);
@@ -194,13 +212,13 @@ $g = ($pG !== false && $pGSon !== false) ? substr($api, $pG, $pGSon - $pG) : '';
 ok('taslak_gonder gövdesi bulundu', $g !== '');
 ok('hks_bildirim_kaydet çağrısı TEK (ikinci gönderim yolu yok)', substr_count($g, '= hks_bildirim_kaydet(') === 1 && substr_count($api, '= hks_bildirim_kaydet(') === 1);
 $pReval = strpos($g, '$__revalHata = hks_bildirim_dogrula(');
-$pKont = strpos($g, 'hks_belirsiz_oku_gunler(');
+$pKont = strpos($g, 'hks_belirsiz_taslak_isaretleri(');
 $pDeney = strpos($g, '$__satinKayitsiz = ');
 $pKayit = strpos($g, '= hks_bildirim_kaydet(');
 ok('kontrol bloğu: $__revalHata SONRASI, doğum-deneyi token\'ı tüketilmeden ÖNCE, gönderimden ÖNCE',
     $pReval !== false && $pKont !== false && $pDeney !== false && $pReval < $pKont && $pKont < $pDeney && $pDeney < $pKayit);
 ok('deney token\'ı (hks_dogum_deney_iptal) kontrol bloğundan SONRA', strpos($g, 'hks_dogum_deney_iptal()') > $pKont);
-ok('kontrol HKS\'e yalnız hks_toplu_kunye ile (salt okunur) sorar', strpos($g, 'hks_toplu_kunye($cfg, $gun, $pl, $bel)') !== false);
+ok('kontrol HKS\'e hks_belirsiz_hks_sorgula ile (salt okunur, iki kaynak) sorar', strpos($g, 'hks_belirsiz_hks_sorgula($cfg, $gun, $pl, $bel)') !== false);
 ok("taslak_gonder'de 'ayni_plaka' ve 'hks_gonderilen_' alt dizeleri yok", strpos($g, 'ayni_plaka') === false && strpos($g, 'hks_gonderilen_') === false);
 ok('$taslagiGeriKoy closure\'ı parametresiz (kullanım: = function () use)', (bool)preg_match('/\$taslagiGeriKoy = function \(\) use \(\$db, \$t\) \{/', $g));
 ok('kontrolün her 409 çıkışında taslak geri konur (kunye_var + kontrol_edilemedi)',
@@ -221,7 +239,7 @@ ok('CSRF merkezi kapıda (v418): taslak_gonder gövdesinde csrf_check yok, kapı
     && ($pc = strpos($api, 'csrf_check(hks_csrf_girdi($g))')) !== false && $pc < strpos($api, 'switch ($action)')
     && $pc < strpos($api, "case 'taslak_gonder':"));
 ok('başarılı gönderimde işaret temizlenir (INSERT\'ten SONRA)',
-    ($pT = strpos($g, 'hks_belirsiz_temizle_plaka(')) !== false && $pT > strpos($g, "INSERT INTO ' . hks_tablo('gonderilenler')"));
+    ($pT = strpos($g, 'hks_belirsiz_temizle_taslak(')) !== false && $pT > strpos($g, "INSERT INTO ' . hks_tablo('gonderilenler')"));
 ok('yanıt_bos (ayrıştırılamayan yanıt) belirsiz işaretlenir', strpos($g, "hks_belirsiz_isaretle_taslaktan(\$t, 'yanit_bos'") !== false);
 ok('$__bitti = true: en az bir künye oluştuktan sonra (count($basarili)===0 bloğundan SONRA)',
     ($pB = strpos($g, '$__bitti = true;')) !== false && $pB > strpos($g, 'if (count($basarili) === 0) {'));
@@ -238,13 +256,13 @@ $tg = ($pT1 !== false && $pT2 !== false) ? substr($api, $pT1, $pT2 - $pT1) : '';
 ok('taslaklar ucu belirsizGonderim döner', strpos($tg, "'belirsizGonderim' => hks_belirsiz_taslak_icin(") !== false);
 ok('taslaklar ucu yazma içermez (INSERT/UPDATE/DELETE/REPLACE/kv_yaz/kv_sil)', !preg_match('/\b(INSERT|UPDATE|DELETE|REPLACE)\b|hks_kv_yaz|hks_kv_sil|temizle|isaretle/', $tg));
 $pK1 = strpos($api, "case 'belirsiz_isaret_kapat':");
-$pK2 = $pK1 !== false ? strpos($api, "case 'taslak_gonder':", $pK1) : false;
+$pK2 = $pK1 !== false ? strpos($api, "case 'belirsiz_kunyeler':", $pK1) : false;
 $kg = ($pK1 !== false && $pK2 !== false) ? substr($api, $pK1, $pK2 - $pK1) : '';
 ok('belirsiz_isaret_kapat bulundu', $kg !== '');
 ok('kapat: CSRF (merkezi kapı, muaf listede DEĞİL) + firma izolasyonu (yalnız firmanın listesinde) + 404 + audit',
     strpos($api, "'belirsiz_isaret_kapat'") !== false && !preg_match('/function hks_csrf_muaf_eylemler\(\): array \{[^}]*belirsiz_isaret_kapat/s', $api)
     && strpos($kg, 'hks_belirsiz_liste_firma($fid') !== false && strpos($kg, ', 404)') !== false && strpos($kg, 'hks_belirsiz_audit(') !== false);
-ok('kapat: gönderim yapmaz, taslağa dokunmaz (hks_ / tablo yazımı yok)', !preg_match('/hks_bildirim_kaydet|hks_toplu_kunye|hks_tablo\(/', $kg));
+ok('kapat: gönderim yapmaz, taslağa dokunmaz (hks_ / tablo yazımı yok)', !preg_match('/hks_bildirim_kaydet|hks_toplu_kunye|hks_belirsiz_hks_sorgula|INSERT|UPDATE|DELETE/', $kg));
 ok("api.php lib'i yüklüyor", strpos($api, "require_once __DIR__ . '/belirsiz_gonderim_lib.php';") !== false);
 ok('taslak_sil işareti SİLMEZ (plaka+gün anahtarlı; taslağa bağlı değil)', (function () use ($api) {
     $a = strpos($api, "case 'taslak_sil':"); $b = strpos($api, "case 'belirsiz_isaret_kapat':", $a);

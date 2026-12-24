@@ -987,14 +987,14 @@ function hks_toplu_kunye($cfg, $tarih, $plaka = '', $belgeNo = '') {
 // bildirimleri tarih aralığıyla listeler (BildirimSorguIstek; 1 ay sınırına
 // tabi → pencere pencere). NOT: HKS web servislerinde bildirim İPTAL metodu
 // YOKTUR; iptal yalnız hks.hal.gov.tr sitesinden yapılabilir.
-function hks_yaptigim_penceresi($cfg, DateTime $baslangic, DateTime $bitis) {
+function hks_yaptigim_penceresi($cfg, DateTime $baslangic, DateTime $bitis, int $kunyeTuru = 1) {
   $p = ['<Istek xmlns:a="' . HKS_NS_SC . '">'];
   // Alfabetik alan sırası (DataContract):
   $p[] = '<a:BaslangicTarihi>' . $baslangic->format('Y-m-d\TH:i:s') . '</a:BaslangicTarihi>';
   $p[] = '<a:BitisTarihi>' . $bitis->format('Y-m-d\TH:i:s') . '</a:BitisTarihi>';
   $p[] = '<a:KalanMiktariSifirdanBuyukOlanlar>false</a:KalanMiktariSifirdanBuyukOlanlar>';
   $p[] = '<a:KunyeNo>0</a:KunyeNo>';
-  $p[] = '<a:KunyeTuru>1</a:KunyeTuru>';
+  $p[] = '<a:KunyeTuru>' . $kunyeTuru . '</a:KunyeTuru>';
   $p[] = '</Istek>';
 
   $xml = hks_soap_cagir('Bildirim', 'BildirimServisBildirimcininYaptigiBildirimListesi',
@@ -1017,6 +1017,8 @@ function hks_yaptigim_penceresi($cfg, DateTime $baslangic, DateTime $bitis) {
       'birim'   => trim((string)hks_deger($b, 'MiktarBirimiAd')) ?: 'Kg',
       'plaka'   => trim((string)hks_deger($b, 'AracPlakaNo')),
       'belgeNo' => trim((string)hks_deger($b, 'BelgeNo')),
+      // null = etiket yanıtta yok (0 TL rüsumla karışmasın)
+      'rusum'   => trim((string)hks_deger($b, 'RusumMiktari')) !== '' ? (float)hks_deger($b, 'RusumMiktari') : null,
     ];
   }
   return $rows;

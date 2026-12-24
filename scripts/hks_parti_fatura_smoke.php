@@ -70,6 +70,8 @@ require $__tmp;
 @unlink($__tmp);
 
 require_once "$KOK/halkayit/tekrar_gonder_lib.php";
+require_once "$KOK/halkayit/belirsiz_gonderim_lib.php";
+require_once "$KOK/halkayit/belirsiz_onay_lib.php";
 require_once "$KOK/config/beyansiz_yukleme.php";
 
 $db = db();

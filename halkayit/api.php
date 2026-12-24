@@ -64,6 +64,7 @@ function hks_govde() {
 // "Bildirim Yap" akışı da aynı doğrulamayı kullansın diye. Davranış aynıdır.
 require_once __DIR__ . '/taslak_lib.php';
 require_once __DIR__ . '/belirsiz_gonderim_lib.php';   // v417: belirsiz gönderim işareti + HKS kontrolü
+require_once __DIR__ . '/belirsiz_onay_lib.php';       // v699: "Gönderildi say" (HKS'e göndermez, yalnız sorgular)
 // "Tekrar gönder": gönderimde taslağın beyaz listeli kopyası + Gönderilenler'den
 // forma dolu tohum (salt okunur; taslak yazmanın tek yolu yine hks_taslak_olustur).
 require_once __DIR__ . '/tekrar_gonder_lib.php';
@@ -253,7 +254,7 @@ function hks_eylem_sinifi(string $action, array $g): string {
     'kisi_sil', 'taslak_sil' => 'delete',
     'taslak_kaydet' => trim((string)($g['eskiTaslakId'] ?? '')) !== '' ? 'edit' : 'create',
     'taslak_kopya_firmaya', 'taslak_gonder' => 'create',
-    'taslak_fiyat_yaz', 'belirsiz_isaret_kapat', 'gonderilen_fatura' => 'edit',
+    'taslak_fiyat_yaz', 'belirsiz_isaret_kapat', 'gonderilen_fatura', 'belirsiz_kunyeler', 'belirsiz_gonderildi_say' => 'edit',
     default => 'read',
   };
 }
@@ -271,6 +272,7 @@ function hks_eylem_icerigi(string $action, array $g): ?string {
     'gelen_sorgu' => 'ekr_gelen',
     'rusum_ozet' => 'rusum_borc',
     'taslak_gonder', 'taslak_fiyat_yaz' => 'gonder',
+    'belirsiz_kunyeler', 'belirsiz_gonderildi_say' => 'belirsiz_gonderildi',   // v699
     'taslak_kopya_firmaya' => 'taslak_kopyala',
     'listeler_yenile' => 'liste_guncelle',
     'kisi_kaydet', 'kisi_sil' => 'kisi_havuzu',
@@ -545,9 +547,9 @@ try {
         }
         return $__plakaSay[$k];
       };
-      // v417: belirsiz kalan gönderim işaretleri (plaka+gün anahtarlı; salt okunur, hata yutulur).
-      $__belirsizListe = [];
-      try { $__belirsizListe = hks_belirsiz_liste_firma($fid, date('Y-m-d')); }
+      // v417: belirsiz kalan gönderim işaretleri (taslağa ait; salt okunur, hata yutulur).
+      $__belirsizListe = []; $__canli = array_fill_keys(array_map('strval', array_column($rows, 'id')), true);
+      try { $__belirsizListe = hks_belirsiz_liste_firma($fid, date('Y-m-d'), $__canli); }
       catch (Throwable $e) { error_log('[hks] belirsiz işaret listesi okunamadı: ' . get_class($e)); }
       // v498: fiyatı gönderimde girilecek taslaklara aynı firma+ürünün SON gönderim fiyatı
       // (yalnız öneri; otomatik doldurulmaz). (firma, ürün) başına bir kez, hata yutulur.
@@ -567,7 +569,7 @@ try {
         }
         return $__sonFiyatC[$ua];
       };
-      $taslaklar = array_map(function ($r) use ($__adlar, $__ayniPlaka, $__belirsizListe, $__sonFiyat) {
+      $taslaklar = array_map(function ($r) use ($__adlar, $__ayniPlaka, $__belirsizListe, $__canli, $__sonFiyat) {
         $veri = json_decode($r['veri'], true);
         $__plakaBugun = $__ayniPlaka((array)($veri['ortak'] ?? []), (string)$r['firma_ad']);
         if (isset($veri['ortak']['ulkeAd'])) {
@@ -578,8 +580,8 @@ try {
           'firmaId' => $r['firma_id'], 'firmaAd' => $r['firma_ad'],
           'satirlar' => $veri['satirlar'], 'ortak' => $veri['ortak'],
           'ayniPlakaBugun' => $__plakaBugun,
-          'belirsizGonderim' => hks_belirsiz_taslak_icin($__belirsizListe,
-            $veri['ortak']['plaka'] ?? '', $veri['ortak']['belgeNo'] ?? ''),
+          'belirsizGonderim' => hks_belirsiz_taslak_icin($__belirsizListe, (string)$r['id'],
+            $veri['ortak']['plaka'] ?? '', $veri['ortak']['belgeNo'] ?? '', date('Y-m-d'), $__canli),
           // v526: parti no (ortak.partiNo, yoksa beyan/beyansız kaynağın partiNo'su) + kaynak tipi.
           'partiNo' => hks_taslak_parti_no(is_array($veri['ortak'] ?? null) ? $veri['ortak'] : []),
           'partiKaynak' => hks_taslak_parti_kaynak_tipi(is_array($veri['ortak'] ?? null) ? $veri['ortak'] : []),
@@ -633,6 +635,11 @@ try {
       if (!empty($sonuc['hata'])) hks_json_cikti(['hata' => $sonuc['hata']], $sonuc['kod'] ?? 400);
       if ($eskiId !== '' && function_exists('beyan_hks_taslak_tasi')) {
         beyan_hks_taslak_tasi($eskiId, (string)$sonuc['id']);
+      }
+      // v699: "önceki gönderim belirsiz" işareti düzenlenen taslakla yeni id'ye geçer (yalnız bu firmanınkiler).
+      if ($eskiId !== '') {
+        try { hks_belirsiz_tasi(trim((string)($g['firmaId'] ?? '')), $eskiId, (string)$sonuc['id']); }
+        catch (Throwable $e) { error_log('[hks] belirsiz işaret taşınamadı: ' . get_class($e)); }
       }
       // v504 — düzenleme = yeni taslağı yaz + eskisini kaldır; eski taslak burada (Düzenle yetkisiyle) silinir,
       // böylece Düzenle izni olup Sil izni olmayan kullanıcıda kopya kalmaz. SPA'nin sonraki taslak_sil çağrısı 0 satır siler.
@@ -741,12 +748,64 @@ try {
     case 'belirsiz_isaret_kapat': {
       $fid = trim($g['firmaId'] ?? '');
       if ($fid === '') hks_json_cikti(['hata' => 'Firma seçilmedi.'], 400);
-      $__sonucTur = in_array(($g['sonuc'] ?? ''), ['kunye_yok', 'gonderilmis'], true) ? $g['sonuc'] : 'kunye_yok';
-      $__is = hks_belirsiz_id_ile(hks_belirsiz_liste_firma($fid, date('Y-m-d')), trim((string)($g['isaretId'] ?? '')));
+      $__canli = hks_belirsiz_canli_taslaklar($db, hks_tablo('taslaklar'), $fid);
+      $__liste = hks_belirsiz_liste_firma($fid, date('Y-m-d'), $__canli);
+      $__is = hks_belirsiz_id_ile($__liste, trim((string)($g['isaretId'] ?? '')));
       if (!$__is) hks_json_cikti(['hata' => 'İşaret bulunamadı (süresi dolmuş ya da zaten kapatılmış olabilir).'], 404);
-      hks_belirsiz_temizle_anahtar((string)$__is['anahtar']);
-      hks_belirsiz_audit('update', $fid, [$__is], ['sonuc' => $__sonucTur]);
+      // Aynı taslağın farklı günlerdeki denemeleri birlikte kapanır (kartta tek uyarı görünür).
+      foreach ($__liste as $__m) {
+        if ($__m['id'] === $__is['id'] || (string)($__m['taslakId'] ?? '') === (string)($__is['taslakId'] ?? '')) {
+          hks_belirsiz_temizle_anahtar((string)$__m['anahtar']);
+        }
+      }
+      hks_belirsiz_audit('update', $fid, [$__is], ['sonuc' => 'kunye_yok']);
       hks_json_cikti(['tamam' => true]);
+    }
+    // v699 — "GÖNDERİLDİ SAY": belirsiz kalan gönderimin künyesi HKS'te bulunduysa taslağı kapatıp
+    // Gönderilenler'e yazar. HKS'e yalnız SALT OKUNUR sorgu; bildirim GÖNDERMEZ. Yetki: hks_eylem_kapisi
+    // (Düzenle + ui.hks.belirsiz_gonderildi, varsayılan yalnız yönetici); CSRF merkezi kapıda.
+    // belirsiz_kunyeler = adayları listeler; belirsiz_gonderildi_say = HKS'ten yeniden doğrulayıp yazar.
+    case 'belirsiz_kunyeler':
+    case 'belirsiz_gonderildi_say': {
+      $fid = trim((string)($g['firmaId'] ?? ''));
+      $st = $db->prepare('SELECT * FROM ' . hks_tablo('taslaklar') . ' WHERE id = ? AND firma_id = ?');
+      $st->execute([trim((string)($g['id'] ?? '')), $fid]);
+      $t = $st->fetch();
+      if (!$t) hks_json_cikti(['hata' => 'Taslak bulunamadı (gönderiliyor ya da kapatılmış olabilir). Listeyi yenileyin.'], 404);
+      $cfg = hks_firma_bul($fid);
+      if (!$cfg) hks_json_cikti(['hata' => 'Taslağın firması artık kayıtlı değil.'], 400);
+      @set_time_limit(300);
+      $__sorgu = fn($gun, $pl, $bel) => hks_belirsiz_hks_sorgula($cfg, $gun, $pl, $bel);
+      if ($action === 'belirsiz_kunyeler') {
+        $a = hks_belirsiz_adaylar($db, $t, hks_tablo('taslaklar'), hks_tablo('gonderilenler'), $__sorgu, date('Y-m-d'));
+        if (!empty($a['hata'])) hks_json_cikti(['hata' => $a['hata']], $a['kod']);
+        if ($a['kontrol']['durum'] === 'kontrol_edilemedi') {
+          hks_json_cikti(['hata' => 'HKS şu an sorgulanamadı (' . $a['kontrol']['hata'] . '). Biraz sonra tekrar deneyin.'], 409);
+        }
+        hks_json_cikti(['kunyeler' => $a['kontrol']['bulunan'], 'eksik' => $a['kontrol']['eksik'], 'taslak' => $a['ozet'],
+          'denemeZamani' => (string)end($a['isaretler'])['zaman']]);
+      }
+      $ortak = (array)(json_decode((string)$t['veri'], true)['ortak'] ?? []);
+      $s = hks_belirsiz_gonderildi_say($db, $t,
+        ['taslaklar' => hks_tablo('taslaklar'), 'gonderilenler' => hks_tablo('gonderilenler'), 'kv' => hks_tablo('kv')],
+        (array)($g['kunyeler'] ?? []), is_string($g['aciklama'] ?? null) ? $g['aciklama'] : '', $__sorgu,
+        hks_gonderim_gonderen($__hks_user), hks_bildirim_turu_kodu($ortak));
+      if (!empty($s['hata'])) hks_json_cikti(['hata' => $s['hata']], $s['kod']);
+      // Kayıt yazıldı; bundan sonraki adımların hatası sonucu bozmaz, uyarı olarak döner.
+      hks_belirsiz_onay_audit($t, $s);
+      try { hks_belirsiz_temizle_taslak($s['isaretler']); }
+      catch (Throwable $e) { error_log('[hks] belirsiz işaret temizlenemedi: ' . get_class($e)); }
+      $__kaynak = is_array($ortak['kaynak'] ?? null) ? $ortak['kaynak'] : [];
+      $__ktip = (string)($__kaynak['tip'] ?? '');
+      beyan_hks_taslak_isaretle((string)$t['id'], 'gonderildi', ['gonderim_id' => $s['id'],
+        'beyanId' => $__ktip === 'beyan' ? (int)($__kaynak['beyanId'] ?? 0) : 0,
+        'kalemId' => $__ktip === 'beyan' ? (int)($__kaynak['kalemId'] ?? 0) : 0,
+        'beyansizId' => $__ktip === 'beyansiz' ? (int)($__kaynak['kayitId'] ?? 0) : 0]);
+      $__oto = hks_partili_gonderim_beyana_isle($ortak, $t, $s['id'], $s['kg'], isset($__hks_user['id']) ? (int)$__hks_user['id'] : null);
+      hks_json_cikti(['tamam' => true, 'id' => $s['id'], 'kunyeler' => $s['kunyeler'], 'kg' => $s['kg'], 'rusum' => $s['rusum'],
+        'taslakKg' => $s['ozet']['kg'], 'otoKayit' => $__oto,
+        'uyari' => hks_belirsiz_bag_tamam($db, $ortak, $s['id']) ? ''
+          : 'Bağlı beyan "gönderildi" yapılamadı. Beyanı düzenleme ekranındaki Hal Bildirim Durumu bölümünden kontrol edin.']);
     }
     case 'taslak_gonder': {
       // Yalnızca seçili firmanın taslağı gönderilebilir (firma-izolasyonu).
@@ -795,13 +854,14 @@ try {
       // tabloda yoksa geri konur; HKS çağrısına girilmişse ayrıca BELİRSİZ işaretlenir.
       // SIGKILL / proxy'nin süreci öldürmesinde çalışmaz (bilinen sınır).
       $__bitti = false; $__hksBasladi = false; $__hksGun = date('Y-m-d');
-      register_shutdown_function(function () use ($db, $t, $taslagiGeriKoy, &$__bitti, &$__hksBasladi, &$__hksGun) {
+      $__bgGonderen = hks_gonderim_gonderen($__hks_user);
+      register_shutdown_function(function () use ($db, $t, $taslagiGeriKoy, $__bgGonderen, &$__bitti, &$__hksBasladi, &$__hksGun) {
         if ($__bitti) return;
         try {
           $__v = $db->prepare('SELECT 1 FROM ' . hks_tablo('taslaklar') . ' WHERE id = ? AND firma_id = ?');
           $__v->execute([$t['id'], $t['firma_id']]);
           if ($__v->fetchColumn()) return;   // zaten geri konmuş
-          if ($__hksBasladi) hks_belirsiz_isaretle_taslaktan($t, 'sonlandi', 'İstek tamamlanmadan sonlandı.', $__hksGun);
+          if ($__hksBasladi) hks_belirsiz_isaretle_taslaktan($t, 'sonlandi', 'İstek tamamlanmadan sonlandı.', $__hksGun, $__bgGonderen);
           $taslagiGeriKoy();
         } catch (Throwable $e) { error_log('[hks] kapanış güvencesi: ' . get_class($e)); }
       });
@@ -955,7 +1015,7 @@ try {
       // ── v417: BELİRSİZ GÖNDERİM KONTROLÜ ────────────────────────────────────────
       // Bu plaka/belge için daha önce bağlantı kopması vb. nedenle HKS'in bildirimi ALIP
       // ALMADIĞI bilinmeyen bir gönderim işaretlendiyse, GERÇEK gönderimden ÖNCE HKS'e
-      // SALT OKUNUR sorulur (hks_toplu_kunye): Gönderilenler'de kaydı olmayan künye varsa
+      // SALT OKUNUR sorulur (toplu künye + yapılan bildirimler): Gönderilenler'de kaydı olmayan künye varsa
       // gönderim 409 ile DURUR; sorgu yapılamazsa da DURUR (fail-closed). Sıra önemli: bu blok
       // doğum-deneyi token'ının tüketildiği bloktan ÖNCE olmalı (409 tek kullanımlık deneyi
       // harcamasın). İşaret yoksa hiçbir ek çağrı yapılmaz. Bilinçli geçiş: istemci
@@ -963,21 +1023,20 @@ try {
       // bulunduysa ayrıca `belirsizKunyeOnay`; audit'e yazılır. Gönderim yine TEK yoldan gider.
       $__bgIsaretler = [];
       try {
-        $__bgIsaretler = hks_belirsiz_oku_gunler($t['firma_id'], $ortak['plaka'] ?? '', $ortak['belgeNo'] ?? '', date('Y-m-d'));
+        $__bgCanli = hks_belirsiz_canli_taslaklar($db, hks_tablo('taslaklar'), $t['firma_id'], (string)$t['id']);
+        $__bgIsaretler = hks_belirsiz_taslak_isaretleri(hks_belirsiz_liste_firma($t['firma_id'], date('Y-m-d'), $__bgCanli),
+          (string)$t['id'], $ortak['plaka'] ?? '', $ortak['belgeNo'] ?? '', date('Y-m-d'), $__bgCanli);
       } catch (Throwable $__bge) { error_log('[hks] belirsiz işaret okunamadı: ' . get_class($__bge)); }
       $__belirsizKontrol = '';
       if ($__bgIsaretler) {
-        @set_time_limit(300);   // salt okunur SOAP (en çok 2 gün × 60 sn); taslak sahiplenilmiş halde
+        @set_time_limit(300);   // salt okunur SOAP (işaret başına en çok 2 gün × 3 sorgu); taslak sahiplenilmiş halde
         $__bgId = (string)($__bgIsaretler[0]['id'] ?? '');
         $__bgOnay = hks_belirsiz_onay_gecerli($__bgIsaretler, $g['belirsizOnay'] ?? '');
         try {
-          $__bgBilinen = [];
-          foreach ([date('Y-m-d'), hks_belirsiz_gun_oncesi(date('Y-m-d'))] as $__bgGun) {
-            $__bgBilinen = array_merge($__bgBilinen,
-              hks_belirsiz_bilinen_kunyeler($db, hks_tablo('gonderilenler'), (string)$t['firma_id'], (string)$t['firma_ad'], $__bgGun));
-          }
+          $__bgBilinen = hks_belirsiz_bilinen_kunyeler($db, hks_tablo('gonderilenler'), (string)$t['firma_id'], (string)$t['firma_ad'],
+            min(array_column($__bgIsaretler, 'gun')), date('Y-m-d'));
           $__bgKontrol = hks_belirsiz_kontrol($__bgIsaretler,
-            fn($gun, $pl, $bel) => hks_toplu_kunye($cfg, $gun, $pl, $bel), $__bgBilinen, date('Y-m-d'));
+            fn($gun, $pl, $bel) => hks_belirsiz_hks_sorgula($cfg, $gun, $pl, $bel), $__bgBilinen, date('Y-m-d'));
         } catch (Throwable $__bge) {
           $__bgKontrol = ['durum' => 'kontrol_edilemedi', 'bulunan' => [], 'hata' => 'Beklenmeyen hata (' . get_class($__bge) . ').'];
         }
@@ -992,7 +1051,7 @@ try {
               'hata' => 'DURDURULDU: bu plaka için önceki gönderim belirsiz kalmıştı ve HKS\'te Gönderilenler\'de ' .
                 'kaydı olmayan ' . count($__bgKontrol['bulunan']) . ' künye bulundu. Bildirim gönderilmedi, taslak silinmedi.',
               'kod' => 'belirsiz_gonderim_kunye_var', 'belirsiz' => true, 'taslakKorundu' => true,
-              'isaretId' => $__bgId, 'bulunan' => $__bgKontrol['bulunan'],
+              'isaretId' => $__bgId, 'bulunan' => $__bgKontrol['bulunan'], 'kendi' => !empty($__bgIsaretler[0]['kendi']),
             ], 409);
           }
         } elseif ($__bgKontrol['durum'] === 'kontrol_edilemedi') {
@@ -1132,7 +1191,7 @@ try {
           ], 502);
         }
         $__isaret = null;
-        try { $__isaret = hks_belirsiz_isaretle_taslaktan($t, 'istisna', $__e->getMessage(), $__hksGun); }
+        try { $__isaret = hks_belirsiz_isaretle_taslaktan($t, 'istisna', $__e->getMessage(), $__hksGun, $__bgGonderen); }
         catch (Throwable $__ie) { error_log('[hks] belirsiz işaret yazılamadı: ' . get_class($__ie)); }
         // 502 yerine 409: ters vekil/CDN 502'yi HTML sayfasıyla değiştirip uyarıyı yutabiliyordu.
         hks_json_cikti([
@@ -1211,7 +1270,7 @@ try {
         // belirsiz işaretlenir (taslak aşağıda geri konur). Diğer tam başarısızlıklar HKS'in net
         // reddidir (hata kodu/mesaj var) — işaret YOK.
         if (hks_gonderim_sonuc_turu($sonuc) === 'yanit_bos') {
-          try { hks_belirsiz_isaretle_taslaktan($t, 'yanit_bos', 'HKS yanıtı ayrıştırılamadı.', $__hksGun); }
+          try { hks_belirsiz_isaretle_taslaktan($t, 'yanit_bos', 'HKS yanıtı ayrıştırılamadı.', $__hksGun, $__bgGonderen); }
           catch (Throwable $__ie) { error_log('[hks] belirsiz işaret yazılamadı: ' . get_class($__ie)); }
         }
         $__hksBasladi = false;
@@ -1262,10 +1321,11 @@ try {
         error_log('[hks] Gönderilenler kaydı yazılamadı: ' . get_class($__ke));
         $kayitUyari = trim($kayitUyari . ' Gönderilenler kaydı yazılamadı — künyeler HKS\'te oluştu; Bildirim Sorgulama\'dan doğrulayın, AYNI taslağı tekrar göndermeyin.');
       }
-      // v417: künye oluştuysa bu plakanın "önceki gönderim belirsiz" işareti artık anlamsız — temizlenir.
+      // v417: künye oluştuysa bu taslağın "önceki gönderim belirsiz" işareti artık anlamsız — temizlenir.
       try {
-        hks_belirsiz_temizle_plaka($t['firma_id'], $ortak['plaka'] ?? '', $ortak['belgeNo'] ?? '', date('Y-m-d'));
-        hks_belirsiz_temizle_eskiler($t['firma_id'], date('Y-m-d'));   // süresi dolan yetim işaretler
+        hks_belirsiz_temizle_taslak($__bgIsaretler);   // v699: aynı plakalı BAŞKA taslağın işareti kalır
+        hks_belirsiz_temizle_eskiler($t['firma_id'], date('Y-m-d'),
+          hks_belirsiz_canli_taslaklar($db, hks_tablo('taslaklar'), $t['firma_id']));   // süresi dolan yetim işaretler
       }
       catch (Throwable $__ke) { error_log('[hks] belirsiz işaret temizlenemedi: ' . get_class($__ke)); }
 
@@ -1324,6 +1384,8 @@ try {
           'plaka' => $r['plaka'], 'belgeNo' => $r['belge_no'],
           'ulkeAd' => hks_gonderilen_ulke_isimle($r['ulke_ad'], $__adlar), 'urunAd' => $r['urun_ad'], 'adet' => $__ozet[1],
           'toplamKg' => $__ozet[0], 'fiyat' => (float)$r['fiyat'], 'rusum' => (float)$r['rusum'],
+          // v699: "Gönderildi say" ile kapatılan kayıt (deneme/onay zamanı, onaylayan, açıklama).
+          'belirsizOnay' => hks_belirsiz_onay_ozeti($veri),
           'hataSayisi' => (int)$r['hata_sayisi'], 'genelHata' => $r['genel_hata'],
           'bildirimTuru' => $r['bildirim_turu'] ?? null,   // P3 — NULL: legacy kayıt (backfill yapılmadı)
           'yeniKunyeler' => $veri['yeniKunyeler'] ?? [],
