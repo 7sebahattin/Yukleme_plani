@@ -651,6 +651,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['musteri_ara'])) {
     pf_json(['ok' => true, 'items' => $q === '' ? [] : palet_fisleri_musteri_listesi($pdo, 25, $q)]);
 }
 
+// Canlı yenileme (?canli=<iz>, 5 sn'de bir) yalnız satırları ister ve pf_canli_yanit() içinde biter: form listeleri, "son 3" önerileri ve
+// belge no tahmini ekranın ilk açılışında üretilir, bu istekte üretilmez. Satır sorgusu ve değişiklik izi aynıdır.
+$pf_canli_istek = $_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['canli']);
+if (!$pf_canli_istek) {
 // v685 (sahip isteği): Parti No'da geçmiş parti listesi önerilmez (yeni fiş benzersiz açılır, kopya eskisini taşır).
 $pf_fold = static function (string $s): string {
     static $map = ['İ'=>'i','I'=>'i','Ş'=>'s','Ğ'=>'g','Ü'=>'u','Ö'=>'o','Ç'=>'c','ı'=>'i','ş'=>'s','ğ'=>'g','ü'=>'u','ö'=>'o','ç'=>'c'];
@@ -730,6 +734,7 @@ $pf_listeler = [
     'mustahsil' => $pf_must_son3,
 ];
 $pf_sonraki_belge = pf_belge_etiket($pdo);   // v685: SEBO belge no tahmini (bizim kayıt sayacı yalnız arkada, bağlantılar için)
+}   // !$pf_canli_istek
 $desc1_sql = $has_aciklama1 ? 'p.aciklama1' : "'' AS aciklama1";
 $desc2_sql = $has_aciklama2 ? 'p.aciklama2' : "'' AS aciklama2";
 $must_sql = $has_mustahsil ? 'p.mustahsil_ad' : "'' AS mustahsil_ad";
