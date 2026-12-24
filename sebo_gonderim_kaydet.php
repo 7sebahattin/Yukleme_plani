@@ -98,11 +98,12 @@ try {
             $a = sebo_gonderim_ayar_kaydet($pdo, [
                 'acik' => ($_POST['acik'] ?? '') === '1' ? '1' : '0',
                 ...(sebo_yukleme_gonderim_hazir($pdo) ? ['yukleme_acik' => ($_POST['yukleme_acik'] ?? '') === '1' ? '1' : '0'] : []),
+                ...(sebo_duzeltme_hazir($pdo) ? ['duzeltme_acik' => ($_POST['duzeltme_acik'] ?? '') === '1' ? '1' : '0'] : []),
                 'hedef_db' => (string)($_POST['hedef_db'] ?? ''),
                 'user_act' => (string)($_POST['user_act'] ?? ''), 'belge_kapsam' => (string)($_POST['belge_kapsam'] ?? ''),
                 'gunluk_sinir' => (string)($_POST['gunluk_sinir'] ?? '0'),
             ], $uid);
-            $git('success', 'Ayarlar kaydedildi: palet fişi gönderimi ' . ($a['acik'] === '1' ? 'AÇIK' : 'KAPALI') . ', araç yükleme gönderimi ' . ($a['yukleme_acik'] === '1' ? 'AÇIK' : 'KAPALI')
+            $git('success', 'Ayarlar kaydedildi: palet fişi gönderimi ' . ($a['acik'] === '1' ? 'AÇIK' : 'KAPALI') . ', araç yükleme gönderimi ' . ($a['yukleme_acik'] === '1' ? 'AÇIK' : 'KAPALI') . ', kayıt düzeltme ' . ($a['duzeltme_acik'] === '1' ? 'AÇIK' : 'KAPALI')
                 . ($a['hedef_db'] !== '' ? ' (hedef ' . $a['hedef_db'] . ')' : '') . '.', ['sekme' => 'ayar']);
 
         default:

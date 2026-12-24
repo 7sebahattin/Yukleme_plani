@@ -20,6 +20,8 @@
 // Paket 1.13.0: Köprü programına 4 · WhatsApp sekmesi ve program/wa_dinleyici/ dosyaları eklendi (ajan davranışı 1.12.0 ile aynı).
 // Paket 1.14.0: WhatsApp kurulumu yarım kalmış Chrome klasörünü (chrome.exe yok) silip yeniden indirir, olmazsa bir kez daha dener (ajan davranışı aynı).
 // Paket 1.15.0: WhatsApp dinleyicisi 1.2.0 (site açtıysa dinlenen gruptaki araç resmini okuyup siteye gönderir; ajan davranışı aynı).
+// Kayıt düzeltme + hızlı tur (1.16.0): siteden SEBO'daki kaydın izinli alanları düzeltilir (SeboDuzeltYazici; ilk tür araç yükleme başlığı).
+// Turlar arasında ajan birkaç saniyede bir SEBO günlüğünün (GUNCE) sonuna ve site kuyruğuna bakar (hizliBak); biri ilerlediyse beklemeden tur atar.
 // Sayaç denetimi (1.11.0): yazmadan önce SEBO üreteçleri kendi tablolarının en büyük REF'inin gerisindeyse yazmaz (SeboYaziciTaban::sayacDenetle).
 // Araç yükleme gönderimi (1.5.0): ajan yazabildiği modülleri bildirir (moduller); yükleme işleri SeboYuklemeYazici ile, palet fişleri SeboPaletYazici ile yazılır.
 // Site komutu "dur" ise Firebird'e hiç bağlanmaz, yalnız nabız atar.
@@ -36,7 +38,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.15.0';
+const SEBO_AJAN_SURUM = '1.16.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -433,6 +435,10 @@ final class KopruAjani
     private array $gunceSon = [];
     /** @var (callable(string):SeboYazici)|null gönderim yazıcı fabrikası: modül ('palet_fisi' | 'arac_yukleme') → yazıcı (yalnız iş varsa bağlantı açılır) */
     private $yaziciFabrika;
+    /** Hızlı bakış (1.16.0): son turun başındaki GUNCE sonu, son görülen kuyruk işi, sitenin istediği bakış aralığı (sn; 0 = kapalı) */
+    private ?int $hizliGunce = null;
+    private int $hizliIs = 0;
+    private int $hizliSn = 0;
 
     public function __construct(
         #[\SensitiveParameter] private readonly string $anahtar,
@@ -477,6 +483,9 @@ final class KopruAjani
         $bas = ($this->saat)();
         $nabiz = $this->istek(['islem' => 'nabiz', 'surum' => SEBO_AJAN_SURUM, 'durum' => $this->son + ['php' => PHP_VERSION, 'calisma' => 'tur', 'db' => $this->dbAdi]]);
         $komut = (string)($nabiz['komut'] ?? 'dur');
+        $hizli = (int)($nabiz['hizli_sn'] ?? 0);              // eski site göndermez → hızlı bakış kapalı
+        $this->hizliSn = $komut === 'calis' && $hizli > 0 ? max(3, min(60, $hizli)) : 0;
+        $this->hizliIs = max($this->hizliIs, (int)($nabiz['gonderim']['son_is'] ?? 0));
         $aralik = max(15, min(3600, (int)($nabiz['aralik_sn'] ?? 120)));
         if ($komut !== 'calis') {
             ($this->log)('Site komutu: DUR — Firebird okunmadı.');
@@ -486,7 +495,10 @@ final class KopruAjani
         $ozet = [];
         // Her tur YENİ anlık görüntüyle okur (PHP 8.3 pdo_firebird bağlantısı ilk görüntüde kalır; bkz. SeboTazelenebilir).
         if ($this->kaynak instanceof SeboTazelenebilir) $this->kaynak->tazele();
+        $this->hizliGunce = null;
         try {
+            // Turun BAŞINDAKİ günlük sonu: tur sürerken SEBO'da yapılan değişiklik bir sonraki hızlı bakışta görülür.
+            if ($this->kaynak instanceof SeboPaletKaynagi) $this->hizliGunce = $this->kaynak->gunceSonRef();
             $sayilar = [];
             foreach (SEBO_AJAN_TURLER as $t) {
                 $satirlar = ajan_kart_satirlari($t, $this->kaynak->kartHam($t));
@@ -535,6 +547,32 @@ final class KopruAjani
             return ['komut' => 'calis', 'aralik_sn' => $e->yenidenDenenebilir ? $aralik : max($aralik, 600), 'ozet' => ['hata' => $e->kategori]];
         }
         return ['komut' => 'calis', 'aralik_sn' => $aralik, 'ozet' => $ozet];
+    }
+
+    /** Hızlı bakış aralığı (sn); 0 = kapalı (eski site, "Durdur" ya da son tur Firebird hatası verdi). */
+    public function hizliAralik(): int
+    {
+        return $this->hizliGunce === null ? 0 : $this->hizliSn;
+    }
+
+    /**
+     * Turlar arasında ucuz bakış (1.16.0): SEBO günlüğü ilerledi mi ya da site kuyruğuna yeni iş girdi mi? true → hemen tur atılır.
+     * Aynı iş ikinci kez erken tur başlatmaz (verilemeyen iş ajanı sürekli döndürmesin). Hata → false; hatayı normal tur raporlar.
+     */
+    public function hizliBak(): bool
+    {
+        if ($this->hizliAralik() === 0) return false;
+        try {
+            if ($this->kaynak instanceof SeboTazelenebilir) $this->kaynak->tazele();
+            /** @var SeboPaletKaynagi $k */
+            $k = $this->kaynak;
+            if ($k->gunceSonRef() !== $this->hizliGunce) return true;
+            $is = (int)($this->istek(['islem' => 'bekleyen'])['son_is'] ?? 0);
+            if ($is > $this->hizliIs) { $this->hizliIs = $is; return true; }
+        } catch (SeboHata | AjanSiteHatasi) {
+            $this->hizliSn = 0;   // sıradaki normal tura kadar bakma
+        }
+        return false;
     }
 
     /**
@@ -798,7 +836,7 @@ final class KopruAjani
     /** Bu ajanın yazabildiği gönderim modülleri (okuyucu yükleme okuyabiliyorsa araç yükleme de; eski site bu alanı yok sayar). @return list<string> */
     private function gonderimModulleri(): array
     {
-        return $this->kaynak instanceof SeboYuklemeKaynagi ? ['palet_fisi', 'arac_yukleme'] : ['palet_fisi'];
+        return $this->kaynak instanceof SeboYuklemeKaynagi ? ['palet_fisi', 'arac_yukleme', 'yukleme_duzelt'] : ['palet_fisi'];
     }
 
     private function gonderimTur(mixed $g): string
@@ -849,11 +887,13 @@ final class KopruAjani
     {
         /** @var SeboPaletKaynagi $k */
         $k = $this->kaynak;
-        $yukleme = $modul === 'arac_yukleme';
+        $duzelt = isset(SEBO_DUZELTME_TANIM[$modul]);           // var olan kaydı düzeltme (1.16.0)
+        $yukleme = $modul === 'arac_yukleme' || $modul === 'yukleme_duzelt';
         $taban = ['is_id' => (int)($is['is_id'] ?? 0), 'idempotency' => (string)($is['idempotency'] ?? '')];
         $sonuc = function (array $v) use ($taban): void { $this->istek($taban + ['islem' => 'gonderim_sonuc'] + $v); };
         try {
-            $yuk = $yukleme ? sebo_yukleme_yuk_dogrula($is['yuk'] ?? null) : sebo_gonderim_yuk_dogrula($is['yuk'] ?? null);
+            $yuk = $duzelt ? sebo_duzeltme_yuk_dogrula($modul, $is['yuk'] ?? null)
+                : ($yukleme ? sebo_yukleme_yuk_dogrula($is['yuk'] ?? null) : sebo_gonderim_yuk_dogrula($is['yuk'] ?? null));
         } catch (InvalidArgumentException $e) {
             ($this->log)('Gönderim iş #' . $taban['is_id'] . ': yük reddedildi — ' . $e->getMessage());
             if (($is['mod'] ?? '') === 'kontrol') {
@@ -872,10 +912,18 @@ final class KopruAjani
             $sonuc(['sonuc' => 'hata', 'kategori' => 'veri', 'mesaj' => 'Ajan yükü reddetti: ' . $e->getMessage(), 'yeniden' => false]);
             return 'gecersiz';
         }
-        $tekrarOku = static function (int $ref, ?int $belgeNo) use ($k, $yuk, $yukleme): array {
+        $tekrarOku = static function (int $ref, ?int $belgeNo) use ($k, $yuk, $yukleme, $duzelt, $modul): array {
             // Yazıcının commit'i okuyucunun ESKİ anlık görüntüsünde görünmez → önce tazele (yoksa yazılan kayıt "yok" sanılır).
             if ($k instanceof SeboTazelenebilir) $k->tazele();
             try {
+                if ($duzelt) {
+                    /** @var SeboPaletKaynagi&SeboYuklemeKaynagi $k */
+                    $b = $k->yuklemeBasliklarRef([$ref])[0] ?? null;
+                    if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
+                    // Okuyucunun okuyamadığı alan (ör. bozuk bayt) fark sayılmaz; yazıcı aynı transaction içinde zaten tekrar okudu.
+                    $f = array_filter(sebo_duzeltme_farklar($modul, $yuk, $b, 'yeni'), static fn(string $a): bool => array_key_exists(SEBO_DUZELTME_TANIM[$modul][$a][2], $b));
+                    return ['var' => true, 'farklar' => array_map(static fn(string $a): string => "$a SEBO'da farklı", array_values($f)), 'belge_no' => (int)($b['BELGE_NO'] ?? 0)];
+                }
                 if ($yukleme) {
                     /** @var SeboPaletKaynagi&SeboYuklemeKaynagi $k */
                     $b = $k->yuklemeBasliklarRef([$ref]);
@@ -891,11 +939,13 @@ final class KopruAjani
                 return ['var' => null, 'farklar' => ['tekrar okunamadı: ' . $e->getMessage()], 'belge_no' => null];
             }
         };
-        $ad = $yukleme ? 'Araç yükleme' : 'Gönderim';
+        $ad = $duzelt ? 'Düzeltme' : ($yukleme ? 'Araç yükleme' : 'Gönderim');
         if (($is['mod'] ?? '') === 'kontrol') {
             $ref = (int)($is['sebo_ref'] ?? 0);
             $o = $tekrarOku($ref, isset($is['sebo_belge_no']) ? (int)$is['sebo_belge_no'] : null);
             if ($o['var'] === null) return 'kontrol_okunamadi';   // sonraki turda yeniden kontrol
+            // Düzeltmede kayıt hep vardır: yeni değerler yoksa düzeltme yazılmamıştır.
+            if ($duzelt && $o['farklar']) $o = ['var' => false, 'farklar' => [], 'belge_no' => null];
             if ($o['var'] === false) { $sonuc(['sonuc' => 'yok']); ($this->log)("$ad kontrol: REF $ref SEBO'da yok (yazılmamış)."); return 'kontrol_yok'; }
             $sonuc(['sonuc' => 'yazildi', 'sebo_ref' => $ref, 'belge_no' => $o['belge_no'], 'farklar' => $o['farklar']]);
             ($this->log)("$ad kontrol: REF $ref SEBO'da bulundu" . ($o['farklar'] ? ' (fark var)' : '') . '.');
@@ -942,6 +992,13 @@ final class KopruAjani
         $this->durum->kaydet();
         return 'gonderildi ' . count($kul);
     }
+}
+
+/** Modülün yazıcısı (ajan ve testler AYNI fabrikayı kullanır). @param array<string,string> $fb */
+function ajan_yazici(string $modul, #[\SensitiveParameter] array $fb): SeboYazici
+{
+    if (isset(SEBO_DUZELTME_TANIM[$modul])) return new SeboDuzeltYazici($fb, $modul);
+    return $modul === 'arac_yukleme' ? new SeboYuklemeYazici($fb) : new SeboPaletYazici($fb);
 }
 
 /** HTTPS gönderici (curl; Windows'ta sistem sertifika deposu — CURLSSLOPT_NATIVE_CA — ya da ayardaki ca_dosyasi). */

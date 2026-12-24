@@ -5,6 +5,8 @@
 //   $record / $pallets / $form_action / $title / $submit_label
 //   $form_is_cikma — true ise nakliye + bazı genel alanlar gizlenir
 //   $form_syk      — v686: SEBO araç yüklemesi başlık kaydı; SEBO alanları kilitli
+//   $form_syk_engel / _durum / _istek — v701: başlık neden yazılamıyor ('' = yazılır) · son düzeltmenin durumu · kaydedilemeyen girdiler
+//   $form_ysg      — v701: başlık kaydında ysg_veri() sonucu (Genel / Nakliye kartları SEBO alanlarıyla çizilir)
 //   $form_sebo_tur — v691: 'baslik' | 'palet' | null — SEBO'ya bağlı kayıt: eski palet kartları / pencere aynen,
 //                    kutu içleri SEBO kartlarından (config/yp_sebo_form.php), eski Tanımlar listeleri kapalı
 // =========================================================
@@ -60,7 +62,7 @@ if (!function_exists('suggest_attrs')) {
 }
 
 $mat_js = [];
-foreach ($all_materials as $m) {
+foreach (malzeme_listesi_kullanilanla($pallets ?? []) as $m) {
     $mat_js[(int)$m['id']] = [
         'type' => $m['type'],
         'name' => $m['name'],
@@ -117,8 +119,15 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 </div>
 
 <?php if ($form_syk): ?>
-<div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Firma, tarih, parti no, ürün, nakliye ve not alanları SEBO'dan okunur;
-    paletler bağlı palet fişlerinden gelir ve buradan düzenlenebilir. Yeni palet ekleme ve palet silme palet fişinden yapılır.</div>
+<?php $_syk_engel = (string)($form_syk_engel ?? 'SEBO\'ya yazma kapalı.'); ?>
+<?php if ($_syk_engel === ''): ?>
+<div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Genel Bilgiler ve Nakliye Bilgileri'ndeki değişiklik Güncelle'ye basınca SEBO'ya da yazılır.
+    Paletler bağlı palet fişlerinden gelir; palet ekleme ve silme palet fişinden yapılır.</div>
+<?php else: ?>
+<div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Genel Bilgiler ve Nakliye Bilgileri şu an buradan düzeltilemez: <?= h($_syk_engel) ?>
+    Paletler bağlı palet fişlerinden gelir ve buradan düzenlenebilir.</div>
+<?php endif; ?>
+<?php if (!empty($form_syk_durum)): ?><div class="flash flash-<?= h($form_syk_durum['tur']) ?>" data-sebo-durum><?= h($form_syk_durum['metin']) ?></div><?php endif; ?>
 <?php elseif ($form_sebo && $form_sebo_tur === 'yerel'): ?>
 <div class="flash flash-info">Araç yükleme fişi palet fişlerinden oluşur: paletleri <strong>Palet Fişinden Yükle</strong> ile seçin.
     Yüklemeye alınan palet fişleri Palet Fişleri ekranında gri ve kilitli görünür; bir fişi çıkarmak için kartına dokunup <strong>Yüklemeden Çıkar</strong>'a basın.
@@ -126,6 +135,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 <?php elseif ($form_sebo): ?>
 <div class="flash flash-info">Bu kayıt SEBO palet fişinden gelir. Firma, tarih, parti no ve ürün SEBO'dan okunur; paletler buradan düzenlenebilir.</div>
 <?php endif; ?>
+<?php if ($form_syk): ypsf_baslik_kartlari($record, $form_ysg ?? null, $_syk_engel === '', $form_syk_istek ?? null); else: ?>
 <!-- ============== GENEL BİLGİLER (açılır) ============== -->
 <section class="card collapsible-card<?= $collapsed_class ?>">
     <div class="card-head card-head-toggle">
@@ -267,6 +277,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 </section>
 <?php endif; ?>
 
+<?php endif; /* $form_syk */ ?>
 <!-- ============== YÜKLEME PLANI / PALETLER ============== -->
 <section class="card">
     <div class="card-head pallet-card-head">
@@ -533,99 +544,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 </div>
 <?php endif; ?>
 
-<!-- ── PALET EKLEME / DÜZENLEME MODAL ── -->
-<div id="pmOverlay" class="pm-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
-  <div class="pm-dialog">
-    <div class="pm-header">
-      <h2 class="pm-title" id="pmTitle">Yeni Palet Ekle</h2>
-      <button type="button" class="pm-close" id="pmClose" aria-label="Kapat">✕</button>
-    </div>
-    <div class="pm-body">
-
-      <!-- Canlı hesap özeti -->
-      <div class="pm-calc">
-        <div class="pm-calc-item">
-          <div class="pm-calc-label">Dara KG</div>
-          <div class="pm-calc-val" id="pmDara">0</div>
-        </div>
-        <div class="pm-calc-item">
-          <div class="pm-calc-label">Net KG</div>
-          <div class="pm-calc-val pm-calc-net" id="pmNet">0,000</div>
-        </div>
-      </div>
-
-      <!-- Alanlar: 2 kolonlu grid -->
-      <div class="pm-grid">
-        <label class="pm-label">
-          <span>Palet No</span>
-          <input type="text" id="pmPaletNo" placeholder="Palet No">
-        </label>
-        <label class="pm-label">
-          <span>Kasa Adeti *</span>
-          <input type="text" inputmode="numeric" id="pmKasaAdeti" class="num kasa-adeti" placeholder="Kasa">
-        </label>
-        <label class="pm-label">
-          <span>Size</span>
-          <input type="text" id="pmSize" placeholder="Size">
-        </label>
-        <label class="pm-label">
-          <span>Brüt KG *</span>
-          <input type="text" inputmode="decimal" id="pmBrutKg" class="num brut-kg" placeholder="Brüt">
-        </label>
-        <label class="pm-label pm-span2">
-          <span>Kasa Cinsi *</span>
-          <select id="pmKasaCinsi"><option value="">-- kasa cinsi seçiniz --</option></select>
-        </label>
-        <label class="pm-label pm-span2">
-          <span>Palet Tipi *</span>
-          <select id="pmPaletTipi"><option value="">-- palet tipi seçiniz --</option></select>
-        </label>
-        <label class="pm-label">
-          <span>Ürün</span>
-          <select id="pmUrunCinsi"><option value="">-- ürün seçiniz --</option></select>
-        </label>
-        <label class="pm-label">
-          <span>Cinsi</span>
-          <input type="text" id="pmUrunCesidi" data-uppercase="tr" placeholder="Ör: Big Top, Sultani…">
-        </label>
-        <label class="pm-label pm-span2">
-          <span>Depo <span class="req">*</span></span>
-          <select id="pmDepo"><option value="">-- Depo seçiniz --</option></select>
-        </label>
-      </div>
-
-      <!-- Ek malzemeler -->
-      <div class="materials-block" style="margin-top:16px">
-        <div class="materials-block-head">
-          <span>Ek malzemeler / dara kalemleri</span>
-          <button type="button" class="btn btn-sm" id="pmAddMaterial">+ Malzeme Ekle</button>
-        </div>
-        <div id="pmMaterialsList" class="mat-selected-list"></div>
-        <div id="pmMatTableWrap" class="mat-table-wrap table-wrap" style="display:none">
-          <table class="mat-pick-table" id="pmMatTable">
-            <thead>
-              <tr>
-                <th>Malzeme Cinsi</th>
-                <th>Malzeme Adı</th>
-                <th>Adet</th>
-                <th class="mat-col-act"></th>
-              </tr>
-            </thead>
-            <tbody id="pmMatTbody"></tbody>
-          </table>
-          <div class="mat-table-foot">
-            <button type="button" class="btn btn-sm btn-ghost mat-add-extra-row" id="pmAddMatRow">+ Satır Ekle</button>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="pm-footer">
-      <button type="button" class="btn btn-danger pm-del-btn" id="pmDelete" style="display:none">✕ Paleti Sil</button>
-      <button type="button" class="btn btn-ghost" id="pmCancel">İptal</button>
-      <button type="button" class="btn btn-primary" id="pmSave">Kaydet</button>
-    </div>
-  </div>
-</div>
+<?php require __DIR__ . '/_palet_pencere.php';   // palet ekleme / düzenleme penceresi ?>
 
 <script>
 (function () {

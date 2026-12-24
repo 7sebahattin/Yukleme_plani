@@ -319,3 +319,101 @@ function sebo_yukleme_karsilastir(array $yuk, ?array $baslik, array $detaylar, ?
     }
     return array_slice($f, 0, 20);
 }
+
+// ---------------------------------------------------------------------------
+// Kayıt DÜZELTME (SEBO'da var olan kaydın izinli alanları) — site ve ajan ORTAK kuralları
+// ---------------------------------------------------------------------------
+
+/**
+ * Düzeltilebilen kayıt türleri: modül → SEBO alanları [tip, uzunluk, KOLON]. Tip: tarih · metin · ref (kart REF'i) · ref0 (boş = 0 olabilir).
+ * Uzunluklar gerçek SEBO şemasından (2026-12-24 kopyası; SOFOR_NOT 20 karakterdir). Listede olmayan alan SEBO'ya yazılamaz.
+ * Bilerek YOK: Belge No, Şube, Fatura / Bekleyen REF, döviz, toplamlar, şoför TC, NOTLAR (biçimli BLOB).
+ * Yeni tür eklerken: buraya alanlar, SEBO_YAZMA_SQL'e `<tür>` deyimleri (kilitle · guncelle), SeboDuzeltYazici::DEYIMLER'e satır.
+ */
+const SEBO_DUZELTME_TANIM = [
+    'yukleme_duzelt' => [
+        'cari_ref'       => ['ref', 0, 'CARI_REF'],
+        'tarih'          => ['tarih', 0, 'TARIH'],
+        'parti_no'       => ['metin', 15, 'PARTI_NO'],
+        'depo_ref'       => ['ref0', 0, 'DEPO_REF'],
+        'aciklama'       => ['metin', 100, 'ACIKLAMA'],
+        'aciklama2'      => ['metin', 100, 'ACIKLAMA2'],
+        'nakliyatci_ref' => ['ref0', 0, 'NAKLIYATCI_REF'],
+        'sofor'          => ['metin', 20, 'SOFOR'],
+        'sofor_tel'      => ['metin', 20, 'SOFOR_TEL'],
+        'plaka'          => ['metin', 20, 'PLAKA'],
+        'dorse'          => ['metin', 20, 'DORSE'],
+        'sofor_not'      => ['metin', 20, 'SOFOR_NOT'],
+    ],
+];
+
+/** SEBO'nun düzeltilen kayda yazdığı USER_ACT (gerçek veritabanındaki yazımı; ğ yerine g). */
+const SEBO_DUZELTME_USER_ACT = 'Degişti';
+
+/** Tek alan değerini tipine göre denetler + normalleştirir (metin: kırpılmış; ref0: boş → 0). Hata → InvalidArgumentException. */
+function sebo_duzeltme_deger(string $alan, array $tanim, mixed $v, bool $uzunlukBak = true): string|int
+{
+    [$tip, $uz] = $tanim;
+    if ($tip === 'ref' || $tip === 'ref0') {
+        if ($v === null || $v === '' || $v === 0 || $v === '0') {
+            if ($tip === 'ref0' || !$uzunlukBak) return 0;
+            throw new InvalidArgumentException("Boş bırakılamaz ($alan).");
+        }
+        if ((is_int($v) || (is_string($v) && ctype_digit($v))) && (int)$v > 0 && (int)$v <= 2147483647) return (int)$v;
+        throw new InvalidArgumentException("Geçersiz SEBO REF ($alan).");
+    }
+    if ($v !== null && !is_string($v)) throw new InvalidArgumentException("Geçersiz metin ($alan).");
+    $s = trim((string)$v);
+    if ($tip === 'tarih') {
+        $s = substr($s, 0, 10);
+        $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $s);
+        if (!$dt || $dt->format('Y-m-d') !== $s || (int)$dt->format('Y') < 2000) throw new InvalidArgumentException('Geçersiz tarih.');
+        return $s;
+    }
+    if (!mb_check_encoding($s, 'UTF-8')) throw new InvalidArgumentException("Metinde geçersiz karakter ($alan).");
+    if ($uzunlukBak) {   // yeni değer; eski değer yalnız karşılaştırılır
+        if (preg_match('/[\x00-\x1F\x7F]/u', $s)) throw new InvalidArgumentException("Metinde geçersiz karakter ($alan).");
+        if (mb_strlen($s) > $uz) throw new InvalidArgumentException("Metin çok uzun ($alan; en çok $uz).");
+    }
+    return $s;
+}
+
+/**
+ * Düzeltme yükü: ['hedef_ref' => int, 'belge_no' => int, 'degisen' => [alan => ['eski' => …, 'yeni' => …]], 'user_name' => …].
+ * @return array{hedef_ref:int,belge_no:int,degisen:array<string,array{eski:string|int,yeni:string|int}>,user_name:string}
+ */
+function sebo_duzeltme_yuk_dogrula(string $modul, mixed $yuk): array
+{
+    $t = SEBO_DUZELTME_TANIM[$modul] ?? null;
+    if ($t === null) throw new InvalidArgumentException('Bilinmeyen düzeltme türü.');
+    if (!is_array($yuk) || !is_array($yuk['degisen'] ?? null) || !$yuk['degisen']) throw new InvalidArgumentException('Düzeltme yükü boş ya da bozuk.');
+    $ref = $yuk['hedef_ref'] ?? null; $bn = $yuk['belge_no'] ?? null;
+    if (!is_int($ref) || $ref <= 0 || $ref > 2147483647) throw new InvalidArgumentException('Geçersiz SEBO REF (hedef).');
+    if (!is_int($bn) || $bn <= 0 || $bn > SEBO_YAZMA_SINIR['belge_no_azami']) throw new InvalidArgumentException('Geçersiz belge no.');
+    $kul = trim((string)($yuk['user_name'] ?? ''));
+    if ($kul === '' || mb_strlen($kul) > SEBO_YAZMA_SINIR['user_name'] || preg_match('/[\x00-\x1F\x7F]/u', $kul)) throw new InvalidArgumentException('SEBO kullanıcı adı (USER_NAME) geçersiz.');
+    $d = [];
+    foreach ($yuk['degisen'] as $alan => $v) {
+        if (!is_string($alan) || !isset($t[$alan]) || !is_array($v)) throw new InvalidArgumentException('Bu alan SEBO\'da düzeltilemez: ' . mb_substr((string)$alan, 0, 40) . '.');
+        $e = sebo_duzeltme_deger($alan, $t[$alan], $v['eski'] ?? null, false);
+        $y = sebo_duzeltme_deger($alan, $t[$alan], $v['yeni'] ?? null);
+        if ($e !== $y) $d[$alan] = ['eski' => $e, 'yeni' => $y];
+    }
+    if (!$d) throw new InvalidArgumentException('Değişen alan yok.');
+    return ['hedef_ref' => $ref, 'belge_no' => $bn, 'degisen' => $d, 'user_name' => $kul];
+}
+
+/**
+ * SEBO satırındaki alanlar yükün 'eski' ya da 'yeni' değerleriyle aynı mı? @param array<string,mixed> $satir BÜYÜK harfli kolonlar
+ * @return list<string> farklı alanlar (boş = hepsi aynı)
+ */
+function sebo_duzeltme_farklar(string $modul, array $yuk, array $satir, string $yan): array
+{
+    $f = [];
+    foreach ($yuk['degisen'] as $alan => $v) {
+        $t = SEBO_DUZELTME_TANIM[$modul][$alan];
+        try { $g = sebo_duzeltme_deger($alan, $t, $satir[$t[2]] ?? null, false); } catch (InvalidArgumentException) { $g = null; }
+        if ($g !== $v[$yan]) $f[] = $alan;
+    }
+    return $f;
+}

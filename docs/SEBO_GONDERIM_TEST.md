@@ -68,3 +68,7 @@ SEBO_TEST_FDB=/yol/sebo_kopyasi.fdb php scripts/sebo_gonderim_kopya_testi.php
    bir boştaki fişle yükleme gönderin → SEBO programında yükleme ve palet fişlerindeki yükleme bağı görünmeli.
 7. Bitince iki anahtarı da **KAPATIN**; köprü programını canlı veritabanına geri bağlayın.
 8. Canlı veritabanına gönderim ayrı karar ve ayrı GO'dur (hedef = canlı adı, köprü canlıya bağlı, pilot sınırı küçük, 2 hafta fark raporu ✓).
+
+## 2026-12-24 (v701, ajan 1.16.0)
+
+Gerçek kopyanın geçici kopyasında 46/46: palet fişi, araç yükleme, var olan yüklemenin başlığını düzeltme (GUNCE dışında satır sayısı ve CARIHAREKET değişmedi, palet bağları korundu, tur 0,36 sn). Bulgular: belge no `PARAMS` sayacından alınmalı; pdo_firebird otomatik kayıt kapatılmazsa transaction geri alınmıyor. İkisi de düzeltildi.

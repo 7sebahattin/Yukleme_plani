@@ -13,6 +13,7 @@ require_once __DIR__ . '/config/xlsx_export.php';     // v680: Excel düğmesi (
 require_once __DIR__ . '/config/sebo_yukleme_core.php';   // v676: SEBO araç yüklemesi satırları (eşleme açıkken)
 require_once __DIR__ . '/config/yukleme_plani_liste.php'; // v680: satır eşlemesi + ▸ detayları
 require_once __DIR__ . '/config/sebo_yukleme_kayit.php';  // v686: başlık kayıtları SEBO dışı listeye girmez
+require_once __DIR__ . '/config/yukleme_sebo_gorunum.php'; // v700: bizde düzeltilen paletler listede de düzeltilmiş görünür
 $auth_user = require_login();
 if (!function_exists('muhasebe_sayfa_can') || !muhasebe_sayfa_can('arac_yukleme_fisleri')) { require_perm('records.loading.read'); }
 
@@ -44,7 +45,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['detay'])) {
     $d = (string)$_GET['detay'];
     $html = null;
     if (preg_match('/^s(\d{1,18})$/', $d, $m) && $rec_sebo) {
-        $b = sebo_ye_plan_satirlari(db(), [(int)$m[1]])[(int)$m[1]] ?? null;
+        $_dr = sebo_ye_plan_satirlari(db(), [(int)$m[1]]);
+        ysg_liste_uygula(db(), $_dr);
+        $b = $_dr[(int)$m[1]] ?? null;
         if ($b !== null) $html = ypl_detay_sebo($b);
     } elseif (preg_match('/^r(\d{1,10})$/', $d, $m)) {
         $html = ypl_detay_yerel(db(), (int)$m[1]);
@@ -95,6 +98,7 @@ $rec_liste = $_anh['anahtarlar'];
 
 // ── SEBO araç yüklemeleri (başlık + palet sayıları; palet satırları ekrana basılmaz) ──
 $sebo_rows = $rec_sebo ? sebo_ye_plan_satirlari(db(), array_column(array_filter($rec_liste, static fn($x) => $x['k'] === 'S'), 'id')) : [];
+ysg_liste_uygula(db(), $sebo_rows);
 $kul_ad    = ypl_kullanici_adlari(db(), array_map(static fn($b) => (string)($b['user_name'] ?? ''), array_values($sebo_rows)));
 
 // ── SEBO dışı yükleme planları — JOIN + GROUP BY (N+1 yok, açık kolon listesi) ──

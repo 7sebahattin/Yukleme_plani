@@ -362,6 +362,8 @@ render_header(h($record['firma'] ?? 'Kayıt'), $print);
 <?php endif; ?>
 <?php if (!$print): ?>
 <?php render_flash(); ?>
+<?php $_dz = !$print && $_ysg !== null && function_exists('sebo_duzeltme_durumu') ? sebo_duzeltme_durumu(db(), SEBO_DUZELTME_YUKLEME, (int)$_ysg['sebo_ref']) : null;   // v701: Kaydet'ten sonra SEBO'ya yazılamayan düzeltme burada da görünür
+if ($_dz !== null): ?><div class="flash flash-<?= h($_dz['tur']) ?>" data-sebo-durum><?= h($_dz['metin']) ?></div><?php endif; ?>
 <?php
 $_is_locked   = !empty($record['locked_at']);
 $_can_unlock  = function_exists('can') && can('records.unlock');
@@ -449,7 +451,12 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
 <?php endif; ?>
 
 <?php if (!$print && $_ysg !== null): ?>
-<?php ysg_govde($_ysg); /* v686: SEBO araç yüklemesi gövdesi; düğmeler ve modallar eski kayıt sayfasınınki */ ?>
+<?php
+    // v700: palet fişi satırı tıklanınca düzenleme penceresi — Düzenle düğmesiyle aynı kapı
+    $_ysg_duzenle = (!$_is_locked || $_can_unlock) && can('records.edit') && can('records.loading.edit');
+    ysg_govde($_ysg, $_ysg_duzenle);
+    if ($_ysg_duzenle) { require_once __DIR__ . '/config/yp_sebo_form.php'; ypsf_pencere_formu(db(), $id); }
+    /* v686: SEBO araç yüklemesi gövdesi; düğmeler ve modallar eski kayıt sayfasınınki */ ?>
 <?php elseif (!$print): ?>
 <!-- ============================================================
      EKRAN MODU: mobil uyumlu özet (yazdırma değil)
