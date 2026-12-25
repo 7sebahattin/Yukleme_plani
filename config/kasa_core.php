@@ -332,7 +332,7 @@ function kasa_kart_kilitle(PDO $pdo, array $ids): void
 }
 
 /** Kasa aktif depoda görünür mü? (kart deposu boşsa görünür; oturumsuz arka plan işinde (SEBO köprüsü) depo süzgeci yoktur — sayfa ve uçlar oturum ister) */
-function kasa_gorunur(array $kart): bool { return current_user() === null || depot_visible_to_user((string)($kart['depo'] ?? '')); }
+function kasa_gorunur(array $kart): bool { return !function_exists('current_user') || current_user() === null || !function_exists('depot_visible_to_user') || depot_visible_to_user((string)($kart['depo'] ?? '')); }
 
 /** Görünmeyen (başka gerçek depoya ait) kasa için ret cevabı; görünürse null. */
 function kasa_depo_ret(?array $kart): ?array

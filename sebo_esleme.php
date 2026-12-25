@@ -216,16 +216,30 @@ if ($sekme === 'ozet') {
                         . '<button class="btn btn-sm" type="submit">Öneriyi onayla</button></form>';
                 };
                 $yerelEt = static fn(array $y): string => ($y['kod'] !== '' && $y['kod'] !== $y['ad'] ? $y['kod'] . ' — ' : '') . $y['ad'];
+                $dlBasildi = [];
+                if ($yaz) {
+                    foreach ($ee['kartlar'] as $k) {
+                        $tDl = (string)$k['tur'];
+                        if (!empty($k['esli']) || !sebo_kart_tur_gecerli($tDl) || isset($dlBasildi[$tDl])) continue;
+                        $secenekler[$tDl] ??= sebo_yerel_secenekler($pdo, $tDl);
+                        $dlBasildi[$tDl] = true;
+                        echo '<datalist id="seboPgYerel_' . h($tDl) . '">';
+                        foreach ($secenekler[$tDl] as $y) if ($y['aktif']) echo '<option value="' . h($yerelEt($y) . ' #' . $y['id']) . '"></option>';
+                        echo '</datalist>';
+                    }
+                }
                 echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Kart</th><th>SEBO kartı</th><th class="sayi">Bekleyen fiş</th><th>Bizim kart</th></tr></thead><tbody>';
                 foreach ($ee['kartlar'] as $k) {
                     $tur = (string)$k['tur'];
                     $turGecerli = sebo_kart_tur_gecerli($tur);
+                    $partiNot = !empty($k['partiler']) ? '<br><span class="muted">Parti: ' . h(implode(' · ', (array)$k['partiler'])) . '</span>' : '';
                     echo '<tr><td>' . h($turGecerli ? $turler[$tur][0] : (string)$k['etiket']) . '</td>'
-                        . '<td>' . h($k['ad'] !== '' ? (string)$k['ad'] : '—') . '<br><span class="muted">SEBO ' . (int)$k['sebo_ref'] . ($k['kod'] !== '' && $k['kod'] !== (string)$k['sebo_ref'] ? ' · ' . h((string)$k['kod']) : '') . '</span></td>'
+                        . '<td>' . h($k['ad'] !== '' ? (string)$k['ad'] : '—') . '<br><span class="muted">SEBO ' . (int)$k['sebo_ref'] . ($k['kod'] !== '' && $k['kod'] !== (string)$k['sebo_ref'] ? ' · ' . h((string)$k['kod']) : '') . '</span>' . $partiNot . '</td>'
                         . '<td class="sayi">' . (int)$k['fis_say'] . '</td><td>';
                     if ($k['esli']) {
                         echo '<span class="sebo-rozet sebo-cevrimici">eşlendi</span> <span class="muted">Fişler Toplu eşle ile yeniden denenir.</span>';
                     } else {
+                        $satirIci = false;
                         if ($k['oneri'] !== null && $turGecerli) {
                             $secenekler[$tur] ??= sebo_yerel_secenekler($pdo, $tur);
                             $y = $secenekler[$tur][(int)$k['oneri']] ?? null;
@@ -249,10 +263,20 @@ if ($sekme === 'ozet') {
                                 echo '<br>';
                             } elseif ($on['neden'] !== '' && $on['neden'] !== 'Zaten eşli.') {
                                 echo '<span class="muted">' . h($on['neden']) . '</span><br>';
+                                $satirIci = true;
                             }
                         }
                         if ($turGecerli) {
-                            echo '<a class="btn btn-sm" href="' . h($url(['sekme' => $tur, 'suzgec' => 'kullanilan_eslesmemis', 'q' => $k['ad'] !== '' ? mb_substr((string)$k['ad'], 0, 60) : (string)$k['sebo_ref']])) . '">Elle eşle</a>';
+                            if ($yaz && ($satirIci || $k['ad'] === '')) {
+                                echo '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-esle-form">'
+                                    . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
+                                    . '<input type="hidden" name="islem" value="esle"><input type="hidden" name="don" value="palet_gecis">'
+                                    . '<input type="hidden" name="tur" value="' . h($tur) . '"><input type="hidden" name="anahtar" value="' . (int)$k['sebo_ref'] . '">'
+                                    . '<input type="text" name="yerel" list="seboPgYerel_' . h($tur) . '" placeholder="Bizim kart ara…" aria-label="Bizim kart" autocomplete="off" required>'
+                                    . '<button class="btn btn-sm btn-primary" type="submit">Eşle</button></form>';
+                            } else {
+                                echo '<a class="btn btn-sm" href="' . h($url(['sekme' => $tur, 'suzgec' => 'kullanilan_eslesmemis', 'q' => $k['ad'] !== '' ? mb_substr((string)$k['ad'], 0, 60) : (string)$k['sebo_ref']])) . '">Elle eşle</a>';
+                            }
                         }
                     }
                     echo '</td></tr>';

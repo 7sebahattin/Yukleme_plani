@@ -697,8 +697,12 @@ function sebo_pe_eslesmeyenler(PDO $pdo, int $fisSinir = 300): array
             }
             $k = $tur . '|' . $ref;
             $kart[$k] ??= ['tur' => $tur, 'sebo_ref' => $ref, 'etiket' => (string)($x['etiket'] ?? $tur), 'ad' => (string)($x['ad'] ?? ''), 'kod' => '',
-                'fis_say' => 0, 'esli' => false, 'oneri' => null];
+                'fis_say' => 0, 'esli' => false, 'oneri' => null, 'partiler' => []];
             $kart[$k]['fis_say']++;
+            $pNo = trim((string)($r['parti_no'] ?? ''));
+            if ($pNo !== '' && count($kart[$k]['partiler']) < 2 && !in_array($pNo, $kart[$k]['partiler'], true)) {
+                $kart[$k]['partiler'][] = $pNo;
+            }
             $eksik[] = (string)($x['etiket'] ?? $tur) . ' ' . ((string)($x['ad'] ?? '') !== '' ? (string)$x['ad'] : 'SEBO ' . $ref);
         }
         if ($bos) $o['bos_musteri']++;

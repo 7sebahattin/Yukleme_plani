@@ -328,7 +328,7 @@ function sebo_yeni_kart_on(PDO $pdo, string $tur, string $anahtar, array &$onbel
     $st->execute([$tur, $anahtar]);
     $k = $st->fetch(PDO::FETCH_ASSOC);
     if ($k === false || trim((string)($k['ad'] ?? '')) === '') {
-        $o['neden'] = 'SEBO kartı bizde okunmadı (adı yok). Önce Köprü › Tam yeniden oku.';
+        $o['neden'] = 'SEBO kartı bizde okunmadı (adı yok). Önce Köprü › Tam yeniden oku; SEBO\'da silindiyse aşağıdan doğrudan eşleyin.';
         return $o;
     }
     $o['kart'] = $k;
