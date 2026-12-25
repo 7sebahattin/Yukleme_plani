@@ -36,7 +36,7 @@ const proof = { anonymous: true, liveApplication: false, physicalMobileDevice: f
             page.on('pageerror', error => errors.push(error.message));
             await page.goto(fixtures.admin);
             await page.locator('.home-card[href="hizli_maliyet.php"] img').waitFor({ state: 'attached' });
-            check(await page.locator('.home-card').count() === 72, name + ' all seventy-two admin destinations are cards (v711: SEBO İhracat Faturaları + SEBO Fatura Hazırlama → tek İhracat ve Maliyet kartı; v689 + Şema Migrasyon; 56 modül + Şifre Değiştirme; v626 + Logo Aktarım; v647 + Invoice Hazırla; SEBO Eşleme; SEBO Palet Fişleri; SEBO Gönderim; SEBO İzleme; SEBO Araç Yüklemeleri; v655 SEBO İhracat Faturaları; v656 SEBO Fatura Hazırlama; v656 SEBO Alış Faturaları; v657 SEBO Stok Giriş / Kasa Fişleri / Cari Hareketleri; v658 SEBO Satış / Stok Dönüşüm / Transfer / Çek / Dövizli Cari; v663 İşçi Takip; v683 WhatsApp Beyan = Veri Çek + Dinleyici tek kart, WhatsApp Senkron kaldırıldı)');
+            check(await page.locator('.home-card').count() === 71, name + ' all seventy-one admin destinations are cards (v717: − Malzeme Stok; v711: SEBO İhracat Faturaları + SEBO Fatura Hazırlama → tek İhracat ve Maliyet kartı; v689 + Şema Migrasyon; 56 modül + Şifre Değiştirme; v626 + Logo Aktarım; v647 + Invoice Hazırla; SEBO Eşleme; SEBO Palet Fişleri; SEBO Gönderim; SEBO İzleme; SEBO Araç Yüklemeleri; v655 SEBO İhracat Faturaları; v656 SEBO Fatura Hazırlama; v656 SEBO Alış Faturaları; v657 SEBO Stok Giriş / Kasa Fişleri / Cari Hareketleri; v658 SEBO Satış / Stok Dönüşüm / Transfer / Çek / Dövizli Cari; v663 İşçi Takip; v683 WhatsApp Beyan = Veri Çek + Dinleyici tek kart, WhatsApp Senkron kaldırıldı)');
             check(await page.locator('.home-card-badge').count() === 0, name + ' zero .home-card-badge elements on homepage (v580)');
             check(await page.locator('.home-card-sub').count() === 0, name + ' zero .home-card-sub elements on homepage (v580)');
             check(await page.evaluate(() => {
@@ -52,13 +52,13 @@ const proof = { anonymous: true, liveApplication: false, physicalMobileDevice: f
             });
             check(await page.evaluate(() => {
                 const imgs = Array.from(document.querySelectorAll('.home-card-icon img'));
-                return imgs.length === 72 && imgs.every(img => {
+                return imgs.length === 71 && imgs.every(img => {
                     const href = img.closest('.home-card')?.getAttribute('href') || '';
                     const src = img.getAttribute('src') || '';
                     if (href === 'personel_takip.php') return img.complete && img.naturalWidth > 0 && src.startsWith('assets/nav-icons/ptak.svg?v=');
                     return img.complete && img.naturalWidth === 128 && src.startsWith('assets/nav-icons/3d/');
                 });
-            }), name + ' all 72 homepage icons decode cleanly (71 3D PNG 128px + Personel Takibi ptak.svg)');
+            }), name + ' all 71 homepage icons decode cleanly (70 3D PNG 128px + Personel Takibi ptak.svg)');
             // v551: akordiyon — Hızlı Maliyet, kapalı Operasyon grubunda; görüntü çözülsün diye grubu aç
             await page.evaluate(() => { const d = document.querySelector('details[data-sb-grup="operasyon"]'); if (d) d.open = true; });
             await page.waitForFunction(() => { const i = document.querySelector('.sidebar-link[href="hizli_maliyet.php"] img'); return i && i.complete && i.naturalWidth > 0; });
@@ -73,7 +73,7 @@ const proof = { anonymous: true, liveApplication: false, physicalMobileDevice: f
                     return box.width >= 44 && box.height >= 44 && node.scrollWidth <= node.clientWidth + 1;
                 })), name + '/' + theme + ' all cards fit and remain touchable');
                 check(await page.locator('.home-card-icon').evaluateAll((nodes, px) => {
-                    if (nodes.length !== 72) return false;
+                    if (nodes.length !== 71) return false;
                     return nodes.every(node => {
                         const cs = getComputedStyle(node);
                         const box = node.getBoundingClientRect();
@@ -81,7 +81,7 @@ const proof = { anonymous: true, liveApplication: false, physicalMobileDevice: f
                             && cs.backgroundColor === 'rgba(0, 0, 0, 0)'
                             && cs.boxShadow === 'none';
                     });
-                }, expectedIconPx), name + '/' + theme + ' all 72 .home-card-icon boxes have identical ' + expectedIconPx + 'x' + expectedIconPx + ' size, transparent bg, and no box-shadow');
+                }, expectedIconPx), name + '/' + theme + ' all 71 .home-card-icon boxes have identical ' + expectedIconPx + 'x' + expectedIconPx + ' size, transparent bg, and no box-shadow');
                 const quick = page.locator('.home-card[href="hizli_maliyet.php"]');
                 await quick.focus();
                 check(await quick.evaluate(node => document.activeElement === node), name + '/' + theme + ' quick card is keyboard focusable');
