@@ -211,7 +211,7 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
     if ($yeni['kart_oto'] === '1' && $yeni['duzeltme_acik'] !== '1') {
         throw new InvalidArgumentException("Kart eşitlemesi için önce «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli.");
     }
-    foreach (SEBO_STOK_FIS as $t) {   // v712 stok giriş · v713 transfer: başlangıç tarihinden önceki fişler eşitlenmez
+    foreach (SEBO_STOK_FIS as $t) {   // v712 stok giriş · v714 transfer: başlangıç tarihinden önceki fişler eşitlenmez
         ['oto' => $oto, 'bas' => $bas, 'ad' => $ad] = $t;
         if (array_key_exists($bas, $g)) {
             $yeni[$bas] = trim((string)$g[$bas]);

@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// sebo_stok_giris_kaydet.php — Stok Giriş Fişleri ve Transfer Fişleri'ndeki SEBO durum satırının düğmeleri (yalnız POST; v712 · v713)
+// sebo_stok_giris_kaydet.php — Stok Giriş Fişleri ve Transfer Fişleri'ndeki SEBO durum satırının düğmeleri (yalnız POST; v712 · v714)
 //   gonder = SEBO'da olmayan / yazılamamış fişi SEBO'ya yaz
 //   tamam  = uyarıyı kapat
 // Kapı: fişin türüne göre içerik izni ui.sebo.stok_giris / ui.sebo.transfer (VARSAYILAN KAPALI) + stok fişi kaydetme izni. İş kuralları config/sebo_stok_giris.php.

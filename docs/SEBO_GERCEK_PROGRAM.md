@@ -138,7 +138,7 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Stok Giriş Fişleri SEBO ile eşitlensin" + başlangıç tarihi + hedef veritabanı adı · içerik izni `ui.sebo.stok_giris` · stok fişi izni · kullanıcının SEBO karşılığı. Tablo: migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartı.
 - Kod: `config/sebo_stok_giris.php`, `config/stok_giris_sebo_sema.php`, `sebo_stok_giris_kaydet.php`, `SeboStokGirisYazici`. Test: `sebo_stok_giris_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 12. bölüm.
 
-## Transfer Fişleri = SEBO transfer fişi (v713, ajan 1.21.0)
+## Transfer Fişleri = SEBO transfer fişi (v714, ajan 1.21.0)
 
 İş bizim **Transfer Fişleri** ekranından yürür; stok giriş fişiyle aynı motoru kullanır (`SEBO_STOK_FIS`), kuralları da aynıdır: SEBO'da düzeltilen fiş yeni sürüm açar, iptal önce SEBO'da yapılır, yazılamayan fiş nedeniyle bizde kalır.
 

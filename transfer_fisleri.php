@@ -12,7 +12,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/stok_core.php';
 require_once __DIR__ . '/config/stok_ui.php';
-require_once __DIR__ . '/config/sebo_stok_giris.php';   // v713: SEBO ile eşit fişler (rozet, bekleyenler, canlı liste)
+require_once __DIR__ . '/config/sebo_stok_giris.php';   // v714: SEBO ile eşit fişler (rozet, bekleyenler, canlı liste)
 $auth_user = require_login();
 if (!muhasebe_sayfa_can('transfer_fisleri')) { forbidden(); }
 stok_kapi('read');

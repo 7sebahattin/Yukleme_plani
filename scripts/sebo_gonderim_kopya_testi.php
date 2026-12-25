@@ -450,7 +450,7 @@ $h1 = $hata(fn() => $sgYaz()->yaz($sgI, static function (): void {}));
 ok('iptal: satırlar ve cari hareketi SEBO tetikleyicisiyle kalktı', $h1 === null && trim((string)$fbTek("SELECT USER_ACT FROM STOKGIRISFISI WHERE REF = $sgR")) === 'İptal' && (int)$fbTek("SELECT COUNT(*) FROM STOKGIRISFISIDETAY WHERE BELGE_REF = $sgR") === 0
     && (int)$fbTek("SELECT COUNT(*) FROM CARIHAREKET WHERE BELGE_TIPI = 'SG' AND BELGE_REF = $sgR") === 0, (string)$h1);
 
-echo "\n=== 13. Transfer fişi: yeni + iptal (v713) ===\n";
+echo "\n=== 13. Transfer fişi: yeni + iptal (v714) ===\n";
 $trYaz = static fn(): SeboYazici => ajan_yazici('transfer', $fbAyar);
 $trS = $fb(["SELECT FIRST 1 F.*, D.STOK_REF AS S_STOK FROM TRANSFERFISI F JOIN TRANSFERFISIDETAY D ON D.BELGE_REF = F.REF WHERE F.USER_ACT <> 'İptal' ORDER BY F.REF"])[0];
 $trY = ['islem' => 'ekle', 'hedef_ref' => -9002, 'user_name' => $kul, 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'fis' => ['tarih' => date('Y-m-d'), 'gonderen_sube_ref' => (int)$trS['GONDEREN_SUBE_REF'], 'gonderen_depo_ref' => (int)$trS['GONDEREN_DEPO_REF'],

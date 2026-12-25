@@ -3,7 +3,7 @@
 // config/stok_giris_sebo_sema.php — Stok giriş fişi: indirim oranı + SEBO bağı şeması (v712; include-only; yalnız fonksiyon bildirir)
 //
 //   stok_fis_satirlar.indirim_orani DECIMAL(5,2) NULL   (satır indirimi %; `tutar` indirimden SONRAKİ KDV hariç tutardır)
-//   sebo_transfer_bag                                    (v713: SEBO transfer fişi ↔ bizdeki transfer fişi; aynı kolonlar)
+//   sebo_transfer_bag                                    (v714: SEBO transfer fişi ↔ bizdeki transfer fişi; aynı kolonlar)
 //   sebo_stok_giris_bag                                  (SEBO stok giriş fişi ↔ bizdeki stok fişi; mantık config/sebo_stok_giris.php)
 // Şema YALNIZ migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartından kurulur (stok_giris_sebo_migrate; açık GO ile).
 // Kolon / tablo yokken indirim alanı ve SEBO eşitleme gizlidir; stok fişleri eskisi gibi çalışır (fail-soft).

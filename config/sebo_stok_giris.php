@@ -1,7 +1,7 @@
 <?php
 // =========================================================
 // config/sebo_stok_giris.php — Stok fişleri ↔ SEBO, iki yönlü eşitleme motoru (include-only). İki modül (SEBO_STOK_FIS):
-//   stok_giris (v712) — Stok Giriş Fişleri ↔ SEBO stok giriş fişi · transfer (v713) — Transfer Fişleri ↔ SEBO transfer fişi
+//   stok_giris (v712) — Stok Giriş Fişleri ↔ SEBO stok giriş fişi · transfer (v714) — Transfer Fişleri ↔ SEBO transfer fişi
 //   Ortak akış bu dosyadadır; transferin alan çevirileri config/sebo_transfer.php'dedir (sebo_tr_icerik / _cevir / _yuk).
 //
 // SEBO → biz: ayna her değiştiğinde ve köprü nabzında sebo_sg_tetik çalışır. Yeni fiş stok_fis_kaydet ile açılır
