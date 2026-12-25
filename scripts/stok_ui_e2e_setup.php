@@ -5,7 +5,7 @@
 //   ornek = şema + uydurma örnek veri (varsayılan) · fisler = ornek + Parça B örnek fişleri (gerçek stok_fis_kaydet) ·
 //   bos = şema, veri yok · sema = tablo YOK (uyarı kartı senaryosu) ·
 //   v611: eski = ornek ama stok_kartlar v611 ÖNCESİ şemada (ek kolon yok, md_id var → fail-soft) · gecissiz = fisler + yeni depo sistemi geçişi KAPALI ·
-//   sebo = fisler + SEBO stok giriş eşitlemesi AÇIK (v712)
+//   sebo = fisler + SEBO stok giriş + transfer eşitlemesi AÇIK (v712, v714)
 // =========================================================
 $yol = (string)($argv[1] ?? '');
 if ($yol === '') { fwrite(STDERR, "Kullanım: php scripts/stok_ui_e2e_setup.php <db-yolu> [ornek|bos|sema]\n"); exit(2); }
@@ -21,7 +21,7 @@ if ($mod !== 'sema') {
         $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
         sebo_kopru_migrate(db());
         stok_giris_sebo_migrate(db());
-        sebo_gonderim_ayar_kaydet(db(), ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '1', 'stok_giris_oto' => '1', 'stok_giris_bas' => '2020-01-01'], 1);
+        sebo_gonderim_ayar_kaydet(db(), ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '1', 'stok_giris_oto' => '1', 'stok_giris_bas' => '2020-01-01', 'transfer_oto' => '1', 'transfer_bas' => '2020-01-01'], 1);
     }
     if ($mod === 'gecissiz') stok_t_depo_gecis(db(), false);
 }

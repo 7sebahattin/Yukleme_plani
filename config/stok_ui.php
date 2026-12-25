@@ -602,10 +602,10 @@ function stok_fis_parca(PDO $pdo, string $tur): bool
     return true;
 }
 
-/** Liste kendiliğinden yenilensin mi? (yalnız SEBO ile eşitlenen giriş fişleri) */
+/** Liste kendiliğinden yenilensin mi? (yalnız SEBO ile eşitlenen fiş türleri) */
 function stok_fis_canli(PDO $pdo, string $tur): bool
 {
-    return $tur === 'giris' && function_exists('sebo_sg_acik') && sebo_sg_acik($pdo) !== null;
+    return function_exists('sebo_sg_modul') && ($m = sebo_sg_modul($tur)) !== null && sebo_sg_acik($pdo, $m) !== null;
 }
 
 function stok_fis_listesi_filtreli(PDO $pdo, string $tur, array $F): array
@@ -681,7 +681,7 @@ function stok_fis_liste_kol_html(PDO $pdo, string $tur, array $F, array $L, ?int
         $ned .= '</select>';
     }
     $liste = '';
-    $sebo = $tur === 'giris' && function_exists('sebo_sg_rozetler') ? sebo_sg_rozetler($pdo, array_map(static fn(array $f): int => (int)$f['id'], $L['satirlar'])) : [];   // v712
+    $sebo = function_exists('sebo_sg_rozetler') ? sebo_sg_rozetler($pdo, $tur, array_map(static fn(array $f): int => (int)$f['id'], $L['satirlar'])) : [];   // v712
     foreach ($L['satirlar'] as $f) $liste .= stok_fis_liste_satiri($f + ['sebo' => $sebo[(int)$f['id']] ?? null], $seciliId !== null && (int)$f['id'] === $seciliId);
     $filtreli = $F['ara'] !== '' || $F['durum'] !== 'tumu' || $F['donem'] !== 'tumu' || $F['neden'] > 0;
     $bos = !$L['satirlar']
@@ -697,7 +697,7 @@ function stok_fis_liste_kol_html(PDO $pdo, string $tur, array $F, array $L, ?int
         . '<div class="st-filtre-satir' . ($ned === '' ? ' st-filtre-satir--tek' : '') . '"><select name="donem" data-oto-gonder aria-label="Dönem">' . $don . '</select>' . $ned . '</div>'
         . ($F['durum'] !== 'tumu' ? '<input type="hidden" name="durum" value="' . h($F['durum']) . '">' : '')
         . '<noscript><button type="submit" class="btn btn-sm">Uygula</button></noscript></form></div>'
-        . '<div id="stSeboBekleyen">' . ($tur === 'giris' && function_exists('sebo_sg_bekleyen_html') ? sebo_sg_bekleyen_html($pdo) : '') . '</div>'
+        . '<div id="stSeboBekleyen">' . (function_exists('sebo_sg_bekleyen_html') ? sebo_sg_bekleyen_html($pdo, $tur) : '') . '</div>'
         . $bos
         . '<ul class="st-liste" id="stListe" aria-label="' . h($M['baslik']) . '">' . $liste . '</ul>'
         . '<div class="st-liste-alt"><span id="stSayi">' . count($L['satirlar']) . ($L['toplam_satir'] > count($L['satirlar']) ? ' / ' . (int)$L['toplam_satir'] : '') . ' fiş</span><span>Aktif depo</span></div></div>';
