@@ -7,6 +7,13 @@ description: Kasa modülü (kasa_fisleri/kasa_tanimlari/kasa_kaydet/kasa_cikti.p
 
 > v528. Kapı v550'den beri `muhasebe_modul_can` (Roller `muhasebe.kasa.*`; bkz. `rol-yonetimi`) (sidebar "Kasa" grubu, `nav_muhasebe_gruplari()`; 2 sayfa). cari-modulu / stok-modulu / fatura-modulu kalıbının eşi. Çek-Senet modülü (`cek-senet` skill'i) kasaya YALNIZ bu dosyanın fonksiyonlarıyla bağlanır.
 
+## SEBO eşitleme (v719, varsayılan kapalı)
+- Kasa Fişleri ↔ SEBO kasa tahsil / tediye fişi: motor `config/sebo_stok_giris.php` (modül `kasa`), kasanın farkı `config/sebo_kasa_fis.php`; ayrıntı `docs/SEBO_GERCEK_PROGRAM.md`. `kasa_core` SEBO'yu BİLMEZ (yalnız `kasa_cevap` `mesaj` alanı, köprü bağlamında `kasa_gorunur`).
+- `kasa_tanimlar.cari_id` (gelir / gider kaleminin SEBO carisi; `kasa_tanim_cari_hazir/_coz/_yaz`) yalnız migrate.php › `stok-giris-sebo` kartı; kolon yokken alan çizilmez.
+- `kasa_kaydet.php` `hareket_ekle` sonrası `sebo_sg_sonra`, `hareket_iptal` önce `sebo_sg_iptal` (null dönerse `kasa_hareket_iptal`). Eski sürümün iptal nedeni `STOK_FIS_ESKI_SURUM`.
+- Canlı liste: `kasa_fisleri.php?parca=canli&iz=` (`kasa_canli`, değişmediyse 204), yalnız eşitleme açıkken (`data-canli`); 5 sn'de bir, modal açık ya da alan odaktayken atlanır. `kasa.js` fetch sayısı 4 (gate smoke).
+- Test: `php scripts/sebo_kasa_fis_e2e_smoke.php` · kopya testi `sebo_gonderim_kopya_testi.php` 14. bölüm.
+
 ## Kapsam
 - **Sayfalar (kök, hepsi GET-only):** `kasa_fisleri` (sol: kasa kartları + pb bazında genel özet; sağ: hareket listesi). GET: `?kasa=ID` (yoksa tüm kasalar) · `?id=N` hareket detayı · `?ara= &tur= &durum=gecerli|iptal|tumu (varsayılan gecerli) &donem=tumu|bugun|30g|bu_ay|gecen_ay|ozel (&bas &bit) &sayfa=` · `?parca=detay&id=N` kısmi yanıt (`kasa_parca()`, render_header'dan ÖNCE). Yürüyen bakiye sütunu yalnız tek kasa + `durum=gecerli` + tür/ara/cari süzgeci YOKKEN. `kasa_tanimlari`: `?sekme=kasa|gelir|gider` (+ `?yeni=1` yeni kasa modalı).
 - **Yazma TEK uç `kasa_kaydet.php`** (yalnız POST; GET → 405 + `Allow`). Sıra: yöntem → `require_login` → `kasa_no_store` → JSON başlığı → `csrf_check` → `db()` → `kasa_sayfa_kapisi` → dalın İLK ifadesi tek `kasa_kapi(...)` → yalnız `kasa_core` fonksiyonu → `kasa_cevap`. 9 dal, bu sırayla (gate smoke sırayı denetler):

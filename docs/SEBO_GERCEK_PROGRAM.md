@@ -138,6 +138,19 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Stok Giriş Fişleri SEBO ile eşitlensin" + başlangıç tarihi + hedef veritabanı adı · içerik izni `ui.sebo.stok_giris` · stok fişi izni · kullanıcının SEBO karşılığı. Tablo: migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartı.
 - Kod: `config/sebo_stok_giris.php`, `config/stok_giris_sebo_sema.php`, `sebo_stok_giris_kaydet.php`, `SeboStokGirisYazici`. Test: `sebo_stok_giris_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 12. bölüm.
 
+## Kasa Fişleri = SEBO kasa tahsil / tediye fişi (v719, ajan 1.23.0)
+
+İş bizim `kasa_fisleri.php` ekranından yapılır; motor stok giriş / transfer ile ortaktır (`config/sebo_stok_giris.php`), kasanın farkı `config/sebo_kasa_fis.php` içindedir. Varsayılan KAPALI.
+
+- **SEBO'nun kasa fişi:** `KASAHAREKET`, fiş başına tek satır, belge tipi 'KF'. Tahsil `GIREN`, tediye `CIKAN`. Numara yalnız şubenin `KASA_TAHSIL_NO` / `KASA_TEDIYE_NO` sayacından gelir; en büyük numaraya bakılmaz, çünkü SEBO'da yönü değiştirilen fiş eski numarasını korur. Cari hareketini SEBO'nun tetikleyicisi yazar, biz yazmayız.
+- **Kalem ↔ cari (sahip kararı, 2026-12-25):** SEBO'da gelir / gider kalemi yoktur, her fişin carisi vardır. Kasa Tanımları'nda her kaleme bir cari seçilir (`kasa_tanimlar.cari_id`). O kalemle girilen fiş SEBO'ya o cariyle yazılır; SEBO'da o cariye kesilen fiş bizde o kalemde açılır. Aynı cari birden çok kaleme bağlıysa sırada ilk kalem alınır.
+- **SEBO'dan bize:** tahsil → cari tahsilat (ya da gelir), tediye → cari ödeme (ya da gider). SEBO'da düzeltilen fişin eski hâli bizde iptal olur, yeni hâli açılır; iptal ve silme bizde iptaldir. Kasa ya da cari eşlenmemişse fiş "Buraya alınamayan SEBO fişi" listesinde nedeniyle bekler. Virman (KV) alınmaz.
+- **Bizden SEBO'ya:** yalnız eşlenmiş kasanın tahsilat, ödeme, gelir ve gideri. Açılış, virman ve başka belgeye bağlı satır gitmez. İptal önce SEBO'da yapılır, onaylanınca bizde iptal olur. Muhasebeleşmiş ya da bu arada değişmiş SEBO fişi iptal edilmez.
+- **Ayarlar (SEBO Gönderim › Ayarlar):** `kasa_oto`, `kasa_bas` (başlangıç; Logo'dan aktarılmış cari hareketleriyle çakışmamalı), `kasa_esleme` (SEBO kasası → bizdeki TL kasa), `kasa_tip` (varsayılan hareket tipi; fişte değiştirilebilir). `duzeltme_acik` de gerekir. Rol izni `ui.sebo.kasa`.
+- **Tablolar:** `sebo_kasa_bag` ve `kasa_tanimlar.cari_id`, yalnız migrate.php › "Stok Giriş, Transfer ve Kasa Fişleri" kartı (`stok-giris-sebo`).
+- **Henüz yok:** bizim ekranda kasa fişi düzeltme (iptal + yeni kayıt), virman.
+- Test: `php scripts/sebo_kasa_fis_e2e_smoke.php`.
+
 ## Stok giriş ve transfer fişinde Düzelt (v715, ajan 1.22.0)
 
 - Bizde fişte **Düzelt** → SEBO'daki **aynı** fiş düzelir: belge no aynı kalır, `USER_ACT` 'Degişti' olur, cari hareketini SEBO'nun tetikleyicisi yeniden kurar. Bizde eski sürüm iptal, yeni sürüm aynı fiş numarasıyla açılır.

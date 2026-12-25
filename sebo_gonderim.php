@@ -87,6 +87,26 @@ $gonderOnay = 'Bu fiş köprü ajanı ile SEBO veritabanına (' . $ayar['hedef_d
 
 if ($sekme === 'ayar' && $ayarCan) {
     // --- Ayarlar (yalnız yönetici) ---------------------------------------------
+    sebo_oto_cekirdekleri_yukle();
+    $kasaAyar = '';
+    if (sebo_kf_hazir($pdo)) {   // v719
+        $ks = sebo_kasa_secenekler($pdo)['kasa'];
+        $esli = sebo_kf_esleme($pdo);
+        $bizde = array_filter(kasa_kart_listesi($pdo)['satirlar'], static fn(array $k): bool => $k['para_birimi'] === 'TRY' && ((int)$k['aktif'] === 1 || in_array((int)$k['id'], $esli, true)));
+        $kasaAyar = '<label><input type="checkbox" name="kasa_oto" value="1"' . ($ayar['kasa_oto'] === '1' ? ' checked' : '') . '> <b>Kasa Fişleri iki yönlü eşitlensin</b> <small class="muted">(SEBO\'daki tahsil ve tediyeler bizim Kasa Fişleri\'nde açılır, bizde kaydedilen ve iptal edilen fiş SEBO\'ya işlenir; virman ve açılış eşitlenmez; köprü ' . SEBO_STOK_FIS['kasa']['ajan'] . '. Düzeltme de açık olmalı; gelir ve gider için Kasa Tanımları\'nda kalemin carisi seçilmeli; kullanıcıda «Kasa fişini SEBO\'ya yaz» izni ve SEBO karşılığı gerekir)</small></label>'
+            . '<label>Kasa eşitleme başlangıcı <input type="date" name="kasa_bas" value="' . h($ayar['kasa_bas']) . '"> <small class="muted">Bu tarihten önceki fişler eşitlenmez. SEBO\'dan gelen her fiş cariye de işlenir: Logo\'dan aktarılmış cari hareketlerinin kapsadığı günleri seçerseniz bakiye iki kez işlenir.</small></label>';
+        foreach ($ks as $ref => $kad) {
+            $kasaAyar .= '<label>SEBO kasası: ' . h($kad) . ' <select name="kasa_esleme[' . (int)$ref . ']"><option value="">Eşitlenmesin</option>';
+            foreach ($bizde as $k) $kasaAyar .= '<option value="' . (int)$k['id'] . '"' . (($esli[(int)$ref] ?? 0) === (int)$k['id'] ? ' selected' : '') . '>' . h($k['ad'] . ' (' . $k['kod'] . ')') . '</option>';
+            $kasaAyar .= '</select></label>';
+        }
+        if (!$ks) $kasaAyar .= '<p class="muted">SEBO kasaları köprü ilk kasa fişlerini okuyunca burada listelenir.</p>';
+        if ($tipler = sebo_kf_tipler($pdo)) {
+            $kasaAyar .= '<label>SEBO kasa hareket tipi (varsayılan) <select name="kasa_tip">';
+            foreach ($tipler as $ref => $tad) $kasaAyar .= '<option value="' . (int)$ref . '"' . ((int)$ayar['kasa_tip'] === (int)$ref ? ' selected' : '') . '>' . h($tad) . '</option>';
+            $kasaAyar .= '</select></label>';
+        }
+    }
     echo '<form method="post" action="sebo_gonderim_kaydet.php" class="card"><h2>Gönderim ayarları</h2>' . $csrf . '<input type="hidden" name="islem" value="ayar">'
         . '<p class="muted">Gönderim yalnız (1) anahtar AÇIK, (2) hedef veritabanı adı dolu ve (3) köprü ajanının bağlı olduğu Firebird dosyasının adı hedefle AYNI ise çalışır. Test günü hedefi test kopyasının adı yapın; canlı veritabanına yanlışlıkla yazılmaz.</p>'
         . '<div class="sebo-form-izgara">'
@@ -102,6 +122,7 @@ if ($sekme === 'ayar' && $ayarCan) {
         . (sebo_duzeltme_hazir($pdo) && stok_giris_sebo_bag_hazir($pdo, true, 'sebo_transfer_bag')
             ? '<label><input type="checkbox" name="transfer_oto" value="1"' . ($ayar['transfer_oto'] === '1' ? ' checked' : '') . '> <b>Transfer Fişleri iki yönlü eşitlensin</b> <small class="muted">(SEBO\'daki transferler bizim Transfer Fişleri\'nde açılır, bizde kaydedilen ve iptal edilen fiş SEBO\'ya işlenir; köprü ' . SEBO_STOK_FIS['transfer']['ajan'] . '. Düzeltme de açık olmalı; depolar SEBO Eşleme\'de eşlenmeli; kullanıcıda «Transfer fişini SEBO\'ya yaz» izni ve SEBO karşılığı gerekir)</small></label>'
                 . '<label>Transfer eşitleme başlangıcı <input type="date" name="transfer_bas" value="' . h($ayar['transfer_bas']) . '"> <small class="muted">Bu tarihten önceki transferler eşitlenmez.</small></label>' : '')
+        . $kasaAyar
         . '<label>Hedef veritabanı (dosya adı) <input type="text" name="hedef_db" value="' . h($ayar['hedef_db']) . '" maxlength="80" placeholder="ASYAFRESH_TEST.FDB" data-buyuk-harf="hayir" autocomplete="off"></label>'
         . '<label>Ekleme kaydı USER_ACT <select name="user_act" data-buyuk-harf="hayir">';
     foreach (SEBO_YAZMA_USER_ACT_IZINLI as $ua) echo '<option value="' . h($ua) . '"' . ($ua === $ayar['user_act'] ? ' selected' : '') . '>' . h($ua) . '</option>';

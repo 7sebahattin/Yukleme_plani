@@ -99,6 +99,7 @@ try {
 
         case 'ayar':
             if (!sebo_gonderim_ayar_can()) forbidden('Gönderim ayarlarını yalnız yönetici değiştirebilir.');
+            sebo_oto_cekirdekleri_yukle();
             $a = sebo_gonderim_ayar_kaydet($pdo, [
                 'acik' => ($_POST['acik'] ?? '') === '1' ? '1' : '0',
                 ...(sebo_yukleme_gonderim_hazir($pdo) ? ['yukleme_acik' => ($_POST['yukleme_acik'] ?? '') === '1' ? '1' : '0'] : []),
@@ -110,6 +111,8 @@ try {
                 ...(sebo_yn_hazir($pdo) ? ['yukleme_oto' => ($_POST['yukleme_oto'] ?? '') === '1' ? '1' : '0'] : []),
                 'hedef_db' => (string)($_POST['hedef_db'] ?? ''),
                 'user_act' => (string)($_POST['user_act'] ?? ''), 'belge_kapsam' => (string)($_POST['belge_kapsam'] ?? ''),
+                ...(sebo_kf_hazir($pdo) ? ['kasa_oto' => ($_POST['kasa_oto'] ?? '') === '1' ? '1' : '0', 'kasa_bas' => (string)($_POST['kasa_bas'] ?? ''), 'kasa_esleme' => $_POST['kasa_esleme'] ?? []] : []),
+                ...(sebo_kf_hazir($pdo) && isset($_POST['kasa_tip']) ? ['kasa_tip' => (string)$_POST['kasa_tip']] : []),
                 'gunluk_sinir' => (string)($_POST['gunluk_sinir'] ?? '0'),
             ], $uid);
             $git('success', 'Ayarlar kaydedildi: palet fişi gönderimi ' . ($a['acik'] === '1' ? 'AÇIK' : 'KAPALI') . ', araç yükleme gönderimi ' . ($a['yukleme_acik'] === '1' ? 'AÇIK' : 'KAPALI') . ', kayıt düzeltme ' . ($a['duzeltme_acik'] === '1' ? 'AÇIK' : 'KAPALI')

@@ -49,6 +49,7 @@ function sebo_oto_cekirdekleri_yukle(): void
 {
     if (!function_exists('cari_kart_kaydet')) require_once __DIR__ . '/cari_core.php';
     if (!function_exists('stok_kart_hizli_ekle')) require_once __DIR__ . '/stok_core.php';
+    if (!function_exists('kasa_hareket_ekle')) require_once __DIR__ . '/kasa_core.php';
 }
 
 /** Modülün şeması hazır mı? Hazır değilse neden (kullanıcı metni), hazırsa ''. */
