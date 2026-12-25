@@ -68,7 +68,11 @@ function ypsf_paletler_kayitlardan(PDO $pdo, array $ids): array
 {
     if (!$ids) return [];
     $rows = syk_kayit_paletleri($pdo, $ids);
-    $st_pm = $pdo->prepare('SELECT * FROM pallet_materials WHERE loading_pallet_id = ?');
+    try {
+        $malzemeler = syk_palet_malzemeleri($pdo, array_column($rows, 'id'), false);
+    } catch (PDOException $e) {
+        $malzemeler = [];
+    }
     foreach ($rows as &$p) {
         $ks = (int)($p['kasa_stok_id'] ?? 0);
         $ps = (int)($p['palet_stok_id'] ?? 0);
@@ -80,12 +84,7 @@ function ypsf_paletler_kayitlardan(PDO $pdo, array $ids): array
         $p['fis_id'] = (int)$p['loading_record_id'];
         $p['sebo_dara'] = (float)($p['dara_kg'] ?? 0);
         $p['sebo_anahtar'] = ypsf_dara_anahtari($p['kasa_adeti'] ?? 0, $p['kasa_cinsi_id'] ?? '', $p['palet_tipi_id'] ?? '');
-        try {
-            $st_pm->execute([(int)$p['id']]);
-            $p['materials'] = $st_pm->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException $e) {
-            $p['materials'] = [];
-        }
+        $p['materials'] = $malzemeler[(int)$p['id']] ?? [];
     }
     unset($p);
     return $rows;

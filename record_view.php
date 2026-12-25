@@ -92,16 +92,8 @@ if ($_allowed_depots !== null) {
     }
 }
 
-$st_pm = db()->prepare("
-    SELECT pm.*, m.id AS def_id, m.name AS material_name, m.type AS material_type, m.unit_dara_kg AS material_unit
-    FROM pallet_materials pm
-    JOIN material_definitions m ON m.id = pm.material_id
-    WHERE pm.loading_pallet_id = :p
-");
-foreach ($pallets as &$p) {
-    $st_pm->execute([':p' => $p['id']]);
-    $p['materials'] = $st_pm->fetchAll();
-}
+$_malzemeler = syk_palet_malzemeleri(db(), array_column($pallets, 'id'), true);
+foreach ($pallets as &$p) $p['materials'] = $_malzemeler[(int)$p['id']] ?? [];
 unset($p);
 
 $tot = $_sebo_pal ? syk_toplamlar($pallets) : record_totals($id);
