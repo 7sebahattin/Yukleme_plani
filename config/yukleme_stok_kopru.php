@@ -104,9 +104,13 @@ function yukleme_stok_sarf_migrate(PDO $pdo): array
 
 // ── İç yardımcılar ──────────────────────────────────────────────────────────
 
-/** stok_core yüklü değilse yükler. */
+/** stok_core + depo_core yüklü değilse yükler (sebo_kopru.php auth.php yüklemez). */
 function yukleme_stok_core_yukle(): bool
 {
+    if (!function_exists('depo_gecis_aktif')) {
+        $dyol = __DIR__ . '/depo_core.php';
+        if (is_file($dyol)) require_once $dyol;
+    }
     if (!function_exists('stok_hazir')) {
         $yol = __DIR__ . '/stok_core.php';
         if (!is_file($yol)) return false;
@@ -248,8 +252,9 @@ function yukleme_stok_iptal(PDO $pdo, int $loadingRecordId, ?int $uid = null, st
         error_log('[yukleme_stok_iptal] ' . $e->getMessage());
         return $res;
     }
+    $icIptal = !function_exists('depot_visible_to_user');
     foreach ($mevcut as $f) {
-        $r = stok_fis_iptal($pdo, $f['id'], $neden, $uid, 'yukleme');
+        $r = stok_fis_iptal($pdo, $f['id'], $neden, $uid, 'yukleme', $icIptal);
         if (!empty($r['ok'])) {
             $res['iptal'][] = $f['id'];
         } else {
@@ -302,14 +307,17 @@ function yukleme_stok_senkronize(PDO $pdo, int $loadingRecordId, ?int $uid = nul
     $firma = trim((string)($lr['firma'] ?? ''));
     $parti = trim((string)($lr['parti_no'] ?? ''));
 
-    $depolar = stok_depo_secenekleri($pdo);
+    $oturumsuz = !function_exists('depot_options') || !function_exists('depot_visible_to_user');
+    $depolar = $oturumsuz
+        ? (function_exists('depo_aktif_adlar') ? depo_aktif_adlar($pdo) : [])
+        : stok_depo_secenekleri($pdo);
     $aktifDepo = function_exists('active_depot') ? (string)(active_depot() ?? '') : '';
-    $depoCoz = static function (string $ham) use ($depolar, $aktifDepo): ?string {
+    $depoCoz = static function (string $ham) use ($depolar, $aktifDepo, $oturumsuz): ?string {
         $d = trim($ham);
         if ($d === '' && $aktifDepo !== '') $d = $aktifDepo;
         $sec = stok_depo_listede($depolar, $d);
         if ($sec === null) return null;
-        if (function_exists('depot_visible_to_user') && !depot_visible_to_user($sec)) return null;
+        if (!$oturumsuz && !depot_visible_to_user($sec)) return null;
         return $sec;
     };
 
@@ -437,7 +445,7 @@ function yukleme_stok_senkronize(PDO $pdo, int $loadingRecordId, ?int $uid = nul
     }
 
     foreach ($iptalEdilecek as $f) {
-        $ir = stok_fis_iptal($pdo, $f['id'], 'YÜKLEME KAYDI GÜNCELLENDİ', $uid, 'yukleme');
+        $ir = stok_fis_iptal($pdo, $f['id'], 'YÜKLEME KAYDI GÜNCELLENDİ', $uid, 'yukleme', $oturumsuz);
         if (!empty($ir['ok'])) {
             $res['iptal'][] = $f['id'];
         } else {
@@ -453,6 +461,7 @@ function yukleme_stok_senkronize(PDO $pdo, int $loadingRecordId, ?int $uid = nul
             $evrakNo = tr_buyuk($parti !== '' ? mb_substr($parti, 0, 60) : ('YUK-' . $loadingRecordId));
             $aciklama = tr_buyuk('YÜKLEME #' . $loadingRecordId . ($firma !== '' ? ' · ' . $firma : ''));
             if (mb_strlen($aciklama) > 500) $aciklama = mb_substr($aciklama, 0, 500);
+            $icKaydet = $oturumsuz ? ['depolar' => $depolar] : null;
             foreach ($olusturulacak as $depo => $veri) {
                 $kr = stok_fis_kaydet($pdo, [
                     'tur'         => 'cikis',
@@ -465,7 +474,7 @@ function yukleme_stok_senkronize(PDO $pdo, int $loadingRecordId, ?int $uid = nul
                     'aciklama'    => $aciklama,
                     'eksiye_izin' => '1',
                     'satir'       => $veri['satirlar'],
-                ], $uid, ['modul' => 'yukleme', 'id' => $loadingRecordId]);
+                ], $uid, ['modul' => 'yukleme', 'id' => $loadingRecordId], $icKaydet);
                 if (!empty($kr['ok'])) {
                     $res['olusan'][] = (int)$kr['id'];
                 } else {
