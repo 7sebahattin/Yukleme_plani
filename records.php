@@ -35,6 +35,7 @@ const REC_PER_PAGE = 250;
 // v676 (sahip kararı "Araç yüklemesi başına"): SEBO palet eşlemesi açıkken her canlı SEBO araç yüklemesi tek satırdır;
 // palet fişine bağlı (her palet fişi için açılmış) kayıtlar ayrı satır olmaz. SEBO dışı kayıtlar aynen listelenir.
 $rec_sebo    = sebo_ye_ekran_modu(db()) && sebo_ye_gorebilir();   // SEBO satırları yalnız SEBO görünüm yetkisi olana; diğerleri SEBO dışı listeyi görür
+$rec_yn      = !$rec_sebo && sebo_yn_acik(db());   // v708: SEBO görünümü olmayan kullanıcı da kendi açtığı yüklemenin SEBO'ya yazılıp yazılmadığını görür
 $can_create  = can('records.loading.create');
 $can_edit    = can('records.edit');
 
@@ -77,7 +78,9 @@ $rec_anahtar = static function (int $limit, int $offset) use ($rec_sebo, $f_basl
     $w = "WHERE r.type = 'yukleme' AND (r.tarih >= :bas OR r.tarih IS NULL)" . (function_exists('syk_haric_sql') ? syk_haric_sql(db(), 'r') : '') . " $dSql";
     // v693: araç yükleme fişi tablosu kurulu → yalnız bizde açılan araç yükleme fişleri (eski paletsiz planlar gizli, silinmez);
     // eşleştirici kapalıyken de (yeni yükleme yalnız bu yolla açılır, listeden düşmesin).
-    if (yy_hazir(db())) $w = "WHERE r.type = 'yukleme' AND (r.tarih >= :bas OR r.tarih IS NULL) AND " . yy_plan_kosul(db(), 'r') . " $dSql";
+    if (yy_hazir(db())) $w = "WHERE r.type = 'yukleme' AND (r.tarih >= :bas OR r.tarih IS NULL) AND (" . yy_plan_kosul(db(), 'r')
+        . (sebo_yn_hazir(db()) ? " OR EXISTS (SELECT 1 FROM sebo_yukleme_yeni _yn JOIN sebo_yukleme_kayit _ys ON _ys.loading_record_id = _yn.loading_record_id
+            JOIN sebo_yukleme_fisleri _yf ON _yf.sebo_ref = _ys.sebo_ref AND _yf.silindi = 0 AND _yf.iptal = 0 WHERE _yn.loading_record_id = r.id)" : '') . ") $dSql";   // v708: bizde açılıp SEBO'ya yazılan yükleme de
     $p = array_merge([':bas' => $f_baslangic], $dPar);
     $st = db()->prepare("SELECT COUNT(*) FROM loading_records r $w");
     $st->execute($p);
@@ -136,13 +139,24 @@ if ($_rids) {
     }
 }
 
+// v708: bizde açılıp SEBO'ya yazılmış yükleme (yalnız SEBO görünümü olmayan listede ayrı satır): toplamlar SEBO'daki palet fişlerinden.
+if (!$rec_sebo && sebo_yn_hazir(db())) foreach ($_rids as $_id) {
+    if (!isset($rec_by_id[$_id]) || syk_sebo_ref(db(), $_id) === null || !($_pk = syk_palet_kayitlari(db(), $_id))) continue;
+    [$_w, $_par] = syk_in($_pk, 'loading_record_id');
+    $st = db()->prepare("SELECT COUNT(*) AS toplam_palet, COALESCE(SUM(kasa_adeti),0) AS toplam_kasa, COALESCE(SUM(brut_kg),0) AS toplam_brut, COALESCE(SUM(dara_kg),0) AS toplam_dara,
+        COALESCE(SUM(net_kg),0) AS toplam_net FROM loading_pallets WHERE $_w");
+    $st->execute($_par);
+    $rec_by_id[$_id] = $st->fetch(PDO::FETCH_ASSOC) + $rec_by_id[$_id];
+}
+if ($rec_sebo || $rec_yn) foreach (sebo_yn_rozetler(db(), $_rids) as $_id => $_b) if (isset($rec_by_id[$_id])) $rec_by_id[$_id]['sebo_durum'] = $_b;   // v708
+
 // ── Ekran satırları (birleşik sıra) ──
 $rec_satirlar = [];
 foreach ($rec_liste as $_x) {
     if ($_x['k'] === 'S' && isset($sebo_rows[$_x['id']])) $rec_satirlar[] = ypl_satir_sebo($sebo_rows[$_x['id']], $kul_ad);
     elseif ($_x['k'] === 'R' && isset($rec_by_id[$_x['id']])) $rec_satirlar[] = ypl_satir_yerel($rec_by_id[$_x['id']], $can_edit);
 }
-$REC_KOLONLAR = ypl_kolonlar($rec_sebo);
+$REC_KOLONLAR = ypl_kolonlar($rec_sebo, $rec_yn);
 $rec_satir_say = count($rec_satirlar);
 
 // ── Excel / CSV (aynı süzgeç, tüm sayfalar). Ortak kapı: reports.export; her iki kolda export_audit. ──
@@ -187,12 +201,37 @@ $_n0 = static fn(float $v): string => number_format($v, 0, ',', '.');
 $rec_colspan = count($REC_KOLONLAR) + 1;
 $_pg_url = static fn(int $p): string => 'records.php?' . http_build_query(array_filter(['baslangic' => $f_baslangic, 'sayfa' => $p > 1 ? (string)$p : ''], static fn($v) => $v !== ''));
 
+// v707: satırlar önce üretilir; ?canli=<iz> isteği burada yanıtlanıp biter (assets/canli-liste.js)
+ob_start(); ?>
+            <?php foreach ($rec_satirlar as $s): ?>
+                <tr class="rec-main-row<?= $s['tur'] === 'S' ? ' rec-sebo-row' : '' ?>" data-record-id="<?= h($s['anahtar']) ?>"<?= $s['href'] !== '' ? ' data-href="' . h($s['href']) . '"' : '' ?><?= $s['duzelt'] !== '' ? ' data-duzelt="' . h($s['duzelt']) . '"' : '' ?> data-tur="<?= $s['tur'] ?>">
+                    <td class="rec-exp-td" data-col="_detay"><button type="button" class="rec-exp-btn" aria-expanded="false" aria-label="Alt palet listesini aç/kapat" title="Alt palet listesini aç/kapat">▸</button></td>
+                    <?php foreach ($REC_KOLONLAR as [$ck, , $num]):
+                        if ($ck === 'sebo'): [$_km, $_ks, $_kb] = $s['sebo']; ?>
+                    <td class="pf-cell" data-col="sebo" data-value="<?= h($_km) ?>"><span class="sebo-rozet<?= $_ks !== '' ? ' ' . $_ks : '' ?>" title="<?= h($_kb) ?>"><?= h($_km) ?></span></td>
+                        <?php elseif ($ck === 'belge_no' && $s['href'] !== '' && ($_t = ypl_hucre_metin($s, $ck)) !== ''): /* v681: Belge No'ya tek tık Kayıt Görünümü'nü açar (boş Belge No düz hücre; satıra çift tık yine açar) */ ?>
+                    <td class="pf-cell" data-col="belge_no" data-value="<?= h($_t) ?>"><a class="rec-ac" href="<?= h($s['href']) ?>" title="Kayıt görünümünde aç"><?= h($_t) ?></a></td>
+                        <?php else: $_t = ypl_hucre_metin($s, $ck); ?>
+                    <td class="pf-cell<?= $num ? ' pf-num' : '' ?>" data-col="<?= $ck ?>" data-value="<?= h($num ? (string)$s['v'][$ck] : $_t) ?>"><?= h($_t) ?></td>
+                    <?php endif; endforeach; ?>
+                </tr>
+            <?php endforeach; ?>
+<?php
+$rec_govde = (string)ob_get_clean();
+ob_start(); ?><?= $total > $rec_satir_say ? ' / ' . $total : '' ?><?php if ($total_pages > 1): ?><span class="pf-sayfalama" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px">
+        <?php if ($page > 1): ?><a class="btn btn-sm btn-ghost" href="<?= h($_pg_url($page - 1)) ?>" aria-label="Önceki sayfa">‹ Önceki</a><?php endif; ?>
+        <span>Sayfa <?= $page ?> / <?= $total_pages ?></span>
+        <?php if ($page < $total_pages): ?><a class="btn btn-sm btn-ghost" href="<?= h($_pg_url($page + 1)) ?>" aria-label="Sonraki sayfa">Sonraki ›</a><?php endif; ?></span><?php endif; ?><?php
+$rec_govde_alt = (string)ob_get_clean();
+$rec_govde_canli = pf_canli_yanit($rec_govde, $rec_govde_alt);
+
 render_header('Yükleme Planları');
 render_flash();
+foreach (sebo_yn_hatalar(db(), (int)($auth_user['id'] ?? 0)) as $_m) echo '<div class="flash flash-error">' . h($_m) . '</div>';   // v708
 ?>
 <link rel="stylesheet" href="assets/palet-fisleri.css?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.css') ?>">
-<?php if ($rec_sebo): ?><link rel="stylesheet" href="assets/sebo_esleme.css?v=<?= h(APP_SURUM) ?>"><?php endif; ?>
-<section class="pf-page" id="recPage" data-csrf="<?= h(csrf_token()) ?>">
+<?php if ($rec_sebo || $rec_yn): ?><link rel="stylesheet" href="assets/sebo_esleme.css?v=<?= h(APP_SURUM) ?>"><?php endif; ?>
+<section class="pf-page" id="recPage" <?= $rec_govde_canli ?> data-csrf="<?= h(csrf_token()) ?>">
 <?= pf_sayfa_ilk_boy('recPage') ?>
     <div class="pf-top">
         <form class="pf-filtre" id="recFiltre" method="get" action="records.php">
@@ -219,10 +258,7 @@ render_flash();
         <div class="pf-kart"><i aria-hidden="true">▮</i><div><span><em class="pf-u">AMB. ORTALAMA</em><em class="pf-k">ORT.</em></span><strong data-sum="ort"><?= $sum['adet'] > 0 ? number_format($sum['brut'] / $sum['adet'], 2, ',', '.') : '0' ?></strong></div></div>
     </div>
 
-    <div class="pf-foot"><span>T.Kayıt: <strong id="recCount"><?= $rec_satir_say ?></strong><?php if ($total > $rec_satir_say): ?> / <?= $total ?><?php endif; ?></span><?php if ($total_pages > 1): ?><span class="pf-sayfalama" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px">
-        <?php if ($page > 1): ?><a class="btn btn-sm btn-ghost" href="<?= h($_pg_url($page - 1)) ?>" aria-label="Önceki sayfa">‹ Önceki</a><?php endif; ?>
-        <span>Sayfa <?= $page ?> / <?= $total_pages ?></span>
-        <?php if ($page < $total_pages): ?><a class="btn btn-sm btn-ghost" href="<?= h($_pg_url($page + 1)) ?>" aria-label="Sonraki sayfa">Sonraki ›</a><?php endif; ?></span><?php endif; ?><span class="pf-filtreler" id="recFiltreler" hidden></span><span class="pf-status" id="recStatus" role="status" aria-live="polite"></span></div>
+    <div class="pf-foot"><span>T.Kayıt: <strong id="recCount"><?= $rec_satir_say ?></strong><span id="recAlt"><?= $rec_govde_alt ?></span></span><span class="pf-filtreler" id="recFiltreler" hidden></span><span class="pf-status" id="recStatus" role="status" aria-live="polite"></span></div>
     <div class="pf-table-wrap" id="recWrap" tabindex="0" aria-label="Yükleme planları tablosu">
         <table class="pf-table rec-table" id="recTable">
             <thead><tr id="recHead">
@@ -230,19 +266,7 @@ render_flash();
                 <?php foreach ($REC_KOLONLAR as [$ck, $cl, $num]): ?><th data-col="<?= $ck ?>"<?= $num ? ' data-tip="sayi"' : '' ?>><?= h($cl) ?></th><?php endforeach; ?>
             </tr></thead>
             <tbody id="recBody">
-            <?php foreach ($rec_satirlar as $s): ?>
-                <tr class="rec-main-row<?= $s['tur'] === 'S' ? ' rec-sebo-row' : '' ?>" data-record-id="<?= h($s['anahtar']) ?>"<?= $s['href'] !== '' ? ' data-href="' . h($s['href']) . '"' : '' ?><?= $s['duzelt'] !== '' ? ' data-duzelt="' . h($s['duzelt']) . '"' : '' ?> data-tur="<?= $s['tur'] ?>">
-                    <td class="rec-exp-td" data-col="_detay"><button type="button" class="rec-exp-btn" aria-expanded="false" aria-label="Alt palet listesini aç/kapat" title="Alt palet listesini aç/kapat">▸</button></td>
-                    <?php foreach ($REC_KOLONLAR as [$ck, , $num]):
-                        if ($ck === 'sebo'): [$_km, $_ks, $_kb] = $s['sebo']; ?>
-                    <td class="pf-cell" data-col="sebo" data-value="<?= h($_km) ?>"><span class="sebo-rozet<?= $_ks !== '' ? ' ' . $_ks : '' ?>" title="<?= h($_kb) ?>"><?= h($_km) ?></span></td>
-                        <?php elseif ($ck === 'belge_no' && $s['href'] !== '' && ($_t = ypl_hucre_metin($s, $ck)) !== ''): /* v681: Belge No'ya tek tık Kayıt Görünümü'nü açar (boş Belge No düz hücre; satıra çift tık yine açar) */ ?>
-                    <td class="pf-cell" data-col="belge_no" data-value="<?= h($_t) ?>"><a class="rec-ac" href="<?= h($s['href']) ?>" title="Kayıt görünümünde aç"><?= h($_t) ?></a></td>
-                        <?php else: $_t = ypl_hucre_metin($s, $ck); ?>
-                    <td class="pf-cell<?= $num ? ' pf-num' : '' ?>" data-col="<?= $ck ?>" data-value="<?= h($num ? (string)$s['v'][$ck] : $_t) ?>"><?= h($_t) ?></td>
-                    <?php endif; endforeach; ?>
-                </tr>
-            <?php endforeach; ?>
+            <?= $rec_govde ?>
             </tbody>
         </table>
         <div class="pf-empty" id="recEmpty" <?= $rec_satir_say ? 'hidden' : '' ?>><?= $rec_satir_say ? 'Aramanızla eşleşen kayıt yok.' : 'Seçilen tarihten sonra yükleme planı yok. Başlangıç tarihini geri alın' . ($can_create ? ' ya da F2 - Ekle ile başlayın.' : '.') ?></div>
@@ -276,5 +300,6 @@ render_flash();
     'baslangic'    => $f_baslangic,
     'kolonSayisi'  => $rec_colspan,
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script src="assets/canli-liste.js?v=<?= (int)@filemtime(__DIR__ . '/assets/canli-liste.js') ?>"></script>
 <script src="assets/records-liste.js?v=<?= (int)@filemtime(__DIR__ . '/assets/records-liste.js') ?>"></script>
 <?php render_footer(); ?>

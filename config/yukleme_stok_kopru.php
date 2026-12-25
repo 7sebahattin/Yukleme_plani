@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// config/yukleme_stok_kopru.php — Yükleme / Palet Fişi → Stok Kartları Köprüsü (v705)
+// config/yukleme_stok_kopru.php — Yükleme / Palet Fişi → Stok Kartları Köprüsü (v715)
 //
 // Eski Malzeme Stok (material_stock_movements) yerine yeni Stok (muhasebe) defteriyle
 // (stok_kartlar / stok_fisler / stok_hareketler) tam entegrasyon.

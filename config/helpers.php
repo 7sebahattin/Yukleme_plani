@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v705');
+    define('APP_SURUM', 'v715');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -591,6 +591,7 @@ function nav_muhasebe_gruplari(): array {
             // SEBO araç yüklemelerinin salt okunur ikizi (config/sebo_yukleme_core.php)
             'sebo_yukleme_fisleri.php' => ['SEBO Araç Yüklemeleri', '🚚'],
             // SEBO ihracat faturaları + maliyetlerinin salt okunur ikizi (config/sebo_fatura_core.php)
+            // v711: bu iki giriş menüde ÇİZİLMEZ — ikisi Operasyon › İhracat ve Maliyet'te (ihracat_maliyet.php) birleşti; burada yalnız Roller yetkisi için durur.
             'sebo_ihracat_faturalari.php' => ['SEBO İhracat Faturaları', '🧾'],
             // Adım 3: SEBO araç yüklemesinden YEREL ihracat faturası + maliyet taslağı (SEBO'ya yazmaz; config/sebo_fatura_hazirla_core.php)
             'sebo_fatura_hazirla.php' => ['SEBO Fatura Hazırlama', '🧮'],
@@ -704,7 +705,8 @@ function nav_aktif_anahtar(): ?string {
     foreach (nav_muhasebe_gruplari() as $__g) {
         if (isset($__g[2][$cur])) { $a_cari = substr($cur, 0, -4); break; }
     }
-    if ($cur === 'sebo_yukleme_bag.php') $a_cari = 'sebo_yukleme_fisleri';   // v676: Araç Yükleme Bağları, SEBO Araç Yüklemeleri girişinin alt sayfası
+    if ($cur === 'sebo_yukleme_bag.php' || $cur === 'sebo_yukleme_palet.php') $a_cari = 'sebo_yukleme_fisleri';   // v676: Araç Yükleme Bağları, SEBO Araç Yüklemeleri girişinin alt sayfası
+    if ($cur === 'ihracat_maliyet.php') $a_cari = 'ihracat_maliyet';           // v711: Operasyon › İhracat ve Maliyet
 
     // Sıra önemli değil: bayraklar birbirini dışlar ($a_yuk '!$cikma' taşır,
     // $a_home '!$in_hks' taşır).
@@ -826,6 +828,10 @@ function nav_menu_modeli(string $base): array {
     if (isset($muh['operasyon_fis'])) foreach ($muh['operasyon_fis'][2] as $d => [$et, $em]) {
         $slug = substr($d, 0, -4);
         if (muhasebe_sayfa_can($slug)) $o[] = $ge($d, $em, $et, $ak === $slug || isset($eskiAktif[$slug]));
+        // v711: İhracat ve Maliyet, Yükleme Planları'nın hemen altında. Kapı = eski iki SEBO girişinden biri (ikisi de VARSAYILAN KAPALI).
+        if ($slug === 'arac_yukleme_fisleri' && (muhasebe_sayfa_can('sebo_ihracat_faturalari') || muhasebe_sayfa_can('sebo_fatura_hazirla'))) {
+            $o[] = $ge('ihracat_maliyet.php', '🧾', 'İhracat ve Maliyet', $ak === 'ihracat_maliyet');
+        }
     }
     if ($p_quick) $o[] = $ge('hizli_maliyet.php', '<img src="' . h(nav_alt_ikon_url(nav_alt_sayfalar()['qcost'], $base)) . '" width="20" height="20" alt="">', 'Hızlı Maliyet', $a_quick, 'qcost');
     // ⚠ Eski detaylı Maliyet girişi burada YOK (Sprint Navigasyon-03): modüle tek giriş Raporlar sayfasındaki karttır;
@@ -838,7 +844,7 @@ function nav_menu_modeli(string $base): array {
     $ekle('operasyon', 'Operasyon', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', $o);
 
     // v548: Raporlar ("Eski Raporlar") → Raporlar, Hesap → Kullanıcı Ayarları grubuna taşındı.
-    // v705: Eski Malzeme Stok kaldırıldı (tüm süreç Stok Kartları üzerinden yürür).
+    // v715: Eski Malzeme Stok kaldırıldı (tüm süreç Stok Kartları üzerinden yürür).
     // Bu sayfalar admin olmayan rollere de açıktır → grup, yetkili bağlantısı varsa çizilir. [href, emoji, etiket, aktif, izin, nav]
     $ek = [
         'raporlar_grup'     => [['reports.php', '📊', 'Eski Raporlar', $a_rep, $p_rep, 'rapor']],
@@ -854,7 +860,11 @@ function nav_menu_modeli(string $base): array {
         if ($o) $ekle($slug, $bas, $svgYol, $o);
     };
     // v654: SEBO grubu Operasyon'un HEMEN ALTINDA (izinli sayfası yoksa hiç çizilmez).
-    if (isset($muh['sebo'])) $muhGrup('sebo', ...$muh['sebo']);
+    if (isset($muh['sebo'])) {
+        $sebo = $muh['sebo'];
+        unset($sebo[2]['sebo_ihracat_faturalari.php'], $sebo[2]['sebo_fatura_hazirla.php']);   // v711: Operasyon › İhracat ve Maliyet'te
+        $muhGrup('sebo', ...$sebo);
+    }
     foreach ($muh as $slug => [$bas, $svgYol, $sayfalar]) {
         if ($slug === 'operasyon_fis' || $slug === 'sebo') continue;   // operasyon_fis: Operasyon'un İÇİNDE; sebo: yukarıda, Operasyon'un altında
         $muhGrup((string)$slug, $bas, $svgYol, $sayfalar);
@@ -1066,7 +1076,7 @@ function nav_alt_izinler(): array {
     $c   = fn(string $p): bool => $fn && can($p);
     $adm = function_exists('is_admin') && is_admin();
     // v558: records / cikma / kantar (eski Yükleme Planı / Paletleme / Mal Kabul) aday DEĞİL — menülerden kalktı.
-    // v705: mstok (eski Malzeme Stok) kaldırıldı.
+    // v715: mstok (eski Malzeme Stok) kaldırıldı.
     return [
         'beyan'   => beyan_sayfa_erisimi() || $adm, // beyanlar.php: beyan_sayfa_erisimi()
         'hks'     => $c('hks.access'),           // halkayit/index.php: require_perm('records.write')
@@ -2896,7 +2906,7 @@ function material_calc_basis(string $type, string $name): string {
     return 'palet';
 }
 
-// ── Yükleme → Stok Kartları: sarf çıkış fişini senkronize et (v705) ──
+// ── Yükleme → Stok Kartları: sarf çıkış fişini senkronize et (v715) ──
 // Yükleme / palet fişi kaydedildikten veya güncellendikten sonra çağrılır.
 // Eski material_stock_movements tablosu yerine yeni Stok (muhasebe) defterine
 // (stok_fisler / stok_hareketler) kaynak_modul='yukleme' olarak idempotent SARF
@@ -5050,6 +5060,28 @@ function beyan_whatsapp_metin(array $b, ?array $kalemler = null): string {
     }
 
     return implode("\n\n" . beyan_whatsapp_ayrac() . "\n\n", $bol);
+}
+
+/**
+ * v707 canlı liste ucu (assets/canli-liste.js): `?canli=<iz>` isteğinde satırların izi aynıysa kısa yanıt, değiştiyse satır HTML'i JSON döner ve çıkar.
+ * Sayfanın kendi kapıları, süzgeci ve depo kısıtı aynen geçerlidir (çağrı sorgudan SONRA yapılır). $alt = kayıt sayısı + sayfa bağlantıları.
+ * Sayfa başka depoyla açılmışsa satır verilmez (başlık eski depoda kalırdı). @return string sayfa kabına basılacak nitelikler
+ */
+function pf_canli_yanit(string $html, string $alt): string
+{
+    $iz = md5($alt . '|' . $html);
+    $depo = function_exists('active_depot') ? (string)active_depot() : '';
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET' || !isset($_GET['canli'])) return 'data-canli-iz="' . $iz . '" data-canli-depo="' . htmlspecialchars($depo, ENT_QUOTES, 'UTF-8') . '"';
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $al = static fn(string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
+    echo json_encode(match (true) {
+        $al('canli_depo') !== $depo => ['ok' => true, 'depo_degisti' => true],
+        hash_equals($iz, $al('canli')) => ['ok' => true, 'ayni' => true],
+        default => ['ok' => true, 'iz' => $iz, 'alt' => $alt, 'html' => $html],
+    },
+        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
 }
 
 /**

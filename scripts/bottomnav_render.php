@@ -127,7 +127,7 @@ $PROFILLER = [
         'perms' => ['attendance.foremen','attendance.worker_cards','attendance.daily_scan','attendance.daily_reports'],
     ],
     'dort_sayfa' => [
-        // Tam 4 aday sayfa (hks, rapor, beyan, hesap — v558: eski records/cikma/kantar; v705: mstok kaldırıldı): 390px ve üstünde
+        // Tam 4 aday sayfa (hks, rapor, beyan, hesap — v558: eski records/cikma/kantar; v715: mstok kaldırıldı): 390px ve üstünde
         // 4 slot → "Diğer" GEREKSİZ; 390 altında 4. slot (hesap) gizlenir → "Diğer" (yalnız dar ekranda) o sayfayı taşır.
         // records.read/kantar.read bilerek durur: eski sayfalar açılabilir ama menüde HİÇBİR girişi yoktur.
         'ad' => 'Özel rol: tam 4 aday sayfa', 'admin' => false, 'depo' => 'KARAMAN CİHAT',
@@ -407,6 +407,10 @@ foreach ($PROFILLER as $pk => $pr) {
     // v566/v574/v609: Depo Tanımları (Yönetim grubu; Şube kalktı, WhatsApp Senkron gizli) yalnız yönetici; kapı TABLOSU nav_yonetim_sayfalari()'ndan BAĞIMSIZ yazıldı.
     // v689: Şema Migrasyon (migrate.php) da Yönetim grubunda, yalnız yönetici.
     foreach (['depo_tanimlari.php', 'migrate.php'] as $__dosya) $izinli[$__dosya] = is_admin();
+
+    // v711: Operasyon › İhracat ve Maliyet (ihracat_maliyet.php) — kapı eski iki SEBO fatura sayfasından biri
+    // (yönetici ya da muhasebe.sebo_ihracat_faturalari.read / muhasebe.sebo_fatura_hazirla.read); im_can()'dan BAĞIMSIZ yazıldı.
+    $izinli['ihracat_maliyet.php'] = is_admin() || can('muhasebe.sebo_ihracat_faturalari.read') || can('muhasebe.sebo_fatura_hazirla.read');
 
     // Çapraz kontroller: tablo, uygulamanın KENDİ fonksiyonlarıyla ayrışmasın.
     $fap = first_allowed_page();

@@ -296,7 +296,7 @@ yp_assert(
     'Req3: assets/app.js palet modal malzeme tablosu kontrollerini bağlıyor'
 );
 
-// v705: sync_malzeme_kullanim() artık eski material_stock_movements yerine yeni Stok Kartları
+// v715: sync_malzeme_kullanim() artık eski material_stock_movements yerine yeni Stok Kartları
 // köprüsüne (config/yukleme_stok_kopru.php → yukleme_stok_senkronize) delege eder.
 // Uçtan uca stok düşümü + idempotentlik + iptal testleri scripts/yukleme_stok_kopru_smoke.php'dedir.
 yp_assert(

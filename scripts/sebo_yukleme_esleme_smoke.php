@@ -17,7 +17,7 @@ $db = db();
 cari_t_sema_kur($db);
 $db->exec("CREATE TABLE stok_kartlar (id INTEGER PRIMARY KEY AUTOINCREMENT, kod TEXT, ad TEXT, tip TEXT, aktif INT DEFAULT 1, ambalaj_tip_id INT NULL)");
 $db->exec("CREATE TABLE depolar (id INTEGER PRIMARY KEY AUTOINCREMENT, kod TEXT, ad TEXT, aktif INT DEFAULT 1)");
-$db->exec("CREATE TABLE loading_records (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL DEFAULT 'yukleme', tarih TEXT, firma TEXT NOT NULL DEFAULT '', parti_no TEXT NOT NULL DEFAULT '', urun TEXT NOT NULL DEFAULT '', durum TEXT NOT NULL DEFAULT '', locked_at TEXT NULL, locked_by INTEGER NULL)");
+$db->exec("CREATE TABLE loading_records (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL DEFAULT 'yukleme', tarih TEXT, firma TEXT NOT NULL DEFAULT '', parti_no TEXT NOT NULL DEFAULT '', urun TEXT NOT NULL DEFAULT '', durum TEXT NOT NULL DEFAULT '', locked_at TEXT NULL, locked_by INTEGER NULL, telefon TEXT NULL)");
 $db->exec("CREATE TABLE loading_pallets (id INTEGER PRIMARY KEY AUTOINCREMENT, loading_record_id INTEGER NOT NULL, palet_no TEXT DEFAULT '', kasa_adeti INTEGER DEFAULT 0, size TEXT DEFAULT '',
     brut_kg REAL DEFAULT 0, dara_kg REAL DEFAULT 0, net_kg REAL DEFAULT 0, kasa_cinsi_id INTEGER NULL, palet_tipi_id INTEGER NULL, urun_cinsi TEXT DEFAULT '', depo TEXT DEFAULT '', sira_no INTEGER DEFAULT 0,
     islendi INTEGER DEFAULT 0, aciklama1 TEXT NULL, aciklama2 TEXT NULL, mustahsil_id INT NULL, mustahsil_ad TEXT NULL, palet_stok_id INT NULL, kasa_stok_id INT NULL)");
@@ -33,7 +33,7 @@ $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): voi
 sebo_kopru_migrate($db);
 ok('kurulum öncesi kilit tablosu yok', !sebo_ye_hazir($db));
 $r = sebo_pe_migrate($db);
-ok('SEBO Palet Eşleme kartı kilit + başlık bağ tablosunu da kurar (7 tablo, v693: araç yükleme fişi tabloları dahil)', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 7 && in_array('yerel_yukleme_kayit', array_column($r, 'tablo'), true) && in_array('sebo_yukleme_kilit', array_column($r, 'tablo'), true) && in_array('sebo_yukleme_kayit', array_column($r, 'tablo'), true));
+ok('SEBO Palet Eşleme kartı kilit + başlık bağ tablosunu da kurar (9 tablo, v693: araç yükleme fişi tabloları + v706 yeni palet fişi + v708 yeni yükleme bağı dahil)', count(array_filter($r, fn($x) => $x['durum'] === 'olusturuldu')) === 9 && in_array('yerel_yukleme_kayit', array_column($r, 'tablo'), true) && in_array('sebo_yukleme_kilit', array_column($r, 'tablo'), true) && in_array('sebo_yukleme_kayit', array_column($r, 'tablo'), true));
 ok('kilit tablosu hazır; sebo_pe_tablolar onu içermez (eşleştirici yeni tabloyu beklemez)', sebo_ye_hazir($db) && !isset(sebo_pe_tablolar()['sebo_yukleme_kilit']));
 ok('DDL: ALTER / DROP / FOREIGN KEY yok', !preg_match('/\b(ALTER|FOREIGN\s+KEY|DROP)\b/i', implode("\n", sebo_ye_tablolar())));
 ok('eşleştirici kapalıyken ekran modu kapalı, kilit eşitleyici çalışmaz', !sebo_ye_ekran_modu($db) && sebo_ye_kilit_esitle($db) === null);
@@ -174,7 +174,7 @@ ok('ayrıntı: 2 satır, 101 bizde (kayıt no), 555 yok; özet 1 ürün/ambalaj 
 ok('ayrıntı: silinen yükleme gösterilmez', sebo_ye_satirlar($db, 901) === null);
 
 echo "\n=== 9. records.php ===\n";
-foreach (['alici', 'bolge', 'casus_no', 'gumruk', 'sofor_adi', 'on_plaka', 'arka_plaka', 'nakliye_sirketi', 'ulasim', 'gidecek_ulke', 'telefon', 'fatura_no', 'created_at', 'updated_at'] as $k) $db->exec("ALTER TABLE loading_records ADD COLUMN $k TEXT NULL");
+foreach (['alici', 'bolge', 'casus_no', 'gumruk', 'sofor_adi', 'on_plaka', 'arka_plaka', 'nakliye_sirketi', 'ulasim', 'gidecek_ulke', 'fatura_no', 'created_at', 'updated_at'] as $k) $db->exec("ALTER TABLE loading_records ADD COLUMN $k TEXT NULL");
 foreach (['nakliye_bedeli', 'avans', 'urun_sahibi_id'] as $k) $db->exec("ALTER TABLE loading_records ADD COLUMN $k REAL NULL");
 $db->exec("INSERT INTO loading_records (type, tarih, firma, parti_no) VALUES ('yukleme', '2026-11-05', 'ESKİ PLAN FİRMA', 'ESKİ-1')");
 $eskiId = (int)$db->lastInsertId();
@@ -256,6 +256,13 @@ ok('plan anahtarları: iptal/silinen yok, palet fişi kaydı yok, tarih sırası
 $_ids = array_column(sebo_ye_plan_anahtarlari($db, 50, 0, $kisitsiz, '2026-11-10')['anahtarlar'], 'id');
 ok('plan anahtarları: başlangıç tarihi SEBO dışı tarihli planları süzer, tarihsizi bırakır', !in_array($eskiId, $_ids, true) && in_array($tarihsizId, $_ids, true), json_encode($_ids));
 ok('plan anahtarları: sayfalama', count(sebo_ye_plan_anahtarlari($db, 1, 1, $kisitsiz)['anahtarlar']) === 1 && sebo_ye_plan_anahtarlari($db, 1, 1, $kisitsiz)['anahtarlar'][0]['id'] === $eskiId);
+$_tam = sebo_ye_plan_anahtarlari($db, 1000, 0, $kisitsiz);
+$_tutar = $_tam['toplam'] === count($_tam['anahtarlar']) && $_tam['toplam'] >= 2;   // perf: dolmayan sayfada toplam ayrıca sayılmaz, sonuç aynı kalmalı
+for ($_l = 1; $_l <= $_tam['toplam'] + 1; $_l++) for ($_o = 0; $_o <= $_tam['toplam'] + 2; $_o++) {
+    $_s = sebo_ye_plan_anahtarlari($db, $_l, $_o, $kisitsiz);
+    $_tutar = $_tutar && $_s['toplam'] === $_tam['toplam'] && $_s['anahtarlar'] === array_slice($_tam['anahtarlar'], $_o, $_l);
+}
+ok('plan anahtarları: her sayfa boyu ve başlangıçta toplam aynı', $_tutar);
 $depoKisit = static fn(string $hedef): callable => static fn(string $a, string $pfx): array => [" AND {$a}.id = {$pfx}0 ", [$pfx . '0' => $hedef]];
 $an = sebo_ye_plan_anahtarlari($db, 50, 0, $depoKisit((string)$r1));
 ok('depo kısıtı: paleti kullanıcının deposundaki SEBO yüklemesi görünür, diğerleri görünmez', $an['toplam'] === 1 && $an['anahtarlar'][0] === ['k' => 'S', 'id' => 904]);

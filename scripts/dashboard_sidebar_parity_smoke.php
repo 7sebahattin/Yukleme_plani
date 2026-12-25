@@ -217,8 +217,8 @@ foreach ($dashboardProfiles as $name => $profile) {
     dashboard_check($surumAll->length === 1 && $surumIn->length === 1 && trim($surumIn->item(0)->textContent) === APP_SURUM, $name . ': sürüm tek kez ve .sidebar-user içinde');
     dashboard_check($xpath->query('//*[contains(concat(" ",normalize-space(@class)," ")," sidebar-user ")]//a[contains(@class,"sidebar-user-logout")]')->length === 1, $name . ': sürümün yanında çıkış bağlantısı');
     // Taşınan bağlantılar: yetkiye bağlı (admin olmasa da), yeni grubunda.
-    // v705: Eski Malzeme Stok kaldırıldı — HİÇBİR rolde sidebar'da ya da ana sayfada görünmez.
-    dashboard_check($sbGroupOf('malzeme_stok.php') === null && !in_array('malzeme_stok.php', $homeHrefs, true), $name . ': malzeme_stok.php menüden kaldırıldı (v705)');
+    // v715: Eski Malzeme Stok kaldırıldı — HİÇBİR rolde sidebar'da ya da ana sayfada görünmez.
+    dashboard_check($sbGroupOf('malzeme_stok.php') === null && !in_array('malzeme_stok.php', $homeHrefs, true), $name . ': malzeme_stok.php menüden kaldırıldı (v715)');
     foreach ([['reports.php', 'raporlar_grup', can('reports.read')], ['hesap.php', 'kullanici_konsolu', can('hesap.read') || is_admin()]] as [$movedHref, $movedGroup, $movedAllowed]) {
         dashboard_check($sbGroupOf($movedHref) === ($movedAllowed ? $movedGroup : null), $name . ': ' . $movedHref . ' yalnız yetkiliyse ve ' . $movedGroup . ' grubunda');
     }
@@ -241,6 +241,13 @@ foreach ($dashboardProfiles as $name => $profile) {
         // Admin: katalogdaki her sayfa sidebar'da; Operasyon Fişleri Operasyon'un İÇİNDE (ayrı grup değil).
         $catalogGroups = [];
         foreach (nav_muhasebe_gruplari() as $slug => [, , $pages]) foreach ($pages as $href => $_) $catalogGroups[$href] = $slug;
+        // v711: eski iki SEBO fatura girişi çizilmez; ikisi Operasyon › İhracat ve Maliyet'te birleşti (Yükleme Planları'nın hemen altında).
+        unset($catalogGroups['sebo_ihracat_faturalari.php'], $catalogGroups['sebo_fatura_hazirla.php']);
+        dashboard_check($sbGroupOf('sebo_ihracat_faturalari.php') === null && $sbGroupOf('sebo_fatura_hazirla.php') === null, $name . ': eski SEBO İhracat Faturaları / Fatura Hazırlama girişleri çizilmez');
+        dashboard_check($sbGroupOf('ihracat_maliyet.php') === 'operasyon', $name . ': İhracat ve Maliyet Operasyon grubunda');
+        $__opHrefs = array_column(dashboard_links($xpath, $dashboardSidebarQuery . '[ancestor::details[@data-sb-grup="operasyon"]]', 'sidebar-link-label'), 'href');
+        $__yp = array_search('arac_yukleme_fisleri.php', $__opHrefs, true);
+        dashboard_check($__yp !== false && ($__opHrefs[$__yp + 1] ?? '') === 'ihracat_maliyet.php', $name . ': İhracat ve Maliyet, Yükleme Planları\'nın hemen altında');
         foreach ($catalogGroups as $href => $slug) {
             $expected = $slug === 'operasyon_fis' ? 'operasyon' : $slug;
             dashboard_check($sbGroupOf($href) === $expected, $name . ': ' . $href . ' sidebar grubu ' . $expected);
@@ -251,7 +258,7 @@ foreach ($dashboardProfiles as $name => $profile) {
         foreach ($xpath->query('//details[@data-sb-grup]') as $__d) $__sbGruplar[] = $__d->getAttribute('data-sb-grup');
         $__op = array_search('operasyon', $__sbGruplar, true);
         dashboard_check($__op !== false && ($__sbGruplar[$__op + 1] ?? '') === 'sebo', $name . ': SEBO grubu Operasyon\'un hemen altında (' . implode(',', $__sbGruplar) . ')');
-        foreach (['sebo_izleme.php', 'sebo_gonderim.php', 'sebo_palet_fisleri.php', 'sebo_yukleme_fisleri.php', 'sebo_ihracat_faturalari.php', 'sebo_fatura_hazirla.php', 'sebo_alis_faturalari.php', 'sebo_satis_faturalari.php', 'sebo_stok_giris_fisleri.php', 'sebo_stok_donusum_fisleri.php', 'sebo_transfer_fisleri.php', 'sebo_kasa_fisleri.php', 'sebo_cek_dekontu.php', 'sebo_dovizli_cari_fisleri.php', 'sebo_cari_hareketler.php', 'sebo_esleme.php'] as $__s) {
+        foreach (['sebo_izleme.php', 'sebo_gonderim.php', 'sebo_palet_fisleri.php', 'sebo_yukleme_fisleri.php', 'sebo_alis_faturalari.php', 'sebo_satis_faturalari.php', 'sebo_stok_giris_fisleri.php', 'sebo_stok_donusum_fisleri.php', 'sebo_transfer_fisleri.php', 'sebo_kasa_fisleri.php', 'sebo_cek_dekontu.php', 'sebo_dovizli_cari_fisleri.php', 'sebo_cari_hareketler.php', 'sebo_esleme.php'] as $__s) {
             dashboard_check($sbGroupOf($__s) === 'sebo', $name . ': ' . $__s . ' SEBO grubunda (Operasyon\'da değil)');
         }
         // v555 (a): yönetici sidebar'ında İhracat Programı grubu, Stok Dönüşüm/Kantar Fişleri ve eski Yükleme Planı/Paletleme/Mal Kabul YOK; Raporlar etkilenmez.
@@ -307,6 +314,10 @@ foreach ($dashboardProfiles as $name => $profile) {
     if ($profile['admin']) {
         foreach ($dashboardCatalog as $href => $label) {
             if (in_array(substr($href, 0, -4), muhasebe_herkese_acik_sayfalar(), true)) continue;   // v575: herkese açık sayfa yukarıda ayrıca denetlendi
+            if (in_array($href, ['sebo_ihracat_faturalari.php', 'sebo_fatura_hazirla.php'], true)) {   // v711: kart yok; İhracat ve Maliyet kartı var
+                dashboard_check(!isset($homeLabels[$href]) && ($homeLabels['ihracat_maliyet.php'] ?? null) === 'İhracat ve Maliyet', $name . ': eski kart yok, İhracat ve Maliyet kartı var (' . $href . ')');
+                continue;
+            }
             dashboard_check(($homeLabels[$href] ?? null) === $label, $name . ': ortak alt kart ' . $href);
         }
         $operasyonFisHeading = 0;
@@ -317,6 +328,7 @@ foreach ($dashboardProfiles as $name => $profile) {
     } else {
         foreach (array_merge(array_keys($dashboardCatalog), ['audit.php', 'admin_db_backups.php']) as $adminOnly) {
             if (in_array(substr($adminOnly, 0, -4), muhasebe_herkese_acik_sayfalar(), true)) continue;   // v575: herkese açık sayfa yukarıda ayrıca denetlendi
+            if (in_array($adminOnly, ['sebo_ihracat_faturalari.php', 'sebo_fatura_hazirla.php'], true)) { dashboard_check(!in_array($adminOnly, $homeHrefs, true), $name . ': eski SEBO fatura kartı çizilmez ' . $adminOnly); continue; }   // v711
             dashboard_check(in_array($adminOnly, $homeHrefs, true) === (isset($dashboardCatalog[$adminOnly]) && muhasebe_sayfa_can(substr($adminOnly, 0, -4))), $name . ': muhasebe/admin kartı yalnız kapısı açıksa ' . $adminOnly);
         }
     }
@@ -330,7 +342,7 @@ foreach ($dashboardProfiles as $name => $profile) {
         dashboard_check($imgNode !== null && str_starts_with($imgNode->getAttribute('src'), $beklenen), $name . ': 3B ikon var ' . $chref);
     }
     if ($name === 'admin') {
-        dashboard_check(count($home) === 71, 'admin: Ana Sayfa hariç 71 benzersiz kart (52 yetkili katalog sayfası + 1 Depo Tanımları + 1 Şema Migrasyon (v689) + 1 WhatsApp Beyan (v683) + 16 modül kartı; v705: eski Malzeme Stok kaldırıldı)');
+        dashboard_check(count($home) === 70, 'admin: Ana Sayfa hariç 70 benzersiz kart (v711: SEBO İhracat Faturaları + SEBO Fatura Hazırlama → tek İhracat ve Maliyet kartı; v715: eski Malzeme Stok kaldırıldı)');
         dashboard_check(!in_array('whatsapp_yonetim.php', $homeHrefs, true), 'admin: WhatsApp Senkron ana sayfada yok (v683: kaldırıldı)');
         dashboard_check(in_array('whatsapp_beyan_aktar.php', $homeHrefs, true) && !in_array('whatsapp_dinleyici.php', $homeHrefs, true), 'admin: WhatsApp Beyan tek kart (v683)');
         dashboard_check(($sidebarGroups[count($sidebarGroups) - 1]['heading'] ?? '') === 'Yönetim', 'admin: Yönetim sidebar\'da EN SON grup (v580)');

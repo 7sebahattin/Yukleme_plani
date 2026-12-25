@@ -17,6 +17,7 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/cari_core.php';
 require_once __DIR__ . '/config/stok_core.php';
 require_once __DIR__ . '/config/hizli_kart.php';
+require_once __DIR__ . '/config/sebo_kart_yaz.php';   // v710
 
 header('Content-Type: application/json; charset=utf-8');   // csrf_check başarısızlığı da JSON döner
 header('Cache-Control: no-store, private');
@@ -78,7 +79,7 @@ try {
     if ($ik === false) hizli_kart_yanit(['ok' => false, 'hata' => 'Geçersiz istek anahtarı.', 'kod' => 'gecersiz_istek'], 400);
     $once = hizli_kart_istek_bul($ik, $tur, $uid);
     if ($once !== null) hizli_kart_yanit($once);
-    $r = hizli_kart_ekle($pdo, $tur, $input, $uid);
+    $r = sebo_kart_sonra($pdo, $tur, hizli_kart_ekle($pdo, $tur, $input, $uid), null, $uid);   // v710: SEBO'da da açılır (kapalıyken hiçbir şey yapmaz)
 } catch (PDOException $e) {
     error_log('[api_hizli_kart] ' . $tur . ': ' . $e->getMessage());
     hizli_kart_yanit(['ok' => false, 'hata' => 'İşlem sırasında sunucu hatası oluştu.', 'kod' => 'sunucu'], 500);

@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/yukleme_stok_kopru_smoke.php — v705: Yükleme / Palet Fişi → Stok Kartları Köprüsü testi
+// scripts/yukleme_stok_kopru_smoke.php — v715: Yükleme / Palet Fişi → Stok Kartları Köprüsü testi
 //   php scripts/yukleme_stok_kopru_smoke.php     → çıkış kodu 0 = hepsi geçti
 // Bellek içi SQLite + gerçek stok_core.php (stok_fis_kaydet / stok_fis_iptal). Canlı DB'ye DOKUNMAZ.
 // Kapsam:
@@ -196,7 +196,7 @@ ok('cost_link_materials: yeni kasa_stok_id (120) ve palet_stok_id (2) okundu',
     && in_array('EURO PALET', $clNames, true) && (float)($clQtys['EURO PALET'] ?? 0) === 2.0,
     json_encode($cl, JSON_UNESCAPED_UNICODE));
 
-echo "\n=== 8. yukleme_stok_material_id_esle() + ypsf_yaz() stok_kart_id koruması (v700/v705) ===\n";
+echo "\n=== 8. yukleme_stok_material_id_esle() + ypsf_yaz() stok_kart_id koruması (v700/v715) ===\n";
 $esle = yukleme_stok_material_id_esle($db, [50, 51, 999]);
 ok('yukleme_stok_material_id_esle: ad eşleşen malzemeler stok_kart_id döner',
     ($esle[50] ?? null) === $SAPKA && ($esle[51] ?? null) === $ETIKET && !isset($esle[999]),

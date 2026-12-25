@@ -337,7 +337,11 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await fp.keyboard.type('100'); await fp.keyboard.press('Enter');
     ok('Enter: Miktar → Birim', await fp.evaluate(() => document.activeElement.name === 'birim[]'));
     await fp.keyboard.press('Enter'); await fp.keyboard.type('20'); await fp.keyboard.press('Enter');
-    ok('Enter: Birim → Fiyat → KDV; satır tutarı 2.000,00', await fp.evaluate(() => document.activeElement.name === 'kdv_orani[]') && (await metin(fp, '.st-fsatir:nth-child(1) .st-fs-tutar-deger')) === '2.000,00');
+    ok('Enter: Fiyat → İndirim', await fp.evaluate(() => document.activeElement.name === 'indirim_orani[]'));
+    await fp.keyboard.type('10');
+    ok('indirim %10: satır tutarı 1.800,00', (await metin(fp, '.st-fsatir:nth-child(1) .st-fs-tutar-deger')) === '1.800,00', await metin(fp, '.st-fsatir:nth-child(1) .st-fs-tutar-deger'));
+    await fp.fill('.st-fsatir:nth-child(1) [name="indirim_orani[]"]', ''); await fp.keyboard.press('Enter');
+    ok('Enter: İndirim → KDV; satır tutarı 2.000,00', await fp.evaluate(() => document.activeElement.name === 'kdv_orani[]') && (await metin(fp, '.st-fsatir:nth-child(1) .st-fs-tutar-deger')) === '2.000,00');
     await fp.keyboard.press('Enter');
     ok('son hücrede Enter → YENİ SATIR + odak yeni satırın kart alanında', (await gorunurSay(fp, '#stFisForm .st-fsatir')) === 2 && await fp.evaluate(() => document.activeElement.classList.contains('st-kart-ara') && document.activeElement.closest('.st-fsatir') === document.querySelectorAll('.st-fsatir')[1]));
     await kartYaz(fp, '.st-fsatir:nth-child(2) .st-kart-ara', 'STK-0004');
@@ -594,6 +598,26 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await git(vg, 'transfer_fisleri.php?id=' + gf.id);
     ok('[geçiş kapalı] mevcut fiş detayı yine görüntülenir', /TRF-/.test(await metin(vg, '#stDetay .st-unvan') || ''));
     await vg.context().close();
+
+    // ── v712: SEBO eşitleme açıkken canlı liste (başka yerde yapılan iptal bu ekrana kendiliğinden düşer) ──
+    const S12 = await ortam('sebo'); sunucular.push(S12);
+    const c1 = await sayfa(browser, S12, { width: 1366, height: 800 }), c2 = await sayfa(browser, S12, { width: 1366, height: 800 });
+    const cf = S12.say().fisler.find(f => f.tur === 'giris' && f.durum === 'gecerli');
+    await git(c1, 'stok_giris_fisleri.php?id=' + cf.id);
+    const canliSay = () => S12.sayi(/^GET .*parca=canli/);
+    const ilkSatir = await c1.$$eval('#stListe > li', l => l.length);
+    ok('[canlı] kök data-canli; liste ve ayrıntı sorulmaya başlar', await goster(c1, '#stok[data-canli]') && await (async () => { for (let i = 0; i < 160 && canliSay() < 2; i++) await bekle(100); return canliSay() >= 2; })(), String(canliSay()));
+    ok('[canlı] değişiklik yokken görünüm aynı (satır sayısı, seçim)', (await c1.$$eval('#stListe > li', l => l.length)) === ilkSatir && !(await goster(c1, '#stDetay .st-iptal-serit')));
+    await git(c2, 'stok_giris_fisleri.php?id=' + cf.id);
+    await c2.click('#stDetay [data-st-modal="iptal"]');
+    await c2.fill('#stModalIptal [name="neden"]', 'Diğer ekrandan'); await c2.click('#stModalIptal [data-iptal-onay]');
+    ok('[canlı] diğer ekranda iptal edilen fiş burada sayfa yenilenmeden iptal görünür', await kisaBekle(c1, () => !!document.querySelector('#stDetay .st-iptal-serit'), null, 15000));
+    ok('[canlı] yenilenen ayrıntıda düğmeler çalışır (Kopyala)', await goster(c1, '#stDetay a[href*="kopya="]') || await goster(c1, '#stDetay [data-st-kopya]'), (await c1.$eval('#stDetay', e => e.innerHTML)).slice(0, 600));
+    await c2.context().close();
+    await git(c1, 'stok_giris_fisleri.php?yeni=1');
+    await bekle(600); const formda = canliSay(); await bekle(6500);
+    ok('[canlı] fiş formu açıkken sorulmaz', canliSay() === formda, canliSay() + '/' + formda);
+    await c1.context().close();
 
     ok('köprü: PHP alt süreç hatası yok', !sunucular.some(x => x.istekler.some(i => i.hata)), JSON.stringify(sunucular.flatMap(x => x.istekler.filter(i => i.hata)).slice(0, 3)));
     ok('tarayıcı: JS hatası / 5xx yok', hatalar.length === 0, hatalar.slice(0, 5).join(' | '));

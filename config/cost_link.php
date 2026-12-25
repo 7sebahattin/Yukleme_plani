@@ -332,7 +332,7 @@ function cost_link_materials(int $record_id): array
         ];
     }
 
-    // v705: Yeni Palet Fişleri / Yükleme kayıtları kasa_stok_id ve palet_stok_id (stok_kartlar)
+    // v715: Yeni Palet Fişleri / Yükleme kayıtları kasa_stok_id ve palet_stok_id (stok_kartlar)
     // tutar; kolonlar ve stok_kartlar mevcutsa onları da maliyet eşlemesine dahil et.
     try {
         $pdo = db();

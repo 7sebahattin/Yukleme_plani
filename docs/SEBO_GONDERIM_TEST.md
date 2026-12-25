@@ -72,3 +72,20 @@ SEBO_TEST_FDB=/yol/sebo_kopyasi.fdb php scripts/sebo_gonderim_kopya_testi.php
 ## 2026-12-24 (v701, ajan 1.16.0)
 
 Gerçek kopyanın geçici kopyasında 46/46: palet fişi, araç yükleme, var olan yüklemenin başlığını düzeltme (GUNCE dışında satır sayısı ve CARIHAREKET değişmedi, palet bağları korundu, tur 0,36 sn). Bulgular: belge no `PARAMS` sayacından alınmalı; pdo_firebird otomatik kayıt kapatılmazsa transaction geri alınmıyor. İkisi de düzeltildi.
+
+## 2026-12-24 (v705, ajan 1.17.0)
+
+Test kopyasında (Firebird 2.5 dosyası `gbak` ile yedeklenip Firebird 3'e geri yüklendi) **51 / 51 geçti**. Yeni 9. bölüm: var olan palet fişini
+düzeltme ve iptal. Düzeltmede yalnız GUNCE'ye satır eklendi; iptalde detay satırlarını SEBO'nun kendi tetikleyicisi sildi; araca yüklü fiş reddedildi.
+
+## 2026-12-24 (v709, ajan 1.18.0)
+
+Test kopyasında 59 denetimin 59'u geçti. 10. bölüm: var olan yüklemeye palet ekleme / çıkarma, SEBO tetikleyicilerinin palet işaretleri, faturalı yüklemenin reddi ve yükleme iptali.
+
+## 2026-12-24 (v710, ajan 1.19.0)
+
+Test kopyasında 72 denetimin 72'si geçti. 11. bölüm: cari (müşteri, üretici), ürün, kasa ve palet kartının açılması ve düzeltilmesi, SEBO kodunun sayaçtan gelmesi, aynı ünvanla ikinci kartın reddi. SEBO yeni cari kart için `UYEDETAY` satırını kendi tetikleyicisiyle açar.
+
+## 2026-12-24 (v712, ajan 1.20.0)
+
+Test kopyasında 77 denetimin 77'si geçti. 12. bölüm: stok giriş fişinin açılması (numara şubenin sayacından, cari alacağı SEBO'nun tetikleyicisinden) ve iptali. Ayrıca kopyadaki 443 stok giriş fişinin hepsi, kartların tümü eşli sayılarak bizim fişe çevrildi: 443'ü de açıldı, cari alacak toplamı SEBO ile kuruşu kuruşuna aynı çıktı.

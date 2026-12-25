@@ -97,6 +97,7 @@ function dbSor(db, sql) {
   const kod = '$p=new PDO("sqlite:".$argv[1]);$p->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);echo json_encode($p->query($argv[2])->fetchAll(PDO::FETCH_ASSOC),JSON_UNESCAPED_UNICODE);';
   return JSON.parse(execFileSync('php', ['-r', kod, db, sql], { cwd: ROOT }).toString());
 }
+function dbYaz(db, sql) { execFileSync('php', ['-r', '$p=new PDO("sqlite:".$argv[1]);$p->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$p->exec($argv[2]);', db, sql], { cwd: ROOT }); }
 const kisaBekle = async (p, fn, arg, ms) => { try { await p.waitForFunction(fn, arg, { timeout: ms || 8000 }); return true; } catch (e) { return false; } };
 const shot = async (p, ad) => { if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await p.screenshot({ path: path.join(SHOT, ad + '.png') }); } };
 
@@ -287,6 +288,67 @@ async function senaryo(browser, srv, db, vp, dokunmatik) {
     const kayit = srv.istekler.slice(once2).find(i => i.post && i.post.pf_action === 'save');
     const es = dbSor(db, `SELECT palet_tipi_id, kasa_cinsi_id, palet_stok_id, kasa_stok_id, dara_kg FROM loading_pallets WHERE id = ${Number(kayit && kayit.post.id || 0)}`);
     ok(`[${w}] eski satır kaydı: eski id'ler yerinde, yeni kolon boş, dara 32`, !!kayit && kayit.kod === 200 && es.length === 1 && Number(es[0].palet_tipi_id) > 0 && Number(es[0].kasa_cinsi_id) > 0 && es[0].palet_stok_id === null && es[0].kasa_stok_id === null && Number(es[0].dara_kg) === 32, JSON.stringify({ kayit: kayit && kayit.post, es }));
+
+    // ── v706: Çoğalt'ın SEBO taslağı pencere KAPANINCA gönderilir; işaretsiz satırda istek gitmez
+    const kapat = async isaret => {
+      const bas = srv.istekler.length;
+      await p.evaluate(v => { document.querySelector('#pfBody tr[data-palet-eski="1"]').dataset.seboTaslak = v; }, isaret);
+      await p.dblclick('#pfBody tr[data-palet-eski="1"] td[data-col="firma"]');
+      await bekle(200);
+      const acikken = srv.istekler.slice(bas).filter(i => i.post && i.post.pf_action === 'sebo_gonder').length;
+      await p.click('#pfCancel');
+      await bekle(900);
+      return [acikken, srv.istekler.slice(bas).filter(i => i.post && i.post.pf_action === 'sebo_gonder' && i.kod === 200).length];
+    };
+    const k1 = await kapat('1'), k0 = await kapat('');
+    ok(`[${w}] v706: taslak kopya pencere kapanınca bir kez gönderilir, işaretsiz satır gönderilmez`, k1.join() === '0,1' && k0.join() === '0,0', JSON.stringify([k1, k0]));
+
+    // ── v707: canlı liste — veritabanındaki değişiklik (SEBO eşleştiricisi / başka kullanıcı) sayfa yenilenmeden görünür
+    const sor = async () => {
+      const bas = srv.istekler.length;
+      await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      for (let i = 0; i < 80 && !srv.istekler.slice(bas).some(x => x.yontem === 'GET' && x.dosya === 'palet_fisleri.php'); i++) await bekle(100);
+      await bekle(250);
+      return srv.istekler.slice(bas).filter(x => x.yontem === 'GET' && x.dosya === 'palet_fisleri.php').pop();
+    };
+    await sor();
+    const sakin = await sor();
+    ok(`[${w}] v707: değişiklik yokken kısa yanıt`, !!sakin && sakin.govde === '{"ok":true,"ayni":true}', sakin && sakin.govde.slice(0, 200));
+    const oku = id => p.evaluate(i => { const t = document.querySelector(`#pfBody tr[data-id="${i}"]`); return t && { parti: t.querySelector('[data-col="parti_no"]').textContent, iz: t.dataset.iz, sec: t.classList.contains('pf-row-selected'), sira: Array.from(t.children).map(c => c.dataset.col).join() }; }, id);
+    await p.click(`#pfBody tr[data-id="${yid}"] td[data-col="firma"]`);
+    await p.evaluate(() => { document.querySelectorAll('#pfTable tr').forEach(t => t.insertBefore(t.querySelector('[data-col="parti_no"]'), t.firstChild)); });   // kullanıcı sütun taşımış gibi
+    dbYaz(db, `UPDATE loading_records SET parti_no = 'CANLI-1' WHERE id = (SELECT loading_record_id FROM loading_pallets WHERE id = ${Number(yid)})`);
+    await sor();
+    const c1 = await oku(yid);
+    ok(`[${w}] v707: değişen parti no kendiliğinden göründü, seçim ve sütun sırası korundu`, c1 && c1.parti === 'CANLI-1' && c1.sec && c1.sira.startsWith('parti_no,'), JSON.stringify(c1));
+    dbYaz(db, "INSERT INTO loading_records (type, tarih, firma, parti_no, urun) SELECT type, tarih, firma, 'CANLI-YENİ', urun FROM loading_records ORDER BY id DESC LIMIT 1");
+    dbYaz(db, "INSERT INTO loading_pallets (loading_record_id, kasa_adeti, brut_kg, dara_kg, net_kg, urun_cinsi, depo) SELECT MAX(id), 5, 100, 10, 90, 'X', '' FROM loading_records");
+    const say0 = await p.evaluate(() => document.querySelectorAll('#pfBody tr').length);
+    await sor();
+    const c2 = await p.evaluate(() => { const t = document.querySelector('#pfBody tr'); return { n: document.querySelectorAll('#pfBody tr').length, parti: t.querySelector('[data-col="parti_no"]').textContent, sira: Array.from(t.children).map(c => c.dataset.col).join(), bas: Array.from(document.querySelectorAll('#pfTable thead th')).map(c => c.dataset.col).join(), sayac: document.getElementById('pfCount').textContent, id: t.dataset.id }; });
+    ok(`[${w}] v707: yeni fiş en üste, taşınmış sütun sırasıyla girer; sayaç artar`, c2.n === say0 + 1 && c2.parti === 'CANLI-YENİ' && c2.sira === c2.bas && c2.sayac === String(c2.n), JSON.stringify(c2));
+    // Düzelt penceresi açıkken o satıra dokunulmaz; eski izle kayıt reddedilir, pencere kapanınca güncellenir
+    await p.dblclick(`#pfBody tr[data-id="${yid}"] td[data-col="firma"]`);
+    const izOnce = (await oku(yid)).iz;
+    dbYaz(db, `UPDATE loading_records SET parti_no = 'CANLI-2' WHERE id = (SELECT loading_record_id FROM loading_pallets WHERE id = ${Number(yid)})`);
+    dbYaz(db, `DELETE FROM loading_pallets WHERE id = ${Number(c2.id)}`);
+    await sor();
+    await sor();
+    const c3 = await oku(yid);
+    ok(`[${w}] v707: Düzelt açıkken o satır değişmez (iz aynı), silinen diğer fiş listeden kalkar`, c3.parti === 'CANLI-1' && c3.iz === izOnce && (await oku(c2.id)) === null, JSON.stringify(c3));
+    await p.click('#pfCancel');
+    await sor();
+    ok(`[${w}] v707: pencere kapanınca satır güncellenir`, (await oku(yid)).parti === 'CANLI-2');
+    // Düzelt'te açık fiş listeden çıkarsa yerinde kalır; pencere kapanınca kalkar ve seçim başka fişe KAYMAZ
+    const siraOku = () => p.evaluate(() => Array.from(document.querySelectorAll('#pfBody tr')).map(t => t.dataset.id).join());
+    const sira0 = await siraOku();
+    await p.dblclick(`#pfBody tr[data-id="${yid}"] td[data-col="firma"]`);
+    dbYaz(db, `UPDATE loading_records SET durum = 'yuklendi' WHERE id = (SELECT loading_record_id FROM loading_pallets WHERE id = ${Number(yid)})`);
+    await sor();
+    ok(`[${w}] v707: Düzelt'te açık fiş listeden çıksa da satır yerinde durur`, (await siraOku()) === sira0, sira0 + ' → ' + (await siraOku()));
+    await p.click('#pfCancel');
+    await sor();
+    ok(`[${w}] v707: pencere kapanınca satır kalkar, seçim başka fişe kaymaz`, (await oku(yid)) === null && await p.evaluate(() => !document.querySelector('#pfBody .pf-row-selected') && /yeniden satır seçin/.test(document.getElementById('pfStatus').textContent)));
   }
   await ctx.close();
 }

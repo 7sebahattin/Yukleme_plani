@@ -1031,6 +1031,15 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
             'kullanici' => null,
             default     => throw new SeboHata(SeboHata::BEKCI, 'Bilinmeyen kart türü: ' . $tur),
         };
+        // Kart eşitleme alanları (ajan 1.19.0). Okunamazsa (kolon yok / bozuk metin) kart listesi eskisi gibi, bu alanlar olmadan gelir.
+        $ek = ['cari' => ', VTCK_NO, VERGI_DAIRESI, GSM, E_POSTA, ADRES1, ADRES2', 'stok' => ', GTIP_NO, KDV_ORANI, BIRIM_REF'][$tur] ?? '';
+        if ($ek !== '') {
+            try {
+                return $this->sec(str_replace(' FROM ', $ek . ' FROM ', (string)$sql));
+            } catch (SeboHata $e) {
+                if (in_array($e->kategori, [SeboHata::BAGLANTI, SeboHata::SURUCU], true)) throw $e;
+            }
+        }
         if ($sql !== null) return $this->sec($sql);
         $ad = [];
         foreach (['SELECT USER_NAME, COUNT(*) AS SAY FROM GUNCE GROUP BY USER_NAME', 'SELECT USER_NAME, COUNT(*) AS SAY FROM IHRACATPALET GROUP BY USER_NAME'] as $q) {

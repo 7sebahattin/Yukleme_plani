@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_yukleme_kayit.php';   // v693: yerel araç yükleme bağı (config/yerel_yukleme.php)
+require_once __DIR__ . '/config/sebo_kopru_core.php';       // v706: SEBO'ya yazılmayı bekleyen yeni fiş
 $auth_user = require_login();
 require_perm('records.delete');
 
@@ -16,12 +17,8 @@ if ($id <= 0) {
     header('Location: records.php'); exit;
 }
 
-// v693: araç yükleme fişi ile ona alınmış palet fişleri bağlıyken silinmez (fişler kilitli kalır, bağ kopardı).
+// v693: yüklemeye alınmış palet fişi silinmez. Araç yükleme fişinin kendisi silinince paletleri serbest kalır (v708; önceden silinemiyordu: Düzenle en az bir fiş ister).
 if (yy_hazir(db())) {
-    if (yy_baslik_mi(db(), $id) && yy_palet_kayitlari(db(), $id)) {
-        set_flash('error', 'Bu araç yükleme fişinde palet fişleri var. Silmeden önce Düzenle ile palet fişlerini yüklemeden çıkarın.');
-        header('Location: record_view.php?id=' . $id); exit;
-    }
     $_yy_ust = yy_fis_yuklemesi(db(), $id);
     if ($_yy_ust !== null) {
         set_flash('error', 'Bu palet fişi #' . $_yy_ust . ' numaralı araç yükleme fişine alınmış. Silmeden önce o yüklemeden çıkarın.');
@@ -51,7 +48,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_del_row->execute([':id' => $id]);
         $_audit_del = $_del_row->fetch() ?: null;
 
-        // v705: Bağlı Stok Kartları sarf çıkış fişlerini iptal et (eski material_stock_movements kaldırıldı)
+        db()->beginTransaction();   // kuyruktan alma, paletlerin serbest kalması ve silme birlikte olur ya da hiç olmaz
+        if (yy_baslik_mi(db(), $id)) {   // v708: bekleyen SEBO işi kalkar, paletler yüklemeden önceki durumuna döner
+            sebo_yn_vazgec(db(), $id, (int)($auth_user['id'] ?? 0));
+            yy_cikar(db(), $id, yy_palet_kayitlari(db(), $id));
+        }
+        if (sebo_py_fis(db(), $id) !== null) sebo_py_vazgec(db(), $id, (int)($auth_user['id'] ?? 0));   // v706: kuyruktaki iş kalkar; yazılmaktaysa silinmez
+
+        // v715: Bağlı Stok Kartları sarf çıkış fişlerini iptal et (eski material_stock_movements kaldırıldı)
         require_once __DIR__ . '/config/yukleme_stok_kopru.php';
         yukleme_stok_iptal(db(), $id, (int)($auth_user['id'] ?? 0), 'YÜKLEME KAYDI SİLİNDİ');
         db()->prepare("DELETE FROM loading_records WHERE id=:id")->execute([':id' => $id]);
@@ -60,9 +64,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->prepare('DELETE FROM `' . YY_PALET . '` WHERE yukleme_record_id = ?')->execute([$id]);
             db()->prepare('DELETE FROM `' . YY_KAYIT . '` WHERE loading_record_id = ?')->execute([$id]);
         }
+        db()->commit();
         audit_log_event('delete', 'records', $id, $_audit_del ?: null);
         set_flash('success', 'Kayıt silindi (#' . $id . ').');
     } catch (Throwable $e) {
+        if (db()->inTransaction()) db()->rollBack();
         set_flash('error', 'Silme hatası: ' . $e->getMessage());
     }
     header('Location: ' . $list_url); exit;
@@ -88,7 +94,11 @@ render_header('Kaydı Sil');
 ?>
 <div class="page-head"><h1>Kaydı Sil</h1></div>
 <div class="card">
+    <?php if (yy_baslik_mi(db(), $id)): ?>
+    <p class="warn">Bu araç yükleme fişi kalıcı olarak silinecek. İçindeki <strong><?= count(yy_palet_kayitlari(db(), $id)) ?></strong> palet fişi silinmez, yeniden yüklenebilir hâle gelir.</p>
+    <?php else: ?>
     <p class="warn">Aşağıdaki kayıt ve <strong><?= (int)$tot['palet_count'] ?></strong> palet satırı kalıcı olarak silinecek. Bu işlem geri alınamaz.</p>
+    <?php endif; ?>
     <ul class="info-list">
         <li><strong>ID:</strong> #<?= (int)$rec['id'] ?></li>
         <li><strong>Firma:</strong> <?= h($rec['firma']) ?></li>

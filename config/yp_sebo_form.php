@@ -68,7 +68,11 @@ function ypsf_paletler_kayitlardan(PDO $pdo, array $ids): array
 {
     if (!$ids) return [];
     $rows = syk_kayit_paletleri($pdo, $ids);
-    $st_pm = $pdo->prepare('SELECT * FROM pallet_materials WHERE loading_pallet_id = ?');
+    try {
+        $malzemeler = syk_palet_malzemeleri($pdo, array_column($rows, 'id'), false);
+    } catch (PDOException $e) {
+        $malzemeler = [];
+    }
     foreach ($rows as &$p) {
         $ks = (int)($p['kasa_stok_id'] ?? 0);
         $ps = (int)($p['palet_stok_id'] ?? 0);
@@ -80,12 +84,7 @@ function ypsf_paletler_kayitlardan(PDO $pdo, array $ids): array
         $p['fis_id'] = (int)$p['loading_record_id'];
         $p['sebo_dara'] = (float)($p['dara_kg'] ?? 0);
         $p['sebo_anahtar'] = ypsf_dara_anahtari($p['kasa_adeti'] ?? 0, $p['kasa_cinsi_id'] ?? '', $p['palet_tipi_id'] ?? '');
-        try {
-            $st_pm->execute([(int)$p['id']]);
-            $p['materials'] = $st_pm->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException $e) {
-            $p['materials'] = [];
-        }
+        $p['materials'] = $malzemeler[(int)$p['id']] ?? [];
     }
     unset($p);
     return $rows;
@@ -269,12 +268,13 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
         sort($eski);
         $depoYeni = $dp !== '' ? $dp : (string)($m['depo'] ?? '');
         $sizeYeni = mb_substr(trim((string)($rp['size'] ?? '')), 0, 50, 'UTF-8');
-        $degisti = (int)$m['kasa_adeti'] !== $ka || abs((float)$m['brut_kg'] - $br) > 0.0005 || abs((float)$m['dara_kg'] - $dara) > 0.0005
+        // SEBO palet fişinde karşılığı olan değerler; kalanlar (çeşit, size, işlendi, ek malzeme) yalnız bizdedir.
+        $seboDegisti = (int)$m['kasa_adeti'] !== $ka || abs((float)$m['brut_kg'] - $br) > 0.0005 || abs((float)$m['dara_kg'] - $dara) > 0.0005
             || (int)($m['kasa_stok_id'] ?? 0) !== (int)($kasa['id'] ?? 0) || (int)($m['palet_stok_id'] ?? 0) !== (int)($palet['id'] ?? 0)
-            || (string)$m['urun_cinsi'] !== mb_substr($uc, 0, 150, 'UTF-8') || (string)($m['urun_cesidi'] ?? '') !== $cs || (string)($m['size'] ?? '') !== $sizeYeni
-            || (string)($m['depo'] ?? '') !== $depoYeni || (int)!empty($m['islendi']) !== (int)!empty($rp['islendi']) || $eski !== $yeniMat;
+            || (string)$m['urun_cinsi'] !== mb_substr($uc, 0, 150, 'UTF-8') || (string)($m['depo'] ?? '') !== $depoYeni;
+        $degisti = $seboDegisti || (string)($m['urun_cesidi'] ?? '') !== $cs || (string)($m['size'] ?? '') !== $sizeYeni || (int)!empty($m['islendi']) !== (int)!empty($rp['islendi']) || $eski !== $yeniMat;
         $out[] = [
-            'degisti' => $degisti, 'eski_depo' => (string)($m['depo'] ?? ''),
+            'degisti' => $degisti, 'sebo_degisti' => $seboDegisti, 'eski_depo' => (string)($m['depo'] ?? ''),
             'id' => $pid, 'kasa_adeti' => $ka, 'brut_kg' => $br, 'dara_kg' => $dara, 'net_kg' => round(max(0, $br - $dara), 3),
             'kasa_stok_id' => $kasa['id'] ?? null, 'palet_stok_id' => $palet['id'] ?? null,
             'urun_cinsi' => mb_substr($uc, 0, 150, 'UTF-8'), 'urun_cesidi' => $cs, 'size' => $sizeYeni,

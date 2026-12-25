@@ -26,6 +26,11 @@ const SEBO_DUZELTME_ETIKET = [
     'nakliyatci_ref' => 'Nakliye Şirketi', 'sofor' => 'Şoför Adı', 'sofor_tel' => 'Telefon', 'plaka' => 'Ön Plaka No', 'dorse' => 'Arka Plaka No', 'sofor_not' => 'Şoför Notu',
 ];
 
+function sebo_duzeltme_etiket(string $modul, string $alan): string
+{
+    return (sebo_kart_modul_tur($modul) !== null ? SEBO_KART_ETIKET : SEBO_DUZELTME_ETIKET)[$alan] ?? $alan;
+}
+
 /** İçerik izni (yönetici her zaman; diğer rollerde VARSAYILAN KAPALI). */
 function sebo_duzeltme_can(): bool
 {
@@ -59,7 +64,7 @@ function sebo_duzeltme_normal(string $modul, string $alan, mixed $v): string|int
  * Henüz ajanın almadığı önceki düzeltme bununla BİRLEŞTİRİLİR. @return list<string> değişen alanlar (boş = kuyruğa iş girmedi)
  * @throws InvalidArgumentException geçersiz değer / kapalı / önceki düzeltme şu an yazılıyor
  */
-function sebo_duzeltme_kaydet(PDO $pdo, string $modul, int $ref, int $belgeNo, array $eski, array $yeni, int $uid): array
+function sebo_duzeltme_kaydet(PDO $pdo, string $modul, int $ref, int $belgeNo, array $eski, array $yeni, int $uid, bool $sirala = false): array
 {
     $ayar = sebo_gonderim_ayar($pdo);
     if ($ayar['duzeltme_acik'] !== '1' || $ayar['hedef_db'] === '' || !sebo_duzeltme_hazir($pdo)) throw new InvalidArgumentException('SEBO\'ya yazma kapalı.');
@@ -74,7 +79,7 @@ function sebo_duzeltme_kaydet(PDO $pdo, string $modul, int $ref, int $belgeNo, a
             $y = sebo_duzeltme_deger($alan, $t, $yeni[$alan]);
         } catch (InvalidArgumentException $x) {
             $uz = $t[0] === 'metin' && mb_strlen((string)$yeni[$alan]) > $t[1];
-            throw new InvalidArgumentException(SEBO_DUZELTME_ETIKET[$alan] . ($uz ? " en çok {$t[1]} karakter olabilir (SEBO sınırı)." : ' geçersiz ya da boş.'));
+            throw new InvalidArgumentException(sebo_duzeltme_etiket($modul, $alan) . ($uz ? " en çok {$t[1]} karakter olabilir (SEBO sınırı)." : ' geçersiz ya da boş.'));
         }
         if ($y !== $e) $degisen[$alan] = ['eski' => $e, 'yeni' => $y];
     }
@@ -89,13 +94,14 @@ function sebo_duzeltme_kaydet(PDO $pdo, string $modul, int $ref, int $belgeNo, a
             // İşi iptal edilebilen (ajan almamış) düzeltme bununla birleşir; alınmışsa beklenir.
             $st = $pdo->prepare('UPDATE sebo_sync_jobs SET durum = ?, guncelleme = ? WHERE id = ? AND durum IN (?, ?)');
             $st->execute([SeboIsDurumu::IPTAL, $simdi, (int)$r['son_is_id'], SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
+            if ($sirala && $st->rowCount() !== 1) continue;   // kartlar: yazılmakta olanın ARKASINA ayrı iş olarak girer (kart bizde zaten kaydedildi)
             if ($st->rowCount() !== 1 || !sebo_gonderim_durum_yaz($pdo, (int)$r['id'], [(string)$r['durum'], SeboKayitDurumu::YEREL_TASLAK], ['son_mesaj' => 'Yeni düzeltmeyle birleştirildi.'], $modul)) {
                 throw new InvalidArgumentException('Önceki düzeltme şu an SEBO\'ya yazılıyor; birkaç saniye sonra yeniden kaydedin.');
             }
             foreach ($r['yuk']['degisen'] as $alan => $v) {
                 // Form, bekleyen düzeltmeden önce açılmışsa başkasının kaydettiği değer sessizce ezilmez.
                 if (isset($degisen[$alan]) && $degisen[$alan]['eski'] !== $v['yeni'] && $degisen[$alan]['yeni'] !== $v['yeni']) {
-                    throw new InvalidArgumentException(SEBO_DUZELTME_ETIKET[$alan] . ' siz düzenlerken başkası tarafından değiştirildi. Sayfayı yenileyip yeniden düzeltin.');
+                    throw new InvalidArgumentException(sebo_duzeltme_etiket($modul, $alan) . ' siz düzenlerken başkası tarafından değiştirildi. Sayfayı yenileyip yeniden düzeltin.');
                 }
                 $degisen[$alan] = ['eski' => $v['eski'], 'yeni' => $degisen[$alan]['yeni'] ?? $v['yeni']];
             }
@@ -201,6 +207,16 @@ function sebo_duzeltme_goruldu(PDO $pdo, string $modul, int $ref, int $id): void
 /** Ajan "yazıldı" dedi ve tekrar okuma eşit: yeni değerler aynaya da işlenir (ajanın sıradaki okuması zaten aynısını getirir). */
 function sebo_duzeltme_aynaya_isle(PDO $pdo, string $modul, int $id): void
 {
+    if ($modul === 'palet_duzelt') { sebo_pdz_aynaya_isle($pdo, $id); return; }
+    if (sebo_kart_modul_tur($modul) !== null) { sebo_kart_aynaya_isle($pdo, $modul, $id); return; }
+    if ($modul === 'yukleme_palet') {   // satırlar SEBO'dan okununca gelir; boş özet = henüz okunmadı (sebo_ypl_bekleyen 'okunuyor')
+        $pdo->prepare("UPDATE sebo_yukleme_fisleri SET ozet_hash = '' WHERE sebo_ref = (SELECT hedef_ref FROM sebo_duzeltmeler WHERE id = ? AND durum = ?)")->execute([$id, SeboKayitDurumu::ESITLENDI]);
+        return;
+    }
+    if ($modul === 'stok_giris') {   // yalnız iptal (hedef_ref > 0) aynada görünür; yeni fiş SEBO'dan okununca gelir
+        $pdo->prepare("UPDATE sebo_stok_giris_fisleri SET iptal = 1, user_act = 'İptal', ozet_hash = '' WHERE sebo_ref = (SELECT hedef_ref FROM sebo_duzeltmeler WHERE id = ? AND durum = ? AND hedef_ref > 0)")->execute([$id, SeboKayitDurumu::ESITLENDI]);
+        return;
+    }
     if ($modul !== SEBO_DUZELTME_YUKLEME) return;
     $r = sebo_gonderim_kayit_satir($pdo, $modul, $id);
     $y = $r !== null && $r['durum'] === SeboKayitDurumu::ESITLENDI ? json_decode((string)$r['gonderim_yuku'], true) : null;

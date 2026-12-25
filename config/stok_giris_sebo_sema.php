@@ -1,0 +1,81 @@
+<?php
+// =========================================================
+// config/stok_giris_sebo_sema.php — Stok giriş fişi: indirim oranı + SEBO bağı şeması (v712; include-only; yalnız fonksiyon bildirir)
+//
+//   stok_fis_satirlar.indirim_orani DECIMAL(5,2) NULL   (satır indirimi %; `tutar` indirimden SONRAKİ KDV hariç tutardır)
+//   sebo_stok_giris_bag                                  (SEBO stok giriş fişi ↔ bizdeki stok fişi; mantık config/sebo_stok_giris.php)
+// Şema YALNIZ migrate.php › "Stok Giriş Fişleri — SEBO eşitleme · indirim" kartından kurulur (stok_giris_sebo_migrate; açık GO ile).
+// Kolon / tablo yokken indirim alanı ve SEBO eşitleme gizlidir; stok fişleri eskisi gibi çalışır (fail-soft).
+// =========================================================
+declare(strict_types=1);
+
+if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
+
+/** @return array<string,string> tablo → CREATE */
+function stok_giris_sebo_tablolar(): array
+{
+    return ['sebo_stok_giris_bag' => "CREATE TABLE IF NOT EXISTS `sebo_stok_giris_bag` (
+  `id`           INT AUTO_INCREMENT PRIMARY KEY,
+  `sebo_ref`     BIGINT        NULL DEFAULT NULL,
+  `fis_id`       INT           NULL DEFAULT NULL,
+  `durum`        VARCHAR(12)   NOT NULL DEFAULT 'bekliyor',
+  `surum`        INT           NOT NULL DEFAULT 0,
+  `icerik`       CHAR(40)      NOT NULL DEFAULT '',
+  `ayna_hash`    CHAR(40)      NOT NULL DEFAULT '',
+  `ayna_silindi` TINYINT(1)    NOT NULL DEFAULT 0,
+  `belge_no`     BIGINT        NULL DEFAULT NULL,
+  `neden`        VARCHAR(300)  NOT NULL DEFAULT '',
+  `created_at`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`   DATETIME      NULL DEFAULT NULL,
+  UNIQUE KEY `uq_sebosgb_ref` (`sebo_ref`),
+  KEY `idx_sebosgb_fis` (`fis_id`),
+  KEY `idx_sebosgb_durum` (`durum`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC"];
+}
+
+/** Sorgu çalışıyor mu? (olumlu sonuç PDO başına önbellekte → migrasyondan sonra sayfa hemen görür) */
+function stok_giris_sebo_var(PDO $pdo, string $sorgu, bool $onbellek = true): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo) . $sorgu;
+    if ($onbellek && isset($var[$k])) return true;
+    try { $pdo->query($sorgu); return $var[$k] = true; } catch (PDOException $e) { return false; }
+}
+
+/** stok_fis_satirlar.indirim_orani kolonu kurulu mu? */
+function stok_indirim_hazir(PDO $pdo, bool $onbellek = true): bool
+{
+    return stok_giris_sebo_var($pdo, 'SELECT indirim_orani FROM stok_fis_satirlar LIMIT 0', $onbellek);
+}
+
+/** SEBO bağ tablosu kurulu mu? */
+function stok_giris_sebo_bag_hazir(PDO $pdo, bool $onbellek = true): bool
+{
+    return stok_giris_sebo_var($pdo, 'SELECT 1 FROM sebo_stok_giris_bag LIMIT 0', $onbellek);
+}
+
+/**
+ * İdempotent kurulum (yalnız migrate.php kartı). Stok tabloları yoksa tek "hata" satırı.
+ * @return list<array{adim:string,durum:string,mesaj:string}>
+ */
+function stok_giris_sebo_migrate(PDO $pdo): array
+{
+    if (!stok_hazir($pdo)) return [['adim' => 'stok_fis_satirlar', 'durum' => 'hata', 'mesaj' => 'Önce Stok (muhasebe) tablolarını oluşturun.']];
+    $rapor = [];
+    $adim = static function (string $ad, bool $var, callable $kur) use (&$rapor): void {
+        if ($var) { $rapor[] = ['adim' => $ad, 'durum' => 'var', 'mesaj' => 'Zaten mevcut.']; return; }
+        try {
+            $kur();
+            $rapor[] = ['adim' => $ad, 'durum' => 'eklendi', 'mesaj' => 'Eklendi.'];
+        } catch (PDOException $e) {
+            error_log('[stok_giris_sebo_migrate] ' . $ad . ': ' . $e->getMessage());
+            $rapor[] = ['adim' => $ad, 'durum' => 'hata', 'mesaj' => 'Eklenemedi (ayrıntı sunucu günlüğünde).'];
+        }
+    };
+    $adim('stok_fis_satirlar.indirim_orani', stok_indirim_hazir($pdo, false), static fn() => $pdo->exec('ALTER TABLE `stok_fis_satirlar` ADD COLUMN `indirim_orani` DECIMAL(5,2) NULL DEFAULT NULL'));
+    $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // test: SQLite çevirisi
+    foreach (stok_giris_sebo_tablolar() as $ad => $ddl) {
+        $adim($ad, stok_giris_sebo_bag_hazir($pdo, false), static fn() => is_callable($kanca) ? $kanca($pdo, $ad, $ddl) : $pdo->exec($ddl));
+    }
+    return $rapor;
+}

@@ -19,7 +19,12 @@
     const ilkHucre = row => gorHuc(row)[0] || row.children[0];
     const editable = new Set(['parti_no', 'firma', 'kasa_adeti', 'brut_kg', 'dara_kg', 'aciklama1', 'aciklama2']);   // v612: palet yalnız Düzelt penceresinden (stok kartı)
 
+    let islemSayaci = 0, islemSuruyor = 0;   // v707: istek sürerken yerel işlem olursa canlı yanıt atılır
     async function send(action, data) {
+        islemSayaci++; islemSuruyor++;
+        try { return await gonder(action, data); } finally { islemSayaci++; islemSuruyor--; }
+    }
+    async function gonder(action, data) {
         const fd = new FormData();
         fd.append('csrf', page.dataset.csrf || '');
         fd.append('pf_action', action);
@@ -219,7 +224,19 @@
             nextBelge = r.next_belge || nextBelge;
             setStatus(`Fiş kopyalandı (Belge No, fiş SEBO'ya gönderilip eşleşince gelir); gerekirse düzeltip Güncelle'ye basın.`);
             openDialog('duzelt');
+            if (!dialog?.open) seboTaslakGonder(body.querySelector(`tr[data-id="${r.row.id}"]`));
         } catch (error) { setStatus(error.message); }
+    }
+    // v706: kopya SEBO'ya pencere kaydedilince (save) ya da değiştirilmeden kapatılınca gider; değiştirilecek kopya eski değerlerle gitmez.
+    async function seboTaslakGonder(tr) {
+        if (!tr || tr.dataset.seboTaslak !== '1') return;
+        tr.dataset.seboTaslak = '';
+        try {
+            const r = await send('sebo_gonder', { id: tr.dataset.id });
+            satirOznitelik(tr, r.row);
+            const td = tr.querySelector('[data-col="islem"]');
+            if (td) { td.dataset.value = r.row.islem; td.textContent = r.row.islem; }
+        } catch (error) { setStatus(`Kopya SEBO'ya gönderilemedi: ${error.message}`); }
     }
     // Sil: ilk basış satırı KIRMIZI işaretler (başka satıra geçilse de kırmızı kalır); işaretli satırda ikinci basış
     // (düğme / F3 / Delete) Sil · Geri Al · İptal penceresini açar. Sil: siler. Geri Al: kırmızılık kalkar. İptal: kırmızı kalır.
@@ -249,14 +266,14 @@
         const belge = row.querySelector('[data-col="belge_no"]')?.textContent.trim();
         const dugme = document.getElementById('pfSilOnay'); if (dugme) dugme.disabled = true;
         try {
-            await send('delete', { id: row.dataset.id });
+            const sonuc = await send('delete', { id: row.dataset.id, iz: row.dataset.iz || '' });
             const secili = row === seciliSatir();
             const komsu = row.nextElementSibling || row.previousElementSibling;
             row.remove(); sayacDegis(-1); toplamKirli();
             if (secili) { selectedCell = null; if (komsu) selectCell(ilkHucre(komsu)); else refreshTotals(); }
             else refreshTotals();
             empty.hidden = body.children.length > 0;
-            setStatus(`${belgeAdi(belge)} silindi.`);
+            setStatus(sonuc.sebo_iptal ? `${belgeAdi(belge)} silindi; SEBO'da iptal ediliyor.` : `${belgeAdi(belge)} silindi.`);
             silHedef = null; silDialog.close();
         } catch (error) { silDialog.close(); setStatus(error.message); }
         finally { if (dugme) dugme.disabled = false; }
@@ -644,7 +661,7 @@
         dialog.hidden = true;
         pfMinimized = false;
         if (pfWinDock) pfWinDock.hidden = true;
-        if (mod === 'duzelt') { mod = 'ekle'; duzenlenen = null; formSifirla(); }
+        if (mod === 'duzelt') { const tr = duzenlenen; mod = 'ekle'; duzenlenen = null; formSifirla(); seboTaslakGonder(tr); }
     }
     function pfMinimizeWin() {
         if (!dialog.open) return;
@@ -855,7 +872,7 @@
             plt_dara: [r.plt_dara ?? '', fmt2(r.plt_dara)], amb_dara: [r.amb_dara ?? '', fmt2(r.amb_dara)] };
     }
     function satirOznitelik(tr, r) {
-        tr.dataset.id = r.id; tr.dataset.recordId = r.loading_record_id;
+        tr.dataset.id = r.id; tr.dataset.iz = r.iz || ''; tr.dataset.seboTaslak = r.sebo_taslak ? 1 : ''; tr.dataset.recordId = r.loading_record_id;
         tr.dataset.urun = r.urun || ''; tr.dataset.tarih = r.tarih || ''; tr.dataset.paletId = r.palet_stok_id || 0; tr.dataset.paletBirim = r.palet_birim || 0; tr.dataset.paletEski = r.palet_eski ? 1 : 0;
         tr.dataset.kasaId = r.kasa_stok_id || 0; tr.dataset.kasaBirim = r.kasa_birim || 0; tr.dataset.kasaEski = r.kasa_eski ? 1 : 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0; if (r.kilit) tr.title = 'Araç yüklemesine alındı; kilitli'; else tr.removeAttribute('title');
         tr.dataset.search = [r.belge_no || 'bekliyor', r.parti_no, r.palet_adi, r.firma, r.urun].join(' ').toLocaleLowerCase('tr-TR');
@@ -901,7 +918,7 @@
             const mustahsil = alan('mustahsil').disabled ? null : coz('mustahsil', false, 'Müstahsil');
             if (mod === 'duzelt') {
                 kaydediyor = true; saveBtn.disabled = true;
-                const sonuc = await send('save', { id: duzenlenen.dataset.id, tam: 1, tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name, urun_stok_id: urun.id || '',
+                const sonuc = await send('save', { id: duzenlenen.dataset.id, iz: duzenlenen.dataset.iz || '', tam: 1, tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name, urun_stok_id: urun.id || '',
                     palet_stok_id: palet && palet.id ? palet.id : '', kasa_stok_id: kasa && kasa.id ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', mustahsil_duzenle: alan('mustahsil').disabled ? '' : 1,
                     kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara, aciklama1: alan('aciklama1').value, aciklama2: alan('aciklama2').value });
                 satirGuncelle(duzenlenen, sonuc.row);
@@ -951,7 +968,7 @@
         }
     }
     function sutunAdi(col) { return table.tHead.rows[0].querySelector(`th[data-col="${col}"]`)?.childNodes[0]?.textContent.trim() || col; }
-    function filtreUygula() {
+    function filtreUygula(canli) {
         let say = 0;
         body.querySelectorAll('tr').forEach(row => {
             let gorunur = true;
@@ -975,7 +992,7 @@
             });
         }
         const gorunen = body.querySelector('tr:not([hidden])');
-        if (selectedCell && selectedCell.parentElement.hidden && gorunen) selectCell(gorHuc(gorunen)[gorHuc(selectedCell.parentElement).indexOf(selectedCell)] || ilkHucre(gorunen));
+        if (canli !== true && selectedCell && selectedCell.parentElement.hidden && gorunen) selectCell(gorHuc(gorunen)[gorHuc(selectedCell.parentElement).indexOf(selectedCell)] || ilkHucre(gorunen));
     }
     let bulSutun = 'parti_no';
     function bulAc() {
@@ -1314,4 +1331,27 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     window.addEventListener('resize', fitPage);
     window.addEventListener('load', fitPage);
     wrap.addEventListener('click', () => wrap.focus({ preventScroll: true }));
+
+    // v707: SEBO'dan / başka kullanıcıdan gelen değişiklik kendiliğinden listeye düşer (assets/canli-liste.js).
+    // Düzelt ya da Sil penceresinde açık satıra dokunulmaz: eski izle kaydedilirse sunucu "fiş değişti" der, değişiklik ezilmez.
+    window.canliListe?.({
+        body, baslik: table.tHead.rows[0], satir: 'tr', iz: page.dataset.canliIz, anahtar: tr => tr.dataset.id,
+        sayac: () => islemSayaci,
+        mesgul: () => islemSuruyor > 0 || !!surukle || !!editor,
+        atla: tr => (tr === duzenlenen && (!!dialog?.open || pfMinimized)) || (tr === silHedef && !!silDialog?.open),
+        depo: page.dataset.canliDepo, durdu: setStatus,
+        uygulandi: s => {
+            const alt = document.getElementById('pfAlt'); if (alt && alt.innerHTML !== s.alt) alt.innerHTML = s.alt;
+            if (!s.eklenen && !s.silinen && !s.degisen.length) return;
+            toplamKirli();
+            filtreUygula(true);
+            // Seçili fiş listeden çıktıysa seçim BAŞKA satıra kaymaz: sıradaki düğme yanlış fişte çalışırdı
+            if (selectedCell && (!selectedCell.isConnected || selectedCell.parentElement.hidden)) {
+                selectedCell.classList.remove('pf-cell-selected'); selectedCell.parentElement?.classList.remove('pf-row-selected');
+                selectedCell = null;
+                setStatus('Seçili fiş listeden çıktı; yeniden satır seçin.');
+            }
+            refreshTotals();
+        },
+    });
 })();

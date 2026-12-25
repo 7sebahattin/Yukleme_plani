@@ -32,6 +32,10 @@ require_once __DIR__ . '/sebo_ek_ayna_core.php'; // Ek aynalar: çek · dövizli
 require_once __DIR__ . '/sebo_maliyet_core.php'; // Maliyet tanımları aynası (maliyet: reçeteler + ortak tanımlar + güncel fiyatlar)
 require_once __DIR__ . '/sebo_gonderim_core.php'; // Faz 3: SEBO'ya gönderim kuyruğu (gonderim_al · gonderim_rezerv · gonderim_sonuc)
 require_once __DIR__ . '/sebo_duzeltme_core.php'; // v701: SEBO'daki var olan kaydı düzeltme
+require_once __DIR__ . '/sebo_palet_duzelt_kuyruk.php'; // v705: Palet Fişleri'nde Düzelt / Sil → SEBO
+require_once __DIR__ . '/sebo_palet_yeni.php'; // v706: Palet Fişleri'nde Ekle / Çoğalt → SEBO
+require_once __DIR__ . '/sebo_kart_yaz.php'; // v710: cari ve stok kartları iki yönlü
+require_once __DIR__ . '/sebo_stok_giris.php'; // v712: Stok Giriş Fişleri iki yönlü
 require_once __DIR__ . '/sebo_yukleme_gonderim_core.php'; // araç yükleme gönderimi (taslak + hazırlık; kuyruk/köprü ucu sebo_gonderim_core ile ortak)
 
 const SEBO_KOPRU_GOVDE_AZAMI = 4_000_000;
@@ -276,6 +280,7 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
     $calis = ($r['durum_istek'] ?? 'dur') === 'calis';
     // Yüklenen palet fişi kilidi ara ara baştan eşitlenir (kaçan tetik olursa); kapalıysa hiçbir şey yapmaz, hata fırlatmaz.
     if ($calis && mt_rand(1, 20) === 1) sebo_ye_tetik($pdo);
+    if ($calis) sebo_sg_tetik($pdo);   // v712: eşlemesi beklenen stok giriş fişleri
     return [
         'komut'     => $calis ? 'calis' : 'dur',
         'tam_iste'  => $calis && (int)($r['tam_iste'] ?? 0) === 1,
@@ -362,7 +367,9 @@ function sebo_kart_satir_normal(string $tur, mixed $s): array
     if ($agirlik !== null && !is_numeric($agirlik)) throw new InvalidArgumentException('agirlik sayı olmalı.');
     $ek = [];
     if (isset($s['ek']) && is_array($s['ek'])) {
-        foreach (['grup_kodu' => 30, 'yabanci_adi' => 60, 'stok_ref' => 12, 'ozel_kodu' => 15] as $k => $uz) {
+        foreach (['grup_kodu' => 30, 'yabanci_adi' => 60, 'stok_ref' => 12, 'ozel_kodu' => 15,
+                  // Kart eşitleme alanları (ajan 1.19.0; 'tam' = bu alanların hepsi okundu, gelmeyen boştur)
+                  'tam' => 1, 'vtck' => 11, 'vergi_dairesi' => 30, 'gsm' => 15, 'e_posta' => 100, 'adres1' => 80, 'adres2' => 80, 'gtip' => 30, 'kdv' => 4, 'birim_ref' => 10] as $k => $uz) {
             if (isset($s['ek'][$k]) && is_scalar($s['ek'][$k]) && trim((string)$s['ek'][$k]) !== '') $ek[$k] = $metin($s['ek'][$k], $uz, $k);
         }
     }
@@ -393,12 +400,13 @@ function sebo_kopru_kartlar(PDO $pdo, array $veri): array
     foreach ($satirlar as $s) { $n = sebo_kart_satir_normal($tur, $s); $normal[$n['sebo_anahtar']] = $n; }
 
     $mevcut = [];
-    $st = $pdo->prepare('SELECT id, sebo_anahtar, ozet_hash, silindi FROM sebo_kartlar WHERE tur = ?');
+    $st = $pdo->prepare('SELECT id, sebo_anahtar, sebo_ref, ad, pasif, agirlik, ek, ozet_hash, silindi FROM sebo_kartlar WHERE tur = ?');
     $st->execute([$tur]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $mevcut[(string)$r['sebo_anahtar']] = $r;
 
     $simdi = date('Y-m-d H:i:s');
     $yeni = $degisen = $ayni = $silinen = 0;
+    $gelen = [];
     $pdo->beginTransaction();
     $ins = $pdo->prepare('INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad, tip, pasif, agirlik, ek, ozet_hash, silindi, ilk_gorulme, son_gorulme, updated_at)
                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)');
@@ -412,6 +420,7 @@ function sebo_kopru_kartlar(PDO $pdo, array $veri): array
         } elseif ((string)$m['ozet_hash'] !== $n['ozet_hash'] || (int)$m['silindi'] === 1) {
             $upd->execute([$n['sebo_ref'], $n['kod'], $n['ad'], $n['tip'], $n['pasif'], $n['agirlik'], $n['ek'], $n['ozet_hash'], $simdi, $simdi, (int)$m['id']]);
             $degisen++;
+            $gelen[] = [$m, $n];
         } else {
             $gor->execute([$simdi, (int)$m['id']]);
             $ayni++;
@@ -426,6 +435,7 @@ function sebo_kopru_kartlar(PDO $pdo, array $veri): array
     $toplam = (int)$pdo->query("SELECT COUNT(*) FROM sebo_kartlar WHERE silindi = 0 AND tur = " . $pdo->quote($tur))->fetchColumn();
     sebo_kopru_state_yaz($pdo, 'kart:' . $tur, $toplam, $tam, "yeni $yeni · değişen $degisen · aynı $ayni · silinen $silinen");
     $pdo->commit();
+    sebo_kart_gelen($pdo, $tur, $gelen);   // v710: eşli kartta SEBO'da değişen alan bizim karta (yalnız kart eşitlemesi açıksa; hata fırlatmaz)
     return ['tur' => $tur, 'yeni' => $yeni, 'degisen' => $degisen, 'ayni' => $ayni, 'silinen' => $silinen];
 }
 

@@ -87,7 +87,7 @@
 
     // ───────── ▸ alt palet listesi (tıklanınca istenir) ─────────
     const detayOnbellek = new Map();   // anahtar → html
-    const detayBekleyen = new Set();   // istek sürerken aynı satır ikinci kez istenmez
+    const detayBekleyen = new Map();   // anahtar → sürmekte olan istek (aynı satır ikinci kez istenmez; liste değişince eski yanıt atılır)
     function detaySatiri(row) { const n = row.nextElementSibling; return n && n.classList.contains('rec-detail-row') ? n : null; }
     async function detayAcKapa(row) {
         const btn = row.querySelector('.rec-exp-btn');
@@ -110,20 +110,23 @@
         if (td.dataset.dolu) return;
         if (detayOnbellek.has(anahtar)) { td.innerHTML = detayOnbellek.get(anahtar); td.dataset.dolu = '1'; window.tabloKartEtiketle?.(td); return; }
         if (detayBekleyen.has(anahtar)) return;
-        detayBekleyen.add(anahtar);
+        const istek = {};
+        detayBekleyen.set(anahtar, istek);
         td.innerHTML = '<span class="rec-detail-empty">Yükleniyor…</span>';
         try {
             const res = await fetch('records.php?detay=' + encodeURIComponent(anahtar), { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } });
             const r = await res.json().catch(() => null);
             if (!res.ok || !r || !r.ok) throw new Error((r && r.hata) || 'Alt liste alınamadı.');
+            if (detayBekleyen.get(anahtar) !== istek) return;
             detayOnbellek.set(anahtar, r.html);
             td.innerHTML = r.html; td.dataset.dolu = '1';
             window.tabloKartEtiketle?.(td);
         } catch (error) {
+            if (detayBekleyen.get(anahtar) !== istek) return;
             td.innerHTML = '';
             const s = document.createElement('span'); s.className = 'rec-detail-empty'; s.textContent = error.message + ' Yeniden denemek için ▸ düğmesini kapatıp açın.';
             td.appendChild(s);
-        } finally { detayBekleyen.delete(anahtar); }
+        } finally { if (detayBekleyen.get(anahtar) === istek) detayBekleyen.delete(anahtar); }
     }
 
     // ───────── Fare + klavye ─────────
@@ -187,7 +190,7 @@
     }
     const headers = document.getElementById('recHead');
     function sutunAdi(col) { return headers.querySelector(`th[data-col="${col}"]`)?.childNodes[0]?.textContent.trim() || col; }
-    function filtreUygula() {
+    function filtreUygula(canli) {
         let say = 0;
         anaSatirlar().forEach(row => {
             let gorunur = true;
@@ -215,7 +218,7 @@
             });
         }
         const gorunen = visibleRows()[0];
-        if (selectedCell && selectedCell.parentElement.hidden && gorunen) selectCell(gorHuc(gorunen)[gorHuc(selectedCell.parentElement).indexOf(selectedCell)] || ilkHucre(gorunen));
+        if (canli !== true && selectedCell && selectedCell.parentElement.hidden && gorunen) selectCell(gorHuc(gorunen)[gorHuc(selectedCell.parentElement).indexOf(selectedCell)] || ilkHucre(gorunen));
         refreshTotals();
     }
     let bulSutun = 'parti_no';
@@ -507,4 +510,27 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     window.addEventListener('resize', fitPage);
     window.addEventListener('load', fitPage);
     wrap.addEventListener('click', event => { if (!event.target.closest('a, button')) wrap.focus({ preventScroll: true }); });
+
+    // v707: SEBO'dan / başka kullanıcıdan gelen değişiklik kendiliğinden listeye düşer (assets/canli-liste.js).
+    window.canliListe?.({
+        body, baslik: headers, satir: 'tr.rec-main-row', iz: page.dataset.canliIz, anahtar: tr => tr.dataset.recordId,
+        sayac: () => 0, mesgul: () => !!surukle, atla: () => false,
+        depo: page.dataset.canliDepo, durdu: setStatus,
+        uygulandi: s => {
+            const alt = document.getElementById('recAlt'); if (alt && alt.innerHTML !== s.alt) alt.innerHTML = s.alt;
+            if (!s.eklenen && !s.silinen && !s.degisen.length) return;
+            detayOnbellek.clear();
+            s.degisen.forEach(row => {   // değişen satırın alt listesi yeniden istenir; açıksa hemen
+                const det = detaySatiri(row); if (!det) return;
+                const acik = !det.hidden; det.remove(); detayBekleyen.delete(row.dataset.recordId);
+                if (acik) detayAcKapa(row);
+            });
+            filtreUygula(true);
+            if (selectedCell && (!selectedCell.isConnected || selectedCell.parentElement.hidden)) {   // seçim başka satıra kaymaz
+                selectedCell.classList.remove('pf-cell-selected'); selectedCell.parentElement?.classList.remove('pf-row-selected');
+                selectedCell = null;
+                setStatus('Seçili satır listeden çıktı; yeniden satır seçin.');
+            }
+        },
+    });
 })();

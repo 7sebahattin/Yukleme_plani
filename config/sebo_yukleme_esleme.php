@@ -22,6 +22,7 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 
 const SEBO_YE_KILIT_TABLO = 'sebo_yukleme_kilit';
 
+require_once __DIR__ . '/sebo_yukleme_yeni.php';    // v708: bizde açılan araç yükleme fişi → SEBO
 require_once __DIR__ . '/sebo_yukleme_kayit.php';   // v686: SEBO araç yüklemesinin bizdeki başlık kaydı (sebo_yukleme_kayit)
 
 /** @return array<string,string> */
@@ -40,7 +41,7 @@ function sebo_ye_tablolar(): array
   KEY `idx_syk_yukleme` (`yukleme_sebo_ref`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
         'sebo_yukleme_kayit' => syk_ddl(),   // v686: Yükleme Planı düğmeleri (başlık kaydı ↔ SEBO REF)
-    ] + yy_tablolar();   // v693: bizde açılan araç yükleme fişi + bağlı palet fişleri
+    ] + sebo_py_tablolar() + sebo_yn_tablolar() + yy_tablolar();   // v693: bizde açılan araç yükleme fişi + bağlı palet fişleri
 }
 
 function sebo_ye_hazir(PDO $pdo): bool
@@ -120,6 +121,7 @@ function sebo_ye_olmasi_gereken(PDO $pdo): array
 function sebo_ye_kilit_esitle(PDO $pdo): ?array
 {
     if (!sebo_ye_hazir($pdo) || !sebo_ye_ekran_modu($pdo)) return null;
+    sebo_yn_devret($pdo);   // v708: bizde açılıp SEBO'ya yazılmış yükleme aynaya geldiyse kilitleri buradan yönetilir
     $olmali = sebo_ye_olmasi_gereken($pdo);
     $mevcut = [];
     foreach ($pdo->query('SELECT loading_record_id, palet_sebo_ref, yukleme_sebo_ref, onceki_durum, onceki_locked_at FROM sebo_yukleme_kilit')->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -349,10 +351,6 @@ function sebo_ye_plan_anahtarlari(PDO $pdo, int $limit, int $offset, callable $d
         SELECT 'R' AS k, r.id AS id, r.tarih AS t FROM loading_records r
             WHERE r.type = 'yukleme'" . ($rBas !== '' ? ' AND (r.tarih >= :rbas OR r.tarih IS NULL)' : '') . ' AND ' . yy_plan_kosul($pdo, 'r') . " $dR";
     $p = array_merge([':sbas' => $bas], $rBas !== '' ? [':rbas' => $rBas] : [], $pS, $pR);
-    $st = $pdo->prepare("SELECT COUNT(*) FROM ($birlesik) u");
-    foreach ($p as $k => $v) $st->bindValue($k, $v);
-    $st->execute();
-    $toplam = (int)$st->fetchColumn();
     $st = $pdo->prepare("SELECT k, id FROM ($birlesik) u ORDER BY COALESCE(t, '0000-00-00') DESC, k ASC, id DESC LIMIT :lim OFFSET :off");
     foreach ($p as $k => $v) $st->bindValue($k, $v);
     $st->bindValue(':lim', $limit, PDO::PARAM_INT);
@@ -360,6 +358,12 @@ function sebo_ye_plan_anahtarlari(PDO $pdo, int $limit, int $offset, callable $d
     $st->execute();
     $o = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[] = ['k' => (string)$r['k'], 'id' => (int)$r['id']];
+    // Son sayfa dolmadıysa toplam bellidir; aynı birleşik sorgu yalnız sayım için ikinci kez çalıştırılmaz.
+    if (count($o) < $limit && ($o || $offset === 0)) return ['anahtarlar' => $o, 'toplam' => $offset + count($o)];
+    $st = $pdo->prepare("SELECT COUNT(*) FROM ($birlesik) u");
+    foreach ($p as $k => $v) $st->bindValue($k, $v);
+    $st->execute();
+    $toplam = (int)$st->fetchColumn();
     return ['anahtarlar' => $o, 'toplam' => $toplam];
 }
 
@@ -373,7 +377,9 @@ function sebo_ye_plan_satirlari(PDO $pdo, array $refler): array
     $refler = array_values(array_unique(array_map('intval', $refler)));
     if (!$refler) return [];
     $ph = implode(',', array_fill(0, count($refler), '?'));
-    $st = $pdo->prepare("SELECT * FROM sebo_yukleme_fisleri WHERE sebo_ref IN ($ph)");
+    $st = $pdo->prepare("SELECT sebo_ref, tarih, belge_no, parti_no, cari_ref, palet, adet, darali, dara, safi, nakliyatci_ref, plaka, dorse, sofor,
+            aciklama, aciklama2, depo_ref, dov_ref, dov_kuru, ftr_ref, sube_ref, bek_ref, user_name, user_act, user_time, iptal, silindi
+        FROM sebo_yukleme_fisleri WHERE sebo_ref IN ($ph)");
     $st->execute($refler);
     $bas = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $b) $bas[(int)$b['sebo_ref']] = $b + ['satirlar' => [], 'sofor_tel' => '', 'sofor_not' => '', 'notlar' => ''];
@@ -387,7 +393,8 @@ function sebo_ye_plan_satirlari(PDO $pdo, array $refler): array
     // v701: siteden kaydedilip henüz SEBO'ya yazılmamış başlık düzeltmesi hemen görünür.
     require_once __DIR__ . '/sebo_duzeltme_core.php';
     if ($bas) sebo_duzeltme_bekleyen_uygula($pdo, SEBO_DUZELTME_YUKLEME, $bas);
-    $st = $pdo->prepare("SELECT d.*, p.belge_no AS pf_belge_no, bg.loading_record_id AS pf_bizde, bg.durum AS pf_bag_durum
+    $st = $pdo->prepare("SELECT d.sebo_ref, d.belge_ref, d.satir_no, d.stok_ref, d.ambalaj_ref, d.palet_ref, d.paletfisi_ref, d.adet, d.darali, d.dara, d.safi, d.aciklama,
+            p.belge_no AS pf_belge_no, bg.loading_record_id AS pf_bizde, bg.durum AS pf_bag_durum
         FROM sebo_yukleme_detaylari d
         LEFT JOIN sebo_palet_fisleri p ON p.sebo_ref = d.paletfisi_ref AND d.paletfisi_ref > 0
         LEFT JOIN sebo_palet_bag bg ON bg.sebo_ref = d.paletfisi_ref AND d.paletfisi_ref > 0
