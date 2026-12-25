@@ -58,7 +58,7 @@ ok('Sütun taşıma: yarı saydam hayalet başlık + bırakma çizgisi, yalnız 
 $kt = (string)file_get_contents(__DIR__ . '/../config/kullanici_tercih.php');
 ok('tercih: kullanıcı bazlı (user_id + anahtar) tablo, beyaz liste doğrulayıcı', str_contains($kt, 'PRIMARY KEY (`user_id`, `anahtar`)') && str_contains($kt, "if (\$anahtar === 'palet_fisleri.tablo')"));
 ok('tercih kaydı sayfada kullanıcı kimliğiyle + csrf kapısı içinde', str_contains($php, "kt_yaz(\$pdo, (int)(\$auth_user['id'] ?? 0), \$anahtar, \$deger)") && str_contains($php, "csrf_check(\$_POST['csrf']"));
-ok('tablo yoksa tarayıcıya (localStorage) düşer', str_contains($js, 'localStorage.setItem(YEREL_ANAHTAR') && str_contains($php, "'tercihSunucu' => kt_hazir(\$pdo)"));
+ok('tablo yoksa tarayıcıya (localStorage) düşer', str_contains($js, 'localStorage.setItem(YEREL_ANAHTAR') && str_contains($php, '$pf_tercih_sunucu = kt_hazir($pdo);') && str_contains($php, "'tercihSunucu' => \$pf_tercih_sunucu"));
 ok('tercih tablosu yalnız migrate.php kartından (ne=kullanici_tercih), sayfa tablo yaratmaz', str_contains((string)file_get_contents(__DIR__ . '/../migrate.php'), "'kullanici_tercih'") && !str_contains($php, 'CREATE TABLE'));
 // ── Bul penceresi + Ambalaj (v538) ──
 ok('Bul: Boşluk tuşu pencereyi açar (yazı alanında/düğmede/açık pencerede değil)', str_contains($js, "event.key !== ' '") && str_contains($js, "document.querySelector('dialog[open]')") && str_contains($js, 'input,select,textarea,button'));

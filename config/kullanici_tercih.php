@@ -91,6 +91,67 @@ function kt_oku(PDO $pdo, int $uid, string $anahtar): ?array
     }
 }
 
+/**
+ * v716: kayıtlı tablo tercihini sayfada VAR OLAN sütunlara uygular (assets/palet-fisleri.js siraUygula/gizli ile aynı kural).
+ * Kayıtlı sıra önce gelir, sonradan eklenen sütunlar sona varsayılan sırasıyla konur; hepsi gizliyse hiçbiri gizlenmez.
+ * @param list<string> $mevcut @return array{sira:list<string>,gizli:list<string>,genislik:array<string,int>}
+ */
+function kt_tablo_duzen(array $mevcut, ?array $tercih): array
+{
+    $sira = array_values(array_intersect($tercih['sira'] ?? [], $mevcut));
+    $gizli = array_values(array_intersect($tercih['gizli'] ?? [], $mevcut));
+    return [
+        'sira'     => array_merge($sira, array_values(array_diff($mevcut, $sira))),
+        'gizli'    => count($gizli) >= count($mevcut) ? [] : $gizli,
+        'genislik' => array_intersect_key($tercih['genislik'] ?? [], array_flip($mevcut)),
+    ];
+}
+
+/**
+ * v716: hazır tablo satırlarının hücrelerini (<td|th data-col="…">) verilen sıraya dizer; hücrelerin kendisi değişmez.
+ * Tek bir satır bile beklenen sütunlara uymazsa null döner (başlık ile gövde kaymasın diye çağıran hiçbirini değiştirmez).
+ * @param list<string> $mevcut HTML'deki sıra @param list<string> $sira istenen sıra
+ */
+function kt_satir_sirala(string $html, string $etiket, array $mevcut, array $sira): ?string
+{
+    if ($sira === $mevcut) return $html;
+    $satirlar = explode('</tr>', $html);
+    $son = array_pop($satirlar);
+    $n = count($mevcut);
+    foreach ($satirlar as $i => $satir) {
+        $bas = strpos($satir, '<' . $etiket);
+        if ($bas === false) return null;
+        $parca = explode('</' . $etiket . '>', substr($satir, $bas));
+        $kuyruk = array_pop($parca);
+        if (count($parca) !== $n) return null;
+        $hucre = [];
+        foreach ($parca as $j => $h) {
+            $h = ltrim($h);
+            if (!str_starts_with($h, '<' . $etiket) || !str_contains(substr($h, 0, (int)strpos($h, '>')), ' data-col="' . $mevcut[$j] . '"')) return null;
+            $hucre[$mevcut[$j]] = $h . '</' . $etiket . '>';
+        }
+        $yeni = '';
+        foreach ($sira as $c) { if (!isset($hucre[$c])) return null; $yeni .= $hucre[$c]; }
+        $satirlar[$i] = substr($satir, 0, $bas) . $yeni . $kuyruk;
+    }
+    return implode('</tr>', $satirlar) . ($satirlar ? '</tr>' : '') . $son;
+}
+
+/**
+ * v716: sütun genişliklerini satırlar okunmadan önce ayarlayan betik; </thead> etiketinin hemen ardına basılır.
+ * Kayıtlı genişlik aynen, kaydı olmayan sütun varsayılanla ve boş alanı dolduracak ölçekte gelir (JS'teki varsayilanGenislikler/genislikUygula aynası).
+ */
+function kt_genislik_betigi(string $tabloId, array $duzen, array $varsayilan): string
+{
+    $j = static fn(array $d): string => (string)json_encode((object)$d, JSON_HEX_TAG | JSON_HEX_AMP);
+    return "<script>(function(t,g,v,z){if(!t)return;try{var a=Array.from(t.tHead.rows[0].children).filter(function(h){return !z[h.dataset.col];}),s=0,n=0;"
+        . "a.forEach(function(h){s+=v[h.dataset.col]||120;});"
+        . "var o=Math.max(1,(t.parentNode.clientWidth-24)/s);"
+        . "a.forEach(function(h){var c=h.dataset.col,w=g[c]||Math.round((v[c]||120)*o);h.style.width=h.style.minWidth=h.style.maxWidth=w+'px';n+=w;});"
+        . "t.style.width=n+'px';}catch(e){}})(document.getElementById('" . preg_replace('/[^A-Za-z0-9_-]/', '', $tabloId) . "'),"
+        . $j($duzen['genislik']) . ',' . $j($varsayilan) . ',' . $j(array_fill_keys($duzen['gizli'], 1)) . ');</script>';
+}
+
 /** Kayıtlı tercihi siler (varsayılana döner). Yalnız beyaz listedeki anahtarlar. @return bool başarılı mı (kayıt yoksa da true) */
 function kt_sil(PDO $pdo, int $uid, string $anahtar): bool
 {
