@@ -256,6 +256,13 @@ ok('plan anahtarları: iptal/silinen yok, palet fişi kaydı yok, tarih sırası
 $_ids = array_column(sebo_ye_plan_anahtarlari($db, 50, 0, $kisitsiz, '2026-11-10')['anahtarlar'], 'id');
 ok('plan anahtarları: başlangıç tarihi SEBO dışı tarihli planları süzer, tarihsizi bırakır', !in_array($eskiId, $_ids, true) && in_array($tarihsizId, $_ids, true), json_encode($_ids));
 ok('plan anahtarları: sayfalama', count(sebo_ye_plan_anahtarlari($db, 1, 1, $kisitsiz)['anahtarlar']) === 1 && sebo_ye_plan_anahtarlari($db, 1, 1, $kisitsiz)['anahtarlar'][0]['id'] === $eskiId);
+$_tam = sebo_ye_plan_anahtarlari($db, 1000, 0, $kisitsiz);
+$_tutar = $_tam['toplam'] === count($_tam['anahtarlar']) && $_tam['toplam'] >= 2;   // perf: dolmayan sayfada toplam ayrıca sayılmaz, sonuç aynı kalmalı
+for ($_l = 1; $_l <= $_tam['toplam'] + 1; $_l++) for ($_o = 0; $_o <= $_tam['toplam'] + 2; $_o++) {
+    $_s = sebo_ye_plan_anahtarlari($db, $_l, $_o, $kisitsiz);
+    $_tutar = $_tutar && $_s['toplam'] === $_tam['toplam'] && $_s['anahtarlar'] === array_slice($_tam['anahtarlar'], $_o, $_l);
+}
+ok('plan anahtarları: her sayfa boyu ve başlangıçta toplam aynı', $_tutar);
 $depoKisit = static fn(string $hedef): callable => static fn(string $a, string $pfx): array => [" AND {$a}.id = {$pfx}0 ", [$pfx . '0' => $hedef]];
 $an = sebo_ye_plan_anahtarlari($db, 50, 0, $depoKisit((string)$r1));
 ok('depo kısıtı: paleti kullanıcının deposundaki SEBO yüklemesi görünür, diğerleri görünmez', $an['toplam'] === 1 && $an['anahtarlar'][0] === ['k' => 'S', 'id' => 904]);
