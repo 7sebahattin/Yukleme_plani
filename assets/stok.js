@@ -700,7 +700,7 @@
                     var j = s.j;
                     if (j && j.ok) {
                         f.dataset.bitti = '1'; fisDegistiBayrak = false;
-                        var msg = (j.tekrar ? 'Fiş zaten kaydedilmişti' : 'Fiş kaydedildi') + (j.fis_no ? ' · ' + j.fis_no : '') + (j.uyari ? ' — ' + j.uyari : '');
+                        var msg = (j.tekrar ? 'Fiş zaten kaydedilmişti' : f.elements.islem.value === 'fis_duzelt' ? 'Fiş güncellendi' : 'Fiş kaydedildi') + (j.fis_no ? ' · ' + j.fis_no : '') + (j.uyari ? ' — ' + j.uyari : '');
                         yenileToastla(msg, j.yonlendir);
                         return;
                     }
@@ -759,7 +759,7 @@
         pbGuncelle();
         if (tur === 'cikis' && f.elements.cari_id) f.classList.toggle('st-form--fiyatsiz', !f.elements.cari_id.value);
         hepsi();
-        if (masaustu() || /[?&](yeni|kopya)=/.test(location.search)) {
+        if (masaustu() || /[?&](yeni|kopya|duzelt)=/.test(location.search)) {
             var ilkBos = satirlar().filter(function (x) { return !satirDolu(x); })[0];
             setTimeout(function () { var o = ilkBos ? $('.st-kart-ara', ilkBos) : $('[name="tarih"]', f); if (o && masaustu()) o.focus(); }, 30);
         }

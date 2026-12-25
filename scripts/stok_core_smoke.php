@@ -401,6 +401,28 @@ ok('cari satış: borc_dekont (yön B) 200 + KDV %1 = 202,00; defter değeri ORT
     && cari_kurus($db->query('SELECT deger FROM stok_hareketler WHERE fis_id = ' . (int)$r['id'])->fetchColumn()) !== -20000);
 $r = cari_hareket_iptal($db, (int)$ch['id'], 'Cariden iptal', 1);
 ok('cari_hareket_iptal kaynaklı satırı reddeder (kaynakli; "stok fişinden" ipucu)', !$r['ok'] && ($r['kod'] ?? '') === 'kaynakli' && str_contains($r['hata'], 'stok fişinden'));
+$dz = static fn(int $id, array $s, array $ek = []): array => stok_fis_duzelt($db, $id, stok_t_fis_istek('giris', 'Merkez Depo', $s, $ek + ['neden_id' => (string)$ALIS, 'cari_id' => (string)$CR, 'evrak_no' => 'FTR-9', 'istek_anahtari' => bin2hex(random_bytes(12))]), 1);
+$bk0 = cari_bakiye($db, $CR)['TRY']['bakiye']; $stokA = stok_fis_bakiyeler($db, [[$A, 'Merkez Depo']]);
+$n0 = say('stok_fisler'); $h0 = say('stok_hareketler');
+$r = $dz($FCR, [[$A, '80', '2,50']]);
+$eskiF = stok_fis_ham($db, $FCR); $yeniF = stok_fis_ham($db, (int)($r['id'] ?? 0));
+ok('v715 düzelt: yeni sürüm aynı numarayla, eski sürüm iptal + günceline bağlı', $r['ok'] && $r['eski_id'] === $FCR && $yeniF['fis_no'] === $fh['fis_no'] && $yeniF['durum'] === 'gecerli' && $eskiF['durum'] === 'iptal'
+    && $eskiF['iptal_neden'] === STOK_FIS_DUZELTILDI && stok_fis_guncel_id($db, $eskiF) === (int)$r['id'] && say('stok_fisler') === $n0 + 1, json_encode($r, JSON_UNESCAPED_UNICODE));
+ok('v715 düzelt: cari ve stok yeni hâle göre; defter yalnız eklendi', cari_bakiye($db, $CR)['TRY']['bakiye'] - $bk0 === 27010 - 20200 && array_values(stok_fis_bakiyeler($db, [[$A, 'Merkez Depo']]))[0] - array_values($stokA)[0] === -20000 && say('stok_hareketler') === $h0 + 3
+    && cari_hareket_oku($db, (int)$ch['id'])['durum'] === 'iptal', json_encode([$bk0, cari_bakiye($db, $CR)], JSON_UNESCAPED_UNICODE));
+$n1 = say('stok_fisler'); $h1 = say('stok_hareketler');
+ok('v715 düzelt: hatalı form hiçbir şey yazmaz (eski fiş geçerli kalır)', !$dz((int)$r['id'], [[$A, '0', '2,50']])['ok'] && stok_fis_ham($db, (int)$r['id'])['durum'] === 'gecerli' && say('stok_fisler') === $n1);
+ok('v715 düzelt: iptal sürüm yeniden düzeltilemez', ($dz($FCR, [[$A, '80', '2,50']])['kod'] ?? '') === 'zaten_iptal' && say('stok_fisler') === $n1);
+$g1 = $fis('giris', 'Merkez Depo', [[$Bk, '50', '1,00']], ['neden_id' => (string)$ALIS]);
+$once = array_values(stok_fis_bakiyeler($db, [[$Bk, 'Merkez Depo']]))[0];
+$cik = $fis('cikis', 'Merkez Depo', [[$Bk, (string)intdiv($once, 1000)]], ['neden_id' => (string)$SATIS]);
+$az = $dz((int)$g1['id'], [[$Bk, '10', '1,00']], ['cari_id' => '']);
+ok('v715 düzelt: çıkışı yapılmış malı azaltmak eksiye düşürecekse sorulur, hiçbir şey yazılmaz', $g1['ok'] && $cik['ok'] && !$az['ok'] && $az['kod'] === 'yetersiz_stok' && $az['eksikler'][0]['eksik_milli'] === 40000 && stok_fis_ham($db, (int)$g1['id'])['durum'] === 'gecerli', json_encode([$once, $cik, $az], JSON_UNESCAPED_UNICODE));
+$az = $dz((int)$g1['id'], [[$Bk, '10', '1,00']], ['cari_id' => '', 'eksiye_izin' => '1']);
+ok('v715 düzelt: "yine de kaydet" ile yazılır, uyarı döner', $az['ok'] && !empty($az['uyari']), json_encode($az, JSON_UNESCAPED_UNICODE));
+stok_fis_iptal($db, (int)$cik['id'], 'deneme bitti', 1); stok_fis_iptal($db, (int)$az['id'], 'deneme bitti', 1);
+$geri = $dz((int)$r['id'], [[$A, '100', '2,50'], [$Bk, '20', '1,00']]);
+$FCR = (int)$geri['id']; $ch = cari_hareket_oku($db, (int)stok_fis_ham($db, $FCR)['cari_hareket_id']);
 $r = stok_fis_iptal($db, $FCR, 'Fatura hatalı', 1);
 ok('stok fişi iptali bağlı cari hareketini iptal eder (cari_kaynakli_iptal), bakiye geri döner', $r['ok'] && cari_hareket_oku($db, (int)$ch['id'])['durum'] === 'iptal' && $r['cari_iptal'] === [(int)$ch['id']]
     && cari_bakiye($db, $CR)['TRY']['bakiye'] === 20200);

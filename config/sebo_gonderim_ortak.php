@@ -611,9 +611,44 @@ const SEBO_STOK_GIRIS_SATIR = [
     'burut_tutar' => ['BURUT_TUTAR', 4], 'net_tutar' => ['NET_TUTAR', 4], 'parti_no' => ['PARTI_NO', null], 'aciklama' => ['ACIKLAMA', null],
 ];
 
+/** Fişin SEBO'dan okunan hâli → karşılaştırılacak alanlar (düzeltme yükündeki `eski`). @return array{fis:array<string,string|int>,satirlar:list<array<string,string|int>>} */
+function sebo_stok_fis_eski(array $baslikTanim, array $satirTanim, mixed $eski): array
+{
+    if (!is_array($eski) || !is_array($eski['fis'] ?? null) || !is_array($eski['satirlar'] ?? null) || !array_is_list($eski['satirlar']) || count($eski['satirlar']) > 1000) throw new InvalidArgumentException('Düzeltilecek fişin eski hâli yok.');
+    $al = static function (array $tanim, mixed $r): array {
+        if (!is_array($r)) throw new InvalidArgumentException('Düzeltilecek fişin eski hâli bozuk.');
+        $o = [];
+        foreach ($tanim as $k => [, $ond]) {
+            $v = $r[$k] ?? null;
+            if ($v !== null && !is_scalar($v)) throw new InvalidArgumentException('Düzeltilecek fişin eski hâli bozuk.');
+            $o[$k] = $ond !== null ? number_format((float)$v, $ond, '.', '')
+                : (str_ends_with($k, '_ref') || $k === 'satir_no' || $k === 'kdv_orani' ? (int)$v : ($k === 'tarih' ? substr((string)$v, 0, 10) : trim((string)$v)));
+        }
+        return $o;
+    };
+    return ['fis' => $al($baslikTanim, $eski['fis']), 'satirlar' => array_map(static fn(mixed $r): array => $al($satirTanim, $r), $eski['satirlar'])];
+}
+
+/** Yükün hedefi: yeni fişte −bizdeki fiş id + sayaç bilgisi, düzeltmede SEBO REF + belge no + `eski`. @return array<string,mixed> */
+function sebo_stok_fis_kimlik_dogrula(array $yuk, array $baslikTanim, array $satirTanim): array
+{
+    $hedef = $yuk['hedef_ref'] ?? null;
+    if ($yuk['islem'] === 'duzelt') {
+        $bn = $yuk['belge_no'] ?? null;
+        if (!is_int($bn) || $bn <= 0 || $bn > SEBO_YAZMA_SINIR['belge_no_azami']) throw new InvalidArgumentException('Geçersiz belge no.');
+        return ['hedef_ref' => (int)sebo_duzeltme_deger('hedef_ref', ['ref', 0], $hedef), 'belge_no' => $bn, 'eski' => sebo_stok_fis_eski($baslikTanim, $satirTanim, $yuk['eski'] ?? null)];
+    }
+    if (!is_int($hedef) || $hedef >= 0 || $hedef < -2147483647) throw new InvalidArgumentException('Geçersiz fiş kimliği.');
+    $act = (string)($yuk['user_act'] ?? ''); $kapsam = (string)($yuk['belge_kapsam'] ?? 'sube');
+    if (!in_array($act, SEBO_YAZMA_USER_ACT_IZINLI, true)) throw new InvalidArgumentException('SEBO işlem adı (USER_ACT) izinli değil.');
+    if (!in_array($kapsam, SEBO_YAZMA_BELGE_KAPSAM, true)) throw new InvalidArgumentException('Geçersiz belge no kapsamı.');
+    return ['hedef_ref' => $hedef, 'user_act' => $act, 'belge_kapsam' => $kapsam];
+}
+
 /**
  * Stok giriş fişi yükü.
  *  ekle : ['islem' => 'ekle', 'hedef_ref' => −bizdeki fiş id, 'user_name', 'user_act', 'belge_kapsam', 'fis' => [SEBO_STOK_GIRIS_BASLIK], 'satirlar' => [[SEBO_STOK_GIRIS_SATIR], …]]
+ *  duzelt: ['islem' => 'duzelt', 'hedef_ref' => SEBO REF, 'belge_no', 'user_name', 'eski' => ['fis', 'satirlar'], 'fis', 'satirlar'] — `eski` = düzeltmenin dayandığı SEBO hâli
  *  iptal: ['islem' => 'iptal', 'hedef_ref' => SEBO REF, 'belge_no', 'user_name', 'cari_ref', 'fatura_toplami', 'satir_say', 'neden']
  * Tutarlar 4 ondalıklı metindir; satır ve başlık toplamları birbirini tutmazsa yük reddedilir. degisen yalnız ortak kuyruk kodu için boş durur.
  * @return array<string,mixed>
@@ -621,7 +656,7 @@ const SEBO_STOK_GIRIS_SATIR = [
 function sebo_stok_giris_yuk_dogrula(mixed $yuk): array
 {
     $islem = is_array($yuk) ? ($yuk['islem'] ?? '') : '';
-    if ($islem !== 'ekle' && $islem !== 'iptal') throw new InvalidArgumentException('Stok giriş yükü boş ya da bozuk.');
+    if (!in_array($islem, ['ekle', 'duzelt', 'iptal'], true)) throw new InvalidArgumentException('Stok giriş yükü boş ya da bozuk.');
     $S = SEBO_STOK_GIRIS_SINIR;
     $ref = static fn(mixed $v, string $ad): int => (int)sebo_duzeltme_deger($ad, ['ref', 0], $v);
     $metin = static fn(mixed $v, string $ad, int $uz): string => (string)sebo_duzeltme_deger($ad, ['metin', $uz], $v);
@@ -643,10 +678,7 @@ function sebo_stok_giris_yuk_dogrula(mixed $yuk): array
             'fatura_toplami' => $sayi($yuk['fatura_toplami'] ?? null, 'fatura_toplami', 4, $S['tutar_azami']), 'satir_say' => $say, 'neden' => $metin($yuk['neden'] ?? '', 'neden', $S['neden']), 'degisen' => []];
     }
 
-    if (!is_int($hedef) || $hedef >= 0 || $hedef < -2147483647) throw new InvalidArgumentException('Geçersiz fiş kimliği.');
-    $act = (string)($yuk['user_act'] ?? ''); $kapsam = (string)($yuk['belge_kapsam'] ?? 'sube');
-    if (!in_array($act, SEBO_YAZMA_USER_ACT_IZINLI, true)) throw new InvalidArgumentException('SEBO işlem adı (USER_ACT) izinli değil.');
-    if (!in_array($kapsam, SEBO_YAZMA_BELGE_KAPSAM, true)) throw new InvalidArgumentException('Geçersiz belge no kapsamı.');
+    $kimlik = sebo_stok_fis_kimlik_dogrula($yuk, SEBO_STOK_GIRIS_BASLIK, SEBO_STOK_GIRIS_SATIR);
     $f = $yuk['fis'] ?? null; $satirlar = $yuk['satirlar'] ?? null;
     if (!is_array($f) || !is_array($satirlar) || !$satirlar || !array_is_list($satirlar) || count($satirlar) > $S['detay_azami']) throw new InvalidArgumentException('Fişin satırı yok ya da çok fazla.');
     $fis = ['tarih' => sebo_duzeltme_deger('tarih', ['tarih', 0], $f['tarih'] ?? null)];
@@ -676,7 +708,8 @@ function sebo_stok_giris_yuk_dogrula(mixed $yuk): array
         || !$tut($T['net_tutar'], (float)$fis['fatura_toplami']) || !$tut((float)$fis['ara_toplam'] + (float)$fis['kdv_toplami'], (float)$fis['fatura_toplami'])) {
         throw new InvalidArgumentException('Fiş toplamı satırlarla tutmuyor.');
     }
-    return ['islem' => 'ekle', 'hedef_ref' => $hedef, 'user_name' => $kul, 'user_act' => $act, 'belge_kapsam' => $kapsam, 'fis' => $fis, 'satirlar' => $o, 'degisen' => []];
+    if ($islem === 'duzelt' && $fis['sube_ref'] !== $kimlik['eski']['fis']['sube_ref']) throw new InvalidArgumentException('Var olan fişin şubesi değiştirilemez.');
+    return ['islem' => $islem, 'user_name' => $kul, 'fis' => $fis, 'satirlar' => $o, 'degisen' => []] + $kimlik;
 }
 
 /**
@@ -701,11 +734,12 @@ function sebo_stok_fis_farklar(array $baslikTanim, array $satirTanim, array $yuk
     if ($yuk['islem'] === 'iptal') return array_merge($iptal ? [] : ['fiş iptal edilmemiş'], $satirlar ? ['iptal edilen fişin satırları kaldı'] : []);
     if ($iptal) return ['fiş SEBO\'da iptal'];
     $f = [];
-    $bak = static function (array $tanim, array $istenen, array $okunan, string $on) use (&$f): void {
+    $duz = static fn(mixed $v): string => trim((string)preg_replace('/\s+/u', ' ', (string)$v));
+    $bak = static function (array $tanim, array $istenen, array $okunan, string $on) use (&$f, $duz): void {
         foreach ($tanim as $k => [$kol, $ond]) {
             $v = $okunan[$kol] ?? null;
             $esit = $ond !== null ? abs((float)$v - (float)$istenen[$k]) < 0.00005
-                : (is_int($istenen[$k]) ? (int)$v === $istenen[$k] : ($k === 'tarih' ? substr((string)$v, 0, 10) : trim((string)$v)) === $istenen[$k]);
+                : (is_int($istenen[$k]) ? (int)$v === $istenen[$k] : ($k === 'tarih' ? substr((string)$v, 0, 10) === $istenen[$k] : $duz($v) === $duz($istenen[$k])));
             if (!$esit) $f[] = $on . $kol;
         }
     };
@@ -726,13 +760,14 @@ const SEBO_TRANSFER_SATIR = ['satir_no' => ['SATIR_NO', null], 'stok_ref' => ['S
 /**
  * Transfer fişi yükü (sınırlar SEBO_STOK_GIRIS_SINIR ile aynı kolon boylarıdır).
  *  ekle : ['islem' => 'ekle', 'hedef_ref' => −bizdeki fiş id, 'user_name', 'user_act', 'belge_kapsam', 'fis' => [SEBO_TRANSFER_BASLIK], 'satirlar' => [[SEBO_TRANSFER_SATIR], …]]
+ *  duzelt: ['islem' => 'duzelt', 'hedef_ref' => SEBO REF, 'belge_no', 'user_name', 'eski' => ['fis', 'satirlar'], 'fis', 'satirlar'] — `eski` = düzeltmenin dayandığı SEBO hâli
  *  iptal: ['islem' => 'iptal', 'hedef_ref' => SEBO REF, 'belge_no', 'user_name', 'gonderen_depo_ref', 'alan_depo_ref', 'satir_say', 'neden']
  * @return array<string,mixed>
  */
 function sebo_transfer_yuk_dogrula(mixed $yuk): array
 {
     $islem = is_array($yuk) ? ($yuk['islem'] ?? '') : '';
-    if ($islem !== 'ekle' && $islem !== 'iptal') throw new InvalidArgumentException('Transfer yükü boş ya da bozuk.');
+    if (!in_array($islem, ['ekle', 'duzelt', 'iptal'], true)) throw new InvalidArgumentException('Transfer yükü boş ya da bozuk.');
     $S = SEBO_STOK_GIRIS_SINIR;
     $ref = static fn(mixed $v, string $ad): int => (int)sebo_duzeltme_deger($ad, ['ref', 0], $v);
     $metin = static fn(mixed $v, string $ad, int $uz): string => (string)sebo_duzeltme_deger($ad, ['metin', $uz], $v);
@@ -748,10 +783,7 @@ function sebo_transfer_yuk_dogrula(mixed $yuk): array
             'alan_depo_ref' => $ref($yuk['alan_depo_ref'] ?? null, 'alan_depo_ref'), 'satir_say' => $say, 'neden' => $metin($yuk['neden'] ?? '', 'neden', $S['neden']), 'degisen' => []];
     }
 
-    if (!is_int($hedef) || $hedef >= 0 || $hedef < -2147483647) throw new InvalidArgumentException('Geçersiz fiş kimliği.');
-    $act = (string)($yuk['user_act'] ?? ''); $kapsam = (string)($yuk['belge_kapsam'] ?? 'sube');
-    if (!in_array($act, SEBO_YAZMA_USER_ACT_IZINLI, true)) throw new InvalidArgumentException('SEBO işlem adı (USER_ACT) izinli değil.');
-    if (!in_array($kapsam, SEBO_YAZMA_BELGE_KAPSAM, true)) throw new InvalidArgumentException('Geçersiz belge no kapsamı.');
+    $kimlik = sebo_stok_fis_kimlik_dogrula($yuk, SEBO_TRANSFER_BASLIK, SEBO_TRANSFER_SATIR);
     $f = $yuk['fis'] ?? null; $satirlar = $yuk['satirlar'] ?? null;
     if (!is_array($f) || !is_array($satirlar) || !$satirlar || !array_is_list($satirlar) || count($satirlar) > $S['detay_azami']) throw new InvalidArgumentException('Fişin satırı yok ya da çok fazla.');
     $fis = ['tarih' => sebo_duzeltme_deger('tarih', ['tarih', 0], $f['tarih'] ?? null)];
@@ -767,7 +799,8 @@ function sebo_transfer_yuk_dogrula(mixed $yuk): array
         $o[] = ['satir_no' => $n, 'stok_ref' => $ref($s['stok_ref'] ?? null, "satır $n stok_ref"), 'miktar' => number_format(round((float)$mik, 2), 2, '.', ''),
             'parti_no' => $metin($s['parti_no'] ?? '', "satır $n parti no", $S['satir_parti_no']), 'aciklama' => $metin($s['aciklama'] ?? '', "satır $n açıklama", $S['satir_aciklama'])];
     }
-    return ['islem' => 'ekle', 'hedef_ref' => $hedef, 'user_name' => $kul, 'user_act' => $act, 'belge_kapsam' => $kapsam, 'fis' => $fis, 'satirlar' => $o, 'degisen' => []];
+    if ($islem === 'duzelt' && $fis['sube_ref'] !== $kimlik['eski']['fis']['sube_ref']) throw new InvalidArgumentException('Var olan fişin şubesi değiştirilemez.');
+    return ['islem' => $islem, 'user_name' => $kul, 'fis' => $fis, 'satirlar' => $o, 'degisen' => []] + $kimlik;
 }
 
 /**
