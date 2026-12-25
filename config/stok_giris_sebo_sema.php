@@ -36,7 +36,8 @@ function stok_giris_sebo_tablolar(): array
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC";
     return ['sebo_stok_giris_bag' => $ddl('sebo_stok_giris_bag', 'sebosgb'), 'sebo_transfer_bag' => $ddl('sebo_transfer_bag', 'sebotrb'),
         'sebo_kasa_bag' => $ddl('sebo_kasa_bag', 'sebokab'),
-        'sebo_dovizli_bag' => $ddl('sebo_dovizli_bag', 'sebodcb'), 'sebo_dekont_bag' => $ddl('sebo_dekont_bag', 'sebocdb')];
+        'sebo_dovizli_bag' => $ddl('sebo_dovizli_bag', 'sebodcb'), 'sebo_dekont_bag' => $ddl('sebo_dekont_bag', 'sebocdb'),
+        'sebo_cek_bag' => $ddl('sebo_cek_bag', 'sebockb')];
 }
 
 /** Sorgu çalışıyor mu? (olumlu sonuç PDO başına önbellekte → migrasyondan sonra sayfa hemen görür) */

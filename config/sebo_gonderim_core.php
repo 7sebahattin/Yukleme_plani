@@ -143,7 +143,7 @@ function sebo_gonderim_ayar_can(): bool
 function sebo_gonderim_ayar_varsayilan(): array
 {
     return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0', 'palet_oto' => '0', 'yukleme_oto' => '0', 'kart_oto' => '0', 'stok_giris_oto' => '0', 'stok_giris_bas' => '', 'transfer_oto' => '0', 'transfer_bas' => '',
-        'kasa_oto' => '0', 'kasa_bas' => '', 'kasa_esleme' => '', 'kasa_tip' => '1', 'dovizli_oto' => '0', 'dovizli_bas' => '', 'dekont_oto' => '0', 'dekont_bas' => ''];
+        'kasa_oto' => '0', 'kasa_bas' => '', 'kasa_esleme' => '', 'kasa_tip' => '1', 'dovizli_oto' => '0', 'dovizli_bas' => '', 'dekont_oto' => '0', 'dekont_bas' => '', 'cek_oto' => '0', 'cek_bas' => ''];
 }
 
 /**
@@ -230,6 +230,12 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
             throw new InvalidArgumentException(mb_convert_case(mb_substr($ad, 0, 1), MB_CASE_TITLE) . mb_substr($ad, 1) . ' eşitlemesi için «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli ve eşitleme başlangıç tarihi yazılmalı.');
         }
     }
+    if (array_key_exists('cek_bas', $g)) {   // çek: yalnız SEBO → biz (SEBO'ya yazmaz; düzeltme anahtarı istemez)
+        $yeni['cek_bas'] = trim((string)$g['cek_bas']);
+        if ($yeni['cek_bas'] !== '') sebo_duzeltme_deger('Çek eşitleme başlangıcı', ['tarih', 0], $yeni['cek_bas']);
+    }
+    if (array_key_exists('cek_oto', $g)) $yeni['cek_oto'] = ((string)$g['cek_oto'] === '1') ? '1' : '0';
+    if ($yeni['cek_oto'] === '1' && $yeni['cek_bas'] === '') throw new InvalidArgumentException('Çek eşitlemesi için başlangıç tarihi yazılmalı.');
     if ($yeni['kasa_oto'] === '1' && $yeni['kasa_esleme'] === '') throw new InvalidArgumentException('Kasa fişi eşitlemesi için en az bir SEBO kasasının karşılığı seçilmeli.');
     if (($yeni['acik'] === '1' || $yeni['yukleme_acik'] === '1' || $yeni['duzeltme_acik'] === '1') && $yeni['hedef_db'] === '') throw new InvalidArgumentException('Gönderimi açmadan önce hedef veritabanı adını yazın.');
     $simdi = date('Y-m-d H:i:s');

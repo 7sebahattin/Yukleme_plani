@@ -180,6 +180,7 @@ function sebo_kopru_ek_ayna_bitti(PDO $pdo, array $veri): array
         sebo_sg_satir_farklari($pdo, $m);   // başlık özeti satırları kapsamaz
         sebo_sg_tetik($pdo, $m);
     }
+    if ($modul === 'cek') { require_once __DIR__ . '/sebo_cek.php'; sebo_ck_tetik($pdo); }   // çek → bizim Çek (kapalıysa bir şey yapmaz)
     return ['silinen' => $silinen, 'okunan' => $sayi];
 }
 

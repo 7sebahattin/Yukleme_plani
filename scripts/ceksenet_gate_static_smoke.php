@@ -134,8 +134,8 @@ ok('core: para kuruş TAM SAYI — ortalama vade tam sayı aritmetiği (intdiv),
 
 echo "\n=== 5. Zorunlu imzalar ve yazma sırası ===\n";
 foreach ([
-    'function ceksenet_bordro_kaydet(PDO $pdo, array $g, int $uid): array',
-    'function ceksenet_islem_uygula(PDO $pdo, array $g, int $uid): array',
+    'function ceksenet_bordro_kaydet(PDO $pdo, array $g, int $uid, ?array $aktarim = null): array',
+    'function ceksenet_islem_uygula(PDO $pdo, array $g, int $uid, ?array $aktarim = null): array',
     'function ceksenet_hareket_iptal(PDO $pdo, int $hid, string $neden, int $uid): array',
     'function ceksenet_oku(PDO $pdo, int $id): ?array',
     'function ceksenet_listesi(PDO $pdo, string $sinif, array $f = [], int $limit = 100, int $offset = 0): array',
