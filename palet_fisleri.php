@@ -390,6 +390,14 @@ function pf_satir_json(array $y): array {
     ];
 }
 
+/** Palet, SEBO'ya henüz yazılmamış yeni fişe mi ait? (aynı kullanıcının bu fişteki işlemleri sırayla çalışmalı) */
+function pf_sebo_yazilmamis(PDO $pdo, int $id): bool {
+    if ($id <= 0 || !sebo_py_hazir($pdo)) return false;
+    $st = $pdo->prepare('SELECT loading_record_id FROM loading_pallets WHERE id = ?');
+    $st->execute([$id]);
+    return sebo_py_bekliyor(sebo_py_fis($pdo, (int)$st->fetchColumn()));
+}
+
 function pf_save_fields(int $id): void {
     pf_require_note_columns();
     $old = pf_get_row($id);
@@ -477,6 +485,9 @@ function pf_save_fields(int $id): void {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
     csrf_check($_POST['csrf'] ?? null);
+    // Oturum kilidi kayıt bitene kadar tutulmaz; aynı kullanıcının diğer istekleri beklemez. İstisna: SEBO'ya henüz yazılmamış yeni fiş (v706) —
+    // Güncelle sürerken pencere kapatılırsa gelen 'sebo_gonder' kaydın bitmesini beklemeli, yoksa kopyanın eski hâli SEBO'ya gider.
+    if (!pf_sebo_yazilmamis($pdo, (int)($_POST['id'] ?? 0))) session_write_close();
     try {
         $action = (string)$_POST['pf_action'];
         if ($action === 'create') {
@@ -651,6 +662,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['musteri_ara'])) {
     pf_json(['ok' => true, 'items' => $q === '' ? [] : palet_fisleri_musteri_listesi($pdo, 25, $q)]);
 }
 
+// Canlı yenileme (?canli=<iz>, 5 sn'de bir) yalnız satırları ister ve pf_canli_yanit() içinde biter: form listeleri, "son 3" önerileri ve
+// belge no tahmini ekranın ilk açılışında üretilir, bu istekte üretilmez. Satır sorgusu ve değişiklik izi aynıdır.
+$pf_canli_istek = $_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['canli']);
+if (!$pf_canli_istek) {
 // v685 (sahip isteği): Parti No'da geçmiş parti listesi önerilmez (yeni fiş benzersiz açılır, kopya eskisini taşır).
 $pf_fold = static function (string $s): string {
     static $map = ['İ'=>'i','I'=>'i','Ş'=>'s','Ğ'=>'g','Ü'=>'u','Ö'=>'o','Ç'=>'c','ı'=>'i','ş'=>'s','ğ'=>'g','ü'=>'u','ö'=>'o','ç'=>'c'];
@@ -692,6 +707,13 @@ $pf_son3_cek = static function (string $sql) use ($pdo): array {
         return [];
     }
 };
+// Müşteri / ürün "son 3": önce en yeni 500 kayda bakılır. Orada 3 farklı değer varsa sonuç kesindir (daha eski kayıtta kalan bir değerin
+// son id'si bu 500'den küçüktür); yoksa tüm geçmişi tarayan sorguya dönülür. Gruplama ikisinde de veritabanının harf düzeniyle yapılır.
+$pf_son3_metin = static function (string $kolon) use ($pf_son3_cek): array {
+    $kosul = "FROM loading_records WHERE type = 'yukleme' AND $kolon <> ''";
+    $son = $pf_son3_cek("SELECT $kolon FROM (SELECT id, $kolon $kosul ORDER BY id DESC LIMIT 500) s GROUP BY $kolon ORDER BY MAX(id) DESC LIMIT 3");
+    return count($son) >= 3 ? $son : $pf_son3_cek("SELECT $kolon $kosul GROUP BY $kolon ORDER BY MAX(id) DESC LIMIT 3");
+};
 // v612: öneriler yeni kayıt sisteminden — müşteri = cari kartları, ürün / palet / kasa = stok kartları (eski tanım tablosu OKUNMAZ).
 $PF_MUSTERI_LIMIT = 1000;
 $pf_palet_ham = palet_fisleri_ambalaj_listesi($pdo, 'palet');   // [id, name, unit=birim_dara_kg]
@@ -707,8 +729,8 @@ $pf_id_ad = static function (array $idler, array $liste): array {
 };
 $pf_palet_son3 = $ambalaj_aktif ? $pf_id_ad($pf_son3_cek("SELECT palet_stok_id FROM loading_pallets WHERE palet_stok_id > 0 GROUP BY palet_stok_id ORDER BY MAX(id) DESC LIMIT 3"), $pf_palet_ham) : [];
 $pf_kasa_son3  = $ambalaj_aktif ? $pf_id_ad($pf_son3_cek("SELECT kasa_stok_id FROM loading_pallets WHERE kasa_stok_id > 0 GROUP BY kasa_stok_id ORDER BY MAX(id) DESC LIMIT 3"), $pf_kasa_ham) : [];
-$pf_firma_son3 = $pf_son3_cek("SELECT firma FROM loading_records WHERE type = 'yukleme' AND firma <> '' GROUP BY firma ORDER BY MAX(id) DESC LIMIT 3");
-$pf_urun_son3  = $pf_son3_cek("SELECT urun FROM loading_records WHERE type = 'yukleme' AND urun <> '' GROUP BY urun ORDER BY MAX(id) DESC LIMIT 3");
+$pf_firma_son3 = $pf_son3_metin('firma');
+$pf_urun_son3  = $pf_son3_metin('urun');
 // B-28: 5000 satır peşin yüklenmez; yalnız en son kullanılan 3 müstahsil ön-öneri olarak gelir, istemci yazdıkça ?mustahsil_ara=... ile çeker.
 $pf_must_son3 = [];
 if ($mustahsil_aktif) {
@@ -730,6 +752,7 @@ $pf_listeler = [
     'mustahsil' => $pf_must_son3,
 ];
 $pf_sonraki_belge = pf_belge_etiket($pdo);   // v685: SEBO belge no tahmini (bizim kayıt sayacı yalnız arkada, bağlantılar için)
+}   // !$pf_canli_istek
 $desc1_sql = $has_aciklama1 ? 'p.aciklama1' : "'' AS aciklama1";
 $desc2_sql = $has_aciklama2 ? 'p.aciklama2' : "'' AS aciklama2";
 $must_sql = $has_mustahsil ? 'p.mustahsil_ad' : "'' AS mustahsil_ad";

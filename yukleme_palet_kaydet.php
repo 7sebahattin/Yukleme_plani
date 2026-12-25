@@ -21,6 +21,7 @@ $yanit = static function (int $kod, array $v): never {
 };
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $yanit(405, ['ok' => false, 'hata' => 'Yalnız kayıt isteği kabul edilir.']);
 csrf_check($_POST['csrf'] ?? null);
+session_write_close();   // oturum kilidi kayıt boyunca tutulmaz; set_flash() mesajı yazmak için oturumu kendisi yeniden açar
 
 $pdo = db();
 $id = (int)($_POST['id'] ?? 0);

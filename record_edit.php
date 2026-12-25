@@ -520,12 +520,11 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     $pallets = $st->fetchAll();
     }
 
-    $st_pm = db()->prepare("SELECT * FROM pallet_materials WHERE loading_pallet_id=:p");
-    foreach ($pallets as &$p) {
-        $st_pm->execute([':p' => $p['id']]);
-        $p['materials'] = $st_pm->fetchAll();
+    if (!$form_sebo) {   // ypsf_paletler() malzemeleri zaten getirir
+        $_malzemeler = syk_palet_malzemeleri(db(), array_column($pallets, 'id'), false);
+        foreach ($pallets as &$p) $p['materials'] = $_malzemeler[(int)$p['id']] ?? [];
+        unset($p);
     }
-    unset($p);
 }
 
 if ($form_syk) {

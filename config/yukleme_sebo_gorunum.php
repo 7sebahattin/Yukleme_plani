@@ -70,7 +70,7 @@ function ysg_yerel_paletler(PDO $pdo, array &$satirlar): void
         $satirlar[$i]['duzeltildi'] = '';
         if (($s['pf_bizde'] ?? null) !== null && (string)($s['pf_bag_durum'] ?? '') === 'eslesti') $fisler[(int)$s['paletfisi_ref']][] = $i;
     }
-    if (!$fisler || !function_exists('syk_kayit_paletleri')) return;
+    if (!$fisler || !function_exists('syk_karsilastirma_paletleri')) return;
     $ph = implode(',', array_fill(0, count($fisler), '?'));
     try {
         $st = $pdo->prepare("SELECT d.belge_ref, d.stok_ref, d.ambalaj_ref, d.adet, d.darali, d.dara, d.safi, f.palet_ref, b.loading_pallet_id, b.sira
@@ -82,7 +82,7 @@ function ysg_yerel_paletler(PDO $pdo, array &$satirlar): void
         $detay = [];
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $d) $detay[(int)$d['belge_ref']][] = $d;
         $yerel = [];
-        foreach (syk_kayit_paletleri($pdo, array_values(array_unique(array_map(static fn(array $l): int => (int)$satirlar[$l[0]]['pf_bizde'], $fisler)))) as $p) $yerel[(int)$p['id']] = $p;
+        foreach (syk_karsilastirma_paletleri($pdo, array_values(array_unique(array_map(static fn(array $l): int => (int)$satirlar[$l[0]]['pf_bizde'], $fisler)))) as $p) $yerel[(int)$p['id']] = $p;
         // Ürün adı farkı yalnız listeden başka bir ürün kartı seçildiyse düzeltmedir; kartın adı sonradan değiştiyse eski ad düzeltme sayılmaz.
         $kartAd = [];
         foreach (array_chunk(array_values(array_unique(array_filter(array_map(static fn(array $p): string => trim((string)($p['urun_cinsi'] ?? '')), $yerel)))), 500) as $adlar) {
@@ -136,7 +136,7 @@ function ysg_liste_uygula(PDO $pdo, array &$rows): void
     }
 }
 
-/** Tek satır: palet bağı + (düzeltilmişse) bizdeki değerler. $d = SEBO palet fişi satırı, $p = syk_kayit_paletleri() satırı. */
+/** Tek satır: palet bağı + (düzeltilmişse) bizdeki değerler. $d = SEBO palet fişi satırı, $p = syk_karsilastirma_paletleri() satırı. */
 function ysg_yerel_uygula(array &$s, array $d, array $p): void
 {
     $s['palet_id'] = (int)$p['id'];
