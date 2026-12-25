@@ -138,9 +138,10 @@ function sebo_sg_miktar(mixed $v): string
 
 /**
  * SEBO stok giriş fişini stok_fis_kaydet girdisine çevirir (transfer: sebo_tr_cevir).
+ * @param array<string,mixed>|null $eski bizdeki önceki sürüm (giriş nedeni SEBO'da yoktur, korunur)
  * @return array{0:array<string,mixed>,1:array<string,mixed>} [girdi, iç seçenekler] @throws InvalidArgumentException fişin neden açılamadığı
  */
-function sebo_sg_cevir(PDO $pdo, array $b, array $satirlar): array
+function sebo_sg_cevir(PDO $pdo, array $b, array $satirlar, ?array $eski): array
 {
     if (!$satirlar) throw new InvalidArgumentException('Fişin satırı yok.');
     if ((int)$b['iade'] === 1) throw new InvalidArgumentException('İade fişi; bizdeki stok giriş fişinde karşılığı yok.');
@@ -152,7 +153,9 @@ function sebo_sg_cevir(PDO $pdo, array $b, array $satirlar): array
     $bul = sebo_sg_kart_bul($pdo, ['cari' => [(string)(int)$b['cari_ref'] => true], 'sube' => [(string)(int)$b['sube_ref'] => true], 'stok' => $stokRef]);
     $cari = $bul('cari', (int)$b['cari_ref'], 'Cari');
     $sube = $bul('sube', (int)$b['sube_ref'], 'Şube');
-    $neden = (int)$pdo->query("SELECT id FROM stok_tanimlar WHERE tur = 'giris_neden' AND kod = 'alis' AND aktif = 1")->fetchColumn();
+    $st = $pdo->prepare("SELECT id FROM stok_tanimlar WHERE tur = 'giris_neden' AND aktif = 1 AND (kod = 'alis' OR id = ?) ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END LIMIT 1");
+    $st->execute([(int)($eski['neden_id'] ?? 0), (int)($eski['neden_id'] ?? 0)]);
+    $neden = (int)$st->fetchColumn();
     if ($neden <= 0) throw new InvalidArgumentException('Stok Tanımları\'nda "Alış" giriş nedeni pasif.');
     $birimler = $pdo->query('SELECT id, ana_birim FROM stok_kartlar')->fetchAll(PDO::FETCH_KEY_PAIR);
     $sayi = static fn(mixed $v, int $o): string => str_replace('.', ',', number_format((float)($v ?? 0), $o, '.', ''));
@@ -197,6 +200,7 @@ function sebo_sg_esitle(PDO $pdo, string $m, array $b): void
 {
     $ref = (int)$b['sebo_ref'];
     $bag = sebo_sg_bag_ac($pdo, $m, $ref);
+    if ($bag['durum'] === 'duzelt' && sebo_sg_acik_is($pdo, $m, (int)$bag['fis_id'], $ref) !== null) return;   // düzeltmemiz yolda: sonucu gelince bakılır
     $damga = ['ayna_hash' => (string)$b['ozet_hash'], 'ayna_silindi' => (int)$b['silindi'], 'belge_no' => $b['belge_no'] !== null ? (int)$b['belge_no'] : null];
     $eski = $bag['fis_id'] !== null ? stok_fis_ham($pdo, (int)$bag['fis_id']) : null;
     $canli = $eski !== null && $eski['durum'] === 'gecerli';
@@ -216,10 +220,10 @@ function sebo_sg_esitle(PDO $pdo, string $m, array $b): void
                 if ($eski !== null && !$canli && $bag['durum'] === 'esit' && $bag['icerik'] === $icerik) {
                     // Bizde iptal edildi (eşitleme kapalıyken), SEBO'da değişmedi: kendiliğinden geri açılmaz.
                 } else {
-                    [$g, $ic] = $m === 'transfer' ? sebo_tr_cevir($pdo, $b, $satirlar, $eski) : sebo_sg_cevir($pdo, $b, $satirlar);
+                    [$g, $ic] = $m === 'transfer' ? sebo_tr_cevir($pdo, $b, $satirlar, $eski) : sebo_sg_cevir($pdo, $b, $satirlar, $eski);
                     if ($canli) $kapa(STOK_FIS_ESKI_SURUM);
                     $surum = (int)$bag['surum'] + 1;
-                    $s = stok_fis_kaydet($pdo, $g + ['istek_anahtari' => SEBO_STOK_FIS[$m]['on'] . "$ref-$surum"], sebo_sg_yerel_kullanici($pdo, (string)$b['user_name']), null, $ic);
+                    $s = stok_fis_kaydet($pdo, $g + ['istek_anahtari' => SEBO_STOK_FIS[$m]['on'] . "$ref-$surum"], sebo_sg_yerel_kullanici($pdo, (string)$b['user_name']), null, $ic, $eski['fis_no'] ?? null);
                     if (empty($s['ok'])) throw new InvalidArgumentException((string)$s['hata']);
                     $damga += ['fis_id' => (int)$s['id'], 'surum' => $surum];
                 }
@@ -278,18 +282,14 @@ function sebo_sg_ayna_butun(PDO $pdo, string $m): bool
 function sebo_sg_tetik(PDO $pdo, string $m): int
 {
     $n = 0; $kilit = false;
-    $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
     try {
         if ($pdo->inTransaction() || sebo_gonderim_ayar($pdo)[SEBO_STOK_FIS[$m]['oto']] !== '1') return 0;
         sebo_oto_cekirdekleri_yukle();   // köprü ucu cari / stok çekirdeğini kendisi yüklemez
         if (($bas = sebo_sg_acik($pdo, $m)) === null || !sebo_sg_ayna_butun($pdo, $m)) return 0;
         $isler = sebo_sg_sira($pdo, $m, $bas);
         if (!$isler || !stok_depo_gecis_acik($pdo)) return 0;
-        if ($mysql) {
-            $kilit = (int)$pdo->query("SELECT GET_LOCK('asya_sebo_stok_giris', 0)")->fetchColumn() === 1;
-            if (!$kilit) return 0;
-            $isler = sebo_sg_sira($pdo, $m, $bas);   // kilidi beklerken başka istek işlemiş olabilir
-        }
+        if (!($kilit = sebo_sg_kilit($pdo, 0))) return 0;
+        $isler = sebo_sg_sira($pdo, $m, $bas);   // kilide kadar başka istek işlemiş olabilir
         $son = microtime(true) + SEBO_SG_TUR_SN;
         foreach ($isler as $b) {
             if (microtime(true) > $son) break;
@@ -298,7 +298,7 @@ function sebo_sg_tetik(PDO $pdo, string $m): int
     } catch (Throwable $e) {
         error_log('[sebo_sg_tetik] ' . $e->getMessage());
     } finally {
-        if ($kilit) try { $pdo->query("SELECT RELEASE_LOCK('asya_sebo_stok_giris')")->fetchColumn(); } catch (Throwable $e) { /* bağlantı kapanınca düşer */ }
+        if ($kilit) sebo_sg_kilit_birak($pdo);
     }
     return $n;
 }
@@ -335,10 +335,11 @@ function sebo_sg_yazan(PDO $pdo, string $m, int $uid): string
     return $kul;
 }
 
-/** Bizdeki kartın SEBO REF'i (birincil eşleme). @throws InvalidArgumentException eşlenmemiş */
-function sebo_sg_sebo_ref(PDO $pdo, string $tur, int $id, string $ad): int
+/** Bizdeki kartın SEBO REF'i: $koru'daki (bkz. sebo_sg_koru), yoksa birincil eşleme. @throws InvalidArgumentException eşlenmemiş */
+function sebo_sg_sebo_ref(PDO $pdo, string $tur, int $id, string $ad, array $koru = []): int
 {
     static $on = [];
+    if (isset($koru[$tur][$id])) return $koru[$tur][$id];
     $r = ($on[spl_object_id($pdo) . $tur] ??= sebo_gonderim_secenekler($pdo, $tur))[$id] ?? null;
     if ($r === null || $r['sebo_ref'] === null) throw new InvalidArgumentException("$ad SEBO'da eşlenmemiş (SEBO Eşleme).");
     return (int)$r['sebo_ref'];
@@ -366,13 +367,13 @@ function sebo_sg_satir_miktar(array $s, int $no): array
     return [$birim, number_format($s['milli'] / 1000, 2, '.', '')];
 }
 
-/** Bizdeki giriş fişinden SEBO yükü (transfer: sebo_tr_yuk). @throws InvalidArgumentException fişin neden yazılamadığı */
-function sebo_sg_yuk(PDO $pdo, array $f, string $kul): array
+/** Bizdeki giriş fişinden SEBO yükü (transfer: sebo_tr_yuk; $koru: bkz. sebo_sg_koru). @throws InvalidArgumentException fişin neden yazılamadığı */
+function sebo_sg_yuk(PDO $pdo, array $f, string $kul, array $koru = []): array
 {
     if ($f['cari_id'] === null) throw new InvalidArgumentException('cari seçilmemiş; SEBO stok giriş fişi cari ister.');
     if ($f['para_birimi'] !== 'TRY') throw new InvalidArgumentException('SEBO stok giriş fişi yalnız TL tutar.');
-    $cari = sebo_sg_sebo_ref($pdo, 'cari', (int)$f['cari_id'], 'cari (' . ($f['cari']['unvan'] ?? '') . ')');
-    $sube = sebo_sg_sebo_ref($pdo, 'sube', sebo_sg_depo_id($pdo, (string)$f['depo']), 'depo (' . $f['depo'] . ')');
+    $cari = sebo_sg_sebo_ref($pdo, 'cari', (int)$f['cari_id'], 'cari (' . ($f['cari']['unvan'] ?? '') . ')', $koru);
+    $sube = sebo_sg_sebo_ref($pdo, 'sube', sebo_sg_depo_id($pdo, (string)$f['depo']), 'depo (' . $f['depo'] . ')', $koru);
     $st = $pdo->prepare('SELECT depo_ref FROM sebo_stok_giris_fisleri WHERE depo_ref > 0 ORDER BY CASE WHEN sube_ref = ? THEN 0 ELSE 1 END, sebo_ref DESC LIMIT 1');
     $st->execute([$sube]);
     $depoRef = (int)$st->fetchColumn();
@@ -385,7 +386,7 @@ function sebo_sg_yuk(PDO $pdo, array $f, string $kul): array
         $net = cari_kurus($s['tutar'] ?? 0); $kdv = cari_kurus($s['kdv_tutar'] ?? 0);
         $brut = max($net, stok_satir_tutar($s['milli'], $f4));
         $T['brut'] += $brut; $T['ara'] += $net; $T['kdv'] += $kdv;
-        $o[] = ['satir_no' => $i + 1, 'stok_ref' => sebo_sg_sebo_ref($pdo, 'stok', (int)$s['kart_id'], 'stok kartı (' . $s['ad'] . ')'), 'birim_ref' => $birim, 'miktar' => $miktar,
+        $o[] = ['satir_no' => $i + 1, 'stok_ref' => sebo_sg_sebo_ref($pdo, 'stok', (int)$s['kart_id'], 'stok kartı (' . $s['ad'] . ')', ['stok' => ($koru['satir'][$i] ?? []) + ($koru['stok'] ?? [])]), 'birim_ref' => $birim, 'miktar' => $miktar,
             'fiyat' => number_format($f4 / 10000, 4, '.', ''), 'indirim_orani1' => number_format((float)($s['indirim_orani'] ?? 0), 2, '.', ''), 'indirim_tutari1' => $p($brut - $net),
             'kdv_orani' => (int)($s['kdv_orani'] ?? 0), 'kdv_tutari' => $p($kdv), 'burut_tutar' => $p($brut), 'net_tutar' => $p($net + $kdv),
             'parti_no' => sebo_sg_kes($s['lot'] ?? '', 15), 'aciklama' => sebo_sg_kes($s['aciklama'] ?? '', 60)];
@@ -397,7 +398,137 @@ function sebo_sg_yuk(PDO $pdo, array $f, string $kul): array
         'satirlar' => $o];
 }
 
-/** Fiş SEBO'ya yazılmayı bekliyor / yazılıyor mu? (yeni fiş işi −fiş id, iptal işi SEBO REF ile durur) @return array<string,mixed>|null */
+/**
+ * SEBO'daki fişin kullandığı kartlar: bizdeki kart id → SEBO REF. Bizdeki bir karta birden çok SEBO kartı eşlenebilir; düzeltmede değişmeyen
+ * cari / depo / stok SEBO'daki kendi kartında kalsın. 'satir' = satır sırasına göre stok kartı. @return array<string,array<int,mixed>>
+ */
+function sebo_sg_koru(PDO $pdo, string $m, array $b, array $satirlar): array
+{
+    $ref = ['stok' => array_map(static fn(array $s): int => (int)$s['stok_ref'], $satirlar)] + ($m === 'transfer'
+        ? ['depo' => [(int)$b['gonderen_depo_ref'], (int)$b['alan_depo_ref']], 'sube' => [(int)$b['gonderen_sube_ref'], (int)$b['alan_sube_ref']]]
+        : ['cari' => [(int)$b['cari_ref']], 'sube' => [(int)$b['sube_ref']]]);
+    $k = sebo_pe_kartlar($pdo, array_map(static fn(array $l): array => array_fill_keys(array_map('strval', array_filter($l)), true), $ref));
+    $o = ['satir' => []];
+    foreach ($ref as $tur => $l) foreach ($l as $i => $r) {
+        if (($id = $k[$tur][(string)$r]['id'] ?? null) === null) continue;
+        $o[$tur][(int)$id] ??= $r;
+        if ($tur === 'stok') $o['satir'][$i] = [(int)$id => $r];
+    }
+    return $o;
+}
+
+/** SEBO'daki fişe bizdeki hâlini yazacak yük. @return array{0:array<string,mixed>,1:string} [yük, aynanın içerik özeti] @throws InvalidArgumentException */
+function sebo_sg_duzelt_yuk(PDO $pdo, string $m, array $bag, array $f, int $uid): array
+{
+    $ref = (int)$bag['sebo_ref'];
+    $b = sebo_sg_ayna($pdo, $m, $ref);
+    if ($b !== null && ((int)$b['silindi'] === 1 || (int)$b['iptal'] === 1)) throw new InvalidArgumentException('fiş SEBO\'da iptal edilmiş.');
+    if ($b === null || (string)$b['ozet_hash'] === '' || !sebo_sg_ayna_butun($pdo, $m)) throw new InvalidArgumentException('fişin son hâli SEBO\'dan okunuyor. Birkaç saniye sonra yeniden deneyin.');
+    if ((int)($b['e_fatura_ref'] ?? 0) > 0) throw new InvalidArgumentException('fiş SEBO\'da faturaya dönüştürülmüş.');
+    $satirlar = sebo_sg_ayna_satirlar($pdo, $m, $ref);
+    $ayna = sebo_sg_icerik($m, $b, $satirlar);
+    if ($bag['durum'] === 'esit' && $bag['icerik'] !== $ayna) throw new InvalidArgumentException('fiş bu arada SEBO\'da değişti; güncel hâli birkaç saniye içinde buraya gelir.');
+    $kul = sebo_sg_yazan($pdo, $m, $uid);
+    $koru = sebo_sg_koru($pdo, $m, $b, $satirlar);
+    if ($m === 'transfer') {
+        $y = sebo_tr_yuk($pdo, $f, $kul, $koru);
+        foreach (['gonderen', 'alan'] as $k) if ($y['fis'][$k . '_depo_ref'] === (int)$b[$k . '_depo_ref'] && (int)$b[$k . '_sube_ref'] > 0) $y['fis'][$k . '_sube_ref'] = (int)$b[$k . '_sube_ref'];
+        $y['fis']['sube_ref'] = (int)$b['sube_ref'];   // belge no bu şubenin sayacındandır
+    } else {
+        $y = sebo_sg_yuk($pdo, $f, $kul, $koru);
+        if ($y['fis']['sube_ref'] !== (int)$b['sube_ref']) throw new InvalidArgumentException('SEBO\'da fişin deposu (şubesi) değiştirilemez, belge numarası o şubenindir. Fişi iptal edip yeni depoda yeniden girin.');
+        if ((int)$b['depo_ref'] > 0) $y['fis']['depo_ref'] = (int)$b['depo_ref'];
+    }
+    return [['islem' => 'duzelt', 'hedef_ref' => $ref, 'belge_no' => (int)$b['belge_no'], 'eski' => ['fis' => $b, 'satirlar' => $satirlar]] + $y, $ayna];
+}
+
+/** SEBO'daki fişin bağını bizdeki $f sürümüne taşır; içerik SEBO'dakinden farklıysa düzeltmeyi kuyruğa koyar. @throws InvalidArgumentException */
+function sebo_sg_duzelt_kuyruk(PDO $pdo, string $m, array $bag, array $f, int $uid): void
+{
+    [$yuk, $ayna] = sebo_sg_duzelt_yuk($pdo, $m, $bag, $f, $uid);
+    $icerik = sebo_sg_icerik($m, $yuk['fis'], $yuk['satirlar']);
+    if ($icerik !== $ayna) sebo_sg_kuyruk($pdo, $m, (int)$bag['sebo_ref'], $yuk, $uid);   // aynıysa yalnız SEBO'da olmayan alan (evrak no, neden) değişmiştir
+    sebo_sg_bag_yaz($pdo, $m, (int)$bag['id'], ['fis_id' => (int)$f['id'], 'durum' => $icerik !== $ayna ? 'duzelt' : 'esit', 'icerik' => $icerik, 'neden' => '']);
+}
+
+/** Kuyrukta bekleyen işi geri çeker; ajan işi almışsa false. */
+function sebo_sg_geri_cek(PDO $pdo, string $m, array $is, string $mesaj): bool
+{
+    $st = $pdo->prepare('UPDATE sebo_sync_jobs SET durum = ?, guncelleme = ? WHERE id = ? AND durum IN (?, ?)');
+    $st->execute([SeboIsDurumu::IPTAL, date('Y-m-d H:i:s'), (int)$is['son_is_id'], SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
+    if ($st->rowCount() !== 1) return false;
+    sebo_gonderim_durum_yaz($pdo, (int)$is['id'], [(string)$is['durum'], SeboKayitDurumu::YEREL_TASLAK], ['son_mesaj' => $mesaj], $m);
+    return true;
+}
+
+/** Eşitleme kilidi (MySQL): SEBO'dan gelen değişiklik ile kullanıcının düzeltmesi aynı anda işlenmesin. */
+function sebo_sg_kilit(PDO $pdo, int $sn): bool
+{
+    return $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || (int)$pdo->query("SELECT GET_LOCK('asya_sebo_stok_giris', $sn)")->fetchColumn() === 1;
+}
+
+function sebo_sg_kilit_birak(PDO $pdo): void
+{
+    if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') return;
+    try { $pdo->query("SELECT RELEASE_LOCK('asya_sebo_stok_giris')")->fetchColumn(); } catch (Throwable) { /* bağlantı kapanınca düşer */ }
+}
+
+/**
+ * Düzelt (stok_kaydet.php fis_duzelt): bizdeki yeni sürüm ile SEBO işi TEK transaction'da açılır; SEBO'ya yazılamayacak düzeltme hiç yapılmaz.
+ * Eşitleme kapalıysa yalnız bizde düzeltilir ve fişte söylenir. @return array<string,mixed> stok_fis_duzelt dönüşü
+ */
+function sebo_sg_duzelt(PDO $pdo, int $fisId, array $g, int $uid): array
+{
+    $m = sebo_sg_modul((string)(stok_fis_ham($pdo, $fisId)['tur'] ?? ''));
+    if ($m === null || !sebo_sg_hazir($pdo, $m)) return stok_fis_duzelt($pdo, $fisId, $g, $uid);
+    if (!sebo_sg_kilit($pdo, 5)) return stok_hata('SEBO eşitlemesi sürüyor; birkaç saniye sonra yeniden deneyin.');
+    try {
+        $yeniFis = sebo_sg_bag($pdo, $m, $fisId) === null;
+        $s = stok_fis_duzelt($pdo, $fisId, $g, $uid, $yeniFis ? null : static function (int $eski, int $yeni) use ($pdo, $m, $uid, &$yeniFis): void {
+            try {
+                $yeniFis = sebo_sg_bag_tasi($pdo, $m, $eski, $yeni, $uid);
+            } catch (InvalidArgumentException $e) {
+                throw new InvalidArgumentException('Fiş SEBO\'da da var ve orada düzeltilemiyor, bu yüzden burada da değişmedi: ' . $e->getMessage());
+            }
+        });
+    } finally {
+        sebo_sg_kilit_birak($pdo);
+    }
+    if (!$yeniFis || empty($s['ok']) || (string)(stok_fis_ham($pdo, (int)$s['id'])['tarih'] ?? '') < (string)sebo_sg_acik($pdo, $m)) return $s;
+    return sebo_sg_sonra($pdo, $s, $uid);
+}
+
+/** Eski sürümün SEBO bağını yeni sürüme taşır. @return bool true = fiş SEBO'da henüz yok, yeni fiş olarak gönderilecek @throws InvalidArgumentException */
+function sebo_sg_bag_tasi(PDO $pdo, string $m, int $eski, int $yeni, int $uid): bool
+{
+    $bag = sebo_sg_bag($pdo, $m, $eski);
+    $is = sebo_sg_acik_is($pdo, $m, $eski, $bag['sebo_ref'] !== null ? (int)$bag['sebo_ref'] : null);
+    if ($is !== null && $is['yuk']['islem'] === 'iptal') throw new InvalidArgumentException('fişin iptali SEBO\'ya yazılmayı bekliyor.');
+    if ($is !== null && !sebo_sg_geri_cek($pdo, $m, $is, 'Fiş bizde yeniden düzeltildi.')) throw new InvalidArgumentException('fiş şu anda SEBO\'ya yazılıyor. Birkaç saniye sonra yeniden deneyin.');
+    if ($bag['durum'] === 'gidiyor') {
+        sebo_sg_bag_yaz($pdo, $m, (int)$bag['id'], ['fis_id' => $yeni, 'sebo_ref' => null]);
+        return true;
+    }
+    if (sebo_sg_acik($pdo, $m) === null) {
+        sebo_sg_bag_yaz($pdo, $m, (int)$bag['id'], ['fis_id' => $yeni, 'durum' => 'farkli', 'icerik' => '']);
+        return false;
+    }
+    if ($bag['durum'] === 'bekliyor') throw new InvalidArgumentException('SEBO\'daki değişiklik buraya henüz alınamadı (' . $bag['neden'] . ')');
+    sebo_sg_duzelt_kuyruk($pdo, $m, $bag, stok_fis_oku($pdo, $yeni), $uid);
+    return false;
+}
+
+/** Yazılamayan düzeltmeden vazgeç: bizdeki fiş SEBO'daki hâline döner. @throws InvalidArgumentException */
+function sebo_sg_sebo_hali(PDO $pdo, string $m, int $fisId): void
+{
+    $bag = sebo_sg_bag($pdo, $m, $fisId);
+    if ($bag === null || !in_array($bag['durum'], ['duzelt', 'farkli'], true) || sebo_sg_acik_is($pdo, $m, $fisId, (int)$bag['sebo_ref']) !== null) throw new InvalidArgumentException('fişin SEBO\'dan farkı yok ya da düzeltmesi yazılmayı bekliyor.');
+    if (sebo_sg_acik($pdo, $m) === null) throw new InvalidArgumentException('eşitleme kapalı.');
+    sebo_sg_bag_yaz($pdo, $m, (int)$bag['id'], ['durum' => 'bekliyor', 'icerik' => '', 'ayna_hash' => '-']);
+    sebo_sg_tetik($pdo, $m);
+}
+
+/** Fiş SEBO'ya yazılmayı bekliyor / yazılıyor mu? (yeni fiş işi −fiş id; düzeltme ve iptal işi SEBO REF ile durur) @return array<string,mixed>|null */
 function sebo_sg_acik_is(PDO $pdo, string $m, int $fisId, ?int $ref): ?array
 {
     return sebo_duzeltme_acik_satirlar($pdo, $m, $ref ? [-$fisId, $ref] : [-$fisId])[0] ?? null;
@@ -410,8 +541,13 @@ function sebo_sg_gonder(PDO $pdo, int $fisId, int $uid): void
     $m = $f !== null ? sebo_sg_modul((string)$f['tur']) : null;
     if ($m === null || ($bas = sebo_sg_acik($pdo, $m)) === null) throw new InvalidArgumentException('eşitleme kapalı.');
     if ($f['durum'] !== 'gecerli') throw new InvalidArgumentException('fiş iptal edilmiş.');
-    if ((string)$f['tarih'] < $bas) throw new InvalidArgumentException('tarihi eşitleme başlangıcından (' . date('d.m.Y', (int)strtotime($bas)) . ') önce.');
     $bag = sebo_sg_bag($pdo, $m, $fisId);
+    if ($bag !== null && in_array($bag['durum'], ['duzelt', 'farkli'], true)) {
+        if (sebo_sg_acik_is($pdo, $m, $fisId, (int)$bag['sebo_ref']) !== null) throw new InvalidArgumentException('düzeltme zaten yazılmayı bekliyor.');
+        stok_tx($pdo, static function () use ($pdo, $m, $bag, $f, $uid): void { sebo_sg_duzelt_kuyruk($pdo, $m, $bag, $f, $uid); });
+        return;
+    }
+    if ((string)$f['tarih'] < $bas) throw new InvalidArgumentException('tarihi eşitleme başlangıcından (' . date('d.m.Y', (int)strtotime($bas)) . ') önce.');
     if ($bag !== null && $bag['durum'] !== 'gidiyor') throw new InvalidArgumentException('fiş zaten SEBO\'da.');
     $kul = sebo_sg_yazan($pdo, $m, $uid);
     $yuk = $m === 'transfer' ? sebo_tr_yuk($pdo, $f, $kul) : sebo_sg_yuk($pdo, $f, $kul);
@@ -459,15 +595,8 @@ function sebo_sg_iptal(PDO $pdo, int $fisId, string $neden, int $uid): ?array
     $ref = $bag['sebo_ref'] !== null ? (int)$bag['sebo_ref'] : null;
     $is = sebo_sg_acik_is($pdo, $m, $fisId, $ref);
     if ($is !== null && $is['yuk']['islem'] === 'iptal') return stok_hata('Bu fişin iptali SEBO\'ya yazılmayı bekliyor.');
-    if ($is !== null) {   // yeni fiş henüz SEBO'da değil: iş geri çekilebiliyorsa yalnız bizde iptal
-        $st = $pdo->prepare('UPDATE sebo_sync_jobs SET durum = ?, guncelleme = ? WHERE id = ? AND durum IN (?, ?)');
-        $st->execute([SeboIsDurumu::IPTAL, date('Y-m-d H:i:s'), (int)$is['son_is_id'], SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
-        if ($st->rowCount() !== 1) return stok_hata('Fiş şu anda SEBO\'ya yazılıyor; birkaç saniye sonra yeniden deneyin.');
-        sebo_gonderim_durum_yaz($pdo, (int)$is['id'], [(string)$is['durum'], SeboKayitDurumu::YEREL_TASLAK], ['son_mesaj' => 'Fiş bizde iptal edildi.'], $m);
-        sebo_sg_bag_yaz($pdo, $m, (int)$bag['id'], ['durum' => 'iptal', 'sebo_ref' => null]);
-        return null;
-    }
-    if ($bag['durum'] === 'gidiyor') {   // yazılamamış fiş
+    if ($is !== null && !sebo_sg_geri_cek($pdo, $m, $is, 'Fiş bizde iptal edildi.')) return stok_hata('Fiş şu anda SEBO\'ya yazılıyor; birkaç saniye sonra yeniden deneyin.');
+    if ($bag['durum'] === 'gidiyor') {   // SEBO'da henüz yok (iş geri çekildi ya da yazılamamıştı): yalnız bizde iptal
         sebo_sg_bag_yaz($pdo, $m, (int)$bag['id'], ['durum' => 'iptal', 'sebo_ref' => null]);
         return null;
     }
@@ -475,6 +604,7 @@ function sebo_sg_iptal(PDO $pdo, int $fisId, string $neden, int $uid): ?array
     $b = $ref !== null ? sebo_sg_ayna($pdo, $m, $ref) : null;
     if ($b === null) return stok_hata('Fiş SEBO\'ya yeni yazıldı; SEBO\'dan okunması bekleniyor. Birkaç saniye sonra yeniden deneyin.');
     if ((int)$b['silindi'] === 1 || (int)$b['iptal'] === 1) return null;
+    if ((string)$b['ozet_hash'] === '') return stok_hata('Fişin son hâli SEBO\'dan okunuyor. Birkaç saniye sonra yeniden deneyin.');
     try {
         $ne = $m === 'transfer' ? ['gonderen_depo_ref' => (int)$b['gonderen_depo_ref'], 'alan_depo_ref' => (int)$b['alan_depo_ref']]
             : ['cari_ref' => (int)$b['cari_ref'], 'fatura_toplami' => number_format((float)$b['fatura_toplami'], 4, '.', '')];
@@ -500,8 +630,9 @@ function sebo_sg_sonuc(PDO $pdo, string $m, int $did): void
         $r = sebo_gonderim_kayit_satir($pdo, $m, $did);
         $y = $r !== null ? json_decode((string)$r['gonderim_yuku'], true) : null;
         if (!is_array($y) || !in_array($r['durum'], [SeboKayitDurumu::ESITLENDI, SeboKayitDurumu::INCELEME_GEREKLI], true)) return;
-        if ($y['islem'] === 'ekle') {
-            $pdo->prepare('UPDATE ' . SEBO_STOK_FIS[$m]['bag'] . " SET durum = 'esit', updated_at = ? WHERE sebo_ref = ? AND durum = 'gidiyor'")->execute([date('Y-m-d H:i:s'), (int)$r['sebo_ref']]);
+        if ($y['islem'] !== 'iptal') {
+            $pdo->prepare('UPDATE ' . SEBO_STOK_FIS[$m]['bag'] . " SET durum = 'esit', updated_at = ? WHERE sebo_ref = ? AND durum = ?")
+                ->execute([date('Y-m-d H:i:s'), $y['islem'] === 'ekle' ? (int)$r['sebo_ref'] : (int)$r['hedef_ref'], $y['islem'] === 'ekle' ? 'gidiyor' : 'duzelt']);
             return;
         }
         if ($r['durum'] !== SeboKayitDurumu::ESITLENDI) return;
@@ -535,8 +666,9 @@ function sebo_sg_rozetler(PDO $pdo, string $tur, array $idler): array
     foreach ($r as $b) {
         $fid = (int)$b['fis_id'];
         if (isset($acik[-$fid])) $o[$fid] = ['sinif' => 'st-rozet--yon', 'metin' => 'SEBO\'ya yazılıyor'];
-        elseif ($b['sebo_ref'] !== null && isset($acik[(int)$b['sebo_ref']])) $o[$fid] = ['sinif' => 'st-rozet--yon', 'metin' => 'SEBO\'da iptal ediliyor'];
-        elseif ($b['durum'] === 'gidiyor') $o[$fid] = ['sinif' => 'st-rozet--uyari', 'metin' => 'SEBO\'ya yazılamadı'];
+        elseif ($b['sebo_ref'] !== null && isset($acik[(int)$b['sebo_ref']])) $o[$fid] = ['sinif' => 'st-rozet--yon', 'metin' => $acik[(int)$b['sebo_ref']]['islem'] === 'iptal' ? 'SEBO\'da iptal ediliyor' : 'SEBO\'ya yazılıyor'];
+        elseif ($b['durum'] === 'farkli') $o[$fid] = ['sinif' => 'st-rozet--uyari', 'metin' => 'SEBO\'dan farklı'];
+        elseif ($b['durum'] === 'gidiyor' || $b['durum'] === 'duzelt') $o[$fid] = ['sinif' => 'st-rozet--uyari', 'metin' => 'SEBO\'ya yazılamadı'];
         elseif ($b['durum'] === 'bekliyor') $o[$fid] = ['sinif' => 'st-rozet--uyari', 'metin' => 'SEBO\'da değişti'];
         elseif ($b['belge_no'] !== null) $o[$fid] = ['sinif' => 'st-rozet--sebo', 'metin' => 'SEBO ' . (int)$b['belge_no']];
     }
@@ -561,7 +693,7 @@ function sebo_sg_bekleyenler(PDO $pdo, string $m): array
     return $l;
 }
 
-/** Fişin SEBO durumu; null = gösterilecek bir şey yok. @return array{tur:string,metin:string,neden?:string,gonder?:string,tamam?:int,link?:int}|null */
+/** Fişin SEBO durumu; null = gösterilecek bir şey yok. @return array{tur:string,metin:string,neden?:string,gonder?:string,geri?:bool,tamam?:int}|null */
 function sebo_sg_durumu(PDO $pdo, array $f): ?array
 {
     $m = sebo_sg_modul((string)$f['tur']);
@@ -570,21 +702,15 @@ function sebo_sg_durumu(PDO $pdo, array $f): ?array
     $bag = sebo_sg_bag($pdo, $m, $id);
     $acik = sebo_sg_acik($pdo, $m);
     if ($bag === null) {
-        if ($f['durum'] === 'iptal') {   // SEBO'da düzeltilen fişin eski sürümü → güncel fişe bağlantı
-            $st = $pdo->prepare("SELECT fis_id FROM {$t['bag']} WHERE sebo_ref = ? AND fis_id IS NOT NULL");
-            $st->execute([preg_match('/^' . $t['on'] . '(\d+)-/', (string)$f['istek_anahtari'], $e) ? (int)$e[1] : sebo_sg_gonderilen_ref($pdo, $m, $id)]);
-            $yeni = (int)$st->fetchColumn();
-            return $yeni > 0 ? ['tur' => 'info', 'metin' => 'Bu fiş SEBO\'da düzeltildi; güncel hâli yeni fişte.', 'link' => $yeni] : null;
-        }
-        if ($acik === null || (string)$f['tarih'] < $acik) return null;
+        if ($f['durum'] === 'iptal' || $acik === null || (string)$f['tarih'] < $acik) return null;
         return ['tur' => 'info', 'metin' => 'Bu fiş SEBO\'da yok.', 'gonder' => 'SEBO\'ya yaz'];
     }
     $ref = $bag['sebo_ref'] !== null ? (int)$bag['sebo_ref'] : null;
     if (($is = sebo_sg_acik_is($pdo, $m, $id, $ref)) !== null) {
-        $ne = $is['yuk']['islem'] === 'iptal' ? 'Fişin iptali' : 'Fiş';
+        [$ne, $enAz] = match ($is['yuk']['islem']) { 'iptal' => ['Fişin iptali', $t['ajan']], 'duzelt' => ['Düzeltme', SEBO_STOK_FIS_DUZELT_AJAN], default => ['Fiş', $t['ajan']] };
         $s = trim((string)$pdo->query('SELECT ajan_surum FROM sebo_kopru WHERE id = 1')->fetchColumn());
-        if ($s !== '' && version_compare($s, $t['ajan'], '<')) {
-            return ['tur' => 'error', 'metin' => "$ne SEBO'ya yazılamıyor: köprü programı eski. Yönetici SEBO Eşleme › Köprü sekmesinden yeni paketi ({$t['ajan']}" . ') kurunca kendiliğinden yazılır.'];
+        if ($s !== '' && version_compare($s, $enAz, '<')) {
+            return ['tur' => 'error', 'metin' => "$ne SEBO'ya yazılamıyor: köprü programı eski. Yönetici SEBO Eşleme › Köprü sekmesinden yeni paketi ($enAz" . ') kurunca kendiliğinden yazılır.'];
         }
         return ['tur' => 'info', 'metin' => "$ne SEBO'ya yazılmayı bekliyor. Köprü programı açıksa birkaç saniye sürer."];
     }
@@ -596,7 +722,12 @@ function sebo_sg_durumu(PDO $pdo, array $f): ?array
     $neden = $hata ? trim((string)preg_replace('/^SEBO\'ya yazılamadı \(geri alındı\):\s*/u', '', (string)$r['son_mesaj'])) : '';
     if ($bag['durum'] === 'gidiyor') return ['tur' => 'error', 'metin' => 'Fiş SEBO\'ya yazılamadı; yalnız burada duruyor.', 'neden' => $neden, 'gonder' => 'Yeniden dene'];
     if ($bag['durum'] === 'bekliyor') return ['tur' => 'error', 'metin' => 'Fiş SEBO\'da değişti ama buraya işlenemedi; burada eski hâli duruyor.', 'neden' => (string)$bag['neden']];
-    if ($hata && (int)$r['hedef_ref'] > 0) return ['tur' => 'error', 'metin' => 'Fişin iptali SEBO\'ya yazılamadı; fiş iki tarafta da geçerli.', 'neden' => $neden, 'tamam' => (int)$r['id']];
+    $elle = $acik !== null ? ['geri' => true] : [];
+    if ($bag['durum'] === 'duzelt') return ['tur' => 'error', 'metin' => 'Düzeltme SEBO\'ya yazılamadı; SEBO\'da fişin eski hâli duruyor.', 'neden' => $neden] + ($elle ? ['gonder' => 'Yeniden dene'] + $elle : []);
+    if ($bag['durum'] === 'farkli') return ['tur' => 'error', 'metin' => 'Fiş eşitleme kapalıyken burada düzeltildi; SEBO\'da eski hâli duruyor.'] + ($elle ? ['gonder' => 'SEBO\'ya yaz'] + $elle : []);
+    $islem = $hata ? (string)(json_decode((string)$r['gonderim_yuku'], true)['islem'] ?? '') : '';
+    if ($islem === 'duzelt' && $r['durum'] === SeboKayitDurumu::GONDERIM_HATASI) return ['tur' => 'error', 'metin' => 'Düzeltmeniz SEBO\'ya yazılmadı; burada fişin SEBO\'daki hâli duruyor.', 'neden' => $neden, 'tamam' => (int)$r['id']];
+    if ($islem === 'iptal') return ['tur' => 'error', 'metin' => 'Fişin iptali SEBO\'ya yazılamadı; fiş iki tarafta da geçerli.', 'neden' => $neden, 'tamam' => (int)$r['id']];
     if ($hata) return ['tur' => 'error', 'metin' => 'Fiş SEBO\'ya yazıldı ama SEBO\'da farklı görünüyor; SEBO\'dan kontrol edin.', 'neden' => $neden, 'tamam' => (int)$r['id']];
     $b = $ref !== null ? sebo_sg_ayna($pdo, $m, $ref) : null;
     $p = ['SEBO belge no: ' . (int)$bag['belge_no']];
@@ -607,14 +738,6 @@ function sebo_sg_durumu(PDO $pdo, array $f): ?array
         if (trim((string)$b['user_name']) !== '') $p[] = 'SEBO kullanıcısı: ' . trim((string)$b['user_name']);
     }
     return ['tur' => 'ok', 'metin' => implode(' · ', $p)];
-}
-
-/** Bizden SEBO'ya yazılmış fişin REF'i (yoksa 0). */
-function sebo_sg_gonderilen_ref(PDO $pdo, string $m, int $fisId): int
-{
-    $st = $pdo->prepare('SELECT sebo_ref FROM sebo_duzeltmeler WHERE modul = ? AND hedef_ref = ? AND sebo_ref IS NOT NULL ORDER BY id DESC LIMIT 1');
-    $st->execute([$m, -$fisId]);
-    return (int)$st->fetchColumn();
 }
 
 /** Fiş ayrıntısındaki SEBO satırı + düğmeler (sebo_stok_giris_kaydet.php). */
@@ -629,11 +752,12 @@ function sebo_sg_durum_html(PDO $pdo, array $f): string
     if ($d === null) return '';
     $m = (string)sebo_sg_modul((string)$f['tur']);
     if ($d['tur'] === 'ok') return '<p class="sebo-kart-kod">' . h($d['metin']) . '</p>';
-    $dugme = isset($d['link']) ? '<a class="btn btn-sm" href="' . SEBO_STOK_FIS[$m]['sayfa'] . '?id=' . $d['link'] . '">Güncel fişi aç</a>' : '';
+    $dugme = '';
     if (sebo_sg_can($m) && stok_can('create')) {
         $form = static fn(string $islem, string $etiket): string => '<form method="post" action="sebo_stok_giris_kaydet.php"><input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="' . $islem . '">'
             . '<input type="hidden" name="id" value="' . (int)$f['id'] . '"><input type="hidden" name="duzeltme" value="' . (int)($d['tamam'] ?? 0) . '"><button type="submit" class="btn btn-sm">' . h($etiket) . '</button></form>';
         if (isset($d['gonder'])) $dugme .= $form('gonder', $d['gonder']);
+        if (isset($d['geri']) && stok_can('delete')) $dugme .= $form('sebo_hali', 'SEBO\'daki hâline dön');
         if (isset($d['tamam'])) $dugme .= $form('tamam', 'Tamam');
     }
     return '<div class="sebo-kart-durum' . ($d['tur'] === 'error' ? ' sebo-kart-durum--hata' : '') . '" role="status"><p><b>' . h($d['metin']) . '</b></p>'

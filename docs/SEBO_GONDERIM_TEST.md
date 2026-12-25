@@ -93,3 +93,7 @@ Test kopyasında 77 denetimin 77'si geçti. 12. bölüm: stok giriş fişinin a�
 ## 2026-12-24 (v714, ajan 1.21.0)
 
 Test kopyasında 81 denetimin 81'i geçti. 13. bölüm: transfer fişinin açılması (numara şubenin sayacından; yalnız fiş, satır ve GUNCE büyür), satır sayısı tutmayan iptalin reddi ve iptal.
+
+## 2026-12-25 (v715, ajan 1.22.0)
+
+Test kopyasında 87 denetimin 87'si geçti. 12. ve 13. bölüme düzeltme eklendi: aynı fişe satır ekleme, satır silme, ilk satırın yerinde kalması, cari alacağının tek satırda yenilenmesi, belge numarasının aynı kalması ve eski hâli tutmayan düzeltmenin reddi.

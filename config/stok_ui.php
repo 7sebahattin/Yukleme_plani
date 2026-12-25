@@ -755,12 +755,15 @@ function stok_fis_detay_html(PDO $pdo, array $f): string
         . ($pb !== 'TRY' ? '<span>' . h($pb) . ($f['kur'] !== null ? ' · kur ' . h(rtrim(rtrim((string)$f['kur'], '0'), '.')) : '') . '</span>' : '')
         . (!empty($f['kantar']) ? '<span class="st-rozet">Kantar #' . h($f['kantar']['fis_no']) . '</span>' : ($f['kaynak_modul'] === 'kantar' ? '<span class="st-rozet">Kantar #' . (int)$f['kaynak_id'] . '</span>' : ''))
         . ($kaynakli ? '<span class="st-rozet st-rozet--kaynak">Kaynak belge #' . (int)$f['kaynak_id'] . '</span>' : '');
-    $serit = $iptal ? '<div class="st-iptal-serit" role="note"><b>İptal edildi:</b> ' . h((string)$f['iptal_neden']) . ' · ' . h(stok_tarih_tr((string)$f['iptal_at'])) . '</div>' : '';
+    $guncel = stok_fis_guncel_id($pdo, $f);
+    $serit = $iptal ? '<div class="st-iptal-serit" role="note"><b>' . ($guncel > 0 ? 'Eski sürüm:' : 'İptal edildi:') . '</b> ' . h((string)$f['iptal_neden']) . ' · ' . h(stok_tarih_tr((string)$f['iptal_at']))
+        . ($guncel > 0 ? ' · <a href="' . h($sayfa . '?id=' . $guncel) . '">Güncel fişi aç</a>' : '') . '</div>' : '';
     $uyari = !empty($f['uyari']) ? '<div class="st-fis-uyari"><span class="st-rozet st-rozet--uyari">Eksiye düşürüldü</span> ' . h((string)$f['uyari']) . '</div>' : '';
     $cariH = !empty($f['cari_hareket']) ? '<p class="st-not">Cari hareketi: <a href="cari_kartlari.php?id=' . (int)$f['cari_hareket']['cari_id'] . '">' . h((string)$f['cari_hareket']['belge_no']) . '</a>'
         . ($f['cari_hareket']['durum'] === 'iptal' ? ' <span class="st-rozet st-rozet--iptal">İPTAL</span>' : '') . ' · ' . h(cari_tutar_bicim(cari_kurus($f['cari_hareket']['tutar']), (string)$f['cari_hareket']['para_birimi'])) . '</p>' : '';
     $islem = '<div class="st-islemler" role="toolbar" aria-label="Fiş işlemleri">'
-        . '<a class="btn btn-primary" href="' . h($sayfa . '?kopya=' . $id) . '" data-kopya>Kopyala</a>'
+        . (stok_fis_duzelt_engeli($f) === null ? '<a class="btn btn-primary" href="' . h($sayfa . '?duzelt=' . $id) . '">Düzelt</a>' : '')
+        . '<a class="btn" href="' . h($sayfa . '?kopya=' . $id) . '" data-kopya>Kopyala</a>'
         . (!$iptal && $kaynakli
             ? '<span class="st-not">Kaynak belgeden iptal edilir.</span>'
             : ($iptal || !stok_can('delete')
@@ -838,12 +841,15 @@ function stok_fis_form_tablo(string $tur, string $yon, array $satirlar, array $k
 
 /**
  * Fiş formu (#stDetay içinde). $o: başlangıç değerleri (kopya / kantar önerisi / boş): tarih, depo, hedef_depo, neden_id, cari_id, para_birimi, kur, evrak_no, aciklama,
- *   satirlar[], kaynak_modul, kaynak_id, kaynak_bilgi, kopya_no.
+ *   satirlar[], kaynak_modul, kaynak_id, kaynak_bilgi, kopya_no, duzelt_id + duzelt_no (var olan fişi düzeltir).
  */
 function stok_fis_form_html(PDO $pdo, string $tur, array $o): string
 {
     $M = stok_fis_metin($tur); $sayfa = stok_fis_sayfa($tur);
     $fiyatli = $tur === 'giris' || $tur === 'cikis';
+    $dzId = (int)($o['duzelt_id'] ?? 0);
+    $baslik = $dzId > 0 ? 'Fişi düzelt — ' . $o['duzelt_no'] : $M['yeni'];
+    $cikis = $dzId > 0 ? $sayfa . '?id=' . $dzId : $sayfa;
     $kartlar = [];
     $ort = stok_ortlar_toplu($pdo);
     foreach (stok_kart_secenekleri($pdo) as $k) $kartlar[$k['id']] = $k + ['ort' => $ort[$k['id']] ?? 0.0];
@@ -855,6 +861,7 @@ function stok_fis_form_html(PDO $pdo, string $tur, array $o): string
     $depo = (string)($o['depo'] ?? '') !== '' ? (string)$o['depo'] : $aktif;
     $depoOpt = '';
     foreach ($depolar as $d) if (depot_visible_to_user((string)$d)) $depoOpt .= '<option value="' . h($d) . '"' . ($d === $depo ? ' selected' : '') . '>' . h($d) . '</option>';
+    if ($dzId > 0 && $depoOpt !== '' && !str_contains($depoOpt, ' selected')) $depoOpt = '<option value="">Seçiniz</option>' . $depoOpt;   // fişin deposu artık listede değil: başka depo kendiliğinden seçilmesin
     if ($depoOpt === '') $depoOpt = '<option value="">' . ($gecis ? 'Depo tanımı yok' : 'Depo Tanımları geçişi bekleniyor') . '</option>';
     $gecisUyari = $gecis ? '' : '<div class="st-uyari st-depo-gecis" role="alert" data-depo-gecis><span class="st-uyari-ikon" aria-hidden="true">&#9888;</span><div><p><b>' . h(STOK_DEPO_GECIS_MESAJ) . '</b> '
         . 'Stok fişi yalnız Depo Tanımları\'ndaki aktif depolarla kaydedilir.</p>' . (is_admin() ? '<a class="btn" href="depo_tanimlari.php">Depo Tanımları</a>' : '') . '</div></div>';
@@ -895,7 +902,7 @@ function stok_fis_form_html(PDO $pdo, string $tur, array $o): string
     $kaynak = '';
     if (!empty($o['kaynak_modul'])) {
         $kaynak = '<input type="hidden" name="kaynak_modul" value="' . h((string)$o['kaynak_modul']) . '"><input type="hidden" name="kaynak_id" value="' . (int)$o['kaynak_id'] . '">';
-    } elseif ($tur === 'giris') {
+    } elseif ($tur === 'giris' && $dzId === 0) {
         $kaynak = '<input type="hidden" name="kaynak_modul" value=""><input type="hidden" name="kaynak_id" value="">';
     }
     $bilgi = !empty($o['kaynak_bilgi']) ? (string)$o['kaynak_bilgi'] : (!empty($o['kopya_no']) ? (string)$o['kopya_no'] . ' fişinden kopyalandı; tarih bugüne alındı.' : '');
@@ -906,13 +913,13 @@ function stok_fis_form_html(PDO $pdo, string $tur, array $o): string
     $datalist .= '</datalist>';
     if ($cariler) { $datalist .= '<datalist id="stCariListe">'; foreach ($cariler as $c) $datalist .= '<option value="' . h($c['kod'] . ' — ' . $c['unvan']) . '"></option>'; $datalist .= '</datalist>'; }
     $sablonSatir = stok_fis_form_satiri($tur, $tur === 'giris' ? 'G' : 'C', [], null, 1, $ind);
-    return '<section class="st-detay st-fis-form-detay" id="stDetay" data-form="' . h($tur) . '" aria-label="' . h($M['yeni']) . '"><div class="st-detay-kart">'
-        . '<a class="st-geri" href="' . h($sayfa) . '"><span aria-hidden="true">&#8592;</span> Liste</a>'
+    return '<section class="st-detay st-fis-form-detay" id="stDetay" data-form="' . h($tur) . '" aria-label="' . h($baslik) . '"><div class="st-detay-kart">'
+        . '<a class="st-geri" href="' . h($cikis) . '"><span aria-hidden="true">&#8592;</span> ' . ($dzId > 0 ? 'Fiş' : 'Liste') . '</a>'
         . '<form method="post" action="stok_kaydet.php" class="st-form st-fis-form st-fis-form--' . h($tur) . ($fiyatsiz ? ' st-form--fiyatsiz' : '') . '" id="stFisForm" data-st-fis data-tur="' . h($tur) . '" novalidate>'
-        . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="fis_kaydet"><input type="hidden" name="tur" value="' . h($tur) . '">'
-        . '<input type="hidden" name="istek_anahtari" value="' . h(bin2hex(random_bytes(12))) . '"><input type="hidden" name="eksiye_izin" value="0"><input type="hidden" name="geri" value="' . h($sayfa . '?yeni=1') . '">' . $kaynak
-        . '<header class="st-form-bas"><h2 class="st-unvan">' . h($M['yeni']) . ' ' . stok_tur_rozet($tur) . '</h2>'
-        . ($tur === 'giris' ? '<button type="button" class="btn" data-st-modal="kantar">Kantardan doldur</button>' : '') . '</header>'
+        . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="' . ($dzId > 0 ? 'fis_duzelt' : 'fis_kaydet') . '">' . ($dzId > 0 ? '<input type="hidden" name="id" value="' . $dzId . '">' : '') . '<input type="hidden" name="tur" value="' . h($tur) . '">'
+        . '<input type="hidden" name="istek_anahtari" value="' . h(bin2hex(random_bytes(12))) . '"><input type="hidden" name="eksiye_izin" value="0"><input type="hidden" name="geri" value="' . h($sayfa . ($dzId > 0 ? '?duzelt=' . $dzId : '?yeni=1')) . '">' . $kaynak
+        . '<header class="st-form-bas"><h2 class="st-unvan">' . h($baslik) . ' ' . stok_tur_rozet($tur) . '</h2>'
+        . ($tur === 'giris' && $dzId === 0 ? '<button type="button" class="btn" data-st-modal="kantar">Kantardan doldur</button>' : '') . '</header>'
         . $gecisUyari
         . '<div class="st-kaynak-bilgi" data-kaynak-bilgi' . ($bilgi === '' ? ' hidden' : '') . '>' . h($bilgi) . '</div>'
         . '<div class="flash flash-error st-form-hata" role="alert" hidden></div>'
@@ -928,7 +935,7 @@ function stok_fis_form_html(PDO $pdo, string $tur, array $o): string
         . '<div class="st-eylem-bar"><div class="st-ozet-bar" aria-live="polite"><span class="st-ozet-adim"><span class="st-adim" aria-hidden="true">3</span></span><span>Toplam <b data-top="miktar">0</b></span>'
         . ($fiyatli ? '<span class="st-fs-fiyat-ozet">Tutar <b data-top="tutar">0,00</b></span><span class="st-fs-fiyat-ozet">KDV <b data-top="kdv">0,00</b></span>' : '') . '</div>'
         . '<span class="st-klavye">Enter sonraki alan · Ctrl+S kaydet · Esc</span>'
-        . '<a class="btn st-vazgec" href="' . h($sayfa) . '">Vazgeç</a><button type="submit" class="btn btn-primary" data-kaydet' . ($gecis ? '' : ' disabled title="' . h(STOK_DEPO_GECIS_MESAJ) . '"') . '>Kaydet</button></div>'
+        . '<a class="btn st-vazgec" href="' . h($cikis) . '">Vazgeç</a><button type="submit" class="btn btn-primary" data-kaydet' . ($gecis ? '' : ' disabled title="' . h(STOK_DEPO_GECIS_MESAJ) . '"') . '>' . ($dzId > 0 ? 'Güncelle' : 'Kaydet') . '</button></div>'
         . '</form>' . $datalist
         . '<template id="stSatirSablon">' . $sablonSatir . '</template>'
         . stok_json_script('stFisVeri', $veri)
@@ -947,7 +954,7 @@ function stok_modal_iptal(string $sayfa, ?array $f): string
         . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="fis_iptal"><input type="hidden" name="id" value="' . ($id ?: '') . '">'
         . '<input type="hidden" name="geri" value="' . h($sayfa . ($id ? '?id=' . $id : '')) . '">'
         . '<div class="pm-body"><div class="flash flash-error st-form-hata" role="alert" hidden></div>'
-        . '<div class="st-uyari st-uyari--tehlike" role="note"><span class="st-uyari-ikon" aria-hidden="true">&#9888;</span><div><p>Stok hareketleri tersine yazılır, bağlı cari hareketi iptal edilir. Bu işlem geri alınamaz; düzeltme için iptalden sonra <b>Kopyala</b> ile yeni fiş girin.</p></div></div>'
+        . '<div class="st-uyari st-uyari--tehlike" role="note"><span class="st-uyari-ikon" aria-hidden="true">&#9888;</span><div><p>Stok hareketleri tersine yazılır, bağlı cari hareketi iptal edilir. Bu işlem geri alınamaz. Yalnız bir yanlışı düzeltecekseniz iptal yerine <b>Düzelt</b> düğmesini kullanın.</p></div></div>'
         . '<label class="pm-label"><span>İptal nedeni <b class="st-zorunlu" aria-hidden="true">*</b></span><textarea name="neden" rows="3" minlength="3" maxlength="500" required data-ilk-odak data-iptal-neden aria-describedby="stIptalSayac"></textarea>'
         . '<span class="st-ipucu" id="stIptalSayac" data-sayac>En az 3 karakter</span></label></div>'
         . '<div class="pm-footer"><span class="st-klavye">Esc kapatır</span><button type="button" class="btn" data-st-kapat>Vazgeç</button>'
@@ -980,7 +987,7 @@ function stok_modal_kantar(PDO $pdo): string
 }
 
 /**
- * Fiş sayfası ortak gövdesi (4 tür). ?id= detay · ?yeni=1 boş form · ?kopya=ID kopya formu · ?yeni=1&kantar_id=ID kantar önerili form (giriş).
+ * Fiş sayfası ortak gövdesi (3 tür). ?id= detay · ?yeni=1 boş form · ?kopya=ID kopya formu · ?duzelt=ID düzeltme formu · ?yeni=1&kantar_id=ID kantar önerili form (giriş).
  * Süzgeç: ?ara= &durum=tumu|gecerli|iptal &donem=tumu|30g|bu_ay|gecen_ay &neden=<id>
  */
 function stok_fis_sayfa_govde(PDO $pdo, string $tur): string
@@ -989,6 +996,8 @@ function stok_fis_sayfa_govde(PDO $pdo, string $tur): string
     $F = stok_fis_filtre();
     $L = stok_fis_listesi_filtreli($pdo, $tur, $F);
     $id = max(0, (int)($_GET['id'] ?? 0));
+    $duzeltId = max(0, (int)($_GET['duzelt'] ?? 0));
+    if ($duzeltId > 0) $id = $duzeltId;
     $kopyaId = max(0, (int)($_GET['kopya'] ?? 0));
     $yeni = ($_GET['yeni'] ?? '') === '1';
     $fis = null; $sag = ''; $form = false; $not = '';
@@ -997,7 +1006,11 @@ function stok_fis_sayfa_govde(PDO $pdo, string $tur): string
         if ($fis !== null && ($fis['tur'] !== $tur || !stok_fis_gorunur($fis))) { $not = $fis['tur'] !== $tur ? 'Bu fiş başka bir türe ait.' : 'Bu fiş aktif deponuzda görünmüyor.'; $fis = null; }
         elseif ($fis === null) $not = 'Fiş bulunamadı.';
     }
-    if ($fis !== null) {
+    if ($fis !== null && $duzeltId > 0 && ($engel = stok_fis_duzelt_engeli($fis)) === null) {
+        $sag = stok_fis_form_html($pdo, $tur, stok_fis_duzelt_formu($fis));
+        $form = true;
+    } elseif ($fis !== null) {
+        $not = $engel ?? '';
         $sag = stok_fis_detay_html($pdo, $fis);
     } elseif (($yeni || $kopyaId > 0) && stok_can('create')) {
         $o = [];
@@ -1025,6 +1038,6 @@ function stok_fis_sayfa_govde(PDO $pdo, string $tur): string
         . stok_fis_liste_kol_html($pdo, $tur, $F, $L, $fis !== null ? (int)$fis['id'] : null)
         . $sag . '</div>'
         . (stok_can('delete') ? stok_modal_iptal($sayfa, $fis) : '')
-        . ($form && $tur === 'giris' ? stok_modal_kantar($pdo) : '')
+        . ($form && $tur === 'giris' && $duzeltId === 0 ? stok_modal_kantar($pdo) : '')
         . '</div>';
 }

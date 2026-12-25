@@ -389,7 +389,7 @@ foreach (['UPDATE CEKDEKONT SET GIREN = 0', 'DELETE FROM DOVIZLIFISHAREKET', 'UP
     ok("bekçi: yazma reddedilir ($q)", $__ok);
 }
 ok('yeni SEBO tabloları okuma sözleşmesinde', array_diff(['SATISFATURASI', 'SATISFATURADETAY', 'CEKDEKONT', 'CEKDEKONTDETAY', 'DOVIZLIFISHAREKET', 'STOKDONUSUM', 'STOKDONUSUMDETAY', 'TRANSFERFISI', 'TRANSFERFISIDETAY'], SEBO_OKUNABILIR_TABLOLAR) === []);
-ok('ajan sürümü 1.21.0; satış GUNCE tipi SF', SEBO_AJAN_SURUM === '1.21.0' && SEBO_SATIS_GUNCE_TIPI === 'SF');
+ok('ajan sürümü 1.22.0; satış GUNCE tipi SF', SEBO_AJAN_SURUM === '1.22.0' && SEBO_SATIS_GUNCE_TIPI === 'SF');
 ok('eski ajan uyumu: nabızda ek_ayna yoksa ajan hiçbir ek aynayı okumaz', (function () use ($ROOT): bool {
     $k = (string)file_get_contents($ROOT . '/tools/sebo_kopru/kopru_lib.php');
     return str_contains($k, "is_array(\$nabiz['ek_ayna'] ?? null) ? \$nabiz['ek_ayna'] : []") && str_contains($k, "!empty(\$nabiz['satis_hazir'])");

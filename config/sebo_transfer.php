@@ -81,19 +81,19 @@ function sebo_tr_cevir(PDO $pdo, array $b, array $satirlar, ?array $eski): array
         'aciklama' => (string)$b['aciklama'], 'eksiye_izin' => '1', 'satir' => $g], ['depolar' => depo_aktif_adlar($pdo)]];
 }
 
-/** Bizdeki transfer fişinden SEBO yükü. Fişin SUBE_REF'i (belge no sayacı) gönderen deponun şubesidir. @throws InvalidArgumentException fişin neden yazılamadığı */
-function sebo_tr_yuk(PDO $pdo, array $f, string $kul): array
+/** $koru: bkz. sebo_sg_koru. Bizdeki transfer fişinden SEBO yükü. Fişin SUBE_REF'i (belge no sayacı) gönderen deponun şubesidir. @throws InvalidArgumentException fişin neden yazılamadığı */
+function sebo_tr_yuk(PDO $pdo, array $f, string $kul, array $koru = []): array
 {
     $gid = sebo_sg_depo_id($pdo, (string)$f['depo']); $aid = sebo_sg_depo_id($pdo, (string)$f['hedef_depo']);
-    $gonderen = sebo_sg_sebo_ref($pdo, 'depo', $gid, 'kaynak depo (' . $f['depo'] . ')');
-    $alan = sebo_sg_sebo_ref($pdo, 'depo', $aid, 'hedef depo (' . $f['hedef_depo'] . ')');
+    $gonderen = sebo_sg_sebo_ref($pdo, 'depo', $gid, 'kaynak depo (' . $f['depo'] . ')', $koru);
+    $alan = sebo_sg_sebo_ref($pdo, 'depo', $aid, 'hedef depo (' . $f['hedef_depo'] . ')', $koru);
     if ($gonderen === $alan) throw new InvalidArgumentException('iki depo SEBO\'da aynı depoya eşlenmiş.');
-    $gSube = sebo_sg_sebo_ref($pdo, 'sube', $gid, 'kaynak deponun şubesi (' . $f['depo'] . ')');
-    try { $aSube = sebo_sg_sebo_ref($pdo, 'sube', $aid, ''); } catch (InvalidArgumentException) { $aSube = $gSube; }   // SEBO'da deponun ayrı şubesi olmayabilir
+    $gSube = sebo_sg_sebo_ref($pdo, 'sube', $gid, 'kaynak deponun şubesi (' . $f['depo'] . ')', $koru);
+    try { $aSube = sebo_sg_sebo_ref($pdo, 'sube', $aid, '', $koru); } catch (InvalidArgumentException) { $aSube = $gSube; }   // SEBO'da deponun ayrı şubesi olmayabilir
     $o = [];
     foreach ($f['satirlar'] as $i => $s) {
         [$birim, $miktar] = sebo_sg_satir_miktar($s, $i + 1);
-        $ref = sebo_sg_sebo_ref($pdo, 'stok', (int)$s['kart_id'], 'stok kartı (' . $s['ad'] . ')');
+        $ref = sebo_sg_sebo_ref($pdo, 'stok', (int)$s['kart_id'], 'stok kartı (' . $s['ad'] . ')', ['stok' => ($koru['satir'][$i] ?? []) + ($koru['stok'] ?? [])]);
         sebo_tr_birim_denetle(sebo_tr_birimler($pdo, [$ref])[$ref] ?? 0, $birim, $i + 1, (string)$s['ad']);
         $o[] = ['satir_no' => $i + 1, 'stok_ref' => $ref, 'miktar' => $miktar, 'parti_no' => sebo_sg_kes($s['lot'] ?? '', 15), 'aciklama' => sebo_sg_kes($s['aciklama'] ?? '', 60)];
     }

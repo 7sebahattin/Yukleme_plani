@@ -266,6 +266,10 @@ ok('transfer formu: kaynak + hedef depo + takas düğmesi; neden/cari/fiyat YOK'
 $r = get('transfer_fisleri.php', ['id' => (string)$FB['transfer']]); $b = bolge($r['govde']);
 ok('transfer detayı: TRF no, Merkez → Şube, Giden rozeti (aktif Merkez), 1.000 kg, maliyet sütunu, İptal et + Kopyala', uyari_yok($r) && html_hata($b) === [] && (bool)preg_match('/<h2 class="st-unvan">TRF-\d{4}-\d{6}<\/h2>/', $b)
     && str_contains($b, '<b>Merkez Depo</b>') && str_contains($b, '<b>Şube Depo</b>') && str_contains($b, '>Giden</span>') && str_contains($b, '1.000 kg') && str_contains($b, 'Maliyet ₺') && str_contains($b, 'data-st-modal="iptal" data-id="' . $FB['transfer'] . '"') && str_contains($b, '?kopya=' . $FB['transfer']), json_encode(html_hata($b)));
+ok('transfer detayında Düzelt; yalnız ekleme + silme izni olana', str_contains($b, '?duzelt=' . $FB['transfer'])
+    && !str_contains(bolge(get('transfer_fisleri.php', ['id' => (string)$FB['transfer']], ['admin' => false, 'perms' => ['muhasebe.transfer_fisleri.read', 'muhasebe.stok.read', 'muhasebe.stok.create', 'muhasebe.stok.write']])['govde']), '?duzelt='));
+$r = get('transfer_fisleri.php', ['duzelt' => (string)$FB['transfer']]); $b = bolge($r['govde']);
+ok('Düzelt formu: fis_duzelt + fiş kimliği, "Güncelle", Vazgeç fişe döner', uyari_yok($r) && html_hata($b) === [] && str_contains($b, 'value="fis_duzelt"') && str_contains($b, 'name="id" value="' . $FB['transfer'] . '"') && str_contains($b, 'Güncelle') && str_contains($b, '?id=' . $FB['transfer']), json_encode(html_hata($b)));
 $r = stok_t_istek(['dosya' => 'transfer_fisleri.php', 'get' => ['id' => (string)$FB['transfer']], 'aktif_depo' => 'Şube Depo', 'depolar' => ['Şube Depo']]);
 ok('aktif depo Şube: aynı transfer "Gelen" ve görünür (hedef depo)', str_contains($r['govde'], '>Gelen</span>') && str_contains($r['govde'], 'class="st-unvan">TRF-'));
 $r = stok_t_istek(['dosya' => 'stok_giris_fisleri.php', 'get' => ['id' => (string)$FB['cari_alis']], 'depolar' => ['Şube Depo'], 'aktif_depo' => 'Şube Depo']);
@@ -318,6 +322,7 @@ $r = post(['islem' => 'fis_iptal', 'id' => (string)$EID, 'neden' => 'Yine iptal'
 ok('ikinci iptal → 422 zaten_iptal', $r['kod'] === 422 && js($r)['kod'] === 'zaten_iptal');
 $r = get('stok_cikis_fisleri.php', ['id' => (string)$EID]); $b = bolge($r['govde']);
 ok('iptal detayı: kırmızı şerit (neden), İPTAL rozeti, İptal et devre dışı, Kopyala açık', str_contains($b, 'class="st-iptal-serit"') && str_contains($b, 'YANLIŞ ÇIKIŞ') && str_contains($b, 'st-rozet st-rozet--iptal">İPTAL') && (bool)preg_match('/<button type="button" class="btn st-tehlike" disabled[^>]*>İptal et/', $b) && str_contains($b, '?kopya=' . $EID));
+ok('iptal fişte Düzelt yok; adresle açılınca form gelmez', !str_contains($b, '?duzelt=') && !str_contains(get('stok_cikis_fisleri.php', ['duzelt' => (string)$EID])['govde'], 'value="fis_duzelt"'));
 $r = post($fp('giris', [[$K['Biber (Dolmalık)'], '5', '1']], ['neden_id' => (string)$nd['Alış'], 'geri' => 'stok_giris_fisleri.php?yeni=1']), false);
 ok('klasik form: 303 → stok_giris_fisleri.php?id=<yeni> + flash success (fiş no)', $r['kod'] === 303 && preg_match('/^stok_giris_fisleri\.php\?id=\d+$/', (string)baslik($r, 'Location')) === 1 && ($r['flash']['type'] ?? '') === 'success' && str_contains((string)($r['flash']['message'] ?? $r['flash']['msg'] ?? json_encode($r['flash'])), 'GRS-'), json_encode([$r['kod'], $r['basliklar'], $r['flash']], JSON_UNESCAPED_UNICODE));
 $r = post($fp('cikis', [[$K['Patlıcan (Kemer)'], '5000']], ['neden_id' => (string)$nd['Satış/Sevk'], 'geri' => 'stok_cikis_fisleri.php?yeni=1']), false);

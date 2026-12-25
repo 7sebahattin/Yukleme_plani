@@ -428,7 +428,7 @@ ok('yalnız kart tabloları büyüdü (UYEDETAY satırını SEBO\'nun kendi teti
 $t = $ajan->tur();
 ok('yeni kartlar aynaya okundu (ek alanlarla)', str_contains((string)$sql("SELECT ek FROM sebo_kartlar WHERE tur = 'cari' AND ad = 'KOPYA TESTİ MÜŞTERİ ŞĞIİ 2'")->fetchColumn(), 'KUMLUCA'), json_encode($t['ozet']['kart'] ?? null));
 
-echo "\n=== 12. Stok giriş fişi: yeni + iptal (v712) ===\n";
+echo "\n=== 12. Stok giriş fişi: yeni + düzeltme + iptal (v715) ===\n";
 $sgYaz = static fn(): SeboYazici => ajan_yazici('stok_giris', $fbAyar);
 $sgS = $fb(["SELECT FIRST 1 F.*, D.STOK_REF AS S_STOK, D.BIRIM_REF AS S_BIRIM FROM STOKGIRISFISI F JOIN STOKGIRISFISIDETAY D ON D.BELGE_REF = F.REF WHERE F.USER_ACT = 'Eklendi' AND F.DEPO_REF > 0 ORDER BY F.REF DESC"])[0];
 $sgF = ['tarih' => date('Y-m-d'), 'cari_ref' => (int)$sgS['CARI_REF'], 'depo_ref' => (int)$sgS['DEPO_REF'], 'sube_ref' => (int)$sgS['SUBE_REF'], 'irsaliye_no' => 'İRS-ŞĞ', 'aciklama' => 'KOPYA TESTİ', 'burut_toplam' => '1050.0000', 'indirim_toplami' => '50.0000',
@@ -444,13 +444,26 @@ echo '       belge no ' . ($sgB['BELGE_NO'] ?? '-') . ' · programın kendi fiş
 ok('cari alacağını SEBO\'nun kendi tetikleyicisi yazdı (tek satır, 1010)', array_map('floatval', array_column($fb(["SELECT ALACAK FROM CARIHAREKET WHERE BELGE_TIPI = 'SG' AND BELGE_REF = $sgR"]), 'ALACAK')) === [1010.0]);
 $fark = array_diff_assoc($tabloSay(), $say6);
 ok('yalnız fiş, satır, cari hareket ve GUNCE büyüdü', array_diff(array_keys($fark), ['STOKGIRISFISI', 'STOKGIRISFISIDETAY', 'CARIHAREKET', 'GUNCE']) === [], json_encode($fark));
+$sgTemel = ['islem' => 'duzelt', 'hedef_ref' => $sgR, 'belge_no' => (int)($sgB['BELGE_NO'] ?? 0), 'user_name' => $kul, 'eski' => ['fis' => $sgF, 'satirlar' => [$sgSat]], 'degisen' => []];
+$sgF2 = ['aciklama' => 'KOPYA TESTİ DÜZELTME', 'burut_toplam' => '2050.0000', 'ara_toplam' => '2000.0000', 'kdv_toplami' => '20.0000', 'fatura_toplami' => '2020.0000'] + $sgF;
+$sgSat2 = ['satir_no' => 2, 'miktar' => '100.00', 'indirim_orani1' => '0.00', 'indirim_tutari1' => '0.0000', 'burut_tutar' => '1000.0000', 'parti_no' => 'P2'] + $sgSat;
+$sgDet = static fn(): array => $fb(["SELECT REF, PARTI_NO, MIKTAR FROM STOKGIRISFISIDETAY WHERE BELGE_REF = $sgR ORDER BY SATIR_NO"]);
+$sgCari = static fn(): array => array_map('floatval', array_column($fb(["SELECT ALACAK FROM CARIHAREKET WHERE BELGE_TIPI = 'SG' AND BELGE_REF = $sgR"]), 'ALACAK'));
+$d1 = $sgDet(); $say6 = $tabloSay();
+$h1 = $hata(fn() => $sgYaz()->yaz(['fis' => $sgF2, 'satirlar' => [$sgSat, $sgSat2]] + $sgTemel, static function (): void {}));
+$d2 = $sgDet(); $fark = array_diff_assoc($tabloSay(), $say6);
+ok('düzeltme: aynı fişe satır eklendi, ilk satır yerinde, cari alacağı 2020 (tek satır), belge no aynı', $h1 === null && count($d2) === 2 && $d2[0]['REF'] === $d1[0]['REF'] && $sgCari() === [2020.0]
+    && (int)$fbTek("SELECT BELGE_NO FROM STOKGIRISFISI WHERE REF = $sgR") === (int)$sgB['BELGE_NO'] && array_diff(array_keys($fark), ['STOKGIRISFISIDETAY', 'GUNCE']) === [], json_encode([$h1, $d2, $sgCari(), $fark], JSON_UNESCAPED_UNICODE));
+ok('eski hâli tutmayan düzeltme yazılmaz', str_contains((string)$hata(fn() => $sgYaz()->yaz(['fis' => $sgF, 'satirlar' => [$sgSat]] + $sgTemel, static function (): void {})), 'değişti') && count($sgDet()) === 2);
+$h1 = $hata(fn() => $sgYaz()->yaz(['fis' => $sgF, 'satirlar' => [$sgSat], 'eski' => ['fis' => $sgF2, 'satirlar' => [$sgSat, $sgSat2]]] + $sgTemel, static function (): void {}));
+ok('düzeltmeyle satır silindi, cari alacağı 1010', $h1 === null && array_column($sgDet(), 'REF') === array_column($d1, 'REF') && $sgCari() === [1010.0], (string)$h1);
 $sgI = ['islem' => 'iptal', 'hedef_ref' => $sgR, 'belge_no' => (int)($sgB['BELGE_NO'] ?? 0), 'user_name' => $kul, 'cari_ref' => (int)$sgS['CARI_REF'], 'fatura_toplami' => '1010.0000', 'satir_say' => 1, 'neden' => 'DENEME'];
-ok('satır sayısı tutmayan iptal yazılmaz', $hata(fn() => $sgYaz()->yaz(['satir_say' => 2] + $sgI, static function (): void {})) !== null && trim((string)$fbTek("SELECT USER_ACT FROM STOKGIRISFISI WHERE REF = $sgR")) === 'Eklendi');
+ok('satır sayısı tutmayan iptal yazılmaz', $hata(fn() => $sgYaz()->yaz(['satir_say' => 2] + $sgI, static function (): void {})) !== null && trim((string)$fbTek("SELECT USER_ACT FROM STOKGIRISFISI WHERE REF = $sgR")) === SEBO_DUZELTME_USER_ACT);
 $h1 = $hata(fn() => $sgYaz()->yaz($sgI, static function (): void {}));
 ok('iptal: satırlar ve cari hareketi SEBO tetikleyicisiyle kalktı', $h1 === null && trim((string)$fbTek("SELECT USER_ACT FROM STOKGIRISFISI WHERE REF = $sgR")) === 'İptal' && (int)$fbTek("SELECT COUNT(*) FROM STOKGIRISFISIDETAY WHERE BELGE_REF = $sgR") === 0
     && (int)$fbTek("SELECT COUNT(*) FROM CARIHAREKET WHERE BELGE_TIPI = 'SG' AND BELGE_REF = $sgR") === 0, (string)$h1);
 
-echo "\n=== 13. Transfer fişi: yeni + iptal (v714) ===\n";
+echo "\n=== 13. Transfer fişi: yeni + düzeltme + iptal (v715) ===\n";
 $trYaz = static fn(): SeboYazici => ajan_yazici('transfer', $fbAyar);
 $trS = $fb(["SELECT FIRST 1 F.*, D.STOK_REF AS S_STOK FROM TRANSFERFISI F JOIN TRANSFERFISIDETAY D ON D.BELGE_REF = F.REF WHERE F.USER_ACT <> 'İptal' ORDER BY F.REF"])[0];
 $trY = ['islem' => 'ekle', 'hedef_ref' => -9002, 'user_name' => $kul, 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'fis' => ['tarih' => date('Y-m-d'), 'gonderen_sube_ref' => (int)$trS['GONDEREN_SUBE_REF'], 'gonderen_depo_ref' => (int)$trS['GONDEREN_DEPO_REF'],
@@ -464,8 +477,17 @@ ok('gerçek şemada açıldı; numara şubenin sayacından, sayaç ilerledi', $h
 echo '       belge no ' . ($trB['BELGE_NO'] ?? '-') . ' · programın kendi fişinde dolu, bizde NULL: ' . (implode(', ', $trBos) ?: 'yok') . "\n";
 $fark = array_diff_assoc($tabloSay(), $say7);
 ok('yalnız fiş, satır ve GUNCE büyüdü (cari / kasa hareketi yok)', array_diff(array_keys($fark), ['TRANSFERFISI', 'TRANSFERFISIDETAY', 'GUNCE']) === [], json_encode($fark));
+$trDet = static fn(): array => $fb(["SELECT REF, MIKTAR FROM TRANSFERFISIDETAY WHERE BELGE_REF = $trR ORDER BY SATIR_NO"]);
+$d1 = $trDet(); $trT = ['islem' => 'duzelt', 'hedef_ref' => $trR, 'belge_no' => (int)($trB['BELGE_NO'] ?? 0), 'user_name' => $kul, 'eski' => ['fis' => $trY['fis'], 'satirlar' => $trY['satirlar']], 'degisen' => []];
+$trS2 = [['miktar' => '90.00'] + $trY['satirlar'][0], ['satir_no' => 2, 'miktar' => '15.00', 'parti_no' => 'P2'] + $trY['satirlar'][0]];
+$h1 = $hata(fn() => $trYaz()->yaz(['fis' => ['aciklama' => 'KOPYA TESTİ DÜZELTME'] + $trY['fis'], 'satirlar' => $trS2] + $trT, static function (): void {}));
+$d2 = $trDet();
+ok('düzeltme: ilk satır yerinde güncellendi, ikinci eklendi, belge no aynı', $h1 === null && count($d2) === 2 && $d2[0]['REF'] === $d1[0]['REF'] && (float)$d2[0]['MIKTAR'] === 90.0 && (int)$fbTek("SELECT BELGE_NO FROM TRANSFERFISI WHERE REF = $trR") === (int)$trB['BELGE_NO'], json_encode([$h1, $d2], JSON_UNESCAPED_UNICODE));
+ok('eski hâli tutmayan düzeltme yazılmaz', str_contains((string)$hata(fn() => $trYaz()->yaz(['fis' => $trY['fis'], 'satirlar' => $trY['satirlar']] + $trT, static function (): void {})), 'değişti') && count($trDet()) === 2);
+$h1 = $hata(fn() => $trYaz()->yaz(['fis' => $trY['fis'], 'satirlar' => $trY['satirlar'], 'eski' => ['fis' => ['aciklama' => 'KOPYA TESTİ DÜZELTME'] + $trY['fis'], 'satirlar' => $trS2]] + $trT, static function (): void {}));
+ok('düzeltmeyle fazla satır silindi', $h1 === null && array_column($trDet(), 'REF') === array_column($d1, 'REF'), (string)$h1);
 $trI = ['islem' => 'iptal', 'hedef_ref' => $trR, 'belge_no' => (int)($trB['BELGE_NO'] ?? 0), 'user_name' => $kul, 'gonderen_depo_ref' => (int)$trS['GONDEREN_DEPO_REF'], 'alan_depo_ref' => (int)$trS['ALAN_DEPO_REF'], 'satir_say' => 1, 'neden' => 'DENEME'];
-ok('satır sayısı tutmayan iptal yazılmaz', $hata(fn() => $trYaz()->yaz(['satir_say' => 2] + $trI, static function (): void {})) !== null && trim((string)$fbTek("SELECT USER_ACT FROM TRANSFERFISI WHERE REF = $trR")) === 'Eklendi');
+ok('satır sayısı tutmayan iptal yazılmaz', $hata(fn() => $trYaz()->yaz(['satir_say' => 2] + $trI, static function (): void {})) !== null && trim((string)$fbTek("SELECT USER_ACT FROM TRANSFERFISI WHERE REF = $trR")) === SEBO_DUZELTME_USER_ACT);
 $h1 = $hata(fn() => $trYaz()->yaz($trI, static function (): void {}));
 ok('iptal: satırlar SEBO tetikleyicisiyle kalktı', $h1 === null && trim((string)$fbTek("SELECT USER_ACT FROM TRANSFERFISI WHERE REF = $trR")) === 'İptal' && (int)$fbTek("SELECT COUNT(*) FROM TRANSFERFISIDETAY WHERE BELGE_REF = $trR") === 0, (string)$h1);
 

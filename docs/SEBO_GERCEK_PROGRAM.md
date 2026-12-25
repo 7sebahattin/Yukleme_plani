@@ -138,6 +138,13 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Stok Giriş Fişleri SEBO ile eşitlensin" + başlangıç tarihi + hedef veritabanı adı · içerik izni `ui.sebo.stok_giris` · stok fişi izni · kullanıcının SEBO karşılığı. Tablo: migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartı.
 - Kod: `config/sebo_stok_giris.php`, `config/stok_giris_sebo_sema.php`, `sebo_stok_giris_kaydet.php`, `SeboStokGirisYazici`. Test: `sebo_stok_giris_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 12. bölüm.
 
+## Stok giriş ve transfer fişinde Düzelt (v715, ajan 1.22.0)
+
+- Bizde fişte **Düzelt** → SEBO'daki **aynı** fiş düzelir: belge no aynı kalır, `USER_ACT` 'Degişti' olur, cari hareketini SEBO'nun tetikleyicisi yeniden kurar. Bizde eski sürüm iptal, yeni sürüm aynı fiş numarasıyla açılır.
+- Sıra SEBO programıyla aynı: önce satırlar, sonra başlık. Eşleşen satır yerinde güncellenir (bizde olmayan adet / müstahsil bilgisi kaybolmaz), çıkan satır silinir, yeni satır eklenir. Vade ve irsaliye tarihi fiş tarihiyle aynıysa yeni tarihi izler, farklıysa korunur.
+- Yazılmayan durumlar: fiş SEBO'da iptal / silinmiş / faturaya dönüştürülmüş ya da bu arada değişmiş. Değişmişse SEBO'daki hâl geçerlidir, bize gelir ve fişte nedeni yazar.
+- 1.22.0'dan eski köprüye düzeltme işi verilmez; fişte yeni paketin gerektiği yazar.
+
 ## Transfer Fişleri = SEBO transfer fişi (v714, ajan 1.21.0)
 
 İş bizim **Transfer Fişleri** ekranından yürür; stok giriş fişiyle aynı motoru kullanır (`SEBO_STOK_FIS`), kuralları da aynıdır: SEBO'da düzeltilen fiş yeni sürüm açar, iptal önce SEBO'da yapılır, yazılamayan fiş nedeniyle bizde kalır.

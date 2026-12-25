@@ -37,6 +37,14 @@ try {
             sebo_sg_gonder($pdo, $id, (int)($auth_user['id'] ?? 0));
             $git('success', 'Fiş SEBO\'ya yazılıyor; birkaç saniye içinde SEBO belge numarası görünür.');
 
+        case 'sebo_hali':
+            if (!stok_can('delete')) forbidden('Bu işlem için yetkiniz yok.');
+            sebo_sg_sebo_hali($pdo, $m, $id);
+            $yeni = stok_fis_guncel_id($pdo, stok_fis_ham($pdo, $id));
+            set_flash('success', $yeni > 0 ? 'Fiş SEBO\'daki hâline döndü.' : 'Fiş birkaç saniye içinde SEBO\'daki hâline dönecek.');
+            header('Location: ' . SEBO_STOK_FIS[$m]['sayfa'] . '?id=' . ($yeni ?: $id), true, 303);
+            exit;
+
         case 'tamam':
             $bag = sebo_sg_bag($pdo, $m, $id);
             foreach ([-$id, (int)($bag['sebo_ref'] ?? 0)] as $hedef) sebo_duzeltme_goruldu($pdo, $m, $hedef, (int)($_POST['duzeltme'] ?? 0));

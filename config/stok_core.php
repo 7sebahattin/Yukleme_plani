@@ -1531,9 +1531,10 @@ function stok_eksik_uyari(array $eksikler, string $onek = 'Eksiye düşürüldü
  * $kaynak: başka bir modülün KENDİ çekirdeğinden verdiği bağ ['modul' => ^[a-z_]{2,30}$ ('kantar' hariç), 'id' => int > 0].
  *   POST ($g['kaynak_modul']) yolu DEĞİŞMEZ (yalnız kantar + giriş); stok_kaydet.php bu parametreyi hiç geçmez. Kaynaklı fişte cari
  *   SEÇİLMEZ (dekontu kaynak belge yazar) ve fiş yalnız kaynağından iptal edilir (stok_fis_iptal $kaynakModul; aksi 409 kaynakli).
+ * $fisNo: düzeltilen fişin numarası (yeni sürüm AYNI numarayı taşır); POST'tan ASLA gelmez. null = yeni numara.
  * @return array{ok:bool,hata:?string,id:?int,fis_no?:string,uyari?:?string,tekrar?:bool,kod?:string,eksikler?:list<array>,alanlar?:array,satir_hatalari?:array}
  */
-function stok_fis_kaydet(PDO $pdo, array $g, int $uid, ?array $kaynak = null, ?array $ic = null): array
+function stok_fis_kaydet(PDO $pdo, array $g, int $uid, ?array $kaynak = null, ?array $ic = null, ?string $fisNo = null): array
 {
     $ik = trim((string)($g['istek_anahtari'] ?? ''));
     if ($ik !== '' && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $ik) && ($var = stok_fis_istek_bul($pdo, $ik)) !== null) {
@@ -1550,7 +1551,7 @@ function stok_fis_kaydet(PDO $pdo, array $g, int $uid, ?array $kaynak = null, ?a
     }
     $etiket = stok_fis_turleri()[$v['tur']]['etiket'];
     try {
-        $s = stok_tx($pdo, function () use ($pdo, $v, $uid, $etiket): array {
+        $s = stok_tx($pdo, function () use ($pdo, $v, $uid, $etiket, $fisNo): array {
             stok_kart_kilitle($pdo, array_column($v['satirlar'], 'kart_id'));
             if ($v['kaynak_modul'] === 'kantar') {
                 // Eşzamanlı çift kantar aktarım yarışını kapat: kaynak kantar satırını FOR UPDATE ile kilitle (B-23)
@@ -1570,7 +1571,7 @@ function stok_fis_kaydet(PDO $pdo, array $g, int $uid, ?array $kaynak = null, ?a
                 ->execute([$v['tur'], '', $v['tarih'], $v['depo'], $v['hedef_depo'], $v['neden_id'], $v['neden_ad'], $v['cari_id'], $v['pb'], $v['kur'], stok_milli_db($v['toplam_milli']),
                     $para($v['toplam_tutar']), $para($v['toplam_kdv']), $v['evrak_no'], $v['aciklama'], $uyari, $v['kaynak_modul'], $v['kaynak_id'], $v['ik'], 'gecerli', $simdi, $uid]);
             $fid = (int)$pdo->lastInsertId();
-            $fisNo = stok_fis_no($v['tur'], $v['tarih'], $fid);
+            $fisNo ??= stok_fis_no($v['tur'], $v['tarih'], $fid);
             $indKol = stok_indirim_hazir($pdo);   // kolon yoksa eski biçim (fail-soft)
             $ins = $pdo->prepare('INSERT INTO stok_fis_satirlar (fis_id, sira, kart_id, yon, miktar, birim_fiyat, kdv_orani, tutar, kdv_tutar, lot, aciklama' . ($indKol ? ', indirim_orani' : '') . ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?' . ($indKol ? ', ?' : '') . ')');
             $satirIds = [];
@@ -1622,8 +1623,9 @@ function stok_fis_kaydet(PDO $pdo, array $g, int $uid, ?array $kaynak = null, ?a
     return $s;
 }
 
-/** SEBO'da düzeltilen fişin bizdeki eski sürümü bu nedenle iptal edilir; varsayılan listede gösterilmez. */
+/** Düzeltilen fişin eski sürümü bu nedenlerle iptal edilir (SEBO'da / bizim ekranda); varsayılan listede gösterilmez. */
 const STOK_FIS_ESKI_SURUM = 'SEBO\'DA DÜZELTİLDİ';
+const STOK_FIS_DUZELTILDI = 'DÜZELTİLDİ (YERİNE YENİ SÜRÜMÜ GEÇTİ)';
 
 /** İndirim oranı girdisi → yüzdenin yüzde biri (12,5 → 1250). Boş = 0; geçersiz = null. */
 function stok_indirim_coz(mixed $ham): ?int
@@ -1729,6 +1731,92 @@ function stok_fis_iptal(PDO $pdo, int $id, string $neden, int $uid, ?string $kay
     return $s;
 }
 
+/** Bu kullanıcı bu fişi düzeltebilir mi? null = evet; değilse nedeni. Düzeltme = eski sürümün iptali + yeni sürüm, iki yetki de gerekir. */
+function stok_fis_duzelt_engeli(array $f): ?string
+{
+    if (!stok_can('create') || !stok_can('delete')) return 'Yetkiniz yok.';
+    if ($f['durum'] === 'iptal') return 'Fiş iptal edilmiş ya da düzeltilip yerine yeni sürümü geçmiş; güncel hâlini listeden açın.';
+    $fk = (string)($f['kaynak_modul'] ?? '');
+    if ($fk !== '' && $fk !== 'kantar') return 'Bu fiş başka bir belgeden üretildi; o belgeden düzeltin.';
+    if (!depot_visible_to_user((string)$f['depo'])) return 'Fiş ' . $f['depo'] . ' deposunun; düzeltmek için o depoya geçin.';
+    return null;
+}
+
+/** Fişin (kart, depo) bakiyeleri. @param list<array{0:int,1:string}> $cift @return array<string,int> anahtar → milli */
+function stok_fis_bakiyeler(PDO $pdo, array $cift): array
+{
+    $st = $pdo->prepare('SELECT COALESCE(SUM(miktar), 0) FROM stok_hareketler WHERE kart_id = ? AND depo = ?');
+    $o = [];
+    foreach ($cift as [$kart, $depo]) {
+        $st->execute([$kart, $depo]);
+        $o[$kart . "\x1f" . $depo] = stok_milli($st->fetchColumn());
+    }
+    return $o;
+}
+
+/**
+ * Düzelt: eski sürüm iptal + aynı fiş numarasıyla yeni sürüm, TEK transaction (defter INSERT-only kalır; biri olmazsa ikisi de geri alınır).
+ * Giren miktarı azaltan düzeltme depoyu eksiye düşürürse yetersiz_stok döner (eksiye_izin ile geçilir).
+ * $ek(int $eskiId, int $yeniId): aynı transaction içinde çalışır; InvalidArgumentException atarsa düzeltme yapılmaz (SEBO eşitlemesi).
+ * @return array stok_fis_kaydet dönüşü + `eski_id`
+ */
+function stok_fis_duzelt(PDO $pdo, int $id, array $g, int $uid, ?callable $ek = null): array
+{
+    $ik = trim((string)($g['istek_anahtari'] ?? ''));
+    if ($ik !== '' && ($var = stok_fis_istek_bul($pdo, $ik)) !== null) {
+        return ['ok' => true, 'hata' => null, 'id' => (int)$var['id'], 'fis_no' => (string)$var['fis_no'], 'tekrar' => true];
+    }
+    $f = stok_fis_ham($pdo, $id);
+    if ($f === null || !stok_fis_gorunur($f)) return stok_hata('Fiş bulunamadı.');
+    if (($neden = stok_fis_duzelt_engeli($f)) !== null) return stok_hata($neden, $f['durum'] === 'iptal' ? ['kod' => 'zaten_iptal'] : []);
+    $g = ['tur' => $f['tur'], 'kaynak_modul' => (string)($f['kaynak_modul'] ?? ''), 'kaynak_id' => (string)($f['kaynak_id'] ?? '')] + $g;
+    $d = stok_fis_dogrula($pdo, $g);
+    if (!$d['ok']) return stok_hata((string)$d['hata'], ['alanlar' => $d['alanlar'] ?? [], 'satir_hatalari' => $d['satir_hatalari'] ?? []] + (isset($d['kod']) ? ['kod' => $d['kod']] : []));
+    $st = $pdo->prepare('SELECT kart_id, depo, SUM(miktar) AS m FROM stok_hareketler WHERE fis_id = ? AND ters_id IS NULL GROUP BY kart_id, depo');
+    $st->execute([$id]);
+    $eskiHar = $st->fetchAll(PDO::FETCH_ASSOC);
+    $giren = [];
+    foreach ($eskiHar as $h) if (stok_milli($h['m']) > 0) $giren[] = [(int)$h['kart_id'], (string)$h['depo']];
+    $pdo->beginTransaction();
+    try {
+        // Transaction'ın İLK okuması kilit olsun (B-05): eski ve yeni sürümün kartları birlikte.
+        stok_kart_kilitle($pdo, array_values(array_unique([...array_map('intval', array_column($eskiHar, 'kart_id')), ...array_column($d['veri']['satirlar'], 'kart_id')])));
+        $once = stok_fis_bakiyeler($pdo, $giren);
+        $s = stok_fis_iptal($pdo, $id, STOK_FIS_DUZELTILDI, $uid);
+        if (!empty($s['ok'])) $s = stok_fis_kaydet($pdo, $g, $uid, null, null, (string)$f['fis_no']);
+        if (!empty($s['ok'])) {
+            $eksik = [];
+            foreach (stok_fis_bakiyeler($pdo, $giren) as $k => $son) {
+                if ($son >= 0 || $son >= $once[$k]) continue;
+                [$kart, $depo] = explode("\x1f", $k, 2);
+                $kr = stok_kart_oku($pdo, (int)$kart);
+                $eksik[] = ['kart_id' => (int)$kart, 'kod' => (string)$kr['kod'], 'ad' => (string)$kr['ad'], 'depo' => $depo, 'birim' => (string)$kr['ana_birim'],
+                    'istenen_milli' => $once[$k] - $son, 'mevcut_milli' => $once[$k], 'eksik_milli' => -$son];
+            }
+            if ($eksik && (string)($g['eksiye_izin'] ?? '') !== '1') $s = stok_hata('Yetersiz stok: girilen maldan çıkış yapılmış, bu düzeltme stoğu eksiye düşürecek.', ['kod' => 'yetersiz_stok', 'eksikler' => $eksik]);
+            elseif ($eksik && empty($s['uyari'])) $s['uyari'] = stok_eksik_uyari($eksik);
+        }
+        if (!empty($s['ok']) && $ek !== null) $ek($id, (int)$s['id']);
+        if (empty($s['ok'])) $pdo->rollBack(); else $pdo->commit();
+    } catch (InvalidArgumentException $e) {
+        $pdo->rollBack();
+        return stok_hata($e->getMessage());
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    return $s + (empty($s['ok']) ? [] : ['eski_id' => $id]);
+}
+
+/** Düzeltilmiş eski sürümün geçerli hâli (0 = yok). */
+function stok_fis_guncel_id(PDO $pdo, array $f): int
+{
+    if ($f['durum'] !== 'iptal' || !in_array($f['iptal_neden'], [STOK_FIS_ESKI_SURUM, STOK_FIS_DUZELTILDI], true)) return 0;
+    $st = $pdo->prepare("SELECT MAX(id) FROM stok_fisler WHERE tur = ? AND fis_no = ? AND durum = 'gecerli' AND id > ?");
+    $st->execute([$f['tur'], $f['fis_no'], (int)$f['id']]);
+    return (int)$st->fetchColumn();
+}
+
 /** Cari kartı (cari_core okuyucusuyla; tablo yoksa null). İstek içi önbellek. */
 function stok_cari_oku(PDO $pdo, ?int $id): ?array
 {
@@ -1793,7 +1881,7 @@ function stok_fis_listesi(PDO $pdo, string $tur, array $f = [], int $limit = 100
     if (!empty($f['bit'])) { $w[] = 'f.tarih <= ?'; $p[] = (string)$f['bit']; }
     $durum = (string)($f['durum'] ?? 'tumu');
     if ($durum === 'gecerli' || $durum === 'iptal') { $w[] = 'f.durum = ?'; $p[] = $durum; }
-    else { $w[] = '(f.iptal_neden IS NULL OR f.iptal_neden <> ?)'; $p[] = STOK_FIS_ESKI_SURUM; }   // yerini yeni sürümü alan fiş yalnız "İptal" süzgecinde
+    else { $w[] = '(f.iptal_neden IS NULL OR f.iptal_neden NOT IN (?, ?))'; array_push($p, STOK_FIS_ESKI_SURUM, STOK_FIS_DUZELTILDI); }   // yerini yeni sürümü alan fiş yalnız "İptal" süzgecinde
     if (!empty($f['neden_id'])) { $w[] = 'f.neden_id = ?'; $p[] = (int)$f['neden_id']; }
     $q = trim((string)($f['ara'] ?? ''));
     if ($q !== '') {
@@ -1842,6 +1930,15 @@ function stok_fis_kopya(array $f): array
     return ['tur' => (string)$f['tur'], 'tarih' => date('Y-m-d'), 'depo' => (string)$f['depo'], 'hedef_depo' => (string)($f['hedef_depo'] ?? ''), 'neden_id' => $f['neden_id'] !== null ? (int)$f['neden_id'] : null,
         'cari_id' => $f['cari_id'] !== null ? (int)$f['cari_id'] : null, 'para_birimi' => (string)$f['para_birimi'], 'kur' => $f['kur'] !== null ? rtrim(rtrim((string)$f['kur'], '0'), '.') : '',
         'evrak_no' => '', 'aciklama' => (string)($f['aciklama'] ?? ''), 'satirlar' => $sat, 'kopya_no' => (string)$f['fis_no']];
+}
+
+/** "Düzelt" formunun ön değerleri: fişin kendi tarihi, evrak no ve kaynağıyla. Pasif kartın adı satırda kalır ki boş görünmesin. */
+function stok_fis_duzelt_formu(array $f): array
+{
+    $o = stok_fis_kopya($f);
+    foreach ($o['satirlar'] as $i => &$s) $s['kart_ara'] = $f['satirlar'][$i]['kod'] . ' — ' . $f['satirlar'][$i]['ad'];
+    unset($s, $o['kopya_no']);
+    return ['tarih' => substr((string)$f['tarih'], 0, 10), 'evrak_no' => (string)($f['evrak_no'] ?? ''), 'duzelt_id' => (int)$f['id'], 'duzelt_no' => (string)$f['fis_no']] + $o;
 }
 
 /** Aktif cariler (fiş formu için; cari tabloları yoksa []). @return list<array{id:int,kod:string,unvan:string,pb:string}> */
