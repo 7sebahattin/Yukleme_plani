@@ -785,19 +785,20 @@ function guvenliAlanKurallari(barSel) {
         await ctx.close();
     }
     // 5c — histerezis: puan > en zayıf × 1,25 + 0,5 olmadıkça yer değişmez
-    for (const [ad, sayilar, bek] of [
+    for (const [ad, sayilar, bek, profil = 'operator'] of [
         ['hesap 2 > beyan 1×1,25+0,5 → girer (beyan\'ın yerine)', { hks: 3, ptak: 3, rapor: 3, beyan: 1, hesap: 2 }, ['hks', 'ptak', 'rapor', 'hesap']],
         ['hesap 1 ≤ beyan 1×1,25+0,5 → girmez', { hks: 3, ptak: 3, rapor: 3, beyan: 1, hesap: 1 }, ['hks', 'ptak', 'rapor', 'beyan']],
         // Eşik tam 1,25 çarpanına duyarlı: 3 > 2×1,25+0,5 (=3) DEĞİL; çarpan 1 olsaydı girerdi
         ['hesap 3 ≤ beyan 2×1,25+0,5 = 3 → girmez (sınır)', { hks: 4, ptak: 4, rapor: 4, beyan: 2, hesap: 3 }, ['hks', 'ptak', 'rapor', 'beyan']],
-        // siparis en zayıfın (rapor, eşit puanda en düşük öncelik) yerine, hesap sonraki en zayıfın (ptak) yerine girer;
-        // hks + beyan YERİNİ korur.
-        ['çok kullanılanlar en zayıfların yerine girer, kalanlar yerini korur', { beyan: 6, siparis: 5, hesap: 4 }, ['hks', 'hesap', 'siparis', 'beyan']],
+        // v717: mstok kalkınca operatörde soğuk 4 slot dışında TEK aday (hesap) kaldı → iki yeni girenli durum muhasebe rolünde
+        // (soğuk: ptak, rapor, siparis, frugro). beyan en zayıfın (frugro, eşit puanda en düşük öncelik) yerine, hesap sonraki
+        // en zayıfın (rapor) yerine girer; ptak + siparis YERİNİ korur.
+        ['çok kullanılanlar en zayıfların yerine girer, kalanlar yerini korur', { siparis: 6, beyan: 5, hesap: 4 }, ['ptak', 'hesap', 'siparis', 'beyan'], 'muhasebe'],
     ]) {
-        const k = sayfaBul('operator', 'home'); bag_ctx = { profil: 'operator', sayfa: 'home', w: 390 };
+        const k = sayfaBul(profil, 'home'); bag_ctx = { profil, sayfa: 'home', w: 390 };
         const { ctx, page } = await ac(k, { w: 390, h: 844 }, { tohum: tohum(ziyaret(sayilar)) });
         const sl = await gorunenSlotlar(page);
-        ok('B', 'operator/home', `histerezis: ${ad}`, JSON.stringify(sl) === JSON.stringify(bek), `[${sl}] beklenen [${bek}]`);
+        ok('B', `${profil}/home`, `histerezis: ${ad}`, JSON.stringify(sl) === JSON.stringify(bek), `[${sl}] beklenen [${bek}]`);
         await ctx.close();
     }
     // 5d — "Diğer" sayfası: aç/kapat (Esc, ✕, arka plan), odak dönüşü, odak tuzağı, yalnız izinli sayfalar

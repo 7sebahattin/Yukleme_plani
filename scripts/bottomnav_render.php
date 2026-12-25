@@ -486,8 +486,9 @@ foreach ($PROFILLER as $pk => $pr) {
         // v558: ziyaret edilen sayfa Beyanlar (operatörde aday + soğuk 4. slot): çerez senaryoları artık eski kantar/records anahtarlarına dayanmaz.
         $senaryolar = [
             'cerez_sahte'  => ['u:1;s:users,qcost,xyz,hesap,audit;p:qcost,roles,backup,home,more,../index', ['hesap', 'hks', 'ptak', 'rapor'], []],
-            'cerez_gecerli'=> ['u:1;s:beyan,siparis,rapor;p:hesap', ['hesap', 'beyan', 'siparis', 'rapor'], ['hesap']],
-            'cerez_baska'  => ['u:2;s:beyan,siparis,rapor;p:hesap', $soguk, []],
+            // v717: operatörün siparis izni YOK (çerezdeki siparis atılır) → geçerli sıra yalnız operatörün gördüğü adaylardan kurulur
+            'cerez_gecerli'=> ['u:1;s:beyan,ptak,rapor;p:hesap', ['hesap', 'beyan', 'ptak', 'rapor'], ['hesap']],
+            'cerez_baska'  => ['u:2;s:beyan,ptak,rapor;p:hesap', $soguk, []],
             'cerez_bozuk'  => [str_repeat('s:beyan,', 60), $soguk, []],
             // eski anahtarlar (records/cikma/kantar/mstok) çerezde olsa da sessizce atılır
             'cerez_eski'   => ['u:1;s:records,kantar,cikma,mstok,hesap;p:kantar,mstok', ['hesap', 'hks', 'ptak', 'rapor'], []],
