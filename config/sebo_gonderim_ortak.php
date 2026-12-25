@@ -368,6 +368,8 @@ const SEBO_DUZELTME_TANIM = [
     'stok_giris' => [],
     'transfer' => [],   // v714: transfer fişi (sebo_transfer_yuk_dogrula)
     'kasa' => [],       // v719 / ajan 1.23.0: kasa tahsil / tediye fişi (sebo_kasa_yuk_dogrula)
+    'dovizli' => [],    // v720 / ajan 1.24.0: dövizli cari fişi (sebo_dovizli_yuk_dogrula)
+    'dekont' => [],     // v720 / ajan 1.24.0: cari dekontu (sebo_dekont_yuk_dogrula)
     // Kartlar (v710 / ajan 1.19.0): var olan kartın düzeltilmesi + yeni kart (islem = 'ekle'). Yazıcı SeboKartYazici.
     'kart_cari' => [
         'unvan'         => ['metin', 60, 'UNVANI'],
@@ -472,6 +474,8 @@ function sebo_duzeltme_yuk_dogrula(string $modul, mixed $yuk): array
     if ($modul === 'stok_giris') return sebo_stok_giris_yuk_dogrula($yuk);
     if ($modul === 'transfer') return sebo_transfer_yuk_dogrula($yuk);
     if ($modul === 'kasa') return sebo_kasa_yuk_dogrula($yuk);
+    if ($modul === 'dovizli') return sebo_dovizli_yuk_dogrula($yuk);
+    if ($modul === 'dekont') return sebo_dekont_yuk_dogrula($yuk);
     if (is_array($yuk) && ($yuk['islem'] ?? '') === 'ekle') return sebo_kart_ekle_yuk_dogrula($modul, $yuk);
     if (!is_array($yuk) || !is_array($yuk['degisen'] ?? null) || !$yuk['degisen']) throw new InvalidArgumentException('Düzeltme yükü boş ya da bozuk.');
     $ref = $yuk['hedef_ref'] ?? null; $bn = $yuk['belge_no'] ?? null;
@@ -921,4 +925,105 @@ function sebo_palet_duzelt_farklar(array $yuk, array $baslik, array $detaylar, s
     if (array_keys($sebo) !== $yuk['satirlar']) $f[] = 'Ürün satırları';
     foreach ($yuk['detay'] as $dref => $d) if (isset($sebo[$dref])) array_push($f, ...$bak($d, SEBO_PALET_DUZELT_DETAY, $sebo[$dref], SEBO_PALET_DUZELT_ETIKET['detay']));
     return array_values(array_unique($f));
+}
+
+/** Dövizli cari fişi (DOVIZLIFISHAREKET, tek satır) ve cari dekontu (CARIDEKONT + CARIDEKONTDETAY): fiş alanı → [SEBO kolonu, ondalık | null]. */
+const SEBO_DOVIZLI_ALANLAR = [
+    'tarih' => ['TARIH', null], 'cari_ref' => ['CARI_REF', null], 'dov_ref' => ['DOV_REF', null], 'tanim_ref' => ['TANIM_REF', null], 'sube_ref' => ['SUBE_REF', null],
+    'dov_giren' => ['DOV_GIREN', 4], 'dov_cikan' => ['DOV_CIKAN', 4], 'aciklama' => ['ACIKLAMA', null], 'aciklama2' => ['ACIKLAMA2', null],
+];
+const SEBO_DEKONT_BASLIK = ['tarih' => ['TARIH', null], 'sube_ref' => ['SUBE_REF', null], 'borc' => ['BORC', 2], 'alacak' => ['ALACAK', 2], 'aciklama' => ['ACIKLAMA', null]];
+const SEBO_DEKONT_SATIR = ['satir_no' => ['SATIR_NO', null], 'cari_ref' => ['CARI_REF', null], 'borc' => ['BORC', 2], 'alacak' => ['ALACAK', 2], 'aciklama' => ['ACIKLAMA', null], 'evrak_no' => ['EVRAK_NO', null]];
+
+/** Cari fişlerinin ortak yük parçaları. @return array{0:string,1:Closure,2:Closure,3:Closure,4:string} [islem, ref, metin, tutar, user_name] */
+function sebo_cari_yuk_araclari(mixed $yuk, string $ad): array
+{
+    $islem = is_array($yuk) ? ($yuk['islem'] ?? '') : '';
+    if (!in_array($islem, ['ekle', 'iptal'], true)) throw new InvalidArgumentException("$ad yükü boş ya da bozuk.");
+    $ref = static fn(mixed $v, string $alan): int => (int)sebo_duzeltme_deger($alan, ['ref', 0], $v);
+    $metin = static fn(mixed $v, string $alan, int $uz): string => (string)sebo_duzeltme_deger($alan, ['metin', $uz], $v);
+    $tutar = static function (mixed $v, string $alan): string {
+        if (!(is_int($v) || is_float($v) || (is_string($v) && is_numeric($v))) || !is_finite((float)$v)) throw new InvalidArgumentException("Geçersiz tutar ($alan).");
+        if ((float)$v < 0 || (float)$v > 9999999999) throw new InvalidArgumentException("Tutar sınır dışında ($alan).");
+        return number_format((float)$v, 4, '.', '');
+    };
+    $kul = $metin($yuk['user_name'] ?? '', 'user_name', SEBO_YAZMA_SINIR['user_name']);
+    if ($kul === '') throw new InvalidArgumentException('SEBO kullanıcı adı (USER_NAME) boş.');
+    return [$islem, $ref, $metin, $tutar, $kul];
+}
+
+/** İptal yükünün ortak alanları. */
+function sebo_cari_iptal_yuk(array $yuk, Closure $ref, Closure $metin, string $kul): array
+{
+    $bn = $yuk['belge_no'] ?? null;
+    if (!is_int($bn) || $bn <= 0 || $bn > SEBO_YAZMA_SINIR['belge_no_azami']) throw new InvalidArgumentException('Geçersiz belge no.');
+    return ['islem' => 'iptal', 'hedef_ref' => $ref($yuk['hedef_ref'] ?? null, 'hedef_ref'), 'belge_no' => $bn, 'user_name' => $kul, 'neden' => $metin($yuk['neden'] ?? '', 'neden', 500), 'degisen' => []];
+}
+
+/**
+ * Dövizli cari fişi yükü.
+ *  ekle : ['islem' => 'ekle', 'hedef_ref' => −bizdeki hareket id, 'user_name', 'user_act', 'belge_kapsam', 'fis' => [SEBO_DOVIZLI_ALANLAR]]
+ *  iptal: ['islem' => 'iptal', 'hedef_ref' => SEBO REF, 'belge_no', 'user_name', 'cari_ref', 'dov_ref', 'dov_giren', 'dov_cikan', 'neden']
+ */
+function sebo_dovizli_yuk_dogrula(mixed $yuk): array
+{
+    [$islem, $ref, $metin, $tutar, $kul] = sebo_cari_yuk_araclari($yuk, 'Dövizli cari fişi');
+    if ($islem === 'iptal') {
+        return sebo_cari_iptal_yuk($yuk, $ref, $metin, $kul) + ['cari_ref' => $ref($yuk['cari_ref'] ?? null, 'cari_ref'), 'dov_ref' => $ref($yuk['dov_ref'] ?? null, 'dov_ref'),
+            'dov_giren' => $tutar($yuk['dov_giren'] ?? null, 'dov_giren'), 'dov_cikan' => $tutar($yuk['dov_cikan'] ?? null, 'dov_cikan')];
+    }
+    $kimlik = sebo_stok_fis_kimlik_dogrula($yuk, SEBO_DOVIZLI_ALANLAR, []);
+    $f = $yuk['fis'] ?? null;
+    if (!is_array($f)) throw new InvalidArgumentException('Dövizli cari fişi yükü boş ya da bozuk.');
+    $fis = ['tarih' => sebo_duzeltme_deger('tarih', ['tarih', 0], $f['tarih'] ?? null)];
+    foreach (['cari_ref', 'dov_ref', 'tanim_ref', 'sube_ref'] as $k) $fis[$k] = $ref($f[$k] ?? null, $k);
+    foreach (['dov_giren', 'dov_cikan'] as $k) $fis[$k] = $tutar($f[$k] ?? null, $k);
+    foreach (['aciklama', 'aciklama2'] as $k) $fis[$k] = $metin($f[$k] ?? '', $k, 100);
+    if (((float)$fis['dov_giren'] > 0) === ((float)$fis['dov_cikan'] > 0)) throw new InvalidArgumentException('Fişte ya giren ya çıkan tutar olmalı.');
+    return ['islem' => 'ekle', 'user_name' => $kul, 'fis' => $fis, 'satirlar' => [], 'degisen' => []] + $kimlik;
+}
+
+/**
+ * Cari dekontu yükü: tek satır (borç / alacak dekontu) ya da iki satır (virman; 1 = alacak, 2 = borç, tutarlar eşit).
+ *  ekle : ['islem' => 'ekle', …, 'fis' => ['tarih','dov_ref','sube_ref','borc','alacak','aciklama'], 'satirlar' => [[SEBO_DEKONT_SATIR], …]]
+ *  iptal: ['islem' => 'iptal', 'hedef_ref' => SEBO REF, 'belge_no', 'user_name', 'borc', 'alacak', 'satir_say', 'neden']
+ */
+function sebo_dekont_yuk_dogrula(mixed $yuk): array
+{
+    [$islem, $ref, $metin, $tutar, $kul] = sebo_cari_yuk_araclari($yuk, 'Cari dekontu');
+    if ($islem === 'iptal') {
+        $say = $yuk['satir_say'] ?? null;
+        if (!is_int($say) || $say < 0) throw new InvalidArgumentException('Geçersiz satır sayısı.');
+        return sebo_cari_iptal_yuk($yuk, $ref, $metin, $kul) + ['borc' => $tutar($yuk['borc'] ?? null, 'borc'), 'alacak' => $tutar($yuk['alacak'] ?? null, 'alacak'), 'satir_say' => $say];
+    }
+    $kimlik = sebo_stok_fis_kimlik_dogrula($yuk, SEBO_DEKONT_BASLIK, SEBO_DEKONT_SATIR);
+    $f = $yuk['fis'] ?? null; $satirlar = $yuk['satirlar'] ?? null;
+    if (!is_array($f) || !is_array($satirlar) || !array_is_list($satirlar) || count($satirlar) < 1 || count($satirlar) > 2) throw new InvalidArgumentException('Dekontun satırı yok ya da çok fazla.');
+    $fis = ['tarih' => sebo_duzeltme_deger('tarih', ['tarih', 0], $f['tarih'] ?? null), 'dov_ref' => $ref($f['dov_ref'] ?? null, 'dov_ref'), 'sube_ref' => $ref($f['sube_ref'] ?? null, 'sube_ref'),
+        'borc' => $tutar($f['borc'] ?? null, 'borc'), 'alacak' => $tutar($f['alacak'] ?? null, 'alacak'), 'aciklama' => $metin($f['aciklama'] ?? '', 'aciklama', 100)];
+    $o = []; $T = ['borc' => 0.0, 'alacak' => 0.0];
+    foreach ($satirlar as $i => $s) {
+        $n = $i + 1;
+        if (!is_array($s) || ($s['satir_no'] ?? null) !== $n) throw new InvalidArgumentException("Satır $n bozuk.");
+        $x = ['satir_no' => $n, 'cari_ref' => $ref($s['cari_ref'] ?? null, 'cari_ref'), 'borc' => $tutar($s['borc'] ?? null, 'borc'), 'alacak' => $tutar($s['alacak'] ?? null, 'alacak'),
+            'aciklama' => $metin($s['aciklama'] ?? '', 'aciklama', 60), 'evrak_no' => $metin($s['evrak_no'] ?? '', 'evrak_no', 20)];
+        if (((float)$x['borc'] > 0) === ((float)$x['alacak'] > 0)) throw new InvalidArgumentException("Satır $n: ya borç ya alacak olmalı.");
+        $T['borc'] += (float)$x['borc']; $T['alacak'] += (float)$x['alacak'];
+        $o[] = $x;
+    }
+    if (abs($T['borc'] - (float)$fis['borc']) > 0.005 || abs($T['alacak'] - (float)$fis['alacak']) > 0.005) throw new InvalidArgumentException('Dekont toplamı satırları tutmuyor.');
+    if (count($o) === 2 && (abs($T['borc'] - $T['alacak']) > 0.005 || (float)$o[0]['alacak'] <= 0 || $o[0]['cari_ref'] === $o[1]['cari_ref'])) throw new InvalidArgumentException('Virman satırları birbirini dengelemiyor.');
+    return ['islem' => 'ekle', 'user_name' => $kul, 'fis' => $fis, 'satirlar' => $o, 'degisen' => []] + $kimlik;
+}
+
+/** Dövizli cari fişi SEBO'da istenen hâlde mi? @param array<string,mixed> $r @return list<string> */
+function sebo_dovizli_farklar(array $yuk, array $r): array
+{
+    return sebo_stok_fis_farklar(SEBO_DOVIZLI_ALANLAR, [], $yuk, $r, []);
+}
+
+/** @return list<string> */
+function sebo_dekont_farklar(array $yuk, array $baslik, array $satirlar): array
+{
+    return sebo_stok_fis_farklar(SEBO_DEKONT_BASLIK, SEBO_DEKONT_SATIR, $yuk, $baslik, $satirlar);
 }

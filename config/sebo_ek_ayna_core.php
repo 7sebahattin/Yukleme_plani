@@ -176,8 +176,10 @@ function sebo_kopru_ek_ayna_bitti(PDO $pdo, array $veri): array
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
-    if ($modul === 'transfer') sebo_tr_satir_farklari($pdo);   // başlık özeti satırları kapsamaz
-    if ($modul === 'transfer') sebo_sg_tetik($pdo, 'transfer');   // v714: bizdeki Transfer Fişleri
+    foreach (SEBO_STOK_FIS as $m => $t) if ($t['ek'] === $modul) {   // bizdeki fişle eşitlenen modüller (transfer, dövizli cari fişi, cari dekontu)
+        sebo_sg_satir_farklari($pdo, $m);   // başlık özeti satırları kapsamaz
+        sebo_sg_tetik($pdo, $m);
+    }
     return ['silinen' => $silinen, 'okunan' => $sayi];
 }
 
@@ -211,7 +213,7 @@ function sebo_ek_ayna_imza(PDO $pdo, string $modul): ?string
         $st = $pdo->prepare('SELECT ozet FROM sebo_sync_state WHERE kapsam = ?');
         $st->execute(['ek_' . $modul . '_imza']);
         $v = $st->fetchColumn();
-        if ($modul === 'transfer' && sebo_ek_ayna_kimlik($pdo, $modul) === null) return null;   // v714 öncesi okuma: bütünlüğü bilinmiyor
+        if (in_array($modul, array_column(SEBO_STOK_FIS, 'ek'), true) && sebo_ek_ayna_kimlik($pdo, $modul) === null) return null;   // v714 öncesi okuma: bütünlüğü bilinmiyor
         return is_string($v) && preg_match('/^[0-9a-f]{40}$/', $v) ? $v : null;
     } catch (PDOException $e) {
         return null;

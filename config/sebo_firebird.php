@@ -30,7 +30,7 @@ const SEBO_OKUNABILIR_TABLOLAR = [
     'KASAHAREKET', 'KASATANIM', 'KASAHAREKETTIP',    // kasa fişi aynası (kasa + hareket tipi adı alt sorguyla)
     'CARIHAREKET',                                   // cari hareketleri aynası (tüm belgelerin cari kaydı; ekstre/bakiye)
     'SATISFATURASI', 'SATISFATURADETAY',             // satış faturası aynası (alış faturasıyla aynı kolonlar; v658)
-    'CEKDEKONT', 'CEKDEKONTDETAY', 'DOVIZLIFISHAREKET', 'STOKDONUSUM', 'STOKDONUSUMDETAY', 'TRANSFERFISI', 'TRANSFERFISIDETAY',   // ek aynalar (v658)
+    'CEKDEKONT', 'CEKDEKONTDETAY', 'CARIDEKONT', 'CARIDEKONTDETAY', 'DOVIZLIFISHAREKET', 'STOKDONUSUM', 'STOKDONUSUMDETAY', 'TRANSFERFISI', 'TRANSFERFISIDETAY',   // ek aynalar (v658)
     'GUNCE',   // Faz 1: SEBO değişiklik günlüğü (kullanıcı adları; Faz 2'de artımlı senkron)
     'AMBALAJSTOK', 'PALETSTOK', 'ORTAKMALIYETTANIM',   // maliyet tanımları aynası (reçeteler + ortak maliyet; docs/SEBO_MALIYET_COZUMLEME.md)
 ];
@@ -546,6 +546,15 @@ interface SeboTransferKaynagi
     public function transferOku(int $ref): ?array;
 }
 
+/** Tek dövizli cari fişi / tek cari dekontu (yazdıktan sonra / belirsiz işte tekrar okuma; ayna SeboEkAynaKaynagi ile gelir). */
+interface SeboCariFisKaynagi
+{
+    /** @return array<string,mixed>|null null = SEBO'da yok */
+    public function dovizliOku(int $ref): ?array;
+    /** @return array{baslik:array<string,mixed>,satirlar:list<array<string,mixed>>}|null */
+    public function cariDekontOku(int $ref): ?array;
+}
+
 /**
  * Stok giriş fişi aynası (STOKGIRISFISI + STOKGIRISFISIDETAY) ve GUNCE ('SG'). Başlık ve satır kolonları alış faturasıyla AYNI
  * (SEBO_ALIS_BASLIK_KOLON / SEBO_ALIS_DETAY_KOLON; 2026-12-15 gerçek şemadan doğrulandı; detay → başlık bağı BELGE_REF). YAZMA YOK.
@@ -692,6 +701,9 @@ const SEBO_EK_AYNA_SQL = [
         . 'X.ACIKLAMA, X.ACIKLAMA2, X.DEVIR, X.USER_NAME, X.USER_ACT, X.USER_TIME'],
     'cek_hareket' => ['CEKDEKONTDETAY', 'X.REF, X.BELGE_REF, X.TARIH, X.ISLEM_TIPI, X.CARI_REF, X.KASA_REF, X.ILKDEKONT, X.ACIKLAMA, X.SUBE_REF, '
         . 'X.USER_NAME, X.USER_ACT, X.USER_TIME'],
+    'cari_dekont' => ['CARIDEKONT', 'X.REF, X.TARIH, X.BELGE_NO, X.TIP_REF, X.OZEL_KODU, X.ACIKLAMA, X.BORC, X.ALACAK, X.SUBE_REF, X.USER_NAME, X.USER_ACT, X.USER_TIME'],
+    'cari_dekont_detay' => ['CARIDEKONTDETAY', 'X.REF, X.BELGE_REF, X.SATIR_NO, X.CARI_REF, (SELECT C.DOVIZ_REF FROM CARIKART C WHERE C.REF = X.CARI_REF) AS CARI_DOV_REF, '
+        . 'X.EVRAK_NO, X.BORC, X.ALACAK, X.ACIKLAMA'],
     'dovizli_fis' => ['DOVIZLIFISHAREKET', 'X.REF, X.TARIH, X.BELGE_NO, X.BELGE_TIPI, X.CARI_REF, X.GIREN, X.CIKAN, X.OZEL_KODU, X.TANIM_REF, X.SUBE_REF, '
         . 'X.ACIKLAMA, X.ACIKLAMA2, X.HAREKET_SINIFI, X.ETKISIZ, X.DOV_REF, (SELECT V.ADI FROM DOVIZTANIM V WHERE V.REF = X.DOV_REF) AS DOV_KODU, '
         . 'X.DOV_KURU, X.DOV_GIREN, X.DOV_CIKAN, X.USER_NAME, X.USER_ACT, X.USER_TIME'],
@@ -711,6 +723,8 @@ const SEBO_EK_AYNA_SQL = [
 const SEBO_EK_AYNA_IMZA = [
     'cek' => [['CEKDEKONT', 'MAX(USER_TIME) AS A1, SUM(GIREN) AS A2, SUM(CIKAN) AS A3, SUM(VADE - CAST(\'2000-01-01\' AS DATE)) AS A4'],
               ['CEKDEKONTDETAY', 'MAX(USER_TIME) AS A1, SUM(ISLEM_TIPI) AS A2, SUM(CARI_REF) AS A3, SUM(KASA_REF) AS A4, SUM(TARIH - CAST(\'2000-01-01\' AS DATE)) AS A5'], ['CK']],
+    'cari_dekont' => [['CARIDEKONT', 'MAX(USER_TIME) AS A1, SUM(BORC) AS A2, SUM(ALACAK) AS A3'],
+                      ['CARIDEKONTDETAY', 'SUM(BORC) AS A1, SUM(ALACAK) AS A2, SUM(CARI_REF) AS A3'], ['CD']],
     'dovizli_fis' => [['DOVIZLIFISHAREKET', 'MAX(USER_TIME) AS A1, SUM(GIREN) AS A2, SUM(CIKAN) AS A3, SUM(DOV_GIREN) AS A4, SUM(DOV_CIKAN) AS A5, SUM(ETKISIZ) AS A6'], ['DC']],
     'stok_donusum' => [['STOKDONUSUM', 'MAX(USER_TIME) AS A1, SUM(ADET) AS A2, SUM(SAFI) AS A3, SUM(TUTAR) AS A4'],
                        ['STOKDONUSUMDETAY', 'SUM(ADET) AS A1, SUM(SAFI) AS A2, SUM(TUTAR) AS A3, SUM(STOK_REF) AS A4, SUM(DARALI) AS A5, SUM(DARA) AS A6, SUM(FIYAT) AS A7, SUM(AMBALAJ_REF) AS A8'], ['SD']],
@@ -820,7 +834,7 @@ const SEBO_YUKLEME_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMB
 /** Palet başlığı sabit kolon listesi (IHRACATPALET, 15 kolon). */
 const SEBO_PALET_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, ACIKLAMA2, YUKLEME_REF, SUBE_REF, TRN_SUBE_REF, USER_NAME, USER_ACT, USER_TIME';
 
-final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboAlisKaynagi, SeboStokGirisKaynagi, SeboTransferKaynagi, SeboKasaKaynagi, SeboCariHareketKaynagi, SeboSatisKaynagi, SeboEkAynaKaynagi, SeboMaliyetKaynagi, SeboTazelenebilir
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboAlisKaynagi, SeboStokGirisKaynagi, SeboTransferKaynagi, SeboCariFisKaynagi, SeboKasaKaynagi, SeboCariHareketKaynagi, SeboSatisKaynagi, SeboEkAynaKaynagi, SeboMaliyetKaynagi, SeboTazelenebilir
 {
     private ?PDO $pdo = null;
     private bool $surucuSaltOkunur = false;
@@ -1349,6 +1363,21 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         if ($b === null) return null;
         [, $kolon] = SEBO_EK_AYNA_SQL['transfer_detay'];
         return ['baslik' => $b, 'satirlar' => $this->sec("SELECT $kolon FROM TRANSFERFISIDETAY X WHERE X.BELGE_REF = ? ORDER BY X.SATIR_NO, X.REF", [$ref])];
+    }
+
+    public function dovizliOku(int $ref): ?array
+    {
+        [, $kolon] = SEBO_EK_AYNA_SQL['dovizli_fis'];
+        return $this->sec("SELECT $kolon FROM DOVIZLIFISHAREKET X WHERE X.REF = ?", [$ref])[0] ?? null;
+    }
+
+    public function cariDekontOku(int $ref): ?array
+    {
+        [, $kolon] = SEBO_EK_AYNA_SQL['cari_dekont'];
+        $b = $this->sec("SELECT $kolon FROM CARIDEKONT X WHERE X.REF = ?", [$ref])[0] ?? null;
+        if ($b === null) return null;
+        [, $kolon] = SEBO_EK_AYNA_SQL['cari_dekont_detay'];
+        return ['baslik' => $b, 'satirlar' => $this->sec("SELECT $kolon FROM CARIDEKONTDETAY X WHERE X.BELGE_REF = ? ORDER BY X.SATIR_NO, X.REF", [$ref])];
     }
 
     // --- Kasa fişi aynası (KASAHAREKET; GUNCE 'KF') ------------------------------------------------------

@@ -107,6 +107,13 @@ if ($sekme === 'ayar' && $ayarCan) {
             $kasaAyar .= '</select></label>';
         }
     }
+    $cariAyar = '';
+    foreach (['dovizli' => ['Cari Fişler (dövizli)', 'SEBO\'daki dövizli cari fişler bizim Cari Fişler\'de açılır, bizde kaydedilen ve iptal edilen döviz tahsilat / ödemesi SEBO\'ya işlenir', 'Dövizli cari fiş'],
+              'dekont' => ['Cari Dekontlar', 'SEBO\'daki cari dekontlar bizim Cari Dekontlar\'ında açılır, bizde kaydedilen ve iptal edilen dekont ve virman SEBO\'ya işlenir', 'Cari dekont']] as $m => [$baslik, $anlatim, $kisa]) {
+        if (!sebo_duzeltme_hazir($pdo) || !stok_giris_sebo_bag_hazir($pdo, true, SEBO_STOK_FIS[$m]['bag'])) continue;
+        $cariAyar .= '<label><input type="checkbox" name="' . $m . '_oto" value="1"' . ($ayar[$m . '_oto'] === '1' ? ' checked' : '') . '> <b>' . $baslik . ' iki yönlü eşitlensin</b> <small class="muted">(' . $anlatim . '; köprü ' . SEBO_STOK_FIS[$m]['ajan'] . '. Düzeltme de açık olmalı; kullanıcıda «' . $kisa . ' SEBO\'ya yaz» izni ve SEBO karşılığı gerekir)</small></label>'
+            . '<label>' . $kisa . ' eşitleme başlangıcı <input type="date" name="' . $m . '_bas" value="' . h($ayar[$m . '_bas']) . '"> <small class="muted">Bu tarihten önceki fişler eşitlenmez. SEBO\'dan gelen her fiş cariye işlenir: Logo\'dan aktarılmış cari hareketlerinin kapsadığı günleri seçerseniz bakiye iki kez işlenir.</small></label>';
+    }
     echo '<form method="post" action="sebo_gonderim_kaydet.php" class="card"><h2>Gönderim ayarları</h2>' . $csrf . '<input type="hidden" name="islem" value="ayar">'
         . '<p class="muted">Gönderim yalnız (1) anahtar AÇIK, (2) hedef veritabanı adı dolu ve (3) köprü ajanının bağlı olduğu Firebird dosyasının adı hedefle AYNI ise çalışır. Test günü hedefi test kopyasının adı yapın; canlı veritabanına yanlışlıkla yazılmaz.</p>'
         . '<div class="sebo-form-izgara">'
@@ -123,6 +130,7 @@ if ($sekme === 'ayar' && $ayarCan) {
             ? '<label><input type="checkbox" name="transfer_oto" value="1"' . ($ayar['transfer_oto'] === '1' ? ' checked' : '') . '> <b>Transfer Fişleri iki yönlü eşitlensin</b> <small class="muted">(SEBO\'daki transferler bizim Transfer Fişleri\'nde açılır, bizde kaydedilen ve iptal edilen fiş SEBO\'ya işlenir; köprü ' . SEBO_STOK_FIS['transfer']['ajan'] . '. Düzeltme de açık olmalı; depolar SEBO Eşleme\'de eşlenmeli; kullanıcıda «Transfer fişini SEBO\'ya yaz» izni ve SEBO karşılığı gerekir)</small></label>'
                 . '<label>Transfer eşitleme başlangıcı <input type="date" name="transfer_bas" value="' . h($ayar['transfer_bas']) . '"> <small class="muted">Bu tarihten önceki transferler eşitlenmez.</small></label>' : '')
         . $kasaAyar
+        . $cariAyar
         . '<label>Hedef veritabanı (dosya adı) <input type="text" name="hedef_db" value="' . h($ayar['hedef_db']) . '" maxlength="80" placeholder="ASYAFRESH_TEST.FDB" data-buyuk-harf="hayir" autocomplete="off"></label>'
         . '<label>Ekleme kaydı USER_ACT <select name="user_act" data-buyuk-harf="hayir">';
     foreach (SEBO_YAZMA_USER_ACT_IZINLI as $ua) echo '<option value="' . h($ua) . '"' . ($ua === $ayar['user_act'] ? ' selected' : '') . '>' . h($ua) . '</option>';

@@ -171,6 +171,22 @@ const SEBO_YAZMA_SQL = [
                          . ' HAREKET_SINIFI, ETKISIZ, ILGI_BT, ILGI_REF, USER_NAME, USER_ACT, USER_TIME) VALUES (?, ?, ?, \'KF\', ?, ?, ?, ?, \'\', ?, ?, ?, ?, ?, 0, 0, \'KF\', 0, ?, ?, CURRENT_TIMESTAMP)',
     'kf_kilitle'        => 'SELECT REF, TARIH, BELGE_NO, BELGE_TIPI, CARI_REF, GIREN, CIKAN, KASA_REF, HAREKET_TIPI_REF, MH_FIS_REF, SUBE_REF, ACIKLAMA, ACIKLAMA2, ILGI_BT, USER_ACT FROM KASAHAREKET WHERE REF = ? WITH LOCK',
     'kf_iptal'          => 'UPDATE KASAHAREKET SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    // --- Dövizli cari fişi (SeboDovizliYazici) ve cari dekontu (SeboCariDekontYazici; ajan 1.24.0). CARIHAREKET'i SEBO tetikleyicisi yazar.
+    'cf_cari_dov'       => 'SELECT DOVIZ_REF FROM CARIKART WHERE REF = ?',
+    'dc_ref_ayir'       => 'SELECT GEN_ID(GEN_DOVIZLIFISHAREKET, 1) AS R FROM RDB$DATABASE',
+    'dc_ekle'           => 'INSERT INTO DOVIZLIFISHAREKET (REF, TARIH, BELGE_NO, BELGE_TIPI, BELGE_REF, CARI_REF, GIREN, CIKAN, OZEL_KODU, TANIM_REF, SUBE_REF, ACIKLAMA, ACIKLAMA2,'
+                         . ' HAREKET_SINIFI, ETKISIZ, ILGI_BT, ILGI_REF, USER_NAME, USER_ACT, USER_TIME, DOV_REF, DOV_KURU, DOV_GIREN, DOV_CIKAN)'
+                         . ' VALUES (?, ?, ?, \'DC\', ?, ?, ?, ?, \'\', ?, ?, ?, ?, 0, 0, \'DC\', 0, ?, ?, CURRENT_TIMESTAMP, ?, 1, ?, ?)',
+    'dc_kilitle'        => 'SELECT REF, TARIH, BELGE_NO, CARI_REF, TANIM_REF, SUBE_REF, ACIKLAMA, ACIKLAMA2, MH_FIS_REF, DOV_REF, DOV_GIREN, DOV_CIKAN, USER_ACT FROM DOVIZLIFISHAREKET WHERE REF = ? WITH LOCK',
+    'dc_iptal'          => 'UPDATE DOVIZLIFISHAREKET SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    'cd_ref_ayir'       => 'SELECT GEN_ID(GEN_CARIDEKONT, 1) AS R FROM RDB$DATABASE',
+    'cd_satir_ref_ayir' => 'SELECT GEN_ID(GEN_CARIDEKONTDETAY, 1) AS R FROM RDB$DATABASE',
+    'cd_ekle'           => 'INSERT INTO CARIDEKONT (REF, TARIH, BELGE_NO, TIP_REF, OZEL_KODU, ACIKLAMA, BORC, ALACAK, SUBE_REF, USER_NAME, USER_ACT, USER_TIME) VALUES (?, ?, ?, 1, \'\', ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)',
+    'cd_satir_ekle'     => 'INSERT INTO CARIDEKONTDETAY (REF, BELGE_REF, TARIH, CARI_REF, BELGE_TIPI_REF, EVRAK_NO, EVRAK_TARIHI, BORC, ALACAK, MIKTAR, SUBE_REF, ACIKLAMA, HAREKET_SINIFI, ILGI_BT, ILGI_REF, SATIR_NO, KREDI)'
+                         . ' VALUES (?, ?, ?, ?, 8, ?, ?, ?, ?, 0, ?, ?, 0, \'CD\', ?, ?, 0)',
+    'cd_kilitle'        => 'SELECT REF, TARIH, BELGE_NO, ACIKLAMA, BORC, ALACAK, TERS_REF, MH_FIS_REF, SUBE_REF, USER_ACT FROM CARIDEKONT WHERE REF = ? WITH LOCK',
+    'cd_satirlar'       => 'SELECT REF, SATIR_NO, CARI_REF, BORC, ALACAK, ACIKLAMA, EVRAK_NO FROM CARIDEKONTDETAY WHERE BELGE_REF = ? ORDER BY SATIR_NO, REF WITH LOCK',
+    'cd_iptal'          => 'UPDATE CARIDEKONT SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     // --- Sayaç (üreteç) denetimi: GEN_ID(..., 0) DEĞER OKUR, artırmaz. Yazmadan önce her üreteç tablosundaki en büyük REF'in
     //     altında mı bakılır (veritabanı SEBO açıkken kopyalanınca üreteç geride kalır → SEBO'nun kendi tetikleyicisi PK hatası verir).
     'sayac_gunce'      => 'SELECT GEN_ID(GEN_GUNCE_ID, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM GUNCE) AS M FROM RDB$DATABASE',
@@ -187,6 +203,9 @@ const SEBO_YAZMA_SQL = [
     'sayac_tr'           => 'SELECT GEN_ID(GEN_TRANSFERFISI, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM TRANSFERFISI) AS M FROM RDB$DATABASE',
     'sayac_tr_dty'       => 'SELECT GEN_ID(GEN_TRANSFERFISIDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM TRANSFERFISIDETAY) AS M FROM RDB$DATABASE',
     'sayac_kasa'         => 'SELECT GEN_ID(GEN_KASAHAREKET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM KASAHAREKET) AS M FROM RDB$DATABASE',
+    'sayac_dovizli'      => 'SELECT GEN_ID(GEN_DOVIZLIFISHAREKET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM DOVIZLIFISHAREKET) AS M FROM RDB$DATABASE',
+    'sayac_cd'           => 'SELECT GEN_ID(GEN_CARIDEKONT, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CARIDEKONT) AS M FROM RDB$DATABASE',
+    'sayac_cd_dty'       => 'SELECT GEN_ID(GEN_CARIDEKONTDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CARIDEKONTDETAY) AS M FROM RDB$DATABASE',
     'sayac_cari_hareket' => 'SELECT GEN_ID(GEN_CARIHAREKET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CARIHAREKET) AS M FROM RDB$DATABASE',
 ];
 
@@ -206,6 +225,9 @@ const SEBO_YAZMA_SAYACLAR = [
     'sayac_tr'           => ['GEN_TRANSFERFISI', 'TRANSFERFISI'],
     'sayac_tr_dty'       => ['GEN_TRANSFERFISIDETAY', 'TRANSFERFISIDETAY'],
     'sayac_kasa'         => ['GEN_KASAHAREKET', 'KASAHAREKET'],
+    'sayac_dovizli'      => ['GEN_DOVIZLIFISHAREKET', 'DOVIZLIFISHAREKET'],
+    'sayac_cd'           => ['GEN_CARIDEKONT', 'CARIDEKONT'],
+    'sayac_cd_dty'       => ['GEN_CARIDEKONTDETAY', 'CARIDEKONTDETAY'],
     'sayac_cari_hareket' => ['GEN_CARIHAREKET', 'CARIHAREKET'],
 ];
 
@@ -871,6 +893,136 @@ final class SeboKasaYazici extends SeboYaziciTaban
         }
         $rezerv($ref, (int)$b['BELGE_NO']);
         $this->calistir('kf_iptal', [$y['user_name'], 'İptal', $ref]);
+        return [$ref, (int)$b['BELGE_NO']];
+    }
+}
+
+/** Cari kartının dövizi fişin dövizi olmalı: SEBO ekranı da fişi kartın döviziyle açar; farklıysa GIREN / CIKAN kurla hesaplanırdı. */
+trait SeboCariDovizDenetimi
+{
+    private function dovizDenetle(int $cariRef, int $dovRef): void
+    {
+        $r = $this->calistir('cf_cari_dov', [$cariRef])[0] ?? null;
+        if ($r === null) throw new InvalidArgumentException('Cari kart SEBO\'da bulunamadı (silinmiş).');
+        if ((int)$r['DOVIZ_REF'] !== $dovRef) throw new InvalidArgumentException('Fişin para birimi SEBO\'daki cari kartın dövizinden farklı; bu fiş SEBO\'ya yazılamaz.');
+    }
+
+    private function iptalDenetle(?array $b, string $ad): array
+    {
+        if ($b === null) throw new InvalidArgumentException("$ad SEBO'da bulunamadı (silinmiş).");
+        if (trim((string)($b['USER_ACT'] ?? '')) === 'İptal') throw new InvalidArgumentException("$ad SEBO'da zaten iptal.");
+        if ((int)($b['MH_FIS_REF'] ?? 0) > 0) throw new InvalidArgumentException("$ad SEBO'da muhasebeleştirilmiş; iptal edilemez.");
+        return $b;
+    }
+}
+
+/**
+ * Dövizli cari fişi yazıcısı (DOVIZLIFISHAREKET; ajan 1.24.0): yeni fiş ve iptal. Tek fiş = tek tx; CARIHAREKET'i SEBO tetikleyicisi yazar.
+ * Numara DOVIZLI_FIS_NO şube sayacından gelir (en büyük numaraya bakılmaz).
+ */
+final class SeboDovizliYazici extends SeboYaziciTaban
+{
+    use SeboCariDovizDenetimi;
+
+    /** @return array{ref:int,belge_no:int} */
+    public function yaz(array $yuk, callable $rezerv): array
+    {
+        $y = sebo_dovizli_yuk_dogrula($yuk);
+        $pdo = $this->txBaslat();
+        try {
+            $this->sayacDenetle(['sayac_dovizli', 'sayac_cari_hareket', 'sayac_gunce']);
+            [$ref, $belgeNo] = $y['islem'] === 'iptal' ? $this->iptal($y, $rezerv) : $this->ekle($y, $rezerv);
+            $fark = sebo_dovizli_farklar($y, $this->calistir('dc_kilitle', [$ref])[0] ?? []);
+            if ($fark) throw new SeboHata(SeboHata::SEMA, 'Yazılan dövizli cari fişi SEBO\'da farklı okundu (' . implode(', ', $fark) . '); geri alındı.');
+        } catch (Throwable $e) {
+            throw $this->geriAl($e);
+        }
+        $this->txBitir($pdo, $ref, $belgeNo);
+        return ['ref' => $ref, 'belge_no' => $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} [REF, belge no] */
+    private function ekle(array $y, callable $rezerv): array
+    {
+        $f = $y['fis'];
+        $this->dovizDenetle($f['cari_ref'], $f['dov_ref']);
+        $belgeNo = $this->belgeNoAl('DOVIZLI_FIS_NO', $f['sube_ref'], 0);
+        $ref = (int)($this->calistir('dc_ref_ayir')[0]['R'] ?? 0);
+        if ($ref <= 0) throw new SeboHata(SeboHata::SEMA, 'GEN_DOVIZLIFISHAREKET üreteci REF vermedi.');
+        $rezerv($ref, $belgeNo);
+        $this->calistir('dc_ekle', [$ref, $f['tarih'], $belgeNo, $ref, $f['cari_ref'], $f['dov_giren'], $f['dov_cikan'], $f['tanim_ref'], $f['sube_ref'], $f['aciklama'], $f['aciklama2'],
+            $y['user_name'], $y['user_act'], $f['dov_ref'], $f['dov_giren'], $f['dov_cikan']]);
+        return [$ref, $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} */
+    private function iptal(array $y, callable $rezerv): array
+    {
+        $ref = $y['hedef_ref'];
+        $b = $this->iptalDenetle($this->calistir('dc_kilitle', [$ref])[0] ?? null, 'Dövizli cari fişi');
+        if ((int)$b['CARI_REF'] !== $y['cari_ref'] || (int)$b['DOV_REF'] !== $y['dov_ref'] || abs((float)$b['DOV_GIREN'] - (float)$y['dov_giren']) >= 0.00005 || abs((float)$b['DOV_CIKAN'] - (float)$y['dov_cikan']) >= 0.00005) {
+            throw new InvalidArgumentException('Fiş bu arada SEBO\'da değişti; güncel hâli gelince yeniden deneyin.');
+        }
+        $rezerv($ref, (int)$b['BELGE_NO']);
+        $this->calistir('dc_iptal', [$y['user_name'], 'İptal', $ref]);
+        return [$ref, (int)$b['BELGE_NO']];
+    }
+}
+
+/**
+ * Cari dekontu yazıcısı (CARIDEKONT + CARIDEKONTDETAY; ajan 1.24.0): yeni dekont (virman = iki satır) ve iptal.
+ * CARIHAREKET'i satır tetikleyicileri yazar; iptalde satırları SEBO tetikleyicisi siler. Numara CARI_FIS_NO şube sayacındandır.
+ */
+final class SeboCariDekontYazici extends SeboYaziciTaban
+{
+    use SeboCariDovizDenetimi;
+
+    /** @return array{ref:int,belge_no:int} */
+    public function yaz(array $yuk, callable $rezerv): array
+    {
+        $y = sebo_dekont_yuk_dogrula($yuk);
+        $pdo = $this->txBaslat();
+        try {
+            $this->sayacDenetle(['sayac_cd', 'sayac_cd_dty', 'sayac_cari_hareket', 'sayac_gunce']);
+            [$ref, $belgeNo] = $y['islem'] === 'iptal' ? $this->iptal($y, $rezerv) : $this->ekle($y, $rezerv);
+            $fark = sebo_dekont_farklar($y, $this->calistir('cd_kilitle', [$ref])[0] ?? [], $this->calistir('cd_satirlar', [$ref]));
+            if ($fark) throw new SeboHata(SeboHata::SEMA, 'Yazılan cari dekontu SEBO\'da farklı okundu (' . implode(', ', $fark) . '); geri alındı.');
+        } catch (Throwable $e) {
+            throw $this->geriAl($e);
+        }
+        $this->txBitir($pdo, $ref, $belgeNo);
+        return ['ref' => $ref, 'belge_no' => $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} */
+    private function ekle(array $y, callable $rezerv): array
+    {
+        $f = $y['fis'];
+        foreach ($y['satirlar'] as $s) $this->dovizDenetle($s['cari_ref'], $f['dov_ref']);
+        $belgeNo = $this->belgeNoAl('CARI_FIS_NO', $f['sube_ref'], 0);
+        $ref = (int)($this->calistir('cd_ref_ayir')[0]['R'] ?? 0);
+        if ($ref <= 0) throw new SeboHata(SeboHata::SEMA, 'GEN_CARIDEKONT üreteci REF vermedi.');
+        $rezerv($ref, $belgeNo);
+        $this->calistir('cd_ekle', [$ref, $f['tarih'], $belgeNo, $f['aciklama'], $f['borc'], $f['alacak'], $f['sube_ref'], $y['user_name'], $y['user_act']]);
+        foreach ($y['satirlar'] as $s) {
+            $sref = (int)($this->calistir('cd_satir_ref_ayir')[0]['R'] ?? 0);
+            if ($sref <= 0) throw new SeboHata(SeboHata::SEMA, 'GEN_CARIDEKONTDETAY üreteci REF vermedi.');
+            $this->calistir('cd_satir_ekle', [$sref, $ref, $f['tarih'], $s['cari_ref'], $s['evrak_no'], $f['tarih'], $s['borc'], $s['alacak'], $f['sube_ref'], $s['aciklama'], $ref, $s['satir_no']]);
+        }
+        return [$ref, $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} */
+    private function iptal(array $y, callable $rezerv): array
+    {
+        $ref = $y['hedef_ref'];
+        $b = $this->iptalDenetle($this->calistir('cd_kilitle', [$ref])[0] ?? null, 'Cari dekontu');
+        if ((int)($b['TERS_REF'] ?? 0) > 0) throw new InvalidArgumentException('Cari dekontu SEBO\'da başka bir belgeye bağlı; oradan iptal edilmeli.');
+        if (abs((float)$b['BORC'] - (float)$y['borc']) >= 0.005 || abs((float)$b['ALACAK'] - (float)$y['alacak']) >= 0.005 || count($this->calistir('cd_satirlar', [$ref])) !== $y['satir_say']) {
+            throw new InvalidArgumentException('Fiş bu arada SEBO\'da değişti; güncel hâli gelince yeniden deneyin.');
+        }
+        $rezerv($ref, (int)$b['BELGE_NO']);
+        $this->calistir('cd_iptal', [$y['user_name'], 'İptal', $ref]);
         return [$ref, (int)$b['BELGE_NO']];
     }
 }

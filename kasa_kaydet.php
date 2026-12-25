@@ -80,7 +80,7 @@ try {
         case 'hareket_ekle':
             kasa_kapi('create');
             $s = kasa_hareket_ekle($pdo, $P, $uid);
-            $s = sebo_sg_sonra($pdo, $s, $uid, true, (int)($P['sebo_tip'] ?? 0));
+            $s = sebo_sg_sonra($pdo, $s, $uid, 'kasa', (int)($P['sebo_tip'] ?? 0));
             if (!empty($s['ok']) && (int)($P['kasa_id'] ?? 0) > 0) $geri = 'kasa_fisleri.php?kasa=' . (int)$P['kasa_id'];
             kasa_cevap($s, $geri, !empty($s['tekrar']) ? 'Hareket zaten kaydedilmişti' : 'Hareket kaydedildi', $json);
 
@@ -92,7 +92,7 @@ try {
 
         case 'hareket_iptal':
             kasa_kapi('delete');
-            $s = sebo_sg_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid, true) ?? kasa_hareket_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);
+            $s = sebo_sg_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid, 'kasa') ?? kasa_hareket_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);
             kasa_cevap($s, $geri, 'Hareket iptal edildi', $json);
 
         default:

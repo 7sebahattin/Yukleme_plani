@@ -516,6 +516,51 @@ foreach ([['TAHSIL', 'giren', 'cikan', 'ALACAK'], ['TEDIYE', 'cikan', 'giren', '
     ok("$ad: iptal; cari hareketi SEBO tetikleyicisiyle kalktı, kasa satırı duruyor", $h1 === null && trim((string)$kfOku($kfR)['USER_ACT']) === 'İptal' && $kfCari($kfR) === [], (string)$h1);
 }
 
+echo "\n=== 15. Dövizli cari fişi: tahsil + tediye + iptal ===\n";
+$cfY = static fn(string $m): SeboYazici => ajan_yazici($m, $fbAyar);
+$dcOku = static fn(int $r): array => $fb(["SELECT * FROM DOVIZLIFISHAREKET WHERE REF = $r"])[0] ?? [];
+$chCari = static fn(string $t, int $r): array => $fb(["SELECT CARI_REF, BORC, ALACAK FROM CARIHAREKET WHERE BELGE_TIPI = '$t' AND BELGE_REF = $r ORDER BY ALACAK DESC"]);
+$yazRef = static function (string $m, array $y) use ($cfY, $hata): array { $r = 0; $h = $hata(function () use ($cfY, $m, $y, &$r): void { $cfY($m)->yaz($y, static function (int $x) use (&$r): void { $r = $x; }); }); return [$h, $r]; };
+$dcS = $fb(["SELECT FIRST 1 H.*, C.DOVIZ_REF AS KART_DOV FROM DOVIZLIFISHAREKET H JOIN CARIKART C ON C.REF = H.CARI_REF WHERE H.USER_ACT <> 'İptal' AND H.DOV_REF = C.DOVIZ_REF ORDER BY H.REF DESC"])[0];
+$sube = (int)$dcS['SUBE_REF']; $sayacSql = "SELECT DEGER FROM PARAMS WHERE ADI = 'DOVIZLI_FIS_NO' AND SUBE = $sube";
+foreach ([['TAHSIL', 'dov_giren', 'dov_cikan', 'ALACAK'], ['TEDIYE', 'dov_cikan', 'dov_giren', 'BORC']] as $i => [$ad, $dolu, $bos, $yon]) {
+    $no0 = (int)$fbTek($sayacSql);
+    $y = ['islem' => 'ekle', 'hedef_ref' => -9110 - $i, 'user_name' => $kul, 'user_act' => 'Eklendi', 'fis' => ['tarih' => date('Y-m-d'), 'cari_ref' => (int)$dcS['CARI_REF'], 'dov_ref' => (int)$dcS['DOV_REF'], 'tanim_ref' => (int)$dcS['TANIM_REF'], 'sube_ref' => $sube,
+        $dolu => '321.4500', $bos => '0.0000', 'aciklama' => 'KOPYA TESTİ ŞĞ', 'aciklama2' => 'EVRAK-1']];
+    $say9 = $tabloSay(); [$h1, $dcR] = $yazRef('dovizli', $y);
+    $b = $dcOku($dcR);
+    $bosK = array_keys(array_filter($dcS, static fn($v, string $k): bool => $k !== 'KART_DOV' && $v !== null && trim((string)$v) !== '' && ($b[$k] ?? null) === null, ARRAY_FILTER_USE_BOTH));
+    ok("$ad: gerçek şemada açıldı; numara sayaçtan ($no0)", $h1 === null && (int)($b['BELGE_NO'] ?? 0) === $no0 && (int)$fbTek($sayacSql) === $no0 + 1, json_encode([$h1, $b], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    echo '       programın kendi fişinde dolu, bizde NULL: ' . (implode(', ', $bosK) ?: 'yok') . "\n";
+    $c = $chCari('DC', $dcR);
+    ok("$ad: cari hareketini SEBO tetikleyicisi yazdı", count($c) === 1 && (float)$c[0][$yon] === 321.45, json_encode($c));
+    $fark = array_diff_assoc($tabloSay(), $say9);
+    ok("$ad: yalnız fiş, cari hareket ve GUNCE büyüdü", array_diff(array_keys($fark), ['DOVIZLIFISHAREKET', 'CARIHAREKET', 'GUNCE']) === [], json_encode($fark));
+    $ip = ['islem' => 'iptal', 'hedef_ref' => $dcR, 'belge_no' => (int)($b['BELGE_NO'] ?? 0), 'user_name' => $kul, 'cari_ref' => (int)$dcS['CARI_REF'], 'dov_ref' => (int)$dcS['DOV_REF'], $dolu => '321.4500', $bos => '0.0000', 'neden' => 'DENEME'];
+    [$h1] = $yazRef('dovizli', $ip);
+    ok("$ad: iptal; cari hareketi kalktı", $h1 === null && trim((string)$dcOku($dcR)['USER_ACT']) === 'İptal' && $chCari('DC', $dcR) === [], (string)$h1);
+}
+
+echo "\n=== 16. Cari dekontu: virman (iki satır) + iptal ===\n";
+$cdS = $fb(["SELECT FIRST 1 * FROM CARIDEKONT WHERE USER_ACT <> 'İptal' ORDER BY REF DESC"])[0];
+$cdD = $fb(['SELECT CARI_REF FROM CARIDEKONTDETAY WHERE BELGE_REF = ' . (int)$cdS['REF'] . ' ORDER BY SATIR_NO']);
+$dov = (int)$fbTek('SELECT DOVIZ_REF FROM CARIKART WHERE REF = ' . (int)$cdD[0]['CARI_REF']);
+$sube = (int)$cdS['SUBE_REF']; $sayacSql = "SELECT DEGER FROM PARAMS WHERE ADI = 'CARI_FIS_NO' AND SUBE = $sube"; $no0 = (int)$fbTek($sayacSql);
+$sat = static fn(int $no, int $cari, bool $borc): array => ['satir_no' => $no, 'cari_ref' => $cari, 'borc' => $borc ? '75.25' : '0.00', 'alacak' => $borc ? '0.00' : '75.25', 'aciklama' => 'KOPYA ŞĞ', 'evrak_no' => 'EV-1'];
+$y = ['islem' => 'ekle', 'hedef_ref' => -9120, 'user_name' => $kul, 'user_act' => 'Eklendi', 'fis' => ['tarih' => date('Y-m-d'), 'dov_ref' => $dov, 'sube_ref' => $sube, 'borc' => '75.25', 'alacak' => '75.25', 'aciklama' => 'KOPYA TESTİ ŞĞ'],
+    'satirlar' => [$sat(1, (int)$cdD[0]['CARI_REF'], false), $sat(2, (int)$cdD[1]['CARI_REF'], true)]];
+$say9 = $tabloSay(); [$h1, $cdR] = $yazRef('dekont', $y);
+$b = $fb(["SELECT * FROM CARIDEKONT WHERE REF = $cdR"])[0] ?? [];
+$bosK = array_keys(array_filter($cdS, static fn($v, string $k): bool => $v !== null && trim((string)$v) !== '' && ($b[$k] ?? null) === null, ARRAY_FILTER_USE_BOTH));
+ok("virman: gerçek şemada açıldı; numara sayaçtan ($no0)", $h1 === null && (int)($b['BELGE_NO'] ?? 0) === $no0 && (int)$fbTek($sayacSql) === $no0 + 1, json_encode([$h1, $b], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+echo '       programın kendi fişinde dolu, bizde NULL: ' . (implode(', ', $bosK) ?: 'yok') . "\n";
+$c = $chCari('CD', $cdR);
+ok('virman: iki cari hareketi SEBO tetikleyicisiyle', count($c) === 2 && (float)$c[0]['ALACAK'] === 75.25 && (float)$c[1]['BORC'] === 75.25, json_encode($c));
+$fark = array_diff_assoc($tabloSay(), $say9);
+ok('virman: yalnız dekont, satır, cari hareket ve GUNCE büyüdü', array_diff(array_keys($fark), ['CARIDEKONT', 'CARIDEKONTDETAY', 'CARIHAREKET', 'GUNCE']) === [], json_encode($fark));
+[$h1] = $yazRef('dekont', ['islem' => 'iptal', 'hedef_ref' => $cdR, 'belge_no' => (int)($b['BELGE_NO'] ?? 0), 'user_name' => $kul, 'borc' => '75.25', 'alacak' => '75.25', 'satir_say' => 2, 'neden' => 'DENEME']);
+ok('virman: iptal; satırlar ve cari hareketleri SEBO tetikleyicisiyle kalktı', $h1 === null && trim((string)$fb(["SELECT USER_ACT FROM CARIDEKONT WHERE REF = $cdR"])[0]['USER_ACT']) === 'İptal' && $chCari('CD', $cdR) === [] && $fb(["SELECT REF FROM CARIDEKONTDETAY WHERE BELGE_REF = $cdR"]) === [], (string)$h1);
+
 ok('kaynak dosya DEĞİŞMEDİ (hash aynı)', hash_file('sha256', $kaynakFdb) === $kaynakOz);
 $oku = null; $ajan = null;
 

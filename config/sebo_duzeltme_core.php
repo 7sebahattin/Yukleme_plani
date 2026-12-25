@@ -217,7 +217,7 @@ function sebo_duzeltme_aynaya_isle(PDO $pdo, string $modul, int $id): void
         $r = sebo_gonderim_kayit_satir($pdo, $modul, $id);
         if ($r === null || $r['durum'] !== SeboKayitDurumu::ESITLENDI || (int)$r['hedef_ref'] <= 0) return;
         $iptal = (json_decode((string)$r['gonderim_yuku'], true)['islem'] ?? '') === 'iptal';
-        $alan = ($modul === 'transfer' ? '' : 'iptal = 1, ') . "user_act = 'İptal', ";
+        $alan = (SEBO_STOK_FIS[$modul]['ek'] ?? null ? '' : 'iptal = 1, ') . "user_act = 'İptal', ";
         $pdo->prepare('UPDATE ' . SEBO_STOK_FIS[$modul]['ayna'] . ' SET ' . ($iptal ? $alan : '') . "ozet_hash = '' WHERE sebo_ref = ?")->execute([(int)$r['hedef_ref']]);
         return;
     }

@@ -518,6 +518,7 @@
         if (modal) modalKapat();
         var msg = f.getAttribute('data-ok') || SOZLESME.m.kaydedildi;
         if (j.belge_no && msg.indexOf(j.belge_no) < 0) msg += ' · ' + j.belge_no;
+        if (islem === 'hareket_iptal' && j.mesaj) msg = j.mesaj;   // SEBO'daki fiş: iptal önce SEBO'ya yazılır
         if (j.uyari) msg += ' — ' + j.uyari;
         var kopya = j.kopya || null;
         if (!kopya && islem === 'hareket_iptal' && fd.get('duzelt') && f._kopya) kopya = f._kopya;

@@ -871,3 +871,15 @@ body.print-cari { color: #000; }
     .cari-hks-suz-plaka, .cari-hks-suz-parti { flex: 0 1 150px; }
 }
 @media print { .cari-hks-suzgec { display: none; } }
+
+/* SEBO eşitleme durumu (Fişler · Dekontlar) */
+.cari-sebo-bekleyen { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--warn); border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--text); font-size: .84rem; }
+.cari-sebo-bekleyen summary { min-height: 32px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.cari-sebo-bekleyen summary::before { content: '▸'; margin-right: 6px; }
+.cari-sebo-bekleyen[open] summary::before { content: '▾'; }
+.cari-sebo-bekleyen p { margin: 4px 0; }
+.cari-sebo-bekleyen ul { max-height: 240px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.cari-sebo-bekleyen li { padding: 6px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.cari-sebo-bekleyen small { display: block; color: var(--muted); }
+.cari-sebo-durum .sebo-kart-durum { margin: 0 0 8px; }
+.cari-rozet--sebo { background: var(--surface-2); }

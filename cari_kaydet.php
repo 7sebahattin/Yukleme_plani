@@ -13,6 +13,8 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/cari_core.php';
 require_once __DIR__ . '/config/sebo_kart_yaz.php';   // v710: kaydedilen kart SEBO'ya da yazılır (kapalıyken hiçbir şey yapmaz)
+require_once __DIR__ . '/config/stok_core.php';
+require_once __DIR__ . '/config/sebo_stok_giris.php';   // dövizli cari fiş / cari dekont SEBO'ya da yazılır, iptali de (kapalıyken hiçbir şey yapmaz)
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -66,17 +68,18 @@ try {
             } else {
                 $s = cari_hareket_ekle($pdo, $P, $uid);
             }
+            $s = sebo_sg_sonra($pdo, $s, $uid, 'cari');
             cari_cevap($s, $geri, 'Kaydedildi', $json);
 
         case 'virman_ekle':
             cari_kapi('create');
             $P['kaynak_id'] = $P['kaynak_id'] ?? ($P['cari_id'] ?? 0);
-            $s = cari_virman_ekle($pdo, $P, $uid);
+            $s = sebo_sg_sonra($pdo, cari_virman_ekle($pdo, $P, $uid), $uid, 'cari');
             cari_cevap($s, $geri, 'Virman kaydedildi', $json);
 
         case 'hareket_iptal':
             cari_kapi('delete');
-            $s = cari_hareket_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);
+            $s = sebo_sg_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid, 'cari') ?? cari_hareket_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);   // fiş SEBO'daysa önce orada iptal
             cari_cevap($s, $geri, 'Belge iptal edildi', $json);
 
         case 'tanim_kaydet':

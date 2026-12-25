@@ -98,7 +98,7 @@ $tur();
 ok('SEBO fişleri aynada; tablo kurulmadan stok fişleri eskisi gibi', (int)$tek('SELECT COUNT(*) FROM sebo_stok_giris_fisleri') === 6 && $say() === $once && !sebo_sg_hazir($db, 'stok_giris'), $goster([$cikti, array_slice($loglar, -4)]));
 $db->exec('ALTER TABLE stok_fis_satirlar DROP COLUMN indirim_orani');   // v712 öncesi kurulum
 $r1 = stok_giris_sebo_migrate($db); $r2 = stok_giris_sebo_migrate($db);
-ok('kurulum: kolon + tablo, ikinci çalıştırma değişiklik yapmaz', array_column($r1, 'durum') === ['eklendi', 'eklendi', 'eklendi', 'eklendi'] && array_column($r2, 'durum') === ['var', 'var', 'var', 'var'] && sebo_sg_hazir($db, 'stok_giris'), $goster([$r1, $r2]));
+ok('kurulum: kolon + tablo, ikinci çalıştırma değişiklik yapmaz', array_column($r1, 'durum') === array_fill(0, 6, 'eklendi') && array_column($r2, 'durum') === array_fill(0, 6, 'var') && sebo_sg_hazir($db, 'stok_giris'), $goster([$r1, $r2]));
 $tur();
 ok('anahtar kapalıyken fiş açılmaz', $say() === $once && sebo_sg_acik($db, 'stok_giris') === null);
 $oge = role_content_flat()['ui.sebo.stok_giris'] ?? null;
