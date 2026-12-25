@@ -1,5 +1,5 @@
 // sw.js — Yükleme Planı PWA Service Worker
-const CACHE_NAME = 'yukleme-plani-v715';
+const CACHE_NAME = 'yukleme-plani-v717';
 const PUSH_META = 'asya-push-meta';   // v634: son gösterilen bildirim id'si (sürüm değişiminde SİLİNMEZ; veri yok, yalnız sayı)
 
 // Uygulama kabuğunu önbellekle (B-30: yalnız kimliksiz statik varlıklar; .php HTML asla önbelleğe alınmaz)
@@ -28,7 +28,6 @@ const SHELL = [
   './assets/nav-icons/hks.svg',
   './assets/nav-icons/rapor.svg',
   './assets/nav-icons/qcost.svg',
-  './assets/nav-icons/mstok.svg',
   './assets/nav-icons/hesap.svg',
   './assets/nav-icons/mail.svg',
   './assets/nav-icons/siparis.svg',

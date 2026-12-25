@@ -19,84 +19,81 @@ function audit_tbl(string $t): bool {
     catch (PDOException $e) { return false; }
 }
 
-$has_msm = audit_tbl('material_stock_movements');
+$has_sf  = audit_tbl('stok_fisler');
+$has_sfs = audit_tbl('stok_fis_satirlar');
+$has_sk  = audit_tbl('stok_kartlar');
 $has_md  = audit_tbl('material_definitions');
 $has_lr  = audit_tbl('loading_records');
 
 // ── Sorgu sonuçları ──────────────────────────────────────────
 $results = [];
 
-// 1. Orphan movements
-if ($has_msm && $has_lr) {
-    $cnt = (int)$pdo->query("SELECT COUNT(*) FROM material_stock_movements m
-        WHERE m.source_type='loading' AND m.source_id IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM loading_records r WHERE r.id=m.source_id)"
+// 1. Yetim yükleme stok fişleri (loading_records silinmiş ama stok_fisler geçerli kalmış)
+if ($has_sf && $has_lr) {
+    $cnt = (int)$pdo->query("SELECT COUNT(*) FROM stok_fisler f
+        WHERE f.kaynak_modul='yukleme' AND f.kaynak_id IS NOT NULL AND f.durum='gecerli'
+          AND NOT EXISTS (SELECT 1 FROM loading_records r WHERE r.id=f.kaynak_id)"
     )->fetchColumn();
     $rows = $cnt > 0 ? $pdo->query("
-        SELECT m.id, m.movement_date, m.movement_type, m.material_name,
-               m.quantity, m.unit, m.depo, m.source_id, m.created_at
-        FROM material_stock_movements m
-        WHERE m.source_type='loading' AND m.source_id IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM loading_records r WHERE r.id=m.source_id)
-        ORDER BY m.id DESC LIMIT 20")->fetchAll() : [];
+        SELECT f.id, f.fis_no, f.tarih, f.tur, f.depo, f.toplam_miktar, f.kaynak_id, f.created_at
+        FROM stok_fisler f
+        WHERE f.kaynak_modul='yukleme' AND f.kaynak_id IS NOT NULL AND f.durum='gecerli'
+          AND NOT EXISTS (SELECT 1 FROM loading_records r WHERE r.id=f.kaynak_id)
+        ORDER BY f.id DESC LIMIT 20")->fetchAll() : [];
     $results['orphan'] = [
         'count' => $cnt, 'rows' => $rows,
-        'cols' => ['ID','Tarih','Tip','Malzeme','Miktar','Birim','Depo','source_id','Oluşturma'],
-        'keys' => ['id','movement_date','movement_type','material_name','quantity','unit','depo','source_id','created_at'],
-        'title' => 'Yetim Stok Hareketleri',
-        'risk'  => 'loading_records silinmiş ama material_stock_movements kalmış. Malzeme stok hesabı yüksek görünür.',
-        'fix'   => "DELETE FROM material_stock_movements\n  WHERE source_type='loading'\n    AND source_id NOT IN (SELECT id FROM loading_records);",
+        'cols' => ['ID','Fiş No','Tarih','Tür','Depo','Toplam Miktar','kaynak_id','Oluşturma'],
+        'keys' => ['id','fis_no','tarih','tur','depo','toplam_miktar','kaynak_id','created_at'],
+        'title' => 'Yetim Yükleme Stok Fişleri',
+        'risk'  => 'Yükleme kaydı silinmiş ama bağlı geçerli stok çıkış fişi kalmış. Malzeme stok bakiyesi düşük görünür.',
+        'fix'   => "İlgili fişleri yukleme_stok_iptal() ile iptal edin (stok_hareketler INSERT-only olduğu için doğrudan DELETE yapılmaz).",
     ];
 } else {
     $results['orphan'] = ['count' => null, 'rows' => [], 'cols' => [], 'keys' => [],
-        'title' => 'Yetim Stok Hareketleri', 'risk' => '', 'fix' => ''];
+        'title' => 'Yetim Yükleme Stok Fişleri', 'risk' => '', 'fix' => ''];
 }
 
-// 2. Geçersiz material_id
-if ($has_msm && $has_md) {
-    $cnt = (int)$pdo->query("SELECT COUNT(*) FROM material_stock_movements
-        WHERE material_id IS NOT NULL
-          AND material_id NOT IN (SELECT id FROM material_definitions)"
+// 2. Geçersiz kart_id (stok_fis_satirlar → stok_kartlar)
+if ($has_sfs && $has_sk) {
+    $cnt = (int)$pdo->query("SELECT COUNT(*) FROM stok_fis_satirlar
+        WHERE kart_id NOT IN (SELECT id FROM stok_kartlar)"
     )->fetchColumn();
     $rows = $cnt > 0 ? $pdo->query("
-        SELECT m.id, m.movement_date, m.movement_type, m.material_id,
-               m.material_name, m.quantity, m.unit, m.source_type, m.source_id
-        FROM material_stock_movements m
-        WHERE m.material_id IS NOT NULL
-          AND m.material_id NOT IN (SELECT id FROM material_definitions)
-        ORDER BY m.id DESC LIMIT 20")->fetchAll() : [];
+        SELECT s.id, s.fis_id, s.kart_id, s.yon, s.miktar
+        FROM stok_fis_satirlar s
+        WHERE s.kart_id NOT IN (SELECT id FROM stok_kartlar)
+        ORDER BY s.id DESC LIMIT 20")->fetchAll() : [];
     $results['invalid_mat'] = [
         'count' => $cnt, 'rows' => $rows,
-        'cols' => ['ID','Tarih','Tip','material_id','Malzeme','Miktar','Birim','source_type','source_id'],
-        'keys' => ['id','movement_date','movement_type','material_id','material_name','quantity','unit','source_type','source_id'],
-        'title' => 'Geçersiz material_id',
-        'risk'  => 'material_definitions kaydı silinmiş ama harekette referans kalmış. Malzeme bazında stok raporları hatalı.',
-        'fix'   => "UPDATE material_stock_movements\n  SET material_id=NULL\n  WHERE material_id NOT IN (SELECT id FROM material_definitions);",
+        'cols' => ['Satır ID','Fiş ID','kart_id','Yön','Miktar'],
+        'keys' => ['id','fis_id','kart_id','yon','miktar'],
+        'title' => 'Geçersiz Stok Kartı Referansı',
+        'risk'  => 'stok_kartlar kaydı yok ama fiş satırında referans kalmış. Stok bakiyesi ve raporlar eksik görünür.',
+        'fix'   => "İlgili stok fişini ve eksik kart kaydını inceleyin; deftere elle DELETE atmayın.",
     ];
 } else {
     $results['invalid_mat'] = ['count' => null, 'rows' => [], 'cols' => [], 'keys' => [],
-        'title' => 'Geçersiz material_id', 'risk' => '', 'fix' => ''];
+        'title' => 'Geçersiz Stok Kartı Referansı', 'risk' => '', 'fix' => ''];
 }
 
-// 3. Negatif quantity
-if ($has_msm) {
-    $cnt = (int)$pdo->query("SELECT COUNT(*) FROM material_stock_movements WHERE quantity < 0")->fetchColumn();
+// 3. Sıfır veya negatif fiş satır miktarı
+if ($has_sfs) {
+    $cnt = (int)$pdo->query("SELECT COUNT(*) FROM stok_fis_satirlar WHERE miktar <= 0")->fetchColumn();
     $rows = $cnt > 0 ? $pdo->query("
-        SELECT id, movement_date, movement_type, material_name,
-               quantity, unit, depo, source_type, source_id
-        FROM material_stock_movements WHERE quantity < 0
-        ORDER BY quantity ASC LIMIT 20")->fetchAll() : [];
+        SELECT id, fis_id, kart_id, yon, miktar
+        FROM stok_fis_satirlar WHERE miktar <= 0
+        ORDER BY miktar ASC LIMIT 20")->fetchAll() : [];
     $results['negative'] = [
         'count' => $cnt, 'rows' => $rows,
-        'cols' => ['ID','Tarih','Tip','Malzeme','Miktar','Birim','Depo','source_type','source_id'],
-        'keys' => ['id','movement_date','movement_type','material_name','quantity','unit','depo','source_type','source_id'],
-        'title' => 'Negatif Miktar',
-        'risk'  => 'Stok hareketi negatif miktar içeriyor. Stok toplamı yanlış hesaplanabilir.',
-        'fix'   => "İlgili kayıtları manuel incele. Geçersizse sil, düzeltmeyse\nmovement_type='duzeltme' ile pozitif kayıt gir.",
+        'cols' => ['Satır ID','Fiş ID','kart_id','Yön','Miktar'],
+        'keys' => ['id','fis_id','kart_id','yon','miktar'],
+        'title' => 'Geçersiz (≤ 0) Fiş Satır Miktarı',
+        'risk'  => 'Stok fişi satırı sıfır veya negatif miktar içeriyor. Stok toplamı yanlış hesaplanabilir.',
+        'fix'   => "İlgili fişi Stok Fişleri ekranından iptal edip doğru miktarla yeniden oluşturun.",
     ];
 } else {
     $results['negative'] = ['count' => null, 'rows' => [], 'cols' => [], 'keys' => [],
-        'title' => 'Negatif Miktar', 'risk' => '', 'fix' => ''];
+        'title' => 'Geçersiz (≤ 0) Fiş Satır Miktarı', 'risk' => '', 'fix' => ''];
 }
 
 // 4. Birebir duplicate material_definitions

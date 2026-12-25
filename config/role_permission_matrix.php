@@ -56,7 +56,7 @@ function role_permission_matrix(): array {
             $row('kantar','Mal Kabul','kantar.php',$crud('kantar')),
             $row('reports','Raporlar','reports.php',['read'=>$a('reports.read'),'export'=>$a('reports.export','Dışa aktar')],$reports),
             $row('quick_cost','Hızlı Maliyet','hizli_maliyet.php',['read'=>$a('hizli_maliyet.read'),'create'=>$a('hizli_maliyet.write','Kaydet / kopyala'),'delete'=>$a('hizli_maliyet.delete')],[],'Eski Maliyet izinleri bunu açmaz. Kayıt tablosunun kurulumu yalnız sistem yöneticisine açıktır.'),
-            $row('stok','Malzeme Stok','malzeme_stok.php',['read'=>$a('stok.read'),'create'=>$a('stok.create')],[],'Hareket düzenleme, silme ve taşıma yalnız sistem yöneticisine açıktır.'),
+            $row('stok','Ürün Stok','stok.php',['read'=>$a('stok.read'),'create'=>$a('stok.create')],[],'Eski Ürün Stoğu (stok.php) erişimi. Malzeme ve stok fişleri Stok Kartları (muhasebe) modülünden yönetilir.'),
             // v612: Hızlı Kart Ekle — operasyon ekranlarındaki ⚡ Hızlı ekle ile cari + stok kartı açar. Varsayılan KAPALI (seed/türetme YOK; legacy_actions'a girmez).
             $row('hizli_kart','Hızlı Kart Ekle','cari_kartlari.php',['create'=>$a('hizli_kart.create','Hızlı Kart Ekle')],[],'Operasyon ekranlarından eksik bilgili cari/stok kartı açar; kart listede ayrı renkte görünür. Varsayılan kapalı; Cari ve Stok modül izinlerinden bağımsızdır.'),
             $row('hesap','Hesap','hesap.php',$crud('hesap')+['approve'=>$a('hesap.approve','Onayla'),'pay'=>$a('hesap.pay','Ödendi işaretle'),'admin'=>$a('hesap.admin','Tüm personelin hesaplarını yönet')],[],'Normal erişim yalnız kendi kayıtlarıdır. Tüm personel için hesap yönetimi gerekir.'),

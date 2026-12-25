@@ -93,8 +93,8 @@ foreach (['cavus_odeme_yazdir.php', 'cavus_hakedis_yazdir.php', 'cavus_ekstre_ya
           'gunluk_puantaj_yazdir.php', 'rapor_yazdir.php'] as $f) {
     ok("$f: AYNI temayı yüklüyor (Personel Takibi çıktıları tek görünüm)", str_contains(oku($f), "['print_pdks.css']"));
 }
-// Tema YALNIZ Personel Takibi'ne ait — Yükleme/Çıkma/Stok çıktıları etkilenmez.
-foreach (['print_loading.php', 'print_daily.php', 'malzeme_stok_rapor.php'] as $f) {
+// Tema YALNIZ Personel Takibi'ne ait — Yükleme/Çıkma çıktıları etkilenmez.
+foreach (['print_loading.php', 'print_daily.php'] as $f) {
     ok("$f: temayı YÜKLEMİYOR (kapsam Personel Takibi ile sınırlı, bu sayfalar değişmedi)",
         !str_contains(oku($f), 'print_pdks.css'));
 }

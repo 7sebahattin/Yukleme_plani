@@ -331,6 +331,46 @@ function cost_link_materials(int $record_id): array
             'code_keys'   => cost_link_code_candidates($r),
         ];
     }
+
+    // v717: Yeni Palet Fişleri / Yükleme kayıtları kasa_stok_id ve palet_stok_id (stok_kartlar)
+    // tutar; kolonlar ve stok_kartlar mevcutsa onları da maliyet eşlemesine dahil et.
+    try {
+        $pdo = db();
+        $pdo->query('SELECT kasa_stok_id, palet_stok_id FROM loading_pallets LIMIT 0');
+        $pdo->query('SELECT id, ad FROM stok_kartlar LIMIT 0');
+        $stSk = $pdo->prepare("
+            SELECT k.id AS kart_id, k.ad AS name, x.tip AS type, SUM(x.qty) AS qty
+            FROM (
+                SELECT kasa_stok_id AS kart_id, 'kasa_cinsi' AS tip, kasa_adeti AS qty
+                FROM loading_pallets
+                WHERE loading_record_id = ? AND kasa_stok_id IS NOT NULL AND kasa_adeti > 0
+                UNION ALL
+                SELECT palet_stok_id AS kart_id, 'palet_tipi' AS tip, 1 AS qty
+                FROM loading_pallets
+                WHERE loading_record_id = ? AND palet_stok_id IS NOT NULL
+            ) x
+            JOIN stok_kartlar k ON k.id = x.kart_id
+            GROUP BY k.id, k.ad, x.tip
+            HAVING SUM(x.qty) > 0
+            ORDER BY k.ad
+        ");
+        $stSk->execute([$record_id, $record_id]);
+        foreach ($stSk->fetchAll() as $sr) {
+            $rowLike = ['name' => (string)$sr['name'], 'type' => (string)$sr['type']];
+            $out[] = [
+                'material_id' => -(int)$sr['kart_id'],
+                'stok_kart_id'=> (int)$sr['kart_id'],
+                'name'        => (string)$sr['name'],
+                'type'        => (string)$sr['type'],
+                'qty'         => (float)$sr['qty'],
+                'key'         => cost_link_match_key($rowLike),
+                'code_keys'   => cost_link_code_candidates($rowLike),
+            ];
+        }
+    } catch (PDOException $e) {
+        // Eski şemada kasa_stok_id / stok_kartlar yoksa sessizce atla
+    }
+
     return $out;
 }
 
