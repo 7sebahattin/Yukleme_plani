@@ -108,7 +108,7 @@ if ($sekme === 'ayar' && $ayarCan) {
         }
     }
     $cariAyar = '';
-    foreach (['dovizli' => ['Cari Fişler (dövizli)', 'SEBO\'daki dövizli cari fişler bizim Cari Fişler\'de açılır, bizde kaydedilen ve iptal edilen döviz tahsilat / ödemesi SEBO\'ya işlenir', 'Dövizli cari fiş'],
+    foreach (['dovizli' => ['Cari Fişler (dövizli)', 'SEBO\'daki dövizli cari fişler bizim Cari Fişler\'de açılır, bizde kaydedilen ve iptal edilen tahsilat / ödeme (TL dahil; kasadan geçen parayı ayrıca Kasa Fişi olarak da girmeyin, cariye iki kez işlenir) SEBO\'ya işlenir', 'Dövizli cari fiş'],
               'dekont' => ['Cari Dekontlar', 'SEBO\'daki cari dekontlar bizim Cari Dekontlar\'ında açılır, bizde kaydedilen ve iptal edilen dekont ve virman SEBO\'ya işlenir', 'Cari dekont']] as $m => [$baslik, $anlatim, $kisa]) {
         if (!sebo_duzeltme_hazir($pdo) || !stok_giris_sebo_bag_hazir($pdo, true, SEBO_STOK_FIS[$m]['bag'])) continue;
         $cariAyar .= '<label><input type="checkbox" name="' . $m . '_oto" value="1"' . ($ayar[$m . '_oto'] === '1' ? ' checked' : '') . '> <b>' . $baslik . ' iki yönlü eşitlensin</b> <small class="muted">(' . $anlatim . '; köprü ' . SEBO_STOK_FIS[$m]['ajan'] . '. Düzeltme de açık olmalı; kullanıcıda «' . $kisa . ' SEBO\'ya yaz» izni ve SEBO karşılığı gerekir)</small></label>'

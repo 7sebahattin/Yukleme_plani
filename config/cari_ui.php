@@ -811,7 +811,9 @@ function cari_hareket_sayfa_govde(PDO $pdo, string $sinif): string
     $sebo = function_exists('sebo_sg_rozetler') ? sebo_sg_rozetler($pdo, $seboM, array_map(static fn(array $r): int => (int)$r['id'], $L['satirlar'])) : [];
     $seboDurum = '';
     foreach ($L['satirlar'] as $r) {
-        if (($sebo[(int)$r['id']]['sinif'] ?? '') !== 'st-rozet--uyari' || !function_exists('sebo_cf_oku') || ($f = sebo_cf_oku($pdo, (int)$r['id'])) === null) continue;
+        if (!isset($sebo[(int)$r['id']]) || !function_exists('sebo_cf_oku') || ($f = sebo_cf_oku($pdo, (int)$r['id'])) === null) continue;
+        $d = sebo_sg_durumu($pdo, $f);   // reddedilen iptalde rozet normal kalır; kutu duruma göre çizilir
+        if ($d === null || ($d['tur'] === 'ok' && !isset($d['tamam']))) continue;
         $kutu = sebo_sg_durum_html($pdo, $f);
         if ($kutu !== '') $seboDurum .= '<div class="cari-sebo-durum"><span class="cari-satir-meta">' . h((string)$r['belge_no']) . '</span>' . $kutu . '</div>';
     }

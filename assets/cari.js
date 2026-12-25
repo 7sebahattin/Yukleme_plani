@@ -518,10 +518,11 @@
         if (modal) modalKapat();
         var msg = f.getAttribute('data-ok') || SOZLESME.m.kaydedildi;
         if (j.belge_no && msg.indexOf(j.belge_no) < 0) msg += ' · ' + j.belge_no;
-        if (islem === 'hareket_iptal' && j.mesaj) msg = j.mesaj;   // SEBO'daki fiş: iptal önce SEBO'ya yazılır
+        var seboBekliyor = islem === 'hareket_iptal' && !!j.mesaj;   // SEBO'daki fiş: iptal önce SEBO'ya yazılır
+        if (seboBekliyor) msg = j.mesaj + (fd.get('duzelt') ? '; düzeltilmiş fişi iptal tamamlanınca girin' : '');
         if (j.uyari) msg += ' — ' + j.uyari;
         var kopya = j.kopya || null;
-        if (!kopya && islem === 'hareket_iptal' && fd.get('duzelt') && f._kopya) kopya = f._kopya;
+        if (!kopya && islem === 'hareket_iptal' && !seboBekliyor && fd.get('duzelt') && f._kopya) kopya = f._kopya;   // iptal henüz olmadıysa kopya açılmaz (çift kayıt)
 
         if (kartlarSayfasi()) {
             if (islem === 'kart_sil') { yenileToastla(msg, SOZLESME.uc.kartlar); return; }

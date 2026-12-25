@@ -862,7 +862,7 @@ function sebo_sg_durum_html(PDO $pdo, array $f): string
     };
     if (sebo_sg_can($m) && $yazar()) {
         $form = static fn(string $islem, string $etiket): string => '<form method="post" action="' . $uc . '"><input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="' . $islem . '">'
-            . (SEBO_STOK_FIS[$m]['defter'] === 'cari' ? '<input type="hidden" name="geri" value="' . SEBO_STOK_FIS[$m]['sayfa'] . '">' : '')
+            . (SEBO_STOK_FIS[$m]['defter'] === 'cari' ? '<input type="hidden" name="geri" value="' . h(SEBO_STOK_FIS[$m]['sayfa'] . (($_SERVER['QUERY_STRING'] ?? '') !== '' ? '?' . $_SERVER['QUERY_STRING'] : '')) . '">' : '')
             . '<input type="hidden" name="id" value="' . (int)$f['id'] . '"><input type="hidden" name="duzeltme" value="' . (int)($d['tamam'] ?? 0) . '"><button type="submit" class="btn btn-sm">' . h($etiket) . '</button></form>';
         if (isset($d['gonder'])) $dugme .= $form('gonder', $d['gonder']);
         if (isset($d['geri']) && SEBO_STOK_FIS[$m]['defter'] === 'stok' && stok_can('delete')) $dugme .= $form('sebo_hali', 'SEBO\'daki hâline dön');
