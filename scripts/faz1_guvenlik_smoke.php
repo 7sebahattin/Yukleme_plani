@@ -268,7 +268,7 @@ try {
         . "function user_allowed_depots(?int \$uid = null): ?array { return ['Depo A']; }"
         . "function forbidden(string \$m = ''): void { throw new RuntimeException('FORBIDDEN'); }"
         . "\$as = str_replace(\"\\r\\n\", \"\\n\", file_get_contents(" . var_export($ROOT . '/config/auth.php', true) . "));"
-        . "foreach (['depo_fold','depo_in_allowed','depot_visible_to_user'] as \$fn) { \$a = strpos(\$as, 'function '.\$fn.'('); \$b = strpos(\$as, \"\\n}\\n\", \$a); eval(substr(\$as, \$a, \$b - \$a + 3)); }"
+        . "foreach (['depo_fold','depo_in_allowed','depot_visible_to_user'] as \$fn) { \$a = strpos(\$as, 'function '.\$fn.'('); \$b = strpos(\$as, \"\\n}\\n\", \$a); \$k = \"if (!function_exists('\" . \$fn . \"')) {\\n    \"; if (substr(\$as, max(0, \$a - strlen(\$k)), strlen(\$k)) === \$k) \$a -= strlen(\$k); eval(substr(\$as, \$a, \$b - \$a + 3)); }" // v720: koşullu tanımda blok bütün alınır
         . "if (role_current_depot_scope_restricted() !== false) exit(21);"
         . "role_require_record_access(1, 'delete');"
         . "role_require_record_access(3, 'delete');" // atanmamış depo geçer
