@@ -59,7 +59,7 @@ foreach ($getler as $ad => $g) {
 
 foreach (stok_giris_sebo_tablolar() as $ddl) $pdo->exec($ddl);
 $cagir('stok giriş fişi eşitleme sırası (v712)', fn() => sebo_sg_sira($pdo, 'stok_giris', '2026-01-01'));
-$cagir('transfer fişi eşitleme sırası (v713)', fn() => sebo_sg_sira($pdo, 'transfer', '2026-01-01'));
+$cagir('transfer fişi eşitleme sırası (v714)', fn() => sebo_sg_sira($pdo, 'transfer', '2026-01-01'));
 $cagir('Yükleme Planları ayrıntı', fn() => sebo_ye_satirlar($pdo, 1));
 $cagir('yüklenen palet fişi kilidinin olması gereken kümesi', fn() => sebo_ye_olmasi_gereken($pdo));
 $cagir('SEBO dışı eski kayıt sayısı', fn() => sebo_ye_eski_sayi($pdo));

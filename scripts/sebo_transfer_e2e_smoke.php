@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/sebo_transfer_e2e_smoke.php — Transfer Fişleri ↔ SEBO transfer fişi, uçtan uca (v713; config/sebo_stok_giris.php motoru + config/sebo_transfer.php)
+// scripts/sebo_transfer_e2e_smoke.php — Transfer Fişleri ↔ SEBO transfer fişi, uçtan uca (v714; config/sebo_stok_giris.php motoru + config/sebo_transfer.php)
 //   GERÇEK stok_kaydet / sebo_stok_giris_kaydet / transfer_fisleri → kuyruk → GERÇEK ajan + SeboTransferYazici → sentetik Firebird → ek ayna → bizim fiş.
 //   1 kapılar · 2 SEBO'dan bize · 3 SEBO'da düzeltme / iptal / silme · 4 yarım okuma · 5 bekleyenler · 6 bizden SEBO'ya · 7 iptal · 8 hata ve belirsizlik · 9 ekran · 10 yük. pdo_firebird / isql-fb yoksa ATLANIR.
 // =========================================================

@@ -428,7 +428,7 @@ ok('yalnız kart tabloları büyüdü (UYEDETAY satırını SEBO\'nun kendi teti
 $t = $ajan->tur();
 ok('yeni kartlar aynaya okundu (ek alanlarla)', str_contains((string)$sql("SELECT ek FROM sebo_kartlar WHERE tur = 'cari' AND ad = 'KOPYA TESTİ MÜŞTERİ ŞĞIİ 2'")->fetchColumn(), 'KUMLUCA'), json_encode($t['ozet']['kart'] ?? null));
 
-echo "\n=== 12. Stok giriş fişi: yeni + düzeltme + iptal (v714) ===\n";
+echo "\n=== 12. Stok giriş fişi: yeni + düzeltme + iptal (v715) ===\n";
 $sgYaz = static fn(): SeboYazici => ajan_yazici('stok_giris', $fbAyar);
 $sgS = $fb(["SELECT FIRST 1 F.*, D.STOK_REF AS S_STOK, D.BIRIM_REF AS S_BIRIM FROM STOKGIRISFISI F JOIN STOKGIRISFISIDETAY D ON D.BELGE_REF = F.REF WHERE F.USER_ACT = 'Eklendi' AND F.DEPO_REF > 0 ORDER BY F.REF DESC"])[0];
 $sgF = ['tarih' => date('Y-m-d'), 'cari_ref' => (int)$sgS['CARI_REF'], 'depo_ref' => (int)$sgS['DEPO_REF'], 'sube_ref' => (int)$sgS['SUBE_REF'], 'irsaliye_no' => 'İRS-ŞĞ', 'aciklama' => 'KOPYA TESTİ', 'burut_toplam' => '1050.0000', 'indirim_toplami' => '50.0000',
@@ -463,7 +463,7 @@ $h1 = $hata(fn() => $sgYaz()->yaz($sgI, static function (): void {}));
 ok('iptal: satırlar ve cari hareketi SEBO tetikleyicisiyle kalktı', $h1 === null && trim((string)$fbTek("SELECT USER_ACT FROM STOKGIRISFISI WHERE REF = $sgR")) === 'İptal' && (int)$fbTek("SELECT COUNT(*) FROM STOKGIRISFISIDETAY WHERE BELGE_REF = $sgR") === 0
     && (int)$fbTek("SELECT COUNT(*) FROM CARIHAREKET WHERE BELGE_TIPI = 'SG' AND BELGE_REF = $sgR") === 0, (string)$h1);
 
-echo "\n=== 13. Transfer fişi: yeni + düzeltme + iptal (v714) ===\n";
+echo "\n=== 13. Transfer fişi: yeni + düzeltme + iptal (v715) ===\n";
 $trYaz = static fn(): SeboYazici => ajan_yazici('transfer', $fbAyar);
 $trS = $fb(["SELECT FIRST 1 F.*, D.STOK_REF AS S_STOK FROM TRANSFERFISI F JOIN TRANSFERFISIDETAY D ON D.BELGE_REF = F.REF WHERE F.USER_ACT <> 'İptal' ORDER BY F.REF"])[0];
 $trY = ['islem' => 'ekle', 'hedef_ref' => -9002, 'user_name' => $kul, 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'fis' => ['tarih' => date('Y-m-d'), 'gonderen_sube_ref' => (int)$trS['GONDEREN_SUBE_REF'], 'gonderen_depo_ref' => (int)$trS['GONDEREN_DEPO_REF'],

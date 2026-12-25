@@ -5,7 +5,7 @@
 //   ornek = şema + uydurma örnek veri (varsayılan) · fisler = ornek + Parça B örnek fişleri (gerçek stok_fis_kaydet) ·
 //   bos = şema, veri yok · sema = tablo YOK (uyarı kartı senaryosu) ·
 //   v611: eski = ornek ama stok_kartlar v611 ÖNCESİ şemada (ek kolon yok, md_id var → fail-soft) · gecissiz = fisler + yeni depo sistemi geçişi KAPALI ·
-//   sebo = fisler + SEBO stok giriş + transfer eşitlemesi AÇIK (v712, v713)
+//   sebo = fisler + SEBO stok giriş + transfer eşitlemesi AÇIK (v712, v714)
 // =========================================================
 $yol = (string)($argv[1] ?? '');
 if ($yol === '') { fwrite(STDERR, "Kullanım: php scripts/stok_ui_e2e_setup.php <db-yolu> [ornek|bos|sema]\n"); exit(2); }

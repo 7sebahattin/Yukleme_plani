@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// config/sebo_transfer.php — Transfer Fişleri ↔ SEBO transfer fişi: alan çevirileri (v713; include-only; yalnız fonksiyon bildirir)
+// config/sebo_transfer.php — Transfer Fişleri ↔ SEBO transfer fişi: alan çevirileri (v714; include-only; yalnız fonksiyon bildirir)
 //
 // Akış (sıra, bağ, kuyruk, iptal, ekran) config/sebo_stok_giris.php motorundadır; burada yalnız transferin farkı durur.
 // SEBO'da transferin carisi yoktur; satır STOK_REF + MIKTAR taşır, fiyat çoğunlukla 0'dır (biz 0 yazarız, SEBO'daki fiyat bizde gösterilmez).
