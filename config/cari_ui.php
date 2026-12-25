@@ -806,6 +806,20 @@ function cari_hareket_sayfa_govde(PDO $pdo, string $sinif): string
     }
     $ozetHtml = $ozet !== '' ? '<div class="cari-ozet-seridi" aria-label="Para birimi başına toplamlar (geçerli kayıtlar)">' . $ozet . '</div>' : '';
 
+    // SEBO eşitleme (kurulu / açık değilse hiçbir şey çizilmez): Fişler'de dövizli cari fiş, Dekontlar'da cari dekont
+    $seboM = $fis ? 'dovizli' : 'dekont';
+    $sebo = function_exists('sebo_sg_rozetler') ? sebo_sg_rozetler($pdo, $seboM, array_map(static fn(array $r): int => (int)$r['id'], $L['satirlar'])) : [];
+    $seboDurum = '';
+    foreach ($L['satirlar'] as $r) {
+        if (!isset($sebo[(int)$r['id']]) || !function_exists('sebo_cf_oku') || ($f = sebo_cf_oku($pdo, (int)$r['id'])) === null) continue;
+        $d = sebo_sg_durumu($pdo, $f);   // reddedilen iptalde rozet normal kalır; kutu duruma göre çizilir
+        if ($d === null || ($d['tur'] === 'ok' && !isset($d['tamam']))) continue;
+        $kutu = sebo_sg_durum_html($pdo, $f);
+        if ($kutu !== '') $seboDurum .= '<div class="cari-sebo-durum"><span class="cari-satir-meta">' . h((string)$r['belge_no']) . '</span>' . $kutu . '</div>';
+    }
+    $seboUst = $seboDurum . (function_exists('sebo_sg_bekleyen_html') ? sebo_sg_bekleyen_html($pdo, $seboM) : '');
+    $seboRozet = static fn(int $id): string => isset($sebo[$id]) ? '<span class="cari-rozet cari-rozet--sebo">' . h($sebo[$id]['metin']) . '</span>' : '';
+
     // satırlar
     $trs = ''; $kts = ''; $iptalSay = 0;
     foreach ($L['satirlar'] as $h) {
@@ -821,13 +835,13 @@ function cari_hareket_sayfa_govde(PDO $pdo, string $sinif): string
         $iptalMeta = $iptal ? '<span class="cari-satir-meta"><span class="cari-rozet cari-rozet--iptal" style="display:inline-flex">İptal</span> ' . h($n['iptal_neden']) . '</span>' : '';
         $tutar = cari_tutar_bicim($n['kurus'], $n['pb']);
         $trs .= '<tr class="' . ($iptal ? 'cari-iptal' : '') . '" data-id="' . $n['id'] . '"><td class="cari-tar">' . h(cari_tarih_tr($n['tarih'])) . '</td>'
-            . '<td><span class="cari-satir-ad">' . h($n['belge_no']) . '</span><span class="cari-satir-meta"><span class="cari-rozet">' . h(cari_tur_kisa($n['tur'])) . '</span></span></td>'
+            . '<td><span class="cari-satir-ad">' . h($n['belge_no']) . '</span><span class="cari-satir-meta"><span class="cari-rozet">' . h(cari_tur_kisa($n['tur'])) . '</span> ' . $seboRozet($n['id']) . '</span></td>'
             . '<td>' . $cariTd . '</td><td><span class="cari-satir-ad">' . h($n['aciklama']) . '</span><span class="cari-satir-meta">' . $meta . '</span>' . $iptalMeta . '</td>'
             . '<td class="cari-tut"><strong>' . h($tutar) . '</strong></td><td class="cari-islem-hucre">' . $btnI . '</td></tr>';
         $kts .= '<article class="cari-fis' . ($iptal ? ' cari-iptal' : '') . '" data-id="' . $n['id'] . '"><div class="cari-fis-ust"><span>' . h(cari_tarih_tr($n['tarih'])) . '</span><span>' . h($n['belge_no']) . '</span></div>'
             . '<a class="cari-fis-cari" href="cari_kartlari.php?id=' . $n['cari_id'] . '">' . $cariK . '</a>'
             . '<p class="cari-fis-aciklama">' . h(implode(' · ', array_filter([$n['aciklama'], ...$metaP], static fn($v) => $v !== ''))) . '</p>'
-            . '<div class="cari-fis-alt"><div><span class="cari-fis-tutar">' . h($tutar) . '</span><br><span class="cari-rozet">' . h(cari_tur_kisa($n['tur'])) . '</span></div>'
+            . '<div class="cari-fis-alt"><div><span class="cari-fis-tutar">' . h($tutar) . '</span><br><span class="cari-rozet">' . h(cari_tur_kisa($n['tur'])) . '</span> ' . $seboRozet($n['id']) . '</div>'
             . '<div class="cari-fis-eylem">' . ($iptal ? '<span class="cari-rozet cari-rozet--iptal">İptal</span>' : $btnI) . '</div></div></article>';
     }
     if (!$L['satirlar']) {
@@ -851,7 +865,7 @@ function cari_hareket_sayfa_govde(PDO $pdo, string $sinif): string
 
     $kilit = null;
     $yeniAttr = $yeni !== '' ? ' data-yeni="' . h($yeni) . '"' . ($yeniCari > 0 ? ' data-yeni-cari="' . $yeniCari . '"' : '') : '';
-    return '<div class="cari" id="cari"' . $yeniAttr . '>' . cari_ust_menu($fis ? 'fisler' : 'dekontlar') . $ust . $filtre . $ozetHtml . $liste . $sayfaHtml
+    return '<div class="cari" id="cari"' . $yeniAttr . '>' . cari_ust_menu($fis ? 'fisler' : 'dekontlar') . $ust . $filtre . $seboUst . $ozetHtml . $liste . $sayfaHtml
         . cari_modal_hareket(['geri' => $sayfa, 'tur' => $yeni !== '' ? $yeni : $ilk, 'kilitli' => $kilit, 'odeme' => $odeme])
         . cari_modal_iptal($sayfa . ($F['s'] > 1 || cari_filtre_sorgu($F) !== '' ? '?' . cari_filtre_sorgu($F, ['s' => $F['s'] > 1 ? $F['s'] : null]) : ''))
         . cari_json_script('crCariVeri', cari_veri_dizisi($kartlar)) . '</div>';

@@ -138,6 +138,17 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Stok Giriş Fişleri SEBO ile eşitlensin" + başlangıç tarihi + hedef veritabanı adı · içerik izni `ui.sebo.stok_giris` · stok fişi izni · kullanıcının SEBO karşılığı. Tablo: migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartı.
 - Kod: `config/sebo_stok_giris.php`, `config/stok_giris_sebo_sema.php`, `sebo_stok_giris_kaydet.php`, `SeboStokGirisYazici`. Test: `sebo_stok_giris_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 12. bölüm.
 
+## Cari Fişler / Cari Dekontlar = SEBO dövizli cari fişi / cari dekontu (v723, ajan 1.24.0)
+
+İş bizim **Cari Fişler** ve **Cari Dekontlar** ekranlarından yapılır; motor stok giriş / transfer / kasa ile ortaktır (`config/sebo_stok_giris.php`), carinin farkı `config/sebo_cari_fis.php` içindedir. Varsayılan KAPALI.
+
+- **Dövizli cari fişi (`DOVIZLIFISHAREKET`):** bizdeki tahsilat / ödeme. Fişin para birimi SEBO cari kartının dövizi olmalı. SEBO'da kurla çevrilerek girilmiş fiş (GIREN ≠ DOV_GIREN) bizde açılmaz, listede nedeniyle bekler. Numara `DOVIZLI_FIS_NO`.
+- **Cari dekontu (`CARIDEKONT` + `CARIDEKONTDETAY`):** virman = iki satır (kaynak alacak, hedef borç), borç / alacak dekontu = tek satır. Üç ve daha çok satırlı ya da dengelenmeyen dekont alınmaz. Numara `CARI_FIS_NO`.
+- İptal önce SEBO'da yapılır; SEBO'da düzeltilen fiş bizde yeni sürüm açar. Bizde düzeltme = iptal + yeni kayıt.
+- **Ayarlar:** `dovizli_oto` + `dovizli_bas`, `dekont_oto` + `dekont_bas`, `duzeltme_acik`. Rol izinleri `ui.sebo.dovizli`, `ui.sebo.dekont`. Başlangıç tarihi Logo'dan aktarılmış cari hareketleriyle çakışmamalı.
+- **Tablolar:** `sebo_dovizli_bag`, `sebo_dekont_bag` (migrate.php › "Stok Giriş, Transfer, Kasa ve Cari Fişleri" kartı), `sebo_cari_dekontlari` + detay (SEBO Köprüsü kartı).
+- Test: `php scripts/sebo_cari_fis_e2e_smoke.php`.
+
 ## Kasa Fişleri = SEBO kasa tahsil / tediye fişi (v719, ajan 1.23.0)
 
 İş bizim `kasa_fisleri.php` ekranından yapılır; motor stok giriş / transfer ile ortaktır (`config/sebo_stok_giris.php`), kasanın farkı `config/sebo_kasa_fis.php` içindedir. Varsayılan KAPALI.

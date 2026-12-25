@@ -208,7 +208,7 @@ echo "\n=== 5. Statik ===\n";
 $kod = static fn(string $f): string => (string)file_get_contents($ROOT . '/' . $f);
 ok('silme yalnız satır tablolarında (yüklemeden çıkan palet, stok girişi / transferden çıkan satır); güncelleme yalnız kayıt / kart / fiş düzeltme, iptal + sayaçlar', array_keys(preg_grep('/\bDELETE\b/i', SEBO_YAZMA_SQL)) === ['yk_satir_sil', 'sg_satir_sil', 'tr_satir_sil']
     && array_keys(array_filter(SEBO_YAZMA_SQL, static fn(string $q): bool => str_starts_with($q, 'UPDATE'))) === ['belge_sayac_yaz', 'yukleme_duzelt_guncelle', 'palet_duzelt_satir', 'palet_duzelt_guncelle', 'palet_duzelt_iptal', 'yk_toplam_guncelle', 'yk_iptal',
-        'kart_cari_guncelle', 'kart_cari_sayac_yaz', 'kart_stok_guncelle', 'kart_ambalaj_guncelle', 'kart_palet_guncelle', 'sg_iptal', 'sg_satir_guncelle', 'sg_guncelle', 'tr_iptal', 'tr_satir_guncelle', 'tr_guncelle', 'kf_iptal']);
+        'kart_cari_guncelle', 'kart_cari_sayac_yaz', 'kart_stok_guncelle', 'kart_ambalaj_guncelle', 'kart_palet_guncelle', 'sg_iptal', 'sg_satir_guncelle', 'sg_guncelle', 'tr_iptal', 'tr_satir_guncelle', 'tr_guncelle', 'kf_iptal', 'dc_iptal', 'cd_iptal']);
 ok('site tarafı Firebird yazıcısını yüklemez', !str_contains($kod('config/sebo_duzeltme_core.php'), 'sebo_firebird') && !str_contains($kod('config/yp_baslik_kart.php'), 'sebo_firebird'));
 ok('düzeltme alan listesi ekrandaki kutularla aynı', (static function () use ($ROOT): bool { require_once $ROOT . '/config/yp_baslik_kart.php'; $a = array_values(YPSF_BASLIK_ALAN); $b = array_keys(SEBO_DUZELTME_TANIM[YD]); sort($a); sort($b); $c = array_keys(SEBO_DUZELTME_ETIKET); sort($c); return $a === $b && $b === $c; })());
 

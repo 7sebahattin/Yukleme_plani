@@ -219,6 +219,6 @@ ok('config/sebo_maliyet_core.php: Firebird adaptörünü yüklemez (sitede Fireb
 ok('okuyucu: maliyet fiyatı yalnız denetimden sonra, sabit SQL ile', preg_match('/maliyetYordamiDenetle\(\);\s*if \(!\$d\[.guvenli.\]\) throw/', $kod('config/sebo_firebird.php')) === 1
     && str_contains($kod('config/sebo_firebird.php'), "'SELECT MALIYETFIYATI FROM MALIYETFIYATIGETIR(?, 0, ?, 0)'"));
 ok('ajan kütüphanesinde SEBO\'ya yazan SQL yok (maliyet yolu)', !preg_match('/\b(INSERT\s+INTO|UPDATE\s+[A-Z]+\s+SET|DELETE\s+FROM)\b/i', (string)preg_replace('~/\*.*?\*/~s', '', (string)file_get_contents($ROOT . '/tools/sebo_kopru/kopru_lib.php'))));
-ok('ajan sürümü 1.22.0 (maliyet tanımları dahil)', SEBO_AJAN_SURUM === '1.23.0');
+ok('ajan sürümü 1.24.0 (maliyet tanımları dahil)', SEBO_AJAN_SURUM === '1.24.0');
 
 siparis_test_bitir();

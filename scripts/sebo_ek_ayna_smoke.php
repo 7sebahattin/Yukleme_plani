@@ -144,7 +144,7 @@ $tasima = static function (string $govde, array $baslik) use ($db, &$sahteSaat, 
 $ajan = new KopruAjani($anahtar, $s, $tasima, new AjanDurum($durum), static function () use (&$sahteSaat): float { return $sahteSaat; });
 $nb = sebo_kopru_nabiz($db, [], '10.0.0.5');
 ok('nabız: satış hazır + gunce null; ek_ayna her modül için {hazir:true, imza:null}', $nb['satis_hazir'] === true && $nb['satis_gunce'] === null
-    && array_keys($nb['ek_ayna']) === ['cek', 'dovizli_fis', 'stok_donusum', 'transfer'] && $nb['ek_ayna']['cek'] === ['hazir' => true, 'imza' => null], json_encode($nb['ek_ayna'] ?? null));
+    && array_keys($nb['ek_ayna']) === ['cek', 'cari_dekont', 'dovizli_fis', 'stok_donusum', 'transfer'] && $nb['ek_ayna']['cek'] === ['hazir' => true, 'imza' => null], json_encode($nb['ek_ayna'] ?? null));
 $t = $ajan->tur();
 ok('ilk tur: satış tam 1 · çek tam 6 · dövizli tam 3 · dönüşüm tam 5 · transfer tam 4', ($t['ozet']['satis'] ?? '') === 'tam 1' && ($t['ozet']['ek_cek'] ?? '') === 'tam 6'
     && ($t['ozet']['ek_dovizli_fis'] ?? '') === 'tam 3' && ($t['ozet']['ek_stok_donusum'] ?? '') === 'tam 5' && ($t['ozet']['ek_transfer'] ?? '') === 'tam 4', json_encode($t['ozet']));
@@ -389,7 +389,7 @@ foreach (['UPDATE CEKDEKONT SET GIREN = 0', 'DELETE FROM DOVIZLIFISHAREKET', 'UP
     ok("bekçi: yazma reddedilir ($q)", $__ok);
 }
 ok('yeni SEBO tabloları okuma sözleşmesinde', array_diff(['SATISFATURASI', 'SATISFATURADETAY', 'CEKDEKONT', 'CEKDEKONTDETAY', 'DOVIZLIFISHAREKET', 'STOKDONUSUM', 'STOKDONUSUMDETAY', 'TRANSFERFISI', 'TRANSFERFISIDETAY'], SEBO_OKUNABILIR_TABLOLAR) === []);
-ok('ajan sürümü 1.22.0; satış GUNCE tipi SF', SEBO_AJAN_SURUM === '1.23.0' && SEBO_SATIS_GUNCE_TIPI === 'SF');
+ok('ajan sürümü 1.24.0; satış GUNCE tipi SF', SEBO_AJAN_SURUM === '1.24.0' && SEBO_SATIS_GUNCE_TIPI === 'SF');
 ok('eski ajan uyumu: nabızda ek_ayna yoksa ajan hiçbir ek aynayı okumaz', (function () use ($ROOT): bool {
     $k = (string)file_get_contents($ROOT . '/tools/sebo_kopru/kopru_lib.php');
     return str_contains($k, "is_array(\$nabiz['ek_ayna'] ?? null) ? \$nabiz['ek_ayna'] : []") && str_contains($k, "!empty(\$nabiz['satis_hazir'])");

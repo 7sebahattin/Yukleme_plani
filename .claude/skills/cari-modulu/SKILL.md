@@ -5,6 +5,13 @@ description: Cari İşlemler modülü (cari_kartlari/fisler/dekontlar/tanimlari/
 
 # Cari İşlemler (cari_*)
 
+**v723 — Cari Fişler / Cari Dekontlar ↔ SEBO (dövizli cari fişi, cari dekontu; köprü 1.24.0; VARSAYILAN KAPALI).**
+- Motor `config/sebo_stok_giris.php` (modüller `dovizli`, `dekont`), alan çevirileri `config/sebo_cari_fis.php`. `cari_kaydet.php`: hareket_ekle / virman_ekle → `sebo_sg_sonra($pdo,$s,$uid,'cari')`; hareket_iptal → `sebo_sg_iptal(...,'cari') ?? cari_hareket_iptal`. Kaynaklı (stok/kasa/…) ve açılış satırları eşitlenmez.
+- Tahsilat / ödeme (her para birimi) ↔ `DOVIZLIFISHAREKET`; fişin dövizi SEBO cari kartının dövizi olmalı; SEBO'dan GIREN ≠ DOV_GIREN (kurla çevrilmiş) fiş alınmaz. Virman ↔ iki satırlı `CARIDEKONT` (1 = kaynak ALACAK, 2 = hedef BORÇ); borç / alacak dekontu tek satır.
+- Numara `DOVIZLI_FIS_NO` / `CARI_FIS_NO` şube sayacından; şube SEBO'daki son fişten alınır. CARIHAREKET'i SEBO tetikleyicisi yazar.
+- Anahtar `dovizli_oto`/`dekont_oto` + başlangıç `_bas` (`duzeltme_acik` ister) + içerik `ui.sebo.dovizli` / `ui.sebo.dekont`; tablolar `sebo_dovizli_bag` / `sebo_dekont_bag` yalnız migrate.php › "Stok Giriş, Transfer, Kasa ve Cari Fişleri" kartı.
+- Test: `php scripts/sebo_cari_fis_e2e_smoke.php` (+ kopya testinde 15. ve 16. bölüm).
+
 **v710 — Kart kaydı SEBO'ya da yazılır (varsayılan KAPALI):** `cari_kaydet.php` kart_kaydet / kart_durum dalları ve `api_hizli_kart.php` çekirdek çağrısını `sebo_kart_once` / `sebo_kart_sonra` (`config/sebo_kart_yaz.php`) ile sarar. Çekirdeğe SEBO kodu EKLEME (toplu aktarım SEBO'ya gitmesin). SEBO'daki değişiklik bizim karta yalnız `cari_kart_kaydet` ile, tüm satır birleştirilerek yazılır: karta yeni alan eklersen `sebo_kart_uygula`'nın onu korumasını denetle. Test: `sebo_kart_e2e_smoke`.
 
 **v629 — Cari Kayıt Kartları › "HKS Bildirim" sekmesi (SALT OKUNUR, migration YOK; `config/cari_hks.php`).**

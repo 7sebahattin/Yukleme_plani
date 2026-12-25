@@ -33,7 +33,7 @@ try {
     if ($f === null || !sebo_kf_gorunur($pdo, $f)) $git('error', 'Hareket bulunamadı.');
     switch ((string)($_POST['islem'] ?? '')) {
         case 'gonder':
-            sebo_sg_gonder($pdo, $id, (int)($auth_user['id'] ?? 0), true);
+            sebo_sg_gonder($pdo, $id, (int)($auth_user['id'] ?? 0), 'kasa');
             $git('success', 'Fiş SEBO\'ya yazılıyor; birkaç saniye içinde SEBO belge numarası görünür.');
 
         case 'tamam':

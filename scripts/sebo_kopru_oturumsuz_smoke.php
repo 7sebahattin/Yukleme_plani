@@ -196,5 +196,19 @@ try {
 }
 ok('hiçbir yerde geçmeyen uydurma SEBO REF hâlâ reddedilir', $sahteRed);
 
+echo "\n=== 7. SEBO → Cari Fişler / Cari Dekontlar (oturumsuz) ===\n";
+sebo_gonderim_ayar_kaydet($pdo, ['dovizli_oto' => '1', 'dovizli_bas' => '2026-09-01', 'dekont_oto' => '1', 'dekont_bas' => '2026-09-01'], 1);
+$pdo->exec("INSERT INTO sebo_dovizli_fisler (sebo_ref, belge_no, tarih, cari_ref, giren, cikan, tanim_ref, sube_ref, aciklama, aciklama2, etkisiz, dov_ref, dov_kuru, dov_giren, dov_cikan, user_name, ozet_hash, tam_kimlik)
+  VALUES (1101, 5, '2026-12-23', 10, 250, 0, 1, 1, 'OTURUMSUZ DÖVİZLİ', '', 0, 1, 1, 250, 0, 'SEBO', 'hdc1101', 'tk2')");
+$pdo->exec("INSERT INTO sebo_cari_dekontlari (sebo_ref, belge_no, tarih, borc, alacak, sube_ref, aciklama, user_name, ozet_hash, tam_kimlik) VALUES (1201, 3, '2026-12-23', 75, 0, 1, 'OTURUMSUZ DEKONT', 'SEBO', 'hcd1201', 'tk3')");
+$pdo->exec("INSERT INTO sebo_cari_dekont_detaylari (sebo_ref, belge_ref, satir_no, cari_ref, cari_dov_ref, evrak_no, borc, alacak, aciklama, tam_kimlik) VALUES (1301, 1201, 1, 10, 1, '', 75, 0, '', 'tk3')");
+sebo_ek_ayna_durum_yaz($pdo, 'ek_dovizli_fis_kimlik', null, 'tk2', '2026-12-25 10:00:00');
+sebo_ek_ayna_durum_yaz($pdo, 'ek_cari_dekont_kimlik', null, 'tk3', '2026-12-25 10:00:00');
+$nDc = sebo_sg_tetik($pdo, 'dovizli');
+$nCd = sebo_sg_tetik($pdo, 'dekont');
+$turler = $pdo->query("SELECT tur FROM cari_hareketler WHERE durum = 'gecerli' AND kaynak_modul IS NULL ORDER BY tur")->fetchAll(PDO::FETCH_COLUMN);
+ok('dövizli cari fişi ve cari dekontu oturumsuz aktarıldı', $nDc === 1 && $nCd === 1 && $turler === ['borc_dekont', 'tahsilat'],
+    json_encode([$nDc, $nCd, $turler, $pdo->query('SELECT durum, neden FROM sebo_dovizli_bag')->fetchAll(), $pdo->query('SELECT durum, neden FROM sebo_dekont_bag')->fetchAll()], JSON_UNESCAPED_UNICODE));
+
 echo "\n$pass geçti, $fail kaldı\n";
 exit($fail > 0 ? 1 : 0);

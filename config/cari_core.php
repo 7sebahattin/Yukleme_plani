@@ -1264,9 +1264,10 @@ function cari_cevap(array $s, string $geri, string $okMesaj, bool $json): never
             'alanlar' => (object)($s['alanlar'] ?? []), 'uyari' => $s['uyari'] ?? null, 'yonlendir' => $geri, 'tekrar' => !empty($s['tekrar']),
             'kod' => $s['kod'] ?? null, 'eklenen' => $s['eklenen'] ?? null, 'atlanan' => $s['atlanan'] ?? null,
             'eksikler' => $s['eksikler'] ?? null, 'eksik_alanlar' => $s['eksik_alanlar'] ?? null,
-        ], JSON_UNESCAPED_UNICODE);
+        ] + (isset($s['mesaj']) ? ['mesaj' => (string)$s['mesaj']] : []), JSON_UNESCAPED_UNICODE);   // mesaj: SEBO'daki fişin iptali SEBO'ya yazılıyor
         exit;
     }
+    if ($ok && isset($s['mesaj'])) $okMesaj = (string)$s['mesaj'];
     $msg = $ok ? $okMesaj . (!empty($s['belge_no']) ? ' · ' . $s['belge_no'] : '') . (!empty($s['uyari']) ? ' — ' . $s['uyari'] : '') : (string)($s['hata'] ?? 'İşlem yapılamadı.');
     set_flash($ok ? 'success' : 'error', $msg);
     header('Location: ' . $geri, true, 303);

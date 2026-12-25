@@ -10,6 +10,8 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/cari_core.php';
 require_once __DIR__ . '/config/xlsx_export.php';   // export_menu
 require_once __DIR__ . '/config/cari_ui.php';
+require_once __DIR__ . '/config/stok_core.php';
+require_once __DIR__ . '/config/sebo_stok_giris.php';   // SEBO durumu (kapalıyken hiçbir şey çizmez)
 $auth_user = require_login();
 if (!muhasebe_sayfa_can('cari_fisler')) { forbidden(); }
 cari_kapi('read');

@@ -571,6 +571,7 @@ function sebo_ek_ayna_moduller(): array
 {
     return [
         'cek'          => ['kumeler' => ['cek', 'cek_hareket'], 'sayfa' => 'sebo_cek_dekontu', 'ad' => 'Çek dekontu'],
+        'cari_dekont'  => ['kumeler' => ['cari_dekont', 'cari_dekont_detay'], 'sayfa' => 'sebo_cari_hareketler', 'ad' => 'Cari dekont'],
         'dovizli_fis'  => ['kumeler' => ['dovizli_fis'], 'sayfa' => 'sebo_dovizli_cari_fisleri', 'ad' => 'Dövizli cari fiş'],
         'stok_donusum' => ['kumeler' => ['stok_donusum', 'stok_donusum_detay'], 'sayfa' => 'sebo_stok_donusum_fisleri', 'ad' => 'Stok dönüşüm fişi'],
         'transfer'     => ['kumeler' => ['transfer', 'transfer_detay'], 'sayfa' => 'sebo_transfer_fisleri', 'ad' => 'Transfer fişi'],
@@ -592,6 +593,10 @@ function sebo_ek_ayna_kumeler(): array
         'cek_hareket' => ['modul' => 'cek', 'tablo' => 'sebo_cek_hareketleri', 'onek' => 'sebockh', 'bag' => 'belge_ref', 'kolonlar' => [
             'belge_ref' => 'i', 'tarih' => 'd', 'islem_tipi' => 'i', 'cari_ref' => 'i', 'kasa_ref' => 'i', 'ilkdekont' => 'i', 'aciklama' => 's100',
             'sube_ref' => 'i'] + $kul],
+        'cari_dekont' => ['modul' => 'cari_dekont', 'tablo' => 'sebo_cari_dekontlari', 'onek' => 'sebocd', 'bag' => null, 'kolonlar' => [
+            'tarih' => 'd', 'belge_no' => 'i', 'tip_ref' => 'i', 'ozel_kodu' => 's20', 'aciklama' => 's100', 'borc' => 'f', 'alacak' => 'f', 'sube_ref' => 'i'] + $kul],
+        'cari_dekont_detay' => ['modul' => 'cari_dekont', 'tablo' => 'sebo_cari_dekont_detaylari', 'onek' => 'sebocdd', 'bag' => 'belge_ref', 'kolonlar' => [
+            'belge_ref' => 'i', 'satir_no' => 'i', 'cari_ref' => 'i', 'cari_dov_ref' => 'i', 'evrak_no' => 's20', 'borc' => 'f', 'alacak' => 'f', 'aciklama' => 's60']],
         'dovizli_fis' => ['modul' => 'dovizli_fis', 'tablo' => 'sebo_dovizli_fisler', 'onek' => 'sebodc', 'bag' => null, 'kolonlar' => [
             'tarih' => 'd', 'belge_no' => 'i', 'belge_tipi' => 's4', 'cari_ref' => 'i', 'giren' => 'f', 'cikan' => 'f', 'ozel_kodu' => 's20',
             'tanim_ref' => 'i', 'sube_ref' => 'i', 'aciklama' => 's100', 'aciklama2' => 's100', 'hareket_sinifi' => 'i', 'etkisiz' => 'i',
