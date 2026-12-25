@@ -95,12 +95,12 @@ $formu = static fn(array $ek = [], array $satir = []): array => $ek + ['islem' =
 echo "=== 1. Kapılar ===\n";
 $once = $say(); $bak0 = $bakiye(); $stk0 = $stokMik($URUN);
 $tur();
-ok('SEBO fişleri aynada; tablo kurulmadan stok fişleri eskisi gibi', (int)$tek('SELECT COUNT(*) FROM sebo_stok_giris_fisleri') === 6 && $say() === $once && !sebo_sg_hazir($db), $goster([$cikti, array_slice($loglar, -4)]));
+ok('SEBO fişleri aynada; tablo kurulmadan stok fişleri eskisi gibi', (int)$tek('SELECT COUNT(*) FROM sebo_stok_giris_fisleri') === 6 && $say() === $once && !sebo_sg_hazir($db, 'stok_giris'), $goster([$cikti, array_slice($loglar, -4)]));
 $db->exec('ALTER TABLE stok_fis_satirlar DROP COLUMN indirim_orani');   // v712 öncesi kurulum
 $r1 = stok_giris_sebo_migrate($db); $r2 = stok_giris_sebo_migrate($db);
-ok('kurulum: kolon + tablo, ikinci çalıştırma değişiklik yapmaz', array_column($r1, 'durum') === ['eklendi', 'eklendi'] && array_column($r2, 'durum') === ['var', 'var'] && sebo_sg_hazir($db), $goster([$r1, $r2]));
+ok('kurulum: kolon + tablo, ikinci çalıştırma değişiklik yapmaz', array_column($r1, 'durum') === ['eklendi', 'eklendi', 'eklendi'] && array_column($r2, 'durum') === ['var', 'var', 'var'] && sebo_sg_hazir($db, 'stok_giris'), $goster([$r1, $r2]));
 $tur();
-ok('anahtar kapalıyken fiş açılmaz', $say() === $once && sebo_sg_acik($db) === null);
+ok('anahtar kapalıyken fiş açılmaz', $say() === $once && sebo_sg_acik($db, 'stok_giris') === null);
 $oge = role_content_flat()['ui.sebo.stok_giris'] ?? null;
 ok('içerik izni katalogda, varsayılan kapalı, eski rollere açılmaz', $oge !== null && (int)$oge['since'] === 0 && !in_array('ui.sebo.stok_giris', role_content_expand(['muhasebe.stok_giris_fisleri.read'], 0), true));
 ok('başlangıç tarihi olmadan açılmaz', str_contains($hata(static fn() => sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '1', 'stok_giris_oto' => '1'], 1)), 'başlangıç tarihi'));
@@ -135,13 +135,13 @@ ok('SEBO\'da düzeltilen fiş: yeni hâl geçerli, eski sürüm iptal', $yeniId 
 ok('stok ve cari yeni hâle eşit', $stokMik($URUN) - $stk0 === 1400000 && $bakiye() - $bak0 === $seboBakiye('AND BELGE_REF IN (201, 202)'), $goster([$stokMik($URUN) - $stk0, $bakiye() - $bak0, $seboBakiye()]));
 $idler = array_map('intval', array_column(stok_fis_listesi($db, 'giris', ['durum' => 'tumu'], 100)['satirlar'], 'id'));
 ok('eski sürüm listede görünmez, "İptal" süzgecinde görünür', in_array($yeniId, $idler, true) && !in_array($eskiId, $idler, true) && in_array($eskiId, array_map('intval', array_column(stok_fis_listesi($db, 'giris', ['durum' => 'iptal'], 100)['satirlar'], 'id')), true));
-ok('eski sürüm güncel fişe bağlanır', (sebo_sg_durumu($db, $e)['link'] ?? 0) === $yeniId, $goster(sebo_sg_durumu($db, $e)));
+ok('eski sürüm güncel fişe bağlanır', stok_fis_guncel_id($db, $e) === $yeniId);
 $sebo("UPDATE STOKGIRISFISI SET USER_ACT = 'İptal', USER_TIME = CURRENT_TIMESTAMP WHERE REF = 202;\n");
 $tur();
 ok('SEBO\'da iptal → bizde iptal, stok geri', $bfis((int)$bag(202)['fis_id'])['durum'] === 'iptal' && $bag(202)['durum'] === 'iptal' && $stokMik($URUN) - $stk0 === 900000);
 
 echo "\n=== 4. Buraya alınamayan fişler ===\n";
-$bek = array_column(sebo_sg_bekleyenler($db), 'neden', 'belge_no');
+$bek = array_column(sebo_sg_bekleyenler($db, 'stok_giris'), 'neden', 'belge_no');
 ok('eşli olmayan cari, farklı birim ve iade nedeniyle bekler', count($bek) === 3 && str_contains($bek[3] ?? '', 'Cari eşlenmemiş') && str_contains($bek[2] ?? '', 'birimi') && str_contains($bek[1] ?? '', 'İade'), $goster($bek));
 $sql("INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad) VALUES ('cari', '99', 99, '', 'SEBO 99')");
 $sql("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES ('cari', '99', 'cari_kartlar', ?, 1)", [$MUS]);
@@ -223,6 +223,56 @@ $sebo("ALTER SEQUENCE GEN_STOKGIRISFISI RESTART WITH 900;\n");
 $istek('sebo_stok_giris_kaydet.php', ['islem' => 'gonder', 'id' => (string)$y]); $tur();
 ok('yeniden denenince yazılır', (int)$tek('SELECT sebo_ref FROM sebo_stok_giris_bag WHERE fis_id = ?', [$y]) === 901, $goster([sebo_sg_durumu($db, $bfis($y)), array_slice($loglar, -2)]));
 
+echo "\n=== 7b. Bizde Düzelt ===\n";
+$duz = static fn(int $id, array $ek = [], array $satir = []): array => $istek('stok_kaydet.php', $formu($ek + ['islem' => 'fis_duzelt', 'id' => (string)$id], $satir));
+$fbSay = static fn(): int => (int)$fb('SELECT COUNT(*) AS N FROM STOKGIRISFISI')[0]['N'];
+$adet = $fbSay();
+$sebo("UPDATE STOKGIRISFISIDETAY SET ADET = 77 WHERE BELGE_REF = 901 AND SATIR_NO = 1;\nUPDATE STOKGIRISFISI SET VADE = '2027-01-15', IRSALIYE_TARIHI = TARIH, USER_TIME = CURRENT_TIMESTAMP WHERE REF = 901;\n");
+$tur();
+$no0 = $bfis($y)['fis_no']; $satirRef = (int)$sdet(901)[0]['REF']; $silRef = (int)$sdet(901)[1]['REF']; $stk1 = $stokMik($URUN); $bak1 = $bakiye(); $sb1 = $seboBakiye();
+$r = $duz($y, ['tarih' => '2026-12-22', 'aciklama' => 'DÜZELDİ'], ['kart_id' => [(string)$URUN, (string)$URUN], 'miktar' => ['1.300', '50'], 'birim_fiyat' => ['12,5', '10'], 'indirim_orani' => ['', ''], 'lot' => ['L-9', 'L-10']]);
+$y2 = (int)($r['j']['id'] ?? 0);
+ok('düzeltilen fiş: yeni sürüm aynı numarayla, eski sürüm iptal, tek SEBO işi', !empty($r['j']['ok']) && $y2 > $y && $bfis($y2)['fis_no'] === $no0 && $bfis($y)['iptal_neden'] === STOK_FIS_DUZELTILDI && $is() === 1 && str_contains(sebo_sg_durumu($db, $bfis($y2))['metin'] ?? '', 'Düzeltme SEBO'), mb_substr($r['govde'], 0, 600));
+$tur(); $b = $sfis(901); $d = $sdet(901);
+ok('SEBO\'da aynı fiş düzeldi: belge no aynı, yeni fiş açılmadı', $fbSay() === $adet && $b['TARIH'] === '2026-12-22' && $b['ACIKLAMA'] === 'DÜZELDİ' && $b['USER_ACT'] === SEBO_DUZELTME_USER_ACT && $b['USER_NAME'] === 'SEBOKUL1', $goster([$b, array_slice($loglar, -4)]));
+ok('irsaliye tarihi fiş tarihini izler, farklı vade korunur', $b['IRSALIYE_TARIHI'] === '2026-12-22' && $b['VADE'] === '2027-01-15', $goster([$b['IRSALIYE_TARIHI'], $b['VADE']]));
+ok('satırlar: eşleşen yerinde (adedi durur), çıkan silindi, yeni eklendi', count($d) === 2 && (int)$d[0]['REF'] === $satirRef && (float)$d[0]['MIKTAR'] === 1300.0 && (float)$d[0]['ADET'] === 77.0 && $d[1]['PARTI_NO'] === 'L-10' && !$fb("SELECT REF FROM STOKGIRISFISIDETAY WHERE REF = $silRef"), $goster($d));
+ok('cari iki tarafta aynı kadar değişti', $bakiye() - $bak1 === $seboBakiye() - $sb1 && $bakiye() !== $bak1 && count($fb('SELECT REF FROM CARIHAREKET WHERE BELGE_REF = 901')) === 1, $goster([$bakiye() - $bak1, $seboBakiye() - $sb1]));
+ok('stok yeni miktara eşit', $stokMik($URUN) - $stk1 === 100000, $goster($stokMik($URUN) - $stk1));
+$n = $say(); $tur(); $tur();
+ok('geri okununca yeni sürüm açılmaz, durum eşit', $say() === $n && (int)$bag(901)['fis_id'] === $y2 && $bag(901)['durum'] === 'esit' && (sebo_sg_durumu($db, $bfis($y2))['tur'] ?? '') === 'ok', $goster([$bag(901), sebo_sg_durumu($db, $bfis($y2))]));
+$r = $duz($y);
+ok('eski sürüm düzeltilemez', empty($r['j']['ok']) && $say() === $n && $is() === 0, mb_substr($r['govde'], 0, 300));
+$ayni = ['tarih' => '2026-12-22', 'aciklama' => 'DÜZELDİ']; $aS = ['kart_id' => [(string)$URUN, (string)$URUN], 'miktar' => ['1.300', '50'], 'birim_fiyat' => ['12,5', '10'], 'indirim_orani' => ['', ''], 'lot' => ['L-9', 'L-10']];
+$y3 = (int)($duz($y2, $ayni, $aS)['j']['id'] ?? 0);
+ok('SEBO\'yu ilgilendirmeyen düzeltme iş açmaz', $y3 > $y2 && $is() === 0 && (int)$bag(901)['fis_id'] === $y3 && $bag(901)['durum'] === 'esit', $goster($bag(901)));
+$y4 = (int)$duz($y3, $ayni, ['miktar' => ['1.400', '50']] + $aS)['j']['id']; $y5 = (int)$duz($y4, $ayni, ['miktar' => ['1.500', '50']] + $aS)['j']['id'];
+ok('kuyruktayken yeniden düzeltme: tek iş, son hâl', $is() === 1 && (int)$bag(901)['fis_id'] === $y5);
+$tur();
+ok('SEBO\'ya yalnız son hâl yazıldı', (float)$sdet(901)[0]['MIKTAR'] === 1500.0 && $bag(901)['durum'] === 'esit', $goster([$bag(901), $sdet(901)]));
+$tur();
+$y6 = (int)$duz($y5, $ayni, ['miktar' => ['1.600', '50']] + $aS)['j']['id'];
+$sebo("UPDATE STOKGIRISFISI SET ACIKLAMA = 'SEBODA DEĞİŞTİ', USER_ACT = 'Degişti', USER_TIME = CURRENT_TIMESTAMP WHERE REF = 901;\n");
+$tur(); $tur();
+$g = (int)$bag(901)['fis_id']; $du = sebo_sg_durumu($db, $bfis($g)) ?? [];
+ok('aynı anda SEBO\'da da değişen fiş: SEBO\'daki hâl kalır, kullanıcıya söylenir', $sfis(901)['ACIKLAMA'] === 'SEBODA DEĞİŞTİ' && (float)$sdet(901)[0]['MIKTAR'] === 1500.0 && $g !== $y6 && $bfis($g)['aciklama'] === 'SEBODA DEĞİŞTİ' && $bfis($g)['satirlar'][0]['milli'] === 1500000
+    && str_contains($du['metin'] ?? '', 'SEBO\'daki hâli') && str_contains($du['neden'] ?? '', 'değişti') && isset($du['tamam']), $goster([$bag(901), $du, array_slice($loglar, -4)]));
+$istek('sebo_stok_giris_kaydet.php', ['islem' => 'tamam', 'id' => (string)$g, 'duzeltme' => (string)($du['tamam'] ?? 0)]);
+$sebo("UPDATE STOKGIRISFISI SET FTR_REF = 55 WHERE REF = 901;\n");
+$n = $say(); $r = $duz($g, $ayni, $aS); $tur(); $tur();
+$g2 = (int)$bag(901)['fis_id']; $du = sebo_sg_durumu($db, $bfis($g2)) ?? [];
+ok('faturalanmış fiş SEBO\'da düzeltilmez, neden görünür', (float)$sdet(901)[0]['MIKTAR'] === 1500.0 && str_contains($du['neden'] ?? '', 'faturaya'), $goster([$bag(901), $du]));
+if (isset($du['geri'])) { $istek('sebo_stok_giris_kaydet.php', ['islem' => 'sebo_hali', 'id' => (string)$g2]); $g2 = (int)$bag(901)['fis_id']; }
+ok('"SEBO\'daki hâline dön": iki taraf aynı', $bfis($g2)['satirlar'][0]['milli'] === 1500000 && $bfis($g2)['durum'] === 'gecerli' && $bag(901)['durum'] === 'esit' && $bfis($g2)['fis_no'] === $no0, $goster([$bag(901), $du]));
+$sebo("UPDATE STOKGIRISFISI SET FTR_REF = 0 WHERE REF = 901;\n");
+$r = $istek('stok_giris_fisleri.php', [], ['get' => ['duzelt' => (string)$g2]]);
+ok('Düzelt formu dolu açılır', $r['kod'] === 200 && str_contains($r['govde'], 'value="fis_duzelt"') && str_contains($r['govde'], 'Güncelle') && str_contains($r['govde'], $no0), mb_substr(strip_tags($r['govde']), 0, 500));
+$sql("UPDATE sebo_kopru SET ajan_surum = '1.21.0' WHERE id = 1");
+$g3 = (int)$duz($g2, $ayni, ['miktar' => ['1.700', '50']] + $aS)['j']['id'];
+ok('eski köprü programında düzeltme bekler ve söylenir', str_contains(sebo_sg_durumu($db, $bfis($g3))['metin'] ?? '', '1.22.0') && $is() === 1);
+$tur(); $tur();
+ok('yeni köprü bağlanınca yazılır', (float)$sdet(901)[0]['MIKTAR'] === 1700.0 && $bag(901)['durum'] === 'esit', $goster([$bag(901), array_slice($loglar, -3)]));
+
 echo "\n=== 8. Ekran ===\n";
 $r = $istek('stok_giris_fisleri.php', [], ['get' => ['id' => (string)$yeniId]]);
 ok('liste ve ayrıntı: SEBO numarası, indirim sütunu, bekleyenler, canlı liste', $r['kod'] === 200 && str_contains($r['govde'], 'st-rozet--sebo">SEBO 5<') && str_contains($r['govde'], '>İnd.</th>') && str_contains($r['govde'], 'Buraya alınamayan SEBO fişi: 2') && str_contains($r['govde'], ' data-canli>'), mb_substr(strip_tags($r['govde']), 0, 600));
@@ -233,7 +283,7 @@ ok('canlı uç: liste + ayrıntı, sayfa kabuğu yok', $r['kod'] === 200 && str_
 $r2 = $istek('stok_giris_fisleri.php', [], ['get' => ['parca' => 'canli', 'id' => (string)$yeniId, 'iz' => md5($r['govde'])]]);
 ok('değişiklik yoksa boş yanıt (204)', $r2['kod'] === 204 && trim($r2['govde']) === '', $goster([$r2['kod'], mb_substr($r2['govde'], 0, 200)]));
 sebo_gonderim_ayar_kaydet($db, ['duzeltme_acik' => '0'], 1);
-ok('düzeltme kapatılınca eşitleme de kapanır', sebo_gonderim_ayar($db)['stok_giris_oto'] === '0' && sebo_sg_acik($db) === null);
+ok('düzeltme kapatılınca eşitleme de kapanır', sebo_gonderim_ayar($db)['stok_giris_oto'] === '0' && sebo_sg_acik($db, 'stok_giris') === null);
 $r = $istek('stok_giris_fisleri.php', []);
 ok('kapalıyken sayfa eskisi gibi, canlı sorgu yok', $r['kod'] === 200 && !str_contains($r['govde'], ' data-canli>') && !str_contains($r['govde'], 'Buraya alınamayan'));
 

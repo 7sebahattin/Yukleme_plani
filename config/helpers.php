@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v715');
+    define('APP_SURUM', 'v717');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -844,7 +844,7 @@ function nav_menu_modeli(string $base): array {
     $ekle('operasyon', 'Operasyon', '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', $o);
 
     // v548: Raporlar ("Eski Raporlar") → Raporlar, Hesap → Kullanıcı Ayarları grubuna taşındı.
-    // v715: Eski Malzeme Stok kaldırıldı (tüm süreç Stok Kartları üzerinden yürür).
+    // v717: Eski Malzeme Stok kaldırıldı (tüm süreç Stok Kartları üzerinden yürür).
     // Bu sayfalar admin olmayan rollere de açıktır → grup, yetkili bağlantısı varsa çizilir. [href, emoji, etiket, aktif, izin, nav]
     $ek = [
         'raporlar_grup'     => [['reports.php', '📊', 'Eski Raporlar', $a_rep, $p_rep, 'rapor']],
@@ -1076,7 +1076,7 @@ function nav_alt_izinler(): array {
     $c   = fn(string $p): bool => $fn && can($p);
     $adm = function_exists('is_admin') && is_admin();
     // v558: records / cikma / kantar (eski Yükleme Planı / Paletleme / Mal Kabul) aday DEĞİL — menülerden kalktı.
-    // v715: mstok (eski Malzeme Stok) kaldırıldı.
+    // v717: mstok (eski Malzeme Stok) kaldırıldı.
     return [
         'beyan'   => beyan_sayfa_erisimi() || $adm, // beyanlar.php: beyan_sayfa_erisimi()
         'hks'     => $c('hks.access'),           // halkayit/index.php: require_perm('records.write')
@@ -2906,7 +2906,7 @@ function material_calc_basis(string $type, string $name): string {
     return 'palet';
 }
 
-// ── Yükleme → Stok Kartları: sarf çıkış fişini senkronize et (v715) ──
+// ── Yükleme → Stok Kartları: sarf çıkış fişini senkronize et (v717) ──
 // Yükleme / palet fişi kaydedildikten veya güncellendikten sonra çağrılır.
 // Eski material_stock_movements tablosu yerine yeni Stok (muhasebe) defterine
 // (stok_fisler / stok_hareketler) kaynak_modul='yukleme' olarak idempotent SARF

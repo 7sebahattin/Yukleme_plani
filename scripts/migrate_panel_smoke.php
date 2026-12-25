@@ -182,7 +182,7 @@ $r = mig_sayfa();
 ok('kart stok-ihracat ile fatura arasında; tablo yokken EKSİK + AÇIK', $r['hata'] === null && strpos($r['html'], 'id="stok-giris-sebo"') > strpos($r['html'], 'id="stok-ihracat"') && strpos($r['html'], 'id="stok-giris-sebo"') < strpos($r['html'], 'id="fatura"')
     && preg_match('/<details class="card mg-kart mg-eksik" id="stok-giris-sebo"[^>]*\sopen\s/', $r['html']) === 1 && str_contains($r['html'], '✗ Eksik: sebo_stok_giris_bag'), (string)$r['hata']);
 $r = mig_sayfa(['csrf' => csrf(), 'ne' => 'stok_giris_sebo']);
-ok('POST ne=stok_giris_sebo: tablo eklendi, sonuç görünür', $r['hata'] === null && str_contains($r['html'], 'sebo_stok_giris_bag: eklendi') && str_contains($r['html'], 'stok_fis_satirlar.indirim_orani: var'), (string)$r['hata']);
+ok('POST ne=stok_giris_sebo: tablo eklendi, sonuç görünür', $r['hata'] === null && str_contains($r['html'], 'sebo_stok_giris_bag: eklendi') && str_contains($r['html'], 'sebo_transfer_bag: eklendi') && str_contains($r['html'], 'stok_fis_satirlar.indirim_orani: var'), (string)$r['hata']);
 $r = mig_sayfa();
 ok('sonraki GET: kart HAZIR (kapalı)', preg_match('/<details class="card mg-kart mg-hazir" id="stok-giris-sebo" style=/', $r['html']) === 1);
 $r = mig_sayfa(['csrf' => csrf(), 'ne' => 'stok_giris_sebo']);

@@ -217,8 +217,8 @@ foreach ($dashboardProfiles as $name => $profile) {
     dashboard_check($surumAll->length === 1 && $surumIn->length === 1 && trim($surumIn->item(0)->textContent) === APP_SURUM, $name . ': sürüm tek kez ve .sidebar-user içinde');
     dashboard_check($xpath->query('//*[contains(concat(" ",normalize-space(@class)," ")," sidebar-user ")]//a[contains(@class,"sidebar-user-logout")]')->length === 1, $name . ': sürümün yanında çıkış bağlantısı');
     // Taşınan bağlantılar: yetkiye bağlı (admin olmasa da), yeni grubunda.
-    // v715: Eski Malzeme Stok kaldırıldı — HİÇBİR rolde sidebar'da ya da ana sayfada görünmez.
-    dashboard_check($sbGroupOf('malzeme_stok.php') === null && !in_array('malzeme_stok.php', $homeHrefs, true), $name . ': malzeme_stok.php menüden kaldırıldı (v715)');
+    // v717: Eski Malzeme Stok kaldırıldı — HİÇBİR rolde sidebar'da ya da ana sayfada görünmez.
+    dashboard_check($sbGroupOf('malzeme_stok.php') === null && !in_array('malzeme_stok.php', $homeHrefs, true), $name . ': malzeme_stok.php menüden kaldırıldı (v717)');
     foreach ([['reports.php', 'raporlar_grup', can('reports.read')], ['hesap.php', 'kullanici_konsolu', can('hesap.read') || is_admin()]] as [$movedHref, $movedGroup, $movedAllowed]) {
         dashboard_check($sbGroupOf($movedHref) === ($movedAllowed ? $movedGroup : null), $name . ': ' . $movedHref . ' yalnız yetkiliyse ve ' . $movedGroup . ' grubunda');
     }
@@ -342,7 +342,7 @@ foreach ($dashboardProfiles as $name => $profile) {
         dashboard_check($imgNode !== null && str_starts_with($imgNode->getAttribute('src'), $beklenen), $name . ': 3B ikon var ' . $chref);
     }
     if ($name === 'admin') {
-        dashboard_check(count($home) === 70, 'admin: Ana Sayfa hariç 70 benzersiz kart (v711: SEBO İhracat Faturaları + SEBO Fatura Hazırlama → tek İhracat ve Maliyet kartı; v715: eski Malzeme Stok kaldırıldı)');
+        dashboard_check(count($home) === 70, 'admin: Ana Sayfa hariç 70 benzersiz kart (v711: SEBO İhracat Faturaları + SEBO Fatura Hazırlama → tek İhracat ve Maliyet kartı; v717: eski Malzeme Stok kaldırıldı)');
         dashboard_check(!in_array('whatsapp_yonetim.php', $homeHrefs, true), 'admin: WhatsApp Senkron ana sayfada yok (v683: kaldırıldı)');
         dashboard_check(in_array('whatsapp_beyan_aktar.php', $homeHrefs, true) && !in_array('whatsapp_dinleyici.php', $homeHrefs, true), 'admin: WhatsApp Beyan tek kart (v683)');
         dashboard_check(($sidebarGroups[count($sidebarGroups) - 1]['heading'] ?? '') === 'Yönetim', 'admin: Yönetim sidebar\'da EN SON grup (v580)');

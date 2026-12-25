@@ -81,12 +81,13 @@ ok('csrf_check, ilk stok_ yazma çağrısından ÖNCE', $pCsrf > 0 && $pCsrf < $
 preg_match_all("/case '([a-z_]+)':(.*?)(?=case '|default:)/s", $k, $cm, PREG_SET_ORDER);
 $isl = array_map(fn($m) => $m[1], $cm);
 $A = ['kart_kaydet', 'kart_durum', 'kart_sil', 'tanim_kaydet', 'tanim_durum', 'tanim_sil'];
-ok('işlem dalları: Parça A 6 dal (ice_aktar yok; Parça B: + fis_kaydet, fis_iptal)', $isl === $A || $isl === [...$A, 'fis_kaydet', 'fis_iptal'] || (array_slice($isl, 0, 6) === $A && !array_diff($isl, [...$A, 'fis_kaydet', 'fis_iptal'])), json_encode($isl));
-$yetki = ['kart_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'kart_durum' => "'edit'", 'kart_sil' => "'delete'", 'tanim_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'tanim_durum' => "'edit'", 'tanim_sil' => "'delete'", 'fis_kaydet' => "'create'", 'fis_iptal' => "'delete'"];  // v550: tam argüman metni (edit/create/delete)
+ok('işlem dalları: Parça A 6 dal (ice_aktar yok; Parça B: + fis_kaydet, fis_duzelt, fis_iptal)', $isl === $A || $isl === [...$A, 'fis_kaydet', 'fis_duzelt', 'fis_iptal'] || (array_slice($isl, 0, 6) === $A && !array_diff($isl, [...$A, 'fis_kaydet', 'fis_duzelt', 'fis_iptal'])), json_encode($isl));
+$yetki = ['kart_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'kart_durum' => "'edit'", 'kart_sil' => "'delete'", 'tanim_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'tanim_durum' => "'edit'", 'tanim_sil' => "'delete'", 'fis_kaydet' => "'create'", 'fis_iptal' => "'delete'", 'fis_duzelt' => "'create'"];  // v550: tam argüman metni (edit/create/delete)
 foreach ($cm as $m) {
     $y = $yetki[$m[1]] ?? '?';
-    ok("dal $m[1]: stok_kapi($y) İLK ifade; dalda tek stok_kapi; yalnız stok_ fonksiyonu", (bool)preg_match("/^\\s*stok_kapi\\(" . preg_quote($y, '/') . "\\);/", $m[2]) && substr_count($m[2], 'stok_kapi(') === 1 && !preg_match('/\bcari_[a-z_]+\(/', $m[2]), substr($m[2], 0, 80));
+    ok("dal $m[1]: stok_kapi($y) İLK ifade; dalda tek stok_kapi; yalnız stok_ fonksiyonu", (bool)preg_match("/^\\s*stok_kapi\\(" . preg_quote($y, '/') . "\\);/", $m[2]) && substr_count($m[2], 'stok_kapi(') === ($m[1] === 'fis_duzelt' ? 2 : 1) && !preg_match('/\bcari_[a-z_]+\(/', $m[2]), substr($m[2], 0, 80));
 }
+ok('fis_duzelt: hem ekleme hem silme izni ister (eski sürüm iptal, yeni sürüm kayıt)', (bool)preg_match("/case 'fis_duzelt':\\s*stok_kapi\\('create'\\);\\s*stok_kapi\\('delete'\\);/", $k));
 ok('`geri` yerel beyaz liste: stok_geri_guvenli($_POST[\'geri\']) + çekirdekte ^(stok_[a-z_]+|transfer_fisleri)\\.php regex', str_contains($k, "stok_geri_guvenli(\$_POST['geri']") && str_contains((string)file_get_contents($ROOT . '/config/stok_core.php'), '^(stok_[a-z_]+|transfer_fisleri)\\.php'));
 ok('stok_kaydet.php: stok_fis_kaydet($pdo, $P, $uid) 3 argüman — uç çekirdek kaynak bağını ($kaynak) VEREMEZ', str_contains($k, 'stok_fis_kaydet($pdo, $P, $uid);') && substr_count($k, 'stok_fis_kaydet(') === 1);
 ok('stok_kaydet.php: stok_fis_iptal($pdo, $id, (string)($P[\'neden\'] ?? \'\'), $uid) 4 argüman — kaynaklı fişi uçtan iptal edemez', str_contains($k, "stok_fis_iptal(\$pdo, \$id, (string)(\$P['neden'] ?? ''), \$uid);") && substr_count($k, 'stok_fis_iptal(') === 1);
@@ -118,7 +119,7 @@ ok('core: stok_fisler\'de DELETE YOK', !preg_match('/DELETE\s+FROM\s+`?stok_fisl
 preg_match_all('/UPDATE\s+`?stok_fisler`?\s+SET\s+([^"\']+?)\s+WHERE/i', $c, $um);
 $setler = array_map(fn($x) => preg_replace('/\s+/', ' ', trim($x)), $um[1]);
 ok('core: stok_fisler UPDATE\'leri yalnız beyaz liste (fis_no[, cari_hareket_id] · durum=iptal + iptal_*)', !array_filter($setler, fn($x) => !preg_match('/^(fis_no = \?(, cari_hareket_id = \?)?|cari_hareket_id = \?|durum = \'iptal\', iptal_at = \?, iptal_by = \?, iptal_neden = \?)$/', $x)), json_encode($setler));
-ok('B: stok_kaydet 8 dal (A 6 + fis_kaydet + fis_iptal, bu sırayla)', $isl === [...$A, 'fis_kaydet', 'fis_iptal'], json_encode($isl));
+ok('B: stok_kaydet 9 dal (A 6 + fis_kaydet + fis_duzelt + fis_iptal, bu sırayla)', $isl === [...$A, 'fis_kaydet', 'fis_duzelt', 'fis_iptal'], json_encode($isl));
 ok('B: 3 fiş sayfası çalışan modül (stok_core + stok_fis_parca + stok_fis_sayfa_govde, render_header\'dan ÖNCE kısmi yanıt)', count(array_filter($fisSayfalari, function ($f) use ($ROOT, $pos) {
     $s = kod($ROOT . '/' . $f); return str_contains($s, 'config/stok_core.php') && $pos($s, 'stok_fis_parca(') > 0 && $pos($s, 'stok_fis_parca(') < $pos($s, 'render_header(') && str_contains($s, 'stok_fis_sayfa_govde('); })) === 3);
 ok('B: cari bağı yalnız cari_core fonksiyonlarıyla, kaynak modül değeri stok_core\'da verilir', str_contains((string)govde($c, 'stok_fis_kaydet'), "cari_hareket_ekle(") && str_contains((string)govde($c, 'stok_fis_kaydet'), "['modul' => 'stok', 'id' => \$fid]")

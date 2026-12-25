@@ -356,7 +356,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     ok('Ctrl+S kaydeder: DB +1 giriş fişi (evrak IRS-E2E), detayına gidildi (?id=), toast fiş no', E.fis === E0.fis + 1 && son.tur === 'giris' && new RegExp('id=' + son.id).test(fp.url()) && (await metin(fp, '#stDetay .st-unvan')) === son.fis_no && new RegExp(son.fis_no).test(await toastMetin(fp) || ''), JSON.stringify(son));
     ok('bakiye arttı: Biber Merkez 2.120 → 2.220 kg, Kasa +50', E.kartlar['2'].depo['Merkez Depo'] === 2220000 && E.kartlar['4'].depo['Merkez Depo'] === E0.kartlar['4'].depo['Merkez Depo'] + 50000);
     ok('detay: 2 satır, tutar sütunları, liste başında yeni fiş seçili', (await gorunurSay(fp, '#stDetay .st-fis-tablo tbody tr')) === 2 && (await fp.$eval('#stListe a.st-satir[aria-current="true"]', e => e.getAttribute('data-id'))) === String(son.id));
-    const girisId = son.id;
+    let girisId = son.id;
 
     // master-detail (fiş listesi)
     const ilkFis = E.fisler.find(f => f.tur === 'giris' && f.id !== girisId);
@@ -365,6 +365,15 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
 
     // iptal
     await git(fp, 'stok_giris_fisleri.php?id=' + girisId); await detayBekle(fp, girisId);
+    const eskiId = girisId;
+    await fp.click('#stDetay a[href*="duzelt="]'); await fp.waitForLoadState('load');
+    ok('Düzelt → dolu form, başlıkta fiş no, düğme "Güncelle"', (await gorunurSay(fp, '#stFisForm .st-fsatir')) === 2 && (await metin(fp, '#stok') || '').includes(son.fis_no) && /Güncelle/.test(await metin(fp, '#stFisForm [data-kaydet]') || ''));
+    await fp.fill('#stFisForm [name="aciklama"]', 'DÜZELTİLDİ DENEME');
+    await fp.click('#stFisForm [data-kaydet]');
+    await fp.waitForURL(/[?&]id=\d+/); await fp.waitForLoadState('load');
+    E = S7.say();
+    girisId = +new URL(fp.url()).searchParams.get('id');
+    ok('Güncelle → aynı numarayla yeni sürüm açık, eski sürüm iptal, stok aynı', girisId > eskiId && E.fisler.find(f => f.id === girisId).fis_no === son.fis_no && E.fisler.find(f => f.id === eskiId).durum === 'iptal' && /DÜZELTİLDİ DENEME/.test(await metin(fp, '#stDetay') || ''));
     await fp.click('#stDetay [data-st-modal="iptal"]');
     ok('İptal et → modal (z ≥ 600), başlıkta fiş no, "Fişi iptal et" neden girilene dek kapalı', await modalAcik(fp, 'stModalIptal') && (await metin(fp, '#stModalIptal [data-iptal-no]')) === son.fis_no
       && await fp.$eval('#stModalIptal [data-iptal-onay]', e => e.disabled) && +(await fp.$eval('#stModalIptal', e => getComputedStyle(e).zIndex)) >= 600);

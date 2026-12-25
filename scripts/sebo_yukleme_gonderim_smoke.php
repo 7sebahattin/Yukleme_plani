@@ -187,7 +187,7 @@ $istek = static function (array $veri) use ($db, $anahtar): array {
     return sebo_kopru_istek($db, ['x-sebo-zaman' => (string)$z, 'x-sebo-sayac' => (string)$sayac, 'x-sebo-imza' => sebo_kopru_imza($anahtar, $z, $sayac, $govde)], $govde, $z, '127.0.0.1');
 };
 sebo_kopru_durum_ayarla($db, 'calis', false, 1);
-$nb = $istek(['islem' => 'nabiz', 'surum' => '1.20.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH_TEST.FDB']]);
+$nb = $istek(['islem' => 'nabiz', 'surum' => '1.22.0', 'durum' => ['fb' => 'tamam', 'db' => 'ASYAFRESH_TEST.FDB']]);
 ok('nabız: yalnız yükleme açıkken de gönderim "açık" ve 1 bekleyen; modüller listesi', $nb['kod'] === 200 && $nb['yanit']['gonderim']['acik'] === true && (int)$nb['yanit']['gonderim']['bekleyen'] === 1
     && ($nb['yanit']['gonderim']['moduller'] ?? null) === [YK], json_encode($nb['yanit']['gonderim'] ?? null));
 $al = $istek(['islem' => 'gonderim_al', 'db' => 'ASYAFRESH_TEST.FDB']);
@@ -397,7 +397,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
         SeboPaletYazici::dbAdi($fbAyar), $fabrika);
     $eskiAjan = new KopruAjani($anahtar, $eskiKaynak, $tasima, new AjanDurum($GEC . '/durum_eski.json'), null, static function (string $m) use (&$loglar): void { $loglar[] = $m; },
         SeboPaletYazici::dbAdi($fbAyar), $fabrika);
-    ok('ajan sürümü 1.20.0', SEBO_AJAN_SURUM === '1.20.0');
+    ok('ajan sürümü 1.22.0', SEBO_AJAN_SURUM === '1.22.0');
 
     // Önceki bölümlerin bekleyen işleri temizlenir; ilk tur: aynalar (palet + yükleme) SEBO'dan okunur.
     $sql("UPDATE sebo_sync_jobs SET durum = 'iptal' WHERE durum IN ('kuyrukta', 'tekrar_dene', 'calisiyor', 'belirsiz')");

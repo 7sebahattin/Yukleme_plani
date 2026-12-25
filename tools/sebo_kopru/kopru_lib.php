@@ -20,6 +20,8 @@
 // Paket 1.13.0: Köprü programına 4 · WhatsApp sekmesi ve program/wa_dinleyici/ dosyaları eklendi (ajan davranışı 1.12.0 ile aynı).
 // Paket 1.14.0: WhatsApp kurulumu yarım kalmış Chrome klasörünü (chrome.exe yok) silip yeniden indirir, olmazsa bir kez daha dener (ajan davranışı aynı).
 // Paket 1.15.0: WhatsApp dinleyicisi 1.2.0 (site açtıysa dinlenen gruptaki araç resmini okuyup siteye gönderir; ajan davranışı aynı).
+// Stok giriş / transfer fişi düzeltme (1.22.0): bizde düzeltilen fiş SEBO'daki aynı fişe yazılır (islem 'duzelt').
+// Transfer fişi (1.21.0): bizdeki Transfer Fişleri'nde kaydedilen fiş SEBO'ya yazılır, iptali SEBO'da da iptal olur (SeboTransferYazici).
 // Stok giriş fişi (1.20.0): bizdeki Stok Giriş Fişleri'nde kaydedilen fiş SEBO'ya yazılır, iptali SEBO'da da iptal olur (SeboStokGirisYazici).
 // Kartlar (1.19.0): cari / stok / ambalaj / palet kartı açma ve düzeltme (SeboKartYazici); kart listesi eşitlenen alanları da taşır.
 // Yükleme paletleri (1.18.0): SEBO'daki araç yüklemesine palet ekleme / çıkarma ve yükleme iptali (SeboYuklemePaletYazici).
@@ -42,7 +44,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.20.0';
+const SEBO_AJAN_SURUM = '1.22.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -853,6 +855,7 @@ final class KopruAjani
         $m = ['palet_fisi', 'palet_duzelt', 'kart_cari', 'kart_stok', 'kart_ambalaj', 'kart_palet'];
         if ($this->kaynak instanceof SeboYuklemeKaynagi) array_push($m, 'arac_yukleme', 'yukleme_duzelt', 'yukleme_palet');
         if ($this->kaynak instanceof SeboStokGirisKaynagi) $m[] = 'stok_giris';
+        if ($this->kaynak instanceof SeboTransferKaynagi) $m[] = 'transfer';
         return $m;
     }
 
@@ -928,7 +931,8 @@ final class KopruAjani
                 if ($k instanceof SeboTazelenebilir) $k->tazele();
                 try {
                     $kart = sebo_kart_modul_tur($modul);
-                    $b = $ref > 0 ? ($kart !== null ? array_filter([$this->kartOku($kart, $ref)]) : ($yukleme ? $k->yuklemeBasliklarRef([$ref]) : ($modul === 'stok_giris' ? $k->stokGirisBasliklarRef([$ref]) : $k->paletBasliklarRef([$ref])))) : [];
+                    $b = $ref > 0 ? ($kart !== null ? array_filter([$this->kartOku($kart, $ref)]) : ($yukleme ? $k->yuklemeBasliklarRef([$ref]) : ($modul === 'stok_giris' ? $k->stokGirisBasliklarRef([$ref])
+                        : ($modul === 'transfer' ? array_filter([$k->transferOku($ref)['baslik'] ?? null]) : $k->paletBasliklarRef([$ref]))))) : [];
                 } catch (SeboHata $h) {
                     return 'kontrol_okunamadi';
                 }
@@ -960,6 +964,12 @@ final class KopruAjani
                     $b = $k->stokGirisBasliklarRef([$ref])[0] ?? null;
                     if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
                     return ['var' => true, 'farklar' => sebo_stok_giris_farklar($yuk, $b, $k->stokGirisDetaylar([$ref])), 'belge_no' => (int)($b['BELGE_NO'] ?? 0)];
+                }
+                if ($modul === 'transfer') {
+                    /** @var SeboPaletKaynagi&SeboTransferKaynagi $k */
+                    $t = $k->transferOku($ref);
+                    if ($t === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
+                    return ['var' => true, 'farklar' => sebo_transfer_farklar($yuk, $t['baslik'], $t['satirlar']), 'belge_no' => (int)($t['baslik']['BELGE_NO'] ?? 0)];
                 }
                 if ($modul === 'yukleme_palet') {
                     /** @var SeboPaletKaynagi&SeboYuklemeKaynagi $k */
@@ -1051,6 +1061,7 @@ function ajan_yazici(string $modul, #[\SensitiveParameter] array $fb): SeboYazic
     if ($modul === 'palet_duzelt') return new SeboPaletDuzeltYazici($fb);
     if ($modul === 'yukleme_palet') return new SeboYuklemePaletYazici($fb);
     if ($modul === 'stok_giris') return new SeboStokGirisYazici($fb);
+    if ($modul === 'transfer') return new SeboTransferYazici($fb);
     if (sebo_kart_modul_tur($modul) !== null) return new SeboKartYazici($fb, $modul);
     if (isset(SEBO_DUZELTME_TANIM[$modul])) return new SeboDuzeltYazici($fb, $modul);
     return $modul === 'arac_yukleme' ? new SeboYuklemeYazici($fb) : new SeboPaletYazici($fb);

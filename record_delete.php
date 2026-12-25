@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if (sebo_py_fis(db(), $id) !== null) sebo_py_vazgec(db(), $id, (int)($auth_user['id'] ?? 0));   // v706: kuyruktaki iş kalkar; yazılmaktaysa silinmez
 
-        // v715: Bağlı Stok Kartları sarf çıkış fişlerini iptal et (eski material_stock_movements kaldırıldı)
+        // v717: Bağlı Stok Kartları sarf çıkış fişlerini iptal et (eski material_stock_movements kaldırıldı)
         require_once __DIR__ . '/config/yukleme_stok_kopru.php';
         yukleme_stok_iptal(db(), $id, (int)($auth_user['id'] ?? 0), 'YÜKLEME KAYDI SİLİNDİ');
         db()->prepare("DELETE FROM loading_records WHERE id=:id")->execute([':id' => $id]);
