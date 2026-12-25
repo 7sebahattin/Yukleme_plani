@@ -901,7 +901,7 @@ ob_start(); ?><?= $pf_total > count($rows) ? ' / ' . $pf_total : '' ?><?php if (
 $pf_satirlar_alt = (string)ob_get_clean();
 $pf_satirlar_canli = pf_canli_yanit($pf_satirlar, $pf_satirlar_alt);
 
-// v718: sayfa kullanıcının KAYITLI sütun düzeniyle gelir (sıra, genişlik, gizli); önce varsayılan görünüp sonra kaymaz.
+// v722: sayfa kullanıcının KAYITLI sütun düzeniyle gelir (sıra, genişlik, gizli); önce varsayılan görünüp sonra kaymaz.
 // Canlı yanıt ve izi yukarıda varsayılan sırayla üretildi, değişmez (istemci hücreleri data-col ile eşler).
 ob_start(); ?><tr>
                 <th data-col="belge_no" title="SEBO belge numarası. SEBO'ya henüz yazılmamış ya da eşleşmemiş fişte “bekliyor”.">Belge No</th><th data-col="sebo_ref">Ref</th><th data-col="tarih">Tarih</th><th data-col="parti_no">Parti No</th><th data-col="palet_adi">Palet Tipi</th><th data-col="plt_dara">Palet Darası</th><th data-col="firma">Firma</th><th data-col="urun">Ürün</th>

@@ -144,7 +144,7 @@
             .then(function (s) {
                 f.dataset.kilit = ''; btn.forEach(function (b) { b.disabled = false; });
                 if (s.j && s.j.ok) {
-                    var msg = f.getAttribute('data-ok') || S.m.kaydedildi;
+                    var msg = s.j.mesaj || f.getAttribute('data-ok') || S.m.kaydedildi;
                     if (s.j.uyari) msg += ' — ' + s.j.uyari;
                     yenileToastla(msg, s.j.yonlendir);
                     return;
@@ -511,6 +511,46 @@
             li.hidden = true; if (on) { on.hidden = false; var b = $('[data-tanim-duzen]', on); if (b) b.focus(); }
         }
     });
+
+    /* ═════════ Canlı liste (SEBO eşitlemesi açıkken gelen değişiklik sayfa yenilenmeden görünür) ═════════ */
+    if (KOK.hasAttribute('data-canli')) {
+        var canliIz = '', canliSn = 5000;
+        var canliMesgul = function () {
+            var o = document.activeElement;
+            return document.hidden || $('.pm-overlay:not([hidden])') || (o && KOK.contains(o) && /^(INPUT|SELECT|TEXTAREA)$/.test(o.tagName));
+        };
+        var canliDegis = function (sec, t) {
+            var y = $(sec, t), e = $(sec, KOK);
+            if (!y || !e || y.outerHTML === e.outerHTML) return;
+            var kay = e.scrollTop, ul = $('#ksKasaListe', e), ulKay = ul ? ul.scrollTop : 0, acikDetay = $('details[open]', e);
+            e.parentNode.replaceChild(y, e);
+            y.scrollTop = kay;
+            if (ul && $('#ksKasaListe', y)) $('#ksKasaListe', y).scrollTop = ulKay;
+            if (acikDetay && $('details', y)) $('details', y).open = true;
+        };
+        var canliSor = function () {
+            if (canliMesgul()) { window.setTimeout(canliSor, canliSn); return; }
+            var adres = location.search, q = new URLSearchParams(adres);
+            q.set('parca', 'canli'); q.set('iz', canliIz);
+            fetch(S.sayfa + '?' + q.toString(), { headers: { 'X-Requested-With': 'fetch', 'Accept': 'text/html' }, credentials: 'same-origin' })
+                .then(function (r) {
+                    if (r.status === 204) return '';
+                    if (!r.ok || r.redirected) throw new Error('HTTP ' + r.status);
+                    return r.text().then(function (h) { return { iz: r.headers.get('X-Canli-Iz') || '', h: h }; });
+                })
+                .then(function (o) {
+                    canliSn = 5000;
+                    if (!o || location.search !== adres || canliMesgul()) return;
+                    var t = htmlParca(o.h);
+                    if (!$('#ksListe', t)) throw new Error('liste yok');
+                    canliIz = o.iz;
+                    ['#ksSol', '.ks-baslik', '#ksSeboBekleyen', '#ksListe', '#ksOzet'].forEach(function (s) { canliDegis(s, t); });
+                })
+                .catch(function () { canliSn = 30000; })
+                .then(function () { window.setTimeout(canliSor, canliSn); });
+        };
+        window.setTimeout(canliSor, canliSn);
+    }
 
     /* ═════════ Açılış ═════════ */
     if (KOK.getAttribute('data-yeni') === 'kart') {

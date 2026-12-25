@@ -4,8 +4,9 @@
 //
 //   stok_fis_satirlar.indirim_orani DECIMAL(5,2) NULL   (satır indirimi %; `tutar` indirimden SONRAKİ KDV hariç tutardır)
 //   sebo_transfer_bag                                    (v714: SEBO transfer fişi ↔ bizdeki transfer fişi; aynı kolonlar)
+//   sebo_kasa_bag · kasa_tanimlar.cari_id                (SEBO kasa fişi ↔ bizdeki kasa hareketi; gelir / gider kaleminin carisi; mantık config/sebo_kasa_fis.php)
 //   sebo_stok_giris_bag                                  (SEBO stok giriş fişi ↔ bizdeki stok fişi; mantık config/sebo_stok_giris.php)
-// Şema YALNIZ migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartından kurulur (stok_giris_sebo_migrate; açık GO ile).
+// Şema YALNIZ migrate.php › "Stok Giriş, Transfer ve Kasa Fişleri — SEBO eşitleme · indirim" kartından kurulur (stok_giris_sebo_migrate; açık GO ile).
 // Kolon / tablo yokken indirim alanı ve SEBO eşitleme gizlidir; stok fişleri eskisi gibi çalışır (fail-soft).
 // =========================================================
 declare(strict_types=1);
@@ -32,7 +33,8 @@ function stok_giris_sebo_tablolar(): array
   KEY `idx_{$on}_fis` (`fis_id`),
   KEY `idx_{$on}_durum` (`durum`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC";
-    return ['sebo_stok_giris_bag' => $ddl('sebo_stok_giris_bag', 'sebosgb'), 'sebo_transfer_bag' => $ddl('sebo_transfer_bag', 'sebotrb')];
+    return ['sebo_stok_giris_bag' => $ddl('sebo_stok_giris_bag', 'sebosgb'), 'sebo_transfer_bag' => $ddl('sebo_transfer_bag', 'sebotrb'),
+        'sebo_kasa_bag' => $ddl('sebo_kasa_bag', 'sebokab')];
 }
 
 /** Sorgu çalışıyor mu? (olumlu sonuç PDO başına önbellekte → migrasyondan sonra sayfa hemen görür) */
@@ -56,6 +58,12 @@ function stok_giris_sebo_bag_hazir(PDO $pdo, bool $onbellek = true, string $tabl
     return stok_giris_sebo_var($pdo, "SELECT 1 FROM $tablo LIMIT 0", $onbellek);
 }
 
+/** Gelir / gider kalemine cari bağlanabiliyor mu? (kasa_tanimlar.cari_id) */
+function stok_giris_sebo_kalem_hazir(PDO $pdo, bool $onbellek = true): bool
+{
+    return stok_giris_sebo_var($pdo, 'SELECT cari_id FROM kasa_tanimlar LIMIT 0', $onbellek);
+}
+
 /**
  * İdempotent kurulum (yalnız migrate.php kartı). Stok tabloları yoksa tek "hata" satırı.
  * @return list<array{adim:string,durum:string,mesaj:string}>
@@ -75,6 +83,9 @@ function stok_giris_sebo_migrate(PDO $pdo): array
         }
     };
     $adim('stok_fis_satirlar.indirim_orani', stok_indirim_hazir($pdo, false), static fn() => $pdo->exec('ALTER TABLE `stok_fis_satirlar` ADD COLUMN `indirim_orani` DECIMAL(5,2) NULL DEFAULT NULL'));
+    if (stok_giris_sebo_var($pdo, 'SELECT 1 FROM kasa_tanimlar LIMIT 0', false)) {   // Kasa kurulu değilse atlanır; kurulunca kart yeniden "eksik" görünür
+        $adim('kasa_tanimlar.cari_id', stok_giris_sebo_kalem_hazir($pdo, false), static fn() => $pdo->exec('ALTER TABLE `kasa_tanimlar` ADD COLUMN `cari_id` INT NULL DEFAULT NULL'));
+    }
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // test: SQLite çevirisi
     foreach (stok_giris_sebo_tablolar() as $ad => $ddl) {
         $adim($ad, stok_giris_sebo_bag_hazir($pdo, false, $ad), static fn() => is_callable($kanca) ? $kanca($pdo, $ad, $ddl) : $pdo->exec($ddl));

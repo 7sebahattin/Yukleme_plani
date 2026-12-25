@@ -190,9 +190,10 @@ function kasa_satir_aciklama(array $r): array
 
 /**
  * Fiş tablosu (≥768) + kartları (<768) — aynı veriden iki kez; CSS biri dışında gizler.
+ * @param array<int,array{sinif:string,metin:string}> $sebo SEBO rozetleri (hareket id → rozet)
  * @param list<array> $satirlar @param bool $yurume yürüyen bakiye sütunu (yalnız tek kasa + geçerli) @param bool $kasaSutun "Tüm kasalar" görünümünde kasa adı
  */
-function kasa_liste_html(array $satirlar, bool $yurume, bool $kasaSutun, array $F): string
+function kasa_liste_html(array $satirlar, bool $yurume, bool $kasaSutun, array $F, array $sebo = []): string
 {
     $trs = ''; $kartlar = '';
     foreach ($satirlar as $r) {
@@ -202,7 +203,8 @@ function kasa_liste_html(array $satirlar, bool $yurume, bool $kasaSutun, array $
         $giris = $r['yon'] === 'G' ? kasa_para((int)$r['tutar_kurus'], $pb) : '';
         $cikis = $r['yon'] === 'C' ? kasa_para((int)$r['tutar_kurus'], $pb) : '';
         $roz = kasa_tur_rozet((string)$r['tur'], (string)$r['yon']) . ($iptal ? ' <span class="ks-rozet ks-rozet--iptal">İPTAL</span>' : '')
-            . (!empty($r['kaynak_modul']) ? ' <span class="ks-rozet ks-rozet--kaynak" title="Kaynak belgeden iptal edilir">Kaynak belge</span>' : '');
+            . (!empty($r['kaynak_modul']) ? ' <span class="ks-rozet ks-rozet--kaynak" title="Kaynak belgeden iptal edilir">Kaynak belge</span>' : '')
+            . (isset($sebo[(int)$r['id']]) ? ' <span class="ks-rozet ' . h(str_replace('st-', 'ks-', $sebo[(int)$r['id']]['sinif'])) . '">' . h($sebo[(int)$r['id']]['metin']) . '</span>' : '');
         $bak = $yurume && isset($r['yurume']) ? kasa_bakiye_html((int)$r['yurume'], $pb) : '';
         $trs .= '<tr class="ks-satir' . ($iptal ? ' ks-iptal' : '') . '" data-id="' . (int)$r['id'] . '" data-belge="' . h($r['belge_no']) . '">'
             . '<td class="ks-tar">' . h(kasa_tarih_tr((string)$r['tarih'])) . '</td>'
@@ -308,10 +310,16 @@ function kasa_detay_html(PDO $pdo, array $h): string
     $iptalEdilir = !$iptal && empty($h['kaynak_modul']) && kasa_can('delete');
     return '<div class="ks-detay" id="ksDetay" data-id="' . $id . '" data-belge="' . h($h['belge_no']) . '" data-iptal="' . ($iptalEdilir ? '1' : '0') . '" data-durum="' . h($h['durum']) . '">'
         . '<div class="ks-detay-ust"><h3 class="ks-detay-belge">' . h($h['belge_no'] !== '' ? $h['belge_no'] : '#' . $id) . '</h3><span class="ks-detay-rozet">' . kasa_tur_rozet((string)$h['tur'], (string)$h['yon']) . ($iptal ? ' <span class="ks-rozet ks-rozet--iptal">İPTAL</span>' : '') . '</span></div>'
-        . $serit . '<dl class="ks-dl">' . $d . '</dl></div>';
+        . $serit . (function_exists('sebo_sg_durum_html') ? sebo_sg_durum_html($pdo, $h) : '') . '<dl class="ks-dl">' . $d . '</dl></div>';
 }
 
-/** ?parca=detay&id= kısmi yanıtı (header/footer YOK). Yanıt verildiyse true (çağıran exit eder). */
+/** Liste kendiliğinden yenilensin mi? (yalnız SEBO eşitlemesi açıkken) */
+function kasa_canli(PDO $pdo): bool
+{
+    return function_exists('sebo_sg_acik') && sebo_sg_acik($pdo, 'kasa') !== null;
+}
+
+/** ?parca=detay&id= · ?parca=canli kısmi yanıtı (header/footer YOK). Yanıt verildiyse true (çağıran exit eder). */
 function kasa_parca(PDO $pdo): bool
 {
     $parca = (string)($_GET['parca'] ?? '');
@@ -320,6 +328,13 @@ function kasa_parca(PDO $pdo): bool
         $h = kasa_hareket_gorunur_oku($pdo, max(0, (int)($_GET['id'] ?? 0)));
         if ($h === null) { http_response_code(404); echo '<div class="flash flash-error" role="alert">Hareket bulunamadı.</div>'; return true; }
         echo kasa_detay_html($pdo, $h);
+        return true;
+    }
+    if ($parca === 'canli' && kasa_canli($pdo)) {
+        $html = kasa_fisleri_govde($pdo, true);
+        $iz = md5($html);
+        if (!headers_sent()) header('X-Canli-Iz: ' . $iz);
+        if (hash_equals($iz, (string)($_GET['iz'] ?? ''))) http_response_code(204); else echo $html;
         return true;
     }
     http_response_code(400);
@@ -355,7 +370,7 @@ function kasa_modal_iptal(): string
 }
 
 /** Hareket / virman formu (#ksModalForm). Tek ortak form; alan görünürlüğü tura göre JS'te (data-turler). */
-function kasa_modal_form(array $aktifKasalar, array $gelirKalemleri, array $giderKalemleri, array $cariler, int $seciliKasa): string
+function kasa_modal_form(array $aktifKasalar, array $gelirKalemleri, array $giderKalemleri, array $cariler, int $seciliKasa, array $seboTipler = []): string
 {
     $kasaOpt = static function (string $ad) use ($aktifKasalar): string {
         $o = '<option value="">Seçiniz</option>';
@@ -371,6 +386,12 @@ function kasa_modal_form(array $aktifKasalar, array $gelirKalemleri, array $gide
     $dl = '<datalist id="ksCariListe">';
     foreach ($cariler as $c) $dl .= '<option value="' . h($c['kod'] . ' — ' . $c['unvan']) . '"></option>';
     $dl .= '</datalist>';
+    $tip = '';
+    if ($seboTipler) {   // v719: SEBO'da her kasa fişinin bir hareket tipi vardır
+        $tip = '<label class="pm-label ks-alan" data-turler="cari_tahsilat cari_odeme gelir gider"><span>SEBO hareket tipi</span><select name="sebo_tip"><option value="">Varsayılan</option>';
+        foreach ($seboTipler as $ref => $ad) $tip .= '<option value="' . (int)$ref . '">' . h($ad) . '</option>';
+        $tip .= '</select></label>';
+    }
     return '<div class="pm-overlay" id="ksModalForm" hidden><div class="pm-dialog ks-dialog ks-dialog--genis ks-dialog--uzun" role="dialog" aria-modal="true" aria-labelledby="ksFormBaslik">'
         . '<div class="pm-header"><span class="ks-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="ksFormBaslik">Yeni hareket</h2><button type="button" class="pm-close" data-ks-kapat aria-label="Kapat">&#10005;</button></div>'
         . '<form method="post" action="kasa_kaydet.php" id="ksForm" data-ks-form novalidate>'
@@ -395,6 +416,7 @@ function kasa_modal_form(array $aktifKasalar, array $gelirKalemleri, array $gide
         . '<label class="pm-label ks-alan ks-span2" data-turler="gelir"><span>Gelir kalemi' . $z . '</span><select name="kalem_id">' . $kalemOpt($gelirKalemleri) . '</select></label>'
         . '<label class="pm-label ks-alan ks-span2" data-turler="gider"><span>Gider kalemi' . $z . '</span><select name="kalem_id">' . $kalemOpt($giderKalemleri) . '</select></label>'
         . '<label class="pm-label ks-alan" data-turler="cari_tahsilat cari_odeme gelir gider"><span>Evrak no</span><input type="text" name="evrak_no" maxlength="60" autocomplete="off"></label>'
+        . $tip
         . '<label class="pm-label ks-alan ks-span2"><span>Açıklama</span><input type="text" name="aciklama" maxlength="500" autocomplete="off"></label>'
         . '</div></div>'
         . '<div class="pm-footer"><span class="ks-klavye">Ctrl+Enter kaydeder · Esc kapatır</span><button type="button" class="btn" data-ks-kapat>Vazgeç</button><button type="submit" class="btn btn-primary" data-kaydet>Kaydet</button></div>'
@@ -405,9 +427,10 @@ function kasa_modal_form(array $aktifKasalar, array $gelirKalemleri, array $gide
 
 /**
  * Kasa Fişleri gövdesi. ?kasa=ID (yoksa tümü) · ?id=N hareket detayı (modal açık) · süzgeç: ara, tur, durum (varsayılan gecerli), donem (+bas/bit), sayfa.
+ * $canli: yalnız kendiliğinden yenilenen bölümler (?parca=canli).
  * Yürüyen bakiye sütunu yalnız tek kasa + durum=gecerli + tür/ara süzgeci yokken.
  */
-function kasa_fisleri_govde(PDO $pdo): string
+function kasa_fisleri_govde(PDO $pdo, bool $canli = false): string
 {
     $F = kasa_filtre();
     $kartlar = kasa_kart_listesi($pdo)['satirlar'];
@@ -477,13 +500,19 @@ function kasa_fisleri_govde(PDO $pdo): string
     // Liste
     $yurume = $L['yurume_var'] && $tek;
     $filtreli = $F['ara'] !== '' || $F['tur'] !== '' || $F['durum'] !== 'gecerli' || $F['donem'] !== 'tumu';
-    if ($L['satirlar']) $liste = kasa_liste_html($L['satirlar'], $yurume, !$tek, $F);
+    $sebo = function_exists('sebo_sg_rozetler') ? sebo_sg_rozetler($pdo, 'kasa', array_map(static fn(array $r): int => (int)$r['id'], $L['satirlar'])) : [];   // v719
+    if ($L['satirlar']) $liste = kasa_liste_html($L['satirlar'], $yurume, !$tek, $F, $sebo);
     elseif ($filtreli) $liste = '<p class="ks-liste-bos">Eşleşen hareket yok. <a href="' . h('kasa_fisleri.php' . ($tek ? '?kasa=' . (int)$secili['id'] : '')) . '">Filtreleri temizle</a></p>';
     else $liste = kasa_bos('Henüz hareket yok', $tek ? 'Bu kasada henüz hareket yok. Açılış bakiyesi ya da ilk tahsilatı girin.' : 'Henüz kasa hareketi yok. Soldan bir kasa seçip ilk hareketi girin.',
         $yazabilir ? '<button type="button" class="btn btn-primary" data-ks-form="' . ($tek ? 'acilis' : 'cari_tahsilat') . '">' . ($tek ? 'Açılış bakiyesi gir' : 'Tahsilat gir') . '</button>' : '');
     $sayfaSay = (int)ceil($L['toplam_satir'] / $boy);
     $sayfalama = $sayfaSay > 1 ? '<nav class="ks-sayfalama" aria-label="Sayfalar">' . ($F['sayfa'] > 1 ? '<a class="btn btn-sm" href="' . h(kasa_url($F, ['sayfa' => $F['sayfa'] > 2 ? $F['sayfa'] - 1 : ''])) . '">&lsaquo; Yeni</a>' : '')
         . '<span>' . $F['sayfa'] . ' / ' . $sayfaSay . '</span>' . ($F['sayfa'] < $sayfaSay ? '<a class="btn btn-sm" href="' . h(kasa_url($F, ['sayfa' => $F['sayfa'] + 1])) . '">Eski &rsaquo;</a>' : '') . '</nav>' : '';
+
+    $solHtml = kasa_sol_html($kartlar, $ozet, $F, $secili);
+    $listeHtml = '<div id="ksSeboBekleyen">' . (function_exists('sebo_sg_bekleyen_html') ? sebo_sg_bekleyen_html($pdo, 'kasa') : '') . '</div>'
+        . '<div class="ks-liste-govde" id="ksListe">' . $liste . $sayfalama . '</div>' . kasa_ozet_html($L['ozet'], $L['toplam_satir'], count($L['satirlar']), $F['durum'], (string)$L['ozet_durum']);
+    if ($canli) return $solHtml . $baslik . $listeHtml;
 
     // Detay (?id=)
     $detay = null; $detayId = max(0, (int)($_GET['id'] ?? 0));
@@ -500,14 +529,14 @@ function kasa_fisleri_govde(PDO $pdo): string
     if (cari_hazir($pdo) && $yazabilir) foreach (cari_kart_listesi($pdo, ['aktif' => 1])['satirlar'] as $c) $cariler[] = ['id' => (int)$c['id'], 'kod' => (string)$c['kod'], 'unvan' => (string)$c['unvan']];
     $veri = ['kasalar' => $bakiyeler, 'secili' => $tek ? (int)$secili['id'] : 0, 'cariler' => $cariler, 'tevsik' => KASA_TEVSIK_SINIRI_KURUS];
     $pbUyari = '';
-    return '<div class="kasa ks--tek-ekran" id="kasa" data-sayfa="fis" data-kasa="' . ($tek ? (int)$secili['id'] : 0) . '">' . $ust
+    return '<div class="kasa ks--tek-ekran" id="kasa" data-sayfa="fis" data-kasa="' . ($tek ? (int)$secili['id'] : 0) . '"' . (kasa_canli($pdo) ? ' data-canli' : '') . '>' . $ust
         . ($not !== '' ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '')
-        . '<div class="ks-ana">' . kasa_sol_html($kartlar, $ozet, $F, $secili)
+        . '<div class="ks-ana">' . $solHtml
         . '<section class="ks-sag" aria-label="Kasa hareketleri">' . $baslik . $eylemler . kasa_filtre_html($F, $secili)
-        . '<div class="ks-liste-govde" id="ksListe">' . $liste . $sayfalama . '</div>' . kasa_ozet_html($L['ozet'], $L['toplam_satir'], count($L['satirlar']), $F['durum'], (string)$L['ozet_durum']) . '</section></div>'
+        . $listeHtml . '</section></div>'
         . ($yazabilir ? $altBar : '')
         . $pbUyari
-        . (kasa_can('create') && $aktifler ? kasa_modal_form($aktifler, kasa_tanim_listesi($pdo, 'gelir'), kasa_tanim_listesi($pdo, 'gider'), $cariler, $tek ? (int)$secili['id'] : 0) : '')
+        . (kasa_can('create') && $aktifler ? kasa_modal_form($aktifler, kasa_tanim_listesi($pdo, 'gelir'), kasa_tanim_listesi($pdo, 'gider'), $cariler, $tek ? (int)$secili['id'] : 0, kasa_canli($pdo) ? sebo_kf_tipler($pdo) : []) : '')
         . (kasa_can('delete') ? kasa_modal_iptal() : '')
         . kasa_modal_detay($detay, $kapat)
         . kasa_json_script('ksVeri', $veri)
@@ -590,9 +619,10 @@ function kasa_tanim_kasa_panel(PDO $pdo, bool $gizli, bool $yaz): string
     return $h . '</ul></section>';
 }
 
-/** Gelir / gider kalemi paneli. */
-function kasa_tanim_panel(PDO $pdo, string $tur, string $panelId, string $tabId, bool $gizli, bool $yaz): string
+/** Gelir / gider kalemi paneli. @param array<int,array>|null $cariler id → cari kartı (null = kaleme cari bağlanamıyor: kolon kurulmamış) */
+function kasa_tanim_panel(PDO $pdo, string $tur, string $panelId, string $tabId, bool $gizli, bool $yaz, ?array $cariler = null): string
 {
+    $cariAlan = static fn(string $deger): string => $cariler === null ? '' : '<label class="pm-label ks-tanim-cari"><span>Cari <small class="ks-ipucu">isteğe bağlı</small></span><input type="text" name="cari_ara" list="ksKalemCari" value="' . h($deger) . '" placeholder="Kod ya da unvan" autocomplete="off" spellcheck="false"></label>';
     $liste = kasa_tanim_listesi($pdo, $tur);
     $csrf = h(csrf_token());
     $geri = 'kasa_tanimlari.php?sekme=' . $tur;
@@ -600,10 +630,11 @@ function kasa_tanim_panel(PDO $pdo, string $tur, string $panelId, string $tabId,
     $baslik = ['gelir' => 'Gelir Kalemleri', 'gider' => 'Gider Kalemleri'][$tur];
     $ack = ['gelir' => 'Gelir fişinde seçilir (faiz geliri, diğer gelir…). Kullanılan kalem silinemez, pasifleştirilir.', 'gider' => 'Gider fişinde seçilir (yakıt, yemek, nakliye…). Kullanılan kalem silinemez, pasifleştirilir.'][$tur];
     $h = '<section class="ks-tanim-govde" id="' . $panelId . '" role="tabpanel" aria-labelledby="' . $tabId . '"' . ($gizli ? ' hidden' : '') . '><h2>' . h($baslik) . '</h2><p>' . h($ack) . '</p>';
+    if ($cariler !== null) $h .= '<p>Kaleme bağlanan cari SEBO eşitlemesinde kullanılır: bu kalemle girilen fiş SEBO\'ya o cariyle yazılır, SEBO\'da o cariye kesilen fiş burada bu kalemde açılır. Aynı cari birden çok kaleme bağlanırsa SEBO\'dan gelen fiş sırada ilk kaleme yazılır.</p>';
     if ($yaz) {
         $h .= '<form class="ks-tanim-ekle" method="post" action="kasa_kaydet.php" data-ks-ajax data-ok="Tanım eklendi" novalidate><input type="hidden" name="csrf" value="' . $csrf . '">'
             . '<input type="hidden" name="islem" value="tanim_kaydet"><input type="hidden" name="tur" value="' . h($tur) . '"><input type="hidden" name="geri" value="' . h($geri) . '">'
-            . '<label class="pm-label"><span>Yeni ' . h(mb_strtolower(kasa_tanim_turleri()[$tur])) . '</span><input type="text" name="ad" maxlength="100" autocomplete="off" required></label>'
+            . '<label class="pm-label"><span>Yeni ' . h(mb_strtolower(kasa_tanim_turleri()[$tur])) . '</span><input type="text" name="ad" maxlength="100" autocomplete="off" required></label>' . $cariAlan('')
             . '<label class="pm-label ks-tanim-sira"><span>Sıra</span><input type="number" name="sira" value="' . ($max + 10) . '" min="0" max="99999" inputmode="numeric"></label>'
             . '<button type="submit" class="btn btn-primary">+ Ekle</button></form>';
     }
@@ -611,7 +642,9 @@ function kasa_tanim_panel(PDO $pdo, string $tur, string $panelId, string $tabId,
     $h .= '<ul class="ks-tanim-liste">';
     foreach ($liste as $t) {
         $id = (int)$t['id']; $aktif = (int)$t['aktif'] === 1; $kul = (int)$t['kullanim'];
-        $alt = 'Sıra ' . (int)$t['sira'] . ($kul > 0 ? ' · ' . $kul . ' harekette kullanıldı' : '');
+        $cari = $cariler !== null && !empty($t['cari_id']) ? ($cariler[(int)$t['cari_id']] ?? null) : null;
+        $cariAd = $cari !== null ? $cari['kod'] . ' — ' . $cari['unvan'] : '';
+        $alt = 'Sıra ' . (int)$t['sira'] . ($kul > 0 ? ' · ' . $kul . ' harekette kullanıldı' : '') . ($cariAd !== '' ? ' · Cari: ' . $cariAd : '');
         $h .= '<li class="ks-tanim-satir' . ($aktif ? '' : ' ks-tanim-satir--pasif') . '" data-id="' . $id . '"><div class="ks-tanim-ad">' . h($t['ad']) . '<small>' . h($alt) . '</small></div><div class="ks-tanim-eylem">';
         if ($yaz) {
             $h .= '<form method="post" action="kasa_kaydet.php" data-ks-ajax data-ok="Tanım güncellendi" class="ks-icerik"><input type="hidden" name="csrf" value="' . $csrf . '"><input type="hidden" name="islem" value="tanim_durum">'
@@ -630,7 +663,7 @@ function kasa_tanim_panel(PDO $pdo, string $tur, string $panelId, string $tabId,
         if ($yaz) {
             $h .= '<li class="ks-tanim-satir ks-tanim-satir--duzen" hidden><form method="post" action="kasa_kaydet.php" data-ks-ajax data-ok="Tanım güncellendi" class="ks-tanim-duzen-form" novalidate>'
                 . '<input type="hidden" name="csrf" value="' . $csrf . '"><input type="hidden" name="islem" value="tanim_kaydet"><input type="hidden" name="tur" value="' . h($tur) . '"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="geri" value="' . h($geri) . '">'
-                . '<label class="pm-label"><span>Ad</span><input type="text" name="ad" value="' . h($t['ad']) . '" maxlength="100" required></label>'
+                . '<label class="pm-label"><span>Ad</span><input type="text" name="ad" value="' . h($t['ad']) . '" maxlength="100" required></label>' . $cariAlan($cariAd)
                 . '<label class="pm-label ks-tanim-sira"><span>Sıra</span><input type="number" name="sira" value="' . (int)$t['sira'] . '" min="0" max="99999" inputmode="numeric"></label>'
                 . '<div class="ks-tanim-eylem"><button type="button" class="btn" data-tanim-vazgec>Vazgeç</button><button type="submit" class="btn btn-primary">Kaydet</button></div></form></li>';
         }
@@ -646,16 +679,19 @@ function kasa_tanimlari_govde(PDO $pdo): string
     if (!in_array($sekme, ['kasa', 'gelir', 'gider'], true)) $sekme = 'kasa';
     $sek = ['kasa' => ['ksTabKasa', 'ksPanelKasa', 'Kasalar'], 'gelir' => ['ksTabGelir', 'ksPanelGelir', 'Gelir Kalemleri'], 'gider' => ['ksTabGider', 'ksPanelGider', 'Gider Kalemleri']];
     $nav = ''; $paneller = '';
+    $cariler = kasa_tanim_cari_hazir($pdo) ? array_column(cari_kart_listesi($pdo, [])['satirlar'], null, 'id') : null;
+    $dl = '';
+    foreach ($yaz ? (array)$cariler : [] as $c) if ((int)$c['aktif'] === 1) $dl .= '<option value="' . h($c['kod'] . ' — ' . $c['unvan']) . '"></option>';
     foreach ($sek as $k => [$tab, $panel, $ad]) {
         $say = $k === 'kasa' ? count(kasa_kart_listesi($pdo)['satirlar']) : count(kasa_tanim_listesi($pdo, $k));
         $nav .= '<a class="ks-tanim-nav-oge" role="tab" id="' . $tab . '" href="kasa_tanimlari.php?sekme=' . $k . '" data-sekme="' . $k . '" aria-selected="' . ($sekme === $k ? 'true' : 'false') . '" aria-controls="' . $panel . '">' . h($ad) . ' <small>' . $say . '</small></a>';
-        $paneller .= $k === 'kasa' ? kasa_tanim_kasa_panel($pdo, $sekme !== $k, $yaz) : kasa_tanim_panel($pdo, $k, $panel, $tab, $sekme !== $k, kasa_can('tanim'));
+        $paneller .= $k === 'kasa' ? kasa_tanim_kasa_panel($pdo, $sekme !== $k, $yaz) : kasa_tanim_panel($pdo, $k, $panel, $tab, $sekme !== $k, kasa_can('tanim'), $cariler);
     }
     $yeni = $yaz && $sekme === 'kasa' && ($_GET['yeni'] ?? '') === '1';
     return '<div class="kasa" id="kasa" data-sayfa="tanim"' . ($yeni ? ' data-yeni="kart"' : '') . '>' . kasa_ust_menu('tanimlar') . '<div class="ks-ustsatir"><h1>Kasa Tanımları</h1></div><div class="ks-tanim">'
         . '<div class="ks-tanim-nav" role="tablist" aria-label="Tanım türleri">' . $nav . '</div><div class="ks-tanim-icerik">' . $paneller . '</div></div>'
         . '<p class="ks-bilgi-kutu">Para birimi başına bakiye tutulur; farklı para birimleri birbirine eklenmez. Kasa hareketleri silinmez, düzeltme iptal + yeni kayıtla yapılır.</p>'
-        . ($yaz ? kasa_modal_kart(kasa_kod_oner($pdo)) : '') . '</div>';
+        . ($yaz ? kasa_modal_kart(kasa_kod_oner($pdo)) : '') . ($dl !== '' ? '<datalist id="ksKalemCari">' . $dl . '</datalist>' : '') . '</div>';
 }
 
 // ── Kasa defteri çıktısı (kasa_cikti.php) ───────────────────────────────────

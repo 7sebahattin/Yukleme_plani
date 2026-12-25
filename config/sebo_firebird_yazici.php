@@ -15,8 +15,9 @@
 //   'AY' satırı yazar — SEBO uygulamasının yaptığıyla aynı sonuç; biz UPDATE çalıştırmayız. Palet fişleri tx İÇİNDE yeniden
 //   okunur (var mı, iptal mi, başka yüklemede mi, değerler yükle aynı mı); yazdıktan sonra çift kullanım ve işaret sayılır.
 // - Stok giriş fişi (SeboStokGirisYazici; ajan 1.20.0): yeni fiş (satırlar + başlık), düzeltme (1.22.0) ve iptal (USER_ACT = 'İptal'). Cari hareketini ve GUNCE satırını SEBO'nun
-//   KENDİ tetikleyicileri yazar / siler; CARIHAREKET ve KASAHAREKET'e hiçbir yazıcı dokunmaz.
+//   KENDİ tetikleyicileri yazar / siler; CARIHAREKET'e hiçbir yazıcı dokunmaz.
 // - Transfer fişi (SeboTransferYazici; ajan 1.21.0): yeni fiş, düzeltme (1.22.0) ve iptal; cari / kasa etkisi yoktur, GUNCE 'TR' satırını SEBO'nun tetikleyicisi yazar.
+// - Kasa fişi (SeboKasaYazici; ajan 1.23.0): yeni tahsil / tediye fişi ve iptal; virman yazılmaz. Cari hareketini ve GUNCE 'KF' satırını SEBO'nun tetikleyicisi yazar / siler.
 // - Yazmadan önce sayaç denetimi (sayacDenetle, salt okuma): üreteç tablosunun en büyük REF'inin gerisindeyse yazılmaz (kalıcı hata).
 // - Tek fiş = tek Firebird transaction: başlık + tüm detaylar birlikte commit edilir ya da hiçbiri (yarım kayıt yok).
 // - REF commit'ten ÖNCE ayrılır ve siteye bildirilir (çağıranın işi): commit yanıtı kaybolursa REF ile SEBO'da ARANIR,
@@ -163,6 +164,13 @@ const SEBO_YAZMA_SQL = [
     'tr_guncelle'       => 'UPDATE TRANSFERFISI SET TARIH = ?, GONDEREN_SUBE_REF = ?, GONDEREN_DEPO_REF = ?, ALAN_SUBE_REF = ?, ALAN_DEPO_REF = ?, ACIKLAMA = ?,'
                          . ' BELGE_TOPLAMI = COALESCE((SELECT NULLIF(SUM(D.NET_TUTAR), 0) FROM TRANSFERFISIDETAY D WHERE D.BELGE_REF = TRANSFERFISI.REF), BELGE_TOPLAMI),'
                          . ' USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    // --- Kasa fişi (SeboKasaYazici; ajan 1.23.0): tahsil (GIREN) ve tediye (CIKAN); numara SEBO'daki gibi yön + şube sayacından gelir.
+    //     SEBO'da tediyeden tahsile çevrilen fiş eski numarasını korur, yani aynı numara tekrarlanabilir: en büyük numaraya BAKILMAZ (sayaç 400 atlardı).
+    'kf_ref_ayir'       => 'SELECT GEN_ID(GEN_KASAHAREKET, 1) AS R FROM RDB$DATABASE',
+    'kf_ekle'           => 'INSERT INTO KASAHAREKET (REF, TARIH, BELGE_NO, BELGE_TIPI, BELGE_REF, CARI_REF, GIREN, CIKAN, OZEL_KODU, KASA_REF, HAREKET_TIPI_REF, SUBE_REF, ACIKLAMA, ACIKLAMA2,'
+                         . ' HAREKET_SINIFI, ETKISIZ, ILGI_BT, ILGI_REF, USER_NAME, USER_ACT, USER_TIME) VALUES (?, ?, ?, \'KF\', ?, ?, ?, ?, \'\', ?, ?, ?, ?, ?, 0, 0, \'KF\', 0, ?, ?, CURRENT_TIMESTAMP)',
+    'kf_kilitle'        => 'SELECT REF, TARIH, BELGE_NO, BELGE_TIPI, CARI_REF, GIREN, CIKAN, KASA_REF, HAREKET_TIPI_REF, MH_FIS_REF, SUBE_REF, ACIKLAMA, ACIKLAMA2, ILGI_BT, USER_ACT FROM KASAHAREKET WHERE REF = ? WITH LOCK',
+    'kf_iptal'          => 'UPDATE KASAHAREKET SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     // --- Sayaç (üreteç) denetimi: GEN_ID(..., 0) DEĞER OKUR, artırmaz. Yazmadan önce her üreteç tablosundaki en büyük REF'in
     //     altında mı bakılır (veritabanı SEBO açıkken kopyalanınca üreteç geride kalır → SEBO'nun kendi tetikleyicisi PK hatası verir).
     'sayac_gunce'      => 'SELECT GEN_ID(GEN_GUNCE_ID, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM GUNCE) AS M FROM RDB$DATABASE',
@@ -178,6 +186,7 @@ const SEBO_YAZMA_SQL = [
     'sayac_sg_dty'       => 'SELECT GEN_ID(GEN_STOKGIRISFISIDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM STOKGIRISFISIDETAY) AS M FROM RDB$DATABASE',
     'sayac_tr'           => 'SELECT GEN_ID(GEN_TRANSFERFISI, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM TRANSFERFISI) AS M FROM RDB$DATABASE',
     'sayac_tr_dty'       => 'SELECT GEN_ID(GEN_TRANSFERFISIDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM TRANSFERFISIDETAY) AS M FROM RDB$DATABASE',
+    'sayac_kasa'         => 'SELECT GEN_ID(GEN_KASAHAREKET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM KASAHAREKET) AS M FROM RDB$DATABASE',
     'sayac_cari_hareket' => 'SELECT GEN_ID(GEN_CARIHAREKET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CARIHAREKET) AS M FROM RDB$DATABASE',
 ];
 
@@ -196,6 +205,7 @@ const SEBO_YAZMA_SAYACLAR = [
     'sayac_sg_dty'       => ['GEN_STOKGIRISFISIDETAY', 'STOKGIRISFISIDETAY'],
     'sayac_tr'           => ['GEN_TRANSFERFISI', 'TRANSFERFISI'],
     'sayac_tr_dty'       => ['GEN_TRANSFERFISIDETAY', 'TRANSFERFISIDETAY'],
+    'sayac_kasa'         => ['GEN_KASAHAREKET', 'KASAHAREKET'],
     'sayac_cari_hareket' => ['GEN_CARIHAREKET', 'CARIHAREKET'],
 ];
 
@@ -809,6 +819,58 @@ final class SeboTransferYazici extends SeboYaziciTaban
             else $this->calistir('tr_satir_ekle', [$ref, $s['satir_no'], $s['stok_ref'], $s['miktar'], $s['parti_no'], $s['aciklama']]);
         }
         $this->calistir('tr_guncelle', [$f['tarih'], $f['gonderen_sube_ref'], $f['gonderen_depo_ref'], $f['alan_sube_ref'], $f['alan_depo_ref'], $f['aciklama'], $y['user_name'], SEBO_DUZELTME_USER_ACT, $ref]);
+        return [$ref, (int)$b['BELGE_NO']];
+    }
+}
+
+/**
+ * Kasa fişi yazıcısı (KASAHAREKET): yeni tahsil / tediye fişi ve iptal. Sıra ve kilitler SeboStokGirisYazici ile aynıdır.
+ */
+final class SeboKasaYazici extends SeboYaziciTaban
+{
+    /** @return array{ref:int,belge_no:int} */
+    public function yaz(array $yuk, callable $rezerv): array
+    {
+        $y = sebo_kasa_yuk_dogrula($yuk);
+        $pdo = $this->txBaslat();
+        try {
+            $this->sayacDenetle(['sayac_kasa', 'sayac_cari_hareket', 'sayac_gunce']);
+            [$ref, $belgeNo] = $y['islem'] === 'iptal' ? $this->iptal($y, $rezerv) : $this->ekle($y, $rezerv);
+            $fark = sebo_kasa_farklar($y, $this->calistir('kf_kilitle', [$ref])[0] ?? []);
+            if ($fark) throw new SeboHata(SeboHata::SEMA, 'Yazılan kasa fişi SEBO\'da farklı okundu (' . implode(', ', $fark) . '); geri alındı.');
+        } catch (Throwable $e) {
+            throw $this->geriAl($e);
+        }
+        $this->txBitir($pdo, $ref, $belgeNo);
+        return ['ref' => $ref, 'belge_no' => $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} [REF, belge no] */
+    private function ekle(array $y, callable $rezerv): array
+    {
+        $f = $y['fis'];
+        $belgeNo = $this->belgeNoAl((float)$f['giren'] > 0 ? 'KASA_TAHSIL_NO' : 'KASA_TEDIYE_NO', $f['sube_ref'], 0);
+        $ref = (int)($this->calistir('kf_ref_ayir')[0]['R'] ?? 0);
+        if ($ref <= 0) throw new SeboHata(SeboHata::SEMA, 'GEN_KASAHAREKET üreteci REF vermedi.');
+        $rezerv($ref, $belgeNo);
+        $this->calistir('kf_ekle', [$ref, $f['tarih'], $belgeNo, $ref, $f['cari_ref'], $f['giren'], $f['cikan'], $f['kasa_ref'], $f['hareket_tipi_ref'], $f['sube_ref'], $f['aciklama'], $f['aciklama2'], $y['user_name'], $y['user_act']]);
+        return [$ref, $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} */
+    private function iptal(array $y, callable $rezerv): array
+    {
+        $ref = $y['hedef_ref'];
+        $b = $this->calistir('kf_kilitle', [$ref])[0] ?? null;
+        if ($b === null) throw new InvalidArgumentException('Kasa fişi SEBO\'da bulunamadı (silinmiş).');
+        if (trim((string)($b['USER_ACT'] ?? '')) === 'İptal') throw new InvalidArgumentException('Kasa fişi SEBO\'da zaten iptal.');
+        if (trim((string)$b['BELGE_TIPI']) !== 'KF' || !in_array(trim((string)($b['ILGI_BT'] ?? '')), ['', 'KF'], true)) throw new InvalidArgumentException('Fiş SEBO\'da başka bir belgeye bağlı; oradan iptal edilmeli.');
+        if ((int)($b['MH_FIS_REF'] ?? 0) > 0) throw new InvalidArgumentException('Fiş SEBO\'da muhasebeleştirilmiş; iptal edilemez.');
+        if ((int)$b['CARI_REF'] !== $y['cari_ref'] || abs((float)$b['GIREN'] - (float)$y['giren']) >= 0.00005 || abs((float)$b['CIKAN'] - (float)$y['cikan']) >= 0.00005) {
+            throw new InvalidArgumentException('Fiş bu arada SEBO\'da değişti; güncel hâli gelince yeniden deneyin.');
+        }
+        $rezerv($ref, (int)$b['BELGE_NO']);
+        $this->calistir('kf_iptal', [$y['user_name'], 'İptal', $ref]);
         return [$ref, (int)$b['BELGE_NO']];
     }
 }

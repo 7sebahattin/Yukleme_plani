@@ -47,8 +47,10 @@ function sebo_oto_modul(string $tur): ?string
 /** Çekirdekleri yükler (sayfa/uç çağırır; yüklü değilse modül "kullanılamaz" sayılır). */
 function sebo_oto_cekirdekleri_yukle(): void
 {
+    if (!function_exists('depo_gecis_aktif')) require_once __DIR__ . '/depo_core.php';
     if (!function_exists('cari_kart_kaydet')) require_once __DIR__ . '/cari_core.php';
     if (!function_exists('stok_kart_hizli_ekle')) require_once __DIR__ . '/stok_core.php';
+    if (!function_exists('kasa_hareket_ekle')) require_once __DIR__ . '/kasa_core.php';
 }
 
 /** Modülün şeması hazır mı? Hazır değilse neden (kullanıcı metni), hazırsa ''. */
@@ -326,7 +328,7 @@ function sebo_yeni_kart_on(PDO $pdo, string $tur, string $anahtar, array &$onbel
     $st->execute([$tur, $anahtar]);
     $k = $st->fetch(PDO::FETCH_ASSOC);
     if ($k === false || trim((string)($k['ad'] ?? '')) === '') {
-        $o['neden'] = 'SEBO kartı bizde okunmadı (adı yok). Önce Köprü › Tam yeniden oku.';
+        $o['neden'] = 'SEBO kartı bizde okunmadı (adı yok). Önce Köprü › Tam yeniden oku; SEBO\'da silindiyse aşağıdan doğrudan eşleyin.';
         return $o;
     }
     $o['kart'] = $k;

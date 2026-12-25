@@ -570,13 +570,42 @@ function sebo_esleme_getir(PDO $pdo, string $tur, string $anahtar): ?array
  * $birincil=true ise o yerel kartın diğer bağlarının birincilliği kalkar.
  * @return array{eski:?array,yeni:array}
  */
+/** SEBO'da kart tablosundan silinmiş ama ayna fişlerinde geçen yetim REF mi? */
+function sebo_kart_yetim_var(PDO $pdo, string $tur, string $anahtar): bool
+{
+    if ($tur === 'kullanici' || !ctype_digit($anahtar) || (int)$anahtar <= 0) return false;
+    $ref = (int)$anahtar;
+    try {
+        if ($tur === 'cari') {
+            $st = $pdo->prepare('SELECT 1 FROM sebo_palet_fisleri WHERE cari_ref = ? LIMIT 1');
+            $st->execute([$ref]);
+            if ($st->fetchColumn() !== false) return true;
+            $st2 = $pdo->prepare('SELECT 1 FROM sebo_palet_detaylari WHERE cari_ref = ? LIMIT 1');
+            $st2->execute([$ref]);
+            if ($st2->fetchColumn() !== false) return true;
+        }
+        $st3 = $pdo->prepare("SELECT hata_alanlari FROM sebo_palet_bag WHERE durum = 'eslesmedi'");
+        $st3->execute();
+        foreach ($st3->fetchAll(PDO::FETCH_COLUMN) as $j) {
+            foreach ((array)json_decode((string)$j, true) as $x) {
+                if (($x['tur'] ?? '') === $tur && (int)($x['sebo_ref'] ?? 0) === $ref) return true;
+            }
+        }
+    } catch (PDOException) {
+        return false;
+    }
+    return false;
+}
+
 function sebo_esleme_kaydet(PDO $pdo, string $tur, string $anahtar, int $yerelId, bool $birincil, string $notu, int $uid): array
 {
     if (!sebo_kart_tur_gecerli($tur)) throw new InvalidArgumentException('Geçersiz tür.');
     $anahtar = trim($anahtar);
     $st = $pdo->prepare('SELECT id FROM sebo_kartlar WHERE tur = ? AND sebo_anahtar = ?');
     $st->execute([$tur, $anahtar]);
-    if ($st->fetchColumn() === false) throw new InvalidArgumentException('SEBO kartı bulunamadı.');
+    if ($st->fetchColumn() === false && !sebo_kart_yetim_var($pdo, $tur, $anahtar)) {
+        throw new InvalidArgumentException('SEBO kartı bulunamadı.');
+    }
     $secenek = sebo_yerel_secenekler($pdo, $tur, $yerelId)[$yerelId] ?? null;
     if ($secenek === null) throw new InvalidArgumentException('Seçilen yerel kart bulunamadı ya da bu türe uygun değil.');
     $eski = sebo_esleme_getir($pdo, $tur, $anahtar);

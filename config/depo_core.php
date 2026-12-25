@@ -124,6 +124,18 @@ function depo_migrate(PDO $pdo): array
 
 // ── Ad kuralları ─────────────────────────────────────────
 
+if (!function_exists('depo_fold')) {
+    /** Depo adı karşılaştırma için TR-duyarsız katlama (auth.php yüklenmeyen uçlar için de tanımlı). */
+    function depo_fold(string $s): string
+    {
+        $s = strtr($s, [
+            'İ'=>'i','I'=>'i','Ş'=>'s','Ğ'=>'g','Ü'=>'u','Ö'=>'o','Ç'=>'c',
+            'ı'=>'i','ş'=>'s','ğ'=>'g','ü'=>'u','ö'=>'o','ç'=>'c',
+        ]);
+        return mb_strtolower(trim($s), 'UTF-8');
+    }
+}
+
 /** Eşleştirme anahtarı: TR-duyarsız katlanmış ad. */
 function depo_anahtar(string $ad): string
 {

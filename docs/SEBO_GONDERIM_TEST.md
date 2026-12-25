@@ -97,3 +97,7 @@ Test kopyasında 81 denetimin 81'i geçti. 13. bölüm: transfer fişinin açıl
 ## 2026-12-25 (v715, ajan 1.22.0)
 
 Test kopyasında 87 denetimin 87'si geçti. 12. ve 13. bölüme düzeltme eklendi: aynı fişe satır ekleme, satır silme, ilk satırın yerinde kalması, cari alacağının tek satırda yenilenmesi, belge numarasının aynı kalması ve eski hâli tutmayan düzeltmenin reddi.
+
+## 2026-12-25 (v719, ajan 1.23.0)
+
+Test kopyasında 97 denetimin 97'si geçti. 14. bölüm: kasa tahsil ve tediye fişinin açılması, numaranın şubenin sayacından gelmesi, cari hareketini SEBO'nun kendi tetikleyicisinin yazması, tutarı tutmayan iptalin reddi, iptal. Programın kendi fişinde dolu olan her kolon bizim fişte de dolu.

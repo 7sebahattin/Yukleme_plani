@@ -16,6 +16,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/kasa_core.php';
+require_once __DIR__ . '/config/stok_core.php';
+require_once __DIR__ . '/config/sebo_stok_giris.php';   // v719: tahsilat / ödeme / gelir / gider SEBO ile eşit tutulur (kapalıyken hiçbir şey yapmaz)
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -60,7 +62,9 @@ try {
 
         case 'tanim_kaydet':
             kasa_kapi($id > 0 ? 'edit' : 'create');
-            $s = kasa_tanim_kaydet($pdo, (string)($P['tur'] ?? ''), (string)($P['ad'] ?? ''), (int)($P['sira'] ?? 0), $uid, $id > 0 ? $id : null);
+            $c = kasa_tanim_cari_coz($pdo, $P['cari_ara'] ?? null, $id);
+            $s = $c['ok'] ? kasa_tanim_kaydet($pdo, (string)($P['tur'] ?? ''), (string)($P['ad'] ?? ''), (int)($P['sira'] ?? 0), $uid, $id > 0 ? $id : null) : $c;
+            if ($s['ok'] && !empty($c['degis'])) kasa_tanim_cari_yaz($pdo, (int)$s['id'], $c['cari_id'], $uid);
             kasa_cevap($s, $geri, $id > 0 ? 'Tanım güncellendi' : 'Tanım eklendi', $json);
 
         case 'tanim_durum':
@@ -76,6 +80,7 @@ try {
         case 'hareket_ekle':
             kasa_kapi('create');
             $s = kasa_hareket_ekle($pdo, $P, $uid);
+            $s = sebo_sg_sonra($pdo, $s, $uid, true, (int)($P['sebo_tip'] ?? 0));
             if (!empty($s['ok']) && (int)($P['kasa_id'] ?? 0) > 0) $geri = 'kasa_fisleri.php?kasa=' . (int)$P['kasa_id'];
             kasa_cevap($s, $geri, !empty($s['tekrar']) ? 'Hareket zaten kaydedilmişti' : 'Hareket kaydedildi', $json);
 
@@ -87,7 +92,7 @@ try {
 
         case 'hareket_iptal':
             kasa_kapi('delete');
-            $s = kasa_hareket_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);
+            $s = sebo_sg_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid, true) ?? kasa_hareket_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);
             kasa_cevap($s, $geri, 'Hareket iptal edildi', $json);
 
         default:

@@ -795,12 +795,14 @@ function user_allowed_depots(?int $user_id = null): ?array {
 // Depo adı karşılaştırma için TR-duyarsız katlama — MySQL utf8mb4_unicode_ci
 // (liste sorguları) ile tekil sayfa PHP kontrollerini tutarlı kılar.
 // "KARAMAN CİHAT" == "Karaman Cihat" eşleşir.
-function depo_fold(string $s): string {
-    $s = strtr($s, [
-        'İ'=>'i','I'=>'i','Ş'=>'s','Ğ'=>'g','Ü'=>'u','Ö'=>'o','Ç'=>'c',
-        'ı'=>'i','ş'=>'s','ğ'=>'g','ü'=>'u','ö'=>'o','ç'=>'c',
-    ]);
-    return mb_strtolower(trim($s), 'UTF-8');
+if (!function_exists('depo_fold')) {
+    function depo_fold(string $s): string {
+        $s = strtr($s, [
+            'İ'=>'i','I'=>'i','Ş'=>'s','Ğ'=>'g','Ü'=>'u','Ö'=>'o','Ç'=>'c',
+            'ı'=>'i','ş'=>'s','ğ'=>'g','ü'=>'u','ö'=>'o','ç'=>'c',
+        ]);
+        return mb_strtolower(trim($s), 'UTF-8');
+    }
 }
 
 // Bir depo, verilen izinli depo listesinde var mı? (TR-duyarsız)

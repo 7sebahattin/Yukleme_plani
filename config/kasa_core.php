@@ -300,12 +300,12 @@ function kasa_cevap(array $s, string $geri, string $okMesaj, bool $json): never
             'ok' => $ok, 'id' => $s['id'] ?? null, 'id2' => $s['id2'] ?? null, 'belge_no' => $s['belge_no'] ?? null, 'cari_belge_no' => $s['cari_belge_no'] ?? null,
             'hata' => $ok ? null : (string)($s['hata'] ?? 'İşlem yapılamadı.'), 'alanlar' => (object)($s['alanlar'] ?? []), 'uyari' => $s['uyari'] ?? null,
             'yonlendir' => $geri, 'tekrar' => !empty($s['tekrar']), 'kod' => $s['kod'] ?? null,
-            'bakiye' => $s['bakiye'] ?? null, 'eksik' => $s['eksik'] ?? null,
+            'bakiye' => $s['bakiye'] ?? null, 'eksik' => $s['eksik'] ?? null, 'mesaj' => $s['mesaj'] ?? null,   // mesaj: varsayılan bildirimin yerine geçer
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
     $msg = $ok
-        ? $okMesaj . (!empty($s['belge_no']) ? ' · ' . $s['belge_no'] : '') . (!empty($s['uyari']) ? ' — ' . $s['uyari'] : '')
+        ? (string)($s['mesaj'] ?? $okMesaj) . (!empty($s['belge_no']) ? ' · ' . $s['belge_no'] : '') . (!empty($s['uyari']) ? ' — ' . $s['uyari'] : '')
         : (string)($s['hata'] ?? 'İşlem yapılamadı.');
     set_flash($ok ? 'success' : 'error', $msg);
     header('Location: ' . $geri, true, 303);
@@ -331,8 +331,8 @@ function kasa_kart_kilitle(PDO $pdo, array $ids): void
     $pdo->prepare('SELECT id FROM kasa_kartlar WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY id FOR UPDATE')->execute($ids);
 }
 
-/** Kasa aktif depoda görünür mü? (kart deposu boşsa görünür) */
-function kasa_gorunur(array $kart): bool { return depot_visible_to_user((string)($kart['depo'] ?? '')); }
+/** Kasa aktif depoda görünür mü? (kart deposu boşsa görünür; oturumsuz arka plan işinde (SEBO köprüsü) depo süzgeci yoktur — sayfa ve uçlar oturum ister) */
+function kasa_gorunur(array $kart): bool { return !function_exists('current_user') || current_user() === null || !function_exists('depot_visible_to_user') || depot_visible_to_user((string)($kart['depo'] ?? '')); }
 
 /** Görünmeyen (başka gerçek depoya ait) kasa için ret cevabı; görünürse null. */
 function kasa_depo_ret(?array $kart): ?array
@@ -1205,6 +1205,47 @@ function kasa_tanim_kaydet(PDO $pdo, string $tur, string $ad, int $sira, int $ui
     }
     audit_log_event('update', 'kasa', $id, ['kayit' => 'tanim', 'tur' => $tur, 'ad' => $eski['ad']], ['kayit' => 'tanim', 'tur' => $tur, 'ad' => $ad, 'sira' => $sira]);
     return ['ok' => true, 'hata' => null, 'id' => $id];
+}
+
+/** Kaleme cari bağlanabiliyor mu? (kasa_tanimlar.cari_id; migrate.php kartı) */
+function kasa_tanim_cari_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try { $pdo->query('SELECT cari_id FROM kasa_tanimlar LIMIT 0'); return $var[$k] = true; } catch (PDOException $e) { return false; }
+}
+
+/**
+ * Kalem formundaki cari metni ("KOD — Unvan", kod ya da tam unvan) → kart. Alan gelmediyse / kolon yoksa `degis` false (kayıtlı cariye dokunulmaz); boş = bağı kaldır.
+ * @return array{ok:bool,hata:?string,degis?:bool,cari_id?:?int,alanlar?:array}
+ */
+function kasa_tanim_cari_coz(PDO $pdo, mixed $ham, int $tanimId): array
+{
+    if ($ham === null || !is_scalar($ham) || !kasa_tanim_cari_hazir($pdo)) return ['ok' => true, 'hata' => null, 'degis' => false];
+    $ara = cari_fold(trim((string)$ham));
+    if ($ara === '') return ['ok' => true, 'hata' => null, 'degis' => true, 'cari_id' => null];
+    $eski = kasa_tanim_bul($pdo, $tanimId)['cari_id'] ?? null;
+    $bulunan = [];
+    foreach (cari_kart_listesi($pdo, [])['satirlar'] as $c) {
+        $id = (int)$c['id'];
+        if ((int)$c['aktif'] !== 1 && $id !== (int)$eski) continue;
+        if ($ara === cari_fold($c['kod'] . ' — ' . $c['unvan']) || $ara === cari_fold((string)$c['kod'])) return ['ok' => true, 'hata' => null, 'degis' => true, 'cari_id' => $id];
+        if ($ara === cari_fold((string)$c['unvan'])) $bulunan[] = $id;
+    }
+    if (count($bulunan) === 1) return ['ok' => true, 'hata' => null, 'degis' => true, 'cari_id' => $bulunan[0]];
+    $m = $bulunan ? 'Bu unvanda birden çok cari var; listeden seçin.' : 'Cari bulunamadı; listeden seçin.';
+    return kasa_hata($m, ['alanlar' => ['cari_ara' => $m]]);
+}
+
+/** Kalemin carisini yazar (null = bağ yok). SEBO'da gelir / gider kalemi yoktur: fiş bu cariyle yazılır, o carinin SEBO fişleri bu kalemde açılır. */
+function kasa_tanim_cari_yaz(PDO $pdo, int $id, ?int $cariId, int $uid): void
+{
+    $t = kasa_tanim_bul($pdo, $id);
+    $eski = isset($t['cari_id']) ? (int)$t['cari_id'] : null;
+    if ($t === null || $eski === $cariId) return;
+    $pdo->prepare('UPDATE kasa_tanimlar SET cari_id = ?, updated_at = ?, updated_by = ? WHERE id = ?')->execute([$cariId, date('Y-m-d H:i:s'), $uid, $id]);
+    audit_log_event('update', 'kasa', $id, ['kayit' => 'tanim', 'cari_id' => $eski], ['kayit' => 'tanim', 'cari_id' => $cariId]);
 }
 
 function kasa_tanim_durum(PDO $pdo, int $id, bool $aktif, int $uid): array

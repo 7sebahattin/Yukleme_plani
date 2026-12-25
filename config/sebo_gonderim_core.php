@@ -142,7 +142,8 @@ function sebo_gonderim_ayar_can(): bool
  */
 function sebo_gonderim_ayar_varsayilan(): array
 {
-    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0', 'palet_oto' => '0', 'yukleme_oto' => '0', 'kart_oto' => '0', 'stok_giris_oto' => '0', 'stok_giris_bas' => '', 'transfer_oto' => '0', 'transfer_bas' => ''];
+    return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0', 'palet_oto' => '0', 'yukleme_oto' => '0', 'kart_oto' => '0', 'stok_giris_oto' => '0', 'stok_giris_bas' => '', 'transfer_oto' => '0', 'transfer_bas' => '',
+        'kasa_oto' => '0', 'kasa_bas' => '', 'kasa_esleme' => '', 'kasa_tip' => '1'];
 }
 
 /**
@@ -212,6 +213,11 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
     if ($yeni['kart_oto'] === '1' && $yeni['duzeltme_acik'] !== '1') {
         throw new InvalidArgumentException("Kart eşitlemesi için önce «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli.");
     }
+    if (array_key_exists('kasa_esleme', $g)) $yeni['kasa_esleme'] = sebo_kf_esleme_dogrula($pdo, $g['kasa_esleme']);   // v719: SEBO kasası → bizim kasa
+    if (array_key_exists('kasa_tip', $g)) {
+        if (!isset(sebo_kf_tipler($pdo)[(int)$g['kasa_tip']]) && (string)$g['kasa_tip'] !== $eski['kasa_tip']) throw new InvalidArgumentException('SEBO kasa hareket tipi listede yok.');
+        $yeni['kasa_tip'] = (string)(int)$g['kasa_tip'];
+    }
     foreach (SEBO_STOK_FIS as $t) {   // v712 stok giriş · v714 transfer: başlangıç tarihinden önceki fişler eşitlenmez
         ['oto' => $oto, 'bas' => $bas, 'ad' => $ad] = $t;
         if (array_key_exists($bas, $g)) {
@@ -224,6 +230,7 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
             throw new InvalidArgumentException(mb_convert_case(mb_substr($ad, 0, 1), MB_CASE_TITLE) . mb_substr($ad, 1) . ' eşitlemesi için «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli ve eşitleme başlangıç tarihi yazılmalı.');
         }
     }
+    if ($yeni['kasa_oto'] === '1' && $yeni['kasa_esleme'] === '') throw new InvalidArgumentException('Kasa fişi eşitlemesi için en az bir SEBO kasasının karşılığı seçilmeli.');
     if (($yeni['acik'] === '1' || $yeni['yukleme_acik'] === '1' || $yeni['duzeltme_acik'] === '1') && $yeni['hedef_db'] === '') throw new InvalidArgumentException('Gönderimi açmadan önce hedef veritabanı adını yazın.');
     $simdi = date('Y-m-d H:i:s');
     foreach ($yeni as $k => $v) {
