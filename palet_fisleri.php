@@ -390,6 +390,14 @@ function pf_satir_json(array $y): array {
     ];
 }
 
+/** Palet, SEBO'ya henüz yazılmamış yeni fişe mi ait? (aynı kullanıcının bu fişteki işlemleri sırayla çalışmalı) */
+function pf_sebo_yazilmamis(PDO $pdo, int $id): bool {
+    if ($id <= 0 || !sebo_py_hazir($pdo)) return false;
+    $st = $pdo->prepare('SELECT loading_record_id FROM loading_pallets WHERE id = ?');
+    $st->execute([$id]);
+    return sebo_py_bekliyor(sebo_py_fis($pdo, (int)$st->fetchColumn()));
+}
+
 function pf_save_fields(int $id): void {
     pf_require_note_columns();
     $old = pf_get_row($id);
@@ -477,7 +485,9 @@ function pf_save_fields(int $id): void {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
     csrf_check($_POST['csrf'] ?? null);
-    session_write_close();   // oturum kilidi kayıt bitene (SEBO kilidi beklemesi dahil) kadar tutulmaz; aynı kullanıcının diğer istekleri beklemez
+    // Oturum kilidi kayıt bitene kadar tutulmaz; aynı kullanıcının diğer istekleri beklemez. İstisna: SEBO'ya henüz yazılmamış yeni fiş (v706) —
+    // Güncelle sürerken pencere kapatılırsa gelen 'sebo_gonder' kaydın bitmesini beklemeli, yoksa kopyanın eski hâli SEBO'ya gider.
+    if (!pf_sebo_yazilmamis($pdo, (int)($_POST['id'] ?? 0))) session_write_close();
     try {
         $action = (string)$_POST['pf_action'];
         if ($action === 'create') {

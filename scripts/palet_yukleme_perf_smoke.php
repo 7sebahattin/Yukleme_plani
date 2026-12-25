@@ -75,5 +75,11 @@ ok('dar okuma = tam okuma', count($tam) > 50 && $dar(syk_karsilastirma_paletleri
 ok('stok kartı adı örnekte var', in_array('PLASTİK KASA', array_column($tam, 'kasa_cinsi_adi'), true) && in_array('', array_column($tam, 'kasa_cinsi_adi'), true) && in_array(null, array_column($tam, 'palet_tipi_adi'), true));
 ok('kayıt yoksa boş', syk_karsilastirma_paletleri($db, []) === []);
 
+// ── Oturum kilidi: SEBO'ya yazılmamış yeni fişte bırakılmaz (Güncelle ile 'sebo_gonder' yarışmasın), diğerlerinde bırakılır ──
+$pf = (string)file_get_contents(dirname(__DIR__) . '/palet_fisleri.php');
+ok('kilit koşullu bırakılır', substr_count($pf, 'session_write_close()') === 1
+    && str_contains($pf, "if (!pf_sebo_yazilmamis(\$pdo, (int)(\$_POST['id'] ?? 0))) session_write_close();")
+    && strpos($pf, 'csrf_check(') < strpos($pf, 'session_write_close()'));
+
 echo "Performans paketi 1: $gecti geçti, $kaldi kaldı\n";
 exit($kaldi ? 1 : 0);
