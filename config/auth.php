@@ -495,9 +495,9 @@ function permission_catalog(): array {
             'kantar.write'  => 'Kantar kaydı oluştur / düzenle',
             'kantar.delete' => 'Kantar kaydı sil',
         ],
-        'Malzeme Stok' => [
-            'stok.read'  => 'Malzeme stoğunu görüntüle',
-            'stok.write' => 'Stok hareketi (giriş / çıkış) oluştur',
+        'Ürün Stok (Eski)' => [
+            'stok.read'  => 'Ürün stoğunu görüntüle (eski stok.php)',
+            'stok.write' => 'Eski stok yazma yetkisi (kullanımdan kaldırıldı)',
         ],
         'Raporlar' => [
             'reports.read'   => 'Raporları görüntüle',

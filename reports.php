@@ -375,49 +375,113 @@ if ($type === 'yukleme' || $type === 'cikma') {
     }
 
 } elseif ($type === 'malzeme') {
-    [$_rms, $_rmsp] = depo_sql_records('usage_record', ':rmatrecord');
+    [$_rms, $_rmsp]   = depo_sql_records('usage_record', ':rmatrecord');
     [$_rmps, $_rmpsp] = depo_sql_column('usage_pallet.depo', ':rmatpallet');
-    [$_rmg, $_rmgp] = depo_sql_column('depo', ':rmatgiris');
-    [$_rmt, $_rmtp] = depo_sql_column('depo', ':rmatsevk');
-    $sql = "SELECT md.type AS material_type, md.name AS material_name,
-                   md.unit_dara_kg, md.is_active,
-                   COALESCE(pm_s.kullanim_sayisi, 0)             AS kullanim_sayisi,
-                   COALESCE(pm_s.toplam_adet, 0)                 AS toplam_adet,
-                   COALESCE(ROUND(pm_s.toplam_dara_kg, 3), 0)   AS toplam_dara_kg,
-                   COALESCE(ms_g.stok_giris, 0)                  AS stok_giris,
-                   COALESCE(ms_s.stok_sevk,  0)                  AS stok_sevk,
-                   COALESCE(ms_g.stok_giris, 0) - COALESCE(ms_s.stok_sevk, 0) AS stok_mevcut
-            FROM material_definitions md
-            LEFT JOIN (
-                SELECT usage_pm.material_id,
-                       COUNT(usage_pm.id)          AS kullanim_sayisi,
-                       SUM(usage_pm.quantity)      AS toplam_adet,
-                       SUM(usage_pm.total_dara_kg) AS toplam_dara_kg
+    [$_rmg, $_rmgp]   = depo_sql_column('h.depo', ':rmatgiris');
+    [$_rmt, $_rmtp]   = depo_sql_column('h.depo', ':rmatsevk');
+
+    $_rm_pdo = db();
+    $_rm_stok_ok = false;
+    try {
+        $_rm_pdo->query('SELECT 1 FROM stok_kartlar LIMIT 0');
+        $_rm_pdo->query('SELECT 1 FROM stok_hareketler LIMIT 0');
+        $_rm_pdo->query('SELECT 1 FROM stok_fisler LIMIT 0');
+        $_rm_stok_ok = true;
+    } catch (PDOException $e) { $_rm_stok_ok = false; }
+
+    $rows = [];
+    if ($_rm_stok_ok) {
+        $_rm_has_ek = false;
+        try { $_rm_pdo->query('SELECT ambalaj_tip_id, birim_dara_kg FROM stok_kartlar LIMIT 0'); $_rm_has_ek = true; }
+        catch (PDOException $e) { $_rm_has_ek = false; }
+        $_rm_has_lp_sk = false;
+        try { $_rm_pdo->query('SELECT kasa_stok_id, palet_stok_id FROM loading_pallets LIMIT 0'); $_rm_has_lp_sk = true; }
+        catch (PDOException $e) { $_rm_has_lp_sk = false; }
+        $_rm_has_pm_sk = false;
+        try { $_rm_pdo->query('SELECT stok_kart_id FROM pallet_materials LIMIT 0'); $_rm_has_pm_sk = true; }
+        catch (PDOException $e) { $_rm_has_pm_sk = false; }
+
+        $_rm_dara_col = $_rm_has_ek ? 'COALESCE(k.birim_dara_kg, 0)' : '0';
+        $_rm_tur_col  = $_rm_has_ek ? "COALESCE(at.ad, g.ad, 'MALZEME')" : "COALESCE(g.ad, 'MALZEME')";
+        $_rm_at_join  = $_rm_has_ek ? "LEFT JOIN stok_tanimlar at ON at.id = k.ambalaj_tip_id AND at.tur = 'ambalaj_tip'" : '';
+
+        $_rm_usage_parts = [];
+        $_rm_usage_params = [];
+        if ($_rm_has_lp_sk) {
+            [$_rms_k, $_rmsp_k]   = depo_sql_records('usage_record', ':rmrk');
+            [$_rmps_k, $_rmpsp_k] = depo_sql_column('usage_pallet.depo', ':rmpk');
+            $_rm_usage_parts[] = "
+                SELECT usage_pallet.kasa_stok_id AS kart_id,
+                       usage_pallet.kasa_adeti   AS adet,
+                       0                         AS dara_kg
+                FROM loading_pallets usage_pallet
+                JOIN loading_records usage_record ON usage_record.id = usage_pallet.loading_record_id
+                WHERE usage_record.type = 'yukleme' AND usage_pallet.kasa_stok_id IS NOT NULL AND usage_pallet.kasa_adeti > 0 {$_rms_k} {$_rmps_k}
+            ";
+            $_rm_usage_params = array_merge($_rm_usage_params, $_rmsp_k, $_rmpsp_k);
+
+            [$_rms_p, $_rmsp_p]   = depo_sql_records('usage_record', ':rmrp');
+            [$_rmps_p, $_rmpsp_p] = depo_sql_column('usage_pallet.depo', ':rmpp');
+            $_rm_usage_parts[] = "
+                SELECT usage_pallet.palet_stok_id AS kart_id,
+                       1                          AS adet,
+                       0                          AS dara_kg
+                FROM loading_pallets usage_pallet
+                JOIN loading_records usage_record ON usage_record.id = usage_pallet.loading_record_id
+                WHERE usage_record.type = 'yukleme' AND usage_pallet.palet_stok_id IS NOT NULL {$_rms_p} {$_rmps_p}
+            ";
+            $_rm_usage_params = array_merge($_rm_usage_params, $_rmsp_p, $_rmpsp_p);
+        }
+        if ($_rm_has_pm_sk) {
+            $_rm_usage_parts[] = "
+                SELECT usage_pm.stok_kart_id  AS kart_id,
+                       usage_pm.quantity      AS adet,
+                       usage_pm.total_dara_kg AS dara_kg
                 FROM pallet_materials usage_pm
                 JOIN loading_pallets usage_pallet ON usage_pallet.id = usage_pm.loading_pallet_id
                 JOIN loading_records usage_record ON usage_record.id = usage_pallet.loading_record_id
-                WHERE usage_pm.material_id IS NOT NULL {$_rms} {$_rmps} GROUP BY usage_pm.material_id
-            ) pm_s ON pm_s.material_id = md.id
-            LEFT JOIN (
-                SELECT material_id, SUM(quantity) AS stok_giris
-                FROM material_stock_movements
-                WHERE movement_type = 'giris' AND material_id IS NOT NULL {$_rmg}
-                GROUP BY material_id
-            ) ms_g ON ms_g.material_id = md.id
-            LEFT JOIN (
-                SELECT material_id, SUM(quantity) AS stok_sevk
-                FROM material_stock_movements
-                WHERE movement_type = 'sevk' AND material_id IS NOT NULL {$_rmt}
-                GROUP BY material_id
-            ) ms_s ON ms_s.material_id = md.id
-            WHERE md.type NOT IN ('firma','tedarikci','depo','urun','cikis_nedeni')";
-    $p = [];
-    $p = array_merge($p, $_rmsp, $_rmpsp, $_rmgp, $_rmtp);
-    if ($f_mtype !== '') { $sql .= " AND md.type = :mtype"; $p[':mtype'] = $f_mtype; }
-    if ($f_q     !== '') { $sql .= " AND md.name LIKE :q";  $p[':q']     = '%'.$f_q.'%'; }
-    $sql .= " ORDER BY md.type, md.name LIMIT 1000";
-    $st = db()->prepare($sql); $st->execute($p);
-    $rows = $st->fetchAll();
+                WHERE usage_record.type = 'yukleme' AND usage_pm.stok_kart_id IS NOT NULL {$_rms} {$_rmps}
+            ";
+            $_rm_usage_params = array_merge($_rm_usage_params, $_rmsp, $_rmpsp);
+        }
+        $_rm_usage_sql = $_rm_usage_parts
+            ? 'LEFT JOIN (SELECT u.kart_id, COUNT(*) AS kullanim_sayisi, SUM(u.adet) AS toplam_adet, SUM(u.dara_kg) AS toplam_dara_kg FROM (' . implode(' UNION ALL ', $_rm_usage_parts) . ') u GROUP BY u.kart_id) pm_s ON pm_s.kart_id = k.id'
+            : 'LEFT JOIN (SELECT NULL AS kart_id, 0 AS kullanim_sayisi, 0 AS toplam_adet, 0 AS toplam_dara_kg) pm_s ON 1 = 0';
+
+        $sql = "SELECT {$_rm_tur_col} AS material_type, k.ad AS material_name,
+                       {$_rm_dara_col} AS unit_dara_kg, k.aktif AS is_active,
+                       COALESCE(pm_s.kullanim_sayisi, 0)             AS kullanim_sayisi,
+                       COALESCE(pm_s.toplam_adet, 0)                 AS toplam_adet,
+                       COALESCE(ROUND(pm_s.toplam_dara_kg, 3), 0)    AS toplam_dara_kg,
+                       COALESCE(ms_g.stok_giris, 0)                  AS stok_giris,
+                       COALESCE(ms_s.stok_sevk,  0)                  AS stok_sevk,
+                       COALESCE(ms_g.stok_giris, 0) - COALESCE(ms_s.stok_sevk, 0) AS stok_mevcut
+                FROM stok_kartlar k
+                LEFT JOIN stok_tanimlar g ON g.id = k.grup_id AND g.tur = 'grup'
+                {$_rm_at_join}
+                {$_rm_usage_sql}
+                LEFT JOIN (
+                    SELECT h.kart_id, SUM(h.miktar) AS stok_giris
+                    FROM stok_hareketler h
+                    JOIN stok_fisler f ON f.id = h.fis_id AND f.durum = 'gecerli'
+                    WHERE h.miktar > 0 {$_rmg}
+                    GROUP BY h.kart_id
+                ) ms_g ON ms_g.kart_id = k.id
+                LEFT JOIN (
+                    SELECT h.kart_id, SUM(-h.miktar) AS stok_sevk
+                    FROM stok_hareketler h
+                    JOIN stok_fisler f ON f.id = h.fis_id AND f.durum = 'gecerli'
+                    WHERE h.miktar < 0 {$_rmt}
+                    GROUP BY h.kart_id
+                ) ms_s ON ms_s.kart_id = k.id
+                WHERE k.tip = 'malzeme'";
+        $p = array_merge($_rm_usage_params, $_rmgp, $_rmtp);
+        if ($f_mtype !== '') { $sql .= " AND {$_rm_tur_col} = :mtype"; $p[':mtype'] = $f_mtype; }
+        if ($f_q     !== '') { $sql .= " AND k.ad LIKE :q";  $p[':q']     = '%'.$f_q.'%'; }
+        $sql .= " ORDER BY material_type, k.ad LIMIT 1000";
+        $st = $_rm_pdo->prepare($sql); $st->execute($p);
+        $rows = $st->fetchAll();
+    }
     $cols = ['material_type','material_name','unit_dara_kg','stok_giris','stok_sevk','stok_mevcut','toplam_adet','toplam_dara_kg','kullanim_sayisi','is_active'];
     foreach ($rows as $r) {
         $totals['toplam_dara_kg'] = ($totals['toplam_dara_kg'] ?? 0) + (float)$r['toplam_dara_kg'];
@@ -1279,7 +1343,7 @@ if (can('maliyet.read') || is_admin()):
     </a>
 <?php endif; ?>
 
-<?php if (can('kantar.read') || can('stok.read')): ?>
+<?php if (can('kantar.read') || can('stok.read') || (function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can('stok_kartlari'))): ?>
 <div class="home-section-title">Stok &amp; Kantar</div>
 
 <?php if (can('kantar.read')): ?>
@@ -1294,9 +1358,12 @@ if (can('maliyet.read') || is_admin()):
         <div class="home-card-icon" style="background:#e8f5e9">📦</div>
         <div class="home-card-title">Ürün Stok</div>
     </a>
-    <a href="malzeme_stok.php" class="home-card">
-        <div class="home-card-icon" style="background:#e3f2fd">🧰</div>
-        <div class="home-card-title">Malzeme Stok</div>
+<?php endif; ?>
+
+<?php if (function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can('stok_kartlari')): ?>
+    <a href="stok_kartlari.php" class="home-card">
+        <div class="home-card-icon" style="background:#e3f2fd">📦</div>
+        <div class="home-card-title">Stok Kartları</div>
     </a>
 <?php endif; ?>
 <?php endif; ?>

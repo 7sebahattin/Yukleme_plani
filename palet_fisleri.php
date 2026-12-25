@@ -623,9 +623,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?$ek_val)")
                     ->execute([$new_record_id, $old['palet_no'], $old['kasa_adeti'], $old['size'], $old['brut_kg'], $old['dara_kg'], $old['net_kg'], $old['kasa_cinsi_id'], $old['palet_tipi_id'], $old['urun_cinsi'], $old['depo'], $old['aciklama1'] ?? '', $old['aciklama2'] ?? '', ...$ek_par]);
                 $new_id = (int)$pdo->lastInsertId();
-                $pdo->prepare("INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg)
-                               SELECT ?, material_id, quantity, total_dara_kg FROM pallet_materials WHERE loading_pallet_id = ?")
-                    ->execute([$new_id, $id]);
+                require_once __DIR__ . '/config/yukleme_stok_kopru.php';
+                if (yukleme_stok_sarf_kolon_var($pdo)) {
+                    $pdo->prepare("INSERT INTO pallet_materials (loading_pallet_id, material_id, stok_kart_id, quantity, total_dara_kg)
+                                   SELECT ?, material_id, stok_kart_id, quantity, total_dara_kg FROM pallet_materials WHERE loading_pallet_id = ?")
+                        ->execute([$new_id, $id]);
+                } else {
+                    $pdo->prepare("INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg)
+                                   SELECT ?, material_id, quantity, total_dara_kg FROM pallet_materials WHERE loading_pallet_id = ?")
+                        ->execute([$new_id, $id]);
+                }
                 if (sebo_py_acik($pdo)) sebo_py_gonder($pdo, $new_record_id, (int)($auth_user['id'] ?? 0), true);   // v706: açılan pencere kaydedilince / kapatılınca gider
                 $pdo->commit();
             } catch (Throwable $e) {
@@ -894,7 +901,7 @@ ob_start(); ?><?= $pf_total > count($rows) ? ' / ' . $pf_total : '' ?><?php if (
 $pf_satirlar_alt = (string)ob_get_clean();
 $pf_satirlar_canli = pf_canli_yanit($pf_satirlar, $pf_satirlar_alt);
 
-// v716: sayfa kullanıcının KAYITLI sütun düzeniyle gelir (sıra, genişlik, gizli); önce varsayılan görünüp sonra kaymaz.
+// v718: sayfa kullanıcının KAYITLI sütun düzeniyle gelir (sıra, genişlik, gizli); önce varsayılan görünüp sonra kaymaz.
 // Canlı yanıt ve izi yukarıda varsayılan sırayla üretildi, değişmez (istemci hücreleri data-col ile eşler).
 ob_start(); ?><tr>
                 <th data-col="belge_no" title="SEBO belge numarası. SEBO'ya henüz yazılmamış ya da eşleşmemiş fişte “bekliyor”.">Belge No</th><th data-col="sebo_ref">Ref</th><th data-col="tarih">Tarih</th><th data-col="parti_no">Parti No</th><th data-col="palet_adi">Palet Tipi</th><th data-col="plt_dara">Palet Darası</th><th data-col="firma">Firma</th><th data-col="urun">Ürün</th>

@@ -55,10 +55,16 @@ function rm_accumulate(array &$pivot, array &$record_ids, array $rows, string $g
         $record_ids[(int)$row['record_id']] = true;
         $qty = (float)$row['qty'];
         if ($qty <= 0) continue;
+        $skid = isset($row['stok_kart_id']) && $row['stok_kart_id'] !== null && (int)$row['stok_kart_id'] > 0
+            ? (int)$row['stok_kart_id'] : null;
         $mid  = $row['material_id'] !== null ? (int)$row['material_id'] : null;
         $name = trim((string)($row['material_name'] ?? ''));
-        if ($name === '') $name = $mid !== null ? "(Silinmiş Tanım #$mid)" : '(Tanımsız Malzeme)';
-        $key = $mid !== null ? "id:$mid" : 'nm:' . $group_type . ':' . rm_norm($name);
+        if ($name === '') {
+            $name = $skid !== null ? "(Silinmiş Stok Kartı #$skid)"
+                : ($mid !== null ? "(Silinmiş Tanım #$mid)" : '(Tanımsız Malzeme)');
+        }
+        $key = $skid !== null ? "sk:$skid"
+            : ($mid !== null ? "id:$mid" : 'nm:' . $group_type . ':' . rm_norm($name));
         if (!isset($pivot[$key])) {
             $pivot[$key] = ['name' => $name, 'group_type' => $group_type, 'dates' => [], 'total' => 0.0];
         }
@@ -122,43 +128,91 @@ $f = [
 $pivot      = [];
 $record_ids = [];
 
+require_once __DIR__ . '/config/yukleme_stok_kopru.php';
+$_rm_stok_hazir = yukleme_stok_core_yukle() && stok_hazir($pdo);
+$_rm_lp_stok    = $_rm_stok_hazir && yukleme_stok_lp_kolon_var($pdo);
+$_rm_pm_stok    = $_rm_stok_hazir && yukleme_stok_sarf_kolon_var($pdo);
+
 if ($f_mtype === '' || $f_mtype === 'kasa') {
-    $st = $pdo->prepare("
-        SELECT r.id AS record_id, r.tarih, p.kasa_cinsi_id AS material_id,
-               COALESCE(kc.name, '') AS material_name, p.kasa_adeti AS qty
-        FROM loading_pallets p
-        JOIN loading_records r ON r.id = p.loading_record_id
-        LEFT JOIN material_definitions kc ON kc.id = p.kasa_cinsi_id
-        WHERE $where_sql AND p.kasa_cinsi_id IS NOT NULL AND p.kasa_adeti > 0
-    ");
+    if ($_rm_lp_stok) {
+        $st = $pdo->prepare("
+            SELECT r.id AS record_id, r.tarih,
+                   p.kasa_stok_id AS stok_kart_id,
+                   CASE WHEN p.kasa_stok_id IS NOT NULL THEN NULL ELSE p.kasa_cinsi_id END AS material_id,
+                   COALESCE(sk.ad, kc.name, '') AS material_name, p.kasa_adeti AS qty
+            FROM loading_pallets p
+            JOIN loading_records r ON r.id = p.loading_record_id
+            LEFT JOIN stok_kartlar sk ON sk.id = p.kasa_stok_id
+            LEFT JOIN material_definitions kc ON kc.id = p.kasa_cinsi_id
+            WHERE $where_sql AND (p.kasa_stok_id IS NOT NULL OR p.kasa_cinsi_id IS NOT NULL) AND p.kasa_adeti > 0
+        ");
+    } else {
+        $st = $pdo->prepare("
+            SELECT r.id AS record_id, r.tarih, p.kasa_cinsi_id AS material_id,
+                   COALESCE(kc.name, '') AS material_name, p.kasa_adeti AS qty
+            FROM loading_pallets p
+            JOIN loading_records r ON r.id = p.loading_record_id
+            LEFT JOIN material_definitions kc ON kc.id = p.kasa_cinsi_id
+            WHERE $where_sql AND p.kasa_cinsi_id IS NOT NULL AND p.kasa_adeti > 0
+        ");
+    }
     $st->execute($params);
     rm_accumulate($pivot, $record_ids, $st->fetchAll(), 'kasa');
 }
 
 if ($f_mtype === '' || $f_mtype === 'palet') {
-    $st = $pdo->prepare("
-        SELECT r.id AS record_id, r.tarih, p.palet_tipi_id AS material_id,
-               COALESCE(pt.name, '') AS material_name, 1 AS qty
-        FROM loading_pallets p
-        JOIN loading_records r ON r.id = p.loading_record_id
-        LEFT JOIN material_definitions pt ON pt.id = p.palet_tipi_id
-        WHERE $where_sql AND p.palet_tipi_id IS NOT NULL
-    ");
+    if ($_rm_lp_stok) {
+        $st = $pdo->prepare("
+            SELECT r.id AS record_id, r.tarih,
+                   p.palet_stok_id AS stok_kart_id,
+                   CASE WHEN p.palet_stok_id IS NOT NULL THEN NULL ELSE p.palet_tipi_id END AS material_id,
+                   COALESCE(sk.ad, pt.name, '') AS material_name, 1 AS qty
+            FROM loading_pallets p
+            JOIN loading_records r ON r.id = p.loading_record_id
+            LEFT JOIN stok_kartlar sk ON sk.id = p.palet_stok_id
+            LEFT JOIN material_definitions pt ON pt.id = p.palet_tipi_id
+            WHERE $where_sql AND (p.palet_stok_id IS NOT NULL OR p.palet_tipi_id IS NOT NULL)
+        ");
+    } else {
+        $st = $pdo->prepare("
+            SELECT r.id AS record_id, r.tarih, p.palet_tipi_id AS material_id,
+                   COALESCE(pt.name, '') AS material_name, 1 AS qty
+            FROM loading_pallets p
+            JOIN loading_records r ON r.id = p.loading_record_id
+            LEFT JOIN material_definitions pt ON pt.id = p.palet_tipi_id
+            WHERE $where_sql AND p.palet_tipi_id IS NOT NULL
+        ");
+    }
     $st->execute($params);
     rm_accumulate($pivot, $record_ids, $st->fetchAll(), 'palet');
 }
 
 if ($f_mtype === '' || $f_mtype === 'ek') {
-    $st = $pdo->prepare("
-        SELECT r.id AS record_id, r.tarih, pm.material_id,
-               COALESCE(md.name, '') AS mat_name, COALESCE(md.type, '') AS mat_type,
-               pm.quantity, p.kasa_adeti
-        FROM pallet_materials pm
-        JOIN loading_pallets p ON p.id = pm.loading_pallet_id
-        JOIN loading_records r ON r.id = p.loading_record_id
-        LEFT JOIN material_definitions md ON md.id = pm.material_id
-        WHERE $where_sql AND pm.quantity > 0
-    ");
+    if ($_rm_pm_stok) {
+        $st = $pdo->prepare("
+            SELECT r.id AS record_id, r.tarih,
+                   pm.stok_kart_id, pm.material_id,
+                   COALESCE(sk.ad, md.name, '') AS mat_name, COALESCE(md.type, '') AS mat_type,
+                   pm.quantity, p.kasa_adeti
+            FROM pallet_materials pm
+            JOIN loading_pallets p ON p.id = pm.loading_pallet_id
+            JOIN loading_records r ON r.id = p.loading_record_id
+            LEFT JOIN stok_kartlar sk ON sk.id = pm.stok_kart_id
+            LEFT JOIN material_definitions md ON md.id = pm.material_id
+            WHERE $where_sql AND pm.quantity > 0
+        ");
+    } else {
+        $st = $pdo->prepare("
+            SELECT r.id AS record_id, r.tarih, NULL AS stok_kart_id, pm.material_id,
+                   COALESCE(md.name, '') AS mat_name, COALESCE(md.type, '') AS mat_type,
+                   pm.quantity, p.kasa_adeti
+            FROM pallet_materials pm
+            JOIN loading_pallets p ON p.id = pm.loading_pallet_id
+            JOIN loading_records r ON r.id = p.loading_record_id
+            LEFT JOIN material_definitions md ON md.id = pm.material_id
+            WHERE $where_sql AND pm.quantity > 0
+        ");
+    }
     $st->execute($params);
     $ek_rows = [];
     foreach ($st->fetchAll() as $row) {
@@ -169,6 +223,7 @@ if ($f_mtype === '' || $f_mtype === 'ek') {
         if ($eff <= 0) continue;
         $ek_rows[] = [
             'record_id' => $row['record_id'], 'tarih' => $row['tarih'],
+            'stok_kart_id' => $row['stok_kart_id'],
             'material_id' => $row['material_id'], 'material_name' => $row['mat_name'], 'qty' => $eff,
         ];
     }
@@ -281,15 +336,14 @@ if ($is_csv) {
 
 // ── XLSX export — TEK dosya, İKİ sayfa ──────────────────────
 // Sayfa 1: Malzeme Kullanımı (bu raporun pivotu, ekrandakiyle birebir)
-// Sayfa 2: Stok Özeti (malzeme_stok.php'deki "Özet CSV" ile aynı veri)
+// Sayfa 2: Stok Özeti (yeni Stok Kartları defteri — stok_kartlar + stok_hareketler)
 //
 // FİLTRE UYUMU — dikkat: iki raporun filtre kümeleri AYNI DEĞİLDİR.
 //   • Kullanım raporu tarih aralıklıdır; stok özeti GÜNCEL durumu gösterir
 //     (tarihi yoktur), bu yüzden tarih filtresi 2. sayfaya UYGULANAMAZ.
 //   • Firma / ürün sahibi / ürün filtreleri stokla ilgisizdir (stok malzeme
 //     bazlıdır, yükleme bazlı değil) → uygulanmaz.
-//   • Malzeme türü kümeleri farklıdır (rapor: kasa/palet/ek grubu — stok:
-//     kasa_cinsi/palet_tipi/... tipi) → eşleme zorlanmaz, uygulanmaz.
+//   • Malzeme türü kümeleri farklıdır → eşleme zorlanmaz, uygulanmaz.
 //   • DEPO her ikisinde de aynı anlamdadır → TEK ortak filtre olarak uygulanır.
 // Bu sınır 2. sayfanın başlığında kullanıcıya da yazılır ki rakamlar
 // karşılaştırılırken yanlış varsayım yapılmasın.
@@ -298,11 +352,10 @@ if ($is_xlsx) {
     $autoload = __DIR__ . '/vendor/autoload.php';
     if (!is_file($autoload)) { http_response_code(500); die('Excel motoru (PhpSpreadsheet) bulunamadı.'); }
     require_once $autoload;
-    require_once __DIR__ . '/config/material_stock_helpers.php';
 
     // Stok sayfası AYRI bir yetki ister; yalnız 'reports.export' olan bir
-    // kullanıcı stok verisini görmemeli (bkz. rol matrisi: stok.read).
-    $xlsx_stok_ekle = can('stok.read');
+    // kullanıcı stok verisini görmemeli (Stok Kartları okuma veya stok.read).
+    $xlsx_stok_ekle = $_rm_stok_hazir && (can('stok.read') || (function_exists('stok_can') && stok_can('read')));
 
     audit_log_event('export', 'reports', null, null, [
         'report'    => 'malzeme_kullanim_xlsx',
@@ -404,24 +457,17 @@ if ($is_xlsx) {
     $sh1->setAutoFilter('A4:' . $son1 . '4');
     $genislik_ayarla($sh1, $son1);
 
-    // ── SAYFA 2: Stok Özeti ─────────────────────────────────
+    // ── SAYFA 2: Stok Özeti (Stok Kartları defterinden) ─────
     if ($xlsx_stok_ekle) {
         // Depo dışındaki filtreler bilinçli olarak uygulanmaz (bkz. yukarıdaki not).
-        $stok_rows = get_material_stock_summary($pdo, []);
-        $stok_rows = ms_filter_summary_rows($stok_rows, ['depo' => $f_depo]);
-        // malzeme_stok.php varsayılanıyla aynı: hiç hareketi olmayan satırlar gizli.
-        $stok_rows = array_values(array_filter($stok_rows,
-            fn($x) => (float)$x['total_giris'] > 0 || (float)$x['total_cikis'] > 0));
-
-        $ms_types      = ms_material_types();
-        $ms_cat_labels = ms_cat_labels();
+        $stok_rows = yukleme_stok_malzeme_ozeti($pdo, $f_depo, false);
 
         $sh2 = $ss->createSheet();
         $sh2->setTitle('Stok Özeti');
-        $sh2->setCellValue('A1', 'Malzeme Stok Özeti (güncel durum)');
+        $sh2->setCellValue('A1', 'Stok Kartları — Malzeme Stok Özeti (güncel durum)');
         $sh2->getStyle('A1')->getFont()->setBold(true)->setSize(14);
         // Kullanıcı iki sayfayı karşılaştırırken yanlış varsayım yapmasın:
-        $sh2->setCellValue('A2', 'Bu sayfa GÜNCEL stok durumudur; kullanım sayfasındaki tarih aralığından '
+        $sh2->setCellValue('A2', 'Bu sayfa Stok Kartları GÜNCEL malzeme bakiyesidir; kullanım sayfasındaki tarih aralığından '
             . 'bağımsızdır. Ortak filtre yalnızca depodur — Depo: '
             . ($f_depo !== '' ? $f_depo : 'Tümü'));
         $sh2->getStyle('A2')->getFont()->setItalic(true)->getColor()->setARGB('FF666666');
@@ -430,19 +476,19 @@ if ($is_xlsx) {
 
         $r2 = 5;
         foreach ($stok_rows as $x) {
-            $tam = ms_is_integer_unit((string)$x['unit']);
-            $sh2->setCellValue('A' . $r2, $ms_cat_labels[$x['category']] ?? $x['category']);
-            $sh2->setCellValue('B' . $r2, $ms_types[$x['material_type']] ?? $x['material_type']);
+            $tam = stok_birim_tam_mi((string)$x['unit']);
+            $sh2->setCellValue('A' . $r2, $x['category']);
+            $sh2->setCellValue('B' . $r2, $x['material_type']);
             $sh2->setCellValue('C' . $r2, $x['material_name']);
             $sh2->setCellValue('D' . $r2, $x['depo'] !== '' ? $x['depo'] : 'Depo Boş');
-            // SAYI olarak yazılır (CSV'de "1.234,567" metniydi) — Excel'de toplanabilsin.
+            // SAYI olarak yazılır — Excel'de toplanabilsin.
             $sh2->setCellValue('E' . $r2, (float)$x['total_giris']);
             $sh2->setCellValue('F' . $r2, (float)$x['total_cikis']);
             $sh2->setCellValue('G' . $r2, (float)$x['kalan']);
             $sh2->setCellValue('H' . $r2, $x['unit']);
             $sh2->getStyle('E' . $r2 . ':G' . $r2)->getNumberFormat()
                 ->setFormatCode($tam ? '#,##0' : '#,##0.000');
-            // Negatif kalan dikkat çeksin (stok sayfasındaki uyarı bandıyla aynı anlam)
+            // Negatif kalan dikkat çeksin
             if ((float)$x['kalan'] < 0) {
                 $sh2->getStyle('G' . $r2)->getFont()->setBold(true)->getColor()->setARGB('FFC0392B');
             }

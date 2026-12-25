@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/palet_fisleri_sutun_ilk_smoke.php — v716: kayıtlı sütun düzeni sunucuda uygulanır (config/kullanici_tercih.php yardımcıları)
+// scripts/palet_fisleri_sutun_ilk_smoke.php — v718: kayıtlı sütun düzeni sunucuda uygulanır (config/kullanici_tercih.php yardımcıları)
 //   php scripts/palet_fisleri_sutun_ilk_smoke.php   → çıkış 0 = geçti. Tarayıcı karşılığı: palet_fisleri_sutun_ilk_smoke.js
 // =========================================================
 declare(strict_types=1);

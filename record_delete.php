@@ -55,10 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if (sebo_py_fis(db(), $id) !== null) sebo_py_vazgec(db(), $id, (int)($auth_user['id'] ?? 0));   // v706: kuyruktaki iş kalkar; yazılmaktaysa silinmez
 
-        // Malzeme stok hareketlerini önce temizle (FK CASCADE kapsamı dışında)
-        db()->prepare(
-            "DELETE FROM material_stock_movements WHERE source_type='loading' AND source_id=?"
-        )->execute([$id]);
+        // v717: Bağlı Stok Kartları sarf çıkış fişlerini iptal et (eski material_stock_movements kaldırıldı)
+        require_once __DIR__ . '/config/yukleme_stok_kopru.php';
+        yukleme_stok_iptal(db(), $id, (int)($auth_user['id'] ?? 0), 'YÜKLEME KAYDI SİLİNDİ');
         db()->prepare("DELETE FROM loading_records WHERE id=:id")->execute([':id' => $id]);
         // v693: silinen boş araç yükleme fişinin işaret satırı ve kalmış bağ satırları da kalkar (aynı numara yeni kayda geçmesin).
         if (yy_hazir(db())) {

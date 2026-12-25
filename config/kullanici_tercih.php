@@ -92,7 +92,7 @@ function kt_oku(PDO $pdo, int $uid, string $anahtar): ?array
 }
 
 /**
- * v716: kayıtlı tablo tercihini sayfada VAR OLAN sütunlara uygular (assets/palet-fisleri.js siraUygula/gizli ile aynı kural).
+ * v718: kayıtlı tablo tercihini sayfada VAR OLAN sütunlara uygular (assets/palet-fisleri.js siraUygula/gizli ile aynı kural).
  * Kayıtlı sıra önce gelir, sonradan eklenen sütunlar sona varsayılan sırasıyla konur; hepsi gizliyse hiçbiri gizlenmez.
  * @param list<string> $mevcut @return array{sira:list<string>,gizli:list<string>,genislik:array<string,int>}
  */
@@ -108,7 +108,7 @@ function kt_tablo_duzen(array $mevcut, ?array $tercih): array
 }
 
 /**
- * v716: hazır tablo satırlarının hücrelerini (<td|th data-col="…">) verilen sıraya dizer; hücrelerin kendisi değişmez.
+ * v718: hazır tablo satırlarının hücrelerini (<td|th data-col="…">) verilen sıraya dizer; hücrelerin kendisi değişmez.
  * Tek bir satır bile beklenen sütunlara uymazsa null döner (başlık ile gövde kaymasın diye çağıran hiçbirini değiştirmez).
  * @param list<string> $mevcut HTML'deki sıra @param list<string> $sira istenen sıra
  */
@@ -138,7 +138,7 @@ function kt_satir_sirala(string $html, string $etiket, array $mevcut, array $sir
 }
 
 /**
- * v716: sütun genişliklerini satırlar okunmadan önce ayarlayan betik; </thead> etiketinin hemen ardına basılır.
+ * v718: sütun genişliklerini satırlar okunmadan önce ayarlayan betik; </thead> etiketinin hemen ardına basılır.
  * Kayıtlı genişlik aynen, kaydı olmayan sütun varsayılanla ve boş alanı dolduracak ölçekte gelir (JS'teki varsayilanGenislikler/genislikUygula aynası).
  */
 function kt_genislik_betigi(string $tabloId, array $duzen, array $varsayilan): string

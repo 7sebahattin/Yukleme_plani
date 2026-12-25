@@ -123,7 +123,7 @@ let bag_ctx = {};
 const r1 = (n) => Math.round(n * 10) / 10;
 // Anahtar → tam ad (aria-label) — "Diğer" aktifken aria-label'da geçer
 const SAYFA_ADI = { records: 'Yükleme Planı', cikma: 'Paletleme', beyan: 'Beyanlar', kantar: 'Mal Kabul', hks: 'Hal Bildirimi',
-    rapor: 'Eski Raporlar', mstok: 'Malzeme Stok', hesap: 'Hesap', siparis: 'OGL Siparişler', ptak: 'Personel Takibi',
+    rapor: 'Eski Raporlar', hesap: 'Hesap', siparis: 'OGL Siparişler', ptak: 'Personel Takibi',
     itak: 'İşçi Takip', users: 'Kullanıcılar', roles: 'Roller', audit: 'İşlem Geçmişi', backup: 'Veritabanı Yedekleri' };
 
 // Göreli href'i uygulama köküne göre yola çevir (base_url '../' dahil)
@@ -790,9 +790,9 @@ function guvenliAlanKurallari(barSel) {
         ['hesap 1 ≤ beyan 1×1,25+0,5 → girmez', { hks: 3, ptak: 3, rapor: 3, beyan: 1, hesap: 1 }, ['hks', 'ptak', 'rapor', 'beyan']],
         // Eşik tam 1,25 çarpanına duyarlı: 3 > 2×1,25+0,5 (=3) DEĞİL; çarpan 1 olsaydı girerdi
         ['hesap 3 ≤ beyan 2×1,25+0,5 = 3 → girmez (sınır)', { hks: 4, ptak: 4, rapor: 4, beyan: 2, hesap: 3 }, ['hks', 'ptak', 'rapor', 'beyan']],
-        // mstok en zayıfın (rapor, eşit puanda en düşük öncelik) yerine, hesap sonraki en zayıfın (ptak) yerine girer;
+        // siparis en zayıfın (rapor, eşit puanda en düşük öncelik) yerine, hesap sonraki en zayıfın (ptak) yerine girer;
         // hks + beyan YERİNİ korur.
-        ['çok kullanılanlar en zayıfların yerine girer, kalanlar yerini korur', { beyan: 6, mstok: 5, hesap: 4 }, ['hks', 'hesap', 'mstok', 'beyan']],
+        ['çok kullanılanlar en zayıfların yerine girer, kalanlar yerini korur', { beyan: 6, siparis: 5, hesap: 4 }, ['hks', 'hesap', 'siparis', 'beyan']],
     ]) {
         const k = sayfaBul('operator', 'home'); bag_ctx = { profil: 'operator', sayfa: 'home', w: 390 };
         const { ctx, page } = await ac(k, { w: 390, h: 844 }, { tohum: tohum(ziyaret(sayilar)) });
@@ -943,13 +943,13 @@ function guvenliAlanKurallari(barSel) {
             c ? `path ${c.path}, sameSite ${c.sameSite}, ${r1(gun)} gün` : 'çerez yok');
         await page.click(TASARIM.moreSel); await page.waitForTimeout(350);
         await page.click('#bnPinBtn');
-        await page.click('#bnSheet details.bn-grup[data-sb-grup="stok"] > summary'); await page.waitForTimeout(120);   // Malzeme Stok "Stok" grubunda (Hesap'ın grubu o sayfada zaten açık)
-        await page.click('.bn-tile[data-nav="mstok"] .go'); await page.waitForTimeout(80);
+        await page.click('#bnSheet details.bn-grup[data-sb-grup="siparis"] > summary'); await page.waitForTimeout(120);   // Beyanlar "Sipariş" grubunda (Hesap'ın grubu o sayfada zaten açık)
+        await page.click('.bn-tile[data-nav="beyan"] .go'); await page.waitForTimeout(80);
         c = (await ctx.cookies(KOK)).find(x => x.name === 'asya_nav');
         const d2 = c ? decodeURIComponent(c.value) : null;
-        // mstok sabitlenince en zayıf SABİTSİZ slot (rapor — puan 0, öncelik en düşük) çıkar;
+        // beyan sabitlenince en zayıf SABİTSİZ slot (rapor — puan 0, öncelik en düşük) çıkar;
         // ziyaret edilen hesap kalır.
-        ok('B', bag, 'sabitlemek çereze anında yansır (p:mstok, mstok önde)', d2 === 'u:1;s:mstok,hks,ptak,hesap;p:mstok', `çerez "${d2}"`);
+        ok('B', bag, 'sabitlemek çereze anında yansır (p:beyan, beyan önde)', d2 === 'u:1;s:beyan,hks,ptak,hesap;p:beyan', `çerez "${d2}"`);
         ok('A', bag, 'konsol hatası yok', hatalar.length === 0, hatalar.join(' || '));
         await ctx.close();
     }

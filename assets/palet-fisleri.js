@@ -1113,7 +1113,7 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     const TERCIH_ANAHTAR = 'palet_fisleri.tablo';
     const YEREL_ANAHTAR = 'asya.palet-fisleri.tablo.v2';
     const tercihSunucu = !!window.PALET_FISLERI?.tercihSunucu;
-    const VARSAYILAN_GEN = window.PALET_FISLERI?.varsayilanGen || {};   // v716: tek kaynak palet_fisleri.php; ilk çizim de aynı değerleri kullanır
+    const VARSAYILAN_GEN = window.PALET_FISLERI?.varsayilanGen || {};   // v718: tek kaynak palet_fisleri.php; ilk çizim de aynı değerleri kullanır
     const headers = table.tHead.rows[0];
     let tercih = { genislik: {}, sira: [], gizli: [] };
     (function tercihYukle() {
@@ -1201,7 +1201,7 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     // ── Sütun görünürlüğü: başlığa çift tık → Sütunlar penceresi (aç/kapa, kullanıcı bazlı kayıt) ──
     const sutunDialog = document.getElementById('pfSutunDialog');
     const sutunListe = document.getElementById('pfSutunListe');
-    const gizliStil = document.getElementById('pfGizliStil') || document.head.appendChild(document.createElement('style'));   // v716: sunucunun ilk çizimde bastığı stil sürdürülür
+    const gizliStil = document.getElementById('pfGizliStil') || document.head.appendChild(document.createElement('style'));   // v718: sunucunun ilk çizimde bastığı stil sürdürülür
     function gizliUygula() {
         gizliStil.textContent = Array.from(gizli).map(c => `#pfTable [data-col="${c}"]{display:none}`).join('');
         genislikUygula();

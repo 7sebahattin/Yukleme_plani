@@ -293,18 +293,50 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
  */
 function ypsf_yaz(PDO $pdo, array $satirlar): array
 {
+    require_once __DIR__ . '/yukleme_stok_kopru.php';
+    $stokKolonVar = yukleme_stok_sarf_kolon_var($pdo);
+    $adEsle = [];
+    if ($stokKolonVar) {
+        $tumMid = [];
+        foreach ($satirlar as $s) {
+            if (empty($s['degisti'])) continue;
+            foreach ($s['materials'] as $m) $tumMid[] = (int)($m['material_id'] ?? 0);
+        }
+        $adEsle = yukleme_stok_material_id_esle($pdo, $tumMid);
+    }
+
     $upd = $pdo->prepare('UPDATE loading_pallets SET kasa_adeti = ?, brut_kg = ?, dara_kg = ?, net_kg = ?, kasa_stok_id = ?, palet_stok_id = ?,
         kasa_cinsi_id = CASE WHEN ? IS NULL THEN kasa_cinsi_id ELSE NULL END, palet_tipi_id = CASE WHEN ? IS NULL THEN palet_tipi_id ELSE NULL END,
         urun_cinsi = ?, urun_cesidi = ?, size = ?, depo = ?, islendi = ? WHERE id = ?');
+    $mevcutSt = $stokKolonVar
+        ? $pdo->prepare('SELECT material_id, stok_kart_id FROM pallet_materials WHERE loading_pallet_id = ? AND stok_kart_id IS NOT NULL')
+        : null;
     $del = $pdo->prepare('DELETE FROM pallet_materials WHERE loading_pallet_id = ?');
-    $ins = $pdo->prepare('INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg) VALUES (?, ?, ?, ?)');
+    $ins = $stokKolonVar
+        ? $pdo->prepare('INSERT INTO pallet_materials (loading_pallet_id, material_id, stok_kart_id, quantity, total_dara_kg) VALUES (?, ?, ?, ?, ?)')
+        : $pdo->prepare('INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg) VALUES (?, ?, ?, ?)');
     $kayitlar = [];
     foreach ($satirlar as $s) {
         if (empty($s['degisti'])) continue;
         $upd->execute([$s['kasa_adeti'], $s['brut_kg'], $s['dara_kg'], $s['net_kg'], $s['kasa_stok_id'], $s['palet_stok_id'], $s['kasa_stok_id'], $s['palet_stok_id'],
             $s['urun_cinsi'], $s['urun_cesidi'], $s['size'], $s['depo'], $s['islendi'], $s['id']]);
+        $eskiStok = [];
+        if ($mevcutSt !== null) {
+            $mevcutSt->execute([$s['id']]);
+            foreach ($mevcutSt->fetchAll(PDO::FETCH_ASSOC) as $em) {
+                $eskiStok[(int)$em['material_id']] = (int)$em['stok_kart_id'];
+            }
+        }
         $del->execute([$s['id']]);
-        foreach ($s['materials'] as $m) $ins->execute([$s['id'], $m['material_id'], $m['quantity'], $m['total_dara_kg']]);
+        foreach ($s['materials'] as $m) {
+            if ($stokKolonVar) {
+                $mid = (int)$m['material_id'];
+                $skId = $eskiStok[$mid] ?? ($adEsle[$mid] ?? null);
+                $ins->execute([$s['id'], $mid, $skId, $m['quantity'], $m['total_dara_kg']]);
+            } else {
+                $ins->execute([$s['id'], $m['material_id'], $m['quantity'], $m['total_dara_kg']]);
+            }
+        }
         $kayitlar[$s['loading_record_id']] = true;
     }
     return array_map('intval', array_keys($kayitlar));

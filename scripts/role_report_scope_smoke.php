@@ -14,15 +14,21 @@ foreach (['depo_sql_records','depo_sql_column','depo_sql_in','depo_sql_records_i
 $testDb=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 function db(): PDO { global $testDb; return $testDb; }
 $testDb->exec("CREATE TABLE loading_records(id INTEGER PRIMARY KEY,type TEXT,tarih TEXT,firma TEXT,urun TEXT,bolge TEXT);
-CREATE TABLE loading_pallets(id INTEGER PRIMARY KEY,loading_record_id INTEGER,depo TEXT,kasa_adeti INTEGER,brut_kg REAL,dara_kg REAL,net_kg REAL);
+CREATE TABLE loading_pallets(id INTEGER PRIMARY KEY,loading_record_id INTEGER,depo TEXT,kasa_adeti INTEGER,brut_kg REAL,dara_kg REAL,net_kg REAL,kasa_stok_id INTEGER NULL,palet_stok_id INTEGER NULL);
 CREATE TABLE material_definitions(id INTEGER PRIMARY KEY,type TEXT,name TEXT,unit_dara_kg REAL,is_active INTEGER);
-CREATE TABLE pallet_materials(id INTEGER PRIMARY KEY,loading_pallet_id INTEGER,material_id INTEGER,quantity REAL,total_dara_kg REAL);
-CREATE TABLE material_stock_movements(material_id INTEGER,movement_type TEXT,quantity REAL,depo TEXT);
+CREATE TABLE pallet_materials(id INTEGER PRIMARY KEY,loading_pallet_id INTEGER,material_id INTEGER,stok_kart_id INTEGER NULL,quantity REAL,total_dara_kg REAL);
+CREATE TABLE stok_tanimlar(id INTEGER PRIMARY KEY,tur TEXT,ad TEXT,kod TEXT,sira INTEGER DEFAULT 0,aktif INTEGER DEFAULT 1);
+CREATE TABLE stok_kartlar(id INTEGER PRIMARY KEY,kod TEXT,ad TEXT,tip TEXT,grup_id INTEGER,ana_birim TEXT,aktif INTEGER DEFAULT 1,ambalaj_tip_id INTEGER NULL,birim_dara_kg REAL NULL);
+CREATE TABLE stok_fisler(id INTEGER PRIMARY KEY,tur TEXT,durum TEXT DEFAULT 'gecerli');
+CREATE TABLE stok_hareketler(id INTEGER PRIMARY KEY,fis_id INTEGER,kart_id INTEGER,depo TEXT,miktar REAL);
 INSERT INTO loading_records VALUES(1,'yukleme','2026-01-01','A FIRM','A PRODUCT','A REGION'),(2,'yukleme','2026-01-01','B FIRM','B PRODUCT','B REGION'),(3,'yukleme','2026-01-01','MIXED FIRM','MIXED PRODUCT','MIXED REGION'),(4,'yukleme','2026-01-01','EMPTY FIRM','EMPTY PRODUCT','EMPTY REGION');
-INSERT INTO loading_pallets VALUES(1,1,'A',10,10,0,10),(2,2,'B',1000,1000,0,1000),(3,3,'A',100,100,0,100),(4,3,'B',200,200,0,200),(5,4,'',500,500,0,500);
+INSERT INTO loading_pallets VALUES(1,1,'A',10,10,0,10,NULL,NULL),(2,2,'B',1000,1000,0,1000,NULL,NULL),(3,3,'A',100,100,0,100,NULL,NULL),(4,3,'B',200,200,0,200,NULL,NULL),(5,4,'',500,500,0,500,NULL,NULL);
 INSERT INTO material_definitions VALUES(1,'kasa','TEST MATERIAL',1,1);
-INSERT INTO pallet_materials VALUES(1,1,1,10,10),(2,2,1,1000,1000),(3,3,1,100,100),(4,5,1,500,500);
-INSERT INTO material_stock_movements VALUES(1,'giris',20,'A'),(1,'giris',2000,'B'),(1,'giris',500,''),(1,'sevk',3,'A'),(1,'sevk',300,'B');");
+INSERT INTO stok_tanimlar VALUES(1,'grup','GENEL',NULL,0,1),(2,'ambalaj_tip','KASA','kasa',0,1);
+INSERT INTO stok_kartlar VALUES(1,'STK-001','TEST MATERIAL','malzeme',1,'adet',1,2,1.0);
+INSERT INTO pallet_materials VALUES(1,1,1,1,10,10),(2,2,1,1,1000,1000),(3,3,1,1,100,100),(4,5,1,1,500,500);
+INSERT INTO stok_fisler VALUES(1,'giris','gecerli'),(2,'cikis','gecerli'),(3,'cikis','iptal');
+INSERT INTO stok_hareketler VALUES(1,1,1,'A',20),(2,1,1,'B',2000),(3,1,1,'',500),(4,2,1,'A',-3),(5,2,1,'B',-300),(6,3,1,'A',-99);");
 $checks=0;
 function report_ok(bool $ok,string $message):void{global $checks;$checks++;if(!$ok)throw new RuntimeException($message);}
 $source=file_get_contents($root.'/reports.php');

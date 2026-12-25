@@ -127,12 +127,12 @@ $PROFILLER = [
         'perms' => ['attendance.foremen','attendance.worker_cards','attendance.daily_scan','attendance.daily_reports'],
     ],
     'dort_sayfa' => [
-        // Tam 4 aday sayfa (rapor, beyan, mstok, hesap — v558: eski records/cikma/kantar artık aday DEĞİL): 390px ve üstünde
+        // Tam 4 aday sayfa (hks, rapor, beyan, hesap — v558: eski records/cikma/kantar; v717: mstok kaldırıldı): 390px ve üstünde
         // 4 slot → "Diğer" GEREKSİZ; 390 altında 4. slot (hesap) gizlenir → "Diğer" (yalnız dar ekranda) o sayfayı taşır.
         // records.read/kantar.read bilerek durur: eski sayfalar açılabilir ama menüde HİÇBİR girişi yoktur.
         'ad' => 'Özel rol: tam 4 aday sayfa', 'admin' => false, 'depo' => 'KARAMAN CİHAT',
         'rol' => ['slug' => 'dort', 'label' => 'Dört Sayfa'],
-        'perms' => ['dashboard.read','records.read','kantar.read','reports.read','beyan.read','stok.read','hesap.read'],
+        'perms' => ['dashboard.read','records.read','kantar.read','hks.access','reports.read','beyan.read','hesap.read'],
     ],
     'ozel_pdks' => [
         // Özel rol: YALNIZ kalıcı personel PDKS izinleri (attendance.*) —
@@ -237,7 +237,6 @@ $GATES = [
     'beyanlar.php'          => ['beyanlar.php', "if (!beyan_sayfa_erisimi()) forbidden();", fn() => can('beyan.read') || can('beyan.yukleme_bildir') || is_admin(), 'beyan_sayfa_erisimi() = beyan.read || beyan.yukleme_bildir || is_admin() (v498)'],
     'whatsapp_beyan_aktar.php' => ['whatsapp_beyan_aktar.php', "if (!whatsapp_sayfa_can()) forbidden();", fn() => is_admin() || can('beyan.read') || can('wa_dinleyici.read'), 'whatsapp_sayfa_can() = can_beyan(read) || wa_dinleyici_can(read) (v683: Veri Çek + Dinleyici tek sayfa)'],
     'kantar.php'            => ['kantar.php', "require_perm('kantar.read');", fn() => can('kantar.read'), 'kantar.read'],
-    'malzeme_stok.php'      => ['malzeme_stok.php', "require_perm('stok.read');", fn() => can('stok.read'), 'stok.read'],
     'stok.php'              => ['stok.php', "require_perm('stok.read');", fn() => can('stok.read'), 'stok.read'],
     'hesap.php'             => ['hesap.php', "require_hesap('read');", fn() => can('hesap.read') || is_admin(), 'hesap_can(read) = is_admin() || hesap.read'],
     'mail.php'              => ['mail.php', "require_mail('read');", fn() => can('mail.read') || can('mail.admin') || is_admin(), 'can_mail(read) = mail.read || mail.admin || is_admin()'],
@@ -260,7 +259,7 @@ $GATES = [
 $ANAHTAR_SAYFA = [
     'records' => 'records.php', 'cikma' => 'cikmalar.php', 'beyan' => 'beyanlar.php',
     'kantar' => 'kantar.php', 'hks' => 'halkayit/index.php', 'rapor' => 'reports.php', 'qcost' => 'hizli_maliyet.php',
-    'mstok' => 'malzeme_stok.php', 'hesap' => 'hesap.php', 'mail' => 'mail.php', 'siparis' => 'siparisler.php', 'frugro' => 'frugro_siparis.php', 'usip' => 'urun_siparis.php', 'ptak' => 'personel_takip.php', 'itak' => 'isci_takip.php',
+    'hesap' => 'hesap.php', 'mail' => 'mail.php', 'siparis' => 'siparisler.php', 'frugro' => 'frugro_siparis.php', 'usip' => 'urun_siparis.php', 'ptak' => 'personel_takip.php', 'itak' => 'isci_takip.php',
     'users' => 'users.php', 'roles' => 'roles.php',
     'audit' => 'audit.php', 'backup' => 'admin_db_backups.php',
 ];
@@ -268,7 +267,7 @@ $ANAHTAR_SAYFA = [
 $ADAY_DEGIL = ['records', 'cikma', 'kantar'];
 $ESKI_YENI_UYG = array_map(fn($x) => $x . '.php', nav_eski_esleri());
 // Soğuk başlangıç önceliği: Yüklemeler, Bildirim, Personel, Raporlar, sonra sidebar sırası
-$SOGUK = ['records', 'hks', 'ptak', 'rapor', 'siparis', 'frugro', 'usip', 'beyan', 'mail', 'cikma', 'kantar', 'qcost', 'mstok', 'hesap', 'itak', 'users', 'roles', 'audit', 'backup'];
+$SOGUK = ['records', 'hks', 'ptak', 'rapor', 'siparis', 'frugro', 'usip', 'beyan', 'mail', 'cikma', 'kantar', 'qcost', 'hesap', 'itak', 'users', 'roles', 'audit', 'backup'];
 foreach ($ANAHTAR_SAYFA as $k => $hedef) {
     if (!isset($GATES[$hedef])) { fwrite(STDERR, "Aday '$k' → $hedef kapı tablosunda YOK\n"); exit(1); }
 }
@@ -486,12 +485,12 @@ foreach ($PROFILLER as $pk => $pr) {
     if ($pk === 'operator') {
         // v558: ziyaret edilen sayfa Beyanlar (operatörde aday + soğuk 4. slot): çerez senaryoları artık eski kantar/records anahtarlarına dayanmaz.
         $senaryolar = [
-            'cerez_sahte'  => ['u:1;s:users,qcost,xyz,mstok,audit;p:qcost,roles,backup,home,more,../index', ['mstok', 'hks', 'ptak', 'rapor'], []],
-            'cerez_gecerli'=> ['u:1;s:beyan,mstok,rapor;p:hesap', ['hesap', 'beyan', 'mstok', 'rapor'], ['hesap']],
-            'cerez_baska'  => ['u:2;s:beyan,mstok,rapor;p:hesap', $soguk, []],
+            'cerez_sahte'  => ['u:1;s:users,qcost,xyz,hesap,audit;p:qcost,roles,backup,home,more,../index', ['hesap', 'hks', 'ptak', 'rapor'], []],
+            'cerez_gecerli'=> ['u:1;s:beyan,siparis,rapor;p:hesap', ['hesap', 'beyan', 'siparis', 'rapor'], ['hesap']],
+            'cerez_baska'  => ['u:2;s:beyan,siparis,rapor;p:hesap', $soguk, []],
             'cerez_bozuk'  => [str_repeat('s:beyan,', 60), $soguk, []],
-            // eski anahtarlar (records/cikma/kantar) çerezde olsa da sessizce atılır
-            'cerez_eski'   => ['u:1;s:records,kantar,cikma,mstok;p:kantar', ['mstok', 'hks', 'ptak', 'rapor'], []],
+            // eski anahtarlar (records/cikma/kantar/mstok) çerezde olsa da sessizce atılır
+            'cerez_eski'   => ['u:1;s:records,kantar,cikma,mstok,hesap;p:kantar,mstok', ['hesap', 'hks', 'ptak', 'rapor'], []],
         ];
         foreach ($senaryolar as $sen => [$cerez, $bekSlot, $bekSabit]) {
             $s = $SAYFALAR['beyanlar'];

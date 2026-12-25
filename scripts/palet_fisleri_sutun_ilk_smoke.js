@@ -1,5 +1,5 @@
 // =========================================================
-// scripts/palet_fisleri_sutun_ilk_smoke.js — v716: Palet Fişleri KAYITLI sütun düzeniyle açılır (tarayıcı; gerçek PHP + gerçek JS)
+// scripts/palet_fisleri_sutun_ilk_smoke.js — v718: Palet Fişleri KAYITLI sütun düzeniyle açılır (tarayıcı; gerçek PHP + gerçek JS)
 //   node scripts/palet_fisleri_sutun_ilk_smoke.js   → çıkış 0 = geçti (Playwright yoksa ATLANIR)
 // assets/palet-fisleri.js bekletilir ve o andaki (kullanıcının gördüğü ilk) tablo ölçülür; sonra betik çalıştırılıp yeniden ölçülür:
 // sütun sırası, yeri, genişliği ve gizliler AYNI olmalı. Senaryolar: tam kayıt · eksik kayıt (sonradan eklenen sütun) · kayıt yok · tablo kurulu değil.
