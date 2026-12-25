@@ -18,6 +18,9 @@ $src = str_replace("\r\n", "\n", file_get_contents(dirname(__DIR__) . '/config/a
 foreach (['depo_fold','depo_in_allowed','depot_visible_to_user','depo_sql_records','depo_sql_records_in','depo_sql_in','depo_sql_column'] as $name) {
     $a = strpos($src, 'function ' . $name . '('); $b = strpos($src, "\n}\n", $a);
     if ($a === false || $b === false) throw new RuntimeException('Missing helper');
+    // v720: işlev "if (!function_exists(...)) {" bloğundaysa blok BÜTÜN alınır (kapanış parantezi eşleşsin)
+    $kosul = "if (!function_exists('$name')) {\n    ";
+    if (substr($src, max(0, $a - strlen($kosul)), strlen($kosul)) === $kosul) $a -= strlen($kosul);
     eval(substr($src, $a, $b - $a + 3));
 }
 $checks = 0;

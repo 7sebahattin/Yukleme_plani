@@ -901,6 +901,26 @@ ob_start(); ?><?= $pf_total > count($rows) ? ' / ' . $pf_total : '' ?><?php if (
 $pf_satirlar_alt = (string)ob_get_clean();
 $pf_satirlar_canli = pf_canli_yanit($pf_satirlar, $pf_satirlar_alt);
 
+// v722: sayfa kullanıcının KAYITLI sütun düzeniyle gelir (sıra, genişlik, gizli); önce varsayılan görünüp sonra kaymaz.
+// Canlı yanıt ve izi yukarıda varsayılan sırayla üretildi, değişmez (istemci hücreleri data-col ile eşler).
+ob_start(); ?><tr>
+                <th data-col="belge_no" title="SEBO belge numarası. SEBO'ya henüz yazılmamış ya da eşleşmemiş fişte “bekliyor”.">Belge No</th><th data-col="sebo_ref">Ref</th><th data-col="tarih">Tarih</th><th data-col="parti_no">Parti No</th><th data-col="palet_adi">Palet Tipi</th><th data-col="plt_dara">Palet Darası</th><th data-col="firma">Firma</th><th data-col="urun">Ürün</th>
+                <th data-col="kasa_adi">Kasa Cinsi</th><th data-col="amb_dara">Kasa Darası</th><th data-col="kasa_adeti">Kasa Adeti</th><th data-col="brut_kg">Brüt KG</th><th data-col="dara_kg">Dara KG</th><th data-col="net_kg">Net KG</th>
+                <?php if ($has_mustahsil): ?><th data-col="mustahsil_ad">Müstahsil</th><?php endif; ?>
+                <th data-col="aciklama1">Açıklama-1</th><th data-col="aciklama2">Açıklama-2</th>
+                <th data-col="islem">İşlem</th><th data-col="islem_zaman">İşlem Tarihi</th><th data-col="kullanici">Kullanıcı</th><th data-col="sube">Depo</th><th data-col="trn_sube">Transfer Deposu</th><th data-col="yukleme_ref">Yükleme Ref</th>
+            </tr><?php
+$pf_baslik = (string)ob_get_clean();
+$pf_varsayilan_gen = ['sebo_ref' => 80, 'plt_dara' => 70, 'urun' => 160, 'amb_dara' => 70, 'trn_sube' => 120, 'yukleme_ref' => 80, 'belge_no' => 80, 'tarih' => 90, 'islem' => 100, 'islem_zaman' => 130, 'kullanici' => 130, 'sube' => 130, 'parti_no' => 130, 'palet_adi' => 150,
+    'firma' => 200, 'kasa_adi' => 130, 'kasa_adeti' => 70, 'brut_kg' => 80, 'dara_kg' => 70, 'net_kg' => 80, 'mustahsil_ad' => 150, 'aciklama1' => 150, 'aciklama2' => 150];
+$pf_tercih_sunucu = kt_hazir($pdo);
+$pf_tercih = $pf_tercih_sunucu ? kt_oku($pdo, (int)($auth_user['id'] ?? 0), 'palet_fisleri.tablo') : null;
+$pf_sutunlar = preg_match_all('/<th data-col="([a-z0-9_]+)"/', $pf_baslik, $pf_m) ? $pf_m[1] : [];
+$pf_duzen = kt_tablo_duzen($pf_sutunlar, $pf_tercih);
+$pf_baslik_sirali = kt_satir_sirala($pf_baslik, 'th', $pf_sutunlar, $pf_duzen['sira']);
+$pf_satirlar_sirali = kt_satir_sirala($pf_satirlar, 'td', $pf_sutunlar, $pf_duzen['sira']);
+if ($pf_baslik_sirali !== null && $pf_satirlar_sirali !== null) { $pf_baslik = $pf_baslik_sirali; $pf_satirlar = $pf_satirlar_sirali; }   // uymazsa sırayı eskisi gibi JS uygular
+
 render_header('Palet Fişleri');
 ?>
 <link rel="stylesheet" href="assets/palet-fisleri.css?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.css') ?>">
@@ -936,14 +956,9 @@ render_header('Palet Fişleri');
     </div>
     <div class="pf-foot"><span>T.Kayıt: <strong id="pfCount"><?= count($rows) ?></strong><span id="pfAlt"><?= $pf_satirlar_alt ?></span></span><span class="pf-filtreler" id="pfFiltreler" hidden></span><span class="pf-status" id="pfStatus" role="status" aria-live="polite"></span></div>
     <div class="pf-table-wrap" id="pfTableWrap" tabindex="0" aria-label="Palet fişleri tablosu">
+        <?php if ($pf_duzen['gizli']): ?><style id="pfGizliStil"><?= implode('', array_map(fn($c) => '#pfTable [data-col="' . $c . '"]{display:none}', $pf_duzen['gizli'])) ?></style><?php endif; ?>
         <table class="pf-table" id="pfTable">
-            <thead><tr>
-                <th data-col="belge_no" title="SEBO belge numarası. SEBO'ya henüz yazılmamış ya da eşleşmemiş fişte “bekliyor”.">Belge No</th><th data-col="sebo_ref">Ref</th><th data-col="tarih">Tarih</th><th data-col="parti_no">Parti No</th><th data-col="palet_adi">Palet Tipi</th><th data-col="plt_dara">Palet Darası</th><th data-col="firma">Firma</th><th data-col="urun">Ürün</th>
-                <th data-col="kasa_adi">Kasa Cinsi</th><th data-col="amb_dara">Kasa Darası</th><th data-col="kasa_adeti">Kasa Adeti</th><th data-col="brut_kg">Brüt KG</th><th data-col="dara_kg">Dara KG</th><th data-col="net_kg">Net KG</th>
-                <?php if ($has_mustahsil): ?><th data-col="mustahsil_ad">Müstahsil</th><?php endif; ?>
-                <th data-col="aciklama1">Açıklama-1</th><th data-col="aciklama2">Açıklama-2</th>
-                <th data-col="islem">İşlem</th><th data-col="islem_zaman">İşlem Tarihi</th><th data-col="kullanici">Kullanıcı</th><th data-col="sube">Depo</th><th data-col="trn_sube">Transfer Deposu</th><th data-col="yukleme_ref">Yükleme Ref</th>
-            </tr></thead>
+            <thead><?= $pf_baslik ?></thead><?= $pf_tercih_sunucu ? kt_genislik_betigi('pfTable', $pf_duzen, $pf_varsayilan_gen) : '' ?>
             <tbody id="pfBody">
             <?= $pf_satirlar ?>
             </tbody>
@@ -1096,7 +1111,7 @@ render_header('Palet Fişleri');
     <div class="pf-dialog-head"><div><h2 id="pfOzetBaslik">Parti</h2><p id="pfOzetAlt">Partinin paletleri. Bir satıra tıklarsanız listede o palete gidilir.</p></div><button type="button" class="pf-close" id="pfOzetKapat" aria-label="Kapat">×</button></div>
     <div class="pf-ozet-gov"><table class="pf-ozet-tablo" id="pfOzetTablo"><thead><tr></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
 </dialog>
-<script>window.PALET_FISLERI = <?= json_encode(['listeler' => $pf_listeler, 'sonrakiBelge' => $pf_sonraki_belge, 'mustahsilAktif' => $mustahsil_aktif, 'tercihSunucu' => kt_hazir($pdo), 'tercih' => kt_oku($pdo, (int)($auth_user['id'] ?? 0), 'palet_fisleri.tablo'), 'baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen, 'ambalajAktif' => $ambalaj_aktif, 'ambalajTip' => ['palet' => palet_fisleri_ambalaj_tip_id($pdo, 'palet'), 'kasa' => palet_fisleri_ambalaj_tip_id($pdo, 'kasa')], 'firmaUzak' => $pf_firma_uzak, 'mustahsilTip' => palet_fisleri_mustahsil_tipi($pdo)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script>window.PALET_FISLERI = <?= json_encode(['listeler' => $pf_listeler, 'sonrakiBelge' => $pf_sonraki_belge, 'mustahsilAktif' => $mustahsil_aktif, 'tercihSunucu' => $pf_tercih_sunucu, 'tercih' => $pf_tercih, 'varsayilanGen' => $pf_varsayilan_gen, 'baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen, 'ambalajAktif' => $ambalaj_aktif, 'ambalajTip' => ['palet' => palet_fisleri_ambalaj_tip_id($pdo, 'palet'), 'kasa' => palet_fisleri_ambalaj_tip_id($pdo, 'kasa')], 'firmaUzak' => $pf_firma_uzak, 'mustahsilTip' => palet_fisleri_mustahsil_tipi($pdo)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <script src="assets/canli-liste.js?v=<?= (int)@filemtime(__DIR__ . '/assets/canli-liste.js') ?>" defer></script>
 <script src="assets/palet-fisleri.js?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.js') ?>" defer></script>
 <?php

@@ -796,14 +796,13 @@ function user_allowed_depots(?int $user_id = null): ?array {
 // (liste sorguları) ile tekil sayfa PHP kontrollerini tutarlı kılar.
 // "KARAMAN CİHAT" == "Karaman Cihat" eşleşir.
 if (!function_exists('depo_fold')) {
-// İşlev sarmalayıcının içinde girintisiz durur: testler bunu "function … \n}\n" aralığıyla ayıklar.
-function depo_fold(string $s): string {
-    $s = strtr($s, [
-        'İ'=>'i','I'=>'i','Ş'=>'s','Ğ'=>'g','Ü'=>'u','Ö'=>'o','Ç'=>'c',
-        'ı'=>'i','ş'=>'s','ğ'=>'g','ü'=>'u','ö'=>'o','ç'=>'c',
-    ]);
-    return mb_strtolower(trim($s), 'UTF-8');
-}
+    function depo_fold(string $s): string {
+        $s = strtr($s, [
+            'İ'=>'i','I'=>'i','Ş'=>'s','Ğ'=>'g','Ü'=>'u','Ö'=>'o','Ç'=>'c',
+            'ı'=>'i','ş'=>'s','ğ'=>'g','ü'=>'u','ö'=>'o','ç'=>'c',
+        ]);
+        return mb_strtolower(trim($s), 'UTF-8');
+    }
 }
 
 // Bir depo, verilen izinli depo listesinde var mı? (TR-duyarsız)
