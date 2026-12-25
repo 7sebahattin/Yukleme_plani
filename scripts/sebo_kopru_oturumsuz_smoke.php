@@ -159,5 +159,42 @@ ok('yukleme_stok_iptal oturumsuz SARF çıkış fişini iptal etti',
     count($ir['iptal']) === 1,
     json_encode($ir, JSON_UNESCAPED_UNICODE));
 
+echo "\n=== 5. SEBO → Kasa Fişleri (oturumsuz: kasa_gorunur current_user() hatası yok) ===\n";
+$GLOBALS['_kasa_ddl_calistir'] = $ddlHook;
+kasa_migrate($pdo);
+stok_giris_sebo_migrate($pdo);
+$ks = kasa_kart_kaydet($pdo, ['kod' => 'KS-001', 'ad' => 'MERKEZ TL KASA', 'tur' => 'nakit', 'para_birimi' => 'TRY', 'depo' => ''], 1);
+ok('kasa kartı oluşturuldu', !empty($ks['ok']), json_encode($ks, JSON_UNESCAPED_UNICODE));
+sebo_gonderim_ayar_kaydet($pdo, [
+    'duzeltme_acik' => '1',
+    'hedef_db'      => 'ASYAFRESH.FDB',
+    'kasa_oto'      => '1',
+    'kasa_bas'      => '2026-09-01',
+    'kasa_esleme'   => [1 => (int)$ks['id']],
+], 1);
+$pdo->exec("INSERT INTO sebo_kasa_hareketleri (sebo_ref, belge_no, belge_tipi, tarih, kasa_ref, kasa_adi, cari_ref, giren, cikan, aciklama, aciklama2, iptal, silindi, ozet_hash, user_name)
+  VALUES (951, 133, 'KF', '2026-12-23', 1, 'MERKEZ TL KASA', 10, 180000.00, 0.00, 'OTURUMSUZ TAHSİL', '', 0, 0, 'hkf951', 'SEBO')");
+
+$nKf = sebo_sg_tetik($pdo, 'kasa');
+$bag951 = $pdo->query('SELECT durum, fis_id, neden FROM sebo_kasa_bag WHERE sebo_ref = 951')->fetch();
+$kasaHarSay = (int)$pdo->query("SELECT COUNT(*) FROM kasa_hareketler WHERE durum = 'gecerli'")->fetchColumn();
+ok('kasa fişi oturumsuz aktarıldı (kasa_hareketler + sebo_kasa_bag=esit)',
+    $nKf === 1 && $kasaHarSay === 1 && ($bag951['durum'] ?? '') === 'esit',
+    json_encode(['n' => $nKf, 'har' => $kasaHarSay, 'b951' => $bag951], JSON_UNESCAPED_UNICODE));
+
+echo "\n=== 6. Yetim SEBO Cari REF (sebo_kartlar'da yok ama palet fişinde geçiyor) ===\n";
+$pdo->exec("INSERT INTO sebo_palet_fisleri (sebo_ref, belge_no, tarih, cari_ref, sube_ref, parti_no, ozet_hash, iptal, silindi)
+  VALUES (12939, 12582, '2026-12-17', 372, 1, 'ÖZKAN TARIM', 'hp12939', 0, 0)");
+$yetimRes = sebo_esleme_kaydet($pdo, 'cari', '372', (int)$c['id'], false, 'YETİM CARİ', 1);
+ok('yetim SEBO 372 cari REF elle eşlenebildi',
+    (int)($yetimRes['yeni']['yerel_id'] ?? 0) === (int)$c['id']);
+$sahteRed = false;
+try {
+    sebo_esleme_kaydet($pdo, 'cari', '999999', (int)$c['id'], false, '', 1);
+} catch (InvalidArgumentException $e) {
+    $sahteRed = str_contains($e->getMessage(), 'SEBO kartı bulunamadı');
+}
+ok('hiçbir yerde geçmeyen uydurma SEBO REF hâlâ reddedilir', $sahteRed);
+
 echo "\n$pass geçti, $fail kaldı\n";
 exit($fail > 0 ? 1 : 0);
