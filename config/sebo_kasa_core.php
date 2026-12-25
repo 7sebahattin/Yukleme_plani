@@ -145,6 +145,7 @@ function sebo_kopru_kasa(PDO $pdo, array $veri): array
     }
     if ($gunce !== null) sebo_kasa_gunce_yaz($pdo, $gunce, false, "artımlı: yeni $yeni · değişen $degisen · aynı $ayni");
     $pdo->commit();
+    sebo_sg_tetik($pdo, 'kasa');   // v719: Kasa Fişleri eşitlemesi (kapalıysa bir şey yapmaz)
     return ['yeni' => $yeni, 'degisen' => $degisen, 'ayni' => $ayni];
 }
 
@@ -166,6 +167,7 @@ function sebo_kopru_kasa_sil(PDO $pdo, array $veri): array
     }
     if ($gunce !== null) sebo_kasa_gunce_yaz($pdo, $gunce, false, "artımlı: SEBO'da silinen $silinen");
     $pdo->commit();
+    sebo_sg_tetik($pdo, 'kasa');
     return ['silinen' => $silinen];
 }
 
@@ -189,6 +191,7 @@ function sebo_kopru_kasa_tam_bitti(PDO $pdo, array $veri): array
     $silinen = $st->rowCount();
     sebo_kasa_gunce_yaz($pdo, $gunce, true, "tam okuma: $okunan hareket · silinen $silinen");
     $pdo->commit();
+    sebo_sg_tetik($pdo, 'kasa');
     return ['silinen' => $silinen, 'okunan' => $okunan];
 }
 

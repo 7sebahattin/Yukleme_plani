@@ -491,6 +491,31 @@ ok('satır sayısı tutmayan iptal yazılmaz', $hata(fn() => $trYaz()->yaz(['sat
 $h1 = $hata(fn() => $trYaz()->yaz($trI, static function (): void {}));
 ok('iptal: satırlar SEBO tetikleyicisiyle kalktı', $h1 === null && trim((string)$fbTek("SELECT USER_ACT FROM TRANSFERFISI WHERE REF = $trR")) === 'İptal' && (int)$fbTek("SELECT COUNT(*) FROM TRANSFERFISIDETAY WHERE BELGE_REF = $trR") === 0, (string)$h1);
 
+echo "\n=== 14. Kasa fişi: tahsil + tediye + iptal (v719) ===\n";
+$kfYaz = static fn(): SeboYazici => ajan_yazici('kasa', $fbAyar);
+$kfOku = static fn(int $r): array => $fb(["SELECT * FROM KASAHAREKET WHERE REF = $r"])[0] ?? [];
+$kfCari = static fn(int $r): array => $fb(["SELECT CARI_REF, BORC, ALACAK FROM CARIHAREKET WHERE BELGE_TIPI = 'KF' AND BELGE_REF = $r"]);
+foreach ([['TAHSIL', 'giren', 'cikan', 'ALACAK'], ['TEDIYE', 'cikan', 'giren', 'BORC']] as $i => [$ad, $dolu, $bos, $yon]) {
+    $kfS = $fb(["SELECT FIRST 1 * FROM KASAHAREKET WHERE BELGE_TIPI = 'KF' AND USER_ACT <> 'İptal' AND " . ($dolu === 'giren' ? 'GIREN' : 'CIKAN') . ' > 0 ORDER BY REF DESC'])[0];
+    $sube = (int)$kfS['SUBE_REF']; $sayacSql = "SELECT DEGER FROM PARAMS WHERE ADI = 'KASA_{$ad}_NO' AND SUBE = $sube"; $no0 = (int)$fbTek($sayacSql);
+    $kfY = ['islem' => 'ekle', 'hedef_ref' => -9010 - $i, 'user_name' => $kul, 'user_act' => 'Eklendi', 'fis' => ['tarih' => date('Y-m-d'), 'cari_ref' => (int)$kfS['CARI_REF'], $dolu => '1234.5600', $bos => '0.0000', 'kasa_ref' => (int)$kfS['KASA_REF'],
+        'hareket_tipi_ref' => (int)$kfS['HAREKET_TIPI_REF'], 'sube_ref' => $sube, 'aciklama' => 'KOPYA TESTİ ŞĞ', 'aciklama2' => 'EVRAK-1']];
+    $say8 = $tabloSay(); $kfR = 0;
+    $h1 = $hata(function () use ($kfYaz, $kfY, &$kfR): void { $kfYaz()->yaz($kfY, static function (int $r) use (&$kfR): void { $kfR = $r; }); });
+    $kfB = $kfOku($kfR);
+    $kfBos = array_keys(array_filter($kfS, static fn($v, string $k): bool => $v !== null && trim((string)$v) !== '' && ($kfB[$k] ?? null) === null, ARRAY_FILTER_USE_BOTH));
+    ok("$ad: gerçek şemada açıldı; numara şubenin sayacından ($no0), sayaç ilerledi", $h1 === null && (int)($kfB['BELGE_NO'] ?? 0) === $no0 && (int)$fbTek($sayacSql) === $no0 + 1, json_encode([$h1, $kfB], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    echo '       programın kendi fişinde dolu, bizde NULL: ' . (implode(', ', $kfBos) ?: 'yok') . "\n";
+    $c = $kfCari($kfR);
+    ok("$ad: cari hareketini SEBO'nun kendi tetikleyicisi yazdı (tek satır, doğru yön)", count($c) === 1 && (int)$c[0]['CARI_REF'] === (int)$kfS['CARI_REF'] && (float)$c[0][$yon] === 1234.56, json_encode($c));
+    $fark = array_diff_assoc($tabloSay(), $say8);
+    ok("$ad: yalnız kasa, cari hareket ve GUNCE büyüdü", array_diff(array_keys($fark), ['KASAHAREKET', 'CARIHAREKET', 'GUNCE']) === [], json_encode($fark));
+    $kfI = ['islem' => 'iptal', 'hedef_ref' => $kfR, 'belge_no' => (int)($kfB['BELGE_NO'] ?? 0), 'user_name' => $kul, 'cari_ref' => (int)$kfS['CARI_REF'], $dolu => '1234.5600', $bos => '0.0000', 'neden' => 'DENEME'];
+    ok("$ad: tutarı tutmayan iptal yazılmaz", $hata(fn() => $kfYaz()->yaz([$dolu => '99.0000'] + $kfI, static function (): void {})) !== null && trim((string)$kfOku($kfR)['USER_ACT']) === 'Eklendi');
+    $h1 = $hata(fn() => $kfYaz()->yaz($kfI, static function (): void {}));
+    ok("$ad: iptal; cari hareketi SEBO tetikleyicisiyle kalktı, kasa satırı duruyor", $h1 === null && trim((string)$kfOku($kfR)['USER_ACT']) === 'İptal' && $kfCari($kfR) === [], (string)$h1);
+}
+
 ok('kaynak dosya DEĞİŞMEDİ (hash aynı)', hash_file('sha256', $kaynakFdb) === $kaynakOz);
 $oku = null; $ajan = null;
 

@@ -213,12 +213,12 @@ function sebo_duzeltme_aynaya_isle(PDO $pdo, string $modul, int $id): void
         $pdo->prepare("UPDATE sebo_yukleme_fisleri SET ozet_hash = '' WHERE sebo_ref = (SELECT hedef_ref FROM sebo_duzeltmeler WHERE id = ? AND durum = ?)")->execute([$id, SeboKayitDurumu::ESITLENDI]);
         return;
     }
-    if ($modul === 'stok_giris' || $modul === 'transfer') {   // iptal hemen görünür; yeni fiş ve düzeltme SEBO'dan okununca gelir (boş özet = henüz okunmadı)
+    if (isset(SEBO_STOK_FIS[$modul])) {   // iptal hemen görünür; yeni fiş ve düzeltme SEBO'dan okununca gelir (boş özet = henüz okunmadı)
         $r = sebo_gonderim_kayit_satir($pdo, $modul, $id);
         if ($r === null || $r['durum'] !== SeboKayitDurumu::ESITLENDI || (int)$r['hedef_ref'] <= 0) return;
         $iptal = (json_decode((string)$r['gonderim_yuku'], true)['islem'] ?? '') === 'iptal';
-        [$tablo, $alan] = $modul === 'transfer' ? ['sebo_transfer_fisleri', "user_act = 'İptal', "] : ['sebo_stok_giris_fisleri', "iptal = 1, user_act = 'İptal', "];
-        $pdo->prepare("UPDATE $tablo SET " . ($iptal ? $alan : '') . "ozet_hash = '' WHERE sebo_ref = ?")->execute([(int)$r['hedef_ref']]);
+        $alan = ($modul === 'transfer' ? '' : 'iptal = 1, ') . "user_act = 'İptal', ";
+        $pdo->prepare('UPDATE ' . SEBO_STOK_FIS[$modul]['ayna'] . ' SET ' . ($iptal ? $alan : '') . "ozet_hash = '' WHERE sebo_ref = ?")->execute([(int)$r['hedef_ref']]);
         return;
     }
     if ($modul !== SEBO_DUZELTME_YUKLEME) return;
