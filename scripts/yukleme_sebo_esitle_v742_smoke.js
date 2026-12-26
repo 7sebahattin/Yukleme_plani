@@ -59,7 +59,7 @@ const ADAY = [
   ok('palet penceresinde Depo kutusu görünmez', await p.locator('#pmOverlay').isVisible() && !(await p.locator('#pmDepo').locator('xpath=ancestor::*[contains(@class,"pm-label")][1]').isVisible()));
   await p.locator('#pmCancel').click();
   await p.locator('#topluAcBtn').click();
-  const basliklar = (await p.locator('.toplu-tablo thead th').allTextContents()).map(x => x.trim());
+  const basliklar = (await p.locator('table:has(#topluTbody) thead th').allTextContents()).map(x => x.trim());
   ok('Toplu Düzenle sütunları: Palet Fişi, Ürün, Kasa Cinsi, Palet Tipi, Kasa Adeti, Brüt KG, Dara, Net', JSON.stringify(basliklar) === JSON.stringify(['#', 'Palet Fişi', 'Ürün', 'Kasa Cinsi', 'Palet Tipi', 'Kasa Adeti', 'Brüt KG', 'Dara', 'Net', '']), basliklar);
   const satir = p.locator('#topluTbody tr').first();
   const gorunen = await satir.locator('td').evaluateAll(tds => tds.filter(td => td.offsetParent !== null).length);
