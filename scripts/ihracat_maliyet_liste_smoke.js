@@ -1,0 +1,217 @@
+// =========================================================
+// scripts/ihracat_maliyet_liste_smoke.js — İhracat ve Maliyet Aşama 2 (Liste) tarayıcı testi
+//   Gerçek assets/canli-liste.js + assets/ihracat-maliyet-liste.js + assets/palet-fisleri.css + assets/ihracat_maliyet.css.
+//   Kapsam: tek tık açar (K6), satır içi düğme açmaz, ok tuşları + Enter, Bul (sütun seçimi + 3 grup kart hesabı),
+//   sütun gizleme (tercih ucu + yeniden yüklemede kalıcılık), F2 (yüklemeler), canlı satır ekleme + kart güncelleme.
+//   node scripts/ihracat_maliyet_liste_smoke.js  → çıkış 0 = geçti (Playwright yoksa ATLANDI).
+// =========================================================
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path');
+let pw;
+try { pw = require(process.env.PW_PATH || 'playwright'); }
+catch (e) {
+  try { pw = require('/opt/node-tools/node_modules/playwright'); }
+  catch (e2) {
+    try { pw = require('/opt/node22/lib/node_modules/playwright'); }
+    catch (e3) { console.log('Playwright bulunamadi — test ATLANDI (hata degil).'); process.exit(0); }
+  }
+}
+
+const ROOT = path.resolve(__dirname, '..');
+let fail = 0, n = 0;
+const ok = (ad, k, ip) => { n++; if (!k) fail++; console.log(ad.padEnd(96) + (k ? 'OK' : '*** FAIL' + (ip !== undefined ? '\n    → ' + ip : ''))); };
+
+const KOL = [
+  { k: 'tarih', ad: 'Tarih', sayi: false, w: 84 },
+  { k: 'belge_no', ad: 'Belge No', sayi: true, w: 84 },
+  { k: 'cari', ad: 'Cari', sayi: false, w: 190 },
+  { k: 'net', ad: 'Fatura KG', sayi: true, w: 84 },
+  { k: 'tl_tutar', ad: 'Tutar (TL)', sayi: true, w: 110 },
+  { k: 'maliyet', ad: 'Maliyet (TL)', sayi: true, w: 112 },
+  { k: 'kz', ad: 'K/Z (TL)', sayi: true, w: 112 },
+];
+
+let satirlar = [
+  { id: 'f101', ref: 101, tarih: '25.12.2026', belge: '501', cari: 'ALPHA MEYVE', net: 1000, tl: 40000, mal: 25000, malYok: false, kurYok: false },
+  { id: 'f102', ref: 102, tarih: '24.12.2026', belge: '502', cari: 'BETA TARIM',  net: 2000, tl: 60000, mal: 0,     malYok: true,  kurYok: false },
+  { id: 'f103', ref: 103, tarih: '23.12.2026', belge: '503', cari: 'GAMMA GIDA',  net: 500,  tl: 0,     mal: 8000,  malYok: false, kurYok: true  },
+];
+let kayitliTercih = { genislik: {}, sira: KOL.map(c => c.k), gizli: [] };
+let tercihPost = 0, canliIstek = 0;
+
+function ozetHesapla() {
+  let fatura = 0, net = 0, tl_tutar = 0, kz_fatura = 0, kz_tutar = 0, kz_maliyet = 0, kz = 0, maliyetsiz = 0, maliyetsiz_tutar = 0, kur_yok = 0, kur_yok_maliyet = 0;
+  for (const s of satirlar) {
+    fatura++; net += s.net;
+    if (s.kurYok) { kur_yok++; kur_yok_maliyet += s.mal; }
+    else if (s.malYok) { tl_tutar += s.tl; maliyetsiz++; maliyetsiz_tutar += s.tl; }
+    else { tl_tutar += s.tl; kz_fatura++; kz_tutar += s.tl; kz_maliyet += s.mal; kz += s.tl - s.mal; }
+  }
+  return { sekme: 'faturalar', fatura, net, tl_tutar, kz_fatura, kz_tutar, kz_maliyet, kz, maliyetsiz, maliyetsiz_tutar, kur_yok, kur_yok_maliyet };
+}
+
+function govdeHtml() {
+  return satirlar.map(s => {
+    const kzVal = s.kurYok || s.malYok ? '' : String(s.tl - s.mal);
+    const kzDur = s.kurYok ? 'kur_yok' : (s.malYok ? 'maliyet_yok' : 'var');
+    return `<tr class="row-link" data-record-id="${s.id}" data-href="/ihracat_maliyet.php?ref=${s.ref}" data-etkin="1" data-net="${s.net}" data-kur-yok="${s.kurYok ? 1 : 0}" data-tl="${s.kurYok ? '' : s.tl}" data-mal-yok="${s.malYok ? 1 : 0}" data-mal="${s.mal}" data-kz-durum="${kzDur}" data-kz="${kzVal}">`
+      + `<td class="pf-cell" data-col="tarih" data-value="${s.tarih}">${s.tarih}</td>`
+      + `<td class="pf-cell pf-num" data-col="belge_no" data-value="${s.belge}"><a class="row-link-a" href="/ihracat_maliyet.php?ref=${s.ref}">${s.belge}</a></td>`
+      + `<td class="pf-cell" data-col="cari" data-value="${s.cari}">${s.cari} <button type="button" class="ic-btn">Düğme</button></td>`
+      + `<td class="pf-cell pf-num" data-col="net" data-value="${s.net}">${s.net}</td>`
+      + `<td class="pf-cell pf-num" data-col="tl_tutar" data-value="${s.kurYok ? 'kur yok' : s.tl}">${s.kurYok ? 'kur yok' : s.tl}</td>`
+      + `<td class="pf-cell pf-num" data-col="maliyet" data-value="${s.malYok ? 'maliyet yok' : s.mal}">${s.malYok ? 'maliyet yok' : s.mal}</td>`
+      + `<td class="pf-cell pf-num" data-col="kz" data-value="${kzVal || kzDur}">${kzVal || kzDur}</td></tr>`;
+  }).join('');
+}
+
+function altHtml() {
+  const j = JSON.stringify(ozetHesapla()).replace(/"/g, '&quot;');
+  return `<span class="im-canli-ozet" data-im-canli-ozet="${j}" hidden></span>`;
+}
+function izHesapla() { return 'iz' + satirlar.map(s => s.id + s.tl + s.mal).join('-'); }
+
+function sayfaHtml() {
+  const oz = ozetHesapla();
+  const konf = {
+    sekme: 'faturalar', maliyetCan: true, taslakCan: true, yuklemelerUrl: '/ihracat_maliyet.php?sekme=yuklemeler',
+    tercihUrl: '/ihracat_maliyet_tercih.php', tercihSunucu: true, tercih: kayitliTercih,
+    anahtar: 'ihracat_maliyet.tablo', lsAnahtar: 'asya.ihracat-maliyet.tablo.test',
+    kolonlar: KOL, bulVarsayilan: 'cari', ozet: oz,
+  };
+  return `<!doctype html><meta charset="utf-8">
+<link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">
+<section class="pf-page im-pf-page" id="imPage" data-canli-iz="${izHesapla()}" data-canli-depo="" data-sekme="faturalar" data-csrf="tok">
+  <div class="pf-top"><form method="get" class="pf-filtre" id="imFiltre"><div class="pf-tb-grup"><button type="button" class="pf-tb" data-im="bul">Bul</button></div></form></div>
+  <div class="pf-bottom im-bottom-5" id="imOzet">
+    <div class="pf-kart"><div><span>Fatura</span><strong data-sum="fatura">${oz.fatura}</strong></div></div>
+    <div class="pf-kart"><div><span>Fatura KG</span><strong data-sum="net">${oz.net}</strong></div></div>
+    <div class="pf-kart"><div><span>Tutar (TL)</span><strong data-sum="tl_tutar">${oz.tl_tutar}</strong></div></div>
+    <div class="pf-kart"><div><span>Maliyet (TL)</span><strong data-sum="maliyet">${oz.kz_maliyet}</strong></div></div>
+    <div class="pf-kart"><div><span>K/Z (TL)</span><strong data-sum="kz">${oz.kz}</strong></div></div>
+  </div>
+  <div class="pf-foot"><span>T.Kayıt: <strong id="imCount">${satirlar.length}</strong><span id="imAlt">${altHtml()}</span></span><span id="imBulSay" hidden></span><span class="pf-filtreler" id="imFiltreler" hidden></span><span id="imKzNot"></span><span id="imStatus"></span></div>
+  <div class="pf-table-wrap" id="imWrap" tabindex="0"><table class="pf-table im-pf-table" id="imTable"><thead><tr id="imHead">${KOL.map(c => `<th data-col="${c.k}">${c.ad}</th>`).join('')}</tr></thead><tbody id="imBody">${govdeHtml()}</tbody></table><div id="imEmpty" hidden></div></div>
+</section>
+<dialog class="pf-dialog pf-bul-dialog" id="imBulDialog"><form id="imBulForm" method="dialog"><select id="imBulKolon">${KOL.map(c => `<option value="${c.k}"${c.k === 'cari' ? ' selected' : ''}>${c.ad}</option>`).join('')}</select><select id="imBulMod"><option value="icinde">İçinde</option><option value="akilli" selected>Akıllı</option></select><input id="imBulMetin" type="text"><button type="submit" id="imBulTamam">OK</button><button type="button" id="imBulIptal">X</button></form></dialog>
+<dialog class="pf-dialog pf-sutun-dialog" id="imSutunDialog"><div id="imSutunListe"></div><button type="button" id="imSutunHepsi">Hepsi</button><button type="button" id="imSutunTamam">Tamam</button><button type="button" id="imSutunKapat">X</button></dialog>
+<script>window.IM_LISTE=${JSON.stringify(konf)};</script>
+<script src="/assets/canli-liste.js"></script><script src="/assets/ihracat-maliyet-liste.js"></script>`;
+}
+
+(async () => {
+  const srv = http.createServer((rq, rs) => {
+    const u = new URL(rq.url, 'http://x');
+    if (u.pathname.startsWith('/assets/')) {
+      const f = path.join(ROOT, u.pathname);
+      if (!fs.existsSync(f)) { rs.writeHead(404); return rs.end(); }
+      rs.writeHead(200, { 'Content-Type': f.endsWith('.css') ? 'text/css' : 'application/javascript' });
+      return rs.end(fs.readFileSync(f));
+    }
+    if (u.pathname === '/ihracat_maliyet_tercih.php' && rq.method === 'POST') {
+      let body = '';
+      rq.on('data', ch => body += ch);
+      rq.on('end', () => {
+        tercihPost++;
+        const m = body.match(/name="deger"\r\n\r\n([^\r\n]+)/);
+        if (m) { try { kayitliTercih = JSON.parse(m[1]); } catch (e) {} }
+        rs.writeHead(200, { 'Content-Type': 'application/json' });
+        rs.end(JSON.stringify({ ok: true, sunucu: true }));
+      });
+      return;
+    }
+    if (u.searchParams.has('canli')) {
+      canliIstek++;
+      rs.writeHead(200, { 'Content-Type': 'application/json' });
+      return rs.end(JSON.stringify(u.searchParams.get('canli') === izHesapla()
+        ? { ok: true, ayni: true }
+        : { ok: true, iz: izHesapla(), alt: altHtml(), html: govdeHtml() }));
+    }
+    if (u.searchParams.has('ref') || u.searchParams.get('sekme') === 'yuklemeler') {
+      rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return rs.end('<!doctype html><body id="hedef">' + u.search + '</body>');
+    }
+    rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    rs.end(sayfaHtml());
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + srv.address().port + '/ihracat_maliyet.php';
+  const b = await pw.chromium.launch(), p = await b.newPage({ viewport: { width: 1280, height: 800 } }), hatalar = [];
+  p.on('pageerror', e => hatalar.push(String(e)));
+
+  try {
+    // 1. Satır içi düğme tıklaması satırı açmaz, tek tık açar (K6)
+    await p.goto(base);
+    await p.click('tr[data-record-id="f101"] .ic-btn');
+    await p.waitForTimeout(100);
+    ok('satır içi düğmeye tıklamak satırı açmaz', p.url() === base, p.url());
+    await Promise.all([p.waitForURL(/\?ref=101/), p.click('tr[data-record-id="f101"] td[data-col="tarih"]')]);
+    ok('tek tık satırı açar (?ref=101)', p.url().includes('?ref=101'), p.url());
+
+    // 2. Ok tuşları hücre seçer + Enter seçili satırı açar
+    await p.goto(base);
+    await p.keyboard.press('ArrowDown');
+    await p.keyboard.press('ArrowDown');
+    await p.keyboard.press('ArrowRight');
+    const secili = await p.evaluate(() => ({
+      row: document.querySelector('.pf-row-selected')?.dataset.recordId,
+      col: document.querySelector('.pf-cell-selected')?.dataset.col,
+    }));
+    ok('ok tuşları seçili satır ve hücreyi taşır', secili.row === 'f102' && secili.col === 'belge_no', JSON.stringify(secili));
+    await Promise.all([p.waitForURL(/\?ref=102/), p.keyboard.press('Enter')]);
+    ok('Enter seçili satırı açar (?ref=102)', p.url().includes('?ref=102'), p.url());
+
+    // 3. Bul (Boşluk): varsayılan sütun Cari, filtre + Bul: N satır + 3 grup kart hesabı + kaldırma
+    await p.goto(base);
+    await p.keyboard.press('Space');
+    const bulAcik = await p.evaluate(() => ({ open: document.getElementById('imBulDialog').open, col: document.getElementById('imBulKolon').value }));
+    ok('Boşluk tuşu Bul penceresini Cari seçili açar', bulAcik.open && bulAcik.col === 'cari', JSON.stringify(bulAcik));
+    await p.fill('#imBulMetin', 'ALPHA');
+    await p.click('#imBulTamam');
+    const bulDurum = await p.evaluate(() => ({
+      gor: Array.from(document.querySelectorAll('#imBody tr')).filter(t => !t.hidden).length,
+      bulSay: document.getElementById('imBulSay').textContent,
+      mal: document.querySelector('[data-sum="maliyet"]').textContent,
+      kz: document.querySelector('[data-sum="kz"]').textContent,
+    }));
+    ok('Bul görünen satırları süzer, "Bul: 1 satır" ve kartları günceller',
+      bulDurum.gor === 1 && bulDurum.bulSay === 'Bul: 1 satır' && bulDurum.mal === '25.000,00' && bulDurum.kz === '15.000,00', JSON.stringify(bulDurum));
+    await p.click('#imFiltreler .pf-filtre-chip button');
+    ok('Bul etiketi kaldırılınca tüm satırlar geri gelir', await p.evaluate(() => Array.from(document.querySelectorAll('#imBody tr')).filter(t => !t.hidden).length === 3));
+
+    // 4. Sütun gizleme (çift tık → gizle → yenileyince gizli kalır)
+    await p.dblclick('#imHead th[data-col="tarih"]');
+    await p.uncheck('#imSutunListe input[value="net"]');
+    await p.click('#imSutunTamam');
+    await p.waitForTimeout(350);
+    await p.reload();
+    const gizliKaldi = await p.evaluate(() => document.querySelector('#imHead th[data-col="net"]').hidden);
+    ok('sütun gizleme sunucuya kaydedilir ve yenileyince gizli kalır', gizliKaldi && tercihPost >= 1, JSON.stringify({ gizliKaldi, tercihPost }));
+
+    // 5. F2 Yüklemeler sekmesini açar
+    await Promise.all([p.waitForURL(/\?sekme=yuklemeler/), p.keyboard.press('F2')]);
+    ok('F2 Faturası kesilmemiş yüklemeler sekmesini açar', p.url().includes('sekme=yuklemeler'), p.url());
+
+    // 6. Canlı satır ekleme + özet kartlarının güncellenmesi
+    await p.goto(base);
+    satirlar = [{ id: 'f104', ref: 104, tarih: '26.12.2026', belge: '504', cari: 'YENİ CARİ', net: 500, tl: 20000, mal: 10000, malYok: false, kurYok: false }, ...satirlar];
+    const onceki = canliIstek;
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    for (let i = 0; i < 40 && canliIstek === onceki; i++) await p.waitForTimeout(25);
+    await p.waitForTimeout(200);
+    const canliDurum = await p.evaluate(() => ({
+      ilk: document.querySelector('#imBody tr')?.dataset.recordId,
+      say: document.querySelectorAll('#imBody tr').length,
+      fatura: document.querySelector('[data-sum="fatura"]').textContent,
+      kz: document.querySelector('[data-sum="kz"]').textContent,
+    }));
+    ok('canlı yenileme yeni satırı ekler ve kartları günceller',
+      canliDurum.ilk === 'f104' && canliDurum.say === 4 && canliDurum.fatura === '4' && canliDurum.kz === '25.000,00', JSON.stringify(canliDurum));
+    ok('sayfa hatası yok', hatalar.length === 0, hatalar.join('\n'));
+  } catch (e) {
+    fail++; console.log('*** FAIL istisna: ' + (e && e.stack || e));
+  }
+  await b.close(); srv.close();
+  console.log(`\n${n - fail} geçti, ${fail} kaldı`);
+  process.exit(fail ? 1 : 0);
+})();

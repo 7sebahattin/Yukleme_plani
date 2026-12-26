@@ -192,7 +192,7 @@ ok('A1.1+A1.2 ekran: maliyetsiz fatura listede "maliyet yok", Maliyet kartı kz_
     && str_contains($rListA1['govde'], '1 faturanın maliyeti yok</a> (tutarı 40.000,00)')
     && str_contains($rListA1['govde'], '2 faturanın kuru yok (maliyeti 14.600,00)')
     && str_contains($rListA1['govde'], 'maliyetsiz=1')
-    && str_contains($rListA1['govde'], '<span>Maliyet (TL)</span><b>54.300,00</b>'), (string)$rListA1['hata']);
+    && str_contains($rListA1['govde'], 'Maliyet (TL)') && str_contains($rListA1['govde'], 'data-sum="maliyet">54.300,00</strong>'), (string)$rListA1['hata']);
 $rDet805 = $sayfa(['get' => ['ref' => '805']]);
 ok('A1.1 fatura içi: maliyetsiz faturada Maliyet, K/Z ve Satırlar "maliyet yok" gösterir (yeşil kâr yok)',
     str_contains($rDet805['govde'], '>maliyet yok<') && !str_contains($rDet805['govde'], 'im-arti') && !str_contains($rDet805['govde'], 'data-im-dagilim>'));

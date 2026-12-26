@@ -235,6 +235,7 @@ ok('kt_sil kendi kaydını siler', kt_sil($pdo, 1, 'palet_fisleri.tablo') === tr
 ok('kt_sil başkasının kaydına dokunmaz', kt_oku($pdo, 2, 'palet_fisleri.tablo') !== null);
 ok('kt_sil kayıt yokken de true', kt_sil($pdo, 1, 'kantar.tablo') === true);
 ok('ka_tablo_tercihleri anahtarları kt_dogrula beyaz listesinde', array_reduce(array_keys(ka_tablo_tercihleri()), fn($c, $a) => $c && kt_dogrula($a, []) !== null, true));
+ok('ka_tablo_tercihleri ihracat_maliyet anahtarlarını içerir', isset(ka_tablo_tercihleri()['ihracat_maliyet.tablo'], ka_tablo_tercihleri()['ihracat_maliyet.taslak'], ka_tablo_tercihleri()['ihracat_maliyet.yukleme']));
 
 echo "\n=== 10b. Herkes kendi şifresini değiştirebilir (v575): menü + kapı ===\n";
 $IS_ADMIN = false; $PERMS = [];
