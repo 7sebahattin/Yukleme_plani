@@ -28,7 +28,7 @@ function ok(string $ad, bool $kosul = true, string $ek = ''): void { global $gec
 
 // Şema (CREATE IF NOT EXISTS; migrate_mysql_smoke kurduysa dokunmaz)
 $semalar = ['sebo_kopru_tablolar', 'sebo_palet_tablolar', 'sebo_yukleme_tablolar', 'sebo_fatura_tablolar', 'sebo_alis_tablolar', 'sebo_stok_giris_tablolar',
-    'sebo_satis_tablolar', 'sebo_ek_ayna_tablolar', 'sebo_kasa_tablolar', 'sebo_cari_hareket_tablolar', 'sebo_hazirlik_tablolar', 'sebo_taslak_ek_tablolar', 'sebo_fatura_ek_tablolar', 'sebo_taslak_ek2_tablolar'];
+    'sebo_satis_tablolar', 'sebo_ek_ayna_tablolar', 'sebo_kasa_tablolar', 'sebo_cari_hareket_tablolar', 'sebo_hazirlik_tablolar', 'sebo_taslak_ek_tablolar', 'sebo_taslak_yukleme_tablolar', 'sebo_fatura_ek_tablolar', 'sebo_taslak_ek2_tablolar'];
 foreach ($semalar as $fn) foreach ($fn() as $ddl) $pdo->exec($ddl);
 foreach (sebo_pe_tablolar() + sebo_ye_tablolar() as $ddl) $pdo->exec($ddl);   // Yükleme Planları (SEBO görünümü) sorguları palet bağını okur
 
@@ -171,6 +171,33 @@ require_once $ROOT . '/config/ihracat_maliyet_core.php';
 $cagir('yüklemenin palet tanımları', fn() => sfh_yukleme_paletleri($pdo, 1) ?? []);
 $cagir('gönderim şekli seçenekleri', fn() => im_gonderim_secenekleri($pdo, 0));
 $cagir('cari şehir / ülke', fn() => im_cari_sehir_ulke($pdo, 99005));
+
+echo "— v745 bir faturada birden çok araç yüklemesi (sebo_fatura_taslak_yuklemeleri)\n";
+ok('yeni tablo hazır', sebo_taslak_yukleme_hazir($pdo));
+$temizle745 = static function () use ($pdo): void {
+    $pdo->exec('DELETE FROM sebo_fatura_taslak_yuklemeleri WHERE yukleme_ref IN (990745, 990746, 990747)');
+    $pdo->exec('DELETE FROM sebo_fatura_taslaklari WHERE yukleme_ref IN (990745, 990746, 990747)');
+    $pdo->exec('DELETE FROM sebo_yukleme_fisleri WHERE sebo_ref IN (990745, 990746, 990747)');
+};
+$temizle745();
+$yk745 = $pdo->prepare("INSERT INTO sebo_yukleme_fisleri (sebo_ref, tarih, belge_no, parti_no, cari_ref, palet, adet, darali, dara, safi, plaka, dov_ref, dov_kuru, iptal, silindi, ozet_hash, tam_kimlik, ilk_gorulme, son_gorulme, degisme)
+    VALUES (?, ?, ?, '', 990090, 1, 10, 110, 10, 100, ?, 2, 40, 0, 0, ?, '', NOW(), NOW(), NOW())");
+foreach ([990745, 990746, 990747] as $r745) $yk745->execute([$r745, date('Y-m-d'), $r745, 'MY ' . $r745, 'h' . $r745]);
+$pdo->prepare("INSERT INTO sebo_fatura_taslaklari (yukleme_ref, yukleme_hash, tarih, cari_ref, dov_ref, dov_kodu, dov_kuru, aciklama, durum, created_at) VALUES (990745, 'h990745', ?, 990090, 2, 'USD', 40, '', 'taslak', NOW())")->execute([date('Y-m-d')]);
+$t745 = (int)$pdo->lastInsertId();
+$cagir('yüklemeleri yaz (iki kez)', function () use ($pdo, $t745) {
+    for ($i = 0; $i < 2; $i++) sfh_taslak_yuklemeleri_yaz($pdo, $t745, [990745 => 'h990745', 990746 => 'h990746'], [['satir_no' => 1, 'yukleme_ref' => 990745], ['satir_no' => 2, 'yukleme_ref' => 990746]]);
+    return true;
+});
+$g745 = sfh_taslak_getir($pdo, $t745);
+ok('taslak iki yüklemeyi sırasıyla okur', array_column($g745['yuklemeler'], 'yukleme_ref') === [990745, 990746], json_encode($g745['yuklemeler']));
+ok('yükleme → taslak haritası', sfh_yukleme_taslaklari($pdo, [990745, 990746, 990747]) === [990745 => $t745, 990746 => $t745]);
+$l745 = static fn(array $f): bool => in_array($t745, array_map('intval', array_column(sfh_taslak_liste($pdo, $f), 'id')), true);
+ok('liste araması ikinci yüklemeyi bulur; durum süzgeçleri çalışır', $l745(['ara' => '990746']) && $l745(['ara' => 'MY 990746']) && $l745(['durum' => 'taslak']) && !$l745(['durum' => 'yok']) && !$l745(['durum' => 'kesildi']) && !$l745(['durum' => 'duzeltme']));
+$pdo->exec("UPDATE sebo_yukleme_fisleri SET ozet_hash = 'yeni' WHERE sebo_ref = 990746");
+ok('ikinci yüklemenin değişmesi listede görünür', $l745(['durum' => 'degisti']) && !$l745(['durum' => 'taslak']));
+ok('eklenebilecek yüklemeler: aynı müşteri + döviz, taslakta olmayan', array_map('intval', array_column(sfh_yukleme_adaylari($pdo, ['cari_ref' => 990090, 'dov_ref' => 2, 'taslaksiz' => true]), 'sebo_ref')) === [990747]);
+$temizle745();
 
 echo "\n$gecti geçti, $kaldi kaldı\n";
 exit($kaldi > 0 ? 1 : 0);

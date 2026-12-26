@@ -90,6 +90,14 @@
 .im-giris-fiyat { width: 6.2em; min-width: 78px; }
 .im-giris-tutar { width: 8.2em; min-width: 102px; }
 .im-giris-miktar { width: 6.2em; min-width: 78px; }
+/* Birden çok araç yüklemesi olan fatura */
+.im-yuklemeler { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.im-yuklemeler ul { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 0; padding: 0; list-style: none; }
+.im-yuklemeler li { display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--surface-2); min-height: 32px; }
+.im-yuklemeler li form { display: flex; margin: 0; }
+.im-yuklemeler li .btn { margin: 0; }
+.im-yuklemeler li.im-yk-kopuk { border-color: var(--warn); }
+.im-satir-yk { display: block; margin-top: 2px; color: var(--muted); font-size: .74rem; font-weight: 500; }
 .im-kaynak-alt { display: block; font-size: .72rem; color: var(--muted); margin-top: 2px; white-space: nowrap; }
 .im-kayitli-not { display: block; font-size: .74rem; color: var(--warn); font-weight: 600; margin-top: 2px; }
 .im-cakisma-uyari .im-cakisma-dugmeler { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
@@ -388,6 +396,12 @@ html[data-theme="dark"] .im-suzgec-btn.im-suzgec-dolu { background: #1c3a5e; bor
 .imys-tablo td[data-col="safi"] { font-weight: 700; }
 .imys-yarim { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: #fff0cc; color: #7a4a00; font-size: .74rem; font-weight: 700; }
 html[data-theme="dark"] .imys-yarim { background: #4a3510; color: #ffd98a; }
+/* v745: satır başındaki kutu — aynı müşterinin birkaç yüklemesi tek faturaya */
+.imys-tablo th[data-col="isaret"], .imys-tablo td[data-col="isaret"] { width: 40px; padding: 0; text-align: center; }
+.imys-isaret { display: flex; align-items: center; justify-content: center; width: 40px; min-height: 32px; cursor: pointer; }
+.imys-isaret input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: #0782dc; }
+.imys-isaret input:disabled { opacity: .35; cursor: not-allowed; }
+.imys-tablo tbody tr.imys-isaretli td { font-weight: 700; }
 .imys-bos { padding: 40px 16px; text-align: center; color: var(--pf-muted); }
 .imys-bos[hidden] { display: none; }
 .imys-dialog .pf-dialog-foot { flex: none; padding: 10px 16px; }
@@ -424,6 +438,13 @@ html[data-theme="dark"] .imys-yarim { background: #4a3510; color: #ffd98a; }
   .imys-dialog .pf-dialog-foot { padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); }
   .imys-dialog .pf-dialog-foot .btn { min-height: 44px; }
   #imysSec { display: none; }
+  .imys-cok #imysSec, .imys-dialog[data-ekle] #imysSec { display: inline-flex; align-items: center; justify-content: center; }
+  .imys-tablo tbody tr { position: relative; }
+  .imys-tablo tbody tr[data-grup] { padding-left: 52px; }
+  .imys-tablo tbody tr td[data-col="isaret"] { display: block; position: absolute; inset: 0 auto 0 0; width: 48px; }
+  .imys-isaret { width: 48px; height: 100%; min-height: 44px; }
+  .imys-isaret input { width: 22px; height: 22px; }
+  .imys-tablo tbody tr.imys-isaretli { border-color: #0782dc; box-shadow: inset 0 0 0 1px #0782dc; }
 }
 
 /* ── Maliyetler penceresi (v741; config/ihracat_maliyet_pencere.php): üstte kalemler, altta hesaplanan maliyet ve grup toplamları (SEBO'nun Maliyet Tablosu gibi); telefonda tam ekran kartlar ── */

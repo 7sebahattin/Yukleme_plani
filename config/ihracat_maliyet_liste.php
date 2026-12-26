@@ -377,16 +377,19 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             $eksikMalSay = (int)($r['eksik_maliyet'] ?? 0);
             $dv = (string)$r['dov_kodu'];
             $duz = (int)($r['sebo_ref'] ?? 0) > 0;
-            if ($r['yk_belge_no'] === null || (int)$r['yk_silindi'] === 1 || (int)$r['yk_iptal'] === 1) {
+            $ykler = $r['yuklemeler'] ?? [] ?: [['yukleme_ref' => $r['yukleme_ref'], 'yukleme_hash' => $r['yukleme_hash'], 'belge_no' => $r['yk_belge_no'], 'plaka' => $r['yk_plaka'],
+                'ozet_hash' => $r['yk_hash'], 'silindi' => $r['yk_silindi'], 'iptal' => $r['yk_iptal'], 'ftr_ref' => $r['yk_ftr_ref'] ?? null]];
+            $ykBiri = static fn(callable $k): bool => (bool)array_filter($ykler, $k);
+            if ($ykBiri(static fn(array $y): bool => $y['belge_no'] === null || (int)$y['silindi'] === 1 || (int)$y['iptal'] === 1)) {
                 $durumMetin = 'Yükleme yok / iptal';
                 $durumRozet = '<span class="sebo-rozet sebo-yok">Yükleme yok / iptal</span>';
             } elseif ($duz) {
                 $durumMetin = 'Düzeltme';
                 $durumRozet = '<span class="sebo-rozet sfh-elle">Düzeltme</span>';
-            } elseif ((int)($r['yk_ftr_ref'] ?? 0) > 0) {
+            } elseif ($ykBiri(static fn(array $y): bool => (int)($y['ftr_ref'] ?? 0) > 0)) {
                 $durumMetin = 'Faturası kesildi';
                 $durumRozet = '<span class="sebo-rozet sebo-cevrimici">Faturası kesildi</span>';
-            } elseif ((string)$r['yk_hash'] !== (string)$r['yukleme_hash']) {
+            } elseif ($ykBiri(static fn(array $y): bool => (string)$y['ozet_hash'] !== (string)$y['yukleme_hash'])) {
                 $durumMetin = 'Yükleme değişti';
                 $durumRozet = '<span class="sebo-rozet sebo-gecikmeli">Yükleme değişti</span>';
             } else {
@@ -405,7 +408,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             } else {
                 $topKurYok++;
             }
-            $ykMetin = trim((string)($r['yk_belge_no'] ?? ('ref ' . (int)$r['yukleme_ref'])) . ((string)($r['yk_plaka'] ?? '') !== '' ? ' · ' . (string)$r['yk_plaka'] : ''));
+            $ykMetin = implode(' + ', array_map(static fn(array $y): string => trim((string)($y['belge_no'] ?? ('ref ' . (int)$y['yukleme_ref'])) . ((string)($y['plaka'] ?? '') !== '' ? ' · ' . (string)$y['plaka'] : '')), $ykler));
             $satirVeri[] = [
                 'r' => $r, 'tTop' => $tTop, 'karT' => $karT, 'kzDurum' => $kzDurum, 'eksikMalSay' => $eksikMalSay,
                 'dv' => $dv, 'durumMetin' => $durumMetin, 'durumRozet' => $durumRozet, 'ykMetin' => $ykMetin,
@@ -1033,7 +1036,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         . '<div class="pf-dialog-head"><div><h2 id="imfBaslik">İhracat Faturası</h2></div>'
         . '<button type="button" class="pf-close" data-imf-kapat aria-label="Kapat" title="Kapat (Esc)">×</button></div>'
         . '<div class="imf-kap" id="imfKap"><p class="imf-durum" id="imfDurum" role="status">Açılıyor…</p></div></dialog>';
-    if ($eklenir) echo im_yukleme_sec_pencere($csrf);
+    if ($eklenir) echo im_yukleme_sec_pencere($csrf, sebo_taslak_yukleme_hazir($pdo));
 
     echo '<script>window.IM_LISTE = ' . json_encode($jsKonf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
     echo '<script src="assets/canli-liste.js?v=' . (int)@filemtime(__DIR__ . '/../assets/canli-liste.js') . '"></script>';

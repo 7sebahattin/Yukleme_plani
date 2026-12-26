@@ -461,7 +461,7 @@ foreach (['ihracat_maliyet.php', 'config/ihracat_maliyet_core.php', 'sebo_fatura
 }
 $cekirdek = $kod('config/sebo_fatura_hazirla_core.php');
 preg_match_all('~\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?([a-z_]+)~i', $cekirdek, $yz);
-ok('çekirdek yalnız taslak tablolarına (3 + v738 ek) yazar (ayna / SEBO / kuyruk YOK)', $yz[1] && !array_diff(array_unique($yz[1]), ['sebo_fatura_taslaklari', 'sebo_fatura_taslak_satirlari', 'sebo_fatura_taslak_maliyetleri', 'sebo_fatura_taslak_ek']), json_encode(array_unique($yz[1])));
+ok('çekirdek yalnız taslak tablolarına (3 + v738 ek + v745 yüklemeleri) yazar (ayna / SEBO / kuyruk YOK)', $yz[1] && !array_diff(array_unique($yz[1]), ['sebo_fatura_taslaklari', 'sebo_fatura_taslak_satirlari', 'sebo_fatura_taslak_maliyetleri', 'sebo_fatura_taslak_ek', 'sebo_fatura_taslak_yuklemeleri']), json_encode(array_unique($yz[1])));
 ok('çekirdek gönderim kuyruğuna iş koymaz', !str_contains($cekirdek, 'sebo_sync_jobs') && !str_contains($cekirdek, 'sebo_gonderim'));
 $uKod = $kod('sebo_fatura_hazirla_kaydet.php');
 ok('kaydet ucu: POST zorunlu, CSRF yazmadan önce, sayfa kapısı + işlem kapısı', strpos($uKod, "!== 'POST'") < strpos($uKod, 'csrf_check(') && strpos($uKod, 'csrf_check(') < strpos($uKod, 'sfh_taslak_')
@@ -472,7 +472,7 @@ ok('sayfa: detay tabloları tablo-kart, listeler pf-table; class="table" yok; sw
     && (bool)preg_match('~sebo_~', (string)file_get_contents($ROOT . '/sw.js')));
 ok('JS: sunucu kuralının aynası (fire/net, tutar_elle, kg başı maliyet formülü)', (function () use ($ROOT): bool {
     $js = (string)file_get_contents($ROOT . '/assets/sebo_fatura_hazirla.js');
-    return str_contains($js, "elle.value = '1'") && str_contains($js, "B[u + '|' + tr.getAttribute('data-amb')]") && str_contains($js, 'grup.D / safiT') && str_contains($js, 'data-onay');
+    return str_contains($js, "elle.value = '1'") && str_contains($js, "B[u + '|' + amb] || 0) / (sf + ortakSafi(tr,") && str_contains($js, 'grup.D / safiT') && str_contains($js, 'data-onay');
 })());
 
 siparis_test_bitir();

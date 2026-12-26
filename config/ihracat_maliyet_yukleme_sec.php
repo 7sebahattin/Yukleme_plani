@@ -3,6 +3,8 @@
 // config/ihracat_maliyet_yukleme_sec.php — "Yükleme seç" penceresi (SEBO'daki Araç Yükleme Fişleri seçicisinin karşılığı)
 //   Ekle (F2) → faturası kesilmemiş araç yüklemeleri → satır seç → fatura dolu açılır.
 //   Uç: ihracat_maliyet.php?secim=1&bas=&belge=&ara=  (yalnız GET, JSON; taslak hazırlama yetkisi ister)
+//   v745: kutusu işaretlenen birkaç yükleme (aynı müşteri, aynı döviz) tek faturaya girer. &ekle=<taslak id> → taslak ekranının
+//   "Yükleme ekle" penceresi: yalnız o faturanın müşterisinin, başka taslakta olmayan yüklemeleri (düzenleme yetkisi ister).
 //   Hücre metinleri Yüklemeler sekmesi, Excel ve bu pencerede ortaktır: im_yukleme_hucre().
 //   İstemci: assets/ihracat-maliyet-yukleme-sec.js
 // =========================================================
@@ -63,14 +65,15 @@ function im_yukleme_hucre(string $kolon, array $r, array $c): string|float|int|n
 }
 
 /** Pencere satırları (HTML). Kart adları çözülmüş gelir; taslağı olan satır doğrudan o taslağa gider. */
-function im_yukleme_sec_satirlar(array $liste, array $c, callable $gun, callable $kg): string
+function im_yukleme_sec_satirlar(array $liste, array $c, callable $gun, callable $kg, bool $cok = false): string
 {
     $kolonlar = im_yukleme_kolonlar();
     $o = '';
     foreach ($liste as $r) {
         $ref = (int)$r['sebo_ref'];
         $tid = (int)($r['taslak_id'] ?? 0);
-        $o .= '<tr class="imys-satir" data-ref="' . $ref . '"' . ($tid > 0 ? ' data-taslak="' . h(im_url(['taslak' => $tid])) . '"' : '') . '>';
+        $o .= '<tr class="imys-satir" data-ref="' . $ref . '"' . ($tid > 0 ? ' data-taslak="' . h(im_url(['taslak' => $tid])) . '"' : ($cok ? ' data-grup="' . (int)$r['cari_ref'] . '|' . (int)($r['dov_ref'] ?? 0) . '"' : '')) . '>';
+        if ($cok) $o .= '<td data-col="isaret">' . ($tid > 0 ? '' : '<label class="imys-isaret"><input type="checkbox" tabindex="-1" aria-label="' . h((string)$r['belge_no']) . ' numaralı yüklemeyi seç"></label>') . '</td>';
         foreach ($kolonlar as $k => [$ad, $sayi]) {
             $v = im_yukleme_hucre($k, $r, $c);
             $metin = $k === 'tarih' ? $gun($v) : ($sayi && $k !== 'sebo_ref' && $k !== 'bek_ref' ? $kg($v) : (string)$v);
@@ -88,30 +91,40 @@ function im_yukleme_sec_yanit(PDO $pdo, bool $yetki, callable $gun, callable $kg
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     $al = static fn(string $k, int $n): string => is_string($_GET[$k] ?? null) ? mb_substr(trim($_GET[$k]), 0, $n) : '';
+    $cok = sebo_taslak_yukleme_hazir($pdo);
+    $ekle = is_string($_GET['ekle'] ?? null) ? max(0, (int)$_GET['ekle']) : 0;
+    $t = $ekle > 0 && sfh_islem_can('edit') ? sfh_taslak_getir($pdo, $ekle) : null;
+    if ($ekle > 0) $yetki = $t !== null && $cok;
     if (!$yetki) {
         http_response_code(403);
-        $y = ['ok' => false, 'mesaj' => 'Fatura açma yetkiniz yok.'];
+        $y = ['ok' => false, 'mesaj' => $ekle > 0 ? 'Bu faturaya yükleme eklenemiyor; sayfayı yenileyin.' : 'Fatura açma yetkiniz yok.'];
     } elseif (!sebo_maliyet_durum($pdo)['var']) {
         $y = ['ok' => false, 'mesaj' => 'Maliyet tanımları henüz gelmedi. Gelene kadar fatura açılamaz.'];
     } else {
-        $liste = array_reverse(sfh_yukleme_adaylari($pdo, ['bas' => im_tarih_param($al('bas', 10)), 'belge' => $al('belge', 20), 'ara' => $al('ara', 80)]));
+        $suz = ['bas' => im_tarih_param($al('bas', 10)), 'belge' => $al('belge', 20), 'ara' => $al('ara', 80)];
+        if ($t !== null) $suz += ['cari_ref' => (int)$t['taslak']['cari_ref'], 'dov_ref' => (int)$t['taslak']['dov_ref'], 'taslaksiz' => true];
+        $liste = array_reverse(sfh_yukleme_adaylari($pdo, $suz));
         $c = sebo_palet_kart_cozum($pdo, $liste, im_yukleme_kart_alanlari());
         $y = ['ok' => true, 'say' => count($liste), 'sinir' => count($liste) >= SFH_YUKLEME_LIMIT ? SFH_YUKLEME_LIMIT : 0,
-            'html' => im_yukleme_sec_satirlar($liste, $c, $gun, $kg)];
+            'html' => im_yukleme_sec_satirlar($liste, $c, $gun, $kg, $cok)];
     }
     echo json_encode($y, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
 
-/** Pencerenin kendisi (boş; satırlar açılınca gelir). $csrf: gizli CSRF alanı HTML'i. */
-function im_yukleme_sec_pencere(string $csrf): string
+/**
+ * Pencerenin kendisi (boş; satırlar açılınca gelir). $csrf: gizli CSRF alanı HTML'i. $cok: birden çok yükleme işaretlenebilir.
+ * $ekleTaslak > 0: seçilenler bu taslağa eklenir (yeni fatura açılmaz); $alt = pencere alt başlığı.
+ */
+function im_yukleme_sec_pencere(string $csrf, bool $cok = false, int $ekleTaslak = 0, string $alt = 'Faturası kesilmemiş araç yüklemeleri'): string
 {
-    $bas = '';
+    $bas = $cok ? '<th scope="col" data-col="isaret" aria-label="Seç"></th>' : '';
     foreach (im_yukleme_kolonlar() as $k => [$ad, $sayi]) {
         $bas .= '<th scope="col" data-col="' . $k . '"' . ($sayi ? ' class="pf-num"' : '') . '>' . h($ad) . '</th>';
     }
-    return '<dialog class="pf-dialog imys-dialog" id="imysDialog" aria-labelledby="imysBaslik">'
-        . '<div class="pf-dialog-head"><div><h2 id="imysBaslik">Yükleme seç</h2><p id="imysAlt">Faturası kesilmemiş araç yüklemeleri</p></div>'
+    $ekle = $ekleTaslak > 0;
+    return '<dialog class="pf-dialog imys-dialog" id="imysDialog" aria-labelledby="imysBaslik"' . ($ekle ? ' data-ekle="' . $ekleTaslak . '"' : '') . '>'
+        . '<div class="pf-dialog-head"><div><h2 id="imysBaslik">' . ($ekle ? 'Faturaya yükleme ekle' : 'Yükleme seç') . '</h2><p id="imysAlt">' . h($alt) . '</p></div>'
         . '<button type="button" class="pf-close" data-imys="kapat" aria-label="Kapat">×</button></div>'
         . '<form class="imys-suz" id="imysSuz" autocomplete="off">'
         . '<label class="imys-bas">Başlangıç<input type="date" name="bas" value="' . h(sfh_yukleme_bas()) . '"></label>'
@@ -123,8 +136,8 @@ function im_yukleme_sec_pencere(string $csrf): string
         . '<div class="imys-bos" id="imysBos" role="status" aria-live="polite">Yükleniyor…</div></div>'
         . '<div class="pf-dialog-foot"><span class="imys-say" id="imysSay"></span>'
         . '<button type="button" class="btn btn-ghost" data-imys="kapat">Kapat</button>'
-        . '<button type="button" class="btn btn-primary" id="imysSec" disabled>Seç</button></div>'
+        . '<button type="button" class="btn btn-primary" id="imysSec" disabled>' . ($ekle ? 'Ekle' : 'Seç') . '</button></div>'
         . '<form method="post" action="sebo_fatura_hazirla_kaydet.php" id="imysForm" hidden>' . $csrf
-        . '<input type="hidden" name="islem" value="olustur"><input type="hidden" name="yukleme_ref" value=""></form>'
+        . '<input type="hidden" name="islem" value="' . ($ekle ? 'yukleme_ekle' : 'olustur') . '">' . ($ekle ? '<input type="hidden" name="id" value="' . $ekleTaslak . '">' : '') . '<input type="hidden" name="yukleme_ref" value=""></form>'
         . '</dialog>';
 }

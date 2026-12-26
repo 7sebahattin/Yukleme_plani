@@ -997,6 +997,38 @@ function sebo_taslak_ek2_hazir(PDO $pdo): bool
     }
 }
 
+/**
+ * v745: Bir fatura taslağının kapsadığı araç yüklemeleri (sahip GO 27.12.2026: tek yeni tablo). Taslağın TÜM yüklemeleri
+ * (sebo_fatura_taslaklari.yukleme_ref'teki ilki dahil) yazılır; satırın yüklemesi satir_no aralığından bulunur
+ * (satır tablosuna ALTER yok). Tablo yokken ekran tek yüklemeyle eskisi gibi çalışır. @return array<string,string>
+ */
+function sebo_taslak_yukleme_tablolar(): array
+{
+    return [
+        'sebo_fatura_taslak_yuklemeleri' => "CREATE TABLE IF NOT EXISTS `sebo_fatura_taslak_yuklemeleri` (
+  `yukleme_ref`     BIGINT         NOT NULL PRIMARY KEY,
+  `taslak_id`       INT            NOT NULL,
+  `sira`            INT            NOT NULL DEFAULT 0,
+  `yukleme_hash`    VARCHAR(40)    NOT NULL DEFAULT '',
+  `ilk_satir`       INT            NOT NULL DEFAULT 0,
+  `son_satir`       INT            NOT NULL DEFAULT 0,
+  `updated_at`      DATETIME       NULL DEFAULT NULL,
+  KEY `idx_sebo_tsl_yuk_taslak` (`taslak_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Taslak yüklemeleri tablosu (sebo_fatura_taslak_yuklemeleri) var mı? Önbelleksiz. */
+function sebo_taslak_yukleme_hazir(PDO $pdo): bool
+{
+    try {
+        $pdo->query('SELECT 1 FROM `sebo_fatura_taslak_yuklemeleri` LIMIT 0');
+        return true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /** Faz 3: SEBO'ya gönderim taslak + ayar tabloları (yalnız migrate.php › "SEBO Köprüsü" kartı). @return array<string,string> */
 function sebo_gonderim_tablolar(): array
 {
@@ -1277,7 +1309,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_ek_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_duzeltme_tablolar() + sebo_fatura_tablolar() + sebo_fatura_ek_tablolar() + sebo_fatura_gib_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_taslak_ek_tablolar() + sebo_taslak_ek2_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_ek_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_duzeltme_tablolar() + sebo_fatura_tablolar() + sebo_fatura_ek_tablolar() + sebo_fatura_gib_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_taslak_ek_tablolar() + sebo_taslak_ek2_tablolar() + sebo_taslak_yukleme_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }

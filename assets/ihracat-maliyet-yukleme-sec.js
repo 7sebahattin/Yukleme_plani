@@ -3,6 +3,8 @@
 //   Liste ihracat_maliyet.php?secim=1 ucundan gelir; eski üstte, en yeni altta ve seçili (SEBO gibi).
 //   Bilgisayarda çift tık · Enter · Seç; telefonda karta dokunmak faturayı açar.
 //   Taslağı olan yükleme o taslağa gider, ötekinde fatura hazırlanır (sebo_fatura_hazirla_kaydet.php › olustur).
+//   v745: satır başındaki kutuyla (ya da Boşluk) aynı müşterinin birkaç yüklemesi işaretlenir; Seç hepsini tek faturaya alır.
+//   data-ekle varsa pencere taslak ekranındadır: seçilenler o faturaya eklenir, telefonda dokunmak yalnız işaretler.
 // =========================================================
 (function () {
     'use strict';
@@ -16,6 +18,8 @@
     const say = document.getElementById('imysSay');
     const sec = document.getElementById('imysSec');
     const form = document.getElementById('imysForm');
+    const ekle = pencere.dataset.ekle || '';
+    const secAd = sec.textContent;
     const telefon = window.matchMedia('(max-width: 767px)');
 
     let istek = 0;
@@ -23,6 +27,31 @@
 
     const satirlar = () => Array.from(govde.rows);
     const secili = () => govde.querySelector('tr.pf-row-selected');
+    const kutu = tr => tr.querySelector('.imys-isaret input');
+    const isaretliler = () => satirlar().filter(tr => kutu(tr) && kutu(tr).checked);
+
+    // İşaret değişince: bir faturada tek müşteri ve tek döviz olur, uymayan satırların kutusu kapanır
+    function isaretYaz() {
+        const secilen = isaretliler();
+        const grup = secilen.length ? secilen[0].dataset.grup : '';
+        satirlar().forEach(tr => {
+            const k = kutu(tr);
+            if (!k) return;
+            k.disabled = !!grup && tr.dataset.grup !== grup;
+            k.title = k.disabled ? 'Müşterisi ya da dövizi farklı' : '';
+            tr.classList.toggle('imys-isaretli', k.checked);
+        });
+        pencere.classList.toggle('imys-cok', secilen.length > 0);
+        sec.textContent = secilen.length ? secAd + ' (' + secilen.length + ')' : secAd;
+        sec.disabled = gidiyor || !(secilen.length || secili());
+    }
+
+    function isaretle(tr) {
+        const k = tr && kutu(tr);
+        if (!k || k.disabled) return;
+        k.checked = !k.checked;
+        isaretYaz();
+    }
 
     function satirSec(tr, kaydir) {
         const eski = secili();
@@ -32,7 +61,7 @@
             tr.setAttribute('aria-selected', 'true');
             if (kaydir) tr.scrollIntoView({ block: 'nearest' });
         }
-        sec.disabled = !tr || gidiyor;
+        sec.disabled = gidiyor || !(tr || isaretliler().length);
     }
 
     function mesajYaz(metin) {
@@ -45,9 +74,11 @@
         govde.textContent = '';
         say.textContent = '';
         satirSec(null);
+        isaretYaz();
         mesajYaz('Yükleniyor…');
         const q = new URLSearchParams(new FormData(suz));
         q.set('secim', '1');
+        if (ekle) q.set('ekle', ekle);
         let y = null;
         try {
             const r = await fetch('ihracat_maliyet.php?' + q.toString(), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
@@ -61,7 +92,7 @@
         govde.innerHTML = y.html;
         const tum = satirlar();
         if (telefon.matches) tum.reverse().forEach(tr => govde.appendChild(tr));   // telefonda en yeni üstte
-        mesajYaz(y.say ? '' : 'Bu süzgeçte faturası kesilmemiş yükleme yok. Başlangıç tarihini geri alabilirsiniz.');
+        mesajYaz(y.say ? '' : ekle ? 'Bu müşterinin faturaya eklenebilecek yüklemesi yok. Başlangıç tarihini geri alabilirsiniz.' : 'Bu süzgeçte faturası kesilmemiş yükleme yok. Başlangıç tarihini geri alabilirsiniz.');
         say.textContent = y.say ? (y.sinir ? 'En yeni ' + y.sinir + ' yükleme' : y.say + ' yükleme') : '';
         if (y.say && !telefon.matches) {
             satirSec(tum[tum.length - 1], false);
@@ -75,16 +106,39 @@
     function ac() {
         if (pencere.open) return;
         gidiyor = false;
-        sec.textContent = 'Seç';
+        sec.textContent = secAd;
         pencere.showModal();
         kap.focus({ preventScroll: true });
         getir();
     }
 
+    // Forma tek ref (yukleme_ref) ya da işaretlenenler (yukleme_ref[]) yazılır
+    function formaYaz(refler) {
+        form.querySelectorAll('input[name="yukleme_ref"], input[name="yukleme_ref[]"]').forEach(i => i.remove());
+        refler.forEach(ref => {
+            const i = document.createElement('input');
+            i.type = 'hidden';
+            i.name = refler.length > 1 ? 'yukleme_ref[]' : 'yukleme_ref';
+            i.value = ref;
+            form.appendChild(i);
+        });
+    }
+
+    // tr: çift tıklanan ya da seçili satır. İşaretli satır varsa onlar gider.
     function faturaAc(tr) {
-        if (!tr || gidiyor) return;
-        satirSec(tr);
-        form.elements.yukleme_ref.value = tr.dataset.ref;
+        if (gidiyor) return;
+        const secilen = isaretliler();
+        if (secilen.length === 1) tr = secilen[0];
+        if (!tr && !secilen.length) return;
+        if (secilen.length > 1) {
+            const refler = secilen.map(s => s.dataset.ref);
+            formaYaz(telefon.matches ? refler.reverse() : refler);   // faturada hep eskiden yeniye (telefonda en yeni üsttedir)
+            tr = secilen[0];
+        } else {
+            satirSec(tr);
+            formaYaz([tr.dataset.ref]);
+        }
+        if (ekle) { gidiyor = true; pencere.close(); form.submit(); return; }
         const fatura = window.imFaturaPencere;
         if (fatura && fatura.acilir()) {   // SEBO gibi: seçince pencere kapanır, fatura listenin üstünde açılır
             pencere.close();
@@ -101,15 +155,21 @@
 
     suz.addEventListener('submit', e => { e.preventDefault(); getir(); });
     sec.addEventListener('click', () => faturaAc(secili()));
+    govde.addEventListener('change', e => { if (e.target.closest('.imys-isaret')) isaretYaz(); });
     pencere.querySelectorAll('[data-imys="kapat"]').forEach(b => b.addEventListener('click', () => pencere.close()));
     pencere.addEventListener('close', () => { istek++; });
     govde.addEventListener('click', e => {
         const tr = e.target.closest('tr');
-        if (!tr) return;
-        if (telefon.matches) faturaAc(tr);
+        if (!tr || e.target.closest('td[data-col="isaret"]')) return;
+        if (e.ctrlKey || e.metaKey) { satirSec(tr); isaretle(tr); return; }
+        if (telefon.matches) { if (ekle || isaretliler().length) isaretle(tr); else faturaAc(tr); }
         else { satirSec(tr); kap.focus({ preventScroll: true }); }
     });
-    govde.addEventListener('dblclick', e => faturaAc(e.target.closest('tr')));
+    govde.addEventListener('dblclick', e => { if (!e.target.closest('td[data-col="isaret"]') && !e.ctrlKey && !e.metaKey) {
+        const tr = e.target.closest('tr'), k = tr && kutu(tr);
+        if (isaretliler().length && k && !k.checked) isaretle(tr);
+        faturaAc(tr);
+    } });
 
     pencere.addEventListener('keydown', e => {
         e.stopPropagation();   // listenin kısayolları (ok, Boşluk, Enter) pencere açıkken çalışmaz
@@ -117,7 +177,7 @@
         const suzde = suz.contains(e.target);
         if (suzde && e.key !== 'ArrowDown') return;                       // kutuda Enter = Getir
         if (suzde && e.target.type === 'date') return;                    // tarih kutusunda ok tuşu tarihi değiştirir
-        if (e.target.closest('button')) return;
+        if (e.target.closest('button') || (e.key === ' ' && e.target.closest('.imys-isaret'))) return;
         const tum = satirlar();
         if (!tum.length) return;
         if (suzde) { e.preventDefault(); kap.focus({ preventScroll: true }); return; }
@@ -126,6 +186,9 @@
         if (adim) {
             e.preventDefault();
             satirSec(tum[Math.max(0, Math.min(tum.length - 1, i + adim))], true);
+        } else if (e.key === ' ' && secili() && kutu(secili())) {
+            e.preventDefault();
+            isaretle(secili());
         } else if (e.key === 'Enter') {
             e.preventDefault();
             faturaAc(secili());
