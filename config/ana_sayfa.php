@@ -2,7 +2,7 @@
 // =========================================================
 // config/ana_sayfa.php — Masaüstü ana sayfa panosu (v746): tek ekrana sığan renk tonlu kümeler + üstte 6 favori kartı.
 //   Kümeler/kartlar/yetki TEK kaynaktan (nav_menu_modeli) gelir; küme içi sıra kullanıcının EN ÇOK açtığından aza doğrudur.
-//   Kişisel veri: kullanici_tercihleri › 'ana_sayfa.favori' (6 yuva) + 'ana_sayfa.sayac' (sayfa => açılma sayısı); yeni tablo YOK.
+//   Kişisel veri: kullanici_tercihleri › 'ana_sayfa.favori' (6 yuva) + 'ana_sayfa.sayac' (sayfa => açılma sayısı) + 'ana_sayfa.duzen' (elle taşınan başlıklar, v748); yeni tablo YOK.
 //   Tek yazma ucu ana_sayfa_tercih.php. Telefon/tablet (<900px) eski .home-grid kartlarını görür, pano gizlidir.
 // =========================================================
 declare(strict_types=1);
@@ -44,7 +44,16 @@ function as_sirala(array $ogeler, array $sayac): array
     return $ogeler;
 }
 
-function as_pano_html(array $menu, array $favori, array $sayac): string
+/** İki favori yuvasının içeriğini değiştirir (sürükle-bırak). @param list<string> $favori @return list<string> */
+function as_favori_tasi(array $favori, int $yuva, int $hedef): array
+{
+    $f = as_favori_yerlestir($favori, -1, '');
+    [$f[$yuva], $f[$hedef]] = [$f[$hedef], $f[$yuva]];
+    return $f;
+}
+
+/** $duzen: sütun sayısı => sütunlar => küme slug'ları; o sütun sayısı için kayıt yoksa istemci otomatik dağıtır. */
+function as_pano_html(array $menu, array $favori, array $sayac, array $duzen = []): string
 {
     $ton = ['siparis' => 255, 'operasyon' => 150, 'sebo' => 55, 'cari' => 290, 'kasa' => 95, 'cek_senet' => 25, 'stok' => 200,
         'fatura' => 340, 'genel_muhasebe' => 175, 'raporlar_grup' => 270, 'kullanici_konsolu' => 120, 'yonetim' => 230];
@@ -53,12 +62,13 @@ function as_pano_html(array $menu, array $favori, array $sayac): string
     $v = static fn(string $d): string => h($d . '?v=' . (int)@filemtime(__DIR__ . '/../' . $d));
 
     $o = '<link rel="stylesheet" href="' . $v('assets/ana-sayfa.css') . '">' . "\n"
-       . '<div class="as-pano" id="asPano" data-favori="' . h((string)json_encode($fav)) . '">' . "\n"
+       . '<div class="as-pano" id="asPano" data-favori="' . h((string)json_encode($fav)) . '" data-duzen="' . h((string)json_encode((object)$duzen)) . '">' . "\n"
+       . '<div class="as-arac" id="asArac" hidden><span id="asDuzenHata" role="alert"></span><button type="button" id="asOtomatik">Otomatik düzene dön</button></div>' . "\n"
        . '<section class="as-favoriler" id="asFavoriler" aria-label="Favoriler"></section>' . "\n"
        . '<div class="as-kumeler" id="asKumeler">' . "\n";
     foreach ($menu['gruplar'] as $g) {
         if (empty($g['ogeler'])) continue;
-        $o .= '<section class="as-kume" style="--as-h:' . ($ton[$g['slug']] ?? 250) . '"><h2>' . h($g['ad']) . '</h2><div class="as-liste">';
+        $o .= '<section class="as-kume" data-kume="' . h((string)$g['slug']) . '" style="--as-h:' . ($ton[$g['slug']] ?? 250) . '"><h2 title="Taşımak için sürükleyin">' . h($g['ad']) . '</h2><div class="as-liste">';
         foreach (as_sirala($g['ogeler'], $sayac) as $s) {
             $ikon = nav_3d_ikon_url((string)$s['href']);
             $o .= '<a class="as-oge" href="' . h((string)$s['href']) . '"><span class="as-ikon" aria-hidden="true">'
