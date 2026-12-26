@@ -39,7 +39,7 @@ $git = static function (string $tip, string $mesaj, array $p) : never {
     exit;
 };
 if (!sfh_hazir($pdo)) $git('error', 'Fatura hazırlama tabloları kurulmamış (Şema Migrasyon › SEBO Köprüsü).', ['sekme' => 'taslaklar']);
-$kapi = ['olustur' => 'create', 'duzelt' => 'create', 'kaydet' => 'edit', 'yenile' => 'edit', 'fiyat_oner' => 'edit', 'sil' => 'delete', 'sebo_gonder' => 'create', 'sebo_iptal' => 'delete'];
+$kapi = ['olustur' => 'create', 'duzelt' => 'create', 'kaydet' => 'edit', 'yenile' => 'edit', 'fiyat_oner' => 'edit', 'yukleme_ekle' => 'edit', 'yukleme_cikar' => 'edit', 'sil' => 'delete', 'sebo_gonder' => 'create', 'sebo_iptal' => 'delete'];
 if (!isset($kapi[$islem])) $git('error', 'Bilinmeyen işlem.', ['sekme' => 'taslaklar']);
 if (!sfh_islem_can($kapi[$islem])) {
     forbidden('SEBO fatura taslağı ' . match ($kapi[$islem]) { 'create' => 'hazırlama', 'edit' => 'düzenleme', default => 'silme' } . ' yetkiniz yok.');
@@ -47,6 +47,7 @@ if (!sfh_islem_can($kapi[$islem])) {
 if ($islem === 'duzelt' && (!im_fatura_can() || !sebo_fatura_maliyet_can())) { forbidden('İhracat faturalarını ve maliyetlerini görme yetkiniz yok.'); }   // taslak faturanın maliyetini kopyalar
 $taslakSayfa = static fn(int $i): array => $i > 0 ? ['taslak' => $i] : ['sekme' => 'taslaklar'];
 $faturaRef = (int)($_POST['fatura_ref'] ?? 0);
+$ykRefler = array_slice(array_values(array_unique(array_filter(array_map(static fn(mixed $v): int => is_scalar($v) ? (int)$v : 0, (array)($_POST['yukleme_ref'] ?? [])), static fn(int $r): bool => $r > 0))), 0, 50);   // tek değer ya da yukleme_ref[]
 if ($islem === 'sebo_gonder' || $islem === 'sebo_iptal') {
     if (!sfy_can()) { forbidden('SEBO\'ya fatura yazma yetkiniz yok.'); }
     if (!im_fatura_can() || !sebo_fatura_maliyet_can()) { forbidden('İhracat faturalarını ve maliyetlerini görme yetkiniz yok.'); }
@@ -56,7 +57,11 @@ if ($islem === 'sebo_gonder' && !sfh_islem_can('edit') && (int)(sfh_taslak_getir
 try {
     switch ($islem) {
         case 'olustur':
-            $ykRef = (int)($_POST['yukleme_ref'] ?? 0);
+            if (count($ykRefler) > 1) {
+                $yeni = sfh_taslak_olustur($pdo, $ykRefler, $uid);
+                $git('success', count($ykRefler) . ' yüklemeyle tek fatura taslağı hazırlandı. Satış fiyatlarını ve fireyi girip kaydedin.', ['taslak' => $yeni]);
+            }
+            $ykRef = $ykRefler[0] ?? 0;
             $yarim = sfh_yukleme_taslak_id($pdo, $ykRef);
             if ($yarim === null) {
                 try {
@@ -86,6 +91,14 @@ try {
         case 'fiyat_oner':
             sfh_taslak_yenile($pdo, $id, $uid, true);
             $git('success', 'Maliyet fiyatları yeniden önerildi.', $taslakSayfa($id));
+
+        case 'yukleme_ekle':
+            $say = sfh_taslak_yukleme_ekle($pdo, $id, $ykRefler, $uid);
+            $git('success', $say > 0 ? $say . ' yükleme faturaya eklendi; miktarlar yeniden hesaplandı. Yeni satırların fiyatına bakın.' : 'Seçilen yükleme bu faturada zaten var.', $taslakSayfa($id));
+
+        case 'yukleme_cikar':
+            sfh_taslak_yukleme_cikar($pdo, $id, $ykRefler[0] ?? 0, $uid);
+            $git('success', 'Yükleme faturadan çıkarıldı; miktarlar yeniden hesaplandı.', $taslakSayfa($id));
 
         case 'sebo_gonder':
             sfy_gonder($pdo, $id, $uid);

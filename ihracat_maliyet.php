@@ -332,11 +332,16 @@ if ($taslakId > 0) {
     [$c, $ortakAd] = im_taslak_kartlari($pdo, $t);
     $dv = $doviz($b);
     $duzenlenir = $editCan && $b['durum'] === 'taslak';
+    // Bir faturada birden çok araç yüklemesi olabilir (SEBO gibi); tek yüklemede ekran eskisi gibidir
+    $ykRefler = array_column($t['yuklemeler'], 'yukleme_ref');
+    $ykCok = count($ykRefler) > 1;
+    $ykEtiketler = $ykCok ? array_map(static fn(string $e): string => preg_replace('/^Araç yüklemesi /u', '', $e), im_yukleme_etiketleri($pdo, $ykRefler)) : [];
+    $ykDegisir = $duzenlenir && !$duzeltme && sebo_taslak_yukleme_hazir($pdo);
     $dis = $duzenlenir ? '' : ' disabled';
     $ykBaslik = $yk === null ? 'ref ' . (int)$b['yukleme_ref'] : (string)$yk['baslik']['belge_no'] . ((string)$yk['baslik']['plaka'] !== '' ? ' · ' . (string)$yk['baslik']['plaka'] : '');
     $cariAd = (static function () use ($c, $b): string { $k = $c['cari'][(string)(int)($b['cari_ref'] ?? 0)] ?? null; return $k === null ? 'Cari #' . (int)($b['cari_ref'] ?? 0) : ($k['ad'] !== '' ? $k['ad'] : $k['kod']); })();
-    $islemForm = static fn(string $islem, string $etiket, string $onay = '', string $sinif = 'btn btn-sm'): string => '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form"'
-        . ($onay !== '' ? ' data-onay="' . h($onay) . '"' : '') . '>' . $csrf . '<input type="hidden" name="islem" value="' . h($islem) . '"><input type="hidden" name="id" value="' . $taslakId . '">'
+    $islemForm = static fn(string $islem, string $etiket, string $onay = '', string $sinif = 'btn btn-sm', string $ek = ''): string => '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form"'
+        . ($onay !== '' ? ' data-onay="' . h($onay) . '"' : '') . '>' . $csrf . '<input type="hidden" name="islem" value="' . h($islem) . '"><input type="hidden" name="id" value="' . $taslakId . '">' . $ek
         . '<button type="submit" class="' . h($sinif) . '">' . h($etiket) . '</button></form>';
 
     $ekHazir = sebo_taslak_ek_hazir($pdo);
@@ -344,7 +349,8 @@ if ($taslakId > 0) {
     // Düzeltme taslağı SEBO'nun tutarlarını taşır: tutar fiyat × miktar ile çıkmıyorsa (fiyatsız, miktarı 0, yuvarlama) kaydet tutarı korusun.
     $tutarEsas = static fn(mixed $tutar, float $miktar, mixed $fiyat): string => $duzeltme && $tutar !== null
         && ($fiyat === null || abs(sfh_tutar($miktar, (float)$fiyat) - (float)$tutar) > 0.005) ? '1' : '0';
-    $dugmeler = $ekleBtn . '<a class="btn btn-sm" href="#im-maliyet" data-im-maliyet-ac>Maliyetler</a>'
+    $dugmeler = $ekleBtn . ($ykDegisir ? '<button type="button" class="btn btn-sm" data-yukleme-sec>Yükleme ekle</button>' : '')
+        . '<a class="btn btn-sm" href="#im-maliyet" data-im-maliyet-ac>Maliyetler</a>'
         . ($ek2Hazir ? im_ekran_not_dugmesi(trim($gv('notlar', null, (string)$b['notlar'])) !== '') : '') . $yazdirMenu('ihracat_maliyet_yazdir.php?taslak=' . $taslakId, true, true);
     $diger = '';   // seyrek işler tek menüde
     if ($duzeltme && $faturaCan) $dugmeler .= '<a class="btn btn-sm" href="' . h(im_url(['ref' => (int)$b['sebo_ref']])) . '">Kesilmiş fatura</a>';
@@ -354,16 +360,16 @@ if ($taslakId > 0) {
     }
     if ($deleteCan && ($b['durum'] === 'taslak' || ($b['durum'] === 'gonderildi' && $yd['fatura_ref'] === null))) $diger .= $islemForm('sil', 'Taslağı sil', 'Taslak kalıcı olarak silinecek. Emin misiniz?', 'btn btn-sm btn-danger');
     $sdurum = sfy_durumu($pdo, $duzeltme ? (int)$b['sebo_ref'] : -$taslakId);
-    if ($seboYazCan && $b['durum'] === 'taslak' && !$yd['yok'] && sfh_islem_can('create') && (!$duzeltme || $editCan)) {
+    if ($seboYazCan && $b['durum'] === 'taslak' && !$yd['yok'] && !$ykCok && sfh_islem_can('create') && (!$duzeltme || $editCan)) {
         $ekNot = ($duzeltme ? ' KDV %, ' : ' ') . 'Fatura No, GÇB No, Takip No, Gönderici, Avans, teslim bilgileri, Gönderim şekli, Masraf ve Notlar şimdilik SEBO\'ya gitmez.';
         $dugmeler .= $islemForm('sebo_gonder', 'SEBO\'ya gönder', ($duzeltme ? 'Taslağın KAYDEDİLMİŞ hâli SEBO\'daki faturanın üzerine yazılacak.' : 'Taslağın KAYDEDİLMİŞ hâli SEBO\'da yeni ihracat faturası olarak açılacak (KDV %' . sfy_kdv_orani($pdo, $b) . ').') . $ekNot . ' Devam edilsin mi?');
     }
     if ($diger !== '') $dugmeler .= '<details class="im-yazdir-menu"><summary class="btn btn-sm">Diğer ▾</summary><div class="im-yazdir-liste im-diger-liste">' . $diger . '</div></details>';
     $faturaBelge = im_taslak_belge_no($pdo, $b, $yk);
     echo im_ekran_ust(($faturaBelge !== '' ? 'Fatura ' . h($faturaBelge) : 'Fatura') . ' <span class="sebo-rozet sfh-elle">' . ($duzeltme ? 'Düzeltme taslağı' : 'Taslak') . '</span>',
-        'Araç yüklemesi ' . $ykBagla((int)$b['yukleme_ref'], $ykBaslik) . ' · Hazırlandı ' . h($tarihSaat((string)$b['created_at']))
+        ($ykCok ? count($ykRefler) . ' araç yüklemesi' : 'Araç yüklemesi ' . $ykBagla((int)$b['yukleme_ref'], $ykBaslik)) . ' · Hazırlandı ' . h($tarihSaat((string)$b['created_at']))
         . ($b['updated_at'] ? ' · Son düzeltme ' . h($tarihSaat((string)$b['updated_at'])) : '')
-        . ($b['durum'] === 'gonderildi' ? ' · Bu taslaktan SEBO\'da fatura açıldı.' : ($seboYazCan ? ' · Kaydedip “SEBO\'ya gönder” deyince SEBO\'ya yazılır.' : '')),
+        . ($b['durum'] === 'gonderildi' ? ' · Bu taslaktan SEBO\'da fatura açıldı.' : ($seboYazCan && !$ykCok ? ' · Kaydedip “SEBO\'ya gönder” deyince SEBO\'ya yazılır.' : '')),
         $dugmeler . $donBtn);
 
     if ($geriDegisti) {
@@ -373,7 +379,19 @@ if ($taslakId > 0) {
             . '<span class="muted">Üzerine yazmak isterseniz yeniden Kaydet’e basın.</span></div></div>';
     }
     if ($sdurum !== null) echo '<div class="card sebo-uyari" role="status">' . h($sdurum['metin']) . '</div>';
-    if ($yd['yok']) {
+    if ($ykCok) {
+        echo '<div class="card im-yuklemeler"><b>Araç yüklemeleri</b><ul>';
+        foreach ($ykRefler as $r) {
+            $kopuk = in_array($r, $yd['yoklar'], true);
+            echo '<li' . ($kopuk ? ' class="im-yk-kopuk"' : '') . '><span>' . $ykBagla($r, $ykEtiketler[$r]) . ($kopuk ? ' <span class="sebo-rozet sebo-yok">silinmiş ya da iptal</span>' : '') . '</span>'
+                . ($ykDegisir ? $islemForm('yukleme_cikar', 'Çıkar', $ykEtiketler[$r] . ' yüklemesi bu faturadan çıkarılacak ve miktarlar yeniden hesaplanacak; kalan satırların fire ve fiyatı korunur. Kaydedilmemiş değişiklikler kaybolur. Devam edilsin mi?',
+                    'btn btn-sm', '<input type="hidden" name="yukleme_ref" value="' . $r . '">') : '') . '</li>';
+        }
+        echo '</ul></div>';
+    }
+    if ($yd['yok'] && $ykCok) {
+        echo '<div class="card sebo-uyari"><b>Araç yüklemelerinden biri silinmiş ya da iptal edilmiş.</b> ' . ($ykDegisir ? 'Yukarıdan o yüklemeyi çıkarabilirsiniz; ötekiler faturada kalır.' : 'Fatura bu yüklemenin eski miktarlarını taşıyor.') . '</div>';
+    } elseif ($yd['yok']) {
         echo '<div class="card sebo-uyari"><b>Araç yüklemesi silinmiş ya da iptal edilmiş.</b> Bu taslak artık bir yüklemeye dayanmıyor; silebilirsiniz.</div>';
     } elseif ($yd['degisti'] && !$duzeltme) {
         echo '<div class="card sebo-uyari"><b>Araç yüklemesi değişti.</b> Miktarları güncellemek için Diğer menüsünden “Yüklemeden yeniden hesapla”yı seçin (fire ve elle girdiğiniz fiyatlar korunur).</div>';
@@ -456,9 +474,9 @@ if ($taslakId > 0) {
         $kzDur = $s['tutar'] === null ? 'fiyat_yok' : 'kur_yok';
         $kzMetin = $d === null ? '' : ($d['kz'] === null || $s['tutar'] === null ? ($s['tutar'] === null ? 'fiyat yok' : 'kur yok') : $para($d['kz']));
         if ($serit === '' && $d !== null) $serit = im_ekran_serit($d, $kartMetin($c, 'stok', $s['stok_ref']), $satirEksik);
-        echo '<tr class="im-secilir' . ($ilkSatirMi ? ' im-secili' : '') . '" tabindex="0" data-satir="' . $sid . '" data-no="' . (int)$s['satir_no'] . '" data-stok="' . (int)$s['stok_ref'] . '" data-amb="' . (int)$s['ambalaj_ref'] . '" data-safi="' . h((string)(float)$s['safi']) . '"' . (is_array($s['palet_tanimlari']) ? ' data-palet="' . implode('|', $s['palet_tanimlari']) . '"' : '')
+        echo '<tr class="im-secilir' . ($ilkSatirMi ? ' im-secili' : '') . '" tabindex="0" data-satir="' . $sid . '" data-no="' . (int)$s['satir_no'] . '" data-stok="' . (int)$s['stok_ref'] . '" data-amb="' . (int)$s['ambalaj_ref'] . '"' . ($ykCok ? ' data-yk="' . (int)$s['yukleme_ref'] . '"' : '') . ' data-safi="' . h((string)(float)$s['safi']) . '"' . (is_array($s['palet_tanimlari']) ? ' data-palet="' . implode('|', $s['palet_tanimlari']) . '"' : '')
             . im_ekran_satir_veri($d, $kartMetin($c, 'stok', $s['stok_ref']), $satirEksik, $kzMetin) . '>'
-            . '<td class="im-h-urun">' . $kartAd($c, 'stok', $s['stok_ref']) . '</td>'
+            . '<td class="im-h-urun">' . $kartAd($c, 'stok', $s['stok_ref']) . ($ykCok ? '<span class="im-satir-yk">' . h($ykEtiketler[(int)$s['yukleme_ref']] ?? '') . '</span>' : '') . '</td>'
             . '<td class="im-h-amb">' . $kartAd($c, 'ambalaj', $s['ambalaj_ref']) . '</td>'
             . '<td class="sayi im-h-uc">' . h($kg($s['palet'])) . '</td><td class="sayi im-h-uc">' . h($kg($s['adet'])) . '</td><td class="sayi im-h-uc">' . h($kg($s['safi'])) . '</td>'
             . '<td class="sayi im-h-giris im-h-fire"><input class="im-giris im-giris-fire" type="text" inputmode="decimal" name="fire[' . $sid . ']" data-sfh="fire" aria-label="Fire" value="' . h($gv('fire', $sid, $fireDb)) . '"' . $dis . '>' . $kayitliNot('fire', $sid, $fireDb) . '</td>'
@@ -488,14 +506,14 @@ if ($taslakId > 0) {
     $kzGoster = $kz($karKdv, $kzDurum);
     $masrafDb = $giris($b['masraf_tutar'] ?? null);
     $kdvDb = (string)(int)round($kdvOran);
-    $partiler = $yk === null ? [] : im_partiler_yuklemeler($pdo, [(int)$b['yukleme_ref']]);
+    $partiler = $yk === null && !$ykCok ? [] : im_partiler_yuklemeler($pdo, $ykRefler);
     $cp = $partiler ? sebo_palet_kart_cozum($pdo, $partiler, [['stok', 'stok_ref'], ['ambalaj', 'ambalaj_ref']]) : [];
     $brut = array_sum(array_map(static fn(array $s): float => (float)($s['darali'] ?? 0), $t['satirlar']));
     echo '<div class="im-iki"><div class="im-iki-sol">' . im_ekran_miktarlar([
             'Palet' => [$kg($b['palet']), '', im_ekran_palet_notu($t['satirlar'], $b['palet'])], 'Adet' => [$kg($b['adet']), '', ''],
             'Brüt KG' => [$brut > 0 ? $kg($brut) : '', '', ''], 'Dara KG' => [$brut > 0 ? $kg($brut - (float)$oz['safi']) : '', '', ''], 'Net KG' => [$kg($oz['safi']), '', ''],
             'Fire' => [$kg($b['fire']), 'fire2', ''], 'Fatura KG' => [$kg($oz['net']), 'net', ''],
-        ]) . im_ekran_partiler($partiler, false, static fn(mixed $r): string => $kartAd($cp, 'stok', $r), static fn(mixed $r): string => $kartAd($cp, 'ambalaj', $r)) . '</div>'
+        ]) . im_ekran_partiler($partiler, $ykCok, static fn(mixed $r): string => $kartAd($cp, 'stok', $r), static fn(mixed $r): string => $kartAd($cp, 'ambalaj', $r)) . '</div>'
         . '<section class="card im-toplam-kart"><h3>Toplam</h3><dl class="im-toplam" id="sfhOzet">'
         . '<div><dt>Tutar</dt><dd data-oz="tutar">' . h($para($oz['tutar'])) . ' ' . h($dv) . '</dd></div>'
         . ($ek2Hazir
@@ -536,6 +554,12 @@ if ($taslakId > 0) {
         . '<span class="sebo-rozet sebo-gecikmeli im-kirli-rozet" data-sfh-durum' . ($geri !== null ? '' : ' hidden') . '>Kaydedilmedi</span>'
         . ($duzenlenir ? '<button type="submit" form="sfhForm" class="btn btn-primary im-bar-kaydet" data-sfh-kaydet><span>Kaydet</span> <kbd>F10</kbd></button>' : '')
         . '</div></div>';
+    if ($ykDegisir) {
+        require_once __DIR__ . '/config/ihracat_maliyet_yukleme_sec.php';
+        echo '<link rel="stylesheet" href="assets/palet-fisleri.css?v=' . (int)@filemtime(__DIR__ . '/assets/palet-fisleri.css') . '">';
+        echo im_yukleme_sec_pencere($csrf, true, $taslakId, $cariAd . ' · eklenebilecek araç yüklemeleri');
+        echo '<script src="assets/ihracat-maliyet-yukleme-sec.js?v=' . (int)@filemtime(__DIR__ . '/assets/ihracat-maliyet-yukleme-sec.js') . '" defer></script>';
+    }
     echo '<script src="assets/sebo_fatura_hazirla.js?v=' . h(APP_SURUM) . '" defer></script>';
     echo '<script src="assets/ihracat_maliyet.js?v=' . h(APP_SURUM) . '" defer></script></div>';
     render_footer();
