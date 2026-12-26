@@ -46,7 +46,7 @@ yeniden üreterek kanıtlar; adım 2–3 (ayna ekleri + "SEBO Maliyet / Fatura H
 | C Palet | 2244 | 225 | 35 | 195 / 225 |
 | D Ortak | 1491 | 1005 | 322 | 886 / 1005 |
 
-  → Önerilen varsayılan: **hesaplanan varsa o; yoksa aynı kalemin son kullanılan fiyatı**; kullanıcı her satırda değiştirebilir.
+  → Varsayılan (v741, sahip kararı 26.12.2026): **hesaplanan varsa o; yoksa boş** (SEBO gibi). Aynı kalemin son kullanılan fiyatı yalnız düğmeyle yazılan bir öneridir; kullanıcı her satırda değiştirebilir.
 
 ## 4. Adım 2 — maliyet tanımları aynası (YAPILDI, v656; ajan 1.7.0)
 

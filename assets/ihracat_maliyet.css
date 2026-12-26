@@ -51,6 +51,7 @@
 .im-toplam > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .im-toplam > div:last-child { border-bottom: 0; }
 .im-toplam dt { color: var(--muted); }
+#im-maliyet { align-items: center; padding: 0; }
 .im-toplam dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .im-toplam .im-vurgu dt { color: var(--text); font-weight: 600; }
 .im-toplam .im-vurgu dd { font-weight: 700; }
@@ -125,12 +126,12 @@ dialog.im-belirsiz-dialog::backdrop { background: rgba(0, 0, 0, .55); }
   .im-miktarlar ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .im-miktarlar li:last-child { grid-column: span 2; }
 }
-/* Tablet ve dar pencere: satır ve maliyet tabloları yana kaymadan sığar */
+/* Tablet ve dar pencere: satır tablosu yana kaymadan sığar */
 @media (min-width: 768px) and (max-width: 1240px) {
-  .sfh-satirlar td.sayi, .sfh-maliyet .sebo-rozet { white-space: normal; }
-  .sfh-satirlar th, .sfh-satirlar td, .sfh-maliyet th, .sfh-maliyet td { padding: 6px 4px; font-size: .8rem; }
-  .sfh-satirlar th, .sfh-maliyet th { font-size: .68rem; letter-spacing: 0; white-space: normal; }
-  .sfh-satirlar .im-giris, .sfh-maliyet .im-giris { padding-inline: 5px; font-size: .84rem; }
+  .sfh-satirlar td.sayi { white-space: normal; }
+  .sfh-satirlar th, .sfh-satirlar td { padding: 6px 4px; font-size: .8rem; }
+  .sfh-satirlar th { font-size: .68rem; letter-spacing: 0; white-space: normal; }
+  .sfh-satirlar .im-giris { padding-inline: 5px; font-size: .84rem; }
   .sfh-satirlar .im-giris-fire { width: 4.2em; }
   .sfh-satirlar .im-giris-fiyat { width: 5.2em; }
   .sfh-satirlar .im-giris-tutar { width: 7em; }
@@ -413,3 +414,135 @@ html[data-theme="dark"] .imys-yarim { background: #4a3510; color: #ffd98a; }
   .imys-dialog .pf-dialog-foot .btn { min-height: 44px; }
   #imysSec { display: none; }
 }
+
+/* ── Maliyetler penceresi (v741; config/ihracat_maliyet_pencere.php): üstte kalemler, altta hesaplanan maliyet ve grup toplamları (SEBO'nun Maliyet Tablosu gibi); telefonda tam ekran kartlar ── */
+.im-mal-ac { min-height: 32px; padding: 0 2px; border: 0; background: none; color: var(--primary); font: inherit; font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.im-mal-ac:hover { text-decoration-thickness: 2px; }
+.sebo-rozet[data-sfh-eksik-rozet][hidden], .imm-dialog [hidden] { display: none !important; }
+.imm-dialog { width: min(980px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); padding: 0; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--card); color: var(--text); box-shadow: var(--shadow); outline: none; }
+.imm-dialog[open] { display: flex; flex-direction: column; }
+.imm-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.imm-ust { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.imm-ust h2 { margin: 0; font-size: 1.1rem; }
+.imm-belge { color: var(--muted); font-weight: 600; }
+.imm-dugmeler { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.imm-dugmeler .btn { min-height: 34px; }
+.imm-dugmeler .btn[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+.imm-dialog kbd { display: inline-block; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .2); font-family: inherit; font-size: .74rem; font-weight: 600; }
+.imm-eksik { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 16px; background: var(--warn-soft); color: var(--warn); font-weight: 600; border-bottom: 1px solid var(--border); }
+.imm-govde { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.imm-dialog .imm-kap { flex: 1 1 auto; margin: 0; min-height: 0; max-height: none; overflow: auto; overscroll-behavior: contain; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.imm-tablo { width: 100%; margin: 0; }
+.imm-tablo thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); }
+.imm-tablo th, .imm-tablo td { padding: 7px 10px; vertical-align: middle; }
+.imm-tablo tbody tr:hover > td { background: var(--surface-2); }
+.imm-tablo tbody tr.im-eksik-satir > td { background: var(--warn-soft); }
+.imm-h-grup b { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); font-size: .82rem; }
+.imm-tablo .imm-h-kalem { width: 45%; }
+.imm-tablo th:first-child { width: 64px; }
+.imm-dialog .btn, .im-dugmeler .btn { font-family: inherit; }
+.imm-h-kalem b { display: block; font-weight: 600; }
+.imm-h-kalem small { display: block; color: var(--muted); font-size: .8rem; }
+.imm-fark { color: var(--warn); font-weight: 600; font-variant-numeric: tabular-nums; }
+.imm-fark.imm-ayni { color: var(--success); font-weight: 500; }
+.imm-tablo tr:not(.im-eksik-satir) .imm-son { display: none; }
+.imm-son { display: block; margin: 4px 0 0 auto; padding: 3px 9px; min-height: 32px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--card); color: var(--primary); font: inherit; font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.imm-son:hover { background: var(--primary-soft); }
+.imm-ayni-not { margin: 0; padding: 24px 16px; text-align: center; color: var(--muted); }
+.imm-tablo tbody tr.imm-secili > td { background: var(--primary-soft); }
+.imm-tablo tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.imm-yan { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; align-items: start; padding: 12px 16px; border-top: 1px solid var(--border); background: var(--surface-2); }
+.imm-sol { display: grid; gap: 10px; }
+.imm-hes { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); }
+.imm-hes small { color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.imm-hes b { font-variant-numeric: tabular-nums; }
+.imm-hes b:last-child { text-align: right; }
+.imm-gruplar { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.imm-gruplar th, .imm-gruplar td { padding: 5px 8px; border: 1px solid var(--border); text-align: left; font-size: .88rem; }
+.imm-gruplar th { color: var(--muted); font-weight: 600; background: var(--surface-2); }
+.imm-gruplar .sayi { text-align: right; white-space: nowrap; }
+.imm-bilgi summary { color: var(--primary); cursor: pointer; font-size: .88rem; min-height: 32px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
+.imm-bilgi p { margin: 0 0 8px; color: var(--muted); font-size: .86rem; line-height: 1.45; }
+.imm-alt { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--border); }
+.imm-alt > .btn { display: none; }
+.imm-say { margin: 0; color: var(--muted); font-size: .88rem; }
+.imm-top { display: flex; align-items: baseline; gap: 12px; }
+.imm-top b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+@media (min-width: 768px) {
+  /* Sayı başlıkta rozet olarak durur, sıra değişmez: şerit yalnız önerilen son fiyat varken görünür */
+  .imm-eksik[data-son="0"], .imm-once-yazi { display: none; }
+  /* Hesaplanan ve Fark yalnız karşılaştırırken; SEBO'da bu bilgi alttaki "Hesaplanan maliyet"te durur */
+  .imm-dialog:not(.imm-kars) :is(.imm-h-hes, .imm-h-fark) { display: none; }
+}
+@media (max-width: 767px), (max-height: 620px) {
+  .imm-govde { display: block; overflow: auto; overscroll-behavior: contain; }
+  .imm-dialog .imm-kap { overflow: visible; }
+}
+@media (max-width: 767px) {
+  .imm-dialog { width: 100vw; height: 100vh; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
+  .imm-ust { padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px; gap: 8px; }
+  .imm-dugmeler { flex: 1 0 100%; margin: 0; flex-wrap: nowrap; }
+  .imm-dugmeler .btn { min-height: 40px; }
+  .imm-dugmeler [data-imm-kapat] { margin-left: auto; }
+  .imm-dugmeler .imm-genis-kaydet { display: none; }
+  .imm-eksik { padding: 8px 12px; }
+  .imm-eksik .btn { min-height: 40px; white-space: normal; text-align: left; }
+  .imm-govde { flex: 1 1 0; padding: 10px; background: var(--surface-2); }
+  table.tablo-kart.imm-tablo tbody { display: flex; flex-direction: column; }
+  table.tablo-kart.imm-tablo tbody tr.imm-once { order: -1; }
+  table.tablo-kart.imm-tablo tbody tr { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(0, .35fr) minmax(0, 1fr); gap: 6px 8px; padding: 10px; }
+  table.tablo-kart.imm-tablo tbody tr[hidden] { display: none; }
+  table.tablo-kart.imm-tablo tbody tr.im-eksik-satir { border-color: var(--warn); }
+  .imm-tablo tbody tr.im-eksik-satir > td, .imm-tablo tbody tr:hover > td { background: transparent; }
+  table.tablo-kart.imm-tablo tbody tr > td { width: auto; display: flex; padding: 0; border: 0; gap: 3px; align-items: center; justify-content: flex-start; text-align: left; }
+  table.tablo-kart.imm-tablo tbody tr > td.imm-h-grup::before, table.tablo-kart.imm-tablo tbody tr > td.imm-h-kalem::before, table.tablo-kart.imm-tablo tbody tr > td.imm-h-miktar::before { content: none; }
+  table.tablo-kart.imm-tablo tbody tr > td.imm-h-grup { align-items: flex-start; }
+  table.tablo-kart.imm-tablo tbody tr > td.imm-h-kalem { grid-column: 2 / span 2; flex-direction: column; align-items: flex-start; gap: 0; }
+  .imm-h-kalem b, .imm-h-kalem small { overflow-wrap: anywhere; }
+  table.tablo-kart.imm-tablo tbody tr > td.imm-h-miktar { flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+  table.tablo-kart.imm-tablo tbody tr > td.imm-h-fiyat { grid-column: 1 / span 2; order: 1; }
+  table.tablo-kart.imm-tablo tbody tr > td.imm-h-tutar { grid-column: 3 / span 2; order: 2; }
+  table.tablo-kart.imm-tablo tbody tr > td.imm-h-hes { grid-column: 1 / span 2; order: 3; gap: 8px; }
+  table.tablo-kart.imm-tablo tbody tr > td.imm-h-fark { grid-column: 3 / span 2; order: 4; gap: 8px; justify-content: flex-end; }
+  table.tablo-kart.imm-tablo tbody tr > td.imm-h-fark::before { content: none; }
+  .imm-fark:not(:empty)::before { content: 'Fark'; margin-right: 8px; color: var(--muted); font-size: .82rem; font-weight: 400; }
+  table.tablo-kart.imm-tablo tbody tr > td:is(.imm-h-fiyat, .imm-h-tutar) { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+  table.tablo-kart.imm-tablo tbody tr > td:is(.imm-h-fiyat, .imm-h-tutar)::before { max-width: none; font-size: .74rem; font-weight: 600; }
+  table.tablo-kart.imm-tablo tbody tr > td > input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 100%; max-width: none; min-height: 40px; }
+  table.tablo-kart.imm-tablo tbody tr.imm-salt > td.imm-h-tutar { text-align: right; align-items: flex-end; }
+  .imm-son { min-height: 40px; margin: 4px 0 0; width: 100%; }
+  .imm-yan { margin: 4px 0 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+  .imm-yan { grid-template-columns: minmax(0, 1fr); }
+  .imm-hes, .imm-say { display: none; }   /* telefonda her kalemin kartında yazar */
+  .imm-gruplar th, .imm-gruplar td { padding: 5px; font-size: .8rem; }
+  .imm-tablo tbody tr.imm-secili > td { background: transparent; }
+  .imm-alt { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); background: var(--card); }
+  .imm-alt > .btn { display: inline-flex; }
+  .imm-top { display: block; }
+  .imm-alt span { display: block; font-size: .76rem; color: var(--muted); }
+  .imm-alt b { font-variant-numeric: tabular-nums; }
+  .imm-alt .btn { min-height: 44px; min-width: 120px; }
+  .imm-alt kbd { display: none; }
+}
+@media print { .imm-dialog { display: none !important; } }
+
+/* ── Fatura penceresi (v741; assets/ihracat-maliyet-fatura-pencere.js): SEBO gibi fatura listenin üstünde açılır, liste arkada durur ── */
+.imf-dialog { width: calc(100vw - 48px); max-width: 1560px; height: calc(100vh - 40px); height: calc(100dvh - 40px); max-height: none; overflow: hidden; }
+.imf-dialog[open] { display: flex; flex-direction: column; }
+.imf-dialog .pf-dialog-head { flex: none; align-items: center; padding: 8px 8px 8px 16px; }
+.imf-dialog .pf-dialog-head h2 { font-size: 1.05rem; }
+.imf-dialog .pf-close { min-width: 40px; min-height: 36px; }
+.imf-kap { position: relative; flex: 1 1 auto; min-height: 0; background: var(--bg); }
+.imf-kap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
+.imf-kap iframe.imf-hazir { visibility: visible; }
+.imf-durum { margin: 0; padding: 48px 16px; text-align: center; color: var(--pf-muted); }
+.im-cerceve-ekle { display: none; }
+
+/* Pencerenin içindeki sayfa: menü ve çubuklar yok, başlık üstte sabit */
+html.im-cercevede { --sb-w: 0px; --bn-h: 0px; }
+html.im-cercevede body { padding-top: 0; }
+html.im-cercevede :is(.topbar, .desktop-sidebar, .ops-topbar-wrapper, .bottomnav, [data-im-geri]) { display: none !important; }
+html.im-cercevede .container { margin-left: 0 !important; max-width: none !important; padding: 0 14px 12px !important; }
+html.im-cercevede .sebo-sayfa { max-width: none; }
+html.im-cercevede .im-cerceve-ekle { display: inline-flex; }
+html.im-cercevede .im-ust { position: sticky; top: 0; z-index: 30; margin-inline: -14px; border-radius: 0; border-width: 0 0 1px; }

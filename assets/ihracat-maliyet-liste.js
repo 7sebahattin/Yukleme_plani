@@ -370,7 +370,13 @@
         const href = tr.dataset.href;
         if (!href) return;
         if (yeniSekme) window.open(href, '_blank');
-        else window.location.href = href;
+        else sayfaAc(href);
+    }
+
+    // Fatura SEBO gibi listenin üstünde pencerede açılır (v741); telefonda ve başka sayfalarda tam sayfa
+    function sayfaAc(href) {
+        if (window.imFaturaPencere && window.imFaturaPencere.ac(href)) return;
+        window.location.href = href;
     }
 
     // Faturası açılmamış yükleme: satırdaki "Fatura aç" formu gönderilir (bir kez)
@@ -378,6 +384,7 @@
         if (!tr.dataset.faturaAc) return false;
         const f = tr.querySelector('form.sebo-satir-form');
         if (f && !faturaAciliyor) {
+            if (window.imFaturaPencere && window.imFaturaPencere.formGonder(f)) return true;
             faturaAciliyor = true;
             durumYaz('Fatura açılıyor…');
             f.submit();
@@ -397,7 +404,12 @@
         if (!href) return;
         e.stopPropagation();
         if (e.ctrlKey || e.metaKey) window.open(href, '_blank');
-        else window.location.href = href;
+        else sayfaAc(href);
+    });
+    // "Fatura aç" düğmesinin kendisi de pencerede açar
+    tbody.addEventListener('submit', e => {
+        const f = e.target.closest('form.sebo-satir-form');
+        if (f && window.imFaturaPencere && window.imFaturaPencere.formGonder(f)) e.preventDefault();
     });
 
     // Klavye kısayolları: ok tuşları, Enter, Boşluk (Bul), F2 (Yükleme seç), Esc
@@ -859,7 +871,7 @@
     bulKolonGuncelle();
 
     if (typeof window.canliListe === 'function' && page.dataset.canliIz) {
-        window.canliListe({
+        const canli = window.canliListe({
             body: tbody,
             baslik: headRow,
             iz: page.dataset.canliIz || '',
@@ -880,5 +892,7 @@
             },
             durdu: msg => { if (statusEl) statusEl.textContent = msg || ''; }
         });
+        // Fatura penceresinde bir şey kaydedildi: liste beklemeden tazelenir
+        document.addEventListener('im:liste-yenile', () => { if (canli && canli.sor) canli.sor(); });
     }
 })();

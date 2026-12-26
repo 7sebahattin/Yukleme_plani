@@ -1,5 +1,6 @@
 /* ihracat_maliyet.js — İhracat ve Maliyet: fatura ve taslak ekranında satıra dokununca altındaki maliyet şeridini o satırla doldurur (v740);
- * geri bağlantılarında (← Liste / ← Taslaklar) süzgeci sessionStorage'dan korur (A4.2); Yazdır menüsü (A4.4). */
+ * geri bağlantılarında (← Liste / ← Taslaklar) süzgeci sessionStorage'dan korur (A4.2); Yazdır menüsü (A4.4);
+ * Maliyetler penceresini açar / kapatır, fiyatları karşılaştırır; liste üstündeki fatura penceresinin içindeyken Esc / F2 (v741). */
 (function () {
   'use strict';
 
@@ -61,6 +62,94 @@
     dar.addEventListener('change', belgeAyar);
     // Kapalı bölümdeki zorunlu kutu boşsa tarayıcı uyaramaz, kayıt sessizce durur: bölümü aç
     belge.addEventListener('invalid', function () { belge.open = true; }, true);
+  }
+
+  // Maliyetler penceresi (fatura ve taslak). Kapat / Esc yazılanları silmez: taslakta kutular formun parçasıdır, Kaydet'te gider.
+  var imm = document.getElementById('immDialog');
+  if (imm) {
+    var genis = window.matchMedia ? window.matchMedia('(min-width: 768px)') : { matches: true };
+    var farkBtn = imm.querySelector('[data-imm-fark]'), ayniNot = imm.querySelector('[data-imm-ayni]');
+    var karsilastir = function (acik) {
+      var kalan = 0;
+      imm.querySelectorAll('.imm-tablo tbody tr').forEach(function (tr) {
+        tr.hidden = acik && tr.getAttribute('data-fark') !== '1';
+        if (!tr.hidden) kalan++;
+      });
+      imm.classList.toggle('imm-kars', acik);
+      if (farkBtn) farkBtn.setAttribute('aria-pressed', acik ? 'true' : 'false');
+      if (ayniNot) ayniNot.hidden = !acik || kalan > 0;
+    };
+    var ac = function (odak) {
+      if (!imm.open) {
+        karsilastir(false);
+        // Telefonda fiyatı girilmemiş kalemler öne gelir; yazarken yer değiştirmesinler diye sıra açılışta belirlenir
+        imm.querySelectorAll('.imm-tablo tbody tr').forEach(function (tr) { tr.classList.toggle('imm-once', tr.getAttribute('data-eksik-fiyat') === '1'); });
+        imm.showModal();
+      } else if (odak && odak.closest('tr[hidden]')) {
+        karsilastir(false);
+      }
+      if (!odak && genis.matches) odak = imm.querySelector('tr[data-eksik-fiyat="1"] [data-sfh="mfiyat"]:not(:disabled)') || imm.querySelector('[data-sfh="mfiyat"]:not(:disabled)');
+      if (!odak) { imm.focus(); return; }
+      odak.closest('tr').scrollIntoView({ block: 'center' });
+      odak.focus({ preventScroll: true });
+    };
+    document.addEventListener('im:maliyet-ac', function (e) { ac(e.detail && e.detail.odak); });
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-im-maliyet-ac]') : null;
+      if (b) { e.preventDefault(); ac(null); }
+    });
+    imm.querySelectorAll('[data-imm-kapat]').forEach(function (b) { b.addEventListener('click', function () { imm.close(); }); });
+    // Seçili kalemin hesaplanan maliyeti (SEBO gibi fiyat ve tutar)
+    var hesYaz = function (tr) {
+      if (!tr) return;
+      imm.querySelectorAll('.imm-tablo tr.imm-secili').forEach(function (x) { if (x !== tr) x.classList.remove('imm-secili'); });
+      tr.classList.add('imm-secili');
+      var f = parseFloat(tr.getAttribute('data-hes')) || 0, m = parseFloat(tr.getAttribute('data-miktar')) || 0;
+      var bicim = function (n, h) { return n.toLocaleString('tr-TR', { minimumFractionDigits: h, maximumFractionDigits: h }); };
+      var koy = function (k, metin) { var el = imm.querySelector('[data-imm-hes-' + k + ']'); if (el) el.textContent = metin; };
+      var ad = tr.querySelector('.imm-h-kalem b');
+      koy('kalem', ad ? ad.textContent : '');
+      koy('fiyat', bicim(f, 4));
+      koy('tutar', bicim(Math.round(f * m * 100) / 100, 2));
+    };
+    var satirOlayi = function (e) { hesYaz(e.target && e.target.closest ? e.target.closest('.imm-tablo tbody tr') : null); };
+    imm.addEventListener('click', satirOlayi);
+    imm.addEventListener('focusin', satirOlayi);
+    document.addEventListener('input', function (e) { if (imm.contains(e.target)) satirOlayi(e); });
+    hesYaz(imm.querySelector('.imm-tablo tbody tr'));
+    if (farkBtn) farkBtn.addEventListener('click', function () { karsilastir(farkBtn.getAttribute('aria-pressed') !== 'true'); });
+    var excel = imm.querySelector('[data-imm-excel]');
+    if (excel) excel.addEventListener('click', function (e) {
+      if (taslakKirliMi() && !window.confirm('Kaydedilmemiş değişiklikler var. Excel, taslağın KAYDEDİLMİŞ hâlinden hazırlanır. Devam edilsin mi?')) e.preventDefault();
+    });
+    // Pencereden Kaydet'e basınca arkadaki bir kutu geçersizse (ör. tarih boş) tarayıcı uyarısı pencerenin altında kalmasın
+    if (imm.closest('form')) imm.closest('form').addEventListener('invalid', function (e) { if (imm.open && !imm.contains(e.target)) imm.close(); }, true);
+  }
+
+  // Liste üstündeki fatura penceresinde (html.im-cercevede; assets/ihracat-maliyet-fatura-pencere.js)
+  if (document.documentElement.classList.contains('im-cercevede')) {
+    var liste = window.parent;
+    var yeniFatura = function () { try { if (liste.imYuklemeSec) liste.imYuklemeSec.ac(); } catch (e) {} };
+    document.addEventListener('keydown', function (e) {
+      if (document.querySelector('dialog[open]')) return;   // Maliyetler gibi içteki pencere önce kapanır
+      if (e.key === 'Escape') {
+        var menu = document.querySelector('details.im-yazdir-menu[open]');
+        if (menu) { menu.open = false; return; }
+        e.preventDefault();
+        try { liste.imFaturaPencere.kapat(); } catch (x) {}
+      } else if (e.key === 'F2' && document.querySelector('[data-im-ekle]')) {
+        e.preventDefault();
+        yeniFatura();
+      }
+    }, true);
+    document.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target : null;
+      if (!t) return;
+      if (t.closest('[data-im-ekle]')) { yeniFatura(); return; }
+      // Faturadan başka sayfaya giden bağlantı (araç yüklemesi, cari…) pencerenin içine değil yeni sekmeye açılır
+      var a = t.closest('a[href]');
+      if (a && !a.target && !a.hasAttribute('download') && !/^(#|javascript:)/.test(a.getAttribute('href')) && new URL(a.href, location.href).pathname !== location.pathname) a.target = '_blank';
+    }, true);
   }
 
   // Satır maliyet dağılımı: seçili satırın data-im-* değerleri şeride, her satırınki telefon kartındaki kutulara yazılır
