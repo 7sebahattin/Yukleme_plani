@@ -486,7 +486,7 @@ Bu kuralla kapanan kararlar: KDV oranı 0 ile başlar ve elle değişir. Fiyatı
 |---|---|---|---|
 | 1 | Ekle (F2) → "Yükleme seç" penceresi: faturası kesilmemiş araç yüklemesi seçilir, fatura dolu açılır; Yüklemeler sekmesi aynı sütunlarla | yok | **v739** |
 | 2 | Tek fatura ekranı: yeni ve kayıtlı fatura aynı düzende (sıkı başlık, düzenlenir satırlar, A–E dağılımı, satır K/Z, miktarlar, partiler, toplam) | yok | **v740** |
-| 3 | Maliyet penceresi: tek düz A/B/C/D listesi, Fiyat ile Hesaplanan yan yana, fark, grup toplamı, eksik fiyat uyarısı | yok | sırada |
+| 3 | Maliyet penceresi: tek düz A/B/C/D listesi, Fiyat ile Hesaplanan yan yana, fark, grup toplamı, eksik fiyat uyarısı | yok | **v741** |
 | 4 | KDV oranı ve gönderim şekli düzenlenir; bir faturaya birden çok yükleme | var, ayrı "GO veriyorum" | bekliyor |
 | 5 | Masraf, Net Tutar, Notlar, Şehir / Ülke (köprü + veritabanı) | var, ayrı "GO veriyorum" | bekliyor |
 
@@ -511,3 +511,15 @@ SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı k
 - Kaydet hep alttaki şerittedir; F10 ve F9 aynı işi yapar. Seyrek işler (yeniden hesapla, fiyat öner, sil) "Diğer" menüsündedir.
 - Telefonda Belge kapalı başlar, şerit yerine her satır kartında dört küçük kutu vardır.
 - Test: `ihracat_maliyet_smoke.php`, `ihracat_maliyet_taslak_smoke.js`, `sebo_fatura_hazirla_smoke.php`, `sebo_fatura_smoke.php`.
+
+### 9.3 Aşama 3 (v741) nasıl çalışır
+
+- Fatura ekranında yalnız grup toplamları kalır; "Maliyetler" düğmesi ya da eksik fiyat uyarısı pencereyi açar. Pencere: `config/ihracat_maliyet_pencere.php` (yalnız HTML + Excel), görünüm `.imm-*`.
+- Liste tek ve düzdür (SEBO Maliyet Tablosu gibi): Grup, Kalem, Miktar, Fiyat, Hesaplanan, Fark, Tutar. A/B/C miktarı değişmez, D miktarı yazılır.
+- **Fiyat kuralı (SEBO gibi):** hesaplanan fiyat varsa kutuya yazılır, yoksa kutu boş kalır. Son faturanın fiyatı kendiliğinden yazılmaz; satırdaki "son …" ya da "Boş fiyatlara son fiyatı yaz" düğmesiyle yazılır.
+- Boş kutu "girilmemiş" demektir (`fiyat_kaynak = 'yok'`, uyarı verir). Yazılan 0 bilerek girilmiş sıfırdır, uyarı vermez. Yeni veritabanı alanı yoktur.
+- Boş kalem yüklemeden yeniden hesaplanınca, hesaplanan fiyat bu arada çıktıysa dolar; elle yazılan fiyat korunur.
+- Taslakta pencere fatura formunun içindedir: Kapat ve Esc yazılanı silmez, F10 / F9 hepsini birlikte kaydeder. Enter ve ok tuşları fiyat kutuları arasında gezer.
+- "Fiyatları karşılaştır" yalnız farklı ve boş kalemleri bırakır. Excel kayıtlı değerleri indirir (dışa aktarma yetkisi; kesilmiş faturada maliyet yetkisi de gerekir).
+- Telefonda pencere tam ekrandır, fiyatı boş kalemler üstte gelir.
+- Test: `ihracat_maliyet_smoke.php`, `sebo_fatura_hazirla_smoke.php`, `ihracat_maliyet_taslak_smoke.js`, `sebo_fatura_smoke.php`.

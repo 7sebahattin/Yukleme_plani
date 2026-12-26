@@ -1,5 +1,6 @@
 /* ihracat_maliyet.js — İhracat ve Maliyet: fatura ve taslak ekranında satıra dokununca altındaki maliyet şeridini o satırla doldurur (v740);
- * geri bağlantılarında (← Liste / ← Taslaklar) süzgeci sessionStorage'dan korur (A4.2); Yazdır menüsü (A4.4). */
+ * geri bağlantılarında (← Liste / ← Taslaklar) süzgeci sessionStorage'dan korur (A4.2); Yazdır menüsü (A4.4);
+ * Maliyetler penceresini açar / kapatır, fiyatları karşılaştırır (v741). */
 (function () {
   'use strict';
 
@@ -61,6 +62,49 @@
     dar.addEventListener('change', belgeAyar);
     // Kapalı bölümdeki zorunlu kutu boşsa tarayıcı uyaramaz, kayıt sessizce durur: bölümü aç
     belge.addEventListener('invalid', function () { belge.open = true; }, true);
+  }
+
+  // Maliyetler penceresi (fatura ve taslak). Kapat / Esc yazılanları silmez: taslakta kutular formun parçasıdır, Kaydet'te gider.
+  var imm = document.getElementById('immDialog');
+  if (imm) {
+    var genis = window.matchMedia ? window.matchMedia('(min-width: 768px)') : { matches: true };
+    var farkBtn = imm.querySelector('[data-imm-fark]'), ayniNot = imm.querySelector('[data-imm-ayni]');
+    var karsilastir = function (acik) {
+      var kalan = 0;
+      imm.querySelectorAll('.imm-tablo tbody tr').forEach(function (tr) {
+        tr.hidden = acik && tr.getAttribute('data-fark') !== '1';
+        if (!tr.hidden) kalan++;
+      });
+      if (farkBtn) farkBtn.setAttribute('aria-pressed', acik ? 'true' : 'false');
+      if (ayniNot) ayniNot.hidden = !acik || kalan > 0;
+    };
+    var ac = function (odak) {
+      if (!imm.open) {
+        karsilastir(false);
+        // Telefonda fiyatı girilmemiş kalemler öne gelir; yazarken yer değiştirmesinler diye sıra açılışta belirlenir
+        imm.querySelectorAll('.imm-tablo tbody tr').forEach(function (tr) { tr.classList.toggle('imm-once', tr.getAttribute('data-eksik-fiyat') === '1'); });
+        imm.showModal();
+      } else if (odak && odak.closest('tr[hidden]')) {
+        karsilastir(false);
+      }
+      if (!odak && genis.matches) odak = imm.querySelector('tr[data-eksik-fiyat="1"] [data-sfh="mfiyat"]:not(:disabled)') || imm.querySelector('[data-sfh="mfiyat"]:not(:disabled)');
+      if (!odak) { imm.focus(); return; }
+      odak.closest('tr').scrollIntoView({ block: 'center' });
+      odak.focus({ preventScroll: true });
+    };
+    document.addEventListener('im:maliyet-ac', function (e) { ac(e.detail && e.detail.odak); });
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-im-maliyet-ac]') : null;
+      if (b) { e.preventDefault(); ac(null); }
+    });
+    imm.querySelectorAll('[data-imm-kapat]').forEach(function (b) { b.addEventListener('click', function () { imm.close(); }); });
+    if (farkBtn) farkBtn.addEventListener('click', function () { karsilastir(farkBtn.getAttribute('aria-pressed') !== 'true'); });
+    var excel = imm.querySelector('[data-imm-excel]');
+    if (excel) excel.addEventListener('click', function (e) {
+      if (taslakKirliMi() && !window.confirm('Kaydedilmemiş değişiklikler var. Excel, taslağın KAYDEDİLMİŞ hâlinden hazırlanır. Devam edilsin mi?')) e.preventDefault();
+    });
+    // Pencereden Kaydet'e basınca arkadaki bir kutu geçersizse (ör. tarih boş) tarayıcı uyarısı pencerenin altında kalmasın
+    if (imm.closest('form')) imm.closest('form').addEventListener('invalid', function (e) { if (imm.open && !imm.contains(e.target)) imm.close(); }, true);
   }
 
   // Satır maliyet dağılımı: seçili satırın data-im-* değerleri şeride, her satırınki telefon kartındaki kutulara yazılır

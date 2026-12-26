@@ -232,8 +232,8 @@ ok('A1.3+A1.5: taslak listesi ile taslak içi K/Z aynı (49.720,00), eski dipnot
     && str_contains($rTasDet['govde'], 'data-kdv="20"') && str_contains($rTasDet['govde'], '>KDV %20<')
     && !str_contains($rTasList['govde'], "KDV'siz gösterilir") && !str_contains($rTasDet['govde'], 'fatura kesilince belli olur')
     && str_contains($rTasList['govde'], '>eksik fiyat<')
-    && str_contains($rTasDet['govde'], 'im-eksik-satir') && str_contains($rTasDet['govde'], 'fiyat girilmedi')
-    && str_contains($rTasDet['govde'], '#im-maliyet-' . $ilkMalId) && str_contains($rTasDet['govde'], 'eksik fiyat var'));
+    && str_contains($rTasDet['govde'], 'im-eksik-satir') && str_contains($rTasDet['govde'], '<tr id="im-maliyet-' . $ilkMalId . '" class="im-eksik-satir"')
+    && str_contains($rTasDet['govde'], '⚠ 1 maliyet kaleminin fiyatı girilmemiş.') && str_contains($rTasDet['govde'], '<span data-sfh-eksik-say>1 fiyat eksik</span>'));
 // Yeni taslakta KDV yazıları: 'son' (%10 tahmini) ve 'yok' (%0 daha önce fatura yok)
 $db->prepare('UPDATE sebo_fatura_taslaklari SET sebo_ref = NULL WHERE id = ?')->execute([$tid]);
 $rTasSon = $sayfa(['get' => ['taslak' => (string)$tid]]);
@@ -296,7 +296,20 @@ ok('izinsiz kullanıcı: sayfa KAPALI', $yasak($sayfa(['admin' => false, 'perms'
 $okur = ['muhasebe.sebo_ihracat_faturalari.read'];
 $r = $sayfa(['admin' => false, 'perms' => $okur, 'get' => ['ref' => '803']]);
 ok('yalnız SEBO faturası Gör: fatura açılır; maliyet, K/Z, Düzenle yok', $r['hata'] === null && str_contains($r['govde'], 'IF-803') && !str_contains($r['govde'], 'id="im-maliyet"')
-    && !str_contains($r['govde'], 'value="duzelt"') && !str_contains($r['govde'], '49.400,00'), (string)$r['hata']);
+    && !str_contains($r['govde'], 'value="duzelt"') && !str_contains($r['govde'], 'id="immDialog"') && !str_contains($r['govde'], '49.400,00'), (string)$r['hata']);
+$xl = static fn(array $get, array $s = []) => $sayfa($s + ['get' => $get + ['export' => 'xlsx']]);
+$xo = [];
+foreach (['fatura' => ['ref' => '803'], 'taslak' => ['taslak' => (string)$tid]] as $k => $get) {
+    $dosya = sys_get_temp_dir() . "/im_maliyet_{$k}_" . getmypid() . '.xlsx';
+    $x = $xl($get, ['govde_dosya' => $dosya]);
+    require_once $ROOT . '/vendor/autoload.php';
+    $xo[$k] = is_file($dosya) ? json_encode(\PhpOffice\PhpSpreadsheet\IOFactory::load($dosya)->getActiveSheet()->toArray(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : 'dosya yok: ' . mb_substr($x['govde'], 0, 300) . $x['hata'];
+    @unlink($dosya);
+}
+ok('v741 Maliyetler › Excel: fatura ve taslak dökümü iner (başlık, cari, grup, toplam)', str_contains($xo['fatura'], 'Maliyet Dökümü · Fatura IF-803') && str_contains($xo['fatura'], 'A · Ürün')
+    && str_contains($xo['fatura'], 'Toplam maliyet (TL)') && str_contains($xo['taslak'], 'Maliyet Dökümü') && str_contains($xo['taslak'], 'Hesaplanan'), mb_substr($xo['fatura'] . $xo['taslak'], 0, 900));
+ok('v741 Excel: maliyet içerik anahtarı ya da dışa aktarma yetkisi yoksa KAPALI', $yasak($xl(['ref' => '803'], ['admin' => false, 'perms' => [...$okur, 'reports.export']]))
+    && $yasak($xl(['ref' => '803'], ['admin' => false, 'perms' => [...$okur, 'ui.sebo.fatura_maliyet']])) && $yasak($xl(['taslak' => (string)$tid], ['admin' => false, 'perms' => [...$okur, 'reports.export']])));
 ok('yalnız SEBO faturası Gör: taslak sekmeleri yok, taslak KAPALI, Düzenle ucu KAPALI', !str_contains($sayfa(['admin' => false, 'perms' => $okur])['govde'], 'sekme=taslaklar')
     && $yasak($sayfa(['admin' => false, 'perms' => $okur, 'get' => ['taslak' => (string)$tid]])) && $yasak($uc(['islem' => 'duzelt', 'fatura_ref' => '803'], ['admin' => false, 'perms' => $okur])));
 $ikili = ['muhasebe.sebo_ihracat_faturalari.read', 'muhasebe.sebo_fatura_hazirla.read', 'muhasebe.sebo_fatura_hazirla.create'];

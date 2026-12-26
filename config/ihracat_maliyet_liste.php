@@ -110,15 +110,6 @@ function im_csv_gonder(string $dosyaAdi, array $basliklar, array $sutunTipleri, 
     exit;
 }
 
-/** Kart adını düz metin olarak çözer (Excel, data-value ve yazdırma için). */
-function im_kart_metin(array $c, string $tur, mixed $ref): string
-{
-    if ($ref === null || $ref === '' || (int)$ref <= 0) return '';
-    $k = $c[$tur][(string)(int)$ref] ?? null;
-    if ($k === null) return '#' . (int)$ref;
-    return $k['ad'] !== '' ? (string)$k['ad'] : (string)$k['kod'];
-}
-
 /** Geçerli YYYY-MM-DD tarih kontrolü. */
 function im_tarih_param(mixed $v): string
 {
@@ -212,7 +203,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         if (!$mDurum['var']) {
             $uyarilar[] = '<b>Maliyet tanımları henüz SEBO\'dan gelmedi.</b> Ambalaj/palet reçeteleri, ortak maliyetler ve güncel fiyatlar köprü programı 1.7.0 ve üstüyle okunur; gelene dek fatura açılamaz.';
         } elseif ($mDurum['fiyat_durum'] === 'yordam_guvensiz') {
-            $uyarilar[] = '<b>SEBO maliyet fiyatı okunamadı:</b> ' . h($mDurum['fiyat_neden']) . ' Öneriler son bilinen fiyatlardan ya da son faturalardan gelir.';
+            $uyarilar[] = '<b>SEBO maliyet fiyatı okunamadı:</b> ' . h($mDurum['fiyat_neden']) . ' Hesaplanan fiyatı olmayan kalemler taslakta boş kalır; fiyatı kendiniz yazarsınız.';
         }
         $bas = im_tarih_param($_GET['bas'] ?? null);
         $bit = im_tarih_param($_GET['bit'] ?? null);

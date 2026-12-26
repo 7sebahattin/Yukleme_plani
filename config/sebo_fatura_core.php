@@ -459,6 +459,11 @@ function sebo_fatura_detay(PDO $pdo, int $ref): ?array
     $st = $pdo->prepare('SELECT * FROM sebo_ihracat_fatura_maliyetleri WHERE belge_ref = ? ORDER BY grubu, urun_ref, sebo_ref');
     $st->execute([$ref]);
     $maliyet = $st->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($maliyet as &$m) {   // tanım kartı gruba göre ambalaj (B) ya da palettir (C); adı kart çözümünde bulunsun
+        if ((string)$m['grubu'] === 'B') $m['ambalaj_ref'] = $m['tanim_ref'];
+        elseif ((string)$m['grubu'] === 'C') $m['palet_ref'] = $m['tanim_ref'];
+    }
+    unset($m);
     return ['baslik' => $b, 'satirlar' => $satirlar, 'maliyet' => $maliyet, 'denetim' => sebo_fatura_denetim($b, $satirlar, $maliyet, $yukVar)];
 }
 
@@ -563,5 +568,5 @@ function sebo_fatura_durum(PDO $pdo): array
 /** Kart çözümünde kullanılan alanlar (maliyet satırında stok_ref = malzeme/hizmet kartı, urun_ref = maliyetin ait olduğu ürün). */
 function sebo_fatura_kart_alanlari(): array
 {
-    return [['cari', 'cari_ref'], ['sube', 'sube_ref'], ['stok', 'stok_ref'], ['ambalaj', 'ambalaj_ref'], ['stok', 'urun_ref']];
+    return [['cari', 'cari_ref'], ['sube', 'sube_ref'], ['stok', 'stok_ref'], ['ambalaj', 'ambalaj_ref'], ['stok', 'urun_ref'], ['palet', 'palet_ref']];
 }

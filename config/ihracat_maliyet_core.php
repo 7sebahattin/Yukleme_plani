@@ -35,6 +35,15 @@ function im_url(array $p = []): string
     return IM_SAYFA . ($p ? '?' . http_build_query($p) : '');
 }
 
+/** Kart adını düz metin olarak çözer (Excel, data-value ve yazdırma için). */
+function im_kart_metin(array $c, string $tur, mixed $ref): string
+{
+    if ($ref === null || $ref === '' || (int)$ref <= 0) return '';
+    $k = $c[$tur][(string)(int)$ref] ?? null;
+    if ($k === null) return '#' . (int)$ref;
+    return $k['ad'] !== '' ? (string)$k['ad'] : (string)$k['kod'];
+}
+
 /** Gönderim şekli: SEBO 0'ı "Yok" gösterir; bilinmeyen (NULL) boş kalır. */
 function im_gonderim_metin(mixed $v): string
 {
