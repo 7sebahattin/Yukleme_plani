@@ -86,6 +86,51 @@ eval(substr($costSource,$a,$b-$a+3));
 check_scope(cost_link_stale_info(2,'2026-01-01')===null && cost_link_stale_info(3,'2026-01-01')===null, 'Cost timestamp disclosed foreign/mixed record');
 $perms=['records.pallet.read'];
 check_scope(cost_link_record_summary(1)===null, 'Pallet read exposed loading cost link');
+// v727: araç yüklemesi başlığının kendi paleti yok; liste/arama SQL'i depoyu bağlı palet fişlerinden okur (role_require_record_access ile aynı sonuç).
+$listele = static function (string $kind, string $ek = '') use ($pdo): array {
+    [$where,$params] = $kind === 'named' ? depo_sql_records('r') : depo_sql_records_in('r');
+    $stmt=$pdo->prepare('SELECT r.id FROM loading_records r WHERE r.id >= 100 ' . ($kind==='named' ? $where : ' AND '.$where) . $ek . ' ORDER BY r.id'); $stmt->execute($params);
+    return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+};
+$pdo->exec('CREATE TABLE yerel_yukleme_kayit(loading_record_id INTEGER, sebo_ref INTEGER); CREATE TABLE yerel_yukleme_palet(id INTEGER, yukleme_record_id INTEGER, palet_record_id INTEGER, sira INTEGER)');
+$pdo->exec("INSERT INTO loading_records(id,type) VALUES(101,'yukleme'),(102,'yukleme'),(103,'yukleme'),(104,'yukleme'),(105,'yukleme')");
+$pdo->exec('INSERT INTO yerel_yukleme_kayit(loading_record_id) VALUES(101),(102),(103),(104),(105)');
+$pdo->exec('INSERT INTO yerel_yukleme_palet VALUES(1,101,1,1),(2,102,2,1),(3,103,1,1),(4,103,2,2),(5,104,4,1)');   // 101:A · 102:B · 103:A+B · 104:deposuz fiş · 105:fişsiz
+$perms=['records.loading.read'];
+$erisim = static fn(array $ids): array => array_values(array_filter($ids, static fn(int $id) => !denies(fn()=>role_require_record_access($id))));
+foreach (['named','positional'] as $kind) {
+    check_scope($listele($kind) === [101], 'Strict role: local loading list wrong: '.$kind.' '.json_encode($listele($kind)));
+}
+check_scope($erisim([101,102,103,104,105]) === [101], 'Strict role: list and direct access differ');
+$uid = 30;   // rol depo sınırı yok, kullanıcı A deposunda
+check_scope(!role_current_depot_scope_restricted(), 'Standard user looks strict');
+foreach (['named','positional'] as $kind) {
+    check_scope($listele($kind) === [101,103,104,105], 'Standard scope: foreign local loading listed: '.$kind.' '.json_encode($listele($kind)));
+}
+check_scope($erisim([101,102,103,104,105]) === [101,103,104,105], 'Standard scope: list and direct access differ');
+$allowed = ['A','B'];
+foreach (['named','positional'] as $kind) check_scope($listele($kind) === [101,102,103,104,105], 'Two depots: parameters broken: '.$kind);
+$allowed = null;
+check_scope(depo_sql_records('r') === ['',[]] && depo_sql_records_in('r') === ['',[]], 'Unrestricted user got a filter');
+$allowed = ['A'];
+[$w1,$p1] = depo_sql_records('r', ':udr'); [$w2,$p2] = depo_sql_records('r', ':uds');
+foreach ([[$w1,$p1],[$w2,$p2]] as [$w,$p]) foreach (array_keys($p) as $k) check_scope(preg_match_all('/'.preg_quote($k,'/').'(?![0-9_])/', $w) === 1, 'Named parameter must occur once: '.$k);
+check_scope(!array_intersect_key($p1,$p2), 'Prefixes collide');
+// SEBO'ya yazılıp geri okunan / SEBO'dan gelen araç yüklemesi başlığı (bağ: yükleme detayı → sebo_palet_bag)
+$pdo->exec('CREATE TABLE sebo_yukleme_kayit(sebo_ref INTEGER, loading_record_id INTEGER); CREATE TABLE sebo_yukleme_fisleri(sebo_ref INTEGER, silindi INTEGER, iptal INTEGER);
+    CREATE TABLE sebo_yukleme_detaylari(sebo_ref INTEGER, belge_ref INTEGER, paletfisi_ref INTEGER, satir_no INTEGER); CREATE TABLE sebo_palet_bag(sebo_ref INTEGER, loading_record_id INTEGER, durum TEXT)');
+$pdo->exec("INSERT INTO loading_records(id,type) VALUES(111,'yukleme'),(112,'yukleme'),(113,'yukleme')");
+$pdo->exec('INSERT INTO sebo_yukleme_kayit VALUES(901,111),(902,112),(903,113)');
+$pdo->exec('INSERT INTO sebo_yukleme_fisleri VALUES(901,0,0),(902,0,0),(903,0,0)');
+$pdo->exec('INSERT INTO sebo_yukleme_detaylari VALUES(1,901,51,1),(2,902,52,1),(3,903,51,1),(4,903,53,2)');
+$pdo->exec("INSERT INTO sebo_palet_bag VALUES(51,1,'eslesti'),(52,2,'eslesti'),(53,2,'silindi')");   // 111:A · 112:B · 113:A (B bağı silinmiş)
+foreach (['named','positional'] as $kind) check_scope($listele($kind) === [101,103,104,105,111,113], 'Standard scope: foreign SEBO loading listed: '.$kind.' '.json_encode($listele($kind)));
+$uid = 20;
+foreach (['named','positional'] as $kind) check_scope($listele($kind) === [101,111,113], 'Strict role: SEBO loading list wrong: '.$kind.' '.json_encode($listele($kind)));
+foreach ([111,112,113] as $id) {
+    $dep = array_unique($pdo->query('SELECT depo FROM loading_pallets WHERE loading_record_id IN ('.implode(',', syk_palet_kayitlari($pdo,$id)).')')->fetchAll(PDO::FETCH_COLUMN));
+    check_scope(in_array($id, $listele('named'), true) === ($dep === ['A']), 'SEBO list differs from linked pallets');
+}
 $allowed=[];
 check_scope(!depot_visible_to_user('A'), 'Empty intersection opened detail');
 foreach ([depo_sql_records(),depo_sql_records_in(),depo_sql_column('depo'),depo_sql_in('depo')] as [$where,$params]) check_scope(str_contains($where,'1=0') && $params===[], 'Empty intersection opened SQL');

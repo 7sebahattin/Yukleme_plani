@@ -255,6 +255,44 @@ function syk_palet_kayitlari(PDO $pdo, int $rid): array
     }
 }
 
+/** Araç yüklemesi → palet fişi bağının okunduğu SEBO tabloları kurulu mu? (yalnız "var" sonucu önbelleklenir) */
+function syk_bag_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    if (!syk_hazir($pdo)) return false;
+    try {
+        foreach (['sebo_yukleme_detaylari', 'sebo_yukleme_fisleri', 'sebo_palet_bag'] as $t) $pdo->query("SELECT 1 FROM `$t` LIMIT 0");
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
+/**
+ * v727: Depo süzgeci (config/auth.php depo_sql_records / depo_sql_records_in) bir kaydın paletlerini nereden okur?
+ * syk_palet_kayitlari() ile aynı bağlar, SQL parçası olarak: kaydın kendi paletleri · bizde açılan araç yüklemesinin palet fişleri ·
+ * SEBO araç yüklemesi başlığının palet fişleri. Başlığın kendi paleti olmadığı için yalnız ilkine bakmak onu "deposuz" sayıyordu.
+ * @return list<string> "tablo {$p} … WHERE koşul" parçaları ({$p}: loading_pallets takma adı; $ref: loading_records takma adı)
+ */
+function syk_depo_kaynaklari(PDO $pdo, string $ref, string $p): array
+{
+    $k = ["loading_pallets $p WHERE $p.loading_record_id = $ref.id"];
+    if (yy_hazir($pdo)) {
+        $k[] = '`' . YY_PALET . "` {$p}_yy JOIN loading_pallets $p ON $p.loading_record_id = {$p}_yy.palet_record_id WHERE {$p}_yy.yukleme_record_id = $ref.id";
+    }
+    if (syk_bag_hazir($pdo)) {
+        $k[] = '`' . SYK_TABLO . "` {$p}_sk
+            JOIN sebo_yukleme_fisleri {$p}_sy ON {$p}_sy.sebo_ref = {$p}_sk.sebo_ref AND {$p}_sy.silindi = 0 AND {$p}_sy.iptal = 0
+            JOIN sebo_yukleme_detaylari {$p}_sd ON {$p}_sd.belge_ref = {$p}_sk.sebo_ref AND {$p}_sd.paletfisi_ref > 0
+            JOIN sebo_palet_bag {$p}_sb ON {$p}_sb.sebo_ref = {$p}_sd.paletfisi_ref AND ({$p}_sb.durum IS NULL OR {$p}_sb.durum NOT IN ('silindi', 'iptal'))
+            JOIN loading_pallets $p ON $p.loading_record_id = {$p}_sb.loading_record_id
+            WHERE {$p}_sk.loading_record_id = $ref.id";
+    }
+    return $k;
+}
+
 /**
  * "kolon IN (?,…)" parçası, parametreleri ve aynı sırayı koruyan ORDER BY parçası. Boş listede hiçbir satır gelmez.
  * @param list<int> $ids @return array{0:string,1:list<int>,2:string}

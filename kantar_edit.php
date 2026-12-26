@@ -29,7 +29,7 @@ if (!function_exists('_parse_kp_rows')) {
                     if ($esl) { $cinsi = (string)$kd['name']; $birim = (float)$kd['unit_dara_kg']; break; }
                 }
                 // Birim dara formda düzenlenebilir: dolu gelirse o kullanılır, boşsa tanımdaki değer
-                if (isset($row['birim_dara_kg']) && trim((string)$row['birim_dara_kg']) !== '') $birim = max(0.0, round(num($row['birim_dara_kg']), 3));
+                if (isset($row['birim_dara_kg']) && trim((string)$row['birim_dara_kg']) !== '') $birim = max(0.0, round(kantar_num($row['birim_dara_kg']), 3));
                 $rows[] = ['tip' => $tip, 'cinsi' => $cinsi, 'sayisi' => $sayisi, 'birim_dara_kg' => $birim];
                 if ($tip === 'kasa') { $kasa_tot += $sayisi * $birim; $tot_kasa_say += $sayisi; if ($first_kasa === '') $first_kasa = $cinsi; }
                 else                 { $palet_tot += $sayisi * $birim; $tot_palet_say += $sayisi; if ($first_palet === '') $first_palet = $cinsi; }
@@ -98,9 +98,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($fis['malin_cinsi'] === '') $errors[] = 'Ürün zorunludur.';
     if ($fis['depo']        === '') $errors[] = 'Depo zorunludur.';
     elseif (($_depoHata = kantar_depo_hatasi($fis['depo'], $eski_depo)) !== null) $errors[] = $_depoHata;   // serbest depo adı yazılamaz
-    $_t1c = num($fis['tartim1']);
-    $_t2c = num($fis['tartim2']);
-    if (max(0.0, $_t1c - $_t2c) <= 0) {
+    // Sayıya çevrilmiş hâli saklanır: hata olup form yeniden çizilince de aynı değer görünür
+    $t1 = $fis['tartim1'] = kantar_num($fis['tartim1']);
+    $t2 = $fis['tartim2'] = kantar_num($fis['tartim2']);
+    if (max(0.0, $t1 - $t2) <= 0) {
         $errors[] = 'Net KG sıfırdan büyük olmalıdır (1. tartım > 2. tartım).';
     }
 
@@ -122,8 +123,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // v612: eski Tanımlar'a otomatik tanım YAZILMAZ — adlar fişte metin olarak saklanır.
 
     if (empty($errors)) try {
-        $t1  = num($fis['tartim1']);
-        $t2  = num($fis['tartim2']);
         $net = max(0, $t1 - $t2);
 
         [$kp_rows, $kasa_tot_dara, $palet_tot_dara, $first_kasa, $first_palet, $tot_kasa_say, $tot_palet_say, $kasa_dara_val, $palet_dara_val] = _parse_kp_rows($_POST['kp_rows'] ?? [], $kasa_list, $palet_list);
@@ -158,7 +157,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($foto_val !== null) $params[] = $foto_val;
         $params[] = $id;
 
-        db()->prepare(
+        // Fiş, kasa/palet satırları ve gruplar birlikte yazılır: biri hata verirse hiçbiri değişmez (satırlar silinmiş kalmaz)
+        $pdo = db();
+        $txAcildi = !$pdo->inTransaction();
+        if ($txAcildi) $pdo->beginTransaction();
+
+        $pdo->prepare(
             "UPDATE kantar_fisleri SET
              fis_no=?, plaka=?, firma_adi=?, giris_tarih=?, cikis_tarih=?, operator_adi=?,
              malin_cinsi=?, geldigi_yer=?, gittigi_yer=?,
@@ -171,34 +175,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         )->execute($params);
 
         // Kasa/palet satırları: sil + yeniden ekle
-        db()->prepare("DELETE FROM kantar_kasa_palet_satir WHERE fis_id=?")->execute([$id]);
+        $pdo->prepare("DELETE FROM kantar_kasa_palet_satir WHERE fis_id=?")->execute([$id]);
         if (!empty($kp_rows)) {
-            $kp_st = db()->prepare("INSERT INTO kantar_kasa_palet_satir (fis_id, tip, cinsi, sayisi, birim_dara_kg) VALUES (?,?,?,?,?)");
+            $kp_st = $pdo->prepare("INSERT INTO kantar_kasa_palet_satir (fis_id, tip, cinsi, sayisi, birim_dara_kg) VALUES (?,?,?,?,?)");
             foreach ($kp_rows as $row) {
                 $kp_st->execute([$id, $row['tip'], $row['cinsi'], $row['sayisi'], $row['birim_dara_kg']]);
             }
         }
 
         // Grupları güncelle (mevcut sil → yeniden ekle)
-        db()->prepare("DELETE FROM kantar_gruplar WHERE fis_id = ?")->execute([$id]);
+        $pdo->prepare("DELETE FROM kantar_gruplar WHERE fis_id = ?")->execute([$id]);
         if (!empty($_POST['gruplar']) && is_array($_POST['gruplar'])) {
-            $gst = db()->prepare("INSERT INTO kantar_gruplar (fis_id, sira, grup_adi, palet_sayisi, kasa_adedi, kasa_dara_kg, palet_dara_kg, brut_kg) VALUES (?,?,?,?,?,?,?,?)");
+            $gst = $pdo->prepare("INSERT INTO kantar_gruplar (fis_id, sira, grup_adi, palet_sayisi, kasa_adedi, kasa_dara_kg, palet_dara_kg, brut_kg) VALUES (?,?,?,?,?,?,?,?)");
             $sira = 0;
             foreach ($_POST['gruplar'] as $g) {
                 $ga = normalize_firma(trim((string)($g['grup_adi'] ?? '')));
                 if ($ga === '') continue;
-                $gst->execute([$id, ++$sira, $ga, (int)($g['palet_sayisi'] ?? 0), (int)($g['kasa_adedi'] ?? 0), num($g['kasa_dara_kg'] ?? '0'), num($g['palet_dara_kg'] ?? '0'), num($g['brut_kg'] ?? '0')]);
+                $gst->execute([$id, ++$sira, $ga, (int)kantar_num($g['palet_sayisi'] ?? 0), (int)kantar_num($g['kasa_adedi'] ?? 0), kantar_num($g['kasa_dara_kg'] ?? 0), kantar_num($g['palet_dara_kg'] ?? 0), kantar_num($g['brut_kg'] ?? 0)]);
             }
         }
         // Ek alanlar: yalnız kolonlar kuruluysa yazılır
-        kantar_alanlari_yaz(db(), $id, $_POST);
+        kantar_alanlari_yaz($pdo, $id, $_POST);
+        if ($txAcildi && $pdo->inTransaction()) $pdo->commit();
         audit_log_event('update', 'kantar', $id, null, ['firma' => $fis['firma_adi'], 'tarih' => $fis['giris_tarih'], 'net_kg' => $net]);
         set_flash('success', 'Fiş güncellendi.');
         header('Location: kantar_view.php?id=' . $id);
         exit;
 
     } catch (Throwable $e) {
-        $errors[] = 'Güncelleme hatası: ' . $e->getMessage();
+        if (!empty($txAcildi) && isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
+        error_log('[kantar_edit] ' . $e->getMessage());
+        $_ayniNo = false;
+        if ($e instanceof PDOException && (string)$e->getCode() === '23000') {
+            $_st = db()->prepare('SELECT 1 FROM kantar_fisleri WHERE fis_no = ? AND id <> ?');
+            $_st->execute([$fis['fis_no'], $id]);
+            $_ayniNo = $_st->fetchColumn() !== false;
+        }
+        if ($_ayniNo) $errors[] = $fis['fis_no'] === '' ? 'Fiş numarası boş bırakılamaz.' : 'Bu fiş numarası zaten kayıtlı: ' . $fis['fis_no'];
+        else          $errors[] = 'Fiş güncellenemedi; kayıtlı bilgiler değişmedi. Kasa/palet ve grup satırlarındaki değişiklikleri yeniden girip tekrar deneyin.';
     }
 }
 

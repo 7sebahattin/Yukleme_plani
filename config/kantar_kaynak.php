@@ -38,6 +38,26 @@ function kantar_fold(string $s): string
     return strtolower(trim(strtr($s, $map)));
 }
 
+/**
+ * Mal Kabul formundaki sayı kutusu → float. _kantar_form.php'deki parseNum() ile BİREBİR aynı kural: ekranda görünen net neyse o kaydedilir.
+ * Virgül varsa ondalık virgüldür ("13.960,5" → 13960,5). Virgül yoksa birden çok nokta ya da tek nokta + tam 3 hane binliktir ("13.960" → 13960);
+ * başka tek nokta ondalıktır ("13960.5" → 13960,5) — "0.480" gibi sıfırla başlayan da ondalıktır.
+ * Genel num() (config/helpers.php) noktayı her zaman binlik sayar; o yüzden Mal Kabul'de kullanılmaz (13960.5 → 139605 oluyordu).
+ */
+function kantar_num(mixed $v): float
+{
+    if (is_int($v) || is_float($v)) return (float)$v;
+    if (!is_string($v)) return 0.0;
+    $s = (string)preg_replace('/[\s\x{00A0}]+/u', '', $v);
+    if (str_contains($s, ',')) {
+        $s = (string)preg_replace('/,/', '.', str_replace('.', '', $s), 1);
+    } elseif (substr_count($s, '.') > 1 || preg_match('/^[+-]?[1-9]\d*\.\d{3}$/', $s)) {
+        $s = str_replace('.', '', $s);
+    }
+    $f = (float)$s;   // parseFloat gibi: baştaki sayıyı alır, yoksa 0
+    return is_finite($f) ? $f : 0.0;
+}
+
 /** Tek sütunluk sorgu (fail-soft: tablo/kolon yoksa []). @return list<string> */
 function kantar_kaynak_sutun(PDO $pdo, string $sql, array $par = []): array
 {
