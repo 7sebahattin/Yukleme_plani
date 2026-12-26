@@ -1577,7 +1577,12 @@ function ekranAlti() {
         const set = new Set(fisler.map(String));
         const paletSay = pallets.filter(x => set.has(String(x.fis_id || ''))).length;
         if (!set.size || !paletSay) return;
-        if (!confirm(`${set.size} palet fişi (${paletSay} palet) yüklemeden çıkarılsın mı? Kaydet'e basınca fişler Palet Fişleri'nde yeniden boşa düşer.`)) return;
+        // v744: hepsi çıkarılırsa yükleme fişsiz kaydedilemez (sunucu: en az bir palet fişi şart) → uyarı bunu söyler.
+        const kalanFis = new Set(pallets.map(x => String(x.fis_id || '')).filter(f => f && !set.has(f))).size;
+        const ek = kalanFis
+            ? `Kaydet'e basınca fişler Palet Fişleri'nde yeniden boşa düşer.`
+            : `Yüklemede hiç palet fişi kalmayacak. Kaydedebilmek için Palet Fişinden Yükle ile en az bir fiş eklemelisiniz; fiş eklemeden Kaydet'e basarsanız yükleme kaydedilmez.`;
+        if (!confirm(`${set.size} palet fişi (${paletSay} palet) yüklemeden çıkarılsın mı? ${ek}`)) return;
         for (let k = pallets.length - 1; k >= 0; k--) if (set.has(String(pallets[k].fis_id || ''))) pallets.splice(k, 1);
         set.forEach(f => cikarSecili.delete(f));
         renderCards();
