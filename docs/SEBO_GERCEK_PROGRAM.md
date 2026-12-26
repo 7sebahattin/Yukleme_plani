@@ -188,3 +188,13 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - **Alınamayan fişler** (eşlenmemiş depo / stok, birimi farklı kart, kesirli kg) listenin üstünde nedeniyle bekler.
 - **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Transfer Fişleri SEBO ile eşitlensin" + başlangıç tarihi + hedef veritabanı adı · içerik izni `ui.sebo.transfer` · stok fişi izni · kullanıcının SEBO karşılığı. Tablo `sebo_transfer_bag`: migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartı.
 - Kod: `config/sebo_stok_giris.php`, `config/sebo_transfer.php`, `SeboTransferYazici`. Test: `sebo_transfer_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 13. bölüm.
+
+## İhracat faturası yazma (v726, ajan 1.26.0): yeni fatura ve iptal
+
+- Ekran: Operasyon › İhracat ve Maliyet. Taslakta "SEBO'ya gönder", SEBO faturasında "SEBO'da iptal et". Düzeltme henüz yok.
+- Kapalı gelir: SEBO Gönderim › ayar `ihracat_fatura_oto` (+ düzeltme açık + hedef veritabanı) ve Roller › `ui.sebo.fatura_yaz`. Migrasyon gerekmez (`sebo_duzeltmeler` kuyruğu, modül `ihracat_fatura`).
+- Yazılan: `IHRACATFATURASI` + `IHRACATFATURADETAY` + `IHRACATFATURAMALIYET` + yüklemede `FTR_REF`; belge no `PARAMS IHRACAT_FATURA_NO` (şube). Cari ve günlük satırlarını SEBO tetikleyicileri yazar.
+- İptal: `USER_ACT = 'İptal'`; satır, maliyet ve yükleme bağını SEBO tetikleyicisi siler. Cari ya da tutar SEBO'da değiştiyse iptal yazılmaz.
+- KDV oranı: taslağın bildiği, yoksa aynı carinin son SEBO faturası, o da yoksa 0 (gönderim onayında gösterilir).
+- Satır kg maliyetinde C (palet) yalnız satırın `PALET_REFLERI` tanımlarından sayılır (SEBO programının kuralı); ekrandaki satır maliyeti ürünün tüm C'sini ekler, birden çok satırlı üründe fark görülebilir.
+- E (özel maliyet) satırları ve masraf alanı henüz yazılmaz (MASRAF_TUTAR 0).

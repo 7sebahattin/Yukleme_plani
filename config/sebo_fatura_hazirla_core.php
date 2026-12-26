@@ -624,12 +624,14 @@ function sfh_taslak_sil(PDO $pdo, int $id, int $uid): void
 {
     $t = sfh_taslak_getir($pdo, $id);
     if ($t === null) throw new InvalidArgumentException('Taslak bulunamadı.');
-    if ($t['taslak']['durum'] !== 'taslak') throw new InvalidArgumentException('Bu taslak silinemez.');
+    // Gönderilmiş taslak, SEBO'da faturası kalmadıysa (iptal) silinebilir.
+    $silinir = $t['taslak']['durum'] === 'taslak' || ($t['taslak']['durum'] === 'gonderildi' && sfh_taslak_yukleme_durumu($pdo, $t['taslak'])['fatura_ref'] === null);
+    if (!$silinir) throw new InvalidArgumentException('Bu taslak silinemez.');
     $pdo->beginTransaction();
     try {
         $pdo->prepare('DELETE FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ?')->execute([$id]);
-        $pdo->prepare("DELETE FROM sebo_fatura_taslaklari WHERE id = ? AND durum = 'taslak'")->execute([$id]);
+        $pdo->prepare("DELETE FROM sebo_fatura_taslaklari WHERE id = ? AND durum IN ('taslak', 'gonderildi')")->execute([$id]);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
