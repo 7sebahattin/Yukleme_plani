@@ -59,6 +59,11 @@ function kt_tablo_temizle(mixed $deger, array $kolonlar): ?array
     return $out;
 }
 
+function kt_sayfa_adresi_mi(mixed $x): bool
+{
+    return is_string($x) && strlen($x) <= 60 && preg_match('#^(?:[a-z0-9_]+/)?[a-z0-9_]+\.php$#D', $x) === 1;
+}
+
 /** Anahtar → doğrulayıcı. Değer geçerliyse temizlenmiş dizi, değilse null. */
 function kt_dogrula(string $anahtar, mixed $deger): ?array
 {
@@ -83,6 +88,19 @@ function kt_dogrula(string $anahtar, mixed $deger): ?array
     if ($anahtar === 'ihracat_maliyet.yukleme') {
         return kt_tablo_temizle($deger, ['tarih', 'belge_no', 'cari', 'sofor', 'plaka', 'depo', 'palet', 'adet', 'darali', 'dara', 'safi', 'islem',
             'aciklama', 'sebo_ref', 'parti_no', 'nakliyeci', 'sube', 'kullanici']);
+    }
+    if ($anahtar === 'ana_sayfa.favori') {   // v744: 6 favori yuvası ('' = boş); sayfanın menüde olması çizimde/uçta denetlenir
+        if (!is_array($deger)) return null;
+        $out = [];
+        foreach (array_slice(array_values($deger), 0, 6) as $x) $out[] = kt_sayfa_adresi_mi($x) && !in_array($x, $out, true) ? $x : '';
+        return array_pad($out, 6, '');
+    }
+    if ($anahtar === 'ana_sayfa.sayac') {    // v744: sayfa => açılma sayısı
+        if (!is_array($deger)) return null;
+        $out = [];
+        foreach ($deger as $k => $n) if (kt_sayfa_adresi_mi($k) && is_numeric($n) && (int)$n > 0) $out[$k] = min(100000, (int)$n);
+        arsort($out);
+        return array_slice($out, 0, 90, true);   // KT_DEGER_MAX_BAYT içinde kalsın
     }
     return null;
 }

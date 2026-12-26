@@ -56,6 +56,12 @@ if (is_admin()) {
     }
 }
 
+// v744: masaüstü panosunun kişisel verisi (favoriler + kullanım sayacı); tablo yoksa boş gelir
+require_once __DIR__ . '/config/kullanici_tercih.php';
+require_once __DIR__ . '/config/ana_sayfa.php';
+$as_favori = kt_oku(db(), (int)($auth_user['id'] ?? 0), 'ana_sayfa.favori') ?? [];
+$as_sayac  = kt_oku(db(), (int)($auth_user['id'] ?? 0), 'ana_sayfa.sayac') ?? [];
+
 // Bölüm görünürlükleri
 // Ana sayfa grup başlıkları, sıralaması, kart sırası ve yetki kapıları TEK kaynak
 // olan nav_menu_modeli('') üzerinden sol kenar çubuğu (render_desktop_sidebar) ile birebir üretilir.
@@ -91,6 +97,8 @@ if ($db_backup_result !== null && empty($db_backup_result['busy'])): ?>
 </div>
 <?php endif; ?>
 
+<?php /* v744: ≥900px kümeli pano (config/ana_sayfa.php); aşağıdaki kart ızgarası telefon/tablet görünümüdür. */
+if (function_exists('as_pano_html')) echo as_pano_html($__home_menu, $as_favori ?? [], $as_sayac ?? []); ?>
 <div class="home-grid">
 <?php foreach ($__home_menu['gruplar'] as $__hg):
     if (empty($__hg['ogeler'])) continue; ?>
