@@ -3,7 +3,7 @@
 // config/ihracat_maliyet_yukleme_sec.php — "Yükleme seç" penceresi (SEBO'daki Araç Yükleme Fişleri seçicisinin karşılığı)
 //   Ekle (F2) → faturası kesilmemiş araç yüklemeleri → satır seç → fatura dolu açılır.
 //   Uç: ihracat_maliyet.php?secim=1&bas=&belge=&ara=  (yalnız GET, JSON; taslak hazırlama yetkisi ister)
-//   v745: kutusu işaretlenen birkaç yükleme (aynı müşteri, aynı döviz) tek faturaya girer. &ekle=<taslak id> → taslak ekranının
+//   v747: kutusu işaretlenen birkaç yükleme (aynı müşteri, aynı döviz) tek faturaya girer. &ekle=<taslak id> → taslak ekranının
 //   "Yükleme ekle" penceresi: yalnız o faturanın müşterisinin, başka taslakta olmayan yüklemeleri (düzenleme yetkisi ister).
 //   Hücre metinleri Yüklemeler sekmesi, Excel ve bu pencerede ortaktır: im_yukleme_hucre().
 //   İstemci: assets/ihracat-maliyet-yukleme-sec.js

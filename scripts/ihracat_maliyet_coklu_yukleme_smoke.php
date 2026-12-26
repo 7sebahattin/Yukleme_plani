@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/ihracat_maliyet_coklu_yukleme_smoke.php — Bir fatura taslağında birden çok araç yüklemesi (v745)
+// scripts/ihracat_maliyet_coklu_yukleme_smoke.php — Bir fatura taslağında birden çok araç yüklemesi (v747)
 //   Kapsam: birlikte açma, sonradan ekleme / çıkarma, fire + fiyat + elle miktar korunur, uymayan yükleme reddi, kopuk yükleme,
 //   yeniden hesapla, silme, liste (arama, durum, metin), seçim ucu (&ekle), ekran, yazdırma, kg başı maliyet, tablo yokken eski davranış.
 //   php scripts/ihracat_maliyet_coklu_yukleme_smoke.php

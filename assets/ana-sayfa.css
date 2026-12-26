@@ -1,0 +1,58 @@
+/* Masaüstü ana sayfa panosu (v746; config/ana_sayfa.php + assets/ana-sayfa.js). <900px: pano gizli, .home-grid aynen. */
+.as-pano { display: none; }
+@media screen and (min-width: 900px) {
+    body:not(.print-mode) .container:has(> .as-pano) { padding: 10px 12px 8px; }
+    .as-pano ~ .home-grid, .as-pano ~ .muted { display: none; }
+    .as-pano { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+    .as-pano.as-kayar { overflow-y: auto; }
+
+    .as-favoriler { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+    .as-fav { position: relative; height: 56px; min-width: 0; }
+    .as-fav > .as-oge, .as-fav-bos {
+        width: 100%; height: 100%; border-radius: 12px; font: inherit;
+        display: flex; align-items: center;
+    }
+    .as-fav > .as-oge { padding: 0 34px 0 10px; max-height: none; background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow); font-weight: 700; }
+    .as-fav-bos { justify-content: center; gap: 6px; background: transparent; color: var(--muted); border: 1.5px dashed var(--border-strong); cursor: pointer; }
+    .as-fav-bos:hover { color: var(--primary); border-color: var(--primary); }
+    .as-fav-islem { position: absolute; top: 3px; right: 3px; bottom: 3px; display: flex; flex-direction: column; justify-content: space-between; opacity: 0; }
+    .as-fav:hover .as-fav-islem, .as-fav:focus-within .as-fav-islem { opacity: 1; }
+    .as-fav-islem button { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 13px; line-height: 1; cursor: pointer; }
+    .as-fav-islem button:hover { background: var(--primary-soft); color: var(--text); }
+
+    .as-kumeler { flex: 1; min-height: 0; display: flex; gap: 8px; }
+    .as-sutun { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+    .as-kume {
+        --as-zemin: oklch(.93 .04 var(--as-h)); --as-bant: oklch(.85 .075 var(--as-h)); --as-baslik: oklch(.37 .1 var(--as-h));
+        min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--as-zemin);
+    }
+    .as-kume h2 { flex: none; height: 22px; margin: 0; padding: 0 11px; display: flex; align-items: center; background: var(--as-bant); color: var(--as-baslik); font-size: 12px; font-weight: 700; }
+    .as-liste { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 3px 5px; }
+    .as-oge {
+        flex: 1 1 0; min-height: 0; max-height: 60px; min-width: 0; padding: 0 6px; border-radius: 9px;
+        display: flex; align-items: center; gap: 9px; color: var(--text); text-decoration: none; font-weight: 600;
+        font-size: var(--as-yazi, 13px); line-height: 1.12; transition: background .15s;
+    }
+    .as-liste .as-oge:hover { background: rgba(255,255,255,.75); text-decoration: none; }
+    .as-oge:hover { text-decoration: none; }
+    .as-oge:focus-visible, .as-fav button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .as-ikon { flex: none; width: var(--as-ikon, 30px); height: var(--as-ikon, 30px); display: grid; place-items: center; }
+    .as-ikon img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .as-yazi { min-width: 0; overflow-wrap: break-word; }
+
+    html[data-theme="dark"] .as-kume { --as-zemin: oklch(.27 .035 var(--as-h)); --as-bant: oklch(.36 .06 var(--as-h)); --as-baslik: oklch(.9 .06 var(--as-h)); }
+    html[data-theme="dark"] .as-liste .as-oge:hover { background: rgba(255,255,255,.1); }
+}
+@media screen and (min-width: 900px) and (max-width: 1099px) { .as-liste { padding-inline: 2px; } .as-liste .as-oge { gap: 5px; padding: 0 3px; } }
+@media (hover: none) { .as-fav-islem { opacity: 1 !important; } }
+@media (prefers-reduced-motion: reduce) { .as-oge { transition: none; } }
+
+.pm-dialog.as-secici { max-width: 760px; }
+.as-secici #asAra { width: 100%; }
+.as-hata { margin: 10px 0 0; color: var(--danger); font-weight: 600; }
+.as-sonuc h3 { margin: 14px 0 4px; font-size: 12px; color: var(--muted); }
+.as-sonuc div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.as-sonuc button { min-height: 40px; padding: 4px 8px; display: flex; align-items: center; gap: 8px; border: 1px solid transparent; border-radius: 8px; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.as-sonuc button:hover, .as-sonuc button:focus-visible { border-color: var(--primary); outline: 0; }
+.as-sonuc .as-ikon { width: 26px; height: 26px; flex: none; }
+.as-sonuc .as-ikon img { width: 100%; height: 100%; object-fit: contain; }

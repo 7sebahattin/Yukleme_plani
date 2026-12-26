@@ -396,7 +396,7 @@ html[data-theme="dark"] .im-suzgec-btn.im-suzgec-dolu { background: #1c3a5e; bor
 .imys-tablo td[data-col="safi"] { font-weight: 700; }
 .imys-yarim { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: #fff0cc; color: #7a4a00; font-size: .74rem; font-weight: 700; }
 html[data-theme="dark"] .imys-yarim { background: #4a3510; color: #ffd98a; }
-/* v745: satır başındaki kutu — aynı müşterinin birkaç yüklemesi tek faturaya */
+/* v747: satır başındaki kutu — aynı müşterinin birkaç yüklemesi tek faturaya */
 .imys-tablo th[data-col="isaret"], .imys-tablo td[data-col="isaret"] { width: 40px; padding: 0; text-align: center; }
 .imys-isaret { display: flex; align-items: center; justify-content: center; width: 40px; min-height: 32px; cursor: pointer; }
 .imys-isaret input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: #0782dc; }

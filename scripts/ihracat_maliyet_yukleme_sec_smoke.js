@@ -129,7 +129,7 @@ ${pencere}<script src="/assets/ihracat-maliyet-yukleme-sec.js"></script></html>`
     await p.dblclick('#imysGovde tr[data-ref="38"] td[data-col="belge_no"]'); await p.waitForURL(/taslak=7/);
     ok('yarım kalan fatura kendi kaydıyla açılır, yenisi yapılmaz', postlar.length === 0, postlar.join(' '));
 
-    // 6b. Birden çok yükleme (v745): kutu işaretler, başka müşterinin kutusu kapanır, Seç hepsini tek faturaya gönderir
+    // 6b. Birden çok yükleme (v747): kutu işaretler, başka müşterinin kutusu kapanır, Seç hepsini tek faturaya gönderir
     const kutu = r => p.click(`#imysGovde tr[data-ref="${r}"] .imys-isaret`);
     const durum = () => p.evaluate(() => ({ isaret: [...document.querySelectorAll('#imysGovde input:checked')].map(i => i.closest('tr').dataset.ref).join(), sec: document.getElementById('imysSec').textContent,
       kapali: [...document.querySelectorAll('#imysGovde input:disabled')].map(i => i.closest('tr').dataset.ref).join(), taslakKutu: !!document.querySelector('#imysGovde tr[data-ref="38"] input') }));

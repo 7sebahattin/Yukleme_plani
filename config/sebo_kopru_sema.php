@@ -998,7 +998,7 @@ function sebo_taslak_ek2_hazir(PDO $pdo): bool
 }
 
 /**
- * v745: Bir fatura taslağının kapsadığı araç yüklemeleri (sahip GO 27.12.2026: tek yeni tablo). Taslağın TÜM yüklemeleri
+ * v747: Bir fatura taslağının kapsadığı araç yüklemeleri (sahip GO 27.12.2026: tek yeni tablo). Taslağın TÜM yüklemeleri
  * (sebo_fatura_taslaklari.yukleme_ref'teki ilki dahil) yazılır; satırın yüklemesi satir_no aralığından bulunur
  * (satır tablosuna ALTER yok). Tablo yokken ekran tek yüklemeyle eskisi gibi çalışır. @return array<string,string>
  */

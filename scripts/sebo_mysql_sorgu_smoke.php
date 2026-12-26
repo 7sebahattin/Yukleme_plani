@@ -172,7 +172,7 @@ $cagir('yüklemenin palet tanımları', fn() => sfh_yukleme_paletleri($pdo, 1) ?
 $cagir('gönderim şekli seçenekleri', fn() => im_gonderim_secenekleri($pdo, 0));
 $cagir('cari şehir / ülke', fn() => im_cari_sehir_ulke($pdo, 99005));
 
-echo "— v745 bir faturada birden çok araç yüklemesi (sebo_fatura_taslak_yuklemeleri)\n";
+echo "— v747 bir faturada birden çok araç yüklemesi (sebo_fatura_taslak_yuklemeleri)\n";
 ok('yeni tablo hazır', sebo_taslak_yukleme_hazir($pdo));
 $temizle745 = static function () use ($pdo): void {
     $pdo->exec('DELETE FROM sebo_fatura_taslak_yuklemeleri WHERE yukleme_ref IN (990745, 990746, 990747)');

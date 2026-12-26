@@ -312,7 +312,7 @@ function sfh_tutar(float $miktar, float $fiyat): float { return round($miktar * 
  * Satırların kg başı maliyeti (TL), grup grup; SEBO IHRACATFATURADETAY.MALIYET_FIYAT kuralı. TEK KAYNAK: taslak özeti, fatura ekranı, baskı.
  *   A ve E: ürünün toplamı ÷ ürünün safisi · B: satırın ambalajı ÷ satır safi · D: tümü ÷ toplam safi
  *   C: satırın palet tanımlarınınki ÷ satır safi (satır `palet_tanimlari`: list<int>; null / yok = bağ bilinmiyor → ürünün tüm C'si)
- * Çok yüklemeli faturada (v745) aynı ürün + ambalaj ya da aynı palet tanımı BAŞKA yüklemenin satırında da varsa kalem o satırlarla ortaktır: payda
+ * Çok yüklemeli faturada (v747) aynı ürün + ambalaj ya da aynı palet tanımı BAŞKA yüklemenin satırında da varsa kalem o satırlarla ortaktır: payda
  * o satırların safisini de alır (yoksa kalem iki kez sayılırdı). Tek yüklemeli faturada sonuç değişmez.
  * assets/sebo_fatura_hazirla.js toplamlar() aynı hesabı yazarken yapar.
  * @return list<array{A:float,B:float,C:float,D:float,E:float}> satır sırasıyla, yuvarlanmamış
@@ -604,7 +604,7 @@ function sfh_yukleme_adaylari(PDO $pdo, array $f = []): array
 }
 
 // ---------------------------------------------------------------------------
-// Taslağın araç yüklemeleri (v745): SEBO'da fatura satırının YUKLEME_REF'i gibi, bir faturada birden çok yükleme olabilir
+// Taslağın araç yüklemeleri (v747): SEBO'da fatura satırının YUKLEME_REF'i gibi, bir faturada birden çok yükleme olabilir
 // ---------------------------------------------------------------------------
 
 /**

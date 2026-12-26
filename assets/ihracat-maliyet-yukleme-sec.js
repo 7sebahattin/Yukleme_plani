@@ -3,7 +3,7 @@
 //   Liste ihracat_maliyet.php?secim=1 ucundan gelir; eski üstte, en yeni altta ve seçili (SEBO gibi).
 //   Bilgisayarda çift tık · Enter · Seç; telefonda karta dokunmak faturayı açar.
 //   Taslağı olan yükleme o taslağa gider, ötekinde fatura hazırlanır (sebo_fatura_hazirla_kaydet.php › olustur).
-//   v745: satır başındaki kutuyla (ya da Boşluk) aynı müşterinin birkaç yüklemesi işaretlenir; Seç hepsini tek faturaya alır.
+//   v747: satır başındaki kutuyla (ya da Boşluk) aynı müşterinin birkaç yüklemesi işaretlenir; Seç hepsini tek faturaya alır.
 //   data-ekle varsa pencere taslak ekranındadır: seçilenler o faturaya eklenir, telefonda dokunmak yalnız işaretler.
 // =========================================================
 (function () {

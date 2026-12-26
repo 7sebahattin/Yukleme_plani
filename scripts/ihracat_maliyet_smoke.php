@@ -124,7 +124,7 @@ ok('taslak SEBO faturasının kopyası: yükleme 700, sebo_ref 800, kur 40, 2 sa
 ok('ikinci Düzenle aynı taslağı açar (yeni taslak yok)', im_duzeltme_olustur($db, 800, 1) === $tid && (int)$tek('SELECT COUNT(*) FROM sebo_fatura_taslaklari') === 1);
 $red = static function (callable $f): string { try { $f(); return ''; } catch (InvalidArgumentException $e) { return $e->getMessage(); } };
 $db->exec('ALTER TABLE sebo_fatura_taslak_yuklemeleri RENAME TO sakli_tyk');
-ok('çok yüklemeli fatura (801), tablo kurulmadan reddedilir (v745)', str_contains($red(fn() => im_duzeltme_olustur($db, 801, 1)), 'birden çok'));
+ok('çok yüklemeli fatura (801), tablo kurulmadan reddedilir (v747)', str_contains($red(fn() => im_duzeltme_olustur($db, 801, 1)), 'birden çok'));
 ok('iptal fatura (802) reddedilir', str_contains($red(fn() => im_duzeltme_olustur($db, 802, 1)), 'iptal'));
 ok('aynada olmayan fatura reddedilir', str_contains($red(fn() => im_duzeltme_olustur($db, 999, 1)), 'aynada yok'));
 $r = $uc(['islem' => 'duzelt', 'fatura_ref' => '801']);
