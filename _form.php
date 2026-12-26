@@ -123,7 +123,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
     </div>
 </div>
 
-<?php /* v748: formun üstündeki SEBO bilgi kutuları kaldırıldı (kullanıcı: sistem SEBO'nun ikizi, ayrıca uyarıya gerek yok).
+<?php /* v749: formun üstündeki SEBO bilgi kutuları kaldırıldı (kullanıcı: sistem SEBO'nun ikizi, ayrıca uyarıya gerek yok).
    Yalnız işlevsel parçalar kalır: SEBO'ya yazma sonucu (form_syk_durum) ve yerel_form işareti. */ ?>
 <?php if ($form_syk): ?>
 <?php $_syk_engel = (string)($form_syk_engel ?? 'SEBO\'ya yazma kapalı.'); ?>
@@ -133,7 +133,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 <?php endif; ?>
 <?php if ($form_syk): ypsf_baslik_kartlari($record, $form_ysg ?? null, $_syk_engel === '', $form_syk_istek ?? null); else: ?>
 <!-- ============== GENEL BİLGİLER (açılır) ============== -->
-<?php if ($_form_yerel): /* v748: araç yüklemede Genel + Nakliye tek kartta yan yana (arası çizgi + ton farkı) */ ?>
+<?php if ($_form_yerel): /* v749: araç yüklemede Genel + Nakliye tek kartta yan yana (arası çizgi + ton farkı) */ ?>
 <section class="card collapsible-card ikili-kart<?= $collapsed_class ?>">
     <div class="card-head card-head-toggle">
         <h2>Genel ve Nakliye Bilgileri</h2>

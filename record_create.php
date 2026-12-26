@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // v693: seçilen palet fişleri (en az bir)
     $_yy_fisler = array_values(array_unique(array_filter(array_map('intval', is_array($_POST['palet_fisleri'] ?? null) ? $_POST['palet_fisleri'] : []), static fn(int $x): bool => $x > 0)));
-    // v748: palet fişsiz palet de olur (SEBO: fason işlenen kabak, kapya biber gibi ürünler); en az bir palet şart
+    // v749: palet fişsiz palet de olur (SEBO: fason işlenen kabak, kapya biber gibi ürünler); en az bir palet şart
     $_yy_raw = array_values(array_filter(is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : [], 'is_array'));
     if (!$_yy_fisler && !$_yy_raw) $errors[] = YY_PALETSIZ_HATA;
     if (count($_yy_fisler) > YY_SECIM_AZAMI) $errors[] = 'Bir yüklemeye en çok ' . YY_SECIM_AZAMI . ' palet fişi bağlanabilir.';

@@ -81,10 +81,10 @@ const ADAY = [
   // 2) Tümünü Çıkar
   p = await ac();
   await p.locator('#tumunuCikarBtn').click();
-  ok('Tümünü Çıkar: onay 2 fiş / 4 palet, kartlar boşalır, düğmeler kapanır', /^2 palet fişi \(4 palet\) yüklemeden çıkarılsın mı\? Yüklemede hiç palet fişi kalmayacak\./.test(p.sorular[0] || '') && await p.locator('.pallet-card').count() === 0 && await p.locator('#pcEmpty').isVisible() && await p.locator('#tumunuCikarBtn').isDisabled(), p.sorular);
+  ok('Tümünü Çıkar: onay 2 fiş / 4 palet, kartlar boşalır, düğmeler kapanır', /^2 palet fişi \(4 palet\) yüklemeden çıkarılsın mı\? .*Yüklemede hiç palet kalmayacak\./.test(p.sorular[0] || '') && await p.locator('.pallet-card').count() === 0 && await p.locator('#pcEmpty').isVisible() && await p.locator('#tumunuCikarBtn').isDisabled(), p.sorular);
   await p.locator('.form-foot button[type=submit]').click();
   await p.waitForTimeout(300);
-  ok('v744: hepsi çıkarılıp Kaydet: sayfa fiş ekleyin uyarısını verir, kayıt gönderilmez', /en az bir palet fişi alınmalıdır/.test(p.sorular[1] || '') && p.gonderilen === null, p.sorular);
+  ok('v744: hepsi çıkarılıp Kaydet: sayfa fiş ekleyin uyarısını verir, kayıt gönderilmez', /en az bir palet olmalıdır/.test(p.sorular[1] || '') && p.gonderilen === null, p.sorular);
   ok('JS hatası yok (2)', p.hatalar.length === 0, p.hatalar);
   await p.close();
 

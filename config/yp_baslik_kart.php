@@ -91,7 +91,7 @@ function ypsf_baslik_kartlari(array $record, ?array $ysg, bool $yaz = false, ?ar
             ['Şoför Notu', $s('sofor_not'), 'sofor_not', false],
         ],
     ];
-    // v748: iki bölüm tek kartta yan yana (arası çizgi + ton farkı; telefonda alt alta)
+    // v749: iki bölüm tek kartta yan yana (arası çizgi + ton farkı; telefonda alt alta)
     ?>
 <section class="card collapsible-card ypsf-baslik ikili-kart">
     <div class="card-head card-head-toggle">

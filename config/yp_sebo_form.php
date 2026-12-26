@@ -59,7 +59,7 @@ function ypsf_paletler(PDO $pdo, int $rid, string $tur): array
 }
 
 /**
- * v748: bizde açılan araç yüklemesinin KENDİ paletleri (palet fişsiz; SEBO'da paletfisi_ref = 0 satırı, ör. fason işlenen kabak, kapya biber)
+ * v749: bizde açılan araç yüklemesinin KENDİ paletleri (palet fişsiz; SEBO'da paletfisi_ref = 0 satırı, ör. fason işlenen kabak, kapya biber)
  * palet fişine bağlı değildir: fis_id boşalır (kart "Palet Fişinden" sayılmaz, palet_fisleri[] ile gitmez), fissiz = 1.
  */
 function ypsf_fissiz_isaretle(array $pallets, int $rid): array
@@ -184,7 +184,7 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
     ypsf_stok_yukle();
     // Yerel yüklemede formda seçilen palet fişleri (henüz bağlanmamış olabilir) geçerli kümedir.
     $ids = $kayitlar !== null ? array_values(array_unique(array_map('intval', $kayitlar))) : ypsf_palet_kayitlari($pdo, $rid, $tur);
-    // v748: yerel yüklemenin kendi (palet fişsiz) paletleri de formdadır: yerinde güncellenir, formdan düşen silinir, sebo_pid'siz satır yeni palettir.
+    // v749: yerel yüklemenin kendi (palet fişsiz) paletleri de formdadır: yerinde güncellenir, formdan düşen silinir, sebo_pid'siz satır yeni palettir.
     $yerel = $tur === 'yerel';
     if ($yerel && $rid > 0 && !in_array($rid, $ids, true)) $ids[] = $rid;
     [$w, $par] = syk_in($ids, 'loading_record_id');
@@ -214,7 +214,7 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
         if (!is_array($rp)) continue;
         $n++;
         $pid = (int)($rp['sebo_pid'] ?? 0);
-        $yeni = $yerel && $pid <= 0;   // v748: palet fişsiz yeni palet (yalnız bizde açılan araç yüklemesinde)
+        $yeni = $yerel && $pid <= 0;   // v749: palet fişsiz yeni palet (yalnız bizde açılan araç yüklemesinde)
         if (!$yeni && ($pid <= 0 || !isset($mevcut[$pid]))) {
             $hata[] = $yerel
                 ? "Palet $n: bu palet yüklemede bulunamadı (sayfayı yenileyip yeniden deneyin)."
@@ -312,7 +312,7 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
             'loading_record_id' => (int)$m['loading_record_id'],
         ];
     }
-    // v748: yüklemenin kendi paletlerinden formdan düşenler silinir (SEBO'da da palet fişsiz satır silinir). Palet fişlerinin paletleri silinmez.
+    // v749: yüklemenin kendi paletlerinden formdan düşenler silinir (SEBO'da da palet fişsiz satır silinir). Palet fişlerinin paletleri silinmez.
     if ($yerel && $rid > 0) {
         foreach ($mevcut as $pid => $m) {
             if ((int)$m['loading_record_id'] !== $rid || isset($gorulen[$pid])) continue;
@@ -323,7 +323,7 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
     return [$out, $hata];
 }
 
-/** v748: yeni (palet fişsiz) paletin karşılaştırma tabanı: kayıtlı hiçbir değeri yok. */
+/** v749: yeni (palet fişsiz) paletin karşılaştırma tabanı: kayıtlı hiçbir değeri yok. */
 const YPSF_BOS_PALET = ['id' => 0, 'palet_no' => '', 'kasa_adeti' => 0, 'brut_kg' => 0, 'dara_kg' => 0, 'net_kg' => 0, 'kasa_stok_id' => 0, 'palet_stok_id' => 0,
     'kasa_cinsi_id' => 0, 'palet_tipi_id' => 0, 'urun_cinsi' => '', 'urun_cesidi' => '', 'size' => '', 'depo' => '', 'islendi' => 0];
 
@@ -358,7 +358,7 @@ function ypsf_yaz(PDO $pdo, array $satirlar, int $yeniKayit = 0): array
         ? $pdo->prepare('INSERT INTO pallet_materials (loading_pallet_id, material_id, stok_kart_id, quantity, total_dara_kg) VALUES (?, ?, ?, ?, ?)')
         : $pdo->prepare('INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg) VALUES (?, ?, ?, ?)');
     $kayitlar = [];
-    // v748: palet fişsiz paletler (yerel yüklemenin kendi satırları) — eklenir, silinir, palet no'su değişir
+    // v749: palet fişsiz paletler (yerel yüklemenin kendi satırları) — eklenir, silinir, palet no'su değişir
     $pIns = $pdo->prepare('INSERT INTO loading_pallets (loading_record_id, palet_no, kasa_adeti, size, brut_kg, dara_kg, net_kg, kasa_stok_id, palet_stok_id,
         urun_cinsi, urun_cesidi, depo, sira_no, islendi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $pSil = $pdo->prepare('DELETE FROM loading_pallets WHERE id = ? AND loading_record_id = ?');
@@ -450,7 +450,7 @@ function ypsf_gonderileni_uygula(array $pallets, array $raw): array
 }
 
 /**
- * v748: yerel araç yüklemesi kaydedilemeyince formun paletleri: seçili fişlerin + yüklemenin kendi paletleri, gönderilen değerlerle;
+ * v749: yerel araç yüklemesi kaydedilemeyince formun paletleri: seçili fişlerin + yüklemenin kendi paletleri, gönderilen değerlerle;
  * formdan çıkarılan kendi paleti görünmez, gönderilen yeni (palet fişsiz) paletler sona eklenir — yazılanlar kaybolmasın.
  * @param list<int> $fisler @param array<mixed> $raw $_POST['pallets']
  */

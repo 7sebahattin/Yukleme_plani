@@ -230,7 +230,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Validate (v686: SEBO alanları doğrulanmaz — kullanıcı değiştiremez; v691: SEBO paletleri ypsf_hazirla doğrular)
     if ($form_yerel) {
-        // Seçili palet fişleri (formdaki kartlardan). v748: palet fişsiz palet de olur (SEBO: fason işlenen kabak, kapya biber gibi ürünler);
+        // Seçili palet fişleri (formdaki kartlardan). v749: palet fişsiz palet de olur (SEBO: fason işlenen kabak, kapya biber gibi ürünler);
         // yüklemede en az bir palet şart (kullanıcı kararı: paletsiz yükleme olmasın).
         $_yy_fisler = array_values(array_unique(array_filter(array_map('intval', is_array($_POST['palet_fisleri'] ?? null) ? $_POST['palet_fisleri'] : []), static fn(int $x): bool => $x > 0 && $x !== $id)));
         $_yy_raw = array_values(array_filter(is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : [], 'is_array'));
@@ -257,7 +257,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($_yu_urun !== '') $record['urun'] = $_yu_urun;
         }
         if (!$_yy_fisler && ($record['urun'] === '' || !array_key_exists('urun', $_POST))) {
-            // v748: palet fişi yoksa Ürün ilk (palet fişsiz) paletin ürünüdür
+            // v749: palet fişi yoksa Ürün ilk (palet fişsiz) paletin ürünüdür
             $_yu_urun = normalize_urun(trim((string)($_yy_raw[0]['urun_cinsi'] ?? '')));
             if ($_yu_urun !== '') $record['urun'] = $_yu_urun;
         }

@@ -131,7 +131,7 @@ function sebo_yn_gonder(PDO $pdo, int $rid, int $uid): void
     $st->execute([$rid]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
     $kayitlar = yy_palet_kayitlari($pdo, $rid);
-    // v748: palet fişsiz paletler SEBO'da paletfisi_ref = 0 satırıdır; bu satırları yazma işi SEBO'ya yazma işiyle birlikte gelir.
+    // v749: palet fişsiz paletler SEBO'da paletfisi_ref = 0 satırıdır; bu satırları yazma işi SEBO'ya yazma işiyle birlikte gelir.
     $_kendi = $pdo->prepare('SELECT COUNT(*) FROM loading_pallets WHERE loading_record_id = ?');
     $_kendi->execute([$rid]);
     if ((int)$_kendi->fetchColumn() > 0) throw new InvalidArgumentException("Yüklemede palet fişsiz palet var; bu paletlerin SEBO'ya yazılması henüz yok. Yükleme SEBO'ya gönderilmedi.");

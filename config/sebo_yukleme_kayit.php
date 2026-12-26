@@ -240,7 +240,7 @@ function syk_kayit_hazirla(PDO $pdo, array $b): ?int
 function syk_palet_kayitlari(PDO $pdo, int $rid): array
 {
     $ref = syk_sebo_ref($pdo, $rid);
-    // v693: bizdeki araç yükleme fişi · v748: + yüklemenin kendi (palet fişsiz) paletleri, en sonda (SEBO'da paletfisi_ref = 0 satırları)
+    // v693: bizdeki araç yükleme fişi · v749: + yüklemenin kendi (palet fişsiz) paletleri, en sonda (SEBO'da paletfisi_ref = 0 satırları)
     if ($ref === null) return yy_baslik_mi($pdo, $rid) ? [...yy_palet_kayitlari($pdo, $rid), $rid] : [$rid];
     try {
         $st = $pdo->prepare("SELECT b.loading_record_id FROM sebo_yukleme_detaylari d
