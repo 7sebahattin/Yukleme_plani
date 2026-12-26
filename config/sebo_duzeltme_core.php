@@ -215,7 +215,10 @@ function sebo_duzeltme_aynaya_isle(PDO $pdo, string $modul, int $id): void
     }
     if ($modul === 'ihracat_fatura') {   // iptal hemen görünür; yeni fatura SEBO'dan okununca gelir
         $r = sebo_gonderim_kayit_satir($pdo, $modul, $id);
-        if ($r === null || $r['durum'] !== SeboKayitDurumu::ESITLENDI || (json_decode((string)$r['gonderim_yuku'], true)['islem'] ?? '') !== 'iptal') return;
+        if ($r === null || $r['durum'] !== SeboKayitDurumu::ESITLENDI) return;
+        $islem = json_decode((string)$r['gonderim_yuku'], true)['islem'] ?? '';
+        if ($islem === 'duzelt') $pdo->prepare("UPDATE sebo_ihracat_faturalari SET ozet_hash = '' WHERE sebo_ref = ?")->execute([(int)$r['hedef_ref']]);
+        if ($islem !== 'iptal') return;
         $pdo->prepare("UPDATE sebo_ihracat_faturalari SET iptal = 1, user_act = 'İptal', ozet_hash = '' WHERE sebo_ref = ?")->execute([(int)$r['hedef_ref']]);
         return;
     }

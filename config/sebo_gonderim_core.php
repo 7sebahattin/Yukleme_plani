@@ -52,6 +52,8 @@ function sebo_gonderim_moduller(): array
 const SEBO_GONDERIM_ASGARI_AJAN = '1.16.0';
 const SEBO_STOK_FIS_DUZELT_AJAN = '1.22.0';   // stok giriş / transfer fişini düzeltebilen (islem 'duzelt') ilk köprü sürümü
 
+const SEBO_FATURA_DUZELT_AJAN = '1.27.0';      // ihracat faturasını düzeltebilen (islem 'duzelt') ilk köprü sürümü
+
 /** Bağlanan köprü programı yazmak için eski mi? (sürüm bilinmiyorsa hayır) */
 function sebo_gonderim_ajan_eski(PDO $pdo, string $enAz = SEBO_GONDERIM_ASGARI_AJAN): bool
 {
@@ -826,6 +828,7 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
             $modul = (string)$j['modul'];
             $yuk = $yukGetir($modul, (int)$j['yerel_id']);
             if (in_array($modul, ['stok_giris', 'transfer'], true) && ($yuk['islem'] ?? '') === 'duzelt' && sebo_gonderim_ajan_eski($pdo, SEBO_STOK_FIS_DUZELT_AJAN)) continue;   // eski köprü düzeltmeyi bilmez: iş yenisini bekler
+            if ($modul === 'ihracat_fatura' && ($yuk['islem'] ?? '') === 'duzelt' && sebo_gonderim_ajan_eski($pdo, SEBO_FATURA_DUZELT_AJAN)) continue;
             $pdo->beginTransaction();
             try {
                 if ($yuk === null) {
