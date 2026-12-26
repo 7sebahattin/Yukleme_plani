@@ -31,6 +31,7 @@ $git = static function (string $tur, string $mesaj) use ($id): never {
 try {
     $f = sebo_sg_hazir($pdo, 'kasa') ? sebo_kf_oku($pdo, $id) : null;
     if ($f === null || !sebo_kf_gorunur($pdo, $f)) $git('error', 'Hareket bulunamadı.');
+    $id = (int)$f['id'];
     switch ((string)($_POST['islem'] ?? '')) {
         case 'gonder':
             sebo_sg_gonder($pdo, $id, (int)($auth_user['id'] ?? 0), 'kasa');

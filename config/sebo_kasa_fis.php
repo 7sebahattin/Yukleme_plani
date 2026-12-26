@@ -6,7 +6,8 @@
 // SEBO'da her kasa fişinin carisi vardır, gelir / gider kalemi yoktur (gider de cariye yazılır). Sahip kararı: her gelir / gider kalemi Kasa Tanımları'nda
 //   bir cariye bağlanır (kasa_tanimlar.cari_id). Bizdeki gelir / gider SEBO'ya o cariyle yazılır; o carinin SEBO fişi bizde o kalemde açılır, diğerleri cari tahsilat / ödeme olur.
 // Kasalar SEBO Gönderim › Ayarlar'da eşlenir (ayar `kasa_esleme` = {"SEBO KASA REF": bizdeki kasa id}); eşlenmemiş kasanın hareketi SEBO'ya hiç gitmez.
-// Kasa virmanı ('KV') ve açılış eşitlenmez. Bizde fişin düzeltilmesi iptal + yeni kayıttır; SEBO'da düzeltilen fiş bizde yeni sürüm açar.
+// Kasa virmanı ('KV'): SEBO'da TEK fiş (kaynak kasa, CIKAN + VIRMAN_KASA_REF; karşı satırı tetikleyici yazar), bizde kaynak + hedef iki satır; bağ kaynak satırdadır. İki kasa da eşli olmalı.
+// Açılış eşitlenmez. Düzeltme iki yönde de: bizde eski sürüm iptal + yeni sürüm (aynı belge no), SEBO'da AYNI fiş güncellenir.
 // Test: php scripts/sebo_kasa_fis_e2e_smoke.php
 // =========================================================
 declare(strict_types=1);
@@ -14,7 +15,8 @@ declare(strict_types=1);
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
 /** SEBO'ya giden hareket türleri (tahsil: cari_tahsilat, gelir · tediye: cari_odeme, gider). */
-const SEBO_KF_TURLER = ['cari_tahsilat', 'cari_odeme', 'gelir', 'gider'];
+const SEBO_KF_TURLER = ['cari_tahsilat', 'cari_odeme', 'gelir', 'gider', 'virman'];
+const SEBO_KF_VIRMAN_TIPI = 5;   // KASAHAREKETTIP: VİRMAN
 
 function sebo_kf_hazir(PDO $pdo): bool
 {
@@ -33,13 +35,20 @@ function sebo_kf_esleme(PDO $pdo): array
 /** Hareketin kasası SEBO'daki bir kasayla eşli mi? */
 function sebo_kf_kasa_esli(PDO $pdo, array $f): bool
 {
-    return in_array((int)$f['kasa_id'], sebo_kf_esleme($pdo), true);
+    $e = sebo_kf_esleme($pdo);
+    return in_array((int)$f['kasa_id'], $e, true) || (isset($f['hedef_kasa_id']) && in_array((int)$f['hedef_kasa_id'], $e, true));
 }
 
-/** Eşitlenebilir hareket (kaynak belgeye bağlı olanlar, açılış ve virman değil). @return array<string,mixed>|null */
+/** Eşitlenebilir hareket (kaynak belgeye bağlı olanlar ve açılış değil). Virmanın hedef satırı verilirse kaynak satır döner (`hedef_kasa_id` eklenir). @return array<string,mixed>|null */
 function sebo_kf_oku(PDO $pdo, int $id): ?array
 {
     $f = kasa_hareket_oku($pdo, $id);
+    if ($f !== null && $f['tur'] === 'virman') {
+        if ($f['yon'] === 'G') $f = $f['bagli_id'] !== null ? kasa_hareket_oku($pdo, (int)$f['bagli_id']) : null;
+        $b = $f !== null && $f['bagli_id'] !== null ? kasa_hareket_oku($pdo, (int)$f['bagli_id']) : null;
+        if ($b === null) return null;
+        $f['hedef_kasa_id'] = (int)$b['kasa_id'];
+    }
     return $f !== null && in_array((string)$f['tur'], SEBO_KF_TURLER, true) && empty($f['kaynak_modul']) ? $f : null;
 }
 
@@ -53,7 +62,7 @@ function sebo_kf_gorunur(PDO $pdo, array $f): bool
 function sebo_kf_tipler(PDO $pdo): array
 {
     $o = [];
-    foreach (sebo_kasa_secenekler($pdo)['tip'] as $ref => $ad) if ((int)$ref !== 5) $o[(int)$ref] = (string)$ad;
+    foreach (sebo_kasa_secenekler($pdo)['tip'] as $ref => $ad) if ((int)$ref !== SEBO_KF_VIRMAN_TIPI) $o[(int)$ref] = (string)$ad;
     return $o;
 }
 
@@ -61,8 +70,9 @@ function sebo_kf_tipler(PDO $pdo): array
 function sebo_kf_icerik(array $b): string
 {
     $n = static fn(mixed $v): string => number_format((float)($v ?? 0), 2, '.', '');
-    return sha1((string)json_encode([substr((string)$b['tarih'], 0, 10), (int)$b['kasa_ref'], (int)$b['cari_ref'], $n($b['giren']), $n($b['cikan']), trim((string)$b['aciklama']), trim((string)$b['aciklama2'])],
-        JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    $h = [substr((string)$b['tarih'], 0, 10), (int)$b['kasa_ref'], (int)$b['cari_ref'], $n($b['giren']), $n($b['cikan']), trim((string)$b['aciklama']), trim((string)$b['aciklama2'])];
+    if ((int)($b['virman_kasa_ref'] ?? 0) > 0) $h[] = (int)$b['virman_kasa_ref'];   // yalnız virmanda: eski fişlerin özeti değişmesin
+    return sha1((string)json_encode($h, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
 }
 
 /** Cariye bağlı aktif kalem: önceki sürümün kalemi hâlâ bu cariye bağlıysa o, yoksa sıradaki ilk (0 = kalem yok). */
@@ -80,14 +90,25 @@ function sebo_kf_kalem(PDO $pdo, string $tur, int $cariId, int $eskiKalem): int
  */
 function sebo_kf_cevir(PDO $pdo, array $b, ?array $eski): array
 {
-    if (trim((string)$b['belge_tipi']) !== 'KF') throw new InvalidArgumentException('Kasa virmanı eşitlenmez; Kasa Fişleri\'nde virmanı elle girin.');
+    $tip = trim((string)$b['belge_tipi']);
+    if ($tip !== 'KF' && $tip !== 'KV') throw new InvalidArgumentException('Bu kasa kaydı bizde karşılığı olmayan bir belgedendir (' . $tip . ').');
     $giren = (float)$b['giren']; $cikan = (float)$b['cikan'];
     if (($giren > 0) === ($cikan > 0)) throw new InvalidArgumentException('Fişin tutarı yok ya da hem giren hem çıkan tutarı var.');
     $tutar = $giren > 0 ? $giren : $cikan;
     if (abs($tutar * 100 - round($tutar * 100)) > 0.005) throw new InvalidArgumentException('Fişin tutarı kuruştan küçük basamak taşıyor.');
-    $kasa = kasa_kart_oku($pdo, sebo_kf_esleme($pdo)[(int)$b['kasa_ref']] ?? 0);
-    if ($kasa === null) throw new InvalidArgumentException('SEBO kasası eşlenmemiş: ' . (trim((string)$b['kasa_adi']) ?: (string)(int)$b['kasa_ref']) . ' (SEBO Gönderim › Ayarlar).');
-    if ($kasa['para_birimi'] !== 'TRY') throw new InvalidArgumentException('Eşlenen kasa TL değil: ' . $kasa['ad'] . '.');
+    $kasaBul = static function (int $ref, string $ad) use ($pdo): array {
+        $k = kasa_kart_oku($pdo, sebo_kf_esleme($pdo)[$ref] ?? 0);
+        if ($k === null) throw new InvalidArgumentException('SEBO kasası eşlenmemiş: ' . ($ad !== '' ? $ad : (string)$ref) . ' (SEBO Gönderim › Ayarlar).');
+        if ($k['para_birimi'] !== 'TRY') throw new InvalidArgumentException('Eşlenen kasa TL değil: ' . $k['ad'] . '.');
+        return $k;
+    };
+    $kasa = $kasaBul((int)$b['kasa_ref'], trim((string)$b['kasa_adi']));
+    if ($tip === 'KV') {
+        if ($cikan <= 0) throw new InvalidArgumentException('Virman fişinde çıkan tutar yok.');
+        $hedef = $kasaBul((int)$b['virman_kasa_ref'], '');
+        return ['tur' => 'virman', 'kaynak_kasa_id' => (string)$kasa['id'], 'hedef_kasa_id' => (string)$hedef['id'], 'tarih' => substr((string)$b['tarih'], 0, 10),
+            'tutar' => number_format($tutar, 2, ',', ''), 'aciklama' => trim(trim((string)$b['aciklama']) . ' ' . trim((string)$b['aciklama2'])), 'eksiye_izin' => '1'];
+    }
     $cari = (int)sebo_sg_kart_bul($pdo, ['cari' => [(string)(int)$b['cari_ref'] => true]])('cari', (int)$b['cari_ref'], 'Cari')['id'];
     $kalem = sebo_kf_kalem($pdo, $giren > 0 ? 'gelir' : 'gider', $cari, (int)($eski['kalem_id'] ?? 0));
     $aciklama = trim((string)$b['aciklama']); $evrak = trim((string)$b['aciklama2']);
@@ -108,17 +129,26 @@ function sebo_kf_tip(PDO $pdo, int $hareketId, int $secilen): int
 }
 
 /** Bizdeki kasa hareketinden SEBO yükü. @throws InvalidArgumentException fişin neden yazılamadığı */
-function sebo_kf_yuk(PDO $pdo, array $f, string $kul, int $tip): array
+function sebo_kf_yuk(PDO $pdo, array $f, string $kul, int $tip, array $koru = []): array
 {
-    $kasaRef = (int)array_search((int)$f['kasa_id'], sebo_kf_esleme($pdo), true);
-    if ($kasaRef <= 0) throw new InvalidArgumentException('kasa SEBO\'da eşlenmemiş (SEBO Gönderim › Ayarlar).');
+    $kasaBul = static function (int $id) use ($pdo): int {
+        $ref = (int)array_search($id, sebo_kf_esleme($pdo), true);
+        if ($ref <= 0) throw new InvalidArgumentException('kasa (' . (kasa_kart_oku($pdo, $id)['ad'] ?? '') . ') SEBO\'da eşlenmemiş (SEBO Gönderim › Ayarlar).');
+        return $ref;
+    };
+    $virman = $f['tur'] === 'virman';
+    $kasaRef = $kasaBul((int)$f['kasa_id']);
+    $hedefRef = $virman ? $kasaBul((int)$f['hedef_kasa_id']) : 0;
     if ($f['para_birimi'] !== 'TRY') throw new InvalidArgumentException('SEBO kasası yalnız TL tutar.');
-    $cariId = (int)$f['cari_id'];
-    if ($f['kalem_id'] !== null) {
-        $cariId = (int)(kasa_tanim_bul($pdo, (int)$f['kalem_id'])['cari_id'] ?? 0);
-        if ($cariId <= 0) throw new InvalidArgumentException('"' . $f['kalem_ad'] . '" kaleminin carisi seçilmemiş (Kasa Tanımları).');
+    $cari = 0;   // virman fişinin carisi yoktur
+    if (!$virman) {
+        $cariId = (int)$f['cari_id'];
+        if ($f['kalem_id'] !== null) {
+            $cariId = (int)(kasa_tanim_bul($pdo, (int)$f['kalem_id'])['cari_id'] ?? 0);
+            if ($cariId <= 0) throw new InvalidArgumentException('"' . $f['kalem_ad'] . '" kaleminin carisi seçilmemiş (Kasa Tanımları).');
+        }
+        $cari = sebo_sg_sebo_ref($pdo, 'cari', $cariId, 'cari (' . (kasa_cari_ad($pdo, $cariId)['unvan'] ?? '') . ')', $koru);
     }
-    $cari = sebo_sg_sebo_ref($pdo, 'cari', $cariId, 'cari (' . (kasa_cari_ad($pdo, $cariId)['unvan'] ?? '') . ')');
     // Şube bizde yok: SEBO'da bu kasanın son fişinin şubesi (numara o şubenin sayacından gelir)
     $st = $pdo->prepare('SELECT sube_ref FROM sebo_kasa_hareketleri WHERE sube_ref > 0 AND silindi = 0 ORDER BY CASE WHEN kasa_ref = ? THEN 0 ELSE 1 END, sebo_ref DESC LIMIT 1');
     $st->execute([$kasaRef]);
@@ -127,7 +157,8 @@ function sebo_kf_yuk(PDO $pdo, array $f, string $kul, int $tip): array
     $tutar = number_format((float)$f['tutar'], 4, '.', '');
     $a = sebo_gonderim_ayar($pdo);
     return ['islem' => 'ekle', 'hedef_ref' => -(int)$f['id'], 'user_name' => $kul, 'user_act' => $a['user_act'], 'belge_kapsam' => $a['belge_kapsam'],
-        'fis' => ['tarih' => substr((string)$f['tarih'], 0, 10), 'cari_ref' => $cari, 'kasa_ref' => $kasaRef, 'hareket_tipi_ref' => sebo_kf_tip($pdo, (int)$f['id'], $tip), 'sube_ref' => $sube,
+        'fis' => ['tarih' => substr((string)$f['tarih'], 0, 10), 'cari_ref' => $cari, 'kasa_ref' => $kasaRef, 'virman_kasa_ref' => $hedefRef,
+            'hareket_tipi_ref' => $virman ? SEBO_KF_VIRMAN_TIPI : sebo_kf_tip($pdo, (int)$f['id'], $tip), 'sube_ref' => $sube,
             'giren' => $f['yon'] === 'G' ? $tutar : '0.0000', 'cikan' => $f['yon'] === 'C' ? $tutar : '0.0000',
             'aciklama' => sebo_sg_kes($f['aciklama'] ?? '', 100), 'aciklama2' => sebo_sg_kes($f['evrak_no'] ?? '', 100)],
         'satirlar' => []];

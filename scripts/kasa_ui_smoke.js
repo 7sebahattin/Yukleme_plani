@@ -226,6 +226,14 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     await p.click('.ks-tablo tbody tr[data-id="' + yeniH.id + '"] td.ks-acik');
     ok('satıra tıklayınca detay modalı (sayfa yenilemeden, ?parca=detay): belge no, cari, cari belgesi, tutar', await modalAcik(p, 'ksModalDetay') && S1.sayi(/parca=detay/) >= 1 && /KTH-/.test(await metin(p, '#ksDetay .ks-detay-belge')) && /Cari belgesi/.test(await metin(p, '#ksDetay')) && /\+2\.500,75/.test(await metin(p, '#ksDetay')));
     await shot(p, 'pc_detay');
+    ok('detayda Düzelt düğmesi görünür', await goster(p, '[data-ks-duzelt-ac]'));
+    await p.click('[data-ks-duzelt-ac]');
+    ok('Düzelt: aynı hareketin formu dolu açılır', await modalAcik(p, 'ksModalForm') && (await p.inputValue('#ksForm [name="tutar"]')).replace(/\./g, '') === '2500,75' && /Hareketi düzelt/.test(await metin(p, '#ksModalForm')));
+    await shot(p, 'pc_duzelt');
+    await p.keyboard.press('Escape');
+    await git(p, 'kasa_fisleri.php?kasa=' + KID);
+    await p.click('.ks-tablo tbody tr[data-id="' + yeniH.id + '"] td.ks-acik');
+    await modalAcik(p, 'ksModalDetay');
     ok('detayda İptal et düğmesi görünür', await goster(p, '[data-ks-iptal-ac]'));
     await p.click('[data-ks-iptal-ac]');
     ok('iptal modalı açılır (detay kapanır), belge no gösterilir, Hareketi iptal et pasif (neden boş)', await modalAcik(p, 'ksModalIptal') && /KTH-/.test(await metin(p, '#ksModalIptal [data-iptal-no]')) && await p.$eval('[data-iptal-onay]', e => e.disabled));
@@ -364,6 +372,13 @@ process.on('SIGTERM', async () => { console.log('\n*** SIGTERM alındı — temi
     await m.keyboard.press('Escape');
     await m.click('.ks-hk:first-child a.ks-hk-baglanti');
     ok('mobil: kart dokununca detay modalı (ayrıntı listesi), kapat düğmesi erişilebilir', await modalAcik(m, 'ksModalDetay') && await goster(m, '#ksDetay .ks-dl') && await m.$eval('#ksModalDetay .pm-footer', e => e.getBoundingClientRect().bottom <= innerHeight + 1));
+    ok('mobil detay: Düzelt düğmesi ekranda', await goster(m, '[data-ks-duzelt-ac]'));
+    await m.click('[data-ks-duzelt-ac]');
+    ok('mobil Düzelt formu açılır, girdiler ≥16px, taşma yok', await modalAcik(m, 'ksModalForm') && (await kucukYazi(m, '#ksModalForm')).length === 0 && (await tasma(m)) <= 0);
+    await shot(m, 'mobil_duzelt');
+    await m.keyboard.press('Escape');
+    await m.click('.ks-hk:first-child a.ks-hk-baglanti');
+    await modalAcik(m, 'ksModalDetay');
     await shot(m, 'mobil_detay');
     await m.keyboard.press('Escape');
     await git(m, 'kasa_tanimlari.php');

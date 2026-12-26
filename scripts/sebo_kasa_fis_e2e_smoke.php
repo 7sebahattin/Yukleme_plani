@@ -14,6 +14,9 @@ $seboFis = static fn(int $ref, int $no, int $cari, float $giren, float $cikan, s
     => sprintf("INSERT INTO KASAHAREKET (REF, TARIH, BELGE_NO, BELGE_TIPI, BELGE_REF, CARI_REF, GIREN, CIKAN, KASA_REF, HAREKET_TIPI_REF, SUBE_REF, ACIKLAMA, ACIKLAMA2, ILGI_BT, USER_NAME, USER_ACT, USER_TIME)"
         . " VALUES (%d, '%s', %d, '%s', %d, %d, %.2F, %.2F, %d, 1, 51, '%s', '%s', '%s', 'SEBOKUL2', 'Eklendi', CURRENT_TIMESTAMP);\n", $ref, $tarih, $no, $bt, $ref, $cari, $giren, $cikan, $kasa, $ac, $ac2, $bt);
 $cariYaz = "IF (NEW.USER_ACT <> 'İptal' AND NEW.CARI_REF > 0 AND NEW.ETKISIZ = 0) THEN INSERT INTO CARIHAREKET (BELGE_TIPI, BELGE_REF, CARI_REF, TARIH, BORC, ALACAK) VALUES ('KF', NEW.REF, NEW.CARI_REF, NEW.TARIH, NEW.CIKAN, NEW.GIREN);";
+$es = "IF (NEW.USER_ACT <> 'İptal' AND NEW.VIRMAN_KASA_REF > 0 AND NEW.ETKISIZ = 0) THEN INSERT INTO KASAHAREKET (REF, TARIH, BELGE_NO, BELGE_TIPI, BELGE_REF, GIREN, CIKAN, KASA_REF, VIRMAN_KASA_REF, ETKISIZ, ILGI_BT, ILGI_REF, ACIKLAMA, USER_NAME, USER_ACT, USER_TIME)"
+    . " VALUES (GEN_ID(GEN_KASAHAREKET, 1), NEW.TARIH, NEW.BELGE_NO, NEW.BELGE_TIPI, NEW.REF, NEW.CIKAN, 0, NEW.VIRMAN_KASA_REF, NEW.KASA_REF, 1, NEW.BELGE_TIPI, NEW.REF, NEW.ACIKLAMA, NEW.USER_NAME, NEW.USER_ACT, NEW.USER_TIME);";
+$esSil = "IF (OLD.VIRMAN_KASA_REF > 0 AND OLD.ETKISIZ = 0) THEN DELETE FROM KASAHAREKET WHERE BELGE_REF = OLD.REF AND BELGE_TIPI = 'KV' AND VIRMAN_KASA_REF = OLD.KASA_REF AND ETKISIZ = 1;";
 $gun = "INSERT INTO GUNCE (BELGE_TIPI, BELGE_REF, USER_NAME, USER_ACT, USER_TIME) VALUES ('KF', NEW.REF, NEW.USER_NAME, NEW.USER_ACT, NEW.USER_TIME);";
 file_put_contents($GEC . '/kf.sql', "CONNECT '$fdb';\nCREATE GENERATOR GEN_KASAHAREKET;\nCREATE GENERATOR GEN_CARIHAREKET;\n"
     . "CREATE TABLE KASATANIM (REF INTEGER NOT NULL PRIMARY KEY, ADI VARCHAR(40));\nCREATE TABLE KASAHAREKETTIP (REF INTEGER NOT NULL PRIMARY KEY, ADI VARCHAR(40));\n"
@@ -22,12 +25,12 @@ file_put_contents($GEC . '/kf.sql', "CONNECT '$fdb';\nCREATE GENERATOR GEN_KASAH
     . " OZEL_KODU VARCHAR(10), KASA_REF INTEGER, HAREKET_TIPI_REF INTEGER, MH_FIS_REF INTEGER, SUBE_REF INTEGER, TERS_REF INTEGER, ACIKLAMA VARCHAR(100), ACIKLAMA2 VARCHAR(100), VIRMAN_KASA_REF INTEGER,"
     . " HAREKET_SINIFI NUMERIC(1,0) DEFAULT 0 NOT NULL, ETKISIZ NUMERIC(1,0) DEFAULT 0 NOT NULL, ILGI_BT VARCHAR(2), ILGI_REF INTEGER, USER_NAME CHAR(10), USER_ACT CHAR(10), USER_TIME TIMESTAMP);\nCOMMIT;\nSET TERM ^ ;\n"
     . "CREATE TRIGGER CARIHAREKET_BI FOR CARIHAREKET ACTIVE BEFORE INSERT POSITION 0 AS BEGIN IF (NEW.REF IS NULL) THEN NEW.REF = GEN_ID(GEN_CARIHAREKET, 1); END^\n"
-    . "CREATE TRIGGER KASAHAREKET_AI0 FOR KASAHAREKET ACTIVE AFTER INSERT POSITION 0 AS BEGIN $cariYaz $gun END^\n"
-    . "CREATE TRIGGER KASAHAREKET_AU0 FOR KASAHAREKET ACTIVE AFTER UPDATE POSITION 0 AS BEGIN DELETE FROM CARIHAREKET WHERE BELGE_TIPI = 'KF' AND BELGE_REF = OLD.REF; $cariYaz $gun END^\n"
-    . "CREATE TRIGGER KASAHAREKET_AD0 FOR KASAHAREKET ACTIVE AFTER DELETE POSITION 0 AS BEGIN DELETE FROM CARIHAREKET WHERE BELGE_TIPI = 'KF' AND BELGE_REF = OLD.REF;"
+    . "CREATE TRIGGER KASAHAREKET_AI0 FOR KASAHAREKET ACTIVE AFTER INSERT POSITION 0 AS BEGIN $cariYaz $es $gun END^\n"
+    . "CREATE TRIGGER KASAHAREKET_AU0 FOR KASAHAREKET ACTIVE AFTER UPDATE POSITION 0 AS BEGIN DELETE FROM CARIHAREKET WHERE BELGE_TIPI = 'KF' AND BELGE_REF = OLD.REF; $cariYaz $esSil $es $gun END^\n"
+    . "CREATE TRIGGER KASAHAREKET_AD0 FOR KASAHAREKET ACTIVE AFTER DELETE POSITION 0 AS BEGIN DELETE FROM CARIHAREKET WHERE BELGE_TIPI = 'KF' AND BELGE_REF = OLD.REF; $esSil"
     . " INSERT INTO GUNCE (BELGE_TIPI, BELGE_REF, USER_NAME, USER_ACT, USER_TIME) VALUES ('KF', OLD.REF, OLD.USER_NAME, 'Silindi', CURRENT_TIMESTAMP); END^\nSET TERM ; ^\n"
     . "INSERT INTO KASATANIM VALUES (71, 'MERKEZ TL KASA');\nINSERT INTO KASATANIM VALUES (72, 'ESKİ KASA');\nINSERT INTO KASAHAREKETTIP VALUES (1, 'GENEL');\nINSERT INTO KASAHAREKETTIP VALUES (2, 'ŞAHIS');\nINSERT INTO KASAHAREKETTIP VALUES (5, 'VİRMAN');\n"
-    . "INSERT INTO PARAMS VALUES (31, 'KASA_TAHSIL_NO', 51, '134');\nINSERT INTO PARAMS VALUES (32, 'KASA_TEDIYE_NO', 51, '700');\n"
+    . "INSERT INTO PARAMS VALUES (31, 'KASA_TAHSIL_NO', 51, '134');\nINSERT INTO PARAMS VALUES (32, 'KASA_TEDIYE_NO', 51, '700');\nINSERT INTO PARAMS VALUES (33, 'KASA_VIRMAN_NO', 51, '5');\n"
     . $seboFis(301, 130, 11, 1500.25, 0, 'TAHSİLAT', '2026-12-20', 71, 'KF', 'MAKBUZ 7')
     . $seboFis(302, 690, 12, 0, 400)
     . $seboFis(303, 691, 14, 0, 85.5, 'YAKIT')              // gider kalemine bağlı cari
@@ -36,6 +39,7 @@ file_put_contents($GEC . '/kf.sql', "CONNECT '$fdb';\nCREATE GENERATOR GEN_KASAH
     . $seboFis(306, 693, 12, 0, 30, 'X', '2026-12-20', 72)  // kasa eşlenmemiş
     . $seboFis(307, 5, 12, 0, 40, 'VİRMAN', '2026-12-20', 71, 'KV')
     . $seboFis(308, 533, 11, 5, 0, 'TEDİYEDEN DÖNDÜ')       // tediyeden tahsile çevrilmiş: numarası tahsil sayacının üstünde
+    . "UPDATE KASAHAREKET SET VIRMAN_KASA_REF = 72, CARI_REF = NULL WHERE REF = 307;\n"
     . "UPDATE KASAHAREKET SET HAREKET_TIPI_REF = 2 WHERE REF = 302;\nSET GENERATOR GEN_KASAHAREKET TO 400;\nCOMMIT;\n");
 $cikti = (string)shell_exec(escapeshellarg($isql) . ' -q -ch UTF8 -i ' . escapeshellarg($GEC . '/kf.sql') . ' 2>&1');
 $an = 0;   // art arda düzeltmeler aynı saniyeye düşmesin
@@ -98,7 +102,7 @@ ok('izin varsayılan kapalı', (role_content_catalog()['muhasebe_sebo']['SEBO G�
 $kasaAc = static fn(string $ad, string $pb = 'TRY'): int => (int)kasa_kart_kaydet($db, ['ad' => $ad, 'tip' => 'nakit', 'para_birimi' => $pb, 'aktif' => '1'], 1)['id'];
 $KASA1 = $kasaAc('MERKEZ KASA'); $KASA9 = $kasaAc('EL KASASI'); $USD = $kasaAc('DOLAR KASASI', 'USD');
 $tur(); $tur();
-ok('anahtar kapalı: ayna okunur, hareket açılmaz', (int)$tek('SELECT COUNT(*) FROM sebo_kasa_hareketleri') === 8 && $say() === 0, $goster(array_slice($loglar, -4)));
+ok('anahtar kapalı: ayna okunur, hareket açılmaz', (int)$tek('SELECT COUNT(*) FROM sebo_kasa_hareketleri') === 9 && $say() === 0, $goster(array_slice($loglar, -4)));
 $ayar = static fn(array $g): string => $hata(static fn() => sebo_gonderim_ayar_kaydet($db, $g, 1));
 $ac = ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '1', 'kasa_oto' => '1'];
 ok('başlangıç tarihi ve kasa karşılığı olmadan açılamaz', str_contains($ayar($ac), 'Kasa fişi eşitlemesi') && str_contains($ayar($ac + ['kasa_bas' => '2026-12-01']), 'karşılığı'));
@@ -149,7 +153,7 @@ ok('SEBO\'da silinen fiş bizde iptal olur (bir kez)', $sil > 0 && $har($sil)['d
 
 echo "\n=== 4. Buraya alınamayan fişler ===\n";
 $bek = sebo_sg_bekleyenler($db, 'kasa'); $bn = array_column($bek, 'neden', 'belge_no');
-ok('eşlenmemiş cari, eşlenmemiş kasa, virman nedeniyle bekler', count($bek) === 3 && str_contains($bn[692] ?? '', 'Cari eşlenmemiş') && str_contains($bn[693] ?? '', 'kasası eşlenmemiş: ESKİ KASA') && str_contains($bn[5] ?? '', 'virman'), $goster($bek));
+ok('eşlenmemiş cari, eşlenmemiş kasa, virman nedeniyle bekler', count($bek) === 3 && str_contains($bn[692] ?? '', 'Cari eşlenmemiş') && str_contains($bn[693] ?? '', 'kasası eşlenmemiş: ESKİ KASA') && str_contains($bn[5] ?? '', 'eşlenmemiş'), $goster($bek));
 $sql("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES ('cari', '13', 'cari_kartlar', ?, 0)", [$URT]);
 $sql("UPDATE sebo_kasa_bag SET updated_at = '2026-12-01 00:00:00'");
 $tur();
@@ -246,5 +250,53 @@ $red = static fn(array $y): string => $hata(static fn() => sebo_duzeltme_yuk_dog
 $fisle = static fn(array $f): array => ['fis' => $f + $Y['fis']] + $Y;
 ok('geçerli yük kabul', $red($Y) === '');
 ok('iki yönlü / sıfır / negatif tutar, eksik kimlik, bilinmeyen işlem reddedilir', $red($fisle(['cikan' => '5.0000'])) !== '' && $red($fisle(['giren' => '0.0000'])) !== '' && $red($fisle(['giren' => '-3.0000'])) !== '' && $red($fisle(['cari_ref' => 0])) !== '' && $red($fisle(['kasa_ref' => 0])) !== '' && $red(['hedef_ref' => 5] + $Y) !== '' && $red(['islem' => 'sil'] + $Y) !== '');
+
+echo "\n=== 10. Kasa virmanı ve Düzelt ===\n";
+$KASA2 = $kasaAc('ŞUBE KASASI');
+sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '1', 'kasa_oto' => '1', 'kasa_bas' => '2026-12-01', 'kasa_esleme' => [71 => $KASA1, 72 => $KASA2]], 1);
+$sql("UPDATE sebo_kasa_bag SET updated_at = '2026-12-01 00:00:00'");
+$tur(); $tur();
+$esler = static fn(int $ref): array => $fb("SELECT KASA_REF, GIREN FROM KASAHAREKET WHERE BELGE_REF = $ref AND BELGE_TIPI = 'KV' AND ETKISIZ = 1");
+$v = $har((int)($bag(307)['fis_id'] ?? 0)); $vh = $v ? $har((int)$v['bagli_id']) : [];
+ok('SEBO virmanı: kasalar eşlenince kaynak + hedef iki satır olarak gelir', ($v['tur'] ?? '') === 'virman' && $v['yon'] === 'C' && (int)$v['kasa_id'] === $KASA1 && (int)$vh['kasa_id'] === $KASA2 && (float)$v['tutar'] === 40.0 && count($esler(307)) === 1, $goster([$bag(307), $v]));
+$sebo("UPDATE KASAHAREKET SET CIKAN = 45, USER_ACT = 'Değişti', USER_TIME = CURRENT_TIMESTAMP WHERE REF = 307;\n");
+$tur(); $v2 = $har((int)$bag(307)['fis_id']);
+ok('SEBO\'da düzeltilen virman bizde aynı belge no ile yeni sürüm', (int)$v2['id'] !== (int)$v['id'] && $v2['belge_no'] === $v['belge_no'] && (float)$v2['tutar'] === 45.0 && $har((int)$v['id'])['durum'] === 'iptal', $goster([$v2, $bag(307)]));
+
+$r = $istek('kasa_kaydet.php', ['islem' => 'virman_ekle', 'kaynak_kasa_id' => (string)$KASA1, 'hedef_kasa_id' => (string)$KASA2, 'tarih' => '2026-12-22', 'tutar' => '150,50', 'aciklama' => 'şubeye', 'eksiye_izin' => '1', 'istek_anahtari' => bin2hex(random_bytes(12))]);
+$vid = (int)($r['j']['id'] ?? 0); $vg = (int)($r['j']['id2'] ?? 0);
+ok('virman kaydedildi, tek SEBO işi', $vid > 0 && empty($r['j']['uyari']) && $is() === 1, mb_substr($r['govde'], 0, 500) . ($r['hata'] ?? ''));
+$tur(); $tur();
+$vref = (int)($bagF($vid)['sebo_ref'] ?? 0); $b = $sfis($vref); $e = $esler($vref);
+ok('SEBO virman fişi: KV, virman sayacı, carisiz, karşı satır hedef kasada', $b && $b['BELGE_TIPI'] === 'KV' && $b['ILGI_BT'] === 'KV' && (int)$b['BELGE_NO'] === 5 && $sayac(33) === '6' && $b['CARI_REF'] === null && (float)$b['CIKAN'] === 150.5 && (int)$b['KASA_REF'] === 71 && (int)$b['VIRMAN_KASA_REF'] === 72
+    && (int)$b['HAREKET_TIPI_REF'] === 5 && count($e) === 1 && (int)$e[0]['KASA_REF'] === 72 && (float)$e[0]['GIREN'] === 150.5 && $bag($vref)['durum'] === 'esit', $goster([$b, $e, $du($vid), array_slice($loglar, -3)]));
+$n = $say(); $tur();
+ok('virman geri okununca ikinci kayıt açılmaz', $say() === $n && (int)$bag($vref)['fis_id'] === $vid);
+
+$dz = static fn(int $id, array $g): array => $istek('kasa_kaydet.php', $g + ['islem' => 'hareket_duzelt', 'id' => (string)$id, 'eksiye_izin' => '1', 'istek_anahtari' => bin2hex(random_bytes(12))]);
+$vn = $har($vid)['belge_no'];
+$r = $dz($vg, ['kaynak_kasa_id' => (string)$KASA1, 'hedef_kasa_id' => (string)$KASA2, 'tarih' => '2026-12-22', 'tutar' => '175', 'aciklama' => 'şubeye 2']);
+$vid2 = (int)($r['j']['id'] ?? 0);
+ok('virman hedef satırından da düzeltilir: aynı belge no, eski iptal, SEBO işi', $vid2 > 0 && $har($vid2)['belge_no'] === $vn && $har($vid)['durum'] === 'iptal' && $har($vg)['durum'] === 'iptal' && $is() === 1, mb_substr($r['govde'], 0, 500) . ($r['hata'] ?? ''));
+$tur(); $tur(); $b = $sfis($vref); $e = $esler($vref);
+ok('SEBO\'da AYNI virman güncellenir, numara değişmez, karşı satır tek', (float)$b['CIKAN'] === 175.0 && (int)$b['BELGE_NO'] === 5 && $sayac(33) === '6' && $b['USER_ACT'] === 'Değişti' && count($e) === 1 && (float)$e[0]['GIREN'] === 175.0 && $bag($vref)['durum'] === 'esit' && (int)$bag($vref)['fis_id'] === $vid2, $goster([$b, $e, $du($vid2), array_slice($loglar, -3)]));
+
+$t = (int)$istek('kasa_kaydet.php', $form())['j']['id']; $tur(); $tur();
+$tref = (int)($bagF($t)['sebo_ref'] ?? 0); $tn = $har($t)['belge_no']; $sno = $sayac(31);
+$r = $dz($t, ['kasa_id' => (string)$KASA1, 'tarih' => '2026-12-23', 'tutar' => '3.000', 'cari_id' => (string)$MUS, 'aciklama' => 'düzeldi', 'evrak_no' => 'EV-10']);
+$t2 = (int)($r['j']['id'] ?? 0);
+ok('tahsilat düzeltilir: aynı belge no, tek SEBO işi', $t2 > 0 && $har($t2)['belge_no'] === $tn && $har($t)['durum'] === 'iptal' && $har($t)['iptal_neden'] === KASA_DUZELTILDI && $is() === 1, mb_substr($r['govde'], 0, 500) . ($r['hata'] ?? ''));
+$tur(); $tur(); $b = $sfis($tref);
+ok('SEBO\'da aynı fiş güncellenir; cari satırı tek ve yeni tutarla', (float)$b['GIREN'] === 3000.0 && $b['ACIKLAMA'] === 'DÜZELDİ' && $sayac(31) === $sno && count($fb("SELECT REF FROM CARIHAREKET WHERE BELGE_REF = $tref")) === 1 && $bag($tref)['durum'] === 'esit' && (int)$bag($tref)['fis_id'] === $t2 && $bakiye($MUS) !== 0, $goster([$b, $du($t2), array_slice($loglar, -3)]));
+$fb("UPDATE KASAHAREKET SET MH_FIS_REF = 9 WHERE REF = $tref"); $tur();
+$r = $dz($t2, ['kasa_id' => (string)$KASA1, 'tarih' => '2026-12-23', 'tutar' => '1', 'cari_id' => (string)$MUS]);
+$tur(); $tur();
+ok('muhasebeleşmiş fişin düzeltmesi SEBO\'ya yazılmaz, neden söylenir', (float)$sfis($tref)['GIREN'] === 3000.0 && str_contains($du((int)($r['j']['id'] ?? $t2))['neden'] ?? '', 'muhasebe'), $goster([$r['govde'], $du((int)($r['j']['id'] ?? $t2))]));
+
+$r = $istek('kasa_kaydet.php', ['islem' => 'hareket_iptal', 'id' => (string)$vid2, 'neden' => 'vazgeçildi']);
+$tur(); $tur();
+ok('virman iptali: SEBO\'da iptal, karşı satır kalkar; bizde iki satır iptal', !empty($r['j']['ok']) && $sfis($vref)['USER_ACT'] === 'İptal' && !$esler($vref) && $har($vid2)['durum'] === 'iptal' && $har((int)$har($vid2)['bagli_id'])['durum'] === 'iptal', $goster([$r['govde'], $sfis($vref), $du($vid2), array_slice($loglar, -3)]));
+$r = $istek('kasa_fisleri.php', [], ['get' => ['id' => (string)($har($t2)['durum'] === 'iptal' ? $bag($tref)['fis_id'] : $t2)]]);
+ok('ayrıntıda Düzelt düğmesi ve dolu form verisi', str_contains($r['govde'], 'data-ks-duzelt-ac>') && str_contains($r['govde'], ' data-duzelt="'), $r['hata'] ?? '');
 
 siparis_test_bitir();
