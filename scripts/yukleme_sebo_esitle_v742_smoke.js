@@ -54,7 +54,7 @@ const ADAY = [
   await p.locator('.pc-sec-cb').nth(2).check();
   ok('bir paleti seçince aynı fişin öteki paleti de seçilir; düğme sayıyı yazar', await p.locator('.pc-sec-cb:checked').count() === 2 && /\(1\)/.test(await p.locator('#seciliCikarBtn').textContent()) && !(await p.locator('#seciliCikarBtn').isDisabled()));
   await p.locator('#seciliCikarBtn').click();
-  ok('Seçilenleri Çıkar: onay sorulur (fiş ve palet sayısıyla), o fişin 2 paleti kartlardan düşer', /^1 palet fişi \(2 palet\) yüklemeden çıkarılsın mı\?/.test(p.sorular[0] || '') && await p.locator('.pallet-card').count() === 2 && await p.locator('#seciliCikarBtn').isDisabled(), p.sorular);
+  ok('Seçilenleri Çıkar: onay sorulur (fiş ve palet sayısıyla), o fişin 2 paleti kartlardan düşer', /^1 palet fişi \(2 palet\) yüklemeden çıkarılsın mı\? Kaydet'e basınca/.test(p.sorular[0] || '') && await p.locator('.pallet-card').count() === 2 && await p.locator('#seciliCikarBtn').isDisabled(), p.sorular);
   await p.locator('.pallet-card').first().click();
   ok('palet penceresinde Depo kutusu görünmez', await p.locator('#pmOverlay').isVisible() && !(await p.locator('#pmDepo').locator('xpath=ancestor::*[contains(@class,"pm-label")][1]').isVisible()));
   await p.locator('#pmCancel').click();
@@ -81,7 +81,10 @@ const ADAY = [
   // 2) Tümünü Çıkar
   p = await ac();
   await p.locator('#tumunuCikarBtn').click();
-  ok('Tümünü Çıkar: onay 2 fiş / 4 palet, kartlar boşalır, düğmeler kapanır', /^2 palet fişi \(4 palet\)/.test(p.sorular[0] || '') && await p.locator('.pallet-card').count() === 0 && await p.locator('#pcEmpty').isVisible() && await p.locator('#tumunuCikarBtn').isDisabled(), p.sorular);
+  ok('Tümünü Çıkar: onay 2 fiş / 4 palet, kartlar boşalır, düğmeler kapanır', /^2 palet fişi \(4 palet\) yüklemeden çıkarılsın mı\? Yüklemede hiç palet fişi kalmayacak\./.test(p.sorular[0] || '') && await p.locator('.pallet-card').count() === 0 && await p.locator('#pcEmpty').isVisible() && await p.locator('#tumunuCikarBtn').isDisabled(), p.sorular);
+  await p.locator('.form-foot button[type=submit]').click();
+  await p.waitForTimeout(300);
+  ok('v744: hepsi çıkarılıp Kaydet: sayfa fiş ekleyin uyarısını verir, kayıt gönderilmez', /en az bir palet fişi alınmalıdır/.test(p.sorular[1] || '') && p.gonderilen === null, p.sorular);
   ok('JS hatası yok (2)', p.hatalar.length === 0, p.hatalar);
   await p.close();
 

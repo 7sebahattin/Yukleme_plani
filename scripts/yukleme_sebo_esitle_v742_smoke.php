@@ -160,9 +160,21 @@ $db->exec("UPDATE loading_records SET urun = '' WHERE id = $y1");
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => $_post, 'perms' => $_yt]);
 ok('Ürün boş eski fiş kaydedilir, Ürün palet fişinden', $tek('SELECT urun FROM loading_records WHERE id = ?', [$y1]) === 'NAR', (string)$g['hata'] . json_encode($g['flash'], JSON_UNESCAPED_UNICODE));
 
+// v744 (yeni fişin paletleri sunucuda fişten gelir; formdaki eski kartlar gönderilmez): Ürün formda yok → her kayıtta yüklü ilk palet fişinden yeniden alınır (fişler başka ürünle değişince eski ürün kalmaz)
+ok('v744: Ürün formdan gönderilmiyor', !array_key_exists('urun', $_post));
+$f3 = $fisAc('PF-3'); $db->exec("UPDATE loading_records SET urun = 'LİMON' WHERE id = $f3");
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => ['palet_fisleri' => [(string)$f3], 'pallets' => []] + $_post, 'perms' => $_yt]);
+ok('v744: fiş LİMON fişiyle değişince başlıktaki Ürün LİMON olur', yy_palet_kayitlari($db, $y1) === [$f3] && $tek('SELECT urun FROM loading_records WHERE id = ?', [$y1]) === 'LİMON',
+    (string)$g['hata'] . json_encode($g['flash'], JSON_UNESCAPED_UNICODE) . ' urun=' . $tek('SELECT urun FROM loading_records WHERE id = ?', [$y1]));
+$f4 = $fisAc('PF-4'); $db->exec("UPDATE loading_records SET urun = '' WHERE id = $f4");
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => ['palet_fisleri' => [(string)$f4], 'pallets' => []] + $_post, 'perms' => $_yt]);
+ok('v744: fişte ürün boşsa kayıttaki Ürün kalır', yy_palet_kayitlari($db, $y1) === [$f4] && $tek('SELECT urun FROM loading_records WHERE id = ?', [$y1]) === 'LİMON',
+    (string)$g['hata'] . json_encode($g['flash'], JSON_UNESCAPED_UNICODE));
+ok('v744: 10 alanın ötekileri yine kalır', $tek('SELECT casus_no FROM loading_records WHERE id = ?', [$y1]) === 'C-77' && $tek('SELECT alici FROM loading_records WHERE id = ?', [$y1]) === '');
+
 // İkinci fiş eklenir (palet_pencere / yukleme_sebo_esitle_v742_smoke.js bu kaydı kartlarıyla açar: 2 fiş, 4 palet)
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => ['palet_fisleri' => [(string)$f1, (string)$f2]] + $_post, 'perms' => $_yt]);
-ok('ikinci palet fişi eklenir; 10 alan yine kalır', yy_palet_kayitlari($db, $y1) === [$f1, $f2] && $tek('SELECT casus_no FROM loading_records WHERE id = ?', [$y1]) === 'C-77' && $y1 === 4,
+ok('ikinci palet fişi eklenir; 10 alan yine kalır, Ürün yeniden NAR', yy_palet_kayitlari($db, $y1) === [$f1, $f2] && $tek('SELECT casus_no FROM loading_records WHERE id = ?', [$y1]) === 'C-77' && $tek('SELECT urun FROM loading_records WHERE id = ?', [$y1]) === 'NAR' && $y1 === 4,
     (string)$g['hata'] . json_encode($g['flash'], JSON_UNESCAPED_UNICODE) . " y1=$y1");
 
 echo "\n=== 4. Eski (SEBO'suz) form değişmedi ===\n";
@@ -187,7 +199,8 @@ $js = (string)file_get_contents($ROOT . '/assets/app.js');
 ok('ARAC_YUKLEME bayrağı yalnız SEBO formunda', str_contains($js, "const ARAC_YUKLEME = SEBO_FORM && formEl.dataset.aracYukleme === '1';"));
 ok('kart ✓ yalnız araç yükleme dışında; işaret ?. ile bağlanır (öğe yoksa hata yok)', str_contains($js, "card.querySelector('[data-isle]')?.addEventListener") && str_contains($js, 'const _done = !ARAC_YUKLEME && !!p.islendi;'));
 ok('Raporlandı değeri gizli alanla aynen geri gider', str_contains($js, 'islendi: p.islendi ? 1 : 0,'));
-ok('toplu çıkarma fiş fiş, onay sorulur, veri silinmez (yalnız kartlardan düşer)', str_contains($js, 'function fisleriCikar(fisler)') && str_contains($js, "yüklemeden çıkarılsın mı? Kaydet'e basınca fişler Palet Fişleri'nde yeniden boşa düşer."));
+ok('toplu çıkarma fiş fiş, onay sorulur, veri silinmez (yalnız kartlardan düşer)', str_contains($js, 'function fisleriCikar(fisler)') && str_contains($js, 'yüklemeden çıkarılsın mı? ${ek}') && str_contains($js, "Kaydet'e basınca fişler Palet Fişleri'nde yeniden boşa düşer.")
+    && str_contains($js, 'Yüklemede hiç palet fişi kalmayacak.'));
 ok('Toplu Düzenle: gizlenen hücreler satırda kalır (Size / Depo / Cinsi geri gider)', str_contains($js, '[psTd, sizeTd, depTd, cesitTd].forEach(td => {') && str_contains($js, "tr.append(noTd, fisTd, urunTd2, kcTd, ptTd, kaTd, brutTd, daraTd, netTd, silTd, psTd, sizeTd, depTd, cesitTd);"));
 ok('palet penceresi: araç yüklemede Depo gizli, paletin deposu kalır', str_contains($js, "depo:          (ARAC_YUKLEME && prev) ? (prev.depo || '') : pmDepo.value.trim(),"));
 ok('Tümünü seç yalnız süzgeçle görünen satırları işaretler', str_contains($js, "pfsGovde?.querySelectorAll('tr:not([hidden]) input.pfs-cb')"));
