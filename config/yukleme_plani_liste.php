@@ -345,7 +345,12 @@ function ypl_detay_yerel(PDO $pdo, int $rid): ?string
     // Kasa dağılımı + ek malzemeler (kasa bazlı: miktar × kasa adedi; palet bazlı: miktar)
     // v693: bizde açılan araç yükleme fişinde paletler bağlı palet fişlerindedir; ▸ detayı palet listesini de gösterir.
     $yy = function_exists('yy_baslik_mi') && yy_baslik_mi($pdo, $rid);
-    $kayitlar = $yy ? [...yy_palet_kayitlari($pdo, $rid), $rid] : [$rid];   // v748: + kendi (palet fişsiz) paletleri
+    $kayitlar = $yy ? yy_palet_kayitlari($pdo, $rid) : [$rid];
+    if ($yy) {   // v748: + yüklemenin kendi (palet fişsiz) paletleri, varsa
+        $_fz = $pdo->prepare('SELECT 1 FROM loading_pallets WHERE loading_record_id = ? LIMIT 1');
+        $_fz->execute([$rid]);
+        if ($_fz->fetchColumn() !== false) $kayitlar[] = $rid;
+    }
     $kasa = [];
     if ($yy) {
         $pl = $kayitlar ? syk_kayit_paletleri($pdo, $kayitlar) : [];
