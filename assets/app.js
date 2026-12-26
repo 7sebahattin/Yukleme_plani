@@ -4107,3 +4107,23 @@ window.asyaFocusTrap = function (container) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { tara(); });
     else tara();
 })();
+
+
+/* Menü kullanım sayacı (v746): menüden/ana sayfadan açılan sayfa kişisel sayaca işlenir; ana sayfa panosu kümeleri buna göre
+   sıralar (config/ana_sayfa.php). Sunucu yalnız kullanıcının menüsündeki sayfaları sayar; hata sessizce yutulur. */
+(function () {
+    var KAP = '.sidebar-nav, .home-grid:not(.pdks-dashboard-grid), .as-pano, .bottomnav, .bn-sheet, .topnav, .ops-topbar';
+    function say(e) {
+        if (e.defaultPrevented || e.button > 1 || !navigator.sendBeacon) return;
+        var a = e.target.closest && e.target.closest('a[href]');
+        if (!a || !a.closest(KAP)) return;
+        var m = document.querySelector('meta[name="csrf-token"]'), ham = a.getAttribute('href'), kok = (ham.match(/^(\.\.\/)*/) || [''])[0];
+        var href = ham.slice(kok.length).split(/[?#]/)[0];
+        if (!m || !/^([a-z0-9_]+\/)?[a-z0-9_]+\.php$/.test(href) || href === 'index.php') return;
+        var g = new FormData();
+        g.append('csrf', m.content); g.append('islem', 'say'); g.append('href', href);
+        try { navigator.sendBeacon(kok + 'ana_sayfa_tercih.php', g); } catch (x) {}
+    }
+    document.addEventListener('click', say);
+    document.addEventListener('auxclick', say);
+})();
