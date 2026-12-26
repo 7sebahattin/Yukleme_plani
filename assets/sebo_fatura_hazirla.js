@@ -267,7 +267,7 @@
     var el = e.target;
     if (el && el.name) kirliIsaretle();
     var k = el.getAttribute && el.getAttribute('data-sfh');
-    if (!k) return;
+    if (!k || k === 'avans') return;
     var tr = el.closest('tr');
     if (tr && tr.hasAttribute('data-satir') && (k === 'fire' || k === 'fiyat' || k === 'tutar')) satirGuncelle(tr, k);
     else if (tr && tr.hasAttribute('data-maliyet') && (k === 'mmiktar' || k === 'mfiyat' || k === 'mtutar')) {
@@ -279,11 +279,11 @@
 
   // A1.4 (K2): "1.250" gibi tek noktalı belirsiz sayılarda kaydetmeden önce <dialog> ile sor;
   // birden çok nokta ("1.234.567") tek anlamlıdır, sormadan noktasız yazılır.
-  var ALAN_ADLARI = { kur: 'Kur', fire: 'Fire', fiyat: 'Fiyat', tutar: 'Tutar', mmiktar: 'Miktar', mfiyat: 'Fiyat', mtutar: 'Tutar' };
+  var ALAN_ADLARI = { kur: 'Kur', avans: 'Avans', fire: 'Fire', fiyat: 'Fiyat', tutar: 'Tutar', mmiktar: 'Miktar', mfiyat: 'Fiyat', mtutar: 'Tutar' };
   function alanEtiketi(el) {
     var k = el.getAttribute('data-sfh') || '';
     var etiket = ALAN_ADLARI[k] || k;
-    if (k === 'kur') return etiket;
+    if (k === 'kur' || k === 'avans') return etiket;
     var tr = el.closest('tr');
     if (!tr) return etiket;
     if (tr.hasAttribute('data-satir')) {
@@ -323,7 +323,7 @@
       kaydediliyor = true;
       return;
     }
-    var kutular = form.querySelectorAll('[data-sfh="kur"], [data-sfh="fire"], [data-sfh="fiyat"], [data-sfh="tutar"], [data-sfh="mmiktar"], [data-sfh="mfiyat"], [data-sfh="mtutar"]');
+    var kutular = form.querySelectorAll('[data-sfh="kur"], [data-sfh="avans"], [data-sfh="fire"], [data-sfh="fiyat"], [data-sfh="tutar"], [data-sfh="mmiktar"], [data-sfh="mfiyat"], [data-sfh="mtutar"]');
     var belirsizler = [];
     kutular.forEach(function (el) {
       if (el.disabled) return;

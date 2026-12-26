@@ -46,6 +46,9 @@ function sayfaHtml(kirli = false) {
   <label>Tarih<input type="date" name="tarih" required value="2026-12-26"></label>
   <div class="im-salt-alan"><span class="im-salt-etiket">Döviz</span><div class="im-salt-deger"><b>USD</b> <span class="muted">· araç yüklemesinden gelir</span></div></div>
   <label>Kur<input type="text" name="dov_kuru" inputmode="decimal" data-sfh="kur" value="40"></label>
+  <label>Fatura No (Logo)<input type="text" name="fatura_no" inputmode="numeric" maxlength="18" value=""></label>
+  <label>GÇB No<input type="text" name="gcb_no" maxlength="20" value=""></label>
+  <label>Avans<input type="text" name="avans" inputmode="decimal" data-sfh="avans" value=""></label>
   <label class="sebo-genis"><span class="im-aciklama-ust">Açıklama <span class="im-sayac-metin" data-sfh-aciklama-sayac>4 / 100</span></span>
     <input type="text" name="aciklama" maxlength="120" data-sfh-aciklama data-sfh-sinir="100" value="TEST">
     <span class="im-aciklama-uyari" data-sfh-aciklama-uyari hidden>100 karakterden uzun (SEBO en fazla 100 karakter alır)</span></label>
@@ -298,6 +301,21 @@ function sunucuBaslat() {
     const kirliNotGorunur = await page.locator('[data-im-yazdir-kirli-not]').isVisible();
     ok('A4.4 Yazdır menüsü: temiz taslakta uyarı gizli, kirli taslakta "Kaydedilmiş hâli yazdırılır." görünür',
       temizNotGizli && kirliNotGorunur, JSON.stringify({ temizNotGizli, kirliNotGorunur }));
+
+    // 11. v738: Ek alan (GÇB No) değişince Kaydedilmedi rozeti çıkar; Avans "1.250" belirsiz sayı dialogunu açar ve K/Z'yi değiştirmez
+    await page.goto(url + '/taslak', { waitUntil: 'networkidle' });
+    const kzOnce = (await page.locator('#imTaslakBar [data-oz="kar"]').textContent()).trim();
+    await page.fill('input[name="gcb_no"]', 'GCB-1');
+    const gcbKirli = await page.locator('[data-sfh-durum]').isVisible();
+    await page.fill('input[name="avans"]', '1.250');
+    const kzSonra = (await page.locator('#imTaslakBar [data-oz="kar"]').textContent()).trim();
+    await page.keyboard.press('F10');
+    await page.waitForSelector('dialog.im-belirsiz-dialog[open]', { timeout: 3000 });
+    const avansDialog = await page.locator('dialog.im-belirsiz-dialog').textContent();
+    await page.locator('dialog.im-belirsiz-dialog button[data-belirsiz-vazgec]').first().click();
+    ok('v738: GÇB No değişince Kaydedilmedi görünür, Avans "1.250" dialog açar ve K/Z değişmez',
+      gcbKirli && kzOnce === kzSonra && avansDialog.includes('Avans'),
+      JSON.stringify({ gcbKirli, kzOnce, kzSonra }));
 
     await mobCtx.close();
   } finally {
