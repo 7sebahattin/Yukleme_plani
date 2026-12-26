@@ -308,17 +308,22 @@ function sebo_fatura_suzgec(array $get): array
     ];
 }
 
+/** K1 varsayılanı: maliyeti girilmemiş fatura K/Z hesabına girmez (true). Tek yerden değiştirilebilir. */
+const SEBO_FATURA_MALIYETSIZ_KZ_HARIC = true;
+
 /**
  * Liste: her fatura bir satır (satır sayısı ile). Toplamlar: kg/adet, MALİYET (SEBO'da her zaman TL) ve TL tutar
  * (= tutar × kur + KDV, SEBO "TLTutar") tek satır; döviz tutarı, KDV ve avans DÖVİZ BAZINDA (farklı para birimleri toplanmaz).
+ * Etkin her fatura üç gruptan yalnız birindedir: hesaba giren (kz_*), maliyeti yok (maliyetsiz*), kuru yok (kur_yok*).
  * @return array{satirlar:list<array<string,mixed>>,toplam:array<string,float|int>,doviz:list<array<string,mixed>>,adet_baslik:int}
  */
 function sebo_fatura_liste(PDO $pdo, array $f): array
 {
     $w = []; $p = [];
+    $numaraArama = $f['belge'] !== '' || $f['fatura'] !== '';
     if ($f['belge'] !== '') { $w[] = 'h.belge_no = ?'; $p[] = (int)$f['belge']; }
-    elseif ($f['fatura'] !== '') { $w[] = 'h.fatura_no = ?'; $p[] = (int)$f['fatura']; }
-    else {
+    if ($f['fatura'] !== '') { $w[] = 'h.fatura_no = ?'; $p[] = (int)$f['fatura']; }
+    if (!$numaraArama) {
         if ($f['bas'] !== '') { $w[] = 'h.tarih >= ?'; $p[] = $f['bas']; }
         if ($f['bit'] !== '') { $w[] = 'h.tarih <= ?'; $p[] = $f['bit']; }
     }
@@ -339,11 +344,24 @@ function sebo_fatura_liste(PDO $pdo, array $f): array
 
     // Döviz faturasında SEBO kuru boş bırakınca 1 yazar (gerçek kopyada RUB faturalarının hepsi): bu tutar TL sayılmaz, TL toplamına girmez.
     $kurYok = "(COALESCE(h.dov_kodu, '') NOT IN ('', 'TL') AND (h.dov_kuru IS NULL OR h.dov_kuru <= 0 OR h.dov_kuru = 1))";
+    $malYok = SEBO_FATURA_MALIYETSIZ_KZ_HARIC ? '(h.maliyet_tutar IS NULL OR h.maliyet_tutar = 0)' : '(1 = 0)';
+    $kzDahil = "(NOT $kurYok AND NOT $malYok)";
+    $malYokGrup = "(NOT $kurYok AND $malYok)";
+    $tlIfade = "ROUND(COALESCE(h.tutar, 0) * CASE WHEN h.dov_kuru > 0 THEN h.dov_kuru ELSE 1 END + COALESCE(h.kdv_tutari, 0), 2)";
+    $malIfade = "ROUND(COALESCE(h.maliyet_tutar, 0), 2)";
     $top = $pdo->prepare("SELECT COUNT(*) AS fatura, COALESCE(SUM(h.palet),0) AS palet, COALESCE(SUM(h.adet),0) AS adet, COALESCE(SUM(h.safi),0) AS safi,
-        COALESCE(SUM(h.fire),0) AS fire, COALESCE(SUM(h.net),0) AS net, COALESCE(SUM(h.maliyet_tutar),0) AS maliyet,
-        COALESCE(SUM(CASE WHEN $kurYok THEN 0 ELSE h.tutar * CASE WHEN h.dov_kuru > 0 THEN h.dov_kuru ELSE 1 END + COALESCE(h.kdv_tutari, 0) END),0) AS tl_tutar,
-        COALESCE(SUM(CASE WHEN $kurYok THEN 0 ELSE h.tutar * CASE WHEN h.dov_kuru > 0 THEN h.dov_kuru ELSE 1 END + COALESCE(h.kdv_tutari, 0) - COALESCE(h.maliyet_tutar, 0) END),0) AS kz,
-        COALESCE(SUM(CASE WHEN $kurYok THEN 1 ELSE 0 END),0) AS kur_yok FROM sebo_ihracat_faturalari h $where$etkin");
+        COALESCE(SUM(h.fire),0) AS fire, COALESCE(SUM(h.net),0) AS net,
+        COALESCE(SUM($malIfade),0) AS maliyet,
+        COALESCE(SUM(CASE WHEN $kurYok THEN 0 ELSE $tlIfade END),0) AS tl_tutar,
+        COALESCE(SUM(CASE WHEN $kzDahil THEN $tlIfade ELSE 0 END),0) AS kz_tutar,
+        COALESCE(SUM(CASE WHEN $kzDahil THEN $malIfade ELSE 0 END),0) AS kz_maliyet,
+        COALESCE(SUM(CASE WHEN $kzDahil THEN 1 ELSE 0 END),0) AS kz_fatura,
+        COALESCE(SUM(CASE WHEN $kzDahil THEN $tlIfade - $malIfade ELSE 0 END),0) AS kz,
+        COALESCE(SUM(CASE WHEN $malYokGrup THEN 1 ELSE 0 END),0) AS maliyetsiz,
+        COALESCE(SUM(CASE WHEN $malYokGrup THEN $tlIfade ELSE 0 END),0) AS maliyetsiz_tutar,
+        COALESCE(SUM(CASE WHEN $kurYok THEN 1 ELSE 0 END),0) AS kur_yok,
+        COALESCE(SUM(CASE WHEN $kurYok THEN $malIfade ELSE 0 END),0) AS kur_yok_maliyet
+        FROM sebo_ihracat_faturalari h $where$etkin");
     $top->execute($p);
     $t = $top->fetch(PDO::FETCH_ASSOC) ?: [];
     $dv = $pdo->prepare("SELECT COALESCE(h.dov_kodu, '') AS dov_kodu, COUNT(*) AS fatura, COALESCE(SUM(h.tutar),0) AS tutar, COALESCE(SUM(h.kdv_tutari),0) AS kdv, COALESCE(SUM(h.avans),0) AS avans FROM sebo_ihracat_faturalari h $where$etkin GROUP BY COALESCE(h.dov_kodu, '') ORDER BY 1");
@@ -355,9 +373,15 @@ function sebo_fatura_liste(PDO $pdo, array $f): array
     $st->execute($p);
     return [
         'satirlar' => $st->fetchAll(PDO::FETCH_ASSOC),
-        'toplam' => ['fatura' => (int)($t['fatura'] ?? 0), 'palet' => (float)($t['palet'] ?? 0), 'adet' => (float)($t['adet'] ?? 0),
-                     'safi' => (float)($t['safi'] ?? 0), 'fire' => (float)($t['fire'] ?? 0), 'net' => (float)($t['net'] ?? 0),
-                     'maliyet' => (float)($t['maliyet'] ?? 0), 'tl_tutar' => (float)($t['tl_tutar'] ?? 0), 'kz' => (float)($t['kz'] ?? 0), 'kur_yok' => (int)($t['kur_yok'] ?? 0)],
+        'toplam' => [
+            'fatura' => (int)($t['fatura'] ?? 0), 'palet' => (float)($t['palet'] ?? 0), 'adet' => (float)($t['adet'] ?? 0),
+            'safi' => (float)($t['safi'] ?? 0), 'fire' => (float)($t['fire'] ?? 0), 'net' => (float)($t['net'] ?? 0),
+            'maliyet' => round((float)($t['maliyet'] ?? 0), 2), 'tl_tutar' => round((float)($t['tl_tutar'] ?? 0), 2),
+            'kz' => round((float)($t['kz'] ?? 0), 2), 'kz_tutar' => round((float)($t['kz_tutar'] ?? 0), 2),
+            'kz_maliyet' => round((float)($t['kz_maliyet'] ?? 0), 2), 'kz_fatura' => (int)($t['kz_fatura'] ?? 0),
+            'maliyetsiz' => (int)($t['maliyetsiz'] ?? 0), 'maliyetsiz_tutar' => round((float)($t['maliyetsiz_tutar'] ?? 0), 2),
+            'kur_yok' => (int)($t['kur_yok'] ?? 0), 'kur_yok_maliyet' => round((float)($t['kur_yok_maliyet'] ?? 0), 2),
+        ],
         'doviz' => $dv->fetchAll(PDO::FETCH_ASSOC),
         'adet_baslik' => $adetBaslik,
     ];
@@ -476,6 +500,7 @@ function sebo_fatura_durum(PDO $pdo): array
     $s = $st->fetch(PDO::FETCH_ASSOC) ?: [];
     return [
         'aktif'     => (int)$pdo->query('SELECT COUNT(*) FROM sebo_ihracat_faturalari WHERE silindi = 0')->fetchColumn(),
+        'gecerli'   => (int)$pdo->query('SELECT COUNT(*) FROM sebo_ihracat_faturalari WHERE silindi = 0 AND iptal = 0')->fetchColumn(),
         'silinen'   => (int)$pdo->query('SELECT COUNT(*) FROM sebo_ihracat_faturalari WHERE silindi = 1')->fetchColumn(),
         'son_damga' => $s['son_damga'] ?? null,
         'son_tam'   => $s['son_uzlastirma'] ?? null,
