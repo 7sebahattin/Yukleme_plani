@@ -12,6 +12,7 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 
 require_once __DIR__ . '/kullanici_tercih.php';
 require_once __DIR__ . '/xlsx_export.php';
+require_once __DIR__ . '/ihracat_maliyet_yukleme_sec.php';
 
 /**
  * Sekmeye göre varsayılan sütun tanımları:
@@ -21,16 +22,9 @@ require_once __DIR__ . '/xlsx_export.php';
 function im_liste_kolonlar(string $sekme, bool $seboMaliyetCan): array
 {
     if ($sekme === 'yuklemeler') {
-        return [
-            'tarih'    => ['Tarih',    false, 92,  'tarih',   false],
-            'belge_no' => ['Belge No', false, 108, 'metin',   false],
-            'cari'     => ['Cari',     false, 250, 'metin',   false],
-            'parti_no' => ['Parti No', false, 120, 'metin',   false],
-            'plaka'    => ['Plaka',    false, 120, 'metin',   false],
-            'palet'    => ['Palet',    true,  80,  'kg',      true],
-            'safi'     => ['Net KG',   true,  104, 'kg',      true],
-            'islem'    => ['İşlem',    false, 120, 'metin',   false],
-        ];
+        $k = im_yukleme_kolonlar();
+        $i = (int)array_search('safi', array_keys($k), true) + 1;   // İşlem, Net KG'nin yanında kalır
+        return array_slice($k, 0, $i, true) + ['islem' => ['İşlem', false, 92, 'metin', false]] + array_slice($k, $i, null, true);
     }
     if ($sekme === 'taslaklar') {
         return [
@@ -65,7 +59,7 @@ function im_liste_kolonlar(string $sekme, bool $seboMaliyetCan): array
         'takip_no'     => ['Takip No',        false, 100, 'metin', false],
         'gonderici'    => ['Gönderici',       false, 140, 'metin', false],
         'cikis_teslim' => ['Çıkış / Teslim',  false, 150, 'metin', false],
-        'avans'        => ['Avans',           true,  96,  'tutar', false],
+        'avans'        => ['Avans (Cash)',           true,  96,  'tutar', false],
         'aciklama'     => ['Açıklama',        false, 180, 'metin', false],
         'sebo_ref'     => ['Ref',             true,  68,  'tamsayi', false],
     ];
@@ -153,6 +147,9 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
     $no             = $ctx['no'];
     $ykBagla        = $ctx['ykBagla'];
 
+    $eklenir = $taslakCan && $createCan;   // Ekle (F2) ve Yükleme seç penceresi
+    if (isset($_GET['secim'])) im_yukleme_sec_yanit($pdo, $eklenir, $gun, $kg);
+
     $sekmeler = [];
     if ($faturaCan) $sekmeler['faturalar'] = 'Faturalar';
     if ($taslakCan) {
@@ -189,6 +186,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
 
     // Her sekme kendi verisini, export çıktısını, satır HTML'ini ve özet kartlarını hazırlar
     $uyarilar = [];
+    $ekleHtml = $eklenir ? '<a href="' . h(im_url(['sekme' => 'yuklemeler'])) . '" id="imAddBtn" class="pf-tb pf-tb-ekle" data-yukleme-sec title="Yükleme seçip fatura aç (F2)">＋ F2 Ekle</a>' : '';
     $aktifCipler = [];
     $filtreBarHtml = '';
     $suzgecPanelHtml = '';
@@ -219,12 +217,13 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         $bas = im_tarih_param($_GET['bas'] ?? null);
         $bit = im_tarih_param($_GET['bit'] ?? null);
         if ($bas === '' && $bit === '' && !isset($_GET['bas'])) {
-            $bas = date('Y-m-d', strtotime('-60 days'));
+            $bas = sfh_yukleme_bas();
         }
         $ara = is_string($_GET['ara'] ?? null) ? mb_substr(trim($_GET['ara']), 0, 80) : '';
         $ykFiltre = ['bas' => $bas, 'bit' => $bit, 'ara' => $ara];
         $liste = sfh_yukleme_adaylari($pdo, $ykFiltre);
-        $c = sebo_palet_kart_cozum($pdo, $liste, [['cari', 'cari_ref']]);
+        $c = sebo_palet_kart_cozum($pdo, $liste, im_yukleme_kart_alanlari());
+        $ykKolon = im_yukleme_kolonlar();
 
         $limitUlasildi = count($liste) >= SFH_YUKLEME_LIMIT;
         if ($limitUlasildi) {
@@ -239,22 +238,15 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         }
 
         if ($export !== '') {
-            $expBas = ['Tarih', 'Belge No', 'Cari', 'Parti No', 'Plaka', 'Palet', 'Net KG', 'Durum'];
-            $expTip = ['tarih', 'metin', 'metin', 'metin', 'metin', 'kg', 'kg', 'metin'];
-            $expTopla = [false, false, false, false, false, true, true, false];
+            $expBas = array_merge(array_column($ykKolon, 0), ['Durum']);
+            $expTip = array_merge(array_column($ykKolon, 3), ['metin']);
+            $expTopla = array_merge(array_column($ykKolon, 4), [false]);
             $expSatir = [];
             foreach ($liste as $r) {
                 $tid = (int)($r['taslak_id'] ?? 0);
-                $expSatir[] = [
-                    (string)($r['tarih'] ?? ''),
-                    (string)($r['belge_no'] ?? ''),
-                    im_kart_metin($c, 'cari', $r['cari_ref']),
-                    (string)($r['parti_no'] ?? ''),
-                    (string)($r['plaka'] ?? ''),
-                    $r['palet'] === null ? null : (float)$r['palet'],
-                    $r['safi'] === null ? null : (float)$r['safi'],
-                    $tid > 0 ? 'Taslak var (#' . $tid . ')' : 'Fatura açılabilir',
-                ];
+                $satir = array_map(static fn(string $k) => im_yukleme_hucre($k, $r, $c), array_keys($ykKolon));
+                $satir[] = $tid > 0 ? 'Taslak var (#' . $tid . ')' : 'Fatura açılabilir';
+                $expSatir[] = $satir;
             }
             export_audit('ihracat_maliyet', 'ihracat_yuklemeler', $export, count($expSatir), $ykFiltre);
             $dosya = 'ihracat_yuklemeler_' . date('Y-m-d');
@@ -281,12 +273,13 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             ]], $csvUrl);
         }
 
-        $ykHrefFn = static function (int $ref, int $tid): string {
-            if ($tid > 0) return im_url(['taslak' => $tid]);
+        // Satır faturayı açar (taslak varsa onu, yoksa yenisini); Belge No bağlantısı araç yüklemesine gider.
+        $ykKayitHref = static function (int $ref): string {
             if (function_exists('sebo_ye_gorebilir') && sebo_ye_gorebilir()) return 'record_view.php?sebo=' . $ref;
             if (function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can('sebo_yukleme_fisleri')) return 'sebo_yukleme_fisleri.php?ref=' . $ref;
             return '';
         };
+        $acilir = $createCan && $mDurum['var'];
 
         $satirSay = count($liste);
         $toplamKayit = $satirSay;
@@ -298,31 +291,36 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         foreach ($liste as $r) {
             $refId = (int)$r['sebo_ref'];
             $tid = (int)($r['taslak_id'] ?? 0);
-            $href = $ykHrefFn($refId, $tid);
-            $cariMetin = im_kart_metin($c, 'cari', $r['cari_ref']);
-            $islemMetin = $tid > 0 ? 'Taslağı aç' : ($createCan && $mDurum['var'] ? 'Fatura aç' : '');
+            $kayitHref = $ykKayitHref($refId);
+            $taslakHref = $tid > 0 ? im_url(['taslak' => $tid]) : '';
+            $href = $taslakHref !== '' ? $taslakHref : ($acilir ? '' : $kayitHref);
+            $fatAc = $tid <= 0 && $acilir;
+            $islemMetin = $tid > 0 ? 'Taslağı aç' : ($fatAc ? 'Fatura aç' : '');
             $islemHtml = $tid > 0
-                ? '<a class="btn btn-sm im-satir-btn" href="' . h(im_url(['taslak' => $tid])) . '">Taslağı aç</a>'
-                : ($createCan && $mDurum['var']
+                ? '<a class="btn btn-sm im-satir-btn" href="' . h($taslakHref) . '">Taslağı aç</a>'
+                : ($fatAc
                     ? '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form">' . $csrf . '<input type="hidden" name="islem" value="olustur">'
                         . '<input type="hidden" name="yukleme_ref" value="' . $refId . '"><button type="submit" class="btn btn-sm btn-primary im-satir-btn">Fatura aç</button></form>'
                     : '<span class="muted">—</span>');
-            $belgeHtml = $href !== ''
-                ? '<a class="row-link-a" href="' . h($href) . '"><b>' . h((string)$r['belge_no']) . '</b></a>'
-                : '<b>' . h((string)$r['belge_no']) . '</b>';
-            $sinif = $href !== '' ? ' class="row-link"' : '';
-            $hrefNit = $href !== '' ? ' data-href="' . h($href) . '"' : '';
-            echo '<tr' . $sinif . ' data-record-id="y' . $refId . '"' . $hrefNit
-                . ' data-palet="' . h((string)(float)($r['palet'] ?? 0)) . '" data-safi="' . h((string)(float)($r['safi'] ?? 0)) . '">'
-                . '<td class="pf-cell" data-col="tarih" data-value="' . h($gun($r['tarih'])) . '">' . h($gun($r['tarih'])) . '</td>'
-                . '<td class="pf-cell" data-col="belge_no" data-value="' . h((string)$r['belge_no']) . '">' . $belgeHtml . '</td>'
-                . '<td class="pf-cell" data-col="cari" data-value="' . h($cariMetin) . '">' . $kartAd($c, 'cari', $r['cari_ref']) . '</td>'
-                . '<td class="pf-cell" data-col="parti_no" data-value="' . h((string)($r['parti_no'] ?? '')) . '">' . h((string)($r['parti_no'] ?? '')) . '</td>'
-                . '<td class="pf-cell" data-col="plaka" data-value="' . h((string)$r['plaka']) . '">' . h((string)$r['plaka']) . '</td>'
-                . '<td class="pf-cell pf-num" data-col="palet" data-value="' . h((string)(float)($r['palet'] ?? 0)) . '">' . h($kg($r['palet'])) . '</td>'
-                . '<td class="pf-cell pf-num" data-col="safi" data-value="' . h((string)(float)($r['safi'] ?? 0)) . '"><b>' . h($kg($r['safi'])) . '</b></td>'
-                . '<td class="pf-cell im-islem-td" data-col="islem" data-value="' . h($islemMetin) . '">' . $islemHtml . '</td>'
-                . '</tr>';
+            echo '<tr' . ($href !== '' || $fatAc ? ' class="row-link"' : '') . ' data-record-id="y' . $refId . '"'
+                . ($href !== '' ? ' data-href="' . h($href) . '"' : '') . ($fatAc ? ' data-fatura-ac="' . $refId . '"' : '')
+                . ' data-palet="' . h((string)(float)($r['palet'] ?? 0)) . '" data-safi="' . h((string)(float)($r['safi'] ?? 0)) . '">';
+            foreach ($kolonlar as $k => [$et, $sayi]) {
+                if ($k === 'islem') {
+                    echo '<td class="pf-cell im-islem-td" data-col="islem" data-value="' . h($islemMetin) . '">' . $islemHtml . '</td>';
+                    continue;
+                }
+                $v = im_yukleme_hucre($k, $r, $c);
+                $metin = $k === 'tarih' ? $gun($v) : ($sayi && $k !== 'sebo_ref' ? $kg($v) : (string)$v);
+                $html = match ($k) {
+                    'belge_no' => $kayitHref !== '' ? '<a class="row-link-a" href="' . h($kayitHref) . '" title="Araç yüklemesini aç"><b>' . h($metin) . '</b></a>' : '<b>' . h($metin) . '</b>',
+                    'cari'     => $kartAd($c, 'cari', $r['cari_ref']),
+                    'safi'     => '<b>' . h($metin) . '</b>',
+                    default    => h($metin),
+                };
+                echo '<td class="pf-cell' . ($sayi ? ' pf-num' : '') . '" data-col="' . $k . '" data-value="' . h($sayi ? (string)(float)$v : $metin) . '">' . $html . '</td>';
+            }
+            echo '</tr>';
         }
         $govde = (string)ob_get_clean();
 
@@ -351,6 +349,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             . '<button type="button" class="pf-tb" data-im="yazdir" title="Listeyi yazdırır">⎙ Yazdır</button>'
             . (can('reports.export') ? export_menu($exportCsvUrl, $exportXlsxUrl, 'Excel', 'pf-tb pf-tb-xl') : '')
             . '<button type="button" class="pf-tb" data-im="bul" title="Sütunda ara (Boşluk)">⌕ Bul</button>'
+            . $ekleHtml
             . '</div>';
 
     // =========================================================================
@@ -552,7 +551,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             . '<button type="button" class="pf-tb" data-im="yazdir" title="Listeyi yazdırır">⎙ Yazdır</button>'
             . (can('reports.export') ? export_menu($exportCsvUrl, $exportXlsxUrl, 'Excel', 'pf-tb pf-tb-xl') : '')
             . '<button type="button" class="pf-tb" data-im="bul" title="Sütunda ara (Boşluk)">⌕ Bul</button>'
-            . '<a href="' . h(im_url(['sekme' => 'yuklemeler'])) . '" id="imAddBtn" class="pf-tb pf-tb-ekle" title="Yüklemeden fatura aç (F2)">＋ F2 Fatura aç</a>'
+            . $ekleHtml
             . '</div>';
 
     // =========================================================================
@@ -853,7 +852,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             . '<button type="button" class="pf-tb" data-im="yazdir" title="Listeyi yazdırır">⎙ Yazdır</button>'
             . (can('reports.export') ? export_menu($exportCsvUrl, $exportXlsxUrl, 'Excel', 'pf-tb pf-tb-xl') : '')
             . '<button type="button" class="pf-tb" data-im="bul" title="Sütunda ara (Boşluk)">⌕ Bul</button>'
-            . ($taslakCan ? '<a href="' . h(im_url(['sekme' => 'yuklemeler'])) . '" id="imAddBtn" class="pf-tb pf-tb-ekle" title="Yüklemeden fatura aç (F2)">＋ F2 Fatura aç</a>' : '')
+            . $ekleHtml
             . '</div>';
 
         $temizUrl = im_url(['bas' => $f['bas'], 'bit' => $f['bit']]);
@@ -925,7 +924,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
     $jsKonf = [
         'sekme'         => $sekme,
         'maliyetCan'    => $sekme === 'faturalar' ? $seboMaliyetCan : ($sekme === 'taslaklar'),
-        'taslakCan'     => $taslakCan,
+        'taslakCan'     => $eklenir,
         'yuklemelerUrl' => im_url(['sekme' => 'yuklemeler']),
         'tercihUrl'     => 'ihracat_maliyet_tercih.php',
         'tercihSunucu'  => kt_hazir($pdo),
@@ -941,6 +940,8 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         'ozet'          => $canliOzet,
     ];
 
+    $ykSay = $taslakCan ? sfh_yukleme_say($pdo) : 0;
+
     render_header('İhracat ve Maliyet');
     echo '<link rel="stylesheet" href="assets/palet-fisleri.css?v=' . (int)@filemtime(__DIR__ . '/../assets/palet-fisleri.css') . '">';
     echo '<link rel="stylesheet" href="assets/sebo_esleme.css?v=' . h(APP_SURUM) . '">';
@@ -955,8 +956,12 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
     echo '<div class="pf-top im-pf-top">';
     echo '<div class="im-pf-sekme-satir"><nav class="sebo-sekmeler im-pf-sekmeler" aria-label="İhracat ve Maliyet sekmeleri">';
     foreach ($sekmeler as $k => $et) {
-        $say = $k === 'faturalar' ? (int)$durum['gecerli'] : ($k === 'taslaklar' ? $taslakSay : null);
-        $ipucu = $k === 'faturalar' ? ' title="Tüm tarihler, iptal ve silinen hariç"' : '';
+        $say = $k === 'faturalar' ? (int)$durum['gecerli'] : ($k === 'taslaklar' ? $taslakSay : $ykSay);
+        $ipucu = match ($k) {
+            'faturalar'  => ' title="Tüm tarihler, iptal ve silinen hariç"',
+            'yuklemeler' => ' title="' . h($gun(sfh_yukleme_bas())) . ' tarihinden beri fatura bekleyen yükleme"',
+            default      => '',
+        };
         echo '<a href="' . h(im_url(['sekme' => $k === 'faturalar' ? null : $k])) . '"' . ($k === $sekme ? ' class="aktif" aria-current="page"' : '') . '>'
             . h($et) . ($say ? ' <span class="im-sayac"' . $ipucu . '>' . $say . '</span>' : '') . '</a>';
     }
@@ -1027,8 +1032,11 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         . '<button type="button" class="btn btn-primary" id="imSutunTamam">Tamam</button></div>'
         . '</dialog>';
 
+    if ($eklenir) echo im_yukleme_sec_pencere($csrf);
+
     echo '<script>window.IM_LISTE = ' . json_encode($jsKonf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
     echo '<script src="assets/canli-liste.js?v=' . (int)@filemtime(__DIR__ . '/../assets/canli-liste.js') . '"></script>';
+    if ($eklenir) echo '<script src="assets/ihracat-maliyet-yukleme-sec.js?v=' . (int)@filemtime(__DIR__ . '/../assets/ihracat-maliyet-yukleme-sec.js') . '"></script>';
     echo '<script src="assets/ihracat-maliyet-liste.js?v=' . (int)@filemtime(__DIR__ . '/../assets/ihracat-maliyet-liste.js') . '"></script>';
     render_footer();
     exit;

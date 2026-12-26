@@ -148,8 +148,8 @@ echo "\n=== 4. Ekran ===\n";
 $r = $sayfa([]);
 ok('liste: tüm satır tıklanır (row-link + data-href), Belge No bağlantısı da var, K/Z sütunu', $r['hata'] === null && str_contains($r['govde'], 'data-href="ihracat_maliyet.php?ref=800"')
     && str_contains($r['govde'], 'class="row-link') && str_contains($r['govde'], 'K/Z (TL)') && str_contains($r['govde'], 'IF-803'), (string)$r['hata']);
-ok('liste: sekmeler Faturalar / Faturası kesilmemiş yüklemeler / Taslaklar + "Yüklemeden fatura aç"', str_contains($r['govde'], '>Faturalar') && str_contains($r['govde'], 'Faturası kesilmemiş yüklemeler')
-    && str_contains($r['govde'], 'sekme=taslaklar') && str_contains($r['govde'], 'Yüklemeden fatura aç'));
+ok('liste: sekmeler Faturalar / Faturası kesilmemiş yüklemeler / Taslaklar + "F2 Ekle"', str_contains($r['govde'], '>Faturalar') && str_contains($r['govde'], 'Faturası kesilmemiş yüklemeler')
+    && str_contains($r['govde'], 'sekme=taslaklar') && str_contains($r['govde'], 'F2 Ekle'));
 $durumKontrol = sebo_fatura_durum($db);
 ok('A1.6: sekme sayısı iptali saymaz (gecerli=4, aktif=5) ve ipucu gösterir', $durumKontrol['aktif'] === 5 && $durumKontrol['gecerli'] === 4
     && str_contains($r['govde'], 'title="Tüm tarihler, iptal ve silinen hariç">4<'));
@@ -158,10 +158,16 @@ ok('fatura 803: Düzenle formu (islem=duzelt), maliyet kartı, satır dağılım
     && str_contains($r['govde'], 'name="islem" value="duzelt"') && str_contains($r['govde'], 'name="fatura_ref" value="803"') && str_contains($r['govde'], 'id="im-maliyet"')
     && str_contains($r['govde'], 'data-im-dagilim') && str_contains($r['govde'], 'record_view.php?sebo=702') && str_contains($r['govde'], '>Tutarlılık<'), (string)$r['hata']);
 ok('fatura 803: satırlar seçilebilir (data-im-a … ), ilk satır A = 10', str_contains($r['govde'], 'class="im-secilir') && (bool)preg_match('~data-im-a="10"~', $r['govde']));
+ok('v740 fatura 803: tek fatura ekranı düzeni (Belge, şerit, Satır K/Z = 1100 × 40 − 11.266,70 = 32.733,30, Miktarlar, Partiler, Toplam)', str_contains($r['govde'], 'data-im-belge')
+    && str_contains($r['govde'], 'class="im-serit"') && str_contains($r['govde'], 'data-im-kz="32.733,30"') && str_contains($r['govde'], '<h3>Miktarlar</h3>')
+    && str_contains($r['govde'], '<h3>Partiler') && str_contains($r['govde'], '<h3>Toplam</h3>') && !str_contains($r['govde'], 'im-yerlesim'));
 ok('fatura 803: K/Z KDV dahil = 1600 × 40 − 14.600 = 49.400,00', str_contains($r['govde'], '49.400,00'));
 $r = $sayfa(['get' => ['ref' => '800']]);
 ok('fatura 800: taslağı varsa "Düzeltme taslağını aç"', str_contains($r['govde'], 'Düzeltme taslağını aç') && str_contains($r['govde'], 'ihracat_maliyet.php?taslak=' . $tid));
 $r = $sayfa(['get' => ['taslak' => (string)$tid]]);
+ok('v740 düzeltme editörü aynı düzende: başlıkta fatura no, Belge, şerit, Satır K/Z, Miktarlar, Partiler; seyrek işler Diğer menüsünde', str_contains($r['govde'], '<h1>Fatura IF-800 ')
+    && str_contains($r['govde'], 'data-im-belge') && str_contains($r['govde'], 'class="im-serit"') && str_contains($r['govde'], 'data-sfh="satir_kz"')
+    && str_contains($r['govde'], '<h3>Miktarlar</h3>') && str_contains($r['govde'], '<h3>Partiler') && (bool)preg_match('~im-diger-liste">.*?Taslağı sil~s', $r['govde']) && !str_contains($r['govde'], 'im-yerlesim'));
 ok('düzeltme editörü: rozet, SEBO\'daki fatura bağlantısı, yeniden hesapla düğmesi yok, Kaydet var', $r['hata'] === null && str_contains($r['govde'], 'Düzeltme taslağı')
     && str_contains($r['govde'], 'ihracat_maliyet.php?ref=800') && !str_contains($r['govde'], 'Yüklemeden yeniden hesapla') && str_contains($r['govde'], '>Kaydet<'), (string)$r['hata']);
 $r = $sayfa(['get' => ['sekme' => 'taslaklar']]);

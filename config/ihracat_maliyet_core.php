@@ -35,6 +35,12 @@ function im_url(array $p = []): string
     return IM_SAYFA . ($p ? '?' . http_build_query($p) : '');
 }
 
+/** Gönderim şekli: SEBO 0'ı "Yok" gösterir; bilinmeyen (NULL) boş kalır. */
+function im_gonderim_metin(mixed $v): string
+{
+    return $v === null || $v === '' ? '' : ((int)$v === 0 ? 'Yok' : (string)(int)$v);
+}
+
 /** Faturanın maliyeti yok mu? ("Maliyeti yok" süzgeciyle aynı tanım: maliyet_tutar NULL ya da 0.) */
 function im_maliyet_yok(array $b): bool
 {
@@ -106,6 +112,14 @@ function im_satir_dagilim(array $b, array $satirlar, array $maliyet): array
 
 /** im_satir_dagilim sonucunun satır anahtarı (taslakta id, aynada id ya da sebo_ref, yoksa satir_no). Ekran aynı işlevle arar. */
 function im_satir_anahtar(array $s): int { return (int)($s['id'] ?? $s['sebo_ref'] ?? $s['satir_no'] ?? 0); }
+
+/** Faturanın belge numarası (düzeltme taslağının başlığı); fatura aynada yoksa boş. */
+function im_fatura_belge_no(PDO $pdo, int $faturaRef): string
+{
+    $st = $pdo->prepare('SELECT belge_no FROM sebo_ihracat_faturalari WHERE sebo_ref = ?');
+    $st->execute([$faturaRef]);
+    return trim((string)($st->fetchColumn() ?: ''));
+}
 
 /** Faturanın bağlı olduğu araç yüklemeleri (satırlardaki yukleme_ref > 0, tekil). @return list<int> */
 function im_fatura_yuklemeleri(PDO $pdo, int $faturaRef): array

@@ -85,6 +85,19 @@
     form.ownerDocument.querySelectorAll('[data-oz="' + k + '"]').forEach(function (el) { el.innerHTML = html; });
   }
 
+  // Fiyatı girilmemiş kalemi olan gruplar (im_satir_eksik_gruplar() ile aynı: A ve C ürüne, B ürün + ambalaja, D bütün satırlara)
+  function eksikGruplar(liste) {
+    var o = { A: {}, B: {}, C: {}, D: false };
+    liste.forEach(function (tr) {
+      if (tr.getAttribute('data-eksik-fiyat') !== '1') return;
+      var g = tr.getAttribute('data-grup'), u = tr.getAttribute('data-urun');
+      if (g === 'A' || g === 'C') o[g][u] = true;
+      else if (g === 'B') o.B[u + '|' + tr.getAttribute('data-tanim')] = true;
+      else if (g === 'D') o.D = true;
+    });
+    return o;
+  }
+
   function toplamlar() {
     var kur = sayi(kurInput ? kurInput.value : '');
     var kurVar = kur != null && !isNaN(kur) && kur > 0;
@@ -115,16 +128,35 @@
     });
     var maliyet = grup.A + grup.B + grup.C + grup.D + grup.E;
     var dKg = safiT > 0 ? grup.D / safiT : 0;
+    var eksik = eksikGruplar(malListe);
     satirlar().forEach(function (tr) {
-      var u = tr.getAttribute('data-stok'), sf = parseFloat(tr.getAttribute('data-safi')) || 0;
-      var tl = (urunSafi[u] > 0 ? (A[u] || 0) / urunSafi[u] : 0) + (sf > 0 ? ((B[u + '|' + tr.getAttribute('data-amb')] || 0) + (C[u] || 0)) / sf : 0) + dKg;
+      var u = tr.getAttribute('data-stok'), sf = parseFloat(tr.getAttribute('data-safi')) || 0, ua = u + '|' + tr.getAttribute('data-amb');
+      var kgA = urunSafi[u] > 0 ? (A[u] || 0) / urunSafi[u] : 0;
+      var kgB = sf > 0 ? (B[u + '|' + tr.getAttribute('data-amb')] || 0) / sf : 0;
+      var kgC = sf > 0 ? (C[u] || 0) / sf : 0;
+      var tl = kgA + kgB + kgC + dKg;
       var h = q(tr, 'kg_maliyet');
       if (h) h.textContent = kurVar ? ondalik(yuvarla(tl / kur, 4)) : '';
       var h2 = q(tr, 'kg_maliyet_tl');
       if (h2) h2.textContent = ondalik(yuvarla(tl, 4));
-      var h3 = q(tr, 'satir_maliyet');
-      if (h3) h3.textContent = para(yuvarla(yuvarla(tl, 4) * sf, 2));
+      // Satır maliyeti + satır K/Z (KDV satıra dağılmaz; im_satir_dagilim() ile aynı) ve şeridin okuduğu data-im-* değerleri
+      var satirMal = yuvarla(yuvarla(tl, 4) * sf, 2);
+      var tEl = q(tr, 'tutar'), tut = tEl ? sayi(tEl.value) : null;
+      var tutVar = tut != null && !isNaN(tut);
+      var kz = kurVar && tutVar ? yuvarla(yuvarla(tut * kur, 2) - satirMal, 2) : null;
+      var kzMetin = kz != null ? para(kz) : (tutVar ? 'kur yok' : 'fiyat yok');
+      var kzEl = q(tr, 'satir_kz');
+      if (kzEl) {
+        var ic = document.createElement('span');
+        ic.className = kz == null ? 'sebo-rozet sebo-gecikmeli' : (kz < 0 ? 'im-eksi' : 'im-arti');
+        ic.textContent = kzMetin;
+        kzEl.replaceChildren(ic);
+      }
+      var veri = { a: ondalik(yuvarla(kgA, 4)), b: ondalik(yuvarla(kgB, 4)), c: ondalik(yuvarla(kgC, 4)), d: ondalik(yuvarla(dKg, 4)), fiyat: ondalik(yuvarla(tl, 4)), maliyet: para(satirMal), kz: kzMetin };
+      Object.keys(veri).forEach(function (k) { tr.setAttribute('data-im-' + k, veri[k]); });
+      tr.setAttribute('data-im-eksik', [eksik.A[u] ? 'a' : '', eksik.B[ua] ? 'b' : '', eksik.C[u] ? 'c' : '', eksik.D ? 'd' : ''].filter(Boolean).join(' '));
     });
+    document.dispatchEvent(new CustomEvent('im:dagilim'));
     // İhracat ve Maliyet: K/Z KDV dahil — Tutar (TL) = tutar × kur + KDV (oran form[data-kdv]; sunucu im_taslak_toplam() ile aynı)
     var kdvOran = parseFloat(form.getAttribute('data-kdv'));
     var kdv = kurVar && !isNaN(kdvOran) ? yuvarla(tutarT * kdvOran / 100, 2) : null;
@@ -198,10 +230,10 @@
     });
   }
 
-  // A3.3: F10 kaydet kısayolu + telefonda ekran klavyesi açılınca sabit şeridi gizle
+  // A3.3: F10 (SEBO alışkanlığı için F9 da) kaydet kısayolu + telefonda ekran klavyesi açılınca sabit şeridi gizle
   var kaydetBtn = document.querySelector('[data-sfh-kaydet]');
   document.addEventListener('keydown', function (e) {
-    if (e.key !== 'F10' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if ((e.key !== 'F10' && e.key !== 'F9') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     if (!kaydetBtn || kaydetBtn.disabled) return;
     if (document.querySelector('dialog[open]')) return;
     e.preventDefault();
@@ -287,9 +319,9 @@
     var tr = el.closest('tr');
     if (!tr) return etiket;
     if (tr.hasAttribute('data-satir')) {
-      var h = tr.querySelectorAll('td');
-      var sNo = h[0] ? h[0].textContent.trim() : '';
-      var urun = h[1] ? h[1].textContent.trim() : '';
+      var sNo = tr.getAttribute('data-no') || '';
+      var uEl = tr.querySelector('.im-h-urun');
+      var urun = uEl ? uEl.textContent.trim() : '';
       return 'Satır ' + sNo + (urun ? ' · ' + urun : '') + ' — ' + etiket;
     }
     if (tr.hasAttribute('data-maliyet')) {

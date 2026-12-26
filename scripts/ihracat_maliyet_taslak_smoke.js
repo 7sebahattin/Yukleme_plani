@@ -24,6 +24,18 @@ const ok = (ad, k, ip) => { n++; if (!k) fail++; console.log(ad.padEnd(96) + (k 
 let sonPost = null;
 let postSay = 0;
 
+function satirHtml(id, no, stok, ad, safi, fiyat, tutar, sinif) {
+  return `  <tr class="im-secilir${sinif}" tabindex="0" data-satir="${id}" data-no="${no}" data-stok="${stok}" data-amb="7" data-safi="${safi}" data-im-urun="${ad}" data-im-a="0" data-im-b="0" data-im-c="0" data-im-d="0" data-im-fiyat="0" data-im-maliyet="0,00" data-im-kz="" data-im-eksik="">
+    <td class="im-h-urun">${ad}</td><td class="im-h-amb">KASA 10 KG</td><td class="sayi">2</td><td class="sayi">100</td><td class="sayi">${safi}</td>
+    <td class="sayi im-h-giris im-h-fire"><input class="im-giris im-giris-fire" type="text" inputmode="decimal" name="fire[${id}]" data-sfh="fire" aria-label="Fire" value="0"></td>
+    <td class="sayi im-h-fkg" data-sfh="net">${safi}</td>
+    <td class="sayi im-h-giris im-h-fiyat"><input class="im-giris im-giris-fiyat" type="text" inputmode="decimal" name="fiyat[${id}]" data-sfh="fiyat" aria-label="Fiyat" value="${fiyat}"><span class="im-kaynak-alt">elle</span></td>
+    <td class="sayi im-h-giris im-h-tutar"><input class="im-giris im-giris-tutar" type="text" inputmode="decimal" name="tutar[${id}]" data-sfh="tutar" aria-label="Tutar" value="${tutar}"><input type="hidden" name="tutar_elle[${id}]" data-sfh="tutar_elle" value="0"></td>
+    <td class="sayi" data-sfh="kg_maliyet_tl">20</td><td class="sayi" data-sfh="satir_kz"></td>
+    <td class="im-h-dagilim"><div class="im-kutular"><span data-im-kutu="a"><i>Ürün</i><b>0</b></span><span data-im-kutu="b"><i>Ambalaj</i><b>0</b></span><span data-im-kutu="c"><i>Palet</i><b>0</b></span><span data-im-kutu="d"><i>Ortak</i><b>0</b></span></div></td>
+  </tr>`;
+}
+
 function sayfaHtml(kirli = false) {
   const tutarVal = kirli ? '2500,00' : '1500,00';
   const fiyatVal = kirli ? '2,5' : '1,5';
@@ -34,41 +46,34 @@ function sayfaHtml(kirli = false) {
 </head><body>
 <aside class="desktop-sidebar" aria-label="Yan menü"><div class="sidebar-brand"><span class="sidebar-brand-name">Asya Fresh</span></div></aside>
 <main class="container"><div class="sebo-sayfa im-sayfa">
-<p class="im-geri"><a href="ihracat_maliyet.php?sekme=taslaklar" data-im-geri="taslaklar">← Taslaklar</a></p>
-<div class="card im-ust"><div class="im-ust-sol"><h1>ALPHA MEYVE <span class="sebo-rozet sfh-elle">Taslak</span></h1></div>
-<div class="im-dugmeler"><details class="im-yazdir-menu"><summary class="btn btn-sm">Yazdır ▾</summary><div class="im-yazdir-liste" role="menu"><a href="ihracat_maliyet_yazdir.php?taslak=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura</a><a href="ihracat_maliyet_yazdir.php?taslak=1&amp;maliyet=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura + maliyet dökümü</a><p class="im-yazdir-not" data-im-yazdir-kirli-not hidden>Kaydedilmiş hâli yazdırılır.</p></div></details></div></div>
+<div class="card im-ust"><div class="im-ust-sol"><h1>Fatura 700 <span class="sebo-rozet sfh-elle">Taslak</span></h1></div>
+<div class="im-dugmeler"><details class="im-yazdir-menu"><summary class="btn btn-sm">Yazdır ▾</summary><div class="im-yazdir-liste" role="menu"><a href="ihracat_maliyet_yazdir.php?taslak=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura</a><a href="ihracat_maliyet_yazdir.php?taslak=1&amp;maliyet=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura + maliyet dökümü</a><p class="im-yazdir-not" data-im-yazdir-kirli-not hidden>Kaydedilmiş hâli yazdırılır.</p></div></details><details class="im-yazdir-menu" id="digerMenu"><summary class="btn btn-sm">Diğer ▾</summary><div class="im-yazdir-liste im-diger-liste"><button type="button" class="btn btn-sm">Taslağı sil</button></div></details><a class="btn btn-sm" href="ihracat_maliyet.php?sekme=taslaklar" data-im-geri="taslaklar">Listeye dön</a></div></div>
 <form method="post" action="/kaydet" id="sfhForm" class="im-taslak-form" data-kur="40" data-kdv="0"${kirli ? ' data-sfh-kirli="1"' : ''}>
 <input type="hidden" name="islem" value="kaydet">
 <input type="hidden" name="id" value="1">
 <input type="hidden" name="damga" value="0123456789abcdef0123456789abcdef">
-<div class="im-yerlesim"><div class="im-ana">
-<div class="card"><h3>Belge</h3><div class="sebo-form-izgara">
-  <label>Tarih<input type="date" name="tarih" required value="2026-12-26"></label>
-  <div class="im-salt-alan"><span class="im-salt-etiket">Döviz</span><div class="im-salt-deger"><b>USD</b> <span class="muted">· araç yüklemesinden gelir</span></div></div>
-  <label>Kur<input type="text" name="dov_kuru" inputmode="decimal" data-sfh="kur" value="40"></label>
-  <label>Fatura No (Logo)<input type="text" name="fatura_no" inputmode="numeric" maxlength="18" value=""></label>
-  <label>GÇB No<input type="text" name="gcb_no" maxlength="20" value=""></label>
-  <label>Avans<input type="text" name="avans" inputmode="decimal" data-sfh="avans" value=""></label>
-  <label class="sebo-genis"><span class="im-aciklama-ust">Açıklama <span class="im-sayac-metin" data-sfh-aciklama-sayac>4 / 100</span></span>
+<details class="card im-belge" open data-im-belge${kirli ? '="acik"' : ''}><summary><span class="im-belge-ozet"><b>ALPHA MEYVE</b><span>26.12.2026</span></span><span class="im-belge-ac">Belge ve sevk bilgileri</span></summary><div class="im-alanlar">
+  <div class="im-alan im-salt im-genis"><span>Cari</span><b>ALPHA MEYVE</b></div>
+  <label class="im-alan"><span>Tarih</span><input type="date" name="tarih" required value="2026-12-26"></label>
+  <label class="im-alan"><span>Fatura No (Logo)</span><input type="text" name="fatura_no" inputmode="numeric" maxlength="18" value=""></label>
+  <div class="im-alan im-salt"><span>Döviz</span><b>USD</b></div>
+  <label class="im-alan"><span>Kur</span><input type="text" name="dov_kuru" inputmode="decimal" data-sfh="kur" value="40"></label>
+  <label class="im-alan"><span>Avans (Cash)</span><input type="text" name="avans" inputmode="decimal" data-sfh="avans" value=""></label>
+  <label class="im-alan"><span>GÇB No</span><input type="text" name="gcb_no" maxlength="20" value=""></label>
+  <label class="im-alan im-genis"><span class="im-aciklama-ust">Açıklama <span class="im-sayac-metin" data-sfh-aciklama-sayac>4 / 100</span></span>
     <input type="text" name="aciklama" maxlength="120" data-sfh-aciklama data-sfh-sinir="100" value="TEST">
-    <span class="im-aciklama-uyari" data-sfh-aciklama-uyari hidden>100 karakterden uzun (SEBO en fazla 100 karakter alır)</span></label>
-</div></div>
-<div class="card"><h3>Satırlar</h3><div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sfh-satirlar im-satirlar"><thead><tr>
-  <th class="sayi">#</th><th>Ürün</th><th>Ambalaj</th><th class="sayi">Palet / Adet</th><th class="sayi">Brüt / Net KG</th><th class="sayi">Fire</th><th class="sayi">Fatura KG</th>
-  <th class="sayi">Fiyat (USD)</th><th class="sayi">Tutar (USD)</th><th class="sayi">Maliyet fiyatı (TL)</th><th class="sayi">Satır maliyeti</th>
+    <span class="im-aciklama-uyari" data-sfh-aciklama-uyari hidden>100 karakterden uzun</span></label>
+</div></details>
+<div class="card"><h3>Satırlar</h3><div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sfh-satirlar im-satirlar" data-im-dagilim-tablo><thead><tr>
+  <th>Ürün</th><th>Ambalaj</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Net KG</th><th class="sayi">Fire</th><th class="sayi">Fatura KG</th>
+  <th class="sayi">Fiyat (USD)</th><th class="sayi">Tutar (USD)</th><th class="sayi">Maliyet fiyatı</th><th class="sayi">Satır K/Z</th><th class="im-h-dagilim"></th>
 </tr></thead><tbody>
-  <tr data-satir="10" data-stok="5" data-amb="7" data-safi="1000">
-    <td class="sayi im-h-no">1</td><td class="im-h-urun">DOMATES</td><td class="im-h-amb">KASA 10 KG</td>
-    <td class="sayi im-cift-hucre"><b>2</b><span class="muted">100 ad</span></td>
-    <td class="sayi im-cift-hucre"><span class="muted">1050</span><b>1000</b></td>
-    <td class="sayi im-h-giris im-h-fire"><input class="im-giris im-giris-fire" type="text" inputmode="decimal" name="fire[10]" data-sfh="fire" aria-label="Fire" value="0"></td>
-    <td class="sayi im-h-fkg" data-sfh="net">1000</td>
-    <td class="sayi im-h-giris im-h-fiyat"><input class="im-giris im-giris-fiyat" type="text" inputmode="decimal" name="fiyat[10]" data-sfh="fiyat" aria-label="Fiyat" value="${fiyatVal}"><span class="im-kaynak-alt">elle</span></td>
-    <td class="sayi im-h-giris im-h-tutar"><input class="im-giris im-giris-tutar" type="text" inputmode="decimal" name="tutar[10]" data-sfh="tutar" aria-label="Tutar" value="${tutarVal}"><input type="hidden" name="tutar_elle[10]" data-sfh="tutar_elle" value="0"></td>
-    <td class="sayi" data-sfh="kg_maliyet_tl">20</td>
-    <td class="sayi" data-sfh="satir_maliyet">20.000,00</td>
-  </tr>
-</tbody></table></div></div>
+${satirHtml(10, 1, 5, 'DOMATES', 1000, fiyatVal, tutarVal, ' im-secili')}
+${satirHtml(11, 2, 6, 'BİBER', 500, '0', '0,00', '')}
+</tbody></table></div>
+<div class="im-serit" data-im-dagilim aria-live="polite"><p class="im-serit-ad">Maliyet, TL/kg<b data-im-alan="urun">DOMATES</b></p><ul>
+  <li><span>A · Ürün</span><b data-im-alan="a">20</b></li><li><span>B · Ambalaj</span><b data-im-alan="b">0</b></li><li class="im-fiyatsiz"><span>C · Palet</span><b data-im-alan="c">fiyat yok</b></li><li><span>D · Ortak</span><b data-im-alan="d">0</b></li>
+  <li class="im-vurgu"><span>Maliyet fiyatı</span><b data-im-alan="fiyat">20</b></li><li><span>Satır maliyeti</span><b data-im-alan="maliyet">20.000,00</b></li></ul></div></div>
 <div class="card" id="im-maliyet"><h3>Maliyet (TL)</h3>
   <details class="sebo-fatura-grup" open data-grup="A"><summary>A · Hammadde — <span data-oz="grup_A">20.000,00</span> TL</summary>
     <div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sfh-maliyet"><tbody>
@@ -92,13 +97,13 @@ function sayfaHtml(kirli = false) {
       </tr>
     </tbody></table></div>
   </details>
-</div></div>
-<aside class="im-yan"><div class="card"><h3>Toplamlar</h3><dl class="im-toplam" id="sfhOzet">
+</div>
+<div class="im-iki"><section class="card im-toplam-kart"><h3>Toplam</h3><dl class="im-toplam" id="sfhOzet">
   <div><dt>Tutar</dt><dd data-oz="tutar">1.500,00 USD</dd></div>
   <div class="im-vurgu"><dt>Tutar (TL)</dt><dd data-oz="satis_tl">60.000,00</dd></div>
   <div><dt>Maliyet (TL)</dt><dd data-oz="maliyet">20.000,00</dd></div>
   <div class="im-vurgu"><dt>K/Z (TL)</dt><dd><span data-oz="kar"><span class="im-arti">40.000,00</span></span></dd></div>
-</dl></div></aside></div></form>
+</dl></section></div></form>
 <div class="im-taslak-bar" id="imTaslakBar" role="region" aria-label="Taslak özeti ve kayıt">
   <div class="im-taslak-bar-ozet">
     <div class="im-bar-kalem"><span>Tutar (TL)</span><strong data-oz="satis_tl">60.000,00</strong></div>
@@ -184,6 +189,25 @@ function sunucuBaslat() {
       && d1280.kalemler.length === 3 && d1280.kalemler.every(k => k.left >= d1280.sbRight - 1 && k.right <= d1280.winW + 1),
       JSON.stringify(d1280));
 
+    // 1b. v740: fatura ekranı — belge açık, satır seçimi şeridi değiştirir, yazarken şerit ve Satır K/Z tazelenir
+    const serit = () => page.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll('[data-im-dagilim] [data-im-alan]')).map(e => [e.dataset.imAlan, e.textContent.trim()])));
+    ok('v740 1280px: Belge bölümü açık, özet satırı görünmez', await page.locator('input[name="dov_kuru"]').isVisible() && await page.locator('.im-belge > summary').isHidden());
+    await page.locator('input[name="fiyat[11]"]').focus();
+    ok('v740 kutuya girince şerit o satırı gösterir', (await serit()).urun === 'BİBER', JSON.stringify(await serit()));
+    await page.locator('input[name="fiyat[10]"]').focus();
+    await page.fill('input[name="mfiyat[1]"]', '30');
+    ok('v740 fiyatı girilmemiş kalem şeritte turuncu "fiyat yok"', (await serit()).c === 'fiyat yok' && await page.locator('[data-im-alan="c"]').evaluate(e => e.closest('li').classList.contains('im-fiyatsiz')), JSON.stringify(await serit()));
+    await page.fill('input[name="mfiyat[2]"]', '50');
+    const s1 = await serit(), kz1 = (await page.locator('tr[data-satir="10"] [data-sfh="satir_kz"]').textContent()).trim();
+    ok('v740 maliyet yazılınca seçili satırın şeridi ve Satır K/Z tazelenir (A 30, C 100/1000 = 0,1)',
+      s1.urun === 'DOMATES' && s1.a === '30' && s1.c === '0,1' && s1.fiyat === '30,1' && s1.maliyet === '30.100,00' && kz1 === '29.900,00', JSON.stringify({ s1, kz1 }));
+    const kutuBosluk = page.locator('input[name="fiyat[10]"]');
+    await kutuBosluk.fill('');
+    await kutuBosluk.press('Space');
+    ok('v740 satır içindeki kutuda boşluk tuşu engellenmez', await kutuBosluk.inputValue() === ' ');
+    page.once('dialog', d => d.accept().catch(() => {}));
+    await page.goto(url + '/taslak', { waitUntil: 'networkidle' });
+
     // 2. A3.2 Kaydedilmedi rozeti + beforeunload uyarısı
     ok('A3.2 başlangıçta Kaydedilmedi gizli', await page.locator('[data-sfh-durum]').isHidden());
     await page.fill('input[name="fiyat[10]"]', '2');
@@ -229,6 +253,10 @@ function sunucuBaslat() {
       page.keyboard.press('F10'),
     ]);
     ok('A3.3 F10 tuşu formu doğrudan gönderir', postSay === oncekiPost2 + 1 && sonPost.aciklama === 'F10 KAYIT', JSON.stringify(sonPost));
+
+    await page.fill('input[name="aciklama"]', 'F9 KAYIT');
+    await Promise.all([page.waitForURL(/kaydedildi=3/), page.keyboard.press('F9')]);
+    ok('v740 F9 da kaydeder', sonPost.aciklama === 'F9 KAYIT', JSON.stringify(sonPost));
 
     // 7. Çakışma sonrası kirli açılışta (data-sfh-kirli="1") alt şerit ve toplamlar kutulardaki değerlerle hesaplanır
     await page.goto(url + '/taslak?kirli=1', { waitUntil: 'networkidle' });
@@ -277,6 +305,12 @@ function sunucuBaslat() {
       Math.abs(mob.fireTop - mob.fiyatTop) <= 4 && Math.abs(mob.fiyatTop - mob.tutarTop) <= 4 && mob.fkgTop > mob.tutarTop
       && mob.fireFull && mob.fiyatFull && mob.tutarFull && mob.tutarScrollW <= mob.tutarClientW + 1,
       JSON.stringify(mob));
+    const mobBelge = await mobPage.evaluate(() => ({ acik: document.querySelector('[data-im-belge]').open, serit: getComputedStyle(document.querySelector('.im-serit')).display,
+      kutu: document.querySelector('tr[data-satir="10"] [data-im-kutu="a"] b').textContent, kutuGor: document.querySelector('tr[data-satir="10"] .im-kutular').getBoundingClientRect().height > 0 }));
+    ok('v740 390px: Belge kapalı başlar, şerit yerine satır kartında kutular dolu', mobBelge.acik === false && mobBelge.serit === 'none' && mobBelge.kutuGor && mobBelge.kutu === '20', JSON.stringify(mobBelge));
+    await mobPage.locator('.im-belge > summary').click();
+    const kucukYazi = await mobPage.evaluate(() => Array.from(document.querySelectorAll('.im-alanlar input')).filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length);
+    ok('v740 390px: Belge açılır, kutular en az 16px', await mobPage.locator('input[name="dov_kuru"]').isVisible() && kucukYazi === 0, String(kucukYazi));
     // 9. A4.2 geri bağlantısı: sessionStorage'daki filtreli taslak adresini uygular; dış adresi yok sayar
     await page.evaluate(() => {
       sessionStorage.setItem('im.son_taslaklar', 'ihracat_maliyet.php?sekme=taslaklar&durum=duzeltme');
@@ -294,13 +328,16 @@ function sunucuBaslat() {
       geriHrefGuvenli === 'ihracat_maliyet.php?sekme=taslaklar', String(geriHrefGuvenli));
 
     // 10. A4.4 Yazdır menüsü: temiz taslakta kirli notu gizli, kirli taslakta görünür
-    await page.locator('details.im-yazdir-menu > summary').click();
+    await page.locator('details.im-yazdir-menu > summary').first().click();
     const temizNotGizli = await page.locator('[data-im-yazdir-kirli-not]').isHidden();
     await page.goto(url + '/taslak?kirli=1', { waitUntil: 'networkidle' });
-    await page.locator('details.im-yazdir-menu > summary').click();
+    await page.locator('details.im-yazdir-menu > summary').first().click();
     const kirliNotGorunur = await page.locator('[data-im-yazdir-kirli-not]').isVisible();
     ok('A4.4 Yazdır menüsü: temiz taslakta uyarı gizli, kirli taslakta "Kaydedilmiş hâli yazdırılır." görünür',
       temizNotGizli && kirliNotGorunur, JSON.stringify({ temizNotGizli, kirliNotGorunur }));
+
+    await page.locator('#digerMenu > summary').click();
+    ok('v740 Diğer menüsü açılınca Yazdır menüsü kapanır', await page.evaluate(() => document.querySelectorAll('details.im-yazdir-menu[open]').length) === 1);
 
     // 11. v738: Ek alan (GÇB No) değişince Kaydedilmedi rozeti çıkar; Avans "1.250" belirsiz sayı dialogunu açar ve K/Z'yi değiştirmez
     await page.goto(url + '/taslak', { waitUntil: 'networkidle' });

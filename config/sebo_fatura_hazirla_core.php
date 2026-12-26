@@ -425,15 +425,28 @@ const SFH_YUKLEME_LIMIT = 300;
 const SFH_TASLAK_LIMIT = 500;
 
 /**
- * Faturası kesilmemiş SEBO araç yüklemeleri (taslak hazırlanabilir adaylar) + varsa yerel taslak.
- * Süzgeç: bas, bit, ara (belge_no, cari, parti_no, plaka).
- * @return list<array<string,mixed>>
+ * Yüklemelerin varsayılan başlangıç tarihi: sezon başı (1 Ekim). Sezonun ilk haftalarında en az 60 gün geriye bakar.
+ * Yükleme seç penceresi, Yüklemeler sekmesi ve sekme sayacı aynı tarihi kullanır (üç yerde aynı liste).
  */
-function sfh_yukleme_adaylari(PDO $pdo, array $f = []): array
+function sfh_yukleme_bas(?string $bugun = null): string
 {
-    $bas = array_key_exists('bas', $f) ? (string)$f['bas'] : date('Y-m-d', strtotime('-60 days'));
+    $t = strtotime($bugun ?? date('Y-m-d'));
+    $yil = (int)date('Y', $t) - ((int)date('n', $t) >= 10 ? 0 : 1);
+    return min($yil . '-10-01', date('Y-m-d', strtotime('-60 days', $t)));
+}
+
+/**
+ * Faturası kesilmemiş araç yüklemeleri için ortak koşul.
+ * Süzgeç: bas, bit, belge (belge no içinde), ara (belge_no, cari, parti_no, plaka).
+ * @return array{0:list<string>,1:list<mixed>}
+ */
+function sfh_yukleme_kosul(array $f): array
+{
+    $bas = array_key_exists('bas', $f) ? (string)$f['bas'] : sfh_yukleme_bas();
     $bit = (string)($f['bit'] ?? '');
     $ara = trim((string)($f['ara'] ?? ''));
+    $belge = trim((string)($f['belge'] ?? ''));
+    $desenle = static fn(string $s): string => '%' . strtr($s, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
     $w = [
         'y.silindi = 0',
         'y.iptal = 0',
@@ -443,8 +456,9 @@ function sfh_yukleme_adaylari(PDO $pdo, array $f = []): array
     $p = [];
     if ($bas !== '') { $w[] = 'y.tarih >= ?'; $p[] = $bas; }
     if ($bit !== '') { $w[] = 'y.tarih <= ?'; $p[] = $bit; }
+    if ($belge !== '') { $w[] = "CONCAT('', y.belge_no) LIKE ? ESCAPE '!'"; $p[] = $desenle($belge); }
     if ($ara !== '') {
-        $desen = '%' . strtr($ara, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        $desen = $desenle($ara);
         $or = [];
         if (ctype_digit($ara)) {
             $or[] = 'y.belge_no = ?';
@@ -459,13 +473,42 @@ function sfh_yukleme_adaylari(PDO $pdo, array $f = []): array
         array_push($p, $desen, $desen, $desen, $desen);
         $w[] = '(' . implode(' OR ', $or) . ')';
     }
-    $sql = 'SELECT y.sebo_ref, y.tarih, y.belge_no, y.parti_no, y.cari_ref, y.palet, y.adet, y.safi, y.plaka, y.dov_ref, y.dov_kuru, t.id AS taslak_id
+    return [$w, $p];
+}
+
+/** Faturası kesilmemiş yükleme sayısı (sekme sayacı). */
+function sfh_yukleme_say(PDO $pdo, array $f = []): int
+{
+    [$w, $p] = sfh_yukleme_kosul($f);
+    $st = $pdo->prepare('SELECT COUNT(*) FROM sebo_yukleme_fisleri y WHERE ' . implode(' AND ', $w));
+    $st->execute($p);
+    return (int)$st->fetchColumn();
+}
+
+/**
+ * Faturası kesilmemiş araç yüklemeleri (en yeni üstte, en çok SFH_YUKLEME_LIMIT). Süzgeç: sfh_yukleme_kosul().
+ * @return list<array<string,mixed>>
+ */
+function sfh_yukleme_adaylari(PDO $pdo, array $f = []): array
+{
+    [$w, $p] = sfh_yukleme_kosul($f);
+    $sql = 'SELECT y.sebo_ref, y.tarih, y.belge_no, y.parti_no, y.cari_ref, y.nakliyatci_ref, y.sofor, y.plaka, y.dorse, y.depo_ref, y.palet, y.adet,
+            y.darali, y.dara, y.safi, y.aciklama, y.sube_ref, y.user_name, y.dov_ref, y.dov_kuru, t.id AS taslak_id
         FROM sebo_yukleme_fisleri y LEFT JOIN sebo_fatura_taslaklari t ON t.yukleme_ref = y.sebo_ref
         WHERE ' . implode(' AND ', $w) . '
         ORDER BY y.tarih DESC, y.sebo_ref DESC LIMIT ' . SFH_YUKLEME_LIMIT;
     $st = $pdo->prepare($sql);
     $st->execute($p);
     return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/** Yüklemenin açık taslağı (yoksa null). SEBO gibi: yarım kalan fatura yeniden açılır, ikincisi yapılmaz. */
+function sfh_yukleme_taslak_id(PDO $pdo, int $yuklemeRef): ?int
+{
+    $st = $pdo->prepare('SELECT id FROM sebo_fatura_taslaklari WHERE yukleme_ref = ?');
+    $st->execute([$yuklemeRef]);
+    $id = $st->fetchColumn();
+    return $id === false ? null : (int)$id;
 }
 
 /**
@@ -645,9 +688,7 @@ function sfh_taslak_olustur(PDO $pdo, int $yuklemeRef, int $uid): int
     if ((int)$b['silindi'] === 1 || (int)$b['iptal'] === 1) throw new InvalidArgumentException('Bu araç yüklemesi SEBO\'da silinmiş ya da iptal edilmiş.');
     $ftr = sfh_yukleme_faturasi($pdo, $b);
     if ($ftr !== null) throw new InvalidArgumentException('Bu araç yüklemesinin faturası SEBO\'da zaten kesilmiş (fatura ref ' . $ftr . ').');
-    $st = $pdo->prepare('SELECT id FROM sebo_fatura_taslaklari WHERE yukleme_ref = ?');
-    $st->execute([$yuklemeRef]);
-    if ($st->fetchColumn() !== false) throw new InvalidArgumentException('Bu araç yüklemesi için zaten bir taslak var.');
+    if (sfh_yukleme_taslak_id($pdo, $yuklemeRef) !== null) throw new InvalidArgumentException('Bu araç yüklemesi için zaten bir taslak var.');
     $icerik = sfh_kur($pdo, $yk);
     $dov = $b['dov_ref'] === null ? null : (int)$b['dov_ref'];
     $kur = $b['dov_kuru'] === null ? null : (float)$b['dov_kuru'];
