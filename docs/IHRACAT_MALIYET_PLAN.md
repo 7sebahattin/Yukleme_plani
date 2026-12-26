@@ -485,8 +485,8 @@ Bu kuralla kapanan kararlar: KDV oranı 0 ile başlar ve elle değişir. Fiyatı
 | Aşama | Konu | Veritabanı | Durum |
 |---|---|---|---|
 | 1 | Ekle (F2) → "Yükleme seç" penceresi: faturası kesilmemiş araç yüklemesi seçilir, fatura dolu açılır; Yüklemeler sekmesi aynı sütunlarla | yok | **v739** |
-| 2 | Tek fatura ekranı: yeni ve kayıtlı fatura aynı düzende (sıkı başlık, düzenlenir satırlar, A–E dağılımı, satır K/Z, miktarlar, partiler, toplam) | yok | sırada |
-| 3 | Maliyet penceresi: tek düz A/B/C/D listesi, Fiyat ile Hesaplanan yan yana, fark, grup toplamı, eksik fiyat uyarısı | yok | bekliyor |
+| 2 | Tek fatura ekranı: yeni ve kayıtlı fatura aynı düzende (sıkı başlık, düzenlenir satırlar, A–E dağılımı, satır K/Z, miktarlar, partiler, toplam) | yok | **v740** |
+| 3 | Maliyet penceresi: tek düz A/B/C/D listesi, Fiyat ile Hesaplanan yan yana, fark, grup toplamı, eksik fiyat uyarısı | yok | sırada |
 | 4 | KDV oranı ve gönderim şekli düzenlenir; bir faturaya birden çok yükleme | var, ayrı "GO veriyorum" | bekliyor |
 | 5 | Masraf, Net Tutar, Notlar, Şehir / Ülke (köprü + veritabanı) | var, ayrı "GO veriyorum" | bekliyor |
 
@@ -500,3 +500,14 @@ SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı k
 - Yarım kalmış faturası olan yükleme seçilince o fatura açılır, ikincisi yapılmaz.
 - Sütunlar tek yerden gelir (`im_yukleme_kolonlar()`): pencere, sekme ve Excel aynı sırayı kullanır.
 - Test: `ihracat_maliyet_liste_smoke.php` (3b), `ihracat_maliyet_yukleme_sec_smoke.js`, `sebo_fatura_hazirla_smoke.php`, `sebo_mysql_sorgu_smoke.php`.
+
+### 9.2 Aşama 2 (v740) nasıl çalışır
+
+- Kesilmiş fatura (`?ref=`) ve taslak (`?taslak=`) aynı sırada çizilir: üst çubuk, Belge ve sevk, Satırlar + maliyet şeridi, Miktarlar + Partiler ile Toplam yan yana, Maliyet. Ortak parçalar `config/ihracat_maliyet_ekran.php` içindedir (yalnız HTML, sorgu yok).
+- Çerçeveli kutu yazılır, gri kutu salt okunurdur. Kesilmiş fatura "Düzenle" denene kadar salt okunur kalır.
+- Satıra ya da kutusuna girilince şerit o satırın A–D kg maliyetini gösterir. Taslakta yazdıkça değişir: `assets/sebo_fatura_hazirla.js` satırın `data-im-*` değerlerini yazar ve `im:dagilim` olayını yollar, `assets/ihracat_maliyet.js` şeridi ve telefon kutularını doldurur.
+- Satır K/Z = Tutar × Kur − satır maliyeti. KDV ve özel maliyet satıra dağılmaz; faturanın K/Z'si Toplam'dadır. Kur yoksa "kur yok", satış fiyatı boşsa "fiyat yok" yazar.
+- Taslakta fiyatı girilmemiş kalem, bağlı olduğu satırların şeridinde turuncu "fiyat yok" olur (A ve C ürüne, B ürün + ambalaja, D bütün satırlara).
+- Kaydet hep alttaki şerittedir; F10 ve F9 aynı işi yapar. Seyrek işler (yeniden hesapla, fiyat öner, sil) "Diğer" menüsündedir.
+- Telefonda Belge kapalı başlar, şerit yerine her satır kartında dört küçük kutu vardır.
+- Test: `ihracat_maliyet_smoke.php`, `ihracat_maliyet_taslak_smoke.js`, `sebo_fatura_hazirla_smoke.php`, `sebo_fatura_smoke.php`.

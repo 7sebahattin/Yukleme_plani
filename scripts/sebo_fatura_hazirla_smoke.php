@@ -263,8 +263,8 @@ ok('editör: "Araç yüklemesi değişti" uyarısı + A3.3–A3.6 ekran elemanla
     && str_contains($r['govde'], 'id="imTaslakBar"')
     && !str_contains($r['govde'], 'class="im-kaydet"')
     && str_contains($r['govde'], 'araç yüklemesinden gelir')
-    && str_contains($r['govde'], 'Palet / Adet')
-    && str_contains($r['govde'], 'Brüt / Net KG')
+    && str_contains($r['govde'], '<th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Net KG</th>')
+    && str_contains($r['govde'], '<th class="sayi">Satır K/Z</th>') && str_contains($r['govde'], '<dt>Brüt KG</dt>') === false && str_contains($r['govde'], '<span>Brüt KG</span>')
     && str_contains($r['govde'], 'im-kaynak-alt')
     && str_contains($r['govde'], 'data-sfh-aciklama-sayac'), (string)$r['hata']);
 $r = $uc(['islem' => 'yenile', 'id' => (string)$tid]);
@@ -448,7 +448,7 @@ ok('kaydet ucu: POST zorunlu, CSRF yazmadan önce, sayfa kapısı + işlem kapı
     && str_contains($uKod, 'sfh_can()') && str_contains($uKod, 'sfh_islem_can($kapi[$islem])'));
 ok('sayfa: detay tabloları tablo-kart, listeler pf-table; class="table" yok; sw.js /sebo_*.php önbelleğe almaz', !str_contains($kod('ihracat_maliyet.php'), 'class="table"')
     && !str_contains($kod('config/ihracat_maliyet_liste.php'), 'class="table"')
-    && substr_count($kod('ihracat_maliyet.php'), 'tablo-kart') >= 6 && str_contains($kod('config/ihracat_maliyet_liste.php'), 'pf-table')
+    && substr_count($kod('ihracat_maliyet.php') . $kod('config/ihracat_maliyet_ekran.php'), 'tablo-kart') >= 6 && str_contains($kod('config/ihracat_maliyet_liste.php'), 'pf-table')
     && (bool)preg_match('~sebo_~', (string)file_get_contents($ROOT . '/sw.js')));
 ok('JS: sunucu kuralının aynası (fire/net, tutar_elle, kg başı maliyet formülü)', (function () use ($ROOT): bool {
     $js = (string)file_get_contents($ROOT . '/assets/sebo_fatura_hazirla.js');

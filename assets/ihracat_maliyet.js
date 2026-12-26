@@ -1,4 +1,4 @@
-/* ihracat_maliyet.js — İhracat ve Maliyet (v711): fatura satırına dokununca "Satır maliyet dağılımı" kartını o satırla doldurur;
+/* ihracat_maliyet.js — İhracat ve Maliyet: fatura ve taslak ekranında satıra dokununca altındaki maliyet şeridini o satırla doldurur (v740);
  * geri bağlantılarında (← Liste / ← Taslaklar) süzgeci sessionStorage'dan korur (A4.2); Yazdır menüsü (A4.4). */
 (function () {
   'use strict';
@@ -52,22 +52,51 @@
     });
   }
 
+  // Belge ve sevk bilgileri: geniş ekranda hep açık, telefonda kapalı başlar (geri dönen yazılanlar varsa açık kalır)
+  var belge = document.querySelector('details[data-im-belge]');
+  if (belge && window.matchMedia) {
+    var dar = window.matchMedia('(max-width: 767px)');
+    var belgeAyar = function () { belge.open = !dar.matches || belge.getAttribute('data-im-belge') === 'acik'; };
+    belgeAyar();
+    dar.addEventListener('change', belgeAyar);
+    // Kapalı bölümdeki zorunlu kutu boşsa tarayıcı uyaramaz, kayıt sessizce durur: bölümü aç
+    belge.addEventListener('invalid', function () { belge.open = true; }, true);
+  }
+
+  // Satır maliyet dağılımı: seçili satırın data-im-* değerleri şeride, her satırınki telefon kartındaki kutulara yazılır
   var kart = document.querySelector('[data-im-dagilim]');
   var tablo = document.querySelector('[data-im-dagilim-tablo]');
   if (!kart || !tablo) return;
-  var alanlar = { urun: 'imUrun', a: 'imA', b: 'imB', c: 'imC', d: 'imD', fiyat: 'imFiyat', maliyet: 'imMaliyet', kz: 'imKz' };
+  function deger(tr, k) { return tr.getAttribute('data-im-' + k) || ''; }
+  function yazGrup(el, kutu, tr, k) {
+    var eksik = (' ' + deger(tr, 'eksik') + ' ').indexOf(' ' + k + ' ') !== -1;
+    el.textContent = eksik && deger(tr, k) === '0' ? 'fiyat yok' : deger(tr, k);
+    if (kutu && 'abcd'.indexOf(k) !== -1) kutu.classList.toggle('im-fiyatsiz', eksik);
+  }
+  function serit(tr) {
+    kart.querySelectorAll('[data-im-alan]').forEach(function (el) { yazGrup(el, el.closest('li'), tr, el.getAttribute('data-im-alan')); });
+  }
+  function kutular(tr) {
+    tr.querySelectorAll('[data-im-kutu]').forEach(function (el) { yazGrup(el.querySelector('b') || el, el, tr, el.getAttribute('data-im-kutu')); });
+  }
   function sec(tr) {
+    if (tr.classList.contains('im-secili')) return;
     tablo.querySelectorAll('tr.im-secili').forEach(function (x) { x.classList.remove('im-secili'); });
     tr.classList.add('im-secili');
-    Object.keys(alanlar).forEach(function (k) {
-      var el = kart.querySelector('[data-im-alan="' + k + '"]');
-      if (el) el.textContent = tr.dataset[alanlar[k]] || '';
-    });
+    serit(tr);
   }
   tablo.querySelectorAll('tr.im-secilir').forEach(function (tr) {
     tr.addEventListener('click', function () { sec(tr); });
+    tr.addEventListener('focusin', function () { sec(tr); });
     tr.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sec(tr); }
+      // Kutu içindeki boşluk / Enter tuşuna karışılmaz
+      if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sec(tr); }
     });
+  });
+  // Yazdıkça assets/sebo_fatura_hazirla.js değerleri tazeler
+  document.addEventListener('im:dagilim', function () {
+    tablo.querySelectorAll('tr.im-secilir').forEach(kutular);
+    var s = tablo.querySelector('tr.im-secili');
+    if (s) serit(s);
   });
 })();

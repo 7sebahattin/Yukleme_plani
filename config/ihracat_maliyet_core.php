@@ -113,6 +113,14 @@ function im_satir_dagilim(array $b, array $satirlar, array $maliyet): array
 /** im_satir_dagilim sonucunun satır anahtarı (taslakta id, aynada id ya da sebo_ref, yoksa satir_no). Ekran aynı işlevle arar. */
 function im_satir_anahtar(array $s): int { return (int)($s['id'] ?? $s['sebo_ref'] ?? $s['satir_no'] ?? 0); }
 
+/** Faturanın belge numarası (düzeltme taslağının başlığı); fatura aynada yoksa boş. */
+function im_fatura_belge_no(PDO $pdo, int $faturaRef): string
+{
+    $st = $pdo->prepare('SELECT belge_no FROM sebo_ihracat_faturalari WHERE sebo_ref = ?');
+    $st->execute([$faturaRef]);
+    return trim((string)($st->fetchColumn() ?: ''));
+}
+
 /** Faturanın bağlı olduğu araç yüklemeleri (satırlardaki yukleme_ref > 0, tekil). @return list<int> */
 function im_fatura_yuklemeleri(PDO $pdo, int $faturaRef): array
 {
