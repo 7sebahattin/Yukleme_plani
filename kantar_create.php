@@ -29,7 +29,7 @@ if (!function_exists('_parse_kp_rows')) {
                     if ($esl) { $cinsi = (string)$kd['name']; $birim = (float)$kd['unit_dara_kg']; break; }
                 }
                 // Birim dara formda düzenlenebilir: dolu gelirse o kullanılır, boşsa tanımdaki değer
-                if (isset($row['birim_dara_kg']) && trim((string)$row['birim_dara_kg']) !== '') $birim = max(0.0, round(num($row['birim_dara_kg']), 3));
+                if (isset($row['birim_dara_kg']) && trim((string)$row['birim_dara_kg']) !== '') $birim = max(0.0, round(kantar_num($row['birim_dara_kg']), 3));
                 $rows[] = ['tip' => $tip, 'cinsi' => $cinsi, 'sayisi' => $sayisi, 'birim_dara_kg' => $birim];
                 if ($tip === 'kasa') { $kasa_tot += $sayisi * $birim; $tot_kasa_say += $sayisi; if ($first_kasa === '') $first_kasa = $cinsi; }
                 else                 { $palet_tot += $sayisi * $birim; $tot_palet_say += $sayisi; if ($first_palet === '') $first_palet = $cinsi; }
@@ -94,8 +94,8 @@ if ($fis['firma_adi']   === '') $errors[] = 'Firma adı zorunludur.';
 if ($fis['malin_cinsi'] === '') $errors[] = 'Ürün zorunludur.';
 if ($fis['depo']        === '') $errors[] = 'Depo zorunludur.';
 elseif (($_depoHata = kantar_depo_hatasi($fis['depo'])) !== null) $errors[] = $_depoHata;   // serbest depo adı yazılamaz
-$_t1c = num($fis['tartim1']);
-$_t2c = num($fis['tartim2']);
+$_t1c = kantar_num($fis['tartim1']);
+$_t2c = kantar_num($fis['tartim2']);
 if (max(0.0, $_t1c - $_t2c) <= 0) {
     $errors[] = 'Net KG sıfırdan büyük olmalıdır (1. tartım > 2. tartım).';
 }
@@ -115,8 +115,8 @@ if ($foto_raw !== '') {
 // yeni cari / stok kartı formdaki "⚡ Hızlı ekle" (ortak pencere) ya da ilgili modülden açılır.
 
 if (empty($errors)) try {
-    $t1  = num($fis['tartim1']);
-    $t2  = num($fis['tartim2']);
+    $t1  = kantar_num($fis['tartim1']);
+    $t2  = kantar_num($fis['tartim2']);
     $net = max(0, $t1 - $t2);
 
     // Kasa/palet satırlarını işle
@@ -222,7 +222,7 @@ if (empty($errors)) try {
             foreach ($_POST['gruplar'] as $g) {
                 $ga = normalize_firma(trim((string)($g['grup_adi'] ?? '')));
                 if ($ga === '') continue;
-                $gst->execute([$fis_id, ++$sira, $ga, (int)($g['palet_sayisi'] ?? 0), (int)($g['kasa_adedi'] ?? 0), num($g['kasa_dara_kg'] ?? '0'), num($g['palet_dara_kg'] ?? '0'), num($g['brut_kg'] ?? '0')]);
+                $gst->execute([$fis_id, ++$sira, $ga, (int)kantar_num($g['palet_sayisi'] ?? 0), (int)kantar_num($g['kasa_adedi'] ?? 0), kantar_num($g['kasa_dara_kg'] ?? 0), kantar_num($g['palet_dara_kg'] ?? 0), kantar_num($g['brut_kg'] ?? 0)]);
             }
         }
         // Ek alanlar (şoför, malın sahibi, müstahsil, bahçe, ürün fiyatı): yalnız kolonlar kuruluysa yazılır

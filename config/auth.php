@@ -839,17 +839,21 @@ function depo_sql_records(string $records_alias = 'r', string $prefix = ':udp'):
     $allowed = user_allowed_depots();
     if ($allowed === null) return ['', []];
     if ($allowed === []) return [' AND 1=0 ', []];
-    $names = []; $params = [];
-    foreach (array_values($allowed) as $i => $d) { $k = $prefix . $i; $names[] = $k; $params[$k] = $d; }
-    $sql = " AND (EXISTS (SELECT 1 FROM loading_pallets _udp
-                          WHERE _udp.loading_record_id = {$records_alias}.id
-                          AND _udp.depo IN (" . implode(',', $names) . "))
-                  OR NOT EXISTS (SELECT 1 FROM loading_pallets _udpu
-                                 WHERE _udpu.loading_record_id = {$records_alias}.id
-                                 AND TRIM(COALESCE(_udpu.depo,'')) <> '')) ";
-    if (role_current_depot_scope_restricted()) {
-        $sql = " AND EXISTS (SELECT 1 FROM loading_pallets _udp_any WHERE _udp_any.loading_record_id = {$records_alias}.id) AND NOT EXISTS (SELECT 1 FROM loading_pallets _udp WHERE _udp.loading_record_id = {$records_alias}.id AND (TRIM(COALESCE(_udp.depo,'')) = '' OR _udp.depo NOT IN (" . implode(',', $names) . "))) ";
+    // v727: kendi paleti olmayan araç yüklemesi başlığında depo, bağlı palet fişlerinden okunur. Kaynak başına ayrı parametre:
+    // emülasyon kapalıyken aynı adlı parametre bir sorguda iki kez geçemez (:udp0 · :udp_1_0 · :udp_2_0 …).
+    $kaynaklar = function_exists('syk_depo_kaynaklari') ? syk_depo_kaynaklari(db(), $records_alias, '_udp')
+        : ["loading_pallets _udp WHERE _udp.loading_record_id = {$records_alias}.id"];
+    $strict = role_current_depot_scope_restricted();
+    $var = []; $yok = []; $params = [];
+    foreach ($kaynaklar as $n => $kaynak) {
+        $names = [];
+        foreach (array_values($allowed) as $i => $d) { $k = $prefix . ($n > 0 ? "_{$n}_" : '') . $i; $names[] = $k; $params[$k] = $d; }
+        $in = implode(',', $names);
+        $var[] = "EXISTS (SELECT 1 FROM $kaynak" . ($strict ? ')' : " AND _udp.depo IN ($in))");
+        $yok[] = "NOT EXISTS (SELECT 1 FROM $kaynak AND " . ($strict ? "(TRIM(COALESCE(_udp.depo,'')) = '' OR _udp.depo NOT IN ($in)))" : "TRIM(COALESCE(_udp.depo,'')) <> '')");
     }
+    $sql = ' AND (' . implode(' OR ', $var) . ')' . ' AND ' . implode(' AND ', $yok) . ' ';
+    if (!$strict) $sql = ' AND (' . implode(' OR ', $var) . ' OR (' . implode(' AND ', $yok) . ')) ';
     return [$sql, $params];
 }
 
@@ -866,20 +870,25 @@ function depo_sql_in(string $col): array {
 }
 
 // loading_records için POZİSYONEL (?) parametreli EXISTS parçası
-// (palet deposu üzerinden kapsar). Pozisyonel sorgu kuran sayfalarda kullanılır.
+// (palet deposu üzerinden kapsar; araç yüklemesi başlığında bağlı palet fişleri). Pozisyonel sorgu kuran sayfalarda kullanılır.
 // Dönen: ['(EXISTS(...) OR atanmamış)', ['Depo A']] — kısıtsızsa ['', []].
 function depo_sql_records_in(string $records_ref = 'loading_records'): array {
     $allowed = user_allowed_depots();
     if ($allowed === null) return ['', []];
     if ($allowed === []) return ['1=0', []];
     $ph = implode(',', array_fill(0, count($allowed), '?'));
-    if (role_current_depot_scope_restricted()) return ["EXISTS (SELECT 1 FROM loading_pallets _udpi_any WHERE _udpi_any.loading_record_id = {$records_ref}.id) AND NOT EXISTS (SELECT 1 FROM loading_pallets _udpi WHERE _udpi.loading_record_id = {$records_ref}.id AND (TRIM(COALESCE(_udpi.depo,'')) = '' OR _udpi.depo NOT IN ($ph)))", array_values($allowed)];
-    return ["(EXISTS (SELECT 1 FROM loading_pallets _udpi
-              WHERE _udpi.loading_record_id = {$records_ref}.id
-              AND _udpi.depo IN ($ph))
-             OR NOT EXISTS (SELECT 1 FROM loading_pallets _udpiu
-              WHERE _udpiu.loading_record_id = {$records_ref}.id
-              AND TRIM(COALESCE(_udpiu.depo,'')) <> ''))", array_values($allowed)];
+    // v727: kaynaklar ve kural depo_sql_records ile aynı; parametreler kaynak sırasıyla yinelenir.
+    $kaynaklar = function_exists('syk_depo_kaynaklari') ? syk_depo_kaynaklari(db(), $records_ref, '_udpi')
+        : ["loading_pallets _udpi WHERE _udpi.loading_record_id = {$records_ref}.id"];
+    $strict = role_current_depot_scope_restricted();
+    $var = []; $yok = []; $params = [];
+    foreach ($kaynaklar as $kaynak) {
+        array_push($params, ...array_values($allowed));
+        $var[] = "EXISTS (SELECT 1 FROM $kaynak" . ($strict ? ')' : " AND _udpi.depo IN ($ph))");
+        $yok[] = "NOT EXISTS (SELECT 1 FROM $kaynak AND " . ($strict ? "(TRIM(COALESCE(_udpi.depo,'')) = '' OR _udpi.depo NOT IN ($ph)))" : "TRIM(COALESCE(_udpi.depo,'')) <> '')");
+    }
+    if ($strict) return ['(' . implode(' OR ', $var) . ') AND ' . implode(' AND ', $yok), $params];
+    return ['(' . implode(' OR ', $var) . ' OR (' . implode(' AND ', $yok) . '))', $params];
 }
 
 // depo kolonu OLAN tablolar (kantar vb.) için NAMED parametreli WHERE parçası.

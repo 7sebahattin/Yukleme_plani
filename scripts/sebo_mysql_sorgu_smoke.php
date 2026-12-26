@@ -70,6 +70,54 @@ $cagir('Yükleme Planları satır anahtarları, depo kısıtlı', fn() => sebo_y
     " AND EXISTS (SELECT 1 FROM loading_pallets _udp WHERE _udp.loading_record_id = {$a}.id AND _udp.depo IN ({$pfx}0)) ", [$pfx . '0' => 'DENEME DEPO']]));
 $cagir('Yükleme Planları SEBO satır ayrıntıları', fn() => sebo_ye_plan_satirlari($pdo, [1, 2]));
 
+// v727: depo süzgeci (depo_sql_records / depo_sql_records_in) araç yüklemesi başlığında bağlı palet fişlerini okur; gerçek auth.php işlevleri MariaDB'de çalışır
+require_once $ROOT . '/config/sebo_yukleme_kayit.php';
+$GLOBALS['pdo_depo'] = $pdo; $GLOBALS['depo_izin'] = ['DEPO A', 'DEPO C']; $GLOBALS['depo_kati'] = false;
+if (!function_exists('db')) { function db(): PDO { return $GLOBALS['pdo_depo']; } }
+if (!function_exists('user_allowed_depots')) { function user_allowed_depots(?int $u = null): ?array { return $GLOBALS['depo_izin']; } }
+if (!function_exists('role_current_depot_scope_restricted')) { function role_current_depot_scope_restricted(): bool { return $GLOBALS['depo_kati']; } }
+$auth = str_replace("\r\n", "\n", (string)file_get_contents($ROOT . '/config/auth.php'));
+foreach (['depo_sql_records', 'depo_sql_records_in'] as $ad) {
+    $a = strpos($auth, 'function ' . $ad . '('); $z = strpos($auth, "\n}\n", (int)$a);
+    if ($a !== false && $z !== false && !function_exists($ad)) eval(substr($auth, $a, $z - $a + 3));
+}
+$pdo->exec('CREATE TABLE IF NOT EXISTS loading_records (id INT AUTO_INCREMENT PRIMARY KEY, type VARCHAR(20) NOT NULL DEFAULT \'yukleme\') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+$pdo->exec('CREATE TABLE IF NOT EXISTS loading_pallets (id INT AUTO_INCREMENT PRIMARY KEY, loading_record_id INT NOT NULL, depo VARCHAR(150) DEFAULT \'\') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+$temizle = static function () use ($pdo): void {
+    $pdo->exec('DELETE FROM `' . YY_PALET . '` WHERE yukleme_record_id BETWEEN 990001 AND 990009');
+    $pdo->exec('DELETE FROM `' . SYK_TABLO . '` WHERE sebo_ref BETWEEN 990001 AND 990009');
+    $pdo->exec('DELETE FROM sebo_yukleme_detaylari WHERE sebo_ref BETWEEN 990001 AND 990009');
+    $pdo->exec('DELETE FROM sebo_yukleme_fisleri WHERE sebo_ref BETWEEN 990001 AND 990009');
+    $pdo->exec('DELETE FROM sebo_palet_bag WHERE sebo_ref BETWEEN 990001 AND 990009');
+    $pdo->exec('DELETE FROM loading_pallets WHERE loading_record_id BETWEEN 990001 AND 990009');
+    $pdo->exec('DELETE FROM loading_records WHERE id BETWEEN 990001 AND 990009');
+};
+$cagir('depo süzgeci: bizde açılan ve SEBO araç yüklemesi başlıkları (MariaDB)', function () use ($pdo, $temizle) {
+    foreach (yy_tablolar() as $ddl) $pdo->exec($ddl);
+    $temizle();
+    // 1/2: palet fişi A · B — 3/4: bizde açılan başlık A · B — 5/6: SEBO başlığı A · B — 7: paletsiz kayıt
+    foreach ([1 => 'cikma', 2 => 'cikma', 3 => 'yukleme', 4 => 'yukleme', 5 => 'yukleme', 6 => 'yukleme', 7 => 'yukleme'] as $n => $tip) $pdo->exec('INSERT INTO loading_records (id, type) VALUES (' . (990000 + $n) . ", '$tip')");
+    $pdo->exec("INSERT INTO loading_pallets (loading_record_id, depo) VALUES (990001, 'DEPO A'), (990002, 'DEPO B')");
+    foreach ([[3, 1], [4, 2]] as [$y, $p]) $pdo->exec('INSERT INTO `' . YY_PALET . '` (yukleme_record_id, palet_record_id, eklendi) VALUES (' . (990000 + $y) . ', ' . (990000 + $p) . ', NOW())');
+    foreach ([[5, 1], [6, 2]] as [$y, $p]) {
+        $ref = 990000 + $y; $pr = 990000 + $p;
+        $pdo->exec('INSERT INTO `' . SYK_TABLO . "` (sebo_ref, loading_record_id, olusturma) VALUES ($ref, $ref, NOW())");
+        $pdo->exec("INSERT INTO sebo_yukleme_fisleri (sebo_ref) VALUES ($ref)");
+        $pdo->exec("INSERT INTO sebo_yukleme_detaylari (sebo_ref, belge_ref, paletfisi_ref) VALUES ($ref, $ref, $pr)");
+        $pdo->exec("INSERT INTO sebo_palet_bag (sebo_ref, loading_record_id, durum) VALUES ($pr, $pr, 'eslesti')");
+    }
+    foreach ([[false, '990001,990003,990005,990007'], [true, '990001,990003,990005']] as [$kati, $bekle]) {
+        $GLOBALS['depo_kati'] = $kati;
+        foreach (['adlı' => depo_sql_records('r'), 'sıralı' => depo_sql_records_in('r')] as $tur => [$w, $prm]) {
+            $st = $pdo->prepare('SELECT r.id FROM loading_records r WHERE r.id BETWEEN 990001 AND 990009 ' . ($tur === 'sıralı' ? 'AND ' : '') . $w . ' ORDER BY r.id');
+            $st->execute($prm);
+            $c = implode(',', $st->fetchAll(PDO::FETCH_COLUMN));
+            if ($c !== $bekle) throw new RuntimeException("$tur, " . ($kati ? 'rol kapsamı' : 'depo ataması') . ": $c ≠ $bekle");
+        }
+    }
+});
+$temizle();
+
 echo "— sonuçlar\n";
 $b = sebo_cari_bakiyeler($pdo, sebo_cari_bakiye_suzgec(['ara' => 'DENEME']));
 $tl = array_values(array_filter($b['satirlar'], static fn($r) => $r['pb'] === 'TL'));
