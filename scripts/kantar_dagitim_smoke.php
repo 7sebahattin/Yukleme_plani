@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/kantar_dagitim_smoke.php — Mal Kabul: brütü gruplara kasaya / palete göre dağıtma seçimi (v730)
+// scripts/kantar_dagitim_smoke.php — Mal Kabul: brütü gruplara kasaya / palete göre dağıtma seçimi (v731)
 //   php scripts/kantar_dagitim_smoke.php      → çıkış kodu 0 = hepsi geçti
 // Kapsam: kantar_grup_dist kuralı (iki seçim, elle brüt, 0 kasa / 0 palet, özel dara) · formdaki hesap (assets/kantar-dagit.js, node) ile BİREBİR eşitlik ·
 // kolon YOKKEN sayfalar çalışır ve kasaya göre sayar · migrate → kaydet / düzenle / detay / rapor / stok aynı seçimi kullanır. Canlı DB'ye dokunmaz.

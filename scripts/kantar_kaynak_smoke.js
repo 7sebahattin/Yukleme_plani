@@ -187,7 +187,7 @@ async function senaryo(browser, srv, vp, etiket, dokunmatik, sira) {
   ok(`[${etiket}] 13960.5 − 4960.25: canlı hesap brütü 9.000,25 kg`, (await p.textContent('#knhBrut')).trim() === '9.000,25 kg', await p.textContent('#knhBrut'));
   await p.fill('#tartim1', ''); await p.fill('#tartim2', '');
 
-  // 2c) v730: brüt kasaya / palete göre — seçince satırlar ve toplam hemen değişir; seçilen sayı yoksa altta söylenir
+  // 2c) v731: brüt kasaya / palete göre — seçince satırlar ve toplam hemen değişir; seçilen sayı yoksa altta söylenir
   await p.fill('#tartim1', '4000'); await p.fill('#tartim2', '0');
   await p.click('#grupToggleBtn'); await p.click('#addGrupBtn'); await bekle(80);
   const G = n => '#grupFormList .grup-form-row:nth-child(' + n + ') ';

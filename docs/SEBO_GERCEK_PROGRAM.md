@@ -191,7 +191,8 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 
 ## İhracat faturası yazma (v726, ajan 1.26.0): yeni fatura ve iptal
 
-- Ekran: Operasyon › İhracat ve Maliyet. Taslakta "SEBO'ya gönder", SEBO faturasında "SEBO'da iptal et". Düzeltme henüz yok.
+- Ekran: Operasyon › İhracat ve Maliyet. Taslakta "SEBO'ya gönder", SEBO faturasında "SEBO'da iptal et".
+- Düzeltme (köprü 1.27.0): faturada "Düzenle" ile açılan taslak "SEBO'ya gönder" denince AYNI SEBO faturasının üzerine yazılır. Başlık, satır ve maliyet satırları yerinde güncellenir (REF'ler aynı kalır), USER_ACT "Degişti". Satır yapısı (stok / ambalaj, maliyet kalemleri) değişemez. SEBO'da arada değişmiş faturaya yazılmaz. Yazılınca düzeltme taslağı silinir.
 - Kapalı gelir: SEBO Gönderim › ayar `ihracat_fatura_oto` (+ düzeltme açık + hedef veritabanı) ve Roller › `ui.sebo.fatura_yaz`. Migrasyon gerekmez (`sebo_duzeltmeler` kuyruğu, modül `ihracat_fatura`).
 - Yazılan: `IHRACATFATURASI` + `IHRACATFATURADETAY` + `IHRACATFATURAMALIYET` + yüklemede `FTR_REF`; belge no `PARAMS IHRACAT_FATURA_NO` (şube). Cari ve günlük satırlarını SEBO tetikleyicileri yazar.
 - İptal: `USER_ACT = 'İptal'`; satır, maliyet ve yükleme bağını SEBO tetikleyicisi siler. Cari ya da tutar SEBO'da değiştiyse iptal yazılmaz.

@@ -17,5 +17,5 @@ if (($argv[2] ?? '') === 'say') {
     exit(0);
 }
 kk_kur(db());
-kantar_alanlari_migrate(db());   // v730: dağıtım seçimi açık (migrate kartına basılmış hâl)
+kantar_alanlari_migrate(db());   // v731: dağıtım seçimi açık (migrate kartına basılmış hâl)
 echo "hazir\n";

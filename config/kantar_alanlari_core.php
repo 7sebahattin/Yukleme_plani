@@ -9,7 +9,7 @@
 //   mustahsil   — müstahsil (Malzeme ve Depo; serbest ad)
 //   bahce       — bahçe (Malzeme ve Depo)
 //   urun_fiyati — ürün fiyatı (₺/kg; DECIMAL(12,2) NULL)
-//   grup_dagitim — Gruplandırma: brüt neye göre bölünür, 'kasa' (varsayılan; eski fişler) | 'palet' (v730; hesap: kantar_grup_dist)
+//   grup_dagitim — Gruplandırma: brüt neye göre bölünür, 'kasa' (varsayılan; eski fişler) | 'palet' (v731; hesap: kantar_grup_dist)
 // Yalnız ekleyici: mevcut veriye dokunmaz, yabancı anahtar YOK.
 // =========================================================
 declare(strict_types=1);
