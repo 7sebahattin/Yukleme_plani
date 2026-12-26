@@ -29,6 +29,17 @@ ok('K/Z = Tutar (TL, KDV dahil) − Maliyet: TL fatura 1000 + KDV 100 − 600 = 
 ok('K/Z döviz: 100 USD × 40 + KDV 0 − 1500 = 2500', im_kz(['dov_kodu' => 'USD', 'dov_kuru' => 40, 'tutar' => 100, 'kdv_tutari' => 0, 'maliyet_tutar' => 1500]) === 2500.0);
 ok('K/Z: döviz faturasında kur yoksa (boş / 1) hesaplanmaz', im_kz(['dov_kodu' => 'USD', 'dov_kuru' => null, 'tutar' => 100, 'maliyet_tutar' => 1]) === null
     && im_kz(['dov_kodu' => 'EUR', 'dov_kuru' => 1, 'tutar' => 100, 'maliyet_tutar' => 1]) === null);
+ok('im_kz_durum: üç durum (kur_yok öncelikli, maliyet_yok, var) ve maliyetsizde im_kz null',
+    im_kz_durum(['dov_kodu' => 'USD', 'dov_kuru' => 1, 'maliyet_tutar' => 0]) === 'kur_yok'
+    && im_kz_durum(['dov_kodu' => 'USD', 'dov_kuru' => null, 'maliyet_tutar' => 500]) === 'kur_yok'
+    && im_kz_durum(['dov_kodu' => 'USD', 'dov_kuru' => 40, 'maliyet_tutar' => 0]) === 'maliyet_yok'
+    && im_kz_durum(['dov_kodu' => 'TL', 'dov_kuru' => 1, 'maliyet_tutar' => null]) === 'maliyet_yok'
+    && im_kz_durum(['dov_kodu' => 'USD', 'dov_kuru' => 40, 'maliyet_tutar' => 500]) === 'var'
+    && im_kz(['dov_kodu' => 'USD', 'dov_kuru' => 40, 'tutar' => 100, 'maliyet_tutar' => 0]) === null);
+ok('im_taslak_toplam: KDV dahil Tutar (TL) ve K/Z', (function (): bool {
+    $tt = im_taslak_toplam(['dov_kuru' => 40, 'tutar' => 1600, 'maliyet_tutar' => 14600], null, 20.0);
+    return $tt['kdv_tl'] === 320.0 && $tt['tl_tutar'] === 64320.0 && $tt['kz'] === 49720.0;
+})());
 ok('adres: boş değerler düşer', im_url() === 'ihracat_maliyet.php' && im_url(['ref' => 5, 'sekme' => null, 'x' => '']) === 'ihracat_maliyet.php?ref=5');
 $sat = [['id' => 1, 'stok_ref' => 5, 'ambalaj_ref' => 7, 'safi' => 1000, 'tutar' => 1100], ['id' => 2, 'stok_ref' => 5, 'ambalaj_ref' => 8, 'safi' => 500, 'tutar' => 600],
     ['id' => 3, 'stok_ref' => 6, 'ambalaj_ref' => 7, 'safi' => 500, 'tutar' => 400]];
@@ -139,6 +150,9 @@ ok('liste: tüm satır tıklanır (row-link + data-href), Belge No bağlantısı
     && str_contains($r['govde'], 'class="row-link') && str_contains($r['govde'], 'K/Z (TL)') && str_contains($r['govde'], 'IF-803'), (string)$r['hata']);
 ok('liste: sekmeler Faturalar / Faturası kesilmemiş yüklemeler / Taslaklar + "Yüklemeden fatura aç"', str_contains($r['govde'], '>Faturalar') && str_contains($r['govde'], 'Faturası kesilmemiş yüklemeler')
     && str_contains($r['govde'], 'sekme=taslaklar') && str_contains($r['govde'], 'Yüklemeden fatura aç'));
+$durumKontrol = sebo_fatura_durum($db);
+ok('A1.6: sekme sayısı iptali saymaz (gecerli=4, aktif=5) ve ipucu gösterir', $durumKontrol['aktif'] === 5 && $durumKontrol['gecerli'] === 4
+    && str_contains($r['govde'], 'title="Tüm tarihler, iptal ve silinen hariç">4<'));
 $r = $sayfa(['get' => ['ref' => '803']]);
 ok('fatura 803: Düzenle formu (islem=duzelt), maliyet kartı, satır dağılım kartı, yükleme bağlantısı, tutarlılık', $r['hata'] === null
     && str_contains($r['govde'], 'name="islem" value="duzelt"') && str_contains($r['govde'], 'name="fatura_ref" value="803"') && str_contains($r['govde'], 'id="im-maliyet"')
@@ -152,6 +166,81 @@ ok('düzeltme editörü: rozet, SEBO\'daki fatura bağlantısı, yeniden hesapla
     && str_contains($r['govde'], 'ihracat_maliyet.php?ref=800') && !str_contains($r['govde'], 'Yüklemeden yeniden hesapla') && str_contains($r['govde'], '>Kaydet<'), (string)$r['hata']);
 $r = $sayfa(['get' => ['sekme' => 'taslaklar']]);
 ok('Taslaklar: düzeltme taslağı satırı tıklanır', str_contains($r['govde'], 'data-href="ihracat_maliyet.php?taslak=' . $tid . '"'));
+
+echo "\n=== 4b. Aşama 1: Sayılar (A1.1–A1.7) ===\n";
+require_once $ROOT . '/config/sebo_fatura_yaz.php';
+// A1.1 + A1.2: maliyetsiz (805), kursuz + maliyetli (806), hem kursuz hem maliyetsiz (807)
+$fA1 = $db->prepare("INSERT INTO sebo_ihracat_faturalari (sebo_ref, tarih, belge_no, cari_ref, dov_ref, dov_kodu, dov_kuru, tutar, maliyet_tutar, kdv_orani, kdv_tutari, safi, net, iptal, silindi, ozet_hash, tam_kimlik, ilk_gorulme, son_gorulme, degisme)
+    VALUES (?, ?, ?, 90, 2, ?, ?, ?, ?, ?, ?, 1000, 1000, 0, 0, 'x', '', ?, ?, ?)");
+$fA1->execute([805, $bugun, 805, 'USD', 40, 1000, 0, 0, 0, $simdi, $simdi, $simdi]);          // maliyeti yok (TL 40.000)
+$fd->execute([8051, 805, 1, 5, 100, 1000, 1000, 1.0, 1000, 700]);
+$fA1->execute([806, $bugun, 806, 'RUB', 1, 50000, 14600, 0, 0, $simdi, $simdi, $simdi]);      // kuru yok, maliyeti 14.600
+$fA1->execute([807, $bugun, 807, 'RUB', 1, 20000, 0, 0, 0, $simdi, $simdi, $simdi]);          // hem kuru yok hem maliyeti yok (yalnız kur_yok grubunda)
+$la1 = sebo_fatura_liste($db, sebo_fatura_suzgec([]));
+$ta1 = $la1['toplam'];
+ok('A1.2 dört denklem (normal + maliyetsiz + kursuz + hem kursuz hem maliyetsiz)',
+    $ta1['kz'] === round($ta1['kz_tutar'] - $ta1['kz_maliyet'], 2)
+    && $ta1['tl_tutar'] === round($ta1['kz_tutar'] + $ta1['maliyetsiz_tutar'], 2)
+    && $ta1['maliyet'] === round($ta1['kz_maliyet'] + $ta1['kur_yok_maliyet'], 2)
+    && $ta1['fatura'] === $ta1['kz_fatura'] + $ta1['maliyetsiz'] + $ta1['kur_yok']
+    && $ta1['kz_fatura'] === 4 && $ta1['maliyetsiz'] === 1 && $ta1['kur_yok'] === 2
+    && $ta1['maliyetsiz_tutar'] === 40000.0 && $ta1['kur_yok_maliyet'] === 14600.0, json_encode($ta1));
+$rListA1 = $sayfa([]);
+ok('A1.1+A1.2 ekran: maliyetsiz fatura listede "maliyet yok", Maliyet kartı kz_maliyet, K/Z açıklama satırı ve Maliyeti yok bağlantısı',
+    str_contains($rListA1['govde'], '>maliyet yok<')
+    && str_contains($rListA1['govde'], 'K/Z hesabı: ')
+    && str_contains($rListA1['govde'], '1 faturanın maliyeti yok</a> (tutarı 40.000,00)')
+    && str_contains($rListA1['govde'], '2 faturanın kuru yok (maliyeti 14.600,00)')
+    && str_contains($rListA1['govde'], 'maliyetsiz=1')
+    && str_contains($rListA1['govde'], '<span>Maliyet (TL)</span><b>54.300,00</b>'), (string)$rListA1['hata']);
+$rDet805 = $sayfa(['get' => ['ref' => '805']]);
+ok('A1.1 fatura içi: maliyetsiz faturada Maliyet, K/Z ve Satırlar "maliyet yok" gösterir (yeşil kâr yok)',
+    str_contains($rDet805['govde'], '>maliyet yok<') && !str_contains($rDet805['govde'], 'im-arti') && !str_contains($rDet805['govde'], 'data-im-dagilim>'));
+$rNoMal = $sayfa(['admin' => false, 'perms' => ['muhasebe.sebo_ihracat_faturalari.read']]);
+ok('A1.2 yetki: maliyet yetkisi olmayan K/Z açıklama satırını görmez, yalnız kursuz notunu görür',
+    !str_contains($rNoMal['govde'], 'K/Z hesabı:') && !str_contains($rNoMal['govde'], 'Hesap dışı:') && !str_contains($rNoMal['govde'], 'maliyet yok')
+    && str_contains($rNoMal['govde'], 'Kuru girilmemiş 2 döviz faturası'));
+$rBelgeA1 = $sayfa(['get' => ['belge' => '805']]);
+ok('A1.7: Belge No ile aramada tarih aralığı uygulanmadı uyarısı görünür', str_contains($rBelgeA1['govde'], 'Belge No ile aranıyor, tarih aralığı uygulanmadı.'));
+// A1.3: KDV'nin üç kaynağı ('fatura'=%20, 'son'=%10, 'yok'=%0) + liste ile editör K/Z eşitliği + A1.5 eksik fiyat
+$db->exec('UPDATE sebo_ihracat_faturalari SET kdv_orani = 20, kdv_tutari = 320 WHERE sebo_ref = 800');
+$db->exec('UPDATE sebo_ihracat_faturalari SET kdv_orani = 10, kdv_tutari = 2000 WHERE sebo_ref = 807');
+$onb = [];
+$kFatura = im_taslak_kdv($db, ['sebo_ref' => 800, 'cari_ref' => 90], $onb);
+$kSon = im_taslak_kdv($db, ['sebo_ref' => 0, 'cari_ref' => 90], $onb);
+$kYok = im_taslak_kdv($db, ['sebo_ref' => 0, 'cari_ref' => 99999], $onb);
+ok('A1.3 KDV üç kaynak: fatura (%20), son (%10), yok (%0); sfy_kdv_orani() ile aynı ve önbellekli',
+    $kFatura === ['oran' => 20.0, 'kaynak' => 'fatura'] && $kSon === ['oran' => 10.0, 'kaynak' => 'son'] && $kYok === ['oran' => 0.0, 'kaynak' => 'yok']
+    && (int)$kFatura['oran'] === sfy_kdv_orani($db, ['sebo_ref' => 800, 'cari_ref' => 90])
+    && (int)$kSon['oran'] === sfy_kdv_orani($db, ['sebo_ref' => 0, 'cari_ref' => 90])
+    && (int)$kYok['oran'] === sfy_kdv_orani($db, ['sebo_ref' => 0, 'cari_ref' => 99999])
+    && isset($onb[90], $onb[99999]), json_encode([$kFatura, $kSon, $kYok]));
+// Taslak $tid (fatura 800 düzeltmesi: tutar 1600, kur 40, KDV %20 → 320, TL 64.320 − maliyet 14.600 = 49.720,00)
+// Eksik maliyet fiyatı satırı işareti (A1.5): 1 maliyet kalemini 'yok' yapıp editör ve listede doğrula
+$ilkMalId = (int)$tek('SELECT id FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ? ORDER BY id LIMIT 1', [$tid]);
+$db->prepare("UPDATE sebo_fatura_taslak_maliyetleri SET fiyat_kaynak = 'yok' WHERE id = ?")->execute([$ilkMalId]);
+$rTasList = $sayfa(['get' => ['sekme' => 'taslaklar']]);
+$rTasDet = $sayfa(['get' => ['taslak' => (string)$tid]]);
+ok('A1.3+A1.5: taslak listesi ile taslak içi K/Z aynı (49.720,00), eski dipnotlar kalktı, eksik fiyat rozeti ve satır işareti var',
+    str_contains($rTasList['govde'], '49.720,00') && str_contains($rTasDet['govde'], '49.720,00')
+    && str_contains($rTasDet['govde'], 'data-kdv="20"') && str_contains($rTasDet['govde'], '>KDV %20<')
+    && !str_contains($rTasList['govde'], "KDV'siz gösterilir") && !str_contains($rTasDet['govde'], 'fatura kesilince belli olur')
+    && str_contains($rTasList['govde'], '>eksik fiyat<')
+    && str_contains($rTasDet['govde'], 'im-eksik-satir') && str_contains($rTasDet['govde'], 'fiyat girilmedi')
+    && str_contains($rTasDet['govde'], '#im-maliyet-' . $ilkMalId) && str_contains($rTasDet['govde'], 'eksik fiyat var'));
+// Yeni taslakta KDV yazıları: 'son' (%10 tahmini) ve 'yok' (%0 daha önce fatura yok)
+$db->prepare('UPDATE sebo_fatura_taslaklari SET sebo_ref = NULL WHERE id = ?')->execute([$tid]);
+$rTasSon = $sayfa(['get' => ['taslak' => (string)$tid]]);
+$db->prepare('UPDATE sebo_fatura_taslaklari SET cari_ref = 99999 WHERE id = ?')->execute([$tid]);
+$rTasYok = $sayfa(['get' => ['taslak' => (string)$tid]]);
+ok('A1.3 yeni taslak KDV etiketleri: son faturadan (tahmini) ve fatura yok',
+    str_contains($rTasSon['govde'], 'KDV %10 (tahmini, son faturadan)') && str_contains($rTasSon['govde'], 'data-kdv="10"')
+    && str_contains($rTasYok['govde'], 'KDV %0 (bu cariye daha önce fatura yok)') && str_contains($rTasYok['govde'], 'data-kdv="0"'));
+$db->prepare('UPDATE sebo_fatura_taslaklari SET sebo_ref = 800, cari_ref = 90 WHERE id = ?')->execute([$tid]);
+$db->prepare("UPDATE sebo_fatura_taslak_maliyetleri SET fiyat_kaynak = 'sebo' WHERE id = ?")->execute([$ilkMalId]);
+$db->exec('UPDATE sebo_ihracat_faturalari SET kdv_orani = 0, kdv_tutari = 0 WHERE sebo_ref = 800');
+$db->exec('DELETE FROM sebo_ihracat_fatura_detaylari WHERE belge_ref IN (805, 806, 807)');
+$db->exec('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref IN (805, 806, 807)');
 
 echo "\n=== 5. Yetki ===\n";
 ok('izinsiz kullanıcı: sayfa KAPALI', $yasak($sayfa(['admin' => false, 'perms' => ['records.read', 'muhasebe.fatura.read', 'muhasebe.satis_faturalari.read']])));

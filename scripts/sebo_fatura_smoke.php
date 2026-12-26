@@ -216,6 +216,12 @@ ok('liste: döviz tutarı para birimine göre AYRI (TL / ECU)', array_column($l[
 ok('liste: belge no / fatura no / takip no / cari süzgeci', sebo_fatura_liste($db, sebo_fatura_suzgec(['belge' => '513']))['adet_baslik'] === 1
     && sebo_fatura_liste($db, sebo_fatura_suzgec(['takip' => '61-286']))['adet_baslik'] === 4 && sebo_fatura_liste($db, sebo_fatura_suzgec(['takip' => 'YOK1']))['adet_baslik'] === 0
     && sebo_fatura_liste($db, sebo_fatura_suzgec(['cari' => 'ÖRNEK İHRACAT']))['adet_baslik'] === 4 && sebo_fatura_liste($db, sebo_fatura_suzgec(['fatura' => '5']))['adet_baslik'] === 0);
+// A1.7: Belge No ile Fatura No birlikte uygulanır (biri diğerini ezmez)
+$db->exec('UPDATE sebo_ihracat_faturalari SET fatura_no = 7788 WHERE sebo_ref = 605');
+ok('A1.7 liste: belge no ve fatura no birlikte uygulanır',
+    sebo_fatura_liste($db, sebo_fatura_suzgec(['belge' => '513', 'fatura' => '7788']))['adet_baslik'] === 1
+    && sebo_fatura_liste($db, sebo_fatura_suzgec(['belge' => '513', 'fatura' => '9999']))['adet_baslik'] === 0);
+$db->exec('UPDATE sebo_ihracat_faturalari SET fatura_no = 0 WHERE sebo_ref = 605');
 
 // Kursuz döviz faturası (SEBO boş kuru 1 yazar; gerçek kopyada RUB faturalarının hepsi): TL toplamına GİRMEZ, sayısı bildirilir.
 ok('kur yok: döviz + kur 1/0/boş → kursuz; TL ya da gerçek kur → değil', sebo_fatura_kur_yok(['dov_kodu' => 'RUB', 'dov_kuru' => '1.0000'])
@@ -229,7 +235,10 @@ $lk = sebo_fatura_liste($db, sebo_fatura_suzgec([]));
 ok('liste: kursuz RUB faturası TL tutara girmez, kur_yok = 1; döviz tablosunda RUB ayrı', abs($lk['toplam']['tl_tutar'] - $l['toplam']['tl_tutar']) < 0.01
     && $lk['toplam']['kur_yok'] === 1 && in_array('RUB', array_column($lk['doviz'], 'dov_kodu'), true), json_encode($lk['toplam']));
 $rk = cari_t_istek(['admin' => true, 'dosya' => 'ihracat_maliyet.php']);
-ok('ekran (v711: İhracat ve Maliyet): kursuz satırda "kur yok" rozeti + toplam notu', str_contains($rk['govde'], 'kur yok') && str_contains($rk['govde'], 'uru girilmemiş 1 döviz faturası'), (string)$rk['hata']);
+$rkNoMal = cari_t_istek(['admin' => false, 'perms' => ['muhasebe.sebo_ihracat_faturalari.read'], 'dosya' => 'ihracat_maliyet.php']);
+ok('ekran (İhracat ve Maliyet): kursuz satırda "kur yok" rozeti + A1.2 hesap dışı notu (maliyetsiz rolde eski kursuz notu)',
+    str_contains($rk['govde'], 'kur yok') && str_contains($rk['govde'], '1 faturanın kuru yok')
+    && str_contains($rkNoMal['govde'], 'Kuru girilmemiş 1 döviz faturası') && !str_contains($rkNoMal['govde'], 'K/Z hesabı:'), (string)$rk['hata']);
 $db->exec('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref = 9901');
 ok('KDV oranı ondalıkla gösterilir (0,5 · 18 · 18,5)', sebo_fatura_oran('0.5') === '0,5' && sebo_fatura_oran('18.0000') === '18' && sebo_fatura_oran('18.5') === '18,5');
 ok('cari / takip süzgecinde % ve _ joker DEĞİL', sebo_fatura_liste($db, sebo_fatura_suzgec(['takip' => '%']))['adet_baslik'] === 0
