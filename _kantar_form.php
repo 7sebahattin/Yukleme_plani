@@ -83,7 +83,7 @@ if ($fis_id > 0) {
 } elseif (!empty($_POST['kp_rows']) && is_array($_POST['kp_rows'])) {
     foreach ($_POST['kp_rows'] as $row) {
         $t = in_array($row['tip'] ?? '', ['kasa', 'palet']) ? $row['tip'] : 'kasa';
-        $_kp_rows[] = ['tip' => $t, 'cinsi' => trim((string)($row['cinsi'] ?? '')), 'sayisi' => (int)($row['sayisi'] ?? 0), 'birim_dara_kg' => (isset($row['birim_dara_kg']) && trim((string)$row['birim_dara_kg']) !== '') ? num($row['birim_dara_kg']) : null];
+        $_kp_rows[] = ['tip' => $t, 'cinsi' => trim((string)($row['cinsi'] ?? '')), 'sayisi' => (int)($row['sayisi'] ?? 0), 'birim_dara_kg' => (isset($row['birim_dara_kg']) && trim((string)$row['birim_dara_kg']) !== '') ? kantar_num($row['birim_dara_kg']) : null];
     }
 }
 
@@ -473,23 +473,19 @@ if (!function_exists('kf_datalist')) {
 (function () {
 
 /* ─── Yardımcılar ─── */
+/* Sunucudaki kantar_num() (config/kantar_kaynak.php) ile BİREBİR aynı kural — biri değişirse diğeri de değişir */
 function parseNum(s) {
     if (s == null || s === '') return 0;
+    if (typeof s === 'number') return isFinite(s) ? s : 0;   // kayıttan gelen değer: 1.125 binlik sanılmasın
     s = String(s).trim().replace(/[\s ]/g, '');
     if (!s) return 0;
     if (s.indexOf(',') >= 0) {
         // Turkish: comma = decimal separator, dots are thousands
         s = s.replace(/\./g, '').replace(',', '.');
     } else if (s.indexOf('.') >= 0) {
-        var pts = s.split('.');
-        if (pts.length > 2) {
-            // Multiple dots → all thousands separators
-            s = s.replace(/\./g, '');
-        } else if (pts[1] && pts[1].length === 3) {
-            // Single dot + exactly 3 digits → thousands separator ("13.960" → 13960)
-            s = s.replace('.', '');
-        }
-        // else: decimal dot ("0.48", "13960.5") → leave as-is
+        // Birden çok nokta ya da tek nokta + tam 3 hane → binlik ("13.960" → 13960)
+        if (s.split('.').length > 2 || /^[+-]?[1-9]\d*\.\d{3}$/.test(s)) s = s.replace(/\./g, '');
+        // değilse ondalık nokta ("0.48", "0.480", "13960.5") → olduğu gibi
     }
     var n = parseFloat(s);
     return isNaN(n) ? 0 : n;

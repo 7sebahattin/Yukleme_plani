@@ -91,6 +91,17 @@ const ustte = p => p.evaluate(() => {
 });
 const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
+// v727: formdaki parseNum() ile sunucudaki kantar_num() aynı sonucu verir
+function sayiEsligi() {
+  const kaynak = fs.readFileSync(path.join(ROOT, '_kantar_form.php'), 'utf8'), a = kaynak.indexOf('function parseNum(s)'), b = kaynak.indexOf('\n}\n', a);
+  const parseNum = new Function(kaynak.slice(a, b + 3) + 'return parseNum;')();
+  const g = ['13960.5', '13960,5', '13.960,5', '13.960', '1.234.567', '13960', '0.480', '0.48', '0,48', '.480', '00.480', '1.8', '1.250', '1,250', '1.2345', '-1.250', '+1.250', '1,2,3', '1.', '1.000.5', '12 kg', 'abc', '', ' 13 960.5 ', '13\u00a0960,5', null, 5, 1.125, 13960.125];
+  const php = JSON.parse(execFileSync('php', ['-r', 'require $argv[1]; echo json_encode(array_map("kantar_num", json_decode($argv[2], true)), JSON_PRESERVE_ZERO_FRACTION);', path.join(ROOT, 'config/kantar_kaynak.php'), JSON.stringify(g)], { cwd: ROOT }).toString());
+  const fark = g.map((v, i) => [v, parseNum(v), php[i]]).filter(x => x[1] !== x[2]);
+  ok('form parseNum() === sunucu kantar_num() (' + g.length + ' yazım)', !fark.length, JSON.stringify(fark));
+  ok('kayıttan gelen 1.125 binlik sanılmaz; "0.480" = 0,48', parseNum(1.125) === 1.125 && parseNum('0.480') === 0.48 && parseNum('13.960') === 13960);
+}
+
 async function senaryo(browser, srv, vp, etiket, dokunmatik, sira) {
   const ctx = await browser.newContext({ viewport: vp, locale: 'tr-TR', serviceWorkers: 'block', deviceScaleFactor: 1, hasTouch: !!dokunmatik, isMobile: !!dokunmatik });
   const p = await ctx.newPage();
@@ -171,6 +182,11 @@ async function senaryo(browser, srv, vp, etiket, dokunmatik, sira) {
   await p.keyboard.press('Escape'); await bekle(100);
   ok(`[${etiket}] açık listede Esc yalnız listeyi kapatır (Mal Kabul penceresi açık kalır)`, (await listeMetinleri(p, K2)) === null && await p.evaluate(() => !document.getElementById('mkWin').hidden));
 
+  // 2b) v727: noktalı ondalık — ekrandaki net ile sunucunun okuduğu aynı
+  await p.fill('#tartim1', '13960.5'); await p.fill('#tartim2', '4960.25'); await bekle(80);
+  ok(`[${etiket}] 13960.5 − 4960.25: canlı hesap brütü 9.000,25 kg`, (await p.textContent('#knhBrut')).trim() === '9.000,25 kg', await p.textContent('#knhBrut'));
+  await p.fill('#tartim1', ''); await p.fill('#tartim2', '');
+
   // 3) Düzen: yatay taşma yok; mobilde form girdileri 16px
   ok(`[${etiket}] yatay taşma yok (Mal Kabul penceresi açıkken)`, (await tasma(p)) <= 0 && await p.evaluate(() => !document.getElementById('mkWin').hidden), String(await tasma(p)));
   if (vp.width < 768) {
@@ -183,6 +199,7 @@ async function senaryo(browser, srv, vp, etiket, dokunmatik, sira) {
 }
 
 (async () => {
+  sayiEsligi();
   execFileSync('php', [path.join(__dirname, 'kantar_kaynak_e2e_setup.php'), DB], { cwd: ROOT, stdio: 'pipe' });
   const srv = await sunucu();
   const browser = await pw.chromium.launch();

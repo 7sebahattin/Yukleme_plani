@@ -121,6 +121,46 @@ $pe2 = kk_istek(['dosya' => 'kantar_edit.php', 'get' => ['id' => (string)$id0], 
 $pe3 = kk_istek(['dosya' => 'kantar_edit.php', 'get' => ['id' => (string)$id0], 'post' => ['id' => (string)$id0, 'depo' => 'Başka Serbest Depo'] + $post, 'server' => ['REQUEST_METHOD' => 'POST']]);
 ok('düzenleme: kayıtlı eski depo korunur; yeni serbest depo reddedilir', in_array('Location: kantar_view.php?id=' . $id0, $pe2['basliklar'], true) && str_contains($pe3['govde'], 'Depo listeden') && say('kantar_fisleri', "id = ? AND depo = 'ESKİ SERBEST DEPO'", [$id0]) === 1, json_encode([$pe2['basliklar'], $pe2['hata'], $pe3['hata']], JSON_UNESCAPED_UNICODE));
 
+echo "\n=== 6b. Sayı yazımı: ekranda görünen net = kaydedilen net (v727) ===\n";
+foreach ([['13960.5', 13960.5], ['13960,5', 13960.5], ['13.960,5', 13960.5], ['13.960', 13960.0], ['1.234.567', 1234567.0], ['13960', 13960.0], ['0.480', 0.48], ['0,48', 0.48], ['1.8', 1.8], ['1.25', 1.25],
+          [' 13 960.5 ', 13960.5], ["13\u{00A0}960,5", 13960.5], ['', 0.0], [null, 0.0], ['abc', 0.0], ['12,5 kg', 12.5], [13960.125, 13960.125], [5, 5.0], [[], 0.0], ['1e999', 0.0]] as [$_g, $_b]) {
+    ok('kantar_num(' . json_encode($_g, JSON_PARTIAL_OUTPUT_ON_ERROR) . ") = $_b", kantar_num($_g) === $_b, var_export(kantar_num($_g), true));
+}
+$noktali = ['tartim1' => '13960.5', 'tartim2' => '4960.25',
+    'kp_rows' => [['tip' => 'kasa', 'cinsi' => 'Noktalı Kasa', 'sayisi' => '10', 'birim_dara_kg' => '1.8'], ['tip' => 'palet', 'cinsi' => 'Noktalı Palet', 'sayisi' => '1', 'birim_dara_kg' => '24.5']],
+    'gruplar' => [['grup_adi' => 'Noktalı Grup', 'palet_sayisi' => '1', 'kasa_adedi' => '1.200', 'kasa_dara_kg' => '0.480', 'palet_dara_kg' => '24.5', 'brut_kg' => '900.5']]];
+$oku = static function (int $id) use ($db): array {
+    $f = $db->query("SELECT tartim1, tartim2, net_kg, kasa_dara_total, palet_dara_total FROM kantar_fisleri WHERE id = $id")->fetch() ?: [];
+    $g = $db->query("SELECT kasa_adedi, kasa_dara_kg, palet_dara_kg, brut_kg FROM kantar_gruplar WHERE fis_id = $id")->fetch() ?: [];
+    return array_map('floatval', array_values($f + $g));
+};
+$bekle = [13960.5, 4960.25, 9000.25, 18.0, 24.5, 1200.0, 0.48, 24.5, 900.5];
+$rn = kk_istek(['dosya' => 'kantar_create.php', 'post' => $noktali + $post, 'server' => ['REQUEST_METHOD' => 'POST'] + $JSON]);
+$idN = (int)(json_decode((string)preg_replace('/^.*?(\{"ok".*)$/s', '$1', $rn['govde']), true)['id'] ?? 0);
+ok('kantar_create: noktalı ondalık 10 kat büyümez (13960.5 → 13960,5; dara 1.8; grup 0.480 / 1.200 kasa)', $idN > 0 && $oku($idN) === $bekle, json_encode($oku($idN)) . (string)$rn['hata']);
+$pn = kk_istek(['dosya' => 'kantar_edit.php', 'get' => ['id' => (string)$id0], 'post' => ['id' => (string)$id0, 'depo' => 'ESKİ SERBEST DEPO'] + $noktali + $post, 'server' => ['REQUEST_METHOD' => 'POST']]);
+ok('kantar_edit: aynı kural', in_array('Location: kantar_view.php?id=' . $id0, $pn['basliklar'], true) && $oku($id0) === $bekle, json_encode($oku($id0)) . (string)$pn['hata']);
+$ph = kk_istek(['dosya' => 'kantar_edit.php', 'get' => ['id' => (string)$id0], 'post' => ['id' => (string)$id0, 'firma_adi' => '', 'tartim1' => '13.960', 'tartim2' => '100.5', 'depo' => 'ESKİ SERBEST DEPO'] + $post, 'server' => ['REQUEST_METHOD' => 'POST']]);
+ok('kantar_edit: başka alan hatalıysa form tartımı aynı değerle geri çizer (13.960 → 13960, 13,96 değil)', str_contains($ph['govde'], 'Firma adı zorunludur') && preg_match('/name="tartim1"[^>]*value="13960"/s', $ph['govde']) === 1 && preg_match('/name="tartim2"[^>]*value="100,5"/s', $ph['govde']) === 1, (string)$ph['hata']);
+
+echo "\n=== 6c. Düzenleme yarıda kalırsa hiçbir şey değişmez (v727) ===\n";
+$resim = static fn(int $id): string => (string)json_encode([$db->query("SELECT * FROM kantar_fisleri WHERE id = $id")->fetchAll(), $db->query("SELECT * FROM kantar_kasa_palet_satir WHERE fis_id = $id ORDER BY id")->fetchAll(), $db->query("SELECT * FROM kantar_gruplar WHERE fis_id = $id ORDER BY id")->fetchAll()]);
+$duzenle = static fn(array $ek): array => kk_istek(['dosya' => 'kantar_edit.php', 'get' => ['id' => (string)$id0], 'post' => $ek + ['id' => (string)$id0, 'depo' => 'ESKİ SERBEST DEPO', 'firma_adi' => 'Yarım Firma', 'tartim1' => '7777'] + $post, 'server' => ['REQUEST_METHOD' => 'POST']]);
+foreach (['kantar_kasa_palet_satir' => 'kasa/palet satırı', 'kantar_gruplar' => 'grup satırı'] as $_t => $_ad) {
+    $once = $resim($id0);
+    $db->exec("CREATE TRIGGER t_hata BEFORE INSERT ON $_t BEGIN SELECT RAISE(ABORT, 'GIZLI_DB_HATASI'); END");
+    $py = $duzenle([]);
+    $db->exec('DROP TRIGGER t_hata');
+    ok("$_ad yazılamazsa: fiş, satırlar ve gruplar eskisi gibi", $resim($id0) === $once && $once !== '[[],[],[]]' && substr_count($once, 'NOKTALI') >= 3, $resim($id0));
+    ok("$_ad yazılamazsa: anlaşılır mesaj, ham veritabanı hatası ekranda yok", str_contains($py['govde'], 'kayıtlı bilgiler değişmedi') && !str_contains($py['govde'], 'GIZLI_DB_HATASI</div>') && !str_contains($py['govde'], 'Güncelleme hatası') && !str_contains($py['govde'], 'zaten kayıtlı'), (string)$py['hata']);
+}
+$db->exec('CREATE UNIQUE INDEX uq_t_fis_no ON kantar_fisleri (fis_no)');
+$once = $resim($id0);
+$pd = $duzenle(['fis_no' => '900']);
+ok('başka fişin numarası yazılırsa: "zaten kayıtlı" denir, hiçbir şey değişmez', str_contains($pd['govde'], 'Bu fiş numarası zaten kayıtlı: 900') && $resim($id0) === $once, (string)$pd['hata']);
+$db->exec('DROP INDEX uq_t_fis_no');
+ok('hata sonrası normal kayıt yine çalışır', in_array('Location: kantar_view.php?id=' . $id0, $duzenle([])['basliklar'], true) && say('kantar_fisleri', "id = ? AND firma_adi = 'YARIM FİRMA' AND tartim1 = 7777", [$id0]) === 1);
+
 echo "\n=== 7. Stok ek şeması YOKKEN (kasa/palet boş + yönetici notu; dara elle) ===\n";
 $ESKI_DB = sys_get_temp_dir() . '/kantar_kaynak_eski_' . getmypid() . '.sqlite';
 @unlink($ESKI_DB);
@@ -159,6 +199,7 @@ foreach (['kantar.php', 'kantar_create.php', 'kantar_edit.php'] as $fd) {
 }
 foreach (['kantar_create.php', 'kantar_edit.php'] as $fd) {
     $k = (string)file_get_contents($ROOT . '/' . $fd);
+    ok("$fd: sayılar kantar_num ile okunur (genel num() noktalı ondalığı 10 kat büyütür)", str_contains($k, 'kantar_num(') && !preg_match('/(?<![\w])num\(/', $k));
     ok("$fd: kasa/palet listesi kantar_ambalaj_listesi + depo kantar_depo_hatasi", str_contains($k, "kantar_ambalaj_listesi(db(), 'kasa')") && str_contains($k, "kantar_ambalaj_listesi(db(), 'palet')") && str_contains($k, 'kantar_depo_hatasi('));
 }
 $kk = (string)file_get_contents($ROOT . '/config/kantar_kaynak.php');
