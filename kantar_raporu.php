@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/xlsx_export.php';
+require_once __DIR__ . '/config/kantar_alanlari_core.php';
 $auth_user = require_login();
 require_perm('kantar.read');
 
@@ -57,6 +58,7 @@ if ($f_depo      !== '') { $where[] = "kf.depo = ?";         $params[] = $f_depo
 if ($_ds_kfr !== '') { $where[] = $_ds_kfr; $params = array_merge($params, $_ds_kfr_v); }
 $where_sql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
+$_secim_sql = in_array('grup_dagitim', kantar_alanlari_mevcut($pdo), true) ? ', kf.grup_dagitim' : '';   // kolon yoksa kasaya göre
 $st = $pdo->prepare("
     SELECT kf.id, kf.fis_no, kf.giris_tarih, kf.cikis_tarih,
            kf.plaka, kf.firma_adi, kf.operator_adi, kf.malin_cinsi, kf.geldigi_yer,
@@ -65,7 +67,7 @@ $st = $pdo->prepare("
            kf.tartim1, kf.tartim2,
            kf.kasa_dara, kf.palet_dara,
            kf.kasa_dara_total, kf.palet_dara_total,
-           kf.created_at
+           kf.created_at$_secim_sql
     FROM kantar_fisleri kf
     $where_sql
     ORDER BY kf.giris_tarih DESC, kf.id DESC
@@ -187,7 +189,7 @@ foreach ($fisleri as $fis) {
                                 'brut_kg'=>$c['brut'],'dara_kg'=>$c['dara'],'net_kg'=>$c['net'],'is_manual'=>false]]];
     } else {
         $toplam_grup_fis++;
-        $dist        = kantar_grup_dist($gruplar, $c['brut'], $c['eff_kdu'], $c['eff_pdu']);
+        $dist        = kantar_grup_dist($gruplar, $c['brut'], $c['eff_kdu'], $c['eff_pdu'], kantar_dagitim($fis));
         $rapor_sapma = abs(array_sum(array_column($dist, 'net_kg')) - $c['net']);
         if ($f_firma !== '')
             $dist = array_values(array_filter($dist, fn($d) => $d['firma'] === $f_firma));

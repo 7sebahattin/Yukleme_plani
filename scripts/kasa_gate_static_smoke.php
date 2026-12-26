@@ -79,11 +79,11 @@ foreach ($yazFn as $fn) { $p = $pos($k, $fn); if ($p >= 0) $ilkYaz = min($ilkYaz
 ok('csrf_check, ilk kasa_ yazma çağrısından ÖNCE', $pCsrf > 0 && $pCsrf < $ilkYaz);
 preg_match_all("/case '([a-z_]+)':(.*?)(?=case '|default:)/s", $k, $cm, PREG_SET_ORDER);
 $isl = array_map(fn($m) => $m[1], $cm);
-ok('işlem dalları (9, bu sırayla): kart_kaydet · kart_durum · kart_sil · tanim_kaydet · tanim_durum · tanim_sil · hareket_ekle · virman_ekle · hareket_iptal',
-    $isl === ['kart_kaydet', 'kart_durum', 'kart_sil', 'tanim_kaydet', 'tanim_durum', 'tanim_sil', 'hareket_ekle', 'virman_ekle', 'hareket_iptal'], json_encode($isl));
-$yetki = ['kart_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'kart_durum' => "'edit'", 'kart_sil' => "'delete'", 'tanim_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'tanim_durum' => "'edit'", 'tanim_sil' => "'delete'", 'hareket_ekle' => "'create'", 'virman_ekle' => "'create'", 'hareket_iptal' => "'delete'"];  // v550: tam argüman metni (edit/create/delete)
+ok('işlem dalları (10, bu sırayla): kart_kaydet · kart_durum · kart_sil · tanim_kaydet · tanim_durum · tanim_sil · hareket_ekle · hareket_duzelt · virman_ekle · hareket_iptal',
+    $isl === ['kart_kaydet', 'kart_durum', 'kart_sil', 'tanim_kaydet', 'tanim_durum', 'tanim_sil', 'hareket_ekle', 'hareket_duzelt', 'virman_ekle', 'hareket_iptal'], json_encode($isl));
+$yetki = ['kart_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'kart_durum' => "'edit'", 'kart_sil' => "'delete'", 'tanim_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'tanim_durum' => "'edit'", 'tanim_sil' => "'delete'", 'hareket_ekle' => "'create'", 'hareket_duzelt' => "'create'", 'virman_ekle' => "'create'", 'hareket_iptal' => "'delete'"];  // v550: tam argüman metni (edit/create/delete)
 $cagri = ['kart_kaydet' => 'kasa_kart_kaydet(', 'kart_durum' => 'kasa_kart_durum(', 'kart_sil' => 'kasa_kart_sil(', 'tanim_kaydet' => 'kasa_tanim_kaydet(', 'tanim_durum' => 'kasa_tanim_durum(', 'tanim_sil' => 'kasa_tanim_sil(',
-    'hareket_ekle' => 'kasa_hareket_ekle(', 'virman_ekle' => 'kasa_virman_ekle(', 'hareket_iptal' => 'kasa_hareket_iptal('];
+    'hareket_ekle' => 'kasa_hareket_ekle(', 'hareket_duzelt' => 'sebo_sg_kasa_duzelt(', 'virman_ekle' => 'kasa_virman_ekle(', 'hareket_iptal' => 'kasa_hareket_iptal('];
 foreach ($cm as $m) {
     $y = $yetki[$m[1]] ?? '?';
     ok("dal $m[1]: kasa_kapi($y) İLK ifade; tek kasa_kapi; yalnız kasa_ fonksiyonu (cari_ çağrısı YOK); kasa_cevap", (bool)preg_match("/^\\s*kasa_kapi\\(" . preg_quote($y, '/') . "\\);/", $m[2]) && substr_count($m[2], 'kasa_kapi(') === 1
@@ -133,8 +133,9 @@ ok('core: para kuruş TAM SAYI — bakiye fonksiyonları cari_kurus ile (float t
 
 echo "\n=== 5. Zorunlu imzalar ve yazma sırası ===\n";
 foreach ([
-    'function kasa_hareket_ekle(PDO $pdo, array $g, int $uid, ?array $kaynak = null): array',
-    'function kasa_virman_ekle(PDO $pdo, array $g, int $uid): array',
+    'function kasa_hareket_ekle(PDO $pdo, array $g, int $uid, ?array $kaynak = null, ?string $eskiNo = null): array',
+    'function kasa_virman_ekle(PDO $pdo, array $g, int $uid, ?string $eskiNo = null): array',
+    'function kasa_hareket_duzelt(PDO $pdo, int $id, array $g, int $uid, ?callable $ek = null): array',
     'function kasa_hareket_iptal(PDO $pdo, int $id, string $neden, int $uid): array',
     'function kasa_kaynakli_iptal(PDO $pdo, string $modul, int $kaynakId, string $neden, int $uid): array',
     'function kasa_bakiye(PDO $pdo, int $kasaId, ?string $bitis = null): int',

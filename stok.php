@@ -6,10 +6,16 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/xlsx_export.php';
+require_once __DIR__ . '/config/kantar_alanlari_core.php';
 $auth_user = require_login();
 require_perm('stok.read');
 
 $pdo = db();
+
+// Gruplandırılmış mal kabul fişi: grubun net payı (fişteki kasaya / palete göre seçimiyle; seçim kolonu yoksa kasaya göre)
+$_secim_var    = in_array('grup_dagitim', kantar_alanlari_mevcut($pdo), true);
+$grup_net_sql  = kantar_stok_grup_net_sql('kf', $_secim_var);
+$grup_net_sql2 = kantar_stok_grup_net_sql('kf2', $_secim_var);
 
 function stok_url(array $override = [], array $drop = []): string {
     global $f_tarih_bas, $f_tarih_bit, $f_firma, $f_urun, $f_depo, $f_parti,
@@ -176,14 +182,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
         $pk_uk[] = "NOT EXISTS (SELECT 1 FROM kantar_gruplar kgx WHERE kgx.fis_id = kf.id)";
         $pk_uk_sql = 'WHERE ' . implode(' AND ', $pk_uk);
 
-        $st = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN tot.total_kasa > 0 THEN GREATEST(0,
-            COALESCE(kf.net_kg,0)*kg.kasa_adedi/tot.total_kasa
-            - COALESCE(NULLIF(kg.kasa_dara_kg,0),COALESCE(kf.kasa_dara,0))*kg.kasa_adedi
-            - COALESCE(NULLIF(kg.palet_dara_kg,0),COALESCE(kf.palet_dara,0))*kg.palet_sayisi
-            ) ELSE 0 END),0)
+        $st = $pdo->prepare("SELECT COALESCE(SUM({$grup_net_sql}),0)
             FROM kantar_gruplar kg
             JOIN kantar_fisleri kf ON kg.fis_id=kf.id
-            JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf.id
+            JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa,SUM(palet_sayisi) AS total_palet FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf.id
             $pk_gk_sql");
         $st->execute($pk_gk_p);
         $post_gelen = (float)$st->fetchColumn();
@@ -287,14 +289,10 @@ if ($f_firma !== '') { $uk_conds[] = "LOWER(TRIM(kf.firma_adi)) LIKE LOWER(?)"; 
 $uk_conds[] = "NOT EXISTS (SELECT 1 FROM kantar_gruplar kgx WHERE kgx.fis_id = kf.id)";
 $uk_sql = 'WHERE ' . implode(' AND ', $uk_conds);
 
-$st = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN tot.total_kasa > 0 THEN GREATEST(0,
-    COALESCE(kf.net_kg,0)*kg.kasa_adedi/tot.total_kasa
-    - COALESCE(NULLIF(kg.kasa_dara_kg,0),COALESCE(kf.kasa_dara,0))*kg.kasa_adedi
-    - COALESCE(NULLIF(kg.palet_dara_kg,0),COALESCE(kf.palet_dara,0))*kg.palet_sayisi
-    ) ELSE 0 END),0)
+$st = $pdo->prepare("SELECT COALESCE(SUM({$grup_net_sql}),0)
     FROM kantar_gruplar kg
     JOIN kantar_fisleri kf ON kg.fis_id=kf.id
-    JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf.id
+    JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa,SUM(palet_sayisi) AS total_palet FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf.id
     $gk_sql");
 $st->execute($gk_p);
 $gelen_kg = (float)$st->fetchColumn();
@@ -344,16 +342,12 @@ $st = $pdo->prepare("SELECT
     kf.net_kg AS brut_kg,
     (COALESCE(NULLIF(kg.kasa_dara_kg,0),COALESCE(kf.kasa_dara,0))*kg.kasa_adedi
      + COALESCE(NULLIF(kg.palet_dara_kg,0),COALESCE(kf.palet_dara,0))*kg.palet_sayisi) AS dara_kg,
-    CASE WHEN tot.total_kasa > 0 THEN GREATEST(0,
-        COALESCE(kf.net_kg,0)*kg.kasa_adedi/tot.total_kasa
-        - COALESCE(NULLIF(kg.kasa_dara_kg,0),COALESCE(kf.kasa_dara,0))*kg.kasa_adedi
-        - COALESCE(NULLIF(kg.palet_dara_kg,0),COALESCE(kf.palet_dara,0))*kg.palet_sayisi
-    ) ELSE 0 END AS net_kg,
+    {$grup_net_sql} AS net_kg,
     kf.id AS kantar_id, NULL AS lr_id, '' AS cikis_nedeni,
     CONCAT('KNT-', kf.fis_no) AS ref_no
   FROM kantar_gruplar kg
   JOIN kantar_fisleri kf ON kg.fis_id=kf.id
-  JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf.id
+  JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa,SUM(palet_sayisi) AS total_palet FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf.id
   $gk_sql
   ORDER BY kf.giris_tarih DESC, kf.id DESC, kg.sira ASC LIMIT 5000");
 $st->execute($gk_p);
@@ -500,14 +494,10 @@ $check_defs = [
             GREATEST(0, MAX(COALESCE(kf.net_kg,0))
                 - MAX(COALESCE(kf.kasa_sayisi,0))*MAX(COALESCE(kf.kasa_dara,0))
                 - MAX(COALESCE(kf.palet_sayisi,0))*MAX(COALESCE(kf.palet_dara,0))) AS fis_net,
-            SUM(CASE WHEN tot.total_kasa>0 THEN GREATEST(0,
-                COALESCE(kf.net_kg,0)*kg.kasa_adedi/tot.total_kasa
-                - COALESCE(NULLIF(kg.kasa_dara_kg,0),COALESCE(kf.kasa_dara,0))*kg.kasa_adedi
-                - COALESCE(NULLIF(kg.palet_dara_kg,0),COALESCE(kf.palet_dara,0))*kg.palet_sayisi
-            ) ELSE 0 END) AS grup_total
+            SUM({$grup_net_sql}) AS grup_total
         FROM kantar_gruplar kg
         JOIN kantar_fisleri kf ON kg.fis_id=kf.id
-        JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf.id
+        JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa,SUM(palet_sayisi) AS total_palet FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf.id
         GROUP BY kg.fis_id
      ) _t WHERE ABS(_t.fis_net - _t.grup_total) > 0.5",
      [], 'Gruplandırma toplamı uyuşmazlığı', 'kritik', 'kantar.php', 'Kantar',
@@ -619,14 +609,10 @@ $qd_defs = [
             GREATEST(0, MAX(COALESCE(kf.net_kg,0))
                 - MAX(COALESCE(kf.kasa_sayisi,0))*MAX(COALESCE(kf.kasa_dara,0))
                 - MAX(COALESCE(kf.palet_sayisi,0))*MAX(COALESCE(kf.palet_dara,0))) AS fis_net,
-            SUM(CASE WHEN tot.total_kasa>0 THEN GREATEST(0,
-                COALESCE(kf.net_kg,0)*kg.kasa_adedi/tot.total_kasa
-                - COALESCE(NULLIF(kg.kasa_dara_kg,0),COALESCE(kf.kasa_dara,0))*kg.kasa_adedi
-                - COALESCE(NULLIF(kg.palet_dara_kg,0),COALESCE(kf.palet_dara,0))*kg.palet_sayisi
-            ) ELSE 0 END) AS grup_total
+            SUM({$grup_net_sql}) AS grup_total
         FROM kantar_gruplar kg
         JOIN kantar_fisleri kf ON kg.fis_id=kf.id
-        JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf.id
+        JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa,SUM(palet_sayisi) AS total_palet FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf.id
         GROUP BY kg.fis_id
      ) _t WHERE ABS(_t.fis_net - _t.grup_total) > 0.5", [],
      "SELECT kf.id, kf.giris_tarih AS tarih, kf.firma_adi AS firma, kf.malin_cinsi AS urun,
@@ -636,14 +622,10 @@ $qd_defs = [
             GREATEST(0, MAX(COALESCE(kf2.net_kg,0))
                 - MAX(COALESCE(kf2.kasa_sayisi,0))*MAX(COALESCE(kf2.kasa_dara,0))
                 - MAX(COALESCE(kf2.palet_sayisi,0))*MAX(COALESCE(kf2.palet_dara,0))) AS fis_net,
-            SUM(CASE WHEN tot.total_kasa>0 THEN GREATEST(0,
-                COALESCE(kf2.net_kg,0)*kg.kasa_adedi/tot.total_kasa
-                - COALESCE(NULLIF(kg.kasa_dara_kg,0),COALESCE(kf2.kasa_dara,0))*kg.kasa_adedi
-                - COALESCE(NULLIF(kg.palet_dara_kg,0),COALESCE(kf2.palet_dara,0))*kg.palet_sayisi
-            ) ELSE 0 END) AS grup_total
+            SUM({$grup_net_sql2}) AS grup_total
         FROM kantar_gruplar kg
         JOIN kantar_fisleri kf2 ON kg.fis_id=kf2.id
-        JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf2.id
+        JOIN (SELECT fis_id,SUM(kasa_adedi) AS total_kasa,SUM(palet_sayisi) AS total_palet FROM kantar_gruplar GROUP BY fis_id) tot ON tot.fis_id=kf2.id
         GROUP BY kg.fis_id
       ) _t
       JOIN kantar_fisleri kf ON kf.id=_t.fis_id

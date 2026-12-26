@@ -293,6 +293,6 @@ foreach (['baslik' => 'SELECT ' . SEBO_FATURA_BASLIK_KOLON . ' FROM IHRACATFATUR
     try { SeboSqlBekcisi::dogrula($q); $__ok = true; } catch (SeboHata) { $__ok = false; }
     ok("bekçi: fatura $ad sorgusunu kabul eder (DOVIZTANIM alt sorgusu dahil beyaz listede)", $__ok);
 }
-ok('ajan sürümü 1.28.0 (fatura aynası + alış faturası)', SEBO_AJAN_SURUM === '1.28.0');
+ok('ajan sürümü 1.29.0 (fatura aynası + alış faturası)', SEBO_AJAN_SURUM === '1.29.0');
 
 siparis_test_bitir();

@@ -516,6 +516,31 @@ foreach ([['TAHSIL', 'giren', 'cikan', 'ALACAK'], ['TEDIYE', 'cikan', 'giren', '
     ok("$ad: iptal; cari hareketi SEBO tetikleyicisiyle kalktı, kasa satırı duruyor", $h1 === null && trim((string)$kfOku($kfR)['USER_ACT']) === 'İptal' && $kfCari($kfR) === [], (string)$h1);
 }
 
+echo "\n=== 14b. Kasa fişi düzeltme + virman: yeni + düzeltme + iptal ===\n";
+$kfS = $fb(["SELECT FIRST 1 * FROM KASAHAREKET WHERE BELGE_TIPI = 'KF' AND USER_ACT <> 'İptal' AND GIREN > 0 ORDER BY REF DESC"])[0];
+$sube = (int)$kfS['SUBE_REF']; $yap = static function (array $y) use ($kfYaz, $hata, &$son): ?string { return $hata(function () use ($kfYaz, $y, &$son): void { $kfYaz()->yaz($y, static function (int $r) use (&$son): void { $son = $r; }); }); };
+$son = 0; $fis = ['tarih' => date('Y-m-d'), 'cari_ref' => (int)$kfS['CARI_REF'], 'giren' => '100.0000', 'cikan' => '0.0000', 'kasa_ref' => (int)$kfS['KASA_REF'], 'virman_kasa_ref' => 0, 'hareket_tipi_ref' => (int)$kfS['HAREKET_TIPI_REF'], 'sube_ref' => $sube, 'aciklama' => 'DÜZELT DENEMESİ', 'aciklama2' => ''];
+$h1 = $yap(['islem' => 'ekle', 'hedef_ref' => -9020, 'user_name' => $kul, 'user_act' => 'Eklendi', 'fis' => $fis]); $r = $son; $no = (int)($kfOku($r)['BELGE_NO'] ?? 0);
+$duz = static fn(array $yeni, array $eski, int $ref, int $no): array => ['islem' => 'duzelt', 'hedef_ref' => $ref, 'belge_no' => $no, 'user_name' => $kul, 'fis' => $yeni, 'eski' => ['fis' => $eski, 'satirlar' => []]];
+$yeni = ['giren' => '250.0000', 'aciklama' => 'DÜZELDİ'] + $fis;
+$h2 = $yap($duz($yeni, $fis, $r, $no)); $b = $kfOku($r); $c = $kfCari($r);
+ok('tahsil düzeltme: aynı fiş, aynı numara; cari satırı tek ve yeni tutarla', $h1 === null && $h2 === null && (float)$b['GIREN'] === 250.0 && (int)$b['BELGE_NO'] === $no && count($c) === 1 && (float)$c[0]['ALACAK'] === 250.0, json_encode([$h1, $h2, $b, $c], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+
+$kasa2 = (int)$fbTek("SELECT FIRST 1 REF FROM KASATANIM WHERE REF <> " . (int)$kfS['KASA_REF'] . " ORDER BY REF");
+echo "       ikinci kasa: $kasa2\n";
+$esSat = static fn(int $ref): array => $fb(["SELECT KASA_REF, GIREN, CIKAN, ETKISIZ FROM KASAHAREKET WHERE BELGE_REF = $ref AND BELGE_TIPI = 'KV' AND REF <> $ref"]);
+$sayacV = "SELECT DEGER FROM PARAMS WHERE ADI = 'KASA_VIRMAN_NO' AND SUBE = $sube"; $vno = $fbTek($sayacV);
+$say8 = $tabloSay(); $son = 0;
+$v = ['cari_ref' => 0, 'giren' => '0.0000', 'cikan' => '75.5000', 'virman_kasa_ref' => $kasa2, 'hareket_tipi_ref' => 5, 'aciklama' => 'VİRMAN DENEMESİ'] + $fis;
+$h1 = $yap(['islem' => 'ekle', 'hedef_ref' => -9021, 'user_name' => $kul, 'user_act' => 'Eklendi', 'fis' => $v]); $vr = $son; $b = $vr ? $kfOku($vr) : []; $e = $vr ? $esSat($vr) : [];
+ok("virman: KV açıldı, numara virman sayacından ($vno), karşı satırı SEBO yazdı", $h1 === null && ($b['BELGE_TIPI'] ?? '') === 'KV' && (int)$b['BELGE_NO'] === (int)$vno && count($e) === 1 && (int)$e[0]['KASA_REF'] === $kasa2 && (float)$e[0]['GIREN'] === 75.5 && $b['CARI_REF'] === null, json_encode([$h1, $b, $e], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+$v2 = ['cikan' => '90.0000'] + $v;
+$h2 = $yap($duz($v2, $v, $vr, (int)($b['BELGE_NO'] ?? 0))); $b2 = $vr ? $kfOku($vr) : []; $e = $vr ? $esSat($vr) : [];
+ok('virman düzeltme: aynı fiş, karşı satır yine tek ve yeni tutarla', $h2 === null && (float)($b2['CIKAN'] ?? 0) === 90.0 && count($e) === 1 && (float)$e[0]['GIREN'] === 90.0, json_encode([$h2, $b2, $e], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+$h3 = $yap(['islem' => 'iptal', 'hedef_ref' => $vr, 'belge_no' => (int)($b['BELGE_NO'] ?? 0), 'user_name' => $kul, 'cari_ref' => 0, 'giren' => '0.0000', 'cikan' => '90.0000', 'virman_kasa_ref' => $kasa2, 'neden' => 'DENEME']);
+ok('virman iptal: fiş İptal, karşı satır SEBO tetikleyicisiyle kalktı', $h3 === null && trim((string)$kfOku($vr)['USER_ACT']) === 'İptal' && $esSat($vr) === [], json_encode([$h3, $esSat($vr)], JSON_UNESCAPED_UNICODE));
+ok('virman: yalnız kasa ve GUNCE büyüdü', array_diff(array_keys(array_diff_assoc($tabloSay(), $say8)), ['KASAHAREKET', 'GUNCE']) === [], json_encode(array_diff_assoc($tabloSay(), $say8)));
+
 echo "\n=== 15. Dövizli cari fişi: tahsil + tediye + iptal ===\n";
 $cfY = static fn(string $m): SeboYazici => ajan_yazici($m, $fbAyar);
 $dcOku = static fn(int $r): array => $fb(["SELECT * FROM DOVIZLIFISHAREKET WHERE REF = $r"])[0] ?? [];

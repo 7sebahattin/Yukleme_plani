@@ -419,7 +419,8 @@ render_flash();
             $grup_tot_palet = array_sum(array_column($gruplar, 'palet_sayisi'));
             $grup_tot_kasa  = array_sum(array_column($gruplar, 'kasa_adedi'));
             $kc             = kantar_calc($fis);
-            $grup_rows      = kantar_grup_dist($gruplar, $kc['brut'], $kc['eff_kdu'], $kc['eff_pdu']);
+            $grup_rows      = kantar_grup_dist($gruplar, $kc['brut'], $kc['eff_kdu'], $kc['eff_pdu'], kantar_dagitim($fis));
+            $grup_etiket    = kantar_dagitim_etiket($gruplar, kantar_dagitim($fis));
             $grup_tot_brut  = array_sum(array_column($grup_rows, 'brut_kg'));
             $grup_tot_dara  = array_sum(array_column($grup_rows, 'dara_kg'));
             $grup_tot_net   = array_sum(array_column($grup_rows, 'net_kg'));
@@ -439,7 +440,7 @@ render_flash();
             <?php endif; ?>
             <!-- Gruplandırma -->
             <section class="card kv-grup-card">
-                <div class="card-head"><h2>🗂 Gruplandırma</h2></div>
+                <div class="card-head"><h2>🗂 Gruplandırma</h2><?php if ($grup_etiket !== ''): ?><span class="muted kv-grup-dagitim">Brüt <?= h($grup_etiket) ?> dağıtıldı</span><?php endif; ?></div>
                 <div class="card-body" style="padding:0">
                     <table class="kv-grup-table">
                         <thead><tr>

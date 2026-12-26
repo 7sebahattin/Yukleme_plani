@@ -50,6 +50,7 @@ function sebo_gonderim_moduller(): array
 
 /** SEBO'ya yazan işler yalnız bu ve üstü ajana verilir: öncekiler yarım kalan yazmayı geri alamıyor, belge no sayacını ilerletmiyordu. */
 const SEBO_GONDERIM_ASGARI_AJAN = '1.16.0';
+const SEBO_KASA_AJAN = '1.29.0';              // kasa fişini düzelten ve kasa virmanı yazan ilk köprü sürümü
 const SEBO_STOK_FIS_DUZELT_AJAN = '1.22.0';   // stok giriş / transfer fişini düzeltebilen (islem 'duzelt') ilk köprü sürümü
 
 const SEBO_FATURA_DUZELT_AJAN = '1.27.0';      // ihracat faturasını düzeltebilen (islem 'duzelt') ilk köprü sürümü
@@ -827,6 +828,7 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
             if ($j['durum'] === SeboIsDurumu::TEKRAR_DENE && strtotime((string)$j['guncelleme']) > $simdi - SEBO_GONDERIM_TEKRAR_SN * max(1, (int)$j['deneme'])) continue;
             $modul = (string)$j['modul'];
             $yuk = $yukGetir($modul, (int)$j['yerel_id']);
+            if ($modul === 'kasa' && sebo_kasa_yeni_ajan_ister($yuk) && sebo_gonderim_ajan_eski($pdo, SEBO_KASA_AJAN)) continue;
             if (in_array($modul, ['stok_giris', 'transfer'], true) && ($yuk['islem'] ?? '') === 'duzelt' && sebo_gonderim_ajan_eski($pdo, SEBO_STOK_FIS_DUZELT_AJAN)) continue;   // eski köprü düzeltmeyi bilmez: iş yenisini bekler
             if ($modul === 'ihracat_fatura' && ($yuk['islem'] ?? '') === 'duzelt' && sebo_gonderim_ajan_eski($pdo, SEBO_FATURA_DUZELT_AJAN)) continue;
             $pdo->beginTransaction();
@@ -996,4 +998,10 @@ function sebo_gonderim_liste(PDO $pdo, string $durum = ''): array
 function sebo_gonderim_son_is(PDO $pdo, ?int $isId): ?array
 {
     return $isId ? sebo_gonderim_is($pdo, $isId) : null;
+}
+
+/** Kasa işi 1.29.0 ister mi (düzeltme ya da virman)? Eski köprüye verilmez, yenisini bekler. */
+function sebo_kasa_yeni_ajan_ister(mixed $yuk): bool
+{
+    return is_array($yuk) && (($yuk['islem'] ?? '') === 'duzelt' || (int)($yuk['fis']['virman_kasa_ref'] ?? $yuk['virman_kasa_ref'] ?? 0) > 0);
 }

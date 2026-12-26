@@ -308,7 +308,22 @@ function kasa_detay_html(PDO $pdo, array $h): string
     if (!empty($h['kaynak_modul'])) $d .= $satir('Kaynak', '<span class="ks-rozet ks-rozet--kaynak">Kaynak belge #' . (int)$h['kaynak_id'] . '</span> <small class="ks-ipucu">kaynak belgeden iptal edilir</small>');
     $serit = $iptal ? '<div class="ks-iptal-serit" role="note"><b>İptal edildi:</b> ' . h((string)$h['iptal_neden']) . ' · ' . h(kasa_tarih_tr((string)$h['iptal_at'])) . '</div>' : '';
     $iptalEdilir = !$iptal && empty($h['kaynak_modul']) && kasa_can('delete');
-    return '<div class="ks-detay" id="ksDetay" data-id="' . $id . '" data-belge="' . h($h['belge_no']) . '" data-iptal="' . ($iptalEdilir ? '1' : '0') . '" data-durum="' . h($h['durum']) . '">'
+    // Düzelt formunun dolacağı değerler; virmanın hangi bacağından açılırsa açılsın kaynak → hedef
+    $duzelt = '';
+    if (kasa_duzelt_engeli($pdo, $h) === null) {
+        $v = ['id' => $id, 'tur' => (string)$h['tur'], 'belge' => (string)$h['belge_no'], 'tarih' => substr((string)$h['tarih'], 0, 10), 'tutar' => number_format($kurus / 100, 2, ',', ''), 'kurus' => $kurus,
+            'kur' => $h['kur'] !== null && $h['kur'] !== '' ? rtrim(rtrim((string)$h['kur'], '0'), '.') : '', 'evrak_no' => (string)($h['evrak_no'] ?? ''), 'aciklama' => (string)$h['aciklama']];
+        if ($h['tur'] === 'virman') {
+            $es = !empty($h['bagli_id']) ? kasa_hareket_oku($pdo, (int)$h['bagli_id']) : null;
+            $v['kaynak_kasa_id'] = (int)($h['yon'] === 'C' ? $h['kasa_id'] : ($es['kasa_id'] ?? 0));
+            $v['hedef_kasa_id'] = (int)($h['yon'] === 'C' ? ($es['kasa_id'] ?? 0) : $h['kasa_id']);
+        } else {
+            $c = !empty($h['cari_id']) ? kasa_cari_ad($pdo, (int)$h['cari_id']) : null;
+            $v += ['kasa_id' => (int)$h['kasa_id'], 'kalem_id' => (int)($h['kalem_id'] ?? 0), 'cari_ara' => $c !== null ? $c['kod'] . ' — ' . $c['unvan'] : ''];
+        }
+        $duzelt = ' data-duzelt="' . h((string)json_encode($v, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '"';
+    }
+    return '<div class="ks-detay" id="ksDetay"' . $duzelt . ' data-id="' . $id . '" data-belge="' . h($h['belge_no']) . '" data-iptal="' . ($iptalEdilir ? '1' : '0') . '" data-durum="' . h($h['durum']) . '">'
         . '<div class="ks-detay-ust"><h3 class="ks-detay-belge">' . h($h['belge_no'] !== '' ? $h['belge_no'] : '#' . $id) . '</h3><span class="ks-detay-rozet">' . kasa_tur_rozet((string)$h['tur'], (string)$h['yon']) . ($iptal ? ' <span class="ks-rozet ks-rozet--iptal">İPTAL</span>' : '') . '</span></div>'
         . $serit . (function_exists('sebo_sg_durum_html') ? sebo_sg_durum_html($pdo, $h) : '') . '<dl class="ks-dl">' . $d . '</dl></div>';
 }
@@ -351,7 +366,8 @@ function kasa_modal_detay(?string $icerik, string $kapatUrl): string
         . '<div class="pm-header"><span class="ks-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="ksDetayBaslik">Hareket ayrıntısı</h2><a class="pm-close" href="' . h($kapatUrl) . '" data-ks-kapat aria-label="Kapat">&#10005;</a></div>'
         . '<div class="pm-body" id="ksDetayKap">' . ($icerik ?? '') . '</div>'
         . '<div class="pm-footer"><span class="ks-klavye">Esc kapatır</span><a class="btn" href="' . h($kapatUrl) . '" data-ks-kapat>Kapat</a>'
-        . '<button type="button" class="btn ks-btn-tehlike" data-ks-iptal-ac' . ($iptalVar ? '' : ' hidden') . '>İptal et</button></div></div></div>';
+        . '<button type="button" class="btn ks-btn-tehlike" data-ks-iptal-ac' . ($iptalVar ? '' : ' hidden') . '>İptal et</button>'
+        . '<button type="button" class="btn btn-primary" data-ks-duzelt-ac' . ($acik && str_contains($icerik, ' data-duzelt="') ? '' : ' hidden') . '>Düzelt</button></div></div></div>';
 }
 
 function kasa_modal_iptal(): string
@@ -362,7 +378,7 @@ function kasa_modal_iptal(): string
         . '<form method="post" action="kasa_kaydet.php" data-ks-ajax data-ok="Hareket iptal edildi" novalidate>'
         . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="hareket_iptal"><input type="hidden" name="id" value=""><input type="hidden" name="geri" value="kasa_fisleri.php">'
         . '<div class="pm-body"><div class="flash flash-error ks-form-hata" role="alert" hidden></div>'
-        . '<div class="ks-uyari ks-uyari--tehlike" role="note"><span class="ks-uyari-ikon" aria-hidden="true">&#9888;</span><div><p>Hareket silinmez; iptal olarak işaretlenir. Bağlı cari hareketi ve virman eşi de iptal edilir. Düzeltme için iptalden sonra yeni hareket girin.</p></div></div>'
+        . '<div class="ks-uyari ks-uyari--tehlike" role="note"><span class="ks-uyari-ikon" aria-hidden="true">&#9888;</span><div><p>Hareket silinmez; iptal olarak işaretlenir. Bağlı cari hareketi ve virman eşi de iptal edilir. Bilgi düzeltmek için iptal yerine Düzelt düğmesini kullanın.</p></div></div>'
         . '<label class="pm-label"><span>İptal nedeni <b class="ks-zorunlu" aria-hidden="true">*</b></span><textarea name="neden" rows="3" minlength="3" maxlength="500" required data-ilk-odak data-iptal-neden aria-describedby="ksIptalSayac"></textarea>'
         . '<span class="ks-ipucu" id="ksIptalSayac" data-sayac>En az 3 karakter</span></label></div>'
         . '<div class="pm-footer"><span class="ks-klavye">Esc kapatır</span><button type="button" class="btn" data-ks-kapat>Vazgeç</button>'
@@ -396,7 +412,7 @@ function kasa_modal_form(array $aktifKasalar, array $gelirKalemleri, array $gide
         . '<div class="pm-header"><span class="ks-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="ksFormBaslik">Yeni hareket</h2><button type="button" class="pm-close" data-ks-kapat aria-label="Kapat">&#10005;</button></div>'
         . '<form method="post" action="kasa_kaydet.php" id="ksForm" data-ks-form novalidate>'
         . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="hareket_ekle"><input type="hidden" name="tur" value="">'
-        . '<input type="hidden" name="istek_anahtari" value=""><input type="hidden" name="eksiye_izin" value="0"><input type="hidden" name="geri" value="kasa_fisleri.php">'
+        . '<input type="hidden" name="istek_anahtari" value=""><input type="hidden" name="eksiye_izin" value="0"><input type="hidden" name="geri" value="kasa_fisleri.php"><input type="hidden" name="id" value="">'
         . '<div class="pm-body">'
         . '<div class="flash flash-error ks-form-hata" role="alert" hidden></div>'
         . '<div class="ks-eksik" id="ksEksik" role="alertdialog" aria-labelledby="ksEksikBaslik" aria-describedby="ksEksikAck" hidden><h3 id="ksEksikBaslik">Yetersiz bakiye</h3>'
@@ -500,7 +516,11 @@ function kasa_fisleri_govde(PDO $pdo, bool $canli = false): string
     // Liste
     $yurume = $L['yurume_var'] && $tek;
     $filtreli = $F['ara'] !== '' || $F['tur'] !== '' || $F['durum'] !== 'gecerli' || $F['donem'] !== 'tumu';
-    $sebo = function_exists('sebo_sg_rozetler') ? sebo_sg_rozetler($pdo, 'kasa', array_map(static fn(array $r): int => (int)$r['id'], $L['satirlar'])) : [];   // v719
+    $bagId = [];   // satır → SEBO bağının durduğu hareket (virmanda kaynak satır)
+    foreach ($L['satirlar'] as $r) $bagId[(int)$r['id']] = $r['tur'] === 'virman' && $r['yon'] === 'G' && !empty($r['bagli_id']) ? (int)$r['bagli_id'] : (int)$r['id'];
+    $rozet = function_exists('sebo_sg_rozetler') ? sebo_sg_rozetler($pdo, 'kasa', array_values(array_unique($bagId))) : [];   // v719
+    $sebo = [];
+    foreach ($bagId as $sid => $bid) if (isset($rozet[$bid])) $sebo[$sid] = $rozet[$bid];
     if ($L['satirlar']) $liste = kasa_liste_html($L['satirlar'], $yurume, !$tek, $F, $sebo);
     elseif ($filtreli) $liste = '<p class="ks-liste-bos">Eşleşen hareket yok. <a href="' . h('kasa_fisleri.php' . ($tek ? '?kasa=' . (int)$secili['id'] : '')) . '">Filtreleri temizle</a></p>';
     else $liste = kasa_bos('Henüz hareket yok', $tek ? 'Bu kasada henüz hareket yok. Açılış bakiyesi ya da ilk tahsilatı girin.' : 'Henüz kasa hareketi yok. Soldan bir kasa seçip ilk hareketi girin.',
