@@ -147,6 +147,60 @@ const SEBO_YAZMA_SQL = [
                          . ' VADE = CASE WHEN VADE = TARIH THEN CAST(? AS DATE) ELSE VADE END, TARIH = ?, CARI_REF = ?, DEPO_REF = ?, IRSALIYE_NO = ?, ACIKLAMA = ?,'
                          . ' BURUT_TOPLAM = ?, INDIRIM_TOPLAMI = ?, ARA_TOPLAM = ?, MATRAH_TOPLAMI = ?, KDV_TOPLAMI = ?, NET_TOPLAM = ?, FATURA_TOPLAMI = ?, BELGE_TOPLAMI = ?,'
                          . ' USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    // --- Alış / satış faturası (SeboAlisYazici / SeboSatisYazici; ajan 1.28.0): yalnız KAĞIT fatura (FATURA_TIPI 1; e-fatura türleri gönderim kuyruğuna girer,
+    //     ASLA yazılmaz). Cari hareketi (alışta alacak, satışta borç) ve GUNCE 'AF' / 'SF' SEBO'nun tetikleyicisinden; tahsilat alanları 0 (kasa satırı doğmaz).
+    'af_belge_max_sube' => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM ALISFATURASI WHERE SUBE_REF = ?',
+    'af_belge_max_tum'  => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM ALISFATURASI',
+    'af_belge_say_sube' => 'SELECT COUNT(*) AS N FROM ALISFATURASI WHERE BELGE_NO = ? AND SUBE_REF = ?',
+    'af_belge_say_tum'  => 'SELECT COUNT(*) AS N FROM ALISFATURASI WHERE BELGE_NO = ?',
+    'af_ref_ayir'       => 'SELECT GEN_ID(GEN_ALISFATURASI, 1) AS R FROM RDB$DATABASE',
+    'af_baslik_ekle'    => 'INSERT INTO ALISFATURASI (REF, BELGE_NO, TARIH, IRSALIYE_TARIHI, VADE, CARI_REF, DEPO_REF, SUBE_REF, IRSALIYE_NO, ACIKLAMA,'
+                         . ' BURUT_TOPLAM, INDIRIM_TOPLAMI, ARA_TOPLAM, MATRAH_TOPLAMI, KDV_TOPLAMI, NET_TOPLAM, FATURA_TOPLAMI, BELGE_TOPLAMI, USER_NAME, USER_ACT, USER_TIME,'
+                         . ' CARI_SUBE_REF, FATURA_TIPI, RUSUM_TOPLAMI, ILK_TAHSILAT, TAHSIL_KASA_REF, TAHSIL_POS_REF, PLASIYER_REF, HKS_BILDIRIM_TURU, HKS_ISYERI_ID, SAYFA, IADE,'
+                         . ' HKS_IHRACAT, GONDERIM_SEKLI, TESLIM_KODU, DOVIZ_KURU, HKS_SIFAT, NAVLUN, SIGORTA, KDV_TEV_TOPLAMI)'
+                         . " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 0, 1, 0, 0, 0, 0, 0, 195, 0, 1, 0, 0, 0, 'YOK', 0, 0, 0, 0, 0)",
+    'af_satir_ekle'     => 'INSERT INTO ALISFATURADETAY (BELGE_REF, SATIR_NO, STOK_REF, BIRIM_REF, MIKTAR, FIYAT, ILK_FIYAT, INDIRIM_ORANI1, INDIRIM_TUTARI1, KDV_ORANI, KDV_TUTARI,'
+                         . ' BURUT_TUTAR, NET_TUTAR, PARTI_NO, ACIKLAMA, MUSTAHSIL_REF, ADET, BRM_CARPAN, INDIRIM_ORANI2, INDIRIM_ORANI3, INDIRIM_TUTARI2, INDIRIM_TUTARI3,'
+                         . ' RUSUM_ORANI, RUSUM_TUTARI, KAR_ORANI, BILDIRIM, KDV_TEV_REF, KDV_TEV_ORANI, KDV_TEV_TUTARI)'
+                         . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)',
+    'af_kilitle'        => 'SELECT REF, BELGE_NO, TARIH, CARI_REF, DEPO_REF, SUBE_REF, IRSALIYE_NO, ACIKLAMA, BURUT_TOPLAM, INDIRIM_TOPLAMI, ARA_TOPLAM, KDV_TOPLAMI, FATURA_TOPLAMI,'
+                         . ' E_FATURA_REF, FTR_REF, USER_ACT, FATURA_TIPI, ILK_TAHSILAT, MH_FIS_REF, IADE FROM ALISFATURASI WHERE REF = ? WITH LOCK',
+    'af_satirlar'       => 'SELECT REF, SATIR_NO, STOK_REF, BIRIM_REF, MIKTAR, FIYAT, INDIRIM_ORANI1, INDIRIM_TUTARI1, KDV_ORANI, KDV_TUTARI, BURUT_TUTAR, NET_TUTAR, PARTI_NO, ACIKLAMA'
+                         . ' FROM ALISFATURADETAY WHERE BELGE_REF = ? ORDER BY SATIR_NO, REF WITH LOCK',
+    'af_iptal'          => 'UPDATE ALISFATURASI SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    'af_satir_guncelle' => 'UPDATE ALISFATURADETAY SET SATIR_NO = ?, STOK_REF = ?, BIRIM_REF = ?, MIKTAR = ?, FIYAT = ?, ILK_FIYAT = ?, INDIRIM_ORANI1 = ?, INDIRIM_TUTARI1 = ?,'
+                         . ' KDV_ORANI = ?, KDV_TUTARI = ?, BURUT_TUTAR = ?, NET_TUTAR = ?, PARTI_NO = ?, ACIKLAMA = ? WHERE REF = ? AND BELGE_REF = ?',
+    'af_satir_sil'      => 'DELETE FROM ALISFATURADETAY WHERE REF = ? AND BELGE_REF = ?',
+    'af_guncelle'       => 'UPDATE ALISFATURASI SET IRSALIYE_TARIHI = CASE WHEN IRSALIYE_TARIHI = TARIH THEN CAST(? AS DATE) ELSE IRSALIYE_TARIHI END,'
+                         . ' VADE = CASE WHEN VADE = TARIH THEN CAST(? AS DATE) ELSE VADE END, TARIH = ?, CARI_REF = ?, DEPO_REF = ?, IRSALIYE_NO = ?, ACIKLAMA = ?,'
+                         . ' BURUT_TOPLAM = ?, INDIRIM_TOPLAMI = ?, ARA_TOPLAM = ?, MATRAH_TOPLAMI = ?, KDV_TOPLAMI = ?, NET_TOPLAM = ?, FATURA_TOPLAMI = ?, BELGE_TOPLAMI = ?,'
+                         . ' USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    'sf_belge_max_sube' => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM SATISFATURASI WHERE SUBE_REF = ?',
+    'sf_belge_max_tum'  => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM SATISFATURASI',
+    'sf_belge_say_sube' => 'SELECT COUNT(*) AS N FROM SATISFATURASI WHERE BELGE_NO = ? AND SUBE_REF = ?',
+    'sf_belge_say_tum'  => 'SELECT COUNT(*) AS N FROM SATISFATURASI WHERE BELGE_NO = ?',
+    'sf_ref_ayir'       => 'SELECT GEN_ID(GEN_SATISFATURASI, 1) AS R FROM RDB$DATABASE',
+    'sf_baslik_ekle'    => 'INSERT INTO SATISFATURASI (REF, BELGE_NO, TARIH, IRSALIYE_TARIHI, VADE, CARI_REF, DEPO_REF, SUBE_REF, IRSALIYE_NO, ACIKLAMA,'
+                         . ' BURUT_TOPLAM, INDIRIM_TOPLAMI, ARA_TOPLAM, MATRAH_TOPLAMI, KDV_TOPLAMI, NET_TOPLAM, FATURA_TOPLAMI, BELGE_TOPLAMI, USER_NAME, USER_ACT, USER_TIME,'
+                         . ' CARI_SUBE_REF, FATURA_TIPI, RUSUM_TOPLAMI, ILK_TAHSILAT, TAHSIL_KASA_REF, TAHSIL_POS_REF, PLASIYER_REF, HKS_BILDIRIM_TURU, HKS_ISYERI_ID, SAYFA, IADE,'
+                         . ' HKS_IHRACAT, GONDERIM_SEKLI, TESLIM_KODU, DOVIZ_KURU, HKS_SIFAT, NAVLUN, SIGORTA, KDV_TEV_TOPLAMI)'
+                         . " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 0, 1, 0, 0, 0, 0, 0, 197, 0, 1, 0, 0, 0, 'YOK', 0, 0, 0, 0, 0)",
+    'sf_satir_ekle'     => 'INSERT INTO SATISFATURADETAY (BELGE_REF, SATIR_NO, STOK_REF, BIRIM_REF, MIKTAR, FIYAT, ILK_FIYAT, INDIRIM_ORANI1, INDIRIM_TUTARI1, KDV_ORANI, KDV_TUTARI,'
+                         . ' BURUT_TUTAR, NET_TUTAR, PARTI_NO, ACIKLAMA, MUSTAHSIL_REF, ADET, BRM_CARPAN, INDIRIM_ORANI2, INDIRIM_ORANI3, INDIRIM_TUTARI2, INDIRIM_TUTARI3,'
+                         . ' RUSUM_ORANI, RUSUM_TUTARI, KAR_ORANI, BILDIRIM, KDV_TEV_REF, KDV_TEV_ORANI, KDV_TEV_TUTARI)'
+                         . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)',
+    'sf_kilitle'        => 'SELECT REF, BELGE_NO, TARIH, CARI_REF, DEPO_REF, SUBE_REF, IRSALIYE_NO, ACIKLAMA, BURUT_TOPLAM, INDIRIM_TOPLAMI, ARA_TOPLAM, KDV_TOPLAMI, FATURA_TOPLAMI,'
+                         . ' E_FATURA_REF, FTR_REF, USER_ACT, FATURA_TIPI, ILK_TAHSILAT, MH_FIS_REF, IADE FROM SATISFATURASI WHERE REF = ? WITH LOCK',
+    'sf_satirlar'       => 'SELECT REF, SATIR_NO, STOK_REF, BIRIM_REF, MIKTAR, FIYAT, INDIRIM_ORANI1, INDIRIM_TUTARI1, KDV_ORANI, KDV_TUTARI, BURUT_TUTAR, NET_TUTAR, PARTI_NO, ACIKLAMA'
+                         . ' FROM SATISFATURADETAY WHERE BELGE_REF = ? ORDER BY SATIR_NO, REF WITH LOCK',
+    'sf_iptal'          => 'UPDATE SATISFATURASI SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    'sf_satir_guncelle' => 'UPDATE SATISFATURADETAY SET SATIR_NO = ?, STOK_REF = ?, BIRIM_REF = ?, MIKTAR = ?, FIYAT = ?, ILK_FIYAT = ?, INDIRIM_ORANI1 = ?, INDIRIM_TUTARI1 = ?,'
+                         . ' KDV_ORANI = ?, KDV_TUTARI = ?, BURUT_TUTAR = ?, NET_TUTAR = ?, PARTI_NO = ?, ACIKLAMA = ? WHERE REF = ? AND BELGE_REF = ?',
+    'sf_satir_sil'      => 'DELETE FROM SATISFATURADETAY WHERE REF = ? AND BELGE_REF = ?',
+    'sf_guncelle'       => 'UPDATE SATISFATURASI SET IRSALIYE_TARIHI = CASE WHEN IRSALIYE_TARIHI = TARIH THEN CAST(? AS DATE) ELSE IRSALIYE_TARIHI END,'
+                         . ' VADE = CASE WHEN VADE = TARIH THEN CAST(? AS DATE) ELSE VADE END, TARIH = ?, CARI_REF = ?, DEPO_REF = ?, IRSALIYE_NO = ?, ACIKLAMA = ?,'
+                         . ' BURUT_TOPLAM = ?, INDIRIM_TOPLAMI = ?, ARA_TOPLAM = ?, MATRAH_TOPLAMI = ?, KDV_TOPLAMI = ?, NET_TOPLAM = ?, FATURA_TOPLAMI = ?, BELGE_TOPLAMI = ?,'
+                         . ' USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     // --- Transfer fişi (SeboTransferYazici; ajan 1.21.0; düzeltme 1.22.0): yeni fiş, düzeltme ve iptal. İptalde satırları SEBO'nun tetikleyicisi siler. Fiyat 0 yazılır (SEBO da fiyatsız transferi kabul eder).
     'tr_belge_max_sube' => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM TRANSFERFISI WHERE SUBE_REF = ?',
     'tr_belge_max_tum'  => 'SELECT COALESCE(MAX(BELGE_NO), 0) AS M FROM TRANSFERFISI',
@@ -227,6 +281,10 @@ const SEBO_YAZMA_SQL = [
     'sayac_kart_palet'   => 'SELECT GEN_ID(GEN_PALETTANIM, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM PALETTANIM) AS M FROM RDB$DATABASE',
     'sayac_sg'           => 'SELECT GEN_ID(GEN_STOKGIRISFISI, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM STOKGIRISFISI) AS M FROM RDB$DATABASE',
     'sayac_sg_dty'       => 'SELECT GEN_ID(GEN_STOKGIRISFISIDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM STOKGIRISFISIDETAY) AS M FROM RDB$DATABASE',
+    'sayac_af'       => 'SELECT GEN_ID(GEN_ALISFATURASI, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM ALISFATURASI) AS M FROM RDB$DATABASE',
+    'sayac_af_dty'       => 'SELECT GEN_ID(GEN_ALISFATURADETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM ALISFATURADETAY) AS M FROM RDB$DATABASE',
+    'sayac_sf'       => 'SELECT GEN_ID(GEN_SATISFATURASI, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM SATISFATURASI) AS M FROM RDB$DATABASE',
+    'sayac_sf_dty'       => 'SELECT GEN_ID(GEN_SATISFATURADETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM SATISFATURADETAY) AS M FROM RDB$DATABASE',
     'sayac_tr'           => 'SELECT GEN_ID(GEN_TRANSFERFISI, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM TRANSFERFISI) AS M FROM RDB$DATABASE',
     'sayac_tr_dty'       => 'SELECT GEN_ID(GEN_TRANSFERFISIDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM TRANSFERFISIDETAY) AS M FROM RDB$DATABASE',
     'sayac_kasa'         => 'SELECT GEN_ID(GEN_KASAHAREKET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM KASAHAREKET) AS M FROM RDB$DATABASE',
@@ -254,6 +312,10 @@ const SEBO_YAZMA_SAYACLAR = [
     'sayac_kart_palet'   => ['GEN_PALETTANIM', 'PALETTANIM'],
     'sayac_sg'           => ['GEN_STOKGIRISFISI', 'STOKGIRISFISI'],
     'sayac_sg_dty'       => ['GEN_STOKGIRISFISIDETAY', 'STOKGIRISFISIDETAY'],
+    'sayac_af'           => ['GEN_ALISFATURASI', 'ALISFATURASI'],
+    'sayac_af_dty'       => ['GEN_ALISFATURADETAY', 'ALISFATURADETAY'],
+    'sayac_sf'           => ['GEN_SATISFATURASI', 'SATISFATURASI'],
+    'sayac_sf_dty'       => ['GEN_SATISFATURADETAY', 'SATISFATURADETAY'],
     'sayac_tr'           => ['GEN_TRANSFERFISI', 'TRANSFERFISI'],
     'sayac_tr_dty'       => ['GEN_TRANSFERFISIDETAY', 'TRANSFERFISIDETAY'],
     'sayac_kasa'         => ['GEN_KASAHAREKET', 'KASAHAREKET'],
@@ -800,6 +862,109 @@ final class SeboStokGirisYazici extends SeboYaziciTaban
             $f['ara_toplam'], $f['kdv_toplami'], $f['fatura_toplami'], $f['fatura_toplami'], $f['fatura_toplami'], $y['user_name'], SEBO_DUZELTME_USER_ACT, $ref]);
         return [$ref, (int)$b['BELGE_NO']];
     }
+}
+
+/** Alış / satış faturası yazıcılarının ortağı: yük ve sıra stok giriş fişiyle aynıdır (sebo_stok_giris_yuk_dogrula). */
+abstract class SeboBelgeFaturaYazici extends SeboYaziciTaban
+{
+    /** @return array{ref:int,belge_no:int} */
+    public function yaz(array $yuk, callable $rezerv): array
+    {
+        $y = sebo_stok_giris_yuk_dogrula($yuk);
+        $on = static::ON;
+        $pdo = $this->txBaslat();
+        try {
+            $this->sayacDenetle(["sayac_$on", "sayac_{$on}_dty", 'sayac_gunce', 'sayac_cari_hareket']);
+            [$ref, $belgeNo] = match ($y['islem']) { 'iptal' => $this->iptal($y, $rezerv), 'duzelt' => $this->duzelt($y, $rezerv), default => $this->ekle($y, $rezerv) };
+            $fark = sebo_stok_giris_farklar($y, $this->calistir(static::ON . '_kilitle', [$ref])[0] ?? [], $this->calistir(static::ON . '_satirlar', [$ref]));
+            if ($fark) throw new SeboHata(SeboHata::SEMA, 'Yazılan ' . static::AD . ' SEBO\'da farklı okundu (' . implode(', ', $fark) . '); geri alındı.');
+        } catch (Throwable $e) {
+            throw $this->geriAl($e);
+        }
+        $this->txBitir($pdo, $ref, $belgeNo);
+        return ['ref' => $ref, 'belge_no' => $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} [REF, belge no] */
+    private function ekle(array $y, callable $rezerv): array
+    {
+        $f = $y['fis'];
+        $tum = $y['belge_kapsam'] === 'tum';
+        $max = $tum ? $this->calistir(static::ON . '_belge_max_tum') : $this->calistir(static::ON . '_belge_max_sube', [$f['sube_ref']]);
+        $belgeNo = $this->belgeNoAl(static::SAYAC, $f['sube_ref'], (int)($max[0]['M'] ?? 0));
+        $ref = (int)($this->calistir(static::ON . '_ref_ayir')[0]['R'] ?? 0);
+        if ($ref <= 0) throw new SeboHata(SeboHata::SEMA, 'SEBO üreteci REF vermedi.');
+        $rezerv($ref, $belgeNo);
+        $this->calistir(static::ON . '_baslik_ekle', [$ref, $belgeNo, $f['tarih'], $f['tarih'], $f['tarih'], $f['cari_ref'], $f['depo_ref'], $f['sube_ref'], $f['irsaliye_no'], $f['aciklama'],
+            $f['burut_toplam'], $f['indirim_toplami'], $f['ara_toplam'], $f['ara_toplam'], $f['kdv_toplami'], $f['fatura_toplami'], $f['fatura_toplami'], $f['fatura_toplami'], $y['user_name'], $y['user_act']]);
+        foreach ($y['satirlar'] as $s) {
+            $this->calistir(static::ON . '_satir_ekle', [$ref, $s['satir_no'], $s['stok_ref'], $s['birim_ref'], $s['miktar'], $s['fiyat'], $s['fiyat'], $s['indirim_orani1'], $s['indirim_tutari1'],
+                $s['kdv_orani'], $s['kdv_tutari'], $s['burut_tutar'], $s['net_tutar'], $s['parti_no'], $s['aciklama']]);
+        }
+        $say = $tum ? $this->calistir(static::ON . '_belge_say_tum', [$belgeNo]) : $this->calistir(static::ON . '_belge_say_sube', [$belgeNo, $f['sube_ref']]);
+        if ((int)($say[0]['N'] ?? 0) !== 1) throw new SeboHata(SeboHata::KILIT, 'Belge no ' . $belgeNo . ' aynı anda SEBO\'da da kullanıldı; geri alındı, yeniden denenecek.', null, true);
+        return [$ref, $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} */
+    private function iptal(array $y, callable $rezerv): array
+    {
+        $ref = $y['hedef_ref'];
+        $b = $this->kilitle($ref, 'iptal edilemez');
+        if ((int)$b['CARI_REF'] !== $y['cari_ref'] || abs((float)$b['FATURA_TOPLAMI'] - (float)$y['fatura_toplami']) > 0.00005 || count($this->calistir(static::ON . '_satirlar', [$ref])) !== $y['satir_say']) {
+            throw new InvalidArgumentException('Fiş bu arada SEBO\'da değişti; güncel hâli gelince yeniden deneyin.');
+        }
+        $rezerv($ref, (int)$b['BELGE_NO']);
+        $this->calistir(static::ON . '_iptal', [$y['user_name'], 'İptal', $ref]);
+        return [$ref, (int)$b['BELGE_NO']];
+    }
+
+    /** Kilitli başlık. @return array<string,mixed> */
+    private function kilitle(int $ref, string $faturali): array
+    {
+        $b = $this->calistir(static::ON . '_kilitle', [$ref])[0] ?? null;
+        if ($b === null) throw new InvalidArgumentException(ucfirst(static::AD) . ' SEBO\'da bulunamadı (silinmiş).');
+        if (trim((string)($b['USER_ACT'] ?? '')) === 'İptal') throw new InvalidArgumentException(ucfirst(static::AD) . ' SEBO\'da zaten iptal.');
+        if ((int)($b['FTR_REF'] ?? 0) > 0 || (int)($b['E_FATURA_REF'] ?? 0) > 0) throw new InvalidArgumentException("Fatura SEBO'da e-fatura / bağlı belge durumunda; $faturali.");
+        if ((int)($b['FATURA_TIPI'] ?? 1) !== 1 || (int)($b['MH_FIS_REF'] ?? 0) > 0 || (float)($b['ILK_TAHSILAT'] ?? 0) > 0 || (int)($b['IADE'] ?? 0) !== 0) {
+            throw new InvalidArgumentException("Fatura SEBO'da e-fatura, iade, peşin tahsilatlı ya da muhasebeleşmiş; $faturali.");
+        }
+        return $b;
+    }
+
+    /** @return array{0:int,1:int} */
+    private function duzelt(array $y, callable $rezerv): array
+    {
+        $ref = $y['hedef_ref']; $f = $y['fis'];
+        $b = $this->kilitle($ref, 'düzeltilemez');
+        $var = $this->calistir(static::ON . '_satirlar', [$ref]);
+        if (sebo_stok_giris_farklar(['islem' => 'duzelt'] + $y['eski'], $b, $var)) throw new InvalidArgumentException('Fiş bu arada SEBO\'da değişti; SEBO\'daki hâli geçerli.');
+        $rezerv($ref, (int)$b['BELGE_NO']);
+        [$es, $sil] = sebo_stok_fis_satir_esle($var, $y['satirlar']);
+        foreach ($sil as $r) $this->calistir(static::ON . '_satir_sil', [$r, $ref]);
+        foreach ($y['satirlar'] as $i => $s) {
+            $d = [$s['satir_no'], $s['stok_ref'], $s['birim_ref'], $s['miktar'], $s['fiyat'], $s['fiyat'], $s['indirim_orani1'], $s['indirim_tutari1'],
+                $s['kdv_orani'], $s['kdv_tutari'], $s['burut_tutar'], $s['net_tutar'], $s['parti_no'], $s['aciklama']];
+            isset($es[$i]) ? $this->calistir(static::ON . '_satir_guncelle', [...$d, $es[$i], $ref]) : $this->calistir(static::ON . '_satir_ekle', [$ref, ...$d]);
+        }
+        $this->calistir(static::ON . '_guncelle', [$f['tarih'], $f['tarih'], $f['tarih'], $f['cari_ref'], $f['depo_ref'], $f['irsaliye_no'], $f['aciklama'], $f['burut_toplam'], $f['indirim_toplami'], $f['ara_toplam'],
+            $f['ara_toplam'], $f['kdv_toplami'], $f['fatura_toplami'], $f['fatura_toplami'], $f['fatura_toplami'], $y['user_name'], SEBO_DUZELTME_USER_ACT, $ref]);
+        return [$ref, (int)$b['BELGE_NO']];
+    }
+}
+
+final class SeboAlisYazici extends SeboBelgeFaturaYazici
+{
+    protected const ON = 'af';
+    protected const AD = 'alış faturası';
+    protected const SAYAC = 'ALIS_FATURASI_NO';
+}
+
+final class SeboSatisYazici extends SeboBelgeFaturaYazici
+{
+    protected const ON = 'sf';
+    protected const AD = 'satış faturası';
+    protected const SAYAC = 'SATIS_FATURASI_NO';
 }
 
 /**

@@ -22,7 +22,7 @@ require_once __DIR__ . '/buyuk_harf.php';
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
-require_once __DIR__ . '/stok_core.php';   // stok_* yardımcıları + (onun içinden) cari_core
+if (!function_exists('stok_tablolar')) require_once __DIR__ . '/stok_core.php'; // stok_* yardımcıları + (onun içinden) cari_core
 
 const FATURA_IC_HATA = 4343;    // belge transaction'ını geri alan iç hata kodu (RuntimeException)
 const FATURA_SATIR_MAX = 60;    // max_input_vars (varsayılan 1000) ≈ 60 satır × 15 alan (yönetici kararı #8)
@@ -495,6 +495,23 @@ function fatura_toplam_hesapla(array $satirlar, array $kesinti): array
     $bag = (int)round($t['net'] * (int)($kesinti['bagkur_bp'] ?? 0) / 10000);
     $genel = $t['net'] + $t['kdv'];
     return $t + ['genel' => $genel, 'tevkifat' => $tev, 'stopaj' => $sto, 'bagkur' => $bag, 'cari' => $genel - $tev - $sto - $bag, 'kdv_gruplari' => $gr];
+}
+
+/**
+ * SEBO'dan gelen belge: satır tutarlarını (kuruş) SEBO'nunkiyle değiştirir ki belge ve cari kuruşu kuruşuna aynı olsun.
+ * @param array<int,array{0:int,1:int}> $tutar satır sırası => [KDV hariç net, KDV] @return string|null hata
+ */
+function fatura_tutar_uygula(array &$v, array $tutar): ?string
+{
+    foreach ($v['satirlar'] as $n => $s) {
+        if (!isset($tutar[$n])) continue;
+        [$net, $kdv] = $tutar[$n];
+        if ($net < 0 || $kdv < 0 || $net > CARI_TUTAR_MAX_KURUS) return 'Satır tutarı sınır dışı.';
+        $brut = max($net, (int)($s['brut'] ?? 0));
+        $v['satirlar'][$n] = ['brut' => $brut, 'isk' => $brut - $net, 'net' => $net, 'kdv' => $kdv] + $s;
+    }
+    $v['toplam'] = fatura_toplam_hesapla($v['satirlar'], []);
+    return $v['toplam']['genel'] <= 0 ? 'Belge tutarı sıfır.' : null;
 }
 
 /**
@@ -1173,7 +1190,7 @@ function fatura_satir_topla(array $g): array
  * plaka, sofor_adi, sevk_adresi, aciklama, istek_anahtari, eksiye_izin. Satırlar paralel dizilerle (fatura_satir_topla).
  * @return array{ok:bool,hata?:string,veri?:array,alanlar?:array<string,string>,satir_hatalari?:array<int,array<string,string>>,kod?:string}
  */
-function fatura_dogrula(PDO $pdo, array $g): array
+function fatura_dogrula(PDO $pdo, array $g, array $ic = []): array
 {
     $h = []; $sh = []; $v = []; $kod = null;
     $tur = (string)($g['tur'] ?? '');
@@ -1186,9 +1203,10 @@ function fatura_dogrula(PDO $pdo, array $g): array
     if ($tarih === null) $h['tarih'] = 'Geçerli bir tarih girin.';
     $v['tarih'] = $tarih;
 
-    $depo = stok_depo_secenek((string)($g['depo'] ?? ''));
+    // $ic['depolar'] (SEBO köprüsü): oturum yok, depot_options() tanımlı değil; liste çağırandan gelir.
+    $depo = isset($ic['depolar']) ? stok_depo_listede($ic['depolar'], (string)($g['depo'] ?? '')) : stok_depo_secenek((string)($g['depo'] ?? ''));
     if ($depo === null) $h['depo'] = 'Depo seçin.';
-    elseif (!depot_visible_to_user($depo)) $h['depo'] = 'Bu depo aktif deponuzda değil; önce depo değiştirin.';
+    elseif (!isset($ic['depolar']) && !depot_visible_to_user($depo)) $h['depo'] = 'Bu depo aktif deponuzda değil; önce depo değiştirin.';
     $v['depo'] = $depo;
 
     // Cari (zorunlu; id ya da "KOD — Unvan" metni; aktif)
@@ -1238,7 +1256,9 @@ function fatura_dogrula(PDO $pdo, array $g): array
 
     // Numara: biz → seri (fatura_no istemciden ALINMAZ); karşı → fatura_no elle
     $v['seri'] = null; $v['seri_yil'] = null; $v['fatura_no'] = null;
-    if ($bilgi['duzenleyen'] === 'biz') {
+    if ($bilgi['duzenleyen'] === 'biz' && isset($ic['fatura_no'])) {
+        $v['fatura_no'] = (string)$ic['fatura_no'];   // SEBO'dan gelen belge: numara SEBO'nundur, bizim seriden numara harcanmaz
+    } elseif ($bilgi['duzenleyen'] === 'biz') {
         $seri = fatura_seri_sec($pdo, (string)$bilgi['seri_grubu'], (int)($g['seri_id'] ?? 0));
         if ($seri === null) $h['seri_id'] = (int)($g['seri_id'] ?? 0) > 0 ? 'Seri bu belge türüne uygun değil ya da pasif.' : "Fatura Tanımları'nda '" . fatura_seri_gruplari()[(string)$bilgi['seri_grubu']] . "' grubu için aktif seri tanımlayın.";
         else { $v['seri'] = ['id' => (int)$seri['id'], 'kod' => (string)$seri['kod'], 'ad' => (string)$seri['ad']]; $v['seri_yil'] = $tarih !== null ? (int)substr($tarih, 0, 4) : null; }
@@ -1475,19 +1495,20 @@ function fatura_dogrula(PDO $pdo, array $g): array
  * Aynı istek_anahtari → mevcut belge (tekrar=true). Yetersiz stok → kod yetersiz_stok + eksikler (HİÇ yazılmaz); eksiye_izin=1 ile kayıt + uyari (yalnız yanıt + audit).
  * @return array{ok:bool,hata:?string,id:?int,belge_no?:string,fatura_no?:?string,uyari?:?string,stok_fis_no?:?string,cari_belge_no?:?string,tekrar?:bool,kod?:string,eksikler?:list<array>,alanlar?:array,satir_hatalari?:array}
  */
-function fatura_kaydet(PDO $pdo, array $g, int $uid): array
+function fatura_kaydet(PDO $pdo, array $g, int $uid, array $ic0 = []): array
 {
     $ik = trim((string)($g['istek_anahtari'] ?? ''));
     if ($ik !== '' && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $ik) && ($var = fatura_istek_bul($pdo, $ik)) !== null) {
         return ['ok' => true, 'hata' => null, 'id' => (int)$var['id'], 'belge_no' => (string)$var['belge_no'], 'fatura_no' => $var['fatura_no'], 'tekrar' => true];
     }
-    $d = fatura_dogrula($pdo, $g);
+    $d = fatura_dogrula($pdo, $g, $ic0);
     if (!$d['ok']) return fatura_hata((string)$d['hata'], ['alanlar' => $d['alanlar'] ?? [], 'satir_hatalari' => $d['satir_hatalari'] ?? []] + (isset($d['kod']) ? ['kod' => $d['kod']] : []));
     $v = $d['veri'];
+    if (isset($ic0['tutar']) && ($h0 = fatura_tutar_uygula($v, $ic0['tutar'])) !== null) return fatura_hata($h0);
     $bilgi = $v['bilgi'];
     $ic = null; $stokMap = [];
     try {
-        $s = fatura_tx($pdo, function () use ($pdo, $v, $bilgi, $uid, &$ic, &$stokMap): array {
+        $s = fatura_tx($pdo, function () use ($pdo, $v, $bilgi, $uid, $ic0, &$ic, &$stokMap): array {
             // (a) kartlar → (b) cari → (c) kaynak belgeler → (d) seri  (sabit kilit sırası; kilitlerden önce düz SELECT yok)
             stok_kart_kilitle($pdo, array_values(array_filter(array_column($v['satirlar'], 'kart_id'))));
             cari_kart_kilitle($pdo, [(int)$v['cari_id']]);
@@ -1549,7 +1570,7 @@ function fatura_kaydet(PDO $pdo, array $g, int $uid): array
                     $sg['kdv_orani'][] = $fiyatli && in_array((int)$sat['kdv_orani'], stok_kdv_oranlari(), true) ? (string)(int)$sat['kdv_orani'] : '0';
                     $sg['lot'][] = (string)($sat['lot'] ?? ''); $sg['satir_aciklama'][] = (string)($sat['aciklama'] ?? ''); $sg['yon'][] = '';
                 }
-                $sr = stok_fis_kaydet($pdo, $sg, $uid, ['modul' => 'fatura', 'id' => $fid]);
+                $sr = stok_fis_kaydet($pdo, $sg, $uid, ['modul' => 'fatura', 'id' => $fid], isset($ic0['depolar']) ? ['depolar' => $ic0['depolar']] : null);
                 if (empty($sr['ok'])) { $ic = $sr; throw new RuntimeException((string)($sr['hata'] ?? 'Stok fişi yazılamadı.'), FATURA_IC_HATA); }
                 $stokFisId = (int)$sr['id']; $stokFisNo = (string)$sr['fis_no']; $uyari = $sr['uyari'] ?? null;
             }
@@ -1600,14 +1621,14 @@ function fatura_kaydet(PDO $pdo, array $g, int $uid): array
  * Tek transaction: kart + belge kilidi → bağlı belge kontrolü (kilit altında tekrar) → durum UPDATE → stok_fis_iptal(…, 'fatura') → cari_kaynakli_iptal.
  * İptal HER ZAMAN yapılır (stok eksiye düşerse `uyari`). İptal edilen belgenin satırları kalan sayaçlarından kendiliğinden düşer.
  */
-function fatura_iptal(PDO $pdo, int $id, string $neden, int $uid): array
+function fatura_iptal(PDO $pdo, int $id, string $neden, int $uid, bool $gorunurAtla = false): array
 {
     $neden = tr_buyuk($neden);
     if (mb_strlen($neden) < 3) return fatura_hata('İptal nedeni en az 3 karakter olmalı.', ['alanlar' => ['neden' => 'Neden zorunlu (en az 3 karakter).']]);
     if (mb_strlen($neden) > 500) return fatura_hata('İptal nedeni en çok 500 karakter.', ['alanlar' => ['neden' => 'Çok uzun.']]);
     $b = fatura_ham($pdo, $id);
     if ($b === null) return fatura_hata('Belge bulunamadı.');
-    if (!fatura_gorunur($b)) return fatura_hata('Bu belge aktif deponuzda görünmüyor.');
+    if (!$gorunurAtla && !fatura_gorunur($b)) return fatura_hata('Bu belge aktif deponuzda görünmüyor.');
     if ($b['durum'] === 'iptal') return fatura_hata('Belge zaten iptal edilmiş.', ['kod' => 'zaten_iptal']);
     $bagliMsg = static fn(array $bl): string => 'Önce şu belgeleri iptal edin: ' . implode(', ', array_column($bl, 'belge_no')) . '.';
     if ($bl = fatura_bagli_belgeler($pdo, $id)) return fatura_hata($bagliMsg($bl), ['kod' => 'bagli_belge', 'bagli' => $bl]);
@@ -1616,7 +1637,7 @@ function fatura_iptal(PDO $pdo, int $id, string $neden, int $uid): array
     $kartlar = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
     $sebep = mb_substr('Fatura iptali: ' . $neden, 0, 500);
     try {
-        $s = fatura_tx($pdo, function () use ($pdo, $b, $id, $neden, $uid, $kartlar, $sebep, $bagliMsg): array {
+        $s = fatura_tx($pdo, function () use ($pdo, $b, $id, $neden, $uid, $kartlar, $sebep, $bagliMsg, $gorunurAtla): array {
             stok_kart_kilitle($pdo, $kartlar);
             fatura_belge_kilitle($pdo, [$id]);
             if ($bl = fatura_bagli_belgeler($pdo, $id)) return fatura_hata($bagliMsg($bl), ['kod' => 'bagli_belge', 'bagli' => $bl]);
@@ -1625,7 +1646,7 @@ function fatura_iptal(PDO $pdo, int $id, string $neden, int $uid): array
             if ($up->rowCount() !== 1) return fatura_hata('Belge zaten iptal edilmiş.', ['kod' => 'zaten_iptal']);
             $stokIptal = null; $uyari = null;
             if (!empty($b['stok_fis_id'])) {
-                $sr = stok_fis_iptal($pdo, (int)$b['stok_fis_id'], $sebep, $uid, 'fatura');
+                $sr = stok_fis_iptal($pdo, (int)$b['stok_fis_id'], $sebep, $uid, 'fatura', $gorunurAtla);
                 if (empty($sr['ok']) && ($sr['kod'] ?? '') !== 'zaten_iptal') throw new RuntimeException('Bağlı stok fişi iptal edilemedi: ' . (string)($sr['hata'] ?? ''), FATURA_IC_HATA);
                 $stokIptal = !empty($sr['ok']) ? (int)$b['stok_fis_id'] : null;
                 $uyari = $sr['uyari'] ?? null;

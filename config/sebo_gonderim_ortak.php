@@ -370,6 +370,8 @@ const SEBO_DUZELTME_TANIM = [
     'kasa' => [],       // v719 / ajan 1.23.0: kasa tahsil / tediye fişi (sebo_kasa_yuk_dogrula)
     'dovizli' => [],    // v720 / ajan 1.24.0: dövizli cari fişi (sebo_dovizli_yuk_dogrula)
     'dekont' => [],     // v720 / ajan 1.24.0: cari dekontu (sebo_dekont_yuk_dogrula)
+    'alis_fatura' => [],      // ajan 1.28.0: alış / satış faturası — yük stok giriş fişiyle aynı biçimde (sebo_stok_giris_yuk_dogrula)
+    'satis_fatura' => [],
     'ihracat_fatura' => [],   // ajan 1.26.0: ihracat faturası — yeni fatura, iptal (sebo_ihracat_fatura_yuk_dogrula)
     'cek' => [],        // v725 / ajan 1.25.0: çek dekontu — yeni çek, ciro, iptal (sebo_cek_yuk_dogrula)
     // Kartlar (v710 / ajan 1.19.0): var olan kartın düzeltilmesi + yeni kart (islem = 'ekle'). Yazıcı SeboKartYazici.
@@ -473,7 +475,7 @@ function sebo_duzeltme_yuk_dogrula(string $modul, mixed $yuk): array
     if ($t === null) throw new InvalidArgumentException('Bilinmeyen düzeltme türü.');
     if ($modul === 'palet_duzelt') return sebo_palet_duzelt_yuk_dogrula($yuk);
     if ($modul === 'yukleme_palet') return sebo_yukleme_palet_yuk_dogrula($yuk);
-    if ($modul === 'stok_giris') return sebo_stok_giris_yuk_dogrula($yuk);
+    if (in_array($modul, ['stok_giris', 'alis_fatura', 'satis_fatura'], true)) return sebo_stok_giris_yuk_dogrula($yuk);
     if ($modul === 'transfer') return sebo_transfer_yuk_dogrula($yuk);
     if ($modul === 'kasa') return sebo_kasa_yuk_dogrula($yuk);
     if ($modul === 'dovizli') return sebo_dovizli_yuk_dogrula($yuk);

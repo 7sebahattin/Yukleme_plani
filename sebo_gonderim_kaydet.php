@@ -109,6 +109,8 @@ try {
                 ...(sebo_duzeltme_hazir($pdo) && stok_giris_sebo_bag_hazir($pdo, true, 'sebo_transfer_bag') ? ['transfer_oto' => ($_POST['transfer_oto'] ?? '') === '1' ? '1' : '0', 'transfer_bas' => (string)($_POST['transfer_bas'] ?? '')] : []),
                 ...(sebo_duzeltme_hazir($pdo) && stok_giris_sebo_bag_hazir($pdo, true, 'sebo_dovizli_bag') ? ['dovizli_oto' => ($_POST['dovizli_oto'] ?? '') === '1' ? '1' : '0', 'dovizli_bas' => (string)($_POST['dovizli_bas'] ?? '')] : []),
                 ...(sebo_duzeltme_hazir($pdo) && stok_giris_sebo_bag_hazir($pdo, true, 'sebo_dekont_bag') ? ['dekont_oto' => ($_POST['dekont_oto'] ?? '') === '1' ? '1' : '0', 'dekont_bas' => (string)($_POST['dekont_bas'] ?? '')] : []),
+                ...(sebo_duzeltme_hazir($pdo) && stok_giris_sebo_bag_hazir($pdo, true, 'sebo_alis_fatura_bag') ? ['alis_fatura_oto' => ($_POST['alis_fatura_oto'] ?? '') === '1' ? '1' : '0', 'alis_fatura_bas' => (string)($_POST['alis_fatura_bas'] ?? '')] : []),
+                ...(sebo_duzeltme_hazir($pdo) && stok_giris_sebo_bag_hazir($pdo, true, 'sebo_satis_fatura_bag') ? ['satis_fatura_oto' => ($_POST['satis_fatura_oto'] ?? '') === '1' ? '1' : '0', 'satis_fatura_bas' => (string)($_POST['satis_fatura_bas'] ?? '')] : []),
                 ...(stok_giris_sebo_bag_hazir($pdo, true, 'sebo_cek_bag') ? ['cek_oto' => ($_POST['cek_oto'] ?? '') === '1' ? '1' : '0', 'cek_bas' => (string)($_POST['cek_bas'] ?? '')] : []),
                 ...(sebo_duzeltme_hazir($pdo) ? ['ihracat_fatura_oto' => ($_POST['ihracat_fatura_oto'] ?? '') === '1' ? '1' : '0'] : []),
                 ...(sebo_py_hazir($pdo) ? ['palet_oto' => ($_POST['palet_oto'] ?? '') === '1' ? '1' : '0'] : []),

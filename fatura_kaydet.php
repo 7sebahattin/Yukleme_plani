@@ -15,6 +15,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/fatura_core.php';
+require_once __DIR__ . '/config/sebo_stok_giris.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -43,13 +44,16 @@ try {
         case 'belge_kaydet':
             fatura_kapi('create');
             $s = fatura_kaydet($pdo, $P, $uid);
+            $s = sebo_sg_sonra($pdo, $s, $uid, 'fatura');   // SEBO eşitlemesi açıksa alış / satış faturası SEBO'ya da yazılır
             if (!empty($s['ok'])) $geri = (fatura_tur_bilgi((string)($P['tur'] ?? ''))['sayfa'] ?? 'satis_faturalari.php') . '?id=' . (int)$s['id'];
             fatura_cevap($s, $geri, !empty($s['tekrar']) ? 'Belge zaten kaydedilmişti' : 'Belge kaydedildi', $json);
 
         case 'belge_iptal':
             fatura_kapi('delete');
-            $s = fatura_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);
-            fatura_cevap($s, $geri, 'Belge iptal edildi', $json);
+            // SEBO'daki fatura önce orada iptal edilir; bizdeki, SEBO onaylayınca iptal olur.
+            $s = sebo_sg_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid, 'fatura') ?? fatura_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);
+            if (!empty($s['mesaj'])) $s['uyari'] = $s['mesaj'];
+            fatura_cevap($s, $geri, empty($s['mesaj']) ? 'Belge iptal edildi' : 'İptal isteği alındı', $json);
 
         case 'siparis_kapat':
             fatura_kapi('edit');

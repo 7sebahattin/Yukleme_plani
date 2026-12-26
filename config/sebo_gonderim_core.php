@@ -145,7 +145,7 @@ function sebo_gonderim_ayar_can(): bool
 function sebo_gonderim_ayar_varsayilan(): array
 {
     return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0', 'palet_oto' => '0', 'yukleme_oto' => '0', 'kart_oto' => '0', 'stok_giris_oto' => '0', 'stok_giris_bas' => '', 'transfer_oto' => '0', 'transfer_bas' => '',
-        'kasa_oto' => '0', 'kasa_bas' => '', 'kasa_esleme' => '', 'kasa_tip' => '1', 'dovizli_oto' => '0', 'dovizli_bas' => '', 'dekont_oto' => '0', 'dekont_bas' => '', 'cek_oto' => '0', 'cek_bas' => '', 'ihracat_fatura_oto' => '0'];
+        'kasa_oto' => '0', 'kasa_bas' => '', 'kasa_esleme' => '', 'kasa_tip' => '1', 'dovizli_oto' => '0', 'dovizli_bas' => '', 'dekont_oto' => '0', 'dekont_bas' => '', 'alis_fatura_oto' => '0', 'alis_fatura_bas' => '', 'satis_fatura_oto' => '0', 'satis_fatura_bas' => '', 'cek_oto' => '0', 'cek_bas' => '', 'ihracat_fatura_oto' => '0'];
 }
 
 /**

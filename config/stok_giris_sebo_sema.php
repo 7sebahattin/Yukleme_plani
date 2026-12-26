@@ -6,6 +6,7 @@
 //   sebo_transfer_bag                                    (v714: SEBO transfer fişi ↔ bizdeki transfer fişi; aynı kolonlar)
 //   sebo_kasa_bag · kasa_tanimlar.cari_id                (SEBO kasa fişi ↔ bizdeki kasa hareketi; gelir / gider kaleminin carisi; mantık config/sebo_kasa_fis.php)
 //   sebo_dovizli_bag · sebo_dekont_bag                   (v720: SEBO dövizli cari fişi / cari dekontu ↔ bizdeki cari hareketi; mantık config/sebo_cari_fis.php)
+//   sebo_alis_fatura_bag · sebo_satis_fatura_bag         (SEBO alış / satış faturası ↔ bizdeki fatura; mantık config/sebo_fatura_belge.php)
 //   sebo_stok_giris_bag                                  (SEBO stok giriş fişi ↔ bizdeki stok fişi; mantık config/sebo_stok_giris.php)
 // Şema YALNIZ migrate.php › "Stok Giriş, Transfer ve Kasa Fişleri — SEBO eşitleme · indirim" kartından kurulur (stok_giris_sebo_migrate; açık GO ile).
 // Kolon / tablo yokken indirim alanı ve SEBO eşitleme gizlidir; stok fişleri eskisi gibi çalışır (fail-soft).
@@ -37,7 +38,8 @@ function stok_giris_sebo_tablolar(): array
     return ['sebo_stok_giris_bag' => $ddl('sebo_stok_giris_bag', 'sebosgb'), 'sebo_transfer_bag' => $ddl('sebo_transfer_bag', 'sebotrb'),
         'sebo_kasa_bag' => $ddl('sebo_kasa_bag', 'sebokab'),
         'sebo_dovizli_bag' => $ddl('sebo_dovizli_bag', 'sebodcb'), 'sebo_dekont_bag' => $ddl('sebo_dekont_bag', 'sebocdb'),
-        'sebo_cek_bag' => $ddl('sebo_cek_bag', 'sebockb')];
+        'sebo_cek_bag' => $ddl('sebo_cek_bag', 'sebockb'),
+        'sebo_alis_fatura_bag' => $ddl('sebo_alis_fatura_bag', 'sebofab'), 'sebo_satis_fatura_bag' => $ddl('sebo_satis_fatura_bag', 'sebofsb')];
 }
 
 /** Sorgu çalışıyor mu? (olumlu sonuç PDO başına önbellekte → migrasyondan sonra sayfa hemen görür) */

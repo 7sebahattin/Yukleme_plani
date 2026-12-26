@@ -264,6 +264,6 @@ foreach (['baslik' => 'SELECT ' . SEBO_ALIS_BASLIK_KOLON . ' FROM ALISFATURASI F
 }
 try { SeboSqlBekcisi::dogrula('UPDATE ALISFATURASI SET ACIKLAMA = ? WHERE REF = ?'); $__ok = false; } catch (SeboHata) { $__ok = true; }
 ok('bekçi: ALISFATURASI\'na yazma sorgusunu reddeder', $__ok);
-ok('ajan sürümü 1.27.0 (alış faturası aynası)', SEBO_AJAN_SURUM === '1.27.0');
+ok('ajan sürümü 1.28.0 (alış faturası aynası)', SEBO_AJAN_SURUM === '1.28.0');
 
 siparis_test_bitir();

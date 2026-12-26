@@ -1884,7 +1884,7 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
     <h2 style="margin-top:0;">Stok Giriş, Transfer, Kasa ve Cari Fişleri — SEBO eşitleme · indirim</h2>
     <p style="color:#555;font-size:.9em;">
       Stok fişi satırlarına indirim oranı ekler (<code>stok_fis_satirlar.indirim_orani</code>) ve Stok Giriş Fişleri ile
-      Transfer ve Kasa Fişleri'ni SEBO'dakilerle eşleyen <code>sebo_stok_giris_bag</code>, <code>sebo_transfer_bag</code>, <code>sebo_kasa_bag</code>, <code>sebo_dovizli_bag</code>, <code>sebo_dekont_bag</code> (Dövizli Cari Fişler ve Cari Dekontlar) ve <code>sebo_cek_bag</code> (çekler) tablolarını kurar;
+      Transfer ve Kasa Fişleri'ni SEBO'dakilerle eşleyen <code>sebo_stok_giris_bag</code>, <code>sebo_transfer_bag</code>, <code>sebo_kasa_bag</code>, <code>sebo_dovizli_bag</code>, <code>sebo_dekont_bag</code> (Dövizli Cari Fişler ve Cari Dekontlar), <code>sebo_alis_fatura_bag</code>, <code>sebo_satis_fatura_bag</code> (Alış ve Satış Faturaları) ve <code>sebo_cek_bag</code> (çekler) tablolarını kurar;
       gelir ve gider kalemlerine cari bağlanabilmesi için <code>kasa_tanimlar.cari_id</code> kolonunu ekler. Tekrar çalıştırmak güvenlidir (idempotent); mevcut fişlere dokunmaz. Çalıştırılmazsa stok
       fişleri eskisi gibi çalışır. Kurmak eşitlemeyi AÇMAZ; anahtarı SEBO Gönderim › Ayarlar'dadır. Önce yukarıdaki Stok (muhasebe) kartı kurulu olmalı.
       <?php if ($stok_sebo_ran): ?>
@@ -1894,7 +1894,7 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
         <?php endforeach; ?>
       <?php endif; ?>
     </p>
-    <?php $stokSeboEksik = array_keys(array_filter(['stok_fis_satirlar.indirim_orani' => !stok_indirim_hazir($pdo), 'sebo_stok_giris_bag' => !stok_giris_sebo_bag_hazir($pdo), 'sebo_transfer_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_transfer_bag'), 'sebo_kasa_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_kasa_bag'), 'sebo_dovizli_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_dovizli_bag'), 'sebo_dekont_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_dekont_bag'), 'sebo_cek_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_cek_bag'),
+    <?php $stokSeboEksik = array_keys(array_filter(['stok_fis_satirlar.indirim_orani' => !stok_indirim_hazir($pdo), 'sebo_stok_giris_bag' => !stok_giris_sebo_bag_hazir($pdo), 'sebo_transfer_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_transfer_bag'), 'sebo_kasa_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_kasa_bag'), 'sebo_dovizli_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_dovizli_bag'), 'sebo_dekont_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_dekont_bag'), 'sebo_cek_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_cek_bag'), 'sebo_alis_fatura_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_alis_fatura_bag'), 'sebo_satis_fatura_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_satis_fatura_bag'),
         'kasa_tanimlar.cari_id' => kasa_hazir($pdo) && !stok_giris_sebo_kalem_hazir($pdo)])); ?>
     <p style="font-weight:600;color:<?= $stokSeboEksik ? '#c0392b' : '#1f9d55' ?>;"><?= $stokSeboEksik ? '✗ Eksik: ' . h(implode(', ', $stokSeboEksik)) : '✓ İndirim kolonu ve SEBO bağ tabloları hazır' ?></p>
     <form method="post" style="margin-top:12px;">
