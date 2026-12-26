@@ -103,6 +103,8 @@ if ($taslakMi) {
     if ((string)($b['teslim_kodu'] ?? '') !== '') $bilgiler['Teslim kodu'] = (string)$b['teslim_kodu'];
     if ((string)($b['teslim_yeri'] ?? '') !== '') $bilgiler['Teslim yeri'] = (string)$b['teslim_yeri'];
     if ((string)($b['cikis_yeri'] ?? '') !== '') $bilgiler['Çıkış yeri'] = (string)$b['cikis_yeri'];
+    if ((int)($b['gonderim_sekli'] ?? 0) > 0) $bilgiler['Gönderim şekli'] = im_gonderim_metin($b['gonderim_sekli']);
+    if (($yer = im_cari_sehir_ulke($pdo, $b['cari_ref'])) !== '') $bilgiler['Şehir / Ülke'] = $yer;
     if ((string)$b['aciklama'] !== '') $bilgiler['Açıklama'] = (string)$b['aciklama'];
     foreach ($t['satirlar'] as $s) {
         $d = $dag[(int)$s['id']] ?? null;
@@ -129,6 +131,7 @@ if ($taslakMi) {
         : $para($tTop['kz']);
     $toplamlar = [
         ['Tutar', $para($oz['tutar']) . ($dv !== '' ? ' ' . $dv : ''), false],
+        ...((float)$tTop['masraf'] != 0.0 ? [['Masraf', $para($tTop['masraf']), false], ['Net tutar', $para($tTop['net_tutar']) . ($dv !== '' ? ' ' . $dv : ''), false]] : []),
         ['KDV %' . sebo_fatura_oran($kdvBilgi['oran']), $tTop['kdv_tl'] === null ? '—' : $para($tTop['kdv_tl']), false],
         ['Tutar (TL)', $tTop['tl_tutar'] === null ? 'kur yok' : $para($tTop['tl_tutar']), true],
     ];
@@ -206,6 +209,7 @@ if ($taslakMi) {
         'Fatura No (Logo)' => $faturaNo,
         'Döviz / Kur' => trim($dv . ($b['dov_kuru'] !== null && (float)$b['dov_kuru'] > 0 ? ' · ' . $ondalik($b['dov_kuru']) : '')),
         'Araç yüklemesi' => $yuk ? implode(' · ', array_map(static fn(int $r): string => $ykEtiket[$r] ?? ('#' . $r), $yuk)) : '—',
+        'Şehir / Ülke' => im_cari_sehir_ulke($pdo, $b['cari_ref']) ?: '—',
         'Gönderici' => (string)$b['gonderici'] !== '' ? (string)$b['gonderici'] : '—',
         'Çıkış / Teslim' => trim((string)$b['cikis_yeri'] . ' → ' . (string)$b['teslim_yeri'], ' →') ?: '—',
         'Teslim kodu' => (string)$b['teslim_kodu'] !== '' ? (string)$b['teslim_kodu'] : '—',
@@ -238,6 +242,7 @@ if ($taslakMi) {
     $kurYok = sebo_fatura_kur_yok($b);
     $toplamlar = [
         ['Tutar', $para($b['tutar']) . ($dv !== '' ? ' ' . $dv : ''), false],
+        ...((float)($b['masraf_tutar'] ?? 0) != 0.0 ? [['Masraf', $para($b['masraf_tutar']), false], ['Net tutar', $para($b['net_tutar']) . ($dv !== '' ? ' ' . $dv : ''), false]] : []),
         ['KDV %' . sebo_fatura_oran($b['kdv_orani']), $para($b['kdv_tutari']), false],
         ['Tutar (TL)', $kurYok ? 'kur yok' : $para(sebo_fatura_tl_tutar($b)), true],
     ];

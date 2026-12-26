@@ -13,8 +13,8 @@
 //   Fiyat önerisi: SEBO'nun hesapladığı güncel maliyet fiyatı (> 0) → yoksa aynı kartın son SEBO faturasındaki fiyatı → yoksa 0.
 //     D'de miktar yeri 3 ise SEBO hesabı = yordam sonucu ÷ toplam Safi (SEBO HESAPLANAN_FIYAT kuralı).
 //   Satış fiyatı önerisi: aynı cari + ürün (+ ambalaj) + döviz için son SEBO faturasındaki fiyat; yoksa boş (elle girilir).
-//   Satır kg başı maliyeti (SEBO IHRACATFATURADETAY.MALIYET_FIYAT kuralı, 319/326): (ürün A ÷ ürün Safi + (satır ambalajının B'si
-//     + ürünün TÜM C'si) ÷ satır Safi + D ÷ toplam Safi) ÷ kur.
+//   Satır kg başı maliyeti (SEBO IHRACATFATURADETAY.MALIYET_FIYAT kuralı, 319/326): ((ürün A + ürün E) ÷ ürün Safi + (satır ambalajının B'si
+//     + satırın palet tanımlarının C'si; palet bağı bilinmiyorsa ürünün tüm C'si) ÷ satır Safi + D ÷ toplam Safi) ÷ kur → sfh_satir_kg().
 // Kapı: muhasebe_sayfa_can('sebo_fatura_hazirla') (Gör) + muhasebe_sayfa_islem_can(…, create|edit|delete) — VARSAYILAN KAPALI.
 // Tablolar yalnız migrate.php › "SEBO Köprüsü" kartı (sebo_hazirlik_tablolar). Sitede Firebird YÜKLENMEZ.
 // =========================================================
@@ -42,6 +42,13 @@ const SFH_EK_ALANLAR = [
     'teslim_kodu' => ['tip' => 'metin',   'etiket' => 'Teslim kodu',      'uz' => 10],
     'teslim_yeri' => ['tip' => 'metin',   'etiket' => 'Teslim yeri',      'uz' => 60],
     'cikis_yeri'  => ['tip' => 'metin',   'etiket' => 'Çıkış yeri',       'uz' => 60],
+];
+// SEBO formunda olup taslakta olmayan alanlar (sebo_fatura_taslak_ek2). KDV % boşsa 0'dır; Net tutar = Tutar − Masraf.
+const SFH_EK2_ALANLAR = [
+    'kdv_orani'      => ['tip' => 'yuzde',   'etiket' => 'KDV %',          'uz' => 0],
+    'gonderim_sekli' => ['tip' => 'secim',   'etiket' => 'Gönderim şekli', 'uz' => 0],
+    'masraf_tutar'   => ['tip' => 'ondalik', 'etiket' => 'Masraf',         'uz' => 0],
+    'notlar'         => ['tip' => 'not',     'etiket' => 'Notlar',         'uz' => 2000],
 ];
 
 /** @return array<string,int|float|string|null> */
@@ -89,6 +96,38 @@ function sfh_ek_yaz(PDO $pdo, int $id, array $ek): void
         $id, $ek['fatura_no'], $ek['gcb_no'], $ek['takip_no'], $ek['gonderici'],
         $ek['avans'], $ek['teslim_kodu'], $ek['teslim_yeri'], $ek['cikis_yeri'], date('Y-m-d H:i:s'),
     ]);
+}
+
+/** @return array{kdv_orani:?float,gonderim_sekli:?int,masraf_tutar:?float,notlar:string} */
+function sfh_ek2_varsayilan(): array
+{
+    return ['kdv_orani' => null, 'gonderim_sekli' => null, 'masraf_tutar' => null, 'notlar' => ''];
+}
+
+/** KDV %, gönderim şekli, masraf ve notlar; tablo ya da kayıt yoksa varsayılan. @return array{kdv_orani:?float,gonderim_sekli:?int,masraf_tutar:?float,notlar:string} */
+function sfh_ek2_oku(PDO $pdo, int $id, bool $kilitle = false): array
+{
+    if (!sebo_taslak_ek2_hazir($pdo)) return sfh_ek2_varsayilan();
+    $st = $pdo->prepare('SELECT kdv_orani, gonderim_sekli, masraf_tutar, notlar FROM sebo_fatura_taslak_ek2 WHERE taslak_id = ?' . ($kilitle ? db_for_update($pdo) : ''));
+    $st->execute([$id]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$r) return sfh_ek2_varsayilan();
+    return [
+        'kdv_orani'      => $r['kdv_orani'] === null ? null : round((float)$r['kdv_orani'], 3),
+        'gonderim_sekli' => $r['gonderim_sekli'] === null ? null : (int)$r['gonderim_sekli'],
+        'masraf_tutar'   => $r['masraf_tutar'] === null ? null : round((float)$r['masraf_tutar'], 4),
+        'notlar'         => (string)($r['notlar'] ?? ''),
+    ];
+}
+
+/** İşlem içinde çağrılır; hepsi boşsa satır tutulmaz. */
+function sfh_ek2_yaz(PDO $pdo, int $id, array $ek): void
+{
+    if (!sebo_taslak_ek2_hazir($pdo)) return;
+    $pdo->prepare('DELETE FROM sebo_fatura_taslak_ek2 WHERE taslak_id = ?')->execute([$id]);
+    if (array_intersect_key($ek, sfh_ek2_varsayilan()) === sfh_ek2_varsayilan()) return;
+    $pdo->prepare('INSERT INTO sebo_fatura_taslak_ek2 (taslak_id, kdv_orani, gonderim_sekli, masraf_tutar, notlar, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([$id, $ek['kdv_orani'], $ek['gonderim_sekli'], $ek['masraf_tutar'], $ek['notlar'], date('Y-m-d H:i:s')]);
 }
 
 /** A3.1 (K7): Taslak kullanıcı açtıktan sonra başka bir pencerede değiştiyse fırlatılır. */
@@ -269,6 +308,51 @@ function sfh_maliyet_fiyat_oner(array $m, array $sebo, float $toplamSafi): array
 function sfh_tutar(float $miktar, float $fiyat): float { return round($miktar * $fiyat, 2); }
 
 /**
+ * Satırların kg başı maliyeti (TL), grup grup; SEBO IHRACATFATURADETAY.MALIYET_FIYAT kuralı. TEK KAYNAK: taslak özeti, fatura ekranı, baskı.
+ *   A ve E: ürünün toplamı ÷ ürünün safisi · B: satırın ambalajı ÷ satır safi · D: tümü ÷ toplam safi
+ *   C: satırın palet tanımlarınınki ÷ satır safi (satır `palet_tanimlari`: list<int>; null / yok = bağ bilinmiyor → ürünün tüm C'si)
+ * assets/sebo_fatura_hazirla.js toplamlar() aynı hesabı yazarken yapar.
+ * @return list<array{A:float,B:float,C:float,D:float,E:float}> satır sırasıyla, yuvarlanmamış
+ */
+function sfh_satir_kg(array $satirlar, array $maliyet): array
+{
+    $urun = ['A' => [], 'E' => []];
+    $tanim = ['B' => [], 'C' => []];
+    $D = 0.0;
+    foreach ($maliyet as $m) {
+        $g = (string)$m['grubu'];
+        $t = (float)($m['tutar'] ?? 0);
+        $u = (int)($m['urun_ref'] ?? 0);
+        $x = (int)($m['tanim_ref'] ?? 0);
+        if (isset($urun[$g])) $urun[$g][$u] = ($urun[$g][$u] ?? 0.0) + $t;
+        elseif (isset($tanim[$g])) $tanim[$g][$u][$x] = ($tanim[$g][$u][$x] ?? 0.0) + $t;
+        elseif ($g === 'D') $D += $t;
+    }
+    $toplamSafi = 0.0;
+    $urunSafi = [];
+    foreach ($satirlar as $s) {
+        $toplamSafi += (float)($s['safi'] ?? 0);
+        $urunSafi[(int)$s['stok_ref']] = ($urunSafi[(int)$s['stok_ref']] ?? 0.0) + (float)($s['safi'] ?? 0);
+    }
+    $o = [];
+    foreach ($satirlar as $s) {
+        $u = (int)$s['stok_ref'];
+        $sf = (float)($s['safi'] ?? 0);
+        $us = $urunSafi[$u] ?? 0.0;
+        $c = $tanim['C'][$u] ?? [];
+        if (is_array($s['palet_tanimlari'] ?? null)) $c = array_intersect_key($c, array_flip($s['palet_tanimlari']));
+        $o[] = [
+            'A' => $us > 0 ? ($urun['A'][$u] ?? 0.0) / $us : 0.0,
+            'B' => $sf > 0 ? ($tanim['B'][$u][(int)($s['ambalaj_ref'] ?? 0)] ?? 0.0) / $sf : 0.0,
+            'C' => $sf > 0 ? array_sum($c) / $sf : 0.0,
+            'D' => $toplamSafi > 0 ? $D / $toplamSafi : 0.0,
+            'E' => $us > 0 ? ($urun['E'][$u] ?? 0.0) / $us : 0.0,
+        ];
+    }
+    return $o;
+}
+
+/**
  * Taslak özeti: satış (döviz + TL), maliyet (TL), kâr, kg başı değerler, grup toplamları ve satır kg başı maliyeti (SEBO kuralı).
  * @return array<string,mixed>
  */
@@ -280,34 +364,19 @@ function sfh_ozet(array $taslak, array $satirlar, array $maliyet): array
     $net = array_sum(array_map(static fn(array $s): float => (float)$s['net'], $satirlar));
     $tutar = round(array_sum(array_map(static fn(array $s): float => (float)($s['tutar'] ?? 0), $satirlar)), 2);
     $grup = array_fill_keys(array_keys(SFH_GRUPLAR), 0.0);
-    $A = $B = $C = [];
-    foreach ($maliyet as $m) {
-        $g = (string)$m['grubu'];
-        $t = (float)$m['tutar'];
-        $grup[$g] += $t;
-        $u = (int)$m['urun_ref'];
-        if ($g === 'A') $A[$u] = ($A[$u] ?? 0.0) + $t;
-        elseif ($g === 'B') $B[$u . '|' . (int)($m['tanim_ref'] ?? 0)] = ($B[$u . '|' . (int)($m['tanim_ref'] ?? 0)] ?? 0.0) + $t;
-        elseif ($g === 'C') $C[$u] = ($C[$u] ?? 0.0) + $t;
-    }
+    foreach ($maliyet as $m) $grup[(string)$m['grubu']] += (float)$m['tutar'];
     $maliyetTop = round(array_sum($grup), 2);
-    $urunSafi = [];
-    foreach ($satirlar as $s) $urunSafi[(int)$s['stok_ref']] = ($urunSafi[(int)$s['stok_ref']] ?? 0.0) + (float)$s['safi'];
-    $dKg = $safi > 0 ? $grup['D'] / $safi : 0.0;
-    // SEBO MALIYET_FIYAT kuralı (gerçek kopyada 319/326): ürünün A'sı kg başına + (satırın ambalajındaki B + ürünün TÜM C'si) ÷ satır
-    // safi + D ÷ toplam safi; döviz = TL ÷ kur. Ürünün C'si her satırına ayrı ayrı eklenir (SEBO böyle hesaplıyor).
     $satirMal = [];
-    foreach ($satirlar as $s) {
-        $u = (int)$s['stok_ref'];
-        $sf = (float)$s['safi'];
-        $tl = (($urunSafi[$u] ?? 0) > 0 ? ($A[$u] ?? 0.0) / $urunSafi[$u] : 0.0)
-            + ($sf > 0 ? (($B[$u . '|' . (int)($s['ambalaj_ref'] ?? 0)] ?? 0.0) + ($C[$u] ?? 0.0)) / $sf : 0.0) + $dKg;
+    $satirKg = sfh_satir_kg($satirlar, $maliyet);
+    foreach (array_values($satirlar) as $i => $s) {
+        $tl = array_sum($satirKg[$i]);
         $satirMal[(int)($s['id'] ?? $s['satir_no'])] = ['tl' => round($tl, 4), 'doviz' => $kurVar ? round($tl / $kur, 4) : null];
     }
     $satisTl = $kurVar ? round($tutar * $kur, 2) : null;
     $kar = $satisTl === null ? null : round($satisTl - $maliyetTop, 2);
     return [
         'safi' => round($safi, 4), 'net' => round($net, 4), 'tutar' => $tutar, 'kur' => $kurVar ? $kur : null,
+        'net_tutar' => round($tutar - (float)($taslak['masraf_tutar'] ?? 0), 2),
         'satis_tl' => $satisTl, 'maliyet' => $maliyetTop, 'grup' => array_map(static fn(float $v): float => round($v, 2), $grup),
         'kar' => $kar, 'kar_orani' => $kar === null || $satisTl == 0.0 ? null : round($kar / $satisTl * 100, 2),
         'kg_maliyet' => $safi > 0 ? round($maliyetTop / $safi, 4) : null,
@@ -497,7 +566,7 @@ function sfh_yukleme_adaylari(PDO $pdo, array $f = []): array
 {
     [$w, $p] = sfh_yukleme_kosul($f);
     $sql = 'SELECT y.sebo_ref, y.tarih, y.belge_no, y.parti_no, y.cari_ref, y.nakliyatci_ref, y.sofor, y.plaka, y.dorse, y.depo_ref, y.palet, y.adet,
-            y.darali, y.dara, y.safi, y.aciklama, y.sube_ref, y.user_name, y.dov_ref, y.dov_kuru, t.id AS taslak_id
+            y.darali, y.dara, y.safi, y.aciklama, y.sube_ref, y.user_name, y.user_act, y.user_time, y.bek_ref, y.dov_ref, y.dov_kuru, t.id AS taslak_id
         FROM sebo_yukleme_fisleri y LEFT JOIN sebo_fatura_taslaklari t ON t.yukleme_ref = y.sebo_ref
         WHERE ' . implode(' AND ', $w) . '
         ORDER BY y.tarih DESC, y.sebo_ref DESC LIMIT ' . SFH_YUKLEME_LIMIT;
@@ -560,7 +629,28 @@ function sfh_taslak_liste(PDO $pdo, array $f = []): array
         FROM sebo_fatura_taslaklari t LEFT JOIN sebo_yukleme_fisleri y ON y.sebo_ref = t.yukleme_ref$where
         ORDER BY t.tarih DESC, t.id DESC LIMIT " . SFH_TASLAK_LIMIT);
     $st->execute($p);
-    return $st->fetchAll(PDO::FETCH_ASSOC);
+    $satirlar = $st->fetchAll(PDO::FETCH_ASSOC);
+    $ek2 = [];
+    if ($satirlar && sebo_taslak_ek2_hazir($pdo)) {
+        foreach ($pdo->query('SELECT taslak_id, kdv_orani, masraf_tutar FROM sebo_fatura_taslak_ek2') as $r) $ek2[(int)$r['taslak_id']] = $r;
+    }
+    foreach ($satirlar as &$r) {
+        $e = $ek2[(int)$r['id']] ?? null;
+        $r['kdv_orani'] = $e === null || $e['kdv_orani'] === null ? null : (float)$e['kdv_orani'];
+        $r['masraf_tutar'] = $e === null || $e['masraf_tutar'] === null ? null : (float)$e['masraf_tutar'];
+    }
+    unset($r);
+    return $satirlar;
+}
+
+/** Yüklemenin (ürün|ambalaj) => palet tanımları; SEBO satırın C maliyetini yalnız bunlardan sayar. Yüklemenin satırı yoksa null. @return ?array<string,list<int>> */
+function sfh_yukleme_paletleri(PDO $pdo, int $yuklemeRef): ?array
+{
+    $st = $pdo->prepare('SELECT stok_ref, ambalaj_ref, palet_ref FROM sebo_yukleme_detaylari WHERE belge_ref = ? AND palet_ref > 0 GROUP BY stok_ref, ambalaj_ref, palet_ref ORDER BY palet_ref');
+    $st->execute([$yuklemeRef]);
+    $o = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['stok_ref'] . '|' . max(0, (int)($r['ambalaj_ref'] ?? 0))][] = (int)$r['palet_ref'];
+    return $o ?: null;
 }
 
 /** @return array{taslak:array<string,mixed>,satirlar:list<array<string,mixed>>,maliyet:list<array<string,mixed>>}|null */
@@ -570,14 +660,18 @@ function sfh_taslak_getir(PDO $pdo, int $id): ?array
     $st->execute([$id]);
     $t = $st->fetch(PDO::FETCH_ASSOC);
     if (!$t) return null;
-    $t = $t + sfh_ek_oku($pdo, $id);
+    $t = $t + sfh_ek_oku($pdo, $id) + sfh_ek2_oku($pdo, $id);
     $st = $pdo->prepare('SELECT * FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ? ORDER BY satir_no, id');
     $st->execute([$id]);
     $s = $st->fetchAll(PDO::FETCH_ASSOC);
     $st = $pdo->prepare('SELECT * FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ? ORDER BY grubu, sira, id');
     $st->execute([$id]);
     $m = $st->fetchAll(PDO::FETCH_ASSOC);
-    foreach ($s as &$r) $r['fiyat'] = $r['fiyat'] === null ? null : (float)$r['fiyat'];
+    $paletler = sfh_yukleme_paletleri($pdo, (int)$t['yukleme_ref']);
+    foreach ($s as &$r) {
+        $r['fiyat'] = $r['fiyat'] === null ? null : (float)$r['fiyat'];
+        $r['palet_tanimlari'] = $paletler === null ? null : ($paletler[(int)$r['stok_ref'] . '|' . (int)$r['ambalaj_ref']] ?? null);
+    }
     unset($r);
     return ['taslak' => $t, 'satirlar' => $s, 'maliyet' => $m];
 }
@@ -748,6 +842,10 @@ function sfh_taslak_damga(array $t): string
         'teslim_kodu'  => (string)($b['teslim_kodu'] ?? ''),
         'teslim_yeri'  => (string)($b['teslim_yeri'] ?? ''),
         'cikis_yeri'   => (string)($b['cikis_yeri'] ?? ''),
+        'kdv_orani'    => $f4($b['kdv_orani'] ?? null),
+        'gonderim'     => ($b['gonderim_sekli'] ?? null) === null ? 'NULL' : (string)(int)$b['gonderim_sekli'],
+        'masraf'       => $f4($b['masraf_tutar'] ?? null),
+        'notlar'       => (string)($b['notlar'] ?? ''),
         'satirlar'     => $sat,
         'maliyet'      => $mal,
     ];
@@ -837,8 +935,9 @@ function sfh_girdi(array $taslak, array $p): array
     }
     $ek = [];
     $mevcutB = $taslak['taslak'] ?? [];
-    foreach (SFH_EK_ALANLAR as $k => $tanim) {
+    foreach (SFH_EK_ALANLAR + SFH_EK2_ALANLAR as $k => $tanim) {
         if (!array_key_exists($k, $p)) {
+            if ($tanim['tip'] === 'not') { $ek[$k] = (string)($mevcutB[$k] ?? ''); continue; }
             $ek[$k] = $mevcutB[$k] ?? ($tanim['tip'] === 'metin' ? '' : null);
             continue;
         }
@@ -856,6 +955,19 @@ function sfh_girdi(array $taslak, array $p): array
             sfh_belirsiz_denetle($p[$k], $etiket);
             $v = sfh_sayi($p[$k], $etiket, true);
             $ek[$k] = $v === null ? null : round($v, 4);
+        } elseif ($tanim['tip'] === 'yuzde') {   // SEBO gibi tam sayı; boş = 0. Hiç yazılmamış yeni taslakta 0 kayıt açmaz.
+            $ham = trim((string)$p[$k]);
+            if ($ham !== '' && (!preg_match('/^\d{1,3}(?:[.,]0+)?$/', $ham) || (int)$ham > 100)) throw new InvalidArgumentException($etiket . ' 0 ile 100 arasında tam sayı olmalı.');
+            $v = (float)(int)$ham;
+            $ek[$k] = $v == 0.0 && ($mevcutB[$k] ?? null) === null && (int)($mevcutB['sebo_ref'] ?? 0) <= 0 ? null : $v;
+        } elseif ($tanim['tip'] === 'secim') {
+            $ham = trim((string)$p[$k]);
+            if ($ham !== '' && !preg_match('/^\d{1,3}$/', $ham)) throw new InvalidArgumentException($etiket . ' geçersiz.');
+            $ek[$k] = $ham === '' || ((int)$ham === 0 && ($mevcutB[$k] ?? null) === null) ? null : (int)$ham;   // seçilmemiş = 0 "Yok" (SEBO)
+        } elseif ($tanim['tip'] === 'not') {   // SEBO notu yazıldığı gibi saklar (büyük harfe çevrilmez)
+            $ham = trim(str_replace(["\r\n", "\r", "\0"], ["\n", "\n", ''], (string)$p[$k]));
+            if (mb_strlen($ham, 'UTF-8') > $tanim['uz']) throw new InvalidArgumentException($etiket . ' en fazla ' . $tanim['uz'] . ' karakter olabilir.');
+            $ek[$k] = $ham;
         } else {
             $ham = trim((string)$p[$k]);
             $buyuk = $ham === '' ? '' : tr_buyuk($ham);
@@ -883,6 +995,8 @@ function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $da
 
         $ekVar = function_exists('sebo_taslak_ek_hazir') && sebo_taslak_ek_hazir($pdo);
         $eskiEk = $ekVar ? sfh_ek_oku($pdo, $id, true) : sfh_ek_varsayilan();
+        $ek2Var = sebo_taslak_ek2_hazir($pdo);
+        $eskiEk += $ek2Var ? sfh_ek2_oku($pdo, $id, true) : sfh_ek2_varsayilan();
         $b = $b + $eskiEk;
 
         $stS = $pdo->prepare('SELECT * FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ? ORDER BY satir_no, id');
@@ -956,9 +1070,11 @@ function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $da
         $st->execute([$g['baslik']['tarih'], $g['baslik']['dov_kuru'], $g['baslik']['aciklama'], date('Y-m-d H:i:s'), $uid ?: null, $id]);
         if ($st->rowCount() !== 1) throw new InvalidArgumentException('Taslak bu arada değişti; sayfayı yenileyin.');
         sfh_guncelle_icerik($pdo, $id, $satirlar, $maliyet);
-        if ($ekVar) {
-            sfh_ek_yaz($pdo, $id, $g['ek']);
+        if ($ekVar || $ek2Var) {
+            if ($ekVar) sfh_ek_yaz($pdo, $id, $g['ek']);
+            if ($ek2Var) sfh_ek2_yaz($pdo, $id, $g['ek']);
             foreach ($g['ek'] as $ekK => $ekV) {
+                if (!(isset(SFH_EK2_ALANLAR[$ekK]) ? $ek2Var : $ekVar)) continue;
                 if (($eskiEk[$ekK] ?? null) !== $ekV) {
                     $eskiB[$ekK] = $eskiEk[$ekK] ?? null;
                     $yeniB[$ekK] = $ekV;
@@ -1005,11 +1121,13 @@ function sfh_taslak_sil(PDO $pdo, int $id, int $uid): void
     $silinir = $t['taslak']['durum'] === 'taslak' || ($t['taslak']['durum'] === 'gonderildi' && sfh_taslak_yukleme_durumu($pdo, $t['taslak'])['fatura_ref'] === null);
     if (!$silinir) throw new InvalidArgumentException('Bu taslak silinemez.');
     $ekVar = function_exists('sebo_taslak_ek_hazir') && sebo_taslak_ek_hazir($pdo);
+    $ek2Var = sebo_taslak_ek2_hazir($pdo);
     $pdo->beginTransaction();
     try {
         $pdo->prepare('DELETE FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ?')->execute([$id]);
         if ($ekVar) $pdo->prepare('DELETE FROM sebo_fatura_taslak_ek WHERE taslak_id = ?')->execute([$id]);
+        if ($ek2Var) $pdo->prepare('DELETE FROM sebo_fatura_taslak_ek2 WHERE taslak_id = ?')->execute([$id]);
         $pdo->prepare("DELETE FROM sebo_fatura_taslaklari WHERE id = ? AND durum IN ('taslak', 'gonderildi')")->execute([$id]);
         $pdo->commit();
     } catch (Throwable $e) {

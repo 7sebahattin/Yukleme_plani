@@ -256,11 +256,61 @@ sebo_oto_cekirdekleri_yukle();
 if (function_exists('sebo_duzeltme_tablolar')) sebo_duzeltme_tablolar();
 $rGonderSayfa = $sayfa(['get' => ['taslak' => (string)$tidYuk]]);
 ok('gönderme onay metni ek alanların şimdilik SEBO\'ya gitmediğini yazar',
-    str_contains($rGonderSayfa['govde'], 'Fatura No, GÇB No, Takip No, Gönderici, Avans ve teslim bilgileri şimdilik SEBO&#039;ya gitmez.')
-    || str_contains($rGonderSayfa['govde'], "Fatura No, GÇB No, Takip No, Gönderici, Avans ve teslim bilgileri şimdilik SEBO'ya gitmez."));
+    str_contains($rGonderSayfa['govde'], 'Fatura No, GÇB No, Takip No, Gönderici, Avans, teslim bilgileri, Gönderim şekli, Masraf ve Notlar şimdilik SEBO&#039;ya gitmez.')
+    || str_contains($rGonderSayfa['govde'], "Fatura No, GÇB No, Takip No, Gönderici, Avans, teslim bilgileri, Gönderim şekli, Masraf ve Notlar şimdilik SEBO'ya gitmez."));
 
 sfh_taslak_sil($db, $tidYuk, 1);
 $ekKalan = (int)$db->query("SELECT COUNT(*) FROM sebo_fatura_taslak_ek WHERE taslak_id = $tidYuk")->fetchColumn();
 ok('sfh_taslak_sil ek satırı da aynı işlem içinde siler', $ekKalan === 0 && sfh_taslak_getir($db, $tidYuk) === null);
+
+echo "\n=== 8. SEBO alanları: KDV %, Gönderim şekli, Masraf, Notlar, Şehir / Ülke (v743) ===\n";
+$db->exec("UPDATE sebo_kartlar SET ek = '{\"sehir\":\"RİGA\",\"ulke\":\"LETONYA\"}' WHERE tur = 'cari' AND sebo_anahtar = '90'");
+$db->exec('UPDATE sebo_ihracat_faturalari SET gonderim_sekli = 2, kdv_orani = 1, kdv_tutari = 15 WHERE sebo_ref = 800');
+$db->exec('DELETE FROM sebo_fatura_ek');
+$db->prepare("INSERT INTO sebo_fatura_ek (sebo_ref, net_tutar, masraf_tutar, notlar, palet_refleri, guncelleme) VALUES (800, 1400, 100, 'KANTAR <FİŞİ> EKTE', '{\"8001\":\"2;1\"}', ?)")->execute([$simdi]);
+$t8 = sfh_taslak_olustur($db, 703, 1);
+$g8 = sfh_taslak_getir($db, $t8);
+ok('yeni taslak: KDV yazılmamış (0 sayılır), masraf ve not boş', $g8['taslak']['kdv_orani'] === null && $g8['taslak']['masraf_tutar'] === null && $g8['taslak']['notlar'] === '' && im_taslak_kdv($db, $g8['taslak'])['oran'] === 0.0);
+$s8 = $sayfa(['get' => ['taslak' => (string)$t8]]);
+ok('taslak ekranı: KDV % 0 ile açılır; Masraf, Net tutar, Gönderim şekli, Notlar penceresi ve Şehir / Ülke var; seçenekler faturalardan',
+    (bool)preg_match('~name="kdv_orani" data-sfh="kdv" value="0"~', $s8['govde']) && str_contains($s8['govde'], 'name="masraf_tutar"') && str_contains($s8['govde'], 'data-oz="net_tutar"')
+    && str_contains($s8['govde'], '<option value="0" selected>') && str_contains($s8['govde'], '<option value="2">') && str_contains($s8['govde'], 'id="imnDialog"')
+    && str_contains($s8['govde'], 'name="notlar"') && str_contains($s8['govde'], 'RİGA / LETONYA'), (string)$s8['hata']);
+$i8 = (int)$g8['satirlar'][0]['id'];
+$r8 = $uc(['islem' => 'kaydet', 'id' => (string)$t8, 'damga' => sfh_taslak_damga($g8), 'tarih' => $bugun, 'dov_kuru' => '40', 'aciklama' => '', 'fiyat' => [$i8 => '2'],
+    'kdv_orani' => '20', 'gonderim_sekli' => '2', 'masraf_tutar' => '150,50', 'notlar' => "Not 1\r\n<b>iki</b>"]);
+$k8 = sfh_taslak_getir($db, $t8);
+$o8 = sfh_ozet($k8['taslak'], $k8['satirlar'], $k8['maliyet']);
+ok('kaydet: dört alan saklanır; Net tutar = 2.000 − 150,50', ($r8['flash']['type'] ?? '') === 'success' && $k8['taslak']['kdv_orani'] === 20.0 && $k8['taslak']['gonderim_sekli'] === 2
+    && abs((float)$k8['taslak']['masraf_tutar'] - 150.5) < 0.0001 && str_contains($k8['taslak']['notlar'], '<b>iki</b>') && abs($o8['net_tutar'] - 1849.5) < 0.001, json_encode([$r8['flash'] ?? null, $k8['taslak']], JSON_UNESCAPED_UNICODE));
+$tt8 = im_taslak_toplam($k8['taslak'], $o8, 20.0);
+$ttM = im_taslak_toplam(['masraf_tutar' => 0] + $k8['taslak'], $o8, 20.0);
+ok('Masraf yalnız Net tutarı değiştirir: Tutar (TL) ve K/Z aynı kalır', $tt8['net_tutar'] === 1849.5 && $tt8['tl_tutar'] === $ttM['tl_tutar'] && $tt8['kz'] === $ttM['kz']);
+ok('gönderimin KDV oranı ekrandaki oranla aynı', sfy_kdv_orani($db, $k8['taslak']) === 20);
+$s8b = $sayfa(['get' => ['taslak' => (string)$t8]]);
+ok('yeniden açılınca değerler görünür, not HTML olarak çalışmaz, düğme işaretli', str_contains($s8b['govde'], 'value="20"') && str_contains($s8b['govde'], '1.849,50') && str_contains($s8b['govde'], '&lt;b&gt;iki&lt;/b&gt;')
+    && !str_contains($s8b['govde'], '<b>iki</b>') && str_contains($s8b['govde'], 'data-dolu="1"') && str_contains($s8b['govde'], 'data-palet="2"'));
+$h8 = $uc(['islem' => 'kaydet', 'id' => (string)$t8, 'damga' => sfh_taslak_damga($k8), 'tarih' => $bugun, 'dov_kuru' => '40', 'aciklama' => '', 'fiyat' => [$i8 => '2'], 'kdv_orani' => '120', 'masraf_tutar' => '9,99'], ['sid' => 'ek2h']);
+$h8s = $sayfa(['get' => ['taslak' => (string)$t8], 'sid' => 'ek2h']);
+ok('KDV 100\'den büyükse reddedilir, yazılanlar formda kalır', ($h8['flash']['type'] ?? '') !== 'success' && sfh_taslak_getir($db, $t8)['taslak']['kdv_orani'] === 20.0 && str_contains($h8s['govde'], 'value="120"') && str_contains($h8s['govde'], 'value="9,99"'));
+ok('liste: taslağın K/Z\'si ekrandakiyle aynı', str_contains($sayfa(['get' => ['sekme' => 'taslaklar']])['govde'], number_format((float)$tt8['kz'], 2, ',', '.')));
+$f8 = $sayfa(['get' => ['ref' => '800']]);
+ok('fatura ekranı: Masraf, Net tutar, Notlar penceresi (kaçışlı) ve Şehir / Ülke; "eksik" yazısı kalmadı', str_contains($f8['govde'], '100,00 USD') && str_contains($f8['govde'], '1.400,00 USD')
+    && str_contains($f8['govde'], 'KANTAR &lt;FİŞİ&gt; EKTE') && str_contains($f8['govde'], 'RİGA / LETONYA') && !str_contains($f8['govde'], 'im-eksik"'), (string)$f8['hata']);
+sfh_taslak_sil($db, $tid800, 1);   // 6. bölümde açılan eski düzeltme
+$d8 = im_duzeltme_olustur($db, 800, 1);
+$e8 = sfh_taslak_getir($db, $d8)['taslak'];
+ok('düzeltme taslağı: KDV %, Gönderim şekli, Masraf ve Notlar faturadan gelir', $e8['kdv_orani'] === 1.0 && $e8['gonderim_sekli'] === 2 && abs((float)$e8['masraf_tutar'] - 100) < 0.0001 && $e8['notlar'] === 'KANTAR <FİŞİ> EKTE', json_encode($e8, JSON_UNESCAPED_UNICODE));
+$y8 = $yazdir(['get' => ['taslak' => (string)$t8]]);
+ok('yazdırma: Masraf ve Net tutar basılır, Notlar basılmaz', str_contains($y8['govde'], 'Net tutar') && str_contains($y8['govde'], '1.849,50') && !str_contains($y8['govde'], 'iki') , (string)$y8['hata']);
+sfh_taslak_sil($db, $t8, 1);
+ok('taslak silinince ek satır da silinir', (int)$db->query("SELECT COUNT(*) FROM sebo_fatura_taslak_ek2 WHERE taslak_id = $t8")->fetchColumn() === 0);
+$db->exec('DROP TABLE sebo_fatura_taslak_ek2');
+$db->exec('DROP TABLE sebo_fatura_ek');
+$t9 = sfh_taslak_olustur($db, 703, 1);
+$s9 = $sayfa(['get' => ['taslak' => (string)$t9]]);
+$u9 = $uc(['islem' => 'kaydet', 'id' => (string)$t9, 'damga' => sfh_taslak_damga(sfh_taslak_getir($db, $t9)), 'tarih' => $bugun, 'dov_kuru' => '40', 'aciklama' => 'TABLOSUZ']);
+ok('yeni tablolar kurulmadan taslak, fatura, liste ve kaydet çalışır; kutular gizli', $s9['kod'] === 200 && !str_contains($s9['govde'], 'name="kdv_orani"') && str_contains($s9['govde'], 'KDV %0')
+    && str_contains($s9['govde'], 'migrate.php#sebo-kopru') && ($u9['flash']['type'] ?? '') === 'success' && $sayfa(['get' => ['ref' => '800']])['kod'] === 200 && $sayfa(['get' => []])['kod'] === 200, (string)$s9['hata']);
 
 siparis_test_bitir();

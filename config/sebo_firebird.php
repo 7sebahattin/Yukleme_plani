@@ -658,7 +658,8 @@ interface SeboMaliyetKaynagi
 const SEBO_FATURA_GUNCE_TIPI = 'İF';
 
 /**
- * İhracat faturası başlığı sabit kolon listesi (IHRACATFATURASI). Bilerek OKUNMAYAN: NOTLAR (BLOB).
+ * İhracat faturası başlığı sabit kolon listesi (IHRACATFATURASI). NOTLAR (BLOB), NET_TUTAR ve MASRAF_TUTAR burada DEĞİL:
+ * hata-toleranslı ayrı sorguyla eklenir (faturaEkAlanlariEkle, ajan 1.30.0).
  * Döviz kodu DOVIZTANIM'dan alt sorguyla (salt okuma) gelir.
  */
 const SEBO_FATURA_BASLIK_KOLON = 'F.REF, F.TARIH, F.BELGE_NO, F.FATURA_NO, F.CARI_REF, F.PALET, F.ADET, F.DARALI, F.DARA, F.SAFI, F.FIRE, F.NET, F.TUTAR, '
@@ -666,7 +667,7 @@ const SEBO_FATURA_BASLIK_KOLON = 'F.REF, F.TARIH, F.BELGE_NO, F.FATURA_NO, F.CAR
     . 'F.TESLIM_YERI, F.CIKIS_YERI, F.ACIKLAMA, F.SUBE_REF, F.AVANS, F.GCB_NO, F.GONDERICI, F.TAKIP_NO, F.KDV_ORANI, F.KDV_TUTARI, '
     . 'F.USER_NAME, F.USER_ACT, F.USER_TIME';
 
-/** İhracat faturası satırı sabit kolon listesi (IHRACATFATURADETAY; PALET_REFLERI (BLOB) okunmaz). */
+/** İhracat faturası satırı sabit kolon listesi (IHRACATFATURADETAY; PALET_REFLERI (BLOB) ayrı okunur: faturaEkAlanlariEkle). */
 const SEBO_FATURA_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMBALAJ_REF, PALET, ADET, DARALI, DARA, SAFI, FIRE, NET, FIYAT, TUTAR, MALIYET_FIYAT, YUKLEME_REF';
 
 /** İhracat faturası maliyet satırı sabit kolon listesi (IHRACATFATURAMALIYET). */
@@ -1046,6 +1047,9 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         $r = $this->sec("SELECT COUNT(*) AS N FROM $t WHERE $k = ?", [$deger]);
         return (int)($r[0]['N'] ?? 0);
     }
+    /** Cari kartında şehir / ülke metnini taşıyabilecek kolonlar (öncelik sırasıyla). */
+    private const CARI_YER_KOLONLARI = ['SEHIR' => ['SEHIR', 'SEHIR_ADI', 'IL', 'IL_ADI'], 'ULKE' => ['ULKE', 'ULKE_ADI']];
+
     public function kartHam(string $tur): array
     {
         $sql = match ($tur) {
@@ -1062,6 +1066,17 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         // Kart eşitleme alanları (ajan 1.19.0). Okunamazsa (kolon yok / bozuk metin) kart listesi eskisi gibi, bu alanlar olmadan gelir.
         $ek = ['cari' => ', VTCK_NO, VERGI_DAIRESI, GSM, E_POSTA, ADRES1, ADRES2', 'stok' => ', GTIP_NO, KDV_ORANI, BIRIM_REF'][$tur] ?? '';
         if ($ek !== '') {
+            // 1.30.0: Şehir / Ülke. Kolon adı SEBO sürümüne göre değişebilir: tabloda bulunan ilk aday okunur, yoksa alan hiç gönderilmez.
+            if ($tur === 'cari') {
+                try {
+                    foreach (self::CARI_YER_KOLONLARI as $ad => $adaylar) {
+                        foreach ($adaylar as $k) if ($this->kolonVar('CARIKART', $k)) { $yer = ($yer ?? '') . ", $k AS $ad"; break; }
+                    }
+                    if (isset($yer)) return $this->sec(str_replace(' FROM ', $ek . $yer . ' FROM ', (string)$sql));
+                } catch (SeboHata $e) {
+                    if (in_array($e->kategori, [SeboHata::BAGLANTI, SeboHata::SURUCU], true)) throw $e;
+                }
+            }
             try {
                 return $this->sec(str_replace(' FROM ', $ek . ' FROM ', (string)$sql));
             } catch (SeboHata $e) {
@@ -1222,14 +1237,57 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
     public function faturaBasliklarAralik(int $sonra, int $limit): array
     {
         $limit = max(1, min(5000, $limit));
-        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_FATURA_BASLIK_KOLON . ' FROM IHRACATFATURASI F WHERE F.REF > ? ORDER BY F.REF', [max(0, $sonra)]);
+        return $this->faturaEkAlanlariEkle($this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_FATURA_BASLIK_KOLON . ' FROM IHRACATFATURASI F WHERE F.REF > ? ORDER BY F.REF', [max(0, $sonra)]));
     }
 
     public function faturaBasliklarRef(array $refler): array
     {
         $r = self::refListesi($refler);
         if (!$r) return [];
-        return $this->sec('SELECT ' . SEBO_FATURA_BASLIK_KOLON . ' FROM IHRACATFATURASI F WHERE F.REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY F.REF', $r);
+        return $this->faturaEkAlanlariEkle($this->sec('SELECT ' . SEBO_FATURA_BASLIK_KOLON . ' FROM IHRACATFATURASI F WHERE F.REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY F.REF', $r));
+    }
+
+    /**
+     * Ajan 1.30.0: NET_TUTAR, MASRAF_TUTAR, NOTLAR (BLOB) ve satırların PALET_REFLERI'si (BLOB; "tanım;palet|tanım;palet") ayrı
+     * sorgularla, HATA-TOLERANSLI eklenir (yuklemeEkAlanlariEkle ile aynı kural): önce hepsi, düşerse NOTLAR'sız. Okunamayan alanın
+     * ANAHTARI KONMAZ → ajan göndermez, site kayıtlı değeri korur. PALET_REFLERI anahtarı: [satır REF => metin].
+     * @param list<array<string,mixed>> $rows
+     */
+    private function faturaEkAlanlariEkle(array $rows): array
+    {
+        if (!$rows) return $rows;
+        $kaynak = (string)($this->ayar['kaynak_charset'] ?? '');
+        $ek = [];
+        $tum = array_values(array_unique(array_filter(array_map(static fn(array $b): int => (int)($b['REF'] ?? 0), $rows), static fn(int $r): bool => $r > 0)));
+        foreach (array_chunk($tum, 500) as $parca) {
+            $yer = implode(',', array_fill(0, count($parca), '?'));
+            foreach (['NET_TUTAR, MASRAF_TUTAR, NOTLAR', 'NET_TUTAR, MASRAF_TUTAR'] as $kolon) {
+                try {
+                    $oku = [];
+                    foreach ($this->secHam("SELECT REF, $kolon FROM IHRACATFATURASI WHERE REF IN ($yer)", $parca) as $x) {
+                        $e = ['NET_TUTAR' => $x['NET_TUTAR'] ?? null, 'MASRAF_TUTAR' => $x['MASRAF_TUTAR'] ?? null];
+                        if (array_key_exists('NOTLAR', $x)) $e['NOTLAR'] = sebo_not_metni($x['NOTLAR'], $kaynak);
+                        $oku[(int)$x['REF']] = $e;
+                    }
+                    $ek += $oku;
+                    break;
+                } catch (Throwable $e) {
+                    // bu biçim okunamadı: daha dar sorguyla dene
+                }
+            }
+            try {
+                $plt = array_fill_keys($parca, []);
+                foreach ($this->secHam("SELECT REF, BELGE_REF, PALET_REFLERI FROM IHRACATFATURADETAY WHERE BELGE_REF IN ($yer)", $parca) as $x) {
+                    $plt[(int)$x['BELGE_REF']][(int)$x['REF']] = (string)sebo_not_metni($x['PALET_REFLERI'] ?? null, $kaynak, 4000);
+                }
+                foreach ($plt as $ref => $l) $ek[$ref] = ($ek[$ref] ?? []) + ['PALET_REFLERI' => $l];
+            } catch (Throwable $e) {
+                // palet bağları okunamadı: anahtar konmaz
+            }
+        }
+        foreach ($rows as &$b) $b += $ek[(int)($b['REF'] ?? 0)] ?? [];
+        unset($b);
+        return $rows;
     }
 
     public function faturaDetaylar(array $belgeRefler): array

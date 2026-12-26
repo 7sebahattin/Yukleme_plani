@@ -8,7 +8,9 @@
 //    İlerleme noktası (son işlenen GUNCE.REF, BELGE_TIPI 'İF') sitede: sebo_sync_state['fatura'].son_ref.
 // 2) Ekran (sebo_ihracat_faturalari.php): liste + süzgeç + toplamlar · tek fatura ayrıntısı (satırlar + yükleme bağı +
 //    maliyet dökümü A/B/C/D + tutarlılık).
-// SEBO değerleri OLDUĞU GİBİ saklanır (yalnız kırpma; büyük harf dönüşümü YOK). NOTLAR / PALET_REFLERI (BLOB) gelmez.
+// SEBO değerleri OLDUĞU GİBİ saklanır (yalnız kırpma; büyük harf dönüşümü YOK). 
+// 3) Ajan 1.30.0: net tutar, masraf, notlar ve satırların palet bağları ayrı tabloda (sebo_fatura_ek); eski ajan göndermezse
+//    kayıtlı değer korunur, tablo kurulu değilse ayna eskisi gibi çalışır.
 // Firebird'e BAĞLANMAZ, SEBO'ya hiçbir şey yazmaz.
 // =========================================================
 declare(strict_types=1);
@@ -142,7 +144,53 @@ function sebo_fatura_satir_normal(mixed $s): array
     $d = array_values($d);
     $m = array_values($m);
     $b['ozet_hash'] = sha1((string)json_encode([$b, $d, $m], JSON_UNESCAPED_UNICODE));
-    return ['baslik' => $b, 'detay' => $d, 'maliyet' => $m];
+    // Ek alanlar (ajan 1.30.0) özete GİRMEZ: eski ajanla gelen satır "değişti" sayılmasın. Yalnız gelen anahtar yazılır.
+    $ek = [];
+    foreach (['net_tutar', 'masraf_tutar'] as $k) if (array_key_exists($k, $s)) $ek[$k] = $sayi($k);
+    if (array_key_exists('notlar', $s)) $ek['notlar'] = is_scalar($s['notlar']) ? mb_substr(trim(str_replace("\0", '', mb_scrub((string)$s['notlar'], 'UTF-8'))), 0, 2000, 'UTF-8') : '';
+    if (array_key_exists('palet_refleri', $s)) {
+        $satirRefleri = array_column($d, 'sebo_ref', 'sebo_ref');
+        $pl = [];
+        foreach (is_array($s['palet_refleri']) ? $s['palet_refleri'] : [] as $dref => $v) {
+            if (isset($satirRefleri[(int)$dref]) && is_string($v) && strlen($v) <= 4000 && preg_match('/^[0-9;|]*$/', $v)) $pl[(int)$dref] = $v;
+        }
+        ksort($pl);
+        $ek['palet_refleri'] = $pl ? (string)json_encode((object)$pl) : '';
+    }
+    return ['baslik' => $b, 'detay' => $d, 'maliyet' => $m, 'ek' => $ek];
+}
+
+/** SEBO PALET_REFLERI metnindeki ("tanım;palet|tanım;palet") palet tanımı refleri. @return list<int> */
+function sebo_fatura_palet_tanimlari(string $metin): array
+{
+    $o = [];
+    foreach (explode('|', $metin) as $x) {
+        $r = (int)explode(';', $x)[0];
+        if ($r > 0) $o[$r] = $r;
+    }
+    return array_values($o);
+}
+
+/** Faturaların ek alanları (sebo_ref => [net_tutar, masraf_tutar, notlar, palet_refleri]); tablo yoksa boş. @param list<int> $refler */
+function sebo_fatura_ek_oku(PDO $pdo, array $refler): array
+{
+    if (!$refler || !sebo_fatura_ek_hazir($pdo)) return [];
+    $o = [];
+    foreach (array_chunk($refler, 500) as $parca) {
+        $st = $pdo->prepare('SELECT sebo_ref, net_tutar, masraf_tutar, notlar, palet_refleri FROM sebo_fatura_ek WHERE sebo_ref IN (' . implode(',', array_fill(0, count($parca), '?')) . ')');
+        $st->execute($parca);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $o[(int)$r['sebo_ref']] = ['net_tutar' => $r['net_tutar'], 'masraf_tutar' => $r['masraf_tutar'], 'notlar' => (string)($r['notlar'] ?? ''), 'palet_refleri' => (string)($r['palet_refleri'] ?? '')];
+        }
+    }
+    return $o;
+}
+
+/** SEBO'da silinen faturaların ek alanları (notlar dahil) tutulmaz. */
+function sebo_fatura_ek_temizle(PDO $pdo): void
+{
+    if (!sebo_fatura_ek_hazir($pdo)) return;
+    $pdo->exec('DELETE FROM sebo_fatura_ek WHERE sebo_ref IN (SELECT sebo_ref FROM sebo_ihracat_faturalari WHERE silindi = 1)');
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +250,11 @@ function sebo_kopru_fatura(PDO $pdo, array $veri): array
     $mkol = sebo_fatura_maliyet_kolonlar();
     $simdi = date('Y-m-d H:i:s');
     $yeni = $degisen = $ayni = 0;
+    $ekVar = sebo_fatura_ek_hazir($pdo);
+    $ekMevcut = $ekVar ? sebo_fatura_ek_oku($pdo, array_keys($normal)) : [];
     $pdo->beginTransaction();
+    $eksil = $ekVar ? $pdo->prepare('DELETE FROM sebo_fatura_ek WHERE sebo_ref = ?') : null;
+    $ekins = $ekVar ? $pdo->prepare('INSERT INTO sebo_fatura_ek (sebo_ref, net_tutar, masraf_tutar, notlar, palet_refleri, guncelleme) VALUES (?, ?, ?, ?, ?, ?)') : null;
     $ins = $pdo->prepare('INSERT INTO sebo_ihracat_faturalari (sebo_ref, ' . implode(', ', $kol) . ', tam_kimlik, silindi, ilk_gorulme, son_gorulme, degisme) VALUES (?, '
         . implode(', ', array_fill(0, count($kol), '?')) . ', ?, 0, ?, ?, ?)');
     $upd = $pdo->prepare('UPDATE sebo_ihracat_faturalari SET ' . implode(' = ?, ', $kol) . ' = ?, tam_kimlik = CASE WHEN ? = \'\' THEN tam_kimlik ELSE ? END, silindi = 0, son_gorulme = ?, degisme = ? WHERE id = ?');
@@ -217,6 +269,15 @@ function sebo_kopru_fatura(PDO $pdo, array $veri): array
         $b = $n['baslik'];
         $deg = array_map(static fn(string $k) => $b[$k], $kol);
         $m = $mevcut[$ref] ?? null;
+        if ($ekVar && $n['ek']) {   // özet aynı olsa da yazılır: ek alanlar özete girmez
+            $eski = $ekMevcut[$ref] ?? ['net_tutar' => null, 'masraf_tutar' => null, 'notlar' => '', 'palet_refleri' => ''];
+            $son = array_replace($eski, $n['ek']);
+            $damga = static fn(array $x): array => [$x['net_tutar'] === null ? null : round((float)$x['net_tutar'], 4), $x['masraf_tutar'] === null ? null : round((float)$x['masraf_tutar'], 4), (string)$x['notlar'], (string)$x['palet_refleri']];
+            if (!isset($ekMevcut[$ref]) || $damga($son) !== $damga($eski)) {
+                $eksil->execute([$ref]);
+                $ekins->execute([$ref, $son['net_tutar'], $son['masraf_tutar'], (string)$son['notlar'], (string)$son['palet_refleri'], $simdi]);
+            }
+        }
         if ($m !== null && (string)$m['ozet_hash'] === $b['ozet_hash'] && (int)$m['silindi'] === 0) {
             $gor->execute([$tamKimlik, $tamKimlik, $simdi, (int)$m['id']]);
             $ayni++;
@@ -256,6 +317,7 @@ function sebo_kopru_fatura_sil(PDO $pdo, array $veri): array
         $st->execute(array_merge([$simdi], $parca));
         $silinen += $st->rowCount();
     }
+    if ($silinen > 0) sebo_fatura_ek_temizle($pdo);
     if ($gunce !== null) sebo_fatura_gunce_yaz($pdo, $gunce, false, "artımlı: SEBO'da silinen $silinen");
     $pdo->commit();
     return ['silinen' => $silinen];
@@ -279,6 +341,7 @@ function sebo_kopru_fatura_tam_bitti(PDO $pdo, array $veri): array
     $st = $pdo->prepare('UPDATE sebo_ihracat_faturalari SET silindi = 1, degisme = ? WHERE silindi = 0 AND tam_kimlik <> ?');
     $st->execute([$simdi, $tamKimlik]);
     $silinen = $st->rowCount();
+    sebo_fatura_ek_temizle($pdo);
     sebo_fatura_gunce_yaz($pdo, $gunce, true, "tam okuma: $okunan fatura · silinen $silinen");
     $pdo->commit();
     return ['silinen' => $silinen, 'okunan' => $okunan];
@@ -422,8 +485,15 @@ function sebo_fatura_liste(PDO $pdo, array $f, ?int $limit = null): array
     $st = $pdo->prepare("SELECT h.*, (SELECT COUNT(*) FROM sebo_ihracat_fatura_detaylari d WHERE d.belge_ref = h.sebo_ref) AS satir_say
         FROM sebo_ihracat_faturalari h $where ORDER BY h.tarih DESC, h.sebo_ref DESC$sinirSql");
     $st->execute($p);
+    $satirlar = $st->fetchAll(PDO::FETCH_ASSOC);
+    $ekler = sebo_fatura_ek_oku($pdo, array_map(static fn(array $r): int => (int)$r['sebo_ref'], $satirlar));
+    foreach ($satirlar as &$r) {
+        $r['masraf_tutar'] = $ekler[(int)$r['sebo_ref']]['masraf_tutar'] ?? null;
+        $r['net_tutar'] = $ekler[(int)$r['sebo_ref']]['net_tutar'] ?? null;
+    }
+    unset($r);
     return [
-        'satirlar' => $st->fetchAll(PDO::FETCH_ASSOC),
+        'satirlar' => $satirlar,
         'toplam' => [
             'fatura' => (int)($t['fatura'] ?? 0), 'palet' => (float)($t['palet'] ?? 0), 'adet' => (float)($t['adet'] ?? 0),
             'safi' => (float)($t['safi'] ?? 0), 'fire' => (float)($t['fire'] ?? 0), 'net' => (float)($t['net'] ?? 0),
@@ -456,6 +526,14 @@ function sebo_fatura_detay(PDO $pdo, int $ref): ?array
     $st = $pdo->prepare($sql);
     $st->execute([$ref]);
     $satirlar = $st->fetchAll(PDO::FETCH_ASSOC);
+    // Ek alanlar (ajan 1.30.0): okunmamışsa null; satırın palet_tanimlari null ise palet bağı bilinmiyor demektir.
+    $ek = sebo_fatura_ek_oku($pdo, [$ref])[$ref] ?? null;
+    $b['net_tutar'] = $ek['net_tutar'] ?? null;
+    $b['masraf_tutar'] = $ek['masraf_tutar'] ?? null;
+    $b['notlar'] = $ek['notlar'] ?? '';
+    $plt = $ek === null || $ek['palet_refleri'] === '' ? [] : (array)json_decode($ek['palet_refleri'], true);
+    foreach ($satirlar as &$r) $r['palet_tanimlari'] = isset($plt[$r['sebo_ref']]) ? sebo_fatura_palet_tanimlari((string)$plt[$r['sebo_ref']]) : null;
+    unset($r);
     $st = $pdo->prepare('SELECT * FROM sebo_ihracat_fatura_maliyetleri WHERE belge_ref = ? ORDER BY grubu, urun_ref, sebo_ref');
     $st->execute([$ref]);
     $maliyet = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -490,6 +568,10 @@ function sebo_fatura_denetim(array $b, array $satirlar, array $maliyet, bool $yu
     $o[] = ['ad' => 'Net = Safi − Fire', 'ok' => $esit($b['net'], (float)($b['safi'] ?? 0) - (float)($b['fire'] ?? 0)), 'deger' => sebo_palet_kg($b['net']) . ' / ' . sebo_palet_kg((float)($b['safi'] ?? 0) - (float)($b['fire'] ?? 0))];
     $kdvBek = round((float)($b['tutar'] ?? 0) * (float)($b['kdv_orani'] ?? 0) / 100, 2);
     $o[] = ['ad' => 'KDV = Tutar × oran', 'ok' => $esit($b['kdv_tutari'], $kdvBek, 0.011), 'deger' => $tl($b['kdv_tutari']) . ' / ' . $tl($kdvBek) . ' (%' . sebo_fatura_oran($b['kdv_orani']) . ')'];
+    if (($b['net_tutar'] ?? null) !== null) {
+        $netBek = round((float)($b['tutar'] ?? 0) - (float)($b['masraf_tutar'] ?? 0), 2);
+        $o[] = ['ad' => 'Net tutar = Tutar − Masraf', 'ok' => $esit($b['net_tutar'], $netBek, 0.011), 'deger' => $tl($b['net_tutar']) . ' / ' . $tl($netBek)];
+    }
     if ($maliyetDahil) {
         $o[] = ['ad' => 'Maliyet = maliyet satırları toplamı', 'ok' => $esit($b['maliyet_tutar'], $top($maliyet, 'tutar'), 0.01), 'deger' => $tl($b['maliyet_tutar']) . ' / ' . $tl($top($maliyet, 'tutar'))];
     }

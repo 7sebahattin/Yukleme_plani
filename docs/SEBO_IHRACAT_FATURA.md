@@ -15,7 +15,7 @@ Sıra (sahip, 2026-12-14): palet fişi aynası → araç yükleme aynası → **
 
 - Detay ve maliyet başlığa `BELGE_REF` ile bağlıdır (FOREIGN KEY yok; SEBO tetikleyicisi `IHRACATFATURASI_AD0` / `_AU0` (İptal) → detay + maliyet satırlarını siler ve `ihracatyukleme.ftr_ref`'i temizler). Fatura kaydedilince SEBO araç yüklemesine `FTR_REF` yazar.
 - Değişiklik günlüğü: `GUNCE`, `BELGE_TIPI = 'İF'` (kolon WIN1254; okuyucu tipi **parametre** olarak bağlar — `SEBO_FATURA_GUNCE_TIPI`).
-- **Bilerek okunmayan:** `NOTLAR` (BLOB), satırdaki `PALET_REFLERI` (BLOB).
+- **v743 / ajan 1.30.0:** `NET_TUTAR`, `MASRAF_TUTAR`, `NOTLAR` (BLOB, en çok 2000 karakter) ve satırdaki `PALET_REFLERI` (BLOB) de okunur; ayrı tablo `sebo_fatura_ek` (migrate.php › SEBO Köprüsü). Tablo ya da SEBO kolonu yoksa okuma eskisi gibi sürer.
 
 ### Maliyet grupları (`IHRACATFATURAMALIYET.GRUBU`)
 

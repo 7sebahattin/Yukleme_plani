@@ -196,6 +196,6 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - Kapalı gelir: SEBO Gönderim › ayar `ihracat_fatura_oto` (+ düzeltme açık + hedef veritabanı) ve Roller › `ui.sebo.fatura_yaz`. Migrasyon gerekmez (`sebo_duzeltmeler` kuyruğu, modül `ihracat_fatura`).
 - Yazılan: `IHRACATFATURASI` + `IHRACATFATURADETAY` + `IHRACATFATURAMALIYET` + yüklemede `FTR_REF`; belge no `PARAMS IHRACAT_FATURA_NO` (şube). Cari ve günlük satırlarını SEBO tetikleyicileri yazar.
 - İptal: `USER_ACT = 'İptal'`; satır, maliyet ve yükleme bağını SEBO tetikleyicisi siler. Cari ya da tutar SEBO'da değiştiyse iptal yazılmaz.
-- KDV oranı: taslağın bildiği, yoksa aynı carinin son SEBO faturası, o da yoksa 0 (gönderim onayında gösterilir).
-- Satır kg maliyetinde C (palet) yalnız satırın `PALET_REFLERI` tanımlarından sayılır (SEBO programının kuralı); ekrandaki satır maliyeti ürünün tüm C'sini ekler, birden çok satırlı üründe fark görülebilir.
-- E (özel maliyet) satırları ve masraf alanı henüz yazılmaz (MASRAF_TUTAR 0).
+- KDV oranı (v743): taslakta yazılan oran; yazılmadıysa düzeltmede faturanınki, yeni faturada 0 (SEBO gibi). Carinin son faturasına bakılmaz.
+- Satır kg maliyeti (v743): ekran ve gönderim aynı işlevi kullanır (`sfh_satir_kg`). C yalnız satırın `PALET_REFLERI` tanımlarından, E ürünün safisinden sayılır.
+- E (özel maliyet) satırları henüz SEBO'ya yazılmaz. Taslakta yazılan Fatura No, GÇB No, Takip No, Gönderici, Avans, teslim bilgileri, Gönderim şekli, Masraf ve Notlar da şimdilik gönderilmez (yeni faturada boş / 0, düzeltmede SEBO'daki değer kalır; `NET_TUTAR` = tutar − SEBO'daki masraf). Düzeltmede KDV oranı da SEBO'dakidir. Ekran bunu gönderim onayında söyler.

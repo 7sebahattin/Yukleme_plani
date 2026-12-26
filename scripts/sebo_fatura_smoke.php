@@ -179,6 +179,26 @@ ok('doğrulama: bozuk ref / tarih / sayı / maliyet grubu / maliyet listesi 422,
 ok('fatura_sil: SEBO\'da olmayan ref listesi silindi=1 işaretler', $istek(['islem' => 'fatura_sil', 'refler' => [608]])['kod'] === 200 && (int)$tek('SELECT silindi FROM sebo_ihracat_faturalari WHERE sebo_ref = 608') === 1);
 $sql('UPDATE sebo_ihracat_faturalari SET silindi = 0 WHERE sebo_ref = 608');
 
+// Ajan 1.30.0 ek alanları: eski ajan (anahtar yok) kayıtlı değeri silmez; yeni ajan yazar; bozuk palet metni alınmaz
+ok('eski ajan: ek alan satırı yok, detayda bilinmiyor (null)', (int)$tek('SELECT COUNT(*) FROM sebo_fatura_ek') === 0 && sebo_fatura_detay($db, 605)['baslik']['net_tutar'] === null
+    && sebo_fatura_detay($db, 605)['satirlar'][0]['palet_tanimlari'] === null);
+$ekOnce = $fk->bas[605];
+$fk->bas[605] += ['NET_TUTAR' => '148300.0000', 'MASRAF_TUTAR' => '500.0000', 'NOTLAR' => " Kantar fişi ekte\r\n2. satır ", 'PALET_REFLERI' => [1600 => '2;12074|2;12075|', 1601 => '']];
+$fk->gunce[] = ['REF' => 305, 'BELGE_REF' => 605, 'USER_ACT' => 'Değişti   '];
+$sahteSaat += 60;
+$ajan->tur();
+$ek5 = sebo_fatura_detay($db, 605);
+ok('yeni ajan: Net tutar, Masraf, Notlar ve satırın palet tanımları aynaya yazılır', (float)$ek5['baslik']['net_tutar'] === 148300.0 && (float)$ek5['baslik']['masraf_tutar'] === 500.0
+    && str_starts_with($ek5['baslik']['notlar'], 'Kantar fişi ekte') && str_ends_with($ek5['baslik']['notlar'], '2. satır')
+    && $ek5['satirlar'][0]['palet_tanimlari'] === [2] && $ek5['satirlar'][1]['palet_tanimlari'] === [], json_encode([$ek5['baslik']['notlar'], array_column($ek5['satirlar'], 'palet_tanimlari')], JSON_UNESCAPED_UNICODE));
+$lst5 = array_values(array_filter(sebo_fatura_liste($db, sebo_fatura_suzgec(['bas' => $bugun, 'bit' => $bugun]))['satirlar'], static fn(array $r): bool => (int)$r['sebo_ref'] === 605));
+ok('liste: Masraf ve Net tutar gelir', (float)($lst5[0]['masraf_tutar'] ?? 0) === 500.0 && (float)($lst5[0]['net_tutar'] ?? 0) === 148300.0);
+$fk->bas[605] = $ekOnce;
+$fk->gunce[] = ['REF' => 306, 'BELGE_REF' => 605, 'USER_ACT' => 'Değişti   '];
+$sahteSaat += 60;
+$ajan->tur();
+ok('okuyucu alanı okuyamadıysa (anahtar yok) kayıtlı değer korunur', (float)sebo_fatura_detay($db, 605)['baslik']['masraf_tutar'] === 500.0);
+
 echo "\n=== 3. Denetim (SEBO toplam kuralları) ===\n";
 // Araç yükleme aynasında 508 (belge 420) bu faturaya (605) bağlı
 $sql("INSERT INTO sebo_yukleme_fisleri (sebo_ref, tarih, belge_no, plaka, ftr_ref, iptal, silindi, ozet_hash, tam_kimlik) VALUES (508, ?, 420, '07CMJ664', 605, 0, 0, '', '')", [$bugun]);
@@ -191,7 +211,7 @@ ok('605: maliyet grupları A/B/C/D toplamı', (function () use ($y): bool {
 })());
 $fk->bas[606] = $fbas(606, 514, ['palet' => 4, 'adet' => 100, 'darali' => 600, 'dara' => 50, 'safi' => 550, 'fire' => 0, 'tutar' => 33000, 'maliyet' => '0.0000'], 'Değişti   ', 3, 'ECU', '50.0000', '0');
 $fk->det[] = $fdet(1602, 606, 1, [4, 100, 600, 50, 0], 0);
-$fk->gunce[] = ['REF' => 305, 'BELGE_REF' => 606, 'USER_ACT' => 'Değişti   '];
+$fk->gunce[] = ['REF' => 307, 'BELGE_REF' => 606, 'USER_ACT' => 'Değişti   '];
 $sahteSaat += 60;
 $ajan->tur();
 $y6 = sebo_fatura_detay($db, 606);
@@ -293,6 +313,6 @@ foreach (['baslik' => 'SELECT ' . SEBO_FATURA_BASLIK_KOLON . ' FROM IHRACATFATUR
     try { SeboSqlBekcisi::dogrula($q); $__ok = true; } catch (SeboHata) { $__ok = false; }
     ok("bekçi: fatura $ad sorgusunu kabul eder (DOVIZTANIM alt sorgusu dahil beyaz listede)", $__ok);
 }
-ok('ajan sürümü 1.29.0 (fatura aynası + alış faturası)', SEBO_AJAN_SURUM === '1.29.0');
+ok('ajan sürümü 1.30.0 (fatura aynası + alış faturası)', SEBO_AJAN_SURUM === '1.30.0');
 
 siparis_test_bitir();

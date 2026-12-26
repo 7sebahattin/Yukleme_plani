@@ -336,8 +336,38 @@ function sebo_fatura_gib_tablolar(): array
 }
 
 /**
+ * v743: İhracat faturası EK alanları (ajan 1.30.0): NET_TUTAR, MASRAF_TUTAR, NOTLAR ve satırların PALET_REFLERI'si
+ * (JSON: {"satır ref": "tanım;palet|tanım;palet"}). Ana ayna tablosuna ALTER atmamak için ayrı tablo (sebo_yukleme_ek deseni;
+ * sebo_ref başına tek satır). Yoksa ayna eskisi gibi çalışır, ek alanlar yazılmaz. @return array<string,string>
+ */
+function sebo_fatura_ek_tablolar(): array
+{
+    return [
+        'sebo_fatura_ek' => "CREATE TABLE IF NOT EXISTS `sebo_fatura_ek` (
+  `sebo_ref`        BIGINT         NOT NULL PRIMARY KEY,
+  `net_tutar`       DECIMAL(18,4)  NULL DEFAULT NULL,
+  `masraf_tutar`    DECIMAL(18,4)  NULL DEFAULT NULL,
+  `notlar`          TEXT           NULL,
+  `palet_refleri`   MEDIUMTEXT     NULL,
+  `guncelleme`      DATETIME       NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** İhracat faturası ek alan tablosu (sebo_fatura_ek) var mı? Önbelleksiz (göç kartı sonrası hemen görünsün). */
+function sebo_fatura_ek_hazir(PDO $pdo): bool
+{
+    try {
+        $pdo->query('SELECT 1 FROM `sebo_fatura_ek` LIMIT 0');
+        return true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
+/**
  * İhracat faturası aynası (IHRACATFATURASI + IHRACATFATURADETAY + IHRACATFATURAMALIYET; salt okunur ikiz; yalnız migrate.php ›
- * "SEBO Köprüsü" kartı). NOTLAR ve satırdaki PALET_REFLERI (BLOB) bilerek okunmaz. @return array<string,string>
+ * "SEBO Köprüsü" kartı). Net tutar, masraf, NOTLAR ve satırın PALET_REFLERI'si sebo_fatura_ek'te. @return array<string,string>
  */
 function sebo_fatura_tablolar(): array
 {
@@ -937,6 +967,36 @@ function sebo_taslak_ek_hazir(PDO $pdo): bool
     }
 }
 
+/**
+ * v743: Fatura taslağının SEBO formunda bulunup taslakta olmayan alanları: KDV %, Gönderim şekli, Masraf, Notlar.
+ * sebo_fatura_taslak_ek canlıda kurulu olduğu için ona ALTER atılmaz, ayrı tablo. kdv_orani NULL = kayıt yok → 0 sayılır.
+ * @return array<string,string>
+ */
+function sebo_taslak_ek2_tablolar(): array
+{
+    return [
+        'sebo_fatura_taslak_ek2' => "CREATE TABLE IF NOT EXISTS `sebo_fatura_taslak_ek2` (
+  `taslak_id`       INT            NOT NULL PRIMARY KEY,
+  `kdv_orani`       DECIMAL(7,3)   NULL DEFAULT NULL,
+  `gonderim_sekli`  INT            NULL DEFAULT NULL,
+  `masraf_tutar`    DECIMAL(18,4)  NULL DEFAULT NULL,
+  `notlar`          TEXT           NULL,
+  `updated_at`      DATETIME       NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Fatura taslağı ikinci ek alan tablosu (sebo_fatura_taslak_ek2) var mı? Önbelleksiz. */
+function sebo_taslak_ek2_hazir(PDO $pdo): bool
+{
+    try {
+        $pdo->query('SELECT 1 FROM `sebo_fatura_taslak_ek2` LIMIT 0');
+        return true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /** Faz 3: SEBO'ya gönderim taslak + ayar tabloları (yalnız migrate.php › "SEBO Köprüsü" kartı). @return array<string,string> */
 function sebo_gonderim_tablolar(): array
 {
@@ -1217,7 +1277,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_ek_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_duzeltme_tablolar() + sebo_fatura_tablolar() + sebo_fatura_gib_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_taslak_ek_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_ek_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_duzeltme_tablolar() + sebo_fatura_tablolar() + sebo_fatura_ek_tablolar() + sebo_fatura_gib_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_taslak_ek_tablolar() + sebo_taslak_ek2_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }

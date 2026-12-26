@@ -126,6 +126,21 @@
     if (imm.closest('form')) imm.closest('form').addEventListener('invalid', function (e) { if (imm.open && !imm.contains(e.target)) imm.close(); }, true);
   }
 
+  // Notlar penceresi (SEBO'daki gibi). Taslakta kutu formun parçasıdır, Kaydet'te gider.
+  var imn = document.getElementById('imnDialog');
+  if (imn) {
+    var notKutu = imn.querySelector('[data-im-not]');
+    document.addEventListener('click', function (e) {
+      if (!e.target || !e.target.closest) return;
+      if (e.target.closest('[data-im-not-ac]')) { if (!imn.open) imn.showModal(); (notKutu && !notKutu.disabled ? notKutu : imn).focus(); }
+      else if (e.target.closest('[data-imn-kapat]')) imn.close();
+    });
+    if (notKutu) notKutu.addEventListener('input', function () {
+      var dolu = notKutu.value.trim() !== '';
+      document.querySelectorAll('[data-im-not-ac]').forEach(function (b) { if (dolu) b.setAttribute('data-dolu', '1'); else b.removeAttribute('data-dolu'); });
+    });
+  }
+
   // Liste üstündeki fatura penceresinde (html.im-cercevede; assets/ihracat-maliyet-fatura-pencere.js)
   if (document.documentElement.classList.contains('im-cercevede')) {
     var liste = window.parent;
@@ -160,7 +175,7 @@
   function yazGrup(el, kutu, tr, k) {
     var eksik = (' ' + deger(tr, 'eksik') + ' ').indexOf(' ' + k + ' ') !== -1;
     el.textContent = eksik && deger(tr, k) === '0' ? 'fiyat yok' : deger(tr, k);
-    if (kutu && 'abcd'.indexOf(k) !== -1) kutu.classList.toggle('im-fiyatsiz', eksik);
+    if (kutu && 'abcde'.indexOf(k) !== -1) kutu.classList.toggle('im-fiyatsiz', eksik);
   }
   function serit(tr) {
     kart.querySelectorAll('[data-im-alan]').forEach(function (el) { yazGrup(el, el.closest('li'), tr, el.getAttribute('data-im-alan')); });

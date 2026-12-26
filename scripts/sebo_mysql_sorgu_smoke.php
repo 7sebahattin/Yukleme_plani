@@ -28,7 +28,7 @@ function ok(string $ad, bool $kosul = true, string $ek = ''): void { global $gec
 
 // Şema (CREATE IF NOT EXISTS; migrate_mysql_smoke kurduysa dokunmaz)
 $semalar = ['sebo_kopru_tablolar', 'sebo_palet_tablolar', 'sebo_yukleme_tablolar', 'sebo_fatura_tablolar', 'sebo_alis_tablolar', 'sebo_stok_giris_tablolar',
-    'sebo_satis_tablolar', 'sebo_ek_ayna_tablolar', 'sebo_kasa_tablolar', 'sebo_cari_hareket_tablolar', 'sebo_hazirlik_tablolar', 'sebo_taslak_ek_tablolar'];
+    'sebo_satis_tablolar', 'sebo_ek_ayna_tablolar', 'sebo_kasa_tablolar', 'sebo_cari_hareket_tablolar', 'sebo_hazirlik_tablolar', 'sebo_taslak_ek_tablolar', 'sebo_fatura_ek_tablolar', 'sebo_taslak_ek2_tablolar'];
 foreach ($semalar as $fn) foreach ($fn() as $ddl) $pdo->exec($ddl);
 foreach (sebo_pe_tablolar() + sebo_ye_tablolar() as $ddl) $pdo->exec($ddl);   // Yükleme Planları (SEBO görünümü) sorguları palet bağını okur
 
@@ -156,6 +156,21 @@ ok('MariaDB sebo_fatura_taslak_ek okuma ve damga SQLite ile birebir aynı (NULL 
     && sfh_taslak_damga($tMy) === sfh_taslak_damga($tRef)
     && sfh_taslak_damga($tBosMy) !== sfh_taslak_damga($tSifirMy));
 $pdo->exec("DELETE FROM sebo_fatura_taslak_ek WHERE taslak_id = 990738");
+
+echo "— v743 ek alanlar (sebo_fatura_ek + sebo_fatura_taslak_ek2)\n";
+ok('yeni iki tablo hazır', sebo_fatura_ek_hazir($pdo) && sebo_taslak_ek2_hazir($pdo));
+$pdo->exec('DELETE FROM sebo_fatura_taslak_ek2 WHERE taslak_id = 990743');
+$e2v = ['kdv_orani' => 20.0, 'gonderim_sekli' => 2, 'masraf_tutar' => 150.5, 'notlar' => "Kantar fişi\nİki satır"];
+$cagir('taslak ek2 yaz', fn() => sfh_ek2_yaz($pdo, 990743, $e2v) ?? true);
+$cagir('taslak ek2 ikinci yazış (aynı satır)', fn() => sfh_ek2_yaz($pdo, 990743, $e2v) ?? true);
+$e2o = sfh_ek2_oku($pdo, 990743);
+ok('MariaDB ek2 gidiş dönüş ve damga SQLite ile aynı', $e2o['kdv_orani'] === 20.0 && $e2o['gonderim_sekli'] === 2 && abs((float)$e2o['masraf_tutar'] - 150.5) < 0.0001 && $e2o['notlar'] === $e2v['notlar']
+    && sfh_taslak_damga(['taslak' => $e2o + $tRef['taslak']] + $tRef) === sfh_taslak_damga(['taslak' => $e2v + $tRef['taslak']] + $tRef), json_encode($e2o, JSON_UNESCAPED_UNICODE));
+$pdo->exec('DELETE FROM sebo_fatura_taslak_ek2 WHERE taslak_id = 990743');
+require_once $ROOT . '/config/ihracat_maliyet_core.php';
+$cagir('yüklemenin palet tanımları', fn() => sfh_yukleme_paletleri($pdo, 1) ?? []);
+$cagir('gönderim şekli seçenekleri', fn() => im_gonderim_secenekleri($pdo, 0));
+$cagir('cari şehir / ülke', fn() => im_cari_sehir_ulke($pdo, 99005));
 
 echo "\n$gecti geçti, $kaldi kaldı\n";
 exit($kaldi > 0 ? 1 : 0);
