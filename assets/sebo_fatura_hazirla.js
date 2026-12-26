@@ -1,6 +1,6 @@
 /* sebo_fatura_hazirla.js — İhracat ve Maliyet taslak editörü (ihracat_maliyet.php?taslak=; eski adı SEBO Fatura Hazırlama): canlı hesap (sunucu kuralının aynası, config/sebo_fatura_hazirla_core.php).
  * Satır: net = safi − fire; fiyat yazılırsa tutar = net × fiyat; tutar yazılırsa (tutar_elle=1) fiyat = tutar ÷ net.
- * Maliyet: aynı kural (miktar × fiyat), D grubunda miktar da değişebilir.
+ * Maliyet: aynı kural (miktar × fiyat), A ve D grubunda miktar da değişebilir.
  * Maliyet kutuları Maliyetler penceresindedir (<dialog id="immDialog"> formun içinde); fiyatı boş kalem "girilmemiş" sayılır, 0 bilerek girilmiştir.
  * Kg başı maliyet (SEBO MALIYET_FIYAT): A(ürün) ÷ ürün safi + (B(ürün, satırın ambalajı) + C(ürün)) ÷ satır safi + D ÷ toplam safi; döviz = TL ÷ kur.
  * Kaydedilen değerleri sunucu yeniden hesaplar; burası yalnız gösterimdir. Onaylı işlem formları: form[data-onay]. */
@@ -17,6 +17,7 @@
   function yuvarla(v, h) { var k = Math.pow(10, h); return Math.round(v * k) / k; }
   function para(v) { return v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function ondalik(v, h) { return v.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: h == null ? 4 : h }); }
+  function dort(v) { return v.toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }); }
   function giris(v, h) { return String(yuvarla(v, h)).replace('.', ','); }
   function kg(v) { return String(Math.round(v)); }
 
@@ -67,6 +68,7 @@
   }
   function maliyetGuncelle(tr, kaynak) {
     var m = maliyetMiktar(tr);
+    tr.setAttribute('data-miktar', String(m));
     var fiyat = q(tr, 'mfiyat'), tutar = q(tr, 'mtutar'), elle = q(tr, 'mtutar_elle');
     if (kaynak === 'mtutar') elle.value = '1';
     if (kaynak === 'mfiyat') elle.value = '0';
@@ -117,12 +119,13 @@
       urunSafi[u] = (urunSafi[u] || 0) + safi;
     });
     var malListe = maliyetler();
-    var grup = { A: 0, B: 0, C: 0, D: 0, E: 0 }, A = {}, B = {}, C = {};
+    var grup = { A: 0, B: 0, C: 0, D: 0, E: 0 }, grupMiktar = { A: 0, B: 0, C: 0, D: 0, E: 0 }, A = {}, B = {}, C = {};
     malListe.forEach(function (tr) {
       var g = tr.getAttribute('data-grup'), u = tr.getAttribute('data-urun');
       var t = sayi(q(tr, 'mtutar').value);
       t = t && !isNaN(t) ? t : 0;
       grup[g] = (grup[g] || 0) + t;
+      grupMiktar[g] = (grupMiktar[g] || 0) + (maliyetMiktar(tr) || 0);
       if (g === 'A') A[u] = (A[u] || 0) + t;
       else if (g === 'B') { var k = u + '|' + tr.getAttribute('data-tanim'); B[k] = (B[k] || 0) + t; }
       else if (g === 'C') C[u] = (C[u] || 0) + t;
@@ -180,12 +183,17 @@
     }
     yaz('kg_maliyet', (safiT > 0 ? ondalik(yuvarla(maliyet / safiT, 4)) : '—') + ' TL');
     yaz('kg_satis_tl', (satisTl != null && netT > 0 ? ondalik(yuvarla(satisTl / netT, 4)) : '—') + ' TL');
-    ['A', 'B', 'C', 'D', 'E'].forEach(function (g) { yaz('grup_' + g, para(grup[g])); });
+    ['A', 'B', 'C', 'D', 'E'].forEach(function (g) {
+      yaz('grup_' + g, para(grup[g]));
+      yaz('grupm_' + g, ondalik(yuvarla(grupMiktar[g], 4)));
+      yaz('grupo_' + g, dort(grupMiktar[g] > 0 ? grup[g] / grupMiktar[g] : 0));   // Ort. fiyat = tutar toplamı ÷ miktar toplamı
+    });
   }
 
   // A3.2: Kaydedilmemiş değişiklik uyarısı
   var degisti = form.getAttribute('data-sfh-kirli') === '1';
   var kaydediliyor = false;
+  window.imKirli = function () { return degisti && !kaydediliyor; };   // fatura penceresi kapanmadan önce sorar (assets/ihracat-maliyet-fatura-pencere.js)
   function durumGuncelle() {
     form.ownerDocument.querySelectorAll('[data-sfh-durum]').forEach(function (el) {
       el.hidden = !degisti;

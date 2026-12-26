@@ -51,6 +51,7 @@
 .im-toplam > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .im-toplam > div:last-child { border-bottom: 0; }
 .im-toplam dt { color: var(--muted); }
+#im-maliyet { align-items: center; padding: 0; }
 .im-toplam dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .im-toplam .im-vurgu dt { color: var(--text); font-weight: 600; }
 .im-toplam .im-vurgu dd { font-weight: 700; }
@@ -414,13 +415,11 @@ html[data-theme="dark"] .imys-yarim { background: #4a3510; color: #ffd98a; }
   #imysSec { display: none; }
 }
 
-/* ── Maliyetler penceresi (v741; config/ihracat_maliyet_pencere.php): solda düz kalem listesi, sağda grup toplamları; telefonda tam ekran kartlar ── */
-.imm-ozet-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 10px; }
-.imm-ozet-ust h3 { margin: 0; }
-#im-maliyet .imm-gruplar { margin: 0; }
-#im-maliyet .sebo-uyari-metin { margin: 0 0 10px; }
+/* ── Maliyetler penceresi (v741; config/ihracat_maliyet_pencere.php): üstte kalemler, altta hesaplanan maliyet ve grup toplamları (SEBO'nun Maliyet Tablosu gibi); telefonda tam ekran kartlar ── */
+.im-mal-ac { min-height: 32px; padding: 0 2px; border: 0; background: none; color: var(--primary); font: inherit; font-variant-numeric: tabular-nums; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.im-mal-ac:hover { text-decoration-thickness: 2px; }
 .sebo-rozet[data-sfh-eksik-rozet][hidden], .imm-dialog [hidden] { display: none !important; }
-.imm-dialog { width: min(1200px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); padding: 0; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--card); color: var(--text); box-shadow: var(--shadow); outline: none; }
+.imm-dialog { width: min(980px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); padding: 0; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--card); color: var(--text); box-shadow: var(--shadow); outline: none; }
 .imm-dialog[open] { display: flex; flex-direction: column; }
 .imm-dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .imm-ust { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
@@ -431,8 +430,8 @@ html[data-theme="dark"] .imys-yarim { background: #4a3510; color: #ffd98a; }
 .imm-dugmeler .btn[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
 .imm-dialog kbd { display: inline-block; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .2); font-family: inherit; font-size: .74rem; font-weight: 600; }
 .imm-eksik { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 16px; background: var(--warn-soft); color: var(--warn); font-weight: 600; border-bottom: 1px solid var(--border); }
-.imm-govde { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 290px; }
-.imm-dialog .imm-kap { margin: 0; min-height: 0; max-height: none; overflow: auto; overscroll-behavior: contain; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.imm-govde { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.imm-dialog .imm-kap { flex: 1 1 auto; margin: 0; min-height: 0; max-height: none; overflow: auto; overscroll-behavior: contain; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 .imm-tablo { width: 100%; margin: 0; }
 .imm-tablo thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); }
 .imm-tablo th, .imm-tablo td { padding: 7px 10px; vertical-align: middle; }
@@ -440,6 +439,8 @@ html[data-theme="dark"] .imys-yarim { background: #4a3510; color: #ffd98a; }
 .imm-tablo tbody tr.im-eksik-satir > td { background: var(--warn-soft); }
 .imm-h-grup b { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); font-size: .82rem; }
 .imm-tablo .imm-h-kalem { width: 45%; }
+.imm-tablo th:first-child { width: 64px; }
+.imm-dialog .btn, .im-dugmeler .btn { font-family: inherit; }
 .imm-h-kalem b { display: block; font-weight: 600; }
 .imm-h-kalem small { display: block; color: var(--muted); font-size: .8rem; }
 .imm-fark { color: var(--warn); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -448,22 +449,34 @@ html[data-theme="dark"] .imys-yarim { background: #4a3510; color: #ffd98a; }
 .imm-son { display: block; margin: 4px 0 0 auto; padding: 3px 9px; min-height: 32px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--card); color: var(--primary); font: inherit; font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
 .imm-son:hover { background: var(--primary-soft); }
 .imm-ayni-not { margin: 0; padding: 24px 16px; text-align: center; color: var(--muted); }
-.imm-yan { min-height: 0; overflow: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 16px; padding: 14px; border-left: 1px solid var(--border); background: var(--surface-2); }
-.imm-yan h3 { margin: 0 0 8px; font-size: .95rem; }
-.imm-yan .imm-gruplar { grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; }
-.imm-dialog .imm-gruplar li { flex-direction: row; background: var(--card); }
-.imm-dialog .imm-gruplar b { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.imm-dialog .imm-gruplar .sebo-fatura-mtoplam { background: var(--primary-soft); }
+.imm-tablo tbody tr.imm-secili > td { background: var(--primary-soft); }
+.imm-tablo tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.imm-yan { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; align-items: start; padding: 12px 16px; border-top: 1px solid var(--border); background: var(--surface-2); }
+.imm-sol { display: grid; gap: 10px; }
+.imm-hes { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); }
+.imm-hes small { color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.imm-hes b { font-variant-numeric: tabular-nums; }
+.imm-hes b:last-child { text-align: right; }
+.imm-gruplar { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.imm-gruplar th, .imm-gruplar td { padding: 5px 8px; border: 1px solid var(--border); text-align: left; font-size: .88rem; }
+.imm-gruplar th { color: var(--muted); font-weight: 600; background: var(--surface-2); }
+.imm-gruplar .sayi { text-align: right; white-space: nowrap; }
+.imm-bilgi summary { color: var(--primary); cursor: pointer; font-size: .88rem; min-height: 32px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
 .imm-bilgi p { margin: 0 0 8px; color: var(--muted); font-size: .86rem; line-height: 1.45; }
-.imm-alt { display: none; }
+.imm-alt { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--border); }
+.imm-alt > .btn { display: none; }
+.imm-say { margin: 0; color: var(--muted); font-size: .88rem; }
+.imm-top { display: flex; align-items: baseline; gap: 12px; }
+.imm-top b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 @media (min-width: 768px) {
   /* Sayı başlıkta rozet olarak durur, sıra değişmez: şerit yalnız önerilen son fiyat varken görünür */
   .imm-eksik[data-son="0"], .imm-once-yazi { display: none; }
+  /* Hesaplanan ve Fark yalnız karşılaştırırken; SEBO'da bu bilgi alttaki "Hesaplanan maliyet"te durur */
+  .imm-dialog:not(.imm-kars) :is(.imm-h-hes, .imm-h-fark) { display: none; }
 }
-@media (max-width: 1000px) {
+@media (max-width: 767px), (max-height: 620px) {
   .imm-govde { display: block; overflow: auto; overscroll-behavior: contain; }
   .imm-dialog .imm-kap { overflow: visible; }
-  .imm-yan { border-left: 0; border-top: 1px solid var(--border); overflow: visible; }
 }
 @media (max-width: 767px) {
   .imm-dialog { width: 100vw; height: 100vh; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
@@ -499,11 +512,37 @@ html[data-theme="dark"] .imys-yarim { background: #4a3510; color: #ffd98a; }
   table.tablo-kart.imm-tablo tbody tr.imm-salt > td.imm-h-tutar { text-align: right; align-items: flex-end; }
   .imm-son { min-height: 40px; margin: 4px 0 0; width: 100%; }
   .imm-yan { margin: 4px 0 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
-  .imm-dialog .imm-gruplar li { background: var(--surface-2); }
+  .imm-yan { grid-template-columns: minmax(0, 1fr); }
+  .imm-hes, .imm-say { display: none; }   /* telefonda her kalemin kartında yazar */
+  .imm-gruplar th, .imm-gruplar td { padding: 5px; font-size: .8rem; }
+  .imm-tablo tbody tr.imm-secili > td { background: transparent; }
   .imm-alt { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); background: var(--card); }
+  .imm-alt > .btn { display: inline-flex; }
+  .imm-top { display: block; }
   .imm-alt span { display: block; font-size: .76rem; color: var(--muted); }
   .imm-alt b { font-variant-numeric: tabular-nums; }
   .imm-alt .btn { min-height: 44px; min-width: 120px; }
   .imm-alt kbd { display: none; }
 }
 @media print { .imm-dialog { display: none !important; } }
+
+/* ── Fatura penceresi (v741; assets/ihracat-maliyet-fatura-pencere.js): SEBO gibi fatura listenin üstünde açılır, liste arkada durur ── */
+.imf-dialog { width: calc(100vw - 48px); max-width: 1560px; height: calc(100vh - 40px); height: calc(100dvh - 40px); max-height: none; overflow: hidden; }
+.imf-dialog[open] { display: flex; flex-direction: column; }
+.imf-dialog .pf-dialog-head { flex: none; align-items: center; padding: 8px 8px 8px 16px; }
+.imf-dialog .pf-dialog-head h2 { font-size: 1.05rem; }
+.imf-dialog .pf-close { min-width: 40px; min-height: 36px; }
+.imf-kap { position: relative; flex: 1 1 auto; min-height: 0; background: var(--bg); }
+.imf-kap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
+.imf-kap iframe.imf-hazir { visibility: visible; }
+.imf-durum { margin: 0; padding: 48px 16px; text-align: center; color: var(--pf-muted); }
+.im-cerceve-ekle { display: none; }
+
+/* Pencerenin içindeki sayfa: menü ve çubuklar yok, başlık üstte sabit */
+html.im-cercevede { --sb-w: 0px; --bn-h: 0px; }
+html.im-cercevede body { padding-top: 0; }
+html.im-cercevede :is(.topbar, .desktop-sidebar, .ops-topbar-wrapper, .bottomnav, [data-im-geri]) { display: none !important; }
+html.im-cercevede .container { margin-left: 0 !important; max-width: none !important; padding: 0 14px 12px !important; }
+html.im-cercevede .sebo-sayfa { max-width: none; }
+html.im-cercevede .im-cerceve-ekle { display: inline-flex; }
+html.im-cercevede .im-ust { position: sticky; top: 0; z-index: 30; margin-inline: -14px; border-radius: 0; border-width: 0 0 1px; }

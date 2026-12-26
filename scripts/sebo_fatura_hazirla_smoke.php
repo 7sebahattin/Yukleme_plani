@@ -178,7 +178,7 @@ $mA5 = (int)$mx['A|5|5']['id'];
 $damga = static fn(): string => sfh_taslak_damga(sfh_taslak_getir($db, $tid));
 $post = ['islem' => 'kaydet', 'id' => (string)$tid, 'tarih' => $bugun, 'dov_kuru' => '36,8', 'aciklama' => 'ilk sevkiyat',
     'fire' => [$i1 => '100', $i2 => '0'], 'fiyat' => [$i1 => '1,1', $i2 => '1,25'], 'tutar' => [$i1 => '2.000,00', $i2 => ''], 'tutar_elle' => [$i1 => '1', $i2 => '0'],
-    'mfiyat' => [$mC5 => '3'], 'mtutar' => [$mA6 => '6500'], 'mtutar_elle' => [$mA6 => '1'], 'mmiktar' => [$mD60 => '2', $mA5 => '999']];
+    'mfiyat' => [$mC5 => '3'], 'mtutar' => [$mA6 => '6500'], 'mtutar_elle' => [$mA6 => '1'], 'mmiktar' => [$mD60 => '2', $mA5 => '999', $mC5 => '77']];
 $r = $uc($post + ['damga' => $damga()]);
 $t = sfh_taslak_getir($db, $tid);
 $mx = [];
@@ -186,12 +186,12 @@ foreach ($t['maliyet'] as $m) $mx[$m['grubu'] . '|' . $m['urun_ref'] . '|' . $m[
 ok('kaydet: fire → net; tutar elle → fiyat = tutar ÷ net (4 hane); fiyat elle → tutar', ($r['flash']['type'] ?? '') === 'success'
     && (float)$t['satirlar'][0]['net'] === 1700.0 && (float)$t['satirlar'][0]['tutar'] === 2000.0 && $yakin($t['satirlar'][0]['fiyat'], round(2000 / 1700, 4))
     && $t['satirlar'][0]['fiyat_kaynak'] === 'elle' && (float)$t['satirlar'][1]['tutar'] === 625.0 && $t['satirlar'][1]['fiyat_kaynak'] === 'elle', json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
-ok('kaydet: maliyet fiyatı/tutarı elle; D miktarı değişir, A/B/C miktarı DEĞİŞMEZ; yalnız fiyatı değişen "elle"', (float)$mx['A|6|6']['fiyat'] === 13.0 && $mx['A|6|6']['fiyat_kaynak'] === 'elle'
+ok('kaydet: maliyet fiyatı/tutarı elle; A ve D miktarı değişir (SEBO gibi), B/C miktarı DEĞİŞMEZ; yalnız fiyatı değişen "elle"', (float)$mx['A|6|6']['fiyat'] === 13.0 && $mx['A|6|6']['fiyat_kaynak'] === 'elle'
     && (float)$mx['C|5|42']['tutar'] === 6.0 && (float)$mx['D|-1|60']['miktar'] === 2.0 && (float)$mx['D|-1|60']['tutar'] === 30000.0 && $mx['D|-1|60']['fiyat_kaynak'] === 'sebo'
-    && (float)$mx['A|5|5']['miktar'] === 1800.0);
+    && (float)$mx['A|5|5']['miktar'] === 999.0 && (float)$mx['A|5|5']['tutar'] === 9990.0 && (float)$mx['C|5|42']['miktar'] === 2.0);
 ok('kaydet: başlık (kur, açıklama BÜYÜK HARF) + toplamlar güncellendi', (float)$t['taslak']['dov_kuru'] === 36.8 && $t['taslak']['aciklama'] === 'İLK SEVKİYAT'
     && (float)$t['taslak']['tutar'] === 2625.0 && (float)$t['taslak']['fire'] === 100.0 && (float)$t['taslak']['net'] === 2200.0
-    && (float)$t['taslak']['maliyet_tutar'] === 18000.0 + 6500 + 450 + 6 + 30000 + 2300);
+    && (float)$t['taslak']['maliyet_tutar'] === 9990.0 + 6500 + 450 + 6 + 30000 + 2300);
 ok('audit: oluştur + güncelle kaydı', (int)$tek("SELECT COUNT(*) FROM audit_log WHERE module = 'sebo_fatura_hazirla' AND record_id = ?", [$tid]) >= 2);
 // v741: boş kutu "girilmemiş", yazılan 0 "bilerek sıfır"; hiç gelmeyen kutu kayıtlı hâlini korur
 $mSatir = static fn(int $mid): array => $db->query("SELECT fiyat, tutar, fiyat_kaynak FROM sebo_fatura_taslak_maliyetleri WHERE id = $mid")->fetch(PDO::FETCH_ASSOC);
@@ -395,7 +395,7 @@ ok('Yüklemeler: başlangıç tarihi geriye alınınca eski yükleme de görün�
     && str_contains($r['govde'], 'name="yukleme_ref" value="511"') && str_contains($r['govde'], 'Fatura aç<'));
 $r = $sayfa(['get' => ['taslak' => (string)$tid]]);
 ok('editör: özet, satırlar, Maliyetler penceresi (A/B/C/D, son fatura önerisi, kart adları), düğmeler', $r['hata'] === null && str_contains($r['govde'], 'id="sfhOzet"') && str_contains($r['govde'], '>Satırlar ')
-    && str_contains($r['govde'], 'A · Ürün') && str_contains($r['govde'], 'D · Ortak maliyet') && str_contains($r['govde'], 'GÜMRÜK') && str_contains($r['govde'], 'kg başı (toplam net KG)')
+    && str_contains($r['govde'], 'Ürün Maliyetleri') && str_contains($r['govde'], 'Ortak (Diğer) Maliyetler') && str_contains($r['govde'], 'data-oz="grupo_A"') && str_contains($r['govde'], 'GÜMRÜK') && str_contains($r['govde'], 'kg başı (toplam net KG)')
     && str_contains($r['govde'], 'id="immDialog"') && str_contains($r['govde'], 'data-sfh-son="12"') && str_contains($r['govde'], 'PLASTİK KASA 30X50') && str_contains($r['govde'], '100X120 PALET')
     && str_contains($r['govde'], 'Yüklemeden yeniden hesapla') && str_contains($r['govde'], 'Taslağı sil') && str_contains($r['govde'], 'data-onay=')
     && str_contains($r['govde'], 'assets/sebo_fatura_hazirla.js') && !str_contains($r['govde'], 'SEBO\'da kesildi'), (string)$r['hata']);

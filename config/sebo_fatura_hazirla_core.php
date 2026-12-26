@@ -27,6 +27,8 @@ const SFH_SAYFA = 'sebo_fatura_hazirla';
 const SFH_AUDIT = 'sebo_fatura_hazirla';
 // E (özel maliyet) yalnız SEBO faturasından açılan düzeltme taslağında gelir (yüklemeden hesaplanan taslakta yoktur).
 const SFH_GRUPLAR = ['A' => 'Ürün', 'B' => 'Ambalaj', 'C' => 'Palet', 'D' => 'Ortak maliyet', 'E' => 'Özel maliyet'];
+/** Miktarı elle yazılabilen maliyet grupları (SEBO'nun Maliyet Tablosu: ürün ve ortak açık, ambalaj ve palet kilitli). */
+const SFH_MIKTAR_YAZILAN = ['A', 'D'];
 const SFH_KAYNAKLAR = ['sebo' => 'Hesaplanan fiyat', 'son' => 'son fatura', 'elle' => 'elle', 'yok' => 'fiyat yok'];
 const SFH_SINIR = ['satir_azami' => 200, 'maliyet_azami' => 2000, 'sayi_azami' => 1.0e12];
 const SFH_ACIKLAMA_SINIR = 100;
@@ -246,7 +248,7 @@ function sfh_maliyet_hesapla(array $satirlar, array $detay, array $recete, array
 }
 
 /**
- * Maliyet fiyatı önerisi (v741: SEBO gibi yalnız hesaplanan fiyat yazılır; hesaplanan yoksa kutu BOŞ kalır, son faturanın fiyatı
+ * Maliyet fiyatı önerisi (v741: SEBO gibi yalnız hesaplanan fiyat yazılır; hesaplanan yoksa ürün, ambalaj ve palet BOŞ, ortak maliyet 0 gelir; son faturanın fiyatı
  * kendiliğinden yazılmaz — Maliyetler penceresinde tek dokunuşluk öneri olarak durur). $sebo: stok_ref → [maliyet_referansi, fiyat].
  * @return array{fiyat:float,hesaplanan:?float,kaynak:string}
  */
@@ -259,8 +261,8 @@ function sfh_maliyet_fiyat_oner(array $m, array $sebo, float $toplamSafi): array
         if ($m['grubu'] === 'D' && (int)($m['miktar_yeri'] ?? 0) === 3) $hes = $toplamSafi > 0 ? round($hes / $toplamSafi, 4) : 0.0;
         $hes = round($hes, 4);
     }
-    if ($hes !== null && $hes > 0) return ['fiyat' => $hes, 'hesaplanan' => $hes, 'kaynak' => 'sebo'];
-    return ['fiyat' => 0.0, 'hesaplanan' => $hes, 'kaynak' => 'yok'];
+    if ($hes !== null) return ['fiyat' => $hes, 'hesaplanan' => $hes, 'kaynak' => 'sebo'];   // 0 da hesaplanmış fiyattır (SEBO 0,0000 yazar)
+    return ['fiyat' => 0.0, 'hesaplanan' => null, 'kaynak' => $m['grubu'] === 'D' ? 'sebo' : 'yok'];   // SEBO'da fiyatsız ortak maliyet 0,0000, ötekiler boş gelir
 }
 
 /** Para yuvarlama (SEBO tutarları 4 hane saklar; ekranda 2 hane). */
@@ -811,8 +813,8 @@ function sfh_girdi(array $taslak, array $p): array
     foreach ($taslak['maliyet'] as $m) {
         $id = (int)$m['id'];
         $ad = SFH_GRUPLAR[$m['grubu']] . ' maliyeti';
-        // Miktar yalnız D'de elle değişir (A/B/C yüklemeden ve reçeteden türetilir).
-        if ($m['grubu'] === 'D' && array_key_exists($id, $mm)) {
+        // Miktar A ve D'de elle değişir (SEBO gibi); B ve C reçeteden türetilir, gelen değer yok sayılır.
+        if (in_array($m['grubu'], SFH_MIKTAR_YAZILAN, true) && array_key_exists($id, $mm)) {
             sfh_belirsiz_denetle($mm[$id], "$ad miktarı");
             $miktar = sfh_sayi($mm[$id], "$ad miktarı", false);
         } else {

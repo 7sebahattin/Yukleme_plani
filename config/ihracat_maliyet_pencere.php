@@ -1,7 +1,9 @@
 <?php
 // =========================================================
 // config/ihracat_maliyet_pencere.php — İhracat ve Maliyet: "Maliyetler" penceresi (v741). SEBO'nun Maliyet Tablosu gibi tek düz liste.
-//   Fatura ekranının (?ref) ve taslağın (?taslak) üstünde <dialog> olarak açılır; sayfada yalnız grup toplamları (özet kartı) kalır.
+//   Fatura ekranının (?ref) ve taslağın (?taslak) üstünde <dialog> olarak açılır; sayfada yalnız "Maliyet (TL)" toplamı kalır.
+//   Sıra SEBO'daki gibi: kalemler (Grup · Kalem · Miktar · Fiyat · Tutar), seçili kalemin hesaplanan maliyeti, grup toplamları, toplam maliyet ve Ref.
+//   Hesaplanan ve Fark sütunları yalnız "Fiyatları karşılaştır" açıkken görünür (bizim kolaylığımız).
 //   Taslakta pencere #sfhForm'un İÇİNDEDİR: kutular aynı formla kaydedilir, Kapat yazılanları silmez.
 //   Fiyat kuralı (SEBO): hesaplanan fiyat varsa kutuya yazılır, yoksa kutu BOŞ kalır; son faturanın fiyatı yalnız düğmeyle yazılır.
 // Aynı kalem listesi (im_maliyet_kalemleri) ekranda, pencerede ve Excel'de kullanılır.
@@ -12,6 +14,9 @@ declare(strict_types=1);
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
 require_once __DIR__ . '/ihracat_maliyet_core.php';
+
+/** Grup toplamlarındaki adlar (SEBO'nun Maliyet Tablosu'ndaki gibi). */
+const IM_MALIYET_GRUP_ADLARI = ['A' => 'Ürün Maliyetleri', 'B' => 'Ambalaj Maliyetleri', 'C' => 'Palet Maliyetleri', 'D' => 'Ortak (Diğer) Maliyetler', 'E' => 'Özel Maliyetler'];
 
 /** Taslağın kart adları (cari, stok, ambalaj, palet) ve ortak maliyet adları. @return array{0:array<string,mixed>,1:array<int,string>} */
 function im_taslak_kartlari(PDO $pdo, array $t): array
@@ -79,30 +84,39 @@ function im_maliyet_fark_metin(array $k): string
 /** "Fiyatları karşılaştır"da kalan satır: fiyatı girilmemiş ya da hesaplanandan farklı. */
 function im_maliyet_farkli(array $k): bool { return $k['fiyat'] === null || ($k['fark'] !== null && $k['fark'] !== 0.0); }
 
-/** Eksik fiyat uyarısı (özet kartı); JS sayı değişince aynı metni yazar. */
+/** Eksik fiyat uyarısı (Toplam kartı); JS sayı değişince aynı metni yazar. */
 function im_maliyet_eksik_metin(int $n): string { return '⚠ ' . $n . ' maliyet kaleminin fiyatı girilmemiş.'; }
 
 /**
- * Grup toplamları listesi. $gruplar: kod => [ad, tutar]; $canli = true → JS'in güncellediği data-oz kancaları.
+ * Grup toplamları: SEBO'nun Maliyet Tablosu alt listesi (Grup · Açıklama · Miktar · Ort. fiyat = tutar ÷ miktar · Tutar). A-D her zaman, E varsa.
+ * @param list<array<string,mixed>> $kalemler @return array<string,array{ad:string,miktar:float,ort:float,tutar:float}>
  */
-function im_maliyet_grup_listesi(array $gruplar, callable $para, bool $canli): string
+function im_maliyet_gruplari(array $kalemler): array
 {
-    $o = '<ul class="sebo-fatura-mozet imm-gruplar">';
-    $top = 0.0;
-    foreach ($gruplar as $kod => [$gAd, $tutar]) {
-        $top += (float)$tutar;
-        $o .= '<li><span>' . h($kod . ' · ' . $gAd) . '</span><b' . ($canli ? ' data-oz="grup_' . h((string)$kod) . '"' : '') . '>' . h($para($tutar)) . '</b></li>';
+    $o = [];
+    foreach (IM_MALIYET_GRUP_ADLARI as $g => $ad) if ($g !== 'E' || in_array('E', array_column($kalemler, 'grubu'), true)) $o[$g] = ['ad' => $ad, 'miktar' => 0.0, 'ort' => 0.0, 'tutar' => 0.0];
+    foreach ($kalemler as $k) {
+        if (!isset($o[$k['grubu']])) continue;
+        $o[$k['grubu']]['miktar'] += (float)$k['miktar'];
+        $o[$k['grubu']]['tutar'] += (float)$k['tutar'];
     }
-    return $o . '<li class="sebo-fatura-mtoplam"><span>Toplam</span><b' . ($canli ? ' data-oz="maliyet"' : '') . '>' . h($para($top)) . '</b></li></ul>';
+    foreach ($o as $g => $v) $o[$g]['ort'] = $v['miktar'] > 0 ? round($v['tutar'] / $v['miktar'], 4) : 0.0;
+    return $o;
 }
 
-/** Sayfadaki özet kartı (#im-maliyet): grup toplamları + eksik fiyat uyarısı + Maliyetleri aç. $uyari hazır HTML. */
-function im_maliyet_ozet_karti(array $gruplar, int $kalemSayisi, callable $para, bool $canli, string $uyari = ''): string
+/** SEBO'nun 4 haneli fiyat yazımı (2,3852 · 0,0000); assets/sebo_fatura_hazirla.js dort() ile aynı. */
+function im_maliyet_dort(?float $v): string { return number_format((float)$v, 4, ',', '.'); }
+
+/** Grup toplamları tablosu; $canli = true → JS'in güncellediği data-oz kancaları. */
+function im_maliyet_grup_tablosu(array $gruplar, callable $para, callable $ondalik, bool $canli): string
 {
-    return '<div class="card" id="im-maliyet"><div class="imm-ozet-ust"><h3>Maliyet <span class="muted">(TL)</span></h3>'
-        . ($kalemSayisi > 0 ? '<button type="button" class="btn" data-im-maliyet-ac aria-haspopup="dialog">Maliyetleri aç <span class="muted">· ' . $kalemSayisi . ' kalem</span></button>' : '') . '</div>'
-        . $uyari
-        . ($kalemSayisi > 0 ? im_maliyet_grup_listesi($gruplar, $para, $canli) : '<p class="muted">Bu faturada maliyet satırı yok.</p>') . '</div>';
+    $oz = static fn(string $k): string => $canli ? ' data-oz="' . $k . '"' : '';
+    $o = '<table class="imm-gruplar"><thead><tr><th>Grup</th><th>Açıklama</th><th class="sayi">Miktar</th><th class="sayi">Ort. fiyat</th><th class="sayi">Tutar</th></tr></thead><tbody>';
+    foreach ($gruplar as $g => $v) {
+        $o .= '<tr><td>' . h($g) . '</td><td>' . h($v['ad']) . '</td><td class="sayi"' . $oz('grupm_' . $g) . '>' . h($ondalik($v['miktar'])) . '</td>'
+            . '<td class="sayi"' . $oz('grupo_' . $g) . '>' . h(im_maliyet_dort($v['ort'])) . '</td><td class="sayi"><b' . $oz('grup_' . $g) . '>' . h($para($v['tutar'])) . '</b></td></tr>';
+    }
+    return $o . '</tbody></table>';
 }
 
 /** Kesilmiş faturanın penceresindeki satırlar (yalnız okunur). @param list<array<string,mixed>> $kalemler */
@@ -111,14 +125,20 @@ function im_maliyet_satirlar_salt(array $kalemler, callable $ondalik, callable $
     $o = '';
     foreach ($kalemler as $k) {
         $fark = im_maliyet_fark_metin($k);
-        $o .= '<tr class="imm-salt"' . (im_maliyet_farkli($k) ? ' data-fark="1"' : '') . '>' . im_maliyet_bas_hucre($k)
+        $o .= '<tr class="imm-salt" tabindex="0"' . (im_maliyet_farkli($k) ? ' data-fark="1"' : '') . im_maliyet_satir_veri($k) . '>' . im_maliyet_bas_hucre($k)
             . '<td class="sayi imm-h-miktar">' . h($ondalik($k['miktar'])) . '</td>'
-            . '<td class="sayi imm-h-fiyat">' . ($k['fiyat'] === null ? '—' : h($ondalik($k['fiyat']))) . '</td>'
-            . '<td class="sayi imm-h-hes">' . ($k['hesaplanan'] === null ? '<span class="muted">yok</span>' : h($ondalik($k['hesaplanan']))) . '</td>'
+            . '<td class="sayi imm-h-fiyat">' . ($k['fiyat'] === null ? '—' : h(im_maliyet_dort($k['fiyat']))) . '</td>'
+            . '<td class="sayi imm-h-hes">' . ($k['hesaplanan'] === null ? '<span class="muted">yok</span>' : h(im_maliyet_dort($k['hesaplanan']))) . '</td>'
             . '<td class="sayi imm-h-fark"><span class="imm-fark' . ($fark === 'aynı' ? ' imm-ayni' : '') . '">' . h($fark) . '</span></td>'
             . '<td class="sayi imm-h-tutar">' . h($para($k['tutar'])) . '</td></tr>';
     }
     return $o;
+}
+
+/** Satır seçilince "Hesaplanan maliyet"i yazmak için: hesaplanan fiyat ve miktar (assets/ihracat_maliyet.js okur). */
+function im_maliyet_satir_veri(array $k): string
+{
+    return ' data-hes="' . h($k['hesaplanan'] === null ? '' : (string)$k['hesaplanan']) . '" data-miktar="' . h((string)(float)$k['miktar']) . '"';
 }
 
 /** Her satırın ilk iki hücresi: grup harfi ve kalem (altında ambalaj / palet / ürün / miktar yeri). */
@@ -129,7 +149,7 @@ function im_maliyet_bas_hucre(array $k): string
 }
 
 /**
- * Taslağın penceresindeki satırlar (fiyat, tutar, ortak maliyette miktar yazılır).
+ * Taslağın penceresindeki satırlar (fiyat, tutar; ürün ve ortak maliyette miktar da yazılır — SEBO'da da ambalaj ve palet miktarı kilitlidir).
  * $x: gv(alan,id,db) · kayitliNot(alan,id,db) · tutarEsas(kalem) · dis · giris · ondalik · son ("grup|stok" → fiyat, tarih) · gun
  */
 function im_maliyet_satirlar_yaz(array $kalemler, array $x): string
@@ -149,9 +169,9 @@ function im_maliyet_satirlar_yaz(array $kalemler, array $x): string
         $kutu = static fn(string $alan, string $sinif, string $etiket, string $db, string $ek = ''): string => '<input class="im-giris im-giris-' . $sinif . '" type="text" inputmode="decimal" autocomplete="off" name="' . $alan . '[' . $id . ']" data-sfh="' . $alan . '" aria-label="'
             . h($k['kalem'] . ' ' . $etiket) . '"' . $ek . ' value="' . h($gv($alan, $id, $db)) . '"' . $x['dis'] . '>';
         $o .= '<tr id="im-maliyet-' . $id . '"' . ($bos ? ' class="im-eksik-satir" data-eksik-fiyat="1"' : '') . (im_maliyet_farkli($k) ? ' data-fark="1"' : '')
-            . ' data-maliyet="' . $id . '" data-grup="' . h($g) . '" data-urun="' . $k['urun_ref'] . '" data-tanim="' . $k['tanim_ref'] . '" data-hes="' . h($k['hesaplanan'] === null ? '' : (string)$k['hesaplanan']) . '" data-fiyat="' . h($fiyatDb) . '">'
+            . ' data-maliyet="' . $id . '" data-grup="' . h($g) . '" data-urun="' . $k['urun_ref'] . '" data-tanim="' . $k['tanim_ref'] . '"' . im_maliyet_satir_veri($k) . ' data-fiyat="' . h($fiyatDb) . '">'
             . im_maliyet_bas_hucre($k)
-            . '<td class="sayi imm-h-miktar">' . ($g === 'D' ? $kutu('mmiktar', 'miktar', 'miktar', $miktarDb) . $not('mmiktar', $id, $miktarDb)
+            . '<td class="sayi imm-h-miktar">' . (in_array($g, SFH_MIKTAR_YAZILAN, true) ? $kutu('mmiktar', 'miktar', 'miktar', $miktarDb) . $not('mmiktar', $id, $miktarDb)
                 : '<span data-sfh="mmiktar_metin" data-deger="' . h((string)(float)$k['miktar']) . '">' . h(($x['ondalik'])($k['miktar'])) . '</span>') . '</td>'
             . '<td class="sayi imm-h-fiyat">' . $kutu('mfiyat', 'fiyat', 'fiyatı', $fiyatDb, ' placeholder="fiyat gir"')
             . ($son !== null ? '<button type="button" class="imm-son" data-sfh-son="' . h(($x['giris'])($son['fiyat'])) . '" title="Son faturadaki fiyatı, ' . h(($x['gun'])($son['tarih'])) . '">son ' . h(($x['ondalik'])($son['fiyat'])) . '</button>' : '')
@@ -165,33 +185,38 @@ function im_maliyet_satirlar_yaz(array $kalemler, array $x): string
 }
 
 /**
- * Pencere. $p: belge (başlıktaki "Fatura 638") · satirlar (HTML) · gruplar + para · canli (taslak) · eksik (sayı) · sonVar (son fiyatı bilinen boş kalem)
- *   · not (HTML'siz ek açıklama) · excel (adres ya da '') · kaydet (bool) · kirli (bool)
+ * Pencere. $p: cari + belge (başlık) · ref (faturanın Ref'i; 0 = henüz yok) · kalemler (toplamlar için) · satirlar (HTML) · para, kg, ondalik (biçim)
+ *   · canli (taslak) · eksik (sayı) · sonVar (son fiyatı bilinen boş kalem) · not (HTML'siz ek açıklama) · excel (adres ya da '') · kaydet (bool) · kirli (bool)
  */
 function im_maliyet_pencere(array $p): string
 {
     $canli = (bool)$p['canli'];
     $eksik = (int)($p['eksik'] ?? 0);
     $sonVar = (int)($p['sonVar'] ?? 0);
+    $gruplar = im_maliyet_gruplari($p['kalemler']);
+    $toplam = h(($p['para'])(array_sum(array_column($gruplar, 'tutar'))));
     $kaydet = '<button type="submit" class="btn btn-primary" data-imm-kaydet>Kaydet <kbd>F10</kbd></button>';
     return '<dialog class="imm-dialog" id="immDialog" aria-labelledby="immBaslik" tabindex="-1">'
-        . '<div class="imm-ust"><h2 id="immBaslik">Maliyetler</h2>' . ($p['belge'] !== '' ? '<span class="imm-belge">Fatura ' . h($p['belge']) . '</span>' : '')
+        . '<div class="imm-ust"><h2 id="immBaslik">Maliyetler</h2><span class="imm-belge">' . h(implode(' · ', array_filter([(string)($p['cari'] ?? ''), $p['belge'] !== '' ? 'Fatura ' . $p['belge'] : '']))) . '</span>'
         . ($canli ? '<span class="sebo-rozet sebo-gecikmeli" data-sfh-eksik-say' . ($eksik > 0 ? '' : ' hidden') . '>' . $eksik . ' fiyat eksik</span>'
             . '<span class="sebo-rozet sebo-gecikmeli im-kirli-rozet" data-sfh-durum' . (!empty($p['kirli']) ? '' : ' hidden') . '>Kaydedilmedi</span>' : '')
-        . '<div class="imm-dugmeler"><button type="button" class="btn btn-sm" data-imm-fark aria-pressed="false" title="Yalnız fiyatı hesaplanandan farklı olan ya da girilmemiş kalemler">Fiyatları karşılaştır</button>'
+        . '<div class="imm-dugmeler"><button type="button" class="btn btn-sm" data-imm-fark aria-pressed="false" title="Hesaplanan fiyatı yanına yazar; yalnız farklı olan ya da fiyatı girilmemiş kalemler kalır">Fiyatları karşılaştır</button>'
         . ($p['excel'] !== '' ? '<a class="btn btn-sm" href="' . h($p['excel']) . '" download data-imm-excel>Excel</a>' : '')
         . (!empty($p['kaydet']) ? str_replace('btn btn-primary', 'btn btn-sm btn-primary imm-genis-kaydet', $kaydet) : '')
         . '<button type="button" class="btn btn-sm" data-imm-kapat>Kapat</button></div></div>'
         . ($canli ? '<div class="imm-eksik" data-sfh-eksik-serit data-son="' . $sonVar . '"' . ($eksik > 0 ? '' : ' hidden') . '><span><span data-sfh-eksik-say>' . $eksik . ' fiyat eksik</span><span class="imm-once-yazi">, önce onlar</span></span>'
             . '<button type="button" class="btn btn-sm" data-sfh-son-hepsi' . ($sonVar > 0 ? '' : ' hidden') . '><span>Boş fiyatlara son fiyatı yaz (<span data-sfh-son-say>' . $sonVar . '</span>)</span></button></div>' : '')
         . '<div class="imm-govde"><div class="table-wrap imm-kap"><table class="data-table sebo-tablo tablo-kart imm-tablo"><thead><tr>'
-        . '<th>Grup</th><th>Kalem</th><th class="sayi">Miktar</th><th class="sayi">Fiyat</th><th class="sayi">Hesaplanan</th><th class="sayi">Fark</th><th class="sayi">Tutar</th></tr></thead><tbody>'
-        . $p['satirlar'] . '</tbody></table><p class="imm-ayni-not" data-imm-ayni hidden>Bütün fiyatlar hesaplananla aynı.</p></div>'
-        . '<aside class="imm-yan"><section><h3>Grup toplamları <span class="muted">(TL)</span></h3>' . im_maliyet_grup_listesi($p['gruplar'], $p['para'], $canli) . '</section>'
-        . '<section class="imm-bilgi"><h3>Hesaplanan fiyat nedir?</h3><p>Son alışlardan çıkan bir tahmindir. Faturayı kaydedince fiyat saklanır. Sonradan eski bir alış değişirse hesaplanan değişir, senin kaydettiğin değişmez.</p>'
-        . ($canli && !empty($p['kaydet']) ? '<p>Fiyat ya da tutardan birini yaz. Hesaplananı olmayan kalemin kutusu boş gelir.</p>' : '')
-        . (($p['not'] ?? '') !== '' ? '<p>' . h($p['not']) . '</p>' : '') . '</section></aside></div>'
-        . '<div class="imm-alt"><div><span>Toplam maliyet</span><b' . ($canli ? ' data-oz="maliyet"' : '') . '>' . h(($p['para'])(array_sum(array_map(static fn(array $g): float => (float)$g[1], $p['gruplar'])))) . '</b></div>'
+        . '<th>Grup</th><th>Kalem</th><th class="sayi">Miktar</th><th class="sayi">Fiyat</th><th class="sayi imm-h-hes">Hesaplanan</th><th class="sayi imm-h-fark">Fark</th><th class="sayi">Tutar</th></tr></thead><tbody>'
+        . $p['satirlar'] . '</tbody></table>'
+        . (!$p['kalemler'] ? '<p class="imm-ayni-not">Bu faturada maliyet kalemi yok.</p>' : '<p class="imm-ayni-not" data-imm-ayni hidden>Bütün fiyatlar hesaplananla aynı.</p>') . '</div>'
+        . '<div class="imm-yan"><div class="imm-sol"><div class="imm-hes" aria-live="polite"><span>Hesaplanan maliyet</span><small data-imm-hes-kalem></small><b data-imm-hes-fiyat>0,0000</b><b data-imm-hes-tutar>0,00</b></div>'
+        . '<details class="imm-bilgi"><summary>Maliyet hesaplaması hakkında</summary><p>Hesaplanan fiyat, son alışlardan çıkan bir tahmindir. Faturayı kaydedince fiyat saklanır. Sonradan eski bir alış değişirse hesaplanan değişir, senin kaydettiğin değişmez.</p>'
+        . ($canli && !empty($p['kaydet']) ? '<p>Fiyat ya da tutardan birini yaz. Hesaplananı olmayan ürün, ambalaj ve paletin kutusu boş gelir.</p>' : '')
+        . (($p['not'] ?? '') !== '' ? '<p>' . h($p['not']) . '</p>' : '') . '</details></div>'
+        . im_maliyet_grup_tablosu($gruplar, $p['para'], $p['ondalik'], $canli) . '</div></div>'
+        . '<div class="imm-alt"><p class="imm-say">' . count($p['kalemler']) . ' kalem' . ((int)($p['ref'] ?? 0) > 0 ? ' · Ref ' . (int)$p['ref'] : '') . '</p>'
+        . '<div class="imm-top"><span>Toplam maliyet</span><b' . ($canli ? ' data-oz="maliyet"' : '') . '>' . $toplam . '</b></div>'
         . (!empty($p['kaydet']) ? $kaydet : '<button type="button" class="btn" data-imm-kapat>Kapat</button>') . '</div></dialog>';
 }
 
