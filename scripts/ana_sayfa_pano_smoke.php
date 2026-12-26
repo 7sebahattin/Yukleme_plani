@@ -55,6 +55,19 @@ $gd = $ana($dar)['govde'];
 $t('yetkisiz favori/sayfa çizilmez', !str_contains($gd, 'beyanlar.php') && str_contains($gd, 'id="asPano"'));
 $t('yetkisiz sayfa favori yapılamaz', $uc(['islem' => 'favori', 'yuva' => '0', 'href' => 'users.php'], $dar)['kod'] === 400);
 $t('favori kaldırılır', (json_decode($uc(['islem' => 'favori', 'yuva' => '2', 'href' => ''])['govde'], true)['favori'][2] ?? 'x') === '');
+// v748: başlık sürükleme düzeni + favori yer değiştirme
+$t('favori yer değiştirir', as_favori_tasi(['a.php', '', 'c.php'], 0, 2) === ['c.php', '', 'a.php', '', '', '']);
+$t('düzen doğrulayıcı: tekrar/yabancı atılır, sütun sayısı tutmalı', kt_dogrula('ana_sayfa.duzen', [2 => [['kasa', 'kasa', '<b>'], []], 3 => [['stok']], 9 => [['x']]]) === [2 => [['kasa'], []]]);
+$uc(['islem' => 'favori', 'yuva' => '1', 'href' => 'beyanlar.php']);
+$t('favori_tasi uçta', (json_decode($uc(['islem' => 'favori_tasi', 'yuva' => '1', 'hedef' => '4'])['govde'], true)['favori'] ?? []) === ['', '', '', '', 'beyanlar.php', '']);
+$t('favori_tasi geçersiz yuva 400', $uc(['islem' => 'favori_tasi', 'yuva' => '1', 'hedef' => '6'])['kod'] === 400);
+$t('düzen kaydedilir', $uc(['islem' => 'duzen', 'sayi' => '3', 'sutunlar' => '[["kasa","stok"],[],["siparis"]]'])['kod'] === 200);
+$uc(['islem' => 'duzen', 'sayi' => '2', 'sutunlar' => '[["cari"],["sebo"]]']);
+$t('sütun sayısı başına ayrı düzen sayfada', str_contains($ana()['govde'], h('{"3":[["kasa","stok"],[],["siparis"]],"2":[["cari"],["sebo"]]}')));
+$t('bozuk düzen 400, eskisi durur', $uc(['islem' => 'duzen', 'sayi' => '3', 'sutunlar' => '[["kasa"]]'])['kod'] === 400 && isset(kt_oku($PDO_TEST, 1, 'ana_sayfa.duzen')[3]));
+$t('düzen CSRF ister, kişiseldir', $uc(['islem' => 'duzen', 'sayi' => '3', 'sutunlar' => '', 'csrf' => 'x'])['kod'] === 403 && kt_oku($PDO_TEST, 2, 'ana_sayfa.duzen') === null);
+$uc(['islem' => 'duzen', 'sayi' => '3', 'sutunlar' => '']);
+$t('otomatiğe dönüş yalnız o sütun sayısını siler', array_keys(kt_oku($PDO_TEST, 1, 'ana_sayfa.duzen')) === [2]);
 // Tablo yoksa
 $PDO_TEST->exec('DROP TABLE kullanici_tercihleri');
 $t('tablo yokken sayfa açılır, uç 409', $ana()['kod'] === 200 && $uc(['islem' => 'favori', 'yuva' => '0', 'href' => 'mail.php'])['kod'] === 409);

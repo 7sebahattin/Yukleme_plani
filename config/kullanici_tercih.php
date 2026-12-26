@@ -95,6 +95,23 @@ function kt_dogrula(string $anahtar, mixed $deger): ?array
         foreach (array_slice(array_values($deger), 0, 6) as $x) $out[] = kt_sayfa_adresi_mi($x) && !in_array($x, $out, true) ? $x : '';
         return array_pad($out, 6, '');
     }
+    if ($anahtar === 'ana_sayfa.duzen') {    // v748: sütun sayısı => sütunlar => küme slug'ları (elle taşınan başlıklar)
+        if (!is_array($deger)) return null;
+        $out = [];
+        foreach ($deger as $n => $sutunlar) {
+            if (!is_int($n) || $n < 1 || $n > 6 || !is_array($sutunlar) || count($sutunlar) !== $n) continue;
+            $gor = []; $d = [];
+            foreach (array_values($sutunlar) as $i => $s) {
+                $d[$i] = [];
+                foreach (is_array($s) ? $s : [] as $x) {
+                    if (!is_string($x) || preg_match('/^[a-z0-9_]{1,30}$/D', $x) !== 1 || isset($gor[$x]) || count($gor) >= 20) continue;
+                    $gor[$x] = true; $d[$i][] = $x;
+                }
+            }
+            if ($gor) $out[$n] = $d;
+        }
+        return $out;
+    }
     if ($anahtar === 'ana_sayfa.sayac') {    // v746: sayfa => açılma sayısı
         if (!is_array($deger)) return null;
         $out = [];

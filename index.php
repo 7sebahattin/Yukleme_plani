@@ -61,6 +61,7 @@ require_once __DIR__ . '/config/kullanici_tercih.php';
 require_once __DIR__ . '/config/ana_sayfa.php';
 $as_favori = kt_oku(db(), (int)($auth_user['id'] ?? 0), 'ana_sayfa.favori') ?? [];
 $as_sayac  = kt_oku(db(), (int)($auth_user['id'] ?? 0), 'ana_sayfa.sayac') ?? [];
+$as_duzen  = kt_oku(db(), (int)($auth_user['id'] ?? 0), 'ana_sayfa.duzen') ?? [];   // v748: elle taşınan küme başlıkları
 
 // Bölüm görünürlükleri
 // Ana sayfa grup başlıkları, sıralaması, kart sırası ve yetki kapıları TEK kaynak
@@ -98,7 +99,7 @@ if ($db_backup_result !== null && empty($db_backup_result['busy'])): ?>
 <?php endif; ?>
 
 <?php /* v746: ≥900px kümeli pano (config/ana_sayfa.php); aşağıdaki kart ızgarası telefon/tablet görünümüdür. */
-if (function_exists('as_pano_html')) echo as_pano_html($__home_menu, $as_favori ?? [], $as_sayac ?? []); ?>
+if (function_exists('as_pano_html')) echo as_pano_html($__home_menu, $as_favori ?? [], $as_sayac ?? [], $as_duzen ?? []); ?>
 <div class="home-grid">
 <?php foreach ($__home_menu['gruplar'] as $__hg):
     if (empty($__hg['ogeler'])) continue; ?>
