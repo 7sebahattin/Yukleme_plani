@@ -293,6 +293,18 @@ ok('ayar kapalıyken gönderilmez (varsayılan kapalı)', ($r['flash']['type'] ?
 foreach (['ihracat_fatura_oto' => '1', 'duzeltme_acik' => '1', 'hedef_db' => 'DENEME.FDB'] as $k => $v) $sql('INSERT OR REPLACE INTO sebo_gonderim_ayar (anahtar, deger) VALUES (?, ?)', [$k, $v]);
 $r = $sayfa(['get' => ['taslak' => (string)$tid]]);
 ok('taslakta "SEBO\'ya gönder" düğmesi', str_contains($r['govde'], 'value="sebo_gonder"'), (string)$r['hata']);
+// Fix 4: fiyatı boş, tutarı dolu satır SEBO'ya gönderilemez (sfh_ozet()['eksik_satis'] gevşemez)
+$eskiFiyat0 = $t['satirlar'][0]['fiyat'];
+$db->prepare('UPDATE sebo_fatura_taslak_satirlari SET fiyat = NULL, tutar = 500 WHERE id = ?')->execute([(int)$t['satirlar'][0]['id']]);
+$tFiyatBos = sfh_taslak_getir($db, $tid);
+$ozFiyatBos = sfh_ozet($tFiyatBos['taslak'], $tFiyatBos['satirlar'], $tFiyatBos['maliyet']);
+$rFiyatBosGonder = $uc(['islem' => 'sebo_gonder', 'id' => (string)$tid]);
+ok('Fix 4: fiyatı boş, tutarı dolu satır SEBO\'ya gönderilemez (eksik_satis=1, fiyatsiz_satir=0)',
+    $ozFiyatBos['eksik_satis'] === 1 && $ozFiyatBos['fiyatsiz_satir'] === 0
+    && ($rFiyatBosGonder['flash']['type'] ?? '') === 'error'
+    && (int)$tek('SELECT COUNT(*) FROM sebo_duzeltmeler') === 0,
+    json_encode($rFiyatBosGonder['flash'], JSON_UNESCAPED_UNICODE));
+$db->prepare('UPDATE sebo_fatura_taslak_satirlari SET fiyat = ?, tutar = ? WHERE id = ?')->execute([$eskiFiyat0, $t['satirlar'][0]['tutar'], (int)$t['satirlar'][0]['id']]);
 $r = $uc(['islem' => 'sebo_gonder', 'id' => (string)$tid]);
 $q = $sql("SELECT * FROM sebo_duzeltmeler WHERE modul = 'ihracat_fatura'")->fetchAll(PDO::FETCH_ASSOC);
 $y = json_decode((string)($q[0]['gonderim_yuku'] ?? ''), true) ?: [];
