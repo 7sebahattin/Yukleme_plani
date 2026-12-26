@@ -128,7 +128,7 @@ $sebo("UPDATE ALISFATURADETAY SET MIKTAR = 900, BURUT_TUTAR = 11111.04, KDV_TUTA
     . "UPDATE ALISFATURASI SET FATURA_TOPLAMI = 13574.1061, NET_TOPLAM = 13574.1061, BELGE_TOPLAMI = 13574.1061, USER_ACT = 'Degişti', USER_TIME = CURRENT_TIMESTAMP WHERE REF = 201;\n");
 $tur();
 $yeni = (int)$bag('alis_fatura', 201)['fis_id'];
-ok('SEBO\'da düzeltme → yeni sürüm, eskisi iptal, cari eşit', $yeni !== $eski && $bfat($eski)['durum'] === 'iptal' && $bfat($yeni)['durum'] !== 'iptal' && $bakiye() - $bak0 === $seboBakiye('AND BELGE_REF IN (201, 401)'), $goster([$bag('alis_fatura', 201), $bakiye() - $bak0, array_slice($loglar, -4)]));
+ok('SEBO\'da düzeltme → yeni sürüm aynı numarayla, eskisi iptal, cari eşit', $yeni !== $eski && $bfat($yeni)['fatura_no'] === 'SEBO 5' && $bfat($eski)['durum'] === 'iptal' && $bfat($yeni)['durum'] !== 'iptal' && $bakiye() - $bak0 === $seboBakiye('AND BELGE_REF IN (201, 401)'), $goster([$bag('alis_fatura', 201), $bakiye() - $bak0, array_slice($loglar, -4)]));
 $sebo("UPDATE SATISFATURASI SET USER_ACT = 'İptal', USER_TIME = CURRENT_TIMESTAMP WHERE REF = 401;\n");
 $tur();
 ok('SEBO\'da iptal → bizde iptal', $bfat((int)$bag('satis_fatura', 401)['fis_id'])['durum'] === 'iptal' && $bakiye() - $bak0 === $seboBakiye('AND BELGE_REF IN (201, 401)'), $goster($bag('satis_fatura', 401)));

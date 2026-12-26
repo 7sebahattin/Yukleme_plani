@@ -41,7 +41,7 @@ function sebo_ab_icerik(array $b, array $satirlar): string
  * SEBO faturasını fatura_kaydet girdisine çevirir.
  * @return array{0:array<string,mixed>,1:array<string,mixed>} [girdi, iç seçenekler] @throws InvalidArgumentException faturanın neden açılamadığı
  */
-function sebo_ab_cevir(PDO $pdo, string $m, array $b, array $satirlar): array
+function sebo_ab_cevir(PDO $pdo, string $m, array $b, array $satirlar, ?array $eski = null): array
 {
     if (!$satirlar) throw new InvalidArgumentException('Faturanın satırı yok.');
     if ((int)$b['iade'] === 1) throw new InvalidArgumentException('İade faturası; iade faturaları eşitlenmez.');
@@ -84,7 +84,9 @@ function sebo_ab_cevir(PDO $pdo, string $m, array $b, array $satirlar): array
         'aciklama' => (string)$b['aciklama'], 'stok_etkisi' => '1', 'eksiye_izin' => '1', 'satir' => $g];
     $ic = ['depolar' => depo_aktif_adlar($pdo), 'tutar' => $tutar];
     // SEBO'da aynı belge no iki faturada olabiliyor: ikincisine kayıt kimliği eklenir.
-    if (fatura_mukerrer_bul($pdo, (string)fatura_tur_bilgi($tur)['sinif'], (int)$cari['id'], $no) !== null) $no .= '-' . (int)$b['sebo_ref'];
+    // Yeni sürümün yerini aldığı eski kayıt ($eski) sayılmaz: o, yenisi yazılmadan önce iptal edilir.
+    $ayni = fatura_mukerrer_bul($pdo, (string)fatura_tur_bilgi($tur)['sinif'], (int)$cari['id'], $no);
+    if ($ayni !== null && (int)$ayni['id'] !== (int)($eski['id'] ?? 0)) $no .= '-' . (int)$b['sebo_ref'];
     if (fatura_tur_bilgi($tur)['duzenleyen'] === 'biz') $ic['fatura_no'] = $no; else $g['fatura_no'] = $no;
     return [$g, $ic];
 }

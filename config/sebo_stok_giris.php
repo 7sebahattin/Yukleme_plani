@@ -282,7 +282,7 @@ function sebo_sg_esitle(PDO $pdo, string $m, array $b): void
                         'dovizli' => [sebo_cf_dovizli_cevir($pdo, $b), []],
                         'dekont' => [sebo_cf_dekont_cevir($pdo, $b, $satirlar), []],
                         'transfer' => sebo_tr_cevir($pdo, $b, $satirlar, $eski),
-                        'alis_fatura', 'satis_fatura' => sebo_ab_cevir($pdo, $m, $b, $satirlar),
+                        'alis_fatura', 'satis_fatura' => sebo_ab_cevir($pdo, $m, $b, $satirlar, $eski),
                         default => sebo_sg_cevir($pdo, $b, $satirlar, $eski),
                     };
                     if ($canli) $kapa(STOK_FIS_ESKI_SURUM);
@@ -898,5 +898,5 @@ function sebo_sg_bekleyen_html(PDO $pdo, string $tur): string
     foreach ($l as $r) {
         $o .= '<li><b>SEBO ' . (int)$r['belge_no'] . '</b> · ' . h(date('d.m.Y', (int)strtotime((string)$r['tarih']))) . ' · ' . h($r['ozet']) . '<small>' . h((string)$r['neden']) . '</small></li>';
     }
-    return '<details class="' . ['stok' => 'st', 'kasa' => 'ks', 'cari' => 'cari', 'fatura' => 'ft'][SEBO_STOK_FIS[$m]['defter']] . '-sebo-bekleyen"><summary>Buraya alınamayan SEBO fişi: ' . count($l) . '</summary><p>Kartlar <a href="sebo_esleme.php">SEBO Eşleme</a>\'de eşlenince kendiliğinden gelir.</p><ul>' . $o . '</ul></details>';
+    return '<details class="' . ['stok' => 'st', 'kasa' => 'ks', 'cari' => 'cari', 'fatura' => 'ft'][SEBO_STOK_FIS[$m]['defter']] . '-sebo-bekleyen"><summary>Buraya alınamayan SEBO ' . (SEBO_STOK_FIS[$m]['defter'] === 'fatura' ? 'faturası' : 'fişi') . ': ' . count($l) . '</summary><p>Kartlar <a href="sebo_esleme.php">SEBO Eşleme</a>\'de eşlenince kendiliğinden gelir.</p><ul>' . $o . '</ul></details>';
 }
