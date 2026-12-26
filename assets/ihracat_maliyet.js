@@ -21,10 +21,14 @@
     return !!(d && !d.hidden);
   }
   yazdirMenuler.forEach(function (det) {
-    det.addEventListener('toggle', function () {
+    function notGuncelle() {
       var notEl = det.querySelector('[data-im-yazdir-kirli-not]');
       if (notEl) notEl.hidden = !taslakKirliMi();
-    });
+    }
+    notGuncelle();
+    var sum = det.querySelector('summary');
+    if (sum) sum.addEventListener('click', notGuncelle);
+    det.addEventListener('toggle', notGuncelle);
     det.querySelectorAll('[data-im-yazdir-link]').forEach(function (lnk) {
       lnk.addEventListener('click', function (e) {
         if (taslakKirliMi()) {
