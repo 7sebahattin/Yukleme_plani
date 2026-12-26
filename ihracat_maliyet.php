@@ -119,11 +119,21 @@ if (!$faturaHazir || (!$faturaCan && !$taslakCan)) {
 }
 
 // ================================================================ Fatura (SEBO'daki)
+$yazdirMenu = static function (string $tabanUrl, bool $maliyetSec, bool $taslakMi = false): string {
+    $sec = '<a href="' . h($tabanUrl) . '" target="_blank" rel="noopener" data-im-yazdir-link>Fatura</a>';
+    if ($maliyetSec) {
+        $sec .= '<a href="' . h($tabanUrl . '&maliyet=1') . '" target="_blank" rel="noopener" data-im-yazdir-link>Fatura + maliyet dökümü</a>';
+    }
+    if ($taslakMi) {
+        $sec .= '<p class="im-yazdir-not" data-im-yazdir-kirli-not hidden>Kaydedilmiş hâli yazdırılır.</p>';
+    }
+    return '<details class="im-yazdir-menu"><summary class="btn btn-sm">Yazdır ▾</summary><div class="im-yazdir-liste" role="menu">' . $sec . '</div></details>';
+};
 if ($ref > 0) {
     if (!$faturaCan) { forbidden(); }
     $maliyetCan = $seboMaliyetCan;   // SEBO faturasının maliyeti yalnız İçerik › maliyet anahtarıyla (taslak yetkisi yetmez)
     $y = sebo_fatura_detay($pdo, $ref);
-    echo '<p class="im-geri"><a href="' . h(im_url()) . '">← Liste</a></p>';
+    echo '<p class="im-geri"><a href="' . h(im_url()) . '" data-im-geri="liste">← Liste</a></p>';
     if ($y === null) {
         echo '<div class="card"><p>Bu fatura aynada yok.</p></div></div>';
         render_footer();
@@ -134,6 +144,7 @@ if ($ref > 0) {
     $mal = $maliyetCan ? $y['maliyet'] : [];
     $c = sebo_palet_kart_cozum($pdo, array_merge([$b], $y['satirlar'], $mal), sebo_fatura_kart_alanlari());
     $yuk = im_fatura_yuklemeleri($pdo, $ref);
+    $ykEtiketler = im_yukleme_etiketleri($pdo, $yuk);
     $duzId = $taslakCan ? im_duzeltme_taslak_id($pdo, $ref) : null;
     $etkin = (int)$b['silindi'] === 0 && (int)$b['iptal'] === 0;
     $cariAd = (static function () use ($c, $b): string {
@@ -144,7 +155,7 @@ if ($ref > 0) {
     // Başlık + düğmeler
     $dugmeler = '';
     if ($maliyetCan) $dugmeler .= '<a class="btn btn-sm" href="#im-maliyet">Maliyet</a>';
-    $dugmeler .= '<button type="button" class="btn btn-sm" data-im-yazdir>Yazdır</button>';
+    $dugmeler .= $yazdirMenu('ihracat_maliyet_yazdir.php?ref=' . $ref, $maliyetCan, false);
     if ($duzId !== null) {
         $dugmeler .= '<a class="btn btn-sm btn-primary" href="' . h(im_url(['taslak' => $duzId])) . '">Düzeltme taslağını aç</a>';
     } elseif ($createCan && $seboMaliyetCan && $etkin) {   // uç da maliyet içerik anahtarı ister
@@ -159,26 +170,26 @@ if ($ref > 0) {
             . '<button type="submit" class="btn btn-sm btn-danger">SEBO\'da iptal et</button></form>';
     }
     echo '<div class="card im-ust"><div class="im-ust-sol"><h1>' . h($cariAd)
-        . ((int)$b['iptal'] === 1 ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . ((int)$b['silindi'] === 1 ? ' <span class="sebo-rozet sebo-gecikmeli">SEBO\'da silindi</span>' : '') . '</h1>'
+        . ((int)$b['iptal'] === 1 ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . ((int)$b['silindi'] === 1 ? ' <span class="sebo-rozet sebo-gecikmeli">Silindi</span>' : '') . '</h1>'
         . '<p class="muted">Belge No ' . h((string)($b['belge_no'] ?? '')) . ' · Ref ' . (int)$b['sebo_ref'] . ' · ' . h(trim((string)$b['user_act']) !== '' ? trim((string)$b['user_act']) : 'İşlem')
         . ' ' . h((string)$b['user_name']) . ' ' . h($tarihSaat($b['user_time'])) . '</p>'
-        . ($yuk ? '<p>' . implode(' · ', array_map(static fn(int $r): string => $ykBagla($r, 'Araç yüklemesini aç →'), $yuk)) . '</p>' : '') . '</div>'
+        . ($yuk ? '<p>' . implode(' · ', array_map(static fn(int $r): string => $ykBagla($r, $ykEtiketler[$r] ?? ('Araç yüklemesi #' . $r)), $yuk)) . '</p>' : '') . '</div>'
         . '<div class="im-dugmeler">' . $dugmeler . '</div></div>';
     if ($sdurum !== null) echo '<div class="card sebo-uyari" role="status">' . h($sdurum['metin']) . '</div>';
-    if ($duzId !== null) echo '<div class="card sebo-uyari">Bu faturanın bizde bir düzeltme taslağı var. Taslaktan “SEBO\'ya gönder” denene dek SEBO\'daki fatura aşağıdaki gibidir.</div>';
+    if ($duzId !== null) echo '<div class="card sebo-uyari">Bu faturanın bizde bir düzeltme taslağı var. Taslaktan “SEBO\'ya gönder” denene dek kesilmiş fatura aşağıdaki gibidir.</div>';
 
     echo '<div class="im-yerlesim"><div class="im-ana">';
     // Genel / Belge / Sevk
     echo '<div class="im-kartlar">'
         . '<section class="card"><h3>Genel Bilgiler</h3><dl class="im-bilgi">'
-        . $bilgi('Cari', h($cariAd)) . $bilgi('Şehir / Ülke', $eksik) . $bilgi('Döviz', h($dv)) . $bilgi('Kur', $b['dov_kuru'] === null ? '' : h($ondalik($b['dov_kuru'])))
+        . $bilgi('Cari', h($cariAd)) . '<div class="im-baskida-yok"><dt>Şehir / Ülke</dt><dd>' . $eksik . '</dd></div>' . $bilgi('Döviz', h($dv)) . $bilgi('Kur', $b['dov_kuru'] === null ? '' : h($ondalik($b['dov_kuru'])))
         . $bilgi('Gönderici', h((string)$b['gonderici'])) . $bilgi('Açıklama', h((string)$b['aciklama'])) . $bilgi('Şube', $kartAd($c, 'sube', $b['sube_ref'])) . '</dl></section>'
         . '<section class="card"><h3>Belge</h3><dl class="im-bilgi">'
         . $bilgi('Tarih', h($gun($b['tarih']))) . $bilgi('Belge No', h((string)($b['belge_no'] ?? ''))) . $bilgi('Fatura No (Logo)', h($no($b['fatura_no'])))
         . $bilgi('Teslim kodu', h((string)$b['teslim_kodu'])) . $bilgi('Gönderim şekli', h((string)($b['gonderim_sekli'] ?? ''))) . $bilgi('Avans', (float)($b['avans'] ?? 0) != 0.0 ? h($para($b['avans'])) : '') . '</dl></section>'
         . '<section class="card"><h3>Sevk</h3><dl class="im-bilgi">'
         . $bilgi('Çıkış yeri', h((string)$b['cikis_yeri'])) . $bilgi('Teslim yeri', h((string)$b['teslim_yeri'])) . $bilgi('GÇB No', h((string)$b['gcb_no']))
-        . $bilgi('Takip No', h((string)$b['takip_no'])) . $bilgi('Cash', $eksik) . '</dl></section></div>';
+        . $bilgi('Takip No', h((string)$b['takip_no'])) . '<div class="im-baskida-yok"><dt>Cash</dt><dd>' . $eksik . '</dd></div>' . '</dl></section></div>';
 
     // Satırlar
     $malToplamSatir = array_sum(array_map(static fn(array $m): float => (float)($m['tutar'] ?? 0), $mal));
@@ -186,7 +197,7 @@ if ($ref > 0) {
     $dag = ($maliyetCan && !$satirMaliyetYok) ? im_satir_dagilim($b, $y['satirlar'], $mal) : [];
     echo '<div class="card"><h3>Satırlar <span class="muted">· ürün + ambalaj, araç yüklemesinden toplanır' . ($maliyetCan && !$satirMaliyetYok ? ' · satıra dokunun: maliyet dağılımı aşağıda' : '') . '</span></h3>';
     if (!$y['satirlar']) {
-        echo '<p class="muted">' . ((int)$b['iptal'] === 1 ? 'İptal edilen faturanın satırları SEBO\'da silinir.' : 'Satır yok.') . '</p></div>';
+        echo '<p class="muted">' . ((int)$b['iptal'] === 1 ? 'İptal edilen faturanın satırları silinir.' : 'Satır yok.') . '</p></div>';
     } else {
         echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart im-satirlar" data-im-dagilim-tablo><thead><tr>'
             . '<th class="sayi">#</th><th>Ürün</th><th>Ambalaj</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Brüt KG</th><th class="sayi">Net KG</th>'
@@ -218,7 +229,7 @@ if ($ref > 0) {
             . '<th class="sayi">' . h($kg($b['darali'])) . '</th><th class="sayi">' . h($kg($b['safi'])) . '</th><th class="sayi">' . h($kg($b['fire'])) . '</th><th class="sayi">' . h($kg($b['net'])) . '</th>'
             . '<th></th><th class="sayi">' . h($para($b['tutar'])) . '</th>'
             . ($maliyetCan ? '<th></th><th></th><th></th>' : '') . '</tr></tfoot></table></div>'
-            . ($maliyetCan ? '<p class="muted im-not">Satır maliyeti SEBO\'nun satır kuralıyla bulunur: palet (C) maliyeti ürünün her satırına yazılır, özel maliyet (E) satıra dağılmaz. Bu yüzden satırların toplamı faturanın maliyetine eşit olmayabilir; faturanın maliyeti ve K/Z\'si sağdaki Toplamlar\'dadır.</p>' : '') . '</div>';
+            . ($maliyetCan ? '<p class="muted im-not">Satır maliyeti kuralına göre palet (C) maliyeti ürünün her satırına yazılır, özel maliyet (E) satıra dağılmaz. Bu yüzden satırların toplamı faturanın maliyetine eşit olmayabilir; faturanın maliyeti ve K/Z\'si Toplamlar\'dadır.</p>' : '') . '</div>';
     }
 
     // Satır maliyet dağılımı (seçili satır; JS satıra dokununca günceller)
@@ -232,21 +243,25 @@ if ($ref > 0) {
             . '<li><span>B · Ambalaj</span><b data-im-alan="b">' . h($ondalik($ilk['B'])) . '</b></li>'
             . '<li><span>C · Palet</span><b data-im-alan="c">' . h($ondalik($ilk['C'])) . '</b></li>'
             . '<li><span>D · Ortak</span><b data-im-alan="d">' . h($ondalik($ilk['D'])) . '</b></li>'
-            . '<li><span>E · Özel</span><b>' . ($eTop != 0.0 ? '<span class="muted" title="SEBO\'nun satıra dağıtma kuralı doğrulanmadı; toplam maliyette var">toplamda ' . h($para($eTop)) . '</span>' : '—') . '</b></li>'
+            . '<li><span>E · Özel</span><b>' . ($eTop != 0.0 ? '<span class="muted" title="Satıra dağıtılmaz; toplam maliyette var">toplamda ' . h($para($eTop)) . '</span>' : '—') . '</b></li>'
             . '<li class="im-vurgu"><span>Maliyet fiyatı</span><b data-im-alan="fiyat">' . h($ondalik($ilk['fiyat'])) . '</b></li>'
             . '<li><span>Satır maliyeti</span><b data-im-alan="maliyet">' . h($para($ilk['maliyet'])) . '</b></li>'
             . '<li><span>Satır K/Z</span><b data-im-alan="kz">' . h($ilk['kz'] === null ? 'kur yok' : $para($ilk['kz'])) . '</b></li></ul>'
             . '<p class="muted im-not">Satır K/Z = satır tutarı × kur − satır maliyeti (KDV satıra dağıtılmaz; faturanın K/Z\'si KDV dahildir).</p></div>';
     }
 
-    // Partiler
-    $partiler = $yuk ? im_partiler($pdo, $yuk[0]) : [];
+    // Partiler (A4.2: tüm yüklemelerden toplanır; birden çoksa Yükleme sütunu gösterilir)
+    $partiler = $yuk ? im_partiler_yuklemeler($pdo, $yuk) : [];
+    $cokluYuk = count($yuk) > 1;
     if ($partiler) {
         $cp = sebo_palet_kart_cozum($pdo, $partiler, [['stok', 'stok_ref'], ['ambalaj', 'ambalaj_ref']]);
         echo '<div class="card"><h3>Partiler <span class="muted">· araç yüklemesinden</span></h3><div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr>'
+            . ($cokluYuk ? '<th>Yükleme</th>' : '')
             . '<th>Parti</th><th>Ürün</th><th>Ambalaj</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Brüt KG</th><th class="sayi">Net KG</th></tr></thead><tbody>';
         foreach ($partiler as $p) {
-            echo '<tr><td>' . ($p['parti'] !== '' ? h($p['parti']) : '<span class="muted">—</span>') . '</td><td>' . $kartAd($cp, 'stok', $p['stok_ref']) . '</td><td>' . $kartAd($cp, 'ambalaj', $p['ambalaj_ref']) . '</td>'
+            echo '<tr>'
+                . ($cokluYuk ? '<td>' . h($p['yukleme_belge_no'] !== '' ? $p['yukleme_belge_no'] : '#' . $p['yukleme_ref']) . '</td>' : '')
+                . '<td>' . ($p['parti'] !== '' ? h($p['parti']) : '<span class="muted">—</span>') . '</td><td>' . $kartAd($cp, 'stok', $p['stok_ref']) . '</td><td>' . $kartAd($cp, 'ambalaj', $p['ambalaj_ref']) . '</td>'
                 . '<td class="sayi">' . (int)$p['palet'] . '</td><td class="sayi">' . h($kg($p['adet'])) . '</td><td class="sayi">' . h($kg($p['darali'])) . '</td><td class="sayi">' . h($kg($p['safi'])) . '</td></tr>';
         }
         echo '</tbody></table></div></div>';
@@ -257,7 +272,7 @@ if ($ref > 0) {
         $gruplar = sebo_fatura_maliyet_gruplari($mal);
         echo '<div class="card" id="im-maliyet"><h3>Maliyet <span class="muted">(TL · kalemleri görmek için gruba dokunun)</span></h3>';
         if (!$gruplar) {
-            echo '<p class="muted">Bu faturada SEBO maliyet satırı yok.</p>';
+            echo '<p class="muted">Bu faturada maliyet satırı yok.</p>';
         } else {
             echo '<ul class="sebo-fatura-mozet">';
             foreach ($gruplar as $g) echo '<li><span>' . h($g['ad']) . '</span><b>' . h($para($g['tutar'])) . '</b></li>';
@@ -267,7 +282,7 @@ if ($ref > 0) {
                 echo '<details class="sebo-fatura-grup"><summary>' . h($kod . ' · ' . $g['ad']) . ' <span class="muted">· ' . count($g['satirlar']) . ' kalem · ' . h($para($g['tutar'])) . ' TL</span></summary>'
                     . '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr>'
                     . '<th>Kalem</th><th>Ürün</th>' . ($tanimTur !== '' ? '<th>' . ($tanimTur === 'ambalaj' ? 'Ambalaj' : 'Palet') . '</th>' : '')
-                    . '<th class="sayi">Miktar</th><th class="sayi">Fiyat</th><th class="sayi">Tutar</th><th class="sayi">SEBO hesabı</th></tr></thead><tbody>';
+                    . '<th class="sayi">Miktar</th><th class="sayi">Fiyat</th><th class="sayi">Tutar</th><th class="sayi">Hesaplanan fiyat</th></tr></thead><tbody>';
                 foreach ($g['satirlar'] as $m) {
                     echo '<tr><td>' . $kartAd($c, 'stok', $m['stok_ref']) . '</td>'
                         . '<td>' . ((int)($m['urun_ref'] ?? 0) > 0 ? $kartAd($c, 'stok', $m['urun_ref']) : '<span class="muted">Tüm ürünler</span>') . '</td>'
@@ -287,7 +302,7 @@ if ($ref > 0) {
     $kzDurum = im_kz_durum($b);
     echo '<aside class="im-yan"><div class="card"><h3>Toplamlar</h3><dl class="im-toplam">'
         . '<div><dt>Tutar</dt><dd>' . h($para($b['tutar'])) . ' ' . h($dv) . '</dd></div>'
-        . '<div><dt>Masraf</dt><dd>' . $eksik . '</dd></div>'
+        . '<div class="im-baskida-yok"><dt>Masraf</dt><dd>' . $eksik . '</dd></div>'
         . '<div><dt>KDV %' . h(sebo_fatura_oran($b['kdv_orani'])) . '</dt><dd>' . h($para($b['kdv_tutari'])) . '</dd></div>'
         . '<div class="im-vurgu"><dt>Tutar (TL)</dt><dd>' . ($kurYok ? $kurYokRozet : h($para(sebo_fatura_tl_tutar($b)))) . '</dd></div>'
         . ($maliyetCan ? '<div><dt>Maliyet (TL)</dt><dd>' . (im_maliyet_yok($b) ? $maliyetYokRozet : h($para($b['maliyet_tutar']))) . '</dd></div>'
@@ -300,10 +315,10 @@ if ($ref > 0) {
         . '<div class="im-vurgu"><dt>Fatura KG</dt><dd>' . h($kg($b['net'])) . '</dd></div></dl></div>';
     if ($maliyetCan && $y['denetim']) {
         $hata = array_values(array_filter($y['denetim'], static fn(array $d): bool => !$d['ok']));
-        echo '<div class="card"><h3>Tutarlılık</h3>' . (!$hata ? '<p class="sebo-ok">✓ SEBO toplam kuralları tutuyor.</p>'
+        echo '<div class="card"><h3>Tutarlılık</h3>' . (!$hata ? '<p class="sebo-ok">✓ Toplamlar tutarlı.</p>'
             : '<ul class="sebo-yukleme-denetim">' . implode('', array_map(static fn(array $d): string => '<li class="sebo-hata">✗ ' . h($d['ad']) . ' <span class="muted">(' . h($d['deger']) . ')</span></li>', $hata)) . '</ul>') . '</div>';
     }
-    echo '<p class="muted im-not"><span class="im-eksik">eksik</span> yazan kutular SEBO\'da var ama köprü bugün getirmiyor.</p></aside></div>';
+    echo '<p class="muted im-not im-baskida-yok"><span class="im-eksik">eksik</span> yazan kutular henüz gelmiyor.</p></aside></div>';
     echo '<script src="assets/ihracat_maliyet.js?v=' . h(APP_SURUM) . '" defer></script></div>';
     render_footer();
     exit;
@@ -313,7 +328,7 @@ if ($ref > 0) {
 if ($taslakId > 0) {
     if (!$taslakCan) { forbidden(); }
     $t = sfh_taslak_getir($pdo, $taslakId);
-    echo '<p class="im-geri"><a href="' . h(im_url(['sekme' => 'taslaklar'])) . '">← Taslaklar</a></p>';
+    echo '<p class="im-geri"><a href="' . h(im_url(['sekme' => 'taslaklar'])) . '" data-im-geri="taslaklar">← Taslaklar</a></p>';
     if ($t === null) {
         echo '<div class="card"><p>Taslak bulunamadı (silinmiş olabilir).</p></div></div>';
         render_footer();
@@ -375,11 +390,11 @@ if ($taslakId > 0) {
     // Düzeltme taslağı SEBO'nun tutarlarını taşır: tutar fiyat × miktar ile çıkmıyorsa (fiyatsız, miktarı 0, yuvarlama) kaydet tutarı korusun.
     $tutarEsas = static fn(mixed $tutar, float $miktar, mixed $fiyat): string => $duzeltme && $tutar !== null
         && ($fiyat === null || abs(sfh_tutar($miktar, (float)$fiyat) - (float)$tutar) > 0.005) ? '1' : '0';
-    $dugmeler = '<a class="btn btn-sm" href="#im-maliyet">Maliyet</a><button type="button" class="btn btn-sm" data-im-yazdir>Yazdır</button>';
-    if ($duzeltme && $faturaCan) $dugmeler .= '<a class="btn btn-sm" href="' . h(im_url(['ref' => (int)$b['sebo_ref']])) . '">SEBO\'daki fatura</a>';
+    $dugmeler = '<a class="btn btn-sm" href="#im-maliyet">Maliyet</a>' . $yazdirMenu('ihracat_maliyet_yazdir.php?taslak=' . $taslakId, true, true);
+    if ($duzeltme && $faturaCan) $dugmeler .= '<a class="btn btn-sm" href="' . h(im_url(['ref' => (int)$b['sebo_ref']])) . '">Kesilmiş fatura</a>';
     if ($duzenlenir && !$duzeltme && !$yd['yok']) {
-        $dugmeler .= $islemForm('yenile', 'Yüklemeden yeniden hesapla', 'Miktarlar SEBO araç yüklemesinden ve reçetelerden yeniden hesaplanacak; fire ve fiyatlar korunur. Kaydedilmemiş değişiklikler kaybolur. Devam edilsin mi?');
-        $dugmeler .= $islemForm('fiyat_oner', 'Maliyet fiyatlarını yeniden öner', 'Tüm maliyet fiyatları SEBO\'nun güncel önerisine dönecek (elle girdikleriniz dahil). Satış fiyatı ve fire korunur. Devam edilsin mi?');
+        $dugmeler .= $islemForm('yenile', 'Yüklemeden yeniden hesapla', 'Miktarlar araç yüklemesinden ve reçetelerden yeniden hesaplanacak; fire ve fiyatlar korunur. Kaydedilmemiş değişiklikler kaybolur. Devam edilsin mi?');
+        $dugmeler .= $islemForm('fiyat_oner', 'Maliyet fiyatlarını yeniden öner', 'Tüm maliyet fiyatları güncel öneriye dönecek (elle girdikleriniz dahil). Satış fiyatı ve fire korunur. Devam edilsin mi?');
     }
     if ($deleteCan && ($b['durum'] === 'taslak' || ($b['durum'] === 'gonderildi' && $yd['fatura_ref'] === null))) $dugmeler .= $islemForm('sil', 'Taslağı sil', 'Taslak kalıcı olarak silinecek. Emin misiniz?', 'btn btn-sm btn-danger');
     $sdurum = sfy_durumu($pdo, $duzeltme ? (int)$b['sebo_ref'] : -$taslakId);
@@ -399,17 +414,17 @@ if ($taslakId > 0) {
     }
     if ($sdurum !== null) echo '<div class="card sebo-uyari" role="status">' . h($sdurum['metin']) . '</div>';
     if ($yd['yok']) {
-        echo '<div class="card sebo-uyari"><b>Araç yüklemesi SEBO\'da silinmiş ya da iptal edilmiş.</b> Bu taslak artık bir yüklemeye dayanmıyor; silebilirsiniz.</div>';
+        echo '<div class="card sebo-uyari"><b>Araç yüklemesi silinmiş ya da iptal edilmiş.</b> Bu taslak artık bir yüklemeye dayanmıyor; silebilirsiniz.</div>';
     } elseif ($yd['degisti'] && !$duzeltme) {
-        echo '<div class="card sebo-uyari"><b>Araç yüklemesi SEBO\'da değişti.</b> Miktarları güncellemek için “Yüklemeden yeniden hesapla”ya basın (fire ve elle girdiğiniz fiyatlar korunur).</div>';
+        echo '<div class="card sebo-uyari"><b>Araç yüklemesi değişti.</b> Miktarları güncellemek için “Yüklemeden yeniden hesapla”ya basın (fire ve elle girdiğiniz fiyatlar korunur).</div>';
     } elseif ($yd['degisti'] && $duzeltme) {
-        echo '<div class="card sebo-uyari"><b>Araç yüklemesi SEBO\'da faturadan sonra değişti.</b> Bu düzeltme taslağı faturadaki miktarlarla açıldı.</div>';
+        echo '<div class="card sebo-uyari"><b>Araç yüklemesi faturadan sonra değişti.</b> Bu düzeltme taslağı faturadaki miktarlarla açıldı.</div>';
     }
     $kars = $yd['fatura_ref'] !== null ? sfh_sebo_karsilastir($pdo, (int)$yd['fatura_ref'], $oz) : null;
     if ($kars !== null) {
         $fl = $faturaCan ? '<a href="' . h(im_url(['ref' => (int)$kars['fatura']['sebo_ref']])) . '">' . h((string)$kars['fatura']['belge_no']) . '</a>' : h((string)$kars['fatura']['belge_no']);
-        echo '<details class="card im-kars"' . ($duzeltme ? '' : ' open') . '><summary><b>' . ($duzeltme ? 'Taslak ile SEBO\'daki fatura' : 'Bu yüklemenin faturası SEBO\'da kesildi') . '</b> <span class="muted">· fatura ' . $fl . ' · ' . h($gun($kars['fatura']['tarih'])) . '</span></summary>'
-            . '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Kalem</th><th class="sayi">Taslak</th><th class="sayi">SEBO</th><th class="sayi">Fark</th></tr></thead><tbody>';
+        echo '<details class="card im-kars"' . ($duzeltme ? '' : ' open') . '><summary><b>' . ($duzeltme ? 'Taslak ile kesilmiş fatura' : 'Bu yüklemenin faturası kesildi') . '</b> <span class="muted">· fatura ' . $fl . ' · ' . h($gun($kars['fatura']['tarih'])) . '</span></summary>'
+            . '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Kalem</th><th class="sayi">Taslak</th><th class="sayi">Fatura</th><th class="sayi">Fark</th></tr></thead><tbody>';
         $satirK = ['Satış tutarı (' . $dv . ')' => $kars['satir']];
         foreach (SFH_GRUPLAR as $g => $ad) if ($g !== 'E' || $kars['grup'][$g]['taslak'] != 0.0 || $kars['grup'][$g]['sebo'] != 0.0) $satirK[$g . ' · ' . $ad . ' (TL)'] = $kars['grup'][$g];
         foreach ($satirK as $ad => $v) {
@@ -437,7 +452,7 @@ if ($taslakId > 0) {
         . '<label>Kur<input type="text" name="dov_kuru" inputmode="decimal" data-sfh="kur" value="' . h($gv('dov_kuru', null, $giris($b['dov_kuru']))) . '"' . $dis . '>' . $kayitliNot('dov_kuru', null, $giris($b['dov_kuru'])) . '</label>'
         . '<label class="sebo-genis"><span class="im-aciklama-ust">Açıklama <span class="im-sayac-metin" data-sfh-aciklama-sayac>' . $aciklamaLen . ' / ' . SFH_ACIKLAMA_SINIR . '</span></span>'
         . '<input type="text" name="aciklama" maxlength="' . $aciklamaMax . '" data-sfh-aciklama data-sfh-sinir="' . SFH_ACIKLAMA_SINIR . '" value="' . h($aciklamaVal) . '"' . $dis . '>'
-        . '<span class="im-aciklama-uyari" data-sfh-aciklama-uyari' . ($aciklamaLen > SFH_ACIKLAMA_SINIR ? '' : ' hidden') . '>100 karakterden uzun (SEBO en fazla 100 karakter alır)</span>'
+        . '<span class="im-aciklama-uyari" data-sfh-aciklama-uyari' . ($aciklamaLen > SFH_ACIKLAMA_SINIR ? '' : ' hidden') . '>100 karakterden uzun (en fazla 100 karakter yazılabilir)</span>'
         . $kayitliNot('aciklama', null, $aciklamaDb) . '</label>'
         . '</div></div>';
 
@@ -490,7 +505,7 @@ if ($taslakId > 0) {
             . '</p>';
     }
     echo '<div class="card" id="im-maliyet"><h3>Maliyet <span class="muted">(TL)</span></h3><p class="muted">'
-        . ($duzeltme ? 'Kalemler SEBO\'daki faturadan kopyalandı. Fiyat ya da tutardan birini yazın.' : 'Miktarlar SEBO reçetelerinden gelir (ortak maliyette miktar değiştirilebilir). Fiyat önerisi: SEBO\'nun hesapladığı güncel maliyet fiyatı, yoksa aynı kalemin son faturadaki fiyatı. Fiyat ya da tutardan birini yazın.')
+        . ($duzeltme ? 'Kalemler kesilmiş faturadan kopyalandı. Fiyat ya da tutardan birini yazın.' : 'Miktarlar reçetelerden gelir (ortak maliyette miktar değiştirilebilir). Fiyat önerisi: hesaplanan güncel maliyet fiyatı, yoksa aynı kalemin son faturadaki fiyatı. Fiyat ya da tutardan birini yazın.')
         . '</p>' . $eksikUyariHtml;
     $gruplu = [];
     foreach ($t['maliyet'] as $m) $gruplu[$m['grubu']][] = $m;
@@ -503,12 +518,12 @@ if ($taslakId > 0) {
         }
         echo '<details class="sebo-fatura-grup" open data-grup="' . h($g) . '"' . ($grupEksik ? ' data-eksik-grup="1"' : '') . '><summary>' . h($g . ' · ' . $gAd) . ' — <span data-oz="grup_' . h($g) . '">' . h($para($oz['grup'][$g] ?? 0)) . '</span> TL <span class="muted">(' . count($liste) . ' kalem)</span></summary>';
         if (!$liste) {
-            echo '<p class="muted">' . ($g === 'B' ? 'Bu ambalajların SEBO reçetesi yok.' : ($g === 'C' ? 'Bu paletlerin SEBO reçetesi yok.' : 'Kalem yok.')) . '</p></details>';
+            echo '<p class="muted">' . ($g === 'B' ? 'Bu ambalajların reçetesi yok.' : ($g === 'C' ? 'Bu paletlerin reçetesi yok.' : 'Kalem yok.')) . '</p></details>';
             continue;
         }
         echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sfh-maliyet"><thead><tr><th>Kalem</th>'
             . ($g === 'D' ? '<th>Miktar yeri</th>' : '<th>Ürün</th>') . ($g === 'B' ? '<th>Ambalaj</th>' : ($g === 'C' ? '<th>Palet</th>' : ''))
-            . '<th class="sayi">Miktar</th><th class="sayi">Fiyat</th><th class="sayi">Tutar</th><th class="sayi">SEBO hesabı</th><th>Fiyat kaynağı</th></tr></thead><tbody>';
+            . '<th class="sayi">Miktar</th><th class="sayi">Fiyat</th><th class="sayi">Tutar</th><th class="sayi">Hesaplanan fiyat</th><th>Fiyat kaynağı</th></tr></thead><tbody>';
         foreach ($liste as $m) {
             $mid = (int)$m['id'];
             $kalem = $g === 'D' && $m['ortak_ref'] !== null ? h($ortakAd[(int)$m['ortak_ref']] ?? ('ortak #' . (int)$m['ortak_ref'])) . '<br><span class="muted">' . $kartAd($c, 'stok', $m['stok_ref']) . '</span>' : $kartAd($c, 'stok', $m['stok_ref']);

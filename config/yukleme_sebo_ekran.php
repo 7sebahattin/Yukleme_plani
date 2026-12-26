@@ -68,7 +68,19 @@ if ($ysRef > 0) {
         . '<div><dt>Şube</dt><dd>' . $ysKart($c, 'sube', $b['sube_ref']) . '</dd></div>'
         . '<div><dt>Açıklama</dt><dd>' . ($acik !== '' ? h($acik) : '<span class="muted">—</span>') . '</dd></div>'
         . '<div><dt>İşlem</dt><dd>' . h(trim((string)$b['user_act'])) . ' · ' . h((string)$b['user_name']) . '<br><span class="muted">' . h($ysSaat($b['user_time'])) . '</span></dd></div>'
-        . '<div><dt>Ref</dt><dd><code>' . (int)$b['sebo_ref'] . '</code>' . ((int)($b['ftr_ref'] ?? 0) > 0 ? ' · Fatura Ref <code>' . (int)$b['ftr_ref'] . '</code>' : '') . '</dd></div>'
+        . '<div><dt>Ref</dt><dd><code>' . (int)$b['sebo_ref'] . '</code>' . (static function () use ($pdo, $b): string {
+            require_once __DIR__ . '/ihracat_maliyet_core.php';
+            $ftr = (int)($b['ftr_ref'] ?? 0);
+            if ($ftr > 0) {
+                return ' · Fatura Ref ' . (im_fatura_can() ? '<a href="ihracat_maliyet.php?ref=' . $ftr . '"><code>' . $ftr . '</code></a>' : '<code>' . $ftr . '</code>');
+            }
+            if (sfh_can()) {
+                $tMap = im_yukleme_taslak_haritasi($pdo, [(int)$b['sebo_ref']]);
+                $tid = $tMap[(int)$b['sebo_ref']] ?? 0;
+                if ($tid > 0) return ' · <a href="ihracat_maliyet.php?taslak=' . $tid . '">Fatura taslağı #' . $tid . '</a>';
+            }
+            return '';
+        })() . '</dd></div>'
         . '</dl></div>';
 
     echo '<div class="card"><h3>Paletler (' . count($y['satirlar']) . ')</h3>';
@@ -143,6 +155,10 @@ if (!$l['satirlar']) {
         . '<th class="sayi">Fatura Ref</th><th class="sayi">Bİ Ref</th><th class="sayi">Palet Sayısı</th><th class="sayi">Kasa Adeti</th><th class="sayi">Brüt KG</th><th class="sayi">Dara KG</th><th class="sayi">Net KG</th>'
         . '<th>Açıklama</th><th class="sayi">Ref</th><th>Şube</th><th>İşlem</th><th>Kullanıcı</th><th>İ.Zamanı</th><th>Palet fişi</th>'
         . '</tr></thead><tbody>';
+    require_once __DIR__ . '/ihracat_maliyet_core.php';
+    $ysFaturaCan = im_fatura_can();
+    $ysTaslakCan = sfh_can();
+    $ysTaslakMap = $ysTaslakCan ? im_yukleme_taslak_haritasi($pdo, array_column($l['satirlar'], 'sebo_ref')) : [];
     foreach ($l['satirlar'] as $r) {
         $iptal = (int)$r['iptal'] === 1;
         $acik = trim((string)$r['aciklama'] . ((string)$r['aciklama2'] !== '' ? ' · ' . (string)$r['aciklama2'] : ''), ' ·');
@@ -152,6 +168,15 @@ if (!$l['satirlar']) {
             : ($bizde === $satirSay ? '<span class="sebo-rozet sebo-cevrimici" title="Bizdeki palet fişi / SEBO satırı">' . $bizde . ' / ' . $satirSay . '</span>'
                 : '<span class="sebo-rozet sebo-gecikmeli" title="Bizdeki palet fişi / SEBO satırı">' . $bizde . ' / ' . $satirSay . '</span>');
         $refNum = static fn(mixed $v): string => (int)($v ?? 0) > 0 ? '<code>' . (int)$v . '</code>' : '<span class="muted">—</span>';
+        $ftrId = (int)($r['ftr_ref'] ?? 0);
+        $tid = $ftrId <= 0 ? ($ysTaslakMap[(int)$r['sebo_ref']] ?? 0) : 0;
+        if ($ftrId > 0) {
+            $ftrHucre = $ysFaturaCan ? '<a href="ihracat_maliyet.php?ref=' . $ftrId . '"><code>' . $ftrId . '</code></a>' : '<code>' . $ftrId . '</code>';
+        } elseif ($tid > 0 && $ysTaslakCan) {
+            $ftrHucre = '<a href="ihracat_maliyet.php?taslak=' . $tid . '">Taslak #' . $tid . '</a>';
+        } else {
+            $ftrHucre = '<span class="muted">—</span>';
+        }
         echo '<tr class="' . ($iptal ? 'sebo-iptal' : '') . '">'
             . '<td>' . h($ysGun($r['tarih'])) . '</td>'
             . '<td class="sayi"><a href="' . $ysSayfa . '?ref=' . (int)$r['sebo_ref'] . '">' . h((string)($r['belge_no'] ?? '')) . '</a>' . ($iptal ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . '</td>'
@@ -162,7 +187,7 @@ if (!$l['satirlar']) {
             . '<td>' . h((string)$r['plaka']) . '</td>'
             . '<td>' . h((string)$r['dorse']) . '</td>'
             . '<td>' . $ysKart($c, 'depo', $r['depo_ref'], false) . '</td>'
-            . '<td class="sayi">' . $refNum($r['ftr_ref']) . '</td>'
+            . '<td class="sayi">' . $ftrHucre . '</td>'
             . '<td class="sayi">' . $refNum($r['bek_ref']) . '</td>'
             . '<td class="sayi">' . h($ysKg($r['palet'])) . '</td>'
             . '<td class="sayi">' . h($ysKg($r['adet'])) . '</td>'

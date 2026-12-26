@@ -34,7 +34,9 @@ function sayfaHtml(kirli = false) {
 </head><body>
 <aside class="desktop-sidebar" aria-label="Yan menü"><div class="sidebar-brand"><span class="sidebar-brand-name">Asya Fresh</span></div></aside>
 <main class="container"><div class="sebo-sayfa im-sayfa">
-<div class="card im-ust"><div class="im-ust-sol"><h1>ALPHA MEYVE <span class="sebo-rozet sfh-elle">Taslak</span></h1></div></div>
+<p class="im-geri"><a href="ihracat_maliyet.php?sekme=taslaklar" data-im-geri="taslaklar">← Taslaklar</a></p>
+<div class="card im-ust"><div class="im-ust-sol"><h1>ALPHA MEYVE <span class="sebo-rozet sfh-elle">Taslak</span></h1></div>
+<div class="im-dugmeler"><details class="im-yazdir-menu"><summary class="btn btn-sm">Yazdır ▾</summary><div class="im-yazdir-liste" role="menu"><a href="ihracat_maliyet_yazdir.php?taslak=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura</a><a href="ihracat_maliyet_yazdir.php?taslak=1&amp;maliyet=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura + maliyet dökümü</a><p class="im-yazdir-not" data-im-yazdir-kirli-not hidden>Kaydedilmiş hâli yazdırılır.</p></div></details></div></div>
 <form method="post" action="/kaydet" id="sfhForm" class="im-taslak-form" data-kur="40" data-kdv="0"${kirli ? ' data-sfh-kirli="1"' : ''}>
 <input type="hidden" name="islem" value="kaydet">
 <input type="hidden" name="id" value="1">
@@ -105,6 +107,7 @@ function sayfaHtml(kirli = false) {
     <button type="submit" form="sfhForm" class="btn btn-primary im-bar-kaydet" data-sfh-kaydet><span>Kaydet</span> <kbd>F10</kbd></button>
   </div>
 </div>
+<script src="/assets/ihracat_maliyet.js" defer></script>
 <script src="/assets/sebo_fatura_hazirla.js" defer></script>
 </div></main></body></html>`;
 }
@@ -271,6 +274,31 @@ function sunucuBaslat() {
       Math.abs(mob.fireTop - mob.fiyatTop) <= 4 && Math.abs(mob.fiyatTop - mob.tutarTop) <= 4 && mob.fkgTop > mob.tutarTop
       && mob.fireFull && mob.fiyatFull && mob.tutarFull && mob.tutarScrollW <= mob.tutarClientW + 1,
       JSON.stringify(mob));
+    // 9. A4.2 geri bağlantısı: sessionStorage'daki filtreli taslak adresini uygular; dış adresi yok sayar
+    await page.evaluate(() => {
+      sessionStorage.setItem('im.son_taslaklar', 'ihracat_maliyet.php?sekme=taslaklar&durum=duzeltme');
+    });
+    await page.goto(url + '/taslak', { waitUntil: 'networkidle' });
+    const geriHref = await page.locator('a[data-im-geri="taslaklar"]').getAttribute('href');
+    ok('A4.2 geri bağlantısı sessionStorage içindeki filtreli adresi geri yükler',
+      geriHref === 'ihracat_maliyet.php?sekme=taslaklar&durum=duzeltme', String(geriHref));
+    await page.evaluate(() => {
+      sessionStorage.setItem('im.son_taslaklar', 'https://evil.example/phish');
+    });
+    await page.goto(url + '/taslak', { waitUntil: 'networkidle' });
+    const geriHrefGuvenli = await page.locator('a[data-im-geri="taslaklar"]').getAttribute('href');
+    ok('A4.2 geri bağlantısı dış / geçersiz adresi yok sayar',
+      geriHrefGuvenli === 'ihracat_maliyet.php?sekme=taslaklar', String(geriHrefGuvenli));
+
+    // 10. A4.4 Yazdır menüsü: temiz taslakta kirli notu gizli, kirli taslakta görünür
+    await page.locator('details.im-yazdir-menu > summary').click();
+    const temizNotGizli = await page.locator('[data-im-yazdir-kirli-not]').isHidden();
+    await page.goto(url + '/taslak?kirli=1', { waitUntil: 'networkidle' });
+    await page.locator('details.im-yazdir-menu > summary').click();
+    const kirliNotGorunur = await page.locator('[data-im-yazdir-kirli-not]').isVisible();
+    ok('A4.4 Yazdır menüsü: temiz taslakta uyarı gizli, kirli taslakta "Kaydedilmiş hâli yazdırılır." görünür',
+      temizNotGizli && kirliNotGorunur, JSON.stringify({ temizNotGizli, kirliNotGorunur }));
+
     await mobCtx.close();
   } finally {
     await browser.close();

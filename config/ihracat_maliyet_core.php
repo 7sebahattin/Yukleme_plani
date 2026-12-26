@@ -318,3 +318,78 @@ function im_partiler(PDO $pdo, int $yuklemeRef): array
     }
     return array_values($g);
 }
+
+/**
+ * A4.2: Birden çok araç yüklemesine bağlı faturada TÜM yüklemelerin partilerini toplar.
+ * Her satırda yukleme_ref ve yukleme_belge_no da bulunur.
+ * @param list<int> $yuklemeRefler
+ * @return list<array{yukleme_ref:int,yukleme_belge_no:string,parti:string,stok_ref:int,ambalaj_ref:int,palet:int,adet:float,darali:float,safi:float}>
+ */
+function im_partiler_yuklemeler(PDO $pdo, array $yuklemeRefler): array
+{
+    $refler = array_values(array_unique(array_filter(array_map('intval', $yuklemeRefler), static fn(int $r): bool => $r > 0)));
+    if (!$refler || !sebo_yukleme_hazir($pdo)) return [];
+    $ph = implode(',', array_fill(0, count($refler), '?'));
+    $stY = $pdo->prepare("SELECT sebo_ref, belge_no FROM sebo_yukleme_fisleri WHERE sebo_ref IN ($ph)");
+    $stY->execute($refler);
+    $belgeMap = [];
+    foreach ($stY->fetchAll(PDO::FETCH_ASSOC) as $y) {
+        $belgeMap[(int)$y['sebo_ref']] = (string)($y['belge_no'] ?? '');
+    }
+    $sonuc = [];
+    foreach ($refler as $yRef) {
+        $bNo = $belgeMap[$yRef] ?? '';
+        foreach (im_partiler($pdo, $yRef) as $p) {
+            $sonuc[] = ['yukleme_ref' => $yRef, 'yukleme_belge_no' => $bNo] + $p;
+        }
+    }
+    return $sonuc;
+}
+
+/**
+ * A4.2: Fatura başlığındaki araç yükleme bağlantıları için "Araç yüklemesi <belge_no> · <plaka>" etiketleri.
+ * @param list<int> $yuklemeRefler
+ * @return array<int,string> sebo_ref => etiket
+ */
+function im_yukleme_etiketleri(PDO $pdo, array $yuklemeRefler): array
+{
+    $refler = array_values(array_unique(array_filter(array_map('intval', $yuklemeRefler), static fn(int $r): bool => $r > 0)));
+    if (!$refler) return [];
+    $out = [];
+    if (sebo_yukleme_hazir($pdo)) {
+        $ph = implode(',', array_fill(0, count($refler), '?'));
+        $st = $pdo->prepare("SELECT sebo_ref, belge_no, plaka FROM sebo_yukleme_fisleri WHERE sebo_ref IN ($ph)");
+        $st->execute($refler);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $ref = (int)$r['sebo_ref'];
+            $belge = trim((string)($r['belge_no'] ?? ''));
+            $plaka = trim((string)($r['plaka'] ?? ''));
+            $parca = trim(($belge !== '' ? $belge : '#' . $ref) . ($plaka !== '' ? ' · ' . $plaka : ''));
+            $out[$ref] = 'Araç yüklemesi ' . $parca;
+        }
+    }
+    foreach ($refler as $ref) {
+        $out[$ref] ??= 'Araç yüklemesi #' . $ref;
+    }
+    return $out;
+}
+
+/**
+ * A4.1: Verilen araç yükleme ref'leri için bekleyen yerel taslak kimlikleri (tek sorgu).
+ * @param list<int|string> $yuklemeRefler
+ * @return array<int,int> yukleme_ref => taslak_id
+ */
+function im_yukleme_taslak_haritasi(PDO $pdo, array $yuklemeRefler): array
+{
+    $refler = array_values(array_unique(array_filter(array_map('intval', $yuklemeRefler), static fn(int $r): bool => $r > 0)));
+    if (!$refler || !sfh_hazir($pdo)) return [];
+    $ph = implode(',', array_fill(0, count($refler), '?'));
+    $st = $pdo->prepare("SELECT yukleme_ref, id FROM sebo_fatura_taslaklari WHERE yukleme_ref IN ($ph) ORDER BY id DESC");
+    $st->execute($refler);
+    $map = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $yr = (int)$r['yukleme_ref'];
+        if (!isset($map[$yr])) $map[$yr] = (int)$r['id'];
+    }
+    return $map;
+}

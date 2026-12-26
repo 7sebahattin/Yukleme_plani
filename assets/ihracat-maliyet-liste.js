@@ -37,6 +37,11 @@
 
     const CFG = window.IM_LISTE || {};
     const SEKME = CFG.sekme || page.dataset.sekme || 'faturalar';
+    try {
+        const rel = 'ihracat_maliyet.php' + (window.location.search || '');
+        if (SEKME === 'taslaklar') sessionStorage.setItem('im.son_taslaklar', rel);
+        else if (SEKME === 'faturalar') sessionStorage.setItem('im.son_liste', rel);
+    } catch (e) {}
     const MALIYET_CAN = Boolean(CFG.maliyetCan);
     const CSRF = page.dataset.csrf || '';
     const LS_KEY = CFG.lsAnahtar || ('asya.ihracat-maliyet.' + SEKME + '.v1');

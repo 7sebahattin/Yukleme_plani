@@ -393,8 +393,8 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
                 $durumMetin = 'Düzeltme';
                 $durumRozet = '<span class="sebo-rozet sfh-elle">Düzeltme</span>';
             } elseif ((int)($r['yk_ftr_ref'] ?? 0) > 0) {
-                $durumMetin = 'SEBO\'da faturası kesildi';
-                $durumRozet = '<span class="sebo-rozet sebo-cevrimici">SEBO\'da faturası kesildi</span>';
+                $durumMetin = 'Faturası kesildi';
+                $durumRozet = '<span class="sebo-rozet sebo-cevrimici">Faturası kesildi</span>';
             } elseif ((string)$r['yk_hash'] !== (string)$r['yukleme_hash']) {
                 $durumMetin = 'Yükleme değişti';
                 $durumRozet = '<span class="sebo-rozet sebo-gecikmeli">Yükleme değişti</span>';
@@ -476,7 +476,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         $toplamKayit = $satirSay;
         $bosMetin = $ara !== '' || $durumSec !== ''
             ? 'Bu süzgeçte taslak yok.'
-            : 'Bekleyen taslak yok. Yeni fatura için “Faturası kesilmemiş yüklemeler” sekmesinden “Fatura aç”a, SEBO\'daki bir faturayı düzeltmek için faturada “Düzenle”ye basın.';
+            : 'Bekleyen taslak yok. Yeni fatura için “Faturası kesilmemiş yüklemeler” sekmesinden “Fatura aç”a, kesilmiş bir faturayı düzeltmek için faturada “Düzenle”ye basın.';
         $exportCsvUrl = im_url(['sekme' => 'taslaklar', 'ara' => $ara, 'durum' => $durumSec, 'export' => 'csv']);
         $exportXlsxUrl = im_url(['sekme' => 'taslaklar', 'ara' => $ara, 'durum' => $durumSec, 'export' => 'xlsx']);
 

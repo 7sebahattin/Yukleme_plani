@@ -105,6 +105,23 @@ function ypsf_baslik_kartlari(array $record, ?array $ysg, bool $yaz = false, ?ar
             <?php foreach ($alanlar as [$et, $deg, $alan, $genis]): ?>
             <label<?= $genis ? ' class="span-2"' : '' ?>><?= h($et) ?>
                 <?php if ($yaz && isset(YPSF_BASLIK_ALAN[$alan]) && !($alan === 'firma' && $faturali)): ypsf_baslik_kutu($alan, $y, $istek); ?>
+                <?php elseif ($alan === 'ftr_ref'):
+                    require_once __DIR__ . '/ihracat_maliyet_core.php';
+                    $ftrNo = (int)($y['ftr_ref'] ?? 0);
+                    $ykRef = (int)($y['sebo_ref'] ?? 0);
+                    $ftrLink = '';
+                    $ftrLinkYazi = '';
+                    if ($ftrNo > 0 && im_fatura_can()) {
+                        $ftrLink = 'ihracat_maliyet.php?ref=' . $ftrNo;
+                        $ftrLinkYazi = 'Faturayı aç →';
+                    } elseif ($ftrNo <= 0 && $ykRef > 0 && sfh_can()) {
+                        $tMap = im_yukleme_taslak_haritasi(db(), [$ykRef]);
+                        if (($tid = $tMap[$ykRef] ?? 0) > 0) {
+                            $ftrLink = 'ihracat_maliyet.php?taslak=' . $tid;
+                            $ftrLinkYazi = 'Taslak #' . $tid . ' →';
+                        }
+                    } ?>
+                <span class="im-ftr-satir"><input type="text" value="<?= h($deg) ?>" placeholder="—" readonly data-sebo-alan="ftr_ref"><?php if ($ftrLink !== ''): ?><a class="im-ftr-bag" href="<?= h($ftrLink) ?>"><?= h($ftrLinkYazi) ?></a><?php endif; ?></span>
                 <?php elseif ($genis && str_contains($deg, "\n")): ?>
                 <textarea rows="<?= min(6, substr_count($deg, "\n") + 1) ?>" readonly data-sebo-alan="<?= h($alan) ?>"><?= h($deg) ?></textarea>
                 <?php else: ?>
