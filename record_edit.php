@@ -246,10 +246,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_yd->execute($_ya);
             role_require_pallet_depots(array_map(static fn($d) => ['depo' => (string)$d], $_yd->fetchAll(PDO::FETCH_COLUMN)));
         }
-        if ($record['urun'] === '' && $_yy_fisler) {
+        // v744: Ürün araç yükleme formunda yok (v742) → her kayıtta yüklü ilk palet fişinden yeniden alınır; fişler başka ürünle
+        // değişince başlıkta eski ürün kalmaz. Fişte ürün boşsa kayıttaki değer kalır. (Formdan Ürün gelirse eski davranış: boşsa doldur.)
+        if ($_yy_fisler && ($record['urun'] === '' || !array_key_exists('urun', $_POST))) {
             $_yu = db()->prepare('SELECT urun FROM loading_records WHERE id = ?');
             $_yu->execute([$_yy_fisler[0]]);
-            $record['urun'] = normalize_urun((string)($_yu->fetchColumn() ?: ''));
+            $_yu_urun = normalize_urun((string)($_yu->fetchColumn() ?: ''));
+            if ($_yu_urun !== '') $record['urun'] = $_yu_urun;
         }
         if (empty($record['tarih'])) $errors[] = 'Tarih zorunludur.';
         if ($record['firma'] === '')  $errors[] = 'Firma zorunludur.';
