@@ -73,6 +73,16 @@ function kt_dogrula(string $anahtar, mixed $deger): ?array
         return kt_tablo_temizle($deger, ['belge_no', 'sebo_ref', 'tarih', 'parti_no', 'firma', 'nakliyeci', 'plaka', 'dorse', 'sofor', 'sofor_tel', 'urun', 'palet', 'adet', 'brut', 'dara', 'net',
             'depo', 'ftr_ref', 'bek_ref', 'doviz', 'aciklama', 'aciklama2', 'notlar', 'islem', 'islem_zaman', 'kullanici', 'sube', 'sebo']);   // v680: config/yukleme_plani_liste.php ypl_kolonlar
     }
+    if ($anahtar === 'ihracat_maliyet.tablo') {
+        return kt_tablo_temizle($deger, ['tarih', 'belge_no', 'cari', 'fatura_no', 'net', 'tutar', 'doviz', 'tl_tutar', 'maliyet', 'kz',
+            'palet', 'adet', 'fire', 'takip_no', 'gonderici', 'cikis_teslim', 'avans', 'aciklama', 'sebo_ref']);
+    }
+    if ($anahtar === 'ihracat_maliyet.taslak') {
+        return kt_tablo_temizle($deger, ['tarih', 'yukleme', 'cari', 'net', 'tutar', 'maliyet', 'kz', 'durum']);
+    }
+    if ($anahtar === 'ihracat_maliyet.yukleme') {
+        return kt_tablo_temizle($deger, ['tarih', 'belge_no', 'cari', 'parti_no', 'plaka', 'palet', 'safi', 'islem']);
+    }
     return null;
 }
 

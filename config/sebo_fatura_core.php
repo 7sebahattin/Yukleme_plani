@@ -288,7 +288,7 @@ function sebo_kopru_fatura_tam_bitti(PDO $pdo, array $veri): array
 // Ekran
 // ---------------------------------------------------------------------------
 
-/** @return array{bas:string,bit:string,belge:string,fatura:string,cari:string,takip:string,silinen:bool,sayfa:int} */
+/** @return array{bas:string,bit:string,ara:string,belge:string,fatura:string,cari:string,takip:string,silinen:bool,sayfa:int,doviz:string,maliyetsiz:bool} */
 function sebo_fatura_suzgec(array $get): array
 {
     $tarih = static fn($v): string => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : '';
@@ -298,6 +298,7 @@ function sebo_fatura_suzgec(array $get): array
     $metin = static fn($v, int $uz): string => is_string($v) ? mb_substr(trim($v), 0, $uz) : '';
     return [
         'bas' => $bas, 'bit' => $bit,
+        'ara' => $metin($get['ara'] ?? null, 80),
         'belge' => preg_replace('/\D+/', '', $metin($get['belge'] ?? null, 12)) ?? '',
         'fatura' => preg_replace('/\D+/', '', $metin($get['fatura'] ?? null, 12)) ?? '',
         'cari' => $metin($get['cari'] ?? null, 60), 'takip' => $metin($get['takip'] ?? null, 20),
@@ -315,11 +316,13 @@ const SEBO_FATURA_MALIYETSIZ_KZ_HARIC = true;
  * Liste: her fatura bir satır (satır sayısı ile). Toplamlar: kg/adet, MALİYET (SEBO'da her zaman TL) ve TL tutar
  * (= tutar × kur + KDV, SEBO "TLTutar") tek satır; döviz tutarı, KDV ve avans DÖVİZ BAZINDA (farklı para birimleri toplanmaz).
  * Etkin her fatura üç gruptan yalnız birindedir: hesaba giren (kz_*), maliyeti yok (maliyetsiz*), kuru yok (kur_yok*).
+ * @param ?int $limit null → SEBO_FATURA_SAYFA; 0 → tüm eşleşen satırlar (Excel aktarımı); >0 → özel sayfa boyutu
  * @return array{satirlar:list<array<string,mixed>>,toplam:array<string,float|int>,doviz:list<array<string,mixed>>,adet_baslik:int}
  */
-function sebo_fatura_liste(PDO $pdo, array $f): array
+function sebo_fatura_liste(PDO $pdo, array $f, ?int $limit = null): array
 {
     $w = []; $p = [];
+    $likeKacis = static fn(string $v): string => '%' . strtr($v, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
     $numaraArama = $f['belge'] !== '' || $f['fatura'] !== '';
     if ($f['belge'] !== '') { $w[] = 'h.belge_no = ?'; $p[] = (int)$f['belge']; }
     if ($f['fatura'] !== '') { $w[] = 'h.fatura_no = ?'; $p[] = (int)$f['fatura']; }
@@ -327,10 +330,41 @@ function sebo_fatura_liste(PDO $pdo, array $f): array
         if ($f['bas'] !== '') { $w[] = 'h.tarih >= ?'; $p[] = $f['bas']; }
         if ($f['bit'] !== '') { $w[] = 'h.tarih <= ?'; $p[] = $f['bit']; }
     }
-    if ($f['takip'] !== '') { $w[] = "h.takip_no LIKE ? ESCAPE '!'"; $p[] = '%' . strtr($f['takip'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%'; }
+    $ara = trim((string)($f['ara'] ?? ''));
+    if ($ara !== '') {
+        $desen = $likeKacis($ara);
+        $or = [];
+        $ap = [];
+        if (ctype_digit($ara)) {
+            $or[] = 'h.belge_no = ?';
+            $or[] = 'h.fatura_no = ?';
+            $ap[] = (int)$ara;
+            $ap[] = (int)$ara;
+        } else {
+            $or[] = "CONCAT('', h.belge_no) LIKE ? ESCAPE '!'";
+            $or[] = "CONCAT('', h.fatura_no) LIKE ? ESCAPE '!'";
+            $ap[] = $desen;
+            $ap[] = $desen;
+        }
+        $or[] = "h.takip_no LIKE ? ESCAPE '!'";
+        $or[] = "h.aciklama LIKE ? ESCAPE '!'";
+        $ap[] = $desen;
+        $ap[] = $desen;
+        $or[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
+        $ap[] = $desen;
+        $ap[] = $desen;
+        if (function_exists('sebo_yukleme_hazir') && sebo_yukleme_hazir($pdo)) {
+            $or[] = "EXISTS (SELECT 1 FROM sebo_ihracat_fatura_detaylari d JOIN sebo_yukleme_fisleri y ON y.sebo_ref = d.yukleme_ref WHERE d.belge_ref = h.sebo_ref AND d.yukleme_ref > 0 AND (y.plaka LIKE ? ESCAPE '!' OR y.parti_no LIKE ? ESCAPE '!'))";
+            $ap[] = $desen;
+            $ap[] = $desen;
+        }
+        $w[] = '(' . implode(' OR ', $or) . ')';
+        array_push($p, ...$ap);
+    }
+    if ($f['takip'] !== '') { $w[] = "h.takip_no LIKE ? ESCAPE '!'"; $p[] = $likeKacis($f['takip']); }
     if ($f['cari'] !== '') {
         $w[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
-        $desen = '%' . strtr($f['cari'], ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        $desen = $likeKacis($f['cari']);
         array_push($p, $desen, $desen);
     }
     if (($f['doviz'] ?? '') !== '') { $w[] = "COALESCE(h.dov_kodu, '') = ?"; $p[] = $f['doviz']; }
@@ -367,9 +401,14 @@ function sebo_fatura_liste(PDO $pdo, array $f): array
     $dv = $pdo->prepare("SELECT COALESCE(h.dov_kodu, '') AS dov_kodu, COUNT(*) AS fatura, COALESCE(SUM(h.tutar),0) AS tutar, COALESCE(SUM(h.kdv_tutari),0) AS kdv, COALESCE(SUM(h.avans),0) AS avans FROM sebo_ihracat_faturalari h $where$etkin GROUP BY COALESCE(h.dov_kodu, '') ORDER BY 1");
     $dv->execute($p);
 
-    $ofs = ($f['sayfa'] - 1) * SEBO_FATURA_SAYFA;
+    $sayfaBoy = $limit === null ? SEBO_FATURA_SAYFA : max(0, $limit);
+    $sinirSql = '';
+    if ($sayfaBoy > 0) {
+        $ofs = ($f['sayfa'] - 1) * $sayfaBoy;
+        $sinirSql = " LIMIT $sayfaBoy OFFSET $ofs";
+    }
     $st = $pdo->prepare("SELECT h.*, (SELECT COUNT(*) FROM sebo_ihracat_fatura_detaylari d WHERE d.belge_ref = h.sebo_ref) AS satir_say
-        FROM sebo_ihracat_faturalari h $where ORDER BY h.tarih DESC, h.sebo_ref DESC LIMIT " . SEBO_FATURA_SAYFA . " OFFSET $ofs");
+        FROM sebo_ihracat_faturalari h $where ORDER BY h.tarih DESC, h.sebo_ref DESC$sinirSql");
     $st->execute($p);
     return [
         'satirlar' => $st->fetchAll(PDO::FETCH_ASSOC),

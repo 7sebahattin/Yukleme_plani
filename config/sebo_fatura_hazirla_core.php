@@ -343,31 +343,97 @@ function sfh_yukleme_oku(PDO $pdo, int $ref): ?array
     return ['baslik' => $b, 'detay' => $st->fetchAll(PDO::FETCH_ASSOC)];
 }
 
+const SFH_YUKLEME_LIMIT = 300;
+const SFH_TASLAK_LIMIT = 500;
+
 /**
  * Faturası kesilmemiş SEBO araç yüklemeleri (taslak hazırlanabilir adaylar) + varsa yerel taslak.
+ * Süzgeç: bas, bit, ara (belge_no, cari, parti_no, plaka).
  * @return list<array<string,mixed>>
  */
 function sfh_yukleme_adaylari(PDO $pdo, array $f = []): array
 {
-    $bas = $f['bas'] ?? date('Y-m-d', strtotime('-60 days'));
+    $bas = array_key_exists('bas', $f) ? (string)$f['bas'] : date('Y-m-d', strtotime('-60 days'));
+    $bit = (string)($f['bit'] ?? '');
+    $ara = trim((string)($f['ara'] ?? ''));
+    $w = [
+        'y.silindi = 0',
+        'y.iptal = 0',
+        'COALESCE(y.ftr_ref, 0) <= 0',
+        'NOT EXISTS (SELECT 1 FROM sebo_ihracat_fatura_detaylari d JOIN sebo_ihracat_faturalari f ON f.sebo_ref = d.belge_ref WHERE d.yukleme_ref = y.sebo_ref AND f.silindi = 0 AND f.iptal = 0)',
+    ];
+    $p = [];
+    if ($bas !== '') { $w[] = 'y.tarih >= ?'; $p[] = $bas; }
+    if ($bit !== '') { $w[] = 'y.tarih <= ?'; $p[] = $bit; }
+    if ($ara !== '') {
+        $desen = '%' . strtr($ara, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        $or = [];
+        if (ctype_digit($ara)) {
+            $or[] = 'y.belge_no = ?';
+            $p[] = (int)$ara;
+        } else {
+            $or[] = "CONCAT('', y.belge_no) LIKE ? ESCAPE '!'";
+            $p[] = $desen;
+        }
+        $or[] = "y.parti_no LIKE ? ESCAPE '!'";
+        $or[] = "y.plaka LIKE ? ESCAPE '!'";
+        $or[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', y.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
+        array_push($p, $desen, $desen, $desen, $desen);
+        $w[] = '(' . implode(' OR ', $or) . ')';
+    }
     $sql = 'SELECT y.sebo_ref, y.tarih, y.belge_no, y.parti_no, y.cari_ref, y.palet, y.adet, y.safi, y.plaka, y.dov_ref, y.dov_kuru, t.id AS taslak_id
         FROM sebo_yukleme_fisleri y LEFT JOIN sebo_fatura_taslaklari t ON t.yukleme_ref = y.sebo_ref
-        WHERE y.silindi = 0 AND y.iptal = 0 AND COALESCE(y.ftr_ref, 0) <= 0 AND y.tarih >= ?
-          AND NOT EXISTS (SELECT 1 FROM sebo_ihracat_fatura_detaylari d JOIN sebo_ihracat_faturalari f ON f.sebo_ref = d.belge_ref
-                          WHERE d.yukleme_ref = y.sebo_ref AND f.silindi = 0 AND f.iptal = 0)
-        ORDER BY y.tarih DESC, y.sebo_ref DESC LIMIT 300';
+        WHERE ' . implode(' AND ', $w) . '
+        ORDER BY y.tarih DESC, y.sebo_ref DESC LIMIT ' . SFH_YUKLEME_LIMIT;
     $st = $pdo->prepare($sql);
-    $st->execute([$bas]);
+    $st->execute($p);
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 
-/** @return list<array<string,mixed>> taslaklar + bağlı yükleme özeti */
-function sfh_taslak_liste(PDO $pdo): array
+/**
+ * Taslaklar + bağlı yükleme özeti. Süzgeç: ara (araç yüklemesi belge_no, plaka, cari), durum (taslak|duzeltme|degisti|kesildi|yok).
+ * @return list<array<string,mixed>>
+ */
+function sfh_taslak_liste(PDO $pdo, array $f = []): array
 {
-    return $pdo->query("SELECT t.*, y.belge_no AS yk_belge_no, y.plaka AS yk_plaka, y.ozet_hash AS yk_hash, y.silindi AS yk_silindi, y.iptal AS yk_iptal, y.ftr_ref AS yk_ftr_ref,
+    $w = [];
+    $p = [];
+    $ara = trim((string)($f['ara'] ?? ''));
+    if ($ara !== '') {
+        $desen = '%' . strtr($ara, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        $or = [];
+        if (ctype_digit($ara)) {
+            $or[] = 'y.belge_no = ?';
+            $p[] = (int)$ara;
+        } else {
+            $or[] = "CONCAT('', y.belge_no) LIKE ? ESCAPE '!'";
+            $p[] = $desen;
+        }
+        $or[] = "y.plaka LIKE ? ESCAPE '!'";
+        $or[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', t.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
+        array_push($p, $desen, $desen, $desen);
+        $w[] = '(' . implode(' OR ', $or) . ')';
+    }
+    $durum = (string)($f['durum'] ?? '');
+    $ykAktif = '(y.belge_no IS NOT NULL AND COALESCE(y.silindi, 0) = 0 AND COALESCE(y.iptal, 0) = 0)';
+    if ($durum === 'yok') {
+        $w[] = '(y.belge_no IS NULL OR COALESCE(y.silindi, 0) = 1 OR COALESCE(y.iptal, 0) = 1)';
+    } elseif ($durum === 'duzeltme') {
+        $w[] = "$ykAktif AND COALESCE(t.sebo_ref, 0) > 0";
+    } elseif ($durum === 'kesildi') {
+        $w[] = "$ykAktif AND COALESCE(t.sebo_ref, 0) <= 0 AND COALESCE(y.ftr_ref, 0) > 0";
+    } elseif ($durum === 'degisti') {
+        $w[] = "$ykAktif AND COALESCE(t.sebo_ref, 0) <= 0 AND COALESCE(y.ftr_ref, 0) <= 0 AND COALESCE(y.ozet_hash, '') <> COALESCE(t.yukleme_hash, '')";
+    } elseif ($durum === 'taslak') {
+        $w[] = "$ykAktif AND COALESCE(t.sebo_ref, 0) <= 0 AND COALESCE(y.ftr_ref, 0) <= 0 AND COALESCE(y.ozet_hash, '') = COALESCE(t.yukleme_hash, '')";
+    }
+    $where = $w ? ' WHERE ' . implode(' AND ', $w) : '';
+    $st = $pdo->prepare("SELECT t.*, y.belge_no AS yk_belge_no, y.plaka AS yk_plaka, y.ozet_hash AS yk_hash, y.silindi AS yk_silindi, y.iptal AS yk_iptal, y.ftr_ref AS yk_ftr_ref,
         (SELECT COUNT(*) FROM sebo_fatura_taslak_maliyetleri m WHERE m.taslak_id = t.id AND m.fiyat_kaynak = 'yok') AS eksik_maliyet
-        FROM sebo_fatura_taslaklari t LEFT JOIN sebo_yukleme_fisleri y ON y.sebo_ref = t.yukleme_ref
-        ORDER BY t.tarih DESC, t.id DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC);
+        FROM sebo_fatura_taslaklari t LEFT JOIN sebo_yukleme_fisleri y ON y.sebo_ref = t.yukleme_ref$where
+        ORDER BY t.tarih DESC, t.id DESC LIMIT " . SFH_TASLAK_LIMIT);
+    $st->execute($p);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 
 /** @return array{taslak:array<string,mixed>,satirlar:list<array<string,mixed>>,maliyet:list<array<string,mixed>>}|null */
