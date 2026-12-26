@@ -47,7 +47,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.27.0';
+const SEBO_AJAN_SURUM = '1.28.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -858,6 +858,8 @@ final class KopruAjani
         $m = ['palet_fisi', 'palet_duzelt', 'kart_cari', 'kart_stok', 'kart_ambalaj', 'kart_palet'];
         if ($this->kaynak instanceof SeboYuklemeKaynagi) array_push($m, 'arac_yukleme', 'yukleme_duzelt', 'yukleme_palet');
         if ($this->kaynak instanceof SeboStokGirisKaynagi) $m[] = 'stok_giris';
+        if ($this->kaynak instanceof SeboAlisKaynagi) $m[] = 'alis_fatura';
+        if ($this->kaynak instanceof SeboSatisKaynagi) $m[] = 'satis_fatura';
         if ($this->kaynak instanceof SeboTransferKaynagi) $m[] = 'transfer';
         if ($this->kaynak instanceof SeboKasaKaynagi) $m[] = 'kasa';
         if ($this->kaynak instanceof SeboCariFisKaynagi) array_push($m, 'dovizli', 'dekont');
@@ -938,10 +940,10 @@ final class KopruAjani
                 if ($k instanceof SeboTazelenebilir) $k->tazele();
                 try {
                     $kart = sebo_kart_modul_tur($modul);
-                    $b = $ref > 0 ? ($kart !== null ? array_filter([$this->kartOku($kart, $ref)]) : ($yukleme ? $k->yuklemeBasliklarRef([$ref]) : ($modul === 'stok_giris' ? $k->stokGirisBasliklarRef([$ref])
+                    $b = $ref > 0 ? ($kart !== null ? array_filter([$this->kartOku($kart, $ref)]) : ($yukleme ? $k->yuklemeBasliklarRef([$ref]) : ($modul === 'stok_giris' ? $k->stokGirisBasliklarRef([$ref]) : ($modul === 'alis_fatura' ? $k->alisBasliklarRef([$ref]) : ($modul === 'satis_fatura' ? $k->satisBasliklarRef([$ref])
                         : ($modul === 'transfer' ? array_filter([$k->transferOku($ref)['baslik'] ?? null]) : ($modul === 'kasa' ? $k->kasaHareketleriRef([$ref]) : ($modul === 'dovizli' ? array_filter([$k->dovizliOku($ref)]) : ($modul === 'dekont' ? array_filter([$k->cariDekontOku($ref)['baslik'] ?? null])
                         : ($modul === 'ihracat_fatura' ? $k->faturaBasliklarRef([$ref]) : ($modul === 'cek' ? array_filter([$k->cekDekontOku($ref)['baslik'] ?? null])
-                        : $k->paletBasliklarRef([$ref])))))))))) : [];
+                        : $k->paletBasliklarRef([$ref])))))))))))) : [];
                 } catch (SeboHata $h) {
                     return 'kontrol_okunamadi';
                 }
@@ -973,6 +975,12 @@ final class KopruAjani
                     $b = $k->stokGirisBasliklarRef([$ref])[0] ?? null;
                     if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
                     return ['var' => true, 'farklar' => sebo_stok_giris_farklar($yuk, $b, $k->stokGirisDetaylar([$ref])), 'belge_no' => (int)($b['BELGE_NO'] ?? 0)];
+                }
+                if ($modul === 'alis_fatura' || $modul === 'satis_fatura') {   // başlık ve satır kolonları stok giriş fişiyle aynıdır
+                    /** @var SeboPaletKaynagi&SeboAlisKaynagi&SeboSatisKaynagi $k */
+                    $b = ($modul === 'alis_fatura' ? $k->alisBasliklarRef([$ref]) : $k->satisBasliklarRef([$ref]))[0] ?? null;
+                    if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
+                    return ['var' => true, 'farklar' => sebo_stok_giris_farklar($yuk, $b, $modul === 'alis_fatura' ? $k->alisDetaylar([$ref]) : $k->satisDetaylar([$ref])), 'belge_no' => (int)($b['BELGE_NO'] ?? 0)];
                 }
                 if ($modul === 'transfer') {
                     /** @var SeboPaletKaynagi&SeboTransferKaynagi $k */
@@ -1105,6 +1113,8 @@ function ajan_yazici(string $modul, #[\SensitiveParameter] array $fb): SeboYazic
     if ($modul === 'palet_duzelt') return new SeboPaletDuzeltYazici($fb);
     if ($modul === 'yukleme_palet') return new SeboYuklemePaletYazici($fb);
     if ($modul === 'stok_giris') return new SeboStokGirisYazici($fb);
+    if ($modul === 'alis_fatura') return new SeboAlisYazici($fb);
+    if ($modul === 'satis_fatura') return new SeboSatisYazici($fb);
     if ($modul === 'transfer') return new SeboTransferYazici($fb);
     if ($modul === 'kasa') return new SeboKasaYazici($fb);
     if ($modul === 'dovizli') return new SeboDovizliYazici($fb);

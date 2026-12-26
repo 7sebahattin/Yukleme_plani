@@ -13,6 +13,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/fatura_core.php';
 require_once __DIR__ . '/config/fatura_ui.php';
+require_once __DIR__ . '/config/sebo_stok_giris.php';
 require_once __DIR__ . '/config/fatura_sebo_alis.php';   // v695: SEBO alış faturaları Alış / Alış İadesi türünde (salt okunur)
 $auth_user = require_login();
 if (!muhasebe_sayfa_can('alis_faturalari')) { forbidden(); }

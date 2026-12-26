@@ -129,14 +129,14 @@ ok('core: istemci fatura_no ALMAZ — seri no yalnız fatura_seri_kilitle sonras
 
 echo "\n=== 5. Zorunlu metinler (stok + cari bağı) ===\n";
 $fk = (string)govde($c, 'fatura_kaydet');
-ok('fatura_kaydet: stok_fis_kaydet( 4 argümanlı, kaynak [\'modul\' => \'fatura\', \'id\' => $fid]; tek çağrı', str_contains($fk, "stok_fis_kaydet(\$pdo, \$sg, \$uid, ['modul' => 'fatura', 'id' => \$fid])") && substr_count($c, 'stok_fis_kaydet(') === 1);
+ok('fatura_kaydet: stok_fis_kaydet( 4 argümanlı, kaynak [\'modul\' => \'fatura\', \'id\' => $fid]; tek çağrı', str_contains($fk, "stok_fis_kaydet(\$pdo, \$sg, \$uid, ['modul' => 'fatura', 'id' => \$fid], isset(\$ic0['depolar'])") && substr_count($c, 'stok_fis_kaydet(') === 1);
 ok("fatura_kaydet: stok fişi cari'siz ('cari_id' => '') — dekontu yalnız fatura yazar (tuzak #1)", str_contains($fk, "'cari_id' => ''"));
 ok('fatura_kaydet: cari_hareket_ekle( + [\'modul\' => \'fatura\', \'id\' => $fid]; tek çağrı', str_contains($fk, 'cari_hareket_ekle(') && str_contains($fk, "\$uid, ['modul' => 'fatura', 'id' => \$fid]);") && substr_count($c, 'cari_hareket_ekle(') === 1);
 ok('fatura_kaydet: her iç !ok → RuntimeException(FATURA_IC_HATA) (stok + cari), catch kodu ayırır', substr_count($fk, 'FATURA_IC_HATA)') >= 2 && str_contains($fk, "if (empty(\$sr['ok']))") && str_contains($fk, "if (empty(\$cr['ok']))") && str_contains($fk, '$e->getCode() !== FATURA_IC_HATA'));
 ok('fatura_kaydet: kilit sırası kartlar → kaynak belgeler → seri → INSERT', $sirali([$pos($fk, 'stok_kart_kilitle('), $pos($fk, 'fatura_belge_kilitle('), $pos($fk, 'fatura_seri_kilitle('), $pos($fk, 'fatura_kaynak_kontrol('), $pos($fk, 'INSERT INTO fatura_belgeler')]));
 ok('fatura_kaydet: audit commit SONRASI (fatura_tx bloğundan sonra)', $pos($fk, "audit_log_event('create', 'fatura'") > $pos($fk, '} catch (PDOException $e)'));
 $fi = (string)govde($c, 'fatura_iptal');
-ok("fatura_iptal: stok_fis_iptal(…, 'fatura') + cari_kaynakli_iptal(\$pdo, 'fatura', \$id; tx içinde !ok → FATURA_IC_HATA", str_contains($fi, 'stok_fis_iptal(') && str_contains($fi, ", 'fatura')") && str_contains($fi, "cari_kaynakli_iptal(\$pdo, 'fatura', \$id")
+ok("fatura_iptal: stok_fis_iptal(…, 'fatura') + cari_kaynakli_iptal(\$pdo, 'fatura', \$id; tx içinde !ok → FATURA_IC_HATA", str_contains($fi, 'stok_fis_iptal(') && str_contains($fi, ", 'fatura', \$gorunurAtla)") && str_contains($fi, "cari_kaynakli_iptal(\$pdo, 'fatura', \$id")
     && substr_count($fi, 'FATURA_IC_HATA)') >= 2 && substr_count($c, 'stok_fis_iptal(') === 1 && substr_count($c, 'cari_kaynakli_iptal(') === 1);
 ok('fatura_iptal: aşağı akış (bagli_belge) kontrolü kilit altında TEKRAR', substr_count($fi, 'fatura_bagli_belgeler($pdo, $id)') === 2 && $pos($fi, 'fatura_belge_kilitle(') < strrpos($fi, 'fatura_bagli_belgeler($pdo, $id)'));
 ok('fatura_cevap: 409 kodları (yetersiz_stok, mukerrer, kalan_asimi, bagli_belge, kullanimda, kaynakli)', str_contains((string)govde($c, 'fatura_cevap'), "['yetersiz_stok', 'mukerrer', 'kalan_asimi', 'bagli_belge', 'kullanimda', 'kaynakli']"));
