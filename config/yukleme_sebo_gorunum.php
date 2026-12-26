@@ -309,7 +309,6 @@ function ysg_govde(array $b, bool $duzenle = false): void
         <div class="view-card"<?= $sec($s) ?>>
             <div class="vc-head">
                 <div class="vc-no">Palet <?= h((string)($s['satir_no'] ?? '')) ?></div>
-                <div class="vc-kasa"><?= h($n0($s['adet'] ?? 0)) ?> kasa</div>
             </div>
             <div class="vc-grid">
                 <div><span>Palet Fişi</span><strong class="ysg-fis"><?= ypl_palet_fisi_hucre($s) . $duz($s) ?></strong></div>
@@ -319,7 +318,8 @@ function ysg_govde(array $b, bool $duzenle = false): void
                 <?php if (trim((string)($s['aciklama'] ?? '')) !== ''): ?><div class="span-2"><span>Açıklama</span><strong><?= h((string)$s['aciklama']) ?></strong></div><?php endif; ?>
             </div>
             <div class="vc-totals">
-                <div><span>Brüt KG</span><strong><?= h($n0($s['darali'] ?? 0)) ?></strong></div>
+                <div class="vc-tot-kasa"><span>Kasa</span><strong><?= h($n0($s['adet'] ?? 0)) ?></strong></div>
+                <div class="vc-tot-brut"><span>Brüt KG</span><strong><?= h($n0($s['darali'] ?? 0)) ?></strong></div>
                 <div><span>Dara KG</span><strong><?= h($n0($s['dara'] ?? 0)) ?></strong></div>
                 <div><span>Net KG</span><strong class="strong"><?= h($n0($s['safi'] ?? 0)) ?></strong></div>
             </div>

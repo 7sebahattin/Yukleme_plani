@@ -859,19 +859,21 @@ input.brut-kg    { background-color: #fff3e0 !important; }
 
 .vc-totals {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
     background: var(--primary-soft);
-    padding: 8px;
+    padding: 8px 6px;
     border-radius: var(--radius-sm);
 }
 .vc-totals > div {
     display: flex; flex-direction: column; align-items: center; text-align: center;
+    min-width: 0;
 }
-.vc-totals span { color: var(--muted); font-size: .72rem; }
+.vc-totals span { color: var(--muted); font-size: .72rem; white-space: nowrap; }
 .vc-totals strong { font-variant-numeric: tabular-nums; font-size: .95rem; }
 .vc-totals .strong { color: var(--success); font-size: 1.05rem; }
-.vc-totals > div:first-child strong { color: #ef4444; }
+.vc-totals .vc-tot-kasa strong { color: #f97316; }
+.vc-totals .vc-tot-brut strong { color: #ef4444; }
 
 .view-totals-mobile { margin-top: 4px; }
 
@@ -963,11 +965,11 @@ input.brut-kg    { background-color: #fff3e0 !important; }
 }
 @media (max-width: 719px) { .ysg-sag { order: 1; } .ysg-genis { order: 2; } }   /* telefonda önce yükleme, sonra araç/şoför bilgisi */
 /* Palet tablosu hizası: başlık hücrenin hizasını izler (metin sola, sayı sağa), sayılar ve numaralar satır kırmaz */
-.view-table th { text-align: left; vertical-align: middle; }
+.view-table th { text-align: left; vertical-align: middle; white-space: nowrap; }
 .view-table th.num { text-align: right; }
 .view-table th.center { text-align: center; }
 .view-table td { vertical-align: middle; }
-.rv-sebo-tablo .num, .rv-sebo-tablo .center, .rv-sebo-tablo .ysg-fis { white-space: nowrap; }
+.view-table .num, .view-table .center, .view-table .totals-row td, .rv-sebo-tablo .ysg-fis { white-space: nowrap; }
 .ysg-duz { font-size: .72rem; font-weight: 500; color: var(--warn); }
 [data-palet-sec] { cursor: pointer; }
 /* Satırın tamamı düğme gibidir: fiş numarası ayrı bağlantı gibi görünmez */
