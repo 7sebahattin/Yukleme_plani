@@ -35,10 +35,25 @@ function im_url(array $p = []): string
     return IM_SAYFA . ($p ? '?' . http_build_query($p) : '');
 }
 
-/** K/Z (TL) = Tutar (TL, KDV dahil) − Maliyet. Döviz faturasında kur girilmemişse hesaplanamaz (null). */
+/** Faturanın maliyeti yok mu? ("Maliyeti yok" süzgeciyle aynı tanım: maliyet_tutar NULL ya da 0.) */
+function im_maliyet_yok(array $b): bool
+{
+    $m = $b['maliyet_tutar'] ?? null;
+    return $m === null || $m === '' || (float)$m == 0.0;
+}
+
+/** Faturanın K/Z durumu (A1.1, K1): 'kur_yok' (öncelikli) · 'maliyet_yok' · 'var'. */
+function im_kz_durum(array $b): string
+{
+    if (sebo_fatura_kur_yok($b)) return 'kur_yok';
+    if ((!defined('SEBO_FATURA_MALIYETSIZ_KZ_HARIC') || SEBO_FATURA_MALIYETSIZ_KZ_HARIC) && im_maliyet_yok($b)) return 'maliyet_yok';
+    return 'var';
+}
+
+/** K/Z (TL) = Tutar (TL, KDV dahil) − Maliyet. Kur ya da maliyet yoksa hesaplanamaz (null). */
 function im_kz(array $b): ?float
 {
-    if (sebo_fatura_kur_yok($b)) return null;
+    if (im_kz_durum($b) !== 'var') return null;
     return round(sebo_fatura_tl_tutar($b) - (float)($b['maliyet_tutar'] ?? 0), 2);
 }
 
@@ -182,6 +197,9 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
     return $id;
 }
 
+/** K3 varsayılanı: yeni taslakta aynı carinin son etkin faturasındaki KDV oranı kullanılır. Tek yerden değiştirilebilir. */
+const IM_YENI_TASLAK_KDV_SON_FATURA = true;
+
 /** Taslağın KDV oranı: düzeltme taslağında SEBO faturasınınki, yoksa null (fatura kesilmeden KDV bilinmez). */
 function im_taslak_kdv_orani(PDO $pdo, array $taslak): ?float
 {
@@ -191,6 +209,64 @@ function im_taslak_kdv_orani(PDO $pdo, array $taslak): ?float
     $st->execute([$ref]);
     $v = $st->fetchColumn();
     return $v === false || $v === null ? null : (float)$v;
+}
+
+/**
+ * Taslağın KDV oranı ve kaynağı (A1.3, K3). Oran sfy_kdv_orani() ile aynı çıkar.
+ *   'fatura' = düzeltme taslağında faturanın kendi oranı
+ *   'son'    = yeni taslakta aynı carinin son etkin faturasının oranı
+ *   'yok'    = cari için hiç fatura yok (oran 0)
+ * @param array<int,array{oran:float,kaynak:string}>|null $onbellek istek içi cari önbelleği (liste sorgularını tekleştirir)
+ * @return array{oran:float,kaynak:string}
+ */
+function im_taslak_kdv(PDO $pdo, array $taslak, ?array &$onbellek = null): array
+{
+    $k = im_taslak_kdv_orani($pdo, $taslak);
+    if ($k !== null) {
+        return ['oran' => (float)(int)round($k), 'kaynak' => 'fatura'];
+    }
+    $cari = (int)($taslak['cari_ref'] ?? 0);
+    if (!IM_YENI_TASLAK_KDV_SON_FATURA || $cari <= 0) {
+        return ['oran' => 0.0, 'kaynak' => 'yok'];
+    }
+    if ($onbellek !== null && array_key_exists($cari, $onbellek)) {
+        return $onbellek[$cari];
+    }
+    $st = $pdo->prepare('SELECT kdv_orani FROM sebo_ihracat_faturalari WHERE silindi = 0 AND iptal = 0 AND cari_ref = ? AND kdv_orani IS NOT NULL ORDER BY tarih DESC, sebo_ref DESC LIMIT 1');
+    $st->execute([$cari]);
+    $r = $st->fetchColumn();
+    $sonuc = $r === false ? ['oran' => 0.0, 'kaynak' => 'yok'] : ['oran' => (float)(int)round((float)$r), 'kaynak' => 'son'];
+    if ($onbellek !== null) {
+        $onbellek[$cari] = $sonuc;
+    }
+    return $sonuc;
+}
+
+/**
+ * Taslağın Tutar (TL), KDV, Maliyet (TL) ve K/Z (TL) toplamları (tek kaynak: taslak listesi + editör).
+ * SEBO kuralı: KDV = tutar × oran ÷ 100 · Tutar (TL) = tutar × kur + KDV · K/Z = Tutar (TL) − Maliyet.
+ * @param array<string,mixed> $taslak başlık (dov_kuru, tutar, maliyet_tutar)
+ * @param array<string,mixed>|null $ozet sfh_ozet() çıktısı (verilirse tutar ve maliyet buradan alınır)
+ * @return array{kur:?float,tutar:float,kdv_oran:float,kdv_tl:?float,tl_tutar:?float,maliyet:float,kz:?float}
+ */
+function im_taslak_toplam(array $taslak, ?array $ozet, float $kdvOran): array
+{
+    $kur = (float)($taslak['dov_kuru'] ?? 0);
+    $kurVar = $kur > 0;
+    $tutar = round((float)($ozet !== null && array_key_exists('tutar', $ozet) ? $ozet['tutar'] : ($taslak['tutar'] ?? 0)), 2);
+    $maliyet = round((float)($ozet !== null && array_key_exists('maliyet', $ozet) ? $ozet['maliyet'] : ($taslak['maliyet_tutar'] ?? 0)), 2);
+    $kdvTl = $kurVar ? round($tutar * $kdvOran / 100, 2) : null;
+    $tlTutar = $kurVar ? round(round($tutar * $kur, 2) + $kdvTl, 2) : null;
+    $kz = $tlTutar === null ? null : round($tlTutar - $maliyet, 2);
+    return [
+        'kur' => $kurVar ? $kur : null,
+        'tutar' => $tutar,
+        'kdv_oran' => $kdvOran,
+        'kdv_tl' => $kdvTl,
+        'tl_tutar' => $tlTutar,
+        'maliyet' => $maliyet,
+        'kz' => $kz,
+    ];
 }
 
 /**

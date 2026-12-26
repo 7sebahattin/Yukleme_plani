@@ -117,14 +117,14 @@
       var h3 = q(tr, 'satir_maliyet');
       if (h3) h3.textContent = para(yuvarla(yuvarla(tl, 4) * sf, 2));
     });
-    // İhracat ve Maliyet (v711): K/Z KDV dahil — Tutar (TL) = tutar × kur + KDV (oran form[data-kdv]; yeni taslakta boş → KDV yok)
+    // İhracat ve Maliyet: K/Z KDV dahil — Tutar (TL) = tutar × kur + KDV (oran form[data-kdv]; sunucu im_taslak_toplam() ile aynı)
     var kdvOran = parseFloat(form.getAttribute('data-kdv'));
     var kdv = kurVar && !isNaN(kdvOran) ? yuvarla(tutarT * kdvOran / 100, 2) : null;
-    var satisTl = kurVar ? tutarT * kur + (kdv || 0) : null;
-    var kar = satisTl == null ? null : satisTl - maliyet;
+    var satisTl = kurVar ? yuvarla(yuvarla(tutarT * kur, 2) + (kdv || 0), 2) : null;
+    var kar = satisTl == null ? null : yuvarla(satisTl - maliyet, 2);
     yaz('net', kg(netT) + ' kg'); yaz('net2', kg(netT)); yaz('fire', kg(fireT)); yaz('fire2', kg(fireT));
     yaz('tutar', para(tutarT) + (dovKodu ? ' ' + dovKodu : '')); yaz('tutar2', para(tutarT));
-    if (kdv != null) yaz('kdv', para(kdv));
+    yaz('kdv', kdv == null ? '—' : para(kdv));
     yaz('satis_tl', satisTl == null ? 'kur yok' : para(satisTl));
     yaz('maliyet', para(maliyet));
     yaz('kar', kar == null ? '—' : para(kar) + (satisTl ? ' (%' + ondalik(yuvarla(kar / satisTl * 100, 2), 2) + ')' : ''));
@@ -133,12 +133,195 @@
     ['A', 'B', 'C', 'D', 'E'].forEach(function (g) { yaz('grup_' + g, para(grup[g])); });
   }
 
+  // A1.5: Fiyatı bulunamayan maliyet satırına fiyat yazılınca işareti ve üst uyarıyı anında güncelle.
+  function eksikFiyatGuncelle(tr) {
+    if (!tr || tr.getAttribute('data-eksik-fiyat') !== '1') return;
+    var mf = q(tr, 'mfiyat');
+    var v = mf ? sayi(mf.value) : null;
+    if (v == null || isNaN(v) || v <= 0) return;
+    tr.removeAttribute('data-eksik-fiyat');
+    tr.classList.remove('im-eksik-satir');
+    var u = tr.querySelector('[data-sfh="fiyat_uyari"]');
+    if (u) u.remove();
+    var kalanlar = form.querySelectorAll('tr[data-eksik-fiyat="1"]');
+    var uyari = form.querySelector('[data-sfh-eksik-uyari]');
+    var rozet = form.querySelector('[data-sfh-eksik-rozet]');
+    if (kalanlar.length === 0) {
+      if (uyari) uyari.hidden = true;
+      if (rozet) rozet.hidden = true;
+    } else if (uyari) {
+      var a = uyari.querySelector('[data-sfh-eksik-git]');
+      var metin = '⚠ ' + kalanlar.length + ' maliyet kaleminin fiyatı bulunamadı (0 yazıldı); kontrol edin.';
+      if (a) {
+        if (kalanlar[0].id) a.setAttribute('href', '#' + kalanlar[0].id);
+        a.textContent = metin;
+      } else {
+        uyari.textContent = metin;
+      }
+    }
+  }
+
+  // Üstteki eksik fiyat uyarısı ilk eksik satıra götürür ve kapalı grubu açar.
+  form.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('[data-sfh-eksik-git]') : null;
+    if (!a) return;
+    var hedefId = (a.getAttribute('href') || '').replace(/^#/, '');
+    var tr = hedefId ? document.getElementById(hedefId) : form.querySelector('tr[data-eksik-fiyat="1"]');
+    if (!tr) return;
+    e.preventDefault();
+    var det = tr.closest('details');
+    if (det && !det.open) det.open = true;
+    tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    var mf = q(tr, 'mfiyat');
+    if (mf && !mf.disabled) mf.focus();
+  });
+
   form.addEventListener('input', function (e) {
     var el = e.target, k = el.getAttribute && el.getAttribute('data-sfh');
     if (!k) return;
     var tr = el.closest('tr');
     if (tr && tr.hasAttribute('data-satir') && (k === 'fire' || k === 'fiyat' || k === 'tutar')) satirGuncelle(tr, k);
-    else if (tr && tr.hasAttribute('data-maliyet') && (k === 'mmiktar' || k === 'mfiyat' || k === 'mtutar')) maliyetGuncelle(tr, k);
+    else if (tr && tr.hasAttribute('data-maliyet') && (k === 'mmiktar' || k === 'mfiyat' || k === 'mtutar')) {
+      maliyetGuncelle(tr, k);
+      eksikFiyatGuncelle(tr);
+    }
     toplamlar();
+  });
+
+  // A1.4 (K2): "1.250" gibi tek noktalı belirsiz sayılarda kaydetmeden önce <dialog> ile sor;
+  // birden çok nokta ("1.234.567") tek anlamlıdır, sormadan noktasız yazılır.
+  var ALAN_ADLARI = { kur: 'Kur', fire: 'Fire', fiyat: 'Fiyat', tutar: 'Tutar', mmiktar: 'Miktar', mfiyat: 'Fiyat', mtutar: 'Tutar' };
+  function alanEtiketi(el) {
+    var k = el.getAttribute('data-sfh') || '';
+    var etiket = ALAN_ADLARI[k] || k;
+    if (k === 'kur') return etiket;
+    var tr = el.closest('tr');
+    if (!tr) return etiket;
+    if (tr.hasAttribute('data-satir')) {
+      var h = tr.querySelectorAll('td');
+      var sNo = h[0] ? h[0].textContent.trim() : '';
+      var urun = h[1] ? h[1].textContent.trim() : '';
+      return 'Satır ' + sNo + (urun ? ' · ' + urun : '') + ' — ' + etiket;
+    }
+    if (tr.hasAttribute('data-maliyet')) {
+      var grup = tr.getAttribute('data-grup') || '';
+      var td0 = tr.querySelector('td');
+      var kalem = td0 ? td0.textContent.trim().replace(/\s+/g, ' ') : '';
+      return (grup ? grup + ' · ' : '') + kalem + ' — ' + etiket;
+    }
+    return etiket;
+  }
+
+  var belirsizDialog = null;
+  function dialogHazirla() {
+    if (belirsizDialog) return belirsizDialog;
+    var d = document.createElement('dialog');
+    d.className = 'pm-dialog im-belirsiz-dialog';
+    d.setAttribute('aria-labelledby', 'imBelirsizBaslik');
+    d.innerHTML = '<div class="pm-header"><h2 class="pm-title" id="imBelirsizBaslik">Sayı yazımını doğrulayın</h2>'
+      + '<button type="button" class="pm-close" data-belirsiz-vazgec aria-label="Kapat">✕</button></div>'
+      + '<div class="pm-body"><p class="muted" style="margin:0">Nokta binlik ayıracı mı, ondalık mı? Her satır için doğru değeri seçin; hepsi seçilince kayıt yapılır.</p>'
+      + '<ul class="im-belirsiz-liste" data-belirsiz-liste></ul></div>'
+      + '<div class="pm-footer"><button type="button" class="btn" data-belirsiz-vazgec>Vazgeç</button></div>';
+    document.body.appendChild(d);
+    belirsizDialog = d;
+    return d;
+  }
+
+  var gonderOnayli = false;
+  form.addEventListener('submit', function (e) {
+    if (gonderOnayli) return;
+    var kutular = form.querySelectorAll('[data-sfh="kur"], [data-sfh="fire"], [data-sfh="fiyat"], [data-sfh="tutar"], [data-sfh="mmiktar"], [data-sfh="mfiyat"], [data-sfh="mtutar"]');
+    var belirsizler = [];
+    kutular.forEach(function (el) {
+      if (el.disabled) return;
+      var ham = String(el.value || '');
+      var temiz = ham.replace(/[\s\u00A0]/g, '');
+      if (temiz === '' || temiz.indexOf(',') !== -1) return;
+      if (/^\d{1,3}(\.\d{3}){2,}$/.test(temiz)) {
+        var duz = temiz.replace(/\./g, '').replace(/^0+(?=\d)/, '');
+        el.value = duz;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+      }
+      if (/^\d{1,3}\.\d{3}$/.test(temiz)) {
+        var binlik = temiz.replace('.', '').replace(/^0+(?=\d)/, '');
+        var ondalik = temiz.replace('.', ',').replace(/0+$/, '').replace(/,$/, '') || '0';
+        if (binlik === ondalik) {
+          el.value = ondalik;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          return;
+        }
+        belirsizler.push({ el: el, orig: ham, temiz: temiz, ad: alanEtiketi(el), binlik: binlik, ondalik: ondalik, secildi: false });
+      }
+    });
+    if (belirsizler.length === 0) return;
+    e.preventDefault();
+
+    var d = dialogHazirla();
+    var liste = d.querySelector('[data-belirsiz-liste]');
+    liste.innerHTML = '';
+
+    function vazgec() {
+      belirsizler.forEach(function (it) {
+        if (it.secildi) {
+          it.el.value = it.orig;
+          it.el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+      if (d.open) d.close();
+      if (belirsizler[0] && belirsizler[0].el) belirsizler[0].el.focus();
+    }
+
+    belirsizler.forEach(function (it, idx) {
+      var li = document.createElement('li');
+      li.className = 'im-belirsiz-satir';
+      var bilgi = document.createElement('div');
+      bilgi.className = 'im-belirsiz-bilgi';
+      var baslik = document.createElement('strong');
+      baslik.textContent = it.ad;
+      var alt = document.createElement('span');
+      alt.textContent = 'Yazılan: "' + it.temiz + '"';
+      bilgi.appendChild(baslik);
+      bilgi.appendChild(alt);
+      var secim = document.createElement('div');
+      secim.className = 'im-belirsiz-secim';
+      [it.binlik, it.ondalik].forEach(function (deger) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-sm';
+        btn.textContent = deger;
+        btn.addEventListener('click', function () {
+          it.secildi = true;
+          it.el.value = deger;
+          it.el.dispatchEvent(new Event('input', { bubbles: true }));
+          secim.querySelectorAll('button').forEach(function (b) {
+            b.classList.toggle('btn-primary', b === btn);
+            b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+          });
+          var siradaki = belirsizler.findIndex(function (x) { return !x.secildi; });
+          if (siradaki === -1) {
+            gonderOnayli = true;
+            if (d.open) d.close();
+            form.submit();
+          } else {
+            var sonrakiSatir = liste.children[siradaki];
+            var ilkBtn = sonrakiSatir && sonrakiSatir.querySelector('button');
+            if (ilkBtn) ilkBtn.focus();
+          }
+        });
+        secim.appendChild(btn);
+      });
+      li.appendChild(bilgi);
+      li.appendChild(secim);
+      liste.appendChild(li);
+    });
+
+    d.querySelectorAll('[data-belirsiz-vazgec]').forEach(function (b) { b.onclick = vazgec; });
+    d.oncancel = function (ev) { ev.preventDefault(); vazgec(); };
+    if (typeof d.showModal === 'function') d.showModal();
+    else d.setAttribute('open', '');
+    var ilk = liste.querySelector('button');
+    if (ilk) ilk.focus();
   });
 })();

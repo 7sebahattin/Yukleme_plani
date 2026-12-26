@@ -125,6 +125,9 @@ ok('özet: satış TL = tutar × kur, kâr = satış TL − maliyet, eksik satı
 ok('özet: kur yoksa satış TL / kâr / satır dövizi boş', sfh_ozet(['dov_kuru' => null], [['id' => 1, 'stok_ref' => 5, 'ambalaj_ref' => 7, 'safi' => 10, 'net' => 10, 'fiyat' => 1, 'tutar' => 10]], [])['kar'] === null);
 ok('sayı girişi: TR (1.234,5) ve EN (1234.5); eksi / harf reddedilir', sfh_sayi('1.234,5', 'x') === 1234.5 && sfh_sayi('1234.5', 'x') === 1234.5 && sfh_sayi('', 'x') === null
     && (function (): bool { try { sfh_sayi('-1', 'x'); return false; } catch (InvalidArgumentException) { try { sfh_sayi('1a', 'x'); return false; } catch (InvalidArgumentException) { return true; } } })());
+ok('A1.4 sfh_belirsiz_sayi: 1.250 / 15.000 / 1.234.567 belirsiz; 12.5 / 1250.75 / 1.250,50 / 1250 değil',
+    sfh_belirsiz_sayi('1.250') && sfh_belirsiz_sayi('15.000') && sfh_belirsiz_sayi('1.234.567')
+    && !sfh_belirsiz_sayi('12.5') && !sfh_belirsiz_sayi('1250.75') && !sfh_belirsiz_sayi('1.250,50') && !sfh_belirsiz_sayi('1250'));
 
 echo "\n=== 3. Akış (kaydet ucu) ===\n";
 $uc = static fn(array $post, array $s = []) => cari_t_istek($s + ['dosya' => 'sebo_fatura_hazirla_kaydet.php', 'post' => $post + ['csrf' => 'test-csrf-belirteci']]);
@@ -193,6 +196,20 @@ foreach (['fire' => [$i1 => '5000'], 'fiyat' => [$i2 => '-1'], 'dov_kuru' => '0'
     ok("doğrulama: geçersiz $alan reddedilir, hiçbir şey değişmez", ($r['flash']['type'] ?? '') === 'error' && (float)$tek('SELECT tutar FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === $oncekiTutar,
         (string)($r['flash']['msg'] ?? ''));
 }
+// A1.4: belirsiz yazım ("1.250") reddedilir, hiçbir şey yazılmaz; kayıtlı fiyatı 1.125 olan taslak dokunulmadan kaydedilebilir
+$rBel = $uc(array_replace($post, ['fiyat' => [$i1 => '1,1', $i2 => '1.250']]), ['sid' => $sid]);
+ok('A1.4 belirsiz sayı ("1.250"): reddedilir, hiçbir şey yazılmaz', ($rBel['flash']['type'] ?? '') === 'error'
+    && str_contains((string)($rBel['flash']['msg'] ?? ''), 'iki türlü okunabilir')
+    && str_contains((string)($rBel['flash']['msg'] ?? ''), '1250 ya da 1,25')
+    && (float)$tek('SELECT tutar FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === $oncekiTutar, (string)($rBel['flash']['msg'] ?? ''));
+$db->prepare('UPDATE sebo_fatura_taslak_satirlari SET fiyat = 1.125 WHERE id = ?')->execute([$i2]);
+$postDokunmadan = array_replace($post, ['fiyat' => [$i1 => '1,1']]);   // $i2 gönderilmedi → DB yedek değeri 1.125 kullanılır
+$rDok = $uc($postDokunmadan);
+ok('A1.4 kayıtlı fiyatı 1.125 olan taslak dokunulmadan kaydedilebilir (DB yedek değerine belirsiz denetimi çalışmaz)',
+    ($rDok['flash']['type'] ?? '') === 'success' && abs((float)$tek('SELECT fiyat FROM sebo_fatura_taslak_satirlari WHERE id = ?', [$i2]) - 1.125) < 0.0001,
+    json_encode($rDok['flash'], JSON_UNESCAPED_UNICODE));
+// $post ile eski değerlere geri döndür ki aşağıdaki testler aynı beklentiyle sürsün
+$uc($post);
 $r = $uc(array_replace($post, ['fire' => [$i1 => '5000', $i2 => '0']]), ['sid' => $sid]);
 $r = $sayfa(['get' => ['taslak' => (string)$tid], 'sid' => $sid]);
 ok('doğrulama hatasından sonra form yazılanlarla bir kez yeniden dolar', str_contains($r['govde'], 'name="fire[' . $i1 . ']" data-sfh="fire" aria-label="Fire" value="5000"'), (string)$r['hata']);

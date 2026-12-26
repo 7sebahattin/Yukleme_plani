@@ -56,6 +56,32 @@ function sfh_sayi(mixed $v, string $alan, bool $bosOlur = true): ?float
     return $f;
 }
 
+/** K2 varsayılanı: "1.250" gibi hem binlik hem ondalık okunabilecek yazımlar sorulur / sunucuda reddedilir. */
+const SFH_BELIRSIZ_SAYI_SOR = true;
+
+/** Belirsiz yazım mı? Virgül yok ve ^\d{1,3}(\.\d{3})+$ kalıbında (örn. 1.250, 15.000, 1.234.567). */
+function sfh_belirsiz_sayi(string $v): bool
+{
+    $s = str_replace([' ', "\u{00A0}"], '', trim($v));
+    if ($s === '' || str_contains($s, ',')) return false;
+    return (bool)preg_match('/^\d{1,3}(\.\d{3})+$/', $s);
+}
+
+/** Yalnız kullanıcının gönderdiği metinlerde belirsiz yazımı reddeder (DB yedek değerlerine uygulanmaz). @throws InvalidArgumentException */
+function sfh_belirsiz_denetle(mixed $v, string $alan): void
+{
+    if (!SFH_BELIRSIZ_SAYI_SOR || !is_string($v) || !sfh_belirsiz_sayi($v)) return;
+    $temiz = str_replace([' ', "\u{00A0}"], '', trim($v));
+    $binlik = ltrim(str_replace('.', '', $temiz), '0');
+    if ($binlik === '') $binlik = '0';
+    if (substr_count($temiz, '.') === 1) {
+        $ondalik = rtrim(rtrim(str_replace('.', ',', $temiz), '0'), ',');
+        if ($ondalik === '') $ondalik = '0';
+        throw new InvalidArgumentException("$alan: \"$temiz\" iki türlü okunabilir. $binlik ya da $ondalik yazın.");
+    }
+    throw new InvalidArgumentException("$alan: \"$temiz\" noktasız yazın ($binlik).");
+}
+
 // ---------------------------------------------------------------------------
 // Saf hesap (veritabanı yok) — testler bunları gerçek SEBO verisiyle karşılaştırır
 // ---------------------------------------------------------------------------
@@ -338,9 +364,10 @@ function sfh_yukleme_adaylari(PDO $pdo, array $f = []): array
 /** @return list<array<string,mixed>> taslaklar + bağlı yükleme özeti */
 function sfh_taslak_liste(PDO $pdo): array
 {
-    return $pdo->query('SELECT t.*, y.belge_no AS yk_belge_no, y.plaka AS yk_plaka, y.ozet_hash AS yk_hash, y.silindi AS yk_silindi, y.iptal AS yk_iptal, y.ftr_ref AS yk_ftr_ref
+    return $pdo->query("SELECT t.*, y.belge_no AS yk_belge_no, y.plaka AS yk_plaka, y.ozet_hash AS yk_hash, y.silindi AS yk_silindi, y.iptal AS yk_iptal, y.ftr_ref AS yk_ftr_ref,
+        (SELECT COUNT(*) FROM sebo_fatura_taslak_maliyetleri m WHERE m.taslak_id = t.id AND m.fiyat_kaynak = 'yok') AS eksik_maliyet
         FROM sebo_fatura_taslaklari t LEFT JOIN sebo_yukleme_fisleri y ON y.sebo_ref = t.yukleme_ref
-        ORDER BY t.tarih DESC, t.id DESC LIMIT 500')->fetchAll(PDO::FETCH_ASSOC);
+        ORDER BY t.tarih DESC, t.id DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC);
 }
 
 /** @return array{taslak:array<string,mixed>,satirlar:list<array<string,mixed>>,maliyet:list<array<string,mixed>>}|null */
@@ -502,6 +529,7 @@ function sfh_girdi(array $taslak, array $p): array
 {
     $tarih = sebo_palet_tarih($p['tarih'] ?? null, 'Tarih', false);
     if ($tarih === null) throw new InvalidArgumentException('Tarih boş olamaz.');
+    if (array_key_exists('dov_kuru', $p)) sfh_belirsiz_denetle($p['dov_kuru'], 'Kur');
     $kur = sfh_sayi($p['dov_kuru'] ?? null, 'Kur');
     if ($kur !== null && $kur <= 0) throw new InvalidArgumentException('Kur sıfırdan büyük olmalı.');
     $aciklama = tr_buyuk(mb_substr(trim((string)($p['aciklama'] ?? '')), 0, 160));
@@ -517,14 +545,17 @@ function sfh_girdi(array $taslak, array $p): array
     foreach ($taslak['satirlar'] as $s) {
         $id = (int)$s['id'];
         $no = 'Satır ' . (int)$s['satir_no'];
+        if (array_key_exists($id, $fire)) sfh_belirsiz_denetle($fire[$id], "$no fire");
         $f = sfh_sayi($fire[$id] ?? $s['fire'], "$no fire", false);
         if ($f > (float)$s['safi'] + 0.00001) throw new InvalidArgumentException("$no: fire safi kg'dan büyük olamaz.");
         $net = round((float)$s['safi'] - $f, 4);
         if (($tElle[$id] ?? '') === '1') {
+            if (array_key_exists($id, $tutar)) sfh_belirsiz_denetle($tutar[$id], "$no tutar");
             $t = sfh_sayi($tutar[$id] ?? null, "$no tutar");
             $fy = $t === null ? null : ($net > 0 ? round($t / $net, 4) : 0.0);
             $t = $t === null ? null : round($t, 2);
         } else {
+            if (array_key_exists($id, $fiyat)) sfh_belirsiz_denetle($fiyat[$id], "$no fiyat");
             $fy = sfh_sayi(array_key_exists($id, $fiyat) ? $fiyat[$id] : $s['fiyat'], "$no fiyat");
             $t = $fy === null ? null : sfh_tutar($net, $fy);
         }
@@ -536,12 +567,19 @@ function sfh_girdi(array $taslak, array $p): array
         $id = (int)$m['id'];
         $ad = SFH_GRUPLAR[$m['grubu']] . ' maliyeti';
         // Miktar yalnız D'de elle değişir (A/B/C yüklemeden ve reçeteden türetilir).
-        $miktar = $m['grubu'] === 'D' && array_key_exists($id, $mm) ? sfh_sayi($mm[$id], "$ad miktarı", false) : (float)$m['miktar'];
+        if ($m['grubu'] === 'D' && array_key_exists($id, $mm)) {
+            sfh_belirsiz_denetle($mm[$id], "$ad miktarı");
+            $miktar = sfh_sayi($mm[$id], "$ad miktarı", false);
+        } else {
+            $miktar = (float)$m['miktar'];
+        }
         if (($mElle[$id] ?? '') === '1') {
+            if (array_key_exists($id, $mt)) sfh_belirsiz_denetle($mt[$id], "$ad tutarı");
             $t = sfh_sayi($mt[$id] ?? null, "$ad tutarı", false);
             $fy = $miktar > 0 ? round($t / $miktar, 4) : 0.0;
             $t = round($t, 2);
         } else {
+            if (array_key_exists($id, $mf)) sfh_belirsiz_denetle($mf[$id], "$ad fiyatı");
             $fy = sfh_sayi(array_key_exists($id, $mf) ? $mf[$id] : $m['fiyat'], "$ad fiyatı", false);
             $t = sfh_tutar($miktar, $fy);
         }
