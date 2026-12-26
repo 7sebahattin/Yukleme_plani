@@ -1105,6 +1105,8 @@ function ajan_yazici(string $modul, #[\SensitiveParameter] array $fb): SeboYazic
     if ($modul === 'palet_duzelt') return new SeboPaletDuzeltYazici($fb);
     if ($modul === 'yukleme_palet') return new SeboYuklemePaletYazici($fb);
     if ($modul === 'stok_giris') return new SeboStokGirisYazici($fb);
+    if ($modul === 'alis_fatura') return new SeboAlisYazici($fb);
+    if ($modul === 'satis_fatura') return new SeboSatisYazici($fb);
     if ($modul === 'transfer') return new SeboTransferYazici($fb);
     if ($modul === 'kasa') return new SeboKasaYazici($fb);
     if ($modul === 'dovizli') return new SeboDovizliYazici($fb);
