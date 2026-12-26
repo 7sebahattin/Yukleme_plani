@@ -1,5 +1,7 @@
 # SEBO gönderim kabul testi — gerçek SEBO kopyasında uçtan uca yazma (adım 7)
 
+2026-12-26: ihracat faturası yeni + iptal (bölüm 18) test kopyasında 122/122; açılan faturanın başlık toplamları programın faturasıyla aynı.
+
 Amaç: Faz 3 palet fişi gönderimi ve araç yükleme gönderiminin, **SEBO'nun kendi şeması, üreteçleri, tetikleyicileri ve yordamlarıyla**
 (sentetik ayna değil) doğru çalıştığını, canlı SEBO'ya dokunmadan göstermek. Sentetik testler (`sebo_gonderim_smoke`,
 `sebo_yukleme_gonderim_smoke`) CI'da her PR'da çalışmaya devam eder; bu betik onların üstüne gerçek veritabanı kopyasıyla kabul testidir.

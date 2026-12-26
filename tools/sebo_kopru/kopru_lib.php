@@ -47,7 +47,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.25.0';
+const SEBO_AJAN_SURUM = '1.26.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -862,6 +862,7 @@ final class KopruAjani
         if ($this->kaynak instanceof SeboKasaKaynagi) $m[] = 'kasa';
         if ($this->kaynak instanceof SeboCariFisKaynagi) array_push($m, 'dovizli', 'dekont');
         if ($this->kaynak instanceof SeboCekKaynagi) $m[] = 'cek';
+        if ($this->kaynak instanceof SeboFaturaKaynagi) $m[] = 'ihracat_fatura';
         return $m;
     }
 
@@ -939,7 +940,8 @@ final class KopruAjani
                     $kart = sebo_kart_modul_tur($modul);
                     $b = $ref > 0 ? ($kart !== null ? array_filter([$this->kartOku($kart, $ref)]) : ($yukleme ? $k->yuklemeBasliklarRef([$ref]) : ($modul === 'stok_giris' ? $k->stokGirisBasliklarRef([$ref])
                         : ($modul === 'transfer' ? array_filter([$k->transferOku($ref)['baslik'] ?? null]) : ($modul === 'kasa' ? $k->kasaHareketleriRef([$ref]) : ($modul === 'dovizli' ? array_filter([$k->dovizliOku($ref)]) : ($modul === 'dekont' ? array_filter([$k->cariDekontOku($ref)['baslik'] ?? null])
-                        : $k->paletBasliklarRef([$ref])))))))) : [];
+                        : ($modul === 'ihracat_fatura' ? $k->faturaBasliklarRef([$ref]) : ($modul === 'cek' ? array_filter([$k->cekDekontOku($ref)['baslik'] ?? null])
+                        : $k->paletBasliklarRef([$ref])))))))))) : [];
                 } catch (SeboHata $h) {
                     return 'kontrol_okunamadi';
                 }
@@ -983,6 +985,16 @@ final class KopruAjani
                     $b = $k->kasaHareketleriRef([$ref])[0] ?? null;
                     if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
                     return ['var' => true, 'farklar' => sebo_kasa_farklar($yuk, $b), 'belge_no' => (int)($b['BELGE_NO'] ?? 0)];
+                }
+                if ($modul === 'ihracat_fatura') {
+                    /** @var SeboPaletKaynagi&SeboFaturaKaynagi $k */
+                    $b = $k->faturaBasliklarRef([$ref])[0] ?? null;
+                    if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
+                    $f = [];
+                    $iptal = trim((string)($b['USER_ACT'] ?? '')) === 'İptal';
+                    if ($yuk['islem'] === 'iptal') { if (!$iptal) $f[] = 'fatura iptal edilmemiş'; }
+                    elseif ($iptal || (int)($b['CARI_REF'] ?? 0) !== $yuk['fis']['cari_ref'] || abs((float)($b['TUTAR'] ?? 0) - (float)sebo_ihracat_fatura_toplam($yuk)['tutar']) >= 0.01) $f[] = 'fatura SEBO\'da farklı';
+                    return ['var' => true, 'farklar' => $f, 'belge_no' => (int)($b['BELGE_NO'] ?? 0)];
                 }
                 if ($modul === 'cek') {
                     /** @var SeboPaletKaynagi&SeboCekKaynagi $k */
@@ -1097,6 +1109,7 @@ function ajan_yazici(string $modul, #[\SensitiveParameter] array $fb): SeboYazic
     if ($modul === 'dovizli') return new SeboDovizliYazici($fb);
     if ($modul === 'dekont') return new SeboCariDekontYazici($fb);
     if ($modul === 'cek') return new SeboCekYazici($fb);
+    if ($modul === 'ihracat_fatura') return new SeboFaturaYazici($fb);
     if (sebo_kart_modul_tur($modul) !== null) return new SeboKartYazici($fb, $modul);
     if (isset(SEBO_DUZELTME_TANIM[$modul])) return new SeboDuzeltYazici($fb, $modul);
     return $modul === 'arac_yukleme' ? new SeboYuklemeYazici($fb) : new SeboPaletYazici($fb);

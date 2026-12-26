@@ -114,6 +114,9 @@ if ($sekme === 'ayar' && $ayarCan) {
         $cariAyar .= '<label><input type="checkbox" name="' . $m . '_oto" value="1"' . ($ayar[$m . '_oto'] === '1' ? ' checked' : '') . '> <b>' . $baslik . ' iki yönlü eşitlensin</b> <small class="muted">(' . $anlatim . '; köprü ' . SEBO_STOK_FIS[$m]['ajan'] . '. Düzeltme de açık olmalı; kullanıcıda «' . $kisa . ' SEBO\'ya yaz» izni ve SEBO karşılığı gerekir)</small></label>'
             . '<label>' . $kisa . ' eşitleme başlangıcı <input type="date" name="' . $m . '_bas" value="' . h($ayar[$m . '_bas']) . '"> <small class="muted">Bu tarihten önceki fişler eşitlenmez. SEBO\'dan gelen her fiş cariye işlenir: Logo\'dan aktarılmış cari hareketlerinin kapsadığı günleri seçerseniz bakiye iki kez işlenir.</small></label>';
     }
+    if (sebo_duzeltme_hazir($pdo)) {
+        $cariAyar .= '<label><input type="checkbox" name="ihracat_fatura_oto" value="1"' . ($ayar['ihracat_fatura_oto'] === '1' ? ' checked' : '') . '> <b>İhracat faturası SEBO\'ya yazılabilsin</b> <small class="muted">(İhracat ve Maliyet\'ten yeni fatura ve iptal; köprü 1.26.0. Düzeltme de açık olmalı; kullanıcıda «İhracat faturasını SEBO\'ya yaz» izni ve SEBO karşılığı gerekir)</small></label>';
+    }
     if (stok_giris_sebo_bag_hazir($pdo, true, 'sebo_cek_bag')) {
         $cariAyar .= '<label><input type="checkbox" name="cek_oto" value="1"' . ($ayar['cek_oto'] === '1' ? ' checked' : '') . '> <b>SEBO çekleri bizim Çek ekranında açılsın</b> <small class="muted">(giriş, çıkış, ciro ve iptal SEBO\'dan bize gelir; SEBO\'ya yazma açıksa bizde girilen çek, ciro ve iptal de SEBO\'ya gider)</small></label>'
             . '<label>Çeklerin cariye işleneceği ilk tarih <input type="date" name="cek_bas" value="' . h($ayar['cek_bas']) . '"> <small class="muted">Daha eski çekler de listeye alınır ama cariye yazılmaz (bakiyede zaten vardır).</small></label>';

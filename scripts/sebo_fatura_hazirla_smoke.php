@@ -223,6 +223,48 @@ ok('maliyet fiyatlarını yeniden öner: elle maliyet fiyatları öneriye döner
     && (float)$mx['A|6|6']['fiyat'] === 12.0 && $mx['A|6|6']['fiyat_kaynak'] === 'son' && (float)$mx['C|5|42']['fiyat'] === 0.0
     && (float)$t['satirlar'][1]['fiyat'] === 1.25 && (float)$t['satirlar'][0]['fire'] === 100.0);
 
+echo "\n=== 3b. SEBO'ya gönder / iptal (kuyruk) ===\n";
+require_once $ROOT . '/config/sebo_fatura_yaz.php';
+$db->exec('UPDATE sebo_yukleme_fisleri SET sube_ref = 1 WHERE sebo_ref = 508');
+$sql("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil, created_at) VALUES ('kullanici', 'SEBOKUL1', 'users', 1, 1, ?)", [$simdi]);
+$r = $uc(['islem' => 'sebo_gonder', 'id' => (string)$tid]);
+ok('ayar kapalıyken gönderilmez (varsayılan kapalı)', ($r['flash']['type'] ?? '') === 'error' && str_contains((string)$r['flash']['msg'], 'kapalı') && (int)$tek('SELECT COUNT(*) FROM sebo_duzeltmeler') === 0, json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
+foreach (['ihracat_fatura_oto' => '1', 'duzeltme_acik' => '1', 'hedef_db' => 'DENEME.FDB'] as $k => $v) $sql('INSERT OR REPLACE INTO sebo_gonderim_ayar (anahtar, deger) VALUES (?, ?)', [$k, $v]);
+$r = $sayfa(['get' => ['taslak' => (string)$tid]]);
+ok('taslakta "SEBO\'ya gönder" düğmesi', str_contains($r['govde'], 'value="sebo_gonder"'), (string)$r['hata']);
+$r = $uc(['islem' => 'sebo_gonder', 'id' => (string)$tid]);
+$q = $sql("SELECT * FROM sebo_duzeltmeler WHERE modul = 'ihracat_fatura'")->fetchAll(PDO::FETCH_ASSOC);
+$y = json_decode((string)($q[0]['gonderim_yuku'] ?? ''), true) ?: [];
+ok('gönder: kuyrukta tek iş, taslak "gidiyor"', ($r['flash']['type'] ?? '') === 'success' && count($q) === 1 && (int)$q[0]['hedef_ref'] === -$tid && $tek('SELECT durum FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'gidiyor',
+    json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
+ok('yük: iki satır, palet listesi "tanım;palet", maliyet satırları, şube ve yükleme', count($y['satirlar'] ?? []) === 2 && $y['satirlar'][0]['palet_refleri'] === '2;4' && count($y['maliyet']) === 7
+    && $y['fis']['sube_ref'] === 1 && $y['fis']['yukleme_ref'] === 508 && $y['user_name'] === 'SEBOKUL1', json_encode($y['satirlar'] ?? null));
+$r = $uc(['islem' => 'sil', 'id' => (string)$tid]);
+ok('gönderilen taslak silinemez / yeniden gönderilemez', ($r['flash']['type'] ?? '') === 'error' && ($uc(['islem' => 'sebo_gonder', 'id' => (string)$tid])['flash']['type'] ?? '') === 'error');
+$sql("UPDATE sebo_duzeltmeler SET durum = 'gonderim_hatasi', son_mesaj = 'deneme' WHERE id = ?", [$q[0]['id']]);
+$sql('UPDATE sebo_sync_jobs SET durum = ? WHERE id = ?', [SeboIsDurumu::IPTAL, $q[0]['son_is_id']]);
+sfy_sonuc($db, (int)$q[0]['id']);
+ok('yazılamazsa taslak yeniden düzenlenebilir', $tek('SELECT durum FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'taslak');
+$uc(['islem' => 'sebo_gonder', 'id' => (string)$tid]);
+$g = $sql("SELECT * FROM sebo_duzeltmeler WHERE modul = 'ihracat_fatura' ORDER BY id DESC LIMIT 1")->fetchAll(PDO::FETCH_ASSOC)[0];
+$sql("UPDATE sebo_duzeltmeler SET durum = 'gonderim_hatasi' WHERE id = ?", [$g['id']]);
+$sql("UPDATE sebo_sync_jobs SET durum = ? WHERE id = ?", [SeboIsDurumu::TEKRAR_DENE, $g['son_is_id']]);
+sfy_sonuc($db, (int)$g['id']);
+ok('yeniden denenecek hata: taslak "gidiyor" kalır (düzenlenemez)', $tek('SELECT durum FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'gidiyor');
+$sql("UPDATE sebo_duzeltmeler SET durum = 'esitlendi', sebo_ref = 600 WHERE id = ?", [$g['id']]);
+sfy_sonuc($db, (int)$g['id']);
+ok('yazıldı: taslak "gonderildi"; düzeltme taslağı sanılmaz (sebo_ref boş)', $tek('SELECT durum FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'gonderildi' && !(int)$tek('SELECT sebo_ref FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]));
+$r = $uc(['islem' => 'sebo_iptal', 'fatura_ref' => '600']);
+$q = $sql("SELECT * FROM sebo_duzeltmeler WHERE modul = 'ihracat_fatura' AND hedef_ref = 600")->fetchAll(PDO::FETCH_ASSOC);
+ok('iptal: kuyrukta iptal işi', ($r['flash']['type'] ?? '') === 'success' && count($q) === 1 && (json_decode((string)$q[0]['gonderim_yuku'], true)['islem'] ?? '') === 'iptal', json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
+ok('bekleyen iptal varken ikinci iptal kuyruğa girmez', ($uc(['islem' => 'sebo_iptal', 'fatura_ref' => '600'])['flash']['type'] ?? '') === 'error');
+$sql("UPDATE sebo_duzeltmeler SET durum = 'esitlendi' WHERE hedef_ref = 600", []);
+sfy_sonuc($db, (int)$q[0]['id']);
+ok('iptal yazılınca gönderilen taslak yeniden düzenlenebilir', $tek('SELECT durum FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'taslak');
+$sql("DELETE FROM sebo_duzeltmeler", []);
+$sql("DELETE FROM sebo_sync_jobs", []);
+$sql("UPDATE sebo_gonderim_ayar SET deger = '0' WHERE anahtar = 'ihracat_fatura_oto'", []);
+
 echo "\n=== 4. Ekran ===\n";
 $r = $sayfa(['get' => ['sekme' => 'taslaklar']]);
 ok('Taslaklar sekmesi: taslak satırı, net kg tam sayı, döviz + maliyet + kâr', $r['hata'] === null && str_contains($r['govde'], 'ihracat_maliyet.php?taslak=' . $tid) && str_contains($r['govde'], 'AY-508')

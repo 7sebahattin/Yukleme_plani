@@ -20,6 +20,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_kopru_core.php';
 require_once __DIR__ . '/config/ihracat_maliyet_core.php';
+require_once __DIR__ . '/config/sebo_fatura_yaz.php';
 $auth_user = require_login();
 if (!im_can()) { forbidden(); }
 header('Cache-Control: no-store');
@@ -31,6 +32,7 @@ $taslakCan = sfh_can() && $faturaHazir && sfh_hazir($pdo);   // taslak tablolar�
 $maliyetCan = im_maliyet_can();
 $seboMaliyetCan = sebo_fatura_maliyet_can();
 $createCan = $taslakCan && sfh_islem_can('create');
+$seboYazCan = $taslakCan && sfy_can() && $faturaCan && $seboMaliyetCan && sfy_acik($pdo);
 $editCan = $taslakCan && sfh_islem_can('edit');
 $deleteCan = $taslakCan && sfh_islem_can('delete');
 $csrf = '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">';
@@ -108,13 +110,20 @@ if ($ref > 0) {
             . '<input type="hidden" name="islem" value="duzelt"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
             . '<button type="submit" class="btn btn-sm btn-primary">Düzenle</button></form>';
     }
+    $sdurum = $taslakCan ? sfy_durumu($pdo, $ref) : null;
+    if ($seboYazCan && $etkin && sfh_islem_can('delete') && !($sdurum['bekliyor'] ?? false)) {
+        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form" data-onay="Bu fatura SEBO\'da İPTAL edilecek; satırları ve maliyet dökümü SEBO\'da silinir. Devam edilsin mi?">' . $csrf
+            . '<input type="hidden" name="islem" value="sebo_iptal"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
+            . '<button type="submit" class="btn btn-sm btn-danger">SEBO\'da iptal et</button></form>';
+    }
     echo '<div class="card im-ust"><div class="im-ust-sol"><h1>' . h($cariAd)
         . ((int)$b['iptal'] === 1 ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . ((int)$b['silindi'] === 1 ? ' <span class="sebo-rozet sebo-gecikmeli">SEBO\'da silindi</span>' : '') . '</h1>'
         . '<p class="muted">Belge No ' . h((string)($b['belge_no'] ?? '')) . ' · Ref ' . (int)$b['sebo_ref'] . ' · ' . h(trim((string)$b['user_act']) !== '' ? trim((string)$b['user_act']) : 'İşlem')
         . ' ' . h((string)$b['user_name']) . ' ' . h($tarihSaat($b['user_time'])) . '</p>'
         . ($yuk ? '<p>' . implode(' · ', array_map(static fn(int $r): string => $ykBagla($r, 'Araç yüklemesini aç →'), $yuk)) . '</p>' : '') . '</div>'
         . '<div class="im-dugmeler">' . $dugmeler . '</div></div>';
-    if ($duzId !== null) echo '<div class="card sebo-uyari">Bu faturanın bizde bir düzeltme taslağı var. Düzeltmeler SEBO\'ya yazma yolu açılınca gönderilecek; o zamana dek SEBO\'daki fatura aşağıdaki gibidir.</div>';
+    if ($sdurum !== null) echo '<div class="card sebo-uyari" role="status">' . h($sdurum['metin']) . '</div>';
+    if ($duzId !== null) echo '<div class="card sebo-uyari">Bu faturanın bizde bir düzeltme taslağı var. Düzeltme SEBO\'ya henüz gönderilemiyor; o zamana dek SEBO\'daki fatura aşağıdaki gibidir.</div>';
 
     echo '<div class="im-yerlesim"><div class="im-ana">';
     // Genel / Belge / Sevk
@@ -301,13 +310,19 @@ if ($taslakId > 0) {
         $dugmeler .= $islemForm('yenile', 'Yüklemeden yeniden hesapla', 'Miktarlar SEBO araç yüklemesinden ve reçetelerden yeniden hesaplanacak; fire ve fiyatlar korunur. Kaydedilmemiş değişiklikler kaybolur. Devam edilsin mi?');
         $dugmeler .= $islemForm('fiyat_oner', 'Maliyet fiyatlarını yeniden öner', 'Tüm maliyet fiyatları SEBO\'nun güncel önerisine dönecek (elle girdikleriniz dahil). Satış fiyatı ve fire korunur. Devam edilsin mi?');
     }
-    if ($deleteCan && $b['durum'] === 'taslak') $dugmeler .= $islemForm('sil', 'Taslağı sil', 'Taslak kalıcı olarak silinecek. Emin misiniz?', 'btn btn-sm btn-danger');
+    if ($deleteCan && ($b['durum'] === 'taslak' || ($b['durum'] === 'gonderildi' && $yd['fatura_ref'] === null))) $dugmeler .= $islemForm('sil', 'Taslağı sil', 'Taslak kalıcı olarak silinecek. Emin misiniz?', 'btn btn-sm btn-danger');
+    $sdurum = sfy_durumu($pdo, -$taslakId);
+    if ($b['durum'] === 'gidiyor') { sfy_toparla($pdo, $taslakId); $b = sfh_taslak_getir($pdo, $taslakId)['taslak']; }
+    if ($seboYazCan && !$duzeltme && $b['durum'] === 'taslak' && !$yd['yok'] && sfh_islem_can('create')) {
+        $dugmeler .= $islemForm('sebo_gonder', 'SEBO\'ya gönder', 'Taslağın KAYDEDİLMİŞ hâli SEBO\'da yeni ihracat faturası olarak açılacak (KDV %' . sfy_kdv_orani($pdo, $b) . '). Devam edilsin mi?');
+    }
     if ($duzenlenir) $dugmeler .= '<button type="submit" form="sfhForm" class="btn btn-sm btn-primary">Kaydet</button>';
     echo '<div class="card im-ust"><div class="im-ust-sol"><h1>' . h($cariAd) . ' <span class="sebo-rozet sfh-elle">' . ($duzeltme ? 'Düzeltme taslağı' : 'Taslak') . '</span></h1>'
         . '<p class="muted">Taslak #' . $taslakId . ' · Araç yüklemesi ' . $ykBagla((int)$b['yukleme_ref'], $ykBaslik) . ' · Hazırlandı ' . h($tarihSaat((string)$b['created_at']))
         . ($b['updated_at'] ? ' · Son düzeltme ' . h($tarihSaat((string)$b['updated_at'])) : '') . '</p>'
-        . '<p class="muted">Kayıt bizde taslak olarak durur; SEBO\'ya yazma yolu açılınca gönderilir.</p></div><div class="im-dugmeler">' . $dugmeler . '</div></div>';
+        . '<p class="muted">' . ($b['durum'] === 'gonderildi' ? 'Bu taslaktan SEBO\'da fatura açıldı.' : ($seboYazCan && !$duzeltme ? 'Kayıt bizde taslak olarak durur; kaydedip “SEBO\'ya gönder” deyince SEBO\'da fatura açılır.' : 'Kayıt bizde taslak olarak durur; SEBO\'ya gönderilmez.')) . '</p></div><div class="im-dugmeler">' . $dugmeler . '</div></div>';
 
+    if ($sdurum !== null) echo '<div class="card sebo-uyari" role="status">' . h($sdurum['metin']) . '</div>';
     if ($yd['yok']) {
         echo '<div class="card sebo-uyari"><b>Araç yüklemesi SEBO\'da silinmiş ya da iptal edilmiş.</b> Bu taslak artık bir yüklemeye dayanmıyor; silebilirsiniz.</div>';
     } elseif ($yd['degisti'] && !$duzeltme) {
