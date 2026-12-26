@@ -27,7 +27,7 @@ const SFH_SAYFA = 'sebo_fatura_hazirla';
 const SFH_AUDIT = 'sebo_fatura_hazirla';
 // E (özel maliyet) yalnız SEBO faturasından açılan düzeltme taslağında gelir (yüklemeden hesaplanan taslakta yoktur).
 const SFH_GRUPLAR = ['A' => 'Ürün', 'B' => 'Ambalaj', 'C' => 'Palet', 'D' => 'Ortak maliyet', 'E' => 'Özel maliyet'];
-const SFH_KAYNAKLAR = ['sebo' => 'SEBO hesabı', 'son' => 'son fatura', 'elle' => 'elle', 'yok' => 'fiyat yok'];
+const SFH_KAYNAKLAR = ['sebo' => 'Hesaplanan fiyat', 'son' => 'son fatura', 'elle' => 'elle', 'yok' => 'fiyat yok'];
 const SFH_SINIR = ['satir_azami' => 200, 'maliyet_azami' => 2000, 'sayi_azami' => 1.0e12];
 const SFH_ACIKLAMA_SINIR = 100;
 

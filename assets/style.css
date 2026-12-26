@@ -8748,6 +8748,10 @@ html[data-theme="dark"] .bkh-tablo .bkh-eksik { color: #fbbf24; }
 /* v701: SEBO araç yüklemesi Kayıt Düzenle — SEBO alanları (salt okunur ya da yazılabilir) */
 .ypsf-baslik .grid label > .arama-secim { margin-top: 4px; }
 .ypsf-baslik .grid input[readonly], .ypsf-baslik .grid textarea[readonly] { background: var(--surface-2); color: var(--text); border-color: var(--border); box-shadow: none; cursor: default; resize: none; }
+.im-ftr-satir { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.im-ftr-satir > input { flex: 1 1 auto; min-width: 0; margin-top: 0; }
+.im-ftr-bag { flex: none; font-size: .82rem; font-weight: 600; white-space: nowrap; color: var(--primary); text-decoration: none; }
+.im-ftr-bag:hover { text-decoration: underline; }
 
 /* v710: Cari / Stok kartı ayrıntısında SEBO durum satırı (config/sebo_kart_yaz.php) */
 .sebo-kart-durum { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-size: .9rem; overflow-wrap: anywhere; }

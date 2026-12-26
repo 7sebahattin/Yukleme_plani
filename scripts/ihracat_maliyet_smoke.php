@@ -306,6 +306,81 @@ ok('yalnız taslak yetkisi: Düzenle ucu SEBO faturası Gör ister (KAPALI)', $y
 ok('yalnız taslak yetkisi: fatura ekranı KAPALI, taslak sekmesi açık', $yasak($sayfa(['admin' => false, 'perms' => $tOkur, 'get' => ['ref' => '803']]))
     && str_contains($sayfa(['admin' => false, 'perms' => $tOkur, 'get' => ['sekme' => 'taslaklar']])['govde'], 'ihracat_maliyet.php?taslak=' . $tid));
 
+echo "\n=== 5b. Aşama 4: Bağlantılar, baskı ve yazılar ===\n";
+// A4.1: Fatura Ref bağlantısı yetkiliye çıkar, yetkisize düz yazı kalır (Araç Yükleme Fişleri detay)
+$db->exec("UPDATE sebo_yukleme_fisleri SET ftr_ref = 800 WHERE sebo_ref = 700");
+$rYkYetkili = cari_t_istek(['dosya' => 'sebo_yukleme_fisleri.php', 'get' => ['ref' => '700'], 'admin' => false, 'perms' => ['muhasebe.sebo_yukleme_fisleri.read', 'muhasebe.sebo_ihracat_faturalari.read']]);
+$rYkYetkisiz = cari_t_istek(['dosya' => 'sebo_yukleme_fisleri.php', 'get' => ['ref' => '700'], 'admin' => false, 'perms' => ['muhasebe.sebo_yukleme_fisleri.read']]);
+ok('A4.1 Araç Yükleme Fişleri detay: Fatura Ref bağlantısı yetkiliye çıkar, yetkisize düz yazı kalır',
+    str_contains($rYkYetkili['govde'], 'href="ihracat_maliyet.php?ref=800"')
+    && !str_contains($rYkYetkisiz['govde'], 'href="ihracat_maliyet.php?ref=800"'),
+    (string)$rYkYetkili['hata']);
+
+// A4.2: İki yüklemeli faturada (ref=801: 700 ve 701) iki araç bağlantısı belge no + plaka ile ve Partiler ikisinden de gelir
+$db->exec("UPDATE sebo_yukleme_fisleri SET belge_no = 7000, plaka = '34 AAA 700' WHERE sebo_ref = 700");
+$db->exec("UPDATE sebo_yukleme_fisleri SET belge_no = 7001, plaka = '34 BBB 701' WHERE sebo_ref = 701");
+$db->prepare("INSERT OR REPLACE INTO sebo_palet_fisleri (sebo_ref, tarih, belge_no, parti_no, cari_ref, iptal, silindi, ozet_hash, tam_kimlik, ilk_gorulme, son_gorulme, degisme)
+    VALUES (?, ?, ?, ?, 90, 0, 0, 'p', '', ?, ?, ?)")
+    ->execute([9700, $bugun, 9700, 'PRT-700', $simdi, $simdi, $simdi]);
+$db->prepare("INSERT OR REPLACE INTO sebo_palet_fisleri (sebo_ref, tarih, belge_no, parti_no, cari_ref, iptal, silindi, ozet_hash, tam_kimlik, ilk_gorulme, son_gorulme, degisme)
+    VALUES (?, ?, ?, ?, 90, 0, 0, 'p', '', ?, ?, ?)")
+    ->execute([9701, $bugun, 9701, 'PRT-701', $simdi, $simdi, $simdi]);
+$db->prepare("INSERT OR REPLACE INTO sebo_yukleme_detaylari (sebo_ref, belge_ref, satir_no, stok_ref, ambalaj_ref, palet_ref, adet, darali, dara, safi, paletfisi_ref)
+    VALUES (70011, 700, 1, 5, 7, 1, 100, 1050, 50, 1000, 9700), (70111, 701, 1, 5, 7, 1, 100, 1050, 50, 1000, 9701)")->execute();
+$r801 = $sayfa(['get' => ['ref' => '801']]);
+ok('A4.2 iki yüklemeli fatura (801): iki araç bağlantısı belge no + plaka ile ve Partiler iki yüklemeden de gelir',
+    str_contains($r801['govde'], 'Araç yüklemesi 7000 · 34 AAA 700')
+    && str_contains($r801['govde'], 'Araç yüklemesi 7001 · 34 BBB 701')
+    && str_contains($r801['govde'], 'PRT-700') && str_contains($r801['govde'], 'PRT-701')
+    && str_contains($r801['govde'], '<th>Yükleme</th>')
+    && str_contains($r801['govde'], 'data-im-geri="liste"'), (string)$r801['hata']);
+
+// A4.4: Yazdırma sayfası (ihracat_maliyet_yazdir.php) — yetki, ?maliyet=1 sızıntısız, TASLAK, girişsiz engel
+$yazdir = static fn(array $ek = []): array => cari_t_istek($ek + ['dosya' => 'ihracat_maliyet_yazdir.php']);
+$rPrYetkisizMal = $yazdir(['admin' => false, 'perms' => $okur, 'get' => ['ref' => '803', 'maliyet' => '1']]);
+ok('A4.4 yazdırma: maliyet yetkisi olmayan ?maliyet=1 yazsa bile maliyet dökümü ve K/Z görmez',
+    $rPrYetkisizMal['kod'] === 200 && str_contains($rPrYetkisizMal['govde'], 'IF-803')
+    && !str_contains($rPrYetkisizMal['govde'], 'id="im-pr-maliyet"')
+    && !str_contains($rPrYetkisizMal['govde'], '49.400,00')
+    && !str_contains($rPrYetkisizMal['govde'], '14.600,00')
+    && !str_contains($rPrYetkisizMal['govde'], 'Fatura + maliyet dökümü'), (string)$rPrYetkisizMal['hata']);
+$rPrFatura = $yazdir(['get' => ['ref' => '803']]);
+$rPrMal = $yazdir(['get' => ['ref' => '803', 'maliyet' => '1']]);
+$rPrTaslak = $yazdir(['get' => ['taslak' => (string)$tid]]);
+ok('A4.4 yazdırma: Fatura modunda maliyet yok, ?maliyet=1 modunda maliyet + K/Z var, taslakta TASLAK damgası var, "eksik" kutusu yok',
+    $rPrFatura['kod'] === 200 && !str_contains($rPrFatura['govde'], 'id="im-pr-maliyet"') && !str_contains($rPrFatura['govde'], 'im-eksik')
+    && $rPrMal['kod'] === 200 && str_contains($rPrMal['govde'], 'id="im-pr-maliyet"') && str_contains($rPrMal['govde'], '49.400,00')
+    && $rPrTaslak['kod'] === 200 && str_contains($rPrTaslak['govde'], '>TASLAK<'));
+ok('A4.4 yazdırma: izinsiz kullanıcı 403 alır ve sayfa require_login() ile korunur',
+    $yasak($yazdir(['admin' => false, 'perms' => ['records.read'], 'get' => ['ref' => '803']]))
+    && str_contains((string)file_get_contents($ROOT . '/ihracat_maliyet_yazdir.php'), '$auth_user = require_login();'));
+
+// A4.4 damgalar: iptal=1 (802) → İPTAL, silindi=1 (805) → SİLİNDİ, geçerli (803) → damga yok (iki çıktıda da)
+$rPr802F = $yazdir(['get' => ['ref' => '802']]);
+$rPr802M = $yazdir(['get' => ['ref' => '802', 'maliyet' => '1']]);
+$db->prepare("INSERT OR REPLACE INTO sebo_ihracat_faturalari (sebo_ref, tarih, belge_no, cari_ref, dov_ref, dov_kodu, dov_kuru, tutar, maliyet_tutar, kdv_orani, kdv_tutari, safi, net, iptal, silindi, ozet_hash, tam_kimlik, ilk_gorulme, son_gorulme, degisme)
+    VALUES (805, ?, 'IF-805', 90, 2, 'USD', 40, 1000, 5000, 0, 0, 1000, 1000, 0, 1, 'x', '', ?, ?, ?)")->execute([$bugun, $simdi, $simdi, $simdi]);
+$rPr805F = $yazdir(['get' => ['ref' => '805']]);
+$rPr805M = $yazdir(['get' => ['ref' => '805', 'maliyet' => '1']]);
+ok('A4.4 yazdırma damgaları: iptal 802 iki çıktıda İPTAL, silinmiş 805 iki çıktıda SİLİNDİ, geçerli 803 damgasız',
+    $rPr802F['kod'] === 200 && str_contains($rPr802F['govde'], '>İPTAL<') && !str_contains($rPr802F['govde'], '>SİLİNDİ<')
+    && $rPr802M['kod'] === 200 && str_contains($rPr802M['govde'], '>İPTAL<') && !str_contains($rPr802M['govde'], '>SİLİNDİ<')
+    && $rPr805F['kod'] === 200 && str_contains($rPr805F['govde'], '>SİLİNDİ<') && !str_contains($rPr805F['govde'], '>İPTAL<')
+    && $rPr805M['kod'] === 200 && str_contains($rPr805M['govde'], '>SİLİNDİ<') && !str_contains($rPr805M['govde'], '>İPTAL<')
+    && !str_contains($rPrFatura['govde'], '>İPTAL<') && !str_contains($rPrFatura['govde'], '>SİLİNDİ<') && !str_contains($rPrFatura['govde'], '>TASLAK<')
+    && !str_contains($rPrMal['govde'], '>İPTAL<') && !str_contains($rPrMal['govde'], '>SİLİNDİ<') && !str_contains($rPrMal['govde'], '>TASLAK<'));
+
+// A4.5: "SEBO" yazıları temizliği
+$r803A45 = $sayfa(['get' => ['ref' => '803']]);
+$rTasA45 = $sayfa(['get' => ['taslak' => (string)$tid]]);
+$imKaynak = (string)file_get_contents($ROOT . '/ihracat_maliyet.php');
+ok('A4.5 yazılar: "Toplamlar tutarlı", "Hesaplanan fiyat", "Kesilmiş fatura" görünür, eski SEBO ifadeleri kalktı',
+    str_contains($imKaynak, 'Toplamlar tutarlı.')
+    && !str_contains($imKaynak, 'SEBO toplam kuralları')
+    && !str_contains($r803A45['govde'], 'SEBO toplam kuralları')
+    && str_contains($rTasA45['govde'], 'Hesaplanan fiyat') && !str_contains($rTasA45['govde'], 'SEBO hesabı')
+    && str_contains($rTasA45['govde'], 'Kesilmiş fatura') && !str_contains($rTasA45['govde'], 'SEBO\'daki fatura'));
+
 echo "\n=== 6. Yönlendirme ===\n";
 $r = cari_t_istek(['dosya' => 'sebo_ihracat_faturalari.php', 'get' => ['ref' => '800']]);
 ok('eski SEBO İhracat Faturaları ?ref=800 → ihracat_maliyet.php?ref=800 (302)', $r['kod'] === 302 && in_array('Location: ihracat_maliyet.php?ref=800', $r['basliklar'], true), json_encode($r['basliklar']));

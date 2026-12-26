@@ -202,6 +202,12 @@ $rec_colspan = count($REC_KOLONLAR) + 1;
 $_pg_url = static fn(int $p): string => 'records.php?' . http_build_query(array_filter(['baslangic' => $f_baslangic, 'sayfa' => $p > 1 ? (string)$p : ''], static fn($v) => $v !== ''));
 
 // v707: satırlar önce üretilir; ?canli=<iz> isteği burada yanıtlanıp biter (assets/canli-liste.js)
+require_once __DIR__ . '/config/ihracat_maliyet_core.php';
+$_recFaturaCan = im_fatura_can();
+$_recTaslakCan = sfh_can();
+$_recTaslakMap = $_recTaslakCan
+    ? im_yukleme_taslak_haritasi(db(), array_map(static fn(array $s): int => $s['tur'] === 'S' ? (int)($s['v']['sebo_ref'] ?? 0) : 0, $rec_satirlar))
+    : [];
 ob_start(); ?>
             <?php foreach ($rec_satirlar as $s): ?>
                 <tr class="rec-main-row<?= $s['tur'] === 'S' ? ' rec-sebo-row' : '' ?>" data-record-id="<?= h($s['anahtar']) ?>"<?= $s['href'] !== '' ? ' data-href="' . h($s['href']) . '"' : '' ?><?= $s['duzelt'] !== '' ? ' data-duzelt="' . h($s['duzelt']) . '"' : '' ?> data-tur="<?= $s['tur'] ?>">
@@ -211,6 +217,14 @@ ob_start(); ?>
                     <td class="pf-cell" data-col="sebo" data-value="<?= h($_km) ?>"><span class="sebo-rozet<?= $_ks !== '' ? ' ' . $_ks : '' ?>" title="<?= h($_kb) ?>"><?= h($_km) ?></span></td>
                         <?php elseif ($ck === 'belge_no' && $s['href'] !== '' && ($_t = ypl_hucre_metin($s, $ck)) !== ''): /* v681: Belge No'ya tek tık Kayıt Görünümü'nü açar (boş Belge No düz hücre; satıra çift tık yine açar) */ ?>
                     <td class="pf-cell" data-col="belge_no" data-value="<?= h($_t) ?>"><a class="rec-ac" href="<?= h($s['href']) ?>" title="Kayıt görünümünde aç"><?= h($_t) ?></a></td>
+                        <?php elseif ($ck === 'ftr_ref'): $_t = ypl_hucre_metin($s, $ck); $_tid = ($s['tur'] === 'S' && $_t === '') ? ($_recTaslakMap[(int)($s['v']['sebo_ref'] ?? 0)] ?? 0) : 0; ?>
+                            <?php if ($_t !== '' && ctype_digit($_t) && $_recFaturaCan): ?>
+                    <td class="pf-cell" data-col="ftr_ref" data-value="<?= h($_t) ?>"><a class="rec-ac" href="ihracat_maliyet.php?ref=<?= (int)$_t ?>" title="İhracat faturasını aç"><?= h($_t) ?></a></td>
+                            <?php elseif ($_tid > 0 && $_recTaslakCan): ?>
+                    <td class="pf-cell" data-col="ftr_ref" data-value="Taslak #<?= $_tid ?>"><a class="rec-ac" href="ihracat_maliyet.php?taslak=<?= $_tid ?>" title="Fatura taslağını aç">Taslak #<?= $_tid ?></a></td>
+                            <?php else: ?>
+                    <td class="pf-cell" data-col="ftr_ref" data-value="<?= h($_t) ?>"><?= h($_t) ?></td>
+                            <?php endif; ?>
                         <?php else: $_t = ypl_hucre_metin($s, $ck); ?>
                     <td class="pf-cell<?= $num ? ' pf-num' : '' ?>" data-col="<?= $ck ?>" data-value="<?= h($num ? (string)$s['v'][$ck] : $_t) ?>"><?= h($_t) ?></td>
                     <?php endif; endforeach; ?>

@@ -256,8 +256,8 @@ $r = $uc($post + ['damga' => $damga()]);
 ok('kaydet: kimlikler sabit kalır (ikinci kayıt aynı formla çalışır)', ($r['flash']['type'] ?? '') === 'success', (string)($r['flash']['msg'] ?? ''));
 ok('yükleme değişti algılanır', sfh_taslak_yukleme_durumu($db, sfh_taslak_getir($db, $tid)['taslak'])['degisti'] === true);
 $r = $sayfa(['get' => ['taslak' => (string)$tid]]);
-ok('editör: "Araç yüklemesi SEBO\'da değişti" uyarısı + A3.3–A3.6 ekran elemanları',
-    str_contains($r['govde'], 'Araç yüklemesi SEBO\'da değişti')
+ok('editör: "Araç yüklemesi değişti" uyarısı + A3.3–A3.6 ekran elemanları',
+    str_contains($r['govde'], 'Araç yüklemesi değişti')
     && str_contains($r['govde'], 'id="imTaslakBar"')
     && !str_contains($r['govde'], 'class="im-kaydet"')
     && str_contains($r['govde'], 'araç yüklemesinden gelir')
@@ -374,15 +374,15 @@ ok('Yüklemeler: başlangıç tarihi geriye alınınca eski yükleme de görün�
 $r = $sayfa(['get' => ['taslak' => (string)$tid]]);
 ok('editör: özet, satırlar, A/B/C/D dökümü, kaynak rozetleri, kart adları, düğmeler', $r['hata'] === null && str_contains($r['govde'], 'id="sfhOzet"') && str_contains($r['govde'], '>Satırlar ')
     && str_contains($r['govde'], 'A · Ürün') && str_contains($r['govde'], 'D · Ortak maliyet') && str_contains($r['govde'], 'GÜMRÜK') && str_contains($r['govde'], 'kg başı (toplam net KG)')
-    && str_contains($r['govde'], 'SEBO hesabı') && str_contains($r['govde'], 'son fatura') && str_contains($r['govde'], 'PLASTİK KASA 30X50') && str_contains($r['govde'], '100X120 PALET')
+    && str_contains($r['govde'], 'Hesaplanan fiyat') && str_contains($r['govde'], 'son fatura') && str_contains($r['govde'], 'PLASTİK KASA 30X50') && str_contains($r['govde'], '100X120 PALET')
     && str_contains($r['govde'], 'Yüklemeden yeniden hesapla') && str_contains($r['govde'], 'Taslağı sil') && str_contains($r['govde'], 'data-onay=')
     && str_contains($r['govde'], 'assets/sebo_fatura_hazirla.js') && !str_contains($r['govde'], 'SEBO\'da kesildi'), (string)$r['hata']);
-// SEBO'da faturası kesildi → karşılaştırma
+// Faturası kesildi → karşılaştırma
 $f->execute([602, $bugun, 'IF-602', 2625, 99999, $simdi, $simdi, $simdi]);
 $fd->execute([6021, 602, 5, 7, 1.1, 2625, 508]);
 $fm->execute([6201, 602, 'A', 5, 5, 5, 1800, 10, 18000]);
 $r = $sayfa(['get' => ['taslak' => (string)$tid]]);
-ok('SEBO\'da faturası kesildi: karşılaştırma kartı (satış aynı, grup farkları), fatura bağlantısı', str_contains($r['govde'], 'Bu yüklemenin faturası SEBO\'da kesildi')
+ok('Faturası kesildi: karşılaştırma kartı (satış aynı, grup farkları), fatura bağlantısı', str_contains($r['govde'], 'Bu yüklemenin faturası kesildi')
     && str_contains($r['govde'], 'IF-602') && str_contains($r['govde'], '>aynı<') && str_contains($r['govde'], 'ihracat_maliyet.php?ref=602'), (string)$r['hata']);
 $r = $uc(['islem' => 'sil', 'id' => (string)$tid]);
 ok('sil: taslak + satırlar + maliyet satırları silinir; audit', ($r['flash']['type'] ?? '') === 'success' && $tek('SELECT COUNT(*) FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) == 0
