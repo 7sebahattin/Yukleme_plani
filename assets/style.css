@@ -2803,6 +2803,7 @@ dialog.pm-dialog:not([open]) { display: none; }
     gap: 4px !important;
 }
 .grup-ozel-lbl input[type=checkbox] {
+    font-size: 16px;   /* mobilde form girdileri 16px kuralı */
     width: auto !important;
     flex: none !important;
     cursor: pointer;
