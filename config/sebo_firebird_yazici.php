@@ -187,6 +187,15 @@ const SEBO_YAZMA_SQL = [
     'cd_kilitle'        => 'SELECT REF, TARIH, BELGE_NO, ACIKLAMA, BORC, ALACAK, TERS_REF, MH_FIS_REF, SUBE_REF, USER_ACT FROM CARIDEKONT WHERE REF = ? WITH LOCK',
     'cd_satirlar'       => 'SELECT REF, SATIR_NO, CARI_REF, BORC, ALACAK, ACIKLAMA, EVRAK_NO FROM CARIDEKONTDETAY WHERE BELGE_REF = ? ORDER BY SATIR_NO, REF WITH LOCK',
     'cd_iptal'          => 'UPDATE CARIDEKONT SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    // --- Çek dekontu (SeboCekYazici; ajan 1.25.0). İlk hareket satırını ve CARIHAREKET'i SEBO tetikleyicileri yazar.
+    'ck_ref_ayir'       => 'SELECT GEN_ID(GEN_CEKDEKONT, 1) AS R FROM RDB$DATABASE',
+    'ck_ekle'           => 'INSERT INTO CEKDEKONT (REF, TARIH, BELGE_NO, BELGE_TIPI, CARI_REF, GIREN, CIKAN, BANKA_REF, VADE, EVRAK_NO, SUBE_REF, ACIKLAMA, USER_NAME, USER_ACT, USER_TIME, DEVIR, ACIKLAMA2)'
+                         . ' VALUES (?, ?, ?, \'CK\', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 0, \'\')',
+    'ck_kilitle'        => 'SELECT REF, TARIH, BELGE_NO, CARI_REF, GIREN, CIKAN, VADE, EVRAK_NO, SUBE_REF, ACIKLAMA, USER_ACT FROM CEKDEKONT WHERE REF = ? WITH LOCK',
+    'ck_hareketler'     => 'SELECT REF, ISLEM_TIPI, CARI_REF, TARIH, ILKDEKONT, MH_FIS_REF FROM CEKDEKONTDETAY WHERE BELGE_REF = ? ORDER BY REF WITH LOCK',
+    'ck_ciro_ekle'      => 'INSERT INTO CEKDEKONTDETAY (REF, BELGE_REF, TARIH, ISLEM_TIPI, CARI_REF, KASA_REF, TANIM_MH_REF, ILKDEKONT, ACIKLAMA, SUBE_REF, USER_NAME, USER_ACT, USER_TIME)'
+                         . ' VALUES (0, ?, ?, 8, ?, 0, 0, 0, \'\', ?, ?, ?, CURRENT_TIMESTAMP)',
+    'ck_iptal'          => 'UPDATE CEKDEKONT SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     // --- Sayaç (üreteç) denetimi: GEN_ID(..., 0) DEĞER OKUR, artırmaz. Yazmadan önce her üreteç tablosundaki en büyük REF'in
     //     altında mı bakılır (veritabanı SEBO açıkken kopyalanınca üreteç geride kalır → SEBO'nun kendi tetikleyicisi PK hatası verir).
     'sayac_gunce'      => 'SELECT GEN_ID(GEN_GUNCE_ID, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM GUNCE) AS M FROM RDB$DATABASE',
@@ -206,6 +215,8 @@ const SEBO_YAZMA_SQL = [
     'sayac_dovizli'      => 'SELECT GEN_ID(GEN_DOVIZLIFISHAREKET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM DOVIZLIFISHAREKET) AS M FROM RDB$DATABASE',
     'sayac_cd'           => 'SELECT GEN_ID(GEN_CARIDEKONT, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CARIDEKONT) AS M FROM RDB$DATABASE',
     'sayac_cd_dty'       => 'SELECT GEN_ID(GEN_CARIDEKONTDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CARIDEKONTDETAY) AS M FROM RDB$DATABASE',
+    'sayac_ck'           => 'SELECT GEN_ID(GEN_CEKDEKONT, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CEKDEKONT) AS M FROM RDB$DATABASE',
+    'sayac_ck_dty'       => 'SELECT GEN_ID(GEN_CEKDEKONTDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CEKDEKONTDETAY) AS M FROM RDB$DATABASE',
     'sayac_cari_hareket' => 'SELECT GEN_ID(GEN_CARIHAREKET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CARIHAREKET) AS M FROM RDB$DATABASE',
 ];
 
@@ -228,6 +239,8 @@ const SEBO_YAZMA_SAYACLAR = [
     'sayac_dovizli'      => ['GEN_DOVIZLIFISHAREKET', 'DOVIZLIFISHAREKET'],
     'sayac_cd'           => ['GEN_CARIDEKONT', 'CARIDEKONT'],
     'sayac_cd_dty'       => ['GEN_CARIDEKONTDETAY', 'CARIDEKONTDETAY'],
+    'sayac_ck'           => ['GEN_CEKDEKONT', 'CEKDEKONT'],
+    'sayac_ck_dty'       => ['GEN_CEKDEKONTDETAY', 'CEKDEKONTDETAY'],
     'sayac_cari_hareket' => ['GEN_CARIHAREKET', 'CARIHAREKET'],
 ];
 
@@ -1023,6 +1036,77 @@ final class SeboCariDekontYazici extends SeboYaziciTaban
         }
         $rezerv($ref, (int)$b['BELGE_NO']);
         $this->calistir('cd_iptal', [$y['user_name'], 'İptal', $ref]);
+        return [$ref, (int)$b['BELGE_NO']];
+    }
+}
+
+/**
+ * Çek dekontu yazıcısı (CEKDEKONT + CEKDEKONTDETAY; ajan 1.25.0): yeni çek, ciro ve iptal. Tek işlem = tek tx.
+ * Numara CEK_FIS_NO şube sayacındandır. Ciro GERİ ALMA yoktur (satır silmek gerekir; SEBO'dan yapılır).
+ */
+final class SeboCekYazici extends SeboYaziciTaban
+{
+    use SeboCariDovizDenetimi;
+
+    /** @return array{ref:int,belge_no:int} */
+    public function yaz(array $yuk, callable $rezerv): array
+    {
+        $y = sebo_cek_yuk_dogrula($yuk);
+        $pdo = $this->txBaslat();
+        try {
+            $this->sayacDenetle(['sayac_ck', 'sayac_ck_dty', 'sayac_cari_hareket', 'sayac_gunce']);
+            [$ref, $belgeNo] = match ($y['islem']) { 'iptal' => $this->iptal($y, $rezerv), 'ciro' => $this->ciro($y, $rezerv), default => $this->ekle($y, $rezerv) };
+            $fark = sebo_cek_farklar($y, $this->calistir('ck_kilitle', [$ref])[0] ?? [], $this->calistir('ck_hareketler', [$ref]));
+            if ($fark) throw new SeboHata(SeboHata::SEMA, 'Yazılan çek dekontu SEBO\'da farklı okundu (' . implode(', ', $fark) . '); geri alındı.');
+        } catch (Throwable $e) {
+            throw $this->geriAl($e);
+        }
+        $this->txBitir($pdo, $ref, $belgeNo);
+        return ['ref' => $ref, 'belge_no' => $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} */
+    private function ekle(array $y, callable $rezerv): array
+    {
+        $f = $y['fis'];
+        $this->dovizDenetle($f['cari_ref'], 1);
+        $belgeNo = $this->belgeNoAl('CEK_FIS_NO', $f['sube_ref'], 0);
+        $ref = (int)($this->calistir('ck_ref_ayir')[0]['R'] ?? 0);
+        if ($ref <= 0) throw new SeboHata(SeboHata::SEMA, 'GEN_CEKDEKONT üreteci REF vermedi.');
+        $rezerv($ref, $belgeNo);
+        $this->calistir('ck_ekle', [$ref, $f['tarih'], $belgeNo, $f['cari_ref'], $f['giren'], $f['cikan'], $f['vade'], $f['evrak_no'], $f['sube_ref'], $f['aciklama'], $y['user_name'], $y['user_act']]);
+        return [$ref, $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} */
+    private function ciro(array $y, callable $rezerv): array
+    {
+        $ref = $y['hedef_ref'];
+        $b = $this->iptalDenetle($this->calistir('ck_kilitle', [$ref])[0] ?? null, 'Çek dekontu');
+        if (abs((float)$b['GIREN'] - (float)$y['giren']) >= 0.00005 || (float)$b['GIREN'] <= 0) throw new InvalidArgumentException('Çek bu arada SEBO\'da değişti; güncel hâli gelince yeniden deneyin.');
+        foreach ($this->calistir('ck_hareketler', [$ref]) as $h) {
+            if ((int)$h['ILKDEKONT'] !== 1) throw new InvalidArgumentException('Çekte SEBO\'da zaten bir hareket var; ciro yazılmadı.');
+        }
+        $this->dovizDenetle($y['cari_ref'], 1);
+        $rezerv($ref, (int)$b['BELGE_NO']);
+        $this->calistir('ck_ciro_ekle', [$ref, $y['tarih'], $y['cari_ref'], $y['sube_ref'], $y['user_name'], $y['user_act']]);
+        return [$ref, (int)$b['BELGE_NO']];
+    }
+
+    /** @return array{0:int,1:int} */
+    private function iptal(array $y, callable $rezerv): array
+    {
+        $ref = $y['hedef_ref'];
+        $b = $this->iptalDenetle($this->calistir('ck_kilitle', [$ref])[0] ?? null, 'Çek dekontu');
+        foreach ($this->calistir('ck_hareketler', [$ref]) as $h) {
+            if ((int)$h['ILKDEKONT'] !== 1) throw new InvalidArgumentException('Çekte SEBO\'da başka hareket var; önce SEBO\'da geri alın.');
+            if ((int)($h['MH_FIS_REF'] ?? 0) > 0) throw new InvalidArgumentException('Çek SEBO\'da muhasebeleştirilmiş; iptal edilemez.');
+        }
+        if ((int)$b['CARI_REF'] !== $y['cari_ref'] || abs((float)$b['GIREN'] - (float)$y['giren']) >= 0.00005 || abs((float)$b['CIKAN'] - (float)$y['cikan']) >= 0.00005) {
+            throw new InvalidArgumentException('Çek bu arada SEBO\'da değişti; güncel hâli gelince yeniden deneyin.');
+        }
+        $rezerv($ref, (int)$b['BELGE_NO']);
+        $this->calistir('ck_iptal', [$y['user_name'], 'İptal', $ref]);
         return [$ref, (int)$b['BELGE_NO']];
     }
 }

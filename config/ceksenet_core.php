@@ -413,7 +413,7 @@ function ceksenet_kayitlari_kilitle_oku(PDO $pdo, array $ids): array
 }
 
 /** Kayıt aktif depoda görünür mü? (depo boşsa görünür) */
-function ceksenet_gorunur(array $kayit): bool { return depot_visible_to_user((string)($kayit['depo'] ?? '')); }
+function ceksenet_gorunur(array $kayit): bool { return !function_exists('depot_visible_to_user') || depot_visible_to_user((string)($kayit['depo'] ?? '')); }
 
 function ceksenet_depo_damgasi(): string { return function_exists('active_depot') ? (string)(active_depot() ?? '') : ''; }
 
@@ -802,7 +802,7 @@ function ceksenet_mukerrer_bul(PDO $pdo, string $sinif, string $yon, string $ban
  * Bordro doğrulaması (YAZMAZ). Başlık: sinif, yon, cari_id, tarih, aciklama, istek_anahtari. Satırlar paralel dizilerle (ceksenet_satir_topla).
  * @return array{ok:bool,hata?:string,veri?:array,alanlar?:array<string,string>,satir_hatalari?:array<int,array<string,string>>,kod?:string}
  */
-function ceksenet_bordro_dogrula(PDO $pdo, array $g): array
+function ceksenet_bordro_dogrula(PDO $pdo, array $g, bool $bankaZorunlu = true): array
 {
     $h = []; $sh = []; $v = [];
     $sinif = (string)($g['sinif'] ?? '');
@@ -880,7 +880,7 @@ function ceksenet_bordro_dogrula(PDO $pdo, array $g): array
                 }
             }
         }
-        if ($sinif === 'cek' && $karne === null && $banka === '') $e['banka_ad'] = 'Banka adı girin.';
+        if ($bankaZorunlu && $sinif === 'cek' && $karne === null && $banka === '') $e['banka_ad'] = 'Banka adı girin.';
         if ($sinif === 'senet') { $banka = ''; $sube = ''; $hesap = ''; }
         if ($sinif === 'cek') { $r['kefil'] = ''; }
 
@@ -913,17 +913,19 @@ function ceksenet_bordro_dogrula(PDO $pdo, array $g): array
  * Giriş (alınan) / çıkış (verilen) bordrosu. $g: sinif, yon, cari_id, tarih, aciklama?, istek_anahtari? + paralel diziler
  * (seri_no[] banka_ad[] sube[] hesap_no[] borclu[] kefil[] yer_adi[] duzenleme_tarihi[] vade[] tutar[] para_birimi[] karne_id[]; boş satır atılır; en çok CEKSENET_SATIR_MAX).
  * Her satır = kayıt + hareket (giris|cikis) + cari dekontu (alınan: Alacak, verilen: Borç); hepsi TEK transaction (iç hata → CEKSENET_IC_HATA → HEPSİ geri). Ortak bordro_no.
+ * $aktarim: null = olağan bordro. SEBO'dan alınan evrakta ['cari' => false] cari dekontu yazmaz (bakiyede zaten sayılmıştır); banka adı da istenmez (SEBO'da yoktur). POST yolu bu parametreyi VERMEZ.
  * @return array{ok:bool,hata:?string,id:?int,idler?:list<int>,bordro_no?:string,tekrar?:bool,ortalama_vade?:array,toplamlar?:array,uyari?:?string,kod?:string,alanlar?:array,satir_hatalari?:array,sinif?:string,yon?:string}
  */
-function ceksenet_bordro_kaydet(PDO $pdo, array $g, int $uid): array
+function ceksenet_bordro_kaydet(PDO $pdo, array $g, int $uid, ?array $aktarim = null): array
 {
     $ik = trim((string)($g['istek_anahtari'] ?? ''));
     if ($ik !== '' && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $ik) && ($var = ceksenet_istek_bul($pdo, $ik)) !== null) return ceksenet_tekrar_sonucu($pdo, $var);
-    $d = ceksenet_bordro_dogrula($pdo, $g);
+    $d = ceksenet_bordro_dogrula($pdo, $g, $aktarim === null);
     if (!$d['ok']) return ceksenet_hata((string)$d['hata'], ['alanlar' => $d['alanlar'] ?? [], 'satir_hatalari' => $d['satir_hatalari'] ?? []] + (isset($d['kod']) ? ['kod' => $d['kod']] : []));
     $v = $d['veri'];
     $islem = $v['yon'] === 'alinan' ? 'giris' : 'cikis';
     $tn = ceksenet_islemler()[$islem];
+    if (($aktarim['cari'] ?? true) === false) $tn['cari'] = [];
     $depo = ceksenet_depo_damgasi();
     $simdi = date('Y-m-d H:i:s');
     $ic = null; $sonuclar = []; $mk = null;
@@ -1057,13 +1059,14 @@ function ceksenet_kasa_coz(PDO $pdo, array $tn, array $kayit, int $seciliKasaId)
  * Yetersiz kasa bakiyesi (odendi) → 409 yetersiz_bakiye (+ bakiye, eksik); eksiye_izin=1 + aynı istek_anahtari ile yeniden.
  * @return array{ok:bool,hata:?string,id:?int,idler?:list<int>,bordro_no?:string,tekrar?:bool,uyari?:?string,kod?:string,kayitlar?:list<array>,sonuclar?:list<array>,yeni_durum?:string,sinif?:string,yon?:string}
  */
-function ceksenet_islem_uygula(PDO $pdo, array $g, int $uid): array
+function ceksenet_islem_uygula(PDO $pdo, array $g, int $uid, ?array $aktarim = null): array
 {
     $ik = trim((string)($g['istek_anahtari'] ?? ''));
     if ($ik !== '' && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $ik) && ($var = ceksenet_istek_bul($pdo, $ik)) !== null) return ceksenet_tekrar_sonucu($pdo, $var);
     $islem = (string)($g['gecis'] ?? $g['islem'] ?? '');
     $tn = ceksenet_islemler()[$islem] ?? null;
     if ($tn === null || !$tn['onceki']) return ceksenet_hata('Geçersiz işlem.', ['alanlar' => ['gecis' => 'Geçersiz işlem.']]);
+    if (($aktarim['cari'] ?? true) === false) $tn['cari'] = [];   // SEBO'dan aktarılan eski ciro cariye işlenmez
     $h = [];
     $tarih = ceksenet_tarih_coz($g['tarih'] ?? '');
     if ($tarih === null) $h['tarih'] = 'Geçerli bir tarih girin.';

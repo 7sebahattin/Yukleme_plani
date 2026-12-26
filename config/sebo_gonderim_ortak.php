@@ -370,6 +370,7 @@ const SEBO_DUZELTME_TANIM = [
     'kasa' => [],       // v719 / ajan 1.23.0: kasa tahsil / tediye fişi (sebo_kasa_yuk_dogrula)
     'dovizli' => [],    // v720 / ajan 1.24.0: dövizli cari fişi (sebo_dovizli_yuk_dogrula)
     'dekont' => [],     // v720 / ajan 1.24.0: cari dekontu (sebo_dekont_yuk_dogrula)
+    'cek' => [],        // v725 / ajan 1.25.0: çek dekontu — yeni çek, ciro, iptal (sebo_cek_yuk_dogrula)
     // Kartlar (v710 / ajan 1.19.0): var olan kartın düzeltilmesi + yeni kart (islem = 'ekle'). Yazıcı SeboKartYazici.
     'kart_cari' => [
         'unvan'         => ['metin', 60, 'UNVANI'],
@@ -476,6 +477,7 @@ function sebo_duzeltme_yuk_dogrula(string $modul, mixed $yuk): array
     if ($modul === 'kasa') return sebo_kasa_yuk_dogrula($yuk);
     if ($modul === 'dovizli') return sebo_dovizli_yuk_dogrula($yuk);
     if ($modul === 'dekont') return sebo_dekont_yuk_dogrula($yuk);
+    if ($modul === 'cek') return sebo_cek_yuk_dogrula($yuk);
     if (is_array($yuk) && ($yuk['islem'] ?? '') === 'ekle') return sebo_kart_ekle_yuk_dogrula($modul, $yuk);
     if (!is_array($yuk) || !is_array($yuk['degisen'] ?? null) || !$yuk['degisen']) throw new InvalidArgumentException('Düzeltme yükü boş ya da bozuk.');
     $ref = $yuk['hedef_ref'] ?? null; $bn = $yuk['belge_no'] ?? null;
@@ -1026,4 +1028,63 @@ function sebo_dovizli_farklar(array $yuk, array $r): array
 function sebo_dekont_farklar(array $yuk, array $baslik, array $satirlar): array
 {
     return sebo_stok_fis_farklar(SEBO_DEKONT_BASLIK, SEBO_DEKONT_SATIR, $yuk, $baslik, $satirlar);
+}
+
+/** Çek dekontu (CEKDEKONT) fiş alanı → [SEBO kolonu, ondalık | null]. İlk hareket satırını SEBO tetikleyicisi açar. */
+const SEBO_CEK_ALANLAR = [
+    'tarih' => ['TARIH', null], 'cari_ref' => ['CARI_REF', null], 'sube_ref' => ['SUBE_REF', null], 'giren' => ['GIREN', 4], 'cikan' => ['CIKAN', 4],
+    'vade' => ['VADE', null], 'evrak_no' => ['EVRAK_NO', null], 'aciklama' => ['ACIKLAMA', null],
+];
+
+/**
+ * Çek dekontu yükü.
+ *  ekle : ['islem' => 'ekle', 'hedef_ref' => −bizdeki evrak id, 'user_name', 'user_act', 'belge_kapsam', 'fis' => [SEBO_CEK_ALANLAR]]
+ *  ciro : ['islem' => 'ciro', 'hedef_ref' => SEBO REF, 'belge_no', 'user_name', 'user_act', 'giren', 'cari_ref' (ciro edilen), 'tarih', 'sube_ref']
+ *  iptal: ['islem' => 'iptal', 'hedef_ref' => SEBO REF, 'belge_no', 'user_name', 'cari_ref', 'giren', 'cikan', 'neden']
+ */
+function sebo_cek_yuk_dogrula(mixed $yuk): array
+{
+    $islemHam = is_array($yuk) ? ($yuk['islem'] ?? '') : '';
+    [$islem, $ref, $metin, $tutar, $kul] = sebo_cari_yuk_araclari($islemHam === 'ciro' ? ['islem' => 'ekle'] + $yuk : $yuk, 'Çek dekontu');
+    if ($islemHam === 'iptal') {
+        return sebo_cari_iptal_yuk($yuk, $ref, $metin, $kul) + ['cari_ref' => $ref($yuk['cari_ref'] ?? null, 'cari_ref'),
+            'giren' => $tutar($yuk['giren'] ?? null, 'giren'), 'cikan' => $tutar($yuk['cikan'] ?? null, 'cikan')];
+    }
+    $tarih = static fn(mixed $v, string $alan): string => (string)sebo_duzeltme_deger($alan, ['tarih', 0], $v);
+    if ($islemHam === 'ciro') {
+        $bn = $yuk['belge_no'] ?? null;
+        if (!is_int($bn) || $bn <= 0 || $bn > SEBO_YAZMA_SINIR['belge_no_azami']) throw new InvalidArgumentException('Geçersiz belge no.');
+        $act = (string)($yuk['user_act'] ?? '');
+        if (!in_array($act, SEBO_YAZMA_USER_ACT_IZINLI, true)) throw new InvalidArgumentException('SEBO işlem adı (USER_ACT) izinli değil.');
+        return ['islem' => 'ciro', 'hedef_ref' => $ref($yuk['hedef_ref'] ?? null, 'hedef_ref'), 'belge_no' => $bn, 'user_name' => $kul, 'user_act' => $act,
+            'giren' => $tutar($yuk['giren'] ?? null, 'giren'), 'cari_ref' => $ref($yuk['cari_ref'] ?? null, 'cari_ref'),
+            'tarih' => $tarih($yuk['tarih'] ?? null, 'tarih'), 'sube_ref' => $ref($yuk['sube_ref'] ?? null, 'sube_ref'), 'degisen' => []];
+    }
+    $kimlik = sebo_stok_fis_kimlik_dogrula($yuk, SEBO_CEK_ALANLAR, []);
+    $f = $yuk['fis'] ?? null;
+    if (!is_array($f)) throw new InvalidArgumentException('Çek dekontu yükü boş ya da bozuk.');
+    $fis = ['tarih' => $tarih($f['tarih'] ?? null, 'tarih'), 'vade' => $tarih($f['vade'] ?? null, 'vade')];
+    foreach (['cari_ref', 'sube_ref'] as $k) $fis[$k] = $ref($f[$k] ?? null, $k);
+    foreach (['giren', 'cikan'] as $k) $fis[$k] = $tutar($f[$k] ?? null, $k);
+    $fis['evrak_no'] = $metin($f['evrak_no'] ?? '', 'evrak_no', 15);
+    $fis['aciklama'] = $metin($f['aciklama'] ?? '', 'aciklama', 100);
+    if (((float)$fis['giren'] > 0) === ((float)$fis['cikan'] > 0)) throw new InvalidArgumentException('Çekte ya giren ya çıkan tutar olmalı.');
+    return ['islem' => 'ekle', 'user_name' => $kul, 'fis' => $fis, 'satirlar' => [], 'degisen' => []] + $kimlik;
+}
+
+/** Yazılan çek SEBO'da istenen hâlde mi? @param array<string,mixed> $b başlık @param list<array<string,mixed>> $hareketler @return list<string> */
+function sebo_cek_farklar(array $yuk, array $b, array $hareketler): array
+{
+    if (!$b) return ['çek bulunamadı'];
+    if ($yuk['islem'] === 'ekle') {
+        $f = sebo_stok_fis_farklar(SEBO_CEK_ALANLAR, [], $yuk, $b, []);
+        if (count($hareketler) !== 1) $f[] = 'hareket sayısı';
+        return $f;
+    }
+    $iptal = trim((string)($b['USER_ACT'] ?? '')) === 'İptal';
+    if ($yuk['islem'] === 'iptal') return $iptal ? [] : ['çek iptal edilmemiş'];
+    foreach ($hareketler as $h) {
+        if ((int)$h['ISLEM_TIPI'] === 8 && (int)$h['CARI_REF'] === $yuk['cari_ref'] && substr((string)$h['TARIH'], 0, 10) === $yuk['tarih']) return $iptal ? ['çek SEBO\'da iptal'] : [];
+    }
+    return ['ciro hareketi yok'];
 }

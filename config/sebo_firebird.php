@@ -555,6 +555,13 @@ interface SeboCariFisKaynagi
     public function cariDekontOku(int $ref): ?array;
 }
 
+/** Tek çek dekontu + hareketleri (yazdıktan sonra / belirsiz işte tekrar okuma; ayna SeboEkAynaKaynagi ile gelir). */
+interface SeboCekKaynagi
+{
+    /** @return array{baslik:array<string,mixed>,satirlar:list<array<string,mixed>>}|null null = SEBO'da yok */
+    public function cekDekontOku(int $ref): ?array;
+}
+
 /**
  * Stok giriş fişi aynası (STOKGIRISFISI + STOKGIRISFISIDETAY) ve GUNCE ('SG'). Başlık ve satır kolonları alış faturasıyla AYNI
  * (SEBO_ALIS_BASLIK_KOLON / SEBO_ALIS_DETAY_KOLON; 2026-12-15 gerçek şemadan doğrulandı; detay → başlık bağı BELGE_REF). YAZMA YOK.
@@ -834,7 +841,7 @@ const SEBO_YUKLEME_DETAY_KOLON = 'REF, BELGE_REF AS BAG, SATIR_NO, STOK_REF, AMB
 /** Palet başlığı sabit kolon listesi (IHRACATPALET, 15 kolon). */
 const SEBO_PALET_BASLIK_KOLON = 'REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET_REF, PLT_DARA, ACIKLAMA, ACIKLAMA2, YUKLEME_REF, SUBE_REF, TRN_SUBE_REF, USER_NAME, USER_ACT, USER_TIME';
 
-final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboAlisKaynagi, SeboStokGirisKaynagi, SeboTransferKaynagi, SeboCariFisKaynagi, SeboKasaKaynagi, SeboCariHareketKaynagi, SeboSatisKaynagi, SeboEkAynaKaynagi, SeboMaliyetKaynagi, SeboTazelenebilir
+final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPaletKaynagi, SeboYuklemeKaynagi, SeboFaturaKaynagi, SeboAlisKaynagi, SeboStokGirisKaynagi, SeboTransferKaynagi, SeboCariFisKaynagi, SeboCekKaynagi, SeboKasaKaynagi, SeboCariHareketKaynagi, SeboSatisKaynagi, SeboEkAynaKaynagi, SeboMaliyetKaynagi, SeboTazelenebilir
 {
     private ?PDO $pdo = null;
     private bool $surucuSaltOkunur = false;
@@ -1369,6 +1376,15 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
     {
         [, $kolon] = SEBO_EK_AYNA_SQL['dovizli_fis'];
         return $this->sec("SELECT $kolon FROM DOVIZLIFISHAREKET X WHERE X.REF = ?", [$ref])[0] ?? null;
+    }
+
+    public function cekDekontOku(int $ref): ?array
+    {
+        [, $kolon] = SEBO_EK_AYNA_SQL['cek'];
+        $b = $this->sec("SELECT $kolon FROM CEKDEKONT X WHERE X.REF = ?", [$ref])[0] ?? null;
+        if ($b === null) return null;
+        [, $kolon] = SEBO_EK_AYNA_SQL['cek_hareket'];
+        return ['baslik' => $b, 'satirlar' => $this->sec("SELECT $kolon FROM CEKDEKONTDETAY X WHERE X.BELGE_REF = ? ORDER BY X.REF", [$ref])];
     }
 
     public function cariDekontOku(int $ref): ?array

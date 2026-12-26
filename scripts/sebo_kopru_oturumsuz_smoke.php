@@ -210,5 +210,28 @@ $turler = $pdo->query("SELECT tur FROM cari_hareketler WHERE durum = 'gecerli' A
 ok('dövizli cari fişi ve cari dekontu oturumsuz aktarıldı', $nDc === 1 && $nCd === 1 && $turler === ['borc_dekont', 'tahsilat'],
     json_encode([$nDc, $nCd, $turler, $pdo->query('SELECT durum, neden FROM sebo_dovizli_bag')->fetchAll(), $pdo->query('SELECT durum, neden FROM sebo_dekont_bag')->fetchAll()], JSON_UNESCAPED_UNICODE));
 
+echo "\n=== 8. SEBO → Çek (oturumsuz) ===\n";
+require_once $ROOT . '/config/ceksenet_core.php';
+foreach (ceksenet_tablolar() as $ad => $ddl) $kur($pdo, $ddl);
+sebo_gonderim_ayar_kaydet($pdo, ['cek_oto' => '1', 'cek_bas' => '2026-12-01'], 1);
+$cek = static fn(int $ref, string $tarih, float $giren, float $cikan, string $act, string $hash) => $pdo->exec("INSERT OR REPLACE INTO sebo_cek_dekontlari (sebo_ref, belge_no, tarih, cari_ref, giren, cikan, vade, evrak_no, sube_ref, aciklama, user_name, user_act, ozet_hash, tam_kimlik)
+  VALUES ($ref, $ref, '$tarih', 10, $giren, $cikan, '2027-02-17', 'S$ref', 1, 'ÇEK', 'SEBO', '$act', '$hash', 'tk4')");
+$cek(1, '2026-10-20', 500, 0, 'Eklendi', 'a');   // eski: listeye alınır, cariye işlenmez
+$cek(2, '2026-12-20', 0, 700, 'Eklendi', 'b');   // yeni: cariye işlenir
+sebo_ek_ayna_durum_yaz($pdo, 'ek_cek_kimlik', null, 'tk4', '2026-12-25 10:00:00');
+require_once $ROOT . '/config/sebo_cek.php';
+$say = static fn(): int => (int)$pdo->query("SELECT COUNT(*) FROM cari_hareketler WHERE kaynak_modul = 'ceksenet' AND durum = 'gecerli'")->fetchColumn();
+$n = sebo_ck_tetik($pdo);
+ok('iki çek aktarıldı, yalnız yenisi cariye işlendi', $n === 2 && $say() === 1 && (int)$pdo->query('SELECT COUNT(*) FROM ceksenet_kayitlar')->fetchColumn() === 2,
+    json_encode([$n, $say(), $pdo->query('SELECT durum, neden FROM sebo_cek_bag')->fetchAll()], JSON_UNESCAPED_UNICODE));
+ok('tekrar çalışınca ikinci kayıt açılmaz', sebo_ck_tetik($pdo) === 0 && (int)$pdo->query('SELECT COUNT(*) FROM ceksenet_kayitlar')->fetchColumn() === 2);
+$pdo->exec("INSERT INTO sebo_cek_hareketleri (sebo_ref, belge_ref, tarih, islem_tipi, cari_ref, ilkdekont, user_act, tam_kimlik) VALUES (9, 1, '2026-12-22', 8, 10, 0, 'Eklendi', 'tk4')");
+sebo_ck_tetik($pdo);
+$d = $pdo->query("SELECT k.durum FROM sebo_cek_bag b JOIN ceksenet_kayitlar k ON k.id = b.fis_id WHERE b.sebo_ref = 1")->fetchColumn();
+ok('SEBO cirosu bizde ciro olur ve (yeni tarihli) cariye işlenir', $d === 'ciro' && $say() === 2, json_encode([$d, $say(), $pdo->query('SELECT durum, neden FROM sebo_cek_bag')->fetchAll()], JSON_UNESCAPED_UNICODE));
+$cek(2, '2026-12-20', 0, 700, 'İptal', 'c');
+sebo_ck_tetik($pdo);
+ok('SEBO iptali bizde çeki ve cari kaydını iptal eder', $say() === 1 && $pdo->query("SELECT k.durum FROM sebo_cek_bag b JOIN ceksenet_kayitlar k ON k.id = b.fis_id WHERE b.sebo_ref = 2")->fetchColumn() === 'iptal');
+
 echo "\n$pass geçti, $fail kaldı\n";
 exit($fail > 0 ? 1 : 0);

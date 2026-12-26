@@ -10,6 +10,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/ceksenet_core.php';
 require_once __DIR__ . '/config/ceksenet_ui.php';
+require_once __DIR__ . '/config/sebo_cek.php';   // SEBO'dan alınamayan çekler
 $auth_user = require_login();
 if (!muhasebe_sayfa_can('cek_dekontu')) { forbidden(); }
 ceksenet_kapi('read');
