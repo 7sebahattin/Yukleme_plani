@@ -183,6 +183,19 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
             mb_substr((string)($b['aciklama'] ?? ''), 0, 160), 'taslak', $faturaRef, date('Y-m-d H:i:s'), $uid ?: null]);
         $id = (int)$pdo->lastInsertId();
         sfh_yaz_icerik($pdo, $id, $sat, $mal);
+        if (function_exists('sebo_taslak_ek_hazir') && sebo_taslak_ek_hazir($pdo)) {
+            $ekKopya = [
+                'fatura_no'   => $b['fatura_no'] !== null && (int)$b['fatura_no'] > 0 ? (int)$b['fatura_no'] : null,
+                'gcb_no'      => mb_substr(trim((string)($b['gcb_no'] ?? '')), 0, SFH_EK_ALANLAR['gcb_no']['uz'], 'UTF-8'),
+                'takip_no'    => mb_substr(trim((string)($b['takip_no'] ?? '')), 0, SFH_EK_ALANLAR['takip_no']['uz'], 'UTF-8'),
+                'gonderici'   => mb_substr(trim((string)($b['gonderici'] ?? '')), 0, SFH_EK_ALANLAR['gonderici']['uz'], 'UTF-8'),
+                'avans'       => $b['avans'] !== null && abs((float)$b['avans']) > 0.000001 ? round((float)$b['avans'], 4) : null,
+                'teslim_kodu' => mb_substr(trim((string)($b['teslim_kodu'] ?? '')), 0, SFH_EK_ALANLAR['teslim_kodu']['uz'], 'UTF-8'),
+                'teslim_yeri' => mb_substr(trim((string)($b['teslim_yeri'] ?? '')), 0, SFH_EK_ALANLAR['teslim_yeri']['uz'], 'UTF-8'),
+                'cikis_yeri'  => mb_substr(trim((string)($b['cikis_yeri'] ?? '')), 0, SFH_EK_ALANLAR['cikis_yeri']['uz'], 'UTF-8'),
+            ];
+            sfh_ek_yaz($pdo, $id, $ekKopya);
+        }
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();

@@ -94,8 +94,16 @@ if ($taslakMi) {
         'Tarih' => $gun((string)$b['tarih']),
         'Döviz / Kur' => trim($dv . ($b['dov_kuru'] !== null && (float)$b['dov_kuru'] > 0 ? ' · ' . $ondalik($b['dov_kuru']) : '')),
         'Araç yüklemesi' => $yuk ? ($ykEtiket[$yuk[0]] ?? ('#' . $yuk[0])) : '—',
-        'Açıklama' => (string)$b['aciklama'] !== '' ? (string)$b['aciklama'] : '—',
     ];
+    if (($b['fatura_no'] ?? null) !== null && $b['fatura_no'] !== '') $bilgiler['Fatura No (Logo)'] = (string)(int)$b['fatura_no'];
+    if ((string)($b['gcb_no'] ?? '') !== '') $bilgiler['GÇB No'] = (string)$b['gcb_no'];
+    if ((string)($b['takip_no'] ?? '') !== '') $bilgiler['Takip No'] = (string)$b['takip_no'];
+    if ((string)($b['gonderici'] ?? '') !== '') $bilgiler['Gönderici'] = (string)$b['gonderici'];
+    if (($b['avans'] ?? null) !== null && $b['avans'] !== '') $bilgiler['Avans'] = $para($b['avans']);
+    if ((string)($b['teslim_kodu'] ?? '') !== '') $bilgiler['Teslim kodu'] = (string)$b['teslim_kodu'];
+    if ((string)($b['teslim_yeri'] ?? '') !== '') $bilgiler['Teslim yeri'] = (string)$b['teslim_yeri'];
+    if ((string)($b['cikis_yeri'] ?? '') !== '') $bilgiler['Çıkış yeri'] = (string)$b['cikis_yeri'];
+    if ((string)$b['aciklama'] !== '') $bilgiler['Açıklama'] = (string)$b['aciklama'];
     foreach ($t['satirlar'] as $s) {
         $d = $dag[(int)$s['id']] ?? null;
         $satirlar[] = [

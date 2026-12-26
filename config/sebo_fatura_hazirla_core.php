@@ -30,6 +30,64 @@ const SFH_GRUPLAR = ['A' => 'Ürün', 'B' => 'Ambalaj', 'C' => 'Palet', 'D' => '
 const SFH_KAYNAKLAR = ['sebo' => 'Hesaplanan fiyat', 'son' => 'son fatura', 'elle' => 'elle', 'yok' => 'fiyat yok'];
 const SFH_SINIR = ['satir_azami' => 200, 'maliyet_azami' => 2000, 'sayi_azami' => 1.0e12];
 const SFH_ACIKLAMA_SINIR = 100;
+// v738: Taslak ek alanları (sebo_fatura_taslak_ek; sahip 26.12.2026 GO'su). Sınırlar ayna faturasıyla birebir aynı.
+const SFH_EK_ALANLAR = [
+    'fatura_no'   => ['tip' => 'tam',     'etiket' => 'Fatura No (Logo)', 'uz' => 0],
+    'gcb_no'      => ['tip' => 'metin',   'etiket' => 'GÇB No',           'uz' => 20],
+    'takip_no'    => ['tip' => 'metin',   'etiket' => 'Takip No',         'uz' => 20],
+    'gonderici'   => ['tip' => 'metin',   'etiket' => 'Gönderici',        'uz' => 80],
+    'avans'       => ['tip' => 'ondalik', 'etiket' => 'Avans',            'uz' => 0],
+    'teslim_kodu' => ['tip' => 'metin',   'etiket' => 'Teslim kodu',      'uz' => 10],
+    'teslim_yeri' => ['tip' => 'metin',   'etiket' => 'Teslim yeri',      'uz' => 60],
+    'cikis_yeri'  => ['tip' => 'metin',   'etiket' => 'Çıkış yeri',       'uz' => 60],
+];
+
+/** @return array<string,int|float|string|null> */
+function sfh_ek_varsayilan(): array
+{
+    return [
+        'fatura_no' => null, 'gcb_no' => '', 'takip_no' => '', 'gonderici' => '',
+        'avans' => null, 'teslim_kodu' => '', 'teslim_yeri' => '', 'cikis_yeri' => '',
+    ];
+}
+
+/** Taslak ek alanlarını okur; tablo yoksa ya da satır yoksa varsayılan boş dizi döner. @return array<string,int|float|string|null> */
+function sfh_ek_oku(PDO $pdo, int $id, bool $kilitle = false): array
+{
+    $v = sfh_ek_varsayilan();
+    if (!function_exists('sebo_taslak_ek_hazir') || !sebo_taslak_ek_hazir($pdo)) return $v;
+    $sql = 'SELECT fatura_no, gcb_no, takip_no, gonderici, avans, teslim_kodu, teslim_yeri, cikis_yeri FROM sebo_fatura_taslak_ek WHERE taslak_id = ?' . ($kilitle ? db_for_update($pdo) : '');
+    $st = $pdo->prepare($sql);
+    $st->execute([$id]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$r) return $v;
+    return [
+        'fatura_no'   => $r['fatura_no'] === null || $r['fatura_no'] === '' ? null : (int)$r['fatura_no'],
+        'gcb_no'      => (string)($r['gcb_no'] ?? ''),
+        'takip_no'    => (string)($r['takip_no'] ?? ''),
+        'gonderici'   => (string)($r['gonderici'] ?? ''),
+        'avans'       => $r['avans'] === null || $r['avans'] === '' ? null : round((float)$r['avans'], 4),
+        'teslim_kodu' => (string)($r['teslim_kodu'] ?? ''),
+        'teslim_yeri' => (string)($r['teslim_yeri'] ?? ''),
+        'cikis_yeri'  => (string)($r['cikis_yeri'] ?? ''),
+    ];
+}
+
+/** Taslak ek alanlarını yazar (işlem içinde çağrılır; MySQL ve SQLite uyumlu). */
+function sfh_ek_yaz(PDO $pdo, int $id, array $ek): void
+{
+    if (!function_exists('sebo_taslak_ek_hazir') || !sebo_taslak_ek_hazir($pdo)) return;
+    $pdo->prepare('DELETE FROM sebo_fatura_taslak_ek WHERE taslak_id = ?')->execute([$id]);
+    $dolu = $ek['fatura_no'] !== null || $ek['avans'] !== null
+        || $ek['gcb_no'] !== '' || $ek['takip_no'] !== '' || $ek['gonderici'] !== ''
+        || $ek['teslim_kodu'] !== '' || $ek['teslim_yeri'] !== '' || $ek['cikis_yeri'] !== '';
+    if (!$dolu) return;
+    $pdo->prepare('INSERT INTO sebo_fatura_taslak_ek (taslak_id, fatura_no, gcb_no, takip_no, gonderici, avans, teslim_kodu, teslim_yeri, cikis_yeri, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([
+        $id, $ek['fatura_no'], $ek['gcb_no'], $ek['takip_no'], $ek['gonderici'],
+        $ek['avans'], $ek['teslim_kodu'], $ek['teslim_yeri'], $ek['cikis_yeri'], date('Y-m-d H:i:s'),
+    ]);
+}
 
 /** A3.1 (K7): Taslak kullanıcı açtıktan sonra başka bir pencerede değiştiyse fırlatılır. */
 final class SfhTaslakDegistiException extends RuntimeException
@@ -465,6 +523,7 @@ function sfh_taslak_getir(PDO $pdo, int $id): ?array
     $st->execute([$id]);
     $t = $st->fetch(PDO::FETCH_ASSOC);
     if (!$t) return null;
+    $t = $t + sfh_ek_oku($pdo, $id);
     $st = $pdo->prepare('SELECT * FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ? ORDER BY satir_no, id');
     $st->execute([$id]);
     $s = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -637,6 +696,14 @@ function sfh_taslak_damga(array $t): string
         'aciklama'     => (string)($b['aciklama'] ?? ''),
         'durum'        => (string)($b['durum'] ?? ''),
         'yukleme_hash' => (string)($b['yukleme_hash'] ?? ''),
+        'fatura_no'    => ($b['fatura_no'] ?? null) === null || $b['fatura_no'] === '' ? 'NULL' : (string)(int)$b['fatura_no'],
+        'gcb_no'       => (string)($b['gcb_no'] ?? ''),
+        'takip_no'     => (string)($b['takip_no'] ?? ''),
+        'gonderici'    => (string)($b['gonderici'] ?? ''),
+        'avans'        => $f4($b['avans'] ?? null),
+        'teslim_kodu'  => (string)($b['teslim_kodu'] ?? ''),
+        'teslim_yeri'  => (string)($b['teslim_yeri'] ?? ''),
+        'cikis_yeri'   => (string)($b['cikis_yeri'] ?? ''),
         'satirlar'     => $sat,
         'maliyet'      => $mal,
     ];
@@ -719,7 +786,37 @@ function sfh_girdi(array $taslak, array $p): array
         }
         $mal[$id] = ['miktar' => round($miktar, 4), 'fiyat' => round($fy, 4), 'tutar' => $t];
     }
-    return ['baslik' => ['tarih' => $tarih, 'dov_kuru' => $kur, 'aciklama' => $aciklama], 'satir' => $sat, 'maliyet' => $mal];
+    $ek = [];
+    $mevcutB = $taslak['taslak'] ?? [];
+    foreach (SFH_EK_ALANLAR as $k => $tanim) {
+        if (!array_key_exists($k, $p)) {
+            $ek[$k] = $mevcutB[$k] ?? ($tanim['tip'] === 'metin' ? '' : null);
+            continue;
+        }
+        $etiket = $tanim['etiket'];
+        if ($tanim['tip'] === 'tam') {
+            $ham = trim((string)$p[$k]);
+            if ($ham === '') {
+                $ek[$k] = null;
+            } elseif (!preg_match('/^\d+$/', $ham) || strlen($ham) > 18) {
+                throw new InvalidArgumentException($etiket . ' sıfır veya pozitif tam sayı olmalı.');
+            } else {
+                $ek[$k] = (int)$ham;
+            }
+        } elseif ($tanim['tip'] === 'ondalik') {
+            sfh_belirsiz_denetle($p[$k], $etiket);
+            $v = sfh_sayi($p[$k], $etiket, true);
+            $ek[$k] = $v === null ? null : round($v, 4);
+        } else {
+            $ham = trim((string)$p[$k]);
+            $buyuk = $ham === '' ? '' : tr_buyuk($ham);
+            if (mb_strlen($buyuk, 'UTF-8') > $tanim['uz']) {
+                throw new InvalidArgumentException($etiket . ' en fazla ' . $tanim['uz'] . ' karakter olabilir.');
+            }
+            $ek[$k] = $buyuk;
+        }
+    }
+    return ['baslik' => ['tarih' => $tarih, 'dov_kuru' => $kur, 'aciklama' => $aciklama], 'ek' => $ek, 'satir' => $sat, 'maliyet' => $mal];
 }
 
 /**
@@ -734,6 +831,10 @@ function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $da
         $b = $stB->fetch(PDO::FETCH_ASSOC);
         if (!$b) throw new InvalidArgumentException('Taslak bulunamadı.');
         if ($b['durum'] !== 'taslak') throw new InvalidArgumentException('Bu taslak düzenlenemez.');
+
+        $ekVar = function_exists('sebo_taslak_ek_hazir') && sebo_taslak_ek_hazir($pdo);
+        $eskiEk = $ekVar ? sfh_ek_oku($pdo, $id, true) : sfh_ek_varsayilan();
+        $b = $b + $eskiEk;
 
         $stS = $pdo->prepare('SELECT * FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ? ORDER BY satir_no, id');
         $stS->execute([$id]);
@@ -799,11 +900,21 @@ function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $da
                 'hesaplanan_fiyat' => $m['hesaplanan_fiyat'] === null ? null : (float)$m['hesaplanan_fiyat'], 'fiyat_kaynak' => $fiyatDegisti ? 'elle' : (string)$m['fiyat_kaynak']];
         }
         $eskiB = array_intersect_key($t['taslak'], $g['baslik']);
+        $yeniB = $g['baslik'];
         $st = $pdo->prepare("UPDATE sebo_fatura_taslaklari SET tarih = ?, dov_kuru = ?, aciklama = ?, updated_at = ?, updated_by = ? WHERE id = ? AND durum = 'taslak'");
         $st->execute([$g['baslik']['tarih'], $g['baslik']['dov_kuru'], $g['baslik']['aciklama'], date('Y-m-d H:i:s'), $uid ?: null, $id]);
         if ($st->rowCount() !== 1) throw new InvalidArgumentException('Taslak bu arada değişti; sayfayı yenileyin.');
         sfh_guncelle_icerik($pdo, $id, $satirlar, $maliyet);
-        return [$eskiB, $g['baslik'], $degisen];
+        if ($ekVar) {
+            sfh_ek_yaz($pdo, $id, $g['ek']);
+            foreach ($g['ek'] as $ekK => $ekV) {
+                if (($eskiEk[$ekK] ?? null) !== $ekV) {
+                    $eskiB[$ekK] = $eskiEk[$ekK] ?? null;
+                    $yeniB[$ekK] = $ekV;
+                }
+            }
+        }
+        return [$eskiB, $yeniB, $degisen];
     });
     if (function_exists('audit_log_event')) audit_log_event('update', SFH_AUDIT, $id, $eskiB, $yeniB + ['degisen_satir' => $degisen]);
 }
@@ -842,10 +953,12 @@ function sfh_taslak_sil(PDO $pdo, int $id, int $uid): void
     // Gönderilmiş taslak, SEBO'da faturası kalmadıysa (iptal) silinebilir.
     $silinir = $t['taslak']['durum'] === 'taslak' || ($t['taslak']['durum'] === 'gonderildi' && sfh_taslak_yukleme_durumu($pdo, $t['taslak'])['fatura_ref'] === null);
     if (!$silinir) throw new InvalidArgumentException('Bu taslak silinemez.');
+    $ekVar = function_exists('sebo_taslak_ek_hazir') && sebo_taslak_ek_hazir($pdo);
     $pdo->beginTransaction();
     try {
         $pdo->prepare('DELETE FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ?')->execute([$id]);
+        if ($ekVar) $pdo->prepare('DELETE FROM sebo_fatura_taslak_ek WHERE taslak_id = ?')->execute([$id]);
         $pdo->prepare("DELETE FROM sebo_fatura_taslaklari WHERE id = ? AND durum IN ('taslak', 'gonderildi')")->execute([$id]);
         $pdo->commit();
     } catch (Throwable $e) {

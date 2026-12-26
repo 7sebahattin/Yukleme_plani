@@ -129,5 +129,27 @@ ok('ekstre: TL devri 100 (başlangıçtan önceki), EUR bölümü ayrı', isset(
 
 $pdo->exec("DELETE FROM sebo_cari_hareketleri WHERE sebo_ref IN (990001, 990002, 990003)");
 $pdo->exec("DELETE FROM sebo_kartlar WHERE tur = 'cari' AND sebo_anahtar = '99005'");
+
+echo "— taslak ek alanları (sebo_fatura_taslak_ek) + damga MySQL uyumu\n";
+require_once $ROOT . '/config/sebo_fatura_hazirla_core.php';
+ok('sebo_taslak_ek_hazir MariaDB', sebo_taslak_ek_hazir($pdo));
+$pdo->exec("DELETE FROM sebo_fatura_taslak_ek WHERE taslak_id = 990738");
+sfh_ek_yaz($pdo, 990738, [
+    'fatura_no' => 12345, 'gcb_no' => 'GCB-MYSQL', 'takip_no' => 'TKP-1', 'gonderici' => 'ASYA TARIM',
+    'avans' => 150.25, 'teslim_kodu' => 'CIF', 'teslim_yeri' => 'MÜNİH', 'cikis_yeri' => 'ANTALYA',
+]);
+$ekMy = sfh_ek_oku($pdo, 990738);
+$tMy = ['taslak' => ['tarih' => '2026-12-26', 'dov_kuru' => '40.0000', 'aciklama' => 'A', 'durum' => 'taslak', 'yukleme_hash' => 'h'] + $ekMy, 'satirlar' => [], 'maliyet' => []];
+$tRef = ['taslak' => ['tarih' => '2026-12-26', 'dov_kuru' => 40.0, 'aciklama' => 'A', 'durum' => 'taslak', 'yukleme_hash' => 'h',
+    'fatura_no' => 12345, 'gcb_no' => 'GCB-MYSQL', 'takip_no' => 'TKP-1', 'gonderici' => 'ASYA TARIM',
+    'avans' => 150.25, 'teslim_kodu' => 'CIF', 'teslim_yeri' => 'MÜNİH', 'cikis_yeri' => 'ANTALYA'], 'satirlar' => [], 'maliyet' => []];
+$tBosMy = $tRef; $tBosMy['taslak']['fatura_no'] = null; $tBosMy['taslak']['avans'] = null;
+$tSifirMy = $tRef; $tSifirMy['taslak']['fatura_no'] = 0; $tSifirMy['taslak']['avans'] = 0.0;
+ok('MariaDB sebo_fatura_taslak_ek okuma ve damga SQLite ile birebir aynı (NULL ≠ 0)',
+    $ekMy['fatura_no'] === 12345 && abs((float)$ekMy['avans'] - 150.25) < 0.0001
+    && sfh_taslak_damga($tMy) === sfh_taslak_damga($tRef)
+    && sfh_taslak_damga($tBosMy) !== sfh_taslak_damga($tSifirMy));
+$pdo->exec("DELETE FROM sebo_fatura_taslak_ek WHERE taslak_id = 990738");
+
 echo "\n$gecti geçti, $kaldi kaldı\n";
 exit($kaldi > 0 ? 1 : 0);

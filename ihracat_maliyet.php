@@ -399,7 +399,8 @@ if ($taslakId > 0) {
     if ($deleteCan && ($b['durum'] === 'taslak' || ($b['durum'] === 'gonderildi' && $yd['fatura_ref'] === null))) $dugmeler .= $islemForm('sil', 'Taslağı sil', 'Taslak kalıcı olarak silinecek. Emin misiniz?', 'btn btn-sm btn-danger');
     $sdurum = sfy_durumu($pdo, $duzeltme ? (int)$b['sebo_ref'] : -$taslakId);
     if ($seboYazCan && $b['durum'] === 'taslak' && !$yd['yok'] && sfh_islem_can('create') && (!$duzeltme || $editCan)) {
-        $dugmeler .= $islemForm('sebo_gonder', 'SEBO\'ya gönder', $duzeltme ? 'Taslağın KAYDEDİLMİŞ hâli SEBO\'daki faturanın üzerine yazılacak. Devam edilsin mi?' : 'Taslağın KAYDEDİLMİŞ hâli SEBO\'da yeni ihracat faturası olarak açılacak (KDV %' . sfy_kdv_orani($pdo, $b) . '). Devam edilsin mi?');
+        $ekNot = ' Fatura No, GÇB No, Takip No, Gönderici, Avans ve teslim bilgileri şimdilik SEBO\'ya gitmez.';
+        $dugmeler .= $islemForm('sebo_gonder', 'SEBO\'ya gönder', ($duzeltme ? 'Taslağın KAYDEDİLMİŞ hâli SEBO\'daki faturanın üzerine yazılacak.' : 'Taslağın KAYDEDİLMİŞ hâli SEBO\'da yeni ihracat faturası olarak açılacak (KDV %' . sfy_kdv_orani($pdo, $b) . ').') . $ekNot . ' Devam edilsin mi?');
     }
     echo '<div class="card im-ust"><div class="im-ust-sol"><h1>' . h($cariAd) . ' <span class="sebo-rozet sfh-elle">' . ($duzeltme ? 'Düzeltme taslağı' : 'Taslak') . '</span></h1>'
         . '<p class="muted">Taslak #' . $taslakId . ' · Araç yüklemesi ' . $ykBagla((int)$b['yukleme_ref'], $ykBaslik) . ' · Hazırlandı ' . h($tarihSaat((string)$b['created_at']))
@@ -439,6 +440,9 @@ if ($taslakId > 0) {
     $aciklamaVal = $gv('aciklama', null, $aciklamaDb);
     $aciklamaMax = max(SFH_ACIKLAMA_SINIR, mb_strlen($aciklamaDb, 'UTF-8'));
     $aciklamaLen = mb_strlen($aciklamaVal, 'UTF-8');
+    $ekHazir = sebo_taslak_ek_hazir($pdo);
+    $faturaNoDb = ($b['fatura_no'] ?? null) === null || $b['fatura_no'] === '' ? '' : (string)(int)$b['fatura_no'];
+    $avansDb = $giris($b['avans'] ?? null);
 
     echo '<form method="post" action="sebo_fatura_hazirla_kaydet.php" id="sfhForm" class="im-taslak-form"'
         . ' data-kur="' . h((string)($oz['kur'] ?? '')) . '" data-kdv="' . h((string)$kdvOran) . '"'
@@ -449,12 +453,28 @@ if ($taslakId > 0) {
     echo '<div class="card"><h3>Belge</h3><div class="sebo-form-izgara">'
         . '<label>Tarih<input type="date" name="tarih" required value="' . h($gv('tarih', null, (string)$b['tarih'])) . '"' . $dis . '>' . $kayitliNot('tarih', null, (string)$b['tarih']) . '</label>'
         . '<div class="im-salt-alan"><span class="im-salt-etiket">Döviz</span><div class="im-salt-deger"><b>' . h($dv !== '' ? $dv : '—') . '</b> <span class="muted">· araç yüklemesinden gelir</span></div></div>'
-        . '<label>Kur<input type="text" name="dov_kuru" inputmode="decimal" data-sfh="kur" value="' . h($gv('dov_kuru', null, $giris($b['dov_kuru']))) . '"' . $dis . '>' . $kayitliNot('dov_kuru', null, $giris($b['dov_kuru'])) . '</label>'
-        . '<label class="sebo-genis"><span class="im-aciklama-ust">Açıklama <span class="im-sayac-metin" data-sfh-aciklama-sayac>' . $aciklamaLen . ' / ' . SFH_ACIKLAMA_SINIR . '</span></span>'
+        . '<label>Kur<input type="text" name="dov_kuru" inputmode="decimal" data-sfh="kur" value="' . h($gv('dov_kuru', null, $giris($b['dov_kuru']))) . '"' . $dis . '>' . $kayitliNot('dov_kuru', null, $giris($b['dov_kuru'])) . '</label>';
+    if ($ekHazir) {
+        echo '<label>Fatura No (Logo)<input type="text" name="fatura_no" inputmode="numeric" maxlength="18" data-buyuk-harf="hayir" value="' . h($gv('fatura_no', null, $faturaNoDb)) . '"' . $dis . '>' . $kayitliNot('fatura_no', null, $faturaNoDb) . '</label>'
+            . '<label>GÇB No<input type="text" name="gcb_no" maxlength="20" value="' . h($gv('gcb_no', null, (string)($b['gcb_no'] ?? ''))) . '"' . $dis . '>' . $kayitliNot('gcb_no', null, (string)($b['gcb_no'] ?? '')) . '</label>'
+            . '<label>Takip No<input type="text" name="takip_no" maxlength="20" value="' . h($gv('takip_no', null, (string)($b['takip_no'] ?? ''))) . '"' . $dis . '>' . $kayitliNot('takip_no', null, (string)($b['takip_no'] ?? '')) . '</label>'
+            . '<label>Gönderici<input type="text" name="gonderici" maxlength="80" value="' . h($gv('gonderici', null, (string)($b['gonderici'] ?? ''))) . '"' . $dis . '>' . $kayitliNot('gonderici', null, (string)($b['gonderici'] ?? '')) . '</label>'
+            . '<label>Avans<input type="text" name="avans" inputmode="decimal" data-sfh="avans" value="' . h($gv('avans', null, $avansDb)) . '"' . $dis . '>' . $kayitliNot('avans', null, $avansDb) . '</label>';
+    }
+    echo '<label class="sebo-genis"><span class="im-aciklama-ust">Açıklama <span class="im-sayac-metin" data-sfh-aciklama-sayac>' . $aciklamaLen . ' / ' . SFH_ACIKLAMA_SINIR . '</span></span>'
         . '<input type="text" name="aciklama" maxlength="' . $aciklamaMax . '" data-sfh-aciklama data-sfh-sinir="' . SFH_ACIKLAMA_SINIR . '" value="' . h($aciklamaVal) . '"' . $dis . '>'
         . '<span class="im-aciklama-uyari" data-sfh-aciklama-uyari' . ($aciklamaLen > SFH_ACIKLAMA_SINIR ? '' : ' hidden') . '>100 karakterden uzun (en fazla 100 karakter yazılabilir)</span>'
         . $kayitliNot('aciklama', null, $aciklamaDb) . '</label>'
-        . '</div></div>';
+        . '</div>'
+        . (!$ekHazir && is_admin() ? '<p class="muted im-not">Taslak ek alanları için <a href="migrate.php#sebo-kopru">migrate.php › SEBO Köprüsü</a> kartını çalıştırın.</p>' : '')
+        . '</div>';
+    if ($ekHazir) {
+        echo '<div class="card"><h3>Sevk</h3><div class="sebo-form-izgara">'
+            . '<label>Teslim kodu<input type="text" name="teslim_kodu" maxlength="10" value="' . h($gv('teslim_kodu', null, (string)($b['teslim_kodu'] ?? ''))) . '"' . $dis . '>' . $kayitliNot('teslim_kodu', null, (string)($b['teslim_kodu'] ?? '')) . '</label>'
+            . '<label>Teslim yeri<input type="text" name="teslim_yeri" maxlength="60" value="' . h($gv('teslim_yeri', null, (string)($b['teslim_yeri'] ?? ''))) . '"' . $dis . '>' . $kayitliNot('teslim_yeri', null, (string)($b['teslim_yeri'] ?? '')) . '</label>'
+            . '<label>Çıkış yeri<input type="text" name="cikis_yeri" maxlength="60" value="' . h($gv('cikis_yeri', null, (string)($b['cikis_yeri'] ?? ''))) . '"' . $dis . '>' . $kayitliNot('cikis_yeri', null, (string)($b['cikis_yeri'] ?? '')) . '</label>'
+            . '</div></div>';
+    }
 
     // Satırlar (A3.4: Palet/Adet ve Brüt/Net KG birlikte, Fiyat kaynağı Fiyat kutusunun altında)
     echo '<div class="card"><h3>Satırlar <span class="muted">· mavi kutular düzenlenir; fiyat ya da tutardan birini yazın (tutar yazılırsa fiyat = tutar ÷ fatura KG)</span></h3>'

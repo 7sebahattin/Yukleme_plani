@@ -83,7 +83,7 @@ Aşağıdakilerin hiçbirine kullanıcı henüz kesin yanıt vermedi. Kodlarken 
 | K2 | "1.250" yazılınca ne olsun? | Kaydetmeden önce sorulur: 1250 mi, 1,25 mi | A1.4 |
 | K3 | Yeni taslakta KDV oranı | Aynı carinin son faturasındaki oran, "tahmini" yazısıyla | A1.3 |
 | K4 | Sayfayı kim görsün? | Bugünkü yetki aynen kalır; depo kısıtı eklenmez | tümü |
-| K5 | Taslakta hangi yeni alanlar düzenlensin? | Hiçbiri; kullanıcının listesi beklenir | Bölüm 7 |
+| K5 | Taslakta hangi yeni alanlar düzenlensin? | **Sahip 26.12.2026 GO (`v738`):** Sadece 8 alan — Belge: Fatura No (Logo), GÇB No (20), Takip No (20), Gönderici (80), Avans; Sevk: Teslim kodu (10), Teslim yeri (60), Çıkış yeri (60) (`sebo_fatura_taslak_ek`). KDV oranı ve elle gider satırı kapsam dışı. | Bölüm 7 |
 | K6 | Listede açma | Tek tık satırı açar; ok tuşlarıyla satır seçilir, Enter açar | A2.2 |
 | K7 | İki kişi aynı taslağı kaydederse | İkinci kayıt önce uyarılır, isterse yine de kaydeder | A3.1 |
 | K8 | Yazdırınca maliyet görünsün mü? | İki seçenek: maliyetsiz (ilk seçenek) ve maliyetli | A4.4 |
@@ -431,7 +431,7 @@ Bu üç iş için kod, taslak kod, boş alan ya da migrate kartı yazmayın.
 
 | Adım | İş | Ne bekliyor |
 |---|---|---|
-| 5 | Taslakta yeni düzenlenebilir alanlar (Gönderici, Fatura No, Takip No, GÇB No, teslim kodu ve yeri, çıkış yeri, avans, KDV) ve elle gider satırı ekleme | Kullanıcının alan listesi (K5), veritabanı değişikliği için açık "GO veriyorum", bu alanların SEBO'daki kuralı |
+| 5 | Taslakta yeni düzenlenebilir alanlar ve elle gider satırı ekleme | **26.12.2026 GO (`v738`):** Sadece 8 alan (Fatura No, GÇB No, Takip No, Gönderici, Avans, Teslim kodu, Teslim yeri, Çıkış yeri) ve ayrı `sebo_fatura_taslak_ek` tablosu yapıldı (K5). KDV oranı ve elle gider satırı kapsam dışı — ayrı GO bekler. |
 | 6 | Eksik bilgiler: Şehir / Ülke, Cash, Masraf, Net Tutar, Notlar, palet kökeni | Kullanıcıdan `sebo_yapi.sql` içindeki ihracat faturası bölümü ve ekran görüntüsü, ayrı "GO veriyorum", yeni köprü sürümü, büyük olasılıkla migrate kartı |
 | 7 | SEBO'ya gönderimde eksik kalan alanlar | Kullanıcı "şimdilik beklesin" dedi; kendisi başlatana kadar |
 

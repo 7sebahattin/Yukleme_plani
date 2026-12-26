@@ -903,6 +903,40 @@ function sebo_hazirlik_hazir(PDO $pdo): bool
     }
 }
 
+/**
+ * v738: Fatura taslağı ek alanları (sebo_yukleme_ek deseni; ana tabloya ALTER atmamak için ayrı tablo, FK yok).
+ * Sahip 26.12.2026 GO'su: Fatura No, GÇB No, Takip No, Gönderici, Avans, Teslim kodu, Teslim yeri, Çıkış yeri.
+ * sebo_hazirlik_tablolar() içine KONMAZ (tablo yokken ekran kapanmasın). @return array<string,string>
+ */
+function sebo_taslak_ek_tablolar(): array
+{
+    return [
+        'sebo_fatura_taslak_ek' => "CREATE TABLE IF NOT EXISTS `sebo_fatura_taslak_ek` (
+  `taslak_id`       INT            NOT NULL PRIMARY KEY,
+  `fatura_no`       BIGINT         NULL DEFAULT NULL,
+  `gcb_no`          VARCHAR(20)    NOT NULL DEFAULT '',
+  `takip_no`        VARCHAR(20)    NOT NULL DEFAULT '',
+  `gonderici`       VARCHAR(80)    NOT NULL DEFAULT '',
+  `avans`           DECIMAL(18,4)  NULL DEFAULT NULL,
+  `teslim_kodu`     VARCHAR(10)    NOT NULL DEFAULT '',
+  `teslim_yeri`     VARCHAR(60)    NOT NULL DEFAULT '',
+  `cikis_yeri`      VARCHAR(60)    NOT NULL DEFAULT '',
+  `updated_at`      DATETIME       NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** Fatura taslağı ek alan tablosu (sebo_fatura_taslak_ek) var mı? Önbelleksiz (göç kartı sonrası hemen görünsün). */
+function sebo_taslak_ek_hazir(PDO $pdo): bool
+{
+    try {
+        $pdo->query('SELECT 1 FROM `sebo_fatura_taslak_ek` LIMIT 0');
+        return true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
 /** Faz 3: SEBO'ya gönderim taslak + ayar tabloları (yalnız migrate.php › "SEBO Köprüsü" kartı). @return array<string,string> */
 function sebo_gonderim_tablolar(): array
 {
@@ -1183,7 +1217,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_ek_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_duzeltme_tablolar() + sebo_fatura_tablolar() + sebo_fatura_gib_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_ek_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_duzeltme_tablolar() + sebo_fatura_tablolar() + sebo_fatura_gib_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_taslak_ek_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }

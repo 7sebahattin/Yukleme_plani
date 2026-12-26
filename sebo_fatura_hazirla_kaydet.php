@@ -91,11 +91,12 @@ try {
     }
 } catch (SfhTaslakDegistiException $e) {
     app_session_start();
+    $koru = array_merge(['tarih', 'dov_kuru', 'aciklama', 'fire', 'fiyat', 'tutar', 'tutar_elle', 'mfiyat', 'mtutar', 'mmiktar', 'mtutar_elle'], array_keys(SFH_EK_ALANLAR));
     $_SESSION['sfh_girdi'] = [
         'id'      => $id,
         'degisti' => true,
         'mesaj'   => $e->getMessage(),
-        'g'       => array_intersect_key($_POST, array_flip(['tarih', 'dov_kuru', 'aciklama', 'fire', 'fiyat', 'tutar', 'tutar_elle', 'mfiyat', 'mtutar', 'mmiktar', 'mtutar_elle'])),
+        'g'       => array_intersect_key($_POST, array_flip($koru)),
     ];
     $git('error', $e->getMessage(), $taslakSayfa($id));
 } catch (InvalidArgumentException | RuntimeException | LogicException $e) {
@@ -107,7 +108,8 @@ try {
     if ($islem === 'kaydet') {
         // Doğrulama hatasında yazılanlar kaybolmasın: form bir kez bu girdiyle yeniden doldurulur.
         app_session_start();
-        $_SESSION['sfh_girdi'] = ['id' => $id, 'g' => array_intersect_key($_POST, array_flip(['tarih', 'dov_kuru', 'aciklama', 'fire', 'fiyat', 'tutar', 'tutar_elle', 'mfiyat', 'mtutar', 'mmiktar', 'mtutar_elle']))];
+        $koru = array_merge(['tarih', 'dov_kuru', 'aciklama', 'fire', 'fiyat', 'tutar', 'tutar_elle', 'mfiyat', 'mtutar', 'mmiktar', 'mtutar_elle'], array_keys(SFH_EK_ALANLAR));
+        $_SESSION['sfh_girdi'] = ['id' => $id, 'g' => array_intersect_key($_POST, array_flip($koru))];
     }
     $git('error', $e->getMessage(), $hedef);
 }
