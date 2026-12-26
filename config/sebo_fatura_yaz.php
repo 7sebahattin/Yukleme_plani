@@ -52,6 +52,7 @@ function sfy_yuk(PDO $pdo, int $taslakId, string $kul): array
     if ($t === null) throw new InvalidArgumentException('Taslak bulunamadı.');
     $b = $t['taslak'];
     if ($b['durum'] !== 'taslak') throw new InvalidArgumentException('Bu taslak zaten gönderilmiş.');
+    if (count($t['yuklemeler']) > 1) throw new InvalidArgumentException('Birden çok yüklemeli fatura şimdilik SEBO\'ya gönderilemiyor.');   // yazıcı tek yükleme bağlar
     $ftr = (int)($b['sebo_ref'] ?? 0);   // > 0: SEBO'daki faturanın düzeltmesi
     $yd = sfh_taslak_yukleme_durumu($pdo, $b);
     if ($yd['yok']) throw new InvalidArgumentException('Araç yüklemesi SEBO\'da yok ya da iptal edilmiş.');
@@ -186,8 +187,7 @@ function sfy_toparla(PDO $pdo, int $taslakId): void
     elseif (!sfy_bekliyor($pdo, $hedef)) $yazildi = false;
     else return;
     if ($yazildi && $hedef > 0 && $r['durum'] === SeboKayitDurumu::ESITLENDI) {   // düzeltme SEBO'da: taslak eskidi
-        $pdo->prepare('DELETE FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ?')->execute([$taslakId]);
-        $pdo->prepare('DELETE FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ?')->execute([$taslakId]);
+        foreach (array_merge(['sebo_fatura_taslak_satirlari', 'sebo_fatura_taslak_maliyetleri'], sfh_taslak_ek_tablolari($pdo)) as $tb) $pdo->prepare("DELETE FROM $tb WHERE taslak_id = ?")->execute([$taslakId]);
         $pdo->prepare('DELETE FROM sebo_fatura_taslaklari WHERE id = ?')->execute([$taslakId]);
         return;
     }
