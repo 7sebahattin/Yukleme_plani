@@ -2,7 +2,7 @@
  * Satır: net = safi − fire; fiyat yazılırsa tutar = net × fiyat; tutar yazılırsa (tutar_elle=1) fiyat = tutar ÷ net.
  * Maliyet: aynı kural (miktar × fiyat), A ve D grubunda miktar da değişebilir.
  * Maliyet kutuları Maliyetler penceresindedir (<dialog id="immDialog"> formun içinde); fiyatı boş kalem "girilmemiş" sayılır, 0 bilerek girilmiştir.
- * Kg başı maliyet (SEBO MALIYET_FIYAT): A(ürün) ÷ ürün safi + (B(ürün, satırın ambalajı) + C(ürün)) ÷ satır safi + D ÷ toplam safi; döviz = TL ÷ kur.
+ * Kg başı maliyet (SEBO MALIYET_FIYAT): (A(ürün) + E(ürün)) ÷ ürün safi + (B(ürün, satırın ambalajı) + C(satırın palet tanımları)) ÷ satır safi + D ÷ toplam safi; döviz = TL ÷ kur.
  * Kaydedilen değerleri sunucu yeniden hesaplar; burası yalnız gösterimdir. Onaylı işlem formları: form[data-onay]. */
 (function () {
   'use strict';
@@ -88,17 +88,30 @@
     form.ownerDocument.querySelectorAll('[data-oz="' + k + '"]').forEach(function (el) { el.innerHTML = html; });
   }
 
-  // Fiyatı girilmemiş kalemi olan gruplar (im_satir_eksik_gruplar() ile aynı: A ve C ürüne, B ürün + ambalaja, D bütün satırlara)
+  // Fiyatı girilmemiş kalemi olan gruplar (im_satir_eksik_gruplar() ile aynı: A ve E ürüne, B ürün + ambalaja, C satırın palet tanımlarına, D bütün satırlara)
   function eksikGruplar(liste) {
-    var o = { A: {}, B: {}, C: {}, D: false };
+    var o = { A: {}, B: {}, C: {}, D: false, E: {} };
     liste.forEach(function (tr) {
       if (tr.getAttribute('data-eksik-fiyat') !== '1') return;
       var g = tr.getAttribute('data-grup'), u = tr.getAttribute('data-urun');
-      if (g === 'A' || g === 'C') o[g][u] = true;
+      if (g === 'A' || g === 'E') o[g][u] = true;
+      else if (g === 'C') (o.C[u] = o.C[u] || []).push(tr);
       else if (g === 'B') o.B[u + '|' + tr.getAttribute('data-tanim')] = true;
       else if (g === 'D') o.D = true;
     });
     return o;
+  }
+
+  // Satırın palet tanımları (tr[data-palet]="12|13"); öznitelik yoksa bağ bilinmiyor, ürünün bütün palet kalemleri sayılır
+  function paletSatirinda(tr, tanim) {
+    var p = tr.getAttribute('data-palet');
+    return p == null || p.split('|').indexOf(String(tanim)) !== -1;
+  }
+  // Yazılan sayı; kutu yoksa formun data-* değeri (ek alan tablosu kurulmamış)
+  function kutuSayi(ad) {
+    var el = form.querySelector('[data-sfh="' + ad + '"]');
+    var v = el ? sayi(el.value) : parseFloat(form.getAttribute('data-' + ad));
+    return v == null || isNaN(v) ? 0 : v;
   }
 
   function toplamlar() {
@@ -119,7 +132,7 @@
       urunSafi[u] = (urunSafi[u] || 0) + safi;
     });
     var malListe = maliyetler();
-    var grup = { A: 0, B: 0, C: 0, D: 0, E: 0 }, grupMiktar = { A: 0, B: 0, C: 0, D: 0, E: 0 }, A = {}, B = {}, C = {};
+    var grup = { A: 0, B: 0, C: 0, D: 0, E: 0 }, grupMiktar = { A: 0, B: 0, C: 0, D: 0, E: 0 }, A = {}, B = {}, C = {}, E = {};
     malListe.forEach(function (tr) {
       var g = tr.getAttribute('data-grup'), u = tr.getAttribute('data-urun');
       var t = sayi(q(tr, 'mtutar').value);
@@ -128,7 +141,8 @@
       grupMiktar[g] = (grupMiktar[g] || 0) + (maliyetMiktar(tr) || 0);
       if (g === 'A') A[u] = (A[u] || 0) + t;
       else if (g === 'B') { var k = u + '|' + tr.getAttribute('data-tanim'); B[k] = (B[k] || 0) + t; }
-      else if (g === 'C') C[u] = (C[u] || 0) + t;
+      else if (g === 'C') (C[u] = C[u] || []).push([tr.getAttribute('data-tanim'), t]);
+      else if (g === 'E') E[u] = (E[u] || 0) + t;
     });
     var maliyet = grup.A + grup.B + grup.C + grup.D + grup.E;
     var dKg = safiT > 0 ? grup.D / safiT : 0;
@@ -137,8 +151,9 @@
       var u = tr.getAttribute('data-stok'), sf = parseFloat(tr.getAttribute('data-safi')) || 0, ua = u + '|' + tr.getAttribute('data-amb');
       var kgA = urunSafi[u] > 0 ? (A[u] || 0) / urunSafi[u] : 0;
       var kgB = sf > 0 ? (B[u + '|' + tr.getAttribute('data-amb')] || 0) / sf : 0;
-      var kgC = sf > 0 ? (C[u] || 0) / sf : 0;
-      var tl = kgA + kgB + kgC + dKg;
+      var kgC = sf > 0 ? (C[u] || []).reduce(function (n, x) { return n + (paletSatirinda(tr, x[0]) ? x[1] : 0); }, 0) / sf : 0;
+      var kgE = urunSafi[u] > 0 ? (E[u] || 0) / urunSafi[u] : 0;
+      var tl = kgA + kgB + kgC + dKg + kgE;
       var h = q(tr, 'kg_maliyet');
       if (h) h.textContent = kurVar ? ondalik(yuvarla(tl / kur, 4)) : '';
       var h2 = q(tr, 'kg_maliyet_tl');
@@ -156,19 +171,20 @@
         ic.textContent = kzMetin;
         kzEl.replaceChildren(ic);
       }
-      var veri = { a: ondalik(yuvarla(kgA, 4)), b: ondalik(yuvarla(kgB, 4)), c: ondalik(yuvarla(kgC, 4)), d: ondalik(yuvarla(dKg, 4)), fiyat: ondalik(yuvarla(tl, 4)), maliyet: para(satirMal), kz: kzMetin };
+      var veri = { a: ondalik(yuvarla(kgA, 4)), b: ondalik(yuvarla(kgB, 4)), c: ondalik(yuvarla(kgC, 4)), d: ondalik(yuvarla(dKg, 4)), e: ondalik(yuvarla(kgE, 4)), fiyat: ondalik(yuvarla(tl, 4)), maliyet: para(satirMal), kz: kzMetin };
       Object.keys(veri).forEach(function (k) { tr.setAttribute('data-im-' + k, veri[k]); });
-      tr.setAttribute('data-im-eksik', [eksik.A[u] ? 'a' : '', eksik.B[ua] ? 'b' : '', eksik.C[u] ? 'c' : '', eksik.D ? 'd' : ''].filter(Boolean).join(' '));
+      tr.setAttribute('data-im-eksik', [eksik.A[u] ? 'a' : '', eksik.B[ua] ? 'b' : '', (eksik.C[u] || []).some(function (x) { return paletSatirinda(tr, x.getAttribute('data-tanim')); }) ? 'c' : '', eksik.D ? 'd' : '', eksik.E[u] ? 'e' : ''].filter(Boolean).join(' '));
     });
     document.dispatchEvent(new CustomEvent('im:dagilim'));
-    // İhracat ve Maliyet: K/Z KDV dahil — Tutar (TL) = tutar × kur + KDV (oran form[data-kdv]; sunucu im_taslak_toplam() ile aynı)
-    var kdvOran = parseFloat(form.getAttribute('data-kdv'));
-    var kdv = kurVar && !isNaN(kdvOran) ? yuvarla(tutarT * kdvOran / 100, 2) : null;
+    // İhracat ve Maliyet: K/Z KDV dahil — Tutar (TL) = tutar × kur + KDV (oran KDV % kutusundan; sunucu im_taslak_toplam() ile aynı)
+    var kdvOran = kutuSayi('kdv');
+    var kdv = kurVar ? yuvarla(tutarT * kdvOran / 100, 2) : null;
     var satisTl = kurVar ? yuvarla(yuvarla(tutarT * kur, 2) + (kdv || 0), 2) : null;
     var kzDurum = !kurVar ? 'kur_yok' : (eksikSatis > 0 ? 'fiyat_yok' : (malListe.length === 0 ? 'maliyet_yok' : 'var'));
     var kar = kzDurum === 'var' ? yuvarla(satisTl - maliyet, 2) : null;
     yaz('net', kg(netT)); yaz('net2', kg(netT)); yaz('fire', kg(fireT)); yaz('fire2', kg(fireT));
     yaz('tutar', para(tutarT) + (dovKodu ? ' ' + dovKodu : '')); yaz('tutar2', para(tutarT));
+    yaz('net_tutar', para(tutarT - kutuSayi('masraf')) + (dovKodu ? ' ' + dovKodu : ''));
     yaz('kdv', kdv == null ? '—' : para(kdv));
     yaz('satis_tl', satisTl == null ? 'kur yok' : para(satisTl));
     yaz('maliyet', para(maliyet));
@@ -236,7 +252,7 @@
   document.addEventListener('keydown', function (e) {
     if ((e.key !== 'F10' && e.key !== 'F9') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     if (!kaydetBtn || kaydetBtn.disabled) return;
-    if (document.querySelector('dialog[open]:not(#immDialog)')) return;   // Maliyetler penceresi formun parçası: orada da kaydeder
+    if (document.querySelector('dialog[open]:not(#immDialog):not(#imnDialog)')) return;   // Maliyetler ve Notlar formun parçası: orada da kaydeder
     e.preventDefault();
     if (typeof form.requestSubmit === 'function') form.requestSubmit();
     else form.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -355,11 +371,11 @@
 
   // A1.4 (K2): "1.250" gibi tek noktalı belirsiz sayılarda kaydetmeden önce <dialog> ile sor;
   // birden çok nokta ("1.234.567") tek anlamlıdır, sormadan noktasız yazılır.
-  var ALAN_ADLARI = { kur: 'Kur', avans: 'Avans', fire: 'Fire', fiyat: 'Fiyat', tutar: 'Tutar', mmiktar: 'Miktar', mfiyat: 'Fiyat', mtutar: 'Tutar' };
+  var ALAN_ADLARI = { kur: 'Kur', avans: 'Avans', masraf: 'Masraf', fire: 'Fire', fiyat: 'Fiyat', tutar: 'Tutar', mmiktar: 'Miktar', mfiyat: 'Fiyat', mtutar: 'Tutar' };
   function alanEtiketi(el) {
     var k = el.getAttribute('data-sfh') || '';
     var etiket = ALAN_ADLARI[k] || k;
-    if (k === 'kur' || k === 'avans') return etiket;
+    if (k === 'kur' || k === 'avans' || k === 'masraf') return etiket;
     var tr = el.closest('tr');
     if (!tr) return etiket;
     if (tr.hasAttribute('data-satir')) {
@@ -399,7 +415,7 @@
       kaydediliyor = true;
       return;
     }
-    var kutular = form.querySelectorAll('[data-sfh="kur"], [data-sfh="avans"], [data-sfh="fire"], [data-sfh="fiyat"], [data-sfh="tutar"], [data-sfh="mmiktar"], [data-sfh="mfiyat"], [data-sfh="mtutar"]');
+    var kutular = form.querySelectorAll('[data-sfh="kur"], [data-sfh="avans"], [data-sfh="masraf"], [data-sfh="fire"], [data-sfh="fiyat"], [data-sfh="tutar"], [data-sfh="mmiktar"], [data-sfh="mfiyat"], [data-sfh="mtutar"]');
     var belirsizler = [];
     kutular.forEach(function (el) {
       if (el.disabled) return;

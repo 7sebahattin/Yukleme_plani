@@ -39,17 +39,10 @@ function sfy_son_is(PDO $pdo, int $hedef): ?array
     return $st->fetchAll(PDO::FETCH_ASSOC)[0] ?? null;
 }
 
-/** KDV oranı: taslağın bildiği, yoksa aynı carinin son SEBO faturası, o da yoksa 0. */
+/** KDV oranı: taslakta yazılan (düzeltmede faturanınki), yoksa 0; ekrandaki im_taslak_kdv() ile aynı. */
 function sfy_kdv_orani(PDO $pdo, array $b): int
 {
-    $k = im_taslak_kdv_orani($pdo, $b);
-    if ($k === null) {
-        $st = $pdo->prepare('SELECT kdv_orani FROM sebo_ihracat_faturalari WHERE silindi = 0 AND iptal = 0 AND cari_ref = ? AND kdv_orani IS NOT NULL ORDER BY tarih DESC, sebo_ref DESC LIMIT 1');
-        $st->execute([(int)$b['cari_ref']]);
-        $r = $st->fetchColumn();
-        $k = $r === false ? 0 : (float)$r;
-    }
-    return (int)round($k);
+    return (int)round(im_taslak_kdv_orani($pdo, $b) ?? 0.0);
 }
 
 /** Taslaktan SEBO yükü (SEBO kuralları: docs/SEBO_IHRACAT_FATURA.md). @throws InvalidArgumentException */
