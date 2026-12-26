@@ -196,6 +196,19 @@ const SEBO_YAZMA_SQL = [
     'ck_ciro_ekle'      => 'INSERT INTO CEKDEKONTDETAY (REF, BELGE_REF, TARIH, ISLEM_TIPI, CARI_REF, KASA_REF, TANIM_MH_REF, ILKDEKONT, ACIKLAMA, SUBE_REF, USER_NAME, USER_ACT, USER_TIME)'
                          . ' VALUES (0, ?, ?, 8, ?, 0, 0, 0, \'\', ?, ?, ?, CURRENT_TIMESTAMP)',
     'ck_iptal'          => 'UPDATE CEKDEKONT SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    // --- İhracat faturası (SeboFaturaYazici): başlık + satır + maliyet; yükleme FTR_REF ile bağlanır. Cari satırlarını SEBO tetikleyicisi yazar.
+    'fa_ref_ayir'       => 'SELECT GEN_ID(GEN_IHRACATFATURASI, 1) AS R FROM RDB$DATABASE',
+    'fa_ekle'           => 'INSERT INTO IHRACATFATURASI (REF, TARIH, BELGE_NO, FATURA_NO, CARI_REF, PALET, ADET, DARALI, DARA, SAFI, FIRE, NET, TUTAR, MALIYET_TUTAR, DOV_REF, DOV_KURU, GONDERIM_SEKLI,'
+                         . ' TESLIM_KODU, TESLIM_YERI, CIKIS_YERI, ACIKLAMA, SUBE_REF, USER_NAME, USER_ACT, USER_TIME, AVANS, GCB_NO, GONDERICI, TAKIP_NO, KDV_ORANI, KDV_TUTARI, NET_TUTAR, MASRAF_TUTAR)'
+                         . " VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'YOK', '', '', ?, ?, ?, ?, CURRENT_TIMESTAMP, 0, '', '', '', ?, ?, ?, 0)",
+    'fa_satir_ekle'     => 'INSERT INTO IHRACATFATURADETAY (REF, BELGE_REF, STOK_REF, AMBALAJ_REF, PALET, ADET, DARALI, DARA, SAFI, FIRE, NET, FIYAT, TUTAR, MALIYET_FIYAT, PALET_REFLERI, YUKLEME_REF)'
+                         . ' VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'fa_maliyet_ekle'   => 'INSERT INTO IHRACATFATURAMALIYET (REF, BELGE_REF, GRUBU, TANIM_REF, STOK_REF, URUN_REF, MIKTAR, FIYAT, TUTAR, HESAPLANAN_FIYAT) VALUES (0, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'fa_yk_kilitle'     => 'SELECT REF, FTR_REF, USER_ACT FROM IHRACATYUKLEME WHERE REF = ? WITH LOCK',
+    'fa_yk_bagla'       => 'UPDATE IHRACATYUKLEME SET FTR_REF = ? WHERE REF = ?',
+    'fa_kilitle'        => 'SELECT REF, TARIH, BELGE_NO, CARI_REF, TUTAR, MALIYET_TUTAR, USER_ACT FROM IHRACATFATURASI WHERE REF = ? WITH LOCK',
+    'fa_say'            => 'SELECT (SELECT COUNT(*) FROM IHRACATFATURADETAY WHERE BELGE_REF = ?) AS S, (SELECT COUNT(*) FROM IHRACATFATURAMALIYET WHERE BELGE_REF = ?) AS M FROM RDB$DATABASE',
+    'fa_iptal'          => 'UPDATE IHRACATFATURASI SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     // --- Sayaç (üreteç) denetimi: GEN_ID(..., 0) DEĞER OKUR, artırmaz. Yazmadan önce her üreteç tablosundaki en büyük REF'in
     //     altında mı bakılır (veritabanı SEBO açıkken kopyalanınca üreteç geride kalır → SEBO'nun kendi tetikleyicisi PK hatası verir).
     'sayac_gunce'      => 'SELECT GEN_ID(GEN_GUNCE_ID, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM GUNCE) AS M FROM RDB$DATABASE',
@@ -217,6 +230,9 @@ const SEBO_YAZMA_SQL = [
     'sayac_cd_dty'       => 'SELECT GEN_ID(GEN_CARIDEKONTDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CARIDEKONTDETAY) AS M FROM RDB$DATABASE',
     'sayac_ck'           => 'SELECT GEN_ID(GEN_CEKDEKONT, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CEKDEKONT) AS M FROM RDB$DATABASE',
     'sayac_ck_dty'       => 'SELECT GEN_ID(GEN_CEKDEKONTDETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CEKDEKONTDETAY) AS M FROM RDB$DATABASE',
+    'sayac_fa'           => 'SELECT GEN_ID(GEN_IHRACATFATURASI, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM IHRACATFATURASI) AS M FROM RDB$DATABASE',
+    'sayac_fa_dty'       => 'SELECT GEN_ID(GEN_IHRACATFATURADETAY, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM IHRACATFATURADETAY) AS M FROM RDB$DATABASE',
+    'sayac_fa_mal'       => 'SELECT GEN_ID(GEN_IHRACATFATURAMALIYET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM IHRACATFATURAMALIYET) AS M FROM RDB$DATABASE',
     'sayac_cari_hareket' => 'SELECT GEN_ID(GEN_CARIHAREKET, 0) AS G, (SELECT COALESCE(MAX(REF), 0) FROM CARIHAREKET) AS M FROM RDB$DATABASE',
 ];
 
@@ -241,6 +257,9 @@ const SEBO_YAZMA_SAYACLAR = [
     'sayac_cd_dty'       => ['GEN_CARIDEKONTDETAY', 'CARIDEKONTDETAY'],
     'sayac_ck'           => ['GEN_CEKDEKONT', 'CEKDEKONT'],
     'sayac_ck_dty'       => ['GEN_CEKDEKONTDETAY', 'CEKDEKONTDETAY'],
+    'sayac_fa'           => ['GEN_IHRACATFATURASI', 'IHRACATFATURASI'],
+    'sayac_fa_dty'       => ['GEN_IHRACATFATURADETAY', 'IHRACATFATURADETAY'],
+    'sayac_fa_mal'       => ['GEN_IHRACATFATURAMALIYET', 'IHRACATFATURAMALIYET'],
     'sayac_cari_hareket' => ['GEN_CARIHAREKET', 'CARIHAREKET'],
 ];
 
@@ -1223,5 +1242,67 @@ final class SeboKartYazici extends SeboYaziciTaban
     private static function adlar(array $alanlar): string
     {
         return implode(', ', array_unique(array_map(static fn(string $a): string => SEBO_KART_ETIKET[$a] ?? $a, $alanlar)));
+    }
+}
+
+/** İhracat faturası: yeni (yüklemeye bağlı, maliyet satırlarıyla) ve iptal. Düzeltme henüz yok; ajana henüz bağlı değil (yalnız kopya testi). */
+final class SeboFaturaYazici extends SeboYaziciTaban
+{
+    /** @return array{ref:int,belge_no:int} */
+    public function yaz(array $yuk, callable $rezerv): array
+    {
+        $y = sebo_ihracat_fatura_yuk_dogrula($yuk);
+        $pdo = $this->txBaslat();
+        try {
+            $this->sayacDenetle(['sayac_fa', 'sayac_fa_dty', 'sayac_fa_mal', 'sayac_cari_hareket', 'sayac_gunce']);
+            [$ref, $belgeNo] = $y['islem'] === 'iptal' ? $this->iptal($y, $rezerv) : $this->ekle($y, $rezerv);
+        } catch (Throwable $e) {
+            throw $this->geriAl($e);
+        }
+        $this->txBitir($pdo, $ref, $belgeNo);
+        return ['ref' => $ref, 'belge_no' => $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} */
+    private function ekle(array $y, callable $rezerv): array
+    {
+        $f = $y['fis'];
+        $yk = $this->calistir('fa_yk_kilitle', [$f['yukleme_ref']])[0] ?? null;
+        if ($yk === null || trim((string)($yk['USER_ACT'] ?? '')) === 'İptal') throw new InvalidArgumentException('Araç yüklemesi SEBO\'da yok ya da iptal edilmiş.');
+        if ((int)($yk['FTR_REF'] ?? 0) > 0) throw new InvalidArgumentException('Bu araç yüklemesinin faturası SEBO\'da zaten kesilmiş.');
+        $belgeNo = $this->belgeNoAl('IHRACAT_FATURA_NO', $f['sube_ref'], 0);
+        $ref = (int)($this->calistir('fa_ref_ayir')[0]['R'] ?? 0);
+        if ($ref <= 0) throw new SeboHata(SeboHata::SEMA, 'GEN_IHRACATFATURASI üreteci REF vermedi.');
+        $rezerv($ref, $belgeNo);
+        $t = sebo_ihracat_fatura_toplam($y);
+        $this->calistir('fa_ekle', [$ref, $f['tarih'], $belgeNo, $f['cari_ref'], $t['palet'], $t['adet'], $t['darali'], $t['dara'], $t['safi'], $t['fire'], $t['net'],
+            $t['tutar'], $t['maliyet'], $f['dov_ref'], $f['dov_kuru'], $f['aciklama'], $f['sube_ref'], $y['user_name'], $y['user_act'], $f['kdv_orani'], $t['kdv'], $t['tutar']]);
+        foreach ($y['satirlar'] as $s) {
+            $this->calistir('fa_satir_ekle', [$ref, $s['stok_ref'], $s['ambalaj_ref'], $s['palet'], $s['adet'], $s['darali'], $s['dara'], $s['safi'], $s['fire'], $s['net'],
+                $s['fiyat'], $s['tutar'], $s['maliyet_fiyat'], $s['palet_refleri'], $f['yukleme_ref']]);
+        }
+        foreach ($y['maliyet'] as $m) {
+            $this->calistir('fa_maliyet_ekle', [$ref, $m['grubu'], $m['tanim_ref'], $m['stok_ref'], $m['urun_ref'], $m['miktar'], $m['fiyat'], $m['tutar'], $m['hesaplanan_fiyat']]);
+        }
+        $this->calistir('fa_yk_bagla', [$ref, $f['yukleme_ref']]);
+        $b = $this->calistir('fa_kilitle', [$ref])[0] ?? [];
+        $say = $this->calistir('fa_say', [$ref, $ref])[0] ?? [];
+        if ((int)($b['BELGE_NO'] ?? 0) !== $belgeNo || abs((float)($b['TUTAR'] ?? 0) - (float)$t['tutar']) >= 0.00005 || (int)($say['S'] ?? 0) !== count($y['satirlar']) || (int)($say['M'] ?? 0) !== count($y['maliyet'])) {
+            throw new SeboHata(SeboHata::SEMA, 'Yazılan ihracat faturası SEBO\'da farklı okundu; geri alındı.');
+        }
+        return [$ref, $belgeNo];
+    }
+
+    /** @return array{0:int,1:int} */
+    private function iptal(array $y, callable $rezerv): array
+    {
+        $ref = $y['hedef_ref'];
+        $b = $this->calistir('fa_kilitle', [$ref])[0] ?? null;
+        if ($b === null) throw new InvalidArgumentException('İhracat faturası SEBO\'da bulunamadı (silinmiş).');
+        if (trim((string)($b['USER_ACT'] ?? '')) === 'İptal') throw new InvalidArgumentException('İhracat faturası SEBO\'da zaten iptal.');
+        if ((int)$b['CARI_REF'] !== $y['cari_ref'] || abs((float)$b['TUTAR'] - (float)$y['tutar']) >= 0.00005) throw new InvalidArgumentException('Fatura bu arada SEBO\'da değişti; güncel hâli gelince yeniden deneyin.');
+        $rezerv($ref, (int)$b['BELGE_NO']);
+        $this->calistir('fa_iptal', [$y['user_name'], 'İptal', $ref]);
+        return [$ref, (int)$b['BELGE_NO']];
     }
 }

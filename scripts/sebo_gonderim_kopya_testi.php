@@ -588,6 +588,40 @@ ok('verilen çek: iptal; hareket ve cari satırı kalktı', $h1 === null && trim
 $fark = array_diff_assoc($tabloSay(), $say9);
 ok('çek: yalnız çek, hareket, cari hareket ve GUNCE büyüdü', array_diff(array_keys($fark), ['CEKDEKONT', 'CEKDEKONTDETAY', 'CARIHAREKET', 'GUNCE']) === [], json_encode($fark));
 
+echo "\n=== 18. İhracat faturası: yeni (programın son faturasının yüklemesi boşaltılıp yeniden) + iptal ===\n";
+$fbQ = static fn(string $q): array => $fb([$q]);
+$fatura = static function (array $y) use ($fbAyar): array {
+    $yz = new SeboFaturaYazici($fbAyar); $ref = 0;
+    try { $s = $yz->yaz($y, static function (int $r) use (&$ref): void { $ref = $r; }); return [null, $s['ref']]; }
+    catch (Throwable $e) { return [$e->getMessage(), $ref]; } finally { $yz->kapat(); }
+};
+$o = $fbQ("SELECT FIRST 1 F.* FROM IHRACATFATURASI F WHERE F.USER_ACT <> 'İptal' AND (SELECT COUNT(DISTINCT D.YUKLEME_REF) FROM IHRACATFATURADETAY D WHERE D.BELGE_REF = F.REF) = 1 ORDER BY F.REF DESC")[0];
+$od = $fbQ("SELECT * FROM IHRACATFATURADETAY WHERE BELGE_REF = {$o['REF']} ORDER BY REF");
+$om = $fbQ("SELECT * FROM IHRACATFATURAMALIYET WHERE BELGE_REF = {$o['REF']} ORDER BY REF");
+$yr = (int)$od[0]['YUKLEME_REF'];
+$yy = ['islem' => 'ekle', 'user_name' => $kul, 'user_act' => 'Eklendi', 'fis' => ['tarih' => substr((string)$o['TARIH'], 0, 10), 'cari_ref' => (int)$o['CARI_REF'], 'sube_ref' => (int)$o['SUBE_REF'], 'yukleme_ref' => $yr,
+    'dov_ref' => (int)$o['DOV_REF'], 'dov_kuru' => $o['DOV_KURU'], 'kdv_orani' => (int)$o['KDV_ORANI'], 'aciklama' => 'KOPYA TESTİ ŞĞ'],
+    'satirlar' => array_map(static fn(array $d): array => ['stok_ref' => (int)$d['STOK_REF'], 'ambalaj_ref' => (int)$d['AMBALAJ_REF'], 'palet' => $d['PALET'], 'adet' => $d['ADET'], 'darali' => $d['DARALI'], 'dara' => $d['DARA'], 'safi' => $d['SAFI'], 'fire' => $d['FIRE'], 'net' => $d['NET'], 'fiyat' => $d['FIYAT'], 'tutar' => $d['TUTAR'], 'maliyet_fiyat' => $d['MALIYET_FIYAT'], 'palet_refleri' => trim((string)$d['PALET_REFLERI'])], $od),
+    'maliyet' => array_map(static fn(array $m): array => ['grubu' => trim((string)$m['GRUBU']), 'tanim_ref' => (int)$m['TANIM_REF'], 'stok_ref' => (int)$m['STOK_REF'], 'urun_ref' => (int)$m['URUN_REF'], 'miktar' => $m['MIKTAR'], 'fiyat' => $m['FIYAT'], 'tutar' => $m['TUTAR'], 'hesaplanan_fiyat' => $m['HESAPLANAN_FIYAT']], $om)];
+[$h] = $fatura($yy);
+ok('faturası kesilmiş yüklemeye ikinci fatura yazılmaz', $h !== null && str_contains($h, 'zaten kesilmiş'), (string)$h);
+[$h] = $fatura(['islem' => 'iptal', 'hedef_ref' => (int)$o['REF'], 'user_name' => $kul, 'cari_ref' => (int)$o['CARI_REF'], 'tutar' => $o['TUTAR']]);
+ok('iptal: programın faturası iptal; satır, maliyet, cari satırı kalktı; yükleme boşa çıktı', $h === null && $chCari('İF', (int)$o['REF']) === []
+    && $fbQ("SELECT REF FROM IHRACATFATURADETAY WHERE BELGE_REF = {$o['REF']}") === [] && (int)($fbQ("SELECT FTR_REF FROM IHRACATYUKLEME WHERE REF = $yr")[0]['FTR_REF'] ?? 0) === 0, (string)$h);
+$say10 = $tabloSay(); $no1 = (int)$fbTek("SELECT DEGER FROM PARAMS WHERE ADI = 'IHRACAT_FATURA_NO' AND SUBE = " . (int)$o['SUBE_REF']);
+[$h, $fr] = $fatura($yy);
+$b = $fbQ("SELECT * FROM IHRACATFATURASI WHERE REF = $fr")[0] ?? [];
+ok("yeni fatura: numara sayaçtan ($no1), yüklemeye bağlandı", $h === null && (int)($b['BELGE_NO'] ?? 0) === $no1 && (int)$fbTek("SELECT FTR_REF FROM IHRACATYUKLEME WHERE REF = $yr") === $fr, (string)$h);
+$farkli = [];
+foreach (['CARI_REF', 'PALET', 'ADET', 'DARALI', 'DARA', 'SAFI', 'FIRE', 'NET', 'TUTAR', 'MALIYET_TUTAR', 'KDV_ORANI', 'KDV_TUTARI', 'NET_TUTAR'] as $k) if (abs((float)($b[$k] ?? -1) - (float)$o[$k]) >= 0.01) $farkli[] = "$k: " . ($b[$k] ?? 'yok') . " ≠ {$o[$k]}";
+ok('başlık toplamları programın faturasıyla aynı', $farkli === [], implode(' · ', $farkli));
+$bosK = array_keys(array_filter($o, static fn($v, string $k): bool => $v !== null && trim((string)$v) !== '' && ($b[$k] ?? null) === null, ARRAY_FILTER_USE_BOTH));
+echo '       programın faturasında dolu, bizde NULL: ' . (implode(', ', $bosK) ?: 'yok') . "\n";
+$c = $chCari('İF', $fr);
+ok('cari satırını SEBO tetikleyicisi yazdı', count($c) === 1 && abs((float)$c[0]['BORC'] - ((int)$o['DOV_REF'] === 1 && (int)$o['KDV_ORANI'] > 0 ? (float)$o['TUTAR'] + (float)$o['KDV_TUTARI'] : (float)$o['TUTAR'])) < 0.01, json_encode($c));
+$fark = array_diff_assoc($tabloSay(), $say10);
+ok('fatura: yalnız fatura tabloları, cari hareket ve GUNCE büyüdü', array_diff(array_keys($fark), ['IHRACATFATURASI', 'IHRACATFATURADETAY', 'IHRACATFATURAMALIYET', 'CARIHAREKET', 'GUNCE']) === [], json_encode($fark));
+
 ok('kaynak dosya DEĞİŞMEDİ (hash aynı)', hash_file('sha256', $kaynakFdb) === $kaynakOz);
 $oku = null; $ajan = null;
 

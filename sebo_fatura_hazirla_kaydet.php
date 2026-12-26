@@ -16,6 +16,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_kopru_core.php';
 require_once __DIR__ . '/config/ihracat_maliyet_core.php';
+require_once __DIR__ . '/config/sebo_fatura_yaz.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -38,7 +39,7 @@ $git = static function (string $tip, string $mesaj, array $p) : never {
     exit;
 };
 if (!sfh_hazir($pdo)) $git('error', 'Fatura hazırlama tabloları kurulmamış (Şema Migrasyon › SEBO Köprüsü).', ['sekme' => 'taslaklar']);
-$kapi = ['olustur' => 'create', 'duzelt' => 'create', 'kaydet' => 'edit', 'yenile' => 'edit', 'fiyat_oner' => 'edit', 'sil' => 'delete'];
+$kapi = ['olustur' => 'create', 'duzelt' => 'create', 'kaydet' => 'edit', 'yenile' => 'edit', 'fiyat_oner' => 'edit', 'sil' => 'delete', 'sebo_gonder' => 'create', 'sebo_iptal' => 'delete'];
 if (!isset($kapi[$islem])) $git('error', 'Bilinmeyen işlem.', ['sekme' => 'taslaklar']);
 if (!sfh_islem_can($kapi[$islem])) {
     forbidden('SEBO fatura taslağı ' . match ($kapi[$islem]) { 'create' => 'hazırlama', 'edit' => 'düzenleme', default => 'silme' } . ' yetkiniz yok.');
@@ -46,6 +47,10 @@ if (!sfh_islem_can($kapi[$islem])) {
 if ($islem === 'duzelt' && (!im_fatura_can() || !sebo_fatura_maliyet_can())) { forbidden('İhracat faturalarını ve maliyetlerini görme yetkiniz yok.'); }   // taslak faturanın maliyetini kopyalar
 $taslakSayfa = static fn(int $i): array => $i > 0 ? ['taslak' => $i] : ['sekme' => 'taslaklar'];
 $faturaRef = (int)($_POST['fatura_ref'] ?? 0);
+if ($islem === 'sebo_gonder' || $islem === 'sebo_iptal') {
+    if (!sfy_can()) { forbidden('SEBO\'ya fatura yazma yetkiniz yok.'); }
+    if (!im_fatura_can() || !sebo_fatura_maliyet_can()) { forbidden('İhracat faturalarını ve maliyetlerini görme yetkiniz yok.'); }
+}
 
 try {
     switch ($islem) {
@@ -70,12 +75,20 @@ try {
             sfh_taslak_yenile($pdo, $id, $uid, true);
             $git('success', 'Maliyet fiyatları yeniden önerildi.', $taslakSayfa($id));
 
+        case 'sebo_gonder':
+            sfy_gonder($pdo, $id, $uid);
+            $git('success', 'Fatura SEBO\'ya gönderiliyor. Köprü programı açıksa birkaç saniye sürer.', $taslakSayfa($id));
+
+        case 'sebo_iptal':
+            sfy_iptal($pdo, $faturaRef, $uid);
+            $git('success', 'İptal SEBO\'ya gönderiliyor. Köprü programı açıksa birkaç saniye sürer.', ['ref' => $faturaRef]);
+
         case 'sil':
             sfh_taslak_sil($pdo, $id, $uid);
             $git('success', 'Taslak silindi.', ['sekme' => 'taslaklar']);
     }
 } catch (InvalidArgumentException | RuntimeException | LogicException $e) {
-    $hedef = match ($islem) { 'olustur' => ['sekme' => 'yuklemeler'], 'duzelt' => $faturaRef > 0 ? ['ref' => $faturaRef] : ['sekme' => 'taslaklar'], default => $taslakSayfa($id) };
+    $hedef = match ($islem) { 'olustur' => ['sekme' => 'yuklemeler'], 'duzelt', 'sebo_iptal' => $faturaRef > 0 ? ['ref' => $faturaRef] : ['sekme' => 'taslaklar'], default => $taslakSayfa($id) };
     if ($e instanceof PDOException) {
         error_log('[sebo_fatura_hazirla_kaydet] ' . $e->getMessage());
         $git('error', 'Veritabanı hatası (ayrıntı sunucu günlüğünde).', $hedef);

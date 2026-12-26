@@ -143,7 +143,7 @@ function sebo_gonderim_ayar_can(): bool
 function sebo_gonderim_ayar_varsayilan(): array
 {
     return ['acik' => '0', 'hedef_db' => '', 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'gunluk_sinir' => '0', 'yukleme_acik' => '0', 'duzeltme_acik' => '0', 'palet_oto' => '0', 'yukleme_oto' => '0', 'kart_oto' => '0', 'stok_giris_oto' => '0', 'stok_giris_bas' => '', 'transfer_oto' => '0', 'transfer_bas' => '',
-        'kasa_oto' => '0', 'kasa_bas' => '', 'kasa_esleme' => '', 'kasa_tip' => '1', 'dovizli_oto' => '0', 'dovizli_bas' => '', 'dekont_oto' => '0', 'dekont_bas' => '', 'cek_oto' => '0', 'cek_bas' => ''];
+        'kasa_oto' => '0', 'kasa_bas' => '', 'kasa_esleme' => '', 'kasa_tip' => '1', 'dovizli_oto' => '0', 'dovizli_bas' => '', 'dekont_oto' => '0', 'dekont_bas' => '', 'cek_oto' => '0', 'cek_bas' => '', 'ihracat_fatura_oto' => '0'];
 }
 
 /**
@@ -230,6 +230,11 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
             throw new InvalidArgumentException(mb_convert_case(mb_substr($ad, 0, 1), MB_CASE_TITLE) . mb_substr($ad, 1) . ' eşitlemesi için «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli ve eşitleme başlangıç tarihi yazılmalı.');
         }
     }
+    if (array_key_exists('ihracat_fatura_oto', $g)) {
+        $yeni['ihracat_fatura_oto'] = (string)$g['ihracat_fatura_oto'] === '1' ? '1' : '0';
+        if ($yeni['ihracat_fatura_oto'] === '1' && $yeni['duzeltme_acik'] !== '1') throw new InvalidArgumentException('İhracat faturası yazma için «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli.');
+    }
+    if ($yeni['duzeltme_acik'] !== '1') $yeni['ihracat_fatura_oto'] = '0';
     if (array_key_exists('cek_bas', $g)) {   // çek: SEBO → biz tek başına çalışır; bizden yazma ayrıca düzeltme anahtarı ister
         $yeni['cek_bas'] = trim((string)$g['cek_bas']);
         if ($yeni['cek_bas'] !== '') sebo_duzeltme_deger('Çek eşitleme başlangıcı', ['tarih', 0], $yeni['cek_bas']);
@@ -949,6 +954,7 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
     if (sebo_kart_modul_tur($modul) !== null) sebo_kart_sonuc($pdo, $modul, $fisId);   // v710
     if ($modul === SEBO_GONDERIM_MODUL) sebo_py_sonuc($pdo, $fisId);   // v706
     if ($modul === SEBO_GONDERIM_MODUL_YUKLEME) sebo_yn_sonuc($pdo, $fisId);   // v708
+    if ($modul === 'ihracat_fatura') { require_once __DIR__ . '/sebo_fatura_yaz.php'; sfy_sonuc($pdo, $fisId); }
     if ($modul === 'cek') { require_once __DIR__ . '/sebo_cek.php'; sebo_ck_sonuc($pdo, $fisId); }   // v725
     if (isset(SEBO_STOK_FIS[$modul])) sebo_sg_sonuc($pdo, $modul, $fisId);   // v712
     if (function_exists('audit_log_event')) {

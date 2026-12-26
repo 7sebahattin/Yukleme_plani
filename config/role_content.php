@@ -155,6 +155,7 @@ function role_content_catalog(): array {
             ],
             'SEBO İhracat Faturaları' => [
                 'ui.sebo.fatura_maliyet' => $i('Maliyet sütunu ve maliyet dökümü (ürün · ambalaj · palet · ortak maliyet)', 'kart', 'muhasebe.sebo_ihracat_faturalari.read', true, 'SEBO ihracat faturasının maliyet tutarını ve kalem kalem maliyet dökümünü (alış fiyatları dahil) gösterir (salt okunur). Varsayılan kapalı.', 0),
+                'ui.sebo.fatura_yaz' => $i('İhracat faturasını SEBO\'ya yaz · iptal et (İhracat ve Maliyet)', 'dugme', 'muhasebe.sebo_ihracat_faturalari.read', false, 'Taslaktaki fatura ve maliyet satırları köprü ajanıyla SEBO veritabanına YAZILIR; SEBO faturası buradan iptal edilebilir. Fatura yazma anahtarı yönetici tarafından açık olmalı; kullanıcının SEBO karşılığı eşlenmiş olmalı. Varsayılan kapalı.', 0),
                 'ui.sebo.fatura_gib' => $i('GİB\'e gönderildi işaretini koy · kaldır (Satış Faturaları › İhracat)', 'dugme', 'muhasebe.sebo_ihracat_faturalari.read', false, 'SEBO ihracat faturasına bizim "GİB\'e gönderildi" işaretimizi koyar ya da kaldırır; işaret faturanın içinden palet düzenlemeyi kapatır. Ayrıca Satış Faturaları düzenleme izni ister. SEBO\'ya yazmaz. Varsayılan kapalı.', 0),
             ],
         ],

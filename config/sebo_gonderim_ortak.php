@@ -370,6 +370,7 @@ const SEBO_DUZELTME_TANIM = [
     'kasa' => [],       // v719 / ajan 1.23.0: kasa tahsil / tediye fişi (sebo_kasa_yuk_dogrula)
     'dovizli' => [],    // v720 / ajan 1.24.0: dövizli cari fişi (sebo_dovizli_yuk_dogrula)
     'dekont' => [],     // v720 / ajan 1.24.0: cari dekontu (sebo_dekont_yuk_dogrula)
+    'ihracat_fatura' => [],   // ajan 1.26.0: ihracat faturası — yeni fatura, iptal (sebo_ihracat_fatura_yuk_dogrula)
     'cek' => [],        // v725 / ajan 1.25.0: çek dekontu — yeni çek, ciro, iptal (sebo_cek_yuk_dogrula)
     // Kartlar (v710 / ajan 1.19.0): var olan kartın düzeltilmesi + yeni kart (islem = 'ekle'). Yazıcı SeboKartYazici.
     'kart_cari' => [
@@ -478,6 +479,7 @@ function sebo_duzeltme_yuk_dogrula(string $modul, mixed $yuk): array
     if ($modul === 'dovizli') return sebo_dovizli_yuk_dogrula($yuk);
     if ($modul === 'dekont') return sebo_dekont_yuk_dogrula($yuk);
     if ($modul === 'cek') return sebo_cek_yuk_dogrula($yuk);
+    if ($modul === 'ihracat_fatura') return sebo_ihracat_fatura_yuk_dogrula($yuk) + (is_int($yuk['hedef_ref'] ?? null) ? ['hedef_ref' => $yuk['hedef_ref']] : []);
     if (is_array($yuk) && ($yuk['islem'] ?? '') === 'ekle') return sebo_kart_ekle_yuk_dogrula($modul, $yuk);
     if (!is_array($yuk) || !is_array($yuk['degisen'] ?? null) || !$yuk['degisen']) throw new InvalidArgumentException('Düzeltme yükü boş ya da bozuk.');
     $ref = $yuk['hedef_ref'] ?? null; $bn = $yuk['belge_no'] ?? null;
@@ -1087,4 +1089,64 @@ function sebo_cek_farklar(array $yuk, array $b, array $hareketler): array
         if ((int)$h['ISLEM_TIPI'] === 8 && (int)$h['CARI_REF'] === $yuk['cari_ref'] && substr((string)$h['TARIH'], 0, 10) === $yuk['tarih']) return $iptal ? ['çek SEBO\'da iptal'] : [];
     }
     return ['ciro hareketi yok'];
+}
+
+/** İhracat faturası yükü (ekle / iptal). Başlık toplamları yükte taşınmaz; satırlardan hesaplanır. @throws InvalidArgumentException */
+function sebo_ihracat_fatura_yuk_dogrula(mixed $yuk): array
+{
+    if (!is_array($yuk)) throw new InvalidArgumentException('İhracat faturası yükü boş ya da bozuk.');
+    $islem = $yuk['islem'] ?? '';
+    $tam = static function (mixed $v, string $alan, int $enAz = 1): int {
+        if (!is_int($v) || $v < $enAz || $v > 2147483647) throw new InvalidArgumentException("Geçersiz alan: $alan.");
+        return $v;
+    };
+    $sayi = static function (mixed $v, string $alan, float $enCok = 9999999999.0): string {
+        if (!is_numeric($v) || (float)$v < 0 || (float)$v > $enCok) throw new InvalidArgumentException("Geçersiz sayı: $alan.");
+        return number_format((float)$v, 4, '.', '');
+    };
+    $kul = trim((string)($yuk['user_name'] ?? ''));
+    if ($kul === '' || mb_strlen($kul) > SEBO_YAZMA_SINIR['user_name'] || preg_match('/[\x00-\x1F\x7F]/u', $kul)) throw new InvalidArgumentException('SEBO kullanıcı adı (USER_NAME) geçersiz.');
+    if ($islem === 'iptal') {
+        return ['islem' => 'iptal', 'user_name' => $kul, 'hedef_ref' => $tam($yuk['hedef_ref'] ?? null, 'hedef_ref'), 'cari_ref' => $tam($yuk['cari_ref'] ?? null, 'cari_ref'), 'tutar' => $sayi($yuk['tutar'] ?? null, 'tutar')];
+    }
+    if ($islem !== 'ekle') throw new InvalidArgumentException('Bilinmeyen fatura işlemi.');
+    $act = (string)($yuk['user_act'] ?? '');
+    if (!in_array($act, SEBO_YAZMA_USER_ACT_IZINLI, true)) throw new InvalidArgumentException('SEBO işlem adı (USER_ACT) izinli değil.');
+    $f = $yuk['fis'] ?? null; $sat = $yuk['satirlar'] ?? null; $mal = $yuk['maliyet'] ?? null;
+    if (!is_array($f) || !is_array($sat) || !$sat || count($sat) > 200 || !is_array($mal) || count($mal) > 2000) throw new InvalidArgumentException('Fatura başlığı, satırları ya da maliyet listesi geçersiz.');
+    $aciklama = trim((string)($f['aciklama'] ?? ''));
+    if (mb_strlen($aciklama) > 100) throw new InvalidArgumentException('Açıklama SEBO\'da en çok 100 karakter.');
+    $fis = ['tarih' => (string)sebo_duzeltme_deger('tarih', ['tarih', 0], $f['tarih'] ?? null), 'cari_ref' => $tam($f['cari_ref'] ?? null, 'cari_ref'), 'sube_ref' => $tam($f['sube_ref'] ?? null, 'sube_ref'),
+        'yukleme_ref' => $tam($f['yukleme_ref'] ?? null, 'yukleme_ref'), 'dov_ref' => $tam($f['dov_ref'] ?? null, 'dov_ref'), 'dov_kuru' => $sayi($f['dov_kuru'] ?? null, 'dov_kuru', 99999999.0),
+        'kdv_orani' => $tam($f['kdv_orani'] ?? null, 'kdv_orani', 0), 'aciklama' => $aciklama];
+    if ((float)$fis['dov_kuru'] <= 0 || $fis['kdv_orani'] > 99) throw new InvalidArgumentException('Kur ya da KDV oranı geçersiz.');
+    $satirlar = [];
+    foreach ($sat as $s) {
+        $r = ['stok_ref' => $tam($s['stok_ref'] ?? null, 'stok_ref'), 'ambalaj_ref' => $tam($s['ambalaj_ref'] ?? null, 'ambalaj_ref', 0), 'palet_refleri' => (string)($s['palet_refleri'] ?? '')];
+        if ($r['palet_refleri'] !== '' && !preg_match('/^\d+;\d+(\|\d+;\d+)*$/', $r['palet_refleri'])) throw new InvalidArgumentException('Palet listesi geçersiz.');
+        foreach (['palet', 'adet', 'darali', 'dara', 'safi', 'fire', 'net', 'fiyat', 'tutar', 'maliyet_fiyat'] as $k) $r[$k] = $sayi($s[$k] ?? null, $k);
+        if (abs((float)$r['safi'] - (float)$r['fire'] - (float)$r['net']) >= 0.5) throw new InvalidArgumentException('Satırda net = safi − fire değil.');
+        $satirlar[] = $r;
+    }
+    $maliyet = [];
+    foreach ($mal as $m) {
+        $grubu = (string)($m['grubu'] ?? '');
+        if (!in_array($grubu, ['A', 'B', 'C', 'D', 'E'], true)) throw new InvalidArgumentException('Maliyet grubu geçersiz.');
+        $r = ['grubu' => $grubu];
+        foreach (['tanim_ref', 'stok_ref', 'urun_ref'] as $k) $r[$k] = $tam($m[$k] ?? null, $k, -1);
+        foreach (['miktar', 'fiyat', 'tutar', 'hesaplanan_fiyat'] as $k) $r[$k] = $sayi($m[$k] ?? null, $k);
+        $maliyet[] = $r;
+    }
+    return ['islem' => 'ekle', 'user_name' => $kul, 'user_act' => $act, 'fis' => $fis, 'satirlar' => $satirlar, 'maliyet' => $maliyet];
+}
+
+/** Başlık toplamları (SEBO kuralı): satır toplamları, palet = yüklemenin paleti, KDV = tutar × oran, maliyet = satır tutarları. */
+function sebo_ihracat_fatura_toplam(array $y): array
+{
+    $t = [];
+    foreach (['adet', 'darali', 'dara', 'safi', 'fire', 'net', 'tutar'] as $k) $t[$k] = number_format(array_sum(array_map('floatval', array_column($y['satirlar'], $k))), 4, '.', '');
+    $t['palet'] = number_format(max(array_map('floatval', array_column($y['satirlar'], 'palet'))), 4, '.', '');
+    $t['maliyet'] = number_format(array_sum(array_map('floatval', array_column($y['maliyet'], 'tutar'))), 4, '.', '');
+    $t['kdv'] = number_format((float)$t['tutar'] * $y['fis']['kdv_orani'] / 100, 4, '.', '');
+    return $t;
 }
