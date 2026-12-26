@@ -1,5 +1,5 @@
 'use strict';
-// v744 masaüstü ana sayfa panosu: kaydırma yok, eşit ikon, taşma yok, favori ekle/kaldır, telefon ızgarası aynen. Sunucu yok (uç route ile taklit).
+// v746 masaüstü ana sayfa panosu: kaydırma yok, eşit ikon, taşma yok, favori ekle/kaldır, telefon ızgarası aynen. Sunucu yok (uç route ile taklit).
 const fs = require('fs'), os = require('os'), path = require('path'), { execFileSync } = require('child_process');
 let pw; for (const a of [process.env.PW_PATH, 'playwright', 'playwright-core']) { if (!a) continue; try { pw = require(a); break; } catch (_) {} }
 if (!pw) { console.log('Playwright yok — ATLANDI'); process.exit(process.env.TEST_ATLAMA_HATA ? 1 : 0); }

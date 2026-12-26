@@ -56,7 +56,7 @@ if (is_admin()) {
     }
 }
 
-// v744: masaüstü panosunun kişisel verisi (favoriler + kullanım sayacı); tablo yoksa boş gelir
+// v746: masaüstü panosunun kişisel verisi (favoriler + kullanım sayacı); tablo yoksa boş gelir
 require_once __DIR__ . '/config/kullanici_tercih.php';
 require_once __DIR__ . '/config/ana_sayfa.php';
 $as_favori = kt_oku(db(), (int)($auth_user['id'] ?? 0), 'ana_sayfa.favori') ?? [];
@@ -97,7 +97,7 @@ if ($db_backup_result !== null && empty($db_backup_result['busy'])): ?>
 </div>
 <?php endif; ?>
 
-<?php /* v744: ≥900px kümeli pano (config/ana_sayfa.php); aşağıdaki kart ızgarası telefon/tablet görünümüdür. */
+<?php /* v746: ≥900px kümeli pano (config/ana_sayfa.php); aşağıdaki kart ızgarası telefon/tablet görünümüdür. */
 if (function_exists('as_pano_html')) echo as_pano_html($__home_menu, $as_favori ?? [], $as_sayac ?? []); ?>
 <div class="home-grid">
 <?php foreach ($__home_menu['gruplar'] as $__hg):

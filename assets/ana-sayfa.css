@@ -1,4 +1,4 @@
-/* Masaüstü ana sayfa panosu (v744; config/ana_sayfa.php + assets/ana-sayfa.js). <900px: pano gizli, .home-grid aynen. */
+/* Masaüstü ana sayfa panosu (v746; config/ana_sayfa.php + assets/ana-sayfa.js). <900px: pano gizli, .home-grid aynen. */
 .as-pano { display: none; }
 @media screen and (min-width: 900px) {
     body:not(.print-mode) .container:has(> .as-pano) { padding: 10px 12px 8px; }

@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// config/ana_sayfa.php — Masaüstü ana sayfa panosu (v744): tek ekrana sığan renk tonlu kümeler + üstte 6 favori kartı.
+// config/ana_sayfa.php — Masaüstü ana sayfa panosu (v746): tek ekrana sığan renk tonlu kümeler + üstte 6 favori kartı.
 //   Kümeler/kartlar/yetki TEK kaynaktan (nav_menu_modeli) gelir; küme içi sıra kullanıcının EN ÇOK açtığından aza doğrudur.
 //   Kişisel veri: kullanici_tercihleri › 'ana_sayfa.favori' (6 yuva) + 'ana_sayfa.sayac' (sayfa => açılma sayısı); yeni tablo YOK.
 //   Tek yazma ucu ana_sayfa_tercih.php. Telefon/tablet (<900px) eski .home-grid kartlarını görür, pano gizlidir.

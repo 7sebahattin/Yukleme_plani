@@ -1,5 +1,5 @@
 <?php
-// scripts/ana_sayfa_pano_smoke.php — v744 masaüstü ana sayfa panosu: kullanım sırası, 6 favori, kişisellik, yetki, CSRF (gerçek index.php + ana_sayfa_tercih.php, SQLite).
+// scripts/ana_sayfa_pano_smoke.php — v746 masaüstü ana sayfa panosu: kullanım sırası, 6 favori, kişisellik, yetki, CSRF (gerçek index.php + ana_sayfa_tercih.php, SQLite).
 //   --render <dosya> : yönetici ana sayfasını HTML'e yazar (scripts/ana_sayfa_pano_smoke.js okur).
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit(1);

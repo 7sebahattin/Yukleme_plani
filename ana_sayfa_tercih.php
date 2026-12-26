@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// ana_sayfa_tercih.php — Ana sayfa kişisel tercih ucu (YALNIZ POST, v744)
+// ana_sayfa_tercih.php — Ana sayfa kişisel tercih ucu (YALNIZ POST, v746)
 //   islem=say    : menüden açılan sayfanın sayacını artırır (assets/app.js sendBeacon)
 //   islem=favori : yuva (0-5) + href ('' = kaldır)
 //   Kullanıcı id'si oturumdan; sayfa yalnız kullanıcının KENDİ menüsünde varsa kabul edilir.

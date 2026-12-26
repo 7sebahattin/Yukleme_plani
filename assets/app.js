@@ -4109,7 +4109,7 @@ window.asyaFocusTrap = function (container) {
 })();
 
 
-/* Menü kullanım sayacı (v744): menüden/ana sayfadan açılan sayfa kişisel sayaca işlenir; ana sayfa panosu kümeleri buna göre
+/* Menü kullanım sayacı (v746): menüden/ana sayfadan açılan sayfa kişisel sayaca işlenir; ana sayfa panosu kümeleri buna göre
    sıralar (config/ana_sayfa.php). Sunucu yalnız kullanıcının menüsündeki sayfaları sayar; hata sessizce yutulur. */
 (function () {
     var KAP = '.sidebar-nav, .home-grid:not(.pdks-dashboard-grid), .as-pano, .bottomnav, .bn-sheet, .topnav, .ops-topbar';

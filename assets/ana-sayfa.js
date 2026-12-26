@@ -1,4 +1,4 @@
-/* Masaüstü ana sayfa panosu (v744): kümeleri sütunlara dağıtır, satır/ikon boyunu ekrana göre hesaplar (kaydırma yok), favori yuvaları. */
+/* Masaüstü ana sayfa panosu (v746): kümeleri sütunlara dağıtır, satır/ikon boyunu ekrana göre hesaplar (kaydırma yok), favori yuvaları. */
 (function () {
     'use strict';
     var pano = document.getElementById('asPano');

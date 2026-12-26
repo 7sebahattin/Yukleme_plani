@@ -7,7 +7,7 @@ PHP 8 + MySQL tarım ihracat operasyon yönetim sistemi. Mobil öncelikli, PWA k
 
 **Canlı:** `asya.scai.tr` (2026-09-27'den beri) · **Test:** `test.scai.tr` (ayrı DB; eski `nuverna.derspros.com.tr` artık kullanılmıyor)  
 **Ana Dal:** `main` (özellik dalları PR ile merge edilir)  
-**SW Cache:** `yukleme-plani-v744` (sw.js — değişiklikte artır; `config/helpers.php`'deki `APP_SURUM` ile aynı sayıda tut)
+**SW Cache:** `yukleme-plani-v746` (sw.js — değişiklikte artır; `config/helpers.php`'deki `APP_SURUM` ile aynı sayıda tut)
 
 ## SEBO ikiz uygulama kuralı (kullanıcı kararı, 2026-12-26)
 
@@ -163,7 +163,7 @@ yönetici onaylar. `hesap.admin`'i özel role vermek = o rol HERKESİ görür.
 | `768–899px` | Tablet: topbar görünür, sidebar gizli, 2-kolon kart grid |
 | `≥ 900px` | Desktop: **sol sidebar** (180px), topbar+bottomnav gizli; `v579` masaüstü %80 ölçek (`@media screen` kök `12px`, `body.print-mode` hariç) |
 | `≥ 1024px` | Desktop: `.pc-only` tablo görünür, `.mobile-only` kartlar gizli |
-| `≥ 1280px` | Geniş: sidebar 210px, ana sayfa (`index.php`, `nav_menu_modeli('')` ile birebir senkron) **7-kolon** kart ızgarası (`.home-grid:not(.pdks-dashboard-grid)`, `1100–1279px` 5 kolon, `900–1099px` 4 kolon). **v580:** tüm ana sayfa kartları arka plansız/çerçevesiz sabit boyutlu 3B PNG ikon kullanır (`nav_3d_ikon_url()`, `assets/nav-icons/3d/`, masaüstü 64px / 900–1279px 56px / mobil-tablet 54px); rozet (`.home-card-badge`) ve alt metin (`.home-card-sub`) kaldırıldı; Yönetim grubu sidebar + ana sayfada en sona alındı. **v744 (sahip kararı): ≥900px'te ana sayfa = kaydırmasız kümeli pano** (`config/ana_sayfa.php` `as_*` + `assets/ana-sayfa.css/js`): `nav_menu_modeli('')` grupları renk tonlu kümeler, sütunlara otomatik dağılır, TÜM ikonlar eşit boyda ve pencereye göre hesaplanır (ikon boyu ayarı YOK); küme içi sıra kullanıcının EN ÇOK açtığından aza (sayaç: `assets/app.js` `sendBeacon`), üstte 6 favori yuvası. Kişisel veri `kullanici_tercihleri` › `ana_sayfa.favori` / `ana_sayfa.sayac` (yeni tablo yok), tek yazma ucu `ana_sayfa_tercih.php`. Yeni menü grubu → `as_pano_html` `$ton` listesine renk ekle. <900px eski `.home-grid` kartları aynen. Test: `ana_sayfa_pano_smoke` (`.php` + `.js`). |
+| `≥ 1280px` | Geniş: sidebar 210px, ana sayfa (`index.php`, `nav_menu_modeli('')` ile birebir senkron) **7-kolon** kart ızgarası (`.home-grid:not(.pdks-dashboard-grid)`, `1100–1279px` 5 kolon, `900–1099px` 4 kolon). **v580:** tüm ana sayfa kartları arka plansız/çerçevesiz sabit boyutlu 3B PNG ikon kullanır (`nav_3d_ikon_url()`, `assets/nav-icons/3d/`, masaüstü 64px / 900–1279px 56px / mobil-tablet 54px); rozet (`.home-card-badge`) ve alt metin (`.home-card-sub`) kaldırıldı; Yönetim grubu sidebar + ana sayfada en sona alındı. **v746 (sahip kararı): ≥900px'te ana sayfa = kaydırmasız kümeli pano** (`config/ana_sayfa.php` `as_*` + `assets/ana-sayfa.css/js`): `nav_menu_modeli('')` grupları renk tonlu kümeler, sütunlara otomatik dağılır, TÜM ikonlar eşit boyda ve pencereye göre hesaplanır (ikon boyu ayarı YOK); küme içi sıra kullanıcının EN ÇOK açtığından aza (sayaç: `assets/app.js` `sendBeacon`), üstte 6 favori yuvası. Kişisel veri `kullanici_tercihleri` › `ana_sayfa.favori` / `ana_sayfa.sayac` (yeni tablo yok), tek yazma ucu `ana_sayfa_tercih.php`. Yeni menü grubu → `as_pano_html` `$ton` listesine renk ekle. <900px eski `.home-grid` kartları aynen. Test: `ana_sayfa_pano_smoke` (`.php` + `.js`). |
 
 ### Sidebar (Sprint 32)
 
