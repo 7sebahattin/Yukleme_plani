@@ -28,7 +28,7 @@ function ok(string $ad, bool $kosul = true, string $ek = ''): void { global $gec
 
 // Şema (CREATE IF NOT EXISTS; migrate_mysql_smoke kurduysa dokunmaz)
 $semalar = ['sebo_kopru_tablolar', 'sebo_palet_tablolar', 'sebo_yukleme_tablolar', 'sebo_fatura_tablolar', 'sebo_alis_tablolar', 'sebo_stok_giris_tablolar',
-    'sebo_satis_tablolar', 'sebo_ek_ayna_tablolar', 'sebo_kasa_tablolar', 'sebo_cari_hareket_tablolar', 'sebo_taslak_ek_tablolar'];
+    'sebo_satis_tablolar', 'sebo_ek_ayna_tablolar', 'sebo_kasa_tablolar', 'sebo_cari_hareket_tablolar', 'sebo_hazirlik_tablolar', 'sebo_taslak_ek_tablolar'];
 foreach ($semalar as $fn) foreach ($fn() as $ddl) $pdo->exec($ddl);
 foreach (sebo_pe_tablolar() + sebo_ye_tablolar() as $ddl) $pdo->exec($ddl);   // Yükleme Planları (SEBO görünümü) sorguları palet bağını okur
 
@@ -133,6 +133,12 @@ $pdo->exec("DELETE FROM sebo_kartlar WHERE tur = 'cari' AND sebo_anahtar = '9900
 echo "— taslak ek alanları (sebo_fatura_taslak_ek) + damga MySQL uyumu\n";
 require_once $ROOT . '/config/sebo_fatura_hazirla_core.php';
 ok('sebo_taslak_ek_hazir MariaDB', sebo_taslak_ek_hazir($pdo));
+foreach (['süzgeçsiz' => [], 'belge no' => ['belge' => '12'], 'sayı arama' => ['ara' => '5503'], 'tüm süzgeçler' => ['bas' => '2026-10-01', 'bit' => '2026-12-31', 'belge' => '5', 'ara' => 'DENEME']] as $ad => $f) {
+    $l = $cagir("faturası kesilmemiş yüklemeler ($ad)", fn() => sfh_yukleme_adaylari($pdo, $f));
+    $s = $cagir("faturası kesilmemiş yükleme sayısı ($ad)", fn() => sfh_yukleme_say($pdo, $f));
+    ok("sayı ile liste tutar ($ad)", is_array($l) && min((int)$s, SFH_YUKLEME_LIMIT) === count($l), $s . ' / ' . count((array)$l));
+}
+$cagir('yüklemenin yarım kalan taslağı', fn() => sfh_yukleme_taslak_id($pdo, 1));
 $pdo->exec("DELETE FROM sebo_fatura_taslak_ek WHERE taslak_id = 990738");
 sfh_ek_yaz($pdo, 990738, [
     'fatura_no' => 12345, 'gcb_no' => 'GCB-MYSQL', 'takip_no' => 'TKP-1', 'gonderici' => 'ASYA TARIM',

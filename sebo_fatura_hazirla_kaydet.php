@@ -3,7 +3,7 @@
 // sebo_fatura_hazirla_kaydet.php — İhracat ve Maliyet taslakları (v711; eski adı SEBO Fatura Hazırlama): TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
 // Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → sayfa kapısı → şema kapısı → işleme göre kapı.
 // İşlemler (`islem`):
-//   olustur (create)                          — yüklemeden taslak hazırla
+//   olustur (create)                          — yüklemeden taslak hazırla; varsa yarım kalanı açar
 //   duzelt (create + fatura + maliyet görme)           — SEBO'daki faturadan düzeltme taslağı aç (fatura_ref); varsa olanı açar
 //   kaydet · yenile · fiyat_oner (edit)       — fire/fiyat/tutar; yüklemeden yeniden hesapla; maliyet fiyatlarını yeniden öner
 //   sil (delete)
@@ -56,7 +56,17 @@ if ($islem === 'sebo_gonder' && !sfh_islem_can('edit') && (int)(sfh_taslak_getir
 try {
     switch ($islem) {
         case 'olustur':
-            $yeni = sfh_taslak_olustur($pdo, (int)($_POST['yukleme_ref'] ?? 0), $uid);
+            $ykRef = (int)($_POST['yukleme_ref'] ?? 0);
+            $yarim = sfh_yukleme_taslak_id($pdo, $ykRef);
+            if ($yarim === null) {
+                try {
+                    $yeni = sfh_taslak_olustur($pdo, $ykRef, $uid);
+                } catch (InvalidArgumentException $e) {   // aynı anda iki kez basıldıysa ilk açılan
+                    $yarim = sfh_yukleme_taslak_id($pdo, $ykRef);
+                    if ($yarim === null) throw $e;
+                }
+            }
+            if ($yarim !== null) $git('success', 'Bu yüklemenin yarım kalan faturası açıldı.', ['taslak' => $yarim]);
             $git('success', 'Fatura taslağı hazırlandı. Satış fiyatlarını ve fireyi girip kaydedin.', ['taslak' => $yeni]);
 
         case 'duzelt':

@@ -186,10 +186,10 @@ if ($ref > 0) {
         . $bilgi('Gönderici', h((string)$b['gonderici'])) . $bilgi('Açıklama', h((string)$b['aciklama'])) . $bilgi('Şube', $kartAd($c, 'sube', $b['sube_ref'])) . '</dl></section>'
         . '<section class="card"><h3>Belge</h3><dl class="im-bilgi">'
         . $bilgi('Tarih', h($gun($b['tarih']))) . $bilgi('Belge No', h((string)($b['belge_no'] ?? ''))) . $bilgi('Fatura No (Logo)', h($no($b['fatura_no'])))
-        . $bilgi('Teslim kodu', h((string)$b['teslim_kodu'])) . $bilgi('Gönderim şekli', h((string)($b['gonderim_sekli'] ?? ''))) . $bilgi('Avans', (float)($b['avans'] ?? 0) != 0.0 ? h($para($b['avans'])) : '') . '</dl></section>'
+        . $bilgi('Teslim kodu', h((string)$b['teslim_kodu'])) . $bilgi('Gönderim şekli', h(im_gonderim_metin($b['gonderim_sekli'] ?? null))) . $bilgi('Avans (Cash)', (float)($b['avans'] ?? 0) != 0.0 ? h($para($b['avans'])) : '') . '</dl></section>'
         . '<section class="card"><h3>Sevk</h3><dl class="im-bilgi">'
         . $bilgi('Çıkış yeri', h((string)$b['cikis_yeri'])) . $bilgi('Teslim yeri', h((string)$b['teslim_yeri'])) . $bilgi('GÇB No', h((string)$b['gcb_no']))
-        . $bilgi('Takip No', h((string)$b['takip_no'])) . '<div class="im-baskida-yok"><dt>Cash</dt><dd>' . $eksik . '</dd></div>' . '</dl></section></div>';
+        . $bilgi('Takip No', h((string)$b['takip_no'])) . '</dl></section></div>';
 
     // Satırlar
     $malToplamSatir = array_sum(array_map(static fn(array $m): float => (float)($m['tutar'] ?? 0), $mal));
@@ -459,7 +459,7 @@ if ($taslakId > 0) {
             . '<label>GÇB No<input type="text" name="gcb_no" maxlength="20" value="' . h($gv('gcb_no', null, (string)($b['gcb_no'] ?? ''))) . '"' . $dis . '>' . $kayitliNot('gcb_no', null, (string)($b['gcb_no'] ?? '')) . '</label>'
             . '<label>Takip No<input type="text" name="takip_no" maxlength="20" value="' . h($gv('takip_no', null, (string)($b['takip_no'] ?? ''))) . '"' . $dis . '>' . $kayitliNot('takip_no', null, (string)($b['takip_no'] ?? '')) . '</label>'
             . '<label>Gönderici<input type="text" name="gonderici" maxlength="80" value="' . h($gv('gonderici', null, (string)($b['gonderici'] ?? ''))) . '"' . $dis . '>' . $kayitliNot('gonderici', null, (string)($b['gonderici'] ?? '')) . '</label>'
-            . '<label>Avans<input type="text" name="avans" inputmode="decimal" data-sfh="avans" value="' . h($gv('avans', null, $avansDb)) . '"' . $dis . '>' . $kayitliNot('avans', null, $avansDb) . '</label>';
+            . '<label>Avans (Cash)<input type="text" name="avans" inputmode="decimal" data-sfh="avans" value="' . h($gv('avans', null, $avansDb)) . '"' . $dis . '>' . $kayitliNot('avans', null, $avansDb) . '</label>';
     }
     echo '<label class="sebo-genis"><span class="im-aciklama-ust">Açıklama <span class="im-sayac-metin" data-sfh-aciklama-sayac>' . $aciklamaLen . ' / ' . SFH_ACIKLAMA_SINIR . '</span></span>'
         . '<input type="text" name="aciklama" maxlength="' . $aciklamaMax . '" data-sfh-aciklama data-sfh-sinir="' . SFH_ACIKLAMA_SINIR . '" value="' . h($aciklamaVal) . '"' . $dis . '>'

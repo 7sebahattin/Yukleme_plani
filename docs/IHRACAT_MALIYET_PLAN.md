@@ -5,6 +5,8 @@ Hazırlandığı kod: main `8dd5428`, sürüm v729, 26.12.2026. Satır numaralar
 
 **Amaç:** `ihracat_maliyet.php` sayfası, Palet Fişleri (`palet_fisleri.php`) ve Yükleme Planları (`records.php`) kadar doğru, hızlı ve kullanışlı olsun.
 
+> **Güncel durum (26.12.2026):** Aşama 1–4 ve 5. adımın 8 alanı bitti (v733–v738). Bundan sonraki iş **Bölüm 9**'dadır; Bölüm 9 ile önceki bölümler çelişirse Bölüm 9 geçerlidir. Kodlamayı artık Claude yapar.
+
 **Kapsam:** Dört aşama kodlanacak. Her aşama ayrı dal, ayrı sürüm ve ayrı PR'dır. Dört aşamanın hiçbiri veritabanı değişikliği ya da SEBO'dan yeni bilgi istemez. Bölüm 7'deki işler **şimdi yapılmayacak**.
 
 | Aşama | Konu | Durum |
@@ -81,7 +83,7 @@ Aşağıdakilerin hiçbirine kullanıcı henüz kesin yanıt vermedi. Kodlarken 
 |---|---|---|---|
 | K1 | Maliyeti girilmemiş fatura toplam K/Z'ye girsin mi? | Girmez; ayrıca adedi ve tutarı gösterilir | A1.1 |
 | K2 | "1.250" yazılınca ne olsun? | Kaydetmeden önce sorulur: 1250 mi, 1,25 mi | A1.4 |
-| K3 | Yeni taslakta KDV oranı | Aynı carinin son faturasındaki oran, "tahmini" yazısıyla | A1.3 |
+| K3 | Yeni taslakta KDV oranı | v738'e kadar: aynı carinin son faturasındaki oran, "tahmini" yazısıyla. **Karar 26.12.2026: SEBO gibi 0 ile başlar, elle değişir** (Bölüm 9, 4. aşama) | A1.3 |
 | K4 | Sayfayı kim görsün? | Bugünkü yetki aynen kalır; depo kısıtı eklenmez | tümü |
 | K5 | Taslakta hangi yeni alanlar düzenlensin? | **Sahip 26.12.2026 GO (`v738`):** Sadece 8 alan — Belge: Fatura No (Logo), GÇB No (20), Takip No (20), Gönderici (80), Avans; Sevk: Teslim kodu (10), Teslim yeri (60), Çıkış yeri (60) (`sebo_fatura_taslak_ek`). KDV oranı ve elle gider satırı kapsam dışı. | Bölüm 7 |
 | K6 | Listede açma | Tek tık satırı açar; ok tuşlarıyla satır seçilir, Enter açar | A2.2 |
@@ -470,3 +472,31 @@ node scripts/_tasarim_kontrol.js /tmp/im-cizim/*.html
 - Kullanılan varsayılanlar (K numarasıyla)
 - Yapılamayan ya da emin olunamayan yerler
 - PR bağlantısı ve şu cümle: "Canlıya almak için onayınızı bekliyorum."
+
+
+---
+
+## 9. SEBO gibi çalışma aşamaları (v739 ve sonrası)
+
+**Kural (kullanıcı, 26.12.2026):** Bizim sistem SEBO'nun ikizidir. SEBO nasıl kaydediyor, siliyor ve düzenliyorsa bizde de öyle olur; SEBO ekranları bize uyarlanır; köprü çift taraflı kurulur. Davranış farkında SEBO'nunki uygulanır.
+
+Bu kuralla kapanan kararlar: KDV oranı 0 ile başlar ve elle değişir. Fiyatı olmayan maliyet kalemi boş kalır, son faturadan fiyat yazılmaz. Bir faturaya birden çok araç yüklemesi eklenebilir.
+
+| Aşama | Konu | Veritabanı | Durum |
+|---|---|---|---|
+| 1 | Ekle (F2) → "Yükleme seç" penceresi: faturası kesilmemiş araç yüklemesi seçilir, fatura dolu açılır; Yüklemeler sekmesi aynı sütunlarla | yok | **v739** |
+| 2 | Tek fatura ekranı: yeni ve kayıtlı fatura aynı düzende (sıkı başlık, düzenlenir satırlar, A–E dağılımı, satır K/Z, miktarlar, partiler, toplam) | yok | sırada |
+| 3 | Maliyet penceresi: tek düz A/B/C/D listesi, Fiyat ile Hesaplanan yan yana, fark, grup toplamı, eksik fiyat uyarısı | yok | bekliyor |
+| 4 | KDV oranı ve gönderim şekli düzenlenir; bir faturaya birden çok yükleme | var, ayrı "GO veriyorum" | bekliyor |
+| 5 | Masraf, Net Tutar, Notlar, Şehir / Ülke (köprü + veritabanı) | var, ayrı "GO veriyorum" | bekliyor |
+
+SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı kalır. Bölüm 2'deki değişmez kurallar bu aşamalarda da geçerlidir.
+
+### 9.1 Aşama 1 (v739) nasıl çalışır
+
+- Pencere: `config/ihracat_maliyet_yukleme_sec.php` + `assets/ihracat-maliyet-yukleme-sec.js`. Üç sekmede de "F2 Ekle" düğmesi ve F2 tuşu açar.
+- Liste: `ihracat_maliyet.php?secim=1` (yalnız okur, Ekle yetkisi ister). Eski üstte, en yeni altta ve seçilidir; telefonda en yeni üsttedir.
+- Varsayılan başlangıç 1 Ekim'dir, sezonun ilk haftalarında en az 60 gün geriye bakar (`sfh_yukleme_bas()`). Pencere, sekme ve sekme sayacı aynı tarihi kullanır.
+- Yarım kalmış faturası olan yükleme seçilince o fatura açılır, ikincisi yapılmaz.
+- Sütunlar tek yerden gelir (`im_yukleme_kolonlar()`): pencere, sekme ve Excel aynı sırayı kullanır.
+- Test: `ihracat_maliyet_liste_smoke.php` (3b), `ihracat_maliyet_yukleme_sec_smoke.js`, `sebo_fatura_hazirla_smoke.php`, `sebo_mysql_sorgu_smoke.php`.

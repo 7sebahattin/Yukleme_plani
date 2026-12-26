@@ -296,3 +296,65 @@ html[data-theme="dark"] .im-suzgec-btn.im-suzgec-dolu { background: #1c3a5e; bor
   .im-foot-not { font-size: .68rem; }
   .im-doviz-panel { left: 0; right: auto; min-width: 260px; }
 }
+
+/* ── Yükleme seç penceresi (F2 / Ekle) — config/ihracat_maliyet_yukleme_sec.php ── */
+.im-pf-table tbody tr.row-link:active td { filter: brightness(.96); }
+.imys-dialog { width: min(1340px, calc(100vw - 32px)); max-width: none; height: min(720px, calc(100vh - 48px)); height: min(720px, calc(100dvh - 48px)); max-height: none; overflow: hidden; }
+.imys-dialog[open] { display: flex; flex-direction: column; }
+.imys-dialog .pf-dialog-head { flex: none; padding: 12px 16px 10px; }
+.imys-dialog .pf-dialog-head h2 { font-size: 1.1rem; }
+.imys-dialog .pf-dialog-head p { margin-top: 2px; }
+.imys-suz { flex: none; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; padding: 10px 16px !important; background: var(--pf-bg); border-bottom: 1px solid var(--pf-border); }
+.imys-suz label { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; font-weight: 650; color: var(--pf-muted); }
+.imys-suz input { min-height: 34px; box-sizing: border-box; border: 1px solid var(--pf-border); border-radius: 6px; padding: 4px 9px; font: inherit; font-size: .88rem; color: var(--pf-text); background: var(--pf-surface); }
+.imys-belge input { width: 110px; }
+.imys-ara { flex: 0 1 280px; }
+.imys-ara input { width: 100%; }
+.imys-suz .pf-getir { min-height: 34px; cursor: pointer; }
+.imys-kap { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--pf-surface); outline: none; }
+.imys-kap:focus-visible { box-shadow: inset 0 0 0 2px #0782dc; }
+.imys-tablo { table-layout: auto; width: max-content; min-width: 100% !important; }
+.imys-tablo th { padding: 6px 9px; text-align: left; }
+.imys-tablo th.pf-num { text-align: right; }
+.imys-tablo th:first-child, .imys-tablo th:last-child { border-radius: 0; }
+.imys-tablo td { height: 30px; max-width: 210px; cursor: pointer; }
+.imys-tablo td[data-col="safi"] { font-weight: 700; }
+.imys-yarim { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: #fff0cc; color: #7a4a00; font-size: .74rem; font-weight: 700; }
+html[data-theme="dark"] .imys-yarim { background: #4a3510; color: #ffd98a; }
+.imys-bos { padding: 40px 16px; text-align: center; color: var(--pf-muted); }
+.imys-bos[hidden] { display: none; }
+.imys-dialog .pf-dialog-foot { flex: none; padding: 10px 16px; }
+.imys-dialog .pf-dialog-foot .btn { min-height: 38px; }
+.imys-say { margin-right: auto; font-size: .86rem; font-weight: 650; color: var(--pf-muted); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 767px) {
+  .imys-dialog { width: 100%; max-width: 100%; height: 100vh; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .imys-dialog .pf-dialog-head { padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 8px; }
+  .imys-suz { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 14px 10px !important; }
+  .imys-suz input { width: 100%; min-width: 0; min-height: 42px; font-size: 16px; }
+  .imys-ara { grid-column: 1; }
+  .imys-suz .pf-getir { min-height: 42px; }
+  .imys-kap { background: var(--pf-bg); }
+  .imys-kap:focus-visible { box-shadow: none; }
+  .imys-yarim { margin-left: 0; }
+  .imys-tablo, .imys-tablo tbody { display: block; width: 100%; }
+  .imys-tablo thead { display: none; }
+  .imys-tablo tbody { padding: 10px 12px; }
+  .imys-tablo tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--pf-border); border-radius: 10px; background: var(--pf-surface); cursor: pointer; }
+  .imys-tablo tr:active { border-color: #0782dc; }
+  .imys-tablo tbody tr td, .imys-tablo tbody tr:nth-child(even) td { display: none; height: auto; max-width: none; padding: 0; border: 0; background: none !important; color: var(--pf-muted); font-size: .86rem; }
+  .imys-tablo tbody tr td[data-col="cari"] { display: block; order: 1; white-space: normal; color: var(--pf-text) !important; font-size: .98rem; font-weight: 700; }
+  .imys-tablo tbody tr td[data-col="belge_no"] { display: block; order: 2; color: var(--pf-link) !important; font-size: .98rem; text-align: right; }
+  .imys-tablo tbody tr td[data-col="belge_no"]::before { content: none; }
+  .imys-tablo tbody tr td[data-col="tarih"] { display: block; order: 3; }
+  .imys-tablo tbody tr td[data-col="depo"] { display: block; order: 4; text-align: right; }
+  .imys-tablo tbody tr td[data-col="plaka"] { display: block; order: 5; }
+  .imys-tablo tbody tr td[data-col="sofor"] { display: block; order: 6; text-align: right; }
+  .imys-tablo tbody tr td[data-col="palet"] { display: block; order: 7; text-align: left; }
+  .imys-tablo tbody tr td[data-col="palet"]:not(:empty)::after { content: " palet"; }
+  .imys-tablo tbody tr td[data-col="safi"] { display: block; order: 8; color: var(--pf-text) !important; font-size: .98rem; }
+  .imys-tablo tbody tr td[data-col="safi"]:not(:empty)::after { content: " kg"; }
+  .imys-dialog .pf-dialog-foot { padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .imys-dialog .pf-dialog-foot .btn { min-height: 44px; }
+  #imysSec { display: none; }
+}

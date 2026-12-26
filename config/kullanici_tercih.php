@@ -81,7 +81,8 @@ function kt_dogrula(string $anahtar, mixed $deger): ?array
         return kt_tablo_temizle($deger, ['tarih', 'yukleme', 'cari', 'net', 'tutar', 'maliyet', 'kz', 'durum']);
     }
     if ($anahtar === 'ihracat_maliyet.yukleme') {
-        return kt_tablo_temizle($deger, ['tarih', 'belge_no', 'cari', 'parti_no', 'plaka', 'palet', 'safi', 'islem']);
+        return kt_tablo_temizle($deger, ['tarih', 'belge_no', 'cari', 'sofor', 'plaka', 'depo', 'palet', 'adet', 'darali', 'dara', 'safi', 'islem',
+            'aciklama', 'sebo_ref', 'parti_no', 'nakliyeci', 'sube', 'kullanici']);
     }
     return null;
 }

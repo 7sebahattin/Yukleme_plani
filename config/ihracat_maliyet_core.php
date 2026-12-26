@@ -35,6 +35,12 @@ function im_url(array $p = []): string
     return IM_SAYFA . ($p ? '?' . http_build_query($p) : '');
 }
 
+/** Gönderim şekli: SEBO 0'ı "Yok" gösterir; bilinmeyen (NULL) boş kalır. */
+function im_gonderim_metin(mixed $v): string
+{
+    return $v === null || $v === '' ? '' : ((int)$v === 0 ? 'Yok' : (string)(int)$v);
+}
+
 /** Faturanın maliyeti yok mu? ("Maliyeti yok" süzgeciyle aynı tanım: maliyet_tutar NULL ya da 0.) */
 function im_maliyet_yok(array $b): bool
 {

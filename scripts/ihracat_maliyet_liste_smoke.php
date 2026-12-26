@@ -5,6 +5,7 @@
 //      bağlı araç yüklemesinin plaka ve parti_no'su; LIKE kaçışları (!, %, _)
 //   2) Eski parametre adları (belge, fatura, cari, takip, doviz, maliyetsiz, silinen)
 //   3) Yüklemeler ve Taslaklar süzgeçleri (bas, bit, ara, durum), satır tıklama, limit sabiti
+//   3b) Ekle (F2) → Yükleme seç penceresi (?secim=1): sıra, sütunlar, yarım kalan, süzgeç, yetki kapısı
 //   4) Maliyet yetkisi olmayan kullanıcı: HTML, data-*, CSV, XLSX ve ?canli= yanıtında Maliyet/K/Z SIZINTISI YOK
 //   5) Excel (CSV + XLSX): reports.export kapısı, süzgecin TAMAMI (>100 satır, yalnız sayfa 1 değil),
 //      sayı/tarih tipleri, maliyet yok / kur yok boş hücre + Durum sütunu, 3 sekmenin 3'ü
@@ -17,6 +18,7 @@ if (PHP_SAPI !== 'cli') exit(1);
 require_once __DIR__ . '/_cari_test_lib.php';
 require_once $ROOT . '/config/sebo_kopru_core.php';
 require_once $ROOT . '/config/ihracat_maliyet_core.php';
+require_once $ROOT . '/config/ihracat_maliyet_yukleme_sec.php';
 require_once $ROOT . '/config/kullanici_tercih.php';
 require_once $ROOT . '/config/kullanici_ayar.php';
 require_once $ROOT . '/vendor/autoload.php';
@@ -137,9 +139,11 @@ ok('yüklemeler ara: belge_no / cari / parti / plaka + bit tarih süzgeci',
     && count(sfh_yukleme_adaylari($db, ['bas' => $eski, 'ara' => '07 ANT 904'])) === 1
     && count(sfh_yukleme_adaylari($db, ['bas' => $eski, 'bit' => $eski])) === 1);
 $rYuk = $sayfa(['get' => ['sekme' => 'yuklemeler', 'bas' => $eski]]);
-ok('yüklemeler ekranı: taslaklı satır taslağa, taslaksız satır araç yüklemesine gider; Fatura aç düğmesi ve alt kartlar var',
+ok('yüklemeler ekranı: taslaklı satır taslağa gider, taslaksız satır faturayı açar, Belge No araç yüklemesine gider; Fatura aç düğmesi ve alt kartlar var',
     str_contains($rYuk['govde'], 'data-href="ihracat_maliyet.php?taslak=' . $tidNormal . '"')
-    && str_contains($rYuk['govde'], 'data-href="record_view.php?sebo=903"')
+    && str_contains($rYuk['govde'], 'data-fatura-ac="903"')
+    && !str_contains($rYuk['govde'], 'data-href="record_view.php?sebo=903"')
+    && str_contains($rYuk['govde'], 'href="record_view.php?sebo=903"')
     && str_contains($rYuk['govde'], '>Fatura aç<')
     && str_contains($rYuk['govde'], 'data-sum="yukleme">2</strong>')
     && str_contains($rYuk['govde'], 'data-sum="palet">20</strong>')
@@ -155,6 +159,42 @@ ok('taslaklar ekranı: belge_no · plaka ana metin + #id küçük yanında + alt
     str_contains($rTas['govde'], '<b>5504 · 07 ANT 904</b></a> <small class="im-taslak-no">#' . $tidNormal . '</small>')
     && str_contains($rTas['govde'], 'data-sum="taslak">2</strong>')
     && str_contains($rTas['govde'], 'data-sum="maliyet">50.000,00</strong>'));
+
+echo "\n=== 3b. Ekle (F2) → Yükleme seç penceresi ===\n";
+ok('varsayılan başlangıç: sezon başı 1 Ekim; sezonun ilk haftalarında en az 60 gün; 1 Ekim öncesinde geçen sezon',
+    sfh_yukleme_bas('2026-12-26') === '2026-10-01' && sfh_yukleme_bas('2026-10-05') === '2026-08-06'
+    && sfh_yukleme_bas('2026-09-30') === '2025-10-01' && sfh_yukleme_bas('2027-03-10') === '2026-10-01',
+    json_encode(array_map('sfh_yukleme_bas', ['2026-12-26', '2026-10-05', '2026-09-30', '2027-03-10'])));
+$sekmeler = ['faturalar', 'yuklemeler', 'taslaklar'];
+$ekleVar = $rozet = true;
+foreach ($sekmeler as $s3) {
+    $g3 = $sayfa(['get' => ['sekme' => $s3]])['govde'];
+    $ekleVar = $ekleVar && preg_match('/<a href="[^"]*sekme=yuklemeler" id="imAddBtn"[^>]*data-yukleme-sec/', $g3) === 1
+        && str_contains($g3, 'F2 Ekle') && str_contains($g3, 'id="imysDialog"') && str_contains($g3, 'ihracat-maliyet-yukleme-sec.js');
+    $rozet = $rozet && preg_match('/Faturası kesilmemiş yüklemeler\s*<[^>]*>\s*2\s*</u', $g3) === 1;
+}
+ok('üç sekmede de "F2 Ekle" düğmesi ve Yükleme seç penceresi var', $ekleVar);
+ok('sekme sayacı faturası kesilmemiş yüklemeleri sayar (2)', $rozet && sfh_yukleme_say($db) === 2);
+$sec = static fn(array $g = [], array $s = []) => $sayfa($s + ['get' => ['secim' => '1'] + $g]);
+$rSec = $sec();
+$jSec = json_decode($rSec['govde'], true) ?: [];
+$hSec = (string)($jSec['html'] ?? '');
+ok('pencere: yalnız faturası kesilmemişler, SEBO sırası (eski üstte, en yeni altta)', ($jSec['ok'] ?? false) === true && $jSec['say'] === 2
+    && !str_contains($hSec, '5501') && strpos($hSec, 'data-ref="904"') !== false && strpos($hSec, 'data-ref="904"') < strpos($hSec, 'data-ref="903"'), $rSec['govde']);
+preg_match_all('/data-col="([a-z_]+)"/', substr($hSec, 0, (int)strpos($hSec, '</tr>')), $mKol);
+ok('pencere sütunları tanımla aynı sırada', $mKol[1] === array_keys(im_yukleme_kolonlar()), implode(',', $mKol[1]));
+ok('yarım kalan fatura işaretli ve kendi taslağına gider; ötekinde taslak bağı yok',
+    preg_match('/data-ref="904" data-taslak="ihracat_maliyet\.php\?taslak=' . $tidNormal . '"/', $hSec) === 1 && substr_count($hSec, 'yarım kaldı') === 1
+    && preg_match('/data-ref="903">/', $hSec) === 1);
+$ref3 = static function (array $g) use ($sec): array { preg_match_all('/data-ref="(\d+)"/', (string)(json_decode($sec($g)['govde'], true)['html'] ?? ''), $m); return $m[1]; };
+ok('pencere süzgeci: belge no, ara, başlangıç', $ref3(['belge' => '5503']) === ['903'] && $ref3(['ara' => 'BETA TARIM']) === ['904'] && $ref3(['bas' => $bugun]) === ['903']
+    && $ref3(['belge' => '%']) === [] && $ref3(['bas' => 'bozuk']) !== []);
+$secGor = ['admin' => false, 'perms' => ['muhasebe.sebo_fatura_hazirla.read', 'muhasebe.sebo_yukleme_fisleri.read']];
+$rSecGor = $sec([], $secGor);
+ok('Ekle yetkisi yoksa pencere ucu 403 ve satır vermez', $rSecGor['kod'] === 403 && !str_contains($rSecGor['govde'], '5503'));
+$gGor = $sayfa($secGor + ['get' => ['sekme' => 'yuklemeler', 'bas' => $eski]])['govde'];
+ok('Ekle yetkisi yoksa Ekle düğmesi ve pencere yok; satır araç yüklemesine gider', !str_contains($gGor, 'imAddBtn') && !str_contains($gGor, 'imysDialog')
+    && !str_contains($gGor, 'data-fatura-ac') && str_contains($gGor, 'data-href="record_view.php?sebo=903"'));
 
 echo "\n=== 4. Yetkisiz kullanıcıda Maliyet ve K/Z SIZINTISI YOK (HTML, data-*, CSV, XLSX, ?canli=) ===\n";
 $yetkisizPerms = ['muhasebe.sebo_ihracat_faturalari.read', 'reports.export'];

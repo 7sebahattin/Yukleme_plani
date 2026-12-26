@@ -148,8 +148,8 @@ echo "\n=== 4. Ekran ===\n";
 $r = $sayfa([]);
 ok('liste: tüm satır tıklanır (row-link + data-href), Belge No bağlantısı da var, K/Z sütunu', $r['hata'] === null && str_contains($r['govde'], 'data-href="ihracat_maliyet.php?ref=800"')
     && str_contains($r['govde'], 'class="row-link') && str_contains($r['govde'], 'K/Z (TL)') && str_contains($r['govde'], 'IF-803'), (string)$r['hata']);
-ok('liste: sekmeler Faturalar / Faturası kesilmemiş yüklemeler / Taslaklar + "Yüklemeden fatura aç"', str_contains($r['govde'], '>Faturalar') && str_contains($r['govde'], 'Faturası kesilmemiş yüklemeler')
-    && str_contains($r['govde'], 'sekme=taslaklar') && str_contains($r['govde'], 'Yüklemeden fatura aç'));
+ok('liste: sekmeler Faturalar / Faturası kesilmemiş yüklemeler / Taslaklar + "F2 Ekle"', str_contains($r['govde'], '>Faturalar') && str_contains($r['govde'], 'Faturası kesilmemiş yüklemeler')
+    && str_contains($r['govde'], 'sekme=taslaklar') && str_contains($r['govde'], 'F2 Ekle'));
 $durumKontrol = sebo_fatura_durum($db);
 ok('A1.6: sekme sayısı iptali saymaz (gecerli=4, aktif=5) ve ipucu gösterir', $durumKontrol['aktif'] === 5 && $durumKontrol['gecerli'] === 4
     && str_contains($r['govde'], 'title="Tüm tarihler, iptal ve silinen hariç">4<'));

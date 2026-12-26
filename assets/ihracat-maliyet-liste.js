@@ -1,7 +1,7 @@
 // =========================================================
 // assets/ihracat-maliyet-liste.js — İhracat ve Maliyet liste istemcisi (Aşama 2: Palet Fişleri düzeni)
 //   Tek tık satırı açar (K6) · Ok tuşları + Enter seçili satırı açar · Boşluk / Bul (sütun seçimli)
-//   F2 Yüklemeler sekmesini açar · Sütun taşıma / genişlik / gizleme (ihracat_maliyet_tercih.php + localStorage)
+//   F2 Yükleme seç penceresini açar · Sütun taşıma / genişlik / gizleme (ihracat_maliyet_tercih.php + localStorage)
 //   Yazdır (görünür satırlar + toplamlar) · Canlı yenileme (canli-liste.js ile 5 sn, kartlar dahil)
 // =========================================================
 (function () {
@@ -54,6 +54,8 @@
     let aktifFiltreler = [];
     let durumZaman = null;
     let sunucuZaman = null;
+    let faturaAciliyor = false;
+    window.addEventListener('pageshow', () => { faturaAciliyor = false; });
 
     // ── Yardımcılar ──────────────────────────────────────────────────────
     const trNorm = s => String(s || '').replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase().trim();
@@ -371,13 +373,26 @@
         else window.location.href = href;
     }
 
+    // Faturası açılmamış yükleme: satırdaki "Fatura aç" formu gönderilir (bir kez)
+    function faturaAc(tr) {
+        if (!tr.dataset.faturaAc) return false;
+        const f = tr.querySelector('form.sebo-satir-form');
+        if (f && !faturaAciliyor) {
+            faturaAciliyor = true;
+            durumYaz('Fatura açılıyor…');
+            f.submit();
+        }
+        return true;
+    }
+
     // Tek tık satırı açar (K6); düğme/bağlantı/form veya metin seçimi satır tıklamasını tetiklemez
     tbody.addEventListener('click', e => {
         if (e.target.closest('a, button, input, select, textarea, label, form')) return;
         const sel = window.getSelection && String(window.getSelection());
         if (sel) return;
-        const tr = e.target.closest('tr.row-link[data-href]');
+        const tr = e.target.closest('tr.row-link');
         if (!tr) return;
+        if (faturaAc(tr)) { e.stopPropagation(); return; }
         const href = tr.dataset.href;
         if (!href) return;
         e.stopPropagation();
@@ -385,9 +400,9 @@
         else window.location.href = href;
     });
 
-    // Klavye kısayolları: ok tuşları, Enter, Boşluk (Bul), F2 (Fatura aç), Esc
+    // Klavye kısayolları: ok tuşları, Enter, Boşluk (Bul), F2 (Yükleme seç), Esc
     document.addEventListener('keydown', e => {
-        const acikDialog = (bulDialog && bulDialog.open) || (sutunDialog && sutunDialog.open);
+        const acikDialog = (bulDialog && bulDialog.open) || (sutunDialog && sutunDialog.open) || Boolean(document.querySelector('dialog[open]'));
         if (e.key === 'Escape') {
             if (suzgecPanel && !suzgecPanel.hidden) suzgecKapat();
             if (dovizPanel && !dovizPanel.hidden) dovizKapat();
@@ -396,9 +411,10 @@
         if (acikDialog) return;
 
         const girdi = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]');
-        if (e.key === 'F2' && CFG.taslakCan && CFG.yuklemelerUrl && SEKME !== 'yuklemeler') {
+        if (e.key === 'F2' && CFG.taslakCan) {
             e.preventDefault();
-            window.location.href = CFG.yuklemelerUrl;
+            if (window.imYuklemeSec) window.imYuklemeSec.ac();
+            else if (CFG.yuklemelerUrl && SEKME !== 'yuklemeler') window.location.href = CFG.yuklemelerUrl;
             return;
         }
         if (girdi) return;
@@ -412,7 +428,9 @@
         if (e.key === 'Enter') {
             if (e.target && e.target.closest && e.target.closest('button, a')) return;
             const tr = seciliHucre ? seciliHucre.parentElement : tbody.querySelector('.pf-row-selected');
-            if (tr && tr.dataset.href) {
+            if (tr && faturaAc(tr)) {
+                e.preventDefault();
+            } else if (tr && tr.dataset.href) {
                 e.preventDefault();
                 seciliSatiriAc(e.ctrlKey || e.metaKey);
             }
