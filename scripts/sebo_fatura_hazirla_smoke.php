@@ -306,7 +306,7 @@ $sql("UPDATE sebo_gonderim_ayar SET deger = '0' WHERE anahtar = 'ihracat_fatura_
 echo "\n=== 4. Ekran ===\n";
 $r = $sayfa(['get' => ['sekme' => 'taslaklar']]);
 ok('Taslaklar sekmesi: taslak satırı, net kg tam sayı, döviz + maliyet + kâr', $r['hata'] === null && str_contains($r['govde'], 'ihracat_maliyet.php?taslak=' . $tid) && str_contains($r['govde'], 'AY-508')
-    && str_contains($r['govde'], '>2300<') && str_contains($r['govde'], ' USD') && str_contains($r['govde'], 'ÖRNEK İHRACAT MÜŞTERİSİ') && str_contains($r['govde'], 'class="data-table sebo-tablo tablo-kart"'), (string)$r['hata']);
+    && str_contains($r['govde'], '>2300<') && str_contains($r['govde'], ' USD') && str_contains($r['govde'], 'ÖRNEK İHRACAT MÜŞTERİSİ') && str_contains($r['govde'], 'class="pf-table im-pf-table"'), (string)$r['hata']);
 $r = $sayfa(['get' => ['sekme' => 'yuklemeler']]);
 ok('Yüklemeler sekmesi: yalnız faturası kesilmemiş, iptal olmayan, tarih süzgecine giren; taslağı olan "Taslağı aç"', $r['hata'] === null && str_contains($r['govde'], 'AY-508')
     && str_contains($r['govde'], 'Taslağı aç') && !str_contains($r['govde'], 'AY-400') && !str_contains($r['govde'], 'AY-509') && !str_contains($r['govde'], 'AY-510') && !str_contains($r['govde'], 'AY-300'), (string)$r['hata']);
@@ -388,8 +388,10 @@ ok('çekirdek gönderim kuyruğuna iş koymaz', !str_contains($cekirdek, 'sebo_s
 $uKod = $kod('sebo_fatura_hazirla_kaydet.php');
 ok('kaydet ucu: POST zorunlu, CSRF yazmadan önce, sayfa kapısı + işlem kapısı', strpos($uKod, "!== 'POST'") < strpos($uKod, 'csrf_check(') && strpos($uKod, 'csrf_check(') < strpos($uKod, 'sfh_taslak_')
     && str_contains($uKod, 'sfh_can()') && str_contains($uKod, 'sfh_islem_can($kapi[$islem])'));
-ok('sayfa: tablolar tablo-kart; class="table" yok; sw.js /sebo_*.php önbelleğe almaz', !str_contains($kod('ihracat_maliyet.php'), 'class="table"')
-    && substr_count($kod('ihracat_maliyet.php'), 'tablo-kart') >= 8 && (bool)preg_match('~sebo_~', (string)file_get_contents($ROOT . '/sw.js')));
+ok('sayfa: detay tabloları tablo-kart, listeler pf-table; class="table" yok; sw.js /sebo_*.php önbelleğe almaz', !str_contains($kod('ihracat_maliyet.php'), 'class="table"')
+    && !str_contains($kod('config/ihracat_maliyet_liste.php'), 'class="table"')
+    && substr_count($kod('ihracat_maliyet.php'), 'tablo-kart') >= 6 && str_contains($kod('config/ihracat_maliyet_liste.php'), 'pf-table')
+    && (bool)preg_match('~sebo_~', (string)file_get_contents($ROOT . '/sw.js')));
 ok('JS: sunucu kuralının aynası (fire/net, tutar_elle, kg başı maliyet formülü)', (function () use ($ROOT): bool {
     $js = (string)file_get_contents($ROOT . '/assets/sebo_fatura_hazirla.js');
     return str_contains($js, "elle.value = '1'") && str_contains($js, "B[u + '|' + tr.getAttribute('data-amb')]") && str_contains($js, 'grup.D / safiT') && str_contains($js, 'data-onay');

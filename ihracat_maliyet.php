@@ -73,6 +73,32 @@ if ($tNo > 0 && $taslakCan && sfh_hazir($pdo) && ($eskiT = sfh_taslak_getir($pdo
         exit;
     }
 }
+$taslakId = isset($_GET['taslak']) && is_string($_GET['taslak']) && ctype_digit($_GET['taslak']) ? (int)$_GET['taslak'] : 0;
+$ref = isset($_GET['ref']) && is_string($_GET['ref']) && ctype_digit($_GET['ref']) ? (int)$_GET['ref'] : 0;
+
+if ($faturaHazir && ($faturaCan || $taslakCan) && $ref <= 0 && $taslakId <= 0) {
+    require_once __DIR__ . '/config/ihracat_maliyet_liste.php';
+    im_liste_calistir($pdo, [
+        'auth_user'       => $auth_user,
+        'faturaCan'       => $faturaCan,
+        'taslakCan'       => $taslakCan,
+        'seboMaliyetCan'  => $seboMaliyetCan,
+        'createCan'       => $createCan,
+        'csrf'            => $csrf,
+        'gun'             => $gun,
+        'tarihSaat'       => $tarihSaat,
+        'para'            => $para,
+        'kg'              => $kg,
+        'kz'              => $kz,
+        'maliyetYokRozet' => $maliyetYokRozet,
+        'kurYokRozet'     => $kurYokRozet,
+        'kartAd'          => $kartAd,
+        'doviz'           => $doviz,
+        'no'              => $no,
+        'ykBagla'         => $ykBagla,
+    ]);
+}
+
 render_header('İhracat ve Maliyet');
 echo '<link rel="stylesheet" href="assets/sebo_esleme.css?v=' . h(APP_SURUM) . '">';
 echo '<link rel="stylesheet" href="assets/ihracat_maliyet.css?v=' . h(APP_SURUM) . '">';
@@ -86,9 +112,6 @@ if (!$faturaHazir || (!$faturaCan && !$taslakCan)) {
     render_footer();
     exit;
 }
-
-$taslakId = isset($_GET['taslak']) && is_string($_GET['taslak']) && ctype_digit($_GET['taslak']) ? (int)$_GET['taslak'] : 0;
-$ref = isset($_GET['ref']) && is_string($_GET['ref']) && ctype_digit($_GET['ref']) ? (int)$_GET['ref'] : 0;
 
 // ================================================================ Fatura (SEBO'daki)
 if ($ref > 0) {
@@ -485,190 +508,6 @@ if ($taslakId > 0) {
     render_footer();
     exit;
 }
-
-// ================================================================ Liste sekmeleri
-$sekmeler = [];
-if ($faturaCan) $sekmeler['faturalar'] = 'Faturalar';
-if ($taslakCan) { $sekmeler['yuklemeler'] = 'Faturası kesilmemiş yüklemeler'; $sekmeler['taslaklar'] = 'Taslaklar'; }
-$sekme = isset($sekmeler[(string)($_GET['sekme'] ?? '')]) ? (string)$_GET['sekme'] : (string)array_key_first($sekmeler);
-$durum = sebo_fatura_durum($pdo);
-
-echo '<div class="im-baslik"><div><h1>İhracat ve Maliyet</h1><p class="muted">Her araç yüklemesinin ihracat faturası ve maliyeti. Son eşitleme ' . h($tarihSaat($durum['son_damga'])) . '</p></div>'
-    . ($taslakCan && $sekme !== 'yuklemeler' ? '<div class="im-dugmeler"><a class="btn btn-primary" href="' . h(im_url(['sekme' => 'yuklemeler'])) . '">+ Yüklemeden fatura aç</a></div>' : '') . '</div>';
-$taslakSay = $taslakCan ? (int)$pdo->query("SELECT COUNT(*) FROM sebo_fatura_taslaklari WHERE durum = 'taslak'")->fetchColumn() : 0;
-echo '<nav class="sebo-sekmeler" aria-label="İhracat ve Maliyet sekmeleri">';
-foreach ($sekmeler as $k => $et) {
-    $say = $k === 'faturalar' ? (int)$durum['gecerli'] : ($k === 'taslaklar' ? $taslakSay : null);
-    $ipucu = $k === 'faturalar' ? ' title="Tüm tarihler, iptal ve silinen hariç"' : '';
-    echo '<a href="' . h(im_url(['sekme' => $k === 'faturalar' ? null : $k])) . '"' . ($k === $sekme ? ' class="aktif" aria-current="page"' : '') . '>' . h($et) . ($say ? ' <span class="im-sayac"' . $ipucu . '>' . $say . '</span>' : '') . '</a>';
-}
-echo '</nav>';
-
-if ($sekme === 'yuklemeler') {
-    $mDurum = sebo_maliyet_durum($pdo);
-    if (!$mDurum['var']) {
-        echo '<div class="card sebo-uyari"><b>Maliyet tanımları henüz SEBO\'dan gelmedi.</b> Ambalaj/palet reçeteleri, ortak maliyetler ve güncel fiyatlar köprü programı 1.7.0 ve üstüyle okunur; gelene dek fatura açılamaz.</div>';
-    } elseif ($mDurum['fiyat_durum'] === 'yordam_guvensiz') {
-        echo '<div class="card sebo-uyari"><b>SEBO maliyet fiyatı okunamadı:</b> ' . h($mDurum['fiyat_neden']) . ' Öneriler son bilinen fiyatlardan ya da son faturalardan gelir.</div>';
-    }
-    $bas = isset($_GET['bas']) && is_string($_GET['bas']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['bas']) && checkdate((int)substr($_GET['bas'], 5, 2), (int)substr($_GET['bas'], 8, 2), (int)substr($_GET['bas'], 0, 4))
-        ? $_GET['bas'] : date('Y-m-d', strtotime('-60 days'));
-    $liste = sfh_yukleme_adaylari($pdo, ['bas' => $bas]);
-    $c = sebo_palet_kart_cozum($pdo, $liste, [['cari', 'cari_ref']]);
-    echo '<form method="get" class="card sebo-suzgec"><input type="hidden" name="sekme" value="yuklemeler"><label>Başlangıç <input type="date" name="bas" value="' . h($bas) . '" onchange="this.form.submit()"></label>'
-        . '<span class="muted">Faturası kesilmemiş, iptal edilmemiş araç yüklemeleri (en yeniden).</span></form>';
-    echo '<div class="card"><div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Tarih</th><th>Belge No</th><th>Cari</th><th>Parti No</th><th>Plaka</th><th class="sayi">Palet</th><th class="sayi">Net KG</th><th>İşlem</th></tr></thead><tbody>';
-    if (!$liste) echo '<tr><td colspan="8" class="tk-tek">Bu tarihten sonra faturası kesilmemiş araç yüklemesi yok.</td></tr>';
-    foreach ($liste as $r) {
-        $tid = (int)($r['taslak_id'] ?? 0);
-        $islem = $tid > 0 ? '<a class="btn btn-sm" href="' . h(im_url(['taslak' => $tid])) . '">Taslağı aç</a>'
-            : ($createCan && $mDurum['var'] ? '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form">' . $csrf . '<input type="hidden" name="islem" value="olustur">'
-                . '<input type="hidden" name="yukleme_ref" value="' . (int)$r['sebo_ref'] . '"><button type="submit" class="btn btn-sm btn-primary">Fatura aç</button></form>' : '<span class="muted">—</span>');
-        echo '<tr' . ($tid > 0 ? ' class="row-link" data-href="' . h(im_url(['taslak' => $tid])) . '"' : '') . '><td>' . h($gun($r['tarih'])) . '</td><td>' . $ykBagla((int)$r['sebo_ref'], (string)$r['belge_no']) . '</td>'
-            . '<td>' . $kartAd($c, 'cari', $r['cari_ref']) . '</td><td>' . h((string)($r['parti_no'] ?? '')) . '</td><td>' . h((string)$r['plaka']) . '</td>'
-            . '<td class="sayi">' . h($kg($r['palet'])) . '</td><td class="sayi">' . h($kg($r['safi'])) . '</td><td>' . $islem . '</td></tr>';
-    }
-    echo '</tbody></table></div></div></div>';
-    render_footer();
-    exit;
-}
-
-if ($sekme === 'taslaklar') {
-    $liste = sfh_taslak_liste($pdo);
-    $c = sebo_palet_kart_cozum($pdo, $liste, [['cari', 'cari_ref']]);
-    $kdvOnbellek = [];
-    echo '<div class="card"><div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Tarih</th><th>Taslak</th><th>Araç yüklemesi</th><th>Cari</th><th class="sayi">Fatura KG</th><th class="sayi">Tutar</th>'
-        . '<th class="sayi">Maliyet (TL)</th><th class="sayi">K/Z (TL)</th><th>Durum</th></tr></thead><tbody>';
-    if (!$liste) echo '<tr><td colspan="9" class="tk-tek">Bekleyen taslak yok. Yeni fatura için “Faturası kesilmemiş yüklemeler” sekmesinden “Fatura aç”a, SEBO\'daki bir faturayı düzeltmek için faturada “Düzenle”ye basın.</td></tr>';
-    foreach ($liste as $r) {
-        $kdvBilgi = im_taslak_kdv($pdo, $r, $kdvOnbellek);
-        $tTop = im_taslak_toplam($r, null, $kdvBilgi['oran']);
-        $karT = $tTop['kz'];
-        $eksikMalSay = (int)($r['eksik_maliyet'] ?? 0);
-        $eksikRozet = $eksikMalSay > 0 ? ' <span class="sebo-rozet sebo-gecikmeli" title="' . $eksikMalSay . ' maliyet kaleminin fiyatı girilmemiş">eksik fiyat</span>' : '';
-        $dv = (string)$r['dov_kodu'];
-        $duz = (int)($r['sebo_ref'] ?? 0) > 0;
-        if ($r['yk_belge_no'] === null || (int)$r['yk_silindi'] === 1 || (int)$r['yk_iptal'] === 1) $d = '<span class="sebo-rozet sebo-yok">Yükleme yok / iptal</span>';
-        elseif ($duz) $d = '<span class="sebo-rozet sfh-elle">Düzeltme</span>';
-        elseif ((int)($r['yk_ftr_ref'] ?? 0) > 0) $d = '<span class="sebo-rozet sebo-cevrimici">SEBO\'da faturası kesildi</span>';
-        elseif ((string)$r['yk_hash'] !== (string)$r['yukleme_hash']) $d = '<span class="sebo-rozet sebo-gecikmeli">Yükleme değişti</span>';
-        else $d = '<span class="sebo-rozet">Taslak</span>';
-        $u = im_url(['taslak' => (int)$r['id']]);
-        echo '<tr class="row-link" data-href="' . h($u) . '"><td>' . h($gun($r['tarih'])) . '</td><td><a class="row-link-a" href="' . h($u) . '">#' . (int)$r['id'] . '</a></td>'
-            . '<td>' . h(trim((string)($r['yk_belge_no'] ?? ('ref ' . (int)$r['yukleme_ref'])) . ((string)($r['yk_plaka'] ?? '') !== '' ? ' · ' . (string)$r['yk_plaka'] : ''))) . '</td>'
-            . '<td>' . $kartAd($c, 'cari', $r['cari_ref']) . '</td><td class="sayi">' . h($kg($r['net'])) . '</td>'
-            . '<td class="sayi">' . h($para($r['tutar'])) . ' ' . h($dv) . '</td><td class="sayi">' . h($para($r['maliyet_tutar'])) . '</td>'
-            . '<td class="sayi">' . $kz($karT, 'kur_yok') . $eksikRozet . '</td><td>' . $d . '</td></tr>';
-    }
-    echo '</tbody></table></div></div></div>';
-    render_footer();
-    exit;
-}
-
-// ---------------------------------------------------------------- Faturalar
-if (!$faturaCan) { echo '</div>'; render_footer(); exit; }
-$f = sebo_fatura_suzgec($_GET);
-if ($durum['gunce'] === null) echo '<div class="card sebo-uyari">Köprü programı henüz ihracat faturalarını okumadı. İlk tam okuma, köprü 1.6.0 ya da üstü çalıştığında kendiliğinden yapılır.</div>';
-$dovizler = $pdo->query("SELECT DISTINCT dov_kodu FROM sebo_ihracat_faturalari WHERE dov_kodu <> '' ORDER BY dov_kodu")->fetchAll(PDO::FETCH_COLUMN);
-$dovSec = '<option value="">Tümü</option>';
-foreach ($dovizler as $d) $dovSec .= '<option value="' . h((string)$d) . '"' . ($f['doviz'] === (string)$d ? ' selected' : '') . '>' . h((string)$d) . '</option>';
-echo '<form method="get" class="card sebo-suzgec im-suzgec">'
-    . '<label>Başlangıç <input type="date" name="bas" value="' . h($f['bas']) . '"></label>'
-    . '<label>Bitiş <input type="date" name="bit" value="' . h($f['bit']) . '"></label>'
-    . '<label>Belge No <input type="text" name="belge" value="' . h($f['belge']) . '" inputmode="numeric" maxlength="12" data-buyuk-harf="hayir"></label>'
-    . '<label>Fatura No <input type="text" name="fatura" value="' . h($f['fatura']) . '" inputmode="numeric" maxlength="12" data-buyuk-harf="hayir"></label>'
-    . '<label>Cari <input type="search" name="cari" value="' . h($f['cari']) . '" maxlength="60" placeholder="Ünvan / kod"></label>'
-    . '<label>Takip No <input type="search" name="takip" value="' . h($f['takip']) . '" maxlength="20"></label>'
-    . '<label>Döviz <select name="doviz">' . $dovSec . '</select></label>'
-    . ($seboMaliyetCan ? '<label class="sebo-kucuk"><input type="checkbox" name="maliyetsiz" value="1"' . ($f['maliyetsiz'] ? ' checked' : '') . '> Maliyeti yok</label>' : '')
-    . '<label class="sebo-kucuk"><input type="checkbox" name="silinen" value="1"' . ($f['silinen'] ? ' checked' : '') . '> Silinenler</label>'
-    . '<button class="btn btn-primary" type="submit">Getir</button></form>';
-
-$l = sebo_fatura_liste($pdo, $f);
-$t = $l['toplam'];
-$c = sebo_palet_kart_cozum($pdo, $l['satirlar'], [['cari', 'cari_ref']]);
-echo '<div class="im-ozet">'
-    . '<div class="card"><span>Fatura</span><b>' . (int)$t['fatura'] . '</b></div>'
-    . '<div class="card"><span>Fatura KG</span><b>' . h($kg($t['net'])) . '</b></div>'
-    . '<div class="card"><span>Tutar (TL)</span><b>' . h($para($t['tl_tutar'])) . '</b></div>'
-    . ($seboMaliyetCan ? '<div class="card"><span>Maliyet (TL)</span><b>' . h($para($t['kz_maliyet'])) . '</b></div>'
-        . '<div class="card"><span>K/Z (TL)</span><b>' . $kz((float)$t['kz']) . '</b></div>' : '')
-    . '</div>';
-if ($seboMaliyetCan) {
-    if ($t['maliyetsiz'] > 0 || $t['kur_yok'] > 0) {
-        $disi = [];
-        if ($t['maliyetsiz'] > 0) {
-            $maliyetsizUrl = im_url(['bas' => $f['bas'], 'bit' => $f['bit'], 'belge' => $f['belge'], 'fatura' => $f['fatura'], 'cari' => $f['cari'], 'takip' => $f['takip'],
-                'doviz' => $f['doviz'], 'maliyetsiz' => 1, 'silinen' => $f['silinen'] ? 1 : null]);
-            $disi[] = '<a href="' . h($maliyetsizUrl) . '">' . (int)$t['maliyetsiz'] . ' faturanın maliyeti yok</a> (tutarı ' . h($para($t['maliyetsiz_tutar'])) . ')';
-        }
-        if ($t['kur_yok'] > 0) {
-            $disi[] = (int)$t['kur_yok'] . ' faturanın kuru yok (maliyeti ' . h($para($t['kur_yok_maliyet'])) . ')';
-        }
-        echo '<p class="muted im-kz-aciklama">K/Z hesabı: ' . h($para($t['kz_tutar'])) . ' tutar eksi ' . h($para($t['kz_maliyet'])) . ' maliyet · ' . (int)$t['kz_fatura'] . ' fatura. Hesap dışı: ' . implode(', ', $disi) . '.</p>';
-    }
-} elseif ($t['kur_yok']) {
-    echo '<p class="muted im-not">Kuru girilmemiş ' . (int)$t['kur_yok'] . ' döviz faturası TL tutara girmedi.</p>';
-}
-
-$sayfaSay = max(1, (int)ceil($l['adet_baslik'] / SEBO_FATURA_SAYFA));
-$numaraEtiket = $f['belge'] !== '' && $f['fatura'] !== '' ? 'Belge No ve Fatura No'
-    : ($f['belge'] !== '' ? 'Belge No' : ($f['fatura'] !== '' ? 'Fatura No' : ''));
-echo '<div class="card">'
-    . ($numaraEtiket !== '' ? '<p class="sebo-uyari-metin">' . h($numaraEtiket) . ' ile aranıyor, tarih aralığı uygulanmadı.</p>' : '')
-    . '<p class="muted sebo-palet-ozet">' . $l['adet_baslik'] . ' fatura' . ($sayfaSay > 1 ? ' · sayfa ' . $f['sayfa'] . ' / ' . $sayfaSay : '') . ' · satıra dokunun, fatura açılır</p>';
-if (!$l['satirlar']) {
-    echo '<p class="muted">Bu süzgeçte fatura yok. Tarih aralığını genişletin ya da belge / fatura numarasıyla arayın.</p></div>';
-} else {
-    echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart im-liste"><thead><tr>'
-        . '<th>Tarih</th><th class="sayi">Belge No</th><th>Cari</th><th class="sayi">Fatura No</th><th>Takip No</th><th>Gönderici</th><th>Döviz</th>'
-        . '<th class="sayi">Fire</th><th class="sayi">Fatura KG</th><th class="sayi">Tutar</th><th class="sayi">Tutar (TL)</th>'
-        . ($seboMaliyetCan ? '<th class="sayi">Maliyet (TL)</th><th class="sayi">K/Z (TL)</th>' : '')
-        . '<th class="sayi">Avans</th><th>Çıkış / Teslim</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th>Açıklama</th><th class="sayi">Ref</th>'
-        . '</tr></thead><tbody>';
-    foreach ($l['satirlar'] as $r) {
-        $u = im_url(['ref' => (int)$r['sebo_ref']]);
-        $sinif = trim('row-link ' . ((int)$r['silindi'] === 1 ? 'sebo-silindi' : '') . ((int)$r['iptal'] === 1 ? ' sebo-iptal' : ''));
-        $cikis = trim((string)$r['cikis_yeri'] . ' → ' . (string)$r['teslim_yeri'], ' →');
-        echo '<tr class="' . h($sinif) . '" data-href="' . h($u) . '">'
-            . '<td>' . h($gun($r['tarih'])) . '</td>'
-            . '<td class="sayi"><a class="row-link-a" href="' . h($u) . '"><b>' . h((string)($r['belge_no'] ?? '')) . '</b></a>'
-            . ((int)$r['iptal'] === 1 ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . ((int)$r['silindi'] === 1 ? ' <span class="sebo-rozet sebo-gecikmeli">silindi</span>' : '') . '</td>'
-            . '<td>' . $kartAd($c, 'cari', $r['cari_ref']) . '</td>'
-            . '<td class="sayi">' . h($no($r['fatura_no'])) . '</td>'
-            . '<td>' . h((string)$r['takip_no']) . '</td>'
-            . '<td>' . h((string)$r['gonderici']) . '</td>'
-            . '<td>' . h($doviz($r)) . '</td>'
-            . '<td class="sayi">' . h($kg($r['fire'])) . '</td>'
-            . '<td class="sayi"><b>' . h($kg($r['net'])) . '</b></td>'
-            . '<td class="sayi">' . h($para($r['tutar'])) . '</td>'
-            . '<td class="sayi">' . (sebo_fatura_kur_yok($r) ? $kurYokRozet : h($para(sebo_fatura_tl_tutar($r)))) . '</td>'
-            . ($seboMaliyetCan ? '<td class="sayi">' . (im_maliyet_yok($r) ? $maliyetYokRozet : h($para($r['maliyet_tutar']))) . '</td><td class="sayi">' . $kz(im_kz($r), im_kz_durum($r)) . '</td>' : '')
-            . '<td class="sayi">' . ((float)($r['avans'] ?? 0) != 0.0 ? h($para($r['avans'])) : '') . '</td>'
-            . '<td>' . h($cikis) . '</td>'
-            . '<td class="sayi">' . h($kg($r['palet'])) . '</td>'
-            . '<td class="sayi">' . h($kg($r['adet'])) . '</td>'
-            . '<td>' . h((string)$r['aciklama']) . '</td>'
-            . '<td class="sayi">' . (int)$r['sebo_ref'] . '</td></tr>';
-    }
-    echo '</tbody></table></div>';
-    if ($sayfaSay > 1) {
-        $q = static fn(int $s): string => im_url(['bas' => $f['bas'], 'bit' => $f['bit'], 'belge' => $f['belge'], 'fatura' => $f['fatura'], 'cari' => $f['cari'], 'takip' => $f['takip'],
-            'doviz' => $f['doviz'], 'maliyetsiz' => $f['maliyetsiz'] ? 1 : null, 'silinen' => $f['silinen'] ? 1 : null, 'sayfa' => $s]);
-        echo '<nav class="sebo-sayfalama" aria-label="Sayfalar">'
-            . ($f['sayfa'] > 1 ? '<a class="btn btn-sm" href="' . h($q($f['sayfa'] - 1)) . '">← Önceki</a>' : '')
-            . ($f['sayfa'] < $sayfaSay ? '<a class="btn btn-sm" href="' . h($q($f['sayfa'] + 1)) . '">Sonraki →</a>' : '') . '</nav>';
-    }
-    if (count($l['doviz']) > 1) {
-        echo '<h3>Döviz bazında toplam</h3><div class="table-wrap"><table class="data-table sebo-tablo tablo-kart"><thead><tr><th>Döviz</th><th class="sayi">Fatura</th><th class="sayi">Tutar</th><th class="sayi">KDV</th><th class="sayi">Avans</th></tr></thead><tbody>';
-        foreach ($l['doviz'] as $d) {
-            echo '<tr><td>' . h((string)$d['dov_kodu'] !== '' ? (string)$d['dov_kodu'] : '—') . '</td><td class="sayi">' . (int)$d['fatura'] . '</td><td class="sayi">' . h($para($d['tutar'])) . '</td>'
-                . '<td class="sayi">' . h($para($d['kdv'])) . '</td><td class="sayi">' . h($para($d['avans'])) . '</td></tr>';
-        }
-        echo '</tbody></table></div>';
-    }
-    echo '</div>';
-}
-echo '<p class="muted im-not">Toplamlar süzgeçteki TÜM faturaları kapsar (iptal ve silinen hariç). Tutar (TL) = tutar × kur + KDV' . ($seboMaliyetCan ? '; K/Z = Tutar (TL) − Maliyet, maliyet her zaman TL' : '') . '. KG tam sayı gösterilir.</p>';
+// Liste sekmeleri yukarıda render_header()'dan önce config/ihracat_maliyet_liste.php ile çalıştırılır.
 echo '</div>';
 render_footer();
