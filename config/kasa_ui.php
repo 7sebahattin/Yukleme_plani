@@ -516,7 +516,11 @@ function kasa_fisleri_govde(PDO $pdo, bool $canli = false): string
     // Liste
     $yurume = $L['yurume_var'] && $tek;
     $filtreli = $F['ara'] !== '' || $F['tur'] !== '' || $F['durum'] !== 'gecerli' || $F['donem'] !== 'tumu';
-    $sebo = function_exists('sebo_sg_rozetler') ? sebo_sg_rozetler($pdo, 'kasa', array_map(static fn(array $r): int => (int)$r['id'], $L['satirlar'])) : [];   // v719
+    $bagId = [];   // satır → SEBO bağının durduğu hareket (virmanda kaynak satır)
+    foreach ($L['satirlar'] as $r) $bagId[(int)$r['id']] = $r['tur'] === 'virman' && $r['yon'] === 'G' && !empty($r['bagli_id']) ? (int)$r['bagli_id'] : (int)$r['id'];
+    $rozet = function_exists('sebo_sg_rozetler') ? sebo_sg_rozetler($pdo, 'kasa', array_values(array_unique($bagId))) : [];   // v719
+    $sebo = [];
+    foreach ($bagId as $sid => $bid) if (isset($rozet[$bid])) $sebo[$sid] = $rozet[$bid];
     if ($L['satirlar']) $liste = kasa_liste_html($L['satirlar'], $yurume, !$tek, $F, $sebo);
     elseif ($filtreli) $liste = '<p class="ks-liste-bos">Eşleşen hareket yok. <a href="' . h('kasa_fisleri.php' . ($tek ? '?kasa=' . (int)$secili['id'] : '')) . '">Filtreleri temizle</a></p>';
     else $liste = kasa_bos('Henüz hareket yok', $tek ? 'Bu kasada henüz hareket yok. Açılış bakiyesi ya da ilk tahsilatı girin.' : 'Henüz kasa hareketi yok. Soldan bir kasa seçip ilk hareketi girin.',

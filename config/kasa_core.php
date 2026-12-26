@@ -947,6 +947,7 @@ function kasa_hareket_duzelt(PDO $pdo, int $id, array $g, int $uid, ?callable $e
     $id = (int)$r['id'];
     if (($neden = kasa_duzelt_engeli($pdo, $r)) !== null) return kasa_hata($neden, $r['durum'] === 'iptal' ? ['kod' => 'zaten_iptal'] : []);
     $virman = $r['tur'] === 'virman';
+    if ($virman && trim((string)($g['evrak_no'] ?? '')) === '') $g['evrak_no'] = (string)($r['evrak_no'] ?? '');   // virman formunda bu alan yok
     $kasalar = [(int)$r['kasa_id']];
     if ($virman && !empty($r['bagli_id'])) $kasalar[] = (int)(kasa_hareket_oku($pdo, (int)$r['bagli_id'])['kasa_id'] ?? $r['kasa_id']);
     foreach ($virman ? ['kaynak_kasa_id', 'hedef_kasa_id'] : ['kasa_id'] as $k) if ((int)($g[$k] ?? 0) > 0) $kasalar[] = (int)$g[$k];

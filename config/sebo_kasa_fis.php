@@ -103,18 +103,31 @@ function sebo_kf_cevir(PDO $pdo, array $b, ?array $eski): array
         return $k;
     };
     $kasa = $kasaBul((int)$b['kasa_ref'], trim((string)$b['kasa_adi']));
+    $aciklama = trim((string)$b['aciklama']); $evrak = trim((string)$b['aciklama2']);
+    if (mb_strlen($evrak) > 60) { $aciklama = trim("$aciklama $evrak"); $evrak = ''; }   // bizde evrak no 60 karakter
     if ($tip === 'KV') {
         if ($cikan <= 0) throw new InvalidArgumentException('Virman fişinde çıkan tutar yok.');
         $hedef = $kasaBul((int)$b['virman_kasa_ref'], '');
         return ['tur' => 'virman', 'kaynak_kasa_id' => (string)$kasa['id'], 'hedef_kasa_id' => (string)$hedef['id'], 'tarih' => substr((string)$b['tarih'], 0, 10),
-            'tutar' => number_format($tutar, 2, ',', ''), 'aciklama' => trim(trim((string)$b['aciklama']) . ' ' . trim((string)$b['aciklama2'])), 'eksiye_izin' => '1'];
+            'tutar' => number_format($tutar, 2, ',', ''), 'aciklama' => $aciklama, 'evrak_no' => $evrak, 'eksiye_izin' => '1'];
     }
     $cari = (int)sebo_sg_kart_bul($pdo, ['cari' => [(string)(int)$b['cari_ref'] => true]])('cari', (int)$b['cari_ref'], 'Cari')['id'];
     $kalem = sebo_kf_kalem($pdo, $giren > 0 ? 'gelir' : 'gider', $cari, (int)($eski['kalem_id'] ?? 0));
-    $aciklama = trim((string)$b['aciklama']); $evrak = trim((string)$b['aciklama2']);
-    if (mb_strlen($evrak) > 60) { $aciklama = trim("$aciklama $evrak"); $evrak = ''; }   // bizde evrak no 60 karakter
     return ['kasa_id' => (string)$kasa['id'], 'tarih' => substr((string)$b['tarih'], 0, 10), 'tutar' => number_format($tutar, 2, ',', ''), 'aciklama' => $aciklama, 'evrak_no' => $evrak, 'eksiye_izin' => '1']
         + ($kalem > 0 ? ['tur' => $giren > 0 ? 'gelir' : 'gider', 'kalem_id' => (string)$kalem] : ['tur' => $giren > 0 ? 'cari_tahsilat' : 'cari_odeme', 'cari_id' => (string)$cari]);
+}
+
+/**
+ * Virman SEBO'ya yazılamazken "elle girin" deniyordu: aynı gün, tutar ve kasalarla elle girilmiş, SEBO'ya bağsız virman varsa ikinci kez açılmaz, o kullanılır.
+ * @param array<string,mixed> $g sebo_kf_cevir virman girdisi
+ */
+function sebo_kf_elle_virman(PDO $pdo, array $g): int
+{
+    $st = $pdo->prepare("SELECT c.id FROM kasa_hareketler c JOIN kasa_hareketler h ON h.id = c.bagli_id"
+        . " WHERE c.tur = 'virman' AND c.yon = 'C' AND c.durum = 'gecerli' AND c.kasa_id = ? AND h.kasa_id = ? AND c.tarih = ? AND c.tutar = ?"
+        . ' AND NOT EXISTS (SELECT 1 FROM sebo_kasa_bag b WHERE b.fis_id = c.id) ORDER BY c.id LIMIT 1');
+    $st->execute([(int)$g['kaynak_kasa_id'], (int)$g['hedef_kasa_id'], $g['tarih'], str_replace(',', '.', (string)$g['tutar'])]);
+    return (int)$st->fetchColumn();
 }
 
 /** Fişe yazılacak SEBO hareket tipi: seçilen, yoksa bu fişin önceki denemesindeki, yoksa ayardaki. */

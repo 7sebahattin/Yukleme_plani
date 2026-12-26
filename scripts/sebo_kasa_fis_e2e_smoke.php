@@ -296,6 +296,13 @@ ok('muhasebeleşmiş fişin düzeltmesi SEBO\'ya yazılmaz, neden söylenir', (f
 $r = $istek('kasa_kaydet.php', ['islem' => 'hareket_iptal', 'id' => (string)$vid2, 'neden' => 'vazgeçildi']);
 $tur(); $tur();
 ok('virman iptali: SEBO\'da iptal, karşı satır kalkar; bizde iki satır iptal', !empty($r['j']['ok']) && $sfis($vref)['USER_ACT'] === 'İptal' && !$esler($vref) && $har($vid2)['durum'] === 'iptal' && $har((int)$har($vid2)['bagli_id'])['durum'] === 'iptal', $goster([$r['govde'], $sfis($vref), $du($vid2), array_slice($loglar, -3)]));
+$r = $istek('kasa_fisleri.php', [], ['get' => ['kasa' => (string)$KASA2, 'durum' => 'tumu']]);
+ok('virmanın hedef satırında da SEBO rozeti', str_contains($r['govde'], 'SEBO 5<'), $r['hata'] ?? '');
+$sebo_once = $istek('kasa_kaydet.php', ['islem' => 'virman_ekle', 'kaynak_kasa_id' => (string)$KASA1, 'hedef_kasa_id' => (string)$KASA2, 'tarih' => '2026-11-30', 'tutar' => '33', 'evrak_no' => 'ELLE', 'eksiye_izin' => '1', 'istek_anahtari' => bin2hex(random_bytes(12))]);
+$n = $say();
+$sebo("INSERT INTO KASAHAREKET (REF, TARIH, BELGE_NO, BELGE_TIPI, BELGE_REF, CARI_REF, GIREN, CIKAN, KASA_REF, HAREKET_TIPI_REF, SUBE_REF, VIRMAN_KASA_REF, ETKISIZ, ILGI_BT, ACIKLAMA, ACIKLAMA2, USER_NAME, USER_ACT, USER_TIME) VALUES (990, '2026-11-30', 90, 'KV', 990, NULL, 0, 33, 71, 5, 51, 72, 0, 'KV', '', '', 'SEBOKUL1', 'Eklendi', CURRENT_TIMESTAMP);\n");
+sebo_gonderim_ayar_kaydet($db, ['kasa_bas' => '2026-11-01'], 1); $tur(); $tur();
+ok('önceden elle girilmiş virman SEBO\'dan ikinci kez açılmaz, ona bağlanır', (int)$tek("SELECT COUNT(*) FROM kasa_hareketler WHERE tarih = '2026-11-30'") === 2 && (int)($bag(990)['fis_id'] ?? 0) === (int)($sebo_once['j']['id'] ?? -1), $goster($bag(990)));
 $r = $istek('kasa_fisleri.php', [], ['get' => ['id' => (string)($har($t2)['durum'] === 'iptal' ? $bag($tref)['fis_id'] : $t2)]]);
 ok('ayrıntıda Düzelt düğmesi ve dolu form verisi', str_contains($r['govde'], 'data-ks-duzelt-ac>') && str_contains($r['govde'], ' data-duzelt="'), $r['hata'] ?? '');
 

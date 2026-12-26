@@ -290,7 +290,8 @@ function sebo_sg_esitle(PDO $pdo, string $m, array $b): void
                     $surum = (int)$bag['surum'] + 1;
                     $g += ['istek_anahtari' => SEBO_STOK_FIS[$m]['on'] . "$ref-$surum"];
                     $kul = sebo_sg_yerel_kullanici($pdo, (string)$b['user_name']);
-                    $s = match ($defter) {
+                    $elle = $m === 'kasa' && $eski === null && $g['tur'] === 'virman' ? sebo_kf_elle_virman($pdo, $g) : 0;
+                    $s = $elle > 0 ? ['ok' => true, 'id' => $elle] : match ($defter) {
                         'kasa' => $g['tur'] === 'virman' ? kasa_virman_ekle($pdo, $g, $kul, $eskiNo) : kasa_hareket_ekle($pdo, $g, $kul, null, $eskiNo),
                         'fatura' => fatura_kaydet($pdo, $g, $kul, $ic),
                         'cari' => $g['tur'] === 'virman' ? cari_virman_ekle($pdo, $g, $kul) : cari_hareket_ekle($pdo, $g, $kul),
@@ -541,6 +542,12 @@ function sebo_sg_duzelt_yuk(PDO $pdo, string $m, array $bag, array $f, int $uid,
 /** SEBO'daki fişin bağını bizdeki $f sürümüne taşır; içerik SEBO'dakinden farklıysa düzeltmeyi kuyruğa koyar. @throws InvalidArgumentException */
 function sebo_sg_duzelt_kuyruk(PDO $pdo, string $m, array $bag, array $f, int $uid, int $kasaTip = 0): void
 {
+    if ($m === 'kasa' && $kasaTip === 0) {   // yazılamamış denemede seçilen hareket tipi "Yeniden dene"de kaybolmasın
+        foreach (sebo_duzeltme_acik_satirlar($pdo, $m, [(int)$bag['sebo_ref']]) as $r) {
+            $tip = (int)($r['yuk']['fis']['hareket_tipi_ref'] ?? 0);
+            if ($tip > 0 && $tip !== (int)($r['yuk']['eski']['fis']['hareket_tipi_ref'] ?? 0)) $kasaTip = $tip;
+        }
+    }
     [$yuk, $ayna] = sebo_sg_duzelt_yuk($pdo, $m, $bag, $f, $uid, $kasaTip);
     $icerik = sebo_sg_icerik($m, $yuk['fis'], $yuk['satirlar']);
     if ($m === 'kasa' && $kasaTip > 0 && $yuk['fis']['hareket_tipi_ref'] !== (int)$yuk['eski']['fis']['hareket_tipi_ref']) $ayna = '';   // hareket tipi özete girmez
