@@ -243,6 +243,7 @@ function sebo_kopru_alis(PDO $pdo, array $veri, string $tur = 'alis'): array
     if ($gunce !== null) sebo_alis_gunce_yaz($pdo, $gunce, false, "artımlı: yeni $yeni · değişen $degisen · aynı $ayni", $tur);
     $pdo->commit();
     if ($tur === 'stok_giris') sebo_sg_tetik($pdo, 'stok_giris');   // v712: bizdeki Stok Giriş Fişleri
+    elseif (function_exists('sebo_sg_tetik')) sebo_sg_tetik($pdo, $tur . '_fatura');   // bizdeki Alış / Satış Faturaları
     return ['yeni' => $yeni, 'degisen' => $degisen, 'ayni' => $ayni];
 }
 
@@ -266,6 +267,7 @@ function sebo_kopru_alis_sil(PDO $pdo, array $veri, string $tur = 'alis'): array
     if ($gunce !== null) sebo_alis_gunce_yaz($pdo, $gunce, false, "artımlı: SEBO'da silinen $silinen", $tur);
     $pdo->commit();
     if ($tur === 'stok_giris') sebo_sg_tetik($pdo, 'stok_giris');   // v712: bizdeki Stok Giriş Fişleri
+    elseif (function_exists('sebo_sg_tetik')) sebo_sg_tetik($pdo, $tur . '_fatura');   // bizdeki Alış / Satış Faturaları
     return ['silinen' => $silinen];
 }
 
@@ -291,6 +293,7 @@ function sebo_kopru_alis_tam_bitti(PDO $pdo, array $veri, string $tur = 'alis'):
     sebo_alis_gunce_yaz($pdo, $gunce, true, "tam okuma: $okunan belge · silinen $silinen", $tur);
     $pdo->commit();
     if ($tur === 'stok_giris') sebo_sg_tetik($pdo, 'stok_giris');   // v712: bizdeki Stok Giriş Fişleri
+    elseif (function_exists('sebo_sg_tetik')) sebo_sg_tetik($pdo, $tur . '_fatura');   // bizdeki Alış / Satış Faturaları
     return ['silinen' => $silinen, 'okunan' => $okunan];
 }
 

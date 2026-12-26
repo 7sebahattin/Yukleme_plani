@@ -41,6 +41,8 @@ function fsa_tur(array $r): string
 function fsa_liste(PDO $pdo, array $f, int $limit = FSA_LISTE_AZAMI): array
 {
     $w = ['h.silindi = 0']; $p = [];
+    // Bizde fatura olarak açılmış SEBO faturası ikinci kez (salt okunur ikiz) listelenmez.
+    if (function_exists('stok_giris_sebo_bag_hazir') && stok_giris_sebo_bag_hazir($pdo, true, 'sebo_alis_fatura_bag')) $w[] = 'NOT EXISTS (SELECT 1 FROM sebo_alis_fatura_bag b WHERE b.sebo_ref = h.sebo_ref AND b.fis_id IS NOT NULL)';
     $kac = static fn(string $s): string => '%' . strtr($s, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
     $ara = trim((string)($f['ara'] ?? ''));
     if ($ara !== '') {

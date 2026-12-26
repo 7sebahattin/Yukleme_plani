@@ -22,7 +22,7 @@ require_once __DIR__ . '/buyuk_harf.php';
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
-require_once __DIR__ . '/stok_core.php';   // stok_* yardımcıları + (onun içinden) cari_core
+if (!function_exists('stok_tablolar')) require_once __DIR__ . '/stok_core.php'; // stok_* yardımcıları + (onun içinden) cari_core
 
 const FATURA_IC_HATA = 4343;    // belge transaction'ını geri alan iç hata kodu (RuntimeException)
 const FATURA_SATIR_MAX = 60;    // max_input_vars (varsayılan 1000) ≈ 60 satır × 15 alan (yönetici kararı #8)
