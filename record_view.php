@@ -577,13 +577,13 @@ $_rv_show_nakliye = $_rv_is_yukleme && $_rv_has_nakliye;
         <thead>
         <tr>
             <th>Palet No</th>
-            <th class="num">Kasa</th>
             <th>Size</th>
             <th>Kasa Cinsi</th>
             <th>Palet Tipi</th>
             <th>Ürün</th>
             <th>Cinsi</th>
             <th>Depo</th>
+            <th class="num">Kasa</th>
             <th class="num">Brüt KG</th>
             <th class="num">Dara KG</th>
             <th class="num">Net KG</th>
@@ -596,13 +596,13 @@ $_rv_show_nakliye = $_rv_is_yukleme && $_rv_has_nakliye;
         <?php foreach ($pallets as $p): ?>
             <tr>
                 <td><?= h($p['palet_no']) ?></td>
-                <td class="num"><?= (int)$p['kasa_adeti'] ?></td>
                 <td><?= h($p['size']) ?></td>
                 <td><?= h(kasa_label($p['kasa_cinsi_adi'], $p['kasa_cinsi_kg'])) ?></td>
                 <td><?= h(kasa_label($p['palet_tipi_adi'], $p['palet_tipi_kg'])) ?></td>
                 <td><?= h($p['urun_cinsi']) ?></td>
                 <td><?= h(($p['urun_cesidi'] ?? '') !== '' ? $p['urun_cesidi'] : '—') ?></td>
                 <td><?= h($p['depo']) ?></td>
+                <td class="num"><?= (int)$p['kasa_adeti'] ?></td>
                 <td class="num"><?= h(fmt_kg($p['brut_kg'])) ?></td>
                 <td class="num"><?= h(fmt_kg($p['dara_kg'])) ?></td>
                 <td class="num strong"><?= h(fmt_kg($p['net_kg'])) ?></td>
@@ -611,9 +611,8 @@ $_rv_show_nakliye = $_rv_is_yukleme && $_rv_has_nakliye;
         </tbody>
         <tfoot>
         <tr class="totals-row">
-            <td class="right strong">TOPLAM</td>
+            <td colspan="7" class="right strong">TOPLAM</td>
             <td class="num strong"><?= (int)$tot['toplam_kasa'] ?></td>
-            <td colspan="6"></td>
             <td class="num strong"><?= h(fmt_kg($tot['toplam_brut'])) ?></td>
             <td class="num strong tot-orange"><?= h(fmt_kg(round((float)$tot['toplam_dara']))) ?></td>
             <td class="num strong tot-orange"><?= h(fmt_kg(round((float)$tot['toplam_net']))) ?></td>
@@ -631,7 +630,6 @@ $_rv_show_nakliye = $_rv_is_yukleme && $_rv_has_nakliye;
         <div class="view-card">
             <div class="vc-head">
                 <div class="vc-no">Palet <?= h($p['palet_no']) ?></div>
-                <div class="vc-kasa"><?= (int)$p['kasa_adeti'] ?> kasa</div>
             </div>
             <div class="vc-grid">
                 <div><span>Ürün</span><strong><?= h($p['urun_cinsi'] ?: '—') ?></strong></div>
@@ -658,7 +656,8 @@ $_rv_show_nakliye = $_rv_is_yukleme && $_rv_has_nakliye;
                 </div>
             <?php endif; ?>
             <div class="vc-totals">
-                <div><span>Brüt</span><strong><?= h(fmt_kg($p['brut_kg'])) ?></strong></div>
+                <div class="vc-tot-kasa"><span>Kasa</span><strong><?= (int)$p['kasa_adeti'] ?></strong></div>
+                <div class="vc-tot-brut"><span>Brüt</span><strong><?= h(fmt_kg($p['brut_kg'])) ?></strong></div>
                 <div><span>Dara</span><strong><?= h(fmt_kg($p['dara_kg'])) ?></strong></div>
                 <div><span>Net</span><strong class="strong"><?= h(fmt_kg($p['net_kg'])) ?></strong></div>
             </div>
