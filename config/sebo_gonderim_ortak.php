@@ -1133,8 +1133,7 @@ function sebo_ihracat_fatura_yuk_dogrula(mixed $yuk): array
             $maliyet[] = $r;
         }
         return ['islem' => 'duzelt', 'user_name' => $kul, 'user_act' => $act, 'hedef_ref' => $tam($yuk['hedef_ref'] ?? null, 'hedef_ref'), 'cari_ref' => $tam($yuk['cari_ref'] ?? null, 'cari_ref'),
-            'eski' => ['tutar' => $sayi($yuk['eski']['tutar'] ?? null, 'eski tutar'), 'maliyet' => $sayi($yuk['eski']['maliyet'] ?? null, 'eski maliyet')],
-            'fis' => $fis, 'satirlar' => $satirlar, 'maliyet' => $maliyet];
+            'eski' => sebo_ihracat_fatura_eski($yuk['eski'] ?? null, $sayi), 'fis' => $fis, 'satirlar' => $satirlar, 'maliyet' => $maliyet];
     }
     if ($islem !== 'ekle') throw new InvalidArgumentException('Bilinmeyen fatura işlemi.');
     $act = (string)($yuk['user_act'] ?? '');
@@ -1165,6 +1164,49 @@ function sebo_ihracat_fatura_yuk_dogrula(mixed $yuk): array
         $maliyet[] = $r;
     }
     return ['islem' => 'ekle', 'user_name' => $kul, 'user_act' => $act, 'fis' => $fis, 'satirlar' => $satirlar, 'maliyet' => $maliyet];
+}
+
+/** Düzeltmenin dayandığı SEBO hâli (aynadaki değerler): yazmadan önce SEBO ile satır satır karşılaştırılır. @return array<string,mixed> */
+function sebo_ihracat_fatura_eski(mixed $e, callable $sayi): array
+{
+    if (!is_array($e) || !is_array($e['fis'] ?? null) || !is_array($e['satirlar'] ?? null) || !is_array($e['maliyet'] ?? null)) throw new InvalidArgumentException('Fatura düzeltme yükünde SEBO\'daki eski hâl yok.');
+    $satir = static function (mixed $s, array $alanlar, array $anahtar) use ($sayi): array {
+        $r = [];
+        foreach ($anahtar as $k) $r[$k] = $k === 'grubu' ? (string)($s[$k] ?? '') : (int)($s[$k] ?? 0);
+        foreach ($alanlar as $k) $r[$k] = $sayi($s[$k] ?? null, "eski $k");
+        return $r;
+    };
+    return ['fis' => ['tarih' => substr((string)($e['fis']['tarih'] ?? ''), 0, 10), 'dov_kuru' => $sayi($e['fis']['dov_kuru'] ?? null, 'eski kur'), 'aciklama' => trim((string)($e['fis']['aciklama'] ?? ''))],
+        'satirlar' => array_map(static fn($s) => $satir($s, ['fire', 'net', 'fiyat', 'tutar', 'maliyet_fiyat'], ['stok_ref', 'ambalaj_ref']), array_values($e['satirlar'])),
+        'maliyet' => array_map(static fn($m) => $satir($m, ['miktar', 'fiyat', 'tutar'], ['grubu', 'tanim_ref', 'stok_ref', 'urun_ref']), array_values($e['maliyet']))];
+}
+
+/**
+ * SEBO'daki fatura ($b başlık, $sat satırlar, $mal maliyet; büyük harfli kolonlar) beklenen $v (fis, satirlar, maliyet) ile aynı mı?
+ * Köprünün yazmadan önceki çakışma denetimi, yazdıktan sonraki doğrulaması ve "yazıldı mı" kontrolü ORTAK. @return list<string> farklar
+ */
+function sebo_ihracat_fatura_farklar(array $v, array $b, array $sat, array $mal): array
+{
+    $f = [];
+    if (substr(trim((string)($b['TARIH'] ?? '')), 0, 10) !== $v['fis']['tarih']) $f[] = 'tarih';
+    if (abs((float)($b['DOV_KURU'] ?? 0) - (float)$v['fis']['dov_kuru']) >= 0.0001) $f[] = 'kur';
+    if (trim((string)($b['ACIKLAMA'] ?? '')) !== $v['fis']['aciklama']) $f[] = 'açıklama';
+    $esit = static function (array $sebo, array $bizde, array $anahtar, array $alanlar): bool {
+        if (count($sebo) !== count($bizde)) return false;
+        foreach ($bizde as $s) {
+            foreach ($sebo as $i => $r) {
+                foreach ($anahtar as $k) if ($k === 'grubu' ? trim((string)($r['GRUBU'] ?? '')) !== $s[$k] : (int)($r[strtoupper($k)] ?? 0) !== (int)$s[$k]) continue 2;
+                foreach ($alanlar as $k) if (abs((float)($r[strtoupper($k)] ?? 0) - (float)$s[$k]) >= 0.001) continue 2;
+                unset($sebo[$i]);
+                continue 2;
+            }
+            return false;
+        }
+        return true;
+    };
+    if (!$esit($sat, $v['satirlar'], ['stok_ref', 'ambalaj_ref'], ['fire', 'net', 'fiyat', 'tutar', 'maliyet_fiyat'])) $f[] = 'satırlar';
+    if (!$esit($mal, $v['maliyet'], ['grubu', 'tanim_ref', 'stok_ref', 'urun_ref'], ['miktar', 'fiyat', 'tutar'])) $f[] = 'maliyet';
+    return $f;
 }
 
 /** Başlık toplamları (SEBO kuralı): satır toplamları, palet = yüklemenin paleti, KDV = tutar × oran, maliyet = satır tutarları. */

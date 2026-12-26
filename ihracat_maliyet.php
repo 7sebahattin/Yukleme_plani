@@ -59,6 +59,15 @@ $ykBagla = static function (int $ref, string $etiket): string {
     return h($etiket);
 };
 
+$tNo = (int)($_GET['taslak'] ?? 0);   // gönderimi biten taslak çıktıdan ÖNCE sonlandırılır; yazılan düzeltmede taslak kalkar, faturaya gidilir
+if ($tNo > 0 && $taslakCan && sfh_hazir($pdo) && ($eskiT = sfh_taslak_getir($pdo, $tNo)) !== null && $eskiT['taslak']['durum'] === 'gidiyor') {
+    sfy_toparla($pdo, $tNo);
+    if (sfh_taslak_getir($pdo, $tNo) === null) {
+        set_flash('success', 'Düzeltme SEBO\'daki faturaya yazıldı.');
+        header('Location: ' . im_url(['ref' => (int)$eskiT['taslak']['sebo_ref']]), true, 303);
+        exit;
+    }
+}
 render_header('İhracat ve Maliyet');
 echo '<link rel="stylesheet" href="assets/sebo_esleme.css?v=' . h(APP_SURUM) . '">';
 echo '<link rel="stylesheet" href="assets/ihracat_maliyet.css?v=' . h(APP_SURUM) . '">';
@@ -311,9 +320,8 @@ if ($taslakId > 0) {
         $dugmeler .= $islemForm('fiyat_oner', 'Maliyet fiyatlarını yeniden öner', 'Tüm maliyet fiyatları SEBO\'nun güncel önerisine dönecek (elle girdikleriniz dahil). Satış fiyatı ve fire korunur. Devam edilsin mi?');
     }
     if ($deleteCan && ($b['durum'] === 'taslak' || ($b['durum'] === 'gonderildi' && $yd['fatura_ref'] === null))) $dugmeler .= $islemForm('sil', 'Taslağı sil', 'Taslak kalıcı olarak silinecek. Emin misiniz?', 'btn btn-sm btn-danger');
-    $sdurum = sfy_durumu($pdo, -$taslakId);
-    if ($b['durum'] === 'gidiyor') { sfy_toparla($pdo, $taslakId); $b = sfh_taslak_getir($pdo, $taslakId)['taslak'] ?? ['durum' => 'gonderildi'] + $b; }
-    if ($seboYazCan && $b['durum'] === 'taslak' && !$yd['yok'] && sfh_islem_can('create')) {
+    $sdurum = sfy_durumu($pdo, $duzeltme ? (int)$b['sebo_ref'] : -$taslakId);
+    if ($seboYazCan && $b['durum'] === 'taslak' && !$yd['yok'] && sfh_islem_can('create') && (!$duzeltme || $editCan)) {
         $dugmeler .= $islemForm('sebo_gonder', 'SEBO\'ya gönder', $duzeltme ? 'Taslağın KAYDEDİLMİŞ hâli SEBO\'daki faturanın üzerine yazılacak. Devam edilsin mi?' : 'Taslağın KAYDEDİLMİŞ hâli SEBO\'da yeni ihracat faturası olarak açılacak (KDV %' . sfy_kdv_orani($pdo, $b) . '). Devam edilsin mi?');
     }
     if ($duzenlenir) $dugmeler .= '<button type="submit" form="sfhForm" class="btn btn-sm btn-primary">Kaydet</button>';

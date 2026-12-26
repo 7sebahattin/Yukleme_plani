@@ -625,7 +625,14 @@ ok('fatura: yalnız fatura tabloları, cari hareket ve GUNCE büyüdü', array_d
 $dsat = $fbQ("SELECT * FROM IHRACATFATURADETAY WHERE BELGE_REF = $fr ORDER BY REF");
 $dmal = $fbQ("SELECT * FROM IHRACATFATURAMALIYET WHERE BELGE_REF = $fr ORDER BY REF");
 $h0 = $fbQ("SELECT * FROM IHRACATFATURASI WHERE REF = $fr")[0];
-$dy = ['islem' => 'duzelt', 'hedef_ref' => $fr, 'user_name' => $kul, 'user_act' => 'Degişti', 'cari_ref' => (int)$h0['CARI_REF'], 'eski' => ['tutar' => $h0['TUTAR'], 'maliyet' => $h0['MALIYET_TUTAR']],
+$seboHal = static function () use (&$fr, $fb): array {
+    $k = static fn(array $r): array => array_change_key_case($r);
+    $h = $k($fb(["SELECT TARIH, DOV_KURU, ACIKLAMA FROM IHRACATFATURASI WHERE REF = $fr"])[0]);
+    return ['fis' => ['tarih' => substr((string)$h['tarih'], 0, 10), 'dov_kuru' => $h['dov_kuru'] ?? 0, 'aciklama' => trim((string)$h['aciklama'])],
+        'satirlar' => array_map($k, $fb(["SELECT STOK_REF, AMBALAJ_REF, FIRE, NET, FIYAT, TUTAR, MALIYET_FIYAT FROM IHRACATFATURADETAY WHERE BELGE_REF = $fr"])),
+        'maliyet' => array_map(static fn(array $r): array => ['grubu' => trim((string)$r['GRUBU'])] + $k($r), $fb(["SELECT GRUBU, TANIM_REF, STOK_REF, URUN_REF, MIKTAR, FIYAT, TUTAR FROM IHRACATFATURAMALIYET WHERE BELGE_REF = $fr"]))];
+};
+$dy = ['islem' => 'duzelt', 'hedef_ref' => $fr, 'user_name' => $kul, 'user_act' => 'Degişti', 'cari_ref' => (int)$h0['CARI_REF'], 'eski' => $seboHal(),
     'fis' => ['tarih' => substr((string)$h0['TARIH'], 0, 10), 'dov_kuru' => $h0['DOV_KURU'], 'aciklama' => 'DÜZELTİLDİ'],
     'satirlar' => array_map(static fn(array $d): array => ['stok_ref' => (int)$d['STOK_REF'], 'ambalaj_ref' => (int)$d['AMBALAJ_REF'], 'fire' => $d['FIRE'], 'net' => $d['NET'], 'fiyat' => number_format((float)$d['FIYAT'] + 1, 4, '.', ''), 'tutar' => number_format(((float)$d['FIYAT'] + 1) * (float)$d['NET'], 4, '.', ''), 'maliyet_fiyat' => $d['MALIYET_FIYAT']], $dsat),
     'maliyet' => array_map(static fn(array $m): array => ['grubu' => trim((string)$m['GRUBU']), 'tanim_ref' => (int)$m['TANIM_REF'], 'stok_ref' => (int)$m['STOK_REF'], 'urun_ref' => (int)$m['URUN_REF'], 'miktar' => $m['MIKTAR'], 'fiyat' => $m['FIYAT'], 'tutar' => $m['TUTAR']], $dmal)];

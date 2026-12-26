@@ -1,7 +1,7 @@
 <?php
 // =========================================================
 // config/sebo_fatura_yaz.php — İhracat ve Maliyet'ten SEBO'ya fatura YAZMA (yeni fatura + iptal).
-//   Yalnız kuyruğa koyar (sebo_duzeltmeler, modül 'ihracat_fatura'); SEBO'ya köprü ajanı yazar. Düzeltme henüz yok.
+//   Yalnız kuyruğa koyar (sebo_duzeltmeler, modül 'ihracat_fatura'); SEBO'ya köprü ajanı yazar. Düzeltme taslağı (sebo_ref > 0) aynı faturanın üzerine yazılır.
 //   Kapı: ayar 'ihracat_fatura_oto' + düzeltme anahtarı + hedef_db (VARSAYILAN KAPALI) ve içerik ui.sebo.fatura_yaz.
 //   Taslak durumu: taslak → gidiyor → gonderildi (sebo_ref = SEBO faturası). Hata: yeniden 'taslak', neden açıklamada değil kuyrukta.
 // =========================================================
@@ -110,7 +110,7 @@ function sfy_yuk(PDO $pdo, int $taslakId, string $kul): array
     $a = sebo_gonderim_ayar($pdo);
     if ($ftr > 0) {
         return ['islem' => 'duzelt', 'hedef_ref' => $ftr, 'user_name' => $kul, 'user_act' => 'Degişti', 'cari_ref' => (int)$seboF['cari_ref'],
-            'eski' => ['tutar' => $n($seboF['tutar']), 'maliyet' => $n($seboF['maliyet_tutar'])],
+            'eski' => sfy_eski($pdo, $seboF),
             'fis' => ['tarih' => substr((string)$b['tarih'], 0, 10), 'dov_kuru' => $n($kur), 'aciklama' => (string)$b['aciklama']],
             'satirlar' => $satirlar,
             'maliyet' => array_map(static fn(array $m): array => ['grubu' => (string)$m['grubu'], 'tanim_ref' => (int)$m['tanim_ref'], 'stok_ref' => (int)$m['stok_ref'], 'urun_ref' => (int)$m['urun_ref'],
@@ -125,6 +125,23 @@ function sfy_yuk(PDO $pdo, int $taslakId, string $kul): array
 }
 
 /** Taslağı SEBO'ya yazılmak üzere kuyruğa koyar. @throws InvalidArgumentException */
+/** Aynadaki fatura = düzeltmenin dayandığı hâl (köprü SEBO ile karşılaştırır). @return array<string,mixed> */
+function sfy_eski(PDO $pdo, array $f): array
+{
+    $n = static fn(mixed $v): string => number_format((float)$v, 4, '.', '');
+    $al = static function (string $sql, array $alanlar) use ($pdo, $f, $n): array {
+        $st = $pdo->prepare($sql);
+        $st->execute([(int)$f['sebo_ref']]);
+        return array_map(static function (array $r) use ($alanlar, $n): array {
+            foreach ($alanlar as $k) $r[$k] = $n($r[$k]);
+            return $r;
+        }, $st->fetchAll(PDO::FETCH_ASSOC));
+    };
+    return ['fis' => ['tarih' => substr((string)$f['tarih'], 0, 10), 'dov_kuru' => $n($f['dov_kuru']), 'aciklama' => (string)$f['aciklama']],
+        'satirlar' => $al('SELECT stok_ref, ambalaj_ref, fire, net, fiyat, tutar, maliyet_fiyat FROM sebo_ihracat_fatura_detaylari WHERE belge_ref = ? ORDER BY sebo_ref', ['fire', 'net', 'fiyat', 'tutar', 'maliyet_fiyat']),
+        'maliyet' => $al('SELECT grubu, tanim_ref, stok_ref, urun_ref, miktar, fiyat, tutar FROM sebo_ihracat_fatura_maliyetleri WHERE belge_ref = ? ORDER BY sebo_ref', ['miktar', 'fiyat', 'tutar'])];
+}
+
 function sfy_gonder(PDO $pdo, int $taslakId, int $uid): void
 {
     $kul = sfy_yazan($pdo, $uid);
@@ -217,7 +234,9 @@ function sfy_durumu(PDO $pdo, int $hedef): ?array
     $iptal = (json_decode((string)$r['gonderim_yuku'], true)['islem'] ?? '') === 'iptal';
     $neden = trim((string)($r['son_mesaj'] ?? ''));
     return match ($r['durum']) {
-        SeboKayitDurumu::GONDERIM_BEKLIYOR, SeboKayitDurumu::GONDERILIYOR => ['sinif' => 'bilgi', 'bekliyor' => true, 'metin' => ($iptal ? 'İptal' : 'Fatura') . ' SEBO\'ya yazılıyor; köprü programı açıksa birkaç saniye sürer.'],
+        SeboKayitDurumu::GONDERIM_BEKLIYOR, SeboKayitDurumu::GONDERILIYOR => (json_decode((string)$r['gonderim_yuku'], true)['islem'] ?? '') === 'duzelt' && sebo_gonderim_ajan_eski($pdo, SEBO_FATURA_DUZELT_AJAN)
+            ? ['sinif' => 'hata', 'bekliyor' => true, 'metin' => 'Düzeltme SEBO\'ya yazılamıyor: köprü programı eski. Yeni paket (' . SEBO_FATURA_DUZELT_AJAN . ') kurulunca kendiliğinden yazılır.']
+            : ['sinif' => 'bilgi', 'bekliyor' => true, 'metin' => ($iptal ? 'İptal' : 'Fatura') . ' SEBO\'ya yazılıyor; köprü programı açıksa birkaç saniye sürer.'],
         SeboKayitDurumu::ESITLENDI => ['sinif' => 'bilgi', 'bekliyor' => false, 'metin' => $iptal ? 'SEBO\'da iptal edildi.' : 'SEBO\'ya yazıldı.'],
         default => $neden === '' ? null : ['sinif' => 'hata', 'bekliyor' => false, 'metin' => 'SEBO\'ya yazılamadı ya da kontrol gerekiyor: ' . $neden],
     };

@@ -993,7 +993,7 @@ final class KopruAjani
                     $f = [];
                     $iptal = trim((string)($b['USER_ACT'] ?? '')) === 'İptal';
                     if ($yuk['islem'] === 'iptal') { if (!$iptal) $f[] = 'fatura iptal edilmemiş'; }
-                    elseif ($yuk['islem'] === 'duzelt') { if ($iptal || abs((float)($b['TUTAR'] ?? 0) - array_sum(array_map('floatval', array_column($yuk['satirlar'], 'tutar')))) >= 0.01) $f[] = 'fatura SEBO\'da farklı'; }
+                    elseif ($yuk['islem'] === 'duzelt') { if ($iptal || sebo_ihracat_fatura_farklar($yuk, $b, $k->faturaDetaylar([$ref]), $k->faturaMaliyetler([$ref]))) $f[] = 'fatura SEBO\'da farklı'; }
                     elseif ($iptal || (int)($b['CARI_REF'] ?? 0) !== $yuk['fis']['cari_ref'] || abs((float)($b['TUTAR'] ?? 0) - (float)sebo_ihracat_fatura_toplam($yuk)['tutar']) >= 0.01) $f[] = 'fatura SEBO\'da farklı';
                     return ['var' => true, 'farklar' => $f, 'belge_no' => (int)($b['BELGE_NO'] ?? 0)];
                 }

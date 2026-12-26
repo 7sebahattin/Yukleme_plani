@@ -51,6 +51,7 @@ if ($islem === 'sebo_gonder' || $islem === 'sebo_iptal') {
     if (!sfy_can()) { forbidden('SEBO\'ya fatura yazma yetkiniz yok.'); }
     if (!im_fatura_can() || !sebo_fatura_maliyet_can()) { forbidden('İhracat faturalarını ve maliyetlerini görme yetkiniz yok.'); }
 }
+if ($islem === 'sebo_gonder' && !sfh_islem_can('edit') && (int)(sfh_taslak_getir($pdo, $id)['taslak']['sebo_ref'] ?? 0) > 0) { forbidden('SEBO\'daki faturayı düzeltmek için düzenleme yetkisi gerekir.'); }
 
 try {
     switch ($islem) {
@@ -61,7 +62,7 @@ try {
         case 'duzelt':
             $onceki = im_duzeltme_taslak_id($pdo, $faturaRef);
             $yeni = im_duzeltme_olustur($pdo, $faturaRef, $uid);
-            $git('success', $onceki !== null ? 'Bu faturanın düzeltme taslağı zaten var; o açıldı.' : 'Düzeltme taslağı açıldı. Değerleri düzeltip kaydedin; SEBO\'daki fatura değişmez.', ['taslak' => $yeni]);
+            $git('success', $onceki !== null ? 'Bu faturanın düzeltme taslağı zaten var; o açıldı.' : 'Düzeltme taslağı açıldı. Değerleri düzeltip kaydedin; SEBO\'daki fatura, “SEBO\'ya gönder” demeden değişmez.', ['taslak' => $yeni]);
 
         case 'kaydet':
             sfh_taslak_kaydet($pdo, $id, $_POST, $uid);

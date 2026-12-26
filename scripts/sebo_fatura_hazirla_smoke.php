@@ -272,6 +272,10 @@ if ($did > 0) {
     $q = $sql("SELECT * FROM sebo_duzeltmeler WHERE modul = 'ihracat_fatura'")->fetchAll(PDO::FETCH_ASSOC);
     $y = json_decode((string)($q[0]['gonderim_yuku'] ?? ''), true) ?: [];
     ok('düzeltme gönderimi: kuyrukta "duzelt" işi, hedef = fatura', ($y['islem'] ?? '') === 'duzelt' && (int)($q[0]['hedef_ref'] ?? 0) === 600, json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
+    $sql("UPDATE sebo_kopru SET ajan_surum = '1.26.0'", []);
+    ok('eski köprüde düzeltmenin neden beklediği söylenir', str_contains((string)(sfy_durumu($db, 600)['metin'] ?? ''), 'köprü programı eski'));
+    $r = $uc(['islem' => 'sebo_gonder', 'id' => (string)$did]);
+    ok('bekleyen düzeltme varken ikinci gönderim yok', (int)$tek("SELECT COUNT(*) FROM sebo_duzeltmeler WHERE modul = 'ihracat_fatura'") === 1);
     $sql("UPDATE sebo_duzeltmeler SET durum = 'esitlendi', sebo_ref = 600", []);
     sfy_sonuc($db, (int)($q[0]['id'] ?? 0));
     ok('düzeltme yazılınca taslak kalkar', (int)$tek('SELECT COUNT(*) FROM sebo_fatura_taslaklari WHERE id = ?', [$did]) === 0);
