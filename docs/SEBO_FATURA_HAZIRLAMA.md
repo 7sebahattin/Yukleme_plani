@@ -19,7 +19,7 @@ Eski Maliyet modülüne (`maliyet*.php`) dokunulmaz — bu sayfa SEBO yapısına
 | `assets/sebo_fatura_hazirla.js` | Canlı hesap (sunucu kuralının aynası; kaydedilen değeri sunucu yeniden hesaplar) |
 | `scripts/sebo_fatura_hazirla_smoke.php` | Test (SQLite, Firebird gerekmez) |
 
-Tablolar (yalnız `migrate.php` › "SEBO Köprüsü" kartı, `sebo_hazirlik_tablolar()`): `sebo_fatura_taslaklari` (yükleme başına TEK taslak, `yukleme_ref` UNIQUE) ·
+Tablolar (yalnız `migrate.php` › "SEBO Köprüsü" kartı, `sebo_hazirlik_tablolar()`): `sebo_fatura_taslaklari` (`yukleme_ref` UNIQUE; v745'ten beri bir taslakta birden çok yükleme olabilir, bağlar `sebo_fatura_taslak_yuklemeleri`nde) ·
 `sebo_fatura_taslak_satirlari` · `sebo_fatura_taslak_maliyetleri`. Ayna tablolarına ve gönderim kuyruğuna yazılmaz (test bunu statik olarak denetler).
 
 ## Kurallar (gerçek SEBO kopyasında doğrulandı, 468 fatura)

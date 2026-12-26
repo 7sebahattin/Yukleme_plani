@@ -437,7 +437,7 @@ Bu üç iş için kod, taslak kod, boş alan ya da migrate kartı yazmayın.
 | 6 | Eksik bilgiler: Şehir / Ülke, Cash, Masraf, Net Tutar, Notlar, palet kökeni | Kullanıcıdan `sebo_yapi.sql` içindeki ihracat faturası bölümü ve ekran görüntüsü, ayrı "GO veriyorum", yeni köprü sürümü, büyük olasılıkla migrate kartı |
 | 7 | SEBO'ya gönderimde eksik kalan alanlar | Kullanıcı "şimdilik beklesin" dedi; kendisi başlatana kadar |
 
-Ayrıca bilinen ama bu planda olmayan sınır: birden çok araç yüklemesine bağlı faturada düzeltme taslağı açılamıyor (`im_duzeltme_olustur()` 117). Değiştirmeyin.
+Birden çok araç yüklemesine bağlı fatura: Bölüm 9.5 (v745). Tablo kurulmadan önce eski sınır sürer.
 
 ---
 
@@ -488,7 +488,7 @@ Bu kuralla kapanan kararlar: KDV oranı 0 ile başlar ve elle değişir. Fiyatı
 | 2 | Tek fatura ekranı: yeni ve kayıtlı fatura aynı düzende (sıkı başlık, düzenlenir satırlar, A–E dağılımı, satır K/Z, miktarlar, partiler, toplam) | yok | **v740** |
 | 3 | Pencereli yapı: fatura listenin üstünde, Maliyetler faturanın üstünde açılır; Maliyet Tablosu SEBO'daki gibi (kalemler, hesaplanan maliyet, grup toplamları, toplam) | yok | **v741** |
 | 4 | Eksik SEBO alanları: KDV %, Gönderim şekli, Masraf, Net tutar, Notlar, Şehir / Ülke; satır maliyeti SEBO kuralıyla (köprü 1.30.0) | iki yeni tablo, ayrı "GO veriyorum" | **v743** |
-| 5 | Bir faturaya birden çok araç yüklemesi | var, ayrı "GO veriyorum" | bekliyor |
+| 5 | Bir faturaya birden çok araç yüklemesi | yeni tablo, GO 27.12.2026 00:08 | **v745** |
 
 SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı kalır. Bölüm 2'deki değişmez kurallar bu aşamalarda da geçerlidir.
 
@@ -537,3 +537,15 @@ SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı k
 - Canlıya alındıktan sonra: migrate.php › SEBO Köprüsü, köprü paketi 1.30.0, bir kez "Tam yeniden oku".
 - Doğrulanamayan: SEBO programının Masraf'ı K/Z'ye katıp katmadığı ekran görüntüsünden anlaşılmıyor; TLTutar kuralı 468 faturada masrafsız tuttuğu için katılmadı.
 - Test: `ihracat_maliyet_smoke.php`, `ihracat_maliyet_taslak_ek_smoke.php` (8. bölüm), `sebo_fatura_smoke.php`, `sebo_mysql_sorgu_smoke.php`, `ihracat_maliyet_taslak_smoke.js`.
+
+### 9.5 Aşama 5 (v745) nasıl çalışır
+
+- **Yeni tablo** `sebo_fatura_taslak_yuklemeleri` (yükleme → taslak; migrate.php › "SEBO Köprüsü" kartı, `sebo_taslak_yukleme_tablolar()`). Var olan tablolara dokunulmaz; `sebo_fatura_taslaklari.yukleme_ref` ilk yüklemeyi taşımaya devam eder. Tablo kurulmadan her şey tek yüklemeyle eskisi gibi çalışır.
+- **Yükleme seç:** satır başında kutu vardır. Bir ya da birkaç yükleme işaretlenir, "Seç (N)" tek taslak açar. Tek tık seçer, çift tık ve Enter açar (eskisi gibi); Boşluk ve Ctrl+tık işaretler. Yalnız aynı cari ve aynı dövizdeki yüklemeler birlikte işaretlenir. Telefonda karta dokunmak açar; bir kutu işaretliyken dokunmak işaretler.
+- **Taslakta** "Yükleme ekle" düğmesi aynı pencereyi açar (yalnız o carinin, o dövizdeki, taslağı olmayan yüklemeleri). "Araç yüklemeleri" şeridinde her yüklemenin "Çıkar" düğmesi vardır; son yükleme çıkarılamaz. Ekleyip çıkarınca kalan satırların firesi ve fiyatı korunur, maliyet miktarları yeniden hesaplanır.
+- Bir yükleme aynı anda tek taslakta olabilir (tablonun birincil anahtarı).
+- **Hesap:** satırlar yükleme yükleme sıralanır; A ve D kalemleri hepsinin toplamından, B ve C kalemleri aynı ambalaj / palet tanımını kullanan bütün satırların safisine bölünerek dağılır (`sfh_satir_kg()` ile `ortakSafi()` aynı sonucu verir). Araç başına ortak maliyet bir kez gelir, miktarı elle değiştirilir. Fatura paleti yüklemelerin paletlerinin toplamıdır. SEBO kopyasında çok yüklemeli örnek ayrıca incelenmedi; bu iki kural çıkarımdır.
+- Yüklemelerden biri SEBO'da değişirse ya da silinirse taslak "değişti" görünür ve hangisi olduğu yazar.
+- **Düzeltme:** birden çok yüklemeye bağlı kesilmiş faturada da düzeltme taslağı açılır; orada yükleme eklenip çıkarılmaz.
+- **SEBO'ya gönderim** çok yüklemeli taslakta kapalıdır (`sebo_fatura_yaz.php` reddeder); gönderim işi zaten bekliyor.
+- Test: `ihracat_maliyet_coklu_yukleme_smoke.php`, `ihracat_maliyet_yukleme_sec_smoke.js`, `sebo_mysql_sorgu_smoke.php` (v745 bölümü).

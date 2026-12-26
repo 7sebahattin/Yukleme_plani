@@ -31,7 +31,7 @@ Sıra (sahip, 2026-12-14): palet fişi aynası → araç yükleme aynası → **
 ### SEBO toplam kuralları (468 faturanın tamamında 0 fark)
 
 - ADET / DARALI / DARA / SAFI / FIRE / NET / TUTAR = satır toplamları.
-- PALET = satırların **EN BÜYÜK** palet değeri (her satır yüklemenin palet sayısını taşır; toplamak 197 faturada yanlış çıkar).
+- PALET = satırların **EN BÜYÜK** palet değeri (her satır yüklemenin palet sayısını taşır; toplamak 197 faturada yanlış çıkar). v745: taslakta birden çok yükleme varsa her yüklemenin en büyüğü alınıp toplanır (çıkarım).
 - NET = SAFI − FIRE · KDV_TUTARI = round(TUTAR × KDV_ORANI / 100, 2).
 - MALIYET_TUTAR = maliyet satırları toplamı — **5 faturada SEBO'nun kendisinde tutmuyor** (başlık 0, satırlar dolu: REF 77/belge 44, 137/94, 215/160, 256/197, 553/467). Ekranda ✗ görünür; bu aynanın değil SEBO verisinin farkıdır.
 - Her faturanın bir araç yüklemesi vardır (`IHRACATYUKLEME.FTR_REF`), palet sayıları eşittir.
