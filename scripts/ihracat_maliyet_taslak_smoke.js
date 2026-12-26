@@ -124,7 +124,7 @@ function sunucuBaslat() {
         req.on('end', () => {
           postSay++;
           sonPost = Object.fromEntries(new URLSearchParams(gov).entries());
-          resp.writeHead(303, { Location: '/taslak?kaydedildi=1' });
+          resp.writeHead(303, { Location: '/taslak?kaydedildi=' + postSay });
           resp.end();
         });
         return;
@@ -189,13 +189,14 @@ function sunucuBaslat() {
       page.waitForURL(/kaydedildi=1/),
       page.locator('dialog.im-belirsiz-dialog button:has-text("1,25")').click(),
     ]);
+    await page.waitForLoadState('networkidle');
     ok('A3.3+A1.4 dialogda 1,25 seçilince form gönderilir (beforeunload engellemez)', postSay === oncekiPost + 1 && sonPost['fiyat[10]'] === '1,25', JSON.stringify(sonPost));
 
     // 6. A3.3 Temiz F10 doğrudan kaydeder
     await page.fill('input[name="aciklama"]', 'F10 KAYIT');
     const oncekiPost2 = postSay;
     await Promise.all([
-      page.waitForURL(/kaydedildi=1/),
+      page.waitForURL(/kaydedildi=2/),
       page.keyboard.press('F10'),
     ]);
     ok('A3.3 F10 tuşu formu doğrudan gönderir', postSay === oncekiPost2 + 1 && sonPost.aciklama === 'F10 KAYIT', JSON.stringify(sonPost));
