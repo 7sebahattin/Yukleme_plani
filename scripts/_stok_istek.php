@@ -16,6 +16,8 @@ $PDO_TEST = new PDO('sqlite:' . $spec['db']);
 $PDO_TEST->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $PDO_TEST->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 $PDO_TEST->sqliteCreateFunction('NOW', fn() => date('Y-m-d H:i:s'), 0);
+$PDO_TEST->sqliteCreateFunction('GREATEST', fn(...$x) => in_array(null, $x, true) ? null : max($x));   // MySQL'deki gibi (stok.php)
+$PDO_TEST->sqliteCreateFunction('REGEXP', fn($d, $m) => preg_match('/' . str_replace('/', '\/', (string)$d) . '/', (string)$m), 2);
 if (!function_exists('require_perm')) { function require_perm(string $p): void { if (!can($p)) forbidden('yetki: ' . $p); } }
 $PERMS = $spec['perms'] ?? []; $IS_ADMIN = (bool)($spec['admin'] ?? true); $UID = (int)($spec['uid'] ?? 1);
 if (array_key_exists('depolar', $spec)) $DEPOLAR = $spec['depolar'];

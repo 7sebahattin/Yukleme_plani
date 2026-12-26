@@ -228,6 +228,7 @@ render_flash();
         'tartim2' => '', 'alibi2' => '',
         'foto_data' => '',
         'urun_fiyati' => '',
+        'grup_dagitim' => 'kasa',
     ];
     $_mk_auto_open = isset($_GET['yeni']) ? '1' : '0';
 ?>
