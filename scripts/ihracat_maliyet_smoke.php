@@ -242,6 +242,49 @@ $db->exec('UPDATE sebo_ihracat_faturalari SET kdv_orani = 0, kdv_tutari = 0 WHER
 $db->exec('DELETE FROM sebo_ihracat_fatura_detaylari WHERE belge_ref IN (805, 806, 807)');
 $db->exec('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref IN (805, 806, 807)');
 
+// Ek 1: Maliyet kalemi yoksa "maliyet yok", satış fiyatı boşsa "fiyat yok" (editör + liste aynı, toplam K/Z'ye girmez, kaydetme engellenmez)
+$ek1Satir = sfh_taslak_getir($db, $tid);
+$ilkSatId = (int)$ek1Satir['satirlar'][0]['id'];
+$eskiSatFiyat = $ek1Satir['satirlar'][0]['fiyat'];
+$eskiSatTutar = $ek1Satir['satirlar'][0]['tutar'];
+$db->prepare('UPDATE sebo_fatura_taslak_satirlari SET fiyat = NULL, tutar = NULL WHERE id = ?')->execute([$ilkSatId]);
+$rFiyatYokDet = $sayfa(['get' => ['taslak' => (string)$tid]]);
+$rFiyatYokLst = $sayfa(['get' => ['sekme' => 'taslaklar']]);
+ok('Ek 1 satış fiyatı boş: editör ve listede "fiyat yok", toplam K/Z kartına girmez',
+    str_contains($rFiyatYokDet['govde'], 'data-oz="kar"><span class="sebo-rozet sebo-gecikmeli" title="Satış fiyatı boş satır var">fiyat yok</span>')
+    && !str_contains($rFiyatYokDet['govde'], '49.400,00')
+    && str_contains($rFiyatYokLst['govde'], '>fiyat yok<') && str_contains($rFiyatYokLst['govde'], 'data-kz-durum="fiyat_yok"')
+    && !str_contains($rFiyatYokLst['govde'], '49.400,00')
+    && str_contains($rFiyatYokLst['govde'], 'Satış fiyatı boş 1 taslak K/Z toplamına girmedi.'));
+$rEk1Kaydet = $uc([
+    'islem' => 'kaydet', 'id' => (string)$tid, 'damga' => sfh_taslak_damga(sfh_taslak_getir($db, $tid)),
+    'tarih' => (string)$ek1Satir['taslak']['tarih'], 'dov_kuru' => '40', 'aciklama' => (string)$ek1Satir['taslak']['aciklama'],
+    'fire' => [$ilkSatId => '0'], 'fiyat' => [$ilkSatId => ''], 'tutar' => [$ilkSatId => ''], 'tutar_elle' => [$ilkSatId => '0'],
+]);
+ok('Ek 1 satış fiyatı boşken kaydetme engellenmez', ($rEk1Kaydet['flash']['type'] ?? '') === 'success', (string)($rEk1Kaydet['flash']['msg'] ?? ''));
+$db->prepare('UPDATE sebo_fatura_taslak_satirlari SET fiyat = ?, tutar = ? WHERE id = ?')->execute([$eskiSatFiyat, $eskiSatTutar, $ilkSatId]);
+// Maliyet kalemi olmayan taslak (geçici kopya)
+$db->prepare("INSERT INTO sebo_fatura_taslaklari (yukleme_ref, yukleme_hash, tarih, cari_ref, dov_ref, dov_kodu, dov_kuru, tutar, maliyet_tutar, net, aciklama, durum, created_at)
+    VALUES (701, 'hx', ?, 90, 2, 'USD', 40, 1600, 0, 1000, '', 'taslak', ?)")->execute([$bugun, $simdi]);
+$tidMalYok = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO sebo_fatura_taslak_satirlari (taslak_id, satir_no, stok_ref, ambalaj_ref, palet, adet, darali, dara, safi, fire, net, fiyat, tutar, fiyat_kaynak)
+    VALUES (?, 1, 5, 7, 1, 100, 1050, 50, 1000, 0, 1000, 1.6, 1600, 'elle')")->execute([$tidMalYok]);
+$rMalYokDet = $sayfa(['get' => ['taslak' => (string)$tidMalYok]]);
+$rMalYokLst = $sayfa(['get' => ['sekme' => 'taslaklar']]);
+ok('Ek 1 maliyet kalemi yok: editör ve listede "maliyet yok", toplam K/Z kartına girmez',
+    str_contains($rMalYokDet['govde'], 'data-oz="kar"><span class="sebo-rozet sebo-gecikmeli" title="Maliyeti girilmemiş">maliyet yok</span>')
+    && str_contains($rMalYokLst['govde'], 'data-record-id="t' . $tidMalYok . '"')
+    && str_contains($rMalYokLst['govde'], 'data-kz-durum="maliyet_yok"')
+    && !str_contains($rMalYokLst['govde'], '113.400,00')
+    && str_contains($rMalYokLst['govde'], 'Maliyeti olmayan 1 taslak K/Z toplamına girmedi.'));
+$rEk1MalKaydet = $uc([
+    'islem' => 'kaydet', 'id' => (string)$tidMalYok, 'damga' => sfh_taslak_damga(sfh_taslak_getir($db, $tidMalYok)),
+    'tarih' => $bugun, 'dov_kuru' => '40', 'aciklama' => 'MALIYETSIZ',
+]);
+ok('Ek 1 maliyet kalemi yokken kaydetme engellenmez', ($rEk1MalKaydet['flash']['type'] ?? '') === 'success', (string)($rEk1MalKaydet['flash']['msg'] ?? ''));
+$db->prepare('DELETE FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ?')->execute([$tidMalYok]);
+$db->prepare('DELETE FROM sebo_fatura_taslaklari WHERE id = ?')->execute([$tidMalYok]);
+
 echo "\n=== 5. Yetki ===\n";
 ok('izinsiz kullanıcı: sayfa KAPALI', $yasak($sayfa(['admin' => false, 'perms' => ['records.read', 'muhasebe.fatura.read', 'muhasebe.satis_faturalari.read']])));
 $okur = ['muhasebe.sebo_ihracat_faturalari.read'];

@@ -100,6 +100,21 @@ ok('ara açıklama + % LIKE kaçışı yalnız gerçek % içeren kaydı bulur', 
 ok('ara bağlı yükleme plakası bulur (06 XYZ 902 → 1002)', $refs(sebo_fatura_liste($db, sebo_fatura_suzgec(['ara' => '06 XYZ 902']))) === [1002]);
 ok('ara bağlı yükleme parti_no bulur (PRT-ALPHA-1 → 1001)', $refs(sebo_fatura_liste($db, sebo_fatura_suzgec(['ara' => 'PRT-ALPHA-1']))) === [1001]);
 
+// Ek 2: Ara kutusuna yalnız sayı yazılırsa belge_no / fatura_no tam eşleşmesi tarih aralığı dışında da bulunur; öteki aramalarda tarih aralığı geçerli
+$cokEski = date('Y-m-d', strtotime('-180 days'));
+$f->execute([1005, $cokEski, 88500, 99700, 91, 'USD', 40, 1200, 10000, 'TKP-ESKI', 'COK ESKI FATURA', 0, 0, $simdi, $simdi, $simdi]);
+ok('Ek 2 sayısal ara belge_no tarih aralığı dışında da bulunur (88500 → 1005)',
+    $refs(sebo_fatura_liste($db, sebo_fatura_suzgec(['ara' => '88500']))) === [1005]);
+ok('Ek 2 sayısal ara fatura_no tarih aralığı dışında da bulunur (99700 → 1005)',
+    $refs(sebo_fatura_liste($db, sebo_fatura_suzgec(['ara' => '99700']))) === [1005]);
+ok('Ek 2 sayısal olmayan ara tarih aralığına uyar (TKP-ESKI son 30 günde GELMEZ)',
+    $refs(sebo_fatura_liste($db, sebo_fatura_suzgec(['ara' => 'TKP-ESKI']))) === []);
+$rEk2Sayfa = $sayfa(['get' => ['ara' => '88500']]);
+ok('Ek 2 sayısal ara ekranında tarih aralığı bilgi notu ve eski kayıt görünür',
+    str_contains($rEk2Sayfa['govde'], 'Sayısal arama: Belge No / Fatura No tam eşleşmesinde tarih aralığı uygulanmadı.')
+    && str_contains($rEk2Sayfa['govde'], 'data-href="ihracat_maliyet.php?ref=1005"'));
+$db->exec('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref = 1005');
+
 echo "\n=== 2. Eski süzgeç parametreleri + etkin etiketler ===\n";
 $rMalSiz = $sayfa(['get' => ['maliyetsiz' => '1']]);
 ok('eski belge + fatura + cari + takip + doviz + maliyetsiz + silinen çalışır',

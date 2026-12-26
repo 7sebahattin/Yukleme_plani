@@ -65,7 +65,8 @@ try {
             $git('success', $onceki !== null ? 'Bu faturanın düzeltme taslağı zaten var; o açıldı.' : 'Düzeltme taslağı açıldı. Değerleri düzeltip kaydedin; SEBO\'daki fatura, “SEBO\'ya gönder” demeden değişmez.', ['taslak' => $yeni]);
 
         case 'kaydet':
-            sfh_taslak_kaydet($pdo, $id, $_POST, $uid);
+            $damga = is_string($_POST['damga'] ?? null) ? trim($_POST['damga']) : '';
+            sfh_taslak_kaydet($pdo, $id, $_POST, $uid, $damga);
             $git('success', 'Taslak kaydedildi.', $taslakSayfa($id));
 
         case 'yenile':
@@ -88,6 +89,15 @@ try {
             sfh_taslak_sil($pdo, $id, $uid);
             $git('success', 'Taslak silindi.', ['sekme' => 'taslaklar']);
     }
+} catch (SfhTaslakDegistiException $e) {
+    app_session_start();
+    $_SESSION['sfh_girdi'] = [
+        'id'      => $id,
+        'degisti' => true,
+        'mesaj'   => $e->getMessage(),
+        'g'       => array_intersect_key($_POST, array_flip(['tarih', 'dov_kuru', 'aciklama', 'fire', 'fiyat', 'tutar', 'tutar_elle', 'mfiyat', 'mtutar', 'mmiktar', 'mtutar_elle'])),
+    ];
+    $git('error', $e->getMessage(), $taslakSayfa($id));
 } catch (InvalidArgumentException | RuntimeException | LogicException $e) {
     $hedef = match ($islem) { 'olustur' => ['sekme' => 'yuklemeler'], 'duzelt', 'sebo_iptal' => $faturaRef > 0 ? ['ref' => $faturaRef] : ['sekme' => 'taslaklar'], default => $taslakSayfa($id) };
     if ($e instanceof PDOException) {

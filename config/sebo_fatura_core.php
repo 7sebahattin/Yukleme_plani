@@ -324,42 +324,54 @@ function sebo_fatura_liste(PDO $pdo, array $f, ?int $limit = null): array
     $w = []; $p = [];
     $likeKacis = static fn(string $v): string => '%' . strtr($v, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
     $numaraArama = $f['belge'] !== '' || $f['fatura'] !== '';
+    $ara = trim((string)($f['ara'] ?? ''));
+    $araSayi = $ara !== '' && ctype_digit($ara);
     if ($f['belge'] !== '') { $w[] = 'h.belge_no = ?'; $p[] = (int)$f['belge']; }
     if ($f['fatura'] !== '') { $w[] = 'h.fatura_no = ?'; $p[] = (int)$f['fatura']; }
+    $tw = []; $tp = [];
     if (!$numaraArama) {
-        if ($f['bas'] !== '') { $w[] = 'h.tarih >= ?'; $p[] = $f['bas']; }
-        if ($f['bit'] !== '') { $w[] = 'h.tarih <= ?'; $p[] = $f['bit']; }
+        if ($f['bas'] !== '') { $tw[] = 'h.tarih >= ?'; $tp[] = $f['bas']; }
+        if ($f['bit'] !== '') { $tw[] = 'h.tarih <= ?'; $tp[] = $f['bit']; }
     }
-    $ara = trim((string)($f['ara'] ?? ''));
+    if (!$araSayi && $tw) {
+        array_push($w, ...$tw);
+        array_push($p, ...$tp);
+    }
     if ($ara !== '') {
         $desen = $likeKacis($ara);
-        $or = [];
-        $ap = [];
-        if (ctype_digit($ara)) {
-            $or[] = 'h.belge_no = ?';
-            $or[] = 'h.fatura_no = ?';
-            $ap[] = (int)$ara;
-            $ap[] = (int)$ara;
-        } else {
-            $or[] = "CONCAT('', h.belge_no) LIKE ? ESCAPE '!'";
-            $or[] = "CONCAT('', h.fatura_no) LIKE ? ESCAPE '!'";
-            $ap[] = $desen;
-            $ap[] = $desen;
+        $metinOr = [];
+        $metinP = [];
+        if (!$araSayi) {
+            $metinOr[] = "CONCAT('', h.belge_no) LIKE ? ESCAPE '!'";
+            $metinOr[] = "CONCAT('', h.fatura_no) LIKE ? ESCAPE '!'";
+            $metinP[] = $desen;
+            $metinP[] = $desen;
         }
-        $or[] = "h.takip_no LIKE ? ESCAPE '!'";
-        $or[] = "h.aciklama LIKE ? ESCAPE '!'";
-        $ap[] = $desen;
-        $ap[] = $desen;
-        $or[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
-        $ap[] = $desen;
-        $ap[] = $desen;
+        $metinOr[] = "h.takip_no LIKE ? ESCAPE '!'";
+        $metinOr[] = "h.aciklama LIKE ? ESCAPE '!'";
+        $metinP[] = $desen;
+        $metinP[] = $desen;
+        $metinOr[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
+        $metinP[] = $desen;
+        $metinP[] = $desen;
         if (function_exists('sebo_yukleme_hazir') && sebo_yukleme_hazir($pdo)) {
-            $or[] = "EXISTS (SELECT 1 FROM sebo_ihracat_fatura_detaylari d JOIN sebo_yukleme_fisleri y ON y.sebo_ref = d.yukleme_ref WHERE d.belge_ref = h.sebo_ref AND d.yukleme_ref > 0 AND (y.plaka LIKE ? ESCAPE '!' OR y.parti_no LIKE ? ESCAPE '!'))";
-            $ap[] = $desen;
-            $ap[] = $desen;
+            $metinOr[] = "EXISTS (SELECT 1 FROM sebo_ihracat_fatura_detaylari d JOIN sebo_yukleme_fisleri y ON y.sebo_ref = d.yukleme_ref WHERE d.belge_ref = h.sebo_ref AND d.yukleme_ref > 0 AND (y.plaka LIKE ? ESCAPE '!' OR y.parti_no LIKE ? ESCAPE '!'))";
+            $metinP[] = $desen;
+            $metinP[] = $desen;
         }
-        $w[] = '(' . implode(' OR ', $or) . ')';
-        array_push($p, ...$ap);
+        if ($araSayi) {
+            $metinBlok = '(' . implode(' OR ', $metinOr) . ')';
+            if ($tw) {
+                $w[] = '((h.belge_no = ? OR h.fatura_no = ?) OR (' . implode(' AND ', $tw) . ' AND ' . $metinBlok . '))';
+                array_push($p, (int)$ara, (int)$ara, ...$tp, ...$metinP);
+            } else {
+                $w[] = '(h.belge_no = ? OR h.fatura_no = ? OR ' . $metinBlok . ')';
+                array_push($p, (int)$ara, (int)$ara, ...$metinP);
+            }
+        } else {
+            $w[] = '(' . implode(' OR ', $metinOr) . ')';
+            array_push($p, ...$metinP);
+        }
     }
     if ($f['takip'] !== '') { $w[] = "h.takip_no LIKE ? ESCAPE '!'"; $p[] = $likeKacis($f['takip']); }
     if ($f['cari'] !== '') {

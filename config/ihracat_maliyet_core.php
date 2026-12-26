@@ -245,9 +245,10 @@ function im_taslak_kdv(PDO $pdo, array $taslak, ?array &$onbellek = null): array
 /**
  * Taslağın Tutar (TL), KDV, Maliyet (TL) ve K/Z (TL) toplamları (tek kaynak: taslak listesi + editör).
  * SEBO kuralı: KDV = tutar × oran ÷ 100 · Tutar (TL) = tutar × kur + KDV · K/Z = Tutar (TL) − Maliyet.
- * @param array<string,mixed> $taslak başlık (dov_kuru, tutar, maliyet_tutar)
- * @param array<string,mixed>|null $ozet sfh_ozet() çıktısı (verilirse tutar ve maliyet buradan alınır)
- * @return array{kur:?float,tutar:float,kdv_oran:float,kdv_tl:?float,tl_tutar:?float,maliyet:float,kz:?float}
+ * Ek 1: Kur yoksa ('kur_yok'), satış fiyatı/tutarı boş satır varsa ('fiyat_yok') ya da hiç maliyet kalemi yoksa ('maliyet_yok') K/Z null döner.
+ * @param array<string,mixed> $taslak başlık (dov_kuru, tutar, maliyet_tutar; isteğe bağlı maliyet_say, eksik_satis)
+ * @param array<string,mixed>|null $ozet sfh_ozet() çıktısı (verilirse tutar, maliyet, maliyet_say, eksik_satis buradan alınır)
+ * @return array{kur:?float,tutar:float,kdv_oran:float,kdv_tl:?float,tl_tutar:?float,maliyet:float,kz:?float,kz_durum:string}
  */
 function im_taslak_toplam(array $taslak, ?array $ozet, float $kdvOran): array
 {
@@ -255,9 +256,27 @@ function im_taslak_toplam(array $taslak, ?array $ozet, float $kdvOran): array
     $kurVar = $kur > 0;
     $tutar = round((float)($ozet !== null && array_key_exists('tutar', $ozet) ? $ozet['tutar'] : ($taslak['tutar'] ?? 0)), 2);
     $maliyet = round((float)($ozet !== null && array_key_exists('maliyet', $ozet) ? $ozet['maliyet'] : ($taslak['maliyet_tutar'] ?? 0)), 2);
+    $eksikSatis = $ozet !== null && array_key_exists('eksik_satis', $ozet)
+        ? (int)$ozet['eksik_satis']
+        : (array_key_exists('eksik_satis', $taslak) ? (int)$taslak['eksik_satis'] : 0);
+    $maliyetSay = $ozet !== null && array_key_exists('maliyet_say', $ozet)
+        ? (int)$ozet['maliyet_say']
+        : (array_key_exists('maliyet_say', $taslak) ? (int)$taslak['maliyet_say'] : null);
+
     $kdvTl = $kurVar ? round($tutar * $kdvOran / 100, 2) : null;
     $tlTutar = $kurVar ? round(round($tutar * $kur, 2) + $kdvTl, 2) : null;
-    $kz = $tlTutar === null ? null : round($tlTutar - $maliyet, 2);
+
+    if (!$kurVar) {
+        $kzDurum = 'kur_yok';
+    } elseif ($eksikSatis > 0) {
+        $kzDurum = 'fiyat_yok';
+    } elseif ($maliyetSay !== null && $maliyetSay === 0) {
+        $kzDurum = 'maliyet_yok';
+    } else {
+        $kzDurum = 'var';
+    }
+    $kz = $kzDurum === 'var' && $tlTutar !== null ? round($tlTutar - $maliyet, 2) : null;
+
     return [
         'kur' => $kurVar ? $kur : null,
         'tutar' => $tutar,
@@ -266,6 +285,7 @@ function im_taslak_toplam(array $taslak, ?array $ozet, float $kdvOran): array
         'tl_tutar' => $tlTutar,
         'maliyet' => $maliyet,
         'kz' => $kz,
+        'kz_durum' => $kzDurum,
     ];
 }
 
