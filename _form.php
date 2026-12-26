@@ -80,6 +80,8 @@ $form_sebo     = $form_sebo_tur !== null && function_exists('ypsf_listeler');
 if ($form_syk) $collapsed_class = '';   // v686: başlık kartları açık gelir
 $_syk_kilit    = $form_sebo ? ypsf_kilitli_alanlar($form_sebo_tur) : [];
 $_form_yerel   = $form_sebo && $form_sebo_tur === 'yerel';   // v693: palet fişlerinden açılan araç yükleme fişi
+// v742: araç yükleme fişi (bizde açılan ya da SEBO'dan gelen) — Toplu Düzenle SEBO fiş satırı gibi, Toplu Raporla yok.
+$_form_arac    = $_form_yerel || $form_syk;
 // v691: SEBO formunda kutu içleri SEBO'ya eşlenmiş kartlardan; eski Tanımlar listeleri (firma/ürün/depo/kasa/palet) kullanılmaz.
 $_yn_cari = $_form_yerel && sebo_yn_acik(db()) ? sebo_yn_kart_adlari(db()) : [];
 $_sf_l = $form_sebo ? ypsf_listeler(db(), $pallets ?? []) : null;
@@ -101,7 +103,7 @@ $_suggest_lists = $form_is_cikma ? [] : record_suggest_lists();
 // Şoför seçilince telefonu otomatik dolsun diye ad → son telefon eşlemesi
 $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 ?>
-<form method="post" action="<?= h($form_action) ?>" id="recordForm" class="record-form" novalidate<?= $form_syk ? ' data-syk-baslik="1"' : '' ?><?= $form_sebo ? ' data-sebo-form="1"' : '' ?><?= $_form_yerel ? ' data-yerel-yukleme="1" data-yukleme-id="' . (int)($record['id'] ?? 0) . '"' : '' ?>>
+<form method="post" action="<?= h($form_action) ?>" id="recordForm" class="record-form" novalidate<?= $form_syk ? ' data-syk-baslik="1"' : '' ?><?= $form_sebo ? ' data-sebo-form="1"' : '' ?><?= $_form_yerel ? ' data-yerel-yukleme="1" data-yukleme-id="' . (int)($record['id'] ?? 0) . '"' : '' ?><?= $_form_arac ? ' data-arac-yukleme="1"' : '' ?>>
 <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
 <?php if ($is_edit_mode): ?>
     <input type="hidden" name="id" value="<?= (int)$record['id'] ?>">
@@ -152,10 +154,12 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
                 <select name="firma"<?= $_form_yerel ? ' data-arama' : '' ?><?= $_kat('firma') ?>><?= sel_opt('firma', $_cur_firma, $_firma_names) ?></select>
                 <?php if (empty($_firma_names)): ?><small class="muted">Tanımlar → Firmalar'dan ekleyin</small><?php endif; ?>
             </label>
+            <?php if (!$_form_yerel): /* v742: SEBO fişinde olmayan alanlar araç yükleme formunda yok; kayıttaki değerleri korunur (record_edit) */ ?>
             <label>Bölge
                 <select name="bolge"><?= sel_opt('bolge', $_cur_bolge, $_bolge_names) ?></select>
                 <?php if (empty($_bolge_names)): ?><small class="muted">Tanımlar → Bölgeler'den ekleyin</small><?php endif; ?>
             </label>
+            <?php endif; ?>
             <?php if (!$form_is_cikma): ?>
             <label>Parti No
                 <input type="text" name="parti_no" value="<?= h($record['parti_no'] ?? '') ?>" data-uppercase="tr"<?= $_kat('parti_no') ?>>
@@ -177,12 +181,13 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
                 </select>
             </label>
             <?php endif; ?>
-            <?php if (!$form_is_cikma): ?>
+            <?php if (!$form_is_cikma && !$_form_yerel): ?>
             <label>Alıcı
                 <input type="text" name="alici" value="<?= h($record['alici'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('alici') ?>>
             </label>
             <?php endif; ?>
+            <?php if (!$_form_yerel): ?>
             <label>Ürün <span class="req">*</span>
                 <select name="urun" id="genelUrun"<?= $_kat('urun') ?>><?= sel_opt('urun', $_cur_urun, $_urun_names) ?></select>
                 <?php if (empty($_urun_names)): ?><small class="muted">Tanımlar → Ürünler'den ekleyin</small><?php endif; ?>
@@ -190,11 +195,12 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             <label>Cinsi
                 <input type="text" name="urun_cesidi" id="genelUrunCesidi" value="<?= h($record['urun_cesidi'] ?? '') ?>" data-uppercase="tr" placeholder="Ör: Big Top, Sultani…" <?= suggest_attrs('urun_cesidi') ?>>
             </label>
+            <?php endif; ?>
             <label>Depo
                 <select name="depo_varsayilan" id="genelDepo"><?= sel_opt('depo', $_cur_depo, $_depo_names) ?></select>
                 <?php if (empty($_depo_names)): ?><small class="muted">Tanımlar → Depolar'dan ekleyin</small><?php endif; ?>
             </label>
-            <?php if (!$form_is_cikma): ?>
+            <?php if (!$form_is_cikma && !$_form_yerel): ?>
             <?php $_cur_urun_sahibi = (int)($record['urun_sahibi_id'] ?? 0); ?>
             <label>Ürün Sahibi
                 <select name="urun_sahibi_id" id="urunSahibiSel"
@@ -224,9 +230,13 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
                 <input type="text" name="brand" value="<?= h($record['brand'] ?? '') ?>" data-uppercase="tr"
                        placeholder="yazın veya listeden seçin" <?= suggest_attrs('brand') ?>>
             </label>
+            <?php endif; ?>
+            <?php if (!$form_is_cikma): ?>
             <label>Not
                 <input type="text" name="etiket" value="<?= h($record['etiket'] ?? '') ?>" placeholder="Yazdırmada görünecek not" style="border:2px solid #c00000;"<?= $_kat('etiket') ?>>
             </label>
+            <?php endif; ?>
+            <?php if (!$form_is_cikma && !$_form_yerel): ?>
             <label>Gümrük
                 <input type="text" name="gumruk" value="<?= h($record['gumruk'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('gumruk') ?>>
@@ -270,6 +280,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
                 <input type="text" name="arka_plaka" value="<?= h($record['arka_plaka'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('arka_plaka') ?><?= $_kat('arka_plaka') ?>>
             </label>
+            <?php if (!$_form_yerel): ?>
             <label>Ulaşım
                 <input type="text" name="ulasim" value="<?= h($record['ulasim'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('ulasim') ?>>
@@ -278,6 +289,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
                 <input type="text" name="gidecek_ulke" value="<?= h($record['gidecek_ulke'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('gidecek_ulke') ?>>
             </label>
+            <?php endif; ?>
         </div>
     </div>
 </section>
@@ -292,7 +304,11 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             <div class="pallet-sec-btns">
                 <button type="button" class="btn btn-ghost btn-sm" id="topluAcBtn">⊞ Toplu Düzenle</button>
                 <?php if (!$form_sebo): ?><button type="button" class="btn btn-ghost btn-sm" id="yapistirAcBtn">📋 Yapıştır</button><?php endif; ?>
-                <button type="button" class="btn btn-ghost btn-sm" id="topluIsleBtn">✓ Toplu Raporla</button>
+                <?php if (!$_form_arac): ?><button type="button" class="btn btn-ghost btn-sm" id="topluIsleBtn">✓ Toplu Raporla</button><?php endif; ?>
+                <?php if ($_form_yerel): /* v742: yüklemeden seçerek ya da hepsini birden çıkar (Kaydet'e basınca fişler boşa düşer) */ ?>
+                <button type="button" class="btn btn-ghost btn-sm" id="seciliCikarBtn" disabled>✕ Seçilenleri Çıkar</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="tumunuCikarBtn">✕ Tümünü Çıkar</button>
+                <?php endif; ?>
             </div>
             <?php if (!$form_sebo): ?><button type="button" class="btn btn-primary pallet-add-main" id="addPalletBtn">+ Yeni Palet Ekle</button><?php endif; ?>
             <?php if ($_form_yerel): ?><button type="button" class="btn btn-primary pallet-add-main" id="pfYukleBtn">＋ Palet Fişinden Yükle</button><?php endif; ?>
@@ -313,6 +329,20 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
         <div class="toplu-tablo-wrap">
             <table class="toplu-tablo">
                 <thead>
+                    <?php if ($_form_arac): /* v742: SEBO araç yükleme satırı gibi (app.js addRow ile aynı sıra) */ ?>
+                    <tr>
+                        <th>#</th>
+                        <th>Palet Fişi</th>
+                        <th>Ürün</th>
+                        <th>Kasa Cinsi</th>
+                        <th>Palet Tipi</th>
+                        <th>Kasa Adeti</th>
+                        <th>Brüt KG</th>
+                        <th class="tp-num">Dara</th>
+                        <th class="tp-num">Net</th>
+                        <th></th>
+                    </tr>
+                    <?php else: ?>
                     <tr>
                         <th>#</th>
                         <th>Palet</th>
@@ -328,6 +358,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
                         <th class="tp-num">Net</th>
                         <th></th>
                     </tr>
+                    <?php endif; ?>
                 </thead>
                 <tbody id="topluTbody"></tbody>
             </table>
@@ -453,7 +484,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
         <div class="tot-orange"><span>Toplam Net</span><strong class="strong" id="totNet">0,000</strong></div>
     </div>
 
-    <?php if ($is_edit_mode): ?>
+    <?php if ($is_edit_mode && !$_form_arac): /* v742: araç yükleme fişinde Raporlandı ayrımı yok (işaret Günlük Rapor'da kendiliğinden konur) */ ?>
     <!-- İşaretli / İşaretsiz ayrım özeti (sadece düzenleme modunda) -->
     <div id="islendiOzetWrap">
         <button type="button" id="islendiOzetToggle" class="islendi-ozet-toggle">▸ Raporlandı / Raporlanmadı Ayrım</button>
@@ -541,6 +572,21 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
           <th class="pfs-sec-th"><input type="checkbox" id="pfsHepsi" aria-label="Tümünü seç"></th>
           <th>Belge No</th><th>Tarih</th><th>Parti No</th><th>Firma</th><th>Ürün</th>
           <th>Kasa Cinsi</th><th>Palet Tipi</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Brüt</th><th class="sayi">Net</th><th>Depo</th>
+        </tr>
+        <tr class="pfs-suz-satir" id="pfsSuzSatir">
+          <th class="pfs-sec-th" data-label=""><button type="button" class="pfs-suz-temizle" id="pfsSuzTemizle" title="Süzgeçleri temizle" aria-label="Süzgeçleri temizle" hidden>✕</button></th>
+          <th data-label="Belge No"><input type="search" data-pfs-suz="1" placeholder="süz" aria-label="Belge No süz" autocomplete="off"></th>
+          <th data-label="Tarih"><input type="search" data-pfs-suz="2" placeholder="süz" aria-label="Tarih süz" autocomplete="off"></th>
+          <th data-label="Parti No"><input type="search" data-pfs-suz="3" placeholder="süz" aria-label="Parti No süz" autocomplete="off"></th>
+          <th data-label="Firma"><input type="search" data-pfs-suz="4" placeholder="süz" aria-label="Firma süz" autocomplete="off"></th>
+          <th data-label="Ürün"><input type="search" data-pfs-suz="5" placeholder="süz" aria-label="Ürün süz" autocomplete="off"></th>
+          <th data-label="Kasa Cinsi"><input type="search" data-pfs-suz="6" placeholder="süz" aria-label="Kasa Cinsi süz" autocomplete="off"></th>
+          <th data-label="Palet Tipi"><input type="search" data-pfs-suz="7" placeholder="süz" aria-label="Palet Tipi süz" autocomplete="off"></th>
+          <th data-label="Palet"><input type="search" data-pfs-suz="8" placeholder="süz" aria-label="Palet süz" autocomplete="off"></th>
+          <th data-label="Adet"><input type="search" data-pfs-suz="9" placeholder="süz" aria-label="Adet süz" autocomplete="off"></th>
+          <th data-label="Brüt"><input type="search" data-pfs-suz="10" placeholder="süz" aria-label="Brüt süz" autocomplete="off"></th>
+          <th data-label="Net"><input type="search" data-pfs-suz="11" placeholder="süz" aria-label="Net süz" autocomplete="off"></th>
+          <th data-label="Depo"><input type="search" data-pfs-suz="12" placeholder="süz" aria-label="Depo süz" autocomplete="off"></th>
         </tr></thead>
         <tbody id="pfsGovde"><tr><td colspan="13" class="empty">Listele'ye basın.</td></tr></tbody>
       </table>

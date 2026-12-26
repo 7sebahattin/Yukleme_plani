@@ -124,6 +124,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
     }
 
+    // v742: bizde açılan araç yükleme formunda SEBO'da olmayan 10 alan yok. Formdan GELMEYEN alan kayıttaki değeriyle kalır
+    // (beyan eşleştirmenin yazdığı Alıcı/Ulaşım/Gümrük vb. silinmesin); gelen alan (boş gönderilse de) her zamanki gibi yazılır.
+    if ($form_yerel && !$edit_is_cikma) {
+        $_yk_eksik = array_values(array_filter(YY_FORMDA_OLMAYAN_ALANLAR, static fn(string $k): bool => !array_key_exists($k, $_POST)));
+        if ($_yk_eksik) {
+            $_yk = db()->prepare('SELECT * FROM loading_records WHERE id = ?');
+            $_yk->execute([$id]);
+            $_yk_row = $_yk->fetch() ?: [];
+            foreach ($_yk_eksik as $_k) {
+                if (!array_key_exists($_k, $_yk_row)) continue;   // kolon yoksa (eski şema) formun boş değeri kalır
+                $record[$_k] = $_k === 'urun_sahibi_id'
+                    ? ($_yk_row[$_k] !== null && (int)$_yk_row[$_k] > 0 ? (int)$_yk_row[$_k] : null)
+                    : (string)($_yk_row[$_k] ?? '');
+            }
+        }
+    }
+
     $raw = $form_sebo ? [] : ($_POST['pallets'] ?? []);   // v691: SEBO formunda paletler ypsf_hazirla() ile ayrıca işlenir
     if (!is_array($raw)) $raw = [];
     $computed = [];

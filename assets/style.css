@@ -2263,6 +2263,9 @@ dialog.pm-dialog:not([open]) { display: none; }
 .pc-isle-btn.active {
     border-color: #ea580c; background: #ea580c; color: #fff;
 }
+/* v742: araç yüklemede kartı çıkarmak için seç */
+.pc-sec { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; cursor: pointer; }
+.pc-sec input { width: 18px; height: 18px; cursor: pointer; margin: 0; }
 .pc-body { flex: 1; min-width: 0; }
 .pc-title {
     font-weight: 700; font-size: .95rem; margin-bottom: 4px;
@@ -8762,3 +8765,22 @@ html[data-theme="dark"] .bkh-tablo .bkh-eksik { color: #fbbf24; }
 .sebo-kart-durum-islem form { margin: 0; }
 .sebo-kart-kod { margin: 0 0 8px; color: var(--muted); font-size: .86rem; }
 @media (min-width: 1024px) { .sebo-kart-durum, .sebo-kart-kod { margin: 0 16px 8px; } }
+
+/* v742: araç yükleme fişinde gizlenen palet alanları (Depo, Size, Cinsi, palet sayısı) — değerleri kayıtta kalır */
+.pm-label[hidden], .toplu-tablo td[hidden] { display: none !important; }
+.toplu-tablo td.tp-fis { font-weight: 600; white-space: nowrap; padding: 0 8px; }
+
+/* v742: Palet Fişinden Yükle — sütun süzgeç satırı */
+.pfs-tablo thead tr.pfs-suz-satir th { padding: 2px 3px; background: var(--surface-2, #f8fafc); font-weight: 400; }
+.pfs-suz-satir input[type="search"] { width: 100%; min-width: 48px; padding: 3px 5px; font-size: .78rem; border: 1px solid var(--border, #d1d5db); border-radius: 4px; box-sizing: border-box; }
+.pfs-suz-temizle { border: 0; background: none; cursor: pointer; color: var(--muted, #6b7280); font-size: .8rem; padding: 2px; }
+.pfs-tablo tbody tr[hidden] { display: none !important; }
+@media (max-width: 767px) {
+    /* mobil kart tabloda başlık gizlidir; süzgeç kutuları tablonun üstünde ızgara olarak kalır */
+    table.tablo-kart.pfs-tablo thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; display: block; }
+    table.tablo-kart.pfs-tablo thead tr:first-child { display: none; }
+    .pfs-tablo thead tr.pfs-suz-satir { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px 0; }
+    .pfs-tablo thead tr.pfs-suz-satir th { display: block; background: none; }
+    .pfs-tablo thead tr.pfs-suz-satir th[data-label]:not(.pfs-sec-th)::before { content: attr(data-label); display: block; font-size: .7rem; color: var(--muted); }
+    .pfs-tablo thead tr.pfs-suz-satir th.pfs-sec-th { grid-column: 1 / -1; text-align: right; }
+}
