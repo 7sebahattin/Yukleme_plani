@@ -74,7 +74,8 @@ if ($taslakMi) {
     $kdvBilgi = im_taslak_kdv($pdo, $b);
     $tTop = im_taslak_toplam($b, $oz, $kdvBilgi['oran']);
     $dag = $maliyetGoster ? im_satir_dagilim($b, $t['satirlar'], $t['maliyet']) : [];
-    $yuk = (int)$b['yukleme_ref'] > 0 ? [(int)$b['yukleme_ref']] : [];
+    $yuk = array_values(array_filter(array_column($t['yuklemeler'], 'yukleme_ref'), static fn(int $r): bool => $r > 0));
+    $cokluYukleme = count($yuk) > 1;
     $ykEtiket = im_yukleme_etiketleri($pdo, $yuk);
     $kartSatir = [['cari_ref' => $b['cari_ref']]];
     foreach ($t['satirlar'] as $s) $kartSatir[] = ['stok_ref' => $s['stok_ref'], 'ambalaj_ref' => $s['ambalaj_ref']];
@@ -93,7 +94,7 @@ if ($taslakMi) {
         'Cari' => $cariAd,
         'Tarih' => $gun((string)$b['tarih']),
         'Döviz / Kur' => trim($dv . ($b['dov_kuru'] !== null && (float)$b['dov_kuru'] > 0 ? ' · ' . $ondalik($b['dov_kuru']) : '')),
-        'Araç yüklemesi' => $yuk ? ($ykEtiket[$yuk[0]] ?? ('#' . $yuk[0])) : '—',
+        'Araç yüklemesi' => $yuk ? implode(' · ', array_map(static fn(int $r): string => $ykEtiket[$r] ?? ('#' . $r), $yuk)) : '—',
     ];
     if (($b['fatura_no'] ?? null) !== null && $b['fatura_no'] !== '') $bilgiler['Fatura No (Logo)'] = (string)(int)$b['fatura_no'];
     if ((string)($b['gcb_no'] ?? '') !== '') $bilgiler['GÇB No'] = (string)$b['gcb_no'];

@@ -182,10 +182,10 @@ $hSec = (string)($jSec['html'] ?? '');
 ok('pencere: yalnız faturası kesilmemişler, SEBO sırası (eski üstte, en yeni altta)', ($jSec['ok'] ?? false) === true && $jSec['say'] === 2
     && !str_contains($hSec, '5501') && strpos($hSec, 'data-ref="904"') !== false && strpos($hSec, 'data-ref="904"') < strpos($hSec, 'data-ref="903"'), $rSec['govde']);
 preg_match_all('/data-col="([a-z_]+)"/', substr($hSec, 0, (int)strpos($hSec, '</tr>')), $mKol);
-ok('pencere sütunları tanımla aynı sırada', $mKol[1] === array_keys(im_yukleme_kolonlar()), implode(',', $mKol[1]));
+ok('pencere sütunları tanımla aynı sırada', $mKol[1] === array_merge(['isaret'], array_keys(im_yukleme_kolonlar())), implode(',', $mKol[1]));
 ok('yarım kalan fatura işaretli ve kendi taslağına gider; ötekinde taslak bağı yok',
     preg_match('/data-ref="904" data-taslak="ihracat_maliyet\.php\?taslak=' . $tidNormal . '"/', $hSec) === 1 && substr_count($hSec, 'yarım kaldı') === 1
-    && preg_match('/data-ref="903">/', $hSec) === 1);
+    && preg_match('/data-ref="903" data-grup="\d+\|\d+">/', $hSec) === 1 && substr_count($hSec, 'type="checkbox"') === 1);
 $ref3 = static function (array $g) use ($sec): array { preg_match_all('/data-ref="(\d+)"/', (string)(json_decode($sec($g)['govde'], true)['html'] ?? ''), $m); return $m[1]; };
 ok('pencere süzgeci: belge no, ara, başlangıç', $ref3(['belge' => '5503']) === ['903'] && $ref3(['ara' => 'BETA TARIM']) === ['904'] && $ref3(['bas' => $bugun]) === ['903']
     && $ref3(['belge' => '%']) === [] && $ref3(['bas' => 'bozuk']) !== []);

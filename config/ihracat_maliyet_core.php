@@ -168,21 +168,24 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
     if (count($satirlar) > SFH_SINIR['satir_azami'] || count($y['maliyet']) > SFH_SINIR['maliyet_azami']) throw new InvalidArgumentException('Faturada çok fazla satır var.');
     $yuk = im_fatura_yuklemeleri($pdo, $faturaRef);
     if (!$yuk) throw new InvalidArgumentException('Bu fatura bir araç yüklemesine bağlı değil; düzeltme taslağı açılamaz.');
-    if (count($yuk) > 1) throw new InvalidArgumentException('Bu fatura birden çok araç yüklemesini kapsıyor (' . implode(', ', $yuk) . '); şimdilik düzenlenemez.');
+    if (count($yuk) > 1 && !sebo_taslak_yukleme_hazir($pdo)) throw new InvalidArgumentException('Bu fatura birden çok araç yüklemesini kapsıyor (' . implode(', ', $yuk) . '). ' . SFH_COK_YUKLEME_KAPALI);
+    $eski = sfh_yukleme_taslaklari($pdo, $yuk);
+    if ($eski) throw new InvalidArgumentException('Bu araç yüklemesi için daha önce hazırlanmış bir taslak var (#' . reset($eski) . '). Önce o taslağı açıp silin, sonra yeniden deneyin.');
+    $hashler = [];
+    foreach ($yuk as $yr) $hashler[$yr] = (string)(sfh_yukleme_oku($pdo, $yr)['baslik']['ozet_hash'] ?? '');
     $yuklemeRef = $yuk[0];
-    $st = $pdo->prepare('SELECT id, sebo_ref FROM sebo_fatura_taslaklari WHERE yukleme_ref = ?');
-    $st->execute([$yuklemeRef]);
-    $eski = $st->fetch(PDO::FETCH_ASSOC);
-    if ($eski) throw new InvalidArgumentException('Bu araç yüklemesi için daha önce hazırlanmış bir taslak var (#' . (int)$eski['id'] . '). Önce o taslağı açıp silin, sonra yeniden deneyin.');
-    $yk = sfh_yukleme_oku($pdo, $yuklemeRef);
-    $hash = $yk === null ? '' : (string)$yk['baslik']['ozet_hash'];
+    $hash = $hashler[$yuklemeRef];
+    // Satırlar yükleme yükleme sıralanır (yüklemesi boş satır ilk yüklemeye sayılır); aynı yüklemenin içinde fatura sırası kalır.
+    $ykSira = array_flip($yuk);
+    $satirYuk = static fn(array $s): int => isset($ykSira[(int)($s['yukleme_ref'] ?? 0)]) ? (int)$s['yukleme_ref'] : $yuklemeRef;
+    usort($satirlar, static fn(array $x, array $z): int => $ykSira[$satirYuk($x)] <=> $ykSira[$satirYuk($z)]);
 
     $sat = [];
     $no = 0;
     foreach ($satirlar as $s) {
         $safi = round((float)($s['safi'] ?? 0), 4);
         $fire = min(round((float)($s['fire'] ?? 0), 4), $safi);
-        $sat[] = ['satir_no' => ++$no, 'stok_ref' => (int)$s['stok_ref'], 'ambalaj_ref' => max(0, (int)($s['ambalaj_ref'] ?? 0)), 'palet' => (float)($s['palet'] ?? 0),
+        $sat[] = ['satir_no' => ++$no, 'yukleme_ref' => $satirYuk($s), 'stok_ref' => (int)$s['stok_ref'], 'ambalaj_ref' => max(0, (int)($s['ambalaj_ref'] ?? 0)), 'palet' => (float)($s['palet'] ?? 0),
             'adet' => (float)($s['adet'] ?? 0), 'darali' => (float)($s['darali'] ?? 0), 'dara' => (float)($s['dara'] ?? 0), 'safi' => $safi, 'fire' => $fire,
             'net' => $s['net'] === null ? round($safi - $fire, 4) : round((float)$s['net'], 4),
             'fiyat' => $s['fiyat'] === null ? null : round((float)$s['fiyat'], 4), 'tutar' => $s['tutar'] === null ? null : round((float)$s['tutar'], 2),
@@ -209,6 +212,7 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
             mb_substr((string)($b['aciklama'] ?? ''), 0, 160), 'taslak', $faturaRef, date('Y-m-d H:i:s'), $uid ?: null]);
         $id = (int)$pdo->lastInsertId();
         sfh_yaz_icerik($pdo, $id, $sat, $mal);
+        sfh_taslak_yuklemeleri_yaz($pdo, $id, $hashler, $sat);
         if (function_exists('sebo_taslak_ek_hazir') && sebo_taslak_ek_hazir($pdo)) {
             $ekKopya = [
                 'fatura_no'   => $b['fatura_no'] !== null && (int)$b['fatura_no'] > 0 ? (int)$b['fatura_no'] : null,
@@ -238,7 +242,7 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
         }
         throw $e;
     }
-    if (function_exists('audit_log_event')) audit_log_event('create', SFH_AUDIT, $id, null, ['islem' => 'duzelt', 'fatura_ref' => $faturaRef, 'yukleme_ref' => $yuklemeRef, 'satir' => count($sat), 'maliyet_satir' => count($mal)]);
+    if (function_exists('audit_log_event')) audit_log_event('create', SFH_AUDIT, $id, null, ['islem' => 'duzelt', 'fatura_ref' => $faturaRef, 'yukleme_ref' => count($yuk) > 1 ? implode(',', $yuk) : $yuklemeRef, 'satir' => count($sat), 'maliyet_satir' => count($mal)]);
     return $id;
 }
 
@@ -407,15 +411,5 @@ function im_yukleme_etiketleri(PDO $pdo, array $yuklemeRefler): array
  */
 function im_yukleme_taslak_haritasi(PDO $pdo, array $yuklemeRefler): array
 {
-    $refler = array_values(array_unique(array_filter(array_map('intval', $yuklemeRefler), static fn(int $r): bool => $r > 0)));
-    if (!$refler || !sfh_hazir($pdo)) return [];
-    $ph = implode(',', array_fill(0, count($refler), '?'));
-    $st = $pdo->prepare("SELECT yukleme_ref, id FROM sebo_fatura_taslaklari WHERE yukleme_ref IN ($ph) ORDER BY id DESC");
-    $st->execute($refler);
-    $map = [];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $yr = (int)$r['yukleme_ref'];
-        if (!isset($map[$yr])) $map[$yr] = (int)$r['id'];
-    }
-    return $map;
+    return sfh_hazir($pdo) ? sfh_yukleme_taslaklari($pdo, $yuklemeRefler) : [];
 }

@@ -107,6 +107,13 @@
     var p = tr.getAttribute('data-palet');
     return p == null || p.split('|').indexOf(String(tanim)) !== -1;
   }
+  // Çok yüklemeli fatura: aynı ürün + ambalaj / palet tanımı başka yüklemenin satırında da varsa kalem ortaktır (sunucu sfh_satir_kg() ile aynı kural)
+  function ortakSafi(tr, paylasir) {
+    var u = tr.getAttribute('data-stok'), yk = tr.getAttribute('data-yk');
+    return satirlar().reduce(function (n, d) {
+      return d !== tr && d.getAttribute('data-stok') === u && d.getAttribute('data-yk') !== yk && paylasir(d) ? n + (parseFloat(d.getAttribute('data-safi')) || 0) : n;
+    }, 0);
+  }
   // Yazılan sayı; kutu yoksa formun data-* değeri (ek alan tablosu kurulmamış)
   function kutuSayi(ad) {
     var el = form.querySelector('[data-sfh="' + ad + '"]');
@@ -150,8 +157,9 @@
     satirlar().forEach(function (tr) {
       var u = tr.getAttribute('data-stok'), sf = parseFloat(tr.getAttribute('data-safi')) || 0, ua = u + '|' + tr.getAttribute('data-amb');
       var kgA = urunSafi[u] > 0 ? (A[u] || 0) / urunSafi[u] : 0;
-      var kgB = sf > 0 ? (B[u + '|' + tr.getAttribute('data-amb')] || 0) / sf : 0;
-      var kgC = sf > 0 ? (C[u] || []).reduce(function (n, x) { return n + (paletSatirinda(tr, x[0]) ? x[1] : 0); }, 0) / sf : 0;
+      var amb = tr.getAttribute('data-amb');
+      var kgB = sf > 0 ? (B[u + '|' + amb] || 0) / (sf + ortakSafi(tr, function (d) { return d.getAttribute('data-amb') === amb; })) : 0;
+      var kgC = sf > 0 ? (C[u] || []).reduce(function (n, x) { return n + (paletSatirinda(tr, x[0]) ? x[1] / (sf + ortakSafi(tr, function (d) { return paletSatirinda(d, x[0]); })) : 0); }, 0) : 0;
       var kgE = urunSafi[u] > 0 ? (E[u] || 0) / urunSafi[u] : 0;
       var tl = kgA + kgB + kgC + dKg + kgE;
       var h = q(tr, 'kg_maliyet');

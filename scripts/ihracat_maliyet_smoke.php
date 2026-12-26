@@ -123,11 +123,13 @@ ok('taslak SEBO faturasının kopyası: yükleme 700, sebo_ref 800, kur 40, 2 sa
     && (float)$t['satirlar'][0]['tutar'] === 1100.0 && (float)$t['taslak']['maliyet_tutar'] === 14600.0, json_encode($t['taslak']));
 ok('ikinci Düzenle aynı taslağı açar (yeni taslak yok)', im_duzeltme_olustur($db, 800, 1) === $tid && (int)$tek('SELECT COUNT(*) FROM sebo_fatura_taslaklari') === 1);
 $red = static function (callable $f): string { try { $f(); return ''; } catch (InvalidArgumentException $e) { return $e->getMessage(); } };
-ok('çok yüklemeli fatura (801) reddedilir', str_contains($red(fn() => im_duzeltme_olustur($db, 801, 1)), 'birden çok'));
+$db->exec('ALTER TABLE sebo_fatura_taslak_yuklemeleri RENAME TO sakli_tyk');
+ok('çok yüklemeli fatura (801), tablo kurulmadan reddedilir (v745)', str_contains($red(fn() => im_duzeltme_olustur($db, 801, 1)), 'birden çok'));
 ok('iptal fatura (802) reddedilir', str_contains($red(fn() => im_duzeltme_olustur($db, 802, 1)), 'iptal'));
 ok('aynada olmayan fatura reddedilir', str_contains($red(fn() => im_duzeltme_olustur($db, 999, 1)), 'aynada yok'));
 $r = $uc(['islem' => 'duzelt', 'fatura_ref' => '801']);
 ok('kaydet ucu: red mesajı + faturaya geri döner', ($r['flash']['type'] ?? '') === 'error' && in_array('Location: ihracat_maliyet.php?ref=801', $r['basliklar'], true), json_encode($r['basliklar']));
+$db->exec('ALTER TABLE sakli_tyk RENAME TO sebo_fatura_taslak_yuklemeleri');
 ok('düzeltme taslağında "yüklemeden yeniden hesapla" kapalı', str_contains($red(fn() => sfh_taslak_yenile($db, $tid, 1)), 'yeniden hesaplanmaz'));
 $r = $uc(['islem' => 'yenile', 'id' => (string)$tid]);
 ok('kaydet ucu: yenile düzeltme taslağında hata verir, taslak değişmez', ($r['flash']['type'] ?? '') === 'error' && count(sfh_taslak_getir($db, $tid)['maliyet']) === 5);
