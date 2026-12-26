@@ -53,6 +53,8 @@ $maliyetGruplar = [];
 $dv = '';
 $faturaUrl = '';
 $maliyetUrl = '';
+$durumDamga = '';
+$durumSinif = '';
 
 if ($taslakMi) {
     if (!sfh_can() || !sebo_kopru_hazir($pdo) || !sebo_fatura_hazir($pdo) || !sfh_hazir($pdo)) { forbidden(); }
@@ -62,6 +64,8 @@ if ($taslakMi) {
         echo '<!doctype html><meta charset="utf-8"><p>Taslak bulunamadı.</p>';
         exit;
     }
+    $durumDamga = 'TASLAK';
+    $durumSinif = 'im-pr-taslak';
     $maliyetCan = true;
     $maliyetGoster = $maliyetIstek;
     $b = $t['taslak'];
@@ -169,6 +173,13 @@ if ($taslakMi) {
     // Sunucu yetki denetimi: maliyet yetkisi yoksa ?maliyet=1 elle yazılsa bile maliyet dökümü çıkarılmaz.
     $maliyetGoster = $maliyetIstek && $maliyetCan;
     $b = $y['baslik'];
+    if ((int)($b['iptal'] ?? 0) === 1) {
+        $durumDamga = 'İPTAL';
+        $durumSinif = 'im-pr-iptal';
+    } elseif ((int)($b['silindi'] ?? 0) === 1) {
+        $durumDamga = 'SİLİNDİ';
+        $durumSinif = 'im-pr-silindi';
+    }
     $dv = $dovizFn($b);
     $mal = $maliyetGoster ? $y['maliyet'] : [];
     $c = sebo_palet_kart_cozum($pdo, array_merge([$b], $y['satirlar'], $mal), sebo_fatura_kart_alanlari());
@@ -268,7 +279,9 @@ render_print_page_start($baslikMetin, 'ihracat', $maliyetGoster ? 'detail' : 'su
 .im-pr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 10px; border-bottom: 2px solid #111827; margin-bottom: 12px; }
 .im-pr-head h1 { margin: 0; font-size: 18px; }
 .im-pr-head p { margin: 3px 0 0; color: #4b5563; font-size: 12px; }
-.im-pr-taslak { display: inline-block; padding: 3px 10px; border: 2px solid #b45309; color: #b45309; font-weight: 800; font-size: 13px; letter-spacing: .08em; border-radius: 4px; }
+.im-pr-taslak, .im-pr-iptal, .im-pr-silindi { display: inline-block; padding: 3px 10px; border: 2px solid #b45309; color: #b45309; font-weight: 800; font-size: 13px; letter-spacing: .08em; border-radius: 4px; flex: none; }
+.im-pr-iptal { border-color: #b91c1c; color: #b91c1c; background: #fef2f2; }
+.im-pr-silindi { border-color: #991b1b; color: #991b1b; background: #f3f4f6; }
 .im-pr-bilgi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 6px; }
 .im-pr-bilgi div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .im-pr-bilgi dt { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
@@ -312,8 +325,8 @@ render_print_page_start($baslikMetin, 'ihracat', $maliyetGoster ? 'detail' : 'su
       <h1><?= h($baslikMetin) ?></h1>
       <p><?= h($altBaslik) ?> · Yazdırma tarihi: <?= h(date('d.m.Y H:i')) ?></p>
     </div>
-    <?php if ($taslakMi): ?>
-    <span class="im-pr-taslak">TASLAK</span>
+    <?php if ($durumDamga !== ''): ?>
+    <span class="<?= h($durumSinif) ?>"><?= h($durumDamga) ?></span>
     <?php endif; ?>
   </header>
 

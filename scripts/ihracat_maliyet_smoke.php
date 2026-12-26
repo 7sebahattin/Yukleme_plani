@@ -355,6 +355,21 @@ ok('A4.4 yazdırma: izinsiz kullanıcı 403 alır ve sayfa require_login() ile k
     $yasak($yazdir(['admin' => false, 'perms' => ['records.read'], 'get' => ['ref' => '803']]))
     && str_contains((string)file_get_contents($ROOT . '/ihracat_maliyet_yazdir.php'), '$auth_user = require_login();'));
 
+// A4.4 damgalar: iptal=1 (802) → İPTAL, silindi=1 (805) → SİLİNDİ, geçerli (803) → damga yok (iki çıktıda da)
+$rPr802F = $yazdir(['get' => ['ref' => '802']]);
+$rPr802M = $yazdir(['get' => ['ref' => '802', 'maliyet' => '1']]);
+$db->prepare("INSERT OR REPLACE INTO sebo_ihracat_faturalari (sebo_ref, tarih, belge_no, cari_ref, dov_ref, dov_kodu, dov_kuru, tutar, maliyet_tutar, kdv_orani, kdv_tutari, safi, net, iptal, silindi, ozet_hash, tam_kimlik, ilk_gorulme, son_gorulme, degisme)
+    VALUES (805, ?, 'IF-805', 90, 2, 'USD', 40, 1000, 5000, 0, 0, 1000, 1000, 0, 1, 'x', '', ?, ?, ?)")->execute([$bugun, $simdi, $simdi, $simdi]);
+$rPr805F = $yazdir(['get' => ['ref' => '805']]);
+$rPr805M = $yazdir(['get' => ['ref' => '805', 'maliyet' => '1']]);
+ok('A4.4 yazdırma damgaları: iptal 802 iki çıktıda İPTAL, silinmiş 805 iki çıktıda SİLİNDİ, geçerli 803 damgasız',
+    $rPr802F['kod'] === 200 && str_contains($rPr802F['govde'], '>İPTAL<') && !str_contains($rPr802F['govde'], '>SİLİNDİ<')
+    && $rPr802M['kod'] === 200 && str_contains($rPr802M['govde'], '>İPTAL<') && !str_contains($rPr802M['govde'], '>SİLİNDİ<')
+    && $rPr805F['kod'] === 200 && str_contains($rPr805F['govde'], '>SİLİNDİ<') && !str_contains($rPr805F['govde'], '>İPTAL<')
+    && $rPr805M['kod'] === 200 && str_contains($rPr805M['govde'], '>SİLİNDİ<') && !str_contains($rPr805M['govde'], '>İPTAL<')
+    && !str_contains($rPrFatura['govde'], '>İPTAL<') && !str_contains($rPrFatura['govde'], '>SİLİNDİ<') && !str_contains($rPrFatura['govde'], '>TASLAK<')
+    && !str_contains($rPrMal['govde'], '>İPTAL<') && !str_contains($rPrMal['govde'], '>SİLİNDİ<') && !str_contains($rPrMal['govde'], '>TASLAK<'));
+
 // A4.5: "SEBO" yazıları temizliği
 $r803A45 = $sayfa(['get' => ['ref' => '803']]);
 $rTasA45 = $sayfa(['get' => ['taslak' => (string)$tid]]);

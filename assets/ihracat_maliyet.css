@@ -171,11 +171,6 @@ html[data-theme="dark"] .im-yazdir-liste { background: var(--surface, #161f2c); 
   .im-yazdir-liste { left: 0; right: auto; max-width: calc(100vw - 32px); }
 }
 
-/* A4.1: Yükleme başlık kartındaki Fatura Ref bağlantısı */
-.im-ftr-satir { display: flex; align-items: center; gap: 8px; }
-.im-ftr-satir > input { flex: 1 1 auto; min-width: 0; }
-.im-ftr-bag { flex: none; font-size: .82rem; font-weight: 600; white-space: nowrap; }
-
 /* ── Aşama 2: Palet Fişleri liste düzeni (.im-pf-page) ── */
 .im-pf-page { gap: 8px; }
 .im-pf-top { display: flex; flex-direction: column; gap: 6px; }
