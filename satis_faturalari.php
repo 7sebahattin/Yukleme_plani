@@ -13,6 +13,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/fatura_core.php';
 require_once __DIR__ . '/config/fatura_ui.php';
+require_once __DIR__ . '/config/sebo_stok_giris.php';
 require_once __DIR__ . '/config/fatura_sebo_ihracat.php';   // v694: SEBO ihracat faturaları İhracat türünde (salt okunur + GİB işareti)
 $auth_user = require_login();
 // v705: SEBO ihracat faturası artık Operasyon › İhracat ve Maliyet'te; eski ?sebo=REF bağlantıları oraya gider.

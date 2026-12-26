@@ -647,6 +647,29 @@ ok('düzeltme: satır sayıları değişmedi (GUNCE dışında)', array_diff(arr
 [$h] = $fatura($dy);
 ok('düzeltme: SEBO\'da değişmiş faturaya eski değerle yazılmaz', $h !== null && str_contains($h, 'değişti'), (string)$h);
 
+echo "\n=== 19. Alış ve satış faturası: yeni + düzeltme + iptal ===\n";
+foreach ([['alis_fatura', 'ALISFATURASI', 'ALISFATURADETAY', 'ALIS_FATURASI_NO', 'AF', 'ALACAK'], ['satis_fatura', 'SATISFATURASI', 'SATISFATURADETAY', 'SATIS_FATURASI_NO', 'SF', 'BORC']] as [$mod, $tb, $dt, $prm, $bt, $yon]) {
+    $yz = static fn(): SeboYazici => ajan_yazici($mod, $fbAyar);
+    $y = ['islem' => 'ekle', 'hedef_ref' => -9100, 'user_name' => $kul, 'user_act' => 'Eklendi', 'belge_kapsam' => 'sube', 'fis' => $sgF, 'satirlar' => [$sgSat]];
+    $say = $tabloSay(); $r = 0;
+    $h = $hata(function () use ($yz, $y, &$r): void { $yz()->yaz($y, static function (int $x) use (&$r): void { $r = $x; }); });
+    $b = $fb(["SELECT * FROM $tb WHERE REF = $r"])[0] ?? [];
+    $cari = static fn(): array => array_map('floatval', array_column($fb(["SELECT $yon FROM CARIHAREKET WHERE BELGE_TIPI = '$bt' AND BELGE_REF = $r"]), $yon));
+    ok("$mod açıldı; numara sayaçtan, sayaç ilerledi, kağıt fatura", $h === null && $r > 0 && (int)$b['FATURA_TIPI'] === 1 && (int)$fbTek("SELECT DEGER FROM PARAMS WHERE ADI = '$prm' AND SUBE = " . (int)$sgF['sube_ref']) === (int)$b['BELGE_NO'] + 1, (string)$h);
+    ok("$mod cari satırını SEBO yazdı (1010)", $cari() === [1010.0], json_encode($cari()));
+    $fark = array_diff_assoc($tabloSay(), $say);
+    ok("$mod yalnız fatura, satır, cari, GUNCE büyüdü", array_diff(array_keys($fark), [$tb, $dt, 'CARIHAREKET', 'GUNCE']) === [], json_encode($fark));
+    $t = ['islem' => 'duzelt', 'hedef_ref' => $r, 'belge_no' => (int)$b['BELGE_NO'], 'user_name' => $kul, 'eski' => ['fis' => $sgF, 'satirlar' => [$sgSat]], 'degisen' => []];
+    $det = static fn(): array => $fb(["SELECT REF FROM $dt WHERE BELGE_REF = $r ORDER BY SATIR_NO"]);
+    $d1 = $det();
+    $h = $hata(fn() => $yz()->yaz(['fis' => $sgF2, 'satirlar' => [$sgSat, $sgSat2]] + $t, static function (): void {}));
+    ok("$mod düzeltme: satır eklendi, ilk satır yerinde, cari 2020 tek satır", $h === null && count($det()) === 2 && $det()[0] === $d1[0] && $cari() === [2020.0], (string)$h);
+    ok("$mod eski hâli tutmayan düzeltme yazılmaz", str_contains((string)$hata(fn() => $yz()->yaz(['fis' => $sgF, 'satirlar' => [$sgSat]] + $t, static function (): void {})), 'değişti'));
+    $i = ['islem' => 'iptal', 'hedef_ref' => $r, 'belge_no' => (int)$b['BELGE_NO'], 'user_name' => $kul, 'cari_ref' => (int)$sgF['cari_ref'], 'fatura_toplami' => '2020.0000', 'satir_say' => 2, 'neden' => 'DENEME'];
+    $h = $hata(fn() => $yz()->yaz($i, static function (): void {}));
+    ok("$mod iptal: satır ve cari kalktı", $h === null && $det() === [] && $cari() === [], (string)$h);
+}
+
 ok('kaynak dosya DEĞİŞMEDİ (hash aynı)', hash_file('sha256', $kaynakFdb) === $kaynakOz);
 $oku = null; $ajan = null;
 
