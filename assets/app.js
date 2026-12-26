@@ -612,6 +612,9 @@ function ekranAlti() {
        bir fiş "Yüklemeden Çıkar" ile tüm paletleriyle çıkarılır. Kaydet'te seçili fişler palet_fisleri[] olarak gider. */
     const YEREL_YUKLEME = SEBO_FORM && formEl.dataset.yerelYukleme === '1';
     const YUKLEME_ID = parseInt(formEl.dataset.yuklemeId || '0', 10) || 0;
+    /* v742: araç yükleme fişi (bizde açılan ya da SEBO'dan gelen) — SEBO'daki gibi: Toplu Raporla / kart ✓ yok,
+       Toplu Düzenle ve palet penceresinde Size, Depo ve Cinsi gösterilmez (değerleri paletle aynen geri gider). */
+    const ARAC_YUKLEME = SEBO_FORM && formEl.dataset.aracYukleme === '1';
     /* v700: Kayıt Görünümü (record_view.php?sebo=) — kart listesi yok; palet fişi satırına tıklanınca pencere açılır, tek palet kaydedilir. */
     const TEK_PALET = SEBO_FORM && formEl.dataset.tekPalet === '1';
     const seboDaraAnahtari = (ka, kc, pt) => `${parseInt(ka, 10) || 0}|${parseInt(kc, 10) || 0}|${parseInt(pt, 10) || 0}`;
@@ -725,6 +728,20 @@ function ekranAlti() {
     /* ── Durum ── */
     let pallets = [];
     let editingIdx = -1; /* -1 = yeni, 0+ = mevcut */
+
+    /* v742: çıkarmak için seçilen palet fişleri (fis_id) — "Seçilenleri Çıkar" */
+    const cikarSecili = new Set();
+    function cikarDugmeleriGuncelle() {
+        const sb = document.getElementById('seciliCikarBtn');
+        const tb = document.getElementById('tumunuCikarBtn');
+        const mevcut = new Set(pallets.map(p => String(p.fis_id || '')).filter(Boolean));
+        [...cikarSecili].forEach(f => { if (!mevcut.has(f)) cikarSecili.delete(f); });
+        if (sb) {
+            sb.disabled = cikarSecili.size === 0;
+            sb.textContent = cikarSecili.size ? `✕ Seçilenleri Çıkar (${cikarSecili.size})` : '✕ Seçilenleri Çıkar';
+        }
+        if (tb) tb.disabled = mevcut.size === 0;
+    }
 
     /* ── DOM referansları ── */
     const cardContainer = document.getElementById('palletList');
@@ -1202,7 +1219,7 @@ function ekranAlti() {
             urun_cinsi:    pmUrunCinsi.value.trim(),
             urun_cesidi:   prev ? (prev.urun_cesidi || '')
                 : ((document.getElementById('genelUrunCesidi') || {}).value || '').trim().toLocaleUpperCase('tr-TR'),
-            depo:          pmDepo.value.trim(),
+            depo:          (ARAC_YUKLEME && prev) ? (prev.depo || '') : pmDepo.value.trim(),   // v742: araç yüklemede Depo pencerede yok, paletin deposu kalır
             islendi:       editingIdx >= 0 ? !!pallets[editingIdx].islendi : false,
             materials:     materials,
         };
@@ -1274,6 +1291,7 @@ function ekranAlti() {
     /* ── Kart listesini render et ── */
     function renderCards() {
         if (!cardContainer) return;   // v700: Kayıt Görünümü'nde kart listesi yok
+        if (YEREL_YUKLEME) queueMicrotask(cikarDugmeleriGuncelle);   // v742: çıkarma düğmeleri kartlarla birlikte tazelenir
         if (!pallets.length) {
             if (YEREL_YUKLEME) {
                 cardContainer.innerHTML = `
@@ -1338,11 +1356,13 @@ function ekranAlti() {
                 }).join('')}</div>`
                 : '';
 
-            const _done = !!p.islendi;
+            const _done = !ARAC_YUKLEME && !!p.islendi;   // v742: araç yüklemede Raporlandı işareti gösterilmez (değeri aynen geri gider)
             card.innerHTML = `
                 <div class="pc-num-wrap">
                     <div class="pc-num${_done ? ' pc-num-done' : ''}">${i + 1}</div>
-                    <button type="button" class="pc-isle-btn${_done ? ' active' : ''}" data-isle="${i}" title="${_done ? 'Raporlandı — geri al' : 'Raporla'}">✓</button>
+                    ${ARAC_YUKLEME
+                        ? (YEREL_YUKLEME && p.fis_id ? `<label class="pc-sec" title="Çıkarmak için seç"><input type="checkbox" class="pc-sec-cb" data-sec-fis="${escHtml(p.fis_id)}"${cikarSecili.has(String(p.fis_id)) ? ' checked' : ''} aria-label="Palet fişini çıkarmak için seç"></label>` : '')
+                        : `<button type="button" class="pc-isle-btn${_done ? ' active' : ''}" data-isle="${i}" title="${_done ? 'Raporlandı — geri al' : 'Raporla'}">✓</button>`}
                 </div>
                 <div class="pc-body">
                     <div class="pc-title">Palet ${escHtml(p.palet_no || (i + 1))}${p.size ? ' · ' + escHtml(p.size) : ''}</div>
@@ -1359,21 +1379,29 @@ function ekranAlti() {
                 </div>`;
 
             card.addEventListener('click', e => {
-                if (e.target.closest('.pc-isle-btn')) return;
+                if (e.target.closest('.pc-isle-btn, .pc-sec')) return;
                 openModal(i);
             });
             card.addEventListener('keydown', e => {
-                if (e.target.closest('.pc-isle-btn')) return;
+                if (e.target.closest('.pc-isle-btn, .pc-sec')) return;
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     openModal(i);
                 }
             });
-            card.querySelector('[data-isle]').addEventListener('click', e => {
+            card.querySelector('[data-isle]')?.addEventListener('click', e => {
                 e.stopPropagation();
                 pallets[i].islendi = !pallets[i].islendi;
                 renderCards();
                 recomputeTotals();
+            });
+            card.querySelector('.pc-sec-cb')?.addEventListener('change', e => {
+                e.stopPropagation();
+                const fid = e.target.dataset.secFis;
+                // aynı fişin bütün paletleri birlikte seçilir (çıkarma fiş fiş yapılır)
+                if (e.target.checked) cikarSecili.add(fid); else cikarSecili.delete(fid);
+                cardContainer.querySelectorAll('.pc-sec-cb').forEach(cb => { if (cb.dataset.secFis === fid) cb.checked = e.target.checked; });
+                cikarDugmeleriGuncelle();
             });
             cardContainer.appendChild(card);
         });
@@ -1517,6 +1545,7 @@ function ekranAlti() {
     document.getElementById('pmClose')?.addEventListener('click', closeModal);
     document.getElementById('pmCancel')?.addEventListener('click', closeModal);
     pmSave?.addEventListener('click', saveModal);
+    if (ARAC_YUKLEME) { const _dw = pmDepo?.closest('.pm-label'); if (_dw) _dw.hidden = true; }   // v742: SEBO araç yüklemesinde palet satırında Depo yok
     [pmDepo, pmPaletTipi, pmKasaCinsi, pmUrunCinsi].forEach(aramaliSecim);
     document.querySelectorAll('select[data-arama]').forEach(aramaliSecim);   // formdaki öteki alanlar: <select data-arama>
     pmDelete?.addEventListener('click', () => {
@@ -1542,6 +1571,23 @@ function ekranAlti() {
         renderCards();
         recomputeTotals();
     });
+    /* v742: yüklemeden seçerek ya da hepsini birden çıkar — tek tek "Yüklemeden Çıkar" ile aynı yol: fişler kartlardan
+       düşer, Kaydet'e basınca yy_esitle fişleri Palet Fişleri'nde yeniden boşa düşürür (veri silinmez). */
+    function fisleriCikar(fisler) {
+        const set = new Set(fisler.map(String));
+        const paletSay = pallets.filter(x => set.has(String(x.fis_id || ''))).length;
+        if (!set.size || !paletSay) return;
+        if (!confirm(`${set.size} palet fişi (${paletSay} palet) yüklemeden çıkarılsın mı? Kaydet'e basınca fişler Palet Fişleri'nde yeniden boşa düşer.`)) return;
+        for (let k = pallets.length - 1; k >= 0; k--) if (set.has(String(pallets[k].fis_id || ''))) pallets.splice(k, 1);
+        set.forEach(f => cikarSecili.delete(f));
+        renderCards();
+        recomputeTotals();
+        cikarDugmeleriGuncelle();
+    }
+    if (YEREL_YUKLEME) {
+        document.getElementById('seciliCikarBtn')?.addEventListener('click', () => fisleriCikar([...cikarSecili]));
+        document.getElementById('tumunuCikarBtn')?.addEventListener('click', () => fisleriCikar([...new Set(pallets.map(p => String(p.fis_id || '')).filter(Boolean))]));
+    }
     pmAddMaterial?.addEventListener('click', () => {
         if (!pmMatTableWrap) return;
         const open = pmMatTableWrap.style.display !== 'none';
@@ -1623,11 +1669,41 @@ function ekranAlti() {
                 ? 'İlk 500 fiş gösteriliyor; daha azı için tarih ya da arama ile daraltın.'
                 : `${fisler.length} palet fişi yüklemeye alınabilir. Başka yüklemeye alınmış ya da kilitli fişler listede yoktur.`;
             if (typeof window.tabloKartEtiketle === 'function') window.tabloKartEtiketle(pfsGovde.closest('table'));
+            pfsSuz();
         } catch (err) {
             pfsGovde.innerHTML = `<tr><td colspan="13" class="empty">${escHtml(err.message || 'Liste okunamadı.')}</td></tr>`;
         }
         if (pfsHepsi) pfsHepsi.checked = false;
         pfsSayac();
+    }
+    /* v742: her sütunun altındaki "süz" kutusu — yüklenen listede o sütunda geçen metne göre satırları gizler
+       (Türkçe büyük/küçük harf ve noktalı/noktasız sayı farkı gözetmeden). Gizli satır seçili kalabilir; Tümünü seç yalnız görünenleri işaretler. */
+    const pfsSuzSatir = document.getElementById('pfsSuzSatir');
+    const pfsNorm = v => String(v || '').toLocaleUpperCase('tr-TR').replace(/\s+/g, ' ').trim();
+    function pfsSuz() {
+        if (!pfsGovde || !pfsSuzSatir) return;
+        const suz = [...pfsSuzSatir.querySelectorAll('input[data-pfs-suz]')]
+            .map(i => ({ s: parseInt(i.dataset.pfsSuz, 10), q: pfsNorm(i.value) })).filter(x => x.q !== '');
+        let gorunen = 0, toplam = 0;
+        pfsGovde.querySelectorAll('tr').forEach(tr => {
+            if (!tr.querySelector('input.pfs-cb')) return;   // "Yükleniyor…" / boş liste satırı
+            toplam++;
+            const uyar = suz.every(x => {
+                const td = tr.cells[x.s];
+                if (!td) return false;
+                const m = pfsNorm(td.textContent);
+                return m.includes(x.q) || m.replace(/\./g, '').includes(x.q.replace(/\./g, ''));
+            });
+            tr.hidden = !uyar;
+            if (uyar) gorunen++;
+        });
+        const tb = document.getElementById('pfsSuzTemizle');
+        if (tb) tb.hidden = suz.length === 0;
+        if (pfsHepsi) {
+            const gor = [...pfsGovde.querySelectorAll('tr:not([hidden]) input.pfs-cb')];
+            pfsHepsi.checked = gor.length > 0 && gor.every(cb => cb.checked);
+        }
+        if (pfsBilgi && suz.length && toplam) pfsBilgi.textContent = `Süzgeçle ${gorunen} / ${toplam} palet fişi görünüyor.`;
     }
     function pfsAc() {
         if (!pfsOverlay) return;
@@ -1687,8 +1763,14 @@ function ekranAlti() {
             if (cb) { cb.checked = !cb.checked; pfsSayac(); }
         });
         pfsHepsi?.addEventListener('change', () => {
-            pfsGovde?.querySelectorAll('input.pfs-cb').forEach(cb => { cb.checked = pfsHepsi.checked; });
+            // v742: yalnız süzgeçle görünen satırlar
+            pfsGovde?.querySelectorAll('tr:not([hidden]) input.pfs-cb').forEach(cb => { cb.checked = pfsHepsi.checked; });
             pfsSayac();
+        });
+        pfsSuzSatir?.addEventListener('input', e => { if (e.target.matches('input[data-pfs-suz]')) pfsSuz(); });
+        document.getElementById('pfsSuzTemizle')?.addEventListener('click', () => {
+            pfsSuzSatir?.querySelectorAll('input[data-pfs-suz]').forEach(i => { i.value = ''; });
+            pfsSuz();
         });
         pfsOverlay?.addEventListener('click', e => { if (e.target === pfsOverlay) pfsKapat(); });
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && pfsOverlay && pfsOverlay.style.display !== 'none') pfsKapat(); });
@@ -1895,6 +1977,19 @@ function ekranAlti() {
             if (!SEBO_FORM) silTd.appendChild(silBtn);   // v691: SEBO satırı buradan silinmez
             tr.appendChild(silTd);
 
+            if (ARAC_YUKLEME) {
+                // v742: SEBO araç yükleme satırı gibi — Palet Fişi (SEBO belge no, salt okunur), Ürün, Kasa Cinsi, Palet Tipi,
+                // Kasa Adeti, Brüt, Dara, Net. Palet sayısı, Size, Depo ve Cinsi görünmez; değerleri satırda kalır, aynen geri gider.
+                const fisTd = document.createElement('td');
+                fisTd.className = 'tp-fis';
+                fisTd.textContent = from.palet_no || '—';
+                [psTd, sizeTd, depTd, cesitTd].forEach(td => {
+                    td.hidden = true;
+                    td.querySelectorAll('.tp-cell').forEach(el => el.classList.remove('tp-cell'));
+                });
+                tr.append(noTd, fisTd, urunTd2, kcTd, ptTd, kaTd, brutTd, daraTd, netTd, silTd, psTd, sizeTd, depTd, cesitTd);
+            }
+
             [psInp, kaInp, brutInp, kcSel, ptSel].forEach(el => {
                 el.addEventListener('input',  () => calcRow(tr));
                 el.addEventListener('change', () => calcRow(tr));
@@ -1992,7 +2087,7 @@ function ekranAlti() {
            sıra bozulmadan aşağıya doğru dolar; satır yetmezse yenisi açılır.
            Yeni satırların kasa cinsi / palet tipi / depo / ürün değerleri
            1. satırdan kopyalanır. */
-        const PASTE_KEYS = ['palet_sayisi', 'kasa_adeti', 'brut_kg', 'size'];
+        const PASTE_KEYS = ARAC_YUKLEME ? ['kasa_adeti', 'brut_kg'] : ['palet_sayisi', 'kasa_adeti', 'brut_kg', 'size'];   // v742: araç yüklemede görünen sütunlar
 
         /* 1. satırın seçim alanları — yeni satırlar için şablon */
         function firstRowTemplate() {

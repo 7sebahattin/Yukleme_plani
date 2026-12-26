@@ -63,8 +63,7 @@ function ypsf_baslik_kartlari(array $record, ?array $ysg, bool $yaz = false, ?ar
     $k = static fn(string $a): string => trim((string)($record[$a] ?? ''));
     $s = static fn(string $a): string => trim((string)($y[$a] ?? ''));
     $tam = static fn(string $a): string => (int)($y[$a] ?? 0) > 0 ? (string)(int)$y[$a] : '';
-    $kur = (float)($y['dov_kuru'] ?? 0);
-    $doviz = $tam('dov_ref') === '' ? '' : '#' . $tam('dov_ref') . ($kur > 0 ? ' · ' . number_format($kur, 4, ',', '.') : '');
+    // v742: Döviz / Kur ve Bek.Ref SEBO araç yükleme ekranında yok; başlıkta gösterilmez (aynadaki değerleri durur).
     $not = $kilitli || $s('notlar') === '' ? $k('etiket') : $s('notlar');
     $tarih = $k('tarih') !== '' && strtotime($k('tarih')) ? date('d.m.Y', strtotime($k('tarih'))) : '';
     $faturali = (int)($y['ftr_ref'] ?? 0) > 0;
@@ -78,9 +77,7 @@ function ypsf_baslik_kartlari(array $record, ?array $ysg, bool $yaz = false, ?ar
             ['Parti No', $k('parti_no'), 'parti_no', false],
             ['Depo', $s('depo_ad'), 'depo', false],
             ['Şube', $s('sube_ad'), 'sube', false],
-            ['Döviz / Kur', $doviz, 'doviz', false],
             ['Fatura Ref', $tam('ftr_ref'), 'ftr_ref', false],
-            ['Bek.Ref', $tam('bek_ref'), 'bek_ref', false],
             ['Açıklama', $s('aciklama'), 'aciklama', false],
             ['Açıklama-2', $s('aciklama2'), 'aciklama2', false],
             ['Not', $not, 'notlar', true],
