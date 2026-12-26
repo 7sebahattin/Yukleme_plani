@@ -105,6 +105,22 @@ $sekD = array_column($sek, 'durum', 'adim');
 ok('v611 stok_ek_migrate (MariaDB, eski şema): hizli + idx_stk_hizli eklendi, md_id kaldırıldı, hata yok', ($sekD['stok_kartlar.hizli'] ?? '') === 'eklendi' && ($sekD['stok_kartlar.idx_stk_hizli'] ?? '') === 'eklendi'
     && ($sekD['stok_kartlar.md_id'] ?? '') === 'kaldirildi' && !in_array('hata', $sekD, true) && stok_ek_durum($pdo)['hazir'], json_encode($sek, JSON_UNESCAPED_UNICODE));
 
+// v728: Mal Kabul dağıtım seçimi — kolon varsayılanı 'kasa'; stok.php'nin grup neti (100 net; A 30 kasa / 1 palet, B 10 kasa / 3 palet)
+$pdo->exec("INSERT INTO kantar_fisleri (fis_no, firma_adi) VALUES ('KD-1', 'KD TEST')");
+$kdId = (int)$pdo->lastInsertId();
+ok("v728 kantar_fisleri.grup_dagitim varsayılanı 'kasa'", $pdo->query("SELECT grup_dagitim FROM kantar_fisleri WHERE id = $kdId")->fetchColumn() === 'kasa');
+$pdo->exec("DELETE FROM kantar_fisleri WHERE id = $kdId");
+$pdo->exec("CREATE TEMPORARY TABLE kd_fis (id INT, net_kg DECIMAL(10,2), kasa_dara DECIMAL(8,3), palet_dara DECIMAL(8,3), grup_dagitim VARCHAR(10))");
+$pdo->exec("CREATE TEMPORARY TABLE kd_grup (fis_id INT, grup_adi VARCHAR(20), kasa_adedi INT, palet_sayisi INT, kasa_dara_kg DECIMAL(8,3), palet_dara_kg DECIMAL(8,3))");
+$pdo->exec("INSERT INTO kd_grup VALUES (1, 'A', 30, 1, 0, 0), (1, 'B', 10, 3, 0, 0)");
+foreach ([['kasa', true, [75.0, 25.0]], ['palet', true, [25.0, 75.0]], ['palet', false, [75.0, 25.0]]] as [$kdS, $kdVar, $kdBek]) {
+    $pdo->exec('DELETE FROM kd_fis');
+    $pdo->exec("INSERT INTO kd_fis VALUES (1, 100, 0, 0, '$kdS')");
+    $kdNet = $pdo->query('SELECT ' . kantar_stok_grup_net_sql('kf', $kdVar) . ' AS n FROM kd_fis kf JOIN kd_grup kg ON kg.fis_id = kf.id
+        CROSS JOIN (SELECT 40 AS total_kasa, 4 AS total_palet) tot ORDER BY kg.grup_adi')->fetchAll(PDO::FETCH_COLUMN);
+    ok("v728 stok grup neti (MariaDB): seçim $kdS" . ($kdVar ? '' : ', kolon yok'), array_map('floatval', $kdNet) === $kdBek, json_encode($kdNet));
+}
+
 $pidx = cekirdek_perf_indeksler_durum($pdo);
 ok('B-29 tüm performans composite indeksleri MariaDB üzerinde hazır', $pidx['hazir'], json_encode($pidx));
 ok('Muhasebe & ERP Faz 1/5 şemaları hazır',

@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v727');
+    define('APP_SURUM', 'v728');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -2950,25 +2950,62 @@ function kantar_calc(array $fis): array {
     ];
 }
 
-function kantar_grup_dist(array $gruplar, float $brut, float $eff_kdu, float $eff_pdu): array {
-    $manual_sum  = 0.0;
-    $auto_weight = 0;
+/** Fişteki dağıtım seçimi: 'palet' ya da 'kasa'. Kolon yoksa / boşsa / tanınmazsa 'kasa' (eski fişler). */
+function kantar_dagitim(array $fis): string {
+    return ($fis['grup_dagitim'] ?? '') === 'palet' ? 'palet' : 'kasa';
+}
+
+/**
+ * Brütün GERÇEKTE neye göre bölündüğü: 'kasa' | 'palet' | '' (bölünecek grup ya da sayı yok).
+ * Seçilen sayı, brütü elle girilmemiş grupların hiçbirinde yoksa diğer sayıya düşülür — kilo sessizce kaybolmaz.
+ */
+function kantar_grup_birim(array $gruplar, string $dagitim = 'kasa'): string {
+    $top = ['kasa' => 0, 'palet' => 0];
+    foreach ($gruplar as $g) {
+        if ((float)($g['brut_kg'] ?? 0) > 0) continue;
+        $top['kasa']  += (int)$g['kasa_adedi'];
+        $top['palet'] += (int)$g['palet_sayisi'];
+    }
+    foreach ($dagitim === 'palet' ? ['palet', 'kasa'] : ['kasa', 'palet'] as $b) {
+        if ($top[$b] > 0) return $b;
+    }
+    return '';
+}
+
+/** Dağıtımın ekranda görünen kısa adı ("palete göre"); seçilen sayı yoksa nedenini de söyler. Bölünen grup yoksa ''. */
+function kantar_dagitim_etiket(array $gruplar, string $dagitim = 'kasa'): string {
+    $birim = kantar_grup_birim($gruplar, $dagitim);
+    if ($birim === '') return '';
+    return ($birim === 'palet' ? 'palete göre' : 'kasaya göre')
+         . ($birim !== $dagitim ? ($dagitim === 'palet' ? ' (palet sayısı yok)' : ' (kasa sayısı yok)') : '');
+}
+
+/**
+ * Grupların brüt / dara / net payı. Kayıt ekranındaki canlı hesap (assets/kantar-dagit.js) ile BİREBİR aynı kural — biri değişirse diğeri de değişir.
+ * Brütü elle girilen grup o kiloyu alır; kalan brüt diğerlerine $dagitim'e göre (kasa / palet sayısıyla) bölünür.
+ * Özel dara: kasa ya da palet darasından biri doluysa grubun İKİ darası da kendi değeridir (0 dahil); ikisi de boşsa genel dara.
+ */
+function kantar_grup_dist(array $gruplar, float $brut, float $eff_kdu, float $eff_pdu, string $dagitim = 'kasa'): array {
+    $birim      = kantar_grup_birim($gruplar, $dagitim);
+    $kolon      = $birim === 'palet' ? 'palet_sayisi' : 'kasa_adedi';
+    $manual_sum = 0.0;
+    $auto_say   = 0;
     foreach ($gruplar as $g) {
         $gb = (float)($g['brut_kg'] ?? 0);
-        if ($gb > 0) $manual_sum  += $gb;
-        else         $auto_weight += (int)$g['kasa_adedi'] + (int)$g['palet_sayisi'];
+        if ($gb > 0) $manual_sum += $gb;
+        else         $auto_say   += (int)$g[$kolon];
     }
-    $auto_pool = max(0.0, $brut - $manual_sum);
-    $per_unit  = $auto_weight > 0 ? $auto_pool / $auto_weight : 0.0;
+    $per_unit = $birim !== '' ? max(0.0, $brut - $manual_sum) / $auto_say : 0.0;
     $rows = [];
     foreach ($gruplar as $g) {
         $gp    = (int)$g['palet_sayisi'];
         $gk    = (int)$g['kasa_adedi'];
         $gb    = (float)($g['brut_kg'] ?? 0);
-        $gbrut = $gb > 0 ? $gb : (($gp + $gk) * $per_unit);
-        $gkd   = (float)($g['kasa_dara_kg']  ?? 0) ?: $eff_kdu;
-        $gpd   = (float)($g['palet_dara_kg'] ?? 0) ?: $eff_pdu;
-        $gdara = $gp * $gpd + $gk * $gkd;
+        $gbrut = $gb > 0 ? $gb : (int)$g[$kolon] * $per_unit;
+        $okd   = (float)($g['kasa_dara_kg']  ?? 0);
+        $opd   = (float)($g['palet_dara_kg'] ?? 0);
+        $ozel  = $okd > 0 || $opd > 0;
+        $gdara = $gp * ($ozel ? $opd : $eff_pdu) + $gk * ($ozel ? $okd : $eff_kdu);
         $gnet  = max(0.0, $gbrut - $gdara);
         $rows[] = [
             'firma'     => $g['grup_adi'] ?: '—',

@@ -9,6 +9,7 @@
 //   mustahsil   — müstahsil (Malzeme ve Depo; serbest ad)
 //   bahce       — bahçe (Malzeme ve Depo)
 //   urun_fiyati — ürün fiyatı (₺/kg; DECIMAL(12,2) NULL)
+//   grup_dagitim — Gruplandırma: brüt neye göre bölünür, 'kasa' (varsayılan; eski fişler) | 'palet' (v728; hesap: kantar_grup_dist)
 // Yalnız ekleyici: mevcut veriye dokunmaz, yabancı anahtar YOK.
 // =========================================================
 declare(strict_types=1);
@@ -22,7 +23,30 @@ function kantar_alanlari_kolonlar(): array
         'mustahsil'   => "ADD COLUMN `mustahsil` VARCHAR(150) NOT NULL DEFAULT ''",
         'bahce'       => "ADD COLUMN `bahce` VARCHAR(150) NOT NULL DEFAULT ''",
         'urun_fiyati' => "ADD COLUMN `urun_fiyati` DECIMAL(12,2) NULL DEFAULT NULL",
+        'grup_dagitim' => "ADD COLUMN `grup_dagitim` VARCHAR(10) NOT NULL DEFAULT 'kasa'",
     ];
+}
+
+/** Kolonu eksik alanların ekrandaki adları (formdaki "veritabanı güncellemesi gerekli" notu). @return list<string> */
+function kantar_alanlari_eksik_adlar(PDO $pdo): array
+{
+    $adlar = ['sofor' => 'Şoför', 'mal_sahibi' => 'Malın Sahibi', 'mustahsil' => 'Müstahsil', 'bahce' => 'Bahçe',
+              'urun_fiyati' => 'Ürün Fiyatı', 'grup_dagitim' => 'Kasaya / palete göre dağıtım seçimi'];
+    return array_values(array_intersect_key($adlar, array_filter(kantar_alanlari_durum($pdo), static fn($v) => !$v)));
+}
+
+/**
+ * stok.php SQL'i: bir grubun net kilosu (kantar_fisleri takma adı $f, kantar_gruplar = kg, toplamlar = tot).
+ * Fişte "palete göre" seçiliyse palet sayısıyla, aksi hâlde eskisi gibi kasa sayısıyla böler. $secim = grup_dagitim kolonu var mı.
+ */
+function kantar_stok_grup_net_sql(string $f, bool $secim): string
+{
+    $net = static fn(string $say, string $top): string => "GREATEST(0,
+            COALESCE($f.net_kg,0)*kg.$say/tot.$top
+            - COALESCE(NULLIF(kg.kasa_dara_kg,0),COALESCE($f.kasa_dara,0))*kg.kasa_adedi
+            - COALESCE(NULLIF(kg.palet_dara_kg,0),COALESCE($f.palet_dara,0))*kg.palet_sayisi)";
+    return 'CASE ' . ($secim ? "WHEN $f.grup_dagitim = 'palet' AND tot.total_palet > 0 THEN " . $net('palet_sayisi', 'total_palet') . ' ' : '')
+         . 'WHEN tot.total_kasa > 0 THEN ' . $net('kasa_adedi', 'total_kasa') . ' ELSE 0 END';
 }
 
 /** Mevcut kolon adları (istek başına bir kez okunur; migrasyon sonrası sıfırlanabilir). */
@@ -30,7 +54,11 @@ function kantar_alanlari_mevcut(PDO $pdo, bool $yenile = false): array
 {
     static $onbellek = null;
     if ($onbellek === null || $yenile) {
-        try { $onbellek = $pdo->query('SHOW COLUMNS FROM `kantar_fisleri`')->fetchAll(PDO::FETCH_COLUMN); }
+        try {
+            $onbellek = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'   // yalnız testler
+                ? array_column($pdo->query('PRAGMA table_info(`kantar_fisleri`)')->fetchAll(PDO::FETCH_ASSOC), 'name')
+                : $pdo->query('SHOW COLUMNS FROM `kantar_fisleri`')->fetchAll(PDO::FETCH_COLUMN);
+        }
         catch (PDOException $e) { $onbellek = []; }
     }
     return $onbellek;
@@ -74,6 +102,10 @@ function kantar_alanlari_yaz(PDO $pdo, int $fis_id, array $post): void
                 $v = is_numeric($s) ? round(max(0.0, (float)$s), 2) : null;
             }
             $set[] = "`$kolon` = ?"; $par[] = $v;
+            continue;
+        }
+        if ($kolon === 'grup_dagitim') {
+            $set[] = "`$kolon` = ?"; $par[] = kantar_dagitim($post);
             continue;
         }
         $v = trim((string)preg_replace('/\s+/u', ' ', (string)$post[$kolon]));

@@ -187,6 +187,25 @@ async function senaryo(browser, srv, vp, etiket, dokunmatik, sira) {
   ok(`[${etiket}] 13960.5 − 4960.25: canlı hesap brütü 9.000,25 kg`, (await p.textContent('#knhBrut')).trim() === '9.000,25 kg', await p.textContent('#knhBrut'));
   await p.fill('#tartim1', ''); await p.fill('#tartim2', '');
 
+  // 2c) v728: brüt kasaya / palete göre — seçince satırlar ve toplam hemen değişir; seçilen sayı yoksa altta söylenir
+  await p.fill('#tartim1', '4000'); await p.fill('#tartim2', '0');
+  await p.click('#grupToggleBtn'); await p.click('#addGrupBtn'); await bekle(80);
+  const G = n => '#grupFormList .grup-form-row:nth-child(' + n + ') ';
+  const brutler = () => p.evaluate(() => Array.from(document.querySelectorAll('#grupFormList .gc-brut')).map(e => e.textContent.trim()).join(' | '));
+  const not = () => p.evaluate(() => { const e = document.getElementById('grupSecimNot'); return e.hidden ? '' : e.textContent; });
+  for (const [n, kasa] of [[1, '300'], [2, '100']]) { await p.fill(G(n) + '.grup-kasa', kasa); await p.fill(G(n) + '.grup-palet', '2'); }
+  await bekle(80);
+  ok(`[${etiket}] yeni fiş kasaya göre: 300/100 kasa → 3.000 | 1.000`, (await brutler()) === '3.000 kg | 1.000 kg' && await p.isChecked('input[name="grup_dagitim"][value="kasa"]') && (await not()) === '', await brutler());
+  await p.locator('.grup-secim-opt', { hasText: 'Palete göre' }).click(); await bekle(80);
+  ok(`[${etiket}] "Palete göre" seçilince: 2/2 palet → 2.000 | 2.000`, (await brutler()) === '2.000 kg | 2.000 kg' && await p.isChecked('input[name="grup_dagitim"][value="palet"]'), await brutler());
+  await p.locator('.grup-secim').scrollIntoViewIfNeeded(); await shot(p, etiket + '_4_dagitim');
+  await p.fill(G(2) + '.grup-palet', '0'); await bekle(80);
+  ok(`[${etiket}] paleti 0 olan gruba brüt düşmediği söylenir`, (await brutler()) === '4.000 kg | 0 kg' && /^Palet sayısı 0 olan gruba brüt düşmez \(2\. grup\)\.$/.test(await not()), (await brutler()) + ' / ' + await not());
+  await p.fill(G(1) + '.grup-palet', ''); await bekle(80);
+  ok(`[${etiket}] hiç palet yoksa kasaya göre dağıtılır ve söylenir`, (await brutler()) === '3.000 kg | 1.000 kg' && (await not()) === 'Palet sayısı girilmediği için brüt kasaya göre dağıtılıyor.', (await brutler()) + ' / ' + await not());
+  const sec = await p.evaluate(() => Array.from(document.querySelectorAll('.grup-secim-opt')).map(e => { const r = e.getBoundingClientRect(); return { h: r.height, sag: r.right }; }));
+  ok(`[${etiket}] seçenekler dokunmaya uygun (≥40px) ve ekrana sığar`, sec.length === 2 && sec.every(r => r.h >= 39.5 && r.sag <= vp.width), JSON.stringify(sec));
+
   // 3) Düzen: yatay taşma yok; mobilde form girdileri 16px
   ok(`[${etiket}] yatay taşma yok (Mal Kabul penceresi açıkken)`, (await tasma(p)) <= 0 && await p.evaluate(() => !document.getElementById('mkWin').hidden), String(await tasma(p)));
   if (vp.width < 768) {

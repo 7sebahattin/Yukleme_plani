@@ -78,6 +78,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $fis[$k] = trim((string)($_POST[$k] ?? ''));
     }
 
+    if (isset($_POST['grup_dagitim'])) $fis['grup_dagitim'] = kantar_dagitim($_POST);   // gelmediyse (kolon yok) kayıtlı seçim kalır
+
     // Tarih yalnız gün olarak gelir; saat kayıtta korunur
     $fis['giris_tarih'] = kantar_tarih_birlestir($fis['giris_tarih'], $eski_tarih);
 
