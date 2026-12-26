@@ -374,11 +374,15 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         $topKz = 0.0;
         $topKzSay = 0;
         $topKurYok = 0;
+        $topFiyatYok = 0;
+        $topMalYok = 0;
+        $kzDurumEtiket = ['kur_yok' => 'kur yok', 'fiyat_yok' => 'fiyat yok', 'maliyet_yok' => 'maliyet yok'];
         $satirVeri = [];
         foreach ($liste as $r) {
             $kdvBilgi = im_taslak_kdv($pdo, $r, $kdvOnbellek);
             $tTop = im_taslak_toplam($r, null, $kdvBilgi['oran']);
             $karT = $tTop['kz'];
+            $kzDurum = (string)($tTop['kz_durum'] ?? ($karT === null ? 'kur_yok' : 'var'));
             $eksikMalSay = (int)($r['eksik_maliyet'] ?? 0);
             $dv = (string)$r['dov_kodu'];
             $duz = (int)($r['sebo_ref'] ?? 0) > 0;
@@ -403,12 +407,16 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             if ($karT !== null) {
                 $topKz += $karT;
                 $topKzSay++;
+            } elseif ($kzDurum === 'fiyat_yok') {
+                $topFiyatYok++;
+            } elseif ($kzDurum === 'maliyet_yok') {
+                $topMalYok++;
             } else {
                 $topKurYok++;
             }
             $ykMetin = trim((string)($r['yk_belge_no'] ?? ('ref ' . (int)$r['yukleme_ref'])) . ((string)($r['yk_plaka'] ?? '') !== '' ? ' · ' . (string)$r['yk_plaka'] : ''));
             $satirVeri[] = [
-                'r' => $r, 'tTop' => $tTop, 'karT' => $karT, 'eksikMalSay' => $eksikMalSay,
+                'r' => $r, 'tTop' => $tTop, 'karT' => $karT, 'kzDurum' => $kzDurum, 'eksikMalSay' => $eksikMalSay,
                 'dv' => $dv, 'durumMetin' => $durumMetin, 'durumRozet' => $durumRozet, 'ykMetin' => $ykMetin,
             ];
         }
@@ -423,7 +431,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             foreach ($satirVeri as $sv) {
                 $r = $sv['r'];
                 $dNot = $sv['durumMetin'];
-                if ($sv['karT'] === null) $dNot .= ' · kur yok';
+                if ($sv['karT'] === null) $dNot .= ' · ' . ($kzDurumEtiket[$sv['kzDurum']] ?? 'kur yok');
                 if ($sv['eksikMalSay'] > 0) $dNot .= ' · eksik fiyat';
                 $expSatir[] = [
                     (string)($r['tarih'] ?? ''),
@@ -481,19 +489,20 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             $eksikRozet = $sv['eksikMalSay'] > 0
                 ? ' <span class="sebo-rozet sebo-gecikmeli" title="' . $sv['eksikMalSay'] . ' maliyet kaleminin fiyatı girilmemiş">eksik fiyat</span>' : '';
             $tutarMetin = trim($para($r['tutar']) . ' ' . $sv['dv']);
-            $kzMetin = $sv['karT'] === null ? 'kur yok' : $para($sv['karT']);
+            $kzMetin = $sv['karT'] === null ? ($kzDurumEtiket[$sv['kzDurum']] ?? 'kur yok') : $para($sv['karT']);
             echo '<tr class="row-link" data-record-id="t' . $tid . '" data-href="' . h($u) . '"'
                 . ' data-net="' . h((string)(float)($r['net'] ?? 0)) . '"'
                 . ' data-mal="' . h((string)round((float)($r['maliyet_tutar'] ?? 0), 2)) . '"'
                 . ' data-kz="' . ($sv['karT'] === null ? '' : h((string)$sv['karT'])) . '"'
-                . ' data-kur-yok="' . ($sv['karT'] === null ? '1' : '0') . '">'
+                . ' data-kz-durum="' . h($sv['kzDurum']) . '"'
+                . ' data-kur-yok="' . ($sv['kzDurum'] === 'kur_yok' ? '1' : '0') . '">'
                 . '<td class="pf-cell" data-col="tarih" data-value="' . h($gun($r['tarih'])) . '">' . h($gun($r['tarih'])) . '</td>'
                 . '<td class="pf-cell" data-col="yukleme" data-value="' . h($sv['ykMetin'] . ' #' . $tid) . '"><a class="row-link-a" href="' . h($u) . '"><b>' . h($sv['ykMetin']) . '</b></a> <small class="im-taslak-no">#' . $tid . '</small></td>'
                 . '<td class="pf-cell" data-col="cari" data-value="' . h($cariMetin) . '">' . $kartAd($c, 'cari', $r['cari_ref']) . '</td>'
                 . '<td class="pf-cell pf-num" data-col="net" data-value="' . h((string)(float)($r['net'] ?? 0)) . '"><b>' . h($kg($r['net'])) . '</b></td>'
                 . '<td class="pf-cell pf-num" data-col="tutar" data-value="' . h($tutarMetin) . '">' . h($tutarMetin) . '</td>'
                 . '<td class="pf-cell pf-num" data-col="maliyet" data-value="' . h((string)round((float)($r['maliyet_tutar'] ?? 0), 2)) . '">' . h($para($r['maliyet_tutar'])) . '</td>'
-                . '<td class="pf-cell pf-num" data-col="kz" data-value="' . h($kzMetin) . '">' . $kz($sv['karT'], 'kur_yok') . $eksikRozet . '</td>'
+                . '<td class="pf-cell pf-num" data-col="kz" data-value="' . h($kzMetin) . '">' . $kz($sv['karT'], $sv['kzDurum']) . $eksikRozet . '</td>'
                 . '<td class="pf-cell" data-col="durum" data-value="' . h($sv['durumMetin']) . '">' . $sv['durumRozet'] . '</td>'
                 . '</tr>';
         }
@@ -506,6 +515,8 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             'maliyet' => $topMal,
             'kz' => $topKzSay > 0 ? $topKz : null,
             'kur_yok' => $topKurYok,
+            'fiyat_yok' => $topFiyatYok,
+            'maliyet_yok' => $topMalYok,
             'limit_ulasildi' => $limitUlasildi,
         ];
         $kartSinif = 'im-bottom-4';
@@ -513,8 +524,14 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             . '<div class="pf-kart"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">Fatura KG</em><em class="pf-k">KG</em></span><strong data-sum="net">' . h($kg($topNet)) . '</strong></div></div>'
             . '<div class="pf-kart"><i aria-hidden="true">₺</i><div><span><em class="pf-u">Maliyet (TL)</em><em class="pf-k">MALİYET</em></span><strong data-sum="maliyet">' . h($para($topMal)) . '</strong></div></div>'
             . '<div class="pf-kart"><i aria-hidden="true">±</i><div><span><em class="pf-u">K/Z (TL)</em><em class="pf-k">K/Z</em></span><strong data-sum="kz">' . ($topKzSay > 0 ? $kz($topKz, 'var') : '<span class="muted">—</span>') . '</strong></div></div>';
-        if ($topKurYok > 0) {
-            $altMetinHtml = '<span class="im-foot-not" id="imKzNot">Kuru girilmemiş ' . $topKurYok . ' taslak K/Z toplamına girmedi.</span>';
+        $disiParca = [];
+        if ($topKurYok > 0) $disiParca[] = 'kuru girilmemiş ' . $topKurYok;
+        if ($topFiyatYok > 0) $disiParca[] = 'satış fiyatı boş ' . $topFiyatYok;
+        if ($topMalYok > 0) $disiParca[] = 'maliyeti olmayan ' . $topMalYok;
+        if ($disiParca) {
+            $notMetin = implode(', ', $disiParca) . ' taslak K/Z toplamına girmedi.';
+            $notMetin = mb_strtoupper(mb_substr($notMetin, 0, 1, 'UTF-8'), 'UTF-8') . mb_substr($notMetin, 1, null, 'UTF-8');
+            $altMetinHtml = '<span class="im-foot-not" id="imKzNot">' . h($notMetin) . '</span>';
         } else {
             $altMetinHtml = '<span class="im-foot-not" id="imKzNot" hidden></span>';
         }
@@ -551,6 +568,8 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             : ($f['belge'] !== '' ? 'Belge No' : ($f['fatura'] !== '' ? 'Fatura No' : ''));
         if ($numaraEtiket !== '') {
             $uyarilar[] = h($numaraEtiket) . ' ile aranıyor, tarih aralığı uygulanmadı.';
+        } elseif ($f['ara'] !== '' && ctype_digit($f['ara'])) {
+            $uyarilar[] = 'Sayısal arama: Belge No / Fatura No tam eşleşmesinde tarih aralığı uygulanmadı.';
         }
 
         $qParam = static fn(array $ek = []): array => array_merge([

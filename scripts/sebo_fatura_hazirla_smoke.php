@@ -172,10 +172,11 @@ $mA6 = (int)$mx['A|6|6']['id'];
 $mC5 = (int)$mx['C|5|42']['id'];
 $mD60 = (int)$mx['D|-1|60']['id'];
 $mA5 = (int)$mx['A|5|5']['id'];
+$damga = static fn(): string => sfh_taslak_damga(sfh_taslak_getir($db, $tid));
 $post = ['islem' => 'kaydet', 'id' => (string)$tid, 'tarih' => $bugun, 'dov_kuru' => '36,8', 'aciklama' => 'ilk sevkiyat',
     'fire' => [$i1 => '100', $i2 => '0'], 'fiyat' => [$i1 => '1,1', $i2 => '1,25'], 'tutar' => [$i1 => '2.000,00', $i2 => ''], 'tutar_elle' => [$i1 => '1', $i2 => '0'],
     'mfiyat' => [$mC5 => '3'], 'mtutar' => [$mA6 => '6500'], 'mtutar_elle' => [$mA6 => '1'], 'mmiktar' => [$mD60 => '2', $mA5 => '999']];
-$r = $uc($post);
+$r = $uc($post + ['damga' => $damga()]);
 $t = sfh_taslak_getir($db, $tid);
 $mx = [];
 foreach ($t['maliyet'] as $m) $mx[$m['grubu'] . '|' . $m['urun_ref'] . '|' . $m['stok_ref']] = $m;
@@ -192,35 +193,78 @@ ok('audit: oluştur + güncelle kaydı', (int)$tek("SELECT COUNT(*) FROM audit_l
 $oncekiTutar = (float)$t['taslak']['tutar'];
 $sid = 'sfh' . getmypid();
 foreach (['fire' => [$i1 => '5000'], 'fiyat' => [$i2 => '-1'], 'dov_kuru' => '0', 'tarih' => '2026-02-30'] as $alan => $deger) {
-    $r = $uc(array_replace($post, [$alan => $deger]), ['sid' => $sid]);
+    $r = $uc(array_replace($post, [$alan => $deger]) + ['damga' => $damga()], ['sid' => $sid]);
     ok("doğrulama: geçersiz $alan reddedilir, hiçbir şey değişmez", ($r['flash']['type'] ?? '') === 'error' && (float)$tek('SELECT tutar FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === $oncekiTutar,
         (string)($r['flash']['msg'] ?? ''));
 }
 // A1.4: belirsiz yazım ("1.250") reddedilir, hiçbir şey yazılmaz; kayıtlı fiyatı 1.125 olan taslak dokunulmadan kaydedilebilir
-$rBel = $uc(array_replace($post, ['fiyat' => [$i1 => '1,1', $i2 => '1.250']]), ['sid' => $sid]);
+$rBel = $uc(array_replace($post, ['fiyat' => [$i1 => '1,1', $i2 => '1.250']]) + ['damga' => $damga()], ['sid' => $sid]);
 ok('A1.4 belirsiz sayı ("1.250"): reddedilir, hiçbir şey yazılmaz', ($rBel['flash']['type'] ?? '') === 'error'
     && str_contains((string)($rBel['flash']['msg'] ?? ''), 'iki türlü okunabilir')
     && str_contains((string)($rBel['flash']['msg'] ?? ''), '1250 ya da 1,25')
     && (float)$tek('SELECT tutar FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === $oncekiTutar, (string)($rBel['flash']['msg'] ?? ''));
 $db->prepare('UPDATE sebo_fatura_taslak_satirlari SET fiyat = 1.125 WHERE id = ?')->execute([$i2]);
 $postDokunmadan = array_replace($post, ['fiyat' => [$i1 => '1,1']]);   // $i2 gönderilmedi → DB yedek değeri 1.125 kullanılır
-$rDok = $uc($postDokunmadan);
+$rDok = $uc($postDokunmadan + ['damga' => $damga()]);
 ok('A1.4 kayıtlı fiyatı 1.125 olan taslak dokunulmadan kaydedilebilir (DB yedek değerine belirsiz denetimi çalışmaz)',
     ($rDok['flash']['type'] ?? '') === 'success' && abs((float)$tek('SELECT fiyat FROM sebo_fatura_taslak_satirlari WHERE id = ?', [$i2]) - 1.125) < 0.0001,
     json_encode($rDok['flash'], JSON_UNESCAPED_UNICODE));
 // $post ile eski değerlere geri döndür ki aşağıdaki testler aynı beklentiyle sürsün
-$uc($post);
-$r = $uc(array_replace($post, ['fire' => [$i1 => '5000', $i2 => '0']]), ['sid' => $sid]);
+$uc($post + ['damga' => $damga()]);
+
+// A3.1: Eşzamanlı düzenleme koruması (damga)
+$d1 = $damga();
+ok('A3.1 damga kararlı: aynı içerik aynı damgayı üretir', strlen($d1) === 32 && $d1 === $damga());
+$rBosDamga = $uc($post);   // damga hiç gönderilmedi
+ok('A3.1 damgasız kayıt reddedilir', ($rBosDamga['flash']['type'] ?? '') === 'error' && str_contains((string)($rBosDamga['flash']['msg'] ?? ''), 'değişti'));
+$rA = $uc(array_replace($post, ['aciklama' => 'BASKA KISI']) + ['damga' => $d1]);
+ok('A3.1 kullanıcı A güncel damgayla kaydeder', ($rA['flash']['type'] ?? '') === 'success' && $tek('SELECT aciklama FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'BASKA KISI');
+$sidCak = 'sfhcak' . getmypid();
+$rB = $uc(array_replace($post, ['aciklama' => 'BENIM NOTUM']) + ['damga' => $d1], ['sid' => $sidCak]);
+ok('A3.1 kullanıcı B eski damgayla reddedilir, DB değişmez', ($rB['flash']['type'] ?? '') === 'error'
+    && str_contains((string)($rB['flash']['msg'] ?? ''), 'değişti')
+    && $tek('SELECT aciklama FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'BASKA KISI', (string)($rB['flash']['msg'] ?? ''));
+$rCakSayfa = $sayfa(['get' => ['taslak' => (string)$tid], 'sid' => $sidCak]);
+ok('A3.1 çakışma sonrası form: yazılan korunur, "kayıtlı:" ipucu + "Son hâli yükle" + data-sfh-kirli="1" görünür',
+    str_contains($rCakSayfa['govde'], 'Taslak başka biri tarafından değiştirildi')
+    && str_contains($rCakSayfa['govde'], 'Son hâli yükle')
+    && str_contains($rCakSayfa['govde'], 'value="BENIM NOTUM"')
+    && str_contains($rCakSayfa['govde'], 'kayıtlı: BASKA KISI')
+    && str_contains($rCakSayfa['govde'], 'data-sfh-kirli="1"'));
+$rB2 = $uc(array_replace($post, ['aciklama' => 'ilk sevkiyat']) + ['damga' => $damga()]);
+ok('A3.1 ikinci Kaydet (yeni damgayla) bilerek üzerine yazar (K7)', ($rB2['flash']['type'] ?? '') === 'success' && $tek('SELECT aciklama FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'İLK SEVKİYAT');
+
+// A3.6: Açıklama 100 karakter sınırı (mevcut uzun açıklama dokunulmazsa korunur; değiştirilip >100 yazılırsa reddedilir)
+$uzunAciklama = str_repeat('A', 120);
+$db->prepare('UPDATE sebo_fatura_taslaklari SET aciklama = ? WHERE id = ?')->execute([$uzunAciklama, $tid]);
+$rUzunKoru = $uc(array_replace($post, ['aciklama' => $uzunAciklama]) + ['damga' => $damga()]);
+ok('A3.6 mevcut >100 karakter açıklama dokunulmadan kaydedilebilir, sessizce kesilmez', ($rUzunKoru['flash']['type'] ?? '') === 'success'
+    && $tek('SELECT aciklama FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === $uzunAciklama, (string)($rUzunKoru['flash']['msg'] ?? ''));
+$rUzunRed = $uc(array_replace($post, ['aciklama' => str_repeat('B', 105)]) + ['damga' => $damga()]);
+ok('A3.6 değiştirilip >100 karakter yazılan açıklama reddedilir', ($rUzunRed['flash']['type'] ?? '') === 'error'
+    && str_contains((string)($rUzunRed['flash']['msg'] ?? ''), 'en fazla 100 karakter')
+    && $tek('SELECT aciklama FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === $uzunAciklama, (string)($rUzunRed['flash']['msg'] ?? ''));
+$uc($post + ['damga' => $damga()]);
+
+$r = $uc(array_replace($post, ['fire' => [$i1 => '5000', $i2 => '0']]) + ['damga' => $damga()], ['sid' => $sid]);
 $r = $sayfa(['get' => ['taslak' => (string)$tid], 'sid' => $sid]);
 ok('doğrulama hatasından sonra form yazılanlarla bir kez yeniden dolar', str_contains($r['govde'], 'name="fire[' . $i1 . ']" data-sfh="fire" aria-label="Fire" value="5000"'), (string)$r['hata']);
 // Yükleme SEBO'da değişti: (6,8) satırına bir palet daha
 $ykd->execute([5084, 508, 4, 6, 8, 10, 104, 4, 100]);
 $db->exec("UPDATE sebo_yukleme_fisleri SET ozet_hash = 'h508b' WHERE sebo_ref = 508");
-$r = $uc($post);
+$r = $uc($post + ['damga' => $damga()]);
 ok('kaydet: kimlikler sabit kalır (ikinci kayıt aynı formla çalışır)', ($r['flash']['type'] ?? '') === 'success', (string)($r['flash']['msg'] ?? ''));
 ok('yükleme değişti algılanır', sfh_taslak_yukleme_durumu($db, sfh_taslak_getir($db, $tid)['taslak'])['degisti'] === true);
 $r = $sayfa(['get' => ['taslak' => (string)$tid]]);
-ok('editör: "Araç yüklemesi SEBO\'da değişti" uyarısı', str_contains($r['govde'], 'Araç yüklemesi SEBO\'da değişti'), (string)$r['hata']);
+ok('editör: "Araç yüklemesi SEBO\'da değişti" uyarısı + A3.3–A3.6 ekran elemanları',
+    str_contains($r['govde'], 'Araç yüklemesi SEBO\'da değişti')
+    && str_contains($r['govde'], 'id="imTaslakBar"')
+    && !str_contains($r['govde'], 'class="im-kaydet"')
+    && str_contains($r['govde'], 'araç yüklemesinden gelir')
+    && str_contains($r['govde'], 'Palet / Adet')
+    && str_contains($r['govde'], 'Brüt / Net KG')
+    && str_contains($r['govde'], 'im-kaynak-alt')
+    && str_contains($r['govde'], 'data-sfh-aciklama-sayac'), (string)$r['hata']);
 $r = $uc(['islem' => 'yenile', 'id' => (string)$tid]);
 $t = sfh_taslak_getir($db, $tid);
 $mx = [];
@@ -234,7 +278,7 @@ $r = $uc(['islem' => 'fiyat_oner', 'id' => (string)$tid]);
 $t = sfh_taslak_getir($db, $tid);
 $mx = [];
 foreach ($t['maliyet'] as $m) $mx[$m['grubu'] . '|' . $m['urun_ref'] . '|' . $m['stok_ref']] = $m;
-$r2 = $uc($post);
+$r2 = $uc($post + ['damga' => $damga()]);
 ok('yeniden hesaplamadan önce açılmış ESKİ form reddedilir (sessizce yok sayılmaz)', ($r2['flash']['type'] ?? '') === 'error' && str_contains((string)$r2['flash']['msg'], 'yeniden hesaplandı'), (string)($r2['flash']['msg'] ?? ''));
 ok('maliyet fiyatlarını yeniden öner: elle maliyet fiyatları öneriye döner; satış fiyatı + fire korunur', ($r['flash']['type'] ?? '') === 'success'
     && (float)$mx['A|6|6']['fiyat'] === 12.0 && $mx['A|6|6']['fiyat_kaynak'] === 'son' && (float)$mx['C|5|42']['fiyat'] === 0.0

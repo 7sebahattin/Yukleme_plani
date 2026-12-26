@@ -81,22 +81,30 @@
   function yaz(k, metin) {
     form.ownerDocument.querySelectorAll('[data-oz="' + k + '"]').forEach(function (el) { el.textContent = metin; });
   }
+  function yazHtml(k, html) {
+    form.ownerDocument.querySelectorAll('[data-oz="' + k + '"]').forEach(function (el) { el.innerHTML = html; });
+  }
 
   function toplamlar() {
     var kur = sayi(kurInput ? kurInput.value : '');
     var kurVar = kur != null && !isNaN(kur) && kur > 0;
-    var safiT = 0, netT = 0, fireT = 0, tutarT = 0, urunSafi = {};
+    var safiT = 0, netT = 0, fireT = 0, tutarT = 0, eksikSatis = 0, urunSafi = {};
     satirlar().forEach(function (tr) {
       var safi = parseFloat(tr.getAttribute('data-safi')) || 0;
       var net = satirNet(tr);
-      var t = sayi(q(tr, 'tutar').value);
+      var fEl = q(tr, 'fiyat'), tEl = q(tr, 'tutar');
+      var fBos = !fEl || fEl.value.trim() === '';
+      var tBos = !tEl || tEl.value.trim() === '';
+      if (fBos && tBos) eksikSatis++;
+      var t = tEl ? sayi(tEl.value) : null;
       safiT += safi; netT += net; fireT += safi - net;
       tutarT += t && !isNaN(t) ? t : 0;
       var u = tr.getAttribute('data-stok');
       urunSafi[u] = (urunSafi[u] || 0) + safi;
     });
+    var malListe = maliyetler();
     var grup = { A: 0, B: 0, C: 0, D: 0, E: 0 }, A = {}, B = {}, C = {};
-    maliyetler().forEach(function (tr) {
+    malListe.forEach(function (tr) {
       var g = tr.getAttribute('data-grup'), u = tr.getAttribute('data-urun');
       var t = sayi(q(tr, 'mtutar').value);
       t = t && !isNaN(t) ? t : 0;
@@ -121,16 +129,90 @@
     var kdvOran = parseFloat(form.getAttribute('data-kdv'));
     var kdv = kurVar && !isNaN(kdvOran) ? yuvarla(tutarT * kdvOran / 100, 2) : null;
     var satisTl = kurVar ? yuvarla(yuvarla(tutarT * kur, 2) + (kdv || 0), 2) : null;
-    var kar = satisTl == null ? null : yuvarla(satisTl - maliyet, 2);
-    yaz('net', kg(netT) + ' kg'); yaz('net2', kg(netT)); yaz('fire', kg(fireT)); yaz('fire2', kg(fireT));
+    var kzDurum = !kurVar ? 'kur_yok' : (eksikSatis > 0 ? 'fiyat_yok' : (malListe.length === 0 ? 'maliyet_yok' : 'var'));
+    var kar = kzDurum === 'var' ? yuvarla(satisTl - maliyet, 2) : null;
+    yaz('net', kg(netT)); yaz('net2', kg(netT)); yaz('fire', kg(fireT)); yaz('fire2', kg(fireT));
     yaz('tutar', para(tutarT) + (dovKodu ? ' ' + dovKodu : '')); yaz('tutar2', para(tutarT));
     yaz('kdv', kdv == null ? '—' : para(kdv));
     yaz('satis_tl', satisTl == null ? 'kur yok' : para(satisTl));
     yaz('maliyet', para(maliyet));
-    yaz('kar', kar == null ? '—' : para(kar) + (satisTl ? ' (%' + ondalik(yuvarla(kar / satisTl * 100, 2), 2) + ')' : ''));
+    if (kzDurum === 'kur_yok') {
+      yazHtml('kar', '<span class="sebo-rozet sebo-gecikmeli" title="Kur girilmemiş">kur yok</span>');
+    } else if (kzDurum === 'fiyat_yok') {
+      yazHtml('kar', '<span class="sebo-rozet sebo-gecikmeli" title="Satış fiyatı boş satır var">fiyat yok</span>');
+    } else if (kzDurum === 'maliyet_yok') {
+      yazHtml('kar', '<span class="sebo-rozet sebo-gecikmeli" title="Maliyeti girilmemiş">maliyet yok</span>');
+    } else {
+      yazHtml('kar', '<span class="' + (kar < 0 ? 'im-eksi' : 'im-arti') + '">' + para(kar) + '</span>');
+    }
     yaz('kg_maliyet', (safiT > 0 ? ondalik(yuvarla(maliyet / safiT, 4)) : '—') + ' TL');
     yaz('kg_satis_tl', (satisTl != null && netT > 0 ? ondalik(yuvarla(satisTl / netT, 4)) : '—') + ' TL');
     ['A', 'B', 'C', 'D', 'E'].forEach(function (g) { yaz('grup_' + g, para(grup[g])); });
+  }
+
+  // A3.2: Kaydedilmemiş değişiklik uyarısı
+  var degisti = form.getAttribute('data-sfh-kirli') === '1';
+  var kaydediliyor = false;
+  function durumGuncelle() {
+    form.ownerDocument.querySelectorAll('[data-sfh-durum]').forEach(function (el) {
+      el.hidden = !degisti;
+    });
+  }
+  function kirliIsaretle() {
+    if (!degisti) {
+      degisti = true;
+      durumGuncelle();
+    }
+  }
+  durumGuncelle();
+  window.addEventListener('beforeunload', function (e) {
+    if (!degisti || kaydediliyor) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+
+  // A3.6: Açıklama canlı karakter sayacı (100 karakter SEBO sınırı)
+  var aciklamaEl = form.querySelector('[data-sfh-aciklama]');
+  function aciklamaGuncelle() {
+    if (!aciklamaEl) return;
+    var sinir = parseInt(aciklamaEl.getAttribute('data-sfh-sinir') || '100', 10) || 100;
+    var len = Array.from(String(aciklamaEl.value || '')).length;
+    var sayac = form.querySelector('[data-sfh-aciklama-sayac]');
+    var uyari = form.querySelector('[data-sfh-aciklama-uyari]');
+    if (sayac) {
+      sayac.textContent = len + ' / ' + sinir;
+      sayac.classList.toggle('im-sayac-asim', len > sinir);
+    }
+    if (uyari) uyari.hidden = len <= sinir;
+  }
+  if (aciklamaEl) {
+    aciklamaEl.addEventListener('input', aciklamaGuncelle);
+    aciklamaGuncelle();
+  }
+
+  // A3.7: Telefonda (< 768px) eksik fiyatı olmayan maliyet grupları başlangıçta kapalı açılır
+  if (window.innerWidth < 768) {
+    form.querySelectorAll('details.sebo-fatura-grup').forEach(function (det) {
+      if (det.getAttribute('data-eksik-grup') !== '1') det.open = false;
+    });
+  }
+
+  // A3.3: F10 kaydet kısayolu + telefonda ekran klavyesi açılınca sabit şeridi gizle
+  var kaydetBtn = document.querySelector('[data-sfh-kaydet]');
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'F10' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (!kaydetBtn || kaydetBtn.disabled) return;
+    if (document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    if (typeof form.requestSubmit === 'function') form.requestSubmit();
+    else form.dispatchEvent(new Event('submit', { cancelable: true }));
+  });
+  var taslakBar = document.getElementById('imTaslakBar');
+  if (taslakBar && window.visualViewport) {
+    window.visualViewport.addEventListener('resize', function () {
+      var klavyeAcik = window.innerWidth < 768 && window.visualViewport.height < window.innerHeight - 120;
+      taslakBar.classList.toggle('im-klavye-acik', klavyeAcik);
+    });
   }
 
   // A1.5: Fiyatı bulunamayan maliyet satırına fiyat yazılınca işareti ve üst uyarıyı anında güncelle.
@@ -176,8 +258,14 @@
     if (mf && !mf.disabled) mf.focus();
   });
 
+  form.addEventListener('change', function (e) {
+    if (e.target && e.target.name) kirliIsaretle();
+  });
+
   form.addEventListener('input', function (e) {
-    var el = e.target, k = el.getAttribute && el.getAttribute('data-sfh');
+    var el = e.target;
+    if (el && el.name) kirliIsaretle();
+    var k = el.getAttribute && el.getAttribute('data-sfh');
     if (!k) return;
     var tr = el.closest('tr');
     if (tr && tr.hasAttribute('data-satir') && (k === 'fire' || k === 'fiyat' || k === 'tutar')) satirGuncelle(tr, k);
@@ -230,7 +318,10 @@
 
   var gonderOnayli = false;
   form.addEventListener('submit', function (e) {
-    if (gonderOnayli) return;
+    if (gonderOnayli) {
+      kaydediliyor = true;
+      return;
+    }
     var kutular = form.querySelectorAll('[data-sfh="kur"], [data-sfh="fire"], [data-sfh="fiyat"], [data-sfh="tutar"], [data-sfh="mmiktar"], [data-sfh="mfiyat"], [data-sfh="mtutar"]');
     var belirsizler = [];
     kutular.forEach(function (el) {
@@ -255,7 +346,10 @@
         belirsizler.push({ el: el, orig: ham, temiz: temiz, ad: alanEtiketi(el), binlik: binlik, ondalik: ondalik, secildi: false });
       }
     });
-    if (belirsizler.length === 0) return;
+    if (belirsizler.length === 0) {
+      kaydediliyor = true;
+      return;
+    }
     e.preventDefault();
 
     var d = dialogHazirla();
@@ -263,6 +357,7 @@
     liste.innerHTML = '';
 
     function vazgec() {
+      kaydediliyor = false;
       belirsizler.forEach(function (it) {
         if (it.secildi) {
           it.el.value = it.orig;
@@ -273,7 +368,7 @@
       if (belirsizler[0] && belirsizler[0].el) belirsizler[0].el.focus();
     }
 
-    belirsizler.forEach(function (it, idx) {
+    belirsizler.forEach(function (it) {
       var li = document.createElement('li');
       li.className = 'im-belirsiz-satir';
       var bilgi = document.createElement('div');
@@ -302,6 +397,7 @@
           var siradaki = belirsizler.findIndex(function (x) { return !x.secildi; });
           if (siradaki === -1) {
             gonderOnayli = true;
+            kaydediliyor = true;
             if (d.open) d.close();
             form.submit();
           } else {

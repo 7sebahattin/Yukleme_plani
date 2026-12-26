@@ -599,8 +599,13 @@
             setTxt('maliyet', fmtPara(veri.maliyet || 0));
             setHtml('kz', veri.kz === null || veri.kz === undefined ? '<span class="muted">—</span>' : kzHtml(veri.kz));
             if (kzNotEl) {
-                if ((veri.kur_yok || 0) > 0) {
-                    kzNotEl.textContent = 'Kuru girilmemiş ' + veri.kur_yok + ' taslak K/Z toplamına girmedi.';
+                const parca = [];
+                if ((veri.kur_yok || 0) > 0) parca.push('kuru girilmemiş ' + veri.kur_yok);
+                if ((veri.fiyat_yok || 0) > 0) parca.push('satış fiyatı boş ' + veri.fiyat_yok);
+                if ((veri.maliyet_yok || 0) > 0) parca.push('maliyeti olmayan ' + veri.maliyet_yok);
+                if (parca.length > 0) {
+                    const m = parca.join(', ') + ' taslak K/Z toplamına girmedi.';
+                    kzNotEl.textContent = m.charAt(0).toLocaleUpperCase('tr-TR') + m.slice(1);
                     kzNotEl.hidden = false;
                 } else {
                     kzNotEl.textContent = '';
@@ -664,18 +669,23 @@
             return { yukleme: satirlar.length, palet, safi };
         }
         if (SEKME === 'taslaklar') {
-            let net = 0, maliyet = 0, kz = 0, kzSay = 0, kur_yok = 0;
+            let net = 0, maliyet = 0, kz = 0, kzSay = 0, kur_yok = 0, fiyat_yok = 0, maliyet_yok = 0;
             satirlar.forEach(tr => {
                 net += parseFloat(tr.dataset.net || '0') || 0;
                 maliyet += parseFloat(tr.dataset.mal || '0') || 0;
-                if (tr.dataset.kurYok === '1' || tr.dataset.kz === '') {
-                    kur_yok++;
-                } else {
+                const d = tr.dataset.kzDurum || (tr.dataset.kurYok === '1' || tr.dataset.kz === '' ? 'kur_yok' : 'var');
+                if (d === 'var' && tr.dataset.kz !== '') {
                     kz += parseFloat(tr.dataset.kz || '0') || 0;
                     kzSay++;
+                } else if (d === 'fiyat_yok') {
+                    fiyat_yok++;
+                } else if (d === 'maliyet_yok') {
+                    maliyet_yok++;
+                } else {
+                    kur_yok++;
                 }
             });
-            return { taslak: satirlar.length, net, maliyet, kz: kzSay > 0 ? kz : null, kur_yok };
+            return { taslak: satirlar.length, net, maliyet, kz: kzSay > 0 ? kz : null, kur_yok, fiyat_yok, maliyet_yok };
         }
         // Faturalar: Aşama 1 üç grup kuralı (kur_yok / maliyetsiz / kz_dahil)
         let fatura = 0, net = 0, tl_tutar = 0;

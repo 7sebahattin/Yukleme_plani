@@ -21,6 +21,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/buyuk_harf.php';
+require_once __DIR__ . '/db_tx_helpers.php';
 
 const SFH_SAYFA = 'sebo_fatura_hazirla';
 const SFH_AUDIT = 'sebo_fatura_hazirla';
@@ -28,6 +29,23 @@ const SFH_AUDIT = 'sebo_fatura_hazirla';
 const SFH_GRUPLAR = ['A' => 'Ürün', 'B' => 'Ambalaj', 'C' => 'Palet', 'D' => 'Ortak maliyet', 'E' => 'Özel maliyet'];
 const SFH_KAYNAKLAR = ['sebo' => 'SEBO hesabı', 'son' => 'son fatura', 'elle' => 'elle', 'yok' => 'fiyat yok'];
 const SFH_SINIR = ['satir_azami' => 200, 'maliyet_azami' => 2000, 'sayi_azami' => 1.0e12];
+const SFH_ACIKLAMA_SINIR = 100;
+
+/** A3.1 (K7): Taslak kullanıcı açtıktan sonra başka bir pencerede değiştiyse fırlatılır. */
+final class SfhTaslakDegistiException extends RuntimeException
+{
+    public readonly array $guncel;
+    public readonly string $kim;
+    public readonly string $saat;
+
+    public function __construct(string $mesaj, array $guncel, string $kim = '', string $saat = '')
+    {
+        parent::__construct($mesaj);
+        $this->guncel = $guncel;
+        $this->kim = $kim;
+        $this->saat = $saat;
+    }
+}
 
 function sfh_can(): bool { return muhasebe_sayfa_can(SFH_SAYFA); }
 function sfh_islem_can(string $eylem): bool { return muhasebe_sayfa_islem_can(SFH_SAYFA, $eylem); }
@@ -236,8 +254,9 @@ function sfh_ozet(array $taslak, array $satirlar, array $maliyet): array
         'kg_maliyet' => $safi > 0 ? round($maliyetTop / $safi, 4) : null,
         'kg_satis_tl' => $satisTl !== null && $net > 0 ? round($satisTl / $net, 4) : null,
         'satir_maliyet' => $satirMal,
-        'eksik_satis' => count(array_filter($satirlar, static fn(array $s): bool => $s['fiyat'] === null)),
+        'eksik_satis' => count(array_filter($satirlar, static fn(array $s): bool => $s['fiyat'] === null && ($s['tutar'] ?? null) === null)),
         'eksik_maliyet' => count(array_filter($maliyet, static fn(array $m): bool => (string)($m['fiyat_kaynak'] ?? '') === 'yok')),
+        'maliyet_say' => count($maliyet),
     ];
 }
 
@@ -429,7 +448,9 @@ function sfh_taslak_liste(PDO $pdo, array $f = []): array
     }
     $where = $w ? ' WHERE ' . implode(' AND ', $w) : '';
     $st = $pdo->prepare("SELECT t.*, y.belge_no AS yk_belge_no, y.plaka AS yk_plaka, y.ozet_hash AS yk_hash, y.silindi AS yk_silindi, y.iptal AS yk_iptal, y.ftr_ref AS yk_ftr_ref,
-        (SELECT COUNT(*) FROM sebo_fatura_taslak_maliyetleri m WHERE m.taslak_id = t.id AND m.fiyat_kaynak = 'yok') AS eksik_maliyet
+        (SELECT COUNT(*) FROM sebo_fatura_taslak_maliyetleri m WHERE m.taslak_id = t.id AND m.fiyat_kaynak = 'yok') AS eksik_maliyet,
+        (SELECT COUNT(*) FROM sebo_fatura_taslak_maliyetleri m WHERE m.taslak_id = t.id) AS maliyet_say,
+        (SELECT COUNT(*) FROM sebo_fatura_taslak_satirlari s WHERE s.taslak_id = t.id AND s.fiyat IS NULL AND s.tutar IS NULL) AS eksik_satis
         FROM sebo_fatura_taslaklari t LEFT JOIN sebo_yukleme_fisleri y ON y.sebo_ref = t.yukleme_ref$where
         ORDER BY t.tarih DESC, t.id DESC LIMIT " . SFH_TASLAK_LIMIT);
     $st->execute($p);
@@ -588,7 +609,42 @@ function sfh_taslak_olustur(PDO $pdo, int $yuklemeRef, int $uid): int
 }
 
 /**
+ * A3.1: Taslağın içerik damgası (MySQL ve SQLite'ta birebir aynı özet; updated_at kullanılmaz).
+ * Kapsam: tarih, kur, açıklama, durum, yukleme_hash + satırların (id, fire, fiyat, tutar) + maliyetlerin (id, miktar, fiyat, tutar).
+ */
+function sfh_taslak_damga(array $t): string
+{
+    $b = $t['taslak'] ?? [];
+    $f4 = static fn(mixed $v): string => $v === null || $v === '' ? 'NULL' : sprintf('%.4F', round((float)$v, 4));
+    $f2 = static fn(mixed $v): string => $v === null || $v === '' ? 'NULL' : sprintf('%.2F', round((float)$v, 2));
+
+    $sat = [];
+    foreach ($t['satirlar'] ?? [] as $s) {
+        $sat[] = [(int)$s['id'], $f4($s['fire'] ?? 0), $f4($s['fiyat'] ?? null), $f2($s['tutar'] ?? null)];
+    }
+    usort($sat, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+
+    $mal = [];
+    foreach ($t['maliyet'] ?? [] as $m) {
+        $mal[] = [(int)$m['id'], $f4($m['miktar'] ?? 0), $f4($m['fiyat'] ?? 0), $f2($m['tutar'] ?? 0)];
+    }
+    usort($mal, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+
+    $ozet = [
+        'tarih'        => (string)($b['tarih'] ?? ''),
+        'dov_kuru'     => $f4($b['dov_kuru'] ?? null),
+        'aciklama'     => (string)($b['aciklama'] ?? ''),
+        'durum'        => (string)($b['durum'] ?? ''),
+        'yukleme_hash' => (string)($b['yukleme_hash'] ?? ''),
+        'satirlar'     => $sat,
+        'maliyet'      => $mal,
+    ];
+    return substr(hash('sha256', (string)json_encode($ozet, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)), 0, 32);
+}
+
+/**
  * Elle girilenleri doğrular (taslak + POST). Fiyat ya da tutar: `*_tutar_elle[id]` = 1 ise tutar esas alınır, fiyat = tutar ÷ miktar.
+ * A3.6: Açıklama en fazla 100 karakter; kayıtlı açıklama 100'den uzunsa değiştirilmeden kaydedilmesine izin verilir, değiştirilirse hata verir.
  * @return array{baslik:array<string,mixed>,satir:array<int,array{fire:float,fiyat:?float,tutar:?float}>,maliyet:array<int,array{miktar:?float,fiyat:float,tutar:float}>}
  */
 function sfh_girdi(array $taslak, array $p): array
@@ -598,7 +654,18 @@ function sfh_girdi(array $taslak, array $p): array
     if (array_key_exists('dov_kuru', $p)) sfh_belirsiz_denetle($p['dov_kuru'], 'Kur');
     $kur = sfh_sayi($p['dov_kuru'] ?? null, 'Kur');
     if ($kur !== null && $kur <= 0) throw new InvalidArgumentException('Kur sıfırdan büyük olmalı.');
-    $aciklama = tr_buyuk(mb_substr(trim((string)($p['aciklama'] ?? '')), 0, 160));
+    $hamAciklama = trim((string)($p['aciklama'] ?? ''));
+    $mevcutAciklama = (string)($taslak['taslak']['aciklama'] ?? '');
+    $aciklamaBuyuk = tr_buyuk($hamAciklama);
+    if ($hamAciklama === $mevcutAciklama || $aciklamaBuyuk === tr_buyuk(trim($mevcutAciklama))) {
+        // Kayıtlı açıklama 100'den uzun olsa bile değiştirilmediyse kesmeden aynen bırakılır.
+        $aciklama = $hamAciklama === $mevcutAciklama ? $mevcutAciklama : $aciklamaBuyuk;
+    } else {
+        if (mb_strlen($aciklamaBuyuk, 'UTF-8') > SFH_ACIKLAMA_SINIR) {
+            throw new InvalidArgumentException('Açıklama en fazla ' . SFH_ACIKLAMA_SINIR . ' karakter olabilir.');
+        }
+        $aciklama = $aciklamaBuyuk;
+    }
     $arr = static fn(string $k): array => is_array($p[$k] ?? null) ? $p[$k] : [];
     // Satır kimlikleri "yeniden hesapla"da değişir: başka sekmede açık kalmış eski form sessizce yok sayılmasın, reddedilsin.
     $sIdler = array_flip(array_map(static fn(array $s): int => (int)$s['id'], $taslak['satirlar']));
@@ -654,47 +721,90 @@ function sfh_girdi(array $taslak, array $p): array
     return ['baslik' => ['tarih' => $tarih, 'dov_kuru' => $kur, 'aciklama' => $aciklama], 'satir' => $sat, 'maliyet' => $mal];
 }
 
-/** Elle düzeltmeleri kaydeder (değişen fiyat → kaynak "elle"). */
-function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid): void
+/**
+ * Elle düzeltmeleri kaydeder (değişen fiyat → kaynak "elle").
+ * A3.1 (K7): $damga verilirse işlem (transaction) içinde taslak satırı kilitlenerek karşılaştırılır; uyuşmazsa SfhTaslakDegistiException.
+ */
+function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $damga = null): void
 {
-    $t = sfh_taslak_getir($pdo, $id);
-    if ($t === null) throw new InvalidArgumentException('Taslak bulunamadı.');
-    if ($t['taslak']['durum'] !== 'taslak') throw new InvalidArgumentException('Bu taslak düzenlenemez.');
-    $g = sfh_girdi($t, $post);
-    $degisen = 0;
-    $satirlar = [];
-    foreach ($t['satirlar'] as $s) {
-        $y = $g['satir'][(int)$s['id']];
-        $fiyatDegisti = ($s['fiyat'] === null) !== ($y['fiyat'] === null) || ($y['fiyat'] !== null && abs((float)$s['fiyat'] - $y['fiyat']) > 0.00005);
-        if ($fiyatDegisti || abs((float)$s['fire'] - $y['fire']) > 0.00005) $degisen++;
-        $satirlar[] = ['id' => (int)$s['id'], 'satir_no' => (int)$s['satir_no'], 'stok_ref' => (int)$s['stok_ref'], 'ambalaj_ref' => (int)$s['ambalaj_ref'], 'palet' => (float)$s['palet'],
-            'adet' => (float)$s['adet'], 'darali' => (float)$s['darali'], 'dara' => (float)$s['dara'], 'safi' => (float)$s['safi'],
-            'fire' => $y['fire'], 'net' => $y['net'], 'fiyat' => $y['fiyat'], 'tutar' => $y['tutar'],
-            'fiyat_kaynak' => $fiyatDegisti ? ($y['fiyat'] === null ? 'yok' : 'elle') : (string)$s['fiyat_kaynak']];
-    }
-    $maliyet = [];
-    foreach ($t['maliyet'] as $m) {
-        $y = $g['maliyet'][(int)$m['id']];
-        $fiyatDegisti = abs((float)$m['fiyat'] - $y['fiyat']) > 0.00005;
-        if ($fiyatDegisti || abs((float)$m['miktar'] - $y['miktar']) > 0.00005) $degisen++;
-        $maliyet[] = ['id' => (int)$m['id'], 'grubu' => $m['grubu'], 'sira' => (int)$m['sira'], 'tanim_ref' => (int)$m['tanim_ref'], 'stok_ref' => (int)$m['stok_ref'], 'urun_ref' => (int)$m['urun_ref'],
-            'ortak_ref' => $m['ortak_ref'] === null ? null : (int)$m['ortak_ref'], 'miktar_yeri' => $m['miktar_yeri'] === null ? null : (int)$m['miktar_yeri'],
-            'miktar' => $y['miktar'], 'fiyat' => $y['fiyat'], 'tutar' => $y['tutar'],
-            'hesaplanan_fiyat' => $m['hesaplanan_fiyat'] === null ? null : (float)$m['hesaplanan_fiyat'], 'fiyat_kaynak' => $fiyatDegisti ? 'elle' : (string)$m['fiyat_kaynak']];
-    }
-    $eskiB = array_intersect_key($t['taslak'], $g['baslik']);
-    $pdo->beginTransaction();
-    try {
+    [$eskiB, $yeniB, $degisen] = db_tx($pdo, static function (PDO $pdo) use ($id, $post, $uid, $damga): array {
+        $stB = $pdo->prepare('SELECT * FROM sebo_fatura_taslaklari WHERE id = ?' . db_for_update($pdo));
+        $stB->execute([$id]);
+        $b = $stB->fetch(PDO::FETCH_ASSOC);
+        if (!$b) throw new InvalidArgumentException('Taslak bulunamadı.');
+        if ($b['durum'] !== 'taslak') throw new InvalidArgumentException('Bu taslak düzenlenemez.');
+
+        $stS = $pdo->prepare('SELECT * FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ? ORDER BY satir_no, id');
+        $stS->execute([$id]);
+        $sRows = $stS->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($sRows as &$sr) $sr['fiyat'] = $sr['fiyat'] === null ? null : (float)$sr['fiyat'];
+        unset($sr);
+        $stM = $pdo->prepare('SELECT * FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ? ORDER BY grubu, sira, id');
+        $stM->execute([$id]);
+        $mRows = $stM->fetchAll(PDO::FETCH_ASSOC);
+        $t = ['taslak' => $b, 'satirlar' => $sRows, 'maliyet' => $mRows];
+
+        // Satır kimlikleri değişmişse ("yeniden hesapla") bugünkü ret mesajı önce çalışır.
+        $arr = static fn(string $k): array => is_array($post[$k] ?? null) ? $post[$k] : [];
+        $sIdler = array_flip(array_map(static fn(array $s): int => (int)$s['id'], $sRows));
+        $mIdler = array_flip(array_map(static fn(array $m): int => (int)$m['id'], $mRows));
+        foreach (['fire' => $sIdler, 'fiyat' => $sIdler, 'tutar' => $sIdler, 'tutar_elle' => $sIdler, 'mfiyat' => $mIdler, 'mtutar' => $mIdler, 'mmiktar' => $mIdler, 'mtutar_elle' => $mIdler] as $k => $gecerli) {
+            if (array_diff_key($arr($k), $gecerli)) {
+                throw new InvalidArgumentException('Taslak bu arada yeniden hesaplandı; sayfayı yenileyip değişiklikleri tekrar girin.');
+            }
+        }
+
+        if ($damga !== null) {
+            $guncelDamga = sfh_taslak_damga($t);
+            if ($damga === '' || !hash_equals($guncelDamga, $damga)) {
+                $kim = '';
+                $kimId = (int)($b['updated_by'] ?? $b['created_by'] ?? 0);
+                if ($kimId > 0) {
+                    try {
+                        $su = $pdo->prepare('SELECT display_name, username FROM users WHERE id = ?');
+                        $su->execute([$kimId]);
+                        $ur = $su->fetch(PDO::FETCH_ASSOC);
+                        if ($ur) $kim = trim((string)($ur['display_name'] ?? '')) !== '' ? trim((string)$ur['display_name']) : trim((string)($ur['username'] ?? ''));
+                    } catch (Throwable $e) { /* users tablosu olmayan testlerde boş geç */ }
+                }
+                $zamanHam = (string)($b['updated_at'] ?? $b['created_at'] ?? '');
+                $saat = $zamanHam !== '' && strtotime($zamanHam) !== false ? date('H:i', (int)strtotime($zamanHam)) : '';
+                $bilgi = trim($kim . ($kim !== '' && $saat !== '' ? ', ' : '') . $saat);
+                $mesaj = 'Bu taslak siz açtıktan sonra değişti' . ($bilgi !== '' ? " ($bilgi)" : '') . '. Yazdıklarınız duruyor. Yine de sizinkini kaydetmek için Kaydet\'e yeniden basın ya da son hâli yükleyin.';
+                throw new SfhTaslakDegistiException($mesaj, $t, $kim, $saat);
+            }
+        }
+
+        $g = sfh_girdi($t, $post);
+        $degisen = 0;
+        $satirlar = [];
+        foreach ($t['satirlar'] as $s) {
+            $y = $g['satir'][(int)$s['id']];
+            $fiyatDegisti = ($s['fiyat'] === null) !== ($y['fiyat'] === null) || ($y['fiyat'] !== null && abs((float)$s['fiyat'] - $y['fiyat']) > 0.00005);
+            if ($fiyatDegisti || abs((float)$s['fire'] - $y['fire']) > 0.00005) $degisen++;
+            $satirlar[] = ['id' => (int)$s['id'], 'satir_no' => (int)$s['satir_no'], 'stok_ref' => (int)$s['stok_ref'], 'ambalaj_ref' => (int)$s['ambalaj_ref'], 'palet' => (float)$s['palet'],
+                'adet' => (float)$s['adet'], 'darali' => (float)$s['darali'], 'dara' => (float)$s['dara'], 'safi' => (float)$s['safi'],
+                'fire' => $y['fire'], 'net' => $y['net'], 'fiyat' => $y['fiyat'], 'tutar' => $y['tutar'],
+                'fiyat_kaynak' => $fiyatDegisti ? ($y['fiyat'] === null ? 'yok' : 'elle') : (string)$s['fiyat_kaynak']];
+        }
+        $maliyet = [];
+        foreach ($t['maliyet'] as $m) {
+            $y = $g['maliyet'][(int)$m['id']];
+            $fiyatDegisti = abs((float)$m['fiyat'] - $y['fiyat']) > 0.00005;
+            if ($fiyatDegisti || abs((float)$m['miktar'] - $y['miktar']) > 0.00005) $degisen++;
+            $maliyet[] = ['id' => (int)$m['id'], 'grubu' => $m['grubu'], 'sira' => (int)$m['sira'], 'tanim_ref' => (int)$m['tanim_ref'], 'stok_ref' => (int)$m['stok_ref'], 'urun_ref' => (int)$m['urun_ref'],
+                'ortak_ref' => $m['ortak_ref'] === null ? null : (int)$m['ortak_ref'], 'miktar_yeri' => $m['miktar_yeri'] === null ? null : (int)$m['miktar_yeri'],
+                'miktar' => $y['miktar'], 'fiyat' => $y['fiyat'], 'tutar' => $y['tutar'],
+                'hesaplanan_fiyat' => $m['hesaplanan_fiyat'] === null ? null : (float)$m['hesaplanan_fiyat'], 'fiyat_kaynak' => $fiyatDegisti ? 'elle' : (string)$m['fiyat_kaynak']];
+        }
+        $eskiB = array_intersect_key($t['taslak'], $g['baslik']);
         $st = $pdo->prepare("UPDATE sebo_fatura_taslaklari SET tarih = ?, dov_kuru = ?, aciklama = ?, updated_at = ?, updated_by = ? WHERE id = ? AND durum = 'taslak'");
         $st->execute([$g['baslik']['tarih'], $g['baslik']['dov_kuru'], $g['baslik']['aciklama'], date('Y-m-d H:i:s'), $uid ?: null, $id]);
         if ($st->rowCount() !== 1) throw new InvalidArgumentException('Taslak bu arada değişti; sayfayı yenileyin.');
         sfh_guncelle_icerik($pdo, $id, $satirlar, $maliyet);
-        $pdo->commit();
-    } catch (Throwable $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        throw $e;
-    }
-    if (function_exists('audit_log_event')) audit_log_event('update', SFH_AUDIT, $id, $eskiB, $g['baslik'] + ['degisen_satir' => $degisen]);
+        return [$eskiB, $g['baslik'], $degisen];
+    });
+    if (function_exists('audit_log_event')) audit_log_event('update', SFH_AUDIT, $id, $eskiB, $yeniB + ['degisen_satir' => $degisen]);
 }
 
 /**
