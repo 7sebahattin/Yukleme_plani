@@ -80,7 +80,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // v693: seçilen palet fişleri (en az bir)
     $_yy_fisler = array_values(array_unique(array_filter(array_map('intval', is_array($_POST['palet_fisleri'] ?? null) ? $_POST['palet_fisleri'] : []), static fn(int $x): bool => $x > 0)));
-    if (!$_yy_fisler) $errors[] = 'En az bir palet fişi seçilmelidir (Palet Fişinden Yükle).';
+    // v748: palet fişsiz palet de olur (SEBO: fason işlenen kabak, kapya biber gibi ürünler); en az bir palet şart
+    $_yy_raw = array_values(array_filter(is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : [], 'is_array'));
+    if (!$_yy_fisler && !$_yy_raw) $errors[] = YY_PALETSIZ_HATA;
     if (count($_yy_fisler) > YY_SECIM_AZAMI) $errors[] = 'Bir yüklemeye en çok ' . YY_SECIM_AZAMI . ' palet fişi bağlanabilir.';
     $_yy_red = yy_uygun_olmayanlar(db(), $_yy_fisler, 0);
     if ($_yy_red) $errors[] = 'Şu palet fişleri yüklemeye alınamaz (başka yüklemede, kilitli ya da iptal): ' . implode(', ', array_slice($_yy_red, 0, 20)) . (count($_yy_red) > 20 ? '…' : '') . '.';
@@ -95,6 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_yu->execute([$_yy_fisler[0]]);
         $record['urun'] = normalize_urun((string)($_yu->fetchColumn() ?: ''));
     }
+    if ($record['urun'] === '' && !$_yy_fisler && $_yy_raw) $record['urun'] = normalize_urun(trim((string)($_yy_raw[0]['urun_cinsi'] ?? '')));
 
     if ($record['tarih'] === '') $errors[] = 'Tarih zorunludur.';
     if ($record['firma'] === '') $errors[] = 'Firma zorunludur.';
@@ -239,7 +242,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             yy_baslik_ac($pdo, $rec_id, (int)($auth_user['id'] ?? 0) ?: null);
             $_yy_sonuc = yy_esitle($pdo, $rec_id, $_yy_fisler, (int)($auth_user['id'] ?? 0) ?: null);
             if ($_yy_sonuc['hata']) throw new RuntimeException(implode(' ', $_yy_sonuc['hata']));
-            $_sf_kayitlar = ypsf_yaz($pdo, $_sf_satirlar);
+            $_sf_kayitlar = ypsf_yaz($pdo, $_sf_satirlar, $rec_id);
             if ($_yn_acik) sebo_yn_gonder($pdo, $rec_id, (int)($auth_user['id'] ?? 0));   // v708: SEBO'ya da yazılır (eksik eşleme varsa fiş de açılmaz)
 
             $st_p = $pdo->prepare(
@@ -312,7 +315,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             audit_log_event('create', 'records', $rec_id, null, ['firma' => $record['firma'], 'tarih' => $record['tarih'], 'urun' => $record['urun'],
                 'yerel_yukleme' => 1, 'palet_fisi_eklenen' => $_yy_sonuc['eklenen'],
                 'sebo_palet_guncellenen' => count(array_filter($_sf_satirlar, static fn($x) => !empty($x['degisti'])))]);
-            set_flash('success', 'Araç yükleme fişi oluşturuldu (#' . $rec_id . '), ' . count($_yy_sonuc['eklenen']) . ' palet fişi yüklemeye alındı.' . ($_yn_acik ? ' SEBO\'ya yazılıyor.' : '')
+            set_flash('success', 'Araç yükleme fişi oluşturuldu (#' . $rec_id . ')' . ($_yy_sonuc['eklenen'] ? ', ' . count($_yy_sonuc['eklenen']) . ' palet fişi yüklemeye alındı' : '')
+                . (($_fz = count(array_filter($_sf_satirlar, static fn($x) => !empty($x['yeni'])))) ? ', ' . $_fz . ' palet fişsiz palet eklendi' : '') . '.' . ($_yn_acik ? ' SEBO\'ya yazılıyor.' : '')
                 . (!$has_gidecek_ulke ? ' ⚠️ "Gideceği Ülke" kaydedilemedi — veritabanında "gidecek_ulke" kolonu eksik ve otomatik eklenemedi. migrate.php sayfasından elle ekleyin.' : ''));
             header('Location: record_view.php?id=' . $rec_id);
             exit;
@@ -324,7 +328,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Hata durumunda formu girilen değerlerle tekrar çiz (geçerli seçili fişlerin paletleri + gönderilen düzenlemeler)
-    $pallets = ypsf_gonderileni_uygula(ypsf_paletler_kayitlardan(db(), array_values(array_diff($_yy_fisler, $_yy_red))), is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : []);
+    $pallets = ypsf_yerel_form_paletleri(db(), 0, array_values(array_diff($_yy_fisler, $_yy_red)), is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : []);
 }
 
 $form_action  = 'record_create.php';

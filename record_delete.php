@@ -95,7 +95,9 @@ render_header('Kaydı Sil');
 <div class="page-head"><h1>Kaydı Sil</h1></div>
 <div class="card">
     <?php if (yy_baslik_mi(db(), $id)): ?>
-    <p class="warn">Bu araç yükleme fişi kalıcı olarak silinecek. İçindeki <strong><?= count(yy_palet_kayitlari(db(), $id)) ?></strong> palet fişi silinmez, yeniden yüklenebilir hâle gelir.</p>
+    <p class="warn">Bu araç yükleme fişi kalıcı olarak silinecek. İçindeki <strong><?= count(yy_palet_kayitlari(db(), $id)) ?></strong> palet fişi silinmez, yeniden yüklenebilir hâle gelir.<?php
+        $_fz_say = db()->prepare('SELECT COUNT(*) FROM loading_pallets WHERE loading_record_id = ?'); $_fz_say->execute([$id]); $_fz_say = (int)$_fz_say->fetchColumn();
+        if ($_fz_say > 0): /* v748: palet fişsiz paletler yüklemenin kendisindedir, yüklemeyle silinir */ ?> Yüklemedeki <strong><?= $_fz_say ?></strong> palet fişsiz palet yüklemeyle birlikte silinir.<?php endif; ?></p>
     <?php else: ?>
     <p class="warn">Aşağıdaki kayıt ve <strong><?= (int)$tot['palet_count'] ?></strong> palet satırı kalıcı olarak silinecek. Bu işlem geri alınamaz.</p>
     <?php endif; ?>

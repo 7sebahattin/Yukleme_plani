@@ -3601,6 +3601,7 @@ a.bn-tile.bn-tile-link:focus-visible { outline: 2px solid var(--depot-accent, va
 }
 .toplu-tablo input.tp-cell { min-width: 80px; }
 .toplu-tablo select.tp-cell { min-width: 120px; }
+.toplu-tablo input.tp-ara { min-width: 150px; width: 100%; }   /* v748: yazarak seçilen hücre (Ürün, Kasa Cinsi, Palet Tipi) */
 .tp-num { text-align: right; white-space: nowrap; font-size: .82rem; color: var(--muted); padding-right: 8px; }
 /* Sayısal sütun başlıkları da sağa dayalı olsun (th kuralı text-align:left eziyordu) */
 .toplu-tablo th.tp-num { text-align: right; padding-right: 8px; }
@@ -8784,3 +8785,19 @@ html[data-theme="dark"] .bkh-tablo .bkh-eksik { color: #fbbf24; }
     .pfs-tablo thead tr.pfs-suz-satir th[data-label]:not(.pfs-sec-th)::before { content: attr(data-label); display: block; font-size: .7rem; color: var(--muted); }
     .pfs-tablo thead tr.pfs-suz-satir th.pfs-sec-th { grid-column: 1 / -1; text-align: right; }
 }
+
+/* v748: araç yükleme — Genel Bilgiler + Nakliye Bilgileri tek kartta yan yana iki alan.
+   Nakliye yarısı hafif tonlu bir iç alan, araları çizgi; telefonda alt alta. (card-body overflow:hidden → taşan kenar boşluğu yok) */
+.ikili-kart .card-body.ikili { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.ikili-kart .ikili-yari { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ikili-kart .ikili-nakliye { background: var(--surface-2); border-color: var(--border-strong); }
+.ikili-kart .ikili-baslik { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: .9rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+@media (min-width: 1024px) {
+    .ikili-kart .card-body.ikili { grid-template-columns: 1fr 1fr; }
+    .ikili-kart .ikili-yari .grid, .ikili-kart .ikili-yari .grid-nakliye { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-width: 1500px) {
+    .ikili-kart .ikili-yari .grid, .ikili-kart .ikili-yari .grid-nakliye { grid-template-columns: repeat(3, 1fr); }
+}
+/* v748: araç yüklemede palet fişsiz palet etiketi (SEBO'da palet fişine bağlı olmayan satır) */
+.pc-fissiz { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: .72rem; font-weight: 600; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--muted); vertical-align: middle; }

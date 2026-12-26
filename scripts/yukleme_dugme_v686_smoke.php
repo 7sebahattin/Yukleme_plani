@@ -210,8 +210,8 @@ ok('v691 kaydet: eski kasa tanımlı (kartsız) satırda dara yeniden hesaplanac
 ok('v691 kaydet hatası: form gönderilen değerlerle yeniden dolar (DB değeriyle değil)', (int)($_pe2['kasa_adeti'] ?? 0) === 51 && abs((float)($_pe2['brut_kg'] ?? 0) - 901) < 0.001, json_encode($_pe2));
 $db->prepare('UPDATE loading_pallets SET kasa_stok_id = ?, kasa_cinsi_id = NULL WHERE id = ?')->execute([$kasa, (int)$_y2['id']]);
 $_js = (string)file_get_contents($ROOT . '/assets/app.js');
-ok('v691 app.js: SEBO formunda yeni palet yolları kapalı (pencere, boş liste, alt düğme, Toplu boş satır, yapıştırma, Enter)', str_contains($_js, "if (SEBO_FORM && idx === -1) return;") && str_contains($_js, "if (SEBO_FORM) return;\n        const addBottom")
-    && str_contains($_js, "} else if (!SEBO_FORM) {\n                addRow(refData(), -1);") && str_contains($_js, 'if (!tr && SEBO_FORM) return;') && str_contains($_js, "if (SEBO_FORM) return;   // v691: SEBO kaydına yeni satır eklenmez"));
+ok('v691 app.js: SEBO formunda yeni palet yolları kapalı (pencere, boş liste, alt düğme, Toplu boş satır, yapıştırma, Enter) · v748: araç yüklemede (palet fişsiz) açık', str_contains($_js, "if (SEBO_FORM && !YEREL_YUKLEME && idx === -1) return;") && str_contains($_js, "if (SEBO_FORM && !YEREL_YUKLEME) return;\n        const addBottom")
+    && str_contains($_js, "} else if (!SEBO_FORM || YEREL_YUKLEME) {\n                addRow(refData(), -1);") && str_contains($_js, 'if (!tr && SEBO_FORM && !YEREL_YUKLEME) return;') && str_contains($_js, "if (SEBO_FORM && !YEREL_YUKLEME) return;   // v691: SEBO kaydına yeni satır eklenmez"));
 // palet fişi kaydı (yüklemeye girmemiş tek SEBO palet fişi; yüklenmiş olan SEBO kilidiyle kapalıdır) — aynı form; tarih/firma/parti/ürün kilitli
 $_p3 = $db->query("SELECT * FROM loading_pallets WHERE loading_record_id = " . (int)$r3)->fetch();
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'get' => ['id' => (string)$r3], 'perms' => $_yt]);
@@ -227,11 +227,11 @@ echo "\n=== 7c. v701: başlık SEBO'ya yazılır (Kaydet) ===\n";
 $_yo = array_merge($_yt, ['muhasebe.sebo_yukleme_fisleri.read']);   // görür, düzeltemez
 $_yz = array_merge($_yo, ['ui.sebo.duzelt']);
 $_ac = static fn(array $perms, array $ek = []): string => (string)cari_t_istek($ek + ['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'get' => ['id' => (string)$h], 'perms' => $perms, 'admin' => false])['govde'];
-ok('anahtar kapalı: kutular salt okunur, nedeni yazar', !str_contains($_ac($_yz), 'data-sebo-yaz') && str_contains($_ac($_yz), 'yazma kapalı'));
+ok('anahtar kapalı: kutular salt okunur (v748: üstte SEBO uyarı kutusu yok)', !str_contains($_ac($_yz), 'data-sebo-yaz') && !str_contains($_ac($_yz), 'yazma kapalı'));
 sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'DENEME.FDB', 'duzeltme_acik' => '1'], 1);
-ok('kullanıcı eşlemesi yok: salt okunur, nereden eşleneceğini söyler', !str_contains($_ac($_yz), 'data-sebo-yaz') && str_contains($_ac($_yz), 'SEBO Eşleme › Kullanıcı'));
+ok('kullanıcı eşlemesi yok: salt okunur (v748: uyarı kutusu yok)', !str_contains($_ac($_yz), 'data-sebo-yaz') && !str_contains($_ac($_yz), 'SEBO Eşleme › Kullanıcı'));
 $db->exec("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES ('kullanici', 'SEBOKUL1', 'users', 1, 1)");
-ok('izni olmayan rol: salt okunur', !str_contains($_ac($_yo), 'data-sebo-yaz') && str_contains($_ac($_yo), 'yetkiniz yok'));
+ok('izni olmayan rol: salt okunur', !str_contains($_ac($_yo), 'data-sebo-yaz'));
 $gv = $_ac($_yz);
 $_kutular = preg_match_all('/name="sebo_yeni\[([a-z0-9_]+)\]"/', $gv, $_m) ? $_m[1] : [];
 ok('izinli rol: 11 alan yazılabilir; faturalı yüklemede firma kilitli; Belge No / Şube / Fatura Ref salt okunur', count($_kutular) === 11 && !in_array('cari_ref', $_kutular, true)
