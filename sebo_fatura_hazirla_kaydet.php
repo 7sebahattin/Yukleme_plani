@@ -101,7 +101,7 @@ try {
     }
 } catch (SfhTaslakDegistiException $e) {
     app_session_start();
-    $koru = array_merge(['tarih', 'dov_kuru', 'aciklama', 'fire', 'fiyat', 'tutar', 'tutar_elle', 'mfiyat', 'mtutar', 'mmiktar', 'mtutar_elle'], array_keys(SFH_EK_ALANLAR));
+    $koru = array_merge(['tarih', 'dov_kuru', 'aciklama', 'fire', 'fiyat', 'tutar', 'tutar_elle', 'mfiyat', 'mtutar', 'mmiktar', 'mtutar_elle'], array_keys(SFH_EK_ALANLAR + SFH_EK2_ALANLAR));
     $_SESSION['sfh_girdi'] = [
         'id'      => $id,
         'degisti' => true,
@@ -118,7 +118,7 @@ try {
     if ($islem === 'kaydet') {
         // Doğrulama hatasında yazılanlar kaybolmasın: form bir kez bu girdiyle yeniden doldurulur.
         app_session_start();
-        $koru = array_merge(['tarih', 'dov_kuru', 'aciklama', 'fire', 'fiyat', 'tutar', 'tutar_elle', 'mfiyat', 'mtutar', 'mmiktar', 'mtutar_elle'], array_keys(SFH_EK_ALANLAR));
+        $koru = array_merge(['tarih', 'dov_kuru', 'aciklama', 'fire', 'fiyat', 'tutar', 'tutar_elle', 'mfiyat', 'mtutar', 'mmiktar', 'mtutar_elle'], array_keys(SFH_EK_ALANLAR + SFH_EK2_ALANLAR));
         $_SESSION['sfh_girdi'] = ['id' => $id, 'g' => array_intersect_key($_POST, array_flip($koru))];
     }
     $git('error', $e->getMessage(), $hedef);

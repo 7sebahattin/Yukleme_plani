@@ -11,6 +11,7 @@ if (PHP_SAPI !== 'cli') exit(1);
 require_once __DIR__ . '/_cari_test_lib.php';
 require_once $ROOT . '/config/sebo_kopru_core.php';
 require_once $ROOT . '/config/ihracat_maliyet_core.php';
+require_once $ROOT . '/config/ihracat_maliyet_ekran.php';
 
 putenv('SEBO_KOPRU_ANAHTAR');
 putenv('HKS_CRED_KEY=test-ana-anahtar-0123456789abcdef');
@@ -47,15 +48,23 @@ $mal = [['grubu' => 'A', 'urun_ref' => 5, 'tutar' => 15000], ['grubu' => 'A', 'u
     ['grubu' => 'B', 'urun_ref' => 5, 'tanim_ref' => 8, 'tutar' => 200], ['grubu' => 'C', 'urun_ref' => 5, 'tutar' => 30], ['grubu' => 'C', 'urun_ref' => 6, 'tutar' => 10],
     ['grubu' => 'D', 'urun_ref' => -1, 'tutar' => 4000], ['grubu' => 'E', 'urun_ref' => 5, 'tutar' => 999]];
 $d = im_satir_dagilim(['dov_kodu' => 'USD', 'dov_kuru' => 40], $sat, $mal);
-ok('dağılım satır 1: A 15000÷1500 = 10 · B 450÷1000 · C 30÷1000 · D 4000÷2000 → 12,48 kg/TL; maliyet 12.480; K/Z 44.000 − 12.480',
-    $yakin($d[1]['A'], 10) && $yakin($d[1]['B'], 0.45) && $yakin($d[1]['C'], 0.03) && $yakin($d[1]['D'], 2) && $yakin($d[1]['fiyat'], 12.48)
-    && $d[1]['maliyet'] === 12480.0 && $d[1]['tutar_tl'] === 44000.0 && $d[1]['kz'] === 31520.0, json_encode($d[1]));
-ok('dağılım satır 2: B ambalajına göre (200÷500); fiyat 12,46; K/Z 17.770', $yakin($d[2]['B'], 0.4) && $yakin($d[2]['C'], 0.06) && $yakin($d[2]['fiyat'], 12.46) && $d[2]['kz'] === 17770.0, json_encode($d[2]));
-ok('dağılım satır 3: reçetesiz ambalaj B = 0; A 3000÷500; fiyat 8,02; K/Z 11.990; E satıra dağılmaz', $d[3]['B'] === 0.0 && $yakin($d[3]['A'], 6) && $yakin($d[3]['fiyat'], 8.02)
+ok('dağılım satır 1: A 15000÷1500 = 10 · B 450÷1000 · C 30÷1000 · D 4000÷2000 · E 999÷1500 → 13,146 kg/TL; maliyet 13.146; K/Z 44.000 − 13.146',
+    $yakin($d[1]['A'], 10) && $yakin($d[1]['B'], 0.45) && $yakin($d[1]['C'], 0.03) && $yakin($d[1]['D'], 2) && $yakin($d[1]['E'], 0.666) && $yakin($d[1]['fiyat'], 13.146)
+    && $d[1]['maliyet'] === 13146.0 && $d[1]['tutar_tl'] === 44000.0 && $d[1]['kz'] === 30854.0, json_encode($d[1]));
+ok('dağılım satır 2: B ambalajına göre (200÷500); fiyat 13,126; K/Z 17.437', $yakin($d[2]['B'], 0.4) && $yakin($d[2]['C'], 0.06) && $yakin($d[2]['fiyat'], 13.126) && $d[2]['kz'] === 17437.0, json_encode($d[2]));
+ok('dağılım satır 3: reçetesiz ambalaj B = 0; A 3000÷500; fiyat 8,02; K/Z 11.990; E kendi ürününe yazılır', $d[3]['B'] === 0.0 && $yakin($d[3]['A'], 6) && $yakin($d[3]['fiyat'], 8.02)
     && $d[3]['kz'] === 11990.0, json_encode($d[3]));
-ok('SEBO kuralı: C ürünün TÜMÜ ÷ satır safi (aynı ürünün iki ambalaj satırına da yazılır)', $yakin($d[1]['C'], 30 / 1000) && $yakin($d[2]['C'], 30 / 500));
+ok('palet bağı bilinmiyorsa C ürünün TÜMÜ ÷ satır safi (aynı ürünün iki ambalaj satırına da yazılır)', $yakin($d[1]['C'], 30 / 1000) && $yakin($d[2]['C'], 30 / 500));
+$satP = $sat;
+$satP[0]['palet_tanimlari'] = [2]; $satP[1]['palet_tanimlari'] = [3]; $satP[2]['palet_tanimlari'] = [];
+$malP = [['grubu' => 'C', 'urun_ref' => 5, 'tanim_ref' => 2, 'tutar' => 30], ['grubu' => 'C', 'urun_ref' => 5, 'tanim_ref' => 3, 'tutar' => 50], ['grubu' => 'C', 'urun_ref' => 6, 'tanim_ref' => 2, 'tutar' => 10]];
+$dp = im_satir_dagilim(['dov_kodu' => 'TL', 'dov_kuru' => 1], $satP, $malP);
+ok('SEBO kuralı: satırın palet tanımları biliniyorsa C yalnız o tanımlardan (PALET_REFLERI)', $yakin($dp[1]['C'], 30 / 1000) && $yakin($dp[2]['C'], 50 / 500) && $dp[3]['C'] === 0.0, json_encode($dp));
+$satE = [['id' => 1, 'stok_ref' => 5, 'ambalaj_ref' => 7, 'palet_tanimlari' => [2]], ['id' => 2, 'stok_ref' => 5, 'ambalaj_ref' => 7, 'palet_tanimlari' => null], ['id' => 3, 'stok_ref' => 5, 'ambalaj_ref' => 7, 'palet_tanimlari' => [9]]];
+$eg = im_satir_eksik_gruplar($satE, [['grubu' => 'C', 'urun_ref' => 5, 'tanim_ref' => 2, 'fiyat_kaynak' => 'yok'], ['grubu' => 'E', 'urun_ref' => 5, 'tanim_ref' => 1, 'fiyat_kaynak' => 'yok']]);
+ok('fiyatsız kalem işareti aynı kuralı izler: C palet tanımına, E ürüne', array_values($eg) === [['c', 'e'], ['c', 'e'], ['e']], json_encode($eg));
 $dk = im_satir_dagilim(['dov_kodu' => 'USD', 'dov_kuru' => null], $sat, $mal);
-ok('dağılım: kur yoksa satır TL tutarı ve K/Z boş, maliyet yine hesaplanır', $dk[1]['tutar_tl'] === null && $dk[1]['kz'] === null && $dk[1]['maliyet'] === 12480.0);
+ok('dağılım: kur yoksa satır TL tutarı ve K/Z boş, maliyet yine hesaplanır', $dk[1]['tutar_tl'] === null && $dk[1]['kz'] === null && $dk[1]['maliyet'] === 13146.0);
 
 echo "\n=== 2. Şema + ayna verisi ===\n";
 $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
@@ -208,40 +217,39 @@ ok('A1.2 yetki: maliyet yetkisi olmayan K/Z açıklama satırını görmez, yaln
     && str_contains($rNoMal['govde'], 'Kuru girilmemiş 2 döviz faturası'));
 $rBelgeA1 = $sayfa(['get' => ['belge' => '805']]);
 ok('A1.7: Belge No ile aramada tarih aralığı uygulanmadı uyarısı görünür', str_contains($rBelgeA1['govde'], 'Belge No ile aranıyor, tarih aralığı uygulanmadı.'));
-// A1.3: KDV'nin üç kaynağı ('fatura'=%20, 'son'=%10, 'yok'=%0) + liste ile editör K/Z eşitliği + A1.5 eksik fiyat
+// KDV oranı SEBO gibi: taslağa yazılan > düzeltilen faturanınki > 0 (carinin son faturasından tahmin edilmez) + liste ile editör K/Z eşitliği + A1.5 eksik fiyat
 $db->exec('UPDATE sebo_ihracat_faturalari SET kdv_orani = 20, kdv_tutari = 320 WHERE sebo_ref = 800');
 $db->exec('UPDATE sebo_ihracat_faturalari SET kdv_orani = 10, kdv_tutari = 2000 WHERE sebo_ref = 807');
-$onb = [];
-$kFatura = im_taslak_kdv($db, ['sebo_ref' => 800, 'cari_ref' => 90], $onb);
-$kSon = im_taslak_kdv($db, ['sebo_ref' => 0, 'cari_ref' => 90], $onb);
-$kYok = im_taslak_kdv($db, ['sebo_ref' => 0, 'cari_ref' => 99999], $onb);
-ok('A1.3 KDV üç kaynak: fatura (%20), son (%10), yok (%0); sfy_kdv_orani() ile aynı ve önbellekli',
-    $kFatura === ['oran' => 20.0, 'kaynak' => 'fatura'] && $kSon === ['oran' => 10.0, 'kaynak' => 'son'] && $kYok === ['oran' => 0.0, 'kaynak' => 'yok']
-    && (int)$kFatura['oran'] === sfy_kdv_orani($db, ['sebo_ref' => 800, 'cari_ref' => 90])
-    && (int)$kSon['oran'] === sfy_kdv_orani($db, ['sebo_ref' => 0, 'cari_ref' => 90])
-    && (int)$kYok['oran'] === sfy_kdv_orani($db, ['sebo_ref' => 0, 'cari_ref' => 99999])
-    && isset($onb[90], $onb[99999]), json_encode([$kFatura, $kSon, $kYok]));
+$kFatura = im_taslak_kdv($db, ['sebo_ref' => 800, 'cari_ref' => 90]);
+$kYeni = im_taslak_kdv($db, ['sebo_ref' => 0, 'cari_ref' => 90]);
+$kYazili = im_taslak_kdv($db, ['sebo_ref' => 800, 'cari_ref' => 90, 'kdv_orani' => 1]);
+ok('KDV: düzeltmede faturanınki (%20), yeni taslakta %0, yazılan (%1) hepsinden önce; gönderim aynı oranı kullanır',
+    $kFatura === ['oran' => 20.0, 'kaynak' => 'yazili'] && $kYeni === ['oran' => 0.0, 'kaynak' => 'yok'] && $kYazili === ['oran' => 1.0, 'kaynak' => 'yazili']
+    && sfy_kdv_orani($db, ['sebo_ref' => 800, 'cari_ref' => 90]) === 20 && sfy_kdv_orani($db, ['sebo_ref' => 0, 'cari_ref' => 90]) === 0
+    && sfy_kdv_orani($db, ['sebo_ref' => 800, 'cari_ref' => 90, 'kdv_orani' => 1]) === 1, json_encode([$kFatura, $kYeni, $kYazili]));
 // Taslak $tid (fatura 800 düzeltmesi: tutar 1600, kur 40, KDV %20 → 320, TL 64.320 − maliyet 14.600 = 49.720,00)
 // Eksik maliyet fiyatı satırı işareti (A1.5): 1 maliyet kalemini 'yok' yapıp editör ve listede doğrula
+$db->exec('UPDATE sebo_fatura_taslak_ek2 SET kdv_orani = 20 WHERE taslak_id = ' . $tid);   // düzeltme %0 iken açılmıştı
 $ilkMalId = (int)$tek('SELECT id FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ? ORDER BY id LIMIT 1', [$tid]);
 $db->prepare("UPDATE sebo_fatura_taslak_maliyetleri SET fiyat_kaynak = 'yok' WHERE id = ?")->execute([$ilkMalId]);
 $rTasList = $sayfa(['get' => ['sekme' => 'taslaklar']]);
 $rTasDet = $sayfa(['get' => ['taslak' => (string)$tid]]);
 ok('A1.3+A1.5: taslak listesi ile taslak içi K/Z aynı (49.720,00), eski dipnotlar kalktı, eksik fiyat rozeti ve satır işareti var',
     str_contains($rTasList['govde'], '49.720,00') && str_contains($rTasDet['govde'], '49.720,00')
-    && str_contains($rTasDet['govde'], 'data-kdv="20"') && str_contains($rTasDet['govde'], '>KDV %20<')
+    && str_contains($rTasDet['govde'], 'data-kdv="20"') && (bool)preg_match('~name="kdv_orani" data-sfh="kdv" value="20"~', $rTasDet['govde'])
     && !str_contains($rTasList['govde'], "KDV'siz gösterilir") && !str_contains($rTasDet['govde'], 'fatura kesilince belli olur')
     && str_contains($rTasList['govde'], '>eksik fiyat<')
     && str_contains($rTasDet['govde'], 'im-eksik-satir') && str_contains($rTasDet['govde'], '<tr id="im-maliyet-' . $ilkMalId . '" class="im-eksik-satir"')
     && str_contains($rTasDet['govde'], '⚠ 1 maliyet kaleminin fiyatı girilmemiş.') && str_contains($rTasDet['govde'], '<span data-sfh-eksik-say>1 fiyat eksik</span>'));
-// Yeni taslakta KDV yazıları: 'son' (%10 tahmini) ve 'yok' (%0 daha önce fatura yok)
+// Yeni taslakta KDV % kutusu 0 ile açılır
 $db->prepare('UPDATE sebo_fatura_taslaklari SET sebo_ref = NULL WHERE id = ?')->execute([$tid]);
+$db->exec('UPDATE sebo_fatura_taslak_ek2 SET kdv_orani = 0 WHERE taslak_id = ' . $tid);
+$ek2Yedek = $db->query('SELECT * FROM sebo_fatura_taslak_ek2 WHERE taslak_id = ' . $tid)->fetch(PDO::FETCH_ASSOC);
+$db->exec('DELETE FROM sebo_fatura_taslak_ek2 WHERE taslak_id = ' . $tid);
 $rTasSon = $sayfa(['get' => ['taslak' => (string)$tid]]);
-$db->prepare('UPDATE sebo_fatura_taslaklari SET cari_ref = 99999 WHERE id = ?')->execute([$tid]);
-$rTasYok = $sayfa(['get' => ['taslak' => (string)$tid]]);
-ok('A1.3 yeni taslak KDV etiketleri: son faturadan (tahmini) ve fatura yok',
-    str_contains($rTasSon['govde'], 'KDV %10 (tahmini, son faturadan)') && str_contains($rTasSon['govde'], 'data-kdv="10"')
-    && str_contains($rTasYok['govde'], 'KDV %0 (bu cariye daha önce fatura yok)') && str_contains($rTasYok['govde'], 'data-kdv="0"'));
+ok('yeni taslakta KDV % kutusu 0 ile açılır (son faturadan tahmin yok)', str_contains($rTasSon['govde'], 'data-kdv="0"')
+    && (bool)preg_match('~name="kdv_orani" data-sfh="kdv" value="0"~', $rTasSon['govde']) && !str_contains($rTasSon['govde'], 'tahmini'));
+if ($ek2Yedek) $db->prepare('INSERT INTO sebo_fatura_taslak_ek2 (' . implode(',', array_keys($ek2Yedek)) . ') VALUES (' . implode(',', array_fill(0, count($ek2Yedek), '?')) . ')')->execute(array_values($ek2Yedek));
 $db->prepare('UPDATE sebo_fatura_taslaklari SET sebo_ref = 800, cari_ref = 90 WHERE id = ?')->execute([$tid]);
 $db->prepare("UPDATE sebo_fatura_taslak_maliyetleri SET fiyat_kaynak = 'sebo' WHERE id = ?")->execute([$ilkMalId]);
 $db->exec('UPDATE sebo_ihracat_faturalari SET kdv_orani = 0, kdv_tutari = 0 WHERE sebo_ref = 800');

@@ -487,8 +487,8 @@ Bu kuralla kapanan kararlar: KDV oranı 0 ile başlar ve elle değişir. Fiyatı
 | 1 | Ekle (F2) → "Yükleme seç" penceresi: faturası kesilmemiş araç yüklemesi seçilir, fatura dolu açılır; Yüklemeler sekmesi aynı sütunlarla | yok | **v739** |
 | 2 | Tek fatura ekranı: yeni ve kayıtlı fatura aynı düzende (sıkı başlık, düzenlenir satırlar, A–E dağılımı, satır K/Z, miktarlar, partiler, toplam) | yok | **v740** |
 | 3 | Pencereli yapı: fatura listenin üstünde, Maliyetler faturanın üstünde açılır; Maliyet Tablosu SEBO'daki gibi (kalemler, hesaplanan maliyet, grup toplamları, toplam) | yok | **v741** |
-| 4 | KDV oranı ve gönderim şekli düzenlenir; bir faturaya birden çok yükleme | var, ayrı "GO veriyorum" | bekliyor |
-| 5 | Masraf, Net Tutar, Notlar, Şehir / Ülke (köprü + veritabanı) | var, ayrı "GO veriyorum" | bekliyor |
+| 4 | Eksik SEBO alanları: KDV %, Gönderim şekli, Masraf, Net tutar, Notlar, Şehir / Ülke; satır maliyeti SEBO kuralıyla (köprü 1.30.0) | iki yeni tablo, ayrı "GO veriyorum" | **v743** |
+| 5 | Bir faturaya birden çok araç yüklemesi | var, ayrı "GO veriyorum" | bekliyor |
 
 SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı kalır. Bölüm 2'deki değişmez kurallar bu aşamalarda da geçerlidir.
 
@@ -524,3 +524,16 @@ SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı k
 - "Fiyatları karşılaştır" Hesaplanan ve Fark sütunlarını açar, yalnız farklı ve boş kalemleri bırakır. Excel kayıtlı değerleri indirir (dışa aktarma yetkisi; kesilmiş faturada maliyet yetkisi de gerekir).
 - Telefonda pencere tam ekrandır, fiyatı boş kalemler üstte gelir.
 - Test: `ihracat_maliyet_smoke.php`, `sebo_fatura_hazirla_smoke.php`, `ihracat_maliyet_taslak_smoke.js`, `ihracat_maliyet_pencere_smoke.js`, `sebo_fatura_smoke.php`.
+
+### 9.4 Aşama 4 (v743) nasıl çalışır
+
+- **Köprü 1.30.0** SEBO'dan şunları da okur: faturanın `NET_TUTAR`, `MASRAF_TUTAR`, `NOTLAR` alanları, satırın `PALET_REFLERI` bağları, carinin şehri ve ülkesi. SEBO sürümünde kolon yoksa alan atlanır, okuma durmaz.
+- **İki yeni tablo**, yalnız migrate.php › "SEBO Köprüsü" kartı: `sebo_fatura_ek` (SEBO'dan okunan ek alanlar) ve `sebo_fatura_taslak_ek2` (taslakta yazılan KDV %, gönderim şekli, masraf, notlar). Var olan tablolara dokunulmaz. Tablolar kurulmadan sayfa çalışır; ek alanlar kesilmiş faturada boş görünür, taslakta saklanmaz.
+- **Hesaplar (SEBO):** Net KG = Safi − Fire · Tutar = Net KG × Fiyat · KDV = Tutar × oran ÷ 100 (kurla çarpılmaz) · Net tutar = Tutar − Masraf · Tutar (TL) = Tutar × Kur + KDV · K/Z = Tutar (TL) − Maliyet. Masraf Tutar (TL)'ye ve K/Z'ye girmez.
+- **KDV %** yeni taslakta 0'dan başlar, elle yazılır; düzeltme taslağında faturanın oranı gelir. Carinin son faturasından oran alınmaz (v740'a kadarki varsayılan kalktı). SEBO'ya gönderilen oran ekranda görünen orandır.
+- **Satır maliyeti (kg):** tek yer `sfh_satir_kg()`. A ürünün safisine, B satırın safisine, D bütün satırların safisine bölünür. C yalnız satırın palet tanımlarından sayılır (kesilmiş faturada `PALET_REFLERI`, taslakta yüklemenin paletleri; bağ bilinmiyorsa eskisi gibi ürünün bütün C'si). E ürünün safisine bölünür. Ekran, taslak ve SEBO'ya gönderim aynı sayıyı kullanır.
+- **Notlar** üst çubuktaki düğmeyle pencere olarak açılır; not varsa düğme işaretlidir. Taslakta formun parçasıdır, F10 onu da kaydeder.
+- Liste: Masraf ve Net tutar sütunları (ekran + Excel). Yükleme seç: İşlem, İ. Zamanı ve Bİ Ref sütunları.
+- Canlıya alındıktan sonra: migrate.php › SEBO Köprüsü, köprü paketi 1.30.0, bir kez "Tam yeniden oku".
+- Doğrulanamayan: SEBO programının Masraf'ı K/Z'ye katıp katmadığı ekran görüntüsünden anlaşılmıyor; TLTutar kuralı 468 faturada masrafsız tuttuğu için katılmadı.
+- Test: `ihracat_maliyet_smoke.php`, `ihracat_maliyet_taslak_ek_smoke.php` (8. bölüm), `sebo_fatura_smoke.php`, `sebo_mysql_sorgu_smoke.php`, `ihracat_maliyet_taslak_smoke.js`.

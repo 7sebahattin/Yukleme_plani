@@ -31,6 +31,9 @@ function im_yukleme_kolonlar(): array
         'nakliyeci' => ['Nakliyeci',     false, 150, 'metin',   false],
         'sube'      => ['Şube',          false, 92,  'metin',   false],
         'kullanici' => ['Kullanıcı',     false, 96,  'metin',   false],
+        'islem_tur' => ['İşlem',         false, 84,  'metin',   false],
+        'islem_zam' => ['İ. Zamanı',     false, 118, 'metin',   false],
+        'bek_ref'   => ['Bİ Ref',        true,  60,  'tamsayi', false],
     ];
 }
 
@@ -51,6 +54,9 @@ function im_yukleme_hucre(string $kolon, array $r, array $c): string|float|int|n
         'plaka'     => implode(' / ', array_filter([trim((string)$r['plaka']), trim((string)$r['dorse'])], static fn(string $s): bool => $s !== '')),
         'kullanici' => trim((string)$r['user_name']),
         'sebo_ref'  => (int)$r['sebo_ref'],
+        'bek_ref'   => (int)($r['bek_ref'] ?? 0) > 0 ? (int)$r['bek_ref'] : null,
+        'islem_tur' => trim((string)($r['user_act'] ?? '')),
+        'islem_zam' => ($iz = strtotime((string)($r['user_time'] ?? ''))) ? date('d.m.Y H:i', $iz) : '',
         'palet', 'adet', 'darali', 'dara', 'safi' => $r[$kolon] === null || $r[$kolon] === '' ? null : (float)$r[$kolon],
         default     => trim((string)($r[$kolon] ?? '')),
     };
@@ -67,7 +73,7 @@ function im_yukleme_sec_satirlar(array $liste, array $c, callable $gun, callable
         $o .= '<tr class="imys-satir" data-ref="' . $ref . '"' . ($tid > 0 ? ' data-taslak="' . h(im_url(['taslak' => $tid])) . '"' : '') . '>';
         foreach ($kolonlar as $k => [$ad, $sayi]) {
             $v = im_yukleme_hucre($k, $r, $c);
-            $metin = $k === 'tarih' ? $gun($v) : ($sayi && $k !== 'sebo_ref' ? $kg($v) : (string)$v);
+            $metin = $k === 'tarih' ? $gun($v) : ($sayi && $k !== 'sebo_ref' && $k !== 'bek_ref' ? $kg($v) : (string)$v);
             $ek = $k === 'cari' && $tid > 0 ? ' <span class="imys-yarim">yarım kaldı</span>' : '';
             $o .= '<td data-col="' . $k . '"' . ($sayi ? ' class="pf-num"' : '') . '>' . h($metin) . $ek . '</td>';
         }

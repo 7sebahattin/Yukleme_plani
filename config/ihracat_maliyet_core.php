@@ -50,6 +50,29 @@ function im_gonderim_metin(mixed $v): string
     return $v === null || $v === '' ? '' : ((int)$v === 0 ? 'Yok' : (string)(int)$v);
 }
 
+/** Gönderim şekli kutusunun seçenekleri: 0 = "Yok", ötekiler SEBO faturalarında kullanılan değerler. @return array<int,string> */
+function im_gonderim_secenekleri(PDO $pdo, ?int $secili = null): array
+{
+    $v = array_map('intval', $pdo->query('SELECT DISTINCT gonderim_sekli FROM sebo_ihracat_faturalari WHERE gonderim_sekli IS NOT NULL')->fetchAll(PDO::FETCH_COLUMN));
+    $v[] = 0;
+    if ($secili !== null) $v[] = $secili;
+    $v = array_unique($v);
+    sort($v);
+    $o = [];
+    foreach ($v as $x) $o[$x] = im_gonderim_metin($x);
+    return $o;
+}
+
+/** Carinin şehri ve ülkesi (köprü 1.30.0 kart ekinden); gelmediyse boş. */
+function im_cari_sehir_ulke(PDO $pdo, mixed $cariRef): string
+{
+    if ((int)$cariRef <= 0) return '';
+    $st = $pdo->prepare("SELECT ek FROM sebo_kartlar WHERE tur = 'cari' AND sebo_anahtar = ?");
+    $st->execute([(string)(int)$cariRef]);
+    $ek = json_decode((string)$st->fetchColumn(), true) ?: [];
+    return implode(' / ', array_filter([trim((string)($ek['sehir'] ?? '')), trim((string)($ek['ulke'] ?? ''))], static fn(string $s): bool => $s !== ''));
+}
+
 /** Faturanın maliyeti yok mu? ("Maliyeti yok" süzgeciyle aynı tanım: maliyet_tutar NULL ya da 0.) */
 function im_maliyet_yok(array $b): bool
 {
@@ -75,45 +98,25 @@ function im_kz(array $b): ?float
 /**
  * Satır maliyet dağılımı (kg başına TL) + satır maliyeti + satır K/Z. SEBO faturası ya da taslak satırlarıyla çalışır.
  * Satır anahtarı: taslakta `id`, SEBO faturasında `sebo_ref`, yoksa `satir_no`.
- * E (özel maliyet) SEBO'da satıra nasıl dağıldığı doğrulanmadığı için satır fiyatına KATILMAZ; toplam maliyette vardır.
+ * Kg başı değerler SEBO'nun satır maliyeti kuralıdır (sfh_satir_kg): E ürünün safisine dağılır, C yalnız satırın palet tanımlarından sayılır.
  * @param array<string,mixed> $b başlık (dov_kuru, dov_kodu)
- * @return array<int,array{A:float,B:float,C:float,D:float,fiyat:float,maliyet:float,kz:?float,tutar_tl:?float}>
+ * @return array<int,array{A:float,B:float,C:float,D:float,E:float,fiyat:float,maliyet:float,kz:?float,tutar_tl:?float}>
  */
 function im_satir_dagilim(array $b, array $satirlar, array $maliyet): array
 {
     $kurYok = sebo_fatura_kur_yok($b + ['dov_kodu' => '']);
     $kur = (float)($b['dov_kuru'] ?? 0);
     if ($kur <= 0) $kur = (string)($b['dov_kodu'] ?? '') === '' || (string)($b['dov_kodu'] ?? '') === 'TL' ? 1.0 : 0.0;
-    $A = $B = $C = [];
-    $D = 0.0;
-    foreach ($maliyet as $m) {
-        $g = (string)$m['grubu'];
-        $t = (float)($m['tutar'] ?? 0);
-        $u = (int)($m['urun_ref'] ?? 0);
-        if ($g === 'A') $A[$u] = ($A[$u] ?? 0.0) + $t;
-        elseif ($g === 'B') $B[$u . '|' . (int)($m['tanim_ref'] ?? 0)] = ($B[$u . '|' . (int)($m['tanim_ref'] ?? 0)] ?? 0.0) + $t;
-        elseif ($g === 'C') $C[$u] = ($C[$u] ?? 0.0) + $t;
-        elseif ($g === 'D') $D += $t;
-    }
-    $toplamSafi = 0.0;
-    $urunSafi = [];
-    foreach ($satirlar as $s) {
-        $toplamSafi += (float)($s['safi'] ?? 0);
-        $urunSafi[(int)$s['stok_ref']] = ($urunSafi[(int)$s['stok_ref']] ?? 0.0) + (float)($s['safi'] ?? 0);
-    }
     $o = [];
-    foreach ($satirlar as $s) {
-        $u = (int)$s['stok_ref'];
+    $kg = sfh_satir_kg($satirlar, $maliyet);
+    foreach (array_values($satirlar) as $i => $s) {
+        ['A' => $a, 'B' => $bb, 'C' => $c, 'D' => $d, 'E' => $e] = $kg[$i];
         $sf = (float)($s['safi'] ?? 0);
-        $a = ($urunSafi[$u] ?? 0) > 0 ? ($A[$u] ?? 0.0) / $urunSafi[$u] : 0.0;
-        $bb = $sf > 0 ? ($B[$u . '|' . (int)($s['ambalaj_ref'] ?? 0)] ?? 0.0) / $sf : 0.0;
-        $c = $sf > 0 ? ($C[$u] ?? 0.0) / $sf : 0.0;
-        $d = $toplamSafi > 0 ? $D / $toplamSafi : 0.0;
-        $fiyat = round($a + $bb + $c + $d, 4);
+        $fiyat = round($a + $bb + $c + $d + $e, 4);
         $mal = round($fiyat * $sf, 2);
         $tutarTl = $kurYok || $kur <= 0 || ($s['tutar'] ?? null) === null ? null : round((float)$s['tutar'] * $kur, 2);
         $anahtar = im_satir_anahtar($s);
-        $o[$anahtar] = ['A' => round($a, 4), 'B' => round($bb, 4), 'C' => round($c, 4), 'D' => round($d, 4), 'fiyat' => $fiyat, 'maliyet' => $mal,
+        $o[$anahtar] = ['A' => round($a, 4), 'B' => round($bb, 4), 'C' => round($c, 4), 'D' => round($d, 4), 'E' => round($e, 4), 'fiyat' => $fiyat, 'maliyet' => $mal,
             'tutar_tl' => $tutarTl, 'kz' => $tutarTl === null ? null : round($tutarTl - $mal, 2)];
     }
     return $o;
@@ -219,6 +222,12 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
             ];
             sfh_ek_yaz($pdo, $id, $ekKopya);
         }
+        sfh_ek2_yaz($pdo, $id, [
+            'kdv_orani'      => $b['kdv_orani'] === null ? null : round((float)$b['kdv_orani'], 3),
+            'gonderim_sekli' => $b['gonderim_sekli'] === null ? null : (int)$b['gonderim_sekli'],
+            'masraf_tutar'   => ($b['masraf_tutar'] ?? null) === null || abs((float)$b['masraf_tutar']) < 0.00005 ? null : round((float)$b['masraf_tutar'], 4),
+            'notlar'         => mb_substr(trim((string)($b['notlar'] ?? '')), 0, SFH_EK2_ALANLAR['notlar']['uz'], 'UTF-8'),
+        ]);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -233,12 +242,11 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
     return $id;
 }
 
-/** K3 varsayılanı: yeni taslakta aynı carinin son etkin faturasındaki KDV oranı kullanılır. Tek yerden değiştirilebilir. */
-const IM_YENI_TASLAK_KDV_SON_FATURA = true;
-
-/** Taslağın KDV oranı: düzeltme taslağında SEBO faturasınınki, yoksa null (fatura kesilmeden KDV bilinmez). */
+/** Taslağın KDV oranı: taslakta yazılan; yoksa düzeltme taslağında SEBO faturasınınki; ikisi de yoksa null (SEBO gibi 0'dan başlar). */
 function im_taslak_kdv_orani(PDO $pdo, array $taslak): ?float
 {
+    $kendi = array_key_exists('kdv_orani', $taslak) ? $taslak['kdv_orani'] : sfh_ek2_oku($pdo, (int)($taslak['id'] ?? 0))['kdv_orani'];
+    if ($kendi !== null) return (float)$kendi;
     $ref = (int)($taslak['sebo_ref'] ?? 0);
     if ($ref <= 0) return null;
     $st = $pdo->prepare('SELECT kdv_orani FROM sebo_ihracat_faturalari WHERE sebo_ref = ?');
@@ -248,34 +256,13 @@ function im_taslak_kdv_orani(PDO $pdo, array $taslak): ?float
 }
 
 /**
- * Taslağın KDV oranı ve kaynağı (A1.3, K3). Oran sfy_kdv_orani() ile aynı çıkar.
- *   'fatura' = düzeltme taslağında faturanın kendi oranı
- *   'son'    = yeni taslakta aynı carinin son etkin faturasının oranı
- *   'yok'    = cari için hiç fatura yok (oran 0)
- * @param array<int,array{oran:float,kaynak:string}>|null $onbellek istek içi cari önbelleği (liste sorgularını tekleştirir)
- * @return array{oran:float,kaynak:string}
+ * Taslağın KDV oranı ve kaynağı. SEBO kuralı: yeni faturada 0'dan başlar, elle yazılır. Oran sfy_kdv_orani() ile aynı çıkar.
+ * @return array{oran:float,kaynak:string} kaynak: 'yazili' (taslakta ya da kesilmiş faturada var) · 'yok' (0)
  */
-function im_taslak_kdv(PDO $pdo, array $taslak, ?array &$onbellek = null): array
+function im_taslak_kdv(PDO $pdo, array $taslak): array
 {
     $k = im_taslak_kdv_orani($pdo, $taslak);
-    if ($k !== null) {
-        return ['oran' => (float)(int)round($k), 'kaynak' => 'fatura'];
-    }
-    $cari = (int)($taslak['cari_ref'] ?? 0);
-    if (!IM_YENI_TASLAK_KDV_SON_FATURA || $cari <= 0) {
-        return ['oran' => 0.0, 'kaynak' => 'yok'];
-    }
-    if ($onbellek !== null && array_key_exists($cari, $onbellek)) {
-        return $onbellek[$cari];
-    }
-    $st = $pdo->prepare('SELECT kdv_orani FROM sebo_ihracat_faturalari WHERE silindi = 0 AND iptal = 0 AND cari_ref = ? AND kdv_orani IS NOT NULL ORDER BY tarih DESC, sebo_ref DESC LIMIT 1');
-    $st->execute([$cari]);
-    $r = $st->fetchColumn();
-    $sonuc = $r === false ? ['oran' => 0.0, 'kaynak' => 'yok'] : ['oran' => (float)(int)round((float)$r), 'kaynak' => 'son'];
-    if ($onbellek !== null) {
-        $onbellek[$cari] = $sonuc;
-    }
-    return $sonuc;
+    return $k === null ? ['oran' => 0.0, 'kaynak' => 'yok'] : ['oran' => (float)(int)round($k), 'kaynak' => 'yazili'];
 }
 
 /**
@@ -284,7 +271,8 @@ function im_taslak_kdv(PDO $pdo, array $taslak, ?array &$onbellek = null): array
  * Ek 1: Kur yoksa ('kur_yok'), satış fiyatı/tutarı boş satır varsa ('fiyat_yok') ya da hiç maliyet kalemi yoksa ('maliyet_yok') K/Z null döner.
  * @param array<string,mixed> $taslak başlık (dov_kuru, tutar, maliyet_tutar; isteğe bağlı maliyet_say, eksik_satis)
  * @param array<string,mixed>|null $ozet sfh_ozet() çıktısı (verilirse tutar, maliyet, maliyet_say, eksik_satis buradan alınır)
- * @return array{kur:?float,tutar:float,kdv_oran:float,kdv_tl:?float,tl_tutar:?float,maliyet:float,kz:?float,kz_durum:string}
+ * Net tutar = tutar − masraf (SEBO NET_TUTAR); Tutar (TL) ve K/Z'ye girmez.
+ * @return array{kur:?float,tutar:float,masraf:float,net_tutar:float,kdv_oran:float,kdv_tl:?float,tl_tutar:?float,maliyet:float,kz:?float,kz_durum:string}
  */
 function im_taslak_toplam(array $taslak, ?array $ozet, float $kdvOran): array
 {
@@ -320,6 +308,8 @@ function im_taslak_toplam(array $taslak, ?array $ozet, float $kdvOran): array
     return [
         'kur' => $kurVar ? $kur : null,
         'tutar' => $tutar,
+        'masraf' => round((float)($taslak['masraf_tutar'] ?? 0), 2),
+        'net_tutar' => round($tutar - (float)($taslak['masraf_tutar'] ?? 0), 2),
         'kdv_oran' => $kdvOran,
         'kdv_tl' => $kdvTl,
         'tl_tutar' => $tlTutar,

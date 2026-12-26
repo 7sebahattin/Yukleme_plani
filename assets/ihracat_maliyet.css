@@ -8,7 +8,6 @@
 .sebo-sekmeler a.aktif .im-sayac { background: rgba(255, 255, 255, .25); color: #fff; }
 .im-geri { margin: 0 0 8px; }
 .im-not { font-size: .85rem; margin: 8px 0 0; }
-.im-eksik { display: inline-block; padding: 0 6px; border: 1px dashed var(--border); border-radius: var(--radius-sm); color: var(--muted); font-size: .82rem; }
 .im-arti { color: #1f9d55; font-weight: 600; }
 .im-eksi { color: #c0392b; font-weight: 600; }
 .im-sayfa .sebo-rozet.sfh-elle { background: var(--warn-soft); color: var(--text); }
@@ -35,7 +34,7 @@
 .im-alan { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: .8rem; }
 .im-alan.im-genis { grid-column: span 2; }
 .im-alan > span:first-child { color: var(--muted); font-weight: 500; }
-.im-alan > input, .im-salt > b { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 9px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-size: .92rem; font-weight: 500; }
+.im-alan > input, .im-alan > select, .im-salt > b { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 9px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-size: .92rem; font-weight: 500; }
 .im-salt > b { display: flex; align-items: center; border-color: var(--border); background: var(--surface-2); overflow-wrap: anywhere; }
 
 /* Miktarlar + Partiler yan yana Toplam ile */
@@ -55,6 +54,18 @@
 .im-toplam dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .im-toplam .im-vurgu dt { color: var(--text); font-weight: 600; }
 .im-toplam .im-vurgu dd { font-weight: 700; }
+.im-toplam-giris { align-items: center; }
+.im-toplam .im-toplam-giris .im-giris { width: 110px; text-align: right; }
+.im-toplam .im-toplam-giris .im-giris-kdv { width: 56px; }
+.im-not-ac[data-dolu]::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--primary); }
+.imn-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--text); }
+.imn-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.imn-ust { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.imn-ust h2 { margin: 0; font-size: 1.1rem; }
+.imn-ust .btn { min-height: 34px; }
+.imn-govde { padding: 14px 16px; }
+.imn-govde textarea { box-sizing: border-box; width: 100%; min-height: 160px; padding: 9px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--text); font: inherit; font-size: 16px; resize: vertical; }
+.imn-metin { margin: 0; overflow-wrap: anywhere; }
 
 /* Satırlar: seçili satır + altındaki maliyet şeridi */
 .im-satirlar td.sayi, .im-satirlar th.sayi { white-space: nowrap; }
@@ -157,7 +168,7 @@ dialog.im-belirsiz-dialog::backdrop { background: rgba(0, 0, 0, .55); }
   .im-belge[open] .im-belge-ac::after { content: 'Kapat ▴'; }
   .im-belge[open] .im-alanlar { margin-top: 8px; }
   .im-alanlar { grid-template-columns: 1fr 1fr; }
-  .im-alan > input, .im-salt > b { min-height: 42px; font-size: 16px; }
+  .im-alan > input, .im-alan > select, .im-salt > b { min-height: 42px; font-size: 16px; }
   .im-ust { padding: 10px 12px; }
   .im-ust .im-dugmeler .btn { min-height: 36px; }
   .im-miktarlar ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -168,7 +179,7 @@ dialog.im-belirsiz-dialog::backdrop { background: rgba(0, 0, 0, .55); }
   .im-serit { display: none; }
   table.tablo-kart.im-satirlar tbody tr > td.im-h-dagilim:not(:empty) { display: block; grid-column: 1 / -1; padding: 8px 0 2px; border-bottom: 0; text-align: left; }
   table.tablo-kart.im-satirlar tbody tr > td.im-h-dagilim::before { content: none; }
-  .im-kutular { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .im-kutular { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
   .im-kutular > span { display: flex; flex-direction: column; min-width: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--card); }
   .im-kutular i, .im-kutu-alt i { font-style: normal; font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .im-kutular b { font-size: .84rem; font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -53,6 +53,8 @@ function im_liste_kolonlar(string $sekme, bool $seboMaliyetCan): array
         $k['kz']      = ['K/Z (TL)',     true, 106, 'tutar', true];
     }
     return $k + [
+        'masraf'       => ['Masraf',          true,  84,  'tutar', false],
+        'net_tutar'    => ['Net tutar',       true,  96,  'tutar', false],
         'palet'        => ['Palet',           true,  66,  'kg',    true],
         'adet'         => ['Adet',            true,  76,  'kg',    true],
         'fire'         => ['Fire',            true,  68,  'kg',    true],
@@ -302,7 +304,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
                     continue;
                 }
                 $v = im_yukleme_hucre($k, $r, $c);
-                $metin = $k === 'tarih' ? $gun($v) : ($sayi && $k !== 'sebo_ref' ? $kg($v) : (string)$v);
+                $metin = $k === 'tarih' ? $gun($v) : ($sayi && $k !== 'sebo_ref' && $k !== 'bek_ref' ? $kg($v) : (string)$v);
                 $html = match ($k) {
                     'belge_no' => $kayitHref !== '' ? '<a class="row-link-a" href="' . h($kayitHref) . '" title="Araç yüklemesini aç"><b>' . h($metin) . '</b></a>' : '<b>' . h($metin) . '</b>',
                     'cari'     => $kartAd($c, 'cari', $r['cari_ref']),
@@ -352,7 +354,6 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         $tFiltre = ['ara' => $ara, 'durum' => $durumSec];
         $liste = sfh_taslak_liste($pdo, $tFiltre);
         $c = sebo_palet_kart_cozum($pdo, $liste, [['cari', 'cari_ref']]);
-        $kdvOnbellek = [];
 
         $limitUlasildi = count($liste) >= SFH_TASLAK_LIMIT;
         if ($limitUlasildi) {
@@ -369,7 +370,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         $kzDurumEtiket = ['kur_yok' => 'kur yok', 'fiyat_yok' => 'fiyat yok', 'maliyet_yok' => 'maliyet yok'];
         $satirVeri = [];
         foreach ($liste as $r) {
-            $kdvBilgi = im_taslak_kdv($pdo, $r, $kdvOnbellek);
+            $kdvBilgi = im_taslak_kdv($pdo, $r);
             $tTop = im_taslak_toplam($r, null, $kdvBilgi['oran']);
             $karT = $tTop['kz'];
             $kzDurum = (string)($tTop['kz_durum'] ?? ($karT === null ? 'kur_yok' : 'var'));
@@ -589,9 +590,9 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
                 array_push($expTip, 'tutar', 'tutar');
                 array_push($expTopla, true, true);
             }
-            array_push($expBas, 'Palet', 'Adet', 'Fire', 'Takip No', 'Gönderici', 'Çıkış / Teslim', 'Avans', 'Açıklama', 'Ref', 'Durum');
-            array_push($expTip, 'kg', 'kg', 'kg', 'metin', 'metin', 'metin', 'tutar', 'metin', 'tamsayi', 'metin');
-            array_push($expTopla, true, true, true, false, false, false, false, false, false, false);
+            array_push($expBas, 'Masraf', 'Net tutar', 'Palet', 'Adet', 'Fire', 'Takip No', 'Gönderici', 'Çıkış / Teslim', 'Avans', 'Açıklama', 'Ref', 'Durum');
+            array_push($expTip, 'tutar', 'tutar', 'kg', 'kg', 'kg', 'metin', 'metin', 'metin', 'tutar', 'metin', 'tamsayi', 'metin');
+            array_push($expTopla, false, false, true, true, true, false, false, false, false, false, false, false);
 
             $expSatir = [];
             foreach ($le['satirlar'] as $r) {
@@ -623,6 +624,8 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
                     $satir[] = im_kz($r);
                 }
                 array_push($satir,
+                    $r['masraf_tutar'] === null ? null : round((float)$r['masraf_tutar'], 2),
+                    $r['net_tutar'] === null ? null : round((float)$r['net_tutar'], 2),
                     $r['palet'] === null ? null : (float)$r['palet'],
                     $r['adet'] === null ? null : (float)$r['adet'],
                     $r['fire'] === null ? null : (float)$r['fire'],
@@ -730,6 +733,8 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
                 . '<td class="pf-cell" data-col="doviz" data-value="' . h($dvKod) . '">' . h($dvKod) . '</td>'
                 . '<td class="pf-cell pf-num" data-col="tl_tutar" data-value="' . h($tlMetin) . '">' . ($kurYokMu ? $kurYokRozet : h($para($tlVal))) . '</td>'
                 . $malHucreler
+                . '<td class="pf-cell pf-num" data-col="masraf" data-value="' . h((float)($r['masraf_tutar'] ?? 0) != 0.0 ? (string)round((float)$r['masraf_tutar'], 2) : '') . '">' . ((float)($r['masraf_tutar'] ?? 0) != 0.0 ? h($para($r['masraf_tutar'])) : '') . '</td>'
+                . '<td class="pf-cell pf-num" data-col="net_tutar" data-value="' . h($r['net_tutar'] === null ? '' : (string)round((float)$r['net_tutar'], 2)) . '">' . ($r['net_tutar'] === null ? '' : h($para($r['net_tutar']))) . '</td>'
                 . '<td class="pf-cell pf-num" data-col="palet" data-value="' . h((string)(float)($r['palet'] ?? 0)) . '">' . h($kg($r['palet'])) . '</td>'
                 . '<td class="pf-cell pf-num" data-col="adet" data-value="' . h((string)(float)($r['adet'] ?? 0)) . '">' . h($kg($r['adet'])) . '</td>'
                 . '<td class="pf-cell pf-num" data-col="fire" data-value="' . h((string)(float)($r['fire'] ?? 0)) . '">' . h($kg($r['fire'])) . '</td>'

@@ -58,7 +58,7 @@ function sayfaHtml(kirli = false) {
 <aside class="desktop-sidebar" aria-label="Yan menü"><div class="sidebar-brand"><span class="sidebar-brand-name">Asya Fresh</span></div></aside>
 <main class="container"><div class="sebo-sayfa im-sayfa">
 <div class="card im-ust"><div class="im-ust-sol"><h1>Fatura 700 <span class="sebo-rozet sfh-elle">Taslak</span></h1></div>
-<div class="im-dugmeler"><details class="im-yazdir-menu"><summary class="btn btn-sm">Yazdır ▾</summary><div class="im-yazdir-liste" role="menu"><a href="ihracat_maliyet_yazdir.php?taslak=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura</a><a href="ihracat_maliyet_yazdir.php?taslak=1&amp;maliyet=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura + maliyet dökümü</a><p class="im-yazdir-not" data-im-yazdir-kirli-not hidden>Kaydedilmiş hâli yazdırılır.</p></div></details><details class="im-yazdir-menu" id="digerMenu"><summary class="btn btn-sm">Diğer ▾</summary><div class="im-yazdir-liste im-diger-liste"><button type="button" class="btn btn-sm">Taslağı sil</button></div></details><a class="btn btn-sm" href="ihracat_maliyet.php?sekme=taslaklar" data-im-geri="taslaklar">Listeye dön</a></div></div>
+<div class="im-dugmeler"><button type="button" class="btn btn-sm im-not-ac" data-im-not-ac aria-haspopup="dialog">Notlar</button><details class="im-yazdir-menu"><summary class="btn btn-sm">Yazdır ▾</summary><div class="im-yazdir-liste" role="menu"><a href="ihracat_maliyet_yazdir.php?taslak=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura</a><a href="ihracat_maliyet_yazdir.php?taslak=1&amp;maliyet=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura + maliyet dökümü</a><p class="im-yazdir-not" data-im-yazdir-kirli-not hidden>Kaydedilmiş hâli yazdırılır.</p></div></details><details class="im-yazdir-menu" id="digerMenu"><summary class="btn btn-sm">Diğer ▾</summary><div class="im-yazdir-liste im-diger-liste"><button type="button" class="btn btn-sm">Taslağı sil</button></div></details><a class="btn btn-sm" href="ihracat_maliyet.php?sekme=taslaklar" data-im-geri="taslaklar">Listeye dön</a></div></div>
 <form method="post" action="/kaydet" id="sfhForm" class="im-taslak-form" data-kur="40" data-kdv="0"${kirli ? ' data-sfh-kirli="1"' : ''}>
 <input type="hidden" name="islem" value="kaydet">
 <input type="hidden" name="id" value="1">
@@ -83,7 +83,7 @@ ${satirHtml(10, 1, 5, 'DOMATES', 1000, fiyatVal, tutarVal, ' im-secili')}
 ${satirHtml(11, 2, 6, 'BİBER', 500, '0', '0,00', '')}
 </tbody></table></div>
 <div class="im-serit" data-im-dagilim aria-live="polite"><p class="im-serit-ad">Maliyet, TL/kg<b data-im-alan="urun">DOMATES</b></p><ul>
-  <li><span>A · Ürün</span><b data-im-alan="a">20</b></li><li><span>B · Ambalaj</span><b data-im-alan="b">0</b></li><li class="im-fiyatsiz"><span>C · Palet</span><b data-im-alan="c">fiyat yok</b></li><li><span>D · Ortak</span><b data-im-alan="d">0</b></li>
+  <li><span>A · Ürün</span><b data-im-alan="a">20</b></li><li><span>B · Ambalaj</span><b data-im-alan="b">0</b></li><li class="im-fiyatsiz"><span>C · Palet</span><b data-im-alan="c">fiyat yok</b></li><li><span>D · Ortak</span><b data-im-alan="d">0</b></li><li><span>E · Özel</span><b data-im-alan="e">0</b></li>
   <li class="im-vurgu"><span>Maliyet fiyatı</span><b data-im-alan="fiyat">20</b></li><li><span>Satır maliyeti</span><b data-im-alan="maliyet">20.000,00</b></li></ul></div></div>
 <dialog class="imm-dialog" id="immDialog" aria-labelledby="immBaslik" tabindex="-1">
   <div class="imm-ust"><h2 id="immBaslik">Maliyetler</h2><span class="sebo-rozet sebo-gecikmeli" data-sfh-eksik-say>1 fiyat eksik</span>
@@ -99,10 +99,15 @@ ${maliyetHtml(2, 'C', 'PALET TAHTASI', 42, 2, '', '', '', '<button type="button"
 </dialog>
 <div class="im-iki"><section class="card im-toplam-kart"><h3>Toplam</h3><dl class="im-toplam" id="sfhOzet">
   <div><dt>Tutar</dt><dd data-oz="tutar">1.500,00 USD</dd></div>
+  <div class="im-toplam-giris"><dt><label for="imMasraf">Masraf</label></dt><dd><input class="im-giris" id="imMasraf" type="text" inputmode="decimal" name="masraf_tutar" data-sfh="masraf" value=""></dd></div>
+  <div><dt>Net tutar</dt><dd data-oz="net_tutar">1.500,00 USD</dd></div>
+  <div class="im-toplam-giris"><dt><label for="imKdv">KDV %</label> <input class="im-giris im-giris-kdv" id="imKdv" type="text" inputmode="numeric" maxlength="3" name="kdv_orani" data-sfh="kdv" value="0"></dt><dd data-oz="kdv">0,00</dd></div>
   <div class="im-vurgu"><dt>Tutar (TL)</dt><dd data-oz="satis_tl">60.000,00</dd></div>
   <div id="im-maliyet"><dt>Maliyet (TL)</dt><dd><button type="button" class="im-mal-ac" data-im-maliyet-ac aria-haspopup="dialog" data-oz="maliyet">20.000,00</button></dd></div>
   <div class="im-vurgu"><dt>K/Z (TL)</dt><dd><span data-oz="kar"><span class="im-arti">40.000,00</span></span></dd></div>
-</dl><p class="sebo-uyari-metin im-not" data-sfh-eksik-uyari><a href="#im-maliyet-2" data-sfh-eksik-git>⚠ 1 maliyet kaleminin fiyatı girilmemiş.</a></p></section></div></form>
+</dl><p class="sebo-uyari-metin im-not" data-sfh-eksik-uyari><a href="#im-maliyet-2" data-sfh-eksik-git>⚠ 1 maliyet kaleminin fiyatı girilmemiş.</a></p></section></div>
+<dialog class="imn-dialog" id="imnDialog" aria-labelledby="imnBaslik" tabindex="-1"><div class="imn-ust"><h2 id="imnBaslik">Notlar</h2><button type="button" class="btn btn-sm" data-imn-kapat>Tamam</button></div>
+<div class="imn-govde"><textarea name="notlar" rows="8" data-im-not aria-label="Notlar" data-buyuk-harf="hayir"></textarea></div></dialog></form>
 <div class="im-taslak-bar" id="imTaslakBar" role="region" aria-label="Taslak özeti ve kayıt">
   <div class="im-taslak-bar-ozet">
     <div class="im-bar-kalem"><span>Tutar (TL)</span><strong data-oz="satis_tl">60.000,00</strong></div>
@@ -212,6 +217,20 @@ function sunucuBaslat() {
     const s1 = await serit(), kz1 = (await page.locator('tr[data-satir="10"] [data-sfh="satir_kz"]').textContent()).trim();
     ok('v740 maliyet yazılınca seçili satırın şeridi ve Satır K/Z tazelenir (A 30, C 100/1000 = 0,1)',
       s1.urun === 'DOMATES' && s1.a === '30' && s1.c === '0,1' && s1.fiyat === '30,1' && s1.maliyet === '30.100,00' && kz1 === '29.900,00', JSON.stringify({ s1, kz1 }));
+    // v743: C yalnız satırın palet tanımlarından, E ürünün satırlarına; KDV % ve Masraf canlı
+    const ozet = k => page.locator('#sfhOzet [data-oz="' + k + '"]').textContent().then(t => t.trim());
+    const tazele = () => page.locator('input[name="mfiyat[2]"]').dispatchEvent('input');
+    await page.evaluate(() => document.querySelector('tr[data-satir="10"]').setAttribute('data-palet', '9'));
+    await tazele();
+    ok('v743 satırın paletinde olmayan tanım C\'ye girmez', (await serit()).c === '0' && (await serit()).maliyet === '30.000,00', JSON.stringify(await serit()));
+    await page.evaluate(() => document.querySelector('tr[data-satir="10"]').setAttribute('data-palet', '9|42'));
+    await tazele();
+    ok('v743 satırın paletindeki tanım C\'ye girer', (await serit()).c === '0,1', JSON.stringify(await serit()));
+    await page.evaluate(() => document.getElementById('im-maliyet-2').setAttribute('data-grup', 'E'));
+    await tazele();
+    ok('v743 özel maliyet (E) ürünün satırına yazılır: 100 ÷ 1000', (await serit()).e === '0,1' && (await serit()).c === '0' && (await serit()).maliyet === '30.100,00', JSON.stringify(await serit()));
+    await page.evaluate(() => { document.getElementById('im-maliyet-2').setAttribute('data-grup', 'C'); document.querySelector('tr[data-satir="10"]').removeAttribute('data-palet'); });
+    await tazele();
     ok('v741 fiyat yazılınca eksik işareti ve uyarılar kalkar', await page.locator('.imm-ust [data-sfh-eksik-say]').isHidden() && await page.locator('[data-sfh-eksik-serit]').isHidden()
       && !(await page.locator('#im-maliyet-2').getAttribute('class') || '').includes('im-eksik-satir'));
     await page.fill('input[name="mfiyat[2]"]', '');
@@ -246,6 +265,18 @@ function sunucuBaslat() {
     await page.goto(url + '/baska').catch(() => {});
     ok('A3.2 kaydedilmemiş değişiklikte çıkarken beforeunload uyarısı çalışır', beforeUnloadGeldi);
 
+    // 2b. v743: KDV %, Masraf ve Notlar
+    page.once('dialog', d => d.accept().catch(() => {}));
+    await page.goto(url + '/taslak', { waitUntil: 'networkidle' });
+    await page.fill('#imKdv', '20');
+    await page.fill('#imMasraf', '100');
+    ok('v743 KDV % ve Masraf: KDV 300, Tutar (TL) 60.300, Net tutar 1.400; masraf TL tutarını değiştirmez',
+      await ozet('satis_tl') === '60.300,00' && await ozet('kdv') === '300,00' && await ozet('net_tutar') === '1.400,00 USD', [await ozet('satis_tl'), await ozet('kdv'), await ozet('net_tutar')].join(' | '));
+    await page.locator('[data-im-not-ac]').click();
+    ok('v743 Notlar penceresi açılır, imleç kutuda', await page.locator('#imnDialog').isVisible() && await page.evaluate(() => document.activeElement.name) === 'notlar');
+    await page.fill('textarea[name="notlar"]', 'Kantar fişi ekte');
+    await page.locator('[data-imn-kapat]').click();
+    ok('v743 Tamam pencereyi kapatır, not kalır, düğme işaretlenir', await page.locator('#imnDialog').isHidden() && await page.inputValue('textarea[name="notlar"]') === 'Kantar fişi ekte' && await page.locator('[data-im-not-ac]').getAttribute('data-dolu') === '1');
     // 3. A3.6 Açıklama sayacı + 100 karakter uyarısı
     await page.fill('input[name="aciklama"]', 'A'.repeat(105));
     const sayacMetin = await page.locator('[data-sfh-aciklama-sayac]').textContent();

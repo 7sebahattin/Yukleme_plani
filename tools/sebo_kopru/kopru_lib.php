@@ -47,7 +47,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.29.0';
+const SEBO_AJAN_SURUM = '1.30.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -125,6 +125,7 @@ function ajan_kart_satirlari(string $tur, array $ham): array
         if (array_key_exists($tur === 'cari' ? 'VTCK_NO' : 'BIRIM_REF', $r)) {   // 1.19.0: eşitlenen alanlar okundu ('tam' = boş olan gerçekten boş)
             $ek['tam'] = '1';
             foreach (['VTCK_NO' => 'vtck', 'VERGI_DAIRESI' => 'vergi_dairesi', 'GSM' => 'gsm', 'E_POSTA' => 'e_posta', 'ADRES1' => 'adres1', 'ADRES2' => 'adres2',
+                      'SEHIR' => 'sehir', 'ULKE' => 'ulke',
                       'GTIP_NO' => 'gtip', 'KDV_ORANI' => 'kdv', 'BIRIM_REF' => 'birim_ref'] as $k => $a) {
                 $v = ajan_metin($r[$k] ?? null);
                 if ($v !== '') $ek[$a] = $v;
@@ -231,7 +232,7 @@ function ajan_yukleme_satirlari(array $basliklar, array $detaylar): array
 
 /**
  * İhracat faturası başlık + satır + maliyet satırlarını site sözleşmesine çevirir (anahtarlar küçük harf; metin kırpılır).
- * NOTLAR / PALET_REFLERI okunmaz (okuyucu seçmez).
+ * 1.30.0: net tutar, masraf, notlar ve satırların palet bağları (palet_refleri: {satır ref: metin}) yalnız okuyucu okuyabildiyse gönderilir.
  */
 function ajan_fatura_satirlari(array $basliklar, array $detaylar, array $maliyetler = []): array
 {
@@ -256,6 +257,13 @@ function ajan_fatura_satirlari(array $basliklar, array $detaylar, array $maliyet
         foreach (['TARIH', 'DOV_KODU', 'TESLIM_KODU', 'TESLIM_YERI', 'CIKIS_YERI', 'ACIKLAMA', 'GCB_NO', 'GONDERICI', 'TAKIP_NO', 'USER_NAME', 'USER_ACT', 'USER_TIME'] as $k) $x[strtolower($k)] = $metin($b[$k] ?? null);
         foreach (['BELGE_NO', 'FATURA_NO', 'CARI_REF', 'PALET', 'ADET', 'DARALI', 'DARA', 'SAFI', 'FIRE', 'NET', 'TUTAR', 'MALIYET_TUTAR', 'DOV_REF', 'DOV_KURU',
                   'GONDERIM_SEKLI', 'SUBE_REF', 'AVANS', 'KDV_ORANI', 'KDV_TUTARI'] as $k) $x[strtolower($k)] = $deger($b[$k] ?? null);
+        foreach (['NET_TUTAR', 'MASRAF_TUTAR'] as $k) if (array_key_exists($k, $b)) $x[strtolower($k)] = $deger($b[$k]);
+        if (array_key_exists('NOTLAR', $b)) $x['notlar'] = is_scalar($b['NOTLAR']) ? mb_substr(trim(mb_scrub((string)$b['NOTLAR'], 'UTF-8')), 0, 2000) : null;
+        if (is_array($b['PALET_REFLERI'] ?? null)) {
+            $p = [];
+            foreach ($b['PALET_REFLERI'] as $dref => $v) $p[(string)(int)$dref] = mb_substr(preg_replace('/[^0-9;|]/', '', (string)$v) ?? '', 0, 4000);
+            $x['palet_refleri'] = (object)$p;
+        }
         $x['detay'] = $grup[$ref] ?? [];
         $x['maliyet'] = $mal[$ref] ?? [];
         $o[] = $x;

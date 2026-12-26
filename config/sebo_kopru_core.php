@@ -370,7 +370,8 @@ function sebo_kart_satir_normal(string $tur, mixed $s): array
     if (isset($s['ek']) && is_array($s['ek'])) {
         foreach (['grup_kodu' => 30, 'yabanci_adi' => 60, 'stok_ref' => 12, 'ozel_kodu' => 15,
                   // Kart eşitleme alanları (ajan 1.19.0; 'tam' = bu alanların hepsi okundu, gelmeyen boştur)
-                  'tam' => 1, 'vtck' => 11, 'vergi_dairesi' => 30, 'gsm' => 15, 'e_posta' => 100, 'adres1' => 80, 'adres2' => 80, 'gtip' => 30, 'kdv' => 4, 'birim_ref' => 10] as $k => $uz) {
+                  'tam' => 1, 'vtck' => 11, 'vergi_dairesi' => 30, 'gsm' => 15, 'e_posta' => 100, 'adres1' => 80, 'adres2' => 80, 'gtip' => 30, 'kdv' => 4, 'birim_ref' => 10,
+                  'sehir' => 40, 'ulke' => 40] as $k => $uz) {
             if (isset($s['ek'][$k]) && is_scalar($s['ek'][$k]) && trim((string)$s['ek'][$k]) !== '') $ek[$k] = $metin($s['ek'][$k], $uz, $k);
         }
     }
