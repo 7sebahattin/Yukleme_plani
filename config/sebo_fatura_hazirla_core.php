@@ -254,7 +254,8 @@ function sfh_ozet(array $taslak, array $satirlar, array $maliyet): array
         'kg_maliyet' => $safi > 0 ? round($maliyetTop / $safi, 4) : null,
         'kg_satis_tl' => $satisTl !== null && $net > 0 ? round($satisTl / $net, 4) : null,
         'satir_maliyet' => $satirMal,
-        'eksik_satis' => count(array_filter($satirlar, static fn(array $s): bool => $s['fiyat'] === null && ($s['tutar'] ?? null) === null)),
+        'eksik_satis' => count(array_filter($satirlar, static fn(array $s): bool => $s['fiyat'] === null)),
+        'fiyatsiz_satir' => count(array_filter($satirlar, static fn(array $s): bool => $s['fiyat'] === null && ($s['tutar'] ?? null) === null)),
         'eksik_maliyet' => count(array_filter($maliyet, static fn(array $m): bool => (string)($m['fiyat_kaynak'] ?? '') === 'yok')),
         'maliyet_say' => count($maliyet),
     ];
@@ -450,7 +451,7 @@ function sfh_taslak_liste(PDO $pdo, array $f = []): array
     $st = $pdo->prepare("SELECT t.*, y.belge_no AS yk_belge_no, y.plaka AS yk_plaka, y.ozet_hash AS yk_hash, y.silindi AS yk_silindi, y.iptal AS yk_iptal, y.ftr_ref AS yk_ftr_ref,
         (SELECT COUNT(*) FROM sebo_fatura_taslak_maliyetleri m WHERE m.taslak_id = t.id AND m.fiyat_kaynak = 'yok') AS eksik_maliyet,
         (SELECT COUNT(*) FROM sebo_fatura_taslak_maliyetleri m WHERE m.taslak_id = t.id) AS maliyet_say,
-        (SELECT COUNT(*) FROM sebo_fatura_taslak_satirlari s WHERE s.taslak_id = t.id AND s.fiyat IS NULL AND s.tutar IS NULL) AS eksik_satis
+        (SELECT COUNT(*) FROM sebo_fatura_taslak_satirlari s WHERE s.taslak_id = t.id AND s.fiyat IS NULL AND s.tutar IS NULL) AS fiyatsiz_satir
         FROM sebo_fatura_taslaklari t LEFT JOIN sebo_yukleme_fisleri y ON y.sebo_ref = t.yukleme_ref$where
         ORDER BY t.tarih DESC, t.id DESC LIMIT " . SFH_TASLAK_LIMIT);
     $st->execute($p);

@@ -165,6 +165,7 @@
     }
   }
   durumGuncelle();
+  if (degisti) toplamlar();
   window.addEventListener('beforeunload', function (e) {
     if (!degisti || kaydediliyor) return;
     e.preventDefault();

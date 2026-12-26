@@ -24,14 +24,18 @@ const ok = (ad, k, ip) => { n++; if (!k) fail++; console.log(ad.padEnd(96) + (k 
 let sonPost = null;
 let postSay = 0;
 
-function sayfaHtml() {
+function sayfaHtml(kirli = false) {
+  const tutarVal = kirli ? '2500,00' : '1500,00';
+  const fiyatVal = kirli ? '2,5' : '1,5';
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="stylesheet" href="/assets/sebo_esleme.css">
 <link rel="stylesheet" href="/assets/ihracat_maliyet.css">
-</head><body><div class="sebo-sayfa im-sayfa">
+</head><body>
+<aside class="desktop-sidebar" aria-label="Yan menü"><div class="sidebar-brand"><span class="sidebar-brand-name">Asya Fresh</span></div></aside>
+<main class="container"><div class="sebo-sayfa im-sayfa">
 <div class="card im-ust"><div class="im-ust-sol"><h1>ALPHA MEYVE <span class="sebo-rozet sfh-elle">Taslak</span></h1></div></div>
-<form method="post" action="/kaydet" id="sfhForm" class="im-taslak-form" data-kur="40" data-kdv="0">
+<form method="post" action="/kaydet" id="sfhForm" class="im-taslak-form" data-kur="40" data-kdv="0"${kirli ? ' data-sfh-kirli="1"' : ''}>
 <input type="hidden" name="islem" value="kaydet">
 <input type="hidden" name="id" value="1">
 <input type="hidden" name="damga" value="0123456789abcdef0123456789abcdef">
@@ -54,8 +58,8 @@ function sayfaHtml() {
     <td class="sayi im-cift-hucre"><span class="muted">1050</span><b>1000</b></td>
     <td class="sayi im-h-giris im-h-fire"><input class="im-giris im-giris-fire" type="text" inputmode="decimal" name="fire[10]" data-sfh="fire" aria-label="Fire" value="0"></td>
     <td class="sayi im-h-fkg" data-sfh="net">1000</td>
-    <td class="sayi im-h-giris im-h-fiyat"><input class="im-giris im-giris-fiyat" type="text" inputmode="decimal" name="fiyat[10]" data-sfh="fiyat" aria-label="Fiyat" value="1,5"><span class="im-kaynak-alt">elle</span></td>
-    <td class="sayi im-h-giris im-h-tutar"><input class="im-giris im-giris-tutar" type="text" inputmode="decimal" name="tutar[10]" data-sfh="tutar" aria-label="Tutar" value="1500,00"><input type="hidden" name="tutar_elle[10]" data-sfh="tutar_elle" value="0"></td>
+    <td class="sayi im-h-giris im-h-fiyat"><input class="im-giris im-giris-fiyat" type="text" inputmode="decimal" name="fiyat[10]" data-sfh="fiyat" aria-label="Fiyat" value="${fiyatVal}"><span class="im-kaynak-alt">elle</span></td>
+    <td class="sayi im-h-giris im-h-tutar"><input class="im-giris im-giris-tutar" type="text" inputmode="decimal" name="tutar[10]" data-sfh="tutar" aria-label="Tutar" value="${tutarVal}"><input type="hidden" name="tutar_elle[10]" data-sfh="tutar_elle" value="0"></td>
     <td class="sayi" data-sfh="kg_maliyet_tl">20</td>
     <td class="sayi" data-sfh="satir_maliyet">20.000,00</td>
   </tr>
@@ -97,12 +101,12 @@ function sayfaHtml() {
     <div class="im-bar-kalem"><span>K/Z (TL)</span><strong data-oz="kar"><span class="im-arti">40.000,00</span></strong></div>
   </div>
   <div class="im-taslak-bar-aksiyon">
-    <span class="sebo-rozet sebo-gecikmeli im-kirli-rozet" data-sfh-durum hidden>Kaydedilmedi</span>
+    <span class="sebo-rozet sebo-gecikmeli im-kirli-rozet" data-sfh-durum${kirli ? '' : ' hidden'}>Kaydedilmedi</span>
     <button type="submit" form="sfhForm" class="btn btn-primary im-bar-kaydet" data-sfh-kaydet><span>Kaydet</span> <kbd>F10</kbd></button>
   </div>
 </div>
 <script src="/assets/sebo_fatura_hazirla.js" defer></script>
-</div></body></html>`;
+</div></main></body></html>`;
 }
 
 const MIME = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html' };
@@ -134,7 +138,7 @@ function sunucuBaslat() {
         return resp.end('<!doctype html><body>baska</body>');
       }
       resp.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      resp.end(sayfaHtml());
+      resp.end(sayfaHtml(u.searchParams.get('kirli') === '1'));
     });
     srv.listen(0, '127.0.0.1', () => res({ srv, url: 'http://127.0.0.1:' + srv.address().port }));
   });
@@ -148,12 +152,31 @@ function sunucuBaslat() {
     const page = await ctx.newPage();
     await page.goto(url + '/taslak', { waitUntil: 'networkidle' });
 
-    // 1. 1280px Satırlar yatay taşma yok (A3.4)
-    const tasma1280 = await page.evaluate(() => {
+    // 1. 1280px gerçek sol menüyle sabit şeritteki üç değerin tamamı görünür + yatay taşma yok
+    const d1280 = await page.evaluate(() => {
       const tw = document.querySelector('.sfh-satirlar')?.closest('.table-wrap');
-      return { twScroll: tw ? tw.scrollWidth : 0, twClient: tw ? tw.clientWidth : 0, docScroll: document.documentElement.scrollWidth, winW: window.innerWidth };
+      const sb = document.querySelector('.desktop-sidebar')?.getBoundingClientRect();
+      const bar = document.getElementById('imTaslakBar')?.getBoundingClientRect();
+      const kalemler = Array.from(document.querySelectorAll('#imTaslakBar [data-oz]')).map(el => ({
+        k: el.getAttribute('data-oz'),
+        left: el.getBoundingClientRect().left,
+        right: el.getBoundingClientRect().right,
+      }));
+      return {
+        twScroll: tw ? tw.scrollWidth : 0,
+        twClient: tw ? tw.clientWidth : 0,
+        docScroll: document.documentElement.scrollWidth,
+        winW: window.innerWidth,
+        sbRight: sb ? sb.right : 0,
+        barLeft: bar ? bar.left : 0,
+        kalemler,
+      };
     });
-    ok('A3.4 1280px Satırlar tablosunda yatay taşma yok', tasma1280.twScroll <= tasma1280.twClient + 1 && tasma1280.docScroll <= tasma1280.winW + 1, JSON.stringify(tasma1280));
+    ok('A3.4 1280px Satırlar tablosunda yatay taşma yok', d1280.twScroll <= d1280.twClient + 1 && d1280.docScroll <= d1280.winW + 1, JSON.stringify(d1280));
+    ok('A3.3 1280px gerçek sol menüyle sabit şeritteki üç değer görünür (menü altında kalmaz)',
+      d1280.sbRight >= 180 && d1280.barLeft >= d1280.sbRight - 1
+      && d1280.kalemler.length === 3 && d1280.kalemler.every(k => k.left >= d1280.sbRight - 1 && k.right <= d1280.winW + 1),
+      JSON.stringify(d1280));
 
     // 2. A3.2 Kaydedilmedi rozeti + beforeunload uyarısı
     ok('A3.2 başlangıçta Kaydedilmedi gizli', await page.locator('[data-sfh-durum]').isHidden());
@@ -201,18 +224,53 @@ function sunucuBaslat() {
     ]);
     ok('A3.3 F10 tuşu formu doğrudan gönderir', postSay === oncekiPost2 + 1 && sonPost.aciklama === 'F10 KAYIT', JSON.stringify(sonPost));
 
-    // 7. A3.7 390px mobil görünüm: eksiksiz maliyet grubu kapalı, eksik grup açık, yatay taşma yok
+    // 7. Çakışma sonrası kirli açılışta (data-sfh-kirli="1") alt şerit ve toplamlar kutulardaki değerlerle hesaplanır
+    await page.goto(url + '/taslak?kirli=1', { waitUntil: 'networkidle' });
+    const kirliOzet = await page.evaluate(() => ({
+      barSatis: document.querySelector('#imTaslakBar [data-oz="satis_tl"]')?.textContent.trim(),
+      barKar: document.querySelector('#imTaslakBar [data-oz="kar"]')?.textContent.trim(),
+      yanKar: document.querySelector('#sfhOzet [data-oz="kar"]')?.textContent.trim(),
+      durumGizli: document.querySelector('[data-sfh-durum]')?.hidden,
+    }));
+    ok('A3.1+A3.2 çakışma sonrası kirli açılışta alt şerit ve toplamlar kutulardaki değerle K/Z gösterir',
+      kirliOzet.barSatis === '100.000,00' && kirliOzet.barKar === '80.000,00' && kirliOzet.yanKar === '80.000,00' && kirliOzet.durumGizli === false,
+      JSON.stringify(kirliOzet));
+
+    // 8. A3.7 390px mobil görünüm: Fire/Fiyat/Tutar yan yana ve tam hücre genişliğinde, Fatura KG sonra, "1234567,89" tam okunur
     const mobCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const mobPage = await mobCtx.newPage();
     await mobPage.goto(url + '/taslak', { waitUntil: 'networkidle' });
-    const mob = await mobPage.evaluate(() => ({
-      grupAAcik: document.querySelector('details[data-grup="A"]')?.open,
-      grupCAcik: document.querySelector('details[data-grup="C"]')?.open,
-      docScroll: document.documentElement.scrollWidth,
-      winW: window.innerWidth,
-    }));
+    await mobPage.fill('input[name="tutar[10]"]', '1234567,89');
+    const mob = await mobPage.evaluate(() => {
+      const tdFire = document.querySelector('.im-h-fire');
+      const tdFiyat = document.querySelector('.im-h-fiyat');
+      const tdTutar = document.querySelector('.im-h-tutar');
+      const tdFkg = document.querySelector('.im-h-fkg');
+      const inFire = tdFire.querySelector('input');
+      const inFiyat = tdFiyat.querySelector('input');
+      const inTutar = tdTutar.querySelector('input');
+      return {
+        grupAAcik: document.querySelector('details[data-grup="A"]')?.open,
+        grupCAcik: document.querySelector('details[data-grup="C"]')?.open,
+        docScroll: document.documentElement.scrollWidth,
+        winW: window.innerWidth,
+        fireTop: Math.round(tdFire.getBoundingClientRect().top),
+        fiyatTop: Math.round(tdFiyat.getBoundingClientRect().top),
+        tutarTop: Math.round(tdTutar.getBoundingClientRect().top),
+        fkgTop: Math.round(tdFkg.getBoundingClientRect().top),
+        fireFull: inFire.getBoundingClientRect().width >= tdFire.getBoundingClientRect().width - 2,
+        fiyatFull: inFiyat.getBoundingClientRect().width >= tdFiyat.getBoundingClientRect().width - 2,
+        tutarFull: inTutar.getBoundingClientRect().width >= tdTutar.getBoundingClientRect().width - 2,
+        tutarScrollW: inTutar.scrollWidth,
+        tutarClientW: inTutar.clientWidth,
+      };
+    });
     ok('A3.7 390px: eksiksiz grup (A) kapalı, eksik fiyatlı grup (C) açık, yatay taşma yok',
       mob.grupAAcik === false && mob.grupCAcik === true && mob.docScroll <= mob.winW + 1, JSON.stringify(mob));
+    ok('A3.7 390px: Fire/Fiyat/Tutar yan yana tam hücre genişliğinde, Fatura KG sonra, 1234567,89 tam okunur',
+      Math.abs(mob.fireTop - mob.fiyatTop) <= 4 && Math.abs(mob.fiyatTop - mob.tutarTop) <= 4 && mob.fkgTop > mob.tutarTop
+      && mob.fireFull && mob.fiyatFull && mob.tutarFull && mob.tutarScrollW <= mob.tutarClientW + 1,
+      JSON.stringify(mob));
     await mobCtx.close();
   } finally {
     await browser.close();

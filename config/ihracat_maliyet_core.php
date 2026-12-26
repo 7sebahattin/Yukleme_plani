@@ -256,9 +256,13 @@ function im_taslak_toplam(array $taslak, ?array $ozet, float $kdvOran): array
     $kurVar = $kur > 0;
     $tutar = round((float)($ozet !== null && array_key_exists('tutar', $ozet) ? $ozet['tutar'] : ($taslak['tutar'] ?? 0)), 2);
     $maliyet = round((float)($ozet !== null && array_key_exists('maliyet', $ozet) ? $ozet['maliyet'] : ($taslak['maliyet_tutar'] ?? 0)), 2);
-    $eksikSatis = $ozet !== null && array_key_exists('eksik_satis', $ozet)
-        ? (int)$ozet['eksik_satis']
-        : (array_key_exists('eksik_satis', $taslak) ? (int)$taslak['eksik_satis'] : 0);
+    $fiyatsizSatir = $ozet !== null && array_key_exists('fiyatsiz_satir', $ozet)
+        ? (int)$ozet['fiyatsiz_satir']
+        : (array_key_exists('fiyatsiz_satir', $taslak)
+            ? (int)$taslak['fiyatsiz_satir']
+            : ($ozet !== null && array_key_exists('eksik_satis', $ozet)
+                ? (int)$ozet['eksik_satis']
+                : (array_key_exists('eksik_satis', $taslak) ? (int)$taslak['eksik_satis'] : 0)));
     $maliyetSay = $ozet !== null && array_key_exists('maliyet_say', $ozet)
         ? (int)$ozet['maliyet_say']
         : (array_key_exists('maliyet_say', $taslak) ? (int)$taslak['maliyet_say'] : null);
@@ -268,7 +272,7 @@ function im_taslak_toplam(array $taslak, ?array $ozet, float $kdvOran): array
 
     if (!$kurVar) {
         $kzDurum = 'kur_yok';
-    } elseif ($eksikSatis > 0) {
+    } elseif ($fiyatsizSatir > 0) {
         $kzDurum = 'fiyat_yok';
     } elseif ($maliyetSay !== null && $maliyetSay === 0) {
         $kzDurum = 'maliyet_yok';

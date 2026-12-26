@@ -106,6 +106,9 @@ dialog.im-belirsiz-dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .im-belirsiz-secim { display: flex; flex-wrap: wrap; gap: 8px; }
 .im-belirsiz-secim .btn { min-height: 36px; min-width: 72px; font-variant-numeric: tabular-nums; }
 
+@media (min-width: 900px) {
+  .im-taslak-bar { left: var(--sb-w, 180px); }
+}
 @media (max-width: 1500px) {
   .im-yerlesim { grid-template-columns: minmax(0, 1fr); }
   .im-yan { position: static; }
@@ -124,14 +127,20 @@ dialog.im-belirsiz-dialog::backdrop { background: rgba(0, 0, 0, .55); }
   .im-bar-kalem > strong { font-size: .84rem; }
   .im-bar-kaydet kbd { display: none; }
   .im-taslak-bar-aksiyon { margin-left: auto; gap: 6px; }
-  /* A3.7: Telefonda Satırlar kartında Fire / Fiyat / Tutar yan yana */
-  .sfh-satirlar tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; padding: 10px; }
-  .sfh-satirlar tbody tr > td { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--border); text-align: left; }
-  .sfh-satirlar tbody tr > td.im-h-giris { grid-column: auto; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 3px; border-bottom: 0; padding: 4px 0 2px; }
-  .sfh-satirlar tbody tr > td.im-h-giris::before { font-size: .74rem; color: var(--muted); font-weight: 600; text-align: left; }
-  .sfh-satirlar tbody tr > td.im-h-fire::before { content: 'Fire'; }
-  .sfh-satirlar tbody tr > td.im-h-fiyat::before { content: 'Fiyat'; }
-  .sfh-satirlar tbody tr > td.im-h-tutar::before { content: 'Tutar'; }
+  /* A3.7: Telefonda Satırlar kartında Fire / Fiyat / Tutar yan yana (Fatura KG sonra); style.css'teki width: 50% kuralını yalnız bu üç kutuda aşar */
+  table.tablo-kart.sfh-satirlar tbody tr { display: grid; grid-template-columns: minmax(0, 0.72fr) minmax(0, 0.9fr) minmax(0, 1.38fr); gap: 4px 6px; padding: 10px; }
+  table.tablo-kart.sfh-satirlar tbody tr > td { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--border); text-align: left; }
+  table.tablo-kart.sfh-satirlar tbody tr > td.im-h-giris { grid-column: auto; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 3px; border-bottom: 0; padding: 4px 0 2px; }
+  table.tablo-kart.sfh-satirlar tbody tr > td.im-h-giris::before { max-width: none; font-size: .74rem; color: var(--muted); font-weight: 600; text-align: left; }
+  table.tablo-kart.sfh-satirlar tbody tr > td.im-h-fire { order: 1; }
+  table.tablo-kart.sfh-satirlar tbody tr > td.im-h-fiyat { order: 2; }
+  table.tablo-kart.sfh-satirlar tbody tr > td.im-h-tutar { order: 3; }
+  table.tablo-kart.sfh-satirlar tbody tr > td.im-h-fkg { order: 4; }
+  table.tablo-kart.sfh-satirlar tbody tr > td.im-h-fkg ~ td:not(.im-h-giris) { order: 5; }
+  table.tablo-kart.sfh-satirlar tbody tr > td.im-h-fire::before { content: 'Fire'; }
+  table.tablo-kart.sfh-satirlar tbody tr > td.im-h-fiyat::before { content: 'Fiyat'; }
+  table.tablo-kart.sfh-satirlar tbody tr > td.im-h-tutar::before { content: 'Tutar'; }
+  table.tablo-kart.sfh-satirlar tbody tr > td.im-h-giris > input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 100%; max-width: none; min-width: 0; font-size: 16px; padding-inline: 6px; }
   .sfh-satirlar .im-cift-hucre b, .sfh-satirlar .im-cift-hucre span { display: inline; }
   .sfh-satirlar .im-cift-hucre span { margin-left: 4px; }
   .im-dagilim { grid-template-columns: 1fr 1fr; }
