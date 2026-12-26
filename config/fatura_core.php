@@ -1203,7 +1203,8 @@ function fatura_dogrula(PDO $pdo, array $g, array $ic = []): array
     if ($tarih === null) $h['tarih'] = 'Geçerli bir tarih girin.';
     $v['tarih'] = $tarih;
 
-    $depo = stok_depo_secenek((string)($g['depo'] ?? ''));
+    // $ic['depolar'] (SEBO köprüsü): oturum yok, depot_options() tanımlı değil; liste çağırandan gelir.
+    $depo = isset($ic['depolar']) ? stok_depo_listede($ic['depolar'], (string)($g['depo'] ?? '')) : stok_depo_secenek((string)($g['depo'] ?? ''));
     if ($depo === null) $h['depo'] = 'Depo seçin.';
     elseif (!isset($ic['depolar']) && !depot_visible_to_user($depo)) $h['depo'] = 'Bu depo aktif deponuzda değil; önce depo değiştirin.';
     $v['depo'] = $depo;
@@ -1507,7 +1508,7 @@ function fatura_kaydet(PDO $pdo, array $g, int $uid, array $ic0 = []): array
     $bilgi = $v['bilgi'];
     $ic = null; $stokMap = [];
     try {
-        $s = fatura_tx($pdo, function () use ($pdo, $v, $bilgi, $uid, &$ic, &$stokMap): array {
+        $s = fatura_tx($pdo, function () use ($pdo, $v, $bilgi, $uid, $ic0, &$ic, &$stokMap): array {
             // (a) kartlar → (b) cari → (c) kaynak belgeler → (d) seri  (sabit kilit sırası; kilitlerden önce düz SELECT yok)
             stok_kart_kilitle($pdo, array_values(array_filter(array_column($v['satirlar'], 'kart_id'))));
             cari_kart_kilitle($pdo, [(int)$v['cari_id']]);

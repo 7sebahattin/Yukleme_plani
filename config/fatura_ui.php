@@ -953,7 +953,7 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
     $seboTur = ['alis' => 'alis', 'satis' => 'satis'][$sinif] ?? null;
     if ($seboTur !== null && function_exists('sebo_sg_rozetler')) {
         $seboEk['rozet'] = sebo_sg_rozetler($pdo, $seboTur, array_map(static fn(array $r): int => (int)$r['id'], array_values(array_filter($L['satirlar'], static fn(array $r): bool => $r['tur'] === $seboTur))));
-        $seboEk['ust'] = sebo_sg_bekleyen_html($pdo, $seboTur);
+        $seboEk['ust'] = fatura_sebo_depo_serbest() ? sebo_sg_bekleyen_html($pdo, $seboTur) : '';   // bekleyenler depoya göre süzülemez: depo kısıtlı kullanıcıya gösterilmez
     }
     $b = null; $sag = ''; $form = false; $not = '';
     if ($id > 0) {

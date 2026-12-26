@@ -18,6 +18,15 @@ function sebo_ab_hazir(PDO $pdo, string $m): bool
         && sebo_alis_tur_hazir($pdo, SEBO_STOK_FIS[$m]['tur']);
 }
 
+/** Satırın stoğunu kaynak irsaliye mi işledi? (Siparişten dönüşen satırın stoğu işlenmemiştir.) */
+function sebo_ab_irsaliyeden(PDO $pdo, mixed $kaynakSatirId): bool
+{
+    if ($kaynakSatirId === null) return false;
+    $st = $pdo->prepare("SELECT 1 FROM fatura_satirlar s JOIN fatura_belgeler b ON b.id = s.belge_id WHERE s.id = ? AND b.tur = 'irsaliye' AND s.stoklu = 1");
+    $st->execute([(int)$kaynakSatirId]);
+    return $st->fetchColumn() !== false;
+}
+
 /** Satır sırasıyla bizdeki fatura satırları. @return list<array<string,mixed>> */
 function sebo_ab_satirlar(PDO $pdo, int $belgeId): array
 {
@@ -49,6 +58,11 @@ function sebo_ab_cevir(PDO $pdo, string $m, array $b, array $satirlar, ?array $e
         if (abs((float)($b[$k] ?? 0)) >= 0.005) throw new InvalidArgumentException("$ad var; bu fatura elle girilmeli.");
     }
     $tur = SEBO_STOK_FIS[$m]['tur'];
+    // Bizdeki belge irsaliyeye / siparişe bağlıysa ya da stoğa işlemiyorsa SEBO'daki hâliyle yeniden kurulamaz (stok iki kez oynar, bağ kopar).
+    if ($eski !== null && $eski['durum'] === 'gecerli') {
+        $bagli = array_filter(sebo_ab_satirlar($pdo, (int)$eski['id']), static fn(array $s): bool => $s['kaynak_satir_id'] !== null);
+        if ($bagli || (int)($eski['stok_etkisi'] ?? 1) !== 1) throw new InvalidArgumentException('Bizdeki belge irsaliye / siparişe bağlı ya da stoğa işlenmemiş; SEBO\'daki değişiklik elle işlenmeli.');
+    }
     $stokRef = [];
     foreach ($satirlar as $s) $stokRef[(string)(int)$s['stok_ref']] = true;
     $bul = sebo_sg_kart_bul($pdo, ['cari' => [(string)(int)$b['cari_ref'] => true], 'sube' => [(string)(int)$b['sube_ref'] => true], 'stok' => $stokRef]);
@@ -83,6 +97,12 @@ function sebo_ab_cevir(PDO $pdo, string $m, array $b, array $satirlar, ?array $e
     $g = ['tur' => $tur, 'tarih' => $tarih, 'depo' => $sube['ad'], 'cari_id' => (string)$cari['id'], 'para_birimi' => 'TRY', 'vade_tarihi' => $vade > $tarih ? $vade : '',
         'aciklama' => (string)$b['aciklama'], 'stok_etkisi' => '1', 'eksiye_izin' => '1', 'satir' => $g];
     $ic = ['depolar' => depo_aktif_adlar($pdo), 'tutar' => $tutar];
+    // Düzeltme: bizdeki numara ve SEBO'nun tutmadığı alanlar (vade, ödeme şekli) korunur.
+    if ($eski !== null) {
+        if ($g['vade_tarihi'] === '' && (string)($eski['vade_tarihi'] ?? '') >= $tarih) $g['vade_tarihi'] = (string)$eski['vade_tarihi'];
+        $g['odeme_sekli'] = (string)($eski['odeme_sekli'] ?? '');
+        if (trim((string)($eski['fatura_no'] ?? '')) !== '') $no = (string)$eski['fatura_no'];
+    }
     // SEBO'da aynı belge no iki faturada olabiliyor: ikincisine kayıt kimliği eklenir.
     // Yeni sürümün yerini aldığı eski kayıt ($eski) sayılmaz: o, yenisi yazılmadan önce iptal edilir.
     $ayni = fatura_mukerrer_bul($pdo, (string)fatura_tur_bilgi($tur)['sinif'], (int)$cari['id'], $no);
@@ -114,7 +134,7 @@ function sebo_ab_yuk(PDO $pdo, string $m, array $f, string $kul): array
         $no = $i + 1;
         if ($s['kart_id'] === null) throw new InvalidArgumentException("satır $no: stok kartı yok (\"" . $s['urun_adi'] . '"); SEBO faturasının her satırı stok kartıdır.');
         // SEBO faturası stoğu kendisi oynatır: bizde stoğa işlemeyen (ve irsaliyesinden de gelmeyen) satır iki tarafta farklı stok verirdi.
-        if ((int)$s['stoklu'] !== 1 && $s['kaynak_satir_id'] === null) throw new InvalidArgumentException("satır $no stoğa işlenmemiş; SEBO faturası stoğu da işler.");
+        if ((int)$s['stoklu'] !== 1 && !sebo_ab_irsaliyeden($pdo, $s['kaynak_satir_id'])) throw new InvalidArgumentException("satır $no stoğa işlenmemiş; SEBO faturası stoğu da işler.");
         [$birim, $miktar] = sebo_sg_satir_miktar(['ana_birim' => (string)$s['ana_birim'], 'milli' => stok_milli($s['miktar'])], $no);
         if ((string)$s['birim'] !== (string)$s['ana_birim']) throw new InvalidArgumentException("satır $no: birim kartın ana birimi olmalı.");
         if ($s['birim_fiyat'] === null) throw new InvalidArgumentException("satır $no: fiyatı yok.");

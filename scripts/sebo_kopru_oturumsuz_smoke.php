@@ -233,5 +233,19 @@ $cek(2, '2026-12-20', 0, 700, 'İptal', 'c');
 sebo_ck_tetik($pdo);
 ok('SEBO iptali bizde çeki ve cari kaydını iptal eder', $say() === 1 && $pdo->query("SELECT k.durum FROM sebo_cek_bag b JOIN ceksenet_kayitlar k ON k.id = b.fis_id WHERE b.sebo_ref = 2")->fetchColumn() === 'iptal');
 
+echo "\n=== 9. SEBO → Alış Faturaları (oturumsuz) ===\n";
+require_once $ROOT . '/config/fatura_core.php';
+$GLOBALS['_fatura_ddl_calistir'] = $ddlHook;
+fatura_migrate($pdo);
+sebo_gonderim_ayar_kaydet($pdo, ['alis_fatura_oto' => '1', 'alis_fatura_bas' => '2026-12-01'], 1);
+$pdo->exec("INSERT INTO sebo_alis_faturalari (sebo_ref, belge_no, tarih, cari_ref, sube_ref, depo_ref, aciklama, fatura_toplami, rusum_toplami, kdv_tev_toplami, ilk_tahsilat, iade, iptal, silindi, ozet_hash, user_name)
+  VALUES (1401, 9, '2026-12-24', 10, 1, 1, 'OTURUMSUZ ALIŞ', 1200.00, 0, 0, 0, 0, 0, 0, 'haf1401', 'SEBO')");
+$pdo->exec("INSERT INTO sebo_alis_fatura_detaylari (sebo_ref, belge_ref, satir_no, stok_ref, birim_ref, birim_kodu, miktar, fiyat, indirim_orani1, indirim_tutari2, indirim_tutari3, kdv_orani, kdv_tutari, net_tutar, parti_no, aciklama)
+  VALUES (1501, 1401, 1, 20, 1, 'ADET', 10, 100.0000, 0, 0, 0, 20, 200.00, 1200.00, '', '')");
+$nAf = sebo_sg_tetik($pdo, 'alis_fatura');
+$bagAf = $pdo->query('SELECT durum, neden FROM sebo_alis_fatura_bag WHERE sebo_ref = 1401')->fetch();
+ok('alış faturası oturumsuz aktarıldı', $nAf === 1 && ($bagAf['durum'] ?? '') === 'esit' && (int)$pdo->query("SELECT COUNT(*) FROM fatura_belgeler WHERE tur = 'alis'")->fetchColumn() === 1,
+    json_encode([$nAf, $bagAf], JSON_UNESCAPED_UNICODE));
+
 echo "\n$pass geçti, $fail kaldı\n";
 exit($fail > 0 ? 1 : 0);
