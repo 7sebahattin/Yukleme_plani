@@ -21,6 +21,8 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_r
 const YY_KAYIT = 'yerel_yukleme_kayit';
 const YY_PALET = 'yerel_yukleme_palet';
 const YY_SECIM_AZAMI = 300;   // bir kayıtta en çok seçilebilecek palet fişi
+/** v742: SEBO araç yükleme fişinde olmayan, bizim formdan kaldırılan alanlar. Kayıttaki değerleri korunur (beyan, yazdırma, raporlar okur). */
+const YY_FORMDA_OLMAYAN_ALANLAR = ['bolge', 'alici', 'urun', 'urun_cesidi', 'urun_sahibi_id', 'brand', 'gumruk', 'casus_no', 'ulasim', 'gidecek_ulke'];
 
 /** @return array<string,string> */
 function yy_tablolar(): array
