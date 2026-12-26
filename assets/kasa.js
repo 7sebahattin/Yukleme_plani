@@ -199,12 +199,13 @@
 
     document.addEventListener('click', function (e) {
         var hedef = e.target.closest ? e.target : null; if (!hedef) return;
-        var t = hedef.closest('[data-ks-modal], [data-ks-kapat], [data-ks-form], [data-ks-iptal-ac], [data-ks-daha], a[data-ks-detay], [data-eksik-duzelt], [data-eksik-kaydet]');
+        var t = hedef.closest('[data-ks-modal], [data-ks-kapat], [data-ks-form], [data-ks-iptal-ac], [data-ks-duzelt-ac], [data-ks-daha], a[data-ks-detay], [data-eksik-duzelt], [data-eksik-kaydet]');
         if (t) {
             if (t.hasAttribute('data-ks-kapat')) { e.preventDefault(); modalKapat(); return; }
             if (t.getAttribute('data-ks-modal') === 'kart') { e.preventDefault(); kartModalAc(t.getAttribute('data-duzenle') === '1', t); return; }
             if (t.hasAttribute('data-ks-form') && t.tagName === 'BUTTON') { e.preventDefault(); if (!t.disabled) hareketFormAc(t.getAttribute('data-ks-form'), t); return; }
             if (t.hasAttribute('data-ks-iptal-ac')) { e.preventDefault(); iptalModalAc(t); return; }
+            if (t.hasAttribute('data-ks-duzelt-ac')) { e.preventDefault(); duzeltFormAc(t); return; }
             if (t.hasAttribute('data-ks-daha')) { e.preventDefault(); dahaDegistir(t); return; }
             if (t.hasAttribute('data-eksik-duzelt')) { e.preventDefault(); eksikGizle(); return; }
             if (t.hasAttribute('data-eksik-kaydet')) { e.preventDefault(); var ez = $('#ksForm [name="eksiye_izin"]'); if (ez) ez.value = '1'; formGonder(true); return; }
@@ -261,6 +262,7 @@
                 while (kap.firstChild) kap.removeChild(kap.firstChild);
                 kap.appendChild(d);
                 var ib = $('[data-ks-iptal-ac]', m); if (ib) ib.hidden = d.getAttribute('data-iptal') !== '1';
+                var db = $('[data-ks-duzelt-ac]', m); if (db) db.hidden = !d.getAttribute('data-duzelt');
                 modalAc('ksModalDetay', tetik);
             })
             .catch(function () { toast('Hareket ayrıntısı yüklenemedi.', true); });
@@ -338,6 +340,7 @@
         f.elements.istek_anahtari.value = rastgele();
         f.elements.eksiye_izin.value = '0';
         f.elements.cari_id.value = '';
+        f.elements.id.value = ''; duzeltilen = null;
         $('#ksFormBaslik', m).textContent = BASLIK[tur] || 'Yeni hareket';
         turGoster(tur);
         var sec = VERI.secili && kasaBul(VERI.secili) ? String(VERI.secili) : (VERI.kasalar[0] ? String(VERI.kasalar[0].id) : '');
@@ -351,6 +354,40 @@
         f.elements.geri.value = guvenliYol(S.sayfa + location.search) ? S.sayfa + location.search : 'kasa_fisleri.php';
         formOzet();
         modalAc('ksModalForm', tetik);
+    }
+    // Düzelt: aynı form, mevcut değerlerle; tür değişmez
+    var duzeltilen = null;
+    function duzeltFormAc(tetik) {
+        var d = $('#ksDetay'), v;
+        try { v = JSON.parse((d && d.getAttribute('data-duzelt')) || ''); } catch (x) { return; }
+        var dm = document.getElementById('ksModalDetay'); if (dm) dm.hidden = true;
+        acik = null;
+        hareketFormAc(v.tur, tetik);
+        var f = document.getElementById('ksForm');
+        duzeltilen = v;
+        f.elements.islem.value = 'hareket_duzelt';
+        f.elements.id.value = String(v.id);
+        $('#ksFormBaslik').textContent = 'Hareketi düzelt — ' + v.belge;
+        var sec = function (ad, deger) {   // pasif kasa / kalem listede yoksa boş kalır, kullanıcı seçer
+            var el = $$('[name="' + ad + '"]', f).filter(function (x) { return !x.disabled; })[0];
+            if (el && deger !== undefined) el.value = deger ? String(deger) : '';
+        };
+        sec('kasa_id', v.kasa_id); sec('kaynak_kasa_id', v.kaynak_kasa_id);
+        if (v.tur === 'virman') { hedefSuz(); sec('hedef_kasa_id', v.hedef_kasa_id); }
+        ['tarih', 'tutar', 'evrak_no', 'aciklama', 'cari_ara'].forEach(function (ad) { sec(ad, v[ad]); });
+        sec('kalem_id', v.kalem_id);
+        if (v.cari_ara) cariCoz();
+        if (f.elements.kur) f.elements.kur.value = v.kur || '';
+        f.elements.geri.value = (location.pathname.replace(/^.*\//, '') + location.search).replace(/([?&])id=\d+&?/, '$1').replace(/[?&]$/, '');
+        if (!guvenliYol(f.elements.geri.value)) f.elements.geri.value = 'kasa_fisleri.php';
+        formOzet();
+    }
+    // Düzeltilen hareket kasanın bakiyesinden düşülmüş hâliyle gösterilir
+    function duzeltmeHaricBakiye(kasa) {
+        var v = duzeltilen;
+        if (!v) return kasa.bakiye;
+        if (v.tur === 'virman') return kasa.bakiye + (String(v.kaynak_kasa_id) === String(kasa.id) ? v.kurus : 0) - (String(v.hedef_kasa_id) === String(kasa.id) ? v.kurus : 0);
+        return String(v.kasa_id) === String(kasa.id) ? kasa.bakiye + (CIKIS[v.tur] ? v.kurus : -v.kurus) : kasa.bakiye;
     }
     function kaynakKasaAd() { var f = document.getElementById('ksForm'); return turForm() === 'virman' ? 'kaynak_kasa_id' : 'kasa_id'; }
     function hedefSuz() {
@@ -392,8 +429,9 @@
         $$('[data-bakiye-ipucu]', f).forEach(function (ip) {
             if (ip.closest('[data-turler]').hidden) { ip.textContent = ''; return; }
             if (!kasa) { ip.textContent = ''; return; }
-            var t = 'Bakiye: ' + paraYaz(kasa.bakiye, kasa.pb);
-            if (kurus !== null) { var yeni = kasa.bakiye + (CIKIS[tur] ? -kurus : kurus); t += ' → ' + paraYaz(yeni, kasa.pb); ip.classList.toggle('ks-eksi', yeni < 0); } else ip.classList.remove('ks-eksi');
+            var taban = duzeltmeHaricBakiye(kasa);
+            var t = 'Bakiye: ' + paraYaz(taban, kasa.pb);
+            if (kurus !== null) { var yeni = taban + (CIKIS[tur] ? -kurus : kurus); t += ' → ' + paraYaz(yeni, kasa.pb); ip.classList.toggle('ks-eksi', yeni < 0); } else ip.classList.remove('ks-eksi');
             ip.textContent = t;
         });
         var tv = $('[data-ks-tevsik]', f);
@@ -423,7 +461,7 @@
             .then(function (s) {
                 f.dataset.kilit = ''; btn.forEach(function (b) { b.disabled = false; });
                 if (s.j && s.j.ok) {
-                    var msg = (s.j.tekrar ? 'Hareket zaten kaydedilmişti' : (BASLIK[turForm()] || 'Hareket') + ' kaydedildi') + (s.j.belge_no ? ' · ' + s.j.belge_no : '');
+                    var msg = (s.j.tekrar ? 'Hareket zaten kaydedilmişti' : (BASLIK[turForm()] || 'Hareket') + (duzeltilen ? ' düzeltildi' : ' kaydedildi')) + (s.j.belge_no ? ' · ' + s.j.belge_no : '');
                     if (s.j.uyari) msg += ' — ' + s.j.uyari;
                     yenileToastla(msg, s.j.yonlendir);
                     return;

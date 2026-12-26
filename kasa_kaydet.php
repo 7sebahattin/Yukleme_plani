@@ -4,7 +4,7 @@
 // Sıra: yöntem → require_login → no-store → JSON başlığı → csrf_check (yazmadan ÖNCE) → şema kapısı (kasa + cari) →
 //       işleme göre kasa_kapi → yalnız config/kasa_core.php fonksiyonu → kasa_cevap.
 // İşlemler (`islem`, bu sırayla): kart_kaydet (write) · kart_durum (write) · kart_sil (delete) · tanim_kaydet · tanim_durum · tanim_sil (admin) ·
-//   hareket_ekle (write) · virman_ekle (write) · hareket_iptal (delete).
+//   hareket_ekle (write) · hareket_duzelt (write + delete) · virman_ekle (write) · hareket_iptal (delete).
 //   hareket_ekle: kasa_id, tur (cari_tahsilat|cari_odeme|gelir|gider|acilis), tarih, tutar, kur?, evrak_no?, cari_id?, kalem_id?, aciklama?, istek_anahtari?, eksiye_izin?
 //   (kaynak_giris / kaynak_cikis dahili türleri POST'tan REDDEDİLİR: kasa_hareket_ekle'nin 4. parametresi bu uçta HİÇ geçilmez).
 //   409 yetersiz_bakiye → aynı istek_anahtari + eksiye_izin=1 ile yeniden.
@@ -84,9 +84,15 @@ try {
             if (!empty($s['ok']) && (int)($P['kasa_id'] ?? 0) > 0) $geri = 'kasa_fisleri.php?kasa=' . (int)$P['kasa_id'];
             kasa_cevap($s, $geri, !empty($s['tekrar']) ? 'Hareket zaten kaydedilmişti' : 'Hareket kaydedildi', $json);
 
+        case 'hareket_duzelt':
+            kasa_kapi('create');   // silme yetkisi de gerekir (kasa_duzelt_engeli)
+            $s = sebo_sg_kasa_duzelt($pdo, $id, $P, $uid, (int)($P['sebo_tip'] ?? 0));
+            kasa_cevap($s, $geri, !empty($s['tekrar']) ? 'Düzeltme zaten kaydedilmişti' : 'Hareket düzeltildi', $json);
+
         case 'virman_ekle':
             kasa_kapi('create');
             $s = kasa_virman_ekle($pdo, $P, $uid);
+            $s = sebo_sg_sonra($pdo, $s, $uid, 'kasa');
             if (!empty($s['ok']) && (int)($P['kaynak_kasa_id'] ?? 0) > 0) $geri = 'kasa_fisleri.php?kasa=' . (int)$P['kaynak_kasa_id'];
             kasa_cevap($s, $geri, !empty($s['tekrar']) ? 'Virman zaten kaydedilmişti' : 'Virman kaydedildi', $json);
 

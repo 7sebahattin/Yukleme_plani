@@ -744,7 +744,7 @@ const KASA_HAREKET_SUTUNLAR = 'kasa_id, tarih, tur, yon, tutar, para_birimi, kur
  * Cari bağı tek transaction: kasa satırı → cari_hareket_ekle(…, ['modul'=>'kasa','id'=>$hid]); iç hata → KASA_IC_HATA → HEPSİ geri.
  * @return array{ok:bool,hata:?string,id:?int,belge_no?:string,tekrar?:bool,uyari?:?string,cari_belge_no?:?string,cari_hareket_id?:?int,kod?:string,bakiye?:int,eksik?:int,alanlar?:array}
  */
-function kasa_hareket_ekle(PDO $pdo, array $g, int $uid, ?array $kaynak = null): array
+function kasa_hareket_ekle(PDO $pdo, array $g, int $uid, ?array $kaynak = null, ?string $eskiNo = null): array
 {
     $kMod = null; $kId = null;
     if ($kaynak !== null) {
@@ -796,7 +796,7 @@ function kasa_hareket_ekle(PDO $pdo, array $g, int $uid, ?array $kaynak = null):
     $simdi = date('Y-m-d H:i:s');
     $ic = null;
     try {
-        $s = kasa_tx($pdo, function () use ($pdo, $kasa, $kasaId, $tur, $bilgi, $yonH, $o, $pb, $cariId, $kalemId, $kalemAd, $depo, $simdi, $uid, $kMod, $kId, $eksiyeIzin, &$ic): array {
+        $s = kasa_tx($pdo, function () use ($pdo, $kasa, $kasaId, $tur, $bilgi, $yonH, $o, $pb, $cariId, $kalemId, $kalemAd, $depo, $simdi, $uid, $kMod, $kId, $eksiyeIzin, $eskiNo, &$ic): array {
             kasa_kart_kilitle($pdo, [$kasaId]);
             if ($o['ik'] !== null && ($var = kasa_istek_bul($pdo, $o['ik'])) !== null) {   // kilit beklerken aynı istek tamamlanmış olabilir
                 return ['ok' => true, 'hata' => null, 'id' => (int)$var['id'], 'belge_no' => (string)$var['belge_no'], 'tekrar' => true];
@@ -818,7 +818,7 @@ function kasa_hareket_ekle(PDO $pdo, array $g, int $uid, ?array $kaynak = null):
             $pdo->prepare('INSERT INTO kasa_hareketler (' . KASA_HAREKET_SUTUNLAR . ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$kasaId, $o['tarih'], $tur, $yonH, kasa_para_db($o['kurus']), $pb, $o['kur'], '', $o['evrak'], $cariId, null, $kalemId, $kalemAd, $o['aciklama'], $depo, null, $kMod, $kId, $o['ik'], 'gecerli', $simdi, $uid]);
             $hid = (int)$pdo->lastInsertId();
-            $belgeNo = kasa_belge_no($tur, $o['tarih'], $hid);
+            $belgeNo = $eskiNo ?? kasa_belge_no($tur, $o['tarih'], $hid);
             $cariHid = null; $cariNo = null;
             if ($bilgi['cari'] !== null) {
                 $cr = cari_hareket_ekle($pdo, ['tur' => (string)$bilgi['cari'], 'cari_id' => $cariId, 'tarih' => $o['tarih'], 'tutar' => kasa_para_db($o['kurus']),
@@ -854,7 +854,7 @@ function kasa_hareket_ekle(PDO $pdo, array $g, int $uid, ?array $kaynak = null):
  * $g: kaynak_kasa_id, hedef_kasa_id, tarih, tutar, aciklama?, istek_anahtari?, eksiye_izin?. Kaynakta yetersiz bakiye → 409 yetersiz_bakiye (eksiye_izin ile geçer).
  * @return array{ok:bool,hata:?string,id:?int,id2?:int,belge_no?:string,tekrar?:bool,uyari?:?string,kod?:string,bakiye?:int,eksik?:int,alanlar?:array}
  */
-function kasa_virman_ekle(PDO $pdo, array $g, int $uid): array
+function kasa_virman_ekle(PDO $pdo, array $g, int $uid, ?string $eskiNo = null): array
 {
     $ik = trim((string)($g['istek_anahtari'] ?? ''));
     if ($ik !== '' && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $ik) && ($var = kasa_istek_bul($pdo, $ik)) !== null) {
@@ -879,7 +879,7 @@ function kasa_virman_ekle(PDO $pdo, array $g, int $uid): array
     $ac = $o['aciklama'] !== '' ? $o['aciklama'] : mb_substr('Virman: ' . $kk['ad'] . ' → ' . $hk['ad'], 0, 500);
     $ins = 'INSERT INTO kasa_hareketler (' . KASA_HAREKET_SUTUNLAR . ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
     try {
-        $s = kasa_tx($pdo, function () use ($pdo, $kid, $hid, $o, $pb, $ac, $depo, $simdi, $uid, $eksiyeIzin, $ins): array {
+        $s = kasa_tx($pdo, function () use ($pdo, $kid, $hid, $o, $pb, $ac, $depo, $simdi, $uid, $eksiyeIzin, $ins, $eskiNo): array {
             kasa_kart_kilitle($pdo, [$kid, $hid]);
             if ($o['ik'] !== null && ($var = kasa_istek_bul($pdo, $o['ik'])) !== null) {
                 $b = kasa_hareket_oku($pdo, (int)$var['id']);
@@ -897,7 +897,7 @@ function kasa_virman_ekle(PDO $pdo, array $g, int $uid): array
             $st = $pdo->prepare($ins);
             $st->execute([$kid, $o['tarih'], 'virman', 'C', kasa_para_db($o['kurus']), $pb, $o['kur'], '', $o['evrak'], null, null, null, null, $ac, $depo, null, null, null, $o['ik'], 'gecerli', $simdi, $uid]);
             $id1 = (int)$pdo->lastInsertId();
-            $belge = kasa_belge_no('virman', $o['tarih'], $id1);
+            $belge = $eskiNo ?? kasa_belge_no('virman', $o['tarih'], $id1);
             $st->execute([$hid, $o['tarih'], 'virman', 'G', kasa_para_db($o['kurus']), $pb, $o['kur'], $belge, $o['evrak'], null, null, null, null, $ac, $depo, $id1, null, null, null, 'gecerli', $simdi, $uid]);
             $id2 = (int)$pdo->lastInsertId();
             $pdo->prepare('UPDATE kasa_hareketler SET belge_no = ?, bagli_id = ? WHERE id = ?')->execute([$belge, $id2, $id1]);
@@ -914,6 +914,65 @@ function kasa_virman_ekle(PDO $pdo, array $g, int $uid): array
     audit_log_event('create', 'kasa', (int)$s['id'], null, ['kayit' => 'hareket', 'tur' => 'virman', 'kaynak_kasa_id' => $kid, 'hedef_kasa_id' => $hid, 'satirlar' => [$s['id'], $s['id2']],
         'tutar' => $o['kurus'] / 100, 'pb' => $pb, 'belge_no' => $s['belge_no'], 'uyari' => $s['uyari']]);
     return $s;
+}
+
+/** Düzeltilen hareketin iptal nedeni (eski sürüm). */
+const KASA_DUZELTILDI = 'DÜZELTİLDİ';
+
+/** Hareket düzeltilemiyorsa nedeni, düzeltilebiliyorsa null. */
+function kasa_duzelt_engeli(PDO $pdo, array $r): ?string
+{
+    if (!kasa_can('create') || !kasa_can('delete')) return 'Yetkiniz yok.';
+    if ($r['durum'] === 'iptal') return 'Hareket iptal edilmiş ya da düzeltilip yerine yeni sürümü geçmiş; güncel hâlini listeden açın.';
+    if (!empty($r['kaynak_modul'])) return 'Bu hareket bir kaynak belgeye bağlı; o belgeden düzeltin.';
+    if (!kasa_gorunur(kasa_kart_oku($pdo, (int)$r['kasa_id']))) return 'Bu kasa aktif deponuzda görünmüyor.';
+    return null;
+}
+
+/**
+ * Düzelt: eski sürüm iptal + aynı belge numarasıyla yeni sürüm, TEK transaction (defter INSERT-only kalır; biri olmazsa ikisi de geri alınır).
+ * Tür değişmez. Virmanda hangi bacaktan gelinirse gelinsin kaynak satır düzeltilir. $g: kasa_hareket_ekle / kasa_virman_ekle girdisi.
+ * $ek(int $eskiId, int $yeniId): aynı transaction içinde çalışır; InvalidArgumentException atarsa düzeltme yapılmaz (SEBO eşitlemesi).
+ * @return array ekleme dönüşü + `eski_id`
+ */
+function kasa_hareket_duzelt(PDO $pdo, int $id, array $g, int $uid, ?callable $ek = null): array
+{
+    $ik = trim((string)($g['istek_anahtari'] ?? ''));
+    if ($ik !== '' && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $ik) && ($var = kasa_istek_bul($pdo, $ik)) !== null) {
+        return ['ok' => true, 'hata' => null, 'id' => (int)$var['id'], 'belge_no' => (string)$var['belge_no'], 'tekrar' => true];
+    }
+    $r = kasa_hareket_oku($pdo, $id);
+    if ($r !== null && $r['tur'] === 'virman' && $r['yon'] === 'G' && !empty($r['bagli_id'])) $r = kasa_hareket_oku($pdo, (int)$r['bagli_id']);
+    if ($r === null) return kasa_hata('Hareket bulunamadı.');
+    $id = (int)$r['id'];
+    if (($neden = kasa_duzelt_engeli($pdo, $r)) !== null) return kasa_hata($neden, $r['durum'] === 'iptal' ? ['kod' => 'zaten_iptal'] : []);
+    $virman = $r['tur'] === 'virman';
+    if ($virman && trim((string)($g['evrak_no'] ?? '')) === '') $g['evrak_no'] = (string)($r['evrak_no'] ?? '');   // virman formunda bu alan yok
+    $kasalar = [(int)$r['kasa_id']];
+    if ($virman && !empty($r['bagli_id'])) $kasalar[] = (int)(kasa_hareket_oku($pdo, (int)$r['bagli_id'])['kasa_id'] ?? $r['kasa_id']);
+    foreach ($virman ? ['kaynak_kasa_id', 'hedef_kasa_id'] : ['kasa_id'] as $k) if ((int)($g[$k] ?? 0) > 0) $kasalar[] = (int)$g[$k];
+    $g = ['tur' => (string)$r['tur']] + $g;
+    $pdo->beginTransaction();
+    try {
+        kasa_kart_kilitle($pdo, array_values(array_unique($kasalar)));   // transaction'ın ilk okuması kilit olsun
+        $s = kasa_hareket_iptal($pdo, $id, KASA_DUZELTILDI, $uid);
+        if (!empty($s['ok'])) {
+            $s = $virman ? kasa_virman_ekle($pdo, $g, $uid, (string)$r['belge_no']) : kasa_hareket_ekle($pdo, $g, $uid, null, (string)$r['belge_no']);
+        }
+        if (!empty($s['ok'])) {
+            $uyari = kasa_eksi_uyarisi($pdo, $kasalar);
+            if ($uyari !== null && empty($s['uyari'])) $s['uyari'] = $uyari;
+            if ($ek !== null) $ek($id, (int)$s['id']);
+        }
+        if (empty($s['ok'])) $pdo->rollBack(); else $pdo->commit();
+    } catch (InvalidArgumentException $e) {
+        $pdo->rollBack();
+        return kasa_hata($e->getMessage());
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    return $s + (empty($s['ok']) ? [] : ['eski_id' => $id]);
 }
 
 /** Bakiyesi eksiye düşen (eksi_izin=0) kasalar için uyarı metni (iptal sonrası; iptal HER ZAMAN yapılır). */
