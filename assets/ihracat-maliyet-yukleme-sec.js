@@ -83,12 +83,19 @@
 
     function faturaAc(tr) {
         if (!tr || gidiyor) return;
-        gidiyor = true;
         satirSec(tr);
+        form.elements.yukleme_ref.value = tr.dataset.ref;
+        const fatura = window.imFaturaPencere;
+        if (fatura && fatura.acilir()) {   // SEBO gibi: seçince pencere kapanır, fatura listenin üstünde açılır
+            pencere.close();
+            if (tr.dataset.taslak) fatura.ac(tr.dataset.taslak);
+            else fatura.formGonder(form);
+            return;
+        }
+        gidiyor = true;
         sec.textContent = 'Açılıyor…';
         pencere.setAttribute('aria-busy', 'true');
         if (tr.dataset.taslak) { window.location.href = tr.dataset.taslak; return; }
-        form.elements.yukleme_ref.value = tr.dataset.ref;
         form.submit();
     }
 

@@ -2,7 +2,7 @@
 // scripts/ihracat_maliyet_taslak_smoke.js — İhracat ve Maliyet Aşama 3 (Taslak düzenleme) tarayıcı testi
 //   Gerçek assets/sebo_fatura_hazirla.js + assets/ihracat_maliyet.css + assets/sebo_esleme.css + assets/style.css.
 //   Kapsam: F10 kaydet (A3.3), beforeunload + Kaydedilmedi rozeti (A3.2), belirsiz sayı dialogu F10 ile (A1.4),
-//   açıklama sayacı (A3.6), Ek 1 canlı K/Z (fiyat yok), 1280px Satırlar yatay taşma yok (A3.4), 390px mobil (A3.7).
+//   açıklama sayacı (A3.6), Ek 1 canlı K/Z (fiyat yok), 1280px Satırlar yatay taşma yok (A3.4), 390px mobil (A3.7), v741 Maliyetler penceresi.
 //   node scripts/ihracat_maliyet_taslak_smoke.js  → çıkış 0 = geçti (Playwright yoksa ATLANDI).
 // =========================================================
 'use strict';
@@ -33,6 +33,17 @@ function satirHtml(id, no, stok, ad, safi, fiyat, tutar, sinif) {
     <td class="sayi im-h-giris im-h-tutar"><input class="im-giris im-giris-tutar" type="text" inputmode="decimal" name="tutar[${id}]" data-sfh="tutar" aria-label="Tutar" value="${tutar}"><input type="hidden" name="tutar_elle[${id}]" data-sfh="tutar_elle" value="0"></td>
     <td class="sayi" data-sfh="kg_maliyet_tl">20</td><td class="sayi" data-sfh="satir_kz"></td>
     <td class="im-h-dagilim"><div class="im-kutular"><span data-im-kutu="a"><i>Ürün</i><b>0</b></span><span data-im-kutu="b"><i>Ambalaj</i><b>0</b></span><span data-im-kutu="c"><i>Palet</i><b>0</b></span><span data-im-kutu="d"><i>Ortak</i><b>0</b></span></div></td>
+  </tr>`;
+}
+
+function maliyetHtml(id, grup, kalem, tanim, miktar, hes, fiyat, tutar, son) {
+  const bos = fiyat === '';
+  return `  <tr id="im-maliyet-${id}"${bos ? ' class="im-eksik-satir" data-eksik-fiyat="1" data-fark="1"' : ''} data-maliyet="${id}" data-grup="${grup}" data-urun="5" data-tanim="${tanim}" data-hes="${hes}" data-miktar="${miktar}" data-fiyat="${fiyat}">
+    <td class="imm-h-grup"><b>${grup}</b></td><td class="imm-h-kalem"><b>${kalem}</b><small>DOMATES</small></td>
+    <td class="sayi imm-h-miktar">${grup === 'A' ? `<input class="im-giris" type="text" inputmode="decimal" name="mmiktar[${id}]" data-sfh="mmiktar" aria-label="Miktar" value="${miktar}">` : `<span data-sfh="mmiktar_metin" data-deger="${miktar}">${miktar}</span>`}</td>
+    <td class="sayi imm-h-fiyat"><input class="im-giris im-giris-fiyat" type="text" inputmode="decimal" name="mfiyat[${id}]" data-sfh="mfiyat" aria-label="Fiyat" placeholder="fiyat gir" value="${fiyat}">${son}</td>
+    <td class="sayi imm-h-hes">${hes || '<span class="muted">yok</span>'}</td><td class="sayi imm-h-fark"><span class="imm-fark${hes ? ' imm-ayni' : ''}" data-sfh="mfark">${hes ? 'aynı' : ''}</span></td>
+    <td class="sayi imm-h-tutar"><input class="im-giris im-giris-tutar" type="text" inputmode="decimal" name="mtutar[${id}]" data-sfh="mtutar" aria-label="Tutar" value="${tutar}"><input type="hidden" name="mtutar_elle[${id}]" data-sfh="mtutar_elle" value="0"></td>
   </tr>`;
 }
 
@@ -74,36 +85,24 @@ ${satirHtml(11, 2, 6, 'BİBER', 500, '0', '0,00', '')}
 <div class="im-serit" data-im-dagilim aria-live="polite"><p class="im-serit-ad">Maliyet, TL/kg<b data-im-alan="urun">DOMATES</b></p><ul>
   <li><span>A · Ürün</span><b data-im-alan="a">20</b></li><li><span>B · Ambalaj</span><b data-im-alan="b">0</b></li><li class="im-fiyatsiz"><span>C · Palet</span><b data-im-alan="c">fiyat yok</b></li><li><span>D · Ortak</span><b data-im-alan="d">0</b></li>
   <li class="im-vurgu"><span>Maliyet fiyatı</span><b data-im-alan="fiyat">20</b></li><li><span>Satır maliyeti</span><b data-im-alan="maliyet">20.000,00</b></li></ul></div></div>
-<div class="card" id="im-maliyet"><h3>Maliyet (TL)</h3>
-  <details class="sebo-fatura-grup" open data-grup="A"><summary>A · Hammadde — <span data-oz="grup_A">20.000,00</span> TL</summary>
-    <div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sfh-maliyet"><tbody>
-      <tr id="im-maliyet-1" data-maliyet="1" data-grup="A" data-urun="5" data-tanim="0">
-        <td>DOMATES</td><td>DOMATES</td>
-        <td class="sayi"><span data-sfh="mmiktar_metin" data-deger="1000">1.000</span></td>
-        <td class="sayi"><input class="im-giris im-giris-fiyat" type="text" name="mfiyat[1]" data-sfh="mfiyat" value="20"></td>
-        <td class="sayi"><input class="im-giris im-giris-tutar" type="text" name="mtutar[1]" data-sfh="mtutar" value="20000,00"><input type="hidden" name="mtutar_elle[1]" data-sfh="mtutar_elle" value="0"></td>
-        <td class="sayi">20</td><td><span class="sebo-rozet">SEBO</span></td>
-      </tr>
-    </tbody></table></div>
-  </details>
-  <details class="sebo-fatura-grup" open data-grup="C" data-eksik-grup="1"><summary>C · Palet — <span data-oz="grup_C">0,00</span> TL</summary>
-    <div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sfh-maliyet"><tbody>
-      <tr id="im-maliyet-2" class="im-eksik-satir" data-eksik-fiyat="1" data-maliyet="2" data-grup="C" data-urun="5" data-tanim="42">
-        <td>PALET</td><td>DOMATES</td>
-        <td class="sayi"><span data-sfh="mmiktar_metin" data-deger="2">2</span></td>
-        <td class="sayi"><input class="im-giris im-giris-fiyat" type="text" name="mfiyat[2]" data-sfh="mfiyat" value="0"><span class="im-fiyat-uyari" data-sfh="fiyat_uyari">fiyat girilmedi</span></td>
-        <td class="sayi"><input class="im-giris im-giris-tutar" type="text" name="mtutar[2]" data-sfh="mtutar" value="0,00"><input type="hidden" name="mtutar_elle[2]" data-sfh="mtutar_elle" value="0"></td>
-        <td class="sayi">—</td><td><span class="sebo-rozet">fiyat yok</span></td>
-      </tr>
-    </tbody></table></div>
-  </details>
-</div>
+<dialog class="imm-dialog" id="immDialog" aria-labelledby="immBaslik" tabindex="-1">
+  <div class="imm-ust"><h2 id="immBaslik">Maliyetler</h2><span class="sebo-rozet sebo-gecikmeli" data-sfh-eksik-say>1 fiyat eksik</span>
+    <div class="imm-dugmeler"><button type="button" class="btn btn-sm" data-imm-fark aria-pressed="false">Fiyatları karşılaştır</button><button type="submit" class="btn btn-sm btn-primary imm-genis-kaydet" data-imm-kaydet>Kaydet</button><button type="button" class="btn btn-sm" data-imm-kapat>Kapat</button></div></div>
+  <div class="imm-eksik" data-sfh-eksik-serit data-son="1"><span><span data-sfh-eksik-say>1 fiyat eksik</span><span class="imm-once-yazi">, önce onlar</span></span><button type="button" class="btn btn-sm" data-sfh-son-hepsi><span>Boş fiyatlara son fiyatı yaz (<span data-sfh-son-say>1</span>)</span></button></div>
+  <div class="imm-govde"><div class="table-wrap imm-kap"><table class="data-table sebo-tablo tablo-kart imm-tablo"><thead><tr><th>Grup</th><th>Kalem</th><th class="sayi">Miktar</th><th class="sayi">Fiyat</th><th class="sayi imm-h-hes">Hesaplanan</th><th class="sayi imm-h-fark">Fark</th><th class="sayi">Tutar</th></tr></thead><tbody>
+${maliyetHtml(1, 'A', 'DOMATES', 0, 1000, '20', '20', '20000,00', '')}
+${maliyetHtml(2, 'C', 'PALET TAHTASI', 42, 2, '', '', '', '<button type="button" class="imm-son" data-sfh-son="45" title="Son faturadaki fiyatı">son 45</button>')}
+  </tbody></table><p class="imm-ayni-not" data-imm-ayni hidden>Bütün fiyatlar hesaplananla aynı.</p></div>
+  <div class="imm-yan"><div class="imm-sol"><div class="imm-hes"><span>Hesaplanan maliyet</span><small data-imm-hes-kalem></small><b data-imm-hes-fiyat>0,0000</b><b data-imm-hes-tutar>0,00</b></div></div>
+  <table class="imm-gruplar"><tbody><tr><td>A</td><td>Ürün Maliyetleri</td><td data-oz="grupm_A">1.000</td><td data-oz="grupo_A">20,0000</td><td><b data-oz="grup_A">20.000,00</b></td></tr><tr><td>C</td><td>Palet Maliyetleri</td><td data-oz="grupm_C">2</td><td data-oz="grupo_C">0,0000</td><td><b data-oz="grup_C">0,00</b></td></tr></tbody></table></div></div>
+  <div class="imm-alt"><p class="imm-say">2 kalem</p><div class="imm-top"><span>Toplam maliyet</span><b data-oz="maliyet">20.000,00</b></div><button type="submit" class="btn btn-primary" data-imm-kaydet>Kaydet</button></div>
+</dialog>
 <div class="im-iki"><section class="card im-toplam-kart"><h3>Toplam</h3><dl class="im-toplam" id="sfhOzet">
   <div><dt>Tutar</dt><dd data-oz="tutar">1.500,00 USD</dd></div>
   <div class="im-vurgu"><dt>Tutar (TL)</dt><dd data-oz="satis_tl">60.000,00</dd></div>
-  <div><dt>Maliyet (TL)</dt><dd data-oz="maliyet">20.000,00</dd></div>
+  <div id="im-maliyet"><dt>Maliyet (TL)</dt><dd><button type="button" class="im-mal-ac" data-im-maliyet-ac aria-haspopup="dialog" data-oz="maliyet">20.000,00</button></dd></div>
   <div class="im-vurgu"><dt>K/Z (TL)</dt><dd><span data-oz="kar"><span class="im-arti">40.000,00</span></span></dd></div>
-</dl></section></div></form>
+</dl><p class="sebo-uyari-metin im-not" data-sfh-eksik-uyari><a href="#im-maliyet-2" data-sfh-eksik-git>⚠ 1 maliyet kaleminin fiyatı girilmemiş.</a></p></section></div></form>
 <div class="im-taslak-bar" id="imTaslakBar" role="region" aria-label="Taslak özeti ve kayıt">
   <div class="im-taslak-bar-ozet">
     <div class="im-bar-kalem"><span>Tutar (TL)</span><strong data-oz="satis_tl">60.000,00</strong></div>
@@ -195,12 +194,39 @@ function sunucuBaslat() {
     await page.locator('input[name="fiyat[11]"]').focus();
     ok('v740 kutuya girince şerit o satırı gösterir', (await serit()).urun === 'BİBER', JSON.stringify(await serit()));
     await page.locator('input[name="fiyat[10]"]').focus();
+    // v741: Maliyetler penceresi — sayfada kapalı, düğmeyle açılır, uyarı bağlantısı fiyatı boş ilk kaleme gider
+    const pencere = page.locator('#immDialog');
+    ok('v741 pencere kapalı başlar, sayfada yalnız maliyet toplamı var', await pencere.isHidden() && await page.locator('#im-maliyet [data-im-maliyet-ac]').isVisible());
+    await page.locator('[data-sfh-eksik-git]').click();
+    ok('v741 uyarıya basınca pencere fiyatı boş kalemde açılır', await pencere.isVisible() && await page.evaluate(() => document.activeElement.name) === 'mfiyat[2]');
+    ok('v741 Hesaplanan ve Fark sütunları karşılaştırmadan önce görünmez', await page.locator('#im-maliyet-1 .imm-h-fark').isHidden() && await page.locator('#im-maliyet-1 .imm-h-hes').isHidden());
     await page.fill('input[name="mfiyat[1]"]', '30');
+    const alt = () => page.evaluate(() => ['[data-imm-hes-kalem]', '[data-imm-hes-fiyat]', '[data-imm-hes-tutar]', '[data-oz="grupm_A"]', '[data-oz="grupo_A"]', '[data-oz="grup_A"]'].map(k => document.querySelector('#immDialog ' + k).textContent.trim()).join(' | '));
+    ok('v741 seçili kalemin hesaplanan maliyeti ve grup toplamı (miktar, ort. fiyat, tutar)', await alt() === 'DOMATES | 20,0000 | 20.000,00 | 1.000 | 30,0000 | 30.000,00', await alt());
+    await page.fill('input[name="mmiktar[1]"]', '500');
+    ok('v741 ürün miktarı değişince tutar, grup ve hesaplanan maliyet yenilenir', await alt() === 'DOMATES | 20,0000 | 10.000,00 | 500 | 30,0000 | 15.000,00' && await page.locator('input[name="mtutar[1]"]').inputValue() === '15000', await alt());
+    await page.fill('input[name="mmiktar[1]"]', '1000');
+    ok('v741 Fark sütunu canlı: hesaplanan 20, yazılan 30 → +10', (await page.locator('#im-maliyet-1 [data-sfh="mfark"]').textContent()).trim() === '+10');
     ok('v740 fiyatı girilmemiş kalem şeritte turuncu "fiyat yok"', (await serit()).c === 'fiyat yok' && await page.locator('[data-im-alan="c"]').evaluate(e => e.closest('li').classList.contains('im-fiyatsiz')), JSON.stringify(await serit()));
     await page.fill('input[name="mfiyat[2]"]', '50');
     const s1 = await serit(), kz1 = (await page.locator('tr[data-satir="10"] [data-sfh="satir_kz"]').textContent()).trim();
     ok('v740 maliyet yazılınca seçili satırın şeridi ve Satır K/Z tazelenir (A 30, C 100/1000 = 0,1)',
       s1.urun === 'DOMATES' && s1.a === '30' && s1.c === '0,1' && s1.fiyat === '30,1' && s1.maliyet === '30.100,00' && kz1 === '29.900,00', JSON.stringify({ s1, kz1 }));
+    ok('v741 fiyat yazılınca eksik işareti ve uyarılar kalkar', await page.locator('.imm-ust [data-sfh-eksik-say]').isHidden() && await page.locator('[data-sfh-eksik-serit]').isHidden()
+      && !(await page.locator('#im-maliyet-2').getAttribute('class') || '').includes('im-eksik-satir'));
+    await page.fill('input[name="mfiyat[2]"]', '');
+    ok('v741 kutu boşalınca kalem yeniden "fiyat eksik" olur', await page.locator('.imm-ust [data-sfh-eksik-say]').isVisible());
+    await page.locator('#im-maliyet-2 [data-sfh-son]').click();
+    ok('v741 "son 45" düğmesi fiyatı yazar, tutar 2 × 45 = 90 olur', await page.locator('input[name="mfiyat[2]"]').inputValue() === '45' && (await page.locator('.imm-yan [data-oz="grup_C"]').textContent()).trim() === '90,00');
+    await page.fill('input[name="mfiyat[1]"]', '20');
+    await page.locator('[data-imm-fark]').click();
+    ok('v741 Fiyatları karşılaştır: hesaplananla aynı olan kalem gizlenir', await page.locator('#im-maliyet-1').isHidden());
+    await page.locator('[data-imm-fark]').click();
+    await page.locator('input[name="mfiyat[1]"]').focus();
+    await page.keyboard.press('Enter');
+    ok('v741 Enter sıradaki fiyat kutusuna geçer, kaydetmez', postSay === 0 && await page.evaluate(() => document.activeElement.name) === 'mfiyat[2]', await page.evaluate(() => document.activeElement.name));
+    await page.locator('.imm-ust [data-imm-kapat]').click();
+    ok('v741 Kapat yazılanı silmez, sayfa Kaydedilmedi gösterir', await pencere.isHidden() && await page.locator('input[name="mfiyat[2]"]').inputValue() === '45' && await page.locator('.im-taslak-bar [data-sfh-durum]').isVisible());
     const kutuBosluk = page.locator('input[name="fiyat[10]"]');
     await kutuBosluk.fill('');
     await kutuBosluk.press('Space');
@@ -258,6 +284,17 @@ function sunucuBaslat() {
     await Promise.all([page.waitForURL(/kaydedildi=3/), page.keyboard.press('F9')]);
     ok('v740 F9 da kaydeder', sonPost.aciklama === 'F9 KAYIT', JSON.stringify(sonPost));
 
+    // 6b. v741: F10 pencere açıkken de kaydeder; belirsiz sayıda vazgeçince pencere o kutuda açık kalır
+    await page.locator('#im-maliyet [data-im-maliyet-ac]').click();
+    await page.fill('input[name="mfiyat[2]"]', '1.250');
+    await page.keyboard.press('F10');
+    await page.waitForSelector('dialog.im-belirsiz-dialog[open]', { timeout: 3000 });
+    await page.locator('dialog.im-belirsiz-dialog button:has-text("Vazgeç")').click();
+    ok('v741 belirsiz fiyatta vazgeçince pencere açık kalır, imleç kutuda', await page.locator('#immDialog').isVisible() && await page.evaluate(() => document.activeElement.name) === 'mfiyat[2]');
+    await page.fill('input[name="mfiyat[2]"]', '');
+    await Promise.all([page.waitForURL(/kaydedildi=4/), page.keyboard.press('F10')]);
+    ok('v741 F10 pencereden kaydeder; boş fiyat boş gider', sonPost['mfiyat[2]'] === '' && sonPost['mfiyat[1]'] === '20', JSON.stringify(sonPost));
+
     // 7. Çakışma sonrası kirli açılışta (data-sfh-kirli="1") alt şerit ve toplamlar kutulardaki değerlerle hesaplanır
     await page.goto(url + '/taslak?kirli=1', { waitUntil: 'networkidle' });
     const kirliOzet = await page.evaluate(() => ({
@@ -284,8 +321,6 @@ function sunucuBaslat() {
       const inFiyat = tdFiyat.querySelector('input');
       const inTutar = tdTutar.querySelector('input');
       return {
-        grupAAcik: document.querySelector('details[data-grup="A"]')?.open,
-        grupCAcik: document.querySelector('details[data-grup="C"]')?.open,
         docScroll: document.documentElement.scrollWidth,
         winW: window.innerWidth,
         fireTop: Math.round(tdFire.getBoundingClientRect().top),
@@ -299,8 +334,8 @@ function sunucuBaslat() {
         tutarClientW: inTutar.clientWidth,
       };
     });
-    ok('A3.7 390px: eksiksiz grup (A) kapalı, eksik fiyatlı grup (C) açık, yatay taşma yok',
-      mob.grupAAcik === false && mob.grupCAcik === true && mob.docScroll <= mob.winW + 1, JSON.stringify(mob));
+    ok('A3.7 390px: yatay taşma yok',
+      mob.docScroll <= mob.winW + 1, JSON.stringify(mob));
     ok('A3.7 390px: Fire/Fiyat/Tutar yan yana tam hücre genişliğinde, Fatura KG sonra, 1234567,89 tam okunur',
       Math.abs(mob.fireTop - mob.fiyatTop) <= 4 && Math.abs(mob.fiyatTop - mob.tutarTop) <= 4 && mob.fkgTop > mob.tutarTop
       && mob.fireFull && mob.fiyatFull && mob.tutarFull && mob.tutarScrollW <= mob.tutarClientW + 1,
@@ -311,6 +346,14 @@ function sunucuBaslat() {
     await mobPage.locator('.im-belge > summary').click();
     const kucukYazi = await mobPage.evaluate(() => Array.from(document.querySelectorAll('.im-alanlar input')).filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length);
     ok('v740 390px: Belge açılır, kutular en az 16px', await mobPage.locator('input[name="dov_kuru"]').isVisible() && kucukYazi === 0, String(kucukYazi));
+    await mobPage.locator('#im-maliyet [data-im-maliyet-ac]').click();
+    const mobPen = await mobPage.evaluate(() => {
+      const d = document.getElementById('immDialog').getBoundingClientRect(), k = id => document.getElementById(id).getBoundingClientRect().top;
+      return { sol: d.left, gen: d.width, yuk: d.height, once: k('im-maliyet-2') < k('im-maliyet-1'), tasma: document.querySelector('.imm-kap').scrollWidth - document.querySelector('.imm-kap').clientWidth,
+        kucuk: Array.from(document.querySelectorAll('#immDialog input[type="text"]')).filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length, bosFark: getComputedStyle(document.querySelector('#im-maliyet-2 .imm-h-fark'), '::before').content };
+    });
+    ok('v741 390px: pencere tam ekran, fiyatı boş kalem üstte, taşma yok, kutular en az 16px, boş Fark yazısı yok',
+      mobPen.sol <= 0.5 && mobPen.gen >= 389 && mobPen.yuk >= 840 && mobPen.once && mobPen.tasma <= 1 && mobPen.kucuk === 0 && mobPen.bosFark === 'none', JSON.stringify(mobPen));
     // 9. A4.2 geri bağlantısı: sessionStorage'daki filtreli taslak adresini uygular; dış adresi yok sayar
     await page.evaluate(() => {
       sessionStorage.setItem('im.son_taslaklar', 'ihracat_maliyet.php?sekme=taslaklar&durum=duzeltme');

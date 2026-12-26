@@ -33,7 +33,7 @@ Tablolar (yalnız `migrate.php` › "SEBO Köprüsü" kartı, `sebo_hazirlik_tab
 - **Kg başı maliyet** (SEBO `MALIYET_FIYAT`, 319/326): (A(ürün) ÷ ürün safi + (B(ürün, satırın ambalajı) + C(ürünün TÜMÜ)) ÷ satır safi + D ÷ toplam safi) ÷ kur.
   SEBO ürünün C'sini her satırına ayrı ayrı ekliyor; aynısı yapılır.
 - **Maliyet fiyatı önerisi**: SEBO'nun hesapladığı güncel fiyat (`sebo_maliyet_fiyatlari`, maliyet referansı 1–4, > 0; D'de miktar yeri 3 ise ÷ toplam safi)
-  → yoksa aynı (grup, kart) için son SEBO faturasındaki fiyat → yoksa 0 ("fiyat yok" rozeti, özet uyarısı).
+  → yoksa kutu BOŞ kalır ("fiyat eksik" uyarısı; v741). Aynı (grup, kart) için son SEBO faturasındaki fiyat satırda "son …" düğmesiyle yazılır.
 - **Satış fiyatı önerisi**: aynı cari + döviz + ürün (ambalaj önce) için son SEBO faturasındaki fiyat; yoksa boş.
 - Kur yüklemeden gelir, değiştirilebilir; kur yoksa satış TL / kâr gösterilmez.
 
@@ -44,7 +44,7 @@ Tablolar (yalnız `migrate.php` › "SEBO Köprüsü" kartı, `sebo_hazirlik_tab
 2. Editör: fire, satış fiyatı/tutarı, maliyet fiyatı/tutarı (D'de miktar) → **Kaydet**. Değişen fiyat kaynağı "elle" olur. Satır kimlikleri kayıtta korunur;
    yeniden hesaplamadan önce açılmış eski form reddedilir (sessizce yok sayılmaz). Doğrulama hatasında yazılanlar formu bir kez yeniden doldurur.
 3. Yükleme SEBO'da değişirse uyarı → **Yüklemeden yeniden hesapla** (fire + elle fiyatlar anahtar eşleşmesiyle korunur).
-   **Maliyet fiyatlarını yeniden öner**: tüm maliyet fiyatları öneriye döner (satış fiyatı ve fire korunur).
+   **Maliyet fiyatlarını yeniden öner**: tüm maliyet fiyatları hesaplanana döner, hesaplananı olmayan boş kalır (satış fiyatı ve fire korunur).
 4. SEBO'da fatura kesilince editörde karşılaştırma kartı: satış tutarı ve A/B/C/D grup toplamları taslak ↔ SEBO.
 
 ## Yetki (varsayılan KAPALI; yönetici her zaman)

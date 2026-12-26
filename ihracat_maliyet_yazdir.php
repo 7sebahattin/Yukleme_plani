@@ -156,12 +156,13 @@ if ($taslakMi) {
                 $kalem = $gKod === 'D' && $m['ortak_ref'] !== null
                     ? ($ortakAd[(int)$m['ortak_ref']] ?? ('ortak #' . (int)$m['ortak_ref'])) . ' (' . $kartAd($c, 'stok', $m['stok_ref']) . ')'
                     : $kartAd($c, 'stok', $m['stok_ref']);
+                $fiyatYok = (string)$m['fiyat_kaynak'] === 'yok';   // girilmemiş fiyat 0 gibi basılmaz
                 $sat[] = [
                     'kalem' => $kalem,
                     'urun' => (int)($m['urun_ref'] ?? 0) > 0 ? $kartAd($c, 'stok', $m['urun_ref']) : 'Tüm ürünler',
                     'miktar' => $ondalik($m['miktar']),
-                    'fiyat' => $ondalik($m['fiyat']),
-                    'tutar' => $para($m['tutar']),
+                    'fiyat' => $fiyatYok ? '—' : $ondalik($m['fiyat']),
+                    'tutar' => $fiyatYok ? '—' : $para($m['tutar']),
                 ];
             }
             $maliyetGruplar[] = ['kod' => $gKod, 'ad' => $gAd, 'toplam' => $para($oz['grup'][$gKod] ?? 0), 'satirlar' => $sat];

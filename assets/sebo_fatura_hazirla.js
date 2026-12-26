@@ -1,6 +1,7 @@
 /* sebo_fatura_hazirla.js — İhracat ve Maliyet taslak editörü (ihracat_maliyet.php?taslak=; eski adı SEBO Fatura Hazırlama): canlı hesap (sunucu kuralının aynası, config/sebo_fatura_hazirla_core.php).
  * Satır: net = safi − fire; fiyat yazılırsa tutar = net × fiyat; tutar yazılırsa (tutar_elle=1) fiyat = tutar ÷ net.
- * Maliyet: aynı kural (miktar × fiyat), D grubunda miktar da değişebilir.
+ * Maliyet: aynı kural (miktar × fiyat), A ve D grubunda miktar da değişebilir.
+ * Maliyet kutuları Maliyetler penceresindedir (<dialog id="immDialog"> formun içinde); fiyatı boş kalem "girilmemiş" sayılır, 0 bilerek girilmiştir.
  * Kg başı maliyet (SEBO MALIYET_FIYAT): A(ürün) ÷ ürün safi + (B(ürün, satırın ambalajı) + C(ürün)) ÷ satır safi + D ÷ toplam safi; döviz = TL ÷ kur.
  * Kaydedilen değerleri sunucu yeniden hesaplar; burası yalnız gösterimdir. Onaylı işlem formları: form[data-onay]. */
 (function () {
@@ -16,6 +17,7 @@
   function yuvarla(v, h) { var k = Math.pow(10, h); return Math.round(v * k) / k; }
   function para(v) { return v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function ondalik(v, h) { return v.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: h == null ? 4 : h }); }
+  function dort(v) { return v.toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }); }
   function giris(v, h) { return String(yuvarla(v, h)).replace('.', ','); }
   function kg(v) { return String(Math.round(v)); }
 
@@ -66,6 +68,7 @@
   }
   function maliyetGuncelle(tr, kaynak) {
     var m = maliyetMiktar(tr);
+    tr.setAttribute('data-miktar', String(m));
     var fiyat = q(tr, 'mfiyat'), tutar = q(tr, 'mtutar'), elle = q(tr, 'mtutar_elle');
     if (kaynak === 'mtutar') elle.value = '1';
     if (kaynak === 'mfiyat') elle.value = '0';
@@ -116,12 +119,13 @@
       urunSafi[u] = (urunSafi[u] || 0) + safi;
     });
     var malListe = maliyetler();
-    var grup = { A: 0, B: 0, C: 0, D: 0, E: 0 }, A = {}, B = {}, C = {};
+    var grup = { A: 0, B: 0, C: 0, D: 0, E: 0 }, grupMiktar = { A: 0, B: 0, C: 0, D: 0, E: 0 }, A = {}, B = {}, C = {};
     malListe.forEach(function (tr) {
       var g = tr.getAttribute('data-grup'), u = tr.getAttribute('data-urun');
       var t = sayi(q(tr, 'mtutar').value);
       t = t && !isNaN(t) ? t : 0;
       grup[g] = (grup[g] || 0) + t;
+      grupMiktar[g] = (grupMiktar[g] || 0) + (maliyetMiktar(tr) || 0);
       if (g === 'A') A[u] = (A[u] || 0) + t;
       else if (g === 'B') { var k = u + '|' + tr.getAttribute('data-tanim'); B[k] = (B[k] || 0) + t; }
       else if (g === 'C') C[u] = (C[u] || 0) + t;
@@ -179,12 +183,17 @@
     }
     yaz('kg_maliyet', (safiT > 0 ? ondalik(yuvarla(maliyet / safiT, 4)) : '—') + ' TL');
     yaz('kg_satis_tl', (satisTl != null && netT > 0 ? ondalik(yuvarla(satisTl / netT, 4)) : '—') + ' TL');
-    ['A', 'B', 'C', 'D', 'E'].forEach(function (g) { yaz('grup_' + g, para(grup[g])); });
+    ['A', 'B', 'C', 'D', 'E'].forEach(function (g) {
+      yaz('grup_' + g, para(grup[g]));
+      yaz('grupm_' + g, ondalik(yuvarla(grupMiktar[g], 4)));
+      yaz('grupo_' + g, dort(grupMiktar[g] > 0 ? grup[g] / grupMiktar[g] : 0));   // Ort. fiyat = tutar toplamı ÷ miktar toplamı
+    });
   }
 
   // A3.2: Kaydedilmemiş değişiklik uyarısı
   var degisti = form.getAttribute('data-sfh-kirli') === '1';
   var kaydediliyor = false;
+  window.imKirli = function () { return degisti && !kaydediliyor; };   // fatura penceresi kapanmadan önce sorar (assets/ihracat-maliyet-fatura-pencere.js)
   function durumGuncelle() {
     form.ownerDocument.querySelectorAll('[data-sfh-durum]').forEach(function (el) {
       el.hidden = !degisti;
@@ -197,7 +206,6 @@
     }
   }
   durumGuncelle();
-  if (degisti) toplamlar();
   window.addEventListener('beforeunload', function (e) {
     if (!degisti || kaydediliyor) return;
     e.preventDefault();
@@ -223,19 +231,12 @@
     aciklamaGuncelle();
   }
 
-  // A3.7: Telefonda (< 768px) eksik fiyatı olmayan maliyet grupları başlangıçta kapalı açılır
-  if (window.innerWidth < 768) {
-    form.querySelectorAll('details.sebo-fatura-grup').forEach(function (det) {
-      if (det.getAttribute('data-eksik-grup') !== '1') det.open = false;
-    });
-  }
-
   // A3.3: F10 (SEBO alışkanlığı için F9 da) kaydet kısayolu + telefonda ekran klavyesi açılınca sabit şeridi gizle
   var kaydetBtn = document.querySelector('[data-sfh-kaydet]');
   document.addEventListener('keydown', function (e) {
     if ((e.key !== 'F10' && e.key !== 'F9') || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     if (!kaydetBtn || kaydetBtn.disabled) return;
-    if (document.querySelector('dialog[open]')) return;
+    if (document.querySelector('dialog[open]:not(#immDialog)')) return;   // Maliyetler penceresi formun parçası: orada da kaydeder
     e.preventDefault();
     if (typeof form.requestSubmit === 'function') form.requestSubmit();
     else form.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -248,48 +249,90 @@
     });
   }
 
-  // A1.5: Fiyatı bulunamayan maliyet satırına fiyat yazılınca işareti ve üst uyarıyı anında güncelle.
-  function eksikFiyatGuncelle(tr) {
-    if (!tr || tr.getAttribute('data-eksik-fiyat') !== '1') return;
-    var mf = q(tr, 'mfiyat');
-    var v = mf ? sayi(mf.value) : null;
-    if (v == null || isNaN(v) || v <= 0) return;
-    tr.removeAttribute('data-eksik-fiyat');
-    tr.classList.remove('im-eksik-satir');
-    var u = tr.querySelector('[data-sfh="fiyat_uyari"]');
-    if (u) u.remove();
-    var kalanlar = form.querySelectorAll('tr[data-eksik-fiyat="1"]');
-    var uyari = form.querySelector('[data-sfh-eksik-uyari]');
-    var rozet = form.querySelector('[data-sfh-eksik-rozet]');
-    if (kalanlar.length === 0) {
-      if (uyari) uyari.hidden = true;
-      if (rozet) rozet.hidden = true;
-    } else if (uyari) {
-      var a = uyari.querySelector('[data-sfh-eksik-git]');
-      var metin = '⚠ ' + kalanlar.length + ' maliyet kaleminin fiyatı bulunamadı (0 yazıldı); kontrol edin.';
-      if (a) {
-        if (kalanlar[0].id) a.setAttribute('href', '#' + kalanlar[0].id);
-        a.textContent = metin;
+  // Maliyetler penceresi: fiyatı boş kalem sayısı, son fiyat önerileri ve Fark sütunu yazdıkça güncellenir (config/ihracat_maliyet_pencere.php ile aynı metinler)
+  function eksikMi(tr) { var mf = q(tr, 'mfiyat'); return !!mf && mf.value.trim() === ''; }
+  function farkYaz(tr) {
+    var el = q(tr, 'mfark'), mf = q(tr, 'mfiyat');
+    if (!el || !mf) return;
+    var v = sayi(mf.value), hes = parseFloat(tr.getAttribute('data-hes')), metin = '', farkli = v == null;
+    if (el.getAttribute('data-ilk') == null) el.setAttribute('data-ilk', el.textContent);
+    if (v != null && !isNaN(v)) {
+      if (hes > 0) {
+        farkli = Math.abs(v - hes) >= 0.00005;
+        metin = farkli ? (v > hes ? '+' : '−') + ondalik(yuvarla(Math.abs(v - hes), 4)) : 'aynı';
       } else {
-        uyari.textContent = metin;
+        metin = mf.value.trim() === tr.getAttribute('data-fiyat') ? el.getAttribute('data-ilk') : 'elle';
       }
     }
+    el.textContent = metin;
+    el.classList.toggle('imm-ayni', metin === 'aynı');
+    if (farkli) tr.setAttribute('data-fark', '1'); else tr.removeAttribute('data-fark');
   }
-
-  // Üstteki eksik fiyat uyarısı ilk eksik satıra götürür ve kapalı grubu açar.
+  function eksikFiyatGuncelle() {
+    var kalan = [], son = 0;
+    maliyetler().forEach(function (tr) {
+      var eksik = eksikMi(tr);
+      tr.classList.toggle('im-eksik-satir', eksik);
+      if (!eksik) { tr.removeAttribute('data-eksik-fiyat'); return; }
+      tr.setAttribute('data-eksik-fiyat', '1');
+      kalan.push(tr);
+      if (tr.querySelector('[data-sfh-son]')) son++;
+    });
+    form.querySelectorAll('[data-sfh-eksik-say]').forEach(function (el) { el.textContent = kalan.length + ' fiyat eksik'; el.hidden = !kalan.length; });
+    form.querySelectorAll('[data-sfh-eksik-rozet], [data-sfh-eksik-uyari], [data-sfh-eksik-serit]').forEach(function (el) { el.hidden = !kalan.length; });
+    form.querySelectorAll('[data-sfh-eksik-serit]').forEach(function (el) { el.setAttribute('data-son', String(son)); });
+    form.querySelectorAll('[data-sfh-son-say]').forEach(function (el) { el.textContent = String(son); });
+    form.querySelectorAll('[data-sfh-son-hepsi]').forEach(function (el) { el.hidden = !son; });
+    form.querySelectorAll('[data-sfh-eksik-git]').forEach(function (a) {
+      if (!kalan.length) return;
+      a.setAttribute('href', '#' + kalan[0].id);
+      a.textContent = '⚠ ' + kalan.length + ' maliyet kaleminin fiyatı girilmemiş.';
+    });
+  }
+  function maliyetPenceresi(odak) { document.dispatchEvent(new CustomEvent('im:maliyet-ac', { detail: { odak: odak || null } })); }   // assets/ihracat_maliyet.js açar
+  function sonFiyatYaz(btn) {
+    var mf = q(btn.closest('tr'), 'mfiyat');
+    if (!mf || mf.disabled) return null;
+    mf.value = btn.getAttribute('data-sfh-son');
+    mf.dispatchEvent(new Event('input', { bubbles: true }));
+    return mf;
+  }
   form.addEventListener('click', function (e) {
-    var a = e.target && e.target.closest ? e.target.closest('[data-sfh-eksik-git]') : null;
-    if (!a) return;
-    var hedefId = (a.getAttribute('href') || '').replace(/^#/, '');
-    var tr = hedefId ? document.getElementById(hedefId) : form.querySelector('tr[data-eksik-fiyat="1"]');
-    if (!tr) return;
-    e.preventDefault();
-    var det = tr.closest('details');
-    if (det && !det.open) det.open = true;
-    tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    var mf = q(tr, 'mfiyat');
-    if (mf && !mf.disabled) mf.focus();
+    var t = e.target && e.target.closest ? e.target : null;
+    if (!t) return;
+    var git = t.closest('[data-sfh-eksik-git]');
+    if (git) {   // uyarı pencereyi ilk eksik kalemde açar
+      e.preventDefault();
+      var ilk = form.querySelector('tr[data-eksik-fiyat="1"]');
+      maliyetPenceresi(ilk ? q(ilk, 'mfiyat') : null);
+      return;
+    }
+    if (t.closest('[data-sfh-son-hepsi]')) {
+      form.querySelectorAll('tr[data-eksik-fiyat="1"] [data-sfh-son]').forEach(sonFiyatYaz);
+      return;
+    }
+    var son = t.closest('[data-sfh-son]');
+    if (son) {
+      var kutu = sonFiyatYaz(son);
+      if (kutu && window.innerWidth >= 768) kutu.focus();   // telefonda klavye açılmasın
+    }
   });
+  // Pencerede Enter kaydetmez: ↓ gibi ekranda bir sonraki kalemin aynı kutusuna geçer, ↑ öncekine
+  form.addEventListener('keydown', function (e) {
+    var el = e.target;
+    if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || ['Enter', 'ArrowDown', 'ArrowUp'].indexOf(e.key) === -1) return;
+    if (!el || !el.matches || !el.matches('#immDialog input[data-sfh]')) return;
+    e.preventDefault();
+    var ust = function (x) { return x.getBoundingClientRect().top; };
+    var kutular = Array.prototype.slice.call(form.querySelectorAll('#immDialog tr:not([hidden]) input[data-sfh="' + el.getAttribute('data-sfh') + '"]:not(:disabled)'));
+    kutular.sort(function (a, b) { return ust(a) - ust(b); });
+    var hedef = kutular[kutular.indexOf(el) + (e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 1)];
+    if (!hedef) return;
+    hedef.focus();
+    hedef.select();
+    hedef.closest('tr').scrollIntoView({ block: 'nearest' });
+  });
+  if (degisti) { maliyetler().forEach(farkYaz); eksikFiyatGuncelle(); toplamlar(); }   // geri dönen yazılanlar
 
   form.addEventListener('change', function (e) {
     if (e.target && e.target.name) kirliIsaretle();
@@ -304,7 +347,8 @@
     if (tr && tr.hasAttribute('data-satir') && (k === 'fire' || k === 'fiyat' || k === 'tutar')) satirGuncelle(tr, k);
     else if (tr && tr.hasAttribute('data-maliyet') && (k === 'mmiktar' || k === 'mfiyat' || k === 'mtutar')) {
       maliyetGuncelle(tr, k);
-      eksikFiyatGuncelle(tr);
+      farkYaz(tr);
+      eksikFiyatGuncelle();
     }
     toplamlar();
   });
@@ -326,7 +370,7 @@
     }
     if (tr.hasAttribute('data-maliyet')) {
       var grup = tr.getAttribute('data-grup') || '';
-      var td0 = tr.querySelector('td');
+      var td0 = tr.querySelector('.imm-h-kalem b');
       var kalem = td0 ? td0.textContent.trim().replace(/\s+/g, ' ') : '';
       return (grup ? grup + ' · ' : '') + kalem + ' — ' + etiket;
     }
@@ -398,7 +442,10 @@
         }
       });
       if (d.open) d.close();
-      if (belirsizler[0] && belirsizler[0].el) belirsizler[0].el.focus();
+      var ilkKutu = belirsizler[0] && belirsizler[0].el;
+      if (!ilkKutu) return;
+      if (ilkKutu.closest('#immDialog')) maliyetPenceresi(ilkKutu);
+      else ilkKutu.focus();
     }
 
     belirsizler.forEach(function (it) {

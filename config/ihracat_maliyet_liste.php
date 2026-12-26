@@ -110,15 +110,6 @@ function im_csv_gonder(string $dosyaAdi, array $basliklar, array $sutunTipleri, 
     exit;
 }
 
-/** Kart adını düz metin olarak çözer (Excel, data-value ve yazdırma için). */
-function im_kart_metin(array $c, string $tur, mixed $ref): string
-{
-    if ($ref === null || $ref === '' || (int)$ref <= 0) return '';
-    $k = $c[$tur][(string)(int)$ref] ?? null;
-    if ($k === null) return '#' . (int)$ref;
-    return $k['ad'] !== '' ? (string)$k['ad'] : (string)$k['kod'];
-}
-
 /** Geçerli YYYY-MM-DD tarih kontrolü. */
 function im_tarih_param(mixed $v): string
 {
@@ -212,7 +203,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         if (!$mDurum['var']) {
             $uyarilar[] = '<b>Maliyet tanımları henüz SEBO\'dan gelmedi.</b> Ambalaj/palet reçeteleri, ortak maliyetler ve güncel fiyatlar köprü programı 1.7.0 ve üstüyle okunur; gelene dek fatura açılamaz.';
         } elseif ($mDurum['fiyat_durum'] === 'yordam_guvensiz') {
-            $uyarilar[] = '<b>SEBO maliyet fiyatı okunamadı:</b> ' . h($mDurum['fiyat_neden']) . ' Öneriler son bilinen fiyatlardan ya da son faturalardan gelir.';
+            $uyarilar[] = '<b>SEBO maliyet fiyatı okunamadı:</b> ' . h($mDurum['fiyat_neden']) . ' Hesaplanan fiyatı olmayan kalemler taslakta boş kalır; fiyatı kendiniz yazarsınız.';
         }
         $bas = im_tarih_param($_GET['bas'] ?? null);
         $bit = im_tarih_param($_GET['bit'] ?? null);
@@ -1032,10 +1023,16 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         . '<button type="button" class="btn btn-primary" id="imSutunTamam">Tamam</button></div>'
         . '</dialog>';
 
+    // Fatura penceresi: seçilen fatura listenin üstünde açılır (içi: ihracat_maliyet.php?ref= / ?taslak=)
+    echo '<dialog class="pf-dialog imf-dialog" id="imfDialog" aria-labelledby="imfBaslik">'
+        . '<div class="pf-dialog-head"><div><h2 id="imfBaslik">İhracat Faturası</h2></div>'
+        . '<button type="button" class="pf-close" data-imf-kapat aria-label="Kapat" title="Kapat (Esc)">×</button></div>'
+        . '<div class="imf-kap" id="imfKap"><p class="imf-durum" id="imfDurum" role="status">Açılıyor…</p></div></dialog>';
     if ($eklenir) echo im_yukleme_sec_pencere($csrf);
 
     echo '<script>window.IM_LISTE = ' . json_encode($jsKonf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
     echo '<script src="assets/canli-liste.js?v=' . (int)@filemtime(__DIR__ . '/../assets/canli-liste.js') . '"></script>';
+    echo '<script src="assets/ihracat-maliyet-fatura-pencere.js?v=' . (int)@filemtime(__DIR__ . '/../assets/ihracat-maliyet-fatura-pencere.js') . '"></script>';
     if ($eklenir) echo '<script src="assets/ihracat-maliyet-yukleme-sec.js?v=' . (int)@filemtime(__DIR__ . '/../assets/ihracat-maliyet-yukleme-sec.js') . '"></script>';
     echo '<script src="assets/ihracat-maliyet-liste.js?v=' . (int)@filemtime(__DIR__ . '/../assets/ihracat-maliyet-liste.js') . '"></script>';
     render_footer();

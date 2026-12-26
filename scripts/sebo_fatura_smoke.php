@@ -252,7 +252,7 @@ ok('yönetici: liste açılır; tüm satır tıklanır (ref 605), cari adı, Mal
     && str_contains($r['govde'], 'class="row-link') && str_contains($r['govde'], 'ÖRNEK İHRACAT MÜŞTERİSİ') && str_contains($r['govde'], 'Maliyet (TL)') && str_contains($r['govde'], 'K/Z (TL)'), (string)$r['hata']);
 $r = $sayfa(['admin' => true, 'get' => ['ref' => '605']]);
 ok('yönetici: ayrıntı — satırlar, maliyet dökümü A/B/C/D, ortak maliyet "Tüm ürünler", yükleme bağlantısı, tutarlılık ✓', $r['hata'] === null && str_contains($r['govde'], 'id="im-maliyet"')
-    && str_contains($r['govde'], 'Palet malzemesi') && str_contains($r['govde'], 'Tüm ürünler') && (bool)preg_match('~(record_view\.php\?sebo=508|sebo_yukleme_fisleri\.php\?ref=508)~', $r['govde']) && str_contains($r['govde'], 'NAKLİYE')
+    && str_contains($r['govde'], 'Palet Maliyetleri') && str_contains($r['govde'], 'Tüm ürünler') && (bool)preg_match('~(record_view\.php\?sebo=508|sebo_yukleme_fisleri\.php\?ref=508)~', $r['govde']) && str_contains($r['govde'], 'NAKLİYE')
     && str_contains($r['govde'], 'Toplamlar tutarlı.') && !str_contains($r['govde'], '✗'), (string)$r['hata']);
 preg_match_all('~<form method="post" action="([^"]+)"~i', $r['govde'], $__fm);
 ok('ayrıntıda tek yazma yolu yerel taslak ucu (Düzenle → düzeltme taslağı); SEBO aynasına form yok, Sil yok', array_unique($__fm[1]) === [] || array_values(array_unique($__fm[1])) === ['sebo_fatura_hazirla_kaydet.php']
