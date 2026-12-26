@@ -170,7 +170,7 @@ if (!function_exists('kf_datalist')) {
 <?php endif; ?>
 
 <?php if (!$_kal_hazir): ?>
-<p class="muted mk-kal-uyari">Şoför, Malın Sahibi, Müstahsil, Bahçe ve Ürün Fiyatı alanları için veritabanı güncellemesi gerekli<?= is_admin() ? ': <a href="migrate.php#kantar-alanlari">migrate.php › Mal Kabul Alanları</a> kartını çalıştırın' : ' — yöneticiye bildirin' ?>.</p>
+<p class="muted mk-kal-uyari"><?= h(implode(', ', kantar_alanlari_eksik_adlar(db()))) ?> için veritabanı güncellemesi gerekli<?= is_admin() ? ': <a href="migrate.php#kantar-alanlari">migrate.php › Mal Kabul Alanları</a> kartını çalıştırın' : ' — yöneticiye bildirin' ?>.</p>
 <?php endif; ?>
 
 <!-- ══════════════ GENEL, ÜRÜN VE DEPO BİLGİLERİ ══════════════ -->
@@ -337,8 +337,16 @@ if (!function_exists('kf_datalist')) {
         </div>
         <div class="card-body">
             <p class="muted" style="margin-bottom:10px;font-size:.85rem">
-                Her firma/grup için palet ve kasa adetini girin. Brüt, toplam palet oranına göre dağıtılır.
+                Her firma/grup için palet ve kasa adetini girin. Brütü boş bırakılan gruplara kalan brüt, seçtiğinize göre dağıtılır.
             </p>
+            <?php $_secim = kantar_dagitim($fis); $_secim_kapali = empty($_kal['grup_dagitim']); ?>
+            <div class="grup-secim" role="radiogroup" aria-labelledby="grupSecimLbl" aria-describedby="grupSecimNot">
+                <span class="grup-secim-lbl" id="grupSecimLbl">Brütü dağıt:</span>
+                <?php foreach (['kasa' => 'Kasaya göre', 'palet' => 'Palete göre'] as $_sk => $_sad): ?>
+                <label class="grup-secim-opt"><input type="radio" name="grup_dagitim" value="<?= $_sk ?>"<?= $_secim === $_sk ? ' checked' : '' ?><?= $_secim_kapali ? ' disabled' : '' ?>><span><?= $_sad ?></span></label>
+                <?php endforeach; ?>
+            </div>
+            <p class="grup-secim-not" id="grupSecimNot" hidden></p>
             <div id="grupFormList"></div>
             <div id="grupSumRow" class="grup-sum-row" style="display:none">
                 <span class="grup-sum-lbl">Toplam</span>
@@ -468,6 +476,7 @@ if (!function_exists('kf_datalist')) {
   </div>
 </div>
 
+<script src="assets/kantar-dagit.js?v=<?= (int)@filemtime(__DIR__ . '/assets/kantar-dagit.js') ?>"></script>
 <script src="assets/kantar-combo.js?v=<?= (int)@filemtime(__DIR__ . '/assets/kantar-combo.js') ?>"></script>
 <script>
 (function () {
@@ -544,40 +553,50 @@ function _getBrut() {
     return Math.max(0, t1 - t2);
 }
 
+/* Seçilen sayı girilmemişse ya da bir grupta 0 ise altta söylenir: payın neden öyle çıktığı görünsün */
+function _grupSecimNotu(gruplar, sonuc, dagitim) {
+    var el = document.getElementById('grupSecimNot');
+    if (!el) return;
+    var ad = { kasa: 'Kasa', palet: 'Palet' }, m = '';
+    if (sonuc.birim && sonuc.birim !== dagitim) {
+        m = ad[dagitim] + ' sayısı girilmediği için brüt ' + (sonuc.birim === 'palet' ? 'palete' : 'kasaya') + ' göre dağıtılıyor.';
+    } else if (sonuc.bosPay.length) {
+        m = ad[sonuc.birim] + ' sayısı 0 olan gruba brüt düşmez (' + sonuc.bosPay.map(function(i) { return (i + 1) + '. grup'; }).join(', ') + ').';
+    }
+    el.textContent = m;
+    el.hidden = !m;
+}
+
 function _updateGrupCalc() {
     if (!_grupList) return;
     var tartimNet = _getBrut();           // tartım1 − tartım2
     var rows = _grupList.querySelectorAll('.grup-form-row');
 
-    // İki geçiş: önce manuel brütleri ve oto kasaları topla
-    var manualBrutSum = 0, autoKasaSum = 0;
-    rows.forEach(function(r) {
-        var mb = parseNum(r.querySelector('.grup-brut').value);
-        if (mb > 0) { manualBrutSum += mb; }
-        else        { autoKasaSum  += parseNum(r.querySelector('.grup-kasa').value); }
+    // Kural tek yerde: assets/kantar-dagit.js (sunucudaki kantar_grup_dist ile aynı)
+    var gruplar = Array.prototype.map.call(rows, function(r) {
+        var ozelCb = r.querySelector('.grup-ozel-cb'), ozel = ozelCb && ozelCb.checked;
+        return {
+            palet: Math.trunc(parseNum(r.querySelector('.grup-palet').value)),   // sunucu sayıları tam sayı saklar
+            kasa:  Math.trunc(parseNum(r.querySelector('.grup-kasa').value)),
+            brut:  parseNum(r.querySelector('.grup-brut').value),
+            kasaDara:  ozel ? parseNum(r.querySelector('.grup-kasa-dara').value) : 0,
+            paletDara: ozel ? parseNum(r.querySelector('.grup-palet-dara').value) : 0
+        };
     });
-    var autoBrutPool = Math.max(0, tartimNet - manualBrutSum);
-    var brutPerKasa  = autoKasaSum > 0 ? autoBrutPool / autoKasaSum : 0;
+    var secili  = document.querySelector('input[name="grup_dagitim"]:checked');
+    var dagitim = secili ? secili.value : 'kasa';
+    var sonuc   = window.KantarDagit.hesapla(gruplar, tartimNet, _getKasaDaraUnit(), _getPaletDaraUnit(), dagitim);
+    _grupSecimNotu(gruplar, sonuc, dagitim);
 
     var totBrut = 0, totDara = 0, totNet = 0;
-    rows.forEach(function(r) {
-        var palet      = parseNum(r.querySelector('.grup-palet').value);
-        var kasa       = parseNum(r.querySelector('.grup-kasa').value);
-        var manualBrut = parseNum(r.querySelector('.grup-brut').value);
-        var ozelCb     = r.querySelector('.grup-ozel-cb');
-        var isOzel     = ozelCb && ozelCb.checked;
-        var kasaDaraU  = isOzel ? parseNum(r.querySelector('.grup-kasa-dara').value) : _getKasaDaraUnit();
-        var paletDaraU = isOzel ? parseNum(r.querySelector('.grup-palet-dara').value) : _getPaletDaraUnit();
-        var isManual   = manualBrut > 0;
-        var brut       = isManual ? manualBrut : (kasa * brutPerKasa);
-        var dara       = palet * paletDaraU + kasa * kasaDaraU;
-        var net        = Math.max(0, brut - dara);
-        totBrut += brut; totDara += dara; totNet += net;
+    rows.forEach(function(r, i) {
+        var s = sonuc.satirlar[i];
+        totBrut += s.brut; totDara += s.dara; totNet += s.net;
         var brutEl = r.querySelector('.gc-brut');
-        brutEl.textContent = fmtRound(brut) + ' kg';
-        brutEl.style.color = isManual ? 'var(--primary,#1d6cf0)' : '';
-        r.querySelector('.gc-dara').textContent = fmtRound(dara) + ' kg';
-        r.querySelector('.gc-net').textContent  = fmtRound(net)  + ' kg';
+        brutEl.textContent = fmtRound(s.brut) + ' kg';
+        brutEl.style.color = s.elle ? 'var(--primary)' : '';
+        r.querySelector('.gc-dara').textContent = fmtRound(s.dara) + ' kg';
+        r.querySelector('.gc-net').textContent  = fmtRound(s.net)  + ' kg';
     });
 
     var sumEl = document.getElementById('grupSumRow');
@@ -700,6 +719,7 @@ if (_grupToggle) {
         }
     });
 }
+document.querySelectorAll('input[name="grup_dagitim"]').forEach(function(r) { r.addEventListener('change', _updateGrupCalc); });
 document.getElementById('addGrupBtn')?.addEventListener('click', function() { _addGrupRow(); });
 
 // Tartım değişince grupları da güncelle

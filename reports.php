@@ -869,7 +869,7 @@ if ($type !== '' && ($export === 'xlsx' || $export === 'xlsx_summary')) {
             $_kc2   = kantar_calc($_gkr);
             $_grps2 = $gk_gruplar[(int)$_gkr['id']] ?? [];
             if ($f_kantar_firma !== '' && !empty($_grps2)) {
-                foreach (kantar_grup_dist($_grps2, $_kc2['brut'], $_kc2['eff_kdu'], $_kc2['eff_pdu']) as $_dr2) {
+                foreach (kantar_grup_dist($_grps2, $_kc2['brut'], $_kc2['eff_kdu'], $_kc2['eff_pdu'], kantar_dagitim($_gkr)) as $_dr2) {
                     if (mb_strtolower(trim((string)($_dr2['firma'] ?? '')), 'UTF-8') !== mb_strtolower(trim($f_kantar_firma), 'UTF-8')) continue;
                     $_x_kantar[] = [$_gkr['giris_tarih'] ?? '', $_gkr['fis_no'] ?? '', $_dr2['firma'], $_gkr['malin_cinsi'] ?? '', $_gkr['plaka'] ?? '',
                                     $_dr2['brut_kg'], $_dr2['dara_kg'], $_dr2['net_kg'], (int)$_dr2['kasa'], (int)$_dr2['palet']];
@@ -1001,7 +1001,7 @@ if ($type !== '' && ($export === 'csv' || $export === 'csv_summary')) {
             $_fid2 = (int)$_gkr['id'];
             $_grps2 = $gk_gruplar[$_fid2] ?? [];
             if ($f_kantar_firma !== '' && !empty($_grps2)) {
-                $_dist2 = kantar_grup_dist($_grps2, $_kc2['brut'], $_kc2['eff_kdu'], $_kc2['eff_pdu']);
+                $_dist2 = kantar_grup_dist($_grps2, $_kc2['brut'], $_kc2['eff_kdu'], $_kc2['eff_pdu'], kantar_dagitim($_gkr));
                 foreach ($_dist2 as $_dr2) {
                     if (mb_strtolower(trim((string)($_dr2['firma'] ?? '')), 'UTF-8') !== mb_strtolower(trim($f_kantar_firma), 'UTF-8')) continue;
                     fputcsv($gl_fp, [
@@ -1623,7 +1623,7 @@ $_gl_pdf_title = sprintf('%02d',(int)date('j',$_gl_pdf_ts)).$_gl_tr_short[(int)d
             $_fidp  = (int)$_gkrp['id'];
             $_grpsp = $gk_gruplar[$_fidp] ?? [];
             if ($f_kantar_firma !== '' && !empty($_grpsp)):
-                $_distp = kantar_grup_dist($_grpsp, $_kcp['brut'], $_kcp['eff_kdu'], $_kcp['eff_pdu']);
+                $_distp = kantar_grup_dist($_grpsp, $_kcp['brut'], $_kcp['eff_kdu'], $_kcp['eff_pdu'], kantar_dagitim($_gkrp));
                 foreach ($_distp as $_drp):
                     if (mb_strtolower(trim((string)($_drp['firma'] ?? '')), 'UTF-8') !== mb_strtolower(trim($f_kantar_firma), 'UTF-8')) continue;
                     $_gk_tot_brut  += $_drp['brut_kg'];
@@ -1667,7 +1667,7 @@ $_gl_pdf_title = sprintf('%02d',(int)date('j',$_gl_pdf_ts)).$_gl_tr_short[(int)d
             $_grps = $gk_gruplar[$_fid] ?? [];
             if ($f_kantar_firma !== '' && !empty($_grps)):
                 // Kantar grubu filtresi aktif → dağıtılmış gruba göre göster
-                $_dist = kantar_grup_dist($_grps, $_kc['brut'], $_kc['eff_kdu'], $_kc['eff_pdu']);
+                $_dist = kantar_grup_dist($_grps, $_kc['brut'], $_kc['eff_kdu'], $_kc['eff_pdu'], kantar_dagitim($_gkr));
                 foreach ($_dist as $_dr):
                     if (mb_strtolower(trim((string)($_dr['firma'] ?? '')), 'UTF-8') !== mb_strtolower(trim($f_kantar_firma), 'UTF-8')) continue;
                     $_gk_tot_brut  += $_dr['brut_kg'];
