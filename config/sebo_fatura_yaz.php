@@ -59,11 +59,19 @@ function sfy_yuk(PDO $pdo, int $taslakId, string $kul): array
     if ($t === null) throw new InvalidArgumentException('Taslak bulunamadı.');
     $b = $t['taslak'];
     if ($b['durum'] !== 'taslak') throw new InvalidArgumentException('Bu taslak zaten gönderilmiş.');
-    if ((int)($b['sebo_ref'] ?? 0) > 0) throw new InvalidArgumentException('Düzeltme taslağı henüz SEBO\'ya gönderilemiyor.');
+    $ftr = (int)($b['sebo_ref'] ?? 0);   // > 0: SEBO'daki faturanın düzeltmesi
     $yd = sfh_taslak_yukleme_durumu($pdo, $b);
     if ($yd['yok']) throw new InvalidArgumentException('Araç yüklemesi SEBO\'da yok ya da iptal edilmiş.');
-    if ($yd['fatura_ref'] !== null) throw new InvalidArgumentException('Bu araç yüklemesinin faturası SEBO\'da zaten kesilmiş.');
-    if ($yd['degisti']) throw new InvalidArgumentException('Araç yüklemesi taslaktan sonra değişti; önce "Yüklemeden yeniden hesapla" deyin.');
+    if ($ftr <= 0 && $yd['fatura_ref'] !== null) throw new InvalidArgumentException('Bu araç yüklemesinin faturası SEBO\'da zaten kesilmiş.');
+    $seboF = null;
+    if ($ftr > 0) {
+        $st = $pdo->prepare('SELECT * FROM sebo_ihracat_faturalari WHERE sebo_ref = ? AND silindi = 0 AND iptal = 0');
+        $st->execute([$ftr]);
+        $seboF = $st->fetchAll(PDO::FETCH_ASSOC)[0] ?? null;
+        if ($seboF === null) throw new InvalidArgumentException('Fatura SEBO\'da yok ya da iptal edilmiş.');
+        if ((string)$seboF['degisme'] > (string)$b['created_at']) throw new InvalidArgumentException('Fatura taslak açıldıktan sonra SEBO\'da değişti; taslağı silip faturadan yeniden "Düzenle" deyin.');
+    }
+    if ($ftr <= 0 && $yd['degisti']) throw new InvalidArgumentException('Araç yüklemesi taslaktan sonra değişti; önce "Yüklemeden yeniden hesapla" deyin.');
     $oz = sfh_ozet($b, $t['satirlar'], $t['maliyet']);
     if ($oz['eksik_satis'] > 0) throw new InvalidArgumentException('Satış fiyatı girilmemiş satır var.');
     if ((float)($b['dov_kuru'] ?? 0) <= 0 || (int)($b['dov_ref'] ?? 0) <= 0) throw new InvalidArgumentException('Döviz ve kur dolu olmalı.');
@@ -78,7 +86,7 @@ function sfy_yuk(PDO $pdo, int $taslakId, string $kul): array
         $p = (int)($d['palet_ref'] ?? 0);
         if ($p > 0) $paletler[(int)$d['stok_ref'] . '|' . max(0, (int)($d['ambalaj_ref'] ?? 0))][$p] = true;
     }
-    $mal = array_values(array_filter($t['maliyet'], static fn(array $m): bool => $m['grubu'] !== 'E'));
+    $mal = array_values(array_filter($t['maliyet'], static fn(array $m): bool => $ftr > 0 || $m['grubu'] !== 'E'));
     $top = static function (callable $f) use ($mal): float { return array_sum(array_map(static fn(array $m): float => (float)$m['tutar'], array_filter($mal, $f))); };
     $urunSafi = [];
     foreach ($t['satirlar'] as $s) $urunSafi[(int)$s['stok_ref']] = ($urunSafi[(int)$s['stok_ref']] ?? 0.0) + (float)$s['safi'];
@@ -91,14 +99,23 @@ function sfy_yuk(PDO $pdo, int $taslakId, string $kul): array
         sort($pl);
         // Kg başı maliyet (SEBO): ürünün A'sı + (satır ambalajının B'si + satırın palet tanımlarının C'si) ÷ satır safi + D ÷ toplam safi; döviz.
         $a = $urunSafi[$u] > 0 ? $top(static fn(array $m): bool => $m['grubu'] === 'A' && (int)$m['urun_ref'] === $u) / $urunSafi[$u] : 0.0;
+        $e = $urunSafi[$u] > 0 ? $top(static fn(array $m): bool => $m['grubu'] === 'E' && (int)$m['urun_ref'] === $u) / $urunSafi[$u] : 0.0;
         $bc = $safi > 0 ? ($top(static fn(array $m): bool => $m['grubu'] === 'B' && (int)$m['urun_ref'] === $u && (int)$m['tanim_ref'] === $amb)
             + $top(static fn(array $m): bool => $m['grubu'] === 'C' && (int)$m['urun_ref'] === $u && in_array((int)$m['tanim_ref'], $pl, true))) / $safi : 0.0;
         $satirlar[] = ['stok_ref' => $u, 'ambalaj_ref' => $amb, 'palet' => $n($s['palet']), 'adet' => $n($s['adet']), 'darali' => $n($s['darali']), 'dara' => $n($s['dara']),
             'safi' => $n($safi), 'fire' => $n($s['fire']), 'net' => $n($s['net']), 'fiyat' => $n($s['fiyat']), 'tutar' => $n($s['tutar']),
-            'maliyet_fiyat' => $n(($a + $bc + ($toplamSafi > 0 ? $d / $toplamSafi : 0.0)) / $kur),
+            'maliyet_fiyat' => $n(($a + $e + $bc + ($toplamSafi > 0 ? $d / $toplamSafi : 0.0)) / $kur),
             'palet_refleri' => implode('|', array_map(static fn(int $p): string => $p . ';' . (int)$s['palet'], $pl))];
     }
     $a = sebo_gonderim_ayar($pdo);
+    if ($ftr > 0) {
+        return ['islem' => 'duzelt', 'hedef_ref' => $ftr, 'user_name' => $kul, 'user_act' => 'Degişti', 'cari_ref' => (int)$seboF['cari_ref'],
+            'eski' => ['tutar' => $n($seboF['tutar']), 'maliyet' => $n($seboF['maliyet_tutar'])],
+            'fis' => ['tarih' => substr((string)$b['tarih'], 0, 10), 'dov_kuru' => $n($kur), 'aciklama' => (string)$b['aciklama']],
+            'satirlar' => $satirlar,
+            'maliyet' => array_map(static fn(array $m): array => ['grubu' => (string)$m['grubu'], 'tanim_ref' => (int)$m['tanim_ref'], 'stok_ref' => (int)$m['stok_ref'], 'urun_ref' => (int)$m['urun_ref'],
+                'miktar' => $n($m['miktar']), 'fiyat' => $n($m['fiyat']), 'tutar' => $n($m['tutar'])], $mal)];
+    }
     return ['islem' => 'ekle', 'hedef_ref' => -$taslakId, 'user_name' => $kul, 'user_act' => $a['user_act'],
         'fis' => ['tarih' => substr((string)$b['tarih'], 0, 10), 'cari_ref' => (int)$b['cari_ref'], 'sube_ref' => (int)$yk['baslik']['sube_ref'], 'yukleme_ref' => (int)$b['yukleme_ref'],
             'dov_ref' => (int)$b['dov_ref'], 'dov_kuru' => $n($kur), 'kdv_orani' => sfy_kdv_orani($pdo, $b), 'aciklama' => (string)$b['aciklama']],
@@ -114,7 +131,8 @@ function sfy_gonder(PDO $pdo, int $taslakId, int $uid): void
     sfy_toparla($pdo, $taslakId);
     $yuk = sfy_yuk($pdo, $taslakId, $kul);
     stok_tx($pdo, static function () use ($pdo, $taslakId, $yuk, $uid): void {
-        sebo_sg_kuyruk($pdo, SFY_MODUL, -$taslakId, $yuk, $uid);
+        if (sfy_bekliyor($pdo, (int)$yuk['hedef_ref'])) throw new InvalidArgumentException('Bu faturanın önceki işlemi SEBO\'ya yazılmayı bekliyor.');
+        sebo_sg_kuyruk($pdo, SFY_MODUL, (int)$yuk['hedef_ref'], $yuk, $uid);
         $st = $pdo->prepare("UPDATE sebo_fatura_taslaklari SET durum = 'gidiyor', updated_at = ?, updated_by = ? WHERE id = ? AND durum = 'taslak'");
         $st->execute([date('Y-m-d H:i:s'), $uid ?: null, $taslakId]);
         if ($st->rowCount() !== 1) throw new InvalidArgumentException('Taslak bu arada değişti; sayfayı yenileyin.');
@@ -144,15 +162,26 @@ function sfy_bekliyor(PDO $pdo, int $hedef): bool
     return in_array((string)$st->fetchColumn(), [SeboIsDurumu::KUYRUKTA, SeboIsDurumu::CALISIYOR, SeboIsDurumu::TEKRAR_DENE, SeboIsDurumu::BELIRSIZ], true);
 }
 
-/** 'gidiyor' taslağı kuyruğa göre sonlandırır (ajan sonuç bildirmeden düşen işler de): yazıldı → 'gonderildi', kesin hata → 'taslak'. */
+/** 'gidiyor' taslağı kuyruğa göre sonlandırır (ajan sonuç bildirmeden düşen işler de): yazıldı → 'gonderildi' (düzeltme taslağı silinir), kesin hata → 'taslak'. */
 function sfy_toparla(PDO $pdo, int $taslakId): void
 {
-    $r = sfy_son_is($pdo, -$taslakId);
+    $st = $pdo->prepare("SELECT sebo_ref FROM sebo_fatura_taslaklari WHERE id = ? AND durum = 'gidiyor'");
+    $st->execute([$taslakId]);
+    $ftr = $st->fetchColumn();
+    if ($ftr === false) return;
+    $hedef = (int)$ftr > 0 ? (int)$ftr : -$taslakId;
+    $r = sfy_son_is($pdo, $hedef);
     if ($r === null) return;
-    if (in_array($r['durum'], [SeboKayitDurumu::ESITLENDI, SeboKayitDurumu::INCELEME_GEREKLI], true) && (int)($r['sebo_ref'] ?? 0) > 0) $yeni = 'gonderildi';
-    elseif (!sfy_bekliyor($pdo, -$taslakId)) $yeni = 'taslak';
+    if (in_array($r['durum'], [SeboKayitDurumu::ESITLENDI, SeboKayitDurumu::INCELEME_GEREKLI], true) && (int)($r['sebo_ref'] ?? 0) > 0) $yazildi = true;
+    elseif (!sfy_bekliyor($pdo, $hedef)) $yazildi = false;
     else return;
-    $pdo->prepare("UPDATE sebo_fatura_taslaklari SET durum = ? WHERE id = ? AND durum = 'gidiyor'")->execute([$yeni, $taslakId]);
+    if ($yazildi && $hedef > 0 && $r['durum'] === SeboKayitDurumu::ESITLENDI) {   // düzeltme SEBO'da: taslak eskidi
+        $pdo->prepare('DELETE FROM sebo_fatura_taslak_satirlari WHERE taslak_id = ?')->execute([$taslakId]);
+        $pdo->prepare('DELETE FROM sebo_fatura_taslak_maliyetleri WHERE taslak_id = ?')->execute([$taslakId]);
+        $pdo->prepare('DELETE FROM sebo_fatura_taslaklari WHERE id = ?')->execute([$taslakId]);
+        return;
+    }
+    $pdo->prepare('UPDATE sebo_fatura_taslaklari SET durum = ? WHERE id = ?')->execute([$yazildi && $hedef < 0 ? 'gonderildi' : 'taslak', $taslakId]);
 }
 
 /** Ajan sonucu işlendikten sonra. İptal yazıldıysa o faturayı buradan açan taslak yeniden düzenlenebilir olur. Hata fırlatmaz. */
@@ -163,6 +192,12 @@ function sfy_sonuc(PDO $pdo, int $did): void
         if ($r === null) return;
         $h = (int)$r['hedef_ref'];
         if ($h < 0) { sfy_toparla($pdo, -$h); return; }
+        if ((json_decode((string)$r['gonderim_yuku'], true)['islem'] ?? '') === 'duzelt') {
+            $st = $pdo->prepare("SELECT id FROM sebo_fatura_taslaklari WHERE sebo_ref = ? AND durum = 'gidiyor'");
+            $st->execute([$h]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $t) sfy_toparla($pdo, (int)$t);
+            return;
+        }
         if (!in_array($r['durum'], [SeboKayitDurumu::ESITLENDI, SeboKayitDurumu::INCELEME_GEREKLI], true)) return;
         $st = $pdo->prepare('SELECT hedef_ref FROM sebo_duzeltmeler WHERE modul = ? AND hedef_ref < 0 AND sebo_ref = ?');
         $st->execute([SFY_MODUL, $h]);

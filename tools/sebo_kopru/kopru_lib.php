@@ -47,7 +47,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.26.0';
+const SEBO_AJAN_SURUM = '1.27.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -993,6 +993,7 @@ final class KopruAjani
                     $f = [];
                     $iptal = trim((string)($b['USER_ACT'] ?? '')) === 'İptal';
                     if ($yuk['islem'] === 'iptal') { if (!$iptal) $f[] = 'fatura iptal edilmemiş'; }
+                    elseif ($yuk['islem'] === 'duzelt') { if ($iptal || abs((float)($b['TUTAR'] ?? 0) - array_sum(array_map('floatval', array_column($yuk['satirlar'], 'tutar')))) >= 0.01) $f[] = 'fatura SEBO\'da farklı'; }
                     elseif ($iptal || (int)($b['CARI_REF'] ?? 0) !== $yuk['fis']['cari_ref'] || abs((float)($b['TUTAR'] ?? 0) - (float)sebo_ihracat_fatura_toplam($yuk)['tutar']) >= 0.01) $f[] = 'fatura SEBO\'da farklı';
                     return ['var' => true, 'farklar' => $f, 'belge_no' => (int)($b['BELGE_NO'] ?? 0)];
                 }

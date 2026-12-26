@@ -263,6 +263,23 @@ sfy_sonuc($db, (int)$q[0]['id']);
 ok('iptal yazılınca gönderilen taslak yeniden düzenlenebilir', $tek('SELECT durum FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'taslak');
 $sql("DELETE FROM sebo_duzeltmeler", []);
 $sql("DELETE FROM sebo_sync_jobs", []);
+$r = $uc(['islem' => 'duzelt', 'fatura_ref' => '600']);
+$did = (int)$tek('SELECT id FROM sebo_fatura_taslaklari WHERE sebo_ref = 600');
+if ($did > 0) {
+    $sql("UPDATE sebo_fatura_taslaklari SET created_at = '2999-01-01 00:00:00' WHERE id = ?", [$did]);
+    $db->exec('UPDATE sebo_yukleme_fisleri SET sube_ref = 1');
+    $r = $uc(['islem' => 'sebo_gonder', 'id' => (string)$did]);
+    $q = $sql("SELECT * FROM sebo_duzeltmeler WHERE modul = 'ihracat_fatura'")->fetchAll(PDO::FETCH_ASSOC);
+    $y = json_decode((string)($q[0]['gonderim_yuku'] ?? ''), true) ?: [];
+    ok('düzeltme gönderimi: kuyrukta "duzelt" işi, hedef = fatura', ($y['islem'] ?? '') === 'duzelt' && (int)($q[0]['hedef_ref'] ?? 0) === 600, json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
+    $sql("UPDATE sebo_duzeltmeler SET durum = 'esitlendi', sebo_ref = 600", []);
+    sfy_sonuc($db, (int)($q[0]['id'] ?? 0));
+    ok('düzeltme yazılınca taslak kalkar', (int)$tek('SELECT COUNT(*) FROM sebo_fatura_taslaklari WHERE id = ?', [$did]) === 0);
+    $sql("DELETE FROM sebo_duzeltmeler", []);
+    $sql("DELETE FROM sebo_sync_jobs", []);
+} else {
+    ok('düzeltme taslağı açılır', false, json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
+}
 $sql("UPDATE sebo_gonderim_ayar SET deger = '0' WHERE anahtar = 'ihracat_fatura_oto'", []);
 
 echo "\n=== 4. Ekran ===\n";

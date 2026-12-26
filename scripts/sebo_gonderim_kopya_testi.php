@@ -622,6 +622,24 @@ ok('cari satırını SEBO tetikleyicisi yazdı', count($c) === 1 && abs((float)$
 $fark = array_diff_assoc($tabloSay(), $say10);
 ok('fatura: yalnız fatura tabloları, cari hareket ve GUNCE büyüdü', array_diff(array_keys($fark), ['IHRACATFATURASI', 'IHRACATFATURADETAY', 'IHRACATFATURAMALIYET', 'CARIHAREKET', 'GUNCE']) === [], json_encode($fark));
 
+$dsat = $fbQ("SELECT * FROM IHRACATFATURADETAY WHERE BELGE_REF = $fr ORDER BY REF");
+$dmal = $fbQ("SELECT * FROM IHRACATFATURAMALIYET WHERE BELGE_REF = $fr ORDER BY REF");
+$h0 = $fbQ("SELECT * FROM IHRACATFATURASI WHERE REF = $fr")[0];
+$dy = ['islem' => 'duzelt', 'hedef_ref' => $fr, 'user_name' => $kul, 'user_act' => 'Degişti', 'cari_ref' => (int)$h0['CARI_REF'], 'eski' => ['tutar' => $h0['TUTAR'], 'maliyet' => $h0['MALIYET_TUTAR']],
+    'fis' => ['tarih' => substr((string)$h0['TARIH'], 0, 10), 'dov_kuru' => $h0['DOV_KURU'], 'aciklama' => 'DÜZELTİLDİ'],
+    'satirlar' => array_map(static fn(array $d): array => ['stok_ref' => (int)$d['STOK_REF'], 'ambalaj_ref' => (int)$d['AMBALAJ_REF'], 'fire' => $d['FIRE'], 'net' => $d['NET'], 'fiyat' => number_format((float)$d['FIYAT'] + 1, 4, '.', ''), 'tutar' => number_format(((float)$d['FIYAT'] + 1) * (float)$d['NET'], 4, '.', ''), 'maliyet_fiyat' => $d['MALIYET_FIYAT']], $dsat),
+    'maliyet' => array_map(static fn(array $m): array => ['grubu' => trim((string)$m['GRUBU']), 'tanim_ref' => (int)$m['TANIM_REF'], 'stok_ref' => (int)$m['STOK_REF'], 'urun_ref' => (int)$m['URUN_REF'], 'miktar' => $m['MIKTAR'], 'fiyat' => $m['FIYAT'], 'tutar' => $m['TUTAR']], $dmal)];
+$once = $tabloSay();
+[$h] = $fatura($dy);
+$h1 = $fbQ("SELECT * FROM IHRACATFATURASI WHERE REF = $fr")[0];
+ok('düzeltme: tutar ve açıklama değişti, USER_ACT Degişti, satır REF\'leri aynı', $h === null && abs((float)$h1['TUTAR'] - array_sum(array_column($dy['satirlar'], 'tutar'))) < 0.01 && trim((string)$h1['USER_ACT']) === 'Degişti'
+    && array_column($fbQ("SELECT REF FROM IHRACATFATURADETAY WHERE BELGE_REF = $fr ORDER BY REF"), 'REF') === array_column($dsat, 'REF'), (string)$h);
+$c = $chCari('İF', $fr);
+ok('düzeltme: cari satırı yeni tutarla tek satır', count($c) === 1 && (float)$c[0]['BORC'] >= (float)$h1['TUTAR'] - 0.01, json_encode($c));
+ok('düzeltme: satır sayıları değişmedi (GUNCE dışında)', array_diff(array_keys(array_diff_assoc($tabloSay(), $once)), ['GUNCE']) === [], json_encode(array_diff_assoc($tabloSay(), $once)));
+[$h] = $fatura($dy);
+ok('düzeltme: SEBO\'da değişmiş faturaya eski değerle yazılmaz', $h !== null && str_contains($h, 'değişti'), (string)$h);
+
 ok('kaynak dosya DEĞİŞMEDİ (hash aynı)', hash_file('sha256', $kaynakFdb) === $kaynakOz);
 $oku = null; $ajan = null;
 

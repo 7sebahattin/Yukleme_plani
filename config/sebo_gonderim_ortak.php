@@ -1109,6 +1109,33 @@ function sebo_ihracat_fatura_yuk_dogrula(mixed $yuk): array
     if ($islem === 'iptal') {
         return ['islem' => 'iptal', 'user_name' => $kul, 'hedef_ref' => $tam($yuk['hedef_ref'] ?? null, 'hedef_ref'), 'cari_ref' => $tam($yuk['cari_ref'] ?? null, 'cari_ref'), 'tutar' => $sayi($yuk['tutar'] ?? null, 'tutar')];
     }
+    if ($islem === 'duzelt') {
+        $act = (string)($yuk['user_act'] ?? '');
+        if (!in_array($act, SEBO_YAZMA_USER_ACT_IZINLI, true)) throw new InvalidArgumentException('SEBO işlem adı (USER_ACT) izinli değil.');
+        $f = $yuk['fis'] ?? null;
+        if (!is_array($f) || !is_array($yuk['satirlar'] ?? null) || !$yuk['satirlar'] || !is_array($yuk['maliyet'] ?? null)) throw new InvalidArgumentException('Fatura düzeltme yükü boş ya da bozuk.');
+        $aciklama = trim((string)($f['aciklama'] ?? ''));
+        if (mb_strlen($aciklama) > 100) throw new InvalidArgumentException('Açıklama SEBO\'da en çok 100 karakter.');
+        $fis = ['tarih' => (string)sebo_duzeltme_deger('tarih', ['tarih', 0], $f['tarih'] ?? null), 'dov_kuru' => $sayi($f['dov_kuru'] ?? null, 'dov_kuru', 99999999.0), 'aciklama' => $aciklama];
+        if ((float)$fis['dov_kuru'] <= 0) throw new InvalidArgumentException('Kur geçersiz.');
+        $satirlar = [];
+        foreach ($yuk['satirlar'] as $s) {
+            $r = ['stok_ref' => $tam($s['stok_ref'] ?? null, 'stok_ref'), 'ambalaj_ref' => $tam($s['ambalaj_ref'] ?? null, 'ambalaj_ref', 0)];
+            foreach (['fire', 'net', 'fiyat', 'tutar', 'maliyet_fiyat'] as $k) $r[$k] = $sayi($s[$k] ?? null, $k);
+            $satirlar[] = $r;
+        }
+        $maliyet = [];
+        foreach ($yuk['maliyet'] as $m) {
+            $r = ['grubu' => (string)($m['grubu'] ?? '')];
+            if (!in_array($r['grubu'], ['A', 'B', 'C', 'D', 'E'], true)) throw new InvalidArgumentException('Maliyet grubu geçersiz.');
+            foreach (['tanim_ref', 'stok_ref', 'urun_ref'] as $k) $r[$k] = $tam($m[$k] ?? null, $k, -1);
+            foreach (['miktar', 'fiyat', 'tutar'] as $k) $r[$k] = $sayi($m[$k] ?? null, $k);
+            $maliyet[] = $r;
+        }
+        return ['islem' => 'duzelt', 'user_name' => $kul, 'user_act' => $act, 'hedef_ref' => $tam($yuk['hedef_ref'] ?? null, 'hedef_ref'), 'cari_ref' => $tam($yuk['cari_ref'] ?? null, 'cari_ref'),
+            'eski' => ['tutar' => $sayi($yuk['eski']['tutar'] ?? null, 'eski tutar'), 'maliyet' => $sayi($yuk['eski']['maliyet'] ?? null, 'eski maliyet')],
+            'fis' => $fis, 'satirlar' => $satirlar, 'maliyet' => $maliyet];
+    }
     if ($islem !== 'ekle') throw new InvalidArgumentException('Bilinmeyen fatura işlemi.');
     $act = (string)($yuk['user_act'] ?? '');
     if (!in_array($act, SEBO_YAZMA_USER_ACT_IZINLI, true)) throw new InvalidArgumentException('SEBO işlem adı (USER_ACT) izinli değil.');
