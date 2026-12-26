@@ -273,6 +273,7 @@ function ceksenet_detay_html(array $o): string
     }
     return '<div class="cs-detay" id="csDetay" data-id="' . $id . '" data-sinif="' . h($sinif) . '" data-yon="' . h((string)$k['yon']) . '" data-pb="' . h($pb) . '" data-durum="' . h((string)$k['durum']) . '" data-karne="' . (int)($k['karne_id'] ?? 0) . '" data-portfoy="' . h((string)$k['portfoy_no']) . '">'
         . '<div class="cs-detay-ust"><h3 class="cs-detay-no">' . h((string)$k['portfoy_no']) . '</h3>' . ceksenet_durum_rozet($k) . '</div>'
+        . (!empty($o['sebo']) ? '<p class="cs-sebo-durum' . ($o['sebo']['sinif'] === 'hata' ? ' cs-sebo-durum--hata' : '') . '" role="status">' . h($o['sebo']['metin']) . '</p>' : '')
         . $btn . '<dl class="cs-dl">' . $d . '</dl><h4 class="cs-alt-baslik">Hareket geçmişi</h4><ol class="cs-zaman">' . $zc . '</ol></div>';
 }
 
@@ -303,6 +304,7 @@ function ceksenet_parca(PDO $pdo, string $sinif): bool
     if ($parca === 'detay') {
         $o = ceksenet_detay_oku($pdo, max(0, (int)($_GET['id'] ?? 0)));
         if ($o === null || (string)$o['kayit']['sinif'] !== $sinif) { http_response_code(404); echo '<div class="flash flash-error" role="alert">Evrak bulunamadı.</div>'; return true; }
+        if ($sinif === 'cek' && function_exists('sebo_ck_durumu')) $o['sebo'] = sebo_ck_durumu($pdo, (int)$o['kayit']['id']);
         echo ceksenet_detay_html($o);
         return true;
     }
@@ -541,6 +543,7 @@ function ceksenet_sayfa_govde(PDO $pdo, string $sinif): string
     $detay = null; $detayId = max(0, (int)($_GET['id'] ?? 0)); $not = '';
     if ($detayId > 0) {
         $o = ceksenet_detay_oku($pdo, $detayId);
+        if ($o !== null && $sinif === 'cek' && function_exists('sebo_ck_durumu')) $o['sebo'] = sebo_ck_durumu($pdo, (int)$o['kayit']['id']);
         if ($o !== null && (string)$o['kayit']['sinif'] === $sinif) $detay = ceksenet_detay_html($o); else $not = 'Evrak bulunamadı ya da aktif deponuzda görünmüyor.';
     }
     $kapat = ceksenet_url($sinif, $F);
@@ -564,7 +567,7 @@ function ceksenet_sayfa_govde(PDO $pdo, string $sinif): string
     $veri = ['sinif' => $sinif, 'yon' => $F['yon'], 'bugun' => date('Y-m-d'), 'islemler' => ceksenet_islem_meta(), 'cariler' => $cariler, 'karneKasa' => (object)$karneKasa,
         'kasalar' => array_values(array_map(static fn(array $k): array => ['id' => $k['id'], 'ad' => $k['ad'], 'pb' => $k['pb'], 'tip' => $k['tip'], 'eksi_izin' => $k['eksi_izin']], $kasalar))];
     return '<div class="ceksenet cs--tek-ekran" id="ceksenet" data-sayfa="liste" data-sinif="' . h($sinif) . '" data-yon="' . h($F['yon']) . '" data-bugun="' . h(date('Y-m-d')) . '">' . $ust
-        . ($not !== '' ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '') . $baslik . ceksenet_ozet_html($sinif, $F, $oz) . $kasaNot . ceksenet_filtre_html($sinif, $F, $cariAd)
+        . ($not !== '' ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '') . $baslik . ceksenet_ozet_html($sinif, $F, $oz) . $kasaNot . ($sinif === 'cek' && function_exists('sebo_ck_bekleyen_html') ? sebo_ck_bekleyen_html($pdo, $F['yon']) : '') . ceksenet_filtre_html($sinif, $F, $cariAd)
         . '<div class="cs-ana"><section class="cs-sol" aria-label="' . h($S['cogul']) . '"><div class="cs-liste-govde" id="csListe">' . $liste . $sayfalama . '</div>' . $listeOz . '</section>' . $panel . '</div>'
         . $secimBar . $eylemBar
         . ($islemYap ? ceksenet_modal_islem($kasalar, $cariler, ceksenet_url($sinif, $F)) : '')

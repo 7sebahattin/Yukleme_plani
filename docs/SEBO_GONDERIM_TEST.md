@@ -105,3 +105,7 @@ Test kopyasında 97 denetimin 97'si geçti. 14. bölüm: kasa tahsil ve tediye f
 ## 2026-12-25 (v723, ajan 1.24.0)
 
 Gerçek SEBO test kopyasında `sebo_gonderim_kopya_testi.php`: 109 geçti, 0 kaldı. 15. bölüm dövizli cari fişi (tahsil, tediye, iptal), 16. bölüm cari dekontu (virman, iptal). Yeni fişler programın kendi fişinde dolu olan her alanı doldurur; CARIHAREKET'i SEBO tetikleyicileri yazar ve iptalde kaldırır.
+
+## 2026-12-26 (v725, ajan 1.25.0)
+
+Gerçek SEBO test kopyasında `sebo_gonderim_kopya_testi.php`: 116 geçti, 0 kaldı. 17. bölüm çek dekontu: alınan çek, ciro, cirolu çekin iptalinin reddi, verilen çek, iptal. Numara `CEK_FIS_NO` sayacından gelir; ilk hareketi ve cari satırlarını SEBO tetikleyicileri yazar.

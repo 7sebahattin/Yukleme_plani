@@ -213,6 +213,12 @@ function sebo_duzeltme_aynaya_isle(PDO $pdo, string $modul, int $id): void
         $pdo->prepare("UPDATE sebo_yukleme_fisleri SET ozet_hash = '' WHERE sebo_ref = (SELECT hedef_ref FROM sebo_duzeltmeler WHERE id = ? AND durum = ?)")->execute([$id, SeboKayitDurumu::ESITLENDI]);
         return;
     }
+    if ($modul === 'cek') {   // iptal hemen görünür; yeni çek ve ciro SEBO'dan okununca gelir
+        $r = sebo_gonderim_kayit_satir($pdo, $modul, $id);
+        if ($r === null || $r['durum'] !== SeboKayitDurumu::ESITLENDI || (json_decode((string)$r['gonderim_yuku'], true)['islem'] ?? '') !== 'iptal') return;
+        $pdo->prepare("UPDATE sebo_cek_dekontlari SET user_act = 'İptal', ozet_hash = '' WHERE sebo_ref = ?")->execute([(int)$r['hedef_ref']]);
+        return;
+    }
     if (isset(SEBO_STOK_FIS[$modul])) {   // iptal hemen görünür; yeni fiş ve düzeltme SEBO'dan okununca gelir (boş özet = henüz okunmadı)
         $r = sebo_gonderim_kayit_satir($pdo, $modul, $id);
         if ($r === null || $r['durum'] !== SeboKayitDurumu::ESITLENDI || (int)$r['hedef_ref'] <= 0) return;

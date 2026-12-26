@@ -68,3 +68,9 @@ CEKSENET_SHOT=<klasör> NODE_PATH=/opt/node-tools/node_modules node scripts/ceks
 php scripts/ceksenet_ui_render.php cek yon=alinan > _test_ceksenet.html            # tek sayfa (cek|senet|tanimlar|cikti; --sema / --bos / --kasasiz / --ornek / --yonetici-degil)
 ```
 Köprü: `scripts/_ceksenet_e2e_sunucu.js` (Node http → `scripts/_ceksenet_istek.php` alt süreç, GERÇEK sayfalar + dosya SQLite) + `ceksenet_ui_e2e_setup.php` + `ceksenet_ui_e2e_say.php` (DB gerçeği). Test kütüphanesi `scripts/_ceksenet_test_lib.php`. `tum_testler.sh` `scripts/*_smoke.php` ve `*.js` dosyalarını kendisi bulur (ayrı kayıt gerekmez).
+
+## SEBO çek dekontu (v725, `config/sebo_cek.php`)
+- İki yönlü, yalnız ÇEK (senet yok). SEBO→biz: `sebo_ck_esitle` (var olan SEBO çeki portföye girer, cariye işlenmez; alınamayanlar `sebo_ck_bekleyen_html`). Biz→SEBO: `cek_kaydet.php` → `sebo_ck_sonra` (bordro/işlem sonrası) ve `sebo_ck_iptal` (hareket iptali; null dönerse normal iptal).
+- Yalnız giriş/çıkış, ciro, iptal gider; TL, seri ≤15. Ciro geri alma SEBO'da yapılır (yazıcıda DELETE yok).
+- Kapılar: `cek_oto` + `cek_bas` + `duzeltme_acik` + `hedef_db` + `ui.sebo.cek`, hepsi varsayılan kapalı. Bağ tablosu `sebo_cek_bag`; yazma sürerken (`sebo_ck_bizden_bekliyor`) eşitleme dokunmaz. Ajan 1.25.0 `SeboCekYazici`.
+- Test: `php scripts/sebo_cek_e2e_smoke.php`; kopya testi bölüm 17.

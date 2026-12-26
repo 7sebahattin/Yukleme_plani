@@ -561,6 +561,33 @@ ok('virman: yalnız dekont, satır, cari hareket ve GUNCE büyüdü', array_diff
 [$h1] = $yazRef('dekont', ['islem' => 'iptal', 'hedef_ref' => $cdR, 'belge_no' => (int)($b['BELGE_NO'] ?? 0), 'user_name' => $kul, 'borc' => '75.25', 'alacak' => '75.25', 'satir_say' => 2, 'neden' => 'DENEME']);
 ok('virman: iptal; satırlar ve cari hareketleri SEBO tetikleyicisiyle kalktı', $h1 === null && trim((string)$fb(["SELECT USER_ACT FROM CARIDEKONT WHERE REF = $cdR"])[0]['USER_ACT']) === 'İptal' && $chCari('CD', $cdR) === [] && $fb(["SELECT REF FROM CARIDEKONTDETAY WHERE BELGE_REF = $cdR"]) === [], (string)$h1);
 
+echo "\n=== 17. Çek dekontu: yeni (alınan) + ciro + yeni (verilen) + iptal ===\n";
+$ckS = $fb(["SELECT FIRST 1 * FROM CEKDEKONT WHERE USER_ACT <> 'İptal' AND CIKAN > 0 ORDER BY REF DESC"])[0];
+$cariler = array_column($fb(['SELECT FIRST 2 REF FROM CARIKART WHERE DOVIZ_REF = 1 ORDER BY REF DESC']), 'REF');
+$sube = (int)$ckS['SUBE_REF']; $sayacSql = "SELECT DEGER FROM PARAMS WHERE ADI = 'CEK_FIS_NO' AND SUBE = $sube"; $no0 = (int)$fbTek($sayacSql);
+$ekle = static fn(int $hedef, bool $alinan): array => ['islem' => 'ekle', 'hedef_ref' => $hedef, 'user_name' => $kul, 'user_act' => 'Eklendi', 'fis' => ['tarih' => date('Y-m-d'), 'cari_ref' => (int)$cariler[0], 'sube_ref' => $sube,
+    'giren' => $alinan ? '1234.5000' : '0.0000', 'cikan' => $alinan ? '0.0000' : '1234.5000', 'vade' => date('Y-m-d', time() + 86400 * 30), 'evrak_no' => 'KOPYA-1', 'aciklama' => 'KOPYA TESTİ ŞĞ']];
+$say9 = $tabloSay(); [$h1, $ckR] = $yazRef('cek', $ekle(-9130, true));
+$b = $fb(["SELECT * FROM CEKDEKONT WHERE REF = $ckR"])[0] ?? [];
+$bosK = array_keys(array_filter($ckS, static fn($v, string $k): bool => $v !== null && trim((string)$v) !== '' && ($b[$k] ?? null) === null, ARRAY_FILTER_USE_BOTH));
+ok("alınan çek: gerçek şemada açıldı; numara sayaçtan ($no0)", $h1 === null && (int)($b['BELGE_NO'] ?? 0) === $no0 && (int)$fbTek($sayacSql) === $no0 + 1, json_encode([$h1, $b], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+echo '       programın kendi fişinde dolu, bizde NULL: ' . (implode(', ', $bosK) ?: 'yok') . "\n";
+$c = $chCari('CK', $ckR);
+ok('alınan çek: ilk hareket + cari alacağı SEBO tetikleyicisiyle', count($c) === 1 && (float)$c[0]['ALACAK'] === 1234.5 && count($fb(["SELECT REF FROM CEKDEKONTDETAY WHERE BELGE_REF = $ckR"])) === 1, json_encode($c));
+[$h1] = $yazRef('cek', ['islem' => 'ciro', 'hedef_ref' => $ckR, 'belge_no' => $no0, 'user_name' => $kul, 'user_act' => 'Eklendi', 'giren' => '1234.5000', 'cari_ref' => (int)$cariler[1], 'tarih' => date('Y-m-d'), 'sube_ref' => $sube]);
+$c = $chCari('CK', $ckR);
+ok('ciro: ikinci hareket + ciro edilen cariye borç', $h1 === null && count($c) === 2 && (float)$c[1]['BORC'] === 1234.5, (string)$h1 . json_encode($c));
+[$h1] = $yazRef('cek', ['islem' => 'iptal', 'hedef_ref' => $ckR, 'belge_no' => $no0, 'user_name' => $kul, 'cari_ref' => (int)$cariler[0], 'giren' => '1234.5000', 'cikan' => '0.0000', 'neden' => 'DENEME']);
+ok('cirolu çek iptal edilemez, hiçbir şey değişmez', $h1 !== null && count($chCari('CK', $ckR)) === 2, (string)$h1);
+[$h1, $vR] = $yazRef('cek', $ekle(-9131, false));
+$c = $chCari('CK', $vR);
+ok('verilen çek: cari borcu yazıldı', $h1 === null && count($c) === 1 && (float)$c[0]['BORC'] === 1234.5, (string)$h1 . json_encode($c));
+$vn = (int)$fbTek("SELECT BELGE_NO FROM CEKDEKONT WHERE REF = $vR");
+[$h1] = $yazRef('cek', ['islem' => 'iptal', 'hedef_ref' => $vR, 'belge_no' => $vn, 'user_name' => $kul, 'cari_ref' => (int)$cariler[0], 'giren' => '0.0000', 'cikan' => '1234.5000', 'neden' => 'DENEME']);
+ok('verilen çek: iptal; hareket ve cari satırı kalktı', $h1 === null && trim((string)$fb(["SELECT USER_ACT FROM CEKDEKONT WHERE REF = $vR"])[0]['USER_ACT']) === 'İptal' && $chCari('CD', $vR) === [] && $chCari('CK', $vR) === [] && $fb(["SELECT REF FROM CEKDEKONTDETAY WHERE BELGE_REF = $vR"]) === [], (string)$h1);
+$fark = array_diff_assoc($tabloSay(), $say9);
+ok('çek: yalnız çek, hareket, cari hareket ve GUNCE büyüdü', array_diff(array_keys($fark), ['CEKDEKONT', 'CEKDEKONTDETAY', 'CARIHAREKET', 'GUNCE']) === [], json_encode($fark));
+
 ok('kaynak dosya DEĞİŞMEDİ (hash aynı)', hash_file('sha256', $kaynakFdb) === $kaynakOz);
 $oku = null; $ajan = null;
 

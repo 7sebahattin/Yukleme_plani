@@ -138,6 +138,14 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - **Kapılar (varsayılan kapalı):** SEBO Gönderim › Ayarlar'da düzeltme anahtarı + "Stok Giriş Fişleri SEBO ile eşitlensin" + başlangıç tarihi + hedef veritabanı adı · içerik izni `ui.sebo.stok_giris` · stok fişi izni · kullanıcının SEBO karşılığı. Tablo: migrate.php › "Stok Giriş ve Transfer Fişleri — SEBO eşitleme · indirim" kartı.
 - Kod: `config/sebo_stok_giris.php`, `config/stok_giris_sebo_sema.php`, `sebo_stok_giris_kaydet.php`, `SeboStokGirisYazici`. Test: `sebo_stok_giris_e2e_smoke`; gerçek şemada `sebo_gonderim_kopya_testi` 12. bölüm.
 
+## Çek Dekontu = SEBO çek dekontu (v725, ajan 1.25.0)
+
+- **SEBO'dan bize:** çek girişi / çıkışı, ciro ve iptal bizim Çek Dekontu ekranına gelir. Daha önce SEBO'da açılmış çekler portföye eklenir ama cari hesaba işlenmez. Alınamayan çek, nedeniyle birlikte Çek Dekontu ekranında listelenir.
+- **Bizden SEBO'ya:** yeni alınan / verilen çek, ciro ve iptal. Yalnız TL, seri no en çok 15 karakter. Numara `CEK_FIS_NO` sayacından gelir; ilk hareketi ve cari satırlarını SEBO'nun tetikleyicileri yazar.
+- **SEBO'ya gitmeyenler:** tahsil, tahsile / teminata verme, karşılıksız, iade, portföye alma. Ciro geri alma SEBO'da yapılır (bizde reddedilir). Senet SEBO'ya yazılmaz.
+- **Ayarlar:** `cek_oto` + `cek_bas`, `duzeltme_acik`; rol izni `ui.sebo.cek`. Hepsi varsayılan kapalı. Başlangıç tarihi Logo'dan aktarılmış cari hareketleriyle çakışmamalı.
+- **Tablo:** `sebo_cek_bag` (migrate.php › "Stok Giriş, Transfer, Kasa ve Cari Fişleri" kartı).
+
 ## Cari Fişler / Cari Dekontlar = SEBO dövizli cari fişi / cari dekontu (v723, ajan 1.24.0)
 
 İş bizim **Cari Fişler** ve **Cari Dekontlar** ekranlarından yapılır; motor stok giriş / transfer / kasa ile ortaktır (`config/sebo_stok_giris.php`), carinin farkı `config/sebo_cari_fis.php` içindedir. Varsayılan KAPALI.

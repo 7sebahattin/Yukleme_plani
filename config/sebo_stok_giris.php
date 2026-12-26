@@ -391,7 +391,7 @@ function sebo_sg_kuyruk(PDO $pdo, string $m, int $hedef, array $yuk, int $uid): 
     $yuk = sebo_duzeltme_yuk_dogrula($m, $yuk);
     $simdi = date('Y-m-d H:i:s');
     return stok_tx($pdo, static function () use ($pdo, $m, $hedef, $yuk, $uid, $simdi): int {
-        $pdo->prepare('UPDATE sebo_gonderim_ayar SET deger = deger WHERE anahtar = ?')->execute([SEBO_STOK_FIS[$m]['oto']]);   // aynı anda iki istek sıraya girsin
+        $pdo->prepare('UPDATE sebo_gonderim_ayar SET deger = deger WHERE anahtar = ?')->execute([SEBO_STOK_FIS[$m]['oto'] ?? $m . '_oto']);   // aynı anda iki istek sıraya girsin
         if (sebo_duzeltme_acik_satirlar($pdo, $m, [$hedef])) throw new InvalidArgumentException('Bu fişin önceki işlemi SEBO\'ya yazılmayı bekliyor.');
         $pdo->prepare('INSERT INTO sebo_duzeltmeler (modul, hedef_ref, durum, gonderim_no, gonderim_yuku, gonderen_id, gonderim_zamani, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?)')
             ->execute([$m, $hedef, SeboKayitDurumu::GONDERIM_BEKLIYOR, json_encode($yuk, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $uid ?: null, $simdi, $simdi]);

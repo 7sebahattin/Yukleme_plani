@@ -47,7 +47,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.24.0';
+const SEBO_AJAN_SURUM = '1.25.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -861,6 +861,7 @@ final class KopruAjani
         if ($this->kaynak instanceof SeboTransferKaynagi) $m[] = 'transfer';
         if ($this->kaynak instanceof SeboKasaKaynagi) $m[] = 'kasa';
         if ($this->kaynak instanceof SeboCariFisKaynagi) array_push($m, 'dovizli', 'dekont');
+        if ($this->kaynak instanceof SeboCekKaynagi) $m[] = 'cek';
         return $m;
     }
 
@@ -983,6 +984,12 @@ final class KopruAjani
                     if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
                     return ['var' => true, 'farklar' => sebo_kasa_farklar($yuk, $b), 'belge_no' => (int)($b['BELGE_NO'] ?? 0)];
                 }
+                if ($modul === 'cek') {
+                    /** @var SeboPaletKaynagi&SeboCekKaynagi $k */
+                    $t = $k->cekDekontOku($ref);
+                    if ($t === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
+                    return ['var' => true, 'farklar' => sebo_cek_farklar($yuk, $t['baslik'], $t['satirlar']), 'belge_no' => (int)($t['baslik']['BELGE_NO'] ?? 0)];
+                }
                 if ($modul === 'dovizli') {
                     /** @var SeboPaletKaynagi&SeboCariFisKaynagi $k */
                     $b = $k->dovizliOku($ref);
@@ -1089,6 +1096,7 @@ function ajan_yazici(string $modul, #[\SensitiveParameter] array $fb): SeboYazic
     if ($modul === 'kasa') return new SeboKasaYazici($fb);
     if ($modul === 'dovizli') return new SeboDovizliYazici($fb);
     if ($modul === 'dekont') return new SeboCariDekontYazici($fb);
+    if ($modul === 'cek') return new SeboCekYazici($fb);
     if (sebo_kart_modul_tur($modul) !== null) return new SeboKartYazici($fb, $modul);
     if (isset(SEBO_DUZELTME_TANIM[$modul])) return new SeboDuzeltYazici($fb, $modul);
     return $modul === 'arac_yukleme' ? new SeboYuklemeYazici($fb) : new SeboPaletYazici($fb);

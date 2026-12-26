@@ -281,6 +281,7 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
     // Yüklenen palet fişi kilidi ara ara baştan eşitlenir (kaçan tetik olursa); kapalıysa hiçbir şey yapmaz, hata fırlatmaz.
     if ($calis && mt_rand(1, 20) === 1) sebo_ye_tetik($pdo);
     if ($calis) foreach (array_keys(SEBO_STOK_FIS) as $sgModul) sebo_sg_tetik($pdo, $sgModul);   // v712 · v714: eşlemesi beklenen stok giriş ve transfer fişleri
+    if ($calis) { require_once __DIR__ . '/sebo_cek.php'; sebo_ck_tetik($pdo); }   // v725: ayar sonradan açıldıysa ya da kart sonradan eşlendiyse
     return [
         'komut'     => $calis ? 'calis' : 'dur',
         'tam_iste'  => $calis && (int)($r['tam_iste'] ?? 0) === 1,

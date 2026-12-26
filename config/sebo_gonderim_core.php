@@ -230,7 +230,7 @@ function sebo_gonderim_ayar_kaydet(PDO $pdo, array $g, int $uid): array
             throw new InvalidArgumentException(mb_convert_case(mb_substr($ad, 0, 1), MB_CASE_TITLE) . mb_substr($ad, 1) . ' eşitlemesi için «SEBO kayıtlarını buradan düzeltme açık» işaretlenmeli ve eşitleme başlangıç tarihi yazılmalı.');
         }
     }
-    if (array_key_exists('cek_bas', $g)) {   // çek: yalnız SEBO → biz (SEBO'ya yazmaz; düzeltme anahtarı istemez)
+    if (array_key_exists('cek_bas', $g)) {   // çek: SEBO → biz tek başına çalışır; bizden yazma ayrıca düzeltme anahtarı ister
         $yeni['cek_bas'] = trim((string)$g['cek_bas']);
         if ($yeni['cek_bas'] !== '') sebo_duzeltme_deger('Çek eşitleme başlangıcı', ['tarih', 0], $yeni['cek_bas']);
     }
@@ -876,6 +876,7 @@ function sebo_kopru_gonderim_rezerv(PDO $pdo, array $veri): array
     $pdo->prepare('UPDATE ' . sebo_gonderim_modul((string)$j['modul'])['tablo'] . ' SET sebo_ref = ?, sebo_belge_no = ? WHERE id = ? AND durum = ?')->execute([$ref, $bn, (int)$j['yerel_id'], SeboKayitDurumu::GONDERILIYOR]);
     if ($j['modul'] === SEBO_GONDERIM_MODUL) sebo_py_rezerv($pdo, (int)$j['yerel_id'], $ref, $bn);   // v706
     if ($j['modul'] === SEBO_GONDERIM_MODUL_YUKLEME) sebo_yn_rezerv($pdo, (int)$j['yerel_id'], $ref);   // v708
+    if ($j['modul'] === 'cek') { require_once __DIR__ . '/sebo_cek.php'; sebo_ck_rezerv($pdo, (int)$j['yerel_id'], $ref, $bn); }   // v725
     if (isset(SEBO_STOK_FIS[$j['modul']])) sebo_sg_rezerv($pdo, (string)$j['modul'], (int)$j['yerel_id'], $ref, $bn);   // v712
     return ['kabul' => true];
 }
@@ -948,6 +949,7 @@ function sebo_kopru_gonderim_sonuc(PDO $pdo, array $veri): array
     if (sebo_kart_modul_tur($modul) !== null) sebo_kart_sonuc($pdo, $modul, $fisId);   // v710
     if ($modul === SEBO_GONDERIM_MODUL) sebo_py_sonuc($pdo, $fisId);   // v706
     if ($modul === SEBO_GONDERIM_MODUL_YUKLEME) sebo_yn_sonuc($pdo, $fisId);   // v708
+    if ($modul === 'cek') { require_once __DIR__ . '/sebo_cek.php'; sebo_ck_sonuc($pdo, $fisId); }   // v725
     if (isset(SEBO_STOK_FIS[$modul])) sebo_sg_sonuc($pdo, $modul, $fisId);   // v712
     if (function_exists('audit_log_event')) {
         audit_log_event('sebo_sonuc', sebo_gonderim_modul($modul)['audit'], $fisId, ['is_durum' => $durum], ['sonuc' => $sonuc, 'is_id' => $isId, 'sebo_ref' => $veri['sebo_ref'] ?? $j['sebo_ref'], 'fark_say' => count($farklar)]);

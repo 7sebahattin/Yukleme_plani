@@ -18,6 +18,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/ceksenet_core.php';
+require_once __DIR__ . '/config/sebo_cek.php';   // SEBO'ya yazma (varsayılan kapalı)
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -46,19 +47,19 @@ try {
     switch ($islem) {
         case 'bordro_kaydet':
             ceksenet_kapi('create');
-            $s = ceksenet_bordro_kaydet($pdo, $P, $uid);
+            $s = sebo_ck_sonra($pdo, ceksenet_bordro_kaydet($pdo, $P, $uid), $P, $uid);
             if (!empty($s['ok'])) $geri = $sayfa($s['sinif'] ?? '') . '?yon=' . urlencode((string)($s['yon'] ?? 'alinan'));
             ceksenet_cevap($s, $geri, !empty($s['tekrar']) ? 'Bordro zaten kaydedilmişti' : 'Bordro kaydedildi', $json);
 
         case 'islem_uygula':
             ceksenet_kapi('edit');
-            $s = ceksenet_islem_uygula($pdo, $P, $uid);
+            $s = sebo_ck_ciro_engel($pdo, $P) ?? sebo_ck_sonra($pdo, ceksenet_islem_uygula($pdo, $P, $uid), $P, $uid);
             if (!empty($s['ok'])) $geri = $sayfa($s['sinif'] ?? '') . '?yon=' . urlencode((string)($s['yon'] ?? 'alinan'));
             ceksenet_cevap($s, $geri, !empty($s['tekrar']) ? 'İşlem zaten kaydedilmişti' : 'İşlem kaydedildi', $json);
 
         case 'hareket_iptal':
             ceksenet_kapi('delete');
-            $s = ceksenet_hareket_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);
+            $s = sebo_ck_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid) ?? ceksenet_hareket_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);   // çek SEBO'daysa önce orada iptal
             if (!empty($s['ok'])) $geri = $sayfa($s['sinif'] ?? '') . '?yon=' . urlencode((string)($s['yon'] ?? 'alinan')) . '&id=' . (int)$s['kayit_id'];   // yön taşınır: verilen evrak Alınan sekmesine dönmesin
             ceksenet_cevap($s, $geri, 'Hareket iptal edildi', $json);
 

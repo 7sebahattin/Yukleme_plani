@@ -511,3 +511,15 @@ html[data-theme="dark"] .cs-toast:not(.cs-toast--hata) { background: #e7ecf4; co
     .ceksenet { --cs-panel: 340px; }
 }
 
+
+/* SEBO'dan alınamayan çekler */
+.cs-sebo-bekleyen { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--warn); border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--text); font-size: .84rem; flex: 0 0 auto; }
+.cs-sebo-bekleyen summary { min-height: 32px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.cs-sebo-bekleyen summary::before { content: '▸'; margin-right: 6px; }
+.cs-sebo-bekleyen[open] summary::before { content: '▾'; }
+.cs-sebo-bekleyen p { margin: 4px 0; }
+.cs-sebo-bekleyen ul { max-height: 240px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.cs-sebo-bekleyen li { padding: 6px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.cs-sebo-bekleyen small { display: block; color: var(--muted); }
+.cs-sebo-durum { margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-size: .84rem; overflow-wrap: anywhere; }
+.cs-sebo-durum--hata { border-color: var(--warn); background: var(--warn-soft); }
