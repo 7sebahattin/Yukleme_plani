@@ -18,7 +18,7 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/fatura_core.php';
 require_once __DIR__ . '/config/sebo_stok_giris.php';
 require_once __DIR__ . '/config/fatura_sebo_alis.php';
-require_once __DIR__ . '/config/fatura_alis_liste.php';   // v752: config/fatura_alis_kayit.php'yi de yükler (alis_kaydet / alis_sil)
+require_once __DIR__ . '/config/fatura_alis_liste.php';   // v752: config/fatura_alis_kayit.php'yi de yükler (alis_kaydet / alis_sil / satis_kaydet / satis_sil)
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -43,6 +43,7 @@ $yok   = ['ok' => false, 'hata' => 'Bilinmeyen işlem.'];
 $id    = (int)($P['id'] ?? 0);
 
 try {
+    fik_sinif(str_starts_with($islem, 'satis_') ? 'satis' : 'alis');   // ikiz ekran işlemleri: tablo, tür ve metinler config/fatura_ikiz.php'den
     switch ($islem) {
         case 'belge_kaydet':
             fatura_kapi('create');
@@ -59,12 +60,14 @@ try {
             fatura_cevap($s, $geri, empty($s['mesaj']) ? 'Belge iptal edildi' : 'İptal isteği alındı', $json);
 
         case 'alis_kaydet':
+        case 'satis_kaydet':
             fatura_kapi($id > 0 || (int)($P['sebo'] ?? 0) > 0 ? 'edit' : 'create');
             $ref = max(0, (int)($P['sebo'] ?? 0));
             $s = $ref > 0 ? fak_ayna_kaydet($pdo, $ref, $P, $uid) : fak_belge_kaydet($pdo, $id, $P, $uid);
             fatura_cevap($s, $geri, $id > 0 || $ref > 0 ? 'Fatura düzeltildi' : 'Fatura kaydedildi', $json);
 
         case 'alis_sil':
+        case 'satis_sil':
             fatura_kapi('delete');
             $ref = max(0, (int)($P['sebo'] ?? 0));
             $s = $ref > 0 ? fak_ayna_sil($pdo, $ref, (string)($P['damga'] ?? ''), $uid) : fak_belge_silme($pdo, $id, (string)($P['damga'] ?? ''), $uid);

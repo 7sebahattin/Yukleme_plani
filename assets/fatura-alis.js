@@ -1,5 +1,5 @@
 /* =========================================================
-   assets/fatura-alis.js — v750: Alış Faturaları tek liste + fatura penceresi (config/fatura_alis_liste.php). fatura.js'ten SONRA yüklenir, ona dokunmaz.
+   assets/fatura-alis.js — v750: Alış ve Satış Faturaları'nda tek liste + fatura penceresi (config/fatura_alis_liste.php). fatura.js'ten SONRA yüklenir, ona dokunmaz.
    Palet fişi gibi (kullanıcı 27.12.2026): tek tık hücreyi seçer, çift tık / Enter / F4 faturayı açar; oklar hücre gezdirir, Boşluk (ya da Bul) seçili sütunda arama penceresini açar, F2 yeni fatura.
    Telefonda (768 altı) dokununca fatura açılır. Pencere ?parca=detay ile dolar; adres çubuğu ?id= / ?sebo= olur, Geri tuşu pencereyi kapatır.
    Script çalışmazsa satırdaki Belge No bağı aynı pencereyi sunucuda açık çizer, kapatma düğmesi de gerçek bağdır.
@@ -11,7 +11,7 @@
     var KOK = document.getElementById('fatura'), P = document.getElementById('ftAlPencere'), T = document.getElementById('ftAlListe');
     if (!KOK || !P || !T) return;
     var govde = P.querySelector('[data-al-govde]'), kutu = P.querySelector('.ft-al-pencere'), listeUrl = P.querySelector('.pm-close').getAttribute('href');
-    var acan = null, istek = 0, kaydir = T.closest('.ft-al-kaydir'), genis = matchMedia('(min-width: 768px)'), KOL = 'cari_unvan', ANAHTAR = 'ftAlKol', atla = false;
+    var acan = null, istek = 0, kaydir = T.closest('.ft-al-kaydir'), genis = matchMedia('(min-width: 768px)'), KOL = 'cari_unvan', REF = (document.getElementById('fatura') || T).getAttribute('data-ref-ad') || 'sebo', ANAHTAR = 'ftAlKol', atla = false;
 
     function satirlar() { return Array.prototype.slice.call(T.querySelectorAll('tbody tr[data-al-satir]')); }
     function secili() { return T.querySelector('tr[aria-selected="true"]'); }
@@ -40,7 +40,7 @@
     }
     function odakla() { if (kaydir) kaydir.focus({ preventScroll: true }); }
     function adresSatiri() {
-        var q = new URLSearchParams(location.search), id = q.get('id'), sb = q.get('sebo');
+        var q = new URLSearchParams(location.search), id = q.get('id'), sb = q.get(REF);
         if (!id && !sb) return null;
         return satirlar().filter(function (tr) { return id ? tr.getAttribute('data-id') === id : tr.getAttribute('data-sebo-ref') === sb; })[0] || null;
     }
@@ -181,7 +181,7 @@
         if (atla) { atla = false; return; }
         if (acikMi() && !birak()) { atla = true; history.forward(); return; }   // Geri tuşu: değişiklik bırakılmadı, pencere yerinde kalır
         var tr = adresSatiri(), q = new URLSearchParams(location.search);
-        if (q.get('id') || q.get('sebo') || q.get('duzenle')) { if (tr) sec(tr, true); yukle(location.href, false); } else if (acikMi()) gizle(); else location.reload();
+        if (q.get('id') || q.get(REF) || q.get('duzenle')) { if (tr) sec(tr, true); yukle(location.href, false); } else if (acikMi()) gizle(); else location.reload();
     });
     document.addEventListener('keydown', function (e) {
         if (e.defaultPrevented || baskaModal() || document.querySelector('dialog[open]')) return;

@@ -12,20 +12,21 @@ declare(strict_types=1);
 
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
+require_once __DIR__ . '/fatura_ikiz.php';
 require_once __DIR__ . '/sebo_kopru_core.php';
 require_once __DIR__ . '/sebo_alis_core.php';
 
 /** SEBO alış faturaları bu kullanıcıya Alış Faturaları içinde gösterilir mi? (izin + ayna kurulu) */
 function fsa_kullanilir(PDO $pdo): bool
 {
-    if (!sebo_alis_can('alis') || !fatura_sebo_depo_serbest()) return false;
-    return sebo_kopru_hazir($pdo) && sebo_alis_hazir($pdo);
+    if (!sebo_alis_can(fik('tur')) || !fatura_sebo_depo_serbest()) return false;
+    return sebo_kopru_hazir($pdo) && sebo_alis_tur_hazir($pdo, fik('tur'));
 }
 
 /** SEBO alış faturasının bizdeki türü. */
 function fsa_tur(array $r): string
 {
-    return (int)($r['iade'] ?? 0) === 1 ? 'alis_iade' : 'alis';
+    return (int)($r['iade'] ?? 0) === 1 ? fik('tur_iade') : fik('tur');
 }
 
 /**
@@ -37,7 +38,7 @@ function fsa_kosul(PDO $pdo, array $f): array
 {
     $w = ['h.silindi = 0']; $p = [];
     // Bizde fatura olarak açılmış SEBO faturası ikinci kez (salt okunur ikiz) listelenmez.
-    if (function_exists('stok_giris_sebo_bag_hazir') && stok_giris_sebo_bag_hazir($pdo, true, 'sebo_alis_fatura_bag')) $w[] = 'NOT EXISTS (SELECT 1 FROM sebo_alis_fatura_bag b WHERE b.sebo_ref = h.sebo_ref AND b.fis_id IS NOT NULL)';
+    if (function_exists('stok_giris_sebo_bag_hazir') && stok_giris_sebo_bag_hazir($pdo, true, fik('bag'))) $w[] = 'NOT EXISTS (SELECT 1 FROM ' . fik('bag') . ' b WHERE b.sebo_ref = h.sebo_ref AND b.fis_id IS NOT NULL)';
     $kac = static fn(string $s): string => '%' . strtr($s, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
     $ara = trim((string)($f['ara'] ?? ''));
     if ($ara !== '') {
@@ -47,7 +48,7 @@ function fsa_kosul(PDO $pdo, array $f): array
         } else {
             $w[] = "(h.irsaliye_no LIKE ? ESCAPE '!' OR h.aciklama LIKE ? ESCAPE '!'
                 OR EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', h.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))
-                OR EXISTS (SELECT 1 FROM sebo_alis_fatura_detaylari d JOIN sebo_kartlar k ON k.tur = 'stok' AND k.sebo_anahtar = CONCAT('', d.stok_ref)
+                OR EXISTS (SELECT 1 FROM " . fik('ayna_detay') . " d JOIN sebo_kartlar k ON k.tur = 'stok' AND k.sebo_anahtar = CONCAT('', d.stok_ref)
                     WHERE d.belge_ref = h.sebo_ref AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!')))";
             $d = $kac($ara);
             array_push($p, $d, $d, $d, $d, $d, $d);
@@ -80,11 +81,11 @@ function fsa_kosul(PDO $pdo, array $f): array
 function fsa_anahtarlar(PDO $pdo, array $f): array
 {
     $tur = (string)($f['tur'] ?? '');
-    if (!in_array($tur, ['', 'alis', 'alis_iade'], true)) return [];
+    if (!in_array($tur, ['', fik('tur'), fik('tur_iade')], true)) return [];
     [$w, $p] = fsa_kosul($pdo, $f);
-    if ($tur !== '') $w[] = 'h.iade = ' . ($tur === 'alis_iade' ? 1 : 0);
+    if ($tur !== '') $w[] = 'h.iade = ' . ($tur === fik('tur_iade') ? 1 : 0);
     $st = $pdo->prepare('SELECT h.sebo_ref, h.tarih, h.belge_no, h.iade, h.iptal, h.matrah_toplami, h.kdv_toplami, h.fatura_toplami, h.belge_toplami
-        FROM sebo_alis_faturalari h WHERE ' . implode(' AND ', $w) . ' ORDER BY h.tarih DESC, h.belge_no DESC, h.sebo_ref DESC');
+        FROM ' . fik('ayna') . ' h WHERE ' . implode(' AND ', $w) . ' ORDER BY h.tarih DESC, h.belge_no DESC, h.sebo_ref DESC');
     $st->execute($p);
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
@@ -94,7 +95,7 @@ function fsa_satirlar(PDO $pdo, array $refs): array
 {
     $o = [];
     foreach (array_chunk(array_values(array_unique(array_map('intval', $refs))), 500) as $g) {
-        $st = $pdo->prepare('SELECT h.* FROM sebo_alis_faturalari h WHERE h.sebo_ref IN (' . implode(',', array_fill(0, count($g), '?')) . ')');
+        $st = $pdo->prepare('SELECT h.* FROM ' . fik('ayna') . ' h WHERE h.sebo_ref IN (' . implode(',', array_fill(0, count($g), '?')) . ')');
         $st->execute($g);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['sebo_ref']] = $r;
     }

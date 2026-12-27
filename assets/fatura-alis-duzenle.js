@@ -1,5 +1,5 @@
 /* =========================================================
-   assets/fatura-alis-duzenle.js — v752: Alış Faturaları'nda düzenlenebilir pencere + Sil (config/fatura_alis_form.php çizer). fatura-alis.js'ten SONRA yüklenir.
+   assets/fatura-alis-duzenle.js — v752: Alış ve Satış Faturaları'nda düzenlenebilir pencere + Sil (config/fatura_alis_form.php çizer). fatura-alis.js'ten SONRA yüklenir.
    Hesap sunucudakiyle aynıdır (fak_satir_hesapla: tam sayı kuruş); buradaki rakam yalnız gösterimdir, kaydedilen tutarı sunucu hesaplar. Rakamı değişmeyen satır ilk tutarlarını korur.
    Enter sonraki kutu · yukarı / aşağı aynı sütunda satır · Ctrl+S kaydet · son satır dolunca yeni boş satır açılır.
    ========================================================= */
@@ -30,7 +30,7 @@
     }
 
     /* ── Satırlar ── */
-    var HESAP = ['miktar', 'fiyat', 'isk1', 'isk2', 'isk3', 'rusum_oran', 'kdv_oran'], KOLLAR = ['urun', 'miktar', 'birim', 'fiyat', 'parca', 'isk1', 'isk2', 'isk3', 'rusum_oran', 'kdv_oran', 'a_kunye', 's_kunye', 'aciklama'];
+    var HESAP = ['miktar', 'fiyat', 'isk1', 'isk2', 'isk3', 'rusum_oran', 'kdv_oran'], KOLLAR = ['urun', 'miktar', 'birim', 'fiyat', 'parca', 'isk1', 'isk2', 'isk3', 'rusum_oran', 'kdv_oran', 'a_kunye', 's_kunye', 'uretici', 'aciklama'];
     function satirlar() { return F ? $$('tr[data-dz-satir]', F) : []; }
     function kutu(tr, k) { return $('[data-dz="' + k + '"]', tr); }
     function deger(tr, k) { var i = kutu(tr, k); return i ? i.value.trim() : ''; }
@@ -134,7 +134,7 @@
         if (!sira.length) { hataYaz('Faturaya en az bir satır girin.', {}, { 0: {} }, []); var l0 = satirlar()[0] || bosSatir(); kutu(l0, 'urun').focus(); return; }
         form.elements.satirlar.value = JSON.stringify(sira.map(function (tr) {
             var o = { kart: tr.getAttribute('data-kart') || '', eski: tr.getAttribute('data-eski') || '' };
-            KOLLAR.forEach(function (k) { o[k] = deger(tr, k); });
+            KOLLAR.forEach(function (k) { if (kutu(tr, k)) o[k] = deger(tr, k); });   // üretici yalnız satışta vardır
             return o;
         }));
         gonderiliyor = true;
@@ -153,7 +153,8 @@
         var no = d.getAttribute('data-no') || '', kaldir = d.getAttribute('data-adim') === 'kaldir';
         if (!window.confirm(kaldir ? 'Belge No ' + no + ' iptal durumda. Listeden kaldırılsın mı?' : 'Belge No ' + no + ' iptal edilsin mi?\n\nFatura listede iptal olarak kalır; bir kez daha Sil derseniz listeden kalkar.')) return;
         var v = new FormData(), sebo = d.getAttribute('data-sebo');
-        v.append('islem', 'alis_sil'); v.append('csrf', document.getElementById('ftDzAnahtar').value); v.append('damga', d.getAttribute('data-damga') || ''); v.append('geri', A.listeUrl);
+        var anh = document.getElementById('ftDzAnahtar');
+        v.append('islem', anh.getAttribute('data-sil') || 'alis_sil'); v.append('csrf', anh.value); v.append('damga', d.getAttribute('data-damga') || ''); v.append('geri', A.listeUrl);
         if (sebo) v.append('sebo', sebo); else v.append('id', d.getAttribute('data-id'));
         d.disabled = true;
         istek(v).then(function (s) {

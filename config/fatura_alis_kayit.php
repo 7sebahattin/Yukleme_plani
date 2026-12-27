@@ -1,7 +1,7 @@
 <?php
 // =========================================================
 // config/fatura_alis_kayit.php — v752: Alış Faturaları'nda ekleme / düzeltme / silme (kayıt çekirdeği). Ekranı config/fatura_alis_form.php çizer.
-// Tek yeni tablo: fatura_alis_kayitlari (şema: config/sebo_kopru_sema.php). İki tür fatura vardır:
+// Tek yeni tablo: fatura_alis_kayitlari; satışta aynı kolonlarla fatura_satis_kayitlari (fik('kayit'); şema: config/sebo_kopru_sema.php). İki tür fatura vardır:
 //   AYNA (köprüden okunan): düzeltme yalnız bu tabloda durur; ayna tablolarına ve karşı programa DOKUNULMAZ, cari / stok hareketi doğmaz.
 //     Kayıt okuma anında aynanın üstüne giydirilir (fak_ez). Aynadaki fatura sonradan değişirse karşı taraf kazanır: bizim kayıt silinmez, uygulanmaz.
 //   BİZİM (fatura_belgeler): yeni belge ve düzeltme fatura_core ile yazılır (cari dekontu + stok girişi aynen). Düzeltme = eski sürüm iptal + yeni sürüm,
@@ -22,10 +22,10 @@ const FAK_METIN_BIZDE = ['aciklama' => 1000, 'teslim_yeri' => 150, 'plaka' => 60
 function fak_hazir(PDO $pdo): bool
 {
     static $var = [];
-    $k = spl_object_id($pdo);
+    $k = spl_object_id($pdo) . fik('kayit');
     if (isset($var[$k])) return true;
     try {
-        $pdo->query('SELECT id, belge_id, sebo_ref, durum, icerik, ayna_ozet, surum, updated_by, updated_at FROM fatura_alis_kayitlari LIMIT 0');
+        $pdo->query('SELECT id, belge_id, sebo_ref, durum, icerik, ayna_ozet, surum, updated_by, updated_at FROM ' . fik('kayit') . ' LIMIT 0');
         return $var[$k] = true;
     } catch (PDOException $e) {
         return false;
@@ -55,7 +55,7 @@ function fak_ayna_kayitlari(PDO $pdo, ?array $refler = null): array
     if (!fak_hazir($pdo) || $refler === []) return [];
     $o = [];
     foreach ($refler === null ? [null] : array_chunk(array_values(array_unique(array_map('intval', $refler))), 500) as $g) {
-        $st = $pdo->prepare('SELECT * FROM fatura_alis_kayitlari WHERE sebo_ref IS NOT NULL' . ($g !== null ? ' AND sebo_ref IN (' . implode(',', array_fill(0, count($g), '?')) . ')' : ''));
+        $st = $pdo->prepare('SELECT * FROM ' . fik('kayit') . ' WHERE sebo_ref IS NOT NULL' . ($g !== null ? ' AND sebo_ref IN (' . implode(',', array_fill(0, count($g), '?')) . ')' : ''));
         $st->execute($g ?? []);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['sebo_ref']] = ['icerik' => fak_icerik($r['icerik'])] + $r;
     }
@@ -71,7 +71,7 @@ function fak_belge_kayitlari(PDO $pdo, array $idler): array
     if (!$idler || !fak_hazir($pdo)) return [];
     $o = [];
     foreach (array_chunk($idler, 500) as $g) {
-        $st = $pdo->prepare('SELECT * FROM fatura_alis_kayitlari WHERE belge_id IN (' . implode(',', array_fill(0, count($g), '?')) . ')');
+        $st = $pdo->prepare('SELECT * FROM ' . fik('kayit') . ' WHERE belge_id IN (' . implode(',', array_fill(0, count($g), '?')) . ')');
         $st->execute($g);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['belge_id']] = ['icerik' => fak_icerik($r['icerik'])] + $r;
     }
@@ -186,7 +186,7 @@ function fak_liste_ek(PDO $pdo, array $f): array
 function fak_belge_kosul(PDO $pdo): array
 {
     $w = '(b.iptal_neden IS NULL OR b.iptal_neden NOT IN (?, ?))';
-    if (fak_hazir($pdo)) $w .= " AND NOT EXISTS (SELECT 1 FROM fatura_alis_kayitlari fk WHERE fk.belge_id = b.id AND fk.durum = 'silindi')";
+    if (fak_hazir($pdo)) $w .= " AND NOT EXISTS (SELECT 1 FROM " . fik('kayit') . " fk WHERE fk.belge_id = b.id AND fk.durum = 'silindi')";
     return [$w, [STOK_FIS_ESKI_SURUM, STOK_FIS_DUZELTILDI]];
 }
 
@@ -194,7 +194,7 @@ function fak_belge_kosul(PDO $pdo): array
 function fak_yeni_surum(PDO $pdo, int $id): int
 {
     if (!fak_hazir($pdo)) return 0;
-    $st = $pdo->prepare('SELECT belge_id FROM fatura_alis_kayitlari WHERE onceki_id = ? ORDER BY id DESC LIMIT 1');
+    $st = $pdo->prepare('SELECT belge_id FROM ' . fik('kayit') . ' WHERE onceki_id = ? ORDER BY id DESC LIMIT 1');
     for ($i = 0, $son = 0; $i < 100; $i++) {
         $st->execute([$id]);
         $y = (int)$st->fetchColumn();
@@ -299,7 +299,7 @@ function fak_coz(PDO $pdo, array $P, array $eski, bool $bizde): array
     if ($bizde) $b['belge_no'] = tr_buyuk($no);
     elseif (!preg_match('/^\d{1,15}$/', $no)) $h['belge_no'] = 'Belge numarası yalnız rakamdan oluşur.';
     else $b['belge_no'] = (int)$no;
-    if ($bizde && $no === '' && $b['iade'] === 0) $h['belge_no'] = 'Belge numarasını girin.';
+    if ($bizde && $no === '' && (fatura_tur_bilgi(fik($b['iade'] ? 'tur_iade' : 'tur'))['duzenleyen'] ?? '') !== 'biz') $h['belge_no'] = 'Belge numarasını girin.';
     $tip = $al('fatura_tipi');
     if ($tip !== '' && !ctype_digit($tip)) $h['fatura_tipi'] = 'Geçersiz seçim.';
     $b['fatura_tipi'] = $tip === '' ? null : (int)$tip;
@@ -342,6 +342,13 @@ function fak_coz(PDO $pdo, array $P, array $eski, bool $bizde): array
             $k = fak_kart_bul($pdo, 'stok', ctype_digit($x('kart')) ? (int)$x('kart') : 0, $x('urun'));
             if ($k === null) $e['urun'] = $x('urun') === '' ? 'Ürün seçin.' : 'Bu ürün bulunamadı; listeden seçin.';
             $y['stok_ref'] = $k['ref'] ?? null;
+        }
+        // Üretici sütunu yalnız satışta vardır; alışta alan gelmez ve eski satırdan korunur.
+        if (fik('uretici') && array_key_exists('uretici', $r)) {
+            $k = fak_kart_bul($pdo, 'cari', (int)($o['mustahsil_ref'] ?? 0), $x('uretici'));
+            if ($x('uretici') === '') $y['mustahsil_ref'] = 0;
+            elseif ($k === null) $e['uretici'] = 'Bu üretici bulunamadı; listeden seçin.';
+            else $y['mustahsil_ref'] = $k['ref'];
         }
         $n = ['miktar' => fak_sayi($x('miktar'), 3, 9), 'fiyat' => fak_sayi($x('fiyat'), 4, 9), 'parca' => fak_sayi($x('parca'), 3, 9)];
         foreach (['isk1', 'isk2', 'isk3', 'rusum_oran', 'kdv_oran'] as $a) $n[$a] = fak_sayi($x($a), 2, 3);
@@ -398,7 +405,7 @@ function fak_damga(array $h, ?array $k): string
 /** Aynadaki faturanın formu için bugünkü hâli. $kendi: uygulanmayan (karşı tarafta değişmiş) kaydımızı form olarak aç. @return array<string,mixed>|null */
 function fak_ayna_oku(PDO $pdo, int $ref, bool $kendi = false): ?array
 {
-    $y = sebo_alis_detay($pdo, $ref, 'alis');
+    $y = sebo_alis_detay($pdo, $ref, fik('tur'));
     if ($y === null || (int)($y['baslik']['silindi'] ?? 0) === 1) return null;
     $k = fak_ayna_kayitlari($pdo, [$ref])[$ref] ?? null;
     $gecerli = fak_gecerli($y['baslik'], $k);
@@ -412,7 +419,7 @@ function fak_ayna_oku(PDO $pdo, int $ref, bool $kendi = false): ?array
 function fak_ayna_bagli(PDO $pdo, int $ref): bool
 {
     if (!fal_bag_var($pdo)) return false;
-    $st = $pdo->prepare('SELECT 1 FROM sebo_alis_fatura_bag WHERE sebo_ref = ? AND fis_id IS NOT NULL');
+    $st = $pdo->prepare('SELECT 1 FROM ' . fik('bag') . ' WHERE sebo_ref = ? AND fis_id IS NOT NULL');
     $st->execute([$ref]);
     return (bool)$st->fetchColumn();
 }
@@ -423,7 +430,7 @@ function fak_ayna_yaz(PDO $pdo, int $ref, ?array $k, string $durum, array $iceri
     $j = json_encode($icerik, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR); $simdi = date('Y-m-d H:i:s');
     if ($k === null) {
         try {
-            $pdo->prepare('INSERT INTO fatura_alis_kayitlari (sebo_ref, durum, icerik, ayna_ozet, surum, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)')
+            $pdo->prepare('INSERT INTO ' . fik('kayit') . ' (sebo_ref, durum, icerik, ayna_ozet, surum, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)')
                 ->execute([$ref, $durum, $j, $ozet, $uid, $simdi, $uid, $simdi]);
             return true;
         } catch (PDOException $e) {
@@ -431,7 +438,7 @@ function fak_ayna_yaz(PDO $pdo, int $ref, ?array $k, string $durum, array $iceri
             throw $e;
         }
     }
-    $st = $pdo->prepare('UPDATE fatura_alis_kayitlari SET durum = ?, icerik = ?, ayna_ozet = ?, surum = surum + 1, updated_by = ?, updated_at = ? WHERE id = ? AND surum = ?');
+    $st = $pdo->prepare('UPDATE ' . fik('kayit') . ' SET durum = ?, icerik = ?, ayna_ozet = ?, surum = surum + 1, updated_by = ?, updated_at = ? WHERE id = ? AND surum = ?');
     $st->execute([$durum, $j, $ozet, $uid, $simdi, (int)$k['id'], (int)$k['surum']]);
     return $st->rowCount() === 1;
 }
@@ -451,7 +458,7 @@ function fak_ayna_kaydet(PDO $pdo, int $ref, array $P, int $uid): array
     foreach ($c['s'] as $i => $r) unset($c['s'][$i]['_i']);
     $once = ['belge_no' => $o['b']['belge_no'], 'fatura_toplami' => $o['b']['fatura_toplami'], 'satir' => count($o['s'])];
     if (!fak_ayna_yaz($pdo, $ref, $o['kayit'], 'duzeltildi', ['b' => $c['b'], 's' => $c['s']], fak_ayna_ozet($o['ham']), $uid)) return fatura_hata(FAK_ARADA_DEGISTI, ['kod' => 'degisti']);
-    audit_log_event('update', 'fatura_alis_ayna', $ref, $once, ['belge_no' => $c['b']['belge_no'], 'fatura_toplami' => $c['b']['fatura_toplami'], 'satir' => count($c['s'])]);
+    audit_log_event('update', fik('denetim'), $ref, $once, ['belge_no' => $c['b']['belge_no'], 'fatura_toplami' => $c['b']['fatura_toplami'], 'satir' => count($c['s'])]);
     return ['ok' => true, 'hata' => null, 'id' => $ref, 'belge_no' => (string)$c['b']['belge_no']];
 }
 
@@ -475,7 +482,7 @@ function fak_ayna_sil(PDO $pdo, int $ref, string $damga, int $uid): array
     $durum = (int)$o['b']['iptal'] === 1 ? 'silindi' : 'iptal';
     $icerik = $o['gecerli'] ? $o['kayit']['icerik'] : ['b' => [], 's' => []];   // geçersiz kalmış eski düzeltme iptalle birlikte yenisine yol verir
     if (!fak_ayna_yaz($pdo, $ref, $o['kayit'], $durum, $icerik, fak_ayna_ozet($o['ham']), $uid)) return fatura_hata(FAK_ARADA_DEGISTI, ['kod' => 'degisti']);
-    audit_log_event($durum === 'iptal' ? 'cancel' : 'delete', 'fatura_alis_ayna', $ref, ['belge_no' => $o['b']['belge_no'], 'fatura_toplami' => $o['b']['fatura_toplami']], ['durum' => $durum]);
+    audit_log_event($durum === 'iptal' ? 'cancel' : 'delete', fik('denetim'), $ref, ['belge_no' => $o['b']['belge_no'], 'fatura_toplami' => $o['b']['fatura_toplami']], ['durum' => $durum]);
     return ['ok' => true, 'hata' => null, 'id' => $ref, 'belge_no' => (string)$o['b']['belge_no'], 'durum' => $durum];
 }
 
@@ -490,10 +497,10 @@ function fak_belge_damga(array $b, ?array $k): string
 function fak_belge_engel(PDO $pdo, array $b): ?string
 {
     if ($b['durum'] !== 'gecerli') return 'İptal edilmiş fatura düzeltilemez.';
-    if (!in_array($b['tur'], ['alis', 'alis_iade'], true)) return 'Müstahsil makbuzu bu pencerede düzeltilmez; iptal edip kopyalayın.';
+    if (!in_array($b['tur'], [fik('tur'), fik('tur_iade')], true)) return fik('ozel_engel');
     if ($bl = fatura_bagli_belgeler($pdo, (int)$b['id'])) return 'Bu faturaya bağlı belge var: ' . implode(', ', array_column($bl, 'belge_no')) . '.';
     // Eşitleme açıkken düzeltme karşı tarafa yazılacak demektir; bu ekran hiçbir şey göndermez.
-    if (function_exists('sebo_sg_acik') && sebo_sg_hazir($pdo, 'alis_fatura') && sebo_sg_bag($pdo, 'alis_fatura', (int)$b['id']) !== null && sebo_sg_acik($pdo, 'alis_fatura') !== null) return 'Eşitleme açıkken bağlı fatura buradan düzeltilemez.';
+    if (function_exists('sebo_sg_acik') && sebo_sg_hazir($pdo, fik('modul')) && sebo_sg_bag($pdo, fik('modul'), (int)$b['id']) !== null && sebo_sg_acik($pdo, fik('modul')) !== null) return 'Eşitleme açıkken bağlı fatura buradan düzeltilemez.';
     return null;
 }
 
@@ -503,7 +510,7 @@ function fak_belge_hal(PDO $pdo, array $b): array
     $k = fak_belge_kayitlari($pdo, [(int)$b['id']])[(int)$b['id']] ?? null;
     $bag = fal_bagli_aynalar($pdo, [(int)$b['id']])[(int)$b['id']] ?? [];
     $ks = $k['icerik']['s'] ?? []; $kb = $k['icerik']['b'] ?? [];
-    $as = !$ks && $bag ? (sebo_alis_detay($pdo, (int)$bag['sebo_ref'], 'alis')['satirlar'] ?? []) : $ks;
+    $as = !$ks && $bag ? (sebo_alis_detay($pdo, (int)$bag['sebo_ref'], fik('tur'))['satirlar'] ?? []) : $ks;
     if (count($as) !== count($b['satirlar'])) $as = [];
     $s = [];
     foreach ($b['satirlar'] as $i => $x) {
@@ -517,7 +524,7 @@ function fak_belge_hal(PDO $pdo, array $b): array
             + array_intersect_key($r, array_flip(['adet', 'indirim_orani2', 'indirim_orani3', 'indirim_tutari2', 'indirim_tutari3', 'rusum_orani', 'rusum_tutari', 'a_kunye', 's_kunye', 'kar_orani', 'mustahsil_ref', 'kap_ref', 'marka', 'parti_no']));
     }
     $no = fal_fatura_no($b['fatura_no'] ?? '');
-    $bas = ['tarih' => substr((string)$b['tarih'], 0, 10), 'vade' => substr((string)($b['vade_tarihi'] ?? ''), 0, 10), 'belge_no' => $no, 'iade' => $b['tur'] === 'alis_iade' ? 1 : 0, 'aciklama' => (string)($b['aciklama'] ?? ''),
+    $bas = ['tarih' => substr((string)$b['tarih'], 0, 10), 'vade' => substr((string)($b['vade_tarihi'] ?? ''), 0, 10), 'belge_no' => $no, 'iade' => $b['tur'] === fik('tur_iade') ? 1 : 0, 'aciklama' => (string)($b['aciklama'] ?? ''),
         'doviz_kuru' => (string)($b['kur'] ?? '')] + array_filter(['plaka' => (string)($b['plaka'] ?? ''), 'teslim_yeri' => (string)($b['teslim_yeri'] ?? ''), 'sofor' => (string)($b['sofor_adi'] ?? '')], static fn(string $v): bool => $v !== '');
     return ['b' => $bas + $kb + $bag, 's' => $s, 'damga' => fak_belge_damga($b, $k), 'kayit' => $k];
 }
@@ -525,7 +532,7 @@ function fak_belge_hal(PDO $pdo, array $b): array
 /** Form → fatura_kaydet girdisi. @return array{0:array<string,mixed>,1:array<string,mixed>} [girdi, iç parametre] */
 function fak_belge_girdi(PDO $pdo, array $c, array $P, ?array $eskiB): array
 {
-    $b = $c['b']; $tur = $b['iade'] ? 'alis_iade' : 'alis';
+    $b = $c['b']; $tur = $b['iade'] ? fik('tur_iade') : fik('tur');
     $g = $eskiB !== null ? array_diff_key(fatura_kopya_eslestir(fatura_kopya($eskiB), fatura_tanimlar_paket($pdo)), ['satirlar' => 1, 'kopya_no' => 1]) : [];
     $al = static fn(string $k): string => is_scalar($P[$k] ?? '') ? trim((string)($P[$k] ?? '')) : '';
     $pb = $al('para_birimi') !== '' ? $al('para_birimi') : 'TRY';
@@ -553,7 +560,8 @@ function fak_belge_girdi(PDO $pdo, array $c, array $P, ?array $eskiB): array
         $tutar[$n] = [$kr('burut_tutar') - $kr('indirim_tutari1') - $kr('indirim_tutari2') - $kr('indirim_tutari3') + $kr('rusum_tutari'), $kr('kdv_tutari')];
     }
     $ic = $ek ? ['tutar' => $tutar] : [];
-    if ($tur === 'alis_iade' && (string)$b['belge_no'] !== '') $ic['fatura_no'] = (string)$b['belge_no'];
+    // Numarası bizim serimizden gelen türde (satış, alış iadesi) yazılan numara olduğu gibi kalır; kutu boşsa seriden verilir.
+    if ((fatura_tur_bilgi($tur)['duzenleyen'] ?? '') === 'biz' && (string)$b['belge_no'] !== '') $ic['fatura_no'] = (string)$b['belge_no'];
     return [$g, $ic];
 }
 
@@ -573,7 +581,7 @@ function fak_belge_kaydet(PDO $pdo, int $id, array $P, int $uid): array
         $ik = trim((string)($P['istek_anahtari'] ?? ''));
         if ($ik !== '' && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $ik) && ($var = fatura_istek_bul($pdo, $ik)) !== null) return ['ok' => true, 'hata' => null, 'id' => (int)$var['id'], 'belge_no' => (string)$var['belge_no'], 'fatura_no' => $var['fatura_no'], 'tekrar' => true];
         $eskiB = fatura_oku($pdo, $id);
-        if ($eskiB === null || fatura_tur_bilgi((string)$eskiB['tur'])['sinif'] !== 'alis' || !fatura_gorunur($eskiB)) return fatura_hata('Bu fatura bulunamadı.');
+        if ($eskiB === null || fatura_tur_bilgi((string)$eskiB['tur'])['sinif'] !== fik_sinif() || !fatura_gorunur($eskiB)) return fatura_hata('Bu fatura bulunamadı.');
         if (($n = fak_belge_engel($pdo, $eskiB)) !== null) return fatura_hata($n, ['kod' => 'bagli_belge']);
         $hal = fak_belge_hal($pdo, $eskiB);
         if (!hash_equals($hal['damga'], (string)($P['damga'] ?? ''))) return fatura_hata(FAK_ARADA_DEGISTI, ['kod' => 'degisti']);
@@ -599,10 +607,10 @@ function fak_belge_kaydet(PDO $pdo, int $id, array $P, int $uid): array
         if (empty($s['tekrar'])) {
             if ((string)$icerik['b']['belge_no'] === '') $icerik['b']['belge_no'] = (string)($s['fatura_no'] ?? '');
             $simdi = date('Y-m-d H:i:s');
-            $pdo->prepare('INSERT INTO fatura_alis_kayitlari (belge_id, onceki_id, durum, icerik, surum, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)')
+            $pdo->prepare('INSERT INTO ' . fik('kayit') . ' (belge_id, onceki_id, durum, icerik, surum, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)')
                 ->execute([$yeni, $eskiB !== null ? $id : null, $eskiB !== null ? 'duzeltildi' : 'eklendi', json_encode($icerik, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $uid, $simdi, $uid, $simdi]);
             // Bağlı faturada bağ yeni sürüme geçer; eşitleme kapalı olduğu için (fak_belge_engel) kuyruğa hiçbir şey girmez.
-            if ($eskiB !== null && function_exists('sebo_sg_hazir') && sebo_sg_hazir($pdo, 'alis_fatura') && ($bag = sebo_sg_bag($pdo, 'alis_fatura', $id)) !== null) sebo_sg_bag_yaz($pdo, 'alis_fatura', (int)$bag['id'], ['fis_id' => $yeni, 'durum' => 'farkli', 'icerik' => '']);
+            if ($eskiB !== null && function_exists('sebo_sg_hazir') && sebo_sg_hazir($pdo, fik('modul')) && ($bag = sebo_sg_bag($pdo, fik('modul'), $id)) !== null) sebo_sg_bag_yaz($pdo, fik('modul'), (int)$bag['id'], ['fis_id' => $yeni, 'durum' => 'farkli', 'icerik' => '']);
         }
         $pdo->commit();
     } catch (DomainException $e) {
@@ -627,12 +635,12 @@ function fak_belge_sil(PDO $pdo, int $id, int $uid): array
 {
     if (!fak_hazir($pdo)) return fatura_hata('Düzeltme tablosu kurulmamış; yöneticiye bildirin.', ['kod' => 'kurulum']);
     $b = fatura_ham($pdo, $id);
-    if ($b === null || fatura_tur_bilgi((string)$b['tur'])['sinif'] !== 'alis' || !fatura_gorunur($b)) return fatura_hata('Bu fatura bulunamadı.');
+    if ($b === null || fatura_tur_bilgi((string)$b['tur'])['sinif'] !== fik_sinif() || !fatura_gorunur($b)) return fatura_hata('Bu fatura bulunamadı.');
     if ($b['durum'] !== 'iptal') return fatura_hata('Önce faturayı iptal edin.');
     $simdi = date('Y-m-d H:i:s');
-    $st = $pdo->prepare("UPDATE fatura_alis_kayitlari SET durum = 'silindi', surum = surum + 1, updated_by = ?, updated_at = ? WHERE belge_id = ?");
+    $st = $pdo->prepare('UPDATE ' . fik('kayit') . " SET durum = 'silindi', surum = surum + 1, updated_by = ?, updated_at = ? WHERE belge_id = ?");
     $st->execute([$uid, $simdi, $id]);
-    if ($st->rowCount() === 0) $pdo->prepare("INSERT INTO fatura_alis_kayitlari (belge_id, durum, icerik, surum, created_by, created_at, updated_by, updated_at) VALUES (?, 'silindi', '{}', 1, ?, ?, ?, ?)")->execute([$id, $uid, $simdi, $uid, $simdi]);
+    if ($st->rowCount() === 0) $pdo->prepare('INSERT INTO ' . fik('kayit') . " (belge_id, durum, icerik, surum, created_by, created_at, updated_by, updated_at) VALUES (?, 'silindi', '{}', 1, ?, ?, ?, ?)")->execute([$id, $uid, $simdi, $uid, $simdi]);
     audit_log_event('delete', 'fatura', $id, ['belge_no' => $b['belge_no'], 'fatura_no' => $b['fatura_no']], ['liste' => 'kaldırıldı']);
     return ['ok' => true, 'hata' => null, 'id' => $id, 'belge_no' => (string)$b['belge_no'], 'durum' => 'silindi'];
 }
@@ -641,11 +649,11 @@ function fak_belge_sil(PDO $pdo, int $id, int $uid): array
 function fak_belge_silme(PDO $pdo, int $id, string $damga, int $uid): array
 {
     $b = fatura_ham($pdo, $id);
-    if ($b === null || fatura_tur_bilgi((string)$b['tur'])['sinif'] !== 'alis' || !fatura_gorunur($b)) return fatura_hata('Bu fatura bulunamadı.');
+    if ($b === null || fatura_tur_bilgi((string)$b['tur'])['sinif'] !== fik_sinif() || !fatura_gorunur($b)) return fatura_hata('Bu fatura bulunamadı.');
     if (!hash_equals(fak_belge_damga($b, fak_belge_kayitlari($pdo, [$id])[$id] ?? null), $damga)) return fatura_hata(FAK_ARADA_DEGISTI, ['kod' => 'degisti']);
     if ($b['durum'] === 'iptal') return fak_belge_sil($pdo, $id, $uid);
     // Eşitleme açıkken iptal karşı tarafa yazılırdı; bu ekran hiçbir şey göndermez.
-    if (sebo_sg_hazir($pdo, 'alis_fatura') && sebo_sg_bag($pdo, 'alis_fatura', $id) !== null && sebo_sg_acik($pdo, 'alis_fatura') !== null) return fatura_hata('Eşitleme açıkken bağlı fatura buradan silinemez.');
+    if (sebo_sg_hazir($pdo, fik('modul')) && sebo_sg_bag($pdo, fik('modul'), $id) !== null && sebo_sg_acik($pdo, fik('modul')) !== null) return fatura_hata('Eşitleme açıkken bağlı fatura buradan silinemez.');
     $s = sebo_sg_iptal($pdo, $id, 'SİLİNDİ', $uid, 'fatura') ?? fatura_iptal($pdo, $id, 'SİLİNDİ', $uid);
     if (!empty($s['mesaj'])) $s['uyari'] = $s['mesaj'];
     return $s + ['durum' => 'iptal'];
