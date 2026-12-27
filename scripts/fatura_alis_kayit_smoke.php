@@ -86,6 +86,29 @@ $r = $yolla(['islem' => $A . '_sil', 'sebo' => '703', 'damga' => $damga($h)[0], 
 $ok('ikinci Sil listeden kaldırır; kaydımız durur', !empty($r['ok']) && !$listede('data-sebo-ref', 703) && $q("SELECT durum FROM fatura_{$A}_kayitlari WHERE sebo_ref = 703")[0]['durum'] === 'silindi', json_encode($r));
 $ok('köprü tablolarına ve gönderim kuyruğuna HİÇBİR ŞEY yazılmadı', $ayna() === $ay0 && $kuyruk() === $ku0, $ku0 . ' → ' . $kuyruk());
 
+echo "\n=== 1b. Değiştirilebilen bütün alanlar (v756) ===\n";
+foreach ([['ambalaj', '91', 'K91', 'DENEME KASA'], ['sube', '92', 'S92', 'DENEME ŞUBE'], ['cari', '93', 'C93', 'DENEME ÜRETİCİ']] as [$t, $r, $ko, $a]) $d->prepare('INSERT INTO sebo_kartlar (tur, sebo_anahtar, kod, ad, pasif) VALUES (?, ?, ?, ?, 0)')->execute([$t, $r, $ko, $a]);
+$ay0 = $ayna();
+[$f, $s, $h] = $form(['sebo' => '709', 'duzenle' => '1']);
+$bas = ['cari_sube' => '12', 'plasiyer' => '7', 'sube' => 'S92 — DENEME ŞUBE', 'fatura_tipi' => $f['fatura_tipi'], 'e_profil' => 'TEMELFATURA', 'e_belgetipi' => 'TEVKIFAT', 'seri' => 'B', 'irsaliye_no' => 'IRS1', 'irsaliye_tarihi' => '2026-01-02', 'plaka' => '01 ABC 01', 'iade_belge_no' => 'IAD1', 'iade_belge_tarihi' => '2026-01-01',
+    'teslim_kodu' => 'EXW', 'gonderim_sekli' => '3', 'doviz_kuru' => '42,5', 'hks_bildirim_turu' => '197', 'hks_isyeri_id' => '555', 'hks_sifat' => '4', 'navlun' => '100', 'sigorta' => '20', 'cikis_yeri' => 'ADANA', 'teslim_yeri' => 'MERSİN', 'nakliyatci' => 'DENEME NAKLİYE', 'sofor' => 'DENEME ŞOFÖR', 'sofor_tel' => '000', 'sofor_not' => 'NOT', 'notlar' => 'UZUN NOT', 'aciklama' => 'AÇIKLAMA'];
+$sat = ['urun' => $s[0]['urun'], 'miktar' => '1000', 'birim' => 'KG', 'fiyat' => '10', 'parca' => '50', 'isk1' => '', 'isk2' => '', 'isk3' => '', 'rusum_oran' => '', 'kdv_oran' => '20', 'a_kunye' => '111', 's_kunye' => '222', 'uretici' => 'C93 — DENEME ÜRETİCİ', 'kar_orani' => '12,5', 'tev_kod' => '6', 'tev_oran' => '50', 'kap' => 'K91 — DENEME KASA', 'marka' => 'MARKA', 'parti_no' => 'P1', 'aciklama' => 'SATIR NOTU'];
+$ok('penceredeki her alan bir giriş kutusudur (Şoför TC dışında kesik çizgili kutu yok)', !array_diff_key($bas, $f) && !array_diff_key($sat, $s[0]) && substr_count($h, 'ft-al-k--yok') === 1, json_encode([array_keys(array_diff_key($bas, $f)), array_keys(array_diff_key($sat, $s[0])), substr_count($h, 'ft-al-k--yok')]));
+$r = $yolla($bas + ['ihracat' => '1'] + $f, [$sat + $s[0]]);
+[$f, $s, $h] = $form(['sebo' => '709', 'duzenle' => '1']);
+$ok('başlığın bütün alanları kaydedilir ve geri gelir', !empty($r['ok']) && !($k = array_diff_assoc($bas, $f)) && ($f['ihracat'] ?? '') === '1', json_encode([$r, $k ?? null], JSON_UNESCAPED_UNICODE));
+$ok('satırın bütün alanları kaydedilir ve geri gelir', !($k = array_diff_assoc($sat, $s[0] ?? [])), json_encode($k, JSON_UNESCAPED_UNICODE));
+[, , $h] = $form(['sebo' => '709']);
+$ok('tevkifat: 2.000 KDV, %50 → 1.000; Fatura Toplamı 12.000, Ödenecek 11.000', $cift($h, 'Fatura Toplamı') === '12.000,00' && $cift($h, 'Ödenecek Toplam') === '11.000,00' && $cift($h, 'Tevkifat Toplamı') === '1.000,00', json_encode([$cift($h, 'Fatura Toplamı'), $cift($h, 'Ödenecek Toplam'), $cift($h, 'Tevkifat Toplamı')]));
+$ok('okuma penceresi yeni alanları gösterir', str_contains($h, '#12') && str_contains($h, '#7') && str_contains($h, 'DENEME KASA') && str_contains($h, 'Marka: MARKA'));
+$x = $s; $x[0]['kap'] = 'OLMAYAN'; $x[0]['tev_kod'] = 'abc'; $r = $yolla(['plasiyer' => 'x', 'sube' => 'OLMAYAN'] + $f, $x);
+$ok('listede olmayan kap / şube ve numara olmayan kod kaydedilmez, kutuları işaretlenir', $r['http'] === 422 && isset($r['alanlar']['plasiyer'], $r['alanlar']['sube'], $r['satir_hatalari']['0']['kap'], $r['satir_hatalari']['0']['tev_kod']), json_encode($r));
+if (!$SF) { $d->exec('UPDATE sebo_alis_faturalari SET plasiyer_ref = NULL, cari_sube_ref = NULL WHERE sebo_ref = 708'); $d->exec('UPDATE sebo_alis_fatura_detaylari SET kar_orani = NULL WHERE belge_ref = 708'); }
+$ay0 = $ayna();
+[$f, $s] = $form(['sebo' => '708', 'duzenle' => '1']); $r = $yolla($f, $s); $k = json_decode($q("SELECT icerik FROM fatura_{$A}_kayitlari WHERE sebo_ref = 708")[0]['icerik'] ?? '[]', true);
+$ok('okunmamış alan boş bırakılırsa "okunmadı" kalır, 0 yazılmaz', !empty($r['ok']) && ($k['b']['plasiyer_ref'] ?? null) === null && ($k['b']['cari_sube_ref'] ?? null) === null && !empty($k['s']) && ($k['s'][0]['kar_orani'] ?? null) === null, json_encode([$r, $k['b']['plasiyer_ref'] ?? null, $k['s'][0]['kar_orani'] ?? null]));
+$ok('köprü tabloları değişmedi', $ayna() === $ay0);
+
 echo "\n=== 2. Bizim fatura ===\n";
 [$f, $s, $h] = $form(['duzenle' => 'yeni']);
 $k = $q('SELECT id, kod, ad FROM stok_kartlar ORDER BY id LIMIT 1')[0]; $c = $q('SELECT id, kod, unvan FROM cari_kartlar ORDER BY id LIMIT 1')[0];
@@ -126,9 +149,18 @@ if ($SF) {
     $s[0]['uretici'] = '32052 — ÖRNEK TARIM ÜRÜNLERİ'; $r = $yolla($f, $s); [$f, $s, $h] = $form(['sebo' => '706', 'duzenle' => '1']);
     $ok('üretici seçilir, kaydedilir ve geri gelir', !empty($r['ok']) && str_contains($s[0]['uretici'], 'ÖRNEK TARIM ÜRÜNLERİ') && str_contains($form(['sebo' => '706'])[2], 'ÖRNEK TARIM ÜRÜNLERİ'), json_encode([$r, $s[0]['uretici'] ?? null], JSON_UNESCAPED_UNICODE));
     $s[0]['uretici'] = ''; $r = $yolla($f, $s); $ok('üretici silinebilir', !empty($r['ok']) && $form(['sebo' => '706', 'duzenle' => '1'])[1][0]['uretici'] === '', json_encode($r));
+    [$f, , $h] = $form(['duzenle' => 'yeni']); $tv = $q("SELECT id FROM fatura_tanimlar WHERE tur = 'tevkifat' AND deger1 = 5 AND aktif = 1")[0]['id'] ?? 0;
+    $f['cari_ara'] = $c['kod'] . ' — ' . $c['unvan']; if (($f['depo'] ?? '') === '') $f['depo'] = html_entity_decode($o[1][0] ?? '');
+    $r = $yolla(['tevkifat_id' => (string)$tv, 'belge_no' => 'TEV1'] + $f, [['isk2' => '', 'rusum_oran' => '', 'kdv_oran' => '20'] + $sa]); $b = $q('SELECT * FROM fatura_belgeler WHERE id = ' . (int)($r['id'] ?? 0))[0] ?? [];
+    $ok('bizim faturada tevkifat pencereden seçilir (5/10): cari tutar = toplam − KDV yarısı; düzenlemede seçili gelir', !empty($r['ok']) && abs((float)$b['cari_tutar'] - ((float)$b['genel_toplam'] - round((float)$b['kdv_toplam'] / 2, 2))) < .011 && ($form(['id' => (string)$r['id'], 'duzenle' => '1'])[0]['tevkifat_id'] ?? '') === (string)$tv, json_encode([$r, $b['cari_tutar'] ?? null, $b['genel_toplam'] ?? null, $tv]));
     [$f] = $form(['duzenle' => 'yeni']); $f['cari_ara'] = $c['kod'] . ' — ' . $c['unvan']; if (($f['depo'] ?? '') === '') $f['depo'] = html_entity_decode($o[1][0] ?? '');
     $r = $yolla($f, [$sa]); $no = $q('SELECT fatura_no FROM fatura_belgeler WHERE id = ' . (int)($r['id'] ?? 0))[0]['fatura_no'] ?? '';
     $ok('Belge No boş bırakılırsa kendi satış serimizden numara alır', !empty($r['ok']) && (bool)preg_match('/^[A-Z]{3}\d{13}$/', (string)$no), json_encode([$r, $no]));
+    require_once $ROOT . '/config/sebo_kopru_sema.php'; sebo_alis_ek_migrate($d);
+    $d->exec("UPDATE sebo_satis_faturalari SET plaka = '01 DENEME 01', navlun = 250.5, plasiyer_ref = 9 WHERE sebo_ref = 712"); $d->exec("UPDATE sebo_satis_fatura_detaylari SET a_kunye = 'KNY712', kar_orani = 7 WHERE belge_ref = 712");
+    [, , $h] = $form(['sebo' => '712']); [$f7, $s7] = $form(['sebo' => '712', 'duzenle' => '1']);
+    $ok('v756: ek kolonlar kurulup okununca satış penceresi gösterir ve düzenlemeye taşır (plaka, navlun, plasiyer, künye, K.O %)', sebo_satis_ek_hazir($d) && str_contains($h, '01 DENEME 01') && str_contains($h, '250,50') && str_contains($h, '#9') && str_contains($h, 'KNY712')
+        && $f7['plaka'] === '01 DENEME 01' && $f7['plasiyer'] === '9' && $s7[0]['a_kunye'] === 'KNY712' && $s7[0]['kar_orani'] === '7', json_encode([$f7['plaka'] ?? null, $f7['navlun'] ?? null, $f7['plasiyer'] ?? null, $s7[0] ?? null], JSON_UNESCAPED_UNICODE));
     $h = $sayfa([]);
     $ok('satış listesi alış aynasını okumaz, alış belgesi göstermez', !str_contains($h, 'ALF-') && substr_count($h, 'data-sebo-ref=') === 26, (string)substr_count($h, 'data-sebo-ref='));
     $ya = $istek(['dosya' => 'fatura_cikti.php', 'get' => ['sebo' => '706', 'sinif' => 'satis']]); $yb = $istek(['dosya' => 'fatura_cikti.php', 'get' => ['sebo' => '706']]);
@@ -149,9 +181,21 @@ $r = $yolla(['islem' => $A . '_sil', 'sebo' => '705', 'damga' => 'x', 'csrf' => 
 $ok('CSRF yanlışsa işlem yapılmaz', empty($r['ok']) && $q("SELECT COUNT(*) n FROM fatura_{$A}_kayitlari WHERE sebo_ref = 705")[0]['n'] == 0, json_encode($r));
 $h = $sayfa(['parca' => 'dz_listeler']);
 $ok('seçim listeleri: kendi stok / cari kartlarımız ve köprü kartları', str_contains($h, 'id="ftDzStok"') && str_contains($h, 'id="ftDzCari"') && str_contains($h, 'id="ftDzKStok"') && str_contains($h, htmlspecialchars($k['kod'] . ' — ' . $k['ad'])));
+// v756: sütun düzeni kullanıcıya kaydedilir ve ilk çizimde sunucuda uygulanır; liste parçası tek başına gelir
+$d->exec('CREATE TABLE IF NOT EXISTS kullanici_tercihleri (user_id INT NOT NULL, anahtar TEXT NOT NULL, deger TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, anahtar))');
+$duzen = ['genislik' => ['cari_unvan' => 333], 'sira' => ['belge_no', 'tarih'], 'gizli' => ['seri']];
+$r = $yolla(['islem' => 'tercih_kaydet', 'anahtar' => "{$A}_faturalari.tablo", 'deger' => json_encode($duzen), 'csrf' => $f['csrf']]);
+$h = $sayfa([]);
+$ok('sütun düzeni kaydedilir; sayfa sıra, genişlik ve gizli sütunla çizilir', !empty($r['ok']) && (bool)preg_match('#<thead.*?<th[^>]*data-col="([a-z_]+)"#s', $h, $m) && $m[1] === 'belge_no' && str_contains(html_entity_decode($h), '"genislik":{"cari_unvan":333}') && str_contains($h, '#ftAlListe [data-col="seri"]{display:none}'), json_encode($r));
+$r = $yolla(['islem' => 'tercih_kaydet', 'anahtar' => 'palet_fisleri.tablo', 'deger' => '{}', 'csrf' => $f['csrf']]);
+$ok('sütun ayarı ucu başka sayfanın tercihine yazamaz', empty($r['ok']) && $q("SELECT COUNT(*) n FROM kullanici_tercihleri WHERE anahtar = 'palet_fisleri.tablo'")[0]['n'] == 0, json_encode($r));
+$h = $sayfa(['parca' => 'liste']);
+$ok('?parca=liste yalnız listeyi verir (sayfa kabuğu ve pencere yok)', str_contains($h, 'id="ftAlListe"') && !str_contains($h, '<html') && !str_contains($h, 'id="ftAlPencere"'));
 $d->exec("DROP TABLE fatura_{$A}_kayitlari");
 $h = $sayfa([$RF => '705', 'duzenle' => '1']);
-$ok('tablo kurulmadan: sayfa çalışır, okuma penceresi gelir, Düzelt / Sil görünmez, F2 eski formu açar', str_contains($h, 'id="ftDetay"') && !str_contains($h, 'ftDzForm') && !str_contains($h, 'data-dz-sil') && !str_contains($h, 'data-dz="1"') && str_contains($h, $A . '_faturalari.php?yeni=1') && !str_contains($h, 'duzenle=yeni'));
+$ok('tablo kurulmadan: sayfa çalışır, okuma penceresi gelir, Düzelt / Sil görünmez; eksik kurulum ekranda yazar', str_contains($h, 'id="ftDetay"') && !str_contains($h, 'ftDzForm') && !str_contains($h, 'data-dz-sil') && !str_contains($h, 'data-dz="1"') && str_contains($h, 'data-dz-kurulum') && str_contains($h, 'duzenle=yeni'));
+$h = $sayfa(['duzenle' => 'yeni']);
+$ok('tablo kurulmadan F2: aynı pencere açılır, not görünür, Kaydet kapalıdır', str_contains($h, 'id="ftDzForm"') && str_contains($h, 'data-dz-kurulum') && (bool)preg_match('#<button type="submit"[^>]* disabled>Kaydet#', $h));
 $r = $yolla(['islem' => $A . '_sil', 'sebo' => '705', 'damga' => 'x', 'csrf' => $f['csrf']]);
 $ok('tablo kurulmadan kayıt isteği anlaşılır hata verir', empty($r['ok']) && ($r['kod'] ?? '') === 'kurulum', json_encode($r));
 

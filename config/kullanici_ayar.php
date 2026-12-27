@@ -143,6 +143,8 @@ function ka_tablo_tercihleri(): array
         'palet_fisleri.tablo'     => ['Palet Fişleri', 'asya.palet-fisleri.tablo.v2'],
         'kantar.tablo'            => ['Mal Kabul (Kantar)', 'kantar.tablo.v1'],
         'records.tablo.v3'        => ['Yükleme Planları', 'asya.records.tablo.v3'],
+        'alis_faturalari.tablo'   => ['Alış Faturaları', 'asya.alis-faturalari.tablo.v1'],
+        'satis_faturalari.tablo'  => ['Satış Faturaları', 'asya.satis-faturalari.tablo.v1'],
         'ihracat_maliyet.tablo'   => ['İhracat ve Maliyet (Faturalar)', 'asya.ihracat-maliyet.tablo.v1'],
         'ihracat_maliyet.taslak'  => ['İhracat ve Maliyet (Taslaklar)', 'asya.ihracat-maliyet.taslak.v1'],
         'ihracat_maliyet.yukleme' => ['İhracat ve Maliyet (Yüklemeler)', 'asya.ihracat-maliyet.yukleme.v1'],

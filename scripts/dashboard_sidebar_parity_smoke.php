@@ -166,7 +166,7 @@ $dashboardCatalog = [];
 foreach (nav_muhasebe_gruplari() as [$heading, , $pages]) {
     foreach ($pages as $href => [$label]) $dashboardCatalog[$href] = $label;
 }
-dashboard_check(count(nav_muhasebe_gruplari()) === 10 && count($dashboardCatalog) === 54 && count(nav_muhasebe_gruplari()['sebo'][2] ?? []) === 16 && !isset(nav_muhasebe_gruplari()['admin_konsolu']), 'paylaşılan katalog 10 grup/54 hedef (v654: SEBO sayfaları kendi grubunda; v612: + Operasyon Tanımları; v626: + Logo Aktarım; v647: + Invoice Hazırla; SEBO Faz 1: + SEBO Eşleme; Faz 2: + SEBO Palet Fişleri; Faz 3: + SEBO Gönderim; Faz 4: + SEBO İzleme; + SEBO Araç Yüklemeleri; + SEBO İhracat Faturaları; + SEBO Fatura Hazırlama; + SEBO Alış Faturaları; v657: + SEBO Stok Giriş / Kasa Fişleri / Cari Hareketleri; v658: + SEBO Satış Faturaları / Stok Dönüşüm / Transfer / Çek Dekontu / Dövizli Cari Fişleri) (v609: ERP Faz 2/3/4 kaldırıldı)');
+dashboard_check(count(nav_muhasebe_gruplari()) === 10 && count($dashboardCatalog) === 53 && count(nav_muhasebe_gruplari()['sebo'][2] ?? []) === 16 && !isset(nav_muhasebe_gruplari()['admin_konsolu']), 'paylaşılan katalog 10 grup/53 hedef (v756: − Alınan Sipariş Fişleri; v654: SEBO sayfaları kendi grubunda; v612: + Operasyon Tanımları; v626: + Logo Aktarım; v647: + Invoice Hazırla; SEBO Faz 1: + SEBO Eşleme; Faz 2: + SEBO Palet Fişleri; Faz 3: + SEBO Gönderim; Faz 4: + SEBO İzleme; + SEBO Araç Yüklemeleri; + SEBO İhracat Faturaları; + SEBO Fatura Hazırlama; + SEBO Alış Faturaları; v657: + SEBO Stok Giriş / Kasa Fişleri / Cari Hareketleri; v658: + SEBO Satış Faturaları / Stok Dönüşüm / Transfer / Çek Dekontu / Dövizli Cari Fişleri) (v609: ERP Faz 2/3/4 kaldırıldı)');
 // v555/v609: kaldırılan grup/sayfalar katalogda YOK.
 foreach (['ihracat', 'erp_operasyon', 'erp_yonetim', 'erp_planlama'] as $removedGroup) dashboard_check(!isset(nav_muhasebe_gruplari()[$removedGroup]), 'kaldırılan grup katalogda yok: ' . $removedGroup);
 foreach (['ihracat_faturasi_maliyeti.php', 'beyanname_siparis_proforma.php', 'dovizli_cari_fis.php', 'stok_donusum_fisleri.php', 'kantar_fisleri.php', 'wms_stok_yonetim.php', 'yukleme_v2.php', 'satinalma_yonetim.php', 'uretim_bom.php', 'onay_merkezi.php', 'banka_yonetim.php', 'ik_bordro.php', 'crm_yonetim.php', 'sabit_kiymet.php', 'finans_planlama.php'] as $removedPage) {
@@ -342,7 +342,7 @@ foreach ($dashboardProfiles as $name => $profile) {
         dashboard_check($imgNode !== null && str_starts_with($imgNode->getAttribute('src'), $beklenen), $name . ': 3B ikon var ' . $chref);
     }
     if ($name === 'admin') {
-        dashboard_check(count($home) === 70, 'admin: Ana Sayfa hariç 70 benzersiz kart (v711: SEBO İhracat Faturaları + SEBO Fatura Hazırlama → tek İhracat ve Maliyet kartı; v717: eski Malzeme Stok kaldırıldı)');
+        dashboard_check(count($home) === 69, 'admin: Ana Sayfa hariç 69 benzersiz kart (v711: SEBO İhracat Faturaları + SEBO Fatura Hazırlama → tek İhracat ve Maliyet kartı; v717: eski Malzeme Stok kaldırıldı)');
         dashboard_check(!in_array('whatsapp_yonetim.php', $homeHrefs, true), 'admin: WhatsApp Senkron ana sayfada yok (v683: kaldırıldı)');
         dashboard_check(in_array('whatsapp_beyan_aktar.php', $homeHrefs, true) && !in_array('whatsapp_dinleyici.php', $homeHrefs, true), 'admin: WhatsApp Beyan tek kart (v683)');
         dashboard_check(($sidebarGroups[count($sidebarGroups) - 1]['heading'] ?? '') === 'Yönetim', 'admin: Yönetim sidebar\'da EN SON grup (v580)');

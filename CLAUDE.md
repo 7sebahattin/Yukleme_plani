@@ -7,7 +7,7 @@ PHP 8 + MySQL tarım ihracat operasyon yönetim sistemi. Mobil öncelikli, PWA k
 
 **Canlı:** `asya.scai.tr` (2026-09-27'den beri) · **Test:** `test.scai.tr` (ayrı DB; eski `nuverna.derspros.com.tr` artık kullanılmıyor)  
 **Ana Dal:** `main` (özellik dalları PR ile merge edilir)  
-**SW Cache:** `yukleme-plani-v755` (sw.js — değişiklikte artır; `config/helpers.php`'deki `APP_SURUM` ile aynı sayıda tut)
+**SW Cache:** `yukleme-plani-v756` (sw.js — değişiklikte artır; `config/helpers.php`'deki `APP_SURUM` ile aynı sayıda tut)
 
 ## SEBO ikiz uygulama kuralı (kullanıcı kararı, 2026-12-26)
 
@@ -321,6 +321,7 @@ $net  = round(max(0, $brut - $dara), 3);
 ## Muhasebe Yer Tutucu Sayfaları (v435 → v439)
 
 > **Stok grubunun sayfaları (`stok_kartlari` / `stok_tanimlari` + 4 fiş sayfası `stok_giris/cikis/donusum_fisleri`, `transfer_fisleri`) çalışan modüldür (v524; `stok-modulu` skill'i)**; `kantar_fisleri` 302 kalır (kantar yalnız "Kantardan doldur" ile SALT okunur). `nav_muhasebe_static_smoke` `stok_core` içerenleri ayrı denetler.
+> **v756:** Alınan Sipariş Fişleri menüde ve fatura sekmelerinde YOK (kullanıcı 27.12.2026); sayfa bağlantıyla yöneticiye açılır, kayıtlar ve bağlı belgeler durur.
 > **Fatura grubunun 5 sayfası (`satis_faturalari` · `alis_faturalari` · `sevk_irsaliyeleri` · `alinan_siparis_fisleri` · `fatura_tanimlari`) çalışan modüldür (v527; `fatura-modulu` skill'i)**; `alinan_siparis_fisleri` artık 302 DEĞİL (Ürün Siparişleri `urun_siparis.php` ayrı kalır). `nav_muhasebe_static_smoke` `fatura_core` içerenleri ayrı denetler.
 > **Kasa grubunun 2 sayfası (`kasa_fisleri` · `kasa_tanimlari`) ve Çek-Senet grubunun 3 sayfası (`cek_dekontu` · `senet_dekontu` · `cek_tanimlari`) çalışan modüldür (v528; `kasa-modulu` / `cek-senet` skill'leri)**; kapı `muhasebe_sayfa_can` (v550; Roller'den `muhasebe.<slug>.read`). `nav_muhasebe_static_smoke` bunları `kasa_core` / `ceksenet_core` içerenler olarak ayrı denetler.
 > **Cari İşlemler grubunun 4 sayfası (`cari_kartlari/fisler/dekontlar/tanimlari`) artık ÇALIŞAN modüldür** (yer tutucu değil; `cari-modulu` skill'i) — kapı `muhasebe_sayfa_can` (v550); `nav_muhasebe_static_smoke` bunları `cari_core` içerenler olarak ayrı denetler.

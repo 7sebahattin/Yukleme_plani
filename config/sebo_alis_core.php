@@ -225,7 +225,7 @@ function sebo_kopru_alis(PDO $pdo, array $veri, string $tur = 'alis'): array
     $gunce = isset($veri['gunce_ref']) ? sebo_palet_tamsayi($veri['gunce_ref'], 'gunce_ref') : null;
 
     $normal = [];
-    $ekKol = $tur === 'alis' && sebo_alis_ek_hazir($pdo) ? sebo_alis_ek_kolonlar() : [];
+    $ekKol = match (true) { $tur === 'alis' && sebo_alis_ek_hazir($pdo) => sebo_alis_ek_kolonlar(), $tur === 'satis' && sebo_satis_ek_hazir($pdo) => sebo_satis_ek_kolonlar(), default => [] };
     foreach ($satirlar as $s) {
         $n = sebo_alis_satir_normal($s);
         $n['ek'] = $n['ek_detay'] = [];

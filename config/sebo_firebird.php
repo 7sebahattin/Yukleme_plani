@@ -692,7 +692,7 @@ const SEBO_ALIS_DETAY_KOLON = 'D.REF, D.BELGE_REF AS BAG, D.SATIR_NO, D.STOK_REF
     . 'D.KDV_ORANI, D.KDV_TUTARI, D.KDV_TEV_ORANI, D.KDV_TEV_TUTARI, D.BURUT_TUTAR, D.NET_TUTAR, D.MARKA, D.PARTI_NO, D.ACIKLAMA, D.GTN';
 
 /**
- * Alış faturasının ek alanları (ajan 1.31.0; YALNIZ ALISFATURASI): alan → [aday kolonlar, en çok karakter (0 = sayı)].
+ * Alış ve satış faturasının ek alanları (ALISFATURASI ajan 1.31.0, SATISFATURASI 1.34.0): alan → [aday kolonlar, en çok karakter (0 = sayı)].
  * Kolon adı SEBO sürümüne göre değişebilir: tabloda bulunan ilk aday okunur; hiçbiri yoksa alan gönderilmez (ekranda "henüz okunmuyor").
  * CARI_SUBE_REF … SIGORTA adları SEBO'nun kendi kaydından biliniyor; SERI, CIKIS_YERI ve TESLIM_YERI adları tahmini adaylardır.
  * Şoförün TC'si listede YOKTUR ve eklenmez.
@@ -1468,22 +1468,22 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
     public function satisBasliklarAralik(int $sonra, int $limit): array
     {
         $limit = max(1, min(5000, $limit));
-        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_ALIS_BASLIK_KOLON . ' FROM SATISFATURASI F WHERE F.REF > ? ORDER BY F.REF', [max(0, $sonra)]);
+        return $this->alisEkEkle($this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_ALIS_BASLIK_KOLON . ' FROM SATISFATURASI F WHERE F.REF > ? ORDER BY F.REF', [max(0, $sonra)]), 'SATISFATURASI', SEBO_ALIS_EK_BASLIK);
     }
 
     public function satisBasliklarRef(array $refler): array
     {
         $r = self::refListesi($refler);
         if (!$r) return [];
-        return $this->sec('SELECT ' . SEBO_ALIS_BASLIK_KOLON . ' FROM SATISFATURASI F WHERE F.REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY F.REF', $r);
+        return $this->alisEkEkle($this->sec('SELECT ' . SEBO_ALIS_BASLIK_KOLON . ' FROM SATISFATURASI F WHERE F.REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY F.REF', $r), 'SATISFATURASI', SEBO_ALIS_EK_BASLIK);
     }
 
     public function satisDetaylar(array $belgeRefler): array
     {
         $r = self::refListesi($belgeRefler);
         if (!$r) return [];
-        return $this->sec('SELECT ' . SEBO_ALIS_DETAY_KOLON . ' FROM SATISFATURADETAY D WHERE D.BELGE_REF IN ('
-            . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY D.BELGE_REF, D.REF', $r);
+        return $this->alisEkEkle($this->sec('SELECT ' . SEBO_ALIS_DETAY_KOLON . ' FROM SATISFATURADETAY D WHERE D.BELGE_REF IN ('
+            . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY D.BELGE_REF, D.REF', $r), 'SATISFATURADETAY', SEBO_ALIS_EK_DETAY);
     }
 
     // --- Ek aynalar (çek, dövizli fiş, stok dönüşüm, transfer; imza + tam okuma) ------------------------

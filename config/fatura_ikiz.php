@@ -29,7 +29,7 @@ function fik(string $anahtar): mixed
             'ref' => 'sebo', 'belge_tipi' => 'AF', 'yon' => 1,
             'ad' => 'Alış', 'iade_ad' => 'Alış iadesi', 'basim' => 'ALIŞ FATURASI', 'basim_iade' => 'ALIŞ İADE FATURASI', 'taraf' => 'SATICI', 'taraf_iade' => 'SAYIN / ALICI',
             'odeme' => ['belge_odemesi' => 'Belge Ödemesi', 'diger_odeme' => 'Diğer Ödemeler', 'toplam_odeme' => 'Toplam Ödeme', 'kalan' => 'Kalan'],
-            'uretici' => false, 'denetim' => 'fatura_alis_ayna', 'sil' => 'alis_sil', 'kaydet' => 'alis_kaydet',
+            'uretici' => false, 'tercih' => 'alis_faturalari.tablo', 'tercih_yerel' => 'asya.alis-faturalari.tablo.v1', 'denetim' => 'fatura_alis_ayna', 'sil' => 'alis_sil', 'kaydet' => 'alis_kaydet',
         ],
         'satis' => [
             'sayfa' => 'satis_faturalari.php', 'baslik' => 'Satış Faturaları', 'tekil' => 'Satış Faturası', 'kisa' => 'satış faturası',
@@ -40,7 +40,7 @@ function fik(string $anahtar): mixed
             'ref' => 'ref', 'belge_tipi' => 'SF', 'yon' => -1,
             'ad' => 'Satış', 'iade_ad' => 'Satış iadesi', 'basim' => 'SATIŞ FATURASI', 'basim_iade' => 'SATIŞ İADE FATURASI', 'taraf' => 'SAYIN / ALICI', 'taraf_iade' => 'İADE EDEN',
             'odeme' => ['belge_odemesi' => 'Belge Tahsilatı', 'diger_odeme' => 'Diğer Tahsilatlar', 'toplam_odeme' => 'Toplam Tahsilat', 'kalan' => 'Kalan'],
-            'uretici' => true, 'denetim' => 'fatura_satis_ayna', 'sil' => 'satis_sil', 'kaydet' => 'satis_kaydet',
+            'uretici' => true, 'tercih' => 'satis_faturalari.tablo', 'tercih_yerel' => 'asya.satis-faturalari.tablo.v1', 'denetim' => 'fatura_satis_ayna', 'sil' => 'satis_sil', 'kaydet' => 'satis_kaydet',
         ],
     ];
     if (!array_key_exists($anahtar, $t[fik_sinif()])) throw new InvalidArgumentException('fik: ' . $anahtar);

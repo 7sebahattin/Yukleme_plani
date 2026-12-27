@@ -65,7 +65,7 @@ foreach ($calisan as $f) {
     $ps = array_map(fn($a) => $pos($s, $a), ['require_login()', '{ forbidden(); }', "fatura_kapi('read')", 'fatura_no_store()', 'fatura_sayfa_kapisi($pdo)', 'render_header(']);
     ok("$f: kabuk sırası require_login → muhasebe_sayfa_can → fatura_kapi('read') → fatura_no_store → fatura_sayfa_kapisi → render_header", $sirali($ps), json_encode($ps));
     ok("$f: config/fatura_core.php + fatura_ui.php yüklenir; config/cari_core.php / config/stok_core.php metni GEÇMEZ (Y3)", str_contains($s, 'config/fatura_ui.php') && !str_contains($s, 'config/cari_core.php') && !str_contains($s, 'config/stok_core.php'));
-    ok("$f: fatura_assets() + fatura_scripts() + render_footer()", str_contains($s, 'fatura_assets()') && str_contains($s, 'fatura_scripts()') && str_contains($s, 'render_footer()'));
+    ok("$f: fatura_assets() + fatura_scripts() + render_footer()", str_contains($s, 'fatura_assets()') && preg_match('/fatura_scripts\((true)?\)/', $s) && str_contains($s, 'render_footer()'));
     ok("$f: yalnız GET — \$_POST YOK, csrf_check YOK, Location YOK", !str_contains($s, '$_POST') && !str_contains($s, 'csrf_check(') && !preg_match("/header\\s*\\(\\s*['\"]Location/i", $s));
     ok("$f: SQL yazma YOK, ->prepare/->query YOK", !preg_match($SQL_YAZ, $s) && !preg_match('/->(prepare|query|exec)\(/', $s));
     ok("$f: 'hazırlanıyor' yer tutucu metni YOK", !str_contains($s, 'hazırlanıyor'));
@@ -83,9 +83,9 @@ foreach (['fatura_kaydet(', 'fatura_iptal(', 'fatura_siparis_kapat(', 'fatura_ta
 ok('csrf_check, ilk fatura_ yazma çağrısından ÖNCE', $pCsrf > 0 && $pCsrf < $ilkYaz);
 preg_match_all("/case '([a-z_]+)':(.*?)(?=case '|default:)/s", $k, $cm, PREG_SET_ORDER);
 $isl = array_map(fn($m) => $m[1], $cm);
-ok('işlem dalları (10, bu sırayla): belge_kaydet · belge_iptal · alis_kaydet = satis_kaydet · alis_sil = satis_sil · siparis_kapat · tanim_kaydet · tanim_durum · tanim_sil', $isl === ['belge_kaydet', 'belge_iptal', 'alis_kaydet', 'satis_kaydet', 'alis_sil', 'satis_sil', 'siparis_kapat', 'tanim_kaydet', 'tanim_durum', 'tanim_sil'], json_encode($isl));
-$yetki = ['belge_kaydet' => "'create'", 'belge_iptal' => "'delete'", 'satis_kaydet' => "\$id > 0 || (int)(\$P['sebo'] ?? 0) > 0 ? 'edit' : 'create'", 'satis_sil' => "'delete'", 'siparis_kapat' => "'edit'", 'tanim_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'tanim_durum' => "'edit'", 'tanim_sil' => "'delete'"];  // v550: tam argüman metni (edit/create/delete)
-$cagri = ['belge_kaydet' => 'fatura_kaydet(', 'belge_iptal' => 'fatura_iptal(', 'satis_kaydet' => 'fak_belge_kaydet(', 'satis_sil' => 'fak_belge_silme(', 'siparis_kapat' => 'fatura_siparis_kapat(', 'tanim_kaydet' => 'fatura_tanim_kaydet(', 'tanim_durum' => 'fatura_tanim_durum(', 'tanim_sil' => 'fatura_tanim_sil('];
+ok('işlem dalları (11, bu sırayla): tercih_kaydet · belge_kaydet · belge_iptal · alis_kaydet = satis_kaydet · alis_sil = satis_sil · siparis_kapat · tanim_kaydet · tanim_durum · tanim_sil', $isl === ['tercih_kaydet', 'belge_kaydet', 'belge_iptal', 'alis_kaydet', 'satis_kaydet', 'alis_sil', 'satis_sil', 'siparis_kapat', 'tanim_kaydet', 'tanim_durum', 'tanim_sil'], json_encode($isl));
+$yetki = ['tercih_kaydet' => "'read'", 'belge_kaydet' => "'create'", 'belge_iptal' => "'delete'", 'satis_kaydet' => "\$id > 0 || (int)(\$P['sebo'] ?? 0) > 0 ? 'edit' : 'create'", 'satis_sil' => "'delete'", 'siparis_kapat' => "'edit'", 'tanim_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'tanim_durum' => "'edit'", 'tanim_sil' => "'delete'"];  // v550: tam argüman metni (edit/create/delete)
+$cagri = ['tercih_kaydet' => 'kt_yaz(', 'belge_kaydet' => 'fatura_kaydet(', 'belge_iptal' => 'fatura_iptal(', 'satis_kaydet' => 'fak_belge_kaydet(', 'satis_sil' => 'fak_belge_silme(', 'siparis_kapat' => 'fatura_siparis_kapat(', 'tanim_kaydet' => 'fatura_tanim_kaydet(', 'tanim_durum' => 'fatura_tanim_durum(', 'tanim_sil' => 'fatura_tanim_sil('];
 foreach ($cm as $m) {
     if (trim($m[2]) === '') { ok("dal $m[1]: ikizinin gövdesini kullanır (sınıfı switch öncesi fik_sinif seçer)", in_array($m[1], ['alis_kaydet', 'alis_sil'], true) && str_contains($k, "fik_sinif(str_starts_with(\$islem, 'satis_') ? 'satis' : 'alis');")); continue; }
     $y = $yetki[$m[1]] ?? '?';

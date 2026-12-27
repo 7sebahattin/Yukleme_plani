@@ -38,9 +38,9 @@ main.container:has(> .fatura > .ft-al) { max-width: none; }
 
 /* ── Liste ── */
 .ft-al-tablo tbody tr { cursor: pointer; touch-action: manipulation; }
-.ft-al-tablo td.ft-al-top { color: var(--ft-al-top); font-weight: 700; }
-.ft-al-tablo td.ft-al-ode { color: var(--ft-al-ode); font-weight: 700; }
-.ft-al-tablo td.ft-al-belge-no a { font-weight: 700; }
+.ft-al-tablo td[data-col="fatura_toplami"] { color: var(--ft-al-top); font-weight: 700; }
+.ft-al-tablo td:is([data-col="odenecek"], [data-col="kalan"]) { color: var(--ft-al-ode); font-weight: 700; }
+.ft-al-tablo td[data-col="belge_no"] a { font-weight: 700; }
 .ft-al-tablo tr.ft-al-iptal td { text-decoration: line-through; opacity: .68; }
 .ft-al-tablo tr.ft-al-iptal .ft-rozet { display: inline-block; text-decoration: none; }
 .ft-al-serit { display: none; }
@@ -60,23 +60,28 @@ main.container:has(> .fatura > .ft-al) { max-width: none; }
     .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
     .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr[aria-selected="true"] { border-color: var(--primary); background: var(--primary-soft); }
     .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td { display: block; padding: 0; border: 0; text-align: left; }
-    .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td.ft-al-genis, .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td:empty { display: none; }
+    .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td:not(:is([data-col="tarih"], [data-col="belge_no"], [data-col="iade"], [data-col="cari_unvan"], [data-col="fatura_toplami"], [data-col="odenecek"])), .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td.ft-al-ayni, .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td:empty { display: none; }
     .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td::before { content: none; }
-    .ft-al-tablo td.ft-al-belge-no { order: 1; }
-    .ft-al-tablo td.ft-al-belge-no a { display: inline-flex; align-items: center; min-height: 32px; font-size: 1rem; }
-    .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td.ft-al-tarih { order: 2; text-align: right; align-self: center; font-weight: 500; color: var(--muted); font-size: .84rem; }
-    .ft-al-tablo td.ft-al-cari-unvan { order: 3; grid-column: 1 / -1; font-weight: 600; }
-    .ft-al-tablo td.ft-al-iade { order: 4; align-self: center; }
-    .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td.ft-al-fatura-toplami { order: 5; grid-column: 2; text-align: right; font-size: 1rem; }
-    .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td.ft-al-odenecek:not(.ft-al-genis) { order: 6; grid-column: 1 / -1; text-align: right; font-size: .84rem; }
-    .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td.ft-al-odenecek:not(.ft-al-genis)::before { content: "Ödenecek "; display: inline; max-width: none; color: var(--muted); font-weight: 400; }
+    .ft-al-tablo td[data-col="belge_no"] { order: 1; }
+    .ft-al-tablo td[data-col="belge_no"] a { display: inline-flex; align-items: center; min-height: 32px; font-size: 1rem; }
+    .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td[data-col="tarih"] { order: 2; text-align: right; align-self: center; font-weight: 500; color: var(--muted); font-size: .84rem; }
+    .ft-al-tablo td[data-col="cari_unvan"] { order: 3; grid-column: 1 / -1; font-weight: 600; }
+    .ft-al-tablo td[data-col="iade"] { order: 4; align-self: center; }
+    .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td[data-col="fatura_toplami"] { order: 5; grid-column: 2; text-align: right; font-size: 1rem; }
+    .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td[data-col="odenecek"]:not(.ft-al-ayni) { order: 6; grid-column: 1 / -1; text-align: right; font-size: .84rem; }
+    .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td[data-col="odenecek"]:not(.ft-al-ayni)::before { content: "Ödenecek "; display: inline; max-width: none; color: var(--muted); font-weight: 400; }
 }
 
 @media (min-width: 768px) {
     .ft-al-kaydir { max-height: 70vh; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card); }
-    .ft-al-tablo { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: .86rem; }
+    .ft-al-tablo { table-layout: fixed; width: max-content; min-width: 0; border-collapse: separate; border-spacing: 0; font-size: .86rem; }
     .ft-al-tablo thead th, html[data-theme="dark"] .ft-al-tablo thead th { position: sticky; top: 0; z-index: 2; padding: 7px 9px; background: var(--ft-al-bas); color: var(--ft-al-bas-yazi); border-right: 1px solid var(--ft-al-bas-cizgi); border-bottom: 0; font-size: .82rem; font-weight: 700; text-align: center; text-transform: none; letter-spacing: 0; white-space: nowrap; }
-    .ft-al-tablo tbody td, html[data-theme="dark"] .ft-al-tablo tbody td { height: 30px; padding: 3px 9px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; background: var(--card); }
+    .ft-al-tablo tbody td, html[data-theme="dark"] .ft-al-tablo tbody td { height: 30px; padding: 3px 9px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); white-space: nowrap; max-width: none; overflow: hidden; text-overflow: ellipsis; background: var(--card); }
+    /* v756: genişlikler başlıktan gelir (table-layout: fixed), satırlar ölçülmez; sütun taşıma / genişletme Palet Fişleri ile aynı (assets/fatura-liste-duzen.js) */
+    .ft-al-tablo thead th { box-sizing: border-box; width: 112px; overflow: hidden; text-overflow: ellipsis; cursor: grab; }
+    .ft-al-tablo thead th.pf-drag-armed { opacity: .45; cursor: grabbing; }
+    .ft-al-tablo td.pf-kol-soluk { opacity: .4; }
+    .ft-al-tablo :is(th, td):is([data-col="sayfa"], [data-col="ref"], [data-col="fatura_toplami"], [data-col="odenecek"], [data-col="brut"], [data-col="indirim"], [data-col="matrah"], [data-col="rusum"], [data-col="kdv"], [data-col="kdv_tev"], [data-col="net"], [data-col="navlun"], [data-col="sigorta"], [data-col="belge_odemesi"], [data-col="toplam_odeme"], [data-col="nakit"], [data-col="pos"], [data-col="banka"], [data-col="kalan"]) { text-align: right; font-variant-numeric: tabular-nums; }
     .ft-al-tablo tbody tr:nth-child(even) td { background: var(--ft-al-serit-ton); }
     .ft-al-tablo tbody tr:hover td { background: var(--ft-al-ustunde); }
     .fatura .ft-al-tablo tbody tr[aria-selected="true"] td { background: var(--ft-al-secili); color: var(--ft-al-secili-yazi); font-weight: 700; }
@@ -216,6 +221,13 @@ body.ft-al-kilit { overflow: hidden; }
     .ft-al-toplam { grid-template-columns: 1.35fr 1.1fr 1fr; }
     .ft-al-sekmeler { grid-column: auto; }
 }
+/* Okuma penceresinin notu (kurulum eksik / neden düzeltilemez) düğmelerle aynı satırda durur; formu aşağı itmez. */
+@media (min-width: 1100px) {
+    .ft-al-pencere div.ft-detay-kart:has(> .ft-belge-uyari[role="note"]):not(:has(> .ft-iptal-serit, > .ft-zincir-kap, > .sebo-kart-durum)) { display: grid; grid-template-columns: fit-content(62%) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); align-items: center; }
+    .ft-al-pencere div.ft-detay-kart:has(> .ft-belge-uyari[role="note"]) > .ft-islemler { grid-area: 1 / 1; padding-right: 8px; }
+    .ft-al-pencere div.ft-detay-kart > .ft-belge-uyari[role="note"] { grid-area: 1 / 2; margin: 0 225px 0 0; padding: 1px 10px; font-size: .76rem; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    .ft-al-pencere div.ft-detay-kart:has(> .ft-belge-uyari[role="note"]) > .ft-detay-icerik { grid-area: 2 / 1 / 3 / -1; align-self: stretch; }
+}
 /* Alçak ekran (dizüstü 768): form ve toplamlar sıkışır, satır tablosuna yer kalır. */
 @media (min-width: 1100px) and (max-height: 900px) {
     .ft-al-ortu { padding: 8px; }
@@ -223,6 +235,7 @@ body.ft-al-kilit { overflow: hidden; }
     .ft-al-pencere > .pm-header { padding-top: 2px; padding-bottom: 2px; }
     .ft-al-pencere .pm-close { min-height: 34px; }
     .ft-al-pencere .ft-islemler { padding-top: 5px; padding-bottom: 5px; }
+    .ft-al-pencere .ft-detay-icerik > .ft-al-satirlar { min-height: 154px; }
     .ft-al-pencere .ft-islemler .btn { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
     .ft-al-pencere .ft-baslik { top: 8px; }
     .ft-al-form { padding: 6px 10px; font-size: .8rem; }
@@ -245,6 +258,28 @@ body.ft-al-kilit { overflow: hidden; }
     .ft-al-pencere .ft-detay-icerik { padding-bottom: 6px; }
 }
 
+/* ── v756: hızlı açılış. İlk 40 satır hemen çizilir; sınıfı sayfa yüklenince satır içi betik kaldırır (config/fatura_alis_liste.php). ── */
+.ft-al-ilk > tbody > tr:nth-child(n+41) { display: none !important; }
+
+/* ── v756: taşınabilir pencere (masaüstü). Konumu ve boyutu assets/fatura-liste-duzen.js yazar; arkadaki liste kullanılabilir kalır. ── */
+.ft-al-pencere .mk-win-ctrl { gap: 2px; }
+.ft-al-pencere .mk-win-btn { color: inherit; }
+@media (max-width: 767.98px) {
+    .ft-al-pencere .mk-win-btn, .ft-al-pencere .mk-win-rh, #ftAlDok { display: none; }
+}
+@media (min-width: 768px) {
+    .ft-al-ortu.ft-al-yuzer { padding: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; }
+    .ft-al-yuzer > .ft-al-pencere { position: fixed; margin: 0; max-height: none; pointer-events: auto; box-shadow: 0 18px 50px rgba(10, 22, 40, .38); animation: none; }
+    .ft-al-yuzer > .ft-al-pencere.is-max { inset: 0; width: auto; height: auto; border-radius: 0; }
+    .ft-al-pencere.is-max > .mk-win-rh { display: none; }
+    .ft-al-yuzer > .ft-al-pencere > .pm-header { cursor: move; touch-action: none; user-select: none; -webkit-user-select: none; flex: none; }
+    .ft-al-yuzer > .ft-al-pencere > .pm-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    .ft-al-yuzer .ft-detay, .ft-al-yuzer .ft-detay-kart, .ft-al-yuzer .ft-detay-kart > .ft-detay-icerik, .ft-al-yuzer .ft-detay-icerik > .ft-al-satirlar { flex: 1 1 auto; }
+    #ftAlDok { z-index: 590; }
+    #ftAlDok .mk-win-dock-restore { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+#ftAlDok[hidden] { display: none; }
+
 /* ── Liste çıktısı (yatay A4) ── */
 .ft-al-yz { max-width: none; font-size: 6.5pt; }
 .ft-al-yz header { display: flex; gap: 6mm; align-items: baseline; margin-bottom: 2mm; font-size: 8pt; }
@@ -254,14 +289,14 @@ body.ft-al-kilit { overflow: hidden; }
 .ft-al-yz-iptal td { text-decoration: line-through; color: #555; }
 
 /* ── v752: düzenlenebilir pencere. Kutunun görünüşü okuma penceresindekiyle aynı; giriş alanı kutuyu doldurur. ── */
-.ft-dz .ft-al-k:has(> input, > select, > textarea) { padding: 0; }
-.ft-dz .ft-al-k > input:not([type="hidden"]), .ft-dz .ft-al-k > select, .ft-dz .ft-al-k > textarea, .ft-dz-tablo td > input {
+.ft-dz .ft-al-k:has(> input, > select, > textarea), .ft-dz .ft-al-blok dd.ft-al-k--yaz { padding: 0; }
+.ft-dz .ft-al-k > input:not([type="hidden"]), .ft-dz .ft-al-k > select, .ft-dz .ft-al-k > textarea, .ft-dz-tablo td > input, .ft-dz .ft-al-blok dd > input, .ft-dz .ft-al-blok dd > select {
     display: block; width: 100%; min-width: 0; height: 100%; min-height: 25px; margin: 0; padding: 2px 7px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; line-height: 1.3; text-align: inherit;
 }
 .ft-dz .ft-al-k > select { padding-right: 20px; appearance: auto; }
 .ft-dz .ft-al-k > select option { background: var(--ft-al-kutu); color: var(--ft-al-kutu-yazi); }
 .ft-dz .ft-al-k > textarea { min-height: 92px; resize: vertical; }
-.ft-dz .ft-al-k > input:focus, .ft-dz .ft-al-k > select:focus, .ft-dz .ft-al-k > textarea:focus, .ft-dz-tablo td > input:focus { outline: 2px solid var(--ft-al-hucre-cizgi); outline-offset: -2px; background: var(--ft-al-kutu); color: var(--ft-al-kutu-yazi); }
+.ft-dz .ft-al-k > input:focus, .ft-dz .ft-al-k > select:focus, .ft-dz .ft-al-k > textarea:focus, .ft-dz-tablo td > input:focus, .ft-dz .ft-al-blok dd > input:focus, .ft-dz .ft-al-blok dd > select:focus { outline: 2px solid var(--ft-al-hucre-cizgi); outline-offset: -2px; background: var(--ft-al-kutu); color: var(--ft-al-kutu-yazi); }
 .ft-dz [aria-invalid="true"] { outline: 2px solid var(--danger, #c62828); outline-offset: -2px; }
 .ft-dz .ft-al-tik > input { width: 100%; height: 100%; margin: 0; accent-color: var(--ft-al-hucre); }
 .ft-dz-ek { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 6px 2px 0; font-size: .84rem; }
@@ -273,7 +308,7 @@ body.ft-al-kilit { overflow: hidden; }
 .ft-dz-satirsil button { min-width: 26px; min-height: 24px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .ft-dz-satirsil button:hover, .ft-dz-satirsil button:focus-visible { color: var(--danger, #c62828); }
 @media (max-width: 767.98px) {
-    .ft-dz .ft-al-k > input:not([type="hidden"]), .ft-dz .ft-al-k > select, .ft-dz .ft-al-k > textarea, .ft-dz-tablo td > input, .ft-dz-ek select { min-height: 44px; font-size: 16px; }
+    .ft-dz .ft-al-k > input:not([type="hidden"]), .ft-dz .ft-al-k > select, .ft-dz .ft-al-k > textarea, .ft-dz-tablo td > input, .ft-dz .ft-al-blok dd > input, .ft-dz .ft-al-blok dd > select, .ft-dz-ek select { min-height: 44px; font-size: 16px; }
     .ft-dz .ft-al-tik { width: 28px; height: 28px; }
     .ft-dz-tablo td > input { flex: 1 1 0; max-width: 62%; border: 1px solid var(--ft-al-k-cizgi); border-radius: 4px; background: var(--ft-al-kutu); color: var(--ft-al-kutu-yazi); text-align: right; }
     .ft-dz-satirsil button { min-width: 44px; min-height: 44px; }
@@ -284,9 +319,11 @@ body.ft-al-kilit { overflow: hidden; }
     .fatura .ft-dz-tablo tbody td, html[data-theme="dark"] .fatura .ft-dz-tablo tbody td { padding: 0; }
     .fatura .ft-dz-tablo tbody td[data-dz-hesap] { padding: 3px 8px; }
     .ft-dz-tablo td.ft-al-h-miktar, .ft-dz-tablo td.ft-al-h-fiyat, .ft-dz-tablo td.ft-al-h-parca { width: 92px; min-width: 92px; }
-    .ft-dz-tablo td.ft-al-h-birim, .ft-dz-tablo td.ft-al-h-isk1, .ft-dz-tablo td.ft-al-h-isk2, .ft-dz-tablo td.ft-al-h-isk3, .ft-dz-tablo td.ft-al-h-rusum_oran, .ft-dz-tablo td.ft-al-h-kdv_oran { width: 66px; min-width: 66px; }
+    .ft-dz-tablo td.ft-al-h-birim, .ft-dz-tablo td.ft-al-h-isk1, .ft-dz-tablo td.ft-al-h-isk2, .ft-dz-tablo td.ft-al-h-isk3, .ft-dz-tablo td.ft-al-h-rusum_oran, .ft-dz-tablo td.ft-al-h-kdv_oran, .ft-dz-tablo td.ft-al-h-kar_orani, .ft-dz-tablo td.ft-al-h-tev_kod, .ft-dz-tablo td.ft-al-h-tev_oran { width: 66px; min-width: 66px; }
     .ft-dz-tablo td.ft-al-h-a_kunye, .ft-dz-tablo td.ft-al-h-s_kunye { min-width: 150px; opacity: 1; }
     .ft-dz-tablo td.ft-al-h-aciklama, .ft-dz-tablo td.ft-al-h-uretici { min-width: 200px; }
+    .ft-dz-tablo td.ft-al-h-kap { min-width: 160px; }
+    .ft-dz-tablo td.ft-al-h-marka, .ft-dz-tablo td.ft-al-h-parti_no { min-width: 110px; }
     .ft-dz-tablo td.ft-al-h-urun { min-width: 260px; }
     .fatura .ft-dz-tablo tbody tr[aria-selected="true"] td:has(> input:focus) { background: var(--ft-al-kutu); }
 }

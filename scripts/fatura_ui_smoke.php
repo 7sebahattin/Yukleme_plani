@@ -21,7 +21,7 @@ $db = db();
 function get(string $dosya, array $get = [], array $ek = []): array { return fatura_t_istek_cagri(['dosya' => $dosya, 'get' => $get] + $ek); }
 function getj(string $dosya, array $get): array { $r = get($dosya, $get, ['server' => ['HTTP_X_REQUESTED_WITH' => 'fetch', 'HTTP_ACCEPT' => 'application/json']]); $j = json_decode(trim($r['govde']), true); return [$r, is_array($j) ? $j : ['_cozulemedi' => $r['govde']]]; }
 function uyari_yok(array $r): bool { return !preg_match('/(Warning|Notice|Deprecated|Fatal error|Parse error|Uncaught)\b/', $r['govde']) && $r['hata'] === null; }
-function bolge(string $h): string { $h = preg_replace('#<template\b[^>]*>.*?</template>#s', '', $h) ?? $h; $a = strpos($h, '<div class="fatura'); if ($a === false) return $h; $b = strpos($h, '<script src=', $a); return $b === false ? substr($h, $a) : substr($h, $a, $b - $a); }
+function bolge(string $h): string { $h = preg_replace('#<template\b[^>]*>.*?</template>#s', '', $h) ?? $h; $a = strpos($h, '<div class="fatura'); if ($a === false) return $h; $b = strpos($h, str_contains($h, '<script defer src=') ? '<script defer src=' : '<script src=', $a); return $b === false ? substr($h, $a) : substr($h, $a, $b - $a); }
 function html_hata(string $h): array
 {
     $h = preg_replace('#<script\b[^>]*>.*?</script>#si', '<script></script>', $h) ?? $h;
@@ -83,7 +83,7 @@ foreach ($SAYFALAR as $f => $sinif) {
     ok("$f: 200, uyarı yok, #fatura[data-sayfa=liste][data-sinif=$sinif]", $r['kod'] === 200 && uyari_yok($r) && str_contains($h, 'id="fatura" data-sayfa="liste" data-sinif="' . $sinif . '"'), $r['hata'] . substr($r['govde'], 0, 200));
     $ikiz = in_array($sinif, ['alis', 'satis'], true);   // v750 / v754: ikiz görünüm
     if ($ikiz) ok("$f: sekme şeridi yok (v750)", !str_contains($h, 'ft-sekmeler'));
-    else ok("$f: sekme şeridi (5 sekme + Cari Ekstre), etkin sekme aria-current", preg_match_all('/class="ft-sekme[ "]/', $h) === 6 && (bool)preg_match('#<a class="ft-sekme" href="' . preg_quote($f, '#') . '" aria-current="page">#', $h));
+    else ok("$f: sekme şeridi (4 sekme + Cari Ekstre), etkin sekme aria-current; Alınan Siparişler sekmesi yok (v756)", preg_match_all('/class="ft-sekme[ "]/', $h) === 5 && !str_contains($h, '>Alınan Siparişler<') && ($sinif === 'siparis' || (bool)preg_match('#<a class="ft-sekme" href="' . preg_quote($f, '#') . '" aria-current="page">#', $h)));
     if ($ikiz) ok("$f: tek liste (v750): Bul penceresi + araç düğmeleri + [data-yeni-belge] + #ftAlListe + #ftSayi + #ftToplamPb + #ftAlPencere kapalı", str_contains($h, '<dialog class="pf-dialog pf-bul-dialog ft-al-bul" id="ftAlBul"') && str_contains($h, 'data-al-yazdir') && str_contains($h, 'dl-menu-btn') && !preg_match('/data-al-ac[ >"]/', $h) && str_contains($h, 'data-al-bul') && str_contains($h, 'data-yeni-belge') && str_contains($h, 'id="ftAlListe"') && str_contains($h, 'id="ftSayi"') && str_contains($h, 'id="ftToplamPb"') && (bool)preg_match('#id="ftAlPencere"[^>]* hidden#', $h));
     else ok("$f: arama (#ftArama) + [data-yeni-belge] + #ftListe + #ftSayi + #ftToplamPb + ray [data-liste-ac]", str_contains($h, 'id="ftArama"') && str_contains($h, 'data-yeni-belge') && str_contains($h, 'id="ftListe"') && str_contains($h, 'id="ftSayi"') && str_contains($h, 'id="ftToplamPb"') && str_contains($h, 'data-liste-ac'));
     ok("$f: HTML dengeli, yinelenen id yok", !($e = html_hata($h)), implode('; ', $e));
