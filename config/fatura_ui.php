@@ -1033,7 +1033,8 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
     $cdl .= '</datalist>';
     $tur = $b !== null ? (string)$b['tur'] : ($form ? (in_array((string)($o['tur'] ?? ''), $turler, true) ? (string)$o['tur'] : (in_array((string)($_GET['tur'] ?? ''), $turler, true) ? (string)$_GET['tur'] : $turler[0])) : ($F['tur'] !== '' ? $F['tur'] : $turler[0]));
     if ($ikiz) {   // liste tam genişlik + fatura penceresi; form açıkken yalnız form (tam genişlik)
-        return '<div class="fatura ft--tek-ekran" id="fatura" data-sayfa="' . ($form ? 'form' : ($b !== null || $seboAcik ? 'detay' : 'liste')) . '" data-sinif="alis" data-tur="' . h($tur) . '">' . fatura_ust_menu($sinif)
+        // Sekme şeridi bu sayfada YOK (kullanıcı 27.12.2026: "bu satırı kaldır"); diğer fatura sayfaları menüden açılır.
+        return '<div class="fatura ft--tek-ekran" id="fatura" data-sayfa="' . ($form ? 'form' : ($b !== null || $seboAcik ? 'detay' : 'liste')) . '" data-sinif="alis" data-tur="' . h($tur) . '">'
             . ($not !== '' ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '')
             . ($form ? '<div class="ft-ana ft-ana--detay ft-ana--form ft-ana--tam">' . $sag . '</div>' : fal_liste_html($pdo, $F, $cariler, $b !== null ? ['id' => (int)$b['id']] : ($seboAcik ? ['sebo' => $seboRef] : [])))
             . $cdl . ($form ? '' : fal_pencere_html($b !== null || $seboAcik ? $sag : '', $F))

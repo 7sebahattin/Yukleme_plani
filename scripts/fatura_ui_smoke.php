@@ -81,7 +81,8 @@ foreach ($SAYFALAR as $f => $sinif) {
     $r = get($f);
     $h = bolge($r['govde']);
     ok("$f: 200, uyarı yok, #fatura[data-sayfa=liste][data-sinif=$sinif]", $r['kod'] === 200 && uyari_yok($r) && str_contains($h, 'id="fatura" data-sayfa="liste" data-sinif="' . $sinif . '"'), $r['hata'] . substr($r['govde'], 0, 200));
-    ok("$f: sekme şeridi (5 sekme + Cari Ekstre), etkin sekme aria-current", preg_match_all('/class="ft-sekme[ "]/', $h) === 6 && (bool)preg_match('#<a class="ft-sekme" href="' . preg_quote($f, '#') . '" aria-current="page">#', $h));
+    if ($sinif === 'alis') ok("$f: sekme şeridi yok (v750)", !str_contains($h, 'ft-sekmeler'));
+    else ok("$f: sekme şeridi (5 sekme + Cari Ekstre), etkin sekme aria-current", preg_match_all('/class="ft-sekme[ "]/', $h) === 6 && (bool)preg_match('#<a class="ft-sekme" href="' . preg_quote($f, '#') . '" aria-current="page">#', $h));
     if ($sinif === 'alis') ok("$f: tek liste (v750): #ftArama + [data-yeni-belge] + #ftAlListe + #ftSayi + #ftToplamPb + #ftAlPencere kapalı", str_contains($h, 'id="ftArama"') && str_contains($h, 'data-yeni-belge') && str_contains($h, 'id="ftAlListe"') && str_contains($h, 'id="ftSayi"') && str_contains($h, 'id="ftToplamPb"') && (bool)preg_match('#id="ftAlPencere"[^>]* hidden#', $h));
     else ok("$f: arama (#ftArama) + [data-yeni-belge] + #ftListe + #ftSayi + #ftToplamPb + ray [data-liste-ac]", str_contains($h, 'id="ftArama"') && str_contains($h, 'data-yeni-belge') && str_contains($h, 'id="ftListe"') && str_contains($h, 'id="ftSayi"') && str_contains($h, 'id="ftToplamPb"') && str_contains($h, 'data-liste-ac'));
     ok("$f: HTML dengeli, yinelenen id yok", !($e = html_hata($h)), implode('; ', $e));
