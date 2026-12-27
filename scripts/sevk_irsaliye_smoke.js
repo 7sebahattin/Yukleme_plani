@@ -86,7 +86,7 @@ const secili = p => p.$eval('#ftAlListe tr[aria-selected="true"]', e => e.getAtt
     await shot(p, 'yeni');
     await listeYenilendi(p, () => p.keyboard.press('Control+s'));
     const yeni = await secili(p);
-    ok('Ctrl+S kaydeder: pencere kapanır, yeni irsaliye listede seçili gelir', await kapandi(p) && yeni !== String(I) && await liste(p, yeni, 'miktar') === '1.250 KG' && await liste(p, yeni, 'plaka') === '00 TST 009' && await liste(p, yeni, 'net') === '', await metin(p, satir(yeni)));
+    ok('Ctrl+S kaydeder: pencere kapanır, yeni irsaliye listede seçili gelir', await kapandi(p) && yeni !== String(I) && await liste(p, yeni, 'miktar') === '1250 KG' && await liste(p, yeni, 'plaka') === '00 TST 009' && await liste(p, yeni, 'net') === '', await metin(p, satir(yeni)));
     const no = await liste(p, yeni, 'belge_no');
     await p.dblclick(satir(yeni) + ' td[data-col="cari_unvan"]');
     ok('çift tık düzenlenebilir açar; yazılanlar yerinde', await formAcildi(p, yeni) && await deger(p, hucre(1, 'lot')) === 'L-1' && await deger(p, hucre(1, 'brut_kg')) === '1300' && await deger(p, hucre(1, 'kap_adedi')) === '50' && await deger(p, al('plaka')) === '00 TST 009', p.url());
@@ -94,14 +94,14 @@ const secili = p => p.$eval('#ftAlListe tr[aria-selected="true"]', e => e.getAtt
     ok('fiyat yazılınca toplam hesaplanır (10.100,00)', /^10\.100,00/.test(await metin(p, '.ft-dz-t-net > dd') || ''), await metin(p, '.ft-dz-t-net > dd'));
     await listeYenilendi(p, () => p.click('#ftDzForm button[type=submit]'));
     const yeni2 = await secili(p);
-    ok('düzeltme kaydedilir: aynı numara, tek satır, yeni miktar ve tutar', await liste(p, yeni2, 'belge_no') === no && await liste(p, yeni2, 'miktar') === '1.000 KG' && await liste(p, yeni2, 'net') === '10.100,00' && !await p.$(satir(yeni)), await metin(p, satir(yeni2)));
+    ok('düzeltme kaydedilir: aynı numara, tek satır, yeni miktar ve tutar', await liste(p, yeni2, 'belge_no') === no && await liste(p, yeni2, 'miktar') === '1000 KG' && await liste(p, yeni2, 'net') === '10.100,00' && !await p.$(satir(yeni)), await metin(p, satir(yeni2)));
     await p.dblclick(satir(yeni2) + ' td[data-col="tarih"]'); await formAcildi(p, yeni2); await p.fill(al('aciklama'), 'yarım'); sorular = [];
     await p.keyboard.press('Escape');
     ok('kaydetmeden Esc sorar, onaylanınca kapanır', await kapandi(p) && sorular.length === 1 && /Kaydedilmemiş/.test(sorular[0]), sorular.join('|'));
     await p.dblclick(satir(yeni2) + ' td[data-col="tarih"]'); await formAcildi(p, yeni2); sorular = [];
     await listeYenilendi(p, () => p.click('#ftDzForm [data-dz-sil]'));
     ok('ilk Sil: "İrsaliye listede iptal olarak kalır" diye sorar, satır iptal görünür', /İrsaliye listede iptal/.test(sorular[0] || '') && await p.$eval(satir(yeni2), e => e.classList.contains('ft-al-iptal')), sorular.join('|'));
-    await p.dblclick(satir(yeni2) + ' td[data-col="tarih"]'); await p.waitForSelector('#ftDetay[data-id="' + yeni2 + '"] [data-dz-sil]', { timeout: 8000 }); sorular = [];
+    await p.dblclick(satir(yeni2) + ' td[data-col="tarih"]'); await p.waitForSelector('#ftDetay[data-id="' + yeni2 + '"] .ft-islem-tehlike [data-dz-sil]', { timeout: 8000 }); sorular = [];   // aynı düğme telefondaki Diğer menüsünde de var
     await listeYenilendi(p, () => p.click('.ft-islem-tehlike [data-dz-sil]'));
     ok('ikinci Sil: listeden kalkar', /kaldırılsın mı/.test(sorular[0] || '') && !await p.$(satir(yeni2)), sorular.join('|'));
 
