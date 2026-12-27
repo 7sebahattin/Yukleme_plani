@@ -87,7 +87,7 @@ async function sunucu(db) {
     });
   });
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
-  return { url: 'http://127.0.0.1:' + srv.address().port, istekler, kapat: () => new Promise(r => srv.close(() => r())) };
+  return { db, url: 'http://127.0.0.1:' + srv.address().port, istekler, kapat: () => new Promise(r => srv.close(() => r())) };
 }
 function dbYaz(db, sql) { execFileSync('php', ['-r', '$p=new PDO("sqlite:".$argv[1]);$p->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$p->exec($argv[2]);', db, sql], { cwd: ROOT }); }
 const kisaBekle = async (p, fn, arg, ms) => { try { await p.waitForFunction(fn, arg, { timeout: ms || 8000 }); return true; } catch (e) { return false; } };
@@ -241,6 +241,8 @@ async function cokSayfa(browser, srv) {
   const t1 = await p.evaluate(() => Array.from(document.querySelectorAll('#pfBody tr')).filter(r => r.querySelector('[data-col="parti_no"]').dataset.value === 'T-1').map(r => r.dataset.id));
   await sec(p, t1[0]);
   ok('alt toplamlar partinin öbür sayfadaki fişlerini de sayar', await kisaBekle(p, () => document.querySelector('[data-sum="palet"]').textContent === '3' && document.querySelector('[data-sum="brut"]').textContent === '30'), J([t1, (await durum(p)).toplam]));
+  dbYaz(srv.db, "UPDATE loading_pallets SET kasa_adeti = 4 WHERE id = (SELECT MIN(p.id) FROM loading_pallets p JOIN loading_records r ON r.id = p.loading_record_id WHERE r.parti_no = 'T-1')");
+  ok('öbür sayfada değişen fiş alt toplama canlı yenilemeyle yansır', await canli(p, () => document.querySelector('[data-sum="adet"]').textContent === '6'), J((await durum(p)).toplam));
   await p.click('[data-pf-liste]');
   ok('parti penceresi bütün sayfalardaki paletleri listeler', await kisaBekle(p, () => document.getElementById('pfOzetDialog').open && document.querySelectorAll('#pfOzetTablo tbody tr').length === 3));
   const uzak = await p.evaluate(ids => Array.from(document.querySelectorAll('#pfOzetTablo tbody tr')).map(r => r.dataset.id).find(i => !ids.includes(i)), d.satir);
@@ -268,12 +270,30 @@ async function cokSayfa(browser, srv) {
   await p.click('#pfBulIptal');
 
   await yenile(p);
+  await p.evaluate(() => document.getElementById('pfAdd').click());
+  await p.fill('#pfForm input[name="aciklama1"]', 'YARIM');
+  await p.click('[data-pf-win-min]');
+  const url0 = p.url();
+  await p.evaluate(() => document.querySelector('[data-pf="bul"]').click());
+  d = await durum(p);
+  ok('yarım kalan giriş varken Bul sayfayı yenilemez, nedenini söyler', p.url() === url0 && d.uyari && /giriş penceresini/.test(d.alt) && await p.evaluate(() => !document.getElementById('pfBulDialog').open && document.querySelector('#pfForm input[name="aciklama1"]').value === 'YARIM'), J(d.alt));
+
+  await yenile(p);
   await p.evaluate(() => { document.querySelector('[data-pf="yazdir"]').click(); });
   const say = () => { const f = document.querySelector('iframe[srcdoc]'); return f && f.contentDocument ? f.contentDocument.querySelectorAll('tbody tr').length : 0; };
   const hepsi = (await p.evaluate(async () => { const u = new URL(location.href); u.searchParams.set('tum', '1'); const t = document.createElement('template'); t.innerHTML = '<table><tbody>' + (await (await fetch(u)).json()).html + '</tbody></table>'; return t.content.querySelectorAll('tr').length; }));
   await kisaBekle(p, `(${say})() > 0`);
   const basilan = await p.evaluate(say);
   ok('Yazdır listenin tamamını basar (+ toplam satırı)', hepsi > 300 && basilan === hepsi + 1, J([hepsi, basilan]));
+  // Süzülen parti de 250'yi geçerse tıklanan paletin sayfası açılır; başka fiş seçilmez
+  dbYaz(srv.db, "UPDATE loading_records SET parti_no = 'BÜYÜK' WHERE parti_no LIKE 'T-%'");
+  await yenile(p);
+  await p.click('[data-pf-liste]');
+  await kisaBekle(p, () => document.getElementById('pfOzetDialog').open && document.querySelectorAll('#pfOzetTablo tbody tr').length > 290);
+  const son = await p.evaluate(() => { const r = Array.from(document.querySelectorAll('#pfOzetTablo tbody tr')).pop(); r.click(); return r.dataset.id; });
+  await kisaBekle(p, i => document.querySelector('#pfBody .pf-row-selected')?.dataset.id === i, son);
+  d = await durum(p);
+  ok('250\'den büyük partide tıklanan paletin sayfası açılır ve o palet seçilir', d.secili === son && /sayfa=2/.test(p.url()), J([son, d.secili, p.url(), d.alt]));
   await p.context().close();
 
   const m = await sayfaAc(browser, srv, { width: 390, height: 844 }, true);

@@ -269,6 +269,11 @@ ok('canlı yenileme aynı süzgeçle gelir', ($canli['ok'] ?? false) && count($b
 $tumu = static fn(array $get): array => $bulunan((string)(json_decode(pfs_istek(['get' => $get + ['baslangic' => '2026-12-01', 'tum' => '1']])['govde'], true)['html'] ?? ''));
 ok('?tum=1 listenin tamamını verir (Yazdır), süzgece uyar', count($tumu([])) === (int)$tek("SELECT COUNT(*) FROM loading_pallets") + 2 && count($tumu(['k' => ['parti_no' => 'basla:T-5']])) === 11, (string)count($tumu([])));
 ok('?tum=1&parti= partinin bütün sayfalardaki fişlerini verir (alt toplamlar), benzer partileri değil', count($tumu(['parti' => 'T-1'])) === 3 && $tumu(['parti' => 'T-']) === []);
+$dt = json_decode(pfs_istek(['get' => ['baslangic' => '2026-12-01', 'tum' => '1', 'canli_depo' => 'Şube Depo']])['govde'], true);
+ok('?tum=1 başka sekmede değişen depoda satır vermez (Yazdır başka deponun listesini basmaz)', ($dt['ok'] ?? null) === false && str_contains((string)($dt['error'] ?? ''), 'Depo başka sekmede'));
+$izOku = static fn(): string => preg_match('/data-canli-iz="([a-f0-9]+)"/', $liste(), $m) ? $m[1] : '';
+$iz1 = $izOku(); $sql("UPDATE loading_pallets SET kasa_adeti = 2 WHERE loading_record_id = (SELECT id FROM loading_records WHERE parti_no = 'T-2')"); $iz2 = $izOku();
+ok('öbür sayfadaki fiş değişince canlı yenileme izi değişir (alt toplam bayat kalmaz)', $iz1 !== '' && $iz1 !== $iz2 && !str_contains($liste(), 'data-value="T-2"'));
 ok('yetkisiz kullanıcı ?tum=1 ile de okuyamaz', !str_contains(pfs_istek(['get' => ['tum' => '1', 'baslangic' => '2026-12-01'], 'admin' => false, 'perms' => []])['govde'], '<tr data-id'));
 // Bul'un aradığı metin = hücrede görünen metin (her sütun, SEBO'ya bağlı fiş ve bizdeki fiş)
 $g = $liste(['sayfa' => '2']);
@@ -285,7 +290,7 @@ foreach ([(string)$pid(204), $id202] as $no) {
 ok('Bul her sütunda hücrede görünen metni arar', $fark === [], implode(' · ', $fark));
 $uy = static fn(string $kol, string $deger, string $mod, string $metin): bool => pf_bul_uyar(static fn(string $k): string => $deger, [$kol => ['mod' => $mod, 'metin' => $metin]]);
 ok('sayı sütununda binlik noktası aranmayı bozmaz', $uy('brut_kg', '1.050', 'akilli', '1050') && $uy('brut_kg', '1.050', 'akilli', '1.05') && $uy('brut_kg', '1.050', 'esit', '1050') && !$uy('brut_kg', '1.050', 'esit_degil', '1050')
-    && !$uy('brut_kg', '1.050', 'icinde_degil', '1050') && $uy('plt_dara', '25,00', 'esit', '25') && !$uy('parti_no', '1.050', 'esit', '1050'));
+    && !$uy('brut_kg', '1.050', 'icinde_degil', '1050') && $uy('plt_dara', '25,00', 'esit', '25') && $uy('plt_dara', '25,00', 'akilli', '25,00') && !$uy('plt_dara', '25,50', 'akilli', '25,00') && !$uy('plt_dara', '25,50', 'icinde', ',00') && !$uy('parti_no', '1.050', 'esit', '1050'));
 ok('Türkçe harf: küçük yazılan büyük kaydı bulur', $uy('firma', 'İZMİR IŞIK', 'akilli', 'ışık izmir') && !$uy('firma', 'İZMİR IŞIK', 'basla', 'ışık'));
 
 echo "\n=== 8. Statik ===\n";

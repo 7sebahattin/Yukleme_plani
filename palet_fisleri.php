@@ -719,6 +719,9 @@ $pf_canli_istek = $_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['canli']);
 // ?tum=1 → listenin BÜTÜN sayfalardaki satırları (Yazdır); &parti=X → o partinin bütün satırları (alt toplamlar, parti penceresi). Yalnız okur.
 $pf_tum = $_SERVER['REQUEST_METHOD'] === 'GET' && !$pf_canli_istek && isset($_GET['tum']);
 $pf_parti = $pf_tum && is_string($_GET['parti'] ?? null) ? $_GET['parti'] : null;
+if ($pf_tum && is_string($_GET['canli_depo'] ?? null) && $_GET['canli_depo'] !== (function_exists('active_depot') ? (string)active_depot() : '')) {
+    pf_json(['ok' => false, 'error' => 'Depo başka sekmede değiştirildi; güncel listeyi görmek için sayfayı yenileyin.']);
+}
 if (!$pf_canli_istek && !$pf_tum) {
 // v685 (sahip isteği): Parti No'da geçmiş parti listesi önerilmez (yeni fiş benzersiz açılır, kopya eskisini taşır).
 $pf_fold = static function (string $s): string {
@@ -922,12 +925,14 @@ function pf_liste_getir(PDO $pdo, string $baslangic, bool $yuklenen, string $des
 }
 
 $pf_total = 0;
+$pf_ozet = '';   // ekranda görünmeyen satırların özeti: öbür sayfada değişen fiş de canlı yenileme izini değiştirir (alt toplamlar bütün sayfaları sayar)
 $pf_total_pages = 1;
 if ($export === 'csv' || $export === 'xlsx') {
     $rows = pf_liste_getir($pdo, $f_baslangic, $f_yuklenen, $desc1_sql, $desc2_sql, $must_sql, $must_id_sql);   // v755: iptal edilmiş fişler dışa aktarılmaz (stokta yok)
 } elseif ($pf_tum || $pf_suz) {
     $rows = pf_liste_getir($pdo, $f_baslangic, $f_yuklenen, $desc1_sql, $desc2_sql, $must_sql, $must_id_sql, null, 0, $pf_parti);
     $rows = pf_iptal_birlestir($rows, pf_iptal_satirlari($pdo, $f_baslangic, $f_yuklenen), null, true);
+    if (!$pf_tum) $pf_ozet = implode('|', [count($rows), ...array_map(static fn(string $k): float => round((float)array_sum(array_column($rows, $k)), 2), ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg'])]);
     $rows = array_values(array_filter($rows, $pf_parti !== null
         ? static fn(array $r): bool => (string)$r['parti_no'] === $pf_parti
         : static fn(array $r): bool => pf_bul_uyar(static fn(string $k): string => pf_hucre_metni($r, $k), $pf_suz)));
@@ -941,10 +946,12 @@ if ($export === 'csv' || $export === 'xlsx') {
     $wCnt = "r.type = 'yukleme' AND r.tarih >= ?" . ($f_yuklenen ? '' : " AND COALESCE(r.durum, '') <> 'yuklendi'");
     [$depoCntSql, $depoCntPar] = depo_sql_in('p.depo');
     if ($depoCntSql !== '') $wCnt .= " AND $depoCntSql";
-    $stCnt = $pdo->prepare("SELECT COUNT(*) FROM loading_pallets p JOIN loading_records r ON r.id = p.loading_record_id WHERE $wCnt");
+    $stCnt = $pdo->prepare("SELECT COUNT(*), COALESCE(SUM(p.kasa_adeti), 0), COALESCE(SUM(p.brut_kg), 0), COALESCE(SUM(p.dara_kg), 0), COALESCE(SUM(p.net_kg), 0) FROM loading_pallets p JOIN loading_records r ON r.id = p.loading_record_id WHERE $wCnt");
     $stCnt->execute([$f_baslangic, ...$depoCntPar]);
-    $pf_total = (int)$stCnt->fetchColumn();
+    $pf_say = $stCnt->fetch(PDO::FETCH_NUM) ?: [0];
+    $pf_total = (int)$pf_say[0];
     $pf_total_pages = max(1, (int)ceil($pf_total / $pf_per_page));
+    if ($pf_total_pages > 1) $pf_ozet = implode('|', array_map(static fn($v): float => round((float)$v, 2), $pf_say));
     $pf_page = min($pf_page, $pf_total_pages);
     $pf_iptal = pf_iptal_satirlari($pdo, $f_baslangic, $f_yuklenen);   // v755: SEBO'da iptal edilmiş fişler kırmızı kalır (sayılır, sayfa sayısını değiştirmez)
     $pf_total += count($pf_iptal);
@@ -1038,7 +1045,7 @@ ob_start(); ?>
 $pf_satirlar = (string)ob_get_clean();
 if ($pf_tum) pf_json(['ok' => true, 'html' => $pf_satirlar]);
 $pf_suz_adres = array_map(static fn(array $f): string => $f['mod'] . ':' . $f['metin'], $pf_suz);
-ob_start(); ?><?= $pf_total > count($rows) ? ' / ' . $pf_total : '' ?><?php if ($pf_total_pages > 1): ?><span class="pf-sayfalama" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px"><?php
+ob_start(); ?><?php if ($pf_ozet !== ''): ?><span hidden data-ozet="<?= h($pf_ozet) ?>"></span><?php endif; ?><?= $pf_total > count($rows) ? ' / ' . $pf_total : '' ?><?php if ($pf_total_pages > 1): ?><span class="pf-sayfalama" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px"><?php
         $pf_pg_url = static fn(int $p): string => 'palet_fisleri.php?' . http_build_query(array_filter(['baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen ? '1' : '', 'k' => $pf_suz_adres, 'sayfa' => $p > 1 ? (string)$p : ''], static fn($v) => $v !== '' && $v !== []));
         if ($pf_page > 1): ?><a class="btn btn-sm btn-ghost" href="<?= h($pf_pg_url($pf_page - 1)) ?>" aria-label="Önceki sayfa">‹ Önceki</a><?php endif; ?>
         <span>Sayfa <?= $pf_page ?> / <?= $pf_total_pages ?></span>
@@ -1258,7 +1265,7 @@ render_header('Palet Fişleri');
     <div class="pf-dialog-head"><div><h2 id="pfOzetBaslik">Parti</h2><p id="pfOzetAlt">Partinin paletleri. Bir satıra tıklarsanız listede o palete gidilir.</p></div><button type="button" class="pf-close" id="pfOzetKapat" aria-label="Kapat">×</button></div>
     <div class="pf-ozet-gov"><table class="pf-ozet-tablo" id="pfOzetTablo"><thead><tr></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
 </dialog>
-<script>window.PALET_FISLERI = <?= json_encode(['listeler' => $pf_listeler, 'sonrakiBelge' => $pf_sonraki_belge, 'mustahsilAktif' => $mustahsil_aktif, 'tercihSunucu' => $pf_tercih_sunucu, 'tercih' => $pf_tercih, 'varsayilanGen' => $pf_varsayilan_gen, 'baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen, 'suz' => (object)$pf_suz, 'ambalajAktif' => $ambalaj_aktif, 'ambalajTip' => ['palet' => palet_fisleri_ambalaj_tip_id($pdo, 'palet'), 'kasa' => palet_fisleri_ambalaj_tip_id($pdo, 'kasa')], 'firmaUzak' => $pf_firma_uzak, 'mustahsilTip' => palet_fisleri_mustahsil_tipi($pdo)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script>window.PALET_FISLERI = <?= json_encode(['listeler' => $pf_listeler, 'sonrakiBelge' => $pf_sonraki_belge, 'mustahsilAktif' => $mustahsil_aktif, 'tercihSunucu' => $pf_tercih_sunucu, 'tercih' => $pf_tercih, 'varsayilanGen' => $pf_varsayilan_gen, 'baslangic' => $f_baslangic, 'yuklenen' => $f_yuklenen, 'suz' => (object)$pf_suz, 'sayfaBoy' => $pf_per_page, 'ambalajAktif' => $ambalaj_aktif, 'ambalajTip' => ['palet' => palet_fisleri_ambalaj_tip_id($pdo, 'palet'), 'kasa' => palet_fisleri_ambalaj_tip_id($pdo, 'kasa')], 'firmaUzak' => $pf_firma_uzak, 'mustahsilTip' => palet_fisleri_mustahsil_tipi($pdo)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
 <script src="assets/canli-liste.js?v=<?= (int)@filemtime(__DIR__ . '/assets/canli-liste.js') ?>" defer></script>
 <script src="assets/palet-fisleri.js?v=<?= (int)@filemtime(__DIR__ . '/assets/palet-fisleri.js') ?>" defer></script>
 <?php

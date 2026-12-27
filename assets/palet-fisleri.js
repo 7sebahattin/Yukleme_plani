@@ -90,7 +90,7 @@
         const parti = cell.parentElement.querySelector('[data-col="parti_no"]')?.dataset.value ?? '';
         if (toplamParti === parti) return;
         toplamParti = parti;
-        toplamYaz(Array.from(body.querySelectorAll('tr')), parti);
+        if (toplamTam !== parti || !kismi()) toplamYaz(Array.from(body.querySelectorAll('tr')), parti);   // bütün sayfaların toplamı yazılıyken araya eksik toplam girmez
         partiSatirlariIste(parti);
     }
     function toplamYaz(satirlar, parti) {
@@ -110,23 +110,24 @@
     // partinin BÜTÜN satırlarını sunucudan ister. Tek sayfada istek yapılmaz.
     const kismi = () => suzSunucu || !!document.querySelector('#pfAlt .pf-sayfalama');
     const suzSunucu = Object.keys(window.PALET_FISLERI?.suz || {}).length > 0;   // Bul süzgeci adreste (?k[sütun]=mod:metin)
-    let partiNo = 0, partiZaman = 0;
+    let partiNo = 0, partiZaman = 0, toplamTam = null;   // toplamTam: bütün sayfaların toplamı yazılı olan parti
     async function tumSatirlar(parti) {
         const u = new URL(location.href); u.hash = '';
-        u.searchParams.delete('sayfa'); u.searchParams.set('tum', '1');
+        u.searchParams.delete('sayfa'); u.searchParams.set('tum', '1'); u.searchParams.set('canli_depo', page.dataset.canliDepo || '');
         if (parti !== undefined) u.searchParams.set('parti', parti);
         const y = await fetch(u, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, cache: 'no-store' });
         const r = y.ok && !y.redirected ? await y.json().catch(() => null) : null;
-        if (!r || !r.ok) throw new Error('Listenin tamamı alınamadı. Sayfayı yenileyip yeniden deneyin.');
+        if (!r || !r.ok) throw new Error(r?.error || 'Listenin tamamı alınamadı. Sayfayı yenileyip yeniden deneyin.');
         const t = document.createElement('template'); t.innerHTML = '<table><tbody>' + r.html + '</tbody></table>';
         return Array.from(t.content.querySelectorAll('tr'));
     }
     function partiSatirlariIste(parti) {
         window.clearTimeout(partiZaman); const no = ++partiNo;
+        if (toplamTam !== parti) toplamTam = null;
         if (!kismi()) return;
         partiZaman = window.setTimeout(async () => {   // ok tuşuyla gezerken her satır için istek yapılmaz
-            try { const s = await tumSatirlar(parti); if (no === partiNo && toplamParti === parti) toplamYaz(s, parti); }
-            catch (_) { if (no === partiNo) uyar('Parti toplamı alınamadı; alttaki toplamlar yalnız bu sayfadaki fişlerindir.'); }
+            try { const s = await tumSatirlar(parti); if (no === partiNo && toplamParti === parti) { toplamYaz(s, parti); toplamTam = parti; } }
+            catch (_) { if (no === partiNo) { toplamKirli(); toplamTam = null; toplamYaz(Array.from(body.querySelectorAll('tr')), parti); uyar('Parti toplamı alınamadı; alttaki toplamlar yalnız bu sayfadaki fişlerindir.'); } }   // sonraki seçimde yeniden denenir
         }, 250);
     }
     function rowData(row) {
@@ -320,7 +321,8 @@
     }
     function satirKaldir(row) {
         const secili = row === seciliSatir();
-        const komsu = row.nextElementSibling || row.previousElementSibling;
+        const komsuBul = yon => { let r = row[yon]; while (r && r.hidden) r = r[yon]; return r; };   // Bul'un gizlediği satır seçilmez
+        const komsu = komsuBul('nextElementSibling') || komsuBul('previousElementSibling');
         row.remove(); sayacDegis(-1); toplamKirli();
         if (secili) { selectedCell = null; if (komsu) selectCell(ilkHucre(komsu)); else refreshTotals(); }
         else refreshTotals();
@@ -1060,7 +1062,7 @@
     const kucuk = v => String(v ?? '').trim().toLocaleLowerCase('tr-TR');
     // Kural sunucudakiyle AYNIDIR (config/palet_fisleri_core.php pf_bul_uyar): liste birden çok sayfaysa süzmeyi sunucu yapar.
     const SAYI_SUTUN = ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'];
-    const ayracsiz = v => v.replace(/\.(?=\d{3}(?!\d))/g, '').replace(/,0+$/, '');   // "1.050" → "1050", "25,00" → "25"
+    const ayracsiz = (v, esit) => { const s = v.replace(/\.(?=\d{3}(?!\d))/g, ''); return esit ? s.replace(/,0+$/, '') : s; };   // "1.050" → "1050"; tam eşitlikte "25,00" → "25"
     function filtreBak(mod, d, m) {
         switch (mod) {
             case 'basla': return d.startsWith(m);
@@ -1075,7 +1077,13 @@
     function filtreEslesir(deger, f, col) {
         const ters = f.mod.endsWith('_degil'), mod = ters ? f.mod.slice(0, -6) : f.mod;
         const d = kucuk(deger), m = kucuk(f.metin);
-        return (filtreBak(mod, d, m) || (SAYI_SUTUN.includes(col) && filtreBak(mod, ayracsiz(d), ayracsiz(m)))) !== ters;
+        return (filtreBak(mod, d, m) || (SAYI_SUTUN.includes(col) && filtreBak(mod, ayracsiz(d, mod === 'esit'), ayracsiz(m, mod === 'esit')))) !== ters;
+    }
+    // Sunucuda süzmek sayfayı yeniden açar: yarım kalan Ekle / Düzelt girişi kaybolmasın.
+    function girisAcik() {
+        if (!kismi() || !(dialog?.open || pfMinimized)) return false;
+        uyar('Liste birden çok sayfa; süzgeç sayfayı yeniler. Önce açık giriş penceresini kaydedin ya da kapatın.');
+        return true;
     }
     // Sunucuda süz: süzgeçler adrese yazılır, sayfa 1'den gelir. secim: açılınca seçilecek { id, col }.
     const SECIM_ANAHTAR = 'pf.secim';
@@ -1107,7 +1115,7 @@
                 const bos = f.mod === 'bos' || f.mod === 'dolu';
                 chip.textContent = `${sutunAdi(col)}: ${MOD_ADI[f.mod]}${bos ? '' : ' “' + f.metin + '”'} `;
                 const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.title = 'Filtreyi kaldır'; x.setAttribute('aria-label', `${sutunAdi(col)} filtresini kaldır`);
-                x.addEventListener('click', () => { filtreler.delete(col); if (kismi()) filtreAdreseGit({ col }); else filtreUygula(); });
+                x.addEventListener('click', () => { if (girisAcik()) return; filtreler.delete(col); if (kismi()) filtreAdreseGit({ col }); else filtreUygula(); });
                 chip.appendChild(x); filtreKutu.appendChild(chip);
             });
         }
@@ -1116,7 +1124,7 @@
     }
     let bulSutun = 'parti_no';
     function bulAc() {
-        if (!bulDialog || bulDialog.open) return;
+        if (!bulDialog || bulDialog.open || girisAcik()) return;
         bulSutun = selectedCell?.dataset.col || 'parti_no';
         const var_ = filtreler.get(bulSutun);
         document.getElementById('pfBulBaslik').textContent = sutunAdi(bulSutun);
@@ -1195,7 +1203,7 @@
         const hedef = Array.from(body.querySelectorAll('tr')).find(r => r.dataset.id === tr.dataset.id);
         ozetDialog.close();
         if (hedef) { hedef.hidden = false; selectCell(ilkHucre(hedef)); hedef.scrollIntoView({ block: 'center' }); return; }
-        if (!kismi()) return;
+        if (!kismi() || girisAcik()) return;
         const parti = ozetDialog.dataset.parti || '';   // palet başka sayfada: liste o partiyle süzülüp palet seçilir
         filtreler.clear(); filtreler.set('parti_no', parti ? { mod: 'esit', metin: parti } : { mod: 'bos', metin: '' });
         filtreAdreseGit({ id: tr.dataset.id, col: 'parti_no' });
@@ -1454,13 +1462,26 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
         if (!i.value || i.value < '2000-01-01') return;   // yıl daha yazılıyor (0002, 0020, 0202)
         filtreZaman = window.setTimeout(() => { if (filtre.reportValidity()) filtre.requestSubmit(); }, 700);   // elle yazarken her hane sayfayı yenilemesin
     }));
+    // İstenen palet süzülen listenin de başka sayfasındaysa o sayfa açılır; bulunamazsa BAŞKA satır seçilmez (Sil / Düzelt yanlış fişte çalışırdı).
+    async function secimSayfasi(istenen) {
+        try {
+            const sira = istenen.arandi || !kismi() ? -1 : (await tumSatirlar()).findIndex(r => r.dataset.id === istenen.id);
+            if (sira >= 0) {
+                sessionStorage.setItem(SECIM_ANAHTAR, JSON.stringify({ ...istenen, arandi: 1 }));
+                const u = new URL(location.href); u.hash = ''; u.searchParams.set('sayfa', String(Math.floor(sira / (window.PALET_FISLERI?.sayfaBoy || 250)) + 1));
+                location.assign(u); return;
+            }
+        } catch (_) { /* aşağıda söylenir */ }
+        if (!selectedCell) uyar('Palet listede bulunamadı; satırı elle seçin.');
+    }
     // Süzgeç adresteyse (?k[sütun]=…) göstergeleri çizilir; Bul / × / parti penceresinden gelindiyse aynı sütun (ya da palet) seçilir.
     Object.entries(window.PALET_FISLERI?.suz || {}).forEach(([col, f]) => filtreler.set(col, f));
     if (filtreler.size) filtreUygula(true);
     {
         let istenen = null;
         try { istenen = JSON.parse(sessionStorage.getItem(SECIM_ANAHTAR) || 'null'); sessionStorage.removeItem(SECIM_ANAHTAR); } catch (_) { /* özel pencere */ }
-        const satir = (istenen?.id && visibleRows().find(r => r.dataset.id === istenen.id)) || visibleRows()[0];
+        const satir = istenen?.id ? visibleRows().find(r => r.dataset.id === istenen.id) : visibleRows()[0];
+        if (!satir && istenen?.id) secimSayfasi(istenen);
         if (satir) {
             selectCell(gorHuc(satir).find(c => c.dataset.col === istenen?.col) || ilkHucre(satir));
             if (istenen) { selectedCell.scrollIntoView({ block: 'nearest', inline: 'nearest' }); wrap.focus({ preventScroll: true }); }
@@ -1496,7 +1517,7 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
         depo: page.dataset.canliDepo, durdu: uyar, aralik: suzSunucu ? 15000 : 0,   // süzgeçliyken sunucu bütün listeyi okur
         uygulandi: s => {
             const alt = document.getElementById('pfAlt'); if (alt && alt.innerHTML !== s.alt) alt.innerHTML = s.alt;
-            if (!s.eklenen && !s.silinen && !s.degisen.length) return;
+            if (!s.eklenen && !s.silinen && !s.degisen.length) { if (kismi()) { toplamKirli(); refreshTotals(); } return; }   // değişiklik öbür sayfada: parti toplamı yine de tazelenir
             toplamKirli();
             filtreUygula(true);
             // SEBO iptali onayladı: aynı paletin satırı kırmızı İptal satırıyla değişti; seçim onda kalır (ikinci Sil hemen basılabilir)

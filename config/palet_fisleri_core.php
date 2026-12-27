@@ -381,10 +381,10 @@ function pf_bul_coz(mixed $k): array
     return $o;
 }
 
-/** Sayı sütununda ayraçsız hâl: "1.050" → "1050", "25,00" → "25" (yazılan "1050" / "25" de bulsun). */
-function pf_bul_sayi(string $s): string
+/** Sayı sütununda ayraçsız hâl: "1.050" → "1050"; tam eşitlikte "25,00" → "25" (yazılan "1050" / "25" de bulsun). */
+function pf_bul_sayi(string $s, bool $esit): string
 {
-    return preg_replace(['/\.(?=\d{3}(?!\d))/', '/,0+$/'], '', $s) ?? $s;
+    return preg_replace($esit ? ['/\.(?=\d{3}(?!\d))/', '/,0+$/'] : '/\.(?=\d{3}(?!\d))/', '', $s) ?? $s;
 }
 
 /** Satır bütün süzgeçlere uyuyor mu? $hucre: sütun → görünen metin. @param array<string,array{mod:string,metin:string}> $suz */
@@ -399,7 +399,7 @@ function pf_bul_uyar(callable $hucre, array $suz): bool
         $ters = str_ends_with($f['mod'], '_degil');
         $mod = $ters ? substr($f['mod'], 0, -6) : $f['mod'];
         $d = tr_kucuk($hucre($kol)); $m = tr_kucuk($f['metin']);
-        $uyar = $bak($mod, $d, $m) || (in_array($kol, PF_BUL_SAYI, true) && $bak($mod, pf_bul_sayi($d), pf_bul_sayi($m)));
+        $uyar = $bak($mod, $d, $m) || (in_array($kol, PF_BUL_SAYI, true) && $bak($mod, pf_bul_sayi($d, $mod === 'esit'), pf_bul_sayi($m, $mod === 'esit')));
         if ($uyar === $ters) return false;
     }
     return true;
