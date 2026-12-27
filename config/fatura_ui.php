@@ -153,14 +153,16 @@ function fatura_filtre(string $sinif): array
     $cari = max(0, (int)($_GET['cari'] ?? 0));
     $cariAra = mb_substr(trim((string)($_GET['cari_ara'] ?? '')), 0, 200);
     return ['ara' => mb_substr(trim((string)($_GET['ara'] ?? '')), 0, 100), 'tur' => $tur, 'durum' => $durum, 'donem' => $donem, 'bas' => $bas, 'bit' => $bit,
-        'sd' => $sd, 'cari' => $cari, 'cari_ara' => $cariAra, 'belge' => $belge];
+        'sd' => $sd, 'cari' => $cari, 'cari_ara' => $cariAra, 'belge' => $belge,
+        'kol' => $sinif === 'alis' && function_exists('fal_kol_coz') ? fal_kol_coz($_GET['k'] ?? null) : []];   // v750: sütun süzgeçleri (Boşluk tuşu / Bul)
 }
 
 /** Süzgeç → GET sorgu dizisi (boşlar atılır). */
 function fatura_filtre_sorgu(array $F, array $ek = []): array
 {
     $q = ['ara' => $F['ara'], 'tur' => $F['tur'], 'durum' => $F['durum'] !== 'tumu' ? $F['durum'] : '', 'donem' => $F['donem'] !== 'tumu' ? $F['donem'] : '',
-        'bas' => $F['bas'], 'bit' => $F['bit'], 'sd' => $F['sd'], 'cari' => $F['cari'] > 0 ? (string)$F['cari'] : '', 'belge' => $F['belge'] ?? ''];
+        'bas' => $F['bas'], 'bit' => $F['bit'], 'sd' => $F['sd'], 'cari' => $F['cari'] > 0 ? (string)$F['cari'] : '', 'belge' => $F['belge'] ?? '',
+        'k' => !empty($F['kol']) ? array_map(static fn(array $x): string => $x['mod'] . ':' . $x['metin'], $F['kol']) : ''];
     foreach ($ek as $k => $v) $q[$k] = $v;
     return array_filter($q, static fn($x) => $x !== '' && $x !== null);
 }
@@ -168,7 +170,7 @@ function fatura_filtre_sorgu(array $F, array $ek = []): array
 /** fatura_listesi süzgeç dizisi. */
 function fatura_liste_suzgec(array $F): array
 {
-    return ['ara' => $F['ara'], 'tur' => $F['tur'], 'durum' => $F['durum'], 'donem' => $F['donem'], 'bas' => $F['bas'], 'bit' => $F['bit'], 'sd' => $F['sd'], 'cari_id' => $F['cari'], 'belge' => $F['belge'] ?? ''];
+    return ['ara' => $F['ara'], 'tur' => $F['tur'], 'durum' => $F['durum'], 'donem' => $F['donem'], 'bas' => $F['bas'], 'bit' => $F['bit'], 'sd' => $F['sd'], 'cari_id' => $F['cari'], 'belge' => $F['belge'] ?? '', 'kol' => $F['kol'] ?? []];
 }
 
 function fatura_liste_satiri(array $b, bool $secili, string $sayfa, ?array $sebo = null): string
@@ -432,7 +434,7 @@ function fatura_detay_html(array $b, array $kaynakBilgi = [], string $sebo = '',
     // Diğer bilgiler
     $dl = [];
     $ek = ['istisna_kod' => 'İstisna', 'odeme_sekli' => 'Ödeme şekli', 'teslim_sekli' => 'Teslim şekli', 'teslim_yeri' => 'Teslim yeri', 'beyanname_no' => 'Beyanname no', 'plaka' => 'Plaka', 'sofor_adi' => 'Şoför', 'sevk_adresi' => 'Sevk adresi'];
-    if ($ikiz !== null) unset($ek['istisna_kod'], $ek['odeme_sekli'], $ek['plaka'], $ek['sofor_adi']);   // pencere başlığında zaten var
+    if ($ikiz !== null) unset($ek['istisna_kod'], $ek['odeme_sekli'], $ek['plaka'], $ek['sofor_adi'], $ek['teslim_sekli'], $ek['teslim_yeri']);   // pencere başlığında zaten var
     foreach ($ek as $k => $ad) if (!empty($b[$k])) $dl[] = '<div><dt>' . h($ad) . '</dt><dd>' . h($k === 'istisna_kod' ? $b['istisna_kod'] . ' — ' . ($b['istisna_ad'] ?? '') : (string)$b[$k]) . '</dd></div>';
     foreach (['brut_kg' => 'Brüt kg', 'net_kg' => 'Net kg'] as $k => $ad) if ($b[$k] !== null && $b[$k] !== '') $dl[] = '<div><dt>' . $ad . '</dt><dd>' . h(stok_miktar_bicim(stok_milli($b[$k]), 'kg')) . '</dd></div>';
     if ($b['kap_adedi'] !== null && $b['kap_adedi'] !== '') $dl[] = '<div><dt>Kap adedi</dt><dd>' . (int)$b['kap_adedi'] . '</dd></div>';

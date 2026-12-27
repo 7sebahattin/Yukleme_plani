@@ -94,6 +94,16 @@ ok('cari süzgeci: bizim cari kartı → eşleme (cari 50); eşlenmemiş cari �
 ok('dönem: son 30 gün → 40 gün önceki (604) yok; özel aralık', $ref($li(['donem' => '30g'])) === [601, 602] && $ref($li(['donem' => 'ozel', 'bas' => $eski, 'bit' => $eski])) === [604]);
 ok('Belge No: tam eşleşir, tarihten bağımsız (4104, son 30 gün süzgecinde de)', $ref($li(['belge' => '4104', 'donem' => '30g'])) === [604] && $ref($li(['belge' => '410'])) === [] && $li(['belge' => '4104'])['toplam_satir'] === 1);
 ok('Belge No: yerel belge numarası da bulunur', array_column($li(['belge' => (string)$yerel['belge_no']])['satirlar'], 'id') === [(int)$yerel['id']]);
+/* Sütun süzgeci (palet fişindeki Bul): ?k[sütun]=mod:metin; biçimler ve Türkçe harf */
+$ks = static fn(array $k, array $f = []): array => $ref($li($f + ['kol' => fal_kol_coz($k)]));
+ok('sütun süzgeci: içinde geçen / başlayan / eşit / başlamayan / geçmeyen (Belge No)', $ks(['belge_no' => 'icinde:10']) === [601, 602, 604] && $ks(['belge_no' => 'basla:4101']) === [601] && $ks(['belge_no' => 'esit:410']) === []
+    && !in_array(601, $ks(['belge_no' => 'basla_degil:4101']), true) && !in_array(601, $ks(['belge_no' => 'icinde_degil:4101']), true), json_encode($ks(['belge_no' => 'icinde:10'])));
+ok('sütun süzgeci: büyük küçük harf ve sözcük sırası önemsiz (tedarikçi örnek → ÖRNEK TEDARİKÇİ); iki sütun birlikte daraltır', $ks(['cari_unvan' => 'akilli:tedarikçi örnek']) === [601, 602] && $ks(['cari_unvan' => 'akilli:tedarikçi', 'belge_no' => 'esit:4101']) === [601], json_encode($ks(['cari_unvan' => 'akilli:tedarikçi örnek'])));
+ok('sütun süzgeci: tutar yazıldığı gibi ya da noktasız (1.060,50 · 1060,50)', $ks(['fatura_toplami' => 'esit:1.060,50']) === [601] && $ks(['fatura_toplami' => 'esit:1060,50']) === [601]);
+ok('sütun süzgeci: boş / dolu olan birbirini tamamlar', count($ks(['vade' => 'bos:'])) + count($ks(['vade' => 'dolu:'])) === 3);
+ok('sütun süzgeci: tanınmayan sütun, biçim ve boş metin yok sayılır', fal_kol_coz(['olmayan' => 'icinde:1', 'belge_no' => 'xx:1', 'tarih' => 'icinde:', 'sube' => ['a']]) === [] && fal_kol_coz('x') === []);
+$sz = $li(['kol' => fal_kol_coz(['belge_no' => 'esit:4101'])]);
+ok('sütun süzgeci: toplam, tür sayısı ve satır sayısı süzülen listeye göre', $sz['toplam_satir'] === 1 && $sz['tur_say']['alis'] === 1 && $sz['tur_say']['alis_iade'] === 0 && $sz['toplamlar']['TRY']['alis']['fatura'] === 106050, json_encode([$sz['tur_say'], $sz['toplamlar']]));
 $s2 = fal_liste($db, $F0, 2, 3);
 ok('sayfalama: 3 satırlık 2. sayfada kalan 1; toplam satır ve toplamlar değişmez', count($s2['satirlar']) === 1 && $s2['sayfa_say'] === 2 && $s2['toplam_satir'] === 4 && $s2['toplamlar'] === $L['toplamlar']);
 ok('26 sütun; anahtarlar tekil', count(fal_kolonlar()) === 26);
@@ -122,19 +132,24 @@ ok('İade süzgecinde yalnız iade', $uyariYok($r) && str_contains($r['govde'], 
 $r = $istek(['admin' => true, 'get' => ['bas' => $eski, 'bit' => $eski]]);
 ok('Başlangıç / Bitiş Tarihi yazılınca dönem seçmeden süzer', $uyariYok($r) && str_contains($r['govde'], 'data-sebo-ref="604"') && !str_contains($r['govde'], 'data-sebo-ref="601"'));
 $r = $istek(['admin' => true, 'get' => ['belge' => '4102']]);
-ok('Belge No 4102 → tek satır; kutuda yazılı kalır, bağ süzgeci taşır', $uyariYok($r) && substr_count($r['govde'], '<tr data-al-satir') === 1 && (bool)preg_match('#name="belge"[^>]*value="4102"#', $r['govde']) && str_contains($r['govde'], 'belge=4102'));
+ok('Belge No 4102 → tek satır; süzgeç çipinde yazar (× ile kalkar), bağ süzgeci taşır', $uyariYok($r) && substr_count($r['govde'], '<tr data-al-satir') === 1 && (bool)preg_match('#pf-filtre-chip">Belge No: 4102 <a href="alis_faturalari\.php"#', $r['govde']) && str_contains($r['govde'], 'belge=4102'));
 
+$r = $istek(['admin' => true, 'get' => ['k' => ['cari_unvan' => 'icinde:<b>', 'belge_no' => 'icinde:41']]]);
+ok('?k[sütun]=mod:metin: çip kaçışlı yazılır, Bul penceresi süzgeci taşır, yazdır / Excel bağları süzgeçli', $uyariYok($r) && str_contains($r['govde'], '“&lt;b&gt;”') && !str_contains($r['govde'], '“<b>”') && str_contains($r['govde'], 'belge_no&quot;:&quot;icinde:41')
+    && (bool)preg_match('#href="fatura_cikti\.php\?[^"]*k%5Bbelge_no%5D=icinde%3A41[^"]*bicim=xlsx"#', $r['govde']) && $denge($bolge($r['govde'])) === [], $r['hata'] . implode(' | ', $denge($bolge($r['govde']))));
 $r = $istek(['admin' => true, 'get' => ['sebo' => '601']]);
 $h = $bolge($r['govde']);
 ok('pencere: açık gelir, başlık belge no, satır seçili, adres bağı listeye döner', $uyariYok($r) && str_contains($h, 'data-sayfa="detay"') && str_contains($h, 'id="ftDetay" data-sebo-ref="601"') && !preg_match('#id="ftAlPencere"[^>]* hidden#', $h)
     && (bool)preg_match('#<h2 class="ft-unvan"[^>]*>4101</h2>#', $h) && (bool)preg_match('#data-sebo-ref="601"[^>]*aria-selected="true"#', $h), substr($r['govde'], 0, 600) . $r['hata']);
-ok('pencere: üç kutu (cari · belge · irsaliye bilgileri)', substr_count($h, '<section class="ft-al-kutu"') === 3 && $cift($h, 'Kodu') === 'T050' && $cift($h, 'Cari Ünvanı') === 'ÖRNEK TEDARİKÇİ' && $cift($h, 'İrsaliye') === 'IRS-88'
-    && $cift($h, 'Şube') === 'MERKEZ ŞUBE' && $cift($h, 'Ref') === '601' && $cift($h, 'Vade') === date('d.m.Y'));
-ok('pencere satırları: İsk 1-2 ayrı, KDV, Brüt, Net, Tutar (KDV hariç) 760,00 / 290,00, üretici', str_contains($h, 'AYVA DÖKME') && str_contains($h, 'Üretici: ÖRNEK ÜRETİCİ') && (bool)preg_match('#ft-al-h-isk1 ft-sayi"[^>]*>2</td><td class="ft-al-h-isk2 ft-sayi"[^>]*>1,33<#', $h)
+ok('pencere: üç sütunlu kutulu form (cari · belge · diğer)', substr_count($h, '<section class="ft-al-sutun"') === 3 && $cift($h, 'Kodu') === 'T050' && $cift($h, 'Cari Ünvanı') === 'ÖRNEK TEDARİKÇİ' && str_starts_with((string)$cift($h, 'İrsaliye'), 'IRS-88')
+    && $cift($h, 'Şubesi') === 'MERKEZ ŞUBE' && $cift($h, 'Ref') === '601' && str_ends_with((string)$cift($h, 'Tarih / Vade'), date('d.m.Y')));
+ok('pencere satırları: İsk 1-2 ayrı, KDV, Brüt, Net, Tutar (KDV hariç) 760,00 / 290,00, üretici', str_contains($h, 'AYVA DÖKME') && str_contains($h, 'Üretici: ÖRNEK ÜRETİCİ') && (bool)preg_match('#ft-al-h-isk1 ft-sayi"[^>]*>2</td>.*?ft-al-h-isk2 ft-sayi"[^>]*>1,33<#', $h)
     && (bool)preg_match('#ft-al-h-tutar ft-sayi"[^>]*>760,00<#', $h) && (bool)preg_match('#ft-al-h-tutar ft-sayi"[^>]*>290,00<#', $h) && (bool)preg_match('#ft-al-h-net ft-sayi"[^>]*>767,60<#', $h));
 ok('pencere toplamları: Brüt 1.100 · İskonto 50 · Matrah 1.050 · KDV 10,50 · Fatura 1.060,50 · Ödenecek 1.060,50 · Belge Ödemesi 500', $cift($h, 'Brüt Toplam') === '1.100,00' && $cift($h, 'İskonto') === '50,00' && $cift($h, 'Matrah') === '1.050,00'
     && $cift($h, 'KDV') === '10,50' && $cift($h, 'Fatura Toplamı') === '1.060,50' && $cift($h, 'Ödenecek Toplam') === '1.060,50' && $cift($h, 'Belge Ödemesi') === '500,00');
-ok('pencere: KDV kırılımı (%1 → 10,50 · matrah 1.050,00), miktar toplamı birim bazında', (bool)preg_match('#data-kdv-grup="1"><dt>KDV %1</dt><dd>10,50 <small>matrah 1\.050,00#u', $h) && $cift($h, 'Miktar') === '100 KG · 100 ADET');
+ok('pencere: KDV kırılımı (%1 → 10,50 · matrah 1.050,00), miktar toplamı birim bazında', (bool)preg_match('#data-kdv-grup="1"><dt>KDV %1</dt><dd>10,50</dd><dd class="ft-al-matrah">matrah 1\.050,00<#u', $h) && $cift($h, 'Miktar') === '100 KG · 100 ADET');
+ok('pencere: okunmayan alan boş ve işaretli gelir, uydurma değer yazmaz (Plaka · Şoför · Künye)', substr_count($h, 'title="Bu bilgi henüz okunmuyor"') >= 8 && $cift($h, 'Plaka') === '' && $cift($h, 'Alış Künye') === '');
+ok('pencere: kalem satırı oranlarını taşır (alttaki "seçili satır" kutuları)', substr_count($h, '<tr data-al-kalem') === 2 && (bool)preg_match('#data-al-s-isk1>5<#', $h) && (bool)preg_match('#data-al-s-kdv-oran>1<#', $h));
 ok('pencerede "SEBO" yazısı yok; açıklama kaçışlı (XSS yok)', !preg_match('/SEBO/iu', $yazi($h)) && str_contains($h, 'ÖRNEK &lt;b&gt;NOT&lt;/b&gt;') && !str_contains($h, 'ÖRNEK <b>NOT'));
 $dt = substr($h, (int)strpos($h, 'id="ftDetay"')); $dt = substr($dt, 0, (int)strpos($dt, '<footer class="ft-al-durum">'));
 ok('ayna faturası: Yazdır var; düzenle / iptal / form yok', str_contains($dt, 'fatura_cikti.php?sebo=601') && !str_contains($dt, 'duzenle=') && !str_contains($dt, 'data-ft-modal') && !str_contains($dt, '<form'));
