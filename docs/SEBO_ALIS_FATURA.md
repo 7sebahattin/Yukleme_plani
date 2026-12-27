@@ -60,13 +60,24 @@ Kullanıcı kararları: ikiz uygulama (2026-12-21); "Ref" yazılır, ekranda SEB
 - **Pencere:** kutulu form, üç sütun (cari · belge · diğer), çizgili 18 sütunlu satır tablosu (ilk 12'si SEBO sırasında), altta Nakliye / Künyeler / Notlar sekmeleri, toplam kutuları + seçili satırın oranları + KDV dökümü, sağda belge toplamları, durum çubuğu. Beyaz kutu belgenin alanı, gri kutu karttan gelen, kesik çizgili kutu henüz okunmayan alan (uydurma değer yazılmaz). Alanlar SEBO penceresiyle 2026-12-27'de tek tek karşılaştırıldı: Kodu'nun yanındaki kutu carinin REF'idir (çıkarım: fatura REF'i değil), Şubesi carinin şubesidir (`CARI_SUBE_REF`, v751'den beri numarasıyla; belgenin şubesi durum çubuğunda), belgenin Ref'i durum çubuğundadır. Yerel belgede Kopyala / İade / İptal aynen durur; ayna faturasında F2 - Ekle ve Yazdır.
 - **Çıktı:** `fatura_cikti.php?sinif=alis&bicim=liste|xlsx|csv` (aynı sütunlar) ve `?sebo=REF` (tek fatura A4).
 - Telefon (<768): satırlar kart (Belge No, Tarih, Ünvanı, Fatura Toplamı; farklıysa Ödenecek), pencere tam ekran.
-- Salt okunur: cari alacağını ve stok girişini SEBO yazar. Yeni tablo YOK (göç gerekmez). Görmek için Alış Faturaları + SEBO Alış Faturaları izni; ayna belgeleri depoya göre süzülmediğinden depo kısıtlı kullanıcıya gösterilmez.
-- **Sonraki aşamalar (her biri ayrı "GO"):** plasiyer / cari şube / fiş adları (şimdilik "#numara"), kalan / diğer ödemeler, Ekle / Düzelt / Sil.
-- Test: `scripts/fatura_sebo_alis_smoke.php`, `scripts/fatura_alis_liste_smoke.js` (`FATURA_SHOT=<klasör>` ekran görüntüsü alır).
+- Ayna tabloları (`sebo_*`) hiç değişmez; cari alacağını ve stok girişini SEBO yazar. Görmek için Alış Faturaları + SEBO Alış Faturaları izni; ayna belgeleri depoya göre süzülmediğinden depo kısıtlı kullanıcıya gösterilmez.
+- **Sonraki aşamalar (her biri ayrı "GO"):** plasiyer / cari şube / fiş adları (şimdilik "#numara"), kalan / diğer ödemeler.
+- Test: `scripts/fatura_sebo_alis_smoke.php`, `scripts/fatura_alis_liste_smoke.js` (`FATURA_SHOT=<klasör>` ekran görüntüsü alır), `scripts/fatura_alis_kayit_smoke.php`, `scripts/fatura_alis_duzenle_smoke.js`.
+
+### Ekle · Düzelt · Sil (v752; kullanıcı 2026-12-27 "GO veriyorum": bir yeni tablo, kayıtlar bizde kalır, SEBO'ya gönderilmez)
+
+- **Tablo:** `fatura_alis_kayitlari` (migrate.php › SEBO Köprüsü kartı). Tablo yokken sayfa v751'deki gibi salt okunur çalışır.
+- **Pencere:** çift tık / Enter düzenlenebilir açar (`?duzenle=1&sebo=REF|id=N`), F2 boş form. Canlı toplam yalnız ön gösterimdir; kaydı sunucu tam sayıyla hesaplar. Enter sonraki kutu, oklar üst / alt satır, Ctrl+S kaydeder, kaydedilmemiş değişiklikte kapatırken sorar.
+- **SEBO'dan gelen fatura:** düzeltme `sebo_ref` ile bu tabloda durur; ayna satırı değişmez, liste / pencere / çıktı düzeltilmiş hali gösterir. Cari ve stok hareketi yazılmaz (onu SEBO yazar).
+- **Çakışma:** SEBO'da fatura sonradan değişirse (`ayna_ozet` farklı) SEBO'nunki görünür; bizim kayıt silinmez, pencerede "Düzeltmemi aç" ile yeniden açılıp kaydedilebilir.
+- **Bizim fatura:** `fatura_belgeler` üzerinden mevcut çekirdekle yazılır; düzeltme = eski sürüm iptal + yeni belge (satırlar yalnız eklenir), ek alanlar bu tabloda `belge_id` ile.
+- **Sil iki adımlı (SEBO gibi):** ilki iptal eder, ikincisi listeden kaldırır; satır tabloda `silindi` durur.
+- **Eşzamanlı kayıt:** formdaki damga eskiyse kayıt reddedilir; aynı istek iki kez gelirse tek kayıt olur.
+- **Uç:** yalnız `fatura_kaydet.php` (`alis_kaydet`, `alis_sil`). Çekirdek `config/fatura_alis_kayit.php` (`fak_*`), form `config/fatura_alis_form.php` (`faf_*`), ekran `assets/fatura-alis-duzenle.js`.
 
 ## 4. Yetki (varsayılan KAPALI, yönetici her zaman)
 
-`muhasebe.sebo_alis_faturalari.read` (Roller › SEBO › SEBO Alış Faturaları › Gör) — sayfa salt okunur olduğundan Ekle/Düzenle/Sil yok. Kapı `sebo_alis_can()` = `muhasebe_sayfa_can('sebo_alis_faturalari')`; menü, ana sayfa kartı ve sayfa aynı kapıyı kullanır. Eski izinlerden türetilmez, kurulum tohumunda yok.
+`muhasebe.sebo_alis_faturalari.read` (Roller › SEBO › SEBO Alış Faturaları › Gör) — ayna faturasını görmek için. Kapı `sebo_alis_can()` = `muhasebe_sayfa_can('sebo_alis_faturalari')`; menü, ana sayfa kartı ve sayfa aynı kapıyı kullanır. Eski izinlerden türetilmez, kurulum tohumunda yok.
 
 ## 5. Kurulum (sahip)
 

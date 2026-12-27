@@ -2,7 +2,8 @@
 // scripts/fatura_alis_liste_smoke.js — Alış Faturaları ikiz listesi + fatura penceresi TARAYICI testi (v750)
 //   node scripts/fatura_alis_liste_smoke.js   → çıkış 0 = geçti (Playwright yoksa ATLANIR)
 //   FATURA_SHOT=<klasör>                      → ekran görüntüleri (uydurma veri; repoya konmaz)
-// Gerçek alis_faturalari.php + assets/fatura-alis.js; veri scripts/fatura_ui_e2e_setup.php <db> ornek ayna (uydurma köprü aynası).
+// Gerçek alis_faturalari.php + assets/fatura-alis.js; veri scripts/fatura_ui_e2e_setup.php <db> ornek ayna salt (uydurma köprü aynası; düzeltme tablosu yok, pencere salt okunur).
+// Düzenlenebilir pencere: scripts/fatura_alis_duzenle_smoke.js (v752).
 //   1 PC 1366×768: tek ekran, yapışkan başlık, sütunlar, hücre seçimi, klavye, araç düğmeleri, kutulu fatura penceresi (çift tık aç / Geri / Esc / Kapat), adres, alt şerit, iptal penceresi üstte ·
 //   2 PC Bul penceresi (Boşluk tuşu, sütun + biçim, çip) · 3 koyu tema · 4 mobil 390: kart liste, tam ekran pencere, taşma yok, ≥44px, 16px.
 // =========================================================
@@ -35,7 +36,7 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
   let browser, srv;
   try {
     const db = path.join(TMP, 'alis.sqlite');
-    const cikti = execFileSync('php', [path.join(__dirname, 'fatura_ui_e2e_setup.php'), db, 'ornek', 'ayna'], { cwd: ROOT, stdio: 'pipe' }).toString().trim().split('\n');
+    const cikti = execFileSync('php', [path.join(__dirname, 'fatura_ui_e2e_setup.php'), db, 'ornek', 'ayna', 'salt'], { cwd: ROOT, stdio: 'pipe' }).toString().trim().split('\n');
     const ornek = JSON.parse(cikti[cikti.length - 1]);
     srv = await baslat({ db, sid: 'faturaAlisE2E' });
     try { browser = await pw.chromium.launch(); }

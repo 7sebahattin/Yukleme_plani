@@ -428,6 +428,8 @@ function fatura_detay_html(array $b, array $kaynakBilgi = [], string $sebo = '',
     $iptBtn = $iptal || !fatura_can('delete')
         ? '<button type="button" class="btn ft-tehlike" disabled title="' . ($iptal ? 'Belge zaten iptal edildi' : 'Yetkiniz yok') . '">İptal et</button>'
         : '<button type="button" class="btn ft-tehlike" data-ft-modal="iptal" data-id="' . $id . '" data-belge-no="' . h((string)$b['belge_no']) . '" data-tur="' . h($tur) . '" data-geri="' . h($sayfa . '?id=' . $id) . '">İptal et</button>';
+    if ($ikiz !== null && ($ikiz['duzelt'] ?? '') !== '') array_unshift($ikincil, $ikiz['duzelt']);   // v752: Alış Faturaları penceresi
+    if ($ikiz !== null && $iptal && ($ikiz['kaldir'] ?? '') !== '') $iptBtn = $ikiz['kaldir'];
     $islem = '<div class="ft-islemler" role="toolbar" aria-label="Belge işlemleri">' . $birincil . '<span class="ft-islem-ikincil">' . implode('', $ikincil) . '</span>'
         . '<details class="ft-diger-menu"><summary class="btn">&#8943; Diğer</summary><div class="ft-diger-ic">' . implode('', $ikincil) . $iptBtn . '</div></details>'
         . '<span class="ft-islem-tehlike">' . $iptBtn . '</span></div>';
@@ -877,7 +879,13 @@ function fatura_parca(PDO $pdo, string $sinif): bool
         echo fsi_detay_html($pdo, (int)$_GET['sebo'], fatura_filtre_sorgu(fatura_filtre($sinif)));
         return true;
     }
-    $ikiz = $sinif === 'alis' && function_exists('fal_liste_html');   // v750: Alış Faturaları'nın ikiz liste + pencere görünümü (config/fatura_alis_liste.php)
+    $ikiz = $sinif === 'alis' && function_exists('fal_liste_html');
+    if ($ikiz && $parca === 'dz_listeler') { echo faf_listeler_html($pdo); return true; }   // v752: düzenleme penceresinin seçim listeleri
+    if ($ikiz && $parca === 'detay' && ($_GET['duzenle'] ?? '') !== '') {   // v752: düzenlenebilir pencere; açılamıyorsa aşağıda okuma penceresi çizilir
+        $d = faf_html($pdo, (int)($_GET['sebo'] ?? 0) > 0 ? ['sebo' => (int)$_GET['sebo']] : ((int)($_GET['id'] ?? 0) > 0 ? ['id' => (int)$_GET['id']] : []), fatura_filtre_sorgu(fatura_filtre($sinif)));
+        if ($d !== null) { echo $d; return true; }
+    }
+    // v750: Alış Faturaları'nın ikiz liste + pencere görünümü (config/fatura_alis_liste.php)
     if ($parca === 'detay' && $ikiz && (int)($_GET['sebo'] ?? 0) > 0) {   // köprü aynasındaki fatura
         if (!fsa_kullanilir($pdo)) { http_response_code(404); echo '<div class="flash flash-error" role="alert">Belge bulunamadı.</div>'; return true; }
         echo fal_detay_ayna($pdo, (int)$_GET['sebo'], fatura_filtre_sorgu(fatura_filtre($sinif)));
@@ -970,7 +978,11 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
         elseif ($b === null) $not = 'Belge bulunamadı.';
     }
     $seboAcik = false;
-    if ($b !== null) {
+    $dz = $ikiz && ($_GET['duzenle'] ?? '') !== '' && $not === '' ? faf_html($pdo, $b !== null ? ['id' => (int)$b['id']] : ($seboRef > 0 ? ['sebo' => $seboRef] : []), fatura_filtre_sorgu($F)) : null;   // v752: düzenlenebilir pencere
+    if ($dz !== null) {
+        $sag = $dz;
+        $seboAcik = $b === null && $seboRef > 0;
+    } elseif ($b !== null) {
         $sag = $ikiz ? fal_detay_yerel($pdo, $b) : fatura_detay_html($b, fatura_kaynak_satir_bilgileri($pdo, array_filter(array_column($b['satirlar'], 'kaynak_satir_id'))), function_exists('sebo_sg_durum_html') ? sebo_sg_durum_html($pdo, $b) : '');
     } elseif ($seboRef > 0 && $seboDetay !== null && $id === 0 && !$yeni && $kopyaId === 0) {
         $sag = $seboDetay($pdo, $seboRef, fatura_filtre_sorgu($F));
@@ -1039,7 +1051,7 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
         return '<div class="fatura ft--tek-ekran" id="fatura" data-sayfa="' . ($form ? 'form' : ($b !== null || $seboAcik ? 'detay' : 'liste')) . '" data-sinif="alis" data-tur="' . h($tur) . '">'
             . ($not !== '' ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '')
             . ($form ? '<div class="ft-ana ft-ana--detay ft-ana--form ft-ana--tam">' . $sag . '</div>' : fal_liste_html($pdo, $F, $cariler, $b !== null ? ['id' => (int)$b['id']] : ($seboAcik ? ['sebo' => $seboRef] : [])))
-            . $cdl . ($form ? '' : fal_pencere_html($b !== null || $seboAcik ? $sag : '', $F))
+            . $cdl . ($form ? '' : fal_pencere_html($b !== null || $seboAcik || $dz !== null ? $sag : '', $F))
             . (fatura_can('delete') ? fatura_modal_iptal($sayfa, $b) : '')
             . ($form ? fatura_modal_kaynak($sayfa) . fatura_modal_satir() : '') . '</div>';
     }

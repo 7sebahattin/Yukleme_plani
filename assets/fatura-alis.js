@@ -3,6 +3,7 @@
    Palet fişi gibi (kullanıcı 27.12.2026): tek tık hücreyi seçer, çift tık / Enter / F4 faturayı açar; oklar hücre gezdirir, Boşluk (ya da Bul) seçili sütunda arama penceresini açar, F2 yeni fatura.
    Telefonda (768 altı) dokununca fatura açılır. Pencere ?parca=detay ile dolar; adres çubuğu ?id= / ?sebo= olur, Geri tuşu pencereyi kapatır.
    Script çalışmazsa satırdaki Belge No bağı aynı pencereyi sunucuda açık çizer, kapatma düğmesi de gerçek bağdır.
+   v752: düzeltilebilir satır masaüstünde doğrudan düzenlenebilir açılır (?duzenle=1; assets/fatura-alis-duzenle.js).
    Hiçbir yazma yapmaz; içerik yalnız kendi sayfamızın kısmi yanıtından gelir (DOMParser ile çözülür).
    ========================================================= */
 (function () {
@@ -10,7 +11,7 @@
     var KOK = document.getElementById('fatura'), P = document.getElementById('ftAlPencere'), T = document.getElementById('ftAlListe');
     if (!KOK || !P || !T) return;
     var govde = P.querySelector('[data-al-govde]'), kutu = P.querySelector('.ft-al-pencere'), listeUrl = P.querySelector('.pm-close').getAttribute('href');
-    var acan = null, istek = 0, kaydir = T.closest('.ft-al-kaydir'), genis = matchMedia('(min-width: 768px)'), KOL = 'cari_unvan', ANAHTAR = 'ftAlKol';
+    var acan = null, istek = 0, kaydir = T.closest('.ft-al-kaydir'), genis = matchMedia('(min-width: 768px)'), KOL = 'cari_unvan', ANAHTAR = 'ftAlKol', atla = false;
 
     function satirlar() { return Array.prototype.slice.call(T.querySelectorAll('tbody tr[data-al-satir]')); }
     function secili() { return T.querySelector('tr[aria-selected="true"]'); }
@@ -105,7 +106,7 @@
         P.hidden = false; document.body.classList.add('ft-al-kilit'); KOK.setAttribute('data-sayfa', 'detay');
     }
     function gizle() {
-        istek++;
+        istek++; govde.textContent = '';
         P.hidden = true; document.body.classList.remove('ft-al-kilit'); KOK.setAttribute('data-sayfa', 'liste');
         var a = acan; acan = null;
         if (genis.matches) odakla(); else if (a && document.contains(a)) a.focus({ preventScroll: true });
@@ -129,9 +130,21 @@
     function ac(tr) {
         sec(tr, true);
         acan = tr.querySelector('a[href]');
-        yukle(tr.getAttribute('data-url'), true);
+        var u = tr.getAttribute('data-url');
+        yukle(tr.hasAttribute('data-dz') && genis.matches ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'duzenle=1' : u, true);   // v752: masaüstünde çift tık doğrudan düzenlenebilir açar
+    }
+    /* v752: düzenleme penceresinde kaydedilmemiş değişiklik varsa sorar (assets/fatura-alis-duzenle.js). */
+    function birak() { return !window.ftAl.birakilsinMi || window.ftAl.birakilsinMi(); }
+    /* Açık pencerede başka görünüme geçer (Düzelt / F2); geri tuşu listeye döner. */
+    function degistir(url) {
+        if (!birak()) return;
+        if (!acikMi()) { yukle(url, true); return; }
+        govde.textContent = '';
+        if (history.state && history.state.ftAl) { history.replaceState({ ftAl: 1 }, '', url); yukle(url, false); } else yukle(url, true);
     }
     function kapat() {
+        if (!birak()) return;
+        govde.textContent = '';   // soruldu: geri dönüşte yeniden sorulmaz
         if (history.state && history.state.ftAl) { history.back(); return; }
         history.replaceState(null, '', listeUrl); gizle();
     }
@@ -164,12 +177,14 @@
         e.preventDefault(); kapat();
     });
     window.addEventListener('popstate', function () {
+        if (atla) { atla = false; return; }
+        if (acikMi() && !birak()) { atla = true; history.forward(); return; }   // Geri tuşu: değişiklik bırakılmadı, pencere yerinde kalır
         var tr = adresSatiri(), q = new URLSearchParams(location.search);
-        if (q.get('id') || q.get('sebo')) { if (tr) sec(tr, true); yukle(location.href, false); } else if (acikMi()) gizle(); else location.reload();
+        if (q.get('id') || q.get('sebo') || q.get('duzenle')) { if (tr) sec(tr, true); yukle(location.href, false); } else if (acikMi()) gizle(); else location.reload();
     });
     document.addEventListener('keydown', function (e) {
         if (e.defaultPrevented || baskaModal() || document.querySelector('dialog[open]')) return;
-        if (e.key === 'F2' && !e.repeat) { var y = document.querySelector('[data-yeni-belge]'); if (y) { e.preventDefault(); location.assign(y.href); } return; }
+        if (e.key === 'F2' && !e.repeat) { var y = document.querySelector('[data-yeni-belge]'); if (y) { e.preventDefault(); if (y.href.indexOf('duzenle=yeni') > 0) degistir(y.getAttribute('href')); else if (birak()) location.assign(y.href); } return; }
         if (acikMi()) {
             if (e.key === 'Escape') { e.preventDefault(); kapat(); return; }
             if (e.key !== 'Tab') return;
@@ -199,6 +214,14 @@
         if (e.key === 'ArrowRight') n = Math.min(c.length - 1, i2 + 1); else if (e.key === 'ArrowLeft') n = Math.max(0, i2 - 1); else if (e.key === 'Home') n = 0; else if (e.key === 'End') n = c.length - 1;
         if (n >= 0) { e.preventDefault(); sec(tr, true, c[n].getAttribute('data-col')); odakla(); }
     }, true);   // yakalama: üstteki iptal penceresi Esc ile kapanırken bu pencere de kapanmasın (fatura.js'ten ÖNCE bakılır)
+
+    window.ftAl = { kapat: kapat, degistir: degistir, sec: sec, kalemSec: kalemSec, listeUrl: listeUrl };
+    /* Üst çubuktaki F2 - Ekle ve boş listedeki düğme aynı pencerede açılır. */
+    document.addEventListener('click', function (e) {
+        var a = e.target.closest ? e.target.closest('a[data-yeni-belge], a[href*="duzenle=yeni"]') : null;
+        if (!a || P.contains(a) || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || a.getAttribute('href').indexOf('duzenle=yeni') < 0) return;
+        e.preventDefault(); degistir(a.getAttribute('href'));
+    });
 
     /* Açılışta ilk satırın (varsa adresteki faturanın) hücresi seçili gelir; sütun bu oturumda en son seçilendir. */
     try { KOL = sessionStorage.getItem(ANAHTAR) || KOL; } catch (x) { /* özel pencere */ }

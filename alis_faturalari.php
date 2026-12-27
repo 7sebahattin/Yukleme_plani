@@ -3,7 +3,7 @@
 // alis_faturalari.php — Alış Faturaları (Fatura modülü).
 //   Alış faturaları (Normal · Müstahsil makbuzu · Alış İadesi). Kayıtta cari alacak dekontu (iadede borç) ve stok girişi (varsayılan açık) yazılır.
 //   v750: ikiz görünüm (config/fatura_alis_liste.php): tam genişlik 26 sütunlu tek liste (GET süzgeç: ?bas= &bit= &belge= &ara= &tur= &durum=tumu|gecerli|iptal &cari= &k[sütun]=mod:metin &s=sayfa;
-//   eski ?donem= bağları da çalışır), fatura pencerede açılır: ?id=N bizim belge · ?sebo=REF köprü aynasındaki fatura · ?yeni=1[&tur=] form · ?kopya=ID · ?yeni=1&tur=X&kaynak=ID[,ID] dönüşüm formu ·
+//   eski ?donem= bağları da çalışır), fatura pencerede açılır: ?id=N bizim belge · ?sebo=REF köprü aynasındaki fatura · ?yeni=1[&tur=] form · ?kopya=ID · ?duzenle=yeni | ?duzenle=1&id=N | ?duzenle=1&sebo=REF düzenlenebilir pencere (v752) · ?yeni=1&tur=X&kaynak=ID[,ID] dönüşüm formu ·
 //   ?parca=detay|cari_ozet|kaynaklar|kaynak_satirlari kısmi yanıt (header/footer YOK).
 // YALNIZ GET; yazma fatura_kaydet.php'de. Kapı: muhasebe_sayfa_can (Roller; varsayılan kapalı, yönetici her zaman) → fatura_kapi('read'); tablo yoksa şema uyarı kartı.
 // Ortak gövde config/fatura_ui.php fatura_sayfa_govde(); kurallar config/fatura_core.php.
@@ -31,6 +31,8 @@ echo '<link rel="stylesheet" href="assets/palet-fisleri.css?v=' . (int)@filemtim
 echo '<link rel="stylesheet" href="assets/fatura-alis.css?v=' . (int)@filemtime(__DIR__ . '/assets/fatura-alis.css') . '">' . "\n";
 render_flash();
 echo fatura_sayfa_govde($pdo, 'alis');
+echo '<input type="hidden" id="ftDzAnahtar" value="' . h(csrf_token()) . '">';
 fatura_scripts();
 echo '<script src="assets/fatura-alis.js?v=' . (int)@filemtime(__DIR__ . '/assets/fatura-alis.js') . '"></script>' . "\n";
+echo '<script src="assets/fatura-alis-duzenle.js?v=' . (int)@filemtime(__DIR__ . '/assets/fatura-alis-duzenle.js') . '"></script>' . "\n";
 render_footer();

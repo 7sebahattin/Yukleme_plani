@@ -83,9 +83,9 @@ foreach (['fatura_kaydet(', 'fatura_iptal(', 'fatura_siparis_kapat(', 'fatura_ta
 ok('csrf_check, ilk fatura_ yazma çağrısından ÖNCE', $pCsrf > 0 && $pCsrf < $ilkYaz);
 preg_match_all("/case '([a-z_]+)':(.*?)(?=case '|default:)/s", $k, $cm, PREG_SET_ORDER);
 $isl = array_map(fn($m) => $m[1], $cm);
-ok('işlem dalları (6, bu sırayla): belge_kaydet · belge_iptal · siparis_kapat · tanim_kaydet · tanim_durum · tanim_sil', $isl === ['belge_kaydet', 'belge_iptal', 'siparis_kapat', 'tanim_kaydet', 'tanim_durum', 'tanim_sil'], json_encode($isl));
-$yetki = ['belge_kaydet' => "'create'", 'belge_iptal' => "'delete'", 'siparis_kapat' => "'edit'", 'tanim_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'tanim_durum' => "'edit'", 'tanim_sil' => "'delete'"];  // v550: tam argüman metni (edit/create/delete)
-$cagri = ['belge_kaydet' => 'fatura_kaydet(', 'belge_iptal' => 'fatura_iptal(', 'siparis_kapat' => 'fatura_siparis_kapat(', 'tanim_kaydet' => 'fatura_tanim_kaydet(', 'tanim_durum' => 'fatura_tanim_durum(', 'tanim_sil' => 'fatura_tanim_sil('];
+ok('işlem dalları (8, bu sırayla): belge_kaydet · belge_iptal · alis_kaydet · alis_sil · siparis_kapat · tanim_kaydet · tanim_durum · tanim_sil', $isl === ['belge_kaydet', 'belge_iptal', 'alis_kaydet', 'alis_sil', 'siparis_kapat', 'tanim_kaydet', 'tanim_durum', 'tanim_sil'], json_encode($isl));
+$yetki = ['belge_kaydet' => "'create'", 'belge_iptal' => "'delete'", 'alis_kaydet' => "\$id > 0 || (int)(\$P['sebo'] ?? 0) > 0 ? 'edit' : 'create'", 'alis_sil' => "'delete'", 'siparis_kapat' => "'edit'", 'tanim_kaydet' => "\$id > 0 ? 'edit' : 'create'", 'tanim_durum' => "'edit'", 'tanim_sil' => "'delete'"];  // v550: tam argüman metni (edit/create/delete)
+$cagri = ['belge_kaydet' => 'fatura_kaydet(', 'belge_iptal' => 'fatura_iptal(', 'alis_kaydet' => 'fak_belge_kaydet(', 'alis_sil' => 'fak_belge_silme(', 'siparis_kapat' => 'fatura_siparis_kapat(', 'tanim_kaydet' => 'fatura_tanim_kaydet(', 'tanim_durum' => 'fatura_tanim_durum(', 'tanim_sil' => 'fatura_tanim_sil('];
 foreach ($cm as $m) {
     $y = $yetki[$m[1]] ?? '?';
     ok("dal $m[1]: fatura_kapi($y) İLK ifade; tek fatura_kapi; yalnız fatura_ fonksiyonu (cari_/stok_ çağrısı YOK); fatura_cevap", (bool)preg_match("/^\\s*fatura_kapi\\(" . preg_quote($y, '/') . "\\);/", $m[2]) && substr_count($m[2], 'fatura_kapi(') === 1
