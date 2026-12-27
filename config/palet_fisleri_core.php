@@ -358,3 +358,49 @@ function palet_fisleri_satir_adlari(PDO $pdo, array $rows): array
     unset($r);
     return $rows;
 }
+
+// ── Bul (sütun süzgeci): ?k[sütun]=mod:metin. Liste birden çok sayfaysa süzme sunucuda yapılır ve bütün sayfaları kapsar;
+//    tek sayfada tarayıcı süzer (assets/palet-fisleri.js filtreEslesir). İki eşleştirici AYNI kuralı uygular. ──
+const PF_BUL_MOD = ['basla', 'icinde', 'esit', 'basla_degil', 'icinde_degil', 'akilli', 'bos', 'dolu', 'esit_degil'];
+const PF_BUL_KOLON = ['belge_no', 'sebo_ref', 'tarih', 'parti_no', 'palet_adi', 'plt_dara', 'firma', 'urun', 'kasa_adi', 'amb_dara', 'kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg',
+    'mustahsil_ad', 'aciklama1', 'aciklama2', 'islem', 'islem_zaman', 'kullanici', 'sube', 'trn_sube', 'yukleme_ref'];
+const PF_BUL_SAYI = ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'];
+
+/** @return array<string,array{mod:string,metin:string}> doğrulanmış süzgeçler */
+function pf_bul_coz(mixed $k): array
+{
+    $o = [];
+    foreach (is_array($k) ? $k : [] as $kol => $v) {
+        if (!is_string($v) || !in_array($kol, PF_BUL_KOLON, true) || !str_contains($v, ':')) continue;
+        [$mod, $metin] = explode(':', $v, 2);
+        $metin = mb_substr(trim($metin), 0, 100);
+        if (!in_array($mod, PF_BUL_MOD, true)) continue;
+        if ($mod === 'bos' || $mod === 'dolu') $metin = ''; elseif ($metin === '') continue;
+        $o[$kol] = ['mod' => $mod, 'metin' => $metin];
+    }
+    return $o;
+}
+
+/** Sayı sütununda ayraçsız hâl: "1.050" → "1050", "25,00" → "25" (yazılan "1050" / "25" de bulsun). */
+function pf_bul_sayi(string $s): string
+{
+    return preg_replace(['/\.(?=\d{3}(?!\d))/', '/,0+$/'], '', $s) ?? $s;
+}
+
+/** Satır bütün süzgeçlere uyuyor mu? $hucre: sütun → görünen metin. @param array<string,array{mod:string,metin:string}> $suz */
+function pf_bul_uyar(callable $hucre, array $suz): bool
+{
+    $bak = static fn(string $mod, string $d, string $m): bool => match ($mod) {
+        'basla' => str_starts_with($d, $m), 'icinde' => str_contains($d, $m), 'esit' => $d === $m,
+        'akilli' => array_filter(preg_split('/\s+/u', $m) ?: [], static fn(string $w): bool => $w !== '' && !str_contains($d, $w)) === [],
+        'bos' => $d === '', 'dolu' => $d !== '', default => true,
+    };
+    foreach ($suz as $kol => $f) {
+        $ters = str_ends_with($f['mod'], '_degil');
+        $mod = $ters ? substr($f['mod'], 0, -6) : $f['mod'];
+        $d = tr_kucuk($hucre($kol)); $m = tr_kucuk($f['metin']);
+        $uyar = $bak($mod, $d, $m) || (in_array($kol, PF_BUL_SAYI, true) && $bak($mod, pf_bul_sayi($d), pf_bul_sayi($m)));
+        if ($uyar === $ters) return false;
+    }
+    return true;
+}

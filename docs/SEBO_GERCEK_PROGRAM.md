@@ -60,7 +60,7 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - Kod: `config/sebo_palet_duzelt_core.php` (fark) · `config/sebo_palet_duzelt_kuyruk.php` (kuyruk, kapı) · `SeboPaletDuzeltYazici` (köprü).
   Test: `sebo_palet_duzelt_smoke` · `sebo_palet_duzelt_e2e_smoke` · gerçek kopyada `sebo_gonderim_kopya_testi` 9. bölüm.
 
-## Palet Fişleri'nde iki adımlı Sil (v755, ajan 1.33.0)
+## Palet Fişleri'nde iki adımlı Sil (v755, ajan 1.33.0; v758)
 
 SEBO'daki gibi: 1. Sil = İptal, 2. Sil = silme.
 - **1. Sil** (onay penceresiyle): SEBO'ya bağlı fiş SEBO'da iptal edilir. Satır listeden KALKMAZ; kırmızı kalır ("SEBO'da iptal ediliyor"),
@@ -72,10 +72,15 @@ SEBO'daki gibi: 1. Sil = İptal, 2. Sil = silme.
 - Beklerken satır kırmızı "İptal · SEBO'dan siliniyor" olur, yeniden basmak iş açmaz. SEBO reddederse (ör. bu arada araca yüklendi) sebep ekranın
   üstündeki SEBO uyarılarında görünür ve satır yine kırmızı İptal satırı olur.
 - 2. Sil köprü 1.33.0 ister: eski köprüde açık mesajla durur; eski köprü silme işini almaz. Şema değişikliği yoktur (migrate gerekmez).
+  Neden Sil penceresinin içinde yazar (`data-sil-engel`) ve sunucu reddederse pencere açık kalır. İş kuyruğa girmez: köprü güncellenince
+  Sil'e yeniden basılır.
+- SEBO iptali onaylayınca seçim kırmızı İptal satırında kalır. F3 / Delete / F4 / Ctrl+Shift+D tablo odakta olmasa da çalışır.
+- Liste 250'şer sayfalanır; Bul, alt toplamlar, parti penceresi ve Yazdır bütün sayfaları kapsar: Bul adresteki `k[sütun]=mod:metin` ile
+  sunucuda süzülür (`pf_bul_uyar`; kural `filtreEslesir` ile aynı olmalı), ötekiler `?tum=1` (`&parti=`) ister. Tek sayfada istek yapılmaz.
 - SEBO'ya bağlı olmayan (henüz yazılmamış) fişte eski davranış: ilk basış kırmızı işaret (yalnız ekranda), ikinci basış Sil · Geri Al · İptal penceresi.
   Düzeltme yazma anahtarı kapalıyken SEBO'ya bağlı fiş de eskisi gibi yalnız bizde silinir.
 - Yükleme Planı'ndaki "Palet Fişinden Yükle" iptal edilen fişleri gizlemeye devam eder (`sebo_pdz_gizli_kayitlar`).
-- Test: `scripts/sebo_palet_sil_smoke.php` (gerçek sayfa + köprü uçları + gerçek yazıcı, sahte SEBO) · gerçek Firebird: `sebo_palet_duzelt_e2e_smoke.php` § 8.
+- Test: `scripts/sebo_palet_sil_smoke.php` (gerçek sayfa + köprü uçları + gerçek yazıcı, sahte SEBO) · tarayıcı: `palet_fisleri_sil_smoke.js` · gerçek Firebird: `sebo_palet_duzelt_e2e_smoke.php` § 8.
 
 ## Palet Fişleri'nden SEBO'ya yeni fiş (v706, ajan 1.16.0+; düzeltme için 1.17.0)
 

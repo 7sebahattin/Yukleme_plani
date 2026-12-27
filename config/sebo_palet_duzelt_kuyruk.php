@@ -118,11 +118,17 @@ function sebo_pdz_sil_hedef(PDO $pdo, int $rid, int $uid): ?int
     if (!sebo_pdz_can()) throw new InvalidArgumentException("Bu fiş SEBO'ya bağlı; SEBO kaydını silme yetkiniz yok.");
     if (sebo_pe_kayit_kilitli($pdo, $rid)) throw new InvalidArgumentException('Bu fiş elle kilitlenmiş (yüklendi). Önce kilidini açın; kilitliyken SEBO ile eşitlenemez.');
     sebo_pd_kullanici($pdo, $uid);
-    $s = trim((string)$pdo->query('SELECT ajan_surum FROM sebo_kopru WHERE id = 1')->fetchColumn());
-    if ($s === '' || version_compare($s, SEBO_PDZ_SIL_AJAN, '<')) {
-        throw new InvalidArgumentException('Kalıcı silme için köprü programı ' . SEBO_PDZ_SIL_AJAN . ' ya da yenisi gerekli (şu an ' . ($s !== '' ? $s : 'bilinmiyor') . '). Yönetici SEBO Eşleme › Köprü sekmesinden yeni paketi kurmalı.');
-    }
+    $engel = sebo_pdz_sil_ajan_engel($pdo);
+    if ($engel !== null) throw new InvalidArgumentException($engel);
     return $ref;
+}
+
+/** Köprü programı ikinci Sil için eski mi? Eskiyse kullanıcıya gösterilecek neden (Sil penceresi de bunu açılırken yazar). */
+function sebo_pdz_sil_ajan_engel(PDO $pdo): ?string
+{
+    $s = trim((string)$pdo->query('SELECT ajan_surum FROM sebo_kopru WHERE id = 1')->fetchColumn());
+    if ($s !== '' && version_compare($s, SEBO_PDZ_SIL_AJAN, '>=')) return null;
+    return 'Kalıcı silme için köprü programı ' . SEBO_PDZ_SIL_AJAN . ' ya da yenisi gerekli (şu an ' . ($s !== '' ? $s : 'bilinmiyor') . '). Yönetici SEBO Eşleme › Köprü sekmesinden yeni paketi kurmalı.';
 }
 
 /**

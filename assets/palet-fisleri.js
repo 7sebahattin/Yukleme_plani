@@ -67,7 +67,8 @@
         target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     function getValue(cell) { return cell?.dataset.value ?? ''; }
-    function setStatus(message) { if (status) status.textContent = message; }
+    function setStatus(message, hata) { if (!status) return; status.textContent = message; status.classList.toggle('pf-status-uyari', hata === true); }
+    const uyar = message => setStatus(message, true);   // iş YAPILMADI: neden gözden kaçmasın
     function formatNumber(value, decimals) { return Number(value || 0).toLocaleString('tr-TR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }); }
     function parseDecimal(value) {
         let s = String(value ?? '').replace(/[\s\u00a0]/g, '');
@@ -85,12 +86,17 @@
     function refreshTotals() {
         const set = (key, text) => { const el = document.querySelector(`[data-sum="${key}"]`); if (el) el.textContent = text; };
         const cell = selectedCell;
-        if (!cell) { toplamParti = null; set('parti', '—'); ['palet', 'adet', 'brut', 'dara', 'net'].forEach(k => set(k, '0')); set('ort', '0'); return; }
+        if (!cell) { toplamParti = null; partiNo++; set('parti', '—'); ['palet', 'adet', 'brut', 'dara', 'net'].forEach(k => set(k, '0')); set('ort', '0'); return; }
         const parti = cell.parentElement.querySelector('[data-col="parti_no"]')?.dataset.value ?? '';
         if (toplamParti === parti) return;
         toplamParti = parti;
+        toplamYaz(Array.from(body.querySelectorAll('tr')), parti);
+        partiSatirlariIste(parti);
+    }
+    function toplamYaz(satirlar, parti) {
+        const set = (key, text) => { const el = document.querySelector(`[data-sum="${key}"]`); if (el) el.textContent = text; };
         let palet = 0, adet = 0, brut = 0, dara = 0, net = 0;
-        body.querySelectorAll('tr').forEach(row => {
+        satirlar.forEach(row => {
             if ((row.querySelector('[data-col="parti_no"]')?.dataset.value ?? '') !== parti) return;
             if (row.dataset.silme) return;   // v755: iptal edilen / edilmekte olan fiş toplama girmez
             const num = name => parseDecimal(row.querySelector(`[data-col="${name}"]`)?.dataset.value);
@@ -99,6 +105,29 @@
         set('parti', parti || '—'); set('palet', fmt0(palet)); set('adet', fmt0(adet));
         set('brut', fmt0(brut)); set('dara', fmt0(dara)); set('net', fmt0(net));
         set('ort', adet > 0 ? (brut / adet).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0');
+    }
+    // Liste birden çok sayfaysa (ya da sunucuda süzülmüşse) ekrandaki satırlar partinin tamamı olmayabilir: alt toplamlar ve parti penceresi
+    // partinin BÜTÜN satırlarını sunucudan ister. Tek sayfada istek yapılmaz.
+    const kismi = () => suzSunucu || !!document.querySelector('#pfAlt .pf-sayfalama');
+    const suzSunucu = Object.keys(window.PALET_FISLERI?.suz || {}).length > 0;   // Bul süzgeci adreste (?k[sütun]=mod:metin)
+    let partiNo = 0, partiZaman = 0;
+    async function tumSatirlar(parti) {
+        const u = new URL(location.href); u.hash = '';
+        u.searchParams.delete('sayfa'); u.searchParams.set('tum', '1');
+        if (parti !== undefined) u.searchParams.set('parti', parti);
+        const y = await fetch(u, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, cache: 'no-store' });
+        const r = y.ok && !y.redirected ? await y.json().catch(() => null) : null;
+        if (!r || !r.ok) throw new Error('Listenin tamamı alınamadı. Sayfayı yenileyip yeniden deneyin.');
+        const t = document.createElement('template'); t.innerHTML = '<table><tbody>' + r.html + '</tbody></table>';
+        return Array.from(t.content.querySelectorAll('tr'));
+    }
+    function partiSatirlariIste(parti) {
+        window.clearTimeout(partiZaman); const no = ++partiNo;
+        if (!kismi()) return;
+        partiZaman = window.setTimeout(async () => {   // ok tuşuyla gezerken her satır için istek yapılmaz
+            try { const s = await tumSatirlar(parti); if (no === partiNo && toplamParti === parti) toplamYaz(s, parti); }
+            catch (_) { if (no === partiNo) uyar('Parti toplamı alınamadı; alttaki toplamlar yalnız bu sayfadaki fişlerindir.'); }
+        }, 250);
     }
     function rowData(row) {
         const get = name => row.querySelector(`[data-col="${name}"]`)?.dataset.value ?? '';
@@ -218,8 +247,9 @@
     async function coglat() {
         const row = seciliSatir();
         if (!izin('Ekle')) { setStatus('Çoğaltma için yetkiniz yok.'); return; }
-        if (!row) { setStatus('Önce çoğaltılacak satırı seçin.'); return; }
+        if (!row) { uyar('Önce çoğaltılacak satırı seçin.'); return; }
         if (dialog?.open) return;
+        if (pfMinimized) { openDialog('duzelt'); return; }
         if (iptalEngel(row)) return;
         try {
             const r = await send('duplicate', { id: row.dataset.id });
@@ -228,7 +258,7 @@
             setStatus(`Fiş kopyalandı (Belge No, fiş SEBO'ya gönderilip eşleşince gelir); gerekirse düzeltip Güncelle'ye basın.`);
             openDialog('duzelt');
             if (!dialog?.open) seboTaslakGonder(body.querySelector(`tr[data-id="${r.row.id}"]`));
-        } catch (error) { setStatus(error.message); }
+        } catch (error) { uyar(error.message); }
     }
     // v706: kopya SEBO'ya pencere kaydedilince (save) ya da değiştirilmeden kapatılınca gider; değiştirilecek kopya eski değerlerle gitmez.
     async function seboTaslakGonder(tr) {
@@ -239,7 +269,7 @@
             satirOznitelik(tr, r.row);
             const td = tr.querySelector('[data-col="islem"]');
             if (td) { td.dataset.value = r.row.islem; td.textContent = r.row.islem; }
-        } catch (error) { setStatus(`Kopya SEBO'ya gönderilemedi: ${error.message}`); }
+        } catch (error) { uyar(`Kopya SEBO'ya gönderilemedi: ${error.message}`); }
     }
     // Sil SEBO'daki gibi iki adımdır (v755). 1. Sil (onaylanınca): SEBO'ya bağlı fiş SEBO'da İPTAL edilir ve listede KIRMIZI kalır
     // (sayfa yenilense de; durum sunucudan gelir: data-silme). 2. Sil (kırmızı İptal satırında, onaylanınca): SEBO'dan da silinir, kayıt 30 gün
@@ -248,6 +278,8 @@
     const silDialog = document.getElementById('pfSilDialog');
     let silHedef = null, silMod = '';
     const silmeDurumu = row => row?.dataset.silme || '';
+    // Silinemezse neden pencerenin İÇİNDE yazar ve pencere açık kalır
+    function silHata(metin) { const el = document.getElementById('pfSilHata'); if (el) el.textContent = metin || ''; }
     function silPencere(row, mod) {
         silHedef = row; silMod = mod;
         const belge = row.querySelector('[data-col="belge_no"]')?.textContent.trim();
@@ -264,18 +296,19 @@
             ? " SEBO'dan da silinir. Kayıt 30 gün çöp kutusunda durur."
             : (seboBagli ? " SEBO'da iptal edilir ve listede kırmızı kalır. Kalıcı silmek için kırmızı satırda Sil'e yeniden basın." : ' silinir. Bu işlem geri alınamaz.');
         metin.append(b, ek + (ozet ? ' (' + ozet + ')' : ''));
+        silHata(mod === 'kalici' ? wrap.dataset.silEngel : '');   // köprü programı ikinci Sil için eski: neden baştan görünür (son söz yine sunucuda)
         silDialog.showModal();
         document.getElementById('pfSilOnay')?.focus();
     }
     async function sil() {
         const row = seciliSatir();
-        if (!izin('Sil')) { setStatus('Silme için yetkiniz yok.'); return; }
-        if (!row) { setStatus('Önce silinecek satırı seçin.'); return; }
+        if (!izin('Sil')) { uyar('Silme için yetkiniz yok.'); return; }
+        if (!row) { uyar('Önce silinecek satırı seçin.'); return; }
         if (silDialog?.open) return;
         const belge = row.querySelector('[data-col="belge_no"]')?.textContent.trim();
         const durum = silmeDurumu(row);
-        if (durum === 'iptal_bekliyor') { setStatus(`${belgeAdi(belge)} SEBO'da iptal ediliyor. SEBO onaylayınca kalıcı silmek için Sil'e yeniden basın.`); return; }
-        if (durum === 'sil_bekliyor') { setStatus(`${belgeAdi(belge)} SEBO'dan siliniyor; SEBO onaylayınca listeden kalkar.`); return; }
+        if (durum === 'iptal_bekliyor') { uyar(`${belgeAdi(belge)} SEBO'da iptal ediliyor. SEBO onaylayınca kalıcı silmek için Sil'e yeniden basın.`); return; }
+        if (durum === 'sil_bekliyor') { uyar(`${belgeAdi(belge)} SEBO'dan siliniyor; SEBO onaylayınca listeden kalkar.`); return; }
         if (durum === 'iptal') { silPencere(row, 'kalici'); return; }
         if (wrap.dataset.seboIptal && row.querySelector('[data-col="sebo_ref"]')?.dataset.value) { silPencere(row, 'iptal'); return; }   // SEBO'ya yazma kapalıysa eski davranış (yalnız bizde silinir)
         if (!row.classList.contains('pf-row-silinecek')) {
@@ -306,6 +339,7 @@
         const mod = silMod;
         const belge = row.querySelector('[data-col="belge_no"]')?.textContent.trim();
         if (dugme) dugme.disabled = true;
+        silHata('');
         try {
             if (mod === 'kalici') {
                 await send('kalici_sil', { rid: row.dataset.recordId });
@@ -321,9 +355,11 @@
                     setStatus(`${belgeAdi(belge)} silindi.`);
                 }
             }
-            silHedef = null; silDialog.close();
-        } catch (error) { silDialog.close(); setStatus(error.message); }
-        finally { if (dugme) dugme.disabled = false; }
+            if (silHedef === row) silDialog.close();
+        } catch (error) {
+            uyar(error.message);
+            if (silDialog.open && silHedef === row) silHata(error.message);
+        } finally { if (dugme) { dugme.disabled = false; if (silDialog.open) dugme.focus(); } }
     }
     document.getElementById('pfSilOnay')?.addEventListener('click', silOnayla);
     document.getElementById('pfSilGeriAl')?.addEventListener('click', () => {
@@ -339,14 +375,11 @@
     function iptalEngel(row) {
         const d = silmeDurumu(row);
         if (!d) return false;
-        setStatus(d === 'iptal_bekliyor' ? "Bu fiş SEBO'da iptal ediliyor; değiştirilemez." : "Bu fiş iptal edilmiş; değiştirilemez, yalnız kalıcı silinebilir.");
+        uyar(d === 'iptal_bekliyor' ? "Bu fiş SEBO'da iptal ediliyor; değiştirilemez." : "Bu fiş iptal edilmiş; değiştirilemez, yalnız kalıcı silinebilir.");
         return true;
     }
     wrap.addEventListener('keydown', event => {
         if (editor || event.target.matches('input,select,textarea')) return;
-        if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'd') { event.preventDefault(); coglat(); return; }
-        if ((event.key === 'Delete' || event.key === 'F3') && selectedCell) { event.preventDefault(); sil(); return; }
-        if (event.key === 'F4' && selectedCell) { event.preventDefault(); openDialog('duzelt'); return; }
         if (event.key === 'ArrowDown') { event.preventDefault(); moveSelection(1, 0); }
         else if (event.key === 'ArrowUp') { event.preventDefault(); moveSelection(-1, 0); }
         else if (event.key === 'ArrowRight' || event.key === 'Tab') { event.preventDefault(); moveSelection(0, 1); }
@@ -355,6 +388,18 @@
             event.preventDefault();
             navigator.clipboard?.writeText(getValue(selectedCell)).then(() => setStatus('Hücre panoya kopyalandı.')).catch(() => setStatus('Pano erişimi için HTTPS gerekir.'));
         }
+    });
+
+    // Satır tuşları F2 gibi sayfanın her yerinde çalışır (tablo odakta olmasa da: sayfa yeni açıldı, düğmeye basıldı, pencere kapandı).
+    document.addEventListener('keydown', event => {
+        if (event.defaultPrevented || editor || dialog?.open || document.querySelector('dialog[open]')) return;
+        if (event.target.closest?.('input,select,textarea,[contenteditable="true"]')) return;
+        const yalin = !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;   // Alt+F4 / Ctrl+F4 tarayıcınındır
+        const is = yalin && (event.key === 'F3' || event.key === 'Delete') ? sil : yalin && event.key === 'F4' ? () => openDialog('duzelt')
+            : event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'd' ? coglat : null;
+        if (!is) return;
+        event.preventDefault();   // F3 tarayıcının kendi aramasını açmasın
+        if (!event.repeat) is();
     });
 
     // ───────── Ekle penceresi (kantar girişi) ─────────
@@ -643,7 +688,7 @@
         if (daraAsti) u = 'Dara, brüt ağırlıktan büyük olamaz.';
         else if (brut > 0) {
             const parti = alan('parti_no').value.trim();
-            const ornek = parti ? Array.from(body.querySelectorAll('tr')).filter(r => (r.querySelector('[data-col="parti_no"]')?.dataset.value ?? '') === parti).map(r => parseDecimal(r.querySelector('[data-col="brut_kg"]')?.dataset.value)).filter(n => n > 0).slice(0, 30) : [];
+            const ornek = parti ? Array.from(body.querySelectorAll('tr')).filter(r => (r.querySelector('[data-col="parti_no"]')?.dataset.value ?? '') === parti && !r.dataset.silme).map(r => parseDecimal(r.querySelector('[data-col="brut_kg"]')?.dataset.value)).filter(n => n > 0).slice(0, 30) : [];
             if (ornek.length >= 5) {
                 const ort = ornek.reduce((s, n) => s + n, 0) / ornek.length;
                 if (Math.abs(brut - ort) / ort > 0.4) u = `Dikkat: bu partinin ortalama brütü yaklaşık ${fmt0(ort)} kg; girilen değer çok farklı.`;
@@ -868,11 +913,12 @@
     function openDialog(istenen) {
         if (!dialog) return;
         if (dialog.open) return;
-        if (!izin(istenen === 'duzelt' ? 'Duzelt' : 'Ekle')) { setStatus('Bu işlem için yetkiniz yok.'); return; }
+        if (pfMinimized) { pfShowWin(); setStatus('Küçültülmüş pencere açıldı; önce onu kaydedin ya da kapatın.'); return; }   // yarım kalan giriş ezilmesin
+        if (!izin(istenen === 'duzelt' ? 'Duzelt' : 'Ekle')) { uyar('Bu işlem için yetkiniz yok.'); return; }
         mod = istenen === 'duzelt' ? 'duzelt' : 'ekle';
         if (mod === 'duzelt') {
             const tr = seciliSatir();
-            if (!tr) { setStatus('Önce düzeltilecek satırı seçin.'); mod = 'ekle'; return; }
+            if (!tr) { uyar('Önce düzeltilecek satırı seçin.'); mod = 'ekle'; return; }
             if (iptalEngel(tr)) { mod = 'ekle'; return; }
             duzenlenen = tr;
             formDoldur(tr);
@@ -977,12 +1023,13 @@
             const mustahsil = alan('mustahsil').disabled ? null : coz('mustahsil', false, 'Müstahsil');
             if (mod === 'duzelt') {
                 kaydediyor = true; saveBtn.disabled = true;
-                const sonuc = await send('save', { id: duzenlenen.dataset.id, iz: duzenlenen.dataset.iz || '', tam: 1, tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name, urun_stok_id: urun.id || '',
+                const hedef = duzenlenen;   // istek sürerken pencere kapatılabilir
+                const sonuc = await send('save', { id: hedef.dataset.id, iz: hedef.dataset.iz || '', tam: 1, tarih: alan('tarih').value, parti_no: trUp(alan('parti_no').value), firma: firma.name, urun: urun.name, urun_stok_id: urun.id || '',
                     palet_stok_id: palet && palet.id ? palet.id : '', kasa_stok_id: kasa && kasa.id ? kasa.id : '', mustahsil_id: mustahsil ? mustahsil.id : '', mustahsil_duzenle: alan('mustahsil').disabled ? '' : 1,
                     kasa_adeti: alan('kasa_adeti').value || 0, brut_kg: brut, dara_kg: dara, aciklama1: alan('aciklama1').value, aciklama2: alan('aciklama2').value });
-                satirGuncelle(duzenlenen, sonuc.row);
+                satirGuncelle(hedef, sonuc.row);
                 setStatus(`${belgeAdi(sonuc.row.belge_no)} güncellendi.`);
-                dialog.close();
+                if (duzenlenen === hedef) dialog.close();
                 return;
             }
             kaydediyor = true; saveBtn.disabled = true;
@@ -1011,27 +1058,41 @@
     const MOD_ADI = { basla: 'Başlayan', icinde: 'İçinde geçen', esit: 'Eşit Olan', basla_degil: 'İle Başlamayan', icinde_degil: 'İçinde Geçmeyen', akilli: 'Akıllı arama', bos: 'Boş Olan', dolu: 'Dolu Olan', esit_degil: 'Eşit Olmayan' };
     const filtreler = new Map();      // sütun → { mod, metin }  (her sütunda bir filtre; sütunlar birlikte uygulanır)
     const kucuk = v => String(v ?? '').trim().toLocaleLowerCase('tr-TR');
-    function filtreEslesir(deger, f) {
-        const d = kucuk(deger), m = kucuk(f.metin);
-        switch (f.mod) {
+    // Kural sunucudakiyle AYNIDIR (config/palet_fisleri_core.php pf_bul_uyar): liste birden çok sayfaysa süzmeyi sunucu yapar.
+    const SAYI_SUTUN = ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'];
+    const ayracsiz = v => v.replace(/\.(?=\d{3}(?!\d))/g, '').replace(/,0+$/, '');   // "1.050" → "1050", "25,00" → "25"
+    function filtreBak(mod, d, m) {
+        switch (mod) {
             case 'basla': return d.startsWith(m);
             case 'icinde': return d.includes(m);
             case 'esit': return d === m;
-            case 'basla_degil': return !d.startsWith(m);
-            case 'icinde_degil': return !d.includes(m);
             case 'akilli': return m.split(/\s+/).filter(Boolean).every(k => d.includes(k));   // yazılan her sözcük, sırası önemsiz
             case 'bos': return d === '';
             case 'dolu': return d !== '';
-            case 'esit_degil': return d !== m;
             default: return true;
         }
+    }
+    function filtreEslesir(deger, f, col) {
+        const ters = f.mod.endsWith('_degil'), mod = ters ? f.mod.slice(0, -6) : f.mod;
+        const d = kucuk(deger), m = kucuk(f.metin);
+        return (filtreBak(mod, d, m) || (SAYI_SUTUN.includes(col) && filtreBak(mod, ayracsiz(d), ayracsiz(m)))) !== ters;
+    }
+    // Sunucuda süz: süzgeçler adrese yazılır, sayfa 1'den gelir. secim: açılınca seçilecek { id, col }.
+    const SECIM_ANAHTAR = 'pf.secim';
+    function filtreAdreseGit(secim) {
+        const u = new URL(location.href); u.hash = '';
+        Array.from(u.searchParams.keys()).forEach(k => { if (k === 'sayfa' || k.startsWith('k[')) u.searchParams.delete(k); });
+        filtreler.forEach((f, col) => u.searchParams.set(`k[${col}]`, `${f.mod}:${f.metin}`));
+        try { sessionStorage.setItem(SECIM_ANAHTAR, JSON.stringify(secim || {})); } catch (_) { /* özel pencere */ }
+        setStatus('Liste yenileniyor…');
+        location.assign(u);
     }
     function sutunAdi(col) { return table.tHead.rows[0].querySelector(`th[data-col="${col}"]`)?.childNodes[0]?.textContent.trim() || col; }
     function filtreUygula(canli) {
         let say = 0;
         body.querySelectorAll('tr').forEach(row => {
             let gorunur = true;
-            for (const [col, f] of filtreler) { if (!filtreEslesir(row.querySelector(`[data-col="${col}"]`)?.textContent, f)) { gorunur = false; break; } }
+            if (!suzSunucu) for (const [col, f] of filtreler) { if (!filtreEslesir(row.querySelector(`[data-col="${col}"]`)?.textContent, f, col)) { gorunur = false; break; } }
             row.hidden = !gorunur;
             if (gorunur) say++;
         });
@@ -1046,7 +1107,7 @@
                 const bos = f.mod === 'bos' || f.mod === 'dolu';
                 chip.textContent = `${sutunAdi(col)}: ${MOD_ADI[f.mod]}${bos ? '' : ' “' + f.metin + '”'} `;
                 const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.title = 'Filtreyi kaldır'; x.setAttribute('aria-label', `${sutunAdi(col)} filtresini kaldır`);
-                x.addEventListener('click', () => { filtreler.delete(col); filtreUygula(); });
+                x.addEventListener('click', () => { filtreler.delete(col); if (kismi()) filtreAdreseGit({ col }); else filtreUygula(); });
                 chip.appendChild(x); filtreKutu.appendChild(chip);
             });
         }
@@ -1076,6 +1137,7 @@
         if ((mod === 'bos' || mod === 'dolu') || metin !== '') filtreler.set(bulSutun, { mod, metin });
         else filtreler.delete(bulSutun);        // metin boş + metin gerektiren biçim = bu sütunun filtresini kaldır
         bulDialog.close();
+        if (kismi()) { filtreAdreseGit({ col: bulSutun }); return; }
         filtreUygula();
         setStatus(filtreler.size ? `${sutunAdi(bulSutun)} sütununda filtre uygulandı.` : 'Filtre kaldırıldı.');
         wrap.focus({ preventScroll: true });
@@ -1092,12 +1154,18 @@
     // ───────── Parti palet listesi (alttaki kartlara tıklayınca) ─────────
     const ozetDialog = document.getElementById('pfOzetDialog');
     function satirDeger(row, name) { return row.querySelector(`[data-col="${name}"]`)?.dataset.value ?? ''; }
-    function partiListesiAc() {
-        if (!ozetDialog) return;
+    async function partiListesiAc() {
+        if (!ozetDialog || ozetDialog.open) return;
         const row = seciliSatir();
         if (!row) { setStatus('Önce bir satır seçin.'); return; }
         const parti = satirDeger(row, 'parti_no');
-        const satirlar = Array.from(body.querySelectorAll('tr')).filter(r => satirDeger(r, 'parti_no') === parti && !r.dataset.silme);   // v755: iptal edilen fiş sayılmaz
+        let kaynak = Array.from(body.querySelectorAll('tr'));
+        if (kismi()) {
+            try { kaynak = await tumSatirlar(parti); } catch (error) { uyar(error.message); return; }
+            if (ozetDialog.open) return;
+        }
+        const satirlar = kaynak.filter(r => satirDeger(r, 'parti_no') === parti && !r.dataset.silme);   // v755: iptal edilen fiş sayılmaz
+        ozetDialog.dataset.parti = parti;
         const kolonlar = ['belge_no', 'palet_adi', 'firma', 'kasa_adi', 'kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'mustahsil_ad']
             .filter(c => !gizli.has(c) && table.tHead.rows[0].querySelector(`th[data-col="${c}"]`));
         const sayisal = ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'];
@@ -1126,7 +1194,11 @@
         if (!tr || !tr.dataset.id) return;
         const hedef = Array.from(body.querySelectorAll('tr')).find(r => r.dataset.id === tr.dataset.id);
         ozetDialog.close();
-        if (hedef) { hedef.hidden = false; selectCell(ilkHucre(hedef)); hedef.scrollIntoView({ block: 'center' }); }
+        if (hedef) { hedef.hidden = false; selectCell(ilkHucre(hedef)); hedef.scrollIntoView({ block: 'center' }); return; }
+        if (!kismi()) return;
+        const parti = ozetDialog.dataset.parti || '';   // palet başka sayfada: liste o partiyle süzülüp palet seçilir
+        filtreler.clear(); filtreler.set('parti_no', parti ? { mod: 'esit', metin: parti } : { mod: 'bos', metin: '' });
+        filtreAdreseGit({ id: tr.dataset.id, col: 'parti_no' });
     }
     ozetDialog?.querySelector('tbody').addEventListener('click', event => paleteGit(event.target.closest('tr')));
     ozetDialog?.querySelector('tbody').addEventListener('keydown', event => { if (event.key === 'Enter') paleteGit(event.target.closest('tr')); });
@@ -1138,15 +1210,21 @@
 
     // ───────── Yazdır (görünen liste; gizli çerçeve ile, açılır pencere yok) ─────────
     const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    function yazdir() {
+    let yazdiriliyor = false;
+    async function yazdir() {
         const basliklar = Array.from(table.tHead.rows[0].children).filter(th => !gizli.has(th.dataset.col));
-        const satirlar = Array.from(body.querySelectorAll('tr')).filter(r => !r.hidden);
+        let satirlar = visibleRows();
+        if (document.querySelector('#pfAlt .pf-sayfalama')) {   // yalnız ekrandaki sayfa değil, listenin tamamı yazdırılır
+            if (yazdiriliyor) return;
+            yazdiriliyor = true; setStatus('Liste yazdırılmaya hazırlanıyor…');
+            try { satirlar = await tumSatirlar(); setStatus(''); } catch (error) { uyar(error.message); return; } finally { yazdiriliyor = false; }
+        }
         if (!satirlar.length) { setStatus('Yazdırılacak kayıt yok.'); return; }
         const sayisal = ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'];
         const toplam = { kasa_adeti: 0, brut_kg: 0, dara_kg: 0, net_kg: 0 };
         let govde = '';
         satirlar.forEach(r => {
-            govde += '<tr>' + basliklar.map(th => { const col = th.dataset.col; const td = r.querySelector(`[data-col="${col}"]`); if (col in toplam) toplam[col] += parseDecimal(td?.dataset.value); return `<td${sayisal.includes(col) ? ' class="n"' : ''}>${esc(td?.textContent)}</td>`; }).join('') + '</tr>';
+            govde += '<tr>' + basliklar.map(th => { const col = th.dataset.col; const td = r.querySelector(`[data-col="${col}"]`); if (col in toplam && !r.dataset.silme) toplam[col] += parseDecimal(td?.dataset.value); return `<td${sayisal.includes(col) ? ' class="n"' : ''}>${esc(td?.textContent)}</td>`; }).join('') + '</tr>';
         });
         const alt = '<tr class="t">' + basliklar.map((th, i) => { const col = th.dataset.col; return col in toplam ? `<td class="n">${fmt0(toplam[col])}</td>` : `<td>${i === 0 ? 'TOPLAM' : ''}</td>`; }).join('') + '</tr>';
         const veri = window.PALET_FISLERI || {};
@@ -1369,8 +1447,25 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
 
     // Tarih / "Yüklenen" değişince liste otomatik yenilenir (Getir düğmesi yok).
     const filtre = document.getElementById('pfFiltre');
-    filtre?.querySelectorAll('input[name="baslangic"], input[name="yuklenen"]').forEach(i => i.addEventListener('change', () => { if (filtre.reportValidity()) filtre.requestSubmit(); }));
-    { const first = visibleRows()[0]; if (first) selectCell(ilkHucre(first)); }
+    let filtreZaman = 0;
+    filtre?.querySelectorAll('input[name="baslangic"], input[name="yuklenen"]').forEach(i => i.addEventListener('change', () => {
+        window.clearTimeout(filtreZaman);
+        if (i.type !== 'date') { if (filtre.reportValidity()) filtre.requestSubmit(); return; }
+        if (!i.value || i.value < '2000-01-01') return;   // yıl daha yazılıyor (0002, 0020, 0202)
+        filtreZaman = window.setTimeout(() => { if (filtre.reportValidity()) filtre.requestSubmit(); }, 700);   // elle yazarken her hane sayfayı yenilemesin
+    }));
+    // Süzgeç adresteyse (?k[sütun]=…) göstergeleri çizilir; Bul / × / parti penceresinden gelindiyse aynı sütun (ya da palet) seçilir.
+    Object.entries(window.PALET_FISLERI?.suz || {}).forEach(([col, f]) => filtreler.set(col, f));
+    if (filtreler.size) filtreUygula(true);
+    {
+        let istenen = null;
+        try { istenen = JSON.parse(sessionStorage.getItem(SECIM_ANAHTAR) || 'null'); sessionStorage.removeItem(SECIM_ANAHTAR); } catch (_) { /* özel pencere */ }
+        const satir = (istenen?.id && visibleRows().find(r => r.dataset.id === istenen.id)) || visibleRows()[0];
+        if (satir) {
+            selectCell(gorHuc(satir).find(c => c.dataset.col === istenen?.col) || ilkHucre(satir));
+            if (istenen) { selectedCell.scrollIntoView({ block: 'nearest', inline: 'nearest' }); wrap.focus({ preventScroll: true }); }
+        }
+    }
     // Sayfa, pencere yüksekliğine ölçeklenir: tablo kalan alanı doldurur, altta boşluk kalmaz.
     function fitPage() {
         const top = page.getBoundingClientRect().top + window.scrollY;
@@ -1398,17 +1493,21 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
         sayac: () => islemSayaci,
         mesgul: () => islemSuruyor > 0 || !!surukle || !!editor,
         atla: tr => (tr === duzenlenen && (!!dialog?.open || pfMinimized)) || (tr === silHedef && !!silDialog?.open),
-        depo: page.dataset.canliDepo, durdu: setStatus,
+        depo: page.dataset.canliDepo, durdu: uyar, aralik: suzSunucu ? 15000 : 0,   // süzgeçliyken sunucu bütün listeyi okur
         uygulandi: s => {
             const alt = document.getElementById('pfAlt'); if (alt && alt.innerHTML !== s.alt) alt.innerHTML = s.alt;
             if (!s.eklenen && !s.silinen && !s.degisen.length) return;
             toplamKirli();
             filtreUygula(true);
+            // SEBO iptali onayladı: aynı paletin satırı kırmızı İptal satırıyla değişti; seçim onda kalır (ikinci Sil hemen basılabilir)
+            const eski = selectedCell && !selectedCell.isConnected ? selectedCell.parentElement : null;
+            const iptalSatiri = eski && body.querySelector(`tr[data-id="${CSS.escape(`i${eski.dataset.recordId}-${eski.dataset.id}`)}"]`);
+            if (iptalSatiri && !iptalSatiri.hidden) selectCell(gorHuc(iptalSatiri).find(c => c.dataset.col === selectedCell.dataset.col) || ilkHucre(iptalSatiri));
             // Seçili fiş listeden çıktıysa seçim BAŞKA satıra kaymaz: sıradaki düğme yanlış fişte çalışırdı
             if (selectedCell && (!selectedCell.isConnected || selectedCell.parentElement.hidden)) {
                 selectedCell.classList.remove('pf-cell-selected'); selectedCell.parentElement?.classList.remove('pf-row-selected');
                 selectedCell = null;
-                setStatus('Seçili fiş listeden çıktı; yeniden satır seçin.');
+                uyar('Seçili fiş listeden çıktı; yeniden satır seçin.');
             }
             refreshTotals();
         },

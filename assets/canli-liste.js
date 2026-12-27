@@ -7,9 +7,10 @@
 
     /**
      * a: { body, baslik (thead tr), iz, anahtar(tr) → string, satir (tr seçici), atla(tr) → bool (üzerinde çalışılan satır dokunulmaz),
-     *      mesgul() → bool, sayac() → number (yerel işlem sayısı; istek sürerken değişirse yanıt atılır), uygulandi({eklenen, degisen, silinen, alt}), depo, durdu(mesaj) }
+     *      mesgul() → bool, sayac() → number (yerel işlem sayısı; istek sürerken değişirse yanıt atılır), uygulandi({eklenen, degisen, silinen, alt}), depo, durdu(mesaj), aralik (ms; verilmezse 5 sn) }
      */
     window.canliListe = function (a) {
+        const aralik = a.aralik || ARALIK;
         let iz = a.iz || '', zaman = 0, suruyor = false, bitti = false;
         let bekleyen = null;   // üzerinde çalışılan satır atlandıysa son yanıt: satır boşalınca yeniden uygulanır (yeniden indirilmez)
         const satirlar = kok => Array.from(kok.querySelectorAll(a.satir));
@@ -20,6 +21,8 @@
             return Array.from(yeni.children).some(y => { const x = eski.querySelector(`:scope > td[data-col="${y.dataset.col}"]`); return x && y.classList.contains('pf-cell') && hucreFarkli(x, y); });
         }
         function satirYaz(eski, yeni) {
+            // Sil durumu sunucudan gelir (Palet Fişleri): satır kırmızıya döner ya da kırmızılığı kalkar. Yalnız ekrandaki yerel işarete (data-silme yok) dokunulmaz.
+            if (eski.dataset.silme || yeni.dataset.silme) eski.classList.toggle('pf-row-silinecek', yeni.classList.contains('pf-row-silinecek'));
             Array.from(eski.attributes).forEach(n => { if ((n.name.startsWith('data-') || n.name === 'title') && !yeni.hasAttribute(n.name)) eski.removeAttribute(n.name); });
             Array.from(yeni.attributes).forEach(n => { if (n.name !== 'class' && eski.getAttribute(n.name) !== n.value) eski.setAttribute(n.name, n.value); });
             let fark = false;
@@ -81,7 +84,7 @@
             clearTimeout(zaman);
             if (document.hidden) return;   // sekme öne gelince hemen sorulur
             suruyor = true;
-            let bekle = ARALIK;
+            let bekle = aralik;
             try {
                 if (!a.mesgul()) {
                     const once = a.sayac();
@@ -100,7 +103,7 @@
             zaman = window.setTimeout(sor, bekle);
         }
         document.addEventListener('visibilitychange', () => { if (!document.hidden) sor(); });
-        zaman = window.setTimeout(sor, ARALIK);
+        zaman = window.setTimeout(sor, aralik);
         return { sor };
     };
 })();
