@@ -98,7 +98,7 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
     await p.fill('#ftDzForm [name=aciklama]', 'TAŞINDI');
     ok('taşınan pencerede yazılabilir', await p.$eval('#ftDzForm [name=aciklama]', e => e.value) === 'TAŞINDI');
     await p.click('.ft-al-pencere [data-pencere="buyut"]'); await bekle(120); const w3 = await kutu(p, '.ft-al-pencere');
-    ok('büyüt: tam ekran', w3.x === 0 && w3.y === 0 && w3.w === 1366 && w3.h === 768, JSON.stringify(w3));
+    ok('büyüt: tam ekran', w3.x === 0 && w3.y === 0 && w3.w === await p.evaluate(() => document.documentElement.clientWidth) && w3.h === 768, JSON.stringify(w3));
     await p.click('.ft-al-pencere [data-pencere="buyut"]'); await bekle(120); const w4 = await kutu(p, '.ft-al-pencere');
     ok('yeniden basınca önceki yerine döner', JSON.stringify(w4) === JSON.stringify(w2), JSON.stringify([w2, w4]));
     await p.click('.ft-al-pencere [data-pencere="kucult"]'); await bekle(150);
