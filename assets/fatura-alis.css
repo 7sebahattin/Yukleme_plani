@@ -228,6 +228,9 @@ body.ft-al-kilit { overflow: hidden; }
     .ft-al-pencere > .pm-header { padding-top: 2px; padding-bottom: 2px; }
     .ft-al-pencere .pm-close { min-height: 34px; }
     .ft-al-pencere .ft-islemler { padding-top: 5px; padding-bottom: 5px; }
+    .ft-al-pencere .ft-detay-icerik > .ft-al-satirlar { min-height: 154px; }
+    /* Kurulum notu okuma penceresinde düğme satırının boş yerinde durur; formu aşağı itmez */
+    .ft-al-pencere .ft-detay-kart > .ft-belge-uyari[data-dz-kurulum] { position: absolute; top: 5px; left: 120px; right: 225px; height: 30px; margin: 0; padding: 0 10px; line-height: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ft-al-pencere .ft-islemler .btn { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
     .ft-al-pencere .ft-baslik { top: 8px; }
     .ft-al-form { padding: 6px 10px; font-size: .8rem; }
@@ -249,6 +252,9 @@ body.ft-al-kilit { overflow: hidden; }
     .ft-al-durum > span { padding: 1px 10px; min-height: 22px; }
     .ft-al-pencere .ft-detay-icerik { padding-bottom: 6px; }
 }
+
+/* ── v755: hızlı açılış. İlk 40 satır hemen çizilir; sınıfı sayfa yüklenince satır içi betik kaldırır (config/fatura_alis_liste.php). ── */
+.ft-al-ilk > tbody > tr:nth-child(n+41) { display: none !important; }
 
 /* ── v755: taşınabilir pencere (masaüstü). Konumu ve boyutu assets/fatura-liste-duzen.js yazar; arkadaki liste kullanılabilir kalır. ── */
 .ft-al-pencere .mk-win-ctrl { gap: 2px; }

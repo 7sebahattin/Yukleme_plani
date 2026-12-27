@@ -32,15 +32,15 @@ const orta = l => l.slice().sort((a, b) => a - b)[Math.floor(l.length / 2)];
       const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, locale: 'tr-TR', serviceWorkers: 'block' });
       const p = await ctx.newPage(), cdp = await ctx.newCDPSession(p);
       await cdp.send('Performance.enable'); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-      const olcu = { hazir: [], yerlesim: [], stil: [], gecis: [] };
+      const olcu = { ilk: [], hazir: [], yerlesim: [], stil: [], gecis: [] };
       let bilgi = {};
       for (let i = 0; i < 5; i++) {
         await p.goto('about:blank');
         await p.goto(srv.url + '/' + sayfa, { waitUntil: 'load' });
         await p.evaluate(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))));
-        const t = await p.evaluate(() => { const e = performance.getEntriesByType('navigation')[0]; return { hazir: e.loadEventEnd - e.responseEnd, bayt: e.decodedBodySize, satir: document.querySelectorAll('#ftAlListe tbody tr').length, hucre: document.querySelectorAll('#ftAlListe tbody td').length }; });
+        const t = await p.evaluate(() => { const e = performance.getEntriesByType('navigation')[0]; const f = performance.getEntriesByName('first-contentful-paint')[0]; return { ilk: f ? f.startTime - e.responseEnd : 0, hazir: e.loadEventEnd - e.responseEnd, bayt: e.decodedBodySize, satir: document.querySelectorAll('#ftAlListe tbody tr').length, hucre: document.querySelectorAll('#ftAlListe tbody td').length }; });
         const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value]));
-        olcu.hazir.push(t.hazir); olcu.yerlesim.push(m.LayoutDuration * 1000); olcu.stil.push(m.RecalcStyleDuration * 1000); bilgi = t;
+        olcu.ilk.push(t.ilk); olcu.hazir.push(t.hazir); olcu.yerlesim.push(m.LayoutDuration * 1000); olcu.stil.push(m.RecalcStyleDuration * 1000); bilgi = t;
         // Sonraki sayfaya geçiş: tıklamadan yeni satırların çizilmesine kadar (sunucu süresi içinde).
         const ilk = await p.$eval('#ftAlListe tbody tr', e => e.getAttribute('data-url').split('&')[0]);
         const bas = Date.now();
@@ -48,8 +48,10 @@ const orta = l => l.slice().sort((a, b) => a - b)[Math.floor(l.length / 2)];
         await p.waitForFunction(x => { const r = document.querySelector('#ftAlListe tbody tr'); return r && r.getAttribute('data-url').split('&')[0] !== x && document.readyState === 'complete'; }, ilk, { timeout: 20000 });
         olcu.gecis.push(Date.now() - bas);
       }
-      console.log(`HIZ ${sinif}: hazır ${Math.round(orta(olcu.hazir))} ms · yerleşim ${Math.round(orta(olcu.yerlesim))} ms · stil ${Math.round(orta(olcu.stil))} ms · sonraki sayfa ${Math.round(orta(olcu.gecis))} ms · ${Math.round(bilgi.bayt / 1024)} KB · ${bilgi.satir} satır · ${bilgi.hucre} hücre`);
+      console.log(`HIZ ${sinif}: ilk çizim ${Math.round(orta(olcu.ilk))} ms · hazır ${Math.round(orta(olcu.hazir))} ms · yerleşim ${Math.round(orta(olcu.yerlesim))} ms · stil ${Math.round(orta(olcu.stil))} ms · sonraki sayfa ${Math.round(orta(olcu.gecis))} ms · ${Math.round(bilgi.bayt / 1024)} KB · ${bilgi.satir} satır · ${bilgi.hucre} hücre`);
       ok(sinif + ': liste 200 satırla açıldı', bilgi.satir === 200, String(bilgi.satir));
+      await p.goto(srv.url + '/' + sayfa, { waitUntil: 'load' }); await p.waitForFunction(() => !document.querySelector('.ft-al-ilk'), null, { timeout: 10000 });
+      ok(sinif + ': sayfa hazır olunca 200 satırın hepsi görünür', await p.$$eval('#ftAlListe tbody tr', l => l.filter(e => e.getClientRects().length).length) === 200);
       await ctx.close(); await srv.kapat();
     }
   } catch (e) { fail++; console.log('*** HATA: ' + (e && e.stack || e)); }

@@ -71,11 +71,11 @@
         k.forEach(function (c) { if (!tercih.genislik[c]) tercih.genislik[c] = Math.round((GEN[c] || 120) * oran); });
     }
     function hepsiniDaralt() {
-        var o = document.createElement('canvas').getContext('2d'), tr = T.tBodies[0].rows;
+        var o = document.createElement('canvas').getContext('2d'), tr = T.tBodies[0].rows, ar = document.createRange();
         basliklar().forEach(function (t, i) {
             var k = t.getAttribute('data-col'), s = getComputedStyle(t), h = tr[0] && getComputedStyle(tr[0].cells[i]), en, j;
             o.font = s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily; en = o.measureText(ad(t)).width + 30;
-            if (h) { o.font = (/^(belge_no|fatura_toplami|odenecek|kalan)$/.test(k) ? 700 : h.fontWeight) + ' ' + h.fontSize + ' ' + h.fontFamily; for (j = 0; j < tr.length; j++) en = Math.max(en, o.measureText(tr[j].cells[i].textContent).width + 22); }
+            if (h) { o.font = (/^(belge_no|fatura_toplami|odenecek|kalan)$/.test(k) ? 700 : h.fontWeight) + ' ' + h.fontSize + ' ' + h.fontFamily; for (j = 0; j < tr.length; j++) { ar.selectNodeContents(tr[j].cells[i]); en = Math.max(en, o.measureText(tr[j].cells[i].textContent).width + 22, ar.getBoundingClientRect().width + 22); } }   // rozetli hücrede yazıdan geniş olan rozetin kendisi
             tercih.genislik[k] = sinirla(Math.ceil(en), 44, 1200);
         });
         genislikUygula(); kaydet();
