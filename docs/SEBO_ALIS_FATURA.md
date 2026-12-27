@@ -42,11 +42,19 @@ Durum: kod hazır (2026-12-15, v656). Tablolar migrate.php › **SEBO Köprüsü
 - **Ayrıntı** (`?ref=`): başlık bilgileri (vade, irsaliye, iade belgesi, tutarlar, belge ödemesi, depo/şube, kullanıcı) · tutarlılık denetimi · satırlar (Stok · Miktar (KG tam sayı) · Birim · Fiyat · Brüt · İndirim · KDV % · KDV · Net · Açıklama).
 - Telefonda tablolar kart olur (`tablo-kart`); görsel kontrol 390/768/1280 + koyu temiz.
 
-### Fatura › Alış Faturaları içinde (v695, ikiz)
+### Fatura › Alış Faturaları (v695 ikiz; v750 SEBO ekranının görünümü, 1. aşama)
 
-- Kullanıcı kararı (2026-12-21): ikiz uygulama — SEBO'nun alış faturaları bizim **Alış Faturaları** listesinde yerel belgelerle tarihe göre karışık görünür ("SEBO" rozeti). SEBO `IADE = 1` → **Alış İadesi** çipi, değilse **Alış**; Müstahsil çipinde SEBO satırı yok.
-- Ayrıntı bizim etiketlerle: satırlar # · Kod · Ürün / hizmet (+ üretici, parti) · Miktar (+ birim) · B.fiyat · İsk % · KDV · Tutar (KDV hariç = Brüt − İskonto + Rüsum); toplamlar Ara toplam (= SEBO Brüt) · İskonto · KDV matrahı · KDV · Genel toplam (+ sıfır değilse Rüsum, Tevkifat, Ödenecek, Belge ödemesi); SEBO toplam kuralları özet satırı.
-- Salt okunur: cari alacağını ve stok girişini SEBO yazar; düzenleme şimdilik SEBO'da. Yeni tablo YOK (göç gerekmez). Kod `config/fatura_sebo_alis.php`, test `scripts/fatura_sebo_alis_smoke.php`. Görmek için Alış Faturaları + SEBO Alış Faturaları izni; SEBO belgeleri depoya göre süzülmediğinden depo kısıtlı kullanıcıya gösterilmez (yönetici her zaman görür).
+Kullanıcı kararları: ikiz uygulama (2026-12-21); "Ref" yazılır, ekranda SEBO ayrımı gösterilmez (2026-12-24); SEBO nasıl çalışıyorsa öyle, pencereler SEBO'daki gibi açılır (2026-12-26). Kod `config/fatura_alis_liste.php` (ekran + çıktı), `config/fatura_sebo_alis.php` (ayna sorguları), `assets/fatura-alis.css|js`; diğer üç fatura sayfası değişmedi.
+
+- **Tek liste:** bizim belgeler ile ayna faturaları tarihe göre karışık, SEBO listesinin sırasıyla 26 sütun (Tarih · Belge No · Sayfa · F.Tipi · e-Durum · İade · Kodu · Ünvanı · Fatura Toplamı · Ödenecek Toplam · Brüt · İndirim · Matrah · Rüsum · KDV · KDV Tevkifatı · Net Toplam · Belge Ödemesi · e-Profil · e-Belge Tipi · Ref · Vade · Şube · İşlem · Kullanıcı · İşlem Zamanı). Bizde de açılmış ayna faturası bir kez, bizim belge olarak görünür. 200 satırlık sayfalar; toplamlar (alış / iade, para birimi başına, iptal hariç) bütün süzgecindir.
+- **Süzgeç:** Başlangıç / Bitiş Tarihi · Belge No (tarihi geçersiz kılar) · Bul · Cari · Durum · Getir; tür çipleri.
+- **Alt şerit:** seçili (ya da üzerine gelinen) satırın Açıklama ve Belge Ödemesi. ↑ ↓ satır seçer, Enter ya da tıklama pencereyi açar; Esc / ✕ / Geri kapatır.
+- **Pencere:** üç kutu, 16 sütunlu satır tablosu (İsk 1-2-3, Rüsum, KDV, Tevkifat, Brüt / Net), toplamlar + KDV kırılımı, durum çubuğu. Yerel belgede Yazdır / Kopyala / İade / İptal aynen durur; ayna faturasında yalnız Yazdır.
+- **Çıktı:** `fatura_cikti.php?sinif=alis&bicim=liste|xlsx|csv` (aynı sütunlar) ve `?sebo=REF` (tek fatura A4).
+- Telefon (<768): satırlar kart (Belge No, Tarih, Ünvanı, Fatura Toplamı; farklıysa Ödenecek), pencere tam ekran.
+- Salt okunur: cari alacağını ve stok girişini SEBO yazar. Yeni tablo YOK (göç gerekmez). Görmek için Alış Faturaları + SEBO Alış Faturaları izni; ayna belgeleri depoya göre süzülmediğinden depo kısıtlı kullanıcıya gösterilmez.
+- **Sonraki aşamalar (her biri ayrı "GO"):** aynaya alınmayan 17 alan (şoför / plaka / nakliyatçı, notlar…), kalan / diğer ödemeler, Ekle / Düzelt / Sil.
+- Test: `scripts/fatura_sebo_alis_smoke.php`, `scripts/fatura_alis_liste_smoke.js` (`FATURA_SHOT=<klasör>` ekran görüntüsü alır).
 
 ## 4. Yetki (varsayılan KAPALI, yönetici her zaman)
 

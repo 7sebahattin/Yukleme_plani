@@ -82,7 +82,8 @@ foreach ($SAYFALAR as $f => $sinif) {
     $h = bolge($r['govde']);
     ok("$f: 200, uyarı yok, #fatura[data-sayfa=liste][data-sinif=$sinif]", $r['kod'] === 200 && uyari_yok($r) && str_contains($h, 'id="fatura" data-sayfa="liste" data-sinif="' . $sinif . '"'), $r['hata'] . substr($r['govde'], 0, 200));
     ok("$f: sekme şeridi (5 sekme + Cari Ekstre), etkin sekme aria-current", preg_match_all('/class="ft-sekme[ "]/', $h) === 6 && (bool)preg_match('#<a class="ft-sekme" href="' . preg_quote($f, '#') . '" aria-current="page">#', $h));
-    ok("$f: arama (#ftArama) + [data-yeni-belge] + #ftListe + #ftSayi + #ftToplamPb + ray [data-liste-ac]", str_contains($h, 'id="ftArama"') && str_contains($h, 'data-yeni-belge') && str_contains($h, 'id="ftListe"') && str_contains($h, 'id="ftSayi"') && str_contains($h, 'id="ftToplamPb"') && str_contains($h, 'data-liste-ac'));
+    if ($sinif === 'alis') ok("$f: tek liste (v750): #ftArama + [data-yeni-belge] + #ftAlListe + #ftSayi + #ftToplamPb + #ftAlPencere kapalı", str_contains($h, 'id="ftArama"') && str_contains($h, 'data-yeni-belge') && str_contains($h, 'id="ftAlListe"') && str_contains($h, 'id="ftSayi"') && str_contains($h, 'id="ftToplamPb"') && (bool)preg_match('#id="ftAlPencere"[^>]* hidden#', $h));
+    else ok("$f: arama (#ftArama) + [data-yeni-belge] + #ftListe + #ftSayi + #ftToplamPb + ray [data-liste-ac]", str_contains($h, 'id="ftArama"') && str_contains($h, 'data-yeni-belge') && str_contains($h, 'id="ftListe"') && str_contains($h, 'id="ftSayi"') && str_contains($h, 'id="ftToplamPb"') && str_contains($h, 'data-liste-ac'));
     ok("$f: HTML dengeli, yinelenen id yok", !($e = html_hata($h)), implode('; ', $e));
 }
 $r = get('satis_faturalari.php'); $h = bolge($r['govde']);
@@ -232,7 +233,7 @@ $r = get('fatura_cikti.php', ['id' => (string)$mr['id']]);
 ok('yazdır müstahsil: MÜSTAHSİL MAKBUZU · stopaj 2.000,00 · Bağ-Kur 1.000,00 · NET ÖDENECEK 97.000,00 · ÜRETİCİ kutusu', !empty($mr['ok']) && str_contains($r['govde'], 'MÜSTAHSİL MAKBUZU') && str_contains($r['govde'], 'data-yz="stopaj"') && str_contains($r['govde'], '2.000,00')
     && str_contains($r['govde'], 'data-yz="cari"><th>NET ÖDENECEK</th><td class="ft-sayi">97.000,00') && str_contains($r['govde'], 'ÜRETİCİ'), json_encode($mr, JSON_UNESCAPED_UNICODE));
 $r = get('alis_faturalari.php', ['id' => (string)$mr['id']]);
-ok('müstahsil detayı: Net ödenecek (üreticiye) 97.000,00 · stok fişi bağlantısı stok_giris_fisleri.php', str_contains($r['govde'], 'Net ödenecek (üreticiye)') && str_contains($r['govde'], 'data-top="cari">97.000,00') && str_contains($r['govde'], 'data-bag="stok_fis" href="stok_giris_fisleri.php?id='));
+ok('müstahsil penceresi: Ödenecek Toplam 97.000,00 · stok fişi bağlantısı stok_giris_fisleri.php', (bool)preg_match('#<div class="ft-al-t-ode"><dt>Ödenecek Toplam</dt><dd>97\.000,00#', $r['govde']) && str_contains($r['govde'], 'data-bag="stok_fis" href="stok_giris_fisleri.php?id='));
 $r = get('fatura_cikti.php', ['id' => '99999']);
 ok('yazdır: olmayan belge → 404', $r['kod'] === 404);
 $auditOnce = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE module = 'fatura' AND action = 'export'")->fetchColumn();

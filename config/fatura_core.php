@@ -929,21 +929,25 @@ function fatura_donem_araligi(array $f): array
 }
 
 /**
- * Sınıf listesi (EN YENİ ÖNCE). f: ara (belge no / fatura no / cari kod-unvan / ürün), tur (sınıf içi), durum tumu|gecerli|iptal,
- * donem tumu|30g|bu_ay|gecen_ay|ozel (+ bas, bit), cari_id, sd (akış süzgeci: acik|bekleyen|yok · kismi · tamam|tam · kapali).
- * Depo: aktif depo filtreli (stok_depo_filtre). Her satırda toplam_milli, kullanilan_milli, akis_durum, satir_say, ilk_urun.
- * @return array{satirlar:list<array>,toplam_satir:int,toplamlar_pb:array<string,array{adet:int,net:int,kdv:int,genel:int,cari:int}>}
+ * Sınıf listesinin süzgeç koşulu (fatura_listesi ve Alış Faturaları'nın tek listesi aynı koşulu kullanır). $f: bkz. fatura_listesi.
+ * f['belge'] (Belge No kutusu): belge no ya da fatura no; doluyken tarih aralığına BAKILMAZ.
+ * @return array{where:string,p:list<mixed>,top:string,kul:string}|null null = bilinmeyen sınıf
  */
-function fatura_listesi(PDO $pdo, string $sinif, array $f = [], int $limit = 100, int $offset = 0): array
+function fatura_liste_kosul(string $sinif, array $f): ?array
 {
     $turler = fatura_sinif_turleri($sinif);
-    if (!$turler) return ['satirlar' => [], 'toplam_satir' => 0, 'toplamlar_pb' => []];
+    if (!$turler) return null;
     $tur = (string)($f['tur'] ?? '');
     if ($tur !== '' && in_array($tur, $turler, true)) $turler = [$tur];
     $w = ['b.tur IN (' . implode(',', array_fill(0, count($turler), '?')) . ')']; $p = $turler;
     [$dw, $dp] = stok_depo_filtre('b.depo');
     $w[] = $dw; array_push($p, ...$dp);
-    [$bas, $bit] = fatura_donem_araligi($f);
+    $belge = trim((string)($f['belge'] ?? ''));
+    [$bas, $bit] = $belge !== '' ? ['', ''] : fatura_donem_araligi($f);
+    if ($belge !== '' && ctype_digit($belge)) {   // numara: tam eşleşme ("41" yazınca 4101 gelmez; öndeki sıfırlar önemsiz)
+        $w[] = '(b.belge_no = ? OR b.belge_no LIKE ? OR b.belge_no LIKE ? OR b.fatura_no = ? OR b.fatura_no LIKE ? OR b.fatura_no = ? OR b.fatura_no LIKE ?)';
+        array_push($p, $belge, "%-$belge", "%0$belge", $belge, "%0$belge", "SEBO $belge", "SEBO $belge-%");
+    } elseif ($belge !== '') $w[] = '(' . tr_arama_like(['b.belge_no', 'b.fatura_no'], $belge, $p) . ')';
     if ($bas !== '') { $w[] = 'b.tarih >= ?'; $p[] = $bas; }
     if ($bit !== '') { $w[] = 'b.tarih <= ?'; $p[] = $bit; }
     $durum = (string)($f['durum'] ?? 'tumu');
@@ -963,7 +967,20 @@ function fatura_listesi(PDO $pdo, string $sinif, array $f = [], int $limit = 100
     elseif ($sd === 'kismi') $w[] = "b.durum = 'gecerli'$kapaliKosul AND $kul >= 0.0005 AND $kul < $top - 0.0005";
     elseif ($sd === 'tamam' || $sd === 'tam') $w[] = "b.durum = 'gecerli'$kapaliKosul AND $kul >= $top - 0.0005";
     elseif ($sd === 'kapali') $w[] = "b.durum = 'gecerli' AND b.kapali = 1";
-    $where = implode(' AND ', $w);
+    return ['where' => implode(' AND ', $w), 'p' => $p, 'top' => $top, 'kul' => $kul];
+}
+
+/**
+ * Sınıf listesi (EN YENİ ÖNCE). f: ara (belge no / fatura no / cari kod-unvan / ürün), tur (sınıf içi), durum tumu|gecerli|iptal,
+ * donem tumu|30g|bu_ay|gecen_ay|ozel (+ bas, bit), cari_id, sd (akış süzgeci: acik|bekleyen|yok · kismi · tamam|tam · kapali).
+ * Depo: aktif depo filtreli (stok_depo_filtre). Her satırda toplam_milli, kullanilan_milli, akis_durum, satir_say, ilk_urun.
+ * @return array{satirlar:list<array>,toplam_satir:int,toplamlar_pb:array<string,array{adet:int,net:int,kdv:int,genel:int,cari:int}>}
+ */
+function fatura_listesi(PDO $pdo, string $sinif, array $f = [], int $limit = 100, int $offset = 0): array
+{
+    $K = fatura_liste_kosul($sinif, $f);
+    if ($K === null) return ['satirlar' => [], 'toplam_satir' => 0, 'toplamlar_pb' => []];
+    ['where' => $where, 'p' => $p, 'top' => $top, 'kul' => $kul] = $K;
     $st = $pdo->prepare("SELECT COUNT(*) FROM fatura_belgeler b WHERE $where");
     $st->execute($p);
     $toplam = (int)$st->fetchColumn();

@@ -61,6 +61,13 @@ foreach (stok_giris_sebo_tablolar() as $ddl) $pdo->exec($ddl);
 $cagir('stok giriş fişi eşitleme sırası (v712)', fn() => sebo_sg_sira($pdo, 'stok_giris', '2026-01-01'));
 $cagir('transfer fişi eşitleme sırası (v714)', fn() => sebo_sg_sira($pdo, 'transfer', '2026-01-01'));
 $cagir('kasa fişi eşitleme sırası (v719)', fn() => sebo_sg_sira($pdo, 'kasa', '2026-01-01'));
+// v750: Fatura › Alış Faturaları tek listesinin köprü aynası sorguları (süzgeç, tür sayısı, satırlar)
+require_once $ROOT . '/config/fatura_core.php';
+require_once $ROOT . '/config/fatura_sebo_alis.php';
+foreach (['boş' => [], 'arama' => ['ara' => 'DENEME'], 'rakam' => ['ara' => '99'], 'belge no' => ['belge' => '4101'], 'dolu' => ['tur' => 'alis_iade', 'durum' => 'gecerli', 'donem' => 'ozel', 'bas' => '2026-01-01', 'bit' => '2026-12-31', 'cari_id' => 1]] as $ad => $g) {
+    $f = $g + ['ara' => '', 'tur' => '', 'durum' => 'tumu', 'donem' => 'tumu', 'bas' => '', 'bit' => '', 'sd' => '', 'cari_id' => 0, 'belge' => ''];
+    $cagir("Alış Faturaları tek liste ($ad)", fn() => [fsa_tur_say($pdo, $f), fsa_satirlar($pdo, array_map('intval', array_column(fsa_anahtarlar($pdo, $f), 'sebo_ref')) ?: [1])]);
+}
 $cagir('Yükleme Planları ayrıntı', fn() => sebo_ye_satirlar($pdo, 1));
 $cagir('yüklenen palet fişi kilidinin olması gereken kümesi', fn() => sebo_ye_olmasi_gereken($pdo));
 $cagir('SEBO dışı eski kayıt sayısı', fn() => sebo_ye_eski_sayi($pdo));
