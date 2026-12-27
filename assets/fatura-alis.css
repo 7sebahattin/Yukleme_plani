@@ -236,7 +236,10 @@ body.ft-al-kilit { overflow: hidden; }
     .ft-al-bloklar, .ft-al-tsag { gap: 3px; }
     .ft-al-blok { padding: 3px; }
     .ft-al-blok dt { padding: 0 4px; }
-    .ft-al-blok dd, .ft-al-tsag dd { min-height: 23px; padding-top: 1px; padding-bottom: 1px; }
+    .ft-al-blok dd { min-height: 23px; padding-top: 1px; padding-bottom: 1px; }
+    .ft-al-tsag { gap: 2px; padding: 4px 6px; line-height: 1.3; }   /* ödeme satırlarıyla 10+ satır: 768 yükseklikte pencere taşmasın */
+    .ft-al-tsag dt { padding: 0 8px; }
+    .ft-al-tsag dd { min-height: 20px; padding-top: 0; padding-bottom: 0; }
     .ft-al-durum { margin-top: 5px; }
     .ft-al-durum > span { padding: 1px 10px; min-height: 22px; }
     .ft-al-pencere .ft-detay-icerik { padding-bottom: 6px; }

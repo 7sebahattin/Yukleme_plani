@@ -266,6 +266,7 @@ function sunucuBaslat() {
     ok('A3.2 kaydedilmemiş değişiklikte çıkarken beforeunload uyarısı çalışır', beforeUnloadGeldi);
 
     // 2b. v743: KDV %, Masraf ve Notlar
+    await page.waitForTimeout(500);   // az önce iptal edilen geçiş kapansın; yoksa Chrome onun ERR_ABORTED'ını yeni geçişe yazabiliyor
     page.once('dialog', d => d.accept().catch(() => {}));
     await page.goto(url + '/taslak', { waitUntil: 'networkidle' });
     await page.fill('#imKdv', '20');
