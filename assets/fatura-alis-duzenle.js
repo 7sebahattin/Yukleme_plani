@@ -62,6 +62,8 @@
         });
         var pbK = F.elements.para_birimi, pb = pbK && pbK.value !== 'TRY' ? ' ' + pbK.value : '';
         [['brut', t[0]], ['isk', t[1] + t[2] + t[3]], ['rusum', t[4]], ['matrah', t[5]], ['kdv', t[6]], ['net', t[7]]].forEach(function (x) { yaz('.ft-dz-t-' + x[0] + ' > dd', para(x[1]) + pb); });
+        var od = $('.ft-dz-t-odeme > dd', F);   // ödeme bu pencerede değişmez; Kalan yeni toplamdan hesaplanır
+        if (od && !od.classList.contains('ft-al-k--yok')) yaz('.ft-dz-t-kalan > dd', para(t[7] - (sayi(od.textContent.replace('-', ''), 2) || 0) * (od.textContent.indexOf('-') < 0 ? 1 : -1)) + pb);
         yaz('[data-al-t-isk1]', para(t[1])); yaz('[data-al-t-isk2]', para(t[2])); yaz('[data-al-t-isk3]', para(t[3]));
         yaz('[data-al-t-parca]', miktarYaz(parca, '')); yaz('[data-al-t-miktar]', sira.map(function (b) { return (miktarYaz(mik[b], b) + ' ' + b).trim(); }).join(' · '));
         var kap = $('.ft-al-bloklar', F), dl = $('.ft-al-kdvler', F), or = Object.keys(gr).map(Number).sort(function (a, b) { return a - b; });

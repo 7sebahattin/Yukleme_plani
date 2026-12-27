@@ -587,30 +587,47 @@ function sebo_alis_ek_kolonlar(): array
     ];
 }
 
-/** Alış faturası ek kolonları eklenmiş mi? (olumlu sonuç istek içi önbellekte; false iken her şey eskisi gibi çalışır.) */
-function sebo_alis_ek_hazir(PDO $pdo): bool
+/**
+ * v753: ödemeyi faturaya bağlayan alanlar (ajan 1.32.0): ilgi_bt + ilgi_ref = ödemenin bağlı olduğu belge (AF = alış faturası).
+ * NULL = henüz okunmadı; ilgi_ref 0 = okundu, bir belgeye bağlı değil.
+ * @return array<string,array<string,string>>
+ */
+function sebo_cari_ilgi_kolonlar(): array
+{
+    return ['sebo_cari_hareketleri' => ['ilgi_bt' => 'VARCHAR(4) NULL DEFAULT NULL', 'ilgi_ref' => 'BIGINT NULL DEFAULT NULL']];
+}
+
+/** Listedeki kolonların hepsi var mı? (olumlu sonuç istek içi önbellekte; false iken her şey eskisi gibi çalışır.) */
+function sebo_ek_kolon_hazir(PDO $pdo, string $ad, array $kolonlar): bool
 {
     static $var = [];
-    $k = spl_object_id($pdo);
+    $k = $ad . spl_object_id($pdo);
     if (isset($var[$k])) return true;
     try {
-        foreach (sebo_alis_ek_kolonlar() as $t => $l) $pdo->query('SELECT `' . implode('`, `', array_keys($l)) . "` FROM `$t` LIMIT 0");
+        foreach ($kolonlar as $t => $l) $pdo->query('SELECT `' . implode('`, `', array_keys($l)) . "` FROM `$t` LIMIT 0");
         return $var[$k] = true;
     } catch (PDOException $e) {
         return false;
     }
 }
 
+function sebo_alis_ek_hazir(PDO $pdo): bool { return sebo_ek_kolon_hazir($pdo, 'alis', sebo_alis_ek_kolonlar()); }
+function sebo_cari_ilgi_hazir(PDO $pdo): bool { return sebo_ek_kolon_hazir($pdo, 'ilgi', sebo_cari_ilgi_kolonlar()); }
+
 /** Eksik ek kolonları ekler (tekrar çalıştırılabilir; var olan kolona ve veriye dokunmaz). Yalnız sebo_kopru_migrate çağırır. */
 function sebo_alis_ek_migrate(PDO $pdo): array
 {
     $rapor = [];
-    foreach (sebo_alis_ek_kolonlar() as $t => $l) {
+    foreach (sebo_alis_ek_kolonlar() + sebo_cari_ilgi_kolonlar() as $t => $l) {
         $eklenen = 0; $hata = '';
         foreach ($l as $k => $tanim) {
             try { $pdo->query("SELECT `$k` FROM `$t` LIMIT 0"); continue; } catch (PDOException $e) { /* kolon yok: eklenir */ }
             try { $pdo->exec("ALTER TABLE `$t` ADD COLUMN `$k` $tanim"); $eklenen++; }
             catch (PDOException $e) { error_log("[sebo_kopru_migrate] $t.$k: " . $e->getMessage()); $hata = $k; }
+        }
+        // Ödemeler faturaya göre aranır; dizin yalnız kolon ilk eklendiğinde kurulur, kurulamazsa kolonlar yine çalışır (yalnız yavaş).
+        if ($eklenen && $hata === '' && isset($l['ilgi_ref'])) {
+            try { $pdo->exec("CREATE INDEX `idx_sebochr_ilgi` ON `$t` (`ilgi_ref`, `ilgi_bt`)"); } catch (PDOException $e) { error_log("[sebo_kopru_migrate] $t dizin: " . $e->getMessage()); }
         }
         $rapor[] = ['tablo' => 'ek kolonlar: ' . $t, 'durum' => $hata !== '' ? 'hata' : ($eklenen ? 'olusturuldu' : 'var'),
             'mesaj' => $hata !== '' ? "Kolon eklenemedi: $hata (ayrıntı sunucu günlüğünde)." : ($eklenen ? "$eklenen kolon eklendi." : 'Kolonlar zaten var.')];

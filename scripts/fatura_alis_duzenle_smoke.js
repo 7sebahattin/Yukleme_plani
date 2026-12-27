@@ -66,6 +66,7 @@ const toplam = p => metin(p, '.ft-dz-t-net.ft-al-t-fatura > dd');
     await shot(p, 'dz_pc');
     await p.fill(hucre(1, 'fiyat'), '12,5');
     ok('fiyat yazınca satır ve belge toplamı anında değişir (4.797,50)', await toplam(p) === '4.797,50' && await metin(p, '#ftDzForm tr:nth-child(1) [data-dz-hesap="brut"]') === '5.000,00' && await metin(p, '.ft-dz-t-kdv > dd') === '47,50', await toplam(p));
+    ok('Kalan da değişir: 4.797,50 − 1.000,00 ödeme = 3.797,50', await metin(p, '.ft-dz-t-kalan > dd') === '3.797,50' && await metin(p, '.ft-dz-t-odeme > dd') === '1.000,00', await metin(p, '.ft-dz-t-kalan > dd'));
     await p.fill(hucre(1, 'fiyat'), '7.5');
     ok('eski fiyata dönünce ilk tutar geri gelir', await toplam(p) === '2.878,50', await toplam(p));
     await p.focus(hucre(1, 'miktar')); await p.keyboard.press('Enter');

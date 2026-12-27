@@ -154,7 +154,7 @@ body.ft-al-kilit { overflow: hidden; }
 .ft-al-blok > div { min-width: 0; }
 .ft-al-blok dt { padding: 2px 4px; background: var(--ft-al-serit); color: var(--ft-al-panel-yazi); text-align: center; font-size: .78rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ft-al-blok dd { margin-top: 2px; padding: 3px 6px; min-height: 26px; border: 1px solid var(--ft-al-k-cizgi); background: var(--ft-al-kutu); color: var(--ft-al-kutu-yazi); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ft-al-blok dd.ft-al-k--yok { border-style: dashed; background: none; }
+.ft-al-blok dd.ft-al-k--yok, .ft-al-tsag dd.ft-al-k--yok { border-style: dashed; background: none; }
 .ft-al-kdvler { display: grid; gap: 2px; font-size: .8rem; }
 .ft-al-kdvler > div { display: flex; gap: 10px; padding: 0 4px; font-variant-numeric: tabular-nums; }
 .ft-al-kdvler dt { min-width: 56px; color: var(--muted); }
@@ -166,6 +166,7 @@ body.ft-al-kilit { overflow: hidden; }
 .ft-al-tsag dd { padding: 3px 8px; min-height: 26px; border: 1px solid var(--ft-al-k-cizgi); background: var(--ft-al-k-kapali); color: var(--ft-al-kutu-yazi); text-align: right; font-variant-numeric: tabular-nums; }
 .ft-al-tsag .ft-al-t-fatura dt { font-weight: 800; }
 .ft-al-tsag .ft-al-t-fatura dd { background: var(--ft-al-kutu); font-weight: 800; font-size: 1rem; }
+.ft-al-tsag .ft-al-t-kalan dt, .ft-al-tsag .ft-al-t-kalan dd { font-weight: 800; }
 .ft-al-tsag .ft-al-t-ode dt { font-weight: 800; }
 .ft-al-tsag .ft-al-t-ode dd { background: var(--ft-al-ode-zemin); color: var(--ft-al-ode-parlak); font-weight: 800; font-size: 1.05rem; }
 .ft-al-durum { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 8px; font-size: .78rem; color: var(--ft-al-panel-yazi); }
@@ -235,7 +236,10 @@ body.ft-al-kilit { overflow: hidden; }
     .ft-al-bloklar, .ft-al-tsag { gap: 3px; }
     .ft-al-blok { padding: 3px; }
     .ft-al-blok dt { padding: 0 4px; }
-    .ft-al-blok dd, .ft-al-tsag dd { min-height: 23px; padding-top: 1px; padding-bottom: 1px; }
+    .ft-al-blok dd { min-height: 23px; padding-top: 1px; padding-bottom: 1px; }
+    .ft-al-tsag { gap: 2px; padding: 4px 6px; line-height: 1.3; }   /* ödeme satırlarıyla 10+ satır: 768 yükseklikte pencere taşmasın */
+    .ft-al-tsag dt { padding: 0 8px; }
+    .ft-al-tsag dd { min-height: 20px; padding-top: 0; padding-bottom: 0; }
     .ft-al-durum { margin-top: 5px; }
     .ft-al-durum > span { padding: 1px 10px; min-height: 22px; }
     .ft-al-pencere .ft-detay-icerik { padding-bottom: 6px; }

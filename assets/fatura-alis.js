@@ -20,9 +20,10 @@
 
     /* ── Seçili satır + alt şerit ── */
     function seritYaz(tr) {
-        var a = document.querySelector('[data-al-aciklama]'), o = document.querySelector('[data-al-odeme]');
+        var a = document.querySelector('[data-al-aciklama]'), v = document.querySelector('[data-al-veresiye]'), o = ((tr && tr.getAttribute('data-odeme')) || '').split('|');
         if (a) a.textContent = (tr && tr.getAttribute('data-aciklama')) || '—';
-        if (o) o.textContent = (tr && tr.getAttribute('data-odeme')) || '—';
+        document.querySelectorAll('[data-al-odeme]').forEach(function (x, i) { x.textContent = o[i] || '—'; });
+        if (v) v.hidden = !(tr && tr.hasAttribute('data-veresiye'));
     }
     function hucre() { return T.querySelector('td.ft-al-hucre'); }
     function hucreler(tr) { return Array.prototype.slice.call(tr.cells); }

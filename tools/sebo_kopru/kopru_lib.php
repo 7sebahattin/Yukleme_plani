@@ -47,7 +47,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.31.0';
+const SEBO_AJAN_SURUM = '1.32.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -352,6 +352,7 @@ function ajan_cari_hareket_satirlari(array $satirlar): array
         $x = ['ref' => (int)$h['REF']];
         foreach (['BELGE_TIPI', 'TARIH', 'ACIKLAMA', 'SISTEM_ACIKLAMA', 'DOV_KODU'] as $k) $x[strtolower($k)] = $metin($h[$k] ?? null);
         foreach (['BELGE_REF', 'SATIR_REF', 'CARI_REF', 'BORC', 'ALACAK', 'HAREKET_SINIFI', 'SUBE_REF', 'DOV_REF', 'DOV_KURU', 'DOV_BORC', 'DOV_ALACAK'] as $k) $x[strtolower($k)] = $deger($h[$k] ?? null);
+        if (array_key_exists('ILGI_REF', $h)) $x += ['ilgi_bt' => $metin($h['ILGI_BT']), 'ilgi_ref' => (int)$h['ILGI_REF']];   // yalnız okunduysa (1.32.0)
         $o[] = $x;
     }
     return $o;
