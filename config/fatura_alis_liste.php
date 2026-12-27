@@ -448,7 +448,7 @@ function fal_arac_html(array $F): string
     }
     return '<div class="ft-al-arac"><div class="pf-tb-grup" role="toolbar" aria-label="' . fik('tekil') . ' araçları">' . $disa
         . '<button type="button" class="pf-tb" data-al-bul title="Seçili sütunda arar (Boşluk tuşu)">⌕ Bul</button>'
-        . (fatura_can('create') ? '<a class="pf-tb pf-tb-ekle" href="' . h(faf_yeni_url(db(), $F['tur'])) . '" data-yeni-belge title="Yeni alış faturası (F2)">＋ F2 - Ekle</a>' : '') . '</div></div>';
+        . (fatura_can('create') ? '<a class="pf-tb pf-tb-ekle" href="' . h(faf_yeni_url(db(), $F['tur'])) . '" data-yeni-belge title="Yeni ' . h(mb_strtolower(fik('ad'), 'UTF-8')) . ' faturası (F2)">＋ F2 - Ekle</a>' : '') . '</div></div>';
 }
 
 /** Bul penceresi: başlık = aranan sütun (değiştirilebilir). Uygulanınca sayfa ?k[sütun]=mod:metin ile yeniden gelir (assets/fatura-alis.js). */
