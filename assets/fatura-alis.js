@@ -150,7 +150,6 @@
         if (tr && genis.matches && !acikMi()) { e.preventDefault(); ac(tr); }
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-al-bul]'), function (d) { d.addEventListener('click', bulAc); });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-al-ac]'), function (d) { d.addEventListener('click', function () { if (secili()) ac(secili()); }); });
     /* Pencerede kalem satırı seçimi: oranlar ortadaki "seçili satır" kutularına yazılır. */
     function kalemSec(tr) {
         Array.prototype.forEach.call(govde.querySelectorAll('tr[data-al-kalem]'), function (x) { x.setAttribute('aria-selected', x === tr ? 'true' : 'false'); });
