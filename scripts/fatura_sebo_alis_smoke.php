@@ -83,7 +83,8 @@ $F0 = ['ara' => '', 'tur' => '', 'durum' => 'tumu', 'donem' => 'tumu', 'bas' => 
 $li = static fn(array $f = []): array => fal_liste($db, $f + $F0);
 $L = $li();
 ok('varsayılan: silinen (603) yok; tarih yeniden eskiye; yerel belge araya karışır', $ref($L) === [601, 602, 604] && $L['toplam_satir'] === 4 && array_column($L['satirlar'], 'kaynak') === ['ayna', 'ayna', 'yerel', 'ayna'], json_encode($ref($L)));
-ok('tür sayısı alış 3 (1 yerel) · iade 1', $L['tur_say']['alis'] === 3 && $L['tur_say']['alis_iade'] === 1, json_encode($L['tur_say']));
+ok('eski ?tur= süzgeci: alış 3 (1 yerel) · iade 1; sütun süzgeciyle birlikte de daraltır', $li(['tur' => 'alis'])['toplam_satir'] === 3 && $li(['tur' => 'alis_iade'])['toplam_satir'] === 1
+    && $ref($li(['tur' => 'alis_iade', 'kol' => fal_kol_coz(['belge_no' => 'icinde:410'])])) === [604] && $ref($li(['tur' => 'alis', 'kol' => fal_kol_coz(['belge_no' => 'esit:4104'])])) === []);
 ok('toplamlar: iptal girmez; alış ile iade ayrı (kuruş)', $L['toplamlar']['TRY']['alis']['adet'] === 2 && $L['toplamlar']['TRY']['alis']['fatura'] === 106050 + 5050 && $L['toplamlar']['TRY']['iade']['fatura'] === 20200, json_encode($L['toplamlar']));
 ok('tür: alis → iade olmayanlar; alis_iade → yalnız iade; müstahsil → boş', $ref($li(['tur' => 'alis'])) === [601, 602] && $ref($li(['tur' => 'alis_iade'])) === [604] && $li(['tur' => 'alis_mustahsil'])['toplam_satir'] === 0);
 ok('durum: geçerli → iptal yok; iptal → yalnız iptal', $ref($li(['durum' => 'gecerli'])) === [601, 604] && $ref($li(['durum' => 'iptal'])) === [602]);
@@ -103,7 +104,7 @@ ok('sütun süzgeci: tutar yazıldığı gibi ya da noktasız (1.060,50 · 1060,
 ok('sütun süzgeci: boş / dolu olan birbirini tamamlar', count($ks(['vade' => 'bos:'])) + count($ks(['vade' => 'dolu:'])) === 3);
 ok('sütun süzgeci: tanınmayan sütun, biçim ve boş metin yok sayılır', fal_kol_coz(['olmayan' => 'icinde:1', 'belge_no' => 'xx:1', 'tarih' => 'icinde:', 'sube' => ['a']]) === [] && fal_kol_coz('x') === []);
 $sz = $li(['kol' => fal_kol_coz(['belge_no' => 'esit:4101'])]);
-ok('sütun süzgeci: toplam, tür sayısı ve satır sayısı süzülen listeye göre', $sz['toplam_satir'] === 1 && $sz['tur_say']['alis'] === 1 && $sz['tur_say']['alis_iade'] === 0 && $sz['toplamlar']['TRY']['alis']['fatura'] === 106050, json_encode([$sz['tur_say'], $sz['toplamlar']]));
+ok('sütun süzgeci: toplam ve satır sayısı süzülen listeye göre', $sz['toplam_satir'] === 1 && $sz['toplamlar']['TRY']['alis']['fatura'] === 106050, json_encode($sz['toplamlar']));
 $s2 = fal_liste($db, $F0, 2, 3);
 ok('sayfalama: 3 satırlık 2. sayfada kalan 1; toplam satır ve toplamlar değişmez', count($s2['satirlar']) === 1 && $s2['sayfa_say'] === 2 && $s2['toplam_satir'] === 4 && $s2['toplamlar'] === $L['toplamlar']);
 ok('26 sütun; anahtarlar tekil', count(fal_kolonlar()) === 26);
@@ -123,12 +124,10 @@ ok('ekranda "SEBO" yazısı yok: liste, süzgeç, alt çubuk', !preg_match('/SEB
 ok('T.Kayıt 4 ve para birimi bazında toplam (alış 1.111,00 · iade 202,00)', (bool)preg_match('#T\.Kayıt: 4\b#u', $yazi($h)) && str_contains($h, '1.111,00') && str_contains($h, '202,00'));
 ok('iptal satırı üstü çizili sınıfta ve İPTAL yazar', (bool)preg_match('#data-sebo-ref="602"[^>]*class="ft-al-iptal".*?İPTAL#su', $h));
 ok('alt şerit verisi: açıklama kaçışlı, belge ödemesi', str_contains($h, 'data-aciklama="ÖRNEK &lt;b&gt;NOT&lt;/b&gt;" data-odeme="500,00"'));
-$cip = static function (string $h, string $t): ?int { return preg_match('#tur=' . $t . '"[^>]*>[^<]*<span class="ft-cip-say">(\d+)</span>#', $h, $m) ? (int)$m[1] : null; };
-ok('Alış çipi 2 + yerel, İade çipi 1 + yerel', $cip($h, 'alis') === 2 + (int)$tek("SELECT COUNT(*) FROM fatura_belgeler WHERE tur = 'alis'") && $cip($h, 'alis_iade') === 1 + (int)$tek("SELECT COUNT(*) FROM fatura_belgeler WHERE tur = 'alis_iade'"),
-    json_encode([$cip($h, 'alis'), $cip($h, 'alis_iade')]));
+ok('belge türü düğmeleri yok (kullanıcı kaldırttı)', !str_contains($h, 'ft-cip') && !str_contains($h, 'Belge türü'));
 ok('pencere kapalı başlar; HTML dengeli, yinelenen id yok', (bool)preg_match('#id="ftAlPencere"[^>]* hidden#', $h) && $denge($h) === [], implode(' | ', $denge($h)));
 $r = $istek(['admin' => true, 'get' => ['tur' => 'alis_iade']]);
-ok('İade süzgecinde yalnız iade', $uyariYok($r) && str_contains($r['govde'], 'data-sebo-ref="604"') && !str_contains($r['govde'], 'data-sebo-ref="601"'));
+ok('eski ?tur=alis_iade bağı: yalnız iade, etkin süzgeçte yazar (× ile kalkar)', $uyariYok($r) && (bool)preg_match('#pf-filtre-chip">Tür: [^<]+ <a href="alis_faturalari\.php"#', $r['govde']) && str_contains($r['govde'], 'data-sebo-ref="604"') && !str_contains($r['govde'], 'data-sebo-ref="601"'));
 $r = $istek(['admin' => true, 'get' => ['bas' => $eski, 'bit' => $eski]]);
 ok('Başlangıç / Bitiş Tarihi yazılınca dönem seçmeden süzer', $uyariYok($r) && str_contains($r['govde'], 'data-sebo-ref="604"') && !str_contains($r['govde'], 'data-sebo-ref="601"'));
 $r = $istek(['admin' => true, 'get' => ['belge' => '4102']]);

@@ -22,9 +22,8 @@ html[data-theme="dark"] .fatura {
 main.container:has(> .fatura > .ft-al) { max-width: none; }
 .ft-al { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 
-/* ── Araç çubuğu: solda tür çipleri, sağ üstte palet fişindeki düğmeler (.pf-tb: assets/palet-fisleri.css) ── */
+/* ── Araç çubuğu: sağ üstte palet fişindeki düğmeler (.pf-tb: assets/palet-fisleri.css) ── */
 .ft-al-arac { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.ft-al-arac .ft-cipler { margin: 0; }
 .ft-al-arac .pf-tb-grup { margin-left: auto; justify-content: flex-end; }
 .ft-al .pf-tb { text-decoration: none; }
 .ft-al .pf-tb:not(.pf-tb-ekle) { background: var(--ft-al-tb); border-color: var(--ft-al-tb-cizgi); color: var(--ft-al-tb-yazi); }
@@ -59,7 +58,6 @@ main.container:has(> .fatura > .ft-al) { max-width: none; }
     .ft-al .pf-filtre-chip a { width: 32px; height: 32px; }
     .ft-al-bul select, .ft-al-bul [data-bul-metin] { min-height: 44px; font-size: 16px; }
     .ft-al-bul .pf-bul-tamam, .ft-al-bul .pf-bul-iptal { width: 44px; height: 44px; }
-    .ft-al-arac .ft-cipler { width: 100%; }
     .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
     .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr[aria-selected="true"] { border-color: var(--primary); background: var(--primary-soft); }
     .table-wrap > table.tablo-kart.ft-al-tablo > tbody > tr > td { display: block; padding: 0; border: 0; text-align: left; }
@@ -76,7 +74,6 @@ main.container:has(> .fatura > .ft-al) { max-width: none; }
 }
 
 @media (min-width: 768px) {
-    .ft-al-arac .ft-cip { min-height: 32px; padding: 0 12px; }
     .ft-al-kaydir { max-height: 70vh; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card); }
     .ft-al-tablo { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: .86rem; }
     .ft-al-tablo thead th, html[data-theme="dark"] .ft-al-tablo thead th { position: sticky; top: 0; z-index: 2; padding: 7px 9px; background: var(--ft-al-bas); color: var(--ft-al-bas-yazi); border-right: 1px solid var(--ft-al-bas-cizgi); border-bottom: 0; font-size: .82rem; font-weight: 700; text-align: center; text-transform: none; letter-spacing: 0; white-space: nowrap; }

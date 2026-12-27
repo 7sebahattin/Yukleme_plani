@@ -72,17 +72,6 @@ function fsa_kosul(PDO $pdo, array $f): array
     return [$w, $p];
 }
 
-/** Türsüz sayım (çipler). @return array{alis:int,alis_iade:int} */
-function fsa_tur_say(PDO $pdo, array $f): array
-{
-    [$w, $p] = fsa_kosul($pdo, $f);
-    $say = $pdo->prepare('SELECT h.iade, COUNT(*) FROM sebo_alis_faturalari h WHERE ' . implode(' AND ', $w) . ' GROUP BY h.iade');
-    $say->execute($p);
-    $turSay = ['alis' => 0, 'alis_iade' => 0];
-    foreach ($say->fetchAll(PDO::FETCH_NUM) as [$iade, $n]) $turSay[(int)$iade === 1 ? 'alis_iade' : 'alis'] += (int)$n;
-    return $turSay;
-}
-
 /**
  * Süzgece uyan faturaların hepsi, yalnız sıralama anahtarı ve toplam alanlarıyla (tek liste PHP'de birleşir; sayfa satırları fsa_satirlar ile okunur).
  * tur: alis → iade değil, alis_iade → iade, başka tür (müstahsil) → boş.
