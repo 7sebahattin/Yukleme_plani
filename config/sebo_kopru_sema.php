@@ -1063,12 +1063,12 @@ function sebo_taslak_ek2_hazir(PDO $pdo): bool
 }
 
 /**
- * v752: Alış Faturaları'nda eklenen / düzeltilen / silinen faturalar (config/fatura_alis_kayit.php). Yalnız bizdedir, karşıya gitmez.
+ * v752: Alış Faturaları'nda (v754: Satış Faturaları'nda da, ayrı tabloda) eklenen / düzeltilen / silinen faturalar (config/fatura_alis_kayit.php). Yalnız bizdedir, karşıya gitmez.
  * sebo_ref dolu = köprüden okunan faturanın bizdeki düzeltmesi (ayna satırı değişmez); belge_id dolu = bizim belgenin fatura_belgeler'de yeri olmayan alanları.
  */
 function fatura_alis_kayit_tablolar(): array
 {
-    return [
+    $o = [
         'fatura_alis_kayitlari' => "CREATE TABLE IF NOT EXISTS `fatura_alis_kayitlari` (
   `id`              INT AUTO_INCREMENT PRIMARY KEY,
   `belge_id`        INT            NULL DEFAULT NULL,
@@ -1087,13 +1087,16 @@ function fatura_alis_kayit_tablolar(): array
   KEY `idx_fak_onceki` (`onceki_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
     ];
+    // v754: Satış Faturaları'nın aynı kolonlu tablosu
+    $o['fatura_satis_kayitlari'] = str_replace(['`fatura_alis_kayitlari`', '_fak_'], ['`fatura_satis_kayitlari`', '_fsk_'], $o['fatura_alis_kayitlari']);
+    return $o;
 }
 
-/** fatura_alis_kayitlari var mı? Önbelleksiz. */
-function fatura_alis_kayit_hazir(PDO $pdo): bool
+/** fatura_alis_kayitlari (ya da $tablo) var mı? Önbelleksiz. */
+function fatura_alis_kayit_hazir(PDO $pdo, string $tablo = 'fatura_alis_kayitlari'): bool
 {
     try {
-        $pdo->query('SELECT 1 FROM `fatura_alis_kayitlari` LIMIT 0');
+        $pdo->query("SELECT 1 FROM `$tablo` LIMIT 0");
         return true;
     } catch (PDOException $e) {
         return false;

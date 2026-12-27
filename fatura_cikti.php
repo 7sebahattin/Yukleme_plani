@@ -2,9 +2,9 @@
 // =========================================================
 // fatura_cikti.php — Fatura modülü SALT OKUNUR çıktı ucu (YALNIZ GET; yazma YOK).
 //   ?id=N [&otomatik=1]                          → A4 dikey yazdırma görünümü (fatura / irsaliye / müstahsil / sipariş şablonu)
-//   ?sebo=REF [&otomatik=1]                      → köprü aynasındaki alış faturasının A4 çıktısı (v750)
-//   ?sinif=alis&bicim=xlsx|csv|liste             → Alış Faturaları: ekrandaki tek listenin aynı sütunları (config/fatura_alis_liste.php); liste = yatay A4
-//   ?sinif=satis|alis|irsaliye|siparis&bicim=xlsx|csv + liste süzgeçleri (ara, tur, durum, donem, bas, bit, cari, sd) → liste dışa aktarımı
+//   ?sebo=REF [&sinif=satis] [&otomatik=1]       → köprü aynasındaki alış (satış) faturasının A4 çıktısı (v750, v754)
+//   ?sinif=alis|satis&bicim=xlsx|csv|liste       → Alış / Satış Faturaları: ekrandaki tek listenin aynı sütunları (config/fatura_alis_liste.php); liste = yatay A4
+//   ?sinif=irsaliye|siparis&bicim=xlsx|csv + liste süzgeçleri (ara, tur, durum, donem, bas, bit, cari, sd) → liste dışa aktarımı
 // Kapı: require_login → is_admin → fatura_kapi('read') → fatura_no_store → fatura_sayfa_kapisi; belge fatura_gorunur (aktif depo).
 // Dışa aktarım EK olarak require_perm('reports.export') + export_audit('fatura', 'liste', …) (excel-export kuralı). CSV `;` + BOM,
 // binlik ayraçsız; para birimleri ASLA toplanmaz (XLSX'te para birimi başına özet sayfası; SUBTOTAL yok).
@@ -24,12 +24,13 @@ fatura_no_store();
 $pdo = db();
 fatura_sayfa_kapisi($pdo);
 
-// Alış Faturaları'nın tek listesi (bizim belgeler + köprü aynası) ve ayna faturası çıktısı yalnız o sayfanın yetkisiyle okunur.
-if (($_GET['sinif'] ?? '') === 'alis' || isset($_GET['sebo'])) {
-    if (!muhasebe_sayfa_can('alis_faturalari')) { forbidden(); }
-}
 require_once __DIR__ . '/config/sebo_stok_giris.php';
 require_once __DIR__ . '/config/fatura_alis_liste.php';
+// Alış ve Satış Faturaları'nın tek listesi (bizim belgeler + köprü aynası) ve ayna faturası çıktısı yalnız o sayfanın yetkisiyle okunur.
+if (($_GET['sinif'] ?? '') === 'satis') fik_sinif('satis');
+if (in_array($_GET['sinif'] ?? '', ['alis', 'satis'], true) || isset($_GET['sebo'])) {
+    if (!muhasebe_sayfa_can(fik_sinif() . '_faturalari')) { forbidden(); }
+}
 
 $bicim = in_array((string)($_GET['bicim'] ?? ''), ['xlsx', 'csv', 'liste'], true) ? (string)$_GET['bicim'] : 'yazdir';
 
@@ -39,13 +40,13 @@ if ($bicim !== 'yazdir') {
     $sinif = (string)($_GET['sinif'] ?? '');
     if (!isset(fatura_sinif_sayfalari()[$sinif])) { http_response_code(400); header('Content-Type: text/plain; charset=utf-8'); echo 'Geçersiz belge sınıfı.'; exit; }
     $F = fatura_filtre($sinif);
-    if ($bicim === 'liste' && $sinif !== 'alis') { http_response_code(400); header('Content-Type: text/plain; charset=utf-8'); echo 'Geçersiz çıktı türü.'; exit; }
-    if ($sinif === 'alis') {
+    if ($bicim === 'liste' && !fatura_ikiz_mi($sinif)) { http_response_code(400); header('Content-Type: text/plain; charset=utf-8'); echo 'Geçersiz çıktı türü.'; exit; }
+    if (fatura_ikiz_mi($sinif)) {
         $L = fal_liste($pdo, fatura_liste_suzgec($F), 1, 0);
-        export_audit('fatura', 'liste', $bicim === 'liste' ? 'yazdir' : $bicim, $L['toplam_satir'], ['sinif' => 'alis'] + fatura_filtre_sorgu($F));
-        $dosya = 'fatura_alis_' . date('Y-m-d');
+        export_audit('fatura', 'liste', $bicim === 'liste' ? 'yazdir' : $bicim, $L['toplam_satir'], ['sinif' => $sinif] + fatura_filtre_sorgu($F));
+        $dosya = 'fatura_' . $sinif . '_' . date('Y-m-d');
         if ($bicim === 'liste') {
-            render_print_page_start('Alış Faturaları', 'fatura', 'list', 'landscape', ['fatura.css', 'fatura-alis.css']);
+            render_print_page_start(fik('baslik'), 'fatura', 'list', 'landscape', ['fatura.css', 'fatura-alis.css']);
             echo '<div class="no-print fatura-yz-arac"><button type="button" onclick="window.print()">Yazdır</button> <button type="button" onclick="window.close()">Kapat</button></div>' . "\n" . fal_liste_yazdir_html($L, fal_suzgec_metni($F));
             render_print_page_end(($_GET['otomatik'] ?? '') === '1');
             exit;
@@ -77,7 +78,7 @@ if ($bicim !== 'yazdir') {
         $aciklama = fal_suzgec_metni($F) . ' · ' . $L['toplam_satir'] . ' fatura · İptal edilenler özete dahil değildir · Para birimleri birbirine eklenmez';
         $say = static fn(mixed $v): mixed => $v !== '' && ctype_digit((string)$v) && strlen((string)$v) < 12 ? (int)$v : (string)$v;
         xlsx_indir($dosya . '.xlsx', [
-            ['ad' => 'Alış Faturaları', 'baslik' => 'Asya Fresh — Alış Faturaları', 'aciklama' => $aciklama,
+            ['ad' => fik('baslik'), 'baslik' => 'Asya Fresh — ' . fik('baslik'), 'aciklama' => $aciklama,
              'sutunlar' => array_values(array_map(static fn(array $x): array => ['baslik' => $x['ad'], 'tip' => match ($x['tip']) { 'tutar' => 'tutar', 'tarih' => 'tarih', 'sayi' => 'tamsayi', default => 'metin' }], $kol)),
              'satirlar' => array_map(static function (array $s) use ($kol, $say): array {
                  $d = [];
@@ -137,11 +138,11 @@ if ($bicim !== 'yazdir') {
 }
 
 // ═════════════════ Yazdırma görünümü ═════════════════
-if ((int)($_GET['sebo'] ?? 0) > 0) {   // köprü aynasındaki alış faturası
+if ((int)($_GET['sebo'] ?? 0) > 0) {   // köprü aynasındaki alış / satış faturası (&sinif=satis)
     require_once __DIR__ . '/config/siparis_invoice.php';
     $html = fsa_kullanilir($pdo) ? fal_yazdir_ayna($pdo, (int)$_GET['sebo'], siparis_inv_ihracatci()) : null;
     if ($html === null) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); echo 'Belge bulunamadı.'; exit; }
-    render_print_page_start('Alış Faturası', 'fatura', 'detail', 'portrait', ['fatura.css']);
+    render_print_page_start(fik('tekil'), 'fatura', 'detail', 'portrait', ['fatura.css']);
     echo '<div class="no-print fatura-yz-arac"><button type="button" onclick="window.print()">Yazdır</button> <button type="button" onclick="window.close()">Kapat</button></div>' . "\n" . $html;
     render_print_page_end(($_GET['otomatik'] ?? '') === '1');
     exit;
@@ -151,7 +152,7 @@ $b = $id > 0 ? fatura_oku($pdo, $id) : null;
 if ($b === null || !fatura_gorunur($b)) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); echo 'Belge bulunamadı ya da aktif deponuzda görünmüyor.'; exit; }
 require_once __DIR__ . '/config/siparis_invoice.php';   // siparis_inv_ihracatci(): düzenleyen firma bilgisinin TEK kaynağı
 $firma = siparis_inv_ihracatci();
-if ((fatura_tur_bilgi((string)$b['tur'])['sinif'] ?? '') === 'alis') $b['fatura_no'] = fal_fatura_no($b['fatura_no'] ?? '');
+if (in_array((fatura_tur_bilgi((string)$b['tur'])['sinif'] ?? ''), ['alis', 'satis'], true)) $b['fatura_no'] = fal_fatura_no($b['fatura_no'] ?? '');
 render_print_page_start((fatura_tur_bilgi((string)$b['tur'])['etiket'] ?? 'Belge') . ' ' . $b['belge_no'], 'fatura', 'detail', 'portrait', ['fatura.css']);
 echo '<div class="no-print fatura-yz-arac"><button type="button" onclick="window.print()">Yazdır</button> <button type="button" onclick="window.close()">Kapat</button></div>' . "\n";
 echo fatura_yazdir_html($b, $firma, fatura_kaynak_satir_bilgileri($pdo, array_filter(array_column($b['satirlar'], 'kaynak_satir_id'))));

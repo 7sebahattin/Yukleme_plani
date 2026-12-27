@@ -98,15 +98,15 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     const S1 = await ortam(); sunucular.push(S1);
     const O = S1.ornek;
     const p = await sayfa(browser, S1, { width: 1366, height: 768 });
-    await git(p, 'satis_faturalari.php');
-    ok('liste: sayfa kaymaz (tek ekran), yatay taşma yok, 2 belge', (await sayfaKayar(p)) <= 1 && (await tasma(p)) <= 0 && (await gorunurSay(p, '#ftListe a.ft-satir')) === 2);
+    await git(p, 'alinan_siparis_fisleri.php');   // sol liste + sağ panel düzeni sipariş / irsaliyede; Alış ve Satış ikiz listesi: fatura_alis_liste_smoke.js, fatura_satis_liste_smoke.js
+    ok('liste: sayfa kaymaz (tek ekran), yatay taşma yok, 1 belge', (await sayfaKayar(p)) <= 1 && (await tasma(p)) <= 0 && (await gorunurSay(p, '#ftListe a.ft-satir')) === 1);
     ok('liste: sidebar görünür; bottomnav gizli; hızlı eylem (⋯) PC\'de gizli', await goster(p, 'aside.desktop-sidebar') && !(await goster(p, '.bottomnav')) && (await gorunurSay(p, '.ft-hizli')) === 0);
     await shot(p, 'pc_liste');
-    const yuk0 = S1.sayi(/^GET \/satis_faturalari\.php\?id=\d+$/);
-    await p.click('#ftListe a.ft-satir[data-id="' + O.satis + '"]');
-    ok('liste satırı → detay sayfa yenilemeden (?parca=detay); URL ?id=; seçili satır aria-current', await detayBekle(p, O.satis) && /[?&]id=\d+/.test(p.url()) && S1.sayi(/parca=detay/) >= 1 && S1.sayi(/^GET \/satis_faturalari\.php\?id=\d+$/) === yuk0
-      && (await p.$eval('#ftListe a.ft-satir[data-id="' + O.satis + '"]', e => e.getAttribute('aria-current'))) === 'true');
-    ok('detay: toplam 15.197,86 · cariye 15.197,86 · sayfa kaymaz', (await top(p, 'genel')).startsWith('15.197,86') && (await top(p, 'cari')) === '15.197,86' && (await sayfaKayar(p)) <= 1);
+    const yuk0 = S1.sayi(/^GET \/alinan_siparis_fisleri\.php\?id=\d+$/);
+    await p.click('#ftListe a.ft-satir[data-id="' + O.siparis + '"]');
+    ok('liste satırı → detay sayfa yenilemeden (?parca=detay); URL ?id=; seçili satır aria-current', await detayBekle(p, O.siparis) && /[?&]id=\d+/.test(p.url()) && S1.sayi(/parca=detay/) >= 1 && S1.sayi(/^GET \/alinan_siparis_fisleri\.php\?id=\d+$/) === yuk0
+      && (await p.$eval('#ftListe a.ft-satir[data-id="' + O.siparis + '"]', e => e.getAttribute('aria-current'))) === 'true');
+    ok('detay: toplam 12.865,00 · sayfa kaymaz', (await top(p, 'genel')).startsWith('12.865,00') && (await sayfaKayar(p)) <= 1);
     await p.focus('#ftArama'); await p.keyboard.press('ArrowDown');
     ok('↓ tuşu aramadan liste satırına odak taşır', await p.evaluate(() => document.activeElement && document.activeElement.classList.contains('ft-satir')));
 
@@ -160,7 +160,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await postBekle(p, n0);
     const D1 = S1.say(), yeni = D1.belgeler[D1.belgeler.length - 1];
     ok('Ctrl+S kaydeder: yeni satış belgesi + 1 cari dekont (BDK) + 1 stok çıkış fişi (stok_etkisi varsayılan açık)', D1.belge === D0.belge + 1 && yeni.tur === 'satis' && Math.abs(Number(yeni.genel_toplam) - 15197.86) < 0.001 && D1.cari_hareket === D0.cari_hareket + 1 && D1.stok_fis === D0.stok_fis + 1 && !!yeni.stok_fis_id, JSON.stringify(yeni));
-    ok('kayıttan sonra detaya yönlendirme (?id=yeni) + toast; sunucu toplamı = canlı önizleme', new RegExp('satis_faturalari\\.php\\?id=' + yeni.id + '$').test(p.url()) && (await top(p, 'genel')).startsWith('15.197,86') && /Kaydedildi · STF-/.test(await metin(p, '.ft-toast')));
+    ok('kayıttan sonra detaya yönlendirme (?id=yeni) + toast; sunucu toplamı = canlı önizleme', new RegExp('satis_faturalari\\.php\\?id=' + yeni.id + '$').test(p.url()) && ((await metin(p, '#ftAlPencere .ft-al-t-ode dd')) || '').startsWith('15.197,86') && /Kaydedildi · STF-/.test(await metin(p, '.ft-toast')));
     // iptal
     await p.click('.ft-islemler .ft-islem-tehlike [data-ft-modal="iptal"]');
     ok('İptal modalı açılır (z ≥ 600), onay düğmesi neden < 3 iken pasif', await modalAcik(p, 'ftModalIptal') && (await p.$eval('#ftModalIptal', e => +getComputedStyle(e).zIndex)) >= 600 && await p.$eval('[data-iptal-onay]', b => b.disabled));
@@ -282,7 +282,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     console.log('\n=== 8. Mobil 390×844 ===');
     const S8 = await ortam('ornek', 'cok'); sunucular.push(S8);
     const m = await sayfa(browser, S8, { width: 390, height: 844 }, { dokunmatik: true });
-    await git(m, 'satis_faturalari.php');
+    await git(m, 'alinan_siparis_fisleri.php');
     ok('mobil liste: yatay taşma yok, kartlar ≥64px, hızlı eylem (⋯) görünür, bottomnav görünür', (await tasma(m)) <= 0 && (await m.$eval('#ftListe a.ft-satir', e => e.getBoundingClientRect().height)) >= 64
       && (await gorunurSay(m, '.ft-hizli')) >= 1 && await goster(m, '.bottomnav'));
     await shot(m, 'mobil_liste');
@@ -313,7 +313,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     if (SHOT) {
       const ms = await sayfa(browser, S8, { width: 390, height: 844 }, { dokunmatik: true, dsf: 2 });
       await git(ms, 'satis_faturalari.php?kopya=' + S8.ornek.satis); await ms.screenshot({ path: path.join(SHOT, 'ss_mobil_form.png') });
-      await git(ms, 'satis_faturalari.php'); await ms.screenshot({ path: path.join(SHOT, 'ss_mobil_liste.png') });
+      await git(ms, 'alinan_siparis_fisleri.php'); await ms.screenshot({ path: path.join(SHOT, 'ss_mobil_liste.png') });
       await ms.context().close();
     }
     // mobilde kaydet

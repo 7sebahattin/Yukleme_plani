@@ -64,6 +64,15 @@ Kullanıcı kararları: ikiz uygulama (2026-12-21); "Ref" yazılır, ekranda SEB
 - **Sonraki aşamalar (her biri ayrı "GO"):** plasiyer / cari şube / fiş adları (şimdilik "#numara").
 - Test: `scripts/fatura_sebo_alis_smoke.php`, `scripts/fatura_alis_liste_smoke.js` (`FATURA_SHOT=<klasör>` ekran görüntüsü alır), `scripts/fatura_alis_kayit_smoke.php`, `scripts/fatura_alis_duzenle_smoke.js`.
 
+### Satış Faturaları ikizi (v754; kullanıcı 2026-12-27 "alış faturalarının bir benzerini satış faturaları içinde yapalım")
+
+- **Ekran:** `satis_faturalari.php` aynı liste ve pencereyi kullanır (`config/fatura_ikiz.php` · `fik()`); kaynak `sebo_satis_faturalari` + `sebo_satis_fatura_detaylari` (ajan 1.10.0 ve üstü zaten okur).
+- **Satışa özgü:** satırda Üretici ve Rüsum %; pencerede tahsilat adları (Toplam Tahsilat · Diğer Tahsilatlar).
+- **Henüz okunmayan:** alışa v751'de eklenen ek alanlar (seri, navlun, sigorta, plaka, şoför, künyeler, notlar, cari şube, plasiyer, muhasebe fişi, HKS alanları, teslim ve gönderim, tevkifat kodu) satış aynasında YOK. Açmak için: aynı kolonlar satış aynasına (GO) + ajan güncellemesi + bir kez "Tam yeniden oku".
+- **Düzeltme tablosu:** `fatura_satis_kayitlari` (migrate.php › SEBO Köprüsü kartı; `fatura_alis_kayitlari` ile aynı yapı). Yokken ayna faturaları salt okunur, yeni belge eski formla açılır.
+- **Çift sayım yok:** ayna satırları cariye / stoğa hareket yazmaz; bizde karşılığı olan (`sebo_satis_fatura_bag`) fatura listede bir kez görünür; Cari Ekstre bizim hareketlerimizi, SEBO Cari Hareketleri SEBO'nunkileri ayrı gösterir.
+- **SEBO'ya yazılmaz;** ihracat faturaları ayrı kalır.
+
 ### Ödemeler ve Kalan (v753, ajan 1.32.0; kullanıcı 2026-12-27 "GO veriyorum")
 
 - **SEBO'nun hesabı:** Toplam Ödeme = Belge Ödemesi + Diğer Ödemeler; Kalan = Ödenecek Toplam − Toplam Ödeme (iptalde 0). Hiç ödeme yoksa ve kalan varsa "Veresiye".

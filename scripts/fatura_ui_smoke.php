@@ -81,21 +81,22 @@ foreach ($SAYFALAR as $f => $sinif) {
     $r = get($f);
     $h = bolge($r['govde']);
     ok("$f: 200, uyarı yok, #fatura[data-sayfa=liste][data-sinif=$sinif]", $r['kod'] === 200 && uyari_yok($r) && str_contains($h, 'id="fatura" data-sayfa="liste" data-sinif="' . $sinif . '"'), $r['hata'] . substr($r['govde'], 0, 200));
-    if ($sinif === 'alis') ok("$f: sekme şeridi yok (v750)", !str_contains($h, 'ft-sekmeler'));
+    $ikiz = in_array($sinif, ['alis', 'satis'], true);   // v750 / v754: ikiz görünüm
+    if ($ikiz) ok("$f: sekme şeridi yok (v750)", !str_contains($h, 'ft-sekmeler'));
     else ok("$f: sekme şeridi (5 sekme + Cari Ekstre), etkin sekme aria-current", preg_match_all('/class="ft-sekme[ "]/', $h) === 6 && (bool)preg_match('#<a class="ft-sekme" href="' . preg_quote($f, '#') . '" aria-current="page">#', $h));
-    if ($sinif === 'alis') ok("$f: tek liste (v750): Bul penceresi + araç düğmeleri + [data-yeni-belge] + #ftAlListe + #ftSayi + #ftToplamPb + #ftAlPencere kapalı", str_contains($h, '<dialog class="pf-dialog pf-bul-dialog ft-al-bul" id="ftAlBul"') && str_contains($h, 'data-al-yazdir') && str_contains($h, 'dl-menu-btn') && !preg_match('/data-al-ac[ >"]/', $h) && str_contains($h, 'data-al-bul') && str_contains($h, 'data-yeni-belge') && str_contains($h, 'id="ftAlListe"') && str_contains($h, 'id="ftSayi"') && str_contains($h, 'id="ftToplamPb"') && (bool)preg_match('#id="ftAlPencere"[^>]* hidden#', $h));
+    if ($ikiz) ok("$f: tek liste (v750): Bul penceresi + araç düğmeleri + [data-yeni-belge] + #ftAlListe + #ftSayi + #ftToplamPb + #ftAlPencere kapalı", str_contains($h, '<dialog class="pf-dialog pf-bul-dialog ft-al-bul" id="ftAlBul"') && str_contains($h, 'data-al-yazdir') && str_contains($h, 'dl-menu-btn') && !preg_match('/data-al-ac[ >"]/', $h) && str_contains($h, 'data-al-bul') && str_contains($h, 'data-yeni-belge') && str_contains($h, 'id="ftAlListe"') && str_contains($h, 'id="ftSayi"') && str_contains($h, 'id="ftToplamPb"') && (bool)preg_match('#id="ftAlPencere"[^>]* hidden#', $h));
     else ok("$f: arama (#ftArama) + [data-yeni-belge] + #ftListe + #ftSayi + #ftToplamPb + ray [data-liste-ac]", str_contains($h, 'id="ftArama"') && str_contains($h, 'data-yeni-belge') && str_contains($h, 'id="ftListe"') && str_contains($h, 'id="ftSayi"') && str_contains($h, 'id="ftToplamPb"') && str_contains($h, 'data-liste-ac'));
     ok("$f: HTML dengeli, yinelenen id yok", !($e = html_hata($h)), implode('; ', $e));
 }
+$satirSay = static fn(string $h): int => preg_match_all('/<tr\b[^>]*\bdata-al-satir/', $h);
 $r = get('satis_faturalari.php'); $h = bolge($r['govde']);
-ok('satış listesi: 2 belge (STF + IHF), satır kancaları data-id/data-tur/data-durum, tür çipleri (Tümü 2 · Normal 1 · İhracat 1 · İade 0)', substr_count($h, 'class="ft-satir"') === 2 && str_contains($h, 'data-tur="satis_ihracat" data-durum="gecerli"')
-    && (bool)preg_match('#Tümü <span class="ft-cip-say">2</span>#', $h) && (bool)preg_match('#İhracat <span class="ft-cip-say">1</span>#', $h) && (bool)preg_match('#İade <span class="ft-cip-say">0</span>#', $h));
-ok('satış listesi: tutar cari_tutar (15.197,86 ₺ · 2.300,00 $), pb şeridi para birimi başına ayrı (TRY / USD; toplanmaz)', str_contains($h, '15.197,86 ₺') && str_contains($h, '2.300,00 $') && (bool)preg_match('#<b>TRY</b> 15\.197,86#', $h) && (bool)preg_match('#<b>USD</b> 2\.300,00#', $h));
+ok('satış listesi: 2 belge (STF + IHF) tek listede, satır kancaları data-id; ihracat belgesi İHRACAT yazar; tür düğmeleri yok', $satirSay($h) === 2 && str_contains($h, '>İHRACAT<') && !str_contains($h, 'ft-cip-say'));
+ok('satış listesi: tutar 15.197,86 (TRY) · 2.300,00 (USD); alt toplam para birimi başına ayrı (toplanmaz)', str_contains($h, '15.197,86') && str_contains($h, '2.300,00') && !str_contains($h, '17.497,86') && !str_contains($h, '94.703,80'));
 ok('satış listesi: dışa aktarım bağlantıları (reports.export var) → fatura_cikti.php?sinif=satis&bicim=xlsx|csv', str_contains($h, 'fatura_cikti.php?sinif=satis&amp;bicim=xlsx') && str_contains($h, 'fatura_cikti.php?sinif=satis&amp;bicim=csv'));
 $r2 = get('satis_faturalari.php', [], ['perms' => ['records.read']]);
 ok('reports.export yoksa dışa aktarım bağlantısı basılmaz', !str_contains($r2['govde'], 'bicim=xlsx'));
 $r = get('satis_faturalari.php', ['tur' => 'satis_ihracat']);
-ok('?tur=satis_ihracat: yalnız IHF; İhracat çipi aria-current', substr_count(bolge($r['govde']), 'class="ft-satir"') === 1 && str_contains($r['govde'], 'IHF-') && (bool)preg_match('#aria-current="true">İhracat#', $r['govde']));
+ok('?tur=satis_ihracat: yalnız IHF', $satirSay(bolge($r['govde'])) === 1 && str_contains($r['govde'], 'IHF-'));
 $r = get('satis_faturalari.php', ['ara' => 'zzzyok']);
 ok('arama eşleşmez → #ftSonucYok "Eşleşen belge yok" + temizle bağlantısı', str_contains($r['govde'], 'id="ftSonucYok"') && str_contains($r['govde'], 'Eşleşen belge yok'));
 $r = get('sevk_irsaliyeleri.php', ['sd' => 'kismi']);
@@ -103,20 +104,20 @@ ok('irsaliye ?sd=kismi: faturalanmamış irsaliye listede YOK; ?sd=bekleyen: var
 $r = get('alinan_siparis_fisleri.php');
 ok('sipariş listesi: "Kısmi" rozeti (1.000 kg siparişin 400 kg\'ı irsaliyelendi) + sevk durumu süzgeci', str_contains(bolge($r['govde']), 'ft-rozet--kismi') && str_contains($r['govde'], 'name="sd"'));
 $r = get('satis_faturalari.php', ['cari_ara' => 'Örnek İhracat Ltd.']);
-ok('cari süzgeci metinle (JS kapalı): ?cari_ara= → yalnız o carinin belgesi', substr_count(bolge($r['govde']), 'class="ft-satir"') === 1 && str_contains($r['govde'], 'IHF-'));
+ok('cari süzgeci metinle (JS kapalı): ?cari_ara= → yalnız o carinin belgesi', $satirSay(bolge($r['govde'])) === 1 && str_contains($r['govde'], 'IHF-'));
 
 echo "\n=== 4. Boş ===\n";
 $bDb = sys_get_temp_dir() . '/fatura_ui_bos_' . getmypid() . '.sqlite';
 exec('php ' . escapeshellarg(__DIR__ . '/fatura_ui_e2e_setup.php') . ' ' . escapeshellarg($bDb) . ' bos');
 $r = get('satis_faturalari.php', [], ['db' => $bDb]);
-ok('boş liste: "Henüz satış faturası yok" + Yeni düğmesi; boş sağ panel', str_contains($r['govde'], 'Henüz satış faturası yok') && str_contains($r['govde'], 'Soldan bir belge seçin') && uyari_yok($r));
+ok('boş liste: "Henüz satış faturası yok" + Yeni düğmesi', str_contains($r['govde'], 'Henüz satış faturası yok') && str_contains($r['govde'], 'data-yeni-belge') && uyari_yok($r));
 @unlink($bDb);
 
 echo "\n=== 5. Detay ===\n";
 $S = $ORNEK;
 $r = get('satis_faturalari.php', ['id' => (string)$S['satis']]); $h = bolge($r['govde']);
 ok('satış detayı: #ftDetay[data-id][data-tur=satis][data-durum=gecerli], resmî no 16 hane, ana sayfa data-sayfa=detay', str_contains($h, 'id="ftDetay" data-id="' . $S['satis'] . '" data-tur="satis" data-durum="gecerli"') && (bool)preg_match('/FTR\d{4}\d{9}/', $h) && str_contains($h, 'data-sayfa="detay"'));
-ok('satış detayı: toplam kutusu genel 15.197,86 · KDV kırılımı %1 / %20 · cariye 15.197,86', str_contains($h, 'data-top="genel">15.197,86') && str_contains($h, 'data-kdv-grup="1"') && str_contains($h, 'data-kdv-grup="20"') && str_contains($h, 'data-top="cari">15.197,86'));
+ok('satış detayı: Ödenecek Toplam 15.197,86 · KDV kırılımı %1 / %20', (bool)preg_match('#<div class="ft-al-t-ode"><dt>Ödenecek Toplam</dt><dd>15\.197,86#', $h) && str_contains($h, 'KDV %1<') && str_contains($h, 'KDV %20<'));
 ok('satış detayı: Yazdır (fatura_cikti, yeni sekme) · Kopyala · İade oluştur · İptal (data-ft-modal=iptal, data-belge-no)', str_contains($h, 'href="fatura_cikti.php?id=' . $S['satis'] . '" target="_blank" rel="noopener" data-yazdir') && str_contains($h, 'data-kopya')
     && str_contains($h, 'data-iade href="satis_faturalari.php?yeni=1&amp;tur=satis_iade&amp;kaynak=' . $S['satis'] . '"') && str_contains($h, 'data-ft-modal="iptal" data-id="' . $S['satis'] . '"'));
 ok('satış detayı: bağlantılar (cari dekont data-bag=cari_hareket, ekstre data-bag=ekstre), "Kartsız" rozeti, iptal modalı sayfada', str_contains($h, 'data-bag="cari_hareket"') && str_contains($h, 'data-bag="ekstre"') && str_contains($h, '>Kartsız<') && str_contains($h, 'id="ftModalIptal"'));
@@ -128,7 +129,7 @@ $r = get('alinan_siparis_fisleri.php', ['id' => (string)$S['siparis']]); $h = bo
 ok('sipariş detayı: İrsaliye oluştur + Fatura oluştur + Kapat (data-ft-modal=kapat) · Karşılanan/Faturalanan/Kalan · kalan 600 kg (açık)', str_contains($h, 'data-irsaliye-olustur') && str_contains($h, 'data-fatura-olustur') && str_contains($h, 'data-ft-modal="kapat"')
     && str_contains($h, '>Karşılanan<') && str_contains($h, 'ft-kalan--acik">600 kg') && str_contains($r['govde'], 'id="ftModalKapat"'));
 $r = get('satis_faturalari.php', ['id' => (string)$S['ihracat']]); $h = bolge($r['govde']);
-ok('ihracat detayı: TL karşılığı (kur 34,5678) = 79.505,94 ₺ (plan §4: 7.950.594 kr), istisna notu', str_contains($h, 'data-top="tl">79.505,94 ₺') && str_contains($h, 'KDV istisnası: 301'));
+ok('ihracat detayı: TL karşılığı (kur 34,5678) = 79.505,94 ₺ (plan §4: 7.950.594 kr), istisna notu', str_contains($h, 'TL karşılığı: 79.505,94 ₺') && str_contains($h, 'KDV İstisnası') && str_contains($h, '301 — '));
 $r = get('alis_faturalari.php', ['id' => (string)$S['satis']]);
 ok('başka sınıfın belgesi (?id=satış alış sayfasında) gösterilmez: "başka bir sayfaya ait"', str_contains($r['govde'], 'başka bir sayfaya ait') && !str_contains(bolge($r['govde']), 'id="ftDetay" data-id'));
 $r = get('satis_faturalari.php', ['id' => (string)$S['satis'], 'parca' => 'detay']);
@@ -240,8 +241,8 @@ ok('yazdır: olmayan belge → 404', $r['kod'] === 404);
 $auditOnce = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE module = 'fatura' AND action = 'export'")->fetchColumn();
 $r = get('fatura_cikti.php', ['sinif' => 'satis', 'bicim' => 'csv']);
 $satirlar = array_values(array_filter(explode("\n", $r['govde'])));
-ok('CSV: BOM + ; ayraç + başlık + belge satırları + para birimi başına TOPLAM satırı (binlik ayraçsız: 15197,86)', $r['kod'] === 200 && str_starts_with($r['govde'], "\xEF\xBB\xBF") && (bool)preg_match('/Tarih;"?Belge No"?;/', $satirlar[0])
-    && str_contains($r['govde'], 'TOPLAM TRY') && str_contains($r['govde'], '15197,86') && !str_contains($r['govde'], '15.197,86'), substr($r['govde'], 0, 400));
+ok('CSV: BOM + ; ayraç + başlık + belge satırları + para birimi başına TOPLAM satırı (binlik ayraçsız: 15197,86)', $r['kod'] === 200 && str_starts_with($r['govde'], "\xEF\xBB\xBF") && (bool)preg_match('/Tarih;Seri;"?Belge No"?;/', $satirlar[0])
+    && (bool)preg_match('/TOPLAM [^;]*TRY/', $r['govde']) && str_contains($r['govde'], '15197,86') && !str_contains($r['govde'], '15.197,86'), substr($r['govde'], 0, 400));
 ok('CSV: export audit kaydı (+1, module=fatura, report=liste)', (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE module = 'fatura' AND action = 'export'")->fetchColumn() === $auditOnce + 1);
 $r = get('fatura_cikti.php', ['sinif' => 'satis', 'bicim' => 'xlsx'], ['perms' => ['records.read']]);
 ok('reports.export yoksa dışa aktarım reddedilir (require_perm → forbidden 403; yazdır yetkisi yetmez)', str_contains((string)$r['hata'], 'forbidden') && !str_starts_with($r['govde'], 'PK'));

@@ -6,6 +6,8 @@
 //   2 F2 ile yeni fatura · 3 koyu tema · 4 telefon 390: Düzelt düğmesi, taşma yok, ≥44px, 16px.
 // =========================================================
 'use strict';
+// v754: aynı sınama Satış Faturaları için de çalışır (ikiz ekran): …_satis_…_smoke.js sarmalayıcıları FATURA_SINIF=satis verir.
+const SF = process.env.FATURA_SINIF === 'satis', SAYFA = SF ? 'satis_faturalari.php' : 'alis_faturalari.php', REF = SF ? 'ref' : 'sebo';
 const { execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 let pw;
@@ -23,7 +25,7 @@ const bekle = ms => new Promise(r => setTimeout(r, ms));
 const hatalar = [];
 const metin = (p, s) => p.$eval(s, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-const shot = async (p, ad) => { if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await p.screenshot({ path: path.join(SHOT, ad + '.png') }); } };
+const shot = async (p, ad) => { if (SF) ad = 'satis_' + ad; if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await p.screenshot({ path: path.join(SHOT, ad + '.png') }); } };
 const formAcildi = async (p, ref) => { try { await p.waitForFunction(r => { const d = document.querySelector('#ftAlPencere:not([hidden]) #ftDetay.ft-dz'); return d && (r === '' ? !d.hasAttribute('data-sebo-ref') && !d.hasAttribute('data-id') : d.getAttribute('data-sebo-ref') === r); }, String(ref), { timeout: 8000 }); await bekle(300); return true; } catch (e) { return false; } };
 const kapandi = async p => { try { await p.waitForFunction(() => document.getElementById('ftAlPencere').hidden, null, { timeout: 5000 }); await bekle(200); return true; } catch (e) { return false; } };
 const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
@@ -35,8 +37,8 @@ const toplam = p => metin(p, '.ft-dz-t-net.ft-al-t-fatura > dd');
   let browser, srv;
   try {
     const db = path.join(TMP, 'dz.sqlite');
-    execFileSync('php', [path.join(__dirname, 'fatura_ui_e2e_setup.php'), db, 'ornek', 'ayna'], { cwd: ROOT, stdio: 'pipe' });
-    srv = await baslat({ db, sid: 'faturaDuzenleE2E' });
+    execFileSync('php', [path.join(__dirname, 'fatura_ui_e2e_setup.php'), db, 'ornek', 'ayna', ...(SF ? ['satis'] : [])], { cwd: ROOT, stdio: 'pipe' });
+    srv = await baslat({ db, sid: SF ? 'faturaSatisDzE2E' : 'faturaDuzenleE2E' });
     try { browser = await pw.chromium.launch(); }
     catch (e) { console.log('Chromium açılamadı — test ATLANDI (hata degil). ' + e.message.split('\n')[0]); process.exit(0); }
     let yanit = true, sorular = [];
@@ -55,9 +57,9 @@ const toplam = p => metin(p, '.ft-dz-t-net.ft-al-t-fatura > dd');
 
     console.log('=== 1. PC 1366×768 ===');
     let p = await sayfa({ width: 1366, height: 768 }, { dsf: SHOT ? 1.5 : 1 });
-    await git(p, 'alis_faturalari.php');
+    await git(p, SAYFA);
     await p.dblclick(satir(703) + ' td.ft-al-cari-unvan');
-    ok('çift tık faturayı düzenlenebilir açar; adres duzenle=1', await formAcildi(p, 703) && /sebo=703/.test(p.url()) && /duzenle=1/.test(p.url()), p.url());
+    ok('çift tık faturayı düzenlenebilir açar; adres duzenle=1', await formAcildi(p, 703) && /(sebo|ref)=703/.test(p.url()) && /duzenle=1/.test(p.url()), p.url());
     ok('kutulara yazılabilir: cari, tarih, belge no, miktar, fiyat, notlar', await p.evaluate(() => ['cari_ara', 'tarih', 'belge_no', 'notlar'].every(a => { const e = document.getElementById('ftDzForm').elements[a]; return e && !e.disabled && !e.readOnly; }) && !!document.querySelector('[data-dz="miktar"]')));
     const o1 = await p.evaluate(() => { const k = document.querySelector('.ft-dz-satirlar').getBoundingClientRect(), w = document.querySelector('.ft-al-pencere').getBoundingClientRect(), t = document.querySelector('.ft-al-toplam').getBoundingClientRect(); return { tablo: k.height, pencereAlt: w.bottom, toplamAlt: t.bottom, h: innerHeight }; });
     ok('pencere ekrana sığar, satır tablosu ≥150px, toplamlar görünür, yana taşma yok', o1.tablo >= 150 && o1.pencereAlt <= o1.h && await tasma(p) <= 0, JSON.stringify(o1));
@@ -80,7 +82,7 @@ const toplam = p => metin(p, '.ft-dz-t-net.ft-al-t-fatura > dd');
     yanit = false; sorular = []; await p.keyboard.press('Escape'); await bekle(300);
     ok('kaydetmeden Esc: sorar, "vazgeçme" dersen pencere durur', sorular.length === 1 && /Kaydedilmemiş/.test(sorular[0]) && await toplam(p) === '5.078,50', sorular.join('|'));
     sorular = []; await p.goBack().catch(() => {}); await bekle(500);
-    ok('Geri tuşu da sorar ve pencere yerinde kalır', sorular.length >= 1 && await toplam(p) === '5.078,50' && /sebo=703/.test(p.url()), sorular.length + ' ' + p.url());
+    ok('Geri tuşu da sorar ve pencere yerinde kalır', sorular.length >= 1 && await toplam(p) === '5.078,50' && /(sebo|ref)=703/.test(p.url()), sorular.length + ' ' + p.url());
     yanit = true;
     await p.fill('#ftDzForm [name=cari_ara]', 'olmayan cari'); await p.keyboard.press('Control+s'); await p.waitForSelector('[data-dz-hata]:not([hidden])', { timeout: 8000 });
     ok('hatalı cari: kaydetmez, hata yazar, kutu işaretli ve imleç orada', await p.$eval('#ftDzForm [name=cari_ara]', e => e.getAttribute('aria-invalid') === 'true' && document.activeElement === e) && ((await metin(p, '[data-dz-hata]')) || '').length > 5);
@@ -123,14 +125,14 @@ const toplam = p => metin(p, '.ft-dz-t-net.ft-al-t-fatura > dd');
 
     console.log('=== 3. Koyu tema ===');
     p = await sayfa({ width: 1440, height: 900 }, { koyu: true });
-    await git(p, 'alis_faturalari.php?duzenle=1&sebo=705');
+    await git(p, SAYFA + '?duzenle=1&' + REF + '=705');
     ok('adresten de düzenlenebilir açılır; koyu temada kutu yazısı okunur', await formAcildi(p, 705) && await p.$eval('#ftDzForm [name=belge_no]', e => { const f = s => s.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).reduce((a, b) => a + b, 0); return Math.abs(f(getComputedStyle(e).color) - f(getComputedStyle(e.closest('.ft-al-k')).backgroundColor)) > 300; }));
     await shot(p, 'dz_koyu');
     await p.context().close();
 
     console.log('=== 4. Telefon 390 ===');
     p = await sayfa({ width: 390, height: 844 }, { mobil: true, dsf: 2 });
-    await git(p, 'alis_faturalari.php');
+    await git(p, SAYFA);
     await p.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), satir(702)); await bekle(200);
     await p.tap(satir(702) + ' td.ft-al-cari-unvan'); await p.waitForSelector('#ftDetay[data-sebo-ref="702"]', { timeout: 8000 });
     ok('telefon: dokununca önce okuma penceresi açılır, Düzelt düğmesi var', !await p.$('#ftDzForm') && !!await p.$('#ftDetay [data-dz-ac]'));

@@ -29,7 +29,7 @@ function fao_okundu(PDO $pdo): bool
 
 /**
  * Ayna başlıklarına bağlı ödemeleri ekler: $h['_odeme'] = null (okunmadı) | [nakit, pos, banka, diger (hepsi kuruş; diger = üçü + türü bilinmeyen), dov: TL olmayan ödeme var mı].
- * Faturanın kendi hareketi (belge tipi AF) sayılmaz: o tutar zaten Belge Ödemesi'dir. İade faturasında ödeme alacak yönündedir.
+ * Faturanın kendi hareketi (belge tipi AF / SF) sayılmaz: o tutar zaten Belge Ödemesi'dir. İade faturasında ödeme ters yöndedir; satışta tahsilat alacak yönündedir (fik('yon')).
  */
 function fao_ekle(PDO $pdo, array $basliklar): array
 {
@@ -39,9 +39,9 @@ function fao_ekle(PDO $pdo, array $basliklar): array
     $satir = []; $kasaAd = [];
     foreach ($okundu ? array_chunk($ref, 500) : [] as $g) {
         $st = $pdo->prepare('SELECT c.ilgi_ref, c.belge_tipi, c.borc, c.alacak, c.dov_kodu, ' . ($kasa ? 'k.belge_tipi AS k_tip, k.kasa_adi, k.hareket_tipi_adi FROM sebo_cari_hareketleri c LEFT JOIN sebo_kasa_hareketleri k ON c.belge_tipi = \'KF\' AND k.sebo_ref = c.belge_ref'
-            : "NULL AS k_tip, NULL AS kasa_adi, NULL AS hareket_tipi_adi FROM sebo_cari_hareketleri c") . " WHERE c.ilgi_bt = 'AF' AND c.belge_tipi <> 'AF' AND c.ilgi_ref IN (" . implode(',', array_fill(0, count($g), '?')) . ')');
+            : "NULL AS k_tip, NULL AS kasa_adi, NULL AS hareket_tipi_adi FROM sebo_cari_hareketleri c") . " WHERE c.ilgi_bt = '" . fik('belge_tipi') . "' AND c.belge_tipi <> '" . fik('belge_tipi') . "' AND c.ilgi_ref IN (" . implode(',', array_fill(0, count($g), '?')) . ')');
         $st->execute($g);
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) if ((string)$r['k_tip'] !== 'AF') $satir[(int)$r['ilgi_ref']][] = $r;
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) if ((string)$r['k_tip'] !== fik('belge_tipi')) $satir[(int)$r['ilgi_ref']][] = $r;
     }
     if ($kasa && array_filter($basliklar, static fn(array $h): bool => (int)($h['tahsil_kasa_ref'] ?? 0) > 0)) {
         foreach ($pdo->query('SELECT kasa_ref, MAX(kasa_adi) AS ad FROM sebo_kasa_hareketleri WHERE kasa_ref > 0 GROUP BY kasa_ref')->fetchAll(PDO::FETCH_ASSOC) as $r) $kasaAd[(int)$r['kasa_ref']] = (string)$r['ad'];
@@ -53,7 +53,7 @@ function fao_ekle(PDO $pdo, array $basliklar): array
         $o = ['nakit' => 0, 'pos' => 0, 'banka' => 0, 'diger' => 0, 'dov' => false];
         foreach ($satir[$r] ?? [] as $x) {
             if (!in_array(trim((string)$x['dov_kodu']), ['', 'TL', 'TRY'], true)) { $o['dov'] = true; continue; }
-            $t = (int)round(((float)$x['borc'] - (float)$x['alacak']) * 100) * ((int)($h['iade'] ?? 0) === 1 ? -1 : 1);
+            $t = (int)round(((float)$x['borc'] - (float)$x['alacak']) * 100) * fik('yon') * ((int)($h['iade'] ?? 0) === 1 ? -1 : 1);
             $o['diger'] += $t;
             if ($x['kasa_adi'] !== null) $o[fao_tur((string)$x['kasa_adi'], (string)$x['hareket_tipi_adi'])] += $t;
         }
@@ -84,7 +84,8 @@ function fao_alanlar(?array $h, ?int $odenecek, bool $iptal, string $pb = 'TRY')
 /** Pencerenin sağ altı: [etiket, kuruş|null, sınıf, sıfırsa gizle]. $d: liste satırının alanları. */
 function fao_kutular(array $d): array
 {
-    return [['Belge Ödemesi', (int)$d['belge_odemesi'], '', true], ['Diğer Ödemeler', $d['diger_odeme'], '', $d['diger_odeme'] !== null], ['Toplam Ödeme', $d['toplam_odeme'], '', false], ['Kalan', $d['kalan'], 'ft-al-t-kalan', false]];
+    $e = fik('odeme');
+    return [[$e['belge_odemesi'], (int)$d['belge_odemesi'], '', true], [$e['diger_odeme'], $d['diger_odeme'], '', $d['diger_odeme'] !== null], [$e['toplam_odeme'], $d['toplam_odeme'], '', false], [$e['kalan'], $d['kalan'], 'ft-al-t-kalan', false]];
 }
 
 /** Hiç ödenmemiş fatura "Veresiye" rozeti alır (karşı ekranla aynı). */

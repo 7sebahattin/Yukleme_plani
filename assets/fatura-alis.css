@@ -286,7 +286,7 @@ body.ft-al-kilit { overflow: hidden; }
     .ft-dz-tablo td.ft-al-h-miktar, .ft-dz-tablo td.ft-al-h-fiyat, .ft-dz-tablo td.ft-al-h-parca { width: 92px; min-width: 92px; }
     .ft-dz-tablo td.ft-al-h-birim, .ft-dz-tablo td.ft-al-h-isk1, .ft-dz-tablo td.ft-al-h-isk2, .ft-dz-tablo td.ft-al-h-isk3, .ft-dz-tablo td.ft-al-h-rusum_oran, .ft-dz-tablo td.ft-al-h-kdv_oran { width: 66px; min-width: 66px; }
     .ft-dz-tablo td.ft-al-h-a_kunye, .ft-dz-tablo td.ft-al-h-s_kunye { min-width: 150px; opacity: 1; }
-    .ft-dz-tablo td.ft-al-h-aciklama { min-width: 200px; }
+    .ft-dz-tablo td.ft-al-h-aciklama, .ft-dz-tablo td.ft-al-h-uretici { min-width: 200px; }
     .ft-dz-tablo td.ft-al-h-urun { min-width: 260px; }
     .fatura .ft-dz-tablo tbody tr[aria-selected="true"] td:has(> input:focus) { background: var(--ft-al-kutu); }
 }

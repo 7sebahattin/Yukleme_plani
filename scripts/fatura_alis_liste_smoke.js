@@ -8,6 +8,8 @@
 //   2 PC Bul penceresi (Boşluk tuşu, sütun + biçim, çip) · 3 koyu tema · 4 mobil 390: kart liste, tam ekran pencere, taşma yok, ≥44px, 16px.
 // =========================================================
 'use strict';
+// v754: aynı sınama Satış Faturaları için de çalışır (ikiz ekran): …_satis_…_smoke.js sarmalayıcıları FATURA_SINIF=satis verir.
+const SF = process.env.FATURA_SINIF === 'satis', SAYFA = SF ? 'satis_faturalari.php' : 'alis_faturalari.php', REF = SF ? 'ref' : 'sebo', ADET = SF ? 29 : 28;   // satışta iki yerel belge var
 const { execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 let pw;
@@ -27,7 +29,7 @@ const goster = (p, s) => p.$eval(s, e => !!e.getClientRects().length && getCompu
 const metin = (p, s) => p.$eval(s, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const kutu = (p, s) => p.$eval(s, e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, b: r.bottom, sag: r.right }; }).catch(() => null);
 const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-const shot = async (p, ad) => { if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await p.screenshot({ path: path.join(SHOT, ad + '.png') }); } };
+const shot = async (p, ad) => { if (SF) ad = 'satis_' + ad; if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await p.screenshot({ path: path.join(SHOT, ad + '.png') }); } };
 const acildi = async (p, ref) => { try { await p.waitForFunction(r => { const d = document.querySelector('#ftAlPencere:not([hidden]) #ftDetay'); return d && d.getAttribute('data-sebo-ref') === String(r); }, ref, { timeout: 8000 }); await bekle(400); return true; } catch (e) { return false; } };
 const kapandi = async p => { try { await p.waitForFunction(() => document.getElementById('ftAlPencere').hidden, null, { timeout: 5000 }); await bekle(200); return true; } catch (e) { return false; } };
 const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
@@ -36,9 +38,9 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
   let browser, srv;
   try {
     const db = path.join(TMP, 'alis.sqlite');
-    const cikti = execFileSync('php', [path.join(__dirname, 'fatura_ui_e2e_setup.php'), db, 'ornek', 'ayna', 'salt'], { cwd: ROOT, stdio: 'pipe' }).toString().trim().split('\n');
+    const cikti = execFileSync('php', [path.join(__dirname, 'fatura_ui_e2e_setup.php'), db, 'ornek', 'ayna', ...(SF ? ['satis'] : []), 'salt'], { cwd: ROOT, stdio: 'pipe' }).toString().trim().split('\n');
     const ornek = JSON.parse(cikti[cikti.length - 1]);
-    srv = await baslat({ db, sid: 'faturaAlisE2E' });
+    srv = await baslat({ db, sid: SF ? 'faturaSatisE2E' : 'faturaAlisE2E' });
     try { browser = await pw.chromium.launch(); }
     catch (e) { console.log('Chromium açılamadı — test ATLANDI (hata degil). ' + e.message.split('\n')[0]); process.exit(0); }
     const sayfa = async (vp, o) => {
@@ -55,8 +57,8 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
 
     console.log('=== 1. PC 1366×768 ===');
     let p = await sayfa({ width: 1366, height: 768 }, { dsf: SHOT ? 1.5 : 1 });
-    await git(p, 'alis_faturalari.php');
-    ok('liste: 28 satır (27 ayna + 1 yerel), 38 sütun, T.Kayıt 28', (await p.$$('#ftAlListe tbody tr')).length === 28 && (await p.$$('#ftAlListe thead th')).length === 38 && /T\.Kayıt: 28/.test(await metin(p, '#ftSayi') || ''), await metin(p, '#ftSayi'));
+    await git(p, SAYFA);
+    ok('liste: ' + ADET + ' satır (27 ayna + yerel belgeler), 38 sütun, T.Kayıt aynı', (await p.$$('#ftAlListe tbody tr')).length === ADET && (await p.$$('#ftAlListe thead th')).length === 38 && (await metin(p, '#ftSayi') || '').includes('T.Kayıt: ' + ADET), await metin(p, '#ftSayi'));
     ok('tek ekran: sayfa kaymaz, yatay taşma yok', await p.evaluate(() => document.scrollingElement.scrollHeight - innerHeight) <= 1 && await tasma(p) <= 0, String(await p.evaluate(() => document.scrollingElement.scrollHeight - innerHeight)));
     const k0 = await kutu(p, '.ft-al-kaydir'), a0 = await kutu(p, '.ft-al-alt');
     ok('tablo ekranın çoğunu doldurur (≥ 380px), alt çubuk ekranda', k0.h >= 380 && a0.b <= 768, JSON.stringify([k0.h, a0.b]));
@@ -74,7 +76,7 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
     ok('Excel düğmesi CSV ve XLSX seçtirir; menü tablonun üstünde görünür', await p.$$eval('.ft-al-arac .dl-menu-list a', l => l.length === 2 && l.every(a => { const r = a.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && r.right <= innerWidth && a.contains(e); })));
     await p.mouse.click(300, 60); await bekle(150);
     await p.click(satir(703) + ' td[data-col="belge_no"]'); await bekle(250);
-    ok('tek tık yalnız hücreyi seçer; fatura açılmaz, adres değişmez', await hucre() === '703|belge_no' && await p.$eval('#ftAlPencere', e => e.hidden) && /alis_faturalari\.php$/.test(p.url()), await hucre());
+    ok('tek tık yalnız hücreyi seçer; fatura açılmaz, adres değişmez', await hucre() === '703|belge_no' && await p.$eval('#ftAlPencere', e => e.hidden) && /(alis|satis)_faturalari\.php$/.test(p.url()), await hucre());
     ok('seçili satırın açıklaması alt şeritte', await metin(p, '[data-al-aciklama]') === 'ÖRNEK AÇIKLAMA 3', await metin(p, '[data-al-aciklama]'));
     const serit = () => p.$$eval('[data-al-odeme]', l => l.map(e => e.textContent.trim()).join(' · ')), veresiye = () => p.$eval('[data-al-veresiye]', e => !e.hidden);
     ok('ödemeler alt şeritte: 703 kısmen ödendi (Belge 0 · Diğer 1.000 · Toplam 1.000 · Kalan 1.878,50)', await serit() === '0,00 · 1.000,00 · 1.000,00 · 1.878,50' && !await veresiye(), await serit());
@@ -87,17 +89,18 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
     await p.keyboard.press('End'); await bekle(150);
     ok('End son sütuna gider ve görünür alana kaydırır', await hucre() === '703|zaman' && await p.evaluate(() => { const h = document.querySelector('td.ft-al-hucre').getBoundingClientRect(), k = document.querySelector('.ft-al-kaydir').getBoundingClientRect(); return h.left >= k.left - 1 && h.right <= k.right + 1; }), await hucre());
     await p.keyboard.press('Home'); await p.keyboard.press('PageUp'); await p.keyboard.press('PageUp'); await p.keyboard.press('ArrowDown'); await bekle(100);
+    if (SF) { const rs = await p.$eval('#ftAlListe tr[aria-selected="true"]', e => e.rowIndex); ok('↓ ikinci satırı seçer (yerel belge)', rs === 2, String(rs)); await p.keyboard.press('ArrowDown'); }
     const s2 = await p.$eval('#ftAlListe tr[aria-selected="true"]', e => e.getAttribute('data-sebo-ref') + '|' + e.rowIndex);
-    ok('↓ ikinci satırı seçer (tek seçim)', /\|2$/.test(s2) && (await p.$$('#ftAlListe tr[aria-selected="true"]')).length === 1, s2);
+    ok('↓ sıradaki satırı seçer (tek seçim)', s2.endsWith(SF ? '|3' : '|2') && (await p.$$('#ftAlListe tr[aria-selected="true"]')).length === 1, s2);
     await p.keyboard.press('Enter');
-    ok('Enter seçili faturayı pencerede açar; adres ?sebo=', await acildi(p, s2.split('|')[0]) && p.url().includes('sebo=' + s2.split('|')[0]));
+    ok('Enter seçili faturayı pencerede açar; adres ?sebo=', await acildi(p, s2.split('|')[0]) && p.url().includes(REF + '=' + s2.split('|')[0]));
     await p.keyboard.press('Escape');
-    ok('Esc kapatır; adres listeye döner, liste yeniden yüklenmez', await kapandi(p) && !/sebo=/.test(p.url()) && srv.istekler.filter(i => /alis_faturalari\.php$/.test(i.url)).length === 1, p.url());
+    ok('Esc kapatır; adres listeye döner, liste yeniden yüklenmez', await kapandi(p) && !/(sebo|ref)=/.test(p.url()) && srv.istekler.filter(i => /(alis|satis)_faturalari\.php$/.test(i.url)).length === 1, p.url());
     await p.dblclick(satir(705) + ' td.ft-al-cari-unvan');
     ok('çift tık pencereyi açar', await acildi(p, 705));
     const w = await kutu(p, '.ft-al-pencere');
     ok('pencere ekrana sığar', w.x >= 0 && w.y >= 0 && w.b <= 768 && w.sag <= 1366 && w.w >= 1100, JSON.stringify(w));
-    ok('pencere: 3 sütun form yan yana, 18 sütunlu satır tablosu, Ödenecek Toplam, durum çubuğu', await p.$$eval('.ft-al-sutun', l => l.length === 3 && new Set(l.map(e => Math.round(e.getBoundingClientRect().top))).size === 1) && (await p.$$('.ft-al-dtablo thead th')).length === 18 && await goster(p, '.ft-al-t-ode') && await goster(p, '.ft-al-durum'));
+    ok('pencere: 3 sütun form yan yana, satır tablosunun sütunları tam (alış 18, satış 20), Ödenecek Toplam, durum çubuğu', await p.$$eval('.ft-al-sutun', l => l.length === 3 && new Set(l.map(e => Math.round(e.getBoundingClientRect().top))).size === 1) && (await p.$$('.ft-al-dtablo thead th')).length === (SF ? 20 : 18) && await goster(p, '.ft-al-t-ode') && await goster(p, '.ft-al-durum'));
     const yer = await p.evaluate(() => {
       const w = document.querySelector('.ft-al-pencere').getBoundingClientRect(), K = s => { const e = document.querySelector('.ft-al-pencere ' + s); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.top - w.top), Math.round(r.bottom - w.top), Math.round(r.left - w.left), Math.round(r.right - w.left)]; };
       return { pencere: [Math.round(w.width), Math.round(w.height)], cubuk: K('.ft-islemler'), form: K('.ft-al-form'), satirlar: K('.ft-al-satirlar'), toplam: K('.ft-al-toplam'), sag: K('.ft-al-tsag'), durum: K('.ft-al-durum') };
@@ -120,20 +123,21 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
       await p.click('.ft-al-dtablo tr[data-al-kalem]:nth-child(2) td');
       ok('kalem satırına tıklama seçer; oranları alttaki kutulara yazar', await p.evaluate(() => { const t = document.querySelectorAll('.ft-al-dtablo tr[data-al-kalem]')[1]; return t.getAttribute('aria-selected') === 'true' && document.querySelectorAll('.ft-al-dtablo tr[aria-selected="true"]').length === 1 && document.querySelector('[data-al-s-kdv-oran]').textContent === (t.getAttribute('data-kdv-oran') || '0'); }));
     }
-    ok('ikinci satırın künyesi, kâr oranı ve tevkifat kodu kutulara gelir', await p.evaluate(() => ['a-kunye', 's-kunye', 'kar-orani', 'tev-kod'].map(k => (document.querySelector('.ft-al-pencere [data-al-s-' + k + ']') || { textContent: '?' }).textContent.trim()).join('|')) === '1000000000000000001||6|', await p.evaluate(() => ['a-kunye', 's-kunye', 'kar-orani', 'tev-kod'].map(k => (document.querySelector('.ft-al-pencere [data-al-s-' + k + ']') || { textContent: '?' }).textContent.trim()).join('|')));
+    if (SF) ok('köprünün okumadığı künye / kâr oranı / tevkifat kodu uydurulmaz: kesik çizgili boş kutu', await p.$$eval('.ft-al-pencere [data-al-s-kar-orani], .ft-al-pencere [data-al-s-tev-kod]', l => l.length === 2 && l.every(e => e.classList.contains('ft-al-k--yok') && e.textContent.trim() === '')));
+    else ok('ikinci satırın künyesi, kâr oranı ve tevkifat kodu kutulara gelir', await p.evaluate(() => ['a-kunye', 's-kunye', 'kar-orani', 'tev-kod'].map(k => (document.querySelector('.ft-al-pencere [data-al-s-' + k + ']') || { textContent: '?' }).textContent.trim()).join('|')) === '1000000000000000001||6|', await p.evaluate(() => ['a-kunye', 's-kunye', 'kar-orani', 'tev-kod'].map(k => (document.querySelector('.ft-al-pencere [data-al-s-' + k + ']') || { textContent: '?' }).textContent.trim()).join('|')));
     await p.click('label[for="ftAlSNot"]'); await bekle(100);
     ok('alttaki sekmeler: Notlar açılır, Nakliye kapanır', await goster(p, '.ft-al-sekme--not') && !(await goster(p, '.ft-al-sekme--nakliye')));
     await p.click('label[for="ftAlSNakliye"]');
     ok('odak pencerenin içinde; arka plan kaymaz', await p.evaluate(() => document.querySelector('.ft-al-pencere').contains(document.activeElement) && getComputedStyle(document.body).overflowY === 'hidden'));
     await shot(p, 'bilgisayar_fatura');
     await p.goBack();
-    ok('tarayıcı Geri pencereyi kapatır', await kapandi(p) && !/sebo=/.test(p.url()));
+    ok('tarayıcı Geri pencereyi kapatır', await kapandi(p) && !/(sebo|ref)=/.test(p.url()));
     await p.goForward();
     ok('İleri yeniden açar', await acildi(p, 705));
     await p.click('.ft-al-pencere .pm-close');
     ok('✕ kapatır', await kapandi(p));
-    await git(p, 'alis_faturalari.php?id=' + ornek.alis);
-    ok('?id= ile gelince yerel fatura penceresi açık; Yazdır / Kopyala / İptal et var', await goster(p, '#ftAlPencere #ftDetay[data-id="' + ornek.alis + '"]') && /Yazdır/.test(await metin(p, '.ft-al-pencere .ft-islemler')) && /Kopyala/.test(await metin(p, '.ft-al-pencere .ft-islemler')));
+    await git(p, SAYFA + '?id=' + ornek[SF ? 'satis' : 'alis']);
+    ok('?id= ile gelince yerel fatura penceresi açık; Yazdır / Kopyala / İptal et var', await goster(p, '#ftAlPencere #ftDetay[data-id="' + ornek[SF ? 'satis' : 'alis'] + '"]') && /Yazdır/.test(await metin(p, '.ft-al-pencere .ft-islemler')) && /Kopyala/.test(await metin(p, '.ft-al-pencere .ft-islemler')));
     await p.click('.ft-al-pencere .ft-islemler [data-ft-modal="iptal"]:visible'); await bekle(450);
     ok('iptal penceresi fatura penceresinin üstünde', await p.evaluate(() => { const m = document.getElementById('ftModalIptal'); if (!m || m.hidden) return false; const r = m.querySelector('.pm-dialog').getBoundingClientRect(); return m.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 20)); }));
     await p.keyboard.press('Escape'); await bekle(300);
@@ -142,7 +146,7 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
     ok('doğrudan bağlantıdan gelince kapatma listeye döner (adres ?id= yok)', await kapandi(p) && !/id=/.test(p.url()), p.url());
 
     console.log('=== 2. Süzgeç ve form ===');
-    await git(p, 'alis_faturalari.php'); await p.click(satir(705) + ' td[data-col="belge_no"]'); await p.keyboard.press('Space'); await bekle(250);
+    await git(p, SAYFA); await p.click(satir(705) + ' td[data-col="belge_no"]'); await p.keyboard.press('Space'); await bekle(250);
     const bul = () => p.evaluate(() => { const d = document.getElementById('ftAlBul'); return [d.open, d.querySelector('[data-bul-kol]').value, d.querySelector('[data-bul-mod]').value, document.activeElement.hasAttribute('data-bul-metin')].join('|'); });
     ok('hücre seçiliyken Boşluk: Bul o sütunla açılır, Akıllı arama seçili, imleç yazı kutusunda', await bul() === 'true|belge_no|akilli|true', await bul());
     await shot(p, 'bilgisayar_bul');
@@ -157,28 +161,28 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
     ok('Tarih sütununda "Bu tarihten itibaren" takvim kutusu açar', await p.$eval('#ftAlBul [data-bul-metin]', e => e.type) === 'date');
     await p.click('#ftAlBul [data-bul-iptal]'); await bekle(150);
     await Promise.all([p.waitForNavigation({ waitUntil: 'load' }), p.click('#ftAlSuzgecler .pf-filtre-chip a')]); await bekle(420);
-    ok('çipteki × süzgeci kaldırır', (await p.$$('#ftAlListe tbody tr')).length === 28 && !(await p.$('#ftAlSuzgecler .pf-filtre-chip')));
-    await git(p, 'alis_faturalari.php?ara=zzzyok');
+    ok('çipteki × süzgeci kaldırır', (await p.$$('#ftAlListe tbody tr')).length === ADET && !(await p.$('#ftAlSuzgecler .pf-filtre-chip')));
+    await git(p, SAYFA + '?ara=zzzyok');
     ok('sonuç yok mesajı görünür', await goster(p, '#ftSonucYok'));
-    await git(p, 'alis_faturalari.php'); await Promise.all([p.waitForNavigation({ waitUntil: 'load' }), p.keyboard.press('F2')]); await bekle(450);
+    await git(p, SAYFA); await Promise.all([p.waitForNavigation({ waitUntil: 'load' }), p.keyboard.press('F2')]); await bekle(450);
     const fk = await kutu(p, '#ftForm');
-    ok('F2 → yeni alış faturası formu tam genişlik, taşma yok', !!fk && fk.w >= 900 && await tasma(p) <= 0, JSON.stringify(fk));
+    ok('F2 → yeni fatura formu tam genişlik, taşma yok', !!fk && fk.w >= 900 && await tasma(p) <= 0, JSON.stringify(fk));
     await p.context().close();
 
     console.log('=== 3. Koyu tema ve geniş ekran ===');
     p = await sayfa({ width: 1920, height: 1080 }, { koyu: true });
-    await git(p, 'alis_faturalari.php'); await p.dblclick(satir(706) + ' td.ft-al-tarih');
+    await git(p, SAYFA); await p.dblclick(satir(706) + ' td.ft-al-tarih');
     ok('koyu tema: pencere açılır, zemin koyu', await acildi(p, 706) && await p.$eval('.ft-al-pencere', e => { const m = getComputedStyle(e).backgroundColor.match(/\d+/g).map(Number); return m[0] + m[1] + m[2] < 250; }));
     await shot(p, 'bilgisayar_koyu');
     await p.context().close();
 
     console.log('=== 4. Tablet 820 ve mobil 390 ===');
     p = await sayfa({ width: 820, height: 1180 }, { mobil: true });
-    await git(p, 'alis_faturalari.php');
+    await git(p, SAYFA);
     ok('tablet: sayfa yana taşmaz, tablo kendi içinde kayar', await tasma(p) <= 0 && await p.$eval('.ft-al-kaydir', e => e.scrollWidth > e.clientWidth), String(await tasma(p)));
     await p.context().close();
     p = await sayfa({ width: 390, height: 844 }, { mobil: true, dsf: 2 });
-    await git(p, 'alis_faturalari.php');
+    await git(p, SAYFA);
     ok('mobil liste: yatay taşma yok, satırlar kart', await tasma(p) <= 0 && await p.$eval(satir(701), e => getComputedStyle(e).display === 'grid' && e.getBoundingClientRect().height < 150), String(await tasma(p)));
     ok('mobil kart: belge no, tarih, ünvan, toplam görünür; diğer sütunlar gizli', await p.$eval(satir(701), e => [...e.cells].filter(c => c.getClientRects().length).length) === 4);
     ok('mobil düğmeler ≥44px, yana taşmaz', await p.$$eval('.ft-al-arac .pf-tb', l => l.filter(e => e.getClientRects().length).every(e => e.getBoundingClientRect().height >= 43.5 && e.getBoundingClientRect().right <= 391)));

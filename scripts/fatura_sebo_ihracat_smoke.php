@@ -132,10 +132,10 @@ $GLOBALS['IS_ADMIN'] = true;
 ok('fsi_kullanilir: yönetici + ayna kurulu olsa da false (v711 kullanıcı kararı)', !fsi_kullanilir($db));
 $GLOBALS['IS_ADMIN'] = false;
 $r = $istek(['admin' => true]);
-ok('liste (yönetici): SEBO satırı YOK, yerel belgeler var', $uyariYok($r) && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'data-sebo-ref='), substr((string)$r['hata'], 0, 200));
+ok('liste (yönetici): SEBO satırı YOK, yerel belgeler var', $uyariYok($r) && str_contains($r['govde'], 'id="ftAlListe"') && !str_contains($r['govde'], 'data-sebo-ref='), substr((string)$r['hata'], 0, 200));
 $r = $istek(['admin' => true, 'get' => ['tur' => 'satis_ihracat']]);
-ok('İhracat süzgecinde de SEBO satırı yok; çip yalnız yerel belgeleri sayar', $uyariYok($r) && !str_contains($r['govde'], 'data-sebo-ref=')
-    && (bool)preg_match('#tur=satis_ihracat"[^>]*>[^<]*<span class="ft-cip-say">(\d+)</span>#', $r['govde'], $m) && (int)$m[1] === (int)$tek("SELECT COUNT(*) FROM fatura_belgeler WHERE tur = 'satis_ihracat'"), $m[1] ?? '?');
+ok('İhracat süzgecinde de SEBO satırı yok; liste yalnız yerel belgeleri gösterir', $uyariYok($r) && !str_contains($r['govde'], 'data-sebo-ref=')
+    && ($m = preg_match_all('/<tr\b[^>]*\bdata-al-satir/', $r['govde'])) === (int)$tek("SELECT COUNT(*) FROM fatura_belgeler WHERE tur = 'satis_ihracat'"), (string)$m);
 $r = $istek(['admin' => true, 'get' => ['sebo' => '701']]);
 // header() config dosyasından çağrılır (alt süreç yalnız sayfa dosyasındakini kaydeder) → kod 302 + boş gövde; hedef statik denetimde.
 ok('eski ?sebo=701 bağlantısı → 302, sayfa çizilmez', $r['kod'] === 302 && trim($r['govde']) === '', $r['kod'] . ' ' . substr($r['govde'], 0, 120));
@@ -144,7 +144,7 @@ $faturaGor = ['muhasebe.satis_faturalari.read', 'muhasebe.satis_faturalari.creat
 $r = $istek(['admin' => false, 'perms' => [...$faturaGor, 'muhasebe.sebo_ihracat_faturalari.read'], 'get' => ['sebo' => '701']]);
 ok('SEBO Gör izni olan: ?sebo= yeni sayfaya yönlenir (302)', $r['kod'] === 302 && trim($r['govde']) === '', (string)$r['kod']);
 $r = $istek(['admin' => false, 'perms' => $faturaGor, 'get' => ['sebo' => '701']]);
-ok('SEBO izni yok: ?sebo= yönlenmez, SEBO faturası görünmez', $uyariYok($r) && $r['kod'] === 200 && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'ÖRNEK İHRACAT MÜŞTERİSİ'));
+ok('SEBO izni yok: ?sebo= yönlenmez, SEBO faturası görünmez', $uyariYok($r) && $r['kod'] === 200 && str_contains($r['govde'], 'id="ftAlListe"') && !str_contains($r['govde'], 'ÖRNEK İHRACAT MÜŞTERİSİ'));
 $r = $istek(['admin' => true, 'get' => ['sebo' => 'abc']]);
 ok('bozuk ?sebo= yönlendirmez, sayfa hatasız', $uyariYok($r) && $r['kod'] === 200);
 $r = $istek(['admin' => true, 'get' => ['id' => (string)$yerelIh['id']]]);
