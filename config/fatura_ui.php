@@ -142,19 +142,27 @@ function fatura_filtre(string $sinif): array
     $sdl = ['siparis' => ['acik', 'kismi', 'tamam', 'kapali'], 'irsaliye' => ['bekleyen', 'kismi', 'tam']][$sinif] ?? [];
     $sd = (string)($_GET['sd'] ?? '');
     if (!in_array($sd, $sdl, true)) $sd = '';
+    // v750: Alış Faturaları şeridinde dönem kutusu yok; tarih yazılınca özel aralık, ikisi de boşsa hepsi. Belge No kutusu da yalnız orada.
+    if ($sinif === 'alis') {
+        $tv = trim((string)($_GET['bas'] ?? '')) !== '' || trim((string)($_GET['bit'] ?? '')) !== '';
+        if ($tv && $donem === 'tumu') $donem = 'ozel'; elseif (!$tv && $donem === 'ozel') $donem = 'tumu';
+    }
+    $belge = $sinif === 'alis' ? mb_substr(trim((string)($_GET['belge'] ?? '')), 0, 60) : '';
     $bas = $donem === 'ozel' ? (string)(stok_tarih_coz($_GET['bas'] ?? '') ?? '') : '';
     $bit = $donem === 'ozel' ? (string)(stok_tarih_coz($_GET['bit'] ?? '') ?? '') : '';
     $cari = max(0, (int)($_GET['cari'] ?? 0));
     $cariAra = mb_substr(trim((string)($_GET['cari_ara'] ?? '')), 0, 200);
     return ['ara' => mb_substr(trim((string)($_GET['ara'] ?? '')), 0, 100), 'tur' => $tur, 'durum' => $durum, 'donem' => $donem, 'bas' => $bas, 'bit' => $bit,
-        'sd' => $sd, 'cari' => $cari, 'cari_ara' => $cariAra];
+        'sd' => $sd, 'cari' => $cari, 'cari_ara' => $cariAra, 'belge' => $belge,
+        'kol' => $sinif === 'alis' && function_exists('fal_kol_coz') ? fal_kol_coz($_GET['k'] ?? null) : []];   // v750: sütun süzgeçleri (Boşluk tuşu / Bul)
 }
 
 /** Süzgeç → GET sorgu dizisi (boşlar atılır). */
 function fatura_filtre_sorgu(array $F, array $ek = []): array
 {
     $q = ['ara' => $F['ara'], 'tur' => $F['tur'], 'durum' => $F['durum'] !== 'tumu' ? $F['durum'] : '', 'donem' => $F['donem'] !== 'tumu' ? $F['donem'] : '',
-        'bas' => $F['bas'], 'bit' => $F['bit'], 'sd' => $F['sd'], 'cari' => $F['cari'] > 0 ? (string)$F['cari'] : ''];
+        'bas' => $F['bas'], 'bit' => $F['bit'], 'sd' => $F['sd'], 'cari' => $F['cari'] > 0 ? (string)$F['cari'] : '', 'belge' => $F['belge'] ?? '',
+        'k' => !empty($F['kol']) ? array_map(static fn(array $x): string => $x['mod'] . ':' . $x['metin'], $F['kol']) : ''];
     foreach ($ek as $k => $v) $q[$k] = $v;
     return array_filter($q, static fn($x) => $x !== '' && $x !== null);
 }
@@ -162,7 +170,7 @@ function fatura_filtre_sorgu(array $F, array $ek = []): array
 /** fatura_listesi süzgeç dizisi. */
 function fatura_liste_suzgec(array $F): array
 {
-    return ['ara' => $F['ara'], 'tur' => $F['tur'], 'durum' => $F['durum'], 'donem' => $F['donem'], 'bas' => $F['bas'], 'bit' => $F['bit'], 'sd' => $F['sd'], 'cari_id' => $F['cari']];
+    return ['ara' => $F['ara'], 'tur' => $F['tur'], 'durum' => $F['durum'], 'donem' => $F['donem'], 'bas' => $F['bas'], 'bit' => $F['bit'], 'sd' => $F['sd'], 'cari_id' => $F['cari'], 'belge' => $F['belge'] ?? '', 'kol' => $F['kol'] ?? []];
 }
 
 function fatura_liste_satiri(array $b, bool $secili, string $sayfa, ?array $sebo = null): string
@@ -381,7 +389,7 @@ function fatura_detay_satirlar(array $b, array $kaynakBilgi): string
 }
 
 /** Detay bölümü (#ftDetay). $b: fatura_oku sonucu + kaynak_bilgi (fatura_kaynak_satir_bilgileri) + cari_bakiye (opsiyonel). */
-function fatura_detay_html(array $b, array $kaynakBilgi = [], string $sebo = ''): string
+function fatura_detay_html(array $b, array $kaynakBilgi = [], string $sebo = '', ?array $ikiz = null): string
 {
     $tur = (string)$b['tur']; $id = (int)$b['id']; $iptal = $b['durum'] === 'iptal';
     $bilgi = fatura_tur_bilgi($tur) ?? [];
@@ -426,6 +434,7 @@ function fatura_detay_html(array $b, array $kaynakBilgi = [], string $sebo = '')
     // Diğer bilgiler
     $dl = [];
     $ek = ['istisna_kod' => 'İstisna', 'odeme_sekli' => 'Ödeme şekli', 'teslim_sekli' => 'Teslim şekli', 'teslim_yeri' => 'Teslim yeri', 'beyanname_no' => 'Beyanname no', 'plaka' => 'Plaka', 'sofor_adi' => 'Şoför', 'sevk_adresi' => 'Sevk adresi'];
+    if ($ikiz !== null) unset($ek['istisna_kod'], $ek['odeme_sekli'], $ek['plaka'], $ek['sofor_adi'], $ek['teslim_sekli'], $ek['teslim_yeri']);   // pencere başlığında zaten var
     foreach ($ek as $k => $ad) if (!empty($b[$k])) $dl[] = '<div><dt>' . h($ad) . '</dt><dd>' . h($k === 'istisna_kod' ? $b['istisna_kod'] . ' — ' . ($b['istisna_ad'] ?? '') : (string)$b[$k]) . '</dd></div>';
     foreach (['brut_kg' => 'Brüt kg', 'net_kg' => 'Net kg'] as $k => $ad) if ($b[$k] !== null && $b[$k] !== '') $dl[] = '<div><dt>' . $ad . '</dt><dd>' . h(stok_miktar_bicim(stok_milli($b[$k]), 'kg')) . '</dd></div>';
     if ($b['kap_adedi'] !== null && $b['kap_adedi'] !== '') $dl[] = '<div><dt>Kap adedi</dt><dd>' . (int)$b['kap_adedi'] . '</dd></div>';
@@ -450,12 +459,12 @@ function fatura_detay_html(array $b, array $kaynakBilgi = [], string $sebo = '')
         ? fatura_toplam_html($t, $tur, true, ['pb' => $pb, 'kur' => $kur, 'istisna' => !empty($b['istisna_kod']) ? $b['istisna_kod'] . ' — ' . ($b['istisna_ad'] ?? '') : ''] + fatura_kesinti_etiketleri($b)) : '';
     return '<section class="ft-detay" id="ftDetay" data-id="' . $id . '" data-tur="' . h($tur) . '" data-durum="' . h((string)$b['durum']) . '" aria-label="Belge detayı"><div class="ft-detay-kart">'
         . '<a class="ft-geri" href="' . h($sayfa) . '"><span aria-hidden="true">&#8592;</span> Liste</a>'
-        . '<header class="ft-baslik"><div class="ft-baslik-satir"><h2 class="ft-unvan">' . h((string)$b['belge_no']) . '</h2><span class="ft-baslik-rozet">' . fatura_tur_rozet($tur)
+        . '<header class="ft-baslik"><div class="ft-baslik-satir"><h2 class="ft-unvan">' . h($ikiz['no'] ?? (string)$b['belge_no']) . '</h2><span class="ft-baslik-rozet">' . fatura_tur_rozet($tur)
         . ($iptal ? ' <span class="ft-rozet ft-rozet--iptal">İPTAL</span>' : ' ' . (fatura_akis_rozet($tur, $akis) ?: '<span class="ft-rozet ft-rozet--gecerli">Geçerli</span>')) . '</span></div>'
-        . '<div class="ft-meta">' . implode('', $meta1) . '</div><div class="ft-meta">' . $meta2 . '</div></header>'
+        . ($ikiz !== null ? '' : '<div class="ft-meta">' . implode('', $meta1) . '</div><div class="ft-meta">' . $meta2 . '</div>') . '</header>'
         . $serit . $sebo . $kapali . $uyari . $islem . fatura_zincir_html($b)
-        . '<div class="ft-detay-icerik">' . fatura_detay_satirlar($b, $kaynakBilgi) . $topH . $diger . $bagH
-        . (!empty($b['aciklama']) ? '<p class="ft-notlar"><b>Açıklama:</b> ' . nl2br(h((string)$b['aciklama'])) . '</p>' : '')
+        . '<div class="ft-detay-icerik">' . ($ikiz !== null ? $ikiz['baslik'] . $ikiz['satirlar'] . $ikiz['toplam'] : fatura_detay_satirlar($b, $kaynakBilgi) . $topH) . $diger . $bagH . ($ikiz['alt'] ?? '')
+        . ($ikiz === null && !empty($b['aciklama']) ? '<p class="ft-notlar"><b>Açıklama:</b> ' . nl2br(h((string)$b['aciklama'])) . '</p>' : '')
         . '</div></div></section>';
 }
 
@@ -868,15 +877,16 @@ function fatura_parca(PDO $pdo, string $sinif): bool
         echo fsi_detay_html($pdo, (int)$_GET['sebo'], fatura_filtre_sorgu(fatura_filtre($sinif)));
         return true;
     }
-    if ($parca === 'detay' && $sinif === 'alis' && (int)($_GET['sebo'] ?? 0) > 0 && function_exists('fsa_kullanilir')) {   // v695: SEBO alış faturası
+    $ikiz = $sinif === 'alis' && function_exists('fal_liste_html');   // v750: Alış Faturaları'nın ikiz liste + pencere görünümü (config/fatura_alis_liste.php)
+    if ($parca === 'detay' && $ikiz && (int)($_GET['sebo'] ?? 0) > 0) {   // köprü aynasındaki fatura
         if (!fsa_kullanilir($pdo)) { http_response_code(404); echo '<div class="flash flash-error" role="alert">Belge bulunamadı.</div>'; return true; }
-        echo fsa_detay_html($pdo, (int)$_GET['sebo'], fatura_filtre_sorgu(fatura_filtre($sinif)));
+        echo fal_detay_ayna($pdo, (int)$_GET['sebo'], fatura_filtre_sorgu(fatura_filtre($sinif)));
         return true;
     }
     if ($parca === 'detay') {
         $b = fatura_oku($pdo, max(0, (int)($_GET['id'] ?? 0)));
         if ($b === null || !in_array((string)$b['tur'], $turler, true) || !fatura_gorunur($b)) { http_response_code(404); echo '<div class="flash flash-error" role="alert">Belge bulunamadı.</div>'; return true; }
-        echo fatura_detay_html($b, fatura_kaynak_satir_bilgileri($pdo, array_filter(array_column($b['satirlar'], 'kaynak_satir_id'))));
+        echo $ikiz ? fal_detay_yerel($pdo, $b) : fatura_detay_html($b, fatura_kaynak_satir_bilgileri($pdo, array_filter(array_column($b['satirlar'], 'kaynak_satir_id'))));
         return true;
     }
     if ($parca === 'cari_ozet') {
@@ -922,9 +932,11 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
         $kd = cari_fold(trim(explode(' — ', $F['cari_ara'])[0]));
         foreach ($cariler as $c) if (cari_fold($c['kod']) === $kd || cari_fold($c['unvan']) === cari_fold($F['cari_ara'])) { $F['cari'] = $c['id']; break; }
     }
-    $L = fatura_listesi($pdo, $sinif, fatura_liste_suzgec($F), 100);
+    // v750: Alış Faturaları tek listedir (iki kaynak, 26 sütun), fatura pencerede açılır; veriyi config/fatura_alis_liste.php okur.
+    $ikiz = $sinif === 'alis' && function_exists('fal_liste_html');
+    $L = $ikiz ? ['satirlar' => []] : fatura_listesi($pdo, $sinif, fatura_liste_suzgec($F), 100);
     $turSay = [];
-    if (count($turler) > 1) foreach ($turler as $t) $turSay[$t] = fatura_listesi($pdo, $sinif, ['tur' => $t] + fatura_liste_suzgec($F), 1)['toplam_satir'];
+    if (!$ikiz && count($turler) > 1) foreach ($turler as $t) $turSay[$t] = fatura_listesi($pdo, $sinif, ['tur' => $t] + fatura_liste_suzgec($F), 1)['toplam_satir'];
     $id = max(0, (int)($_GET['id'] ?? 0));
     $kopyaId = max(0, (int)($_GET['kopya'] ?? 0));
     $yeni = ($_GET['yeni'] ?? '') === '1';
@@ -938,19 +950,15 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
             $seboEk = ['ogeler' => fsi_liste_ogeleri($pdo, $SL, $seboRef > 0 ? $seboRef : null, fatura_filtre_sorgu($F)), 'toplam' => $SL['toplam_satir']];
         }
     }
-    // v695: SEBO alış faturaları Alış / Alış İadesi türünde listelenir ve açılır (config/fatura_sebo_alis.php; salt okunur).
     $seboDetay = null;
-    if ($sinif === 'alis' && function_exists('fsa_kullanilir') && fsa_kullanilir($pdo)) {
+    if ($ikiz && fsa_kullanilir($pdo)) {
         $seboRef = max(0, (int)($_GET['sebo'] ?? 0));
-        $SL = fsa_liste($pdo, fatura_liste_suzgec($F));
-        foreach ($SL['tur_say'] as $t => $n) if ($n > 0 && isset($turSay[$t])) $turSay[$t] += $n;
-        if ($SL['satirlar']) $seboEk = ['ogeler' => fsa_liste_ogeleri($pdo, $SL, $seboRef > 0 ? $seboRef : null, fatura_filtre_sorgu($F)), 'toplam' => $SL['toplam_satir']];
-        $seboDetay = 'fsa_detay_html';
+        $seboDetay = 'fal_detay_ayna';
     } elseif ($seboRef > 0) {
         $seboDetay = 'fsi_detay_html';
     }
-    // SEBO eşitlemesi (alış / satış faturası): satır rozetleri + alınamayan SEBO faturaları.
-    $seboTur = ['alis' => 'alis', 'satis' => 'satis'][$sinif] ?? null;
+    // SEBO eşitlemesi (satış faturası; alışta ikiz liste kendi yazar): satır rozetleri + alınamayan SEBO faturaları.
+    $seboTur = $ikiz ? null : (['alis' => 'alis', 'satis' => 'satis'][$sinif] ?? null);
     if ($seboTur !== null && function_exists('sebo_sg_rozetler')) {
         $seboEk['rozet'] = sebo_sg_rozetler($pdo, $seboTur, array_map(static fn(array $r): int => (int)$r['id'], array_values(array_filter($L['satirlar'], static fn(array $r): bool => $r['tur'] === $seboTur))));
         $seboEk['ust'] = fatura_sebo_depo_serbest() ? sebo_sg_bekleyen_html($pdo, $seboTur) : '';   // bekleyenler depoya göre süzülemez: depo kısıtlı kullanıcıya gösterilmez
@@ -963,7 +971,7 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
     }
     $seboAcik = false;
     if ($b !== null) {
-        $sag = fatura_detay_html($b, fatura_kaynak_satir_bilgileri($pdo, array_filter(array_column($b['satirlar'], 'kaynak_satir_id'))), function_exists('sebo_sg_durum_html') ? sebo_sg_durum_html($pdo, $b) : '');
+        $sag = $ikiz ? fal_detay_yerel($pdo, $b) : fatura_detay_html($b, fatura_kaynak_satir_bilgileri($pdo, array_filter(array_column($b['satirlar'], 'kaynak_satir_id'))), function_exists('sebo_sg_durum_html') ? sebo_sg_durum_html($pdo, $b) : '');
     } elseif ($seboRef > 0 && $seboDetay !== null && $id === 0 && !$yeni && $kopyaId === 0) {
         $sag = $seboDetay($pdo, $seboRef, fatura_filtre_sorgu($F));
         $seboAcik = true;
@@ -1026,6 +1034,15 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
     foreach ($cariler as $c) $cdl .= '<option value="' . h($c['kod'] . ' — ' . $c['unvan']) . '"></option>';
     $cdl .= '</datalist>';
     $tur = $b !== null ? (string)$b['tur'] : ($form ? (in_array((string)($o['tur'] ?? ''), $turler, true) ? (string)$o['tur'] : (in_array((string)($_GET['tur'] ?? ''), $turler, true) ? (string)$_GET['tur'] : $turler[0])) : ($F['tur'] !== '' ? $F['tur'] : $turler[0]));
+    if ($ikiz) {   // liste tam genişlik + fatura penceresi; form açıkken yalnız form (tam genişlik)
+        // Sekme şeridi bu sayfada YOK (kullanıcı 27.12.2026: "bu satırı kaldır"); diğer fatura sayfaları menüden açılır.
+        return '<div class="fatura ft--tek-ekran" id="fatura" data-sayfa="' . ($form ? 'form' : ($b !== null || $seboAcik ? 'detay' : 'liste')) . '" data-sinif="alis" data-tur="' . h($tur) . '">'
+            . ($not !== '' ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '')
+            . ($form ? '<div class="ft-ana ft-ana--detay ft-ana--form ft-ana--tam">' . $sag . '</div>' : fal_liste_html($pdo, $F, $cariler, $b !== null ? ['id' => (int)$b['id']] : ($seboAcik ? ['sebo' => $seboRef] : [])))
+            . $cdl . ($form ? '' : fal_pencere_html($b !== null || $seboAcik ? $sag : '', $F))
+            . (fatura_can('delete') ? fatura_modal_iptal($sayfa, $b) : '')
+            . ($form ? fatura_modal_kaynak($sayfa) . fatura_modal_satir() : '') . '</div>';
+    }
     return '<div class="fatura ft--tek-ekran" id="fatura" data-sayfa="' . ($form ? 'form' : ($b !== null || $seboAcik ? 'detay' : 'liste')) . '" data-sinif="' . h($sinif) . '" data-tur="' . h($tur) . '">' . fatura_ust_menu($sinif)
         . ($not !== '' && $detayAcik ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '')
         . '<div class="ft-ana' . ($detayAcik ? ' ft-ana--detay' : '') . ($form ? ' ft-ana--form' : '') . '">'

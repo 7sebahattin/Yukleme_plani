@@ -1,15 +1,16 @@
 <?php
 // =========================================================
-// scripts/fatura_sebo_alis_smoke.php — v695: Alış Faturaları içinde SEBO alış faturası ikizi (config/fatura_sebo_alis.php)
+// scripts/fatura_sebo_alis_smoke.php — v695 / v750: Alış Faturaları ikiz listesi + fatura penceresi (config/fatura_sebo_alis.php + fatura_alis_liste.php)
 //   php scripts/fatura_sebo_alis_smoke.php   → çıkış kodu 0 = hepsi geçti. Dosya tabanlı geçici SQLite; canlı DB'ye ve SEBO'ya dokunmaz.
-//   1 liste süzgeci (silinen yok, tür alış / iade / müstahsil, durum, arama, cari eşlemesi, dönem, joker güvenliği) ·
-//   2 sayfa (tarihe göre karışık liste, Alış / İade çip sayıları, detay: bizim etiketler, tutarlılık, kısmi detay, HTML dengesi) ·
+//   1 liste süzgeci (silinen yok, tür alış / iade / müstahsil, durum, arama, Belge No, cari eşlemesi, dönem, joker güvenliği, toplamlar) ·
+//   2 sayfa (tarihe göre karışık tek liste, 26 sütun, çip sayıları, pencere: kutular / satırlar / toplamlar, kısmi detay, "SEBO" yazısı yok, HTML dengesi) · 2b çıktılar ·
 //   3 yetki (SEBO Alış izni yok → görünmez; izinli → görünür) · 4 statik (hiçbir tabloya yazma yok).
 // =========================================================
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit(1);
 require_once __DIR__ . '/_fatura_test_lib.php';
-require_once $ROOT . '/config/fatura_sebo_alis.php';
+require_once $ROOT . '/config/fatura_ui.php';
+require_once $ROOT . '/config/fatura_alis_liste.php';
 $db = db();
 fatura_t_sema_kur($db);
 $O = fatura_t_ornek_veri($db);
@@ -77,78 +78,132 @@ $digerCari = (int)array_values($C)[2];
 $sql("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES ('cari', '50', 'cari_kartlar', ?, 1)", [$yerelCari]);
 
 echo "=== 1. Liste süzgeci ===\n";
-$ref = static fn(array $L): array => array_map('intval', array_column($L['satirlar'], 'sebo_ref'));
-$F0 = ['ara' => '', 'tur' => '', 'durum' => 'tumu', 'donem' => 'tumu', 'bas' => '', 'bit' => '', 'sd' => '', 'cari_id' => 0];
-$L = fsa_liste($db, $F0);
-ok('varsayılan: SEBO\'da silinen (603) yok; tarih yeniden eskiye; tür sayısı alış 2 · iade 1', $ref($L) === [601, 602, 604] && $L['toplam_satir'] === 3 && $L['tur_say'] === ['alis' => 2, 'alis_iade' => 1], json_encode([$ref($L), $L['tur_say']]));
-ok('tür: alis → iade olmayanlar; alis_iade → yalnız iade; müstahsil → SEBO satırı yok', $ref(fsa_liste($db, ['tur' => 'alis'] + $F0)) === [601, 602] && $ref(fsa_liste($db, ['tur' => 'alis_iade'] + $F0)) === [604]
-    && fsa_liste($db, ['tur' => 'alis_mustahsil'] + $F0)['toplam_satir'] === 0 && fsa_liste($db, ['tur' => 'alis_iade'] + $F0)['toplam_satir'] === 1);
-ok('durum: geçerli → iptal yok; iptal → yalnız iptal', $ref(fsa_liste($db, ['durum' => 'gecerli'] + $F0)) === [601, 604] && $ref(fsa_liste($db, ['durum' => 'iptal'] + $F0)) === [602]);
-ok('ara: belge no 4101 · irsaliye IRS-88 · cari adı', $ref(fsa_liste($db, ['ara' => '4101'] + $F0)) === [601] && $ref(fsa_liste($db, ['ara' => 'IRS-88'] + $F0)) === [601]
-    && $ref(fsa_liste($db, ['ara' => 'BAŞKA'] + $F0)) === [604]);
-ok('ara: ürün adı (satırdaki stok) · rakamla cari kodu', $ref(fsa_liste($db, ['ara' => 'PLASTİK'] + $F0)) === [601] && $ref(fsa_liste($db, ['ara' => 'DÖKME'] + $F0)) === [601, 604]
-    && fsa_liste($db, ['ara' => '051'] + $F0)['satirlar'] !== [] && $ref(fsa_liste($db, ['ara' => '051'] + $F0)) === [604]);
-ok('ara: % ve _ joker DEĞİL', fsa_liste($db, ['ara' => '%'] + $F0)['toplam_satir'] === 0 && fsa_liste($db, ['ara' => '_'] + $F0)['toplam_satir'] === 0);
-ok('cari süzgeci: bizim cari kartı → SEBO eşlemesi (cari 50); eşlenmemiş cari → boş', $ref(fsa_liste($db, ['cari_id' => $yerelCari] + $F0)) === [601, 602]
-    && fsa_liste($db, ['cari_id' => $digerCari] + $F0)['toplam_satir'] === 0);
-ok('dönem: son 30 gün → 40 gün önceki fatura (604) yok; özel aralık', $ref(fsa_liste($db, ['donem' => '30g'] + $F0)) === [601, 602]
-    && $ref(fsa_liste($db, ['donem' => 'ozel', 'bas' => $eski, 'bit' => $eski] + $F0)) === [604]);
+$ref = static fn(array $L): array => array_values(array_map(static fn(array $r): int => $r['id'], array_filter($L['satirlar'], static fn(array $r): bool => $r['kaynak'] === 'ayna')));
+$F0 = ['ara' => '', 'tur' => '', 'durum' => 'tumu', 'donem' => 'tumu', 'bas' => '', 'bit' => '', 'sd' => '', 'cari_id' => 0, 'belge' => ''];
+$li = static fn(array $f = []): array => fal_liste($db, $f + $F0);
+$L = $li();
+ok('varsayılan: silinen (603) yok; tarih yeniden eskiye; yerel belge araya karışır', $ref($L) === [601, 602, 604] && $L['toplam_satir'] === 4 && array_column($L['satirlar'], 'kaynak') === ['ayna', 'ayna', 'yerel', 'ayna'], json_encode($ref($L)));
+ok('eski ?tur= süzgeci: alış 3 (1 yerel) · iade 1; sütun süzgeciyle birlikte de daraltır', $li(['tur' => 'alis'])['toplam_satir'] === 3 && $li(['tur' => 'alis_iade'])['toplam_satir'] === 1
+    && $ref($li(['tur' => 'alis_iade', 'kol' => fal_kol_coz(['belge_no' => 'icinde:410'])])) === [604] && $ref($li(['tur' => 'alis', 'kol' => fal_kol_coz(['belge_no' => 'esit:4104'])])) === []);
+ok('toplamlar: iptal girmez; alış ile iade ayrı (kuruş)', $L['toplamlar']['TRY']['alis']['adet'] === 2 && $L['toplamlar']['TRY']['alis']['fatura'] === 106050 + 5050 && $L['toplamlar']['TRY']['iade']['fatura'] === 20200, json_encode($L['toplamlar']));
+ok('tür: alis → iade olmayanlar; alis_iade → yalnız iade; müstahsil → boş', $ref($li(['tur' => 'alis'])) === [601, 602] && $ref($li(['tur' => 'alis_iade'])) === [604] && $li(['tur' => 'alis_mustahsil'])['toplam_satir'] === 0);
+ok('durum: geçerli → iptal yok; iptal → yalnız iptal', $ref($li(['durum' => 'gecerli'])) === [601, 604] && $ref($li(['durum' => 'iptal'])) === [602]);
+ok('ara: belge no 4101 · irsaliye IRS-88 · cari adı', $ref($li(['ara' => '4101'])) === [601] && $ref($li(['ara' => 'IRS-88'])) === [601] && $ref($li(['ara' => 'BAŞKA'])) === [604]);
+ok('ara: ürün adı (satırdaki stok) · rakamla cari kodu', $ref($li(['ara' => 'PLASTİK'])) === [601] && $ref($li(['ara' => 'DÖKME'])) === [601, 604] && $ref($li(['ara' => '051'])) === [604]);
+ok('ara: % ve _ joker DEĞİL', $ref($li(['ara' => '%'])) === [] && $ref($li(['ara' => '_'])) === []);
+ok('cari süzgeci: bizim cari kartı → eşleme (cari 50); eşlenmemiş cari → ayna satırı yok', $ref($li(['cari_id' => $yerelCari])) === [601, 602] && $ref($li(['cari_id' => $digerCari])) === []);
+ok('dönem: son 30 gün → 40 gün önceki (604) yok; özel aralık', $ref($li(['donem' => '30g'])) === [601, 602] && $ref($li(['donem' => 'ozel', 'bas' => $eski, 'bit' => $eski])) === [604]);
+ok('Belge No: tam eşleşir, tarihten bağımsız (4104, son 30 gün süzgecinde de)', $ref($li(['belge' => '4104', 'donem' => '30g'])) === [604] && $ref($li(['belge' => '410'])) === [] && $li(['belge' => '4104'])['toplam_satir'] === 1);
+ok('Belge No: yerel belge numarası da bulunur', array_column($li(['belge' => (string)$yerel['belge_no']])['satirlar'], 'id') === [(int)$yerel['id']]);
+/* Sütun süzgeci (palet fişindeki Bul): ?k[sütun]=mod:metin; biçimler ve Türkçe harf */
+$ks = static fn(array $k, array $f = []): array => $ref($li($f + ['kol' => fal_kol_coz($k)]));
+ok('sütun süzgeci: içinde geçen / başlayan / eşit / başlamayan / geçmeyen (Belge No)', $ks(['belge_no' => 'icinde:10']) === [601, 602, 604] && $ks(['belge_no' => 'basla:4101']) === [601] && $ks(['belge_no' => 'esit:410']) === []
+    && !in_array(601, $ks(['belge_no' => 'basla_degil:4101']), true) && !in_array(601, $ks(['belge_no' => 'icinde_degil:4101']), true), json_encode($ks(['belge_no' => 'icinde:10'])));
+ok('sütun süzgeci: büyük küçük harf ve sözcük sırası önemsiz (tedarikçi örnek → ÖRNEK TEDARİKÇİ); iki sütun birlikte daraltır', $ks(['cari_unvan' => 'akilli:tedarikçi örnek']) === [601, 602] && $ks(['cari_unvan' => 'akilli:tedarikçi', 'belge_no' => 'esit:4101']) === [601], json_encode($ks(['cari_unvan' => 'akilli:tedarikçi örnek'])));
+ok('sütun süzgeci: tutar yazıldığı gibi ya da noktasız (1.060,50 · 1060,50)', $ks(['fatura_toplami' => 'esit:1.060,50']) === [601] && $ks(['fatura_toplami' => 'esit:1060,50']) === [601]);
+ok('sütun süzgeci: boş / dolu olan birbirini tamamlar', count($ks(['vade' => 'bos:'])) + count($ks(['vade' => 'dolu:'])) === 3);
+ok('sütun süzgeci: tanınmayan sütun, biçim ve boş metin yok sayılır', fal_kol_coz(['olmayan' => 'icinde:1', 'belge_no' => 'xx:1', 'tarih' => 'icinde:', 'sube' => ['a']]) === [] && fal_kol_coz('x') === []);
+$sz = $li(['kol' => fal_kol_coz(['belge_no' => 'esit:4101'])]);
+ok('sütun süzgeci: toplam ve satır sayısı süzülen listeye göre', $sz['toplam_satir'] === 1 && $sz['toplamlar']['TRY']['alis']['fatura'] === 106050, json_encode($sz['toplamlar']));
+$s2 = fal_liste($db, $F0, 2, 3);
+ok('sayfalama: 3 satırlık 2. sayfada kalan 1; toplam satır ve toplamlar değişmez', count($s2['satirlar']) === 1 && $s2['sayfa_say'] === 2 && $s2['toplam_satir'] === 4 && $s2['toplamlar'] === $L['toplamlar']);
+ok('26 sütun; anahtarlar tekil', count(fal_kolonlar()) === 26);
 
 echo "\n=== 2. Sayfa ===\n";
+$yazi = static fn(string $h): string => html_entity_decode((string)preg_replace('/\s+/u', ' ', strip_tags((string)preg_replace(['#<script\b.*?</script>#si', '#<template\b.*?</template>#si', '#(</(td|th|dt|dd|span|div|a|button|small)>)#i'], ['', '', ' $1'], $h))));
+$cift = static fn(string $h, string $dt): ?string => preg_match('#<dt>' . preg_quote($dt, '#') . '</dt><dd>(.*?)</dd>#su', $h, $m) ? trim(strip_tags($m[1])) : null;
 $r = $istek(['admin' => true]);
 $h = $bolge($r['govde']);
-ok('liste (yönetici): SEBO satırları yerel belgelerle aynı listede (#ftListe), SEBO rozeti, silinen yok', $uyariYok($r) && preg_match('#<ul class="ft-liste" id="ftListe"[^>]*>.*data-sebo-ref="601".*</ul>#s', $h)
-    && str_contains($h, 'ft-rozet--sebo') && !str_contains($h, 'data-sebo-ref="603"') && str_contains($h, 'href="alis_faturalari.php?sebo=601"'), substr($r['govde'], 0, 400) . $r['hata']);
-$yerelIlk = strpos($h, 'data-id="'); $s601 = strpos($h, 'data-sebo-ref="601"'); $s604 = strpos($h, 'data-sebo-ref="604"');
-ok('tarihe göre karışık: bugünkü SEBO faturası en üstte, 40 gün önceki en altta', $s601 !== false && $yerelIlk !== false && $s601 < $yerelIlk && $s604 > $yerelIlk);
-ok('iade satırı İade rozetiyle (data-tur=alis_iade)', (bool)preg_match('#data-sebo-ref="604" data-tur="alis_iade"#', $h));
-$cip = static function (string $h, string $t): ?int { return preg_match('#tur=' . $t . '"[^>]*>[^<]*<span class="ft-cip-say">(\d+)</span>#', $h, $m) ? (int)$m[1] : null; };
-ok('Alış çipi 2 + yerel, İade çipi 1 + yerel', $cip($h, 'alis') === 2 + (int)$tek("SELECT COUNT(*) FROM fatura_belgeler WHERE tur = 'alis'") && $cip($h, 'alis_iade') === 1 + (int)$tek("SELECT COUNT(*) FROM fatura_belgeler WHERE tur = 'alis_iade'"),
-    json_encode([$cip($h, 'alis'), $cip($h, 'alis_iade')]));
+ok('liste (yönetici): ayna satırları ile yerel belge tek tabloda (#ftAlListe); silinen yok; satır gerçek bağ taşır', $uyariYok($r) && substr_count($h, '<tr data-al-satir') === 4 && !str_contains($h, 'data-sebo-ref="603"')
+    && str_contains($h, '<a href="alis_faturalari.php?sebo=601">4101</a>') && str_contains($h, '<a href="alis_faturalari.php?id=' . $yerel['id'] . '">'), substr($r['govde'], 0, 400) . $r['hata']);
+$yerelIlk = strpos($h, ' data-id="'); $s601 = strpos($h, 'data-sebo-ref="601"'); $s604 = strpos($h, 'data-sebo-ref="604"');
+ok('tarihe göre karışık: bugünkü en üstte, 40 gün önceki en altta', $s601 !== false && $yerelIlk !== false && $s601 < $yerelIlk && $s604 > $yerelIlk);
+preg_match_all('#<th scope="col"[^>]*>([^<]*)</th>#', substr($h, (int)strpos($h, 'id="ftAlListe"')), $thm);
+ok('sütunlar SEBO listesi sırasında: Tarih · Belge No · Sayfa · F.Tipi … Fatura Toplamı · Ödenecek Toplam …', array_slice($thm[1], 0, 10) === ['Tarih', 'Belge No', 'Sayfa', 'F.Tipi', 'e-Durum', 'İade', 'Kodu', 'Ünvanı', 'Fatura Toplamı', 'Ödenecek Toplam'], json_encode(array_slice($thm[1], 0, 26), JSON_UNESCAPED_UNICODE));
+ok('ekranda "SEBO" yazısı yok: liste, süzgeç, alt çubuk', !preg_match('/SEBO/iu', $yazi($h)));
+ok('T.Kayıt 4 ve para birimi bazında toplam (alış 1.111,00 · iade 202,00)', (bool)preg_match('#T\.Kayıt: 4\b#u', $yazi($h)) && str_contains($h, '1.111,00') && str_contains($h, '202,00'));
+ok('iptal satırı üstü çizili sınıfta ve İPTAL yazar', (bool)preg_match('#data-sebo-ref="602"[^>]*class="ft-al-iptal".*?İPTAL#su', $h));
+ok('alt şerit verisi: açıklama kaçışlı, belge ödemesi', str_contains($h, 'data-aciklama="ÖRNEK &lt;b&gt;NOT&lt;/b&gt;" data-odeme="500,00"'));
+ok('belge türü düğmeleri yok (kullanıcı kaldırttı)', !str_contains($h, 'ft-cip') && !str_contains($h, 'Belge türü'));
+ok('pencere kapalı başlar; HTML dengeli, yinelenen id yok', (bool)preg_match('#id="ftAlPencere"[^>]* hidden#', $h) && $denge($h) === [], implode(' | ', $denge($h)));
 $r = $istek(['admin' => true, 'get' => ['tur' => 'alis_iade']]);
-ok('İade süzgecinde yalnız SEBO iadesi', $uyariYok($r) && str_contains($r['govde'], 'data-sebo-ref="604"') && !str_contains($r['govde'], 'data-sebo-ref="601"'));
-$r = $istek(['admin' => true, 'get' => ['tur' => 'alis_mustahsil']]);
-ok('Müstahsil süzgecinde SEBO satırı yok', $uyariYok($r) && !str_contains($r['govde'], 'data-sebo-ref='));
+ok('eski ?tur=alis_iade bağı: yalnız iade, etkin süzgeçte yazar (× ile kalkar)', $uyariYok($r) && (bool)preg_match('#pf-filtre-chip">Tür: [^<]+ <a href="alis_faturalari\.php"#', $r['govde']) && str_contains($r['govde'], 'data-sebo-ref="604"') && !str_contains($r['govde'], 'data-sebo-ref="601"'));
+$r = $istek(['admin' => true, 'get' => ['bas' => $eski, 'bit' => $eski]]);
+ok('Başlangıç / Bitiş Tarihi yazılınca dönem seçmeden süzer', $uyariYok($r) && str_contains($r['govde'], 'data-sebo-ref="604"') && !str_contains($r['govde'], 'data-sebo-ref="601"'));
+$r = $istek(['admin' => true, 'get' => ['belge' => '4102']]);
+ok('Belge No 4102 → tek satır; süzgeç çipinde yazar (× ile kalkar), bağ süzgeci taşır', $uyariYok($r) && substr_count($r['govde'], '<tr data-al-satir') === 1 && (bool)preg_match('#pf-filtre-chip">Belge No: 4102 <a href="alis_faturalari\.php"#', $r['govde']) && str_contains($r['govde'], 'belge=4102'));
 
+$r = $istek(['admin' => true, 'get' => ['k' => ['cari_unvan' => 'icinde:<b>', 'belge_no' => 'icinde:41']]]);
+ok('?k[sütun]=mod:metin: çip kaçışlı yazılır, Bul penceresi süzgeci taşır, yazdır / Excel bağları süzgeçli', $uyariYok($r) && str_contains($r['govde'], '“&lt;b&gt;”') && !str_contains($r['govde'], '“<b>”') && str_contains($r['govde'], 'belge_no&quot;:&quot;icinde:41')
+    && (bool)preg_match('#href="fatura_cikti\.php\?[^"]*k%5Bbelge_no%5D=icinde%3A41[^"]*bicim=xlsx"#', $r['govde']) && $denge($bolge($r['govde'])) === [], $r['hata'] . implode(' | ', $denge($bolge($r['govde']))));
 $r = $istek(['admin' => true, 'get' => ['sebo' => '601']]);
 $h = $bolge($r['govde']);
-ok('detay: data-sayfa=detay, SEBO rozeti, belge no, cari adı, açık satır işaretli', $uyariYok($r) && str_contains($h, 'data-sayfa="detay"') && str_contains($h, 'id="ftDetay" data-sebo-ref="601"')
-    && str_contains($h, '<h2 class="ft-unvan">4101</h2>') && str_contains($h, 'ÖRNEK TEDARİKÇİ') && (bool)preg_match('#data-sebo-ref="601"[^>]*aria-current="true"#', $h), substr($r['govde'], 0, 600) . $r['hata']);
-ok('detay: bizim satır başlıkları (Kod · Ürün / hizmet · B.fiyat · İsk %); ürün, birim, üretici', str_contains($h, '>Ürün / hizmet<') && str_contains($h, '>B.fiyat (TL)<') && str_contains($h, '>İsk %<')
-    && str_contains($h, 'AYVA DÖKME') && str_contains($h, '>100 <small>KG</small>') && str_contains($h, 'Üretici: ÖRNEK ÜRETİCİ') && str_contains($h, '>2+1,33<'));
-ok('detay: satır Tutar KDV hariç (Brüt − İskonto): 760,00 ve 290,00', str_contains($h, '>760,00<') && str_contains($h, '>290,00<'));
-ok('detay: toplamlar bizim adlarla (Ara toplam · İskonto · KDV matrahı · Genel toplam), SEBO adları yok', str_contains($h, '<dt>Ara toplam</dt><dd>1.100,00 TL</dd>') && str_contains($h, '<dt>İskonto</dt><dd>50,00 TL</dd>')
-    && str_contains($h, '<dt>KDV matrahı</dt><dd>1.050,00 TL</dd>') && str_contains($h, '1.060,50 TL') && str_contains($h, '<dt>Belge ödemesi</dt><dd>500,00 TL</dd>')
-    && !str_contains($h, '>Brüt<') && !str_contains($h, '>Matrah<') && !str_contains($h, '<dt>Rüsum</dt>') && !str_contains($h, '<dt>Tevkifat</dt>') && !str_contains($h, '<dt>Ödenecek</dt>'));
-ok('detay: tutarlılık — SEBO kurallarının hepsi tutuyor', str_contains($h, 'toplam kuralının hepsi tutuyor'));
-ok('detay: diğer bilgiler (irsaliye, şube, vade, SEBO Ref)', str_contains($h, 'IRS-88') && str_contains($h, 'MERKEZ ŞUBE') && str_contains($h, '<dt>Vade</dt>') && str_contains($h, '<dt>SEBO Ref</dt><dd>601</dd>'));
-$dt = substr($h, (int)strpos($h, '<section class="ft-detay"'));
-$dt = substr($dt, 0, (int)strpos($dt, '</section>'));
-ok('detay: SEBO bilgisi (cari alacağını ve stok girişini SEBO yazar); yazdır / düzenle / iptal / form yok', str_contains($dt, 'Cari alacağını ve stok girişini SEBO yazar')
-    && !str_contains($dt, 'fatura_cikti.php?id=') && !str_contains($dt, 'duzenle=') && !str_contains($dt, 'data-modal-iptal') && !str_contains($dt, '<form'));
-ok('detay: açıklama kaçışlı (XSS yok)', str_contains($h, 'ÖRNEK &lt;b&gt;NOT&lt;/b&gt;'));
-ok('detay: HTML dengeli, yinelenen id yok', $denge($h) === [], implode(' | ', $denge($h)));
+ok('pencere: açık gelir, başlık belge no, satır seçili, adres bağı listeye döner', $uyariYok($r) && str_contains($h, 'data-sayfa="detay"') && str_contains($h, 'id="ftDetay" data-sebo-ref="601"') && !preg_match('#id="ftAlPencere"[^>]* hidden#', $h)
+    && (bool)preg_match('#<h2 class="ft-unvan"[^>]*>4101</h2>#', $h) && (bool)preg_match('#data-sebo-ref="601"[^>]*aria-selected="true"#', $h), substr($r['govde'], 0, 600) . $r['hata']);
+ok('pencere: üç sütunlu kutulu form (cari · belge · diğer)', substr_count($h, '<section class="ft-al-sutun"') === 3 && str_contains($h, '<dt>Kodu</dt><dd><span class="ft-al-k">T050</span>') && $cift($h, 'Cari Ünvanı') === 'ÖRNEK TEDARİKÇİ' && str_starts_with((string)$cift($h, 'İrsaliye'), 'IRS-88')
+    && str_contains($h, 'ft-al-durum--sube">MERKEZ ŞUBE<') && str_contains($h, 'ft-al-durum--ref">Ref 601<') && str_ends_with((string)$cift($h, 'Tarih / Vade'), date('d.m.Y')));
+ok('pencere satırları: İsk 1-2 ayrı, KDV, Brüt, Net, Tutar (KDV hariç) 760,00 / 290,00, üretici', str_contains($h, 'AYVA DÖKME') && str_contains($h, 'Üretici: ÖRNEK ÜRETİCİ') && (bool)preg_match('#ft-al-h-isk1 ft-sayi"[^>]*>2</td>.*?ft-al-h-isk2 ft-sayi"[^>]*>1,33<#', $h)
+    && (bool)preg_match('#ft-al-h-tutar ft-sayi"[^>]*>760,00<#', $h) && (bool)preg_match('#ft-al-h-tutar ft-sayi"[^>]*>290,00<#', $h) && (bool)preg_match('#ft-al-h-net ft-sayi"[^>]*>767,60<#', $h));
+ok('pencere toplamları: Brüt 1.100 · İskonto 50 · Matrah 1.050 · KDV 10,50 · Fatura 1.060,50 · Ödenecek 1.060,50 · Belge Ödemesi 500', $cift($h, 'Brüt Toplam') === '1.100,00' && $cift($h, 'İskonto') === '50,00' && $cift($h, 'Matrah') === '1.050,00'
+    && $cift($h, 'KDV') === '10,50' && $cift($h, 'Fatura Toplamı') === '1.060,50' && $cift($h, 'Ödenecek Toplam') === '1.060,50' && $cift($h, 'Belge Ödemesi') === '500,00');
+ok('pencere: KDV kırılımı (%1 → 10,50 · matrah 1.050,00), miktar toplamı birim bazında', (bool)preg_match('#data-kdv-grup="1"><dt>KDV %1</dt><dd>10,50</dd><dd class="ft-al-matrah">matrah 1\.050,00<#u', $h) && $cift($h, 'Miktar') === '100 KG · 100 ADET');
+ok('pencere: okunmayan alan boş ve işaretli gelir, uydurma değer yazmaz (Plaka · Şoför · Künye)', substr_count($h, 'title="Bu bilgi henüz okunmuyor"') >= 8 && $cift($h, 'Plaka') === '' && $cift($h, 'Alış Künye') === '');
+ok('pencere karşı programla aynı kutular: Kodu yanında cari ref, Şubesi carinin şubesi (belgenin şubesi yazılmaz), İlçe / İl, künye sütunları, Tevkifat Kodu / Toplamı, K.O %, Şoför TC, Not; Rüsum sıfırken de görünür', $cift($h, 'Şubesi') === '' && (bool)preg_match('#<dt>Kodu</dt><dd><span class="ft-al-k">T050</span><span class="ft-al-k ft-al-k--sayi">\d+</span>#', $h)
+    && str_contains($h, '<dt>İlçe / İl</dt>') && (bool)preg_match('#>Net Tutar</th><th[^>]*>A\.Künye</th><th[^>]*>S\.Künye</th><th[^>]*>Ürün Kodu</th>#', $h) && str_contains($h, '<dt>Tevkifat Kodu</dt><dd class="ft-al-k--yok"') && $cift($h, 'Tevkifat Toplamı') === '0,00' && str_contains($h, '<dt>K.O %</dt><dd class="ft-al-k--yok"')
+    && str_contains($h, '<dt>Şoför TC</dt>') && str_contains($h, '<dt>Not</dt>') && $cift($h, 'Rüsum') === '0,00');
+ok('pencere: kalem satırı oranlarını taşır (alttaki "seçili satır" kutuları)', substr_count($h, '<tr data-al-kalem') === 2 && (bool)preg_match('#data-al-s-isk1>5<#', $h) && (bool)preg_match('#data-al-s-kdv-oran>1<#', $h));
+ok('pencerede "SEBO" yazısı yok; açıklama kaçışlı (XSS yok)', !preg_match('/SEBO/iu', $yazi($h)) && str_contains($h, 'ÖRNEK &lt;b&gt;NOT&lt;/b&gt;') && !str_contains($h, 'ÖRNEK <b>NOT'));
+$dt = substr($h, (int)strpos($h, 'id="ftDetay"')); $dt = substr($dt, 0, (int)strpos($dt, '<footer class="ft-al-durum">'));
+ok('ayna faturası: Yazdır var; düzenle / iptal / form yok', str_contains($dt, 'fatura_cikti.php?sebo=601') && !str_contains($dt, 'duzenle=') && !str_contains($dt, 'data-ft-modal') && !str_contains($dt, '<form'));
+ok('pencere: tutarlı faturada uyarı yok', !str_contains($dt, 'ft-belge-uyari'));
+ok('pencere açık sayfa: HTML dengeli, yinelenen id yok', $denge($h) === [], implode(' | ', $denge($h)));
 $sql('UPDATE sebo_alis_faturalari SET kdv_toplami = 11 WHERE sebo_ref = 601');
 $r = $istek(['admin' => true, 'get' => ['sebo' => '601']]);
-ok('detay: bozuk toplam tutarlılık uyarısı verir', $uyariYok($r) && str_contains($r['govde'], 'kural tutmuyor') && str_contains($r['govde'], 'KDV = satır toplamı'));
+ok('bozuk toplam uyarı verir (yine "SEBO" yazmadan)', $uyariYok($r) && str_contains($bolge($r['govde']), 'ft-belge-uyari') && !preg_match('/SEBO/iu', $yazi($bolge($r['govde']))));
 $sql('UPDATE sebo_alis_faturalari SET kdv_toplami = 10.5 WHERE sebo_ref = 601');
 $r = $istek(['admin' => true, 'get' => ['sebo' => '604']]);
-ok('iade detayı: İade rozeti, iade edilen belge', $uyariYok($r) && str_contains($r['govde'], 'data-tur="alis_iade"') && str_contains($r['govde'], '<dt>İade edilen belge</dt><dd>4090</dd>'));
+ok('iade: İade rozeti ve iade edilen belge no', $uyariYok($r) && $cift($r['govde'], 'İade Belge No') === '4090');
 $r = $istek(['admin' => true, 'get' => ['sebo' => '602']]);
-ok('iptal fatura: İPTAL şeridi, satır yok notu', $uyariYok($r) && str_contains($r['govde'], "SEBO'da iptal edildi") && str_contains($r['govde'], 'satırları SEBO\'da silinir'));
+ok('iptal fatura: "İptal edildi", satırlar tutulmuyor notu', $uyariYok($r) && str_contains($r['govde'], 'İptal edildi.') && str_contains($r['govde'], 'satırları tutulmuyor'));
 $r = $istek(['admin' => true, 'get' => ['sebo' => '601', 'parca' => 'detay']]);
 ok('kısmi detay (?sebo=&parca=detay): yalnız #ftDetay, sayfa başlığı yok', $uyariYok($r) && str_starts_with(trim($r['govde']), '<section class="ft-detay" id="ftDetay" data-sebo-ref="601"') && !str_contains($r['govde'], '<html'), substr($r['govde'], 0, 200));
+$r = $istek(['admin' => true, 'get' => ['sebo' => '603']]);
+ok('silinen fatura penceresi açılmaz', $uyariYok($r) && !str_contains($r['govde'], 'id="ftDetay" data-sebo-ref'));
 $r = $istek(['admin' => true, 'get' => ['sebo' => '88888']]);
-ok('olmayan SEBO ref: "aynada yok" mesajı, hata yok', $uyariYok($r) && str_contains($r['govde'], 'Bu SEBO alış faturası aynada yok'));
+ok('olmayan ref: hata yok, liste açılır, pencere kapalı', $uyariYok($r) && !str_contains($r['govde'], 'id="ftDetay" data-sebo-ref') && str_contains($r['govde'], 'id="ftAlListe"'));
 $r = $istek(['admin' => true, 'get' => ['id' => (string)$yerel['id']]]);
-ok('yerel belge detayı (?id=) eskisi gibi açılır', $uyariYok($r) && str_contains($r['govde'], 'data-sayfa="detay"') && !str_contains($r['govde'], 'id="ftDetay" data-sebo-ref'));
+$h = $bolge($r['govde']);
+ok('yerel belge aynı pencerede: kutular, satırlar, toplam 50,50, Yazdır + İptal et', $uyariYok($r) && str_contains($h, 'data-sayfa="detay"') && $cift($h, 'Fatura Toplamı') === '50,50' && $cift($h, 'Fatura No') === 'ALS' . date('Y') . '000000001'
+    && str_contains($h, 'fatura_cikti.php?id=' . $yerel['id']) && str_contains($h, 'data-ft-modal="iptal"') && $denge($h) === [], implode(' | ', $denge($h)));
+$r = $istek(['admin' => true, 'get' => ['yeni' => '1']]);
+ok('yeni fatura formu eskisi gibi açılır', $uyariYok($r) && str_contains($r['govde'], 'id="ftForm"') && $denge($bolge($r['govde'])) === [], implode(' | ', $denge($bolge($r['govde']))));
 $r = fatura_t_istek_cagri(['dosya' => 'satis_faturalari.php', 'admin' => true, 'get' => ['sebo' => '601']]);
-ok('Satış Faturaları ?sebo= alış REF\'ini açmaz (ihracat aynasında yok)', $uyariYok($r) && !str_contains($r['govde'], 'ÖRNEK TEDARİKÇİ'));
+ok('Satış Faturaları ?sebo= alış REF\'ini açmaz (ihracat aynasında yok) ve ikiz listeyi basmaz', $uyariYok($r) && !str_contains($r['govde'], 'ÖRNEK TEDARİKÇİ') && !str_contains($r['govde'], 'ftAlListe'));
+
+echo "\n=== 2b. Çıktılar ===\n";
+$ck = static fn(array $g, array $s = []): array => fatura_t_istek_cagri($s + ['dosya' => 'fatura_cikti.php', 'admin' => true, 'get' => $g]);
+$r = $ck(['sinif' => 'alis', 'bicim' => 'csv']); $sat = explode("\n", trim($r['govde']));
+ok('CSV: 28 sütun, 4 satır + alış / iade toplamı; iptal satırda yazar', $uyariYok($r) && count(str_getcsv($sat[0], ';', '"', '\\')) === 28 && count($sat) === 7 && str_contains($sat[2], 'İptal') && str_contains($sat[5], '1111,00') && str_contains($sat[6], '202,00'), $r['govde']);
+$sql("UPDATE sebo_alis_faturalari SET aciklama = aciklama, irsaliye_no = 'IRS-88' WHERE sebo_ref = 601");
+$sql("UPDATE sebo_kartlar SET ad = '=1+1' WHERE tur = 'cari' AND sebo_anahtar = '51'");
+ok('CSV: "=" ile başlayan metin formül olmaz', str_contains($ck(['sinif' => 'alis', 'bicim' => 'csv'])['govde'], ";'=1+1;"));
+$sql("UPDATE sebo_kartlar SET ad = 'BAŞKA SATICI' WHERE tur = 'cari' AND sebo_anahtar = '51'");
+$r = $ck(['sinif' => 'alis', 'bicim' => 'xlsx']);
+ok('XLSX: geçerli zip', $uyariYok($r) && $r['kod'] === 200 && strlen($r['govde']) > 2000, (string)strlen($r['govde']));
+$r = $ck(['sinif' => 'alis', 'bicim' => 'liste', 'belge' => '4101']);
+ok('Yazdır (liste): yatay A4, süzgeç uygulanır, "SEBO" yok', $uyariYok($r) && str_contains($r['govde'], 'T.Kayıt: 1') && str_contains($r['govde'], 'Belge No 4101') && !preg_match('/SEBO/iu', $yazi($r['govde'])));
+$r = $ck(['sebo' => '601']);
+ok('Yazdır (tek fatura): satırlar, toplamlar, "SEBO" yok', $uyariYok($r) && str_contains($r['govde'], 'AYVA DÖKME') && str_contains($r['govde'], '1.060,50') && !preg_match('/SEBO/iu', $yazi($r['govde'])));
+$rr = [$ck(['sebo' => '603']), $ck(['sebo' => '88888'])]; ok('Yazdır: silinen / olmayan ref → 404', $rr[0]['kod'] === 404 && $rr[1]['kod'] === 404, json_encode([$rr[0]['kod'], $rr[0]['hata'], substr($rr[0]['govde'], 0, 200), $rr[1]['kod']], JSON_UNESCAPED_UNICODE));
+$r = $ck(['sebo' => '601'], ['admin' => false, 'perms' => ['muhasebe.satis_faturalari.read', 'records.read', 'reports.export']]);
+ok('Alış sayfası izni olmayan ayna faturasını yazdıramaz', $r['kod'] === 403 || str_contains((string)$r['hata'], 'forbidden'), (string)$r['kod']);
+$r = $ck(['sebo' => '601'], ['admin' => false, 'perms' => ['muhasebe.alis_faturalari.read', 'records.read', 'reports.export']]);
+ok('Ayna okuma izni olmayan ayna faturasını yazdıramaz', !str_contains($r['govde'], 'ÖRNEK TEDARİKÇİ'), (string)$r['kod']);
 
 echo "\n=== 3. Yetki ===\n";
 $faturaGor = ['muhasebe.alis_faturalari.read', 'muhasebe.fatura.edit', 'records.read'];
 $r = $istek(['admin' => false, 'perms' => $faturaGor]);
-ok('SEBO Alış izni olmayan fatura kullanıcısı: liste açılır, SEBO satırı YOK', $uyariYok($r) && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'data-sebo-ref='), substr($r['govde'], 0, 300) . $r['hata']);
+ok('SEBO Alış izni olmayan fatura kullanıcısı: liste açılır, SEBO satırı YOK', $uyariYok($r) && str_contains($r['govde'], 'id="ftAlListe"') && !str_contains($r['govde'], 'data-sebo-ref='), substr($r['govde'], 0, 300) . $r['hata']);
 $r = $istek(['admin' => false, 'perms' => $faturaGor, 'get' => ['sebo' => '601']]);
 ok('SEBO Alış izni yok: ?sebo= detay açmaz', $uyariYok($r) && !str_contains($r['govde'], 'data-sebo-ref="601"') && !str_contains($r['govde'], 'ÖRNEK TEDARİKÇİ'));
 $r = $istek(['admin' => false, 'perms' => $faturaGor, 'get' => ['sebo' => '601', 'parca' => 'detay']]);
@@ -156,7 +211,7 @@ ok('SEBO Alış izni yok: kısmi detay 404', $r['kod'] === 404 && !str_contains(
 $r = $istek(['admin' => false, 'perms' => ['muhasebe.alis_faturalari.read', 'muhasebe.sebo_alis_faturalari.read'], 'get' => ['sebo' => '601']]);
 ok('Alış Faturaları + SEBO Alış Faturaları Gör: liste ve detay açılır', $uyariYok($r) && str_contains($r['govde'], 'id="ftDetay" data-sebo-ref="601"') && str_contains($r['govde'], 'data-sebo-ref="604"'), $r['hata'] ?? '');
 $r = $istek(['admin' => false, 'perms' => ['muhasebe.alis_faturalari.read', 'muhasebe.sebo_alis_faturalari.read'], 'aktif_depo' => 'Merkez Depo', 'depolar' => ['Merkez Depo']]);
-ok('depo kısıtlı kullanıcı: SEBO satırı YOK (SEBO belgeleri depoya göre süzülmez)', $uyariYok($r) && str_contains($r['govde'], 'id="ftListe"') && !str_contains($r['govde'], 'data-sebo-ref='), $r['hata'] ?? '');
+ok('depo kısıtlı kullanıcı: SEBO satırı YOK (SEBO belgeleri depoya göre süzülmez)', $uyariYok($r) && str_contains($r['govde'], 'id="ftAlListe"') && !str_contains($r['govde'], 'data-sebo-ref='), $r['hata'] ?? '');
 $r = $istek(['admin' => false, 'perms' => ['muhasebe.alis_faturalari.read', 'muhasebe.sebo_alis_faturalari.read'], 'aktif_depo' => 'Merkez Depo', 'depolar' => ['Merkez Depo'], 'get' => ['sebo' => '601', 'parca' => 'detay']]);
 ok('depo kısıtlı kullanıcı: ?sebo= kısmi detay 404', $r['kod'] === 404);
 $r = $istek(['admin' => false, 'perms' => ['muhasebe.sebo_alis_faturalari.read'], 'get' => ['sebo' => '601']]);
@@ -164,12 +219,12 @@ ok('Alış Faturaları sayfa izni yok: sayfa açılmaz (SEBO izni tek başına y
 
 echo "\n=== 4. Statik ===\n";
 $kod = static fn(string $f): string => (string)preg_replace(['~//[^\n]*~', '~/\*.*?\*/~s'], '', (string)file_get_contents($ROOT . '/' . $f));
-$k = $kod('config/fatura_sebo_alis.php');
+$k = $kod('config/fatura_sebo_alis.php') . $kod('config/fatura_alis_liste.php');
 ok('hiçbir tabloya yazma yok (SEBO aynası, cari, stok, fatura)', !preg_match('/\b(INSERT\s+INTO|UPDATE\s+`?[a-z_]+`?\s+SET|DELETE\s+FROM|REPLACE\s+INTO)\b/i', $k));
 ok('cari / stok çekirdeği çağrılmaz', !preg_match('/\b(cari_dekont|cari_hareket_ekle|stok_fis_kaydet|fatura_kaydet|fatura_iptal)\s*\(/', $k));
 ok('Firebird adaptörü yüklenmez', !preg_match('~sebo_firebird|SeboPdoOkuyucu~', $k));
 preg_match("/define\('APP_SURUM', 'v(\d+)'\)/", (string)file_get_contents($ROOT . '/config/helpers.php'), $sa);
 preg_match("/'yukleme-plani-v(\d+)'/", (string)file_get_contents($ROOT . '/sw.js'), $sb);
-ok('sürüm ≥ v695 (APP_SURUM = sw.js önbelleği)', (int)($sa[1] ?? 0) >= 695 && ($sa[1] ?? '') === ($sb[1] ?? null), json_encode([$sa[1] ?? null, $sb[1] ?? null]));
+ok('sürüm ≥ v750 (APP_SURUM = sw.js önbelleği)', (int)($sa[1] ?? 0) >= 750 && ($sa[1] ?? '') === ($sb[1] ?? null), json_encode([$sa[1] ?? null, $sb[1] ?? null]));
 
 siparis_test_bitir();

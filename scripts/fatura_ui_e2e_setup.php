@@ -1,7 +1,7 @@
 <?php
 // =========================================================
 // scripts/fatura_ui_e2e_setup.php — scripts/fatura_ui_smoke.js / fatura_ui_render.php için KALICI dosya SQLite hazırlar (canlı DB'ye HİÇ dokunmaz).
-//   php scripts/fatura_ui_e2e_setup.php <db-yolu> [ornek|bos|sema] [cok]   (cok: + Deneme Gıda için 40 sipariş — uzun kaynak listesi)
+//   php scripts/fatura_ui_e2e_setup.php <db-yolu> [ornek|bos|sema] [cok|ayna]   (cok: + Deneme Gıda için 40 sipariş — uzun kaynak listesi · ayna: + köprü aynasında 27 alış faturası)
 //   ornek = şema + uydurma örnek veri (fatura_t_ornek_veri) + GERÇEK fatura_kaydet ile örnek belgeler:
 //           sipariş (Domates 1.000 kg + Kasa 100) → irsaliye (Domates 400 kg) · satış (2 satır) · alış · İhracat USD
 //   bos   = şema + örnek kart/cari, belge YOK · sema = tablo YOK (uyarı kartı senaryosu)
@@ -42,6 +42,30 @@ if ($mod !== 'sema') {
         $ist = fatura_t_tanim($db, 'istisna', '301 — KDV 11/1-a Mal ihracatı');
         $ih = $kaydet('satis_ihracat', [['kart_id' => $dom, 'miktar' => '2.000', 'birim_fiyat' => '1,15', 'kdv_orani' => '0']], ['cari_id' => (string)$C['Örnek İhracat Ltd.'], 'fatura_no' => 'IHR' . date('Y') . '000000001', 'para_birimi' => 'USD', 'kur' => '34,5678', 'istisna_id' => (string)$ist]);
         $R['ihracat'] = $ih['id'];
+        if (in_array('ayna', array_slice($argv, 3), true)) {   // Alış Faturaları ikiz listesi (fatura_alis_liste_smoke.js): uydurma köprü aynası
+            require_once $ROOT . '/config/fatura_sebo_alis.php';
+            $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
+            sebo_kopru_migrate($db);
+            $ekle = static function (string $t, array $v) use ($db): void { $db->prepare("INSERT INTO $t (" . implode(',', array_keys($v)) . ') VALUES (' . implode(',', array_fill(0, count($v), '?')) . ')')->execute(array_values($v)); };
+            $kart = static fn(string $tur, int $ref, string $kod, string $ad) => $ekle('sebo_kartlar', ['tur' => $tur, 'sebo_anahtar' => (string)$ref, 'sebo_ref' => $ref, 'kod' => $kod, 'ad' => $ad]);
+            foreach (['ÖRNEK AMBALAJ SANAYİ VE TİCARET LTD. ŞTİ.', 'DENEME PLASTİK A.Ş.', 'ÖRNEK TARIM ÜRÜNLERİ', 'KURGU NAKLİYAT', 'ÖRNEK KAĞIT VE KARTON'] as $i => $ad) $kart('cari', 50 + $i, '3205' . $i, $ad);
+            foreach ([['AYVA', 'AYVA DÖKME', 'KG'], ['KASA30', 'PLASTİK KASA 30X50', 'ADET'], ['ETIKET', 'KOLİ ETİKETİ', 'ADET'], ['KAPYA', 'KAPYA BİBER', 'KG']] as $i => [$kod, $ad]) $kart('stok', 5 + $i, $kod, $ad);
+            $kart('sube', 3, 'MRK', 'MERKEZ');
+            $simdi = date('Y-m-d H:i:s');
+            for ($i = 1; $i <= 27; $i++) {
+                $iptal = $i === 4 ? 1 : 0; $iade = $i === 7 ? 1 : 0; $n = $iptal ? 0 : 1 + $i % 3; $brut = $isk = $kdv = 0.0;
+                for ($j = 0; $j < $n; $j++) {
+                    $m = 100 * ($i % 5 + 1) * ($j + 1); $f = 4.5 + $j + $i % 4; $o = $j === 0 ? 5 : 0; $k = $j === 1 ? 20 : 1;
+                    $b = round($m * $f, 2); $is = round($b * $o / 100, 2); $kd = round(($b - $is) * $k / 100, 2); $brut += $b; $isk += $is; $kdv += $kd;
+                    $ekle('sebo_alis_fatura_detaylari', ['sebo_ref' => (700 + $i) * 10 + $j, 'belge_ref' => 700 + $i, 'satir_no' => $j + 1, 'stok_ref' => 5 + ($i + $j) % 4, 'birim_ref' => 1, 'birim_kodu' => ($i + $j) % 4 === 0 || ($i + $j) % 4 === 3 ? 'KG' : 'ADET',
+                        'miktar' => $m, 'fiyat' => $f, 'burut_tutar' => $b, 'indirim_orani1' => $o, 'indirim_tutari1' => $is, 'kdv_orani' => $k, 'kdv_tutari' => $kd, 'net_tutar' => round($b - $is + $kd, 2)]);
+                }
+                $mat = round($brut - $isk, 2); $net = round($mat + $kdv, 2);
+                $ekle('sebo_alis_faturalari', ['sebo_ref' => 700 + $i, 'belge_no' => 4400 + $i, 'tarih' => date('Y-m-d', strtotime('-' . intdiv($i, 2) . ' days')), 'cari_ref' => 50 + $i % 5, 'fatura_tipi' => 1, 'irsaliye_no' => 'IRS-' . (900 + $i),
+                    'burut_toplam' => $brut, 'indirim_toplami' => $isk, 'ara_toplam' => $mat, 'matrah_toplami' => $mat, 'kdv_toplami' => $kdv, 'net_toplam' => $net, 'fatura_toplami' => $net, 'belge_toplami' => $net, 'ilk_tahsilat' => $i % 6 === 0 ? 1000 : 0,
+                    'vade' => date('Y-m-d', strtotime('+30 days')), 'sube_ref' => 3, 'aciklama' => $i % 2 ? 'ÖRNEK AÇIKLAMA ' . $i : '', 'iade' => $iade, 'iptal' => $iptal, 'silindi' => 0, 'son_gorulme' => $simdi, 'degisme' => $simdi]);
+            }
+        }
         if (in_array('cok', array_slice($argv, 3), true)) {   // uzun kaynak listesi (modal kaydırma testi): 40 sipariş
             $dg = $C['Deneme Gıda A.Ş.'];
             for ($i = 1; $i <= 40; $i++) $kaydet('siparis', [['kart_id' => $kasa, 'miktar' => (string)(10 + $i), 'birim_fiyat' => '2,00', 'kdv_orani' => '20']], ['cari_id' => (string)$dg, 'fatura_no' => 'DG-' . $i]);

@@ -83,7 +83,17 @@ jobs:
         run: node -e "console.log('playwright', require('playwright/package.json').version)"
 
       - name: Tarayıcı testleri
-        run: bash scripts/tum_testler.sh --yalniz-js -v
+        # FATURA_SHOT: fatura testleri ekran görüntüsü de alır (uydurma veri) → sonraki adım iş çıktısı olarak saklar
+        run: FATURA_SHOT="$RUNNER_TEMP/ss" bash scripts/tum_testler.sh --yalniz-js -v
+
+      - name: Ekran görüntülerini sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ekran-goruntuleri-${{ matrix.parca }}
+          path: ${{ runner.temp }}/ss/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   php-lint:
     name: PHP sözdizimi (php -l)

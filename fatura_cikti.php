@@ -2,6 +2,8 @@
 // =========================================================
 // fatura_cikti.php — Fatura modülü SALT OKUNUR çıktı ucu (YALNIZ GET; yazma YOK).
 //   ?id=N [&otomatik=1]                          → A4 dikey yazdırma görünümü (fatura / irsaliye / müstahsil / sipariş şablonu)
+//   ?sebo=REF [&otomatik=1]                      → köprü aynasındaki alış faturasının A4 çıktısı (v750)
+//   ?sinif=alis&bicim=xlsx|csv|liste             → Alış Faturaları: ekrandaki tek listenin aynı sütunları (config/fatura_alis_liste.php); liste = yatay A4
 //   ?sinif=satis|alis|irsaliye|siparis&bicim=xlsx|csv + liste süzgeçleri (ara, tur, durum, donem, bas, bit, cari, sd) → liste dışa aktarımı
 // Kapı: require_login → is_admin → fatura_kapi('read') → fatura_no_store → fatura_sayfa_kapisi; belge fatura_gorunur (aktif depo).
 // Dışa aktarım EK olarak require_perm('reports.export') + export_audit('fatura', 'liste', …) (excel-export kuralı). CSV `;` + BOM,
@@ -22,7 +24,14 @@ fatura_no_store();
 $pdo = db();
 fatura_sayfa_kapisi($pdo);
 
-$bicim = in_array((string)($_GET['bicim'] ?? ''), ['xlsx', 'csv'], true) ? (string)$_GET['bicim'] : 'yazdir';
+// Alış Faturaları'nın tek listesi (bizim belgeler + köprü aynası) ve ayna faturası çıktısı yalnız o sayfanın yetkisiyle okunur.
+if (($_GET['sinif'] ?? '') === 'alis' || isset($_GET['sebo'])) {
+    if (!muhasebe_sayfa_can('alis_faturalari')) { forbidden(); }
+}
+require_once __DIR__ . '/config/sebo_stok_giris.php';
+require_once __DIR__ . '/config/fatura_alis_liste.php';
+
+$bicim = in_array((string)($_GET['bicim'] ?? ''), ['xlsx', 'csv', 'liste'], true) ? (string)$_GET['bicim'] : 'yazdir';
 
 // ═════════════════ Liste dışa aktarımı ═════════════════
 if ($bicim !== 'yazdir') {
@@ -30,6 +39,56 @@ if ($bicim !== 'yazdir') {
     $sinif = (string)($_GET['sinif'] ?? '');
     if (!isset(fatura_sinif_sayfalari()[$sinif])) { http_response_code(400); header('Content-Type: text/plain; charset=utf-8'); echo 'Geçersiz belge sınıfı.'; exit; }
     $F = fatura_filtre($sinif);
+    if ($bicim === 'liste' && $sinif !== 'alis') { http_response_code(400); header('Content-Type: text/plain; charset=utf-8'); echo 'Geçersiz çıktı türü.'; exit; }
+    if ($sinif === 'alis') {
+        $L = fal_liste($pdo, fatura_liste_suzgec($F), 1, 0);
+        export_audit('fatura', 'liste', $bicim === 'liste' ? 'yazdir' : $bicim, $L['toplam_satir'], ['sinif' => 'alis'] + fatura_filtre_sorgu($F));
+        $dosya = 'fatura_alis_' . date('Y-m-d');
+        if ($bicim === 'liste') {
+            render_print_page_start('Alış Faturaları', 'fatura', 'list', 'landscape', ['fatura.css', 'fatura-alis.css']);
+            echo '<div class="no-print fatura-yz-arac"><button type="button" onclick="window.print()">Yazdır</button> <button type="button" onclick="window.close()">Kapat</button></div>' . "\n" . fal_liste_yazdir_html($L, fal_suzgec_metni($F));
+            render_print_page_end(($_GET['otomatik'] ?? '') === '1');
+            exit;
+        }
+        $kol = fal_disa_kolonlar(); $tpl = fal_toplam_satirlari($L['toplamlar']);
+        $kr = static fn(int $k): string => ($k < 0 ? '-' : '') . intdiv(abs($k), 100) . ',' . str_pad((string)(abs($k) % 100), 2, '0', STR_PAD_LEFT);
+        if ($bicim === 'csv') {
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="' . $dosya . '.csv"');
+            $o = fopen('php://output', 'w');
+            fwrite($o, "\xEF\xBB\xBF");
+            fputcsv($o, array_column($kol, 'ad'), ';', '"', '\\');
+            foreach ($L['satirlar'] as $s) {
+                $d = [];
+                foreach ($kol as $k => $x) { $v = fal_disa_deger($s, $k); $d[] = $x['tip'] === 'tutar' ? ($v === null || $v === '' ? '' : $kr((int)$v)) : ($x['tip'] === 'tarih' ? fal_gun($v) : (preg_match('/^[=+\-@\t\r]/', (string)$v) && !is_numeric($v) ? "'" : '') . (string)$v); }   // formül koruması (bi_csv_uret ile aynı)
+                fputcsv($o, $d, ';', '"', '\\');
+            }
+            $sira = array_flip(array_keys($kol));
+            foreach ($tpl as [$ad, $pb, $n, $m, $kdv, $fat, $ode]) {
+                $d = array_fill(0, count($kol), '');
+                $d[$sira['belge_no']] = 'TOPLAM ' . $ad . ' ' . $pb . ' (geçerli ' . $n . ')';
+                foreach (['matrah' => $m, 'kdv' => $kdv, 'fatura_toplami' => $fat, 'odenecek' => $ode] as $k => $v) $d[$sira[$k]] = $kr($v);
+                $d[$sira['para_birimi']] = $pb;
+                fputcsv($o, $d, ';', '"', '\\');
+            }
+            fclose($o);
+            exit;
+        }
+        $aciklama = fal_suzgec_metni($F) . ' · ' . $L['toplam_satir'] . ' fatura · İptal edilenler özete dahil değildir · Para birimleri birbirine eklenmez';
+        $say = static fn(mixed $v): mixed => $v !== '' && ctype_digit((string)$v) && strlen((string)$v) < 12 ? (int)$v : (string)$v;
+        xlsx_indir($dosya . '.xlsx', [
+            ['ad' => 'Alış Faturaları', 'baslik' => 'Asya Fresh — Alış Faturaları', 'aciklama' => $aciklama,
+             'sutunlar' => array_values(array_map(static fn(array $x): array => ['baslik' => $x['ad'], 'tip' => match ($x['tip']) { 'tutar' => 'tutar', 'tarih' => 'tarih', 'sayi' => 'tamsayi', default => 'metin' }], $kol)),
+             'satirlar' => array_map(static function (array $s) use ($kol, $say): array {
+                 $d = [];
+                 foreach ($kol as $k => $x) { $v = fal_disa_deger($s, $k); $d[] = $x['tip'] === 'tutar' ? ($v === null || $v === '' ? '' : (int)$v / 100) : ($x['tip'] === 'sayi' ? $say($v) : (string)$v); }
+                 return $d;
+             }, $L['satirlar'])],
+            ['ad' => 'Para Birimi Özeti', 'baslik' => 'Para birimi başına toplamlar (yalnız geçerli faturalar)', 'aciklama' => $aciklama,
+             'sutunlar' => [['baslik' => 'Tür'], ['baslik' => 'Para Birimi'], ['baslik' => 'Adet', 'tip' => 'tamsayi'], ['baslik' => 'Matrah', 'tip' => 'tutar'], ['baslik' => 'KDV', 'tip' => 'tutar'], ['baslik' => 'Fatura Toplamı', 'tip' => 'tutar'], ['baslik' => 'Ödenecek Toplam', 'tip' => 'tutar']],
+             'satirlar' => array_map(static fn(array $t): array => [$t[0], $t[1], $t[2], $t[3] / 100, $t[4] / 100, $t[5] / 100, $t[6] / 100], $tpl)],
+        ], 'fatura_cikti.php?' . http_build_query(array_merge($_GET, ['bicim' => 'csv'])));
+    }
     $satirlar = []; $pbt = [];
     for ($sf = 0; $sf < 40; $sf++) {   // en çok 20 bin belge
         $L = fatura_listesi($pdo, $sinif, fatura_liste_suzgec($F), 500, $sf * 500);
@@ -78,11 +137,21 @@ if ($bicim !== 'yazdir') {
 }
 
 // ═════════════════ Yazdırma görünümü ═════════════════
+if ((int)($_GET['sebo'] ?? 0) > 0) {   // köprü aynasındaki alış faturası
+    require_once __DIR__ . '/config/siparis_invoice.php';
+    $html = fsa_kullanilir($pdo) ? fal_yazdir_ayna($pdo, (int)$_GET['sebo'], siparis_inv_ihracatci()) : null;
+    if ($html === null) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); echo 'Belge bulunamadı.'; exit; }
+    render_print_page_start('Alış Faturası', 'fatura', 'detail', 'portrait', ['fatura.css']);
+    echo '<div class="no-print fatura-yz-arac"><button type="button" onclick="window.print()">Yazdır</button> <button type="button" onclick="window.close()">Kapat</button></div>' . "\n" . $html;
+    render_print_page_end(($_GET['otomatik'] ?? '') === '1');
+    exit;
+}
 $id = max(0, (int)($_GET['id'] ?? 0));
 $b = $id > 0 ? fatura_oku($pdo, $id) : null;
 if ($b === null || !fatura_gorunur($b)) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); echo 'Belge bulunamadı ya da aktif deponuzda görünmüyor.'; exit; }
 require_once __DIR__ . '/config/siparis_invoice.php';   // siparis_inv_ihracatci(): düzenleyen firma bilgisinin TEK kaynağı
 $firma = siparis_inv_ihracatci();
+if ((fatura_tur_bilgi((string)$b['tur'])['sinif'] ?? '') === 'alis') $b['fatura_no'] = fal_fatura_no($b['fatura_no'] ?? '');
 render_print_page_start((fatura_tur_bilgi((string)$b['tur'])['etiket'] ?? 'Belge') . ' ' . $b['belge_no'], 'fatura', 'detail', 'portrait', ['fatura.css']);
 echo '<div class="no-print fatura-yz-arac"><button type="button" onclick="window.print()">Yazdır</button> <button type="button" onclick="window.close()">Kapat</button></div>' . "\n";
 echo fatura_yazdir_html($b, $firma, fatura_kaynak_satir_bilgileri($pdo, array_filter(array_column($b['satirlar'], 'kaynak_satir_id'))));
