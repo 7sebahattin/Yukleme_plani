@@ -3,7 +3,7 @@
 // scripts/fatura_sebo_alis_smoke.php — v695 / v750 / v751: Alış Faturaları ikiz listesi + fatura penceresi (config/fatura_sebo_alis.php + fatura_alis_liste.php)
 //   php scripts/fatura_sebo_alis_smoke.php   → çıkış kodu 0 = hepsi geçti. Dosya tabanlı geçici SQLite; canlı DB'ye ve SEBO'ya dokunmaz.
 //   1 liste süzgeci (silinen yok, tür alış / iade / müstahsil, durum, arama, Belge No, cari eşlemesi, dönem, joker güvenliği, toplamlar) ·
-//   2 sayfa (tarihe göre karışık tek liste, 33 sütun, çip sayıları, pencere: kutular / satırlar / toplamlar, kısmi detay, "SEBO" yazısı yok, HTML dengesi) · 2b çıktılar ·
+//   2 sayfa (tarihe göre karışık tek liste, 38 sütun, çip sayıları, pencere: kutular / satırlar / toplamlar, kısmi detay, "SEBO" yazısı yok, HTML dengesi) · 2b çıktılar ·
 //   3 yetki (SEBO Alış izni yok → görünmez; izinli → görünür) · 4 statik (hiçbir tabloya yazma yok).
 // =========================================================
 declare(strict_types=1);
@@ -107,7 +107,7 @@ $sz = $li(['kol' => fal_kol_coz(['belge_no' => 'esit:4101'])]);
 ok('sütun süzgeci: toplam ve satır sayısı süzülen listeye göre', $sz['toplam_satir'] === 1 && $sz['toplamlar']['TRY']['alis']['fatura'] === 106050, json_encode($sz['toplamlar']));
 $s2 = fal_liste($db, $F0, 2, 3);
 ok('sayfalama: 3 satırlık 2. sayfada kalan 1; toplam satır ve toplamlar değişmez', count($s2['satirlar']) === 1 && $s2['sayfa_say'] === 2 && $s2['toplam_satir'] === 4 && $s2['toplamlar'] === $L['toplamlar']);
-ok('33 sütun; anahtarlar tekil', count(fal_kolonlar()) === 33);
+ok('38 sütun; anahtarlar tekil', count(fal_kolonlar()) === 38);
 
 echo "\n=== 2. Sayfa ===\n";
 $yazi = static fn(string $h): string => html_entity_decode((string)preg_replace('/\s+/u', ' ', strip_tags((string)preg_replace(['#<script\b.*?</script>#si', '#<template\b.*?</template>#si', '#(</(td|th|dt|dd|span|div|a|button|small)>)#i'], ['', '', ' $1'], $h))));
@@ -123,7 +123,7 @@ ok('sütunlar SEBO listesi sırasında: Tarih · Seri · Belge No · Sayfa · F.
 ok('ekranda "SEBO" yazısı yok: liste, süzgeç, alt çubuk', !preg_match('/SEBO/iu', $yazi($h)));
 ok('T.Kayıt 4 ve para birimi bazında toplam (alış 1.111,00 · iade 202,00)', (bool)preg_match('#T\.Kayıt: 4\b#u', $yazi($h)) && str_contains($h, '1.111,00') && str_contains($h, '202,00'));
 ok('iptal satırı üstü çizili sınıfta ve İPTAL yazar', (bool)preg_match('#data-sebo-ref="602"[^>]*class="ft-al-iptal".*?İPTAL#su', $h));
-ok('alt şerit verisi: açıklama kaçışlı, belge ödemesi', str_contains($h, 'data-aciklama="ÖRNEK &lt;b&gt;NOT&lt;/b&gt;" data-odeme="500,00"'));
+ok('alt şerit verisi: açıklama kaçışlı, belge ödemesi', str_contains($h, 'data-aciklama="ÖRNEK &lt;b&gt;NOT&lt;/b&gt;" data-odeme="500,00|||"'));
 ok('belge türü düğmeleri yok (kullanıcı kaldırttı)', !str_contains($h, 'ft-cip') && !str_contains($h, 'Belge türü'));
 ok('pencere kapalı başlar; HTML dengeli, yinelenen id yok', (bool)preg_match('#id="ftAlPencere"[^>]* hidden#', $h) && $denge($h) === [], implode(' | ', $denge($h)));
 $r = $istek(['admin' => true, 'get' => ['tur' => 'alis_iade']]);
@@ -187,6 +187,32 @@ $hucre = static fn(string $tr, string $k): ?string => preg_match('#<td[^>]*data-
 $ekler = ['seri', 'navlun', 'sigorta', 'cari_sube', 'plasiyer', 'muh_fis', 'ihracat'];
 $tr = $satirH($bolge($istek(['admin' => true])['govde']), 604);
 ok('okunmadan önce: yeni yedi sütun boş ve "henüz okunmuyor" ipuçlu', array_filter($ekler, static fn(string $k): bool => $hucre($tr, $k) !== '') === [] && substr_count($tr, 'title="Bu bilgi henüz okunmuyor"') >= 7, $tr);
+// v753: ödemeler. 601 = 1.060,50; 500 belge ödemesi (kasa 1) + 200 nakit + 100 banka + 60 dekont. Faturanın kendi hareketi ve başka belgeye bağlı satır sayılmaz.
+$ch = static fn(int $r, string $tip, int $belge, float $borc, float $alacak, string $bt, int $ilgi, string $dov = '') => $sql('INSERT INTO sebo_cari_hareketleri (sebo_ref, belge_tipi, belge_ref, borc, alacak, dov_kodu, ilgi_bt, ilgi_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$r, $tip, $belge, $borc, $alacak, $dov, $bt, $ilgi]);
+$kh = static fn(int $r, int $kasa, string $ad, string $tip, string $bt = 'KF') => $sql('INSERT INTO sebo_kasa_hareketleri (sebo_ref, belge_tipi, kasa_ref, kasa_adi, hareket_tipi_adi) VALUES (?, ?, ?, ?, ?)', [$r, $bt, $kasa, $ad, $tip]);
+$od = static fn(int $ref): array => array_map(static fn(string $k): mixed => array_column(array_filter(fal_satirlar($db, [['kaynak' => 'ayna', 'id' => $ref]])), 'd')[0][$k], ['toplam_odeme', 'nakit', 'pos', 'banka', 'diger_odeme', 'kalan']);
+$sql('INSERT INTO sebo_cari_hareketleri (sebo_ref, belge_tipi, belge_ref, borc) VALUES (7000, ?, 1, 10)', ['KF']);
+ok('ödeme bağı okunmadan: Toplam Ödeme ve Kalan bilinmiyor (0 diye uydurulmaz)', $od(601) === [null, null, null, null, null, null] && !fao_okundu($db));
+$sql('UPDATE sebo_alis_faturalari SET tahsil_kasa_ref = 1 WHERE sebo_ref = 601');
+$kh(900, 1, 'MERKEZ TL KASA', 'ÖDEME'); $kh(901, 2, 'ÖRNEK BANKASI TL', 'ÖDEME'); $kh(902, 1, 'MERKEZ TL KASA', 'FATURA', 'AF');
+$ch(7001, 'KF', 900, 200, 0, 'AF', 601); $ch(7002, 'KF', 901, 100, 0, 'AF', 601); $ch(7003, 'CD', 5, 60, 0, 'AF', 601); $ch(7004, 'AF', 601, 500, 1060.5, 'AF', 601); $ch(7005, 'KF', 900, 999, 0, 'İF', 601); $ch(7006, 'KF', 902, 500, 0, 'AF', 601);
+ok('601: Toplam 860 · Nakit 700 · Pos 0 · Banka 100 · Diğer 360 · Kalan 200,50; kendi hareketi iki kez sayılmaz', $od(601) === [86000, 70000, 0, 10000, 36000, 20050], json_encode($od(601)));
+$ch(7007, 'KF', 903, 0, 50, 'AF', 604);
+ok('iade: ödeme alacak yönünde; kasa fişi aynada yoksa tür boş, toplama girer; Kalan 152,00', $od(604) === [5000, 0, 0, 0, 5000, 15200], json_encode($od(604)));
+$ch(7008, 'DC', 9, 10, 0, 'AF', 604, 'USD');
+ok('TL olmayan bağlı ödeme: tutarlar karışmaz, Kalan bilinmiyor', $od(604) === [null, null, null, null, null, null]);
+$sql('DELETE FROM sebo_cari_hareketleri WHERE sebo_ref IN (7007, 7008)');
+ok('iptal faturanın Kalan\'ı 0; ödemesiz iade Kalan 202,00', $od(602)[5] === 0 && $od(604) === [0, 0, 0, 0, 0, 20200]);
+ok('ödeme türü: ad POS / kredi kartı → Pos, banka / havale / EFT → Banka, diğeri Nakit', array_map(static fn(array $x): string => fao_tur(...$x), [['ZİRAAT POS', ''], ['', 'Kredi Kartı'], ['X BANKASI', ''], ['', 'havale'], ['', 'EFT'], ['MERKEZ TL KASA', 'GENEL'], ['DEPOSİT', '']]) === ['pos', 'pos', 'banka', 'banka', 'banka', 'nakit', 'nakit']);
+$h = $bolge($istek(['admin' => true, 'get' => ['sebo' => '601']])['govde']); $tr = $satirH($h, 601);
+ok('liste ve alt şerit: beş yeni sütun dolu, şeritte dört tutar; ödemesi olan Veresiye değil, ödenmemiş iade Veresiye', array_map(static fn(string $k): ?string => $hucre($tr, $k), ['toplam_odeme', 'nakit', 'pos', 'banka', 'kalan']) === ['860,00', '700,00', '0,00', '100,00', '200,50']
+    && str_contains($tr, 'data-odeme="500,00|360,00|860,00|200,50"') && !str_contains($tr, 'data-veresiye') && str_contains($satirH($h, 604), ' data-veresiye'), $tr);
+ok('pencere: Belge Ödemesi 500 · Diğer 360 · Toplam 860 · Kalan 200,50', [$cift($h, 'Belge Ödemesi'), $cift($h, 'Diğer Ödemeler'), $cift($h, 'Toplam Ödeme'), $cift($h, 'Kalan')] === ['500,00', '360,00', '860,00', '200,50']);
+ok('sütun süzgeci: Kalan Tutar ve Banka', $ks(['kalan' => 'esit:200,50']) === [601] && $ks(['banka' => 'esit:100']) === [601]);
+$h = $bolge($istek(['admin' => true, 'get' => ['sebo' => '601', 'duzenle' => '1']])['govde']);
+ok('düzeltme penceresi: ödeme yazılmaz, Kalan yeni toplamdan', str_contains($h, 'ft-dz-t-kalan') && $cift($h, 'Toplam Ödeme') === '860,00' && $cift($h, 'Kalan') === '200,50');
+$L2 = fal_satirlar($db, [['kaynak' => 'yerel', 'id' => (int)$yerel['id']]])[0]['d'];
+ok('yalnız bizde olan fatura: ödeme 0, Kalan = ödenecek', $L2['toplam_odeme'] === 0 && $L2['kalan'] === 5050);
 $ekYaz('sebo_alis_faturalari', 604, ['cari_sube_ref' => 9, 'plasiyer_ref' => 4, 'mh_fis_ref' => 77, 'hks_bildirim_turu' => 195, 'hks_isyeri_id' => 1234, 'hks_sifat' => 5, 'hks_ihracat' => 1, 'gonderim_sekli' => 0, 'teslim_kodu' => 'FCA',
     'navlun' => 1250.5, 'sigorta' => 40, 'plaka' => '34 AB 123', 'sofor' => 'ÖRNEK ŞOFÖR', 'sofor_tel' => '000 000', 'sofor_not' => 'KAPI 2', 'nakliyatci' => '52', 'seri' => 'AB', 'cikis_yeri' => 'DENEME İLÇE', 'teslim_yeri' => 'ANA DEPO', 'notlar' => "BİR <i>NOT</i>\nİKİ"]);
 $ekYaz('sebo_alis_fatura_detaylari', 6041, ['kar_orani' => 12.5, 'kdv_tev_ref' => 3, 'a_kunye' => '1111', 's_kunye' => '2222']);
@@ -213,7 +239,7 @@ ok('yalnız bizde olan belge: bu alanlar boş yazılır, okunmuyor denmez (TC d�
 echo "\n=== 2b. Çıktılar ===\n";
 $ck = static fn(array $g, array $s = []): array => fatura_t_istek_cagri($s + ['dosya' => 'fatura_cikti.php', 'admin' => true, 'get' => $g]);
 $r = $ck(['sinif' => 'alis', 'bicim' => 'csv']); $sat = explode("\n", trim($r['govde']));
-ok('CSV: 35 sütun, 4 satır + alış / iade toplamı; iptal satırda yazar', $uyariYok($r) && count(str_getcsv($sat[0], ';', '"', '\\')) === 35 && count($sat) === 7 && str_contains($sat[2], 'İptal') && str_contains($sat[5], '1111,00') && str_contains($sat[6], '202,00'), $r['govde']);
+ok('CSV: 40 sütun, 4 satır + alış / iade toplamı; iptal satırda yazar', $uyariYok($r) && count(str_getcsv($sat[0], ';', '"', '\\')) === 40 && count($sat) === 7 && str_contains($sat[2], 'İptal') && str_contains($sat[5], '1111,00') && str_contains($sat[6], '202,00'), $r['govde']);
 $sql("UPDATE sebo_alis_faturalari SET aciklama = aciklama, irsaliye_no = 'IRS-88' WHERE sebo_ref = 601");
 $sql("UPDATE sebo_kartlar SET ad = '=1+1' WHERE tur = 'cari' AND sebo_anahtar = '51'");
 ok('CSV: "=" ile başlayan metin formül olmaz', str_contains($ck(['sinif' => 'alis', 'bicim' => 'csv'])['govde'], ";'=1+1;"));

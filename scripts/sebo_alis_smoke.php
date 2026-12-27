@@ -35,12 +35,12 @@ ok('v751: 24 ek kolon yalnız alış faturasında; ortak tablo tanımında ve st
 $kolVar = static function (string $t, string $k) use ($db): bool { try { $db->query("SELECT $k FROM $t LIMIT 0"); return true; } catch (PDOException) { return false; } };
 $r2 = sebo_kopru_migrate($db);
 ok('migrate ek kolonları ekler; ikinci çalıştırmada hiçbir şey değişmez', sebo_alis_ek_hazir($db) && $kolVar('sebo_alis_faturalari', 'plaka') && !$kolVar('sebo_alis_faturalari', 'sofor_tc') && !$kolVar('sebo_stok_giris_fisleri', 'plaka') && !$kolVar('sebo_satis_faturalari', 'plaka')
-    && array_column(array_filter($r, fn($x) => str_starts_with($x['tablo'], 'ek kolonlar: ')), 'durum') === ['olusturuldu', 'olusturuldu'] && array_unique(array_column(array_filter($r2, fn($x) => $x['durum'] !== 'atlandi'), 'durum')) === ['var'], json_encode($r2, JSON_UNESCAPED_UNICODE));
+    && array_column(array_filter($r, fn($x) => str_starts_with($x['tablo'], 'ek kolonlar: ')), 'durum') === ['olusturuldu', 'olusturuldu', 'olusturuldu'] && sebo_cari_ilgi_hazir($db) && array_unique(array_column(array_filter($r2, fn($x) => $x['durum'] !== 'atlandi'), 'durum')) === ['var'], json_encode($r2, JSON_UNESCAPED_UNICODE));
 $eskiDb = new PDO('sqlite::memory:'); $eskiDb->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);   // canlıdaki durum: tablolar var, kolonlar yok, içinde kayıt var
-foreach (sebo_alis_tablolar() as $ad => $ddl) ($GLOBALS['_sebo_ddl_calistir'])($eskiDb, $ad, $ddl);
+foreach (sebo_alis_tablolar() + sebo_cari_hareket_tablolar() as $ad => $ddl) ($GLOBALS['_sebo_ddl_calistir'])($eskiDb, $ad, $ddl);
 $eskiDb->exec("INSERT INTO sebo_alis_faturalari (sebo_ref, belge_no, aciklama, son_gorulme, degisme) VALUES (7, 70, 'DURSUN', '2026-01-01 00:00:00', '2026-01-01 00:00:00')");
-ok('canlıdaki tabloya kolon ekleme: kurulmadan hazır değil; eklenince eski kayıt durur, yeni alanı boş (okunmadı)', !sebo_alis_ek_hazir($eskiDb) && array_column(sebo_alis_ek_migrate($eskiDb), 'mesaj') === ['20 kolon eklendi.', '4 kolon eklendi.'] && sebo_alis_ek_hazir($eskiDb)
-    && $eskiDb->query('SELECT aciklama, plaka FROM sebo_alis_faturalari')->fetch(PDO::FETCH_NUM) === ['DURSUN', null] && array_column(sebo_alis_ek_migrate($eskiDb), 'durum') === ['var', 'var']);
+ok('canlıdaki tabloya kolon ekleme: kurulmadan hazır değil; eklenince eski kayıt durur, yeni alanı boş (okunmadı)', !sebo_alis_ek_hazir($eskiDb) && array_column(sebo_alis_ek_migrate($eskiDb), 'mesaj') === ['20 kolon eklendi.', '4 kolon eklendi.', '2 kolon eklendi.'] && sebo_alis_ek_hazir($eskiDb)
+    && $eskiDb->query('SELECT aciklama, plaka FROM sebo_alis_faturalari')->fetch(PDO::FETCH_NUM) === ['DURSUN', null] && array_column(sebo_alis_ek_migrate($eskiDb), 'durum') === ['var', 'var', 'var']);
 $anahtar = sebo_kopru_anahtar_uret($db, 1);
 sebo_kopru_durum_ayarla($db, 'calis', null, 1);
 $db->exec("INSERT INTO cari_kartlar (kod, unvan, tip, aktif) VALUES ('T066', 'ÖRNEK TEDARİKÇİ', 'tedarikci', 1)");
@@ -328,6 +328,6 @@ foreach (['baslik' => 'SELECT ' . SEBO_ALIS_BASLIK_KOLON . ' FROM ALISFATURASI F
 }
 try { SeboSqlBekcisi::dogrula('UPDATE ALISFATURASI SET ACIKLAMA = ? WHERE REF = ?'); $__ok = false; } catch (SeboHata) { $__ok = true; }
 ok('bekçi: ALISFATURASI\'na yazma sorgusunu reddeder', $__ok);
-ok('ajan sürümü 1.31.0 (alış faturası ek alanları)', SEBO_AJAN_SURUM === '1.31.0');
+ok('ajan sürümü 1.32.0 (alış faturası ek alanları)', SEBO_AJAN_SURUM === '1.32.0');
 
 siparis_test_bitir();

@@ -186,6 +186,27 @@ $istek = static function (array $veri) use ($db, $anahtar): array {
     $govde = (string)json_encode($veri, JSON_UNESCAPED_UNICODE);
     return sebo_kopru_istek($db, ['x-sebo-zaman' => (string)time(), 'x-sebo-sayac' => (string)$sayac, 'x-sebo-imza' => sebo_kopru_imza($anahtar, time(), $sayac, $govde)], $govde, time(), '127.0.0.1');
 };
+// v753: ödemenin bağlı olduğu belge (ILGI_BT / ILGI_REF)
+$il = static fn(int $r): ?array => ($x = $db->query("SELECT ilgi_bt, ilgi_ref, borc FROM sebo_cari_hareketleri WHERE sebo_ref = $r")->fetch(PDO::FETCH_ASSOC)) ? [$x['ilgi_bt'], $x['ilgi_ref'] === null ? null : (int)$x['ilgi_ref'], (float)$x['borc']] : null;
+$gon = static fn(array $s): int => $istek(['islem' => 'cari_hareket', 'tam_kimlik' => 'Tilgi000001', 'satirlar' => ajan_cari_hareket_satirlari($s)])['kod'];
+$ham = $chs(91001, 'KF', 77, $bugun, 250, 0);
+ok('ilgi: eski ajan / okunamayan bağ → NULL (okunmadı)', $gon([$ham]) === 200 && $il(91001) === [null, null, 250.0], json_encode($il(91001)));
+ok('ilgi: bağ gelince aynı satıra yazılır; bağsız satır "" / 0', $gon([$ham + ['ILGI_BT' => 'AF ', 'ILGI_REF' => '601'], $chs(91002, 'KF', 78, $bugun, 10, 0) + ['ILGI_BT' => '', 'ILGI_REF' => 0]]) === 200 && $il(91001) === ['AF', 601, 250.0] && $il(91002) === ['', 0, 10.0], json_encode([$il(91001), $il(91002)]));
+ok('ilgi: bağ okunamayan turda eski bağ silinmez, tutar güncellenir', $gon([$chs(91001, 'KF', 77, $bugun, 300, 0)]) === 200 && $il(91001) === ['AF', 601, 300.0], json_encode($il(91001)));
+// Gerçek okuyucu (SQLite'a bağlı): hangi tabloda bağ kolonu varsa oradan
+$p = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_CASE => PDO::CASE_UPPER]);
+foreach (['KASAHAREKET' => "(10, 'AF', 601), (11, '', 0), (12, 'KF', 5)", 'CARIDEKONTDETAY' => "(20, 'AF', 602)"] as $t => $v) { $p->exec("CREATE TABLE $t (REF INTEGER, ILGI_BT TEXT, ILGI_REF INTEGER)"); $p->exec("INSERT INTO $t VALUES $v"); }
+$ok = new SeboPdoOkuyucu(['kaynak_charset' => '']); $bagla = static function (array $kol) use ($ok, $p): void {
+    (new ReflectionProperty($ok, 'pdo'))->setValue($ok, $p);
+    (new ReflectionProperty($ok, 'kolonOnbellek'))->setValue($ok, array_map(static fn(array $k): array => array_map(static fn(string $a): array => ['ad' => $a, 'tip' => 'VARCHAR', 'charset' => null, 'bos_olabilir' => true], $k), $kol)); };
+$ilgi = static fn(array $r): array => array_map(static fn(array $x): string => array_key_exists('ILGI_REF', $x) ? $x['ILGI_BT'] . $x['ILGI_REF'] : '-', (new ReflectionMethod($ok, 'cariIlgiEkle'))->invoke($ok, $r));
+$sat = [['REF' => 1, 'BELGE_TIPI' => 'KF', 'BELGE_REF' => 10], ['REF' => 2, 'BELGE_TIPI' => 'KF', 'BELGE_REF' => 11], ['REF' => 3, 'BELGE_TIPI' => 'KF', 'BELGE_REF' => 12], ['REF' => 4, 'BELGE_TIPI' => 'CD', 'BELGE_REF' => 10, 'SATIR_REF' => 20], ['REF' => 5, 'BELGE_TIPI' => 'AF', 'BELGE_REF' => 10]];
+$uc = ['REF', 'ILGI_BT', 'ILGI_REF']; $bos = array_fill_keys(array_column(SEBO_CARI_ILGI_KAYNAK, 0), ['REF']);
+$bagla(['KASAHAREKET' => $uc, 'CARIDEKONTDETAY' => $uc] + $bos);
+ok('gerçek okuyucu: kasa ve dekont bağı okunur; bağsız ve kendi türünü gösteren boş', $ilgi($sat) === ['AF601', '0', '0', 'AF602', '0'], json_encode($ilgi($sat)));
+$bagla($bos); $yok = $ilgi($sat); $bagla(['CEKDEKONTDETAY' => $uc, 'KASAHAREKET' => $uc] + $bos); $sat[] = ['REF' => 6, 'BELGE_TIPI' => 'CK', 'SATIR_REF' => 3];
+ok('gerçek okuyucu: kolon yoksa ya da sorgu düşerse hiçbir satıra bağ konmaz (0 diye uydurulmaz)', array_unique($yok) === ['-'] && array_unique($ilgi($sat)) === ['-']);
+$db->exec('DELETE FROM sebo_cari_hareketleri WHERE sebo_ref IN (91001, 91002)');
 $chSay = (int)$tek('SELECT COUNT(*) FROM sebo_cari_hareketleri');
 ok('cari tam_bitti: okunan sayı tutmazsa 422, hiçbir satır silinmez', $istek(['islem' => 'cari_hareket_tam_bitti', 'tam_kimlik' => 'Tsahte00009', 'gunce_ref' => 200, 'okunan' => 3])['kod'] === 422
     && (int)$tek('SELECT COUNT(*) FROM sebo_cari_hareketleri') === $chSay);
@@ -304,6 +325,6 @@ foreach (['UPDATE KASAHAREKET SET GIREN = 0', 'DELETE FROM CARIHAREKET', 'UPDATE
     ok("bekçi: yazma reddedilir ($q)", $__ok);
 }
 ok('cari GUNCE sonu palet fişi / araç yükleme / dönüşüm / transferi saymaz', SEBO_CARI_ETKISIZ_GUNCE_TIPLERI === ['PF', 'AY', 'SD', 'TR'] && SEBO_STOK_GIRIS_GUNCE_TIPI === 'SG' && SEBO_KASA_GUNCE_TIPI === 'KF');
-ok('ajan sürümü 1.31.0 (stok giriş + kasa + cari hareketleri aynası)', SEBO_AJAN_SURUM === '1.31.0');
+ok('ajan sürümü 1.32.0 (stok giriş + kasa + cari hareketleri aynası)', SEBO_AJAN_SURUM === '1.32.0');
 
 siparis_test_bitir();

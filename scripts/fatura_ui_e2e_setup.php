@@ -68,6 +68,12 @@ if ($mod !== 'sema') {
                     + ($i % 2 ? ['cari_sube_ref' => 0, 'plasiyer_ref' => 2, 'mh_fis_ref' => 5000 + $i, 'hks_bildirim_turu' => 195, 'hks_isyeri_id' => 12345, 'hks_sifat' => 5, 'hks_ihracat' => 0, 'gonderim_sekli' => 0, 'teslim_kodu' => 'YOK', 'navlun' => 12500.5, 'sigorta' => 0,
                         'plaka' => '34 ABC 123 / 34 DEF 45', 'sofor' => 'ÖRNEK ŞOFÖR', 'sofor_tel' => '0500 000 00 00', 'sofor_not' => 'KAPI 2', 'nakliyatci' => 'KURGU NAKLİYAT', 'seri' => 'AB', 'cikis_yeri' => 'DENEME İLÇESİ', 'teslim_yeri' => 'MERKEZ DEPO', 'notlar' => "BİRİNCİ SATIR\nİKİNCİ SATIR"] : []));
             }
+            // Bağlı ödemeler (v753): 703 bankadan 1.000 kısmen, 705 nakit tamamı; kalanlar ödenmemiş
+            foreach ([[703, 2, 'ÖRNEK BANKASI TL', 1000.0], [705, 1, 'MERKEZ TL KASA', null]] as $i => [$ref, $kasa, $ad, $t]) {
+                $t ??= (float)$db->query("SELECT net_toplam FROM sebo_alis_faturalari WHERE sebo_ref = $ref")->fetchColumn();
+                $ekle('sebo_kasa_hareketleri', ['sebo_ref' => 8000 + $i, 'belge_tipi' => 'KF', 'kasa_ref' => $kasa, 'kasa_adi' => $ad, 'hareket_tipi_adi' => 'ÖDEME', 'cikan' => $t]);
+                $ekle('sebo_cari_hareketleri', ['sebo_ref' => 8100 + $i, 'belge_tipi' => 'KF', 'belge_ref' => 8000 + $i, 'borc' => $t, 'ilgi_bt' => 'AF', 'ilgi_ref' => $ref]);
+            }
         }
         if (in_array('cok', array_slice($argv, 3), true)) {   // uzun kaynak listesi (modal kaydırma testi): 40 sipariş
             $dg = $C['Deneme Gıda A.Ş.'];

@@ -43,6 +43,7 @@ Firebird yalnız ajanda yüklenir (sitede yok).
   - site henüz bir nokta bilmiyorsa;
   - tam okuma istenince;
   - günde bir kez.
+- v753 (ajan 1.32.0): satırın bağlı olduğu belge `ilgi_bt` / `ilgi_ref` olarak gelir (`SEBO_CARI_ILGI_KAYNAK`: kasa fişi, cari / çek dekontu, dövizli fiş). Ayrıntı `SEBO_ALIS_FATURA.md`.
 - Köprü eylemleri: `cari_hareket` (yalnız `tam_kimlik` ile gelir) · `cari_hareket_tam_bitti`.
   - Okunan sayı tutarsa, bu turda görülmeyen satırlar aynadan **kaldırılır** (`silindi` işareti tutulmaz; eski REF'ler anlamsızdır).
   - Sayı tutmazsa ya da hiç satır okunmadığı hâlde ayna doluysa 422 döner ve hiçbir satır silinmez.

@@ -33,7 +33,7 @@ function sebo_cari_hareket_can(): bool
     return function_exists('muhasebe_sayfa_can') && muhasebe_sayfa_can('sebo_cari_hareketler');
 }
 
-/** Ayna kolonları (sebo_ref hariç). */
+/** Ayna kolonları (sebo_ref hariç; ödemenin bağlı olduğu belge ayrıca: sebo_cari_ilgi_kolonlar). */
 function sebo_cari_hareket_kolonlar(): array
 {
     return ['belge_tipi', 'belge_ref', 'satir_ref', 'tarih', 'cari_ref', 'borc', 'alacak', 'aciklama', 'sistem_aciklama', 'hareket_sinifi', 'sube_ref',
@@ -41,11 +41,12 @@ function sebo_cari_hareket_kolonlar(): array
 }
 
 /**
- * Ajandan gelen cari hareket satırını doğrular.
+ * Ajandan gelen cari hareket satırını doğrular. $ilgi: bağ kolonları kurulu mu (v753); ajan bağı okuduysa satıra ve özete girer. Kolonlar yokken
+ * özete de girmez ki sonradan kurulunca satır "aynı" sayılıp boş kalmasın.
  * @return array<string,mixed>
  * @throws InvalidArgumentException
  */
-function sebo_cari_hareket_satir_normal(mixed $s): array
+function sebo_cari_hareket_satir_normal(mixed $s, bool $ilgi = false): array
 {
     if (!is_array($s)) throw new InvalidArgumentException('Cari hareket satırı nesne olmalı.');
     $ref = sebo_palet_tamsayi($s['ref'] ?? null, 'ref', false);
@@ -72,6 +73,7 @@ function sebo_cari_hareket_satir_normal(mixed $s): array
         'dov_borc'        => $sayi('dov_borc'),
         'dov_alacak'      => $sayi('dov_alacak'),
     ];
+    if ($ilgi && array_key_exists('ilgi_ref', $s)) $b += ['ilgi_bt' => $metin('ilgi_bt', 4), 'ilgi_ref' => max(0, (int)$tam('ilgi_ref'))];
     $b['ozet_hash'] = sha1((string)json_encode($b, JSON_UNESCAPED_UNICODE));
     return $b;
 }
@@ -104,7 +106,8 @@ function sebo_kopru_cari_hareket(PDO $pdo, array $veri): array
     if (!preg_match('/^[A-Za-z0-9_-]{8,40}$/', $tamKimlik)) throw new InvalidArgumentException('tam_kimlik geçersiz.');
 
     $normal = [];
-    foreach ($satirlar as $s) { $n = sebo_cari_hareket_satir_normal($s); $normal[$n['sebo_ref']] = $n; }
+    $ilgi = sebo_cari_ilgi_hazir($pdo);
+    foreach ($satirlar as $s) { $n = sebo_cari_hareket_satir_normal($s, $ilgi); $normal[$n['sebo_ref']] = $n; }
     $mevcut = [];
     foreach (array_chunk(array_keys($normal), 500) as $parca) {
         $st = $pdo->prepare('SELECT id, sebo_ref, ozet_hash FROM sebo_cari_hareketleri WHERE sebo_ref IN (' . implode(',', array_fill(0, count($parca), '?')) . ')');
@@ -112,6 +115,8 @@ function sebo_kopru_cari_hareket(PDO $pdo, array $veri): array
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $mevcut[(int)$r['sebo_ref']] = $r;
     }
     $kol = sebo_cari_hareket_kolonlar();
+    // Bağ bu sayfada okunduysa yazılır; okunmadıysa (eski ajan, düşen okuma) kayıtlı değer korunur.
+    if ($normal && array_filter($normal, static fn(array $n): bool => !array_key_exists('ilgi_ref', $n)) === []) $kol = array_merge($kol, ['ilgi_bt', 'ilgi_ref']);
     $simdi = date('Y-m-d H:i:s');
     $yeni = $degisen = $ayni = 0;
     $pdo->beginTransaction();

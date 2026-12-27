@@ -769,6 +769,10 @@ const SEBO_KASA_KOLON = 'K.REF, K.TARIH, K.BELGE_NO, K.BELGE_TIPI, K.BELGE_REF, 
 const SEBO_CARI_HAREKET_KOLON = 'C.REF, C.BELGE_TIPI, C.BELGE_REF, C.SATIR_REF, C.TARIH, C.CARI_REF, C.BORC, C.ALACAK, C.ACIKLAMA, C.SISTEM_ACIKLAMA, '
     . 'C.HAREKET_SINIFI, C.SUBE_REF, C.DOV_REF, (SELECT V.ADI FROM DOVIZTANIM V WHERE V.REF = C.DOV_REF) AS DOV_KODU, C.DOV_KURU, C.DOV_BORC, C.DOV_ALACAK';
 
+/** Ödemeyi belgeye bağlayan ILGI_BT / ILGI_REF'in arandığı yerler: [tablo, cari hareketinin belge tipi ('' = hepsi), tablo REF'ini tutan alan]. */
+const SEBO_CARI_ILGI_KAYNAK = [['CARIHAREKET', '', 'REF'], ['KASAHAREKET', 'KF', 'BELGE_REF'], ['DOVIZLIFISHAREKET', 'DC', 'BELGE_REF'], ['CARIDEKONTDETAY', 'CD', 'SATIR_REF'],
+    ['CEKDEKONTDETAY', 'CK', 'SATIR_REF']];
+
 /**
  * Araç yükleme başlığı sabit kolon listesi (IHRACATYUKLEME). Bilerek OKUNMAYAN: SOFOR_TC (kişisel veri).
  * Ajan 1.12.0 (sahip isteği): SOFOR_TEL, SOFOR_NOT, NOTLAR (BLOB) bu listede DEĞİL — ayrı, HATA-TOLERANSLI sorguyla eklenir
@@ -1392,7 +1396,7 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
 
     /**
      * Alış faturası tablolarında bulunup okunmayan kolonların ADLARI (veri değil): eksik kalan alanın SEBO'daki adı buradan öğrenilir
-     * (sitede SEBO Eşleme › Köprü › "Okunmayan alanlar"). Okunamazsa boş.
+     * (sitede SEBO Eşleme › Köprü › "Okunmayan alanlar"). Başa ödeme / eşleştirme adı taşıyan TABLOLARIN adları eklenir (1.32.0). Okunamazsa boş.
      */
     public function alisOkunmayanKolonlar(): string
     {
@@ -1405,6 +1409,13 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
             }
         } catch (Throwable $e) {
             return '';
+        }
+        try {
+            $ad = array_map(static fn(array $r): string => trim((string)$r['AD']), $this->sec('SELECT RDB$RELATION_NAME AS AD FROM RDB$RELATIONS WHERE RDB$SYSTEM_FLAG = 0'));
+            $ad = array_values(array_filter($ad, static fn(string $t): bool => (bool)preg_match('/ODEME|TAHSIL|TEDIYE|KAPA|ESLES|ILGI/', $t)));
+            if ($ad) array_unshift($o, 'ODEME TABLOLARI: ' . implode(', ', array_slice($ad, 0, 20)));
+        } catch (Throwable $e) {
+            // tablo adları okunamadı: yalnız kolon adları gider
         }
         return implode(' | ', $o);
     }
@@ -1568,7 +1579,39 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
     public function cariHareketleriAralik(int $sonra, int $limit): array
     {
         $limit = max(1, min(5000, $limit));
-        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_CARI_HAREKET_KOLON . ' FROM CARIHAREKET C WHERE C.REF > ? ORDER BY C.REF', [max(0, $sonra)]);
+        return $this->cariIlgiEkle($this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_CARI_HAREKET_KOLON . ' FROM CARIHAREKET C WHERE C.REF > ? ORDER BY C.REF', [max(0, $sonra)]));
+    }
+
+    /**
+     * Ajan 1.32.0: ödemenin bağlı olduğu belge (ILGI_BT + ILGI_REF; AF = alış faturası). Bağ cari hareketinin kendisinde ya da onu yazan fişte
+     * durur (SEBO_CARI_ILGI_KAYNAK). Bulunan bağ yazılır, bağsız satır 0 olur ("okundu, bağlı değil"). HATA-TOLERANSLI: kolon hiçbir tabloda
+     * yoksa ya da bir okuma düşerse sayfanın HİÇBİR satırına anahtar konmaz → ajan göndermez, site eksik ödemeyle yanlış Kalan hesaplamaz.
+     * @param list<array<string,mixed>> $rows
+     */
+    private function cariIlgiEkle(array $rows): array
+    {
+        if (!$rows) return $rows;
+        $bag = []; $okunan = 0;
+        try {
+            foreach (SEBO_CARI_ILGI_KAYNAK as [$tablo, $tip, $alan]) {
+                if (!$this->kolonVar($tablo, 'ILGI_BT') || !$this->kolonVar($tablo, 'ILGI_REF')) continue;
+                $okunan++;
+                $sira = [];   // kaynak REF → satır sıraları
+                foreach ($rows as $i => $r) if (($tip === '' || trim((string)($r['BELGE_TIPI'] ?? '')) === $tip) && (int)($r[$alan] ?? 0) > 0) $sira[(int)$r[$alan]][] = $i;
+                foreach (array_chunk(array_keys($sira), 500) as $parca) {
+                    foreach ($this->sec("SELECT REF, ILGI_BT, ILGI_REF FROM $tablo WHERE ILGI_REF > 0 AND REF IN (" . implode(',', array_fill(0, count($parca), '?')) . ')', $parca) as $x) {
+                        $bt = trim((string)$x['ILGI_BT']);
+                        foreach ($sira[(int)$x['REF']] ?? [] as $i) if ($bt !== trim((string)($rows[$i]['BELGE_TIPI'] ?? ''))) $bag[$i] ??= [$bt, (int)$x['ILGI_REF']];   // kendi türünü gösteren kayıt bağ değildir
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            return $rows;
+        }
+        if ($okunan === 0) return $rows;
+        foreach ($rows as $i => &$r) [$r['ILGI_BT'], $r['ILGI_REF']] = $bag[$i] ?? ['', 0];
+        unset($r);
+        return $rows;
     }
 
     // --- Maliyet tanımları aynası -----------------------------------------------------------------

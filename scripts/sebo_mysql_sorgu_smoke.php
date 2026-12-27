@@ -63,10 +63,17 @@ $cagir('transfer fişi eşitleme sırası (v714)', fn() => sebo_sg_sira($pdo, 't
 $cagir('kasa fişi eşitleme sırası (v719)', fn() => sebo_sg_sira($pdo, 'kasa', '2026-01-01'));
 // v751: alış faturası ek kolonları (ALTER) + köprüden ek alan kaydı; MySQL'de katı kipte
 $r = $cagir('alış faturası ek kolonları eklenir', fn() => sebo_alis_ek_migrate($pdo));
-ok('ek kolon eklemesi hatasız; ikinci çalıştırma "var"', !in_array('hata', array_column($r ?? [['durum' => 'hata']], 'durum'), true) && array_column(sebo_alis_ek_migrate($pdo), 'durum') === ['var', 'var'] && sebo_alis_ek_hazir($pdo), json_encode($r, JSON_UNESCAPED_UNICODE));
+ok('ek kolon eklemesi hatasız; ikinci çalıştırma "var"', !in_array('hata', array_column($r ?? [['durum' => 'hata']], 'durum'), true) && array_column(sebo_alis_ek_migrate($pdo), 'durum') === ['var', 'var', 'var'] && sebo_alis_ek_hazir($pdo) && sebo_cari_ilgi_hazir($pdo), json_encode($r, JSON_UNESCAPED_UNICODE));
 $pdo->exec('DELETE FROM sebo_alis_faturalari WHERE sebo_ref = 990751'); $pdo->exec('DELETE FROM sebo_alis_fatura_detaylari WHERE belge_ref = 990751');
+// v753: bağlı ödemeler (katı kip + ONLY_FULL_GROUP_BY)
+foreach (['fatura_core', 'fatura_sebo_alis', 'fatura_alis_liste'] as $f) require_once $ROOT . "/config/$f.php";
+$pdo->exec('DELETE FROM sebo_kasa_hareketleri WHERE sebo_ref = 990753'); $pdo->exec('DELETE FROM sebo_cari_hareketleri WHERE sebo_ref = 990753');
+$pdo->exec("INSERT INTO sebo_kasa_hareketleri (sebo_ref, belge_tipi, kasa_ref, kasa_adi) VALUES (990753, 'KF', 9, 'DENEME BANKASI')");
+$pdo->exec("INSERT INTO sebo_cari_hareketleri (sebo_ref, belge_tipi, belge_ref, borc, alacak, dov_kodu, ilgi_bt, ilgi_ref) VALUES (990753, 'KF', 990753, 40, 0, '', 'AF', 990751)");
 $cagir('ek alanlı alış faturası kaydedilir', fn() => sebo_kopru_alis($pdo, ['satirlar' => [['ref' => 990751, 'tarih' => '2026-02-01', 'belge_no' => 751, 'cari_ref' => 99005, 'plaka' => '34 AB 751', 'navlun' => '1250.5000', 'sigorta' => 0, 'notlar' => 'ŞOFÖR NOTU ğüşiöç',
     'detay' => [['ref' => 9907511, 'satir_no' => 1, 'kar_orani' => '12.5', 'a_kunye' => '111']]]]]));
+$o = $cagir('bağlı ödeme sorgusu', fn() => fal_satirlar($pdo, [['kaynak' => 'ayna', 'id' => 990751]]));
+ok('bağlı ödeme bankaya yazılır', ($o[0]['d']['banka'] ?? null) === 4000 && $o[0]['d']['toplam_odeme'] === 4000, json_encode($o[0]['d'] ?? null, JSON_UNESCAPED_UNICODE));
 ok('ek alanlar yazıldı', $pdo->query("SELECT CONCAT(f.plaka, '|', f.navlun, '|', f.sigorta, '|', f.notlar, '|', d.kar_orani, '|', d.a_kunye) FROM sebo_alis_faturalari f JOIN sebo_alis_fatura_detaylari d ON d.belge_ref = f.sebo_ref WHERE f.sebo_ref = 990751")->fetchColumn() === '34 AB 751|1250.5000|0.0000|ŞOFÖR NOTU ğüşiöç|12.5000|111');
 // v750: Fatura › Alış Faturaları tek listesinin köprü aynası sorguları (süzgeç, satırlar)
 require_once $ROOT . '/config/fatura_core.php';
