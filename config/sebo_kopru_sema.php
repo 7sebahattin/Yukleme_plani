@@ -571,7 +571,7 @@ function sebo_alis_tablolar(): array
 }
 
 /**
- * v751: YALNIZ alış faturası aynasına eklenen kolonlar (ajan 1.31.0; stok giriş ve satış aynalarında YOK). Hepsi NULL olabilir:
+ * v751: alış faturası aynasına eklenen kolonlar (ajan 1.31.0; stok giriş aynasında YOK, satışta sebo_satis_ek_kolonlar). Hepsi NULL olabilir:
  * NULL = bu alan henüz okunmadı; '' / 0 = okundu, SEBO'da boş. Şoförün TC'si bilerek yok. tablo → kolon → tanım.
  * @return array<string,array<string,string>>
  */
@@ -585,6 +585,15 @@ function sebo_alis_ek_kolonlar(): array
             'notlar' => 'TEXT NULL'],
         'sebo_alis_fatura_detaylari' => ['kar_orani' => $sayi, 'kdv_tev_ref' => $ref, 'a_kunye' => $metin(40), 's_kunye' => $metin(40)],
     ];
+}
+
+/**
+ * v755: aynı ek alanlar satış faturası aynasında (ajan 1.33.0). SATISFATURASI ile ALISFATURASI aynı kolonları taşır; bulunmayan kolon okunmaz, boş kalır.
+ * @return array<string,array<string,string>>
+ */
+function sebo_satis_ek_kolonlar(): array
+{
+    return array_combine(['sebo_satis_faturalari', 'sebo_satis_fatura_detaylari'], array_values(sebo_alis_ek_kolonlar()));
 }
 
 /**
@@ -612,13 +621,14 @@ function sebo_ek_kolon_hazir(PDO $pdo, string $ad, array $kolonlar): bool
 }
 
 function sebo_alis_ek_hazir(PDO $pdo): bool { return sebo_ek_kolon_hazir($pdo, 'alis', sebo_alis_ek_kolonlar()); }
+function sebo_satis_ek_hazir(PDO $pdo): bool { return sebo_ek_kolon_hazir($pdo, 'satis', sebo_satis_ek_kolonlar()); }
 function sebo_cari_ilgi_hazir(PDO $pdo): bool { return sebo_ek_kolon_hazir($pdo, 'ilgi', sebo_cari_ilgi_kolonlar()); }
 
 /** Eksik ek kolonları ekler (tekrar çalıştırılabilir; var olan kolona ve veriye dokunmaz). Yalnız sebo_kopru_migrate çağırır. */
 function sebo_alis_ek_migrate(PDO $pdo): array
 {
     $rapor = [];
-    foreach (sebo_alis_ek_kolonlar() + sebo_cari_ilgi_kolonlar() as $t => $l) {
+    foreach (sebo_alis_ek_kolonlar() + sebo_satis_ek_kolonlar() + sebo_cari_ilgi_kolonlar() as $t => $l) {
         $eklenen = 0; $hata = '';
         foreach ($l as $k => $tanim) {
             try { $pdo->query("SELECT `$k` FROM `$t` LIMIT 0"); continue; } catch (PDOException $e) { /* kolon yok: eklenir */ }

@@ -156,6 +156,11 @@ if ($SF) {
     [$f] = $form(['duzenle' => 'yeni']); $f['cari_ara'] = $c['kod'] . ' — ' . $c['unvan']; if (($f['depo'] ?? '') === '') $f['depo'] = html_entity_decode($o[1][0] ?? '');
     $r = $yolla($f, [$sa]); $no = $q('SELECT fatura_no FROM fatura_belgeler WHERE id = ' . (int)($r['id'] ?? 0))[0]['fatura_no'] ?? '';
     $ok('Belge No boş bırakılırsa kendi satış serimizden numara alır', !empty($r['ok']) && (bool)preg_match('/^[A-Z]{3}\d{13}$/', (string)$no), json_encode([$r, $no]));
+    require_once $ROOT . '/config/sebo_kopru_sema.php'; sebo_alis_ek_migrate($d);
+    $d->exec("UPDATE sebo_satis_faturalari SET plaka = '01 DENEME 01', navlun = 250.5, plasiyer_ref = 9 WHERE sebo_ref = 712"); $d->exec("UPDATE sebo_satis_fatura_detaylari SET a_kunye = 'KNY712', kar_orani = 7 WHERE belge_ref = 712");
+    [, , $h] = $form(['sebo' => '712']); [$f7, $s7] = $form(['sebo' => '712', 'duzenle' => '1']);
+    $ok('v755: ek kolonlar kurulup okununca satış penceresi gösterir ve düzenlemeye taşır (plaka, navlun, plasiyer, künye, K.O %)', sebo_satis_ek_hazir($d) && str_contains($h, '01 DENEME 01') && str_contains($h, '250,50') && str_contains($h, '#9') && str_contains($h, 'KNY712')
+        && $f7['plaka'] === '01 DENEME 01' && $f7['plasiyer'] === '9' && $s7[0]['a_kunye'] === 'KNY712' && $s7[0]['kar_orani'] === '7', json_encode([$f7['plaka'] ?? null, $f7['navlun'] ?? null, $f7['plasiyer'] ?? null, $s7[0] ?? null], JSON_UNESCAPED_UNICODE));
     $h = $sayfa([]);
     $ok('satış listesi alış aynasını okumaz, alış belgesi göstermez', !str_contains($h, 'ALF-') && substr_count($h, 'data-sebo-ref=') === 26, (string)substr_count($h, 'data-sebo-ref='));
     $ya = $istek(['dosya' => 'fatura_cikti.php', 'get' => ['sebo' => '706', 'sinif' => 'satis']]); $yb = $istek(['dosya' => 'fatura_cikti.php', 'get' => ['sebo' => '706']]);

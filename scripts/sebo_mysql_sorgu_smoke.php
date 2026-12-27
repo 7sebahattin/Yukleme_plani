@@ -63,7 +63,7 @@ $cagir('transfer fişi eşitleme sırası (v714)', fn() => sebo_sg_sira($pdo, 't
 $cagir('kasa fişi eşitleme sırası (v719)', fn() => sebo_sg_sira($pdo, 'kasa', '2026-01-01'));
 // v751: alış faturası ek kolonları (ALTER) + köprüden ek alan kaydı; MySQL'de katı kipte
 $r = $cagir('alış faturası ek kolonları eklenir', fn() => sebo_alis_ek_migrate($pdo));
-ok('ek kolon eklemesi hatasız; ikinci çalıştırma "var"', !in_array('hata', array_column($r ?? [['durum' => 'hata']], 'durum'), true) && array_column(sebo_alis_ek_migrate($pdo), 'durum') === ['var', 'var', 'var'] && sebo_alis_ek_hazir($pdo) && sebo_cari_ilgi_hazir($pdo), json_encode($r, JSON_UNESCAPED_UNICODE));
+ok('ek kolon eklemesi hatasız; ikinci çalıştırma "var"', !in_array('hata', array_column($r ?? [['durum' => 'hata']], 'durum'), true) && array_column(sebo_alis_ek_migrate($pdo), 'durum') === array_fill(0, 5, 'var') && sebo_alis_ek_hazir($pdo) && sebo_satis_ek_hazir($pdo) && sebo_cari_ilgi_hazir($pdo), json_encode($r, JSON_UNESCAPED_UNICODE));
 $pdo->exec('DELETE FROM sebo_alis_faturalari WHERE sebo_ref = 990751'); $pdo->exec('DELETE FROM sebo_alis_fatura_detaylari WHERE belge_ref = 990751');
 // v753: bağlı ödemeler (katı kip + ONLY_FULL_GROUP_BY)
 foreach (['fatura_core', 'fatura_sebo_alis', 'fatura_alis_liste'] as $f) require_once $ROOT . "/config/$f.php";
