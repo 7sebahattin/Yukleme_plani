@@ -55,7 +55,7 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
     console.log('=== 1. PC 1366×768 ===');
     let p = await sayfa({ width: 1366, height: 768 }, { dsf: SHOT ? 1.5 : 1 });
     await git(p, 'alis_faturalari.php');
-    ok('liste: 28 satır (27 ayna + 1 yerel), 26 sütun, T.Kayıt 28', (await p.$$('#ftAlListe tbody tr')).length === 28 && (await p.$$('#ftAlListe thead th')).length === 26 && /T\.Kayıt: 28/.test(await metin(p, '#ftSayi') || ''), await metin(p, '#ftSayi'));
+    ok('liste: 28 satır (27 ayna + 1 yerel), 33 sütun, T.Kayıt 28', (await p.$$('#ftAlListe tbody tr')).length === 28 && (await p.$$('#ftAlListe thead th')).length === 33 && /T\.Kayıt: 28/.test(await metin(p, '#ftSayi') || ''), await metin(p, '#ftSayi'));
     ok('tek ekran: sayfa kaymaz, yatay taşma yok', await p.evaluate(() => document.scrollingElement.scrollHeight - innerHeight) <= 1 && await tasma(p) <= 0, String(await p.evaluate(() => document.scrollingElement.scrollHeight - innerHeight)));
     const k0 = await kutu(p, '.ft-al-kaydir'), a0 = await kutu(p, '.ft-al-alt');
     ok('tablo ekranın çoğunu doldurur (≥ 380px), alt çubuk ekranda', k0.h >= 380 && a0.b <= 768, JSON.stringify([k0.h, a0.b]));
@@ -114,6 +114,7 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
       await p.click('.ft-al-dtablo tr[data-al-kalem]:nth-child(2) td');
       ok('kalem satırına tıklama seçer; oranları alttaki kutulara yazar', await p.evaluate(() => { const t = document.querySelectorAll('.ft-al-dtablo tr[data-al-kalem]')[1]; return t.getAttribute('aria-selected') === 'true' && document.querySelectorAll('.ft-al-dtablo tr[aria-selected="true"]').length === 1 && document.querySelector('[data-al-s-kdv-oran]').textContent === (t.getAttribute('data-kdv-oran') || '0'); }));
     }
+    ok('ikinci satırın künyesi, kâr oranı ve tevkifat kodu kutulara gelir', await p.evaluate(() => ['a-kunye', 's-kunye', 'kar-orani', 'tev-kod'].map(k => (document.querySelector('.ft-al-pencere [data-al-s-' + k + ']') || { textContent: '?' }).textContent.trim()).join('|')) === '1000000000000000001||6|', await p.evaluate(() => ['a-kunye', 's-kunye', 'kar-orani', 'tev-kod'].map(k => (document.querySelector('.ft-al-pencere [data-al-s-' + k + ']') || { textContent: '?' }).textContent.trim()).join('|')));
     await p.click('label[for="ftAlSNot"]'); await bekle(100);
     ok('alttaki sekmeler: Notlar açılır, Nakliye kapanır', await goster(p, '.ft-al-sekme--not') && !(await goster(p, '.ft-al-sekme--nakliye')));
     await p.click('label[for="ftAlSNakliye"]');

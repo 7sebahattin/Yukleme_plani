@@ -475,7 +475,7 @@ function sebo_fatura_hazir(PDO $pdo): bool
 
 /**
  * Alış faturası aynası (ALISFATURASI + ALISFATURADETAY; salt okunur ikiz; yalnız migrate.php › "SEBO Köprüsü" kartı).
- * Şoför / plaka / TC / telefon / not ve NOTLAR (BLOB) bilerek okunmaz. @return array<string,string>
+ * Sonradan eklenen kolonlar (şoför, plaka, navlun, notlar …) sebo_alis_ek_kolonlar()'dadır; şoförün TC'si hiç tutulmaz. @return array<string,string>
  */
 function sebo_alis_tablolar(): array
 {
@@ -570,7 +570,54 @@ function sebo_alis_tablolar(): array
     ];
 }
 
-/** Alış faturası ayna tabloları var mı? (olumlu sonuç istek içi önbellekte.) */
+/**
+ * v751: YALNIZ alış faturası aynasına eklenen kolonlar (ajan 1.31.0; stok giriş ve satış aynalarında YOK). Hepsi NULL olabilir:
+ * NULL = bu alan henüz okunmadı; '' / 0 = okundu, SEBO'da boş. Şoförün TC'si bilerek yok. tablo → kolon → tanım.
+ * @return array<string,array<string,string>>
+ */
+function sebo_alis_ek_kolonlar(): array
+{
+    $ref = 'BIGINT NULL DEFAULT NULL'; $sayi = 'DECIMAL(18,4) NULL DEFAULT NULL'; $metin = static fn(int $n): string => "VARCHAR($n) NULL DEFAULT NULL";
+    return [
+        'sebo_alis_faturalari' => ['cari_sube_ref' => $ref, 'plasiyer_ref' => $ref, 'mh_fis_ref' => $ref, 'hks_bildirim_turu' => $ref, 'hks_isyeri_id' => $ref, 'hks_sifat' => $ref,
+            'hks_ihracat' => $ref, 'gonderim_sekli' => $ref, 'teslim_kodu' => $metin(20), 'navlun' => $sayi, 'sigorta' => $sayi, 'plaka' => $metin(20), 'sofor' => $metin(60),
+            'sofor_tel' => $metin(40), 'sofor_not' => $metin(160), 'nakliyatci' => $metin(80), 'seri' => $metin(10), 'cikis_yeri' => $metin(120), 'teslim_yeri' => $metin(120),
+            'notlar' => 'TEXT NULL'],
+        'sebo_alis_fatura_detaylari' => ['kar_orani' => $sayi, 'kdv_tev_ref' => $ref, 'a_kunye' => $metin(40), 's_kunye' => $metin(40)],
+    ];
+}
+
+/** Alış faturası ek kolonları eklenmiş mi? (olumlu sonuç istek içi önbellekte; false iken her şey eskisi gibi çalışır.) */
+function sebo_alis_ek_hazir(PDO $pdo): bool
+{
+    static $var = [];
+    $k = spl_object_id($pdo);
+    if (isset($var[$k])) return true;
+    try {
+        foreach (sebo_alis_ek_kolonlar() as $t => $l) $pdo->query('SELECT `' . implode('`, `', array_keys($l)) . "` FROM `$t` LIMIT 0");
+        return $var[$k] = true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
+/** Eksik ek kolonları ekler (tekrar çalıştırılabilir; var olan kolona ve veriye dokunmaz). Yalnız sebo_kopru_migrate çağırır. */
+function sebo_alis_ek_migrate(PDO $pdo): array
+{
+    $rapor = [];
+    foreach (sebo_alis_ek_kolonlar() as $t => $l) {
+        $eklenen = 0; $hata = '';
+        foreach ($l as $k => $tanim) {
+            try { $pdo->query("SELECT `$k` FROM `$t` LIMIT 0"); continue; } catch (PDOException $e) { /* kolon yok: eklenir */ }
+            try { $pdo->exec("ALTER TABLE `$t` ADD COLUMN `$k` $tanim"); $eklenen++; }
+            catch (PDOException $e) { error_log("[sebo_kopru_migrate] $t.$k: " . $e->getMessage()); $hata = $k; }
+        }
+        $rapor[] = ['tablo' => 'ek kolonlar: ' . $t, 'durum' => $hata !== '' ? 'hata' : ($eklenen ? 'olusturuldu' : 'var'),
+            'mesaj' => $hata !== '' ? "Kolon eklenemedi: $hata (ayrıntı sunucu günlüğünde)." : ($eklenen ? "$eklenen kolon eklendi." : 'Kolonlar zaten var.')];
+    }
+    return $rapor;
+}
+
 /** Stok giriş fişi aynası: alış faturası tablolarıyla AYNI kolonlar (STOKGIRISFISI = ALISFATURASI kolonları). */
 function sebo_stok_giris_tablolar(): array
 {
@@ -772,6 +819,7 @@ function sebo_cari_hareket_hazir(PDO $pdo): bool { return sebo_ayna_tablolari_ha
 function sebo_satis_hazir(PDO $pdo): bool { return sebo_ayna_tablolari_hazir($pdo, array_keys(sebo_satis_tablolar())); }
 function sebo_ek_ayna_hazir(PDO $pdo, string $modul): bool { return sebo_ayna_tablolari_hazir($pdo, array_keys(sebo_ek_ayna_tablolar($modul))); }
 
+/** Alış faturası ayna tabloları var mı? (olumlu sonuç istek içi önbellekte.) */
 function sebo_alis_hazir(PDO $pdo): bool
 {
     static $var = [];
@@ -1301,7 +1349,7 @@ function sebo_kopru_hazir(PDO $pdo): bool
 }
 
 /**
- * Yalnız CREATE TABLE IF NOT EXISTS (ALTER yok; Faz 1 + 2 + 3 + 4 + araç yükleme aynası + araç yükleme gönderimi + ihracat faturası aynası + maliyet tanımları aynası + fatura hazırlama + alış faturası aynası tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
+ * Yalnız CREATE TABLE IF NOT EXISTS + alış faturası aynasının eksik kolonları (sebo_alis_ek_migrate; veri silinmez) (Faz 1 + 2 + 3 + 4 + araç yükleme aynası + araç yükleme gönderimi + ihracat faturası aynası + maliyet tanımları aynası + fatura hazırlama + alış faturası aynası tabloları) + sebo_kopru tek satırı (id=1, "dur" — ajan yönetici çalıştırana dek okumaz).
  * Yalnız migrate.php kartından çağrılır. TEST KANCASI: $GLOBALS['_sebo_ddl_calistir'] = fn(PDO,string $ad,string $ddl): void.
  * @return list<array{tablo:string,durum:string,mesaj:string}>
  */
@@ -1321,6 +1369,7 @@ function sebo_kopru_migrate(PDO $pdo): array
             $rapor[] = ['tablo' => $ad, 'durum' => 'hata', 'mesaj' => 'Tablo oluşturulamadı (ayrıntı sunucu günlüğünde).'];
         }
     }
+    $rapor = array_merge($rapor, sebo_alis_ek_migrate($pdo));
     try {
         $say = (int)$pdo->query('SELECT COUNT(*) FROM sebo_kopru WHERE id = 1')->fetchColumn();
         if ($say === 0) {

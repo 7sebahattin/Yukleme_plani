@@ -266,6 +266,8 @@ function sebo_kopru_ajan_durum_temizle(mixed $d): array
     if (isset($d['yukleme_gunce']) && is_numeric($d['yukleme_gunce'])) $o['yukleme_gunce'] = (int)$d['yukleme_gunce'];
     if (isset($d['fatura_gunce']) && is_numeric($d['fatura_gunce'])) $o['fatura_gunce'] = (int)$d['fatura_gunce'];
     foreach (['alis_gunce', 'stok_giris_gunce', 'satis_gunce', 'kasa_gunce', 'cari_hareket_gunce'] as $k) if (isset($d[$k]) && is_numeric($d[$k])) $o[$k] = (int)$d[$k];
+    // Ajan 1.31.0: SEBO alış faturası tablolarında okunmayan kolonların yalnız ADLARI (veri değil).
+    if (is_string($d['alis_okunmayan'] ?? null) && preg_match('/^[A-Z0-9_$,:| \-]{1,1500}$/', $d['alis_okunmayan'])) $o['alis_okunmayan'] = $d['alis_okunmayan'];
     return $o;
 }
 
@@ -371,7 +373,7 @@ function sebo_kart_satir_normal(string $tur, mixed $s): array
         foreach (['grup_kodu' => 30, 'yabanci_adi' => 60, 'stok_ref' => 12, 'ozel_kodu' => 15,
                   // Kart eşitleme alanları (ajan 1.19.0; 'tam' = bu alanların hepsi okundu, gelmeyen boştur)
                   'tam' => 1, 'vtck' => 11, 'vergi_dairesi' => 30, 'gsm' => 15, 'e_posta' => 100, 'adres1' => 80, 'adres2' => 80, 'gtip' => 30, 'kdv' => 4, 'birim_ref' => 10,
-                  'sehir' => 40, 'ulke' => 40] as $k => $uz) {
+                  'sehir' => 40, 'ulke' => 40, 'ilce' => 40] as $k => $uz) {
             if (isset($s['ek'][$k]) && is_scalar($s['ek'][$k]) && trim((string)$s['ek'][$k]) !== '') $ek[$k] = $metin($s['ek'][$k], $uz, $k);
         }
     }

@@ -7,7 +7,8 @@
 // 1) Köprü ucu eylemleri (sebo_kopru_istek dağıtır): alis · alis_sil · alis_tam_bitti.
 //    İlerleme noktası (son işlenen GUNCE.REF, BELGE_TIPI 'AF') sitede: sebo_sync_state['alis'].son_ref.
 // 2) Ekran (sebo_alis_faturalari.php): liste + süzgeç + toplamlar · tek fatura ayrıntısı (satırlar + tutarlılık).
-// SEBO değerleri OLDUĞU GİBİ saklanır (yalnız kırpma; büyük harf dönüşümü YOK). Şoför/plaka/TC/telefon/not ve NOTLAR gelmez.
+// SEBO değerleri OLDUĞU GİBİ saklanır (yalnız kırpma; büyük harf dönüşümü YOK). v751: alış faturasında şoför / plaka / navlun / notlar gibi ek
+// alanlar da gelir (sebo_alis_ek_normal; ajan 1.31.0 + migrate.php kolonları); şoförün TC'si hiç gelmez, gelse de alınmaz.
 // Aynı çekirdek STOK GİRİŞ FİŞİ aynasını da tutar ($tur = 'stok_giris': STOKGIRISFISI/DETAY → sebo_stok_giris_fisleri/_detaylari,
 // GUNCE 'SG', eylemler stok_giris · stok_giris_sil · stok_giris_tam_bitti); SEBO'da iki belge AYNI kolon ve toplam kurallarını taşır.
 // v658: SATIŞ FATURASI da aynı çekirdekte ($tur = 'satis': SATISFATURASI/DETAY → sebo_satis_faturalari/_fatura_detaylari, GUNCE 'SF',
@@ -156,6 +157,26 @@ function sebo_alis_satir_normal(mixed $s): array
     return ['baslik' => $b, 'detay' => $d];
 }
 
+/**
+ * Alış faturasının ek alanları (yalnız $tur 'alis' ve kolonlar kuruluyken). Yalnız ajanın GÖNDERDİĞİ anahtarlar döner; gelmeyen alan
+ * "okunamadı" demektir, kayıtlı değer korunur. Bozuk değer faturayı durdurmaz, o alan atlanır. Tanınmayan anahtar (ör. sofor_tc) alınmaz.
+ * @param array<string,string> $kolonlar kolon → DDL tanımı @return array<string,mixed>
+ */
+function sebo_alis_ek_normal(mixed $s, array $kolonlar): array
+{
+    $o = [];
+    if (!is_array($s)) return $o;
+    foreach ($kolonlar as $k => $tanim) {
+        if (!array_key_exists($k, $s)) continue;
+        try {
+            if (str_starts_with($tanim, 'BIGINT')) $o[$k] = sebo_palet_tamsayi($s[$k], $k) ?? 0;
+            elseif (str_starts_with($tanim, 'DECIMAL')) $o[$k] = sebo_palet_sayi($s[$k], $k) ?? '0';
+            else $o[$k] = sebo_palet_metin($s[$k], preg_match('/\((\d+)\)/', $tanim, $m) ? (int)$m[1] : 2000, $k);
+        } catch (InvalidArgumentException $e) { /* bu alan alınmaz */ }
+    }
+    return $o;
+}
+
 // ---------------------------------------------------------------------------
 // Köprü ucu eylemleri
 // ---------------------------------------------------------------------------
@@ -204,7 +225,19 @@ function sebo_kopru_alis(PDO $pdo, array $veri, string $tur = 'alis'): array
     $gunce = isset($veri['gunce_ref']) ? sebo_palet_tamsayi($veri['gunce_ref'], 'gunce_ref') : null;
 
     $normal = [];
-    foreach ($satirlar as $s) { $n = sebo_alis_satir_normal($s); $normal[$n['baslik']['sebo_ref']] = $n; }
+    $ekKol = $tur === 'alis' && sebo_alis_ek_hazir($pdo) ? sebo_alis_ek_kolonlar() : [];
+    foreach ($satirlar as $s) {
+        $n = sebo_alis_satir_normal($s);
+        $n['ek'] = $n['ek_detay'] = [];
+        if ($ekKol) {
+            $n['ek'] = sebo_alis_ek_normal($s, $ekKol[$t['baslik']]);
+            foreach ($s['detay'] ?? [] as $x) if ($e = sebo_alis_ek_normal($x, $ekKol[$t['detay']])) $n['ek_detay'][(int)$x['ref']] = $e;
+            ksort($n['ek_detay']);
+            // Özete yalnız gelen ek alan girer: kolonlar kurulduktan sonraki ilk tam okumada bütün faturalar tazelenir, eski ajanda özet değişmez.
+            if ($n['ek'] || $n['ek_detay']) $n['baslik']['ozet_hash'] = sha1($n['baslik']['ozet_hash'] . json_encode([$n['ek'], $n['ek_detay']], JSON_UNESCAPED_UNICODE));
+        }
+        $normal[$n['baslik']['sebo_ref']] = $n;
+    }
     $mevcut = [];
     foreach (array_chunk(array_keys($normal), 500) as $parca) {
         $st = $pdo->prepare("SELECT id, sebo_ref, ozet_hash, silindi FROM {$t['baslik']} WHERE sebo_ref IN (" . implode(',', array_fill(0, count($parca), '?')) . ')');
@@ -234,10 +267,21 @@ function sebo_kopru_alis(PDO $pdo, array $veri, string $tur = 'alis'): array
         }
         if ($m === null) { $ins->execute(array_merge([$ref], $deg, [$tamKimlik, $simdi, $simdi, $simdi])); $yeni++; }
         else { $upd->execute(array_merge($deg, [$tamKimlik, $tamKimlik, $simdi, $simdi, (int)$m['id']])); $degisen++; }
+        if ($n['ek']) {
+            $pdo->prepare("UPDATE {$t['baslik']} SET " . implode(' = ?, ', array_keys($n['ek'])) . ' = ? WHERE sebo_ref = ?')->execute([...array_values($n['ek']), $ref]);
+        }
+        $eskiEk = [];   // satırlar silinip yeniden yazılır: bu turda gelmeyen ek alanların kayıtlı değeri taşınır
+        if ($ekKol) {
+            $st = $pdo->prepare('SELECT sebo_ref, ' . implode(', ', array_keys($ekKol[$t['detay']])) . " FROM {$t['detay']} WHERE belge_ref = ?");
+            $st->execute([$ref]);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $dr = (int)$r['sebo_ref']; unset($r['sebo_ref']); $eskiEk[$dr] = array_filter($r, static fn($v): bool => $v !== null); }
+        }
         $dsil->execute([$ref]);
         foreach ($n['detay'] as $d) {
             $dsilRef->execute([$d['sebo_ref']]);   // satır başka faturaya taşınmışsa eski aynası kalkar
             $dins->execute(array_map(static fn(string $k) => $d[$k], $dkol));
+            $e = ($n['ek_detay'][$d['sebo_ref']] ?? []) + ($eskiEk[$d['sebo_ref']] ?? []);
+            if ($e) $pdo->prepare("UPDATE {$t['detay']} SET " . implode(' = ?, ', array_keys($e)) . ' = ? WHERE sebo_ref = ?')->execute([...array_values($e), $d['sebo_ref']]);
         }
     }
     if ($gunce !== null) sebo_alis_gunce_yaz($pdo, $gunce, false, "artımlı: yeni $yeni · değişen $degisen · aynı $ayni", $tur);
@@ -461,5 +505,5 @@ function sebo_alis_durum(PDO $pdo, string $tur = 'alis'): array
 /** Kart çözümünde kullanılan alanlar (müstahsil SEBO'da cari kartıdır; kap = ambalaj tanımı). */
 function sebo_alis_kart_alanlari(): array
 {
-    return [['cari', 'cari_ref'], ['cari', 'mustahsil_ref'], ['sube', 'sube_ref'], ['depo', 'depo_ref'], ['stok', 'stok_ref'], ['ambalaj', 'kap_ref']];
+    return [['cari', 'cari_ref'], ['cari', 'mustahsil_ref'], ['sube', 'sube_ref'], ['depo', 'depo_ref'], ['stok', 'stok_ref'], ['ambalaj', 'kap_ref'], ['cari', 'nakliyatci']];
 }
