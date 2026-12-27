@@ -153,7 +153,8 @@
     /* Pencerede kalem satırı seçimi: oranlar ortadaki "seçili satır" kutularına yazılır. */
     function kalemSec(tr) {
         Array.prototype.forEach.call(govde.querySelectorAll('tr[data-al-kalem]'), function (x) { x.setAttribute('aria-selected', x === tr ? 'true' : 'false'); });
-        ['isk1', 'rusum-oran', 'kdv-oran', 'kdv'].forEach(function (k) { var y = govde.querySelector('[data-al-s-' + k + ']'); if (y) y.textContent = tr.getAttribute('data-' + k) || (k === 'kdv' ? '0,00' : '0'); });
+        var bos = { 'kar-orani': '', 'tev-kod': '', 'a-kunye': '', 's-kunye': '', kdv: '0,00' };
+        ['kar-orani', 'tev-kod', 'a-kunye', 's-kunye', 'isk1', 'rusum-oran', 'kdv-oran', 'kdv'].forEach(function (k) { var y = govde.querySelector('[data-al-s-' + k + ']'); if (y) y.textContent = tr.getAttribute('data-' + k) || (k in bos ? bos[k] : '0'); });
     }
     govde.addEventListener('click', function (e) { var tr = e.target.closest ? e.target.closest('tr[data-al-kalem]') : null; if (tr) kalemSec(tr); });
     P.addEventListener('click', function (e) {

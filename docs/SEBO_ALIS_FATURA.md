@@ -15,7 +15,14 @@ Durum: kod hazır (2026-12-15, v656). Tablolar migrate.php › **SEBO Köprüsü
 - Detay başlığa `BELGE_REF` ile bağlıdır. SEBO tetikleyicileri: `ALISFATURASI_AD0` (silme → detayı siler, GUNCE 'Silindi') · `_AU0` (İptal → detayı siler).
 - Değişiklik günlüğü: `GUNCE`, `BELGE_TIPI = 'AF'` (`SEBO_ALIS_GUNCE_TIPI`, parametre olarak bağlanır).
 - `FATURA_TIPI`: 1 = KAĞIT (616), 2 = E-FATURA (3; `E_PROFIL` TICARIFATURA). Kopyada `IADE` hep 0, `E_FATURA_REF` hep boş, `DOVIZ_KURU` 0 (tüm faturalar TL).
-- **Bilerek okunmayan:** şoför / plaka / nakliyatçı alanları ve `NOTLAR`.
+- **Bilerek okunmayan:** yalnız şoförün TC'si (`SOFOR_TC`). Diğer alanlar v751'den beri okunur (aşağıda "Ek alanlar").
+
+### Ek alanlar (v751, ajan 1.31.0; kullanıcı 2026-12-27 "GO veriyorum")
+
+- **Başlık:** cari şubesi, plasiyer, muhasebe fişi (yalnız numara), bildirim türü, işyeri ID, sıfat, ihracat işareti, gönderim şekli, teslim kodu, navlun, sigorta, plaka, şoför, telefon, şoför notu, nakliyeci, seri, çıkış yeri, teslim yeri, `NOTLAR` (en çok 2000 karakter). **Satır:** kâr oranı, tevkifat kodu (numara), alış / satış künyesi. Cari kartına ilçe eklendi.
+- **Okuma:** `SEBO_ALIS_EK_BASLIK` / `SEBO_ALIS_EK_DETAY`; ayrı sorgu, tabloda hangi aday kolon varsa o okunur. Sorgu düşerse fatura ek alansız gider. `SERI`, `CIKIS_YERI`, `TESLIM_YERI` ve künye kolonlarının adları **tahmindir**, gerçek kopyada denenmedi. Bulunamayan alan için tablolardaki okunmayan kolonların adları (veri değil) SEBO Eşleme › Köprü kartında yazar.
+- **Kayıt:** iki ayna tablosunda 24 yeni kolon (`sebo_alis_ek_kolonlar()`; migrate.php › "SEBO Köprüsü" kartı ekler, var olana dokunmaz). `NULL` = henüz okunmadı, `''` / `0` = okundu, SEBO'da boş. Alan bir turda gelmezse kayıtlı değer korunur. Stok giriş ve satış aynaları bu kolonları taşımaz.
+- **Sıra:** önce migrate kartı, sonra köprü 1.31.0, sonra bir kez "Tam yeniden oku" (eski faturalar ancak o zaman dolar).
 
 ### SEBO toplam kuralları (619 faturanın / 888 satırın tamamında 0 fark)
 
@@ -42,19 +49,19 @@ Durum: kod hazır (2026-12-15, v656). Tablolar migrate.php › **SEBO Köprüsü
 - **Ayrıntı** (`?ref=`): başlık bilgileri (vade, irsaliye, iade belgesi, tutarlar, belge ödemesi, depo/şube, kullanıcı) · tutarlılık denetimi · satırlar (Stok · Miktar (KG tam sayı) · Birim · Fiyat · Brüt · İndirim · KDV % · KDV · Net · Açıklama).
 - Telefonda tablolar kart olur (`tablo-kart`); görsel kontrol 390/768/1280 + koyu temiz.
 
-### Fatura › Alış Faturaları (v695 ikiz; v750 SEBO ekranının görünümü, 1. aşama)
+### Fatura › Alış Faturaları (v695 ikiz; v750 SEBO ekranının görünümü, v751 ek alanlar)
 
 Kullanıcı kararları: ikiz uygulama (2026-12-21); "Ref" yazılır, ekranda SEBO ayrımı gösterilmez (2026-12-24); SEBO nasıl çalışıyorsa öyle, pencereler SEBO'daki gibi açılır (2026-12-26). Kod `config/fatura_alis_liste.php` (ekran + çıktı), `config/fatura_sebo_alis.php` (ayna sorguları), `assets/fatura-alis.css|js`; diğer üç fatura sayfası değişmedi.
 
-- **Tek liste:** bizim belgeler ile ayna faturaları tarihe göre karışık, SEBO listesinin sırasıyla 26 sütun (Tarih · Belge No · Sayfa · F.Tipi · e-Durum · İade · Kodu · Ünvanı · Fatura Toplamı · Ödenecek Toplam · Brüt · İndirim · Matrah · Rüsum · KDV · KDV Tevkifatı · Net Toplam · Belge Ödemesi · e-Profil · e-Belge Tipi · Ref · Vade · Şube · İşlem · Kullanıcı · İşlem Zamanı). Bizde de açılmış ayna faturası bir kez, bizim belge olarak görünür. 200 satırlık sayfalar; toplamlar (alış / iade, para birimi başına, iptal hariç) bütün süzgecindir.
+- **Tek liste:** bizim belgeler ile ayna faturaları tarihe göre karışık, SEBO listesinin sırasıyla 33 sütun (Tarih · Seri · Belge No · Sayfa · F.Tipi · e-Durum · İade · Kodu · Ünvanı · Fatura Toplamı · Ödenecek Toplam · Brüt · İndirim · Matrah · Rüsum · KDV · KDV Tevkifatı · Net Toplam · Navlun · Sigorta · Belge Ödemesi · Cari Şube · e-Profil · e-Belge Tipi · Plasiyer · Muh. Fiş · İhracat · Ref · Vade · Şube · İşlem · Kullanıcı · İşlem Zamanı). Bizde de açılmış ayna faturası bir kez, bizim belge olarak görünür. 200 satırlık sayfalar; toplamlar (alış / iade, para birimi başına, iptal hariç) bütün süzgecindir.
 - **Kullanım (kullanıcı 2026-12-27: "palet fişi gibi"):** tek tık hücreyi seçer, çift tık / Enter / F4 faturayı açar, oklar · Home · End · PageUp · PageDown hücre gezdirir, Ctrl+C hücreyi kopyalar, F2 yeni fatura. Telefonda dokunmak açar. Esc / ✕ / Geri pencereyi kapatır.
 - **Süzgeç:** seçili hücrede Boşluk (ya da Bul) palet fişindeki arama penceresini o sütunla açar; dokuz biçim (Başlayan … Eşit Olmayan), Tarih'te ayrıca "Bu tarihten itibaren / kadar", son seçenek "Her yerde (ürün dahil)". Süzme sunucuda, bütün sayfalarda: `?k[sütun]=mod:metin` (birden çok sütun birlikte), `?bas= ?bit= ?ara=`. Etkin süzgeçler alt şeritte çip, × ile kalkar; belge türü düğmeleri yok (kullanıcı 2026-12-27), iadeler İade sütununda aranır, eski `?tur=` bağı çalışmaya devam eder; yazdır ve Excel aynı süzgeci kullanır.
 - **Araç düğmeleri (sağ üst):** Yazdır · Excel ▾ (CSV / XLSX) · Bul · F2 - Ekle (Aç düğmesi yok: çift tık açar, kullanıcı 2026-12-27). Alt şeritte seçili satırın Açıklama ve Belge Ödemesi.
-- **Pencere:** kutulu form, üç sütun (cari · belge · diğer), çizgili 18 sütunlu satır tablosu (ilk 12'si SEBO sırasında), altta Nakliye / Künyeler / Notlar sekmeleri, toplam kutuları + seçili satırın oranları + KDV dökümü, sağda belge toplamları, durum çubuğu. Beyaz kutu belgenin alanı, gri kutu karttan gelen, kesik çizgili kutu henüz okunmayan alan (uydurma değer yazılmaz). Alanlar SEBO penceresiyle 2026-12-27'de tek tek karşılaştırıldı: Kodu'nun yanındaki kutu carinin REF'idir (çıkarım: fatura REF'i değil), Şubesi carinin şubesidir (`CARI_SUBE_REF`, okunmuyor; belgenin şubesi durum çubuğunda), belgenin Ref'i durum çubuğundadır. Yerel belgede Kopyala / İade / İptal aynen durur; ayna faturasında F2 - Ekle ve Yazdır.
+- **Pencere:** kutulu form, üç sütun (cari · belge · diğer), çizgili 18 sütunlu satır tablosu (ilk 12'si SEBO sırasında), altta Nakliye / Künyeler / Notlar sekmeleri, toplam kutuları + seçili satırın oranları + KDV dökümü, sağda belge toplamları, durum çubuğu. Beyaz kutu belgenin alanı, gri kutu karttan gelen, kesik çizgili kutu henüz okunmayan alan (uydurma değer yazılmaz). Alanlar SEBO penceresiyle 2026-12-27'de tek tek karşılaştırıldı: Kodu'nun yanındaki kutu carinin REF'idir (çıkarım: fatura REF'i değil), Şubesi carinin şubesidir (`CARI_SUBE_REF`, v751'den beri numarasıyla; belgenin şubesi durum çubuğunda), belgenin Ref'i durum çubuğundadır. Yerel belgede Kopyala / İade / İptal aynen durur; ayna faturasında F2 - Ekle ve Yazdır.
 - **Çıktı:** `fatura_cikti.php?sinif=alis&bicim=liste|xlsx|csv` (aynı sütunlar) ve `?sebo=REF` (tek fatura A4).
 - Telefon (<768): satırlar kart (Belge No, Tarih, Ünvanı, Fatura Toplamı; farklıysa Ödenecek), pencere tam ekran.
 - Salt okunur: cari alacağını ve stok girişini SEBO yazar. Yeni tablo YOK (göç gerekmez). Görmek için Alış Faturaları + SEBO Alış Faturaları izni; ayna belgeleri depoya göre süzülmediğinden depo kısıtlı kullanıcıya gösterilmez.
-- **Sonraki aşamalar (her biri ayrı "GO"):** aynaya alınmayan 17 alan (şoför / plaka / nakliyatçı, notlar…), kalan / diğer ödemeler, Ekle / Düzelt / Sil.
+- **Sonraki aşamalar (her biri ayrı "GO"):** plasiyer / cari şube / fiş adları (şimdilik "#numara"), kalan / diğer ödemeler, Ekle / Düzelt / Sil.
 - Test: `scripts/fatura_sebo_alis_smoke.php`, `scripts/fatura_alis_liste_smoke.js` (`FATURA_SHOT=<klasör>` ekran görüntüsü alır).
 
 ## 4. Yetki (varsayılan KAPALI, yönetici her zaman)

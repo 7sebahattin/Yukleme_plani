@@ -677,8 +677,8 @@ const SEBO_FATURA_MALIYET_KOLON = 'REF, BELGE_REF AS BAG, GRUBU, TANIM_REF, STOK
 const SEBO_ALIS_GUNCE_TIPI = 'AF';
 
 /**
- * Alış faturası başlığı sabit kolon listesi (ALISFATURASI). Bilerek OKUNMAYANLAR: PLAKA, SOFOR, SOFOR_TEL, SOFOR_NOT, SOFOR_TC,
- * NAKLIYATCI (kişisel / kullanılmıyor), NOTLAR (BLOB), HKS / plasiyer / muhasebe fişi bağları.
+ * Alış faturası başlığı sabit kolon listesi (ALISFATURASI; stok giriş fişi ve satış faturası da bunu kullanır → alış faturasına özgü
+ * alanlar buraya EKLENMEZ, SEBO_ALIS_EK_BASLIK / SEBO_ALIS_EK_DETAY ile ayrı sorguda okunur). Şoförün TC'si (SOFOR_TC) HİÇ okunmaz.
  */
 const SEBO_ALIS_BASLIK_KOLON = 'F.REF, F.TARIH, F.BELGE_NO, F.SAYFA, F.CARI_REF, F.FATURA_TIPI, F.E_FATURA_REF, F.E_PROFIL, F.E_BELGETIPI, F.IRSALIYE_NO, '
     . 'F.IRSALIYE_TARIHI, F.BURUT_TOPLAM, F.INDIRIM_TOPLAMI, F.ARA_TOPLAM, F.RUSUM_TOPLAMI, F.MATRAH_TOPLAMI, F.KDV_TOPLAMI, F.KDV_TEV_TOPLAMI, '
@@ -690,6 +690,27 @@ const SEBO_ALIS_DETAY_KOLON = 'D.REF, D.BELGE_REF AS BAG, D.SATIR_NO, D.STOK_REF
     . '(SELECT B.KODU FROM BIRIMLER B WHERE B.REF = D.BIRIM_REF) AS BIRIM_KODU, D.MIKTAR, D.BRM_CARPAN, D.ILK_FIYAT, D.FIYAT, '
     . 'D.INDIRIM_ORANI1, D.INDIRIM_ORANI2, D.INDIRIM_ORANI3, D.INDIRIM_TUTARI1, D.INDIRIM_TUTARI2, D.INDIRIM_TUTARI3, D.RUSUM_ORANI, D.RUSUM_TUTARI, '
     . 'D.KDV_ORANI, D.KDV_TUTARI, D.KDV_TEV_ORANI, D.KDV_TEV_TUTARI, D.BURUT_TUTAR, D.NET_TUTAR, D.MARKA, D.PARTI_NO, D.ACIKLAMA, D.GTN';
+
+/**
+ * Alış faturasının ek alanları (ajan 1.31.0; YALNIZ ALISFATURASI): alan → [aday kolonlar, en çok karakter (0 = sayı)].
+ * Kolon adı SEBO sürümüne göre değişebilir: tabloda bulunan ilk aday okunur; hiçbiri yoksa alan gönderilmez (ekranda "henüz okunmuyor").
+ * CARI_SUBE_REF … SIGORTA adları SEBO'nun kendi kaydından biliniyor; SERI, CIKIS_YERI ve TESLIM_YERI adları tahmini adaylardır.
+ * Şoförün TC'si listede YOKTUR ve eklenmez.
+ */
+const SEBO_ALIS_EK_BASLIK = [
+    'CARI_SUBE_REF' => [['CARI_SUBE_REF'], 0], 'PLASIYER_REF' => [['PLASIYER_REF'], 0], 'MH_FIS_REF' => [['MH_FIS_REF'], 0],
+    'HKS_BILDIRIM_TURU' => [['HKS_BILDIRIM_TURU'], 0], 'HKS_ISYERI_ID' => [['HKS_ISYERI_ID'], 0], 'HKS_SIFAT' => [['HKS_SIFAT'], 0], 'HKS_IHRACAT' => [['HKS_IHRACAT'], 0],
+    'GONDERIM_SEKLI' => [['GONDERIM_SEKLI'], 0], 'TESLIM_KODU' => [['TESLIM_KODU'], 20], 'NAVLUN' => [['NAVLUN'], 0], 'SIGORTA' => [['SIGORTA'], 0],
+    'PLAKA' => [['PLAKA'], 20], 'SOFOR' => [['SOFOR'], 60], 'SOFOR_TEL' => [['SOFOR_TEL'], 40], 'SOFOR_NOT' => [['SOFOR_NOT'], 160], 'NAKLIYATCI' => [['NAKLIYATCI', 'NAKLIYATCI_REF'], 80],
+    'SERI' => [['SERI', 'SERI_NO', 'BELGE_SERI', 'BELGE_SERINO', 'FATURA_SERI'], 10], 'CIKIS_YERI' => [['CIKIS_YERI'], 120], 'TESLIM_YERI' => [['TESLIM_YERI'], 120],
+    'NOTLAR' => [['NOTLAR'], 2000],
+];
+
+/** Alış faturası satırının ek alanları (ALISFATURADETAY; aynı kural). Künye adları tahmini adaylardır. */
+const SEBO_ALIS_EK_DETAY = [
+    'KAR_ORANI' => [['KAR_ORANI'], 0], 'KDV_TEV_REF' => [['KDV_TEV_REF'], 0],
+    'A_KUNYE' => [['A_KUNYE', 'ALIS_KUNYE', 'ALIS_KUNYE_NO', 'AKUNYE'], 40], 'S_KUNYE' => [['S_KUNYE', 'SATIS_KUNYE', 'SATIS_KUNYE_NO', 'SKUNYE'], 40],
+];
 
 /** GUNCE.BELGE_TIPI: stok giriş fişi ('SG') ve kasa fişi ('KF'). Parametre olarak bağlanır. */
 const SEBO_STOK_GIRIS_GUNCE_TIPI = 'SG';
@@ -1048,7 +1069,7 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         return (int)($r[0]['N'] ?? 0);
     }
     /** Cari kartında şehir / ülke metnini taşıyabilecek kolonlar (öncelik sırasıyla). */
-    private const CARI_YER_KOLONLARI = ['SEHIR' => ['SEHIR', 'SEHIR_ADI', 'IL', 'IL_ADI'], 'ULKE' => ['ULKE', 'ULKE_ADI']];
+    private const CARI_YER_KOLONLARI = ['SEHIR' => ['SEHIR', 'SEHIR_ADI', 'IL', 'IL_ADI'], 'ULKE' => ['ULKE', 'ULKE_ADI'], 'ILCE' => ['ILCE', 'ILCE_ADI']];
 
     public function kartHam(string $tur): array
     {
@@ -1066,7 +1087,7 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
         // Kart eşitleme alanları (ajan 1.19.0). Okunamazsa (kolon yok / bozuk metin) kart listesi eskisi gibi, bu alanlar olmadan gelir.
         $ek = ['cari' => ', VTCK_NO, VERGI_DAIRESI, GSM, E_POSTA, ADRES1, ADRES2', 'stok' => ', GTIP_NO, KDV_ORANI, BIRIM_REF'][$tur] ?? '';
         if ($ek !== '') {
-            // 1.30.0: Şehir / Ülke. Kolon adı SEBO sürümüne göre değişebilir: tabloda bulunan ilk aday okunur, yoksa alan hiç gönderilmez.
+            // 1.30.0: Şehir / Ülke; 1.31.0: İlçe. Kolon adı SEBO sürümüne göre değişebilir: tabloda bulunan ilk aday okunur, yoksa alan hiç gönderilmez.
             if ($tur === 'cari') {
                 try {
                     foreach (self::CARI_YER_KOLONLARI as $ad => $adaylar) {
@@ -1317,22 +1338,83 @@ final class SeboPdoOkuyucu implements SeboOkumaAdaptoru, SeboKartKaynagi, SeboPa
     public function alisBasliklarAralik(int $sonra, int $limit): array
     {
         $limit = max(1, min(5000, $limit));
-        return $this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_ALIS_BASLIK_KOLON . ' FROM ALISFATURASI F WHERE F.REF > ? ORDER BY F.REF', [max(0, $sonra)]);
+        return $this->alisEkEkle($this->sec('SELECT FIRST ' . $limit . ' ' . SEBO_ALIS_BASLIK_KOLON . ' FROM ALISFATURASI F WHERE F.REF > ? ORDER BY F.REF', [max(0, $sonra)]), 'ALISFATURASI', SEBO_ALIS_EK_BASLIK);
     }
 
     public function alisBasliklarRef(array $refler): array
     {
         $r = self::refListesi($refler);
         if (!$r) return [];
-        return $this->sec('SELECT ' . SEBO_ALIS_BASLIK_KOLON . ' FROM ALISFATURASI F WHERE F.REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY F.REF', $r);
+        return $this->alisEkEkle($this->sec('SELECT ' . SEBO_ALIS_BASLIK_KOLON . ' FROM ALISFATURASI F WHERE F.REF IN (' . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY F.REF', $r), 'ALISFATURASI', SEBO_ALIS_EK_BASLIK);
+    }
+
+    /**
+     * Ajan 1.31.0: alış faturasının ek alanlarını ayrı sorguyla, HATA-TOLERANSLI ekler (yuklemeEkAlanlariEkle ile aynı kural): yalnız tabloda
+     * bulunan kolonlar okunur; sorgu düşerse NOTLAR'sız yeniden denenir. Okunamayan alanın ANAHTARI KONMAZ → ajan göndermez, site kayıtlı değeri
+     * korur. Boş metin '' ve boş sayı 0 olarak döner ("okundu, boş" ile "okunamadı" karışmasın diye).
+     * @param list<array<string,mixed>> $rows @param array<string,array{0:list<string>,1:int}> $alanlar
+     */
+    private function alisEkEkle(array $rows, string $tablo, array $alanlar): array
+    {
+        if (!$rows) return $rows;
+        $kaynak = (string)($this->ayar['kaynak_charset'] ?? '');
+        $sec = [];
+        try {
+            foreach ($alanlar as $ad => [$adaylar]) foreach ($adaylar as $k) if ($this->kolonVar($tablo, $k)) { $sec[$ad] = $k === $ad ? $k : "$k AS $ad"; break; }
+        } catch (Throwable $e) {
+            return $rows;   // kolon listesi okunamadı: faturalar ek alansız gider
+        }
+        if (!$sec) return $rows;
+        $ek = [];
+        $tum = array_values(array_unique(array_filter(array_map(static fn(array $b): int => (int)($b['REF'] ?? 0), $rows), static fn(int $r): bool => $r > 0)));
+        foreach (array_chunk($tum, 500) as $parca) {
+            $yer = implode(',', array_fill(0, count($parca), '?'));
+            foreach (isset($sec['NOTLAR']) ? [$sec, array_diff_key($sec, ['NOTLAR' => 1])] : [$sec] as $s) {
+                if (!$s) continue;
+                try {
+                    $oku = [];
+                    foreach ($this->secHam('SELECT REF, ' . implode(', ', $s) . " FROM $tablo WHERE REF IN ($yer)", $parca) as $x) {
+                        $e = [];
+                        foreach (array_keys($s) as $ad) $e[$ad] = $alanlar[$ad][1] === 0 ? ($x[$ad] ?? 0) : (string)sebo_not_metni(isset($x[$ad]) && is_scalar($x[$ad]) ? (string)$x[$ad] : ($x[$ad] ?? null), $kaynak, $alanlar[$ad][1]);
+                        $oku[(int)$x['REF']] = $e;
+                    }
+                    $ek += $oku;
+                    break;
+                } catch (Throwable $e) {
+                    // bu biçim okunamadı: daha dar sorguyla dene; o da düşerse bu parçanın ek alanları gönderilmez
+                }
+            }
+        }
+        foreach ($rows as &$b) $b += $ek[(int)($b['REF'] ?? 0)] ?? [];
+        unset($b);
+        return $rows;
+    }
+
+    /**
+     * Alış faturası tablolarında bulunup okunmayan kolonların ADLARI (veri değil): eksik kalan alanın SEBO'daki adı buradan öğrenilir
+     * (sitede SEBO Eşleme › Köprü › "Okunmayan alanlar"). Okunamazsa boş.
+     */
+    public function alisOkunmayanKolonlar(): string
+    {
+        $o = [];
+        try {
+            foreach (['ALISFATURASI' => [SEBO_ALIS_BASLIK_KOLON, SEBO_ALIS_EK_BASLIK], 'ALISFATURADETAY' => [SEBO_ALIS_DETAY_KOLON, SEBO_ALIS_EK_DETAY]] as $t => [$sabit, $ek]) {
+                preg_match_all('/\b[A-Z][A-Z0-9_]*\b/', $sabit, $m);
+                $bilinen = array_merge($m[0], ['SOFOR_TC'], ...array_map(static fn(array $a): array => $a[0], array_values($ek)));
+                $o[] = $t . ': ' . (implode(', ', array_values(array_diff(array_column($this->tabloKolonlari($t), 'ad'), $bilinen))) ?: '-');
+            }
+        } catch (Throwable $e) {
+            return '';
+        }
+        return implode(' | ', $o);
     }
 
     public function alisDetaylar(array $belgeRefler): array
     {
         $r = self::refListesi($belgeRefler);
         if (!$r) return [];
-        return $this->sec('SELECT ' . SEBO_ALIS_DETAY_KOLON . ' FROM ALISFATURADETAY D WHERE D.BELGE_REF IN ('
-            . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY D.BELGE_REF, D.REF', $r);
+        return $this->alisEkEkle($this->sec('SELECT ' . SEBO_ALIS_DETAY_KOLON . ' FROM ALISFATURADETAY D WHERE D.BELGE_REF IN ('
+            . implode(',', array_fill(0, count($r), '?')) . ') ORDER BY D.BELGE_REF, D.REF', $r), 'ALISFATURADETAY', SEBO_ALIS_EK_DETAY);
     }
 
     // --- Stok giriş fişi aynası (alış faturasıyla aynı kolonlar; GUNCE 'SG') ----------------------------

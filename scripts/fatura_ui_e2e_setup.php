@@ -58,12 +58,14 @@ if ($mod !== 'sema') {
                     $m = 100 * ($i % 5 + 1) * ($j + 1); $f = 4.5 + $j + $i % 4; $o = $j === 0 ? 5 : 0; $k = $j === 1 ? 20 : 1;
                     $b = round($m * $f, 2); $is = round($b * $o / 100, 2); $kd = round(($b - $is) * $k / 100, 2); $brut += $b; $isk += $is; $kdv += $kd;
                     $ekle('sebo_alis_fatura_detaylari', ['sebo_ref' => (700 + $i) * 10 + $j, 'belge_ref' => 700 + $i, 'satir_no' => $j + 1, 'stok_ref' => 5 + ($i + $j) % 4, 'birim_ref' => 1, 'birim_kodu' => ($i + $j) % 4 === 0 || ($i + $j) % 4 === 3 ? 'KG' : 'ADET',
-                        'miktar' => $m, 'fiyat' => $f, 'burut_tutar' => $b, 'indirim_orani1' => $o, 'indirim_tutari1' => $is, 'kdv_orani' => $k, 'kdv_tutari' => $kd, 'net_tutar' => round($b - $is + $kd, 2)]);
+                        'miktar' => $m, 'fiyat' => $f, 'burut_tutar' => $b, 'indirim_orani1' => $o, 'indirim_tutari1' => $is, 'kdv_orani' => $k, 'kdv_tutari' => $kd, 'net_tutar' => round($b - $is + $kd, 2)] + ($i % 2 ? ['kar_orani' => 5 + $j, 'kdv_tev_ref' => 0, 'a_kunye' => '100000000000000000' . $j, 's_kunye' => ''] : []));
                 }
                 $mat = round($brut - $isk, 2); $net = round($mat + $kdv, 2);
                 $ekle('sebo_alis_faturalari', ['sebo_ref' => 700 + $i, 'belge_no' => 4400 + $i, 'tarih' => date('Y-m-d', strtotime('-' . intdiv($i, 2) . ' days')), 'cari_ref' => 50 + $i % 5, 'fatura_tipi' => 1, 'irsaliye_no' => 'IRS-' . (900 + $i),
                     'burut_toplam' => $brut, 'indirim_toplami' => $isk, 'ara_toplam' => $mat, 'matrah_toplami' => $mat, 'kdv_toplami' => $kdv, 'net_toplam' => $net, 'fatura_toplami' => $net, 'belge_toplami' => $net, 'ilk_tahsilat' => $i % 6 === 0 ? 1000 : 0,
-                    'vade' => date('Y-m-d', strtotime('+30 days')), 'sube_ref' => 3, 'aciklama' => $i % 2 ? 'ÖRNEK AÇIKLAMA ' . $i : '', 'iade' => $iade, 'iptal' => $iptal, 'silindi' => 0, 'son_gorulme' => $simdi, 'degisme' => $simdi]);
+                    'vade' => date('Y-m-d', strtotime('+30 days')), 'sube_ref' => 3, 'aciklama' => $i % 2 ? 'ÖRNEK AÇIKLAMA ' . $i : '', 'iade' => $iade, 'iptal' => $iptal, 'silindi' => 0, 'son_gorulme' => $simdi, 'degisme' => $simdi]
+                    + ($i % 2 ? ['cari_sube_ref' => 0, 'plasiyer_ref' => 2, 'mh_fis_ref' => 5000 + $i, 'hks_bildirim_turu' => 195, 'hks_isyeri_id' => 12345, 'hks_sifat' => 5, 'hks_ihracat' => 0, 'gonderim_sekli' => 0, 'teslim_kodu' => 'YOK', 'navlun' => 12500.5, 'sigorta' => 0,
+                        'plaka' => '34 ABC 123 / 34 DEF 45', 'sofor' => 'ÖRNEK ŞOFÖR', 'sofor_tel' => '0500 000 00 00', 'sofor_not' => 'KAPI 2', 'nakliyatci' => 'KURGU NAKLİYAT', 'seri' => 'AB', 'cikis_yeri' => 'DENEME İLÇESİ', 'teslim_yeri' => 'MERKEZ DEPO', 'notlar' => "BİRİNCİ SATIR\nİKİNCİ SATIR"] : []));
             }
         }
         if (in_array('cok', array_slice($argv, 3), true)) {   // uzun kaynak listesi (modal kaydırma testi): 40 sipariş

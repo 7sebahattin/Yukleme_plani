@@ -320,6 +320,7 @@ if ($sekme === 'ozet') {
         . '<dt>Ajan sürümü</dt><dd>' . h((string)($kopru['ajan_surum'] ?? '—') ?: '—') . '</dd>'
         . '<dt>Firebird</dt><dd>' . h((string)($ajan['fb'] ?? '—')) . (isset($ajan['tur_ms']) ? ' · son tur ' . (int)$ajan['tur_ms'] . ' ms' : '') . '</dd>'
         . '<dt>Son hata</dt><dd>' . h((string)($kopru['son_hata'] ?? '') ?: '—') . (($kopru['son_hata_zaman'] ?? '') ? ' (' . h($tarih($kopru['son_hata_zaman'])) . ')' : '') . '</dd>'
+        . (!empty($ajan['alis_okunmayan']) ? '<dt>Alış faturasında okunmayan alanlar</dt><dd style="overflow-wrap:anywhere">' . h((string)$ajan['alis_okunmayan']) . '</dd>' : '')
         . '</dl></div>';
     echo '<div class="card"><h2>Çalıştır / durdur</h2><p>Şu an: <b>' . ($calis ? 'ÇALIŞ' : 'DURDURULMUŞ') . '</b>. Durdurulmuşken ajan Firebird\'e bağlanmaz, yalnız nabız atar (komut ≤ 2 dk içinde uygulanır). Bu ayarı yalnız yönetici değiştirir.</p><div class="sebo-dugmeler">'
         . ($calis ? $form('kopru_dur', 'Durdur', 'btn btn-danger') : $form('kopru_calis', 'Çalıştır', 'btn btn-primary'))

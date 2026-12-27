@@ -47,7 +47,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.30.0';
+const SEBO_AJAN_SURUM = '1.31.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -125,7 +125,7 @@ function ajan_kart_satirlari(string $tur, array $ham): array
         if (array_key_exists($tur === 'cari' ? 'VTCK_NO' : 'BIRIM_REF', $r)) {   // 1.19.0: eşitlenen alanlar okundu ('tam' = boş olan gerçekten boş)
             $ek['tam'] = '1';
             foreach (['VTCK_NO' => 'vtck', 'VERGI_DAIRESI' => 'vergi_dairesi', 'GSM' => 'gsm', 'E_POSTA' => 'e_posta', 'ADRES1' => 'adres1', 'ADRES2' => 'adres2',
-                      'SEHIR' => 'sehir', 'ULKE' => 'ulke',
+                      'SEHIR' => 'sehir', 'ULKE' => 'ulke', 'ILCE' => 'ilce',
                       'GTIP_NO' => 'gtip', 'KDV_ORANI' => 'kdv', 'BIRIM_REF' => 'birim_ref'] as $k => $a) {
                 $v = ajan_metin($r[$k] ?? null);
                 if ($v !== '') $ek[$a] = $v;
@@ -273,10 +273,16 @@ function ajan_fatura_satirlari(array $basliklar, array $detaylar, array $maliyet
 
 /**
  * Alış faturası başlık + satırlarını site sözleşmesine çevirir (anahtarlar küçük harf; metin kırpılır, sayılar OLDUĞU GİBİ).
- * Şoför / plaka / TC / telefon / not ve NOTLAR okuyucuda hiç seçilmez.
+ * 1.31.0: alış faturasının ek alanları (SEBO_ALIS_EK_BASLIK / _DETAY: navlun, plaka, şoför, notlar …) yalnız okuyucu okuyabildiyse gönderilir;
+ * stok giriş fişi ve satış faturası bu anahtarları hiç taşımaz. Şoförün TC'si okuyucuda hiç seçilmez.
  */
 function ajan_alis_satirlari(array $basliklar, array $detaylar): array
 {
+    $ekAl = static function (array $r, array $alanlar): array {
+        $o = [];
+        foreach ($alanlar as $k => [, $uz]) if (array_key_exists($k, $r)) $o[strtolower($k)] = $uz === 0 ? (is_string($r[$k]) ? trim($r[$k]) : $r[$k]) : mb_substr(trim(mb_scrub((string)$r[$k], 'UTF-8')), 0, $uz);
+        return $o;
+    };
     $metin = static fn(mixed $v): ?string => $v === null ? null : trim((string)$v);
     $deger = static fn(mixed $v): mixed => is_string($v) ? trim($v) : $v;
     $grup = [];
@@ -286,12 +292,12 @@ function ajan_alis_satirlari(array $basliklar, array $detaylar): array
                   'INDIRIM_ORANI1', 'INDIRIM_ORANI2', 'INDIRIM_ORANI3', 'INDIRIM_TUTARI1', 'INDIRIM_TUTARI2', 'INDIRIM_TUTARI3', 'RUSUM_ORANI', 'RUSUM_TUTARI',
                   'KDV_ORANI', 'KDV_TUTARI', 'KDV_TEV_ORANI', 'KDV_TEV_TUTARI', 'BURUT_TUTAR', 'NET_TUTAR'] as $k) $x[strtolower($k)] = $deger($d[$k] ?? null);
         foreach (['BIRIM_KODU', 'MARKA', 'PARTI_NO', 'ACIKLAMA', 'GTN'] as $k) $x[strtolower($k)] = $metin($d[$k] ?? null);
-        $grup[(int)$d['BAG']][] = $x;
+        $grup[(int)$d['BAG']][] = $x + $ekAl($d, SEBO_ALIS_EK_DETAY);
     }
     $o = [];
     foreach ($basliklar as $b) {
         $ref = (int)$b['REF'];
-        $x = ['ref' => $ref];
+        $x = ['ref' => $ref] + $ekAl($b, SEBO_ALIS_EK_BASLIK);
         foreach (['TARIH', 'E_PROFIL', 'E_BELGETIPI', 'IRSALIYE_NO', 'IRSALIYE_TARIHI', 'ACIKLAMA', 'IADE_BELGE_NO', 'IADE_BELGE_TARIHI', 'VADE',
                   'USER_NAME', 'USER_ACT', 'USER_TIME'] as $k) $x[strtolower($k)] = $metin($b[$k] ?? null);
         foreach (['BELGE_NO', 'SAYFA', 'CARI_REF', 'FATURA_TIPI', 'E_FATURA_REF', 'BURUT_TOPLAM', 'INDIRIM_TOPLAMI', 'ARA_TOPLAM', 'RUSUM_TOPLAMI',
@@ -566,6 +572,7 @@ final class KopruAjani
             $this->son = ['fb' => 'tamam', 'hata_kategori' => '', 'kart_say' => $sayilar, 'son_tur' => date('Y-m-d H:i:s'),
                           'tur_ms' => (int)round((($this->saat)() - $bas) * 1000)];
             foreach ($this->gunceSon as $m => $g) $this->son[$m . '_gunce'] = $g;
+            if ($this->kaynak instanceof SeboPdoOkuyucu && ($ok = $this->kaynak->alisOkunmayanKolonlar()) !== '') $this->son['alis_okunmayan'] = mb_substr($ok, 0, 1500);
             if ($tamIste) $this->istek(['islem' => 'tam_bitti']);
         } catch (SeboHata $e) {
             $this->son = ['fb' => 'hata', 'hata_kategori' => $e->kategori, 'son_tur' => date('Y-m-d H:i:s')];
