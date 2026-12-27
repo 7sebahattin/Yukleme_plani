@@ -692,7 +692,7 @@ const SEBO_ALIS_DETAY_KOLON = 'D.REF, D.BELGE_REF AS BAG, D.SATIR_NO, D.STOK_REF
     . 'D.KDV_ORANI, D.KDV_TUTARI, D.KDV_TEV_ORANI, D.KDV_TEV_TUTARI, D.BURUT_TUTAR, D.NET_TUTAR, D.MARKA, D.PARTI_NO, D.ACIKLAMA, D.GTN';
 
 /**
- * Alış ve satış faturasının ek alanları (ALISFATURASI ajan 1.31.0, SATISFATURASI 1.33.0): alan → [aday kolonlar, en çok karakter (0 = sayı)].
+ * Alış ve satış faturasının ek alanları (ALISFATURASI ajan 1.31.0, SATISFATURASI 1.34.0): alan → [aday kolonlar, en çok karakter (0 = sayı)].
  * Kolon adı SEBO sürümüne göre değişebilir: tabloda bulunan ilk aday okunur; hiçbiri yoksa alan gönderilmez (ekranda "henüz okunmuyor").
  * CARI_SUBE_REF … SIGORTA adları SEBO'nun kendi kaydından biliniyor; SERI, CIKIS_YERI ve TESLIM_YERI adları tahmini adaylardır.
  * Şoförün TC'si listede YOKTUR ve eklenmez.

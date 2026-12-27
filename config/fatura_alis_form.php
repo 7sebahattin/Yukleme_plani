@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 function faf_duzenlenir(PDO $pdo): bool { return fatura_can('edit') && fak_hazir($pdo); }
 
-/** Yeni fatura adresi: her zaman bu pencere (v755; kurulum eksikse pencere bunu söyler). İhracat gibi özel türler ayrıntılı formdadır. */
+/** Yeni fatura adresi: her zaman bu pencere (v756; kurulum eksikse pencere bunu söyler). İhracat gibi özel türler ayrıntılı formdadır. */
 function faf_yeni_url(PDO $pdo, string $tur): string
 {
     if ($tur === fik('tur_ozel')) return fik('sayfa') . '?yeni=1' . ($tur !== '' ? '&tur=' . $tur : '');
@@ -22,7 +22,7 @@ function faf_url(array $k, array $q = []): string
     return fik('sayfa') . '?' . http_build_query($k + ['duzenle' => '1'] + $q);
 }
 
-/** v755: kaydetme tablosu yoksa nedenini ve kimin ne yapacağını söyler (kuruluysa boş). */
+/** v756: kaydetme tablosu yoksa nedenini ve kimin ne yapacağını söyler (kuruluysa boş). */
 function faf_kurulum_notu(PDO $pdo): string
 {
     if (fak_hazir($pdo)) return '';

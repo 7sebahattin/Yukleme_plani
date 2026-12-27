@@ -588,7 +588,7 @@ function sebo_alis_ek_kolonlar(): array
 }
 
 /**
- * v755: aynı ek alanlar satış faturası aynasında (ajan 1.33.0). SATISFATURASI ile ALISFATURASI aynı kolonları taşır; bulunmayan kolon okunmaz, boş kalır.
+ * v756: aynı ek alanlar satış faturası aynasında (ajan 1.34.0). SATISFATURASI ile ALISFATURASI aynı kolonları taşır; bulunmayan kolon okunmaz, boş kalır.
  * @return array<string,array<string,string>>
  */
 function sebo_satis_ek_kolonlar(): array

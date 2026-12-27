@@ -89,7 +89,7 @@ function kt_dogrula(string $anahtar, mixed $deger): ?array
         return kt_tablo_temizle($deger, ['tarih', 'belge_no', 'cari', 'sofor', 'plaka', 'depo', 'palet', 'adet', 'darali', 'dara', 'safi', 'islem',
             'aciklama', 'sebo_ref', 'parti_no', 'nakliyeci', 'sube', 'kullanici']);
     }
-    if ($anahtar === 'alis_faturalari.tablo' || $anahtar === 'satis_faturalari.tablo') {   // v755: config/fatura_alis_liste.php fal_kolonlar
+    if ($anahtar === 'alis_faturalari.tablo' || $anahtar === 'satis_faturalari.tablo') {   // v756: config/fatura_alis_liste.php fal_kolonlar
         return kt_tablo_temizle($deger, ['tarih', 'seri', 'belge_no', 'sayfa', 'fatura_tipi', 'e_durum', 'iade', 'cari_kod', 'cari_unvan', 'fatura_toplami', 'odenecek', 'brut', 'indirim', 'matrah', 'rusum', 'kdv', 'kdv_tev', 'net', 'navlun',
             'sigorta', 'belge_odemesi', 'toplam_odeme', 'nakit', 'pos', 'banka', 'kalan', 'cari_sube', 'e_profil', 'e_belgetipi', 'plasiyer', 'muh_fis', 'ihracat', 'ref', 'vade', 'sube', 'islem', 'kullanici', 'zaman']);
     }
@@ -190,7 +190,7 @@ function kt_satir_sirala(string $html, string $etiket, array $mevcut, array $sir
 /**
  * v722: sütun genişliklerini satırlar okunmadan önce ayarlayan betik; </thead> etiketinin hemen ardına basılır.
  * Kayıtlı genişlik aynen, kaydı olmayan sütun varsayılanla ve boş alanı dolduracak ölçekte gelir (JS'teki varsayilanGenislikler/genislikUygula aynası).
- * v755: $ortam verilirse (ör. "(min-width: 768px)") yalnız o ekranda uygulanır; telefonda liste kart kalır.
+ * v756: $ortam verilirse (ör. "(min-width: 768px)") yalnız o ekranda uygulanır; telefonda liste kart kalır.
  */
 function kt_genislik_betigi(string $tabloId, array $duzen, array $varsayilan, string $ortam = ''): string
 {

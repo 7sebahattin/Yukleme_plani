@@ -8,6 +8,7 @@
 //   belge no (SEBO'nun PARAMS sayacından; sayaç aynı transaction'da 1 ilerletilir), REF ayırma (GEN_ID — SEBO'nun BEFORE INSERT tetikleyicisi verilen REF'i korur),
 //   başlık + detay INSERT, belge no çakışma sayımı. DDL YOK; UPDATE yalnız kayıt düzeltmede (aşağıda) ve belge no sayacında;
 //   DELETE yalnız belgeden çıkan satır içindir: yük satırı (yk_satir_sil), düzeltilen stok giriş / transfer fişinin satırı (sg_satir_sil, tr_satir_sil).
+//   Tek istisna (ajan 1.33.0): SEBO'da İPTAL edilmiş, araca yüklenmemiş palet fişinin kayıt satırı (palet_sil) — SEBO'daki "iptal fiş ikinci kez silinir" adımı.
 // - Kayıt düzeltme (SeboDuzeltYazici; ajan 1.16.0): var olan kaydın yalnız SEBO_DUZELTME_TANIM'daki alanları, tek sabit UPDATE ile.
 //   Kayıt tx İÇİNDE kilitlenip yeniden okunur; değişen alanın eski değeri SEBO'da artık farklıysa YAZILMAZ (çakışma, kalıcı hata).
 // - Araç yükleme (SeboYuklemeYazici): satırlar ÖNCE (BELGE_REF = ayrılan REF), başlık SONRA eklenir; böylece SEBO'nun KENDİ
@@ -77,6 +78,9 @@ const SEBO_YAZMA_SQL = [
     'palet_duzelt_guncelle' => 'UPDATE IHRACATPALET SET TARIH = ?, PARTI_NO = ?, CARI_REF = ?, PALET_REF = ?, PLT_DARA = ?, ACIKLAMA = ?, ACIKLAMA2 = ?,'
                              . ' USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     'palet_duzelt_iptal'    => 'UPDATE IHRACATPALET SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
+    // v755 (ajan 1.33.0): SEBO'da silmenin 2. adımı — İptal edilmiş fişin kayıt satırı silinir (SEBO programı da böyle yapar).
+    //     Satırları iptalde SEBO tetikleyicisi zaten sildi; silmede IHRACATPALET_AD0 kalanları siler. Yalnız USER_ACT = 'İptal' satır silinir.
+    'palet_sil'             => "DELETE FROM IHRACATPALET WHERE REF = ? AND USER_ACT = 'İptal' AND COALESCE(YUKLEME_REF, 0) = 0",
     // --- Araç yüklemesine palet ekleme / çıkarma, yükleme iptali (SeboYuklemePaletYazici; ajan 1.18.0). Tek DELETE'i yüklemeden çıkan
     //     paletin yükleme satırı (palet fişi SİLİNMEZ). Satır silinince SEBO tetikleyicisi (_BD0) o paletin YUKLEME_REF'ini boşaltır; ardından
     //     başlık UPDATE'i kalan satırların paletlerini yeniden işaretler. İptalde satırları SEBO'nun KENDİ tetikleyicisi siler.
@@ -660,6 +664,26 @@ final class SeboPaletDuzeltYazici extends SeboYaziciTaban
         try {
             $this->sayacDenetle(['sayac_gunce']);
             $b = $this->calistir('palet_duzelt_kilitle', [$ref])[0] ?? null;
+            if ($y['islem'] === 'sil') {
+                // Silme (2. adım): fiş zaten yoksa iş tamamdır (SEBO'dan elle silinmiş); İptal edilmemiş ya da araca yüklenmiş fiş silinmez.
+                if ($b === null) {
+                    $rezerv($ref, $y['belge_no']);
+                    $this->txBitir($pdo, $ref, $y['belge_no']);
+                    return ['ref' => $ref, 'belge_no' => $y['belge_no']];
+                }
+                if (trim((string)($b['USER_ACT'] ?? '')) !== 'İptal') throw new InvalidArgumentException('Palet fişi SEBO\'da iptal edilmemiş; önce iptal edilmeli.');
+                if ((int)($b['YUKLEME_REF'] ?? 0) > 0 || (int)($this->calistir('yk_palet_kullanim', [$ref])[0]['N'] ?? 0) > 0) {
+                    throw new InvalidArgumentException('Palet fişi SEBO\'da araca yüklenmiş; silinemez.');
+                }
+                $belgeNo = (int)$b['BELGE_NO'];
+                $rezerv($ref, $belgeNo);
+                $this->calistir('palet_sil', [$ref]);
+                if ($this->calistir('palet_duzelt_kilitle', [$ref]) || $this->calistir('palet_duzelt_satirlar', [$ref])) {
+                    throw new SeboHata(SeboHata::SEMA, 'Palet fişi SEBO\'da silinemedi (kayıt duruyor); geri alındı.');
+                }
+                $this->txBitir($pdo, $ref, $belgeNo);
+                return ['ref' => $ref, 'belge_no' => $belgeNo];
+            }
             if ($b === null) throw new InvalidArgumentException('Palet fişi SEBO\'da bulunamadı (silinmiş).');
             if (trim((string)($b['USER_ACT'] ?? '')) === 'İptal') throw new InvalidArgumentException('Palet fişi SEBO\'da iptal edilmiş.');
             if ((int)($b['YUKLEME_REF'] ?? 0) > 0 || (int)($this->calistir('yk_palet_kullanim', [$ref])[0]['N'] ?? 0) > 0) {

@@ -68,12 +68,12 @@ Kullanıcı kararları: ikiz uygulama (2026-12-21); "Ref" yazılır, ekranda SEB
 
 - **Ekran:** `satis_faturalari.php` aynı liste ve pencereyi kullanır (`config/fatura_ikiz.php` · `fik()`); kaynak `sebo_satis_faturalari` + `sebo_satis_fatura_detaylari` (ajan 1.10.0 ve üstü zaten okur).
 - **Satışa özgü:** satırda Üretici ve Rüsum %; pencerede tahsilat adları (Toplam Tahsilat · Diğer Tahsilatlar).
-- **Ek alanlar (v755, ajan 1.33.0):** alışa v751'de eklenen 20 başlık + 4 satır kolonu satış aynasına da eklenir (`sebo_satis_ek_kolonlar`, yalnız migrate.php › SEBO Köprüsü kartı, ayrı GO). Sıra: kart → köprü 1.33.0 → "Tam yeniden oku". Kurulana kadar bu kutular boş gelir ama yazılabilir; yazılan bizde durur.
-- **Düzeltme tablosu:** `fatura_satis_kayitlari` (migrate.php › SEBO Köprüsü kartı; `fatura_alis_kayitlari` ile aynı yapı). Yokken ayna faturaları salt okunur; Ekle aynı pencereyi açar, Kaydet kapalıdır ve pencere eksik kurulumu yazar (v755).
+- **Ek alanlar (v756, ajan 1.34.0):** alışa v751'de eklenen 20 başlık + 4 satır kolonu satış aynasına da eklenir (`sebo_satis_ek_kolonlar`, yalnız migrate.php › SEBO Köprüsü kartı, ayrı GO). Sıra: kart → köprü 1.34.0 → "Tam yeniden oku". Kurulana kadar bu kutular boş gelir ama yazılabilir; yazılan bizde durur.
+- **Düzeltme tablosu:** `fatura_satis_kayitlari` (migrate.php › SEBO Köprüsü kartı; `fatura_alis_kayitlari` ile aynı yapı). Yokken ayna faturaları salt okunur; Ekle aynı pencereyi açar, Kaydet kapalıdır ve pencere eksik kurulumu yazar (v756).
 - **Çift sayım yok:** ayna satırları cariye / stoğa hareket yazmaz; bizde karşılığı olan (`sebo_satis_fatura_bag`) fatura listede bir kez görünür; Cari Ekstre bizim hareketlerimizi, SEBO Cari Hareketleri SEBO'nunkileri ayrı gösterir.
 - **SEBO'ya yazılmaz;** ihracat faturaları ayrı kalır.
 
-### Palet Fişleri gibi kullanım ve bütün alanlar (v755; kullanıcı 2026-12-27)
+### Palet Fişleri gibi kullanım ve bütün alanlar (v756; kullanıcı 2026-12-27)
 
 - **Liste:** sütun genişliği sürüklenir, başlık sürükleyerek sıralanır, Sütunlar menüsünden gizlenir; kişiye özel saklanır (`kullanici_ayarlar`, `assets/fatura-liste-duzen.js`). Sayfa ve süzgeç yalnız listeyi yeniler (`parca=liste`).
 - **Pencere:** başlığından tutulup taşınır, kenarından boyutlanır, yeri hatırlanır. Ekle hem listede hem pencerede aynı pencerede en alttaki boş ürün satırına gider.

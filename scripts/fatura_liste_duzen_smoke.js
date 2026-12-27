@@ -1,5 +1,5 @@
 // =========================================================
-// scripts/fatura_liste_duzen_smoke.js — Alış Faturaları: sütun ayarı ve taşınabilir pencere TARAYICI testi (v755; Satış için fatura_satis_liste_duzen_smoke.js)
+// scripts/fatura_liste_duzen_smoke.js — Alış Faturaları: sütun ayarı ve taşınabilir pencere TARAYICI testi (v756; Satış için fatura_satis_liste_duzen_smoke.js)
 //   node scripts/fatura_liste_duzen_smoke.js   → çıkış 0 = geçti (Playwright yoksa ATLANIR) · FATURA_SHOT=<klasör> ekran görüntüleri
 //   1 sütun genişliği / sırası / gizleme, kullanıcıya kayıt · 2 pencere: taşı, boyutla, büyüt, küçült, aynı pencerede başka fatura · 3 telefonda tam ekran
 // =========================================================

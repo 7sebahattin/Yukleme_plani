@@ -92,7 +92,7 @@ const toplam = p => metin(p, '.ft-dz-t-net.ft-al-t-fatura > dd');
     ok('Ctrl+S kaydeder: pencere kapanır, sayfa yeniden yüklenmeden aynı satır yeni tutarla seçili', await kapandi(p) && await p.$eval(satir(703), e => e.getAttribute('aria-selected') === 'true' && /5\.078,50/.test(e.textContent)), await metin(p, satir(703)));
     await p.keyboard.press('Enter'); await formAcildi(p, 703);
     ok('yeniden açınca iki satır da yerinde', await p.$eval(hucre(2, 'fiyat'), e => e.value) === '2' && await toplam(p) === '5.078,50');
-    // v755: "Seçili satır" kutuları ve künye sekmesi seçili satıra yazar; tevkifat Ödenecek'ten düşer, Fatura Toplamı değişmez.
+    // v756: "Seçili satır" kutuları ve künye sekmesi seçili satıra yazar; tevkifat Ödenecek'ten düşer, Fatura Toplamı değişmez.
     const sec = (k, v) => p.evaluate(([k, v]) => { const e = document.querySelector('#ftDzForm [data-dz-sec="' + k + '"]'); if (!e) return null; if (v !== undefined) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } return e.value; }, v === undefined ? [k] : [k, v]);
     const deger = (i, k) => p.$eval(hucre(i, k), e => e.value).catch(() => null);
     await p.focus(hucre(1, 'fiyat')); await sec('a_kunye', 'K123'); await sec('isk1', '9'); const o3 = await deger(1, 'isk1'); await sec('isk1', '5');

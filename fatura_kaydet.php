@@ -45,7 +45,7 @@ $id    = (int)($P['id'] ?? 0);
 try {
     fik_sinif(str_starts_with($islem, 'satis_') ? 'satis' : 'alis');   // ikiz ekran işlemleri: tablo, tür ve metinler config/fatura_ikiz.php'den
     switch ($islem) {
-        case 'tercih_kaydet':   // v755: liste sütun düzeni (kullanıcı bazında; config/kullanici_tercih.php beyaz listesi)
+        case 'tercih_kaydet':   // v756: liste sütun düzeni (kullanıcı bazında; config/kullanici_tercih.php beyaz listesi)
             fatura_kapi('read');
             require_once __DIR__ . '/config/kullanici_tercih.php';
             $anahtar = (string)($P['anahtar'] ?? '');

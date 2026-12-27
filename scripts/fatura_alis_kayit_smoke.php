@@ -86,7 +86,7 @@ $r = $yolla(['islem' => $A . '_sil', 'sebo' => '703', 'damga' => $damga($h)[0], 
 $ok('ikinci Sil listeden kaldırır; kaydımız durur', !empty($r['ok']) && !$listede('data-sebo-ref', 703) && $q("SELECT durum FROM fatura_{$A}_kayitlari WHERE sebo_ref = 703")[0]['durum'] === 'silindi', json_encode($r));
 $ok('köprü tablolarına ve gönderim kuyruğuna HİÇBİR ŞEY yazılmadı', $ayna() === $ay0 && $kuyruk() === $ku0, $ku0 . ' → ' . $kuyruk());
 
-echo "\n=== 1b. Değiştirilebilen bütün alanlar (v755) ===\n";
+echo "\n=== 1b. Değiştirilebilen bütün alanlar (v756) ===\n";
 foreach ([['ambalaj', '91', 'K91', 'DENEME KASA'], ['sube', '92', 'S92', 'DENEME ŞUBE'], ['cari', '93', 'C93', 'DENEME ÜRETİCİ']] as [$t, $r, $ko, $a]) $d->prepare('INSERT INTO sebo_kartlar (tur, sebo_anahtar, kod, ad, pasif) VALUES (?, ?, ?, ?, 0)')->execute([$t, $r, $ko, $a]);
 $ay0 = $ayna();
 [$f, $s, $h] = $form(['sebo' => '709', 'duzenle' => '1']);
@@ -159,7 +159,7 @@ if ($SF) {
     require_once $ROOT . '/config/sebo_kopru_sema.php'; sebo_alis_ek_migrate($d);
     $d->exec("UPDATE sebo_satis_faturalari SET plaka = '01 DENEME 01', navlun = 250.5, plasiyer_ref = 9 WHERE sebo_ref = 712"); $d->exec("UPDATE sebo_satis_fatura_detaylari SET a_kunye = 'KNY712', kar_orani = 7 WHERE belge_ref = 712");
     [, , $h] = $form(['sebo' => '712']); [$f7, $s7] = $form(['sebo' => '712', 'duzenle' => '1']);
-    $ok('v755: ek kolonlar kurulup okununca satış penceresi gösterir ve düzenlemeye taşır (plaka, navlun, plasiyer, künye, K.O %)', sebo_satis_ek_hazir($d) && str_contains($h, '01 DENEME 01') && str_contains($h, '250,50') && str_contains($h, '#9') && str_contains($h, 'KNY712')
+    $ok('v756: ek kolonlar kurulup okununca satış penceresi gösterir ve düzenlemeye taşır (plaka, navlun, plasiyer, künye, K.O %)', sebo_satis_ek_hazir($d) && str_contains($h, '01 DENEME 01') && str_contains($h, '250,50') && str_contains($h, '#9') && str_contains($h, 'KNY712')
         && $f7['plaka'] === '01 DENEME 01' && $f7['plasiyer'] === '9' && $s7[0]['a_kunye'] === 'KNY712' && $s7[0]['kar_orani'] === '7', json_encode([$f7['plaka'] ?? null, $f7['navlun'] ?? null, $f7['plasiyer'] ?? null, $s7[0] ?? null], JSON_UNESCAPED_UNICODE));
     $h = $sayfa([]);
     $ok('satış listesi alış aynasını okumaz, alış belgesi göstermez', !str_contains($h, 'ALF-') && substr_count($h, 'data-sebo-ref=') === 26, (string)substr_count($h, 'data-sebo-ref='));
@@ -181,7 +181,7 @@ $r = $yolla(['islem' => $A . '_sil', 'sebo' => '705', 'damga' => 'x', 'csrf' => 
 $ok('CSRF yanlışsa işlem yapılmaz', empty($r['ok']) && $q("SELECT COUNT(*) n FROM fatura_{$A}_kayitlari WHERE sebo_ref = 705")[0]['n'] == 0, json_encode($r));
 $h = $sayfa(['parca' => 'dz_listeler']);
 $ok('seçim listeleri: kendi stok / cari kartlarımız ve köprü kartları', str_contains($h, 'id="ftDzStok"') && str_contains($h, 'id="ftDzCari"') && str_contains($h, 'id="ftDzKStok"') && str_contains($h, htmlspecialchars($k['kod'] . ' — ' . $k['ad'])));
-// v755: sütun düzeni kullanıcıya kaydedilir ve ilk çizimde sunucuda uygulanır; liste parçası tek başına gelir
+// v756: sütun düzeni kullanıcıya kaydedilir ve ilk çizimde sunucuda uygulanır; liste parçası tek başına gelir
 $d->exec('CREATE TABLE IF NOT EXISTS kullanici_tercihleri (user_id INT NOT NULL, anahtar TEXT NOT NULL, deger TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, anahtar))');
 $duzen = ['genislik' => ['cari_unvan' => 333], 'sira' => ['belge_no', 'tarih'], 'gizli' => ['seri']];
 $r = $yolla(['islem' => 'tercih_kaydet', 'anahtar' => "{$A}_faturalari.tablo", 'deger' => json_encode($duzen), 'csrf' => $f['csrf']]);

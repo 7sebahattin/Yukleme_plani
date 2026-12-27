@@ -30,7 +30,7 @@ ok('migrate: 2 alış ayna tablosu oluşturuldu', count(array_filter($r, fn($x) 
 ok('sebo_alis_hazir true; DDL ALTER / FOREIGN KEY / DROP yok (tablo tanımı)', sebo_alis_hazir($db) && !preg_match('/\b(ALTER|FOREIGN\s+KEY|DROP)\b/i', implode("\n", sebo_alis_tablolar())));
 ok('migrate.php kartı alış aynasını gösterir', str_contains((string)file_get_contents($ROOT . '/migrate.php'), 'sebo_alis_hazir($pdo)'));
 $ekKolonlar = array_merge(...array_map('array_keys', array_values(sebo_alis_ek_kolonlar())));
-ok('v751 / v755: 24 ek kolon alış ve satış faturasında aynı; ortak tablo tanımında ve stok girişte yok; şoförün TC\'si hiçbirinde yok', count($ekKolonlar) === 24 && array_values(sebo_satis_ek_kolonlar()) === array_values(sebo_alis_ek_kolonlar()) && !preg_match('/`(sofor|plaka|navlun|notlar|nakliyatci|kar_orani)`/i', implode("\n", sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_satis_tablolar()))
+ok('v751 / v756: 24 ek kolon alış ve satış faturasında aynı; ortak tablo tanımında ve stok girişte yok; şoförün TC\'si hiçbirinde yok', count($ekKolonlar) === 24 && array_values(sebo_satis_ek_kolonlar()) === array_values(sebo_alis_ek_kolonlar()) && !preg_match('/`(sofor|plaka|navlun|notlar|nakliyatci|kar_orani)`/i', implode("\n", sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_satis_tablolar()))
     && !preg_match('/sofor_tc/i', implode("\n", sebo_alis_tablolar()) . implode(',', $ekKolonlar)));
 $kolVar = static function (string $t, string $k) use ($db): bool { try { $db->query("SELECT $k FROM $t LIMIT 0"); return true; } catch (PDOException) { return false; } };
 $r2 = sebo_kopru_migrate($db);
@@ -218,7 +218,7 @@ $by = $istek(['islem' => 'alis', 'satirlar' => $bz]);
 ok('bozuk ek değer faturayı durdurmaz: o alan atlanır, diğerleri yazılır; tanınmayan alan alınmaz', $by['kod'] === 200 && $oku('aciklama') === 'BOZUK' && $oku('plaka') === '06 CD 456' && (float)$oku('navlun') === 1250.5 && (int)$oku('plasiyer_ref') === 4);
 ok('site doğrulaması: uzun metin kolon boyuna kırpılır ya da atlanır', mb_strlen((string)(sebo_alis_ek_normal(['plaka' => str_repeat('A', 60)], ['plaka' => 'VARCHAR(20) NULL'])['plaka'] ?? '')) <= 20);
 $bs = $istek(['islem' => 'satis', 'satirlar' => [['ref' => 72000] + $satirlar[0]]]);
-ok('v755: satış faturası ek alanıyla yazılır (plaka, navlun, not; satırda K.O % ve künye); alış aynasına dokunmaz', $bs['kod'] === 200 && ($sr = $db->query('SELECT plaka, navlun, plasiyer_ref, seri FROM sebo_satis_faturalari WHERE sebo_ref = 72000')->fetch(PDO::FETCH_ASSOC)) && $sr['plaka'] === '34 AB 123' && (float)$sr['navlun'] === 1250.5 && (int)$sr['plasiyer_ref'] === 4 && $sr['seri'] === null
+ok('v756: satış faturası ek alanıyla yazılır (plaka, navlun, not; satırda K.O % ve künye); alış aynasına dokunmaz', $bs['kod'] === 200 && ($sr = $db->query('SELECT plaka, navlun, plasiyer_ref, seri FROM sebo_satis_faturalari WHERE sebo_ref = 72000')->fetch(PDO::FETCH_ASSOC)) && $sr['plaka'] === '34 AB 123' && (float)$sr['navlun'] === 1250.5 && (int)$sr['plasiyer_ref'] === 4 && $sr['seri'] === null
     && (int)$tek("SELECT COUNT(*) FROM sebo_satis_fatura_detaylari WHERE belge_ref = 72000 AND kar_orani = 12.5 AND a_kunye = '1111'") === 1 && (int)$tek('SELECT COUNT(*) FROM sebo_alis_faturalari WHERE sebo_ref = 72000') === 0, json_encode([$bs, $sr ?? null]));
 $sql('DELETE FROM sebo_satis_faturalari WHERE sebo_ref = 72000'); $sql('DELETE FROM sebo_satis_fatura_detaylari WHERE belge_ref = 72000');
 $gonder($bas987 + $ekB, [$det987[0] + ['KAR_ORANI' => '12.50', 'A_KUNYE' => '1111'], $det987[1]]);
@@ -324,7 +324,7 @@ ok('okunmayan kolon listesi yalnız ad taşır; TC kolonu ve okunanlar listede y
 $p->exec('CREATE TABLE SATISFATURASI AS SELECT * FROM ALISFATURASI'); $p->exec('CREATE TABLE SATISFATURADETAY AS SELECT * FROM ALISFATURADETAY');
 $kb = new ReflectionProperty($o, 'kolonOnbellek'); $kv = $kb->getValue($o); $kb->setValue($o, $kv + ['SATISFATURASI' => $kv['ALISFATURASI'], 'SATISFATURADETAY' => $kv['ALISFATURADETAY']]);
 $sb = $o->satisBasliklarRef([5])[0]; $sx = $o->satisDetaylar([5])[0];
-ok('v755: gerçek okuyucu satış faturasında da aynı ek alanları okur; TC yok', trim((string)$sb['PLAKA']) === '34 AB 123' && $sb['NOTLAR'] === 'UZUN NOT' && $sb['SERI'] === 'AB' && !array_key_exists('SOFOR_TC', $sb) && (float)$sx['KAR_ORANI'] === 5.0 && $sx['A_KUNYE'] === '99', json_encode([$sb, $sx], JSON_UNESCAPED_UNICODE));
+ok('v756: gerçek okuyucu satış faturasında da aynı ek alanları okur; TC yok', trim((string)$sb['PLAKA']) === '34 AB 123' && $sb['NOTLAR'] === 'UZUN NOT' && $sb['SERI'] === 'AB' && !array_key_exists('SOFOR_TC', $sb) && (float)$sx['KAR_ORANI'] === 5.0 && $sx['A_KUNYE'] === '99', json_encode([$sb, $sx], JSON_UNESCAPED_UNICODE));
 $kb->setValue($o, $kv);
 (new ReflectionProperty($o, 'kolonOnbellek'))->setValue($o, array_map(static fn(array $k): array => array_merge($k, [['ad' => 'TESLIM_YERI', 'tip' => 'VARCHAR', 'charset' => null, 'bos_olabilir' => true]]), (new ReflectionProperty($o, 'kolonOnbellek'))->getValue($o)));
 $b = $o->alisBasliklarRef([5]);
@@ -338,6 +338,6 @@ foreach (['baslik' => 'SELECT ' . SEBO_ALIS_BASLIK_KOLON . ' FROM ALISFATURASI F
 }
 try { SeboSqlBekcisi::dogrula('UPDATE ALISFATURASI SET ACIKLAMA = ? WHERE REF = ?'); $__ok = false; } catch (SeboHata) { $__ok = true; }
 ok('bekçi: ALISFATURASI\'na yazma sorgusunu reddeder', $__ok);
-ok('ajan sürümü 1.33.0 (alış faturası ek alanları)', SEBO_AJAN_SURUM === '1.33.0');
+ok('ajan sürümü 1.34.0 (alış faturası ek alanları)', SEBO_AJAN_SURUM === '1.34.0');
 
 siparis_test_bitir();

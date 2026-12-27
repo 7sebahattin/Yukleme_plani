@@ -537,7 +537,7 @@ function fal_liste_html(PDO $pdo, array $F, array $cariler, array $acik = []): s
     $tr = '';
     $dz = faf_duzenlenir($pdo);
     foreach ($L['satirlar'] as $s) $tr .= fal_satir_html($s, $q, ($acik[$s['kaynak'] === 'yerel' ? 'id' : 'sebo'] ?? 0) === $s['id'], $dz, $duzen['sira']);
-    $parcali = count($L['satirlar']) > 60 && $acik === [] && ($_GET['parca'] ?? '') !== 'liste';   // v755: ilk ekranda görünen satırlar hemen çizilir, kalanlar sayfa hazır olunca açılır (assets/fatura-alis.css .ft-al-ilk)
+    $parcali = count($L['satirlar']) > 60 && $acik === [] && ($_GET['parca'] ?? '') !== 'liste';   // v756: ilk ekranda görünen satırlar hemen çizilir, kalanlar sayfa hazır olunca açılır (assets/fatura-alis.css .ft-al-ilk)
     $filtreli = fatura_filtre_sorgu($F) !== [];
     $bos = $tr !== '' ? '' : ($filtreli ? '<p class="ft-liste-bos" id="ftSonucYok">Eşleşen belge yok. <a href="' . fik('sayfa') . '">Filtreleri temizle</a></p>'
         : '<div id="ftSonucYok">' . fatura_bos(fatura_sinif_metin(fik_sinif())['bos'], 'İlk belgeyi oluşturun; kayıtta cari dekontu ve (varsa) stok fişi otomatik yazılır.',

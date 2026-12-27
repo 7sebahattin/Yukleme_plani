@@ -3,7 +3,7 @@
    Palet fişi gibi (kullanıcı 27.12.2026): tek tık hücreyi seçer, çift tık / Enter / F4 faturayı açar; oklar hücre gezdirir, Boşluk (ya da Bul) seçili sütunda arama penceresini açar, F2 yeni fatura.
    Telefonda (768 altı) dokununca fatura açılır. Pencere ?parca=detay ile dolar; adres çubuğu ?id= / ?sebo= olur, Geri tuşu pencereyi kapatır.
    Script çalışmazsa satırdaki Belge No bağı aynı pencereyi sunucuda açık çizer, kapatma düğmesi de gerçek bağdır.
-   v755: pencere masaüstünde listeyi kilitlemez (taşıma / boyut: assets/fatura-liste-duzen.js); süzgeç, sayfa ve kayıt sonrası liste ?parca=liste ile yerinde yenilenir, sayfa baştan yüklenmez.
+   v756: pencere masaüstünde listeyi kilitlemez (taşıma / boyut: assets/fatura-liste-duzen.js); süzgeç, sayfa ve kayıt sonrası liste ?parca=liste ile yerinde yenilenir, sayfa baştan yüklenmez.
    v752: düzeltilebilir satır masaüstünde doğrudan düzenlenebilir açılır (?duzenle=1; assets/fatura-alis-duzenle.js).
    Hiçbir yazma yapmaz; içerik yalnız kendi sayfamızın kısmi yanıtından gelir (DOMParser ile çözülür).
    ========================================================= */

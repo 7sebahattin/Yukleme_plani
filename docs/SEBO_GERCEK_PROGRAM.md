@@ -60,6 +60,23 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - Kod: `config/sebo_palet_duzelt_core.php` (fark) · `config/sebo_palet_duzelt_kuyruk.php` (kuyruk, kapı) · `SeboPaletDuzeltYazici` (köprü).
   Test: `sebo_palet_duzelt_smoke` · `sebo_palet_duzelt_e2e_smoke` · gerçek kopyada `sebo_gonderim_kopya_testi` 9. bölüm.
 
+## Palet Fişleri'nde iki adımlı Sil (v755, ajan 1.33.0)
+
+SEBO'daki gibi: 1. Sil = İptal, 2. Sil = silme.
+- **1. Sil** (onay penceresiyle): SEBO'ya bağlı fiş SEBO'da iptal edilir. Satır listeden KALKMAZ; kırmızı kalır ("SEBO'da iptal ediliyor"),
+  sayfa yenilense de (durum sunucudan gelir: `data-silme`). Eskiden (v705) liste iptali bekleyen fişi gizliyor, iptal gelince fiş listeden düşüyordu.
+- İptal SEBO'dan gelince kayıt satırı durur (bağ `iptal`), paletleri kalkar; listede iptalden önceki değerlerle kırmızı "İptal" satırı görünür
+  (`sebo_palet_bag.onceki_yerel`; satır anahtarı `i{kayıt}-{palet}`). Toplamlara ve Excel / CSV'ye girmez; düzeltilemez, çoğaltılamaz.
+- **2. Sil** (kırmızı İptal satırında, onay penceresiyle): `kalici_sil` → kuyruğa `{"islem":"sil"}` → köprü SEBO'da `DELETE FROM IHRACATPALET`
+  (yalnız `USER_ACT = 'İptal'` ve araca yüklenmemiş fiş; `palet_sil`). Ayna fişi silindi görünce kayıt 30 gün çöp kutusuna gider, satır kalkar.
+- Beklerken satır kırmızı "İptal · SEBO'dan siliniyor" olur, yeniden basmak iş açmaz. SEBO reddederse (ör. bu arada araca yüklendi) sebep ekranın
+  üstündeki SEBO uyarılarında görünür ve satır yine kırmızı İptal satırı olur.
+- 2. Sil köprü 1.33.0 ister: eski köprüde açık mesajla durur; eski köprü silme işini almaz. Şema değişikliği yoktur (migrate gerekmez).
+- SEBO'ya bağlı olmayan (henüz yazılmamış) fişte eski davranış: ilk basış kırmızı işaret (yalnız ekranda), ikinci basış Sil · Geri Al · İptal penceresi.
+  Düzeltme yazma anahtarı kapalıyken SEBO'ya bağlı fiş de eskisi gibi yalnız bizde silinir.
+- Yükleme Planı'ndaki "Palet Fişinden Yükle" iptal edilen fişleri gizlemeye devam eder (`sebo_pdz_gizli_kayitlar`).
+- Test: `scripts/sebo_palet_sil_smoke.php` (gerçek sayfa + köprü uçları + gerçek yazıcı, sahte SEBO) · gerçek Firebird: `sebo_palet_duzelt_e2e_smoke.php` § 8.
+
 ## Palet Fişleri'nden SEBO'ya yeni fiş (v706, ajan 1.16.0+; düzeltme için 1.17.0)
 
 - Ekle ile açılan fiş aynı anda SEBO kuyruğuna girer. Çoğalt'ın kopyası, açılan Düzelt penceresi kaydedilince ya da kapatılınca girer (değiştirilmemiş kopya gitmesin). Belge numarasını SEBO'nun sayacı verir; o ana dek listede "bekliyor" yazar.

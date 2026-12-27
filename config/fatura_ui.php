@@ -18,7 +18,7 @@ function fatura_assets(): void
     echo '<link rel="stylesheet" href="assets/fatura.css?v=' . (int)@filemtime(dirname(__DIR__) . '/assets/fatura.css') . '">' . "\n";
 }
 
-/** $ertele: betikler sayfa çizildikten sonra çalışır (v755: ikiz ekranlar; sıra korunur). */
+/** $ertele: betikler sayfa çizildikten sonra çalışır (v756: ikiz ekranlar; sıra korunur). */
 function fatura_scripts(bool $ertele = false): void
 {
     $e = $ertele ? ' defer' : '';
@@ -100,7 +100,7 @@ function fatura_akis_rozet(string $tur, string $akis): string
     return '<span class="ft-rozet ft-rozet--' . $m[$akis][1] . '">' . $m[$akis][0] . '</span>';
 }
 
-/** Üst sekme şeridi. $aktif: satis|alis|irsaliye|siparis|tanimlar (siparis: v755'te sekmesi kalktı, sayfası durur) */
+/** Üst sekme şeridi. $aktif: satis|alis|irsaliye|siparis|tanimlar (siparis: v756'te sekmesi kalktı, sayfası durur) */
 function fatura_ust_menu(string $aktif): string
 {
     $s = ['satis' => ['satis_faturalari.php', 'Satış Faturaları'], 'alis' => ['alis_faturalari.php', 'Alış Faturaları'], 'irsaliye' => ['sevk_irsaliyeleri.php', 'Sevk İrsaliyeleri'],
@@ -890,7 +890,7 @@ function fatura_parca(PDO $pdo, string $sinif): bool
         return true;
     }
     $aynaRef = $ikiz ? max(0, (int)($_GET[fik('ref')] ?? 0)) : 0;
-    if ($ikiz && $parca === 'liste') { [$F, $cariler] = fatura_sayfa_suzgeci($pdo, $sinif); echo fal_liste_html($pdo, $F, $cariler); return true; }   // v755: süzgeç / sayfa / kayıt sonrası listeyi yerinde yeniler
+    if ($ikiz && $parca === 'liste') { [$F, $cariler] = fatura_sayfa_suzgeci($pdo, $sinif); echo fal_liste_html($pdo, $F, $cariler); return true; }   // v756: süzgeç / sayfa / kayıt sonrası listeyi yerinde yeniler
     if ($ikiz && $parca === 'dz_listeler') { echo faf_listeler_html($pdo); return true; }   // v752: düzenleme penceresinin seçim listeleri
     if ($ikiz && $parca === 'detay' && ($_GET['duzenle'] ?? '') !== '') {   // v752: düzenlenebilir pencere; açılamıyorsa aşağıda okuma penceresi çizilir
         $d = faf_html($pdo, $aynaRef > 0 ? ['sebo' => $aynaRef] : ((int)($_GET['id'] ?? 0) > 0 ? ['id' => (int)$_GET['id']] : []), fatura_filtre_sorgu(fatura_filtre($sinif)));

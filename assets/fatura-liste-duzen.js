@@ -1,5 +1,5 @@
 /* =========================================================
-   assets/fatura-liste-duzen.js — v755: Alış ve Satış Faturaları listesinde Palet Fişleri'ndeki sütun ayarı + taşınabilir fatura penceresi. fatura-alis.js'ten ÖNCE yüklenir.
+   assets/fatura-liste-duzen.js — v756: Alış ve Satış Faturaları listesinde Palet Fişleri'ndeki sütun ayarı + taşınabilir fatura penceresi. fatura-alis.js'ten ÖNCE yüklenir.
    Sütunlar (768 ve üstü): başlık kenarından sürükle = genişlik, kenara çift tık = hepsini içeriğe göre daralt, başlığı sürükle = yer değiştir, başlığa çift tık = Sütunlar penceresi.
    İlk çizim sunucudadır (fal_liste_html: sıra, gizli, genişlik); burada yalnız değişiklik uygulanır ve kullanıcıya kaydedilir (fatura_kaydet.php islem=tercih_kaydet; tablo kurulu değilse bu tarayıcıda).
    Pencere (768 ve üstü): başlığından taşınır, 8 kenardan boyutlanır, büyütülür, küçültülünce altta bekler; arkadaki liste kullanılabilir kalır. Telefonda tam ekran, davranış değişmez.
