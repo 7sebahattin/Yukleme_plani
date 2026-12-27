@@ -76,7 +76,7 @@ foreach (['boş' => [], 'arama' => ['ara' => 'DENEME'], 'rakam' => ['ara' => '99
     $cagir("Alış Faturaları tek liste ($ad)", fn() => fsa_satirlar($pdo, array_map('intval', array_column(fsa_anahtarlar($pdo, $f), 'sebo_ref')) ?: [1]));
 }
 // v752: Alış Faturaları pencere kayıtları — yaz, aynı sürümle bir kez güncelle, oku, liste koşulu; geri alınır
-require_once $ROOT . '/config/fatura_alis_kayit.php';
+require_once $ROOT . '/config/fatura_alis_liste.php';   // sayfadaki gibi: fatura_alis_kayit.php + fal_kullanicilar
 $cagir('Alış Faturaları pencere kaydı yaz / güncelle / oku', function () use ($pdo) {
     $pdo->beginTransaction();
     try {
