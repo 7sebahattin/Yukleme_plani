@@ -28,6 +28,7 @@ const FAL_ISLEM_AD = ['EKLE' => 'Eklendi', 'EKLENDI' => 'Eklendi', 'DEGISTI' => 
  */
 function fal_kolonlar(): array
 {
+    if (fik('sevk')) return fal_sevk_kolonlar();
     return [
         'tarih' => ['ad' => 'Tarih', 'tip' => 'tarih', 'tel' => true],
         'seri' => ['ad' => 'Seri', 'tip' => 'metin'],
@@ -69,6 +70,46 @@ function fal_kolonlar(): array
         'zaman' => ['ad' => 'İşlem Zamanı', 'tip' => 'zaman'],
     ];
 }
+
+/** Sevk irsaliyesinin sütunları: ödeme, vade, iade ve e-belge yoktur; faturalanma, araç ve kilo alanları vardır. */
+function fal_sevk_kolonlar(): array
+{
+    return [
+        'tarih' => ['ad' => 'Tarih', 'tip' => 'tarih', 'tel' => true],
+        'seri' => ['ad' => 'Seri', 'tip' => 'metin'],
+        'belge_no' => ['ad' => 'Belge No', 'tip' => 'metin', 'tel' => true],
+        'fatura_durum' => ['ad' => 'Fatura Durumu', 'tip' => 'metin', 'tel' => true],
+        'cari_kod' => ['ad' => 'Kodu', 'tip' => 'metin'],
+        'cari_unvan' => ['ad' => 'Ünvanı', 'tip' => 'metin', 'tel' => true],
+        'sevk_adresi' => ['ad' => 'Sevk Adresi', 'tip' => 'metin'],
+        'plaka' => ['ad' => 'Plaka', 'tip' => 'metin', 'tel' => true],
+        'sofor' => ['ad' => 'Şoför', 'tip' => 'metin'],
+        'miktar' => ['ad' => 'Miktar', 'tip' => 'sayi', 'tel' => true],
+        'faturalanan' => ['ad' => 'Faturalanan', 'tip' => 'sayi'],
+        'kalan_miktar' => ['ad' => 'Kalan Miktar', 'tip' => 'sayi'],
+        'brut_kg' => ['ad' => 'Brüt Kg', 'tip' => 'sayi'],
+        'net_kg' => ['ad' => 'Net Kg', 'tip' => 'sayi'],
+        'kap_adedi' => ['ad' => 'Kap', 'tip' => 'sayi'],
+        'net' => ['ad' => 'Net Toplam', 'tip' => 'tutar', 'sinif' => 'ft-al-top'],
+        'brut' => ['ad' => 'Brüt', 'tip' => 'tutar'],
+        'indirim' => ['ad' => 'İndirim', 'tip' => 'tutar'],
+        'matrah' => ['ad' => 'Matrah', 'tip' => 'tutar'],
+        'kdv' => ['ad' => 'KDV', 'tip' => 'tutar'],
+        'navlun' => ['ad' => 'Navlun', 'tip' => 'tutar'],
+        'sigorta' => ['ad' => 'Sigorta', 'tip' => 'tutar'],
+        'cari_sube' => ['ad' => 'Cari Şube', 'tip' => 'metin'],
+        'plasiyer' => ['ad' => 'Plasiyer', 'tip' => 'metin'],
+        'aciklama' => ['ad' => 'Açıklama', 'tip' => 'metin'],
+        'sube' => ['ad' => 'Depo', 'tip' => 'metin'],
+        'islem' => ['ad' => 'İşlem', 'tip' => 'metin'],
+        'kullanici' => ['ad' => 'Kullanıcı', 'tip' => 'metin'],
+        'zaman' => ['ad' => 'İşlem Zamanı', 'tip' => 'zaman'],
+    ];
+}
+
+/** İrsaliyenin faturalanma durumu (fatura_akis_durum sonucu → okunur ad). */
+const FAL_SEVK_DURUM = ['yok' => 'Faturalanmadı', 'kismi' => 'Kısmen faturalandı', 'tam' => 'Faturalandı', 'iptal' => ''];
+const FAL_SEVK_SUZGEC = ['bekleyen' => 'Faturalanmadı', 'kismi' => 'Kısmen faturalandı', 'tam' => 'Faturalandı', 'tamam' => 'Faturalandı', 'acik' => 'Faturalanmadı', 'yok' => 'Faturalanmadı'];
 
 // ── Küçük yardımcılar ───────────────────────────────────────────────────────
 
@@ -185,7 +226,7 @@ function fal_kol_uyar(array $s, array $kol): bool
 /** Köprü bağ tablosu okunabilir mi (ayna bu kullanıcıya açık + bağ kurulu)? */
 function fal_bag_var(PDO $pdo): bool
 {
-    return fsa_kullanilir($pdo) && function_exists('stok_giris_sebo_bag_hazir') && stok_giris_sebo_bag_hazir($pdo, true, fik('bag'));
+    return fik('bag') !== null && fsa_kullanilir($pdo) && function_exists('stok_giris_sebo_bag_hazir') && stok_giris_sebo_bag_hazir($pdo, true, fik('bag'));
 }
 
 /** Bizim belgelerin aynadaki karşılıkları. @return array<int,array<string,mixed>> belge id → ayna başlığı */
@@ -282,13 +323,14 @@ function fal_satirlar(PDO $pdo, array $anahtarlar): array
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $yerel[(int)$r['id']] = $r;
     }
     $bag = fak_basliklar($pdo, $yerel);
+    if (fik('sevk')) $yerel = fal_sevk_miktarlar($pdo, $yerel);
     $ayna = $aid ? fsa_satirlar($pdo, $aid) : [];
     foreach ($ayna ? fak_ayna_kayitlari($pdo, array_keys($ayna)) : [] as $ref => $k) if (isset($ayna[$ref])) $ayna[$ref] = fak_ez($ayna[$ref], $k);
-    $bag = fao_ekle($pdo, $bag); $ayna = fao_ekle($pdo, $ayna);
+    if (fik('odeme') !== null) { $bag = fao_ekle($pdo, $bag); $ayna = fao_ekle($pdo, $ayna); }
     $kart = $bag || $ayna ? sebo_palet_kart_cozum($pdo, [...array_values($bag), ...array_values($ayna)], sebo_alis_kart_alanlari()) : [];
     $kul = fal_kullanicilar($pdo, [...array_column($yerel, 'created_by'), ...array_column($yerel, 'iptal_by')]);
     $rozet = [];
-    if ($yid && function_exists('sebo_sg_rozetler')) {
+    if ($yid && fik('modul') !== null && function_exists('sebo_sg_rozetler')) {
         $al = array_values(array_filter($yid, static fn(int $i): bool => ($yerel[$i]['tur'] ?? '') === fik('tur')));
         foreach (array_chunk($al, 500) as $g) $rozet += sebo_sg_rozetler($pdo, fik('tur'), $g);
     }
@@ -303,6 +345,43 @@ function fal_satirlar(PDO $pdo, array $anahtarlar): array
         }
     }
     return $o;
+}
+
+/**
+ * İrsaliyelerin miktar, faturalanan ve kalan toplamları (birim bazında; farklı birimler toplanmaz) tek sorguda.
+ * @return array<int,array<string,mixed>> aynı satırlar + _sevk: [miktar, faturalanan, kalan (birim → milli), akis]
+ */
+function fal_sevk_miktarlar(PDO $pdo, array $yerel): array
+{
+    foreach (array_chunk(array_keys($yerel), 500) as $g) {
+        $st = $pdo->prepare("SELECT s.belge_id, s.birim, s.miktar, (SELECT COALESCE(SUM(t.miktar), 0) FROM fatura_satirlar t JOIN fatura_belgeler tb ON tb.id = t.belge_id AND tb.durum = 'gecerli' WHERE t.kaynak_satir_id = s.id) AS kul
+            FROM fatura_satirlar s WHERE s.belge_id IN (" . implode(',', array_fill(0, count($g), '?')) . ') ORDER BY s.belge_id, s.sira, s.id');
+        $st->execute($g);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $y = &$yerel[(int)$r['belge_id']]['_sevk']; $bi = tr_buyuk((string)$r['birim']); $m = stok_milli($r['miktar']); $k = min($m, stok_milli($r['kul']));
+            $y['miktar'][$bi] = ($y['miktar'][$bi] ?? 0) + $m; $y['faturalanan'][$bi] = ($y['faturalanan'][$bi] ?? 0) + $k; $y['kalan'][$bi] = ($y['kalan'][$bi] ?? 0) + $m - $k;
+            unset($y);
+        }
+    }
+    foreach ($yerel as &$b) $b['_sevk']['akis'] = fatura_akis_durum($b, array_sum($b['_sevk']['miktar'] ?? []), array_sum($b['_sevk']['faturalanan'] ?? []));
+    unset($b);
+    return $yerel;
+}
+
+/** Birim → milli dizisinin okunur hâli; hepsi sıfırsa boş. */
+function fal_milli_toplam(array $m): string
+{
+    return array_sum($m) > 0 ? fal_miktar_toplam(array_map(static fn(int $v): float => $v / 1000, array_filter($m))) : '';
+}
+
+/** İrsaliye satırının kendine özgü alanları. */
+function fal_sevk_alanlar(array $b): array
+{
+    $kg = static fn(string $a): string => ($b[$a] ?? null) !== null && $b[$a] !== '' ? fal_miktar((float)$b[$a], 'KG') : '';
+    $s = $b['_sevk'] ?? []; $iptal = ($b['durum'] ?? '') === 'iptal';
+    return ['fatura_durum' => FAL_SEVK_DURUM[$s['akis'] ?? 'yok'] ?? '', 'sevk_adresi' => (string)($b['sevk_adresi'] ?? ''), 'plaka' => (string)($b['plaka'] ?? ''), 'sofor' => (string)($b['sofor_adi'] ?? ''),
+        'miktar' => fal_milli_toplam($s['miktar'] ?? []), 'faturalanan' => $iptal ? '' : fal_milli_toplam($s['faturalanan'] ?? []), 'kalan_miktar' => $iptal ? '' : fal_milli_toplam($s['kalan'] ?? []),
+        'brut_kg' => $kg('brut_kg'), 'net_kg' => $kg('net_kg'), 'kap_adedi' => (int)($b['kap_adedi'] ?? 0) > 0 ? (string)(int)$b['kap_adedi'] : '', 'aciklama' => trim((string)($b['aciklama'] ?? ''))];
 }
 
 /** İlk harf büyük (Türkçe). */
@@ -388,6 +467,11 @@ function fal_satir_yerel(array $b, ?array $h, array $kart, array $kul, string $r
         'seri' => '', 'navlun' => '', 'sigorta' => '', 'cari_sube' => '', 'plasiyer' => '', 'muh_fis' => '', 'ihracat' => ''];
     if ($h !== null) foreach (fal_ayna_alanlari($h, $kart) as $a => $v) if ($v !== '' && $v !== null) $kendi[$a] = $v;
     if (!empty($h['_kayit'])) foreach (['brut' => 'burut_toplam', 'indirim' => 'indirim_toplami', 'rusum' => 'rusum_toplami'] as $a => $kol) ($a === 'rusum' ? $kendi[$a] = (int)fal_kurus($h[$kol] ?? 0) : $d[$a] = (int)fal_kurus($h[$kol] ?? 0));
+    if (fik('sevk')) {   // fiyatsız irsaliyenin tutarı sıfır değil boştur
+        foreach (['fatura_toplami', 'odenecek', 'brut', 'indirim', 'matrah', 'kdv', 'kdv_tev', 'net'] as $a) if ($d[$a] === 0) $d[$a] = null;
+        return ['kaynak' => 'yerel', 'id' => (int)$b['id'], 'tur' => (string)$b['tur'], 'iptal' => $iptal, 'pb' => (string)$b['para_birimi'], 'aciklama' => trim((string)($b['aciklama'] ?? '')), 'rozet' => '', 'akis' => (string)($b['_sevk']['akis'] ?? ''),
+            'uyari' => !$iptal ? trim((string)($b['uyari'] ?? '')) : '', 'd' => fal_sevk_alanlar($b) + $d + $kendi];
+    }
     return ['kaynak' => 'yerel', 'id' => (int)$b['id'], 'tur' => (string)$b['tur'], 'iptal' => $iptal, 'pb' => (string)$b['para_birimi'], 'aciklama' => trim((string)($b['aciklama'] ?? '')),
         'rozet' => $rozet, 'uyari' => !$iptal ? trim((string)($b['uyari'] ?? '')) : '', 'd' => $d + $kendi + fao_alanlar($h, $d['odenecek'], $iptal, (string)$b['para_birimi'])];
 }
@@ -420,6 +504,7 @@ function fal_varsayilan_gen(): array
 {
     $ozel = ['tarih' => 88, 'seri' => 54, 'belge_no' => 92, 'sayfa' => 58, 'fatura_tipi' => 84, 'e_durum' => 96, 'iade' => 62, 'cari_kod' => 104, 'cari_unvan' => 270, 'fatura_toplami' => 126, 'odenecek' => 130,
         'e_belgetipi' => 100, 'plasiyer' => 120, 'muh_fis' => 78, 'ihracat' => 74, 'ref' => 78, 'vade' => 88, 'islem' => 84, 'kullanici' => 104, 'zaman' => 128];
+    if (fik('sevk')) $ozel = ['fatura_durum' => 142, 'sevk_adresi' => 210, 'plaka' => 100, 'sofor' => 120, 'miktar' => 116, 'faturalanan' => 116, 'kalan_miktar' => 116, 'brut_kg' => 82, 'net_kg' => 82, 'kap_adedi' => 62, 'net' => 126, 'aciklama' => 190] + $ozel;
     $o = [];
     foreach (fal_kolonlar() as $k => $x) $o[$k] = $ozel[$k] ?? ($x['tip'] === 'tutar' ? 112 : 104);
     return $o;
@@ -443,8 +528,12 @@ function fal_satir_html(array $s, array $q, bool $secili, bool $duzenlenir, arra
     static $kol = null;
     $kol ??= fal_kolonlar();
     $url = fal_url($s, $q);
+    $odeme = fik('odeme') === null ? '' : ' data-odeme="' . h(implode('|', array_map(static fn(string $k): string => fal_hucre($s, $k, 'tutar'), ['belge_odemesi', 'diger_odeme', 'toplam_odeme', 'kalan']))) . '"' . (fao_veresiye($s['d'], $s['iptal']) ? ' data-veresiye' : '');
+    if (fik('sevk')) $odeme = ' data-akis="' . h($s['akis']) . '"';
+    // Faturalanan irsaliye pencerede düzeltilemez (önce faturası iptal edilir)
+    $acilir = $duzenlenir && $s['tur'] !== fik('tur_ozel') && !in_array($s['akis'] ?? '', ['kismi', 'tam'], true);
     $o = '<tr data-al-satir data-url="' . h($url) . '" data-tur="' . h($s['tur']) . '" data-durum="' . ($s['iptal'] ? 'iptal' : 'gecerli') . '"' . ($s['kaynak'] === 'yerel' ? ' data-id="' . $s['id'] . '"' : ' data-sebo-ref="' . $s['id'] . '"')
-        . ' data-aciklama="' . h($s['aciklama']) . '" data-odeme="' . h(implode('|', array_map(static fn(string $k): string => fal_hucre($s, $k, 'tutar'), ['belge_odemesi', 'diger_odeme', 'toplam_odeme', 'kalan']))) . '"' . (fao_veresiye($s['d'], $s['iptal']) ? ' data-veresiye' : '') . ($s['iptal'] ? ' class="ft-al-iptal"' : ($duzenlenir && $s['tur'] !== fik('tur_ozel') ? ' data-dz="1"' : '')) . ' aria-selected="' . ($secili ? 'true' : 'false') . '">';
+        . ' data-aciklama="' . h($s['aciklama']) . '"' . $odeme . ($s['iptal'] ? ' class="ft-al-iptal"' : ($acilir ? ' data-dz="1"' : '')) . ' aria-selected="' . ($secili ? 'true' : 'false') . '">';
     foreach ($sira as $k) {
         $v = h(fal_hucre($s, $k, $kol[$k]['tip']));
         $ek = '';
@@ -454,6 +543,10 @@ function fal_satir_html(array $s, array $q, bool $secili, bool $duzenlenir, arra
         } elseif ($k === 'iade' && $v !== '') {
             $v = '<span class="ft-rozet ft-rozet--iade">' . $v . '</span>';
         } elseif ($k === 'cari_unvan') {
+            $ek = ' title="' . $v . '"';
+        } elseif ($k === 'fatura_durum' && $v !== '') {
+            $v = '<span class="ft-rozet ft-rozet--' . ['yok' => 'uyari', 'kismi' => 'kismi', 'tam' => 'tamam'][$s['akis']] . '">' . $v . '</span>';
+        } elseif ($k === 'sevk_adresi' || $k === 'aciklama') {
             $ek = ' title="' . $v . '"';
         } elseif ($k === 'odenecek' && $s['d']['odenecek'] === $s['d']['fatura_toplami']) {
             $ek = ' class="ft-al-ayni"';   // telefonda Ödenecek yalnız fatura toplamından farklıysa gösterilir
@@ -475,7 +568,7 @@ function fal_arac_html(array $F): string
     }
     return '<div class="ft-al-arac"><div class="pf-tb-grup" role="toolbar" aria-label="' . fik('tekil') . ' araçları">' . $disa
         . '<button type="button" class="pf-tb" data-al-bul title="Seçili sütunda arar (Boşluk tuşu)">⌕ Bul</button>'
-        . (fatura_can('create') ? '<a class="pf-tb pf-tb-ekle" href="' . h(faf_yeni_url(db(), $F['tur'])) . '" data-yeni-belge title="Yeni ' . h(mb_strtolower(fik('ad'), 'UTF-8')) . ' faturası (F2)">＋ F2 - Ekle</a>' : '') . '</div></div>';
+        . (fatura_can('create') ? '<a class="pf-tb pf-tb-ekle" href="' . h(faf_yeni_url(db(), $F['tur'])) . '" data-yeni-belge title="Yeni ' . h(fik('kisa')) . ' (F2)">＋ F2 - Ekle</a>' : '') . '</div></div>';
 }
 
 /** Bul penceresi: başlık = aranan sütun (değiştirilebilir). Uygulanınca sayfa ?k[sütun]=mod:metin ile yeniden gelir (assets/fatura-alis.js). */
@@ -506,6 +599,7 @@ function fal_cipler_html(array $F, array $cariler): string
     if ($F['ara'] !== '') $l[] = ['Her yerde: “' . $F['ara'] . '”', ['ara' => '']];
     if ($F['cari'] > 0) { $ad = '#' . $F['cari']; foreach ($cariler as $c) if ($c['id'] === $F['cari']) $ad = $c['kod'] . ' — ' . $c['unvan']; $l[] = ['Cari: ' . $ad, ['cari' => '']]; }
     if ($F['durum'] !== 'tumu') $l[] = [$F['durum'] === 'iptal' ? 'Yalnız iptaller' : 'Yalnız geçerliler', ['durum' => '']];
+    if (fik('sevk') && isset(FAL_SEVK_SUZGEC[$F['sd'] ?? ''])) $l[] = ['Fatura durumu: ' . FAL_SEVK_SUZGEC[$F['sd']], ['sd' => '']];
     foreach ($F['kol'] ?? [] as $k => $f) $l[] = [fal_kolonlar()[$k]['ad'] . ': ' . FAL_BUL_MOD[$f['mod']] . ($f['metin'] !== '' ? ' “' . $f['metin'] . '”' : ''), ['k' => fatura_filtre_sorgu(['kol' => array_diff_key($F['kol'], [$k => 1])] + $F)['k'] ?? '']];
     if (!$l) return '';
     $o = '';
@@ -516,7 +610,7 @@ function fal_cipler_html(array $F, array $cariler): string
 /** Buraya alınamayan faturalar (yalnız depo kısıtı olmayan kullanıcıya). */
 function fal_bekleyen_html(PDO $pdo): string
 {
-    if (!function_exists('sebo_sg_bekleyenler') || !fatura_sebo_depo_serbest()) return '';
+    if (fik('modul') === null || !function_exists('sebo_sg_bekleyenler') || !fatura_sebo_depo_serbest()) return '';
     try { $l = sebo_sg_bekleyenler($pdo, fik('modul')); } catch (Throwable $e) { error_log('[fatura_alis_liste] bekleyen: ' . $e->getMessage()); return ''; }
     if (!$l) return '';
     $o = '';
@@ -540,11 +634,12 @@ function fal_liste_html(PDO $pdo, array $F, array $cariler, array $acik = []): s
     $parcali = count($L['satirlar']) > 60 && $acik === [] && ($_GET['parca'] ?? '') !== 'liste';   // v756: ilk ekranda görünen satırlar hemen çizilir, kalanlar sayfa hazır olunca açılır (assets/fatura-alis.css .ft-al-ilk)
     $filtreli = fatura_filtre_sorgu($F) !== [];
     $bos = $tr !== '' ? '' : ($filtreli ? '<p class="ft-liste-bos" id="ftSonucYok">Eşleşen belge yok. <a href="' . fik('sayfa') . '">Filtreleri temizle</a></p>'
-        : '<div id="ftSonucYok">' . fatura_bos(fatura_sinif_metin(fik_sinif())['bos'], 'İlk belgeyi oluşturun; kayıtta cari dekontu ve (varsa) stok fişi otomatik yazılır.',
+        : '<div id="ftSonucYok">' . fatura_bos(fatura_sinif_metin(fik_sinif())['bos'], fik('sevk') ? 'İlk belgeyi oluşturun; mal depodan irsaliyede düşer, irsaliyeden kesilen fatura stoku bir daha düşmez.' : 'İlk belgeyi oluşturun; kayıtta cari dekontu ve (varsa) stok fişi otomatik yazılır.',
             fatura_can('create') ? '<a class="btn btn-primary" href="' . h(faf_yeni_url($pdo, '')) . '">' . h(fatura_sinif_metin(fik_sinif())['yeni']) . '</a>' : '') . '</div>');
     $pbs = '';
     foreach ($L['toplamlar'] as $pb => $yonler) foreach ([fik_sinif() => fik('ad'), 'iade' => 'İade'] as $y => $ad) if (isset($yonler[$y])) {
         $x = $yonler[$y];
+        if (fik('sevk') && $x['fatura'] === 0) continue;   // fiyatsız irsaliyeler: tutar toplamı yazılmaz
         $pbs .= '<span class="ft-pb"><b>' . $ad . ' ' . h((string)$pb) . '</b> ' . h(cari_tutar_bicim($x['fatura'], (string)$pb, false)) . ($x['odenecek'] !== $x['fatura'] ? ' · ödenecek ' . h(cari_tutar_bicim($x['odenecek'], (string)$pb, false)) : '') . ' <small>(' . $x['adet'] . ')</small></span>';
     }
     $sayfalar = '';
@@ -553,10 +648,10 @@ function fal_liste_html(PDO $pdo, array $F, array $cariler, array $acik = []): s
         $sayfalar = '<nav class="ft-al-sayfalar" aria-label="Sayfalar">' . $say($L['sayfa'] - 1, '&#8249; Önceki', $L['sayfa'] > 1) . '<span>' . $L['sayfa'] . ' / ' . $L['sayfa_say'] . '</span>' . $say($L['sayfa'] + 1, 'Sonraki &#8250;', $L['sayfa'] < $L['sayfa_say']) . '</nav>';
     }
     return '<div class="ft-al" id="ftListeKol">' . fal_arac_html($F) . fal_bekleyen_html($pdo)
-        . '<div class="table-wrap ft-al-kaydir" tabindex="0" role="region" aria-label="' . fik('baslik') . ' listesi"' . ($tr === '' ? ' hidden' : '') . '><style id="ftGizliStil" media="(min-width: 768px)">' . $gizliStil . '</style><table class="data-table tablo-kart ft-al-tablo' . ($parcali ? ' ft-al-ilk' : '') . '" id="ftAlListe" data-duzen="' . h((string)json_encode(['anahtar' => fik('tercih'), 'yerel' => fik('tercih_yerel'), 'sunucu' => $kayitli, 'tercih' => ['genislik' => (object)$duzen['genislik'], 'gizli' => $duzen['gizli']], 'gen' => fal_varsayilan_gen()], JSON_UNESCAPED_UNICODE)) . '"><caption class="ft-sr">' . fik('baslik') . '; tıklayınca hücre seçilir, çift tıklayınca fatura açılır, boşluk tuşu seçili sütunda arar, başlığa çift tıklayınca sütunlar seçilir</caption><thead><tr>' . $th . '</tr></thead>' . kt_genislik_betigi('ftAlListe', $duzen, fal_varsayilan_gen(), '(min-width: 768px)') . '<tbody>' . $tr . '</tbody></table></div>'
+        . '<div class="table-wrap ft-al-kaydir" tabindex="0" role="region" aria-label="' . fik('baslik') . ' listesi"' . ($tr === '' ? ' hidden' : '') . '><style id="ftGizliStil" media="(min-width: 768px)">' . $gizliStil . '</style><table class="data-table tablo-kart ft-al-tablo' . ($parcali ? ' ft-al-ilk' : '') . '" id="ftAlListe" data-duzen="' . h((string)json_encode(['anahtar' => fik('tercih'), 'yerel' => fik('tercih_yerel'), 'sunucu' => $kayitli, 'tercih' => ['genislik' => (object)$duzen['genislik'], 'gizli' => $duzen['gizli']], 'gen' => fal_varsayilan_gen()], JSON_UNESCAPED_UNICODE)) . '"><caption class="ft-sr">' . fik('baslik') . '; tıklayınca hücre seçilir, çift tıklayınca ' . fik_metin('fatura') . ' açılır, boşluk tuşu seçili sütunda arar, başlığa çift tıklayınca sütunlar seçilir</caption><thead><tr>' . $th . '</tr></thead>' . kt_genislik_betigi('ftAlListe', $duzen, fal_varsayilan_gen(), '(min-width: 768px)') . '<tbody>' . $tr . '</tbody></table></div>'
         . ($parcali ? '<script>window.addEventListener("load",function(){requestAnimationFrame(function(){setTimeout(function(){document.getElementById("ftAlListe").classList.remove("ft-al-ilk");},0);});});</script>' : '')
         . $bos
-        . '<div class="ft-al-serit" id="ftAlSerit" aria-live="polite"><span><b>Açıklama</b> <span data-al-aciklama>—</span></span>' . implode('', array_map(static fn(string $e): string => '<span><b>' . $e . '</b> <span data-al-odeme>—</span></span>', array_values(fik('odeme')))) . '<span class="ft-rozet ft-rozet--iptal" data-al-veresiye hidden>Veresiye</span></div>'
+        . '<div class="ft-al-serit" id="ftAlSerit" aria-live="polite"><span><b>Açıklama</b> <span data-al-aciklama>—</span></span>' . implode('', array_map(static fn(string $e): string => '<span><b>' . $e . '</b> <span data-al-odeme>—</span></span>', array_values(fik('odeme') ?? []))) . (fik('odeme') !== null ? '<span class="ft-rozet ft-rozet--iptal" data-al-veresiye hidden>Veresiye</span>' : '') . '</div>'
         . '<div class="ft-al-alt"><span id="ftSayi"><b>T.Kayıt:</b> ' . $L['toplam_satir'] . '</span>' . fal_cipler_html($F, $cariler) . '<span id="ftToplamPb">' . $pbs . '</span>' . $sayfalar . '</div>' . fal_bul_html($F) . '</div>';
 }
 
@@ -601,6 +696,7 @@ function fal_form_html(array $a, array $ek = []): string
 {
     $tik = static fn(string $et, bool|array|null $v, string $ek = ''): string => is_array($v) ? '<div class="ft-al-al ft-al-al--tik"><dt>' . $et . '</dt><dd>' . $v['html'] . '</dd></div>' : '<div class="ft-al-al ft-al-al--tik"><dt>' . $et . '</dt><dd><span class="ft-al-tik' . ($v === null ? ' ft-al-k--yok" title="Bu bilgi henüz okunmuyor' : '') . '"' . $ek . '>' . ($v ? '✓' : '') . '</span>'
         . '<span class="ft-sr">' . ($v === null ? 'henüz okunmuyor' : ($v ? 'Evet' : 'Hayır')) . '</span></dd></div>';
+    if (fik('sevk')) return fal_sevk_form_html($a, $ek);
     $sutun = static fn(string $ad, string $ic): string => '<section class="ft-al-sutun" aria-label="' . $ad . '"><dl>' . $ic . '</dl></section>';
     $sol = fal_alan('Kodu', [$a['kod'], [$a['cari_ref'], 'ft-al-k--sayi']]) . fal_alan('Cari Ünvanı', [[$a['unvan'], 'ft-al-k--yaz ft-al-k--kalin']]) . fal_alan('Şubesi', [$a['sube']]) . fal_alan('Vergi D. / No', [$a['vergi_d'], $a['vergi_no']])
         . fal_alan('Adres', [$a['adres1']]) . fal_alan('', [$a['adres2']], 'ft-al-al--devam') . fal_alan('İlçe / İl', [$a['ilce'], $a['il']]) . fal_alan('Açıklama', [[$a['aciklama'], 'ft-al-k--yaz']]);
@@ -612,6 +708,21 @@ function fal_form_html(array $a, array $ek = []): string
         . fal_alan('Döviz Kuru', [[$a['kur'], 'ft-al-k--yaz ft-al-k--sayi']]) . fal_alan('Bildirim', [$a['bildirim']]) . fal_alan('İşyeri ID / Sıfat', [$a['isyeri'], $a['sifat']]);
     foreach ([['e-Durum', $a['e_durum']], ...$ek] as [$et, $v]) if (is_array($v) || trim((string)$v) !== '') $sag .= fal_alan($et, [is_array($v) ? [$v, 'ft-al-k--yaz'] : $v]);
     return '<div class="ft-al-form">' . $sutun('Cari', $sol) . $sutun('Belge', $orta) . $sutun('Diğer', $sag) . '</div>';
+}
+
+/** Sevk irsaliyesinin başlık paneli: aynı kutular; belge tipi, vade, iade ve e-belge yerine sevk adresi, araç ve kilo alanları. */
+function fal_sevk_form_html(array $a, array $ek = []): string
+{
+    $sutun = static fn(string $ad, string $ic): string => '<section class="ft-al-sutun" aria-label="' . $ad . '"><dl>' . $ic . '</dl></section>';
+    $yaz = static fn(mixed $v, string $ek = ''): array => [$v, 'ft-al-k--yaz' . $ek];
+    $sol = fal_alan('Kodu', [$a['kod'], [$a['cari_ref'], 'ft-al-k--sayi']]) . fal_alan('Cari Ünvanı', [$yaz($a['unvan'], ' ft-al-k--kalin')]) . fal_alan('Şubesi', [$a['sube']]) . fal_alan('Vergi D. / No', [$a['vergi_d'], $a['vergi_no']])
+        . fal_alan('Adres', [$a['adres1']]) . fal_alan('İlçe / İl', [$a['ilce'], $a['il']]) . fal_alan('Açıklama', [$yaz($a['aciklama'])]);
+    $orta = fal_alan('Tarih', [$yaz($a['tarih'])]) . fal_alan('Belge No', [[$a['seri'], 'ft-al-k--dar'], $yaz($a['belge_no'], ' ft-al-k--sayi ft-al-k--kalin')]) . fal_alan('Depo', [$yaz($a['depo'])])
+        . fal_alan('Sevk Adresi', [$yaz($a['sevk_adresi'])]) . fal_alan('Plaka', [$yaz($a['plaka'])]) . fal_alan('Şoför', [$yaz($a['sofor'])]);
+    $sag = fal_alan('Brüt / Net Kg', [$yaz($a['brut_kg'], ' ft-al-k--sayi'), $yaz($a['net_kg'], ' ft-al-k--sayi')]) . fal_alan('Kap Adedi', [$yaz($a['kap_adedi'], ' ft-al-k--sayi')])
+        . fal_alan('Teslim Kodu', [$yaz($a['teslim'])]) . fal_alan('Gönderim Şekli', [$yaz($a['gonderim'])]) . fal_alan('Döviz Kuru', [$yaz($a['kur'], ' ft-al-k--sayi')]);
+    foreach ($ek as [$et, $v]) if (is_array($v) || trim((string)$v) !== '') $sag .= fal_alan($et, [is_array($v) ? $yaz($v) : $v]);
+    return '<div class="ft-al-form ft-al-form--sevk">' . $sutun('Cari', $sol) . $sutun('Belge', $orta) . $sutun('Diğer', $sag) . '</div>';
 }
 
 /** Satır tablosunun en az kaç satır çizdiği (kalanı boş çizgili satır; 768 altında çizilmez). */
@@ -627,7 +738,9 @@ function fal_satirlar_html(array $satirlar, bool $iptal): string
         $x = $kol + ['rusum_oran' => 'Rüsum %', 'uretici' => 'Üretici']; $kol = [];
         foreach (['urun', 'miktar', 'birim', 'fiyat', 'parca', 'isk1', 'kdv_oran', 'rusum_oran', 'brut', 'a_kunye', 's_kunye', 'kod', 'uretici', 'net', 'isk2', 'isk3', 'rusum', 'kdv', 'tevkifat', 'tutar'] as $k) $kol[$k] = $x[$k];
     }
-    $metin = ['urun', 'birim', 'kod', 'a_kunye', 's_kunye', 'uretici'];
+    if (fik('sevk')) $kol = ['urun' => 'Ürün', 'miktar' => 'Miktar', 'birim' => 'Birimi', 'lot' => 'Lot', 'brut_kg' => 'Brüt Kg', 'net_kg' => 'Net Kg', 'kap_adedi' => 'Kap', 'fiyat' => 'Fiyat', 'isk1' => 'İsk %', 'kdv_oran' => 'KDV %', 'net' => 'Net Tutar',
+        'faturalanan' => 'Faturalanan', 'kalan' => 'Kalan', 'kod' => 'Ürün Kodu', 'parca' => 'Parça', 'isk2' => 'İsk 2 %', 'isk3' => 'İsk 3 %', 'kdv' => 'KDV Tutarı', 'tutar' => 'Tutar (KDV hariç)'];
+    $metin = ['urun', 'birim', 'kod', 'a_kunye', 's_kunye', 'uretici', 'lot'];
     $th = ''; $tr = ''; $bos = '';
     foreach ($kol as $k => $ad) { $th .= '<th scope="col" class="ft-al-h-' . $k . (in_array($k, $metin, true) ? '' : ' ft-sayi') . '">' . h($ad) . '</th>'; $bos .= '<td class="ft-al-h-' . $k . '"></td>'; }
     foreach ($satirlar as $n => $s) {
@@ -636,14 +749,14 @@ function fal_satirlar_html(array $satirlar, bool $iptal): string
         $tr .= '>';
         foreach ($kol as $k => $ad) {
             $v = h((string)($s[$k] ?? ''));
-            if ($v === '' && ($k === 'parca' || $k === 'isk1')) $v = $k === 'parca' ? '0' : '0,00';   // karşı programda da sıfır yazar
+            if ($v === '' && !fik('sevk') && ($k === 'parca' || $k === 'isk1')) $v = $k === 'parca' ? '0' : '0,00';   // karşı programda da sıfır yazar
             if ($k === 'urun') $v .= ($s['ek'] ?? '') !== '' ? '<small class="ft-ipucu">' . h((string)$s['ek']) . '</small>' : '';
             $tr .= '<td class="ft-al-h-' . $k . (in_array($k, $metin, true) ? '' : ' ft-sayi') . '" data-label="' . h($ad) . '">' . $v . '</td>';
         }
         $tr .= '</tr>';
     }
-    $not = $satirlar ? '' : '<p class="ft-ipucu ft-al-satiryok">' . ($iptal ? 'İptal edilen faturanın satırları tutulmuyor.' : 'Satır yok.') . '</p>';
-    return $not . '<div class="table-wrap ft-al-satirlar"' . ($satirlar ? '' : ' hidden') . ' tabindex="0" role="region" aria-label="Fatura satırları"><table class="data-table tablo-kart ft-al-dtablo"><caption class="ft-sr">Fatura satırları</caption><thead><tr>' . $th . '</tr></thead><tbody>' . $tr
+    $not = $satirlar ? '' : '<p class="ft-ipucu ft-al-satiryok">' . ($iptal ? fik_metin('İptal edilen faturanın satırları tutulmuyor.') : 'Satır yok.') . '</p>';
+    return $not . '<div class="table-wrap ft-al-satirlar"' . ($satirlar ? '' : ' hidden') . ' tabindex="0" role="region" aria-label="' . fik_metin('Fatura satırları') . '"><table class="data-table tablo-kart ft-al-dtablo"><caption class="ft-sr">' . fik_metin('Fatura satırları') . '</caption><thead><tr>' . $th . '</tr></thead><tbody>' . $tr
         . str_repeat('<tr class="ft-al-bossatir" aria-hidden="true">' . $bos . '</tr>', max(0, FAL_BOS_SATIR - count($satirlar))) . '</tbody></table></div>';
 }
 
@@ -666,10 +779,11 @@ function fal_toplam_html(array $sol, array $gr, array $sag, string $pb, array $n
     $sifir = static fn(string $v): string => $v !== '' ? $v : '0,00';
     $kunye = static fn(string $t): ?array => is_array($ilk[$t . '_kunye'] ?? null) ? $ilk[$t . '_kunye'] : (isset($ilk[$t . '_kunye']) ? ['html' => '<span data-al-s-' . $t . '-kunye>' . h($ilk[$t . '_kunye']) . '</span>'] : null);
     $sekme = static fn(string $id, string $ad, bool $sec): string => '<input type="radio" class="ft-sr" name="ftAlSekme" id="ftAlS' . $id . '"' . ($sec ? ' checked' : '') . '><label for="ftAlS' . $id . '">' . $ad . '</label>';
-    $sekmeler = '<div class="ft-al-sekmeler">' . $sekme('Nakliye', 'Nakliye', true) . $sekme('Kunye', 'Künyeler', false) . $sekme('Not', 'Notlar', false)
+    $sevk = fik('sevk');
+    $sekmeler = '<div class="ft-al-sekmeler">' . $sekme('Nakliye', 'Nakliye', true) . ($sevk ? '' : $sekme('Kunye', 'Künyeler', false)) . $sekme('Not', 'Notlar', false)
         . '<div class="ft-al-sekme ft-al-sekme--nakliye"><dl><div class="ft-al-ikili">' . fal_alan('Navlun', [[$nak['navlun'] ?? null, 'ft-al-k--yaz ft-al-k--sayi']]) . fal_alan('Sigorta', [[$nak['sigorta'] ?? null, 'ft-al-k--yaz ft-al-k--sayi']]) . '</div>'
         . fal_alan('Çıkış Yeri', [$n('cikis')]) . fal_alan('Teslim Yeri', [$n('teslim_yeri')]) . '<div class="ft-al-ikili">' . fal_alan('Plaka', [$n('plaka')]) . fal_alan('Nak. Firması', [$n('nakliyeci')]) . '</div><div class="ft-al-ikili">' . fal_alan('Şoför', [$n('sofor')]) . fal_alan('Tel', [$n('tel')]) . '</div><div class="ft-al-ikili">' . fal_alan('Şoför TC', [null]) . fal_alan('Not', [$n('sofor_not')]) . '</div></dl></div>'
-        . '<div class="ft-al-sekme ft-al-sekme--kunye"><dl>' . fal_alan('Alış Künye', [[$kunye('a'), 'ft-al-k--yaz']]) . fal_alan('Satış Künye', [[$kunye('s'), 'ft-al-k--yaz']]) . '</dl></div>'
+        . ($sevk ? '' : '<div class="ft-al-sekme ft-al-sekme--kunye"><dl>' . fal_alan('Alış Künye', [[$kunye('a'), 'ft-al-k--yaz']]) . fal_alan('Satış Künye', [[$kunye('s'), 'ft-al-k--yaz']]) . '</dl></div>')
         . '<div class="ft-al-sekme ft-al-sekme--not"><dl>' . fal_alan('Notlar', [[$nak['notlar'] ?? null, 'ft-al-k--yaz ft-al-k--buyuk']]) . '</dl></div></div>';
     $grH = '';
     foreach ($gr as $oran => [$m, $k]) $grH .= '<div data-kdv-grup="' . h((string)$oran) . '"><dt>KDV %' . h((string)$oran) . '</dt><dd>' . h(fal_para($k, $pb)) . '</dd><dd class="ft-al-matrah">matrah ' . h(fal_para($m, $pb)) . '</dd></div>';
@@ -677,6 +791,10 @@ function fal_toplam_html(array $sol, array $gr, array $sag, string $pb, array $n
         . fal_blok_html('İskonto toplamları', [['İsk 1 Toplamı', $sifir($sol['isk1']), 't-isk1'], ['İsk 2 Toplamı', $sifir($sol['isk2']), 't-isk2'], ['İsk 3 Toplamı', $sifir($sol['isk3']), 't-isk3']])
         . fal_blok_html('Tevkifat', [['Tevkifat Kodu', $ilk['tev_kod'] ?? null, 's-tev-kod'], ['Tevkifat Toplamı', $sifir($sol['tevkifat']), 't-tevkifat']])
         . fal_blok_html('Seçili satır', [['K.O %', $ilk['kar_orani'] ?? null, 's-kar-orani'], ['İsk %', ($ilk['isk1'] ?? '') !== '' ? $ilk['isk1'] : '0', 's-isk1'], ['Rsm %', ($ilk['rusum_oran'] ?? '') !== '' ? $ilk['rusum_oran'] : '0', 's-rusum-oran'], ['KDV %', ($ilk['kdv_oran'] ?? '') !== '' ? $ilk['kdv_oran'] : '0', 's-kdv-oran'], ['Satır KDV', $sifir((string)($ilk['kdv'] ?? '')), 's-kdv']])
+        . ($grH !== '' ? '<dl class="ft-al-kdvler" aria-label="KDV dökümü">' . $grH . '</dl>' : '') . '</div>';
+    if ($sevk) $orta = '<div class="ft-al-bloklar">' . fal_blok_html('Parça ve miktar', [['Parça', $sol['parca'] !== '' ? $sol['parca'] : '0', 't-parca'], ['Miktar', $sol['miktar'], 't-miktar']])
+        . (isset($sol['faturalanan']) ? fal_blok_html('Faturalama', [['Faturalanan', $sol['faturalanan'] !== '' ? $sol['faturalanan'] : '0'], ['Kalan', $sol['kalan'] !== '' ? $sol['kalan'] : '0']]) : '')
+        . fal_blok_html('İskonto toplamları', [['İsk 1 Toplamı', $sifir($sol['isk1']), 't-isk1'], ['İsk 2 Toplamı', $sifir($sol['isk2']), 't-isk2'], ['İsk 3 Toplamı', $sifir($sol['isk3']), 't-isk3']])
         . ($grH !== '' ? '<dl class="ft-al-kdvler" aria-label="KDV dökümü">' . $grH . '</dl>' : '') . '</div>';
     $d = '';
     foreach ($sag as [$et, $k, $sinif, $gizle]) if (!$gizle || (int)$k !== 0) $d .= '<div' . ($sinif !== '' ? ' class="' . $sinif . '"' : '') . '><dt>' . h($et) . '</dt><dd' . ($k === null ? ' class="ft-al-k--yok" title="Bu bilgi henüz okunmuyor"' : '') . '>' . h(fal_para($k, $pb)) . '</dd></div>';
@@ -831,7 +949,9 @@ function fal_yazdir_ayna(PDO $pdo, int $ref, array $firma): ?string
 /** Bizim belgenin ikiz blokları (fatura_detay_html $ikiz). @return array{no:string,baslik:string,satirlar:string,toplam:string,alt:string} */
 function fal_ikiz(PDO $pdo, array $b, array $kaynakBilgi): array
 {
-    $h = fao_ekle($pdo, fak_basliklar($pdo, [(int)$b['id'] => $b]))[(int)$b['id']] ?? null;
+    $h = fak_basliklar($pdo, [(int)$b['id'] => $b]);
+    $h = (fik('odeme') !== null ? fao_ekle($pdo, $h) : $h)[(int)$b['id']] ?? null;
+    if (fik('sevk')) $b = fal_sevk_miktarlar($pdo, [(int)$b['id'] => $b])[(int)$b['id']];
     $ayna = !empty($h['_kayit']) ? ['satirlar' => $h['_satirlar']] : ($h !== null ? sebo_alis_detay($pdo, (int)$h['sebo_ref'], fik('tur')) : null);
     $kart = $h !== null ? sebo_palet_kart_cozum($pdo, array_merge([$h], $ayna['satirlar'] ?? []), sebo_alis_kart_alanlari()) : [];
     $s = fal_satir_yerel($b, $h, $kart, fal_kullanicilar($pdo, [$b['created_by'] ?? 0, $b['iptal_by'] ?? 0]));
@@ -852,12 +972,14 @@ function fal_ikiz(PDO $pdo, array $b, array $kaynakBilgi): array
         $kb = $x['kaynak_satir_id'] !== null ? ($kaynakBilgi[(int)$x['kaynak_satir_id']] ?? null) : null;
         $sat[] = ['urun' => (string)$x['urun_adi'], 'kod' => (string)($x['kart_kod'] ?? ''),
             'uretici' => $m = $ad('cari', $r['mustahsil_ref'] ?? 0),
-            'ek' => fal_birles([$x['kart_id'] === null ? 'Kartsız' : '', $kb !== null ? 'Kaynak ' . $kb['belge_no'] . ' · ' . $kb['sira'] : '', $m !== '' && !fik('uretici') ? 'Üretici: ' . $m : '', !empty($x['lot']) ? 'Lot ' . $x['lot'] : '',
+            'ek' => fal_birles([$x['kart_id'] === null ? 'Kartsız' : '', $kb !== null ? 'Kaynak ' . $kb['belge_no'] . ' · ' . $kb['sira'] : '', $m !== '' && !fik('uretici') ? 'Üretici: ' . $m : '', !empty($x['lot']) && !fik('sevk') ? 'Lot ' . $x['lot'] : '',
                 ($m = $ad('ambalaj', $r['kap_ref'] ?? 0)) !== '' ? 'Kap: ' . $m : '', trim((string)($r['marka'] ?? '')) !== '' ? 'Marka: ' . $r['marka'] : '', trim((string)($r['parti_no'] ?? '')) !== '' ? 'Parti ' . $r['parti_no'] : '',
                 !empty($x['gtip']) ? 'GTİP ' . $x['gtip'] : '', $x['aciklama'] ?? '', (int)$x['iade_milli'] > 0 ? 'İade edilen ' . fal_miktar($x['iade_milli'] / 1000, $birim) . ' ' . $birim : '']),
             'miktar' => fal_miktar($x['milli'] / 1000, $birim), 'birim' => $birim, 'fiyat' => $x['f4'] !== null ? stok_fiyat_bicim((int)$x['f4']) : '', 'parca' => (float)($r['adet'] ?? 0) != 0.0 ? fal_miktar((float)$r['adet'], '') : '',
             'isk1' => $x['iskonto_bp'] > 0 ? fatura_bp_bicim($x['iskonto_bp']) : '', 'kdv_oran' => $x['kdv_orani'] !== null ? (string)$x['kdv_orani'] : '', 'kdv' => fal_para($x['kdv_tutar_kurus'], $pb),
             'brut' => fal_para(!empty($h['_kayit']) && isset($r['burut_tutar']) ? fal_kurus($r['burut_tutar']) : $x['brut_tutar_kurus'], $pb), 'net' => $x['tutar_kurus'] === null ? '' : fal_para($x['tutar_kurus'] + (int)$x['kdv_tutar_kurus'], $pb), 'tutar' => fal_para($x['tutar_kurus'], $pb)]
+            + (fik('sevk') ? ['lot' => (string)($x['lot'] ?? ''), 'brut_kg' => (float)($x['brut_kg'] ?? 0) > 0 ? fal_miktar((float)$x['brut_kg'], 'KG') : '', 'net_kg' => (float)($x['net_kg'] ?? 0) > 0 ? fal_miktar((float)$x['net_kg'], 'KG') : '',
+                'kap_adedi' => (int)($x['kap_adedi'] ?? 0) > 0 ? (string)(int)$x['kap_adedi'] : '', 'faturalanan' => fal_miktar(($x['milli'] - $x['kalan_milli']) / 1000, $birim), 'kalan' => fal_miktar($x['kalan_milli'] / 1000, $birim)] : [])
             + (!empty($h['_kayit']) && $r ? fak_satir_ek($r) : []) + ($h === null ? ['kar_orani' => '', 'a_kunye' => '', 's_kunye' => '', 'tev_kod' => ''] : fal_satir_ek($r));
     }
     $t = fatura_belge_toplam($b); $gr = [];
@@ -871,15 +993,18 @@ function fal_ikiz(PDO $pdo, array $b, array $kaynakBilgi): array
         'adres1' => (string)($b['cari_adres'] ?? ''), 'adres2' => '', 'il' => (string)($b['cari_il'] ?? ''), 'aciklama' => $s['aciklama'], 'belge_tipi' => $d['fatura_tipi'], 'profil' => $d['e_profil'], 'tip_kodu' => $d['e_belgetipi'],
         'tarih' => fal_gun($d['tarih']), 'vade' => fal_gun($d['vade']), 'belge_no' => $d['belge_no'], 'irsaliye' => (string)($h['irsaliye_no'] ?? ''), 'irsaliye_t' => fal_gun($h['irsaliye_tarihi'] ?? ''), 'depo' => (string)$b['depo'], 'plaka' => $kendi('plaka', 'plaka'), 'ihracat' => $E['ihracat'], 'bildirim' => $E['bildirim'], 'isyeri' => $E['isyeri'], 'sifat' => $E['sifat'],
         'iade' => $d['iade'] !== '', 'iade_no' => (string)($h['iade_belge_no'] ?? ''), 'iade_t' => fal_gun($h['iade_belge_tarihi'] ?? ''), 'teslim' => $teslim !== '' ? $teslim : $E['teslim'], 'gonderim' => $E['gonderim'], 'kur' => $kur !== '' ? str_replace('.', ',', $kur) : '0,0000', 'e_durum' => $d['e_durum']];
-    $ek = [['Fatura No', $no !== $d['belge_no'] ? $no : ''], ['Kayıt No', $d['belge_no'] !== (string)$b['belge_no'] ? (string)$b['belge_no'] : ''], ['Para Birimi', $pb === 'TRY' ? '' : $pb], ['Ödeme Şekli', (string)($b['odeme_sekli'] ?? '')],
+    if (fik('sevk')) $form = ['sevk_adresi' => $d['sevk_adresi'], 'sofor' => $kendi('sofor_adi', 'sofor'), 'brut_kg' => $d['brut_kg'], 'net_kg' => $d['net_kg'], 'kap_adedi' => $d['kap_adedi']] + $form;
+    $ek = [[fik_metin('Fatura No'), $no !== $d['belge_no'] ? $no : ''], ['Kayıt No', $d['belge_no'] !== (string)$b['belge_no'] ? (string)$b['belge_no'] : ''], ['Para Birimi', $pb === 'TRY' ? '' : $pb], ['Ödeme Şekli', (string)($b['odeme_sekli'] ?? '')],
         ['Plasiyer', $d['plasiyer']], ['KDV İstisnası', !empty($b['istisna_kod']) ? fal_birles([$b['istisna_kod'], $b['istisna_ad'] ?? ''], ' — ') : '']];
+    if (fik('sevk')) array_unshift($ek, ['Fatura Durumu', $d['fatura_durum']], ['Kaynak Sipariş', implode(', ', array_unique(array_filter(array_map(static fn(array $x): string => (string)($kaynakBilgi[(int)($x['kaynak_satir_id'] ?? 0)]['belge_no'] ?? ''), $b['satirlar']))))]);
     $nak = ['teslim_yeri' => $kendi('teslim_yeri', 'teslim_yeri'), 'plaka' => $kendi('plaka', 'plaka'), 'sofor' => $kendi('sofor_adi', 'sofor')] + $E;
     $kisk = [$t['isk'], 0, 0];
     if (!empty($h['_kayit']) && $esit) foreach ([0, 1, 2] as $i) $kisk[$i] = array_sum(array_map(static fn(array $r): int => (int)fal_kurus($r['indirim_tutari' . ($i + 1)] ?? 0), $as));
-    $toplam = fal_toplam_html(['parca' => $parca != 0.0 ? fal_miktar($parca, '') : '', 'miktar' => fal_miktar_toplam($mik), 'isk1' => fal_para($kisk[0], $pb), 'isk2' => $kisk[1] ? fal_para($kisk[1], $pb) : '', 'isk3' => $kisk[2] ? fal_para($kisk[2], $pb) : '', 'tevkifat' => fal_para($t['tevkifat'], $pb)], $gr,
+    $toplam = fal_toplam_html(['parca' => $parca != 0.0 ? fal_miktar($parca, '') : '', 'miktar' => fal_miktar_toplam($mik), 'isk1' => fal_para($kisk[0], $pb), 'isk2' => $kisk[1] ? fal_para($kisk[1], $pb) : '', 'isk3' => $kisk[2] ? fal_para($kisk[2], $pb) : '', 'tevkifat' => fal_para($t['tevkifat'], $pb)] + (fik('sevk') ? ['faturalanan' => $d['faturalanan'], 'kalan' => $d['kalan_miktar']] : []), $gr,
+        fik('sevk') ? [['Brüt Toplam', !empty($h['_kayit']) ? (int)$d['brut'] : $t['brut'], '', false], ['İskonto', !empty($h['_kayit']) ? (int)$d['indirim'] : $t['isk'], '', false], ['Matrah', $t['net'], '', false], ['KDV', $t['kdv'], '', false], ['İrsaliye Toplamı', $t['genel'], 'ft-al-t-fatura', false]] :
         [['Brüt Toplam', !empty($h['_kayit']) ? (int)$d['brut'] : $t['brut'], '', false], ['İskonto', !empty($h['_kayit']) ? (int)$d['indirim'] : $t['isk'], '', false], ['Rüsum', (int)$d['rusum'], '', false], ['Matrah', $t['net'], '', false], ['KDV', $t['kdv'], '', false], ['Fatura Toplamı', $t['genel'], 'ft-al-t-fatura', false],
          [(string)($et['tevkifat_etiket'] ?? 'Tevkifat'), $t['tevkifat'], '', true], [(string)($et['stopaj_etiket'] ?? 'GV stopajı'), $t['stopaj'], '', true], [(string)($et['bagkur_etiket'] ?? 'Bağ-Kur'), $t['bagkur'], '', true],
-         ['Ödenecek Toplam', $t['cari'], 'ft-al-t-ode', false], ...fao_kutular($d)], $pb, $nak, $sat[0] ?? []);
+         ['Ödenecek Toplam', $t['cari'], 'ft-al-t-ode', false], ...(fik('odeme') !== null ? fao_kutular($d) : [])], $pb, $nak, $sat[0] ?? []);
     if ($pb !== 'TRY' && $kur !== '') $toplam .= '<p class="ft-ipucu">TL karşılığı: ' . h(cari_tutar_bicim((int)round($t['genel'] * (float)$kur), 'TRY')) . '</p>';
     $iptal = $b['durum'] === 'iptal'; $k1 = ['id' => (int)$b['id']];
     $dz = !$iptal && faf_duzenlenir($pdo) && fak_belge_engel($pdo, $b) === null ? faf_ekle_dugmesi($k1, $sq = fatura_filtre_sorgu(fatura_filtre(fik_sinif()))) . '<a class="btn btn-primary" href="' . h(faf_url($k1, $sq)) . '" data-dz-ac>Düzelt</a>' : '';
@@ -938,9 +1063,9 @@ function fal_liste_yazdir_html(array $L, string $suzgec): string
         foreach ($kol as $k => $x) $tr .= '<td' . (in_array($x['tip'], ['tutar', 'sayi'], true) ? ' class="ft-sayi"' : '') . '>' . h(fal_hucre($s, $k, $x['tip'])) . ($k === 'belge_no' && $s['iptal'] ? ' (İPTAL)' : '') . '</td>';
         $tr .= '</tr>';
     }
-    foreach (fal_toplam_satirlari($L['toplamlar']) as [$ad, $pb, $n, $m, $kdv, $fat, $ode]) $tp .= '<p><b>' . h($ad . ' ' . $pb) . '</b> (' . $n . ' belge): matrah ' . h(fal_para($m, $pb)) . ' · KDV ' . h(fal_para($kdv, $pb)) . ' · fatura toplamı ' . h(fal_para($fat, $pb)) . ' · ödenecek ' . h(fal_para($ode, $pb)) . '</p>';
+    foreach (fal_toplam_satirlari($L['toplamlar']) as [$ad, $pb, $n, $m, $kdv, $fat, $ode]) $tp .= '<p><b>' . h($ad . ' ' . $pb) . '</b> (' . $n . ' belge): matrah ' . h(fal_para($m, $pb)) . ' · KDV ' . h(fal_para($kdv, $pb)) . ' · ' . fik_metin('fatura toplamı') . ' ' . h(fal_para($fat, $pb)) . (fik('sevk') ? '' : ' · ödenecek ' . h(fal_para($ode, $pb))) . '</p>';
     return '<div class="fatura-yz ft-al-yz"><header><b>' . fik('baslik') . '</b> <span>' . h($suzgec) . '</span> <span>T.Kayıt: ' . $L['toplam_satir'] . '</span></header>'
-        . '<table class="fatura-yz-satir"><thead><tr>' . $th . '</tr></thead><tbody>' . $tr . '</tbody></table>' . $tp . '<footer class="fatura-yz-alt">İptal edilen faturalar toplamlara dahil değildir; para birimleri birbirine eklenmez.</footer></div>';
+        . '<table class="fatura-yz-satir"><thead><tr>' . $th . '</tr></thead><tbody>' . $tr . '</tbody></table>' . $tp . '<footer class="fatura-yz-alt">' . fik_metin('İptal edilen faturalar') . ' toplamlara dahil değildir; para birimleri birbirine eklenmez.</footer></div>';
 }
 
 /** Süzgecin okunur özeti (çıktı başlığı). */
@@ -949,5 +1074,5 @@ function fal_suzgec_metni(array $F): string
     [$b, $t] = $F['belge'] !== '' ? ['', ''] : fatura_donem_araligi(fatura_liste_suzgec($F));
     return fal_birles([$b !== '' || $t !== '' ? ($b !== '' ? fal_gun($b) : 'başlangıç') . ' – ' . ($t !== '' ? fal_gun($t) : 'bugün') : 'Tüm tarihler', $F['belge'] !== '' ? 'Belge No ' . $F['belge'] : '',
         $F['tur'] !== '' ? fatura_tur_kisa($F['tur']) : '', $F['ara'] !== '' ? 'Bul: ' . $F['ara'] : '',
-        ...array_map(static fn(string $k, array $f): string => fal_kolonlar()[$k]['ad'] . ' ' . FAL_BUL_MOD[$f['mod']] . ($f['metin'] !== '' ? ': ' . $f['metin'] : ''), array_keys($F['kol'] ?? []), array_values($F['kol'] ?? [])), ['gecerli' => 'Geçerli', 'iptal' => 'İptal'][$F['durum']] ?? '']);
+        ...array_map(static fn(string $k, array $f): string => fal_kolonlar()[$k]['ad'] . ' ' . FAL_BUL_MOD[$f['mod']] . ($f['metin'] !== '' ? ': ' . $f['metin'] : ''), array_keys($F['kol'] ?? []), array_values($F['kol'] ?? [])), ['gecerli' => 'Geçerli', 'iptal' => 'İptal'][$F['durum']] ?? '', fik('sevk') ? FAL_SEVK_SUZGEC[$F['sd'] ?? ''] ?? '' : '']);
 }

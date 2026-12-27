@@ -19,6 +19,7 @@ require_once __DIR__ . '/sebo_alis_core.php';
 /** SEBO alış faturaları bu kullanıcıya Alış Faturaları içinde gösterilir mi? (izin + ayna kurulu) */
 function fsa_kullanilir(PDO $pdo): bool
 {
+    if (fik('ayna') === null) return false;   // sevk irsaliyesinin aynası yok
     if (!sebo_alis_can(fik('tur')) || !fatura_sebo_depo_serbest()) return false;
     return sebo_kopru_hazir($pdo) && sebo_alis_tur_hazir($pdo, fik('tur'));
 }

@@ -82,6 +82,15 @@ Kullanıcı kararları: ikiz uygulama (2026-12-21); "Ref" yazılır, ekranda SEB
 - **Bilerek kapalı:** belge ödemesi (kasa hareketi doğurur) ve şoförün TC'si (hiç okunmaz).
 - **Tevkifat:** satırın KDV'si × oran; Fatura Toplamı değişmez, Ödenecek Toplam düşer.
 
+### Sevk İrsaliyeleri aynı düzende (v757; kullanıcı 2026-12-27 "Fatura düzeninde kur")
+
+- **Ekran:** `sevk_irsaliyeleri.php` aynı liste ve pencereyi kullanır (`fik_sinif('irsaliye')`): sütun ayarı, hızlı açılış, taşınabilir pencere, ürün satırına giden Ekle, pencerede düzeltme.
+- **Kaynak:** yalnız bizim belgelerimiz. SEBO'nun taranan kopyalarında irsaliye kaydı yoktur, ajan irsaliye okumaz; ayna tablosu eklenmedi.
+- **Tablo:** `fatura_irsaliye_kayitlari` (migrate.php › SEBO Köprüsü kartı; diğer ikisiyle aynı yapı, ayrı GO). Yokken yeni irsaliye eski formla açılır, pencerede düzeltme ve silme kapalıdır.
+- **Bağlar aynı kalır:** irsaliye stoğu bir kez düşer, cariye yazmaz; siparişten gelen satır siparişin kalanından düşer; "Faturaya dönüştür" stoğu yeniden düşmez. Faturaya dönüşmüş irsaliye düzeltilemez ve silinemez.
+- **Düzeltme** = eski sürüm iptal + aynı numarayla yeni belge (satırlar yalnız eklenir).
+- Test: `scripts/sevk_irsaliye_kayit_smoke.php`, `scripts/sevk_irsaliye_smoke.js`.
+
 ### Ödemeler ve Kalan (v753, ajan 1.32.0; kullanıcı 2026-12-27 "GO veriyorum")
 
 - **SEBO'nun hesabı:** Toplam Ödeme = Belge Ödemesi + Diğer Ödemeler; Kalan = Ödenecek Toplam − Toplam Ödeme (iptalde 0). Hiç ödeme yoksa ve kalan varsa "Veresiye".
