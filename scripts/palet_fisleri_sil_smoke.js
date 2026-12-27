@@ -258,15 +258,15 @@ async function cokSayfa(browser, srv) {
   await p.keyboard.press('Space');
   await p.waitForSelector('#pfBulDialog[open]');
   await bekle(60);
-  await p.selectOption('#pfBulMod', 'basla'); await p.fill('#pfBulMetin', 't-5'); await p.focus('#pfBulMetin'); await p.keyboard.press('Enter');
+  await p.selectOption('#pfBulMod', 'basla'); await p.fill('#pfBulMetin', 't-5'); /* kutu yazılanı büyük harfe çevirir */ await p.focus('#pfBulMetin'); await p.keyboard.press('Enter');
   await kisaBekle(p, () => location.search.includes('k%5B') && document.querySelectorAll('#pfBody tr').length === 11);
   await hazir(p);
   d = await durum(p);
-  ok('Bul ikinci sayfadaki fişleri de bulur; aynı sütun seçili, gösterge durur', d.satir.length === 11 && d.sayac === '11' && d.kol === 'parti_no' && d.cip.length === 1 && /t-5/.test(d.cip[0]), J(d));
+  ok('Bul ikinci sayfadaki fişleri de bulur; aynı sütun seçili, gösterge durur', d.satir.length === 11 && d.sayac === '11' && d.kol === 'parti_no' && d.cip.length === 1 && /T-5/.test(d.cip[0]), J(d));
   await shot(p, 'bul_1440');
   await p.keyboard.press('Space');
   await p.waitForSelector('#pfBulDialog[open]');
-  ok('Bul yeniden açılınca süzgeç yazılı gelir', await p.evaluate(() => document.getElementById('pfBulMod').value === 'basla' && document.getElementById('pfBulMetin').value === 't-5'));
+  ok('Bul yeniden açılınca süzgeç yazılı gelir', await p.evaluate(() => document.getElementById('pfBulMod').value === 'basla' && document.getElementById('pfBulMetin').value === 'T-5'));
   await p.click('#pfBulIptal');
 
   await yenile(p);
