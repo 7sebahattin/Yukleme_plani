@@ -3,6 +3,7 @@
    Palet fişi gibi (kullanıcı 27.12.2026): tek tık hücreyi seçer, çift tık / Enter / F4 faturayı açar; oklar hücre gezdirir, Boşluk (ya da Bul) seçili sütunda arama penceresini açar, F2 yeni fatura.
    Telefonda (768 altı) dokununca fatura açılır. Pencere ?parca=detay ile dolar; adres çubuğu ?id= / ?sebo= olur, Geri tuşu pencereyi kapatır.
    Script çalışmazsa satırdaki Belge No bağı aynı pencereyi sunucuda açık çizer, kapatma düğmesi de gerçek bağdır.
+   v755: pencere masaüstünde listeyi kilitlemez (taşıma / boyut: assets/fatura-liste-duzen.js); süzgeç, sayfa ve kayıt sonrası liste ?parca=liste ile yerinde yenilenir, sayfa baştan yüklenmez.
    v752: düzeltilebilir satır masaüstünde doğrudan düzenlenebilir açılır (?duzenle=1; assets/fatura-alis-duzenle.js).
    Hiçbir yazma yapmaz; içerik yalnız kendi sayfamızın kısmi yanıtından gelir (DOMParser ile çözülür).
    ========================================================= */
@@ -10,12 +11,15 @@
     'use strict';
     var KOK = document.getElementById('fatura'), P = document.getElementById('ftAlPencere'), T = document.getElementById('ftAlListe');
     if (!KOK || !P || !T) return;
-    var govde = P.querySelector('[data-al-govde]'), kutu = P.querySelector('.ft-al-pencere'), listeUrl = P.querySelector('.pm-close').getAttribute('href');
+    var govde = P.querySelector('[data-al-govde]'), kutu = P.querySelector('.ft-al-pencere'), carpi = P.querySelector('.pm-close'), listeUrl = carpi.getAttribute('href'), Y = window.ftDuzen || null;
     var acan = null, istek = 0, kaydir = T.closest('.ft-al-kaydir'), genis = matchMedia('(min-width: 768px)'), KOL = 'cari_unvan', REF = (document.getElementById('fatura') || T).getAttribute('data-ref-ad') || 'sebo', ANAHTAR = 'ftAlKol', atla = false;
 
     function satirlar() { return Array.prototype.slice.call(T.querySelectorAll('tbody tr[data-al-satir]')); }
     function secili() { return T.querySelector('tr[aria-selected="true"]'); }
     function acikMi() { return !P.hidden; }
+    function kucukMu() { return P.hasAttribute('data-kucuk'); }                 // altta bekleyen (küçültülmüş) pencere
+    /* Tuşlar pencereye mi ait? Masaüstünde pencere açıkken liste de kullanılır: odak listedeyse listenindir. */
+    function penceredeMi() { return acikMi() && !(genis.matches && kaydir && kaydir.contains(document.activeElement)); }
     function baskaModal() { return !!document.querySelector('.pm-overlay:not([hidden]):not(#ftAlPencere)'); }
 
     /* ── Seçili satır + alt şerit ── */
@@ -26,7 +30,7 @@
         if (v) v.hidden = !(tr && tr.hasAttribute('data-veresiye'));
     }
     function hucre() { return T.querySelector('td.ft-al-hucre'); }
-    function hucreler(tr) { return Array.prototype.slice.call(tr.cells); }
+    function hucreler(tr) { return Array.prototype.filter.call(tr.cells, function (c) { return !Y || !Y.gizliMi(c.getAttribute('data-col')); }); }
     /* Satırı ve hücresini seçer. kol: sütun adı (boşsa en son seçili sütun). */
     function sec(tr, kaydirsin, kol) {
         satirlar().forEach(function (x) { x.setAttribute('aria-selected', x === tr ? 'true' : 'false'); });
@@ -35,6 +39,7 @@
         if (!tr) return;
         if (kol) { KOL = kol; try { sessionStorage.setItem(ANAHTAR, kol); } catch (x) { /* özel pencere */ } }
         var td = tr.querySelector('td[data-col="' + KOL + '"]') || tr.cells[0];
+        if (Y && Y.gizliMi(td.getAttribute('data-col'))) td = hucreler(tr)[0] || td;   // seçili sütun gizlenmiş
         td.classList.add('ft-al-hucre');
         if (kaydirsin) { try { td.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (x) { /* eski tarayıcı */ } }
     }
@@ -66,7 +71,7 @@
         bulMetinDurumu();
     }
     function bulAc() {
-        if (!B || B.open || acikMi()) return;
+        if (!B || B.open || (acikMi() && !genis.matches)) return;
         var h = hucre();
         bKol.value = h ? h.getAttribute('data-col') : KOL;
         if (!bKol.value) bKol.value = 'cari_unvan';
@@ -90,7 +95,7 @@
         else if (mod === 'bos' || mod === 'dolu' || metin !== '') q.k[k] = mod + ':' + metin;
         else { delete q.k[k]; if (k === 'tarih') { q.bas = ''; q.bit = ''; q.donem = ''; } }
         if (k !== '*') { try { sessionStorage.setItem(ANAHTAR, k); } catch (x) { /* özel pencere */ } }
-        B.close(); location.assign(adresKur(q));
+        B.close(); listeAc(adresKur(q));
     }
     if (B) {
         bKol.addEventListener('change', function () { bulKolDurumu(); if (!bMetin.disabled) bMetin.focus(); });
@@ -102,12 +107,56 @@
         B.addEventListener('click', function (e) { if (e.target === B) B.close(); });
     }
 
+    /* ── Listeyi yerinde yeniler (süzgeç, sayfa, kayıt sonrası). Olmazsa sayfa normal açılır. ── */
+    var listeNo = 0;
+    function degisen(kapsam, yeni, s) {
+        var e = kapsam.querySelector(s), y = yeni.querySelector(s);
+        if (e && y) e.replaceWith(document.importNode(y, true)); else if (e) e.remove(); else if (y && s === '#ftSonucYok') kaydir.after(document.importNode(y, true));
+    }
+    function listeYukle(url, secenek) {
+        var no = ++listeNo, L = document.getElementById('ftListeKol'), o = secenek || {}, eski = secili(), anahtar = o.anahtar || (eski ? (eski.getAttribute('data-id') ? 'id:' + eski.getAttribute('data-id') : 'sebo:' + eski.getAttribute('data-sebo-ref')) : '');
+        L.setAttribute('aria-busy', 'true');
+        return fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 'parca=liste', { headers: { 'X-Requested-With': 'fetch', 'Accept': 'text/html' }, credentials: 'same-origin' })
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+            .then(function (h) {
+                if (no !== listeNo) return;
+                var d = new DOMParser().parseFromString(h, 'text/html'), y = d.getElementById('ftListeKol'), g = y && y.querySelector('#ftAlListe tbody');
+                if (!g) throw new Error('liste yok');
+                g = document.importNode(g, true); if (Y) Y.sirala(g);
+                T.tBodies[0].replaceWith(g);
+                kaydir.hidden = y.querySelector('.ft-al-kaydir').hidden; if (!o.yerinde) kaydir.scrollTop = 0;
+                ['.ft-al-arac', '#ftSonucYok', '.ft-al-alt'].forEach(function (s) { degisen(L, y, s); });
+                Array.prototype.forEach.call(y.querySelectorAll('#ftAlListe thead th'), function (th) {
+                    var e = T.querySelector('thead th[data-col="' + th.getAttribute('data-col') + '"]'); if (!e) return;
+                    if (th.hasAttribute('data-suzulu')) { e.setAttribute('data-suzulu', ''); e.title = th.title; } else { e.removeAttribute('data-suzulu'); e.removeAttribute('title'); }
+                });
+                try { sorgu = JSON.parse(y.querySelector('#ftAlBul').getAttribute('data-sorgu')) || {}; } catch (x) { sorgu = {}; }
+                listeUrl = url; window.ftAl.listeUrl = url; carpi.setAttribute('href', url);
+                L.removeAttribute('aria-busy');
+                var p = anahtar.split(':'), tr = p[1] ? T.querySelector('tr[data-al-satir][' + (p[0] === 'sebo' ? 'data-sebo-ref' : 'data-id') + '="' + parseInt(p[1], 10) + '"]') : null;
+                if (genis.matches) sec(tr || satirlar()[0] || null, !!tr);
+            })
+            .catch(function () { if (no === listeNo) location.assign(url); });
+    }
+    /* Kullanıcı süzgeci / sayfayı değiştirdi: adres de değişir, Geri tuşu önceki listeyi getirir. */
+    function listeAc(url) {
+        if (acikMi() || kucukMu()) { if (!birak()) return; P.removeAttribute('data-kucuk'); gizle(); history.replaceState(null, '', url); } else history.pushState(null, '', url);
+        listeYukle(url).then(function () { if (genis.matches) odakla(); });
+    }
+    document.getElementById('ftListeKol').addEventListener('click', function (e) {
+        var a = e.target.closest ? e.target.closest('#ftAlSuzgecler a, .ft-al-sayfalar a, #ftSonucYok > a') : null;
+        if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault(); listeAc(a.getAttribute('href'));
+    });
+
     /* ── Pencere ── */
     function goster() {
-        P.hidden = false; document.body.classList.add('ft-al-kilit'); KOK.setAttribute('data-sayfa', 'detay');
+        P.hidden = false; if (!genis.matches) document.body.classList.add('ft-al-kilit'); KOK.setAttribute('data-sayfa', 'detay');
+        if (Y) Y.yerlestir();
     }
     function gizle() {
         istek++; govde.textContent = '';
+        if (Y) Y.dokKapat();
         P.hidden = true; document.body.classList.remove('ft-al-kilit'); KOK.setAttribute('data-sayfa', 'liste');
         var a = acan; acan = null;
         if (genis.matches) odakla(); else if (a && document.contains(a)) a.focus({ preventScroll: true });
@@ -129,17 +178,19 @@
             .catch(function () { if (no === istek) location.assign(url); });
     }
     function ac(tr) {
+        if ((acikMi() || kucukMu()) && !birak()) return;
         sec(tr, true);
         acan = tr.querySelector('a[href]');
         var u = tr.getAttribute('data-url');
-        yukle(tr.hasAttribute('data-dz') && genis.matches ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'duzenle=1' : u, true);   // v752: masaüstünde çift tık doğrudan düzenlenebilir açar
+        if (tr.hasAttribute('data-dz') && genis.matches) u += (u.indexOf('?') < 0 ? '?' : '&') + 'duzenle=1';
+        gec(u);   // v752: masaüstünde çift tık doğrudan düzenlenebilir açar
     }
     /* v752: düzenleme penceresinde kaydedilmemiş değişiklik varsa sorar (assets/fatura-alis-duzenle.js). */
     function birak() { return !window.ftAl.birakilsinMi || window.ftAl.birakilsinMi(); }
-    /* Açık pencerede başka görünüme geçer (Düzelt / F2); geri tuşu listeye döner. */
-    function degistir(url) {
-        if (!birak()) return;
-        if (!acikMi()) { yukle(url, true); return; }
+    /* Açık pencerede başka görünüme geçer (Düzelt / F2 / başka satır); geri tuşu listeye döner. */
+    function degistir(url) { if (birak()) gec(url); }
+    function gec(url) {
+        if (!acikMi() && !kucukMu()) { yukle(url, true); return; }
         govde.textContent = '';
         if (history.state && history.state.ftAl) { history.replaceState({ ftAl: 1 }, '', url); yukle(url, false); } else yukle(url, true);
     }
@@ -161,9 +212,9 @@
     });
     T.addEventListener('dblclick', function (e) {
         var tr = e.target.closest ? e.target.closest('tr[data-al-satir]') : null;
-        if (tr && genis.matches && !acikMi()) { e.preventDefault(); ac(tr); }
+        if (tr && genis.matches) { e.preventDefault(); ac(tr); }
     });
-    Array.prototype.forEach.call(document.querySelectorAll('[data-al-bul]'), function (d) { d.addEventListener('click', bulAc); });
+    document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-al-bul]')) bulAc(); });
     /* Pencerede kalem satırı seçimi: oranlar ortadaki "seçili satır" kutularına yazılır. */
     function kalemSec(tr) {
         Array.prototype.forEach.call(govde.querySelectorAll('tr[data-al-kalem]'), function (x) { x.setAttribute('aria-selected', x === tr ? 'true' : 'false'); });
@@ -173,22 +224,26 @@
     govde.addEventListener('click', function (e) { var tr = e.target.closest ? e.target.closest('tr[data-al-kalem]') : null; if (tr) kalemSec(tr); });
     P.addEventListener('click', function (e) {
         var k = e.target.closest ? e.target.closest('[data-al-kapat]') : null;
-        if (e.target !== P && !k) return;
+        if (!k && (e.target !== P || genis.matches)) return;
         if (k && (e.ctrlKey || e.metaKey || e.shiftKey)) return;
         e.preventDefault(); kapat();
     });
     window.addEventListener('popstate', function () {
         if (atla) { atla = false; return; }
-        if (acikMi() && !birak()) { atla = true; history.forward(); return; }   // Geri tuşu: değişiklik bırakılmadı, pencere yerinde kalır
+        if ((acikMi() || kucukMu()) && !birak()) { atla = true; history.forward(); return; }   // Geri tuşu: değişiklik bırakılmadı, pencere yerinde kalır
         var tr = adresSatiri(), q = new URLSearchParams(location.search);
-        if (q.get('id') || q.get(REF) || q.get('duzenle')) { if (tr) sec(tr, true); yukle(location.href, false); } else if (acikMi()) gizle(); else location.reload();
+        if (q.get('id') || q.get(REF) || q.get('duzenle')) { if (tr) sec(tr, true); yukle(location.href, false); } else {
+            var u = location.pathname + location.search;
+            if (acikMi() || kucukMu()) gizle();
+            if (u !== new URL(listeUrl, location.href).pathname + new URL(listeUrl, location.href).search) listeYukle(u);
+        }
     });
     document.addEventListener('keydown', function (e) {
         if (e.defaultPrevented || baskaModal() || document.querySelector('dialog[open]')) return;
-        if (e.key === 'F2' && !e.repeat) { var y = document.querySelector('[data-yeni-belge]'); if (y) { e.preventDefault(); if (y.href.indexOf('duzenle=yeni') > 0) degistir(y.getAttribute('href')); else if (birak()) location.assign(y.href); } return; }
-        if (acikMi()) {
+        if (e.key === 'F2' && !e.repeat) { if (penceredeMi() && window.ftAl.satirEkle && window.ftAl.satirEkle()) { e.preventDefault(); return; } var y = document.querySelector('[data-yeni-belge]'); if (y) { e.preventDefault(); if (y.href.indexOf('duzenle=yeni') > 0) degistir(y.getAttribute('href')); else if (birak()) location.assign(y.href); } return; }
+        if (penceredeMi()) {
             if (e.key === 'Escape') { e.preventDefault(); kapat(); return; }
-            if (e.key !== 'Tab') return;
+            if (e.key !== 'Tab' || genis.matches) return;
             var od = Array.prototype.filter.call(P.querySelectorAll('button, input:not([type=hidden]), select, textarea, a[href], summary'), function (x) { return !x.disabled && x.getClientRects().length; });
             if (!od.length) return;
             var i = od.indexOf(document.activeElement);
@@ -216,7 +271,7 @@
         if (n >= 0) { e.preventDefault(); sec(tr, true, c[n].getAttribute('data-col')); odakla(); }
     }, true);   // yakalama: üstteki iptal penceresi Esc ile kapanırken bu pencere de kapanmasın (fatura.js'ten ÖNCE bakılır)
 
-    window.ftAl = { kapat: kapat, degistir: degistir, sec: sec, kalemSec: kalemSec, listeUrl: listeUrl };
+    window.ftAl = { kapat: kapat, degistir: degistir, sec: sec, kalemSec: kalemSec, listeUrl: listeUrl, listeYukle: listeYukle, gizle: gizle, hucreDuzelt: function () { var t = secili(), h = hucre(); if (t && h && Y && Y.gizliMi(h.getAttribute('data-col'))) sec(t, false); } };
     /* Üst çubuktaki F2 - Ekle ve boş listedeki düğme aynı pencerede açılır. */
     document.addEventListener('click', function (e) {
         var a = e.target.closest ? e.target.closest('a[data-yeni-belge], a[href*="duzenle=yeni"]') : null;
@@ -228,6 +283,6 @@
     try { KOL = sessionStorage.getItem(ANAHTAR) || KOL; } catch (x) { /* özel pencere */ }
     if (genis.matches) sec(secili() || satirlar()[0] || null, !!secili());
     /* Doğrudan ?id= / ?sebo= ile gelindi: pencere sunucuda açık çizildi. */
-    if (acikMi()) { document.body.classList.add('ft-al-kilit'); acan = secili() ? secili().querySelector('a[href]') : null; kutu.focus({ preventScroll: true }); }
+    if (acikMi()) { if (!genis.matches) document.body.classList.add('ft-al-kilit'); acan = secili() ? secili().querySelector('a[href]') : null; kutu.focus({ preventScroll: true }); }
     else if (genis.matches && (!document.activeElement || document.activeElement === document.body)) odakla();
 })();

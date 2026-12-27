@@ -4,7 +4,7 @@
 //   Satış faturaları (Normal · İhracat · Satış İadesi). Kayıtta cari borç dekontu (iadede alacak) ve isteğe bağlı stok çıkışı (irsaliyesiz) yazılır.
 //   v754: ikiz görünüm, Alış Faturaları ile AYNI kod (sınıf bilgisi config/fatura_ikiz.php): tam genişlik tek liste (GET süzgeç: ?bas= &bit= &belge= &ara= &tur= &durum= &cari= &k[sütun]=mod:metin &s=sayfa),
 //   fatura pencerede açılır: ?id=N bizim belge · ?ref=REF köprü aynasındaki fatura (?sebo=REF eski ihracat bağıdır, İhracat ve Maliyet'e yönlenir) · ?duzenle=yeni | ?duzenle=1&id=N | ?duzenle=1&ref=REF ·
-//   ?yeni=1[&tur=] ayrıntılı form · ?kopya=ID · ?yeni=1&tur=X&kaynak=ID[,ID] ya da &kaynak_ogl= / &kaynak_frugro= dönüşüm formu · ?parca=detay|dz_listeler|cari_ozet|kaynaklar|kaynak_satirlari kısmi yanıt (header/footer YOK).
+//   ?yeni=1[&tur=] ayrıntılı form · ?kopya=ID · ?yeni=1&tur=X&kaynak=ID[,ID] ya da &kaynak_ogl= / &kaynak_frugro= dönüşüm formu · ?parca=liste|detay|dz_listeler|cari_ozet|kaynaklar|kaynak_satirlari kısmi yanıt (header/footer YOK).
 // YALNIZ GET; yazma fatura_kaydet.php'de. Kapı: muhasebe_sayfa_can (Roller; varsayılan kapalı, yönetici her zaman) → fatura_kapi('read'); tablo yoksa şema uyarı kartı.
 // Ortak gövde config/fatura_ui.php fatura_sayfa_govde(); kurallar config/fatura_core.php.
 // =========================================================
@@ -36,7 +36,8 @@ echo '<link rel="stylesheet" href="assets/fatura-alis.css?v=' . (int)@filemtime(
 render_flash();
 echo fatura_sayfa_govde($pdo, 'satis');
 echo '<input type="hidden" id="ftDzAnahtar" value="' . h(csrf_token()) . '" data-sil="' . h(fik('sil')) . '">';
-fatura_scripts();
-echo '<script src="assets/fatura-alis.js?v=' . (int)@filemtime(__DIR__ . '/assets/fatura-alis.js') . '"></script>' . "\n";
-echo '<script src="assets/fatura-alis-duzenle.js?v=' . (int)@filemtime(__DIR__ . '/assets/fatura-alis-duzenle.js') . '"></script>' . "\n";
+fatura_scripts(true);
+echo '<script defer src="assets/fatura-liste-duzen.js?v=' . (int)@filemtime(__DIR__ . '/assets/fatura-liste-duzen.js') . '"></script>' . "\n";
+echo '<script defer src="assets/fatura-alis.js?v=' . (int)@filemtime(__DIR__ . '/assets/fatura-alis.js') . '"></script>' . "\n";
+echo '<script defer src="assets/fatura-alis-duzenle.js?v=' . (int)@filemtime(__DIR__ . '/assets/fatura-alis-duzenle.js') . '"></script>' . "\n";
 render_footer();

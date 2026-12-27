@@ -1,13 +1,13 @@
 /* =========================================================
    assets/fatura-alis-duzenle.js — v752: Alış ve Satış Faturaları'nda düzenlenebilir pencere + Sil (config/fatura_alis_form.php çizer). fatura-alis.js'ten SONRA yüklenir.
    Hesap sunucudakiyle aynıdır (fak_satir_hesapla: tam sayı kuruş); buradaki rakam yalnız gösterimdir, kaydedilen tutarı sunucu hesaplar. Rakamı değişmeyen satır ilk tutarlarını korur.
-   Enter sonraki kutu · yukarı / aşağı aynı sütunda satır · Ctrl+S kaydet · son satır dolunca yeni boş satır açılır.
+   F2 - Ekle pencerede en alttaki boş satırın Ürün kutusuna gider (yeni fatura listedeki F2'dir) · Enter sonraki kutu · yukarı / aşağı aynı sütunda satır · Ctrl+S kaydet · son satır dolunca yeni boş satır açılır.
    ========================================================= */
 (function () {
     'use strict';
     var A = window.ftAl, P = document.getElementById('ftAlPencere');
     if (!A || !P) return;
-    var F = null, ilkHal = '', gonderiliyor = false, listeIstendi = false, SECIM = 'ftAlSecili';
+    var F = null, ilkHal = '', gonderiliyor = false, listeIstendi = false, satirIste = false;
     function $(s, k) { return (k || document).querySelector(s); }
     function $$(s, k) { return Array.prototype.slice.call((k || document).querySelectorAll(s)); }
 
@@ -121,8 +121,7 @@
     }
     function listeyeDon(anahtar) {
         ilkHal = ''; F = null;
-        try { if (anahtar) sessionStorage.setItem(SECIM, anahtar); } catch (x) { /* özel pencere */ }
-        location.assign(A.listeUrl);
+        A.kapat(); A.listeYukle(A.listeUrl, { anahtar: anahtar, yerinde: true });
     }
     function halOku() { return F ? JSON.stringify([$$('input:not([type=hidden]):not([name=ftAlSekme]), select, textarea', F).filter(function (e) { return !e.closest('tr[data-dz-satir]'); }).map(function (e) { return e.type === 'checkbox' ? e.checked : e.value; }), satirlar().filter(function (tr) { return !bosMu(tr); }).map(function (tr) { return KOLLAR.map(function (k) { return deger(tr, k); }); })]) : ''; }
     function degistiMi() { return !!F && document.contains(F) && !gonderiliyor && halOku() !== ilkHal; }
@@ -163,6 +162,19 @@
         }).catch(function () { d.disabled = false; window.alert('Silinip silinmediği anlaşılamadı. Listeyi yenileyip bakın.'); });
     }
 
+    /* F2 - Ekle: en alttaki boş satırın Ürün kutusuna gider. */
+    function satiraGit() {
+        sonuBosTut();
+        var l = satirlar(), i = kutu(l[l.length - 1], 'urun');
+        i.focus(); try { i.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (x) { /* eski tarayıcı */ }
+    }
+    function satirEkle() {
+        if (F && document.contains(F)) { satiraGit(); return true; }
+        var d = $('[data-dz-ekle]', P); if (!d) return false;
+        satirIste = true; A.degistir(d.getAttribute('href')); return true;      // okuma penceresi: önce düzenlemeye geçer
+    }
+    A.satirEkle = satirEkle;
+
     /* ── Pencereye form gelince bağla ── */
     function bagla() {
         var f = document.getElementById('ftDzForm');
@@ -172,6 +184,7 @@
         satirlar().forEach(function (tr) { tr.dzIlk = imza(tr); });
         sonuBosTut(); ilkHal = halOku(); listeler();
         var s = satirlar()[0]; if (s) A.kalemSec(s);
+        if (satirIste) { satirIste = false; satiraGit(); return; }
         if (matchMedia('(min-width: 768px)').matches) { var i = F.elements.sebo || F.elements.id ? kutu(s, 'miktar') : F.elements.cari_ara; if (i) { i.focus({ preventScroll: true }); if (i.select) i.select(); } }
     }
     new MutationObserver(bagla).observe($('[data-al-govde]', P), { childList: true });
@@ -189,14 +202,14 @@
     P.addEventListener('focusin', function (e) { var tr = F && F.contains(e.target) ? e.target.closest('tr[data-dz-satir]') : null; if (tr) { A.kalemSec(tr); if (e.target.select && e.target.hasAttribute('data-dz')) e.target.select(); } });
     P.addEventListener('submit', function (e) { if (F && e.target === F) { e.preventDefault(); kaydet(); } });
     P.addEventListener('click', function (e) {
-        var t = e.target.closest ? e.target.closest('[data-dz-sil], [data-dz-satirsil], [data-dz-satirekle], [data-dz-vazgec], [data-dz-ac], [data-yeni-belge]') : null;
+        var t = e.target.closest ? e.target.closest('[data-dz-sil], [data-dz-satirsil], [data-dz-satirekle], [data-dz-vazgec], [data-dz-ac], [data-dz-ekle]') : null;
         if (!t) return;
         if (t.hasAttribute('data-dz-sil')) { e.preventDefault(); sil(t); return; }
         if (t.hasAttribute('data-dz-satirsil')) { var tr = t.closest('tr'), y = tr.nextElementSibling || tr.previousElementSibling; tr.remove(); sonuBosTut(); topla(); y = y && document.contains(y) ? y : satirlar()[0]; kutu(y, 'urun').focus(); return; }
-        if (t.hasAttribute('data-dz-satirekle')) { sonuBosTut(); var l = satirlar(); kutu(l[l.length - 1], 'urun').focus(); return; }
+        if (t.hasAttribute('data-dz-satirekle')) { satirEkle(); return; }
         if (t.hasAttribute('data-dz-vazgec')) { e.preventDefault(); A.kapat(); return; }
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
-        e.preventDefault(); A.degistir(t.getAttribute('href'));
+        e.preventDefault(); if (t.hasAttribute('data-dz-ekle')) satirEkle(); else A.degistir(t.getAttribute('href'));
     });
     document.addEventListener('keydown', function (e) {
         if (!F || P.hidden || !document.contains(F) || document.querySelector('dialog[open]')) return;
@@ -216,10 +229,5 @@
     });
     window.addEventListener('beforeunload', function (e) { if (degistiMi()) { e.preventDefault(); e.returnValue = ''; } });
 
-    /* Kaydetme / silme sonrası liste: aynı fatura seçili gelir. */
-    try {
-        var sc = sessionStorage.getItem(SECIM); sessionStorage.removeItem(SECIM);
-        if (sc && P.hidden) { var p = sc.split(':'), r = $('tr[data-al-satir][' + (p[0] === 'sebo' ? 'data-sebo-ref' : 'data-id') + '="' + parseInt(p[1], 10) + '"]'); if (r) A.sec(r, true); }
-    } catch (x) { /* özel pencere */ }
     bagla();
 })();

@@ -8,10 +8,10 @@ declare(strict_types=1);
 
 function faf_duzenlenir(PDO $pdo): bool { return fatura_can('edit') && fak_hazir($pdo); }
 
-/** Yeni fatura adresi: tablo kurulana dek eski form. */
+/** Yeni fatura adresi: her zaman bu pencere (v755; kurulum eksikse pencere bunu söyler). İhracat gibi özel türler ayrıntılı formdadır. */
 function faf_yeni_url(PDO $pdo, string $tur): string
 {
-    if ($tur === fik('tur_ozel') || !fak_hazir($pdo)) return fik('sayfa') . '?yeni=1' . ($tur !== '' ? '&tur=' . $tur : '');
+    if ($tur === fik('tur_ozel')) return fik('sayfa') . '?yeni=1' . ($tur !== '' ? '&tur=' . $tur : '');
     return fik('sayfa') . '?duzenle=yeni' . ($tur === fik('tur_iade') ? '&iade=1' : '');
 }
 
@@ -22,11 +22,30 @@ function faf_url(array $k, array $q = []): string
     return fik('sayfa') . '?' . http_build_query($k + ['duzenle' => '1'] + $q);
 }
 
+/** v755: kaydetme tablosu yoksa nedenini ve kimin ne yapacağını söyler (kuruluysa boş). */
+function faf_kurulum_notu(PDO $pdo): string
+{
+    if (fak_hazir($pdo)) return '';
+    return '<div class="ft-belge-uyari" role="note" data-dz-kurulum><b>Kaydetme henüz açık değil:</b> veritabanı kurulumu eksik. ' . (is_admin() ? '<a href="migrate.php">Kurulum sayfasındaki</a> köprü kartını bir kez çalıştırın.' : 'Yöneticinin kurulum sayfasındaki köprü kartını bir kez çalıştırması gerekiyor.') . '</div>';
+}
+
+/** Okuma penceresinde Düzelt neden yok? (yetkisi olmayana ve iptal faturada boş) */
+function faf_neden_notu(PDO $pdo, bool $iptal, ?array $b = null): string
+{
+    if ($iptal || !fatura_can('edit')) return '';
+    if (($n = faf_kurulum_notu($pdo)) !== '') return $n;
+    $e = $b !== null ? fak_belge_engel($pdo, $b) : null;
+    return $e !== null ? '<div class="ft-belge-uyari" role="note" data-dz-engel>' . h($e) . '</div>' : '';
+}
+
+/** Okuma penceresinin satır ekleme düğmesi: düzenlemeye geçip en alttaki ürün kutusuna gider. */
+function faf_ekle_dugmesi(array $k, array $q = []): string { return '<a class="btn" href="' . h(faf_url($k, $q)) . '" data-dz-ekle title="Faturaya ürün satırı ekler (F2)">F2 - Ekle</a>'; }
+
 /** Okuma penceresinin düğmeleri: F2 - Ekle · Düzelt · Sil (yetkiye ve kuruluma göre). $k: ['id'=>N] ya da ['sebo'=>REF] */
 function faf_dugmeler(PDO $pdo, array $k, bool $iptal, string $damga, string $no, array $q = []): string
 {
-    $o = fatura_can('create') ? '<a class="btn" href="' . h(faf_yeni_url($pdo, '')) . '" data-yeni-belge title="Yeni ' . fik('kisa') . '">F2 - Ekle</a>' : '';
-    if (!$iptal && faf_duzenlenir($pdo)) $o .= '<a class="btn btn-primary" href="' . h(faf_url($k, $q)) . '" data-dz-ac>Düzelt</a>';
+    $o = '';
+    if (!$iptal && faf_duzenlenir($pdo)) $o .= faf_ekle_dugmesi($k, $q) . '<a class="btn btn-primary" href="' . h(faf_url($k, $q)) . '" data-dz-ac>Düzelt</a>';
     return $o . faf_sil_dugmesi($pdo, $k, $iptal, $damga, $no);
 }
 
@@ -133,8 +152,9 @@ function faf_satir_html(array $r, string $n, string $urun, int $kart, string $st
  */
 function faf_html(PDO $pdo, array $k, array $q = []): ?string
 {
-    if (!fak_hazir($pdo)) return null;
-    $ref = (int)($k['sebo'] ?? 0); $id = (int)($k['id'] ?? 0); $bizde = $ref === 0; $b = null;
+    $ref = (int)($k['sebo'] ?? 0); $id = (int)($k['id'] ?? 0); $kurulum = faf_kurulum_notu($pdo);
+    if ($kurulum !== '' && $ref + $id > 0) return null;
+    $bizde = $ref === 0; $b = null;
     if ($ref > 0) {
         if (!fatura_can('edit') || !fsa_kullanilir($pdo) || fak_ayna_bagli($pdo, $ref)) return null;
         $H = fak_ayna_oku($pdo, $ref, ($_GET['eski'] ?? '') === '1');
@@ -228,11 +248,11 @@ function faf_html(PDO $pdo, array $k, array $q = []): ?string
     $kim = $id + $ref === 0 ? '' : fal_durum_metni($pdo, $bizde ? null : $x, $b);
     return '<section class="ft-detay ft-dz" id="ftDetay" data-tur="' . ((int)($x['iade'] ?? 0) === 1 ? fik('tur_iade') : fik('tur')) . '" data-durum="gecerli"' . ($ref > 0 ? ' data-sebo-ref="' . $ref . '"' : ($id > 0 ? ' data-id="' . $id . '"' : '')) . ' aria-label="Fatura düzenleme"><form class="ft-detay-kart" id="ftDzForm" method="post" action="fatura_kaydet.php" autocomplete="off" novalidate>' . $gizli
         . '<header class="ft-baslik"><div class="ft-baslik-satir"><h2 class="ft-unvan">' . h($baslik) . '</h2></div></header>'
-        . '<div class="ft-islemler" role="toolbar" aria-label="Belge işlemleri">' . (fatura_can('create') && $id + $ref > 0 ? '<a class="btn" href="' . h(faf_yeni_url($pdo, '')) . '" data-yeni-belge title="Yeni ' . fik('kisa') . '">F2 - Ekle</a>' : '')
-        . '<button type="submit" class="btn btn-primary" title="Ctrl+S">Kaydet</button><button type="button" class="btn" data-dz-satirekle>Satır ekle</button>'
+        . '<div class="ft-islemler" role="toolbar" aria-label="Belge işlemleri">' . '<button type="button" class="btn" data-dz-satirekle title="En alttaki satıra ürün ekler (F2)">F2 - Ekle</button>'
+        . '<button type="submit" class="btn btn-primary" title="Ctrl+S"' . ($kurulum !== '' ? ' disabled' : '') . '>Kaydet</button>'
         . ($id + $ref > 0 ? faf_sil_dugmesi($pdo, $k, false, $H['damga'], $al('belge_no')) . '<a class="btn" href="fatura_cikti.php?' . ($id > 0 ? 'id=' . $id : h(fal_cikti_ayna($ref))) . '" target="_blank" rel="noopener" data-yazdir>Yazdır</a>' : '')
         . '<button type="button" class="btn" data-dz-vazgec' . ($okuma !== '' ? ' data-okuma="' . h($okuma) . '"' : '') . '>Vazgeç</button></div>'
-        . '<div class="flash flash-error ft-dz-hata" role="alert" data-dz-hata hidden></div><div class="ft-detay-icerik">' . fal_form_html($form) . $bizim . $tablo . $toplam . $kim . '</div></form></section>';
+        . '<div class="flash flash-error ft-dz-hata" role="alert" data-dz-hata hidden></div>' . $kurulum . '<div class="ft-detay-icerik">' . fal_form_html($form) . $bizim . $tablo . $toplam . $kim . '</div></form></section>';
 }
 
 /** Durum çubuğu (düzenleme penceresinde de kim, ne zaman görünsün). */

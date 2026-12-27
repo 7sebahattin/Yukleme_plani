@@ -82,4 +82,5 @@ if ($mod !== 'sema') {
         }
     }
 }
+$db->exec('CREATE TABLE IF NOT EXISTS kullanici_tercihleri (user_id INT NOT NULL, anahtar TEXT NOT NULL, deger TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, anahtar))');   // v755: sütun düzeni
 echo "hazir $mod\n" . json_encode($R, JSON_UNESCAPED_UNICODE) . "\n";

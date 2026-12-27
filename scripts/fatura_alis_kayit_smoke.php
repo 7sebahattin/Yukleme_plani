@@ -149,9 +149,21 @@ $r = $yolla(['islem' => $A . '_sil', 'sebo' => '705', 'damga' => 'x', 'csrf' => 
 $ok('CSRF yanlışsa işlem yapılmaz', empty($r['ok']) && $q("SELECT COUNT(*) n FROM fatura_{$A}_kayitlari WHERE sebo_ref = 705")[0]['n'] == 0, json_encode($r));
 $h = $sayfa(['parca' => 'dz_listeler']);
 $ok('seçim listeleri: kendi stok / cari kartlarımız ve köprü kartları', str_contains($h, 'id="ftDzStok"') && str_contains($h, 'id="ftDzCari"') && str_contains($h, 'id="ftDzKStok"') && str_contains($h, htmlspecialchars($k['kod'] . ' — ' . $k['ad'])));
+// v755: sütun düzeni kullanıcıya kaydedilir ve ilk çizimde sunucuda uygulanır; liste parçası tek başına gelir
+$d->exec('CREATE TABLE IF NOT EXISTS kullanici_tercihleri (user_id INT NOT NULL, anahtar TEXT NOT NULL, deger TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, anahtar))');
+$duzen = ['genislik' => ['cari_unvan' => 333], 'sira' => ['belge_no', 'tarih'], 'gizli' => ['seri']];
+$r = $yolla(['islem' => 'tercih_kaydet', 'anahtar' => "{$A}_faturalari.tablo", 'deger' => json_encode($duzen), 'csrf' => $f['csrf']]);
+$h = $sayfa([]);
+$ok('sütun düzeni kaydedilir; sayfa sıra, genişlik ve gizli sütunla çizilir', !empty($r['ok']) && (bool)preg_match('#<thead.*?<th[^>]*data-col="([a-z_]+)"#s', $h, $m) && $m[1] === 'belge_no' && str_contains(html_entity_decode($h), '"genislik":{"cari_unvan":333}') && str_contains($h, '#ftAlListe [data-col="seri"]{display:none}'), json_encode($r));
+$r = $yolla(['islem' => 'tercih_kaydet', 'anahtar' => 'palet_fisleri.tablo', 'deger' => '{}', 'csrf' => $f['csrf']]);
+$ok('sütun ayarı ucu başka sayfanın tercihine yazamaz', empty($r['ok']) && $q("SELECT COUNT(*) n FROM kullanici_tercihleri WHERE anahtar = 'palet_fisleri.tablo'")[0]['n'] == 0, json_encode($r));
+$h = $sayfa(['parca' => 'liste']);
+$ok('?parca=liste yalnız listeyi verir (sayfa kabuğu ve pencere yok)', str_contains($h, 'id="ftAlListe"') && !str_contains($h, '<html') && !str_contains($h, 'id="ftAlPencere"'));
 $d->exec("DROP TABLE fatura_{$A}_kayitlari");
 $h = $sayfa([$RF => '705', 'duzenle' => '1']);
-$ok('tablo kurulmadan: sayfa çalışır, okuma penceresi gelir, Düzelt / Sil görünmez, F2 eski formu açar', str_contains($h, 'id="ftDetay"') && !str_contains($h, 'ftDzForm') && !str_contains($h, 'data-dz-sil') && !str_contains($h, 'data-dz="1"') && str_contains($h, $A . '_faturalari.php?yeni=1') && !str_contains($h, 'duzenle=yeni'));
+$ok('tablo kurulmadan: sayfa çalışır, okuma penceresi gelir, Düzelt / Sil görünmez; eksik kurulum ekranda yazar', str_contains($h, 'id="ftDetay"') && !str_contains($h, 'ftDzForm') && !str_contains($h, 'data-dz-sil') && !str_contains($h, 'data-dz="1"') && str_contains($h, 'data-dz-kurulum') && str_contains($h, 'duzenle=yeni'));
+$h = $sayfa(['duzenle' => 'yeni']);
+$ok('tablo kurulmadan F2: aynı pencere açılır, not görünür, Kaydet kapalıdır', str_contains($h, 'id="ftDzForm"') && str_contains($h, 'data-dz-kurulum') && (bool)preg_match('#<button type="submit"[^>]* disabled>Kaydet#', $h));
 $r = $yolla(['islem' => $A . '_sil', 'sebo' => '705', 'damga' => 'x', 'csrf' => $f['csrf']]);
 $ok('tablo kurulmadan kayıt isteği anlaşılır hata verir', empty($r['ok']) && ($r['kod'] ?? '') === 'kurulum', json_encode($r));
 

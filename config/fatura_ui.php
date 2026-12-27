@@ -18,10 +18,12 @@ function fatura_assets(): void
     echo '<link rel="stylesheet" href="assets/fatura.css?v=' . (int)@filemtime(dirname(__DIR__) . '/assets/fatura.css') . '">' . "\n";
 }
 
-function fatura_scripts(): void
+/** $ertele: betikler sayfa çizildikten sonra çalışır (v755: ikiz ekranlar; sıra korunur). */
+function fatura_scripts(bool $ertele = false): void
 {
-    echo '<script src="assets/doviz_oto.js?v=' . (int)@filemtime(dirname(__DIR__) . '/assets/doviz_oto.js') . '"></script>' . "\n";
-    echo '<script src="assets/fatura.js?v=' . (int)@filemtime(dirname(__DIR__) . '/assets/fatura.js') . '"></script>' . "\n";
+    $e = $ertele ? ' defer' : '';
+    echo '<script' . $e . ' src="assets/doviz_oto.js?v=' . (int)@filemtime(dirname(__DIR__) . '/assets/doviz_oto.js') . '"></script>' . "\n";
+    echo '<script' . $e . ' src="assets/fatura.js?v=' . (int)@filemtime(dirname(__DIR__) . '/assets/fatura.js') . '"></script>' . "\n";
 }
 
 /** <script type=application/json> içine güvenli JSON (</script> kaçışı). */
@@ -471,7 +473,7 @@ function fatura_detay_html(array $b, array $kaynakBilgi = [], string $sebo = '',
         . '<header class="ft-baslik"><div class="ft-baslik-satir"><h2 class="ft-unvan">' . h($ikiz['no'] ?? (string)$b['belge_no']) . '</h2><span class="ft-baslik-rozet">' . fatura_tur_rozet($tur)
         . ($iptal ? ' <span class="ft-rozet ft-rozet--iptal">İPTAL</span>' : ' ' . (fatura_akis_rozet($tur, $akis) ?: '<span class="ft-rozet ft-rozet--gecerli">Geçerli</span>')) . '</span></div>'
         . ($ikiz !== null ? '' : '<div class="ft-meta">' . implode('', $meta1) . '</div><div class="ft-meta">' . $meta2 . '</div>') . '</header>'
-        . $serit . $sebo . $kapali . $uyari . $islem . fatura_zincir_html($b)
+        . $serit . ($ikiz['not'] ?? '') . $sebo . $kapali . $uyari . $islem . fatura_zincir_html($b)
         . '<div class="ft-detay-icerik">' . ($ikiz !== null ? $ikiz['baslik'] . $ikiz['satirlar'] . $ikiz['toplam'] : fatura_detay_satirlar($b, $kaynakBilgi) . $topH) . $diger . $bagH . ($ikiz['alt'] ?? '')
         . ($ikiz === null && !empty($b['aciklama']) ? '<p class="ft-notlar"><b>Açıklama:</b> ' . nl2br(h((string)$b['aciklama'])) . '</p>' : '')
         . '</div></div></section>';
@@ -888,6 +890,7 @@ function fatura_parca(PDO $pdo, string $sinif): bool
         return true;
     }
     $aynaRef = $ikiz ? max(0, (int)($_GET[fik('ref')] ?? 0)) : 0;
+    if ($ikiz && $parca === 'liste') { [$F, $cariler] = fatura_sayfa_suzgeci($pdo, $sinif); echo fal_liste_html($pdo, $F, $cariler); return true; }   // v755: süzgeç / sayfa / kayıt sonrası listeyi yerinde yeniler
     if ($ikiz && $parca === 'dz_listeler') { echo faf_listeler_html($pdo); return true; }   // v752: düzenleme penceresinin seçim listeleri
     if ($ikiz && $parca === 'detay' && ($_GET['duzenle'] ?? '') !== '') {   // v752: düzenlenebilir pencere; açılamıyorsa aşağıda okuma penceresi çizilir
         $d = faf_html($pdo, $aynaRef > 0 ? ['sebo' => $aynaRef] : ((int)($_GET['id'] ?? 0) > 0 ? ['id' => (int)$_GET['id']] : []), fatura_filtre_sorgu(fatura_filtre($sinif)));
@@ -934,6 +937,18 @@ function fatura_kaynak_idler(mixed $ham): array
     return array_slice(array_values(array_unique(array_filter(array_map('intval', $l), static fn(int $x): bool => $x > 0))), 0, 50);
 }
 
+/** Adresteki süzgeç; elle yazılmış cari adı ya da kodu kartına çevrilir. @return array{0:array<string,mixed>,1:array<int,array<string,mixed>>} [süzgeç, cariler] */
+function fatura_sayfa_suzgeci(PDO $pdo, string $sinif): array
+{
+    $F = fatura_filtre($sinif);
+    $cariler = fatura_cari_secenekleri($pdo);
+    if ($F['cari'] === 0 && $F['cari_ara'] !== '') {
+        $kd = cari_fold(trim(explode(' — ', $F['cari_ara'])[0]));
+        foreach ($cariler as $c) if (cari_fold($c['kod']) === $kd || cari_fold($c['unvan']) === cari_fold($F['cari_ara'])) { $F['cari'] = $c['id']; break; }
+    }
+    return [$F, $cariler];
+}
+
 /**
  * 4 belge sayfasının ortak gövdesi. ?id= detay · ?yeni=1[&tur=] form · ?kopya=ID · ?yeni=1&tur=X&kaynak=ID[,ID] (ya da kaynak[]) dönüşüm formu.
  * Süzgeç: ?ara= &tur= &durum= &donem= (&bas= &bit=) &cari= &sd=
@@ -942,12 +957,7 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
 {
     $sayfa = fatura_sinif_sayfalari()[$sinif];
     $turler = fatura_sinif_turleri($sinif);
-    $F = fatura_filtre($sinif);
-    $cariler = fatura_cari_secenekleri($pdo);
-    if ($F['cari'] === 0 && $F['cari_ara'] !== '') {
-        $kd = cari_fold(trim(explode(' — ', $F['cari_ara'])[0]));
-        foreach ($cariler as $c) if (cari_fold($c['kod']) === $kd || cari_fold($c['unvan']) === cari_fold($F['cari_ara'])) { $F['cari'] = $c['id']; break; }
-    }
+    [$F, $cariler] = fatura_sayfa_suzgeci($pdo, $sinif);
     // v750 / v754: Alış ve Satış Faturaları tek listedir (iki kaynak), fatura pencerede açılır; veriyi config/fatura_alis_liste.php okur.
     $ikiz = fatura_ikiz_mi($sinif);
     $L = $ikiz ? ['satirlar' => []] : fatura_listesi($pdo, $sinif, fatura_liste_suzgec($F), 100);

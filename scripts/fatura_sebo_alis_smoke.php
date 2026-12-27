@@ -42,7 +42,7 @@ $denge = static function (string $h): array {
     foreach (array_count_values($ids[1]) as $id => $n) if ($n > 1) $hata[] = "yinelenen id=$id";
     return $hata;
 };
-$bolge = static function (string $h): string { $a = strpos($h, '<div class="fatura'); if ($a === false) return $h; $b = strpos($h, '<script src=', $a); return $b === false ? substr($h, $a) : substr($h, $a, $b - $a); };
+$bolge = static function (string $h): string { $a = strpos($h, '<div class="fatura'); if ($a === false) return $h; $b = strpos($h, '<script defer src=', $a); return $b === false ? substr($h, $a) : substr($h, $a, $b - $a); };
 
 $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
 ok('kurulum öncesi: SEBO alış satırı yok (ayna yok)', !fsa_kullanilir($db));
@@ -186,7 +186,7 @@ $satirH = static fn(string $h, int $ref): string => preg_match('#<tr data-al-sat
 $hucre = static fn(string $tr, string $k): ?string => preg_match('#<td[^>]*data-col="' . $k . '"[^>]*>(.*?)</td>#su', $tr, $m) ? trim(strip_tags($m[1])) : null;
 $ekler = ['seri', 'navlun', 'sigorta', 'cari_sube', 'plasiyer', 'muh_fis', 'ihracat'];
 $tr = $satirH($bolge($istek(['admin' => true])['govde']), 604);
-ok('okunmadan önce: yeni yedi sütun boş ve "henüz okunmuyor" ipuçlu', array_filter($ekler, static fn(string $k): bool => $hucre($tr, $k) !== '') === [] && substr_count($tr, 'title="Bu bilgi henüz okunmuyor"') >= 7, $tr);
+ok('okunmadan önce: yeni yedi sütun listede boş', array_filter($ekler, static fn(string $k): bool => $hucre($tr, $k) !== '') === [], $tr);
 // v753: ödemeler. 601 = 1.060,50; 500 belge ödemesi (kasa 1) + 200 nakit + 100 banka + 60 dekont. Faturanın kendi hareketi ve başka belgeye bağlı satır sayılmaz.
 $ch = static fn(int $r, string $tip, int $belge, float $borc, float $alacak, string $bt, int $ilgi, string $dov = '') => $sql('INSERT INTO sebo_cari_hareketleri (sebo_ref, belge_tipi, belge_ref, borc, alacak, dov_kodu, ilgi_bt, ilgi_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$r, $tip, $belge, $borc, $alacak, $dov, $bt, $ilgi]);
 $kh = static fn(int $r, int $kasa, string $ad, string $tip, string $bt = 'KF') => $sql('INSERT INTO sebo_kasa_hareketleri (sebo_ref, belge_tipi, kasa_ref, kasa_adi, hareket_tipi_adi) VALUES (?, ?, ?, ?, ?)', [$r, $bt, $kasa, $ad, $tip]);

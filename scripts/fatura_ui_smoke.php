@@ -21,7 +21,7 @@ $db = db();
 function get(string $dosya, array $get = [], array $ek = []): array { return fatura_t_istek_cagri(['dosya' => $dosya, 'get' => $get] + $ek); }
 function getj(string $dosya, array $get): array { $r = get($dosya, $get, ['server' => ['HTTP_X_REQUESTED_WITH' => 'fetch', 'HTTP_ACCEPT' => 'application/json']]); $j = json_decode(trim($r['govde']), true); return [$r, is_array($j) ? $j : ['_cozulemedi' => $r['govde']]]; }
 function uyari_yok(array $r): bool { return !preg_match('/(Warning|Notice|Deprecated|Fatal error|Parse error|Uncaught)\b/', $r['govde']) && $r['hata'] === null; }
-function bolge(string $h): string { $h = preg_replace('#<template\b[^>]*>.*?</template>#s', '', $h) ?? $h; $a = strpos($h, '<div class="fatura'); if ($a === false) return $h; $b = strpos($h, '<script src=', $a); return $b === false ? substr($h, $a) : substr($h, $a, $b - $a); }
+function bolge(string $h): string { $h = preg_replace('#<template\b[^>]*>.*?</template>#s', '', $h) ?? $h; $a = strpos($h, '<div class="fatura'); if ($a === false) return $h; $b = strpos($h, str_contains($h, '<script defer src=') ? '<script defer src=' : '<script src=', $a); return $b === false ? substr($h, $a) : substr($h, $a, $b - $a); }
 function html_hata(string $h): array
 {
     $h = preg_replace('#<script\b[^>]*>.*?</script>#si', '<script></script>', $h) ?? $h;
