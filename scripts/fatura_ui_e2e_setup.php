@@ -46,6 +46,7 @@ if ($mod !== 'sema') {
             require_once $ROOT . '/config/fatura_sebo_alis.php';
             $GLOBALS['_sebo_ddl_calistir'] = function (PDO $p, string $ad, string $ddl): void { [$c, $ix] = siparis_ddl_sqlite($ddl); $p->exec($c); foreach ($ix as $x) $p->exec($x); };
             sebo_kopru_migrate($db);
+            if (in_array('salt', array_slice($argv, 3), true)) $db->exec('DROP TABLE fatura_alis_kayitlari');   // v752 kurulumu yapılmamış durum: pencere salt okunur
             $ekle = static function (string $t, array $v) use ($db): void { $db->prepare("INSERT INTO $t (" . implode(',', array_keys($v)) . ') VALUES (' . implode(',', array_fill(0, count($v), '?')) . ')')->execute(array_values($v)); };
             $kart = static fn(string $tur, int $ref, string $kod, string $ad) => $ekle('sebo_kartlar', ['tur' => $tur, 'sebo_anahtar' => (string)$ref, 'sebo_ref' => $ref, 'kod' => $kod, 'ad' => $ad]);
             foreach (['ÖRNEK AMBALAJ SANAYİ VE TİCARET LTD. ŞTİ.', 'DENEME PLASTİK A.Ş.', 'ÖRNEK TARIM ÜRÜNLERİ', 'KURGU NAKLİYAT', 'ÖRNEK KAĞIT VE KARTON'] as $i => $ad) $kart('cari', 50 + $i, '3205' . $i, $ad);

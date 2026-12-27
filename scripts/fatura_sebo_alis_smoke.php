@@ -111,7 +111,7 @@ ok('33 sütun; anahtarlar tekil', count(fal_kolonlar()) === 33);
 
 echo "\n=== 2. Sayfa ===\n";
 $yazi = static fn(string $h): string => html_entity_decode((string)preg_replace('/\s+/u', ' ', strip_tags((string)preg_replace(['#<script\b.*?</script>#si', '#<template\b.*?</template>#si', '#(</(td|th|dt|dd|span|div|a|button|small)>)#i'], ['', '', ' $1'], $h))));
-$cift = static fn(string $h, string $dt): ?string => preg_match('#<dt>' . preg_quote($dt, '#') . '</dt><dd>(.*?)</dd>#su', $h, $m) ? trim(strip_tags($m[1])) : null;
+$cift = static fn(string $h, string $dt): ?string => preg_match('#<dt>' . preg_quote($dt, '#') . '</dt><dd[^>]*>(.*?)</dd>#su', $h, $m) ? trim(strip_tags($m[1])) : null;
 $r = $istek(['admin' => true]);
 $h = $bolge($r['govde']);
 ok('liste (yönetici): ayna satırları ile yerel belge tek tabloda (#ftAlListe); silinen yok; satır gerçek bağ taşır', $uyariYok($r) && substr_count($h, '<tr data-al-satir') === 4 && !str_contains($h, 'data-sebo-ref="603"')
@@ -154,7 +154,7 @@ ok('pencere karşı programla aynı kutular: Kodu yanında cari ref, Şubesi car
 ok('pencere: kalem satırı oranlarını taşır (alttaki "seçili satır" kutuları)', substr_count($h, '<tr data-al-kalem') === 2 && (bool)preg_match('#data-al-s-isk1>5<#', $h) && (bool)preg_match('#data-al-s-kdv-oran>1<#', $h));
 ok('pencerede "SEBO" yazısı yok; açıklama kaçışlı (XSS yok)', !preg_match('/SEBO/iu', $yazi($h)) && str_contains($h, 'ÖRNEK &lt;b&gt;NOT&lt;/b&gt;') && !str_contains($h, 'ÖRNEK <b>NOT'));
 $dt = substr($h, (int)strpos($h, 'id="ftDetay"')); $dt = substr($dt, 0, (int)strpos($dt, '<footer class="ft-al-durum">'));
-ok('ayna faturası: Yazdır var; düzenle / iptal / form yok', str_contains($dt, 'fatura_cikti.php?sebo=601') && !str_contains($dt, 'duzenle=') && !str_contains($dt, 'data-ft-modal') && !str_contains($dt, '<form'));
+ok('ayna faturası: F2 - Ekle · Düzelt · Sil · Yazdır var; iptal penceresi / form yok (v752)', str_contains($dt, 'fatura_cikti.php?sebo=601') && (bool)preg_match('#href="alis_faturalari\.php\?sebo=601&amp;duzenle=1[^"]*" data-dz-ac>Düzelt<#', $dt) && (bool)preg_match('#data-dz-sil data-sebo="601"[^>]*data-adim="iptal">Sil<#', $dt) && !str_contains($dt, 'data-ft-modal') && !str_contains($dt, '<form'));
 ok('pencere: tutarlı faturada uyarı yok', !str_contains($dt, 'ft-belge-uyari'));
 ok('pencere açık sayfa: HTML dengeli, yinelenen id yok', $denge($h) === [], implode(' | ', $denge($h)));
 $sql('UPDATE sebo_alis_faturalari SET kdv_toplami = 11 WHERE sebo_ref = 601');

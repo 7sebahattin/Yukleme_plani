@@ -1046,6 +1046,44 @@ function sebo_taslak_ek2_hazir(PDO $pdo): bool
 }
 
 /**
+ * v752: Alış Faturaları'nda eklenen / düzeltilen / silinen faturalar (config/fatura_alis_kayit.php). Yalnız bizdedir, karşıya gitmez.
+ * sebo_ref dolu = köprüden okunan faturanın bizdeki düzeltmesi (ayna satırı değişmez); belge_id dolu = bizim belgenin fatura_belgeler'de yeri olmayan alanları.
+ */
+function fatura_alis_kayit_tablolar(): array
+{
+    return [
+        'fatura_alis_kayitlari' => "CREATE TABLE IF NOT EXISTS `fatura_alis_kayitlari` (
+  `id`              INT AUTO_INCREMENT PRIMARY KEY,
+  `belge_id`        INT            NULL DEFAULT NULL,
+  `sebo_ref`        BIGINT         NULL DEFAULT NULL,
+  `onceki_id`       INT            NULL DEFAULT NULL,
+  `durum`           VARCHAR(12)    NOT NULL DEFAULT 'eklendi',
+  `icerik`          MEDIUMTEXT     NOT NULL,
+  `ayna_ozet`       VARCHAR(40)    NOT NULL DEFAULT '',
+  `surum`           INT            NOT NULL DEFAULT 1,
+  `created_by`      INT            NOT NULL DEFAULT 0,
+  `created_at`      DATETIME       NULL DEFAULT NULL,
+  `updated_by`      INT            NOT NULL DEFAULT 0,
+  `updated_at`      DATETIME       NULL DEFAULT NULL,
+  UNIQUE KEY `uq_fak_belge` (`belge_id`),
+  UNIQUE KEY `uq_fak_ref` (`sebo_ref`),
+  KEY `idx_fak_onceki` (`onceki_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC",
+    ];
+}
+
+/** fatura_alis_kayitlari var mı? Önbelleksiz. */
+function fatura_alis_kayit_hazir(PDO $pdo): bool
+{
+    try {
+        $pdo->query('SELECT 1 FROM `fatura_alis_kayitlari` LIMIT 0');
+        return true;
+    } catch (PDOException $e) {
+        return false;
+    }
+}
+
+/**
  * v747: Bir fatura taslağının kapsadığı araç yüklemeleri (sahip GO 27.12.2026: tek yeni tablo). Taslağın TÜM yüklemeleri
  * (sebo_fatura_taslaklari.yukleme_ref'teki ilki dahil) yazılır; satırın yüklemesi satir_no aralığından bulunur
  * (satır tablosuna ALTER yok). Tablo yokken ekran tek yüklemeyle eskisi gibi çalışır. @return array<string,string>
@@ -1357,7 +1395,7 @@ function sebo_kopru_migrate(PDO $pdo): array
 {
     $rapor = [];
     $kanca = $GLOBALS['_sebo_ddl_calistir'] ?? null;   // YALNIZ TEST KANCASI
-    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_ek_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_duzeltme_tablolar() + sebo_fatura_tablolar() + sebo_fatura_ek_tablolar() + sebo_fatura_gib_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_taslak_ek_tablolar() + sebo_taslak_ek2_tablolar() + sebo_taslak_yukleme_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
+    foreach (sebo_kopru_tablolar() + sebo_palet_tablolar() + sebo_gonderim_tablolar() + sebo_izleme_tablolar() + sebo_yukleme_tablolar() + sebo_yukleme_ek_tablolar() + sebo_yukleme_gonderim_tablolar() + sebo_duzeltme_tablolar() + sebo_fatura_tablolar() + sebo_fatura_ek_tablolar() + sebo_fatura_gib_tablolar() + sebo_maliyet_tablolar() + sebo_hazirlik_tablolar() + sebo_taslak_ek_tablolar() + sebo_taslak_ek2_tablolar() + sebo_taslak_yukleme_tablolar() + fatura_alis_kayit_tablolar() + sebo_alis_tablolar() + sebo_stok_giris_tablolar() + sebo_kasa_tablolar() + sebo_cari_hareket_tablolar() + sebo_satis_tablolar() + sebo_ek_ayna_tablolar() as $ad => $ddl) {
         $var = false;
         try { $pdo->query("SELECT 1 FROM `$ad` LIMIT 0"); $var = true; } catch (PDOException $e) { $var = false; }
         if ($var) { $rapor[] = ['tablo' => $ad, 'durum' => 'var', 'mesaj' => 'Tablo zaten mevcut.']; continue; }

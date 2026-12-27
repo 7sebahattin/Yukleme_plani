@@ -28,7 +28,7 @@ function ok(string $ad, bool $kosul = true, string $ek = ''): void { global $gec
 
 // Şema (CREATE IF NOT EXISTS; migrate_mysql_smoke kurduysa dokunmaz)
 $semalar = ['sebo_kopru_tablolar', 'sebo_palet_tablolar', 'sebo_yukleme_tablolar', 'sebo_fatura_tablolar', 'sebo_alis_tablolar', 'sebo_stok_giris_tablolar',
-    'sebo_satis_tablolar', 'sebo_ek_ayna_tablolar', 'sebo_kasa_tablolar', 'sebo_cari_hareket_tablolar', 'sebo_hazirlik_tablolar', 'sebo_taslak_ek_tablolar', 'sebo_taslak_yukleme_tablolar', 'sebo_fatura_ek_tablolar', 'sebo_taslak_ek2_tablolar'];
+    'sebo_satis_tablolar', 'sebo_ek_ayna_tablolar', 'sebo_kasa_tablolar', 'sebo_cari_hareket_tablolar', 'sebo_hazirlik_tablolar', 'sebo_taslak_ek_tablolar', 'sebo_taslak_yukleme_tablolar', 'sebo_fatura_ek_tablolar', 'sebo_taslak_ek2_tablolar', 'fatura_alis_kayit_tablolar'];
 foreach ($semalar as $fn) foreach ($fn() as $ddl) $pdo->exec($ddl);
 foreach (sebo_pe_tablolar() + sebo_ye_tablolar() as $ddl) $pdo->exec($ddl);   // Yükleme Planları (SEBO görünümü) sorguları palet bağını okur
 
@@ -75,6 +75,22 @@ foreach (['boş' => [], 'arama' => ['ara' => 'DENEME'], 'rakam' => ['ara' => '99
     $f = $g + ['ara' => '', 'tur' => '', 'durum' => 'tumu', 'donem' => 'tumu', 'bas' => '', 'bit' => '', 'sd' => '', 'cari_id' => 0, 'belge' => ''];
     $cagir("Alış Faturaları tek liste ($ad)", fn() => fsa_satirlar($pdo, array_map('intval', array_column(fsa_anahtarlar($pdo, $f), 'sebo_ref')) ?: [1]));
 }
+// v752: Alış Faturaları pencere kayıtları — yaz, aynı sürümle bir kez güncelle, oku, liste koşulu; geri alınır
+require_once $ROOT . '/config/fatura_alis_liste.php';   // sayfadaki gibi: fatura_alis_kayit.php + fal_kullanicilar
+$cagir('Alış Faturaları pencere kaydı yaz / güncelle / oku', function () use ($pdo) {
+    $pdo->beginTransaction();
+    try {
+        $ic = ['b' => ['BELGE_NO' => 'ĞÜŞİ'], 's' => []];
+        if (!fak_ayna_yaz($pdo, 990001, null, 'gecerli', $ic, 'x', 1)) throw new RuntimeException('yazılmadı');
+        $k = fak_ayna_kayitlari($pdo, [990001])[990001];
+        if (!fak_ayna_yaz($pdo, 990001, $k, 'gecerli', $ic, 'x', 1)) throw new RuntimeException('güncellenmedi');
+        if (fak_ayna_yaz($pdo, 990001, $k, 'gecerli', $ic, 'x', 1)) throw new RuntimeException('eski sürüm yazıldı');
+        fak_liste_ek($pdo, ['ara' => 'DENEME', 'cari_id' => 1]);
+        fak_belge_kayitlari($pdo, [1]); fak_yeni_surum($pdo, 1);
+        [$w, $prm] = fak_belge_kosul($pdo);
+        $st = $pdo->prepare("SELECT COUNT(*) FROM fatura_belgeler b WHERE $w"); $st->execute($prm);
+    } finally { $pdo->rollBack(); }
+});
 $cagir('Yükleme Planları ayrıntı', fn() => sebo_ye_satirlar($pdo, 1));
 $cagir('yüklenen palet fişi kilidinin olması gereken kümesi', fn() => sebo_ye_olmasi_gereken($pdo));
 $cagir('SEBO dışı eski kayıt sayısı', fn() => sebo_ye_eski_sayi($pdo));
