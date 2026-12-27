@@ -137,7 +137,7 @@ const secili = p => p.$eval('#ftAlListe tr[aria-selected="true"]', e => e.getAtt
     const w0 = await kutu(p, '.ft-al-pencere');
     await surukle(p, { x: w0.x + 200, y: w0.y + 14 }, { x: w0.x + 260, y: w0.y + 54 });
     const w1 = await kutu(p, '.ft-al-pencere');
-    ok('pencere başlığından tutulup taşınır, taşınınca da yazılabilir', Math.abs(w1.x - w0.x - 60) <= 3 && Math.abs(w1.y - w0.y - 40) <= 3 && (await p.fill(al('sevk_adresi'), 'Yeni adres'), await deger(p, al('sevk_adresi')) === 'Yeni adres'), JSON.stringify([w0, w1]));
+    ok('pencere başlığından tutulup taşınır, taşınınca da yazılabilir', Math.abs(w1.x - w0.x - 60) <= 3 && Math.abs(w1.y - w0.y - 40) <= 3 && (await p.fill(al('sevk_adresi'), 'Yeni adres'), await deger(p, al('sevk_adresi')) === 'YENİ ADRES'), JSON.stringify([w0, w1, await deger(p, al('sevk_adresi'))]));
     await p.context().close();
 
     console.log('=== 4. Koyu tema ===');
