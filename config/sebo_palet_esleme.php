@@ -429,6 +429,8 @@ function sebo_pe_esle_ref(PDO $pdo, int $ref, bool $zorla = false): array
             if ($rid !== null) {
                 $gor = sebo_pe_yerel_goruntu($pdo, $rid);
                 $onceki = sebo_pe_json($gor);
+                // v755: paletleri iptalde zaten kalkmışsa iptalden önceki hâl korunur (listede kırmızı İptal satırı ve çöp kutusu onu gösterir).
+                if (!$gor['paletler'] && $b !== null && trim((string)($b['onceki_yerel'] ?? '')) !== '') $onceki = (string)$b['onceki_yerel'];
                 if ($silindi) {
                     $pdo->prepare('INSERT INTO sebo_palet_cop (sebo_ref, loading_record_id, neden, veri, silinme) VALUES (?, ?, ?, ?, ?)')
                         ->execute([$ref, $rid, 'sebo_silindi', $onceki, $simdi]);

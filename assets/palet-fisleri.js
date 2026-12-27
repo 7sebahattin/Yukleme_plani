@@ -92,6 +92,7 @@
         let palet = 0, adet = 0, brut = 0, dara = 0, net = 0;
         body.querySelectorAll('tr').forEach(row => {
             if ((row.querySelector('[data-col="parti_no"]')?.dataset.value ?? '') !== parti) return;
+            if (row.dataset.silme) return;   // v755: iptal edilen / edilmekte olan fiş toplama girmez
             const num = name => parseDecimal(row.querySelector(`[data-col="${name}"]`)?.dataset.value);
             palet++; adet += num('kasa_adeti'); brut += num('brut_kg'); dara += num('dara_kg'); net += num('net_kg');
         });
@@ -106,6 +107,7 @@
 
     function beginEdit(cell) {
         if (!cell || !editable.has(cell.dataset.col) || editor) return;
+        if (iptalEngel(cell.parentElement)) return;
         selectCell(cell);
         const row = cell.parentElement;
         const col = cell.dataset.col;
@@ -218,6 +220,7 @@
         if (!izin('Ekle')) { setStatus('Çoğaltma için yetkiniz yok.'); return; }
         if (!row) { setStatus('Önce çoğaltılacak satırı seçin.'); return; }
         if (dialog?.open) return;
+        if (iptalEngel(row)) return;
         try {
             const r = await send('duplicate', { id: row.dataset.id });
             satirEkle(r.row);
@@ -238,53 +241,107 @@
             if (td) { td.dataset.value = r.row.islem; td.textContent = r.row.islem; }
         } catch (error) { setStatus(`Kopya SEBO'ya gönderilemedi: ${error.message}`); }
     }
-    // Sil: ilk basış satırı KIRMIZI işaretler (başka satıra geçilse de kırmızı kalır); işaretli satırda ikinci basış
-    // (düğme / F3 / Delete) Sil · Geri Al · İptal penceresini açar. Sil: siler. Geri Al: kırmızılık kalkar. İptal: kırmızı kalır.
+    // Sil SEBO'daki gibi iki adımdır (v755). 1. Sil (onaylanınca): SEBO'ya bağlı fiş SEBO'da İPTAL edilir ve listede KIRMIZI kalır
+    // (sayfa yenilense de; durum sunucudan gelir: data-silme). 2. Sil (kırmızı İptal satırında, onaylanınca): SEBO'dan da silinir, kayıt 30 gün
+    // çöp kutusunda durur. SEBO'ya bağlı olmayan fiş: ilk basış satırı kırmızı işaretler, ikinci basış Sil · Geri Al · İptal penceresini açar
+    // (bu işaret yalnız ekrandadır). Pencere açıkken Enter / Delete / F3 = Sil, Esc = Vazgeç.
     const silDialog = document.getElementById('pfSilDialog');
-    let silHedef = null;
+    let silHedef = null, silMod = '';
+    const silmeDurumu = row => row?.dataset.silme || '';
+    function silPencere(row, mod) {
+        silHedef = row; silMod = mod;
+        const belge = row.querySelector('[data-col="belge_no"]')?.textContent.trim();
+        const ozet = ['parti_no', 'firma', 'brut_kg'].map(c => row.querySelector(`[data-col="${c}"]`)?.textContent.trim()).filter(Boolean).join(' · ');
+        const seboBagli = mod === 'iptal';
+        const geriAl = document.getElementById('pfSilGeriAl');
+        if (geriAl) geriAl.hidden = mod !== 'yerel';
+        const baslik = silDialog.querySelector('h2');
+        if (baslik) baslik.textContent = mod === 'kalici' ? 'Palet fişi kalıcı silinsin mi?' : 'Palet fişi silinsin mi?';
+        const metin = document.getElementById('pfSilMetin');
+        metin.innerHTML = '';
+        const b = document.createElement('b'); b.textContent = belgeAdi(belge);
+        const ek = mod === 'kalici'
+            ? " SEBO'dan da silinir. Kayıt 30 gün çöp kutusunda durur."
+            : (seboBagli ? " SEBO'da iptal edilir ve listede kırmızı kalır. Kalıcı silmek için kırmızı satırda Sil'e yeniden basın." : ' silinir. Bu işlem geri alınamaz.');
+        metin.append(b, ek + (ozet ? ' (' + ozet + ')' : ''));
+        silDialog.showModal();
+        document.getElementById('pfSilOnay')?.focus();
+    }
     async function sil() {
         const row = seciliSatir();
         if (!izin('Sil')) { setStatus('Silme için yetkiniz yok.'); return; }
         if (!row) { setStatus('Önce silinecek satırı seçin.'); return; }
         if (silDialog?.open) return;
         const belge = row.querySelector('[data-col="belge_no"]')?.textContent.trim();
+        const durum = silmeDurumu(row);
+        if (durum === 'iptal_bekliyor') { setStatus(`${belgeAdi(belge)} SEBO'da iptal ediliyor. SEBO onaylayınca kalıcı silmek için Sil'e yeniden basın.`); return; }
+        if (durum === 'sil_bekliyor') { setStatus(`${belgeAdi(belge)} SEBO'dan siliniyor; SEBO onaylayınca listeden kalkar.`); return; }
+        if (durum === 'iptal') { silPencere(row, 'kalici'); return; }
+        if (wrap.dataset.seboIptal && row.querySelector('[data-col="sebo_ref"]')?.dataset.value) { silPencere(row, 'iptal'); return; }   // SEBO'ya yazma kapalıysa eski davranış (yalnız bizde silinir)
         if (!row.classList.contains('pf-row-silinecek')) {
             row.classList.add('pf-row-silinecek');
             setStatus(`${belgeAdi(belge)} silinmek üzere işaretlendi — silmek için Sil'e tekrar basın.`);
             return;
         }
-        silHedef = row;
-        const ozet = ['parti_no', 'firma', 'brut_kg'].map(c => row.querySelector(`[data-col="${c}"]`)?.textContent.trim()).filter(Boolean).join(' · ');
-        document.getElementById('pfSilMetin').innerHTML = '';
-        const b = document.createElement('b'); b.textContent = belgeAdi(belge);
-        document.getElementById('pfSilMetin').append(b, ` silinsin mi? Bu işlem geri alınamaz.${ozet ? ' (' + ozet + ')' : ''}`);
-        silDialog.showModal();
-        document.getElementById('pfSilIptal')?.focus();
+        silPencere(row, 'yerel');
+    }
+    function satirKaldir(row) {
+        const secili = row === seciliSatir();
+        const komsu = row.nextElementSibling || row.previousElementSibling;
+        row.remove(); sayacDegis(-1); toplamKirli();
+        if (secili) { selectedCell = null; if (komsu) selectCell(ilkHucre(komsu)); else refreshTotals(); }
+        else refreshTotals();
+        empty.hidden = body.children.length > 0;
+    }
+    function silmeIsaretle(row, durum, islem) {
+        row.dataset.silme = durum; row.classList.add('pf-row-silinecek');
+        const td = row.querySelector('[data-col="islem"]');
+        if (td && islem) { td.dataset.value = islem; td.textContent = islem; }
+        toplamKirli(); refreshTotals();   // kırmızı satır toplama girmez
     }
     async function silOnayla() {
         const row = silHedef; if (!row) return;
+        const dugme = document.getElementById('pfSilOnay');
+        if (dugme?.disabled) return;   // istek sürerken ikinci onay yok
+        const mod = silMod;
         const belge = row.querySelector('[data-col="belge_no"]')?.textContent.trim();
-        const dugme = document.getElementById('pfSilOnay'); if (dugme) dugme.disabled = true;
+        if (dugme) dugme.disabled = true;
         try {
-            const sonuc = await send('delete', { id: row.dataset.id, iz: row.dataset.iz || '' });
-            const secili = row === seciliSatir();
-            const komsu = row.nextElementSibling || row.previousElementSibling;
-            row.remove(); sayacDegis(-1); toplamKirli();
-            if (secili) { selectedCell = null; if (komsu) selectCell(ilkHucre(komsu)); else refreshTotals(); }
-            else refreshTotals();
-            empty.hidden = body.children.length > 0;
-            setStatus(sonuc.sebo_iptal ? `${belgeAdi(belge)} silindi; SEBO'da iptal ediliyor.` : `${belgeAdi(belge)} silindi.`);
+            if (mod === 'kalici') {
+                await send('kalici_sil', { rid: row.dataset.recordId });
+                silmeIsaretle(row, 'sil_bekliyor', "İptal · SEBO'dan siliniyor");
+                setStatus(`${belgeAdi(belge)} SEBO'dan siliniyor; SEBO onaylayınca listeden kalkar ve 30 gün çöp kutusunda durur.`);
+            } else {
+                const sonuc = await send('delete', { id: row.dataset.id, iz: row.dataset.iz || '' });
+                if (sonuc.sebo_iptal) {
+                    silmeIsaretle(row, 'iptal_bekliyor', sonuc.islem || "SEBO'da iptal ediliyor");
+                    setStatus(`${belgeAdi(belge)} SEBO'da iptal ediliyor; satır kırmızı kalır. Kalıcı silmek için SEBO onaylayınca Sil'e yeniden basın.`);
+                } else {
+                    satirKaldir(row);
+                    setStatus(`${belgeAdi(belge)} silindi.`);
+                }
+            }
             silHedef = null; silDialog.close();
         } catch (error) { silDialog.close(); setStatus(error.message); }
         finally { if (dugme) dugme.disabled = false; }
     }
     document.getElementById('pfSilOnay')?.addEventListener('click', silOnayla);
     document.getElementById('pfSilGeriAl')?.addEventListener('click', () => {
-        if (silHedef) { silHedef.classList.remove('pf-row-silinecek'); setStatus('Silme geri alındı.'); }
+        if (silHedef && !silmeDurumu(silHedef)) { silHedef.classList.remove('pf-row-silinecek'); setStatus('Silme geri alındı.'); }
         silHedef = null; silDialog.close();
     });
     document.getElementById('pfSilIptal')?.addEventListener('click', () => { silHedef = null; silDialog.close(); });
-    silDialog?.addEventListener('close', () => { silHedef = null; });
+    silDialog?.addEventListener('keydown', event => {
+        if (event.key === 'Delete' || event.key === 'F3') { event.preventDefault(); if (!event.repeat) silOnayla(); }
+    });
+    silDialog?.addEventListener('close', () => { silHedef = null; silMod = ''; });
+    // İptal edilmiş (kırmızı) fiş düzeltilmez, çoğaltılmaz (SEBO'da da öyle)
+    function iptalEngel(row) {
+        const d = silmeDurumu(row);
+        if (!d) return false;
+        setStatus(d === 'iptal_bekliyor' ? "Bu fiş SEBO'da iptal ediliyor; değiştirilemez." : "Bu fiş iptal edilmiş; değiştirilemez, yalnız kalıcı silinebilir.");
+        return true;
+    }
     wrap.addEventListener('keydown', event => {
         if (editor || event.target.matches('input,select,textarea')) return;
         if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'd') { event.preventDefault(); coglat(); return; }
@@ -816,6 +873,7 @@
         if (mod === 'duzelt') {
             const tr = seciliSatir();
             if (!tr) { setStatus('Önce düzeltilecek satırı seçin.'); mod = 'ekle'; return; }
+            if (iptalEngel(tr)) { mod = 'ekle'; return; }
             duzenlenen = tr;
             formDoldur(tr);
             if (baslikEl) baslikEl.textContent = 'Palet Fişi Düzelt';
@@ -875,6 +933,7 @@
         tr.dataset.id = r.id; tr.dataset.iz = r.iz || ''; tr.dataset.seboTaslak = r.sebo_taslak ? 1 : ''; tr.dataset.recordId = r.loading_record_id;
         tr.dataset.urun = r.urun || ''; tr.dataset.tarih = r.tarih || ''; tr.dataset.paletId = r.palet_stok_id || 0; tr.dataset.paletBirim = r.palet_birim || 0; tr.dataset.paletEski = r.palet_eski ? 1 : 0;
         tr.dataset.kasaId = r.kasa_stok_id || 0; tr.dataset.kasaBirim = r.kasa_birim || 0; tr.dataset.kasaEski = r.kasa_eski ? 1 : 0; tr.dataset.mustId = r.mustahsil_id || 0; tr.dataset.kilit = r.kilit ? 1 : 0; if (r.kilit) tr.title = 'Araç yüklemesine alındı; kilitli'; else tr.removeAttribute('title');
+        tr.dataset.silme = r.silme || ''; tr.classList.toggle('pf-row-silinecek', !!r.silme);
         tr.dataset.search = [r.belge_no || 'bekliyor', r.parti_no, r.palet_adi, r.firma, r.urun].join(' ').toLocaleLowerCase('tr-TR');
     }
     function satirEkle(r) {
@@ -1038,7 +1097,7 @@
         const row = seciliSatir();
         if (!row) { setStatus('Önce bir satır seçin.'); return; }
         const parti = satirDeger(row, 'parti_no');
-        const satirlar = Array.from(body.querySelectorAll('tr')).filter(r => satirDeger(r, 'parti_no') === parti);
+        const satirlar = Array.from(body.querySelectorAll('tr')).filter(r => satirDeger(r, 'parti_no') === parti && !r.dataset.silme);   // v755: iptal edilen fiş sayılmaz
         const kolonlar = ['belge_no', 'palet_adi', 'firma', 'kasa_adi', 'kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'mustahsil_ad']
             .filter(c => !gizli.has(c) && table.tHead.rows[0].querySelector(`th[data-col="${c}"]`));
         const sayisal = ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'];
