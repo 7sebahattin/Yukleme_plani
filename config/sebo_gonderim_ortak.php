@@ -878,7 +878,8 @@ function sebo_transfer_yuk_dogrula(mixed $yuk): array
  */
 function sebo_palet_duzelt_yuk_dogrula(mixed $yuk): array
 {
-    if (!is_array($yuk) || !in_array($yuk['islem'] ?? null, ['duzelt', 'iptal'], true)) throw new InvalidArgumentException('Palet düzeltme yükü bozuk.');
+    // v755 (ajan 1.33.0): 'sil' = SEBO'daki silmenin 2. adımı; yalnız İptal edilmiş fişin kayıt satırı kalkar (satırlarını SEBO zaten sildi).
+    if (!is_array($yuk) || !in_array($yuk['islem'] ?? null, ['duzelt', 'iptal', 'sil'], true)) throw new InvalidArgumentException('Palet düzeltme yükü bozuk.');
     $ref = $yuk['hedef_ref'] ?? null; $bn = $yuk['belge_no'] ?? null;
     if (!is_int($ref) || $ref <= 0 || $ref > 2147483647) throw new InvalidArgumentException('Geçersiz SEBO REF (hedef).');
     if (!is_int($bn) || $bn <= 0 || $bn > SEBO_YAZMA_SINIR['belge_no_azami']) throw new InvalidArgumentException('Geçersiz belge no.');
@@ -907,7 +908,9 @@ function sebo_palet_duzelt_yuk_dogrula(mixed $yuk): array
         if (isset($x['adet']) && (int)$x['adet']['yeni'] <= 0) throw new InvalidArgumentException('Kasa adedi sıfırdan büyük olmalı.');
         if ($x) $detay[$dref] = $x;
     }
-    if ($yuk['islem'] === 'iptal') {
+    if ($yuk['islem'] === 'sil') {
+        if ($b || $detay || $satirlar) throw new InvalidArgumentException('Silme yükünde alan ya da satır olamaz.');
+    } elseif ($yuk['islem'] === 'iptal') {
         if ($b || $detay) throw new InvalidArgumentException('İptal yükünde alan olamaz.');
     } elseif (!$b && !$detay) throw new InvalidArgumentException('Değişen alan yok.');
     elseif (!$satirlar) throw new InvalidArgumentException('Fişin ürün satırı yok.');
@@ -923,6 +926,7 @@ function sebo_palet_duzelt_farklar(array $yuk, array $baslik, array $detaylar, s
 {
     $iptal = trim((string)($baslik['USER_ACT'] ?? '')) === 'İptal';
     if ($yuk['islem'] === 'iptal') return $iptal === ($yan === 'yeni') ? [] : ['İptal'];
+    if ($yuk['islem'] === 'sil') return $yan === 'eski' ? ($iptal ? [] : ['İptal']) : ['fiş SEBO\'da duruyor'];   // 'yeni': fiş hâlâ okunabiliyorsa silinmemiştir
     $bak = static function (array $degisen, array $tanim, array $satir, array $etiket) use ($yan): array {
         $f = [];
         foreach ($degisen as $alan => $v) {

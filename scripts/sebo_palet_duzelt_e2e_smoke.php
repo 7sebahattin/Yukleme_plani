@@ -102,13 +102,18 @@ $sil = $pid(1010); $rid = (int)$tek('SELECT loading_record_id FROM sebo_palet_ba
 $j = pdz_post(['pf_action' => 'delete', 'id' => $sil], ['admin' => false, 'perms' => $rol]);
 ok('izinsiz rol silemez', !$j['ok'] && str_contains($j['error'], 'yetkiniz yok'));
 $j = pdz_post(['pf_action' => 'delete', 'id' => $sil]);
-ok('silinen fiş listeden hemen kalkar, SEBO\'ya yazılana dek satırı saklanır', ($j['sebo_iptal'] ?? false) && !str_contains(pdz_istek(['get' => ['baslangic' => '2026-12-01']])['govde'], 'data-id="' . $sil . '"') && $pal(1010) !== [], json_encode($j, JSON_UNESCAPED_UNICODE));
+ok('silinen fiş listede KIRMIZI kalır (yenilense de), SEBO\'ya yazılana dek satırı saklanır', ($j['sebo_iptal'] ?? false) && str_contains(pdz_istek(['get' => ['baslangic' => '2026-12-01']])['govde'], 'data-id="' . $sil . '" class="pf-row-silinecek" data-silme="iptal_bekliyor"') && $pal(1010) !== [], json_encode($j, JSON_UNESCAPED_UNICODE));
 ok('iptal beklerken düzeltilemez', str_contains((string)(pdz_post($form(1010, ['aciklama1' => 'Z']))['error'] ?? ''), 'iptal ediliyor'));
 $ajan->tur();
-ok('SEBO\'da USER_ACT = İptal, satırları SEBO tetikleyicisi sildi, kayıt durur', $fis(101)['USER_ACT'] === 'İptal' && $det(101) === [] && !str_contains(pdz_istek(['get' => ['baslangic' => '2026-12-01']])['govde'], 'data-id="' . $sil . '"'));
+ok('SEBO\'da USER_ACT = İptal, satırları SEBO tetikleyicisi sildi, kayıt durur', $fis(101)['USER_ACT'] === 'İptal' && $det(101) === []);
 $ajan->tur();
 ok('iptal aynadan gelince bizdeki palet kalkar; önceki hâli saklanır', $bag(101) === 'iptal' && (int)$tek('SELECT COUNT(*) FROM loading_pallets WHERE loading_record_id = ?', [$rid]) === 0
     && str_contains((string)$tek('SELECT onceki_yerel FROM sebo_palet_bag WHERE sebo_ref = 101'), '"kasa_adeti"'), $bag(101));
+ok('iptal edilen fiş listede kırmızı «İptal» satırı olarak durur', str_contains(pdz_istek(['get' => ['baslangic' => '2026-12-01']])['govde'], 'data-id="i' . $rid . '-' . $sil . '" class="pf-row-silinecek" data-silme="iptal"'));
+$j = pdz_post(['pf_action' => 'kalici_sil', 'rid' => $rid]);
+$ajan->tur(); $ajan->tur();
+ok('ikinci Sil = SEBO\'dan da silinir (gerçek Firebird), kayıt çöp kutusunda', ($j['ok'] ?? false) && $bag(101) === 'silindi' && (int)$tek('SELECT COUNT(*) FROM sebo_palet_cop WHERE sebo_ref = 101') === 1
+    && (int)$tek('SELECT COUNT(*) FROM loading_records WHERE id = ?', [$rid]) === 0, json_encode([$j, $bag(101)], JSON_UNESCAPED_UNICODE));
 pdz_post(['pf_action' => 'delete', 'id' => $pid(1040)]);
 $fb('UPDATE IHRACATPALET SET YUKLEME_REF = 901 WHERE REF = 104');
 $ajan->tur(); $ajan->tur();

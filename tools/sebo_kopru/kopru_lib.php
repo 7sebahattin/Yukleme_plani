@@ -28,6 +28,7 @@
 // Stok giriş fişi (1.20.0): bizdeki Stok Giriş Fişleri'nde kaydedilen fiş SEBO'ya yazılır, iptali SEBO'da da iptal olur (SeboStokGirisYazici).
 // Kartlar (1.19.0): cari / stok / ambalaj / palet kartı açma ve düzeltme (SeboKartYazici); kart listesi eşitlenen alanları da taşır.
 // Yükleme paletleri (1.18.0): SEBO'daki araç yüklemesine palet ekleme / çıkarma ve yükleme iptali (SeboYuklemePaletYazici).
+// Palet fişi silme 2. adım (1.33.0): Palet Fişleri'nde iptal edilmiş (kırmızı) fişte ikinci Sil SEBO'daki kayıt satırını da siler (islem 'sil').
 // Palet fişi düzeltme / iptal (1.17.0): Palet Fişleri'nde yapılan Düzelt ve Sil SEBO'daki fişe işlenir (SeboPaletDuzeltYazici; Sil = SEBO'da İptal).
 // Kayıt düzeltme + hızlı tur (1.16.0): siteden SEBO'daki kaydın izinli alanları düzeltilir (SeboDuzeltYazici; ilk tür araç yükleme başlığı).
 // Turlar arasında ajan birkaç saniyede bir SEBO günlüğünün (GUNCE) sonuna ve site kuyruğuna bakar (hizliBak); biri ilerlediyse beklemeden tur atar.
@@ -47,7 +48,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.32.0';
+const SEBO_AJAN_SURUM = '1.33.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -982,6 +983,8 @@ final class KopruAjani
                 }
                 if ($modul === 'palet_duzelt') {
                     $b = $k->paletBasliklarRef([$ref])[0] ?? null;
+                    // 1.33.0: silmede (2. adım) başarı = fiş artık okunmuyor; okunuyorsa silinmemiştir (kontrolde "yazılmamış" sayılır).
+                    if (($yuk['islem'] ?? '') === 'sil') return ['var' => true, 'farklar' => $b === null ? [] : ["fiş SEBO'da duruyor"], 'belge_no' => $belgeNo ?? (int)$yuk['belge_no']];
                     if ($b === null) return ['var' => false, 'farklar' => [], 'belge_no' => null];
                     return ['var' => true, 'farklar' => array_map(static fn(string $a): string => "$a SEBO'da farklı", sebo_palet_duzelt_farklar($yuk, $b, $k->paletDetaylar([$ref]), 'yeni')),
                             'belge_no' => (int)($b['BELGE_NO'] ?? 0)];

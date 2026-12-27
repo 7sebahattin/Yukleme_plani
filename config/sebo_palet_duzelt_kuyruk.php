@@ -6,7 +6,9 @@
 //   sebo_sync_jobs işi → ajan (1.17.0+) SEBO'daki fişi kilitleyip yazar (SeboPaletDuzeltYazici) → sonuç → sebo_pdz_birak.
 // Beklerken bağ durumu 'gonderimde'dir: eşleştirici bizdeki yeni değerin üstüne SEBO'nun eski değerini yazmaz.
 // Yazılamazsa (çakışma, araca yüklenmiş, deneme sınırı) bizdeki kayıt SEBO'daki değerlere geri döner, kullanıcı ekranda nedenini görür.
-// Sil = SEBO'da İptal: fiş listeden hemen gizlenir (sebo_pdz_gizli_kayitlar), satırlar iptal SEBO aynasından gelince kalkar.
+// Sil SEBO'daki gibi iki adımdır (v755). 1. Sil = SEBO'da İptal: fiş listede KIRMIZI kalır (önce "iptal bekleniyor", iptal SEBO aynasından gelince
+//   paletleri kalkar, kayıt satırı kırmızı "İptal" görünür). 2. Sil (yalnız iptal edilmiş fişte) = SEBO'da kayıt satırı da silinir (islem 'sil',
+//   ajan 1.33.0); SEBO onaylayınca bizdeki kayıt çöp kutusuna (30 gün) taşınır. Yükleme Planı iptali bekleyen fişi göstermez (sebo_pdz_gizli_kayitlar).
 // Kilitler: yönetici anahtarı `duzeltme_acik` + hedef veritabanı adı · içerik izni ui.sebo.palet_duzelt (VARSAYILAN KAPALI) · SEBO kullanıcı eşlemesi.
 // Anahtar kapalıyken hiçbir şey değişmez: düzeltme eskisi gibi yalnız bizde kalır.
 // Test: php scripts/sebo_palet_duzelt_smoke.php · php scripts/sebo_palet_duzelt_e2e_smoke.php
@@ -20,6 +22,7 @@ require_once __DIR__ . '/sebo_palet_duzelt_core.php';
 
 const SEBO_PDZ_MODUL = 'palet_duzelt';
 const SEBO_PDZ_ASGARI_AJAN = '1.17.0';
+const SEBO_PDZ_SIL_AJAN = '1.33.0';   // ikinci Sil (SEBO'da kayıt satırını silme)
 
 /** İçerik izni (yönetici her zaman; diğer rollerde VARSAYILAN KAPALI). */
 function sebo_pdz_can(): bool
@@ -84,13 +87,84 @@ function sebo_pdz_kaydet(PDO $pdo, int $ref, string $islem, int $uid, ?array $on
     sebo_pdz_dara_esitle($pdo, $ref, $yuk);
     $pdo->prepare('UPDATE sebo_palet_bag SET durum = ?, updated_at = ? WHERE sebo_ref = ?')->execute([$yuk === null ? 'eslesti' : 'gonderimde', $simdi, $ref]);
     if ($yuk === null) return false;
+    sebo_pdz_is_ekle($pdo, $ref, $yuk, $uid, $simdi);
+    return true;
+}
+
+/** sebo_duzeltmeler satırı + kuyruk işi (çağıranın transaction'ı içinde). */
+function sebo_pdz_is_ekle(PDO $pdo, int $ref, array $yuk, int $uid, string $simdi): void
+{
     $pdo->prepare('INSERT INTO sebo_duzeltmeler (modul, hedef_ref, durum, gonderim_no, gonderim_yuku, gonderen_id, gonderim_zamani, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?)')
         ->execute([SEBO_PDZ_MODUL, $ref, SeboKayitDurumu::GONDERIM_BEKLIYOR, json_encode($yuk, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $uid ?: null, $simdi, $simdi]);
     $id = (int)$pdo->lastInsertId();
     $pdo->prepare('INSERT INTO sebo_sync_jobs (yon, modul, yerel_id, idempotency, durum, deneme, isteyen_user_id, olusturma, guncelleme) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)')
         ->execute([SeboYon::GONDERIM, SEBO_PDZ_MODUL, $id, sebo_idempotency_anahtari(SEBO_PDZ_MODUL, $id, $yuk), SeboIsDurumu::KUYRUKTA, $uid ?: null, $simdi, $simdi]);
     $pdo->prepare('UPDATE sebo_duzeltmeler SET son_is_id = ? WHERE id = ?')->execute([(int)$pdo->lastInsertId(), $id]);
-    return true;
+}
+
+/**
+ * v755: SEBO'da iptal edilmiş (bağ durumu 'iptal') bu kaydın SEBO REF'i — ikinci Sil'in hedefi. null = SEBO'da iptal edilmiş bir fiş değil.
+ * @throws InvalidArgumentException iptal edilmiş SEBO fişi ama şu an silinemez (mesaj kullanıcıya gösterilir)
+ */
+function sebo_pdz_sil_hedef(PDO $pdo, int $rid, int $uid): ?int
+{
+    if (!sebo_pe_hazir($pdo)) return null;
+    $st = $pdo->prepare("SELECT sebo_ref FROM sebo_palet_bag WHERE loading_record_id = ? AND durum = 'iptal' ORDER BY id DESC LIMIT 1");
+    $st->execute([$rid]);
+    $ref = $st->fetchColumn();
+    if ($ref === false) return null;
+    $ref = (int)$ref;
+    if (!sebo_pdz_acik($pdo)) throw new InvalidArgumentException("Bu fiş SEBO'da iptal edilmiş; kalıcı silmek için SEBO'ya yazma açık olmalı (ya da SEBO programından silin).");
+    if (!sebo_pdz_can()) throw new InvalidArgumentException("Bu fiş SEBO'ya bağlı; SEBO kaydını silme yetkiniz yok.");
+    if (sebo_pe_kayit_kilitli($pdo, $rid)) throw new InvalidArgumentException('Bu fiş elle kilitlenmiş (yüklendi). Önce kilidini açın; kilitliyken SEBO ile eşitlenemez.');
+    sebo_pd_kullanici($pdo, $uid);
+    $s = trim((string)$pdo->query('SELECT ajan_surum FROM sebo_kopru WHERE id = 1')->fetchColumn());
+    if ($s === '' || version_compare($s, SEBO_PDZ_SIL_AJAN, '<')) {
+        throw new InvalidArgumentException('Kalıcı silme için köprü programı ' . SEBO_PDZ_SIL_AJAN . ' ya da yenisi gerekli (şu an ' . ($s !== '' ? $s : 'bilinmiyor') . '). Yönetici SEBO Eşleme › Köprü sekmesinden yeni paketi kurmalı.');
+    }
+    return $ref;
+}
+
+/**
+ * v755: ikinci Sil — iptal edilmiş fişin SEBO'daki kayıt satırını silme işini kuyruğa koyar (çağıranın transaction'ı içinde).
+ * Bağ 'iptal' kalır; SEBO onaylayınca ayna silindi = 1 olur ve eşleştirici bizdeki kaydı çöp kutusuna taşır.
+ * @throws InvalidArgumentException
+ */
+function sebo_pdz_sil_kaydet(PDO $pdo, int $ref, int $uid): void
+{
+    if (!$pdo->inTransaction()) throw new LogicException('sebo_pdz_sil_kaydet transaction içinde çağrılmalı.');
+    $pdo->prepare('UPDATE sebo_gonderim_ayar SET deger = deger WHERE anahtar = ?')->execute(['duzeltme_acik']);
+    foreach (sebo_duzeltme_acik_satirlar($pdo, SEBO_PDZ_MODUL, [$ref]) as $r) {
+        throw new InvalidArgumentException(($r['yuk']['islem'] ?? '') === 'sil' ? "Bu fiş SEBO'dan siliniyor; SEBO'nun onayı bekleniyor." : "Bu fişin önceki işlemi henüz SEBO'ya yazılmadı; birkaç saniye sonra yeniden deneyin.");
+    }
+    ['fis' => $f] = sebo_pd_ayna($pdo, $ref);
+    if ($f === null || (int)$f['silindi'] === 1) throw new InvalidArgumentException("Bu fiş SEBO'da zaten silinmiş; birkaç saniye sonra listeden kalkar.");
+    if ((int)$f['iptal'] !== 1) throw new InvalidArgumentException("Bu fiş SEBO'da iptal görünmüyor; önce iptal edilmeli.");
+    if ((int)($f['yukleme_ref'] ?? 0) > 0) throw new InvalidArgumentException("Bu fiş SEBO'da araca yüklenmiş; silinemez.");
+    $yuk = sebo_palet_duzelt_yuk_dogrula(['islem' => 'sil', 'hedef_ref' => $ref, 'belge_no' => (int)$f['belge_no'], 'user_name' => sebo_pd_kullanici($pdo, $uid),
+        'degisen' => [], 'satirlar' => [], 'detay' => []]);
+    sebo_pdz_is_ekle($pdo, $ref, $yuk, $uid, date('Y-m-d H:i:s'));
+}
+
+/**
+ * v755: listede kırmızı gösterilecek silme durumları (SEBO REF → 'iptal_bekliyor' | 'sil_bekliyor'). SEBO'ya yazılmış (eşitlendi) ama aynası
+ * henüz gelmemiş iş de beklemede sayılır; kalıcı hatayla biten iş sayılmaz (kayıt eski hâline döner, nedeni ekranın üstünde yazar).
+ * @param list<int> $refler @return array<int,string>
+ */
+function sebo_pdz_silme_durumlari(PDO $pdo, array $refler): array
+{
+    if (!$refler || !sebo_duzeltme_hazir($pdo)) return [];
+    $o = [];
+    foreach (array_chunk(array_values(array_unique($refler)), 500) as $p) {
+        $st = $pdo->prepare('SELECT d.hedef_ref, d.gonderim_yuku FROM sebo_duzeltmeler d LEFT JOIN sebo_sync_jobs j ON j.id = d.son_is_id
+            WHERE d.modul = ? AND d.hedef_ref IN (' . implode(',', array_fill(0, count($p), '?')) . ") AND (d.gonderim_yuku LIKE '{\"islem\":\"iptal\"%' OR d.gonderim_yuku LIKE '{\"islem\":\"sil\"%')
+              AND (d.durum IN (?, ?) OR (d.durum = ? AND j.durum = ?)) ORDER BY d.id");   // yazılmış (ESITLENDI) iş beklemez: sonuç aynadadır (SEBO kazanır)
+        $st->execute([SEBO_PDZ_MODUL, ...$p, SeboKayitDurumu::GONDERIM_BEKLIYOR, SeboKayitDurumu::GONDERILIYOR, SeboKayitDurumu::GONDERIM_HATASI, SeboIsDurumu::TEKRAR_DENE]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $o[(int)$r['hedef_ref']] = str_starts_with((string)$r['gonderim_yuku'], '{"islem":"sil"') ? 'sil_bekliyor' : 'iptal_bekliyor';
+        }
+    }
+    return $o;
 }
 
 /** Bizdeki dara / net = SEBO'nun hesabı (yükteki yeni değer, değişmediyse aynadaki). Adedi / kilosu SEBO'dan farklı duran satıra dokunulmaz. */
@@ -113,6 +187,10 @@ function sebo_pdz_aynaya_isle(PDO $pdo, int $id): void
 {
     $r = sebo_gonderim_kayit_satir($pdo, SEBO_PDZ_MODUL, $id);
     $y = $r !== null && $r['durum'] === SeboKayitDurumu::ESITLENDI ? json_decode((string)$r['gonderim_yuku'], true) : null;
+    if (is_array($y) && $y['islem'] === 'sil') {   // v755: SEBO'da silindi — aynada da silindi; bizdeki kayıt eşleştiricide çöp kutusuna taşınır
+        $pdo->prepare("UPDATE sebo_palet_fisleri SET silindi = 1, degisme = ?, ozet_hash = '' WHERE sebo_ref = ?")->execute([date('Y-m-d H:i:s'), (int)$r['hedef_ref']]);
+        return;
+    }
     if (!is_array($y) || $y['islem'] !== 'duzelt') return;
     $yaz = static function (string $tablo, array $degisen, array $tanim, int $ref, array $ek = []) use ($pdo): void {
         $d = array_map(static fn(array $v): mixed => $v['yeni'], array_intersect_key($degisen, $tanim)) + $ek;
@@ -189,10 +267,12 @@ function sebo_pdz_hatalar(PDO $pdo, int $uid): array
     $st->execute([SEBO_PDZ_MODUL, $uid, date('Y-m-d H:i:s', time() - 86400), SeboKayitDurumu::GONDERIM_HATASI, SeboKayitDurumu::INCELEME_GEREKLI, SeboIsDurumu::TEKRAR_DENE, SeboKayitDurumu::YEREL_TASLAK]);
     $o = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $ne = str_starts_with((string)$r['gonderim_yuku'], '{"islem":"iptal"') ? 'silme işleminiz' : 'değişikliğiniz';
+        $yk = (string)$r['gonderim_yuku'];
+        $sil = str_starts_with($yk, '{"islem":"sil"');
+        $ne = $sil ? 'kalıcı silme işleminiz' : (str_starts_with($yk, '{"islem":"iptal"') ? 'silme (iptal) işleminiz' : 'değişikliğiniz');
         $o[] = $r['durum'] === SeboKayitDurumu::INCELEME_GEREKLI
             ? "{$r['belge_no']} numaralı palet fişi: $ne SEBO'da kontrol edilmeli. " . $r['son_mesaj']
-            : "{$r['belge_no']} numaralı palet fişi: $ne SEBO'ya işlenmedi, SEBO'daki değerler geri yüklendi. Neden: " . $r['son_mesaj'];
+            : "{$r['belge_no']} numaralı palet fişi: $ne SEBO'ya işlenmedi, " . ($sil ? 'fiş iptal olarak listede duruyor' : "SEBO'daki değerler geri yüklendi") . '. Neden: ' . $r['son_mesaj'];
     }
     return $o;
 }
