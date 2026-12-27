@@ -110,13 +110,15 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     await p.focus('#ftArama'); await p.keyboard.press('ArrowDown');
     ok('↓ tuşu aramadan liste satırına odak taşır', await p.evaluate(() => document.activeElement && document.activeElement.classList.contains('ft-satir')));
 
+    await git(p, 'alinan_siparis_fisleri.php?yeni=1');
+    ok('sol listeli sayfada (sipariş) form açılınca liste 56px raya iner', (await p.$eval('.ft-liste-ray', e => e.getBoundingClientRect().width)) <= 60);
     await git(p, 'satis_faturalari.php?yeni=1');
     const tek = await p.evaluate(() => {
       const k = document.querySelector('.ft-satirlar-kaydir'), b = document.querySelector('.ft-eylem-bar').getBoundingClientRect(), kay = document.querySelector('[data-kaydet]').getBoundingClientRect();
       return { sk: document.scrollingElement.scrollHeight - innerHeight, kaydir: getComputedStyle(k).overflowY, bar: b.bottom <= innerHeight + 0.5, kay: kay.bottom <= innerHeight && kay.top >= 0,
-        ray: document.querySelector('.ft-liste-ray').getBoundingClientRect().width, form: document.getElementById('ftForm').getBoundingClientRect().width };
+        form: document.getElementById('ftForm').getBoundingClientRect().width };
     });
-    ok('form TEK EKRAN: sayfa kaymaz, ızgara kendi içinde kayar (overflow auto), Kaydet ekranda, liste 56px raya iner, form ≥ 900px', tek.sk <= 1 && tek.kaydir === 'auto' && tek.bar && tek.kay && tek.ray <= 60 && tek.form >= 900, JSON.stringify(tek));
+    ok('form TEK EKRAN: sayfa kaymaz, ızgara kendi içinde kayar (overflow auto), Kaydet ekranda, form ≥ 900px', tek.sk <= 1 && tek.kaydir === 'auto' && tek.bar && tek.kay && tek.form >= 900, JSON.stringify(tek));
     ok('form: odak cari alanında; seri önizlemesi FTR…(tahmini)', await p.evaluate(() => document.activeElement && document.activeElement.name === 'cari_ara') && /FTR\d{13} \(tahmini\)/.test(await metin(p, '[data-seri-onizleme]')));
     await cariSec(p, 'Örnek Market A.Ş.');
     ok('cari seçilince bakiye çipi (#ftCariOzet .ft-bk[data-pb=TRY]) + kaynak ipucu (kalanı olan 2 belge) + vade otomatik (30 gün)', await kisaBekle(p, () => !!document.querySelector('#ftCariOzet .ft-bk[data-pb="TRY"]'))
