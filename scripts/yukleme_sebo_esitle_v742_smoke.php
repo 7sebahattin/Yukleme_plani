@@ -199,8 +199,8 @@ $js = (string)file_get_contents($ROOT . '/assets/app.js');
 ok('ARAC_YUKLEME bayrağı yalnız SEBO formunda', str_contains($js, "const ARAC_YUKLEME = SEBO_FORM && formEl.dataset.aracYukleme === '1';"));
 ok('kart ✓ yalnız araç yükleme dışında; işaret ?. ile bağlanır (öğe yoksa hata yok)', str_contains($js, "card.querySelector('[data-isle]')?.addEventListener") && str_contains($js, 'const _done = !ARAC_YUKLEME && !!p.islendi;'));
 ok('Raporlandı değeri gizli alanla aynen geri gider', str_contains($js, 'islendi: p.islendi ? 1 : 0,'));
-ok('toplu çıkarma fiş fiş, onay sorulur, veri silinmez (yalnız kartlardan düşer)', str_contains($js, 'function fisleriCikar(fisler)') && str_contains($js, 'yüklemeden çıkarılsın mı? ${ek}') && str_contains($js, "Kaydet'e basınca fişler Palet Fişleri'nde yeniden boşa düşer.")
-    && str_contains($js, 'Yüklemede hiç palet fişi kalmayacak.'));
+ok('toplu çıkarma fiş fiş, onay sorulur, veri silinmez (yalnız kartlardan düşer)', str_contains($js, 'function fisleriCikar(fisler)') && str_contains($js, 'yüklemeden çıkarılsın mı? ${ek.join(\' \')}') && str_contains($js, "Kaydet'e basınca fişler Palet Fişleri'nde yeniden boşa düşer.")
+    && str_contains($js, 'Yüklemede hiç palet kalmayacak.') && str_contains($js, "Palet fişsiz paletler Kaydet'e basınca silinir."));
 ok('Toplu Düzenle: gizlenen hücreler satırda kalır (Size / Depo / Cinsi geri gider)', str_contains($js, '[psTd, sizeTd, depTd, cesitTd].forEach(td => {') && str_contains($js, "tr.append(noTd, fisTd, urunTd2, kcTd, ptTd, kaTd, brutTd, daraTd, netTd, silTd, psTd, sizeTd, depTd, cesitTd);"));
 ok('palet penceresi: araç yüklemede Depo gizli, paletin deposu kalır', str_contains($js, "depo:          (ARAC_YUKLEME && prev) ? (prev.depo || '') : pmDepo.value.trim(),"));
 ok('Tümünü seç yalnız süzgeçle görünen satırları işaretler', str_contains($js, "pfsGovde?.querySelectorAll('tr:not([hidden]) input.pfs-cb')"));

@@ -55,7 +55,23 @@ function ypsf_stok_yukle(): void
  */
 function ypsf_paletler(PDO $pdo, int $rid, string $tur): array
 {
-    return ypsf_paletler_kayitlardan($pdo, ypsf_palet_kayitlari($pdo, $rid, $tur));
+    return ypsf_fissiz_isaretle(ypsf_paletler_kayitlardan($pdo, ypsf_palet_kayitlari($pdo, $rid, $tur)), $tur === 'yerel' ? $rid : 0);
+}
+
+/**
+ * v749: bizde açılan araç yüklemesinin KENDİ paletleri (palet fişsiz; SEBO'da paletfisi_ref = 0 satırı, ör. fason işlenen kabak, kapya biber)
+ * palet fişine bağlı değildir: fis_id boşalır (kart "Palet Fişinden" sayılmaz, palet_fisleri[] ile gitmez), fissiz = 1.
+ */
+function ypsf_fissiz_isaretle(array $pallets, int $rid): array
+{
+    if ($rid <= 0) return $pallets;
+    foreach ($pallets as &$p) {
+        if ((int)($p['loading_record_id'] ?? 0) !== $rid) continue;
+        $p['fis_id'] = 0;
+        $p['fissiz'] = 1;
+    }
+    unset($p);
+    return $pallets;
 }
 
 /**
@@ -168,6 +184,9 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
     ypsf_stok_yukle();
     // Yerel yüklemede formda seçilen palet fişleri (henüz bağlanmamış olabilir) geçerli kümedir.
     $ids = $kayitlar !== null ? array_values(array_unique(array_map('intval', $kayitlar))) : ypsf_palet_kayitlari($pdo, $rid, $tur);
+    // v749: yerel yüklemenin kendi (palet fişsiz) paletleri de formdadır: yerinde güncellenir, formdan düşen silinir, sebo_pid'siz satır yeni palettir.
+    $yerel = $tur === 'yerel';
+    if ($yerel && $rid > 0 && !in_array($rid, $ids, true)) $ids[] = $rid;
     [$w, $par] = syk_in($ids, 'loading_record_id');
     $st = $pdo->prepare("SELECT * FROM loading_pallets WHERE $w");
     $st->execute($par);
@@ -195,15 +214,17 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
         if (!is_array($rp)) continue;
         $n++;
         $pid = (int)($rp['sebo_pid'] ?? 0);
-        if ($pid <= 0 || !isset($mevcut[$pid])) {
-            $hata[] = $tur === 'yerel'
-                ? "Palet $n: bu yüklemede elle palet eklenemez; paletler Palet Fişinden Yükle ile seçilen palet fişlerinden gelir."
+        $yeni = $yerel && $pid <= 0;   // v749: palet fişsiz yeni palet (yalnız bizde açılan araç yüklemesinde)
+        if (!$yeni && ($pid <= 0 || !isset($mevcut[$pid]))) {
+            $hata[] = $yerel
+                ? "Palet $n: bu palet yüklemede bulunamadı (sayfayı yenileyip yeniden deneyin)."
                 : "Palet $n: bu kayıtta yeni palet eklenemez (paletler SEBO palet fişlerinden gelir; ekleme SEBO'ya yazma açılınca gelir).";
             continue;
         }
-        if (isset($gorulen[$pid])) { $hata[] = "Palet $n: aynı palet iki kez gönderildi (Toplu Düzenle'de palet sayısı 1 olmalı)."; continue; }
-        $gorulen[$pid] = true;
-        $m = $mevcut[$pid];
+        if (!$yeni && isset($gorulen[$pid])) { $hata[] = "Palet $n: aynı palet iki kez gönderildi (Toplu Düzenle'de palet sayısı 1 olmalı)."; continue; }
+        if (!$yeni) $gorulen[$pid] = true;
+        $m = $yeni ? YPSF_BOS_PALET + ['loading_record_id' => $rid] : $mevcut[$pid];
+        $kendi = $yerel && (int)$m['loading_record_id'] === $rid;   // yüklemenin kendi paleti (yeni ya da kayıtlı)
         $ka = max(0, min(1000000, intval_safe($rp['kasa_adeti'] ?? 0)));
         $br = max(0.0, min(999999999.0, parse_decimal($rp['brut_kg'] ?? 0)));
 
@@ -218,7 +239,8 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
         };
         $kasa = $kart('kasa', $rp['kasa_cinsi_id'] ?? '', (int)($m['kasa_stok_id'] ?? 0));
         $palet = $kart('palet', $rp['palet_tipi_id'] ?? '', (int)($m['palet_stok_id'] ?? 0));
-        if ($kasa === null && (int)($m['kasa_stok_id'] ?? 0) > 0) $hata[] = "Palet $n: kasa cinsi seçilmeli.";
+        if ($kasa === null && ((int)($m['kasa_stok_id'] ?? 0) > 0 || ($kendi && -(int)($rp['kasa_cinsi_id'] ?? 0) <= 0))) $hata[] = "Palet $n: kasa cinsi seçilmeli.";
+        if ($kendi && $ka <= 0) $hata[] = "Palet $n: kasa adeti zorunludur.";
 
         // Dara: kasa adeti / kasa / palet değişmediyse kayıttaki (SEBO'daki) dara kalır; değiştiyse stok kartı birim daralarıyla.
         $eskiAnahtar = ypsf_dara_anahtari($m['kasa_adeti'] ?? 0, -(int)($m['kasa_stok_id'] ?? 0), -(int)($m['palet_stok_id'] ?? 0));
@@ -248,6 +270,12 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
         // Depo: SEBO şubesine eşlenmiş depo (değişmeyen eski değer korunur)
         $dp = trim((string)($rp['depo'] ?? ''));
         if ($dp !== (string)($m['depo'] ?? '') && $dp !== '' && !isset($depolar[$dp])) $hata[] = "Palet $n: depo “" . $dp . '” SEBO depoları arasında yok.';
+        if ($kendi) {
+            if ($uc === '') $hata[] = "Palet $n: ürün seçilmeli.";
+            if ($dp === '' && (string)($m['depo'] ?? '') === '') $hata[] = "Palet $n: depo seçilmeli (Genel Bilgiler › Depo).";
+        }
+        $pno = $kendi ? mb_substr(trim((string)($rp['palet_no'] ?? '')), 0, 50, 'UTF-8') : (string)($m['palet_no'] ?? '');
+        if ($kendi && $pno === '') $pno = (string)$n;
 
         $cs = trim((string)($rp['urun_cesidi'] ?? ''));
         $cs = $cs !== '' ? mb_substr(tr_upper($cs), 0, 150, 'UTF-8') : ($tur === 'yerel' ? (string)($m['urun_cesidi'] ?? '') : (string)($record['urun_cesidi'] ?? ''));
@@ -272,9 +300,11 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
         $seboDegisti = (int)$m['kasa_adeti'] !== $ka || abs((float)$m['brut_kg'] - $br) > 0.0005 || abs((float)$m['dara_kg'] - $dara) > 0.0005
             || (int)($m['kasa_stok_id'] ?? 0) !== (int)($kasa['id'] ?? 0) || (int)($m['palet_stok_id'] ?? 0) !== (int)($palet['id'] ?? 0)
             || (string)$m['urun_cinsi'] !== mb_substr($uc, 0, 150, 'UTF-8') || (string)($m['depo'] ?? '') !== $depoYeni;
+        $seboDegisti = $seboDegisti || $yeni || ($kendi && (string)($m['palet_no'] ?? '') !== $pno);
         $degisti = $seboDegisti || (string)($m['urun_cesidi'] ?? '') !== $cs || (string)($m['size'] ?? '') !== $sizeYeni || (int)!empty($m['islendi']) !== (int)!empty($rp['islendi']) || $eski !== $yeniMat;
         $out[] = [
-            'degisti' => $degisti, 'sebo_degisti' => $seboDegisti, 'eski_depo' => (string)($m['depo'] ?? ''),
+            'yeni' => $yeni, 'kendi' => $kendi, 'palet_no' => $pno, 'sira_no' => $n,
+            'degisti' => $degisti, 'sebo_degisti' => $seboDegisti, 'eski_depo' => $yeni ? $depoYeni : (string)($m['depo'] ?? ''),
             'id' => $pid, 'kasa_adeti' => $ka, 'brut_kg' => $br, 'dara_kg' => $dara, 'net_kg' => round(max(0, $br - $dara), 3),
             'kasa_stok_id' => $kasa['id'] ?? null, 'palet_stok_id' => $palet['id'] ?? null,
             'urun_cinsi' => mb_substr($uc, 0, 150, 'UTF-8'), 'urun_cesidi' => $cs, 'size' => $sizeYeni,
@@ -282,8 +312,20 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
             'loading_record_id' => (int)$m['loading_record_id'],
         ];
     }
+    // v749: yüklemenin kendi paletlerinden formdan düşenler silinir (SEBO'da da palet fişsiz satır silinir). Palet fişlerinin paletleri silinmez.
+    if ($yerel && $rid > 0) {
+        foreach ($mevcut as $pid => $m) {
+            if ((int)$m['loading_record_id'] !== $rid || isset($gorulen[$pid])) continue;
+            $out[] = ['sil' => true, 'yeni' => false, 'kendi' => true, 'id' => $pid, 'degisti' => true, 'sebo_degisti' => true,
+                'depo' => (string)($m['depo'] ?? ''), 'eski_depo' => (string)($m['depo'] ?? ''), 'loading_record_id' => $rid, 'materials' => []];
+        }
+    }
     return [$out, $hata];
 }
+
+/** v749: yeni (palet fişsiz) paletin karşılaştırma tabanı: kayıtlı hiçbir değeri yok. */
+const YPSF_BOS_PALET = ['id' => 0, 'palet_no' => '', 'kasa_adeti' => 0, 'brut_kg' => 0, 'dara_kg' => 0, 'net_kg' => 0, 'kasa_stok_id' => 0, 'palet_stok_id' => 0,
+    'kasa_cinsi_id' => 0, 'palet_tipi_id' => 0, 'urun_cinsi' => '', 'urun_cesidi' => '', 'size' => '', 'depo' => '', 'islendi' => 0];
 
 /**
  * Hazırlanan satırlardan değişenleri yerinde günceller (çağıranın transaction'ı içinde). Kilit denetimi yapmaz:
@@ -291,7 +333,7 @@ function ypsf_hazirla(PDO $pdo, int $rid, string $tur, array $raw, array $record
  * @param list<array<string,mixed>> $satirlar
  * @return list<int> değişen kayıt kimlikleri (sync_malzeme_kullanim için)
  */
-function ypsf_yaz(PDO $pdo, array $satirlar): array
+function ypsf_yaz(PDO $pdo, array $satirlar, int $yeniKayit = 0): array
 {
     require_once __DIR__ . '/yukleme_stok_kopru.php';
     $stokKolonVar = yukleme_stok_sarf_kolon_var($pdo);
@@ -316,6 +358,28 @@ function ypsf_yaz(PDO $pdo, array $satirlar): array
         ? $pdo->prepare('INSERT INTO pallet_materials (loading_pallet_id, material_id, stok_kart_id, quantity, total_dara_kg) VALUES (?, ?, ?, ?, ?)')
         : $pdo->prepare('INSERT INTO pallet_materials (loading_pallet_id, material_id, quantity, total_dara_kg) VALUES (?, ?, ?, ?)');
     $kayitlar = [];
+    // v749: palet fişsiz paletler (yerel yüklemenin kendi satırları) — eklenir, silinir, palet no'su değişir
+    $pIns = $pdo->prepare('INSERT INTO loading_pallets (loading_record_id, palet_no, kasa_adeti, size, brut_kg, dara_kg, net_kg, kasa_stok_id, palet_stok_id,
+        urun_cinsi, urun_cesidi, depo, sira_no, islendi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $pSil = $pdo->prepare('DELETE FROM loading_pallets WHERE id = ? AND loading_record_id = ?');
+    $pNo = $pdo->prepare('UPDATE loading_pallets SET palet_no = ?, sira_no = ? WHERE id = ?');
+    foreach ($satirlar as $i => $s) {
+        if (!empty($s['sil'])) {
+            $del->execute([$s['id']]);
+            $pSil->execute([$s['id'], $s['loading_record_id']]);
+            $kayitlar[$s['loading_record_id']] = true;
+            unset($satirlar[$i]);
+        } elseif (!empty($s['yeni'])) {
+            $rid = $yeniKayit > 0 ? $yeniKayit : (int)$s['loading_record_id'];
+            if ($rid <= 0) throw new RuntimeException('Yeni palet hangi yüklemeye ekleneceği bilinmeden yazılamaz.');
+            $pIns->execute([$rid, $s['palet_no'], $s['kasa_adeti'], $s['size'], $s['brut_kg'], $s['dara_kg'], $s['net_kg'], $s['kasa_stok_id'], $s['palet_stok_id'],
+                $s['urun_cinsi'], $s['urun_cesidi'], $s['depo'], $s['sira_no'], $s['islendi']]);
+            $satirlar[$i]['id'] = (int)$pdo->lastInsertId();
+            $satirlar[$i]['loading_record_id'] = $rid;
+        } elseif (!empty($s['kendi']) && !empty($s['degisti'])) {
+            $pNo->execute([$s['palet_no'], $s['sira_no'], $s['id']]);
+        }
+    }
     foreach ($satirlar as $s) {
         if (empty($s['degisti'])) continue;
         $upd->execute([$s['kasa_adeti'], $s['brut_kg'], $s['dara_kg'], $s['net_kg'], $s['kasa_stok_id'], $s['palet_stok_id'], $s['kasa_stok_id'], $s['palet_stok_id'],
@@ -382,6 +446,35 @@ function ypsf_gonderileni_uygula(array $pallets, array $raw): array
         $p['islendi'] = !empty($rp['islendi']) ? 1 : 0;
     }
     unset($p);
+    return $pallets;
+}
+
+/**
+ * v749: yerel araç yüklemesi kaydedilemeyince formun paletleri: seçili fişlerin + yüklemenin kendi paletleri, gönderilen değerlerle;
+ * formdan çıkarılan kendi paleti görünmez, gönderilen yeni (palet fişsiz) paletler sona eklenir — yazılanlar kaybolmasın.
+ * @param list<int> $fisler @param array<mixed> $raw $_POST['pallets']
+ */
+function ypsf_yerel_form_paletleri(PDO $pdo, int $rid, array $fisler, array $raw): array
+{
+    $ids = $rid > 0 ? [...$fisler, $rid] : $fisler;
+    $pallets = ypsf_fissiz_isaretle(ypsf_paletler_kayitlardan($pdo, $ids), $rid);
+    $gelen = [];
+    foreach ($raw as $rp) if (is_array($rp) && (int)($rp['sebo_pid'] ?? 0) > 0) $gelen[(int)$rp['sebo_pid']] = true;
+    $pallets = array_values(array_filter($pallets, static fn(array $p): bool => empty($p['fissiz']) || isset($gelen[(int)$p['sebo_pid']])));
+    $pallets = ypsf_gonderileni_uygula($pallets, $raw);
+    foreach ($raw as $rp) {
+        if (!is_array($rp) || (int)($rp['sebo_pid'] ?? 0) > 0) continue;
+        $y = ['fis_id' => 0, 'fissiz' => 1, 'materials' => []];
+        foreach (['palet_no', 'kasa_adeti', 'brut_kg', 'kasa_cinsi_id', 'palet_tipi_id', 'urun_cinsi', 'urun_cesidi', 'size', 'depo'] as $k) $y[$k] = is_array($rp[$k] ?? null) ? '' : (string)($rp[$k] ?? '');
+        $y['kasa_adeti'] = intval_safe($y['kasa_adeti']);
+        $y['brut_kg'] = parse_decimal($y['brut_kg']);
+        $y['dara_kg'] = 0;
+        $y['islendi'] = !empty($rp['islendi']) ? 1 : 0;
+        if (is_array($rp['materials'] ?? null)) foreach ($rp['materials'] as $mt) {
+            if (is_array($mt) && (int)($mt['material_id'] ?? 0) > 0) $y['materials'][] = ['material_id' => (int)$mt['material_id'], 'quantity' => parse_decimal($mt['quantity'] ?? 1)];
+        }
+        $pallets[] = $y;
+    }
     return $pallets;
 }
 

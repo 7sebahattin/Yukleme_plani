@@ -91,13 +91,17 @@ function ypsf_baslik_kartlari(array $record, ?array $ysg, bool $yaz = false, ?ar
             ['Şoför Notu', $s('sofor_not'), 'sofor_not', false],
         ],
     ];
-    foreach ($kartlar as $baslik => $alanlar): ?>
-<section class="card collapsible-card ypsf-baslik">
+    // v749: iki bölüm tek kartta yan yana (arası çizgi + ton farkı; telefonda alt alta)
+    ?>
+<section class="card collapsible-card ypsf-baslik ikili-kart">
     <div class="card-head card-head-toggle">
-        <h2><?= h($baslik) ?></h2>
+        <h2>Genel ve Nakliye Bilgileri</h2>
         <button type="button" class="toggle-arrow" aria-label="Aç/Kapat">▾</button>
     </div>
-    <div class="card-body">
+    <div class="card-body ikili">
+    <?php foreach ($kartlar as $baslik => $alanlar): ?>
+        <div class="ikili-yari<?= $baslik === 'Nakliye Bilgileri' ? ' ikili-nakliye' : '' ?>">
+        <h3 class="ikili-baslik"><?= h($baslik) ?></h3>
         <div class="grid<?= $baslik === 'Nakliye Bilgileri' ? ' grid-nakliye' : '' ?>">
             <?php foreach ($alanlar as [$et, $deg, $alan, $genis]): ?>
             <label<?= $genis ? ' class="span-2"' : '' ?>><?= h($et) ?>
@@ -127,9 +131,11 @@ function ypsf_baslik_kartlari(array $record, ?array $ysg, bool $yaz = false, ?ar
             </label>
             <?php endforeach; ?>
         </div>
+        </div>
+    <?php endforeach; ?>
     </div>
 </section>
-<?php endforeach;
+<?php
 }
 
 /** Yazılabilir tek kutu: ekranda görülen değer sebo_eski'de de gider (o arada SEBO'da değişen alan ezilmesin). */

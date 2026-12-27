@@ -123,26 +123,27 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
     </div>
 </div>
 
+<?php /* v749: formun üstündeki SEBO bilgi kutuları kaldırıldı (kullanıcı: sistem SEBO'nun ikizi, ayrıca uyarıya gerek yok).
+   Yalnız işlevsel parçalar kalır: SEBO'ya yazma sonucu (form_syk_durum) ve yerel_form işareti. */ ?>
 <?php if ($form_syk): ?>
 <?php $_syk_engel = (string)($form_syk_engel ?? 'SEBO\'ya yazma kapalı.'); ?>
-<?php if ($_syk_engel === ''): ?>
-<div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Genel Bilgiler ve Nakliye Bilgileri'ndeki değişiklik Güncelle'ye basınca SEBO'ya da yazılır.
-    Paletler bağlı palet fişlerinden gelir; palet ekleme ve silme palet fişinden yapılır.</div>
-<?php else: ?>
-<div class="flash flash-info">Bu kayıt SEBO araç yüklemesinden gelir. Genel Bilgiler ve Nakliye Bilgileri şu an buradan düzeltilemez: <?= h($_syk_engel) ?>
-    Paletler bağlı palet fişlerinden gelir ve buradan düzenlenebilir.</div>
-<?php endif; ?>
 <?php if (!empty($form_syk_durum)): ?><div class="flash flash-<?= h($form_syk_durum['tur']) ?>" data-sebo-durum><?= h($form_syk_durum['metin']) ?></div><?php if (!empty($form_syk_durum['id'])): ?><input type="hidden" form="recordForm" name="sebo_goruldu" value="<?= (int)$form_syk_durum['id'] ?>"><?php endif; endif; ?>
 <?php elseif ($form_sebo && $form_sebo_tur === 'yerel'): ?>
-<div class="flash flash-info">Araç yükleme fişi palet fişlerinden oluşur: paletleri <strong>Palet Fişinden Yükle</strong> ile seçin.
-    Yüklemeye alınan palet fişleri Palet Fişleri ekranında gri ve kilitli görünür; bir fişi çıkarmak için kartına dokunup <strong>Yüklemeden Çıkar</strong>'a basın.
-    <input type="hidden" form="recordForm" name="yerel_form" value="1">
-    <?= sebo_yn_acik(db()) ? "Kaydedince yükleme SEBO'ya da yazılır; birkaç saniye içinde SEBO belge numarasıyla listede görünür." : "SEBO'ya yazma açılınca bu yükleme SEBO'ya gönderilir." ?></div>
-<?php elseif ($form_sebo): ?>
-<div class="flash flash-info">Bu kayıt SEBO palet fişinden gelir. Firma, tarih, parti no ve ürün SEBO'dan okunur; paletler buradan düzenlenebilir.</div>
+<input type="hidden" form="recordForm" name="yerel_form" value="1">
 <?php endif; ?>
 <?php if ($form_syk): ypsf_baslik_kartlari($record, $form_ysg ?? null, $_syk_engel === '', $form_syk_istek ?? null); else: ?>
 <!-- ============== GENEL BİLGİLER (açılır) ============== -->
+<?php if ($_form_yerel): /* v749: araç yüklemede Genel + Nakliye tek kartta yan yana (arası çizgi + ton farkı) */ ?>
+<section class="card collapsible-card ikili-kart<?= $collapsed_class ?>">
+    <div class="card-head card-head-toggle">
+        <h2>Genel ve Nakliye Bilgileri</h2>
+        <button type="button" class="toggle-arrow" aria-label="Aç/Kapat">▾</button>
+    </div>
+    <div class="card-body ikili">
+      <div class="ikili-yari">
+        <h3 class="ikili-baslik">Genel Bilgiler</h3>
+        <div class="grid">
+<?php else: ?>
 <section class="card collapsible-card<?= $collapsed_class ?>">
     <div class="card-head card-head-toggle">
         <h2>Genel Bilgiler</h2>
@@ -150,6 +151,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
     </div>
     <div class="card-body">
         <div class="grid">
+<?php endif; ?>
             <label>Firma <span class="req">*</span>
                 <select name="firma"<?= $_form_yerel ? ' data-arama' : '' ?><?= $_kat('firma') ?>><?= sel_opt('firma', $_cur_firma, $_firma_names) ?></select>
                 <?php if (empty($_firma_names)): ?><small class="muted">Tanımlar → Firmalar'dan ekleyin</small><?php endif; ?>
@@ -246,11 +248,18 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             </label>
             <?php endif; ?>
         </div>
+<?php if ($_form_yerel): ?>
+      </div>
+      <div class="ikili-yari ikili-nakliye">
+        <h3 class="ikili-baslik">Nakliye Bilgileri</h3>
+        <div class="grid grid-nakliye">
+<?php else: ?>
     </div>
 </section>
+<?php endif; ?>
 
 <!-- ============== NAKLİYE BİLGİLERİ (açılır) — yükleme'de göster ============== -->
-<?php if (!$form_is_cikma): ?>
+<?php if (!$form_is_cikma && !$_form_yerel): ?>
 <section class="card collapsible-card<?= $collapsed_class ?>">
     <div class="card-head card-head-toggle">
         <h2>Nakliye Bilgileri</h2>
@@ -258,6 +267,8 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
     </div>
     <div class="card-body">
         <div class="grid grid-nakliye">
+<?php endif; ?>
+<?php if (!$form_is_cikma): ?>
             <label>Nakliye Şirketi
                 <?php if ($_yn_cari): ?><select name="nakliye_sirketi" data-arama><?= sel_opt('nakliye_sirketi', (string)($record['nakliye_sirketi'] ?? ''), $_yn_cari) ?></select><?php else: ?>
                 <input type="text" name="nakliye_sirketi" value="<?= h($record['nakliye_sirketi'] ?? '') ?>" data-uppercase="tr"
@@ -291,6 +302,9 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             </label>
             <?php endif; ?>
         </div>
+<?php if ($_form_yerel): ?>
+      </div>
+<?php endif; ?>
     </div>
 </section>
 <?php endif; ?>
@@ -310,7 +324,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
                 <button type="button" class="btn btn-ghost btn-sm" id="tumunuCikarBtn">✕ Tümünü Çıkar</button>
                 <?php endif; ?>
             </div>
-            <?php if (!$form_sebo): ?><button type="button" class="btn btn-primary pallet-add-main" id="addPalletBtn">+ Yeni Palet Ekle</button><?php endif; ?>
+            <?php if (!$form_sebo || $_form_yerel): ?><button type="button" class="btn <?= $_form_yerel ? 'btn-ghost' : 'btn-primary' ?> pallet-add-main" id="addPalletBtn"<?= $_form_yerel ? ' title="Palet fişi olmayan palet (ör. fason işlenen ürün)"' : '' ?>>+ Yeni Palet Ekle</button><?php endif; ?>
             <?php if ($_form_yerel): ?><button type="button" class="btn btn-primary pallet-add-main" id="pfYukleBtn">＋ Palet Fişinden Yükle</button><?php endif; ?>
         </div>
     </div>
@@ -321,7 +335,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             <strong>Toplu Palet Düzenleme</strong>
             <span class="muted" id="topluCount" style="font-size:.82rem"></span>
             <div style="margin-left:auto;display:flex;gap:8px">
-                <?php if (!$form_sebo): ?><button type="button" id="topluSatirEkle" class="btn btn-sm btn-ghost">+ Satır</button><?php endif; ?>
+                <?php if (!$form_sebo || $_form_yerel): ?><button type="button" id="topluSatirEkle" class="btn btn-sm btn-ghost">+ Satır</button><?php endif; ?>
                 <button type="button" id="topluListeyeEkle" class="btn btn-sm btn-primary">✓ Kaydet</button>
                 <button type="button" id="topluKapat" class="btn btn-sm btn-ghost">✕</button>
             </div>

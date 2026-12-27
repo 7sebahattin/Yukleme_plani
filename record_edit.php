@@ -230,9 +230,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Validate (v686: SEBO alanları doğrulanmaz — kullanıcı değiştiremez; v691: SEBO paletleri ypsf_hazirla doğrular)
     if ($form_yerel) {
-        // Seçili palet fişleri (formdaki kartlardan); en az bir fiş şart (kullanıcı kararı: paletsiz satır olmasın).
+        // Seçili palet fişleri (formdaki kartlardan). v749: palet fişsiz palet de olur (SEBO: fason işlenen kabak, kapya biber gibi ürünler);
+        // yüklemede en az bir palet şart (kullanıcı kararı: paletsiz yükleme olmasın).
         $_yy_fisler = array_values(array_unique(array_filter(array_map('intval', is_array($_POST['palet_fisleri'] ?? null) ? $_POST['palet_fisleri'] : []), static fn(int $x): bool => $x > 0 && $x !== $id)));
-        if (!$_yy_fisler) $errors[] = 'En az bir palet fişi seçilmelidir (Palet Fişinden Yükle).';
+        $_yy_raw = array_values(array_filter(is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : [], 'is_array'));
+        if (!$_yy_fisler && !$_yy_raw) $errors[] = YY_PALETSIZ_HATA;
         if (count($_yy_fisler) > YY_SECIM_AZAMI) $errors[] = 'Bir yüklemeye en çok ' . YY_SECIM_AZAMI . ' palet fişi bağlanabilir.';
         $_yy_mevcut = yy_palet_kayitlari(db(), $id);
         $_yy_yeni = array_values(array_diff($_yy_fisler, $_yy_mevcut));
@@ -252,6 +254,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_yu = db()->prepare('SELECT urun FROM loading_records WHERE id = ?');
             $_yu->execute([$_yy_fisler[0]]);
             $_yu_urun = normalize_urun((string)($_yu->fetchColumn() ?: ''));
+            if ($_yu_urun !== '') $record['urun'] = $_yu_urun;
+        }
+        if (!$_yy_fisler && ($record['urun'] === '' || !array_key_exists('urun', $_POST))) {
+            // v749: palet fişi yoksa Ürün ilk (palet fişsiz) paletin ürünüdür
+            $_yu_urun = normalize_urun(trim((string)($_yy_raw[0]['urun_cinsi'] ?? '')));
             if ($_yu_urun !== '') $record['urun'] = $_yu_urun;
         }
         if (empty($record['tarih'])) $errors[] = 'Tarih zorunludur.';
@@ -520,7 +527,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // POST hata durumu: gönderilen değerleri form için hazırla
     $record['id']   = $id;
     $record['type'] = $edit_type;
-    $pallets = $form_yerel ? ypsf_gonderileni_uygula(ypsf_paletler_kayitlardan(db(), array_values(array_diff($_yy_fisler, $_yy_red ?? []))), is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : [])
+    $pallets = $form_yerel ? ypsf_yerel_form_paletleri(db(), $id, array_values(array_diff($_yy_fisler, $_yy_red ?? [])), is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : [])
         : ($form_sebo ? ypsf_gonderileni_uygula(ypsf_paletler(db(), $id, $form_sebo_tur), is_array($_POST['pallets'] ?? null) ? $_POST['pallets'] : []) : $computed);
 }
 

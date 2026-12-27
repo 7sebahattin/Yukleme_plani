@@ -205,7 +205,7 @@ ok('▸ alt liste istenince gelir: v697 tek "Palet Fişi" sütunu (SEBO no, bağ
     && !str_contains($dv['html'], 'izdeki') && !str_contains($dv['html'], 'bizde yok') && !str_contains($dv['html'], 'bizde eşleşti') && str_contains($dv['html'], 'rec-sebo-palet-tablo'), mb_substr($dj['govde'], 0, 300));
 $dj = cari_t_istek(['dosya' => 'records.php', 'get' => ['detay' => 'r' . $eskiId]]);
 $dv = json_decode($dj['govde'], true);
-ok('▸ SEBO dışı planın alt bilgisi gelir', is_array($dv) && ($dv['ok'] ?? false) && str_contains($dv['html'], 'rec-detail-wrap'), mb_substr($dj['govde'], 0, 300));
+ok('▸ SEBO dışı planın alt bilgisi gelir', is_array($dv) && ($dv['ok'] ?? false) && str_contains($dv['html'], 'rec-detail-wrap'), mb_substr($dj['govde'], 0, 300) . (string)$dj['hata']);
 $dj = cari_t_istek(['dosya' => 'records.php', 'get' => ['detay' => 's99999']]);
 ok('▸ olmayan kayıt 404', $dj['kod'] === 404 && str_contains($dj['govde'], '"ok":false'), 'kod ' . $dj['kod']);
 $g = cari_t_istek(['dosya' => 'records.php', 'get' => [], 'admin' => false, 'perms' => ['records.loading.read', 'records.read']]);
