@@ -33,6 +33,14 @@
         return satirlar().filter(function (tr) { return id ? tr.getAttribute('data-id') === id : tr.getAttribute('data-sebo-ref') === sb; })[0] || null;
     }
 
+    /* ── Süzgeç paneli ("Süz") ── */
+    var S = document.getElementById('ftAlSuz');
+    function suzKapat(odak) { if (S && S.open) { S.open = false; if (odak) S.querySelector('summary').focus(); } }
+    if (S) {
+        S.addEventListener('toggle', function () { var ar = document.getElementById('ftArama'); if (S.open && ar && matchMedia('(min-width: 768px)').matches) ar.focus(); });
+        document.addEventListener('click', function (e) { if (S.open && !S.contains(e.target)) S.open = false; });
+    }
+
     /* ── Pencere ── */
     function goster() {
         P.hidden = false; document.body.classList.add('ft-al-kilit'); KOK.setAttribute('data-sayfa', 'detay');
@@ -101,6 +109,8 @@
             else if (!e.shiftKey && i === od.length - 1) { e.preventDefault(); od[0].focus(); }
             return;
         }
+        if (S && e.key === 'Escape' && S.open) { e.preventDefault(); suzKapat(true); return; }
+        if (S && e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); S.open = true; document.getElementById('ftArama').focus(); return; }
         var a = document.activeElement, alan = !a || a === document.body || (a.closest && a.closest('.ft-al-kaydir')) || a.id === 'ftArama';
         if (!alan || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {

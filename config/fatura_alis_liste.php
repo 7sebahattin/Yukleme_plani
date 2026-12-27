@@ -321,7 +321,7 @@ function fal_satir_html(array $s, array $q, bool $secili): string
     return $o . '</tr>';
 }
 
-/** Süzgeç şeridi. */
+/** Tür çipleri + düğmeler. Süzgeç kendi satırında DURMAZ (kullanıcı 27.12.2026: "bu satırı da kaldır"); "Süz" düğmesine basınca açılır panel. */
 function fal_suzgec_html(array $F, array $turSay, array $cariler): string
 {
     $sayfa = 'alis_faturalari.php';
@@ -331,7 +331,8 @@ function fal_suzgec_html(array $F, array $turSay, array $cariler): string
     foreach ($cariler as $c) if ($c['id'] === $F['cari']) $cm = $c['kod'] . ' — ' . $c['unvan'];
     $cip = '<a class="ft-cip" href="' . h($sayfa . '?' . http_build_query(fatura_filtre_sorgu($F, ['tur' => '']))) . '"' . ($F['tur'] === '' ? ' aria-current="true"' : '') . '>Tümü <span class="ft-cip-say">' . array_sum($turSay) . '</span></a>';
     foreach (fatura_sinif_turleri('alis') as $t) $cip .= '<a class="ft-cip" href="' . h($sayfa . '?' . http_build_query(fatura_filtre_sorgu($F, ['tur' => $t]))) . '"' . ($F['tur'] === $t ? ' aria-current="true"' : '') . '>' . h(fatura_tur_kisa($t)) . ' <span class="ft-cip-say">' . (int)($turSay[$t] ?? 0) . '</span></a>';
-    return '<form method="get" action="' . $sayfa . '" class="ft-al-suzgec" role="search" aria-label="Alış faturası süzgeci">'
+    $etkin = count(array_diff_key(fatura_filtre_sorgu($F), ['tur' => 1]));
+    $form = '<form method="get" action="' . $sayfa . '" class="ft-al-suzgec" role="search" aria-label="Alış faturası süzgeci">'
         . ($F['tur'] !== '' ? '<input type="hidden" name="tur" value="' . h($F['tur']) . '">' : '')
         . '<label class="ft-al-alan"><span>Başlangıç Tarihi</span><input type="date" name="bas" value="' . h($bas) . '"></label>'
         . '<label class="ft-al-alan"><span>Bitiş Tarihi</span><input type="date" name="bit" value="' . h($bit) . '"></label>'
@@ -339,9 +340,11 @@ function fal_suzgec_html(array $F, array $turSay, array $cariler): string
         . '<label class="ft-al-alan ft-al-alan--bul"><span>Bul</span><input type="search" id="ftArama" name="ara" value="' . h($F['ara']) . '" maxlength="100" placeholder="Cari, ürün, belge no" autocomplete="off"></label>'
         . '<label class="ft-al-alan ft-al-alan--bul"><span>Cari</span><input type="hidden" name="cari" value="' . ($F['cari'] > 0 ? (int)$F['cari'] : '') . '"><input type="search" name="cari_ara" list="ftCariListe" value="' . h($cm) . '" autocomplete="off" data-ft-cari-suz></label>'
         . '<label class="ft-al-alan"><span>Durum</span><select name="durum" data-oto-gonder>' . $opt(['tumu' => 'Tümü', 'gecerli' => 'Geçerli', 'iptal' => 'İptal'], $F['durum']) . '</select></label>'
-        . '<button type="submit" class="ft-al-getir">Getir</button></form>'
-        . '<div class="ft-al-arac"><div class="ft-cipler" role="group" aria-label="Belge türü">' . $cip . '</div>'
-        . (fatura_can('create') ? '<a class="btn btn-primary" href="' . $sayfa . '?yeni=1' . ($F['tur'] !== '' ? '&amp;tur=' . h($F['tur']) : '') . '" data-yeni-belge>+ Yeni Alış Faturası</a>' : '') . '</div>';
+        . '<button type="submit" class="ft-al-getir">Getir</button>'
+        . ($etkin > 0 ? '<a class="ft-al-temizle" href="' . $sayfa . ($F['tur'] !== '' ? '?tur=' . h($F['tur']) : '') . '">Temizle</a>' : '') . '</form>';
+    return '<div class="ft-al-arac"><div class="ft-cipler" role="group" aria-label="Belge türü">' . $cip . '</div><div class="ft-al-dugmeler">'
+        . '<details class="ft-al-suz" id="ftAlSuz"><summary class="btn' . ($etkin > 0 ? ' ft-al-suz--etkin' : '') . '">Süz' . ($etkin > 0 ? ' (' . $etkin . ')' : '') . '</summary>' . $form . '</details>'
+        . (fatura_can('create') ? '<a class="btn btn-primary" href="' . $sayfa . '?yeni=1' . ($F['tur'] !== '' ? '&amp;tur=' . h($F['tur']) : '') . '" data-yeni-belge>+ Yeni Alış Faturası</a>' : '') . '</div></div>';
 }
 
 /** Buraya alınamayan faturalar (yalnız depo kısıtı olmayan kullanıcıya). */

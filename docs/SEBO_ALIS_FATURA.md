@@ -47,7 +47,7 @@ Durum: kod hazır (2026-12-15, v656). Tablolar migrate.php › **SEBO Köprüsü
 Kullanıcı kararları: ikiz uygulama (2026-12-21); "Ref" yazılır, ekranda SEBO ayrımı gösterilmez (2026-12-24); SEBO nasıl çalışıyorsa öyle, pencereler SEBO'daki gibi açılır (2026-12-26). Kod `config/fatura_alis_liste.php` (ekran + çıktı), `config/fatura_sebo_alis.php` (ayna sorguları), `assets/fatura-alis.css|js`; diğer üç fatura sayfası değişmedi.
 
 - **Tek liste:** bizim belgeler ile ayna faturaları tarihe göre karışık, SEBO listesinin sırasıyla 26 sütun (Tarih · Belge No · Sayfa · F.Tipi · e-Durum · İade · Kodu · Ünvanı · Fatura Toplamı · Ödenecek Toplam · Brüt · İndirim · Matrah · Rüsum · KDV · KDV Tevkifatı · Net Toplam · Belge Ödemesi · e-Profil · e-Belge Tipi · Ref · Vade · Şube · İşlem · Kullanıcı · İşlem Zamanı). Bizde de açılmış ayna faturası bir kez, bizim belge olarak görünür. 200 satırlık sayfalar; toplamlar (alış / iade, para birimi başına, iptal hariç) bütün süzgecindir.
-- **Süzgeç:** Başlangıç / Bitiş Tarihi · Belge No (tarihi geçersiz kılar) · Bul · Cari · Durum · Getir; tür çipleri.
+- **Süzgeç** (kendi satırı yok; "Süz" düğmesinin açtığı panel): Başlangıç / Bitiş Tarihi · Belge No (tarihi geçersiz kılar) · Bul · Cari · Durum · Getir; tür çipleri.
 - **Alt şerit:** seçili (ya da üzerine gelinen) satırın Açıklama ve Belge Ödemesi. ↑ ↓ satır seçer, Enter ya da tıklama pencereyi açar; Esc / ✕ / Geri kapatır.
 - **Pencere:** üç kutu, 16 sütunlu satır tablosu (İsk 1-2-3, Rüsum, KDV, Tevkifat, Brüt / Net), toplamlar + KDV kırılımı, durum çubuğu. Yerel belgede Yazdır / Kopyala / İade / İptal aynen durur; ayna faturasında yalnız Yazdır.
 - **Çıktı:** `fatura_cikti.php?sinif=alis&bicim=liste|xlsx|csv` (aynı sütunlar) ve `?sebo=REF` (tek fatura A4).

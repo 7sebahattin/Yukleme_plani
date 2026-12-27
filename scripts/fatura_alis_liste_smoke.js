@@ -99,6 +99,11 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
     ok('doğrudan bağlantıdan gelince kapatma listeye döner (adres ?id= yok)', await kapandi(p) && !/id=/.test(p.url()), p.url());
 
     console.log('=== 2. Süzgeç ve form ===');
+    ok('süzgeç kendi satırında durmaz; "Süz" düğmesi paneli açar, Esc kapatır', !(await goster(p, '.ft-al-suzgec')) && await (async () => {
+      await p.click('#ftAlSuz > summary'); await bekle(150); const a = await goster(p, '.ft-al-suzgec') && await p.evaluate(() => { const r = document.querySelector('.ft-al-getir').getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('.ft-al-getir'); });
+      await p.keyboard.press('Escape'); await bekle(150); return a && !(await goster(p, '.ft-al-suzgec'));
+    })());
+    await p.click('#ftAlSuz > summary'); await bekle(150);
     await p.fill('.ft-al-suzgec [name="belge"]', '4412'); await p.click('.ft-al-getir'); await p.waitForLoadState('load'); await bekle(420);
     ok('Belge No 4412 + Getir → tek satır', (await p.$$('#ftAlListe tbody tr')).length === 1 && await goster(p, satir(712)));
     await git(p, 'alis_faturalari.php?ara=zzzyok');
@@ -124,7 +129,9 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
     await git(p, 'alis_faturalari.php');
     ok('mobil liste: yatay taşma yok, satırlar kart', await tasma(p) <= 0 && await p.$eval(satir(701), e => getComputedStyle(e).display === 'grid' && e.getBoundingClientRect().height < 150), String(await tasma(p)));
     ok('mobil kart: belge no, tarih, ünvan, toplam görünür; diğer sütunlar gizli', await p.$eval(satir(701), e => [...e.cells].filter(c => c.getClientRects().length).length) === 4);
-    ok('mobil süzgeç: girişler ≥16px yazı ve ≥44px', await p.$$eval('.ft-al-suzgec input:not([type=hidden]), .ft-al-suzgec select, .ft-al-getir', l => l.filter(e => e.getClientRects().length).every(e => e.getBoundingClientRect().height >= 43.5 && (e.tagName === 'BUTTON' || parseFloat(getComputedStyle(e).fontSize) >= 16))));
+    await p.click('#ftAlSuz > summary'); await bekle(200);
+    ok('mobil süzgeç: panel açık, yana taşma yok, girişler ≥16px yazı ve ≥44px', await goster(p, '.ft-al-getir') && await tasma(p) <= 0 && await p.$$eval('.ft-al-suzgec input:not([type=hidden]), .ft-al-suzgec select, .ft-al-getir', l => l.filter(e => e.getClientRects().length).every(e => e.getBoundingClientRect().height >= 43.5 && (e.tagName === 'BUTTON' || parseFloat(getComputedStyle(e).fontSize) >= 16))));
+    await shot(p, 'telefon_suzgec'); await p.click('#ftAlSuz > summary'); await bekle(150);
     await shot(p, 'telefon_liste');
     await p.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), satir(702)); await bekle(200);
     await shot(p, 'telefon_kartlar');
