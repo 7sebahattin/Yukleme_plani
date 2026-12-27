@@ -91,7 +91,7 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
     ok('çift tık pencereyi açar', await acildi(p, 705));
     const w = await kutu(p, '.ft-al-pencere');
     ok('pencere ekrana sığar', w.x >= 0 && w.y >= 0 && w.b <= 768 && w.sag <= 1366 && w.w >= 1100, JSON.stringify(w));
-    ok('pencere: 3 sütun form yan yana, 16 sütunlu satır tablosu, Ödenecek Toplam, durum çubuğu', await p.$$eval('.ft-al-sutun', l => l.length === 3 && new Set(l.map(e => Math.round(e.getBoundingClientRect().top))).size === 1) && (await p.$$('.ft-al-dtablo thead th')).length === 16 && await goster(p, '.ft-al-t-ode') && await goster(p, '.ft-al-durum'));
+    ok('pencere: 3 sütun form yan yana, 18 sütunlu satır tablosu, Ödenecek Toplam, durum çubuğu', await p.$$eval('.ft-al-sutun', l => l.length === 3 && new Set(l.map(e => Math.round(e.getBoundingClientRect().top))).size === 1) && (await p.$$('.ft-al-dtablo thead th')).length === 18 && await goster(p, '.ft-al-t-ode') && await goster(p, '.ft-al-durum'));
     const yer = await p.evaluate(() => {
       const w = document.querySelector('.ft-al-pencere').getBoundingClientRect(), K = s => { const e = document.querySelector('.ft-al-pencere ' + s); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.top - w.top), Math.round(r.bottom - w.top), Math.round(r.left - w.left), Math.round(r.right - w.left)]; };
       return { pencere: [Math.round(w.width), Math.round(w.height)], cubuk: K('.ft-islemler'), form: K('.ft-al-form'), satirlar: K('.ft-al-satirlar'), toplam: K('.ft-al-toplam'), sag: K('.ft-al-tsag'), durum: K('.ft-al-durum') };
