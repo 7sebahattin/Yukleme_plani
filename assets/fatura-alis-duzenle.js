@@ -7,7 +7,7 @@
     'use strict';
     var A = window.ftAl, P = document.getElementById('ftAlPencere');
     if (!A || !P) return;
-    var F = null, ilkHal = '', gonderiliyor = false, listeIstendi = false, satirIste = false;
+    var F = null, ilkHal = '', gonderiliyor = false, listeIstendi = false, satirIste = false, IRS = !!document.querySelector('#fatura[data-sinif="irsaliye"]');
     function $(s, k) { return (k || document).querySelector(s); }
     function $$(s, k) { return Array.prototype.slice.call((k || document).querySelectorAll(s)); }
 
@@ -30,7 +30,7 @@
     }
 
     /* ── Satırlar ── */
-    var HESAP = ['miktar', 'fiyat', 'isk1', 'isk2', 'isk3', 'rusum_oran', 'kdv_oran', 'tev_oran'], KOLLAR = ['urun', 'miktar', 'birim', 'fiyat', 'parca', 'isk1', 'isk2', 'isk3', 'rusum_oran', 'kdv_oran', 'a_kunye', 's_kunye', 'uretici', 'kar_orani', 'tev_kod', 'tev_oran', 'kap', 'marka', 'parti_no', 'aciklama'];
+    var HESAP = ['miktar', 'fiyat', 'isk1', 'isk2', 'isk3', 'rusum_oran', 'kdv_oran', 'tev_oran'], KOLLAR = ['urun', 'miktar', 'birim', 'fiyat', 'parca', 'isk1', 'isk2', 'isk3', 'rusum_oran', 'kdv_oran', 'a_kunye', 's_kunye', 'uretici', 'kar_orani', 'tev_kod', 'tev_oran', 'kap', 'marka', 'parti_no', 'lot', 'brut_kg', 'net_kg', 'kap_adedi', 'aciklama'];
     function satirlar() { return F ? $$('tr[data-dz-satir]', F) : []; }
     function kutu(tr, k) { return $('[data-dz="' + k + '"]', tr); }
     function deger(tr, k) { var i = kutu(tr, k); return i ? i.value.trim() : ''; }
@@ -140,9 +140,10 @@
         if (gonderiliyor || !F) return;
         hataSil();
         var form = F, sira = satirlar().filter(function (tr) { return !bosMu(tr); });
-        if (!sira.length) { hataYaz('Faturaya en az bir satır girin.', {}, { 0: {} }, []); var l0 = satirlar()[0] || bosSatir(); kutu(l0, 'urun').focus(); return; }
+        if (!sira.length) { hataYaz((IRS ? 'İrsaliyeye' : 'Faturaya') + ' en az bir satır girin.', {}, { 0: {} }, []); var l0 = satirlar()[0] || bosSatir(); kutu(l0, 'urun').focus(); return; }
         form.elements.satirlar.value = JSON.stringify(sira.map(function (tr) {
             var o = { kart: tr.getAttribute('data-kart') || '', eski: tr.getAttribute('data-eski') || '' };
+            if (tr.getAttribute('data-kaynak')) o.kaynak = tr.getAttribute('data-kaynak');   // siparişten gelen satır
             KOLLAR.forEach(function (k) { if (kutu(tr, k)) o[k] = deger(tr, k); });   // çizilmeyen sütun gönderilmez, eski değeri korunur
             return o;
         }));
@@ -155,12 +156,12 @@
             if (s.kod === 'yetersiz_stok' && form.elements.eksiye_izin.value !== '1' && window.confirm((s.hata || 'Stok yetmiyor.') + '\n\nStok eksiye düşse de kaydedilsin mi?')) { form.elements.eksiye_izin.value = '1'; kaydet(); return; }
             form.elements.eksiye_izin.value = '0';
             hataYaz(s.hata || 'Kaydedilemedi.', s.alanlar, s.satir_hatalari, sira);
-        }).catch(function () { birak(); hataYaz('Kaydedilip kaydedilmediği anlaşılamadı. Bağlantıyı kontrol edip yeniden deneyin; aynı fatura iki kez açılmaz.', {}, {}, []); });
+        }).catch(function () { birak(); hataYaz('Kaydedilip kaydedilmediği anlaşılamadı. Bağlantıyı kontrol edip yeniden deneyin; aynı ' + (IRS ? 'irsaliye' : 'fatura') + ' iki kez açılmaz.', {}, {}, []); });
     }
     function sil(d) {
         if (gonderiliyor || d.disabled) return;
         var no = d.getAttribute('data-no') || '', kaldir = d.getAttribute('data-adim') === 'kaldir';
-        if (!window.confirm(kaldir ? 'Belge No ' + no + ' iptal durumda. Listeden kaldırılsın mı?' : 'Belge No ' + no + ' iptal edilsin mi?\n\nFatura listede iptal olarak kalır; bir kez daha Sil derseniz listeden kalkar.')) return;
+        if (!window.confirm(kaldir ? 'Belge No ' + no + ' iptal durumda. Listeden kaldırılsın mı?' : 'Belge No ' + no + ' iptal edilsin mi?\n\n' + (IRS ? 'İrsaliye' : 'Fatura') + ' listede iptal olarak kalır; bir kez daha Sil derseniz listeden kalkar.')) return;
         var v = new FormData(), sebo = d.getAttribute('data-sebo');
         var anh = document.getElementById('ftDzAnahtar');
         v.append('islem', anh.getAttribute('data-sil') || 'alis_sil'); v.append('csrf', anh.value); v.append('damga', d.getAttribute('data-damga') || ''); v.append('geri', A.listeUrl);

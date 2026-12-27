@@ -164,7 +164,7 @@
     function yukle(url, it) {
         var no = ++istek;
         govde.textContent = '';
-        var b = document.createElement('p'); b.className = 'ft-al-bekle'; b.setAttribute('role', 'status'); b.textContent = 'Fatura açılıyor…'; govde.appendChild(b);
+        var b = document.createElement('p'); b.className = 'ft-al-bekle'; b.setAttribute('role', 'status'); b.textContent = KOK.getAttribute('data-sinif') === 'irsaliye' ? 'İrsaliye açılıyor…' : 'Fatura açılıyor…'; govde.appendChild(b);
         goster(); kutu.focus({ preventScroll: true });
         return fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 'parca=detay', { headers: { 'X-Requested-With': 'fetch', 'Accept': 'text/html' }, credentials: 'same-origin' })
             .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })

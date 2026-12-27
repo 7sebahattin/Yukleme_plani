@@ -26,10 +26,10 @@ fatura_sayfa_kapisi($pdo);
 
 require_once __DIR__ . '/config/sebo_stok_giris.php';
 require_once __DIR__ . '/config/fatura_alis_liste.php';
-// Alış ve Satış Faturaları'nın tek listesi (bizim belgeler + köprü aynası) ve ayna faturası çıktısı yalnız o sayfanın yetkisiyle okunur.
-if (($_GET['sinif'] ?? '') === 'satis') fik_sinif('satis');
-if (in_array($_GET['sinif'] ?? '', ['alis', 'satis'], true) || isset($_GET['sebo'])) {
-    if (!muhasebe_sayfa_can(fik_sinif() . '_faturalari')) { forbidden(); }
+// Alış / Satış Faturaları ile Sevk İrsaliyeleri'nin tek listesi (bizim belgeler + köprü aynası) ve ayna faturası çıktısı yalnız o sayfanın yetkisiyle okunur.
+if (in_array($_GET['sinif'] ?? '', ['satis', 'irsaliye'], true)) fik_sinif((string)$_GET['sinif']);
+if (in_array($_GET['sinif'] ?? '', ['alis', 'satis', 'irsaliye'], true) || isset($_GET['sebo'])) {
+    if (!muhasebe_sayfa_can((string)fik('yetki'))) { forbidden(); }
 }
 
 $bicim = in_array((string)($_GET['bicim'] ?? ''), ['xlsx', 'csv', 'liste'], true) ? (string)$_GET['bicim'] : 'yazdir';
@@ -68,14 +68,14 @@ if ($bicim !== 'yazdir') {
             foreach ($tpl as [$ad, $pb, $n, $m, $kdv, $fat, $ode]) {
                 $d = array_fill(0, count($kol), '');
                 $d[$sira['belge_no']] = 'TOPLAM ' . $ad . ' ' . $pb . ' (geçerli ' . $n . ')';
-                foreach (['matrah' => $m, 'kdv' => $kdv, 'fatura_toplami' => $fat, 'odenecek' => $ode] as $k => $v) $d[$sira[$k]] = $kr($v);
+                foreach (['matrah' => $m, 'kdv' => $kdv] + (fik('sevk') ? ['net' => $fat] : ['fatura_toplami' => $fat, 'odenecek' => $ode]) as $k => $v) $d[$sira[$k]] = $kr($v);
                 $d[$sira['para_birimi']] = $pb;
                 fputcsv($o, $d, ';', '"', '\\');
             }
             fclose($o);
             exit;
         }
-        $aciklama = fal_suzgec_metni($F) . ' · ' . $L['toplam_satir'] . ' fatura · İptal edilenler özete dahil değildir · Para birimleri birbirine eklenmez';
+        $aciklama = fal_suzgec_metni($F) . ' · ' . $L['toplam_satir'] . fik_metin(' fatura · İptal edilenler özete dahil değildir · Para birimleri birbirine eklenmez');
         $say = static fn(mixed $v): mixed => $v !== '' && ctype_digit((string)$v) && strlen((string)$v) < 12 ? (int)$v : (string)$v;
         xlsx_indir($dosya . '.xlsx', [
             ['ad' => fik('baslik'), 'baslik' => 'Asya Fresh — ' . fik('baslik'), 'aciklama' => $aciklama,
@@ -85,9 +85,9 @@ if ($bicim !== 'yazdir') {
                  foreach ($kol as $k => $x) { $v = fal_disa_deger($s, $k); $d[] = $x['tip'] === 'tutar' ? ($v === null || $v === '' ? '' : (int)$v / 100) : ($x['tip'] === 'sayi' ? $say($v) : (string)$v); }
                  return $d;
              }, $L['satirlar'])],
-            ['ad' => 'Para Birimi Özeti', 'baslik' => 'Para birimi başına toplamlar (yalnız geçerli faturalar)', 'aciklama' => $aciklama,
-             'sutunlar' => [['baslik' => 'Tür'], ['baslik' => 'Para Birimi'], ['baslik' => 'Adet', 'tip' => 'tamsayi'], ['baslik' => 'Matrah', 'tip' => 'tutar'], ['baslik' => 'KDV', 'tip' => 'tutar'], ['baslik' => 'Fatura Toplamı', 'tip' => 'tutar'], ['baslik' => 'Ödenecek Toplam', 'tip' => 'tutar']],
-             'satirlar' => array_map(static fn(array $t): array => [$t[0], $t[1], $t[2], $t[3] / 100, $t[4] / 100, $t[5] / 100, $t[6] / 100], $tpl)],
+            ['ad' => 'Para Birimi Özeti', 'baslik' => fik_metin('Para birimi başına toplamlar (yalnız geçerli faturalar)'), 'aciklama' => $aciklama,
+             'sutunlar' => [['baslik' => 'Tür'], ['baslik' => 'Para Birimi'], ['baslik' => 'Adet', 'tip' => 'tamsayi'], ['baslik' => 'Matrah', 'tip' => 'tutar'], ['baslik' => 'KDV', 'tip' => 'tutar'], ['baslik' => fik_metin('Fatura Toplamı'), 'tip' => 'tutar'], ...(fik('sevk') ? [] : [['baslik' => 'Ödenecek Toplam', 'tip' => 'tutar']])],
+             'satirlar' => array_map(static fn(array $t): array => [$t[0], $t[1], $t[2], $t[3] / 100, $t[4] / 100, $t[5] / 100, ...(fik('sevk') ? [] : [$t[6] / 100])], $tpl)],
         ], 'fatura_cikti.php?' . http_build_query(array_merge($_GET, ['bicim' => 'csv'])));
     }
     $satirlar = []; $pbt = [];

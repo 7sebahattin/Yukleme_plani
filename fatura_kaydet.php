@@ -6,7 +6,7 @@
 // İşlemler (`islem`, bu sırayla): tercih_kaydet (read; yalnız liste sütun düzeni) · belge_kaydet (write) · belge_iptal (delete) · alis_kaydet (yeni: create, düzeltme: edit) · alis_sil (delete) · siparis_kapat (write) · tanim_kaydet · tanim_durum · tanim_sil (admin).
 //   belge_kaydet: başlık + satırlar paralel dizilerle (kart_id[] kart_ara[] urun_adi[] miktar[] birim[] birim_fiyat[] iskonto[] kdv_orani[] gtip[]
 //   satir_brut_kg[] satir_net_kg[] satir_kap[] lot[] satir_aciklama[] kaynak_satir_id[]); 409 yetersiz_stok → aynı istek_anahtari + eksiye_izin=1.
-//   alis_kaydet / alis_sil (v752, config/fatura_alis_kayit.php): sebo=REF köprüden okunan fatura (yalnız bizde düzelir / iptal olur, karşıya gitmez), id=N bizim belge, ikisi de yoksa yeni; satirlar JSON, damga = açıldığı hâl.
+//   alis_kaydet / alis_sil (v752, config/fatura_alis_kayit.php): sebo=REF köprüden okunan fatura (yalnız bizde düzelir / iptal olur, karşıya gitmez), id=N bizim belge, ikisi de yoksa yeni; satirlar JSON, damga = açıldığı hâl. irsaliye_kaydet / irsaliye_sil: aynı yol, Sevk İrsaliyeleri (yalnız bizim belge).
 // Yanıt: fetch (X-Requested-With: fetch ya da ajax=1) → JSON {ok, id, belge_no, fatura_no, hata, alanlar, satir_hatalari, uyari, yonlendir, tekrar, kod,
 //        eksikler, stok_fis_no, cari_belge_no}; 200 / 422 / 409 / 403 / 503 / 500. Klasik form → set_flash + 303 `geri`
 //        (YALNIZ ^(alis_faturalari|satis_faturalari|sevk_irsaliyeleri|alinan_siparis_fisleri|fatura_tanimlari)\.php(\?…)?$; aksi satis_faturalari.php).
@@ -18,7 +18,7 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/fatura_core.php';
 require_once __DIR__ . '/config/sebo_stok_giris.php';
 require_once __DIR__ . '/config/fatura_sebo_alis.php';
-require_once __DIR__ . '/config/fatura_alis_liste.php';   // v752: config/fatura_alis_kayit.php'yi de yükler (alis_kaydet / alis_sil / satis_kaydet / satis_sil)
+require_once __DIR__ . '/config/fatura_alis_liste.php';   // v752: config/fatura_alis_kayit.php'yi de yükler (alis_ / satis_ / irsaliye_ kaydet ve sil)
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -43,13 +43,13 @@ $yok   = ['ok' => false, 'hata' => 'Bilinmeyen işlem.'];
 $id    = (int)($P['id'] ?? 0);
 
 try {
-    fik_sinif(str_starts_with($islem, 'satis_') ? 'satis' : 'alis');   // ikiz ekran işlemleri: tablo, tür ve metinler config/fatura_ikiz.php'den
+    fik_sinif(match (true) { str_starts_with($islem, 'satis_') => 'satis', str_starts_with($islem, 'irsaliye_') => 'irsaliye', default => 'alis' });   // ikiz ekran işlemleri: tablo, tür ve metinler config/fatura_ikiz.php'den
     switch ($islem) {
         case 'tercih_kaydet':   // v756: liste sütun düzeni (kullanıcı bazında; config/kullanici_tercih.php beyaz listesi)
             fatura_kapi('read');
             require_once __DIR__ . '/config/kullanici_tercih.php';
             $anahtar = (string)($P['anahtar'] ?? '');
-            $s = in_array($anahtar, ['alis_faturalari.tablo', 'satis_faturalari.tablo'], true) && $uid > 0 && kt_hazir($pdo) && kt_yaz($pdo, $uid, $anahtar, json_decode((string)($P['deger'] ?? ''), true)) ? ['ok' => true] : ['ok' => false, 'hata' => 'Sütun ayarı kaydedilemedi.'];
+            $s = in_array($anahtar, ['alis_faturalari.tablo', 'satis_faturalari.tablo', 'sevk_irsaliyeleri.tablo'], true) && $uid > 0 && kt_hazir($pdo) && kt_yaz($pdo, $uid, $anahtar, json_decode((string)($P['deger'] ?? ''), true)) ? ['ok' => true] : ['ok' => false, 'hata' => 'Sütun ayarı kaydedilemedi.'];
             fatura_cevap($s, $geri, 'Sütun ayarı kaydedildi', $json);
 
         case 'belge_kaydet':
@@ -68,17 +68,19 @@ try {
 
         case 'alis_kaydet':
         case 'satis_kaydet':
+        case 'irsaliye_kaydet':
             fatura_kapi($id > 0 || (int)($P['sebo'] ?? 0) > 0 ? 'edit' : 'create');
             $ref = max(0, (int)($P['sebo'] ?? 0));
             $s = $ref > 0 ? fak_ayna_kaydet($pdo, $ref, $P, $uid) : fak_belge_kaydet($pdo, $id, $P, $uid);
-            fatura_cevap($s, $geri, $id > 0 || $ref > 0 ? 'Fatura düzeltildi' : 'Fatura kaydedildi', $json);
+            fatura_cevap($s, $geri, fik_metin($id > 0 || $ref > 0 ? 'Fatura düzeltildi' : 'Fatura kaydedildi'), $json);
 
         case 'alis_sil':
         case 'satis_sil':
+        case 'irsaliye_sil':
             fatura_kapi('delete');
             $ref = max(0, (int)($P['sebo'] ?? 0));
             $s = $ref > 0 ? fak_ayna_sil($pdo, $ref, (string)($P['damga'] ?? ''), $uid) : fak_belge_silme($pdo, $id, (string)($P['damga'] ?? ''), $uid);
-            fatura_cevap($s, $geri, ($s['durum'] ?? '') === 'silindi' ? 'Fatura listeden kaldırıldı' : 'Fatura iptal edildi', $json);
+            fatura_cevap($s, $geri, fik_metin(($s['durum'] ?? '') === 'silindi' ? 'Fatura listeden kaldırıldı' : 'Fatura iptal edildi'), $json);
 
         case 'siparis_kapat':
             fatura_kapi('edit');

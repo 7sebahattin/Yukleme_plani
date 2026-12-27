@@ -93,6 +93,10 @@ function kt_dogrula(string $anahtar, mixed $deger): ?array
         return kt_tablo_temizle($deger, ['tarih', 'seri', 'belge_no', 'sayfa', 'fatura_tipi', 'e_durum', 'iade', 'cari_kod', 'cari_unvan', 'fatura_toplami', 'odenecek', 'brut', 'indirim', 'matrah', 'rusum', 'kdv', 'kdv_tev', 'net', 'navlun',
             'sigorta', 'belge_odemesi', 'toplam_odeme', 'nakit', 'pos', 'banka', 'kalan', 'cari_sube', 'e_profil', 'e_belgetipi', 'plasiyer', 'muh_fis', 'ihracat', 'ref', 'vade', 'sube', 'islem', 'kullanici', 'zaman']);
     }
+    if ($anahtar === 'sevk_irsaliyeleri.tablo') {   // aynı ekranın irsaliye kolonları (fal_kolonlar)
+        return kt_tablo_temizle($deger, ['tarih', 'seri', 'belge_no', 'fatura_durum', 'cari_kod', 'cari_unvan', 'sevk_adresi', 'plaka', 'sofor', 'miktar', 'faturalanan', 'kalan_miktar', 'brut_kg', 'net_kg', 'kap_adedi',
+            'net', 'brut', 'indirim', 'matrah', 'kdv', 'navlun', 'sigorta', 'cari_sube', 'plasiyer', 'aciklama', 'sube', 'islem', 'kullanici', 'zaman']);
+    }
     if ($anahtar === 'ana_sayfa.favori') {   // v746: 6 favori yuvası ('' = boş); sayfanın menüde olması çizimde/uçta denetlenir
         if (!is_array($deger)) return null;
         $out = [];

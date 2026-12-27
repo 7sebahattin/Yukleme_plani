@@ -446,9 +446,11 @@ function fatura_detay_html(array $b, array $kaynakBilgi = [], string $sebo = '',
     $dl = [];
     $ek = ['istisna_kod' => 'İstisna', 'odeme_sekli' => 'Ödeme şekli', 'teslim_sekli' => 'Teslim şekli', 'teslim_yeri' => 'Teslim yeri', 'beyanname_no' => 'Beyanname no', 'plaka' => 'Plaka', 'sofor_adi' => 'Şoför', 'sevk_adresi' => 'Sevk adresi'];
     if ($ikiz !== null) unset($ek['istisna_kod'], $ek['odeme_sekli'], $ek['plaka'], $ek['sofor_adi'], $ek['teslim_sekli'], $ek['teslim_yeri']);   // pencere başlığında zaten var
+    $sevkPen = $ikiz !== null && $tur === 'irsaliye';   // sevk adresi, kilo ve kap da pencere başlığında
+    if ($sevkPen) unset($ek['sevk_adresi']);
     foreach ($ek as $k => $ad) if (!empty($b[$k])) $dl[] = '<div><dt>' . h($ad) . '</dt><dd>' . h($k === 'istisna_kod' ? $b['istisna_kod'] . ' — ' . ($b['istisna_ad'] ?? '') : (string)$b[$k]) . '</dd></div>';
-    foreach (['brut_kg' => 'Brüt kg', 'net_kg' => 'Net kg'] as $k => $ad) if ($b[$k] !== null && $b[$k] !== '') $dl[] = '<div><dt>' . $ad . '</dt><dd>' . h(stok_miktar_bicim(stok_milli($b[$k]), 'kg')) . '</dd></div>';
-    if ($b['kap_adedi'] !== null && $b['kap_adedi'] !== '') $dl[] = '<div><dt>Kap adedi</dt><dd>' . (int)$b['kap_adedi'] . '</dd></div>';
+    if (!$sevkPen) foreach (['brut_kg' => 'Brüt kg', 'net_kg' => 'Net kg'] as $k => $ad) if ($b[$k] !== null && $b[$k] !== '') $dl[] = '<div><dt>' . $ad . '</dt><dd>' . h(stok_miktar_bicim(stok_milli($b[$k]), 'kg')) . '</dd></div>';
+    if (!$sevkPen && $b['kap_adedi'] !== null && $b['kap_adedi'] !== '') $dl[] = '<div><dt>Kap adedi</dt><dd>' . (int)$b['kap_adedi'] . '</dd></div>';
     $diger = $dl ? '<dl class="ft-dl">' . implode('', $dl) . '</dl>' : '';
     // Bağlantılar
     $bag = [];

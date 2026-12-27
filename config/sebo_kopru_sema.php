@@ -1073,7 +1073,7 @@ function sebo_taslak_ek2_hazir(PDO $pdo): bool
 }
 
 /**
- * v752: Alış Faturaları'nda (v754: Satış Faturaları'nda da, ayrı tabloda) eklenen / düzeltilen / silinen faturalar (config/fatura_alis_kayit.php). Yalnız bizdedir, karşıya gitmez.
+ * v752: Alış Faturaları'nda (v754: Satış Faturaları'nda, sonra Sevk İrsaliyeleri'nde de, ayrı tablolarda) eklenen / düzeltilen / silinen faturalar (config/fatura_alis_kayit.php). Yalnız bizdedir, karşıya gitmez.
  * sebo_ref dolu = köprüden okunan faturanın bizdeki düzeltmesi (ayna satırı değişmez); belge_id dolu = bizim belgenin fatura_belgeler'de yeri olmayan alanları.
  */
 function fatura_alis_kayit_tablolar(): array
@@ -1099,6 +1099,8 @@ function fatura_alis_kayit_tablolar(): array
     ];
     // v754: Satış Faturaları'nın aynı kolonlu tablosu
     $o['fatura_satis_kayitlari'] = str_replace(['`fatura_alis_kayitlari`', '_fak_'], ['`fatura_satis_kayitlari`', '_fsk_'], $o['fatura_alis_kayitlari']);
+    // Sevk İrsaliyeleri'nin aynı kolonlu tablosu (sebo_ref hep boştur: irsaliyenin aynası yoktur)
+    $o['fatura_irsaliye_kayitlari'] = str_replace(['`fatura_alis_kayitlari`', '_fak_'], ['`fatura_irsaliye_kayitlari`', '_fik_'], $o['fatura_alis_kayitlari']);
     return $o;
 }
 

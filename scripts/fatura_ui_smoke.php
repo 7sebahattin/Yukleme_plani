@@ -81,7 +81,7 @@ foreach ($SAYFALAR as $f => $sinif) {
     $r = get($f);
     $h = bolge($r['govde']);
     ok("$f: 200, uyarı yok, #fatura[data-sayfa=liste][data-sinif=$sinif]", $r['kod'] === 200 && uyari_yok($r) && str_contains($h, 'id="fatura" data-sayfa="liste" data-sinif="' . $sinif . '"'), $r['hata'] . substr($r['govde'], 0, 200));
-    $ikiz = in_array($sinif, ['alis', 'satis'], true);   // v750 / v754: ikiz görünüm
+    $ikiz = in_array($sinif, ['alis', 'satis', 'irsaliye'], true);   // v750 / v754 / sevk irsaliyeleri: ikiz görünüm
     if ($ikiz) ok("$f: sekme şeridi yok (v750)", !str_contains($h, 'ft-sekmeler'));
     else ok("$f: sekme şeridi (4 sekme + Cari Ekstre), etkin sekme aria-current; Alınan Siparişler sekmesi yok (v756)", preg_match_all('/class="ft-sekme[ "]/', $h) === 5 && !str_contains($h, '>Alınan Siparişler<') && ($sinif === 'siparis' || (bool)preg_match('#<a class="ft-sekme" href="' . preg_quote($f, '#') . '" aria-current="page">#', $h)));
     if ($ikiz) ok("$f: tek liste (v750): Bul penceresi + araç düğmeleri + [data-yeni-belge] + #ftAlListe + #ftSayi + #ftToplamPb + #ftAlPencere kapalı", str_contains($h, '<dialog class="pf-dialog pf-bul-dialog ft-al-bul" id="ftAlBul"') && str_contains($h, 'data-al-yazdir') && str_contains($h, 'dl-menu-btn') && !preg_match('/data-al-ac[ >"]/', $h) && str_contains($h, 'data-al-bul') && str_contains($h, 'data-yeni-belge') && str_contains($h, 'id="ftAlListe"') && str_contains($h, 'id="ftSayi"') && str_contains($h, 'id="ftToplamPb"') && (bool)preg_match('#id="ftAlPencere"[^>]* hidden#', $h));
@@ -100,7 +100,7 @@ ok('?tur=satis_ihracat: yalnız IHF', $satirSay(bolge($r['govde'])) === 1 && str
 $r = get('satis_faturalari.php', ['ara' => 'zzzyok']);
 ok('arama eşleşmez → #ftSonucYok "Eşleşen belge yok" + temizle bağlantısı', str_contains($r['govde'], 'id="ftSonucYok"') && str_contains($r['govde'], 'Eşleşen belge yok'));
 $r = get('sevk_irsaliyeleri.php', ['sd' => 'kismi']);
-ok('irsaliye ?sd=kismi: faturalanmamış irsaliye listede YOK; ?sd=bekleyen: var (Faturalanmadı rozeti)', !str_contains(bolge($r['govde']), 'class="ft-satir"') && str_contains(get('sevk_irsaliyeleri.php', ['sd' => 'bekleyen'])['govde'], 'Faturalanmadı'));
+ok('irsaliye ?sd=kismi: faturalanmamış irsaliye listede YOK; ?sd=bekleyen: var (Faturalanmadı rozeti)', $satirSay(bolge($r['govde'])) === 0 && $satirSay($hb = bolge(get('sevk_irsaliyeleri.php', ['sd' => 'bekleyen'])['govde'])) === 1 && str_contains($hb, '>Faturalanmadı</span>'));
 $r = get('alinan_siparis_fisleri.php');
 ok('sipariş listesi: "Kısmi" rozeti (1.000 kg siparişin 400 kg\'ı irsaliyelendi) + sevk durumu süzgeci', str_contains(bolge($r['govde']), 'ft-rozet--kismi') && str_contains($r['govde'], 'name="sd"'));
 $r = get('satis_faturalari.php', ['cari_ara' => 'Örnek İhracat Ltd.']);
