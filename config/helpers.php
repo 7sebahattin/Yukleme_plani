@@ -563,7 +563,8 @@ function nav_muhasebe_gruplari(): array {
             'stok_tanimlari.php' => ['Stok Tanımları', '🗂️']]],
         'fatura' => ['Fatura', '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6"/>', [
             'alis_faturalari.php' => ['Alış Faturaları', '📑'], 'satis_faturalari.php' => ['Satış Faturaları', '🧾'],
-            'sevk_irsaliyeleri.php' => ['Sevk İrsaliyeleri', '🚚'], 'alinan_siparis_fisleri.php' => ['Alınan Sipariş Fişleri', '📦'],
+            'sevk_irsaliyeleri.php' => ['Sevk İrsaliyeleri', '🚚'],
+            // v755 (sahip kararı): Alınan Sipariş Fişleri menüden ve sekmelerden kalktı; kayıtlar ve bağlı belgelerin bağlantıları durur (sayfa yalnız yöneticiye açılır).
             // v647: Invoice Hazırla (İngilizce ihracat invoice'u: A4 editör + arşiv + e-faturadan doldur; config/invoice_core.php)
             'invoice_hazirla.php' => ['Invoice Hazırla', '🌐'],
             'fatura_tanimlari.php' => ['Fatura Tanımları', '🗂️']]],

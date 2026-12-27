@@ -100,11 +100,11 @@ function fatura_akis_rozet(string $tur, string $akis): string
     return '<span class="ft-rozet ft-rozet--' . $m[$akis][1] . '">' . $m[$akis][0] . '</span>';
 }
 
-/** Üst sekme şeridi. $aktif: satis|alis|irsaliye|siparis|tanimlar */
+/** Üst sekme şeridi. $aktif: satis|alis|irsaliye|siparis|tanimlar (siparis: v755'te sekmesi kalktı, sayfası durur) */
 function fatura_ust_menu(string $aktif): string
 {
     $s = ['satis' => ['satis_faturalari.php', 'Satış Faturaları'], 'alis' => ['alis_faturalari.php', 'Alış Faturaları'], 'irsaliye' => ['sevk_irsaliyeleri.php', 'Sevk İrsaliyeleri'],
-        'siparis' => ['alinan_siparis_fisleri.php', 'Alınan Siparişler'], 'tanimlar' => ['fatura_tanimlari.php', 'Tanımlar']];
+        'tanimlar' => ['fatura_tanimlari.php', 'Tanımlar']];
     $o = '<nav class="ft-sekmeler" aria-label="Fatura">';
     foreach ($s as $k => [$url, $ad]) $o .= '<a class="ft-sekme" href="' . h($url) . '"' . ($k === $aktif ? ' aria-current="page"' : '') . '>' . h($ad) . '</a>';
     return $o . '<a class="ft-sekme ft-sekme--dis" href="cari_kartlari.php">Cari Ekstre</a></nav>';

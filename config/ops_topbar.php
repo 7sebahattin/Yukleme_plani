@@ -244,11 +244,6 @@ function ops_topbar_ikon_svg(string $href): string {
                 '<rect data-stroke-only="" x="4" y="3.5" width="16" height="17" rx="2" stroke="var(--ops-c-emerald, #34d399)" stroke-width="1.8"/>'
                 . '<path data-stroke-only="" d="M8 8.5h8M8 12h5M8 16h3.5l2-2 2.5 2" stroke="var(--ops-c-sky, #38bdf8)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
 
-            'alinan_siparis_fisleri.php' =>
-                '<rect data-stroke-only="" x="5" y="4.5" width="14" height="16.5" rx="2" stroke="var(--ops-c-amber, #f59e0b)" stroke-width="1.8"/>'
-                . '<path data-stroke-only="" d="M9 3h6v3H9z" stroke="var(--ops-c-amber2, #fbbf24)" stroke-width="1.7" stroke-linejoin="round"/>'
-                . '<path data-stroke-only="" d="M8.5 11h7M8.5 15h5" stroke="var(--ops-c-sky, #38bdf8)" stroke-width="1.7" stroke-linecap="round"/>',
-
             'fatura_tanimlari.php' =>
                 '<path data-stroke-only="" d="M5 3.5h14v17l-2.5-1.5-2.5 1.5-2.5-1.5-2.5 1.5-2.5-1.5L5 20.5v-17z" stroke="var(--ops-c-violet, #a78bfa)" stroke-width="1.8" stroke-linejoin="round"/>'
                 . '<circle data-stroke-only="" cx="12" cy="11" r="2.5" stroke="var(--ops-c-amber2, #fbbf24)" stroke-width="1.7"/>',
