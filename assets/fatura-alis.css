@@ -278,14 +278,14 @@ body.ft-al-kilit { overflow: hidden; }
 .ft-al-yz-iptal td { text-decoration: line-through; color: #555; }
 
 /* ── v752: düzenlenebilir pencere. Kutunun görünüşü okuma penceresindekiyle aynı; giriş alanı kutuyu doldurur. ── */
-.ft-dz .ft-al-k:has(> input, > select, > textarea) { padding: 0; }
-.ft-dz .ft-al-k > input:not([type="hidden"]), .ft-dz .ft-al-k > select, .ft-dz .ft-al-k > textarea, .ft-dz-tablo td > input {
+.ft-dz .ft-al-k:has(> input, > select, > textarea), .ft-dz .ft-al-blok dd.ft-al-k--yaz { padding: 0; }
+.ft-dz .ft-al-k > input:not([type="hidden"]), .ft-dz .ft-al-k > select, .ft-dz .ft-al-k > textarea, .ft-dz-tablo td > input, .ft-dz .ft-al-blok dd > input, .ft-dz .ft-al-blok dd > select {
     display: block; width: 100%; min-width: 0; height: 100%; min-height: 25px; margin: 0; padding: 2px 7px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; line-height: 1.3; text-align: inherit;
 }
 .ft-dz .ft-al-k > select { padding-right: 20px; appearance: auto; }
 .ft-dz .ft-al-k > select option { background: var(--ft-al-kutu); color: var(--ft-al-kutu-yazi); }
 .ft-dz .ft-al-k > textarea { min-height: 92px; resize: vertical; }
-.ft-dz .ft-al-k > input:focus, .ft-dz .ft-al-k > select:focus, .ft-dz .ft-al-k > textarea:focus, .ft-dz-tablo td > input:focus { outline: 2px solid var(--ft-al-hucre-cizgi); outline-offset: -2px; background: var(--ft-al-kutu); color: var(--ft-al-kutu-yazi); }
+.ft-dz .ft-al-k > input:focus, .ft-dz .ft-al-k > select:focus, .ft-dz .ft-al-k > textarea:focus, .ft-dz-tablo td > input:focus, .ft-dz .ft-al-blok dd > input:focus, .ft-dz .ft-al-blok dd > select:focus { outline: 2px solid var(--ft-al-hucre-cizgi); outline-offset: -2px; background: var(--ft-al-kutu); color: var(--ft-al-kutu-yazi); }
 .ft-dz [aria-invalid="true"] { outline: 2px solid var(--danger, #c62828); outline-offset: -2px; }
 .ft-dz .ft-al-tik > input { width: 100%; height: 100%; margin: 0; accent-color: var(--ft-al-hucre); }
 .ft-dz-ek { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 6px 2px 0; font-size: .84rem; }
@@ -297,7 +297,7 @@ body.ft-al-kilit { overflow: hidden; }
 .ft-dz-satirsil button { min-width: 26px; min-height: 24px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .ft-dz-satirsil button:hover, .ft-dz-satirsil button:focus-visible { color: var(--danger, #c62828); }
 @media (max-width: 767.98px) {
-    .ft-dz .ft-al-k > input:not([type="hidden"]), .ft-dz .ft-al-k > select, .ft-dz .ft-al-k > textarea, .ft-dz-tablo td > input, .ft-dz-ek select { min-height: 44px; font-size: 16px; }
+    .ft-dz .ft-al-k > input:not([type="hidden"]), .ft-dz .ft-al-k > select, .ft-dz .ft-al-k > textarea, .ft-dz-tablo td > input, .ft-dz .ft-al-blok dd > input, .ft-dz .ft-al-blok dd > select, .ft-dz-ek select { min-height: 44px; font-size: 16px; }
     .ft-dz .ft-al-tik { width: 28px; height: 28px; }
     .ft-dz-tablo td > input { flex: 1 1 0; max-width: 62%; border: 1px solid var(--ft-al-k-cizgi); border-radius: 4px; background: var(--ft-al-kutu); color: var(--ft-al-kutu-yazi); text-align: right; }
     .ft-dz-satirsil button { min-width: 44px; min-height: 44px; }
@@ -308,9 +308,11 @@ body.ft-al-kilit { overflow: hidden; }
     .fatura .ft-dz-tablo tbody td, html[data-theme="dark"] .fatura .ft-dz-tablo tbody td { padding: 0; }
     .fatura .ft-dz-tablo tbody td[data-dz-hesap] { padding: 3px 8px; }
     .ft-dz-tablo td.ft-al-h-miktar, .ft-dz-tablo td.ft-al-h-fiyat, .ft-dz-tablo td.ft-al-h-parca { width: 92px; min-width: 92px; }
-    .ft-dz-tablo td.ft-al-h-birim, .ft-dz-tablo td.ft-al-h-isk1, .ft-dz-tablo td.ft-al-h-isk2, .ft-dz-tablo td.ft-al-h-isk3, .ft-dz-tablo td.ft-al-h-rusum_oran, .ft-dz-tablo td.ft-al-h-kdv_oran { width: 66px; min-width: 66px; }
+    .ft-dz-tablo td.ft-al-h-birim, .ft-dz-tablo td.ft-al-h-isk1, .ft-dz-tablo td.ft-al-h-isk2, .ft-dz-tablo td.ft-al-h-isk3, .ft-dz-tablo td.ft-al-h-rusum_oran, .ft-dz-tablo td.ft-al-h-kdv_oran, .ft-dz-tablo td.ft-al-h-kar_orani, .ft-dz-tablo td.ft-al-h-tev_kod, .ft-dz-tablo td.ft-al-h-tev_oran { width: 66px; min-width: 66px; }
     .ft-dz-tablo td.ft-al-h-a_kunye, .ft-dz-tablo td.ft-al-h-s_kunye { min-width: 150px; opacity: 1; }
     .ft-dz-tablo td.ft-al-h-aciklama, .ft-dz-tablo td.ft-al-h-uretici { min-width: 200px; }
+    .ft-dz-tablo td.ft-al-h-kap { min-width: 160px; }
+    .ft-dz-tablo td.ft-al-h-marka, .ft-dz-tablo td.ft-al-h-parti_no { min-width: 110px; }
     .ft-dz-tablo td.ft-al-h-urun { min-width: 260px; }
     .fatura .ft-dz-tablo tbody tr[aria-selected="true"] td:has(> input:focus) { background: var(--ft-al-kutu); }
 }

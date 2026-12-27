@@ -239,6 +239,12 @@ function fak_satir_hesapla(int $milli, int $f4, array $isk, int $rusumBp, int $k
     return ['brut' => $brut, 'isk' => $i, 'ara' => $kalan, 'rusum' => $rusum, 'matrah' => $matrah, 'kdv' => $kdv, 'net' => $matrah + $kdv];
 }
 
+/** Ödenecek = net − tevkifat. Net'ten tevkifat zaten düşülmüşse (net ≠ matrah + KDV) ikinci kez düşülmez. Hepsi kuruş. */
+function fak_odenecek(int $net, int $matrahKdv, int $tev): int
+{
+    return $tev !== 0 && abs($net - $matrahKdv) <= 1 ? $net - $tev : $net;
+}
+
 // ── Form çözümü ─────────────────────────────────────────────────────────────
 
 /** "KOD — Ad" metni ya da numara → köprü kartı. @return array{ref:int,kod:string,ad:string}|null */
@@ -308,6 +314,12 @@ function fak_coz(PDO $pdo, array $P, array $eski, bool $bizde): array
         if ($s !== '' && !preg_match('/^\d{1,15}$/', $s)) $h[$k] = 'Yalnız rakam girin.';
         $b[$k] = $s === '' ? 0 : (int)$s;
     }
+    // Karşı programda kartı okunmayan numaralar: ekranda "#12" yazar, burada 12 olarak durur.
+    foreach (['cari_sube_ref' => 'cari_sube', 'plasiyer_ref' => 'plasiyer'] as $k => $f) {
+        $s = ltrim($al($f), '#');
+        if ($s !== '' && !preg_match('/^\d{1,9}$/', $s)) $h[$f] = 'Yalnız numara girin.';
+        $b[$k] = (int)$s;
+    }
     $b['hks_ihracat'] = $al('ihracat') === '1' ? 1 : 0;
     foreach (['navlun', 'sigorta'] as $k) { $v = fak_sayi($al($k), 2); if ($v === null) $h[$k] = 'Geçerli bir tutar girin.'; $b[$k] = fak_db((int)$v, 2); }
     $kur = fak_sayi($al('doviz_kuru'), 4, 6);
@@ -320,9 +332,17 @@ function fak_coz(PDO $pdo, array $P, array $eski, bool $bizde): array
         $d = fak_kart_bul($pdo, 'depo', (int)$al('depo_id'), $al('depo'));
         if ($d === null && $al('depo') !== '') $h['depo'] = 'Bu depo bulunamadı; listeden seçin.';
         $b['depo_ref'] = $d['ref'] ?? null;
+        if (array_key_exists('sube', $P)) {
+            $d = fak_kart_bul($pdo, 'sube', (int)($eski['b']['sube_ref'] ?? 0), $al('sube'));
+            if ($al('sube') === '') $b['sube_ref'] = isset($eski['b']['sube_ref']) ? 0 : null;
+            elseif ($d === null) $h['sube'] = 'Bu şube bulunamadı; listeden seçin.';
+            else $b['sube_ref'] = $d['ref'];
+        }
+        // Formu bu alanlardan önce açmış pencere göndermez: numara aynen korunur.
+        foreach (['cari_sube_ref' => 'cari_sube', 'plasiyer_ref' => 'plasiyer'] as $k => $f) if (!array_key_exists($f, $P)) $b[$k] = $eski['b'][$k] ?? null;
     }
     if (!$bizde) foreach (['nakliyatci' => 'nakliyatci', 'seri' => 'seri', 'plaka' => 'plaka', 'teslim_kodu' => 'teslim_kodu', 'cikis_yeri' => 'cikis_yeri', 'teslim_yeri' => 'teslim_yeri', 'sofor' => 'sofor', 'sofor_tel' => 'sofor_tel', 'sofor_not' => 'sofor_not', 'notlar' => 'notlar',
-        'navlun' => 'navlun', 'sigorta' => 'sigorta', 'gonderim_sekli' => 'gonderim_sekli', 'hks_bildirim_turu' => 'hks_bildirim_turu', 'hks_isyeri_id' => 'hks_isyeri_id', 'hks_sifat' => 'hks_sifat', 'hks_ihracat' => 'ihracat'] as $k => $f) if ($al($f) === '' && ($eski['b'][$k] ?? null) === null) $b[$k] = null;   // henüz okunmamış alan boş gönderildiyse "okunmadı" kalır
+        'navlun' => 'navlun', 'sigorta' => 'sigorta', 'gonderim_sekli' => 'gonderim_sekli', 'hks_bildirim_turu' => 'hks_bildirim_turu', 'hks_isyeri_id' => 'hks_isyeri_id', 'hks_sifat' => 'hks_sifat', 'hks_ihracat' => 'ihracat', 'cari_sube_ref' => 'cari_sube', 'plasiyer_ref' => 'plasiyer'] as $k => $f) if ($al($f) === '' && ($eski['b'][$k] ?? null) === null) $b[$k] = null;   // henüz okunmamış alan boş gönderildiyse "okunmadı" kalır
     // Nakliyatçı aynada cari numarası olabilir; ekranda adı yazılıdır. Ad değişmediyse numara korunur.
     if (isset($eski['nak_ad']) && $b['nakliyatci'] !== null && cari_fold((string)$b['nakliyatci']) === cari_fold((string)$eski['nak_ad'])) $b['nakliyatci'] = (string)$eski['b']['nakliyatci'];
 
@@ -343,20 +363,26 @@ function fak_coz(PDO $pdo, array $P, array $eski, bool $bizde): array
             if ($k === null) $e['urun'] = $x('urun') === '' ? 'Ürün seçin.' : 'Bu ürün bulunamadı; listeden seçin.';
             $y['stok_ref'] = $k['ref'] ?? null;
         }
-        // Üretici sütunu yalnız satışta vardır; alışta alan gelmez ve eski satırdan korunur.
-        if (fik('uretici') && array_key_exists('uretici', $r)) {
-            $k = fak_kart_bul($pdo, 'cari', (int)($o['mustahsil_ref'] ?? 0), $x('uretici'));
-            if ($x('uretici') === '') $y['mustahsil_ref'] = 0;
-            elseif ($k === null) $e['uretici'] = 'Bu üretici bulunamadı; listeden seçin.';
-            else $y['mustahsil_ref'] = $k['ref'];
+        // Üretici ve kap karşı programın kartlarından seçilir; gelmeyen alan eski satırdan korunur.
+        foreach (['uretici' => ['cari', 'mustahsil_ref', 'Bu üretici bulunamadı; listeden seçin.'], 'kap' => ['ambalaj', 'kap_ref', 'Bu kap bulunamadı; listeden seçin.']] as $a => [$t, $kol, $msj]) {
+            if (!array_key_exists($a, $r)) continue;
+            $k = fak_kart_bul($pdo, $t, (int)($o[$kol] ?? 0), $x($a));
+            if ($x($a) === '') $y[$kol] = 0;
+            elseif ($k === null) $e[$a] = $msj;
+            else $y[$kol] = $k['ref'];
         }
         $n = ['miktar' => fak_sayi($x('miktar'), 3, 9), 'fiyat' => fak_sayi($x('fiyat'), 4, 9), 'parca' => fak_sayi($x('parca'), 3, 9)];
-        foreach (['isk1', 'isk2', 'isk3', 'rusum_oran', 'kdv_oran'] as $a) $n[$a] = fak_sayi($x($a), 2, 3);
+        foreach (['isk1', 'isk2', 'isk3', 'rusum_oran', 'kdv_oran', 'kar_orani', 'tev_oran'] as $a) $n[$a] = fak_sayi($x($a), 2, 3);
         if (!$n['miktar']) $e['miktar'] = 'Miktar girin.';
         if ($n['fiyat'] === null || ($bizde && $n['fiyat'] === 0)) $e['fiyat'] = 'Fiyat girin.';
         if ($n['parca'] === null) $e['parca'] = 'Geçerli bir sayı girin.';
-        foreach (['isk1' => 9999, 'isk2' => 9999, 'isk3' => 9999, 'rusum_oran' => 9999, 'kdv_oran' => 10000] as $a => $max) if ($n[$a] === null || $n[$a] > $max) $e[$a] = 'Geçerli bir yüzde girin.';
-        foreach (['a_kunye' => 40, 's_kunye' => 40, 'aciklama' => 100] as $a => $max) { $y[$a] = tr_buyuk($x($a)); if (mb_strlen($y[$a]) > $max) $e[$a] = "En çok $max karakter."; }
+        foreach (['isk1' => 9999, 'isk2' => 9999, 'isk3' => 9999, 'rusum_oran' => 9999, 'kdv_oran' => 10000, 'kar_orani' => 99999, 'tev_oran' => 10000] as $a => $max) if ($n[$a] === null || $n[$a] > $max) $e[$a] = 'Geçerli bir yüzde girin.';
+        foreach (['a_kunye' => 40, 's_kunye' => 40, 'aciklama' => 100, 'marka' => 30, 'parti_no' => 15] as $a => $max) if (array_key_exists($a, $r)) { $y[$a] = tr_buyuk($x($a)); if (mb_strlen($y[$a]) > $max && $y[$a] !== tr_buyuk(trim((string)($o[$a] ?? '')))) $e[$a] = "En çok $max karakter."; }
+        if (array_key_exists('tev_kod', $r)) {
+            $m = ltrim($x('tev_kod'), '#');
+            if ($m !== '' && !preg_match('/^\d{1,9}$/', $m)) $e['tev_kod'] = 'Tevkifat kodunun numarasını girin.';
+            $y['kdv_tev_ref'] = (int)$m;
+        }
         $birim = mb_substr($x('birim'), 0, 10);
         if ($e) { $sh[$i] = $e; continue; }
         $t = fak_satir_hesapla((int)$n['miktar'], (int)$n['fiyat'], [$n['isk1'], $n['isk2'], $n['isk3']], (int)$n['rusum_oran'], (int)$n['kdv_oran']);
@@ -365,10 +391,16 @@ function fak_coz(PDO $pdo, array $P, array $eski, bool $bizde): array
             'indirim_tutari1' => fak_db($t['isk'][0], 2), 'indirim_tutari2' => fak_db($t['isk'][1], 2), 'indirim_tutari3' => fak_db($t['isk'][2], 2),
             'rusum_orani' => fak_db((int)$n['rusum_oran'], 2), 'rusum_tutari' => fak_db($t['rusum'], 2), 'kdv_orani' => fak_db((int)$n['kdv_oran'], 2), 'kdv_tutari' => fak_db($t['kdv'], 2),
             'burut_tutar' => fak_db($t['brut'], 2), 'net_tutar' => fak_db($t['net'], 2)];
+        if (array_key_exists('kar_orani', $r)) $y['kar_orani'] = fak_db((int)$n['kar_orani'], 2);
+        if (array_key_exists('tev_oran', $r)) $y += ['kdv_tev_orani' => fak_db((int)$n['tev_oran'], 2), 'kdv_tev_tutari' => fak_db((int)round($t['kdv'] * (int)$n['tev_oran'] / 10000), 2)];
+        // Henüz okunmamış alan boş gönderildiyse "okunmadı" kalır.
+        if ($o !== null && !$bizde) foreach (['kar_orani' => 'kar_orani', 'kdv_tev_ref' => 'tev_kod', 'a_kunye' => 'a_kunye', 's_kunye' => 's_kunye'] as $k => $f) if ($x($f) === '' && ($o[$k] ?? null) === null) $y[$k] = null;
         // Sayıları değişmeyen satırın tutarları da değişmez (karşı programın yuvarlaması korunur).
         $ayni = $o !== null;
         foreach (['miktar', 'fiyat', 'indirim_orani1', 'indirim_orani2', 'indirim_orani3', 'rusum_orani', 'kdv_orani'] as $a) if ($ayni && abs((float)($o[$a] ?? 0) - (float)$y[$a]) > 0.00001) $ayni = false;
-        if ($ayni) foreach (['indirim_tutari1', 'indirim_tutari2', 'indirim_tutari3', 'rusum_tutari', 'kdv_tutari', 'burut_tutar', 'net_tutar', 'kdv_tev_tutari'] as $a) if (isset($o[$a])) $y[$a] = $o[$a];
+        $tevAyni = $ayni && (!isset($y['kdv_tev_orani']) || abs((float)($o['kdv_tev_orani'] ?? 0) - (float)$y['kdv_tev_orani']) < 0.00001);
+        if ($tevAyni && isset($o['kdv_tev_tutari'])) $y['kdv_tev_tutari'] = $o['kdv_tev_tutari'];
+        if ($ayni) foreach (['indirim_tutari1', 'indirim_tutari2', 'indirim_tutari3', 'rusum_tutari', 'kdv_tutari', 'burut_tutar', 'net_tutar'] as $a) if (isset($o[$a])) $y[$a] = $o[$a];
         // Formda olmayan satır alanları (üretici, kap, marka, parti …) eski satırdan gelir; ürün değiştiyse gelmez.
         if ($o !== null && ($bizde || (int)($o['stok_ref'] ?? 0) === (int)$y['stok_ref'])) $y += $o;
         elseif ($o !== null) unset($y['kaynak']);
@@ -383,7 +415,7 @@ function fak_coz(PDO $pdo, array $P, array $eski, bool $bizde): array
     if (count($s) > FATURA_SATIR_MAX) $h['satirlar'] = 'Bir faturada en çok ' . FATURA_SATIR_MAX . ' satır olabilir.';
     $b += ['burut_toplam' => fak_db($top['brut'], 2), 'indirim_toplami' => fak_db($top['isk'], 2), 'ara_toplam' => fak_db($top['brut'] - $top['isk'], 2), 'rusum_toplami' => fak_db($top['rusum'], 2),
         'matrah_toplami' => fak_db($top['matrah'], 2), 'kdv_toplami' => fak_db($top['kdv'], 2), 'kdv_tev_toplami' => fak_db($top['tev'], 2), 'net_toplam' => fak_db($top['net'], 2),
-        'fatura_toplami' => fak_db($top['net'], 2), 'belge_toplami' => fak_db($top['net'], 2)];
+        'fatura_toplami' => fak_db($top['net'], 2), 'belge_toplami' => fak_db(fak_odenecek($top['net'], $top['matrah'] + $top['kdv'], $top['tev']), 2)];
     return ['b' => $b, 's' => $s, 'h' => $h, 'sh' => $sh];
 }
 
@@ -540,6 +572,7 @@ function fak_belge_girdi(PDO $pdo, array $c, array $P, ?array $eskiB): array
     $g = ['tur' => $tur, 'tarih' => (string)$b['tarih'], 'vade_tarihi' => (string)$b['vade'], 'depo' => $al('depo'), 'cari_id' => ctype_digit($al('cari_id')) && $al('cari_id') !== '0' ? $al('cari_id') : '', 'cari_ara' => $al('cari_ara'),
         'para_birimi' => $pb, 'kur' => $pb === 'TRY' || $kur <= 0 ? '' : $b['doviz_kuru'], 'fatura_no' => (string)$b['belge_no'], 'stok_etkisi' => $al('stok_etkisi') === '1' ? '1' : '0', 'teslim_yeri' => (string)$b['teslim_yeri'],
         'plaka' => (string)$b['plaka'], 'sofor_adi' => (string)$b['sofor'], 'aciklama' => (string)$b['aciklama'], 'istek_anahtari' => $al('istek_anahtari'), 'eksiye_izin' => $al('eksiye_izin') === '1' ? '1' : '0'] + $g;
+    foreach (['tevkifat_id', 'istisna_id', 'odeme_sekli'] as $a) if (array_key_exists($a, $P)) $g[$a] = $al($a);   // çekirdeğin tanım seçimleri
     if ($eskiB !== null && $eskiB['tur'] !== $tur) unset($g['seri_id']);
     $g['satir'] = []; $tutar = []; $ek = false;
     $kartlar = [];

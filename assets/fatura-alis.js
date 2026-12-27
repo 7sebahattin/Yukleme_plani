@@ -219,7 +219,7 @@
     function kalemSec(tr) {
         Array.prototype.forEach.call(govde.querySelectorAll('tr[data-al-kalem]'), function (x) { x.setAttribute('aria-selected', x === tr ? 'true' : 'false'); });
         var bos = { 'kar-orani': '', 'tev-kod': '', 'a-kunye': '', 's-kunye': '', kdv: '0,00' };
-        ['kar-orani', 'tev-kod', 'a-kunye', 's-kunye', 'isk1', 'rusum-oran', 'kdv-oran', 'kdv'].forEach(function (k) { var y = govde.querySelector('[data-al-s-' + k + ']'); if (y) y.textContent = tr.getAttribute('data-' + k) || (k in bos ? bos[k] : '0'); });
+        ['kar-orani', 'tev-kod', 'a-kunye', 's-kunye', 'isk1', 'rusum-oran', 'kdv-oran', 'kdv'].forEach(function (k) { var y = govde.querySelector('[data-al-s-' + k + ']'); if (y && !y.firstElementChild) y.textContent = tr.getAttribute('data-' + k) || (k in bos ? bos[k] : '0'); });
     }
     govde.addEventListener('click', function (e) { var tr = e.target.closest ? e.target.closest('tr[data-al-kalem]') : null; if (tr) kalemSec(tr); });
     P.addEventListener('click', function (e) {

@@ -92,6 +92,16 @@ const toplam = p => metin(p, '.ft-dz-t-net.ft-al-t-fatura > dd');
     ok('Ctrl+S kaydeder: pencere kapanır, sayfa yeniden yüklenmeden aynı satır yeni tutarla seçili', await kapandi(p) && await p.$eval(satir(703), e => e.getAttribute('aria-selected') === 'true' && /5\.078,50/.test(e.textContent)), await metin(p, satir(703)));
     await p.keyboard.press('Enter'); await formAcildi(p, 703);
     ok('yeniden açınca iki satır da yerinde', await p.$eval(hucre(2, 'fiyat'), e => e.value) === '2' && await toplam(p) === '5.078,50');
+    // v755: "Seçili satır" kutuları ve künye sekmesi seçili satıra yazar; tevkifat Ödenecek'ten düşer, Fatura Toplamı değişmez.
+    const sec = (k, v) => p.evaluate(([k, v]) => { const e = document.querySelector('#ftDzForm [data-dz-sec="' + k + '"]'); if (!e) return null; if (v !== undefined) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } return e.value; }, v === undefined ? [k] : [k, v]);
+    const deger = (i, k) => p.$eval(hucre(i, k), e => e.value).catch(() => null);
+    await p.focus(hucre(1, 'fiyat')); await sec('a_kunye', 'K123'); await sec('isk1', '9'); const o3 = await deger(1, 'isk1'); await sec('isk1', '5');
+    ok('seçili satır kutusu satırdaki hücreye yazar (künye, iskonto); öbür satıra dokunmaz', await deger(1, 'a_kunye') === 'K123' && o3 === '9' && await deger(1, 'isk1') === '5' && await deger(2, 'a_kunye') === '', JSON.stringify([await deger(1, 'a_kunye'), o3, await deger(2, 'a_kunye')]));
+    await p.focus(hucre(2, 'fiyat')); const o4 = await sec('a_kunye'); await p.focus(hucre(1, 'fiyat'));
+    ok('başka satıra geçince kutu o satırın değerini gösterir', o4 === '' && await sec('a_kunye') === 'K123', o4 + '|' + await sec('a_kunye'));
+    await p.evaluate(s => { const e = document.querySelector(s); e.value = '50'; e.dispatchEvent(new Event('input', { bubbles: true })); }, hucre(1, 'tev_oran'));
+    ok('tevkifat %50: KDV\'nin yarısı (14,25) Ödenecek\'ten düşer, Fatura Toplamı aynı kalır', await toplam(p) === '5.078,50' && await metin(p, '.ft-dz-t-ode > dd') === '5.064,25', await toplam(p) + ' / ' + await metin(p, '.ft-dz-t-ode > dd'));
+    await p.evaluate(s => { const e = document.querySelector(s); e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); }, hucre(1, 'tev_oran')); await sec('a_kunye', '');
     await p.click('#ftDzForm tbody[data-dz-govde] tr:nth-child(2) [data-dz-satirsil]');
     ok('satırdaki çarpı satırı siler, toplam düşer', await toplam(p) === '2.878,50' && (await p.$$('#ftDzForm tbody[data-dz-govde] tr')).length === 2, await toplam(p));
     await p.click('#ftDzForm [data-dz-satirekle]');
