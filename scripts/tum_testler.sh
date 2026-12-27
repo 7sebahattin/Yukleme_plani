@@ -345,6 +345,8 @@ for f in ${TESTLER[@]+"${TESTLER[@]}"}; do
         else
             ATLANAN=$((ATLANAN + 1)); ATLANANLAR+=("$f — $(grep -m1 -E 'ATLANDI|atlandı' "$log")")
         fi
+    else
+        grep -a '^HIZ ' "$log" || true   # hız ölçüsü yazan testin sayıları geçse de günlükte dursun
     fi
 done
 
