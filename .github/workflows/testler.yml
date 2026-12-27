@@ -50,8 +50,6 @@ jobs:
     env:
       JS_PARCA: ${{ matrix.parca }}/6
       PLAYWRIGHT_SURUM: '1.63.0'
-      # Fatura ekranlarının görüntüleri (uydurma veri) → aşağıda iş çıktısı olarak saklanır
-      FATURA_SHOT: ${{ github.workspace }}/../ss
       # Tarayıcı testi "Playwright/Chromium yok — ATLANDI" derse CI'da başarısız say
       TEST_ATLAMA_HATA: '1'
     steps:
@@ -85,14 +83,15 @@ jobs:
         run: node -e "console.log('playwright', require('playwright/package.json').version)"
 
       - name: Tarayıcı testleri
-        run: mkdir -p "$FATURA_SHOT" && bash scripts/tum_testler.sh --yalniz-js -v
+        # FATURA_SHOT: fatura testleri ekran görüntüsü de alır (uydurma veri) → sonraki adım iş çıktısı olarak saklar
+        run: FATURA_SHOT="$RUNNER_TEMP/ss" bash scripts/tum_testler.sh --yalniz-js -v
 
       - name: Ekran görüntülerini sakla
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ekran-goruntuleri-${{ matrix.parca }}
-          path: ${{ env.FATURA_SHOT }}/*.png
+          path: ${{ runner.temp }}/ss/*.png
           if-no-files-found: ignore
           retention-days: 7
 

@@ -43,7 +43,7 @@ const satir = r => '#ftAlListe tr[data-sebo-ref="' + r + '"]';
     const sayfa = async (vp, o) => {
       o = o || {};
       const ctx = await browser.newContext({ viewport: vp, locale: 'tr-TR', serviceWorkers: 'block', deviceScaleFactor: o.dsf || 1, hasTouch: !!o.mobil, isMobile: !!o.mobil });
-      if (o.koyu) await ctx.addInitScript(() => { const u = () => document.documentElement && document.documentElement.setAttribute('data-theme', 'dark'); u(); document.addEventListener('DOMContentLoaded', u); });
+      if (o.koyu) await ctx.addInitScript(() => localStorage.setItem('asya_tema', 'koyu'));   // uygulamanın kendi tema seçimi
       const p = await ctx.newPage();
       p.on('pageerror', e => hatalar.push('[' + vp.width + '] pageerror: ' + e.message));
       p.on('console', m => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) hatalar.push('[' + vp.width + '] console: ' + m.text()); });

@@ -103,7 +103,7 @@ const html = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><base h
     const dosyalar = ['sebo_esleme.php', 'sebo_gonderim.php', 'sebo_izleme.php', 'sebo_palet_fisleri.php', 'sebo_yukleme_fisleri.php', 'ihracat_maliyet.php', 'sebo_alis_faturalari.php', 'config/sebo_alis_ui.php', 'config/fatura_alis_liste.php', 'sebo_kasa_fisleri.php', 'sebo_cari_hareketler.php', 'config/sebo_yukleme_gonderim_ui.php', 'config/sebo_ek_ayna_ui.php'];
     let tablo = 0, eksik = [];
     for (const f of dosyalar) {
-      const k = fs.readFileSync(path.join(ROOT, f), 'utf8');
+      const k = fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\nfunction \w*yazdir\w*\([\s\S]*?\n}\n/g, '\n');   // yazdırma şablonları kâğıt içindir, kart olmaz
       for (const t of k.match(/<table\b[^>]*>/g) || []) { tablo++; if (!/class="data-table [^"]*tablo-kart/.test(t)) eksik.push(f + ': ' + t); }
     }
     ok('SEBO ekranlarındaki ' + tablo + ' tablonun hepsi data-table + tablo-kart', tablo >= 13 && !eksik.length, eksik.join(' · '));
