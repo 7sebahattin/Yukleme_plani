@@ -148,11 +148,16 @@ function kt_oku(PDO $pdo, int $uid, string $anahtar): ?array
 /**
  * v722: kayıtlı tablo tercihini sayfada VAR OLAN sütunlara uygular (assets/palet-fisleri.js siraUygula/gizli ile aynı kural).
  * Kayıtlı sıra önce gelir, sonradan eklenen sütunlar sona varsayılan sırasıyla konur; hepsi gizliyse hiçbiri gizlenmez.
+ * v764: $yanina = true → kayıtta olmayan sütun varsayılan solundaki sütunun hemen sağına girer (assets/records-liste.js siraUygula ile aynı kural).
  * @param list<string> $mevcut @return array{sira:list<string>,gizli:list<string>,genislik:array<string,int>}
  */
-function kt_tablo_duzen(array $mevcut, ?array $tercih): array
+function kt_tablo_duzen(array $mevcut, ?array $tercih, bool $yanina = false): array
 {
     $sira = array_values(array_intersect($tercih['sira'] ?? [], $mevcut));
+    if ($yanina) foreach (array_values($mevcut) as $i => $c) {
+        if (in_array($c, $sira, true)) continue;
+        array_splice($sira, $i === 0 ? 0 : (int)array_search($mevcut[$i - 1], $sira, true) + 1, 0, [$c]);
+    }
     $gizli = array_values(array_intersect($tercih['gizli'] ?? [], $mevcut));
     return [
         'sira'     => array_merge($sira, array_values(array_diff($mevcut, $sira))),
@@ -195,13 +200,16 @@ function kt_satir_sirala(string $html, string $etiket, array $mevcut, array $sir
  * v722: sütun genişliklerini satırlar okunmadan önce ayarlayan betik; </thead> etiketinin hemen ardına basılır.
  * Kayıtlı genişlik aynen, kaydı olmayan sütun varsayılanla ve boş alanı dolduracak ölçekte gelir (JS'teki varsayilanGenislikler/genislikUygula aynası).
  * v756: $ortam verilirse (ör. "(min-width: 768px)") yalnız o ekranda uygulanır; telefonda liste kart kalır.
+ * v764: $sabit verilirse (ör. "_detay") o sütun hep varsayılan genişliğindedir ve boş alan paylaştırılırken ölçeğe girmez.
  */
-function kt_genislik_betigi(string $tabloId, array $duzen, array $varsayilan, string $ortam = ''): string
+function kt_genislik_betigi(string $tabloId, array $duzen, array $varsayilan, string $ortam = '', string $sabit = ''): string
 {
+    $sg = $sabit !== '' ? (int)($varsayilan[$sabit] ?? 0) : 0;
+    if ($sg > 0) $duzen['genislik'][$sabit] = $sg;
     $j = static fn(array $d): string => (string)json_encode((object)$d, JSON_HEX_TAG | JSON_HEX_AMP);
     return "<script>(function(t,g,v,z){if(!t" . ($ortam !== '' ? "||!matchMedia('" . $ortam . "').matches" : '') . ")return;try{var a=Array.from(t.tHead.rows[0].children).filter(function(h){return !z[h.dataset.col];}),s=0,n=0;"
         . "a.forEach(function(h){s+=v[h.dataset.col]||120;});"
-        . "var o=Math.max(1,(t.parentNode.clientWidth-24)/s);"
+        . 'var o=Math.max(1,(t.parentNode.clientWidth-' . (24 + $sg) . ')/' . ($sg > 0 ? "(s-$sg)" : 's') . ');'
         . "a.forEach(function(h){var c=h.dataset.col,w=g[c]||Math.round((v[c]||120)*o);h.style.width=h.style.minWidth=h.style.maxWidth=w+'px';n+=w;});"
         . "t.style.width=n+'px';}catch(e){}})(document.getElementById('" . preg_replace('/[^A-Za-z0-9_-]/', '', $tabloId) . "'),"
         . $j($duzen['genislik']) . ',' . $j($varsayilan) . ',' . $j(array_fill_keys($duzen['gizli'], 1)) . ');</script>';

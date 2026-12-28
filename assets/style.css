@@ -1924,6 +1924,8 @@ dialog.pm-dialog:not([open]) { display: none; }
     from { transform: scale(.95); opacity: 0; }
     to   { transform: scale(1);   opacity: 1; }
 }
+/* v764: plandaki palet penceresi Palet Fişleri penceresi gibi olduğu yerde açılır (kayma/büyüme hareketi yok) */
+.pm-overlay:has(> .pm-palet), .pm-overlay > .pm-palet { animation: none; }
 
 .pm-header {
     padding: 16px 20px;
