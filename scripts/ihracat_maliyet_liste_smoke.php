@@ -130,6 +130,30 @@ ok('eski belge + fatura + cari + takip + doviz + maliyetsiz + silinen çalışı
 $rChip = $sayfa(['get' => ['doviz' => 'EUR', 'ara' => 'BETA']]);
 ok('etkin süzgeç etiketleri tek tek kaldırılabilir', str_contains($rChip['govde'], 'Döviz: EUR') && str_contains($rChip['govde'], 'Ara: BETA') && str_contains($rChip['govde'], 'im-aktif-suzgecler'));
 
+echo "\n=== 2b. Üst çubuk palet fişindeki gibi (Ara, Bitiş ve başlık yok) ===\n";
+$cubuk = static function (string $g): string { return preg_match('/<form method="get"[^>]*id="imFiltre">(.*?)<\/form>/s', $g, $m) ? $m[1] : ''; };
+$cb = [];
+foreach (['faturalar', 'yuklemeler', 'taslaklar'] as $s2) $cb[$s2] = $cubuk($sayfa(['get' => ['sekme' => $s2]])['govde']);
+ok('üç sekmede de Ara kutusu, Bitiş ve başlık yok; araçlar duruyor', !array_filter($cb, static fn(string $c): bool => $c === '' || str_contains($c, 'type="search"')
+    || str_contains($c, 'Bitiş') || str_contains($c, '<h1') || !str_contains($c, 'data-im="yazdir"')));
+ok('Faturalar: "Başlangıç Tarihi" + "Silinenleri Göster"; Yüklemeler: yalnız "Başlangıç Tarihi"; Taslaklar: tarih yok',
+    str_contains($cb['faturalar'], 'Başlangıç Tarihi <input type="date" name="bas"') && str_contains($cb['faturalar'], 'Silinenleri Göster')
+    && str_contains($cb['yuklemeler'], 'Başlangıç Tarihi <input type="date" name="bas"') && !str_contains($cb['yuklemeler'], 'Silinenleri')
+    && !str_contains($cb['taslaklar'], 'type="date"'));
+$suz2 = sebo_fatura_suzgec([]);
+ok('Faturalar bitiş tarihi olmadan son 30 günü açar', $suz2['bit'] === '' && $suz2['bas'] === date('Y-m-d', strtotime('-29 days')), json_encode($suz2));
+foreach (['faturalar', 'yuklemeler'] as $s2) {
+    $g2 = $sayfa(['get' => ['sekme' => $s2, 'bas' => $eski, 'bit' => $dun, 'ara' => 'BETA']])['govde'];
+    ok("$s2: eski bağlantıdaki bit / ara etikette görünür, tarih değişince düşmez", str_contains($g2, 'Bitiş: ' . date('d.m.Y', strtotime($dun))) && str_contains($g2, 'Ara: BETA')
+        && str_contains($cubuk($g2), '<input type="hidden" name="bit" value="' . $dun . '">') && str_contains($cubuk($g2), '<input type="hidden" name="ara" value="BETA">'));
+}
+$gP = $sayfa(['get' => ['bas' => $eski]])['govde'];
+ok('Plaka / Dorse ve Parti No sütunu bağlı yüklemeden gelir', str_contains($gP, 'data-col="plaka" data-value="34 ABC 901"') && str_contains($gP, 'data-col="parti_no" data-value="PRT-ALPHA-1"'));
+$gB = $sayfa(['get' => ['bas' => $eski, 'k' => ['plaka' => 'icinde:06 XYZ']]])['govde'];
+ok('Bul plakada arar', str_contains($gB, '?ref=1002"') && !str_contains($gB, '?ref=1001"'), (string)preg_match_all('/\?ref=\d+/', $gB));
+$csvP = $sayfa(['get' => ['bas' => $eski, 'export' => 'csv']])['govde'];
+ok('Excel dosyasında plaka ve parti var', str_contains($csvP, 'Plaka / Dorse') && str_contains($csvP, '06 XYZ 902') && str_contains($csvP, 'PRT-BETA-2'));
+
 echo "\n=== 3. Yüklemeler ve Taslaklar sekmeleri ===\n";
 $db->prepare("INSERT INTO sebo_sync_state (kapsam, son_ref, son_damga, ozet, guncelleme) VALUES ('maliyet', 1, ?, '{}', ?)")->execute([$simdi, $simdi]);
 ok('yüklemeler ara: belge_no / cari / parti / plaka + bit tarih süzgeci',

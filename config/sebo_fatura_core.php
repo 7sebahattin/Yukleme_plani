@@ -357,7 +357,7 @@ function sebo_fatura_suzgec(array $get): array
     $tarih = static fn($v): string => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : '';
     $bas = $tarih($get['bas'] ?? null);
     $bit = $tarih($get['bit'] ?? null);
-    if ($bas === '' && $bit === '') { $bit = date('Y-m-d'); $bas = date('Y-m-d', strtotime('-29 days')); }
+    if ($bas === '' && $bit === '') $bas = date('Y-m-d', strtotime('-29 days'));   // bitiş sınırı yok (Palet Fişleri gibi)
     $metin = static fn($v, int $uz): string => is_string($v) ? mb_substr(trim($v), 0, $uz) : '';
     return [
         'bas' => $bas, 'bit' => $bit,
@@ -370,6 +370,36 @@ function sebo_fatura_suzgec(array $get): array
         'doviz' => preg_match('/^[A-Z]{1,10}$/', $metin($get['doviz'] ?? null, 10)) ? $metin($get['doviz'] ?? null, 10) : '',
         'maliyetsiz' => !empty($get['maliyetsiz']) && sebo_fatura_maliyet_can(),   // maliyet bilgisidir: içerik anahtarı olmadan yok sayılır
     ];
+}
+
+/**
+ * Fatura satırlarına bağlı araç yüklemelerinin plakası ve parti numarası (yk_plaka, yk_parti; birden çoksa " + " ile).
+ * @param list<array<string,mixed>> $satirlar @return list<array<string,mixed>>
+ */
+function sebo_fatura_yukleme_bilgi(PDO $pdo, array $satirlar): array
+{
+    $plaka = $parti = [];
+    if ($satirlar && function_exists('sebo_yukleme_hazir') && sebo_yukleme_hazir($pdo)) {
+        foreach (array_chunk(array_map(static fn(array $r): int => (int)$r['sebo_ref'], $satirlar), 500) as $refler) {
+            $st = $pdo->query('SELECT DISTINCT d.belge_ref, y.sebo_ref, y.plaka, y.dorse, y.parti_no FROM sebo_ihracat_fatura_detaylari d
+                JOIN sebo_yukleme_fisleri y ON y.sebo_ref = d.yukleme_ref
+                WHERE d.yukleme_ref > 0 AND d.belge_ref IN (' . implode(',', $refler) . ') ORDER BY d.belge_ref, y.sebo_ref');
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $y) {
+                $b = (int)$y['belge_ref'];
+                $pl = implode(' / ', array_filter([trim((string)$y['plaka']), trim((string)$y['dorse'])], static fn(string $v): bool => $v !== ''));
+                $pt = trim((string)$y['parti_no']);
+                if ($pl !== '') $plaka[$b][$pl] = $pl;
+                if ($pt !== '') $parti[$b][$pt] = $pt;
+            }
+        }
+    }
+    foreach ($satirlar as &$r) {
+        $b = (int)$r['sebo_ref'];
+        $r['yk_plaka'] = implode(' + ', $plaka[$b] ?? []);
+        $r['yk_parti'] = implode(' + ', $parti[$b] ?? []);
+    }
+    unset($r);
+    return $satirlar;
 }
 
 /** K1 varsayılanı: maliyeti girilmemiş fatura K/Z hesabına girmez (true). Tek yerden değiştirilebilir. */

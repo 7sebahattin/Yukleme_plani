@@ -498,7 +498,7 @@
                 filtreZaman = window.setTimeout(gonder, 700);
             });
         });
-        // Ekrandaki sütun aramaları tarih / Ara değişince de sürer
+        // Ekrandaki sütun aramaları tarih değişince de sürer
         filtreForm.addEventListener('submit', () => {
             filtreForm.querySelectorAll('input[name^="k["]').forEach(i => i.remove());
             filtreler.forEach((f, col) => {
