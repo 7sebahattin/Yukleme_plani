@@ -239,6 +239,24 @@ ob_start(); ?><?= $total > $rec_satir_say ? ' / ' . $total : '' ?><?php if ($tot
 $rec_govde_alt = (string)ob_get_clean();
 $rec_govde_canli = pf_canli_yanit($rec_govde, $rec_govde_alt);
 
+// v761: sayfa kullanıcının KAYITLI sütun düzeniyle gelir (sıra, genişlik, gizli); önce varsayılan görünüp sonra kaymaz (palet_fisleri.php v722 ile aynı).
+// Canlı yanıt ve izi yukarıda varsayılan sırayla üretildi, değişmez (istemci hücreleri data-col ile eşler).
+ob_start(); ?><tr id="recHead">
+                <th class="rec-exp-th" data-col="_detay" title="Alt palet listesini aç/kapat" aria-label="Alt palet listesi">▾</th>
+                <?php foreach ($REC_KOLONLAR as [$ck, $cl, $num]): ?><th data-col="<?= $ck ?>"<?= $num ? ' data-tip="sayi"' : '' ?>><?= h($cl) ?></th><?php endforeach; ?>
+            </tr><?php
+$rec_baslik = (string)ob_get_clean();
+$rec_varsayilan_gen = ['_detay' => 34, 'belge_no' => 80, 'sebo_ref' => 70, 'tarih' => 90, 'parti_no' => 120, 'firma' => 200, 'nakliyeci' => 160, 'plaka' => 95, 'dorse' => 95, 'sofor' => 130, 'sofor_tel' => 115, 'urun' => 160,
+    'palet' => 60, 'adet' => 70, 'brut' => 85, 'dara' => 75, 'net' => 85, 'depo' => 120, 'ftr_ref' => 70, 'bek_ref' => 70, 'doviz' => 100, 'aciklama' => 150, 'aciklama2' => 150, 'notlar' => 180, 'islem' => 90, 'islem_zaman' => 130,
+    'kullanici' => 120, 'sube' => 120, 'sebo' => 160];
+$rec_tercih_sunucu = kt_hazir(db());
+$rec_tercih = $rec_tercih_sunucu ? kt_oku(db(), (int)($auth_user['id'] ?? 0), 'records.tablo.v3') : null;
+$rec_sutunlar = array_column($REC_KOLONLAR, 0);
+$rec_duzen = kt_tablo_duzen($rec_sutunlar, $rec_tercih, true);
+$rec_baslik_sirali = kt_satir_sirala($rec_baslik, 'th', ['_detay', ...$rec_sutunlar], ['_detay', ...$rec_duzen['sira']]);
+$rec_govde_sirali = kt_satir_sirala($rec_govde, 'td', ['_detay', ...$rec_sutunlar], ['_detay', ...$rec_duzen['sira']]);
+if ($rec_baslik_sirali !== null && $rec_govde_sirali !== null) { $rec_baslik = $rec_baslik_sirali; $rec_govde = $rec_govde_sirali; }   // uymazsa sırayı eskisi gibi JS uygular
+
 render_header('Yükleme Planları');
 render_flash();
 foreach (sebo_yn_hatalar(db(), (int)($auth_user['id'] ?? 0)) as $_m) echo '<div class="flash flash-error">' . h($_m) . '</div>';   // v708
@@ -273,12 +291,12 @@ foreach (sebo_yn_hatalar(db(), (int)($auth_user['id'] ?? 0)) as $_m) echo '<div 
     </div>
 
     <div class="pf-foot"><span>T.Kayıt: <strong id="recCount"><?= $rec_satir_say ?></strong><span id="recAlt"><?= $rec_govde_alt ?></span></span><span class="pf-filtreler" id="recFiltreler" hidden></span><span class="pf-status" id="recStatus" role="status" aria-live="polite"></span></div>
+    <?php if ($rec_duzen['gizli']): ?><style id="recGizliStil"><?= implode('', array_map(static fn(string $c): string => '#recTable [data-col="' . $c . '"]{display:none}', $rec_duzen['gizli'])) ?></style><?php endif; ?>
+
     <div class="pf-table-wrap" id="recWrap" tabindex="0" aria-label="Yükleme planları tablosu">
         <table class="pf-table rec-table" id="recTable">
-            <thead><tr id="recHead">
-                <th class="rec-exp-th" data-col="_detay" title="Alt palet listesini aç/kapat" aria-label="Alt palet listesi">▾</th>
-                <?php foreach ($REC_KOLONLAR as [$ck, $cl, $num]): ?><th data-col="<?= $ck ?>"<?= $num ? ' data-tip="sayi"' : '' ?>><?= h($cl) ?></th><?php endforeach; ?>
-            </tr></thead>
+            <thead><?= $rec_baslik ?></thead><?= $rec_tercih_sunucu ? kt_genislik_betigi('recTable', $rec_duzen, $rec_varsayilan_gen, '', '_detay') : '' ?>
+
             <tbody id="recBody">
             <?= $rec_govde ?>
             </tbody>
@@ -307,8 +325,9 @@ foreach (sebo_yn_hatalar(db(), (int)($auth_user['id'] ?? 0)) as $_m) echo '<div 
 </dialog>
 
 <script>window.RECORDS_LISTE = <?= json_encode([
-    'tercihSunucu' => kt_hazir(db()),
-    'tercih'       => kt_oku(db(), (int)($auth_user['id'] ?? 0), 'records.tablo.v3'),
+    'tercihSunucu' => $rec_tercih_sunucu,
+    'tercih'       => $rec_tercih,
+    'varsayilanGen' => $rec_varsayilan_gen,
     'anahtar'      => 'records.tablo.v3',
     'canCreate'    => $can_create,
     'baslangic'    => $f_baslangic,
