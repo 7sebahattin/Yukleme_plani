@@ -15,7 +15,7 @@ const ok = (ad, kosul, ek) => { kosul ? gecti++ : kaldi++; console.log((kosul ? 
 
 (async () => {
   execFileSync('php', [path.join(__dirname, 'yukleme_dugme_v686_smoke.php')], { env, stdio: 'ignore' });
-  execFileSync('php', [path.join(__dirname, 'tasarim_render.php'), dizin, 'record_view.php', '{"sebo":"904"}', 'record_edit.php', '{"id":"3"}'], { env, stdio: 'ignore' });
+  execFileSync('php', [path.join(__dirname, 'tasarim_render.php'), dizin, 'record_view.php', '{"sebo":"904"}', 'record_view.php', '{"sebo":"905"}', 'record_edit.php', '{"id":"3"}'], { env, stdio: 'ignore' });
   const html = f => fs.readFileSync(path.join(dizin, f), 'utf8').replace(/<base href="[^"]*">/, '<base href="http://test.yerel/">');
   const b = await chromium.launch();
   const ac = async (dosya, w, h, koyu) => {
@@ -122,6 +122,23 @@ const ok = (ad, kosul, ek) => { kosul ? gecti++ : kaldi++; console.log((kosul ? 
   }
   ok('tartım kutularında 1.234,5 her genişlikte sığar', kesik.length === 0, kesik);
   await g.close();
+
+  // v759: tıklanamayan fişlerin nedenini yazan kutu (FATURA_SHOT=<klasör> → ekran görüntüleri)
+  for (const [w, h, koyu] of [[390, 844, false], [390, 844, true], [768, 1000, false], [1280, 900, false]]) {
+    const ad = `neden kutusu ${w}px${koyu ? ' koyu' : ''}: `;
+    const n = await ac('record_view_sebo_905.html', w, h, koyu);
+    const k = n.locator('.ysg-tiklanmayan');
+    const y = await yer(n, '.ysg-tiklanmayan');
+    ok(ad + 'görünür, dört fişin nedeni yazar, ekrandan taşmaz', await k.isVisible() && await k.locator('li').count() === 4 && y.x >= 0 && y.s <= w && await k.evaluate(e => e.scrollWidth <= e.clientWidth)
+      && await n.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), y);
+    if (koyu) ok(ad + 'zemin koyu, yazı açık', await k.evaluate(e => { const t = c => c.match(/[\d.]+/g).slice(0, 3).reduce((a, x) => a + +x, 0); const c = getComputedStyle(e); return t(c.backgroundColor) < 300 && t(c.color) > 450; }), await k.evaluate(e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]));
+    if (process.env.FATURA_SHOT) {
+      fs.mkdirSync(process.env.FATURA_SHOT, { recursive: true });
+      await k.evaluate(e => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 160));
+      await n.screenshot({ path: path.join(process.env.FATURA_SHOT, `v759_neden_kutusu_${w}${koyu ? '_koyu' : ''}.png`) });
+    }
+    await n.close();
+  }
 
   // Kayıt Düzenle: aynı pencere kart listesiyle çalışır
   const p = await ac('record_edit_id_3.html', 1440, 900, false);
