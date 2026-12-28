@@ -336,6 +336,25 @@ $g = $_uc(['id' => (string)$_h5, 'pallets' => [$_gonder($_al($_p5(112)), ['brut_
 ok('yeni eşlenen palet pencereden kaydedilir', (json_decode((string)$g['govde'], true)['ok'] ?? false) === true && abs((float)$_al($_p5(112))['brut_kg'] - 945) < 0.001, $g['kod'] . ' ' . $g['hata'] . mb_substr((string)$g['govde'], 0, 300));
 ok('kutusuz yükleme: bütün fişler tıklanıyorsa neden kutusu çıkmaz', !str_contains($_rv($_yd), 'ysg-tiklanmayan'));
 
+// Köprü okuması sürerken plan açılır: çift kayıt olmaz, sonradan gelen okuma aynı kaydı kullanır
+$_ac6 = static fn(bool $y = false): string => (string)cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['sebo' => '906'], 'admin' => $y, 'perms' => $_yd])['govde'];
+$_fk = static fn(): int => $say('loading_records', "parti_no IN ('P-121', 'P-122')");
+$_bg = static fn(int $ref): int => (int)$tek('SELECT loading_record_id FROM sebo_palet_bag WHERE sebo_ref = ?', [$ref]);
+sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(906, [$satir(9601, 1, 121), $satir(9602, 2, 122)])]]);
+$gv = $_ac6(true);   // depo kapsamlı kullanıcı, deposu belli olmayan (hiç fişi gelmemiş) yüklemeyi zaten göremez
+ok('okuma sürüyor, yükleme geldi fişler gelmedi: kayıt açılmaz, neden yazar', $_fk() === 0 && !str_contains($gv, 'data-palet-sec="') && str_contains($gv, 'henüz gelmedi'));
+sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '0', 1);
+sebo_kopru_palet($db, ['satirlar' => [$fis(121)]]);
+sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '1', 1);
+$gv = $_ac6(); $_b121 = $_bg(121);
+ok('fişlerin yarısı geldi: gelen tıklanır, gelmeyen bekler', $_b121 > 0 && $_fk() === 1 && substr_count($gv, 'data-palet-sec="') === 2 && str_contains($gv, 'henüz gelmedi'));
+sebo_kopru_palet($db, ['satirlar' => [$fis(121), $fis(122)]]);
+$gv = $_ac6(); $_ac6();
+ok('okuma bitti: ikisi de tıklanır, her fişin tek kaydı var, ilk kayıt aynı', $_fk() === 2 && $_bg(121) === $_b121 && $say('sebo_palet_bag', 'sebo_ref IN (121, 122)') === 2
+    && $say('loading_pallets', 'loading_record_id IN (?, ?)', [$_b121, $_bg(122)]) === 2 && substr_count($gv, 'data-palet-sec="') === 4 && !str_contains($gv, 'ysg-tiklanmayan'));
+sebo_kopru_palet($db, ['satirlar' => [$fis(121, $_dt(121, ['adet' => '64', 'darali' => '960.0000', 'safi' => '827.0000']))]]);
+ok('açılıştan sonra SEBO\'da değişen fiş aynı kaydı günceller', $_fk() === 2 && $_bg(121) === $_b121 && abs((float)$tek('SELECT brut_kg FROM loading_pallets WHERE loading_record_id = ?', [$_b121]) - 960) < 0.001);
+
 echo "\n=== 7b. Yetki · kilit · silinmiş yükleme ===\n";
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$h, 'print' => '1'], 'admin' => false, 'perms' => ['records.read', 'records.loading.read']]);
 ok('SEBO görme yetkisi olmayan başlığı ?id&print ile de açamaz', ($g['kod'] === 403 || str_contains((string)$g['hata'], 'forbidden')) && !str_contains((string)$g['govde'], 'asya-pallets'), $g['kod'] . ' ' . (string)$g['hata']);
