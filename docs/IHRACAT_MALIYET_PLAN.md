@@ -48,7 +48,7 @@ Numaralar: "Bölüm 2.4" genel kuralları, "A2.4" 2. aşamanın dördüncü madd
 ### 2.3 Veri ve SEBO
 - Mevcut hiçbir kayıt silinmez, toplu düzeltilmez, yeniden yazılmaz. Geçmişe dönük düzeltme betiği yok.
 - SEBO'dan okunan tablolara (`sebo_ihracat_*`, `sebo_yukleme_*`, `sebo_palet_*`, `sebo_kartlar`, `sebo_maliyet_*`) yazılmaz ve yapıları değişmez.
-- SEBO'ya gönderme **kapalı ve olduğu gibi kalır**. `config/sebo_fatura_yaz.php` değiştirilmez; yalnız `sfy_kdv_orani()` okuma amacıyla çağrılabilir. Sayfadaki "SEBO'ya gönder" ve "SEBO'da iptal et" düğmeleri, metinleri ve koşulları aynı kalır.
+- *(v762 ile değişti, bkz. 9.6: ayrı gönder düğmesi yok, Kaydet yazar.)* SEBO'ya gönderme **kapalı ve olduğu gibi kalır**. `config/sebo_fatura_yaz.php` değiştirilmez; yalnız `sfy_kdv_orani()` okuma amacıyla çağrılabilir. Sayfadaki "SEBO'ya gönder" ve "SEBO'da iptal et" düğmeleri, metinleri ve koşulları aynı kalır.
 - Köprü programına ve köprü sürümüne dokunulmaz.
 - Yeni tablo, yeni kolon, `migrate.php` kartı yok. İhtiyaç çıkarsa kod yazmadan durup sorun.
 
@@ -547,5 +547,16 @@ SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı k
 - **Hesap:** satırlar yükleme yükleme sıralanır; A ve D kalemleri hepsinin toplamından, B ve C kalemleri aynı ambalaj / palet tanımını kullanan bütün satırların safisine bölünerek dağılır (`sfh_satir_kg()` ile `ortakSafi()` aynı sonucu verir). Araç başına ortak maliyet bir kez gelir, miktarı elle değiştirilir. Fatura paleti yüklemelerin paletlerinin toplamıdır. SEBO kopyasında çok yüklemeli örnek ayrıca incelenmedi; bu iki kural çıkarımdır.
 - Yüklemelerden biri SEBO'da değişirse ya da silinirse taslak "değişti" görünür ve hangisi olduğu yazar.
 - **Düzeltme:** birden çok yüklemeye bağlı kesilmiş faturada da düzeltme taslağı açılır; orada yükleme eklenip çıkarılmaz.
-- **SEBO'ya gönderim** çok yüklemeli taslakta kapalıdır (`sebo_fatura_yaz.php` reddeder); gönderim işi zaten bekliyor.
+- **SEBO'ya yazma** çok yüklemeli taslakta yoktur (`sebo_fatura_yaz.php` reddeder); kayıt bizde durur, nedeni taslakta yazar.
 - Test: `ihracat_maliyet_coklu_yukleme_smoke.php`, `ihracat_maliyet_yukleme_sec_smoke.js`, `sebo_mysql_sorgu_smoke.php` (v747 bölümü).
+
+### 9.6 Palet Fişleri gibi kullanım (v762)
+
+Kullanıcı isteği, 28.12.2026. Bu bölüm önceki bölümlerdeki "satırın tamamı tıklanır", "Süzgeç" ve "SEBO'ya gönder düğmesi" yazılarının yerine geçer.
+
+- **Liste:** tek tık hücreyi seçer; çift tık, Enter, F4 ya da "Aç" kaydı açar (telefonda dokunmak açar). Boşluk seçili sütunda Bul'u açar. Bul sunucuda, süzgecin bütün sayfalarında arar (`?k[sütun]=mod:metin`; `im_bul_kimlikler()`); toplamlar, sayfalama, yazdırma ve Excel aramaya uyar. Süzgeç paneli yoktur; "Silinenleri Göster" tarihin yanındadır. Eski süzgeç adresleri çalışır, etiketinden kaldırılır.
+- **Pencere:** `.mk-win` (Palet Fişi penceresiyle aynı çerçeve). Başlığından taşınır, kenarından boyutlanır, küçülür, büyür; liste arkada kullanılır. Yer ve boy oturumda hatırlanır (`im.pencere`). 900 pikselden dar ekranda kayıt kendi sayfasında açılır.
+- **Kaydet SEBO'ya da yazar:** ayrı gönder düğmesi ve `sebo_gonder` işlemi yoktur. `kaydet` → `sfy_kaydedince()`: anahtarlar (`sfy_acik`) ve izinler uygunsa kayıt aynı istekte kuyruğa girer. Anahtarların varsayılanı ve yeri değişmedi.
+- **Yazılamıyorsa** kayıt bizde durur, nedeni taslağın üstünde görünür (`sfy_engel()`): birden çok yükleme, eksik satış fiyatı, boş kur / cari / şube, SEBO'da değişmiş fatura, kullanıcının SEBO karşılığı yok.
+- **SEBO'ya gitmeyen alanlar** (Fatura No, GÇB No, Takip No, Gönderici, Avans, teslim bilgileri, Gönderim şekli, Masraf, Notlar; düzeltmede KDV % de): yeni faturada dolu olanlar kaydederken adıyla söylenir. Düzeltmede bunlardan biri değiştiyse fatura SEBO'ya yazılmaz; yazılsaydı taslak kalkar ve değişiklik kaybolurdu.
+- Test: `sebo_fatura_hazirla_smoke.php` (3b), `ihracat_maliyet_liste_smoke.php` (5b), `ihracat_maliyet_liste_smoke.js`, `ihracat_maliyet_pencere_smoke.js`.

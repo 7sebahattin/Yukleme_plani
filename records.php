@@ -239,7 +239,7 @@ ob_start(); ?><?= $total > $rec_satir_say ? ' / ' . $total : '' ?><?php if ($tot
 $rec_govde_alt = (string)ob_get_clean();
 $rec_govde_canli = pf_canli_yanit($rec_govde, $rec_govde_alt);
 
-// v761: sayfa kullanıcının KAYITLI sütun düzeniyle gelir (sıra, genişlik, gizli); önce varsayılan görünüp sonra kaymaz (palet_fisleri.php v722 ile aynı).
+// v763: sayfa kullanıcının KAYITLI sütun düzeniyle gelir (sıra, genişlik, gizli); önce varsayılan görünüp sonra kaymaz (palet_fisleri.php v722 ile aynı).
 // Canlı yanıt ve izi yukarıda varsayılan sırayla üretildi, değişmez (istemci hücreleri data-col ile eşler).
 ob_start(); ?><tr id="recHead">
                 <th class="rec-exp-th" data-col="_detay" title="Alt palet listesini aç/kapat" aria-label="Alt palet listesi">▾</th>

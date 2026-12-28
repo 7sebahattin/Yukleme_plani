@@ -2,7 +2,7 @@
 .pf-page,.pf-dialog{--pf-kg-bg:#dcecfb;--pf-kg-border:#8dbbe6;--pf-surface:#fff;--pf-text:#162c44;--pf-muted:#63758a;--pf-bg:#eef3f8;--pf-gutter:#e4eaf1;--pf-link:#075b9e;--pf-title:#0b4f8f;--pf-ok:#0b6b2e;--pf-err:#b42318;--pf-warn:#9a5b00;--pf-hover-bg:#d5ecff;--pf-hover-text:#06365f;--pf-bul-input:#dff3f0;--pf-bul-border:#7ab8b0}
 html[data-theme="dark"] .pf-page,html[data-theme="dark"] .pf-dialog{--pf-kg-bg:#14304d;--pf-kg-border:#2f6aa3;--pf-surface:var(--card,#161d27);--pf-text:#e7ecf4;--pf-muted:#a9b6c9;--pf-bg:#0f141b;--pf-gutter:#1a2331;--pf-link:#7cc0ff;--pf-title:#8cc8ff;--pf-ok:#4fd68a;--pf-err:#ff8a82;--pf-warn:#f0b84f;--pf-hover-bg:#1d3a5c;--pf-hover-text:#e7f3ff;--pf-bul-input:#12303a;--pf-bul-border:#2c6a66}
 .pf-page,.pf-page input,.pf-page button,.pf-page select,.pf-dialog,.pf-dialog input,.pf-dialog button,.pf-dialog select{font-family:inherit}
-/* v761: .pf-kap sınıfını pf_sayfa_ilk_boy koyar; :has() sayfa akarken bir kare geç eşleşiyor, kenar boşluğu sonradan daralıp sayfa kayıyordu */
+/* v763: .pf-kap sınıfını pf_sayfa_ilk_boy koyar; :has() sayfa akarken bir kare geç eşleşiyor, kenar boşluğu sonradan daralıp sayfa kayıyordu */
 main.container.pf-kap,main.container:has(> .pf-page){max-width:none;margin:0;padding:12px 14px 8px;overflow:hidden}
 .pf-page{--pf-border:var(--border,#c9d6e4);--pf-head:#0e477c;--pf-blue:#0877d1;display:flex;flex-direction:column;gap:12px;width:100%;max-width:none;height:calc(100dvh - 132px);min-height:360px;margin:0;padding:0 0 8px;overflow:hidden}
 .pf-top{position:sticky;top:0;z-index:4;flex:none;background:var(--bg,#f4f7fb)}

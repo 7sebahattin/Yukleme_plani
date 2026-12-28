@@ -1,5 +1,5 @@
 // =========================================================
-// scripts/yukleme_planlari_sutun_ilk_smoke.js — v761: Yükleme Planları listesi KAYITLI sütun düzeniyle, açılan plan ve palet penceresi KAYMADAN açılır
+// scripts/yukleme_planlari_sutun_ilk_smoke.js — v763: Yükleme Planları listesi KAYITLI sütun düzeniyle, açılan plan ve palet penceresi KAYMADAN açılır
 //   node scripts/yukleme_planlari_sutun_ilk_smoke.js   → çıkış 0 = geçti (Playwright yoksa ATLANIR; gerçek PHP + gerçek JS)
 // 1) Liste (records.php): sayfa betikleri bekletilir, kullanıcının gördüğü İLK tablo ölçülür; betikler çalışınca yeniden ölçülür: sıra, yer, genişlik, gizliler AYNI olmalı.
 //    "Eski hâl" (v760: varsayılan düzen basılır, JS sonradan dizer) aynı ölçümle kaymalı; ölçüm kaymayı gerçekten yakalıyor mu diye bakılır.

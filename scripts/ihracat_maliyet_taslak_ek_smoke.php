@@ -248,16 +248,14 @@ $yukSonra = sfy_yuk($db, $tidYuk, 'ADMIN');
 ok('sfy_yuk gönderme yükü 8 ek alan doluyken de önceki ile BİREBİR aynı',
     json_encode($yukOnce, JSON_UNESCAPED_UNICODE) === json_encode($yukSonra, JSON_UNESCAPED_UNICODE));
 
-// Gönderme onay metni (ihracat_fatura_oto açıkken)
+// Kaydetme SEBO'ya da yazarken (ihracat_fatura_oto açık) dolu olup gitmeyen alanlar adıyla söylenir
 $db->exec("UPDATE sebo_gonderim_ayar SET deger = '1' WHERE anahtar = 'ihracat_fatura_oto'");
 $db->exec("INSERT OR IGNORE INTO sebo_gonderim_ayar (anahtar, deger) VALUES ('ihracat_fatura_oto', '1'), ('duzeltme_acik', '1'), ('hedef_db', 'C:/TEST.FDB')");
 $db->exec("UPDATE sebo_gonderim_ayar SET deger = 'C:/TEST.FDB' WHERE anahtar = 'hedef_db'");
 sebo_oto_cekirdekleri_yukle();
 if (function_exists('sebo_duzeltme_tablolar')) sebo_duzeltme_tablolar();
-$rGonderSayfa = $sayfa(['get' => ['taslak' => (string)$tidYuk]]);
-ok('gönderme onay metni ek alanların şimdilik SEBO\'ya gitmediğini yazar',
-    str_contains($rGonderSayfa['govde'], 'Fatura No, GÇB No, Takip No, Gönderici, Avans, teslim bilgileri, Gönderim şekli, Masraf ve Notlar şimdilik SEBO&#039;ya gitmez.')
-    || str_contains($rGonderSayfa['govde'], "Fatura No, GÇB No, Takip No, Gönderici, Avans, teslim bilgileri, Gönderim şekli, Masraf ve Notlar şimdilik SEBO'ya gitmez."));
+$gitmez = sfy_gitmeyenler($db, sfh_taslak_getir($db, $tidYuk)['taslak']);
+ok('SEBO\'ya gitmeyen dolu alanlar adıyla sayılır', $gitmez === ['Fatura No (Logo)', 'GÇB No', 'Takip No', 'Gönderici', 'Avans', 'Teslim kodu', 'Teslim yeri', 'Çıkış yeri'], json_encode($gitmez, JSON_UNESCAPED_UNICODE));
 
 sfh_taslak_sil($db, $tidYuk, 1);
 $ekKalan = (int)$db->query("SELECT COUNT(*) FROM sebo_fatura_taslak_ek WHERE taslak_id = $tidYuk")->fetchColumn();
