@@ -1,6 +1,7 @@
 // =========================================================
 // assets/ihracat-maliyet-liste.js — İhracat ve Maliyet liste istemcisi (Aşama 2: Palet Fişleri düzeni)
-//   Tek tık satırı açar (K6) · Ok tuşları + Enter seçili satırı açar · Boşluk / Bul (sütun seçimli)
+//   Tek tık hücreyi seçer, çift tık / Enter / F4 açar (telefonda dokunuş açar) · Boşluk: seçili SÜTUNDA Bul
+//   Bul kuralı palet-fisleri.js ve config/palet_fisleri_core.php pf_bul_* ile AYNIDIR; liste çok sayfaysa sunucu süzer (?k[sütun]=)
 //   F2 Yükleme seç penceresini açar · Sütun taşıma / genişlik / gizleme (ihracat_maliyet_tercih.php + localStorage)
 //   Yazdır (görünür satırlar + toplamlar) · Canlı yenileme (canli-liste.js ile 5 sn, kartlar dahil)
 // =========================================================
@@ -15,20 +16,16 @@
     const emptyEl = document.getElementById('imEmpty');
     const countEl = document.getElementById('imCount');
     const altEl = document.getElementById('imAlt');
-    const bulSayEl = document.getElementById('imBulSay');
     const statusEl = document.getElementById('imStatus');
     const filtreForm = document.getElementById('imFiltre');
     const filtrelerEl = document.getElementById('imFiltreler');
     const kzNotEl = document.getElementById('imKzNot');
     const bulDialog = document.getElementById('imBulDialog');
     const bulForm = document.getElementById('imBulForm');
-    const bulKolon = document.getElementById('imBulKolon');
     const bulMod = document.getElementById('imBulMod');
     const bulMetin = document.getElementById('imBulMetin');
     const sutunDialog = document.getElementById('imSutunDialog');
     const sutunListe = document.getElementById('imSutunListe');
-    const suzgecBtn = document.getElementById('imSuzgecBtn');
-    const suzgecPanel = document.getElementById('imSuzgecPanel');
     const dovizBtn = document.getElementById('imDovizBtn');
     const dovizPanel = document.getElementById('imDovizPanel');
     const dovizBody = document.getElementById('imDovizBody');
@@ -51,14 +48,12 @@
 
     let sunucuOzet = CFG.ozet || {};
     let seciliHucre = null;
-    let aktifFiltreler = [];
     let durumZaman = null;
     let sunucuZaman = null;
     let faturaAciliyor = false;
     window.addEventListener('pageshow', () => { faturaAciliyor = false; });
 
     // ── Yardımcılar ──────────────────────────────────────────────────────
-    const trNorm = s => String(s || '').replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase().trim();
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const fmtKg = v => String(Math.round(Number(v) || 0));
     const fmtPara = v => (Number(v) || 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -146,8 +141,7 @@
             Array.from(tr.children).forEach(td => { td.hidden = gSet.has(td.dataset.col); });
         });
         genislikUygula();
-        bulKolonGuncelle();
-    }
+        }
 
     function siraUygula(sadeceGovde) {
         const sira = tercih.sira;
@@ -178,26 +172,22 @@
         table.style.width = toplam + 'px';
     }
 
-    function bulKolonGuncelle() {
-        if (!bulKolon) return;
-        const onceki = bulKolon.value;
-        const gSet = new Set(tercih.gizli);
-        bulKolon.innerHTML = '';
-        tercih.sira.forEach(c => {
-            if (c === 'islem' || gSet.has(c)) return;
-            const m = KOLON_META.get(c);
-            if (!m) return;
-            const opt = document.createElement('option');
-            opt.value = c;
-            opt.textContent = m.ad;
-            bulKolon.appendChild(opt);
+    // İçeriğe göre daralt: sütundaki en uzun yazı (başlık dahil) kadar
+    function hepsiniDaralt() {
+        const olcum = document.createElement('canvas').getContext('2d');
+        const yaz = el => { const st = getComputedStyle(el); return st.fontWeight + ' ' + st.fontSize + ' ' + st.fontFamily; };
+        basliklar().filter(th => !th.hidden).forEach(th => {
+            const col = th.dataset.col;
+            const hucreler = tbody.querySelectorAll('td[data-col="' + col + '"]');
+            olcum.font = yaz(th);
+            let en = olcum.measureText((KOLON_META.get(col) || {}).ad || '').width + 30;
+            if (hucreler[0]) olcum.font = yaz(hucreler[0]);
+            hucreler.forEach(td => { en = Math.max(en, olcum.measureText(td.textContent).width + 22); });
+            tercih.genislik[col] = Math.max(46, Math.min(800, Math.ceil(en)));
         });
-        const hedef = Array.from(bulKolon.options).some(o => o.value === onceki)
-            ? onceki
-            : (Array.from(bulKolon.options).some(o => o.value === (CFG.bulVarsayilan || 'cari'))
-                ? (CFG.bulVarsayilan || 'cari')
-                : (bulKolon.options[0] ? bulKolon.options[0].value : ''));
-        if (hedef) bulKolon.value = hedef;
+        genislikUygula();
+        tercihKaydet();
+        durumYaz('Sütunlar içeriğe göre daraltıldı.');
     }
 
     // ── Sütun boyutlandırma tutamakları + sürükle-bırak taşıma ───────────
@@ -206,8 +196,9 @@
             if (th.querySelector('.pf-rs')) return;
             const rs = document.createElement('span');
             rs.className = 'pf-rs';
-            rs.title = 'Sütun genişliğini değiştir';
+            rs.title = 'Sürükleyin: genişlik · Çift tık: tüm sütunları içeriğe göre daralt';
             th.appendChild(rs);
+            rs.addEventListener('dblclick', e => { e.preventDefault(); e.stopPropagation(); hepsiniDaralt(); });
 
             rs.addEventListener('mousedown', e => {
                 e.preventDefault();
@@ -349,7 +340,10 @@
         });
     }
 
-    // ── Hücre seçimi + ok tuşları + Enter + Tek tık (K6) ─────────────────
+    // ── Hücre seçimi + ok tuşları + çift tık / Enter / F4 (Palet Fişleri düzeni) ──
+    const telefon = () => window.matchMedia('(max-width: 767px)').matches;
+    const seciliSatir = () => (seciliHucre && tbody.contains(seciliHucre) ? seciliHucre.parentElement : tbody.querySelector('.pf-row-selected'));
+
     function hucreSec(td, kaydir) {
         if (!td || td.hidden) return;
         const tr = td.parentElement;
@@ -364,11 +358,11 @@
 
     function acikHucreler(tr) { return Array.from(tr.children).filter(td => !td.hidden); }
 
-    function seciliSatiriAc(yeniSekme) {
-        const tr = seciliHucre ? seciliHucre.parentElement : tbody.querySelector('.pf-row-selected');
-        if (!tr || tr.hidden) return;
+    function satirAc(tr, yeniSekme) {
+        if (!tr || tr.hidden) { durumYaz('Önce açılacak satırı seçin.'); return; }
+        if (faturaAc(tr)) return;
         const href = tr.dataset.href;
-        if (!href) return;
+        if (!href) { durumYaz('Bu satırda açılacak kayıt yok.'); return; }
         if (yeniSekme) window.open(href, '_blank');
         else sayfaAc(href);
     }
@@ -392,19 +386,26 @@
         return true;
     }
 
-    // Tek tık satırı açar (K6); düğme/bağlantı/form veya metin seçimi satır tıklamasını tetiklemez
+    // Tek tık: hücreyi seçer (bilgisayar); Belge No bağlantısı da yalnız seçer, Ctrl / orta tık yeni sekmede açar.
     tbody.addEventListener('click', e => {
-        if (e.target.closest('a, button, input, select, textarea, label, form')) return;
-        const sel = window.getSelection && String(window.getSelection());
-        if (sel) return;
-        const tr = e.target.closest('tr.row-link');
-        if (!tr) return;
-        if (faturaAc(tr)) { e.stopPropagation(); return; }
-        const href = tr.dataset.href;
-        if (!href) return;
-        e.stopPropagation();
-        if (e.ctrlKey || e.metaKey) window.open(href, '_blank');
-        else sayfaAc(href);
+        const bag = e.target.closest('a.row-link-a');
+        if (bag && (telefon() || e.ctrlKey || e.metaKey || e.shiftKey)) return;
+        if (!bag && e.target.closest('a, button, input, select, textarea, label, form')) return;
+        if (bag) e.preventDefault();
+        const td = e.target.closest('td.pf-cell');
+        if (!td) return;
+        hucreSec(td, false);
+        if (telefon()) { const tr = td.parentElement; if (tr.classList.contains('row-link')) satirAc(tr); return; }
+        if (!String(window.getSelection ? window.getSelection() : '')) wrap.focus({ preventScroll: true });
+    });
+    // Çift tık: seçili satırı pencerede açar
+    tbody.addEventListener('dblclick', e => {
+        if (telefon() || e.target.closest('button, form, a:not(.row-link-a)')) return;
+        const td = e.target.closest('td.pf-cell');
+        if (!td) return;
+        if (window.getSelection) window.getSelection().removeAllRanges();   // çift tıkın seçtiği sözcük boyalı kalmasın
+        hucreSec(td, false);
+        satirAc(td.parentElement);
     });
     // "Fatura aç" düğmesinin kendisi de pencerede açar
     tbody.addEventListener('submit', e => {
@@ -412,11 +413,10 @@
         if (f && window.imFaturaPencere && window.imFaturaPencere.formGonder(f)) e.preventDefault();
     });
 
-    // Klavye kısayolları: ok tuşları, Enter, Boşluk (Bul), F2 (Yükleme seç), Esc
+    // Klavye kısayolları: ok tuşları, Enter / F4 (aç), Boşluk (Bul), Ctrl+C (hücre), F2 (Yükleme seç), Esc
     document.addEventListener('keydown', e => {
         const acikDialog = (bulDialog && bulDialog.open) || (sutunDialog && sutunDialog.open) || Boolean(document.querySelector('dialog[open]'));
         if (e.key === 'Escape') {
-            if (suzgecPanel && !suzgecPanel.hidden) suzgecKapat();
             if (dovizPanel && !dovizPanel.hidden) dovizKapat();
             return;
         }
@@ -431,21 +431,23 @@
         }
         if (girdi) return;
 
+        if (e.key === 'F4') { e.preventDefault(); satirAc(seciliSatir()); return; }
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'c') {
+            if (!seciliHucre || String(window.getSelection ? window.getSelection() : '') || !navigator.clipboard) return;
+            navigator.clipboard.writeText(seciliHucre.dataset.value ?? seciliHucre.textContent.trim()).then(() => durumYaz('Hücre kopyalandı.'), () => {});
+            return;
+        }
         if (e.key === ' ' || e.code === 'Space') {
-            if (e.target && e.target.closest && e.target.closest('button, a')) return;
+            if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+            if (e.target && e.target.closest && e.target.closest('button, a, summary')) return;
             e.preventDefault();
             bulDialogAc();
             return;
         }
         if (e.key === 'Enter') {
             if (e.target && e.target.closest && e.target.closest('button, a')) return;
-            const tr = seciliHucre ? seciliHucre.parentElement : tbody.querySelector('.pf-row-selected');
-            if (tr && faturaAc(tr)) {
-                e.preventDefault();
-            } else if (tr && tr.dataset.href) {
-                e.preventDefault();
-                seciliSatiriAc(e.ctrlKey || e.metaKey);
-            }
+            const tr = seciliSatir();
+            if (tr) { e.preventDefault(); satirAc(tr, e.ctrlKey || e.metaKey); }
             return;
         }
         if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageDown', 'PageUp'].includes(e.key)) return;
@@ -478,38 +480,30 @@
         hucreSec(hedefHucreler[Math.min(nc, hedefHucreler.length - 1)]);
     });
 
-    // ── Üst çubuk otomatik gönderim & Süzgeç / Döviz açılır bölmeleri ────
+    // ── Üst çubuk: tarih değişince kendiliğinden süzer (elle yazarken her hane sayfayı yenilemesin), kutu hemen ───
     if (filtreForm) {
+        let filtreZaman = 0;
+        const gonder = () => { if (!filtreForm.reportValidity || filtreForm.reportValidity()) filtreForm.requestSubmit(); };
         filtreForm.querySelectorAll('[data-im-oto]').forEach(el => {
-            el.addEventListener('change', () => filtreForm.submit());
+            el.addEventListener('change', () => {
+                window.clearTimeout(filtreZaman);
+                if (el.type !== 'date') { gonder(); return; }
+                if (el.value !== '' && el.value < '2000-01-01') return;   // yıl yazılırken geçen ara değerler
+                filtreZaman = window.setTimeout(gonder, 700);
+            });
+        });
+        // Ekrandaki sütun aramaları tarih / Ara değişince de sürer
+        filtreForm.addEventListener('submit', () => {
+            filtreForm.querySelectorAll('input[name^="k["]').forEach(i => i.remove());
+            filtreler.forEach((f, col) => {
+                const i = document.createElement('input');
+                i.type = 'hidden'; i.name = 'k[' + col + ']'; i.value = f.mod + ':' + f.metin;
+                filtreForm.appendChild(i);
+            });
         });
     }
 
-    function suzgecKapat() {
-        if (!suzgecPanel || !suzgecBtn) return;
-        suzgecPanel.hidden = true;
-        suzgecBtn.setAttribute('aria-expanded', 'false');
-        fitPage();
-    }
-    if (suzgecBtn && suzgecPanel) {
-        suzgecBtn.addEventListener('click', e => {
-            e.stopPropagation();
-            const ac = suzgecPanel.hidden;
-            suzgecPanel.hidden = !ac;
-            suzgecBtn.setAttribute('aria-expanded', ac ? 'true' : 'false');
-            fitPage();
-            if (ac) {
-                const ilk = suzgecPanel.querySelector('input, select');
-                if (ilk) ilk.focus();
-            }
-        });
-        document.addEventListener('click', e => {
-            if (!suzgecPanel.hidden && !suzgecPanel.contains(e.target) && e.target !== suzgecBtn && !suzgecBtn.contains(e.target)) {
-                suzgecKapat();
-            }
-        });
-    }
-
+    // Döviz toplamları açılır bölmesi
     function dovizKapat() {
         if (!dovizPanel || !dovizBtn) return;
         dovizPanel.hidden = true;
@@ -529,87 +523,126 @@
         });
     }
 
-    // ── Bul (istemci süzgeci + sütun seçimi + 3 grup kuralıyla kart hesabı) ──
+    // ── Bul: seçili hücrenin SÜTUNUNDA arama (Boşluk tuşu ya da Bul düğmesi) ─────
     const MOD_AD = {
-        basla: 'başlayan', icinde: 'içinde', esit: 'eşit',
-        basla_degil: 'başlamayan', icinde_degil: 'içinde olmayan', akilli: 'akıllı',
-        bos: 'boş', dolu: 'dolu', esit_degil: 'eşit değil'
+        basla: 'Başlayan', icinde: 'İçinde geçen', esit: 'Eşit Olan',
+        basla_degil: 'İle Başlamayan', icinde_degil: 'İçinde Geçmeyen', akilli: 'Akıllı arama',
+        bos: 'Boş Olan', dolu: 'Dolu Olan', esit_degil: 'Eşit Olmayan'
     };
+    const filtreler = new Map(Object.entries(CFG.suz || {}));   // sütun → { mod, metin }: her sütunda bir arama, sütunlar birlikte uygulanır
+    const suzSunucu = filtreler.size > 0;                        // sayfa zaten süzülmüş geldi
+    const kismi = () => suzSunucu || Boolean(CFG.sayfali);       // birden çok sayfa: aramayı sunucu yapar, toplamlar da uyar
+    const kucuk = v => String(v ?? '').trim().toLocaleLowerCase('tr-TR');
+    const ayracsiz = (v, esit) => { const x = v.replace(/\.(?=\d{3}(?!\d))/g, ''); return esit ? x.replace(/,0+$/, '') : x; };
+    const sutunAdi = col => (KOLON_META.get(col) || {}).ad || col;
 
-    function eslesirMi(deger, mod, aranan) {
-        const v = trNorm(deger);
-        const q = trNorm(aranan);
-        if (mod === 'bos') return v === '';
-        if (mod === 'dolu') return v !== '';
-        if (q === '') return true;
-        if (mod === 'basla') return v.startsWith(q);
-        if (mod === 'icinde') return v.includes(q);
-        if (mod === 'esit') return v === q;
-        if (mod === 'basla_degil') return !v.startsWith(q);
-        if (mod === 'icinde_degil') return !v.includes(q);
-        if (mod === 'esit_degil') return v !== q;
-        // akilli: boşlukla ayrılan tüm parçalar hücrede geçmeli
-        return q.split(/\s+/).filter(Boolean).every(p => v.includes(p));
+    function filtreBak(mod, d, m) {
+        switch (mod) {
+            case 'basla': return d.startsWith(m);
+            case 'icinde': return d.includes(m);
+            case 'esit': return d === m;
+            case 'akilli': return m.split(/\s+/).filter(Boolean).every(k => d.includes(k));
+            case 'bos': return d === '';
+            case 'dolu': return d !== '';
+            default: return true;
+        }
+    }
+    function filtreEslesir(deger, f, col) {
+        const ters = f.mod.endsWith('_degil'), mod = ters ? f.mod.slice(0, -6) : f.mod;
+        const d = kucuk(deger), m = kucuk(f.metin), sayi = Boolean((KOLON_META.get(col) || {}).sayi);
+        return (filtreBak(mod, d, m) || (sayi && filtreBak(mod, ayracsiz(d, mod === 'esit'), ayracsiz(m, mod === 'esit')))) !== ters;
     }
 
+    const SECIM_ANAHTAR = 'im.secim.' + SEKME;
+    function adresSuzgecle(adres) {
+        const u = new URL(adres, location.href);
+        Array.from(u.searchParams.keys()).forEach(k => { if (k === 'sayfa' || k.startsWith('k[')) u.searchParams.delete(k); });
+        filtreler.forEach((f, col) => u.searchParams.set('k[' + col + ']', f.mod + ':' + f.metin));
+        return u;
+    }
+    // Fatura penceresi kapanınca liste yeniden açılır: ekrandaki aramalar ve seçili satır korunur
+    window.imListeYenidenAc = () => {
+        const tr = seciliSatir();
+        try { sessionStorage.setItem(SECIM_ANAHTAR, JSON.stringify({ col: seciliHucre ? seciliHucre.dataset.col : '', id: tr ? tr.dataset.recordId : '' })); } catch (e) { /* özel pencere */ }
+        if (!kismi() && filtreler.size) location.assign(adresSuzgecle(location.href)); else location.reload();
+    };
+    // Sunucuda arama sayfayı yeniler: pencerede yazılanlar kaybolmasın
+    function girisAcik() {
+        const p = window.imFaturaPencere;
+        if (!kismi() || !p || !p.kirli || !p.kirli()) return false;
+        p.goster();
+        durumYaz('Arama sayfayı yeniler. Önce açık faturayı kaydedin ya da kapatın.');
+        return true;
+    }
+    function filtreAdreseGit(col) {
+        const u = adresSuzgecle(location.href); u.hash = '';
+        try { sessionStorage.setItem(SECIM_ANAHTAR, JSON.stringify({ col })); } catch (e) { /* özel pencere */ }
+        durumYaz('Liste yenileniyor…');
+        location.assign(u);
+    }
+
+    let bulSutun = CFG.bulVarsayilan || 'cari';
+    function bulMetinDurumu() {
+        const metinsiz = bulMod.value === 'bos' || bulMod.value === 'dolu';
+        bulMetin.disabled = metinsiz;
+        if (metinsiz) bulMetin.value = '';
+    }
     function bulDialogAc() {
-        if (!bulDialog || !bulForm) return;
-        bulKolonGuncelle();
-        const secCol = seciliHucre && !seciliHucre.hidden ? seciliHucre.dataset.col : '';
-        if (secCol && Array.from(bulKolon.options).some(o => o.value === secCol)) {
-            bulKolon.value = secCol;
-        } else if (CFG.bulVarsayilan && Array.from(bulKolon.options).some(o => o.value === CFG.bulVarsayilan)) {
-            bulKolon.value = CFG.bulVarsayilan;
-        }
-        bulMetin.value = '';
-        bulMetin.disabled = bulMod.value === 'bos' || bulMod.value === 'dolu';
-        if (typeof bulDialog.showModal === 'function') bulDialog.showModal();
-        else bulDialog.setAttribute('open', '');
-        setTimeout(() => { if (!bulMetin.disabled) bulMetin.focus(); else bulMod.focus(); }, 20);
+        if (!bulDialog || !bulForm || bulDialog.open || girisAcik()) return;
+        const sec = seciliHucre && !seciliHucre.hidden ? seciliHucre.dataset.col : '';
+        bulSutun = sec && sec !== 'islem' ? sec : (CFG.bulVarsayilan || 'cari');
+        const f = filtreler.get(bulSutun);
+        document.getElementById('imBulBaslik').textContent = sutunAdi(bulSutun);
+        bulMod.value = f ? f.mod : 'akilli';
+        bulMetin.value = f ? f.metin : '';
+        bulMetinDurumu();
+        bulDialog.showModal();
+        setTimeout(() => { (bulMetin.disabled ? bulMod : bulMetin).focus(); bulMetin.select(); }, 30);
     }
 
     if (bulDialog && bulForm) {
-        bulMod.addEventListener('change', () => {
-            bulMetin.disabled = bulMod.value === 'bos' || bulMod.value === 'dolu';
-            if (!bulMetin.disabled) bulMetin.focus();
-        });
-        document.getElementById('imBulIptal')?.addEventListener('click', () => {
-            if (bulDialog.open) bulDialog.close(); else bulDialog.removeAttribute('open');
-        });
+        bulMod.addEventListener('change', () => { bulMetinDurumu(); if (!bulMetin.disabled) bulMetin.focus(); });
+        document.getElementById('imBulIptal')?.addEventListener('click', () => bulDialog.close());
+        // Enter seçim kutusundayken de uygular
+        bulDialog.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); bulForm.requestSubmit(); } });
         bulForm.addEventListener('submit', e => {
             e.preventDefault();
-            const col = bulKolon.value;
             const mod = bulMod.value;
             const metin = bulMetin.value.trim();
-            if (col && (mod === 'bos' || mod === 'dolu' || metin !== '')) {
-                aktifFiltreler.push({ col, mod, metin });
-                filtreUygula();
-            }
-            if (bulDialog.open) bulDialog.close(); else bulDialog.removeAttribute('open');
+            if (mod === 'bos' || mod === 'dolu' || metin !== '') filtreler.set(bulSutun, { mod, metin });
+            else filtreler.delete(bulSutun);   // metin boş: bu sütunun aramasını kaldırır
+            bulDialog.close();
+            if (kismi()) { filtreAdreseGit(bulSutun); return; }
+            filtreUygula();
+            durumYaz(filtreler.size ? sutunAdi(bulSutun) + ' sütununda filtre uygulandı.' : 'Filtre kaldırıldı.');
+            wrap.focus({ preventScroll: true });
         });
     }
 
     function filtreCipCiz() {
         if (!filtrelerEl) return;
         filtrelerEl.innerHTML = '';
-        filtrelerEl.hidden = aktifFiltreler.length === 0;
-        aktifFiltreler.forEach((f, idx) => {
+        filtrelerEl.hidden = filtreler.size === 0;
+        filtreler.forEach((f, col) => {
             const chip = document.createElement('span');
             chip.className = 'pf-filtre-chip';
-            const colAd = (KOLON_META.get(f.col) || {}).ad || f.col;
-            const yazi = colAd + ' ' + (MOD_AD[f.mod] || f.mod) + (f.metin ? ': ' + f.metin : '');
-            chip.appendChild(document.createTextNode(yazi + ' '));
+            const bos = f.mod === 'bos' || f.mod === 'dolu';
+            chip.textContent = sutunAdi(col) + ': ' + (MOD_AD[f.mod] || f.mod) + (bos ? '' : ' “' + f.metin + '”') + ' ';
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.textContent = '×';
-            btn.setAttribute('aria-label', 'Süzgeci kaldır');
+            btn.title = 'Filtreyi kaldır';
+            btn.setAttribute('aria-label', sutunAdi(col) + ' filtresini kaldır');
             btn.addEventListener('click', () => {
-                aktifFiltreler.splice(idx, 1);
-                filtreUygula();
+                if (girisAcik()) return;
+                filtreler.delete(col);
+                if (kismi()) filtreAdreseGit(col); else filtreUygula();
             });
             chip.appendChild(btn);
             filtrelerEl.appendChild(chip);
         });
+        // Excel, ekranda ne süzülüyse onu indirir
+        page.querySelectorAll('a[href*="export="]').forEach(a => { const u = adresSuzgecle(a.href); a.href = u.pathname + u.search; });
     }
 
     function kartGuncelle(veri) {
@@ -773,42 +806,55 @@
         const gorunurListe = [];
         tum.forEach(tr => {
             let ok = true;
-            for (let i = 0; i < aktifFiltreler.length; i++) {
-                const f = aktifFiltreler[i];
-                const td = tr.querySelector('td[data-col="' + f.col + '"]');
-                const val = td ? (td.dataset.value !== undefined ? td.dataset.value : td.textContent) : '';
-                if (!eslesirMi(val, f.mod, f.metin)) { ok = false; break; }
+            if (!suzSunucu) {
+                for (const [col, f] of filtreler) {
+                    if (!filtreEslesir(tr.querySelector('td[data-col="' + col + '"]')?.dataset.value, f, col)) { ok = false; break; }
+                }
             }
             tr.hidden = !ok;
             if (ok) { gorunur++; gorunurListe.push(tr); }
         });
 
         if (countEl) countEl.textContent = String(gorunur);
-        if (emptyEl) emptyEl.hidden = gorunur > 0;
-        if (bulSayEl) {
-            if (aktifFiltreler.length > 0) {
-                bulSayEl.textContent = 'Bul: ' + gorunur + ' satır';
-                bulSayEl.hidden = false;
-            } else {
-                bulSayEl.textContent = '';
-                bulSayEl.hidden = true;
-            }
+        if (emptyEl) {
+            emptyEl.hidden = gorunur > 0;
+            if (!gorunur && filtreler.size) emptyEl.textContent = 'Filtreye uyan kayıt yok. Filtreyi kaldırmak için alttaki × işaretine basın.';
         }
         filtreCipCiz();
 
-        if (aktifFiltreler.length > 0) {
+        if (filtreler.size > 0 && !suzSunucu) {
             kartGuncelle(gorunurSatirOzetHesapla(gorunurListe));
         } else {
             kartGuncelle(sunucuOzet);
         }
+        // Seçili satır süzüldüyse seçim, aynı sütunda görünen ilk satıra geçer
+        if (seciliHucre && seciliHucre.parentElement && seciliHucre.parentElement.hidden && gorunurListe[0]) {
+            hucreSec(gorunurListe[0].querySelector('td[data-col="' + seciliHucre.dataset.col + '"]') || acikHucreler(gorunurListe[0])[0]);
+        }
     }
 
     // ── Yazdır (gizli iframe: görünür sütunlar + görünür satırlar + toplamlar) ──
-    function yazdir() {
+    async function yazdirSatirlari() {
+        if (!CFG.sayfali) return gorunurSatirlar();
+        const u = new URL(location.href); u.hash = '';
+        u.searchParams.delete('sayfa');
+        u.searchParams.set('tum', '1'); u.searchParams.set('canli', 'yazdir'); u.searchParams.set('canli_depo', page.dataset.canliDepo || '');
+        const y = await fetch(u, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, cache: 'no-store' });
+        const c = y.ok && !y.redirected ? await y.json().catch(() => null) : null;
+        if (!c || !c.ok || typeof c.html !== 'string') throw new Error('Listenin tamamı alınamadı. Sayfayı yenileyip yeniden deneyin.');
+        const t = document.createElement('template');
+        t.innerHTML = '<table><tbody>' + c.html + '</tbody></table>';
+        return Array.from(t.content.querySelectorAll('tr'));
+    }
+    async function yazdir() {
+        let kaynak;
+        durumYaz('Yazdırma hazırlanıyor…');
+        try { kaynak = await yazdirSatirlari(); } catch (e) { durumYaz(e.message || 'Liste yazdırılamadı.'); return; }
+        durumYaz('');
         const acik = basliklar().filter(th => !th.hidden && th.dataset.col !== 'islem');
         const cols = acik.map(th => th.dataset.col);
         const bas = acik.map(th => '<th>' + esc((KOLON_META.get(th.dataset.col) || {}).ad || th.textContent.trim()) + '</th>').join('');
-        const satirlar = gorunurSatirlar().map(tr => '<tr>' + cols.map(c => {
+        const satirlar = kaynak.map(tr => '<tr>' + cols.map(c => {
             const td = tr.querySelector('td[data-col="' + c + '"]');
             const num = td && td.classList.contains('pf-num') ? ' class="n"' : '';
             return '<td' + num + '>' + esc(td ? td.textContent.trim() : '') + '</td>';
@@ -841,6 +887,7 @@
     }
 
     // Araç çubuğu düğmeleri
+    page.querySelector('[data-im="ac"]')?.addEventListener('click', () => satirAc(seciliSatir()));
     page.querySelector('[data-im="bul"]')?.addEventListener('click', bulDialogAc);
     page.querySelector('[data-im="yazdir"]')?.addEventListener('click', yazdir);
 
@@ -868,7 +915,16 @@
     baslikTutamaklariKur();
     siraUygula(false);
     gizliUygula();
-    bulKolonGuncelle();
+
+    if (filtreler.size) filtreUygula();
+    // Açılışta seçim: aramadan önce seçili olan sütun, ilk satır (telefonda seçim gösterilmez)
+    if (!telefon()) {
+        let sec = {};
+        try { sec = JSON.parse(sessionStorage.getItem(SECIM_ANAHTAR) || '{}') || {}; sessionStorage.removeItem(SECIM_ANAHTAR); } catch (e) { /* özel pencere */ }
+        const ilk = gorunurSatirlar().find(tr => sec.id && tr.dataset.recordId === sec.id) || gorunurSatirlar()[0];
+        if (ilk) hucreSec((sec.col && acikHucreler(ilk).find(td => td.dataset.col === sec.col)) || acikHucreler(ilk)[0], Boolean(sec.col));
+        if (sec.col) wrap.focus({ preventScroll: true });
+    }
 
     if (typeof window.canliListe === 'function' && page.dataset.canliIz) {
         const canli = window.canliListe({
@@ -879,7 +935,7 @@
             satir: 'tr[data-record-id]',
             anahtar: tr => tr.dataset.recordId || '',
             atla: () => false,
-            mesgul: () => Boolean((bulDialog && bulDialog.open) || (sutunDialog && sutunDialog.open) || (suzgecPanel && !suzgecPanel.hidden)),
+            mesgul: () => Boolean((bulDialog && bulDialog.open) || (sutunDialog && sutunDialog.open)),
             sayac: () => 0,
             uygulandi: s => {
                 if (altEl && s && typeof s.alt === 'string') altEl.innerHTML = s.alt;

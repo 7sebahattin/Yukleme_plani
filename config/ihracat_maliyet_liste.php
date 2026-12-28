@@ -1031,7 +1031,6 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
     // Alt satır (CSS order:3)
     echo '<div class="pf-foot im-pf-foot">'
         . '<span class="im-foot-say">T.Kayıt: <strong id="imCount">' . $satirSay . '</strong><span id="imAlt">' . $alt . '</span></span>'
-        . '<span class="im-bul-say" id="imBulSay" hidden></span>'
         . '<span class="pf-filtreler" id="imFiltreler" hidden></span>'
         . $altMetinHtml
         . $dovizHtml
@@ -1072,11 +1071,17 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         . '<button type="button" class="btn btn-primary" id="imSutunTamam">Tamam</button></div>'
         . '</dialog>';
 
-    // Fatura penceresi: seçilen fatura listenin üstünde açılır (içi: ihracat_maliyet.php?ref= / ?taslak=)
-    echo '<dialog class="pf-dialog imf-dialog" id="imfDialog" aria-labelledby="imfBaslik">'
-        . '<div class="pf-dialog-head"><div><h2 id="imfBaslik">İhracat Faturası</h2></div>'
-        . '<button type="button" class="pf-close" data-imf-kapat aria-label="Kapat" title="Kapat (Esc)">×</button></div>'
-        . '<div class="imf-kap" id="imfKap"><p class="imf-durum" id="imfDurum" role="status">Açılıyor…</p></div></dialog>';
+    // Fatura penceresi (Palet Fişi penceresi gibi: başlığından taşınır, küçülür, büyür; içi ihracat_maliyet.php?ref= / ?taslak=)
+    echo '<div class="mk-win imf-win" id="imfDialog" hidden role="dialog" aria-modal="false" aria-labelledby="imfBaslik" tabindex="-1">'
+        . '<div class="mk-win-bar" id="imfCubuk"><div class="mk-win-bar-left"><span class="mk-win-bar-ico" aria-hidden="true">🧾</span><h2 class="mk-win-bar-title" id="imfBaslik">İhracat Faturası</h2></div>'
+        . '<div class="mk-win-ctrl"><button type="button" class="mk-win-btn" data-imf-kucult title="Küçült" aria-label="Küçült">—</button>'
+        . '<button type="button" class="mk-win-btn" data-mk-win-max data-imf-buyut title="Büyüt / Küçült" aria-label="Büyüt / Küçült">□</button>'
+        . '<button type="button" class="mk-win-btn mk-win-btn--close" data-imf-kapat title="Kapat (Esc)" aria-label="Kapat">✕</button></div></div>'
+        . '<div class="mk-win-body imf-kap" id="imfKap"><p class="imf-durum" id="imfDurum" role="status">Açılıyor…</p></div>'
+        . implode('', array_map(static fn(string $y): string => '<div class="mk-win-rh" data-dir="' . $y . '"></div>', ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']))
+        . '</div>'
+        . '<div class="mk-win-dock" id="imfDok" hidden><button type="button" class="mk-win-dock-restore" data-imf-geri title="Pencereyi geri yükle"><span aria-hidden="true">🧾</span><span id="imfDokBaslik">İhracat Faturası</span></button>'
+        . '<button type="button" class="mk-win-dock-close" data-imf-kapat title="Kapat" aria-label="Kapat">✕</button></div>';
     if ($eklenir) echo im_yukleme_sec_pencere($csrf, sebo_taslak_yukleme_hazir($pdo));
 
     echo '<script>window.IM_LISTE = ' . json_encode($jsKonf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
