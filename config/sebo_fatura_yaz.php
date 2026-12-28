@@ -1,6 +1,7 @@
 <?php
 // =========================================================
 // config/sebo_fatura_yaz.php — İhracat ve Maliyet'ten SEBO'ya fatura YAZMA (yeni fatura + iptal).
+//   Ayrı bir gönder düğmesi yoktur: taslak KAYDEDİLİNCE fatura kendiliğinden SEBO'ya yazılır (sfy_kaydedince; v761). Yazılamıyorsa kayıt bizde durur, nedeni taslakta görünür (sfy_engel).
 //   Yalnız kuyruğa koyar (sebo_duzeltmeler, modül 'ihracat_fatura'); SEBO'ya köprü ajanı yazar. Düzeltme taslağı (sebo_ref > 0) aynı faturanın üzerine yazılır.
 //   Kapı: ayar 'ihracat_fatura_oto' + düzeltme anahtarı + hedef_db (VARSAYILAN KAPALI) ve içerik ui.sebo.fatura_yaz.
 //   Taslak durumu: taslak → gidiyor → gonderildi (sebo_ref = SEBO faturası). Hata: yeniden 'taslak', neden açıklamada değil kuyrukta.
@@ -118,7 +119,6 @@ function sfy_yuk(PDO $pdo, int $taslakId, string $kul): array
             'miktar' => $n($m['miktar']), 'fiyat' => $n($m['fiyat']), 'tutar' => $n($m['tutar']), 'hesaplanan_fiyat' => $n(max(0.0, (float)$m['hesaplanan_fiyat']))], $mal)];
 }
 
-/** Taslağı SEBO'ya yazılmak üzere kuyruğa koyar. @throws InvalidArgumentException */
 /** Aynadaki fatura = düzeltmenin dayandığı hâl (köprü SEBO ile karşılaştırır). @return array<string,mixed> */
 function sfy_eski(PDO $pdo, array $f): array
 {
@@ -136,6 +136,72 @@ function sfy_eski(PDO $pdo, array $f): array
         'maliyet' => $al('SELECT grubu, tanim_ref, stok_ref, urun_ref, miktar, fiyat, tutar FROM sebo_ihracat_fatura_maliyetleri WHERE belge_ref = ? ORDER BY sebo_ref', ['miktar', 'fiyat', 'tutar'])];
 }
 
+/**
+ * SEBO'ya gitmeyen ek alanlardan taslakta yazılmış olanların adları: yeni faturada dolu olanlar (KDV % gider),
+ * düzeltmede kesilmiş faturadakinden farklı olanlar. @return list<string>
+ */
+function sfy_gitmeyenler(PDO $pdo, array $b): array
+{
+    $ftr = (int)($b['sebo_ref'] ?? 0);
+    $bas = $ftr > 0 ? (sebo_fatura_detay($pdo, $ftr)['baslik'] ?? null) : null;
+    $asil = $bas !== null ? im_fatura_ek_degerleri($bas) : [];
+    $sade = static fn(mixed $v): string => is_int($v) || is_float($v) ? (abs((float)$v) < 0.00005 ? '' : number_format((float)$v, 4, '.', '')) : preg_replace('/\s+/u', ' ', trim((string)$v));
+    $o = [];
+    $saklanan = (sebo_taslak_ek_hazir($pdo) ? SFH_EK_ALANLAR : []) + (sebo_taslak_ek2_hazir($pdo) ? SFH_EK2_ALANLAR : []);   // tablosu olmayan alan taslakta boş görünür, değişiklik değildir
+    foreach ($saklanan as $k => $tanim) {
+        if (!array_key_exists($k, $b) || ($ftr <= 0 && $k === 'kdv_orani')) continue;
+        if ($k === 'kdv_orani' && $b[$k] === null) continue;   // yazılmamış oran faturanınkidir
+        if ($sade($b[$k]) !== $sade($asil[$k] ?? null)) $o[] = $tanim['etiket'];
+    }
+    return $o;
+}
+
+/** Bu kullanıcı bu taslağı SEBO'ya yazabilir mi (izinler + yönetici anahtarları)? */
+function sfy_kaydet_can(PDO $pdo, array $b): bool
+{
+    return sfy_can() && im_fatura_can() && sebo_fatura_maliyet_can() && sfh_islem_can('create') && ((int)($b['sebo_ref'] ?? 0) <= 0 || sfh_islem_can('edit')) && sfy_acik($pdo);
+}
+
+/** Kayıtlı taslak SEBO'ya şu an neden yazılamaz? null = yazılabilir. */
+function sfy_engel(PDO $pdo, array $t, int $uid): ?string
+{
+    try {
+        $kul = sfy_yazan($pdo, $uid);
+        sfy_yuk($pdo, (int)$t['taslak']['id'], $kul);
+    } catch (InvalidArgumentException $e) {
+        return $e->getMessage();
+    }
+    $ftr = (int)($t['taslak']['sebo_ref'] ?? 0);
+    // Düzeltme SEBO'ya yazılınca taslağı kalkar: gitmeyen alanda değişiklik varken yazılsaydı o değişiklik sessizce kaybolurdu.
+    if ($ftr > 0 && ($g = sfy_gitmeyenler($pdo, $t['taslak']))) {
+        return implode(', ', $g) . ' buradan SEBO\'ya yazılamıyor. Bu ' . (count($g) > 1 ? 'alanları' : 'alanı') . ' SEBO\'da değiştirin, burada eski hâline getirip yeniden kaydedin.';
+    }
+    return null;
+}
+
+/** Taslak kaydedildikten sonra: yazılabiliyorsa SEBO kuyruğuna koyar. Kayıt her durumda bizde durur. @return array{0:string,1:string} flash tipi + mesaj */
+function sfy_kaydedince(PDO $pdo, int $taslakId, int $uid): array
+{
+    try {
+        $t = sfh_taslak_getir($pdo, $taslakId);
+        if ($t === null || !sfy_kaydet_can($pdo, $t['taslak'])) return ['success', 'Kaydedildi. SEBO\'ya yazma kapalı ya da yetkiniz yok; fatura yalnız burada duruyor.'];
+        $neden = sfy_engel($pdo, $t, $uid);
+        if ($neden === null) {
+            sfy_gonder($pdo, $taslakId, $uid);
+            $g = (int)($t['taslak']['sebo_ref'] ?? 0) > 0 ? [] : sfy_gitmeyenler($pdo, $t['taslak']);
+            return ['success', 'Kaydedildi, SEBO\'ya yazılıyor. Köprü programı açıksa birkaç saniye sürer.' . ($g ? ' ' . implode(', ', $g) . ' SEBO\'ya gitmez; orada elle yazın.' : '')];
+        }
+        return ['success', 'Kaydedildi. SEBO\'ya henüz yazılmadı; nedeni aşağıda.'];
+    } catch (InvalidArgumentException $e) {
+        $neden = $e->getMessage();
+    } catch (Throwable $e) {
+        error_log('[sfy_kaydedince] ' . $e->getMessage());
+        $neden = 'Beklenmeyen hata (ayrıntı sunucu günlüğünde). Yeniden kaydedin.';
+    }
+    return ['error', 'Kaydedildi, ama SEBO\'ya yazılmadı: ' . $neden];
+}
+
+/** Taslağı SEBO'ya yazılmak üzere kuyruğa koyar. @throws InvalidArgumentException */
 function sfy_gonder(PDO $pdo, int $taslakId, int $uid): void
 {
     $kul = sfy_yazan($pdo, $uid);

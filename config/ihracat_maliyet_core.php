@@ -150,6 +150,25 @@ function im_duzeltme_taslak_id(PDO $pdo, int $faturaRef): ?int
     return $v === false ? null : (int)$v;
 }
 
+/** Kesilmiş faturanın ek alanları, taslakta saklandıkları biçimde (düzeltme taslağı bunlarla açılır; sfy_gitmeyenler() karşılaştırır). */
+function im_fatura_ek_degerleri(array $b): array
+{
+    return [
+        'fatura_no'   => $b['fatura_no'] !== null && (int)$b['fatura_no'] > 0 ? (int)$b['fatura_no'] : null,
+        'gcb_no'      => mb_substr(trim((string)($b['gcb_no'] ?? '')), 0, SFH_EK_ALANLAR['gcb_no']['uz'], 'UTF-8'),
+        'takip_no'    => mb_substr(trim((string)($b['takip_no'] ?? '')), 0, SFH_EK_ALANLAR['takip_no']['uz'], 'UTF-8'),
+        'gonderici'   => mb_substr(trim((string)($b['gonderici'] ?? '')), 0, SFH_EK_ALANLAR['gonderici']['uz'], 'UTF-8'),
+        'avans'       => $b['avans'] !== null && abs((float)$b['avans']) > 0.000001 ? round((float)$b['avans'], 4) : null,
+        'teslim_kodu' => mb_substr(trim((string)($b['teslim_kodu'] ?? '')), 0, SFH_EK_ALANLAR['teslim_kodu']['uz'], 'UTF-8'),
+        'teslim_yeri' => mb_substr(trim((string)($b['teslim_yeri'] ?? '')), 0, SFH_EK_ALANLAR['teslim_yeri']['uz'], 'UTF-8'),
+        'cikis_yeri'  => mb_substr(trim((string)($b['cikis_yeri'] ?? '')), 0, SFH_EK_ALANLAR['cikis_yeri']['uz'], 'UTF-8'),
+        'kdv_orani'      => $b['kdv_orani'] === null ? null : round((float)$b['kdv_orani'], 3),
+        'gonderim_sekli' => $b['gonderim_sekli'] === null ? null : (int)$b['gonderim_sekli'],
+        'masraf_tutar'   => ($b['masraf_tutar'] ?? null) === null || abs((float)$b['masraf_tutar']) < 0.00005 ? null : round((float)$b['masraf_tutar'], 4),
+        'notlar'         => mb_substr(trim((string)($b['notlar'] ?? '')), 0, SFH_EK2_ALANLAR['notlar']['uz'], 'UTF-8'),
+    ];
+}
+
 /**
  * SEBO'daki faturadan DÜZELTME TASLAĞI (yerel): satırlar ve maliyet kalemleri faturadaki gibi kopyalanır, düzenlenip kaydedilir.
  * Faturanın zaten düzeltme taslağı varsa onu döndürür. Fatura tek bir araç yüklemesine bağlı olmalı (taslak yükleme başına tektir).
@@ -204,6 +223,7 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
             'hesaplanan_fiyat' => $m['hesaplanan_fiyat'] === null ? null : round((float)$m['hesaplanan_fiyat'], 4), 'fiyat_kaynak' => 'sebo'];
     }
     $dov = $b['dov_ref'] === null ? null : (int)$b['dov_ref'];
+    $ekKopya = im_fatura_ek_degerleri($b);
     $pdo->beginTransaction();
     try {
         $pdo->prepare('INSERT INTO sebo_fatura_taslaklari (yukleme_ref, yukleme_hash, tarih, cari_ref, dov_ref, dov_kodu, dov_kuru, aciklama, durum, sebo_ref, created_at, created_by)
@@ -214,24 +234,9 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
         sfh_yaz_icerik($pdo, $id, $sat, $mal);
         sfh_taslak_yuklemeleri_yaz($pdo, $id, $hashler, $sat);
         if (function_exists('sebo_taslak_ek_hazir') && sebo_taslak_ek_hazir($pdo)) {
-            $ekKopya = [
-                'fatura_no'   => $b['fatura_no'] !== null && (int)$b['fatura_no'] > 0 ? (int)$b['fatura_no'] : null,
-                'gcb_no'      => mb_substr(trim((string)($b['gcb_no'] ?? '')), 0, SFH_EK_ALANLAR['gcb_no']['uz'], 'UTF-8'),
-                'takip_no'    => mb_substr(trim((string)($b['takip_no'] ?? '')), 0, SFH_EK_ALANLAR['takip_no']['uz'], 'UTF-8'),
-                'gonderici'   => mb_substr(trim((string)($b['gonderici'] ?? '')), 0, SFH_EK_ALANLAR['gonderici']['uz'], 'UTF-8'),
-                'avans'       => $b['avans'] !== null && abs((float)$b['avans']) > 0.000001 ? round((float)$b['avans'], 4) : null,
-                'teslim_kodu' => mb_substr(trim((string)($b['teslim_kodu'] ?? '')), 0, SFH_EK_ALANLAR['teslim_kodu']['uz'], 'UTF-8'),
-                'teslim_yeri' => mb_substr(trim((string)($b['teslim_yeri'] ?? '')), 0, SFH_EK_ALANLAR['teslim_yeri']['uz'], 'UTF-8'),
-                'cikis_yeri'  => mb_substr(trim((string)($b['cikis_yeri'] ?? '')), 0, SFH_EK_ALANLAR['cikis_yeri']['uz'], 'UTF-8'),
-            ];
-            sfh_ek_yaz($pdo, $id, $ekKopya);
+            sfh_ek_yaz($pdo, $id, array_intersect_key($ekKopya, SFH_EK_ALANLAR));
         }
-        sfh_ek2_yaz($pdo, $id, [
-            'kdv_orani'      => $b['kdv_orani'] === null ? null : round((float)$b['kdv_orani'], 3),
-            'gonderim_sekli' => $b['gonderim_sekli'] === null ? null : (int)$b['gonderim_sekli'],
-            'masraf_tutar'   => ($b['masraf_tutar'] ?? null) === null || abs((float)$b['masraf_tutar']) < 0.00005 ? null : round((float)$b['masraf_tutar'], 4),
-            'notlar'         => mb_substr(trim((string)($b['notlar'] ?? '')), 0, SFH_EK2_ALANLAR['notlar']['uz'], 'UTF-8'),
-        ]);
+        sfh_ek2_yaz($pdo, $id, array_intersect_key($ekKopya, SFH_EK2_ALANLAR));
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();

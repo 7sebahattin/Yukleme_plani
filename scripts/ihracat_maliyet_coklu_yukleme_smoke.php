@@ -150,7 +150,7 @@ $p = $yazdir(['taslak' => (string)$id, 'maliyet' => '1']);
 ok('yazdırma: üç araç yüklemesi ve Yükleme sütunu', $p['hata'] === '' && str_contains($p['govde'], '34 TST 700') && str_contains($p['govde'], '34 TST 702') && str_contains($p['govde'], '<th>Yükleme</th>'), $p['hata']);
 $so = $db->query("SELECT * FROM sebo_fatura_taslaklari WHERE id = $id")->fetch(PDO::FETCH_ASSOC);
 $go = $red(fn() => sfy_yuk($db, $id, 'test'));
-ok('SEBO\'ya gönderme bu taslakta kapalı, sebebi yazılı', str_contains($go, 'Birden çok yüklemeli') && !str_contains($g['govde'], 'value="sebo_gonder"'), $go);
+ok('SEBO\'ya gönderme bu taslakta kapalı, sebebi yazılı', str_contains($go, 'Birden çok yüklemeli') && !str_contains($g['govde'], 'Kaydedince SEBO'), $go);
 
 echo "\n=== 5. Yükleme sonradan değişir, silinir ===\n";
 $db->exec("UPDATE sebo_yukleme_fisleri SET ozet_hash = 'h702b' WHERE sebo_ref = 702");

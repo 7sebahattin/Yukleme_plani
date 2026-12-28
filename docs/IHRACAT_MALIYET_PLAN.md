@@ -48,7 +48,7 @@ Numaralar: "Bölüm 2.4" genel kuralları, "A2.4" 2. aşamanın dördüncü madd
 ### 2.3 Veri ve SEBO
 - Mevcut hiçbir kayıt silinmez, toplu düzeltilmez, yeniden yazılmaz. Geçmişe dönük düzeltme betiği yok.
 - SEBO'dan okunan tablolara (`sebo_ihracat_*`, `sebo_yukleme_*`, `sebo_palet_*`, `sebo_kartlar`, `sebo_maliyet_*`) yazılmaz ve yapıları değişmez.
-- SEBO'ya gönderme **kapalı ve olduğu gibi kalır**. `config/sebo_fatura_yaz.php` değiştirilmez; yalnız `sfy_kdv_orani()` okuma amacıyla çağrılabilir. Sayfadaki "SEBO'ya gönder" ve "SEBO'da iptal et" düğmeleri, metinleri ve koşulları aynı kalır.
+- *(v761 ile değişti, bkz. 9.6: ayrı gönder düğmesi yok, Kaydet yazar.)* SEBO'ya gönderme **kapalı ve olduğu gibi kalır**. `config/sebo_fatura_yaz.php` değiştirilmez; yalnız `sfy_kdv_orani()` okuma amacıyla çağrılabilir. Sayfadaki "SEBO'ya gönder" ve "SEBO'da iptal et" düğmeleri, metinleri ve koşulları aynı kalır.
 - Köprü programına ve köprü sürümüne dokunulmaz.
 - Yeni tablo, yeni kolon, `migrate.php` kartı yok. İhtiyaç çıkarsa kod yazmadan durup sorun.
 
@@ -547,5 +547,5 @@ SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı k
 - **Hesap:** satırlar yükleme yükleme sıralanır; A ve D kalemleri hepsinin toplamından, B ve C kalemleri aynı ambalaj / palet tanımını kullanan bütün satırların safisine bölünerek dağılır (`sfh_satir_kg()` ile `ortakSafi()` aynı sonucu verir). Araç başına ortak maliyet bir kez gelir, miktarı elle değiştirilir. Fatura paleti yüklemelerin paletlerinin toplamıdır. SEBO kopyasında çok yüklemeli örnek ayrıca incelenmedi; bu iki kural çıkarımdır.
 - Yüklemelerden biri SEBO'da değişirse ya da silinirse taslak "değişti" görünür ve hangisi olduğu yazar.
 - **Düzeltme:** birden çok yüklemeye bağlı kesilmiş faturada da düzeltme taslağı açılır; orada yükleme eklenip çıkarılmaz.
-- **SEBO'ya gönderim** çok yüklemeli taslakta kapalıdır (`sebo_fatura_yaz.php` reddeder); gönderim işi zaten bekliyor.
+- **SEBO'ya yazma** çok yüklemeli taslakta yoktur (`sebo_fatura_yaz.php` reddeder); kayıt bizde durur, nedeni taslakta yazar.
 - Test: `ihracat_maliyet_coklu_yukleme_smoke.php`, `ihracat_maliyet_yukleme_sec_smoke.js`, `sebo_mysql_sorgu_smoke.php` (v747 bölümü).
