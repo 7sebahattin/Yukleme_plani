@@ -122,6 +122,19 @@ function im_tarih_param(mixed $v): string
     return checkdate((int)substr($v, 5, 2), (int)substr($v, 8, 2), (int)substr($v, 0, 4)) ? $v : '';
 }
 
+/** Üst çubuktaki Belge No: yalnız rakam (SEBO belge numarası). */
+function im_belge_param(mixed $v): string
+{
+    return is_string($v) ? mb_substr(preg_replace('/\D+/', '', $v) ?? '', 0, 12) : '';
+}
+
+/** Mavi çubuk: Belge No kutusu + Getir (SEBO'daki gibi). */
+function im_belge_kutusu(string $belge): string
+{
+    return '<label class="pf-f-alan im-f-belge">Belge No <input type="text" name="belge" inputmode="numeric" maxlength="12" autocomplete="off" data-buyuk-harf="hayir" value="' . h($belge) . '"></label>'
+        . '<button type="submit" class="pf-getir">Getir</button>';
+}
+
 /** Hücrenin aranan / kopyalanan metni: ekranda ne yazıyorsa o; boş yerine çizilen "—" boş sayılır. */
 function im_hucre_deger(string $gorunen): string
 {
@@ -216,7 +229,10 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
 
     // Her sekme kendi verisini, export çıktısını, satır HTML'ini ve özet kartlarını hazırlar
     $uyarilar = [];
-    $ekleHtml = $eklenir ? '<a href="' . h(im_url(['sekme' => 'yuklemeler'])) . '" id="imAddBtn" class="pf-tb pf-tb-ekle" data-yukleme-sec title="Yükleme seçip fatura aç (F2)">＋ F2 Ekle</a>' : '';
+    $ekleHtml = $eklenir ? '<a href="' . h(im_url(['sekme' => 'yuklemeler'])) . '" id="imAddBtn" class="pf-tb pf-tb-ekle" data-yukleme-sec title="Yükleme seçip fatura aç (F2)">F2 - Ekle</a>' : '';
+    // Seçili satırın işlemleri. "neden" doluysa düğme yalnız nedeni söyler; asıl kapı sebo_fatura_hazirla_kaydet.php'dedir.
+    $silCan = $taslakCan && sfh_islem_can('delete');
+    $islemKonf = ['sil' => null, 'duzelt' => false, 'cogalt' => false];
     $aktifCipler = [];
     $filtreBarHtml = '';
     $kartHtml = '';
@@ -249,11 +265,13 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             $bas = sfh_yukleme_bas();
         }
         $ara = is_string($_GET['ara'] ?? null) ? mb_substr(trim($_GET['ara']), 0, 80) : '';
-        $ykFiltre = ['bas' => $bas, 'bit' => $bit, 'ara' => $ara];
+        $belge = im_belge_param($_GET['belge'] ?? null);
+        if ($belge !== '') $uyarilar[] = 'Belge No ile aranıyor, tarih aralığı uygulanmadı.';
+        $ykFiltre = ['bas' => $belge === '' ? $bas : '', 'bit' => $belge === '' ? $bit : '', 'ara' => $ara, 'belge_tam' => $belge];
         $liste = sfh_yukleme_adaylari($pdo, $ykFiltre);
         $c = sebo_palet_kart_cozum($pdo, $liste, im_yukleme_kart_alanlari());
         $ykKolon = im_yukleme_kolonlar();
-        $ykParam = static fn(array $ek = []): array => array_merge(['sekme' => 'yuklemeler', 'bas' => $bas, 'bit' => $bit, 'ara' => $ara, 'k' => $bulParam], $ek);
+        $ykParam = static fn(array $ek = []): array => array_merge(['sekme' => 'yuklemeler', 'bas' => $bas, 'bit' => $bit, 'ara' => $ara, 'belge' => $belge, 'k' => $bulParam], $ek);
 
         $limitUlasildi = count($liste) >= SFH_YUKLEME_LIMIT;
         if ($limitUlasildi) {
@@ -342,7 +360,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             xlsx_indir($dosya . '.xlsx', [[
                 'ad'       => 'Yüklemeler',
                 'baslik'   => 'Asya Fresh — Faturası Kesilmemiş Yüklemeler',
-                'aciklama' => trim(($bas !== '' ? 'Başlangıç: ' . $gun($bas) : '') . ($bit !== '' ? ' · Bitiş: ' . $gun($bit) : '') . ($ara !== '' ? ' · Ara: ' . $ara : '') . ' · ' . count($expSatir) . ' yükleme', ' ·'),
+                'aciklama' => trim(($bas !== '' ? 'Başlangıç: ' . $gun($bas) : '') . ($bit !== '' ? ' · Bitiş: ' . $gun($bit) : '') . ($ara !== '' ? ' · Ara: ' . $ara : '') . ($belge !== '' ? ' · Belge No: ' . $belge : '') . ' · ' . count($expSatir) . ' yükleme', ' ·'),
                 'bilgi'    => [
                     ['Yükleme', count($expSatir), 'tamsayi'],
                     ['Palet', $topPalet, 'kg'],
@@ -377,19 +395,15 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         // Üst çubuk palet fişindeki gibi: yalnız başlangıç tarihi. Bağlantıdan gelen ?bit= / ?ara= etikette durur, tarih değişince düşmez.
         if ($bit !== '') $aktifCipler[] = ['etiket' => 'Bitiş: ' . $gun($bit), 'url' => im_url($ykParam(['bit' => null]))];
         if ($ara !== '') $aktifCipler[] = ['etiket' => 'Ara: ' . $ara, 'url' => im_url($ykParam(['ara' => null]))];
+        if ($belge !== '') $aktifCipler[] = ['etiket' => 'Belge No: ' . $belge, 'url' => im_url($ykParam(['belge' => null]))];
         foreach (['bit' => $bit, 'ara' => $ara] as $gk => $gv) {
             if ($gv !== '') $bulGizli .= '<input type="hidden" name="' . $gk . '" value="' . h($gv) . '">';
         }
 
         $filtreBarHtml = '<input type="hidden" name="sekme" value="yuklemeler">' . $bulGizli
             . '<label class="pf-f-alan">Başlangıç Tarihi <input type="date" name="bas" value="' . h($bas) . '" required data-im-oto></label>'
-            . '<div class="pf-tb-grup" role="toolbar" aria-label="Liste araçları">'
-            . '<button type="button" class="pf-tb" data-im="yazdir" title="Listeyi yazdırır">⎙ Yazdır</button>'
-            . (can('reports.export') ? export_menu($exportCsvUrl, $exportXlsxUrl, 'Excel', 'pf-tb pf-tb-xl') : '')
-            . '<button type="button" class="pf-tb" data-im="ac" title="Seçili satırı açar (F4 / çift tık)">✎ Aç</button>'
-            . '<button type="button" class="pf-tb" data-im="bul" title="Seçili sütunda arar (Boşluk)">⌕ Bul</button>'
-            . $ekleHtml
-            . '</div>';
+            . im_belge_kutusu($belge);
+        $duzeltEtiket = $eklenir ? 'Fatura aç' : 'Aç';
 
     // =========================================================================
     // 2) TASLAKLAR
@@ -397,8 +411,9 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
     } elseif ($sekme === 'taslaklar') {
         $ara = is_string($_GET['ara'] ?? null) ? mb_substr(trim($_GET['ara']), 0, 80) : '';
         $durumSec = in_array((string)($_GET['durum'] ?? ''), ['taslak', 'duzeltme', 'degisti', 'kesildi', 'yok'], true) ? (string)$_GET['durum'] : '';
-        $tFiltre = ['ara' => $ara, 'durum' => $durumSec];
-        $tParam = static fn(array $ek = []): array => array_merge(['sekme' => 'taslaklar', 'ara' => $ara, 'durum' => $durumSec, 'k' => $bulParam], $ek);
+        $belge = im_belge_param($_GET['belge'] ?? null);
+        $tFiltre = ['ara' => $ara, 'durum' => $durumSec, 'belge' => $belge];
+        $tParam = static fn(array $ek = []): array => array_merge(['sekme' => 'taslaklar', 'ara' => $ara, 'durum' => $durumSec, 'belge' => $belge, 'k' => $bulParam], $ek);
         $liste = sfh_taslak_liste($pdo, $tFiltre);
         $c = sebo_palet_kart_cozum($pdo, $liste, [['cari', 'cari_ref']]);
 
@@ -535,7 +550,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             xlsx_indir($dosya . '.xlsx', [[
                 'ad'       => 'Taslaklar',
                 'baslik'   => 'Asya Fresh — İhracat Fatura Taslakları',
-                'aciklama' => trim(($ara !== '' ? 'Ara: ' . $ara : '') . ($durumSec !== '' ? ' · Durum: ' . $durumSec : '') . ' · ' . count($expSatir) . ' taslak', ' ·'),
+                'aciklama' => trim(($ara !== '' ? 'Ara: ' . $ara : '') . ($belge !== '' ? ' · Belge No: ' . $belge : '') . ($durumSec !== '' ? ' · Durum: ' . $durumSec : '') . ' · ' . count($expSatir) . ' taslak', ' ·'),
                 'bilgi'    => [
                     ['Taslak', count($expSatir), 'tamsayi'],
                     ['Fatura KG', $topNet, 'kg'],
@@ -550,9 +565,9 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
 
         $satirSay = count($satirVeri);
         $toplamKayit = $satirSay;
-        $bosMetin = $ara !== '' || $durumSec !== '' || $bulSuz
+        $bosMetin = $ara !== '' || $belge !== '' || $durumSec !== '' || $bulSuz
             ? 'Bu süzgeçte taslak yok.'
-            : 'Bekleyen taslak yok. Yeni fatura için “Faturası kesilmemiş yüklemeler” sekmesinden “Fatura aç”a, kesilmiş bir faturayı düzeltmek için faturada “Düzenle”ye basın.';
+            : 'Bekleyen taslak yok. Yeni fatura için “Faturası kesilmemiş yüklemeler” sekmesinden “Fatura aç”a, kesilmiş bir faturayı düzeltmek için üst çubukta “Düzelt”e basın.';
         $exportCsvUrl = im_url($tParam(['export' => 'csv']));
         $exportXlsxUrl = im_url($tParam(['export' => 'xlsx']));
 
@@ -588,16 +603,14 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
 
         $durumAdlari = ['taslak' => 'Taslak', 'duzeltme' => 'Düzeltme', 'degisti' => 'Yükleme değişti', 'kesildi' => 'Faturası kesildi', 'yok' => 'Yükleme yok / iptal'];
         if ($ara !== '') $aktifCipler[] = ['etiket' => 'Ara: ' . $ara, 'url' => im_url($tParam(['ara' => null]))];
+        if ($belge !== '') $aktifCipler[] = ['etiket' => 'Belge No: ' . $belge, 'url' => im_url($tParam(['belge' => null]))];
         if ($durumSec !== '') $aktifCipler[] = ['etiket' => 'Durum: ' . ($durumAdlari[$durumSec] ?? $durumSec), 'url' => im_url($tParam(['durum' => null]))];
 
         $filtreBarHtml = '<input type="hidden" name="sekme" value="taslaklar">' . $bulGizli . ($durumSec !== '' ? '<input type="hidden" name="durum" value="' . h($durumSec) . '">' : '')
-            . '<div class="pf-tb-grup" role="toolbar" aria-label="Liste araçları">'
-            . '<button type="button" class="pf-tb" data-im="yazdir" title="Listeyi yazdırır">⎙ Yazdır</button>'
-            . (can('reports.export') ? export_menu($exportCsvUrl, $exportXlsxUrl, 'Excel', 'pf-tb pf-tb-xl') : '')
-            . '<button type="button" class="pf-tb" data-im="ac" title="Seçili satırı açar (F4 / çift tık)">✎ Aç</button>'
-            . '<button type="button" class="pf-tb" data-im="bul" title="Seçili sütunda arar (Boşluk)">⌕ Bul</button>'
-            . $ekleHtml
-            . '</div>';
+            . ($ara !== '' ? '<input type="hidden" name="ara" value="' . h($ara) . '">' : '')
+            . im_belge_kutusu($belge);
+        $duzeltEtiket = $taslakCan && sfh_islem_can('edit') ? 'Düzelt' : 'Aç';
+        if ($silCan) $islemKonf['sil'] = ['islem' => 'sil', 'neden' => ''];
 
     // =========================================================================
     // 3) FATURALAR (varsayılan)
@@ -907,23 +920,33 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         if ($seboMaliyetCan && $f['maliyetsiz']) $aktifCipler[] = ['etiket' => 'Maliyeti yok', 'url' => im_url($qParam(['maliyetsiz' => null]))];
         if ($f['silinen']) $aktifCipler[] = ['etiket' => 'Silinenler', 'url' => im_url($qParam(['silinen' => null]))];
 
-        // Eski bağlantılardan gelen süzgeçler (?bit= ?ara= ?belge= ?fatura= ?cari= ?takip= ?doviz= ?maliyetsiz=) etikette durur; tarih değişince düşmesin
-        foreach (['bit', 'ara', 'belge', 'fatura', 'cari', 'takip', 'doviz'] as $gk) {
+        // Eski bağlantılardan gelen süzgeçler (?bit= ?ara= ?fatura= ?cari= ?takip= ?doviz= ?maliyetsiz=) etikette durur; tarih değişince düşmesin
+        foreach (['bit', 'ara', 'fatura', 'cari', 'takip', 'doviz'] as $gk) {
             if ($f[$gk] !== '') $bulGizli .= '<input type="hidden" name="' . $gk . '" value="' . h($f[$gk]) . '">';
         }
         if ($seboMaliyetCan && $f['maliyetsiz']) $bulGizli .= '<input type="hidden" name="maliyetsiz" value="1">';
 
         $filtreBarHtml = $bulGizli
             . '<label class="pf-f-alan">Başlangıç Tarihi <input type="date" name="bas" value="' . h($f['bas']) . '" required data-im-oto></label>'
-            . '<label class="pf-f-alan pf-f-chk">Silinenleri Göster <input type="checkbox" name="silinen" value="1"' . ($f['silinen'] ? ' checked' : '') . ' data-im-oto></label>'
-            . '<div class="pf-tb-grup" role="toolbar" aria-label="Liste araçları">'
-            . '<button type="button" class="pf-tb" data-im="yazdir" title="Listeyi yazdırır">⎙ Yazdır</button>'
-            . (can('reports.export') ? export_menu($exportCsvUrl, $exportXlsxUrl, 'Excel', 'pf-tb pf-tb-xl') : '')
-            . '<button type="button" class="pf-tb" data-im="ac" title="Seçili satırı açar (F4 / çift tık)">✎ Aç</button>'
-            . '<button type="button" class="pf-tb" data-im="bul" title="Seçili sütunda arar (Boşluk)">⌕ Bul</button>'
-            . $ekleHtml
-            . '</div>';
+            . im_belge_kutusu($f['belge'])
+            . '<label class="pf-f-alan pf-f-chk">Silinenleri Göster <input type="checkbox" name="silinen" value="1"' . ($f['silinen'] ? ' checked' : '') . ' data-im-oto></label>';
+        $islemKonf['duzelt'] = $taslakCan && $createCan && $seboMaliyetCan;
+        $duzeltEtiket = $islemKonf['duzelt'] ? 'Düzelt' : 'Aç';
+        $islemKonf['cogalt'] = $eklenir;
+        if ($silCan && $seboMaliyetCan) {
+            $islemKonf['sil'] = ['islem' => 'sebo_iptal', 'neden' => !sfy_can() ? 'Fatura iptal etme yetkiniz yok.'
+                : (!sfy_acik($pdo) ? 'Fatura iptali kapalı: köprünün fatura yazması açık değil (SEBO Gönderim › Ayarlar).' : '')];
+        }
     }
+
+    // Üst sıra SEBO'daki gibi (28.12.2026): Ekle · Çoğalt · Sil · Bul · Düzelt; sağda Yazdır ve Excel. Altında mavi çubuk ($filtreBarHtml).
+    $aracHtml = '<div class="pf-toolbar im-pf-araclar" role="toolbar" aria-label="Liste araçları"><div class="pf-tb-grup">' . $ekleHtml
+        . ($islemKonf['cogalt'] ? '<button type="button" class="pf-tb im-tb-satir" data-im="cogalt" title="Seçili faturanın bilgilerini ve satış fiyatlarını yeni faturaya taşır (Ctrl+Shift+D)">Çoğalt</button>' : '')
+        . ($islemKonf['sil'] ? '<button type="button" class="pf-tb pf-tb-sil im-tb-satir" data-im="sil" title="' . ($sekme === 'faturalar' ? 'Seçili faturayı iptal eder (F3 / Delete)' : 'Seçili taslağı siler (F3 / Delete)') . '">F3 - Sil</button>' : '')
+        . '<button type="button" class="pf-tb" data-im="bul" title="Seçili sütunda arar (Boşluk)">Bul</button>'
+        . '<button type="button" class="pf-tb im-tb-satir" data-im="duzelt" title="Seçili satırı ' . ($islemKonf['duzelt'] ? 'düzeltmek için açar. Yalnız bakmak için çift tık / F4' : 'açar (F4 / çift tık)') . '">' . $duzeltEtiket . '</button>'
+        . '</div><div class="pf-tb-grup"><button type="button" class="pf-tb" data-im="yazdir" title="Listeyi yazdırır">⎙ Yazdır</button>'
+        . (can('reports.export') ? export_menu($exportCsvUrl, $exportXlsxUrl, 'Excel', 'pf-tb pf-tb-xl') : '') . '</div></div>';
 
     // Kişisel sütun sırasını ilk çizimden önce uygula (tablo zıplamaz)
     $siralanmis = kt_satir_sirala($govde, 'td', $mevcutKolon, $tabloDuzen['sira']);
@@ -971,6 +994,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         'sekme'         => $sekme,
         'maliyetCan'    => $sekme === 'faturalar' ? $seboMaliyetCan : ($sekme === 'taslaklar'),
         'taslakCan'     => $eklenir,
+        'islem'         => $islemKonf,
         'yuklemelerUrl' => im_url(['sekme' => 'yuklemeler']),
         'tercihUrl'     => 'ihracat_maliyet_tercih.php',
         'tercihSunucu'  => kt_hazir($pdo),
@@ -1015,9 +1039,9 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
     }
     echo '</nav><span class="im-esitleme muted">Son eşitleme ' . h($tarihSaat($durum['son_damga'])) . '</span></div>';
 
-    echo '<form method="get" action="' . h(IM_SAYFA) . '" class="pf-filtre" id="imFiltre">'
+    echo '<div class="im-pf-ust">' . $aracHtml . '<form method="get" action="' . h(IM_SAYFA) . '" class="pf-filtre" id="imFiltre">'
         . $filtreBarHtml
-        . '</form>';
+        . '</form></div>';
 
     if ($aktifCipler) {
         echo '<div class="im-aktif-suzgecler" aria-label="Etkin süzgeçler">';
@@ -1089,6 +1113,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         . '<div class="mk-win-dock" id="imfDok" hidden><button type="button" class="mk-win-dock-restore" data-imf-geri title="Pencereyi geri yükle"><span aria-hidden="true">🧾</span><span id="imfDokBaslik">İhracat Faturası</span></button>'
         . '<button type="button" class="mk-win-dock-close" data-imf-kapat title="Kapat" aria-label="Kapat">✕</button></div>';
     if ($eklenir) echo im_yukleme_sec_pencere($csrf, sebo_taslak_yukleme_hazir($pdo));
+    if ($taslakCan) echo '<form method="post" action="sebo_fatura_hazirla_kaydet.php" id="imIslemForm" hidden>' . $csrf . '<input type="hidden" name="islem" value=""><input type="hidden" name="fatura_ref" value=""><input type="hidden" name="id" value=""></form>';
 
     echo '<script>window.IM_LISTE = ' . json_encode($jsKonf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
     echo '<script src="assets/canli-liste.js?v=' . (int)@filemtime(__DIR__ . '/../assets/canli-liste.js') . '"></script>';

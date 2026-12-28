@@ -138,6 +138,6 @@ function im_yukleme_sec_pencere(string $csrf, bool $cok = false, int $ekleTaslak
         . '<button type="button" class="btn btn-ghost" data-imys="kapat">Kapat</button>'
         . '<button type="button" class="btn btn-primary" id="imysSec" disabled>' . ($ekle ? 'Ekle' : 'Seç') . '</button></div>'
         . '<form method="post" action="sebo_fatura_hazirla_kaydet.php" id="imysForm" hidden>' . $csrf
-        . '<input type="hidden" name="islem" value="' . ($ekle ? 'yukleme_ekle' : 'olustur') . '">' . ($ekle ? '<input type="hidden" name="id" value="' . $ekleTaslak . '">' : '') . '<input type="hidden" name="yukleme_ref" value=""></form>'
+        . '<input type="hidden" name="islem" value="' . ($ekle ? 'yukleme_ekle' : 'olustur') . '">' . ($ekle ? '<input type="hidden" name="id" value="' . $ekleTaslak . '">' : '<input type="hidden" name="fatura_ref" value="">') . '<input type="hidden" name="yukleme_ref" value=""></form>'
         . '</dialog>';
 }

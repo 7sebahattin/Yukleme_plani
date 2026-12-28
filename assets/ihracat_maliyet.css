@@ -249,6 +249,13 @@ html[data-theme="dark"] .im-yazdir-liste { background: var(--surface, #161f2c); 
 /* ── Aşama 2: Palet Fişleri liste düzeni (.im-pf-page) ── */
 .im-pf-page { gap: 8px; }
 .im-pf-top { display: flex; flex-direction: column; gap: 6px; }
+/* Üst taraf SEBO'daki gibi iki sıra: açık renkli düğmeler, altında mavi çubuk */
+.im-pf-ust { display: flex; flex-direction: column; }
+.im-pf-ust .pf-filtre { border-radius: 0 0 8px 8px; }
+.im-pf-ust .pf-toolbar { padding-block: 6px; }
+.im-f-belge input { width: 110px; min-height: 28px; border: 1px solid #cfe0f1; border-radius: 4px; padding: 2px 6px; font: inherit; color: #10253c; background: #fff; }
+html[data-theme="dark"] .im-f-belge input { background: #141c28; color: #e7ecf4; border-color: #355070; }
+@media (max-width: 767px) { .im-tb-satir { display: none !important; } }   /* telefonda satır seçimi yok; işlemler faturanın kendi sayfasında */
 .im-pf-sekme-satir { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: nowrap; }
 .im-pf-sekmeler { margin: 0 !important; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 4px; }
 .im-pf-sekmeler::-webkit-scrollbar { display: none; }
@@ -269,7 +276,9 @@ html[data-theme="dark"] .im-chip:hover { background: #264d7a; }
 /* Tablo satırları */
 .im-pf-table tbody td.pf-cell { cursor: default; }
 @media (max-width: 767px) { .im-pf-table tbody tr.row-link td { cursor: pointer; } }
-.im-pf-table tbody tr.sebo-iptal td { opacity: .68; text-decoration: line-through; }
+.im-pf-table tbody tr.sebo-iptal:not(.sebo-silindi) td { color: #c0261c; }   /* iptal: Palet Fişleri'ndeki gibi kırmızı */
+.im-pf-table tbody tr.sebo-iptal:not(.sebo-silindi) td .row-link-a { color: inherit; }
+html[data-theme="dark"] .im-pf-table tbody tr.sebo-iptal:not(.sebo-silindi) td { color: #ff8a82; }
 .im-pf-table tbody tr.sebo-silindi td { opacity: .62; font-style: italic; }
 .im-pf-table .row-link-a { color: var(--pf-link); text-decoration: none; }
 .im-pf-table .row-link-a:hover { text-decoration: underline; }
@@ -313,6 +322,7 @@ html[data-theme="dark"] .im-eksi { color: #ff8a82; }
 html[data-theme="dark"] .im-pf-page .pf-f-alan input[type="date"] { background: #141c28; color: #e7ecf4; border-color: #355070; }
 html[data-theme="dark"] .im-pf-page .pf-tb { background: #192434; color: #e7ecf4; border-color: #355070; }
 html[data-theme="dark"] .im-pf-page .pf-tb:hover { background: #23344d; border-color: #6ab5f3; }
+html[data-theme="dark"] .im-pf-page .pf-tb-sil { color: #ff8a82; }
 html[data-theme="dark"] .im-pf-page .pf-tb-ekle { background: #15803d; border-color: #116b33; color: #fff; }
 
 @media (max-width: 1100px) {

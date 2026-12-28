@@ -39,7 +39,7 @@ const php = JSON.parse(execFileSync('php', ['-d', 'display_errors=stderr', '-r',
 let kip = 'normal', istekler = [], postlar = [], sonrakiGecikme = 0;
 const sayfaYaz = (pencere) => `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">
-<section class="pf-page im-pf-page"><a href="?sekme=yuklemeler" id="imAddBtn" class="pf-tb pf-tb-ekle" data-yukleme-sec>＋ F2 Ekle</a></section>
+<section class="pf-page im-pf-page"><a href="?sekme=yuklemeler" id="imAddBtn" class="pf-tb pf-tb-ekle" data-yukleme-sec>F2 - Ekle</a></section>
 ${pencere}<script src="/assets/ihracat-maliyet-yukleme-sec.js"></script></html>`;
 
 (async () => {
@@ -122,6 +122,18 @@ ${pencere}<script src="/assets/ihracat-maliyet-yukleme-sec.js"></script></html>`
     await ac(); postlar = [];
     await p.dblclick('#imysGovde tr[data-ref="35"] td[data-col="cari"]'); await p.waitForSelector('#hedef');
     ok('çift tık açar', postlar.length === 1 && /yukleme_ref=35(&|$)/.test(postlar[0]), postlar.join(' '));
+
+    // 5b. Çoğalt: aynı pencere, seçili faturanın numarasıyla; sonraki düz Ekle'ye bulaşmaz
+    await p.goto(base); postlar = [];
+    await p.evaluate(() => window.imYuklemeSec.ac({ kopya: '103', ad: '503' })); await p.waitForSelector('#imysGovde tr');
+    const cBas = await p.textContent('#imysBaslik');
+    await p.keyboard.press('Escape');
+    await p.click('#imAddBtn'); await p.waitForSelector('#imysGovde tr');
+    const temiz = await p.evaluate(() => document.querySelector('#imysForm [name="fatura_ref"]').value + '|' + document.getElementById('imysBaslik').textContent);
+    await p.keyboard.press('Escape');
+    await p.evaluate(() => window.imYuklemeSec.ac({ kopya: '103', ad: '503' })); await p.waitForSelector('#imysGovde tr');
+    await p.keyboard.press('Enter'); await p.waitForSelector('#hedef');
+    ok('Çoğalt seçilen yüklemeyle birlikte kaynak faturayı gönderir; düz Ekle göndermez', cBas.includes('503') && temiz === '|Yükleme seç' && postlar.length === 1 && /fatura_ref=103(&|$)/.test(postlar[0]) && /yukleme_ref=40(&|$)/.test(postlar[0]), [cBas, temiz, ...postlar].join(' '));
 
     // 6. Yarım kalan fatura
     await ac(); postlar = [];

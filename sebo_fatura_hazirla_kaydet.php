@@ -3,7 +3,7 @@
 // sebo_fatura_hazirla_kaydet.php — İhracat ve Maliyet taslakları (v711; eski adı SEBO Fatura Hazırlama): TÜM yazmaların TEK ucu (yalnız POST; GET → 405). Klasik form → set_flash + 303.
 // Sıra: yöntem → require_login → csrf_check (yazmadan ÖNCE) → sayfa kapısı → şema kapısı → işleme göre kapı.
 // İşlemler (`islem`):
-//   olustur (create)                          — yüklemeden taslak hazırla; varsa yarım kalanı açar
+//   olustur (create)                          — yüklemeden taslak hazırla; varsa yarım kalanı açar. fatura_ref ile: Çoğalt (im_taslak_cogalt)
 //   duzelt (create + fatura + maliyet görme)           — SEBO'daki faturadan düzeltme taslağı aç (fatura_ref); varsa olanı açar
 //   kaydet · yenile · fiyat_oner (edit)       — fire/fiyat/tutar; yüklemeden yeniden hesapla; maliyet fiyatlarını yeniden öner
 //   kaydet, yazma açıksa faturayı SEBO'ya da yazar (sfy_kaydedince; v762: ayrı "gönder" işlemi yok). Yazılamazsa kayıt yine bizde durur.
@@ -57,8 +57,16 @@ if ($islem === 'sebo_iptal') {
 try {
     switch ($islem) {
         case 'olustur':
+            $cogalt = $faturaRef > 0;   // Çoğalt: seçili faturanın bilgileri yeni faturaya taşınır
+            if ($cogalt && !im_fatura_can()) { forbidden('İhracat faturalarını görme yetkiniz yok.'); }
+            if ($cogalt && sebo_fatura_detay($pdo, $faturaRef) === null) throw new InvalidArgumentException('Çoğaltılacak fatura bulunamadı.');
+            $acildi = static function (int $yeni) use ($pdo, $faturaRef, $uid, $git): never {
+                $say = im_taslak_cogalt($pdo, $yeni, $faturaRef, $uid);
+                $git('success', 'Fatura çoğaltıldı: ' . ($say > 0 ? 'gönderici, teslim bilgileri ve satış fiyatları' : 'gönderici ve teslim bilgileri') . ' geldi, miktarlar seçtiğiniz yüklemeden. Kontrol edip kaydedin.', ['taslak' => $yeni]);
+            };
             if (count($ykRefler) > 1) {
                 $yeni = sfh_taslak_olustur($pdo, $ykRefler, $uid);
+                if ($cogalt) $acildi($yeni);
                 $git('success', count($ykRefler) . ' yüklemeyle tek fatura taslağı hazırlandı. Satış fiyatlarını ve fireyi girip kaydedin.', ['taslak' => $yeni]);
             }
             $ykRef = $ykRefler[0] ?? 0;
@@ -72,6 +80,7 @@ try {
                 }
             }
             if ($yarim !== null) $git('success', 'Bu yüklemenin yarım kalan faturası açıldı.', ['taslak' => $yarim]);
+            if ($cogalt) $acildi($yeni);
             $git('success', 'Fatura taslağı hazırlandı. Satış fiyatlarını ve fireyi girip kaydedin.', ['taslak' => $yeni]);
 
         case 'duzelt':

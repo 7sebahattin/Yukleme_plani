@@ -1,7 +1,7 @@
 // =========================================================
 // scripts/ihracat_maliyet_liste_smoke.js — İhracat ve Maliyet Aşama 2 (Liste) tarayıcı testi
 //   Gerçek assets/canli-liste.js + assets/ihracat-maliyet-liste.js + assets/palet-fisleri.css + assets/ihracat_maliyet.css.
-//   Kapsam: tek tık açar (K6), satır içi düğme açmaz, ok tuşları + Enter, Bul (sütun seçimi + 3 grup kart hesabı),
+//   Kapsam: tek tık seçer, çift tık açar, satır içi düğme açmaz, üst sıra (Düzelt · Çoğalt · F3 Sil), ok tuşları + Enter, Bul (sütun seçimi + 3 grup kart hesabı),
 //   sütun gizleme (tercih ucu + yeniden yüklemede kalıcılık), F2 (yüklemeler), canlı satır ekleme + kart güncelleme.
 //   node scripts/ihracat_maliyet_liste_smoke.js  → çıkış 0 = geçti (Playwright yoksa ATLANDI).
 // =========================================================
@@ -37,7 +37,7 @@ let satirlar = [
   { id: 'f103', ref: 103, tarih: '23.12.2026', belge: '503', cari: 'GAMMA GIDA',  net: 500,  tl: 0,     mal: 8000,  malYok: false, kurYok: true  },
 ];
 let kayitliTercih = { genislik: {}, sira: KOL.map(c => c.k), gizli: [] };
-let sayfali = false;
+let sayfali = false, silNeden = '', islemler = [];
 let tercihPost = 0, canliIstek = 0;
 
 function ozetHesapla() {
@@ -78,12 +78,13 @@ function sayfaHtml() {
     sekme: 'faturalar', maliyetCan: true, taslakCan: true, yuklemelerUrl: '/ihracat_maliyet.php?sekme=yuklemeler',
     tercihUrl: '/ihracat_maliyet_tercih.php', tercihSunucu: true, tercih: kayitliTercih,
     anahtar: 'ihracat_maliyet.tablo', lsAnahtar: 'asya.ihracat-maliyet.tablo.test',
-    kolonlar: KOL, bulVarsayilan: 'cari', ozet: oz, suz: {}, sayfali,
+    islem: { sil: { islem: 'sebo_iptal', neden: silNeden }, duzelt: true, cogalt: true }, kolonlar: KOL, bulVarsayilan: 'cari', ozet: oz, suz: {}, sayfali,
   };
   return `<!doctype html><meta charset="utf-8">
 <link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">
 <section class="pf-page im-pf-page" id="imPage" data-canli-iz="${izHesapla()}" data-canli-depo="" data-sekme="faturalar" data-csrf="tok">
-  <div class="pf-top"><form method="get" class="pf-filtre" id="imFiltre"><div class="pf-tb-grup"><button type="button" class="pf-tb" data-im="bul">Bul</button></div></form></div>
+  <div class="pf-top"><div class="im-pf-ust"><div class="pf-toolbar im-pf-araclar"><div class="pf-tb-grup">${['cogalt', 'sil', 'bul', 'duzelt'].map(d => `<button type="button" class="pf-tb${d === 'bul' ? '' : ' im-tb-satir'}" data-im="${d}">${d}</button>`).join('')}</div></div>
+    <form method="get" class="pf-filtre" id="imFiltre"><label class="pf-f-alan im-f-belge">Belge No <input type="text" name="belge"></label><button type="submit" class="pf-getir">Getir</button></form></div></div>
   <div class="pf-bottom im-bottom-5" id="imOzet">
     <div class="pf-kart"><div><span>Fatura</span><strong data-sum="fatura">${oz.fatura}</strong></div></div>
     <div class="pf-kart"><div><span>Fatura KG</span><strong data-sum="net">${oz.net}</strong></div></div>
@@ -96,6 +97,7 @@ function sayfaHtml() {
 </section>
 <dialog class="pf-dialog pf-bul-dialog" id="imBulDialog"><form id="imBulForm" method="dialog"><h2 id="imBulBaslik"></h2><select id="imBulMod"><option value="icinde">İçinde</option><option value="akilli" selected>Akıllı</option></select><input id="imBulMetin" type="text"><button type="submit" id="imBulTamam">OK</button><button type="button" id="imBulIptal">X</button></form></dialog>
 <dialog class="pf-dialog pf-sutun-dialog" id="imSutunDialog"><div id="imSutunListe"></div><button type="button" id="imSutunHepsi">Hepsi</button><button type="button" id="imSutunTamam">Tamam</button><button type="button" id="imSutunKapat">X</button></dialog>
+<form method="post" action="sebo_fatura_hazirla_kaydet.php" id="imIslemForm" hidden><input type="hidden" name="csrf" value="tok"><input type="hidden" name="islem"><input type="hidden" name="fatura_ref"><input type="hidden" name="id"></form>
 <script>window.IM_LISTE=${JSON.stringify(konf)};</script>
 <script src="/assets/canli-liste.js"></script><script src="/assets/ihracat-maliyet-liste.js"></script>`;
 }
@@ -121,6 +123,16 @@ function sayfaHtml() {
       });
       return;
     }
+    if (u.pathname === '/sebo_fatura_hazirla_kaydet.php') {
+      let g = ''; rq.on('data', c => g += c);
+      rq.on('end', () => {
+        const al = k => (g.match(new RegExp('name="' + k + '"\\r\\n\\r\\n([^\\r\\n]*)')) || g.match(new RegExp('(?:^|&)' + k + '=([^&]*)')) || [])[1] || '';
+        islemler.push([al('islem'), al('fatura_ref'), al('id'), al('csrf')].join('|'));
+        rs.writeHead(303, { Location: al('islem') === 'duzelt' ? '/ihracat_maliyet.php?ref=1&duzelt=1' : '/ihracat_maliyet.php?ref=1&flash=1' }); rs.end();
+      });
+      return;
+    }
+    if (u.searchParams.has('flash')) { rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return rs.end('<!doctype html><div class="flash flash-success">Fatura iptal ediliyor.</div>'); }
     if (u.searchParams.has('canli')) {
       canliIstek++;
       rs.writeHead(200, { 'Content-Type': 'application/json' });
@@ -211,6 +223,40 @@ function sayfaHtml() {
     // 5. F2 Yüklemeler sekmesini açar
     await Promise.all([p.waitForURL(/\?sekme=yuklemeler/), p.keyboard.press('F2')]);
     ok('F2 Faturası kesilmemiş yüklemeler sekmesini açar', p.url().includes('sekme=yuklemeler'), p.url());
+
+    // 5b. Üst sıra seçili satırda çalışır: Düzelt · Çoğalt · F3 Sil
+    await p.goto(base);
+    await p.click('tr[data-record-id="f102"] td[data-col="cari"]', { position: { x: 5, y: 5 } });
+    await Promise.all([p.waitForURL(/duzelt=1/), p.click('[data-im="duzelt"]')]);
+    ok('Düzelt seçili faturayı düzenlemeye açar', islemler.join() === 'duzelt|102||tok', islemler.join());
+    await p.goto(base);
+    await p.evaluate(() => { window.imYuklemeSec = { ac: s => { window.kopya = s; } }; });
+    await p.click('tr[data-record-id="f103"] td[data-col="cari"]', { position: { x: 5, y: 5 } });
+    await p.click('[data-im="cogalt"]');
+    ok('Çoğalt yükleme seçimini seçili faturayla açar', JSON.stringify(await p.evaluate(() => window.kopya)) === '{"kopya":"103","ad":"503"}');
+    islemler = [];
+    let onayMetni = '';
+    p.once('dialog', d => { onayMetni = d.message(); d.dismiss(); });
+    await p.keyboard.press('F3');
+    ok('F3 önce sorar; Vazgeç hiçbir şey göndermez', onayMetni.startsWith('503 numaralı fatura iptal edilecek') && islemler.length === 0, onayMetni);
+    p.once('dialog', d => d.accept());
+    await Promise.all([p.waitForEvent('load'), p.click('[data-im="sil"]')]);
+    ok('Sil onaylanınca iptal gider, liste yenilenir, seçim ve sonuç mesajı durur', islemler.join() === 'sebo_iptal|103||tok' && await secim() === 'f103|cari'
+      && await p.evaluate(() => sessionStorage.getItem('im.liste_mesaj')) === '{"metin":"Fatura iptal ediliyor.","hata":false}', islemler.join() + ' ' + await secim());
+    islemler = [];
+    await p.evaluate(() => { document.querySelector('tr[data-record-id="f103"]').dataset.etkin = '0'; });
+    await p.keyboard.press('Delete');
+    ok('iptal faturada Sil yalnız söyler', (await p.textContent('#imStatus')) === 'Bu fatura zaten iptal.' && islemler.length === 0);
+    silNeden = 'Fatura iptali kapalı.';
+    await p.goto(base);
+    await p.keyboard.press('F3');
+    ok('yazma kapalıysa Sil nedenini söyler, bir şey göndermez', (await p.textContent('#imStatus')) === silNeden && islemler.length === 0);
+    await p.fill('[name="belge"]', '502');
+    await Promise.all([p.waitForURL(/belge=502/), p.press('[name="belge"]', 'Enter')]);
+    ok('Belge No kutusunda Enter listeyi getirir', p.url().includes('belge=502'), p.url());
+    await p.setViewportSize({ width: 390, height: 844 });
+    ok('telefonda seçili satır düğmeleri gizli, Bul durur', await p.evaluate(() => ['cogalt', 'sil', 'duzelt'].every(d => getComputedStyle(document.querySelector('[data-im="' + d + '"]')).display === 'none') && getComputedStyle(document.querySelector('[data-im="bul"]')).display !== 'none'));
+    await p.setViewportSize({ width: 1280, height: 800 });
 
     // 6. Canlı satır ekleme + özet kartlarının güncellenmesi
     await p.goto(base);

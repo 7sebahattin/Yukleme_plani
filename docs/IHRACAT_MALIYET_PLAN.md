@@ -494,7 +494,7 @@ SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı k
 
 ### 9.1 Aşama 1 (v739) nasıl çalışır
 
-- Pencere: `config/ihracat_maliyet_yukleme_sec.php` + `assets/ihracat-maliyet-yukleme-sec.js`. Üç sekmede de "F2 Ekle" düğmesi ve F2 tuşu açar.
+- Pencere: `config/ihracat_maliyet_yukleme_sec.php` + `assets/ihracat-maliyet-yukleme-sec.js`. Üç sekmede de "F2 - Ekle" düğmesi ve F2 tuşu açar.
 - Liste: `ihracat_maliyet.php?secim=1` (yalnız okur, Ekle yetkisi ister). Eski üstte, en yeni altta ve seçilidir; telefonda en yeni üsttedir.
 - Varsayılan başlangıç 1 Ekim'dir, sezonun ilk haftalarında en az 60 gün geriye bakar (`sfh_yukleme_bas()`). Pencere, sekme ve sekme sayacı aynı tarihi kullanır.
 - Yarım kalmış faturası olan yükleme seçilince o fatura açılır, ikincisi yapılmaz.
@@ -554,8 +554,9 @@ SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı k
 
 Kullanıcı isteği, 28.12.2026. Bu bölüm önceki bölümlerdeki "satırın tamamı tıklanır", "Süzgeç" ve "SEBO'ya gönder düğmesi" yazılarının yerine geçer.
 
-- **Liste:** tek tık hücreyi seçer; çift tık, Enter, F4 ya da "Aç" kaydı açar (telefonda dokunmak açar). Boşluk seçili sütunda Bul'u açar. Bul sunucuda, süzgecin bütün sayfalarında arar (`?k[sütun]=mod:metin`; `im_bul_kimlikler()`); toplamlar, sayfalama, yazdırma ve Excel aramaya uyar. Süzgeç paneli yoktur; "Silinenleri Göster" tarihin yanındadır. Eski süzgeç adresleri çalışır, etiketinden kaldırılır.
-- **Üst çubuk (v765):** Palet Fişleri'ndeki gibi yalnız Başlangıç Tarihi, Silinenleri Göster ve araçlar. Başlık, Bitiş ve "Ara" kutusu yoktur (A2.2 ve A2.3'teki üst çubuk tanımının yerine geçer). Plaka ve parti no Faturalar'da sütundur, Boşluk ile aranır, Excel'e iner. Eski bağlantılardaki `?bit=` ve `?ara=` çalışır, etiketinden kaldırılır.
+- **Liste:** tek tık hücreyi seçer; çift tık, Enter, F4 kaydı açar (telefonda dokunmak açar). Boşluk seçili sütunda Bul'u açar. Bul sunucuda, süzgecin bütün sayfalarında arar (`?k[sütun]=mod:metin`; `im_bul_kimlikler()`); toplamlar, sayfalama, yazdırma ve Excel aramaya uyar. Süzgeç paneli yoktur; "Silinenleri Göster" tarihin yanındadır. Eski süzgeç adresleri çalışır, etiketinden kaldırılır.
+- **Üst taraf (v765), SEBO'daki gibi iki sıra:** üstte F2 - Ekle · Çoğalt · F3 - Sil · Bul · Düzelt, sağda Yazdır ve Excel; altındaki mavi çubukta Başlangıç Tarihi, Belge No, Getir ve Silinenleri Göster. Başlık, Bitiş ve "Ara" kutusu yoktur (A2.2 ve A2.3'teki üst çubuk tanımının yerine geçer). Belge No tam numaradır, doluyken tarih aralığına bakılmaz. Plaka ve parti no Faturalar'da sütundur, Boşluk ile aranır, Excel'e iner. Eski bağlantılardaki `?bit=` ve `?ara=` etikette durur.
+- **Seçili satır düğmeleri (v765):** Düzelt faturayı düzenlemeye açar (`duzelt`), F3 / Delete / Sil faturayı iptal eder (`sebo_iptal`; Taslaklar'da taslağı siler), Çoğalt / Ctrl+Shift+D yükleme seçtirir ve gönderici, teslim bilgileri, KDV, açıklama ile satış fiyatlarını taşır (`im_taslak_cogalt()`; Fatura No, GÇB No, Takip No, avans, masraf ve notlar taşınmaz). Telefonda bu düğmeler yoktur; işlemler faturanın kendi sayfasındadır. İptal fatura listede kırmızıdır.
 - **Pencere:** `.mk-win` (Palet Fişi penceresiyle aynı çerçeve). Başlığından taşınır, kenarından boyutlanır, küçülür, büyür; liste arkada kullanılır. Yer ve boy oturumda hatırlanır (`im.pencere`). 900 pikselden dar ekranda kayıt kendi sayfasında açılır.
 - **Kaydet SEBO'ya da yazar:** ayrı gönder düğmesi ve `sebo_gonder` işlemi yoktur. `kaydet` → `sfy_kaydedince()`: anahtarlar (`sfy_acik`) ve izinler uygunsa kayıt aynı istekte kuyruğa girer. Anahtarların varsayılanı ve yeri değişmedi.
 - **Yazılamıyorsa** kayıt bizde durur, nedeni taslağın üstünde görünür (`sfy_engel()`): birden çok yükleme, eksik satış fiyatı, boş kur / cari / şube, SEBO'da değişmiş fatura, kullanıcının SEBO karşılığı yok.

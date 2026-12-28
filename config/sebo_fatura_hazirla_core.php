@@ -554,6 +554,7 @@ function sfh_yukleme_kosul(array $f): array
     if ($bas !== '') { $w[] = 'y.tarih >= ?'; $p[] = $bas; }
     if ($bit !== '') { $w[] = 'y.tarih <= ?'; $p[] = $bit; }
     if ($belge !== '') { $w[] = "CONCAT('', y.belge_no) LIKE ? ESCAPE '!'"; $p[] = $desenle($belge); }
+    if ((string)($f['belge_tam'] ?? '') !== '') { $w[] = 'y.belge_no = ?'; $p[] = (int)$f['belge_tam']; }
     if ($ara !== '') {
         $desen = $desenle($ara);
         $or = [];
@@ -705,6 +706,10 @@ function sfh_taslak_liste(PDO $pdo, array $f = []): array
         $or[] = "EXISTS (SELECT 1 FROM sebo_kartlar k WHERE k.tur = 'cari' AND k.sebo_anahtar = CONCAT('', t.cari_ref) AND (k.ad LIKE ? ESCAPE '!' OR k.kod LIKE ? ESCAPE '!'))";
         array_push($p, $desen, $desen);
         $w[] = '(' . implode(' OR ', $or) . ')';
+    }
+    if ((string)($f['belge'] ?? '') !== '') {
+        $w[] = $birinde(static fn(string $y): string => "$y.belge_no = ?");
+        array_push($p, ...array_fill(0, $cokVar ? 2 : 1, (int)$f['belge']));
     }
     $durum = (string)($f['durum'] ?? '');
     $ykYok = $birinde(static fn(string $y): string => "($y.belge_no IS NULL OR COALESCE($y.silindi, 0) = 1 OR COALESCE($y.iptal, 0) = 1)");
