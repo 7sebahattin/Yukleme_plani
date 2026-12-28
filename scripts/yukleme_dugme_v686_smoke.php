@@ -305,6 +305,37 @@ $g = $_uc(['pallets' => [$_gonder($_v2, ['brut_kg' => '930'])]], ['admin' => fal
 ok('kilitli yüklemede kilit açma yetkisi olmadan kaydedilmez', $g['kod'] === 403 && abs((float)$_al((int)$_p1['id'])['brut_kg'] - 940) < 0.001, $g['kod'] . ' ' . mb_substr((string)$g['govde'], 0, 200));
 $db->prepare('UPDATE loading_records SET locked_at = NULL WHERE id = ?')->execute([$h]);
 
+echo "\n=== 7a2. v759: palet fişi olan her satır tıklanır; tıklanamayanın nedeni yazar ===\n";
+$_yd = [...$_sg, 'records.edit', 'records.loading.edit'];
+$_ac5 = static fn(array $ek): string => (string)cari_t_istek($ek + ['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['sebo' => '905'], 'admin' => false])['govde'];
+sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '0', 1);   // ayna yazılır, eşleştirici henüz sırasına gelmemiş gibi
+$_dt = static fn(int $ref, array $ek): array => ['detay' => [$ek + ['ref' => $ref * 10, 'cari_ref' => 12, 'stok_ref' => 21, 'ambalaj_ref' => 41, 'amb_dara' => '1.80', 'adet' => '60', 'darali' => '900.0000', 'dara' => '133.0000', 'safi' => '767.0000']]];
+sebo_kopru_palet($db, ['satirlar' => [$fis(111), $fis(112), $fis(113, $_dt(113, ['stok_ref' => 29])), $fis(114, ['cari_ref' => null]), $fis(115, ['tarih' => '2026-09-01'])]]);
+sebo_kopru_yukleme($db, ['satirlar' => [$yukleme(905, [$satir(9501, 1, 111), $satir(9502, 2, 112), $satir(9503, 3, 113), $satir(9504, 4, 114), $satir(9505, 5, 115), $satir(9506, 6, 999), $satir(9507, 7, 0)])]]);
+sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '1', 1);
+$_k0 = $say('loading_records');
+$gv = $_ac5(['perms' => $_sg]);
+ok('yalnız görme yetkisiyle açmak palet fişi kaydı açmaz, neden kutusu yok', $say('sebo_palet_bag', 'sebo_ref BETWEEN 111 AND 115') === 0 && !str_contains($gv, 'ysg-tiklanmayan') && $say('loading_records') === $_k0 + 1);
+$gv = $_ac5(['perms' => $_yd]);
+$_p5 = static fn(int $ref): int => (int)$tek('SELECT loading_pallet_id FROM sebo_palet_bag_satir WHERE sebo_ref = ?', [$ref]);
+ok('düzenleme yetkisiyle: bekleyen iki fiş açılışta eşlenir ve hemen tıklanır', $_p5(111) > 0 && $_p5(112) > 0 && substr_count($gv, 'data-palet-sec="' . $_p5(111) . '"') === 2
+    && substr_count($gv, 'data-palet-sec="' . $_p5(112) . '"') === 2 && substr_count($gv, 'data-palet-sec="') === 4, mb_substr($gv, 0, 300));
+$_ku = preg_match('/<div class="ysg-tiklanmayan no-print">.*?<\/div>/s', $gv, $_m) === 1 ? html_entity_decode($_m[0], ENT_QUOTES) : '';
+ok('eşleşmeyenin nedeni yazar: eksik kart, boş müşteri, kapsam öncesi, gelmemiş fiş', str_contains($_ku, '<b>1113</b> · Eşlenmemiş kart: Ürün') && str_contains($_ku, "<b>1114</b> · SEBO'daki fişte müşteri boş.")
+    && str_contains($_ku, '<b>1115</b> · Fiş tarihi eşleme başlangıcından (01.10.2026) önce.') && str_contains($_ku, "<b>ref 999</b> · Palet fişi SEBO'dan henüz gelmedi."), $_ku);
+ok('fişsiz (fason) satır ve tıklanan fiş kutuda yok; eşleme bağlantısı yalnız yöneticide', substr_count($_ku, '<li>') === 4 && !str_contains($_ku, '1111') && !str_contains($_ku, 'sebo_esleme.php')
+    && str_contains($_ac5(['admin' => true, 'perms' => $_yd]), 'sebo_esleme.php?sekme=palet_gecis#eslesmeyen'), $_ku);
+$_d0 = (int)$tek('SELECT deneme_sayisi FROM sebo_palet_bag WHERE sebo_ref = 113');
+$_ac5(['perms' => $_yd]);
+ok('yeniden açmak 10 dk dolmadan tekrar denemez', (int)$tek('SELECT deneme_sayisi FROM sebo_palet_bag WHERE sebo_ref = 113') === $_d0 && $_d0 === 1);
+$db->prepare('UPDATE loading_pallets SET brut_kg = 955 WHERE id = ?')->execute([$_p5(111)]);
+$_ac5(['perms' => $_yd]);
+ok('bizde düzeltilen palete dokunulmaz', abs((float)$tek('SELECT brut_kg FROM loading_pallets WHERE id = ?', [$_p5(111)]) - 955) < 0.001);
+$_h5 = (int)syk_kayit_id($db, 905);
+$g = $_uc(['id' => (string)$_h5, 'pallets' => [$_gonder($_al($_p5(112)), ['brut_kg' => '945'])]]);
+ok('yeni eşlenen palet pencereden kaydedilir', (json_decode((string)$g['govde'], true)['ok'] ?? false) === true && abs((float)$_al($_p5(112))['brut_kg'] - 945) < 0.001, $g['kod'] . ' ' . $g['hata'] . mb_substr((string)$g['govde'], 0, 300));
+ok('kutusuz yükleme: bütün fişler tıklanıyorsa neden kutusu çıkmaz', !str_contains($_rv($_yd), 'ysg-tiklanmayan'));
+
 echo "\n=== 7b. Yetki · kilit · silinmiş yükleme ===\n";
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$h, 'print' => '1'], 'admin' => false, 'perms' => ['records.read', 'records.loading.read']]);
 ok('SEBO görme yetkisi olmayan başlığı ?id&print ile de açamaz', ($g['kod'] === 403 || str_contains((string)$g['hata'], 'forbidden')) && !str_contains((string)$g['govde'], 'asya-pallets'), $g['kod'] . ' ' . (string)$g['hata']);

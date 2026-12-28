@@ -155,6 +155,8 @@ $cagir('depo süzgeci: bizde açılan ve SEBO araç yüklemesi başlıkları (Ma
 });
 $temizle();
 
+$cagir('palet eşleştirici sırası (v759)', fn() => sebo_pe_bekleyenler($pdo, 5));
+
 echo "— sonuçlar\n";
 $b = sebo_cari_bakiyeler($pdo, sebo_cari_bakiye_suzgec(['ara' => 'DENEME']));
 $tl = array_values(array_filter($b['satirlar'], static fn($r) => $r['pb'] === 'TL'));

@@ -971,6 +971,8 @@ input.brut-kg    { background-color: #fff3e0 !important; }
 .view-table td { vertical-align: middle; }
 .view-table .num, .view-table .center, .view-table .totals-row td, .rv-sebo-tablo .ysg-fis { white-space: nowrap; }
 .ysg-duz { font-size: .72rem; font-weight: 500; color: var(--warn); }
+.ysg-tiklanmayan { margin: 0 0 10px; padding: 8px 12px; border-left: 4px solid var(--warn); border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--text); font-size: .84rem; overflow-wrap: anywhere; }
+.ysg-tiklanmayan ul { margin: 4px 0; padding-left: 18px; }
 [data-palet-sec] { cursor: pointer; }
 /* Satırın tamamı düğme gibidir: fiş numarası ayrı bağlantı gibi görünmez */
 [data-palet-sec] .ysg-fis a { color: inherit; font-weight: 600; text-decoration: none; }
