@@ -155,6 +155,21 @@ $cagir('depo süzgeci: bizde açılan ve SEBO araç yüklemesi başlıkları (Ma
 });
 $temizle();
 
+$cagir('palet eşleştirici sırası (v759)', fn() => sebo_pe_bekleyenler($pdo, 5));
+// Köprü eşleştirirken (ayrı bağlantı kilidi tutarken) plan açılırsa ikinci eşleştirme başlamaz; kilit kalkınca fişin tek bağı olur
+$temizle759 = static function () use ($pdo): void { foreach (['sebo_palet_bag', 'sebo_palet_fisleri'] as $t) $pdo->exec("DELETE FROM $t WHERE sebo_ref = 990759"); };
+$temizle759();
+$pdo->exec("INSERT INTO sebo_palet_fisleri (sebo_ref, tarih, ozet_hash, silindi) VALUES (990759, '2030-01-01', 'x', 1)");
+$pdo2 = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$bag759 = static fn(): int => (int)$pdo->query('SELECT COUNT(*) FROM sebo_palet_bag WHERE sebo_ref = 990759')->fetchColumn();
+$kilit759 = sebo_pe_kilit_al($pdo2);
+$r1 = $cagir('eşleştirme kilitliyken deneme', fn() => sebo_pe_isle($pdo, [990759], 40, false, 4.0));
+ok('kilit başka bağlantıdayken fişe dokunulmaz', $kilit759 && ($r1['kilitli'] ?? false) === true && ($r1['islenen'] ?? -1) === 0 && $bag759() === 0, json_encode($r1));
+sebo_pe_kilit_birak($pdo2);
+$r2 = $cagir('kilit kalkınca deneme', fn() => [sebo_pe_isle($pdo, [990759], 40, false, 4.0), sebo_pe_isle($pdo2, [990759], 40, false, 4.0)]);
+ok('kilit kalkınca işlenir; iki bağlantıdan da denense tek bağ var', ($r2[0]['islenen'] ?? 0) === 1 && ($r2[1]['islenen'] ?? 0) === 1 && $bag759() === 1, json_encode($r2));
+$temizle759();
+
 echo "— sonuçlar\n";
 $b = sebo_cari_bakiyeler($pdo, sebo_cari_bakiye_suzgec(['ara' => 'DENEME']));
 $tl = array_values(array_filter($b['satirlar'], static fn($r) => $r['pb'] === 'TL'));

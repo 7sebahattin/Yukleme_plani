@@ -22,6 +22,8 @@ if (isset($_GET['sebo'])) {
     if (!syk_kayit_gorebilir(db(), (int)syk_kayit_id(db(), (int)$_GET['sebo']))) forbidden('SEBO araç yüklemelerini görme yetkiniz yok.');
     $_ysg = ysg_veri(db(), (int)$_GET['sebo']);
     if ($_ysg === null) { set_flash('error', 'SEBO araç yüklemesi bulunamadı.'); header('Location: records.php'); exit; }
+    // v759: palet fişi var ama bizde kaydı açılmamış satırlar düzenleme yetkisiyle açılınca hemen eşlenir ki tıklanabilsin
+    if (can('records.edit') && can('records.loading.edit') && sebo_pe_yukleme_esle(db(), (int)$_GET['sebo'])) $_ysg = ysg_veri(db(), (int)$_GET['sebo']) ?? $_ysg;
     $_syk_id = syk_kayit_hazirla(db(), $_ysg);
     if ($_syk_id === null) { ysg_sayfa($_ysg); exit; }
     $_GET['id'] = (string)$_syk_id;
@@ -461,7 +463,7 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
 <?php
     // v700: palet fişi satırı tıklanınca düzenleme penceresi — Düzenle düğmesiyle aynı kapı
     $_ysg_duzenle = (!$_is_locked || $_can_unlock) && can('records.edit') && can('records.loading.edit');
-    ysg_govde($_ysg, $_ysg_duzenle);
+    ysg_govde($_ysg, $_ysg_duzenle, $_ysg_duzenle ? ysg_tiklanmayan_kutusu(ysg_tiklanmayanlar(db(), $_ysg)) : '');
     if ($_ysg_duzenle) { require_once __DIR__ . '/config/yp_sebo_form.php'; ypsf_pencere_formu(db(), $id); }
     /* v686: SEBO araç yüklemesi gövdesi; düğmeler ve modallar eski kayıt sayfasınınki */ ?>
 <?php elseif (!$print): ?>

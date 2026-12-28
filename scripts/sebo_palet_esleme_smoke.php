@@ -193,6 +193,19 @@ sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '0', 1);
 ok('eşleme kapalıyken yeniden deneme hiçbir şey yapmaz', sebo_pe_eslesmeyen_tekrar($db, null)['aday'] === 0);
 sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '1', 1);
 
+echo "\n=== 10a. v759: eski eşleşmeyenler yeni fişi sırada bekletmez ===\n";
+$esk = array_map(static fn(int $r): array => $fis($r, [], [['ref' => $r * 10, 'cari_ref' => 12, 'stok_ref' => 29, 'ambalaj_ref' => 41, 'amb_dara' => '1.80', 'adet' => '50', 'darali' => '700', 'dara' => '115', 'safi' => '585']]), range(2001, 2045));
+sebo_kopru_palet($db, ['satirlar' => $esk]);
+sebo_pe_esle_bekleyen($db);
+$db->exec("UPDATE sebo_palet_bag SET son_senkron = '2026-12-01 08:00:00' WHERE sebo_ref BETWEEN 2001 AND 2045");
+$db->exec("UPDATE sebo_palet_bag SET son_senkron = '2026-12-01 07:00:00' WHERE sebo_ref = 2030");
+ok('hazırlık: ' . SEBO_PE_TETIK_AZAMI . ' sınırından çok eşleşmeyen fiş tekrar sırasında', $say('sebo_palet_bag', "durum = 'eslesmedi' AND sebo_ref BETWEEN 2001 AND 2045") === 45);
+$r = sebo_kopru_palet($db, ['satirlar' => [$fis(2099)]]);
+ok('yeni gelen fiş aynı köprü turunda eşleşir', $tek('SELECT durum FROM sebo_palet_bag WHERE sebo_ref = 2099') === 'eslesti', json_encode($r));
+$db->exec("UPDATE sebo_palet_bag SET son_senkron = '2026-12-01 08:00:00' WHERE sebo_ref BETWEEN 2001 AND 2045");
+$db->exec("UPDATE sebo_palet_bag SET son_senkron = '2026-12-01 07:00:00' WHERE sebo_ref = 2030");
+ok('tekrar denenecekler: en uzun süredir denenmeyen önce', (array_values(array_filter(sebo_pe_bekleyenler($db), static fn(int $x): bool => $x > 2000))[0] ?? 0) === 2030);
+
 echo "\n=== 11. Tetik hata fırlatmaz ===\n";
 $db->exec('ALTER TABLE sebo_palet_bag RENAME TO sebo_palet_bag_x');
 ok('tablo bozukken tetik null döner, istisna yok', (function () use ($db): bool { try { sebo_pe_tetik($db); return true; } catch (Throwable $e) { return false; } })());

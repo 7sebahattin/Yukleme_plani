@@ -115,6 +115,76 @@ function ysg_yerel_paletler(PDO $pdo, array &$satirlar): void
 }
 
 /**
+ * v759: Palet fişi olduğu hâlde tıklanamayan satırların nedeni, aynı neden tek satırda: neden => [fiş no, …].
+ * Fişsiz satır (fason) ve SEBO'da iptal/silinmiş fiş (rozeti var) yazılmaz. $b = ysg_veri() sonucu; yalnız okur.
+ * @return array<string,list<string>>
+ */
+function ysg_tiklanmayanlar(PDO $pdo, array $b): array
+{
+    $satirlar = array_filter($b['satirlar'], static fn(array $s): bool => (int)($s['paletfisi_ref'] ?? 0) > 0 && (int)($s['palet_id'] ?? 0) === 0
+        && !in_array((string)($s['pf_bag_durum'] ?? ''), ['iptal', 'silindi'], true));
+    if (!$satirlar) return [];
+    $refler = array_values(array_unique(array_map(static fn(array $s): int => (int)$s['paletfisi_ref'], $satirlar)));
+    $bag = [];
+    $bas = '';
+    try {
+        $st = $pdo->prepare('SELECT f.sebo_ref, f.tarih, f.iptal, f.silindi, b.durum, b.hata_alanlari, b.hata_mesaji FROM sebo_palet_fisleri f
+            LEFT JOIN sebo_palet_bag b ON b.sebo_ref = f.sebo_ref WHERE f.sebo_ref IN (' . implode(',', array_fill(0, count($refler), '?')) . ')');
+        $st->execute($refler);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) $bag[(int)$x['sebo_ref']] = $x;
+        $bas = sebo_pe_baslangic($pdo);
+    } catch (PDOException $e) {
+        return [];
+    }
+    $sonuc = [];
+    foreach ($satirlar as $s) {
+        $ref = (int)$s['paletfisi_ref'];
+        $x = $bag[$ref] ?? null;
+        $durum = (string)($x['durum'] ?? '');
+        if ($x !== null && ((int)$x['silindi'] === 1 || (int)$x['iptal'] === 1)) {
+            $neden = "SEBO'da " . ((int)$x['silindi'] === 1 ? 'silinmiş' : 'iptal edilmiş') . '.';
+        } elseif ($x === null) {
+            $neden = 'Palet fişi SEBO\'dan henüz gelmedi.';
+        } elseif ($durum === 'eslesmedi') {
+            $kart = [];
+            $bosMusteri = false;
+            foreach ((array)json_decode((string)$x['hata_alanlari'], true) as $k) {
+                if (!is_array($k)) continue;
+                if ((int)($k['sebo_ref'] ?? 0) === 0) { $bosMusteri = true; continue; }
+                $kart[] = (string)($k['etiket'] ?? '') . ' ' . ((string)($k['ad'] ?? '') !== '' ? (string)$k['ad'] : 'Ref ' . (int)$k['sebo_ref']);
+            }
+            $neden = trim(($kart ? 'Eşlenmemiş kart: ' . implode(', ', $kart) . '.' : '') . ($bosMusteri ? " SEBO'daki fişte müşteri boş." : ''));
+            if ($neden === '') $neden = 'Kart eşlemesi eksik.';
+        } elseif ($durum === 'gonderimde') {
+            $neden = "Bizdeki değişiklik SEBO'ya yazılıyor.";
+        } elseif ($durum === 'hatali') {
+            $yazma = in_array('yazma', (array)json_decode((string)$x['hata_alanlari'], true), true);   // veritabanı hata metni ekrana basılmaz
+            $neden = (string)$x['hata_mesaji'] !== '' && !$yazma ? (string)$x['hata_mesaji'] : 'Fiş işlenemedi.';
+        } elseif ($durum === 'eslesti') {
+            $neden = 'Bu satırın karşılığı palet fişinde bulunamadı.';
+        } elseif ((string)($x['tarih'] ?? '') !== '' && (string)$x['tarih'] < $bas) {
+            $neden = 'Fiş tarihi eşleme başlangıcından (' . ypl_tarih($bas) . ') önce.';
+        } else {
+            $neden = 'Eşleme sırasını bekliyor; biraz sonra sayfayı yenileyin.';
+        }
+        $no = (string)($s['pf_belge_no'] ?? ('ref ' . $ref));
+        if (!in_array($no, $sonuc[$neden] ?? [], true)) $sonuc[$neden][] = $no;
+    }
+    return $sonuc;
+}
+
+/** v759: ysg_tiklanmayanlar() kutusu; eşleme sayfasının bağlantısı yalnız o sayfayı açabilen yöneticiye. @param array<string,list<string>> $liste */
+function ysg_tiklanmayan_kutusu(array $liste): string
+{
+    if (!$liste) return '';
+    $h = '<div class="ysg-tiklanmayan no-print"><strong>Düzenlenemeyen palet fişleri</strong><ul>';
+    foreach ($liste as $neden => $nolar) $h .= '<li><b>' . h(implode(', ', $nolar)) . '</b> · ' . h((string)$neden) . '</li>';
+    $h .= '</ul>';
+    if (sebo_kopru_yonet_can()) $h .= '<a href="sebo_esleme.php?sekme=palet_gecis#eslesmeyen">Eşleşmeyen fişleri aç</a>';
+    return $h . '</div>';
+}
+
+/**
  * v700: Yükleme Planları listesi ve ▸ detayı, Kayıt Görünümü ile aynı düzeltilmiş değerleri gösterir.
  * SEBO başlık toplamları korunur, yalnız düzeltilen satırların farkı eklenir. $rows = sebo_ye_plan_satirlari() sonucu.
  * @param array<int,array<string,mixed>> $rows
@@ -188,8 +258,9 @@ function ysg_sayfa(array $b): void
  * Görünüm gövdesi: "Yükleme Planı — Özet" yazdırmasının düzeninde üst bölüm (etiketli tablo + Palet/Kasa/Brüt/Dara/Net kutuları),
  * Yükleme Planı tablosu, sağda Ürün Cinsi · Kasa Cinsi · Palet Tipi tabloları. render_header'dan sonra çağrılır.
  * $duzenle: palet fişi satırı tıklanınca düzenleme penceresi açılır (çağıran ypsf_pencere_formu() da basar).
+ * $tiklanmayan: ysg_tiklanmayan_kutusu() HTML'i (v759), tablonun üstünde.
  */
-function ysg_govde(array $b, bool $duzenle = false): void
+function ysg_govde(array $b, bool $duzenle = false, string $tiklanmayan = ''): void
 {
     $ref = (int)$b['sebo_ref'];
     $n0 = static fn(mixed $x): string => fmt_kg((float)$x);
@@ -261,6 +332,7 @@ function ysg_govde(array $b, bool $duzenle = false): void
 </div>
 
 <h3 class="section-title">Yükleme Planı</h3>
+<?= $tiklanmayan ?>
 
 <div class="rv-layout">
 <div class="rv-pallet-col">

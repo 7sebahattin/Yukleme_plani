@@ -580,7 +580,8 @@ function sebo_pe_esle_ref(PDO $pdo, int $ref, bool $zorla = false): array
 
 /**
  * İşlenmeyi bekleyen fişler: bağı olmayan (kapsam içi), kaynak özeti değişen, SEBO'da silinip bizde silinmeyen,
- * ve en az 10 dk önce eşleşemeyen. @return list<int> sebo_ref
+ * ve en az 10 dk önce eşleşemeyen. v759: önce yeni/değişen fişler, sonra tekrar denenecekler (en uzun süredir denenmeyen önce);
+ * eskiden küçük ref'li eşleşmeyenler köprü turunun sınırını doldurup yeni fişleri sırada bekletebiliyordu. @return list<int> sebo_ref
  */
 function sebo_pe_bekleyenler(PDO $pdo, int $limit = SEBO_PE_TUR_AZAMI, ?int $simdi = null): array
 {
@@ -593,7 +594,8 @@ function sebo_pe_bekleyenler(PDO $pdo, int $limit = SEBO_PE_TUR_AZAMI, ?int $sim
            OR (b.id IS NOT NULL AND f.silindi = 1 AND b.durum <> 'silindi')
            OR (b.id IS NOT NULL AND f.silindi = 0 AND b.durum = 'silindi')
            OR (b.id IS NOT NULL AND b.durum = 'eslesmedi' AND (b.son_senkron IS NULL OR b.son_senkron < ?))
-        ORDER BY f.sebo_ref
+        ORDER BY CASE WHEN b.durum = 'eslesmedi' AND b.kaynak_ozet = f.ozet_hash THEN 1 ELSE 0 END,
+                 CASE WHEN b.durum = 'eslesmedi' AND b.kaynak_ozet = f.ozet_hash THEN b.son_senkron END, f.sebo_ref
         LIMIT " . max(1, $limit));
     $st->execute([$bas, $tekrar]);
     return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
@@ -620,6 +622,31 @@ function sebo_pe_tekrar_denenecekler(PDO $pdo, int $limit = SEBO_PE_TUR_AZAMI, i
         WHERE b.durum IN ('eslesmedi', 'hatali') AND b.sebo_ref > ? ORDER BY b.sebo_ref LIMIT " . max(1, $limit));
     $st->execute([$sonra]);
     return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/**
+ * v759: Kayıt Görünümü açılınca o araç yüklemesinin bizde kaydı açılmamış palet fişlerini hemen dener (köprünün sırasını beklemez).
+ * Yalnız kaydı hiç açılmamış, SEBO'da canlı ve kapsam içi fişler; eşleşmeyen/hatalı olan 10 dk dolmadan ya da fiş değişmeden tekrar denenmez.
+ * Mevcut kayda dokunmaz. Hata fırlatmaz. @return bool en az bir fiş eşleşti mi (görünüm verisi yeniden okunmalı)
+ */
+function sebo_pe_yukleme_esle(PDO $pdo, int $yuklemeRef): bool
+{
+    try {
+        if ($yuklemeRef <= 0 || !sebo_pe_acik($pdo)) return false;
+        $st = $pdo->prepare("SELECT DISTINCT f.sebo_ref FROM sebo_yukleme_detaylari d
+            JOIN sebo_palet_fisleri f ON f.sebo_ref = d.paletfisi_ref
+            LEFT JOIN sebo_palet_bag b ON b.sebo_ref = f.sebo_ref
+            WHERE d.belge_ref = ? AND d.paletfisi_ref > 0 AND f.silindi = 0 AND f.iptal = 0 AND f.tarih >= ?
+              AND (b.id IS NULL OR (b.loading_record_id IS NULL AND b.durum IN ('eslesmedi', 'hatali')
+                   AND (b.kaynak_ozet <> f.ozet_hash OR b.son_senkron IS NULL OR b.son_senkron < ?)))
+            ORDER BY f.sebo_ref LIMIT " . SEBO_PE_TETIK_AZAMI);
+        $st->execute([$yuklemeRef, sebo_pe_baslangic($pdo), date('Y-m-d H:i:s', time() - SEBO_PE_ESLESMEDI_TEKRAR_SN)]);
+        $refler = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+        return $refler && sebo_pe_isle($pdo, $refler, SEBO_PE_TETIK_AZAMI, false, SEBO_PE_TETIK_SN)['eslesti'] > 0;
+    } catch (Throwable $e) {
+        error_log('[sebo_pe_yukleme_esle] ' . $e->getMessage());
+        return false;
+    }
 }
 
 /** @param list<int> $refler @return array{islenen:int,eslesti:int,eslesmedi:int,hatali:int,iptal:int,silindi:int,diger:int,kalan:bool,kilitli:bool,son_ref:int} */
