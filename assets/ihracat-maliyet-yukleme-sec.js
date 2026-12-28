@@ -164,7 +164,7 @@
     sec.addEventListener('click', () => faturaAc(secili()));
     govde.addEventListener('change', e => { if (e.target.closest('.imys-isaret')) isaretYaz(); });
     pencere.querySelectorAll('[data-imys="kapat"]').forEach(b => b.addEventListener('click', () => pencere.close()));
-    pencere.addEventListener('close', () => { istek++; });
+    pencere.addEventListener('close', () => { if (!pencere.open) istek++; });   // 'close' geç gelir; pencere yeniden açıldıysa yeni istek düşmesin
     govde.addEventListener('click', e => {
         const tr = e.target.closest('tr');
         if (!tr || e.target.closest('td[data-col="isaret"]')) return;
