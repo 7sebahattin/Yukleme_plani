@@ -367,11 +367,11 @@ const PF_BUL_KOLON = ['belge_no', 'sebo_ref', 'tarih', 'parti_no', 'palet_adi', 
 const PF_BUL_SAYI = ['kasa_adeti', 'brut_kg', 'dara_kg', 'net_kg', 'plt_dara', 'amb_dara'];
 
 /** @return array<string,array{mod:string,metin:string}> doğrulanmış süzgeçler */
-function pf_bul_coz(mixed $k): array
+function pf_bul_coz(mixed $k, array $kolonlar = PF_BUL_KOLON): array
 {
     $o = [];
     foreach (is_array($k) ? $k : [] as $kol => $v) {
-        if (!is_string($v) || !in_array($kol, PF_BUL_KOLON, true) || !str_contains($v, ':')) continue;
+        if (!is_string($v) || !in_array($kol, $kolonlar, true) || !str_contains($v, ':')) continue;
         [$mod, $metin] = explode(':', $v, 2);
         $metin = mb_substr(trim($metin), 0, 100);
         if (!in_array($mod, PF_BUL_MOD, true)) continue;
@@ -388,7 +388,7 @@ function pf_bul_sayi(string $s, bool $esit): string
 }
 
 /** Satır bütün süzgeçlere uyuyor mu? $hucre: sütun → görünen metin. @param array<string,array{mod:string,metin:string}> $suz */
-function pf_bul_uyar(callable $hucre, array $suz): bool
+function pf_bul_uyar(callable $hucre, array $suz, array $sayi = PF_BUL_SAYI): bool
 {
     $bak = static fn(string $mod, string $d, string $m): bool => match ($mod) {
         'basla' => str_starts_with($d, $m), 'icinde' => str_contains($d, $m), 'esit' => $d === $m,
@@ -399,7 +399,7 @@ function pf_bul_uyar(callable $hucre, array $suz): bool
         $ters = str_ends_with($f['mod'], '_degil');
         $mod = $ters ? substr($f['mod'], 0, -6) : $f['mod'];
         $d = tr_kucuk($hucre($kol)); $m = tr_kucuk($f['metin']);
-        $uyar = $bak($mod, $d, $m) || (in_array($kol, PF_BUL_SAYI, true) && $bak($mod, pf_bul_sayi($d, $mod === 'esit'), pf_bul_sayi($m, $mod === 'esit')));
+        $uyar = $bak($mod, $d, $m) || (in_array($kol, $sayi, true) && $bak($mod, pf_bul_sayi($d, $mod === 'esit'), pf_bul_sayi($m, $mod === 'esit')));
         if ($uyar === $ters) return false;
     }
     return true;
