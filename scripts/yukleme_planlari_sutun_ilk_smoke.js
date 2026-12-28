@@ -58,7 +58,13 @@ const esit = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     if (yerel) await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), ['asya.' + ANAHTAR, JSON.stringify(yerel)]);
     await ctx.addInitScript(() => {
       window.__kay = [];
-      new PerformanceObserver(l => l.getEntries().forEach(e => window.__kay.push({ deger: e.value, oge: (e.sources || []).map(s => { const d = s.node && (s.node.nodeType === 1 ? s.node : s.node.parentElement); return (d ? d.tagName + (d.id ? '#' + d.id : '') + '.' + String(d.className).trim().replace(/\s+/g, '.') : '?') + ` ${Math.round(s.previousRect.x)},${Math.round(s.previousRect.y)}→${Math.round(s.currentRect.x)},${Math.round(s.currentRect.y)}`; }) }))).observe({ type: 'layout-shift', buffered: true });
+      window.__iz = []; let son = '';
+      (function bak() {
+        const m = document.querySelector('main.container'), r = m && m.firstElementChild && document.querySelector('.pf-page, main > section');
+        if (r) { const k = r.getBoundingClientRect(), c = getComputedStyle(m), d = [c.padding, c.marginLeft, Math.round(k.left), Math.round(k.top), Math.round(k.width), Math.round(k.height), document.readyState, innerWidth, Array.from(document.styleSheets).map(x => (x.href || 'ic').split('/').pop().split('?')[0]).join('+'), document.body.className].join(' | '); if (d !== son) { son = d; window.__iz.push(Math.round(performance.now()) + ' ' + d); } }
+        requestAnimationFrame(bak);
+      })();
+      new PerformanceObserver(l => l.getEntries().forEach(e => window.__kay.push({ ms: Math.round(e.startTime), deger: e.value, oge: (e.sources || []).map(s => { const d = s.node && (s.node.nodeType === 1 ? s.node : s.node.parentElement); return (d ? d.tagName + (d.id ? '#' + d.id : '') + '.' + String(d.className).trim().replace(/\s+/g, '.') : '?') + ` ${Math.round(s.previousRect.x)},${Math.round(s.previousRect.y)}→${Math.round(s.currentRect.x)},${Math.round(s.currentRect.y)}`; }) }))).observe({ type: 'layout-shift', buffered: true });
     });
     const p = await ctx.newPage();
     p.on('pageerror', e => hatalar.push(dosya + ': ' + e.message));
@@ -80,7 +86,7 @@ const esit = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   };
   const listeAc = async (vp, dok, sec) => { const p = await ac('records.php', { baslangic: '2026-10-01' }, vp, dok, sec); await p.waitForSelector('#recSutunDialog', { state: 'attached' }); await p.waitForTimeout(150); return p; };
   const calistir = async p => { p.birak(); await p.waitForFunction(() => document.querySelector('#recTable .pf-rs') && document.querySelector('.pf-row-selected')); await p.waitForTimeout(150); };
-  const kaymaPuani = p => p.evaluate(() => ({ puan: Math.round(window.__kay.reduce((s, x) => s + x.deger, 0) * 10000) / 10000, oge: window.__kay.flatMap(x => x.oge).slice(0, 12) }));
+  const kaymaPuani = p => p.evaluate(() => ({ puan: Math.round(window.__kay.reduce((s, x) => s + x.deger, 0) * 10000) / 10000, oge: window.__kay.flatMap(x => x.oge).slice(0, 12), ms: window.__kay.map(x => x.ms + ':' + x.deger.toFixed(4)), iz: window.__iz.slice(0, 10) }));
 
   const TUM = { belge_no: 91, sebo_ref: 64, tarih: 99, parti_no: 177, firma: 260, nakliyeci: 141, plaka: 101, dorse: 88, sofor: 123, sofor_tel: 118, urun: 211, palet: 66, adet: 74, brut: 92, dara: 71, net: 97, depo: 133,
     ftr_ref: 77, bek_ref: 72, doviz: 83, aciklama: 144, aciklama2: 122, notlar: 155, islem: 81, islem_zaman: 137, kullanici: 111, sube: 104, sebo: 166 };
