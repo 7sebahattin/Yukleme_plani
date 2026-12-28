@@ -292,6 +292,41 @@ function sebo_yukleme_detay_hazirla(PDO $pdo, array $refler, int $haricId, array
 }
 
 /**
+ * v762: Yükleme Planları'nda açılmış yüklemenin kendi (palet fişsiz) paletleri → SEBO'nun PALETFISI_REF = 0 satırları. Elle açılmış taslakta boş.
+ * Kasa / palet darası SEBO kartından, satır darası bizdeki paletten (SEBO'da fişsiz satırın darası serbesttir). @param list<string> $h @return list<array<string,mixed>>
+ */
+function sebo_yukleme_fissiz_detay(PDO $pdo, int $gonderimId, array &$h): array
+{
+    try {
+        $st = $pdo->prepare('SELECT p.* FROM loading_pallets p JOIN sebo_yukleme_yeni y ON y.loading_record_id = p.loading_record_id WHERE y.gonderim_id = ? ORDER BY p.sira_no, p.id');
+        $st->execute([$gonderimId]);
+    } catch (PDOException) {
+        return [];   // tablo kurulu değil: kendiliğinden gönderim de yok
+    }
+    $paletler = $st->fetchAll(PDO::FETCH_ASSOC);
+    if (!$paletler) return [];
+    $sec = [];
+    foreach (['stok', 'ambalaj', 'palet'] as $tur) $sec[$tur] = array_filter(sebo_gonderim_secenekler($pdo, $tur), static fn(array $k): bool => $k['sebo_ref'] !== null);
+    $o = [];
+    foreach ($paletler as $p) {
+        $ad = 'Palet ' . ((string)$p['palet_no'] !== '' ? $p['palet_no'] : $p['id']);
+        $stok = array_values(array_filter($sec['stok'], static fn(array $k): bool => sebo_fold($k['ad']) === sebo_fold((string)$p['urun_cinsi'])));
+        $amb = $sec['ambalaj'][(int)($p['kasa_stok_id'] ?? 0)] ?? null;
+        $plt = $sec['palet'][(int)($p['palet_stok_id'] ?? 0)] ?? null;
+        $n = count($h);
+        if (count($stok) !== 1) $h[] = "$ad: ürünün SEBO karşılığı " . ($stok ? 'birden çok' : 'yok') . " ({$p['urun_cinsi']}).";
+        if ($amb === null && (int)($p['kasa_stok_id'] ?? 0) > 0) $h[] = "$ad: kasa cinsinin SEBO karşılığı yok.";
+        if ($plt === null && (int)($p['palet_stok_id'] ?? 0) > 0) $h[] = "$ad: palet tipinin SEBO karşılığı yok.";
+        if (abs((float)$p['brut_kg'] - round((float)$p['brut_kg'])) > 0.00001) $h[] = "$ad: brüt kg tam sayı olmalı (SEBO yükleme satırı tam kg ister).";
+        if (count($h) > $n) continue;
+        $o[] = ['fissiz' => 1, 'stok_ref' => $stok[0]['sebo_ref'], 'ambalaj_ref' => $amb['sebo_ref'] ?? 0, 'palet_ref' => $plt['sebo_ref'] ?? 0, 'adet' => (int)$p['kasa_adeti'],
+            'darali' => (int)round((float)$p['brut_kg']), 'dara' => (int)round((float)$p['dara_kg']), 'plt_dara' => number_format((float)($plt['agirlik'] ?? 0), 4, '.', ''),
+            'amb_dara' => number_format((float)($amb['agirlik'] ?? 0), 4, '.', ''), 'aciklama' => ''];
+    }
+    return $o;
+}
+
+/**
  * Taslağı SEBO yüküne çevirir; eksik/yanlış her şeyi listeler (varsayım YOK).
  * @param array{kayit:array<string,mixed>,paletler:list<int>} $t @return array{hatalar:list<string>,yuk:?array<string,mixed>}
  */
@@ -323,9 +358,10 @@ function sebo_yukleme_gonderim_hazirla(PDO $pdo, array $t, int $uid, array $ayar
         'user_name' => (string)$kullanici, 'user_act' => (string)$ayar['user_act'],
     ];
     $refler = $t['paletler'];
-    if (!$refler) $h[] = 'En az bir palet fişi seçin.';
+    $fissiz = sebo_yukleme_fissiz_detay($pdo, (int)$k['id'], $h);
+    if (!$refler && !$fissiz) $h[] = 'En az bir palet fişi seçin.';
     if (!sebo_palet_hazir($pdo)) $h[] = 'SEBO palet fişi aynası kurulmamış.';
-    $detay = sebo_yukleme_detay_hazirla($pdo, $refler, (int)$k['id'], $h);
+    $detay = [...sebo_yukleme_detay_hazirla($pdo, $refler, (int)$k['id'], $h), ...$fissiz];
     if ($h) return ['hatalar' => array_values(array_unique($h)), 'yuk' => null];
     try {
         $yuk = sebo_yukleme_yuk_dogrula(['baslik' => $baslik, 'detay' => $detay, 'belge_kapsam' => (string)$ayar['belge_kapsam']]);   // ajanla AYNI kural

@@ -248,10 +248,10 @@ function ypl_ciftler_html(array $ciftler): string
  * v697: SEBO yükleme satırının "Palet Fişi" hücresi — SEBO palet fişi belge no (kullanıcı kararı 2026-12-24: bizdeki numara gösterilmez,
  * SEBO baz alınır). Bizde bağlı kayıt varsa numara o fişe bağlantıdır; SEBO'da iptal/silinmişse yalnız o rozet eklenir.
  */
-function ypl_palet_fisi_hucre(array $s): string
+function ypl_palet_fisi_hucre(array $s, string $fissizUrl = ''): string
 {
     $pf = (int)($s['paletfisi_ref'] ?? 0);
-    if ($pf <= 0) return '—';
+    if ($pf <= 0) return $fissizUrl === '' ? '—' : '<a href="' . h($fissizUrl) . '">Fişsiz</a>';
     $no = h((string)($s['pf_belge_no'] ?? ('ref ' . $pf)));
     $rid = ($s['pf_bizde'] ?? null) === null ? 0 : (int)$s['pf_bizde'];
     $html = $rid > 0 ? '<a href="record_view.php?id=' . $rid . '">' . $no . '</a>' : $no;

@@ -295,7 +295,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             role_require_pallet_depots($_sf_depo);
             $_sf_kilit = ypsf_kilit_hatasi(db(), array_values(array_unique(array_map(static fn($x) => (int)$x['loading_record_id'], $_sf_degisen))));
             if ($_sf_kilit !== null) $errors[] = $_sf_kilit;
-            if ($form_yerel && sebo_yn_acik(db()) && array_filter($_sf_degisen, static fn($x) => !empty($x['sebo_degisti']))) $errors[] = 'Yükleme SEBO\'ya yazılırken palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
+            if ($form_yerel && sebo_yn_acik(db()) && array_filter($_sf_degisen, static fn($x) => !empty($x['sebo_degisti']) && empty($x['kendi']))) $errors[] = 'Yükleme SEBO\'ya yazılırken palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
         }
     }
 

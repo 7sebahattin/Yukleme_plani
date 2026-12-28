@@ -330,6 +330,9 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             <?php if ($_form_yerel): ?><button type="button" class="btn btn-primary pallet-add-main" id="pfYukleBtn">＋ Palet Fişinden Yükle</button><?php endif; ?>
         </div>
     </div>
+    <?php if ($form_syk && !$_ftr_kilitli && ($_fz_say = count(array_filter($form_ysg['satirlar'] ?? [], static fn(array $s): bool => (int)($s['paletfisi_ref'] ?? 0) === 0))) > 0): /* v762 */ ?>
+    <p class="muted" data-fissiz-say="<?= $_fz_say ?>">Bu yüklemede palet fişi olmayan <?= $_fz_say ?> palet daha var.<?php if (function_exists('sebo_ypl_can') && sebo_ypl_can() && sebo_ypl_acik(db())): ?> <a href="sebo_yukleme_palet.php?ref=<?= (int)$form_ysg['sebo_ref'] ?>#fissiz">Fişsiz paletleri düzenle</a><?php endif; ?></p>
+    <?php endif; ?>
 
     <!-- Toplu Giriş — Excel Tablo -->
     <div id="topluPanel" class="toplu-panel" style="display:none">

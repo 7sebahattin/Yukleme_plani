@@ -102,6 +102,58 @@ ok('kuyruktayken fatura kesilmişse yazıcı reddeder', $yd(801) === [104] && st
 $fb('UPDATE IHRACATYUKLEME SET FTR_REF = NULL WHERE REF = 801');
 $ajan->tur(); $ajan->tur();
 
+echo "\n=== 4b. Palet fişsiz satırlar (v762) ===\n";
+foreach ([['stok', 21, 'NAR', 1, null], ['stok', 22, 'KAPYA BİBER', 1, null], ['stok', 23, 'NAYLON', 3, null], ['ambalaj', 41, 'KASA A', null, 1.8], ['ambalaj', 42, 'KASA B', null, 2], ['palet', 31, 'PALET A', null, 25]] as [$t1, $r1, $a1, $tip1, $kg1]) {
+    if ((int)$tek('SELECT COUNT(*) FROM sebo_kartlar WHERE tur = ? AND sebo_ref = ?', [$t1, $r1]) === 0) $sql('INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad, tip, agirlik) VALUES (?, ?, ?, ?, ?, ?, ?)', [$t1, (string)$r1, $r1, '', $a1, $tip1, $kg1]);
+    else $sql('UPDATE sebo_kartlar SET tip = ?, agirlik = ? WHERE tur = ? AND sebo_ref = ?', [$tip1, $kg1, $t1, $r1]);
+}
+$fz = static fn(): array => $fb('SELECT * FROM IHRACATYUKLEMEDETAY WHERE BELGE_REF = 801 AND PALETFISI_REF = 0 ORDER BY SATIR_NO, REF');
+$fj = static fn(array ...$x): array => ['fissiz' => (string)json_encode($x, JSON_UNESCAPED_UNICODE)];
+$yeni = ['islem' => 'ekle', 'ref' => 0, 'satir_no' => 9, 'stok_ref' => 22, 'ambalaj_ref' => 41, 'palet_ref' => 31, 'adet' => 50, 'darali' => 700, 'dara' => 120, 'aciklama' => 'fason biber'];
+foreach (['ürünsüz' => ['stok_ref' => 0], 'ürün olmayan kart' => ['stok_ref' => 23], 'kasa adeti yok' => ['adet' => ''], 'dara brütten büyük' => ['dara' => 701], 'ondalık kg' => ['darali' => '700,5'], 'yabancı satır' => ['islem' => 'duzelt', 'ref' => 5]] as $ne => $ek) $gonder(801, 'degistir', $fj($ek + $yeni));
+ok('eksik / bozuk fişsiz satır kuyruğa girmez', $is() === 0);
+$sql("UPDATE sebo_kopru SET ajan_surum = '1.34.0' WHERE id = 1");
+$g = $gonder(801, 'degistir', $fj($yeni));
+ok('eski köprüde açık mesajla durur', $is() === 0 && str_contains($metin($g), '1.35.0'), $metin($g));
+$sql('UPDATE sebo_kopru SET ajan_surum = ? WHERE id = 1', [SEBO_AJAN_SURUM]);
+$g = $gonder(801, 'degistir', $fj($yeni, ['satir_no' => 9, 'stok_ref' => 21, 'adet' => 10, 'darali' => 100, 'dara' => 18] + $yeni));
+$sql("UPDATE sebo_kopru SET ajan_surum = '1.34.0' WHERE id = 1");
+ok('kuyruktaki fişsiz iş eski köprüye verilmez', $is() === 1 && !(array_filter(sebo_kopru_gonderim_al($db, ['db' => 'SEBO_DENEME.FDB', 'moduller' => ['yukleme_palet']])['isler'], static fn(array $x): bool => ($x['modul'] ?? '') === 'yukleme_palet')), $metin($g));
+$ajan->tur();
+$r = $fz(); $b = $yk(801);
+ok('eklendi: PALETFISI_REF 0, elle dara aynen, safi hesaplandı, açıklama büyük harf', count($r) === 2 && (int)$r[0]['DARA'] === 120 && (int)$r[0]['SAFI'] === 580 && $r[0]['ACIKLAMA'] === 'FASON BİBER' && abs((float)$r[0]['PLT_DARA'] - 25) < 0.001 && abs((float)$r[0]['AMB_DARA'] - 1.8) < 0.001, $goster([$r, array_slice($loglar, -4)]));
+ok('başlık: aynı palet no tek palet sayılır (SEBO), toplamlar satırlardan; fişli palet işareti durur', (int)$b['PALET'] === 2 && (int)$b['ADET'] === 120 && (int)$b['DARALI'] === 1700 && (int)$b['SAFI'] === 767 + 580 + 82 && (int)$fis(104)['YUKLEME_REF'] === 801, $goster($b));
+$ajan->tur(); $ajan->tur();
+$satir = static fn(array $s, array $ek = []): array => $ek + ['islem' => 'duzelt', 'ref' => (int)$s['REF'], 'satir_no' => (int)$s['SATIR_NO'], 'stok_ref' => (int)$s['STOK_REF'], 'ambalaj_ref' => (int)$s['AMBALAJ_REF'], 'palet_ref' => (int)$s['PALET_REF'],
+    'adet' => (int)$s['ADET'], 'darali' => (int)$s['DARALI'], 'dara' => (int)$s['DARA'], 'aciklama' => $s['ACIKLAMA']];
+$g = $sayfa(801);
+ok('ayna okudu, söylenecek uyarı yok; ekranda fişsiz satırlar', count($ayna(801)) === 3 && sebo_ypl_durumu($db, 801) === null && str_contains($g['govde'], 'Palet fişsiz paletler') && str_contains($g['govde'], 'FASON BİBER'), $goster([$ayna(801), sebo_ypl_durumu($db, 801)]) . $metin($g));
+$gonder(801, 'degistir', $fj($satir($r[0])));
+ok('değişmeyen satır iş açmaz', $is() === 0);
+$gonder(801, 'degistir', $fj($satir($r[0], ['satir_no' => 10, 'ambalaj_ref' => 42, 'darali' => 750]), $satir($r[1], ['islem' => 'sil'])));
+$ajan->tur();
+$r2 = $fz(); $b = $yk(801);
+ok('aynı satır düzeldi (REF aynı), öteki silindi, kart darası yeni karttan, fişli satıra dokunulmadı', count($r2) === 1 && $r2[0]['REF'] == $r[0]['REF'] && (int)$r2[0]['SATIR_NO'] === 10 && (int)$r2[0]['SAFI'] === 630 && abs((float)$r2[0]['AMB_DARA'] - 2) < 0.001 && (int)$b['PALET'] === 2 && (int)$b['DARALI'] === 1650
+    && (int)$fis(104)['YUKLEME_REF'] === 801, $goster([$r2, $b, array_slice($loglar, -4)]));
+$ajan->tur(); $ajan->tur();
+$gonder(801, 'degistir', $fj($satir($r2[0], ['adet' => 55])));
+$fb('UPDATE IHRACATYUKLEMEDETAY SET ADET = 51 WHERE REF = ' . (int)$r2[0]['REF']);
+$ajan->tur();
+$d = sebo_ypl_durumu($db, 801);
+ok('satır bu arada SEBO\'da değiştiyse SEBO kazanır, neden söylenir', (int)$fz()[0]['ADET'] === 51 && str_contains((string)($d['metin'] ?? ''), 'bu arada SEBO'), $goster($d));
+$gonder(801, 'goruldu', ['id' => (string)($d['id'] ?? 0)]);
+$fb("UPDATE IHRACATYUKLEME SET ADET = 111, USER_ACT = 'Degişti' WHERE REF = 801");
+$ajan->tur(); $ajan->tur();
+$gonder(801, 'degistir', $fj($satir($fz()[0], ['islem' => 'sil'])) + ['cikan' => ['104']]);
+ok('yüklemede hiç palet kalmayacaksa kaydedilmez', $is() === 0);
+$g = $sayfa(802);
+ok('faturalı yüklemede fişsiz satır eklenemez', !str_contains($g['govde'], 'yplFzEkle'));
+$kr = ['modul' => 'yukleme_palet']; $fb('UPDATE IHRACATYUKLEME SET FTR_REF = 77 WHERE REF = 801');
+$red2 = $hata(static fn() => (new SeboDuzeltYazici($fbAyar, 'yukleme_duzelt'))->yaz(['hedef_ref' => 801, 'belge_no' => 601, 'user_name' => 'SEBOKUL1', 'degisen' => ['plaka' => ['eski' => '34ABC123', 'yeni' => '34XYZ1']]], static fn() => null));
+ok('faturalı yüklemenin başlığında hiçbir alan yazılmaz', str_contains($red2, 'faturası var') && $yk(801)['PLAKA'] === '34ABC123', $red2);
+$fb('UPDATE IHRACATYUKLEME SET FTR_REF = NULL WHERE REF = 801');
+$ajan->tur(); $ajan->tur();
+
 echo "\n=== 5. İptal ===\n";
 $g = $gonder(801, 'iptal');
 ok('onaysız iptal edilmez', $is() === 0 && str_contains($metin($g), 'onay kutusunu'), $metin($g));

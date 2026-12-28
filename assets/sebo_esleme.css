@@ -153,6 +153,12 @@
 .ypl-tablo .sayi { text-align: right; white-space: nowrap; }
 .ypl-tablo tr.ypl-cikar td { background: var(--danger-soft); }
 .ypl-tablo tr.ypl-ekle td { background: var(--success-soft); }
+/* v762: palet fişsiz paletler (satıra basınca pencere) */
+.ypl-bas { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.ypl-bas h2 { margin: 0; }
+.ypl-no { min-width: 44px; min-height: 32px; text-align: left; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 700; cursor: pointer; }
+#yplFz tbody tr[data-i] { cursor: pointer; }
+#yplFz tr.ypl-cikar td:not(:first-child) { text-decoration: line-through; }
 .ypl-ara { width: 100%; max-width: 420px; }
 .ypl-cubuk { position: sticky; bottom: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; margin: 0 0 12px; background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow); }
 .ypl-cubuk span { font-weight: 600; }
