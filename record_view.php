@@ -59,6 +59,7 @@ if (!empty($record['urun_sahibi_id'])) {
 
 $pallets = syk_form_paletleri(db(), $id);   // v686/v691: başlık → bağlı palet fişlerinin paletleri; SEBO palet fişi → stok kartı adları
 $_sebo_pal = $pallets !== null;
+$_kayitsiz = count(array_filter($pallets ?? [], static fn(array $p): bool => !empty($p['kayitsiz'])));   // v761: bizde paleti olmayan SEBO satırları (palet fişsiz)
 if ($pallets === null) {
 $st = db()->prepare("
     SELECT p.*,
@@ -198,7 +199,7 @@ $palet_bottom_label = !empty($palet_tipi_names)
     : 'PALET';
 
 // 26 satır için pallets'i doldur (boş satırlar için null bırak)
-$grid_rows = 26;
+$grid_rows = max(26, count($pallets));   // v761: 26'dan çok palet varsa tablo uzar, satır düşmez
 $pallets_grid = [];
 for ($i = 0; $i < $grid_rows; $i++) {
     $pallets_grid[$i] = $pallets[$i] ?? null;
@@ -462,7 +463,9 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
 <?php if (!$print && $_ysg !== null): ?>
 <?php
     // v700: palet fişi satırı tıklanınca düzenleme penceresi — Düzenle düğmesiyle aynı kapı
-    $_ysg_duzenle = (!$_is_locked || $_can_unlock) && can('records.edit') && can('records.loading.edit');
+    require_once __DIR__ . '/config/yp_baslik_kart.php';
+    echo ypsf_fatura_kilidi_kutusu($_ysg);   // v761: faturalı yükleme SEBO'daki gibi kapalı; nedeni burada yazar
+    $_ysg_duzenle = ypsf_fatura_kilidi($_ysg) === '' && (!$_is_locked || $_can_unlock) && can('records.edit') && can('records.loading.edit');
     ysg_govde($_ysg, $_ysg_duzenle, $_ysg_duzenle ? ysg_tiklanmayan_kutusu(ysg_tiklanmayanlar(db(), $_ysg)) : '');
     if ($_ysg_duzenle) { require_once __DIR__ . '/config/yp_sebo_form.php'; ypsf_pencere_formu(db(), $id); }
     /* v686: SEBO araç yüklemesi gövdesi; düğmeler ve modallar eski kayıt sayfasınınki */ ?>
@@ -1231,13 +1234,18 @@ $brand_label = $_b !== '' ? ($_brand_names[$_b] ?? $_b) : 'ASYA FRESH';
         <label class="bm-check-label">
           <input type="checkbox" id="bmAll" checked>
           <strong>Tüm Paletler</strong>
-          <span class="muted">(<?= count($pallets) ?> palet seçildi)</span>
+          <span class="muted">(<?= count($pallets) - $_kayitsiz ?> palet seçildi)</span>
         </label>
+        <?php if ($_kayitsiz): ?><p class="muted" style="font-size:.8rem;margin:0;padding:0 12px 6px"><?= $_kayitsiz ?> palet seçilemez: bizde palet kaydı yok, malzeme bağlanamaz.</p><?php endif; ?>
       </div>
       <div class="bm-pallet-list">
         <?php foreach ($pallets as $p): ?>
-        <label class="bm-check-label">
+        <label class="bm-check-label"<?= !empty($p['kayitsiz']) ? ' data-kayitsiz="1"' : '' ?>>
+          <?php if (!empty($p['kayitsiz'])): /* v761: bizde palet kaydı yok, malzeme bağlanacak yer yok; listede görünür, seçilemez */ ?>
+          <input type="checkbox" disabled>
+          <?php else: ?>
           <input type="checkbox" class="bm-pallet-cb" value="<?= (int)$p['id'] ?>" checked>
+          <?php endif; ?>
           <span>Palet <?= h($p['palet_no']) ?></span>
           <span class="muted"><?php if (!empty($p['kasa_cinsi_adi'])): ?><?= h($p['kasa_cinsi_adi']) ?><?php if (!empty($p['size'])): ?> (<?= h($p['size']) ?>)<?php endif; ?> · <?php endif; ?><?= (int)$p['kasa_adeti'] ?> kasa · <?= h(fmt_kg($p['brut_kg'])) ?> kg</span>
         </label>

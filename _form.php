@@ -103,6 +103,7 @@ $_suggest_lists = $form_is_cikma ? [] : record_suggest_lists();
 // Şoför seçilince telefonu otomatik dolsun diye ad → son telefon eşlemesi
 $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 ?>
+<?php $_ftr_kilitli = $form_syk && ypsf_fatura_kilidi($form_ysg ?? null) !== '';   // v761: SEBO'daki gibi bütün fiş kilitli ?>
 <form method="post" action="<?= h($form_action) ?>" id="recordForm" class="record-form" novalidate<?= $form_syk ? ' data-syk-baslik="1"' : '' ?><?= $form_sebo ? ' data-sebo-form="1"' : '' ?><?= $_form_yerel ? ' data-yerel-yukleme="1" data-yukleme-id="' . (int)($record['id'] ?? 0) . '"' : '' ?><?= $_form_arac ? ' data-arac-yukleme="1"' : '' ?>>
 <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
 <?php if ($is_edit_mode): ?>
@@ -119,7 +120,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
         <a href="<?= h($_cu) ?>" class="btn btn-ghost"
            data-list-back="<?= $_flpage ?>"
            data-record-id="<?= (int)($record['id'] ?? 0) ?>">İptal</a>
-        <button class="btn btn-primary btn-lg" type="submit"><?= h($submit_label) ?></button>
+        <?php if (!$_ftr_kilitli): ?><button class="btn btn-primary btn-lg" type="submit"><?= h($submit_label) ?></button><?php endif; ?>
     </div>
 </div>
 
@@ -131,6 +132,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 <?php elseif ($form_sebo && $form_sebo_tur === 'yerel'): ?>
 <input type="hidden" form="recordForm" name="yerel_form" value="1">
 <?php endif; ?>
+<?php if ($_ftr_kilitli) echo ypsf_fatura_kilidi_kutusu($form_ysg); ?>
 <?php if ($form_syk): ypsf_baslik_kartlari($record, $form_ysg ?? null, $_syk_engel === '', $form_syk_istek ?? null); else: ?>
 <!-- ============== GENEL BİLGİLER (açılır) ============== -->
 <?php if ($_form_yerel): /* v749: araç yüklemede Genel + Nakliye tek kartta yan yana (arası çizgi + ton farkı) */ ?>
@@ -311,7 +313,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 
 <?php endif; /* $form_syk */ ?>
 <!-- ============== YÜKLEME PLANI / PALETLER ============== -->
-<section class="card">
+<section class="card<?= $_ftr_kilitli ? ' fatura-kilitli' : '' ?>"<?= $_ftr_kilitli ? ' inert' : '' ?>>
     <div class="card-head pallet-card-head">
         <h2>Yükleme Planı (Paletler)</h2>
         <div class="pallet-actions">
@@ -528,7 +530,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 
 <div class="form-foot">
     <a href="<?= h($cancel_url ?? 'records.php') ?>" class="btn btn-ghost">İptal</a>
-    <button class="btn btn-primary btn-lg" type="submit"><?= h($submit_label) ?></button>
+    <?php if (!$_ftr_kilitli): ?><button class="btn btn-primary btn-lg" type="submit"><?= h($submit_label) ?></button><?php endif; ?>
 </div>
 
 <script id="materialsData" type="application/json"><?= json_encode($mat_js, JSON_UNESCAPED_UNICODE) ?></script>

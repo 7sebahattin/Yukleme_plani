@@ -317,7 +317,103 @@ function syk_in(array $ids, string $kolon): array
 function syk_baslik_paletleri(PDO $pdo, int $rid): ?array
 {
     if (!syk_baslik_mi($pdo, $rid)) return null;
-    return syk_kayit_paletleri($pdo, syk_palet_kayitlari($pdo, $rid));
+    $pallets = syk_kayit_paletleri($pdo, syk_palet_kayitlari($pdo, $rid));
+    $ref = syk_sebo_ref($pdo, $rid);
+    return $ref === null ? $pallets : syk_kayitsiz_ekle($pdo, $ref, $pallets);
+}
+
+/**
+ * v761: SEBO araç yüklemesinin bizde paleti olmayan satırları: palet fişsiz satır (paletfisi_ref = 0, müşteri / fason malı) ve bizde
+ * kaydı açılmamış palet fişi satırı. Yazdır, Özet, Excel, Kalan Palet ve Malzeme Çıkışı ekrandaki tabloyla aynı paletleri göstersin diye
+ * syk_kayit_paletleri() biçiminde döner. Yalnız okunur: id = -SEBO satır ref'i (loading_pallets'ta karşılığı yok), kayitsiz = 1.
+ * Dara SEBO'daki haliyle kalır (elle yazılmış olabilir, yeniden hesaplanmaz); Palet No = palet fişi no, fişsizde satır no.
+ * @param list<int> $kayitli bizde paleti okunan kayıtlar @return list<array<string,mixed>> satır sırasıyla
+ */
+function syk_kayitsiz_paletler(PDO $pdo, int $ref, array $kayitli): array
+{
+    try {
+        $st = $pdo->prepare('SELECT d.*, f.belge_no AS pf_belge_no, b.loading_record_id AS pf_kayit FROM sebo_yukleme_detaylari d
+            JOIN sebo_yukleme_fisleri y ON y.sebo_ref = d.belge_ref AND y.silindi = 0 AND y.iptal = 0
+            LEFT JOIN sebo_palet_fisleri f ON f.sebo_ref = d.paletfisi_ref
+            LEFT JOIN sebo_palet_bag b ON b.sebo_ref = d.paletfisi_ref
+            WHERE d.belge_ref = ? ORDER BY d.satir_no, d.sebo_ref');
+        $st->execute([$ref]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        return [];
+    }
+    $var = array_flip($kayitli);
+    $rows = array_values(array_filter($rows, static fn(array $r): bool => (int)$r['paletfisi_ref'] <= 0 || !isset($var[(int)$r['pf_kayit']])));
+    if (!$rows) return [];
+    if (!function_exists('sebo_palet_kart_cozum')) require_once __DIR__ . '/sebo_yukleme_core.php';
+    $kart = sebo_palet_kart_cozum($pdo, $rows, [['stok', 'stok_ref'], ['ambalaj', 'ambalaj_ref'], ['palet', 'palet_ref']]);
+    $ad = static function (string $tur, mixed $r) use ($kart): string {
+        $k = (int)$r > 0 ? ($kart[$tur][(string)(int)$r] ?? null) : null;
+        if ($k === null) return (int)$r > 0 ? '#' . (int)$r : '';
+        return (string)($k['eslesen'] ?? '') !== '' ? (string)$k['eslesen'] : ((string)$k['ad'] !== '' ? (string)$k['ad'] : (string)$k['kod']);
+    };
+    // Sözde tanım kimliği: eşlenmiş stok kartında -kart id (fişli paletlerle aynı satırda toplanır), eşlenmemişte çakışmayan ayrı bir numara
+    $kimlik = static function (string $tur, mixed $r, int $taban) use ($kart): ?int {
+        if ((int)$r <= 0) return null;
+        $k = $kart[$tur][(string)(int)$r] ?? null;
+        return $k !== null && $k['yerel_tablo'] === 'stok_kartlar' && (int)$k['yerel_id'] > 0 ? -(int)$k['yerel_id'] : -($taban + (int)$r);
+    };
+    $o = [];
+    $sayilan = [];
+    foreach ($rows as $r) {
+        $pf = (int)$r['paletfisi_ref'];
+        $no = (int)$r['satir_no'];
+        // Aynı satır no = aynı palet (karma palet): palet tipi bir kez sayılır
+        $ilk = !isset($sayilan[$no]);
+        $sayilan[$no] = true;
+        $o[] = [
+            'id' => -(int)$r['sebo_ref'], 'loading_record_id' => 0, 'kayitsiz' => 1, 'fissiz' => $pf > 0 ? 0 : 1, 'satir_no' => $no,
+            'palet_no' => $pf > 0 && (int)$r['pf_belge_no'] > 0 ? (string)(int)$r['pf_belge_no'] : (string)$no, 'sira_no' => $no,
+            'kasa_adeti' => (int)round((float)$r['adet']), 'size' => '', 'depo' => '', 'islendi' => 0,
+            'brut_kg' => (float)$r['darali'], 'dara_kg' => (float)$r['dara'], 'net_kg' => (float)$r['safi'],
+            'urun_cinsi' => $ad('stok', $r['stok_ref']), 'urun_cesidi' => '', 'kasa_stok_id' => null, 'palet_stok_id' => null,
+            'kasa_cinsi_id' => $kimlik('ambalaj', $r['ambalaj_ref'], 1000000000), 'kasa_cinsi_adi' => $ad('ambalaj', $r['ambalaj_ref']),
+            'kasa_cinsi_kg' => (float)$r['amb_dara'], 'kasa_unit_dara' => (float)$r['amb_dara'],
+            'palet_tipi_id' => $ilk ? $kimlik('palet', $r['palet_ref'], 1500000000) : null, 'palet_tipi_adi' => $ad('palet', $r['palet_ref']),
+            'palet_tipi_kg' => (float)$r['plt_dara'], 'palet_unit_dara' => $ilk ? (float)$r['plt_dara'] : 0.0,
+        ];
+    }
+    return $o;
+}
+
+/**
+ * v761: Kalan Palet Hesapla için yüklemedeki palet sayısı ve brüt toplam (ekrandaki tabloyla aynı; bizde paleti olmayan SEBO satırları dahil).
+ * $kasa verilirse yalnız kasa adedi bu olan, brütü girilmiş paletler.
+ * @return array{cnt:int,total_kg:float}
+ */
+function syk_palet_brut(PDO $pdo, int $rid, ?int $kasa = null): array
+{
+    $ids = syk_palet_kayitlari($pdo, $rid);
+    [$w, $par] = syk_in($ids, 'loading_record_id');
+    if ($kasa !== null) { $w .= ' AND kasa_adeti = ? AND brut_kg > 0'; $par[] = $kasa; }
+    $st = $pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(brut_kg), 0) AS total_kg FROM loading_pallets WHERE $w");
+    $st->execute($par);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    $ref = syk_sebo_ref($pdo, $rid);
+    $ek = $ref === null ? [] : array_filter(syk_kayitsiz_paletler($pdo, $ref, $ids),
+        static fn(array $p): bool => $kasa === null || ((int)$p['kasa_adeti'] === $kasa && (float)$p['brut_kg'] > 0));
+    return ['cnt' => (int)$r['cnt'] + count($ek), 'total_kg' => (float)$r['total_kg'] + (float)array_sum(array_column($ek, 'brut_kg'))];
+}
+
+/** v761: syk_kayitsiz_paletler() satırlarını fişli paletlerin arasına SEBO satır sırasıyla koyar. */
+function syk_kayitsiz_ekle(PDO $pdo, int $ref, array $pallets): array
+{
+    $ek = syk_kayitsiz_paletler($pdo, $ref, array_map(static fn(array $p): int => (int)$p['loading_record_id'], $pallets));
+    if (!$ek) return $pallets;
+    $sira = [];   // kayıt → SEBO'daki ilk satır no
+    $st = $pdo->prepare('SELECT b.loading_record_id AS k, MIN(d.satir_no) AS n FROM sebo_yukleme_detaylari d JOIN sebo_palet_bag b ON b.sebo_ref = d.paletfisi_ref
+        WHERE d.belge_ref = ? AND d.paletfisi_ref > 0 GROUP BY b.loading_record_id');
+    $st->execute([$ref]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) $sira[(int)$x['k']] = (int)$x['n'];
+    $no = static fn(array $p): int => !empty($p['kayitsiz']) ? (int)$p['satir_no'] : ($sira[(int)$p['loading_record_id']] ?? 0);
+    $hepsi = [...$pallets, ...$ek];
+    usort($hepsi, static fn(array $x, array $y): int => $no($x) <=> $no($y));   // kararlı sıralama: aynı kaydın paletleri yan yana kalır
+    return $hepsi;
 }
 
 /**

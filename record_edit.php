@@ -86,6 +86,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    // v761: faturalı SEBO yüklemesinde bütün fiş kapalıdır (başlık + paletler); form açıkken fatura kesildiyse de hiçbir şey kaydedilmez
+    if ($form_syk && ($_ftr_kilit = ypsf_fatura_kilidi(ysg_veri(db(), (int)$_syk_ref))) !== '') {
+        set_flash('error', 'Kaydedilmedi. ' . $_ftr_kilit);
+        header('Location: record_view.php?sebo=' . (int)$_syk_ref); exit;
+    }
+
     // Kayıt tipini önceden öğren (UPDATE SQL'i buna göre seçmek için)
     $type_row = db()->prepare("SELECT type FROM loading_records WHERE id=:id");
     $type_row->execute([':id' => $id]);
@@ -316,7 +322,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_duz_engel = ypsf_baslik_engel(db(), $_lck_row ?: [], $_duz_ysg, (int)($auth_user['id'] ?? 0));
             if ($_duz_engel === '') {
                 try {
-                    if ((int)($_duz_ysg['ftr_ref'] ?? 0) > 0) unset($form_syk_istek[0]['cari_ref'], $form_syk_istek[1]['cari_ref']);
                     $_syk_yazilan = sebo_duzeltme_kaydet(db(), SEBO_DUZELTME_YUKLEME, (int)$_syk_ref, (int)$_duz_ysg['belge_no'], $form_syk_istek[0], $form_syk_istek[1], (int)($auth_user['id'] ?? 0));
                 } catch (InvalidArgumentException $e) {
                     $errors[] = $e->getMessage();
