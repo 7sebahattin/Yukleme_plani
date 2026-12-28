@@ -445,6 +445,11 @@ function sebo_fatura_liste(PDO $pdo, array $f, ?int $limit = null): array
     if (($f['doviz'] ?? '') !== '') { $w[] = "COALESCE(h.dov_kodu, '') = ?"; $p[] = $f['doviz']; }
     if (!empty($f['maliyetsiz'])) $w[] = '(h.maliyet_tutar IS NULL OR h.maliyet_tutar = 0)';
     if (!$f['silinen']) $w[] = 'h.silindi = 0';
+    // Sütun araması (Bul) süzülmüş kayıtları kimlikle verir: sayfa, sayı ve toplamlar aynı küme üstünden çıkar.
+    if (isset($f['refler'])) {
+        $refler = array_values(array_unique(array_map('intval', $f['refler'])));
+        $w[] = $refler ? 'h.sebo_ref IN (' . implode(',', $refler) . ')' : '1 = 0';
+    }
     $where = $w ? 'WHERE ' . implode(' AND ', $w) : '';
     $etkin = ($w ? ' AND' : ' WHERE') . ' h.iptal = 0 AND h.silindi = 0';
     $say = $pdo->prepare("SELECT COUNT(*) FROM sebo_ihracat_faturalari h $where");

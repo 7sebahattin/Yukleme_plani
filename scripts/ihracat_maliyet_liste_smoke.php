@@ -288,6 +288,53 @@ $db->commit();
 $csvBulk = $sayfa(['get' => ['takip' => 'TKP-BULK', 'export' => 'csv']])['govde'];
 $csvLines = array_values(array_filter(explode("\n", trim($csvBulk)), static fn(string $s): bool => $s !== ''));
 ok('Excel satır sayısı süzgecin TAMAMI (ekranda sayfa başı 100, CSV\'de 105 satır + 1 başlık = 106)', count($csvLines) === 106, 'satır=' . count($csvLines));
+
+echo "\n=== 5b. Bul (?k[sütun]=biçim:metin): Palet Fişleri kuralı, süzgecin TÜM sayfaları ===\n";
+$nitelik = static fn(string $html, string $ad): string => preg_match('/data-sum="' . $ad . '">([^<]*)</', $html, $m) ? $m[1] : '?';
+$kayitlar = static function (string $html): array { preg_match_all('/data-record-id="([^"]+)"/', $html, $m); return $m[1]; };
+$dolu = $sayfa(['get' => ['takip' => 'TKP-BULK']]);
+$sayfaVar = str_contains($dolu['govde'], 'Sayfa 1 / 2');
+$sonBelge = '';
+$ikinci = $sayfa(['get' => ['takip' => 'TKP-BULK', 'sayfa' => '2']]);
+if (preg_match('/data-col="belge_no" data-value="(\d+)"/', $ikinci['govde'], $m)) $sonBelge = $m[1];
+$bul = $sayfa(['get' => ['takip' => 'TKP-BULK', 'k' => ['belge_no' => 'esit:' . $sonBelge]]]);
+ok('ikinci sayfadaki kayıt Bul ile birinci sayfada bulunur; Fatura kartı ve sayfalama süzülmüş kümeye uyar',
+    $sayfaVar && $sonBelge !== '' && count($kayitlar($bul['govde'])) === 1 && $nitelik($bul['govde'], 'fatura') === '1' && !str_contains($bul['govde'], 'Sayfa 1 /'), $sonBelge);
+$bulCsv = $sayfa(['get' => ['takip' => 'TKP-BULK', 'k' => ['belge_no' => 'esit:' . $sonBelge], 'export' => 'csv']]);
+ok('Excel Bul süzgecine uyar (1 başlık + 1 satır) ve indirme bağlantısı süzgeci taşır',
+    count(array_filter(explode("\n", trim($bulCsv['govde'])))) === 2 && str_contains($bul['govde'], 'k%5Bbelge_no%5D=esit%3A' . $sonBelge));
+$bulYok = $sayfa(['get' => ['k' => ['cari' => 'icinde:HİÇBÖYLEYOK']]]);
+ok('hiçbir satır uymazsa liste boş, kart 0 ve kaldırma yolu yazar', $kayitlar($bulYok['govde']) === [] && $nitelik($bulYok['govde'], 'fatura') === '0' && str_contains($bulYok['govde'], 'alttaki × işaretine basın'));
+$bulBeta = $sayfa(['get' => ['k' => ['cari' => 'akilli:beta tarım']]]);
+ok('akıllı arama büyük/küçük harf ayırmaz; süzgeç sayfaya (IM_LISTE.suz) ve tarih formuna taşınır',
+    $kayitlar($bulBeta['govde']) === ['f1002'] && str_contains($bulBeta['govde'], '"suz":{"cari":{"mod":"akilli","metin":"beta tarım"}}')
+    && str_contains($bulBeta['govde'], '<input type="hidden" name="k[cari]" value="akilli:beta tarım">'));
+$ayirt = $sayfa(['get' => ['ara' => '500']]);
+preg_match('/data-col="tutar" data-value="([^"]*)"/', $ayirt['govde'], $mT);
+$tam = preg_replace('/[.]|,00$/', '', $mT[1] ?? '');
+ok('sayı sütununda ayraçsız yazılan tutar bulunur (data-value = ekranda görünen metin)',
+    str_contains($mT[1] ?? '', ',') && in_array('f1001', $kayitlar($sayfa(['get' => ['k' => ['tutar' => 'esit:' . $tam]]])['govde']), true), ($mT[1] ?? '') . ' / ' . $tam);
+$bulMalYok = $sayfa(['get' => ['k' => ['maliyet' => 'icinde:maliyet yok']]]);
+$izinsiz = ['admin' => false, 'perms' => ['muhasebe.sebo_ihracat_faturalari.read']];
+$bulMalNo = $sayfa($izinsiz + ['get' => ['k' => ['maliyet' => 'icinde:maliyet yok']]]);
+ok('maliyeti olmayan faturalar Maliyet sütununda aranır; maliyet yetkisi yoksa aynı süzgeç yok sayılır ve sızmaz',
+    count($kayitlar($bulMalYok['govde'])) > 0 && substr_count($bulMalYok['govde'], 'data-mal-yok="0"') === 0
+    && $kayitlar($bulMalNo['govde']) === $kayitlar($sayfa($izinsiz + ['get' => []])['govde']) && !str_contains($bulMalNo['govde'], 'maliyet yok'));
+$tumHtml = $sayfa(['get' => ['takip' => 'TKP-BULK', 'tum' => '1']]);
+ok('Yazdır için ?tum=1 bütün sayfaları tek listede verir', count($kayitlar($tumHtml['govde'])) === 105, (string)count($kayitlar($tumHtml['govde'])));
+$yk = $sayfa(['get' => ['sekme' => 'yuklemeler']]);
+$ykId = $kayitlar($yk['govde']);
+preg_match('/data-record-id="' . ($ykId[0] ?? '-') . '".*?data-col="belge_no" data-value="([^"]*)"/s', $yk['govde'], $mY);
+$ykBul = $sayfa(['get' => ['sekme' => 'yuklemeler', 'k' => ['belge_no' => 'esit:' . ($mY[1] ?? '')]]]);
+ok('yüklemeler ve taslaklar sekmesinde de Bul listeyi ve kartları birlikte süzer',
+    $kayitlar($ykBul['govde']) === [$ykId[0] ?? '-'] && $nitelik($ykBul['govde'], 'yukleme') === '1'
+    && $kayitlar($sayfa(['get' => ['sekme' => 'taslaklar', 'k' => ['cari' => 'icinde:HİÇBÖYLEYOK']]])['govde']) === []);
+ok('Süzgeç paneli yok; Silinenleri Göster kutusu ve Aç / Bul düğmeleri araç çubuğunda',
+    !str_contains($dolu['govde'], 'imSuzgec') && !str_contains($dolu['govde'], 'imBulKolon') && preg_match('/pf-f-chk">Silinenleri Göster <input type="checkbox" name="silinen"/', $dolu['govde']) === 1
+    && str_contains($dolu['govde'], 'data-im="ac"') && str_contains($dolu['govde'], 'data-im="bul"'));
+$eski = $sayfa(['get' => ['doviz' => 'EUR', 'maliyetsiz' => '1']]);
+ok('eski bağlantı süzgeçleri tarih değişince düşmez (gizli alan)', str_contains($eski['govde'], '<input type="hidden" name="doviz" value="EUR">') && str_contains($eski['govde'], '<input type="hidden" name="maliyetsiz" value="1">'));
+
 $db->exec('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref >= 2000');
 
 echo "\n=== 6. Canlı yenileme (?canli=) ===\n";
