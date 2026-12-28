@@ -20,6 +20,7 @@
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/buyuk_harf.php';
+require_once __DIR__ . '/muhasebe_dis_belge.php';   // SEBO'dan gelen belgede pasif kart kabul
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -818,7 +819,7 @@ function ceksenet_bordro_dogrula(PDO $pdo, array $g, bool $bankaZorunlu = true):
     $cid = (int)($g['cari_id'] ?? 0);
     $cari = $cid > 0 ? cari_kart_oku($pdo, $cid) : null;
     if ($cari === null) $h['cari_id'] = 'Cari seçin.';
-    elseif ((int)$cari['aktif'] !== 1) $h['cari_id'] = 'Pasif cariye yeni belge girilemez.';
+    elseif (!muhasebe_kart_uygun($cari)) $h['cari_id'] = 'Pasif cariye yeni belge girilemez.';
     $v['cari'] = $cari;
 
     $ac = tr_buyuk((string)($g['aciklama'] ?? ''), true);
@@ -1084,7 +1085,7 @@ function ceksenet_islem_uygula(PDO $pdo, array $g, int $uid, ?array $aktarim = n
         $cid = (int)($g['cari_id'] ?? 0);
         $cari = $cid > 0 ? cari_kart_oku($pdo, $cid) : null;
         if ($cari === null) $h['cari_id'] = 'Cari seçin.';
-        elseif ((int)$cari['aktif'] !== 1) $h['cari_id'] = 'Pasif cariye işlem yapılamaz.';
+        elseif (!muhasebe_kart_uygun($cari)) $h['cari_id'] = 'Pasif cariye işlem yapılamaz.';
     }
     if ($h) return ceksenet_hata((string)reset($h), ['alanlar' => $h]);
     $seciliKasa = (int)($g['kasa_id'] ?? 0);

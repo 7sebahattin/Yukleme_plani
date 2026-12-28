@@ -18,6 +18,7 @@
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/buyuk_harf.php';
+require_once __DIR__ . '/muhasebe_dis_belge.php';   // SEBO'dan gelen belgede pasif kart kabul
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -1240,7 +1241,7 @@ function fatura_dogrula(PDO $pdo, array $g, array $ic = []): array
             foreach (fatura_cari_secenekleri($pdo) as $c) if (cari_fold($c['kod']) === $kd || cari_fold($c['unvan']) === cari_fold($cariMetin)) { $ck = cari_kart_oku($pdo, $c['id']); break; }
         }
         if ($ck === null) $h['cari_id'] = 'Cari bulunamadı.';
-        elseif ((int)$ck['aktif'] !== 1) $h['cari_id'] = 'Pasif cari seçilemez.';
+        elseif (!muhasebe_kart_uygun($ck)) $h['cari_id'] = 'Pasif cari seçilemez.';
         else { $v['cari_id'] = (int)$ck['id']; $v['cari'] = $ck; }
     }
 
@@ -1346,7 +1347,7 @@ function fatura_dogrula(PDO $pdo, array $g, array $ic = []): array
     if (!$ham) $h['satir'] = 'En az bir satır girin.';
     elseif (count($ham) > FATURA_SATIR_MAX) $h['satir'] = 'Bir belgede en çok ' . FATURA_SATIR_MAX . ' satır olabilir.';
     $kartlar = [];
-    foreach (stok_kart_secenekleri($pdo) as $k) $kartlar[$k['id']] = ['id' => $k['id'], 'kod' => $k['kod'], 'ad' => $k['ad'], 'ingilizce_ad' => (string)($k['ingilizce_ad'] ?? ''), 'gtip' => (string)($k['gtip'] ?? ''), 'barkod' => $k['barkod'], 'ana_birim' => $k['birim'],
+    foreach (stok_kart_secenekleri($pdo, muhasebe_dis_belge()) as $k) $kartlar[$k['id']] = ['id' => $k['id'], 'kod' => $k['kod'], 'ad' => $k['ad'], 'ingilizce_ad' => (string)($k['ingilizce_ad'] ?? ''), 'gtip' => (string)($k['gtip'] ?? ''), 'barkod' => $k['barkod'], 'ana_birim' => $k['birim'],
         'cevrim_birim' => $k['cevrim_birim'], 'cevrim_katsayi' => $k['cevrim_katsayi'], 'kdv_orani' => $k['kdv']];
     $kdvT = fatura_kdv_oranlari($pdo);
     $satirlar = [];

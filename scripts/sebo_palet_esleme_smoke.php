@@ -213,6 +213,20 @@ $db->exec('ALTER TABLE sebo_palet_bag_x RENAME TO sebo_palet_bag');
 sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '0', 1);
 ok('anahtar kapatılınca tetik hiçbir şey yapmaz', sebo_pe_tetik($db) === null);
 
+echo "\n=== 11b. SEBO ana sistem: silinmiş ve adı okunmamış kartların fişleri ===\n";
+require_once $ROOT . '/config/sebo_ana_esleme.php';
+sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '1', 1);
+$ks = $db->prepare("INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad, silindi, ilk_gorulme) VALUES ('cari', ?, ?, '', ?, ?, '2026-12-01 00:00:00')");
+$ks->execute(['901', 901, 'SEBODA SİLİNMİŞ MÜŞTERİ', 1]);
+$ks->execute(['345', 345, '', 0]);
+sebo_kopru_palet($db, ['satirlar' => [$fis(901, ['cari_ref' => 901]), $fis(902, ['cari_ref' => 345])]]);
+$dr = static fn(int $ref): string => (string)$tek('SELECT durum FROM sebo_palet_bag WHERE sebo_ref = ' . $ref);
+ok('ikisi de önce eşleşmedi', $dr(901) === 'eslesmedi' && $dr(902) === 'eslesmedi', $dr(901) . $dr(902));
+sebo_ana_tetik($db);
+$ypc = $satir("SELECT c.* FROM sebo_esleme e JOIN cari_kartlar c ON c.id = e.yerel_id WHERE e.tur = 'cari' AND e.sebo_anahtar = '901'");
+ok('silinmiş müşterinin karşılığı pasif açılır, fişi hemen gelir', ($ypc['unvan'] ?? '') === 'SEBODA SİLİNMİŞ MÜŞTERİ' && (int)$ypc['aktif'] === 0 && $dr(901) === 'eslesti', json_encode([$ypc['aktif'] ?? null, $dr(901)]));
+ok('adı okunmamış kart uydurulmaz: fiş bekler, kart adsız listesinde', $dr(902) === 'eslesmedi' && in_array('345', array_column(sebo_ana_durum($db)['sinif']['adsiz'], 'sebo_anahtar'), true));
+
 echo "\n=== 12. Statik ===\n";
 $kod = (string)file_get_contents($ROOT . '/config/sebo_palet_esleme.php');
 ok('eşleştirici Firebird\'e bağlanmaz / SEBO\'ya yazmaz', !preg_match('/ibase_|fbird_|sebo_fb_|IHRACATPALET\b/i', $kod));

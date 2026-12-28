@@ -14,6 +14,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_kopru_core.php';
 require_once __DIR__ . '/config/sebo_oto_esleme.php';
+require_once __DIR__ . '/config/sebo_ana_esleme.php';
 require_once __DIR__ . '/config/sebo_palet_gecis.php';
 $auth_user = require_login();
 if (!muhasebe_sayfa_can('sebo_esleme')) { forbidden(); }
@@ -70,12 +71,53 @@ if ($sekme === 'ozet') {
     $ozet = sebo_esleme_ozet($pdo);
     echo '<div class="card"><h2>Köprü</h2><p><span class="sebo-rozet sebo-' . h($canli) . '">' . h($canliEt) . '</span> · Son nabız: ' . h($tarih($kopru['son_nabiz'] ?? null))
         . ' · İstek: <b>' . (($kopru['durum_istek'] ?? 'dur') === 'calis' ? 'Çalış' : 'Durdurulmuş') . '</b></p></div>';
+    // SEBO ana sistem (config/sebo_ana_esleme.php): eşleşmeyenin karşılığı köprü çalışırken kendiliğinden açılır
+    sebo_oto_cekirdekleri_yukle();
+    $ana = sebo_ana_durum($pdo);
+    $as = $ana['sinif'];
+    $anaForm = static fn(string $islem, string $etiket, string $sinif, string $onay = ''): string => '<form method="post" action="sebo_esleme_kaydet.php" class="sebo-satir-form"'
+        . ($onay !== '' ? ' onsubmit="return confirm(' . h(json_encode($onay, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '><input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
+        . '<input type="hidden" name="islem" value="' . h($islem) . '"><button type="submit" class="' . h($sinif) . '">' . h($etiket) . '</button></form>';
+    $anaListe = static function (string $baslik, array $l, callable $satir, bool $acik = false): string {
+        $o = '<details class="sebo-detay"' . ($acik ? ' open' : '') . '><summary>' . h($baslik) . ' (' . count($l) . ')</summary><ul>';
+        foreach (array_slice($l, 0, 100) as $x) $o .= '<li>' . h($satir($x)) . '</li>';
+        return $o . '</ul>' . (count($l) > 100 ? '<p class="muted">İlk 100 kart gösteriliyor.</p>' : '') . '</details>';
+    };
+    $anaKart = static fn(array $k): string => $turler[$k['tur']][0] . ' · ' . (sebo_oto_ad($k) ?: 'SEBO ' . $k['sebo_anahtar']) . ((int)$k['silindi'] === 1 ? ' (SEBO\'da silinmiş)' : '');
+    [$anaEt, $anaSinif] = match (true) {
+        !$ana['acik'] => ['Durduruldu', 'sebo-gecikmeli'],
+        $ana['ikiz'] => ['Tam eşleşti: ikiz çalışıyor', 'sebo-cevrimici'],
+        default => ['SEBO ana sistem', 'sebo-gecikmeli'],
+    };
+    echo '<div class="card" id="ana-sistem"><h2>Eşleşme durumu</h2><p><span class="sebo-rozet ' . $anaSinif . '">' . h($anaEt) . '</span></p>'
+        . '<p class="muted">Köprü çalışırken SEBO\'daki her kartın bizdeki karşılığı kendiliğinden bulunur; yoksa SEBO\'daki adı ve birimiyle açılır, onay istenmez. '
+        . 'Yalnız bağlantı kopup yeniden kurulduğunda, o sırada açılmış kartlar burada tek listede sorulur. SEBO kullanıcısı yalnız ad olarak açılır, giriş yapamaz.</p>';
+    if ($as['sorulur']) {
+        echo '<p class="sebo-uyari-metin">Bağlantı koptuğu sırada SEBO\'da açılmış ' . count($as['sorulur']) . ' kart bizde yok. Hepsi SEBO\'daki gibi açılsın mı?</p>'
+            . $anaListe('Açılacak kartlar', $as['sorulur'], $anaKart, true)
+            . ($yonetici && $yaz ? '<div class="sebo-dugmeler">' . $anaForm('ana_onay', 'Hepsini aç (' . count($as['sorulur']) . ')', 'btn btn-primary') . '</div>' : '<p class="muted">Yönetici onaylar.</p>');
+    }
+    if ($as['islenir']) echo '<p>Sırada <b>' . count($as['islenir']) . '</b> kart var' . (!$ana['acik'] ? '; kendiliğinden açma durdurulduğu için bekliyor.' : (($kopru['durum_istek'] ?? 'dur') === 'calis' ? '; köprünün sonraki turlarında işlenir.' : '; köprü çalıştırılınca işlenir.')) . '</p>';
+    if ($as['hata']) echo $anaListe('Açılamayan', $as['hata'], static fn(array $k): string => $anaKart($k) . ': ' . $k['sinif_neden']);
+    if ($as['adsiz']) echo $anaListe('SEBO\'da adı okunamayan', $as['adsiz'], static fn(array $k): string => $turler[$k['tur']][0] . ' · SEBO ' . $k['sebo_anahtar']);
+    if ($ana['birim']) {
+        echo $anaListe('Birimi SEBO\'dakinden farklı stok kartı', $ana['birim'], static fn(array $b): string => $b['kod'] . ' ' . $b['ad'] . ': bizde ' . $b['birim'] . ', SEBO\'da ' . $b['sebo_birim'] . ($b['neden'] !== '' ? ' (' . $b['neden'] . ')' : ''))
+            . '<p class="muted">Hiç kullanılmamış kartın birimi kendiliğinden SEBO\'dakine çevrilir. Hareketi olan karta dokunulmaz.</p>';
+    }
+    if ($as['haric']) {
+        echo $anaListe('Eşlemesini kaldırdığınız', $as['haric'], $anaKart)
+            . ($yonetici && $yaz ? $anaForm('ana_haric_temizle', 'Onları da kendiliğinden aç', 'btn btn-sm') : '');
+    }
+    if ($yonetici && $yaz) {
+        echo '<div class="sebo-dugmeler">' . ($ana['acik'] ? $anaForm('ana_kapat', 'Kendiliğinden açmayı durdur', 'btn', 'SEBO\'daki yeni kartların karşılığı bizde kendiliğinden açılmayacak. Devam?') : $anaForm('ana_ac', 'Kendiliğinden açmayı başlat', 'btn btn-primary')) . '</div>';
+    }
+    echo '<p class="muted">Kendiliğinden açılan kart: ' . $ana['acilan'] . '. Her türün sekmesinde "Kendiliğinden açılan / eşlenen" süzgeciyle görülür.</p></div>';
     if (sebo_oto_esle_can()) {
         $kapsamlar = sebo_oto_kapsamlar();
         $oto = (string)($_GET['oto'] ?? '');
         $okap = isset($kapsamlar[$oto]) ? $oto : 'kullanilan';
         echo '<div class="card" id="oto-esleme"><h2>Otomatik eşleme</h2>'
-            . '<p class="muted">Eşlemesi olmayan SEBO kartı aynı adlı kartımıza bağlanır; bulunamazsa bizde yeni cari / stok kartı açılıp bağlanır. Şube, depo ve kullanıcı açılmaz, yalnız eşlenir. «Kullanılan kartlar» = palet fişlerinde geçenler.</p>'
+            . '<p class="muted">Eşlemesi olmayan SEBO kartı aynı adlı kartımıza bağlanır; bulunamazsa bizde yeni cari / stok kartı açılıp bağlanır. Şube, depo ve kullanıcı bu düğmeyle açılmaz, yalnız eşlenir. Köprü çalışırken bu iş kendiliğinden yapılır; düğme beklemek istemeyenler içindir. «Kullanılan kartlar» = palet fişlerinde geçenler.</p>'
             . '<form method="get" class="sebo-suzgec"><input type="hidden" name="sekme" value="ozet"><label>Kapsam <select name="oto">';
         foreach ($kapsamlar as $k => $et) echo '<option value="' . h($k) . '"' . ($k === $okap ? ' selected' : '') . '>' . h($et) . '</option>';
         echo '</select></label><button class="btn" type="submit">Önizle</button></form>';
@@ -181,7 +223,7 @@ if ($sekme === 'ozet') {
                 . ($yerelSay > 0 ? '<p class="sebo-uyari-metin">Bizde SEBO dışı ' . $yerelSay . ' kayıt var; çift kayıt olmaması için önce temiz geçişi yapın.</p>' : '')
                 . '<div class="sebo-dugmeler">' . $form('palet_esleme_ac', 'Eşlemeyi aç ve ilk yüklemeyi başlat', 'btn btn-primary', 'SEBO\'daki palet fişleri Palet Fişleri\'nde açılacak. Devam?') . '</div>';
         } else {
-            echo '<p>Eşleme açık. Bekleyen fiş: <b>' . (int)$bekleyen . '</b>. Köprü her veri gönderdiğinde bekleyenler kendiliğinden işlenir; beklemeden işlemek için Toplu eşle.</p><div class="sebo-dugmeler">'
+            echo '<p>Eşleme açık. Bekleyen fiş: <b>' . (int)$bekleyen . '</b>. Köprü her dakika bir kısmını kendiliğinden işler; beklemeden işlemek için Toplu eşle.</p><div class="sebo-dugmeler">'
                 . $form('palet_toplu_esle', 'Toplu eşle', 'btn btn-primary')
                 . $form('palet_esleme_kapat', 'Eşlemeyi kapat', 'btn', 'Kapatınca SEBO\'daki değişiklikler Palet Fişleri\'ne yansımaz (köprü aynası çalışmaya devam eder). Devam?')
                 . '</div>';
@@ -194,8 +236,8 @@ if ($sekme === 'ozet') {
         if ($ee['fis_say'] === 0) {
             echo '<p class="muted">Kart eşlemesi bekleyen fiş yok.</p>';
         } else {
-            echo '<p><b>' . $ee['fis_say'] . '</b> SEBO fişi, kartı bizde eşlenmediği için Palet Fişleri\'nde açılmadı. Aşağıdaki kartları eşleyin; '
-                . 'eşlediğiniz kartı bekleyen fişler hemen yeniden denenir. Eşleme yalnız bizde yapılır, SEBO\'ya bir şey yazılmaz.</p>';
+            echo '<p><b>' . $ee['fis_say'] . '</b> SEBO fişi, kartı bizde eşlenmediği için Palet Fişleri\'nde açılmadı. Adı okunmuş kartların karşılığı köprü çalışırken kendiliğinden açılır ve fişleri gelir; '
+                . 'burada kalanı (SEBO\'da silinmiş ve adı hiç okunmamış kart) elle eşleyin. SEBO\'ya bir şey yazılmaz.</p>';
             if (sebo_oto_esle_can()) {
                 echo '<p><a class="btn" href="' . h($url(['sekme' => 'ozet', 'oto' => 'kullanilan'])) . '#oto-esleme">Otomatik eşleme önizlemesi</a> '
                     . '<span class="muted">Aynı adlı kartlarımızı bulur, bulamazsa yeni kart açmayı önerir. Önce ne yapacağını gösterir; onaylamadan hiçbir şey değişmez.</span></p>';

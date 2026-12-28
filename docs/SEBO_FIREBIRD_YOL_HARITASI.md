@@ -263,7 +263,7 @@ Her modül için aynı döngü uygulanır: yerel dosyayı incele → SEBO karş�
 **A — Devreye alma (kod yok; sahip/operatör işi, sıra önemli):**
 1. migrate.php › "SEBO Köprüsü" kartı (canlı; test sitesi otomatik güncellenmiyor — v643'te kaldı, webhook teslimatına bakılmalı).
 2. SEBO bilgisayarında SEBO Köprü programı + ajan 1.6.0; köprü "çalış" → kart, palet, yükleme ve ihracat faturası aynaları dolar (İzleme › köprü göstergeleri yeşil).
-3. Eşleme (SEBO Eşleme): kullanıcı → SEBO USER_NAME, şube, depo, cari, stok, ambalaj, palet. Otomatik eşleme yok; öneri gösterilir, insan kaydeder.
+3. Eşleme (SEBO Eşleme): kullanıcı → SEBO USER_NAME, şube, depo, cari, stok, ambalaj, palet. Eksik kart SEBO'ya göre kendiliğinden açılır (v760; önceki karar: yalnız öneri).
 4. SEBO'nun **yazılabilir test kopyası** (ör. `ASYAFRESH_TEST.FDB`) ajanın bağlandığı veritabanı olur; Gönderim › Ayarlar'da hedef veritabanı = bu ad.
 
 **B — Pilot ve kabul (Faz 4 kuralı):**

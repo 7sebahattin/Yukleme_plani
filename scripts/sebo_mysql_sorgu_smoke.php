@@ -251,5 +251,42 @@ ok('ikinci yüklemenin değişmesi listede görünür', $l745(['durum' => 'degis
 ok('eklenebilecek yüklemeler: aynı müşteri + döviz, taslakta olmayan', array_map('intval', array_column(sfh_yukleme_adaylari($pdo, ['cari_ref' => 990090, 'dov_ref' => 2, 'taslaksiz' => true]), 'sebo_ref')) === [990747]);
 $temizle745();
 
+echo "— v760 SEBO ana sistem: eşleşmeyenin karşılığı (config/sebo_ana_esleme.php)\n";
+function db(): PDO { return $GLOBALS['pdo']; }
+require_once $ROOT . '/config/helpers.php';   // sebo_kopru.php ile aynı ortam: helpers var, auth.php (oturum) yok
+require_once $ROOT . '/config/sebo_ana_esleme.php';
+sebo_oto_cekirdekleri_yukle();
+require_once $ROOT . '/config/sebo_palet_esleme.php';
+require_once $ROOT . '/config/sebo_stok_giris.php';
+$cagir('bekleyen belge sayısı', fn() => array_map(fn(string $m): int => sebo_sg_bekleyen_say($pdo, $m), array_keys(SEBO_STOK_FIS)));
+if (!cari_hazir($pdo) || !stok_hazir($pdo) || !depo_hazir($pdo)) {
+    ok('cari / stok / depo şeması yok (migrate_mysql_smoke önce çalışmalı)', getenv('TEST_ATLAMA_HATA') !== '1');
+} else {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS users (id INT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(50) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL, display_name VARCHAR(100) NOT NULL, is_active TINYINT(1) NOT NULL DEFAULT 1) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Tabloyu önceki yarış testi eksik kolonla kurmuş olabilir; canlıdaki kolonlar tamamlanır (users.php ile aynı INSERT).
+    $uk = $pdo->query('SHOW COLUMNS FROM users')->fetchAll(PDO::FETCH_COLUMN);
+    foreach (['username' => "VARCHAR(50) NOT NULL DEFAULT ''", 'email' => 'VARCHAR(190) NOT NULL', 'display_name' => "VARCHAR(100) NOT NULL DEFAULT ''", 'password_hash' => "VARCHAR(255) NOT NULL DEFAULT ''", 'is_active' => 'TINYINT(1) NOT NULL DEFAULT 1'] as $k => $d) if (!in_array($k, $uk, true)) $pdo->exec("ALTER TABLE users ADD COLUMN $k $d");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS roles (id INT AUTO_INCREMENT PRIMARY KEY, slug VARCHAR(60) NOT NULL, name VARCHAR(100) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS user_roles (user_id INT NOT NULL, role_id INT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $son = strtoupper(bin2hex(random_bytes(3)));
+    $yk760 = $pdo->prepare("INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad, ek, silindi, kullanim_say, ilk_gorulme) VALUES (?, ?, ?, '', ?, ?, ?, 1, '2026-01-01 00:00:00')");
+    $t760 = ['cari' => 'CARİ', 'stok' => 'ISLAK MENDİL', 'ambalaj' => 'KASA', 'palet' => 'PALET', 'sube' => 'ŞUBE', 'depo' => 'DEPO', 'kullanici' => 'T-MALKABUL'];
+    $a760 = array_combine(array_keys($t760), array_map(static fn(int $i): string => (string)(760000 + $i), range(1, 7)));
+    $temizle760 = static function () use ($pdo, $a760): void { foreach (['sebo_kartlar', 'sebo_esleme'] as $t) foreach ($a760 as $tur => $a) $pdo->prepare("DELETE FROM $t WHERE tur = ? AND sebo_anahtar = ?")->execute([$tur, $a]); $pdo->exec("DELETE FROM sebo_sync_state WHERE kapsam LIKE 'oto:hata:%'"); };
+    $temizle760();
+    foreach ($t760 as $tur => $ad) $yk760->execute([$tur, $a760[$tur], (int)$a760[$tur], "$ad $son", $tur === 'stok' ? '{"birim_ref":1}' : null, $tur === 'cari' ? 1 : 0]);
+    $r760 = $cagir('sebo_ana_isle', fn() => sebo_ana_isle($pdo, 20.0));
+    $y760 = [];
+    foreach ($a760 as $tur => $a) { $st = $pdo->prepare('SELECT yerel_id FROM sebo_esleme WHERE tur = ? AND sebo_anahtar = ?'); $st->execute([$tur, $a]); $y760[$tur] = (int)$st->fetchColumn(); }
+    ok('yedi türün de karşılığı açıldı', count(array_filter($y760)) === 7, json_encode([$r760, $y760, sebo_ana_satirlar($pdo, 'hata:')], JSON_UNESCAPED_UNICODE));
+    ok('birim SEBO\'dan; silinmiş cari pasif; kullanıcı girişsiz', $pdo->query("SELECT ana_birim FROM stok_kartlar WHERE id = {$y760['stok']}")->fetchColumn() === 'adet'
+        && (int)$pdo->query("SELECT aktif FROM cari_kartlar WHERE id = {$y760['cari']}")->fetchColumn() === 0 && (int)$pdo->query("SELECT is_active FROM users WHERE id = {$y760['kullanici']}")->fetchColumn() === 0);
+    ok('ikinci çalıştırma yeni kart açmaz', sebo_ana_isle($pdo, 20.0)['acilan'] === 0);
+    $cagir('tetik + durum (kilitli)', function () use ($pdo) { sebo_ana_tetik($pdo); return sebo_ana_durum($pdo); });
+    $cagir('kendiliğinden süzgeci', fn() => sebo_esleme_liste($pdo, 'cari', 'kendiliginden'));
+    $temizle760();
+    foreach (['cari' => 'cari_kartlar', 'stok' => 'stok_kartlar', 'ambalaj' => 'stok_kartlar', 'palet' => 'stok_kartlar', 'sube' => 'depolar', 'depo' => 'depolar', 'kullanici' => 'users'] as $tur => $t) $pdo->prepare("DELETE FROM $t WHERE id = ?")->execute([$y760[$tur]]);
+}
+
 echo "\n$gecti geçti, $kaldi kaldı\n";
 exit($kaldi > 0 ? 1 : 0);

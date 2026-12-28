@@ -158,4 +158,26 @@ foreach (['alis_fatura' => ['alis', 'ALISFATURASI', 'alış'], 'satis_fatura' =>
     ok("$ad ekranı açılır", $r['kod'] === 200 && !str_contains($r['govde'], 'Fatal error'), mb_substr(strip_tags($r['govde']), 0, 400));
 }
 
+echo "\n=== SEBO ana sistem: eksik kart ve yanlış birim faturayı durdurmaz ===\n";
+$kartEk = static fn(string $t, int $ref, string $ad, int $birim = 0, int $sil = 0) => $sql("INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad, ek, silindi, kullanim_say, ilk_gorulme) VALUES (?, ?, ?, '', ?, ?, ?, 1, '2026-12-01 00:00:00')", [$t, (string)$ref, $ref, $ad, $birim ? json_encode(['birim_ref' => $birim]) : null, $sil]);
+$kartEk('cari', 97, 'YENİ MÜSTAHSİL E2E'); $kartEk('cari', 98, 'SEBODA SİLİNMİŞ CARİ', 0, 1);
+$kartEk('stok', 24, 'DEPO İŞÇİLİK E2E', 1); $kartEk('stok', 25, 'NAKLİYE E2E', 1);
+$NAK = (int)stok_kart_kaydet($db, ['ad' => 'NAKLİYE E2E', 'tip' => 'urun', 'ana_birim' => 'kg', 'kdv_orani' => '20'], 1)['id'];   // eskiden varsayılan kg ile açılmış kart
+sebo_esleme_kaydet($db, 'stok', '25', $NAK, false, 'ELLE', 1);
+$sebo($seboFat('ALISFATURASI', 251, 251, 97, [[24, 1, 12, 100, 0, 20]]) . $seboFat('ALISFATURASI', 252, 252, 12, [[25, 1, 3, 50, 0, 20]]) . $seboFat('ALISFATURASI', 253, 253, 98, [[21, 2, 10, 5, 0, 1]]));
+$tur();
+$bek = array_column(sebo_sg_bekleyenler($db, 'alis_fatura'), 'neden', 'belge_no');
+ok('durdurulmuşken üçü de bekler; ekrandaki birim farkı nedeni aynen', str_contains($bek[251] ?? '', 'eşlenmemiş') && str_contains($bek[252] ?? '', 'aynı değil') && isset($bek[253]) && sebo_sg_bekleyen_say($db, 'alis_fatura') === count($bek), $goster($bek));
+sebo_ana_ac_kapat($db, true, 1);
+$sql("UPDATE sebo_alis_fatura_bag SET updated_at = '2026-12-01 00:00:00'");
+$tur();
+$f = array_map(static fn(int $r): array => $bfat((int)($bag('alis_fatura', $r)['fis_id'] ?? 0)), [251, 252, 253]);
+$yerel = static fn(string $t, int $ref): int => (int)$tek('SELECT yerel_id FROM sebo_esleme WHERE tur = ? AND sebo_anahtar = ?', [$t, (string)$ref]);
+ok('tek turda üç fatura da bizde', ($f[0]['fatura_no'] ?? '') === 'SEBO 251' && ($f[1]['fatura_no'] ?? '') === 'SEBO 252' && ($f[2]['fatura_no'] ?? '') === 'SEBO 253', $goster([sebo_sg_bekleyenler($db, 'alis_fatura'), array_slice($loglar, -4)]));
+ok('yeni stok kartı SEBO birimiyle (adet), eski kg kart adede çevrildi', $tek('SELECT ana_birim FROM stok_kartlar WHERE id = ?', [$yerel('stok', 24)]) === 'adet' && $tek('SELECT ana_birim FROM stok_kartlar WHERE id = ?', [$NAK]) === 'adet' && $stokMik($NAK) === 3000);
+ok('SEBO\'da silinmiş cari pasif açıldı, faturası yine geldi', (int)$f[2]['cari_id'] === $yerel('cari', 98) && (int)$tek('SELECT aktif FROM cari_kartlar WHERE id = ?', [$yerel('cari', 98)]) === 0);
+$k = $say('alis'); $kk = (int)$tek('SELECT COUNT(*) FROM cari_kartlar'); $tur(); $tur();
+ok('sonraki turlar ikinci fatura ya da kart açmaz', $say('alis') === $k && (int)$tek('SELECT COUNT(*) FROM cari_kartlar') === $kk);
+ok('SEBO\'ya kart işi gitmez', (int)$tek("SELECT COUNT(*) FROM sebo_sync_jobs WHERE modul LIKE 'kart%'") === 0);
+
 siparis_test_bitir();

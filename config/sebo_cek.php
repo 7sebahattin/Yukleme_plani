@@ -42,8 +42,13 @@ function sebo_ck_kapa(PDO $pdo, int $kayitId, string $neden): void
     }
 }
 
-/** Bir SEBO çekini bizdeki evrakla eşitler. */
+/** Bir SEBO çekini bizdeki evrakla eşitler. SEBO'da kesilmiş çekte pasif cari kabul edilir. */
 function sebo_ck_esitle(PDO $pdo, array $b, array $hareketler, string $bas): void
+{
+    muhasebe_dis_belge_ile(static fn() => sebo_ck_esitle_ic($pdo, $b, $hareketler, $bas));
+}
+
+function sebo_ck_esitle_ic(PDO $pdo, array $b, array $hareketler, string $bas): void
 {
     $ref = (int)$b['sebo_ref'];
     $st = $pdo->prepare('SELECT * FROM sebo_cek_bag WHERE sebo_ref = ?');
@@ -169,7 +174,7 @@ function sebo_ck_bekleyen_html(PDO $pdo, string $yon): string
             trim((string)$r['cari']), trim((string)$r['evrak_no']), 'Vade ' . date('d.m.Y', (int)strtotime((string)$r['vade'])), cari_tutar_bicim(cari_kurus($tutar), 'TRY'),
         ]))) . '<small>' . h((string)$r['neden']) . '</small></li>';
     }
-    return '<details class="cs-sebo-bekleyen"><summary>Buraya alınamayan SEBO çeki: ' . count($l) . '</summary><p>Kart eksikse <a href="sebo_esleme.php">SEBO Eşleme</a>\'de eşlenince kendiliğinden gelir.</p><ul>' . $o . '</ul></details>';
+    return '<details class="cs-sebo-bekleyen"><summary>Buraya alınamayan SEBO çeki: ' . count($l) . '</summary><p>Eksik kart <a href="sebo_esleme.php">SEBO Eşleme</a>\'de kendiliğinden açılır, çek ardından gelir. Kalanların nedeni altında yazar.</p><ul>' . $o . '</ul></details>';
 }
 
 /** Bekleyen SEBO çeklerini işler (ayna yazımından çağrılır); hiçbir zaman hata fırlatmaz. @return int işlenen çek */

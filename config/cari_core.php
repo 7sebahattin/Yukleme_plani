@@ -12,6 +12,7 @@
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/buyuk_harf.php';
+require_once __DIR__ . '/muhasebe_dis_belge.php';   // SEBO'dan gelen belgede pasif kart kabul
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -830,7 +831,7 @@ function cari_hareket_ekle(PDO $pdo, array $g, int $uid, ?array $kaynak = null):
     $cariId = (int)($g['cari_id'] ?? 0);
     $kart = $cariId > 0 ? cari_kart_oku($pdo, $cariId) : null;
     if ($kart === null) return cari_hata('Cari seçin.', ['alanlar' => ['cari_id' => 'Cari seçin.']]);
-    if ((int)$kart['aktif'] !== 1) return cari_hata('Pasif karta yeni hareket girilemez.', ['alanlar' => ['cari_id' => 'Pasif cari.']]);
+    if (!muhasebe_kart_uygun($kart)) return cari_hata('Pasif karta yeni hareket girilemez.', ['alanlar' => ['cari_id' => 'Pasif cari.']]);
 
     [$o, $h] = cari_hareket_ortak($g, $bilgi['sinif'], $bilgi['sinif'] === 'dekont' || $tur === 'acilis');
     $evrak = tr_buyuk((string)($g['evrak_no'] ?? ''));
@@ -882,7 +883,7 @@ function cari_virman_ekle(PDO $pdo, array $g, int $uid): array
     if ($kid === $hid) return cari_hata('Kaynak ve hedef cari aynı olamaz.', ['alanlar' => ['hedef_id' => 'Kaynaktan farklı olmalı.']]);
     $kk = cari_kart_oku($pdo, $kid); $hk = cari_kart_oku($pdo, $hid);
     if ($kk === null || $hk === null) return cari_hata('Cari kart bulunamadı.');
-    if ((int)$kk['aktif'] !== 1 || (int)$hk['aktif'] !== 1) return cari_hata('Pasif karta yeni hareket girilemez.');
+    if (!muhasebe_kart_uygun($kk) || !muhasebe_kart_uygun($hk)) return cari_hata('Pasif karta yeni hareket girilemez.');
     [$o, $h] = cari_hareket_ortak($g, 'dekont', true);
     if ($o === null) return cari_hata((string)reset($h), ['alanlar' => $h]);
 

@@ -186,6 +186,12 @@ function sebo_sg_kart_bul(PDO $pdo, array $anahtarlar): callable
     };
 }
 
+/** SEBO belgesinin yazılabileceği depolar (pasif dahil: SEBO'da kapanmış şubenin eski belgesi de açılır). @return list<string> */
+function sebo_sg_depo_adlar(PDO $pdo): array
+{
+    return array_map(static fn(array $d): string => (string)$d['ad'], depo_hepsi($pdo));
+}
+
 /** Miktar metni: 12.50 → "12,5" · 12.00 → "12". */
 function sebo_sg_miktar(mixed $v): string
 {
@@ -236,7 +242,7 @@ function sebo_sg_cevir(PDO $pdo, array $b, array $satirlar, ?array $eski): array
     if (abs($fark) > count($satirlar)) throw new InvalidArgumentException('Fişin genel toplamı satırların toplamını tutmuyor.');
     if ($fark !== 0) $tutar[$buyuk][$tutar[$buyuk][1] + $fark > 0 ? 1 : 0] += $fark;
     return [['tur' => 'giris', 'tarih' => substr((string)$b['tarih'], 0, 10), 'depo' => $sube['ad'], 'neden_id' => $neden, 'cari_id' => (string)$cari['id'], 'para_birimi' => 'TRY',
-        'evrak_no' => (string)$b['irsaliye_no'], 'aciklama' => (string)$b['aciklama'], 'satir' => $g], ['depolar' => depo_aktif_adlar($pdo), 'tutar' => $tutar]];
+        'evrak_no' => (string)$b['irsaliye_no'], 'aciklama' => (string)$b['aciklama'], 'satir' => $g], ['depolar' => sebo_sg_depo_adlar($pdo), 'tutar' => $tutar]];
 }
 
 /** Bağ satırı (yoksa açılır). @return array<string,mixed> */
@@ -251,8 +257,13 @@ function sebo_sg_bag_ac(PDO $pdo, string $m, int $ref): array
     return $st->fetchAll(PDO::FETCH_ASSOC)[0];
 }
 
-/** Bir SEBO fişini bizdeki fişle eşitler (çağıran kilidi tutar). */
+/** Bir SEBO fişini bizdeki fişle eşitler (çağıran kilidi tutar). SEBO'da kesilmiş belgede pasif kart kabul edilir. */
 function sebo_sg_esitle(PDO $pdo, string $m, array $b): void
+{
+    muhasebe_dis_belge_ile(static fn() => sebo_sg_esitle_ic($pdo, $m, $b));
+}
+
+function sebo_sg_esitle_ic(PDO $pdo, string $m, array $b): void
 {
     $ref = (int)$b['sebo_ref'];
     $bag = sebo_sg_bag_ac($pdo, $m, $ref);
@@ -816,6 +827,13 @@ function sebo_sg_rozetler(PDO $pdo, string $tur, array $idler): array
     return $o;
 }
 
+/** Bekleyen belge sayısı (liste en çok 200 satır gösterir). */
+function sebo_sg_bekleyen_say(PDO $pdo, string $m): int
+{
+    $t = SEBO_STOK_FIS[$m];
+    return (int)$pdo->query("SELECT COUNT(*) FROM {$t['bag']} b JOIN {$t['ayna']} h ON h.sebo_ref = b.sebo_ref WHERE b.durum = 'bekliyor'")->fetchColumn();
+}
+
 /** SEBO'da olup bizde açılamayan (ya da güncellenemeyen) fişler; `ozet` = fişi tanıtan metin. @return list<array{belge_no:mixed,tarih:string,neden:string,ozet:string}> */
 function sebo_sg_bekleyenler(PDO $pdo, string $m): array
 {
@@ -933,9 +951,10 @@ function sebo_sg_bekleyen_html(PDO $pdo, string $tur): string
     if (($m = sebo_sg_modul($tur)) === null) return '';
     try { $l = sebo_sg_bekleyenler($pdo, $m); } catch (Throwable $e) { error_log('[sebo_sg] bekleyen: ' . $e->getMessage()); return ''; }
     if (!$l) return '';
+    $n = max(count($l), sebo_sg_bekleyen_say($pdo, $m));
     $o = '';
     foreach ($l as $r) {
         $o .= '<li><b>SEBO ' . (int)$r['belge_no'] . '</b> · ' . h(date('d.m.Y', (int)strtotime((string)$r['tarih']))) . ' · ' . h($r['ozet']) . '<small>' . h((string)$r['neden']) . '</small></li>';
     }
-    return '<details class="' . ['stok' => 'st', 'kasa' => 'ks', 'cari' => 'cari', 'fatura' => 'ft'][SEBO_STOK_FIS[$m]['defter']] . '-sebo-bekleyen"><summary>Buraya alınamayan SEBO ' . (SEBO_STOK_FIS[$m]['defter'] === 'fatura' ? 'faturası' : 'fişi') . ': ' . count($l) . '</summary><p>Kartlar <a href="sebo_esleme.php">SEBO Eşleme</a>\'de eşlenince kendiliğinden gelir.</p><ul>' . $o . '</ul></details>';
+    return '<details class="' . ['stok' => 'st', 'kasa' => 'ks', 'cari' => 'cari', 'fatura' => 'ft'][SEBO_STOK_FIS[$m]['defter']] . '-sebo-bekleyen"><summary>Buraya alınamayan SEBO ' . (SEBO_STOK_FIS[$m]['defter'] === 'fatura' ? 'faturası' : 'fişi') . ': ' . $n . '</summary><p>Eksik kart <a href="sebo_esleme.php">SEBO Eşleme</a>\'de kendiliğinden açılır, fiş ardından gelir. Kalanların nedeni altında yazar' . ($n > count($l) ? '; en yeni ' . count($l) . ' kayıt gösteriliyor' : '') . '.</p><ul>' . $o . '</ul></details>';
 }
