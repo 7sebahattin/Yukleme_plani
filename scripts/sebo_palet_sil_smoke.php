@@ -6,6 +6,8 @@
 //   SAHTE SEBO (SQLite; SEBO'nun İptal tetikleyicisi taklit edilir) → ayna (palet / palet_sil) → eşleştirici.
 //   Firebird GEREKMEZ (gerçek Firebird ile uçtan uca: sebo_palet_duzelt_e2e_smoke.php). SEBO'ya bağlanmaz; veri uydurma.
 //   php scripts/sebo_palet_sil_smoke.php → çıkış kodu 0 = hepsi geçti
+//   Tarayıcı: STOK_E2E_DB=<dosya> PSIL_E2E=1 verilirse örnek veriyi kurar, test çalıştırmaz; stdin'den satır satır komut alır
+//   (tur · ajan <sürüm> · cok) ve her birine tek satır JSON yazar (scripts/palet_fisleri_sil_smoke.js kullanır).
 // =========================================================
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit(1);
@@ -136,6 +138,30 @@ $satir = static function (string $govde, string $dataId): string {   // listedek
 $hucre = static fn(string $govde, string $dataId, string $col): string
     => preg_match('/<tr data-id="' . preg_quote($dataId, '/') . '".*?<td[^>]*data-col="' . $col . '" data-value="([^"]*)"/s', $govde, $m) ? html_entity_decode($m[1], ENT_QUOTES) : '?';
 
+// 300 sıradan fiş: süzgeçsiz liste ikinci sayfaya taşar. Aynı parti (T-1) iki ayrı sayfada da vardır.
+$cokFis = static function () use ($db, $tek, $sql): void {
+    $ins = $db->prepare("INSERT INTO loading_records (type, tarih, firma, parti_no, urun) VALUES ('yukleme', '2026-12-20', 'ÖRNEK', ?, 'NAR')");
+    $insP = $db->prepare('INSERT INTO loading_pallets (loading_record_id, kasa_adeti, brut_kg) VALUES (?, 1, 10)');
+    $db->beginTransaction();
+    for ($i = 0; $i < 300; $i++) { $ins->execute(['T-' . $i]); $insP->execute([(int)$db->lastInsertId()]); }
+    $insP->execute([(int)$tek("SELECT id FROM loading_records WHERE parti_no = 'T-1'")]);
+    $sql("UPDATE loading_records SET parti_no = 'T-1' WHERE parti_no = 'T-299'");
+    $db->commit();
+};
+if (getenv('PSIL_E2E')) {
+    $yaz = static function (array $x): void { echo json_encode($x, JSON_UNESCAPED_UNICODE) . "\n"; flush(); };
+    $db->exec('PRAGMA busy_timeout = 8000');
+    $yaz(['hazir' => true, 'pid' => [201 => $pid(201), 202 => $pid(202), 203 => $pid(203), 204 => $pid(204)], 'rid' => [201 => $rid(201), 202 => $rid(202), 203 => $rid(203), 204 => $rid(204)]]);
+    while (($komut = fgets(STDIN)) !== false) {
+        [$k, $deger] = explode(' ', trim($komut) . ' ', 2);
+        if ($k === 'tur') $yaz(['tur' => $tur()]);
+        elseif ($k === 'ajan') { $ajanSurum(trim($deger) ?: SEBO_AJAN_SURUM); $yaz(['ok' => true]); }
+        elseif ($k === 'cok') { $cokFis(); $yaz(['ok' => true]); }
+        else $yaz(['hata' => 'bilinmeyen komut']);
+    }
+    exit(0);
+}
+
 echo "=== 1. Kurulum ===\n";
 ok('4 fiş SEBO aynasından geldi ve eşleşti', $bag(201) === 'eslesti' && $bag(204) === 'eslesti' && $pid(201) > 0, json_encode($db->query('SELECT sebo_ref, durum, hata_mesaji FROM sebo_palet_bag')->fetchAll(), JSON_UNESCAPED_UNICODE));
 
@@ -166,8 +192,11 @@ ok('İptal satırı düzeltilemez / çoğaltılamaz (sunucu da bulamaz)', !(pfs_
 echo "\n=== 3. 2. Sil = SEBO'dan silinir, kayıt çöp kutusuna ===\n";
 $ajanSurum('1.32.0');
 $j = pfs_post(['pf_action' => 'kalici_sil', 'rid' => $r201]);
+$g = $liste();
+ok('eski köprüde neden sayfada hazır: Sil penceresi kırmızı satırda açılır açılmaz yazar', preg_match('/id="pfTableWrap"[^>]*data-sil-engel="[^"]*1\.33\.0[^"]*1\.32\.0[^"]*"/', $g) === 1 && str_contains($g, 'id="pfSilHata" role="alert"'), mb_substr((string)strstr($g, 'id="pfTableWrap"'), 0, 300));
 ok('eski köprüde ikinci Sil açık mesajla durur, iş açılmaz', !($j['ok'] ?? true) && str_contains((string)($j['error'] ?? ''), '1.33.0'), json_encode($j, JSON_UNESCAPED_UNICODE));
 $ajanSurum(SEBO_AJAN_SURUM);
+ok('güncel köprüde engel yazısı yok', !str_contains($liste(), 'data-sil-engel'));
 $sql("UPDATE loading_records SET locked_at = '2026-12-20 10:00:00', locked_by = 1 WHERE id = ?", [$r201]);
 $jk = pfs_post(['pf_action' => 'kalici_sil', 'rid' => $r201]);
 ok('elle kilitlenmiş iptal fiş için ikinci Sil açık mesajla durur', mb_stripos((string)($jk['error'] ?? ''), 'kilit') !== false, json_encode($jk, JSON_UNESCAPED_UNICODE));
@@ -220,13 +249,51 @@ ok('eski / yeni karşılaştırması: iptal edilmiş fişte çakışma yok, sili
 
 echo "\n=== 6. Sayfalama ===\n";
 // 2. sayfaya düşen İptal satırı bir kez ve doğru sayfada görünür
-$ins = $db->prepare("INSERT INTO loading_records (type, tarih, firma, parti_no, urun) VALUES ('yukleme', '2026-12-20', 'ÖRNEK', ?, 'NAR')");
-$insP = $db->prepare('INSERT INTO loading_pallets (loading_record_id, kasa_adeti, brut_kg) VALUES (?, 1, 10)');
-for ($i = 0; $i < 300; $i++) { $ins->execute(['T-' . $i]); $insP->execute([(int)$db->lastInsertId()]); }
+$cokFis();
 $s1 = $liste(); $s2 = $liste(['sayfa' => '2']);
 ok('İptal satırı (eski kayıt no) yalnız son sayfada', !str_contains($s1, 'data-id="' . $id202 . '"') && substr_count($s2, 'data-id="' . $id202 . '"') === 1);
 
-echo "\n=== 7. Statik ===\n";
+echo "\n=== 7. Bul / toplam / yazdır bütün sayfaları kapsar ===\n";
+$bulunan = static fn(string $govde): array => preg_match_all('/<tr data-id="([^"]+)"/', $govde, $m) ? $m[1] : [];
+$b1 = $liste(['k' => ['parti_no' => 'basla:T-5']]);   // T-5, T-50 … T-59: süzgeçsiz listede ikinci sayfaya düşen kayıtlar
+ok('Bul ikinci sayfadaki fişleri de bulur (eskiden yalnız ekrandaki 250 fişte arıyordu)', count($bulunan($b1)) === 11 && !str_contains($b1, 'class="pf-sayfalama"') && preg_match('/id="pfCount">11</', $b1) === 1, (string)count($bulunan($b1)));
+ok('süzgeç tarih formunda ve göstergede korunur', str_contains($b1, 'name="k[parti_no]" value="basla:T-5"') && str_contains($b1, '"suz":{"parti_no":{"mod":"basla","metin":"T-5"}}'));
+$b2 = $liste(['k' => ['parti_no' => 'icinde:T-']]);
+ok('süzülen liste de 250 fişten sonra sayfalanır; sayfa bağlantısı süzgeci taşır', count($bulunan($b2)) === 250 && str_contains($b2, '/ 301') && str_contains(html_entity_decode($b2), 'k%5Bparti_no%5D=icinde%3AT-&sayfa=2')
+    && count($bulunan($liste(['k' => ['parti_no' => 'icinde:T-'], 'sayfa' => '2']))) === 51, mb_substr((string)strstr($b2, 'pfCount'), 0, 400));
+ok('Bul kırmızı İptal satırını da bulur', in_array($id202, $bulunan($liste(['k' => ['islem' => 'esit:İptal']])), true));
+ok('uymayan süzgeç: liste boş, neden yazar', ($b0 = $liste(['k' => ['parti_no' => 'esit:YOK-1']])) !== '' && $bulunan($b0) === [] && str_contains($b0, 'Filtreye uyan kayıt yok.'));
+ok('bilinmeyen sütun / biçim yok sayılır', count($bulunan($liste(['k' => ['parola' => 'esit:x', 'parti_no' => 'bozuk:x', 'firma' => 'esit:']]))) === 250);
+$canli = json_decode(pfs_istek(['get' => ['baslangic' => '2026-12-01', 'canli' => '-', 'canli_depo' => 'Merkez Depo', 'k' => ['parti_no' => 'basla:T-5']]])['govde'], true);
+ok('canlı yenileme aynı süzgeçle gelir', ($canli['ok'] ?? false) && count($bulunan((string)($canli['html'] ?? ''))) === 11);
+$tumu = static fn(array $get): array => $bulunan((string)(json_decode(pfs_istek(['get' => $get + ['baslangic' => '2026-12-01', 'tum' => '1']])['govde'], true)['html'] ?? ''));
+ok('?tum=1 listenin tamamını verir (Yazdır), süzgece uyar', count($tumu([])) === (int)$tek("SELECT COUNT(*) FROM loading_pallets") + 2 && count($tumu(['k' => ['parti_no' => 'basla:T-5']])) === 11, (string)count($tumu([])));
+ok('?tum=1&parti= partinin bütün sayfalardaki fişlerini verir (alt toplamlar), benzer partileri değil', count($tumu(['parti' => 'T-1'])) === 3 && $tumu(['parti' => 'T-']) === []);
+$dt = json_decode(pfs_istek(['get' => ['baslangic' => '2026-12-01', 'tum' => '1', 'canli_depo' => 'Şube Depo']])['govde'], true);
+ok('?tum=1 başka sekmede değişen depoda satır vermez (Yazdır başka deponun listesini basmaz)', ($dt['ok'] ?? null) === false && str_contains((string)($dt['error'] ?? ''), 'Depo başka sekmede'));
+$izOku = static fn(): string => preg_match('/data-canli-iz="([a-f0-9]+)"/', $liste(), $m) ? $m[1] : '';
+$iz1 = $izOku(); $sql("UPDATE loading_pallets SET kasa_adeti = 2 WHERE loading_record_id = (SELECT id FROM loading_records WHERE parti_no = 'T-2')"); $iz2 = $izOku();
+ok('öbür sayfadaki fiş değişince canlı yenileme izi değişir (alt toplam bayat kalmaz)', $iz1 !== '' && $iz1 !== $iz2 && !str_contains($liste(), 'data-value="T-2"'));
+ok('yetkisiz kullanıcı ?tum=1 ile de okuyamaz', !str_contains(pfs_istek(['get' => ['tum' => '1', 'baslangic' => '2026-12-01'], 'admin' => false, 'perms' => []])['govde'], '<tr data-id'));
+// Bul'un aradığı metin = hücrede görünen metin (her sütun, SEBO'ya bağlı fiş ve bizdeki fiş)
+$g = $liste(['sayfa' => '2']);
+$fark = [];
+foreach ([(string)$pid(204), $id202] as $no) {
+    preg_match('/<tr data-id="' . preg_quote($no, '/') . '".*?<\/tr>/s', $g, $m);
+    preg_match_all('/<td[^>]*data-col="([^"]+)"[^>]*>([^<]*)<\/td>/', $m[0] ?? '', $h, PREG_SET_ORDER);
+    if (count($h) < 20) $fark[] = "$no satırı okunamadı";
+    foreach ($h as [, $kol, $metin]) {
+        $metin = trim(html_entity_decode($metin, ENT_QUOTES));
+        if (!in_array($no, $tumu(['k' => [$kol => $metin === '' ? 'bos:' : 'esit:' . $metin]]), true)) $fark[] = "$no $kol «{$metin}»";
+    }
+}
+ok('Bul her sütunda hücrede görünen metni arar', $fark === [], implode(' · ', $fark));
+$uy = static fn(string $kol, string $deger, string $mod, string $metin): bool => pf_bul_uyar(static fn(string $k): string => $deger, [$kol => ['mod' => $mod, 'metin' => $metin]]);
+ok('sayı sütununda binlik noktası aranmayı bozmaz', $uy('brut_kg', '1.050', 'akilli', '1050') && $uy('brut_kg', '1.050', 'akilli', '1.05') && $uy('brut_kg', '1.050', 'esit', '1050') && !$uy('brut_kg', '1.050', 'esit_degil', '1050')
+    && !$uy('brut_kg', '1.050', 'icinde_degil', '1050') && $uy('plt_dara', '25,00', 'esit', '25') && $uy('plt_dara', '25,00', 'akilli', '25,00') && !$uy('plt_dara', '25,50', 'akilli', '25,00') && !$uy('plt_dara', '25,50', 'icinde', ',00') && !$uy('parti_no', '1.050', 'esit', '1050'));
+ok('Türkçe harf: küçük yazılan büyük kaydı bulur', $uy('firma', 'İZMİR IŞIK', 'akilli', 'ışık izmir') && !$uy('firma', 'İZMİR IŞIK', 'basla', 'ışık'));
+
+echo "\n=== 8. Statik ===\n";
 $kod = static fn(string $f): string => (string)file_get_contents($ROOT . '/' . $f);
 ok('liste iptali bekleyen fişi artık gizlemiyor; Yükleme Planı gizlemeye devam ediyor', !str_contains($kod('palet_fisleri.php'), 'sebo_pdz_gizli_kayitlar') && str_contains($kod('config/yerel_yukleme.php'), 'sebo_pdz_gizli_kayitlar'));
 ok('ikinci Sil yetki + CSRF + denetim kaydıyla', preg_match("/'kalici_sil'.*?pf_yetki\\('delete'\\).*?audit_log_event/s", $kod('palet_fisleri.php')) === 1 && str_contains($kod('palet_fisleri.php'), "csrf_check(\$_POST['csrf']"));

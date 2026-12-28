@@ -247,6 +247,8 @@ body.pf-suruklen{cursor:grabbing;user-select:none;-webkit-user-select:none}
 /* ── v543: Sil penceresi (Sil · Geri Al · İptal) ── */
 .pf-sil-dialog{width:min(440px,calc(100vw - 24px))}
 .pf-sil-metin{margin:0;padding:16px 20px;line-height:1.5;color:var(--pf-text);font-size:1rem}
+.pf-sil-hata{margin:0;padding:0 20px 14px;line-height:1.5;font-size:.94rem;font-weight:650}
+.pf-status-uyari{color:var(--pf-err);font-weight:700}
 .pf-sil-dugme{justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .pf-sil-onay{background:#c0261c;border:1px solid #a31f16;color:#fff;font-weight:700}
 .pf-sil-onay:hover{background:#a31f16}
