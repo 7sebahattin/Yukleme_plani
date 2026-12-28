@@ -52,7 +52,7 @@ $satir = static fn(int $dref, int $no, int $pf): array => ['ref' => $dref, 'sati
 $yukleme = static fn(int $ref, array $detay, array $ek = []): array => $ek + [
     'ref' => $ref, 'tarih' => '2026-12-19', 'belge_no' => 500 + $ref, 'parti_no' => 'Y-' . $ref, 'cari_ref' => 11, 'palet' => (string)count($detay), 'adet' => (string)(60 * count($detay)),
     'darali' => (string)(900 * count($detay)), 'dara' => (string)(133 * count($detay)), 'safi' => (string)(767 * count($detay)), 'nakliyatci_ref' => 13, 'plaka' => '34ABC123', 'dorse' => '34DRS12',
-    'sofor' => 'ÖRNEK ŞOFÖR', 'aciklama' => 'GÜMRÜK', 'aciklama2' => '', 'depo_ref' => 61, 'dov_ref' => null, 'dov_kuru' => null, 'ftr_ref' => 7001, 'sube_ref' => 51, 'bek_ref' => null,
+    'sofor' => 'ÖRNEK ŞOFÖR', 'aciklama' => 'GÜMRÜK', 'aciklama2' => '', 'depo_ref' => 61, 'dov_ref' => null, 'dov_kuru' => null, 'ftr_ref' => null, 'sube_ref' => 51, 'bek_ref' => null,
     'user_name' => 'SEBOKUL1', 'user_act' => 'Eklendi', 'user_time' => '2026-12-19 09:30:00', 'detay' => $detay,
 ];
 
@@ -112,14 +112,15 @@ $h = $h2;
 echo "\n=== 3. Paletler bağlı palet fişlerinden ===\n";
 ok('bağlı kayıtlar SEBO satır sırasıyla; normal kayıt kendisi', syk_palet_kayitlari($db, $h) === [$r2, $r1] && syk_palet_kayitlari($db, $r1) === [$r1]);
 $pp = syk_baslik_paletleri($db, $h);
-ok('başlık paletleri: 2 palet, Palet No = SEBO palet fişi no', is_array($pp) && count($pp) === 2 && $pp[0]['palet_no'] === '1102' && $pp[1]['palet_no'] === '1101', json_encode(array_column((array)$pp, 'palet_no')));
+ok('başlık paletleri: ekrandaki 3 satır, Palet No = SEBO palet fişi no; v761 fişsiz satırda satır no', is_array($pp) && count($pp) === 3 && array_column($pp, 'palet_no') === ['1102', '1101', '3']
+    && !empty($pp[2]['kayitsiz']) && !empty($pp[2]['fissiz']) && (int)$pp[2]['id'] === -9403 && $pp[2]['urun_cinsi'] === 'NAR' && $pp[2]['kasa_cinsi_adi'] === 'PLASTİK KASA' && (int)$pp[2]['kasa_cinsi_id'] === -$kasa && (int)$pp[2]['palet_tipi_id'] === -$palet, json_encode(array_column((array)$pp, 'palet_no')));
 ok('kasa/palet adı ve birim dara stok kartından, negatif sözde tanım id', $pp[0]['kasa_cinsi_adi'] === 'PLASTİK KASA' && (int)$pp[0]['kasa_cinsi_id'] === -$kasa && (int)$pp[0]['palet_tipi_id'] === -$palet
     && abs((float)$pp[0]['palet_tipi_kg'] - 25) < 0.001 && abs((float)$pp[0]['kasa_cinsi_kg'] - 1.8) < 0.001, json_encode($pp[0], JSON_UNESCAPED_UNICODE));
 ok('normal kayıtta başlık paletleri null', syk_baslik_paletleri($db, $r1) === null);
 $tn = syk_tanimlar($pp);
 ok('sözde tanımlar: kasa_cinsi / palet_tipi türleri', ($tn[-$kasa]['type'] ?? '') === 'kasa_cinsi' && ($tn[-$palet]['type'] ?? '') === 'palet_tipi');
 $tt = syk_toplamlar($pp);
-ok('toplamlar palet fişlerinin SEBO değerleri', (int)$tt['palet_count'] === 2 && abs((float)$tt['toplam_net'] - 1534) < 0.01, json_encode($tt));
+ok('v761 toplamlar ekrandaki toplamla aynı (fişsiz satır dahil)', (int)$tt['palet_count'] === (int)$b['toplam']['palet'] && $tt['toplam_kasa'] === 180 && abs((float)$tt['toplam_net'] - (float)$b['toplam']['safi']) < 0.01 && abs((float)$tt['toplam_net'] - 2301) < 0.01, json_encode($tt));
 
 echo "\n=== 4. Başlık listelere / sayıma girmez ===\n";
 $eski = (int)$tek("SELECT COUNT(*) FROM loading_records r WHERE r.type = 'yukleme' AND NOT EXISTS (SELECT 1 FROM sebo_palet_bag b WHERE b.loading_record_id = r.id)");
@@ -136,11 +137,12 @@ ok('?sebo= açılır: eski düğmeler + SEBO gövdesi', $g['kod'] === 200 && str
     && str_contains($gv, 'print_loading.php?id=' . $h . '&mode=summary') && str_contains($gv, 'record_excel_template.php?id=' . $h) && str_contains($gv, 'id="bmOpenBtn"')
     && str_contains($gv, 'id="kalanOpenBtn"') && str_contains($gv, 'rv-sebo'), (string)$g['hata'] . ' ' . mb_substr($gv, 0, 800));
 ok('Maliyet Oluştur yok; ← Liste SEBO satırına döner', !str_contains($gv, 'Maliyet Oluştur') && !str_contains($gv, 'maliyet_form.php') && str_contains($gv, 'data-record-id="s904"'));
-ok('Malzeme Çıkışı modalı bağlı palet fişlerinin paletlerini listeler', substr_count($gv, 'class="bm-pallet-cb"') === 2);
+ok('Malzeme Çıkışı: fişli iki palet seçilir; v761 fişsiz satır listede, seçilemez, nedeni yazar', substr_count($gv, 'class="bm-pallet-cb"') === 2 && substr_count($gv, 'data-kayitsiz="1"') === 1
+    && str_contains($gv, '(2 palet seçildi)') && str_contains($gv, '1 palet seçilemez'));
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$h], 'perms' => ['records.read', 'records.loading.read']]);
 ok('başlık ?id= ile açılırsa SEBO görünümüne yönlenir', in_array($g['kod'], [301, 302, 303], true) || preg_grep('/record_view\.php\?sebo=904/', (array)$g['basliklar']), json_encode($g['basliklar']) . ' ' . $g['kod']);
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$h, 'print' => '1'], 'perms' => ['records.read', 'records.loading.read']]);
-ok('Yazdır (şimdiki şablon) başlıkla açılır: bağlı 2 palet, stok kartı kasa adı', $g['kod'] === 200 && str_contains((string)$g['govde'], 'asya-pallets') && substr_count((string)$g['govde'], '<td class="small">PLASTİK KASA</td>') === 2, (string)$g['hata'] . ' ' . mb_substr((string)$g['govde'], 0, 400));
+ok('Yazdır (şimdiki şablon) başlıkla açılır: 3 palet (v761 fişsiz dahil), stok kartı kasa adı', $g['kod'] === 200 && str_contains((string)$g['govde'], 'asya-pallets') && substr_count((string)$g['govde'], '<td class="small">PLASTİK KASA</td>') === 3, (string)$g['hata'] . ' ' . mb_substr((string)$g['govde'], 0, 400));
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$r1], 'perms' => ['records.read', 'records.loading.read']]);
 ok('normal kayıt eskisi gibi açılır (yönlenmez)', $g['kod'] === 200 && !preg_grep('/sebo=/', (array)$g['basliklar']) && !str_contains((string)$g['govde'], 'rv-sebo'), (string)$g['hata'] . json_encode($g['basliklar']) . preg_replace('/\s+/', ' ', strip_tags(mb_substr((string)$g['govde'], -3000))));
 
@@ -150,8 +152,17 @@ ok('Özet Yazdır açılır', $g['kod'] === 200 && trim(strip_tags((string)$g['g
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'api_bulk_material.php', 'get' => ['record_id' => (string)$h], 'perms' => ['records.read', 'records.edit', 'records.loading.read', 'records.loading.edit']]);
 ok('Malzeme Çıkışı GET: başlık için geçerli yanıt', is_array(json_decode((string)$g['govde'], true)) && (json_decode((string)$g['govde'], true)['ok'] ?? false) === true, mb_substr((string)$g['govde'], 0, 300));
 $ak = (string)file_get_contents($ROOT . '/api_kalan.php'); $bm = (string)file_get_contents($ROOT . '/api_bulk_material.php');
-ok('Kalan Palet: palet sorguları başlıkta bağlı kayıtları kapsar (syk_in)', substr_count($ak, 'syk_in(') >= 3 && !preg_match('/loading_pallets[^;]*loading_record_id\s*=\s*\?/s', $ak));
+ok('Kalan Palet: palet sorguları başlıkta bağlı kayıtları kapsar (syk_palet_brut)', substr_count($ak, 'syk_palet_brut(db(), $rid') === 3 && !preg_match('/loading_pallets[^;]*loading_record_id\s*=\s*\?/s', $ak));
 ok('Malzeme Çıkışı: palet sorguları kapsamı kullanır; başlıkta dara/net yeniden hesaplanmaz', str_contains($bm, 'bm_kapsam(') && str_contains($bm, '{$_kIn}') && str_contains($bm, 'if (!$_bm_baslik)') && str_contains($bm, 'bm_sync('));
+// v761: fişsiz satırın darası SEBO'da elle yazılmış (139; formül 133) → her çıktıda SEBO'daki değer
+$db->exec('UPDATE sebo_yukleme_detaylari SET dara = 139, safi = 761 WHERE sebo_ref = 9403');
+ok('v761 Kalan Palet: 3 palet, 2700 kg brüt; kasa ortalaması fişsiz satırı da sayar; normal kayıt kendi paletiyle', syk_palet_brut($db, $h) === ['cnt' => 3, 'total_kg' => 2700.0]
+    && syk_palet_brut($db, $h, 60) === ['cnt' => 3, 'total_kg' => 2700.0] && syk_palet_brut($db, $h, 61)['cnt'] === 0 && syk_palet_brut($db, $r1)['cnt'] === 1, json_encode([syk_palet_brut($db, $h), syk_palet_brut($db, $h, 60)]));
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_excel_template.php', 'get' => ['id' => (string)$h, 'debug' => '1'], 'admin' => true]);
+ok('v761 Excel: 3 palet satırı; elle yazılmış dara sayı olarak, diğerleri formül', str_contains((string)$g['govde'], 'E12=139') && str_contains((string)$g['govde'], 'E10==ROUND(') && str_contains((string)$g['govde'], 'A12=3'), (string)$g['hata'] . mb_substr(strip_tags((string)$g['govde']), 0, 900));
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'print_loading.php', 'get' => ['id' => (string)$h, 'mode' => 'detail'], 'perms' => ['records.read', 'records.loading.read']]);
+ok('v761 Özet / ayrıntılı yazdır: net toplam 2295 (fişsiz satır, elle dara)', (bool)preg_match('/2[.\s ]?295/u', (string)$g['govde']), (string)$g['hata']);
+$db->exec('UPDATE sebo_yukleme_detaylari SET dara = 133, safi = 767 WHERE sebo_ref = 9403');
 ok('palet satırı silinmedi', $say('loading_pallets') === $palet0 && (string)$tek('SELECT SUM(dara_kg) FROM loading_pallets') === $dara0);
 
 echo "\n=== 7. Düzenle ===\n";
@@ -161,7 +172,7 @@ $gv = (string)$g['govde'];
 $_pl = preg_match('#<script id="palletsInit" type="application/json">(.*?)</script>#s', $gv, $_m) ? (array)json_decode($_m[1], true) : [];
 $_alan = static fn(string $gv, string $a): ?string => preg_match('/<input type="text" value="([^"]*)"[^>]*readonly data-sebo-alan="' . $a . '"/', $gv, $_m) ? html_entity_decode($_m[1], ENT_QUOTES) : null;
 ok('v701 Düzenle: SEBO araç yüklemesi alanları salt okunur (Belge No, Firma Kodu, Şube, Açıklama, Fatura Ref, nakliye…)', $_alan($gv, 'belge_no') === '1404' && $_alan($gv, 'firma') === 'ÖRNEK İHRACAT LTD'
-    && $_alan($gv, 'sube') === 'MERKEZ DEPO' && $_alan($gv, 'aciklama') === 'GÜMRÜK' && $_alan($gv, 'ftr_ref') === '7001' && $_alan($gv, 'on_plaka') === '34ABC123' && $_alan($gv, 'sofor_adi') === 'ÖRNEK ŞOFÖR'
+    && $_alan($gv, 'sube') === 'MERKEZ DEPO' && $_alan($gv, 'aciklama') === 'GÜMRÜK' && $_alan($gv, 'ftr_ref') === '' && $_alan($gv, 'on_plaka') === '34ABC123' && $_alan($gv, 'sofor_adi') === 'ÖRNEK ŞOFÖR'
     && $_alan($gv, 'cari_kod') !== null && $_alan($gv, 'sofor_not') !== null, json_encode(array_map(static fn($a) => $_alan($gv, $a), ['belge_no', 'firma', 'sube', 'aciklama', 'ftr_ref', 'on_plaka', 'sofor_adi']), JSON_UNESCAPED_UNICODE));
 ok('v701 Düzenle: SEBO araç yüklemesinde olmayan alanlar yok', !preg_match('/name="(firma|bolge|alici|urun|urun_cesidi|depo_varsayilan|urun_sahibi_id|brand|gumruk|casus_no|ulasim|gidecek_ulke)"/', $gv));
 ok('v691 Düzenle: eski palet kartları (salt okunur tablo yok)', $g['kod'] === 200
@@ -234,8 +245,8 @@ $db->exec("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, bi
 ok('izni olmayan rol: salt okunur', !str_contains($_ac($_yo), 'data-sebo-yaz'));
 $gv = $_ac($_yz);
 $_kutular = preg_match_all('/name="sebo_yeni\[([a-z0-9_]+)\]"/', $gv, $_m) ? $_m[1] : [];
-ok('izinli rol: 11 alan yazılabilir; faturalı yüklemede firma kilitli; Belge No / Şube / Fatura Ref salt okunur', count($_kutular) === 11 && !in_array('cari_ref', $_kutular, true)
-    && $_alan($gv, 'firma') === 'ÖRNEK İHRACAT LTD' && $_alan($gv, 'belge_no') === '1404' && $_alan($gv, 'ftr_ref') === '7001', json_encode($_kutular));
+ok('izinli rol: 12 alan yazılabilir (firma dahil); Belge No / Şube / Fatura Ref salt okunur', count($_kutular) === 12 && in_array('cari_ref', $_kutular, true)
+    && $_alan($gv, 'belge_no') === '1404' && $_alan($gv, 'ftr_ref') === '', json_encode($_kutular));
 ok('nakliye şirketi ve depo yazarak seçilir (data-arama), kayıttaki değer seçili', preg_match('/<select name="sebo_yeni\[nakliyatci_ref\]"[^>]*data-arama>.*?<option value="13" selected>/s', $gv) === 1
     && preg_match('/<select name="sebo_yeni\[depo_ref\]"[^>]*data-arama>.*?<option value="61" selected>/s', $gv) === 1);
 preg_match_all('/name="sebo_eski\[([a-z0-9_]+)\]" value="([^"]*)"/', $gv, $_m);
@@ -249,14 +260,34 @@ $g = $_kay(['parti_no' => 'ON ALTI KARAKTERLİ PARTİ'], $_yz);
 ok('SEBO sınırını aşan değer: hata, yazılan kutuda kalır, kuyruğa girmez', $_dzSay() === 0 && str_contains((string)$g['govde'], 'en çok 15 karakter') && str_contains((string)$g['govde'], 'value="ON ALTI KARAKTERLİ PARTİ"'), (string)$g['hata']);
 $g = $_kay([], $_yz);
 ok('değişiklik yoksa kuyruğa iş girmez', $_dzSay() === 0 && ($g['flash']['type'] ?? '') === 'success' && !str_contains((string)$g['flash']['msg'], 'SEBO'), json_encode($g['flash'], JSON_UNESCAPED_UNICODE) . $g['hata']);
-$g = $_kay(['sofor' => 'yeni ışık şoför', 'nakliyatci_ref' => '11', 'cari_ref' => '12'], $_yz);
+$g = $_kay(['sofor' => 'yeni ışık şoför', 'nakliyatci_ref' => '11'], $_yz);
 $_yk = json_decode((string)$tek('SELECT gonderim_yuku FROM sebo_duzeltmeler ORDER BY id DESC LIMIT 1'), true);
-ok('kaydet: değişen alanlar BÜYÜK HARF kuyruğa girer; faturalı yüklemede firma isteği yok sayılır', array_keys($_yk['degisen'] ?? []) === ['nakliyatci_ref', 'sofor'] && $_yk['degisen']['sofor']['yeni'] === 'YENİ IŞIK ŞOFÖR'
+ok('kaydet: değişen alanlar BÜYÜK HARF kuyruğa girer', array_keys($_yk['degisen'] ?? []) === ['nakliyatci_ref', 'sofor'] && $_yk['degisen']['sofor']['yeni'] === 'YENİ IŞIK ŞOFÖR'
     && $_yk['hedef_ref'] === 904 && str_contains((string)$g['flash']['msg'], 'Şoför Adı'), json_encode([$_yk, $g['flash']], JSON_UNESCAPED_UNICODE));
 $gv = $_ac($_yz);
 $_gr = (string)cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['sebo' => '904'], 'admin' => true])['govde'];
 ok('yeni değer formda ve Kayıt Görünümü\'nde hemen görünür, "bekliyor" yazar', str_contains($gv, 'value="YENİ IŞIK ŞOFÖR"') && str_contains($gv, 'yazılmayı bekliyor') && str_contains($_gr, 'YENİ IŞIK ŞOFÖR') && str_contains($_gr, 'yazılmayı bekliyor'));
 $db->exec("DELETE FROM sebo_duzeltmeler"); $db->exec("DELETE FROM sebo_sync_jobs WHERE modul = 'yukleme_duzelt'");
+
+echo "\n=== 7d. v761: ihracat faturası olan yükleme SEBO'daki gibi tümden kilitli ===\n";
+$db->exec('UPDATE sebo_yukleme_fisleri SET ftr_ref = 7001 WHERE sebo_ref = 904');
+$_yr = ['records.read', 'records.loading.read', 'muhasebe.sebo_yukleme_fisleri.read', 'records.edit', 'records.loading.edit'];
+$_ftrGor = static fn(array $perms): string => (string)cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['sebo' => '904'], 'admin' => false, 'perms' => $perms])['govde'];
+$gv = $_ac($_yz);
+ok('Düzenle: neden yazar, hiçbir kutu yazılmaz, paletler kapalı, Güncelle yok', str_contains($gv, 'data-fatura-kilidi') && str_contains($gv, 'Fatura Ref 7001') && !str_contains($gv, 'data-sebo-yaz')
+    && preg_match('/class="card fatura-kilitli" inert/', $gv) === 1 && !str_contains($gv, 'btn-lg" type="submit"') && $_alan($gv, 'ftr_ref') === '7001');
+ok('Faturayı aç bağlantısı yalnız faturayı görebilende', !str_contains($gv, '>Faturayı aç</a>') && str_contains($_ac([...$_yz, 'muhasebe.sebo_ihracat_faturalari.read']), 'ihracat_maliyet.php?ref=7001">Faturayı aç</a>'));
+$_gv = $_ftrGor($_yr);
+ok('Kayıt Görünümü: neden yazar, satırlar tıklanmaz, pencere yok', str_contains($_gv, 'data-fatura-kilidi') && !str_contains($_gv, 'data-palet-sec') && !str_contains($_gv, 'id="pmOverlay"'));
+$_say0 = $say('audit_log');
+$g = $_kay(['sofor' => 'kilitli deneme', 'cari_ref' => '12'], $_yz);
+ok('başlık kaydı reddedilir: kuyruğa girmez, neden söylenir', $_dzSay() === 0 && ($g['flash']['type'] ?? '') === 'error' && str_contains((string)$g['flash']['msg'], 'Fatura Ref 7001'), json_encode($g['flash'], JSON_UNESCAPED_UNICODE));
+$_fp = $db->query('SELECT * FROM loading_pallets WHERE id = ' . (int)$_p1['id'])->fetch();
+$g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_edit.php', 'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h, 'pallets' => [$_gonder($_fp, ['brut_kg' => '801'])]], 'perms' => $_yt]);
+$g2 = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'yukleme_palet_kaydet.php', 'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h, 'pallets' => [$_gonder($_fp, ['brut_kg' => '801'])]], 'perms' => $_yt]);
+ok('palet kaydı da reddedilir (form ve pencere)', $db->query('SELECT * FROM loading_pallets WHERE id = ' . (int)$_p1['id'])->fetch() === $_fp && $g2['kod'] === 409 && str_contains((string)$g2['govde'], 'Fatura Ref 7001') && $say('audit_log') === $_say0, $g2['kod'] . (string)$g2['govde']);
+$db->exec('UPDATE sebo_yukleme_fisleri SET ftr_ref = NULL WHERE sebo_ref = 904');
+ok('fatura kalkınca kilit kendiliğinden açılır', str_contains($_ac($_yz), 'data-sebo-yaz') && !str_contains($_ac($_yz), 'data-fatura-kilidi') && str_contains($_ftrGor($_yr), 'data-palet-sec'));
 sebo_gonderim_ayar_kaydet($db, ['duzeltme_acik' => '0'], 1);
 
 echo "\n=== 7a. v700: satıra tıklayınca palet penceresi ===\n";

@@ -98,10 +98,22 @@ Yerel araç yükleme taslağı → köprü ajanı → SEBO `IHRACATYUKLEME` + `I
 Sahip kararı (2026-12-24): iki sistem aynı veritabanını kullanıyormuş gibi çalışsın. Kayıt Düzenle'de (SEBO araç yüklemesi) **Güncelle**'ye basınca Genel Bilgiler / Nakliye Bilgileri değişikliği ayrı bir gönder düğmesi olmadan SEBO'ya yazılır.
 
 - **Akış:** `sebo_duzeltme_kaydet` → `sebo_duzeltmeler` satırı (yalnız değişen alanlar, eski → yeni) + `sebo_sync_jobs` (`modul = yukleme_duzelt`) → ajan `SeboDuzeltYazici` → tekrar okuma → ayna. Ajan almadan yapılan ikinci kaydetme ilkiyle birleşir. Bekleyen değer ekranlarda hemen görünür (`sebo_ye_plan_satirlari`).
-- **Alanlar:** `SEBO_DUZELTME_TANIM` (firma, tarih, parti no, depo, açıklama 1/2, nakliyatçı, şoför, telefon, plaka, dorse, şoför notu). Firma, yüklemenin ihracat faturası varsa (`FTR_REF > 0`) değişmez. Belge no, şube, döviz, fatura/bekleme ref, not salt okunur.
+- **Alanlar:** `SEBO_DUZELTME_TANIM` (firma, tarih, parti no, depo, açıklama 1/2, nakliyatçı, şoför, telefon, plaka, dorse, şoför notu). Yüklemenin ihracat faturası varsa (`FTR_REF > 0`) hiçbir alan değişmez: SEBO bütün fişi kilitler (v761; ajan 1.35.0 da denetler). Belge no, şube, döviz, fatura/bekleme ref, not salt okunur.
 - **İki taraf aynı anda değiştirirse:** kayıt SEBO'da kilitlenip yeniden okunur; aynı alan değişmişse üstüne YAZILMAZ, SEBO'daki kalır, kullanıcı formda ve Kayıt Görünümü'nde nedenini görür. Farklı alanlar değişmişse ikisi de kalır.
 - **Gecikme:** ajan turlar arasında `SEBO_KOPRU_HIZLI_SN` (5) saniyede bir SEBO günlüğünün (GUNCE) ve site kuyruğunun sonuna bakar (`hizliBak`, uç `bekleyen`); ilerlemişse hemen tur yapar.
 - **Kapılar:** yönetici anahtarı `duzeltme_acik` (VARSAYILAN KAPALI) + hedef veritabanı adı · içerik izni `ui.sebo.duzelt` (varsayılan kapalı) · kullanıcının SEBO karşılığı · kayıt kilitli / iptal / silinmiş değil. Kapalıysa kutular salt okunur ve nedeni yazar.
 - **pdo_firebird tuzağı:** `PDO::ATTR_AUTOCOMMIT => 0` verilmezse PHP 8.3 transaction içindeki her deyimi ayrı kesinleştirir; `rollBack` geri almaz, `WITH LOCK` tutmaz. 1.16.0 öncesi ajanda bu açık vardı; bu yüzden site yazma işini yalnız 1.16.0 ve üstüne verir (`SEBO_GONDERIM_ASGARI_AJAN`).
 - **Kurulum (sahip):** migrate.php › SEBO Köprüsü · köprü paketini 1.16.0'a güncelle · SEBO Eşleme › Kullanıcı · SEBO Gönderim › Ayarlar'da hedef veritabanı + "SEBO kayıtlarını buradan düzeltme açık".
 - **Test:** `php scripts/sebo_duzeltme_smoke.php` · `node scripts/sebo_duzeltme_ui_smoke.js` · `php scripts/yukleme_dugme_v686_smoke.php` · gerçek kopyada `scripts/sebo_gonderim_kopya_testi.php` bölüm 8.
+
+## Palet fişsiz satırlar (v763, ajan 1.35.0)
+
+SEBO'da araç yüklemesine palet fişi olmadan da satır girilir (müşteri / fason malı): `IHRACATYUKLEMEDETAY.PALETFISI_REF = 0`. Bizde de aynı işler:
+
+- **Ekran:** Kayıt Görünümü › Paletleri Değiştir (`sebo_yukleme_palet.php`) › "Palet fişsiz paletler": ekle, düzelt, sil. Değişiklikler listede bekler, sayfadaki tek **Kaydet** ile palet ekleme / çıkarma ile birlikte gider. Kayıt Görünümü'nde fişsiz satıra basınca bu ekran o satırla açılır.
+- **Kurallar (SEBO'daki gibi):** yeni satır son satırın kopyasıdır; ürün zorunlu; kasa adeti > 0; Net = Brüt − Dara, eksi olamaz; Dara = kasa adeti × kasa darası + palet darası, elle değiştirilebilir. Kayıtlı satırın darası kasa / palet yeniden seçilmedikçe hesaplanmaz. Başlıktaki palet sayısı farklı palet no (`SATIR_NO`) sayısıdır. Kilolar tam sayıdır.
+- **Yük:** `yukleme_palet` işinde `fissiz` (ekle / duzelt / sil, `eski` + `yeni`) ve `fissiz_once`; ortak doğrulama `sebo_fissiz_satir_dogrula`. Yazıcı satırı kilitli yüklemede yeniden okur: satır SEBO'da değişmiş ya da silinmişse hiçbir şey yazmaz, neden ekranda söylenir. Palet fişli satıra bu yoldan dokunulamaz (SQL koşulu `PALETFISI_REF = 0`).
+- **Bizde açılan yükleme:** yüklemenin kendi (fişsiz) paletleri `arac_yukleme` işinde `fissiz = 1` satırı olarak gider; devirden sonra SEBO satırı geçerlidir.
+- **Kapılar:** yeni anahtar / izin / tablo yok: `duzeltme_acik` + `ui.sebo.yukleme_palet`, yeni yüklemede `yukleme_oto` + `ui.sebo.yukleme_gonder`. Faturalı ya da iptal yükleme değişmez. Fişsiz iş 1.35.0 altı ajana verilmez.
+- **Malzeme Çıkışı:** SEBO'da girilmiş fişsiz satır listede görünür, seçilemez (bizde palet kaydı yok). Bizde açılan yüklemenin fişsiz paleti devirden sonra da seçilir: SEBO satırı kasa adeti + brüt ile kendi paletimize eşlenir (`syk_kayitsiz_paletler`, `syk_malzeme_kayitlari`).
+- **Test:** `php scripts/sebo_yukleme_palet_e2e_smoke.php` (4b) · `php scripts/sebo_yukleme_yeni_e2e_smoke.php` (5a) · `node scripts/sebo_fissiz_smoke.js`.

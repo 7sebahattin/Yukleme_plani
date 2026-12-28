@@ -58,6 +58,11 @@ const SEBO_YAZMA_SQL = [
     'yk_palet_kullanim' => 'SELECT COUNT(*) AS N FROM IHRACATYUKLEMEDETAY WHERE PALETFISI_REF = ?',
     'yk_detay_ekle'     => 'INSERT INTO IHRACATYUKLEMEDETAY (BELGE_REF, SATIR_NO, STOK_REF, AMBALAJ_REF, PALET_REF, PALETFISI_REF, ADET, DARALI, DARA, PLT_DARA, AMB_DARA, SAFI, ACIKLAMA)'
                          . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT SUBSTRING(P.ACIKLAMA FROM 1 FOR 60) FROM IHRACATPALET P WHERE P.REF = ?))',   // SEBO satıra palet fişinin açıklamasını kopyalar (kopyada 7246 satırın hepsi)
+    // Palet fişsiz satır (v762 / ajan 1.35.0): PALETFISI_REF = 0. UPDATE yalnız fişsiz satıra: fişli satırın UPDATE'i SEBO tetikleyicisiyle fişin YUKLEME_REF'ini boşaltırdı.
+    'yk_fissiz_ekle'    => 'INSERT INTO IHRACATYUKLEMEDETAY (BELGE_REF, SATIR_NO, STOK_REF, AMBALAJ_REF, PALET_REF, ADET, DARALI, DARA, PLT_DARA, AMB_DARA, SAFI, ACIKLAMA, PALETFISI_REF)'
+                         . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+    'yk_fissiz_guncelle' => 'UPDATE IHRACATYUKLEMEDETAY SET SATIR_NO = ?, STOK_REF = ?, AMBALAJ_REF = ?, PALET_REF = ?, ADET = ?, DARALI = ?, DARA = ?, PLT_DARA = ?, AMB_DARA = ?, SAFI = ?, ACIKLAMA = ?'
+                         . ' WHERE REF = ? AND BELGE_REF = ? AND COALESCE(PALETFISI_REF, 0) = 0',
     'yk_baslik_ekle'    => 'INSERT INTO IHRACATYUKLEME (REF, TARIH, BELGE_NO, PARTI_NO, CARI_REF, PALET, ADET, DARALI, DARA, SAFI, NAKLIYATCI_REF, PLAKA, DORSE, SOFOR,'
                          . ' ACIKLAMA, ACIKLAMA2, DEPO_REF, SUBE_REF, USER_NAME, USER_ACT, USER_TIME)'
                          . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)',
@@ -84,7 +89,7 @@ const SEBO_YAZMA_SQL = [
     // --- Araç yüklemesine palet ekleme / çıkarma, yükleme iptali (SeboYuklemePaletYazici; ajan 1.18.0). Tek DELETE'i yüklemeden çıkan
     //     paletin yükleme satırı (palet fişi SİLİNMEZ). Satır silinince SEBO tetikleyicisi (_BD0) o paletin YUKLEME_REF'ini boşaltır; ardından
     //     başlık UPDATE'i kalan satırların paletlerini yeniden işaretler. İptalde satırları SEBO'nun KENDİ tetikleyicisi siler.
-    'yk_satirlar'           => 'SELECT REF, PALETFISI_REF, SATIR_NO, ADET, DARALI, DARA, SAFI FROM IHRACATYUKLEMEDETAY WHERE BELGE_REF = ? ORDER BY SATIR_NO, REF WITH LOCK',
+    'yk_satirlar'           => 'SELECT REF, PALETFISI_REF, SATIR_NO, STOK_REF, AMBALAJ_REF, PALET_REF, ADET, DARALI, DARA, PLT_DARA, AMB_DARA, SAFI, ACIKLAMA FROM IHRACATYUKLEMEDETAY WHERE BELGE_REF = ? ORDER BY SATIR_NO, REF WITH LOCK',
     'yk_satir_sil'          => 'DELETE FROM IHRACATYUKLEMEDETAY WHERE REF = ? AND BELGE_REF = ?',
     'yk_toplam_guncelle'    => 'UPDATE IHRACATYUKLEME SET PALET = ?, ADET = ?, DARALI = ?, DARA = ?, SAFI = ?, USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
     'yk_iptal'              => 'UPDATE IHRACATYUKLEME SET USER_NAME = ?, USER_ACT = ?, USER_TIME = CURRENT_TIMESTAMP WHERE REF = ?',
@@ -470,6 +475,10 @@ abstract class SeboYaziciTaban implements SeboYazici
 
     final protected function yuklemeSatirEkle(int $ref, int $satirNo, array $d): void
     {
+        if (!empty($d['fissiz'])) {
+            $this->calistir('yk_fissiz_ekle', [$ref, $satirNo, $d['stok_ref'], $d['ambalaj_ref'], $d['palet_ref'], $d['adet'], $d['darali'], $d['dara'], $d['plt_dara'], $d['amb_dara'], $d['safi'], $d['aciklama']]);
+            return;
+        }
         $this->calistir('yk_detay_ekle', [$ref, $satirNo, $d['stok_ref'], $d['ambalaj_ref'], $d['palet_ref'], $d['paletfisi_ref'],
             $d['adet'], $d['darali'], $d['dara'], $d['plt_dara'], $d['amb_dara'], $d['safi'], $d['paletfisi_ref']]);
     }
@@ -565,7 +574,8 @@ final class SeboYuklemeYazici extends SeboYaziciTaban
         $ref = 0; $belgeNo = 0;
         try {
             $this->sayacDenetle(['sayac_yukleme', 'sayac_yukleme_dty', 'sayac_gunce']);
-            foreach ($y['detay'] as $d) $this->paletDenetle($d);
+            $fisli = array_values(array_filter($y['detay'], static fn(array $d): bool => empty($d['fissiz'])));
+            foreach ($fisli as $d) $this->paletDenetle($d);
             $max = $y['belge_kapsam'] === 'tum' ? $this->calistir('yk_belge_max_tum') : $this->calistir('yk_belge_max_sube', [$b['sube_ref']]);
             $belgeNo = $this->belgeNoAl('ARAC_YUKLEME_NO', (int)$b['sube_ref'], (int)($max[0]['M'] ?? 0));
             $ref = (int)($this->calistir('yk_ref_ayir')[0]['R'] ?? 0);
@@ -581,8 +591,8 @@ final class SeboYuklemeYazici extends SeboYaziciTaban
                 throw new SeboHata(SeboHata::KILIT, 'Yükleme belge no ' . $belgeNo . ' aynı anda SEBO\'da da kullanıldı; geri alındı, yeniden denenecek.', null, true);
             }
             $isaret = (int)($this->calistir('yk_palet_isaret', [$ref])[0]['N'] ?? 0);
-            if ($isaret !== $t['palet']) {
-                throw new SeboHata(SeboHata::SEMA, "SEBO tetikleyicisi palet fişlerini işaretlemedi ($isaret / {$t['palet']}); geri alındı. SEBO şeması beklenenden farklı olabilir.");
+            if ($isaret !== count($fisli)) {
+                throw new SeboHata(SeboHata::SEMA, "SEBO tetikleyicisi palet fişlerini işaretlemedi ($isaret / " . count($fisli) . "); geri alındı. SEBO şeması beklenenden farklı olabilir.");
             }
             if ((int)($this->calistir('yk_palet_cift', [$ref, $ref])[0]['N'] ?? 0) !== 0) {
                 throw new SeboHata(SeboHata::KILIT, 'Palet fişlerinden biri aynı anda SEBO\'da başka yüklemeye eklendi; geri alındı.', null, true);
@@ -627,9 +637,7 @@ final class SeboDuzeltYazici extends SeboYaziciTaban
             $r = $this->calistir($oku, [$ref])[0] ?? null;
             if ($r === null) throw new InvalidArgumentException('Kayıt SEBO\'da bulunamadı (silinmiş).');
             if (trim((string)($r['USER_ACT'] ?? '')) === 'İptal') throw new InvalidArgumentException('Kayıt SEBO\'da iptal edilmiş.');
-            if (isset($y['degisen']['cari_ref']) && (int)($r['FTR_REF'] ?? 0) > 0) {
-                throw new InvalidArgumentException('Bu yüklemenin SEBO\'da ihracat faturası var; firma değiştirilemez.');
-            }
+            if ((int)($r['FTR_REF'] ?? 0) > 0) throw new InvalidArgumentException('Bu yüklemenin SEBO\'da ihracat faturası var; değiştirilemez.');   // SEBO bütün fişi kilitler (ajan 1.35.0)
             $cakisan = sebo_duzeltme_farklar($this->modul, $y, $r, 'eski');
             if ($cakisan) throw new InvalidArgumentException('Kayıt bu arada SEBO\'da değişti (' . implode(', ', $cakisan) . '); sayfayı yenileyip yeniden düzeltin.');
             $belgeNo = (int)$r['BELGE_NO'];
@@ -723,7 +731,7 @@ final class SeboPaletDuzeltYazici extends SeboYaziciTaban
 /**
  * Araç yüklemesine palet ekleme / çıkarma ve yükleme iptali (IHRACATYUKLEME + IHRACATYUKLEMEDETAY). Tek yükleme = tek transaction.
  * Akış: tx → başlığı ve satırları KİLİTLE + oku → yok / iptal / faturalı ise ya da palet artık beklenen yerde değilse kalıcı hata → $rezerv →
- * çıkan satırlar silinir, yeni satırlar eklenir → başlık toplamları (SEBO tetikleyicisi kalan paletleri yeniden işaretler) → denetim → commit.
+ * çıkan satırlar silinir, yeni satırlar eklenir, palet fişsiz satırlar eklenir / düzeltilir / silinir (1.35.0) → başlık toplamları (SEBO tetikleyicisi kalan paletleri yeniden işaretler) → denetim → commit.
  */
 final class SeboYuklemePaletYazici extends SeboYaziciTaban
 {
@@ -752,15 +760,32 @@ final class SeboYuklemePaletYazici extends SeboYaziciTaban
                     foreach ($s as $x) $sil[] = (int)$x['REF'];
                 }
                 foreach ($y['eklenen'] as $d) $this->paletDenetle($d);
-                if (count($satirlar) - count($sil) + count($y['eklenen']) < 1) throw new InvalidArgumentException('Yüklemede en az bir palet kalmalı; hepsini çıkarmak için yüklemeyi iptal edin.');
+                $fissiz = $y['fissiz'] ?? [];
+                if ($fissiz) {
+                    $var = [];
+                    foreach ($satirlar as $s) if ((int)$s['PALETFISI_REF'] === 0) $var[(int)$s['REF']] = sebo_fissiz_oku($s);
+                    $degisti = count($var) !== $y['fissiz_once'];
+                    foreach ($fissiz as $x) $degisti = $degisti || ($x['islem'] !== 'ekle' && (!isset($var[$x['ref']]) || !sebo_fissiz_ayni($x['eski'], $var[$x['ref']])));
+                    if ($degisti) throw new InvalidArgumentException('Yüklemenin palet fişsiz satırları bu arada SEBO\'da değişti; SEBO\'daki hâli geçerli. Sayfayı yenileyip yeniden deneyin.');
+                }
+                $fek = array_values(array_filter($fissiz, static fn(array $x): bool => $x['islem'] === 'ekle'));
+                foreach ($fissiz as $x) if ($x['islem'] === 'sil') $sil[] = $x['ref'];
+                if (count($satirlar) - count($sil) + count($y['eklenen']) + count($fek) < 1) throw new InvalidArgumentException('Yüklemede en az bir palet kalmalı; hepsini çıkarmak için yüklemeyi iptal edin.');
                 $rezerv($ref, $belgeNo);
                 foreach ($sil as $x) $this->calistir('yk_satir_sil', [$x, $ref]);
                 $no = $satirlar ? max(array_map(static fn(array $s): int => (int)$s['SATIR_NO'], $satirlar)) : 0;
+                foreach ($fissiz as $x) if ($x['islem'] !== 'sil') $no = max($no, $x['yeni']['satir_no']);
                 foreach ($y['eklenen'] as $d) $this->yuklemeSatirEkle($ref, ++$no, $d);
+                foreach ($fek as $x) $this->yuklemeSatirEkle($ref, $x['yeni']['satir_no'] ?: ++$no, ['fissiz' => 1] + $x['yeni']);
+                foreach ($fissiz as $x) {
+                    if ($x['islem'] !== 'duzelt') continue;
+                    $v = $x['yeni'];
+                    $this->calistir('yk_fissiz_guncelle', [$v['satir_no'], $v['stok_ref'], $v['ambalaj_ref'], $v['palet_ref'], $v['adet'], $v['darali'], $v['dara'], $v['plt_dara'], $v['amb_dara'], $v['safi'], $v['aciklama'], $x['ref'], $ref]);
+                }
                 $son = $this->calistir('yk_satirlar', [$ref]);
                 $top = static fn(string $k): int => (int)round(array_sum(array_map(static fn(array $s): float => (float)$s[$k], $son)));
                 if ($top('ADET') > SEBO_YUKLEME_SINIR['toplam_azami']) throw new InvalidArgumentException('Toplam adet SEBO sınırını (999999) aşıyor.');
-                $this->calistir('yk_toplam_guncelle', [count($son), $top('ADET'), $top('DARALI'), $top('DARA'), $top('SAFI'), $y['user_name'], SEBO_DUZELTME_USER_ACT, $ref]);
+                $this->calistir('yk_toplam_guncelle', [count(array_unique(array_map(static fn(array $s): int => (int)$s['SATIR_NO'], $son))), $top('ADET'), $top('DARALI'), $top('DARA'), $top('SAFI'), $y['user_name'], SEBO_DUZELTME_USER_ACT, $ref]);
             }
             $son = $this->calistir('yk_satirlar', [$ref]);
             $fark = sebo_yukleme_palet_farklar($y, $this->calistir('yukleme_duzelt_kilitle', [$ref])[0] ?? [], $son);

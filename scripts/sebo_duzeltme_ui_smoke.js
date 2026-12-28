@@ -54,7 +54,7 @@ const ok = (ad, kosul, ek) => { kosul ? gecti++ : kaldi++; console.log((kosul ? 
     await p.locator('.page-head button[type=submit]').click();
     await p.waitForLoadState();
     ok(`${w}: Güncelle: yeni ve açılıştaki değerler birlikte gider`, govde && govde.get('sebo_yeni[nakliyatci_ref]') === '81' && govde.get('sebo_eski[nakliyatci_ref]') === '13'
-      && govde.get('sebo_yeni[sofor]') === 'ALİ IŞIK' && govde.get('sebo_yeni[plaka]') === govde.get('sebo_eski[plaka]') && !govde.has('sebo_yeni[cari_ref]'), govde && [...govde.entries()].filter(e => e[0].startsWith('sebo')));
+      && govde.get('sebo_yeni[sofor]') === 'ALİ IŞIK' && govde.get('sebo_yeni[plaka]') === govde.get('sebo_eski[plaka]') && govde.get('sebo_yeni[cari_ref]') === govde.get('sebo_eski[cari_ref]'), govde && [...govde.entries()].filter(e => e[0].startsWith('sebo')));
     ok(`${w}: JS hatası yok`, hatalar.length === 0, hatalar);
     await p.close();
   }

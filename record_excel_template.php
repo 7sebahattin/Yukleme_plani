@@ -191,7 +191,10 @@ foreach ($pallets as $i => $p) {
     $setN("R$r", (float)($p['kasa_unit_dara']  ?? 0));
     $setN("S$r", (float)($p['palet_unit_dara'] ?? 0));
     // DARA = KASA ADETİ × kasa birim dara + palet birim dara (canlı formül; kasa adeti değişince otomatik güncellenir)
-    $setF("E$r", "=ROUND(B$r*R$r+S$r,1)");
+    // v761: SEBO'da dara elle yazılmışsa formül onu tutmaz; SEBO'daki değer yazılır ki toplam ekranla aynı olsun.
+    $_dara_f = (int)$p['kasa_adeti'] * (float)($p['kasa_unit_dara'] ?? 0) + (float)($p['palet_unit_dara'] ?? 0);
+    if (!empty($p['sebo_satir']) && abs($_dara_f - (float)$p['dara_kg']) >= 0.05) $setN("E$r", round((float)$p['dara_kg'], 1));
+    else $setF("E$r", "=ROUND(B$r*R$r+S$r,1)");
     // KASA CİNSİ sütunu her zaman sabit "P.K." yazar — gerçek kasa cinsi adı
     // (kasa_cinsi_adi) burada kullanılmaz, talep üzerine sabitlendi.
     $setS("F$r", 'P.K.');

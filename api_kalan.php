@@ -58,11 +58,7 @@ switch ($action) {
         role_require_record_access($rid, $action === 'save_target' ? 'edit' : 'read');
         if (!$rid) err('record_id gerekli');
 
-        [$_kIn, $_kArg] = syk_in(syk_palet_kayitlari(db(), $rid), 'loading_record_id');
-        $st = db()->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(brut_kg),0) AS total_kg
-                             FROM loading_pallets WHERE {$_kIn}");
-        $st->execute($_kArg);
-        $row = $st->fetch();
+        $row = syk_palet_brut(db(), $rid);   // v761: ekrandaki tabloyla aynı paletler (palet fişsiz satırlar dahil)
 
         $st2 = db()->prepare("SELECT target_kg, target_pallet_count FROM calc_targets WHERE loading_record_id=?");
         $st2->execute([$rid]);
@@ -125,17 +121,12 @@ switch ($action) {
         if (!$cc) err('Kasa adedi gerekli');
         if (!$rid) err('record_id gerekli');
 
-        [$_kIn, $_kArg] = syk_in(syk_palet_kayitlari(db(), $rid), 'loading_record_id');
-        $st = db()->prepare("SELECT COUNT(*) AS cnt, AVG(brut_kg) AS avg_kg
-                             FROM loading_pallets
-                             WHERE kasa_adeti=? AND brut_kg > 0 AND {$_kIn}");
-        $st->execute(array_merge([$cc], $_kArg));
-        $row = $st->fetch();
+        $row = syk_palet_brut(db(), $rid, $cc);
 
         if ((int)$row['cnt'] === 0) {
             ok(['found' => false, 'count' => 0, 'avg_kg' => 0]);
         }
-        ok(['found' => true, 'count' => (int)$row['cnt'], 'avg_kg' => round((float)$row['avg_kg'], 1)]);
+        ok(['found' => true, 'count' => (int)$row['cnt'], 'avg_kg' => round($row['total_kg'] / $row['cnt'], 1)]);
 
     // ---- Kombinasyon hesapla ----
     case 'calculate':
@@ -148,11 +139,7 @@ switch ($action) {
         if (!$target_kg || !$target_pc) err('Hedef bilgileri eksik');
         if (empty($types_raw) || !is_array($types_raw)) err('En az 1 kasa tipi gerekli');
 
-        [$_kIn, $_kArg] = syk_in(syk_palet_kayitlari(db(), $rid), 'loading_record_id');
-        $st = db()->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(brut_kg),0) AS total_kg
-                             FROM loading_pallets WHERE {$_kIn}");
-        $st->execute($_kArg);
-        $cur = $st->fetch();
+        $cur = syk_palet_brut(db(), $rid);
 
         $current_kg    = (float)$cur['total_kg'];
         $current_count = (int)$cur['cnt'];

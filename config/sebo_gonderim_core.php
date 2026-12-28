@@ -53,6 +53,7 @@ const SEBO_GONDERIM_ASGARI_AJAN = '1.16.0';
 const SEBO_KASA_AJAN = '1.29.0';              // kasa fişini düzelten ve kasa virmanı yazan ilk köprü sürümü
 const SEBO_STOK_FIS_DUZELT_AJAN = '1.22.0';   // stok giriş / transfer fişini düzeltebilen (islem 'duzelt') ilk köprü sürümü
 
+const SEBO_FISSIZ_AJAN = '1.35.0';            // araç yüklemesine palet fişsiz satır yazabilen ilk köprü sürümü
 const SEBO_FATURA_DUZELT_AJAN = '1.27.0';      // ihracat faturasını düzeltebilen (islem 'duzelt') ilk köprü sürümü
 
 /** Bağlanan köprü programı yazmak için eski mi? (sürüm bilinmiyorsa hayır) */
@@ -831,6 +832,7 @@ function sebo_kopru_gonderim_al(PDO $pdo, array $veri): array
             if ($modul === 'kasa' && sebo_kasa_yeni_ajan_ister($yuk) && sebo_gonderim_ajan_eski($pdo, SEBO_KASA_AJAN)) continue;
             if (in_array($modul, ['stok_giris', 'transfer'], true) && ($yuk['islem'] ?? '') === 'duzelt' && sebo_gonderim_ajan_eski($pdo, SEBO_STOK_FIS_DUZELT_AJAN)) continue;   // eski köprü düzeltmeyi bilmez: iş yenisini bekler
             if ($modul === 'ihracat_fatura' && ($yuk['islem'] ?? '') === 'duzelt' && sebo_gonderim_ajan_eski($pdo, SEBO_FATURA_DUZELT_AJAN)) continue;
+            if (sebo_yuk_fissiz_mi($yuk) && sebo_gonderim_ajan_eski($pdo, SEBO_FISSIZ_AJAN)) continue;   // eski köprü palet fişsiz satırı yazamaz
             if ($modul === 'palet_duzelt' && ($yuk['islem'] ?? '') === 'sil' && sebo_gonderim_ajan_eski($pdo, defined('SEBO_PDZ_SIL_AJAN') ? SEBO_PDZ_SIL_AJAN : '1.33.0')) continue;   // v755: eski köprü palet silmeyi bilmez
             $pdo->beginTransaction();
             try {
