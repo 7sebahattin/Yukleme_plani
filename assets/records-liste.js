@@ -291,7 +291,7 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     const TERCIH_ANAHTAR = VERI.anahtar || 'records.tablo.v3';
     const YEREL_ANAHTAR = 'asya.records.tablo.v3';
     const tercihSunucu = !!VERI.tercihSunucu;
-    const VARSAYILAN_GEN = VERI.varsayilanGen || {};   // v763: records.php ile aynı kaynak (sayfa bu genişliklerle hazır gelir)
+    const VARSAYILAN_GEN = VERI.varsayilanGen || {};   // v764: records.php ile aynı kaynak (sayfa bu genişliklerle hazır gelir)
     let tercih = { genislik: {}, sira: [], gizli: [] };
     (function tercihYukle() {
         let ham = tercihSunucu ? VERI.tercih : null;
@@ -381,7 +381,7 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     });
     const sutunDialog = document.getElementById('recSutunDialog');
     const sutunListe = document.getElementById('recSutunListe');
-    const gizliStil = document.getElementById('recGizliStil') || document.head.appendChild(document.createElement('style'));   // v763: gizli sütunlar sayfayla gizli gelir
+    const gizliStil = document.getElementById('recGizliStil') || document.head.appendChild(document.createElement('style'));   // v764: gizli sütunlar sayfayla gizli gelir
     function gizliUygula() {
         gizliStil.textContent = Array.from(gizli).map(c => `#recTable [data-col="${c}"]{display:none}`).join('');
         genislikUygula();

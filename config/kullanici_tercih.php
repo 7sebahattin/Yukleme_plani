@@ -148,7 +148,7 @@ function kt_oku(PDO $pdo, int $uid, string $anahtar): ?array
 /**
  * v722: kayıtlı tablo tercihini sayfada VAR OLAN sütunlara uygular (assets/palet-fisleri.js siraUygula/gizli ile aynı kural).
  * Kayıtlı sıra önce gelir, sonradan eklenen sütunlar sona varsayılan sırasıyla konur; hepsi gizliyse hiçbiri gizlenmez.
- * v763: $yanina = true → kayıtta olmayan sütun varsayılan solundaki sütunun hemen sağına girer (assets/records-liste.js siraUygula ile aynı kural).
+ * v764: $yanina = true → kayıtta olmayan sütun varsayılan solundaki sütunun hemen sağına girer (assets/records-liste.js siraUygula ile aynı kural).
  * @param list<string> $mevcut @return array{sira:list<string>,gizli:list<string>,genislik:array<string,int>}
  */
 function kt_tablo_duzen(array $mevcut, ?array $tercih, bool $yanina = false): array
@@ -200,7 +200,7 @@ function kt_satir_sirala(string $html, string $etiket, array $mevcut, array $sir
  * v722: sütun genişliklerini satırlar okunmadan önce ayarlayan betik; </thead> etiketinin hemen ardına basılır.
  * Kayıtlı genişlik aynen, kaydı olmayan sütun varsayılanla ve boş alanı dolduracak ölçekte gelir (JS'teki varsayilanGenislikler/genislikUygula aynası).
  * v756: $ortam verilirse (ör. "(min-width: 768px)") yalnız o ekranda uygulanır; telefonda liste kart kalır.
- * v763: $sabit verilirse (ör. "_detay") o sütun hep varsayılan genişliğindedir ve boş alan paylaştırılırken ölçeğe girmez.
+ * v764: $sabit verilirse (ör. "_detay") o sütun hep varsayılan genişliğindedir ve boş alan paylaştırılırken ölçeğe girmez.
  */
 function kt_genislik_betigi(string $tabloId, array $duzen, array $varsayilan, string $ortam = '', string $sabit = ''): string
 {

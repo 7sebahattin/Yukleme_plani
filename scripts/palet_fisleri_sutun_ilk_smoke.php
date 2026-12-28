@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// scripts/palet_fisleri_sutun_ilk_smoke.php — v722/v763: kayıtlı sütun düzeni sunucuda uygulanır (config/kullanici_tercih.php yardımcıları)
+// scripts/palet_fisleri_sutun_ilk_smoke.php — v722/v764: kayıtlı sütun düzeni sunucuda uygulanır (config/kullanici_tercih.php yardımcıları)
 //   php scripts/palet_fisleri_sutun_ilk_smoke.php   → çıkış 0 = geçti. Tarayıcı karşılığı: palet_fisleri_sutun_ilk_smoke.js
 // =========================================================
 declare(strict_types=1);
@@ -25,16 +25,16 @@ ok('bir satır bile uymazsa null (başlık/gövde kaymaz)', kt_satir_sirala($sat
 $b = kt_genislik_betigi('pfTable', $d, ['a' => 80]);
 ok('genişlik betiği: yalnız doğrulanmış değerler, tek <script>', str_contains($b, '{"a":90},{"a":80},{"b":1}') && substr_count($b, '<script>') === 1 && substr_count($b, '</script>') === 1);
 ok('boş değerler nesne olarak basılır ({}), dizi değil', str_contains(kt_genislik_betigi('pfTable', kt_tablo_duzen($m, null), []), '{},{},{}'));
-// v763: Yükleme Planları (records.php) — yeni sütun varsayılan komşusunun yanına, ▸ sütunu sabit
-ok('v763: kayıtta olmayan sütun varsayılan solundaki sütunun sağına girer', kt_tablo_duzen($m, ['sira' => ['d', 'a']], true)['sira'] === ['d', 'a', 'b', 'c'] && kt_tablo_duzen($m, ['sira' => ['c', 'b']], true)['sira'] === ['a', 'c', 'd', 'b']);
-ok('v763: aynı kural sıralı tabloya yeniden uygulanınca sıra değişmez (sayfa betiği oynatmaz)', (static function () use ($m): bool {
+// v764: Yükleme Planları (records.php) — yeni sütun varsayılan komşusunun yanına, ▸ sütunu sabit
+ok('v764: kayıtta olmayan sütun varsayılan solundaki sütunun sağına girer', kt_tablo_duzen($m, ['sira' => ['d', 'a']], true)['sira'] === ['d', 'a', 'b', 'c'] && kt_tablo_duzen($m, ['sira' => ['c', 'b']], true)['sira'] === ['a', 'c', 'd', 'b']);
+ok('v764: aynı kural sıralı tabloya yeniden uygulanınca sıra değişmez (sayfa betiği oynatmaz)', (static function () use ($m): bool {
     foreach ([['d'], ['b'], ['c', 'a'], ['d', 'b'], ['d', 'c', 'b', 'a'], ['b', 'd', 'a'], []] as $s) { $x = kt_tablo_duzen($m, ['sira' => $s], true)['sira']; if (kt_tablo_duzen($x, ['sira' => $s], true)['sira'] !== $x) return false; }
     return true;
 })());
 $s = kt_genislik_betigi('recTable', $d, ['_detay' => 34, 'a' => 80], '', '_detay');
-ok('v763: sabit sütun ölçeğe girmez, hep kendi genişliğinde', str_contains($s, '(t.parentNode.clientWidth-58)/(s-34)') && str_contains($s, '{"a":90,"_detay":34}') && str_contains($b, '(t.parentNode.clientWidth-24)/s)'));
+ok('v764: sabit sütun ölçeğe girmez, hep kendi genişliğinde', str_contains($s, '(t.parentNode.clientWidth-58)/(s-34)') && str_contains($s, '{"a":90,"_detay":34}') && str_contains($b, '(t.parentNode.clientWidth-24)/s)'));
 $r = (string)file_get_contents(dirname(__DIR__) . '/records.php');
-ok('v763: Yükleme Planları da kayıtlı düzenle gelir; canlı izi sıralamadan ÖNCE üretilir', ($i = strpos($r, '= pf_canli_yanit(')) !== false && $i < strpos($r, "kt_satir_sirala(\$rec_govde, 'td'") && str_contains($r, "kt_genislik_betigi('recTable'") && str_contains($r, 'id="recGizliStil"'));
+ok('v764: Yükleme Planları da kayıtlı düzenle gelir; canlı izi sıralamadan ÖNCE üretilir', ($i = strpos($r, '= pf_canli_yanit(')) !== false && $i < strpos($r, "kt_satir_sirala(\$rec_govde, 'td'") && str_contains($r, "kt_genislik_betigi('recTable'") && str_contains($r, 'id="recGizliStil"'));
 $p = (string)file_get_contents(dirname(__DIR__) . '/palet_fisleri.php');
 ok('canlı yanıt izi varsayılan sırayla (sıralamadan ÖNCE) üretilir', strpos($p, '= pf_canli_yanit(') < strpos($p, '= kt_satir_sirala('));
 $t = microtime(true); $buyuk = str_repeat($satir('1', $m), 5000); kt_satir_sirala($buyuk, 'td', $m, $d['sira']);

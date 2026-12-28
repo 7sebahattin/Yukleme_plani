@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v763');
+    define('APP_SURUM', 'v764');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -5126,7 +5126,7 @@ function pf_canli_yanit(string $html, string $alt): string
  * Palet Fişleri / Yükleme Planları: sayfa kutusunun yüksekliğini ilk çizimden
  * önce ayarlar. <section class="pf-page"> açılış etiketinin hemen ardına basılır;
  * tablo HTML'i daha okunmadan çalıştığı için ilk görüntü son yükseklikle gelir,
- * altta boşluk açılıp sonra kartlar aşağı kaymaz (v763: sayfa kenar boşluğu da
+ * altta boşluk açılıp sonra kartlar aşağı kaymaz (v764: sayfa kenar boşluğu da
  * burada, ilk çizimden önce kesinleşir: main.pf-kap). Hesap, JS'teki fitPage ile
  * aynıdır (fitPage sonra pencere boyutu değişince yeniden ölçer).
  */
