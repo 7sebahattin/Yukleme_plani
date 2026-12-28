@@ -1,10 +1,11 @@
 <?php
 // =========================================================
-// config/sebo_yukleme_palet.php — SEBO'daki araç yüklemesine palet ekleme / çıkarma ve yükleme iptali (v709, modül 'yukleme_palet'; include-only)
+// config/sebo_yukleme_palet.php — SEBO'daki araç yüklemesine palet ekleme / çıkarma, palet fişsiz satırlar (v763) ve yükleme iptali (v709, modül 'yukleme_palet'; include-only)
 //
 // Akış: sebo_yukleme_palet.php formu → sebo_ypl_kaydet: sebo_duzeltmeler satırı + sebo_sync_jobs işi → ajan (1.18.0+) SEBO'daki yüklemeyi
 //   kilitleyip yazar (SeboYuklemePaletYazici) → sonuç → yükleme ve palet aynası SEBO'dan yeniden okununca ekranlar kendiliğinden güncellenir.
 // Bizdeki kayda sonuç gelmeden dokunulmaz: yazılamazsa geri alınacak bir şey yoktur, neden ekranda görünür (sebo_ypl_durumu).
+// Palet fişsiz satır (SEBO'da PALETFISI_REF = 0): eklenir, düzeltilir, silinir (ajan 1.35.0+). Satır bu arada SEBO'da değiştiyse yazılmaz, SEBO'daki kalır.
 // Kurallar SEBO ile aynı: faturalı / iptal / silinmiş yükleme değişmez, yüklemede en az bir palet kalır, başka yüklemedeki palet eklenemez.
 // Kilitler: yönetici anahtarı `duzeltme_acik` + hedef veritabanı adı · içerik izni ui.sebo.yukleme_palet (VARSAYILAN KAPALI) · SEBO kullanıcı eşlemesi.
 // Test: php scripts/sebo_yukleme_palet_e2e_smoke.php
@@ -88,10 +89,90 @@ function sebo_ypl_mesgul(PDO $pdo, array $refler): array
 }
 
 /**
- * Değişikliği kuyruğa koyar. $cikan / $eklenen = palet fişi SEBO REF'leri; $islem 'iptal' ise ikisi de boş.
+ * Palet fişsiz satır penceresinin kartları (SEBO kartı, bizdeki adıyla): ürün · kasa cinsi · palet tipi. Pasif / silinmiş kart yalnız satırda kullanılıyorsa gelir.
+ * @param list<array<string,mixed>> $satirlar @return array{stok:array<int,array{ad:string,kg:string}>,ambalaj:array<int,array{ad:string,kg:string}>,palet:array<int,array{ad:string,kg:string}>}
+ */
+function sebo_ypl_kartlar(PDO $pdo, array $satirlar): array
+{
+    $o = [];
+    foreach (['stok', 'ambalaj', 'palet'] as $tur) {
+        $var = array_flip(array_map(static fn(array $s): int => (int)($s[$tur . '_ref'] ?? 0), $satirlar));
+        $st = $pdo->prepare('SELECT sebo_ref, kod, ad, tip, pasif, silindi, agirlik FROM sebo_kartlar WHERE tur = ? AND sebo_ref > 0');
+        $st->execute([$tur]);
+        $l = [];
+        $kartlar = $st->fetchAll(PDO::FETCH_ASSOC);
+        $ad = sebo_palet_kart_cozum($pdo, $kartlar, [[$tur, 'sebo_ref']])[$tur] ?? [];   // eşleşen kartımızın adı (ekrandaki tablolarla aynı)
+        foreach ($kartlar as $r) {
+            $ref = (int)$r['sebo_ref'];
+            if (!isset($var[$ref]) && ((int)$r['pasif'] === 1 || (int)$r['silindi'] === 1 || ($tur === 'stok' && $r['tip'] !== null && (int)$r['tip'] !== 1))) continue;   // stok: yalnız ürün kartları (SEBO TIP_REF 1)
+            $l[$ref] = ['ad' => (string)($ad[(string)$ref]['eslesen'] ?? '') !== '' ? (string)$ad[(string)$ref]['eslesen'] : (trim((string)$r['ad']) !== '' ? trim((string)$r['ad']) : (string)$r['kod']), 'kg' => number_format((float)($r['agirlik'] ?? 0), 4, '.', '')];
+        }
+        foreach (array_keys($var) as $ref) if ($ref > 0 && !isset($l[$ref])) $l[$ref] = ['ad' => '#' . $ref, 'kg' => '0.0000'];   // aynada kartı olmayan satır da boşalmasın
+        uasort($l, static fn(array $a, array $b): int => strcmp(sebo_fold($a['ad']), sebo_fold($b['ad'])));
+        $o[$tur] = $l;
+    }
+    return $o;
+}
+
+/** Aynadaki palet fişsiz satırın yük alanları (sebo_fissiz_satir_dogrula biçimi; sayılar SEBO'daki gibi). */
+function sebo_ypl_fissiz_deger(array $s): array
+{
+    return array_intersect_key($s, SEBO_FISSIZ_ALANLAR);
+}
+
+/**
+ * Formdan gelen palet fişsiz satır değişiklikleri → yük. Değişmeyen satır atlanır. Kasa / palet darası kart yeniden seçilmedikçe SEBO'daki değerde kalır.
+ * @param array<mixed> $istek [[islem, ref, satir_no, stok_ref, ambalaj_ref, palet_ref, adet, darali, dara, aciklama], …] @param list<array<string,mixed>> $satirlar yüklemenin aynadaki satırları
+ * @return list<array<string,mixed>> @throws InvalidArgumentException
+ */
+function sebo_ypl_fissiz_hazirla(PDO $pdo, array $istek, array $satirlar): array
+{
+    if (!$istek) return [];
+    if (count($istek) > SEBO_YUKLEME_SINIR['detay_azami']) throw new InvalidArgumentException('Bir seferde en çok ' . SEBO_YUKLEME_SINIR['detay_azami'] . ' satır değiştirilebilir.');
+    $var = [];
+    foreach ($satirlar as $s) if ((int)($s['paletfisi_ref'] ?? 0) === 0) $var[(int)$s['sebo_ref']] = $s;
+    $kart = sebo_ypl_kartlar($pdo, $satirlar);
+    $o = []; $gorulen = [];
+    foreach (array_values($istek) as $i => $f) {
+        if (!is_array($f)) throw new InvalidArgumentException('Palet fişsiz satır bozuk.');
+        $islem = (string)(is_scalar($f['islem'] ?? null) ? $f['islem'] : '');
+        $sayi = static function (string $k) use ($f): int {
+            $v = $f[$k] ?? '';
+            if (!is_scalar($v) || !preg_match('/^\d{0,9}$/', trim((string)$v))) throw new InvalidArgumentException('Palet fişsiz satırda sayılar tam sayı olmalı (SEBO tam kg ister).');
+            return (int)trim((string)$v);
+        };
+        $ref = $sayi('ref');
+        $s = $var[$ref] ?? null;
+        if (!in_array($islem, ['ekle', 'duzelt', 'sil'], true) || ($islem === 'ekle') !== ($ref === 0) || isset($gorulen[$ref])) throw new InvalidArgumentException('Palet fişsiz satır bozuk.');
+        if ($islem !== 'ekle' && $s === null) throw new InvalidArgumentException('Değiştirdiğiniz satır artık bu yüklemede değil. Sayfayı yenileyin.');
+        if ($ref > 0) $gorulen[$ref] = true;
+        $eski = $s === null ? null : sebo_ypl_fissiz_deger($s);
+        if ($islem === 'sil') { $o[] = ['islem' => 'sil', 'ref' => $ref, 'eski' => $eski, 'yeni' => null]; continue; }
+        $no = $sayi('satir_no');
+        $ad = 'Palet ' . ($no > 0 ? $no : 'fişsiz satır ' . ($i + 1));
+        $y = ['satir_no' => $no, 'adet' => $sayi('adet'), 'darali' => $sayi('darali'), 'dara' => $sayi('dara'),
+            'aciklama' => tr_buyuk(trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', is_scalar($f['aciklama'] ?? '') ? (string)($f['aciklama'] ?? '') : '') ?? ''))];
+        if ($eski !== null && trim((string)$eski['aciklama']) === trim((string)($f['aciklama'] ?? ''))) $y['aciklama'] = trim((string)$eski['aciklama']);   // dokunulmayan metin olduğu gibi kalır
+        foreach (['stok' => 'ürün', 'ambalaj' => 'kasa cinsi', 'palet' => 'palet tipi'] as $tur => $etiket) {
+            $k = $sayi($tur . '_ref');
+            $ayni = $eski !== null && (int)$eski[$tur . '_ref'] === $k;
+            if ($k > 0 && !$ayni && !isset($kart[$tur][$k])) throw new InvalidArgumentException("$ad: $etiket kartı SEBO'da yok ya da pasif.");
+            $y[$tur . '_ref'] = $k;
+            if ($tur !== 'stok') $y[$tur === 'palet' ? 'plt_dara' : 'amb_dara'] = number_format((float)($ayni ? $eski[$tur === 'palet' ? 'plt_dara' : 'amb_dara'] : ($kart[$tur][$k]['kg'] ?? 0)), 4, '.', '');
+        }
+        if ($y['stok_ref'] === 0) throw new InvalidArgumentException("$ad: ürün seçilmeli.");
+        $y = sebo_fissiz_satir_dogrula($y, $ad);
+        if ($eski !== null && sebo_fissiz_ayni($eski, $y)) continue;
+        $o[] = ['islem' => $islem, 'ref' => $ref, 'eski' => $eski, 'yeni' => $y];
+    }
+    return $o;
+}
+
+/**
+ * Değişikliği kuyruğa koyar. $fissiz = palet fişsiz satır istekleri (sebo_ypl_fissiz_hazirla). $cikan / $eklenen = palet fişi SEBO REF'leri; $islem 'iptal' ise ikisi de boş.
  * @param list<int> $cikan @param list<int> $eklenen @throws InvalidArgumentException kullanıcıya gösterilecek neden
  */
-function sebo_ypl_kaydet(PDO $pdo, int $ref, string $islem, array $cikan, array $eklenen, int $uid): int
+function sebo_ypl_kaydet(PDO $pdo, int $ref, string $islem, array $cikan, array $eklenen, int $uid, array $fissiz = []): int
 {
     if (!sebo_ypl_acik($pdo)) throw new InvalidArgumentException('SEBO\'ya yazma kapalı (yönetici: SEBO Gönderim › Ayarlar).');
     $kul = sebo_gonderim_kullanici($pdo, $uid);
@@ -106,16 +187,21 @@ function sebo_ypl_kaydet(PDO $pdo, int $ref, string $islem, array $cikan, array 
         if ($b === null) throw new InvalidArgumentException('Araç yüklemesi bulunamadı.');
         if (($n = sebo_ypl_kapali($b)) !== '') throw new InvalidArgumentException($n);
         if (sebo_ypl_bekleyen($pdo, $ref) !== null) throw new InvalidArgumentException('Bu yüklemenin önceki değişikliği henüz tamamlanmadı; bitince yeniden deneyin.');
-        $h = []; $detay = [];
+        $h = []; $detay = []; $fz = []; $fzOnce = 0;
         if ($islem !== 'iptal') {
-            $var = array_map(static fn(array $s): int => (int)($s['paletfisi_ref'] ?? 0), sebo_ypl_satirlar($pdo, $ref));
+            $satirlar = sebo_ypl_satirlar($pdo, $ref);
+            $var = array_map(static fn(array $s): int => (int)($s['paletfisi_ref'] ?? 0), $satirlar);
+            $fz = sebo_ypl_fissiz_hazirla($pdo, $fissiz, $satirlar);
+            $fzOnce = count(array_filter($var, static fn(int $x): bool => $x === 0));
+            if ($fz && sebo_gonderim_ajan_eski($pdo, SEBO_FISSIZ_AJAN)) throw new InvalidArgumentException('Palet fişsiz satırların SEBO\'ya yazılması için köprü programı ' . SEBO_FISSIZ_AJAN . ' ya da üstü olmalı (yönetici: SEBO Eşleme › Köprü).');
+            if (!$cikan && !$eklenen && !$fz) throw new InvalidArgumentException('Değişen palet yok.');
             if (array_diff($cikan, $var)) throw new InvalidArgumentException('Çıkarmak istediğiniz paletlerden biri artık bu yüklemede değil. Sayfayı yenileyin.');
-            if (count(array_filter($var, static fn(int $x): bool => !in_array($x, $cikan, true))) + count($eklenen) < 1) throw new InvalidArgumentException('Yüklemede en az bir palet kalmalı. Hepsini çıkarmak için yüklemeyi iptal edin.');
+            if (count(array_filter($var, static fn(int $x): bool => !in_array($x, $cikan, true))) + count($eklenen) + array_sum(array_map(static fn(array $x): int => ['ekle' => 1, 'sil' => -1][$x['islem']] ?? 0, $fz)) < 1) throw new InvalidArgumentException('Yüklemede en az bir palet kalmalı. Hepsini çıkarmak için yüklemeyi iptal edin.');
             $detay = sebo_yukleme_detay_hazirla($pdo, $eklenen, 0, $h);
             foreach (sebo_ypl_mesgul($pdo, $eklenen) as $x => $neden) $h[] = 'Palet fişi ' . (int)(sebo_yukleme_palet_ozetleri($pdo, [$x])[$x]['belge_no'] ?? $x) . ": $neden.";
             if ($h) throw new InvalidArgumentException(implode(' ', array_values(array_unique($h))));
         }
-        $yuk = sebo_duzeltme_yuk_dogrula(SEBO_YPL_MODUL, ['islem' => $islem, 'hedef_ref' => $ref, 'belge_no' => (int)$b['belge_no'], 'user_name' => $kul, 'cikan' => $cikan, 'eklenen' => $detay]);
+        $yuk = sebo_duzeltme_yuk_dogrula(SEBO_YPL_MODUL, ['islem' => $islem, 'hedef_ref' => $ref, 'belge_no' => (int)$b['belge_no'], 'user_name' => $kul, 'cikan' => $cikan, 'eklenen' => $detay, 'fissiz' => $fz, 'fissiz_once' => $fzOnce]);
         $pdo->prepare('INSERT INTO sebo_duzeltmeler (modul, hedef_ref, durum, gonderim_no, gonderim_yuku, gonderen_id, gonderim_zamani, created_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?)')
             ->execute([SEBO_YPL_MODUL, $ref, SeboKayitDurumu::GONDERIM_BEKLIYOR, json_encode($yuk, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $uid ?: null, $simdi, $simdi]);
         $id = (int)$pdo->lastInsertId();
@@ -127,7 +213,8 @@ function sebo_ypl_kaydet(PDO $pdo, int $ref, string $islem, array $cikan, array 
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
-    if (function_exists('audit_log_event')) audit_log_event('sebo_duzelt', 'sebo_duzeltme', $id, null, ['tur' => SEBO_YPL_MODUL, 'islem' => $islem, 'sebo_ref' => $ref, 'cikan' => $cikan, 'eklenen' => $eklenen]);
+    if (function_exists('audit_log_event')) audit_log_event('sebo_duzelt', 'sebo_duzeltme', $id, null, ['tur' => SEBO_YPL_MODUL, 'islem' => $islem, 'sebo_ref' => $ref, 'cikan' => $cikan, 'eklenen' => $eklenen]
+        + ($fz ? ['fissiz' => array_map(static fn(array $x): array => ['islem' => $x['islem'], 'ref' => $x['ref']] + ($x['yeni'] === null ? [] : array_intersect_key($x['yeni'], ['satir_no' => 1, 'adet' => 1, 'darali' => 1, 'dara' => 1])), $fz)] : []));
     return $id;
 }
 
@@ -156,7 +243,9 @@ function sebo_ypl_aynada(PDO $pdo, int $ref, array $yuk): bool
     $b = sebo_ypl_baslik($pdo, $ref);
     if ($b === null || (int)$b['silindi'] === 1 || (int)$b['iptal'] === 1) return true;
     if ($yuk['islem'] === 'iptal') return false;
-    $var = array_map(static fn(array $s): int => (int)($s['paletfisi_ref'] ?? 0), sebo_ypl_satirlar($pdo, $ref));
+    $satirlar = sebo_ypl_satirlar($pdo, $ref);
+    $var = array_map(static fn(array $s): int => (int)($s['paletfisi_ref'] ?? 0), $satirlar);
+    if (sebo_fissiz_farklar($yuk, array_map(static fn(array $s): array => ['REF' => $s['sebo_ref']] + array_change_key_case($s, CASE_UPPER), $satirlar))) return false;
     return !array_intersect($yuk['cikan'], $var) && !array_diff(array_column($yuk['eklenen'], 'paletfisi_ref'), $var);
 }
 
@@ -181,6 +270,8 @@ function sebo_ypl_durumu(PDO $pdo, int $ref): ?array
         $p = [];
         if ($y['eklenen']) $p[] = count($y['eklenen']) . ' palet ekleme';
         if ($y['cikan']) $p[] = count($y['cikan']) . ' palet çıkarma';
+        $s = array_count_values(array_column($y['fissiz'] ?? [], 'islem'));
+        foreach (['ekle' => 'ekleme', 'duzelt' => 'düzeltme', 'sil' => 'silme'] as $k => $e) if (!empty($s[$k])) $p[] = "{$s[$k]} fişsiz palet $e";
         return implode(', ', $p);
     };
     if (($b = sebo_ypl_bekleyen($pdo, $ref)) !== null) {

@@ -100,6 +100,36 @@ $db->exec('DROP TRIGGER t_devir_engel');
 $ajan->tur(); $ajan->tur();
 ok('devredilmeden SEBO\'da iptal edilen yükleme bizde kilitli kalmaz', !yy_baslik_mi($db, $y6) && $durum(103) !== 'yuklendi', $goster([$durum(103), array_slice($loglar, -4)]));
 
+echo "\n=== 5a. Palet fişsiz paletli yükleme (v762) ===\n";
+$depoAd = (string)$tek('SELECT ad FROM depolar WHERE id = ?', [$DEPO]);
+$fzp = ['palet_no' => 'FZ-1', 'kasa_adeti' => '40', 'brut_kg' => '600', 'kasa_cinsi_id' => (string)-$KASA, 'palet_tipi_id' => (string)-$PALET, 'urun_cinsi' => $kartAd($URUN), 'depo' => $depoAd];
+$n = $say('loading_records');
+$g = $ac([], ['parti_no' => 'YÜK-FZ', 'telefon' => '', 'pallets' => [['brut_kg' => '600,5'] + $fzp]]);
+ok('ondalık brüt SEBO satırına yazılamaz: fiş açılmaz, nedeni söylenir', $say('loading_records') === $n && str_contains((string)$g['govde'], 'tam sayı olmalı'), $metin($g));
+$g = $ac([], ['parti_no' => 'YÜK-FZ', 'telefon' => '', 'pallets' => [$fzp, ['palet_no' => 'FZ-2', 'kasa_adeti' => '10', 'brut_kg' => '200'] + $fzp]]);
+$yf = $sonYuk();
+$dy = array_map('floatval', $sql('SELECT dara_kg FROM loading_pallets WHERE loading_record_id = ? ORDER BY id', [$yf])->fetchAll(PDO::FETCH_COLUMN));
+ok('yalnız fişsiz paletlerle açılır ve kuyruğa girer', $say('loading_records') === $n + 1 && $kuyruk() === 1, $metin($g));
+$ajan->tur(); $ajan->tur(); $ajan->tur();
+$yk = $fb("SELECT * FROM IHRACATYUKLEME WHERE PARTI_NO = 'YÜK-FZ'");
+$yd = $yk ? $fb('SELECT * FROM IHRACATYUKLEMEDETAY WHERE BELGE_REF = ' . (int)$yk[0]['REF'] . ' ORDER BY SATIR_NO') : [];
+ok('SEBO: iki satır PALETFISI_REF 0, dara bizdeki, toplam doğru; devredildi', count($yd) === 2 && (int)$yd[0]['PALETFISI_REF'] === 0 && (int)$yd[0]['ADET'] === 40 && (int)$yd[0]['DARALI'] === 600 && (int)$yd[0]['DARA'] === (int)round($dy[0]) && (int)$yk[0]['PALET'] === 2 && (int)$yk[0]['DARALI'] === 800
+    && (int)$yk[0]['SAFI'] === 800 - (int)round($dy[0]) - (int)round($dy[1]) && syk_sebo_ref($db, $yf) === (int)$yk[0]['REF'], $goster([$yk, $yd, $dy, array_slice($loglar, -4)]));
+$fzId = array_map('intval', $sql('SELECT id FROM loading_pallets WHERE loading_record_id = ? ORDER BY id', [$yf])->fetchAll(PDO::FETCH_COLUMN));
+$fzS = syk_baslik_paletleri($db, $yf);
+ok('devirden sonra fişsiz satır kendi paletimizle eşlenir: malzemesi görünür, seçilebilir (v763)', array_map('intval', array_column($fzS, 'id')) === $fzId && array_sum(array_column($fzS, 'kayitsiz')) === 0 && syk_malzeme_kayitlari($db, $yf) === [$yf], $goster($fzS));
+$sql('UPDATE sebo_yukleme_detaylari SET darali = 601 WHERE belge_ref = ? AND adet = 40', [syk_sebo_ref($db, $yf)]);
+ok('SEBO\'da değişen satır eşlenmez, malzeme yine silinebilir kapsamda', (int)array_sum(array_column(syk_baslik_paletleri($db, $yf), 'kayitsiz')) === 1 && syk_malzeme_kayitlari($db, $yf) === [$yf]);
+$sql('UPDATE sebo_yukleme_detaylari SET darali = 600 WHERE belge_ref = ? AND adet = 40', [syk_sebo_ref($db, $yf)]);
+ok('devirden sonra paletler iki kez sayılmaz', count(syk_baslik_paletleri($db, $yf)) === 2, $goster(syk_baslik_paletleri($db, $yf)));
+$g = $ac([103], ['parti_no' => 'YÜK-FM', 'telefon' => '', 'pallets' => [$fzp]]);
+$ajan->tur(); $ajan->tur();
+$yk = $fb("SELECT * FROM IHRACATYUKLEME WHERE PARTI_NO = 'YÜK-FM'");
+ok('fişli + fişsiz karışık yükleme: fiş işaretli, tekrar okuma tutar', count($yk) === 1 && (int)$yk[0]['PALET'] === 2 && (int)$fis(103)['YUKLEME_REF'] === (int)$yk[0]['REF'] && sebo_yn_hatalar($db, 1) === [], $goster([$yk, $metin($g), array_slice($loglar, -4)]));
+
+$fb("UPDATE IHRACATYUKLEME SET USER_ACT = 'İptal' WHERE PARTI_NO = 'YÜK-FM'");   // 103 sonraki adımlar için serbest
+$ajan->tur(); $ajan->tur();
+
 echo "\n=== 5b. SEBO görünümü olmayan kullanıcı ===\n";
 $rol = ['admin' => false, 'perms' => [...$perm, 'ui.sebo.yukleme_gonder', 'records.loading.read', 'records.loading.edit', 'records.loading.delete', 'records.delete']];
 $sebo2 = (int)syk_sebo_ref($db, $y2);

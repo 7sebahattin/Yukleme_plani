@@ -16,11 +16,32 @@ const YPSF_BASLIK_ALAN = [
     'nakliye_sirketi' => 'nakliyatci_ref', 'sofor_adi' => 'sofor', 'telefon' => 'sofor_tel', 'on_plaka' => 'plaka', 'arka_plaka' => 'dorse', 'sofor_not' => 'sofor_not',
 ];
 
+/**
+ * v761: SEBO'daki "Düzeltme/Değişiklik Yapılamaz!" kilidi: yüklemenin ihracat faturası (maliyeti) varsa BÜTÜN fiş kapalıdır, başlık da
+ * paletler de. Fatura SEBO'da silinince / iptal edilince FTR_REF boşalır, kilit kendiliğinden kalkar. '' = kilit yok; değilse ekrandaki neden.
+ */
+function ypsf_fatura_kilidi(?array $ysg): string
+{
+    $no = (int)($ysg['ftr_ref'] ?? 0);
+    return $no > 0 ? 'Düzeltme / değişiklik yapılamaz: bu yüklemenin ihracat faturası (maliyeti) var, Fatura Ref ' . $no . '. Fatura silinir ya da iptal edilirse açılır.' : '';
+}
+
+/** Kilit nedeni kutusu (+ faturayı görebilene bağlantı). Kilit yoksa boş. */
+function ypsf_fatura_kilidi_kutusu(?array $ysg): string
+{
+    $neden = ypsf_fatura_kilidi($ysg);
+    if ($neden === '') return '';
+    require_once __DIR__ . '/ihracat_maliyet_core.php';
+    return '<div class="lock-banner no-print" data-fatura-kilidi><span class="lock-banner-icon" aria-hidden="true">🔒</span><div class="lock-banner-body">' . h($neden) . '</div>'
+        . (im_fatura_can() ? '<a class="btn btn-sm" href="ihracat_maliyet.php?ref=' . (int)$ysg['ftr_ref'] . '">Faturayı aç</a>' : '') . '</div>';
+}
+
 /** Başlık bu kullanıcı için şu an düzeltilebilir mi? '' = evet; değilse ekranda yazılacak neden. */
 function ypsf_baslik_engel(PDO $pdo, array $record, ?array $ysg, int $uid): string
 {
     if ($ysg === null) return 'SEBO\'daki yükleme bulunamadı.';
     if ((int)($ysg['silindi'] ?? 0) === 1 || (int)($ysg['iptal'] ?? 0) === 1) return 'Yükleme SEBO\'da silinmiş ya da iptal edilmiş.';
+    if (($kilit = ypsf_fatura_kilidi($ysg)) !== '') return $kilit;
     if (!empty($record['locked_at']) || ($record['durum'] ?? '') === 'yuklendi') return 'Kayıt kilitli.';
     return sebo_duzeltme_engel($pdo, $uid);
 }
@@ -53,7 +74,7 @@ function ypsf_baslik_istek(array $post): array
  * v701: SEBO araç yüklemesi başlığında Genel Bilgiler + Nakliye Bilgileri: yalnız SEBO araç yüklemesinin alanları.
  * $ysg = ysg_veri() sonucu (okunamazsa null → yalnız kayıttaki SEBO alanları). Kilitli başlıkta kayıttaki (kilit anındaki) değerler gösterilir.
  * Ürün SEBO başlığında yok (palet satırlarından gelir), bu yüzden burada da yok.
- * $yaz = true: YPSF_BASLIK_ALAN kutuları yazılabilir (Kaydet'te SEBO'ya gider; firma, yüklemenin SEBO'da faturası varsa kilitli);
+ * $yaz = true: YPSF_BASLIK_ALAN kutuları yazılabilir (Kaydet'te SEBO'ya gider; faturalı yüklemede çağıran $yaz = false verir: ypsf_baslik_engel);
  * $istek = kaydedilemeyen formun [eski, yeni] değerleri (yazılanlar kaybolmasın).
  */
 function ypsf_baslik_kartlari(array $record, ?array $ysg, bool $yaz = false, ?array $istek = null): void
@@ -66,7 +87,6 @@ function ypsf_baslik_kartlari(array $record, ?array $ysg, bool $yaz = false, ?ar
     // v742: Döviz / Kur ve Bek.Ref SEBO araç yükleme ekranında yok; başlıkta gösterilmez (aynadaki değerleri durur).
     $not = $kilitli || $s('notlar') === '' ? $k('etiket') : $s('notlar');
     $tarih = $k('tarih') !== '' && strtotime($k('tarih')) ? date('d.m.Y', strtotime($k('tarih'))) : '';
-    $faturali = (int)($y['ftr_ref'] ?? 0) > 0;
     // [etiket, değer, alan (test / bağ), geniş mi]
     $kartlar = [
         'Genel Bilgiler' => [
@@ -105,7 +125,7 @@ function ypsf_baslik_kartlari(array $record, ?array $ysg, bool $yaz = false, ?ar
         <div class="grid<?= $baslik === 'Nakliye Bilgileri' ? ' grid-nakliye' : '' ?>">
             <?php foreach ($alanlar as [$et, $deg, $alan, $genis]): ?>
             <label<?= $genis ? ' class="span-2"' : '' ?>><?= h($et) ?>
-                <?php if ($yaz && isset(YPSF_BASLIK_ALAN[$alan]) && !($alan === 'firma' && $faturali)): ypsf_baslik_kutu($alan, $y, $istek); ?>
+                <?php if ($yaz && isset(YPSF_BASLIK_ALAN[$alan])): ypsf_baslik_kutu($alan, $y, $istek); ?>
                 <?php elseif ($alan === 'ftr_ref'):
                     require_once __DIR__ . '/ihracat_maliyet_core.php';
                     $ftrNo = (int)($y['ftr_ref'] ?? 0);
@@ -126,7 +146,7 @@ function ypsf_baslik_kartlari(array $record, ?array $ysg, bool $yaz = false, ?ar
                 <?php elseif ($genis && str_contains($deg, "\n")): ?>
                 <textarea rows="<?= min(6, substr_count($deg, "\n") + 1) ?>" readonly data-sebo-alan="<?= h($alan) ?>"><?= h($deg) ?></textarea>
                 <?php else: ?>
-                <input type="text" value="<?= h($deg) ?>" placeholder="—" readonly data-sebo-alan="<?= h($alan) ?>"<?= $yaz && $alan === 'firma' ? ' title="Yüklemenin SEBO\'da ihracat faturası var; firma değiştirilemez."' : '' ?>>
+                <input type="text" value="<?= h($deg) ?>" placeholder="—" readonly data-sebo-alan="<?= h($alan) ?>">
                 <?php endif; ?>
             </label>
             <?php endforeach; ?>

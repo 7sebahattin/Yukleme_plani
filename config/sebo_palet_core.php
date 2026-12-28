@@ -375,6 +375,7 @@ function sebo_palet_kart_cozum(PDO $pdo, array $satirlar, ?array $alanlar = null
             $o[$tur][(string)$r['sebo_anahtar']] = [
                 'ad' => (string)$r['ad'], 'kod' => (string)$r['kod'], 'silindi' => (int)$r['silindi'] === 1,
                 'eslesen' => $yid === null ? null : (string)($adlar[(string)$r['yerel_tablo']][$yid] ?? ('#' . $yid)),
+                'yerel_tablo' => $yid === null ? null : (string)$r['yerel_tablo'], 'yerel_id' => $yid,
             ];
         }
     }

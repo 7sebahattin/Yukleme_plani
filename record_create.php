@@ -115,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($_sf_kilit !== null) $errors[] = $_sf_kilit;
     }
     $_yn_acik = sebo_yn_acik(db());
-    if ($_yn_acik && array_filter($_sf_satirlar, static fn($x) => !empty($x['sebo_degisti']))) $errors[] = 'Yükleme SEBO\'ya yazılırken palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
+    if ($_yn_acik && array_filter($_sf_satirlar, static fn($x) => !empty($x['sebo_degisti']) && empty($x['kendi']))) $errors[] = 'Yükleme SEBO\'ya yazılırken palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
     $raw_pallets = [];
     if (!is_array($raw_pallets)) $raw_pallets = [];
     $computed = [];

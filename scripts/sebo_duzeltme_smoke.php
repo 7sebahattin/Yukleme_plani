@@ -184,8 +184,8 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
     $yz = ajan_yazici(YD, $fbAyar);
     $yuk = static fn(int $ref, array $d): array => ['hedef_ref' => $ref, 'belge_no' => 510, 'degisen' => $d, 'user_name' => 'SEBOKUL1'];
     $bos = static function (): void {};
-    ok('faturalı yüklemede firma değişmez; diğer alan değişir', str_contains($hata(fn() => $yz->yaz($yuk(701, ['cari_ref' => ['eski' => 102, 'yeni' => 103]]), $bos)), 'ihracat faturası')
-        && $hata(fn() => $yz->yaz($yuk(701, ['dorse' => ['eski' => '', 'yeni' => 'D1']]), $bos)) === '' && (int)$fb('SELECT CARI_REF FROM IHRACATYUKLEME WHERE REF = 701')[0]['CARI_REF'] === 102);
+    ok('faturalı yüklemede hiçbir başlık alanı değişmez (SEBO bütün fişi kilitler, v762)', str_contains($hata(fn() => $yz->yaz($yuk(701, ['cari_ref' => ['eski' => 102, 'yeni' => 103]]), $bos)), 'ihracat faturası')
+        && str_contains($hata(fn() => $yz->yaz($yuk(701, ['dorse' => ['eski' => '', 'yeni' => 'D1']]), $bos)), 'ihracat faturası') && (string)$fb('SELECT DORSE FROM IHRACATYUKLEME WHERE REF = 701')[0]['DORSE'] === '' && (int)$fb('SELECT CARI_REF FROM IHRACATYUKLEME WHERE REF = 701')[0]['CARI_REF'] === 102);
     ok('iptal / olmayan kayıt reddedilir', str_contains($hata(fn() => $yz->yaz($yuk(702, ['dorse' => ['eski' => '', 'yeni' => 'D1']]), $bos)), 'iptal')
         && str_contains($hata(fn() => $yz->yaz($yuk(999, ['dorse' => ['eski' => '', 'yeni' => 'D1']]), $bos)), 'bulunamadı'));
     // Geri alma + kilit: yazıcı transaction'ı gerçek olmalı (pdo_firebird otomatik kayıt tuzağı)
@@ -207,7 +207,7 @@ if (!SeboPdoOkuyucu::surucuVar() || $isql === '') {
 echo "\n=== 5. Statik ===\n";
 $kod = static fn(string $f): string => (string)file_get_contents($ROOT . '/' . $f);
 ok('silme yalnız satır tablolarında (yüklemeden çıkan palet, stok girişi / transferden çıkan satır) ve iptal edilmiş, yüklenmemiş palet fişinin kaydında (2. Sil, v755); güncelleme yalnız kayıt / kart / fiş düzeltme, iptal + sayaçlar', array_keys(preg_grep('/\bDELETE\b/i', SEBO_YAZMA_SQL)) === ['palet_sil', 'yk_satir_sil', 'sg_satir_sil', 'af_satir_sil', 'sf_satir_sil', 'tr_satir_sil']
-    && array_keys(array_filter(SEBO_YAZMA_SQL, static fn(string $q): bool => str_starts_with($q, 'UPDATE'))) === ['belge_sayac_yaz', 'yukleme_duzelt_guncelle', 'palet_duzelt_satir', 'palet_duzelt_guncelle', 'palet_duzelt_iptal', 'yk_toplam_guncelle', 'yk_iptal',
+    && array_keys(array_filter(SEBO_YAZMA_SQL, static fn(string $q): bool => str_starts_with($q, 'UPDATE'))) === ['belge_sayac_yaz', 'yk_fissiz_guncelle', 'yukleme_duzelt_guncelle', 'palet_duzelt_satir', 'palet_duzelt_guncelle', 'palet_duzelt_iptal', 'yk_toplam_guncelle', 'yk_iptal',
         'kart_cari_guncelle', 'kart_cari_sayac_yaz', 'kart_stok_guncelle', 'kart_ambalaj_guncelle', 'kart_palet_guncelle', 'sg_iptal', 'sg_satir_guncelle', 'sg_guncelle', 'af_iptal', 'af_satir_guncelle', 'af_guncelle', 'sf_iptal', 'sf_satir_guncelle', 'sf_guncelle', 'tr_iptal', 'tr_satir_guncelle', 'tr_guncelle', 'kf_guncelle', 'kf_iptal', 'dc_iptal', 'cd_iptal', 'ck_iptal', 'fa_yk_bagla', 'fa_iptal', 'fa_duzelt', 'fa_satir_guncelle', 'fa_maliyet_guncelle']);
 ok('site tarafı Firebird yazıcısını yüklemez', !str_contains($kod('config/sebo_duzeltme_core.php'), 'sebo_firebird') && !str_contains($kod('config/yp_baslik_kart.php'), 'sebo_firebird'));
 ok('düzeltme alan listesi ekrandaki kutularla aynı', (static function () use ($ROOT): bool { require_once $ROOT . '/config/yp_baslik_kart.php'; $a = array_values(YPSF_BASLIK_ALAN); $b = array_keys(SEBO_DUZELTME_TANIM[YD]); sort($a); sort($b); $c = array_keys(SEBO_DUZELTME_ETIKET); sort($c); return $a === $b && $b === $c; })());

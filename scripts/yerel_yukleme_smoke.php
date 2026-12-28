@@ -206,7 +206,6 @@ ok('yalnız palet fişsiz paletlerle yeni araç yüklemesi açılır; Ürün ilk
     (string)$g['hata'] . json_encode($g['flash'], JSON_UNESCAPED_UNICODE) . implode(" | ", array_map("strip_tags", preg_match_all("#<div class=\"flash flash-error\">(.*?)</div>#s", (string)$g['govde'], $_hm) ? $_hm[1] : [])));
 $g = $_edit($y3, [], []);
 ok('son palet de çıkarılırsa kaydedilmez (yükleme paletsiz kalmaz)', $say('loading_pallets', 'loading_record_id = ?', [$y3]) === 2 && str_contains((string)$g['govde'], 'en az bir palet olmalıdır'));
-ok('SEBO\'ya gönderim: palet fişsiz palet varken gönderilmez, nedeni yazar', str_contains((string)file_get_contents($ROOT . '/config/sebo_yukleme_yeni.php'), 'palet fişsiz palet var; bu paletlerin SEBO\'ya yazılması henüz yok'));
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_create.php', 'get' => [], 'perms' => $_yt]);
 $_gv = (string)$g['govde'];
 ok('Yeni araç yüklemesi: Genel ve Nakliye tek kartta yan yana iki alan; üstte SEBO uyarı kutusu yok; + Yeni Palet Ekle ve Palet Fişinden Yükle birlikte', str_contains($_gv, 'Genel ve Nakliye Bilgileri') && substr_count($_gv, 'class="ikili-yari') === 2

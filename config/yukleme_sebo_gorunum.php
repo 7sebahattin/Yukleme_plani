@@ -298,7 +298,11 @@ function ysg_govde(array $b, bool $duzenle = false, string $tiklanmayan = ''): v
         $tip[$t] = ($tip[$t] ?? 0) + 1;
     }
     $aciklamaVar = array_filter($b['satirlar'], static fn(array $s): bool => trim((string)($s['aciklama'] ?? '')) !== '') !== [];
-    $sec = static fn(array $s): string => $duzenle && (int)($s['palet_id'] ?? 0) > 0 ? ' data-palet-sec="' . (int)$s['palet_id'] . '" title="Palet fişini düzenle"' : '';
+    // v762: palet fişsiz satır Paletleri Değiştir sayfasında açılır (o sayfanın kapısı burada da geçerli)
+    $fzDuzen = $duzenle && function_exists('sebo_ypl_can') && sebo_ypl_can() && sebo_ypl_acik(db()) && sebo_ypl_kapali($b) === '';
+    $fzUrl = static fn(array $s): string => $fzDuzen && (int)($s['paletfisi_ref'] ?? 0) === 0 ? 'sebo_yukleme_palet.php?ref=' . $ref . '&satir=' . (int)($s['sebo_ref'] ?? 0) : '';
+    $sec = static fn(array $s): string => $duzenle && (int)($s['palet_id'] ?? 0) > 0 ? ' data-palet-sec="' . (int)$s['palet_id'] . '" title="Palet fişini düzenle"'
+        : ($fzUrl($s) !== '' ? ' class="row-link" data-href="' . h($fzUrl($s)) . '" title="Fişsiz paleti düzenle"' : '');
     $duz = 'ypl_duzeltildi';
     ?>
 <section class="print-sheet view-sheet rv-sebo" data-sebo-ref="<?= $ref ?>">
@@ -360,7 +364,7 @@ function ysg_govde(array $b, bool $duzenle = false, string $tiklanmayan = ''): v
         <?php foreach ($b['satirlar'] as $s): ?>
             <tr<?= $sec($s) ?>>
                 <td class="center"><?= h((string)($s['satir_no'] ?? '')) ?></td>
-                <td class="ysg-fis"><?= ypl_palet_fisi_hucre($s) . $duz($s) ?></td>
+                <td class="ysg-fis"><?= ypl_palet_fisi_hucre($s, $fzUrl($s)) . $duz($s) ?></td>
                 <td><?= h((string)$s['stok_ad']) ?></td>
                 <td><?= h((string)$s['ambalaj_ad']) ?></td>
                 <td><?= h((string)$s['palet_ad']) ?></td>
@@ -378,12 +382,12 @@ function ysg_govde(array $b, bool $duzenle = false, string $tiklanmayan = ''): v
 <div class="view-cards mobile-only">
     <?php if (!$b['satirlar']): ?><p class="muted">Bu araç yüklemesinde palet satırı yok.</p><?php endif; ?>
     <?php foreach ($b['satirlar'] as $s): ?>
-        <div class="view-card"<?= $sec($s) ?>>
+        <div class="view-card"<?= $fzUrl($s) === '' ? $sec($s) : '' ?>>
             <div class="vc-head">
                 <div class="vc-no">Palet <?= h((string)($s['satir_no'] ?? '')) ?></div>
             </div>
             <div class="vc-grid">
-                <div><span>Palet Fişi</span><strong class="ysg-fis"><?= ypl_palet_fisi_hucre($s) . $duz($s) ?></strong></div>
+                <div><span>Palet Fişi</span><strong class="ysg-fis"><?= ypl_palet_fisi_hucre($s, $fzUrl($s)) . $duz($s) ?></strong></div>
                 <div><span>Ürün</span><strong><?= h($bos((string)$s['stok_ad'])) ?></strong></div>
                 <div><span>Kasa Cinsi</span><strong><?= h($bos((string)$s['ambalaj_ad'])) ?></strong></div>
                 <div><span>Palet Tipi</span><strong><?= h($bos((string)$s['palet_ad'])) ?></strong></div>

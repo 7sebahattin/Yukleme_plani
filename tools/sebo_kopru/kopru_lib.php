@@ -28,6 +28,7 @@
 // Stok giriş fişi (1.20.0): bizdeki Stok Giriş Fişleri'nde kaydedilen fiş SEBO'ya yazılır, iptali SEBO'da da iptal olur (SeboStokGirisYazici).
 // Kartlar (1.19.0): cari / stok / ambalaj / palet kartı açma ve düzeltme (SeboKartYazici); kart listesi eşitlenen alanları da taşır.
 // Yükleme paletleri (1.18.0): SEBO'daki araç yüklemesine palet ekleme / çıkarma ve yükleme iptali (SeboYuklemePaletYazici).
+// Palet fişsiz yükleme satırı (1.35.0): araç yüklemesinde palet fişsiz satır ekleme / düzeltme / silme; faturalı yüklemenin başlığı da değişmez.
 // Satış faturası ek alanları (1.34.0): plaka, navlun, plasiyer, künye gibi 24 alan satış aynasına da okunur (site kolonları kurulduysa).
 // Palet fişi silme 2. adım (1.33.0): Palet Fişleri'nde iptal edilmiş (kırmızı) fişte ikinci Sil SEBO'daki kayıt satırını da siler (islem 'sil').
 // Palet fişi düzeltme / iptal (1.17.0): Palet Fişleri'nde yapılan Düzelt ve Sil SEBO'daki fişe işlenir (SeboPaletDuzeltYazici; Sil = SEBO'da İptal).
@@ -49,7 +50,7 @@ foreach (['sebo_firebird.php', 'sebo_senkron.php', 'sebo_gonderim_ortak.php', 's
 }
 unset($__f, $__yol);
 
-const SEBO_AJAN_SURUM = '1.34.0';
+const SEBO_AJAN_SURUM = '1.35.0';
 const SEBO_AJAN_TURLER = ['cari', 'stok', 'ambalaj', 'palet', 'sube', 'depo', 'kullanici'];
 const SEBO_AJAN_TAM_ARALIK_SN = 86400;      // günde bir tam gönderim (uzlaştırma)
 const SEBO_AJAN_FATURA_SAYFA = 100;         // ihracat faturası: maliyet satırları (fatura başına 80'e dek) istek gövdesini büyüttüğü için küçük sayfa
@@ -1061,7 +1062,7 @@ final class KopruAjani
                     /** @var SeboPaletKaynagi&SeboYuklemeKaynagi $k */
                     $b = $k->yuklemeBasliklarRef([$ref]);
                     if (!$b) return ['var' => false, 'farklar' => [], 'belge_no' => null];
-                    $pf = array_map(static fn(array $d): int => (int)$d['paletfisi_ref'], $yuk['detay']);
+                    $pf = array_values(array_filter(array_map(static fn(array $d): int => (int)$d['paletfisi_ref'], $yuk['detay'])));
                     $farklar = sebo_yukleme_karsilastir($yuk, $b[0], $k->yuklemeDetaylar([$ref]), $belgeNo, $k->paletBasliklarRef($pf));
                     return ['var' => true, 'farklar' => $farklar, 'belge_no' => (int)($b[0]['BELGE_NO'] ?? 0)];
                 }

@@ -10,6 +10,8 @@ require_once __DIR__ . '/config/calc.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_yukleme_kayit.php';
 require_once __DIR__ . '/config/yp_sebo_form.php';
+require_once __DIR__ . '/config/yp_baslik_kart.php';
+require_once __DIR__ . '/config/sebo_yukleme_palet.php';
 require_login();
 require_perm('records.edit');
 
@@ -33,6 +35,8 @@ $kayit = $st->fetch() ?: [];
 if ((!empty($kayit['locked_at']) || ($kayit['durum'] ?? '') === 'yuklendi') && !can('records.unlock')) {
     $yanit(403, ['ok' => false, 'hata' => 'Bu yükleme kilitli. Düzenlemek için kilit açma yetkisi gerekir.']);
 }
+// v761: faturalı SEBO yüklemesinde paletler de kapalıdır
+if (($kilit = ypsf_fatura_kilidi(sebo_ypl_baslik($pdo, (int)syk_sebo_ref($pdo, $id)))) !== '') $yanit(409, ['ok' => false, 'hata' => $kilit]);
 
 $ham = is_array($_POST['pallets'] ?? null) ? array_values($_POST['pallets']) : [];
 if (count($ham) !== 1 || !is_array($ham[0])) $yanit(422, ['ok' => false, 'hata' => 'Kaydedilecek palet bulunamadı.']);

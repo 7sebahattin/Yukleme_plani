@@ -131,11 +131,12 @@ function sebo_yn_gonder(PDO $pdo, int $rid, int $uid): void
     $st->execute([$rid]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
     $kayitlar = yy_palet_kayitlari($pdo, $rid);
-    // v749: palet fişsiz paletler SEBO'da paletfisi_ref = 0 satırıdır; bu satırları yazma işi SEBO'ya yazma işiyle birlikte gelir.
+    // Yüklemenin kendi (palet fişsiz) paletleri: SEBO'da paletfisi_ref = 0 satırı olur (v762, sebo_yukleme_fissiz_detay).
     $_kendi = $pdo->prepare('SELECT COUNT(*) FROM loading_pallets WHERE loading_record_id = ?');
     $_kendi->execute([$rid]);
-    if ((int)$_kendi->fetchColumn() > 0) throw new InvalidArgumentException("Yüklemede palet fişsiz palet var; bu paletlerin SEBO'ya yazılması henüz yok. Yükleme SEBO'ya gönderilmedi.");
-    if (!$r || !$kayitlar) throw new InvalidArgumentException('Yüklemede palet fişi yok.');
+    $kendiSay = (int)$_kendi->fetchColumn();
+    if (!$r || (!$kayitlar && $kendiSay === 0)) throw new InvalidArgumentException('Yüklemede palet yok.');
+    if ($kendiSay > 0 && sebo_gonderim_ajan_eski($pdo, SEBO_FISSIZ_AJAN)) throw new InvalidArgumentException("Palet fişsiz paletin SEBO'ya yazılması için köprü programı " . SEBO_FISSIZ_AJAN . ' ya da üstü olmalı (yönetici: SEBO Eşleme › Köprü).');
     $bas = sebo_pe_baslangic($pdo);
     if ((string)$r['tarih'] < $bas) throw new InvalidArgumentException('Yükleme tarihi SEBO eşlemesinin başlangıcından (' . date('d.m.Y', strtotime($bas)) . ') önce olamaz.');   // listeden düşer, palet kilitleri açılırdı
 
@@ -170,7 +171,7 @@ function sebo_yn_gonder(PDO $pdo, int $rid, int $uid): void
     if ($yok) throw new InvalidArgumentException("$yok palet fişinin SEBO'da karşılığı yok; SEBO'ya yazılacak yüklemeye alınamaz.");
 
     // SEBO yüklemesi tek depo / şube taşır: paletler tek depodaysa o, değilse kullanıcının seçili deposu.
-    [$w, $par] = syk_in($kayitlar, 'loading_record_id');
+    [$w, $par] = syk_in([...$kayitlar, $rid], 'loading_record_id');
     $st = $pdo->prepare("SELECT DISTINCT depo FROM loading_pallets WHERE $w AND depo <> ''");
     $st->execute($par);
     $depolar = array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN));

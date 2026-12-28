@@ -174,6 +174,72 @@ function sebo_yukleme_dara(int $adet, string $ambDara, string $pltDara): int
     return intdiv($t + 5000, 10000);
 }
 
+/** PLT_DARA / AMB_DARA (NUMERIC(6,4)) → '12.3400' biçimi. */
+function sebo_yukleme_dara_metni(mixed $v, string $alan): string
+{
+    if (!is_int($v) && !is_float($v) && !(is_string($v) && preg_match('/^\d{1,2}(\.\d{1,6})?$/', $v))) throw new InvalidArgumentException("Geçersiz dara ($alan).");
+    $s = is_string($v) ? $v : number_format((float)$v, 6, '.', '');
+    if ((float)$s < 0 || (float)$s > SEBO_YUKLEME_SINIR['dara_azami']) throw new InvalidArgumentException("Dara aralık dışında ($alan; en çok 99,9999).");
+    [$t, $o] = array_pad(explode('.', $s), 2, '');
+    if (strlen(rtrim($o, '0')) > 4) throw new InvalidArgumentException("Dara en çok 4 ondalık hane ($alan).");
+    return (int)$t . '.' . str_pad(substr(rtrim($o, '0'), 0, 4), 4, '0');
+}
+
+/** Palet fişsiz yükleme satırı (PALETFISI_REF = 0): yükteki alan → SEBO kolonu. */
+const SEBO_FISSIZ_ALANLAR = ['satir_no' => 'SATIR_NO', 'stok_ref' => 'STOK_REF', 'ambalaj_ref' => 'AMBALAJ_REF', 'palet_ref' => 'PALET_REF', 'adet' => 'ADET', 'darali' => 'DARALI',
+    'dara' => 'DARA', 'plt_dara' => 'PLT_DARA', 'amb_dara' => 'AMB_DARA', 'safi' => 'SAFI', 'aciklama' => 'ACIKLAMA'];
+const SEBO_FISSIZ_ACIKLAMA = 60;
+
+/**
+ * Palet fişsiz satırın yazılacak değerleri. SEBO kuralı: ürün şart, adet > 0, safi ≥ 0; ambalaj / palet boş olabilir; DARA serbesttir (elle yazılır,
+ * formülle tutması beklenmez); SAFI = DARALI − DARA. satir_no 0 = yazıcı sıradakini verir. @return array<string,int|string>
+ */
+function sebo_fissiz_satir_dogrula(mixed $d, string $ad): array
+{
+    if (!is_array($d)) throw new InvalidArgumentException("$ad: palet fişsiz satır bozuk.");
+    $tam = static function (string $k, int $enAz, int $azami, string $etiket) use ($d, $ad): int {
+        $v = $d[$k] ?? null;
+        if (!is_int($v) || $v < $enAz || $v > $azami) throw new InvalidArgumentException("$ad: $etiket geçersiz (tam sayı, en az $enAz).");
+        return $v;
+    };
+    $a = $d['aciklama'] ?? '';
+    if (!is_string($a) || !mb_check_encoding($a, 'UTF-8') || preg_match('/[\x00-\x1F\x7F]/u', $a)) throw new InvalidArgumentException("$ad: açıklama geçersiz.");
+    if (mb_strlen($a = trim($a)) > SEBO_FISSIZ_ACIKLAMA) throw new InvalidArgumentException("$ad: açıklama en çok " . SEBO_FISSIZ_ACIKLAMA . ' karakter olabilir.');
+    $o = [
+        'satir_no' => $tam('satir_no', 0, 32767, 'palet no'), 'stok_ref' => $tam('stok_ref', 1, 2147483647, 'ürün'),
+        'ambalaj_ref' => $tam('ambalaj_ref', 0, 2147483647, 'kasa cinsi'), 'palet_ref' => $tam('palet_ref', 0, 2147483647, 'palet tipi'),
+        'adet' => $tam('adet', 1, SEBO_YUKLEME_SINIR['adet_azami'], 'kasa adeti'), 'darali' => $tam('darali', 1, SEBO_YUKLEME_SINIR['kg_azami'], 'brüt kg'),
+        'dara' => $tam('dara', 0, SEBO_YUKLEME_SINIR['kg_azami'], 'dara kg'),
+        'plt_dara' => sebo_yukleme_dara_metni($d['plt_dara'] ?? null, "$ad palet darası"), 'amb_dara' => sebo_yukleme_dara_metni($d['amb_dara'] ?? null, "$ad kasa darası"),
+    ];
+    $o['safi'] = $o['darali'] - $o['dara'];
+    if ($o['safi'] < 0) throw new InvalidArgumentException("$ad: dara brüt ağırlıktan büyük olamaz.");
+    return $o + ['aciklama' => $a];
+}
+
+/** İki satır SEBO'da aynı mı? (NULL = 0 = boş; sayılar 4 haneye kadar) */
+function sebo_fissiz_ayni(array $a, array $b, bool $satirNo = true): bool
+{
+    foreach (SEBO_FISSIZ_ALANLAR as $k => $_) {
+        if ($k === 'satir_no' && !$satirNo) continue;
+        $x = trim((string)($a[$k] ?? '')); $y = trim((string)($b[$k] ?? ''));
+        if ($k === 'aciklama' ? $x !== $y : abs((float)$x - (float)$y) > 0.00005) return false;
+    }
+    return true;
+}
+
+/** SEBO satırı (BÜYÜK harfli kolonlar) → yük alanları. @return array<string,mixed> */
+function sebo_fissiz_oku(array $s): array
+{
+    return array_map(static fn(string $kol): mixed => $s[$kol] ?? null, SEBO_FISSIZ_ALANLAR);
+}
+
+/** Yükte palet fişsiz satır var mı? (yalnız ajan 1.35.0 ve üstü yazabilir) */
+function sebo_yuk_fissiz_mi(mixed $yuk): bool
+{
+    return is_array($yuk) && (!empty($yuk['fissiz']) || array_filter((array)($yuk['detay'] ?? []), static fn(mixed $d): bool => is_array($d) && !empty($d['fissiz'])) !== []);
+}
+
 /**
  * Araç yükleme yükünü denetler + normalleştirir; satır dara/safi ve başlık toplamlarını SEBO kuralıyla HESAPLAR (yük bunları
  * taşıyorsa hesaplananla aynı olmalı). Hata → InvalidArgumentException (kalıcı).
@@ -198,14 +264,7 @@ function sebo_yukleme_yuk_dogrula(mixed $yuk): array
         if (!is_int($v) || $v < 0 || $v > $azami) throw new InvalidArgumentException("Geçersiz tam sayı ($alan; 0–$azami).");
         return $v;
     };
-    $dara = static function (mixed $v, string $alan): string {
-        if (!is_int($v) && !is_float($v) && !(is_string($v) && preg_match('/^\d{1,2}(\.\d{1,6})?$/', $v))) throw new InvalidArgumentException("Geçersiz dara ($alan).");
-        $s = is_string($v) ? $v : number_format((float)$v, 6, '.', '');
-        if ((float)$s < 0 || (float)$s > SEBO_YUKLEME_SINIR['dara_azami']) throw new InvalidArgumentException("Dara aralık dışında ($alan; en çok 99,9999).");
-        [$t, $o] = array_pad(explode('.', $s), 2, '');
-        if (strlen(rtrim($o, '0')) > 4) throw new InvalidArgumentException("Dara en çok 4 ondalık hane ($alan).");
-        return (int)$t . '.' . str_pad(substr(rtrim($o, '0'), 0, 4), 4, '0');
-    };
+    $dara = sebo_yukleme_dara_metni(...);
     $metin = static function (mixed $v, string $alan, int $uz): string {
         if ($v !== null && !is_string($v)) throw new InvalidArgumentException("Geçersiz metin ($alan).");
         $s = trim((string)$v);
@@ -245,6 +304,13 @@ function sebo_yukleme_yuk_dogrula(mixed $yuk): array
     foreach ($yuk['detay'] as $i => $d) {
         if (!is_array($d)) throw new InvalidArgumentException('Yükleme satırı bozuk.');
         $n = $i + 1;
+        if (!empty($d['fissiz'])) {   // v762 / ajan 1.35.0: palet fişsiz satır (SEBO'da PALETFISI_REF = 0)
+            $d = ['fissiz' => 1, 'paletfisi_ref' => 0] + sebo_fissiz_satir_dogrula(['satir_no' => $n] + $d, "satır $n");
+            $detay[] = $d;
+            $top['palet']++;
+            foreach (['adet', 'darali', 'dara', 'safi'] as $k) $top[$k] += $d[$k];
+            continue;
+        }
         $pf = $ref($d['paletfisi_ref'] ?? null, "satır $n palet fişi");
         if (isset($gorulen[$pf])) throw new InvalidArgumentException("Satır $n: aynı palet fişi (REF $pf) iki kez.");
         $gorulen[$pf] = true;
@@ -313,6 +379,7 @@ function sebo_yukleme_karsilastir(array $yuk, ?array $baslik, array $detaylar, ?
         foreach ($paletlar as $p) $bag[(int)($p['REF'] ?? 0)] = (int)($p['YUKLEME_REF'] ?? 0);
         foreach ($yuk['detay'] as $d) {
             $pf = (int)$d['paletfisi_ref'];
+            if ($pf === 0) continue;   // palet fişsiz satır
             if (!array_key_exists($pf, $bag)) $f[] = "palet fişi REF $pf SEBO'da bulunamadı";
             elseif ($bag[$pf] !== $ref) $f[] = "palet fişi REF $pf: YUKLEME_REF beklenen $ref, SEBO " . $bag[$pf];
         }
@@ -570,15 +637,52 @@ function sebo_yukleme_palet_yuk_dogrula(mixed $yuk): array
     if (!is_array($cikan) || !array_is_list($cikan) || !is_array($eklenen)) throw new InvalidArgumentException('Palet listesi bozuk.');
     foreach ($cikan as $c) if (!is_int($c) || $c <= 0 || $c > 2147483647) throw new InvalidArgumentException('Geçersiz palet fişi REF\'i.');
     if (count($cikan) !== count(array_unique($cikan)) || count($cikan) > SEBO_YUKLEME_SINIR['detay_azami']) throw new InvalidArgumentException('Çıkan palet listesi bozuk.');
+    $fissiz = $yuk['fissiz'] ?? []; $once = $yuk['fissiz_once'] ?? 0;
+    if (!is_array($fissiz) || !array_is_list($fissiz) || count($fissiz) > SEBO_YUKLEME_SINIR['detay_azami'] || !is_int($once) || $once < 0) throw new InvalidArgumentException('Palet fişsiz satır listesi bozuk.');
+    $gorulen = [];
+    foreach ($fissiz as $i => $f) {
+        $ad = 'Palet fişsiz satır ' . ($i + 1);
+        $fi = is_array($f) ? ($f['islem'] ?? '') : ''; $fr = $f['ref'] ?? 0;
+        if (!in_array($fi, ['ekle', 'duzelt', 'sil'], true) || !is_int($fr) || $fr < 0 || $fr > 2147483647 || ($fi === 'ekle') !== ($fr === 0) || isset($gorulen[$fr])) throw new InvalidArgumentException("$ad bozuk.");
+        if ($fr > 0) $gorulen[$fr] = true;
+        if ($fi !== 'ekle' && !is_array($f['eski'] ?? null)) throw new InvalidArgumentException("$ad: önceki değerleri yok.");
+        $fissiz[$i] = ['islem' => $fi, 'ref' => $fr, 'eski' => $fi === 'ekle' ? null : array_map(static fn(mixed $v): mixed => is_scalar($v) ? $v : null, array_intersect_key($f['eski'], SEBO_FISSIZ_ALANLAR)),
+            'yeni' => $fi === 'sil' ? null : sebo_fissiz_satir_dogrula($f['yeni'] ?? null, $ad)];
+        if ($fi === 'duzelt' && $fissiz[$i]['yeni']['satir_no'] === 0) throw new InvalidArgumentException("$ad: palet no boş.");
+    }
     if ($islem === 'iptal') {
-        if ($cikan || $eklenen) throw new InvalidArgumentException('İptalde palet listesi olmaz.');
+        if ($cikan || $eklenen || $fissiz) throw new InvalidArgumentException('İptalde palet listesi olmaz.');
     } else {
-        if (!$cikan && !$eklenen) throw new InvalidArgumentException('Eklenen ya da çıkan palet yok.');
+        if (!$cikan && !$eklenen && !$fissiz) throw new InvalidArgumentException('Eklenen, çıkan ya da değişen palet yok.');
+        foreach ($eklenen as $e) if (!is_array($e) || !empty($e['fissiz'])) throw new InvalidArgumentException('Eklenen palet listesi bozuk.');
         if ($eklenen) $eklenen = sebo_yukleme_yuk_dogrula(['baslik' => ['tarih' => '2026-01-01', 'parti_no' => '-', 'plaka' => '-', 'cari_ref' => 1, 'depo_ref' => 1, 'sube_ref' => 1,
             'user_name' => $kul, 'user_act' => SEBO_YAZMA_USER_ACT_IZINLI[0]], 'detay' => $eklenen])['detay'];   // başlık yalnız satır kuralını çalıştırmak için
         if (array_intersect($cikan, array_column($eklenen, 'paletfisi_ref'))) throw new InvalidArgumentException('Aynı palet fişi hem ekleniyor hem çıkıyor.');
     }
-    return ['islem' => $islem, 'hedef_ref' => $ref, 'belge_no' => $bn, 'user_name' => $kul, 'cikan' => $cikan, 'eklenen' => $eklenen, 'degisen' => []];
+    return ['islem' => $islem, 'hedef_ref' => $ref, 'belge_no' => $bn, 'user_name' => $kul, 'cikan' => $cikan, 'eklenen' => $eklenen, 'degisen' => []] + ($fissiz ? ['fissiz' => $fissiz, 'fissiz_once' => $once] : []);
+}
+
+/** Palet fişsiz satır değişikliği SEBO'daki satırlarda duruyor mu? @param list<array<string,mixed>> $satirlar yüklemenin TÜM satırları (REF, PALETFISI_REF + SEBO_FISSIZ_ALANLAR kolonları) @return list<string> */
+function sebo_fissiz_farklar(array $yuk, array $satirlar): array
+{
+    if (empty($yuk['fissiz'])) return [];
+    $var = [];
+    foreach ($satirlar as $s) if ((int)($s['PALETFISI_REF'] ?? 0) === 0) $var[(int)$s['REF']] = sebo_fissiz_oku($s);
+    $f = []; $n = $yuk['fissiz_once'];
+    foreach ($yuk['fissiz'] as $x) $n += ['ekle' => 1, 'sil' => -1, 'duzelt' => 0][$x['islem']];
+    if (count($var) !== $n) $f[] = 'palet fişsiz satır sayısı ' . count($var) . ", beklenen $n";
+    foreach ($yuk['fissiz'] as $x) {
+        if ($x['islem'] === 'ekle') continue;
+        $s = $var[$x['ref']] ?? null;
+        if ($x['islem'] === 'sil' ? $s !== null : ($s === null || !sebo_fissiz_ayni($x['yeni'], $s))) $f[] = "palet fişsiz satır {$x['ref']} " . ($x['islem'] === 'sil' ? 'silinmemiş' : 'farklı');
+        unset($var[$x['ref']]);
+    }
+    foreach ($yuk['fissiz'] as $x) {
+        if ($x['islem'] !== 'ekle') continue;
+        foreach ($var as $r => $s) if (sebo_fissiz_ayni($x['yeni'], $s, $x['yeni']['satir_no'] > 0)) { unset($var[$r]); continue 2; }
+        $f[] = 'eklenen palet fişsiz satır yok ya da farklı';
+    }
+    return $f;
 }
 
 /**
@@ -599,7 +703,7 @@ function sebo_yukleme_palet_farklar(array $yuk, array $baslik, array $satirlar):
         if ($s === null) { $f[] = "palet fişi {$d['paletfisi_ref']} yüklemede yok"; continue; }
         foreach (['adet' => 'ADET', 'darali' => 'DARALI', 'dara' => 'DARA', 'safi' => 'SAFI'] as $k => $kol) if (abs((float)($s[$kol] ?? 0) - (float)$d[$k]) > 0.00005) $f[] = "palet fişi {$d['paletfisi_ref']} $kol";
     }
-    return $f;
+    return [...$f, ...sebo_fissiz_farklar($yuk, $satirlar)];
 }
 
 /** Stok giriş fişi (STOKGIRISFISI + STOKGIRISFISIDETAY) sınırları. */
