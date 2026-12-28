@@ -21,6 +21,7 @@ stok_migrate($db); stok_ek_migrate($db); stok_ihracat_migrate($db);
 depo_migrate($db); depo_onbellek_sifirla();
 sebo_kopru_migrate($db);
 $db->exec('ALTER TABLE users ADD COLUMN password_hash TEXT');
+$db->exec("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''");
 $db->exec('CREATE TABLE roles (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT, name TEXT)');
 $db->exec('CREATE TABLE user_roles (user_id INT, role_id INT)');
 $tek = static function (string $q, array $p = []) use ($db) { $st = $db->prepare($q); $st->execute($p); return $st->fetchColumn(); };

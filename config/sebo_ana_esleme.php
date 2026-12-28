@@ -334,7 +334,7 @@ function sebo_ana_kullanici_ac(PDO $pdo, string $ad): array
         if ($st->fetchColumn() === false) break;
     }
     $gorunen = mb_substr(tr_buyuk($ad), 0, 100);
-    $pdo->prepare('INSERT INTO users (username, password_hash, display_name, is_active) VALUES (?, ?, ?, 0)')->execute([$u, '!', $gorunen]);
+    $pdo->prepare('INSERT INTO users (username, email, display_name, password_hash, is_active) VALUES (?, ?, ?, ?, 0)')->execute([$u, '', $gorunen, '!']);
     $id = (int)$pdo->lastInsertId();
     if (function_exists('audit_log_event')) audit_log_event('create', 'users', $id, null, ['username' => $u, 'display_name' => $gorunen, 'is_active' => 0, 'kaynak' => 'sebo', 'giris' => 'yok']);
     return ['id' => $id, 'hata' => ''];

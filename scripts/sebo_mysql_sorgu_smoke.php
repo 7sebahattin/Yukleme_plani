@@ -263,6 +263,9 @@ if (!cari_hazir($pdo) || !stok_hazir($pdo) || !depo_hazir($pdo)) {
     ok('cari / stok / depo şeması yok (migrate_mysql_smoke önce çalışmalı)', getenv('TEST_ATLAMA_HATA') !== '1');
 } else {
     $pdo->exec("CREATE TABLE IF NOT EXISTS users (id INT AUTO_INCREMENT PRIMARY KEY, username VARCHAR(50) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL, display_name VARCHAR(100) NOT NULL, is_active TINYINT(1) NOT NULL DEFAULT 1) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Tabloyu önceki yarış testi eksik kolonla kurmuş olabilir; canlıdaki kolonlar tamamlanır (users.php ile aynı INSERT).
+    $uk = $pdo->query('SHOW COLUMNS FROM users')->fetchAll(PDO::FETCH_COLUMN);
+    foreach (['username' => "VARCHAR(50) NOT NULL DEFAULT ''", 'email' => 'VARCHAR(190) NOT NULL', 'display_name' => "VARCHAR(100) NOT NULL DEFAULT ''", 'password_hash' => "VARCHAR(255) NOT NULL DEFAULT ''", 'is_active' => 'TINYINT(1) NOT NULL DEFAULT 1'] as $k => $d) if (!in_array($k, $uk, true)) $pdo->exec("ALTER TABLE users ADD COLUMN $k $d");
     $pdo->exec("CREATE TABLE IF NOT EXISTS roles (id INT AUTO_INCREMENT PRIMARY KEY, slug VARCHAR(60) NOT NULL, name VARCHAR(100) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $pdo->exec("CREATE TABLE IF NOT EXISTS user_roles (user_id INT NOT NULL, role_id INT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $son = strtoupper(bin2hex(random_bytes(3)));
