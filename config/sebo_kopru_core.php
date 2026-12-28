@@ -157,6 +157,10 @@ function sebo_kopru_durum_ayarla(PDO $pdo, ?string $durum, ?bool $tamIste, int $
     $set[] = 'updated_at = ?'; $p[] = date('Y-m-d H:i:s');
     $set[] = 'updated_by = ?'; $p[] = $uid ?: null;
     $pdo->prepare('UPDATE sebo_kopru SET ' . implode(', ', $set) . ' WHERE id = 1')->execute($p);
+    if ($durum === 'calis' && ($eski['durum_istek'] ?? 'dur') !== 'calis') {
+        require_once __DIR__ . '/sebo_ana_esleme.php';
+        sebo_ana_calistirildi($pdo);
+    }
     if (function_exists('audit_log_event')) {
         audit_log_event('durum', 'sebo_kopru', 1, array_intersect_key($eski, $yeni), $yeni);
     }
@@ -276,14 +280,18 @@ function sebo_kopru_nabiz(PDO $pdo, array $veri, string $ip): array
     $surum = (string)($veri['surum'] ?? '');
     $surum = preg_match('/^[A-Za-z0-9._-]{1,20}$/', $surum) ? $surum : '';
     $durum = json_encode(sebo_kopru_ajan_durum_temizle($veri['durum'] ?? null), JSON_UNESCAPED_UNICODE);
+    require_once __DIR__ . '/sebo_ana_esleme.php';
+    sebo_ana_nabiz_denetle($pdo, sebo_kopru_satir($pdo));   // haber kesilmiş miydi? (son_nabiz yazılmadan önce)
     $pdo->prepare('UPDATE sebo_kopru SET son_nabiz = ?, son_ip = ?, ajan_surum = ?, ajan_durum = ? WHERE id = 1')
         ->execute([date('Y-m-d H:i:s'), mb_substr($ip, 0, 45), $surum, $durum]);
     $r = sebo_kopru_satir($pdo) ?? [];
     $calis = ($r['durum_istek'] ?? 'dur') === 'calis';
     // Yüklenen palet fişi kilidi ara ara baştan eşitlenir (kaçan tetik olursa); kapalıysa hiçbir şey yapmaz, hata fırlatmaz.
     if ($calis && mt_rand(1, 20) === 1) sebo_ye_tetik($pdo);
+    if ($calis) sebo_ana_tetik($pdo);   // SEBO ana sistem: eşleşmeyen kartın karşılığı açılır (belgelerden ÖNCE)
     if ($calis) foreach (array_keys(SEBO_STOK_FIS) as $sgModul) sebo_sg_tetik($pdo, $sgModul);   // v712 · v714: eşlemesi beklenen stok giriş ve transfer fişleri
     if ($calis) { require_once __DIR__ . '/sebo_cek.php'; sebo_ck_tetik($pdo); }   // v725: ayar sonradan açıldıysa ya da kart sonradan eşlendiyse
+    if ($calis) sebo_pe_tetik($pdo);   // sırada bekleyen palet fişleri SEBO'da yeni fiş değişmese de işlenir
     return [
         'komut'     => $calis ? 'calis' : 'dur',
         'tam_iste'  => $calis && (int)($r['tam_iste'] ?? 0) === 1,
@@ -327,6 +335,8 @@ function sebo_kopru_hata_kaydet(PDO $pdo, array $veri): array
     $kat = preg_match('/^[a-z_]{1,16}$/', (string)($veri['kategori'] ?? '')) ? (string)$veri['kategori'] : 'bilinmeyen';
     $msj = mb_substr(trim(preg_replace('/\s+/u', ' ', (string)($veri['mesaj'] ?? '')) ?? ''), 0, 360);
     $pdo->prepare('UPDATE sebo_kopru SET son_hata = ?, son_hata_zaman = ? WHERE id = 1')->execute(['[' . $kat . '] ' . $msj, date('Y-m-d H:i:s')]);
+    require_once __DIR__ . '/sebo_ana_esleme.php';
+    sebo_ana_hata_denetle($pdo, $kat);
     return [];
 }
 
@@ -601,7 +611,8 @@ function sebo_kart_yetim_var(PDO $pdo, string $tur, string $anahtar): bool
     return false;
 }
 
-function sebo_esleme_kaydet(PDO $pdo, string $tur, string $anahtar, int $yerelId, bool $birincil, string $notu, int $uid): array
+/** $pasifOlur: pasif yerel kart da kabul (yalnız kendiliğinden eşleme; SEBO'da pasif / silinmiş kartın karşılığı). */
+function sebo_esleme_kaydet(PDO $pdo, string $tur, string $anahtar, int $yerelId, bool $birincil, string $notu, int $uid, bool $pasifOlur = false): array
 {
     if (!sebo_kart_tur_gecerli($tur)) throw new InvalidArgumentException('Geçersiz tür.');
     $anahtar = trim($anahtar);
@@ -613,7 +624,7 @@ function sebo_esleme_kaydet(PDO $pdo, string $tur, string $anahtar, int $yerelId
     $secenek = sebo_yerel_secenekler($pdo, $tur, $yerelId)[$yerelId] ?? null;
     if ($secenek === null) throw new InvalidArgumentException('Seçilen yerel kart bulunamadı ya da bu türe uygun değil.');
     $eski = sebo_esleme_getir($pdo, $tur, $anahtar);
-    if (!$secenek['aktif'] && (int)($eski['yerel_id'] ?? 0) !== $yerelId) throw new InvalidArgumentException('Pasif yerel karta yeni eşleme yapılamaz.');
+    if (!$pasifOlur && !$secenek['aktif'] && (int)($eski['yerel_id'] ?? 0) !== $yerelId) throw new InvalidArgumentException('Pasif yerel karta yeni eşleme yapılamaz.');
     $notu = mb_substr(trim(tr_buyuk($notu)), 0, 255);
     $yerelTablo = sebo_kart_turleri()[$tur][2];
     $simdi = date('Y-m-d H:i:s');
@@ -689,7 +700,7 @@ function sebo_esleme_kaldir(PDO $pdo, string $tur, string $anahtar, int $uid): ?
 
 function sebo_esleme_suzgecleri(): array
 {
-    return ['kullanilan_eslesmemis' => 'Kullanılan, eşleşmemiş', 'eslesmemis' => 'Eşleşmemiş', 'eslesmis' => 'Eşleşmiş', 'hepsi' => 'Tümü'];
+    return ['kullanilan_eslesmemis' => 'Kullanılan, eşleşmemiş', 'eslesmemis' => 'Eşleşmemiş', 'eslesmis' => 'Eşleşmiş', 'kendiliginden' => 'Kendiliğinden açılan / eşlenen', 'hepsi' => 'Tümü'];
 }
 
 /**
@@ -712,6 +723,7 @@ function sebo_esleme_liste(PDO $pdo, string $tur, string $suzgec = 'hepsi', stri
         $kul = (int)$r['kullanim_say'] > 0;
         if ($suzgec === 'eslesmemis' && $esli) continue;
         if ($suzgec === 'eslesmis' && !$esli) continue;
+        if ($suzgec === 'kendiliginden' && !str_starts_with((string)($r['notu'] ?? ''), 'KENDİLİĞİNDEN')) continue;   // sebo_ana_esleme.php notları
         if ($suzgec === 'kullanilan_eslesmemis' && ($esli || !$kul)) continue;
         $y = $esli ? ($secenek[(int)$r['yerel_id']] ?? null) : null;
         if ($qf !== '' && !str_contains(sebo_fold($r['ad'] . ' ' . $r['kod'] . ' ' . $r['sebo_anahtar'] . ' ' . ($y['ad'] ?? '') . ' ' . ($y['kod'] ?? '')), $qf)) continue;
@@ -748,12 +760,12 @@ function sebo_esleme_ozet(PDO $pdo): array
     return $o;
 }
 
-/** @return array<string,array<string,mixed>> kapsam → satır */
+/** Köprünün okuma kapsamları ('oto:' satırları kendiliğinden eşlemenin durumudur, burada yok). @return array<string,array<string,mixed>> kapsam → satır */
 function sebo_sync_state_hepsi(PDO $pdo): array
 {
     try {
         $o = [];
-        foreach ($pdo->query('SELECT * FROM sebo_sync_state ORDER BY kapsam')->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(string)$r['kapsam']] = $r;
+        foreach ($pdo->query("SELECT * FROM sebo_sync_state WHERE kapsam NOT LIKE 'oto:%' ORDER BY kapsam")->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(string)$r['kapsam']] = $r;
         return $o;
     } catch (PDOException $e) {
         return [];

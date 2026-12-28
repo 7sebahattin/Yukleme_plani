@@ -154,10 +154,12 @@ ok('SEBO\'da silinen fiş bizde iptal olur (bir kez)', $sil > 0 && $har($sil)['d
 echo "\n=== 4. Buraya alınamayan fişler ===\n";
 $bek = sebo_sg_bekleyenler($db, 'kasa'); $bn = array_column($bek, 'neden', 'belge_no');
 ok('eşlenmemiş cari, eşlenmemiş kasa, virman nedeniyle bekler', count($bek) === 3 && str_contains($bn[692] ?? '', 'Cari eşlenmemiş') && str_contains($bn[693] ?? '', 'kasası eşlenmemiş: ESKİ KASA') && str_contains($bn[5] ?? '', 'eşlenmemiş'), $goster($bek));
-$sql("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES ('cari', '13', 'cari_kartlar', ?, 0)", [$URT]);
+sebo_ana_ac_kapat($db, true, 1);   // SEBO ana sistem: kart elle eşlenmeden
 $sql("UPDATE sebo_kasa_bag SET updated_at = '2026-12-01 00:00:00'");
 $tur();
-ok('cari eşlenince fiş kendiliğinden gelir', ($bag(305)['durum'] ?? '') === 'esit' && (int)$har((int)$bag(305)['fis_id'])['cari_id'] === $URT, $goster($bag(305)));
+$y13 = (int)$tek("SELECT yerel_id FROM sebo_esleme WHERE tur = 'cari' AND sebo_anahtar = '13'");
+ok('eksik cari kendiliğinden açılır, fiş aynı turda gelir', $y13 > 0 && $tek('SELECT unvan FROM cari_kartlar WHERE id = ?', [$y13]) === 'SEBO 13' && ($bag(305)['durum'] ?? '') === 'esit' && (int)$har((int)$bag(305)['fis_id'])['cari_id'] === $y13, $goster($bag(305)));
+sebo_ana_ac_kapat($db, false, 1);
 
 echo "\n=== 5. Bizden SEBO'ya ===\n";
 $form = static fn(array $ek = []): array => $ek + ['islem' => 'hareket_ekle', 'kasa_id' => (string)$KASA1, 'tur' => 'cari_tahsilat', 'tarih' => '2026-12-21', 'tutar' => '2.500,75', 'cari_id' => (string)$MUS, 'evrak_no' => 'EV-9', 'aciklama' => 'bizden', 'istek_anahtari' => bin2hex(random_bytes(12))];

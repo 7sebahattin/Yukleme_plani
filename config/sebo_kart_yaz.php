@@ -407,7 +407,18 @@ function sebo_kart_uygula(PDO $pdo, string $tur, int $id, array $degerler, int $
                 case 'yabanci_adi':   $g['ingilizce_ad'] = $v; break;
                 case 'gtip':          $g['gtip'] = $v; break;
                 case 'kdv':           $g['kdv_orani'] = $v; break;
-                case 'birim_ref':     $g['ana_birim'] = array_search((int)$v, SEBO_KART_BIRIM, true) ?: ''; break;
+                case 'birim_ref':
+                    $eskiBirim = (string)($k['ana_birim'] ?? '');
+                    $g['ana_birim'] = array_search((int)$v, SEBO_KART_BIRIM, true) ?: '';
+                    // Çevrim birimi yeni ana birimse yer değiştirir (1 adet = 5 kg → 1 kg = 0,2 adet); 3 ondalığa tam sığmayan çevrim kalkar.
+                    if ($g['ana_birim'] !== '' && ($k['cevrim_birim'] ?? null) === $g['ana_birim']) {
+                        $kat = (float)$k['cevrim_katsayi'];
+                        $ters = $kat > 0 ? round(1 / $kat, 3) : 0.0;
+                        $tam = $ters > 0 && abs($ters * $kat - 1) < 1e-9;
+                        $g['cevrim_birim'] = $tam ? $eskiBirim : '';
+                        $g['cevrim_katsayi'] = $tam ? str_replace('.', ',', (string)$ters) : '';
+                    }
+                    break;
                 case 'agirlik':       $g['birim_dara_kg'] = str_replace('.', ',', $v); break;
             }
             $s = $modul === 'cari' ? cari_kart_kaydet($pdo, $g, $uid, $id) : stok_kart_kaydet($pdo, $g, $uid, $id);

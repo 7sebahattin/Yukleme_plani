@@ -6,6 +6,7 @@
 //   eşleşmeyen palet fişleri yeniden denenir, don=palet_gecis → Palet geçişi sekmesine döner) ·
 //   oto_esle (sebo_oto_esle_can = eşleme yazma + içerik ui.sebo.oto_esle; yeni kart açma ayrıca sebo_oto_izin(): cari/stok = hizli_kart_izin) ·
 //   yeni_kart_ac (onaylı yeni kart: YALNIZ yönetici + eşleme yazma + kart açma izni; yalnız işaretlenen + onay penceresi onayı, sonra bekleyen fişler yeniden denenir) ·
+//   ana_onay (kopma sonrası tek soru: hepsini aç) · ana_haric_temizle · ana_ac · ana_kapat (YALNIZ yönetici + eşleme yazma; config/sebo_ana_esleme.php) ·
 //   kopru_calis · kopru_dur · kopru_tam · anahtar_uret (sebo_kopru_yonet_can = YALNIZ yönetici).
 //   palet_gecis (temiz geçiş: yedek + "TEMİZ GEÇİŞ" onayı) · palet_esleme_ac / palet_esleme_kapat · palet_toplu_esle (YALNIZ yönetici; sekme palet_gecis).
 // SEBO'ya (Firebird) hiçbir şey yazmaz; yalnız MySQL'deki sebo_esleme / sebo_kopru. Hepsi audit_log_event yazar (çekirdekte).
@@ -15,6 +16,7 @@ require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/sebo_kopru_core.php';
 require_once __DIR__ . '/config/sebo_oto_esleme.php';
+require_once __DIR__ . '/config/sebo_ana_esleme.php';
 require_once __DIR__ . '/config/sebo_palet_gecis.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
@@ -51,6 +53,7 @@ try {
             if ($yerelId <= 0) $git('error', 'Listeden bir kart seçin.', $tur);
             $don = ($_POST['don'] ?? '') === 'palet_gecis' && sebo_kopru_yonet_can() ? 'palet_gecis' : $tur;
             $r = sebo_esleme_kaydet($pdo, $tur, (string)($_POST['anahtar'] ?? ''), $yerelId, ($_POST['birincil'] ?? '') === '1', (string)($_POST['notu'] ?? ''), $uid);
+            sebo_ana_haric($pdo, $tur, (string)$r['yeni']['sebo_anahtar'], false);
             // Bu kartı bekleyen eşleşmeyen palet fişleri hemen yeniden denenir (eşleme kapalıysa dokunulmaz).
             $t = sebo_pe_eslesmeyen_tekrar($pdo, [[$tur, (string)$r['yeni']['sebo_anahtar']]], 8.0);
             $git('success', 'SEBO ' . (string)$r['yeni']['sebo_anahtar'] . ' eşlendi' . ((int)$r['yeni']['birincil'] === 1 ? ' (birincil).' : '.') . sebo_pe_tekrar_metni($t), $don);
@@ -93,8 +96,33 @@ try {
         case 'kaldir':
             if (!sebo_esleme_yaz_can()) forbidden('SEBO eşlemesi düzenleme yetkiniz yok.');
             if (!sebo_kart_tur_gecerli($tur)) $git('error', 'Geçersiz tür.', 'ozet');
-            $e = sebo_esleme_kaldir($pdo, $tur, (string)($_POST['anahtar'] ?? ''), $uid);
-            $git($e ? 'success' : 'error', $e ? 'Eşleme kaldırıldı.' : 'Eşleme bulunamadı.', $tur);
+            $anahtar = trim((string)($_POST['anahtar'] ?? ''));
+            $bagli = $pdo->prepare('SELECT sebo_anahtar FROM sebo_esleme WHERE tur = ? AND sebo_anahtar = ?');
+            $bagli->execute([$tur, $anahtar]);
+            $e = null;
+            if (($a = $bagli->fetchColumn()) !== false) {
+                sebo_ana_haric($pdo, $tur, (string)$a, true);   // bağ silinmeden ÖNCE: araya giren köprü turu yeniden bağlamasın
+                try { $e = sebo_esleme_kaldir($pdo, $tur, (string)$a, $uid); } finally { if (!$e) sebo_ana_haric($pdo, $tur, (string)$a, false); }
+            }
+            $git($e ? 'success' : 'error', $e ? 'Eşleme kaldırıldı; bu kart kendiliğinden yeniden eşlenmez.' : 'Eşleme bulunamadı.', $tur);
+
+        case 'ana_onay':
+        case 'ana_haric_temizle':
+        case 'ana_ac':
+        case 'ana_kapat':
+            if (!sebo_kopru_yonet_can() || !sebo_esleme_yaz_can()) forbidden('Yalnız yönetici.');
+            if ($islem === 'ana_haric_temizle') {
+                $n = sebo_ana_haric_temizle($pdo, $uid);
+                $git('success', $n . ' kart yeniden kendiliğinden açılacaklar arasına alındı.', 'ozet');
+            }
+            if ($islem !== 'ana_onay') {
+                sebo_ana_ac_kapat($pdo, $islem === 'ana_ac', $uid);
+                $git('success', $islem === 'ana_ac' ? 'Kendiliğinden açma başlatıldı; köprünün sonraki turunda işlenir.' : 'Kendiliğinden açma durduruldu.', 'ozet');
+            }
+            @set_time_limit(120);
+            $r = sebo_ana_soru_onayla($pdo, $uid);
+            $git($r['hata'] > 0 ? 'error' : 'success', $r['acilan'] . ' kart bizde açıldı, ' . $r['eslenen'] . ' kart aynı adlı kartımıza bağlandı' . ($r['hata'] > 0 ? ', ' . $r['hata'] . ' kart açılamadı' : '')
+                . ($r['kalan'] ? '. Süre yetmedi; kalanlar için yeniden basın.' : '.'), 'ozet');
 
         case 'kopru_calis':
         case 'kopru_dur':

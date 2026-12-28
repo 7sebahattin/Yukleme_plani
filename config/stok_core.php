@@ -17,6 +17,7 @@
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/buyuk_harf.php';
+require_once __DIR__ . '/muhasebe_dis_belge.php';   // SEBO'dan gelen belgede pasif kart kabul
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -973,13 +974,14 @@ function stok_kart_hareketleri(PDO $pdo, int $kartId, array $f = [], int $limit 
     return array_reverse($out);
 }
 
-/** Aktif kartlar (fiş formu JS'i için). @return list<array> */
-function stok_kart_secenekleri(PDO $pdo): array
+/** Aktif kartlar (fiş formu JS'i için); $pasifDahil yalnız dış belgede. @return list<array> */
+function stok_kart_secenekleri(PDO $pdo, bool $pasifDahil = false): array
 {
     $ihr = stok_ihracat_hazir($pdo);
+    $kos = $pasifDahil ? '' : ' WHERE aktif = 1';
     $sql = $ihr
-        ? 'SELECT id, kod, ad, ingilizce_ad, gtip, tip, ana_birim, cevrim_birim, cevrim_katsayi, kdv_orani, barkod FROM stok_kartlar WHERE aktif = 1 ORDER BY ad, id'
-        : 'SELECT id, kod, ad, tip, ana_birim, cevrim_birim, cevrim_katsayi, kdv_orani, barkod FROM stok_kartlar WHERE aktif = 1 ORDER BY ad, id';
+        ? 'SELECT id, kod, ad, ingilizce_ad, gtip, tip, ana_birim, cevrim_birim, cevrim_katsayi, kdv_orani, barkod FROM stok_kartlar' . $kos . ' ORDER BY ad, id'
+        : 'SELECT id, kod, ad, tip, ana_birim, cevrim_birim, cevrim_katsayi, kdv_orani, barkod FROM stok_kartlar' . $kos . ' ORDER BY ad, id';
     $o = [];
     foreach ($pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC) as $k) {
         $o[] = ['id' => (int)$k['id'], 'kod' => (string)$k['kod'], 'ad' => (string)$k['ad'],
@@ -1359,7 +1361,7 @@ function stok_fis_dogrula(PDO $pdo, array $g, ?array $ic = null): array
                 foreach (stok_cari_secenekleri($pdo) as $c) if (cari_fold($c['kod']) === $kod || cari_fold($c['unvan']) === cari_fold($cariMetin)) { $ck = cari_kart_oku($pdo, $c['id']); break; }
             }
             if ($ck === null) $h['cari_id'] = 'Cari bulunamadı.';
-            elseif ((int)$ck['aktif'] !== 1) $h['cari_id'] = 'Pasif cari seçilemez.';
+            elseif (!muhasebe_kart_uygun($ck)) $h['cari_id'] = 'Pasif cari seçilemez.';
             else $v['cari_id'] = (int)$ck['id'];
         }
     }
@@ -1412,7 +1414,7 @@ function stok_fis_dogrula(PDO $pdo, array $g, ?array $ic = null): array
         $i = (int)$r['i']; $e = [];
         $k = stok_kart_coz($kartlar, (string)$r['kart_id'], (string)$r['kart_ara']);
         if ($k === null) $e['kart_id'] = 'Stok kartı seçin.';
-        elseif ((int)$k['aktif'] !== 1) $e['kart_id'] = 'Pasif kart seçilemez.';
+        elseif (!muhasebe_kart_uygun($k)) $e['kart_id'] = 'Pasif kart seçilemez.';
         $yon = $tur === 'giris' ? 'G' : 'C';
         $milli = null;
         if ($k !== null) {

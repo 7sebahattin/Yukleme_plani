@@ -611,11 +611,11 @@ function fal_cipler_html(array $F, array $cariler): string
 function fal_bekleyen_html(PDO $pdo): string
 {
     if (fik('modul') === null || !function_exists('sebo_sg_bekleyenler') || !fatura_sebo_depo_serbest()) return '';
-    try { $l = sebo_sg_bekleyenler($pdo, fik('modul')); } catch (Throwable $e) { error_log('[fatura_alis_liste] bekleyen: ' . $e->getMessage()); return ''; }
+    try { $l = sebo_sg_bekleyenler($pdo, fik('modul')); $n = max(count($l), sebo_sg_bekleyen_say($pdo, fik('modul'))); } catch (Throwable $e) { error_log('[fatura_alis_liste] bekleyen: ' . $e->getMessage()); return ''; }
     if (!$l) return '';
     $o = '';
     foreach ($l as $r) $o .= '<li><b>' . (int)$r['belge_no'] . '</b> · ' . h(fal_gun($r['tarih'])) . ' · ' . h($r['ozet']) . '<small>' . h(fal_sade((string)$r['neden'])) . '</small></li>';
-    return '<details class="ft-sebo-bekleyen"><summary>Kartı eşleşmediği için açılamayan fatura: ' . count($l) . '</summary><p>Kartlar <a href="sebo_esleme.php">eşleme sayfasında</a> eşlenince kendiliğinden gelir.</p><ul>' . $o . '</ul></details>';
+    return '<details class="ft-sebo-bekleyen"><summary>Henüz açılamayan fatura: ' . $n . '</summary><p>Eksik kart ve hiç kullanılmamış kartın farklı birimi <a href="sebo_esleme.php">eşleme sayfasında</a> kendiliğinden düzeltilir, fatura ardından gelir. Kalanların nedeni altında yazar' . ($n > count($l) ? '; en yeni ' . count($l) . ' fatura gösteriliyor' : '') . '.</p><ul>' . $o . '</ul></details>';
 }
 
 /** Tek liste bölümü. $acik: penceresi açık satır (['id'=>N] ya da ['sebo'=>REF]). */

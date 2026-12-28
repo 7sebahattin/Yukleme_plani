@@ -17,6 +17,7 @@
 // =========================================================
 declare(strict_types=1);
 require_once __DIR__ . '/buyuk_harf.php';
+require_once __DIR__ . '/muhasebe_dis_belge.php';   // SEBO'dan gelen belgede pasif kart kabul
 
 // Doğrudan istek koruması (tam yol; basename DEĞİL)
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
@@ -775,7 +776,7 @@ function kasa_hareket_ekle(PDO $pdo, array $g, int $uid, ?array $kaynak = null, 
         $cid = (int)($g['cari_id'] ?? 0);
         $kart = $cid > 0 ? cari_kart_oku($pdo, $cid) : null;
         if ($kart === null) $h['cari_id'] = 'Cari seçin.';
-        elseif ((int)$kart['aktif'] !== 1) $h['cari_id'] = 'Pasif cariye yeni hareket girilemez.';
+        elseif (!muhasebe_kart_uygun($kart)) $h['cari_id'] = 'Pasif cariye yeni hareket girilemez.';
         else $cariId = $cid;
     }
     $kalemId = null; $kalemAd = null;

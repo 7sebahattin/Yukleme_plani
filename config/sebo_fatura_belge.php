@@ -96,7 +96,7 @@ function sebo_ab_cevir(PDO $pdo, string $m, array $b, array $satirlar, ?array $e
     $no = 'SEBO ' . (int)$b['belge_no'];
     $g = ['tur' => $tur, 'tarih' => $tarih, 'depo' => $sube['ad'], 'cari_id' => (string)$cari['id'], 'para_birimi' => 'TRY', 'vade_tarihi' => $vade > $tarih ? $vade : '',
         'aciklama' => (string)$b['aciklama'], 'stok_etkisi' => '1', 'eksiye_izin' => '1', 'satir' => $g];
-    $ic = ['depolar' => depo_aktif_adlar($pdo), 'tutar' => $tutar];
+    $ic = ['depolar' => sebo_sg_depo_adlar($pdo), 'tutar' => $tutar];
     // Düzeltme: bizdeki numara ve SEBO'nun tutmadığı alanlar (vade, ödeme şekli) korunur.
     if ($eski !== null) {
         if ($g['vade_tarihi'] === '' && (string)($eski['vade_tarihi'] ?? '') >= $tarih) $g['vade_tarihi'] = (string)$eski['vade_tarihi'];

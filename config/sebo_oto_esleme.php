@@ -8,10 +8,10 @@
 //      elle eşlemedeki "Öneri" olarak kalır). Birden çok aday varsa en küçük id'li seçilir (deterministik; tahmin yok).
 //   2) Aday yoksa yerel kart AÇILIR (modülün kendi yazma çekirdeğiyle) ve ona bağlanır:
 //        cari    → cari_kart_kaydet() (tip: kullanıma göre müşteri / müstahsil; kod = SEBO kodu, uygun değilse otomatik)
-//        stok    → stok_kart_hizli_ekle() tip ürün, birim kg
+//        stok    → stok_kart_hizli_ekle() tip ürün, birim = SEBO birimi (okunmadıysa kg)
 //        ambalaj → stok_kart_hizli_ekle() tip malzeme, ambalaj tipi Kasa, birim dara = SEBO ağırlığı
 //        palet   → stok_kart_hizli_ekle() tip malzeme, ambalaj tipi Palet, birim dara = SEBO ağırlığı
-//        şube / depo / kullanıcı → AÇILMAZ, yalnız eşlenir (yeni depo herkesin depo seçimini değiştirir; Depo Tanımları'ndan açılır)
+//        şube / depo / kullanıcı → bu DÜĞMEDE açılmaz, yalnız eşlenir (karşılığı köprü çalışırken kendiliğinden açılır: sebo_ana_esleme.php)
 //   Bağ sebo_esleme_kaydet() ile yazılır (yeni kartın ilk bağı birincil olur). Her yazma kendi audit'ini yazar; ayrıca özet audit.
 // Kapsam: 'kullanilan' = palet fişlerinde kullanılan kartlar (şube/depo/kullanıcı için kullanım tutulmadığından tümü);
 //         'hepsi' = SEBO'daki tüm aktif kartlar (+ pasif ama kullanılanlar). SEBO'da silinmiş kart hiç işlenmez.
@@ -141,7 +141,14 @@ function sebo_oto_cari_tip(PDO $pdo, array $kart): string
     return isset($tipler['musteri']) ? 'musteri' : $ilk;
 }
 
-/** Yerel kart açar. @return array{id:?int,hata:string} */
+/** SEBO kartının ana birimi (ek.birim_ref); okunmadıysa ya da bizde karşılığı yoksa null. */
+function sebo_oto_birim(array $kart): ?string
+{
+    $b = (int)((json_decode((string)($kart['ek'] ?? ''), true) ?: [])['birim_ref'] ?? 0);
+    return match ($b) { 1 => 'adet', 2 => 'kg', 3 => 'm', default => null };
+}
+
+/** Yerel kart açar (ana birim SEBO'dan). @return array{id:?int,hata:string} */
 function sebo_oto_kart_ac(PDO $pdo, string $tur, array $kart, int $uid): array
 {
     $ad = sebo_oto_ad($kart);
@@ -160,7 +167,7 @@ function sebo_oto_kart_ac(PDO $pdo, string $tur, array $kart, int $uid): array
     }
     if ($modul === 'stok') {
         $urun = $tur === 'stok';
-        $g = ['ad' => mb_substr($ad, 0, 200), 'tip' => $urun ? 'urun' : 'malzeme', 'ana_birim' => $urun ? 'kg' : 'adet'];
+        $g = ['ad' => mb_substr($ad, 0, 200), 'tip' => $urun ? 'urun' : 'malzeme', 'ana_birim' => sebo_oto_birim($kart) ?? ($urun ? 'kg' : 'adet')];
         if (!$urun) {
             $g['ambalaj_tip_id'] = (string)sebo_oto_ambalaj_tip_id($pdo, $tur === 'ambalaj' ? 'kasa' : 'palet');
             $kg = $kart['agirlik'] ?? null;
@@ -189,8 +196,8 @@ function sebo_oto_esle(PDO $pdo, string $kapsam, bool $uygula, int $uid, array $
         $adaylar = sebo_oto_adaylar($pdo, $tur, $kapsam);
         $modul = sebo_oto_modul($tur);
         $engel = match (true) {
-            $tur === 'kullanici' => 'Kullanıcı açılmaz; eşleşmeyeni elle eşleyin.',
-            $modul === null => 'Depo otomatik açılmaz; Depo Tanımları\'ndan açın ya da elle eşleyin.',
+            $tur === 'kullanici' => 'Kullanıcı bu düğmeyle açılmaz; köprü çalışırken girişsiz kaydı kendiliğinden açılır ya da elle eşleyin.',
+            $modul === null => 'Depo bu düğmeyle açılmaz; köprü çalışırken kendiliğinden açılır ya da Depo Tanımları\'ndan açın.',
             default => sebo_oto_modul_engel($pdo, $modul, $tur),
         };
         if ($engel === '' && !($izin[$modul] ?? false)) $engel = 'Yeni kart açma yetkiniz yok.';

@@ -45,6 +45,12 @@ SEBO verisi OLDUĞU GİBİ saklanır (yalnız sağ/sol boşluk kırpılır; sahi
 - Sekmeler: Özet (tür başına eşlenen/eşlenmeyen/kullanılan-eşlenmeyen) · 6 tür · Köprü (yalnız yönetici).
 - **Öneri** yalnız gösterilir, kaydedilmez: ad birebir (TR-duyarsız) eşitse, yoksa kod eşitse; birden çok aday varsa öneri yok. "Öneriyi onayla" = insan kararı. Varsayımla eşleme yapılmaz.
 - **Otomatik eşleme (v659, sahip kararı — test ortamı):** Özet sekmesinde "Otomatik eşleme" kartı. Kapı `sebo_oto_esle_can()` = eşleme yazma yetkisi (`muhasebe.sebo_esleme.edit`) VE içerik anahtarı `ui.sebo.oto_esle` (Roller › SEBO Eşleme; varsayılan KAPALI, `since=0`; yönetici hep açık). Çekirdek `config/sebo_oto_esleme.php`, uç `sebo_esleme_kaydet.php` › `oto_esle`. Önizleme yalnız "Önizle"ye basınca (`?oto=<kapsam>`) hesaplanır ve hiçbir şey yazmaz; onayla uygulanır. Eşlemesi olmayan SEBO kartı aynı ADLI (TR-duyarsız) AKTİF yerel karta bağlanır (kod eşleşmesi YOK — farklı kartı bağlayabilirdi; yalnız kullanıcı türünde kod da denenir); birden çok aday varsa en küçük id. Aday yoksa yerel kart modülün kendi çekirdeğiyle AÇILIR ve bağlanır: cari → `cari_kart_kaydet` (tip kullanıma göre müşteri/müstahsil, kod = SEBO kodu uygun ve boşsa, değilse otomatik) · stok → `stok_kart_hizli_ekle` ürün/kg · ambalaj/palet → malzeme + ambalaj tipi KASA/PALET + birim dara = SEBO ağırlığı (0 < kg ≤ 1000). Şube/depo ve kullanıcı AÇILMAZ (yalnız aynı adlıya eşlenir; gerisi elle / Depo Tanımları). Aynı adlı ikinci SEBO kartı yeni açılan karta bağlanır (çift kart yok); kart başına hata ayrı sayılır, diğerleri sürer. Kapsam: kullanılan kartlar ya da tüm aktif kartlar; SEBO'da silinmiş kart işlenmez. Kart açma izni `sebo_oto_izin()` = `hizli_kart_izin('cari'|'stok','create')`; izin yoksa o tür atlanır. Bağ notu "OTOMATİK EŞLEME"; özet audit `oto_esle`. Test: `sebo_oto_esleme_smoke`.
+- **SEBO ana sistem (v760, sahip kararı 2026-12-28; `config/sebo_ana_esleme.php`):** eşlemesi eksik kart için kimseye sorulmaz. Köprünün her isteğinde (en çok 3 sn) yedi türün eşlenmemiş kartı kesin tek ad eşine bağlanır, yoksa (ya da birden çok eş / çelişen vergi numarası varsa) bizde açılır; SEBO'da silinmiş / pasif kart bizde de PASİF açılır, eski belge yine gelir. Bekleyen kart kalmayınca durum "ikiz"e döner; sonra gelen yeni SEBO kartı da aynı yoldan açılır.
+  - **Kullanıcı:** yalnız adı taşıyan, girişi kapalı kayıt açılır (parola yok, rol yok, `is_active=0`). SEBO'nun ADMIN'i bizdeki yönetici hesaba kendiliğinden bağlanmaz.
+  - **Birim:** stok kartı SEBO birimiyle açılır. Hareketi olmayan eski kartın birimi SEBO'ya göre düzeltilir; hareketi olan karta dokunulmaz, Özet'te listelenir (eski miktarlar bozulmasın).
+  - **Adı okunmamış kart** uydurulmaz; Özet'te "adı gelmemiş" olarak bekler, ad gelince kendiliğinden açılır.
+  - **Soru yalnız kopmadan sonra:** köprü "çalış" iken 210 saniyeden uzun sustuysa ya da ajan bağlantı hatası verdiyse, bağlantı geri geldiğinde o arada ve dönüşten sonraki 20 dakikada ilk kez görünen ve kesin eşi olmayan kartlar Özet'te tek liste, tek onayla sorulur. Elle eşlenen / kaldırılan kart bir daha kendiliğinden bağlanmaz.
+  - **İz ve geri alma:** açılan her kart bağ notu + audit taşır, tür sekmesinde "Kendiliğinden açılan / eşlenen" süzgeciyle bulunur. Durdur / Başlat düğmesi Özet'te (yalnız yönetici). Durum `sebo_sync_state` içinde `oto:` satırlarında tutulur; yeni tablo yok, SEBO'ya yazma değişmez.
 - Pasif yerel kart yeni eşlemeye seçilemez. Her ekle/değiştir/kaldır audit'e (`sebo_esleme`).
 
 ## 4. Köprü ucu ve anahtar
@@ -103,6 +109,7 @@ SEBO verisi OLDUĞU GİBİ saklanır (yalnız sağ/sol boşluk kırpılır; sahi
 ## 6. Test
 
 ```bash
+php scripts/sebo_ana_esleme_smoke.php       # SEBO ana sistem: kendiliğinden açma, birim, kopma sonrası soru, geri alma
 php scripts/sebo_kopru_smoke.php            # şema, anahtar, imzalı uç, ajan uçtan uca (sahte SEBO), eşleme kuralları, yetki kapıları, statik değişmezler
 php scripts/migrate_panel_smoke.php         # SEBO Köprüsü kartı
 php scripts/muhasebe_rol_smoke.php          # sebo_esleme = Gör + Düzenle, varsayılan kapalı

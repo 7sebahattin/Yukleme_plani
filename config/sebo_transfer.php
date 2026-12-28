@@ -60,7 +60,7 @@ function sebo_tr_cevir(PDO $pdo, array $b, array $satirlar, ?array $eski): array
         $g[] = ['kart_id' => (string)$kart['id'], 'miktar' => sebo_sg_miktar($s['miktar']), 'lot' => (string)$s['parti_no'], 'satir_aciklama' => (string)$s['aciklama']];
     }
     return [['tur' => 'transfer', 'tarih' => substr((string)$b['tarih'], 0, 10), 'depo' => $gonderen['ad'], 'hedef_depo' => $alan['ad'], 'evrak_no' => (string)($eski['evrak_no'] ?? ''),
-        'aciklama' => (string)$b['aciklama'], 'eksiye_izin' => '1', 'satir' => $g], ['depolar' => depo_aktif_adlar($pdo)]];
+        'aciklama' => (string)$b['aciklama'], 'eksiye_izin' => '1', 'satir' => $g], ['depolar' => sebo_sg_depo_adlar($pdo)]];
 }
 
 /** $koru: bkz. sebo_sg_koru. Bizdeki transfer fişinden SEBO yükü. Fişin SUBE_REF'i (belge no sayacı) gönderen deponun şubesidir. @throws InvalidArgumentException fişin neden yazılamadığı */

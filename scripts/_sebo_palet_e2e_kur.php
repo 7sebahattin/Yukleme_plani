@@ -60,6 +60,8 @@ foreach ([['cari', 11, $MUS, null], ['cari', 12, $URT, null], ['stok', 21, $URUN
     $sql('INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES (?, ?, ?, ?, 1)', [$t, (string)$ref, ['cari' => 'cari_kartlar', 'sube' => 'depolar'][$t] ?? 'stok_kartlar', $yid]);
 }
 sebo_pe_ayar_yaz($db, 'palet_esleme_acik', '1', 1);
+require_once $ROOT . '/config/sebo_ana_esleme.php';
+sebo_ana_ac_kapat($db, false, 1);   // belge testleri kartları elle eşler; kendiliğinden açma ilgili testte ayrıca başlatılır
 
 // --- Sentetik SEBO ---
 $GEC = sys_get_temp_dir() . '/sebo_pdz_fb_' . getmypid() . '_' . bin2hex(random_bytes(3));
