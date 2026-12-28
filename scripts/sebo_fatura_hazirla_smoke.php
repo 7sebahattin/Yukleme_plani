@@ -377,7 +377,9 @@ if ($did > 0) {
         ok('düzeltmede SEBO\'ya gitmeyen alan değiştiyse yazılmaz; değişiklik ve nedeni taslakta kalır', str_contains((string)$r['flash']['msg'], 'henüz yazılmadı') && str_contains($sayfa(['get' => ['taslak' => (string)$did]])['govde'], 'Notlar buradan SEBO')
             && (int)$tek('SELECT COUNT(*) FROM sebo_duzeltmeler') === 0 && sfh_taslak_getir($db, $did)['taslak']['notlar'] === 'YALNIZ BURADA', json_encode($r['flash'], JSON_UNESCAPED_UNICODE));
     }
-    $r = $kaydet($did, ['notlar' => '']);
+    // SEBO'da karışık harfli alan taslakta BÜYÜK HARF durur: değişiklik sayılıp yazmayı durdurmaz
+    $sql("UPDATE sebo_ihracat_faturalari SET teslim_yeri = 'Mersin Port' WHERE sebo_ref = 600");
+    $r = $kaydet($did, ['notlar' => '', 'teslim_yeri' => 'Mersin Port']);
     $q = $sql("SELECT * FROM sebo_duzeltmeler WHERE modul = 'ihracat_fatura'")->fetchAll(PDO::FETCH_ASSOC);
     $y = json_decode((string)($q[0]['gonderim_yuku'] ?? ''), true) ?: [];
     ok('düzeltme gönderimi: kuyrukta "duzelt" işi, hedef = fatura', ($y['islem'] ?? '') === 'duzelt' && (int)($q[0]['hedef_ref'] ?? 0) === 600, json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);

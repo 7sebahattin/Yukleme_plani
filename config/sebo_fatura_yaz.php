@@ -145,7 +145,7 @@ function sfy_gitmeyenler(PDO $pdo, array $b): array
     $ftr = (int)($b['sebo_ref'] ?? 0);
     $bas = $ftr > 0 ? (sebo_fatura_detay($pdo, $ftr)['baslik'] ?? null) : null;
     $asil = $bas !== null ? im_fatura_ek_degerleri($bas) : [];
-    $sade = static fn(mixed $v): string => is_int($v) || is_float($v) ? (abs((float)$v) < 0.00005 ? '' : number_format((float)$v, 4, '.', '')) : preg_replace('/\s+/u', ' ', trim((string)$v));
+    $sade = static fn(mixed $v): string => is_int($v) || is_float($v) ? (abs((float)$v) < 0.00005 ? '' : number_format((float)$v, 4, '.', '')) : tr_buyuk(preg_replace('/\s+/u', ' ', trim((string)$v)));   // taslak BÜYÜK HARF saklar, SEBO'nunki karışık olabilir
     $o = [];
     $saklanan = (sebo_taslak_ek_hazir($pdo) ? SFH_EK_ALANLAR : []) + (sebo_taslak_ek2_hazir($pdo) ? SFH_EK2_ALANLAR : []);   // tablosu olmayan alan taslakta boş görünür, değişiklik değildir
     foreach ($saklanan as $k => $tanim) {

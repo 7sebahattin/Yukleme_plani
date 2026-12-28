@@ -386,21 +386,27 @@
         return true;
     }
 
+    // Satırın kendi kaydına giden Belge No bağlantısı (Yüklemeler sekmesindeki bağlantı araç yüklemesine gider, o bağlantı olarak kalır)
+    function satirBaglantisi(e) {
+        const a = e.target.closest('a.row-link-a'), tr = a && a.closest('tr');
+        return tr && a.getAttribute('href') === tr.dataset.href ? a : null;
+    }
     // Tek tık: hücreyi seçer (bilgisayar); Belge No bağlantısı da yalnız seçer, Ctrl / orta tık yeni sekmede açar.
     tbody.addEventListener('click', e => {
-        const bag = e.target.closest('a.row-link-a');
-        if (bag && (telefon() || e.ctrlKey || e.metaKey || e.shiftKey)) return;
+        const bag = satirBaglantisi(e);
+        if (e.ctrlKey || e.metaKey || (bag && (telefon() || e.shiftKey))) return;
         if (!bag && e.target.closest('a, button, input, select, textarea, label, form')) return;
         if (bag) e.preventDefault();
         const td = e.target.closest('td.pf-cell');
         if (!td) return;
+        e.stopPropagation();   // app.js'in genel tr.row-link kuralı tek tıkta sayfayı açmasın
         hucreSec(td, false);
         if (telefon()) { const tr = td.parentElement; if (tr.classList.contains('row-link')) satirAc(tr); return; }
         if (!String(window.getSelection ? window.getSelection() : '')) wrap.focus({ preventScroll: true });
     });
     // Çift tık: seçili satırı pencerede açar
     tbody.addEventListener('dblclick', e => {
-        if (telefon() || e.target.closest('button, form, a:not(.row-link-a)')) return;
+        if (telefon() || (!satirBaglantisi(e) && e.target.closest('a, button, form'))) return;
         const td = e.target.closest('td.pf-cell');
         if (!td) return;
         if (window.getSelection) window.getSelection().removeAllRanges();   // çift tıkın seçtiği sözcük boyalı kalmasın

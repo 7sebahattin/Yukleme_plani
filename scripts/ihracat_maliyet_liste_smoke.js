@@ -150,6 +150,10 @@ function sayfaHtml() {
     await p.click('tr[data-record-id="f102"] a.row-link-a');
     await p.waitForTimeout(150);
     ok('tek tık (belge no dahil) hücreyi seçer, kaydı açmaz', p.url() === base && await secim() === 'f102|belge_no', p.url() + ' ' + await secim());
+    await p.evaluate(() => { document.querySelector('tr[data-record-id="f103"]').dataset.href = 'ihracat_maliyet.php?taslak=9'; });
+    await Promise.all([p.waitForURL(/\?ref=103/), p.click('tr[data-record-id="f103"] a.row-link-a')]);
+    ok('satırdan başka kayda giden bağlantı (araç yüklemesi) tek tıkla açılır', p.url().includes('?ref=103'), p.url());
+    await p.goto(base);
     await Promise.all([p.waitForURL(/\?ref=101/), p.dblclick('tr[data-record-id="f101"] td[data-col="tarih"]')]);
     ok('çift tık satırı açar (?ref=101)', p.url().includes('?ref=101'), p.url());
 

@@ -362,13 +362,20 @@ if ($taslakId > 0) {
     $sdurum = sfy_durumu($pdo, $duzeltme ? (int)$b['sebo_ref'] : -$taslakId);
     // Kaydet SEBO'ya da yazar (ayrı gönder düğmesi yok, v762); yazılamıyorsa nedeni burada görünür
     $yazabilir = $duzenlenir && sfy_kaydet_can($pdo, $b);
-    $yazmaz = $yazabilir && !$yd['yok'] && $b['updated_at'] ? sfy_engel($pdo, $t, (int)($auth_user['id'] ?? 0)) : null;
+    $yazmaz = $yazabilir ? sfy_engel($pdo, $t, (int)($auth_user['id'] ?? 0)) : null;
+    $yazNot = match (true) {
+        !$duzenlenir => '',
+        !$yazabilir => ' · Yalnız burada kayıtlı, SEBO\'ya yazma kapalı.',
+        $yazmaz === null => ' · Kaydedince SEBO\'ya yazılır.',
+        $ykCok || $yd['yok'] => '',
+        default => ' · Eksiği kalmayınca, kaydettiğinizde SEBO\'ya yazılır.',
+    };
     if ($diger !== '') $dugmeler .= '<details class="im-yazdir-menu"><summary class="btn btn-sm">Diğer ▾</summary><div class="im-yazdir-liste im-diger-liste">' . $diger . '</div></details>';
     $faturaBelge = im_taslak_belge_no($pdo, $b, $yk);
     echo im_ekran_ust(($faturaBelge !== '' ? 'Fatura ' . h($faturaBelge) : 'Fatura') . ' <span class="sebo-rozet sfh-elle">' . ($duzeltme ? 'Düzeltme taslağı' : 'Taslak') . '</span>',
         ($ykCok ? count($ykRefler) . ' araç yüklemesi' : 'Araç yüklemesi ' . $ykBagla((int)$b['yukleme_ref'], $ykBaslik)) . ' · Hazırlandı ' . h($tarihSaat((string)$b['created_at']))
         . ($b['updated_at'] ? ' · Son düzeltme ' . h($tarihSaat((string)$b['updated_at'])) : '')
-        . ($b['durum'] === 'gonderildi' ? ' · Bu taslaktan SEBO\'da fatura açıldı.' : ($yazabilir ? ($yazmaz === null ? ' · Kaydedince SEBO\'ya yazılır.' : '') : ($duzenlenir ? ' · Yalnız burada kayıtlı, SEBO\'ya yazma kapalı.' : ''))),
+        . ($b['durum'] === 'gonderildi' ? ' · Bu taslaktan SEBO\'da fatura açıldı.' : $yazNot),
         $dugmeler . $donBtn);
 
     if ($geriDegisti) {
@@ -378,7 +385,7 @@ if ($taslakId > 0) {
             . '<span class="muted">Üzerine yazmak isterseniz yeniden Kaydet’e basın.</span></div></div>';
     }
     if ($sdurum !== null) echo '<div class="card sebo-uyari" role="status">' . h($sdurum['metin']) . '</div>';
-    if ($yazmaz !== null) echo '<div class="card sebo-uyari" role="status"><b>SEBO\'ya yazılmadı.</b> ' . h($yazmaz) . '</div>';
+    if ($yazmaz !== null && !$yd['yok'] && ($b['updated_at'] || $ykCok)) echo '<div class="card sebo-uyari" role="status"><b>SEBO\'ya yazılmadı.</b> ' . h($yazmaz) . '</div>';
     if ($ykCok) {
         echo '<div class="card im-yuklemeler"><b>Araç yüklemeleri</b><ul>';
         foreach ($ykRefler as $r) {

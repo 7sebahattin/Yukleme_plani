@@ -149,7 +149,7 @@ const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</heade
     await p.goto(base);
     await p.click('#imTable tr[data-record-id="f600"] td[data-col="cari"]', { position: { x: 4, y: 4 } });
     await p.waitForTimeout(100);
-    ok('gerçek liste: tek tık pencere açmaz, satırı seçer', !(await acik()) && await p.evaluate(() => document.querySelector('.pf-row-selected')?.dataset.recordId) === 'f600');
+    ok('gerçek liste: tek tık ne pencere ne sayfa açar, satırı seçer', p.url() === base && !(await acik()) && await p.evaluate(() => document.querySelector('.pf-row-selected')?.dataset.recordId) === 'f600');
     await cek('liste');
     await p.keyboard.press('Space');
     ok('gerçek liste: Boşluk aramayı seçili sütunda açar', await p.evaluate(() => document.getElementById('imBulDialog').open && document.getElementById('imBulBaslik').textContent) === 'Cari');

@@ -177,7 +177,9 @@
         if (!kucuk && !document.querySelector('dialog[open]')) { try { w.focus(); } catch (e) {} }
     }
 
+    const degisti = () => ilk !== '' && son !== '' && son !== ilk;
     function hazirla() {
+        if (degisti()) formdan = true;   // önceki kayıt taslağa döndüyse kapanınca liste yine yenilenir
         if (cerceve) cerceve.remove();
         ilk = son = '';
         baslik.textContent = 'İhracat Faturası';
@@ -216,7 +218,7 @@
     function kapat() {
         if (!cerceve) return;
         if (kirli()) { goster(); if (!birakilsin()) return; }
-        const yenile = formdan || (ilk !== '' && son !== '' && son !== ilk);   // taslak açıldı / silindi: sekme sayıları da değişti
+        const yenile = formdan || degisti();   // taslak açıldı / silindi: sekme sayıları da değişti
         cerceve.remove();
         cerceve = null;
         formdan = kucuk = false;
