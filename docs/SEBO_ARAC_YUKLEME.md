@@ -106,7 +106,7 @@ Sahip kararı (2026-12-24): iki sistem aynı veritabanını kullanıyormuş gibi
 - **Kurulum (sahip):** migrate.php › SEBO Köprüsü · köprü paketini 1.16.0'a güncelle · SEBO Eşleme › Kullanıcı · SEBO Gönderim › Ayarlar'da hedef veritabanı + "SEBO kayıtlarını buradan düzeltme açık".
 - **Test:** `php scripts/sebo_duzeltme_smoke.php` · `node scripts/sebo_duzeltme_ui_smoke.js` · `php scripts/yukleme_dugme_v686_smoke.php` · gerçek kopyada `scripts/sebo_gonderim_kopya_testi.php` bölüm 8.
 
-## Palet fişsiz satırlar (v762, ajan 1.35.0)
+## Palet fişsiz satırlar (v763, ajan 1.35.0)
 
 SEBO'da araç yüklemesine palet fişi olmadan da satır girilir (müşteri / fason malı): `IHRACATYUKLEMEDETAY.PALETFISI_REF = 0`. Bizde de aynı işler:
 
@@ -115,5 +115,5 @@ SEBO'da araç yüklemesine palet fişi olmadan da satır girilir (müşteri / fa
 - **Yük:** `yukleme_palet` işinde `fissiz` (ekle / duzelt / sil, `eski` + `yeni`) ve `fissiz_once`; ortak doğrulama `sebo_fissiz_satir_dogrula`. Yazıcı satırı kilitli yüklemede yeniden okur: satır SEBO'da değişmiş ya da silinmişse hiçbir şey yazmaz, neden ekranda söylenir. Palet fişli satıra bu yoldan dokunulamaz (SQL koşulu `PALETFISI_REF = 0`).
 - **Bizde açılan yükleme:** yüklemenin kendi (fişsiz) paletleri `arac_yukleme` işinde `fissiz = 1` satırı olarak gider; devirden sonra SEBO satırı geçerlidir.
 - **Kapılar:** yeni anahtar / izin / tablo yok: `duzeltme_acik` + `ui.sebo.yukleme_palet`, yeni yüklemede `yukleme_oto` + `ui.sebo.yukleme_gonder`. Faturalı ya da iptal yükleme değişmez. Fişsiz iş 1.35.0 altı ajana verilmez.
-- **Malzeme Çıkışı:** fişsiz satır listede görünür, seçilemez (bizde palet kaydı yok).
+- **Malzeme Çıkışı:** SEBO'da girilmiş fişsiz satır listede görünür, seçilemez (bizde palet kaydı yok). Bizde açılan yüklemenin fişsiz paleti devirden sonra da seçilir: SEBO satırı kasa adeti + brüt ile kendi paletimize eşlenir (`syk_kayitsiz_paletler`, `syk_malzeme_kayitlari`).
 - **Test:** `php scripts/sebo_yukleme_palet_e2e_smoke.php` (4b) · `php scripts/sebo_yukleme_yeni_e2e_smoke.php` (5a) · `node scripts/sebo_fissiz_smoke.js`.

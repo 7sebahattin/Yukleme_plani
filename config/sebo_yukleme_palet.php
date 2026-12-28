@@ -1,6 +1,6 @@
 <?php
 // =========================================================
-// config/sebo_yukleme_palet.php — SEBO'daki araç yüklemesine palet ekleme / çıkarma, palet fişsiz satırlar (v762) ve yükleme iptali (v709, modül 'yukleme_palet'; include-only)
+// config/sebo_yukleme_palet.php — SEBO'daki araç yüklemesine palet ekleme / çıkarma, palet fişsiz satırlar (v763) ve yükleme iptali (v709, modül 'yukleme_palet'; include-only)
 //
 // Akış: sebo_yukleme_palet.php formu → sebo_ypl_kaydet: sebo_duzeltmeler satırı + sebo_sync_jobs işi → ajan (1.18.0+) SEBO'daki yüklemeyi
 //   kilitleyip yazar (SeboYuklemePaletYazici) → sonuç → yükleme ve palet aynası SEBO'dan yeniden okununca ekranlar kendiliğinden güncellenir.
@@ -89,7 +89,7 @@ function sebo_ypl_mesgul(PDO $pdo, array $refler): array
 }
 
 /**
- * Palet fişsiz satır penceresinin kartları (SEBO kartı, bizdeki adıyla): ürün · kasa cinsi · palet tipi. Pasif kart yalnız satırda kullanılıyorsa gelir.
+ * Palet fişsiz satır penceresinin kartları (SEBO kartı, bizdeki adıyla): ürün · kasa cinsi · palet tipi. Pasif / silinmiş kart yalnız satırda kullanılıyorsa gelir.
  * @param list<array<string,mixed>> $satirlar @return array{stok:array<int,array{ad:string,kg:string}>,ambalaj:array<int,array{ad:string,kg:string}>,palet:array<int,array{ad:string,kg:string}>}
  */
 function sebo_ypl_kartlar(PDO $pdo, array $satirlar): array
@@ -97,16 +97,17 @@ function sebo_ypl_kartlar(PDO $pdo, array $satirlar): array
     $o = [];
     foreach (['stok', 'ambalaj', 'palet'] as $tur) {
         $var = array_flip(array_map(static fn(array $s): int => (int)($s[$tur . '_ref'] ?? 0), $satirlar));
-        $st = $pdo->prepare('SELECT sebo_ref, kod, ad, tip, pasif, agirlik FROM sebo_kartlar WHERE tur = ? AND silindi = 0 AND sebo_ref > 0');
+        $st = $pdo->prepare('SELECT sebo_ref, kod, ad, tip, pasif, silindi, agirlik FROM sebo_kartlar WHERE tur = ? AND sebo_ref > 0');
         $st->execute([$tur]);
         $l = [];
         $kartlar = $st->fetchAll(PDO::FETCH_ASSOC);
         $ad = sebo_palet_kart_cozum($pdo, $kartlar, [[$tur, 'sebo_ref']])[$tur] ?? [];   // eşleşen kartımızın adı (ekrandaki tablolarla aynı)
         foreach ($kartlar as $r) {
             $ref = (int)$r['sebo_ref'];
-            if (!isset($var[$ref]) && ((int)$r['pasif'] === 1 || ($tur === 'stok' && $r['tip'] !== null && (int)$r['tip'] !== 1))) continue;   // stok: yalnız ürün kartları (SEBO TIP_REF 1)
+            if (!isset($var[$ref]) && ((int)$r['pasif'] === 1 || (int)$r['silindi'] === 1 || ($tur === 'stok' && $r['tip'] !== null && (int)$r['tip'] !== 1))) continue;   // stok: yalnız ürün kartları (SEBO TIP_REF 1)
             $l[$ref] = ['ad' => (string)($ad[(string)$ref]['eslesen'] ?? '') !== '' ? (string)$ad[(string)$ref]['eslesen'] : (trim((string)$r['ad']) !== '' ? trim((string)$r['ad']) : (string)$r['kod']), 'kg' => number_format((float)($r['agirlik'] ?? 0), 4, '.', '')];
         }
+        foreach (array_keys($var) as $ref) if ($ref > 0 && !isset($l[$ref])) $l[$ref] = ['ad' => '#' . $ref, 'kg' => '0.0000'];   // aynada kartı olmayan satır da boşalmasın
         uasort($l, static fn(array $a, array $b): int => strcmp(sebo_fold($a['ad']), sebo_fold($b['ad'])));
         $o[$tur] = $l;
     }

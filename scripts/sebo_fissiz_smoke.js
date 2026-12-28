@@ -58,6 +58,7 @@ const ok = (ad, kosul, ek) => { kosul ? gecti++ : kaldi++; console.log((kosul ? 
     ok(ad + 'adet değişince kayıtlı dara değişmez (SEBO)', await alan('dara').inputValue() === '140' && await p.locator('#yplPenNet').textContent() === '760');
     await alan('ambalaj_ref').evaluate(e => { e.value = '42'; e.dispatchEvent(new Event('change', { bubbles: true })); });
     ok(ad + 'kasa yeniden seçilince dara = 50 × 0,5 + 25', await alan('dara').inputValue() === '50');
+    await p.waitForTimeout(400);   // açılış animasyonu bitsin
     const kutu = await p.locator('#yplPen .pm-dialog').boundingBox(), alt = await p.locator('#yplPenTamam').boundingBox();
     ok(ad + 'pencere ekrana sığar, Tamam görünür', kutu.x >= 0 && kutu.x + kutu.width <= w && alt.y + alt.height <= h, [kutu, alt]);
     await p.locator('#yplPenTamam').click();

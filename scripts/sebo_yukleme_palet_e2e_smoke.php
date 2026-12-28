@@ -128,6 +128,9 @@ $satir = static fn(array $s, array $ek = []): array => $ek + ['islem' => 'duzelt
     'adet' => (int)$s['ADET'], 'darali' => (int)$s['DARALI'], 'dara' => (int)$s['DARA'], 'aciklama' => $s['ACIKLAMA']];
 $g = $sayfa(801);
 ok('ayna okudu, söylenecek uyarı yok; ekranda fişsiz satırlar', count($ayna(801)) === 3 && sebo_ypl_durumu($db, 801) === null && str_contains($g['govde'], 'Palet fişsiz paletler') && str_contains($g['govde'], 'FASON BİBER'), $goster([$ayna(801), sebo_ypl_durumu($db, 801)]) . $metin($g));
+$sql("UPDATE sebo_kartlar SET silindi = 1 WHERE tur = 'ambalaj' AND sebo_ref = 41");
+ok('satırda kullanılan silinmiş kart pencerede kalır, kullanılmayan gelmez', isset(sebo_ypl_kartlar($db, [['ambalaj_ref' => 41]])['ambalaj'][41]) && !isset(sebo_ypl_kartlar($db, [])['ambalaj'][41]));
+$sql("UPDATE sebo_kartlar SET silindi = 0 WHERE tur = 'ambalaj' AND sebo_ref = 41");
 $gonder(801, 'degistir', $fj($satir($r[0])));
 ok('değişmeyen satır iş açmaz', $is() === 0);
 $gonder(801, 'degistir', $fj($satir($r[0], ['satir_no' => 10, 'ambalaj_ref' => 42, 'darali' => 750]), $satir($r[1], ['islem' => 'sil'])));

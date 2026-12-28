@@ -306,11 +306,12 @@ function sebo_yukleme_fissiz_detay(PDO $pdo, int $gonderimId, array &$h): array
     $paletler = $st->fetchAll(PDO::FETCH_ASSOC);
     if (!$paletler) return [];
     $sec = [];
-    foreach (['stok', 'ambalaj', 'palet'] as $tur) $sec[$tur] = array_filter(sebo_gonderim_secenekler($pdo, $tur), static fn(array $k): bool => $k['sebo_ref'] !== null);
+    foreach (['stok', 'ambalaj', 'palet'] as $tur) $sec[$tur] = array_filter(sebo_gonderim_secenekler($pdo, $tur), static fn(array $k): bool => $k['sebo_ref'] !== null && !$k['pasif']);
     $o = [];
     foreach ($paletler as $p) {
         $ad = 'Palet ' . ((string)$p['palet_no'] !== '' ? $p['palet_no'] : $p['id']);
-        $stok = array_values(array_filter($sec['stok'], static fn(array $k): bool => sebo_fold($k['ad']) === sebo_fold((string)$p['urun_cinsi'])));
+        $stok = array_values(array_filter($sec['stok'], static fn(array $k): bool => $k['ad'] === (string)$p['urun_cinsi']));   // önce birebir ad
+        if (!$stok) $stok = array_values(array_filter($sec['stok'], static fn(array $k): bool => sebo_fold($k['ad']) === sebo_fold((string)$p['urun_cinsi'])));
         $amb = $sec['ambalaj'][(int)($p['kasa_stok_id'] ?? 0)] ?? null;
         $plt = $sec['palet'][(int)($p['palet_stok_id'] ?? 0)] ?? null;
         $n = count($h);

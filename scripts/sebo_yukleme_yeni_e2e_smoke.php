@@ -115,6 +115,12 @@ $yk = $fb("SELECT * FROM IHRACATYUKLEME WHERE PARTI_NO = 'YÜK-FZ'");
 $yd = $yk ? $fb('SELECT * FROM IHRACATYUKLEMEDETAY WHERE BELGE_REF = ' . (int)$yk[0]['REF'] . ' ORDER BY SATIR_NO') : [];
 ok('SEBO: iki satır PALETFISI_REF 0, dara bizdeki, toplam doğru; devredildi', count($yd) === 2 && (int)$yd[0]['PALETFISI_REF'] === 0 && (int)$yd[0]['ADET'] === 40 && (int)$yd[0]['DARALI'] === 600 && (int)$yd[0]['DARA'] === (int)round($dy[0]) && (int)$yk[0]['PALET'] === 2 && (int)$yk[0]['DARALI'] === 800
     && (int)$yk[0]['SAFI'] === 800 - (int)round($dy[0]) - (int)round($dy[1]) && syk_sebo_ref($db, $yf) === (int)$yk[0]['REF'], $goster([$yk, $yd, $dy, array_slice($loglar, -4)]));
+$fzId = array_map('intval', $sql('SELECT id FROM loading_pallets WHERE loading_record_id = ? ORDER BY id', [$yf])->fetchAll(PDO::FETCH_COLUMN));
+$fzS = syk_baslik_paletleri($db, $yf);
+ok('devirden sonra fişsiz satır kendi paletimizle eşlenir: malzemesi görünür, seçilebilir (v763)', array_map('intval', array_column($fzS, 'id')) === $fzId && array_sum(array_column($fzS, 'kayitsiz')) === 0 && syk_malzeme_kayitlari($db, $yf) === [$yf], $goster($fzS));
+$sql('UPDATE sebo_yukleme_detaylari SET darali = 601 WHERE belge_ref = ? AND adet = 40', [syk_sebo_ref($db, $yf)]);
+ok('SEBO\'da değişen satır eşlenmez, malzeme yine silinebilir kapsamda', (int)array_sum(array_column(syk_baslik_paletleri($db, $yf), 'kayitsiz')) === 1 && syk_malzeme_kayitlari($db, $yf) === [$yf]);
+$sql('UPDATE sebo_yukleme_detaylari SET darali = 600 WHERE belge_ref = ? AND adet = 40', [syk_sebo_ref($db, $yf)]);
 ok('devirden sonra paletler iki kez sayılmaz', count(syk_baslik_paletleri($db, $yf)) === 2, $goster(syk_baslik_paletleri($db, $yf)));
 $g = $ac([103], ['parti_no' => 'YÜK-FM', 'telefon' => '', 'pallets' => [$fzp]]);
 $ajan->tur(); $ajan->tur();

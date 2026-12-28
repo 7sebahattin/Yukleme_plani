@@ -16,12 +16,12 @@ require_perm('records.edit');
 // v686: SEBO araç yüklemesi başlık kaydında paletler bağlı palet fişlerindedir (syk_palet_kayitlari);
 // normal kayıtta liste yalnız kaydın kendisidir. Başlıkta dara/net yeniden hesaplanmaz (SEBO darası korunur),
 // stok hareketleri her bağlı palet fişi kaydı için yenilenir.
-function bm_kapsam(int $rid, string $kolon): array { return syk_in(syk_palet_kayitlari(db(), $rid), $kolon); }
+function bm_kapsam(int $rid, string $kolon): array { return syk_in(syk_malzeme_kayitlari(db(), $rid), $kolon); }
 function bm_baslik(int $rid): bool { return syk_baslik_mi(db(), $rid); }   // v693: yerel araç yükleme fişi de başlık
 function bm_sync(int $rid): void
 {
     if (!bm_baslik($rid)) { sync_malzeme_kullanim($rid); return; }
-    foreach (syk_palet_kayitlari(db(), $rid) as $r) sync_malzeme_kullanim($r);
+    foreach (syk_malzeme_kayitlari(db(), $rid) as $r) sync_malzeme_kullanim($r);
 }
 
 header('Content-Type: application/json; charset=utf-8');
