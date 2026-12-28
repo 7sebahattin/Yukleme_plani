@@ -21,7 +21,7 @@ function sebo_yukleme_liste_ciz(PDO $pdo, array $c): void
     echo '<form method="get" class="card sebo-suzgec"><input type="hidden" name="sekme" value="yukleme"><label>Durum <select name="durum" onchange="this.form.submit()"><option value="">Tümü</option>';
     foreach (array_keys(SeboKayitDurumu::GECISLER) as $d) echo '<option value="' . h($d) . '"' . ($d === $durum ? ' selected' : '') . '>' . h(sebo_gonderim_durum_etiket($d)) . '</option>';
     echo '</select></label><span class="muted">' . count($liste) . ' yükleme</span>'
-        . (sebo_gonderim_islem_can('create') ? '<a class="btn btn-primary" href="' . h(($c['url'])(['sekme' => 'yukleme_form'])) . '">+ Yeni araç yüklemesi</a>' : '') . '</form>';
+        . (sebo_gonderim_islem_can('create') && !(function_exists('sebo_yn_acik') && sebo_yn_acik($pdo)) ? '<a class="btn btn-primary" href="' . h(($c['url'])(['sekme' => 'yukleme_form'])) . '">+ Yeni araç yüklemesi</a>' : '') . '</form>';
     echo '<div class="card">';
     if (!$liste) {
         echo '<p class="muted">Henüz araç yükleme taslağı yok.</p>';
@@ -201,8 +201,8 @@ function sebo_yukleme_form_ciz(PDO $pdo, array $c): void
         echo '<p class="sebo-dugmeler">';
         if ($gonderCan && sebo_gonderim_duzenlenebilir($f)) {
             $onay = 'Bu araç yüklemesi köprü ajanı ile SEBO veritabanına (' . $ayar['hedef_db'] . ') YAZILACAK; seçilen palet fişleri SEBO\'da bu yüklemeye bağlanacak. Devam?';
-            echo (!$acik || $hz['hatalar']) ? '<button class="btn" type="button" disabled title="' . h(!$acik ? 'Araç yükleme gönderimi kapalı' : 'Önce eksikleri giderin') . '">SEBO\'ya gönder</button>'
-                : $islemForm('yk_gonder', $id, 'SEBO\'ya gönder', 'btn btn-primary', $onay);
+            echo (!$acik || $hz['hatalar']) ? '<button class="btn" type="button" disabled title="' . h(!$acik ? 'Araç yükleme gönderimi kapalı' : 'Önce eksikleri giderin') . '">Gönder</button>'
+                : $islemForm('yk_gonder', $id, 'Gönder', 'btn btn-primary', $onay);
         }
         if ($gonderCan && in_array((string)$f['durum'], [SeboKayitDurumu::GONDERIM_BEKLIYOR, SeboKayitDurumu::GONDERIM_HATASI], true) && $is && in_array((string)$is['durum'], [SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE], true)) {
             echo $islemForm('yk_geri_al', $id, 'Kuyruktan geri al', 'btn', 'Gönderim iptal edilsin ve yükleme taslağa dönsün mü?');

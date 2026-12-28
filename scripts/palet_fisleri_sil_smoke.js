@@ -142,7 +142,7 @@ async function silAdimlari(browser, srv, k, bilgi) {
   await sec(p, id); await odakBirak(p);
   await p.keyboard.press('F3');
   let d = await durum(p);
-  ok('F3 tablo odakta değilken de Sil penceresini açar; ilk Sil SEBO iptali der, hata yazmaz', d.acik && /SEBO'da iptal edilir/.test(d.metin) && d.hata === '', J(d));
+  ok('F3 tablo odakta değilken de Sil penceresini açar; ilk Sil iptal der, hata yazmaz', d.acik && / iptal edilir ve listede kırmızı kalır/.test(d.metin) && d.hata === '', J(d));
   await p.keyboard.press('Enter');
   ok('ilk Sil: pencere kapanır, satır kırmızı', await kisaBekle(p, i => !document.getElementById('pfSilDialog').open && document.querySelector(`#pfBody tr[data-id="${i}"]`)?.dataset.silme === 'iptal_bekliyor', id), J(await durum(p)));
   ok('başka açık sayfada da satır canlı yenilemeyle KIRMIZI olur', await canli(p2, i => { const t = document.querySelector(`#pfBody tr[data-id="${i}"]`); return t && t.dataset.silme === 'iptal_bekliyor' && t.classList.contains('pf-row-silinecek'); }, id));

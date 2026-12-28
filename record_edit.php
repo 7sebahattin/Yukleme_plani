@@ -295,7 +295,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             role_require_pallet_depots($_sf_depo);
             $_sf_kilit = ypsf_kilit_hatasi(db(), array_values(array_unique(array_map(static fn($x) => (int)$x['loading_record_id'], $_sf_degisen))));
             if ($_sf_kilit !== null) $errors[] = $_sf_kilit;
-            if ($form_yerel && sebo_yn_acik(db()) && array_filter($_sf_degisen, static fn($x) => !empty($x['sebo_degisti']) && empty($x['kendi']))) $errors[] = 'Yükleme SEBO\'ya yazılırken palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
+            if ($form_yerel && sebo_yn_acik(db()) && array_filter($_sf_degisen, static fn($x) => !empty($x['sebo_degisti']) && empty($x['kendi']))) $errors[] = 'Palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
         }
     }
 
@@ -519,7 +519,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 + ($form_yerel ? ['palet_fisi_eklenen' => $_yy_sonuc['eklenen'], 'palet_fisi_cikan' => $_yy_sonuc['cikan']] : [])
             );
             if ($form_syk) sebo_duzeltme_goruldu(db(), SEBO_DUZELTME_YUKLEME, (int)$_syk_ref, (int)($_POST['sebo_goruldu'] ?? 0));
-            set_flash('success', 'Kayıt güncellendi.' . ($_syk_yazilan ? ' Değişiklik SEBO\'ya yazılıyor (' . implode(', ', array_map(static fn(string $a): string => SEBO_DUZELTME_ETIKET[$a], $_syk_yazilan)) . ').' : '')
+            set_flash('success', 'Kayıt güncellendi.' . ($_syk_yazilan ? ' Değişen: ' . implode(', ', array_map(static fn(string $a): string => SEBO_DUZELTME_ETIKET[$a], $_syk_yazilan)) . '.' : '')
                 . ((!$edit_is_cikma && !$has_gidecek_ulke) ? ' ⚠️ "Gideceği Ülke" kaydedilemedi — veritabanında "gidecek_ulke" kolonu eksik ve otomatik eklenemedi. migrate.php sayfasından elle ekleyin.' : ''));
             header('Location: record_view.php?id=' . $id);
             exit;

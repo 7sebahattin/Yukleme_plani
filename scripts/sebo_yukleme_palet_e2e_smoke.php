@@ -62,7 +62,7 @@ echo "\n=== 2. Ekle + çıkar ===\n";
 $g = $gonder(801, 'degistir', ['cikan' => ['101'], 'eklenen' => ['106']], ['admin' => false, 'perms' => [...$rol, 'ui.sebo.yukleme_palet']]);
 ok('izinli rol kaydeder: tek iş, SEBO henüz değişmedi', $is() === 1 && $yd(801) === [101, 104], $metin($g));
 $g = $sayfa(801);
-ok('ekran bekliyor der, ikinci değişiklik kapalı', str_contains($g['govde'], 'yazılmayı bekliyor') && !str_contains($g['govde'], 'value="degistir"') && $gonder(801, 'degistir', ['cikan' => ['104']])['kod'] !== 0 && $is() === 1);
+ok('ekran kaydediliyor der, ikinci değişiklik kapalı', str_contains($g['govde'], 'kaydediliyor, birkaç saniye') && !str_contains($g['govde'], 'value="degistir"') && $gonder(801, 'degistir', ['cikan' => ['104']])['kod'] !== 0 && $is() === 1);
 $t = $ajan->tur();
 $b = $yk(801);
 $ek = $fb('SELECT * FROM IHRACATYUKLEMEDETAY WHERE PALETFISI_REF = 106')[0] ?? [];

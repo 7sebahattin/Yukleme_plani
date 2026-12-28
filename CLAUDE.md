@@ -7,7 +7,7 @@ PHP 8 + MySQL tarım ihracat operasyon yönetim sistemi. Mobil öncelikli, PWA k
 
 **Canlı:** `asya.scai.tr` (2026-09-27'den beri) · **Test:** `test.scai.tr` (ayrı DB; eski `nuverna.derspros.com.tr` artık kullanılmıyor)  
 **Ana Dal:** `main` (özellik dalları PR ile merge edilir)  
-**SW Cache:** `yukleme-plani-v765` (sw.js — değişiklikte artır; `config/helpers.php`'deki `APP_SURUM` ile aynı sayıda tut)
+**SW Cache:** `yukleme-plani-v766` (sw.js — değişiklikte artır; `config/helpers.php`'deki `APP_SURUM` ile aynı sayıda tut)
 
 ## SEBO ikiz uygulama kuralı (kullanıcı kararı, 2026-12-26)
 
@@ -16,6 +16,7 @@ SEBO ile ilgili HER geliştirmede geçerlidir. Bizim sistem SEBO'nun ikizidir:
 - SEBO bir kaydı nasıl kaydediyor, siliyor ve düzenliyorsa bizde de aynı davranır. Bizdeki davranış SEBO'dan ayrılıyorsa SEBO'nunki uygulanır; yeni kural icat edilmez.
 - Ekranlar SEBO ekranlarının bize uyarlanmış halidir: aynı iş sırası, aynı bilgiler; bizim görünümümüz ve bizim alan adlarımızla (Net KG, Brüt KG, Dara KG, Fatura KG, Fire, "Ref").
 - Köprü çift taraflı kurulur (SEBO'dan okuma + SEBO'ya yazma). Yazma tarafı kullanıcı başlatana kadar KAPALI durur; gönderim ve veritabanı değişikliği ayrı onay ister.
+- Ayrı SEBO adımı yoktur (v766, 2026-12-28): köprü bağlıyken Kaydet / İptal / Sil iki tarafta birden olur. "SEBO'ya gönder", "SEBO'da iptal et" gibi düğme, onay ya da durum yazısı eklenmez; SEBO adı yalnız yazılamadığında nedeniyle geçer.
 - Eşlemesi eksik kart için SEBO ana sistemdir: karşılığı bizde kendiliğinden açılır, kullanıcıya sorulmaz; yalnız köprü kopup yeniden bağlanınca tek onayla sorulur (v760, 2026-12-28; `config/sebo_ana_esleme.php`).
 - SEBO'nun davranışı belgelerde (`docs/SEBO_*.md`) ya da ekran görüntülerinde yoksa tahmin edilmez, sorulur.
 

@@ -36,7 +36,7 @@ ok('form: Firma ve Nakliye Şirketi eşlenmiş cari kartlardan yazarak seçilir'
 echo "\n=== 2. Aç → SEBO ===\n";
 $g = $ac([104, 105], [], ['admin' => false, 'perms' => [...$perm, 'ui.sebo.yukleme_gonder']]);
 $y1 = $sonYuk();
-ok('izinli rol açar: tek iş, paletler kilitli, rozet «yazılıyor»', $kuyruk() === 1 && $durum(104) === 'yuklendi' && (sebo_yn_rozetler($db, [$y1])[$y1][0] ?? '') === "SEBO'ya yazılıyor", $metin($g));
+ok('izinli rol açar: tek iş, paletler kilitli, rozet «Kaydediliyor»', $kuyruk() === 1 && $durum(104) === 'yuklendi' && (sebo_yn_rozetler($db, [$y1])[$y1][0] ?? '') === "Kaydediliyor", $metin($g));
 $t = $ajan->tur();
 $yk = $fb('SELECT * FROM IHRACATYUKLEME');
 $yd = $fb('SELECT * FROM IHRACATYUKLEMEDETAY ORDER BY SATIR_NO');

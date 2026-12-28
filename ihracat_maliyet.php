@@ -78,7 +78,7 @@ $tNo = (int)($_GET['taslak'] ?? 0);   // gönderimi biten taslak çıktıdan ÖN
 if ($tNo > 0 && $taslakCan && sfh_hazir($pdo) && ($eskiT = sfh_taslak_getir($pdo, $tNo)) !== null && $eskiT['taslak']['durum'] === 'gidiyor') {
     sfy_toparla($pdo, $tNo);
     if (sfh_taslak_getir($pdo, $tNo) === null) {
-        set_flash('success', 'Düzeltme SEBO\'daki faturaya yazıldı.');
+        set_flash('success', 'Fatura düzeltildi.');
         header('Location: ' . im_url(['ref' => (int)$eskiT['taslak']['sebo_ref']]), true, 303);
         exit;
     }
@@ -190,9 +190,9 @@ if ($ref > 0) {
     }
     $sdurum = $taslakCan ? sfy_durumu($pdo, $ref) : null;
     if ($seboYazCan && $etkin && sfh_islem_can('delete') && !($sdurum['bekliyor'] ?? false)) {
-        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form" data-onay="Bu fatura SEBO\'da İPTAL edilecek; satırları ve maliyet dökümü SEBO\'da silinir. Devam edilsin mi?">' . $csrf
+        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form" data-onay="Bu fatura iptal edilecek; satırları ve maliyet dökümü silinir. Devam edilsin mi?">' . $csrf
             . '<input type="hidden" name="islem" value="sebo_iptal"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
-            . '<button type="submit" class="btn btn-sm btn-danger">SEBO\'da iptal et</button></form>';
+            . '<button type="submit" class="btn btn-sm btn-danger">İptal</button></form>';
     }
     $belgeNo = trim((string)($b['belge_no'] ?? ''));
     $yukMetin = implode(' · ', array_map(static fn(int $r): string => $ykBagla($r, $ykEtiketler[$r] ?? ('Araç yüklemesi #' . $r)), $yuk));
@@ -201,7 +201,7 @@ if ($ref > 0) {
         ($yukMetin !== '' ? $yukMetin . ' · ' : '') . h(trim((string)$b['user_act']) !== '' ? trim((string)$b['user_act']) : 'İşlem') . ' ' . h((string)$b['user_name']) . ' ' . h($tarihSaat($b['user_time'])),
         $dugmeler . $donBtn);
     if ($sdurum !== null) echo '<div class="card sebo-uyari" role="status">' . h($sdurum['metin']) . '</div>';
-    if ($duzId !== null) echo '<div class="card sebo-uyari">Bu faturanın bizde bir düzeltme taslağı var; taslak SEBO\'ya yazılana dek kesilmiş fatura aşağıdaki gibidir.</div>';
+    if ($duzId !== null) echo '<div class="card sebo-uyari">Bu faturanın kaydedilmeyi bekleyen bir düzeltmesi var; o tamamlanana dek fatura aşağıdaki gibidir.</div>';
 
     echo im_ekran_belge($cariAd, $gun($b['tarih']),
         im_ekran_alan('Cari', h($cariAd), 'im-genis') . im_ekran_alan('Şehir / Ülke', h(im_cari_sehir_ulke($pdo, $b['cari_ref']))) . im_ekran_alan('Tarih', h($gun($b['tarih']))) . im_ekran_alan('Fatura No (Logo)', h($no($b['fatura_no'])))
@@ -366,16 +366,16 @@ if ($taslakId > 0) {
     $yazNot = match (true) {
         !$duzenlenir => '',
         !$yazabilir => ' · Yalnız burada kayıtlı, SEBO\'ya yazma kapalı.',
-        $yazmaz === null => ' · Kaydedince SEBO\'ya yazılır.',
+        $yazmaz === null => '',
         $ykCok || $yd['yok'] => '',
-        default => ' · Eksiği kalmayınca, kaydettiğinizde SEBO\'ya yazılır.',
+        default => ' · Eksiği kalmayınca, kaydettiğinizde fatura açılır.',
     };
     if ($diger !== '') $dugmeler .= '<details class="im-yazdir-menu"><summary class="btn btn-sm">Diğer ▾</summary><div class="im-yazdir-liste im-diger-liste">' . $diger . '</div></details>';
     $faturaBelge = im_taslak_belge_no($pdo, $b, $yk);
     echo im_ekran_ust(($faturaBelge !== '' ? 'Fatura ' . h($faturaBelge) : 'Fatura') . ' <span class="sebo-rozet sfh-elle">' . ($duzeltme ? 'Düzeltme taslağı' : 'Taslak') . '</span>',
         ($ykCok ? count($ykRefler) . ' araç yüklemesi' : 'Araç yüklemesi ' . $ykBagla((int)$b['yukleme_ref'], $ykBaslik)) . ' · Hazırlandı ' . h($tarihSaat((string)$b['created_at']))
         . ($b['updated_at'] ? ' · Son düzeltme ' . h($tarihSaat((string)$b['updated_at'])) : '')
-        . ($b['durum'] === 'gonderildi' ? ' · Bu taslaktan SEBO\'da fatura açıldı.' : $yazNot),
+        . ($b['durum'] === 'gonderildi' ? ' · Bu taslaktan fatura açıldı.' : $yazNot),
         $dugmeler . $donBtn);
 
     if ($geriDegisti) {

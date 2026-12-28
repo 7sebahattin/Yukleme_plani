@@ -112,7 +112,7 @@ try {
 
         case 'sebo_iptal':
             sfy_iptal($pdo, $faturaRef, $uid);
-            $git('success', 'İptal SEBO\'ya gönderiliyor. Köprü programı açıksa birkaç saniye sürer.', ['ref' => $faturaRef]);
+            $git('success', 'Fatura iptal ediliyor, birkaç saniye sürer.', ['ref' => $faturaRef]);
 
         case 'sil':
             sfh_taslak_sil($pdo, $id, $uid);

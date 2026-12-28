@@ -153,7 +153,7 @@ if ($rec_sebo || $rec_yn) foreach (sebo_yn_rozetler(db(), $_rids) as $_id => $_b
 // ── Ekran satırları (birleşik sıra) ──
 $rec_satirlar = [];
 foreach ($rec_liste as $_x) {
-    if ($_x['k'] === 'S' && isset($sebo_rows[$_x['id']])) $rec_satirlar[] = ypl_satir_sebo($sebo_rows[$_x['id']], $kul_ad);
+    if ($_x['k'] === 'S' && isset($sebo_rows[$_x['id']])) $rec_satirlar[] = ypl_satir_sebo($sebo_rows[$_x['id']], $kul_ad, $can_edit);
     elseif ($_x['k'] === 'R' && isset($rec_by_id[$_x['id']])) $rec_satirlar[] = ypl_satir_yerel($rec_by_id[$_x['id']], $can_edit);
 }
 $REC_KOLONLAR = ypl_kolonlar($rec_sebo, $rec_yn);
@@ -272,7 +272,7 @@ foreach (sebo_yn_hatalar(db(), (int)($auth_user['id'] ?? 0)) as $_m) echo '<div 
             <div class="pf-tb-grup" role="toolbar" aria-label="Yükleme planı araçları">
                 <button type="button" class="pf-tb" data-rec="yazdir" title="Listeyi yazdırır">⎙ Yazdır</button>
                 <?php if (can('reports.export')): ?><?= export_menu('records.php?' . http_build_query(['baslangic' => $f_baslangic, 'export' => 'csv']), 'records.php?' . http_build_query(['baslangic' => $f_baslangic, 'export' => 'xlsx']), 'Excel', 'pf-tb pf-tb-xl') ?><?php endif; ?>
-                <button type="button" class="pf-tb" data-rec="duzelt" title="Seçili yükleme planını düzenler (F4). SEBO'dan gelen araç yüklemeleri SEBO'da düzeltilir.">✎ Düzelt</button>
+                <button type="button" class="pf-tb" data-rec="duzelt" title="Seçili yükleme planını düzenler (F4).">✎ Düzelt</button>
                 <button type="button" class="pf-tb" data-rec="bul" title="Seçili sütunda ara (Boşluk)">⌕ Bul</button>
                 <?php if ($can_create): ?><a href="record_create.php" id="recAddBtn" class="pf-tb pf-tb-ekle rec-btn-yeni" title="Yeni yükleme planı (F2)">＋ F2 - Ekle</a><?php endif; ?>
             </div>

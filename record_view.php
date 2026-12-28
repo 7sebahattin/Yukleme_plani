@@ -26,6 +26,11 @@ if (isset($_GET['sebo'])) {
     if (can('records.edit') && can('records.loading.edit') && sebo_pe_yukleme_esle(db(), (int)$_GET['sebo'])) $_ysg = ysg_veri(db(), (int)$_GET['sebo']) ?? $_ysg;
     $_syk_id = syk_kayit_hazirla(db(), $_ysg);
     if ($_syk_id === null) { ysg_sayfa($_ysg); exit; }
+    // v766: listedeki Düzelt — kayıt hazırlanınca doğrudan form; faturalı / kapalı yüklemede bu sayfa nedeni gösterir
+    if (!empty($_GET['duzelt']) && can('records.edit') && can('records.loading.edit')) {
+        require_once __DIR__ . '/config/yp_baslik_kart.php';
+        if (ypsf_fatura_kilidi($_ysg) === '') { header('Location: record_edit.php?id=' . $_syk_id); exit; }
+    }
     $_GET['id'] = (string)$_syk_id;
 }
 require_once __DIR__ . '/config/cost_calc.php';   // v681: SEBO görünümünden sonra (o yol maliyet çekirdeğine gerek duymaz)

@@ -85,7 +85,7 @@ if ($ysRef > 0) {
 
     echo '<div class="card"><h3>Paletler (' . count($y['satirlar']) . ')</h3>';
     if (!$y['satirlar']) {
-        echo '<p class="muted">' . ($iptal ? 'İptal edilen araç yüklemesinin satırları SEBO\'da silinir; palet fişlerinin kilidi açılır.' : 'Satır yok.') . '</p></div>';
+        echo '<p class="muted">' . ($iptal ? 'İptal edilen araç yüklemesinin satırları silinir; palet fişlerinin kilidi açılır.' : 'Satır yok.') . '</p></div>';
     } else {
         echo '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart ys-satir-tablo"><thead><tr>'
             . '<th class="sayi">Palet No</th><th>Palet Fişi (SEBO)</th><th>Bizdeki palet fişi</th><th>Ürün</th><th>Kasa Cinsi</th><th>Palet Tipi</th>'

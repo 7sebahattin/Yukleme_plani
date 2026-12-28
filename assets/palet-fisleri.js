@@ -256,7 +256,7 @@
             const r = await send('duplicate', { id: row.dataset.id });
             satirEkle(r.row);
             nextBelge = r.next_belge || nextBelge;
-            setStatus(`Fiş kopyalandı (Belge No, fiş SEBO'ya gönderilip eşleşince gelir); gerekirse düzeltip Güncelle'ye basın.`);
+            setStatus(`Fiş kopyalandı (Belge No birkaç saniye içinde gelir); gerekirse düzeltip Güncelle'ye basın.`);
             openDialog('duzelt');
             if (!dialog?.open) seboTaslakGonder(body.querySelector(`tr[data-id="${r.row.id}"]`));
         } catch (error) { uyar(error.message); }
@@ -270,7 +270,7 @@
             satirOznitelik(tr, r.row);
             const td = tr.querySelector('[data-col="islem"]');
             if (td) { td.dataset.value = r.row.islem; td.textContent = r.row.islem; }
-        } catch (error) { uyar(`Kopya SEBO'ya gönderilemedi: ${error.message}`); }
+        } catch (error) { uyar(`Kopya kaydedilemedi: ${error.message}`); }
     }
     // Sil SEBO'daki gibi iki adımdır (v755). 1. Sil (onaylanınca): SEBO'ya bağlı fiş SEBO'da İPTAL edilir ve listede KIRMIZI kalır
     // (sayfa yenilense de; durum sunucudan gelir: data-silme). 2. Sil (kırmızı İptal satırında, onaylanınca): SEBO'dan da silinir, kayıt 30 gün
@@ -294,8 +294,8 @@
         metin.innerHTML = '';
         const b = document.createElement('b'); b.textContent = belgeAdi(belge);
         const ek = mod === 'kalici'
-            ? " SEBO'dan da silinir. Kayıt 30 gün çöp kutusunda durur."
-            : (seboBagli ? " SEBO'da iptal edilir ve listede kırmızı kalır. Kalıcı silmek için kırmızı satırda Sil'e yeniden basın." : ' silinir. Bu işlem geri alınamaz.');
+            ? " kalıcı silinir. Kayıt 30 gün çöp kutusunda durur."
+            : (seboBagli ? " iptal edilir ve listede kırmızı kalır. Kalıcı silmek için kırmızı satırda Sil'e yeniden basın." : ' silinir. Bu işlem geri alınamaz.');
         metin.append(b, ek + (ozet ? ' (' + ozet + ')' : ''));
         silHata(mod === 'kalici' ? wrap.dataset.silEngel : '');   // köprü programı ikinci Sil için eski: neden baştan görünür (son söz yine sunucuda)
         silDialog.showModal();
@@ -308,8 +308,8 @@
         if (silDialog?.open) return;
         const belge = row.querySelector('[data-col="belge_no"]')?.textContent.trim();
         const durum = silmeDurumu(row);
-        if (durum === 'iptal_bekliyor') { uyar(`${belgeAdi(belge)} SEBO'da iptal ediliyor. SEBO onaylayınca kalıcı silmek için Sil'e yeniden basın.`); return; }
-        if (durum === 'sil_bekliyor') { uyar(`${belgeAdi(belge)} SEBO'dan siliniyor; SEBO onaylayınca listeden kalkar.`); return; }
+        if (durum === 'iptal_bekliyor') { uyar(`${belgeAdi(belge)} iptal ediliyor. Kalıcı silmek için birkaç saniye sonra Sil'e yeniden basın.`); return; }
+        if (durum === 'sil_bekliyor') { uyar(`${belgeAdi(belge)} siliniyor; birkaç saniye içinde listeden kalkar.`); return; }
         if (durum === 'iptal') { silPencere(row, 'kalici'); return; }
         if (wrap.dataset.seboIptal && row.querySelector('[data-col="sebo_ref"]')?.dataset.value) { silPencere(row, 'iptal'); return; }   // SEBO'ya yazma kapalıysa eski davranış (yalnız bizde silinir)
         if (!row.classList.contains('pf-row-silinecek')) {
@@ -345,13 +345,13 @@
         try {
             if (mod === 'kalici') {
                 await send('kalici_sil', { rid: row.dataset.recordId });
-                silmeIsaretle(row, 'sil_bekliyor', "İptal · SEBO'dan siliniyor");
-                setStatus(`${belgeAdi(belge)} SEBO'dan siliniyor; SEBO onaylayınca listeden kalkar ve 30 gün çöp kutusunda durur.`);
+                silmeIsaretle(row, 'sil_bekliyor', "İptal · Siliniyor");
+                setStatus(`${belgeAdi(belge)} siliniyor; birkaç saniye içinde listeden kalkar ve 30 gün çöp kutusunda durur.`);
             } else {
                 const sonuc = await send('delete', { id: row.dataset.id, iz: row.dataset.iz || '' });
                 if (sonuc.sebo_iptal) {
-                    silmeIsaretle(row, 'iptal_bekliyor', sonuc.islem || "SEBO'da iptal ediliyor");
-                    setStatus(`${belgeAdi(belge)} SEBO'da iptal ediliyor; satır kırmızı kalır. Kalıcı silmek için SEBO onaylayınca Sil'e yeniden basın.`);
+                    silmeIsaretle(row, 'iptal_bekliyor', sonuc.islem || "İptal ediliyor");
+                    setStatus(`${belgeAdi(belge)} iptal ediliyor; satır kırmızı kalır. Kalıcı silmek için birkaç saniye sonra Sil'e yeniden basın.`);
                 } else {
                     satirKaldir(row);
                     setStatus(`${belgeAdi(belge)} silindi.`);
@@ -377,7 +377,7 @@
     function iptalEngel(row) {
         const d = silmeDurumu(row);
         if (!d) return false;
-        uyar(d === 'iptal_bekliyor' ? "Bu fiş SEBO'da iptal ediliyor; değiştirilemez." : "Bu fiş iptal edilmiş; değiştirilemez, yalnız kalıcı silinebilir.");
+        uyar(d === 'iptal_bekliyor' ? "Bu fiş iptal ediliyor; değiştirilemez." : "Bu fiş iptal edilmiş; değiştirilemez, yalnız kalıcı silinebilir.");
         return true;
     }
     wrap.addEventListener('keydown', event => {
@@ -1045,7 +1045,7 @@
             ['brut_kg', 'aciklama1', 'aciklama2', 'mustahsil'].forEach(n => { alan(n).value = ''; });
             delete alan('mustahsil').dataset.id;   // müstahsil palet başınadır, bir sonrakine taşınmaz
             daraOtomatik();   // palet/kasa/adet korunur → dara aynı kalır
-            mesaj(r.row.belge_no ? `${r.row.belge_no} numaralı belge kaydedildi.` : 'Palet fişi kaydedildi; kesin Belge No, fiş SEBO\'ya gönderilip eşleşince gelir.', true);
+            mesaj(r.row.belge_no ? `${r.row.belge_no} numaralı belge kaydedildi.` : 'Palet fişi kaydedildi; Belge No birkaç saniye içinde gelir.', true);
             alan('brut_kg').focus();
         } catch (error) { mesaj(error.message); }
         finally { kaydediyor = false; hesapla(); }

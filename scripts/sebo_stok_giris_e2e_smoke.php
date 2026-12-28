@@ -164,7 +164,7 @@ $r = $istek('stok_kaydet.php', $formu(['cari_id' => '']));
 ok('carisiz fiş SEBO\'ya gitmez', str_contains((string)($r['j']['uyari'] ?? ''), 'cari') && $is() === 0, mb_substr($r['govde'], 0, 500));
 $r = $istek('stok_kaydet.php', $formu());
 $fid = (int)($r['j']['id'] ?? 0);
-ok('fiş kaydedildi, tek SEBO işi, uyarı yok', $fid > 0 && empty($r['j']['uyari']) && $is() === 1 && str_contains(sebo_sg_durumu($db, $bfis($fid))['metin'] ?? '', 'bekliyor'), mb_substr($r['govde'], 0, 500));
+ok('fiş kaydedildi, tek SEBO işi, uyarı yok', $fid > 0 && empty($r['j']['uyari']) && $is() === 1 && str_contains(sebo_sg_durumu($db, $bfis($fid))['metin'] ?? '', 'kaydediliyor'), mb_substr($r['govde'], 0, 500));
 $n = $say(); $bak1 = $bakiye(); $sb1 = $seboBakiye();
 $tur();
 $ref = (int)$tek('SELECT sebo_ref FROM sebo_stok_giris_bag WHERE fis_id = ?', [$fid]); $b = $sfis($ref); $d = $sdet($ref); $bf = $bfis($fid);
@@ -178,15 +178,15 @@ $r = $istek('sebo_stok_giris_kaydet.php', ['islem' => 'gonder', 'id' => (string)
 ok('düğme ucu izinsiz role kapalı', str_contains((string)$r['hata'], 'forbidden') && $is() === 0, $goster([$r['kod'], $r['hata'], $r['flash']]));
 $r = $istek('sebo_stok_giris_kaydet.php', ['islem' => 'gonder', 'id' => (string)$izinsiz]);
 $tur();
-ok('"SEBO\'ya yaz" düğmesi eski fişi yazar', ($r['flash']['type'] ?? $r['flash'][0]['type'] ?? '') !== 'error' && (int)$tek('SELECT belge_no FROM sebo_stok_giris_bag WHERE fis_id = ?', [$izinsiz]) === 8, $goster([$r['flash'], array_slice($loglar, -2)]));
+ok('"Yeniden dene" düğmesi eski fişi yazar', ($r['flash']['type'] ?? $r['flash'][0]['type'] ?? '') !== 'error' && (int)$tek('SELECT belge_no FROM sebo_stok_giris_bag WHERE fis_id = ?', [$izinsiz]) === 8, $goster([$r['flash'], array_slice($loglar, -2)]));
 $r = $istek('sebo_stok_giris_kaydet.php', ['islem' => 'gonder', 'id' => (string)$izinsiz]);
 ok('ikinci kez yazılamaz', $is() === 0 && str_contains($goster($r['flash']), 'zaten SEBO'), $goster($r['flash']));
 
 echo "\n=== 6. İptal ===\n";
 $r = $istek('stok_kaydet.php', ['islem' => 'fis_iptal', 'id' => (string)$fid, 'neden' => 'yanlış miktar']);
-ok('iptal önce SEBO\'ya gider; bizde henüz geçerli', !empty($r['j']['ok']) && $is() === 1 && $bfis($fid)['durum'] === 'gecerli' && str_contains((string)$r['j']['mesaj'], 'SEBO'), mb_substr($r['govde'], 0, 500));
+ok('iptal önce SEBO\'ya gider; bizde henüz geçerli', !empty($r['j']['ok']) && $is() === 1 && $bfis($fid)['durum'] === 'gecerli' && str_contains((string)$r['j']['mesaj'], 'iptal ediliyor'), mb_substr($r['govde'], 0, 500));
 $r = $istek('stok_kaydet.php', ['islem' => 'fis_iptal', 'id' => (string)$fid, 'neden' => 'yanlış miktar']);
-ok('ikinci iptal isteği beklemede olduğunu söyler', empty($r['j']['ok']) && str_contains((string)($r['j']['hata'] ?? ''), 'bekliyor') && $is() === 1);
+ok('ikinci iptal isteği beklemede olduğunu söyler', empty($r['j']['ok']) && str_contains((string)($r['j']['hata'] ?? ''), 'zaten iptal ediliyor') && $is() === 1);
 $tur();
 ok('SEBO\'da iptal: satırlar ve cari hareketi kalktı', $sfis($ref)['USER_ACT'] === 'İptal' && !$sdet($ref) && !$fb("SELECT REF FROM CARIHAREKET WHERE BELGE_REF = $ref"), $goster([$sfis($ref)['USER_ACT'], array_slice($loglar, -3)]));
 ok('onay gelince bizde de iptal, neden yazılı', $bfis($fid)['durum'] === 'iptal' && $bfis($fid)['iptal_neden'] === 'YANLIŞ MİKTAR' && $bag($ref)['durum'] === 'iptal', $goster([$bfis($fid)['iptal_neden'], $bag($ref)]));

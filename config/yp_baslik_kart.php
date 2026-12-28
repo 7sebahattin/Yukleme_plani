@@ -40,7 +40,7 @@ function ypsf_fatura_kilidi_kutusu(?array $ysg): string
 function ypsf_baslik_engel(PDO $pdo, array $record, ?array $ysg, int $uid): string
 {
     if ($ysg === null) return 'SEBO\'daki yükleme bulunamadı.';
-    if ((int)($ysg['silindi'] ?? 0) === 1 || (int)($ysg['iptal'] ?? 0) === 1) return 'Yükleme SEBO\'da silinmiş ya da iptal edilmiş.';
+    if ((int)($ysg['silindi'] ?? 0) === 1 || (int)($ysg['iptal'] ?? 0) === 1) return 'Yükleme silinmiş ya da iptal edilmiş.';
     if (($kilit = ypsf_fatura_kilidi($ysg)) !== '') return $kilit;
     if (!empty($record['locked_at']) || ($record['durum'] ?? '') === 'yuklendi') return 'Kayıt kilitli.';
     return sebo_duzeltme_engel($pdo, $uid);

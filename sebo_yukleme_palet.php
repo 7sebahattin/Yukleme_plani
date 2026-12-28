@@ -35,7 +35,7 @@ if ($post) {
         if ($kilitli) throw new InvalidArgumentException('Bu kayıt kilitli. Önce kilidini açtırın.');
         if ($islem === 'geri_al') {
             if (!sebo_ypl_geri_al($pdo, $ref)) throw new InvalidArgumentException('Değişiklik şu an SEBO\'ya yazılıyor; geri alınamadı.');
-            set_flash('success', 'Değişiklik geri alındı, SEBO\'ya yazılmayacak.');
+            set_flash('success', 'Değişiklik geri alındı.');
         } elseif ($islem === 'goruldu') {
             sebo_duzeltme_goruldu($pdo, SEBO_YPL_MODUL, $ref, (int)($_POST['id'] ?? 0));
         } elseif ($islem === 'degistir') {
@@ -138,7 +138,7 @@ render_header('Paletleri Değiştir');
 <?php if ($acik): ?>
 <div class="card">
     <h2>Eklenebilecek paletler (<?= count($adaylar) ?>)</h2>
-    <?php if (!$adaylar): ?><p class="empty">Boşta palet fişi yok. Yeni fişi Palet Fişleri'nden ekleyin; SEBO'ya yazılınca burada görünür.</p><?php else: ?>
+    <?php if (!$adaylar): ?><p class="empty">Boşta palet fişi yok. Yeni fişi Palet Fişleri'nden ekleyin; birkaç saniye içinde burada görünür.</p><?php else: ?>
     <p><input type="search" id="yplAra" class="ypl-ara" placeholder="FİŞ NO, PARTİ, ÜRÜN, MÜŞTERİ" aria-label="Palet ara"></p>
     <div class="table-wrap ypl-kaydir"><table class="data-table tablo-kart ypl-tablo" id="yplAday">
         <thead><tr><th>Palet fişi</th><th>Tarih</th><th>Parti</th><th>Müşteri</th><th>Ürün</th><th>Kasa cinsi</th><th class="sayi">Kasa</th><th class="sayi">Brüt KG</th><th class="sayi">Net KG</th></tr></thead>
@@ -159,7 +159,7 @@ render_header('Paletleri Değiştir');
 <?php if ($acik): ?>
 <form method="post" class="card ypl-iptal"><input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>"><input type="hidden" name="ref" value="<?= $ref ?>">
     <h2>Yüklemeyi iptal et</h2>
-    <p class="muted">Yükleme SEBO'da İptal olur, paletlerin hepsi boşa çıkar. Bu işlem geri alınamaz.</p>
+    <p class="muted">Yükleme iptal olur, paletlerin hepsi boşa çıkar. Bu işlem geri alınamaz.</p>
     <div class="sebo-dugmeler"><label class="ypl-sec"><input type="checkbox" name="onay" value="1" required><span>İptal etmek istiyorum</span></label>
     <button class="btn btn-danger" name="islem" value="iptal">Yüklemeyi iptal et</button></div>
 </form>

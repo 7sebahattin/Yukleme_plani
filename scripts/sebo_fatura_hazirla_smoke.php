@@ -321,7 +321,7 @@ $r = $kaydet($tid);
 ok('ayar kapalıyken kaydet yalnız bizde kaydeder (varsayılan kapalı)', ($r['flash']['type'] ?? '') === 'success' && str_contains((string)$r['flash']['msg'], 'kapalı') && (int)$tek('SELECT COUNT(*) FROM sebo_duzeltmeler') === 0, json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
 foreach (['ihracat_fatura_oto' => '1', 'duzeltme_acik' => '1', 'hedef_db' => 'DENEME.FDB'] as $k => $v) $sql('INSERT OR REPLACE INTO sebo_gonderim_ayar (anahtar, deger) VALUES (?, ?)', [$k, $v]);
 $r = $sayfa(['get' => ['taslak' => (string)$tid]]);
-ok('ayrı "SEBO\'ya gönder" düğmesi yok; kaydedince yazılacağı yazılı', !str_contains($r['govde'], 'value="sebo_gonder"') && str_contains($r['govde'], 'Kaydedince SEBO'), (string)$r['hata']);
+ok('ayrı "SEBO\'ya gönder" düğmesi ve "SEBO\'ya yazılır" notu yok', !str_contains($r['govde'], 'value="sebo_gonder"') && !str_contains($r['govde'], 'Kaydedince SEBO') && !str_contains($r['govde'], 'SEBO\'ya yazılır'), (string)$r['hata']);
 ok('eski gönder işlemi uçta da yok', ($uc(['islem' => 'sebo_gonder', 'id' => (string)$tid])['flash']['msg'] ?? '') === 'Bilinmeyen işlem.' && (int)$tek('SELECT COUNT(*) FROM sebo_duzeltmeler') === 0);
 // Fix 4: fiyatı boş, tutarı dolu satır SEBO'ya gönderilemez (sfh_ozet()['eksik_satis'] gevşemez)
 $eskiFiyat0 = $t['satirlar'][0]['fiyat'];

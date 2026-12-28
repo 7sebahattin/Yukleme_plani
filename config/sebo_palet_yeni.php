@@ -90,7 +90,7 @@ function sebo_py_geri_al(PDO $pdo, array $fis, int $uid): void
     } elseif (sebo_gonderim_duzenlenebilir($fis)) {
         return;
     }
-    throw new InvalidArgumentException("Bu fiş şu an SEBO'ya yazılıyor; birkaç saniye sonra yeniden deneyin.");
+    throw new InvalidArgumentException("Bu fiş şu an kaydediliyor; birkaç saniye sonra yeniden deneyin.");
 }
 
 /**
@@ -102,7 +102,7 @@ function sebo_py_geri_al(PDO $pdo, array $fis, int $uid): void
 function sebo_py_gonder(PDO $pdo, int $rid, int $uid, bool $taslak = false): void
 {
     if (!$pdo->inTransaction()) throw new LogicException('sebo_py_gonder transaction içinde çağrılmalı.');
-    if (!function_exists('icerik_can') || !icerik_can('sebo.gonder')) throw new InvalidArgumentException("Yeni palet fişi SEBO'ya da yazılıyor; SEBO'ya gönderme yetkiniz yok.");
+    if (!function_exists('icerik_can') || !icerik_can('sebo.gonder')) throw new InvalidArgumentException("Yeni palet fişi için SEBO'ya yazma yetkiniz yok.");
     $eski = sebo_py_fis($pdo, $rid);
     if ($eski !== null) {
         if (!sebo_py_bekliyor($eski)) throw new LogicException('Fiş SEBO\'ya zaten yazılmış.');
@@ -160,7 +160,7 @@ function sebo_py_gonder(PDO $pdo, int $rid, int $uid, bool $taslak = false): voi
 /** Kayıt yeni fiş olarak SEBO'ya yazılmayı bekliyorsa başka ekrandan değiştirilemez: kuyruktaki yük eski kalır, değişiklik kaybolurdu. */
 function sebo_py_engel(PDO $pdo, int $rid): ?string
 {
-    return sebo_py_bekliyor(sebo_py_fis($pdo, $rid)) ? "Bu palet fişi SEBO'ya yazılmayı bekliyor; Palet Fişleri ekranından düzeltin." : null;
+    return sebo_py_bekliyor(sebo_py_fis($pdo, $rid)) ? "Bu palet fişi henüz kaydediliyor; Palet Fişleri ekranından düzeltin." : null;
 }
 
 /** SEBO'ya yazılmayı bekleyen yeni fişlerin kayıtları (araç yüklemesine seçilemez). @return list<int> */
@@ -246,7 +246,7 @@ function sebo_py_durumlar(PDO $pdo, array $ridler): array
                     $r['durum'] === SeboKayitDurumu::YEREL_TASLAK => "SEBO'ya gönderilmedi",
                     $r['durum'] === SeboKayitDurumu::INCELEME_GEREKLI => "SEBO'da kontrol edilmeli",
                     $r['durum'] === SeboKayitDurumu::GONDERIM_HATASI && $r['is_durum'] !== SeboIsDurumu::TEKRAR_DENE => "SEBO'ya yazılamadı",
-                    default => "SEBO'ya yazılıyor",
+                    default => "Kaydediliyor",
                 }, 'taslak' => $r['durum'] === SeboKayitDurumu::YEREL_TASLAK, 'acan' => (int)$r['created_by'],
                 'belge_no' => $r['durum'] === SeboKayitDurumu::ESITLENDI && $r['sebo_belge_no'] !== null ? (int)$r['sebo_belge_no'] : null, 'mesaj' => (string)$r['son_mesaj'],
             ];

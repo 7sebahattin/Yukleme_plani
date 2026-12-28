@@ -367,9 +367,9 @@ function pf_belge_etiket(PDO $pdo): string {
 function pf_islem_adi(array $y): string {
     $silme = (string)($y['silme'] ?? '');   // v755
     if ($silme === 'iptal') return 'İptal';
-    if ($silme === 'sil_bekliyor') return "İptal · SEBO'dan siliniyor";
-    if ($silme === 'iptal_bekliyor') return trim(pf_islem_kisa($y) . " · SEBO'da iptal ediliyor", ' ·');
-    return pf_islem_kisa($y) . (!empty($y['sebo_ek']) ? ' · ' . $y['sebo_ek'] : (!empty($y['sebo_bekliyor']) ? " · SEBO'ya yazılıyor" : ''));
+    if ($silme === 'sil_bekliyor') return "İptal · Siliniyor";
+    if ($silme === 'iptal_bekliyor') return trim(pf_islem_kisa($y) . " · İptal ediliyor", ' ·');
+    return pf_islem_kisa($y) . (!empty($y['sebo_ek']) ? ' · ' . $y['sebo_ek'] : (!empty($y['sebo_bekliyor']) ? " · Kaydediliyor" : ''));
 }
 function pf_islem_kisa(array $y): string {
     $kod = (string)($y['islem_kod'] ?? '');
@@ -573,7 +573,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pf_action'])) {
             if ((!empty($_iptal[0]['locked_at']) || ($_iptal[0]['durum'] ?? '') === 'yuklendi') && !can('records.unlock')) throw new RuntimeException('Kilitli kayıtlar silinemez. Silmek için records.unlock yetkisi gereklidir.');
             $_seboUid = (int)($auth_user['id'] ?? 0);
             $_sebo = sebo_pdz_sil_hedef($pdo, $_rid, $_seboUid);
-            if ($_sebo === null) throw new RuntimeException('Bu fiş SEBO\'da iptal edilmiş görünmüyor. Sayfayı yenileyin.');
+            if ($_sebo === null) throw new RuntimeException('Bu fişin iptali henüz tamamlanmadı. Sayfayı yenileyin.');
             pf_sebo_kilitle($pdo);
             $pdo->beginTransaction();
             try {
@@ -1056,7 +1056,7 @@ $pf_satirlar_canli = pf_canli_yanit($pf_satirlar, $pf_satirlar_alt);
 // v722: sayfa kullanıcının KAYITLI sütun düzeniyle gelir (sıra, genişlik, gizli); önce varsayılan görünüp sonra kaymaz.
 // Canlı yanıt ve izi yukarıda varsayılan sırayla üretildi, değişmez (istemci hücreleri data-col ile eşler).
 ob_start(); ?><tr>
-                <th data-col="belge_no" title="SEBO belge numarası. SEBO'ya henüz yazılmamış ya da eşleşmemiş fişte “bekliyor”.">Belge No</th><th data-col="sebo_ref">Ref</th><th data-col="tarih">Tarih</th><th data-col="parti_no">Parti No</th><th data-col="palet_adi">Palet Tipi</th><th data-col="plt_dara">Palet Darası</th><th data-col="firma">Firma</th><th data-col="urun">Ürün</th>
+                <th data-col="belge_no" title="Belge numarası. Henüz numara almamış fişte “bekliyor”.">Belge No</th><th data-col="sebo_ref">Ref</th><th data-col="tarih">Tarih</th><th data-col="parti_no">Parti No</th><th data-col="palet_adi">Palet Tipi</th><th data-col="plt_dara">Palet Darası</th><th data-col="firma">Firma</th><th data-col="urun">Ürün</th>
                 <th data-col="kasa_adi">Kasa Cinsi</th><th data-col="amb_dara">Kasa Darası</th><th data-col="kasa_adeti">Kasa Adeti</th><th data-col="brut_kg">Brüt KG</th><th data-col="dara_kg">Dara KG</th><th data-col="net_kg">Net KG</th>
                 <?php if ($has_mustahsil): ?><th data-col="mustahsil_ad">Müstahsil</th><?php endif; ?>
                 <th data-col="aciklama1">Açıklama-1</th><th data-col="aciklama2">Açıklama-2</th>

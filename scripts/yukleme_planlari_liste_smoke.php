@@ -67,6 +67,8 @@ ok('records.php: satırlar data-record-id + data-href + data-tur taşıyor',
 ok('assets/records-liste.js: ▸ tıklaması detayı ister ve önbelleğe alır, çift tık / Enter açar, F4 düzeltir',
     str_contains($recJs, "records.php?detay=") && str_contains($recJs, 'detayOnbellek') && str_contains($recJs, 'function detayAcKapa(')
     && str_contains($recJs, "body.addEventListener('dblclick'") && str_contains($recJs, "event.key === 'F4'"));
+ok('v766: SEBO araç yüklemesi satırı da Düzelt adresi taşır (yetki varsa); "SEBO\'da düzeltilir" yazısı yok',
+    str_contains($recPhp, 'ypl_satir_sebo($sebo_rows[$_x[\'id\']], $kul_ad, $can_edit)') && !str_contains($recJs, 'düzeltilir, değişiklik') && !str_contains($recPhp, "SEBO'da düzeltilir"));
 ok('assets/records-liste.js: ▸ sütunu taşınmaz/gizlenmez (SABIT, moveColumn sınır 1)',
     str_contains($recJs, "const SABIT = '_detay'") && str_contains($recJs, 'from < 1 || to < 1'));
 

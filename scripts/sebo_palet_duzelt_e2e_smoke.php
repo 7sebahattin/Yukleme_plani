@@ -32,7 +32,7 @@ $gunce = (int)$fb("SELECT COUNT(*) AS N FROM GUNCE")[0]['N'];
 $j = pdz_post($form(1010, ['parti_no' => 'YENİ-ŞĞ', 'kasa_adeti' => 70, 'brut_kg' => 1000, 'dara_kg' => 99, 'aciklama2' => 'NOT']), ['admin' => false, 'perms' => [...$rol, 'ui.sebo.palet_duzelt']]);
 ok('izinli rol kaydeder: tek iş, bağ «gönderimde», dara SEBO kuralıyla (70 × 1,8 + 25 = 151)', ($j['ok'] ?? false) && $isSay() === 1 && $bag(101) === 'gonderimde' && (float)$j['row']['dara_kg'] === 151.0 && (float)$j['row']['net_kg'] === 849.0,
     json_encode($j, JSON_UNESCAPED_UNICODE));
-ok('listede «SEBO\'ya yazılıyor»', str_contains($j['row']['islem'], "SEBO'ya yazılıyor"));
+ok('listede «Kaydediliyor»', str_contains($j['row']['islem'], "Kaydediliyor"));
 sebo_pe_isle($db, [101], 1, true);
 ok('beklerken eşleştirici eski SEBO değerini geri yazmaz', $pal(1010)['parti_no'] === 'YENİ-ŞĞ');
 $sql("UPDATE sebo_kopru SET ajan_surum = '1.16.0' WHERE id = 1");

@@ -136,7 +136,7 @@ ok('virman geri okununca ikinci kayıt açılmaz', $say() === $n && $bag('dekont
 echo "\n=== 4. İptal ===\n";
 foreach ([['dovizli', $x, $ref, 'DOVIZLIFISHAREKET'], ['dekont', $vid, $vr, 'CARIDEKONT']] as [$m, $id, $sref, $tablo]) {
     $r = $istek('cari_kaydet.php', ['islem' => 'hareket_iptal', 'id' => (string)$id, 'neden' => 'yanlış girildi']);
-    ok("$m: iptal önce SEBO'ya gider", !empty($r['j']['ok']) && str_contains((string)($r['j']['mesaj'] ?? ''), 'SEBO') && $har($id)['durum'] === 'gecerli', mb_substr($r['govde'], 0, 500));
+    ok("$m: iptal önce SEBO'ya gider", !empty($r['j']['ok']) && str_contains((string)($r['j']['mesaj'] ?? ''), 'iptal ediliyor') && $har($id)['durum'] === 'gecerli', mb_substr($r['govde'], 0, 500));
     $tur(); $tur();
     ok("$m: SEBO'da ve bizde iptal", trim((string)$fb("SELECT USER_ACT FROM $tablo WHERE REF = $sref")[0]['USER_ACT']) === 'İptal' && $har($id)['durum'] === 'iptal', $goster([$bag($m, $sref), $ek()]));
 }

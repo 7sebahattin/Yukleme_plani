@@ -181,7 +181,7 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
     $y = sebo_fatura_detay($pdo, $faturaRef);
     if ($y === null) throw new InvalidArgumentException('Bu fatura aynada yok.');
     $b = $y['baslik'];
-    if ((int)$b['silindi'] === 1 || (int)$b['iptal'] === 1) throw new InvalidArgumentException('Bu fatura SEBO\'da silinmiş ya da iptal edilmiş; düzenlenemez.');
+    if ((int)$b['silindi'] === 1 || (int)$b['iptal'] === 1) throw new InvalidArgumentException('Bu fatura silinmiş ya da iptal edilmiş; düzenlenemez.');
     $satirlar = array_values(array_filter($y['satirlar'], static fn(array $s): bool => (int)($s['stok_ref'] ?? 0) > 0));
     if (!$satirlar) throw new InvalidArgumentException('Bu faturanın ürünlü satırı yok; düzenlenecek bir şey yok.');
     if (count($satirlar) > SFH_SINIR['satir_azami'] || count($y['maliyet']) > SFH_SINIR['maliyet_azami']) throw new InvalidArgumentException('Faturada çok fazla satır var.');

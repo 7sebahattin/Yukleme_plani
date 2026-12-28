@@ -261,8 +261,8 @@ if ($sekme === 'ayar' && $ayarCan) {
         }
         echo '<p class="sebo-dugmeler">';
         if ($gonderCan && sebo_gonderim_duzenlenebilir($f)) {
-            echo (!$acik || $hz['hatalar']) ? '<button class="btn" type="button" disabled title="' . h(!$acik ? 'Gönderim kapalı' : 'Önce eksikleri giderin') . '">SEBO\'ya gönder</button>'
-                : $islemForm('gonder', $id, 'SEBO\'ya gönder', 'btn btn-primary', $gonderOnay);
+            echo (!$acik || $hz['hatalar']) ? '<button class="btn" type="button" disabled title="' . h(!$acik ? 'Gönderim kapalı' : 'Önce eksikleri giderin') . '">Gönder</button>'
+                : $islemForm('gonder', $id, 'Gönder', 'btn btn-primary', $gonderOnay);
         }
         if ($gonderCan && in_array((string)$f['durum'], [SeboKayitDurumu::GONDERIM_BEKLIYOR, SeboKayitDurumu::GONDERIM_HATASI], true) && $is && in_array((string)$is['durum'], [SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE], true)) {
             echo $islemForm('geri_al', $id, 'Kuyruktan geri al', 'btn', 'Gönderim iptal edilsin ve fiş taslağa dönsün mü?');
@@ -283,7 +283,7 @@ if ($sekme === 'ayar' && $ayarCan) {
     echo '<form method="get" class="card sebo-suzgec"><input type="hidden" name="sekme" value="liste"><label>Durum <select name="durum" onchange="this.form.submit()"><option value="">Tümü</option>';
     foreach (array_keys(SeboKayitDurumu::GECISLER) as $d) echo '<option value="' . h($d) . '"' . ($d === $durum ? ' selected' : '') . '>' . h(sebo_gonderim_durum_etiket($d)) . '</option>';
     echo '</select></label><span class="muted">' . count($liste) . ' fiş</span>'
-        . (sebo_gonderim_islem_can('create') ? '<a class="btn btn-primary" href="' . h($url(['sekme' => 'form'])) . '">+ Yeni taslak</a>' : '') . '</form>';
+        . (sebo_gonderim_islem_can('create') && !(function_exists('sebo_py_acik') && sebo_py_acik($pdo)) ? '<a class="btn btn-primary" href="' . h($url(['sekme' => 'form'])) . '">+ Yeni taslak</a>' : '') . '</form>';
     echo '<div class="card">';
     if (!$liste) {
         echo '<p class="muted">Henüz taslak yok.</p>';
