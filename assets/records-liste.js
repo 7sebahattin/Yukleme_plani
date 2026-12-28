@@ -291,14 +291,13 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     const TERCIH_ANAHTAR = VERI.anahtar || 'records.tablo.v3';
     const YEREL_ANAHTAR = 'asya.records.tablo.v3';
     const tercihSunucu = !!VERI.tercihSunucu;
-    const VARSAYILAN_GEN = { _detay: 34, belge_no: 80, sebo_ref: 70, tarih: 90, parti_no: 120, firma: 200, nakliyeci: 160, plaka: 95, dorse: 95, sofor: 130, sofor_tel: 115, urun: 160,
-        palet: 60, adet: 70, brut: 85, dara: 75, net: 85, depo: 120, ftr_ref: 70, bek_ref: 70, doviz: 100, aciklama: 150, aciklama2: 150, notlar: 180, islem: 90, islem_zaman: 130, kullanici: 120, sube: 120, sebo: 160 };
+    const VARSAYILAN_GEN = VERI.varsayilanGen || {};   // v764: records.php ile aynı kaynak (sayfa bu genişliklerle hazır gelir)
     let tercih = { genislik: {}, sira: [], gizli: [] };
     (function tercihYukle() {
         let ham = tercihSunucu ? VERI.tercih : null;
         if (!tercihSunucu) { try { ham = JSON.parse(localStorage.getItem(YEREL_ANAHTAR) || 'null'); } catch (_) { ham = null; } }
         if (ham && typeof ham === 'object') tercih = { genislik: ham.genislik || {}, sira: Array.isArray(ham.sira) ? ham.sira : [], gizli: Array.isArray(ham.gizli) ? ham.gizli : [] };
-        tercih.genislik[SABIT] = VARSAYILAN_GEN[SABIT];
+        tercih.genislik[SABIT] = VARSAYILAN_GEN[SABIT] || 34;
     })();
     let tercihZamani = 0;
     function tercihKaydet() {
@@ -347,7 +346,7 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     function varsayilanGenislikler() {
         const cols = Array.from(headers.children).map(th => th.dataset.col).filter(c => !gizli.has(c) && c !== SABIT);
         const toplam = cols.reduce((s, c) => s + (VARSAYILAN_GEN[c] || 120), 0);
-        const oran = Math.max(1, (wrap.clientWidth - VARSAYILAN_GEN[SABIT] - 24) / toplam);
+        const oran = Math.max(1, (wrap.clientWidth - tercih.genislik[SABIT] - 24) / toplam);
         cols.forEach(c => { if (!tercih.genislik[c]) tercih.genislik[c] = Math.round((VARSAYILAN_GEN[c] || 120) * oran); });
     }
     const olcum = document.createElement('canvas').getContext('2d');
@@ -382,7 +381,7 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     });
     const sutunDialog = document.getElementById('recSutunDialog');
     const sutunListe = document.getElementById('recSutunListe');
-    const gizliStil = document.head.appendChild(document.createElement('style'));
+    const gizliStil = document.getElementById('recGizliStil') || document.head.appendChild(document.createElement('style'));   // v764: gizli sütunlar sayfayla gizli gelir
     function gizliUygula() {
         gizliStil.textContent = Array.from(gizli).map(c => `#recTable [data-col="${c}"]{display:none}`).join('');
         genislikUygula();

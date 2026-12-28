@@ -13,7 +13,7 @@ require_once __DIR__ . '/role_permission_matrix.php';
 // gözle doğrulamak). sw.js'teki CACHE_NAME sayısıyla EŞLENİR — anlamlı bir
 // değişiklik yapıp SW cache'i artırdığınızda BU DEĞERİ DE aynı sayıya çekin.
 if (!defined('APP_SURUM')) {
-    define('APP_SURUM', 'v763');
+    define('APP_SURUM', 'v764');
 }
 
 require_once __DIR__ . '/db_tx_helpers.php';
@@ -5126,13 +5126,14 @@ function pf_canli_yanit(string $html, string $alt): string
  * Palet Fişleri / Yükleme Planları: sayfa kutusunun yüksekliğini ilk çizimden
  * önce ayarlar. <section class="pf-page"> açılış etiketinin hemen ardına basılır;
  * tablo HTML'i daha okunmadan çalıştığı için ilk görüntü son yükseklikle gelir,
- * altta boşluk açılıp sonra kartlar aşağı kaymaz. Hesap, JS'teki fitPage ile
+ * altta boşluk açılıp sonra kartlar aşağı kaymaz (v764: sayfa kenar boşluğu da
+ * burada, ilk çizimden önce kesinleşir: main.pf-kap). Hesap, JS'teki fitPage ile
  * aynıdır (fitPage sonra pencere boyutu değişince yeniden ölçer).
  */
 function pf_sayfa_ilk_boy(string $id): string
 {
     $id = preg_replace('/[^A-Za-z0-9_-]/', '', $id);
-    return "<script>(function(p){if(!p)return;try{var t=p.getBoundingClientRect().top+window.scrollY;"
+    return "<script>(function(p){if(!p)return;try{if(p.parentNode.tagName==='MAIN')p.parentNode.classList.add('pf-kap');var t=p.getBoundingClientRect().top+window.scrollY;"
         . "if(window.innerWidth<768){var q=document.createElement('div');"
         . "q.style.cssText='position:fixed;left:-9999px;bottom:0;height:0;padding-bottom:calc(var(--bn-h, 0px) + env(safe-area-inset-bottom, 0px))';"
         . "document.body.appendChild(q);var a=parseFloat(getComputedStyle(q).paddingBottom)||0;q.remove();"
