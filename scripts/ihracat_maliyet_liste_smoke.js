@@ -37,6 +37,7 @@ let satirlar = [
   { id: 'f103', ref: 103, tarih: '23.12.2026', belge: '503', cari: 'GAMMA GIDA',  net: 500,  tl: 0,     mal: 8000,  malYok: false, kurYok: true  },
 ];
 let kayitliTercih = { genislik: {}, sira: KOL.map(c => c.k), gizli: [] };
+let sayfali = false;
 let tercihPost = 0, canliIstek = 0;
 
 function ozetHesapla() {
@@ -77,7 +78,7 @@ function sayfaHtml() {
     sekme: 'faturalar', maliyetCan: true, taslakCan: true, yuklemelerUrl: '/ihracat_maliyet.php?sekme=yuklemeler',
     tercihUrl: '/ihracat_maliyet_tercih.php', tercihSunucu: true, tercih: kayitliTercih,
     anahtar: 'ihracat_maliyet.tablo', lsAnahtar: 'asya.ihracat-maliyet.tablo.test',
-    kolonlar: KOL, bulVarsayilan: 'cari', ozet: oz,
+    kolonlar: KOL, bulVarsayilan: 'cari', ozet: oz, suz: {}, sayfali,
   };
   return `<!doctype html><meta charset="utf-8">
 <link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">
@@ -90,10 +91,10 @@ function sayfaHtml() {
     <div class="pf-kart"><div><span>Maliyet (TL)</span><strong data-sum="maliyet">${oz.kz_maliyet}</strong></div></div>
     <div class="pf-kart"><div><span>K/Z (TL)</span><strong data-sum="kz">${oz.kz}</strong></div></div>
   </div>
-  <div class="pf-foot"><span>T.Kayıt: <strong id="imCount">${satirlar.length}</strong><span id="imAlt">${altHtml()}</span></span><span id="imBulSay" hidden></span><span class="pf-filtreler" id="imFiltreler" hidden></span><span id="imKzNot"></span><span id="imStatus"></span></div>
+  <div class="pf-foot"><span>T.Kayıt: <strong id="imCount">${satirlar.length}</strong><span id="imAlt">${altHtml()}</span></span><span class="pf-filtreler" id="imFiltreler" hidden></span><span id="imKzNot"></span><span id="imStatus"></span></div>
   <div class="pf-table-wrap" id="imWrap" tabindex="0"><table class="pf-table im-pf-table" id="imTable"><thead><tr id="imHead">${KOL.map(c => `<th data-col="${c.k}">${c.ad}</th>`).join('')}</tr></thead><tbody id="imBody">${govdeHtml()}</tbody></table><div id="imEmpty" hidden></div></div>
 </section>
-<dialog class="pf-dialog pf-bul-dialog" id="imBulDialog"><form id="imBulForm" method="dialog"><select id="imBulKolon">${KOL.map(c => `<option value="${c.k}"${c.k === 'cari' ? ' selected' : ''}>${c.ad}</option>`).join('')}</select><select id="imBulMod"><option value="icinde">İçinde</option><option value="akilli" selected>Akıllı</option></select><input id="imBulMetin" type="text"><button type="submit" id="imBulTamam">OK</button><button type="button" id="imBulIptal">X</button></form></dialog>
+<dialog class="pf-dialog pf-bul-dialog" id="imBulDialog"><form id="imBulForm" method="dialog"><h2 id="imBulBaslik"></h2><select id="imBulMod"><option value="icinde">İçinde</option><option value="akilli" selected>Akıllı</option></select><input id="imBulMetin" type="text"><button type="submit" id="imBulTamam">OK</button><button type="button" id="imBulIptal">X</button></form></dialog>
 <dialog class="pf-dialog pf-sutun-dialog" id="imSutunDialog"><div id="imSutunListe"></div><button type="button" id="imSutunHepsi">Hepsi</button><button type="button" id="imSutunTamam">Tamam</button><button type="button" id="imSutunKapat">X</button></dialog>
 <script>window.IM_LISTE=${JSON.stringify(konf)};</script>
 <script src="/assets/canli-liste.js"></script><script src="/assets/ihracat-maliyet-liste.js"></script>`;
@@ -140,44 +141,59 @@ function sayfaHtml() {
   p.on('pageerror', e => hatalar.push(String(e)));
 
   try {
-    // 1. Satır içi düğme tıklaması satırı açmaz, tek tık açar (K6)
+    // 1. Tek tık yalnız seçer (belge no bağlantısı da), çift tık açar; satır içi düğme açmaz
     await p.goto(base);
+    const secim = () => p.evaluate(() => [document.querySelector('.pf-row-selected')?.dataset.recordId, document.querySelector('.pf-cell-selected')?.dataset.col].join('|'));
+    ok('sayfa ilk satır seçili açılır', (await secim()).startsWith('f101|'), await secim());
     await p.click('tr[data-record-id="f101"] .ic-btn');
-    await p.waitForTimeout(100);
-    ok('satır içi düğmeye tıklamak satırı açmaz', p.url() === base, p.url());
-    await Promise.all([p.waitForURL(/\?ref=101/), p.click('tr[data-record-id="f101"] td[data-col="tarih"]')]);
-    ok('tek tık satırı açar (?ref=101)', p.url().includes('?ref=101'), p.url());
+    await p.click('tr[data-record-id="f103"] td[data-col="tarih"]');
+    await p.click('tr[data-record-id="f102"] a.row-link-a');
+    await p.waitForTimeout(150);
+    ok('tek tık (belge no dahil) hücreyi seçer, kaydı açmaz', p.url() === base && await secim() === 'f102|belge_no', p.url() + ' ' + await secim());
+    await Promise.all([p.waitForURL(/\?ref=101/), p.dblclick('tr[data-record-id="f101"] td[data-col="tarih"]')]);
+    ok('çift tık satırı açar (?ref=101)', p.url().includes('?ref=101'), p.url());
 
     // 2. Ok tuşları hücre seçer + Enter seçili satırı açar
     await p.goto(base);
-    await p.keyboard.press('ArrowDown');
+    await p.click('tr[data-record-id="f101"] td[data-col="tarih"]');
     await p.keyboard.press('ArrowDown');
     await p.keyboard.press('ArrowRight');
-    const secili = await p.evaluate(() => ({
-      row: document.querySelector('.pf-row-selected')?.dataset.recordId,
-      col: document.querySelector('.pf-cell-selected')?.dataset.col,
-    }));
-    ok('ok tuşları seçili satır ve hücreyi taşır', secili.row === 'f102' && secili.col === 'belge_no', JSON.stringify(secili));
+    ok('ok tuşları seçili satır ve hücreyi taşır', await secim() === 'f102|belge_no', await secim());
     await Promise.all([p.waitForURL(/\?ref=102/), p.keyboard.press('Enter')]);
     ok('Enter seçili satırı açar (?ref=102)', p.url().includes('?ref=102'), p.url());
 
-    // 3. Bul (Boşluk): varsayılan sütun Cari, filtre + Bul: N satır + 3 grup kart hesabı + kaldırma
+    // 3. Boşluk: Bul seçili hücrenin sütununda; filtre, kart hesabı, etiket ve kaldırma
     await p.goto(base);
+    await p.click('tr[data-record-id="f102"] td[data-col="cari"]', { position: { x: 5, y: 5 } });
     await p.keyboard.press('Space');
-    const bulAcik = await p.evaluate(() => ({ open: document.getElementById('imBulDialog').open, col: document.getElementById('imBulKolon').value }));
-    ok('Boşluk tuşu Bul penceresini Cari seçili açar', bulAcik.open && bulAcik.col === 'cari', JSON.stringify(bulAcik));
-    await p.fill('#imBulMetin', 'ALPHA');
-    await p.click('#imBulTamam');
+    const bulAcik = await p.evaluate(() => ({ open: document.getElementById('imBulDialog').open, ad: document.getElementById('imBulBaslik').textContent }));
+    ok('Boşluk seçili sütunda (Cari) Bul penceresini açar', bulAcik.open && bulAcik.ad === 'Cari', JSON.stringify(bulAcik));
+    await p.fill('#imBulMetin', 'meyve alp');
+    await p.keyboard.press('Enter');
     const bulDurum = await p.evaluate(() => ({
       gor: Array.from(document.querySelectorAll('#imBody tr')).filter(t => !t.hidden).length,
-      bulSay: document.getElementById('imBulSay').textContent,
+      say: document.getElementById('imCount').textContent,
+      cip: document.getElementById('imFiltreler').textContent.trim(),
       mal: document.querySelector('[data-sum="maliyet"]').textContent,
       kz: document.querySelector('[data-sum="kz"]').textContent,
     }));
-    ok('Bul görünen satırları süzer, "Bul: 1 satır" ve kartları günceller',
-      bulDurum.gor === 1 && bulDurum.bulSay === 'Bul: 1 satır' && bulDurum.mal === '25.000,00' && bulDurum.kz === '15.000,00', JSON.stringify(bulDurum));
+    ok('Bul (akıllı arama) satırları süzer; kayıt sayısı, etiket ve kartlar uyar',
+      bulDurum.gor === 1 && bulDurum.say === '1' && bulDurum.cip.startsWith('Cari: Akıllı arama “meyve alp”') && bulDurum.mal === '25.000,00' && bulDurum.kz === '15.000,00', JSON.stringify(bulDurum));
+    ok('gizlenen satırdaki seçim görünen satıra geçer', await secim() === 'f101|cari', await secim());
     await p.click('#imFiltreler .pf-filtre-chip button');
     ok('Bul etiketi kaldırılınca tüm satırlar geri gelir', await p.evaluate(() => Array.from(document.querySelectorAll('#imBody tr')).filter(t => !t.hidden).length === 3));
+
+    // 3b. Liste çok sayfaysa aramayı sunucu yapar: adres ?k[sütun]=mod:metin
+    sayfali = true;
+    await p.goto(base + '?bas=2026-12-01');
+    await p.click('tr[data-record-id="f102"] td[data-col="tarih"]');
+    await p.keyboard.press('Space');
+    await p.fill('#imBulMetin', '24.12');
+    await Promise.all([p.waitForURL(/k%5Btarih%5D|k\[tarih\]/), p.click('#imBulTamam')]);
+    const adres = new URL(p.url()).searchParams;
+    ok('çok sayfalı listede arama sunucuya gider, tarih aralığı korunur', adres.get('k[tarih]') === 'akilli:24.12' && adres.get('bas') === '2026-12-01', p.url());
+    ok('yenilenen sayfada seçim aynı sütunda', (await secim()).endsWith('|tarih'), await secim());
+    sayfali = false;
 
     // 4. Sütun gizleme (çift tık → gizle → yenileyince gizli kalır)
     await p.dblclick('#imHead th[data-col="tarih"]');

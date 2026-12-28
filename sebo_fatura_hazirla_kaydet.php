@@ -6,7 +6,7 @@
 //   olustur (create)                          — yüklemeden taslak hazırla; varsa yarım kalanı açar
 //   duzelt (create + fatura + maliyet görme)           — SEBO'daki faturadan düzeltme taslağı aç (fatura_ref); varsa olanı açar
 //   kaydet · yenile · fiyat_oner (edit)       — fire/fiyat/tutar; yüklemeden yeniden hesapla; maliyet fiyatlarını yeniden öner
-//   kaydet, yazma açıksa faturayı SEBO'ya da yazar (sfy_kaydedince; v761: ayrı "gönder" işlemi yok). Yazılamazsa kayıt yine bizde durur.
+//   kaydet, yazma açıksa faturayı SEBO'ya da yazar (sfy_kaydedince; v762: ayrı "gönder" işlemi yok). Yazılamazsa kayıt yine bizde durur.
 //   sil (delete) · sebo_iptal (delete)        — SEBO'daki faturayı iptal
 // Kapı: sfh_islem_can() = muhasebe.sebo_fatura_hazirla.{create,edit,delete} (VARSAYILAN KAPALI; yönetici her zaman).
 // Dönüş: ihracat_maliyet.php (?taslak=N · ?sekme=yuklemeler · ?sekme=taslaklar · ?ref=N).

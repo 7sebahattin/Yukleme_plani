@@ -1,7 +1,7 @@
 <?php
 // =========================================================
 // config/sebo_fatura_yaz.php — İhracat ve Maliyet'ten SEBO'ya fatura YAZMA (yeni fatura + iptal).
-//   Ayrı bir gönder düğmesi yoktur: taslak KAYDEDİLİNCE fatura kendiliğinden SEBO'ya yazılır (sfy_kaydedince; v761). Yazılamıyorsa kayıt bizde durur, nedeni taslakta görünür (sfy_engel).
+//   Ayrı bir gönder düğmesi yoktur: taslak KAYDEDİLİNCE fatura kendiliğinden SEBO'ya yazılır (sfy_kaydedince; v762). Yazılamıyorsa kayıt bizde durur, nedeni taslakta görünür (sfy_engel).
 //   Yalnız kuyruğa koyar (sebo_duzeltmeler, modül 'ihracat_fatura'); SEBO'ya köprü ajanı yazar. Düzeltme taslağı (sebo_ref > 0) aynı faturanın üzerine yazılır.
 //   Kapı: ayar 'ihracat_fatura_oto' + düzeltme anahtarı + hedef_db (VARSAYILAN KAPALI) ve içerik ui.sebo.fatura_yaz.
 //   Taslak durumu: taslak → gidiyor → gonderildi (sebo_ref = SEBO faturası). Hata: yeniden 'taslak', neden açıklamada değil kuyrukta.

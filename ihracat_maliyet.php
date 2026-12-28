@@ -360,7 +360,7 @@ if ($taslakId > 0) {
     }
     if ($deleteCan && ($b['durum'] === 'taslak' || ($b['durum'] === 'gonderildi' && $yd['fatura_ref'] === null))) $diger .= $islemForm('sil', 'Taslağı sil', 'Taslak kalıcı olarak silinecek. Emin misiniz?', 'btn btn-sm btn-danger');
     $sdurum = sfy_durumu($pdo, $duzeltme ? (int)$b['sebo_ref'] : -$taslakId);
-    // Kaydet SEBO'ya da yazar (ayrı gönder düğmesi yok, v761); yazılamıyorsa nedeni burada görünür
+    // Kaydet SEBO'ya da yazar (ayrı gönder düğmesi yok, v762); yazılamıyorsa nedeni burada görünür
     $yazabilir = $duzenlenir && sfy_kaydet_can($pdo, $b);
     $yazmaz = $yazabilir && !$yd['yok'] && $b['updated_at'] ? sfy_engel($pdo, $t, (int)($auth_user['id'] ?? 0)) : null;
     if ($diger !== '') $dugmeler .= '<details class="im-yazdir-menu"><summary class="btn btn-sm">Diğer ▾</summary><div class="im-yazdir-liste im-diger-liste">' . $diger . '</div></details>';
