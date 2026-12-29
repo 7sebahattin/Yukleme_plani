@@ -86,9 +86,17 @@ dialog.pt.pt.pt, .pt.pt.pt dialog { border: 1px solid var(--pt-cizgi); border-ra
 .pt.pt.pt.pm-dialog { border: 1px solid var(--pt-cizgi); border-radius: 8px; background: var(--pt-win); color: var(--pt-text); }
 .pm-dialog.pt .pm-header { gap: 10px; padding: 9px 14px; border-bottom: 0; background: var(--pt-baslik); color: var(--pt-baslik-yazi); }
 .pm-dialog.pt .pm-title { min-width: 0; color: inherit; font-size: 14.5px; }
-.pm-dialog.pt .pm-close { color: inherit; font-size: 15px; }
-.pm-dialog.pt .pm-close:hover { background: rgba(255, 255, 255, .18); color: inherit; }
-.pm-dialog.pt .pm-close:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+/* Kapatma düğmesi her pencerede kırmızı zeminli (kullanıcı kararı, 2026-12-29); telefonda ve dokunmatikte 44px */
+.pm-dialog.pt.pt .pm-close, :is(.pt.pt.pt, .imf-win) .mk-win-btn--close, .pf-dialog.pt.pt.pt .pf-close {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; min-width: 38px; min-height: 30px; margin: 0; padding: 0;
+  border: 0; border-radius: 5px; background: var(--pt-iptal, #d92626); color: #fff; font-size: 15px; line-height: 1; text-decoration: none; box-shadow: none;
+}
+.pm-dialog.pt.pt .pm-close:hover, :is(.pt.pt.pt, .imf-win) .mk-win-btn--close:hover, .pf-dialog.pt.pt.pt .pf-close:hover { background: var(--pt-iptal-uzerinde, #b51d1d); color: #fff; }
+.pm-dialog.pt.pt .pm-close:focus-visible, :is(.pt.pt.pt, .imf-win) .mk-win-btn--close:focus-visible, .pf-dialog.pt.pt.pt .pf-close:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.pf-dialog.pt.pt.pt .pf-close { font-size: 22px; }
+:is(.pt.pt.pt, .imf-win) .mk-win-btn--close { margin-left: 4px; }
+@media (max-width: 767px), (pointer: coarse) { .pm-dialog.pt.pt .pm-close, .pf-dialog.pt.pt.pt .pf-close { min-width: 44px; min-height: 44px; } }
+@media (max-width: 767px) { :is(.pt.pt.pt, .imf-win) .mk-win-btn--close { min-width: 44px; min-height: 44px; } }
 .pm-dialog.pt .pm-body { padding: 12px 14px; }
 .pm-dialog.pt .pm-footer { padding: 10px 14px; border-top: 1px solid var(--pt-cizgi); border-radius: 0; background: var(--pt-panel); }
 

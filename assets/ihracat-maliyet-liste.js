@@ -439,8 +439,10 @@
         islemForm.elements.fatura_ref.value = fatura ? kayitNo(tr) : '';
         islemForm.elements.id.value = fatura ? '' : kayitNo(tr);
         let mesaj = null;
+        const veri = new FormData(islemForm);
+        veri.set('onay', '1');   // yukarıda soruldu; sunucu faturayı onaysız iptal etmez
         try {
-            const r = await fetch(islemForm.action, { method: 'POST', body: new FormData(islemForm), credentials: 'same-origin' });
+            const r = await fetch(islemForm.action, { method: 'POST', body: veri, credentials: 'same-origin' });
             const f = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('.flash');
             if (f) mesaj = { metin: f.textContent.trim(), hata: f.classList.contains('flash-error') };
             else if (r.ok) mesaj = { metin: '', hata: false };

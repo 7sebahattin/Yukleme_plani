@@ -111,6 +111,7 @@ try {
             $git('success', 'Yükleme faturadan çıkarıldı; miktarlar yeniden hesaplandı.', $taslakSayfa($id));
 
         case 'sebo_iptal':
+            if (($_POST['onay'] ?? '') !== '1') throw new InvalidArgumentException('Fatura iptal edilmedi: önce onaylamanız gerekir. Sayfayı yenileyip yeniden deneyin.');
             sfy_iptal($pdo, $faturaRef, $uid);
             $git('success', 'Fatura iptal ediliyor, birkaç saniye sürer.', ['ref' => $faturaRef]);
 

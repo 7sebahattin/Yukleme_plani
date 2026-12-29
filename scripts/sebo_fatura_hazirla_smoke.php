@@ -358,10 +358,20 @@ ok('yeniden denenecek hata: taslak "gidiyor" kalır (düzenlenemez)', $tek('SELE
 $sql("UPDATE sebo_duzeltmeler SET durum = 'esitlendi', sebo_ref = 600 WHERE id = ?", [$g['id']]);
 sfy_sonuc($db, (int)$g['id']);
 ok('yazıldı: taslak "gonderildi"; düzeltme taslağı sanılmaz (sebo_ref boş)', $tek('SELECT durum FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'gonderildi' && !(int)$tek('SELECT sebo_ref FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]));
+$g = $sayfa(['get' => ['ref' => '600']])['govde'];
+$yer = array_map(static fn(string $x) => strpos($g, $x), ['im-yazdir-menu', 'class="sebo-satir-form im-iptal"', '>Düzenle</button>']);
+ok('v774: "Faturayı iptal et" solda, Yazdır ile Düzenle arasında (✕ altında yıkıcı düğme yok)', !in_array(false, $yer, true) && $yer[0] < $yer[1] && $yer[1] < $yer[2]
+    && str_contains($g, '>Faturayı iptal et</button>') && !str_contains($g, 'im-sagda im-iptal'), json_encode($yer));
+$onceIs = (int)$tek("SELECT COUNT(*) FROM sebo_duzeltmeler WHERE modul = 'ihracat_fatura'");
 $r = $uc(['islem' => 'sebo_iptal', 'fatura_ref' => '600']);
+ok('v774: onaysız iptal reddedilir, kuyruğa iş girmez', ($r['flash']['type'] ?? '') === 'error' && str_contains((string)($r['flash']['message'] ?? $r['flash']['msg'] ?? json_encode($r['flash'], JSON_UNESCAPED_UNICODE)), 'onayla')
+    && (int)$tek("SELECT COUNT(*) FROM sebo_duzeltmeler WHERE modul = 'ihracat_fatura'") === $onceIs, json_encode($r['flash'], JSON_UNESCAPED_UNICODE));
+ok('v774: iptal formu sorusunu ve faturanın numarasını taşır; soran betik fatura sayfasında yüklü', str_contains($g, 'data-onay-baslik="Fatura IF-600 iptal edilsin mi?"') && str_contains($g, 'assets/ihracat_maliyet.js')
+    && str_contains((string)file_get_contents(__DIR__ . '/../assets/ihracat_maliyet.js'), "form[data-onay]"));
+$r = $uc(['islem' => 'sebo_iptal', 'fatura_ref' => '600', 'onay' => '1']);
 $q = $sql("SELECT * FROM sebo_duzeltmeler WHERE modul = 'ihracat_fatura' AND hedef_ref = 600")->fetchAll(PDO::FETCH_ASSOC);
 ok('iptal: kuyrukta iptal işi', ($r['flash']['type'] ?? '') === 'success' && count($q) === 1 && (json_decode((string)$q[0]['gonderim_yuku'], true)['islem'] ?? '') === 'iptal', json_encode($r['flash'], JSON_UNESCAPED_UNICODE) . $r['hata']);
-ok('bekleyen iptal varken ikinci iptal kuyruğa girmez', ($uc(['islem' => 'sebo_iptal', 'fatura_ref' => '600'])['flash']['type'] ?? '') === 'error');
+ok('bekleyen iptal varken ikinci iptal kuyruğa girmez', ($uc(['islem' => 'sebo_iptal', 'fatura_ref' => '600', 'onay' => '1'])['flash']['type'] ?? '') === 'error');
 $sql("UPDATE sebo_duzeltmeler SET durum = 'esitlendi' WHERE hedef_ref = 600", []);
 sfy_sonuc($db, (int)$q[0]['id']);
 ok('iptal yazılınca gönderilen taslak yeniden düzenlenebilir', $tek('SELECT durum FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'taslak');
