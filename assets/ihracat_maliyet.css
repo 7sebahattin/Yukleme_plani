@@ -733,6 +733,7 @@ html.im-cercevede .im-taslak-bar { left: 0; }
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-kz { grid-column: 5 / span 2; grid-row: 1 / span 2; font-size: 15px; font-weight: 700; text-align: right; }
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-kz::before { content: 'Satır K/Z'; order: 1; padding: 0; background: none; color: var(--pt-soluk); font-weight: 400; text-align: right; }
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-dagilim { display: none; }
+  .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-giris > input:not([type="checkbox"], [type="radio"], [type="hidden"]) { padding-inline: 3px; }   /* 1234567,89 üçte bir sütunda tam okunur */
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-fkg { order: 4; }
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-mf { order: 5; }
   .pt.pt.pt table.tablo-kart.im-satirlar tbody tr > td.im-h-giris { gap: 0; }
