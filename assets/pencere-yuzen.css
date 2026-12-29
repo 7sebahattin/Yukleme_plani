@@ -88,6 +88,9 @@
 #pfDialog.pt.pt.pt.pt .pf-dialog-foot .btn-primary { border-color: var(--pt-ana); background: var(--pt-ana); }
 #pfDialog.pt.pt.pt.pt .pf-dialog-foot .btn-primary:hover { background: var(--pt-ana-uzerinde); }
 
+/* Kısa ekran (1280×600): pencere kaydırmadan sığsın */
+@media (min-width: 768px) and (max-height: 760px) { #pfDialog.pt.pt.pt.pt .pf-kg { line-height: 20px; } }
+
 @media (max-width: 767px) {
   .mk-win.pt.pt.pt, #pfDialog.pt.pt.pt.pt { border: 0; border-radius: 0; }
   .pt.pt.pt .mk-lbl, #pfDialog.pt.pt.pt.pt .mk-lbl { font-size: 13px; }
