@@ -104,7 +104,8 @@ $_suggest_lists = $form_is_cikma ? [] : record_suggest_lists();
 $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 ?>
 <?php $_ftr_kilitli = $form_syk && ypsf_fatura_kilidi($form_ysg ?? null) !== '';   // v761: SEBO'daki gibi bütün fiş kilitli ?>
-<form method="post" action="<?= h($form_action) ?>" id="recordForm" class="record-form" novalidate<?= $form_syk ? ' data-syk-baslik="1"' : '' ?><?= $form_sebo ? ' data-sebo-form="1"' : '' ?><?= $_form_yerel ? ' data-yerel-yukleme="1" data-yukleme-id="' . (int)($record['id'] ?? 0) . '"' : '' ?><?= $_form_arac ? ' data-arac-yukleme="1"' : '' ?>>
+<?php if (!$form_is_cikma) require __DIR__ . '/config/yukleme_pencere_css.php';   // v769: pencere tasarımı (çıkma formu eski görünümünde kalır) ?>
+<form method="post" action="<?= h($form_action) ?>" id="recordForm" class="record-form pt pt-sayfa" novalidate<?= $form_syk ? ' data-syk-baslik="1"' : '' ?><?= $form_sebo ? ' data-sebo-form="1"' : '' ?><?= $_form_yerel ? ' data-yerel-yukleme="1" data-yukleme-id="' . (int)($record['id'] ?? 0) . '"' : '' ?><?= $_form_arac ? ' data-arac-yukleme="1"' : '' ?>>
 <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
 <?php if ($is_edit_mode): ?>
     <input type="hidden" name="id" value="<?= (int)$record['id'] ?>">
@@ -154,26 +155,26 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
     <div class="card-body">
         <div class="grid">
 <?php endif; ?>
-            <label>Firma <span class="req">*</span>
+            <label class="yk-genis"><span class="pt-et">Firma <span class="req">*</span></span>
                 <select name="firma"<?= $_form_yerel ? ' data-arama' : '' ?><?= $_kat('firma') ?>><?= sel_opt('firma', $_cur_firma, $_firma_names) ?></select>
                 <?php if (empty($_firma_names)): ?><small class="muted">Tanımlar → Firmalar'dan ekleyin</small><?php endif; ?>
             </label>
             <?php if (!$_form_yerel): /* v742: SEBO fişinde olmayan alanlar araç yükleme formunda yok; kayıttaki değerleri korunur (record_edit) */ ?>
-            <label>Bölge
+            <label><span class="pt-et">Bölge</span>
                 <select name="bolge"><?= sel_opt('bolge', $_cur_bolge, $_bolge_names) ?></select>
                 <?php if (empty($_bolge_names)): ?><small class="muted">Tanımlar → Bölgeler'den ekleyin</small><?php endif; ?>
             </label>
             <?php endif; ?>
             <?php if (!$form_is_cikma): ?>
-            <label>Parti No
+            <label><span class="pt-et">Parti No</span>
                 <input type="text" name="parti_no" value="<?= h($record['parti_no'] ?? '') ?>" data-uppercase="tr"<?= $_kat('parti_no') ?>>
             </label>
             <?php endif; ?>
-            <label>Tarih <span class="req">*</span>
+            <label><span class="pt-et">Tarih <span class="req">*</span></span>
                 <input type="date" name="tarih" value="<?= h($record['tarih'] ?? '') ?>"<?= $_kat('tarih') ?>>
             </label>
             <?php if ($form_is_cikma): ?>
-            <label>Çıkış Nedeni <span class="req">*</span>
+            <label><span class="pt-et">Çıkış Nedeni <span class="req">*</span></span>
                 <select name="cikis_nedeni">
                     <option value="">-- seçiniz --</option>
                     <?php foreach (cikis_nedeni_listesi() as $_cn): ?>
@@ -186,27 +187,27 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
             </label>
             <?php endif; ?>
             <?php if (!$form_is_cikma && !$_form_yerel): ?>
-            <label>Alıcı
+            <label><span class="pt-et">Alıcı</span>
                 <input type="text" name="alici" value="<?= h($record['alici'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('alici') ?>>
             </label>
             <?php endif; ?>
             <?php if (!$_form_yerel): ?>
-            <label>Ürün <span class="req">*</span>
+            <label><span class="pt-et">Ürün <span class="req">*</span></span>
                 <select name="urun" id="genelUrun"<?= $_kat('urun') ?>><?= sel_opt('urun', $_cur_urun, $_urun_names) ?></select>
                 <?php if (empty($_urun_names)): ?><small class="muted">Tanımlar → Ürünler'den ekleyin</small><?php endif; ?>
             </label>
-            <label>Cinsi
+            <label><span class="pt-et">Cinsi</span>
                 <input type="text" name="urun_cesidi" id="genelUrunCesidi" value="<?= h($record['urun_cesidi'] ?? '') ?>" data-uppercase="tr" placeholder="Ör: Big Top, Sultani…" <?= suggest_attrs('urun_cesidi') ?>>
             </label>
             <?php endif; ?>
-            <label>Depo
+            <label><span class="pt-et">Depo</span>
                 <select name="depo_varsayilan" id="genelDepo"><?= sel_opt('depo', $_cur_depo, $_depo_names) ?></select>
                 <?php if (empty($_depo_names)): ?><small class="muted">Tanımlar → Depolar'dan ekleyin</small><?php endif; ?>
             </label>
             <?php if (!$form_is_cikma && !$_form_yerel): ?>
             <?php $_cur_urun_sahibi = (int)($record['urun_sahibi_id'] ?? 0); ?>
-            <label>Ürün Sahibi
+            <label><span class="pt-et">Ürün Sahibi</span>
                 <select name="urun_sahibi_id" id="urunSahibiSel"
                         class="<?= $_cur_urun_sahibi > 0 ? 'urun-sahibi-selected' : '' ?>">
                     <option value="">Seçilmedi</option>
@@ -230,22 +231,22 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
                 <?php endif; ?>
             </div>
             <?php endif; ?>
-            <label>Marka
+            <label><span class="pt-et">Marka</span>
                 <input type="text" name="brand" value="<?= h($record['brand'] ?? '') ?>" data-uppercase="tr"
                        placeholder="yazın veya listeden seçin" <?= suggest_attrs('brand') ?>>
             </label>
             <?php endif; ?>
             <?php if (!$form_is_cikma): ?>
-            <label>Not
+            <label class="yk-genis"><span class="pt-et">Not</span>
                 <input type="text" name="etiket" value="<?= h($record['etiket'] ?? '') ?>" placeholder="Yazdırmada görünecek not" style="border:2px solid #c00000;"<?= $_kat('etiket') ?>>
             </label>
             <?php endif; ?>
             <?php if (!$form_is_cikma && !$_form_yerel): ?>
-            <label>Gümrük
+            <label><span class="pt-et">Gümrük</span>
                 <input type="text" name="gumruk" value="<?= h($record['gumruk'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('gumruk') ?>>
             </label>
-            <label>Casus No
+            <label><span class="pt-et">Casus No</span>
                 <input type="text" name="casus_no" value="<?= h($record['casus_no'] ?? '') ?>" data-uppercase="tr">
             </label>
             <?php endif; ?>
@@ -271,34 +272,34 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
         <div class="grid grid-nakliye">
 <?php endif; ?>
 <?php if (!$form_is_cikma): ?>
-            <label>Nakliye Şirketi
+            <label class="yk-genis"><span class="pt-et">Nakliye Şirketi</span>
                 <?php if ($_yn_cari): ?><select name="nakliye_sirketi" data-arama><?= sel_opt('nakliye_sirketi', (string)($record['nakliye_sirketi'] ?? ''), $_yn_cari) ?></select><?php else: ?>
                 <input type="text" name="nakliye_sirketi" value="<?= h($record['nakliye_sirketi'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('nakliye_sirketi') ?><?= $_kat('nakliye_sirketi') ?>>
                 <?php endif; ?>
             </label>
-            <label>Şoför Adı
+            <label><span class="pt-et">Şoför Adı</span>
                 <input type="text" name="sofor_adi" value="<?= h($record['sofor_adi'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('sofor_adi') ?><?= $_kat('sofor_adi') ?>>
             </label>
-            <label>Telefon
+            <label><span class="pt-et">Telefon</span>
                 <input type="tel" name="telefon" value="<?= h($record['telefon'] ?? '') ?>" inputmode="tel"
                        <?= suggest_attrs('telefon') ?><?= $_kat('telefon') ?>>
             </label>
-            <label>Ön Plaka No
+            <label><span class="pt-et">Ön Plaka No</span>
                 <input type="text" name="on_plaka" value="<?= h($record['on_plaka'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('on_plaka') ?><?= $_kat('on_plaka') ?>>
             </label>
-            <label>Arka Plaka No
+            <label><span class="pt-et">Arka Plaka No</span>
                 <input type="text" name="arka_plaka" value="<?= h($record['arka_plaka'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('arka_plaka') ?><?= $_kat('arka_plaka') ?>>
             </label>
             <?php if (!$_form_yerel): ?>
-            <label>Ulaşım
+            <label><span class="pt-et">Ulaşım</span>
                 <input type="text" name="ulasim" value="<?= h($record['ulasim'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('ulasim') ?>>
             </label>
-            <label>Gideceği Ülke
+            <label><span class="pt-et">Gideceği Ülke</span>
                 <input type="text" name="gidecek_ulke" value="<?= h($record['gidecek_ulke'] ?? '') ?>" data-uppercase="tr"
                        <?= suggest_attrs('gidecek_ulke') ?>>
             </label>
@@ -567,7 +568,7 @@ $_sofor_tel = $form_is_cikma ? [] : record_sofor_phone_map();
 <?php if ($_form_yerel): ?>
 <!-- ── v693: PALET FİŞİNDEN YÜKLE (SEBO'daki gibi: fişleri işaretle, sağ üstteki Seç ile yüklemeye al) ── -->
 <div id="pfsOverlay" class="pm-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pfsTitle">
-  <div class="pm-dialog pfs-dialog">
+  <div class="pm-dialog pfs-dialog pt">
     <div class="pm-header pfs-header">
       <h2 class="pm-title" id="pfsTitle">Palet Fişleri</h2>
       <div class="pfs-head-btns">

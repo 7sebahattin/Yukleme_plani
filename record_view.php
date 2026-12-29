@@ -362,6 +362,7 @@ render_header(h($record['firma'] ?? 'Kayıt'), $print);
 <script>document.title = <?= json_encode($_pdf_title ?: ($record['firma'] ?? 'Kayıt')) ?>;</script>
 <?php endif; ?>
 <?php if (!$print): ?>
+<?php if (($record['type'] ?? 'yukleme') !== 'cikma') require __DIR__ . '/config/yukleme_pencere_css.php';   // v769: pencere tasarımı, yalnız ekranda ?>
 <?php render_flash(); ?>
 <?php $_dz = !$print && $_ysg !== null && function_exists('sebo_duzeltme_durumu') ? sebo_duzeltme_durumu(db(), SEBO_DUZELTME_YUKLEME, (int)$_ysg['sebo_ref']) : null;   // v701: Kaydet'ten sonra SEBO'ya yazılamayan düzeltme burada da görünür
 if ($_dz !== null): ?><div class="flash flash-<?= h($_dz['tur']) ?>" data-sebo-durum><?= h($_dz['metin']) ?></div><?php endif; ?>
@@ -478,7 +479,7 @@ $_can_unlock  = function_exists('can') && can('records.unlock');
 <!-- ============================================================
      EKRAN MODU: mobil uyumlu özet (yazdırma değil)
      ============================================================ -->
-<section class="print-sheet view-sheet">
+<section class="print-sheet view-sheet<?= ($record['type'] ?? 'yukleme') === 'cikma' ? '' : ' pt pt-sayfa' ?>">
 
 <div class="view-hdr-card">
     <div class="view-hdr-main">
