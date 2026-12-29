@@ -551,7 +551,7 @@ function cari_modal_hareket(array $o): string
     $virman = '<div class="cari-span2" data-alan-grup="virman"' . ($T === 'virman' ? '' : ' hidden') . '>' . $secici('hedef_id', 'crSec2', 'Hedef cari', true) . '</div>';
     ob_start(); ?>
 <div class="pm-overlay" id="crModalHareket" hidden>
-  <div class="pm-dialog cari-dialog" role="dialog" aria-modal="true" aria-labelledby="crHareketBaslik">
+  <div class="pm-dialog pt cari-dialog" role="dialog" aria-modal="true" aria-labelledby="crHareketBaslik">
     <div class="pm-header"><span class="cari-tutamac" aria-hidden="true"></span>
       <h2 class="pm-title" id="crHareketBaslik"><?= h($meta[0]) ?></h2>
       <button type="button" class="pm-close" data-cr-kapat aria-label="Kapat">&#10005;</button></div>
@@ -618,7 +618,7 @@ function cari_modal_kart(array $o): string
     $pbR = ''; foreach (cari_para_birimleri() as $i => $pb) $pbR .= '<label class="cari-seg"><input type="radio" name="para_birimi" value="' . $pb . '"' . ($i === 0 ? ' checked' : '') . '><span>' . $pb . '</span></label>';
     ob_start(); ?>
 <div class="pm-overlay" id="crModalKart" hidden>
-  <div class="pm-dialog cari-dialog cari-dialog--genis cari-dialog--uzun" role="dialog" aria-modal="true" aria-labelledby="crKartBaslik">
+  <div class="pm-dialog pt cari-dialog cari-dialog--genis cari-dialog--uzun" role="dialog" aria-modal="true" aria-labelledby="crKartBaslik">
     <div class="pm-header"><span class="cari-tutamac" aria-hidden="true"></span>
       <h2 class="pm-title" id="crKartBaslik">Yeni cari</h2>
       <button type="button" class="pm-close" data-cr-kapat aria-label="Kapat">&#10005;</button></div>
@@ -683,7 +683,7 @@ function cari_modal_iptal(string $geri): string
 {
     ob_start(); ?>
 <div class="pm-overlay" id="crModalIptal" hidden>
-  <div class="pm-dialog cari-dialog" role="dialog" aria-modal="true" aria-labelledby="crIptalBaslik">
+  <div class="pm-dialog pt cari-dialog" role="dialog" aria-modal="true" aria-labelledby="crIptalBaslik">
     <div class="pm-header"><span class="cari-tutamac" aria-hidden="true"></span>
       <h2 class="pm-title" id="crIptalBaslik">Belgeyi iptal et</h2>
       <button type="button" class="pm-close" data-cr-kapat aria-label="Kapat">&#10005;</button></div>
@@ -865,7 +865,7 @@ function cari_hareket_sayfa_govde(PDO $pdo, string $sinif): string
 
     $kilit = null;
     $yeniAttr = $yeni !== '' ? ' data-yeni="' . h($yeni) . '"' . ($yeniCari > 0 ? ' data-yeni-cari="' . $yeniCari . '"' : '') : '';
-    return '<div class="cari" id="cari"' . $yeniAttr . '>' . cari_ust_menu($fis ? 'fisler' : 'dekontlar') . $ust . $filtre . $seboUst . $ozetHtml . $liste . $sayfaHtml
+    return '<div class="cari pt" id="cari"' . $yeniAttr . '>' . cari_ust_menu($fis ? 'fisler' : 'dekontlar') . $ust . $filtre . $seboUst . $ozetHtml . $liste . $sayfaHtml
         . cari_modal_hareket(['geri' => $sayfa, 'tur' => $yeni !== '' ? $yeni : $ilk, 'kilitli' => $kilit, 'odeme' => $odeme])
         . cari_modal_iptal($sayfa . ($F['s'] > 1 || cari_filtre_sorgu($F) !== '' ? '?' . cari_filtre_sorgu($F, ['s' => $F['s'] > 1 ? $F['s'] : null]) : ''))
         . cari_json_script('crCariVeri', cari_veri_dizisi($kartlar)) . '</div>';
