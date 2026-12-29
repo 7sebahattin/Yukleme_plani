@@ -28,7 +28,7 @@ const pencereKod = php.slice(php.indexOf("echo '<div class=\"mk-win imf-win\""),
 const dialog = pencereKod.replace(/implode\([\s\S]*?'sw'\]\)\)/, () => "'" + ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(y => `<div class="mk-win-rh" data-dir="${y}"></div>`).join('') + "'")
   .match(/'([^']*)'/g).map(x => x.slice(1, -1)).join('');
 const cerceve = (fs.readFileSync(path.join(ROOT, 'ihracat_maliyet.php'), 'utf8').match(/<script>[^<]*im-cercevede[\s\S]*?<\/script>/) || [''])[0];
-const bas = '<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">';
+const bas = '<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/pencere-tasarim.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">';
 // Gerçek sayfalar: sebo_fatura_hazirla_smoke örnek verisi + tasarim_render (yönetici olarak)
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'im_pencere_')), SHOT = process.env.FATURA_SHOT || '';
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
@@ -44,7 +44,7 @@ let gercek = null;
 let listeSay = 0;
 const liste = () => { listeSay++; return `${bas}<section class="pf-page im-pf-page" id="imPage"><table id="imTable"><tbody id="imBody"><tr data-record-id="f1"><td><a class="im-satir-btn" href="ihracat_maliyet.php?ref=1">501</a></td></tr><tr data-record-id="f2"><td><a class="im-satir-btn" id="ikinci" href="ihracat_maliyet.php?ref=2">502</a></td></tr></tbody></table></section>
 ${dialog}<script>window.f2 = 0; window.imYuklemeSec = { ac: function () { window.f2++; } };</script><script src="/assets/ihracat-maliyet-fatura-pencere.js"></script></html>`; };
-const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</header><aside class="desktop-sidebar">yan menü</aside><main class="container"><div class="sebo-sayfa im-sayfa">
+const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</header><aside class="desktop-sidebar">yan menü</aside><main class="container"><div class="sebo-sayfa im-sayfa pt pt-sayfa">
 <div class="card im-ust"><h1>Fatura ${q}</h1><div class="im-dugmeler"><button type="button" class="btn btn-sm im-cerceve-ekle" data-im-ekle>+ Ekle</button><a class="btn btn-sm" href="ihracat_maliyet.php" data-im-geri="liste">← Liste</a></div></div>
 <a id="dis" href="record_view.php?id=1">Yükleme</a><form method="post" action="kaydet.php"><input id="kutu"><button id="kaydet">Kaydet</button></form></div></main>
 <script>window.kirli = false; document.getElementById('kutu').addEventListener('input', function () { window.kirli = true; }); window.imKirli = function () { return window.kirli; };</script><script src="/assets/ihracat_maliyet.js"></script></body></html>`;
@@ -178,6 +178,17 @@ const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</heade
     await p.goto(base + '?taslak=3');
     ok('gerçek taslak telefonda yana taşmaz', await tasma() <= 0, String(await tasma()));
     await cek('telefon_taslak');
+    // v768: kesilmiş faturada düğmeler telefonda altta sabit; ⋯ Notlar'ı açar
+    await p.goto(base + '?ref=600');
+    const alt = await p.evaluate(() => { const r = document.querySelector('.im-ust-altta .im-dugmeler').getBoundingClientRect(); return { konum: getComputedStyle(document.querySelector('.im-ust-altta .im-dugmeler')).position, sol: r.left, sag: r.right, alt: r.bottom, h1: document.querySelector('.im-ust h1').getBoundingClientRect().width, kart: document.querySelector('.im-sayfa').getBoundingClientRect().width }; });
+    ok('gerçek fatura telefonda yana taşmaz; düğmeler altta sabit, başlık çubuğu pencere kadar geniş', await tasma() <= 0 && alt.konum === 'fixed' && alt.sol >= 0 && alt.sag <= 390 && alt.alt <= 844 && Math.abs(alt.h1 - alt.kart) <= 3, JSON.stringify(alt));
+    const notGor = () => p.isVisible('[data-im-not-ac]');
+    const notOnce = await notGor();
+    await p.click('[data-im-uc-nokta]');
+    const notAcik = await notGor();
+    await cek('telefon_fatura');
+    await p.keyboard.press('Escape');
+    ok('telefonda ⋯ Notlar düğmesini açar, Esc kapatır', !notOnce && notAcik && !(await notGor()));
     ok('sayfa hatası yok', hatalar.length === 0, hatalar.join('\n'));
   } catch (e) {
     fail++; console.log('*** FAIL istisna: ' + (e && e.stack || e));

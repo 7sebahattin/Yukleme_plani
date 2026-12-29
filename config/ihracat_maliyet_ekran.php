@@ -7,6 +7,8 @@
 // =========================================================
 declare(strict_types=1);
 
+/** Telefonda "Diğer alanlar"ın içinde duran belge alanları. */
+const IM_SEYREK_ALANLAR = ['gonderici', 'cikis_yeri', 'teslim_yeri', 'avans', 'gcb_no', 'takip_no', 'aciklama'];
 const IM_DAGILIM_GRUPLARI = ['a' => 'A · Ürün', 'b' => 'B · Ambalaj', 'c' => 'C · Palet', 'd' => 'D · Ortak', 'e' => 'E · Özel'];
 
 /**
@@ -43,27 +45,38 @@ function im_satir_eksik_gruplar(array $satirlar, array $maliyet): array
     return $o;
 }
 
-/** Üst çubuk: başlık + açıklama satırı + düğmeler. */
-function im_ekran_ust(string $baslikHtml, string $altHtml, string $dugmeHtml): string
+/** Üst çubuk: başlık + açıklama satırı + düğmeler. $altCubuk: telefonda düğmeler altta sabit durur (taslakta orada Kaydet şeridi var). */
+function im_ekran_ust(string $baslikHtml, string $altHtml, string $dugmeHtml, bool $altCubuk = false): string
 {
-    return '<div class="card im-ust"><div class="im-ust-sol"><h1>' . $baslikHtml . '</h1>' . ($altHtml !== '' ? '<p class="muted">' . $altHtml . '</p>' : '') . '</div>'
+    return '<div class="card im-ust' . ($altCubuk ? ' im-ust-altta' : '') . '"><div class="im-ust-sol"><h1>' . $baslikHtml . '</h1>' . ($altHtml !== '' ? '<p class="muted">' . $altHtml . '</p>' : '') . '</div>'
         . '<div class="im-dugmeler">' . $dugmeHtml . '</div></div>';
 }
 
-/** Salt okunur alan (gri kutu). Değer boşsa çizgi. $sinif: im-genis (iki sütun). */
+/** Pencerenin en altındaki bilgi şeridi (Ref, işlem, kullanıcı, tarih). Boş değer yazılmaz. @param array<string,string> $kalemler etiket => düz metin */
+function im_ekran_dip(array $kalemler): string
+{
+    $s = '';
+    foreach ($kalemler as $ad => $deger) {
+        if (trim($deger) !== '') $s .= '<li><span>' . h($ad) . '</span> <b>' . h($deger) . '</b></li>';
+    }
+    return $s === '' ? '' : '<ul class="pt-dip">' . $s . '</ul>';
+}
+
+/** Salt okunur alan. Değer boşsa çizgi. $sinif: alanın yeri (im-a-…); im-seyrek telefonda "Diğer alanlar"ın içinde durur. */
 function im_ekran_alan(string $etiket, string $degerHtml, string $sinif = ''): string
 {
     return '<div class="im-alan im-salt' . ($sinif !== '' ? ' ' . $sinif : '') . '"><span>' . h($etiket) . '</span><b>' . ($degerHtml === '' ? '—' : $degerHtml) . '</b></div>';
 }
 
 /**
- * Belge ve sevk bilgileri. Bilgisayarda hep açık (özet satırı gizli); telefonda kapalı açılır (assets/ihracat_maliyet.js),
- * özet satırında cari ve tarih görünür. $acikTut: yazılanlar geri döndüyse telefonda da açık kalır.
+ * Belge ve sevk bilgileri. Bilgisayarda bütün alanlar görünür; telefonda seyrek kullanılanlar (im-seyrek) "Diğer alanlar" düğmesinin
+ * arkasında kapalı başlar (assets/ihracat_maliyet.js). $acikTut: yazılanlar geri döndüyse telefonda da açık kalır.
  */
-function im_ekran_belge(string $cari, string $tarih, string $alanlarHtml, string $altHtml = '', bool $acikTut = false): string
+function im_ekran_belge(string $alanlarHtml, string $altHtml = '', bool $acikTut = false): string
 {
-    return '<details class="card im-belge" open data-im-belge' . ($acikTut ? '="acik"' : '') . '><summary><span class="im-belge-ozet"><b>' . h($cari) . '</b><span>' . h($tarih) . '</span></span>'
-        . '<span class="im-belge-ac">Belge ve sevk bilgileri</span></summary><div class="im-alanlar">' . $alanlarHtml . '</div>' . $altHtml . '</details>';
+    $seyrek = substr_count($alanlarHtml, 'im-seyrek');
+    return '<section class="card im-belge" data-im-belge' . ($acikTut ? '="acik"' : '') . ' aria-label="Belge ve sevk bilgileri"><div class="im-alanlar" id="imAlanlar">' . $alanlarHtml . '</div>'
+        . ($seyrek > 0 ? '<button type="button" class="pt-diger" data-im-belge-ac aria-expanded="true" aria-controls="imAlanlar">Diğer alanlar (' . $seyrek . ')</button>' : '') . $altHtml . '</section>';
 }
 
 /** Satırın dağılım verisi (tr data-im-*); $d null ise boş. @param list<string> $eksik */

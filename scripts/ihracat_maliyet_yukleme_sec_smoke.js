@@ -38,7 +38,7 @@ const php = JSON.parse(execFileSync('php', ['-d', 'display_errors=stderr', '-r',
 
 let kip = 'normal', istekler = [], postlar = [], sonrakiGecikme = 0;
 const sayfaYaz = (pencere) => `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">
+<link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/pencere-tasarim.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">
 <section class="pf-page im-pf-page"><a href="?sekme=yuklemeler" id="imAddBtn" class="pf-tb pf-tb-ekle" data-yukleme-sec>F2 - Ekle</a></section>
 ${pencere}<script src="/assets/ihracat-maliyet-yukleme-sec.js"></script></html>`;
 
