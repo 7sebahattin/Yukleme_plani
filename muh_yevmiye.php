@@ -33,6 +33,7 @@ $silebilir = muh_can('delete');
 
 render_header('Yevmiye Fişleri');
 muh_head_varlik();
+require __DIR__ . '/config/yevmiye_pencere_css.php';
 render_flash();
 echo muh_yevmiye_render($fisler, $detayFis, $hareketHesaplari, $donemler, $filtre, $yazabilir, $silebilir);
 muh_scripts();
