@@ -1120,7 +1120,8 @@ render_header('Palet Fişleri');
     </div>
 </section>
 
-<div class="mk-win pf-win" id="pfDialog" hidden role="dialog" aria-modal="false" aria-labelledby="pfWinTitle">
+<?php require __DIR__ . '/config/yuzen_pencere_css.php'; ?>
+<div class="mk-win pf-win pt" id="pfDialog" hidden role="dialog" aria-modal="false" aria-labelledby="pfWinTitle">
     <div class="mk-win-bar" id="pfWinBar">
         <div class="mk-win-bar-left">
             <span class="mk-win-bar-ico" aria-hidden="true">📦</span>

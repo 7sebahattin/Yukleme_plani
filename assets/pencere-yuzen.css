@@ -1,0 +1,98 @@
+/* pencere-yuzen.css — Yüzen pencerelerin (style.css .mk-win / .mk-form) ortak pencere tasarımı (v770). Renkler assets/pencere-tasarim.css'ten (--pt-*).
+   Kullanım: pencere kökü ya da kendi sayfasında açılan form .pt sınıfını alır; sınıfı almayan yüzen pencereler değişmez.
+   Kullananlar: Palet Fişi Ekle/Düzelt (#pfDialog), Mal Kabul Ekle (#mkWin) ve Düzenle (form.mk-form.pt.pt-sayfa).
+   #pfDialog kuralları palet-fisleri.css'teki kimlikli (ve açık temaya özel) kuralları geçsin diye .pt katlanır. Boyutları orada kalır: kısa ekranda sıkışma, telefonda tam ekran. */
+
+/* Çerçeve ve başlık çubuğu */
+.mk-win.pt.pt.pt { border: 1px solid var(--pt-cizgi); border-radius: 8px; background: var(--pt-win); color: var(--pt-text); }
+.mk-win.pt.pt.pt .mk-win-bar { border-bottom: 0; background: var(--pt-baslik); color: var(--pt-baslik-yazi); }
+.mk-win.pt.pt.pt .mk-win-bar-title { color: inherit; font-size: 13.5px; }
+.mk-win.pt.pt.pt .mk-win-btn { color: inherit; }
+.mk-win.pt.pt.pt .mk-win-btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+
+/* Panel başlığı ve alan etiketi */
+.pt.pt.pt .mk-sec-title { margin: 0 0 8px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--pt-text); font-size: 13.5px; font-weight: 700; }
+.pt.pt.pt .mk-lbl { color: var(--pt-text); font-size: 12px; font-weight: 700; }
+.pt.pt.pt .mk-kal-uyari { color: var(--pt-text); }
+
+/* Açılan öneri listesi */
+.pt.pt.pt :is(.mk-cb-list, .pf-cb-list) { border: 1px solid var(--pt-cizgi); border-radius: 2px; background: var(--pt-kutu); color: var(--pt-text); }
+.pt.pt.pt :is(.mk-cb-list, .pf-cb-list) li { border-radius: 2px; }
+
+/* Alt şerit */
+.pt.pt.pt .mk-foot { border-top: 1px solid var(--pt-cizgi); background: var(--pt-panel); box-shadow: none; }
+
+/* ── Mal Kabul formu ── */
+.pt.pt.pt .mk-row-at > .mk-card, .pt.pt.pt .mk-col-tartim > .mk-card, .pt.pt.pt .mk-grup-row > #grupSection { margin-bottom: 0; }
+.pt.pt.pt .kp-section-title { color: var(--pt-text); font-size: 12px; font-weight: 700; }
+.pt.pt.pt :is(.kp-dara-lbl, .kp-calc, .kp-total-row) { color: var(--pt-text); }
+.pt.pt.pt .kp-toplam-val { color: inherit; }
+.pt.pt.pt .kp-row { padding: 7px; border: 1px solid var(--pt-tablo-cizgi); border-radius: 2px; background: var(--pt-tablo); }
+.pt.pt.pt :is(.kp-del-btn, .grup-del-btn) { border: 1px solid var(--pt-dugme-cizgi); border-radius: 4px; background: var(--pt-dugme); color: var(--pt-eksi); }
+.pt.pt.pt .kantar-tartim-wrap { border: 1px solid var(--pt-cizgi); border-radius: 2px; }
+.pt.pt.pt .kantar-tartim-row { border-bottom: 1px solid var(--pt-tablo-cizgi); background: var(--pt-tablo); }
+.pt.pt.pt :is(.kantar-tartim-no, .kantar-tartim-unit) { color: var(--pt-text); }
+.pt.pt.pt .kantar-net-satir { background: var(--pt-vurgu); }
+.pt.pt.pt .kantar-net-lbl { color: var(--pt-text); font-size: 12px; letter-spacing: 0; text-transform: none; }
+.pt.pt.pt .kantar-net-hesap { border: 1px solid var(--pt-cizgi); border-radius: 2px; background: var(--pt-tablo); }
+.pt.pt.pt .knh-row { border-bottom: 1px solid var(--pt-tablo-cizgi); color: var(--pt-text); }
+.pt.pt.pt .knh-row:last-child { border-bottom: 0; }
+.pt.pt.pt .knh-net-row { background: var(--pt-baslik); color: var(--pt-baslik-yazi); }
+.pt.pt.pt .mk-fiyat-summary { border: 1px solid var(--pt-vurgu-cizgi); border-radius: 2px; background: var(--pt-vurgu); }
+.pt.pt.pt :is(.mk-fiyat-summary-lbl, .mk-fiyat-summary-hint, .mk-fiyat-hint) { color: var(--pt-text); }
+.pt.pt.pt .mk-fiyat-summary-val { color: var(--pt-text); }
+.pt.pt.pt .kantar-img-area { border: 1px dashed var(--pt-cizgi); border-radius: 2px; background: var(--pt-kutu); }
+.pt.pt.pt .kantar-img-area.is-drag { border-color: var(--pt-vurgu-cizgi); background: var(--pt-vurgu); }
+.pt.pt.pt .kantar-img-ph { color: var(--pt-soluk); }
+.pt.pt.pt .grup-secim-lbl { color: var(--pt-text); }
+.pt.pt.pt .grup-secim-opt span { border-color: var(--pt-cizgi); border-radius: 4px; background: var(--pt-kutu); color: var(--pt-text); }
+.pt.pt.pt .grup-secim-opt input:checked + span { border-color: var(--pt-vurgu-cizgi); background: var(--pt-vurgu); }
+.pt.pt.pt .grup-form-row { border: 1px solid var(--pt-cizgi); border-radius: 2px; background: var(--pt-tablo); }
+.pt.pt.pt .grup-row-inputs { background: var(--pt-tablo); }
+.pt.pt.pt :is(.grup-row-numfields, .grup-ozel-inputs) label { color: var(--pt-text); }
+.pt.pt.pt .grup-ozel-inputs { border-top: 1px dashed var(--pt-cizgi); background: var(--pt-toplam); }
+.pt.pt.pt .grup-calc-bar { border-top: 1px solid var(--pt-tablo-cizgi); background: var(--pt-toplam); }
+.pt.pt.pt :is(.grup-calc-lbl, .grup-calc-val, .grup-calc-op) { color: var(--pt-text); }
+.pt.pt.pt .grup-calc-lbl { font-size: 11px; letter-spacing: 0; text-transform: none; }
+.pt.pt.pt .grup-sum-row { border: 1px solid var(--pt-vurgu-cizgi); border-radius: 2px; background: var(--pt-vurgu); }
+.pt.pt.pt .grup-sum-row .grup-sum-lbl { color: var(--pt-text); }
+/* Kendi sayfasında açılan form: lacivert başlık çubuğu, altta yapışık şerit */
+.mk-form.pt.pt.pt.pt-sayfa { padding-bottom: 0; }
+.mk-form.pt.pt.pt.pt-sayfa .mk-head { margin: 0 -12px 10px; padding: 8px 12px; border: 0; border-radius: 7px 7px 0 0; background: var(--pt-baslik); color: var(--pt-baslik-yazi); }
+.mk-form.pt.pt.pt.pt-sayfa .mk-head h1 { color: inherit; font-size: 15px; font-weight: 700; letter-spacing: 0; }
+.mk-form.pt.pt.pt.pt-sayfa .mk-sub { color: inherit; font-size: 12px; opacity: .85; }
+.mk-form.pt.pt.pt.pt-sayfa .mk-head-ico { width: 32px; height: 32px; }
+.mk-form.pt.pt.pt.pt-sayfa .mk-head .btn-primary { border-color: rgba(255, 255, 255, .55); }
+.mk-form.pt.pt.pt.pt-sayfa .mk-foot { margin: 10px -12px 0; border-radius: 0 0 7px 7px; }
+
+/* ── Palet Fişi penceresi ── */
+#pfDialog.pt.pt.pt.pt { border: 1px solid var(--pt-cizgi); border-radius: 8px; background: var(--pt-win); }
+#pfDialog.pt.pt.pt.pt .mk-card { border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-panel); box-shadow: none; }
+#pfDialog.pt.pt.pt.pt .mk-sec-title { padding: 0; border: 0; background: none; color: var(--pt-text); font-size: 13.5px; }
+#pfDialog.pt.pt.pt.pt .mk-lbl { color: var(--pt-text); font-size: 12px; font-weight: 700; }
+#pfDialog.pt.pt.pt.pt input { border: 1px solid var(--pt-cizgi); border-radius: 2px; background: var(--pt-kutu); color: var(--pt-text); box-shadow: none; }
+#pfDialog.pt.pt.pt.pt input:hover:not(:focus, :disabled, .pf-readonly) { border-color: var(--pt-soluk); }
+#pfDialog.pt.pt.pt.pt :is(input.pf-readonly, input:disabled) { background: var(--pt-kutu-kapali); color: var(--pt-text); opacity: 1; }
+#pfDialog.pt.pt.pt.pt input:focus { outline: 2px solid var(--pt-odak); outline-offset: 0; border-color: var(--pt-odak); box-shadow: none; }
+#pfDialog.pt.pt.pt.pt :is(.pf-birim, .pf-cb-ekle) { color: var(--pt-arti); }
+#pfDialog.pt.pt.pt.pt .pf-sema-not { color: var(--pt-text); }
+/* Kasa Adeti · Brüt · Dara · Net: üstte gri başlık, altta büyük rakam */
+#pfDialog.pt.pt.pt.pt .pf-kg { padding: 0; border: 1px solid var(--pt-cizgi); border-radius: 2px; background: var(--pt-cip); color: var(--pt-cip-yazi); box-shadow: none; line-height: 26px; text-align: center; }
+#pfDialog.pt.pt.pt.pt .pf-kg :is(.pf-kg-satir, input[name]) { margin-top: 0; line-height: normal; }
+#pfDialog.pt.pt.pt.pt .pf-kg input[name] { border-width: 1px 0 0; border-radius: 0; background: var(--pt-kutu); }
+#pfDialog.pt.pt.pt.pt .pf-kg input[name]:focus { outline-offset: -1px; }
+#pfDialog.pt.pt.pt.pt .pf-kg.pf-kg-net { border-color: var(--pt-vurgu-cizgi); }
+#pfDialog.pt.pt.pt.pt .pf-kg.pf-kg-net input[name] { background: var(--pt-vurgu); color: var(--pt-text); }
+#pfDialog.pt.pt.pt.pt .pf-dialog-foot { border-top: 1px solid var(--pt-cizgi); background: var(--pt-panel); }
+#pfDialog.pt.pt.pt.pt .pf-dialog-foot .btn { border: 1px solid var(--pt-dugme-cizgi); border-radius: 6px; box-shadow: none; }
+#pfDialog.pt.pt.pt.pt .pf-dialog-foot .btn-primary { border-color: var(--pt-ana); background: var(--pt-ana); }
+#pfDialog.pt.pt.pt.pt .pf-dialog-foot .btn-primary:hover { background: var(--pt-ana-uzerinde); }
+
+@media (max-width: 767px) {
+  .mk-win.pt.pt.pt, #pfDialog.pt.pt.pt.pt { border: 0; border-radius: 0; }
+  .pt.pt.pt .mk-lbl, #pfDialog.pt.pt.pt.pt .mk-lbl { font-size: 13px; }
+  #pfDialog.pt.pt.pt.pt :is(.mk-card, input) { border-radius: 4px; }
+  #pfDialog.pt.pt.pt.pt .pf-kg input[name] { border-radius: 0; }
+  .mk-form.pt.pt.pt.pt-sayfa .mk-head { margin: 0 -10px 10px; padding: 8px 10px; }
+  .mk-form.pt.pt.pt.pt-sayfa .mk-foot { margin: 10px -10px 0; }
+}

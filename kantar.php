@@ -232,7 +232,7 @@ render_flash();
     ];
     $_mk_auto_open = isset($_GET['yeni']) ? '1' : '0';
 ?>
-<div id="mkWin" class="mk-win" role="dialog" aria-modal="false" aria-labelledby="mkWinTitle" data-auto-open="<?= $_mk_auto_open ?>" hidden>
+<div id="mkWin" class="mk-win pt" role="dialog" aria-modal="false" aria-labelledby="mkWinTitle" data-auto-open="<?= $_mk_auto_open ?>" hidden>
     <div class="mk-win-bar" id="mkWinBar">
         <div class="mk-win-bar-left">
             <span class="mk-win-bar-ico" aria-hidden="true">⚖️</span>
