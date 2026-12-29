@@ -18,6 +18,8 @@ ceksenet_sayfa_kapisi($pdo);
 
 render_header('Çek Tanımları');
 ceksenet_assets();
+require_once __DIR__ . '/config/tanim_pencere_css.php';
+tanim_pencere_css('ceksenet');
 render_flash();
 echo ceksenet_tanimlari_govde($pdo);
 ceksenet_scripts();

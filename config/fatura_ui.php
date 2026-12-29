@@ -1198,7 +1198,7 @@ function fatura_tanimlari_govde(PDO $pdo): string
         $uy = in_array($k, ['kdv', 'tevkifat', 'kesinti', 'istisna'], true) ? '<div class="ft-uyari ft-uyari--ince" role="note">&#9888; Oranları ve kodları mali müşavirinizle teyit edin (başlangıç değerleri doğrulanmadı).</div>' : '';
         $pan .= '<section class="ft-tanim-govde" role="tabpanel" id="ftPanel' . $ad . '" aria-labelledby="ftTab' . $ad . '"' . ($k === $aktif ? '' : ' hidden') . '><h2>' . h($baslik) . '</h2><p>' . h($aciklama[$k]) . '</p>' . $uy . $ic . '</section>';
     }
-    return '<div class="fatura" id="fatura" data-sayfa="tanimlar">' . fatura_ust_menu('tanimlar')
+    return '<div class="fatura pt" id="fatura" data-sayfa="tanimlar">' . fatura_ust_menu('tanimlar')
         . '<div class="ft-tanim"><nav class="ft-tanim-nav" role="tablist" aria-label="Tanım türleri">' . $nav . '</nav><div class="ft-tanim-icerik">' . $pan
         . '<p class="ft-bilgi-kutu">Belgeler tanımların kopyasını taşır; tanımı değiştirmek ya da silmek eski belgeleri etkilemez.</p></div></div></div>';
 }

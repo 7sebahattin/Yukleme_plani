@@ -580,7 +580,7 @@ function kasa_modal_kart(string $kodOneri): string
     $pbOpt = ''; foreach (cari_para_birimleri() as $p) $pbOpt .= '<option value="' . h($p) . '">' . h($p) . '</option>';
     $depoOpt = '<option value="">Tüm depolar</option>';
     foreach (depot_options() as $d) if (depot_visible_to_user((string)$d)) $depoOpt .= '<option value="' . h($d) . '">' . h($d) . '</option>';
-    return '<div class="pm-overlay" id="ksModalKart" hidden><div class="pm-dialog ks-dialog ks-dialog--genis ks-dialog--uzun" role="dialog" aria-modal="true" aria-labelledby="ksKartBaslik">'
+    return '<div class="pm-overlay" id="ksModalKart" hidden><div class="pm-dialog pt ks-dialog ks-dialog--genis ks-dialog--uzun" role="dialog" aria-modal="true" aria-labelledby="ksKartBaslik">'
         . '<div class="pm-header"><span class="ks-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="ksKartBaslik">Yeni kasa</h2><button type="button" class="pm-close" data-ks-kapat aria-label="Kapat">&#10005;</button></div>'
         . '<form method="post" action="kasa_kaydet.php" data-ks-ajax data-ok="Kasa kaydedildi" novalidate>'
         . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="kart_kaydet"><input type="hidden" name="id" value=""><input type="hidden" name="geri" value="kasa_tanimlari.php?sekme=kasa">'
@@ -708,7 +708,7 @@ function kasa_tanimlari_govde(PDO $pdo): string
         $paneller .= $k === 'kasa' ? kasa_tanim_kasa_panel($pdo, $sekme !== $k, $yaz) : kasa_tanim_panel($pdo, $k, $panel, $tab, $sekme !== $k, kasa_can('tanim'), $cariler);
     }
     $yeni = $yaz && $sekme === 'kasa' && ($_GET['yeni'] ?? '') === '1';
-    return '<div class="kasa" id="kasa" data-sayfa="tanim"' . ($yeni ? ' data-yeni="kart"' : '') . '>' . kasa_ust_menu('tanimlar') . '<div class="ks-ustsatir"><h1>Kasa Tanımları</h1></div><div class="ks-tanim">'
+    return '<div class="kasa pt" id="kasa" data-sayfa="tanim"' . ($yeni ? ' data-yeni="kart"' : '') . '>' . kasa_ust_menu('tanimlar') . '<div class="ks-ustsatir"><h1>Kasa Tanımları</h1></div><div class="ks-tanim">'
         . '<div class="ks-tanim-nav" role="tablist" aria-label="Tanım türleri">' . $nav . '</div><div class="ks-tanim-icerik">' . $paneller . '</div></div>'
         . '<p class="ks-bilgi-kutu">Para birimi başına bakiye tutulur; farklı para birimleri birbirine eklenmez. Kasa hareketleri silinmez, düzeltme iptal + yeni kayıtla yapılır.</p>'
         . ($yaz ? kasa_modal_kart(kasa_kod_oner($pdo)) : '') . ($dl !== '' ? '<datalist id="ksKalemCari">' . $dl . '</datalist>' : '') . '</div>';

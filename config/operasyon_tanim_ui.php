@@ -22,7 +22,7 @@ function op_tanim_scripts(): void
 /** Tablo kurulu değilken gösterilen not (yönetici migrate bağlantısını görür). */
 function op_tanim_sema_uyari(): string
 {
-    $h = '<div class="stok" id="stok"><div class="st-uyari" role="alert"><span class="st-uyari-ikon" aria-hidden="true">&#9888;</span><div>'
+    $h = '<div class="stok pt" id="stok"><div class="st-uyari" role="alert"><span class="st-uyari-ikon" aria-hidden="true">&#9888;</span><div>'
         . '<h2>Operasyon Tanımları kurulmadı</h2>'
         . '<p>Bu bölümün veritabanı tablosu bu sunucuda henüz oluşturulmadı.</p>';
     if (function_exists('is_admin') && is_admin()) {
@@ -102,6 +102,6 @@ function op_tanim_govde(PDO $pdo): string
         $nav .= '<a class="st-tanim-nav-oge" role="tab" id="' . $tab . '" href="ihracat_tanimlari.php?sekme=' . $k . '" data-sekme="' . $k . '" aria-selected="' . ($sekme === $k ? 'true' : 'false') . '" aria-controls="' . $panel . '">' . h($ad) . ' <small>' . $say . '</small></a>';
         $paneller .= op_tanim_panel($pdo, $k, $panel, $tab, $sekme !== $k, $yaz);
     }
-    return '<div class="stok" id="stok"><div class="st-ustsatir"><h1>Operasyon Tanımları</h1></div><div class="st-tanim">'
+    return '<div class="stok pt" id="stok"><div class="st-ustsatir"><h1>Operasyon Tanımları</h1></div><div class="st-tanim">'
         . '<div class="st-tanim-nav" role="tablist" aria-label="Tanım türleri">' . $nav . '</div><div class="st-tanim-icerik">' . $paneller . '</div></div></div>';
 }

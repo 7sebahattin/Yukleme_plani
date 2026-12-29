@@ -25,6 +25,8 @@ $ctx = [
 
 render_header('Döviz Tanımları');
 doviz_head_varlik();
+require_once __DIR__ . '/config/tanim_pencere_css.php';
+tanim_pencere_css();
 render_flash();
 echo doviz_tanimlar_sayfa_render($ctx);
 doviz_scripts();
