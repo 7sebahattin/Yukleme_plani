@@ -134,6 +134,21 @@ async function senaryo(browser, srv, db, vp, dokunmatik) {
   await p.click('#pfAdd');
   await bekle(400);
   ok(`[${w}] Ekle penceresi açık`, await p.evaluate(() => !document.getElementById('pfDialog').hidden));
+  // ── v770: rakam kutuları ortalı; boşken 0 yazar, içine girince 0 kaybolur, boş bırakılınca döner; Ürün · Müstahsil yan yana (bilgisayar)
+  const sifir = {};
+  for (const n of ['kasa_adeti', 'brut_kg']) {
+    const sec = `#pfForm input[name="${n}"]`;
+    await p.focus('#pfForm input[name="aciklama1"]');
+    const once = await p.inputValue(sec); await p.focus(sec);
+    const icinde = await p.inputValue(sec); await p.focus('#pfForm input[name="aciklama1"]');
+    sifir[n] = [once, icinde, await p.inputValue(sec)].join('|');
+  }
+  ok(`[${w}] v770: rakam kutusu 0 → içine girince boş → çıkınca 0`, sifir.kasa_adeti === '0||0' && sifir.brut_kg === '0||0', JSON.stringify(sifir));
+  const yer = await p.evaluate(() => {
+    const k = n => document.querySelector(`#pfForm input[name="${n}"]`).getBoundingClientRect();
+    return { u: Math.round(k('urun').y), m: Math.round(k('mustahsil').y), sag: k('urun').right <= k('mustahsil').x, hiza: getComputedStyle(document.querySelector('#pfForm input[name="net_kg"]')).textAlign };
+  });
+  ok(`[${w}] v770: rakamlar ortalı${dokunmatik ? '' : ', Müstahsil Ürünün sağında'}`, yer.hiza === 'center' && (dokunmatik || (yer.u === yer.m && yer.sag)), JSON.stringify(yer));
 
   // ── v704: Kasa Adeti Brüt KG'nin solunda; bilgisayarda pencere kaydırmadan tam sığar (kısa ekranda da)
   const kutu = () => p.evaluate(() => {

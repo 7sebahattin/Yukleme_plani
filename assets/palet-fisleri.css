@@ -411,7 +411,7 @@ html[data-theme="dark"] #pfDialog.pf-win .mk-card {
 #pfDialog.pf-win input:disabled { opacity: .6; cursor: not-allowed; }
 #pfDialog.pf-win .pf-g-top {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px 12px;
 }
 #pfDialog.pf-win .pf-cards-row {
@@ -427,10 +427,10 @@ html[data-theme="dark"] #pfDialog.pf-win .mk-card {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;
 }
-/* v704: Ürün kartında yalnız Ürün (Kasa Adeti tartım satırında, Brüt KG'nin solunda) */
+/* v770: Ürün kartında Ürün · Müstahsil yan yana (Kasa Adeti tartım satırında, Brüt KG'nin solunda) */
 #pfDialog.pf-win .pf-g-urun {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;
 }
 #pfDialog.pf-win .pf-g-not {
@@ -532,7 +532,6 @@ html[data-theme="dark"] #pfDialog.pf-win .pf-cb-list li.pf-cb-aktif { background
 
 /* Container queries: pencere daraltılınca kartlar ve sütunlar anında alt satıra iner */
 @container pfform (max-width: 780px) {
-  #pfDialog.pf-win .pf-g-top { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #pfDialog.pf-win .pf-cards-row { grid-template-columns: 1fr; }
 }
 @container pfform (max-width: 520px) {
