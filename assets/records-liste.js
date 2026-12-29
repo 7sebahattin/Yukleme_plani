@@ -2,6 +2,7 @@
 // Hücre seçimi + ok tuşları, Bul (Boşluk) ve süzgeç göstergeleri, Yazdır, Düzelt (F4), F2 - Ekle, çift tık / Enter: aç,
 // başlıktan sürükle: sütun taşı, kenardan sürükle: genişlik, başlığa çift tık: Sütunlar penceresi (kullanıcı bazında kayıt).
 // En soldaki ▸ alt palet listesini açar; liste tıklanınca sunucudan istenir (records.php?detay=…) ve bir kez alınır.
+// v767: alt listede palet satırına tıklayınca (ya da Enter) düzenleme penceresi listenin üstünde açılır (yukleme_palet_pencere.php).
 (function () {
     'use strict';
     const page = document.getElementById('recPage');
@@ -32,7 +33,7 @@
         return result;
     }
 
-    // ───────── Seçim + toplamlar ─────────
+    // ───────── Seçim ─────────
     function visibleRows() { return anaSatirlar().filter(row => !row.hidden); }
     function selectCell(cell) {
         if (!cell || cell.tagName !== 'TD' || !cell.classList.contains('pf-cell')) return;
@@ -56,18 +57,6 @@
     }
     const sayi = v => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
     const fmt0 = v => Math.round(Number(v) || 0).toLocaleString('tr-TR');
-    function refreshTotals() {
-        const t = { palet: 0, adet: 0, brut: 0, dara: 0, net: 0 };
-        let plan = 0;
-        visibleRows().forEach(row => {
-            plan++;
-            for (const k in t) t[k] += sayi(row.querySelector(`td[data-col="${k}"]`)?.dataset.value);
-        });
-        const set = (key, text) => { const el = page.querySelector(`[data-sum="${key}"]`); if (el) el.textContent = text; };
-        set('plan', fmt0(plan));
-        for (const k in t) set(k, fmt0(t[k]));
-        set('ort', t.adet > 0 ? (t.brut / t.adet).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0');
-    }
 
     // ───────── Aç / Düzelt / Ekle ─────────
     function seciliSatir() { return selectedCell ? selectedCell.parentElement : null; }
@@ -128,8 +117,62 @@
         } finally { if (detayBekleyen.get(anahtar) === istek) detayBekleyen.delete(anahtar); }
     }
 
+    // ───────── Palet satırı → düzenleme penceresi (v767) ─────────
+    // Pencere tüm ekranı kaplayan saydam çerçevede açılır; kapanınca liste olduğu yerde kalır (kaydırma, açık satırlar, süzgeç).
+    let canli = null;
+    let pencere = null;   // { cerceve, satir (ana satır), palet (▸ satırı) }
+    function paletPencereAc(palet) {
+        const det = palet.closest('tr.rec-detail-row');
+        const satir = det?.previousElementSibling;
+        if (pencere || !satir) return;
+        const cerceve = document.createElement('iframe');
+        cerceve.className = 'rec-palet-cerceve';
+        cerceve.title = 'Palet düzenleme penceresi';
+        cerceve.src = 'yukleme_palet_pencere.php?' + palet.dataset.paletPencere;
+        pencere = { cerceve, satir, palet };
+        palet.classList.add('is-acik');
+        setStatus('Palet penceresi açılıyor…');
+        cerceve.addEventListener('load', () => {
+            if (!pencere || pencere.cerceve !== cerceve) return;
+            // Oturum kapandıysa ya da sunucu hata verdiyse çerçevede pencere yoktur: saydam çerçeve ekranı kilitlemesin
+            let dolu = false;
+            try { dolu = !!cerceve.contentDocument.getElementById('pmOverlay'); } catch (_) { /* başka sayfa */ }
+            if (!dolu) { paletPencereKapat(); setStatus('Palet penceresi açılamadı. Sayfayı yenileyip yeniden deneyin.'); return; }
+            cerceve.classList.add('is-hazir'); setStatus('');
+            cerceve.contentWindow.focus();
+        });
+        document.body.appendChild(cerceve);
+    }
+    function paletPencereKapat() {
+        if (!pencere) return null;
+        const p = pencere; pencere = null;
+        p.cerceve.remove();
+        p.palet.classList.remove('is-acik');
+        if (p.palet.isConnected) p.palet.focus({ preventScroll: true });
+        return p;
+    }
+    window.addEventListener('message', event => {
+        if (event.origin !== location.origin || !pencere || event.source !== pencere.cerceve.contentWindow) return;
+        const olay = event.data && event.data.paletPencere;
+        if (olay !== 'kapandi' && olay !== 'kaydedildi') return;
+        const p = paletPencereKapat();
+        if (olay === 'kapandi') return;
+        setStatus(event.data.degisti ? 'Palet güncellendi.' : 'Palette değişiklik yok.');
+        if (!event.data.degisti) return;
+        detayOnbellek.delete(p.satir.dataset.recordId);   // açık alt liste yeni değerlerle yeniden istenir; üst satırı canlı yenileme tazeler
+        detayBekleyen.delete(p.satir.dataset.recordId);
+        const det = detaySatiri(p.satir);
+        if (det) { det.remove(); detayAcKapa(p.satir); }
+        canli?.sor();
+    });
+
     // ───────── Fare + klavye ─────────
     body.addEventListener('click', event => {
+        const palet = event.target.closest('tr[data-palet-pencere]');
+        if (palet) {
+            if (!event.target.closest('a, button') && String(window.getSelection ? window.getSelection() : '') === '') paletPencereAc(palet);   // metin seçiyorsa açılmaz
+            return;
+        }
         const exp = event.target.closest('.rec-exp-btn, td.rec-exp-td');
         if (exp) { event.preventDefault(); detayAcKapa(exp.closest('tr.rec-main-row')); return; }
         if (event.target.closest('a, button')) return;
@@ -143,6 +186,10 @@
     });
     wrap.addEventListener('keydown', event => {
         if (event.target.matches('input,select,textarea')) return;
+        if (event.target.matches('tr[data-palet-pencere]')) {
+            if (event.key === 'Enter') { event.preventDefault(); paletPencereAc(event.target); return; }
+            if (event.key === 'Tab') return;   // palet satırları arasında gezinir
+        }
         if (event.key === 'F4') { event.preventDefault(); duzelt(); return; }
         if (event.key === 'Enter' && selectedCell) { event.preventDefault(); ac(seciliSatir()); return; }
         if (event.key === 'ArrowDown') { event.preventDefault(); moveSelection(1, 0); }
@@ -218,7 +265,6 @@
         }
         const gorunen = visibleRows()[0];
         if (canli !== true && selectedCell && selectedCell.parentElement.hidden && gorunen) selectCell(gorHuc(gorunen)[gorHuc(selectedCell.parentElement).indexOf(selectedCell)] || ilkHucre(gorunen));
-        refreshTotals();
     }
     let bulSutun = 'parti_no';
     function bulMetinDurumu() { const metinsiz = bulMod.value === 'bos' || bulMod.value === 'dolu'; bulMetin.disabled = metinsiz; if (metinsiz) bulMetin.value = ''; }
@@ -507,10 +553,10 @@ td.n{text-align:right}tr.t td{font-weight:700;background:#f1f5f9}</style></head>
     fitPage();
     window.addEventListener('resize', fitPage);
     window.addEventListener('load', fitPage);
-    wrap.addEventListener('click', event => { if (!event.target.closest('a, button')) wrap.focus({ preventScroll: true }); });
+    wrap.addEventListener('click', event => { if (!event.target.closest('a, button, tr[data-palet-pencere]')) wrap.focus({ preventScroll: true }); });
 
     // v707: SEBO'dan / başka kullanıcıdan gelen değişiklik kendiliğinden listeye düşer (assets/canli-liste.js).
-    window.canliListe?.({
+    canli = window.canliListe?.({
         body, baslik: headers, satir: 'tr.rec-main-row', iz: page.dataset.canliIz, anahtar: tr => tr.dataset.recordId,
         sayac: () => 0, mesgul: () => !!surukle, atla: () => false,
         depo: page.dataset.canliDepo, durdu: setStatus,

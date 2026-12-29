@@ -7978,6 +7978,16 @@ html[data-theme="dark"] #recPage .pf-tb:not(.pf-tb-ekle):not(.rec-btn-yeni):hove
 }
 
 .rec-table tr.rec-detail-row .rec-sebo-paletler .table-wrap { max-width: 100%; }
+/* v767: ▸ listesinde palet satırının tamamı düzenleme penceresini açar (yukleme_palet_pencere.php, listenin üstünde saydam çerçeve) */
+.rec-table .rec-palet-satir, .rec-table .rec-palet-satir > td { cursor: pointer; }
+@media (max-width: 767px) { #recPage .pf-f-alan input[type="date"] { font-size: 16px; } }   /* iOS odakta yakınlaştırmasın */
+.rec-table .rec-palet-satir:is(:hover, :focus-visible, .is-acik) > td { background: var(--pf-hover-bg); }
+.rec-table .rec-palet-satir:focus-visible { outline: 2px solid var(--pf-link); outline-offset: -2px; }
+.rec-palet-cerceve { position: fixed; inset: 0; z-index: 2000; width: 100%; height: 100%; border: 0; background: transparent; visibility: hidden; }
+.rec-palet-cerceve.is-hazir { visibility: visible; }
+html.rec-cercevede { scrollbar-gutter: auto; }
+html.rec-cercevede, html.rec-cercevede body { background: transparent !important; min-height: 0; overflow: hidden; }
+.rec-pencere-neden { margin: 0; line-height: 1.5; }
 
 /* Mal Kabul formu: ek alanlar (şoför / malın sahibi / müstahsil / bahçe) */
 .mk-kal-uyari { margin: 0 0 10px; font-size: .85rem; }
