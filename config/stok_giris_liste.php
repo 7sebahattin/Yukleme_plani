@@ -308,6 +308,17 @@ function sgl_sube_depolari(PDO $pdo): array
     }
 }
 
+/** Depo kısıtlı kullanıcı bu SEBO ayna başlığını görebilir mi? Şubesi yerel depoya eşlenmemiş fişler kısıtlı kullanıcıya görünmez. */
+function sgl_ayna_depo_izinli(PDO $pdo, array $baslik, ?array $subeDepo = null): bool
+{
+    if (user_allowed_depots() === null) return true;
+    $subeRef = (int)($baslik['sube_ref'] ?? 0);
+    if ($subeRef <= 0) return false;
+    $subeDepo ??= sgl_sube_depolari($pdo);
+    $depAd = $subeDepo[$subeRef] ?? '';
+    return $depAd !== '' && depot_visible_to_user($depAd);
+}
+
 /**
  * Birleşik liste: yerel stok giriş fişleri + eşitlemeye girmemiş (tarih öncesi / salt okunur) SEBO aynası fişleri.
  * Bağlı fişler yalnızca bir kez (yerel fiş + SEBO bilgisi zenginleştirilmiş olarak) görünür.
@@ -367,16 +378,12 @@ function sgl_liste(PDO $pdo, array $F, int $sayfa = 1, int $boy = SGL_SAYFA_BOYU
         elseif ($F['durum'] === 'iptal') $aw[] = 'h.iptal = 1';
 
         $subeDepo = sgl_sube_depolari($pdo);
-        $depoKisit = user_allowed_depots();
         $stA = $pdo->prepare('SELECT h.sebo_ref, h.tarih, h.belge_no, h.sube_ref, h.iptal FROM sebo_stok_giris_fisleri h WHERE ' . implode(' AND ', $aw));
         $stA->execute($ap);
         foreach ($stA->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $ref = (int)$r['sebo_ref'];
             if (isset($bagliRef[$ref]) || isset($silinen['ref'][$ref])) continue;
-            if ($depoKisit !== null) {
-                $depAd = $subeDepo[(int)($r['sube_ref'] ?? 0)] ?? '';
-                if ($depAd !== '' && !depot_visible_to_user($depAd)) continue;
-            }
+            if (!sgl_ayna_depo_izinli($pdo, $r, $subeDepo)) continue;
             $anahtar[] = [
                 'kaynak' => 'ayna', 'id' => $ref, 'sebo_ref' => $ref,
                 'gun' => substr((string)$r['tarih'], 0, 10),
@@ -496,6 +503,10 @@ function sgl_satirlar(PDO $pdo, array $anahtarlar): array
     }
     $seboKart = $kartRefler ? sgl_sebo_kartlar($pdo, ['cari', 'sube', 'depo'], $kartRefler) : [];
     $kul = sgl_kullanicilar($pdo, [...array_column($yerel, 'created_by'), ...array_column($yerel, 'iptal_by')]);
+    $seboRozet = [];
+    if ($yid && function_exists('sebo_sg_rozetler')) {
+        foreach (array_chunk($yid, 500) as $g) $seboRozet += sebo_sg_rozetler($pdo, 'giris', $g);
+    }
 
     $o = [];
     foreach ($anahtarlar as $a) {
@@ -505,7 +516,9 @@ function sgl_satirlar(PDO $pdo, array $anahtarlar): array
             $sref = $bagRef[$a['id']] ?? 0;
             $bagNo = (int)($a['bag_belge_no'] ?? 0);
             $h = $sref > 0 ? ($ayna[$sref] ?? null) : null;
-            $o[] = sgl_satir_yerel($f, $satirTop[$a['id']] ?? null, $cariler[(int)($f['cari_id'] ?? 0)] ?? null, $ekler[$a['id']] ?? null, $h, $seboKart, $kul, $sref, $bagNo);
+            $rz = $seboRozet[$a['id']] ?? null;
+            $seboRoz = $rz !== null && ($rz['sinif'] ?? '') !== 'st-rozet--sebo' ? $rz : null;
+            $o[] = sgl_satir_yerel($f, $satirTop[$a['id']] ?? null, $cariler[(int)($f['cari_id'] ?? 0)] ?? null, $ekler[$a['id']] ?? null, $h, $seboKart, $kul, $sref, $bagNo, $seboRoz);
         } else {
             $h = $ayna[$a['id']] ?? null;
             if ($h === null) continue;
@@ -515,7 +528,7 @@ function sgl_satirlar(PDO $pdo, array $anahtarlar): array
     return $o;
 }
 
-function sgl_satir_yerel(array $f, ?array $st, ?array $cari, ?array $ek, ?array $h, array $seboKart, array $kul, int $bagSeboRef = 0, int $bagBelgeNo = 0): array
+function sgl_satir_yerel(array $f, ?array $st, ?array $cari, ?array $ek, ?array $h, array $seboKart, array $kul, int $bagSeboRef = 0, int $bagBelgeNo = 0, ?array $seboRozet = null): array
 {
     $iptal = $f['durum'] === 'iptal';
     $ekB = $ek['icerik']['b'] ?? [];
@@ -576,6 +589,7 @@ function sgl_satir_yerel(array $f, ?array $st, ?array $cari, ?array $ek, ?array 
         'salt_okunur' => false, 'iptal' => $iptal, 'pb' => (string)$f['para_birimi'],
         'aciklama' => trim((string)($f['aciklama'] ?? '')), 'veresiye' => $veresiye,
         'uyari' => !$iptal ? trim((string)($f['uyari'] ?? '')) : '',
+        'sebo_rozet' => $seboRozet,
         'd' => [
             'zaman' => $zaman, 'belge_no' => $belgeNo, 'cari_unvan' => (string)($cari['unvan'] ?? ''),
             'islem' => $islem, 'tarih' => substr((string)$f['tarih'], 0, 10), 'kullanici' => $kullanici,
@@ -607,7 +621,7 @@ function sgl_satir_ayna(array $h, array $seboKart): array
     return [
         'kaynak' => 'ayna', 'id' => (int)$h['sebo_ref'], 'sebo_ref' => (int)$h['sebo_ref'],
         'salt_okunur' => true, 'iptal' => $iptal, 'pb' => 'TRY',
-        'aciklama' => trim((string)($h['aciklama'] ?? '')), 'veresiye' => $veresiye, 'uyari' => '',
+        'aciklama' => trim((string)($h['aciklama'] ?? '')), 'veresiye' => $veresiye, 'uyari' => '', 'sebo_rozet' => null,
         'd' => [
             'zaman' => (string)($h['user_time'] ?? ''),
             'belge_no' => $h['belge_no'] !== null ? (string)(int)$h['belge_no'] : '',
@@ -676,10 +690,11 @@ function sgl_parca(PDO $pdo): bool
     if ($parca === 'canli') {
         $F = sgl_filtre();
         $listeHtml = sgl_liste_bolumu_html($pdo, $F, []);
-        $iz = substr(hash('sha256', $listeHtml), 0, 16);
+        $detayHtml = ((int)($_GET['id'] ?? 0) > 0 || (int)($_GET['sebo'] ?? 0) > 0) ? sgf_pencere_icerik_html($pdo) : '';
+        $iz = substr(hash('sha256', $listeHtml . "\n" . $detayHtml), 0, 16);
         if ((string)($_GET['iz'] ?? '') === $iz) { http_response_code(204); return true; }
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['ok' => true, 'iz' => $iz, 'liste' => $listeHtml], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'iz' => $iz, 'liste' => $listeHtml, 'detay' => $detayHtml], JSON_UNESCAPED_UNICODE);
         return true;
     }
     return false;
@@ -798,7 +813,13 @@ function sgl_satir_html(array $s, array $q, bool $secili, array $sira): string
         $v = h(sgl_hucre($s, $k, $kol[$k]['tip']));
         $ek = '';
         if ($k === 'belge_no') {
+            $rzHtml = '';
+            if (!empty($s['sebo_rozet']) && is_array($s['sebo_rozet'])) {
+                $rzCls = ($s['sebo_rozet']['sinif'] ?? '') === 'st-rozet--yon' ? 'sg-rozet--sebo-yon' : 'sg-rozet--sebo-uyari';
+                $rzHtml = ' <span class="sg-rozet ' . $rzCls . '">' . h((string)$s['sebo_rozet']['metin']) . '</span>';
+            }
             $v = '<a href="' . h($url) . '">' . ($v !== '' ? $v : '—') . '</a>'
+                . $rzHtml
                 . ($s['uyari'] !== '' ? ' <span class="sg-rozet sg-rozet--uyari" title="' . h($s['uyari']) . '">Eksi stok</span>' : '');
         } elseif ($k === 'cari_unvan' || $k === 'aciklama' || $k === 'teslim_yeri') {
             $ek = ' title="' . $v . '"';

@@ -9,14 +9,15 @@ declare(strict_types=1);
 
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 
-/** Ayna fişini ve satırlarını okur (yalnız okuma). @return array{b:array<string,mixed>,s:list<array<string,mixed>>}|null */
-function sgf_ayna_detay(PDO $pdo, int $ref): ?array
+/** Ayna fişini ve satırlarını okur (yalnız okuma; varsayılan olarak depo yetkisini denetler). @return array{b:array<string,mixed>,s:list<array<string,mixed>>}|null */
+function sgf_ayna_detay(PDO $pdo, int $ref, bool $depoKontrol = true): ?array
 {
     if ($ref <= 0 || !sgl_ayna_hazir($pdo)) return null;
     $st = $pdo->prepare('SELECT * FROM sebo_stok_giris_fisleri WHERE sebo_ref = ? AND silindi = 0 LIMIT 1');
     $st->execute([$ref]);
     $b = $st->fetch(PDO::FETCH_ASSOC);
     if (!$b) return null;
+    if ($depoKontrol && !sgl_ayna_depo_izinli($pdo, $b)) return null;
     $s = [];
     if (stok_giris_sebo_var($pdo, 'SELECT sebo_ref FROM sebo_stok_giris_detaylari LIMIT 0')) {
         $stS = $pdo->prepare('SELECT * FROM sebo_stok_giris_detaylari WHERE belge_ref = ? ORDER BY satir_no, sebo_ref');
@@ -24,6 +25,14 @@ function sgf_ayna_detay(PDO $pdo, int $ref): ?array
         $s = $stS->fetchAll(PDO::FETCH_ASSOC);
     }
     return ['b' => $b, 's' => $s];
+}
+
+/** Fiş penceresinde SEBO uyarı/işlem şeridi ("SEBO'ya yazılamadı", Yeniden dene, SEBO'daki hâline dön, Tamam). Eşit fişlerde sade belge satırı bastırılmaz. */
+function sgf_sebo_durum_html(PDO $pdo, array $fis): string
+{
+    if (!function_exists('sebo_sg_durum_html')) return '';
+    $html = sebo_sg_durum_html($pdo, $fis);
+    return str_starts_with($html, '<p class="sebo-kart-kod">') ? '' : $html;
 }
 
 /** Veritabanı sayısını kutu metnine çevirir ("1500.500" → "1500,5"). $bos: 0 ise boş. */
@@ -413,9 +422,10 @@ function sgf_yerel_okuma_html(PDO $pdo, array $fis, string $uyariMetin = ''): st
     $ekS = $ek['icerik']['s'] ?? [];
     $seboBag = sgk_fis_sebo_bag($pdo, $fid);
     $seboRef = $seboBag['sebo_ref'] ?? null;
-    $ayna = $seboRef !== null ? sgf_ayna_detay($pdo, $seboRef) : null;
+    $ayna = $seboRef !== null ? sgf_ayna_detay($pdo, $seboRef, false) : null;
     $aynaB = $ayna['b'] ?? null;
     $aynaS = $ayna['s'] ?? [];
+    $seboDurum = sgf_sebo_durum_html($pdo, $fis);
 
     $ck = sgf_yerel_cari($pdo, $fis['cari_id'] !== null ? (int)$fis['cari_id'] : null);
     $belgeNo = ($aynaB !== null && $aynaB['belge_no'] !== null && (int)$aynaB['belge_no'] > 0)
@@ -445,7 +455,7 @@ function sgf_yerel_okuma_html(PDO $pdo, array $fis, string $uyariMetin = ''): st
     $arac .= '<a class="btn btn-sm" href="stok_giris_fisleri.php?cikti=fis&amp;id=' . $fid . '" target="_blank" rel="noopener">⎙ Yazdır</a>';
     $arac .= '</div>';
 
-    $not = '';
+    $not = $seboDurum;
     if ($kaynakli) {
         $not .= '<div class="sg-uyari sg-uyari--bilgi" role="note"><b>Kaynak belge #' . (int)$fis['kaynak_id'] . ':</b> Bu fiş başka bir belgeden otomatik üretildi. Kaynak belgeden iptal edilir.</div>';
     }
@@ -509,8 +519,9 @@ function sgf_yerel_okuma_html(PDO $pdo, array $fis, string $uyariMetin = ''): st
         . '</dl></div></div>';
 
     $satTr = ''; $brutTop = 0; $indTop = 0; $matTop = 0; $kdvTop = 0; $parcaTop = 0.0; $birimTop = []; $kdvDag = [];
+    $ilkMarka = '';
     foreach ($fis['satirlar'] as $idx => $s) {
-        $es = $ekS[$idx] ?? [];
+        $es = sgk_satir_bul($ekS, $s, $idx);
         $as = $aynaS[$idx] ?? null;
         $birim = tr_buyuk((string)$s['ana_birim']);
         $mik = (float)$s['miktar'];
@@ -527,6 +538,7 @@ function sgf_yerel_okuma_html(PDO $pdo, array $fis, string $uyariMetin = ''): st
         $parcaTop += $parcaHam;
         $parca = sgf_say($parcaHam, 3);
         $marka = (string)($es['marka'] ?? ($as['marka'] ?? ''));
+        if ($idx === 0) $ilkMarka = $marka;
         $satTr .= '<tr data-sg-kalem aria-selected="' . ($idx === 0 ? 'true' : 'false') . '"'
             . ' data-ko="0,0" data-isk1="' . h(sgf_say($s['indirim_orani'] ?? 0, 2, false)) . '"'
             . ' data-rusum="' . h(sgf_say($as['rusum_orani'] ?? 0, 2, false)) . '"'
@@ -577,7 +589,7 @@ function sgf_yerel_okuma_html(PDO $pdo, array $fis, string $uyariMetin = ''): st
         . '<div class="sg-sekme sg-sekme--kunye"><dl>'
         . '<div class="sg-al"><dt>A.Künye</dt><dd>' . sgf_kutu_oku($bagli ? null : '', '', 'A.Künye') . '</dd></div>'
         . '<div class="sg-al"><dt>S.Künye</dt><dd>' . sgf_kutu_oku($bagli ? null : '', '', 'S.Künye') . '</dd></div>'
-        . '<div class="sg-ikili"><div class="sg-al"><dt>Parti No</dt><dd><span class="sg-k" data-sg-s-parti>' . h((string)($fis['satirlar'][0]['lot'] ?? '')) . '</span></dd></div><div class="sg-al"><dt>Marka</dt><dd><span class="sg-k" data-sg-s-marka>' . h((string)($ekS[0]['marka'] ?? ($aynaS[0]['marka'] ?? ''))) . '</span></dd></div></div>'
+        . '<div class="sg-ikili"><div class="sg-al"><dt>Parti No</dt><dd><span class="sg-k" data-sg-s-parti>' . h((string)($fis['satirlar'][0]['lot'] ?? '')) . '</span></dd></div><div class="sg-al"><dt>Marka</dt><dd><span class="sg-k" data-sg-s-marka>' . h($ilkMarka) . '</span></dd></div></div>'
         . '<div class="sg-ikili"><div class="sg-al"><dt>Üretici</dt><dd><span class="sg-k" data-sg-s-uretici></span></dd></div><div class="sg-al"><dt>Kap</dt><dd><span class="sg-k" data-sg-s-kap></span></dd></div></div>'
         . '</dl></div>'
         . '<div class="sg-sekme sg-sekme--not"><dl>'
@@ -635,13 +647,14 @@ function sgf_yerel_form_html(PDO $pdo, ?array $fis, string $kip): string
     $seboKilitli = sgk_sebo_kilitli($pdo, $fid);
     $seboBag = $duzelt ? sgk_fis_sebo_bag($pdo, $fid) : null;
     $seboRef = $seboBag['sebo_ref'] ?? null;
-    $ayna = $seboRef !== null ? sgf_ayna_detay($pdo, $seboRef) : null;
+    $ayna = $seboRef !== null ? sgf_ayna_detay($pdo, $seboRef, false) : null;
     $aynaB = $ayna['b'] ?? null;
     $aynaS = $ayna['s'] ?? [];
     $ek = ($fis !== null) ? sgk_oku($pdo, (int)$fis['id']) : null;
     $ekB = $ek['icerik']['b'] ?? [];
     $ekS = $ek['icerik']['s'] ?? [];
     $bagli = $seboRef !== null;
+    $seboDurum = $duzelt ? sgf_sebo_durum_html($pdo, $fis) : '';
 
     // Kantar önerisi (?yeni=1&kantar_id=N)
     $kantarBilgi = '';
@@ -836,9 +849,10 @@ function sgf_yerel_form_html(PDO $pdo, ?array $fis, string $kip): string
     $hazirSatirlar = [];
     if ($fis !== null) {
         foreach ($fis['satirlar'] as $idx => $s) {
-            $es = $ekS[$idx] ?? [];
+            $es = sgk_satir_bul($ekS, $s, $idx);
             $as = $aynaS[$idx] ?? null;
             $hazirSatirlar[] = [
+                'satir_id' => $duzelt ? (int)($s['id'] ?? 0) : 0,
                 'kart_id' => (int)$s['kart_id'],
                 'kart_ara' => trim((string)($s['kod'] ?? '') . ' — ' . (string)($s['ad'] ?? '')),
                 'miktar' => sgf_say($s['miktar'], tr_buyuk((string)$s['ana_birim']) === 'KG' ? 0 : 3, false),
@@ -863,6 +877,7 @@ function sgf_yerel_form_html(PDO $pdo, ?array $fis, string $kip): string
     } elseif ($kantarOneri !== null) {
         $knKart = $kantarOneri['kart_id'] !== null ? ($kartBilgi[(int)$kantarOneri['kart_id']] ?? null) : null;
         $hazirSatirlar[] = [
+            'satir_id' => 0,
             'kart_id' => (int)($kantarOneri['kart_id'] ?? 0),
             'kart_ara' => $knKart !== null ? $knKart['etiket'] : (string)($kantarOneri['urun'] ?? ''),
             'miktar' => sgf_say(((int)$kantarOneri['miktar_milli']) / 1000, 0, false),
@@ -872,7 +887,7 @@ function sgf_yerel_form_html(PDO $pdo, ?array $fis, string $kip): string
         ];
     }
     if (!$hazirSatirlar) {
-        $hazirSatirlar[] = ['kart_id' => 0, 'kart_ara' => '', 'miktar' => '', 'birim' => '', 'fiyat' => '', 'parca' => '', 'isk1' => '', 'kdv_oran' => '', 'lot' => '', 'aciklama' => '', 'ek' => []];
+        $hazirSatirlar[] = ['satir_id' => 0, 'kart_id' => 0, 'kart_ara' => '', 'miktar' => '', 'birim' => '', 'fiyat' => '', 'parca' => '', 'isk1' => '', 'kdv_oran' => '', 'lot' => '', 'aciklama' => '', 'ek' => []];
     }
 
     $indHazir = stok_indirim_hazir($pdo);
@@ -880,7 +895,7 @@ function sgf_yerel_form_html(PDO $pdo, ?array $fis, string $kip): string
     foreach ($hazirSatirlar as $idx => $sr) {
         $satTr .= sgf_form_satir_html($sr, $idx === 0, $indHazir, $bagliDegil, $tabloYok);
     }
-    $sablonSatir = sgf_form_satir_html(['kart_id' => 0, 'kart_ara' => '', 'miktar' => '', 'birim' => '', 'fiyat' => '', 'parca' => '', 'isk1' => '', 'kdv_oran' => '', 'lot' => '', 'aciklama' => '', 'ek' => []], false, $indHazir, $bagliDegil, $tabloYok);
+    $sablonSatir = sgf_form_satir_html(['satir_id' => 0, 'kart_id' => 0, 'kart_ara' => '', 'miktar' => '', 'birim' => '', 'fiyat' => '', 'parca' => '', 'isk1' => '', 'kdv_oran' => '', 'lot' => '', 'aciklama' => '', 'ek' => []], false, $indHazir, $bagliDegil, $tabloYok);
 
     $tablo = '<div class="sg-satirlar table-wrap"><table class="sg-dtablo sg-dtablo--form tablo-kart" id="sgSatirTablo">'
         . sgf_satir_thead_html(true)
@@ -940,8 +955,10 @@ function sgf_yerel_form_html(PDO $pdo, ?array $fis, string $kip): string
 
     $veri = json_encode(['cariler' => array_values($cariMap), 'kartlar' => array_values($kartBilgi), 'pb' => $pb], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 
-    return '<form class="sg-detay sg-form-kok" id="sgDetay" method="post" action="stok_kaydet.php" autocomplete="off" novalidate'
+    return '<div class="sg-detay sg-detay--form" id="sgDetay"'
         . ' data-baslik="' . h($baslik) . '" data-kaynak="yerel" data-kip="' . h($kip) . '" data-id="' . $fid . '">'
+        . $seboDurum
+        . '<form class="sg-detay sg-form-kok" id="sgFisForm" method="post" action="stok_kaydet.php" autocomplete="off" novalidate>'
         . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '">'
         . '<input type="hidden" name="islem" value="' . ($duzelt ? 'fis_duzelt' : 'fis_kaydet') . '">'
         . '<input type="hidden" name="tur" value="giris">'
@@ -957,7 +974,7 @@ function sgf_yerel_form_html(PDO $pdo, ?array $fis, string $kip): string
         . '<datalist id="sgCariDl">' . $cariDl . '</datalist>'
         . '<datalist id="sgStokDl">' . $stokDl . '</datalist>'
         . '<script type="application/json" id="sgFormVeri">' . $veri . '</script>'
-        . '</form>';
+        . '</form></div>';
 }
 
 /** Form içindeki tek ürün satırı (23 SEBO sütunu + silme hücresi — okuma penceresiyle birebir aynı sütunlar). */
@@ -971,6 +988,7 @@ function sgf_form_satir_html(array $r, bool $secili, bool $indHazir, bool $bagli
         '<input type="text" class="sg-girdi sg-k--bagli-degil' . ($sinif !== '' ? ' ' . $sinif : '') . '" value="' . h($val) . '" aria-label="' . h($et) . '" placeholder="—" title="Henüz bağlı değil" disabled>';
     return '<tr data-sg-satir-form data-sg-kalem aria-selected="' . ($secili ? 'true' : 'false') . '">'
         . '<td class="sg-h-urun" data-label="Ürün">'
+        . '<input type="hidden" name="ek_satir_id[]" value="' . ((int)($r['satir_id'] ?? 0) > 0 ? (int)$r['satir_id'] : '') . '">'
         . '<input type="hidden" name="kart_id[]" value="' . ((int)$r['kart_id'] > 0 ? (int)$r['kart_id'] : '') . '">'
         . '<input type="hidden" name="yon[]" value="G">'
         . '<input type="text" class="sg-girdi" name="kart_ara[]" list="sgStokDl" value="' . h((string)$r['kart_ara']) . '" placeholder="Ürün kodu veya adı" aria-label="Ürün" autocomplete="off">'
@@ -1111,7 +1129,7 @@ function sgf_yazdir_html(PDO $pdo): string
         $ck = sgf_yerel_cari($pdo, $f['cari_id'] !== null ? (int)$f['cari_id'] : null);
         $ek = sgk_oku($pdo, $id)['icerik']['b'] ?? [];
         $seboBag = sgk_fis_sebo_bag($pdo, $id);
-        $aynaB = $seboBag !== null ? (sgf_ayna_detay($pdo, $seboBag['sebo_ref'])['b'] ?? null) : null;
+        $aynaB = $seboBag !== null ? (sgf_ayna_detay($pdo, $seboBag['sebo_ref'], false)['b'] ?? null) : null;
         $belgeNo = ($aynaB !== null && (int)($aynaB['belge_no'] ?? 0) > 0)
             ? (string)(int)$aynaB['belge_no']
             : ($seboBag !== null && $seboBag['belge_no'] !== null ? (string)$seboBag['belge_no'] : (string)$f['fis_no']);

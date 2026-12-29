@@ -322,70 +322,93 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     const fpost = () => S7.sayi(/^POST \/stok_kaydet/);
     const kartYaz = async (p, sec, metin) => { await p.fill(sec, metin); await p.press(sec, 'Enter'); };
     await git(fp, 'stok_giris_fisleri.php?yeni=1');
-    await kisaBekle(fp, () => document.activeElement && document.activeElement.classList.contains('st-kart-ara'));
-    const ft = await fp.evaluate(() => {
-      const L = document.getElementById('stListeKol').getBoundingClientRect(), D = document.getElementById('stDetay').getBoundingClientRect(), bar = document.querySelector('.st-eylem-bar').getBoundingClientRect();
-      return { kayar: document.documentElement.scrollHeight - document.documentElement.clientHeight, yanyana: L.right <= D.left + 1, solW: Math.round(L.width), sagW: Math.round(D.width), barIc: bar.bottom <= innerHeight && bar.top > 0 };
+    await kisaBekle(fp, () => !!document.querySelector('#sgPencere:not([hidden]) #sgFisForm'));
+    const sgPencereOk = await fp.evaluate(() => {
+      const w = document.querySelector('#sgPencere .sg-pencere').getBoundingClientRect();
+      const d = document.querySelector('#sgDetay .sg-durum').getBoundingClientRect();
+      return { w: Math.round(w.width), dIc: d.bottom <= w.bottom + 2 && d.top >= w.top };
     });
-    ok('[1366] giriş formu: TEK EKRAN (sayfa kaymaz), liste + form yan yana, eylem çubuğu ekranda; odak ilk kart alanında', ft.kayar <= 2 && ft.yanyana && ft.barIc && ft.sagW >= 620, JSON.stringify(ft));
-    ok('[1366] taşma yok; satır tablosu başlıklı (thead görünür)', (await tasma(fp)) <= 0 && await goster(fp, '.st-ftablo thead'));
-    await fp.selectOption('#stFisForm [name="neden_id"]', { label: 'ALIŞ' });
-    await fp.fill('#stFisForm [name="evrak_no"]', 'IRS-E2E');
-    await kartYaz(fp, '.st-fsatir:nth-child(1) .st-kart-ara', 'STK-0002');
-    ok('Enter: kod → kart çözüldü ("STK-0002 — BİBER (DOLMALIK)"), bakiye ipucu, odak Miktar\'da', (await fp.inputValue('.st-fsatir:nth-child(1) .st-kart-ara')) === 'STK-0002 — BİBER (DOLMALIK)'
-      && /Mevcut: 2\.120 kg/.test(await metin(fp, '.st-fsatir:nth-child(1) .st-fs-ipucu') || '') && await fp.evaluate(() => document.activeElement.name === 'miktar[]'), await metin(fp, '.st-fsatir:nth-child(1) .st-fs-ipucu'));
-    await fp.keyboard.type('100'); await fp.keyboard.press('Enter');
-    ok('Enter: Miktar → Birim', await fp.evaluate(() => document.activeElement.name === 'birim[]'));
-    await fp.keyboard.press('Enter'); await fp.keyboard.type('20'); await fp.keyboard.press('Enter');
-    ok('Enter: Fiyat → İndirim', await fp.evaluate(() => document.activeElement.name === 'indirim_orani[]'));
-    await fp.keyboard.type('10');
-    ok('indirim %10: satır tutarı 1.800,00', (await metin(fp, '.st-fsatir:nth-child(1) .st-fs-tutar-deger')) === '1.800,00', await metin(fp, '.st-fsatir:nth-child(1) .st-fs-tutar-deger'));
-    await fp.fill('.st-fsatir:nth-child(1) [name="indirim_orani[]"]', ''); await fp.keyboard.press('Enter');
-    ok('Enter: İndirim → KDV; satır tutarı 2.000,00', await fp.evaluate(() => document.activeElement.name === 'kdv_orani[]') && (await metin(fp, '.st-fsatir:nth-child(1) .st-fs-tutar-deger')) === '2.000,00');
-    await fp.keyboard.press('Enter');
-    ok('son hücrede Enter → YENİ SATIR + odak yeni satırın kart alanında', (await gorunurSay(fp, '#stFisForm .st-fsatir')) === 2 && await fp.evaluate(() => document.activeElement.classList.contains('st-kart-ara') && document.activeElement.closest('.st-fsatir') === document.querySelectorAll('.st-fsatir')[1]));
-    await kartYaz(fp, '.st-fsatir:nth-child(2) .st-kart-ara', 'STK-0004');
-    await fp.keyboard.type('50'); await fp.keyboard.press('Enter'); await fp.keyboard.press('Enter'); await fp.keyboard.type('1,5');
-    ok('toplamlar: miktar 150 · tutar 2.075,00 · KDV 35,00 (kart KDV\'leri %1 / %20)', (await metin(fp, '[data-top="miktar"]')) === '150' && (await metin(fp, '[data-top="tutar"]')) === '2.075,00' && (await metin(fp, '[data-top="kdv"]')) === '35,00',
-      [await metin(fp, '[data-top="miktar"]'), await metin(fp, '[data-top="tutar"]'), await metin(fp, '[data-top="kdv"]')].join(' | '));
+    ok('[1366] giriş formu: SEBO ikizi pencere + liste + alt durum çubuğu ekranda', sgPencereOk.w >= 620 && sgPencereOk.dIc && await goster(fp, '#sgListe'), JSON.stringify(sgPencereOk));
+    ok('[1366] taşma yok; satır tablosu başlıklı (thead görünür)', (await tasma(fp)) <= 0 && await goster(fp, '#sgSatirTablo thead'));
+    await fp.selectOption('#sgFisForm [name="neden_id"]', { label: 'ALIŞ' });
+    await fp.fill('#sgFisForm [name="evrak_no"]', 'IRS-E2E');
+    await fp.fill('#sgSatirGovde tr:nth-child(1) [name="kart_ara[]"]', 'STK-0002 — BİBER (DOLMALIK)');
+    await fp.dispatchEvent('#sgSatirGovde tr:nth-child(1) [name="kart_ara[]"]', 'change');
+    ok('kart seçilince birim (kg) ve kart KDV (%1) otomatik dolar', (await fp.inputValue('#sgSatirGovde tr:nth-child(1) [name="kart_id[]"]')) === '2'
+      && (await fp.inputValue('#sgSatirGovde tr:nth-child(1) [name="birim[]"]')) === 'kg'
+      && (await fp.inputValue('#sgSatirGovde tr:nth-child(1) [name="kdv_orani[]"]')) === '1');
+    await fp.fill('#sgSatirGovde tr:nth-child(1) [name="miktar[]"]', '100');
+    await fp.fill('#sgSatirGovde tr:nth-child(1) [name="birim_fiyat[]"]', '20');
+    await fp.fill('#sgSatirGovde tr:nth-child(1) [name="indirim_orani[]"]', '10');
+    ok('indirim %10: matrah 1.800,00 ₺', (await metin(fp, '[data-sg-top="matrah"]')) === '1.800,00 ₺', await metin(fp, '[data-sg-top="matrah"]'));
+    await fp.fill('#sgSatirGovde tr:nth-child(1) [name="indirim_orani[]"]', '');
+    ok('indirim silinince matrah 2.000,00 ₺', (await metin(fp, '[data-sg-top="matrah"]')) === '2.000,00 ₺', await metin(fp, '[data-sg-top="matrah"]'));
+    await fp.click('#sgFisForm [data-sg-satir-ekle]');
+    ok('F2 - Ekle → YENİ SATIR + odak yeni satırın ürün alanında', (await gorunurSay(fp, '#sgSatirGovde tr')) === 2 && await fp.evaluate(() => document.activeElement && document.activeElement.name === 'kart_ara[]'));
+    await fp.fill('#sgSatirGovde tr:nth-child(2) [name="kart_ara[]"]', 'STK-0004 — KASA');
+    await fp.dispatchEvent('#sgSatirGovde tr:nth-child(2) [name="kart_ara[]"]', 'change');
+    await fp.fill('#sgSatirGovde tr:nth-child(2) [name="miktar[]"]', '50');
+    await fp.fill('#sgSatirGovde tr:nth-child(2) [name="birim_fiyat[]"]', '1,5');
+    ok('toplamlar: matrah 2.075,00 ₺ · KDV 35,00 ₺ (kart KDV\'leri %1 / %20)', (await metin(fp, '[data-sg-top="matrah"]')) === '2.075,00 ₺' && (await metin(fp, '[data-sg-top="kdv"]')) === '35,00 ₺',
+      [await metin(fp, '[data-sg-top="matrah"]'), await metin(fp, '[data-sg-top="kdv"]')].join(' | '));
     await shot(fp, 'B_form_pc');
     n0 = fpost();
-    await fp.keyboard.press('Control+s');
-    await yenilenmeBekle(fp, n0);
+    await fp.click('#sgFisForm [data-sg-kaydet]');
+    await kisaBekle(fp, () => document.getElementById('sgPencere').hidden, null, 8000);
+    await bekle(350);
     let E = S7.say(); let son = E.fisler[E.fisler.length - 1];
-    ok('Ctrl+S kaydeder: DB +1 giriş fişi (evrak IRS-E2E), detayına gidildi (?id=), toast fiş no', E.fis === E0.fis + 1 && son.tur === 'giris' && new RegExp('id=' + son.id).test(fp.url()) && (await metin(fp, '#stDetay .st-unvan')) === son.fis_no && new RegExp(son.fis_no).test(await toastMetin(fp) || ''), JSON.stringify(son));
+    ok('Kaydet: DB +1 giriş fişi (evrak IRS-E2E), pencere kapandı, listede yeni fiş seçili', E.fis === E0.fis + 1 && son.tur === 'giris'
+      && (await fp.$eval('#sgListe tbody tr[aria-selected="true"]', e => e.getAttribute('data-id'))) === String(son.id), JSON.stringify(son));
     ok('bakiye arttı: Biber Merkez 2.120 → 2.220 kg, Kasa +50', E.kartlar['2'].depo['Merkez Depo'] === 2220000 && E.kartlar['4'].depo['Merkez Depo'] === E0.kartlar['4'].depo['Merkez Depo'] + 50000);
-    ok('detay: 2 satır, tutar sütunları, liste başında yeni fiş seçili', (await gorunurSay(fp, '#stDetay .st-fis-tablo tbody tr')) === 2 && (await fp.$eval('#stListe a.st-satir[aria-current="true"]', e => e.getAttribute('data-id'))) === String(son.id));
     let girisId = son.id;
 
-    // master-detail (fiş listesi)
+    // listeden fiş açma (parca=detay)
     const ilkFis = E.fisler.find(f => f.tur === 'giris' && f.id !== girisId);
-    await fp.click(`#stListe a.st-satir[data-id="${ilkFis.id}"]`);
-    ok('fiş listesi satırı → detay sayfa yenilemeden (parca=detay); URL ?id=', await detayBekle(fp, ilkFis.id) && new RegExp('id=' + ilkFis.id).test(fp.url()) && S7.sayi(/parca=detay/) >= 1);
+    await fp.dblclick(`#sgListe tr[data-id="${ilkFis.id}"]`);
+    ok('fiş listesi çift tık → pencere sayfa yenilemeden (parca=detay) açılır', await kisaBekle(fp, i => { const d = document.getElementById('sgDetay'); return d && d.getAttribute('data-id') === String(i) && !document.getElementById('sgPencere').hidden; }, ilkFis.id) && S7.sayi(/parca=detay/) >= 1);
 
-    // iptal
-    await git(fp, 'stok_giris_fisleri.php?id=' + girisId); await detayBekle(fp, girisId);
+    // Düzelt + PR #1174 Madde 1 (kayıtlı KDV korunur, ürün değişince birim+KDV değişir) + iptal + kopya
+    await git(fp, 'stok_giris_fisleri.php?duzelt=' + girisId);
+    await kisaBekle(fp, () => !!document.querySelector('#sgPencere:not([hidden]) #sgFisForm'));
     const eskiId = girisId;
-    await fp.click('#stDetay a[href*="duzelt="]'); await fp.waitForLoadState('load');
-    ok('Düzelt → dolu form, başlıkta fiş no, düğme "Güncelle"', (await gorunurSay(fp, '#stFisForm .st-fsatir')) === 2 && (await metin(fp, '#stok') || '').includes(son.fis_no) && /Güncelle/.test(await metin(fp, '#stFisForm [data-kaydet]') || ''));
-    await fp.fill('#stFisForm [name="aciklama"]', 'DÜZELTİLDİ DENEME');
-    await fp.click('#stFisForm [data-kaydet]');
-    await fp.waitForURL(/[?&]id=\d+/); await fp.waitForLoadState('load');
-    E = S7.say();
-    girisId = +new URL(fp.url()).searchParams.get('id');
-    ok('Güncelle → aynı numarayla yeni sürüm açık, eski sürüm iptal, stok aynı', girisId > eskiId && E.fisler.find(f => f.id === girisId).fis_no === son.fis_no && E.fisler.find(f => f.id === eskiId).durum === 'iptal' && /DÜZELTİLDİ DENEME/.test(await metin(fp, '#stDetay') || ''));
-    await fp.click('#stDetay [data-st-modal="iptal"]');
-    ok('İptal et → modal (z ≥ 600), başlıkta fiş no, "Fişi iptal et" neden girilene dek kapalı', await modalAcik(fp, 'stModalIptal') && (await metin(fp, '#stModalIptal [data-iptal-no]')) === son.fis_no
-      && await fp.$eval('#stModalIptal [data-iptal-onay]', e => e.disabled) && +(await fp.$eval('#stModalIptal', e => getComputedStyle(e).zIndex)) >= 600);
-    await fp.fill('#stModalIptal [name="neden"]', 'Test iptali');
-    ok('neden ≥ 3 → düğme etkin', !(await fp.$eval('#stModalIptal [data-iptal-onay]', e => e.disabled)));
+    ok('Düzelt → dolu form (2 satır), başlıkta fiş no, Kaydet düğmesi', (await gorunurSay(fp, '#sgSatirGovde tr')) === 2 && (await metin(fp, '#sgPencereBaslik') || '').includes(son.fis_no) && await goster(fp, '#sgFisForm [data-sg-kaydet]'));
+    await fp.selectOption('#sgSatirGovde tr:nth-child(1) [name="kdv_orani[]"]', '0');
+    await fp.fill('#sgFisForm [name="aciklama"]', 'DÜZELTİLDİ DENEME');
     n0 = fpost();
-    await fp.click('#stModalIptal [data-iptal-onay]');
-    await yenilenmeBekle(fp, n0);
+    await fp.click('#sgFisForm [data-sg-kaydet]');
+    await kisaBekle(fp, () => document.getElementById('sgPencere').hidden, null, 8000);
+    await bekle(350);
     E = S7.say();
-    ok('iptal: DB durum iptal, Biber bakiyesi geri (2.120), detayda İPTAL şeridi', E.fisler.find(f => f.id === girisId).durum === 'iptal' && E.kartlar['2'].depo['Merkez Depo'] === 2120000 && await goster(fp, '#stDetay .st-iptal-serit'));
-    await fp.click('#stDetay [data-kopya]'); await fp.waitForLoadState('load');
-    ok('Kopyala → yeni form, satırlar dolu (2), "kopyalandı" bilgisi', /kopya=/.test(fp.url()) && (await gorunurSay(fp, '#stFisForm .st-fsatir')) === 2 && (await fp.inputValue('.st-fsatir:nth-child(1) .st-kart-ara')) === 'STK-0002 — BİBER (DOLMALIK)' && /kopyalandı/.test(await metin(fp, '[data-kaynak-bilgi]') || ''));
+    girisId = E.fisler[E.fisler.length - 1].id;
+    ok('Güncelle → aynı numarayla yeni sürüm, eski sürüm iptal, stok aynı', girisId > eskiId && E.fisler.find(f => f.id === girisId).fis_no === son.fis_no && E.fisler.find(f => f.id === eskiId).durum === 'iptal');
+    // PR #1174 Madde 1: KDV %0 kayıtlı fişi tekrar Düzelt'te aç, KDV'ye dokunmadan kaydet → %0 ezilmemeli!
+    await git(fp, 'stok_giris_fisleri.php?duzelt=' + girisId);
+    await kisaBekle(fp, () => !!document.querySelector('#sgPencere:not([hidden]) #sgFisForm'));
+    const kdvOnce = await fp.inputValue('#sgSatirGovde tr:nth-child(1) [name="kdv_orani[]"]');
+    await fp.fill('#sgFisForm [name="aciklama"]', 'KDV KORUNDU');
+    await fp.click('#sgFisForm [data-sg-kaydet]');
+    await kisaBekle(fp, () => document.getElementById('sgPencere').hidden, null, 8000);
+    await bekle(350);
+    E = S7.say();
+    girisId = E.fisler[E.fisler.length - 1].id;
+    await git(fp, 'stok_giris_fisleri.php?duzelt=' + girisId);
+    await kisaBekle(fp, () => !!document.querySelector('#sgPencere:not([hidden]) #sgFisForm'));
+    const kdvSonra = await fp.inputValue('#sgSatirGovde tr:nth-child(1) [name="kdv_orani[]"]');
+    ok('PR #1174 Madde 1: Düzelt kaydında kayıtlı KDV (%0) kart KDV\'si (%1) ile ezilmez', kdvOnce === '0' && kdvSonra === '0', kdvOnce + ' -> ' + kdvSonra);
+    await fp.click('#sgDetay [data-sg-sil]');
+    ok('İptal et → modal (z ≥ 600), başlıkta fiş no', await modalAcik(fp, 'sgModalIptal') && (await metin(fp, '#sgModalIptal [data-iptal-no]')) === son.fis_no
+      && +(await fp.$eval('#sgModalIptal', e => getComputedStyle(e).zIndex)) >= 600);
+    await fp.fill('#sgModalIptal [name="neden"]', 'Test iptali');
+    n0 = fpost();
+    await fp.click('#sgModalIptal button[type="submit"]');
+    await kisaBekle(fp, () => document.getElementById('sgModalIptal').hidden, null, 8000);
+    await bekle(350);
+    E = S7.say();
+    ok('iptal: DB durum iptal, Biber bakiyesi geri (2.120), listede kırmızı satır (sg-iptal)', E.fisler.find(f => f.id === girisId).durum === 'iptal' && E.kartlar['2'].depo['Merkez Depo'] === 2120000
+      && !!(await fp.$(`#sgListe tr[data-id="${girisId}"].sg-iptal`)));
+    await git(fp, 'stok_giris_fisleri.php?kopya=' + girisId);
+    await kisaBekle(fp, () => !!document.querySelector('#sgPencere:not([hidden]) #sgFisForm'));
+    ok('Kopyala → yeni form, satırlar dolu (2), "kopyalandı" bilgisi', /kopya=/.test(fp.url()) && (await gorunurSay(fp, '#sgSatirGovde tr')) === 2 && (await fp.inputValue('#sgSatirGovde tr:nth-child(1) [name="kart_ara[]"]')) === 'STK-0002 — BİBER (DOLMALIK)' && /kopyalandı/.test(await metin(fp, '#sgDetay') || ''));
 
     // yetersiz stok → Yine de kaydet
     await git(fp, 'stok_cikis_fisleri.php?yeni=1');
@@ -423,10 +446,11 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     // v555: dönüşüm sayfası kaldırıldı (410 tombstone) — tarayıcıda 410 gelir, form/sekme YOK; stok sekme şeridinde Dönüşüm bağlantısı çıkmaz.
     const donYan = await git(fp, 'stok_donusum_fisleri.php?yeni=1');
     ok('dönüşüm sayfası: 410 tombstone (form yok, Stok Kartları bağlantısı var)', donYan.status() === 410 && !(await goster(fp, '#stFisForm')) && (await fp.locator('a[href="stok_kartlari.php"]').count()) === 1);
-    await git(fp, 'stok_giris_fisleri.php');
+    await git(fp, 'stok_cikis_fisleri.php');
     ok('sekme şeridi: Dönüşüm sekmesi YOK, 5 sekme + Kantar (Mal Kabul) bağlantısı', (await fp.locator('.st-sekmeler a[href="stok_donusum_fisleri.php"]').count()) === 0 && (await fp.locator('.st-sekmeler .st-sekme').count()) === 6);
 
     // v558: dönüşüm türü koddan söküldü — sayfa DOM'unda iz yok (sidebar'daki ERP-2 e-Dönüşüm bağlantısı hariç); sunucu tur=donusum POST'unu reddeder (422), fiş yazılmaz.
+    await git(fp, 'stok_giris_fisleri.php');
     const donIz = await fp.evaluate(() => {
         const html = document.documentElement.outerHTML.toLowerCase().replace(/edonusum_[a-z0-9_.-]*|e-dönüşüm|sebo_stok_donusum_[a-z0-9_.-]*|sebo stok dönüşüm fişleri/g, '');   // v658: SEBO aynası menü girişi stok izi değil
         return html.indexOf('donusum') + html.indexOf('dönüşüm') + 2;
@@ -435,7 +459,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     const donPost = await fp.evaluate(async () => {
         const fd = new URLSearchParams(); fd.set('islem', 'fis_kaydet'); fd.set('tur', 'donusum'); fd.set('tarih', '2026-11-13'); fd.set('depo', 'Merkez Depo');
         fd.append('kart_id[]', '1'); fd.append('miktar[]', '5'); fd.append('yon[]', 'C'); fd.append('kart_id[]', '2'); fd.append('miktar[]', '5'); fd.append('yon[]', 'G');
-        const c = document.querySelector('input[name="csrf"]'); if (c) fd.set('csrf', c.value);
+        const c = document.getElementById('sgPage'); if (c) fd.set('csrf', c.getAttribute('data-csrf') || '');
         const r = await fetch('stok_kaydet.php', { method: 'POST', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' }, body: fd });
         return { st: r.status, t: (await r.text()).slice(0, 200) };
     });
@@ -443,7 +467,8 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
 
     // cari seçili alış + kantardan doldur
     await git(fp, 'stok_giris_fisleri.php?yeni=1');
-    await fp.click('#stFisForm [data-st-modal="kantar"]');
+    await kisaBekle(fp, () => !!document.querySelector('#sgPencere:not([hidden]) #sgFisForm'));
+    await fp.click('#sgFisForm [data-sg-kantar-ac]');
     ok('Kantardan doldur → modal; 3 aday (Şube kantarı da kısıtsız oturumda)', await modalAcik(fp, 'stModalKantar') && (await gorunurSay(fp, '#stModalKantar .st-kaynak-satir')) === 3);
     await fp.fill('#stKantarAra', 'karpuz');
     ok('modal araması süzer (karpuz → 1)', (await gorunurSay(fp, '#stModalKantar .st-kaynak-satir')) === 1);
@@ -451,21 +476,24 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     const k1 = E.kantar.find(k => k.fis_no === '1201');
     await fp.check(`#stModalKantar input[name="kantar_id"][value="${k1.id}"]`);
     await fp.click('#stModalKantar button[type="submit"]');
-    ok('Seç → form doldu: Domates, 6.120 kg, cari ÖRNEK TARIM, bilgi şeridi; modal kapandı', await kisaBekle(fp, () => document.getElementById('stModalKantar').hidden) && (await fp.inputValue('.st-fsatir:nth-child(1) .st-kart-ara')) === 'STK-0001 — DOMATES (SALKIM)'
-      && (await fp.inputValue('.st-fsatir:nth-child(1) [name="miktar[]"]')) === '6.120' && /ÖRNEK TARIM/.test(await fp.inputValue('#stFisForm [name="cari_ara"]')) && /Kantar #1201/.test(await metin(fp, '[data-kaynak-bilgi]') || '')
-      && (await fp.inputValue('#stFisForm [name="kaynak_id"]')) === String(k1.id));
-    await fp.selectOption('#stFisForm [name="neden_id"]', { label: 'ALIŞ' });
+    ok('Seç → form doldu: Domates, 6120 kg, cari ÖRNEK TARIM, bilgi şeridi; modal kapandı', await kisaBekle(fp, () => document.getElementById('stModalKantar').hidden && !!document.querySelector('[data-kantar-bilgi]'))
+      && (await fp.inputValue('#sgSatirGovde tr:nth-child(1) [name="kart_ara[]"]')) === 'STK-0001 — DOMATES (SALKIM)'
+      && (await fp.inputValue('#sgSatirGovde tr:nth-child(1) [name="miktar[]"]')) === '6120' && /ÖRNEK TARIM/.test(await fp.inputValue('#sgFisForm [name="cari_ara"]')) && /Kantar #1201/.test(await metin(fp, '[data-kantar-bilgi]') || '')
+      && (await fp.inputValue('#sgFisForm [name="kaynak_id"]')) === String(k1.id));
+    await fp.selectOption('#sgFisForm [name="neden_id"]', { label: 'ALIŞ' });
     n0 = fpost();
-    await fp.click('#stFisForm [data-kaydet]');
-    ok('cari seçili + fiyat yok → satır hatası (birim fiyat zorunlu), kayıt yok', await kisaBekle(fp, () => !!document.querySelector('#stFisForm .st-fsatir .st-hata')) && S7.say().fis === E.fis);
-    await fp.fill('.st-fsatir:nth-child(1) [name="birim_fiyat[]"]', '9,50');
+    await fp.click('#sgFisForm [data-sg-kaydet]');
+    ok('cari seçili + fiyat yok → satır hatası (birim fiyat zorunlu), kayıt yok', await kisaBekle(fp, () => !!document.querySelector('#sgFisForm .sg-hatali')) && S7.say().fis === E.fis);
+    await fp.fill('#sgSatirGovde tr:nth-child(1) [name="birim_fiyat[]"]', '9,50');
     n0 = fpost();
-    await fp.click('#stFisForm [data-kaydet]');
-    await yenilenmeBekle(fp, n0);
+    await fp.click('#sgFisForm [data-sg-kaydet]');
+    await kisaBekle(fp, () => document.getElementById('sgPencere').hidden, null, 8000);
+    await bekle(350);
     let E2 = S7.say(); son = E2.fisler[E2.fisler.length - 1];
     ok('kantar + cari alış kaydedildi: kaynak kantar, cari hareketi +1 (alacak dekontu)', son.kaynak_modul === 'kantar' && +son.kaynak_id === k1.id && son.cari_hareket_id && E2.cari_hareket === E.cari_hareket + 1, JSON.stringify(son));
     await git(fp, 'stok_giris_fisleri.php?yeni=1');
-    await fp.click('#stFisForm [data-st-modal="kantar"]'); await modalAcik(fp, 'stModalKantar');
+    await kisaBekle(fp, () => !!document.querySelector('#sgPencere:not([hidden]) #sgFisForm'));
+    await fp.click('#sgFisForm [data-sg-kantar-ac]'); await modalAcik(fp, 'stModalKantar');
     ok('aynı kantar fişi artık "Aktarıldı" ve seçilemez', await fp.$eval(`#stModalKantar input[name="kantar_id"][value="${k1.id}"]`, e => e.disabled) && /Aktarıldı/.test(await metin(fp, '#stModalKantar .st-kaynak-satir--pasif') || ''));
     await fp.keyboard.press('Escape');
     ok('Esc kantar modalını kapatır', await kisaBekle(fp, () => document.getElementById('stModalKantar').hidden));
@@ -476,29 +504,27 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     console.log('\n=== 7. Fiş formu mobil (390x844) ===');
     const fm = await sayfa(browser, S7, { width: 390, height: 844 }, { dokunmatik: true });
     await git(fm, 'stok_giris_fisleri.php');
-    ok('[390] fiş listesi: tam ekran, form/detay gizli, taşma yok', await goster(fm, '#stListeKol') && !(await goster(fm, '#stDetay')) && (await tasma(fm)) <= 0);
+    ok('[390] fiş listesi: tam ekran, pencere gizli, taşma yok', await goster(fm, '#sgListeKol') && !(await goster(fm, '#sgPencere')) && (await tasma(fm)) <= 0);
     await git(fm, 'stok_giris_fisleri.php?yeni=1');
-    ok('[390] form: liste gizli, ← Liste görünür, 3 adım başlığı, taşma yok', !(await goster(fm, '#stListeKol')) && await goster(fm, '.st-geri') && (await gorunurSay(fm, '#stFisForm .st-adim')) >= 3 && (await tasma(fm)) <= 0);
-    ok('[390] satır = kart (thead gizli; Miktar/Birim etiketleri görünür)', !(await goster(fm, '.st-ftablo thead')) && await goster(fm, '.st-fsatir .st-fs-etiket'));
-    ky = await kucukYazi(fm, '#stFisForm');
+    await kisaBekle(fm, () => !!document.querySelector('#sgPencere:not([hidden]) #sgFisForm'));
+    ok('[390] form: pencere görünür, taşma yok', await goster(fm, '#sgFisForm') && (await tasma(fm)) <= 0);
+    ok('[390] satır = kart (thead gizli)', !(await goster(fm, '#sgSatirTablo thead')));
+    ky = await kucukYazi(fm, '#sgFisForm');
     ok('[390] form girdileri ≥ 16px', ky.length === 0, ky.join(','));
-    kh = await kucukHedef(fm, '#stDetay');
-    ok('[390] form dokunma hedefleri ≥ 44px', kh.length === 0, JSON.stringify(kh));
-    const mbar = await fm.evaluate(() => { const b = document.querySelector('.st-eylem-bar').getBoundingClientRect(), bn = document.querySelector('.bottomnav').getBoundingClientRect(); return { alt: Math.round(b.bottom), bnUst: Math.round(bn.top), gor: b.top >= 0 && b.height > 0 }; });
-    ok('[390] alt eylem çubuğu (toplam + Kaydet) bottomnav\'ın ÜSTÜNDE, ekranda', mbar.gor && mbar.alt <= mbar.bnUst + 1, JSON.stringify(mbar));
     await shot(fm, 'B_form_mobil');
-    await fm.selectOption('#stFisForm [name="neden_id"]', { label: 'SAYIM FAZLASI' });
-    await fm.fill('.st-fsatir:nth-child(1) .st-kart-ara', 'STK-0005 — EURO PALET');
-    await fm.fill('.st-fsatir:nth-child(1) [name="miktar[]"]', '14');
-    await fm.tap('#stFisForm [data-satir-ekle]');
-    ok('[390] ＋ Satır ekle → 2. kart', (await gorunurSay(fm, '#stFisForm .st-fsatir')) === 2);
-    await fm.tap('.st-fsatir:nth-child(2) [data-satir-sil]');
-    ok('[390] ✕ satırı siler', (await gorunurSay(fm, '#stFisForm .st-fsatir')) === 1);
+    await fm.selectOption('#sgFisForm [name="neden_id"]', { label: 'SAYIM FAZLASI' });
+    await fm.fill('#sgSatirGovde tr:nth-child(1) [name="kart_ara[]"]', 'STK-0005 — EURO PALET');
+    await fm.dispatchEvent('#sgSatirGovde tr:nth-child(1) [name="kart_ara[]"]', 'change');
+    await fm.fill('#sgSatirGovde tr:nth-child(1) [name="miktar[]"]', '14');
+    await fm.tap('#sgFisForm [data-sg-satir-ekle]');
+    ok('[390] ＋ F2 - Ekle → 2. kart', (await gorunurSay(fm, '#sgSatirGovde tr')) === 2);
+    await fm.tap('#sgSatirGovde tr:nth-child(2) [data-sg-satir-sil]');
+    ok('[390] ✕ satırı siler', (await gorunurSay(fm, '#sgSatirGovde tr')) === 1);
     n0 = fm.srv.sayi(/^POST \/stok_kaydet/);
-    await fm.tap('#stFisForm [data-kaydet]');
-    await yenilenmeBekle(fm, n0);
-    ok('[390] dokunarak kaydedildi → fiş detayı (tam ekran), Euro Palet +14', /id=\d+/.test(fm.url()) && await goster(fm, '#stDetay .st-unvan') && S7.say().kartlar['5'].depo['Merkez Depo'] === (E2.kartlar['5'].depo['Merkez Depo'] || 0) + 14000, fm.url() + ' | ' + (await metin(fm, '.st-form-hata') || '') + ' | ' + JSON.stringify(S7.say().kartlar['5'].depo) + ' ' + JSON.stringify(E2.kartlar['5'].depo));
-    ok('[390] fiş detayı: satırlar kart görünümünde, taşma yok', (await gorunurSay(fm, '#stDetay .st-hk')) === 1 && (await tasma(fm)) <= 0);
+    await fm.tap('#sgFisForm [data-sg-kaydet]');
+    await kisaBekle(fm, () => document.getElementById('sgPencere').hidden, null, 8000);
+    await bekle(350);
+    ok('[390] dokunarak kaydedildi, Euro Palet +14, taşma yok', S7.say().kartlar['5'].depo['Merkez Depo'] === (E2.kartlar['5'].depo['Merkez Depo'] || 0) + 14000 && (await tasma(fm)) <= 0, JSON.stringify(S7.say().kartlar['5'].depo));
     await fm.context().close();
 
     // ───────────────────────────────────────── 8. v611 — ambalaj tipi · birim dara · HKS ürün · hızlı eklenen kart
@@ -600,7 +626,7 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     const vg = await sayfa(browser, S11, { width: 1366, height: 800 });
     await git(vg, 'stok_giris_fisleri.php?yeni=1');
     ok('[geçiş kapalı] giriş formu: "Önce Depo Tanımları\'nda yeni depo sistemine geçişi tamamlayın." uyarısı, Kaydet kapalı, depo listesi boş', /Önce Depo Tanımları'nda yeni depo sistemine geçişi tamamlayın\./.test(await metin(vg, '[data-depo-gecis]') || '')
-      && await vg.$eval('#stFisForm [data-kaydet]', e => e.disabled) && (await vg.$eval('#stFisForm [name="depo"]', e => [...e.options].map(o => o.value).join('|'))) === '');
+      && await vg.$eval('#sgFisForm [data-sg-kaydet]', e => e.disabled) && (await vg.$eval('#sgFisForm [name="depo"]', e => [...e.options].map(o => o.value).join('|'))) === '');
     await git(vg, 'transfer_fisleri.php?yeni=1');
     ok('[geçiş kapalı] transfer formu: hedef depo listesinde depo yok, uyarı görünür', await goster(vg, '[data-depo-gecis]') && (await vg.$eval('#stFisForm [name="hedef_depo"]', e => e.options.length)) === 1);
     const gf = S11.say().fisler.find(f => f.tur === 'transfer');
@@ -614,14 +640,15 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
     const cf = S12.say().fisler.find(f => f.tur === 'giris' && f.durum === 'gecerli');
     await git(c1, 'stok_giris_fisleri.php?id=' + cf.id);
     const canliSay = () => S12.sayi(/^GET .*parca=canli/);
-    const ilkSatir = await c1.$$eval('#stListe > li', l => l.length);
-    ok('[canlı] kök data-canli; liste ve ayrıntı sorulmaya başlar', await goster(c1, '#stok[data-canli]') && await (async () => { for (let i = 0; i < 160 && canliSay() < 2; i++) await bekle(100); return canliSay() >= 2; })(), String(canliSay()));
-    ok('[canlı] değişiklik yokken görünüm aynı (satır sayısı, seçim)', (await c1.$$eval('#stListe > li', l => l.length)) === ilkSatir && !(await goster(c1, '#stDetay .st-iptal-serit')));
+    const ilkSatir = await c1.$$eval('#sgListe tbody tr[data-sg-satir]', l => l.length);
+    ok('[canlı] kök data-canli; liste ve ayrıntı sorulmaya başlar', await goster(c1, '#sgPage[data-canli]') && await (async () => { for (let i = 0; i < 160 && canliSay() < 2; i++) await bekle(100); return canliSay() >= 2; })(), String(canliSay()));
+    ok('[canlı] değişiklik yokken görünüm aynı (satır sayısı, seçim)', (await c1.$$eval('#sgListe tbody tr[data-sg-satir]', l => l.length)) === ilkSatir && !(await goster(c1, '#sgDetay .sg-uyari--iptal')));
     await git(c2, 'stok_giris_fisleri.php?id=' + cf.id);
-    await c2.click('#stDetay [data-st-modal="iptal"]');
-    await c2.fill('#stModalIptal [name="neden"]', 'Diğer ekrandan'); await c2.click('#stModalIptal [data-iptal-onay]');
-    ok('[canlı] diğer ekranda iptal edilen fiş burada sayfa yenilenmeden iptal görünür', await kisaBekle(c1, () => !!document.querySelector('#stDetay .st-iptal-serit'), null, 15000));
-    ok('[canlı] yenilenen ayrıntıda düğmeler çalışır (Kopyala)', await goster(c1, '#stDetay a[href*="kopya="]') || await goster(c1, '#stDetay [data-st-kopya]'), (await c1.$eval('#stDetay', e => e.innerHTML)).slice(0, 600));
+    await c2.click('#sgDetay [data-sg-sil]');
+    await modalAcik(c2, 'sgModalIptal');
+    await c2.fill('#sgModalIptal [name="neden"]', 'Diğer ekrandan'); await c2.click('#sgModalIptal button[type="submit"]');
+    ok('[canlı] diğer ekranda iptal edilen fiş burada sayfa yenilenmeden iptal görünür', await kisaBekle(c1, () => !!document.querySelector('#sgDetay .sg-uyari--iptal'), null, 15000));
+    ok('[canlı] yenilenen ayrıntıda düğmeler çalışır (Çoğalt)', await goster(c1, '#sgDetay a[href*="kopya="]'), (await c1.$eval('#sgDetay', e => e.innerHTML)).slice(0, 600));
     await c2.context().close();
     await git(c1, 'stok_giris_fisleri.php?yeni=1');
     await bekle(600); const formda = canliSay(); await bekle(6500);

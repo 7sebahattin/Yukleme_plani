@@ -28,7 +28,7 @@
     function kucukMu() { return P.hasAttribute('data-kucuk'); }
     function penceredeMi() { return acikMi() && !(genis.matches && kaydir && kaydir.contains(document.activeElement)); }
     function baskaModal() { return !!document.querySelector('.pm-overlay:not([hidden]):not(#sgPencere), dialog[open]'); }
-    function durumYaz(msg) { var s = document.getElementById('sgDurumMesaj'); if (s) { s.textContent = msg; clearTimeout(s._t); s._t = setTimeout(function () { s.textContent = ''; }, 4000); } }
+    function durumYaz(msg, uyari) { var s = document.getElementById('sgDurumMesaj'); if (s) { s.textContent = msg; s.classList.toggle('sg-durum-mesaj--uyari', !!uyari); clearTimeout(s._t); s._t = setTimeout(function () { s.textContent = ''; s.classList.remove('sg-durum-mesaj--uyari'); }, uyari ? 8000 : 4000); } }
 
     /* ── Seçili satır + alt mavi şerit + araç düğmeleri ── */
     function seritYaz(tr) {
@@ -327,8 +327,9 @@
     function formuBagla() {
         var d = govde.querySelector('#sgDetay'); if (!d) return;
         var bt = d.getAttribute('data-baslik'); if (bt && baslikEl) baslikEl.textContent = bt;
+        var fm = d.tagName === 'FORM' ? d : d.querySelector('form.sg-form-kok');
         // Okuma penceresinde kalem satırı tıklaması orta kutuları günceller
-        if (d.tagName !== 'FORM') {
+        if (!fm) {
             d.addEventListener('click', function (e) {
                 var tr = e.target.closest ? e.target.closest('tr[data-sg-kalem]') : null;
                 if (!tr) return;
@@ -341,10 +342,10 @@
             return;
         }
         var veri = { cariler: [], kartlar: [], pb: 'TRY' };
-        var sc = d.querySelector('#sgFormVeri');
+        var sc = fm.querySelector('#sgFormVeri');
         try { veri = JSON.parse(sc ? sc.textContent : '{}') || veri; } catch (x) {}
-        var cariAra = d.querySelector('#sgCariAra'), cariId = d.querySelector('#sgCariId'), pbEl = d.querySelector('[data-sg-pb]'), kurEl = d.querySelector('[data-sg-kur]');
-        var tbody = d.querySelector('#sgSatirGovde'), sablon = d.querySelector('#sgSatirSablon');
+        var cariAra = fm.querySelector('#sgCariAra'), cariId = fm.querySelector('#sgCariId'), pbEl = fm.querySelector('[data-sg-pb]'), kurEl = fm.querySelector('[data-sg-kur]');
+        var tbody = fm.querySelector('#sgSatirGovde'), sablon = fm.querySelector('#sgSatirSablon');
 
         function cariCoz() {
             if (!cariAra || !cariId) return;
@@ -357,10 +358,10 @@
             }
             cariId.value = bul ? String(bul.id) : '';
             ['kod', 'vergi_d', 'vergi_no', 'adres', 'ilce', 'il'].forEach(function (k) {
-                var el = d.querySelector('[data-sg-cari="' + k + '"]');
+                var el = fm.querySelector('[data-sg-cari="' + k + '"]');
                 if (el) el.textContent = bul ? (bul[k] || '') : '';
             });
-            var refEl = d.querySelector('[data-sg-cari="ref"]');
+            var refEl = fm.querySelector('[data-sg-cari="ref"]');
             if (refEl) refEl.textContent = bul ? String(bul.id) : '';
         }
         if (cariAra) { cariAra.addEventListener('change', cariCoz); cariAra.addEventListener('blur', cariCoz); }
@@ -373,10 +374,11 @@
         }
         if (pbEl) { kurDurum(); pbEl.addEventListener('change', function () { kurDurum(); hesapla(); }); }
 
-        function kartCoz(tr) {
+        function kartCoz(tr, kullaniciDegistirdi) {
             var inp = tr.querySelector('input[name="kart_ara[]"]'), hid = tr.querySelector('input[name="kart_id[]"]');
             var br = tr.querySelector('input[name="birim[]"]'), kdv = tr.querySelector('select[name="kdv_orani[]"]');
             if (!inp || !hid) return;
+            var eskiId = hid.value;
             var ar = katla(inp.value), bul = null;
             if (ar !== '') {
                 for (var i = 0; i < veri.kartlar.length; i++) {
@@ -384,10 +386,11 @@
                     if (katla(k.etiket) === ar || katla(k.kod) === ar || katla(k.ad) === ar) { bul = k; break; }
                 }
             }
-            hid.value = bul ? String(bul.id) : '';
-            if (bul) {
-                if (br && !br.value) br.value = bul.birim;
-                if (kdv && !kdv._secildi) kdv.value = String(bul.kdv);
+            var yeniId = bul ? String(bul.id) : '';
+            hid.value = yeniId;
+            if (kullaniciDegistirdi && bul && yeniId !== eskiId) {
+                if (br) br.value = bul.birim;
+                if (kdv) kdv.value = String(bul.kdv);
             }
         }
 
@@ -415,7 +418,7 @@
                     brutT += brut; indT += isk; matT += mat; kdvT += kdv;
                 }
                 if (tr === secTr) {
-                    var setS = function (k, v) { var el = d.querySelector('[data-sg-s-' + k + ']'); if (el) el.textContent = v; };
+                    var setS = function (k, v) { var el = fm.querySelector('[data-sg-s-' + k + ']'); if (el) el.textContent = v; };
                     setS('ko', '0,0');
                     setS('isk1', iskO.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }));
                     setS('rusum', '0,0');
@@ -426,21 +429,21 @@
                 }
             });
             var netT = Math.round((matT + kdvT) * 100) / 100;
-            var setT = function (k, v) { var el = d.querySelector('[data-sg-top="' + k + '"]'); if (el) el.textContent = paraBicim(v, pb); };
+            var setT = function (k, v) { var el = fm.querySelector('[data-sg-top="' + k + '"]'); if (el) el.textContent = paraBicim(v, pb); };
             setT('brut', brutT); setT('indirim', indT); setT('rusum', 0); setT('matrah', matT);
             setT('kdv', kdvT); setT('fatura', netT); setT('odenecek', netT);
-            var pt = d.querySelector('[data-sg-top-parca]');
+            var pt = fm.querySelector('[data-sg-top-parca]');
             if (pt) pt.textContent = parcaT > 0 ? parcaT.toLocaleString('tr-TR', { maximumFractionDigits: 3 }) : '0';
-            var i1 = d.querySelector('[data-sg-top-isk1]'); if (i1) i1.textContent = paraBicim(indT, pb);
-            var i2 = d.querySelector('[data-sg-top-isk2]'); if (i2) i2.textContent = paraBicim(0, pb);
-            var i3 = d.querySelector('[data-sg-top-isk3]'); if (i3) i3.textContent = paraBicim(0, pb);
-            var tv = d.querySelector('[data-sg-top-tev]'); if (tv) tv.textContent = paraBicim(0, pb);
-            var mt = d.querySelector('[data-sg-top-miktar]');
+            var i1 = fm.querySelector('[data-sg-top-isk1]'); if (i1) i1.textContent = paraBicim(indT, pb);
+            var i2 = fm.querySelector('[data-sg-top-isk2]'); if (i2) i2.textContent = paraBicim(0, pb);
+            var i3 = fm.querySelector('[data-sg-top-isk3]'); if (i3) i3.textContent = paraBicim(0, pb);
+            var tv = fm.querySelector('[data-sg-top-tev]'); if (tv) tv.textContent = paraBicim(0, pb);
+            var mt = fm.querySelector('[data-sg-top-miktar]');
             if (mt) {
                 var parts = Object.keys(birimTop).map(function (b) { return (b === 'KG' ? Math.round(birimTop[b]).toLocaleString('tr-TR') : birimTop[b].toLocaleString('tr-TR', { maximumFractionDigits: 3 })) + ' ' + b; });
                 mt.textContent = parts.length ? parts.join(' · ') : '0';
             }
-            var ss = d.querySelector('[data-sg-satir-say]');
+            var ss = fm.querySelector('[data-sg-satir-say]');
             if (ss) ss.textContent = '(' + tbody.rows.length + ') (1)';
         }
 
@@ -454,23 +457,22 @@
             if (odak) { var inp = tr.querySelector('input[name="kart_ara[]"]'); if (inp) inp.focus(); }
             return true;
         }
-        d._satirEkle = satirEkle;
+        fm._satirEkle = satirEkle;
 
         // Plaka senkronu (üst kutu ↔ Nakliye sekmesi)
-        d.addEventListener('input', function (e) {
+        fm.addEventListener('input', function (e) {
             degisti = true;
             var es = e.target.getAttribute && e.target.getAttribute('data-sg-es');
-            if (es) d.querySelectorAll('[data-sg-es="' + es + '"]').forEach(function (x) { if (x !== e.target) x.value = e.target.value; });
+            if (es) fm.querySelectorAll('[data-sg-es="' + es + '"]').forEach(function (x) { if (x !== e.target) x.value = e.target.value; });
             if (e.target.closest && e.target.closest('#sgSatirGovde')) {
-                if (e.target.name === 'kart_ara[]') kartCoz(e.target.closest('tr'));
+                if (e.target.name === 'kart_ara[]') kartCoz(e.target.closest('tr'), true);
                 hesapla();
             }
         });
-        d.addEventListener('change', function (e) {
+        fm.addEventListener('change', function (e) {
             degisti = true;
-            if (e.target.name === 'kdv_orani[]') e.target._secildi = true;
             if (e.target.closest && e.target.closest('#sgSatirGovde')) {
-                if (e.target.name === 'kart_ara[]') kartCoz(e.target.closest('tr'));
+                if (e.target.name === 'kart_ara[]') kartCoz(e.target.closest('tr'), true);
                 hesapla();
             }
         });
@@ -478,29 +480,29 @@
             var tr = e.target.closest('tr'); if (!tr) return;
             if (e.target.closest('[data-sg-satir-sil]')) {
                 if (tbody.rows.length <= 1) {
-                    tr.querySelectorAll('input[type="text"], input[type="hidden"][name="kart_id[]"]').forEach(function (x) { x.value = ''; });
+                    tr.querySelectorAll('input[type="text"], input[type="hidden"][name="kart_id[]"], input[type="hidden"][name="ek_satir_id[]"]').forEach(function (x) { x.value = ''; });
                 } else tr.remove();
                 degisti = true; hesapla(); return;
             }
             Array.prototype.forEach.call(tbody.rows, function (x) { x.setAttribute('aria-selected', x === tr ? 'true' : 'false'); });
             hesapla();
         });
-        d.addEventListener('click', function (e) {
+        fm.addEventListener('click', function (e) {
             if (e.target.closest('[data-sg-satir-ekle]')) { satirEkle(true); return; }
             if (e.target.closest('[data-sg-kantar-ac]') && KM) { KM.hidden = false; var a = KM.querySelector('#stKantarAra'); if (a) a.focus(); return; }
-            if (e.target.closest('[data-sg-eksi-onay]')) { d.querySelector('input[name="eksiye_izin"]').value = '1'; d.requestSubmit(); }
+            if (e.target.closest('[data-sg-eksi-onay]')) { fm.querySelector('input[name="eksiye_izin"]').value = '1'; fm.requestSubmit(); }
         });
 
-        d.addEventListener('submit', function (e) {
+        fm.addEventListener('submit', function (e) {
             e.preventDefault();
             cariCoz();
-            Array.prototype.forEach.call(tbody.rows, kartCoz);
-            var hataEl = d.querySelector('.sg-form-hata'), eksikEl = d.querySelector('#stEksik');
+            Array.prototype.forEach.call(tbody.rows, function (tr) { kartCoz(tr, false); });
+            var hataEl = fm.querySelector('.sg-form-hata'), eksikEl = fm.querySelector('#stEksik');
             if (hataEl) { hataEl.hidden = true; hataEl.textContent = ''; }
             if (eksikEl) eksikEl.hidden = true;
-            d.querySelectorAll('.sg-hatali').forEach(function (x) { x.classList.remove('sg-hatali'); });
-            var btn = d.querySelector('[data-sg-kaydet]'); if (btn) btn.disabled = true;
-            fetch('stok_kaydet.php', { method: 'POST', body: new FormData(d), headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' }, credentials: 'same-origin' })
+            fm.querySelectorAll('.sg-hatali').forEach(function (x) { x.classList.remove('sg-hatali'); });
+            var btn = fm.querySelector('[data-sg-kaydet]'); if (btn) btn.disabled = true;
+            fetch('stok_kaydet.php', { method: 'POST', body: new FormData(fm), headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' }, credentials: 'same-origin' })
                 .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
                 .then(function (res) {
                     if (btn) btn.disabled = false;
@@ -512,7 +514,7 @@
                     }
                     if (!s.ok) {
                         if (hataEl) { hataEl.textContent = s.hata || 'Kaydedilemedi.'; hataEl.hidden = false; }
-                        Object.keys(s.alanlar || {}).forEach(function (a) { var el = d.querySelector('[name="' + a + '"]'); if (el) el.classList.add('sg-hatali'); });
+                        Object.keys(s.alanlar || {}).forEach(function (a) { var el = fm.querySelector('[name="' + a + '"]'); if (el) el.classList.add('sg-hatali'); });
                         Object.keys(s.satir_hatalari || {}).forEach(function (ri) {
                             var tr = tbody.rows[parseInt(ri, 10)]; if (!tr) return;
                             Object.keys(s.satir_hatalari[ri] || {}).forEach(function (a) { var el = tr.querySelector('[name="' + a + '[]"]'); if (el) el.classList.add('sg-hatali'); });
@@ -522,7 +524,8 @@
                     degisti = false;
                     gizle();
                     history.replaceState(null, '', listeUrl);
-                    durumYaz(s.mesaj || 'Fiş kaydedildi.');
+                    var msg = s.mesaj || 'Fiş kaydedildi.';
+                    durumYaz(msg, /ek bilgiler kaydedilemedi/i.test(msg));
                     listeYukle(listeUrl, { yerinde: true, anahtar: 'id:' + s.id });
                 })
                 .catch(function () { if (btn) btn.disabled = false; if (hataEl) { hataEl.textContent = 'Sunucuya ulaşılamadı.'; hataEl.hidden = false; } });
@@ -582,16 +585,21 @@
     });
 
     document.addEventListener('keydown', function (e) {
-        if (e.defaultPrevented || baskaModal()) return;
+        if (e.defaultPrevented) return;
+        if (e.key === 'Escape') {
+            if (IM && !IM.hidden) { e.preventDefault(); IM.hidden = true; return; }
+            if (KM && !KM.hidden) { e.preventDefault(); KM.hidden = true; return; }
+        }
+        if (baskaModal()) return;
         if (e.key === 'F2' && !e.repeat) {
             e.preventDefault();
-            var f = govde.querySelector('form#sgDetay');
+            var f = govde.querySelector('#sgDetay form.sg-form-kok, form#sgDetay');
             if (penceredeMi() && f && f._satirEkle) { f._satirEkle(true); return; }
             if (izinEkle) pencereGit('stok_giris_fisleri.php?yeni=1');
             return;
         }
         if (e.key === 'F9' && !e.repeat && penceredeMi()) {
-            var fm = govde.querySelector('form#sgDetay');
+            var fm = govde.querySelector('#sgDetay form.sg-form-kok, form#sgDetay');
             if (fm) { e.preventDefault(); fm.requestSubmit(); }
             return;
         }
@@ -622,6 +630,51 @@
     if (ilk) sec(ilk, false);
     else aracDurumu(null);
     if (acikMi()) formuBagla();
+
+    // SEBO eşitlemesi açıkken canlı yenileme (form açıkken sormaz)
+    if (SAYFA.hasAttribute('data-canli')) {
+        var canliIz = '', canliSn = 5000;
+        var canliMesgul = function () {
+            if (document.hidden || baskaModal()) return true;
+            if (acikMi() && govde.querySelector('form.sg-form-kok')) return true;
+            return false;
+        };
+        var canliSor = function () {
+            if (canliMesgul()) { setTimeout(canliSor, canliSn); return; }
+            var adres = location.search;
+            var q = new URLSearchParams(adres);
+            q.set('parca', 'canli'); q.set('iz', canliIz);
+            fetch(location.pathname + '?' + q.toString(), { headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' }, credentials: 'same-origin' })
+                .then(function (r) { return r.status === 204 ? null : (r.ok ? r.json() : Promise.reject(r.status)); })
+                .then(function (o) {
+                    canliSn = 5000;
+                    if (!o || !o.ok || location.search !== adres || canliMesgul()) return;
+                    canliIz = o.iz || '';
+                    if (o.liste) {
+                        var doc = new DOMParser().parseFromString(o.liste, 'text/html');
+                        var y = doc.getElementById('sgListeKol'), g = y && y.querySelector('#sgListe tbody');
+                        if (g) {
+                            var eski = secili();
+                            var anahtar = eski ? (eski.getAttribute('data-id') ? 'id:' + eski.getAttribute('data-id') : 'sebo:' + eski.getAttribute('data-sebo-ref')) : '';
+                            g = document.importNode(g, true);
+                            if (Duzen) Duzen.sirala(g);
+                            T.tBodies[0].replaceWith(g);
+                            kaydir.hidden = y.querySelector('#sgTabloKap').hidden;
+                            ['.sg-bekleyen-kap', '#sgSonucYok', '.sg-alt'].forEach(function (sel) { degisen(document.getElementById('sgListeKol'), y, sel); });
+                            var p = anahtar.split(':'), tr = p[1] ? T.querySelector('tr[data-sg-satir][' + (p[0] === 'sebo' ? 'data-sebo-ref' : 'data-id') + '="' + parseInt(p[1], 10) + '"]') : null;
+                            sec(tr || satirlar()[0] || null, false);
+                        }
+                    }
+                    if (o.detay && acikMi() && !govde.querySelector('form.sg-form-kok')) {
+                        var dd = new DOMParser().parseFromString(o.detay, 'text/html').getElementById('sgDetay');
+                        if (dd) { govde.textContent = ''; govde.appendChild(document.importNode(dd, true)); formuBagla(); }
+                    }
+                })
+                .catch(function () { canliSn = 30000; })
+                .then(function () { setTimeout(canliSor, canliSn); });
+        };
+        setTimeout(canliSor, canliSn);
+    }
 
     window.sgEkran = { kapat: kapat, hucreDuzelt: function () { var tr = secili(); if (tr) sec(tr, false); } };
 })();

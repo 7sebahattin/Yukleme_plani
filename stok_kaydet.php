@@ -80,19 +80,37 @@ try {
             stok_kapi('create');
             $s = stok_fis_kaydet($pdo, $P, $uid);
             $s = sebo_sg_sonra($pdo, $s, $uid);
-            if (!empty($s['ok']) && empty($s['tekrar']) && (string)($P['tur'] ?? '') === 'giris') stok_giris_kayit_sonra($pdo, (int)$s['id'], $P, $uid);
+            $ekHata = false;
+            if (!empty($s['ok']) && empty($s['tekrar']) && (string)($P['tur'] ?? '') === 'giris') {
+                try {
+                    stok_giris_kayit_sonra($pdo, (int)$s['id'], $P, $uid);
+                } catch (Throwable $e) {
+                    error_log('[stok_kaydet] ek_kayit: ' . $e->getMessage());
+                    $ekHata = true;
+                }
+            }
             $turSayfa = stok_fis_turleri()[(string)($P['tur'] ?? '')]['sayfa'] ?? 'stok_giris_fisleri.php';
             if (!empty($s['ok'])) $geri = $turSayfa . '?id=' . (int)$s['id'];
-            stok_cevap($s, $geri, !empty($s['tekrar']) ? 'Fiş zaten kaydedilmişti' : 'Fiş kaydedildi', $json);
+            if ($ekHata) $s['mesaj'] = 'Fiş kaydedildi, ek bilgiler kaydedilemedi';
+            stok_cevap($s, $geri, !empty($s['tekrar']) ? 'Fiş zaten kaydedilmişti' : ($ekHata ? 'Fiş kaydedildi, ek bilgiler kaydedilemedi' : 'Fiş kaydedildi'), $json);
 
         case 'fis_duzelt':
             stok_kapi('create');
             stok_kapi('delete');
             $s = sebo_sg_duzelt($pdo, $id, $P, $uid);
-            if (!empty($s['ok']) && (string)($P['tur'] ?? '') === 'giris') stok_giris_kayit_sonra($pdo, (int)$s['id'], $P, $uid, $id);
+            $ekHata = false;
+            if (!empty($s['ok']) && (string)($P['tur'] ?? '') === 'giris') {
+                try {
+                    stok_giris_kayit_sonra($pdo, (int)$s['id'], $P, $uid, $id);
+                } catch (Throwable $e) {
+                    error_log('[stok_kaydet] ek_kayit_duzelt: ' . $e->getMessage());
+                    $ekHata = true;
+                }
+            }
             $turSayfa = stok_fis_turleri()[(string)($P['tur'] ?? '')]['sayfa'] ?? 'stok_giris_fisleri.php';
             if (!empty($s['ok'])) $geri = $turSayfa . '?id=' . (int)$s['id'];
-            stok_cevap($s, $geri, 'Fiş güncellendi', $json);
+            if ($ekHata) $s['mesaj'] = 'Fiş kaydedildi, ek bilgiler kaydedilemedi';
+            stok_cevap($s, $geri, $ekHata ? 'Fiş kaydedildi, ek bilgiler kaydedilemedi' : 'Fiş güncellendi', $json);
 
         case 'fis_iptal':
             stok_kapi('delete');

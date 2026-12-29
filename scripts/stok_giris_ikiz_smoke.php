@@ -287,4 +287,329 @@ ok('çıktılar: Yazdır (HTML), CSV ve XLSX (PK zip) hatasız üretilir',
     && $rCsv['kod'] === 200 && str_contains($rCsv['govde'], 'Belge No')
     && $rXlsx['kod'] === 200 && str_starts_with($rXlsx['govde'], 'PK'));
 
+echo "\n=== 8. PR #1174 Madde 2: SEBO durum şeridi, düğmeler (form dışında) ve liste durum rozeti ===\n";
+sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '1', 'stok_giris_oto' => '1', 'stok_giris_bas' => '2026-12-01'], 1);
+$rGid = post(['islem' => 'fis_kaydet', 'tur' => 'giris', 'tarih' => '2026-12-26', 'depo' => 'Merkez Depo', 'neden_id' => $nedenAlis,
+    'cari_id' => (string)$C['Örnek Tarım Ltd.'], 'para_birimi' => 'TRY', 'evrak_no' => 'SEBO-ERR-1', 'aciklama' => 'SEBO hata testi',
+    'kart_id' => [(string)$K['Domates (Salkım)']], 'miktar' => ['100'], 'birim' => ['kg'], 'birim_fiyat' => ['10'], 'kdv_orani' => ['1'], 'yon' => ['G']]);
+$gidId = (int)(js($rGid)['id'] ?? 0);
+// 8a: durum='gidiyor' + GONDERIM_HATASI → "SEBO'ya yazılamadı" + "Yeniden dene" + listede rozet
+$db->prepare('DELETE FROM sebo_stok_giris_bag WHERE fis_id = ?')->execute([$gidId]);
+$db->prepare("INSERT INTO sebo_stok_giris_bag (sebo_ref, fis_id, durum, belge_no, neden, created_at) VALUES (NULL, ?, 'gidiyor', NULL, '', ?)")
+    ->execute([$gidId, $now]);
+$db->prepare("INSERT INTO sebo_duzeltmeler (modul, hedef_ref, durum, gonderim_no, gonderim_yuku, son_mesaj, gonderen_id, gonderim_zamani, created_at) VALUES ('stok_giris', ?, ?, 1, ?, ?, 1, ?, ?)")
+    ->execute([-$gidId, SeboKayitDurumu::GONDERIM_HATASI, json_encode(['islem' => 'yeni']), 'Bağlantı zaman aşımı', $now, $now]);
+
+$rListErr = get('stok_giris_fisleri.php');
+ok('sorunlu fişin satırında listede SEBO durum rozeti ("SEBO\'ya yazılamadı") görünür',
+    str_contains($rListErr['govde'], 'data-id="' . $gidId . '"')
+    && (bool)preg_match('/data-id="' . $gidId . '"[\s\S]{0,600}sg-rozet--sebo-uyari">SEBO&#039;ya yazılamadı<\/span>/', $rListErr['govde']));
+
+$rDuzErr = get('stok_giris_fisleri.php', ['duzelt' => (string)$gidId]);
+$gErr = $rDuzErr['govde'];
+preg_match('/<form\b[^>]*id="sgFisForm"[^>]*>([\s\S]*?)<\/form>/', $gErr, $mForm);
+$icForm = $mForm[1] ?? '';
+ok('düzeltme penceresinde SEBO\'ya yazılamadı uyarısı, neden ve "Yeniden dene" düğmesi görünür; form içi form YOK',
+    $rDuzErr['kod'] === 200 && uyari_yok($rDuzErr)
+    && str_contains($gErr, 'sebo-kart-durum--hata') && str_contains($gErr, 'SEBO&#039;ya yazılamadı')
+    && str_contains($gErr, 'Bağlantı zaman aşımı') && str_contains($gErr, 'action="sebo_stok_giris_kaydet.php"')
+    && str_contains($gErr, '>Yeniden dene</button>')
+    && $icForm !== '' && !str_contains($icForm, '<form'));
+
+$rOkuErr = get('stok_giris_fisleri.php', ['id' => (string)$gidId]);
+ok('okuma penceresinde de SEBO\'ya yazılamadı uyarısı ve "Yeniden dene" düğmesi görünür',
+    str_contains($rOkuErr['govde'], 'sebo-kart-durum--hata') && str_contains($rOkuErr['govde'], '>Yeniden dene</button>'));
+
+// 8b: durum='duzelt' → "SEBO'daki hâline dön" + "Yeniden dene" (ikisi de fiş formunun DIŞINDA)
+$db->prepare("UPDATE sebo_stok_giris_bag SET sebo_ref = 5088, durum = 'duzelt', belge_no = 888 WHERE fis_id = ?")->execute([$gidId]);
+$rDuzGeri = get('stok_giris_fisleri.php', ['duzelt' => (string)$gidId]);
+$gGeri = $rDuzGeri['govde'];
+preg_match('/<form\b[^>]*id="sgFisForm"[^>]*>([\s\S]*?)<\/form>/', $gGeri, $mForm2);
+ok('durum=duzelt iken "SEBO\'daki hâline dön" ve "Yeniden dene" düğmeleri görünür, fiş formunun dışındadır',
+    str_contains($gGeri, '>SEBO&#039;daki hâline dön</button>') && str_contains($gGeri, '>Yeniden dene</button>')
+    && ($mForm2[1] ?? '') !== '' && !str_contains($mForm2[1], '<form'));
+
+// 8c: durum='esit' + iptal hatası → "Tamam" düğmesi (fiş formunun DIŞINDA)
+$db->prepare("UPDATE sebo_stok_giris_bag SET durum = 'esit' WHERE fis_id = ?")->execute([$gidId]);
+$db->prepare("INSERT INTO sebo_duzeltmeler (modul, hedef_ref, durum, gonderim_no, gonderim_yuku, son_mesaj, gonderen_id, gonderim_zamani, created_at) VALUES ('stok_giris', 5088, ?, 1, ?, ?, 1, ?, ?)")
+    ->execute([SeboKayitDurumu::GONDERIM_HATASI, json_encode(['islem' => 'iptal']), 'İptal reddedildi', $now, $now]);
+$rTamam = get('stok_giris_fisleri.php', ['duzelt' => (string)$gidId]);
+$gTamam = $rTamam['govde'];
+preg_match('/<form\b[^>]*id="sgFisForm"[^>]*>([\s\S]*?)<\/form>/', $gTamam, $mForm3);
+ok('iptal hatasında "Tamam" düğmesi görünür ve fiş formunun dışındadır',
+    str_contains($gTamam, '>Tamam</button>') && str_contains($gTamam, 'İptal reddedildi')
+    && ($mForm3[1] ?? '') !== '' && !str_contains($mForm3[1], '<form'));
+sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '0', 'stok_giris_oto' => '0', 'stok_giris_bas' => '2026-12-01'], 1);
+
+echo "\n=== 9. PR #1174 Madde 3: SEBO ayna fişlerinde depo yetkisi (liste + ?sebo= + ?cikti=fis&sebo=) ===\n";
+foreach ([['MRK', 'Merkez Depo'], ['SUB', 'Şube Depo']] as [$dKod, $dAd]) {
+    $stD = $db->prepare('SELECT id FROM depolar WHERE ad = ?');
+    $stD->execute([$dAd]);
+    if (!$stD->fetchColumn()) $db->prepare('INSERT INTO depolar (kod, ad, ad_anahtar, created_at) VALUES (?, ?, ?, ?)')->execute([$dKod, $dAd, cari_fold($dAd), $now]);
+}
+$depIdMap = [];
+foreach ($db->query('SELECT id, ad FROM depolar')->fetchAll(PDO::FETCH_ASSOC) as $dr) $depIdMap[(string)$dr['ad']] = (int)$dr['id'];
+$db->prepare("INSERT INTO sebo_kartlar (tur, sebo_anahtar, kod, ad, pasif, ilk_gorulme, son_gorulme) VALUES ('sube', '2', 'SUB', 'ŞUBE', 0, ?, ?)")
+    ->execute([$now, $now]);
+$db->prepare("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, created_at) VALUES ('sube', '1', 'depolar', ?, ?), ('sube', '2', 'depolar', ?, ?)")
+    ->execute([$depIdMap['Merkez Depo'], $now, $depIdMap['Şube Depo'], $now]);
+$db->prepare("INSERT INTO sebo_stok_giris_fisleri (sebo_ref, tarih, belge_no, sayfa, fatura_tipi, cari_ref, fatura_toplami, belge_toplami, aciklama, sube_ref, iptal, silindi, ozet_hash) VALUES
+    (5011, '2025-11-11', 89, 1, 1, 701, 1500.00, 1500.00, 'ŞUBE DEPO SEBO FİŞİ', 2, 0, 0, 'h5011'),
+    (5012, '2025-11-12', 90, 1, 1, 701, 2500.00, 2500.00, 'EŞLENMEMİŞ ŞUBE FİŞİ', 99, 0, 0, 'h5012')")
+    ->execute();
+
+$depoOturum = ['depolar' => ['Merkez Depo'], 'aktif_depo' => 'Merkez Depo'];
+$rDepListe = get('stok_giris_fisleri.php', [], $depoOturum);
+ok('depo kısıtlı kullanıcı listede yalnız kendi şubesinin SEBO fişini (5001) görür; başka depo (5011) ve eşlenmemiş şube (5012) GİZLİ',
+    str_contains($rDepListe['govde'], 'data-sebo-ref="5001"')
+    && !str_contains($rDepListe['govde'], 'data-sebo-ref="5011"')
+    && !str_contains($rDepListe['govde'], 'data-sebo-ref="5012"'));
+
+$rDepIzin = get('stok_giris_fisleri.php', ['sebo' => '5001'], $depoOturum);
+$rDepYasak1 = get('stok_giris_fisleri.php', ['sebo' => '5011'], $depoOturum);
+$rDepYasak2 = get('stok_giris_fisleri.php', ['sebo' => '5012'], $depoOturum);
+$rDepYaz1 = get('stok_giris_fisleri.php', ['cikti' => 'fis', 'sebo' => '5011'], $depoOturum);
+$rDepYaz2 = get('stok_giris_fisleri.php', ['cikti' => 'fis', 'sebo' => '5012'], $depoOturum);
+ok('?sebo= ve ?cikti=fis&sebo= depo yetkisini denetler: kendi deposu açılır, başka depo ve eşlenmemiş şube engellenir',
+    str_contains($rDepIzin['govde'], 'ESKI-IRS-88')
+    && str_contains($rDepYasak1['govde'], 'Bu SEBO fişi bulunamadı.') && !str_contains($rDepYasak1['govde'], 'ŞUBE DEPO SEBO FİŞİ')
+    && str_contains($rDepYasak2['govde'], 'Bu SEBO fişi bulunamadı.') && !str_contains($rDepYasak2['govde'], 'EŞLENMEMİŞ ŞUBE FİŞİ')
+    && $rDepYaz1['kod'] === 404 && !str_contains($rDepYaz1['govde'], 'ŞUBE DEPO SEBO FİŞİ')
+    && $rDepYaz2['kod'] === 404 && !str_contains($rDepYaz2['govde'], 'EŞLENMEMİŞ ŞUBE FİŞİ'));
+
+echo "\n=== 10. PR #1174 Madde 4 ve 5: Ortada boş satır hizası + SEBO açıkken satır kimliğiyle taşıma ===\n";
+// Madde 4: 3 satır gönder, 1. satır (indis 1) tamamen boş → Parça/Marka kaymadan satır 0 ve 1'e oturmalı!
+$rBos = post(['islem' => 'fis_kaydet', 'tur' => 'giris', 'tarih' => '2026-12-26', 'depo' => 'Merkez Depo', 'neden_id' => $nedenAlis,
+    'cari_id' => (string)$C['Örnek Tarım Ltd.'], 'para_birimi' => 'TRY', 'evrak_no' => 'BOS-1', 'aciklama' => 'Ortada boş satır',
+    'kart_id' => [(string)$K['Domates (Salkım)'], '', (string)$K['Biber (Dolmalık)']],
+    'kart_ara' => ['', '', ''],
+    'miktar' => ['100', '', '200'],
+    'birim' => ['kg', '', 'kg'],
+    'birim_fiyat' => ['10', '', '15'],
+    'kdv_orani' => ['1', '0', '1'],
+    'yon' => ['G', 'G', 'G'],
+    'ek_parca' => ['10', '', '45'],
+    'ek_marka' => ['ilk', '', 'ikinci']]);
+$bosId = (int)(js($rBos)['id'] ?? 0);
+$bosFis = $bosId > 0 ? stok_fis_oku($db, $bosId) : null;
+$bosKay = $bosId > 0 ? sgk_oku($db, $bosId) : null;
+ok('Madde 4: ortada boş satır varken Parça/Marka kaymaz (indis 0 = 10/İLK, indis 1 = 45/İKİNCİ, satir_id eşli)',
+    $bosFis !== null && count($bosFis['satirlar']) === 2 && $bosKay !== null && count($bosKay['icerik']['s']) === 2
+    && ($bosKay['icerik']['s'][0]['parca'] ?? '') === '10.000' && ($bosKay['icerik']['s'][0]['marka'] ?? '') === 'İLK'
+    && (int)($bosKay['icerik']['s'][0]['satir_id'] ?? 0) === (int)$bosFis['satirlar'][0]['id']
+    && ($bosKay['icerik']['s'][1]['parca'] ?? '') === '45.000' && ($bosKay['icerik']['s'][1]['marka'] ?? '') === 'İKİNCİ'
+    && (int)($bosKay['icerik']['s'][1]['satir_id'] ?? 0) === (int)$bosFis['satirlar'][1]['id'],
+    json_encode($bosKay['icerik']['s'] ?? null, JSON_UNESCAPED_UNICODE));
+
+// Madde 5: SEBO eşitlemesi açıkken satır silinirse ya da sırası değişirse Parça/Marka SATIR KİMLİĞİYLE taşınır!
+sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '1', 'stok_giris_oto' => '1', 'stok_giris_bas' => '2026-12-01'], 1);
+$s0Id = (int)$bosFis['satirlar'][0]['id'];
+$s1Id = (int)$bosFis['satirlar'][1]['id'];
+// 5a: Sırayı ters çevir: [Biber ($s1Id), Domates ($s0Id)] → Biber 45/İKİNCİ, Domates 10/İLK kalmalı
+$rTers = post(['islem' => 'fis_duzelt', 'tur' => 'giris', 'id' => (string)$bosId, 'tarih' => '2026-12-26', 'depo' => 'Merkez Depo', 'neden_id' => $nedenAlis,
+    'cari_id' => (string)$C['Örnek Tarım Ltd.'], 'para_birimi' => 'TRY', 'evrak_no' => 'BOS-1', 'aciklama' => 'Sıra değişti',
+    'ek_satir_id' => [(string)$s1Id, (string)$s0Id],
+    'kart_id' => [(string)$K['Biber (Dolmalık)'], (string)$K['Domates (Salkım)']],
+    'miktar' => ['200', '100'], 'birim' => ['kg', 'kg'], 'birim_fiyat' => ['15', '10'], 'kdv_orani' => ['1', '1'], 'yon' => ['G', 'G']]);
+$tersId = (int)(js($rTers)['id'] ?? 0);
+$tersFis = $tersId > 0 ? stok_fis_oku($db, $tersId) : null;
+$tersKay = $tersId > 0 ? sgk_oku($db, $tersId) : null;
+ok('Madde 5a: SEBO açıkken satır sırası değişince Parça/Marka kendi satırıyla taşınır (Biber=45/İKİNCİ, Domates=10/İLK)',
+    $tersKay !== null && ($tersKay['icerik']['s'][0]['parca'] ?? '') === '45.000' && ($tersKay['icerik']['s'][0]['marka'] ?? '') === 'İKİNCİ'
+    && ($tersKay['icerik']['s'][1]['parca'] ?? '') === '10.000' && ($tersKay['icerik']['s'][1]['marka'] ?? '') === 'İLK',
+    json_encode($tersKay['icerik']['s'] ?? null, JSON_UNESCAPED_UNICODE));
+
+// 5b: İlk satırı (Biber) sil, yalnız Domates'i tut + yeni 3. kart satırı ekle → Domates 10/İLK korur, yeni satır BOŞ kalır!
+$domSatId = (int)$tersFis['satirlar'][1]['id'];
+$ucuncuKart = (int)array_values(array_diff($K, [$K['Domates (Salkım)'], $K['Biber (Dolmalık)']]))[0];
+$rSilSat = post(['islem' => 'fis_duzelt', 'tur' => 'giris', 'id' => (string)$tersId, 'tarih' => '2026-12-26', 'depo' => 'Merkez Depo', 'neden_id' => $nedenAlis,
+    'cari_id' => (string)$C['Örnek Tarım Ltd.'], 'para_birimi' => 'TRY', 'evrak_no' => 'BOS-1', 'aciklama' => 'Satır silindi ve yeni eklendi',
+    'ek_satir_id' => [(string)$domSatId, ''],
+    'kart_id' => [(string)$K['Domates (Salkım)'], (string)$ucuncuKart],
+    'miktar' => ['100', '50'], 'birim' => ['kg', 'kg'], 'birim_fiyat' => ['10', '12'], 'kdv_orani' => ['1', '1'], 'yon' => ['G', 'G']]);
+$silSatId = (int)(js($rSilSat)['id'] ?? 0);
+$silSatKay = $silSatId > 0 ? sgk_oku($db, $silSatId) : null;
+ok('Madde 5b: SEBO açıkken satır silinip yeni satır eklenince Domates 10/İLK korur, yeni satır silinen satırın Parça/Marka değerini ALMAZ',
+    $silSatKay !== null && ($silSatKay['icerik']['s'][0]['parca'] ?? '') === '10.000' && ($silSatKay['icerik']['s'][0]['marka'] ?? '') === 'İLK'
+    && ($silSatKay['icerik']['s'][1] ?? []) === [],
+    json_encode($silSatKay['icerik']['s'] ?? null, JSON_UNESCAPED_UNICODE));
+sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '0', 'stok_giris_oto' => '0', 'stok_giris_bas' => '2026-12-01'], 1);
+
+echo "\n=== 11. PR #1174 Madde 6: Ek bilgi kaydı hata verirse fiş kaydedildi uyarısı ===\n";
+$db->exec("CREATE TRIGGER test_sgk_ek_hata BEFORE INSERT ON stok_giris_kayitlari BEGIN SELECT RAISE(ABORT, 'simule_ek_hata'); END;");
+$rEkFail = post(['islem' => 'fis_kaydet', 'tur' => 'giris', 'tarih' => '2026-12-26', 'depo' => 'Merkez Depo', 'neden_id' => $nedenAlis,
+    'cari_id' => (string)$C['Örnek Tarım Ltd.'], 'para_birimi' => 'TRY', 'evrak_no' => 'EK-FAIL-1', 'aciklama' => 'Ek hata testi',
+    'ek_plaka' => '07ERR99',
+    'kart_id' => [(string)$K['Domates (Salkım)']], 'miktar' => ['100'], 'birim' => ['kg'], 'birim_fiyat' => ['10'], 'kdv_orani' => ['1'], 'yon' => ['G']]);
+$db->exec('DROP TRIGGER IF EXISTS test_sgk_ek_hata');
+$jEkFail = js($rEkFail);
+ok('Madde 6: ek bilgi kaydı hata verirse fiş kaydedilir (ok=true) ve "Fiş kaydedildi, ek bilgiler kaydedilemedi" mesajı döner',
+    $rEkFail['kod'] === 200 && !empty($jEkFail['ok']) && (int)($jEkFail['id'] ?? 0) > 0
+    && stok_fis_oku($db, (int)$jEkFail['id']) !== null
+    && ($jEkFail['mesaj'] ?? '') === 'Fiş kaydedildi, ek bilgiler kaydedilemedi',
+    $rEkFail['govde']);
+
+echo "\n=== 12. PR #1174 Madde 1: assets/stok-giris.js kartCoz() — kayıtlı KDV korunur, ürün değişince birim+KDV güncellenir ===\n";
+$jsTest = <<<'JS'
+const fs = require('fs');
+const vm = require('vm');
+const kod = fs.readFileSync(process.argv[2], 'utf8');
+function mkEl(tag, attrs = {}) {
+  const listeners = {};
+  const el = {
+    tagName: tag.toUpperCase(),
+    attrs: { ...attrs },
+    value: attrs.value ?? '',
+    name: attrs.name ?? '',
+    id: attrs.id ?? '',
+    hidden: false,
+    disabled: false,
+    textContent: '',
+    style: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    children: [],
+    parentNode: null,
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    removeAttribute(k) { delete this.attrs[k]; },
+    hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k); },
+    addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+    dispatch(ev, target, extra = {}) {
+      const e = { type: ev, target: target || this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...extra };
+      (listeners[ev] || []).forEach(fn => fn(e));
+    },
+    focus() {},
+    getBoundingClientRect() { return { top: 0 }; },
+    contains() { return false; },
+    closest(sel) {
+      let cur = this;
+      while (cur) {
+        if (sel === 'tr' && cur.tagName === 'TR') return cur;
+        if (sel === '#sgSatirGovde' && cur.id === 'sgSatirGovde') return cur;
+        if (sel.startsWith('[') && sel.endsWith(']') && cur.hasAttribute(sel.slice(1, -1))) return cur;
+        cur = cur.parentNode;
+      }
+      return null;
+    },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = node => {
+        for (const c of (node.children || [])) {
+          let m = false;
+          if (sel === '#sgDetay') m = c.id === 'sgDetay';
+          else if (sel === 'form.sg-form-kok') m = c.tagName === 'FORM' && c.attrs.class && c.attrs.class.includes('sg-form-kok');
+          else if (sel === '#sgFormVeri') m = c.id === 'sgFormVeri';
+          else if (sel === '#sgSatirGovde') m = c.id === 'sgSatirGovde';
+          else if (sel === 'input[name="kart_ara[]"]') m = c.tagName === 'INPUT' && c.name === 'kart_ara[]';
+          else if (sel === 'input[name="kart_id[]"]') m = c.tagName === 'INPUT' && c.name === 'kart_id[]';
+          else if (sel === 'input[name="birim[]"]') m = c.tagName === 'INPUT' && c.name === 'birim[]';
+          else if (sel === 'select[name="kdv_orani[]"]') m = c.tagName === 'SELECT' && c.name === 'kdv_orani[]';
+          else if (sel === 'input[name="miktar[]"]') m = c.tagName === 'INPUT' && c.name === 'miktar[]';
+          else if (sel === 'input[name="birim_fiyat[]"]') m = c.tagName === 'INPUT' && c.name === 'birim_fiyat[]';
+          else if (sel === '[data-sg-govde]') m = c.hasAttribute('data-sg-govde');
+          else if (sel === '.sg-pencere') m = (c.attrs.class || '').includes('sg-pencere');
+          else if (sel === '.pm-close') m = (c.attrs.class || '').includes('pm-close');
+          if (m) out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    },
+    appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+  };
+  return el;
+}
+
+const sayfa = mkEl('section', { id: 'sgPage' });
+const liste = mkEl('table', { id: 'sgListe' });
+const listeKol = mkEl('div', { id: 'sgListeKol' });
+const tabloKap = mkEl('div', { id: 'sgTabloKap' });
+const pencere = mkEl('div', { id: 'sgPencere' });
+const kutu = mkEl('div', { class: 'sg-pencere' });
+const govde = mkEl('div', { 'data-sg-govde': '' });
+const carpi = mkEl('a', { class: 'pm-close' });
+const detay = mkEl('div', { id: 'sgDetay', 'data-baslik': 'Düzelt' });
+const form = mkEl('form', { id: 'sgFisForm', class: 'sg-detay sg-form-kok' });
+const veriEl = mkEl('script', { id: 'sgFormVeri' });
+veriEl.textContent = JSON.stringify({
+  cariler: [],
+  kartlar: [
+    { id: 1, etiket: 'STK-0001 — DOMATES', kod: 'STK-0001', ad: 'DOMATES', birim: 'kg', kdv: 20 },
+    { id: 2, etiket: 'STK-0002 — KOLİ', kod: 'STK-0002', ad: 'KOLİ', birim: 'adet', kdv: 1 },
+  ],
+  pb: 'TRY',
+});
+const tbody = mkEl('tbody', { id: 'sgSatirGovde' });
+const tr = mkEl('tr', { 'aria-selected': 'true' });
+const hid = mkEl('input', { name: 'kart_id[]', value: '1' });
+const ara = mkEl('input', { name: 'kart_ara[]', value: 'STK-0001 — DOMATES' });
+const mik = mkEl('input', { name: 'miktar[]', value: '100' });
+const bir = mkEl('input', { name: 'birim[]', value: 'kg' });
+const fiy = mkEl('input', { name: 'birim_fiyat[]', value: '10' });
+const kdv = mkEl('select', { name: 'kdv_orani[]', value: '0' }); // kayıtlı KDV %0 (kart %20!)
+[hid, ara, mik, bir, fiy, kdv].forEach(c => tr.appendChild(c));
+tbody.appendChild(tr);
+tbody.rows = [tr];
+form.appendChild(veriEl);
+form.appendChild(tbody);
+detay.appendChild(form);
+govde.appendChild(detay);
+pencere.appendChild(kutu);
+pencere.appendChild(govde);
+pencere.appendChild(carpi);
+
+const byId = { sgPage: sayfa, sgListe: liste, sgListeKol: listeKol, sgTabloKap: tabloKap, sgPencere: pencere, sgDetay: detay };
+let fetchCalled = 0;
+const ctx = {
+  document: {
+    getElementById: id => byId[id] || null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+    body: { classList: { add() {}, remove() {} } },
+    hidden: false,
+  },
+  window: { innerHeight: 800, addEventListener() {}, confirm: () => true, alert() {} },
+  matchMedia: () => ({ matches: true }),
+  sessionStorage: { getItem: () => null, setItem() {} },
+  FormData: function () {},
+  fetch: () => { fetchCalled++; return Promise.resolve({ status: 200, json: () => Promise.resolve({ ok: false, hata: 'stop' }) }); },
+  setTimeout, clearTimeout,
+};
+ctx.window.document = ctx.document;
+vm.runInNewContext(kod, ctx);
+
+// 1) Düzelt/Çoğalt: ürünü değiştirmeden submit → kayıtlı KDV (%0) kart KDV'si (%20) ile EZİLMEMELİ!
+form.dispatch('submit', form);
+const kdvSubmitSonra = kdv.value;
+const birimSubmitSonra = bir.value;
+
+// 2) Kullanıcı satırın ürününü değiştirir (DOMATES kg %20 → KOLİ adet %1) → HEM birim HEM KDV yeni karttan gelmeli!
+ara.value = 'STK-0002 — KOLİ';
+form.dispatch('change', ara);
+const birimDegisSonra = bir.value;
+const kdvDegisSonra = kdv.value;
+const idDegisSonra = hid.value;
+
+// 3) Kullanıcı KDV'yi elle %0 yapıp tekrar submit ederse %0 korunmalı!
+kdv.value = '0';
+form.dispatch('submit', form);
+const kdvElleSonra = kdv.value;
+
+console.log(JSON.stringify({ fetchCalled, kdvSubmitSonra, birimSubmitSonra, birimDegisSonra, kdvDegisSonra, idDegisSonra, kdvElleSonra }));
+JS;
+$tmpJs = tempnam(sys_get_temp_dir(), 'sg_kartcoz_') . '.js';
+file_put_contents($tmpJs, $jsTest);
+$jsOut = shell_exec('node ' . escapeshellarg($tmpJs) . ' ' . escapeshellarg(dirname(__DIR__) . '/assets/stok-giris.js') . ' 2>&1');
+@unlink($tmpJs);
+$jr = json_decode(trim((string)$jsOut), true);
+ok('Madde 1 (JS kartCoz): submitte kayıtlı KDV (%0) kart oranı (%20) ile ezilmez; ürün değişince birim (kg→adet) ve KDV (%0→%1) birlikte güncellenir',
+    is_array($jr) && ($jr['fetchCalled'] ?? 0) === 2
+    && ($jr['kdvSubmitSonra'] ?? '') === '0' && ($jr['birimSubmitSonra'] ?? '') === 'kg'
+    && ($jr['idDegisSonra'] ?? '') === '2' && ($jr['birimDegisSonra'] ?? '') === 'adet' && ($jr['kdvDegisSonra'] ?? '') === '1'
+    && ($jr['kdvElleSonra'] ?? '') === '0',
+    (string)$jsOut);
+
 siparis_test_bitir();

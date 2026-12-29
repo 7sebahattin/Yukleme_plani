@@ -49,6 +49,8 @@ main.container:has(> .sg-page) { max-width: none; padding-left: 10px; padding-ri
 .sg-tablo tbody tr.sg-iptal td a { color: #fff !important; }
 .sg-rozet { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: .7rem; font-weight: 700; vertical-align: middle; }
 .sg-rozet--uyari { background: #d97706; color: #fff; }
+.sg-rozet--sebo-uyari { background: #b91c1c; color: #fff; }
+.sg-rozet--sebo-yon { background: #0b78d0; color: #fff; }
 .sg-bos { padding: 36px 20px; text-align: center; color: var(--muted); border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
 
 /* ── Alt mavi şerit + toplam çubuğu ── */
@@ -60,6 +62,7 @@ main.container:has(> .sg-page) { max-width: none; padding-left: 10px; padding-ri
 .sg-sayfalar { display: inline-flex; align-items: center; gap: 6px; }
 .sg-sayfalar [aria-disabled="true"] { opacity: .45; cursor: default; }
 .sg-durum-mesaj { margin-left: auto; font-weight: 600; color: var(--sg-ode); }
+.sg-durum-mesaj--uyari { color: #b45309; }
 .sg-veresiye { display: inline-block; padding: 2px 9px; border-radius: 4px; background: #dc2626; color: #fff; font-weight: 800; font-size: .76rem; letter-spacing: .02em; }
 
 /* ── Bul dialog ── */
@@ -164,6 +167,12 @@ body.sg-kilit { overflow: hidden; }
 .sg-uyari--bilgi { background: var(--pt-vurgu, #eff6ff); border-color: #bfdbfe; color: #1e3a8a; }
 .sg-uyari--iptal { background: var(--sg-iptal-zemin); border-color: #fca5a5; color: var(--sg-iptal); }
 html[data-theme="dark"] .sg-uyari--bilgi { background: #172554; border-color: #1e40af; color: #dbeafe; }
+.sg-pencere .sebo-kart-durum { padding: 6px 10px; border-radius: 4px; font-size: .79rem; line-height: 1.35; border: 1px solid #bfdbfe; background: var(--pt-vurgu, #eff6ff); color: #1e3a8a; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.sg-pencere .sebo-kart-durum--hata { background: var(--sg-iptal-zemin); border-color: #fca5a5; color: var(--sg-iptal); }
+.sg-pencere .sebo-kart-durum p { margin: 0; }
+.sg-pencere .sebo-kart-durum-islem { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.sg-pencere .sebo-kart-durum-islem form { margin: 0; display: inline; }
+html[data-theme="dark"] .sg-pencere .sebo-kart-durum:not(.sebo-kart-durum--hata) { background: #172554; border-color: #1e40af; color: #dbeafe; }
 .sg-bag-not { display: inline-block; padding: 0 6px; border-radius: 999px; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; font-size: .72rem; font-weight: 700; }
 
 /* 3 Sütunlu Kutulu Başlık (SEBO image_3.png birebir + pencere-tasarim.css çerçeveleri) */
