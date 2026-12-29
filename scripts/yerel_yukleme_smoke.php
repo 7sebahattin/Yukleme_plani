@@ -214,6 +214,36 @@ $_js = (string)file_get_contents($ROOT . '/assets/app.js');
 ok('app.js: araç yüklemede + Yeni Palet Ekle açık, palet fişsiz palet tek tek silinir, seçerek çıkarılır', str_contains($_js, 'if (SEBO_FORM && !YEREL_YUKLEME && idx === -1) return;') && str_contains($_js, "'✕ Paleti Sil'")
     && str_contains($_js, "return 'fz:' + p.sebo_pid;") && str_contains($_js, "if (p.sebo_pid) scalar.sebo_pid = p.sebo_pid;"));
 
+echo "\n=== 5c. v767: Yükleme Planları ▸ listesinde satıra tıklayınca palet penceresi (bizde açılan yükleme) ===\n";
+$_dk = static fn(int $y, array $perms): string => (string)(json_decode((string)cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'records.php', 'get' => ['detay' => 'r' . $y], 'admin' => false, 'perms' => $perms])['govde'], true)['html'] ?? '');
+$_dh = $_dk($y1, $_yt);
+$_p1 = array_column($db->query('SELECT id FROM loading_pallets WHERE loading_record_id IN (' . implode(',', yy_palet_kayitlari($db, $y1)) . ')')->fetchAll(), 'id');
+ok('▸ alt liste: her palet satırı tıklanır, fiş numarası bağlantı değil', substr_count($_dh, 'data-palet-pencere="yukleme=' . $y1 . '&amp;palet=') === 4 && !str_contains($_dh, '<a '), mb_substr($_dh, 0, 500));
+ok('▸ alt liste: düzenleme yetkisi yoksa tıklanmaz', !str_contains($_dk($y1, ['records.read', 'records.loading.read']), 'data-palet-pencere'));
+$_pen = static fn(int $y, int $p): array => cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'yukleme_palet_pencere.php', 'get' => ['yukleme' => (string)$y, 'palet' => (string)$p], 'perms' => $_yt]);
+$_ini = static fn(array $g): array => preg_match('#<script id="palletsInit" type="application/json">(.*?)</script>#s', (string)$g['govde'], $_m) ? (array)json_decode($_m[1], true) : [];
+$g = $_pen($y1, (int)$_p1[0]);
+ok('pencere: fiş paleti açılır, formda yalnız o palet var', count($_ini($g)) === 1 && (int)$_ini($g)[0]['sebo_pid'] === (int)$_p1[0] && str_contains((string)$g['govde'], 'data-cerceve="1"'), $g['kod'] . $g['hata'] . mb_substr(strip_tags((string)$g['govde']), 0, 400));
+$_k3 = $db->query("SELECT * FROM loading_pallets WHERE loading_record_id = $y3 ORDER BY id")->fetchAll();
+$g = $_pen($y3, (int)$_k3[0]['id']);
+ok('pencere: palet fişsiz palet de açılır', count($_ini($g)) === 1 && (int)$_ini($g)[0]['sebo_pid'] === (int)$_k3[0]['id'], $g['kod'] . $g['hata'] . mb_substr(strip_tags((string)$g['govde']), 0, 400));
+ok('pencere: başka yüklemenin paleti açılmaz, neden yazar', str_contains((string)$_pen($y3, (int)$_p1[0])['govde'], 'yüklemede bulunamadı'));
+$_tekKay = static fn(int $y, array $p, array $ek): array => cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'yukleme_palet_kaydet.php', 'perms' => $_yt, 'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$y, 'cerceve' => '1',
+    'pallets' => [$ek + ['sebo_pid' => (string)$p['id'], 'palet_no' => 'BAŞKA', 'kasa_adeti' => (string)$p['kasa_adeti'], 'brut_kg' => (string)$p['brut_kg'], 'kasa_cinsi_id' => (string)(-(int)$p['kasa_stok_id']), 'palet_tipi_id' => (string)(-(int)$p['palet_stok_id']), 'urun_cinsi' => (string)$p['urun_cinsi'], 'depo' => (string)$p['depo']]]]]);
+$_say0 = $say('loading_pallets');
+$g = $_tekKay($y3, $_k3[0], ['brut_kg' => '777']);
+$_k4 = $db->query("SELECT * FROM loading_pallets WHERE loading_record_id = $y3 ORDER BY id")->fetchAll();
+ok('kaydet: fişsiz palette yalnız o satır değişir; diğer palet silinmez, numara ve sıra kalır', (json_decode((string)$g['govde'], true)['degisti'] ?? null) === true && $say('loading_pallets') === $_say0 && count($_k4) === 2 && $_k4[1] === $_k3[1]
+    && abs((float)$_k4[0]['brut_kg'] - 777) < 0.001 && $_k4[0]['palet_no'] === $_k3[0]['palet_no'] && (int)$_k4[0]['sira_no'] === (int)$_k3[0]['sira_no'], $g['kod'] . $g['hata'] . mb_substr((string)$g['govde'], 0, 400));
+$_fp = $db->query('SELECT * FROM loading_pallets WHERE id = ' . (int)$_p1[0])->fetch(); $_bag0 = yy_palet_kayitlari($db, $y1);
+$g = $_tekKay($y1, $_fp, ['brut_kg' => (string)((float)$_fp['brut_kg'] + 5)]);
+$_fp2 = $db->query('SELECT * FROM loading_pallets WHERE id = ' . (int)$_p1[0])->fetch();
+ok('kaydet: fiş paleti yerinde güncellenir; fiş bağları, palet sayısı ve numara aynı kalır', (json_decode((string)$g['govde'], true)['ok'] ?? false) === true && abs((float)$_fp2['brut_kg'] - (float)$_fp['brut_kg'] - 5) < 0.001
+    && $_fp2['palet_no'] === $_fp['palet_no'] && yy_palet_kayitlari($db, $y1) === $_bag0 && $say('loading_pallets') === $_say0, $g['kod'] . $g['hata'] . mb_substr((string)$g['govde'], 0, 400));
+$g = $_tekKay($y3, $_fp, ['brut_kg' => '1']);
+ok('kaydet: başka yüklemenin paleti reddedilir', $g['kod'] === 422 && $db->query('SELECT * FROM loading_pallets WHERE id = ' . (int)$_p1[0])->fetch() === $_fp2, $g['kod'] . mb_substr((string)$g['govde'], 0, 300));
+$_tekKay($y1, $_fp2, ['brut_kg' => (string)$_fp['brut_kg']]);
+
 echo "\n=== 6. Görünüm + silme korumaları ===\n";
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$y1], 'perms' => ['records.read', 'records.loading.read']]);
 ok('Kayıt Görünümü: Ürün / Kasa Cinsi Özeti ve Toplam (2 fiş, 4 palet, 240 kasa)', $g['kod'] === 200 && str_contains((string)$g['govde'], 'Ürün / Kasa Cinsi Özeti') && str_contains((string)$g['govde'], 'Palet Fişi'), (string)$g['hata'] . mb_substr(strip_tags((string)$g['govde']), -1500));

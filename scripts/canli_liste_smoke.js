@@ -25,7 +25,7 @@ const satir = v => `<tr class="rec-main-row" data-record-id="${v[0]}" data-tur="
 const govde = () => veri.map(satir).join('');
 const iz = () => 'iz' + Buffer.from(govde()).toString('base64').length + '-' + veri.map(v => v.join()).join('|').length + veri.map(v => v[2]).join('');
 const sayfa = () => `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/assets/palet-fisleri.css">
-<section class="pf-page" id="recPage" data-canli-iz="${iz()}"><div class="pf-bottom"><strong data-sum="plan"></strong><strong data-sum="net"></strong></div>
+<section class="pf-page" id="recPage" data-canli-iz="${iz()}">
 <div>T.Kayıt: <strong id="recCount"></strong><span id="recAlt"></span><span id="recFiltreler" hidden></span><span id="recStatus"></span></div>
 <div class="pf-table-wrap" id="recWrap" tabindex="0"><table class="pf-table" id="recTable"><thead><tr id="recHead"><th data-col="_detay">▾</th>${KOL.map(k => `<th data-col="${k}">${k}</th>`).join('')}</tr></thead><tbody id="recBody">${govde()}</tbody></table><div id="recEmpty" hidden></div></div></section>
 <script>window.RECORDS_LISTE={};</script><script src="/assets/canli-liste.js"></script><script src="/assets/records-liste.js"></script>`;
@@ -42,7 +42,7 @@ const sayfa = () => `<!doctype html><meta charset="utf-8"><link rel="stylesheet"
   const b = await pw.chromium.launch(), p = await b.newPage({ viewport: { width: 1280, height: 800 } }), hatalar = [];
   p.on('pageerror', e => hatalar.push(String(e)));
   const sor = async () => { const i = istek; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); for (let k = 0; k < 40 && istek === i; k++) await p.waitForTimeout(25); await p.waitForTimeout(200); };
-  const durum = () => p.evaluate(() => ({ sira: Array.from(document.querySelectorAll('#recBody > tr')).map(t => t.dataset.recordId || 'alt').join(), net: document.querySelector('[data-sum="net"]').textContent, top: document.getElementById('recAlt').textContent,
+  const durum = () => p.evaluate(() => ({ sira: Array.from(document.querySelectorAll('#recBody > tr')).map(t => t.dataset.recordId || 'alt').join(), net: document.querySelector('tr[data-record-id="s2"] [data-col="net"]')?.dataset.value, top: document.getElementById('recAlt').textContent,
     sec: document.querySelector('.pf-row-selected')?.dataset.recordId, seciliHucre: document.querySelector('.pf-cell-selected')?.dataset.col, alt: document.querySelector('.rec-detail-row')?.textContent || '', altGizli: document.querySelector('.rec-detail-row')?.hidden ?? null }));
   try {
     await p.goto('http://127.0.0.1:' + srv.address().port + '/records.php');
@@ -56,11 +56,11 @@ const sayfa = () => `<!doctype html><meta charset="utf-8"><link rel="stylesheet"
 
     veri = [['s3', '12', 'P4', 'YENİ', 1, 5, 100, 10, 90], ...veri];
     await sor(); d = await durum();
-    ok('yeni araç yüklemesi en üste girer; açık alt liste kendi satırının altında, seçim yerinde', d.sira === 's3,s1,s2,alt,r7' && d.sec === 's2' && d.seciliHucre === 'firma' && d.net === '2.970' && d.top === ' / 300' && detay === 1, JSON.stringify(d));
+    ok('yeni araç yüklemesi en üste girer; açık alt liste kendi satırının altında, seçim yerinde', d.sira === 's3,s1,s2,alt,r7' && d.sec === 's2' && d.seciliHucre === 'firma' && d.net === '900' && d.top === ' / 300' && detay === 1, JSON.stringify(d));
 
     veri = veri.map(v => v[0] === 's2' ? ['s2', '11', 'P2', 'DEF', 2, 100, 2000, 200, 1800] : v);
     await sor(); await p.waitForTimeout(200); d = await durum();
-    ok('değişen satırın hücreleri ve toplam güncellenir, açık alt liste yeniden istenir', d.sira === 's3,s1,s2,alt,r7' && d.net === '3.870' && detay === 2 && d.alt === 'ALT s2 #2' && !d.altGizli, JSON.stringify(d));
+    ok('değişen satırın hücreleri güncellenir, açık alt liste yeniden istenir', d.sira === 's3,s1,s2,alt,r7' && d.net === '1800' && detay === 2 && d.alt === 'ALT s2 #2' && !d.altGizli, JSON.stringify(d));
 
     veri = [veri[2], veri[0], veri[1]];   // s2 öne geçti, r7 silindi
     await sor(); d = await durum();

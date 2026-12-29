@@ -1,8 +1,9 @@
 <?php
 // =========================================================
 // records.php - Yükleme Planları listesi (v680: tablo Palet Fişleri ile aynı yapıda; sütunlar SEBO araç yüklemesi alanları)
-// Üstte Başlangıç Tarihi + araç çubuğu (Yazdır · Excel · Düzelt · Bul · F2-Ekle), hücre seçimi, Bul penceresi, alt toplam kartları.
+// Üstte Başlangıç Tarihi + araç çubuğu (Yazdır · Excel · Düzelt · Bul · F2-Ekle), hücre seçimi, Bul penceresi.
 // En soldaki ▸ alt palet listesini açar; liste tıklanınca istenir (?detay=…), sayfayla birlikte basılmaz.
+// v767: alt listede palet satırına tıklayınca düzenleme penceresi açılır (yukleme_palet_pencere.php).
 // Yalnız okur; SEBO'ya yazmaz, veri silmez.
 // =========================================================
 declare(strict_types=1);
@@ -38,6 +39,7 @@ $rec_sebo    = sebo_ye_ekran_modu(db()) && sebo_ye_gorebilir();   // SEBO satır
 $rec_yn      = !$rec_sebo && sebo_yn_acik(db());   // v708: SEBO görünümü olmayan kullanıcı da kendi açtığı yüklemenin SEBO'ya yazılıp yazılmadığını görür
 $can_create  = can('records.loading.create');
 $can_edit    = can('records.edit');
+$palet_duzenle = $can_edit && can('records.loading.edit');   // ▸ listesindeki palet satırı düzenleme penceresini açar
 
 // ── ▸ alt detay (tıklanınca): SEBO araç yüklemesinin palet listesi ya da bizdeki planın ek alanları ──
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['detay'])) {
@@ -49,9 +51,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['detay'])) {
         $_dr = sebo_ye_plan_satirlari(db(), [(int)$m[1]]);
         ysg_liste_uygula(db(), $_dr);
         $b = $_dr[(int)$m[1]] ?? null;
-        if ($b !== null) $html = ypl_detay_sebo($b);
+        if ($b !== null) $html = ypl_detay_sebo($b, $palet_duzenle);
     } elseif (preg_match('/^r(\d{1,10})$/', $d, $m)) {
-        $html = ypl_detay_yerel(db(), (int)$m[1]);
+        $html = ypl_detay_yerel(db(), (int)$m[1], $palet_duzenle);
     }
     if ($html === null) { http_response_code(404); echo json_encode(['ok' => false, 'hata' => 'Kayıt bulunamadı.'], JSON_UNESCAPED_UNICODE); exit; }
     echo json_encode(['ok' => true, 'html' => $html], JSON_UNESCAPED_UNICODE);
@@ -194,10 +196,6 @@ if ($disa) {
     ], $csvUrl);
 }
 
-// İlk alt toplamlar (Bul süzgeci uygulandıkça istemci günceller)
-$sum = ['palet' => 0.0, 'adet' => 0.0, 'brut' => 0.0, 'dara' => 0.0, 'net' => 0.0];
-foreach ($rec_satirlar as $_s) foreach ($sum as $_k => $_v) $sum[$_k] += (float)$_s['v'][$_k];
-$_n0 = static fn(float $v): string => number_format($v, 0, ',', '.');
 $rec_colspan = count($REC_KOLONLAR) + 1;
 $_pg_url = static fn(int $p): string => 'records.php?' . http_build_query(array_filter(['baslangic' => $f_baslangic, 'sayfa' => $p > 1 ? (string)$p : ''], static fn($v) => $v !== ''));
 
@@ -279,17 +277,7 @@ foreach (sebo_yn_hatalar(db(), (int)($auth_user['id'] ?? 0)) as $_m) echo '<div 
         </form>
     </div>
 
-    <?php /* v681: özet kartları ve alt satır tablodan ÖNCE yazılır (CSS order ile altta görünür); büyük tablo akarken kartlar baştan yerinde durur, sayfa zıplamaz */ ?>
-    <div class="pf-bottom rec-bottom" id="recOzet">
-        <div class="pf-kart"><i aria-hidden="true">▤</i><div><span><em class="pf-u">PLAN</em><em class="pf-k">PLAN</em></span><strong data-sum="plan"><?= $_n0((float)$rec_satir_say) ?></strong></div></div>
-        <div class="pf-kart"><i aria-hidden="true">▥</i><div><span><em class="pf-u">PALET TOPLAMI</em><em class="pf-k">PALET</em></span><strong data-sum="palet"><?= $_n0($sum['palet']) ?></strong></div></div>
-        <div class="pf-kart"><i aria-hidden="true">▢</i><div><span><em class="pf-u">AMBALAJ TOPLAMI</em><em class="pf-k">AMB.</em></span><strong data-sum="adet"><?= $_n0($sum['adet']) ?></strong></div></div>
-        <div class="pf-kart"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">BRÜT</em><em class="pf-k">BRÜT</em></span><strong data-sum="brut"><?= $_n0($sum['brut']) ?></strong></div></div>
-        <div class="pf-kart"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">DARA</em><em class="pf-k">DARA</em></span><strong data-sum="dara"><?= $_n0($sum['dara']) ?></strong></div></div>
-        <div class="pf-kart"><i aria-hidden="true">⚖</i><div><span><em class="pf-u">NET</em><em class="pf-k">NET</em></span><strong data-sum="net"><?= $_n0($sum['net']) ?></strong></div></div>
-        <div class="pf-kart"><i aria-hidden="true">▮</i><div><span><em class="pf-u">AMB. ORTALAMA</em><em class="pf-k">ORT.</em></span><strong data-sum="ort"><?= $sum['adet'] > 0 ? number_format($sum['brut'] / $sum['adet'], 2, ',', '.') : '0' ?></strong></div></div>
-    </div>
-
+    <?php /* v681: alt satır tablodan ÖNCE yazılır (CSS order ile altta görünür); büyük tablo akarken baştan yerinde durur. v767: alt toplam kartları kaldırıldı */ ?>
     <div class="pf-foot"><span>T.Kayıt: <strong id="recCount"><?= $rec_satir_say ?></strong><span id="recAlt"><?= $rec_govde_alt ?></span></span><span class="pf-filtreler" id="recFiltreler" hidden></span><span class="pf-status" id="recStatus" role="status" aria-live="polite"></span></div>
     <?php if ($rec_duzen['gizli']): ?><style id="recGizliStil"><?= implode('', array_map(static fn(string $c): string => '#recTable [data-col="' . $c . '"]{display:none}', $rec_duzen['gizli'])) ?></style><?php endif; ?>
 

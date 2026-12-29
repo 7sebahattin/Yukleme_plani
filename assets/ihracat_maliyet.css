@@ -249,12 +249,9 @@ html[data-theme="dark"] .im-yazdir-liste { background: var(--surface, #161f2c); 
 /* ── Aşama 2: Palet Fişleri liste düzeni (.im-pf-page) ── */
 .im-pf-page { gap: 8px; }
 .im-pf-top { display: flex; flex-direction: column; gap: 6px; }
-/* Üst taraf SEBO'daki gibi iki sıra: açık renkli düğmeler, altında mavi çubuk */
-.im-pf-ust { display: flex; flex-direction: column; }
-.im-pf-ust .pf-filtre { border-radius: 0 0 8px 8px; }
-.im-pf-ust .pf-toolbar { padding-block: 6px; }
-.im-f-belge input { width: 110px; min-height: 28px; border: 1px solid #cfe0f1; border-radius: 4px; padding: 2px 6px; font: inherit; color: #10253c; background: #fff; }
-html[data-theme="dark"] .im-f-belge input { background: #141c28; color: #e7ecf4; border-color: #355070; }
+/* Üst taraf Yükleme Planları'ndaki gibi tek mavi çubuk; sekmeler tablonun altında */
+.im-pf-baslik { margin: 0 6px 0 0; font-size: 1rem; font-weight: 700; color: #fff; white-space: nowrap; }
+.im-pf-page > .im-pf-sekme-satir { order: 2; flex: none; }
 @media (max-width: 767px) { .im-tb-satir { display: none !important; } }   /* telefonda satır seçimi yok; işlemler faturanın kendi sayfasında */
 .im-pf-sekme-satir { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: nowrap; }
 .im-pf-sekmeler { margin: 0 !important; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 4px; }
@@ -290,16 +287,6 @@ html[data-theme="dark"] .im-pf-table tbody tr.sebo-iptal:not(.sebo-silindi) td {
 html[data-theme="dark"] .im-arti { color: #4fd68a; }
 html[data-theme="dark"] .im-eksi { color: #ff8a82; }
 
-/* Özet kartları (3 / 4 / 5 kart — hep tek satır) */
-.im-pf-page .pf-bottom.im-bottom-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.im-pf-page .pf-bottom.im-bottom-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.im-pf-page .pf-bottom.im-bottom-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.im-pf-page .pf-kart { cursor: default; }
-.im-pf-page .pf-kart:hover { transform: none; box-shadow: 0 1px 4px #132d4814; border-color: var(--pf-border); }
-.im-pf-page .pf-kart strong > span { display: inline; font-size: inherit; letter-spacing: normal; font-weight: inherit; }
-.im-pf-page .pf-kart strong > span.im-arti { color: var(--pf-ok, #1f9d55); }
-.im-pf-page .pf-kart strong > span.im-eksi { color: var(--pf-err, #c0392b); }
-
 /* Alt satır + Hesap dışı + Döviz toplamları */
 .im-pf-foot { flex-wrap: wrap; gap: 4px 12px; position: relative; }
 .im-foot-say { white-space: nowrap; }
@@ -327,19 +314,12 @@ html[data-theme="dark"] .im-pf-page .pf-tb-ekle { background: #15803d; border-co
 
 @media (max-width: 1100px) {
   .im-esitleme { display: none; }
-  .im-pf-page .pf-bottom.im-bottom-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
 @media (max-width: 767px) {
   .im-pf-page { gap: 5px; }
   .im-pf-top { gap: 4px; }
   .im-pf-sekmeler a { padding: 4px 8px; font-size: .78rem; }
-  .im-pf-page .pf-bottom.im-bottom-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
-  .im-pf-page .pf-bottom.im-bottom-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
-  .im-pf-page .pf-bottom.im-bottom-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-  .im-pf-page .pf-kart { min-height: 34px; padding: 2px 3px; }
-  .im-pf-page .pf-kart strong { font-size: .68rem; }
-  .im-pf-page .pf-kart span { font-size: .54rem; }
   .im-pf-table td { height: 26px; padding: 2px 7px; font-size: .82rem; }
   .im-pf-table th { height: 30px; padding: 4px 7px; font-size: .8rem; }
   .im-pf-foot { font-size: .7rem; gap: 3px 8px; }
@@ -558,3 +538,4 @@ html.im-cercevede .sebo-sayfa .card:not(.im-ust, .sebo-uyari) { border-radius: 1
 html[data-theme="dark"].im-cercevede, html[data-theme="dark"].im-cercevede body { background: #18202c; }
 html[data-theme="dark"].im-cercevede .sebo-sayfa .card:not(.im-ust, .sebo-uyari) { border-color: rgba(148, 163, 184, .16); box-shadow: 4px 4px 14px rgba(0, 0, 0, .45), -2px -2px 8px rgba(36, 48, 67, .35); }
 html.im-cercevede .im-ust { position: sticky; top: 0; z-index: 30; margin-inline: -14px; border-radius: 0; border-width: 0 0 1px; }
+@media (max-width: 767px) { .im-pf-page .pf-f-alan input[type="date"] { font-size: 16px; } }   /* iOS odakta yakınlaştırmasın */

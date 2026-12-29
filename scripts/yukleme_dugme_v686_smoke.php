@@ -297,6 +297,38 @@ $db->exec('UPDATE sebo_yukleme_fisleri SET ftr_ref = NULL WHERE sebo_ref = 904')
 ok('fatura kalkınca kilit kendiliğinden açılır', str_contains($_ac($_yz), 'data-sebo-yaz') && !str_contains($_ac($_yz), 'data-fatura-kilidi') && str_contains($_ftrGor($_yr), 'data-palet-sec'));
 sebo_gonderim_ayar_kaydet($db, ['duzeltme_acik' => '0'], 1);
 
+echo "\n=== 7a-2. v767: Yükleme Planları ▸ listesinde satıra tıklayınca palet penceresi ===\n";
+$_pt = ['records.read', 'records.loading.read', 'muhasebe.sebo_yukleme_fisleri.read', 'records.edit', 'records.loading.edit'];
+$_pen = static fn(array $get, array $perms): array => cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'yukleme_palet_pencere.php', 'get' => $get, 'admin' => false, 'perms' => $perms]);
+$_ned = static fn(array $g): string => preg_match('#<p class="rec-pencere-neden">(.*?)</p>#s', (string)$g['govde'], $_m) ? html_entity_decode($_m[1], ENT_QUOTES) : '(neden yok) kod ' . $g['kod'] . ' ' . $g['hata'];
+$_det = static fn(array $perms): string => (string)(json_decode((string)cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'records.php', 'get' => ['detay' => 's904'], 'admin' => false, 'perms' => $perms])['govde'], true)['html'] ?? '');
+$_dh = $_det($_pt); $_do = $_det(array_slice($_pt, 0, 3));
+ok('▸ alt liste: üç satırın tamamı tıklanır, fiş numarası bağlantı değil', substr_count($_dh, 'data-palet-pencere="sebo=904&amp;satir=') === 3 && str_contains($_dh, 'satir=9401"') && str_contains($_dh, '1101') && !str_contains($_dh, '<a '), mb_substr($_dh, 0, 600));
+ok('▸ alt liste: yalnız görme yetkisinde satır tıklanmaz, bağlantı da yok', str_contains($_do, '1101') && !str_contains($_do, 'data-palet-pencere') && !str_contains($_do, '<a '));
+$g = $_pen(['sebo' => '904', 'satir' => '9401'], $_pt); $_pg = $_pi((string)$g['govde']);
+ok('pencere: yalnız o satırın paleti, çerçeve formu, menü ve üst çubuk yok', $g['kod'] === 200 && count($_pg) === 1 && (int)$_pg[0]['sebo_pid'] === (int)$_p1['id'] && str_contains((string)$g['govde'], 'data-cerceve="1"')
+    && substr_count((string)$g['govde'], 'id="pmOverlay"') === 1 && str_contains((string)$g['govde'], 'assets/app.js') && !str_contains((string)$g['govde'], 'class="topbar') && !str_contains((string)$g['govde'], 'bottomnav"'), $g['kod'] . $g['hata'] . mb_substr((string)$g['govde'], 0, 300));
+ok('pencere: düzenleme yetkisi yoksa 403', $_pen(['sebo' => '904', 'satir' => '9401'], array_slice($_pt, 0, 3))['hata'] === 'RuntimeException: forbidden: yetki: records.edit');
+ok('pencere: SEBO görünüm yetkisi yoksa 403', str_contains((string)$_pen(['sebo' => '904', 'satir' => '9401'], ['records.read', 'records.loading.read', 'records.edit', 'records.loading.edit'])['hata'], 'forbidden'));
+ok('pencere: fişsiz satır nedenini yazar', str_contains($_ned($_pen(['sebo' => '904', 'satir' => '9403'], $_pt)), 'palet fişinden gelmiyor'), $_ned($_pen(['sebo' => '904', 'satir' => '9403'], $_pt)));
+ok('pencere: yüklemede olmayan satır nedenini yazar', str_contains($_ned($_pen(['sebo' => '904', 'satir' => '1'], $_pt)), 'yüklemede bulunamadı'));
+ok('pencere: bilinmeyen kayıt 404', $_pen(['yukleme' => '999999', 'palet' => '1'], $_pt)['kod'] === 404);
+$db->exec('UPDATE sebo_yukleme_fisleri SET ftr_ref = 7001 WHERE sebo_ref = 904');
+$g = $_pen(['sebo' => '904', 'satir' => '9401'], $_pt);
+ok('pencere: faturalı yükleme düzenlenmez, neden yazar', str_contains($_ned($g), 'Fatura Ref 7001') && !str_contains((string)$g['govde'], 'palletsInit'), $_ned($g));
+$db->exec('UPDATE sebo_yukleme_fisleri SET ftr_ref = NULL WHERE sebo_ref = 904');
+$_bagD = $db->query('SELECT * FROM sebo_palet_bag WHERE loading_record_id = ' . $r1)->fetch();
+$db->exec("UPDATE sebo_palet_bag SET durum = 'iptal' WHERE loading_record_id = $r1");
+ok('pencere: iptal edilmiş palet fişi nedenini yazar (v759: sessiz kalmaz)', !str_contains($_ned($g = $_pen(['sebo' => '904', 'satir' => '9401'], $_pt)), '(neden yok)'), $_ned($g));
+$db->prepare("UPDATE sebo_palet_bag SET durum = ? WHERE loading_record_id = $r1")->execute([$_bagD['durum']]);
+$_c0 = $db->query('SELECT * FROM loading_pallets WHERE id = ' . (int)$_p1['id'])->fetch(); $_c2 = $db->query('SELECT * FROM loading_pallets WHERE id = ' . (int)$_p2['id'])->fetch();
+$_cKay = static fn(string $brut): array => cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'yukleme_palet_kaydet.php', 'perms' => $_yt,
+    'post' => ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h, 'cerceve' => '1', 'pallets' => [$_gonder($_c0, ['brut_kg' => $brut])]]]);
+$g = $_cKay('911');
+ok('çerçeveden kaydet: yalnız o palet güncellenir, sayfaya bildirim bırakılmaz', (json_decode((string)$g['govde'], true)['ok'] ?? false) === true && (json_decode((string)$g['govde'], true)['degisti'] ?? null) == 1 && empty($g['flash'])
+    && abs((float)$tek('SELECT brut_kg FROM loading_pallets WHERE id = ?', [(int)$_p1['id']]) - 911) < 0.001 && $db->query('SELECT * FROM loading_pallets WHERE id = ' . (int)$_p2['id'])->fetch() === $_c2, $g['kod'] . $g['hata'] . mb_substr((string)$g['govde'], 0, 300));
+$_cKay((string)$_c0['brut_kg']);
+
 echo "\n=== 7a. v700: satıra tıklayınca palet penceresi ===\n";
 $_uc = static fn(array $post, array $ek = []): array => cari_t_istek($ek + ['on_yukle' => ['role_data_scope.php'], 'dosya' => 'yukleme_palet_kaydet.php', 'post' => $post + ['csrf' => 'test-csrf-belirteci', 'id' => (string)$h], 'perms' => $_yt]);
 $_al = static fn(int $id): array => (array)$db->query('SELECT * FROM loading_pallets WHERE id = ' . $id)->fetch();

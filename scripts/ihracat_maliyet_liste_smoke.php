@@ -130,19 +130,19 @@ ok('eski belge + fatura + cari + takip + doviz + maliyetsiz + silinen çalışı
 $rChip = $sayfa(['get' => ['doviz' => 'EUR', 'ara' => 'BETA']]);
 ok('etkin süzgeç etiketleri tek tek kaldırılabilir', str_contains($rChip['govde'], 'Döviz: EUR') && str_contains($rChip['govde'], 'Ara: BETA') && str_contains($rChip['govde'], 'im-aktif-suzgecler'));
 
-echo "\n=== 2b. Üst taraf SEBO'daki gibi iki sıra: düğmeler + mavi çubuk (Ara, Bitiş ve başlık yok) ===\n";
+echo "\n=== 2b. v767: tek mavi çubuk (Yükleme Planı düzeni): solda başlık + tarih, sağda düğmeler ===\n";
 $cubuk = static function (string $g): string { return preg_match('/<form method="get"[^>]*id="imFiltre">(.*?)<\/form>/s', $g, $m) ? $m[1] : ''; };
-$arac = static function (string $g): string { return preg_match('/<div class="pf-toolbar im-pf-araclar"[^>]*>(.*?)<form method="get"/s', $g, $m) ? $m[1] : ''; };
+$arac = static function (string $g) use ($cubuk): string { $c = $cubuk($g); return ($i = strpos($c, 'class="pf-tb-grup"')) !== false ? substr($c, $i) : ''; };
 $dugme = static fn(string $a): array => preg_match_all('/data-im="(\w+)"/', $a, $m) ? $m[1] : [];
 $cb = $ar = [];
 foreach (['faturalar', 'yuklemeler', 'taslaklar'] as $s2) { $g2 = $sayfa(['get' => ['sekme' => $s2]])['govde']; $cb[$s2] = $cubuk($g2); $ar[$s2] = $arac($g2); }
-ok('üst sıra: F2 - Ekle · Çoğalt · F3 - Sil · Bul · Düzelt, sağda Yazdır (sekmeye uymayan düğme yok)',
-    $dugme($ar['faturalar']) === ['cogalt', 'sil', 'bul', 'duzelt', 'yazdir'] && $dugme($ar['taslaklar']) === ['sil', 'bul', 'duzelt', 'yazdir'] && $dugme($ar['yuklemeler']) === ['bul', 'duzelt', 'yazdir']
-    && strpos($ar['faturalar'], 'F2 - Ekle') < strpos($ar['faturalar'], '>Çoğalt<') && str_contains($ar['faturalar'], '>F3 - Sil<') && str_contains($ar['faturalar'], '>Düzelt<') && str_contains($ar['yuklemeler'], '>Fatura aç<'),
+ok('düğmeler sağda: Yazdır · Excel · Çoğalt · F3 - Sil · Düzelt · Bul · F2 - Ekle (sekmeye uymayan düğme yok)',
+    $dugme($ar['faturalar']) === ['yazdir', 'cogalt', 'sil', 'duzelt', 'bul'] && $dugme($ar['taslaklar']) === ['yazdir', 'sil', 'duzelt', 'bul'] && $dugme($ar['yuklemeler']) === ['yazdir', 'duzelt', 'bul']
+    && strpos($ar['faturalar'], 'F2 - Ekle') > strpos($ar['faturalar'], 'Çoğalt') && str_contains($ar['faturalar'], 'F3 - Sil') && str_contains($ar['faturalar'], 'Düzelt') && str_contains($ar['yuklemeler'], 'Fatura aç'),
     json_encode(array_map($dugme, $ar)));
-ok('mavi çubuk: üç sekmede Belge No kutusu + Getir', !array_filter($cb, static fn(string $c): bool => !str_contains($c, 'name="belge"') || !str_contains($c, 'class="pf-getir">Getir<')));
-ok('üç sekmede de Ara kutusu, Bitiş ve başlık yok; düğmeler mavi çubukta değil', !array_filter($cb, static fn(string $c): bool => $c === '' || str_contains($c, 'type="search"')
-    || str_contains($c, 'Bitiş') || str_contains($c, '<h1') || str_contains($c, 'data-im="')));
+ok('v767: Belge No kutusu ve Getir hiçbir sekmede yok', !array_filter($cb, static fn(string $c): bool => str_contains($c, 'name="belge"') || str_contains($c, 'Getir')));
+ok('üç sekmede de başlık var; Ara kutusu ve Bitiş yok', !array_filter($cb, static fn(string $c): bool => $c === '' || str_contains($c, 'type="search"')
+    || str_contains($c, 'Bitiş') || !str_contains($c, '<h1')));
 ok('Faturalar: "Başlangıç Tarihi" + "Silinenleri Göster"; Yüklemeler: yalnız "Başlangıç Tarihi"; Taslaklar: tarih yok',
     str_contains($cb['faturalar'], 'Başlangıç Tarihi <input type="date" name="bas"') && str_contains($cb['faturalar'], 'Silinenleri Göster')
     && str_contains($cb['yuklemeler'], 'Başlangıç Tarihi <input type="date" name="bas"') && !str_contains($cb['yuklemeler'], 'Silinenleri')
@@ -156,8 +156,8 @@ foreach (['faturalar', 'yuklemeler'] as $s2) {
 }
 $satirlar2 = static fn(string $g): array => preg_match_all('/<tr[^>]*data-record-id="(\w+)"/', $g, $m) ? $m[1] : [];
 $gBel = $sayfa(['get' => ['bas' => $bugun, 'belge' => '500']])['govde'];
-ok('Belge No kutusu faturayı numarasıyla bulur, kutuda yazılı kalır', $satirlar2($gBel) === ['f1001'] && str_contains($cubuk($gBel), 'name="belge"') && str_contains($cubuk($gBel), 'value="500"')
-    && !str_contains($cubuk($gBel), '<input type="hidden" name="belge"'), json_encode($satirlar2($gBel)));
+ok('v767: ?belge= bağlantısı faturayı numarasıyla bulur; kutu yok, etikette ve gizli alanda durur', $satirlar2($gBel) === ['f1001'] && str_contains($cubuk($gBel), '<input type="hidden" name="belge" value="500">')
+    && str_contains($gBel, 'Belge No: 500'), json_encode($satirlar2($gBel)));
 $gP = $sayfa(['get' => ['bas' => $eski]])['govde'];
 ok('Plaka / Dorse ve Parti No sütunu bağlı yüklemeden gelir', str_contains($gP, 'data-col="plaka" data-value="34 ABC 901"') && str_contains($gP, 'data-col="parti_no" data-value="PRT-ALPHA-1"'));
 $gB = $sayfa(['get' => ['bas' => $eski, 'k' => ['plaka' => 'icinde:06 XYZ']]])['govde'];

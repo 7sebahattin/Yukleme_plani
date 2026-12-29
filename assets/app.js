@@ -617,6 +617,9 @@ function ekranAlti() {
     const ARAC_YUKLEME = SEBO_FORM && formEl.dataset.aracYukleme === '1';
     /* v700: Kayıt Görünümü (record_view.php?sebo=) — kart listesi yok; palet fişi satırına tıklanınca pencere açılır, tek palet kaydedilir. */
     const TEK_PALET = SEBO_FORM && formEl.dataset.tekPalet === '1';
+    /* v767: Yükleme Planları ▸ listesi — pencere yukleme_palet_pencere.php çerçevesinde açılır; sonuç sayfayı yenilemek yerine listeye bildirilir. */
+    const CERCEVE = TEK_PALET && formEl.dataset.cerceve === '1' && window.parent !== window;
+    const cerceveBildir = (olay, degisti) => window.parent.postMessage({ paletPencere: olay, degisti: !!degisti }, location.origin);
     const seboDaraAnahtari = (ka, kc, pt) => `${parseInt(ka, 10) || 0}|${parseInt(kc, 10) || 0}|${parseInt(pt, 10) || 0}`;
     function seboSabitDara(p, ka, kc, pt) {
         if (!p || !p.sebo_pid || p.sebo_anahtar == null) return null;
@@ -1187,12 +1190,13 @@ function ekranAlti() {
         updateModalCalc();
         pmOverlay.style.display = 'flex';
         document.body.style.overflow = 'hidden';
-        setTimeout(() => pmKasaAdeti.focus(), 80);
+        setTimeout(() => { if (!pmOverlay.contains(document.activeElement)) pmKasaAdeti.focus(); }, 80);   // v767: kullanıcı bir kutuya girdiyse imleç elinden alınmaz (yazdığı Kasa Adeti'ne gitmesin)
     }
 
     function closeModal() {
         pmOverlay.style.display = 'none';
         document.body.style.overflow = '';
+        if (CERCEVE) cerceveBildir('kapandi');
     }
 
     /* ── Modal kaydet ── */
@@ -1288,7 +1292,7 @@ function ekranAlti() {
             const r = await fetch(formEl.action, { method: 'POST', body: new FormData(formEl), credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
             let j = null;
             try { j = await r.json(); } catch (_) { /* JSON olmayan yanıt: oturum / yetki sayfası */ }
-            if (j && j.ok) { location.reload(); return; }
+            if (j && j.ok) { if (CERCEVE) cerceveBildir('kaydedildi', !!j.degisti); else location.reload(); return; }
             hata((j && (j.hata || j.error)) || 'Kaydedilemedi. Sayfayı yenileyip yeniden deneyin; sürerse düzenleme yetkinizi kontrol ettirin.');
         } catch (_) {
             hata('Bağlantı kurulamadı, palet kaydedilmedi. Yeniden deneyin.');
@@ -2701,6 +2705,7 @@ function ekranAlti() {
             e.preventDefault();
             openModal(i);
         });
+        if (CERCEVE && pallets.length) openModal(0);
     }
 })();
 

@@ -482,10 +482,13 @@ function ypsf_yerel_form_paletleri(PDO $pdo, int $rid, array $fisler, array $raw
  * v700: Kayıt Görünümü'nde (record_view.php?sebo=REF) palet fişi satırına tıklayınca açılan düzenleme penceresi:
  * gizli form + app.js'in beklediği listeler + ortak pencere (_palet_pencere.php). Kaydet → yukleme_palet_kaydet.php (tek palet).
  * Çağıran düzenleme yetkisini ve başlık kilidini denetlemiş olmalıdır (uç yeniden denetler).
+ * v767: $palet verilirse (yukleme_palet_pencere.php) form yalnız o paleti taşır, pencere sayfa açılır açılmaz görünür ve sonucu
+ * sayfayı yenilemek yerine listeye bildirir (data-cerceve).
  */
-function ypsf_pencere_formu(PDO $pdo, int $rid): void
+function ypsf_pencere_formu(PDO $pdo, int $rid, string $tur = 'baslik', int $palet = 0): void
 {
-    $pallets = ypsf_paletler($pdo, $rid, 'baslik');
+    $pallets = ypsf_paletler($pdo, $rid, $tur);
+    if ($palet > 0) $pallets = array_values(array_filter($pallets, static fn(array $p): bool => (int)$p['sebo_pid'] === $palet));
     $l = ypsf_listeler($pdo, $pallets);
     $mat = [];
     foreach (malzeme_listesi_kullanilanla($pallets) as $m) $mat[(int)$m['id']] = ['type' => $m['type'], 'name' => $m['name'], 'unit' => (float)$m['unit_dara_kg']];
@@ -497,7 +500,8 @@ function ypsf_pencere_formu(PDO $pdo, int $rid): void
         'materials' => array_map(static fn(array $m): array => ['material_id' => (int)$m['material_id'], 'quantity' => (float)$m['quantity']], $p['materials']),
     ], $pallets);
     $js = static fn(string $id, mixed $v): string => '<script id="' . $id . '" type="application/json">' . json_encode($v, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . "</script>\n";
-    echo '<form id="recordForm" method="post" action="yukleme_palet_kaydet.php" data-sebo-form="1" data-tek-palet="1" hidden>'
+    echo '<form id="recordForm" method="post" action="yukleme_palet_kaydet.php" data-sebo-form="1" data-tek-palet="1"' . ($palet > 0 ? ' data-cerceve="1"' : '') . ' hidden>'
+        . ($palet > 0 ? '<input type="hidden" name="cerceve" value="1">' : '')
         . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="id" value="' . $rid . '"></form>' . "\n";
     echo $js('materialsData', (object)$mat), $js('kasaCinsiData', $l['kasa']), $js('paletTipiData', $l['palet']), $js('materialTypesData', definition_types()),
         $js('palletMaterialTypesData', pallet_material_types()), $js('palletsInit', $init), $js('depoListData', $l['depo']), $js('urunListData', $l['urun']);

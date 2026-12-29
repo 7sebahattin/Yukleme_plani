@@ -247,14 +247,15 @@ function ypl_ciftler_html(array $ciftler): string
 /**
  * v697: SEBO yükleme satırının "Palet Fişi" hücresi — SEBO palet fişi belge no (kullanıcı kararı 2026-12-24: bizdeki numara gösterilmez,
  * SEBO baz alınır). Bizde bağlı kayıt varsa numara o fişe bağlantıdır; SEBO'da iptal/silinmişse yalnız o rozet eklenir.
+ * $baglanti = false: numara düz yazıdır (v767, ▸ listesi: fiş sayfası açılmaz, satır düzenleme penceresini açar).
  */
-function ypl_palet_fisi_hucre(array $s, string $fissizUrl = ''): string
+function ypl_palet_fisi_hucre(array $s, string $fissizUrl = '', bool $baglanti = true): string
 {
     $pf = (int)($s['paletfisi_ref'] ?? 0);
     if ($pf <= 0) return $fissizUrl === '' ? '—' : '<a href="' . h($fissizUrl) . '">Fişsiz</a>';
     $no = h((string)($s['pf_belge_no'] ?? ('ref ' . $pf)));
     $rid = ($s['pf_bizde'] ?? null) === null ? 0 : (int)$s['pf_bizde'];
-    $html = $rid > 0 ? '<a href="record_view.php?id=' . $rid . '">' . $no . '</a>' : $no;
+    $html = $rid > 0 && $baglanti ? '<a href="record_view.php?id=' . $rid . '">' . $no . '</a>' : $no;
     $d = (string)($s['pf_bag_durum'] ?? '');
     if ($d === 'iptal' || $d === 'silindi') $html .= ' <span class="sebo-rozet sebo-yok">' . ($d === 'iptal' ? 'İptal' : 'Silindi') . '</span>';
     return $html;
@@ -267,16 +268,26 @@ function ypl_duzeltildi(array $s): string
     return $d !== '' ? ' <span class="ysg-duz" title="Önceki: ' . h($d) . '">düzeltildi</span>' : '';
 }
 
-/** SEBO araç yüklemesinin ▸ detayı: alt palet listesi (v697: tek "Palet Fişi" sütunu, SEBO numarası). */
-function ypl_detay_sebo(array $b): string
+/** v767: ▸ listesinde tıklanınca düzenleme penceresini açan satırın öznitelikleri ($sorgu → yukleme_palet_pencere.php). */
+function ypl_satir_pencere(string $sorgu): string
 {
-    $h = ypl_ciftler_html([['SEBO Belge No', ypl_tam($b['belge_no'] ?? null)], ['SEBO Ref', (string)(int)$b['sebo_ref']]]);
+    return ' class="rec-palet-satir" data-palet-pencere="' . h($sorgu) . '" tabindex="0" title="Düzenlemek için tıklayın"';
+}
+
+/**
+ * SEBO araç yüklemesinin ▸ detayı: alt palet listesi (v697: tek "Palet Fişi" sütunu, SEBO numarası).
+ * $duzenle (v767): satırın tamamı düzenleme penceresini açar; düzenlenemeyen satırda pencere nedenini yazar.
+ */
+function ypl_detay_sebo(array $b, bool $duzenle = false): string
+{
+    $ref = (int)$b['sebo_ref'];
+    $h = ypl_ciftler_html([['Belge No', ypl_tam($b['belge_no'] ?? null)], ['Ref', (string)(int)$b['sebo_ref']]]);
     if (!$b['satirlar']) return $h . '<div class="rec-detail-stok"><span class="rec-detail-empty">Bu araç yüklemesinde palet satırı yok.</span></div>';
     $h .= '<div class="rec-detail-stok rec-sebo-paletler"><div class="table-wrap"><table class="data-table tablo-kart rec-sebo-palet-tablo">'
         . '<thead><tr><th>Palet No</th><th>Palet Fişi</th><th>Ürün</th><th>Kasa Cinsi</th><th class="sayi">Kasa Adeti</th><th class="sayi">Brüt KG</th><th class="sayi">Dara KG</th><th class="sayi">Net KG</th></tr></thead><tbody>';
     foreach ($b['satirlar'] as $s) {
-        $h .= '<tr><td class="sayi" data-label="Palet No">' . h((string)($s['satir_no'] ?? '')) . '</td>'
-            . '<td data-label="Palet Fişi">' . ypl_palet_fisi_hucre($s) . ypl_duzeltildi($s) . '</td>'
+        $h .= '<tr' . ($duzenle ? ypl_satir_pencere('sebo=' . $ref . '&satir=' . (int)($s['sebo_ref'] ?? 0)) : '') . '><td class="sayi" data-label="Palet No">' . h((string)($s['satir_no'] ?? '')) . '</td>'
+            . '<td data-label="Palet Fişi">' . ypl_palet_fisi_hucre($s, '', false) . ypl_duzeltildi($s) . '</td>'
             . '<td data-label="Ürün">' . h((string)($s['stok_ad'] ?? '')) . '</td><td data-label="Kasa Cinsi">' . h((string)($s['ambalaj_ad'] ?? '')) . '</td>'
             . '<td class="sayi" data-label="Kasa Adeti">' . h(fmt_kg($s['adet'] ?? 0)) . '</td><td class="sayi" data-label="Brüt KG">' . h(fmt_kg($s['darali'] ?? 0)) . '</td>'
             . '<td class="sayi" data-label="Dara KG">' . h(fmt_kg($s['dara'] ?? 0)) . '</td><td class="sayi" data-label="Net KG">' . h(fmt_kg($s['safi'] ?? 0)) . '</td></tr>';
@@ -287,16 +298,17 @@ function ypl_detay_sebo(array $b): string
 /**
  * v693: bizde açılan araç yükleme fişinin ▸ palet listesi (bağlı palet fişlerinin paletleri; syk_kayit_paletleri biçimi).
  * @param list<array<string,mixed>> $pl
+ * @param int $duzenle yükleme kaydı (satır tıklanınca düzenleme penceresi açılır); 0 = satırlar tıklanmaz
  */
-function ypl_palet_tablosu(array $pl): string
+function ypl_palet_tablosu(array $pl, int $duzenle = 0): string
 {
     if (!$pl) return '<div class="rec-detail-stok"><span class="rec-detail-empty">Bu araç yüklemesine henüz palet fişi alınmadı.</span></div>';
     $h = '<div class="rec-detail-stok rec-sebo-paletler"><div class="table-wrap"><table class="data-table tablo-kart rec-sebo-palet-tablo">'
         . '<thead><tr><th>Palet No</th><th>Palet fişi</th><th>Ürün</th><th>Kasa Cinsi</th><th class="sayi">Kasa Adeti</th><th class="sayi">Brüt KG</th><th class="sayi">Dara KG</th><th class="sayi">Net KG</th></tr></thead><tbody>';
     foreach ($pl as $s) {
         $rid = (int)($s['loading_record_id'] ?? 0);
-        $h .= '<tr><td class="sayi" data-label="Palet No">' . h((string)($s['palet_no'] ?? '')) . '</td>'
-            . '<td data-label="Palet fişi"><a href="record_view.php?id=' . $rid . '">' . $rid . '</a></td>'
+        $h .= '<tr' . ($duzenle > 0 ? ypl_satir_pencere('yukleme=' . $duzenle . '&palet=' . (int)($s['id'] ?? 0)) : '') . '><td class="sayi" data-label="Palet No">' . h((string)($s['palet_no'] ?? '')) . '</td>'
+            . '<td data-label="Palet fişi">' . $rid . '</td>'
             . '<td data-label="Ürün">' . h((string)($s['urun_cinsi'] ?? '')) . '</td><td data-label="Kasa Cinsi">' . h((string)($s['kasa_cinsi_adi'] ?? '')) . '</td>'
             . '<td class="sayi" data-label="Kasa Adeti">' . h(fmt_kg($s['kasa_adeti'] ?? 0)) . '</td><td class="sayi" data-label="Brüt KG">' . h(fmt_kg($s['brut_kg'] ?? 0)) . '</td>'
             . '<td class="sayi" data-label="Dara KG">' . h(fmt_kg($s['dara_kg'] ?? 0)) . '</td><td class="sayi" data-label="Net KG">' . h(fmt_kg($s['net_kg'] ?? 0)) . '</td></tr>';
@@ -308,7 +320,7 @@ function ypl_palet_tablosu(array $pl): string
  * SEBO dışı yükleme planının ▸ detayı: tablodan kaldırılan eski alanlar + kasa dağılımı + ek malzemeler.
  * @return string|null null = kayıt yok ya da kullanıcının deposunda değil
  */
-function ypl_detay_yerel(PDO $pdo, int $rid): ?string
+function ypl_detay_yerel(PDO $pdo, int $rid, bool $duzenle = false): ?string
 {
     $cols = ['r.id', 'r.tarih', 'r.alici', 'r.bolge', 'r.casus_no', 'r.gumruk', 'r.ulasim', 'r.gidecek_ulke', 'r.telefon', 'r.fatura_no',
              'r.nakliye_bedeli', 'r.avans', 'r.created_at', 'r.updated_at', 'r.urun_sahibi_id'];
@@ -355,7 +367,7 @@ function ypl_detay_yerel(PDO $pdo, int $rid): ?string
     if ($yy) {
         $pl = $kayitlar ? syk_kayit_paletleri($pdo, $kayitlar) : [];
         foreach ($pl as $x) if ((int)$x['kasa_adeti'] > 0) { $ad = trim((string)($x['kasa_cinsi_adi'] ?? '')) ?: '—'; $kasa[$ad] = ($kasa[$ad] ?? 0) + (int)$x['kasa_adeti']; }
-        $h .= ypl_palet_tablosu($pl);
+        $h .= ypl_palet_tablosu($pl, $duzenle ? $rid : 0);
     } else {
         $st = $pdo->prepare("SELECT p.kasa_adeti, COALESCE(kc.name, '—') AS ad FROM loading_pallets p
             LEFT JOIN material_definitions kc ON kc.id = p.kasa_cinsi_id WHERE p.loading_record_id = ? AND p.kasa_adeti > 0");

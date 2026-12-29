@@ -83,15 +83,9 @@ function sayfaHtml() {
   return `<!doctype html><meta charset="utf-8">
 <link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">
 <section class="pf-page im-pf-page" id="imPage" data-canli-iz="${izHesapla()}" data-canli-depo="" data-sekme="faturalar" data-csrf="tok">
-  <div class="pf-top"><div class="im-pf-ust"><div class="pf-toolbar im-pf-araclar"><div class="pf-tb-grup">${['cogalt', 'sil', 'bul', 'duzelt'].map(d => `<button type="button" class="pf-tb${d === 'bul' ? '' : ' im-tb-satir'}" data-im="${d}">${d}</button>`).join('')}</div></div>
-    <form method="get" class="pf-filtre" id="imFiltre"><label class="pf-f-alan im-f-belge">Belge No <input type="text" name="belge"></label><button type="submit" class="pf-getir">Getir</button></form></div></div>
-  <div class="pf-bottom im-bottom-5" id="imOzet">
-    <div class="pf-kart"><div><span>Fatura</span><strong data-sum="fatura">${oz.fatura}</strong></div></div>
-    <div class="pf-kart"><div><span>Fatura KG</span><strong data-sum="net">${oz.net}</strong></div></div>
-    <div class="pf-kart"><div><span>Tutar (TL)</span><strong data-sum="tl_tutar">${oz.tl_tutar}</strong></div></div>
-    <div class="pf-kart"><div><span>Maliyet (TL)</span><strong data-sum="maliyet">${oz.kz_maliyet}</strong></div></div>
-    <div class="pf-kart"><div><span>K/Z (TL)</span><strong data-sum="kz">${oz.kz}</strong></div></div>
-  </div>
+  <div class="pf-top im-pf-ust"><form method="get" class="pf-filtre" id="imFiltre"><h1 class="im-pf-baslik">İhracat ve Maliyet</h1><label class="pf-f-alan">Başlangıç Tarihi <input type="date" name="bas" value="2026-12-01" data-im-oto></label>
+    <div class="pf-tb-grup">${['cogalt', 'sil', 'duzelt', 'bul'].map(d => `<button type="button" class="pf-tb${d === 'bul' ? '' : ' im-tb-satir'}" data-im="${d}">${d}</button>`).join('')}</div></form></div>
+  <div id="imOzet" hidden>${[['fatura', oz.fatura], ['net', oz.net], ['tl_tutar', oz.tl_tutar], ['maliyet', oz.kz_maliyet], ['kz', oz.kz]].map(([k, v]) => `<strong data-sum="${k}" data-etiket="${k}">${v}</strong>`).join('')}</div>
   <div class="pf-foot"><span>T.Kayıt: <strong id="imCount">${satirlar.length}</strong><span id="imAlt">${altHtml()}</span></span><span class="pf-filtreler" id="imFiltreler" hidden></span><span id="imKzNot"></span><span id="imStatus"></span></div>
   <div class="pf-table-wrap" id="imWrap" tabindex="0"><table class="pf-table im-pf-table" id="imTable"><thead><tr id="imHead">${KOL.map(c => `<th data-col="${c.k}">${c.ad}</th>`).join('')}</tr></thead><tbody id="imBody">${govdeHtml()}</tbody></table><div id="imEmpty" hidden></div></div>
 </section>
@@ -193,7 +187,7 @@ function sayfaHtml() {
       mal: document.querySelector('[data-sum="maliyet"]').textContent,
       kz: document.querySelector('[data-sum="kz"]').textContent,
     }));
-    ok('Bul (akıllı arama) satırları süzer; kayıt sayısı, etiket ve kartlar uyar',
+    ok('Bul (akıllı arama) satırları süzer; kayıt sayısı, etiket ve toplamlar uyar',
       bulDurum.gor === 1 && bulDurum.say === '1' && bulDurum.cip.startsWith('Cari: Akıllı arama “meyve alp”') && bulDurum.mal === '25.000,00' && bulDurum.kz === '15.000,00', JSON.stringify(bulDurum));
     ok('gizlenen satırdaki seçim görünen satıra geçer', await secim() === 'f101|cari', await secim());
     await p.click('#imFiltreler .pf-filtre-chip button');
@@ -251,14 +245,13 @@ function sayfaHtml() {
     await p.goto(base);
     await p.keyboard.press('F3');
     ok('yazma kapalıysa Sil nedenini söyler, bir şey göndermez', (await p.textContent('#imStatus')) === silNeden && islemler.length === 0);
-    await p.fill('[name="belge"]', '502');
-    await Promise.all([p.waitForURL(/belge=502/), p.press('[name="belge"]', 'Enter')]);
-    ok('Belge No kutusunda Enter listeyi getirir', p.url().includes('belge=502'), p.url());
+    await Promise.all([p.waitForURL(/bas=2026-12-20/), p.fill('[name="bas"]', '2026-12-20')]);
+    ok('v767: Getir düğmesi yok, tarih değişince liste kendi yenilenir', p.url().includes('bas=2026-12-20') && await p.locator('.pf-getir, [name="belge"]').count() === 0, p.url());
     await p.setViewportSize({ width: 390, height: 844 });
     ok('telefonda seçili satır düğmeleri gizli, Bul durur', await p.evaluate(() => ['cogalt', 'sil', 'duzelt'].every(d => getComputedStyle(document.querySelector('[data-im="' + d + '"]')).display === 'none') && getComputedStyle(document.querySelector('[data-im="bul"]')).display !== 'none'));
     await p.setViewportSize({ width: 1280, height: 800 });
 
-    // 6. Canlı satır ekleme + özet kartlarının güncellenmesi
+    // 6. Canlı satır ekleme + toplamların güncellenmesi
     await p.goto(base);
     satirlar = [{ id: 'f104', ref: 104, tarih: '26.12.2026', belge: '504', cari: 'YENİ CARİ', net: 500, tl: 20000, mal: 10000, malYok: false, kurYok: false }, ...satirlar];
     const onceki = canliIstek;
@@ -271,7 +264,7 @@ function sayfaHtml() {
       fatura: document.querySelector('[data-sum="fatura"]').textContent,
       kz: document.querySelector('[data-sum="kz"]').textContent,
     }));
-    ok('canlı yenileme yeni satırı ekler ve kartları günceller',
+    ok('canlı yenileme yeni satırı ekler ve toplamları günceller',
       canliDurum.ilk === 'f104' && canliDurum.say === 4 && canliDurum.fatura === '4' && canliDurum.kz === '25.000,00', JSON.stringify(canliDurum));
     ok('sayfa hatası yok', hatalar.length === 0, hatalar.join('\n'));
   } catch (e) {

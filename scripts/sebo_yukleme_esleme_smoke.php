@@ -196,12 +196,12 @@ ok('araç yüklemesi başına satır: SEBO 904 tek satır, palet fişi kayıtlar
 ok('SEBO satırı: ünvan = eşlenen cari, eşleme kutusu Eksik 1/2', str_contains($g['govde'], 'ÖRNEK İHRACAT LTD') && str_contains($g['govde'], 'Eksik 1/2 · 1404'));
 ok('v693: bizde açılan araç yükleme fişi listede, kutusu "Bizde açıldı"', str_contains($g['govde'], 'ESKİ PLAN FİRMA') && str_contains($g['govde'], 'data-record-id="r' . $eskiId . '"') && str_contains($g['govde'], '>Bizde açıldı</span>'));
 ok('v693: paletsiz eski plan Yükleme Planları\'nda gizli, veritabanında duruyor', !str_contains($g['govde'], 'data-record-id="r' . $gizliId . '"') && !str_contains($g['govde'], 'PALETSİZ ESKİ PLAN') && (int)$tek('SELECT COUNT(*) FROM loading_records WHERE id = ?', [$gizliId]) === 1);
-ok('özet kartı: 3 plan (1 SEBO + 2 SEBO dışı)', (bool)preg_match('/data-sum="plan">3</', $g['govde']), (string)(preg_match('/data-sum="plan">(\d+)</', $g['govde'], $_m) ? $_m[1] : '?'));
+ok('v767: alt özet kartları yok; T.Kayıt 3 (1 SEBO + 2 SEBO dışı)', (bool)preg_match('/id="recCount">3</', $g['govde']) && !str_contains($g['govde'], 'data-sum=') && !str_contains($g['govde'], 'pf-kart'), (string)(preg_match('/id="recCount">(\d+)</', $g['govde'], $_m) ? $_m[1] : '?'));
 ok('tarihi boş SEBO dışı plan da listede', str_contains($g['govde'], 'data-record-id="r' . $tarihsizId . '"'));
 ok('SEBO dışı planın İşlem / Kullanıcı sütunu işlem kaydından (son işlem: Düzeltildi, Kullanıcı 3)', (bool)preg_match('/data-record-id="r' . $eskiId . '".*?data-col="islem" data-value="Düzeltildi".*?data-col="kullanici" data-value="Kullanıcı 3"/s', $g['govde']));
-$dj = cari_t_istek(['dosya' => 'records.php', 'get' => ['detay' => 's904']]);
+$dj = cari_t_istek(['dosya' => 'records.php', 'get' => ['detay' => 's904'], 'perms' => ['records.read', 'records.edit', 'records.loading.read', 'records.loading.edit']]);
 $dv = json_decode($dj['govde'], true);
-ok('▸ alt liste istenince gelir: v697 tek "Palet Fişi" sütunu (SEBO no, bağlıysa fişe bağlantı); "bizdeki" sütunu ve "bizde yok" yok', is_array($dv) && ($dv['ok'] ?? false) && str_contains($dv['html'], '<th>Palet Fişi</th>') && str_contains($dv['html'], 'href="record_view.php?id=' . $r1 . '"') && str_contains($dv['html'], 'ref 555')
+ok('▸ alt liste istenince gelir: v697 tek "Palet Fişi" sütunu; v767 numara bağlantı değil, satırın tamamı pencereyi açar; "bizdeki" sütunu ve "bizde yok" yok', is_array($dv) && ($dv['ok'] ?? false) && str_contains($dv['html'], '<th>Palet Fişi</th>') && !str_contains($dv['html'], '<a ') && str_contains($dv['html'], 'data-palet-pencere="sebo=904&amp;satir=') && str_contains($dv['html'], 'ref 555')
     && !str_contains($dv['html'], 'izdeki') && !str_contains($dv['html'], 'bizde yok') && !str_contains($dv['html'], 'bizde eşleşti') && str_contains($dv['html'], 'rec-sebo-palet-tablo'), mb_substr($dj['govde'], 0, 300));
 $dj = cari_t_istek(['dosya' => 'records.php', 'get' => ['detay' => 'r' . $eskiId]]);
 $dv = json_decode($dj['govde'], true);
@@ -214,9 +214,9 @@ ok('SEBO görünüm yetkisi olmayan kullanıcı Yükleme Planları\'nda bizdeki 
 $dj = cari_t_istek(['dosya' => 'records.php', 'get' => ['detay' => 's904'], 'admin' => false, 'perms' => ['records.loading.read', 'records.read']]);
 ok('SEBO görünüm yetkisi olmayan kullanıcı SEBO alt listesini alamaz', $dj['kod'] === 404, 'kod ' . $dj['kod']);
 $db->exec("UPDATE sebo_palet_bag SET durum = 'hatali' WHERE loading_record_id = $r1");
-$dj = cari_t_istek(['dosya' => 'records.php', 'get' => ['detay' => 's904']]);
+$dj = cari_t_istek(['dosya' => 'records.php', 'get' => ['detay' => 's904'], 'perms' => ['records.read', 'records.edit', 'records.loading.read', 'records.loading.edit']]);
 $dv = json_decode($dj['govde'], true);
-ok('v697: hatalı bağ rozeti gösterilmez, SEBO numarası fişe bağlantı olarak kalır', is_array($dv) && str_contains($dv['html'], 'href="record_view.php?id=' . $r1 . '"') && !str_contains($dv['html'], '>hatalı</span>'));
+ok('v697/v767: hatalı bağ rozeti gösterilmez, satır yine tıklanır (nedeni pencerede)', is_array($dv) && str_contains($dv['html'], 'data-palet-pencere="sebo=904&amp;satir=') && !str_contains($dv['html'], '>hatalı</span>'));
 // ── v681: SEBO satırı Kayıt Görünümü'nde (record_view.php?sebo=REF) açılır; Belge No tek tıkla açar ──
 $g = cari_t_istek(['dosya' => 'records.php', 'get' => []]);
 ok('v681: SEBO satırının ayrıntısı Kayıt Görünümü (data-href + Belge No bağlantısı), eski bağlar sayfası değil', str_contains($g['govde'], 'data-href="record_view.php?sebo=904"')
@@ -225,7 +225,7 @@ ok('v682: Yükleme Planları\'nda Tel ve Notlar sütunları; çok satırlı not 
     && str_contains($g['govde'], '0555 111 22 33') && str_contains($g['govde'], 'Birinci satır · İkinci &lt;satır&gt;'));
 ok('v681: SEBO dışı planın Belge No\'su da kendi kayıt görünümünü açar', str_contains($g['govde'], '<a class="rec-ac" href="record_view.php?id=' . $eskiId . '"'));
 ok('v684: Yükleme Planları sayfa yüksekliği ilk çizimden önce verilir (tablodan önce satır içi betik)', ($ia = strpos($g['govde'], "document.getElementById('recPage')")) !== false && $ia > strpos($g['govde'], 'id="recPage"') && $ia < strpos($g['govde'], 'id="recWrap"'));
-ok('v681: özet kartları ve alt satır tablodan önce yazılır (yüklenirken zıplamaz)', strpos($g['govde'], 'id="recOzet"') !== false && strpos($g['govde'], 'id="recOzet"') < strpos($g['govde'], 'id="recWrap"')
+ok('v681: alt satır tablodan önce yazılır (yüklenirken zıplamaz)', strpos($g['govde'], 'id="recCount"') !== false
     && strpos($g['govde'], 'id="recCount"') < strpos($g['govde'], 'id="recWrap"'));
 $rv = cari_t_istek(['dosya' => 'record_view.php', 'get' => ['sebo' => '904']]);
 ok('v681/v698: record_view?sebo — Kayıt Görünümü düzeni (üst kart, Yükleme Planı, sağ özet), SEBO alanları', $rv['kod'] === 200 && str_contains($rv['govde'], 'class="ysg-ust"') && str_contains($rv['govde'], 'ÖRNEK İHRACAT LTD')

@@ -2,9 +2,9 @@
 // assets/ihracat-maliyet-liste.js — İhracat ve Maliyet liste istemcisi (Aşama 2: Palet Fişleri düzeni)
 //   Tek tık hücreyi seçer, çift tık / Enter / F4 açar (telefonda dokunuş açar) · Boşluk: seçili SÜTUNDA Bul
 //   Bul kuralı palet-fisleri.js ve config/palet_fisleri_core.php pf_bul_* ile AYNIDIR; liste çok sayfaysa sunucu süzer (?k[sütun]=)
-//   Üst sıra SEBO'daki gibi: F2 Ekle · Çoğalt · F3 Sil · Bul · Düzelt (seçili satırda çalışır)
+//   Üst çubuk Yükleme Planları'ndaki gibi, düğmeler sağda; Çoğalt · F3 Sil · Düzelt seçili satırda çalışır
 //   F2 Yükleme seç penceresini açar · Sütun taşıma / genişlik / gizleme (ihracat_maliyet_tercih.php + localStorage)
-//   Yazdır (görünür satırlar + toplamlar) · Canlı yenileme (canli-liste.js ile 5 sn, kartlar dahil)
+//   Yazdır (görünür satırlar + toplamlar) · Canlı yenileme (canli-liste.js ile 5 sn)
 // =========================================================
 (function () {
     'use strict';
@@ -719,6 +719,7 @@
         page.querySelectorAll('a[href*="export="]').forEach(a => { const u = adresSuzgecle(a.href); a.href = u.pathname + u.search; });
     }
 
+    // Toplamlar ekranda gösterilmez (v767); #imOzet gizlidir, Yazdır çıktısının başlığında kullanılır.
     function kartGuncelle(veri) {
         const setTxt = (k, txt) => {
             const el = page.querySelector('[data-sum="' + k + '"]');
@@ -933,11 +934,8 @@
             const num = td && td.classList.contains('pf-num') ? ' class="n"' : '';
             return '<td' + num + '>' + esc(td ? td.textContent.trim() : '') + '</td>';
         }).join('') + '</tr>').join('');
-        const kartlar = Array.from(page.querySelectorAll('#imOzet .pf-kart')).map(k => {
-            const ad = (k.querySelector('.pf-u') || k.querySelector('span'))?.textContent?.trim() || '';
-            const deg = k.querySelector('strong')?.textContent?.trim() || '';
-            return '<span><b>' + esc(ad) + ':</b> ' + esc(deg) + '</span>';
-        }).join(' · ');
+        const toplamlar = Array.from(page.querySelectorAll('#imOzet [data-sum]'))
+            .map(k => '<span><b>' + esc(k.dataset.etiket || '') + ':</b> ' + esc(k.textContent.trim()) + '</span>').join(' · ');
         const sekmeAd = page.querySelector('.im-pf-sekmeler a.aktif')?.textContent?.trim() || 'İhracat ve Maliyet';
         const notMetin = kzNotEl && !kzNotEl.hidden ? '<p class="not">' + esc(kzNotEl.textContent.trim()) + '</p>' : '';
 
@@ -946,7 +944,7 @@
             + 'h1{font-size:15px;margin:0 0 4px}.oz{margin:0 0 8px;font-size:11px;color:#333}.not{font-size:10px;color:#555;margin:6px 0 0}'
             + 'table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:3px 5px;text-align:left;white-space:nowrap}'
             + 'th{background:#e8eef5;font-weight:700}td.n{text-align:right;font-variant-numeric:tabular-nums}</style></head>'
-            + '<body><h1>İhracat ve Maliyet — ' + esc(sekmeAd) + '</h1><div class="oz">' + kartlar + '</div>'
+            + '<body><h1>İhracat ve Maliyet — ' + esc(sekmeAd) + '</h1><div class="oz">' + toplamlar + '</div>'
             + '<table><thead><tr>' + bas + '</tr></thead><tbody>' + satirlar + '</tbody></table>' + notMetin + '</body></html>';
 
         const fr = document.createElement('iframe');
