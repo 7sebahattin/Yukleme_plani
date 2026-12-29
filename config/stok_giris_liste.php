@@ -996,7 +996,7 @@ function sgl_sayfa_html(PDO $pdo): string
         . $ilkBoy
         . sgl_liste_bolumu_html($pdo, $F, $acik)
         . '<div class="pm-overlay sg-ortu" id="sgPencere"' . ($pencereAcik ? '' : ' hidden') . '>'
-        . '<div class="pm-dialog sg-pencere" role="dialog" aria-modal="false" aria-labelledby="sgPencereBaslik" tabindex="-1">'
+        . '<div class="pm-dialog sg-pencere pt" role="dialog" aria-modal="false" aria-labelledby="sgPencereBaslik" tabindex="-1">'
         . '<div class="pm-header"><h2 class="pm-title" id="sgPencereBaslik">Stok Giriş Fişi</h2>'
         . '<div class="mk-win-ctrl">'
         . '<button type="button" class="mk-win-btn" data-pencere="kucult" title="Küçült" aria-label="Küçült">—</button>'
@@ -1019,8 +1019,10 @@ function sgl_sayfa_html(PDO $pdo): string
 function sgl_assets(): void
 {
     $vPf = (int)@filemtime(__DIR__ . '/../assets/palet-fisleri.css');
+    $vPt = (int)@filemtime(__DIR__ . '/../assets/pencere-tasarim.css');
     $vSg = (int)@filemtime(__DIR__ . '/../assets/stok-giris.css');
     echo '<link rel="stylesheet" href="assets/palet-fisleri.css?v=' . $vPf . '">'
+        . '<link rel="stylesheet" media="screen" href="assets/pencere-tasarim.css?v=' . $vPt . '">'
         . '<link rel="stylesheet" href="assets/stok-giris.css?v=' . $vSg . '">';
 }
 

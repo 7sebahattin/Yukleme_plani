@@ -326,6 +326,7 @@
 
     function formuBagla() {
         var d = govde.querySelector('#sgDetay'); if (!d) return;
+        var bt = d.getAttribute('data-baslik'); if (bt && baslikEl) baslikEl.textContent = bt;
         // Okuma penceresinde kalem satırı tıklaması orta kutuları günceller
         if (d.tagName !== 'FORM') {
             d.addEventListener('click', function (e) {

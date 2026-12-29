@@ -423,8 +423,9 @@ function sgf_yerel_okuma_html(PDO $pdo, array $fis, string $uyariMetin = ''): st
         : ($seboBag !== null && $seboBag['belge_no'] !== null ? (string)$seboBag['belge_no'] : (string)$fis['fis_no']);
     $baslik = 'Stok Giriş Fişi — ' . $belgeNo . ($seboRef !== null ? ' (Ref: ' . $seboRef . ')' : '');
     $pb = (string)$fis['para_birimi'];
-    $duzeltAcik = !$iptal && stok_fis_duzelt_engeli($fis) === null && stok_can('create') && stok_can('delete');
-    $silAcik = stok_can('delete') && (!$iptal || stok_giris_kayit_hazir($pdo));
+    $kaynakli = (string)($fis['kaynak_modul'] ?? '') !== '' && $fis['kaynak_modul'] !== 'kantar';
+    $duzeltAcik = !$iptal && !$kaynakli && stok_fis_duzelt_engeli($fis) === null && stok_can('create') && stok_can('delete');
+    $silAcik = !$kaynakli && stok_can('delete') && (!$iptal || stok_giris_kayit_hazir($pdo));
 
     $arac = '<div class="sg-m-arac" role="toolbar" aria-label="Fiş işlemleri">';
     if (stok_can('create')) {
@@ -436,13 +437,18 @@ function sgf_yerel_okuma_html(PDO $pdo, array $fis, string $uyariMetin = ''): st
     if (stok_can('create')) {
         $arac .= '<a class="btn btn-sm" href="stok_giris_fisleri.php?kopya=' . $fid . '" data-sg-pencere-git>⧉ Çoğalt</a>';
     }
-    if ($silAcik) {
-        $arac .= '<button type="button" class="btn btn-sm sg-btn-tehlike" data-sg-sil data-id="' . $fid . '" data-durum="' . h($fis['durum']) . '" data-belge-no="' . h($belgeNo) . '">🗑 ' . ($iptal ? 'Listeden Kaldır' : 'F3 - Sil') . '</button>';
+    if (!$iptal && $kaynakli) {
+        $arac .= '<span class="sg-not-satir">Kaynak belgeden iptal edilir.</span>';
+    } elseif ($silAcik) {
+        $arac .= '<button type="button" class="btn btn-sm btn-danger sg-btn-tehlike" data-sg-sil data-id="' . $fid . '" data-durum="' . h($fis['durum']) . '" data-belge-no="' . h($belgeNo) . '">🗑 ' . ($iptal ? 'Listeden Kaldır' : 'F3 - Sil') . '</button>';
     }
     $arac .= '<a class="btn btn-sm" href="stok_giris_fisleri.php?cikti=fis&amp;id=' . $fid . '" target="_blank" rel="noopener">⎙ Yazdır</a>';
     $arac .= '</div>';
 
     $not = '';
+    if ($kaynakli) {
+        $not .= '<div class="sg-uyari sg-uyari--bilgi" role="note"><b>Kaynak belge #' . (int)$fis['kaynak_id'] . ':</b> Bu fiş başka bir belgeden otomatik üretildi. Kaynak belgeden iptal edilir.</div>';
+    }
     if ($iptal) {
         $not .= '<div class="sg-uyari sg-uyari--iptal" role="note"><b>İPTAL EDİLDİ</b>'
             . (!empty($fis['iptal_neden']) ? ' — ' . h((string)$fis['iptal_neden']) : '')
@@ -664,8 +670,8 @@ function sgf_yerel_form_html(PDO $pdo, ?array $fis, string $kip): string
     $depoSec = $fis !== null ? (string)$fis['depo'] : (string)($kantarOneri['depo'] ?? (active_depot() ?? ''));
     $nedenId = $fis !== null ? (int)($fis['neden_id'] ?? 0) : 0;
     $cariId = $fis !== null ? (int)($fis['cari_id'] ?? 0) : (int)($kantarOneri['cari_id'] ?? 0);
-    $pb = $seboKilitli ? 'TRY' : ($fis !== null ? (string)$fis['para_birimi'] : 'TRY');
-    $kur = (!$seboKilitli && $fis !== null && $fis['kur'] !== null) ? sgf_say($fis['kur'], 4) : '';
+    $pb = $duzelt ? (string)$fis['para_birimi'] : ($seboKilitli ? 'TRY' : ($fis !== null ? (string)$fis['para_birimi'] : 'TRY'));
+    $kur = ($duzelt && $fis['kur'] !== null) ? sgf_say($fis['kur'], 4) : ((!$seboKilitli && $fis !== null && $fis['kur'] !== null) ? sgf_say($fis['kur'], 4) : '');
     $evrakNo = $fis !== null ? ($kip === 'kopya' ? '' : (string)($fis['evrak_no'] ?? '')) : '';
     $aciklama = $fis !== null ? (string)($fis['aciklama'] ?? '') : '';
 
@@ -712,7 +718,7 @@ function sgf_yerel_form_html(PDO $pdo, ?array $fis, string $kip): string
     $arac = '<div class="sg-m-arac" role="toolbar" aria-label="Fiş işlemleri">'
         . '<button type="button" class="btn btn-sm" data-sg-satir-ekle title="Yeni ürün satırı ekler (F2)">＋ F2 - Ekle</button>';
     if ($duzelt && stok_can('delete')) {
-        $arac .= '<button type="button" class="btn btn-sm sg-btn-tehlike" data-sg-sil data-id="' . $fid . '" data-durum="gecerli" data-belge-no="' . h($belgeNo) . '">🗑 F3 - Sil</button>';
+        $arac .= '<button type="button" class="btn btn-sm btn-danger sg-btn-tehlike" data-sg-sil data-id="' . $fid . '" data-durum="gecerli" data-belge-no="' . h($belgeNo) . '">🗑 F3 - Sil</button>';
     }
     if (!$duzelt) {
         $arac .= '<button type="button" class="btn btn-sm" data-sg-kantar-ac title="Mal kabul (kantar) fişinden otomatik doldur">⚖ Kantardan Doldur</button>';
@@ -743,7 +749,7 @@ function sgf_yerel_form_html(PDO $pdo, ?array $fis, string $kip): string
         $not .= '<div class="sg-uyari sg-uyari--bilgi" role="note" data-kantar-bilgi>' . h($kantarBilgi) . '</div>';
     }
     $not .= '<div class="sg-uyari sg-uyari--iptal" id="stEksik" hidden role="alert"><b>Yetersiz stok:</b> <span data-eksik-metin></span> '
-        . '<button type="button" class="btn btn-sm sg-btn-tehlike" data-sg-eksi-onay>Yine de kaydet</button></div>';
+        . '<button type="button" class="btn btn-sm btn-danger sg-btn-tehlike" data-sg-eksi-onay>Yine de kaydet</button></div>';
 
     // Ek alan değerleri: bağlı SEBO fişinde Vade / İrsaliye Tarihi aynadan doğru okunur; okunmayanlar kesik çizgili olur
     $bagliDegil = $seboKilitli;
@@ -772,11 +778,12 @@ function sgf_yerel_form_html(PDO $pdo, ?array $fis, string $kip): string
     $iadeNoV = $aynaB !== null ? trim((string)($aynaB['iade_belge_no'] ?? '')) : '';
     $iadeTarV = $aynaB !== null && !empty($aynaB['iade_belge_tarihi']) ? sgl_gun((string)$aynaB['iade_belge_tarihi']) : '';
 
-    // Döviz / Kur kutuları: SEBO eşitlemesi açıkken TL kilitli ("Henüz bağlı değil"), yerel kipte çalışır
+    // Döviz / Kur kutuları: SEBO eşitlemesi açıkken yazmaya kapalıdır; önceden girilmiş dövizli fiş varsa para birimi ve kuru korunarak gönderilir
     $dovizHtml = $seboKilitli
-        ? '<input type="hidden" name="para_birimi" value="TRY">'
-            . sgf_kutu_kapali('TRY', 'Para Birimi', 'sg-k--dar', false, 'TRY')
-            . sgf_kutu_kapali($aynaB !== null ? sgf_say($aynaB['doviz_kuru'] ?? null, 4) : '', 'Döviz Kuru', 'sg-k--sayi', false, 'Henüz bağlı değil')
+        ? '<input type="hidden" name="para_birimi" value="' . h($pb) . '" data-sg-pb>'
+            . ($pb !== 'TRY' && $kur !== '' ? '<input type="hidden" name="kur" value="' . h($kur) . '">' : '')
+            . sgf_kutu_kapali($pb, 'Para Birimi', 'sg-k--dar', false, $pb)
+            . sgf_kutu_kapali($pb !== 'TRY' ? $kur : ($aynaB !== null ? sgf_say($aynaB['doviz_kuru'] ?? null, 4) : ''), 'Döviz Kuru', 'sg-k--sayi', false, 'Henüz bağlı değil')
         : sgf_secim('para_birimi', $pb, ['TRY' => 'TRY', 'USD' => 'USD', 'EUR' => 'EUR', 'GBP' => 'GBP'], 'Para Birimi', 'style="flex:0 0 64px" data-sg-pb')
             . sgf_kutu_yaz('kur', $kur, 'Kur', 'text', 'inputmode="decimal" placeholder="Kur" data-sg-kur' . ($pb === 'TRY' ? ' disabled' : ''));
 
@@ -1048,7 +1055,7 @@ function sgf_sag_toplam_html(array $t, string $pb, bool $canli = false): string
 function sgf_modal_iptal_html(string $listeUrl): string
 {
     return '<div class="pm-overlay" id="sgModalIptal" hidden>'
-        . '<div class="pm-dialog sg-dialog--dar" role="dialog" aria-modal="true" aria-labelledby="sgIptalBaslik">'
+        . '<div class="pm-dialog sg-dialog--dar pt" role="dialog" aria-modal="true" aria-labelledby="sgIptalBaslik">'
         . '<div class="pm-header"><h2 class="pm-title" id="sgIptalBaslik">Fişi iptal et — <span data-iptal-no></span></h2>'
         . '<button type="button" class="pm-close" data-sg-modal-kapat aria-label="Kapat">&#10005;</button></div>'
         . '<form method="post" action="stok_kaydet.php" id="sgIptalForm" novalidate>'
@@ -1062,7 +1069,7 @@ function sgf_modal_iptal_html(string $listeUrl): string
         . '<label class="pm-label"><span>İptal nedeni *</span><textarea name="neden" rows="3" minlength="3" maxlength="500" required placeholder="En az 3 karakter yazın"></textarea></label>'
         . '</div>'
         . '<div class="pm-footer"><button type="button" class="btn" data-sg-modal-kapat>Vazgeç</button>'
-        . '<button type="submit" class="btn sg-btn-tehlike">Fişi İptal Et</button></div>'
+        . '<button type="submit" class="btn btn-danger sg-btn-tehlike">Fişi İptal Et</button></div>'
         . '</form></div></div>';
 }
 

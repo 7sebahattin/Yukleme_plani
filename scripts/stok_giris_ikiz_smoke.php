@@ -164,16 +164,27 @@ ok('düzenleme penceresinde tüm SEBO kutuları ve alt durum çubuğu bulunur (e
     && str_contains($gb, '<th>İsk 2 %</th>') && str_contains($gb, '<th>İsk 3 %</th>') && str_contains($gb, '<th>Rüsum %</th>')
     && str_contains($gb, '<th>Üretici</th>') && str_contains($gb, '<th>Kap</th>')
     && str_contains($gb, 'class="sg-durum"') && str_contains($gb, '>412<') && str_contains($gb, '>5002<'));
+$rYeniSebo = get('stok_giris_fisleri.php', ['yeni' => '1']);
+$gys = $rYeniSebo['govde'];
+ok('SEBO eşitlemesi açıkken YENİ fişte de SEBO\'ya gitmeyen kutular kapalı (Plaka/Vade/İrsaliye Tarihi/Teslim Yeri/Parça/Döviz)',
+    $rYeniSebo['kod'] === 200 && uyari_yok($rYeniSebo)
+    && str_contains($gys, 'data-sebo-kilit-not') && str_contains($gys, 'Henüz bağlı değil')
+    && (bool)preg_match('/name="ek_plaka"[^>]*disabled/', $gys)
+    && (bool)preg_match('/name="ek_vade"[^>]*disabled/', $gys)
+    && (bool)preg_match('/name="ek_irsaliye_tarihi"[^>]*disabled/', $gys)
+    && (bool)preg_match('/name="ek_teslim_yeri"[^>]*disabled/', $gys)
+    && (bool)preg_match('/name="ek_parca\[\]"[^>]*disabled/', $gys)
+    && str_contains($gys, 'name="para_birimi" value="TRY"'));
 // Ham POST ile ek_plaka yollansa bile SEBO açıkken sessizce stok_giris_kayitlari'na YAZILMAZ!
 $rHam = post(['islem' => 'fis_kaydet', 'tur' => 'giris', 'tarih' => '2026-12-24', 'depo' => 'Merkez Depo', 'neden_id' => $nedenAlis,
     'cari_id' => (string)$C['Örnek Tarım Ltd.'], 'para_birimi' => 'TRY', 'evrak_no' => 'SEBO-LOCK-1', 'aciklama' => 'Kilit testi',
     'ek_plaka' => '07KILIT99', 'ek_teslim_yeri' => 'ANTALYA', 'kart_id' => [(string)$K['Domates (Salkım)']], 'miktar' => ['50'], 'birim' => ['kg'], 'birim_fiyat' => ['10'], 'kdv_orani' => ['1'], 'yon' => ['G']]);
 $hamId = (int)(js($rHam)['id'] ?? 0);
 ok('SEBO açıkken ham POST ile gelen bağsız alanlar sessizce kaydedilmez', $hamId > 0 && sgk_oku($db, $hamId) === null, json_encode(sgk_oku($db, $hamId)));
-// Eşitlemeyi kapat → yerel kip testine geç
+// Eşitlemeyi kapat → yerel kip + dövizli fiş + kapalı alan koruma testine geç
 sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '0', 'stok_giris_oto' => '0', 'stok_giris_bas' => '2026-12-01'], 1);
 
-echo "\n=== 5. Yerel kipte ek alan kaydı (büyük harf) ve kapalı hesap alanlarının reddi ===\n";
+echo "\n=== 5. Yerel kipte ek alan kaydı, dövizli fiş ve kilitli eski bilgilerin düzeltmede korunması ===\n";
 $rYerel = post(['islem' => 'fis_kaydet', 'tur' => 'giris', 'tarih' => '2026-12-25', 'depo' => 'Merkez Depo', 'neden_id' => $nedenAlis,
     'cari_id' => (string)$C['Örnek Tarım Ltd.'], 'para_birimi' => 'TRY', 'evrak_no' => 'YR-55', 'aciklama' => 'yerel ek alanlar',
     'ek_vade' => '2027-01-25', 'ek_irsaliye_tarihi' => '2026-12-24', 'ek_plaka' => '07 ist 45', 'ek_teslim_yeri' => 'kumluca hal', 'ek_notlar' => 'soğuk hava',
@@ -191,6 +202,52 @@ ok('yerel kipte aktif ek alanlar Türkçe büyük harfle kaydedilir; kapalı hes
     && ($yKay['icerik']['s'][0]['marka'] ?? '') === 'ASYA'
     && !isset($yKay['icerik']['b']['iade'], $yKay['icerik']['b']['navlun'], $yKay['icerik']['s'][0]['isk2'], $yKay['icerik']['s'][0]['rusum_oran']),
     json_encode($yKay, JSON_UNESCAPED_UNICODE));
+
+// Dövizli fiş oluştur (USD, kur 36,45) → sonra SEBO eşitlemesi açıkken açıp düzelt → para_birimi, kur ve tutar KAYBOLMAMALI!
+$rDov = post(['islem' => 'fis_kaydet', 'tur' => 'giris', 'tarih' => '2026-12-25', 'depo' => 'Merkez Depo', 'neden_id' => $nedenAlis,
+    'cari_id' => (string)$C['Örnek Tarım Ltd.'], 'para_birimi' => 'USD', 'kur' => '36,45', 'evrak_no' => 'USD-1', 'aciklama' => 'Dövizli alım',
+    'kart_id' => [(string)$K['Domates (Salkım)']], 'miktar' => ['1000'], 'birim' => ['kg'], 'birim_fiyat' => ['2,50'], 'kdv_orani' => ['0'], 'yon' => ['G']]);
+$dovId = (int)(js($rDov)['id'] ?? 0);
+sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '1', 'stok_giris_oto' => '1', 'stok_giris_bas' => '2026-12-01'], 1);
+
+$rDovAc = get('stok_giris_fisleri.php', ['duzelt' => (string)$dovId]);
+$gd = $rDovAc['govde'];
+ok('önceden girilmiş dövizli fiş açılır, USD ve kur (36,45) değişmeden korunur',
+    $dovId > 0 && $rDovAc['kod'] === 200 && uyari_yok($rDovAc)
+    && str_contains($gd, 'name="para_birimi" value="USD"') && str_contains($gd, 'name="kur" value="36,45"'), $rDovAc['hata'] ?? '');
+$rDovDuz = post(['islem' => 'fis_duzelt', 'tur' => 'giris', 'id' => (string)$dovId, 'tarih' => '2026-12-25', 'depo' => 'Merkez Depo', 'neden_id' => $nedenAlis,
+    'cari_id' => (string)$C['Örnek Tarım Ltd.'], 'para_birimi' => 'USD', 'kur' => '36,45', 'evrak_no' => 'USD-1', 'aciklama' => 'Dövizli alım düzeltildi',
+    'kart_id' => [(string)$K['Domates (Salkım)']], 'miktar' => ['1000'], 'birim' => ['kg'], 'birim_fiyat' => ['2,50'], 'kdv_orani' => ['0'], 'yon' => ['G']]);
+$dovYeniId = (int)(js($rDovDuz)['id'] ?? 0);
+$dovSonra = $dovYeniId > 0 ? stok_fis_oku($db, $dovYeniId) : null;
+ok('dövizli fiş düzeltilip kaydedilince para birimi (USD), kur (36.45), cari hareket ve TL maliyet (91.125 TL) kaybolmaz',
+    $dovSonra !== null && $dovSonra['para_birimi'] === 'USD'
+    && abs((float)$dovSonra['kur'] - 36.45) < 0.0001
+    && abs((float)$dovSonra['toplam_tutar'] - 2500.0) < 0.01
+    && (int)($dovSonra['satirlar'][0]['maliyet_kurus'] ?? 0) === 9112500
+    && ($dovSonra['cari_hareket']['para_birimi'] ?? '') === 'USD'
+    && abs((float)($dovSonra['cari_hareket']['kur'] ?? 0) - 36.45) < 0.0001, json_encode($dovSonra));
+
+// Kapalı kutuda eskiden yazılmış bilgi (plaka, vade, irsaliye_tarihi, teslim_yeri, parca, marka) — SEBO eşitlemesi açıkken düzeltilip kaydedilince SİLİNMEMELİ!
+$rEkAc = get('stok_giris_fisleri.php', ['duzelt' => (string)$yId]);
+ok('eskiden yazılmış plaka/vade kilitli pencerede görünür',
+    str_contains($rEkAc['govde'], '07 İST 45') && str_contains($rEkAc['govde'], '25.01.2027') && str_contains($rEkAc['govde'], '24.12.2026'));
+// Tarayıcı disabled kutuları POST'a eklemez; ek_* göndermeden düzelt → önceki değerler yeni fis_id'ye taşınmalı!
+$rEkDuz = post(['islem' => 'fis_duzelt', 'tur' => 'giris', 'id' => (string)$yId, 'tarih' => '2026-12-25', 'depo' => 'Merkez Depo', 'neden_id' => $nedenAlis,
+    'cari_id' => (string)$C['Örnek Tarım Ltd.'], 'para_birimi' => 'TRY', 'evrak_no' => 'YR-55', 'aciklama' => 'kapalı alan koruma düzeltmesi',
+    'kart_id' => [(string)$K['Domates (Salkım)']], 'miktar' => ['200'], 'birim' => ['kg'], 'birim_fiyat' => ['15'], 'kdv_orani' => ['1'], 'yon' => ['G']]);
+$yYeniId = (int)(js($rEkDuz)['id'] ?? 0);
+$yYeniKay = sgk_oku($db, $yYeniId);
+ok('kapalı kutudaki eski bilgiler (plaka, vade, irsaliye tarihi, teslim yeri, parça, marka) fiş düzeltilip kaydedilince SİLİNMEZ',
+    $yYeniId > 0 && ($yYeniKay['icerik']['b']['plaka'] ?? '') === '07 İST 45'
+    && ($yYeniKay['icerik']['b']['vade'] ?? '') === '2027-01-25'
+    && ($yYeniKay['icerik']['b']['irsaliye_tarihi'] ?? '') === '2026-12-24'
+    && ($yYeniKay['icerik']['b']['teslim_yeri'] ?? '') === 'KUMLUCA HAL'
+    && ($yYeniKay['icerik']['s'][0]['parca'] ?? '') === '18.000'
+    && ($yYeniKay['icerik']['s'][0]['marka'] ?? '') === 'ASYA',
+    json_encode($yYeniKay, JSON_UNESCAPED_UNICODE));
+$yId = $yYeniId;
+sebo_gonderim_ayar_kaydet($db, ['hedef_db' => 'SEBO_DENEME.FDB', 'duzeltme_acik' => '0', 'stok_giris_oto' => '0', 'stok_giris_bas' => '2026-12-01'], 1);
 
 echo "\n=== 6. İki adımlı Sil (1. Sil iptal + kırmızı, 2. Sil listeden kaldır + SEBO'da iptal geri gelmez) ===\n";
 $rKalErken = post(['islem' => 'fis_iptal', 'adim' => 'kaldir', 'id' => (string)$yId]);

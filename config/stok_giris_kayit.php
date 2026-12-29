@@ -175,18 +175,48 @@ function sgk_post_coz(array $P): ?array
 
 /**
  * Fiş kaydedildikten ya da düzeltildikten sonra ek bilgi kaydını yazar (stok_kaydet.php çağırır).
- * Tablo kurulu değilse ya da SEBO kilitliyse hiçbir ek alanı sessizce yazmaz.
+ * - Yeni fişte SEBO kilitliyse hiçbir bağsız alanı sessizce yazmaz.
+ * - Düzeltmede ($oncekiId > 0) önceki fişte kayıtlı kapalı alan bilgileri (plaka, vade, teslim yeri, parça vb.) ASLA silinmez, yeni sürüme taşınır.
  */
 function stok_giris_kayit_sonra(PDO $pdo, int $fisId, array $P, int $uid, int $oncekiId = 0): void
 {
     if ($fisId <= 0 || !stok_giris_kayit_hazir($pdo)) return;
     $seboRef = sgk_fis_sebo_ref($pdo, $fisId);
-    if (sgk_sebo_kilitli($pdo, $fisId)) return;   // SEBO'ya bağlı/eşitlenen fişte bağsız alanlar sessizce kaydedilmez
-    $icerik = sgk_post_coz($P);
-    if ($icerik === null && $oncekiId <= 0) return;
-    $icerik ??= ['b' => [], 's' => []];
+    $onceki = $oncekiId > 0 ? sgk_oku($pdo, $oncekiId) : null;
+    $oncekiIc = $onceki !== null ? $onceki['icerik'] : null;
+    $kilitli = sgk_sebo_kilitli($pdo, $fisId) || ($oncekiId > 0 && sgk_sebo_kilitli($pdo, $oncekiId));
+
+    if ($kilitli) {
+        // SEBO kilitliyken yeni fişte sessiz kayıt yok; düzeltmede önceden kayıtlı ek alanlar korunarak yeni fis_id'ye taşınır.
+        if ($oncekiIc === null || ($oncekiIc['b'] === [] && $oncekiIc['s'] === [])) return;
+        $icerik = $oncekiIc;
+    } else {
+        $gelen = sgk_post_coz($P);
+        if ($gelen === null && $oncekiIc === null && $oncekiId <= 0) return;
+        $icerik = $gelen ?? ['b' => [], 's' => []];
+        // Yerel kipte bile kapalı/düzenlenemeyen bir alanda önceden kayıtlı değer varsa silinmesin
+        if ($oncekiIc !== null) {
+            foreach ($oncekiIc['b'] as $k => $v) {
+                if (!isset(SGK_BASLIK_METIN[$k]) && !in_array($k, SGK_BASLIK_TARIH, true) && !array_key_exists($k, $icerik['b'])) {
+                    $icerik['b'][$k] = $v;
+                }
+            }
+            foreach ($oncekiIc['s'] as $idx => $os) {
+                if (!is_array($os)) continue;
+                foreach ($os as $sk => $sv) {
+                    if (!in_array($sk, SGK_SATIR_ALANLAR, true) && !isset($icerik['s'][$idx][$sk])) {
+                        $icerik['s'][$idx][$sk] = $sv;
+                    }
+                }
+            }
+        }
+    }
+
     $simdi = date('Y-m-d H:i:s');
     $json = json_encode($icerik, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    if ($onceki !== null && $seboRef !== null && (int)($onceki['sebo_ref'] ?? 0) === $seboRef) {
+        $pdo->prepare('UPDATE stok_giris_kayitlari SET sebo_ref = NULL WHERE id = ?')->execute([(int)$onceki['id']]);
+    }
     $st = $pdo->prepare('SELECT id FROM stok_giris_kayitlari WHERE fis_id = ? LIMIT 1');
     $st->execute([$fisId]);
     $varId = (int)$st->fetchColumn();
