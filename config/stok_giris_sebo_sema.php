@@ -35,11 +35,27 @@ function stok_giris_sebo_tablolar(): array
   KEY `idx_{$on}_fis` (`fis_id`),
   KEY `idx_{$on}_durum` (`durum`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC";
+    $sgk = "CREATE TABLE IF NOT EXISTS `stok_giris_kayitlari` (
+  `id`         INT AUTO_INCREMENT PRIMARY KEY,
+  `fis_id`     INT          NULL DEFAULT NULL,
+  `sebo_ref`   BIGINT       NULL DEFAULT NULL,
+  `onceki_id`  INT          NULL DEFAULT NULL,
+  `durum`      VARCHAR(16)  NOT NULL DEFAULT 'aktif',
+  `icerik`     MEDIUMTEXT   NOT NULL,
+  `created_by` INT          NOT NULL DEFAULT 0,
+  `created_at` DATETIME     NOT NULL,
+  `updated_by` INT          NOT NULL DEFAULT 0,
+  `updated_at` DATETIME     NOT NULL,
+  UNIQUE KEY `uq_sgk_fis` (`fis_id`),
+  UNIQUE KEY `uq_sgk_ref` (`sebo_ref`),
+  KEY `idx_sgk_durum` (`durum`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC";
     return ['sebo_stok_giris_bag' => $ddl('sebo_stok_giris_bag', 'sebosgb'), 'sebo_transfer_bag' => $ddl('sebo_transfer_bag', 'sebotrb'),
         'sebo_kasa_bag' => $ddl('sebo_kasa_bag', 'sebokab'),
         'sebo_dovizli_bag' => $ddl('sebo_dovizli_bag', 'sebodcb'), 'sebo_dekont_bag' => $ddl('sebo_dekont_bag', 'sebocdb'),
         'sebo_cek_bag' => $ddl('sebo_cek_bag', 'sebockb'),
-        'sebo_alis_fatura_bag' => $ddl('sebo_alis_fatura_bag', 'sebofab'), 'sebo_satis_fatura_bag' => $ddl('sebo_satis_fatura_bag', 'sebofsb')];
+        'sebo_alis_fatura_bag' => $ddl('sebo_alis_fatura_bag', 'sebofab'), 'sebo_satis_fatura_bag' => $ddl('sebo_satis_fatura_bag', 'sebofsb'),
+        'stok_giris_kayitlari' => $sgk];
 }
 
 /** Sorgu çalışıyor mu? (olumlu sonuç PDO başına önbellekte → migrasyondan sonra sayfa hemen görür) */
@@ -61,6 +77,12 @@ function stok_indirim_hazir(PDO $pdo, bool $onbellek = true): bool
 function stok_giris_sebo_bag_hazir(PDO $pdo, bool $onbellek = true, string $tablo = 'sebo_stok_giris_bag'): bool
 {
     return stok_giris_sebo_var($pdo, "SELECT 1 FROM $tablo LIMIT 0", $onbellek);
+}
+
+/** Stok Giriş Fişleri ek bilgi / ikinci silme tablosu (stok_giris_kayitlari) kurulu mu? */
+function stok_giris_kayit_hazir(PDO $pdo, bool $onbellek = true): bool
+{
+    return stok_giris_sebo_var($pdo, 'SELECT id, fis_id, sebo_ref, durum, icerik FROM stok_giris_kayitlari LIMIT 0', $onbellek);
 }
 
 /** Gelir / gider kalemine cari bağlanabiliyor mu? (kasa_tanimlar.cari_id) */

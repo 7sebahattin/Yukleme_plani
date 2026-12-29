@@ -14,6 +14,8 @@ require_once __DIR__ . '/config/auth.php';
 require_once __DIR__ . '/config/stok_core.php';
 require_once __DIR__ . '/config/sebo_kart_yaz.php';   // v710: kaydedilen kart SEBO'ya da yazılır (kapalıyken hiçbir şey yapmaz)
 require_once __DIR__ . '/config/sebo_stok_giris.php';   // v712: stok giriş fişi SEBO ile eşit tutulur (kapalıyken hiçbir şey yapmaz)
+require_once __DIR__ . '/config/stok_giris_kayit.php';  // stok giriş ek alanları + ikinci Sil (listeden kaldırma)
+require_once __DIR__ . '/config/kullanici_tercih.php';  // liste sütun düzeni (stok_giris_fisleri.tablo)
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
@@ -78,6 +80,7 @@ try {
             stok_kapi('create');
             $s = stok_fis_kaydet($pdo, $P, $uid);
             $s = sebo_sg_sonra($pdo, $s, $uid);
+            if (!empty($s['ok']) && empty($s['tekrar']) && (string)($P['tur'] ?? '') === 'giris') stok_giris_kayit_sonra($pdo, (int)$s['id'], $P, $uid);
             $turSayfa = stok_fis_turleri()[(string)($P['tur'] ?? '')]['sayfa'] ?? 'stok_giris_fisleri.php';
             if (!empty($s['ok'])) $geri = $turSayfa . '?id=' . (int)$s['id'];
             stok_cevap($s, $geri, !empty($s['tekrar']) ? 'Fiş zaten kaydedilmişti' : 'Fiş kaydedildi', $json);
@@ -86,14 +89,26 @@ try {
             stok_kapi('create');
             stok_kapi('delete');
             $s = sebo_sg_duzelt($pdo, $id, $P, $uid);
+            if (!empty($s['ok']) && (string)($P['tur'] ?? '') === 'giris') stok_giris_kayit_sonra($pdo, (int)$s['id'], $P, $uid, $id);
             $turSayfa = stok_fis_turleri()[(string)($P['tur'] ?? '')]['sayfa'] ?? 'stok_giris_fisleri.php';
             if (!empty($s['ok'])) $geri = $turSayfa . '?id=' . (int)$s['id'];
             stok_cevap($s, $geri, 'Fiş güncellendi', $json);
 
         case 'fis_iptal':
             stok_kapi('delete');
-            $s = sebo_sg_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid) ?? stok_fis_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);   // fiş SEBO'daysa önce orada iptal
+            if ((string)($P['adim'] ?? '') === 'kaldir') {
+                $s = stok_giris_kaldir($pdo, $id, $uid);
+            } else {
+                $s = sebo_sg_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid) ?? stok_fis_iptal($pdo, $id, (string)($P['neden'] ?? ''), $uid);   // fiş SEBO'daysa önce orada iptal
+            }
             stok_cevap($s, $geri, $s['mesaj'] ?? 'Fiş iptal edildi', $json);
+
+        case 'tercih_kaydet':
+            stok_kapi('read');
+            $an = (string)($P['anahtar'] ?? '');
+            $s = in_array($an, ['stok_giris_fisleri.tablo'], true) && kt_hazir($pdo) && kt_yaz($pdo, $uid, $an, json_decode((string)($P['deger'] ?? ''), true))
+                ? ['ok' => true, 'hata' => null] : ['ok' => false, 'hata' => 'Tercih kaydedilemedi.'];
+            stok_cevap($s, $geri, 'Düzen kaydedildi', $json);
 
         default:
             stok_cevap($yok, $geri, '', $json);

@@ -1,0 +1,233 @@
+<?php
+// =========================================================
+// config/stok_giris_kayit.php — Stok Giriş Fişleri: ek bilgi tablosu (stok_giris_kayitlari) ve ikinci Sil (listeden kaldırma).
+// Tek yeni tablo: stok_giris_kayitlari (şema: config/stok_giris_sebo_sema.php, yalnız migrate.php kartından kurulur).
+// Mevcut stok_fisler / stok_fis_satirlar / stok_hareketler / cari_* tablolarına DOKUNMAZ (yalnız okur).
+// Tablo henüz kurulmamışken tüm okuma fonksiyonları boş döner (fail-soft). Şoför TC alanı YOKTUR, gelirse okunmaz.
+// SEBO eşitlemesi açıkken ya da fiş SEBO'ya bağlıyken köprüye henüz gitmeyen alanlar sessizce kaydedilmez.
+// =========================================================
+declare(strict_types=1);
+
+if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
+
+require_once __DIR__ . '/stok_giris_sebo_sema.php';
+
+/** Başlıktaki ek metin alanları (yalnız aktif yerel açıklama/lojistik alanları). Şoför TC ve bağlı olmayan hesap/HKS/e-belge alanları kaydedilmez. */
+const SGK_BASLIK_METIN = [
+    'plaka' => [20, false],
+    'cikis_yeri' => [120, false], 'teslim_yeri' => [120, false], 'nakliyatci' => [80, false],
+    'sofor' => [60, false], 'sofor_tel' => [40, false], 'sofor_not' => [160, true], 'notlar' => [4000, true],
+];
+
+/** Başlıktaki ek tarih alanları (yalnız aktif yerel tarih alanları). */
+const SGK_BASLIK_TARIH = ['vade', 'irsaliye_tarihi'];
+
+/** Satırdaki aktif yerel ek alanlar (bağlı olmayan İsk 2/3, Rüsum, Tevkifat, K.O, Künye, Üretici, Kap kapalıdır). */
+const SGK_SATIR_ALANLAR = ['parca', 'marka'];
+
+/** JSON içeriğini güvenli çözer. @return array{b:array<string,mixed>,s:list<array<string,mixed>>} */
+function sgk_icerik_coz(mixed $ham): array
+{
+    $d = is_string($ham) && $ham !== '' ? json_decode($ham, true) : null;
+    if (!is_array($d)) return ['b' => [], 's' => []];
+    $b = is_array($d['b'] ?? null) ? $d['b'] : [];
+    $s = is_array($d['s'] ?? null) ? array_values(array_filter($d['s'], 'is_array')) : [];
+    unset($b['sofor_tc']);
+    return ['b' => $b, 's' => $s];
+}
+
+/** Verilen fişler için ek bilgi kayıtları (fis_id → satır). Tablo yoksa boş. @return array<int,array<string,mixed>> */
+function sgk_kayitlar(PDO $pdo, array $fisIds): array
+{
+    $idler = array_values(array_unique(array_filter(array_map('intval', $fisIds), static fn(int $i): bool => $i > 0)));
+    if (!$idler || !stok_giris_kayit_hazir($pdo)) return [];
+    $o = [];
+    foreach (array_chunk($idler, 500) as $g) {
+        $st = $pdo->prepare('SELECT * FROM stok_giris_kayitlari WHERE fis_id IN (' . implode(',', array_fill(0, count($g), '?')) . ')');
+        $st->execute($g);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $r['icerik'] = sgk_icerik_coz($r['icerik'] ?? '');
+            $o[(int)$r['fis_id']] = $r;
+        }
+    }
+    return $o;
+}
+
+/** Tek fişin ek bilgi kaydı (yoksa ya da tablo kurulu değilse null). @return array<string,mixed>|null */
+function sgk_oku(PDO $pdo, int $fisId): ?array
+{
+    if ($fisId <= 0) return null;
+    return sgk_kayitlar($pdo, [$fisId])[$fisId] ?? null;
+}
+
+/** İkinci Sil ile listeden kaldırılan fişler (fis_id ve sebo_ref). Tablo yoksa boş. @return array{fis:array<int,bool>,ref:array<int,bool>} */
+function sgk_silinenler(PDO $pdo): array
+{
+    if (!stok_giris_kayit_hazir($pdo)) return ['fis' => [], 'ref' => []];
+    $fis = [];
+    $ref = [];
+    $st = $pdo->query("SELECT fis_id, sebo_ref FROM stok_giris_kayitlari WHERE durum = 'silindi'");
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        if ($r['fis_id'] !== null && (int)$r['fis_id'] > 0) $fis[(int)$r['fis_id']] = true;
+        if ($r['sebo_ref'] !== null && (int)$r['sebo_ref'] > 0) $ref[(int)$r['sebo_ref']] = true;
+    }
+    return ['fis' => $fis, 'ref' => $ref];
+}
+
+/** Fişin SEBO bağı (sebo_ref ve SEBO belge_no; yoksa ya da bağ tablosu kurulu değilse null). @return array{sebo_ref:int,belge_no:?int}|null */
+function sgk_fis_sebo_bag(PDO $pdo, int $fisId): ?array
+{
+    if ($fisId <= 0 || !stok_giris_sebo_bag_hazir($pdo)) return null;
+    $st = $pdo->prepare('SELECT sebo_ref, belge_no FROM sebo_stok_giris_bag WHERE fis_id = ? LIMIT 1');
+    $st->execute([$fisId]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$r || $r['sebo_ref'] === null || (int)$r['sebo_ref'] <= 0) return null;
+    return [
+        'sebo_ref' => (int)$r['sebo_ref'],
+        'belge_no' => $r['belge_no'] !== null && (int)$r['belge_no'] > 0 ? (int)$r['belge_no'] : null,
+    ];
+}
+
+/** Fişin bağlı olduğu SEBO REF numarası (yoksa ya da bağ tablosu kurulu değilse null). */
+function sgk_fis_sebo_ref(PDO $pdo, int $fisId): ?int
+{
+    $b = sgk_fis_sebo_bag($pdo, $fisId);
+    return $b !== null ? $b['sebo_ref'] : null;
+}
+
+/**
+ * Bu stok giriş fişinde SEBO'ya henüz gitmeyen ek alanlar yazmaya kapalı mı?
+ * Eşitleme yazması açıkken (stok_giris_oto=1) ya da fiş SEBO'ya bağlıysa true döner; böylece köprüye gitmeyen değerler sessizce bizde kalmaz.
+ */
+function sgk_sebo_kilitli(PDO $pdo, int $fisId = 0): bool
+{
+    if ($fisId > 0 && sgk_fis_sebo_ref($pdo, $fisId) !== null) return true;
+    if (function_exists('sebo_sg_yaz_acik')) {
+        try {
+            if (sebo_sg_yaz_acik($pdo, 'stok_giris')) return true;
+        } catch (Throwable $e) {
+            error_log('[sgk_sebo_kilitli] ' . $e->getMessage());
+        }
+    }
+    if (function_exists('sebo_sg_acik')) {
+        try {
+            if (sebo_sg_acik($pdo, 'stok_giris') !== null) return true;
+        } catch (Throwable $e) {
+            error_log('[sgk_sebo_kilitli] ' . $e->getMessage());
+        }
+    }
+    return false;
+}
+
+/** Sayısal girdi → temiz ondalık metin ('' = boş). */
+function sgk_sayi_temiz(mixed $ham, int $hane = 2): string
+{
+    if (!is_scalar($ham) || is_bool($ham)) return '';
+    $s = preg_replace('/[\s\x{00A0}₺%]+/u', '', trim((string)$ham)) ?? '';
+    if ($s === '') return '';
+    if (str_contains($s, ',')) $s = str_replace(',', '.', str_replace('.', '', $s));
+    elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $s)) $s = str_replace('.', '', $s);
+    if (!preg_match('/^\d{1,12}(?:\.\d{1,' . max(1, $hane) . '})?$/', $s)) return '';
+    $v = (float)$s;
+    return $v == 0.0 ? '' : number_format($v, $hane, '.', '');
+}
+
+/** POST dizisinden yalnız aktif ek başlık + satır alanlarını temizleyip çıkarır. Hiç dolu alan yoksa null döner. @return array{b:array<string,mixed>,s:list<array<string,mixed>>}|null */
+function sgk_post_coz(array $P): ?array
+{
+    $b = [];
+    $al = static fn(string $k): string => is_scalar($P[$k] ?? '') ? trim((string)($P[$k] ?? '')) : '';
+    foreach (SGK_BASLIK_METIN as $k => [$max, $cokSatir]) {
+        $v = $al('ek_' . $k);
+        if ($v === '') continue;
+        $v = tr_buyuk($v, $cokSatir);
+        if (mb_strlen($v) > $max) $v = mb_substr($v, 0, $max);
+        if ($v !== '') $b[$k] = $v;
+    }
+    foreach (SGK_BASLIK_TARIH as $k) {
+        $v = $al('ek_' . $k);
+        if ($v === '') continue;
+        $t = stok_tarih_coz($v);
+        if ($t !== null) $b[$k] = $t;
+    }
+
+    $s = [];
+    $kIdler = is_array($P['kart_id'] ?? null) ? array_values($P['kart_id']) : [];
+    $satirSay = max(count($kIdler), is_array($P['ek_parca'] ?? null) ? count($P['ek_parca']) : 0);
+    $doluSatir = false;
+    for ($i = 0; $i < $satirSay; $i++) {
+        $r = [];
+        $alS = static fn(string $k): string => is_array($P['ek_' . $k] ?? null) && is_scalar($P['ek_' . $k][$i] ?? '') ? trim((string)$P['ek_' . $k][$i]) : '';
+        $parca = sgk_sayi_temiz($alS('parca'), 3);
+        if ($parca !== '') $r['parca'] = $parca;
+        $marka = $alS('marka');
+        if ($marka !== '') {
+            $marka = tr_buyuk($marka);
+            if (mb_strlen($marka) > 30) $marka = mb_substr($marka, 0, 30);
+            if ($marka !== '') $r['marka'] = $marka;
+        }
+        if ($r !== []) $doluSatir = true;
+        $s[] = $r;
+    }
+    if (!$doluSatir) $s = [];
+    return ($b !== [] || $s !== []) ? ['b' => $b, 's' => $s] : null;
+}
+
+/**
+ * Fiş kaydedildikten ya da düzeltildikten sonra ek bilgi kaydını yazar (stok_kaydet.php çağırır).
+ * Tablo kurulu değilse ya da SEBO kilitliyse hiçbir ek alanı sessizce yazmaz.
+ */
+function stok_giris_kayit_sonra(PDO $pdo, int $fisId, array $P, int $uid, int $oncekiId = 0): void
+{
+    if ($fisId <= 0 || !stok_giris_kayit_hazir($pdo)) return;
+    $seboRef = sgk_fis_sebo_ref($pdo, $fisId);
+    if (sgk_sebo_kilitli($pdo, $fisId)) return;   // SEBO'ya bağlı/eşitlenen fişte bağsız alanlar sessizce kaydedilmez
+    $icerik = sgk_post_coz($P);
+    if ($icerik === null && $oncekiId <= 0) return;
+    $icerik ??= ['b' => [], 's' => []];
+    $simdi = date('Y-m-d H:i:s');
+    $json = json_encode($icerik, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    $st = $pdo->prepare('SELECT id FROM stok_giris_kayitlari WHERE fis_id = ? LIMIT 1');
+    $st->execute([$fisId]);
+    $varId = (int)$st->fetchColumn();
+    if ($varId > 0) {
+        $pdo->prepare("UPDATE stok_giris_kayitlari SET durum = 'aktif', onceki_id = ?, icerik = ?, updated_by = ?, updated_at = ? WHERE id = ?")
+            ->execute([$oncekiId > 0 ? $oncekiId : null, $json, $uid, $simdi, $varId]);
+        return;
+    }
+    $pdo->prepare("INSERT INTO stok_giris_kayitlari (fis_id, sebo_ref, onceki_id, durum, icerik, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, 'aktif', ?, ?, ?, ?, ?)")
+        ->execute([$fisId, $seboRef, $oncekiId > 0 ? $oncekiId : null, $json, $uid, $simdi, $uid, $simdi]);
+}
+
+/**
+ * İkinci Sil: yalnız daha önce iptal edilmiş (durum='iptal') yerel stok giriş fişini listeden kaldırır.
+ * stok_fisler ve stok_hareketler'e DOKUNMAZ; sebo_ref varsa onu da işaretler ki SEBO'da iptal duran fiş eşitlemede geri gelmesin.
+ * Tarih öncesi / eşitleme dışı aynadaki fişlere burada erişilemez (fis_id yok).
+ * @return array{ok:bool,hata:?string,id?:int,durum?:string,mesaj?:string}
+ */
+function stok_giris_kaldir(PDO $pdo, int $id, int $uid): array
+{
+    if ($id <= 0) return stok_hata('Geçersiz fiş.');
+    if (!stok_giris_kayit_hazir($pdo)) return stok_hata('Ek bilgi tablosu henüz kurulmamış; yöneticiye bildirin.');
+    $fis = stok_fis_oku($pdo, $id);
+    if ($fis === null || $fis['tur'] !== 'giris' || !stok_fis_gorunur($fis)) return stok_hata('Fiş bulunamadı.');
+    if ($fis['durum'] !== 'iptal') return stok_hata('Önce fişi iptal edin; ikinci Sil iptal edilmiş fişi listeden kaldırır.');
+    $seboRef = sgk_fis_sebo_ref($pdo, $id);
+    $simdi = date('Y-m-d H:i:s');
+    $mevcut = sgk_oku($pdo, $id);
+    if ($mevcut === null && $seboRef !== null) {
+        $st = $pdo->prepare('SELECT * FROM stok_giris_kayitlari WHERE sebo_ref = ? LIMIT 1');
+        $st->execute([$seboRef]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        if ($r) $mevcut = $r;
+    }
+    if ($mevcut !== null) {
+        $pdo->prepare("UPDATE stok_giris_kayitlari SET fis_id = ?, sebo_ref = COALESCE(sebo_ref, ?), durum = 'silindi', updated_by = ?, updated_at = ? WHERE id = ?")
+            ->execute([$id, $seboRef, $uid, $simdi, (int)$mevcut['id']]);
+    } else {
+        $pdo->prepare("INSERT INTO stok_giris_kayitlari (fis_id, sebo_ref, onceki_id, durum, icerik, created_by, created_at, updated_by, updated_at) VALUES (?, ?, NULL, 'silindi', ?, ?, ?, ?, ?)")
+            ->execute([$id, $seboRef, '{"b":{},"s":[]}', $uid, $simdi, $uid, $simdi]);
+    }
+    audit_log_event('delete', 'stok_giris', $id, ['fis_no' => $fis['fis_no'], 'sebo_ref' => $seboRef], ['durum' => 'silindi']);
+    return ['ok' => true, 'hata' => null, 'id' => $id, 'durum' => 'silindi', 'mesaj' => 'Fiş listeden kaldırıldı'];
+}

@@ -1904,6 +1904,7 @@ ob_start();   // panel gövdesi: kart sayacı özet satırına en sonda işlenir
       <?php endif; ?>
     </p>
     <?php $stokSeboEksik = array_keys(array_filter(['stok_fis_satirlar.indirim_orani' => !stok_indirim_hazir($pdo), 'sebo_stok_giris_bag' => !stok_giris_sebo_bag_hazir($pdo), 'sebo_transfer_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_transfer_bag'), 'sebo_kasa_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_kasa_bag'), 'sebo_dovizli_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_dovizli_bag'), 'sebo_dekont_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_dekont_bag'), 'sebo_cek_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_cek_bag'), 'sebo_alis_fatura_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_alis_fatura_bag'), 'sebo_satis_fatura_bag' => !stok_giris_sebo_bag_hazir($pdo, true, 'sebo_satis_fatura_bag'),
+        'stok_giris_kayitlari' => !stok_giris_kayit_hazir($pdo),
         'kasa_tanimlar.cari_id' => kasa_hazir($pdo) && !stok_giris_sebo_kalem_hazir($pdo)])); ?>
     <p style="font-weight:600;color:<?= $stokSeboEksik ? '#c0392b' : '#1f9d55' ?>;"><?= $stokSeboEksik ? '✗ Eksik: ' . h(implode(', ', $stokSeboEksik)) : '✓ İndirim kolonu ve SEBO bağ tabloları hazır' ?></p>
     <form method="post" style="margin-top:12px;">

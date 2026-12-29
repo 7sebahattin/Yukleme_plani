@@ -97,6 +97,11 @@ function kt_dogrula(string $anahtar, mixed $deger): ?array
         return kt_tablo_temizle($deger, ['tarih', 'seri', 'belge_no', 'fatura_durum', 'cari_kod', 'cari_unvan', 'sevk_adresi', 'plaka', 'sofor', 'miktar', 'faturalanan', 'kalan_miktar', 'brut_kg', 'net_kg', 'kap_adedi',
             'net', 'brut', 'indirim', 'matrah', 'kdv', 'navlun', 'sigorta', 'cari_sube', 'plasiyer', 'aciklama', 'sube', 'islem', 'kullanici', 'zaman']);
     }
+    if ($anahtar === 'stok_giris_fisleri.tablo') {   // config/stok_giris_liste.php sgl_kolonlar
+        return kt_tablo_temizle($deger, ['zaman', 'belge_no', 'cari_unvan', 'islem', 'tarih', 'kullanici', 'cari_kod', 'fatura_toplami', 'odenecek', 'brut', 'indirim', 'matrah', 'kdv', 'net', 'kalan',
+            'ref', 'vade', 'sube', 'aciklama', 'plaka', 'irsaliye_no', 'irsaliye_tarihi', 'neden', 'depo', 'seri', 'sayfa', 'fatura_tipi', 'iade', 'rusum', 'kdv_tev', 'navlun', 'sigorta',
+            'belge_odemesi', 'toplam_odeme', 'cari_sube', 'plasiyer', 'muh_fis', 'teslim_yeri']);
+    }
     if ($anahtar === 'ana_sayfa.favori') {   // v746: 6 favori yuvası ('' = boş); sayfanın menüde olması çizimde/uçta denetlenir
         if (!is_array($deger)) return null;
         $out = [];
