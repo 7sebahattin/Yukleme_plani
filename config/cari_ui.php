@@ -941,7 +941,7 @@ function cari_tanimlari_govde(PDO $pdo): string
     $nTip = count(cari_tanim_listesi($pdo, 'tip'));
     $tab = static fn(string $id, string $panel, string $ad, string $say, bool $sec): string =>
         '<button type="button" class="cari-tanim-nav-oge" role="tab" id="' . $id . '" aria-selected="' . ($sec ? 'true' : 'false') . '" aria-controls="' . $panel . '">' . h($ad) . ' <small>' . h($say) . '</small></button>';
-    return '<div class="cari" id="cari">' . cari_ust_menu('tanimlar') . '<div class="cari-ustsatir"><h1>Cari Tanımları</h1></div><div class="cari-tanim">'
+    return '<div class="cari pt" id="cari">' . cari_ust_menu('tanimlar') . '<div class="cari-ustsatir"><h1>Cari Tanımları</h1></div><div class="cari-tanim">'
         . '<div class="cari-tanim-nav" role="tablist" aria-label="Tanım türleri">'
         . $tab('crTabGrup', 'crPanelGrup', 'Cari Grupları', (string)$nGrup, $sekme === 'grup')
         . ($tipVar ? $tab('crTabTip', 'crPanelTip', 'Cari Tipi', (string)$nTip, $sekme === 'tip') : '')

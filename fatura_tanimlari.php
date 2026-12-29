@@ -18,6 +18,8 @@ fatura_sayfa_kapisi($pdo);
 
 render_header('Fatura Tanımları');
 fatura_assets();
+require_once __DIR__ . '/config/tanim_pencere_css.php';
+tanim_pencere_css('fatura');
 render_flash();
 echo fatura_tanimlari_govde($pdo);
 fatura_scripts();
