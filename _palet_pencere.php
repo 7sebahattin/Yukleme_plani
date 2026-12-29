@@ -8,7 +8,7 @@
 if (realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) { http_response_code(404); exit; }
 ?>
 <div id="pmOverlay" class="pm-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
-  <div class="pm-dialog pm-palet">
+  <div class="pm-dialog pm-palet pt">
     <div class="pm-header">
       <h2 class="pm-title" id="pmTitle">Yeni Palet Ekle</h2>
       <button type="button" class="pm-close" id="pmClose" aria-label="Kapat">✕</button>
