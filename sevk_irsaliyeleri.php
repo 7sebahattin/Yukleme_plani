@@ -33,6 +33,7 @@ render_header('Sevk İrsaliyeleri');
 fatura_assets();
 echo '<link rel="stylesheet" href="assets/palet-fisleri.css?v=' . (int)@filemtime(__DIR__ . '/assets/palet-fisleri.css') . '">' . "\n";   // araç düğmeleri (.pf-tb) ve Bul penceresi (.pf-bul-dialog) ortak
 echo '<link rel="stylesheet" href="assets/fatura-alis.css?v=' . (int)@filemtime(__DIR__ . '/assets/fatura-alis.css') . '">' . "\n";
+require __DIR__ . '/config/fatura_pencere_css.php';
 render_flash();
 echo fatura_sayfa_govde($pdo, 'irsaliye');
 echo '<input type="hidden" id="ftDzAnahtar" value="' . h(csrf_token()) . '" data-sil="' . h(fik('sil')) . '">';
