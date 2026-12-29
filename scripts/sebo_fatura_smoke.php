@@ -315,4 +315,15 @@ foreach (['baslik' => 'SELECT ' . SEBO_FATURA_BASLIK_KOLON . ' FROM IHRACATFATUR
 }
 ok('ajan sürümü 1.35.0 (fatura aynası + alış faturası)', SEBO_AJAN_SURUM === '1.35.0');
 
+echo "\n=== 7. İptal: aynada satırlar kalır (v779, Geri al bunlardan kurar) ===\n";
+$once = $tek('SELECT COUNT(*) FROM sebo_ihracat_fatura_detaylari WHERE belge_ref = 605') . '/' . $tek('SELECT COUNT(*) FROM sebo_ihracat_fatura_maliyetleri WHERE belge_ref = 605');
+$fk->bas[605] = ['USER_ACT' => 'İptal     '] + $fk->bas[605];
+$fk->det = array_values(array_filter($fk->det, static fn(array $d): bool => $d['BAG'] !== 605));
+$fk->mal = array_values(array_filter($fk->mal, static fn(array $d): bool => $d['BAG'] !== 605));
+$fk->gunce[] = ['REF' => 390, 'BELGE_REF' => 605, 'USER_ACT' => 'İptal     '];
+$sahteSaat += 60;
+$ajan->tur();
+$y = sebo_fatura_detay($db, 605);
+ok('SEBO iptalde satırları siler; aynada fatura iptal, satır ve maliyeti durur, denetim yok', (int)$y['baslik']['iptal'] === 1 && $once !== '0/0' && count($y['satirlar']) . '/' . count($y['maliyet']) === $once && $y['denetim'] === [], $once . ' ' . count($y['satirlar']) . '/' . count($y['maliyet']) . ' ' . $y['baslik']['iptal']);
+
 siparis_test_bitir();

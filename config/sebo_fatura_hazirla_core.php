@@ -493,7 +493,12 @@ function sfh_doviz_kodu(PDO $pdo, ?int $dovRef): string
 /** SEBO faturası kesilmiş mi? (yükleme aynasında ftr_ref ya da fatura aynası satırında yukleme_ref.) */
 function sfh_yukleme_faturasi(PDO $pdo, array $yukleme): ?int
 {
-    if ((int)($yukleme['ftr_ref'] ?? 0) > 0) return (int)$yukleme['ftr_ref'];
+    $bag = (int)($yukleme['ftr_ref'] ?? 0);
+    if ($bag > 0) {   // iptal edilen faturanın bağı yükleme aynasında bir süre daha durabilir; o yükleme serbesttir
+        $st = $pdo->prepare('SELECT COUNT(*) FROM sebo_ihracat_faturalari WHERE sebo_ref = ? AND iptal = 1');
+        $st->execute([$bag]);
+        if ((int)$st->fetchColumn() === 0) return $bag;
+    }
     $st = $pdo->prepare('SELECT d.belge_ref FROM sebo_ihracat_fatura_detaylari d JOIN sebo_ihracat_faturalari f ON f.sebo_ref = d.belge_ref
         WHERE d.yukleme_ref = ? AND f.silindi = 0 AND f.iptal = 0 LIMIT 1');
     $st->execute([(int)$yukleme['sebo_ref']]);

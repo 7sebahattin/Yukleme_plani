@@ -308,6 +308,7 @@ ok('maliyet fiyatlarını yeniden öner: elle maliyet fiyatları öneriye döner
 
 echo "\n=== 3b. Kaydet SEBO'ya da yazar / iptal (kuyruk) ===\n";
 require_once $ROOT . '/config/sebo_fatura_yaz.php';
+require_once $ROOT . '/config/ihracat_maliyet_core.php';
 $db->exec('UPDATE sebo_yukleme_fisleri SET sube_ref = 1 WHERE sebo_ref = 508');
 // Ekrandaki form gibi kaydet: taslağın kayıtlı değerleri + $ustune
 $kaydet = static function (int $id, array $ustune = []) use ($uc, $db): array {
@@ -375,6 +376,103 @@ ok('bekleyen iptal varken ikinci iptal kuyruğa girmez', ($uc(['islem' => 'sebo_
 $sql("UPDATE sebo_duzeltmeler SET durum = 'esitlendi' WHERE hedef_ref = 600", []);
 sfy_sonuc($db, (int)$q[0]['id']);
 ok('iptal yazılınca gönderilen taslak yeniden düzenlenebilir', $tek('SELECT durum FROM sebo_fatura_taslaklari WHERE id = ?', [$tid]) === 'taslak');
+
+echo "\n=== 3c. Geri al (v779): iptal edilen fatura yeni numarayla yeniden kesilir ===\n";
+$isler = static fn(): int => (int)$tek('SELECT COUNT(*) FROM sebo_duzeltmeler');
+$yazildi = static function (int $yeniRef) use ($sql, $tek, $db): void {   // köprü son işi SEBO'ya yazdı
+    $son = (int)$tek('SELECT MAX(id) FROM sebo_duzeltmeler');
+    $sql("UPDATE sebo_duzeltmeler SET durum = 'esitlendi', sebo_ref = ? WHERE id = ?", [$yeniRef, $son]);
+    $sql('UPDATE sebo_sync_jobs SET durum = ?', [SeboIsDurumu::BASARILI]);
+    sfy_sonuc($db, $son);
+};
+$mesaj = static fn(array $r): string => (string)($r['flash']['msg'] ?? '');
+$n0 = $isler();
+$r = $uc(['islem' => 'geri_al', 'fatura_ref' => '600', 'onay' => '1']);
+ok('iptal olmayan fatura geri alınamaz', str_contains($mesaj($r), 'iptal değil') && $isler() === $n0, $mesaj($r));
+$sql('UPDATE sebo_ihracat_faturalari SET iptal = 1 WHERE sebo_ref = 600');
+$r = $uc(['islem' => 'geri_al', 'fatura_ref' => '600', 'onay' => '1']);
+ok('iptali hâlâ süren fatura beklenir', str_contains($mesaj($r), 'iptali henüz') && $isler() === $n0, $mesaj($r));
+$sql('UPDATE sebo_sync_jobs SET durum = ?', [SeboIsDurumu::BASARILI]);
+$g = $sayfa(['get' => ['ref' => '600']])['govde'];
+ok('iptal faturada "Geri al" düğmesi sorusuyla durur; Faturayı iptal et ve Düzenle yok', str_contains($g, 'value="geri_al"') && str_contains($g, 'data-onay-baslik="Fatura IF-600 geri alınsın mı?"')
+    && !str_contains($g, 'value="sebo_iptal"') && !str_contains($g, 'value="duzelt"'));
+$r = $uc(['islem' => 'geri_al', 'fatura_ref' => '600']);
+ok('onaysız geri alma reddedilir', str_contains($mesaj($r), 'onayla') && $isler() === $n0, $mesaj($r));
+$r = $uc(['islem' => 'geri_al', 'fatura_ref' => '600', 'onay' => '1']);
+ok('taslak iptal edilenle aynı değilse kesilmez: taslak açılır, fark söylenir', in_array('Location: ihracat_maliyet.php?taslak=' . $tid, $r['basliklar'], true) && str_contains($mesaj($r), 'satış tutarı 110,00 yerine') && $isler() === $n0, $mesaj($r) . json_encode($r['basliklar']));
+// Fatura bu taslaktan kesilmiş gibi: başlık taslakla aynı, yüklemenin özeti iptalle değişmiş
+$esit = static function (int $ref, int $id) use ($db, $sql): void {
+    $x = sfh_taslak_getir($db, $id);
+    $c = static fn(array $l, string $k): float => array_sum(array_map(static fn(array $q): float => (float)$q[$k], $l));
+    $sql('UPDATE sebo_ihracat_faturalari SET tarih = ?, cari_ref = ?, dov_ref = ?, dov_kuru = ?, adet = ?, safi = ?, fire = ?, net = ?, tutar = ?, maliyet_tutar = ?, kdv_orani = ? WHERE sebo_ref = ?',
+        [$x['taslak']['tarih'], $x['taslak']['cari_ref'], $x['taslak']['dov_ref'], $x['taslak']['dov_kuru'], $c($x['satirlar'], 'adet'), $c($x['satirlar'], 'safi'), $c($x['satirlar'], 'fire'), $c($x['satirlar'], 'net'), $c($x['satirlar'], 'tutar'), $c($x['maliyet'], 'tutar'), im_taslak_kdv_orani($db, $x['taslak']) ?? 0, $ref]);
+};
+$f600 = $sql('SELECT * FROM sebo_ihracat_faturalari WHERE sebo_ref = 600')->fetchAll(PDO::FETCH_ASSOC)[0];
+$h508 = (string)$tek('SELECT ozet_hash FROM sebo_yukleme_fisleri WHERE sebo_ref = 508');
+$esit(600, $tid);
+$sql("UPDATE sebo_yukleme_fisleri SET ozet_hash = 'iptalsonrasi', ftr_ref = 600 WHERE sebo_ref = 508");
+$onceki = sfh_taslak_getir($db, $tid);
+$r = $uc(['islem' => 'geri_al', 'fatura_ref' => '600', 'onay' => '1']);
+$q = $sql('SELECT * FROM sebo_duzeltmeler ORDER BY id DESC LIMIT 1')->fetchAll(PDO::FETCH_ASSOC)[0];
+$yk2 = json_decode((string)$q['gonderim_yuku'], true);
+$x = sfh_taslak_getir($db, $tid);
+ok('birebir aynıysa doğrudan yeniden kesilir: "ekle" işi, aynı yükleme, fiyatlar değişmez', $isler() === $n0 + 1 && $yk2['islem'] === 'ekle' && (int)$q['hedef_ref'] === -$tid && $yk2['fis']['yukleme_ref'] === 508
+    && $x['taslak']['durum'] === 'gidiyor' && array_column($x['maliyet'], 'fiyat') === array_column($onceki['maliyet'], 'fiyat') && str_contains($mesaj($r), 'geri alınıyor'), $mesaj($r) . $r['hata']);
+$r = $uc(['islem' => 'geri_al', 'fatura_ref' => '600', 'onay' => '1']);
+$g = $sayfa(['get' => ['ref' => '600']])['govde'];
+ok('sürerken ikinci kez geri alınmaz; faturada "geri alınıyor" yazar', $isler() === $n0 + 1 && str_contains($mesaj($r), 'zaten geri alınıyor') && str_contains($g, 'Fatura geri alınıyor') && !str_contains($g, 'value="geri_al"'), $mesaj($r));
+$yazildi(690);
+$g = $sayfa(['get' => ['ref' => '600']])['govde'];
+$r = $uc(['islem' => 'geri_al', 'fatura_ref' => '600', 'onay' => '1']);
+ok('yazılınca eski kayıt "geri alındı" der, yeniden geri alınamaz', str_contains($g, 'Bu fatura geri alındı') && !str_contains($g, 'value="geri_al"') && str_contains($mesaj($r), 'zaten geri alınmış') && $isler() === $n0 + 1, $mesaj($r));
+$sql("UPDATE sebo_fatura_taslaklari SET durum = 'taslak', yukleme_hash = ? WHERE id = ?", [$onceki['taslak']['yukleme_hash'], $tid]);
+sfh_taslak_yuklemeleri_yaz($db, $tid, [508 => (string)$onceki['taslak']['yukleme_hash']], sfh_satirlara_yukleme($onceki['satirlar'], [['yukleme_ref' => 508, 'ilk' => null, 'son' => null]]));
+$sql('UPDATE sebo_yukleme_fisleri SET ozet_hash = ?, ftr_ref = NULL WHERE sebo_ref = 508', [$h508]);
+
+// SEBO'da kesilmiş fatura: satırları aynada duruyorsa onlardan, silinmişse aynı miktarlı yüklemeden kurulur
+$yk->execute([520, $dun, 'AY-520', 1, 100, 1040, 40, 1000, '06 TST 520', 36.0, null, 0, 'h520', $simdi, $simdi, $simdi]);
+$ykd->execute([5201, 520, 1, 5, 7, 100, 1040, 40, 1000]);
+$sql('UPDATE sebo_yukleme_fisleri SET sube_ref = 1 WHERE sebo_ref = 520');
+$f->execute([620, $dun, 'IF-620', 1500, 12000, $simdi, $simdi, $simdi]);
+$sql('UPDATE sebo_ihracat_faturalari SET iptal = 1, palet = 1, adet = 100, safi = 1000, fire = 0, net = 1000, kdv_orani = 1 WHERE sebo_ref = 620');
+$db->exec("INSERT INTO sebo_ihracat_fatura_detaylari (sebo_ref, belge_ref, satir_no, stok_ref, ambalaj_ref, palet, adet, darali, dara, safi, fire, net, fiyat, tutar, yukleme_ref) VALUES (6201, 620, 1, 5, 7, 1, 100, 1040, 40, 1000, 0, 1000, 1.5, 1500, 520)");
+$fm->execute([6201, 620, 'A', 5, 5, 5, 1000, 12, 12000]);
+$n1 = $isler();
+$g = $sayfa(['get' => ['ref' => '620']])['govde'];
+ok('iptal faturanın saklanan satırları "iptalden önceki hâli" diye görünür', str_contains($g, 'iptalden önceki hâli') && str_contains($g, 'value="geri_al"'));
+$r = $uc(['islem' => 'geri_al', 'fatura_ref' => '620', 'onay' => '1']);
+$q = $sql('SELECT * FROM sebo_duzeltmeler ORDER BY id DESC LIMIT 1')->fetchAll(PDO::FETCH_ASSOC)[0];
+$yk2 = json_decode((string)$q['gonderim_yuku'], true);
+ok('saklanan satırlardan: aynı satış, maliyet ve KDV ile yeni fatura işi', $isler() === $n1 + 1 && $yk2['islem'] === 'ekle' && (float)$yk2['satirlar'][0]['tutar'] === 1500.0 && (float)$yk2['maliyet'][0]['tutar'] === 12000.0 && $yk2['fis']['kdv_orani'] === 1 && $yk2['fis']['yukleme_ref'] === 520,
+    $mesaj($r) . $r['hata'] . json_encode($yk2, JSON_UNESCAPED_UNICODE));
+$t620 = -(int)$q['hedef_ref'];
+ok('kurulan taslak düzeltme değil, yeni fatura taslağı', $tek('SELECT sebo_ref FROM sebo_fatura_taslaklari WHERE id = ?', [$t620]) === null);
+$sil620 = static function (int $id) use ($sql, $db): void {
+    foreach (array_merge(['sebo_fatura_taslak_satirlari', 'sebo_fatura_taslak_maliyetleri'], sfh_taslak_ek_tablolari($db)) as $tb) $sql("DELETE FROM $tb WHERE taslak_id = ?", [$id]);
+    $sql('DELETE FROM sebo_fatura_taslaklari WHERE id = ?', [$id]);
+    $sql('DELETE FROM sebo_duzeltmeler WHERE hedef_ref = ?', [-$id]);
+};
+$sil620($t620);
+// Satırları iptalde silinmiş (v779'dan önceki iptaller): yükleme miktarlardan bulunur
+$sql('DELETE FROM sebo_ihracat_fatura_detaylari WHERE belge_ref = 620');
+$sql('DELETE FROM sebo_ihracat_fatura_maliyetleri WHERE belge_ref = 620');
+$r = $uc(['islem' => 'geri_al', 'fatura_ref' => '620', 'onay' => '1']);
+$t620 = (int)$tek('SELECT id FROM sebo_fatura_taslaklari WHERE yukleme_ref = 520');
+$x = $t620 > 0 ? sfh_taslak_getir($db, $t620) : null;
+ok('satırları silinmiş fatura aynı miktarlı yüklemeden kurulur: satış tutarı, fiyat, tarih, kur ve KDV faturadan', $x !== null && (float)$x['satirlar'][0]['tutar'] === 1500.0 && (float)$x['satirlar'][0]['fiyat'] === 1.5
+    && $x['taslak']['tarih'] === $dun && (float)$x['taslak']['dov_kuru'] === 36.0 && (int)im_taslak_kdv_orani($db, $x['taslak']) === 1, $mesaj($r) . $r['hata']);
+ok('maliyeti iptal edilenle tutmuyorsa kesilmez, kontrol için açılır', str_contains($mesaj($r), 'maliyet 12.000,00 yerine') && in_array('Location: ihracat_maliyet.php?taslak=' . $t620, $r['basliklar'], true) && $isler() === $n1, $mesaj($r));
+$r = $uc(['islem' => 'geri_al', 'fatura_ref' => '620', 'onay' => '1']);
+ok('yeniden basınca aynı taslak açılır', in_array('Location: ihracat_maliyet.php?taslak=' . $t620, $r['basliklar'], true), $mesaj($r));
+$sil620($t620);
+$sql('UPDATE sebo_yukleme_fisleri SET adet = 99 WHERE sebo_ref = 520');
+ok('yüklemesi bulunamayan fatura için ne yapılacağı söylenir', str_contains($mesaj($uc(['islem' => 'geri_al', 'fatura_ref' => '620', 'onay' => '1'])), 'bulunamadı'));
+$sql('UPDATE sebo_yukleme_fisleri SET adet = 100, ftr_ref = 601 WHERE sebo_ref = 520');
+ok('yüklemesi yeniden faturalanmışsa ikinci fatura kesilmez', str_contains($mesaj($uc(['islem' => 'geri_al', 'fatura_ref' => '620', 'onay' => '1'])), 'zaten kesilmiş') && $isler() === $n1);
+foreach (['sebo_yukleme_fisleri' => 'sebo_ref = 520', 'sebo_yukleme_detaylari' => 'belge_ref = 520', 'sebo_ihracat_faturalari' => 'sebo_ref = 620'] as $tb => $k) $db->exec("DELETE FROM $tb WHERE $k");
+$sql('UPDATE sebo_ihracat_faturalari SET ' . implode(', ', array_map(static fn(string $k): string => "$k = ?", array_keys($f600))) . ' WHERE sebo_ref = 600', array_values($f600));
+$sql('UPDATE sebo_ihracat_faturalari SET iptal = 0 WHERE sebo_ref = 600');
+
 $sql("DELETE FROM sebo_duzeltmeler", []);
 $sql("DELETE FROM sebo_sync_jobs", []);
 $r = $uc(['islem' => 'duzelt', 'fatura_ref' => '600']);
