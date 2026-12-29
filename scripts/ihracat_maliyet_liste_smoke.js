@@ -78,20 +78,20 @@ function sayfaHtml() {
     sekme: 'faturalar', maliyetCan: true, taslakCan: true, yuklemelerUrl: '/ihracat_maliyet.php?sekme=yuklemeler',
     tercihUrl: '/ihracat_maliyet_tercih.php', tercihSunucu: true, tercih: kayitliTercih,
     anahtar: 'ihracat_maliyet.tablo', lsAnahtar: 'asya.ihracat-maliyet.tablo.test',
-    islem: { sil: { islem: 'sebo_iptal', neden: silNeden }, duzelt: true, cogalt: true }, kolonlar: KOL, bulVarsayilan: 'cari', ozet: oz, suz: {}, sayfali,
+    islem: { sil: { islem: 'sebo_iptal', neden: silNeden }, geri_al: { neden: silNeden }, duzelt: true, cogalt: true }, kolonlar: KOL, bulVarsayilan: 'cari', ozet: oz, suz: {}, sayfali,
   };
   return `<!doctype html><meta charset="utf-8">
 <link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/pencere-tasarim.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">
 <section class="pf-page im-pf-page" id="imPage" data-canli-iz="${izHesapla()}" data-canli-depo="" data-sekme="faturalar" data-csrf="tok">
   <div class="pf-top im-pf-ust"><form method="get" class="pf-filtre" id="imFiltre"><h1 class="im-pf-baslik">İhracat ve Maliyet</h1><label class="pf-f-alan">Başlangıç Tarihi <input type="date" name="bas" value="2026-12-01" data-im-oto></label>
-    <div class="pf-tb-grup">${['cogalt', 'sil', 'duzelt', 'bul'].map(d => `<button type="button" class="pf-tb${d === 'bul' ? '' : ' im-tb-satir'}" data-im="${d}">${d}</button>`).join('')}</div></form></div>
+    <div class="pf-tb-grup">${['cogalt', 'sil', 'duzelt', 'bul'].map(d => `<button type="button" class="pf-tb${d === 'bul' ? '' : ' im-tb-satir'}" data-im="${d}">${d}</button>`).join('')}<button type="button" class="pf-tb pf-tb-geri im-tb-satir" data-im="geri_al" hidden>Geri al</button></div></form></div>
   <div id="imOzet" hidden>${[['fatura', oz.fatura], ['net', oz.net], ['tl_tutar', oz.tl_tutar], ['maliyet', oz.kz_maliyet], ['kz', oz.kz]].map(([k, v]) => `<strong data-sum="${k}" data-etiket="${k}">${v}</strong>`).join('')}</div>
   <div class="pf-foot"><span>T.Kayıt: <strong id="imCount">${satirlar.length}</strong><span id="imAlt">${altHtml()}</span></span><span class="pf-filtreler" id="imFiltreler" hidden></span><span id="imKzNot"></span><span id="imStatus"></span></div>
   <div class="pf-table-wrap" id="imWrap" tabindex="0"><table class="pf-table im-pf-table" id="imTable"><thead><tr id="imHead">${KOL.map(c => `<th data-col="${c.k}">${c.ad}</th>`).join('')}</tr></thead><tbody id="imBody">${govdeHtml()}</tbody></table><div id="imEmpty" hidden></div></div>
 </section>
 <dialog class="pf-dialog pf-bul-dialog" id="imBulDialog"><form id="imBulForm" method="dialog"><h2 id="imBulBaslik"></h2><select id="imBulMod"><option value="icinde">İçinde</option><option value="akilli" selected>Akıllı</option></select><input id="imBulMetin" type="text"><button type="submit" id="imBulTamam">OK</button><button type="button" id="imBulIptal">X</button></form></dialog>
 <dialog class="pf-dialog pf-sutun-dialog" id="imSutunDialog"><div id="imSutunListe"></div><button type="button" id="imSutunHepsi">Hepsi</button><button type="button" id="imSutunTamam">Tamam</button><button type="button" id="imSutunKapat">X</button></dialog>
-<form method="post" action="sebo_fatura_hazirla_kaydet.php" id="imIslemForm" hidden><input type="hidden" name="csrf" value="tok"><input type="hidden" name="islem"><input type="hidden" name="fatura_ref"><input type="hidden" name="id"></form>
+<form method="post" action="sebo_fatura_hazirla_kaydet.php" id="imIslemForm" hidden><input type="hidden" name="csrf" value="tok"><input type="hidden" name="islem"><input type="hidden" name="fatura_ref"><input type="hidden" name="id"><input type="hidden" name="onay"></form>
 <script>window.IM_LISTE=${JSON.stringify(konf)};</script>
 <script src="/assets/canli-liste.js"></script><script src="/assets/ihracat-maliyet-liste.js"></script>`;
 }
@@ -240,7 +240,22 @@ function sayfaHtml() {
     islemler = [];
     await p.evaluate(() => { document.querySelector('tr[data-record-id="f103"]').dataset.etkin = '0'; });
     await p.keyboard.press('Delete');
-    ok('iptal faturada Sil yalnız söyler', (await p.textContent('#imStatus')) === 'Bu fatura zaten iptal.' && islemler.length === 0);
+    ok('iptal faturada Sil yalnız söyler', (await p.textContent('#imStatus')) === 'Bu fatura zaten iptal. Geri getirmek için Geri al.' && islemler.length === 0);
+    const dugmeler = () => p.evaluate(() => ['sil', 'geri_al'].map(d => getComputedStyle(document.querySelector('[data-im="' + d + '"]')).display !== 'none').join());
+    await p.goto(base);
+    await p.click('tr[data-record-id="f102"] td[data-col="cari"]', { position: { x: 5, y: 5 } });
+    const etkinken = await dugmeler();
+    await p.evaluate(() => { const t = document.querySelector('tr[data-record-id="f103"]'); t.dataset.etkin = '0'; t.classList.add('sebo-iptal'); });
+    await p.click('tr[data-record-id="f103"] td[data-col="cari"]', { position: { x: 5, y: 5 } });
+    ok('v779: iptal satır seçilince Sil yerine Geri al durur', etkinken === 'true,false' && await dugmeler() === 'false,true', etkinken + ' ' + await dugmeler());
+    let geriSoru = '';
+    p.once('dialog', d => { geriSoru = d.message(); d.dismiss(); });
+    await p.click('[data-im="geri_al"]');
+    ok('v779: Geri al önce sorar, yeni numarayı söyler; Vazgeç göndermez', geriSoru.startsWith('503 numaralı fatura geri alınacak') && geriSoru.includes('yeni belge numarası') && islemler.length === 0, geriSoru);
+    p.once('dialog', d => d.accept());
+    await Promise.all([p.waitForURL(/ref=1/), p.click('[data-im="geri_al"]')]);
+    ok('v779: onaylanınca geri alma isteği gider', islemler.join() === 'geri_al|103||tok', islemler.join());
+    islemler = [];
     silNeden = 'Fatura iptali kapalı.';
     await p.goto(base);
     await p.keyboard.press('F3');

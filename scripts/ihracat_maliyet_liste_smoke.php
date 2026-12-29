@@ -137,7 +137,7 @@ $dugme = static fn(string $a): array => preg_match_all('/data-im="(\w+)"/', $a, 
 $cb = $ar = [];
 foreach (['faturalar', 'yuklemeler', 'taslaklar'] as $s2) { $g2 = $sayfa(['get' => ['sekme' => $s2]])['govde']; $cb[$s2] = $cubuk($g2); $ar[$s2] = $arac($g2); }
 ok('düğmeler sağda: Yazdır · Excel · Çoğalt · F3 - Sil · Düzelt · Bul · F2 - Ekle (sekmeye uymayan düğme yok)',
-    $dugme($ar['faturalar']) === ['yazdir', 'cogalt', 'sil', 'duzelt', 'bul'] && $dugme($ar['taslaklar']) === ['yazdir', 'sil', 'duzelt', 'bul'] && $dugme($ar['yuklemeler']) === ['yazdir', 'duzelt', 'bul']
+    $dugme($ar['faturalar']) === ['yazdir', 'cogalt', 'sil', 'geri_al', 'duzelt', 'bul'] && $dugme($ar['taslaklar']) === ['yazdir', 'sil', 'duzelt', 'bul'] && $dugme($ar['yuklemeler']) === ['yazdir', 'duzelt', 'bul']
     && strpos($ar['faturalar'], 'F2 - Ekle') > strpos($ar['faturalar'], 'Çoğalt') && str_contains($ar['faturalar'], 'F3 - Sil') && str_contains($ar['faturalar'], 'Düzelt') && str_contains($ar['yuklemeler'], 'Fatura aç'),
     json_encode(array_map($dugme, $ar)));
 ok('v767: Belge No kutusu ve Getir hiçbir sekmede yok', !array_filter($cb, static fn(string $c): bool => str_contains($c, 'name="belge"') || str_contains($c, 'Getir')));

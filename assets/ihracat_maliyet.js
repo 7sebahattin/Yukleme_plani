@@ -17,6 +17,7 @@
     d.querySelector('#imOnayBaslik').textContent = form.getAttribute('data-onay-baslik') || 'Emin misiniz?';
     d.querySelector('#imOnayMetin').textContent = form.getAttribute('data-onay');
     d.querySelector('[data-onay-tamam]').textContent = evet;
+    if (form.getAttribute('data-onay-tur') === 'olumlu') d.querySelector('[data-onay-tamam]').className = 'btn btn-primary';
     function kapat() { if (d.open) d.close(); d.remove(); }
     d.querySelector('[data-onay-hayir]').addEventListener('click', kapat);
     // Esc yalnız soruyu, hemen kapatır; tarayıcının kendi kapatmasına bırakılmaz ki aynı Esc fatura penceresine de geçmesin

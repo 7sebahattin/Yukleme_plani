@@ -921,6 +921,9 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
             $islemKonf['sil'] = ['islem' => 'sebo_iptal', 'neden' => !sfy_can() ? 'Fatura iptal etme yetkiniz yok.'
                 : (!sfy_acik($pdo) ? 'Fatura iptali kapalı: köprünün fatura yazması açık değil (SEBO Gönderim › Ayarlar).' : '')];
         }
+        if ($taslakCan && $createCan && $seboMaliyetCan) {
+            $islemKonf['geri_al'] = ['neden' => !sfy_can() ? 'İptali geri alma yetkiniz yok.' : (!sfy_acik($pdo) ? 'İptal geri alınamıyor: köprünün fatura yazması açık değil (SEBO Gönderim › Ayarlar).' : '')];
+        }
     }
 
     // Üst çubuk Yükleme Planları'ndaki gibi tek mavi sıra (29.12.2026): başlık, tarih, sağda Yazdır · Excel · Çoğalt · F3 - Sil · Düzelt · Bul · F2 - Ekle.
@@ -928,7 +931,8 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         . '<button type="button" class="pf-tb" data-im="yazdir" title="Listeyi yazdırır">⎙ Yazdır</button>'
         . (can('reports.export') ? export_menu($exportCsvUrl, $exportXlsxUrl, 'Excel', 'pf-tb pf-tb-xl') : '')
         . ($islemKonf['cogalt'] ? '<button type="button" class="pf-tb im-tb-satir" data-im="cogalt" title="Seçili faturanın bilgilerini ve satış fiyatlarını yeni faturaya taşır (Ctrl+Shift+D)">Çoğalt</button>' : '')
-        . ($islemKonf['sil'] ? '<button type="button" class="pf-tb pf-tb-sil im-tb-satir" data-im="sil" title="' . ($sekme === 'faturalar' ? 'Seçili faturayı iptal eder (F3 / Delete)' : 'Seçili taslağı siler (F3 / Delete)') . '">F3 - Sil</button>' : '')
+        . ($islemKonf['sil'] ? '<button type="button" class="pf-tb pf-tb-sil im-tb-satir" data-im="sil" title="' . ($sekme === 'faturalar' ? 'Seçili faturayı iptal eder; sonradan Geri al ile geri getirilebilir (F3 / Delete)' : 'Seçili taslağı siler (F3 / Delete)') . '">F3 - Sil</button>' : '')
+        . (!empty($islemKonf['geri_al']) ? '<button type="button" class="pf-tb pf-tb-geri im-tb-satir" data-im="geri_al" title="Seçili iptal faturayı geri alır: aynı bilgilerle, yeni belge numarasıyla yeniden kesilir" hidden>↶ Geri al</button>' : '')
         . '<button type="button" class="pf-tb im-tb-satir" data-im="duzelt" title="Seçili satırı ' . ($islemKonf['duzelt'] ? 'düzeltmek için açar. Yalnız bakmak için çift tık / F4' : 'açar (F4 / çift tık)') . '">' . ($duzeltEtiket === 'Düzelt' ? '✎ ' : '') . $duzeltEtiket . '</button>'
         . '<button type="button" class="pf-tb" data-im="bul" title="Seçili sütunda arar (Boşluk)">⌕ Bul</button>'
         . $ekleHtml . '</div>';
@@ -1096,7 +1100,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
         . '<div class="mk-win-dock" id="imfDok" hidden><button type="button" class="mk-win-dock-restore" data-imf-geri title="Pencereyi geri yükle"><span aria-hidden="true">🧾</span><span id="imfDokBaslik">İhracat Faturası</span></button>'
         . '<button type="button" class="mk-win-dock-close" data-imf-kapat title="Kapat" aria-label="Kapat">✕</button></div>';
     if ($eklenir) echo im_yukleme_sec_pencere($csrf, sebo_taslak_yukleme_hazir($pdo));
-    if ($taslakCan) echo '<form method="post" action="sebo_fatura_hazirla_kaydet.php" id="imIslemForm" hidden>' . $csrf . '<input type="hidden" name="islem" value=""><input type="hidden" name="fatura_ref" value=""><input type="hidden" name="id" value=""></form>';
+    if ($taslakCan) echo '<form method="post" action="sebo_fatura_hazirla_kaydet.php" id="imIslemForm" hidden>' . $csrf . '<input type="hidden" name="islem" value=""><input type="hidden" name="fatura_ref" value=""><input type="hidden" name="id" value=""><input type="hidden" name="onay" value=""></form>';
 
     echo '<script>window.IM_LISTE = ' . json_encode($jsKonf, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>';
     echo '<script src="assets/canli-liste.js?v=' . (int)@filemtime(__DIR__ . '/../assets/canli-liste.js') . '"></script>';
