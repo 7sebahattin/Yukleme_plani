@@ -1152,9 +1152,6 @@ render_header('Palet Fişleri');
                         <label class="mk-lbl pf-cb pf-w6 pf-d3">Müşteri <span class="req">*</span>
                             <input name="firma" data-cb="firma" maxlength="150" required autocomplete="off">
                         </label>
-                        <label class="mk-lbl pf-cb pf-must pf-w6 pf-d3">Müstahsil
-                            <input name="mustahsil" data-cb="mustahsil" maxlength="200" autocomplete="off" placeholder="<?= $mustahsil_aktif ? '' : ($has_mustahsil ? 'Cari İşlemler kurulu değil' : 'Kurulu değil: migrate.php › Palet Fişleri') ?>" <?= $mustahsil_aktif ? '' : 'disabled' ?>>
-                        </label>
                     </div>
                 </section>
 
@@ -1180,6 +1177,9 @@ render_header('Palet Fişleri');
                         <label class="mk-lbl pf-cb pf-w4 pf-d3">Ürün <span class="req">*</span>
                             <input name="urun" data-cb="urun" maxlength="150" required autocomplete="off">
                         </label>
+                        <label class="mk-lbl pf-cb pf-must pf-w6 pf-d3">Müstahsil
+                            <input name="mustahsil" data-cb="mustahsil" maxlength="200" autocomplete="off" placeholder="<?= $mustahsil_aktif ? '' : ($has_mustahsil ? 'Cari İşlemler kurulu değil' : 'Kurulu değil: migrate.php › Palet Fişleri') ?>" <?= $mustahsil_aktif ? '' : 'disabled' ?>>
+                        </label>
                     </div>
                 </section>
 
@@ -1191,7 +1191,7 @@ render_header('Palet Fişleri');
                         </label>
                         <label class="mk-lbl pf-kg pf-w2">Brüt KG
                             <span class="pf-kg-satir">
-                                <input name="brut_kg" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false">
+                                <input name="brut_kg" inputmode="decimal" value="0" autocomplete="off" autocorrect="off" spellcheck="false">
                                 <button type="button" class="btn btn-ghost pf-kantar" hidden disabled title="Kantar entegrasyonu sonra bağlanacak">Kantardan al</button>
                             </span>
                         </label>

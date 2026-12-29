@@ -76,20 +76,31 @@
 #pfDialog.pt.pt.pt.pt input:focus { outline: 2px solid var(--pt-odak); outline-offset: 0; border-color: var(--pt-odak); box-shadow: none; }
 #pfDialog.pt.pt.pt.pt :is(.pf-birim, .pf-cb-ekle) { color: var(--pt-arti); }
 #pfDialog.pt.pt.pt.pt .pf-sema-not { color: var(--pt-text); }
-/* Kasa Adeti · Brüt · Dara · Net: üstte gri başlık, altta büyük rakam */
+/* Kasa Adeti · Brüt · Dara · Net: üstte gri başlık, altta ortalı, büyük ve renkli rakam (adet mor, brüt mavi, dara turuncu, net yeşil) */
 #pfDialog.pt.pt.pt.pt .pf-kg { padding: 0; border: 1px solid var(--pt-cizgi); border-radius: 2px; background: var(--pt-cip); color: var(--pt-cip-yazi); box-shadow: none; line-height: 26px; text-align: center; }
 #pfDialog.pt.pt.pt.pt .pf-kg :is(.pf-kg-satir, input[name]) { margin-top: 0; line-height: normal; }
 #pfDialog.pt.pt.pt.pt .pf-kg input[name] { border-width: 1px 0 0; border-radius: 0; background: var(--pt-kutu); }
 #pfDialog.pt.pt.pt.pt .pf-kg input[name]:focus { outline-offset: -1px; }
 #pfDialog.pt.pt.pt.pt .pf-kg.pf-kg-net { border-color: var(--pt-vurgu-cizgi); }
-#pfDialog.pt.pt.pt.pt .pf-kg.pf-kg-net input[name] { background: var(--pt-vurgu); color: var(--pt-text); }
+#pfDialog.pt.pt.pt.pt .pf-kg.pf-kg-net input[name] { background: var(--pt-vurgu); }
+#pfDialog.pt.pt.pt.pt .pf-kg { display: flex; flex-direction: column; --kg-renk: #0b4fa8; }
+#pfDialog.pt.pt.pt.pt .pf-kg > :is(.pf-kg-satir, input[name]) { flex: 1 0 auto; }
+#pfDialog.pt.pt.pt.pt .pf-kg-satir { align-items: stretch; }
+#pfDialog.pt.pt.pt.pt .pf-kg-adet { --kg-renk: #6b3fa0; }
+#pfDialog.pt.pt.pt.pt .pf-kg:has(input[name="dara_kg"]) { --kg-renk: #a84b00; }
+#pfDialog.pt.pt.pt.pt .pf-kg-net { --kg-renk: #0b7a3b; }
+html[data-theme="dark"] #pfDialog.pt.pt.pt.pt .pf-kg { --kg-renk: #7cb3ff; }
+html[data-theme="dark"] #pfDialog.pt.pt.pt.pt .pf-kg-adet { --kg-renk: #c9a7ff; }
+html[data-theme="dark"] #pfDialog.pt.pt.pt.pt .pf-kg:has(input[name="dara_kg"]) { --kg-renk: #ffb066; }
+html[data-theme="dark"] #pfDialog.pt.pt.pt.pt .pf-kg-net { --kg-renk: #5fd993; }
+#pfDialog.pt.pt.pt.pt .pf-kg input[name] { color: var(--kg-renk); font-size: 26px; font-weight: 800; text-align: center; }
 #pfDialog.pt.pt.pt.pt .pf-dialog-foot { border-top: 1px solid var(--pt-cizgi); background: var(--pt-panel); }
 #pfDialog.pt.pt.pt.pt .pf-dialog-foot .btn { border: 1px solid var(--pt-dugme-cizgi); border-radius: 6px; box-shadow: none; }
 #pfDialog.pt.pt.pt.pt .pf-dialog-foot .btn-primary { border-color: var(--pt-ana); background: var(--pt-ana); }
 #pfDialog.pt.pt.pt.pt .pf-dialog-foot .btn-primary:hover { background: var(--pt-ana-uzerinde); }
 
 /* Kısa ekran (1280×600): pencere kaydırmadan sığsın */
-@media (min-width: 768px) and (max-height: 760px) { #pfDialog.pt.pt.pt.pt .pf-kg { line-height: 20px; } }
+@media (min-width: 768px) and (max-height: 760px) { #pfDialog.pt.pt.pt.pt .pf-kg { line-height: 20px; } #pfDialog.pt.pt.pt.pt .pf-kg input[name] { font-size: 22px; } }
 
 @media (max-width: 767px) {
   .mk-win.pt.pt.pt, #pfDialog.pt.pt.pt.pt { border: 0; border-radius: 0; }

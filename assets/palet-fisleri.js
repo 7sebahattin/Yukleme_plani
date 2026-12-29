@@ -428,7 +428,7 @@
         palet: 'Stok kartlarında ambalaj tipi “Palet” olan aktif kart yok.',
         kasa: 'Stok kartlarında ambalaj tipi “Kasa” olan aktif kart yok.',
     };
-    const alanSirasi = ['tarih', 'parti_no', 'firma', 'mustahsil', 'palet', 'kasa', 'urun', 'kasa_adeti', 'brut_kg', 'aciklama1', 'aciklama2'];
+    const alanSirasi = ['tarih', 'parti_no', 'firma', 'palet', 'kasa', 'urun', 'mustahsil', 'kasa_adeti', 'brut_kg', 'aciklama1', 'aciklama2'];
     let nextBelge = window.PALET_FISLERI?.sonrakiBelge || 'bekliyor';
 
     function mesaj(text, ok) { errorBox.textContent = text || ''; errorBox.classList.toggle('pf-ok', !!ok); }
@@ -702,6 +702,12 @@
     }
     ['brut_kg', 'parti_no'].forEach(n => alan(n).addEventListener('input', hesapla));
     ['palet', 'kasa', 'kasa_adeti'].forEach(n => alan(n).addEventListener('input', daraOtomatik));
+    // v770: boş rakam kutusunda 0 yazar; içine girilince 0 kaybolur, boş bırakılırsa geri gelir (hesap değişmez: boş = 0)
+    ['kasa_adeti', 'brut_kg'].forEach(n => {
+        const kutu = alan(n);
+        kutu.addEventListener('focus', () => { if (kutu.value !== '' && sayi(kutu.value) === 0) kutu.value = ''; });
+        kutu.addEventListener('blur', () => { if (kutu.value.trim() === '') kutu.value = '0'; });
+    });
 
     // ── Windows-tarzı yüzen pencere yönetimi (#pfDialog / #pfWinDock) ──
     const pfWinBar = document.getElementById('pfWinBar');
@@ -906,7 +912,7 @@
         alan('kasa_adeti').value = String(parseDecimal(v('kasa_adeti')) || 0);
         const mustId = Number(tr.dataset.mustId || 0);
         ata('mustahsil', mustId ? v('mustahsil_ad') : '', mustId);
-        alan('brut_kg').value = kg('brut_kg'); alan('dara_kg').value = kg('dara_kg') || '0';
+        alan('brut_kg').value = kg('brut_kg') || '0'; alan('dara_kg').value = kg('dara_kg') || '0';
         alan('aciklama1').value = v('aciklama1'); alan('aciklama2').value = v('aciklama2');
         orijinal = { firma: v('firma'), urun: tr.dataset.urun || '' };
         birimGoster();
