@@ -82,7 +82,6 @@
   .pt.pt.pt :is(.pm-label > span:first-child, .cari-fieldset > legend, .cari-bilgi dt) { font-size: 13px; }
   .pt.pt.pt.cari-dialog .pm-footer .btn { min-height: 46px; }
   .pt.pt.pt .cari-arama-satir .btn { min-height: 48px; }
-  .pt.pt.pt .btn-sm { min-height: 44px; }
   .pt.pt.pt .cari-kart, .pt.pt.pt .cari-ozet-kutu { border-color: var(--pt-cizgi); border-radius: 6px; }
   .pt.pt.pt .cari-kart:not(.cari-kart--hizli):not([aria-current="true"]) { background: var(--pt-kutu); }
   .pt.pt.pt .cari-kart--hizli:not([aria-current="true"]) { border-color: var(--cari-hizli-br); }
