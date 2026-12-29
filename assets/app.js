@@ -1190,7 +1190,7 @@ function ekranAlti() {
         updateModalCalc();
         pmOverlay.style.display = 'flex';
         document.body.style.overflow = 'hidden';
-        setTimeout(() => pmKasaAdeti.focus(), 80);
+        setTimeout(() => { if (!pmOverlay.contains(document.activeElement)) pmKasaAdeti.focus(); }, 80);   // v767: kullanıcı bir kutuya girdiyse imleç elinden alınmaz (yazdığı Kasa Adeti'ne gitmesin)
     }
 
     function closeModal() {
