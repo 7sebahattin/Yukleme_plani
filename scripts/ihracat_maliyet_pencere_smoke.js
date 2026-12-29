@@ -182,6 +182,8 @@ const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</heade
     await p.goto(base + '?ref=600');
     const alt = await p.evaluate(() => { const r = document.querySelector('.im-ust-altta .im-dugmeler').getBoundingClientRect(); return { konum: getComputedStyle(document.querySelector('.im-ust-altta .im-dugmeler')).position, sol: r.left, sag: r.right, alt: r.bottom, h1: document.querySelector('.im-ust h1').getBoundingClientRect().width, kart: document.querySelector('.im-sayfa').getBoundingClientRect().width }; });
     ok('gerçek fatura telefonda yana taşmaz; düğmeler altta sabit, başlık çubuğu pencere kadar geniş', await tasma() <= 0 && alt.konum === 'fixed' && alt.sol >= 0 && alt.sag <= 390 && alt.alt <= 844 && Math.abs(alt.h1 - alt.kart) <= 3, JSON.stringify(alt));
+    const geri = await p.evaluate(() => { const g = document.querySelector('.im-ust [data-im-geri]'), r = g.getBoundingClientRect(), u = document.querySelector('.im-ust').getBoundingClientRect(); return { gorunur: getComputedStyle(g).display !== 'none', adres: g.getAttribute('href'), ust: r.top - u.top, sag: r.right, boy: r.height }; });
+    ok('kendi sayfasında açılan kesilmiş faturada "Listeye dön" telefonda başlıkta görünür', geri.gorunur && /ihracat_maliyet/.test(geri.adres) && geri.ust >= 0 && geri.ust < 12 && geri.sag <= 390 && geri.boy >= 40, JSON.stringify(geri));
     const notGor = () => p.isVisible('[data-im-not-ac]');
     const notOnce = await notGor();
     await p.click('[data-im-uc-nokta]');

@@ -45,11 +45,11 @@ function im_satir_eksik_gruplar(array $satirlar, array $maliyet): array
     return $o;
 }
 
-/** Üst çubuk: başlık + açıklama satırı + düğmeler. $altCubuk: telefonda düğmeler altta sabit durur (taslakta orada Kaydet şeridi var). */
-function im_ekran_ust(string $baslikHtml, string $altHtml, string $dugmeHtml, bool $altCubuk = false): string
+/** Üst çubuk: başlık + açıklama satırı + düğmeler. $geriHtml: başlıktaki "Listeye dön"; düğmelerin dışında durur, telefonda alta inmez. $altCubuk: telefonda düğmeler altta sabit durur (taslakta orada Kaydet şeridi var). */
+function im_ekran_ust(string $baslikHtml, string $altHtml, string $dugmeHtml, string $geriHtml = '', bool $altCubuk = false): string
 {
     return '<div class="card im-ust' . ($altCubuk ? ' im-ust-altta' : '') . '"><div class="im-ust-sol"><h1>' . $baslikHtml . '</h1>' . ($altHtml !== '' ? '<p class="muted">' . $altHtml . '</p>' : '') . '</div>'
-        . '<div class="im-dugmeler">' . $dugmeHtml . '</div></div>';
+        . '<div class="im-dugmeler">' . $dugmeHtml . '</div>' . $geriHtml . '</div>';
 }
 
 /** Pencerenin en altındaki bilgi şeridi (Ref, işlem, kullanıcı, tarih). Boş değer yazılmaz. @param array<string,string> $kalemler etiket => düz metin */
