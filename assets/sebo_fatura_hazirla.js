@@ -3,7 +3,7 @@
  * Maliyet: aynı kural (miktar × fiyat), A ve D grubunda miktar da değişebilir.
  * Maliyet kutuları Maliyetler penceresindedir (<dialog id="immDialog"> formun içinde); fiyatı boş kalem "girilmemiş" sayılır, 0 bilerek girilmiştir.
  * Kg başı maliyet (SEBO MALIYET_FIYAT): (A(ürün) + E(ürün)) ÷ ürün safi + (B(ürün, satırın ambalajı) + C(satırın palet tanımları)) ÷ satır safi + D ÷ toplam safi; döviz = TL ÷ kur.
- * Kaydedilen değerleri sunucu yeniden hesaplar; burası yalnız gösterimdir. Onaylı işlem formları: form[data-onay]. */
+ * Kaydedilen değerleri sunucu yeniden hesaplar; burası yalnız gösterimdir. Onaylı işlem formlarını (form[data-onay]) assets/ihracat_maliyet.js sorar. */
 (function () {
   'use strict';
 
@@ -20,10 +20,6 @@
   function dort(v) { return v.toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }); }
   function giris(v, h) { return String(yuvarla(v, h)).replace('.', ','); }
   function kg(v) { return String(Math.round(v)); }
-
-  document.querySelectorAll('form[data-onay]').forEach(function (f) {
-    f.addEventListener('submit', function (e) { if (!window.confirm(f.getAttribute('data-onay'))) e.preventDefault(); });
-  });
 
   var form = document.getElementById('sfhForm');
   if (!form) return;
