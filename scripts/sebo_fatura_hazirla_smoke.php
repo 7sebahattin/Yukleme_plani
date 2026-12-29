@@ -472,6 +472,8 @@ ok('yüklemesi yeniden faturalanmışsa ikinci fatura kesilmez', str_contains($m
 foreach (['sebo_yukleme_fisleri' => 'sebo_ref = 520', 'sebo_yukleme_detaylari' => 'belge_ref = 520', 'sebo_ihracat_faturalari' => 'sebo_ref = 620'] as $tb => $k) $db->exec("DELETE FROM $tb WHERE $k");
 $sql('UPDATE sebo_ihracat_faturalari SET ' . implode(', ', array_map(static fn(string $k): string => "$k = ?", array_keys($f600))) . ' WHERE sebo_ref = 600', array_values($f600));
 $sql('UPDATE sebo_ihracat_faturalari SET iptal = 0 WHERE sebo_ref = 600');
+// Bölüm iz bırakmaz: ihracat_maliyet_pencere_smoke.js bu veritabanındaki 3 numaralı taslağı açar
+$sql("UPDATE sqlite_sequence SET seq = (SELECT MAX(id) FROM sebo_fatura_taslaklari) WHERE name = 'sebo_fatura_taslaklari'");
 
 $sql("DELETE FROM sebo_duzeltmeler", []);
 $sql("DELETE FROM sebo_sync_jobs", []);
