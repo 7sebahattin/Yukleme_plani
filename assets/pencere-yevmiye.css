@@ -1,0 +1,49 @@
+/* pencere-yevmiye.css — Yevmiye Fişleri ekranının ortak pencere tasarımı (v775). Renkler assets/pencere-tasarim.css'ten (--pt-*).
+   Kullanan: muh_yevmiye.php (.muh-wrap.pt). Yalnız renk, çerçeve, yazı ve telefonda satır kartı: yerleşim assets/muhasebe.css'te kalır.
+   Diğer muhasebe ekranları .pt almaz, değişmez. Yeşil/kırmızı denge ve durum renkleri anlamını korur. */
+.muh-wrap.pt {
+  --muh-bg: var(--pt-kutu); --muh-bg-soft: var(--pt-toplam); --muh-border: var(--pt-cizgi);
+  --muh-text: var(--pt-text); --muh-muted: var(--pt-soluk);
+}
+.muh-wrap.pt .muh-sekmeler { border-bottom-color: var(--pt-cizgi); }
+
+/* ── Paneller ── */
+.pt.pt.pt .muh-kart { margin-bottom: 12px; padding: 12px; border: 1px solid var(--pt-cizgi); border-radius: 6px; background: var(--pt-panel); }
+.pt.pt.pt .muh-kart :is(h2, h3) { color: var(--pt-text); font-size: 14px; font-weight: 700; letter-spacing: 0; }
+
+/* Fiş ayrıntısı ve yeni fiş: lacivert başlık çubuğu */
+.pt.pt.pt #muhFisDetay > .muh-baslik-bar { --muh-muted: var(--pt-baslik-yazi); margin: -12px -12px 12px; padding: 9px 12px; border-radius: 5px 5px 0 0; background: var(--pt-baslik); color: var(--pt-baslik-yazi); }
+.pt.pt.pt #muhFisDetay > .muh-baslik-bar h2 { color: inherit; font-size: 15px; }
+.pt.pt.pt #muhFisDetay > .muh-baslik-bar .muh-rozet { background: #fff; color: #157a40; }
+.pt.pt.pt #muhFisDetay > .muh-baslik-bar .muh-rozet--err { color: #b51d1d; }
+.pt.pt.pt details.muh-kart > summary { margin: -12px; padding: 10px 12px; border-radius: 5px; background: var(--pt-baslik); color: var(--pt-baslik-yazi); font-size: 14px; }
+.pt.pt.pt details.muh-kart[open] > summary { margin-bottom: 12px; border-radius: 5px 5px 0 0; }
+.pt.pt.pt details.muh-kart > summary:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+
+/* ── Alanlar ── */
+.pt.pt.pt .muh-alan label { color: var(--pt-text); font-size: 12px; font-weight: 700; }
+
+/* ── Tablolar ── */
+.pt.pt.pt .muh-tablo { background: var(--pt-tablo); font-size: 12.5px; }
+.pt.pt.pt .muh-tablo thead th { padding: 7px 9px; border: 0; border-right: 1px solid rgba(255, 255, 255, .25); background: var(--pt-baslik); color: var(--pt-baslik-yazi); font-size: 12px; }
+.pt.pt.pt .muh-tablo thead th:last-child { border-right: 0; }
+.pt.pt.pt .muh-tablo tbody td { padding: 7px 9px; border: 1px solid var(--pt-tablo-cizgi); background: var(--pt-tablo); color: var(--pt-text); }
+.pt.pt.pt .muh-tablo tbody tr:hover > td { background: var(--pt-uzerinde); }
+.pt.pt.pt .muh-tablo tfoot th { padding: 7px 9px; border: 1px solid var(--pt-tablo-cizgi); background: var(--pt-toplam); color: var(--pt-text); font-size: 12.5px; }
+
+/* ── Denge şeridi ── */
+.pt.pt.pt .muh-denge-bar { margin: 12px -12px -12px; border-width: 1px 0 0; border-radius: 0 0 5px 5px; }
+.pt.pt.pt .muh-denge-bar[data-durum="bos"] { background: var(--pt-toplam); }
+
+@media (max-width: 767px) {
+  .pt.pt.pt .muh-tablo-wrap { overflow: visible; }
+  .pt.pt.pt details.muh-kart > summary { min-height: 44px; }
+  .pt.pt.pt .muh-tablo .btn { min-width: 44px; }
+  .pt.pt.pt .muh-tablo.tablo-kart tbody td { color: var(--pt-text); }
+  .pt.pt.pt .muh-tablo.tablo-kart tbody tr:hover > td { background: transparent; }
+  .pt.pt.pt .muh-tablo.tablo-kart td.muh-kod::before { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  .pt.pt.pt .muh-tablo.tablo-kart td.muh-kod > a { display: inline-flex; align-items: center; min-height: 44px; }
+  .pt.pt.pt .muh-filtre .btn { width: 100%; }
+  .pt.pt.pt .muh-denge-bar .muh-eylem-satir { width: 100%; }
+  .pt.pt.pt .muh-denge-bar .muh-eylem-satir .btn { flex: 1 1 auto; }
+}

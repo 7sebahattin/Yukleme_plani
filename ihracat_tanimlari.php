@@ -17,6 +17,8 @@ $pdo = db();
 
 render_header('Operasyon Tanımları');
 op_tanim_assets();
+require_once __DIR__ . '/config/tanim_pencere_css.php';
+tanim_pencere_css();
 render_flash();
 echo op_tanim_govde($pdo);
 op_tanim_scripts();

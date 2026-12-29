@@ -23,6 +23,7 @@ if (kasa_parca($pdo)) exit;   // kısmi yanıt
 
 render_header('Kasa Fişleri');
 kasa_assets();
+require __DIR__ . '/config/kasa_pencere_css.php';
 render_flash();
 echo kasa_fisleri_govde($pdo);
 kasa_scripts();

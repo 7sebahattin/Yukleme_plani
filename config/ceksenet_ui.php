@@ -322,7 +322,7 @@ function ceksenet_parca(PDO $pdo, string $sinif): bool
 
 function ceksenet_modal_iptal(string $geri): string
 {
-    return '<div class="pm-overlay" id="csModalIptal" hidden><div class="pm-dialog cs-dialog cs-dialog--dar" role="dialog" aria-modal="true" aria-labelledby="csIptalBaslik">'
+    return '<div class="pm-overlay" id="csModalIptal" hidden><div class="pm-dialog pt cs-dialog cs-dialog--dar" role="dialog" aria-modal="true" aria-labelledby="csIptalBaslik">'
         . '<div class="pm-header"><span class="cs-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="csIptalBaslik">Hareketi iptal et &mdash; <span data-iptal-no></span></h2>'
         . '<button type="button" class="pm-close" data-cs-kapat aria-label="Kapat">&#10005;</button></div>'
         . '<form method="post" action="cek_kaydet.php" data-cs-ajax data-ok="Hareket iptal edildi" novalidate>'
@@ -347,7 +347,7 @@ function ceksenet_modal_islem(array $kasalar, array $cariler, string $geri): str
     $dl = '<datalist id="csCariListe">';
     foreach ($cariler as $c) $dl .= '<option value="' . h($c['kod'] . ' — ' . $c['unvan']) . '"></option>';
     $dl .= '</datalist>';
-    return '<div class="pm-overlay" id="csModalIslem" hidden><div class="pm-dialog cs-dialog cs-dialog--genis" role="dialog" aria-modal="true" aria-labelledby="csIslemBaslik">'
+    return '<div class="pm-overlay" id="csModalIslem" hidden><div class="pm-dialog pt cs-dialog cs-dialog--genis" role="dialog" aria-modal="true" aria-labelledby="csIslemBaslik">'
         . '<div class="pm-header"><span class="cs-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="csIslemBaslik">İşlem</h2><button type="button" class="pm-close" data-cs-kapat aria-label="Kapat">&#10005;</button></div>'
         . '<form method="post" action="cek_kaydet.php" id="csIslemForm" novalidate>'
         . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="islem_uygula"><input type="hidden" name="gecis" value="">'
@@ -502,7 +502,7 @@ function ceksenet_sayfa_govde(PDO $pdo, string $sinif): string
 
     // Bordro formu
     if ($yazabilir && (string)($_GET['yeni'] ?? '') === '1') {
-        return '<div class="ceksenet cs--form" id="ceksenet" data-sayfa="form" data-sinif="' . h($sinif) . '" data-yon="' . h($F['yon']) . '">' . $ust . ceksenet_bordro_form_html($pdo, $sinif, $F['yon'], $kasalar, $cariler) . '</div>';
+        return '<div class="ceksenet pt cs--form" id="ceksenet" data-sayfa="form" data-sinif="' . h($sinif) . '" data-yon="' . h($F['yon']) . '">' . $ust . ceksenet_bordro_form_html($pdo, $sinif, $F['yon'], $kasalar, $cariler) . '</div>';
     }
 
     $boy = ceksenet_ui_sayfa_boyu();
@@ -566,7 +566,7 @@ function ceksenet_sayfa_govde(PDO $pdo, string $sinif): string
     foreach (ceksenet_karne_secenekleri($pdo) as $kr) $karneKasa[(int)$kr['id']] = (int)$kr['kasa_id'];
     $veri = ['sinif' => $sinif, 'yon' => $F['yon'], 'bugun' => date('Y-m-d'), 'islemler' => ceksenet_islem_meta(), 'cariler' => $cariler, 'karneKasa' => (object)$karneKasa,
         'kasalar' => array_values(array_map(static fn(array $k): array => ['id' => $k['id'], 'ad' => $k['ad'], 'pb' => $k['pb'], 'tip' => $k['tip'], 'eksi_izin' => $k['eksi_izin']], $kasalar))];
-    return '<div class="ceksenet cs--tek-ekran" id="ceksenet" data-sayfa="liste" data-sinif="' . h($sinif) . '" data-yon="' . h($F['yon']) . '" data-bugun="' . h(date('Y-m-d')) . '">' . $ust
+    return '<div class="ceksenet pt cs--tek-ekran" id="ceksenet" data-sayfa="liste" data-sinif="' . h($sinif) . '" data-yon="' . h($F['yon']) . '" data-bugun="' . h(date('Y-m-d')) . '">' . $ust
         . ($not !== '' ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '') . $baslik . ceksenet_ozet_html($sinif, $F, $oz) . $kasaNot . ($sinif === 'cek' && function_exists('sebo_ck_bekleyen_html') ? sebo_ck_bekleyen_html($pdo, $F['yon']) : '') . ceksenet_filtre_html($sinif, $F, $cariAd)
         . '<div class="cs-ana"><section class="cs-sol" aria-label="' . h($S['cogul']) . '"><div class="cs-liste-govde" id="csListe">' . $liste . $sayfalama . '</div>' . $listeOz . '</section>' . $panel . '</div>'
         . $secimBar . $eylemBar
@@ -582,7 +582,7 @@ function ceksenet_modal_tanim(array $bankaKasalar): string
     $kopt = '<option value="">Seçiniz</option>';
     foreach ($bankaKasalar as $k) $kopt .= '<option value="' . (int)$k['id'] . '">' . h($k['ad'] . ' · ' . $k['pb']) . '</option>';
     $z = ' <b class="cs-zorunlu" aria-hidden="true">*</b>';
-    return '<div class="pm-overlay" id="csModalTanim" hidden><div class="pm-dialog cs-dialog cs-dialog--genis cs-dialog--uzun" role="dialog" aria-modal="true" aria-labelledby="csTanimBaslik">'
+    return '<div class="pm-overlay" id="csModalTanim" hidden><div class="pm-dialog pt cs-dialog cs-dialog--genis cs-dialog--uzun" role="dialog" aria-modal="true" aria-labelledby="csTanimBaslik">'
         . '<div class="pm-header"><span class="cs-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="csTanimBaslik">Yeni tanım</h2><button type="button" class="pm-close" data-cs-kapat aria-label="Kapat">&#10005;</button></div>'
         . '<form method="post" action="cek_kaydet.php" data-cs-ajax data-ok="Tanım kaydedildi" novalidate>'
         . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="tanim_kaydet"><input type="hidden" name="id" value=""><input type="hidden" name="tur" value="banka"><input type="hidden" name="geri" value="cek_tanimlari.php">'
@@ -649,7 +649,7 @@ function ceksenet_tanimlari_govde(PDO $pdo): string
         $nav .= '<a class="cs-tanim-nav-oge" role="tab" href="cek_tanimlari.php?sekme=' . $k . '" data-sekme="' . $k . '" aria-selected="' . ($sekme === $k ? 'true' : 'false') . '" aria-controls="csPanel' . ucfirst($k) . '">' . h($ad) . ' <small>' . $say . '</small></a>';
         $pan .= ceksenet_tanim_panel($pdo, $k, $sekme !== $k, $yaz, $bankaKasalar);
     }
-    return '<div class="ceksenet" id="ceksenet" data-sayfa="tanim">' . ceksenet_ust_menu('tanim') . '<div class="cs-ustsatir"><h1>Çek Tanımları</h1></div><div class="cs-tanim">'
+    return '<div class="ceksenet pt" id="ceksenet" data-sayfa="tanim">' . ceksenet_ust_menu('tanim') . '<div class="cs-ustsatir"><h1>Çek Tanımları</h1></div><div class="cs-tanim">'
         . '<div class="cs-tanim-nav" role="tablist" aria-label="Tanım türleri">' . $nav . '</div><div class="cs-tanim-icerik">' . $pan . '</div></div>'
         . '<p class="cs-bilgi-kutu">Çek karneleri verilen (kendi) çekler içindir. Banka hesabı = Kasa Tanımları\'nda tipi "Banka Hesabı" olan kart.</p>'
         . ($yaz ? ceksenet_modal_tanim($bankaKasalar) : '') . '</div>';

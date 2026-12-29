@@ -1120,7 +1120,8 @@ render_header('Palet Fişleri');
     </div>
 </section>
 
-<div class="mk-win pf-win" id="pfDialog" hidden role="dialog" aria-modal="false" aria-labelledby="pfWinTitle">
+<?php require __DIR__ . '/config/yuzen_pencere_css.php'; ?>
+<div class="mk-win pf-win pt" id="pfDialog" hidden role="dialog" aria-modal="false" aria-labelledby="pfWinTitle">
     <div class="mk-win-bar" id="pfWinBar">
         <div class="mk-win-bar-left">
             <span class="mk-win-bar-ico" aria-hidden="true">📦</span>
@@ -1151,9 +1152,6 @@ render_header('Palet Fişleri');
                         <label class="mk-lbl pf-cb pf-w6 pf-d3">Müşteri <span class="req">*</span>
                             <input name="firma" data-cb="firma" maxlength="150" required autocomplete="off">
                         </label>
-                        <label class="mk-lbl pf-cb pf-must pf-w6 pf-d3">Müstahsil
-                            <input name="mustahsil" data-cb="mustahsil" maxlength="200" autocomplete="off" placeholder="<?= $mustahsil_aktif ? '' : ($has_mustahsil ? 'Cari İşlemler kurulu değil' : 'Kurulu değil: migrate.php › Palet Fişleri') ?>" <?= $mustahsil_aktif ? '' : 'disabled' ?>>
-                        </label>
                     </div>
                 </section>
 
@@ -1179,6 +1177,9 @@ render_header('Palet Fişleri');
                         <label class="mk-lbl pf-cb pf-w4 pf-d3">Ürün <span class="req">*</span>
                             <input name="urun" data-cb="urun" maxlength="150" required autocomplete="off">
                         </label>
+                        <label class="mk-lbl pf-cb pf-must pf-w6 pf-d3">Müstahsil
+                            <input name="mustahsil" data-cb="mustahsil" maxlength="200" autocomplete="off" placeholder="<?= $mustahsil_aktif ? '' : ($has_mustahsil ? 'Cari İşlemler kurulu değil' : 'Kurulu değil: migrate.php › Palet Fişleri') ?>" <?= $mustahsil_aktif ? '' : 'disabled' ?>>
+                        </label>
                     </div>
                 </section>
 
@@ -1190,7 +1191,7 @@ render_header('Palet Fişleri');
                         </label>
                         <label class="mk-lbl pf-kg pf-w2">Brüt KG
                             <span class="pf-kg-satir">
-                                <input name="brut_kg" inputmode="decimal" autocomplete="off" autocorrect="off" spellcheck="false">
+                                <input name="brut_kg" inputmode="decimal" value="0" autocomplete="off" autocorrect="off" spellcheck="false">
                                 <button type="button" class="btn btn-ghost pf-kantar" hidden disabled title="Kantar entegrasyonu sonra bağlanacak">Kantardan al</button>
                             </span>
                         </label>

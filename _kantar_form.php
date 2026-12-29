@@ -134,7 +134,8 @@ if (!function_exists('kf_datalist')) {
     }
 }
 ?>
-<form method="post" action="<?= h($form_action) ?>" id="kantarForm" class="mk-form<?= $is_window ? ' mk-form-win' : '' ?>">
+<?php require __DIR__ . '/config/yuzen_pencere_css.php'; ?>
+<form method="post" action="<?= h($form_action) ?>" id="kantarForm" class="mk-form<?= $is_window ? ' mk-form-win' : ' pt pt-sayfa' ?>">
 <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
 <?php if ($is_edit): ?>
 <input type="hidden" name="id" value="<?= $fis_id ?>">
@@ -408,7 +409,7 @@ if (!function_exists('kf_datalist')) {
 
 <!-- ══════════════ PALET/KASA HESAPLAMA MODAL ══════════════ -->
 <div id="kantarModal" class="pm-overlay" style="display:none" role="dialog" aria-modal="true">
-  <div class="pm-dialog" style="max-width:680px">
+  <div class="pm-dialog pt" style="max-width:680px">
     <div class="pm-header">
       <h2 class="pm-title">Palet / Kasa Kilo Hesabı</h2>
       <button type="button" class="pm-close" id="kantarModalKapat" aria-label="Kapat">✕</button>

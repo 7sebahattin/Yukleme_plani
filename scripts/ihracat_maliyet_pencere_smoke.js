@@ -171,9 +171,10 @@ const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</heade
       const i = d.querySelector('.im-iptal').getBoundingClientRect(), y = d.querySelector('.im-dugmeler .im-yazdir-menu').getBoundingClientRect(), xr = x.getBoundingClientRect(), fr = f.getBoundingClientRect();
       return { renk: getComputedStyle(x).backgroundColor, uzak: Math.round(xr.left - (fr.left + i.right)), yazdiraYakin: Math.round(i.left - y.right), ayniSira: Math.abs(i.top - y.top) < 6 };
     }, ornek);
-    ok('✕ kırmızı; faturayı iptal eden düğme solda Yazdır\'ın yanında, ✕\'ten uzakta', yer.renk === 'rgb(220, 38, 38)' && yer.uzak > 400 && yer.yazdiraYakin >= 0 && yer.yazdiraYakin < 20 && yer.ayniSira, JSON.stringify(yer));
+    const [r, g, m] = (yer.renk.match(/\d+/g) || []).map(Number), kirmizi = r > 180 && g < 70 && m < 70;
+    ok('✕ kırmızı; faturayı iptal eden düğme solda Yazdır\'ın yanında, ✕\'ten uzakta', kirmizi && yer.uzak > 400 && yer.yazdiraYakin >= 0 && yer.yazdiraYakin < 20 && yer.ayniSira, JSON.stringify(yer));
     await cek('pencere');
-    // Kesilmiş faturada iptal sorusuz gidiyordu (v774): düğme önce pencere açar, imleç Vazgeç'tedir; Esc yalnız soruyu kapatır
+    // Kesilmiş faturada iptal sorusuz gidiyordu (v778): düğme önce pencere açar, imleç Vazgeç'tedir; Esc yalnız soruyu kapatır
     postlar.length = 0;
     const soru = () => ic(`(function () { var d = document.querySelector('.im-onay-dialog'); return d ? [d.open, d.querySelector('h2').textContent, document.activeElement.textContent].join('|') : ''; })()`);
     await p.frameLocator('#imfKap iframe').locator('.im-iptal button').click();

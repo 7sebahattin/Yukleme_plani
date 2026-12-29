@@ -661,7 +661,7 @@ function fal_pencere_html(string $detay, array $F): string
     $geri = fik('sayfa');
     $q = fatura_filtre_sorgu($F, ['s' => (int)($_GET['s'] ?? 1) > 1 ? (string)(int)$_GET['s'] : '']);
     if ($q) $geri .= '?' . http_build_query($q);
-    return '<div class="pm-overlay ft-al-ortu" id="ftAlPencere"' . ($detay === '' ? ' hidden' : '') . '><div class="pm-dialog ft-al-pencere" role="dialog" aria-modal="true" aria-labelledby="ftAlBaslik" tabindex="-1">'
+    return '<div class="pm-overlay ft-al-ortu" id="ftAlPencere"' . ($detay === '' ? ' hidden' : '') . '><div class="pm-dialog ft-al-pencere pt" role="dialog" aria-modal="true" aria-labelledby="ftAlBaslik" tabindex="-1">'
         . '<div class="pm-header"><h2 class="pm-title" id="ftAlBaslik">' . fik('tekil') . '</h2><div class="mk-win-ctrl"><button type="button" class="mk-win-btn" data-pencere="kucult" title="Küçült" aria-label="Küçült">&#8211;</button><button type="button" class="mk-win-btn" data-pencere="buyut" title="Tam ekran" aria-label="Tam ekran">&#9633;</button>'
         . '<a class="pm-close" href="' . h($geri) . '" data-al-kapat aria-label="Kapat">&#10005;</a></div></div>'
         . '<div class="pm-body" data-al-govde>' . $detay . '</div>' . implode('', array_map(static fn(string $y): string => '<div class="mk-win-rh" data-dir="' . $y . '" aria-hidden="true"></div>', ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'])) . '</div></div>'

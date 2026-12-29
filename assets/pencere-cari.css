@@ -1,0 +1,89 @@
+/* pencere-cari.css — Cari ekranlarının ortak pencere tasarımı (v772). Renkler assets/pencere-tasarim.css'ten (--pt-*).
+   Kullananlar: Cari Kartları, Cari Fişler, Cari Dekontlar (.cari.pt) ve bunların pencereleri (.cari-dialog.pt: hareket, kart, iptal).
+   Yalnız renk, çerçeve ve yazı: yerleşim ve kaydırma assets/cari.css'te kalır. Sarı "eksik" ve yeşil müstahsil işaretleri olduğu gibi durur. */
+
+/* ── Etiketler, düğmeler, seçim kutucukları ── */
+.pt.pt.pt :is(.pm-label > span:first-child, .cari-fieldset > legend) { color: var(--pt-text); font-size: 12px; font-weight: 700; }
+.pt.pt.pt .pm-label .cari-ipucu { font-weight: 400; }
+.pt.pt.pt .pm-label.cari-vurgu > span:first-child { color: var(--cari-vurgu-fg); }
+.pt.pt.pt .cari-cip { border-radius: 4px; background: var(--pt-dugme); border-color: var(--pt-dugme-cizgi); }
+.pt.pt.pt .cari-cip:hover { background: var(--pt-dugme-uzerinde); }
+.pt.pt.pt .cari-cip[aria-pressed="true"] { background: var(--pt-ana); border-color: var(--pt-ana); color: #fff; }
+.pt.pt.pt :is(.cari-segment, .cari-tur-sec span) { background: var(--pt-kutu); }
+.pt.pt.pt .cari-seg input:checked + span { background: var(--pt-ana); color: #fff; }
+.pt.pt.pt .cari-tur-sec input:checked + span { border-color: var(--pt-vurgu-cizgi); background: var(--pt-vurgu); color: var(--pt-text); box-shadow: inset 0 0 0 1px var(--pt-vurgu-cizgi); }
+.pt.pt.pt .cari-kopyala { border-color: var(--pt-dugme-cizgi); background: var(--pt-dugme); }
+
+/* ── Cari Kartları: sol liste ── */
+.pt.pt.pt .cari-ozet-kutu b { color: var(--pt-text); letter-spacing: 0; text-transform: none; font-size: 12px; }
+.pt.pt.pt .cari-kart:not(.cari-kart--hizli)[aria-current="true"] { border-color: var(--pt-cizgi); background: var(--pt-secili); box-shadow: inset 4px 0 0 var(--pt-baslik); }
+.pt.pt.pt .cari-kart:not(.cari-kart--hizli, [aria-current="true"]):hover { background: var(--pt-uzerinde); }
+
+/* ── Cari Kartları: açık kart ── */
+.pt.pt.pt .cari-baslik { border-color: var(--pt-baslik); background: var(--pt-baslik); color: var(--pt-baslik-yazi); }
+.pt.pt.pt .cari-unvan { color: inherit; }
+.pt.pt.pt :is(.cari-meta, .cari-meta a) { color: inherit; }
+.pt.pt.pt .cari-baslik .cari-rozet { border-color: rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .14); color: inherit; }
+.pt.pt.pt .cari-bk-kutu { padding: 0; overflow: hidden; border: 1px solid var(--pt-cizgi); background: var(--pt-kutu); text-align: right; }
+.pt.pt.pt .cari-bk-pb { padding: 4px 8px; background: var(--pt-cip); color: var(--pt-cip-yazi); font-size: 12px; letter-spacing: 0; text-align: center; text-transform: none; }
+.pt.pt.pt .cari-bk-tutar { padding: 6px 10px 0; }
+.pt.pt.pt .cari-bk-yontxt { padding: 0 10px 6px; }
+.pt.pt.pt .cari-altsekmeler { gap: 4px; border-bottom-color: var(--pt-cizgi); }
+.pt.pt.pt .cari-altsekme { border: 1px solid var(--pt-cizgi); border-radius: 4px 4px 0 0; background: var(--pt-panel); color: var(--pt-text); }
+.pt.pt.pt .cari-altsekme[aria-selected="true"] { border-color: var(--pt-baslik); background: var(--pt-baslik); color: var(--pt-baslik-yazi); }
+.pt.pt.pt .cari-bilgi { padding: 10px; border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-panel); }
+.pt.pt.pt .cari-bilgi dt { color: var(--pt-text); font-size: 12px; letter-spacing: 0; text-transform: none; }
+.pt.pt.pt .cari-bilgi dd { min-height: 32px; margin-top: 3px; padding: 6px 8px; border: 1px solid var(--pt-cizgi); border-radius: 2px; background: var(--pt-kutu); }
+.pt.pt.pt .cari-hks-kartlar span { color: var(--pt-text); font-size: 12px; letter-spacing: 0; text-transform: none; }
+.pt.pt.pt .cari-hks-bas { background: var(--pt-baslik); color: var(--pt-baslik-yazi); font-size: 12px; letter-spacing: 0; text-transform: none; }
+
+/* ── Ekstre ve liste tabloları ── */
+.pt.pt.pt .cari-tablo .cari-devir > td { background: var(--pt-toplam); color: var(--pt-soluk); }
+.pt.pt.pt .cari-tablo tbody .cari-iptal > td { color: var(--pt-soluk); }
+.pt.pt.pt .cari-tablo tfoot td { border-top-width: 2px; }
+.pt.pt.pt .cari-iptal-dugme { color: var(--pt-soluk); }
+.pt.pt.pt .cari-iptal-dugme:is(:hover, :focus-visible) { color: var(--cari-alacakli); }
+.pt.pt.pt :is(.cari-ekstre-satir, .cari-fis) { border-color: var(--pt-cizgi); border-radius: 6px; background: var(--pt-tablo); }
+.pt.pt.pt :is(.cari-ekstre-toplam, .cari-ekstre-satir--devir) { background: var(--pt-toplam); }
+
+/* ── Cari Fişler / Cari Dekontlar: süzgeç ve toplamlar ── */
+.pt.pt.pt .cari-filtre { border-color: var(--pt-cizgi); background: var(--pt-panel); box-shadow: none; }
+.pt.pt.pt .cari-ozet-pb { padding: 0 0 6px; overflow: hidden; border-color: var(--pt-cizgi); background: var(--pt-kutu); }
+.pt.pt.pt .cari-ozet-pb > b { padding: 4px 8px; background: var(--pt-cip); color: var(--pt-cip-yazi); font-size: 12px; letter-spacing: 0; text-align: center; text-transform: none; }
+.pt.pt.pt .cari-ozet-pb > div { padding: 2px 10px; }
+.pt.pt.pt .cari-ozet-pb div span { color: var(--pt-text); }
+
+/* ── Pencereler: Hareket, Kart, İptal ── */
+.pt.pt.pt.cari-dialog .pm-header { padding: 6px 8px 6px 14px; }
+.pt.pt.pt.cari-dialog .cari-tutamac { background: rgba(255, 255, 255, .5); }
+.pt.pt.pt.cari-dialog .pm-footer .btn { min-height: 38px; }
+.pt.pt.pt .cari-bolum { margin: 0 0 10px; padding: 10px; border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-panel); }
+.pt.pt.pt .cari-bolum > legend { float: left; margin: 0 0 8px; padding: 0; border: 0; color: var(--pt-text); font-size: 13.5px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.pt.pt.pt .cari-bolum > legend + * { clear: both; }
+.pt.pt.pt .cari-tur-ipucu { border: 1px solid var(--pt-tablo-cizgi); background: var(--pt-toplam); color: var(--pt-text); }
+.pt.pt.pt .cari-secili, .pt.pt.pt .cari-secici-liste { border-color: var(--pt-cizgi); background: var(--pt-kutu); }
+.pt.pt.pt .cari-secili-ad small { color: var(--pt-soluk); }
+.pt.pt.pt input.cari-tutar { border-color: var(--pt-vurgu-cizgi); background-color: var(--pt-vurgu); }
+.pt.pt.pt .cari-onizleme { border-color: var(--pt-cizgi); background: var(--pt-panel); }
+.pt.pt.pt .cari-iptal-ozet { border-color: var(--pt-cizgi); border-left-color: var(--pt-iptal); background: var(--pt-panel); }
+
+/* Arama kutusuyla yan yana duran düğmeler ona eşit kalsın */
+.pt.pt.pt .cari-arama-satir .btn { min-height: 40px; }
+
+@media (min-width: 1024px) {
+  .pt.pt.pt .cari-liste-kol, .pt.pt.pt .cari-detay-kart { border-color: var(--pt-cizgi); border-radius: 6px; box-shadow: none; }
+  .pt.pt.pt .cari-liste-ust { border-bottom-color: var(--pt-cizgi); background: var(--pt-panel); }
+  .pt.pt.pt .cari-liste-alt { border-top-color: var(--pt-cizgi); background: var(--pt-panel); color: var(--pt-text); }
+  .pt.pt.pt .cari-baslik { padding: 9px 16px; }
+  .pt.pt.pt .cari-unvan { font-size: 1.3rem; }
+  .pt.pt.pt .cari-altsekme { min-height: 34px; margin-bottom: -1px; }
+}
+@media (max-width: 767px) {
+  .pt.pt.pt :is(.pm-label > span:first-child, .cari-fieldset > legend, .cari-bilgi dt) { font-size: 13px; }
+  .pt.pt.pt.cari-dialog .pm-footer .btn { min-height: 46px; }
+  .pt.pt.pt .cari-arama-satir .btn { min-height: 48px; }
+  .pt.pt.pt .cari-kart, .pt.pt.pt .cari-ozet-kutu { border-color: var(--pt-cizgi); border-radius: 6px; }
+  .pt.pt.pt .cari-kart:not(.cari-kart--hizli):not([aria-current="true"]) { background: var(--pt-kutu); }
+  .pt.pt.pt .cari-kart--hizli:not([aria-current="true"]) { border-color: var(--cari-hizli-br); }
+  .pt.pt.pt .cari-islemler { border-color: var(--pt-cizgi); background: var(--pt-panel); }
+}

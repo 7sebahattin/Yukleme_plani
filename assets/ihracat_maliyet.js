@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  // form[data-onay]: göndermeden önce pencereyle sorar; imleç Vazgeç'tedir. Fatura ve taslak ekranının ikisinde de çalışır (v774).
+  // form[data-onay]: göndermeden önce pencereyle sorar; imleç Vazgeç'tedir. Fatura ve taslak ekranının ikisinde de çalışır (v778).
   // Sunucu sebo_iptal'i onay=1 gelmeden yapmaz: bu betik yüklenmezse fatura sorusuz iptal olmaz.
   function onaySor(form) {
     var d = document.createElement('dialog'), evet = form.getAttribute('data-onay-evet');

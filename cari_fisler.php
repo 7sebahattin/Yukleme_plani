@@ -21,6 +21,7 @@ cari_sayfa_kapisi($pdo);
 
 render_header('Cari Fişler');
 cari_assets();
+require __DIR__ . '/config/cari_pencere_css.php';
 render_flash();
 echo cari_hareket_sayfa_govde($pdo, 'fis');
 cari_scripts();

@@ -176,7 +176,7 @@ function muh_yevmiye_render(array $fisler, ?array $detayFis, array $hareketHesap
     $bit = (string)($filtre['bit'] ?? date('Y-m-d'));
     $secTur = (string)($filtre['tur'] ?? '');
 
-    $o = '<div class="muh-wrap">' . muh_ust_menu('muh_yevmiye');
+    $o = '<div class="muh-wrap pt">' . muh_ust_menu('muh_yevmiye');
 
     // Seçili fiş detay kartı
     if ($detayFis !== null) {
@@ -191,20 +191,20 @@ function muh_yevmiye_render(array $fisler, ?array $detayFis, array $hareketHesap
         if ((string)$detayFis['aciklama'] !== '') {
             $o .= '<p style="margin:0 0 12px;"><strong>Açıklama:</strong> ' . h((string)$detayFis['aciklama']) . '</p>';
         }
-        $o .= '<div class="muh-tablo-wrap"><table class="muh-tablo"><thead><tr>'
+        $o .= '<div class="muh-tablo-wrap table-wrap"><table class="muh-tablo tablo-kart"><thead><tr>'
             . '<th>#</th><th>Hesap Kodu</th><th>Hesap Adı</th><th>Belge No</th><th>Açıklama</th><th class="muh-num">Borç (TL)</th><th class="muh-num">Alacak (TL)</th></tr></thead><tbody>';
         foreach (($detayFis['satirlar'] ?? []) as $st) {
-            $o .= '<tr><td>' . (int)($st['sira_no'] ?? 0) . '</td>'
-                . '<td class="muh-kod">' . h((string)$st['hesap_kod']) . '</td>'
-                . '<td>' . h((string)$st['hesap_ad']) . '</td>'
-                . '<td>' . h((string)$st['belge_no']) . '</td>'
-                . '<td>' . h((string)$st['aciklama']) . '</td>'
-                . '<td class="muh-num">' . h(muh_tutar_fmt((float)$st['borc'])) . '</td>'
-                . '<td class="muh-num">' . h(muh_tutar_fmt((float)$st['alacak'])) . '</td></tr>';
+            $o .= '<tr><td data-label="#">' . (int)($st['sira_no'] ?? 0) . '</td>'
+                . '<td class="muh-kod" data-label="Hesap Kodu">' . h((string)$st['hesap_kod']) . '</td>'
+                . '<td data-label="Hesap Adı">' . h((string)$st['hesap_ad']) . '</td>'
+                . '<td data-label="Belge No">' . h((string)$st['belge_no']) . '</td>'
+                . '<td data-label="Açıklama">' . h((string)$st['aciklama']) . '</td>'
+                . '<td class="muh-num" data-label="Borç (TL)">' . h(muh_tutar_fmt((float)$st['borc'])) . '</td>'
+                . '<td class="muh-num" data-label="Alacak (TL)">' . h(muh_tutar_fmt((float)$st['alacak'])) . '</td></tr>';
         }
         $o .= '</tbody><tfoot><tr><th colspan="5" class="muh-num">TOPLAM</th>'
-            . '<th class="muh-num">' . h(muh_tutar_fmt((float)$detayFis['toplam_borc'])) . '</th>'
-            . '<th class="muh-num">' . h(muh_tutar_fmt((float)$detayFis['toplam_alacak'])) . '</th></tr></tfoot></table></div>';
+            . '<th class="muh-num" data-label="Borç (TL)">' . h(muh_tutar_fmt((float)$detayFis['toplam_borc'])) . '</th>'
+            . '<th class="muh-num" data-label="Alacak (TL)">' . h(muh_tutar_fmt((float)$detayFis['toplam_alacak'])) . '</th></tr></tfoot></table></div>';
 
         if (!$iptal && $silebilir && empty($detayFis['iptal_fis_id'])) {
             $o .= '<form method="post" action="muh_kaydet.php" class="muh-filtre" style="margin-top:14px;" onsubmit="return confirm(\'Bu fiş için ters kayıt (storno) oluşturularak iptal edilecek. Devam edilsin mi?\');">';
@@ -241,16 +241,16 @@ function muh_yevmiye_render(array $fisler, ?array $detayFis, array $hareketHesap
         $o .= '<div class="muh-alan" style="flex:1;min-width:240px;"><label for="mfAck">Fiş Açıklaması</label><input id="mfAck" name="aciklama" required placeholder="Fiş özeti..." maxlength="500"></div>';
         $o .= '</div>';
 
-        $o .= '<div class="muh-tablo-wrap"><table class="muh-tablo"><thead><tr>'
+        $o .= '<div class="muh-tablo-wrap table-wrap"><table class="muh-tablo tablo-kart"><thead><tr>'
             . '<th style="min-width:240px;">TDHP Hesap</th><th>Belge No</th><th>Satır Açıklaması</th><th class="muh-num" style="width:140px;">Borç (TL)</th><th class="muh-num" style="width:140px;">Alacak (TL)</th><th style="width:52px;"></th>'
             . '</tr></thead><tbody id="muhSatirlarBody"></tbody></table></div>';
 
         $o .= '<template id="muhSatirTpl"><tr class="muh-fis-satir">'
-            . '<td><select name="satir_hesap[]" data-alan="hesap" required style="width:100%;padding:7px;border:1px solid var(--muh-border);border-radius:6px;background:var(--muh-bg);color:var(--muh-text);">' . $secenekler . '</select></td>'
-            . '<td><input type="text" name="satir_belge[]" placeholder="Belge no" maxlength="60" style="width:100%;padding:7px;border:1px solid var(--muh-border);border-radius:6px;background:var(--muh-bg);color:var(--muh-text);"></td>'
-            . '<td><input type="text" name="satir_aciklama[]" placeholder="Açıklama" maxlength="250" style="width:100%;padding:7px;border:1px solid var(--muh-border);border-radius:6px;background:var(--muh-bg);color:var(--muh-text);"></td>'
-            . '<td><input type="text" inputmode="decimal" name="satir_borc[]" data-alan="borc" placeholder="0,00" style="width:100%;text-align:right;padding:7px;border:1px solid var(--muh-border);border-radius:6px;background:var(--muh-bg);color:var(--muh-text);"></td>'
-            . '<td><input type="text" inputmode="decimal" name="satir_alacak[]" data-alan="alacak" placeholder="0,00" style="width:100%;text-align:right;padding:7px;border:1px solid var(--muh-border);border-radius:6px;background:var(--muh-bg);color:var(--muh-text);"></td>'
+            . '<td class="tk-dikey" data-label="TDHP Hesap"><select name="satir_hesap[]" data-alan="hesap" required style="width:100%;padding:7px;border:1px solid var(--muh-border);border-radius:6px;background:var(--muh-bg);color:var(--muh-text);">' . $secenekler . '</select></td>'
+            . '<td data-label="Belge No"><input type="text" name="satir_belge[]" placeholder="Belge no" maxlength="60" style="width:100%;padding:7px;border:1px solid var(--muh-border);border-radius:6px;background:var(--muh-bg);color:var(--muh-text);"></td>'
+            . '<td class="tk-dikey" data-label="Satır Açıklaması"><input type="text" name="satir_aciklama[]" placeholder="Açıklama" maxlength="250" style="width:100%;padding:7px;border:1px solid var(--muh-border);border-radius:6px;background:var(--muh-bg);color:var(--muh-text);"></td>'
+            . '<td data-label="Borç (TL)"><input type="text" inputmode="decimal" name="satir_borc[]" data-alan="borc" placeholder="0,00" style="width:100%;text-align:right;padding:7px;border:1px solid var(--muh-border);border-radius:6px;background:var(--muh-bg);color:var(--muh-text);"></td>'
+            . '<td data-label="Alacak (TL)"><input type="text" inputmode="decimal" name="satir_alacak[]" data-alan="alacak" placeholder="0,00" style="width:100%;text-align:right;padding:7px;border:1px solid var(--muh-border);border-radius:6px;background:var(--muh-bg);color:var(--muh-text);"></td>'
             . '<td><button type="button" class="btn btn-ghost" data-satir-sil="1" aria-label="Satırı kaldır" style="padding:4px 8px;">&times;</button></td>'
             . '</tr></template>';
 
@@ -278,11 +278,11 @@ function muh_yevmiye_render(array $fisler, ?array $detayFis, array $hareketHesap
             . '</form></div>';
 
         $o .= '<div class="muh-kart"><h3>Mali Yıl Dönemleri (Açma / Kapanış)</h3>'
-            . '<div class="muh-tablo-wrap"><table class="muh-tablo"><thead><tr><th>Yıl</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>';
+            . '<div class="muh-tablo-wrap table-wrap"><table class="muh-tablo tablo-kart"><thead><tr><th>Yıl</th><th>Durum</th><th>İşlem</th></tr></thead><tbody>';
         foreach ($donemler as $dn) {
             $kapali = (string)$dn['durum'] === 'kapali';
             $o .= '<tr><td class="muh-kod">' . (int)$dn['yil'] . '</td>'
-                . '<td>' . ($kapali ? '<span class="muh-rozet muh-rozet--err">Kapalı</span>' : '<span class="muh-rozet muh-rozet--ok">Açık</span>') . '</td><td>';
+                . '<td data-label="Durum">' . ($kapali ? '<span class="muh-rozet muh-rozet--err">Kapalı</span>' : '<span class="muh-rozet muh-rozet--ok">Açık</span>') . '</td><td data-label="İşlem">';
             if (!$kapali) {
                 $o .= '<form method="post" action="muh_kaydet.php" class="muh-inline-form" onsubmit="return confirm(\'' . (int)$dn['yil'] . ' mali yılı kapatılıp 6xx hesapları 590/591 hesabına devredilecek ve dönem kilitlenecek. Onaylıyor musunuz?\');">'
                     . '<input type="hidden" name="csrf" value="' . h($csrf) . '">'
@@ -316,19 +316,19 @@ function muh_yevmiye_render(array $fisler, ?array $detayFis, array $hareketHesap
     }
     $o .= '</select></div><button type="submit" class="btn btn-ghost">Listele</button></form></div>';
 
-    $o .= '<div class="muh-tablo-wrap"><table class="muh-tablo"><thead><tr>'
+    $o .= '<div class="muh-tablo-wrap table-wrap"><table class="muh-tablo tablo-kart"><thead><tr>'
         . '<th>Fiş No</th><th>Tarih</th><th>Tür</th><th>Açıklama</th><th>Kaynak</th><th class="muh-num">Borç (TL)</th><th class="muh-num">Alacak (TL)</th><th>Durum</th></tr></thead><tbody>';
     foreach ($fisler as $f) {
         $iptal = (string)$f['durum'] === 'iptal';
         $o .= '<tr class="' . ($iptal ? 'muh-satir-iptal' : '') . '">';
         $o .= '<td class="muh-kod"><a href="muh_yevmiye.php?fis_id=' . (int)$f['id'] . '">' . h((string)$f['fis_no']) . '</a></td>';
-        $o .= '<td>' . h(muh_tarih_fmt((string)$f['tarih'])) . '</td>';
-        $o .= '<td>' . h($turler[(string)$f['tur']] ?? (string)$f['tur']) . '</td>';
-        $o .= '<td>' . h((string)$f['aciklama']) . '</td>';
-        $o .= '<td>' . ($f['kaynak_modul'] ? '<span class="muh-rozet muh-rozet--bilgi">' . h((string)$f['kaynak_modul']) . ' #' . (int)$f['kaynak_id'] . '</span>' : '—') . '</td>';
-        $o .= '<td class="muh-num">' . h(muh_tutar_fmt((float)$f['toplam_borc'])) . '</td>';
-        $o .= '<td class="muh-num">' . h(muh_tutar_fmt((float)$f['toplam_alacak'])) . '</td>';
-        $o .= '<td>' . ($iptal ? '<span class="muh-rozet muh-rozet--err">İptal</span>' : '<span class="muh-rozet muh-rozet--ok">Kesin</span>') . '</td>';
+        $o .= '<td data-label="Tarih">' . h(muh_tarih_fmt((string)$f['tarih'])) . '</td>';
+        $o .= '<td data-label="Tür">' . h($turler[(string)$f['tur']] ?? (string)$f['tur']) . '</td>';
+        $o .= '<td data-label="Açıklama">' . h((string)$f['aciklama']) . '</td>';
+        $o .= '<td data-label="Kaynak">' . ($f['kaynak_modul'] ? '<span class="muh-rozet muh-rozet--bilgi">' . h((string)$f['kaynak_modul']) . ' #' . (int)$f['kaynak_id'] . '</span>' : '—') . '</td>';
+        $o .= '<td class="muh-num" data-label="Borç (TL)">' . h(muh_tutar_fmt((float)$f['toplam_borc'])) . '</td>';
+        $o .= '<td class="muh-num" data-label="Alacak (TL)">' . h(muh_tutar_fmt((float)$f['toplam_alacak'])) . '</td>';
+        $o .= '<td data-label="Durum">' . ($iptal ? '<span class="muh-rozet muh-rozet--err">İptal</span>' : '<span class="muh-rozet muh-rozet--ok">Kesin</span>') . '</td>';
         $o .= '</tr>';
     }
     if ($fisler === []) {

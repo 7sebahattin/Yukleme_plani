@@ -183,7 +183,7 @@ if ($ref > 0) {
     $dugmeler .= im_ekran_not_dugmesi(trim((string)($b['notlar'] ?? '')) !== '');
     $dugmeler .= $yazdirMenu('ihracat_maliyet_yazdir.php?ref=' . $ref, $maliyetCan, false);
     $sdurum = $taslakCan ? sfy_durumu($pdo, $ref) : null;
-    // İptal (faturanın kendisi) pencerenin ✕ düğmesinden uzakta, solda durur: yanlışlıkla basılmasın (v774)
+    // İptal (faturanın kendisi) pencerenin ✕ düğmesinden uzakta, solda durur: yanlışlıkla basılmasın (v778)
     if ($seboYazCan && $etkin && sfh_islem_can('delete') && !($sdurum['bekliyor'] ?? false)) {
         $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-iptal" data-onay-baslik="' . h('Fatura ' . (trim((string)($b['belge_no'] ?? '')) ?: '#' . $ref) . ' iptal edilsin mi?') . '" data-onay="Satırları ve maliyet dökümü silinir. Bu işlem geri alınamaz." data-onay-evet="Evet, iptal et">' . $csrf
             . '<input type="hidden" name="islem" value="sebo_iptal"><input type="hidden" name="fatura_ref" value="' . $ref . '">'

@@ -8545,19 +8545,9 @@ html[data-theme="dark"] .mk-win-bar {
     background: rgba(255, 255, 255, .16);
     color: #fff;
 }
-/* ✕ her zaman kırmızı: pencereyi kapatan düğme bir bakışta ayrılsın (v774) */
-.mk-win .mk-win-btn--close,
-.mk-win.pt.pt.pt .mk-win-btn--close {
+.mk-win-btn--close:hover {
     background: #dc2626;
     color: #fff;
-}
-.mk-win .mk-win-btn--close:hover,
-.mk-win.pt.pt.pt .mk-win-btn--close:hover {
-    background: #b51d1d;
-}
-.mk-win-btn--close:focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: -3px;
 }
 
 .mk-win-body {
