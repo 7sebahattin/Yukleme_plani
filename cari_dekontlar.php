@@ -21,6 +21,7 @@ cari_sayfa_kapisi($pdo);
 
 render_header('Cari Dekontlar');
 cari_assets();
+require __DIR__ . '/config/cari_pencere_css.php';
 render_flash();
 echo cari_hareket_sayfa_govde($pdo, 'dekont');
 cari_scripts();
