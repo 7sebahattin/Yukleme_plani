@@ -22,6 +22,7 @@ if (ceksenet_parca($pdo, 'cek')) exit;   // kısmi yanıt
 
 render_header('Çek Dekontu');
 ceksenet_assets();
+require __DIR__ . '/config/ceksenet_pencere_css.php';
 render_flash();
 echo ceksenet_sayfa_govde($pdo, 'cek');
 ceksenet_scripts();
