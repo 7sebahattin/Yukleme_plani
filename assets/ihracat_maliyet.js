@@ -17,14 +17,17 @@
     d.querySelector('#imOnayBaslik').textContent = form.getAttribute('data-onay-baslik') || 'Emin misiniz?';
     d.querySelector('#imOnayMetin').textContent = form.getAttribute('data-onay');
     d.querySelector('[data-onay-tamam]').textContent = evet;
-    d.querySelector('[data-onay-hayir]').addEventListener('click', function () { d.close(); });
+    function kapat() { if (d.open) d.close(); d.remove(); }
+    d.querySelector('[data-onay-hayir]').addEventListener('click', kapat);
+    // Esc yalnız soruyu, hemen kapatır; tarayıcının kendi kapatmasına bırakılmaz ki aynı Esc fatura penceresine de geçmesin
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); kapat(); } });
     d.querySelector('[data-onay-tamam]').addEventListener('click', function () {
       var alan = form.querySelector('input[name="onay"]') || form.appendChild(document.createElement('input'));
       alan.type = 'hidden'; alan.name = 'onay'; alan.value = '1';
-      d.close();
+      kapat();
       form.submit();   // submit olayı yeniden doğmaz, ikinci kez sorulmaz
     });
-    d.addEventListener('close', function () { d.remove(); });
+    d.addEventListener('close', kapat);
     document.body.appendChild(d);
     d.showModal();
     d.querySelector('[data-onay-hayir]').focus();

@@ -183,7 +183,8 @@ const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</heade
     ok('Faturayı iptal et önce sorar; Enter Vazgeç\'e basar, bir şey gitmez', /^true\|Fatura .+ iptal edilsin mi\?\|Vazgeç$/.test(s1) && await soru() === '' && postlar.length === 0 && await acik(), s1 + ' / ' + await soru() + ' / ' + postlar.length);
     await p.frameLocator('#imfKap iframe').locator('.im-iptal button').click();
     await p.keyboard.press('Escape');
-    ok('soru açıkken Esc yalnız soruyu kapatır, fatura penceresi açık kalır', await soru() === '' && await acik() && postlar.length === 0);
+    const esc = { soru: await soru(), acik: await acik(), post: postlar.length };
+    ok('soru açıkken Esc yalnız soruyu kapatır, fatura penceresi açık kalır', esc.soru === '' && esc.acik && esc.post === 0, JSON.stringify(esc));
     await p.evaluate(() => window.imFaturaPencere.ac('ihracat_maliyet.php?taslak=3'));
     await p.waitForFunction(() => { const f = document.querySelector('#imfKap iframe.imf-hazir'); return f && f.contentWindow.location.search === '?taslak=3'; });
     ok('taslakta "SEBO\'ya gönder" düğmesi yok, Kaydet var; yana taşmaz', await ic(`!document.querySelector('[value="sebo_gonder"]') && Boolean(document.querySelector('[value="kaydet"]')) && document.documentElement.scrollWidth <= document.documentElement.clientWidth`));
