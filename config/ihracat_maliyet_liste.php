@@ -1002,6 +1002,7 @@ function im_liste_calistir(PDO $pdo, array $ctx): never
     render_header('İhracat ve Maliyet');
     echo '<link rel="stylesheet" href="assets/palet-fisleri.css?v=' . (int)@filemtime(__DIR__ . '/../assets/palet-fisleri.css') . '">';
     echo '<link rel="stylesheet" href="assets/sebo_esleme.css?v=' . h(APP_SURUM) . '">';
+    echo '<link rel="stylesheet" href="assets/pencere-tasarim.css?v=' . (int)@filemtime(__DIR__ . '/../assets/pencere-tasarim.css') . '">';
     echo '<link rel="stylesheet" href="assets/ihracat_maliyet.css?v=' . (int)@filemtime(__DIR__ . '/../assets/ihracat_maliyet.css') . '">';
     echo $gizliCss;
     render_flash();

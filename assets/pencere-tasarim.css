@@ -1,0 +1,110 @@
+/* pencere-tasarim.css — ORTAK PENCERE TASARIMI (v768): gri panel, beyaz kutu, belirgin çerçeve, lacivert başlık.
+   Kullanım: pencerenin ya da sayfanın kökü .pt sınıfını alır; sınıfı almayan hiçbir ekran değişmez.
+     .pt        renkler + kutular, düğmeler, tablolar, içteki <dialog>'lar
+     .pt-sayfa  kendi sayfasında açılan pencere (zemin + kenar)
+     .pt-dip    alttaki bilgi şeridi (<ul><li><span>etiket</span> <b>değer</b></li></ul>)
+     .pt-diger  telefonda seyrek alanları açan düğme
+   Yalnız görünüm: yerleşim her ekranın kendi CSS'inde kalır, renkler buradan (--pt-*) gelir. Her açık rengin koyu karşılığı aşağıdadır.
+   Seçiciler .pt.pt.pt diye katlanır: style.css'in html[data-theme="dark"] kurallarını !important'sız geçmek için. */
+.pt {
+  --pt-win: #ffffff; --pt-text: #16283b; --pt-soluk: #4a5d70;
+  --pt-baslik: #0e477c; --pt-baslik-yazi: #ffffff;
+  --pt-panel: #dde2ea; --pt-cizgi: #8a9bb0;
+  --pt-kutu: #ffffff; --pt-kutu-kapali: #f1f4f8;
+  --pt-cip: #b7c1cd; --pt-cip-yazi: #16283b;
+  --pt-tablo: #ffffff; --pt-tablo-cizgi: #a9b6c4; --pt-secili: #d5ebe6; --pt-uzerinde: #eef3f8; --pt-toplam: #e9edf2;
+  --pt-vurgu: #eaf3ff; --pt-vurgu-cizgi: #1a6ef0;
+  --pt-dugme: #ffffff; --pt-dugme-cizgi: #b9c5d2; --pt-dugme-uzerinde: #edf2f8; --pt-cubuk-cizgi: #d5dce4;
+  --pt-ana: #1a6ef0; --pt-ana-uzerinde: #1259c9; --pt-iptal: #d92626; --pt-iptal-uzerinde: #b51d1d;
+  --pt-sonuc: #10231b; --pt-sonuc-arti: #4ade80; --pt-sonuc-eksi: #ff7b72;
+  --pt-arti: #157a40; --pt-eksi: #c01818; --pt-odak: #1a6ef0;
+  /* Ekranın kendi kuralları bu ortak değişkenleri kullanır */
+  --card: var(--pt-win); --text: var(--pt-text); --muted: var(--pt-soluk); --border: var(--pt-tablo-cizgi); --border-strong: var(--pt-cizgi);
+  --surface: var(--pt-win); --surface-2: var(--pt-toplam); --primary-soft: var(--pt-vurgu); --radius: 3px; --radius-sm: 2px;
+  color: var(--pt-text);
+}
+html[data-theme="dark"] .pt {
+  --pt-win: #111922; --pt-text: #e6edf5; --pt-soluk: #a9b8c8;
+  --pt-baslik: #0c3a66; --pt-baslik-yazi: #ffffff;
+  --pt-panel: #1a2532; --pt-cizgi: #5a718a;
+  --pt-kutu: #2a3a4c; --pt-kutu-kapali: #223040;
+  --pt-cip: #34475b; --pt-cip-yazi: #dfe8f1;
+  --pt-tablo: #1a2532; --pt-tablo-cizgi: #34465a; --pt-secili: #1d4640; --pt-uzerinde: #223040; --pt-toplam: #223040;
+  --pt-vurgu: #173a63; --pt-vurgu-cizgi: #4a94f5;
+  --pt-dugme: #1d2a38; --pt-dugme-cizgi: #40546a; --pt-dugme-uzerinde: #27384a; --pt-cubuk-cizgi: #2a3947;
+  --pt-ana: #1a6ef0; --pt-ana-uzerinde: #3b84f3; --pt-iptal: #c92a2a; --pt-iptal-uzerinde: #dc3f3f;
+  --pt-sonuc: #070d0a; --pt-sonuc-arti: #4ade80; --pt-sonuc-eksi: #ff8f87;
+  --pt-arti: #4fd68a; --pt-eksi: #ff8a82; --pt-odak: #4a94f5;
+}
+
+/* Kendi sayfasında açılan pencere */
+.pt-sayfa { background: var(--pt-win); border: 1px solid var(--pt-cizgi); border-radius: 8px; padding: 0 12px 12px; }
+
+/* Panel */
+.pt.pt.pt .card { margin: 0 0 10px; padding: 10px; border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-panel); box-shadow: none; }
+
+/* Kutular: çerçevesi belli, içi beyaz */
+.pt.pt.pt :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"]), select, textarea) {
+  border: 1px solid var(--pt-cizgi); border-radius: 2px; background-color: var(--pt-kutu); color: var(--pt-text); box-shadow: none;
+}
+.pt.pt.pt :is(input, select, textarea):disabled { background-color: var(--pt-kutu-kapali); color: var(--pt-soluk); opacity: 1; -webkit-text-fill-color: currentColor; }
+.pt.pt.pt :is(input, select, textarea):focus-visible { outline: 2px solid var(--pt-odak); outline-offset: 0; border-color: var(--pt-odak); }
+html[data-theme="dark"] .pt :is(input, select, textarea) { color-scheme: dark; }
+
+/* Düğmeler */
+.pt.pt.pt .btn { min-height: 32px; padding: 6px 12px; border: 1px solid var(--pt-dugme-cizgi); border-radius: 6px; font-size: 12.5px; font-weight: 600; box-shadow: none; }
+.pt .btn:not(.btn-primary, .btn-danger) { background: var(--pt-dugme) !important; border-color: var(--pt-dugme-cizgi) !important; color: var(--pt-text) !important; }
+.pt .btn:not(.btn-primary, .btn-danger):hover { background: var(--pt-dugme-uzerinde) !important; }
+.pt.pt.pt .btn-primary { background: var(--pt-ana); border-color: var(--pt-ana); color: #fff; }
+.pt.pt.pt .btn-primary:hover { background: var(--pt-ana-uzerinde); }
+.pt.pt.pt .btn-danger { background: var(--pt-iptal); border-color: var(--pt-iptal); color: #fff; }
+.pt.pt.pt .btn-danger:hover { background: var(--pt-iptal-uzerinde); }
+.pt.pt.pt .btn:disabled { opacity: .55; }
+.pt.pt.pt .btn:focus-visible { outline: 2px solid var(--pt-odak); outline-offset: 2px; }
+
+/* Tablolar */
+.pt.pt.pt .table-wrap { border: 1px solid var(--pt-cizgi); border-radius: 0; background: var(--pt-tablo); box-shadow: none; }
+.pt.pt.pt .data-table { border-collapse: collapse; background: var(--pt-tablo); }
+.pt.pt.pt .data-table thead th { padding: 7px 9px; border: 0; border-right: 1px solid rgba(255, 255, 255, .25); border-radius: 0; background: var(--pt-baslik); color: var(--pt-baslik-yazi); font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.pt.pt.pt .data-table thead th:last-child { border-right: 0; }
+.pt.pt.pt .data-table tbody :is(td, th) { padding: 7px 9px; border: 1px solid var(--pt-tablo-cizgi); background: var(--pt-tablo); color: var(--pt-text); font-size: 12.5px; }
+.pt.pt.pt .data-table tbody tr:hover > td { background: var(--pt-uzerinde); }
+.pt.pt.pt .data-table tfoot :is(td, th) { padding: 7px 9px; border: 1px solid var(--pt-tablo-cizgi); background: var(--pt-toplam); color: var(--pt-text); font-size: 12.5px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+
+/* Alttaki bilgi şeridi */
+.pt-dip { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.pt-dip li { padding: 4px 9px; border: 1px solid var(--pt-cizgi); border-radius: 2px; background: var(--pt-panel); }
+.pt-dip span::after { content: ':'; }
+.pt-dip b { font-weight: 500; }
+.pt-diger { display: none; }
+
+/* İçteki pencereler: lacivert başlık çubuğu */
+dialog.pt.pt.pt, .pt.pt.pt dialog { border: 1px solid var(--pt-cizgi); border-radius: 8px; background: var(--pt-win); color: var(--pt-text); }
+
+@media (max-width: 767px) {
+  .pt { --pt-win: #eef2f6; --pt-uzerinde: transparent; }
+  html[data-theme="dark"] .pt { --pt-win: #111922; --pt-cizgi: #4a6079; --pt-uzerinde: transparent; }
+  .pt-sayfa { border-radius: 8px; padding: 0 10px 10px; }
+  .pt.pt.pt .card { border-radius: 6px; }
+  .pt.pt.pt :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"]), select, textarea) { border-radius: 4px; font-size: 16px; }
+  .pt.pt.pt .btn { min-height: 44px; border-radius: 8px; font-size: 14px; }
+  .pt.pt.pt .btn-sm { min-height: 40px; }
+  .pt.pt.pt .table-wrap:has(> table.tablo-kart) { border: 0; background: transparent; }
+  .pt.pt.pt table.tablo-kart { background: transparent; }
+  .pt.pt.pt table.tablo-kart tr { border: 1px solid var(--pt-cizgi); border-radius: 6px; background: var(--pt-tablo); }
+  .pt.pt.pt table.tablo-kart :is(tbody, tfoot) :is(td, th) { border-width: 0 0 1px; border-style: dashed; background: transparent; font-size: 14px; padding: 5px 0; }
+  .pt.pt.pt table.tablo-kart tr > :last-child { border-bottom: 0; }
+  .pt.pt.pt table.tablo-kart tr > :is(:not([data-label]), [data-label=""])::before { content: none; }
+  .pt.pt.pt table.tablo-kart tfoot tr { background: var(--pt-toplam); }
+  .pt-diger { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; margin: 10px 0 0; border: 1px dashed var(--pt-cizgi); border-radius: 6px; background: transparent; color: var(--pt-text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .pt-diger::after { content: '▴'; }
+  .pt-diger[aria-expanded="false"]::after { content: '▾'; }
+  .pt-diger:focus-visible { outline: 2px solid var(--pt-odak); outline-offset: 2px; }
+  .pt-dip { justify-content: center; gap: 2px 6px; color: var(--pt-soluk); }
+  .pt-dip li { padding: 0; border: 0; background: none; }
+  .pt-dip li + li::before { content: '·'; margin-right: 6px; }
+}
+@media print {
+  .pt-sayfa { border: 0; padding: 0; }
+  .pt.pt.pt .data-table thead th { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
