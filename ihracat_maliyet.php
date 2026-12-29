@@ -199,7 +199,7 @@ if ($ref > 0) {
     $yukMetin = implode(' · ', array_map(static fn(int $r): string => $ykBagla($r, $ykEtiketler[$r] ?? ('Araç yüklemesi #' . $r)), $yuk));
     echo im_ekran_ust('Fatura ' . h($belgeNo !== '' ? $belgeNo : '#' . (int)$b['sebo_ref'])
             . ((int)$b['iptal'] === 1 ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . ((int)$b['silindi'] === 1 ? ' <span class="sebo-rozet sebo-gecikmeli">Silindi</span>' : ''),
-        $yukMetin, $dugmeler . '<button type="button" class="btn btn-sm im-uc-nokta" data-im-uc-nokta aria-expanded="false" aria-label="Diğer işlemler">⋯</button>' . $donBtn, true);
+        $yukMetin, $dugmeler . '<button type="button" class="btn btn-sm im-uc-nokta" data-im-uc-nokta aria-expanded="false" aria-label="Diğer işlemler">⋯</button>', $donBtn, true);
     if ($sdurum !== null) echo '<div class="card sebo-uyari" role="status">' . h($sdurum['metin']) . '</div>';
     if ($duzId !== null) echo '<div class="card sebo-uyari">Bu faturanın kaydedilmeyi bekleyen bir düzeltmesi var; o tamamlanana dek fatura aşağıdaki gibidir.</div>';
 
@@ -376,7 +376,7 @@ if ($taslakId > 0) {
     echo im_ekran_ust(($faturaBelge !== '' ? 'Fatura ' . h($faturaBelge) : 'Fatura') . ' <span class="sebo-rozet sfh-elle">' . ($duzeltme ? 'Düzeltme taslağı' : 'Taslak') . '</span>',
         ($ykCok ? count($ykRefler) . ' araç yüklemesi' : 'Araç yüklemesi ' . $ykBagla((int)$b['yukleme_ref'], $ykBaslik))
         . ($b['durum'] === 'gonderildi' ? ' · Bu taslaktan fatura açıldı.' : $yazNot),
-        $dugmeler . $donBtn);
+        $dugmeler, $donBtn);
 
     if ($geriDegisti) {
         echo '<div class="card sebo-uyari im-cakisma-uyari" role="alert"><b>Taslak başka biri tarafından değiştirildi.</b> '
