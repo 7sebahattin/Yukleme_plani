@@ -99,12 +99,13 @@ if ($ref > 0) {
 render_header('Palet Düzenle', true);
 // Pencere sitenin temasında çizilir (print-mode her temada açık kalır); arka plan saydamdır, altta liste görünür.
 echo '<script>document.documentElement.classList.add("rec-cercevede");document.body.className="";</script>';
+require __DIR__ . '/config/yukleme_pencere_css.php';
 if ($palet > 0) {
     ypsf_pencere_formu(db(), $id, $ref > 0 ? 'baslik' : 'yerel', $palet);
     echo '<script src="' . base_url() . 'assets/app.js?v=' . filemtime(__DIR__ . '/assets/app.js') . '"></script>';
 } else { ?>
 <div id="pmOverlay" class="pm-overlay" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
-  <div class="pm-dialog pm-palet" data-palet-neden>
+  <div class="pm-dialog pm-palet pt" data-palet-neden>
     <div class="pm-header">
       <h2 class="pm-title" id="pmTitle"><?= h($baslik) ?></h2>
       <button type="button" class="pm-close" data-kapat aria-label="Kapat">✕</button>

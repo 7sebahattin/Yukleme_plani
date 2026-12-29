@@ -687,7 +687,7 @@ function doviz_tanimlar_sayfa_render(array $ctx): string
         'katalog' => $jsKatalog,
     ];
 
-    $h = '<div class="doviz dv-tanimlar" id="doviz" data-sayfa="tanimlar">';
+    $h = '<div class="doviz dv-tanimlar pt" id="doviz" data-sayfa="tanimlar">';
 
     // Üst şerit
     $h .= '<header class="dv-ust">';
@@ -850,7 +850,7 @@ function doviz_ui_modal_tanim(array $kurTipleri, string $csrf): string
     }
 
     return '<div class="pm-overlay" id="dvModalTanim" hidden>'
-        . '<div class="pm-dialog dv-dialog" role="dialog" aria-modal="true" aria-labelledby="dvModalTanimBaslik">'
+        . '<div class="pm-dialog pt dv-dialog" role="dialog" aria-modal="true" aria-labelledby="dvModalTanimBaslik">'
         . '<div class="pm-header">'
         . '<h2 class="pm-title" id="dvModalTanimBaslik">Yeni Döviz Ekle</h2>'
         . '<button type="button" class="pm-close" data-dv-kapat aria-label="Kapat">&#10005;</button>'

@@ -1,0 +1,124 @@
+/* pencere-fatura.css — Fatura pencerelerinin ortak tasarımı (v771): Alış, Satış, Sevk İrsaliyeleri ve Invoice Hazırla'nın araç bölümü.
+   Renkler assets/pencere-tasarim.css'ten (--pt-*). Kullanım: pencere .pt sınıfını alır; sınıfı almayanlar (sipariş, tanımlar, listeler) değişmez.
+   Yerleşim, boyut ve klavye fatura-alis.css / fatura.css / invoice.css'te kalır; burada yalnız renk, çerçeve ve okunurluk vardır. */
+
+/* ── Fatura / irsaliye penceresi (#ftAlPencere .ft-al-pencere) ── */
+.ft-al-pencere.pt, html[data-theme="dark"] .ft-al-pencere.pt {
+  --ft-al-bas: var(--pt-baslik); --ft-al-bas-yazi: var(--pt-baslik-yazi); --ft-al-bas-cizgi: rgba(255, 255, 255, .25);
+  --ft-al-kutu: var(--pt-kutu); --ft-al-kutu-yazi: var(--pt-text); --ft-al-kutu-cizgi: var(--pt-cizgi);
+  --ft-al-panel: var(--pt-panel); --ft-al-panel-yazi: var(--pt-text); --ft-al-k-cizgi: var(--pt-cizgi); --ft-al-k-kapali: var(--pt-kutu-kapali);
+  --ft-al-serit: var(--pt-cip); --ft-al-izgara: var(--pt-tablo-cizgi); --ft-al-brut: var(--pt-toplam);
+  --ft-al-kalem: var(--pt-secili); --ft-al-kalem-yazi: var(--pt-text); --ft-al-hucre: var(--pt-ana); --ft-al-hucre-cizgi: var(--pt-odak);
+  --ft-al-ode-zemin: var(--pt-sonuc); --ft-al-ode-parlak: var(--pt-sonuc-arti);
+}
+.pt.pt.pt.ft-al-pencere > .pm-header { padding: 0 10px 0 14px; }
+.pt.pt.pt.ft-al-pencere > .pm-body { padding: 0; }
+.pt.pt.pt.ft-al-pencere .pm-title { font-size: 14.5px; }
+.pt.pt.pt.ft-al-pencere .mk-win-btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+
+/* Paneller ve kutular */
+.pt.pt.pt.ft-al-pencere :is(.ft-al-form, .ft-al-sekmeler, .ft-al-blok, .ft-al-tsag) { border-radius: 3px; }
+.pt.pt.pt.ft-al-pencere .ft-al-al > dt { font-weight: 700; }
+.pt.pt.pt.ft-al-pencere .ft-al-k--yok { opacity: 1; }
+.pt.pt.pt.ft-al-pencere :is(.ft-al-blok, .ft-al-tsag) dt { border-radius: 2px 2px 0 0; color: var(--pt-cip-yazi); }
+.pt.pt.pt.ft-al-pencere .ft-al-tsag dt { border: 1px solid transparent; border-radius: 2px; }
+.pt.pt.pt.ft-al-pencere :is(.ft-al-blok, .ft-al-tsag) dd { border-radius: 2px; }
+.pt.pt.pt.ft-al-pencere .ft-al-tsag .ft-al-t-fatura dd { border-color: var(--pt-vurgu-cizgi); background: var(--pt-vurgu); }
+.pt.pt.pt.ft-al-pencere .ft-al-durum > span { border-radius: 2px; }
+
+/* Düzenleme: çerçeve kutunun kendisinde, giriş alanı kutuyu doldurur (çift çerçeve olmaz) */
+.pt.pt.pt.ft-al-pencere .ft-dz :is(.ft-al-k, .ft-al-blok dd) > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea) { border: 0; border-radius: 0; background-color: transparent; }
+.pt.pt.pt.ft-al-pencere .ft-dz :is(.ft-al-k, .ft-al-blok dd, .ft-dz-tablo td) > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea):focus { outline: 2px solid var(--pt-odak); outline-offset: -2px; background-color: var(--pt-kutu); }
+.pt.pt.pt.ft-al-pencere .ft-dz .ft-al-k:has(> :is(input, select, textarea):focus) { border-color: var(--pt-odak); }
+.pt.pt.pt.ft-al-pencere .ft-dz [aria-invalid="true"] { outline: 2px solid var(--pt-iptal); outline-offset: -2px; }
+
+/* Satır tablosu */
+.pt.pt.pt.ft-al-pencere .ft-dz-satirsil button { color: var(--pt-soluk); }
+.pt.pt.pt.ft-al-pencere .ft-dz-satirsil button:is(:hover, :focus-visible) { color: var(--pt-eksi); }
+.pt.pt.pt.ft-al-pencere .ft-al-dtablo small { color: var(--pt-soluk); }
+
+@media (min-width: 768px) {
+  .pt.pt.pt.ft-al-pencere.is-max { border-radius: 0; }
+  .pt.pt.pt.ft-al-pencere .ft-al-dtablo { border-collapse: separate; }
+  .pt.pt.pt.ft-al-pencere .ft-al-dtablo thead th { padding: 6px 8px; font-size: inherit; }
+  .pt.pt.pt.ft-al-pencere .ft-al-dtablo tbody td { padding: 3px 8px; border-width: 0 1px 1px 0; font-size: inherit; }
+  .pt.pt.pt.ft-al-pencere .ft-dz-tablo tbody td:not([data-dz-hesap]) { padding: 0; }
+  .pt.pt.pt.ft-al-pencere .ft-dz-tablo td > input:not([type="checkbox"], [type="radio"], [type="hidden"]) { border: 0; border-radius: 0; background-color: transparent; }
+  .pt.pt.pt.ft-al-pencere .ft-al-dtablo tbody td.ft-al-h-brut { background: var(--pt-toplam); }
+  .pt.pt.pt.ft-al-pencere .ft-al-dtablo tbody :is(td.ft-al-h-a_kunye, td.ft-al-h-s_kunye) { background: var(--pt-toplam); opacity: 1; }
+  .pt.pt.pt.ft-al-pencere .ft-al-dtablo tbody tr[aria-selected="true"] > td { background: var(--pt-secili); color: var(--pt-text); font-weight: 600; }
+  .pt.pt.pt.ft-al-pencere .ft-dz-ek select { min-height: 26px; padding: 2px 6px; }
+}
+/* Yüksek ekranda yazılar büyür; kısa ekranda pencere sığsın diye eski boyutunda kalır */
+@media (min-width: 1100px) and (min-height: 901px) {
+  .pt.pt.pt.ft-al-pencere :is(.ft-al-form, .ft-al-toplam, .ft-al-dtablo, .ft-dz-ek) { font-size: 12px; }
+  .pt.pt.pt.ft-al-pencere :is(.ft-al-blok dt, .ft-al-kdvler, .ft-al-durum) { font-size: 11px; }
+  .pt.pt.pt.ft-al-pencere .ft-al-al { grid-template-columns: 104px minmax(0, 1fr); }
+  .pt.pt.pt.ft-al-pencere .ft-al-ikili > .ft-al-al:nth-child(2) { grid-template-columns: auto minmax(0, 1fr); }
+}
+@media (min-width: 1100px) and (max-height: 900px) {
+  .pt.pt.pt.ft-al-pencere .ft-islemler .btn { min-height: 30px; padding-top: 2px; padding-bottom: 2px; }
+}
+@media (max-width: 767.98px) {
+  .pt.pt.pt.ft-al-pencere { border: 0; border-radius: 0; }
+  .pt.pt.pt.ft-al-pencere .ft-dz .ft-islemler { background: var(--pt-win); }
+  .pt.pt.pt.ft-al-pencere .ft-dz-tablo td > input { background-color: var(--pt-kutu); }
+  .pt.pt.pt.ft-al-pencere .ft-al-dtablo tbody tr[aria-selected="true"] { border-color: var(--pt-vurgu-cizgi); }
+}
+
+/* ── Küçük fatura pencereleri: İptal, Kaynaktan getir, telefon satırı (.ft-dialog.pt) ── */
+.pt.pt.pt.ft-dialog .pm-header { padding: 6px 8px 6px 14px; }
+.pt.pt.pt.ft-dialog .ft-tutamac { background: rgba(255, 255, 255, .5); }
+.pt.pt.pt.ft-dialog .pm-label { color: var(--pt-text); }
+.pt.pt.pt.ft-dialog .ft-kaynak-satir { border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-tablo); }
+.pt.pt.pt.ft-dialog .ft-kaynak-satir:has(input:checked) { border-color: var(--pt-vurgu-cizgi); background: var(--pt-vurgu); }
+.pt.pt.pt.ft-dialog .pm-footer .btn { min-height: 38px; }
+
+/* ── Kendi sayfasında açılan belge formu (?yeni=1) ── */
+.pt.pt.pt.ft-form-detay .ft-form-bas { border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-baslik); color: var(--pt-baslik-yazi); }
+.pt.pt.pt.ft-form-detay .ft-form-bas .ft-unvan { color: inherit; }
+.pt.pt.pt.ft-form-detay .ft-tur-oge span { border-color: rgba(255, 255, 255, .5); background: transparent; color: var(--pt-baslik-yazi); }
+.pt.pt.pt.ft-form-detay .ft-tur-oge input:checked + span { background: #fff; color: #0e477c; }
+.pt.pt.pt.ft-form-detay .ft-tur-oge input:focus-visible + span { outline: 2px solid #fff; outline-offset: -4px; }
+.pt.pt.pt.ft-form-detay :is(.ft-bas, .ft-form .ft-toplam) { padding: 10px 12px; border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-panel); }
+.pt.pt.pt.ft-form-detay .ft-alan > span:first-child { color: var(--pt-text); font-weight: 700; }
+.pt.pt.pt.ft-form-detay :is(.ft-diger > summary, .ft-toplam-ac > summary) { color: var(--pt-text); }
+.pt.pt.pt.ft-form-detay .ft-ftablo th { background: var(--pt-baslik); color: var(--pt-baslik-yazi); letter-spacing: 0; text-transform: none; }
+.pt.pt.pt.ft-form-detay .ft-eylem-bar { border-color: var(--pt-cizgi); background: var(--pt-panel); }
+@media (min-width: 1024px) {
+  .pt.pt.pt.ft-form-detay .ft-form { border: 1px solid var(--pt-cizgi); border-radius: 8px; background: var(--pt-win); }
+  .pt.pt.pt.ft-form-detay .ft-form-bas { border-width: 0; border-radius: 0; }
+  .pt.pt.pt.ft-form-detay .ft-satirlar-kaydir { border: 1px solid var(--pt-cizgi); border-radius: 0; background: var(--pt-tablo); }
+  .pt.pt.pt.ft-form-detay .ft-fsatir > td { border-bottom: 1px solid var(--pt-tablo-cizgi); }
+  .pt.pt.pt.ft-form-detay .ft-satir-alt .ft-satir-ekle { min-height: 28px; padding: 0 10px; }
+}
+@media (max-width: 767.98px) {
+  .pt.pt.pt.ft-form-detay .ft-fsatir { border-color: var(--pt-cizgi); border-radius: 6px; background: var(--pt-tablo); }
+  .pt.pt.pt.ft-dialog .pm-footer .btn { min-height: 46px; }
+}
+
+/* ── Invoice Hazırla: araç paneli, bilgi şeridi ve e-fatura penceresi (A4 sayfa ve yazdırma bu dosyadan etkilenmez) ── */
+.pt.pt.pt.inv-arac { border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-panel); box-shadow: none; color: var(--pt-text); }
+.pt.pt.pt .inv-arac-baslik { color: var(--pt-text); font-size: 12px; letter-spacing: 0; text-transform: none; }
+.pt.pt.pt .inv-arac-grup { border-top-color: var(--pt-cizgi); }
+.pt.pt.pt .inv-btn { border: 1px solid var(--pt-dugme-cizgi); border-radius: 6px; background: var(--pt-dugme); color: var(--pt-text); font-weight: 600; }
+.pt.pt.pt .inv-btn:hover { background: var(--pt-dugme-uzerinde); }
+.pt.pt.pt .inv-btn:focus-visible { outline: 2px solid var(--pt-odak); outline-offset: 2px; }
+.pt.pt.pt .inv-btn-kaydet { border-color: var(--pt-ana); background: var(--pt-ana); color: #fff; }
+.pt.pt.pt .inv-btn-kaydet:hover { background: var(--pt-ana-uzerinde); }
+.pt.pt.pt .inv-btn-primary { border-color: var(--pt-baslik); background: var(--pt-baslik); color: var(--pt-baslik-yazi); }
+.pt.pt.pt .inv-btn-primary:hover { background: var(--pt-ana-uzerinde); }
+.pt.pt.pt .inv-btn-active { border-color: var(--pt-vurgu-cizgi); background: var(--pt-vurgu); }
+.pt.pt.pt .inv-btn-danger { color: var(--pt-eksi); }
+.pt.pt.pt .inv-btn-danger:hover { border-color: var(--pt-iptal); background: var(--pt-iptal); color: #fff; }
+@media (min-width: 1200px) { .pt.pt.pt .inv-sec { flex: none; } }   /* yan yana değil alt alta: 140px'lik genişlik payı kutuyu uzatmasın */
+.pt.pt.pt.inv-bilgi { padding: 8px 12px; border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-panel); color: var(--pt-text); }
+.pt.pt.pt.inv-bilgi label { color: var(--pt-text); }
+.pt.pt.pt.inv-bilgi .inv-durum.kirli { color: var(--pt-eksi); }
+.pt.pt.pt.inv-bilgi .inv-durum.temiz { color: var(--pt-arti); }
+.pt.pt.pt.inv-bilgi .inv-ozet { color: inherit; }
+.pt.pt.pt.inv-modal { overflow: hidden; border: 1px solid var(--pt-cizgi); border-radius: 8px; background: var(--pt-win); color: var(--pt-text); }
+.pt.pt.pt.inv-modal .inv-modal-bas { padding: 9px 14px; border-bottom: 0; background: var(--pt-baslik); color: var(--pt-baslik-yazi); font-size: 14.5px; }
+.pt.pt.pt.inv-modal .inv-modal-alt { padding: 10px 14px; border-top: 1px solid var(--pt-cizgi); background: var(--pt-panel); }
+.pt.pt.pt.inv-modal :is(.inv-onizle th, .inv-onizle td) { border: 1px solid var(--pt-tablo-cizgi); background: var(--pt-tablo); }
+.pt.pt.pt.inv-modal .inv-onizle th { background: var(--pt-cip); color: var(--pt-cip-yazi); }

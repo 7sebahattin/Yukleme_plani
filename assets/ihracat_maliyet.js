@@ -53,15 +53,26 @@
     });
   }
 
-  // Belge ve sevk bilgileri: geniş ekranda hep açık, telefonda kapalı başlar (geri dönen yazılanlar varsa açık kalır)
-  var belge = document.querySelector('details[data-im-belge]');
-  if (belge && window.matchMedia) {
+  // Belge ve sevk bilgileri: geniş ekranda bütün alanlar görünür; telefonda seyrek alanlar "Diğer alanlar"ın arkasında kapalı başlar
+  // (geri dönen yazılanlar varsa açık kalır)
+  var belge = document.querySelector('[data-im-belge]'), belgeBtn = belge && belge.querySelector('[data-im-belge-ac]');
+  if (belgeBtn && window.matchMedia) {
     var dar = window.matchMedia('(max-width: 767px)');
-    var belgeAyar = function () { belge.open = !dar.matches || belge.getAttribute('data-im-belge') === 'acik'; };
+    var belgeAc = function (acik) { belge.classList.toggle('im-kapali', !acik); belgeBtn.setAttribute('aria-expanded', acik ? 'true' : 'false'); };
+    var belgeAyar = function () { belgeAc(!dar.matches || belge.getAttribute('data-im-belge') === 'acik'); };
     belgeAyar();
     dar.addEventListener('change', belgeAyar);
-    // Kapalı bölümdeki zorunlu kutu boşsa tarayıcı uyaramaz, kayıt sessizce durur: bölümü aç
-    belge.addEventListener('invalid', function () { belge.open = true; }, true);
+    belgeBtn.addEventListener('click', function () { belgeAc(belge.classList.contains('im-kapali')); });
+    // Kapalı bölümdeki kutu geçersizse tarayıcı uyaramaz, kayıt sessizce durur: bölümü aç
+    belge.addEventListener('invalid', function () { belgeAc(true); }, true);
+  }
+
+  // Telefonda alttaki düğme çubuğunun "⋯" düğmesi: Notlar ve İptal
+  var ucNokta = document.querySelector('[data-im-uc-nokta]');
+  if (ucNokta) {
+    var ucAc = function (acik) { ucNokta.parentNode.classList.toggle('im-uc-acik', acik); ucNokta.setAttribute('aria-expanded', acik ? 'true' : 'false'); };
+    document.addEventListener('click', function (e) { ucAc(ucNokta.contains(e.target) && !ucNokta.parentNode.classList.contains('im-uc-acik')); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') ucAc(false); });
   }
 
   // Maliyetler penceresi (fatura ve taslak). Kapat / Esc yazılanları silmez: taslakta kutular formun parçasıdır, Kaydet'te gider.

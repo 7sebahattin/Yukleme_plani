@@ -1,0 +1,64 @@
+/* pencere-tanim.css — Tanım ekranlarının ortak pencere tasarımı (v776). Renkler assets/pencere-tasarim.css'ten (--pt-*).
+   Kullananlar: Operasyon (.stok.pt), Cari, Kasa, Çek, Fatura ve Döviz Tanımları. Beş modülün sınıf ailesi aynıdır, yalnız ön ek değişir
+   (st- cari- ks- cs- ft-); Döviz kendi dv- sınıflarını kullanır. Yalnız renk, çerçeve ve yazı: yerleşim modülün kendi CSS'inde kalır.
+   Stok Tanımları .pt almaz, değişmez. */
+
+/* ── Sol menü ── */
+.pt.pt.pt :is(.st-tanim-nav-oge, .cari-tanim-nav-oge, .ks-tanim-nav-oge, .cs-tanim-nav-oge, .ft-tanim-nav-oge) { border: 1px solid var(--pt-dugme-cizgi); border-radius: 4px; background: var(--pt-dugme); color: var(--pt-text); }
+.pt.pt.pt :is(.st-tanim-nav-oge, .cari-tanim-nav-oge, .ks-tanim-nav-oge, .cs-tanim-nav-oge, .ft-tanim-nav-oge) small { color: var(--pt-soluk); opacity: 1; }
+.pt.pt.pt :is(.st-tanim-nav-oge, .cari-tanim-nav-oge, .ks-tanim-nav-oge, .cs-tanim-nav-oge, .ft-tanim-nav-oge):hover { background: var(--pt-dugme-uzerinde); }
+.pt.pt.pt :is(.st-tanim-nav-oge, .cari-tanim-nav-oge, .ks-tanim-nav-oge, .cs-tanim-nav-oge, .ft-tanim-nav-oge)[aria-selected="true"] { border-color: var(--pt-baslik); background: var(--pt-baslik); color: var(--pt-baslik-yazi); box-shadow: none; }
+.pt.pt.pt :is(.st-tanim-nav-oge, .cari-tanim-nav-oge, .ks-tanim-nav-oge, .cs-tanim-nav-oge, .ft-tanim-nav-oge)[aria-selected="true"] small { color: inherit; }
+
+@media (min-width: 768px) { .pt.pt.pt .cari-tanim-nav { border-color: var(--pt-cizgi); border-radius: 6px; background: var(--pt-panel); } }
+
+/* ── Açık tanım: lacivert başlık, gri panel ── */
+.pt.pt.pt :is(.st-tanim-govde, .cari-tanim-govde, .ks-tanim-govde, .cs-tanim-govde, .ft-tanim-govde) { padding: 12px; border: 1px solid var(--pt-cizgi); border-radius: 6px; background: var(--pt-panel); box-shadow: none; }
+.pt.pt.pt :is(.st-tanim-govde, .cari-tanim-govde, .ks-tanim-govde, .cs-tanim-govde, .ft-tanim-govde) > h2 { margin: -12px -12px 10px; padding: 9px 12px; border-radius: 5px 5px 0 0; background: var(--pt-baslik); color: var(--pt-baslik-yazi); font-size: 14px; font-weight: 700; letter-spacing: 0; }
+.pt.pt.pt :is(.st-tanim-govde, .cari-tanim-govde, .ks-tanim-govde, .cs-tanim-govde, .ft-tanim-govde) p { color: var(--pt-soluk); }
+/* Kasa ve Çek: başlık, açıklama ve "Yeni" düğmesi aynı şeritte */
+.pt.pt.pt :is(.ks-panel-ust, .cs-panel-ust2) { align-items: center; margin: -12px -12px 12px; padding: 9px 12px; border-radius: 5px 5px 0 0; background: var(--pt-baslik); color: var(--pt-baslik-yazi); }
+.pt.pt.pt :is(.ks-panel-ust, .cs-panel-ust2) h2 { margin: 0 0 2px; color: inherit; font-size: 14px; font-weight: 700; letter-spacing: 0; }
+.pt.pt.pt :is(.ks-panel-ust, .cs-panel-ust2) p { margin: 0; color: inherit; font-size: 12px; }
+.pt.pt.pt :is(.ks-panel-ust, .cs-panel-ust2) .btn-primary { border-color: rgba(255, 255, 255, .55); }
+
+/* ── Yeni kayıt satırı ── */
+.pt.pt.pt :is(.st-tanim-ekle, .cari-tanim-ekle, .ks-tanim-ekle, .cs-tanim-ekle, .ft-tanim-ekle) { padding: 10px; border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-toplam); }
+.pt.pt.pt :is(.pm-label > span:first-child, .ft-tanim-alan > span:first-child) { color: var(--pt-text); font-size: 12px; font-weight: 700; }
+
+/* ── Liste: beyaz kutu, satır çizgileri ── */
+.pt.pt.pt :is(.st-tanim-liste, .cari-tanim-liste, .ks-tanim-liste, .cs-tanim-liste, .ft-tanim-liste) { gap: 0; overflow: hidden; border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-tablo); }
+.pt.pt.pt :is(.st-tanim-liste, .cari-tanim-liste, .ks-tanim-liste, .cs-tanim-liste, .ft-tanim-liste):empty { display: none; }
+.pt.pt.pt :is(.st-tanim-satir, .cari-tanim-satir, .ks-tanim-satir, .cs-tanim-satir, .ft-tanim-satir) { margin: 0; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--pt-tablo-cizgi); border-radius: 0; background: var(--pt-tablo); }
+.pt.pt.pt :is(.st-tanim-satir, .cari-tanim-satir, .ks-tanim-satir, .cs-tanim-satir, .ft-tanim-satir):last-child { border-bottom: 0; }
+.pt.pt.pt :is(.st-tanim-satir, .cari-tanim-satir, .ks-tanim-satir, .cs-tanim-satir, .ft-tanim-satir):hover { background: var(--pt-uzerinde); }
+.pt.pt.pt :is(.st-tanim-satir--duzen, .cari-tanim-satir--duzen, .ks-tanim-satir--duzen, .cs-tanim-satir--duzen, .ft-tanim-satir--duzen) { padding: 10px; background: var(--pt-vurgu); }
+.pt.pt.pt :is(.st-tanim-ad, .cari-tanim-ad, .ks-tanim-ad, .cs-tanim-ad, .ft-tanim-ad) { color: var(--pt-text); }
+.pt.pt.pt :is(.st-tanim-satir--pasif .st-tanim-ad, .cari-tanim-satir--pasif .cari-tanim-ad, .ks-tanim-satir--pasif .ks-tanim-ad, .cs-tanim-satir--pasif .cs-tanim-ad, .ft-tanim-satir--pasif .ft-tanim-ad),
+.pt.pt.pt :is(.st-tanim-ad, .cari-tanim-ad, .ks-tanim-ad, .cs-tanim-ad, .ft-tanim-ad) small { color: var(--pt-soluk); }
+.pt.pt.pt :is(.st-aktif, .cari-aktif, .ks-aktif, .cs-aktif, .ft-aktif) { color: var(--pt-text); }
+.pt .btn:is(.st-tehlike, .ks-tehlike, .cs-tehlike, .ft-tehlike, .dv-tehlike):not(.btn-primary, .btn-danger) { color: var(--pt-eksi) !important; }
+.pt.pt.pt :is(.st-bilgi-kutu, .cari-bilgi-kutu, .ks-bilgi-kutu, .cs-bilgi-kutu, .ft-bilgi-kutu) { border: 1px solid var(--pt-vurgu-cizgi); border-radius: 3px; background: var(--pt-vurgu); color: var(--pt-text); }
+
+/* ── Kasa kartları ── */
+.pt.pt.pt .ks-kk { border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-tablo); }
+.pt.pt.pt .ks-kk-alt { color: var(--pt-soluk); }
+
+/* ── Döviz Tanımları ── */
+.pt.pt.pt .dv-tablo-sar { border: 1px solid var(--pt-cizgi); border-radius: 0; background: var(--pt-tablo); box-shadow: none; }
+.pt.pt.pt .dv-tablo { border-collapse: collapse; background: var(--pt-tablo); }
+.pt.pt.pt .dv-tablo thead th { padding: 7px 9px; border: 0; border-right: 1px solid rgba(255, 255, 255, .25); background: var(--pt-baslik); color: var(--pt-baslik-yazi); font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.pt.pt.pt .dv-tablo thead th:last-child { border-right: 0; }
+.pt.pt.pt .dv-tablo tbody td { padding: 5px 9px; border: 1px solid var(--pt-tablo-cizgi); color: var(--pt-text); font-size: 12.5px; }
+.pt.pt.pt .dv-tablo tbody tr:hover { background: var(--pt-uzerinde); }
+.pt.pt.pt .dv-kart { border: 1px solid var(--pt-cizgi); border-radius: 6px; background: var(--pt-tablo); box-shadow: none; }
+.pt.pt.pt .dv-kart-grid > div > span { color: var(--pt-soluk); }
+.pt.pt.pt .dv-alan > span { color: var(--pt-text); font-size: 12px; font-weight: 700; }
+.pt.pt.pt .dv-check-satir { color: var(--pt-text); }
+
+@media (max-width: 767px) {
+  .pt.pt.pt :is(.st-tanim-nav-oge, .cari-tanim-nav-oge, .ks-tanim-nav-oge, .cs-tanim-nav-oge, .ft-tanim-nav-oge) { border-radius: 6px; }
+}
+
+/* Döviz penceresi: alanlar öteki tanım pencereleri gibi gri panelde */
+.pt.pt.pt .dv-form-grid { padding: 10px 12px 12px; border: 1px solid var(--pt-cizgi); border-radius: 4px; background: var(--pt-panel); }

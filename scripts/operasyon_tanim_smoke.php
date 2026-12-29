@@ -129,7 +129,7 @@ op_tanim_kaydet($db, 'plaka', '34 ABC 123', 10, 1);
 $ps = stok_t_istek(['dosya' => 'ihracat_tanimlari.php', 'get' => ['sekme' => 'plaka']]);
 ok('sayfa hatasız; 9 sekme; seçili sekme Plaka; yazma formları (yönetici)', $ps['hata'] === null && $ps['kod'] === 200 && substr_count($ps['govde'], 'role="tab"') === 9 && str_contains($ps['govde'], 'id="opTabplaka"') && preg_match('/id="opTabplaka"[^>]*aria-selected="true"/', $ps['govde']) === 1
     && str_contains($ps['govde'], 'action="operasyon_tanim_kaydet.php"') && str_contains($ps['govde'], '34 ABC 123'), (string)$ps['hata']);
-ok('başlık "Operasyon Tanımları"; stok.css/js yüklenir; kök .stok#stok', str_contains($ps['govde'], '<h1>Operasyon Tanımları</h1>') && str_contains($ps['govde'], 'assets/stok.css') && str_contains($ps['govde'], 'assets/stok.js') && str_contains($ps['govde'], 'class="stok" id="stok"'));
+ok('başlık "Operasyon Tanımları"; stok.css/js yüklenir; kök .stok.pt#stok (v776 pencere tasarımı)', str_contains($ps['govde'], '<h1>Operasyon Tanımları</h1>') && str_contains($ps['govde'], 'assets/stok.css') && str_contains($ps['govde'], 'assets/stok.js') && str_contains($ps['govde'], 'class="stok pt" id="stok"'));
 ok('csrf alanı her forma basılır; Sil onaylı (data-onay)', str_contains($ps['govde'], 'name="csrf"') && str_contains($ps['govde'], 'data-onay='));
 $ps2 = stok_t_istek(['dosya' => 'ihracat_tanimlari.php', 'admin' => false, 'perms' => ['muhasebe.ihracat_tanimlari.read']]);
 ok('okuma yetkili yönetici-olmayan: sayfa açılır, yazma formu YOK, Aktif/Pasif rozeti var', $ps2['hata'] === null && $ps2['kod'] === 200 && !str_contains($ps2['govde'], 'operasyon_tanim_kaydet.php') && str_contains($ps2['govde'], 'st-rozet'), (string)$ps2['hata']);

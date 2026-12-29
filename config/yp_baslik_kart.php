@@ -124,7 +124,7 @@ function ypsf_baslik_kartlari(array $record, ?array $ysg, bool $yaz = false, ?ar
         <h3 class="ikili-baslik"><?= h($baslik) ?></h3>
         <div class="grid<?= $baslik === 'Nakliye Bilgileri' ? ' grid-nakliye' : '' ?>">
             <?php foreach ($alanlar as [$et, $deg, $alan, $genis]): ?>
-            <label<?= $genis ? ' class="span-2"' : '' ?>><?= h($et) ?>
+            <label<?= $genis ? ' class="span-2 yk-genis"' : (in_array($et, ['Firma', 'Nakliye Şirketi'], true) ? ' class="yk-genis"' : '') ?>><span class="pt-et"><?= h($et) ?></span>
                 <?php if ($yaz && isset(YPSF_BASLIK_ALAN[$alan])): ypsf_baslik_kutu($alan, $y, $istek); ?>
                 <?php elseif ($alan === 'ftr_ref'):
                     require_once __DIR__ . '/ihracat_maliyet_core.php';

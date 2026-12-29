@@ -123,7 +123,7 @@ function im_yukleme_sec_pencere(string $csrf, bool $cok = false, int $ekleTaslak
         $bas .= '<th scope="col" data-col="' . $k . '"' . ($sayi ? ' class="pf-num"' : '') . '>' . h($ad) . '</th>';
     }
     $ekle = $ekleTaslak > 0;
-    return '<dialog class="pf-dialog imys-dialog" id="imysDialog" aria-labelledby="imysBaslik"' . ($ekle ? ' data-ekle="' . $ekleTaslak . '"' : '') . '>'
+    return '<dialog class="pf-dialog imys-dialog pt" id="imysDialog" aria-labelledby="imysBaslik"' . ($ekle ? ' data-ekle="' . $ekleTaslak . '"' : '') . '>'
         . '<div class="pf-dialog-head"><div><h2 id="imysBaslik">' . ($ekle ? 'Faturaya yükleme ekle' : 'Yükleme seç') . '</h2><p id="imysAlt">' . h($alt) . '</p></div>'
         . '<button type="button" class="pf-close" data-imys="kapat" aria-label="Kapat">×</button></div>'
         . '<form class="imys-suz" id="imysSuz" autocomplete="off">'

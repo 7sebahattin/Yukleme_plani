@@ -126,8 +126,9 @@ render_header('İhracat ve Maliyet');
 // Listenin üstündeki fatura penceresinde açıldıysa (assets/ihracat-maliyet-fatura-pencere.js) menü ve üst çubuk gizlenir
 echo '<script>try{if(self!==top&&parent.document.getElementById("imfDialog"))document.documentElement.classList.add("im-cercevede")}catch(e){}</script>';
 echo '<link rel="stylesheet" href="assets/sebo_esleme.css?v=' . h(APP_SURUM) . '">';
+echo '<link rel="stylesheet" href="assets/pencere-tasarim.css?v=' . h(APP_SURUM) . '">';
 echo '<link rel="stylesheet" href="assets/ihracat_maliyet.css?v=' . h(APP_SURUM) . '">';
-echo '<div class="sebo-sayfa im-sayfa">';
+echo '<div class="sebo-sayfa im-sayfa pt pt-sayfa">';
 render_flash();
 
 if (!$faturaHazir || (!$faturaCan && !$taslakCan)) {
@@ -182,15 +183,15 @@ if ($ref > 0) {
     $dugmeler .= im_ekran_not_dugmesi(trim((string)($b['notlar'] ?? '')) !== '');
     $dugmeler .= $yazdirMenu('ihracat_maliyet_yazdir.php?ref=' . $ref, $maliyetCan, false);
     if ($duzId !== null) {
-        $dugmeler .= '<a class="btn btn-sm btn-primary" href="' . h(im_url(['taslak' => $duzId])) . '">Düzeltme taslağını aç</a>';
+        $dugmeler .= '<a class="btn btn-sm btn-primary im-sagda" href="' . h(im_url(['taslak' => $duzId])) . '">Düzeltme taslağını aç</a>';
     } elseif ($createCan && $seboMaliyetCan && $etkin) {   // uç da maliyet içerik anahtarı ister
-        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form">' . $csrf
+        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-sagda">' . $csrf
             . '<input type="hidden" name="islem" value="duzelt"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
             . '<button type="submit" class="btn btn-sm btn-primary">Düzenle</button></form>';
     }
     $sdurum = $taslakCan ? sfy_durumu($pdo, $ref) : null;
     if ($seboYazCan && $etkin && sfh_islem_can('delete') && !($sdurum['bekliyor'] ?? false)) {
-        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form" data-onay="Bu fatura iptal edilecek; satırları ve maliyet dökümü silinir. Devam edilsin mi?">' . $csrf
+        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-sagda im-iptal" data-onay="Bu fatura iptal edilecek; satırları ve maliyet dökümü silinir. Devam edilsin mi?">' . $csrf
             . '<input type="hidden" name="islem" value="sebo_iptal"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
             . '<button type="submit" class="btn btn-sm btn-danger">İptal</button></form>';
     }
@@ -198,25 +199,24 @@ if ($ref > 0) {
     $yukMetin = implode(' · ', array_map(static fn(int $r): string => $ykBagla($r, $ykEtiketler[$r] ?? ('Araç yüklemesi #' . $r)), $yuk));
     echo im_ekran_ust('Fatura ' . h($belgeNo !== '' ? $belgeNo : '#' . (int)$b['sebo_ref'])
             . ((int)$b['iptal'] === 1 ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . ((int)$b['silindi'] === 1 ? ' <span class="sebo-rozet sebo-gecikmeli">Silindi</span>' : ''),
-        ($yukMetin !== '' ? $yukMetin . ' · ' : '') . h(trim((string)$b['user_act']) !== '' ? trim((string)$b['user_act']) : 'İşlem') . ' ' . h((string)$b['user_name']) . ' ' . h($tarihSaat($b['user_time'])),
-        $dugmeler . $donBtn);
+        $yukMetin, $dugmeler . '<button type="button" class="btn btn-sm im-uc-nokta" data-im-uc-nokta aria-expanded="false" aria-label="Diğer işlemler">⋯</button>', $donBtn, true);
     if ($sdurum !== null) echo '<div class="card sebo-uyari" role="status">' . h($sdurum['metin']) . '</div>';
     if ($duzId !== null) echo '<div class="card sebo-uyari">Bu faturanın kaydedilmeyi bekleyen bir düzeltmesi var; o tamamlanana dek fatura aşağıdaki gibidir.</div>';
 
-    echo im_ekran_belge($cariAd, $gun($b['tarih']),
-        im_ekran_alan('Cari', h($cariAd), 'im-genis') . im_ekran_alan('Şehir / Ülke', h(im_cari_sehir_ulke($pdo, $b['cari_ref']))) . im_ekran_alan('Tarih', h($gun($b['tarih']))) . im_ekran_alan('Fatura No (Logo)', h($no($b['fatura_no'])))
-        . im_ekran_alan('Döviz', h($dv)) . im_ekran_alan('Kur', $b['dov_kuru'] === null ? '' : h($ondalik($b['dov_kuru'])))
-        . im_ekran_alan('Gönderici', h((string)$b['gonderici'])) . im_ekran_alan('Teslim kodu', h((string)$b['teslim_kodu'])) . im_ekran_alan('Gönderim şekli', h(im_gonderim_metin($b['gonderim_sekli'] ?? null)))
-        . im_ekran_alan('Çıkış yeri', h((string)$b['cikis_yeri'])) . im_ekran_alan('Teslim yeri', h((string)$b['teslim_yeri'])) . im_ekran_alan('Avans (Cash)', (float)($b['avans'] ?? 0) != 0.0 ? h($para($b['avans'])) : '')
-        . im_ekran_alan('GÇB No', h((string)$b['gcb_no'])) . im_ekran_alan('Takip No', h((string)$b['takip_no'])) . im_ekran_alan('Açıklama', h((string)$b['aciklama']), 'im-genis')
-        . im_ekran_alan('Şube', (int)($b['sube_ref'] ?? 0) > 0 ? $kartAd($c, 'sube', $b['sube_ref']) : '') . im_ekran_alan('Ref', (string)(int)$b['sebo_ref']));
+    echo im_ekran_belge(
+        im_ekran_alan('Cari', h($cariAd), 'im-genis im-a-cari') . im_ekran_alan('Şehir / Ülke', h(im_cari_sehir_ulke($pdo, $b['cari_ref'])), 'im-a-sehir') . im_ekran_alan('Tarih', h($gun($b['tarih'])), 'im-a-tarih') . im_ekran_alan('Fatura No (Logo)', h($no($b['fatura_no'])), 'im-a-fatura_no')
+        . im_ekran_alan('Döviz', h($dv), 'im-a-doviz') . im_ekran_alan('Kur', $b['dov_kuru'] === null ? '' : h($ondalik($b['dov_kuru'])), 'im-a-dov_kuru')
+        . im_ekran_alan('Gönderici', h((string)$b['gonderici']), 'im-a-gonderici im-seyrek') . im_ekran_alan('Teslim kodu', h((string)$b['teslim_kodu']), 'im-a-teslim_kodu') . im_ekran_alan('Gönderim şekli', h(im_gonderim_metin($b['gonderim_sekli'] ?? null)), 'im-a-gonderim_sekli')
+        . im_ekran_alan('Çıkış yeri', h((string)$b['cikis_yeri']), 'im-a-cikis_yeri im-seyrek') . im_ekran_alan('Teslim yeri', h((string)$b['teslim_yeri']), 'im-a-teslim_yeri im-seyrek') . im_ekran_alan('Avans (Cash)', (float)($b['avans'] ?? 0) != 0.0 ? h($para($b['avans'])) : '', 'im-a-avans im-seyrek')
+        . im_ekran_alan('GÇB No', h((string)$b['gcb_no']), 'im-a-gcb_no im-seyrek') . im_ekran_alan('Takip No', h((string)$b['takip_no']), 'im-a-takip_no im-seyrek') . im_ekran_alan('Açıklama', h((string)$b['aciklama']), 'im-genis im-a-aciklama im-seyrek')
+        . im_ekran_alan('Şube', (int)($b['sube_ref'] ?? 0) > 0 ? $kartAd($c, 'sube', $b['sube_ref']) : '', 'im-a-sube'));
 
     // Satırlar
     $malToplamSatir = array_sum(array_map(static fn(array $m): float => (float)($m['tutar'] ?? 0), $mal));
     $satirMaliyetYok = $maliyetCan && (!$mal || (im_maliyet_yok($b) && $malToplamSatir == 0.0));
     $dag = ($maliyetCan && !$satirMaliyetYok) ? im_satir_dagilim($b, $y['satirlar'], $mal) : [];
     $dagGoster = $maliyetCan && !$satirMaliyetYok && $dag;
-    echo '<div class="card"><h3>Satırlar <span class="muted">· ' . count($y['satirlar']) . '</span></h3>';
+    echo '<div class="card im-satir-kart"><h3>Satırlar <span class="muted">· ' . count($y['satirlar']) . '</span></h3>';
     if (!$y['satirlar']) {
         echo '<p class="muted">' . ((int)$b['iptal'] === 1 ? 'İptal edilen faturanın satırları silinir.' : 'Satır yok.') . '</p></div>';
     } else {
@@ -234,14 +234,14 @@ if ($ref > 0) {
             $malHucre = '';
             if ($maliyetCan) {
                 $malHucre = $satirMaliyetYok
-                    ? '<td class="sayi"><span class="muted">—</span></td><td class="sayi">' . (sebo_fatura_kur_yok($b) ? $kurYokRozet : $maliyetYokRozet) . '</td>'
-                    : '<td class="sayi">' . ($d === null ? '' : h($ondalik($d['fiyat']))) . '</td><td class="sayi">' . ($d === null ? '' : $kz($d['kz'], 'kur_yok')) . '</td>';
+                    ? '<td class="sayi im-h-mf"><span class="muted">—</span></td><td class="sayi im-h-kz">' . (sebo_fatura_kur_yok($b) ? $kurYokRozet : $maliyetYokRozet) . '</td>'
+                    : '<td class="sayi im-h-mf">' . ($d === null ? '' : h($ondalik($d['fiyat']))) . '</td><td class="sayi im-h-kz">' . ($d === null ? '' : $kz($d['kz'], 'kur_yok')) . '</td>';
             }
             echo '<tr' . ($d !== null ? ' class="im-secilir' . ($i === 0 ? ' im-secili' : '') . '" tabindex="0"' : '') . im_ekran_satir_veri($d, $kartMetin($c, 'stok', $r['stok_ref']), [], $kzMetin) . '>'
-                . '<td>' . $kartAd($c, 'stok', $r['stok_ref']) . '</td><td>' . $kartAd($c, 'ambalaj', $r['ambalaj_ref']) . '</td>'
+                . '<td class="im-h-urun">' . $kartAd($c, 'stok', $r['stok_ref']) . '</td><td class="im-h-amb">' . $kartAd($c, 'ambalaj', $r['ambalaj_ref']) . '</td>'
                 . '<td class="sayi im-h-uc">' . h($kg($r['palet'])) . '</td><td class="sayi im-h-uc">' . h($kg($r['adet'])) . '</td>'
-                . '<td class="sayi im-h-uc">' . h($kg($r['safi'])) . '</td><td class="sayi">' . h($kg($r['fire'])) . '</td><td class="sayi"><b>' . h($kg($r['net'])) . '</b></td>'
-                . '<td class="sayi">' . h($ondalik($r['fiyat'])) . '</td><td class="sayi">' . h($para($r['tutar'])) . '</td>'
+                . '<td class="sayi im-h-uc">' . h($kg($r['safi'])) . '</td><td class="sayi im-h-fire">' . h($kg($r['fire'])) . '</td><td class="sayi im-h-fkg"><b>' . h($kg($r['net'])) . '</b></td>'
+                . '<td class="sayi im-h-fiyat">' . h($ondalik($r['fiyat'])) . '</td><td class="sayi im-h-tutar">' . h($para($r['tutar'])) . '</td>'
                 . $malHucre . ($dagGoster ? im_ekran_satir_kutulari($d, []) : '') . '</tr>';
         }
         echo '</tbody><tfoot><tr><th colspan="2">Toplam</th><th class="sayi">' . h($kg($b['palet'])) . '</th><th class="sayi">' . h($kg($b['adet'])) . '</th>'
@@ -283,6 +283,7 @@ if ($ref > 0) {
         echo '<div class="card"><h3>Tutarlılık</h3>' . (!$hata ? '<p class="sebo-ok">✓ Toplamlar tutarlı.</p>'
             : '<ul class="sebo-yukleme-denetim">' . implode('', array_map(static fn(array $d): string => '<li class="sebo-hata">✗ ' . h($d['ad']) . ' <span class="muted">(' . h($d['deger']) . ')</span></li>', $hata)) . '</ul>') . '</div>';
     }
+    echo im_ekran_dip(['Ref' => (string)(int)$b['sebo_ref'], 'İşlem' => (string)$b['user_act'], 'Kullanıcı' => (string)$b['user_name'], 'Tarih' => (string)$tarihSaat($b['user_time'])]);
     echo '<script src="assets/ihracat_maliyet.js?v=' . h(APP_SURUM) . '" defer></script></div>';
     render_footer();
     exit;
@@ -373,10 +374,9 @@ if ($taslakId > 0) {
     if ($diger !== '') $dugmeler .= '<details class="im-yazdir-menu"><summary class="btn btn-sm">Diğer ▾</summary><div class="im-yazdir-liste im-diger-liste">' . $diger . '</div></details>';
     $faturaBelge = im_taslak_belge_no($pdo, $b, $yk);
     echo im_ekran_ust(($faturaBelge !== '' ? 'Fatura ' . h($faturaBelge) : 'Fatura') . ' <span class="sebo-rozet sfh-elle">' . ($duzeltme ? 'Düzeltme taslağı' : 'Taslak') . '</span>',
-        ($ykCok ? count($ykRefler) . ' araç yüklemesi' : 'Araç yüklemesi ' . $ykBagla((int)$b['yukleme_ref'], $ykBaslik)) . ' · Hazırlandı ' . h($tarihSaat((string)$b['created_at']))
-        . ($b['updated_at'] ? ' · Son düzeltme ' . h($tarihSaat((string)$b['updated_at'])) : '')
+        ($ykCok ? count($ykRefler) . ' araç yüklemesi' : 'Araç yüklemesi ' . $ykBagla((int)$b['yukleme_ref'], $ykBaslik))
         . ($b['durum'] === 'gonderildi' ? ' · Bu taslaktan fatura açıldı.' : $yazNot),
-        $dugmeler . $donBtn);
+        $dugmeler, $donBtn);
 
     if ($geriDegisti) {
         echo '<div class="card sebo-uyari im-cakisma-uyari" role="alert"><b>Taslak başka biri tarafından değiştirildi.</b> '
@@ -434,37 +434,36 @@ if ($taslakId > 0) {
         . '<input type="hidden" name="damga" value="' . h($damga) . '">';
     // Belge ve sevk alanları: çerçeveli kutu yazılır, gri kutu hesaptan / yüklemeden gelir
     $kutu = static function (string $etiket, string $alan, string $db, string $ozellik, string $sinif = '') use ($gv, $kayitliNot, $dis): string {
-        return '<label class="im-alan' . ($sinif !== '' ? ' ' . $sinif : '') . '"><span>' . h($etiket) . '</span><input name="' . $alan . '" ' . $ozellik . ' value="' . h($gv($alan, null, $db)) . '"' . $dis . '>' . $kayitliNot($alan, null, $db) . '</label>';
+        return '<label class="im-alan im-a-' . $alan . (in_array($alan, IM_SEYREK_ALANLAR, true) ? ' im-seyrek' : '') . ($sinif !== '' ? ' ' . $sinif : '') . '"><span>' . h($etiket) . '</span><input name="' . $alan . '" ' . $ozellik . ' value="' . h($gv($alan, null, $db)) . '"' . $dis . '>' . $kayitliNot($alan, null, $db) . '</label>';
     };
     $ekKutu = static fn(string $etiket, string $alan, int $uz): string => $ekHazir ? $kutu($etiket, $alan, (string)($b[$alan] ?? ''), 'type="text" maxlength="' . $uz . '"') : '';
     $gonderimKutu = '';
     if ($ek2Hazir) {
         $gsDb = (string)(int)($b['gonderim_sekli'] ?? 0);
         $gsVal = $gv('gonderim_sekli', null, $gsDb);
-        $gonderimKutu = '<label class="im-alan"><span>Gönderim şekli</span><select name="gonderim_sekli"' . $dis . '>';
+        $gonderimKutu = '<label class="im-alan im-a-gonderim_sekli"><span>Gönderim şekli</span><select name="gonderim_sekli"' . $dis . '>';
         foreach (im_gonderim_secenekleri($pdo, (int)$gsDb) as $gsK => $gsAd) $gonderimKutu .= '<option value="' . $gsK . '"' . ((string)$gsK === $gsVal ? ' selected' : '') . '>' . h($gsAd) . '</option>';
         $gonderimKutu .= '</select>' . $kayitliNot('gonderim_sekli', null, $gsDb) . '</label>';
     }
-    echo im_ekran_belge($cariAd, $gun((string)$b['tarih']),
-        im_ekran_alan('Cari', h($cariAd), 'im-genis') . im_ekran_alan('Şehir / Ülke', h(im_cari_sehir_ulke($pdo, $b['cari_ref']))) . $kutu('Tarih', 'tarih', (string)$b['tarih'], 'type="date" required')
+    echo im_ekran_belge(
+        im_ekran_alan('Cari', h($cariAd), 'im-genis im-a-cari') . im_ekran_alan('Şehir / Ülke', h(im_cari_sehir_ulke($pdo, $b['cari_ref'])), 'im-a-sehir') . $kutu('Tarih', 'tarih', (string)$b['tarih'], 'type="date" required')
         . ($ekHazir ? $kutu('Fatura No (Logo)', 'fatura_no', $faturaNoDb, 'type="text" inputmode="numeric" maxlength="18" data-buyuk-harf="hayir"') : '')
-        . '<div class="im-alan im-salt" title="Döviz araç yüklemesinden gelir"><span>Döviz</span><b data-sfh-doviz>' . h($dv !== '' ? $dv : '—') . '</b></div>'
+        . '<div class="im-alan im-salt im-a-doviz" title="Döviz araç yüklemesinden gelir"><span>Döviz</span><b data-sfh-doviz>' . h($dv !== '' ? $dv : '—') . '</b></div>'
         . $kutu('Kur', 'dov_kuru', $giris($b['dov_kuru']), 'type="text" inputmode="decimal" data-sfh="kur"')
         . $ekKutu('Gönderici', 'gonderici', 80) . $ekKutu('Teslim kodu', 'teslim_kodu', 10) . $gonderimKutu . $ekKutu('Çıkış yeri', 'cikis_yeri', 60) . $ekKutu('Teslim yeri', 'teslim_yeri', 60)
         . ($ekHazir ? $kutu('Avans (Cash)', 'avans', $avansDb, 'type="text" inputmode="decimal" data-sfh="avans"') : '')
         . $ekKutu('GÇB No', 'gcb_no', 20) . $ekKutu('Takip No', 'takip_no', 20)
-        . '<label class="im-alan im-genis"><span class="im-aciklama-ust">Açıklama <span class="im-sayac-metin" data-sfh-aciklama-sayac>' . $aciklamaLen . ' / ' . SFH_ACIKLAMA_SINIR . '</span></span>'
+        . '<label class="im-alan im-genis im-a-aciklama im-seyrek"><span class="im-aciklama-ust">Açıklama <span class="im-sayac-metin" data-sfh-aciklama-sayac>' . $aciklamaLen . ' / ' . SFH_ACIKLAMA_SINIR . '</span></span>'
         . '<input type="text" name="aciklama" maxlength="' . $aciklamaMax . '" data-sfh-aciklama data-sfh-sinir="' . SFH_ACIKLAMA_SINIR . '" value="' . h($aciklamaVal) . '"' . $dis . '>'
         . '<span class="im-aciklama-uyari" data-sfh-aciklama-uyari' . ($aciklamaLen > SFH_ACIKLAMA_SINIR ? '' : ' hidden') . '>100 karakterden uzun (en fazla 100 karakter yazılabilir)</span>'
-        . $kayitliNot('aciklama', null, $aciklamaDb) . '</label>'
-        . im_ekran_alan('Ref', $duzeltme ? (string)(int)$b['sebo_ref'] : ''),
+        . $kayitliNot('aciklama', null, $aciklamaDb) . '</label>',
         (!$ekHazir || !$ek2Hazir) && is_admin() ? '<p class="muted im-not">Taslak ek alanları için <a href="migrate.php#sebo-kopru">migrate.php › SEBO Köprüsü</a> kartını çalıştırın.</p>' : '',
         $geri !== null);
 
     // Satırlar: satıra ya da kutusuna dokununca altındaki maliyet şeridi o satırı gösterir (JS yazarken de günceller)
     $eksikGrup = im_satir_eksik_gruplar($t['satirlar'], $t['maliyet']);
     $serit = '';
-    echo '<div class="card"><h3>Satırlar <span class="muted">· fiyat ya da tutardan birini yazın</span></h3>'
+    echo '<div class="card im-satir-kart"><h3>Satırlar <span class="muted">· ' . count($t['satirlar']) . '</span></h3>'
         . '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sfh-satirlar im-satirlar" data-im-dagilim-tablo><thead><tr>'
         . '<th>Ürün</th><th>Ambalaj</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Net KG</th><th class="sayi">Fire</th><th class="sayi">Fatura KG</th>'
         . '<th class="sayi">Fiyat (' . h($dv) . ')</th><th class="sayi">Tutar (' . h($dv) . ')</th><th class="sayi">Maliyet fiyatı</th><th class="sayi">Satır K/Z</th><th class="im-h-dagilim"></th></tr></thead><tbody>';
@@ -492,8 +491,8 @@ if ($taslakId > 0) {
             . '<span class="im-kaynak-alt">' . h($kaynakEtiket) . '</span>' . $kayitliNot('fiyat', $sid, $fiyatDb) . '</td>'
             . '<td class="sayi im-h-giris im-h-tutar"><input class="im-giris im-giris-tutar" type="text" inputmode="decimal" name="tutar[' . $sid . ']" data-sfh="tutar" aria-label="Tutar" value="' . h($gv('tutar', $sid, $tutarDb)) . '"' . $dis . '>'
             . '<input type="hidden" name="tutar_elle[' . $sid . ']" data-sfh="tutar_elle" value="' . h($gv('tutar_elle', $sid, $tutarEsas($s['tutar'], (float)$s['net'], $s['fiyat']))) . '">' . $kayitliNot('tutar', $sid, $tutarDb) . '</td>'
-            . '<td class="sayi" data-sfh="kg_maliyet_tl">' . ($d === null ? '' : h($ondalik($d['fiyat']))) . '</td>'
-            . '<td class="sayi" data-sfh="satir_kz">' . ($d === null ? '' : $kz($s['tutar'] === null ? null : $d['kz'], $kzDur)) . '</td>'
+            . '<td class="sayi im-h-mf" data-sfh="kg_maliyet_tl">' . ($d === null ? '' : h($ondalik($d['fiyat']))) . '</td>'
+            . '<td class="sayi im-h-kz" data-sfh="satir_kz">' . ($d === null ? '' : $kz($s['tutar'] === null ? null : $d['kz'], $kzDur)) . '</td>'
             . im_ekran_satir_kutulari($d, $satirEksik) . '</tr>';
     }
     echo '</tbody><tfoot><tr><th colspan="2">Toplam · ' . count($t['satirlar']) . ' satır</th>'
@@ -502,7 +501,7 @@ if ($taslakId > 0) {
         . '<th class="sayi" data-oz="fire">' . h($kg($b['fire'])) . '</th>'
         . '<th class="sayi" data-oz="net2">' . h($kg($oz['net'])) . '</th><th></th>'
         . '<th class="sayi" data-oz="tutar2">' . h($para($oz['tutar'])) . '</th><th></th><th></th><th class="im-h-dagilim"></th></tr></tfoot></table></div>'
-        . $serit . ($serit !== '' ? $satirNotu : '')
+        . '<p class="muted im-not">Fiyat ya da tutardan birini yazın.</p>' . $serit . ($serit !== '' ? $satirNotu : '')
         . ($oz['eksik_satis'] > 0 ? '<p class="sebo-uyari-metin">⚠ ' . $oz['eksik_satis'] . ' satırın satış fiyatı boş.</p>' : '') . '</div>';
 
     // Maliyet kalemleri formun İÇİNDEKİ Maliyetler penceresinde durur; sayfada yalnız toplam ve fiyatsız kalem uyarısı kalır
@@ -549,6 +548,7 @@ if ($taslakId > 0) {
         echo im_ekran_notlar('', '<textarea name="notlar" rows="8" maxlength="' . SFH_EK2_ALANLAR['notlar']['uz'] . '" data-im-not aria-label="Notlar" data-buyuk-harf="hayir"' . $dis . '>' . h($gv('notlar', null, $notDb)) . '</textarea>'
             . $kayitliNot('notlar', null, $notDb) . '<p class="muted im-not">Not, taslağı kaydedince saklanır.</p>');
     }
+    echo im_ekran_dip(['Ref' => $duzeltme ? (string)(int)$b['sebo_ref'] : '', 'Hazırlandı' => (string)$tarihSaat((string)$b['created_at']), 'Son düzeltme' => $b['updated_at'] ? (string)$tarihSaat((string)$b['updated_at']) : '']);
     echo '</form>';
 
     // A3.3: Tek sabit alt şerit (tutar TL, maliyet, K/Z, kaydedilmedi göstergesi, Kaydet F10)

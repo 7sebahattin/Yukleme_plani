@@ -238,6 +238,7 @@ function ysg_sayfa(array $b): void
     $ref = (int)$b['sebo_ref'];
     render_header(($b['cari_ad'] ?? '') !== '' ? (string)$b['cari_ad'] : 'Araç Yükleme', false);   // render_header kendisi kaçışlar
     render_flash();
+    require __DIR__ . '/yukleme_pencere_css.php';
     ?>
 <div class="page-head rv-head">
     <a href="records.php" class="btn btn-geri rv-back" data-list-back="records" data-record-id="s<?= $ref ?>">← Liste</a>
@@ -305,7 +306,7 @@ function ysg_govde(array $b, bool $duzenle = false, string $tiklanmayan = ''): v
         : ($fzUrl($s) !== '' ? ' class="row-link" data-href="' . h($fzUrl($s)) . '" title="Fişsiz paleti düzenle"' : '');
     $duz = 'ypl_duzeltildi';
     ?>
-<section class="print-sheet view-sheet rv-sebo" data-sebo-ref="<?= $ref ?>">
+<section class="print-sheet view-sheet rv-sebo pt pt-sayfa" data-sebo-ref="<?= $ref ?>">
 
 <?php if ((int)($b['silindi'] ?? 0) === 1 || (int)($b['iptal'] ?? 0) === 1): ?>
 <div class="flash flash-error"><?= (int)($b['silindi'] ?? 0) === 1 ? 'Bu araç yüklemesi silinmiş.' : 'Bu araç yüklemesi iptal edilmiş.' ?></div>

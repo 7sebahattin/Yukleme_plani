@@ -81,7 +81,7 @@ function sayfaHtml() {
     islem: { sil: { islem: 'sebo_iptal', neden: silNeden }, duzelt: true, cogalt: true }, kolonlar: KOL, bulVarsayilan: 'cari', ozet: oz, suz: {}, sayfali,
   };
   return `<!doctype html><meta charset="utf-8">
-<link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">
+<link rel="stylesheet" href="/assets/palet-fisleri.css"><link rel="stylesheet" href="/assets/pencere-tasarim.css"><link rel="stylesheet" href="/assets/ihracat_maliyet.css">
 <section class="pf-page im-pf-page" id="imPage" data-canli-iz="${izHesapla()}" data-canli-depo="" data-sekme="faturalar" data-csrf="tok">
   <div class="pf-top im-pf-ust"><form method="get" class="pf-filtre" id="imFiltre"><h1 class="im-pf-baslik">İhracat ve Maliyet</h1><label class="pf-f-alan">Başlangıç Tarihi <input type="date" name="bas" value="2026-12-01" data-im-oto></label>
     <div class="pf-tb-grup">${['cogalt', 'sil', 'duzelt', 'bul'].map(d => `<button type="button" class="pf-tb${d === 'bul' ? '' : ' im-tb-satir'}" data-im="${d}">${d}</button>`).join('')}</div></form></div>

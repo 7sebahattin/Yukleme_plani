@@ -1,0 +1,65 @@
+/* pencere-kasa.css — Kasa ekranlarının ortak pencere tasarımı (v773). Renkler assets/pencere-tasarim.css'ten (--pt-*).
+   Kullananlar: Kasa Fişleri (.kasa.pt) ve pencereleri (.ks-dialog.pt: hareket ayrıntısı, yeni hareket, iptal).
+   Yalnız renk, çerçeve ve yazı: yerleşim ve kaydırma assets/kasa.css'te kalır. Giriş yeşil, çıkış kırmızı, virman mavi olduğu gibi durur. */
+
+/* ── Etiketler, düğmeler, seçim kutucukları ── */
+.pt.pt.pt .pm-label > span:first-child { color: var(--pt-text); font-size: 12px; font-weight: 700; }
+.pt.pt.pt .pm-label small.ks-ipucu { font-weight: 400; }
+.pt.pt.pt .ks-cip { border-radius: 4px; border-color: var(--pt-dugme-cizgi); background: var(--pt-dugme); }
+.pt.pt.pt .ks-cip:hover { background: var(--pt-dugme-uzerinde); }
+.pt.pt.pt .ks-cip[aria-current="true"] { border-color: var(--pt-ana); background: var(--pt-ana); color: #fff; }
+.pt .btn.ks-eylem--giris { color: var(--ks-giris) !important; border-color: var(--ks-giris) !important; }
+.pt .btn.ks-eylem--cikis { color: var(--ks-cikis) !important; border-color: var(--ks-cikis) !important; }
+.pt .btn.ks-eylem--virman { color: var(--ks-virman) !important; border-color: var(--ks-virman) !important; }
+.pt .btn.ks-btn-tehlike:not(.btn-primary) { background: var(--pt-iptal) !important; border-color: var(--pt-iptal) !important; color: #fff !important; }
+.pt .btn.ks-btn-uyari:not(.btn-primary) { background: #b45f06 !important; border-color: #b45f06 !important; color: #fff !important; }
+
+/* ── Sol: genel toplam ve kasa listesi ── */
+.pt.pt.pt .ks-genel-kutu { padding: 0 0 6px; overflow: hidden; border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-kutu); text-align: right; }
+.pt.pt.pt .ks-genel-ad { margin-bottom: 5px; padding: 4px 8px; background: var(--pt-cip); color: var(--pt-cip-yazi); font-size: 12px; letter-spacing: 0; text-align: center; text-transform: none; }
+.pt.pt.pt :is(.ks-genel-deger, .ks-genel-alt) { justify-content: flex-end; padding: 0 10px; }
+.pt.pt.pt .ks-sol-baslik { color: var(--pt-text); font-size: 12px; letter-spacing: 0; text-transform: none; }
+
+/* ── Sağ: açık kasa ── */
+.pt.pt.pt .ks-baslik { border-color: var(--pt-baslik); background: var(--pt-baslik); color: var(--pt-baslik-yazi); }
+.pt.pt.pt :is(.ks-unvan, .ks-bakiye-ad, .ks-bakiye-deger, .ks-meta, .ks-baslik a:not(.btn), .ks-baslik .ks-disa) { color: inherit; }
+.pt.pt.pt .ks-baslik .ks-eksi { color: #ffb4ae; }
+.pt.pt.pt .ks-bakiye-ad { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.pt.pt.pt .ks-baslik .ks-rozet { border-color: rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .14); color: inherit; }
+.pt.pt.pt .ks-ozet { border-color: var(--pt-cizgi); border-radius: 3px; background: var(--pt-toplam); color: var(--pt-text); }
+.pt.pt.pt .ks-hk { border-color: var(--pt-cizgi); border-radius: 6px; background: var(--pt-tablo); }
+.pt.pt.pt .ks-hk-baglanti:hover { background: var(--pt-uzerinde); }
+
+/* ── Pencereler: Hareket ayrıntısı, Yeni hareket, İptal ── */
+.pt.pt.pt.ks-dialog .pm-header { padding: 6px 8px 6px 14px; }
+.pt.pt.pt.ks-dialog .ks-tutamac { background: rgba(255, 255, 255, .5); }
+.pt.pt.pt.ks-dialog .pm-footer .btn { min-height: 38px; }
+.pt.pt.pt .ks-form-grid { padding: 10px; border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-panel); }
+.pt.pt.pt input[name="tutar"] { border-color: var(--pt-vurgu-cizgi); background-color: var(--pt-vurgu); font-weight: 700; text-align: right; }
+.pt.pt.pt [aria-invalid="true"] { border-color: var(--pt-iptal); }
+.pt.pt.pt .ks-dl { border: 1px solid var(--pt-cizgi); border-radius: 3px; background: var(--pt-kutu); overflow: hidden; }
+.pt.pt.pt .ks-dl-satir { gap: 0; padding: 0; border-bottom-color: var(--pt-tablo-cizgi); }
+.pt.pt.pt .ks-dl dt { padding: 7px 10px; background: var(--pt-cip); color: var(--pt-cip-yazi); font-size: 12px; }
+.pt.pt.pt .ks-dl dd { min-width: 0; padding: 7px 10px; }
+
+@media (min-width: 1024px) {
+  .pt.pt.pt :is(.ks-sol, .ks-sag) { border-color: var(--pt-cizgi); border-radius: 6px; box-shadow: none; }
+  .pt.pt.pt .ks-sol { background: var(--pt-kutu); }
+  .pt.pt.pt :is(.ks-genel, .ks-sol-baslik) { background: var(--pt-panel); }
+  .pt.pt.pt .ks-sol-baslik { padding: 10px 12px 6px; border-bottom: 1px solid var(--pt-cizgi); }
+  .pt.pt.pt .ks-sol-alt { border-top-color: var(--pt-cizgi); background: var(--pt-panel); }
+  .pt.pt.pt .ks-kasa { border-bottom-color: var(--pt-tablo-cizgi); }
+  .pt.pt.pt .ks-kasa:hover { background: var(--pt-uzerinde); }
+  .pt.pt.pt .ks-kasa[aria-current="true"] { background: var(--pt-secili); box-shadow: inset 4px 0 0 var(--pt-baslik); }
+  .pt.pt.pt .ks-baslik { margin-bottom: 8px; padding: 9px 16px; }
+  .pt.pt.pt .ks-liste-govde { border-color: var(--pt-cizgi); border-radius: 0; background: var(--pt-kutu); }
+  .pt.pt.pt .ks-liste-govde .table-wrap { border: 0; }
+}
+@media (max-width: 767px) {
+  .pt.pt.pt .pm-label > span:first-child { font-size: 13px; }
+  .pt.pt.pt.ks-dialog .pm-footer .btn { min-height: 46px; }
+  .pt.pt.pt .ks-genel-kutu { border-radius: 6px; text-align: center; }
+  .pt.pt.pt :is(.ks-eylem-bar, .ks-daha) { border-color: var(--pt-cizgi); background: var(--pt-panel); }
+  .pt.pt.pt .ks-eylem-bar .btn { min-height: 52px; }
+  .pt.pt.pt .ks-daha .btn { min-height: 48px; }
+}

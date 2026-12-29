@@ -107,9 +107,10 @@ $hkDugme = hizli_kart_dugme_html('cari', ['git' => 'cari_kartlari.php?id={id}'],
 
 render_header('Cari Kayıt Kartları');
 cari_assets();
+require __DIR__ . '/config/cari_pencere_css.php';
 render_flash();
 ?>
-<div class="cari cari--tek-ekran" id="cari"<?= ($_GET['yeni'] ?? '') === '1' ? ' data-yeni="kart"' : '' ?>>
+<div class="cari cari--tek-ekran pt" id="cari"<?= ($_GET['yeni'] ?? '') === '1' ? ' data-yeni="kart"' : '' ?>>
   <?= cari_ust_menu('kartlar') ?>
   <div class="cari-ana<?= $kart !== null ? ' cari-ana--detay' : '' ?>">
     <?= cari_liste_kol_html($kartlar, $genel, $gruplar, $F, $kart !== null ? (int)$kart['id'] : null, $filtreli ? count($tum['satirlar']) : count($kartlar), $hkDugme) ?>

@@ -21,6 +21,7 @@ if (ceksenet_parca($pdo, 'senet')) exit;   // kısmi yanıt
 
 render_header('Senet Dekontu');
 ceksenet_assets();
+require __DIR__ . '/config/ceksenet_pencere_css.php';
 render_flash();
 echo ceksenet_sayfa_govde($pdo, 'senet');
 ceksenet_scripts();
