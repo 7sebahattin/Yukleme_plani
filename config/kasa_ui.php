@@ -362,7 +362,7 @@ function kasa_modal_detay(?string $icerik, string $kapatUrl): string
 {
     $acik = $icerik !== null;
     $iptalVar = $acik && str_contains($icerik, 'data-iptal="1"');
-    return '<div class="pm-overlay" id="ksModalDetay"' . ($acik ? '' : ' hidden') . '><div class="pm-dialog ks-dialog ks-dialog--detay" role="dialog" aria-modal="true" aria-labelledby="ksDetayBaslik">'
+    return '<div class="pm-overlay" id="ksModalDetay"' . ($acik ? '' : ' hidden') . '><div class="pm-dialog pt ks-dialog ks-dialog--detay" role="dialog" aria-modal="true" aria-labelledby="ksDetayBaslik">'
         . '<div class="pm-header"><span class="ks-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="ksDetayBaslik">Hareket ayrıntısı</h2><a class="pm-close" href="' . h($kapatUrl) . '" data-ks-kapat aria-label="Kapat">&#10005;</a></div>'
         . '<div class="pm-body" id="ksDetayKap">' . ($icerik ?? '') . '</div>'
         . '<div class="pm-footer"><span class="ks-klavye">Esc kapatır</span><a class="btn" href="' . h($kapatUrl) . '" data-ks-kapat>Kapat</a>'
@@ -372,7 +372,7 @@ function kasa_modal_detay(?string $icerik, string $kapatUrl): string
 
 function kasa_modal_iptal(): string
 {
-    return '<div class="pm-overlay" id="ksModalIptal" hidden><div class="pm-dialog ks-dialog ks-dialog--dar" role="dialog" aria-modal="true" aria-labelledby="ksIptalBaslik">'
+    return '<div class="pm-overlay" id="ksModalIptal" hidden><div class="pm-dialog pt ks-dialog ks-dialog--dar" role="dialog" aria-modal="true" aria-labelledby="ksIptalBaslik">'
         . '<div class="pm-header"><span class="ks-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="ksIptalBaslik">Hareketi iptal et &mdash; <span data-iptal-no></span></h2>'
         . '<button type="button" class="pm-close" data-ks-kapat aria-label="Kapat">&#10005;</button></div>'
         . '<form method="post" action="kasa_kaydet.php" data-ks-ajax data-ok="Hareket iptal edildi" novalidate>'
@@ -408,7 +408,7 @@ function kasa_modal_form(array $aktifKasalar, array $gelirKalemleri, array $gide
         foreach ($seboTipler as $ref => $ad) $tip .= '<option value="' . (int)$ref . '">' . h($ad) . '</option>';
         $tip .= '</select></label>';
     }
-    return '<div class="pm-overlay" id="ksModalForm" hidden><div class="pm-dialog ks-dialog ks-dialog--genis ks-dialog--uzun" role="dialog" aria-modal="true" aria-labelledby="ksFormBaslik">'
+    return '<div class="pm-overlay" id="ksModalForm" hidden><div class="pm-dialog pt ks-dialog ks-dialog--genis ks-dialog--uzun" role="dialog" aria-modal="true" aria-labelledby="ksFormBaslik">'
         . '<div class="pm-header"><span class="ks-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="ksFormBaslik">Yeni hareket</h2><button type="button" class="pm-close" data-ks-kapat aria-label="Kapat">&#10005;</button></div>'
         . '<form method="post" action="kasa_kaydet.php" id="ksForm" data-ks-form novalidate>'
         . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="hareket_ekle"><input type="hidden" name="tur" value="">'
@@ -452,7 +452,7 @@ function kasa_fisleri_govde(PDO $pdo, bool $canli = false): string
     $kartlar = kasa_kart_listesi($pdo)['satirlar'];
     $ust = kasa_ust_menu('fisler');
     if (!$kartlar) {
-        return '<div class="kasa" id="kasa" data-sayfa="fis" data-bos="1">' . $ust
+        return '<div class="kasa pt" id="kasa" data-sayfa="fis" data-bos="1">' . $ust
             . kasa_bos('Henüz kasa yok', 'Hareket girmek için önce bir kasa ya da banka hesabı tanımlayın.', '<a class="btn btn-primary" href="kasa_tanimlari.php?sekme=kasa&amp;yeni=1">İlk kasanızı ekleyin</a>') . '</div>';
     }
     $secili = null;
@@ -549,7 +549,7 @@ function kasa_fisleri_govde(PDO $pdo, bool $canli = false): string
     if (cari_hazir($pdo) && $yazabilir) foreach (cari_kart_listesi($pdo, ['aktif' => 1])['satirlar'] as $c) $cariler[] = ['id' => (int)$c['id'], 'kod' => (string)$c['kod'], 'unvan' => (string)$c['unvan']];
     $veri = ['kasalar' => $bakiyeler, 'secili' => $tek ? (int)$secili['id'] : 0, 'cariler' => $cariler, 'tevsik' => KASA_TEVSIK_SINIRI_KURUS];
     $pbUyari = '';
-    return '<div class="kasa ks--tek-ekran" id="kasa" data-sayfa="fis" data-kasa="' . ($tek ? (int)$secili['id'] : 0) . '"' . (kasa_canli($pdo) ? ' data-canli' : '') . '>' . $ust
+    return '<div class="kasa pt ks--tek-ekran" id="kasa" data-sayfa="fis" data-kasa="' . ($tek ? (int)$secili['id'] : 0) . '"' . (kasa_canli($pdo) ? ' data-canli' : '') . '>' . $ust
         . ($not !== '' ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '')
         . '<div class="ks-ana">' . $solHtml
         . '<section class="ks-sag" aria-label="Kasa hareketleri">' . $baslik . $eylemler . kasa_filtre_html($F, $secili)
