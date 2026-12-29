@@ -4,6 +4,7 @@
 //   Bilgisayarda çift tık · Enter · Seç; telefonda karta dokunmak faturayı açar.
 //   Taslağı olan yükleme o taslağa gider, ötekinde fatura hazırlanır (sebo_fatura_hazirla_kaydet.php › olustur).
 //   v747: satır başındaki kutuyla (ya da Boşluk) aynı müşterinin birkaç yüklemesi işaretlenir; Seç hepsini tek faturaya alır.
+//   Çoğalt (ac({ kopya, ad })): aynı pencere; yeni fatura seçili faturanın bilgileriyle açılır (fatura_ref).
 //   data-ekle varsa pencere taslak ekranındadır: seçilenler o faturaya eklenir, telefonda dokunmak yalnız işaretler.
 // =========================================================
 (function () {
@@ -20,6 +21,8 @@
     const form = document.getElementById('imysForm');
     const ekle = pencere.dataset.ekle || '';
     const secAd = sec.textContent;
+    const baslik = document.getElementById('imysBaslik');
+    const baslikAd = baslik ? baslik.textContent : '';
     const telefon = window.matchMedia('(max-width: 767px)');
 
     let istek = 0;
@@ -103,8 +106,12 @@
         }
     }
 
-    function ac() {
+    function ac(secenek) {
         if (pencere.open) return;
+        const kopya = secenek && secenek.kopya ? String(secenek.kopya) : '';
+        const alan = form.querySelector('input[name="fatura_ref"]');
+        if (alan) alan.value = kopya;
+        if (baslik) baslik.textContent = kopya ? 'Çoğalt: ' + (secenek.ad ? secenek.ad + ' numaralı faturadan' : 'seçili faturadan') + ' yeni fatura, yükleme seç' : baslikAd;
         gidiyor = false;
         sec.textContent = secAd;
         pencere.showModal();
@@ -157,7 +164,7 @@
     sec.addEventListener('click', () => faturaAc(secili()));
     govde.addEventListener('change', e => { if (e.target.closest('.imys-isaret')) isaretYaz(); });
     pencere.querySelectorAll('[data-imys="kapat"]').forEach(b => b.addEventListener('click', () => pencere.close()));
-    pencere.addEventListener('close', () => { istek++; });
+    pencere.addEventListener('close', () => { if (!pencere.open) istek++; });   // 'close' geç gelir; pencere yeniden açıldıysa yeni istek düşmesin
     govde.addEventListener('click', e => {
         const tr = e.target.closest('tr');
         if (!tr || e.target.closest('td[data-col="isaret"]')) return;

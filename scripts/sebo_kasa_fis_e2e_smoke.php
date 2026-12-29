@@ -175,7 +175,7 @@ $r = $istek('kasa_kaydet.php', $form(['tur' => 'acilis', 'cari_id' => '']));
 ok('açılış SEBO\'ya gitmez', !empty($r['j']['ok']) && empty($r['j']['uyari']) && $is() === 0, mb_substr($r['govde'], 0, 400));
 $r = $istek('kasa_kaydet.php', $form(['sebo_tip' => '2']));
 $fid = (int)($r['j']['id'] ?? 0);
-ok('tahsilat kaydedildi, tek SEBO işi', $fid > 0 && empty($r['j']['uyari']) && $is() === 1 && str_contains($du($fid)['metin'] ?? '', 'bekliyor'), mb_substr($r['govde'], 0, 500));
+ok('tahsilat kaydedildi, tek SEBO işi', $fid > 0 && empty($r['j']['uyari']) && $is() === 1 && str_contains($du($fid)['metin'] ?? '', 'kaydediliyor'), mb_substr($r['govde'], 0, 500));
 $n = $say(); $tur();
 $ref = (int)($bagF($fid)['sebo_ref'] ?? 0); $b = $sfis($ref);
 ok('SEBO tahsil fişi: numara yalnız sayaçtan (533 varken 134), tutar girende, tip, kullanıcı', $ref === 401 && (int)$b['BELGE_NO'] === 134 && $sayac(31) === '135' && $sayac(32) === '700' && (float)$b['GIREN'] === 2500.75 && (float)$b['CIKAN'] === 0.0 && (int)$b['CARI_REF'] === 11
@@ -195,12 +195,12 @@ $r = $istek('sebo_kasa_fis_kaydet.php', ['islem' => 'gonder', 'id' => (string)$c
 ok('düğme ucu izinsiz role kapalı', str_contains((string)$r['hata'], 'forbidden') && $is() === 0, $goster([$r['kod'], $r['hata']]));
 $istek('sebo_kasa_fis_kaydet.php', ['islem' => 'gonder', 'id' => (string)$cs]); $istek('sebo_kasa_fis_kaydet.php', ['islem' => 'gonder', 'id' => (string)$izinsiz]);
 $tur(); $tur();
-ok('cari seçilince "SEBO\'ya yaz" düğmesi yazar; ortak cari yine kendi kaleminde kalır', (int)($bagF($cs)['belge_no'] ?? 0) === 701 && (int)($bagF($izinsiz)['belge_no'] ?? 0) === 135 && $har($cs)['durum'] === 'gecerli', $goster([$bagF($cs), $bagF($izinsiz), array_slice($loglar, -2)]));
+ok('cari seçilince "Yeniden dene" düğmesi yazar; ortak cari yine kendi kaleminde kalır', (int)($bagF($cs)['belge_no'] ?? 0) === 701 && (int)($bagF($izinsiz)['belge_no'] ?? 0) === 135 && $har($cs)['durum'] === 'gecerli', $goster([$bagF($cs), $bagF($izinsiz), array_slice($loglar, -2)]));
 
 echo "\n=== 6. İptal ===\n";
 $ipt = static fn(int $id, string $neden = 'yanlış kasa'): array => $istek('kasa_kaydet.php', ['islem' => 'hareket_iptal', 'id' => (string)$id, 'neden' => $neden]);
 $r = $ipt($fid);
-ok('iptal önce SEBO\'ya gider; bizde henüz geçerli', !empty($r['j']['ok']) && str_contains((string)($r['j']['mesaj'] ?? ''), 'SEBO') && $is() === 1 && $har($fid)['durum'] === 'gecerli', mb_substr($r['govde'], 0, 500));
+ok('iptal önce SEBO\'ya gider; bizde henüz geçerli', !empty($r['j']['ok']) && str_contains((string)($r['j']['mesaj'] ?? ''), 'iptal ediliyor') && $is() === 1 && $har($fid)['durum'] === 'gecerli', mb_substr($r['govde'], 0, 500));
 $tur();
 ok('SEBO\'da iptal, cari satırı kalktı; bizde de iptal, neden yazılı', $sfis($ref)['USER_ACT'] === 'İptal' && !$fb("SELECT REF FROM CARIHAREKET WHERE BELGE_REF = $ref") && $har($fid)['durum'] === 'iptal' && $har($fid)['iptal_neden'] === 'YANLIŞ KASA', $goster([$bag($ref), array_slice($loglar, -3)]));
 $n = $say(); $tur();

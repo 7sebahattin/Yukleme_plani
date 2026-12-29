@@ -84,7 +84,7 @@ function sebo_yn_engel(PDO $pdo, int $rid): ?string
         $f['durum'] === SeboKayitDurumu::INCELEME_GEREKLI && $f['sebo_ref'] === null => "Bu yüklemenin SEBO'ya yazılıp yazılmadığı belli değil; önce SEBO Gönderim ekranında incelenmeli.",
         $f['durum'] === SeboKayitDurumu::ESITLENDI, $f['durum'] === SeboKayitDurumu::INCELEME_GEREKLI => "Bu yükleme SEBO'ya yazıldı, SEBO'dan geri okunuyor; birkaç saniye sonra yeniden açın.",
         $f['durum'] === SeboKayitDurumu::GONDERIM_BEKLIYOR || sebo_gonderim_duzenlenebilir($f) => null,
-        default => "Bu yükleme şu an SEBO'ya yazılıyor; birkaç saniye sonra yeniden deneyin.",
+        default => "Bu yükleme şu an kaydediliyor; birkaç saniye sonra yeniden deneyin.",
     };
 }
 
@@ -112,7 +112,7 @@ function sebo_yn_geri_al(PDO $pdo, int $rid, array $fis, int $uid): void
     try {
         sebo_gonderim_geri_al($pdo, (int)$fis['id'], $uid, SEBO_GONDERIM_MODUL_YUKLEME);
     } catch (InvalidArgumentException) {   // ajan bu arada aldı
-        throw new InvalidArgumentException("Bu yükleme şu an SEBO'ya yazılıyor; birkaç saniye sonra yeniden deneyin.");
+        throw new InvalidArgumentException("Bu yükleme şu an kaydediliyor; birkaç saniye sonra yeniden deneyin.");
     }
 }
 
@@ -124,7 +124,7 @@ function sebo_yn_geri_al(PDO $pdo, int $rid, array $fis, int $uid): void
 function sebo_yn_gonder(PDO $pdo, int $rid, int $uid): void
 {
     if (!$pdo->inTransaction()) throw new LogicException('sebo_yn_gonder transaction içinde çağrılmalı.');
-    if (!function_exists('icerik_can') || !icerik_can('sebo.yukleme_gonder')) throw new InvalidArgumentException("Araç yükleme fişi SEBO'ya da yazılıyor; araç yüklemesini SEBO'ya gönderme yetkiniz yok.");
+    if (!function_exists('icerik_can') || !icerik_can('sebo.yukleme_gonder')) throw new InvalidArgumentException("Araç yükleme fişi için SEBO'ya yazma yetkiniz yok.");
     $eski = sebo_yn_fis($pdo, $rid);
     if ($eski !== null) sebo_yn_geri_al($pdo, $rid, $eski, $uid);
     $st = $pdo->prepare('SELECT * FROM loading_records WHERE id = ?');
@@ -164,7 +164,7 @@ function sebo_yn_gonder(PDO $pdo, int $rid, int $uid): void
     $paletler = []; $yok = 0;
     foreach ($kayitlar as $k) {
         $b = $bag[$k] ?? null;
-        if ($b !== null && $b['durum'] === 'gonderimde') throw new InvalidArgumentException("Seçilen palet fişlerinden birinin değişikliği SEBO'ya yazılıyor; birkaç saniye sonra yeniden kaydedin.");
+        if ($b !== null && $b['durum'] === 'gonderimde') throw new InvalidArgumentException("Seçilen palet fişlerinden birinin değişikliği kaydediliyor; birkaç saniye sonra yeniden kaydedin.");
         if ($b === null || $b['durum'] !== 'eslesti') { $yok++; continue; }
         $paletler[] = (int)$b['sebo_ref'];
     }
@@ -295,7 +295,7 @@ function sebo_yn_rozetler(PDO $pdo, array $ridler): array
                 $r['durum'] === SeboKayitDurumu::YEREL_TASLAK => ["SEBO'ya gönderilmedi", 'sebo-yok', $m],
                 $r['durum'] === SeboKayitDurumu::INCELEME_GEREKLI => ["SEBO'da kontrol edilmeli", 'sebo-yok', $m],
                 $r['durum'] === SeboKayitDurumu::GONDERIM_HATASI && $r['is_durum'] !== SeboIsDurumu::TEKRAR_DENE => ["SEBO'ya yazılamadı", 'sebo-yok', $m . ' Düzenle ile kaydederseniz yeniden gönderilir.'],
-                default => ["SEBO'ya yazılıyor", 'sebo-gecikmeli', 'Köprü programı açıksa birkaç saniye sürer.'],
+                default => ["Kaydediliyor", 'sebo-gecikmeli', 'Köprü programı açıksa birkaç saniye sürer.'],
             };
         }
     }

@@ -61,8 +61,8 @@ ok('geçersiz değer reddedilir: firma boş · tarih bozuk · plaka 21 karakter 
 ok('yalnız değişen alanlar kuyruğa girer', $kaydet(['sofor' => 'YENİ ŞOFÖR', 'plaka' => '34ABC1']) === ['sofor', 'plaka'] && $isSay() === 1
     && array_keys(json_decode((string)$tek('SELECT gonderim_yuku FROM sebo_duzeltmeler ORDER BY id DESC LIMIT 1'), true)['degisen']) === ['sofor', 'plaka']);
 $s = $satir();
-ok('bekleyen değer ekranda hemen görünür; ayna tablosu değişmez; durum mesajı "bekliyor"', $s['sofor'] === 'YENİ ŞOFÖR' && $s['plaka'] === '34ABC1' && $tek('SELECT sofor FROM sebo_yukleme_fisleri WHERE sebo_ref = 700') === 'ESKİ ŞOFÖR'
-    && str_contains((string)(sebo_duzeltme_durumu($db, YD, 700)['metin'] ?? ''), 'bekliyor'));
+ok('bekleyen değer ekranda hemen görünür; ayna tablosu değişmez; durum mesajı "kaydediliyor"', $s['sofor'] === 'YENİ ŞOFÖR' && $s['plaka'] === '34ABC1' && $tek('SELECT sofor FROM sebo_yukleme_fisleri WHERE sebo_ref = 700') === 'ESKİ ŞOFÖR'
+    && str_contains((string)(sebo_duzeltme_durumu($db, YD, 700)['metin'] ?? ''), 'kaydediliyor'));
 $eski2 = ['sofor' => 'YENİ ŞOFÖR', 'plaka' => '34ABC1'] + $mev;
 $kaydet(['sofor' => 'ÜÇÜNCÜ', 'aciklama' => 'NOT'], $eski2);
 $y = json_decode((string)$tek('SELECT gonderim_yuku FROM sebo_duzeltmeler ORDER BY id DESC LIMIT 1'), true)['degisen'];

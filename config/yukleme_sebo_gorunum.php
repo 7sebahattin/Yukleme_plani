@@ -156,7 +156,7 @@ function ysg_tiklanmayanlar(PDO $pdo, array $b): array
             $neden = trim(($kart ? 'Eşlenmemiş kart: ' . implode(', ', $kart) . '.' : '') . ($bosMusteri ? " SEBO'daki fişte müşteri boş." : ''));
             if ($neden === '') $neden = 'Kart eşlemesi eksik.';
         } elseif ($durum === 'gonderimde') {
-            $neden = "Bizdeki değişiklik SEBO'ya yazılıyor.";
+            $neden = "Değişiklik kaydediliyor.";
         } elseif ($durum === 'hatali') {
             $yazma = in_array('yazma', (array)json_decode((string)$x['hata_alanlari'], true), true);   // veritabanı hata metni ekrana basılmaz
             $neden = (string)$x['hata_mesaji'] !== '' && !$yazma ? (string)$x['hata_mesaji'] : 'Fiş işlenemedi.';
@@ -308,7 +308,7 @@ function ysg_govde(array $b, bool $duzenle = false, string $tiklanmayan = ''): v
 <section class="print-sheet view-sheet rv-sebo" data-sebo-ref="<?= $ref ?>">
 
 <?php if ((int)($b['silindi'] ?? 0) === 1 || (int)($b['iptal'] ?? 0) === 1): ?>
-<div class="flash flash-error"><?= (int)($b['silindi'] ?? 0) === 1 ? 'Bu araç yüklemesi SEBO\'da silinmiş.' : 'Bu araç yüklemesi SEBO\'da iptal edilmiş.' ?></div>
+<div class="flash flash-error"><?= (int)($b['silindi'] ?? 0) === 1 ? 'Bu araç yüklemesi silinmiş.' : 'Bu araç yüklemesi iptal edilmiş.' ?></div>
 <?php endif; ?>
 
 <div class="ysg-ust">

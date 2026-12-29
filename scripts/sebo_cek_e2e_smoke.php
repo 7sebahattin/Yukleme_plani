@@ -113,7 +113,7 @@ echo "\n=== 4. İptal ===\n";
 $r = $cek( $form(['seri_no' => ['BZ-79']])); $z = (int)($r['j']['id'] ?? 0); $tur(); $tur(); $tur();
 $zr = (int)($bagF($z)['sebo_ref'] ?? 0);
 $r = $cek( ['islem' => 'hareket_iptal', 'id' => (string)$har($z, 'giris'), 'neden' => 'yanlış girildi']);
-ok('iptal önce SEBO\'ya gider', !empty($r['j']['ok']) && str_contains((string)($r['j']['uyari'] ?? ''), 'SEBO') && $durum($z) === 'portfoy', mb_substr($r['govde'], 0, 500));
+ok('iptal önce SEBO\'ya gider', !empty($r['j']['ok']) && str_contains((string)($r['j']['uyari'] ?? ''), 'iptal ediliyor') && $durum($z) === 'portfoy', mb_substr($r['govde'], 0, 500));
 $tur(); $tur(); $tur();
 ok('SEBO iptal edildi, bizde de iptal', trim((string)($fb("SELECT USER_ACT FROM CEKDEKONT WHERE REF = $zr")[0]['USER_ACT'] ?? '')) === 'İptal' && $durum($z) === 'iptal' && ($bag($zr)['durum'] ?? '') === 'iptal', $goster([$bag($zr), $ek()]));
 $n = $say(); $tur(); $tur();

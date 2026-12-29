@@ -47,9 +47,9 @@ function sebo_ypl_baslik(PDO $pdo, int $ref): ?array
 /** Yükleme değişikliğe neden kapalı? '' = açık. */
 function sebo_ypl_kapali(array $b): string
 {
-    if ((int)($b['silindi'] ?? 0) === 1) return 'Bu araç yüklemesi SEBO\'da silinmiş.';
-    if ((int)($b['iptal'] ?? 0) === 1) return 'Bu araç yüklemesi SEBO\'da iptal edilmiş.';
-    if ((int)($b['ftr_ref'] ?? 0) > 0) return 'Bu yüklemenin SEBO\'da ihracat faturası var; paletleri değiştirilemez, iptal edilemez.';
+    if ((int)($b['silindi'] ?? 0) === 1) return 'Bu araç yüklemesi silinmiş.';
+    if ((int)($b['iptal'] ?? 0) === 1) return 'Bu araç yüklemesi iptal edilmiş.';
+    if ((int)($b['ftr_ref'] ?? 0) > 0) return 'Bu yüklemenin ihracat faturası var; paletleri değiştirilemez, iptal edilemez.';
     return '';
 }
 
@@ -68,11 +68,11 @@ function sebo_ypl_mesgul(PDO $pdo, array $refler): array
     $o = [];
     foreach (array_chunk($refler, 500) as $parca) {
         $in = implode(', ', array_fill(0, count($parca), '?'));
-        foreach (sebo_duzeltme_acik_satirlar($pdo, 'palet_duzelt', $parca) as $r) $o[(int)$r['hedef_ref']] = 'fişteki değişiklik SEBO\'ya yazılıyor';
+        foreach (sebo_duzeltme_acik_satirlar($pdo, 'palet_duzelt', $parca) as $r) $o[(int)$r['hedef_ref']] = 'fişteki değişiklik kaydediliyor';
         if (function_exists('sebo_pe_hazir') && sebo_pe_hazir($pdo)) {
             $st = $pdo->prepare("SELECT sebo_ref FROM sebo_palet_bag WHERE sebo_ref IN ($in) AND durum = 'gonderimde'");
             $st->execute($parca);
-            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) $o[(int)$x] ??= 'fişteki değişiklik SEBO\'ya yazılıyor';
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $x) $o[(int)$x] ??= 'fişteki değişiklik kaydediliyor';
             if (function_exists('yy_hazir') && yy_hazir($pdo)) {   // bizde açılmış, SEBO'da olmayan yüklemenin paleti
                 $st = $pdo->prepare('SELECT b.sebo_ref FROM sebo_palet_bag b JOIN `' . YY_PALET . "` y ON y.palet_record_id = b.loading_record_id WHERE b.sebo_ref IN ($in)");
                 $st->execute($parca);
@@ -280,7 +280,7 @@ function sebo_ypl_durumu(PDO $pdo, int $ref): ?array
             return ['tur' => 'error', 'asama' => $b['asama'], 'metin' => $ne($b['yuk']) . ' SEBO\'ya yazılamıyor: köprü programı eski. Yönetici SEBO Eşleme › Köprü sekmesinden yeni paketi (' . SEBO_YPL_ASGARI_AJAN . ') kurunca kendiliğinden yazılır.'];
         }
         return ['tur' => 'info', 'asama' => $b['asama'], 'metin' => $ne($b['yuk']) . ($b['asama'] === 'okunuyor'
-            ? ' SEBO\'ya yazıldı. Liste birkaç saniye içinde güncellenir.' : ' SEBO\'ya yazılmayı bekliyor. Köprü programı açıksa birkaç saniye sürer.')];
+            ? ' kaydedildi. Liste birkaç saniye içinde güncellenir.' : ' kaydediliyor, birkaç saniye sürer.')];
     }
     $st = $pdo->prepare('SELECT * FROM sebo_duzeltmeler WHERE modul = ? AND hedef_ref = ? AND durum <> ? ORDER BY id DESC LIMIT 1');
     $st->execute([SEBO_YPL_MODUL, $ref, SeboKayitDurumu::YEREL_TASLAK]);

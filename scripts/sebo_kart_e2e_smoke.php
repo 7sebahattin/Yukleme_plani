@@ -94,7 +94,7 @@ $sql("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birinci
 echo "\n=== 2. Eşli kartın düzeltilmesi ===\n";
 $uzun = 'ÖRNEK MAHALLESİ ATATÜRK BULVARI NO 125 KAT 3 DAİRE 7 ORGANİZE SANAYİ BÖLGESİ YANI TOPTANCI HALİ KARŞISI MERKEZ ANTALYA';
 $r = $istek('cari_kaydet.php', $formu('cari', $MUS, ['telefon' => '05321112233', 'adres' => $uzun]));
-ok('kart kaydı tek SEBO işi açar', str_contains((string)($r['j']['uyari'] ?? ''), 'SEBO\'ya da yazılıyor') && $is() === 1 && $ck(11)['GSM'] !== '05321112233', mb_substr($r['govde'], 0, 600));
+ok('kart kaydı tek SEBO işi açar', str_contains((string)($r['j']['uyari'] ?? ''), 'Kaydediliyor') && $is() === 1 && $ck(11)['GSM'] !== '05321112233', mb_substr($r['govde'], 0, 600));
 $r = $istek('cari_kaydet.php', $formu('cari', $MUS, ['vergi_dairesi' => 'KUMLUCA']));
 ok('bekleyen işin üstüne ikinci değişiklik tek işte birleşir', $is() === 1 && $is('iptal') === 1, $goster($r['j']));
 $tur();
@@ -120,7 +120,7 @@ echo "\n=== 3. Yeni kart ===\n";
 $v1 = $VKN('123456789');
 $r = $istek('cari_kaydet.php', ['islem' => 'kart_kaydet', 'aktif' => '1', 'unvan' => 'YENİ MÜŞTERİ GIDA LTD', 'tip' => 'musteri', 'vergi_no' => $v1, 'telefon' => '05551112233', 'para_birimi' => 'TRY']);
 $n = (int)($r['j']['id'] ?? 0);
-ok('yeni cari: kuyrukta, bizde kayıtlı', $n > 0 && $is() === 1 && str_contains((string)($r['j']['uyari'] ?? ''), 'SEBO\'da da açılıyor'), mb_substr($r['govde'], 0, 600));
+ok('yeni cari: kuyrukta, bizde kayıtlı', $n > 0 && $is() === 1 && str_contains((string)($r['j']['uyari'] ?? ''), 'Kart kaydediliyor'), mb_substr($r['govde'], 0, 600));
 $r = $istek('cari_kaydet.php', $formu('cari', $n, ['vergi_dairesi' => 'FİNİKE']));
 ok('SEBO açmadan düzeltilirse iş yeni hâliyle değişir', $is() === 1 && !empty($r['j']['ok']), $goster($r['j']));
 $tur();

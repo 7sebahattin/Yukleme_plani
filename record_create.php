@@ -115,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($_sf_kilit !== null) $errors[] = $_sf_kilit;
     }
     $_yn_acik = sebo_yn_acik(db());
-    if ($_yn_acik && array_filter($_sf_satirlar, static fn($x) => !empty($x['sebo_degisti']) && empty($x['kendi']))) $errors[] = 'Yükleme SEBO\'ya yazılırken palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
+    if ($_yn_acik && array_filter($_sf_satirlar, static fn($x) => !empty($x['sebo_degisti']) && empty($x['kendi']))) $errors[] = 'Palet değerleri buradan değiştirilemez; Palet Fişleri\'nden düzeltin.';
     $raw_pallets = [];
     if (!is_array($raw_pallets)) $raw_pallets = [];
     $computed = [];
@@ -316,7 +316,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'yerel_yukleme' => 1, 'palet_fisi_eklenen' => $_yy_sonuc['eklenen'],
                 'sebo_palet_guncellenen' => count(array_filter($_sf_satirlar, static fn($x) => !empty($x['degisti'])))]);
             set_flash('success', 'Araç yükleme fişi oluşturuldu (#' . $rec_id . ')' . ($_yy_sonuc['eklenen'] ? ', ' . count($_yy_sonuc['eklenen']) . ' palet fişi yüklemeye alındı' : '')
-                . (($_fz = count(array_filter($_sf_satirlar, static fn($x) => !empty($x['yeni'])))) ? ', ' . $_fz . ' palet fişsiz palet eklendi' : '') . '.' . ($_yn_acik ? ' SEBO\'ya yazılıyor.' : '')
+                . (($_fz = count(array_filter($_sf_satirlar, static fn($x) => !empty($x['yeni'])))) ? ', ' . $_fz . ' palet fişsiz palet eklendi' : '') . '.'
                 . (!$has_gidecek_ulke ? ' ⚠️ "Gideceği Ülke" kaydedilemedi — veritabanında "gidecek_ulke" kolonu eksik ve otomatik eklenemedi. migrate.php sayfasından elle ekleyin.' : ''));
             header('Location: record_view.php?id=' . $rec_id);
             exit;

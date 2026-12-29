@@ -409,7 +409,7 @@ Kural: iki sistem ikizdir, ekranda ayrım gösterilmez. Görünen metinlerde:
 | SEBO toplam kuralları tutuyor | Toplamlar tutarlı |
 
 - Aynı düşünceyle kalan metinleri `grep -n "SEBO" ihracat_maliyet.php` ile bulun.
-- **Dokunmayın:** "SEBO'ya gönder" ve "SEBO'da iptal et" düğmeleri, onay soruları ve gönderim durumunu anlatan cümleler (orada nereye yazıldığı bilinmeli); yöneticinin kurulum uyarısındaki "SEBO Köprüsü" kart adı ve köprü bağlantı hatası uyarıları; kod yorumları, işlev adları, yetki anahtarları.
+- *(v766 ile değişti: ayrı SEBO düğmesi ve cümlesi yok, bkz. SEBO_GERCEK_PROGRAM.md "Ayrı SEBO adımı yok".)* **Dokunmayın:** "SEBO'ya gönder" ve "SEBO'da iptal et" düğmeleri, onay soruları ve gönderim durumunu anlatan cümleler (orada nereye yazıldığı bilinmeli); yöneticinin kurulum uyarısındaki "SEBO Köprüsü" kart adı ve köprü bağlantı hatası uyarıları; kod yorumları, işlev adları, yetki anahtarları.
 - `SFH_KAYNAKLAR` (`config/sebo_fatura_hazirla_core.php` 29) içindeki fiyat kaynağı etiketleri görünen metindir, yalnız etiketi değiştirin, anahtarı değil.
 - Bu metinleri arayan testler var (`ihracat_maliyet_smoke.php` 151, `sebo_fatura_hazirla_smoke.php` 304); metni güncelleyin.
 
@@ -494,7 +494,7 @@ SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı k
 
 ### 9.1 Aşama 1 (v739) nasıl çalışır
 
-- Pencere: `config/ihracat_maliyet_yukleme_sec.php` + `assets/ihracat-maliyet-yukleme-sec.js`. Üç sekmede de "F2 Ekle" düğmesi ve F2 tuşu açar.
+- Pencere: `config/ihracat_maliyet_yukleme_sec.php` + `assets/ihracat-maliyet-yukleme-sec.js`. Üç sekmede de "F2 - Ekle" düğmesi ve F2 tuşu açar.
 - Liste: `ihracat_maliyet.php?secim=1` (yalnız okur, Ekle yetkisi ister). Eski üstte, en yeni altta ve seçilidir; telefonda en yeni üsttedir.
 - Varsayılan başlangıç 1 Ekim'dir, sezonun ilk haftalarında en az 60 gün geriye bakar (`sfh_yukleme_bas()`). Pencere, sekme ve sekme sayacı aynı tarihi kullanır.
 - Yarım kalmış faturası olan yükleme seçilince o fatura açılır, ikincisi yapılmaz.
@@ -554,9 +554,11 @@ SEBO'ya gönderim ayrı iştir ve kullanıcı yeniden başlatana kadar kapalı k
 
 Kullanıcı isteği, 28.12.2026. Bu bölüm önceki bölümlerdeki "satırın tamamı tıklanır", "Süzgeç" ve "SEBO'ya gönder düğmesi" yazılarının yerine geçer.
 
-- **Liste:** tek tık hücreyi seçer; çift tık, Enter, F4 ya da "Aç" kaydı açar (telefonda dokunmak açar). Boşluk seçili sütunda Bul'u açar. Bul sunucuda, süzgecin bütün sayfalarında arar (`?k[sütun]=mod:metin`; `im_bul_kimlikler()`); toplamlar, sayfalama, yazdırma ve Excel aramaya uyar. Süzgeç paneli yoktur; "Silinenleri Göster" tarihin yanındadır. Eski süzgeç adresleri çalışır, etiketinden kaldırılır.
+- **Liste:** tek tık hücreyi seçer; çift tık, Enter, F4 kaydı açar (telefonda dokunmak açar). Boşluk seçili sütunda Bul'u açar. Bul sunucuda, süzgecin bütün sayfalarında arar (`?k[sütun]=mod:metin`; `im_bul_kimlikler()`); toplamlar, sayfalama, yazdırma ve Excel aramaya uyar. Süzgeç paneli yoktur; "Silinenleri Göster" tarihin yanındadır. Eski süzgeç adresleri çalışır, etiketinden kaldırılır.
+- **Üst taraf (v765), SEBO'daki gibi iki sıra:** üstte F2 - Ekle · Çoğalt · F3 - Sil · Bul · Düzelt, sağda Yazdır ve Excel; altındaki mavi çubukta Başlangıç Tarihi, Belge No, Getir ve Silinenleri Göster. Başlık, Bitiş ve "Ara" kutusu yoktur (A2.2 ve A2.3'teki üst çubuk tanımının yerine geçer). Belge No tam numaradır, doluyken tarih aralığına bakılmaz. Plaka ve parti no Faturalar'da sütundur, Boşluk ile aranır, Excel'e iner. Eski bağlantılardaki `?bit=` ve `?ara=` etikette durur.
+- **Seçili satır düğmeleri (v765):** Düzelt faturayı düzenlemeye açar (`duzelt`), F3 / Delete / Sil faturayı iptal eder (`sebo_iptal`; Taslaklar'da taslağı siler), Çoğalt / Ctrl+Shift+D yükleme seçtirir ve gönderici, teslim bilgileri, KDV, açıklama ile satış fiyatlarını taşır (`im_taslak_cogalt()`; Fatura No, GÇB No, Takip No, avans, masraf ve notlar taşınmaz). Telefonda bu düğmeler yoktur; işlemler faturanın kendi sayfasındadır. İptal fatura listede kırmızıdır.
 - **Pencere:** `.mk-win` (Palet Fişi penceresiyle aynı çerçeve). Başlığından taşınır, kenarından boyutlanır, küçülür, büyür; liste arkada kullanılır. Yer ve boy oturumda hatırlanır (`im.pencere`). 900 pikselden dar ekranda kayıt kendi sayfasında açılır.
-- **Kaydet SEBO'ya da yazar:** ayrı gönder düğmesi ve `sebo_gonder` işlemi yoktur. `kaydet` → `sfy_kaydedince()`: anahtarlar (`sfy_acik`) ve izinler uygunsa kayıt aynı istekte kuyruğa girer. Anahtarların varsayılanı ve yeri değişmedi.
+- **Kaydet SEBO'ya da yazar:** ayrı gönder düğmesi ve `sebo_gonder` işlemi yoktur; faturadaki düğme yalnız "İptal"dir (v766). `kaydet` → `sfy_kaydedince()`: anahtarlar (`sfy_acik`) ve izinler uygunsa kayıt aynı istekte kuyruğa girer. Anahtarların varsayılanı ve yeri değişmedi.
 - **Yazılamıyorsa** kayıt bizde durur, nedeni taslağın üstünde görünür (`sfy_engel()`): birden çok yükleme, eksik satış fiyatı, boş kur / cari / şube, SEBO'da değişmiş fatura, kullanıcının SEBO karşılığı yok.
 - **SEBO'ya gitmeyen alanlar** (Fatura No, GÇB No, Takip No, Gönderici, Avans, teslim bilgileri, Gönderim şekli, Masraf, Notlar; düzeltmede KDV % de): yeni faturada dolu olanlar kaydederken adıyla söylenir. Düzeltmede bunlardan biri değiştiyse fatura SEBO'ya yazılmaz; yazılsaydı taslak kalkar ve değişiklik kaybolurdu.
 - Test: `sebo_fatura_hazirla_smoke.php` (3b), `ihracat_maliyet_liste_smoke.php` (5b), `ihracat_maliyet_liste_smoke.js`, `ihracat_maliyet_pencere_smoke.js`.

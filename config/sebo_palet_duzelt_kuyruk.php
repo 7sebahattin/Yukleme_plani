@@ -76,11 +76,11 @@ function sebo_pdz_kaydet(PDO $pdo, int $ref, string $islem, int $uid, ?array $on
     $bekleyen = null;
     foreach (sebo_duzeltme_acik_satirlar($pdo, SEBO_PDZ_MODUL, [$ref]) as $r) {
         $bekleyen = $r['yuk'];
-        if (($r['yuk']['islem'] ?? '') === 'iptal') throw new InvalidArgumentException("Bu fiş SEBO'da iptal ediliyor.");
+        if (($r['yuk']['islem'] ?? '') === 'iptal') throw new InvalidArgumentException("Bu fiş iptal ediliyor.");
         $st = $pdo->prepare('UPDATE sebo_sync_jobs SET durum = ?, guncelleme = ? WHERE id = ? AND durum IN (?, ?)');
         $st->execute([SeboIsDurumu::IPTAL, $simdi, (int)$r['son_is_id'], SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
         if ($st->rowCount() !== 1 || !sebo_gonderim_durum_yaz($pdo, (int)$r['id'], [(string)$r['durum'], SeboKayitDurumu::YEREL_TASLAK], ['son_mesaj' => 'Yeni değişiklikle birleştirildi.'], SEBO_PDZ_MODUL)) {
-            throw new InvalidArgumentException("Önceki değişiklik şu an SEBO'ya yazılıyor; birkaç saniye sonra yeniden kaydedin.");
+            throw new InvalidArgumentException("Önceki değişiklik şu an kaydediliyor; birkaç saniye sonra yeniden kaydedin.");
         }
     }
     $yuk = $islem === 'iptal' ? sebo_pd_iptal($pdo, $ref, $uid) : sebo_pd_fark($pdo, $ref, $uid, $once, $bekleyen);
@@ -141,11 +141,11 @@ function sebo_pdz_sil_kaydet(PDO $pdo, int $ref, int $uid): void
     if (!$pdo->inTransaction()) throw new LogicException('sebo_pdz_sil_kaydet transaction içinde çağrılmalı.');
     $pdo->prepare('UPDATE sebo_gonderim_ayar SET deger = deger WHERE anahtar = ?')->execute(['duzeltme_acik']);
     foreach (sebo_duzeltme_acik_satirlar($pdo, SEBO_PDZ_MODUL, [$ref]) as $r) {
-        throw new InvalidArgumentException(($r['yuk']['islem'] ?? '') === 'sil' ? "Bu fiş SEBO'dan siliniyor; SEBO'nun onayı bekleniyor." : "Bu fişin önceki işlemi henüz SEBO'ya yazılmadı; birkaç saniye sonra yeniden deneyin.");
+        throw new InvalidArgumentException(($r['yuk']['islem'] ?? '') === 'sil' ? "Bu fiş siliniyor; birkaç saniye sürer." : "Bu fişin önceki işlemi henüz tamamlanmadı; birkaç saniye sonra yeniden deneyin.");
     }
     ['fis' => $f] = sebo_pd_ayna($pdo, $ref);
     if ($f === null || (int)$f['silindi'] === 1) throw new InvalidArgumentException("Bu fiş SEBO'da zaten silinmiş; birkaç saniye sonra listeden kalkar.");
-    if ((int)$f['iptal'] !== 1) throw new InvalidArgumentException("Bu fiş SEBO'da iptal görünmüyor; önce iptal edilmeli.");
+    if ((int)$f['iptal'] !== 1) throw new InvalidArgumentException("Bu fişin iptali henüz tamamlanmadı; birkaç saniye sonra yeniden deneyin.");
     if ((int)($f['yukleme_ref'] ?? 0) > 0) throw new InvalidArgumentException("Bu fiş SEBO'da araca yüklenmiş; silinemez.");
     $yuk = sebo_palet_duzelt_yuk_dogrula(['islem' => 'sil', 'hedef_ref' => $ref, 'belge_no' => (int)$f['belge_no'], 'user_name' => sebo_pd_kullanici($pdo, $uid),
         'degisen' => [], 'satirlar' => [], 'detay' => []]);

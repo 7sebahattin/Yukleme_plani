@@ -36,7 +36,7 @@ try {
     switch ((string)($_POST['islem'] ?? '')) {
         case 'gonder':
             sebo_sg_gonder($pdo, $id, (int)($auth_user['id'] ?? 0), 'cari');
-            $git('success', 'Fiş SEBO\'ya yazılıyor; birkaç saniye içinde SEBO belge numarası görünür.');
+            $git('success', 'Fiş kaydediliyor; birkaç saniye içinde SEBO belge numarası görünür.');
 
         case 'tamam':
             $bag = sebo_sg_bag($pdo, $m, $id);

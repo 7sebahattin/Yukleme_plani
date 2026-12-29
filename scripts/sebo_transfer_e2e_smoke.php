@@ -169,7 +169,7 @@ $sql("INSERT INTO sebo_kartlar (tur, sebo_anahtar, sebo_ref, kod, ad) VALUES ('k
 $sql("INSERT INTO sebo_esleme (tur, sebo_anahtar, yerel_tablo, yerel_id, birincil) VALUES ('kullanici', 'SEBOKUL1', 'users', 1, 1)");
 $r = $istek('stok_kaydet.php', $formu());
 $fid = (int)($r['j']['id'] ?? 0);
-ok('fiş kaydedildi, tek SEBO işi', $fid > 0 && !str_contains((string)($r['j']['uyari'] ?? ''), 'SEBO') && $is() === 1 && str_contains($du($fid)['metin'] ?? '', 'bekliyor'), mb_substr($r['govde'], 0, 500));
+ok('fiş kaydedildi, tek SEBO işi', $fid > 0 && !str_contains((string)($r['j']['uyari'] ?? ''), 'SEBO') && $is() === 1 && str_contains($du($fid)['metin'] ?? '', 'kaydediliyor'), mb_substr($r['govde'], 0, 500));
 $n = $say();
 $tur();
 $ref = (int)($bagF($fid)['sebo_ref'] ?? 0); $b = $sfis($ref); $d = $sdet($ref);
@@ -182,7 +182,7 @@ $r = $istek('sebo_stok_giris_kaydet.php', ['islem' => 'gonder', 'id' => (string)
 ok('düğme ucu izinsiz role kapalı', str_contains((string)$r['hata'], 'forbidden') && $is() === 0, $goster([$r['kod'], $r['hata'], $r['flash']]));
 $istek('sebo_stok_giris_kaydet.php', ['islem' => 'gonder', 'id' => (string)$izinsiz]);
 $tur();
-ok('"SEBO\'ya yaz" düğmesi eski fişi yazar', (int)($bagF($izinsiz)['belge_no'] ?? 0) === 13, $goster(array_slice($loglar, -2)));
+ok('"Yeniden dene" düğmesi eski fişi yazar', (int)($bagF($izinsiz)['belge_no'] ?? 0) === 13, $goster(array_slice($loglar, -2)));
 $sql("UPDATE sebo_esleme SET birincil = 0 WHERE tur = 'depo' AND sebo_anahtar = '62'");
 $r = $istek('stok_kaydet.php', $formu());
 ok('hedef depo SEBO\'da eşli değilse söylenir', str_contains((string)($r['j']['uyari'] ?? ''), 'hedef depo') && $is() === 0, mb_substr($r['govde'], 0, 400));

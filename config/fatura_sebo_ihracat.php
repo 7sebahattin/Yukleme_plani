@@ -318,7 +318,7 @@ function fsi_detay_html(PDO $pdo, int $ref, array $q = []): string
         . '<th scope="col" class="ft-sayi">Fiyat (' . h($dv) . ')</th><th scope="col" class="ft-sayi">Tutar</th>'
         . ($maliyetCan ? '<th scope="col" class="ft-sayi">Maliyet fiyatı</th><th scope="col" class="ft-sayi">Satır maliyeti (TL)</th><th scope="col" class="ft-sayi">Satır K/Z (TL)</th>' : '');
     $satirH = '<h3 class="ft-bolum-baslik">Satırlar <small>' . count($y['satirlar']) . '</small></h3>'
-        . (!$y['satirlar'] ? '<p class="ft-ipucu">' . ($iptal ? 'İptal edilen faturanın satırları SEBO\'da silinir.' : 'Satır yok.') . '</p>'
+        . (!$y['satirlar'] ? '<p class="ft-ipucu">' . ($iptal ? 'İptal edilen faturanın satırları silinir.' : 'Satır yok.') . '</p>'
             : '<div class="ft-dtablo-kaydir table-wrap"><table class="data-table ft-tablo ft-dtablo"><caption class="ft-sr">Fatura satırları</caption><thead><tr>' . $th . '</tr></thead><tbody>' . $tr . '</tbody>'
             . '<tfoot><tr><th colspan="3">Toplam</th><th class="ft-sayi">' . h($kg($b['palet'])) . '</th><th class="ft-sayi">' . h($kg($b['adet'])) . '</th><th class="ft-sayi">' . h($kg($b['darali'])) . '</th>'
             . '<th class="ft-sayi">' . h($kg($b['safi'])) . '</th><th class="ft-sayi">' . h($kg($b['fire'])) . '</th><th class="ft-sayi">' . h($kg($b['net'])) . '</th><th></th><th class="ft-sayi">' . h($para($b['tutar'])) . '</th>'
@@ -391,8 +391,8 @@ function fsi_detay_html(PDO $pdo, int $ref, array $q = []): string
     $bagH = $bag ? '<p class="ft-baglar"><b>Bağlantılar:</b> ' . implode(' · ', $bag) . '</p>' : '';
 
     $meta1 = '<span>' . h(fatura_tarih_tr((string)$b['tarih'])) . '</span><span>Cari: ' . h($kart('cari', $b['cari_ref'])) . '</span><span>' . h($dv) . ($dv !== 'TL' && !$kurYok ? ' · kur ' . h($ondalik($b['dov_kuru'])) : '') . '</span>';
-    $serit = $silindi ? '<div class="ft-iptal-serit" role="note"><b>SEBO\'da silindi.</b> Kayıt yalnız geçmiş için görünür.</div>'
-        : ($iptal ? '<div class="ft-iptal-serit" role="note"><b>SEBO\'da iptal edildi.</b> Bağlı araç yüklemesinin kilidi kalktı.</div>' : '');
+    $serit = $silindi ? '<div class="ft-iptal-serit" role="note"><b>Silindi.</b> Kayıt yalnız geçmiş için görünür.</div>'
+        : ($iptal ? '<div class="ft-iptal-serit" role="note"><b>İptal edildi.</b> Bağlı araç yüklemesinin kilidi kalktı.</div>' : '');
     $bilgi = '<p class="ft-bilgi-kutu">Bu fatura SEBO\'da kesildi ve maliyeti SEBO\'da yapıldı. Cari borcu SEBO yazar; burada cariye ya da stoka hareket yazılmaz.'
         . ' Değişiklik şimdilik SEBO\'da yapılır.</p>';
     return '<section class="ft-detay" id="ftDetay" data-sebo-ref="' . $ref . '" data-tur="satis_ihracat" data-durum="' . ($iptal ? 'iptal' : 'gecerli') . '" aria-label="Belge detayı"><div class="ft-detay-kart">'

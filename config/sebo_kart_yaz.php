@@ -180,7 +180,7 @@ function sebo_kart_isle(PDO $pdo, string $modul, int $id, ?array $once, int $uid
         if ($ayna[$a] === null) throw new InvalidArgumentException('köprü programı ' . SEBO_KART_ASGARI_AJAN . ' ya da üstü olmalı (yönetici: SEBO Eşleme › Köprü).');
         $e[$a] = $ayna[$a]; $y[$a] = $yeni[$a];
     }
-    return sebo_duzeltme_kaydet($pdo, $m, $ref, min($ref, SEBO_YAZMA_SINIR['belge_no_azami']), $e, $y, $uid, true) ? 'SEBO\'ya da yazılıyor.' : '';
+    return sebo_duzeltme_kaydet($pdo, $m, $ref, min($ref, SEBO_YAZMA_SINIR['belge_no_azami']), $e, $y, $uid, true) ? 'Kaydediliyor, birkaç saniye sürer.' : '';
 }
 
 /**
@@ -222,7 +222,7 @@ function sebo_kart_ac(PDO $pdo, string $modul, int $id, int $uid): string
             $st->execute([SeboIsDurumu::IPTAL, $simdi, (int)$r['son_is_id'], SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
             if ($st->rowCount() !== 1 || !sebo_gonderim_durum_yaz($pdo, (int)$r['id'], [(string)$r['durum'], SeboKayitDurumu::YEREL_TASLAK], ['son_mesaj' => 'Kartın yeni hâliyle değiştirildi.'], $m)) {
                 $pdo->rollBack();
-                return 'Kart şu an SEBO\'da açılıyor; son değişiklik kart açılınca yazılacak.';   // sebo_kart_sonuc
+                return 'Kart şu an kaydediliyor; son değişiklik kart açılınca yazılacak.';   // sebo_kart_sonuc
             }
         }
         if (sebo_kart_bagli($pdo, $tur, $id) !== null) { $pdo->commit(); return 'Kart zaten SEBO ile eşli.'; }
@@ -238,7 +238,7 @@ function sebo_kart_ac(PDO $pdo, string $modul, int $id, int $uid): string
         throw $e;
     }
     if (function_exists('audit_log_event')) audit_log_event('sebo_duzelt', 'sebo_duzeltme', $did, null, ['tur' => $m, 'islem' => 'ekle', 'yerel_id' => $id]);
-    return 'SEBO\'da da açılıyor.';
+    return 'Kart kaydediliyor, birkaç saniye sürer.';
 }
 
 /** SEBO'da bu kartın aynısı (aynı vergi no, yoksa aynı ad) → SEBO anahtarı; null = yok. @throws InvalidArgumentException belirsiz ya da başka karta bağlı */
@@ -446,7 +446,7 @@ function sebo_kart_durumu(PDO $pdo, string $modul, array $kart): ?array
         if ($s !== '' && version_compare($s, SEBO_KART_ASGARI_AJAN, '<')) {
             return ['tur' => 'error', 'metin' => 'Kart SEBO\'ya yazılamıyor: köprü programı eski. Yönetici SEBO Eşleme › Köprü sekmesinden yeni paketi (' . SEBO_KART_ASGARI_AJAN . ') kurunca kendiliğinden yazılır.'];
         }
-        return ['tur' => 'info', 'metin' => ($bag === null ? 'Kart SEBO\'da açılmayı' : 'Değişiklik SEBO\'ya yazılmayı') . ' bekliyor. Köprü programı açıksa birkaç saniye sürer.'];
+        return ['tur' => 'info', 'metin' => ($bag === null ? 'Kart' : 'Değişiklik') . ' kaydediliyor, birkaç saniye sürer.'];
     }
     $st = $pdo->prepare('SELECT * FROM sebo_duzeltmeler WHERE modul = ? AND hedef_ref = ? AND durum <> ? ORDER BY id DESC LIMIT 1');
     $st->execute([$m, $hedef, SeboKayitDurumu::YEREL_TASLAK]);

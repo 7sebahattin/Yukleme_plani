@@ -181,7 +181,7 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
     $y = sebo_fatura_detay($pdo, $faturaRef);
     if ($y === null) throw new InvalidArgumentException('Bu fatura aynada yok.');
     $b = $y['baslik'];
-    if ((int)$b['silindi'] === 1 || (int)$b['iptal'] === 1) throw new InvalidArgumentException('Bu fatura SEBO\'da silinmiş ya da iptal edilmiş; düzenlenemez.');
+    if ((int)$b['silindi'] === 1 || (int)$b['iptal'] === 1) throw new InvalidArgumentException('Bu fatura silinmiş ya da iptal edilmiş; düzenlenemez.');
     $satirlar = array_values(array_filter($y['satirlar'], static fn(array $s): bool => (int)($s['stok_ref'] ?? 0) > 0));
     if (!$satirlar) throw new InvalidArgumentException('Bu faturanın ürünlü satırı yok; düzenlenecek bir şey yok.');
     if (count($satirlar) > SFH_SINIR['satir_azami'] || count($y['maliyet']) > SFH_SINIR['maliyet_azami']) throw new InvalidArgumentException('Faturada çok fazla satır var.');
@@ -249,6 +249,49 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
     }
     if (function_exists('audit_log_event')) audit_log_event('create', SFH_AUDIT, $id, null, ['islem' => 'duzelt', 'fatura_ref' => $faturaRef, 'yukleme_ref' => count($yuk) > 1 ? implode(',', $yuk) : $yuklemeRef, 'satir' => count($sat), 'maliyet_satir' => count($mal)]);
     return $id;
+}
+
+/**
+ * Çoğalt: yeni taslağa seçili faturanın başlık bilgilerini ve satış fiyatlarını taşır. Miktarlar yüklemeden gelir.
+ * O faturaya özel olanlar (Fatura No, GÇB No, Takip No, avans, masraf, notlar) taşınmaz. Döviz farklıysa fiyat da taşınmaz.
+ * Fiyat eşi: aynı ürün + ambalaj, yoksa ürünün o faturadaki tek fiyatı. @return int fiyatı taşınan satır sayısı
+ */
+function im_taslak_cogalt(PDO $pdo, int $id, int $faturaRef, int $uid): int
+{
+    $y = sebo_fatura_detay($pdo, $faturaRef);
+    $t = sfh_taslak_getir($pdo, $id);
+    if ($y === null || $t === null) throw new InvalidArgumentException('Çoğaltılacak fatura bulunamadı.');
+    $b = $y['baslik'];
+    $ek = im_fatura_ek_degerleri($b);
+    $tam = $urun = [];
+    foreach ($y['satirlar'] as $s) {
+        if ($s['fiyat'] === null || (float)$s['fiyat'] <= 0) continue;
+        $f = round((float)$s['fiyat'], 4);
+        $tam[(int)$s['stok_ref'] . '|' . (int)($s['ambalaj_ref'] ?? 0)] = $f;
+        $urun[(int)$s['stok_ref']][(string)$f] = $f;
+    }
+    $say = 0;
+    db_tx($pdo, static function (PDO $pdo) use ($id, $b, $t, $ek, $tam, $urun, $uid, &$say): void {
+        sfh_ek_yaz($pdo, $id, ['fatura_no' => null, 'gcb_no' => '', 'takip_no' => '', 'avans' => null] + array_intersect_key($ek, SFH_EK_ALANLAR));
+        sfh_ek2_yaz($pdo, $id, ['masraf_tutar' => null, 'notlar' => ''] + array_intersect_key($ek, SFH_EK2_ALANLAR));
+        $pdo->prepare('UPDATE sebo_fatura_taslaklari SET aciklama = ?, updated_at = ?, updated_by = ? WHERE id = ?')
+            ->execute([mb_substr((string)($b['aciklama'] ?? ''), 0, 160), date('Y-m-d H:i:s'), $uid ?: null, $id]);
+        if ((int)($b['dov_ref'] ?? 0) !== (int)($t['taslak']['dov_ref'] ?? 0)) return;
+        $us = $pdo->prepare("UPDATE sebo_fatura_taslak_satirlari SET fiyat = ?, tutar = ?, fiyat_kaynak = 'elle' WHERE id = ? AND taslak_id = ?");
+        foreach ($t['satirlar'] as $s) {
+            $tek = $urun[(int)$s['stok_ref']] ?? [];
+            $f = $tam[(int)$s['stok_ref'] . '|' . (int)$s['ambalaj_ref']] ?? (count($tek) === 1 ? reset($tek) : null);
+            if ($f === null) continue;
+            $us->execute([$f, sfh_tutar((float)$s['net'], $f), (int)$s['id'], $id]);
+            $say++;
+        }
+        if ($say > 0) {
+            $yeni = sfh_taslak_getir($pdo, $id);
+            sfh_toplamlari_yaz($pdo, $id, $yeni['satirlar'], $yeni['maliyet']);
+        }
+    });
+    if (function_exists('audit_log_event')) audit_log_event('update', SFH_AUDIT, $id, null, ['islem' => 'cogalt', 'fatura_ref' => $faturaRef, 'fiyat' => $say]);
+    return $say;
 }
 
 /** Taslağın KDV oranı: taslakta yazılan; yoksa düzeltme taslağında SEBO faturasınınki; ikisi de yoksa null (SEBO gibi 0'dan başlar). */

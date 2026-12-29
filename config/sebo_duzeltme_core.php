@@ -96,7 +96,7 @@ function sebo_duzeltme_kaydet(PDO $pdo, string $modul, int $ref, int $belgeNo, a
             $st->execute([SeboIsDurumu::IPTAL, $simdi, (int)$r['son_is_id'], SeboIsDurumu::KUYRUKTA, SeboIsDurumu::TEKRAR_DENE]);
             if ($sirala && $st->rowCount() !== 1) continue;   // kartlar: yazılmakta olanın ARKASINA ayrı iş olarak girer (kart bizde zaten kaydedildi)
             if ($st->rowCount() !== 1 || !sebo_gonderim_durum_yaz($pdo, (int)$r['id'], [(string)$r['durum'], SeboKayitDurumu::YEREL_TASLAK], ['son_mesaj' => 'Yeni düzeltmeyle birleştirildi.'], $modul)) {
-                throw new InvalidArgumentException('Önceki düzeltme şu an SEBO\'ya yazılıyor; birkaç saniye sonra yeniden kaydedin.');
+                throw new InvalidArgumentException('Önceki düzeltme şu an kaydediliyor; birkaç saniye sonra yeniden kaydedin.');
             }
             foreach ($r['yuk']['degisen'] as $alan => $v) {
                 // Form, bekleyen düzeltmeden önce açılmışsa başkasının kaydettiği değer sessizce ezilmez.
@@ -160,7 +160,7 @@ function sebo_duzeltme_durumu(PDO $pdo, string $modul, int $ref): ?array
     if (!sebo_duzeltme_hazir($pdo)) return null;
     if (sebo_duzeltme_acik_satirlar($pdo, $modul, [$ref])) {
         if (sebo_gonderim_ajan_eski($pdo)) return ['tur' => 'error', 'metin' => 'Son düzeltmeniz SEBO\'ya yazılamıyor: köprü programı eski. Yönetici SEBO Eşleme › Köprü sekmesinden yeni paketi (' . SEBO_GONDERIM_ASGARI_AJAN . ') kurunca kendiliğinden yazılır.'];
-        return ['tur' => 'info', 'metin' => 'Son düzeltmeniz SEBO\'ya yazılmayı bekliyor. Köprü programı açıksa birkaç saniye sürer.'];
+        return ['tur' => 'info', 'metin' => 'Son düzeltmeniz kaydediliyor, birkaç saniye sürer.'];
     }
     $st = $pdo->prepare('SELECT * FROM sebo_duzeltmeler WHERE modul = ? AND hedef_ref = ? AND durum <> ? ORDER BY id DESC LIMIT 1');
     $st->execute([$modul, $ref, SeboKayitDurumu::YEREL_TASLAK]);

@@ -130,6 +130,41 @@ ok('eski belge + fatura + cari + takip + doviz + maliyetsiz + silinen çalışı
 $rChip = $sayfa(['get' => ['doviz' => 'EUR', 'ara' => 'BETA']]);
 ok('etkin süzgeç etiketleri tek tek kaldırılabilir', str_contains($rChip['govde'], 'Döviz: EUR') && str_contains($rChip['govde'], 'Ara: BETA') && str_contains($rChip['govde'], 'im-aktif-suzgecler'));
 
+echo "\n=== 2b. Üst taraf SEBO'daki gibi iki sıra: düğmeler + mavi çubuk (Ara, Bitiş ve başlık yok) ===\n";
+$cubuk = static function (string $g): string { return preg_match('/<form method="get"[^>]*id="imFiltre">(.*?)<\/form>/s', $g, $m) ? $m[1] : ''; };
+$arac = static function (string $g): string { return preg_match('/<div class="pf-toolbar im-pf-araclar"[^>]*>(.*?)<form method="get"/s', $g, $m) ? $m[1] : ''; };
+$dugme = static fn(string $a): array => preg_match_all('/data-im="(\w+)"/', $a, $m) ? $m[1] : [];
+$cb = $ar = [];
+foreach (['faturalar', 'yuklemeler', 'taslaklar'] as $s2) { $g2 = $sayfa(['get' => ['sekme' => $s2]])['govde']; $cb[$s2] = $cubuk($g2); $ar[$s2] = $arac($g2); }
+ok('üst sıra: F2 - Ekle · Çoğalt · F3 - Sil · Bul · Düzelt, sağda Yazdır (sekmeye uymayan düğme yok)',
+    $dugme($ar['faturalar']) === ['cogalt', 'sil', 'bul', 'duzelt', 'yazdir'] && $dugme($ar['taslaklar']) === ['sil', 'bul', 'duzelt', 'yazdir'] && $dugme($ar['yuklemeler']) === ['bul', 'duzelt', 'yazdir']
+    && strpos($ar['faturalar'], 'F2 - Ekle') < strpos($ar['faturalar'], '>Çoğalt<') && str_contains($ar['faturalar'], '>F3 - Sil<') && str_contains($ar['faturalar'], '>Düzelt<') && str_contains($ar['yuklemeler'], '>Fatura aç<'),
+    json_encode(array_map($dugme, $ar)));
+ok('mavi çubuk: üç sekmede Belge No kutusu + Getir', !array_filter($cb, static fn(string $c): bool => !str_contains($c, 'name="belge"') || !str_contains($c, 'class="pf-getir">Getir<')));
+ok('üç sekmede de Ara kutusu, Bitiş ve başlık yok; düğmeler mavi çubukta değil', !array_filter($cb, static fn(string $c): bool => $c === '' || str_contains($c, 'type="search"')
+    || str_contains($c, 'Bitiş') || str_contains($c, '<h1') || str_contains($c, 'data-im="')));
+ok('Faturalar: "Başlangıç Tarihi" + "Silinenleri Göster"; Yüklemeler: yalnız "Başlangıç Tarihi"; Taslaklar: tarih yok',
+    str_contains($cb['faturalar'], 'Başlangıç Tarihi <input type="date" name="bas"') && str_contains($cb['faturalar'], 'Silinenleri Göster')
+    && str_contains($cb['yuklemeler'], 'Başlangıç Tarihi <input type="date" name="bas"') && !str_contains($cb['yuklemeler'], 'Silinenleri')
+    && !str_contains($cb['taslaklar'], 'type="date"'));
+$suz2 = sebo_fatura_suzgec([]);
+ok('Faturalar bitiş tarihi olmadan son 30 günü açar', $suz2['bit'] === '' && $suz2['bas'] === date('Y-m-d', strtotime('-29 days')), json_encode($suz2));
+foreach (['faturalar', 'yuklemeler'] as $s2) {
+    $g2 = $sayfa(['get' => ['sekme' => $s2, 'bas' => $eski, 'bit' => $dun, 'ara' => 'BETA']])['govde'];
+    ok("$s2: eski bağlantıdaki bit / ara etikette görünür, tarih değişince düşmez", str_contains($g2, 'Bitiş: ' . date('d.m.Y', strtotime($dun))) && str_contains($g2, 'Ara: BETA')
+        && str_contains($cubuk($g2), '<input type="hidden" name="bit" value="' . $dun . '">') && str_contains($cubuk($g2), '<input type="hidden" name="ara" value="BETA">'));
+}
+$satirlar2 = static fn(string $g): array => preg_match_all('/<tr[^>]*data-record-id="(\w+)"/', $g, $m) ? $m[1] : [];
+$gBel = $sayfa(['get' => ['bas' => $bugun, 'belge' => '500']])['govde'];
+ok('Belge No kutusu faturayı numarasıyla bulur, kutuda yazılı kalır', $satirlar2($gBel) === ['f1001'] && str_contains($cubuk($gBel), 'name="belge"') && str_contains($cubuk($gBel), 'value="500"')
+    && !str_contains($cubuk($gBel), '<input type="hidden" name="belge"'), json_encode($satirlar2($gBel)));
+$gP = $sayfa(['get' => ['bas' => $eski]])['govde'];
+ok('Plaka / Dorse ve Parti No sütunu bağlı yüklemeden gelir', str_contains($gP, 'data-col="plaka" data-value="34 ABC 901"') && str_contains($gP, 'data-col="parti_no" data-value="PRT-ALPHA-1"'));
+$gB = $sayfa(['get' => ['bas' => $eski, 'k' => ['plaka' => 'icinde:06 XYZ']]])['govde'];
+ok('Bul plakada arar', str_contains($gB, '?ref=1002"') && !str_contains($gB, '?ref=1001"'), (string)preg_match_all('/\?ref=\d+/', $gB));
+$csvP = $sayfa(['get' => ['bas' => $eski, 'export' => 'csv']])['govde'];
+ok('Excel dosyasında plaka ve parti var', str_contains($csvP, 'Plaka / Dorse') && str_contains($csvP, '06 XYZ 902') && str_contains($csvP, 'PRT-BETA-2'));
+
 echo "\n=== 3. Yüklemeler ve Taslaklar sekmeleri ===\n";
 $db->prepare("INSERT INTO sebo_sync_state (kapsam, son_ref, son_damga, ozet, guncelleme) VALUES ('maliyet', 1, ?, '{}', ?)")->execute([$simdi, $simdi]);
 ok('yüklemeler ara: belge_no / cari / parti / plaka + bit tarih süzgeci',
@@ -154,6 +189,10 @@ ok('taslaklar ara (belge_no, plaka, cari) ve durum süzgeci (taslak / duzeltme)'
     && count(sfh_taslak_liste($db, ['ara' => 'ALPHA'])) === 1
     && count(sfh_taslak_liste($db, ['durum' => 'taslak'])) === 1
     && count(sfh_taslak_liste($db, ['durum' => 'duzeltme'])) === 1);
+$gBY = $sayfa(['get' => ['sekme' => 'yuklemeler', 'bas' => $bugun, 'belge' => '5503']])['govde'];
+$gBT = $sayfa(['get' => ['sekme' => 'taslaklar', 'belge' => '5504']])['govde'];
+ok('Belge No kutusu yüklemede (tarihe bakmadan) ve taslakta da çalışır', $satirlar2($gBY) === ['y903'] && $satirlar2($gBT) === ['t' . $tidNormal]
+    && $satirlar2($sayfa(['get' => ['sekme' => 'taslaklar', 'belge' => '550']])['govde']) === [], json_encode([$satirlar2($gBY), $satirlar2($gBT)]));
 $rTas = $sayfa(['get' => ['sekme' => 'taslaklar']]);
 ok('taslaklar ekranı: belge_no · plaka ana metin + #id küçük yanında + alt kartlar',
     str_contains($rTas['govde'], '<b>5504 · 07 ANT 904</b></a> <small class="im-taslak-no">#' . $tidNormal . '</small>')
@@ -170,10 +209,10 @@ $ekleVar = $rozet = true;
 foreach ($sekmeler as $s3) {
     $g3 = $sayfa(['get' => ['sekme' => $s3]])['govde'];
     $ekleVar = $ekleVar && preg_match('/<a href="[^"]*sekme=yuklemeler" id="imAddBtn"[^>]*data-yukleme-sec/', $g3) === 1
-        && str_contains($g3, 'F2 Ekle') && str_contains($g3, 'id="imysDialog"') && str_contains($g3, 'ihracat-maliyet-yukleme-sec.js');
+        && str_contains($g3, 'F2 - Ekle') && str_contains($g3, 'id="imysDialog"') && str_contains($g3, 'ihracat-maliyet-yukleme-sec.js');
     $rozet = $rozet && preg_match('/Faturası kesilmemiş yüklemeler\s*<[^>]*>\s*2\s*</u', $g3) === 1;
 }
-ok('üç sekmede de "F2 Ekle" düğmesi ve Yükleme seç penceresi var', $ekleVar);
+ok('üç sekmede de "F2 - Ekle" düğmesi ve Yükleme seç penceresi var', $ekleVar);
 ok('sekme sayacı faturası kesilmemiş yüklemeleri sayar (2)', $rozet && sfh_yukleme_say($db) === 2);
 $sec = static fn(array $g = [], array $s = []) => $sayfa($s + ['get' => ['secim' => '1'] + $g]);
 $rSec = $sec();
@@ -329,9 +368,9 @@ $ykBul = $sayfa(['get' => ['sekme' => 'yuklemeler', 'k' => ['belge_no' => 'esit:
 ok('yüklemeler ve taslaklar sekmesinde de Bul listeyi ve kartları birlikte süzer',
     $kayitlar($ykBul['govde']) === [$ykId[0] ?? '-'] && $nitelik($ykBul['govde'], 'yukleme') === '1'
     && $kayitlar($sayfa(['get' => ['sekme' => 'taslaklar', 'k' => ['cari' => 'icinde:HİÇBÖYLEYOK']]])['govde']) === []);
-ok('Süzgeç paneli yok; Silinenleri Göster kutusu ve Aç / Bul düğmeleri araç çubuğunda',
+ok('Süzgeç paneli yok; Silinenleri Göster kutusu ve Düzelt / Bul düğmeleri yerinde',
     !str_contains($dolu['govde'], 'imSuzgec') && !str_contains($dolu['govde'], 'imBulKolon') && preg_match('/pf-f-chk">Silinenleri Göster <input type="checkbox" name="silinen"/', $dolu['govde']) === 1
-    && str_contains($dolu['govde'], 'data-im="ac"') && str_contains($dolu['govde'], 'data-im="bul"'));
+    && str_contains($dolu['govde'], 'data-im="duzelt"') && str_contains($dolu['govde'], 'data-im="bul"'));
 $eski = $sayfa(['get' => ['doviz' => 'EUR', 'maliyetsiz' => '1']]);
 ok('eski bağlantı süzgeçleri tarih değişince düşmez (gizli alan)', str_contains($eski['govde'], '<input type="hidden" name="doviz" value="EUR">') && str_contains($eski['govde'], '<input type="hidden" name="maliyetsiz" value="1">'));
 

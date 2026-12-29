@@ -60,16 +60,25 @@ Ardından başlık UPDATE edilirse `_AU0` satırlardaki palet fişlerini yeniden
 - Kod: `config/sebo_palet_duzelt_core.php` (fark) · `config/sebo_palet_duzelt_kuyruk.php` (kuyruk, kapı) · `SeboPaletDuzeltYazici` (köprü).
   Test: `sebo_palet_duzelt_smoke` · `sebo_palet_duzelt_e2e_smoke` · gerçek kopyada `sebo_gonderim_kopya_testi` 9. bölüm.
 
+## Ayrı SEBO adımı yok (v766, kullanıcı kararı 28.12.2026)
+
+"SEBO neyse bizim sistemimizde aynı olacak; köprü bağlı olduğu sürece yapılan her işlem aynı veritabanında da olacak."
+- Düğme ve sorular sade: Kaydet · İptal · Sil. "SEBO'ya gönder", "SEBO'ya yaz", "SEBO'da iptal et" diye ayrı düğme, onay ya da sütun yazısı eklenmez. Beklerken "Kaydediliyor" / "İptal ediliyor" / "Siliniyor" yazar, bitince bir şey yazmaz.
+- SEBO adı yalnız yazılamadığında (neden + "Yeniden dene"), belge no / ref alanlarında, SEBO aynası ve SEBO ayar sayfalarında geçer.
+- Yükleme Planları'nda SEBO'dan gelen araç yüklemesi de Düzelt / F4 ile buradan düzeltilir (`record_view.php?sebo=REF&duzelt=1`); faturası olan yüklemede sayfa nedeni gösterir.
+- SEBO Gönderim'deki yeni taslak düğmeleri, kendiliğinden yazma açıkken görünmez (`sebo_py_acik`, `sebo_yn_acik`).
+- Eksik: çek cirosunun geri alınması köprüde yok; SEBO'dan yapılır.
+
 ## Palet Fişleri'nde iki adımlı Sil (v755, ajan 1.33.0; v758)
 
 SEBO'daki gibi: 1. Sil = İptal, 2. Sil = silme.
-- **1. Sil** (onay penceresiyle): SEBO'ya bağlı fiş SEBO'da iptal edilir. Satır listeden KALKMAZ; kırmızı kalır ("SEBO'da iptal ediliyor"),
+- **1. Sil** (onay penceresiyle): SEBO'ya bağlı fiş SEBO'da iptal edilir. Satır listeden KALKMAZ; kırmızı kalır ("İptal ediliyor", v766),
   sayfa yenilense de (durum sunucudan gelir: `data-silme`). Eskiden (v705) liste iptali bekleyen fişi gizliyor, iptal gelince fiş listeden düşüyordu.
 - İptal SEBO'dan gelince kayıt satırı durur (bağ `iptal`), paletleri kalkar; listede iptalden önceki değerlerle kırmızı "İptal" satırı görünür
   (`sebo_palet_bag.onceki_yerel`; satır anahtarı `i{kayıt}-{palet}`). Toplamlara ve Excel / CSV'ye girmez; düzeltilemez, çoğaltılamaz.
 - **2. Sil** (kırmızı İptal satırında, onay penceresiyle): `kalici_sil` → kuyruğa `{"islem":"sil"}` → köprü SEBO'da `DELETE FROM IHRACATPALET`
   (yalnız `USER_ACT = 'İptal'` ve araca yüklenmemiş fiş; `palet_sil`). Ayna fişi silindi görünce kayıt 30 gün çöp kutusuna gider, satır kalkar.
-- Beklerken satır kırmızı "İptal · SEBO'dan siliniyor" olur, yeniden basmak iş açmaz. SEBO reddederse (ör. bu arada araca yüklendi) sebep ekranın
+- Beklerken satır kırmızı "İptal · Siliniyor" olur, yeniden basmak iş açmaz. SEBO reddederse (ör. bu arada araca yüklendi) sebep ekranın
   üstündeki SEBO uyarılarında görünür ve satır yine kırmızı İptal satırı olur.
 - 2. Sil köprü 1.33.0 ister: eski köprüde açık mesajla durur; eski köprü silme işini almaz. Şema değişikliği yoktur (migrate gerekmez).
   Neden Sil penceresinin içinde yazar (`data-sil-engel`) ve sunucu reddederse pencere açık kalır. İş kuyruğa girmez: köprü güncellenince
@@ -213,8 +222,8 @@ SEBO'daki gibi: 1. Sil = İptal, 2. Sil = silme.
 
 ## İhracat faturası yazma (v726, ajan 1.26.0): yeni fatura ve iptal
 
-- Ekran: Operasyon › İhracat ve Maliyet. Taslakta "SEBO'ya gönder", SEBO faturasında "SEBO'da iptal et".
-- Düzeltme (köprü 1.27.0): faturada "Düzenle" ile açılan taslak "SEBO'ya gönder" denince AYNI SEBO faturasının üzerine yazılır. Başlık, satır ve maliyet satırları yerinde güncellenir (REF'ler aynı kalır), USER_ACT "Degişti". Satır yapısı (stok / ambalaj, maliyet kalemleri) değişemez. SEBO'da arada değişmiş faturaya yazılmaz. Yazılınca düzeltme taslağı silinir.
+- Ekran: Operasyon › İhracat ve Maliyet. Kaydet yazar, İptal iptal eder; ayrı "SEBO'ya gönder" / "SEBO'da iptal et" düğmesi yoktur (v762, v766).
+- Düzeltme (köprü 1.27.0): faturada "Düzenle" ile açılan taslak kaydedilince AYNI SEBO faturasının üzerine yazılır. Başlık, satır ve maliyet satırları yerinde güncellenir (REF'ler aynı kalır), USER_ACT "Degişti". Satır yapısı (stok / ambalaj, maliyet kalemleri) değişemez. SEBO'da arada değişmiş faturaya yazılmaz. Yazılınca düzeltme taslağı silinir.
 - Kapalı gelir: SEBO Gönderim › ayar `ihracat_fatura_oto` (+ düzeltme açık + hedef veritabanı) ve Roller › `ui.sebo.fatura_yaz`. Migrasyon gerekmez (`sebo_duzeltmeler` kuyruğu, modül `ihracat_fatura`).
 - Yazılan: `IHRACATFATURASI` + `IHRACATFATURADETAY` + `IHRACATFATURAMALIYET` + yüklemede `FTR_REF`; belge no `PARAMS IHRACAT_FATURA_NO` (şube). Cari ve günlük satırlarını SEBO tetikleyicileri yazar.
 - İptal: `USER_ACT = 'İptal'`; satır, maliyet ve yükleme bağını SEBO tetikleyicisi siler. Cari ya da tutar SEBO'da değiştiyse iptal yazılmaz.

@@ -48,8 +48,8 @@ ok('kasa adedi sıfırsa kayıt açılmaz', !$j['ok'] && $say('loading_records')
 echo "\n=== 2. Ekle ===\n";
 $j = $ekle(['parti_no' => 'YENİ-ŞĞ'], ['admin' => false, 'perms' => [...$rol, 'ui.sebo.gonder']]);
 $id = (int)($j['id'] ?? 0); $rid = $ridOf($id);
-ok('izinli rol açar: tek iş, dara SEBO kuralıyla (60 × 1,8 + 25 = 133), «yazılıyor»', ($j['ok'] ?? false) && $kuyruk() === 1 && (float)$j['row']['dara_kg'] === 133.0 && (float)$j['row']['net_kg'] === 767.0
-    && str_contains($j['row']['islem'], "SEBO'ya yazılıyor") && $j['row']['belge_no'] === '', $goster($j));
+ok('izinli rol açar: tek iş, dara SEBO kuralıyla (60 × 1,8 + 25 = 133), «Kaydediliyor»', ($j['ok'] ?? false) && $kuyruk() === 1 && (float)$j['row']['dara_kg'] === 133.0 && (float)$j['row']['net_kg'] === 767.0
+    && str_contains($j['row']['islem'], "Kaydediliyor") && $j['row']['belge_no'] === '', $goster($j));
 $f0 = $fbSay(); $n = $say('loading_records');
 $t = $ajan->tur();
 $ref = (int)$tek('SELECT sebo_ref FROM sebo_palet_bag WHERE loading_record_id = ?', [$rid]);
@@ -61,7 +61,7 @@ ok('SEBO\'da tek fiş: başlık + satır doğru, numara SEBO sayacından, sayaç
 $ajan->tur();
 ok('SEBO\'dan geri okununca İKİNCİ kayıt açılmaz; aynı satır bağlandı', $say('loading_records') === $n && $bag($ref) === 'eslesti' && $pid((int)$d[0]['REF']) === $id && (int)$tek('SELECT COUNT(*) FROM loading_pallets WHERE loading_record_id = ?', [$rid]) === 1);
 $g = pdz_istek(['get' => ['baslangic' => '2026-12-01'], 'aktif_depo' => $depoAd])['govde'];
-ok('listede SEBO belge no ve REF görünür, «yazılıyor» kalktı', str_contains($g, 'data-value="1105"') && str_contains($g, 'data-value="' . $ref . '"') && !str_contains($g, "SEBO&#039;ya yazılıyor"));
+ok('listede SEBO belge no ve REF görünür, «Kaydediliyor» kalktı', str_contains($g, 'data-value="1105"') && str_contains($g, 'data-value="' . $ref . '"') && !str_contains($g, "Kaydediliyor"));
 
 echo "\n=== 3. Çoğalt ===\n";
 $j = pdz_post(['pf_action' => 'duplicate', 'id' => $id]);

@@ -2,6 +2,7 @@
 // assets/ihracat-maliyet-liste.js — İhracat ve Maliyet liste istemcisi (Aşama 2: Palet Fişleri düzeni)
 //   Tek tık hücreyi seçer, çift tık / Enter / F4 açar (telefonda dokunuş açar) · Boşluk: seçili SÜTUNDA Bul
 //   Bul kuralı palet-fisleri.js ve config/palet_fisleri_core.php pf_bul_* ile AYNIDIR; liste çok sayfaysa sunucu süzer (?k[sütun]=)
+//   Üst sıra SEBO'daki gibi: F2 Ekle · Çoğalt · F3 Sil · Bul · Düzelt (seçili satırda çalışır)
 //   F2 Yükleme seç penceresini açar · Sütun taşıma / genişlik / gizleme (ihracat_maliyet_tercih.php + localStorage)
 //   Yazdır (görünür satırlar + toplamlar) · Canlı yenileme (canli-liste.js ile 5 sn, kartlar dahil)
 // =========================================================
@@ -386,6 +387,70 @@
         return true;
     }
 
+    // ── Seçili satırın işlemleri: Düzelt · Çoğalt · Sil (yetki ve asıl denetim sunucuda) ──
+    const ISLEM = CFG.islem || {};
+    const islemForm = document.getElementById('imIslemForm');
+    const belgeNo = tr => (tr.querySelector('td[data-col="belge_no"]')?.dataset.value || '').trim();
+    const kayitNo = tr => (/^[a-z](\d+)$/.exec(tr.dataset.recordId || '') || [])[1] || '';
+    let islemde = false;
+
+    function satirIste(is) {
+        const tr = seciliSatir();
+        if (tr && !tr.hidden) return tr;
+        durumYaz('Önce ' + is + ' satırı seçin.');
+        return null;
+    }
+
+    // Düzelt: fatura düzenlenebilir açılır; iptal / silinmiş faturada ve yetki yoksa yalnız görüntü
+    function duzelt() {
+        const tr = satirIste('düzeltilecek');
+        if (!tr) return;
+        if (!ISLEM.duzelt || !islemForm) { satirAc(tr); return; }
+        if (tr.dataset.etkin === '0') { satirAc(tr); durumYaz('Bu fatura iptal ya da silinmiş; yalnız görüntülenir.'); return; }
+        islemForm.elements.islem.value = 'duzelt';
+        islemForm.elements.fatura_ref.value = kayitNo(tr);
+        islemForm.elements.id.value = '';
+        if (window.imFaturaPencere && window.imFaturaPencere.formGonder(islemForm)) return;
+        islemForm.submit();
+    }
+
+    function cogalt() {
+        const tr = satirIste('çoğaltılacak');
+        if (tr && window.imYuklemeSec) window.imYuklemeSec.ac({ kopya: kayitNo(tr), ad: belgeNo(tr) });
+    }
+
+    async function sil() {
+        const s = ISLEM.sil, tr = s && islemForm ? satirIste('silinecek') : null;
+        if (!tr || islemde) return;
+        const fatura = s.islem === 'sebo_iptal', no = belgeNo(tr);
+        if (fatura && tr.dataset.etkin === '0') { durumYaz(tr.classList.contains('sebo-silindi') ? 'Bu fatura zaten silinmiş.' : 'Bu fatura zaten iptal.'); return; }
+        if (s.neden) { durumYaz(s.neden); return; }
+        const p = window.imFaturaPencere;
+        if (p && p.kirli && p.kirli()) { p.goster(); durumYaz('Önce açık faturayı kaydedin ya da kapatın.'); return; }
+        tr.classList.add('pf-row-silinecek');
+        const onay = window.confirm(fatura
+            ? (no ? no + ' numaralı fatura' : 'Bu fatura') + ' iptal edilecek; satırları ve maliyet dökümü silinir. Devam edilsin mi?'
+            : (no ? no + ' numaralı yüklemenin taslağı' : 'Bu taslak') + ' silinecek. Devam edilsin mi?');
+        tr.classList.remove('pf-row-silinecek');
+        if (!onay) return;
+        islemde = true;
+        durumYaz(fatura ? 'İptal ediliyor…' : 'Siliniyor…');
+        islemForm.elements.islem.value = s.islem;
+        islemForm.elements.fatura_ref.value = fatura ? kayitNo(tr) : '';
+        islemForm.elements.id.value = fatura ? '' : kayitNo(tr);
+        let mesaj = null;
+        try {
+            const r = await fetch(islemForm.action, { method: 'POST', body: new FormData(islemForm), credentials: 'same-origin' });
+            const f = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('.flash');
+            if (f) mesaj = { metin: f.textContent.trim(), hata: f.classList.contains('flash-error') };
+            else if (r.ok) mesaj = { metin: '', hata: false };
+        } catch (e) { mesaj = null; }
+        islemde = false;
+        if (!mesaj) { durumYaz('İşlem tamamlanamadı. Sayfayı yenileyip yeniden deneyin.'); return; }
+        try { sessionStorage.setItem('im.liste_mesaj', JSON.stringify(mesaj)); } catch (e) { /* özel pencere */ }
+        window.imListeYenidenAc();
+    }
+
     // Satırın kendi kaydına giden Belge No bağlantısı (Yüklemeler sekmesindeki bağlantı araç yüklemesine gider, o bağlantı olarak kalır)
     function satirBaglantisi(e) {
         const a = e.target.closest('a.row-link-a'), tr = a && a.closest('tr');
@@ -438,6 +503,9 @@
         if (girdi) return;
 
         if (e.key === 'F4') { e.preventDefault(); satirAc(seciliSatir()); return; }
+        const yalin = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
+        if (yalin && (e.key === 'F3' || e.key === 'Delete') && ISLEM.sil) { e.preventDefault(); if (!e.repeat) sil(); return; }
+        if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd' && ISLEM.cogalt) { e.preventDefault(); if (!e.repeat) cogalt(); return; }
         if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'c') {
             if (!seciliHucre || String(window.getSelection ? window.getSelection() : '') || !navigator.clipboard) return;
             navigator.clipboard.writeText(seciliHucre.dataset.value ?? seciliHucre.textContent.trim()).then(() => durumYaz('Hücre kopyalandı.'), () => {});
@@ -498,7 +566,7 @@
                 filtreZaman = window.setTimeout(gonder, 700);
             });
         });
-        // Ekrandaki sütun aramaları tarih / Ara değişince de sürer
+        // Ekrandaki sütun aramaları tarih değişince de sürer
         filtreForm.addEventListener('submit', () => {
             filtreForm.querySelectorAll('input[name^="k["]').forEach(i => i.remove());
             filtreler.forEach((f, col) => {
@@ -893,7 +961,9 @@
     }
 
     // Araç çubuğu düğmeleri
-    page.querySelector('[data-im="ac"]')?.addEventListener('click', () => satirAc(seciliSatir()));
+    page.querySelector('[data-im="duzelt"]')?.addEventListener('click', duzelt);
+    page.querySelector('[data-im="cogalt"]')?.addEventListener('click', cogalt);
+    page.querySelector('[data-im="sil"]')?.addEventListener('click', sil);
     page.querySelector('[data-im="bul"]')?.addEventListener('click', bulDialogAc);
     page.querySelector('[data-im="yazdir"]')?.addEventListener('click', yazdir);
 

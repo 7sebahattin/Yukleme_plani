@@ -265,7 +265,7 @@ function sebo_ck_ciro_engel(PDO $pdo, array $P): ?array
         if (sebo_ck_acik($pdo) === null) return null;
         foreach (array_map('intval', (array)($P['ids'] ?? [$P['id'] ?? 0])) as $id) {
             $b = sebo_ck_bag($pdo, $id);
-            if ($b !== null && (ceksenet_kayit_oku($pdo, $id)['durum'] ?? '') === 'portfoy' && in_array($b['durum'], ['gidiyor', 'yazildi'], true)) return stok_hata('Çek henüz SEBO\'ya yazılıyor; birkaç saniye sonra ciro edin.');
+            if ($b !== null && (ceksenet_kayit_oku($pdo, $id)['durum'] ?? '') === 'portfoy' && in_array($b['durum'], ['gidiyor', 'yazildi'], true)) return stok_hata('Çek henüz kaydediliyor; birkaç saniye sonra ciro edin.');
         }
     } catch (Throwable $e) {
         error_log('[sebo_ck] ciro engeli: ' . $e->getMessage());
@@ -338,7 +338,7 @@ function sebo_ck_ayna(PDO $pdo, array $bag): array
     $st = $pdo->prepare('SELECT * FROM sebo_cek_dekontlari WHERE sebo_ref = ?');
     $st->execute([(int)$bag['sebo_ref']]);
     $b = $st->fetchAll(PDO::FETCH_ASSOC)[0] ?? null;
-    if ($b === null || trim((string)$b['user_act']) === 'İptal') throw new InvalidArgumentException('çek SEBO\'da iptal edilmiş.');
+    if ($b === null || trim((string)$b['user_act']) === 'İptal') throw new InvalidArgumentException('çek iptal edilmiş.');
     $st = $pdo->prepare('SELECT * FROM sebo_cek_hareketleri WHERE belge_ref = ? AND ilkdekont = 0 ORDER BY tarih, sebo_ref');
     $st->execute([(int)$bag['sebo_ref']]);
     $h = $st->fetchAll(PDO::FETCH_ASSOC);
@@ -419,7 +419,7 @@ function sebo_ck_iptal(PDO $pdo, int $hareketId, string $neden, int $uid): ?arra
     if (mb_strlen(trim($neden)) < 3 || mb_strlen($neden) > 500) return null;   // olağan hata mesajı
     $ref = $bag['sebo_ref'] !== null ? (int)$bag['sebo_ref'] : null;
     $is = sebo_duzeltme_acik_satirlar($pdo, 'cek', $ref ? [-(int)$h['kayit_id'], $ref] : [-(int)$h['kayit_id']])[0] ?? null;
-    if ($is !== null && !sebo_sg_geri_cek($pdo, 'cek', $is, 'Çek bizde iptal edildi.')) return stok_hata('Çek şu anda SEBO\'ya yazılıyor; birkaç saniye sonra yeniden deneyin.');
+    if ($is !== null && !sebo_sg_geri_cek($pdo, 'cek', $is, 'Çek bizde iptal edildi.')) return stok_hata('Çek şu anda kaydediliyor; birkaç saniye sonra yeniden deneyin.');
     if (in_array($bag['durum'], ['gidiyor', 'hata'], true) && ($is === null || $is['yuk']['islem'] === 'ekle')) {   // SEBO'da henüz yok
         if ($h['islem'] !== 'ciro') sebo_ck_bag_yaz($pdo, (int)$bag['id'], ['durum' => 'iptal', 'sebo_ref' => null]);
         return null;
@@ -446,7 +446,7 @@ function sebo_ck_iptal(PDO $pdo, int $hareketId, string $neden, int $uid): ?arra
         return stok_hata('Çek iptal edilmedi: ' . $e->getMessage());
     }
     return ['ok' => true, 'hata' => null, 'id' => $hareketId, 'kayit_id' => (int)$h['kayit_id'], 'sinif' => 'cek', 'yon' => (string)$h['yon'], 'belge_no' => (string)$h['portfoy_no'],
-        'uyari' => 'İptal SEBO\'ya yazılıyor; birkaç saniye içinde burada da iptal olur.'];
+        'uyari' => 'Çek iptal ediliyor, birkaç saniye sürer.'];
 }
 
 /** Ajan REF ayırdı (commit'ten önce): ayna çeki okuyunca ikinci evrak açılmasın. */
@@ -497,11 +497,11 @@ function sebo_ck_durumu(PDO $pdo, int $kayitId): ?array
     $no = $b['belge_no'] !== null ? 'SEBO belge no: ' . (int)$b['belge_no'] : 'SEBO';
     $neden = trim((string)$b['neden']) !== '' ? ' ' . trim((string)$b['neden']) : '';
     return match ($b['durum']) {
-        'gidiyor', 'yazildi' => ['sinif' => 'bilgi', 'metin' => 'SEBO\'ya yazılıyor; köprü programı açıksa birkaç saniye sürer.'],
+        'gidiyor', 'yazildi' => ['sinif' => 'bilgi', 'metin' => 'Kaydediliyor, birkaç saniye sürer.'],
         'hata' => ['sinif' => 'hata', 'metin' => 'SEBO\'ya yazılamadı; çek yalnız burada duruyor.' . $neden],
         'farkli' => ['sinif' => 'hata', 'metin' => $no . ' · SEBO\'daki hâli buradakinden farklı.' . $neden],
         'bekliyor' => ['sinif' => 'hata', 'metin' => $no . ' · SEBO\'da değişti ama buraya işlenemedi.' . $neden],
-        'iptal' => ['sinif' => 'bilgi', 'metin' => $no . ' (SEBO\'da da iptal)'],
+        'iptal' => ['sinif' => 'bilgi', 'metin' => $no . ' (iptal)'],
         default => ['sinif' => 'bilgi', 'metin' => $no . ($neden !== '' ? ' ·' . $neden : '')],
     };
 }

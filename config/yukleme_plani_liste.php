@@ -103,7 +103,7 @@ function ypl_sebo_kutu(array $b): array
  * @param array<string,string> $kulAd
  * @return array<string,mixed>
  */
-function ypl_satir_sebo(array $b, array $kulAd): array
+function ypl_satir_sebo(array $b, array $kulAd, bool $duzeltCan = false): array
 {
     $ref = (int)$b['sebo_ref'];
     $kul = trim((string)($b['user_name'] ?? ''));
@@ -139,7 +139,7 @@ function ypl_satir_sebo(array $b, array $kulAd): array
         'sube'        => (string)($b['sube_ad'] ?? ''),
     ];
     return ['tur' => 'S', 'anahtar' => 's' . $ref, 'href' => 'record_view.php?sebo=' . $ref,   // v681: Kayıt Görünümü (eski: Araç Yükleme Bağları)
-            'duzelt' => '',
+            'duzelt' => $duzeltCan ? 'record_view.php?sebo=' . $ref . '&duzelt=1' : '',   // v766: SEBO'dan gelen yükleme de buradan düzeltilir (ikiz)
             'v' => $v, 'sebo' => ypl_sebo_kutu($b)];
 }
 
@@ -215,7 +215,7 @@ function ypl_satir_yerel(array $r, bool $duzeltCan): array
         'sube'        => '',
     ];
     $sebo = isset($r['sebo_durum']) ? $r['sebo_durum'] : (!empty($r['yy'])   // v693: bizde Palet Fişinden Yükle ile açılan araç yükleme fişi
-        ? ['Bizde açıldı', '', "Bizde palet fişlerinden açılan araç yükleme fişi. SEBO'ya yazma açılınca SEBO'ya gönderilir."]
+        ? ['Bizde açıldı', '', "Bizde palet fişlerinden açılan araç yükleme fişi. SEBO'ya yazma kapalı olduğu için yalnız burada."]
         : ['SEBO dışı', '', 'SEBO araç yüklemesine bağlı olmayan yükleme planı']);
     return ['tur' => 'R', 'anahtar' => 'r' . $id, 'href' => 'record_view.php?id=' . $id, 'duzelt' => $duzeltCan ? 'record_edit.php?id=' . $id : '',
             'v' => $v, 'sebo' => $sebo];
@@ -256,7 +256,7 @@ function ypl_palet_fisi_hucre(array $s, string $fissizUrl = ''): string
     $rid = ($s['pf_bizde'] ?? null) === null ? 0 : (int)$s['pf_bizde'];
     $html = $rid > 0 ? '<a href="record_view.php?id=' . $rid . '">' . $no . '</a>' : $no;
     $d = (string)($s['pf_bag_durum'] ?? '');
-    if ($d === 'iptal' || $d === 'silindi') $html .= ' <span class="sebo-rozet sebo-yok">SEBO\'da ' . ($d === 'iptal' ? 'iptal' : 'silindi') . '</span>';
+    if ($d === 'iptal' || $d === 'silindi') $html .= ' <span class="sebo-rozet sebo-yok">' . ($d === 'iptal' ? 'İptal' : 'Silindi') . '</span>';
     return $html;
 }
 

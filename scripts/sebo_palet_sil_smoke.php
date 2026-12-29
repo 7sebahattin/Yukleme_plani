@@ -169,8 +169,8 @@ echo "\n=== 2. 1. Sil = SEBO'da İptal, satır kırmızı kalır ===\n";
 $p201 = $pid(201); $r201 = $rid(201);
 $j = pfs_post(['pf_action' => 'delete', 'id' => $p201]);
 $g = $liste();
-ok('Sil iptali kuyruğa koyar; yanıt «SEBO\'da iptal ediliyor» der', ($j['ok'] ?? false) && ($j['sebo_iptal'] ?? false) && str_contains((string)($j['islem'] ?? ''), "SEBO'da iptal ediliyor"), json_encode($j, JSON_UNESCAPED_UNICODE));
-ok('sayfa yenilenince satır KIRMIZI ve listede (eskiden kayboluyordu)', str_contains($satir($g, (string)$p201), 'class="pf-row-silinecek" data-silme="iptal_bekliyor"') && str_contains($hucre($g, (string)$p201, 'islem'), "SEBO'da iptal ediliyor"),
+ok('Sil iptali kuyruğa koyar; yanıt «İptal ediliyor» der', ($j['ok'] ?? false) && ($j['sebo_iptal'] ?? false) && str_contains((string)($j['islem'] ?? ''), "İptal ediliyor"), json_encode($j, JSON_UNESCAPED_UNICODE));
+ok('sayfa yenilenince satır KIRMIZI ve listede (eskiden kayboluyordu)', str_contains($satir($g, (string)$p201), 'class="pf-row-silinecek" data-silme="iptal_bekliyor"') && str_contains($hucre($g, (string)$p201, 'islem'), "İptal ediliyor"),
     $satir($g, (string)$p201));
 ok('SEBO\'ya yazma açıkken sayfa Sil\'i SEBO iptali olarak sunar', str_contains($g, 'id="pfTableWrap" tabindex="0" aria-label="Palet fişleri tablosu" data-sebo-iptal="1"'));
 ok('diğer fiş kırmızı değil', $satir($g, (string)$pid(202)) !== '' && !str_contains($satir($g, (string)$pid(202)), 'pf-row-silinecek'));
@@ -205,7 +205,7 @@ $rol = ['muhasebe.palet_fisleri.read', 'muhasebe.palet_fisleri.edit', 'muhasebe.
 ok('silme yetkisi olmayan rol ikinci Sil yapamaz', !(pfs_post(['pf_action' => 'kalici_sil', 'rid' => $r201], ['admin' => false, 'perms' => $rol])['ok'] ?? true));
 $j = pfs_post(['pf_action' => 'kalici_sil', 'rid' => $r201]);
 $g = $liste();
-ok('ikinci Sil kuyruğa «sil» işi koyar; satır kırmızı «SEBO\'dan siliniyor»', ($j['ok'] ?? false) && str_contains($satir($g, $iptalId), 'data-silme="sil_bekliyor"') && str_contains($hucre($g, $iptalId, 'islem'), "SEBO'dan siliniyor")
+ok('ikinci Sil kuyruğa «sil» işi koyar; satır kırmızı «Siliniyor»', ($j['ok'] ?? false) && str_contains($satir($g, $iptalId), 'data-silme="sil_bekliyor"') && str_contains($hucre($g, $iptalId, 'islem'), "Siliniyor")
     && str_starts_with((string)$tek("SELECT gonderim_yuku FROM sebo_duzeltmeler ORDER BY id DESC LIMIT 1"), '{"islem":"sil"'), json_encode($j, JSON_UNESCAPED_UNICODE));
 ok('beklerken ikinci kez basılırsa yeni iş açılmaz', str_contains((string)(pfs_post(['pf_action' => 'kalici_sil', 'rid' => $r201])['error'] ?? ''), 'siliniyor'));
 $t = $tur();

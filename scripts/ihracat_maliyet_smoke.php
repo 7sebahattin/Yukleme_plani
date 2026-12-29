@@ -159,8 +159,8 @@ echo "\n=== 4. Ekran ===\n";
 $r = $sayfa([]);
 ok('liste: tüm satır tıklanır (row-link + data-href), Belge No bağlantısı da var, K/Z sütunu', $r['hata'] === null && str_contains($r['govde'], 'data-href="ihracat_maliyet.php?ref=800"')
     && str_contains($r['govde'], 'class="row-link') && str_contains($r['govde'], 'K/Z (TL)') && str_contains($r['govde'], 'IF-803'), (string)$r['hata']);
-ok('liste: sekmeler Faturalar / Faturası kesilmemiş yüklemeler / Taslaklar + "F2 Ekle"', str_contains($r['govde'], '>Faturalar') && str_contains($r['govde'], 'Faturası kesilmemiş yüklemeler')
-    && str_contains($r['govde'], 'sekme=taslaklar') && str_contains($r['govde'], 'F2 Ekle'));
+ok('liste: sekmeler Faturalar / Faturası kesilmemiş yüklemeler / Taslaklar + "F2 - Ekle"', str_contains($r['govde'], '>Faturalar') && str_contains($r['govde'], 'Faturası kesilmemiş yüklemeler')
+    && str_contains($r['govde'], 'sekme=taslaklar') && str_contains($r['govde'], 'F2 - Ekle'));
 $durumKontrol = sebo_fatura_durum($db);
 ok('A1.6: sekme sayısı iptali saymaz (gecerli=4, aktif=5) ve ipucu gösterir', $durumKontrol['aktif'] === 5 && $durumKontrol['gecerli'] === 4
     && str_contains($r['govde'], 'title="Tüm tarihler, iptal ve silinen hariç">4<'));
@@ -416,6 +416,30 @@ ok('eski SEBO İhracat Faturaları ?ref=800 → ihracat_maliyet.php?ref=800 (302
 $r = cari_t_istek(['dosya' => 'sebo_fatura_hazirla.php', 'get' => ['sekme' => 'yuklemeler']]);
 ok('eski Fatura Hazırlama ?sekme=yuklemeler → aynı sekme', in_array('Location: ihracat_maliyet.php?sekme=yuklemeler', $r['basliklar'], true), json_encode($r['basliklar']));
 
+echo "\n=== 6b. Çoğalt: seçili faturanın bilgileri yeni faturaya ===\n";
+$db->prepare("INSERT INTO sebo_sync_state (kapsam, son_ref, son_damga, ozet, guncelleme) VALUES ('maliyet', 1, ?, '{}', ?)")->execute([$simdi, $simdi]);
+foreach ([765, 766] as $y) {
+    $yk->execute([$y, $bugun, 'AY-' . $y, '06 TST ' . $y, null, 'h' . $y, $simdi, $simdi, $simdi]);
+    $ykd->execute([$y * 10 + 1, $y, 1, 5, 200, 2100, 100, 2000]);
+}
+$f->execute([865, $bugun, 'IF-865', 1600, 14600, 0, $simdi, $simdi, $simdi]);
+$fd->execute([8651, 865, 1, 5, 100, 1000, 1000, 1.3, 1300, null]);
+$db->exec("UPDATE sebo_ihracat_faturalari SET gonderici = 'ÖRNEK GÖNDERİCİ', teslim_kodu = 'CPT', teslim_yeri = 'MOSKOVA', takip_no = 'TKP-865', fatura_no = 7865, avans = 50 WHERE sebo_ref = 865");
+$r = $uc(['islem' => 'olustur', 'yukleme_ref' => '765', 'fatura_ref' => '865']);
+$cid = (int)$tek('SELECT id FROM sebo_fatura_taslaklari WHERE yukleme_ref = 765');
+$ct = $cid > 0 ? sfh_taslak_getir($db, $cid) : null;
+$ek = $cid > 0 ? sfh_ek_oku($db, $cid) : [];
+ok('Çoğalt: yeni fatura açılır; miktar yüklemeden, fiyat seçili faturadan, toplam uyar', $ct !== null && ($r['flash']['type'] ?? '') === 'success' && str_contains((string)$r['flash']['msg'], 'çoğaltıldı')
+    && in_array('Location: ihracat_maliyet.php?taslak=' . $cid, $r['basliklar'], true) && (int)$ct['taslak']['sebo_ref'] === 0
+    && (float)$ct['satirlar'][0]['net'] === 2000.0 && (float)$ct['satirlar'][0]['fiyat'] === 1.3 && (float)$ct['satirlar'][0]['tutar'] === 2600.0 && (float)$ct['taslak']['tutar'] === 2600.0,
+    json_encode([$r['flash'], $r['hata'], $ct['satirlar'][0] ?? null], JSON_UNESCAPED_UNICODE));
+ok('Çoğalt: gönderici ve teslim bilgileri gelir; Fatura No, Takip No ve avans GELMEZ', ($ek['gonderici'] ?? '') === 'ÖRNEK GÖNDERİCİ' && $ek['teslim_kodu'] === 'CPT' && $ek['teslim_yeri'] === 'MOSKOVA'
+    && $ek['fatura_no'] === null && $ek['takip_no'] === '' && $ek['avans'] === null, json_encode($ek, JSON_UNESCAPED_UNICODE));
+$r = $uc(['islem' => 'olustur', 'yukleme_ref' => '766', 'fatura_ref' => '999']);
+ok('Çoğalt: olmayan fatura reddedilir, yarım taslak kalmaz', ($r['flash']['type'] ?? '') === 'error' && (int)$tek('SELECT COUNT(*) FROM sebo_fatura_taslaklari WHERE yukleme_ref = 766') === 0);
+ok('Çoğalt: SEBO faturasını görme yetkisi olmayan kullanamaz', $yasak($uc(['islem' => 'olustur', 'yukleme_ref' => '766', 'fatura_ref' => '865'], ['admin' => false, 'perms' => $tOkur]))
+    && (int)$tek('SELECT COUNT(*) FROM sebo_fatura_taslaklari WHERE yukleme_ref = 766') === 0);
+
 echo "\n=== 7. Statik ===\n";
 $kod = static fn(string $f): string => (string)preg_replace(['~//[^\n]*~', '~/\*.*?\*/~s'], '', (string)file_get_contents($ROOT . '/' . $f));
 $h = (string)file_get_contents($ROOT . '/config/helpers.php');
@@ -424,7 +448,7 @@ ok('menü: Operasyon\'da Araç Yükleme Fişleri\'nin ardından "İhracat ve Mal
 ok('sayfa yalnız GET (POST / CSRF yok); tek yazma ucu kaydet ucu', !str_contains($kod('ihracat_maliyet.php'), '$_POST') && !str_contains($kod('ihracat_maliyet.php'), 'csrf_check')
     && !preg_match('~action="(?!sebo_fatura_hazirla_kaydet\.php)[^"]+"\s~', (string)preg_replace('~<form method="get"[^>]*>~', '', $kod('ihracat_maliyet.php'))));
 preg_match_all('~\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?([a-z_]+)~i', $kod('config/ihracat_maliyet_core.php'), $yz);
-ok('çekirdek yalnız taslak tablosuna yazar (ayna / SEBO / kuyruk YOK)', !array_diff(array_unique($yz[1]), ['sebo_fatura_taslaklari']) && !str_contains($kod('config/ihracat_maliyet_core.php'), 'sebo_sync_jobs'), json_encode($yz[1]));
+ok('çekirdek yalnız taslak tablosuna yazar (ayna / SEBO / kuyruk YOK)', !array_diff(array_unique($yz[1]), ['sebo_fatura_taslaklari', 'sebo_fatura_taslak_satirlari']) && !str_contains($kod('config/ihracat_maliyet_core.php'), 'sebo_sync_jobs'), json_encode($yz[1]));
 ok('Firebird adaptörü yüklenmez', !preg_match('~sebo_firebird|SeboPdoOkuyucu~', $kod('ihracat_maliyet.php') . $kod('config/ihracat_maliyet_core.php')));
 ok('Satış Faturaları\'nda SEBO satırı kapalı (FSI_SATISTA_GOSTER = false)', defined('FSI_SATISTA_GOSTER') || str_contains((string)file_get_contents($ROOT . '/config/fatura_sebo_ihracat.php'), 'const FSI_SATISTA_GOSTER = false;'));
 

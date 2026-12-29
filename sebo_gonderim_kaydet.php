@@ -57,8 +57,8 @@ try {
 
         case 'gonder':
             if (!sebo_gonderim_gonder_can()) forbidden('SEBO\'ya gönderme yetkiniz yok.');
-            $isId = sebo_gonderim_gonder($pdo, $id, $uid);
-            $git('success', 'Gönderim kuyruğa alındı (iş #' . $isId . '). Köprü ajanı bir sonraki turunda SEBO\'ya yazacak.', $fisSayfa($id));
+            sebo_gonderim_gonder($pdo, $id, $uid);
+            $git('success', 'Fiş kaydediliyor, birkaç saniye sürer.', $fisSayfa($id));
 
         case 'geri_al':
             if (!sebo_gonderim_gonder_can()) forbidden('SEBO\'ya gönderme yetkiniz yok.');
@@ -72,7 +72,7 @@ try {
 
         case 'yk_kaydet':
             if (!sebo_gonderim_islem_can($id > 0 ? 'edit' : 'create')) forbidden('Araç yükleme taslağı ' . ($id > 0 ? 'düzenleme' : 'ekleme') . ' yetkiniz yok.');
-            if (sebo_yn_kayit($pdo, $id) !== null) throw new InvalidArgumentException('Bu yükleme Yükleme Planları\'nda açıldı; oradan düzenleyin, değişiklik SEBO\'ya kendiliğinden gider.');
+            if (sebo_yn_kayit($pdo, $id) !== null) throw new InvalidArgumentException('Bu yükleme Yükleme Planları\'nda açıldı; oradan düzenleyin.');
             $yeni = sebo_yukleme_gonderim_kaydet($pdo, $id, sebo_yukleme_gonderim_girdi($_POST), $uid);
             $git('success', 'Araç yükleme taslağı kaydedildi.', $ykSayfa($yeni));
 
@@ -84,8 +84,8 @@ try {
 
         case 'yk_gonder':
             if (!sebo_yukleme_gonder_can()) forbidden('Araç yüklemesini SEBO\'ya gönderme yetkiniz yok.');
-            $isId = sebo_yukleme_gonderim_gonder($pdo, $id, $uid);
-            $git('success', 'Araç yüklemesi kuyruğa alındı (iş #' . $isId . '). Köprü ajanı (1.5.0+) bir sonraki turunda SEBO\'ya yazacak.', $ykSayfa($id));
+            sebo_yukleme_gonderim_gonder($pdo, $id, $uid);
+            $git('success', 'Araç yüklemesi kaydediliyor, birkaç saniye sürer.', $ykSayfa($id));
 
         case 'yk_geri_al':
             if (!sebo_yukleme_gonder_can()) forbidden('Araç yüklemesini SEBO\'ya gönderme yetkiniz yok.');

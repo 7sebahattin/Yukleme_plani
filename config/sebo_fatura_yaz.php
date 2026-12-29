@@ -189,7 +189,7 @@ function sfy_kaydedince(PDO $pdo, int $taslakId, int $uid): array
         if ($neden === null) {
             sfy_gonder($pdo, $taslakId, $uid);
             $g = (int)($t['taslak']['sebo_ref'] ?? 0) > 0 ? [] : sfy_gitmeyenler($pdo, $t['taslak']);
-            return ['success', 'Kaydedildi, SEBO\'ya yazılıyor. Köprü programı açıksa birkaç saniye sürer.' . ($g ? ' ' . implode(', ', $g) . ' SEBO\'ya gitmez; orada elle yazın.' : '')];
+            return ['success', 'Kaydedildi.' . ($g ? ' ' . implode(', ', $g) . ' SEBO\'ya gitmez; orada elle yazın.' : '')];
         }
         return ['success', 'Kaydedildi. SEBO\'ya henüz yazılmadı; nedeni aşağıda.'];
     } catch (InvalidArgumentException $e) {
@@ -208,7 +208,7 @@ function sfy_gonder(PDO $pdo, int $taslakId, int $uid): void
     sfy_toparla($pdo, $taslakId);
     $yuk = sfy_yuk($pdo, $taslakId, $kul);
     stok_tx($pdo, static function () use ($pdo, $taslakId, $yuk, $uid): void {
-        if (sfy_bekliyor($pdo, (int)$yuk['hedef_ref'])) throw new InvalidArgumentException('Bu faturanın önceki işlemi SEBO\'ya yazılmayı bekliyor.');
+        if (sfy_bekliyor($pdo, (int)$yuk['hedef_ref'])) throw new InvalidArgumentException('Bu faturanın önceki işlemi henüz tamamlanmadı; birkaç saniye sonra yeniden deneyin.');
         sebo_sg_kuyruk($pdo, SFY_MODUL, (int)$yuk['hedef_ref'], $yuk, $uid);
         $st = $pdo->prepare("UPDATE sebo_fatura_taslaklari SET durum = 'gidiyor', updated_at = ?, updated_by = ? WHERE id = ? AND durum = 'taslak'");
         $st->execute([date('Y-m-d H:i:s'), $uid ?: null, $taslakId]);
@@ -220,11 +220,11 @@ function sfy_gonder(PDO $pdo, int $taslakId, int $uid): void
 function sfy_iptal(PDO $pdo, int $ref, int $uid): void
 {
     $kul = sfy_yazan($pdo, $uid);
-    if (sfy_bekliyor($pdo, $ref)) throw new InvalidArgumentException('Bu faturanın önceki işlemi SEBO\'ya yazılmayı bekliyor.');
+    if (sfy_bekliyor($pdo, $ref)) throw new InvalidArgumentException('Bu faturanın önceki işlemi henüz tamamlanmadı; birkaç saniye sonra yeniden deneyin.');
     $st = $pdo->prepare('SELECT * FROM sebo_ihracat_faturalari WHERE sebo_ref = ? AND silindi = 0 AND iptal = 0');
     $st->execute([$ref]);
     $b = $st->fetchAll(PDO::FETCH_ASSOC)[0] ?? null;
-    if ($b === null) throw new InvalidArgumentException('Fatura SEBO\'da yok ya da zaten iptal.');
+    if ($b === null) throw new InvalidArgumentException('Fatura bulunamadı ya da zaten iptal.');
     sebo_sg_kuyruk($pdo, SFY_MODUL, $ref, ['islem' => 'iptal', 'hedef_ref' => $ref, 'user_name' => $kul, 'cari_ref' => (int)$b['cari_ref'],
         'tutar' => number_format((float)$b['tutar'], 4, '.', '')], $uid);
 }
@@ -295,8 +295,8 @@ function sfy_durumu(PDO $pdo, int $hedef): ?array
     return match ($r['durum']) {
         SeboKayitDurumu::GONDERIM_BEKLIYOR, SeboKayitDurumu::GONDERILIYOR => (json_decode((string)$r['gonderim_yuku'], true)['islem'] ?? '') === 'duzelt' && sebo_gonderim_ajan_eski($pdo, SEBO_FATURA_DUZELT_AJAN)
             ? ['sinif' => 'hata', 'bekliyor' => true, 'metin' => 'Düzeltme SEBO\'ya yazılamıyor: köprü programı eski. Yeni paket (' . SEBO_FATURA_DUZELT_AJAN . ') kurulunca kendiliğinden yazılır.']
-            : ['sinif' => 'bilgi', 'bekliyor' => true, 'metin' => ($iptal ? 'İptal' : 'Fatura') . ' SEBO\'ya yazılıyor; köprü programı açıksa birkaç saniye sürer.'],
-        SeboKayitDurumu::ESITLENDI => ['sinif' => 'bilgi', 'bekliyor' => false, 'metin' => $iptal ? 'SEBO\'da iptal edildi.' : 'SEBO\'ya yazıldı.'],
+            : ['sinif' => 'bilgi', 'bekliyor' => true, 'metin' => $iptal ? 'Fatura iptal ediliyor, birkaç saniye sürer.' : 'Fatura kaydediliyor, birkaç saniye sürer.'],
+        SeboKayitDurumu::ESITLENDI => null,   // iki tarafta da aynı: söylenecek bir şey yok
         default => $neden === '' ? null : ['sinif' => 'hata', 'bekliyor' => false, 'metin' => 'SEBO\'ya yazılamadı ya da kontrol gerekiyor: ' . $neden],
     };
 }

@@ -79,7 +79,6 @@
     function duzelt() {
         const row = seciliSatir();
         if (!row) { setStatus('Önce düzeltilecek satırı seçin.'); return; }
-        if (row.dataset.tur === 'S') { setStatus('Bu satır SEBO araç yüklemesidir; SEBO\'da düzeltilir, değişiklik buraya kendiliğinden gelir.'); return; }
         if (!row.dataset.duzelt) { setStatus('Düzeltme için yetkiniz yok.'); return; }
         window.location.href = row.dataset.duzelt;
     }

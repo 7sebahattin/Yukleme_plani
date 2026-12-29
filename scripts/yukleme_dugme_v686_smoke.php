@@ -141,6 +141,11 @@ ok('Malzeme Çıkışı: fişli iki palet seçilir; v761 fişsiz satır listede,
     && str_contains($gv, '(2 palet seçildi)') && str_contains($gv, '1 palet seçilemez'));
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$h], 'perms' => ['records.read', 'records.loading.read']]);
 ok('başlık ?id= ile açılırsa SEBO görünümüne yönlenir', in_array($g['kod'], [301, 302, 303], true) || preg_grep('/record_view\.php\?sebo=904/', (array)$g['basliklar']), json_encode($g['basliklar']) . ' ' . $g['kod']);
+$_duzAc = static fn(array $perms): array => cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['sebo' => '904', 'duzelt' => '1'], 'admin' => false, 'perms' => $perms]);
+$_duzOkur = ['records.read', 'records.loading.read', 'muhasebe.sebo_yukleme_fisleri.read'];
+$g = $_duzAc([...$_duzOkur, 'records.edit', 'records.loading.edit']); $g2 = $_duzAc($_duzOkur);
+ok('v766: listedeki Düzelt (&duzelt=1) doğrudan düzenleme formunu açar; düzenleme yetkisi yoksa görünümde kalır', (bool)preg_grep('/Location: record_edit\.php\?id=' . $h . '$/', (array)$g['basliklar'])
+    && !preg_grep('/record_edit\.php/', (array)$g2['basliklar']) && str_contains((string)$g2['govde'], 'rv-sebo'), json_encode([$g['basliklar'], $g2['basliklar'], $g2['hata']]));
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$h, 'print' => '1'], 'perms' => ['records.read', 'records.loading.read']]);
 ok('Yazdır (şimdiki şablon) başlıkla açılır: 3 palet (v761 fişsiz dahil), stok kartı kasa adı', $g['kod'] === 200 && str_contains((string)$g['govde'], 'asya-pallets') && substr_count((string)$g['govde'], '<td class="small">PLASTİK KASA</td>') === 3, (string)$g['hata'] . ' ' . mb_substr((string)$g['govde'], 0, 400));
 $g = cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['id' => (string)$r1], 'perms' => ['records.read', 'records.loading.read']]);
@@ -266,7 +271,7 @@ ok('kaydet: değişen alanlar BÜYÜK HARF kuyruğa girer', array_keys($_yk['deg
     && $_yk['hedef_ref'] === 904 && str_contains((string)$g['flash']['msg'], 'Şoför Adı'), json_encode([$_yk, $g['flash']], JSON_UNESCAPED_UNICODE));
 $gv = $_ac($_yz);
 $_gr = (string)cari_t_istek(['on_yukle' => ['role_data_scope.php'], 'dosya' => 'record_view.php', 'get' => ['sebo' => '904'], 'admin' => true])['govde'];
-ok('yeni değer formda ve Kayıt Görünümü\'nde hemen görünür, "bekliyor" yazar', str_contains($gv, 'value="YENİ IŞIK ŞOFÖR"') && str_contains($gv, 'yazılmayı bekliyor') && str_contains($_gr, 'YENİ IŞIK ŞOFÖR') && str_contains($_gr, 'yazılmayı bekliyor'));
+ok('yeni değer formda ve Kayıt Görünümü\'nde hemen görünür, "kaydediliyor" yazar', str_contains($gv, 'value="YENİ IŞIK ŞOFÖR"') && str_contains($gv, 'kaydediliyor, birkaç saniye') && str_contains($_gr, 'YENİ IŞIK ŞOFÖR') && str_contains($_gr, 'kaydediliyor, birkaç saniye'));
 $db->exec("DELETE FROM sebo_duzeltmeler"); $db->exec("DELETE FROM sebo_sync_jobs WHERE modul = 'yukleme_duzelt'");
 
 echo "\n=== 7d. v761: ihracat faturası olan yükleme SEBO'daki gibi tümden kilitli ===\n";
@@ -279,6 +284,8 @@ ok('Düzenle: neden yazar, hiçbir kutu yazılmaz, paletler kapalı, Güncelle y
 ok('Faturayı aç bağlantısı yalnız faturayı görebilende', !str_contains($gv, '>Faturayı aç</a>') && str_contains($_ac([...$_yz, 'muhasebe.sebo_ihracat_faturalari.read']), 'ihracat_maliyet.php?ref=7001">Faturayı aç</a>'));
 $_gv = $_ftrGor($_yr);
 ok('Kayıt Görünümü: neden yazar, satırlar tıklanmaz, pencere yok', str_contains($_gv, 'data-fatura-kilidi') && !str_contains($_gv, 'data-palet-sec') && !str_contains($_gv, 'id="pmOverlay"'));
+$g = $_duzAc($_yr);
+ok('v766: listedeki Düzelt faturalı yüklemede formu açmaz, görünüm nedeni gösterir', !preg_grep('/record_edit\.php/', (array)$g['basliklar']) && str_contains((string)$g['govde'], 'data-fatura-kilidi'), json_encode($g['basliklar']));
 $_say0 = $say('audit_log');
 $g = $_kay(['sofor' => 'kilitli deneme', 'cari_ref' => '12'], $_yz);
 ok('başlık kaydı reddedilir: kuyruğa girmez, neden söylenir', $_dzSay() === 0 && ($g['flash']['type'] ?? '') === 'error' && str_contains((string)$g['flash']['msg'], 'Fatura Ref 7001'), json_encode($g['flash'], JSON_UNESCAPED_UNICODE));
