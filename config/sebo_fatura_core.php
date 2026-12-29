@@ -285,6 +285,8 @@ function sebo_kopru_fatura(PDO $pdo, array $veri): array
         }
         if ($m === null) { $ins->execute(array_merge([$ref], $deg, [$tamKimlik, $simdi, $simdi, $simdi])); $yeni++; }
         else { $upd->execute(array_merge($deg, [$tamKimlik, $tamKimlik, $simdi, $simdi, (int)$m['id']])); $degisen++; }
+        // İptalde SEBO satırları ve maliyeti siler; aynada son hâlleri kalır ki fatura geri alınabilsin (sfy_geri_al, v779).
+        if ($m !== null && (int)$b['iptal'] === 1 && !$n['detay'] && !$n['maliyet']) continue;
         $dsil->execute([$ref]);
         foreach ($n['detay'] as $d) {
             $dsilRef->execute([$d['sebo_ref']]);   // satır başka faturaya taşınmışsa eski aynası kalkar
@@ -584,7 +586,7 @@ function sebo_fatura_detay(PDO $pdo, int $ref): ?array
  * SEBO'nun kendi toplam kuralı aynada da tutuyor mu? (Gerçek SEBO kopyasında 468 faturanın hepsinde doğrulandı.)
  * Adet/Daralı/Dara/Safi/Fire/Net/Tutar = satır toplamı · Palet = satırların EN BÜYÜK palet değeri (satır, yüklemenin palet
  * sayısını taşır; toplanmaz) · Net = Safi − Fire · KDV = Tutar × oran / 100 · Maliyet = maliyet satırları toplamı ·
- * satırın yüklemesi aynada ve bu faturaya bağlı. İptal faturada satır yoktur (SEBO siler) → denetim yok.
+ * satırın yüklemesi aynada ve bu faturaya bağlı. İptal faturada satır yoktur (SEBO siler; aynada iptalden önceki hâli kalır) → denetim yok.
  * $maliyetDahil=false iken maliyet kuralı listelenmez (maliyet içerik yetkisi yoksa).
  * @return list<array{ad:string,ok:bool,deger:string}>
  */

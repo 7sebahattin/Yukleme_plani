@@ -172,16 +172,18 @@ function im_fatura_ek_degerleri(array $b): array
 /**
  * SEBO'daki faturadan DÜZELTME TASLAĞI (yerel): satırlar ve maliyet kalemleri faturadaki gibi kopyalanır, düzenlenip kaydedilir.
  * Faturanın zaten düzeltme taslağı varsa onu döndürür. Fatura tek bir araç yüklemesine bağlı olmalı (taslak yükleme başına tektir).
+ * $yeniden = true: İPTAL edilmiş faturanın aynada saklanan satırlarından YENİ fatura taslağı (sebo_ref boş; Geri al, v779).
  * SEBO'ya ve aynaya YAZMAZ. @return int taslak id
  */
-function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
+function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid, bool $yeniden = false): int
 {
-    $var = im_duzeltme_taslak_id($pdo, $faturaRef);
+    $var = $yeniden ? null : im_duzeltme_taslak_id($pdo, $faturaRef);
     if ($var !== null) return $var;
     $y = sebo_fatura_detay($pdo, $faturaRef);
     if ($y === null) throw new InvalidArgumentException('Bu fatura aynada yok.');
     $b = $y['baslik'];
-    if ((int)$b['silindi'] === 1 || (int)$b['iptal'] === 1) throw new InvalidArgumentException('Bu fatura silinmiş ya da iptal edilmiş; düzenlenemez.');
+    if ((int)$b['silindi'] === 1 || (!$yeniden && (int)$b['iptal'] === 1)) throw new InvalidArgumentException('Bu fatura silinmiş ya da iptal edilmiş; düzenlenemez.');
+    if ($yeniden && (int)$b['iptal'] !== 1) throw new InvalidArgumentException('Bu fatura iptal değil; geri alınacak bir şey yok.');
     $satirlar = array_values(array_filter($y['satirlar'], static fn(array $s): bool => (int)($s['stok_ref'] ?? 0) > 0));
     if (!$satirlar) throw new InvalidArgumentException('Bu faturanın ürünlü satırı yok; düzenlenecek bir şey yok.');
     if (count($satirlar) > SFH_SINIR['satir_azami'] || count($y['maliyet']) > SFH_SINIR['maliyet_azami']) throw new InvalidArgumentException('Faturada çok fazla satır var.');
@@ -191,7 +193,7 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
     $eski = sfh_yukleme_taslaklari($pdo, $yuk);
     if ($eski) throw new InvalidArgumentException('Bu araç yüklemesi için daha önce hazırlanmış bir taslak var (#' . reset($eski) . '). Önce o taslağı açıp silin, sonra yeniden deneyin.');
     $hashler = [];
-    foreach ($yuk as $yr) $hashler[$yr] = (string)(sfh_yukleme_oku($pdo, $yr)['baslik']['ozet_hash'] ?? '');
+    foreach ($yuk as $yr) $hashler[$yr] = (string)(($yeniden ? sfh_yukleme_al($pdo, $yr, null, true) : sfh_yukleme_oku($pdo, $yr))['baslik']['ozet_hash'] ?? '');
     $yuklemeRef = $yuk[0];
     $hash = $hashler[$yuklemeRef];
     // Satırlar yükleme yükleme sıralanır (yüklemesi boş satır ilk yüklemeye sayılır); aynı yüklemenin içinde fatura sırası kalır.
@@ -229,7 +231,7 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
         $pdo->prepare('INSERT INTO sebo_fatura_taslaklari (yukleme_ref, yukleme_hash, tarih, cari_ref, dov_ref, dov_kodu, dov_kuru, aciklama, durum, sebo_ref, created_at, created_by)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$yuklemeRef, $hash, (string)$b['tarih'], $b['cari_ref'], $dov,
             (string)$b['dov_kodu'] !== '' ? (string)$b['dov_kodu'] : sfh_doviz_kodu($pdo, $dov), $b['dov_kuru'] === null ? null : (float)$b['dov_kuru'],
-            mb_substr((string)($b['aciklama'] ?? ''), 0, 160), 'taslak', $faturaRef, date('Y-m-d H:i:s'), $uid ?: null]);
+            mb_substr((string)($b['aciklama'] ?? ''), 0, 160), 'taslak', $yeniden ? null : $faturaRef, date('Y-m-d H:i:s'), $uid ?: null]);
         $id = (int)$pdo->lastInsertId();
         sfh_yaz_icerik($pdo, $id, $sat, $mal);
         sfh_taslak_yuklemeleri_yaz($pdo, $id, $hashler, $sat);
@@ -241,13 +243,13 @@ function im_duzeltme_olustur(PDO $pdo, int $faturaRef, int $uid): int
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         if ($e instanceof PDOException && ((string)$e->getCode() === '23000' || str_contains(strtolower($e->getMessage()), 'unique') || str_contains(strtolower($e->getMessage()), 'duplicate'))) {
-            $var = im_duzeltme_taslak_id($pdo, $faturaRef);   // iki hızlı tık: diğer istek az önce açtı
+            $var = $yeniden ? null : im_duzeltme_taslak_id($pdo, $faturaRef);   // iki hızlı tık: diğer istek az önce açtı
             if ($var !== null) return $var;
             throw new InvalidArgumentException('Bu araç yüklemesi için zaten bir taslak var.');
         }
         throw $e;
     }
-    if (function_exists('audit_log_event')) audit_log_event('create', SFH_AUDIT, $id, null, ['islem' => 'duzelt', 'fatura_ref' => $faturaRef, 'yukleme_ref' => count($yuk) > 1 ? implode(',', $yuk) : $yuklemeRef, 'satir' => count($sat), 'maliyet_satir' => count($mal)]);
+    if (function_exists('audit_log_event')) audit_log_event('create', SFH_AUDIT, $id, null, ['islem' => $yeniden ? 'geri_al' : 'duzelt', 'fatura_ref' => $faturaRef, 'yukleme_ref' => count($yuk) > 1 ? implode(',', $yuk) : $yuklemeRef, 'satir' => count($sat), 'maliyet_satir' => count($mal)]);
     return $id;
 }
 

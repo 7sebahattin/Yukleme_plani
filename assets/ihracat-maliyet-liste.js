@@ -354,6 +354,7 @@
         tr.classList.add('pf-row-selected');
         td.classList.add('pf-cell-selected');
         seciliHucre = td;
+        geriDugme(tr);
         if (kaydir !== false && td.scrollIntoView) td.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
 
@@ -419,17 +420,43 @@
         if (tr && window.imYuklemeSec) window.imYuklemeSec.ac({ kopya: kayitNo(tr), ad: belgeNo(tr) });
     }
 
+    // İptal faturada Sil'in yerinde Geri al durur
+    function geriDugme(tr) {
+        const g = document.querySelector('[data-im="geri_al"]'), s = document.querySelector('[data-im="sil"]');
+        if (!g) return;
+        g.hidden = !(tr && tr.classList.contains('sebo-iptal') && !tr.classList.contains('sebo-silindi'));
+        if (s) s.hidden = !g.hidden;
+    }
+
+    // Geri al: sunucu faturayı yeniden keser; sonucu (ya da kontrol edilecek taslağı) fatura penceresinde açar
+    function geriAl() {
+        const s = ISLEM.geri_al, tr = s && islemForm ? satirIste('geri alınacak') : null;
+        if (!tr || islemde) return;
+        if (!tr.classList.contains('sebo-iptal') || tr.classList.contains('sebo-silindi')) { durumYaz('Bu fatura iptal değil.'); return; }
+        if (s.neden) { durumYaz(s.neden); return; }
+        const p = window.imFaturaPencere, no = belgeNo(tr);
+        if (p && p.kirli && p.kirli()) { p.goster(); durumYaz('Önce açık faturayı kaydedin ya da kapatın.'); return; }
+        if (!window.confirm((no ? no + ' numaralı fatura' : 'Bu fatura') + ' geri alınacak: aynı bilgilerle yeniden kesilir ve yeni belge numarası alır. Devam edilsin mi?')) return;
+        islemForm.elements.islem.value = 'geri_al';
+        islemForm.elements.fatura_ref.value = kayitNo(tr);
+        islemForm.elements.id.value = '';
+        islemForm.elements.onay.value = '1';
+        const gitti = p && p.formGonder(islemForm);
+        if (!gitti) islemForm.submit();
+        islemForm.elements.onay.value = '';
+    }
+
     async function sil() {
         const s = ISLEM.sil, tr = s && islemForm ? satirIste('silinecek') : null;
         if (!tr || islemde) return;
         const fatura = s.islem === 'sebo_iptal', no = belgeNo(tr);
-        if (fatura && tr.dataset.etkin === '0') { durumYaz(tr.classList.contains('sebo-silindi') ? 'Bu fatura zaten silinmiş.' : 'Bu fatura zaten iptal.'); return; }
+        if (fatura && tr.dataset.etkin === '0') { durumYaz(tr.classList.contains('sebo-silindi') ? 'Bu fatura zaten silinmiş.' : 'Bu fatura zaten iptal.' + (ISLEM.geri_al ? ' Geri getirmek için Geri al.' : '')); return; }
         if (s.neden) { durumYaz(s.neden); return; }
         const p = window.imFaturaPencere;
         if (p && p.kirli && p.kirli()) { p.goster(); durumYaz('Önce açık faturayı kaydedin ya da kapatın.'); return; }
         tr.classList.add('pf-row-silinecek');
         const onay = window.confirm(fatura
-            ? (no ? no + ' numaralı fatura' : 'Bu fatura') + ' iptal edilecek; satırları ve maliyet dökümü silinir. Devam edilsin mi?'
+            ? (no ? no + ' numaralı fatura' : 'Bu fatura') + ' iptal edilecek; satırları ve maliyet dökümü silinir. Sonradan Geri al ile yeni numarayla geri getirilebilir. Devam edilsin mi?'
             : (no ? no + ' numaralı yüklemenin taslağı' : 'Bu taslak') + ' silinecek. Devam edilsin mi?');
         tr.classList.remove('pf-row-silinecek');
         if (!onay) return;
@@ -964,6 +991,7 @@
     page.querySelector('[data-im="duzelt"]')?.addEventListener('click', duzelt);
     page.querySelector('[data-im="cogalt"]')?.addEventListener('click', cogalt);
     page.querySelector('[data-im="sil"]')?.addEventListener('click', sil);
+    page.querySelector('[data-im="geri_al"]')?.addEventListener('click', geriAl);
     page.querySelector('[data-im="bul"]')?.addEventListener('click', bulDialogAc);
     page.querySelector('[data-im="yazdir"]')?.addEventListener('click', yazdir);
 
@@ -1021,6 +1049,7 @@
                 if (seciliHucre && (!tbody.contains(seciliHucre) || seciliHucre.hidden || seciliHucre.parentElement.hidden)) {
                     seciliHucre = null;
                 }
+                geriDugme(seciliSatir());   // seçili fatura bu arada iptal olduysa Sil'in yerine Geri al gelir
             },
             durdu: msg => { if (statusEl) statusEl.textContent = msg || ''; }
         });

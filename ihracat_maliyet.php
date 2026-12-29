@@ -185,11 +185,23 @@ if ($ref > 0) {
     $sdurum = $taslakCan ? sfy_durumu($pdo, $ref) : null;
     // İptal (faturanın kendisi) pencerenin ✕ düğmesinden uzakta, solda durur: yanlışlıkla basılmasın (v778)
     if ($seboYazCan && $etkin && sfh_islem_can('delete') && !($sdurum['bekliyor'] ?? false)) {
-        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-iptal" data-onay-baslik="' . h('Fatura ' . (trim((string)($b['belge_no'] ?? '')) ?: '#' . $ref) . ' iptal edilsin mi?') . '" data-onay="Satırları ve maliyet dökümü silinir. Bu işlem geri alınamaz." data-onay-evet="Evet, iptal et">' . $csrf
+        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-iptal" data-onay-baslik="' . h('Fatura ' . (trim((string)($b['belge_no'] ?? '')) ?: '#' . $ref) . ' iptal edilsin mi?') . '" data-onay="Satırları ve maliyet dökümü silinir. Sonradan Geri al ile yeniden kesilebilir, ama yeni belge numarası alır." data-onay-evet="Evet, iptal et">' . $csrf
             . '<input type="hidden" name="islem" value="sebo_iptal"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
             . '<button type="submit" class="btn btn-sm btn-danger">Faturayı iptal et</button></form>';
     }
-    if ($duzId !== null) {
+    // İptal edilmiş fatura: Geri al (yeniden keser) ya da yerine kesilen fatura
+    $yerine = $gidenId = null;
+    if ((int)$b['iptal'] === 1 && (int)$b['silindi'] === 0) {
+        $yerine = sfy_yerine_gecen($pdo, $ref);
+        $kesen = $yerine === null ? sfy_kesen_taslak($pdo, $ref) : null;
+        $gidenId = $kesen !== null && sfy_bekliyor($pdo, -$kesen) ? $kesen : null;
+        if ($yerine === null && $gidenId === null && $seboYazCan && sfh_islem_can('create') && !($sdurum['bekliyor'] ?? false)) {
+            $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-geri-al" data-onay-baslik="' . h('Fatura ' . (trim((string)($b['belge_no'] ?? '')) ?: '#' . $ref) . ' geri alınsın mı?') . '" data-onay="Fatura aynı araç yüklemesinden yeniden kesilir ve yeni belge numarası alır. Bu kayıt listede İptal olarak kalır." data-onay-evet="Evet, geri al" data-onay-tur="olumlu">' . $csrf
+                . '<input type="hidden" name="islem" value="geri_al"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
+                . '<button type="submit" class="btn btn-sm btn-primary">↶ Geri al</button></form>';
+        }
+    }
+    if ($duzId !== null && $etkin) {
         $dugmeler .= '<a class="btn btn-sm btn-primary im-sagda" href="' . h(im_url(['taslak' => $duzId])) . '">Düzeltme taslağını aç</a>';
     } elseif ($createCan && $seboMaliyetCan && $etkin) {   // uç da maliyet içerik anahtarı ister
         $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-sagda">' . $csrf
@@ -202,7 +214,9 @@ if ($ref > 0) {
             . ((int)$b['iptal'] === 1 ? ' <span class="sebo-rozet sebo-yok">İptal</span>' : '') . ((int)$b['silindi'] === 1 ? ' <span class="sebo-rozet sebo-gecikmeli">Silindi</span>' : ''),
         $yukMetin, $dugmeler . '<button type="button" class="btn btn-sm im-uc-nokta" data-im-uc-nokta aria-expanded="false" aria-label="Diğer işlemler">⋯</button>', $donBtn, true);
     if ($sdurum !== null) echo '<div class="card sebo-uyari" role="status">' . h($sdurum['metin']) . '</div>';
-    if ($duzId !== null) echo '<div class="card sebo-uyari">Bu faturanın kaydedilmeyi bekleyen bir düzeltmesi var; o tamamlanana dek fatura aşağıdaki gibidir.</div>';
+    if ($gidenId !== null) echo '<div class="card sebo-uyari" role="status">Fatura geri alınıyor, birkaç saniye sürer.</div>';
+    if ($yerine !== null) echo '<div class="card sebo-uyari">Bu fatura geri alındı. ' . (($yn = im_fatura_belge_no($pdo, $yerine)) !== '' ? 'Yerine kesilen: <a href="' . h(im_url(['ref' => $yerine])) . '">Fatura ' . h($yn) . '</a>' : 'Yeni fatura birkaç saniye içinde listeye gelir.') . '</div>';
+    if ($duzId !== null && $etkin) echo '<div class="card sebo-uyari">Bu faturanın kaydedilmeyi bekleyen bir düzeltmesi var; o tamamlanana dek fatura aşağıdaki gibidir.</div>';
 
     echo im_ekran_belge(
         im_ekran_alan('Cari', h($cariAd), 'im-genis im-a-cari') . im_ekran_alan('Şehir / Ülke', h(im_cari_sehir_ulke($pdo, $b['cari_ref'])), 'im-a-sehir') . im_ekran_alan('Tarih', h($gun($b['tarih'])), 'im-a-tarih') . im_ekran_alan('Fatura No (Logo)', h($no($b['fatura_no'])), 'im-a-fatura_no')
@@ -217,7 +231,7 @@ if ($ref > 0) {
     $satirMaliyetYok = $maliyetCan && (!$mal || (im_maliyet_yok($b) && $malToplamSatir == 0.0));
     $dag = ($maliyetCan && !$satirMaliyetYok) ? im_satir_dagilim($b, $y['satirlar'], $mal) : [];
     $dagGoster = $maliyetCan && !$satirMaliyetYok && $dag;
-    echo '<div class="card im-satir-kart"><h3>Satırlar <span class="muted">· ' . count($y['satirlar']) . '</span></h3>';
+    echo '<div class="card im-satir-kart"><h3>Satırlar <span class="muted">· ' . count($y['satirlar']) . ((int)$b['iptal'] === 1 && $y['satirlar'] ? ' · iptalden önceki hâli' : '') . '</span></h3>';
     if (!$y['satirlar']) {
         echo '<p class="muted">' . ((int)$b['iptal'] === 1 ? 'İptal edilen faturanın satırları silinir.' : 'Satır yok.') . '</p></div>';
     } else {
