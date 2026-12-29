@@ -87,7 +87,8 @@ dialog.pt.pt.pt, .pt.pt.pt dialog { border: 1px solid var(--pt-cizgi); border-ra
   .pt-sayfa { border-radius: 8px; padding: 0 10px 10px; }
   .pt.pt.pt .card { border-radius: 6px; }
   .pt.pt.pt :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"]), select, textarea) { border-radius: 4px; font-size: 16px; }
-  .pt.pt.pt .btn { min-height: 40px; border-radius: 8px; font-size: 14px; }
+  .pt.pt.pt .btn { min-height: 44px; border-radius: 8px; font-size: 14px; }
+  .pt.pt.pt .btn-sm { min-height: 40px; }
   .pt.pt.pt .table-wrap:has(> table.tablo-kart) { border: 0; background: transparent; }
   .pt.pt.pt table.tablo-kart { background: transparent; }
   .pt.pt.pt table.tablo-kart tr { border: 1px solid var(--pt-cizgi); border-radius: 6px; background: var(--pt-tablo); }
