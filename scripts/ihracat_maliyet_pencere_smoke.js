@@ -42,6 +42,7 @@ function gercekSayfalar() {
 }
 let gercek = null;
 let listeSay = 0;
+const postlar = [];
 const liste = () => { listeSay++; return `${bas}<section class="pf-page im-pf-page" id="imPage"><table id="imTable"><tbody id="imBody"><tr data-record-id="f1"><td><a class="im-satir-btn" href="ihracat_maliyet.php?ref=1">501</a></td></tr><tr data-record-id="f2"><td><a class="im-satir-btn" id="ikinci" href="ihracat_maliyet.php?ref=2">502</a></td></tr></tbody></table></section>
 ${dialog}<script>window.f2 = 0; window.imYuklemeSec = { ac: function () { window.f2++; } };</script><script src="/assets/ihracat-maliyet-fatura-pencere.js"></script></html>`; };
 const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</header><aside class="desktop-sidebar">yan menü</aside><main class="container"><div class="sebo-sayfa im-sayfa pt pt-sayfa">
@@ -59,7 +60,7 @@ const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</heade
       return rs.end(fs.readFileSync(f));
     }
     if (u.pathname !== '/ihracat_maliyet.php' && rq.method === 'GET') { rs.writeHead(404); return rs.end(); }
-    if (rq.method === 'POST') { rq.resume(); rs.writeHead(303, { Location: '/ihracat_maliyet.php?taslak=9' }); return rs.end(); }
+    if (rq.method === 'POST') { let g = ''; rq.on('data', x => { g += x; }); rq.on('end', () => { postlar.push(g); rs.writeHead(303, { Location: '/ihracat_maliyet.php?taslak=9' }); rs.end(); }); return; }
     rs.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     if (gercek) return rs.end(gercek.sayfa[u.search.slice(1)] || gercek.sayfa['']);
     rs.end(u.searchParams.has('ref') || u.searchParams.has('taslak') ? fatura(u.search) : liste());
@@ -163,14 +164,26 @@ const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</heade
     ok('gerçek liste: çift tık pencereyi açar, pencere taşınır', await acik() && g1.x === g0.x + 60 && g1.y === g0.y + 40, JSON.stringify([g0, g1]));
     ok('gerçek fatura pencerede yana taşmaz', await ic('document.documentElement.scrollWidth - document.documentElement.clientWidth') <= 0);
     // v774: ✕ hep kırmızı; faturayı iptal eden düğme solda, ✕'in altına gelmez (sayfada yetkiye bağlı; yoksa aynı yere örneği konur)
-    const yer = await p.evaluate(() => {
+    const ornek = '<form method="post" action="kaydet.php" class="sebo-satir-form im-iptal" data-onay-baslik="Fatura IF-600 iptal edilsin mi?" data-onay="Satırları silinir." data-onay-evet="Evet, iptal et"><input type="hidden" name="islem" value="sebo_iptal"><button type="submit" class="btn btn-sm btn-danger">Faturayı iptal et</button></form>';
+    const yer = await p.evaluate(ornek => {
       const f = document.querySelector('#imfKap iframe'), d = f.contentDocument, x = document.querySelector('#imfDialog .mk-win-btn--close');
-      if (!d.querySelector('.im-iptal')) d.querySelector('.im-dugmeler .im-yazdir-menu').insertAdjacentHTML('afterend', '<form class="sebo-satir-form im-iptal"><button type="button" class="btn btn-sm btn-danger">Faturayı iptal et</button></form>');
+      if (!d.querySelector('.im-iptal')) d.querySelector('.im-dugmeler .im-yazdir-menu').insertAdjacentHTML('afterend', ornek);
       const i = d.querySelector('.im-iptal').getBoundingClientRect(), y = d.querySelector('.im-dugmeler .im-yazdir-menu').getBoundingClientRect(), xr = x.getBoundingClientRect(), fr = f.getBoundingClientRect();
       return { renk: getComputedStyle(x).backgroundColor, uzak: Math.round(xr.left - (fr.left + i.right)), yazdiraYakin: Math.round(i.left - y.right), ayniSira: Math.abs(i.top - y.top) < 6 };
-    });
+    }, ornek);
     ok('✕ kırmızı; faturayı iptal eden düğme solda Yazdır\'ın yanında, ✕\'ten uzakta', yer.renk === 'rgb(220, 38, 38)' && yer.uzak > 400 && yer.yazdiraYakin >= 0 && yer.yazdiraYakin < 20 && yer.ayniSira, JSON.stringify(yer));
     await cek('pencere');
+    // Kesilmiş faturada iptal sorusuz gidiyordu (v774): düğme önce pencere açar, imleç Vazgeç'tedir; Esc yalnız soruyu kapatır
+    postlar.length = 0;
+    const soru = () => ic(`(function () { var d = document.querySelector('.im-onay-dialog'); return d ? [d.open, d.querySelector('h2').textContent, document.activeElement.textContent].join('|') : ''; })()`);
+    await p.frameLocator('#imfKap iframe').locator('.im-iptal button').click();
+    await cek('iptal_sorusu');
+    const s1 = await soru();
+    await p.keyboard.press('Enter');
+    ok('Faturayı iptal et önce sorar; Enter Vazgeç\'e basar, bir şey gitmez', /^true\|Fatura .+ iptal edilsin mi\?\|Vazgeç$/.test(s1) && await soru() === '' && postlar.length === 0 && await acik(), s1 + ' / ' + await soru() + ' / ' + postlar.length);
+    await p.frameLocator('#imfKap iframe').locator('.im-iptal button').click();
+    await p.keyboard.press('Escape');
+    ok('soru açıkken Esc yalnız soruyu kapatır, fatura penceresi açık kalır', await soru() === '' && await acik() && postlar.length === 0);
     await p.evaluate(() => window.imFaturaPencere.ac('ihracat_maliyet.php?taslak=3'));
     await p.waitForFunction(() => { const f = document.querySelector('#imfKap iframe.imf-hazir'); return f && f.contentWindow.location.search === '?taslak=3'; });
     ok('taslakta "SEBO\'ya gönder" düğmesi yok, Kaydet var; yana taşmaz', await ic(`!document.querySelector('[value="sebo_gonder"]') && Boolean(document.querySelector('[value="kaydet"]')) && document.documentElement.scrollWidth <= document.documentElement.clientWidth`));
@@ -199,6 +212,11 @@ const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</heade
     await cek('telefon_fatura');
     await p.keyboard.press('Escape');
     ok('telefonda ⋯ Notlar düğmesini açar, Esc kapatır', !notOnce && notAcik && !(await notGor()));
+    // Onaylanınca gider ve onay=1 taşır (sunucu onaysız iptal etmez)
+    postlar.length = 0;
+    await p.evaluate(ornek => { if (!document.querySelector('.im-iptal')) document.querySelector('.im-dugmeler .im-yazdir-menu').insertAdjacentHTML('afterend', ornek); document.querySelector('.im-iptal button').click(); }, ornek);
+    await Promise.all([p.waitForURL(/taslak=9/), p.click('[data-onay-tamam]')]);
+    ok('"Evet, iptal et" iptali bir kez, onay=1 ile gönderir', postlar.length === 1 && /islem=sebo_iptal/.test(postlar[0]) && /onay=1/.test(postlar[0]), JSON.stringify(postlar));
     ok('sayfa hatası yok', hatalar.length === 0, hatalar.join('\n'));
   } catch (e) {
     fail++; console.log('*** FAIL istisna: ' + (e && e.stack || e));

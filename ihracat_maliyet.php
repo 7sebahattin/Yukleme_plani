@@ -185,7 +185,7 @@ if ($ref > 0) {
     $sdurum = $taslakCan ? sfy_durumu($pdo, $ref) : null;
     // İptal (faturanın kendisi) pencerenin ✕ düğmesinden uzakta, solda durur: yanlışlıkla basılmasın (v774)
     if ($seboYazCan && $etkin && sfh_islem_can('delete') && !($sdurum['bekliyor'] ?? false)) {
-        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-iptal" data-onay="Bu fatura iptal edilecek; satırları ve maliyet dökümü silinir. Devam edilsin mi?">' . $csrf
+        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-iptal" data-onay-baslik="' . h('Fatura ' . (trim((string)($b['belge_no'] ?? '')) ?: '#' . $ref) . ' iptal edilsin mi?') . '" data-onay="Satırları ve maliyet dökümü silinir. Bu işlem geri alınamaz." data-onay-evet="Evet, iptal et">' . $csrf
             . '<input type="hidden" name="islem" value="sebo_iptal"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
             . '<button type="submit" class="btn btn-sm btn-danger">Faturayı iptal et</button></form>';
     }

@@ -4,6 +4,38 @@
 (function () {
   'use strict';
 
+  // form[data-onay]: göndermeden önce pencereyle sorar; imleç Vazgeç'tedir. Fatura ve taslak ekranının ikisinde de çalışır (v774).
+  // Sunucu sebo_iptal'i onay=1 gelmeden yapmaz: bu betik yüklenmezse fatura sorusuz iptal olmaz.
+  function onaySor(form) {
+    var d = document.createElement('dialog'), evet = form.getAttribute('data-onay-evet');
+    if (!evet) { var btn = form.querySelector('button[type="submit"]'); evet = btn ? btn.textContent.trim() : 'Devam et'; }
+    d.className = 'pm-dialog im-belirsiz-dialog im-onay-dialog';
+    d.setAttribute('aria-labelledby', 'imOnayBaslik');
+    d.setAttribute('aria-describedby', 'imOnayMetin');
+    d.innerHTML = '<div class="pm-header"><h2 class="pm-title" id="imOnayBaslik"></h2></div><div class="pm-body"><p id="imOnayMetin" style="margin:0"></p></div>'
+      + '<div class="pm-footer"><button type="button" class="btn" data-onay-hayir autofocus>Vazgeç</button><button type="button" class="btn btn-danger" data-onay-tamam></button></div>';
+    d.querySelector('#imOnayBaslik').textContent = form.getAttribute('data-onay-baslik') || 'Emin misiniz?';
+    d.querySelector('#imOnayMetin').textContent = form.getAttribute('data-onay');
+    d.querySelector('[data-onay-tamam]').textContent = evet;
+    d.querySelector('[data-onay-hayir]').addEventListener('click', function () { d.close(); });
+    d.querySelector('[data-onay-tamam]').addEventListener('click', function () {
+      var alan = form.querySelector('input[name="onay"]') || form.appendChild(document.createElement('input'));
+      alan.type = 'hidden'; alan.name = 'onay'; alan.value = '1';
+      d.close();
+      form.submit();   // submit olayı yeniden doğmaz, ikinci kez sorulmaz
+    });
+    d.addEventListener('close', function () { d.remove(); });
+    document.body.appendChild(d);
+    d.showModal();
+    d.querySelector('[data-onay-hayir]').focus();
+  }
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.matches || !form.matches('form[data-onay]')) return;
+    e.preventDefault();
+    if (!document.querySelector('.im-onay-dialog')) onaySor(form);
+  }, true);
+
   // A4.2: ← Liste ve ← Taslaklar son süzgeçli adrese döner (yalnız ihracat_maliyet.php ile başlayan adres)
   document.querySelectorAll('a[data-im-geri]').forEach(function (a) {
     try {
