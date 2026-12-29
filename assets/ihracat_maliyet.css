@@ -545,7 +545,7 @@ html.im-cercevede .im-sayfa { border: 0; border-radius: 0; }
 .im-sayfa.pt .im-arti { color: var(--pt-arti); }
 .im-sayfa.pt .im-eksi { color: var(--pt-eksi); }
 
-/* Başlık + düğme sırası: solda işler, sağda Düzenle ve İptal */
+/* Başlık + düğme sırası: solda işler ve Faturayı iptal et, sağda yalnız Düzenle (İptal ✕'in altına gelmez) */
 .pt.pt.pt .im-ust, html.im-cercevede .pt.pt.pt .im-ust { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 7px; margin: 0 -12px 10px; padding: 0 12px 8px; border: 0; border-bottom: 1px solid var(--pt-cubuk-cizgi); border-radius: 7px 7px 0 0; background: var(--pt-win); }
 html:not(.im-cercevede) .pt.pt.pt .im-ust { position: relative; z-index: 5; }
 html.im-cercevede .pt.pt.pt .im-ust { padding-top: 8px; border-radius: 0; }
@@ -555,9 +555,8 @@ html.im-cercevede .pt .im-ust h1 { position: absolute; width: 1px; height: 1px; 
 .pt .im-ust h1 .sebo-rozet { margin-left: 6px; border-color: rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .16); color: #fff; }
 .pt .im-ust p { order: 2; flex: 1 1 auto; margin: 0 6px; font-size: 12px; }
 .pt .im-ust p:empty { display: block; }
-.pt .im-ust .im-sagda { order: 3; margin: 0; }
-.pt .im-ust .im-sagda.im-iptal { order: 4; }
-.pt .im-ust .im-sagda:first-of-type { margin-left: auto; }
+.pt .im-ust .im-sagda { order: 3; margin: 0 0 0 auto; }
+.pt .im-ust .im-iptal { margin: 0; }
 .pt.pt.pt .im-ust [data-im-geri] { position: absolute; top: 5px; right: 8px; min-height: 28px; padding: 3px 10px; border-color: rgba(255, 255, 255, .5) !important; background: transparent !important; color: #fff !important; }
 .pt.pt.pt .im-ust [data-im-geri]:hover { background: rgba(255, 255, 255, .18) !important; }
 .pt .im-uc-nokta { display: none; }
@@ -698,7 +697,7 @@ html.im-cercevede .im-taslak-bar { left: 0; }
   .pt.pt.pt .im-ust-altta .btn { min-height: 44px; }
   .pt .im-ust-altta .im-uc-nokta { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; font-size: 18px; }
   .pt .im-ust-altta .im-sagda { flex: 1 1 auto; order: 5; }
-  .pt .im-ust-altta form.im-sagda .btn { width: 100%; }
+  .pt .im-ust-altta form:is(.im-sagda, .im-iptal) .btn { width: 100%; }
   .pt .im-ust-altta :is(.im-not-ac, .im-iptal) { display: none; }
   .pt .im-ust-altta .im-uc-acik :is(.im-not-ac, .im-iptal) { position: absolute; right: 10px; bottom: calc(100% + 8px); display: block; width: 180px; box-shadow: 0 6px 20px rgba(10, 26, 48, .3); }
   .pt .im-ust-altta .im-uc-acik .im-iptal { bottom: calc(100% + 60px); }

@@ -182,18 +182,19 @@ if ($ref > 0) {
     if ($maliyetCan) $dugmeler .= '<a class="btn btn-sm" href="#im-maliyet" data-im-maliyet-ac>Maliyetler</a>';
     $dugmeler .= im_ekran_not_dugmesi(trim((string)($b['notlar'] ?? '')) !== '');
     $dugmeler .= $yazdirMenu('ihracat_maliyet_yazdir.php?ref=' . $ref, $maliyetCan, false);
+    $sdurum = $taslakCan ? sfy_durumu($pdo, $ref) : null;
+    // İptal (faturanın kendisi) pencerenin ✕ düğmesinden uzakta, solda durur: yanlışlıkla basılmasın (v774)
+    if ($seboYazCan && $etkin && sfh_islem_can('delete') && !($sdurum['bekliyor'] ?? false)) {
+        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-iptal" data-onay="Bu fatura iptal edilecek; satırları ve maliyet dökümü silinir. Devam edilsin mi?">' . $csrf
+            . '<input type="hidden" name="islem" value="sebo_iptal"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
+            . '<button type="submit" class="btn btn-sm btn-danger">Faturayı iptal et</button></form>';
+    }
     if ($duzId !== null) {
         $dugmeler .= '<a class="btn btn-sm btn-primary im-sagda" href="' . h(im_url(['taslak' => $duzId])) . '">Düzeltme taslağını aç</a>';
     } elseif ($createCan && $seboMaliyetCan && $etkin) {   // uç da maliyet içerik anahtarı ister
         $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-sagda">' . $csrf
             . '<input type="hidden" name="islem" value="duzelt"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
             . '<button type="submit" class="btn btn-sm btn-primary">Düzenle</button></form>';
-    }
-    $sdurum = $taslakCan ? sfy_durumu($pdo, $ref) : null;
-    if ($seboYazCan && $etkin && sfh_islem_can('delete') && !($sdurum['bekliyor'] ?? false)) {
-        $dugmeler .= '<form method="post" action="sebo_fatura_hazirla_kaydet.php" class="sebo-satir-form im-sagda im-iptal" data-onay="Bu fatura iptal edilecek; satırları ve maliyet dökümü silinir. Devam edilsin mi?">' . $csrf
-            . '<input type="hidden" name="islem" value="sebo_iptal"><input type="hidden" name="fatura_ref" value="' . $ref . '">'
-            . '<button type="submit" class="btn btn-sm btn-danger">İptal</button></form>';
     }
     $belgeNo = trim((string)($b['belge_no'] ?? ''));
     $yukMetin = implode(' · ', array_map(static fn(int $r): string => $ykBagla($r, $ykEtiketler[$r] ?? ('Araç yüklemesi #' . $r)), $yuk));

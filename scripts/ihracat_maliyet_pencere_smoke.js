@@ -162,6 +162,14 @@ const fatura = (q) => `${bas}<body>${cerceve}<header class="topbar">menü</heade
     const g1 = await kutu();
     ok('gerçek liste: çift tık pencereyi açar, pencere taşınır', await acik() && g1.x === g0.x + 60 && g1.y === g0.y + 40, JSON.stringify([g0, g1]));
     ok('gerçek fatura pencerede yana taşmaz', await ic('document.documentElement.scrollWidth - document.documentElement.clientWidth') <= 0);
+    // v774: ✕ hep kırmızı; faturayı iptal eden düğme solda, ✕'in altına gelmez (sayfada yetkiye bağlı; yoksa aynı yere örneği konur)
+    const yer = await p.evaluate(() => {
+      const f = document.querySelector('#imfKap iframe'), d = f.contentDocument, x = document.querySelector('#imfDialog .mk-win-btn--close');
+      if (!d.querySelector('.im-iptal')) d.querySelector('.im-dugmeler .im-yazdir-menu').insertAdjacentHTML('afterend', '<form class="sebo-satir-form im-iptal"><button type="button" class="btn btn-sm btn-danger">Faturayı iptal et</button></form>');
+      const i = d.querySelector('.im-iptal').getBoundingClientRect(), y = d.querySelector('.im-dugmeler .im-yazdir-menu').getBoundingClientRect(), xr = x.getBoundingClientRect(), fr = f.getBoundingClientRect();
+      return { renk: getComputedStyle(x).backgroundColor, uzak: Math.round(xr.left - (fr.left + i.right)), yazdiraYakin: Math.round(i.left - y.right), ayniSira: Math.abs(i.top - y.top) < 6 };
+    });
+    ok('✕ kırmızı; faturayı iptal eden düğme solda Yazdır\'ın yanında, ✕\'ten uzakta', yer.renk === 'rgb(220, 38, 38)' && yer.uzak > 400 && yer.yazdiraYakin >= 0 && yer.yazdiraYakin < 20 && yer.ayniSira, JSON.stringify(yer));
     await cek('pencere');
     await p.evaluate(() => window.imFaturaPencere.ac('ihracat_maliyet.php?taslak=3'));
     await p.waitForFunction(() => { const f = document.querySelector('#imfKap iframe.imf-hazir'); return f && f.contentWindow.location.search === '?taslak=3'; });
