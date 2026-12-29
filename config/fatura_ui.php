@@ -763,7 +763,7 @@ function fatura_form_html(PDO $pdo, string $sinif, array $o, array $cariler): st
         : '';
 
     $ozet = '<span class="ft-bas-ozet" data-bas-ozet></span>';
-    return '<section class="ft-detay ft-form-detay" id="ftDetay" data-form="' . h($sinif) . '" aria-label="' . h($M['yeni']) . '"><div class="ft-detay-kart">'
+    return '<section class="ft-detay ft-form-detay' . ($sinif === 'siparis' ? '' : ' pt') . '" id="ftDetay" data-form="' . h($sinif) . '" aria-label="' . h($M['yeni']) . '"><div class="ft-detay-kart">'
         . '<a class="ft-geri" href="' . h($sayfa) . '"><span aria-hidden="true">&#8592;</span> Liste</a>'
         . '<form method="post" action="fatura_kaydet.php" class="ft-form" id="ftForm" data-ft-fatura data-tur="' . h($tur) . '" data-sinif="' . h($sinif) . '" novalidate>'
         . '<input type="hidden" name="csrf" value="' . h(csrf_token()) . '"><input type="hidden" name="islem" value="belge_kaydet">'
@@ -804,10 +804,10 @@ function fatura_form_html(PDO $pdo, string $sinif, array $o, array $cariler): st
 
 // ── Modallar ────────────────────────────────────────────────────────────────
 
-function fatura_modal_iptal(string $sayfa, ?array $b): string
+function fatura_modal_iptal(string $sayfa, ?array $b, string $ek = ''): string
 {
     $id = $b !== null ? (int)$b['id'] : 0;
-    return '<div class="pm-overlay" id="ftModalIptal" hidden><div class="pm-dialog ft-dialog ft-dialog--dar" role="dialog" aria-modal="true" aria-labelledby="ftIptalBaslik">'
+    return '<div class="pm-overlay" id="ftModalIptal" hidden><div class="pm-dialog ft-dialog ft-dialog--dar' . $ek . '" role="dialog" aria-modal="true" aria-labelledby="ftIptalBaslik">'
         . '<div class="pm-header"><span class="ft-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="ftIptalBaslik">Belgeyi iptal et — <span data-iptal-no>' . h((string)($b['belge_no'] ?? '')) . '</span></h2>'
         . '<button type="button" class="pm-close" data-ft-kapat aria-label="Kapat">&#10005;</button></div>'
         . '<form method="post" action="fatura_kaydet.php" data-ft-ajax data-ok="Belge iptal edildi" novalidate>'
@@ -836,9 +836,9 @@ function fatura_modal_kapat(string $sayfa): string
 }
 
 /** Kaynak seç modalı (2 adım; içerik JS ile ?parca=kaynaklar / kaynak_satirlari'ndan). JS kapalı yol: detaydaki dönüşüm bağlantıları. */
-function fatura_modal_kaynak(string $sayfa): string
+function fatura_modal_kaynak(string $sayfa, string $ek = ''): string
 {
-    return '<div class="pm-overlay" id="ftModalKaynak" hidden><div class="pm-dialog ft-dialog ft-dialog--genis ft-dialog--uzun" role="dialog" aria-modal="true" aria-labelledby="ftKaynakBaslik">'
+    return '<div class="pm-overlay" id="ftModalKaynak" hidden><div class="pm-dialog ft-dialog ft-dialog--genis ft-dialog--uzun' . $ek . '" role="dialog" aria-modal="true" aria-labelledby="ftKaynakBaslik">'
         . '<div class="pm-header"><span class="ft-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="ftKaynakBaslik">Kaynaktan getir</h2><button type="button" class="pm-close" data-ft-kapat aria-label="Kapat">&#10005;</button></div>'
         . '<form method="get" action="' . h($sayfa) . '" data-ft-kaynak-form><input type="hidden" name="yeni" value="1"><input type="hidden" name="tur" value="">'
         . '<div class="pm-body"><ol class="ft-adimlar"><li data-adim-etiket="1" aria-current="step">1 Belgeler</li><li data-adim-etiket="2">2 Satırlar</li></ol>'
@@ -851,10 +851,10 @@ function fatura_modal_kaynak(string $sayfa): string
 }
 
 /** Mobil satır alt sayfası (#ftSatirSheet) — içinde <form> YOK; girdiler name'siz data-sh (gönderilmez). */
-function fatura_modal_satir(): string
+function fatura_modal_satir(string $ek = ''): string
 {
     $i = static fn(string $sh, string $et, string $ek = ''): string => '<label class="pm-label ft-sh-alan"><span>' . $et . '</span><input type="text" data-sh="' . $sh . '" autocomplete="off"' . $ek . '></label>';
-    return '<div class="pm-overlay" id="ftSatirSheet" hidden><div class="pm-dialog ft-dialog ft-dialog--uzun ft-sheet" role="dialog" aria-modal="true" aria-labelledby="ftSheetBaslik">'
+    return '<div class="pm-overlay" id="ftSatirSheet" hidden><div class="pm-dialog ft-dialog ft-dialog--uzun ft-sheet' . $ek . '" role="dialog" aria-modal="true" aria-labelledby="ftSheetBaslik">'
         . '<div class="pm-header"><span class="ft-tutamac" aria-hidden="true"></span><h2 class="pm-title" id="ftSheetBaslik">Satır</h2><button type="button" class="pm-close" data-sh-vazgec aria-label="Kapat">&#10005;</button></div>'
         . '<div class="pm-body">'
         . '<label class="pm-label"><span>Ürün</span><input type="search" data-sh="ara" placeholder="Ara: kod, ad, barkod" autocomplete="off" spellcheck="false"></label>'
@@ -1073,8 +1073,8 @@ function fatura_sayfa_govde(PDO $pdo, string $sinif): string
             . ($not !== '' ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '')
             . ($tam ? '<div class="ft-ana ft-ana--detay ft-ana--form ft-ana--tam">' . $sag . '</div>' : fal_liste_html($pdo, $F, $cariler, $b !== null ? ['id' => (int)$b['id']] : ($seboAcik ? ['sebo' => $seboRef] : [])))
             . $cdl . ($tam ? '' : fal_pencere_html($b !== null || $seboAcik || $dz !== null ? $sag : '', $F))
-            . (fatura_can('delete') ? fatura_modal_iptal($sayfa, $b) : '')
-            . ($form ? fatura_modal_kaynak($sayfa) . fatura_modal_satir() : '') . '</div>';
+            . (fatura_can('delete') ? fatura_modal_iptal($sayfa, $b, ' pt') : '')
+            . ($form ? fatura_modal_kaynak($sayfa, ' pt') . fatura_modal_satir(' pt') : '') . '</div>';
     }
     return '<div class="fatura ft--tek-ekran" id="fatura" data-sayfa="' . ($form ? 'form' : ($b !== null || $seboAcik ? 'detay' : 'liste')) . '" data-sinif="' . h($sinif) . '" data-tur="' . h($tur) . '">' . fatura_ust_menu($sinif)
         . ($not !== '' && $detayAcik ? '<div class="flash flash-error" role="alert">' . h($not) . '</div>' : '')

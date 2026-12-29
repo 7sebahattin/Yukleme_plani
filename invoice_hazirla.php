@@ -31,6 +31,7 @@ if ($editor && $kopya > 0 && !$izin['create']) { $hata = 'Çoğaltmak için Invo
 
 render_header('Invoice Hazırla');
 invoice_assets();
+require __DIR__ . '/config/fatura_pencere_css.php';
 echo '<script>document.body.classList.add("inv-sayfa");</script>' . "\n";
 render_flash();
 
@@ -132,7 +133,7 @@ if (!$editor) {
 <script type="application/json" id="invBaslangic"><?= invoice_json_gom($baslangic) ?></script>
 
 <div class="inv-duzen">
-<aside class="inv-arac no-print" role="toolbar" aria-label="Fatura araçları">
+<aside class="inv-arac no-print pt" role="toolbar" aria-label="Fatura araçları">
   <div class="inv-arac-grup">
     <span class="inv-arac-baslik">Kayıt</span>
     <?php if ($yazabilir): ?><button type="button" class="inv-btn inv-btn-kaydet" id="btnKaydet" title="Ctrl+S">💾 Kaydet</button><?php endif; ?>
@@ -172,7 +173,7 @@ if (!$editor) {
   </div>
 </aside>
 <div class="inv-ana">
-<div class="inv-bilgi no-print">
+<div class="inv-bilgi no-print pt">
   <span id="invKayitBilgi"><?= $baslangic['id'] > 0 ? 'Kayıt #' . (int)$baslangic['id'] : ($baslangic['kopya'] > 0 ? 'Yeni kayıt (#' . (int)$baslangic['kopya'] . ' kopyası)' : 'Yeni kayıt') ?></span>
   <label for="invPartiNo">Parti No <input type="text" id="invPartiNo" maxlength="60" autocomplete="off" placeholder="örn. 61-75"></label>
   <span class="inv-durum temiz" id="invDurum" aria-live="polite"></span>
@@ -327,7 +328,7 @@ if (!$editor) {
 }
 ?>
 <div class="inv-modal-ovl no-print" id="invEfModal" hidden>
-  <div class="inv-modal" role="dialog" aria-modal="true" aria-labelledby="invEfBaslik">
+  <div class="inv-modal pt" role="dialog" aria-modal="true" aria-labelledby="invEfBaslik">
     <div class="inv-modal-bas" id="invEfBaslik">E-faturadan invoice</div>
     <div class="inv-modal-govde" id="invEfGovde"></div>
     <div class="inv-modal-alt" id="invEfAlt"></div>
