@@ -226,7 +226,7 @@ $g = $r['govde'];
 ok('Cari Kartları (yönetici): düğme data-hk-ac="cari" + data-hk-git + #hkModal + #hkSecenek + hizli_kart.js/css', temiz($r) && str_contains($g, 'data-hk-ac="cari"') && str_contains($g, 'data-hk-git="cari_kartlari.php?id={id}"') && str_contains($g, 'id="hkModal"')
     && str_contains($g, 'id="hkSecenek"') && str_contains($g, 'assets/hizli_kart.js?v=') && str_contains($g, 'assets/hizli_kart.css?v=') && !str_contains($g, 'data-hk-bolum="stok"'), kisa($r));
 ok('Cari Kartları: pencere .pm-overlay > .pm-dialog > form; csrf alanı; Kaydet/İptal', (bool)preg_match('#<div class="pm-overlay hk-overlay" id="hkModal" hidden[^>]*>\s*<div class="pm-dialog hk-dialog"[^>]*>.*?<form id="hkForm"#s', $g) && str_contains($g, 'name="csrf" value="test-csrf-belirteci"') && str_contains($g, 'data-hk-kaydet'));
-ok('Cari Kartları: hızlı eklenen kart listede hızlı renkte (Faz 1 sınıfı)', (bool)preg_match('/class="cari-kart cari-kart--hizli" href="cari_kartlari\.php\?id=' . $c1 . '"/', $g));
+ok('Cari Kartları: hızlı eklenen kart listede hızlı/eksik renkte (ck-satir--eksik)', (bool)preg_match('/<tr data-id="' . $c1 . '"[^>]*data-hizli="1"[^>]*ck-satir--eksik/', $g));
 preg_match('#<script type="application/json" id="hkSecenek">(.*?)</script>#s', $g, $sm);
 ok('gömülü seçenek JSON çözülür, kişisel veri yok', is_array(json_decode($sm[1] ?? '', true)) && !str_contains($sm[1] ?? '', $TC) && !str_contains($sm[1] ?? '', '555'));
 $r = sayfa('cari_kartlari.php', ['admin' => false, 'perms' => ['muhasebe.cari_kartlari.read']]);

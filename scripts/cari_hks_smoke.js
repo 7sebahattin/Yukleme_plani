@@ -47,7 +47,7 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
     // ── 1) Masaüstü 1440: tembel yükleme + tek satır + aç/kapa + firma süzgeci ──
     let p = await sayfa(browser, srv, { width: 1440, height: 900 });
     await p.goto(srv.url + '/cari_kartlari.php?id=1', { waitUntil: 'load' });
-    ok('sekme şeridinde HKS Bildirim var (Ekstre · Bilgiler · HKS Bildirim)', (await p.$$eval('.cari-altsekme', l => l.map(e => e.textContent.trim()).join('|'))) === 'Ekstre|Bilgiler|HKS Bildirim');
+    ok('sekme şeridinde H.K.S. Bildirim var (8 SEBO sekmesi içinde)', (await p.$$eval('.ck-sekme-btn', l => l.map(e => e.textContent.trim()))).includes('H.K.S. Bildirim'));
     ok('ilk açılışta HKS verisi İSTENMEZ (yer tutucu, panel gizli)', hksIstek() === 0 && await p.$eval('#crPanelHks', e => e.hidden && e.hasAttribute('data-cr-hks-yukle')));
     await p.click('#crSekmeHks');
     await p.waitForSelector('#crPanelHks .cari-hks-satir', { timeout: 8000 });
@@ -111,14 +111,16 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
     await p.click('[data-hks-temizle]');
     ok('1440 taşma yok', (await tasma(p)) <= 0);
     if (SHOT) await p.screenshot({ path: path.join(SHOT, 'cari_hks_1440.png'), fullPage: false });
-    // Ekstreye dönüp yeniden HKS: ikinci istek YOK (panel yüklü kalır)
-    await p.click('#crSekmeEkstre'); await p.click('#crSekmeHks'); await bekle(200);
+    // Genel Bilgiler'e dönüp yeniden HKS: ikinci istek YOK (panel yüklü kalır)
+    await p.click('.ck-sekme-btn[data-ck-tab="genel"]'); await p.click('#crSekmeHks'); await bekle(200);
     ok('sekmeye dönüşte yeniden istek atılmaz', hksIstek() === 1);
     // Sayfa yeniden yüklenince (sekme=hks) panel sunucuda dolu gelir
     await p.reload({ waitUntil: 'load' });
     ok('?sekme=hks ile açılış: HKS seçili ve dolu (istemci isteği yok)', await p.$eval('#crSekmeHks', e => e.getAttribute('aria-selected') === 'true') && (await p.$$eval('.cari-hks-satir', l => l.length)) === 4 && hksIstek() === 1);
-    // Klavye: Bilgiler'den sağ ok → HKS
-    await p.click('#crSekmeBilgi'); await p.focus('#crSekmeBilgi'); await p.keyboard.press('ArrowRight');
+    // Klavye: Genel Bilgiler'den sağ ok → HKS (veya Müşteri→HKS)
+    await p.click('.ck-sekme-btn[data-ck-tab="genel"]'); await p.focus('.ck-sekme-btn[data-ck-tab="genel"]'); await p.keyboard.press('ArrowRight');
+    const secTab = await p.$eval('.ck-sekme-btn[aria-selected="true"]', e => e.getAttribute('data-ck-tab'));
+    if (secTab === 'musteri') await p.keyboard.press('ArrowRight');
     ok('klavye (→) ile HKS sekmesine geçilir', await p.$eval('#crSekmeHks', e => e.getAttribute('aria-selected') === 'true' && document.activeElement === e));
     // Kimliksiz kart: bilgilendirme
     await p.goto(srv.url + '/cari_kartlari.php?id=2&sekme=hks', { waitUntil: 'load' });
@@ -153,8 +155,8 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
       await bekle(150);
       const k = await q.$eval('#crPanelHks .cari-hks-liste', e => ({ sh: e.scrollHeight, ch: e.clientHeight, oy: getComputedStyle(e).overflowY }));
       ok(`${w}×${h}: tüm satırlar açıkken liste kendi içinde kayar (overflow-y auto, içerik > görünen)`, k.oy === 'auto' && k.sh > k.ch + 20, JSON.stringify(k));
-      const sinir = await q.$eval('#crPanelHks .cari-hks-liste', e => { const dk = e.closest('.cari-detay-kart'); dk.scrollTop = dk.scrollHeight; const r = e.getBoundingClientRect(); const d = e.closest('.cari-detay-kart').getBoundingClientRect(); return r.bottom <= d.bottom + 1 && r.bottom <= innerHeight + 1; });
-      ok(`${w}×${h}: liste kartın ve ekranın içinde biter (kart sonuna inince alt kısım kesilmez)`, sinir);
+      const sinir = await q.$eval('#crPanelHks .cari-hks-liste', e => { const dk = e.closest('.ck-pencere .pm-body'); if (dk) dk.scrollTop = dk.scrollHeight; const r = e.getBoundingClientRect(); return r.bottom <= innerHeight + 1; });
+      ok(`${w}×${h}: liste pencere ve ekran içinde biter`, sinir);
       await q.$eval('.cari-hks-satir[data-id="g_eski"] .cari-hks-kunyeler', e => e.scrollIntoView({ block: 'end' }));
       await bekle(100);
       const son = await q.$eval('.cari-hks-satir[data-id="g_eski"] .cari-hks-kunyeler', e => { const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + 20, r.bottom - 8); return !!hit && e.contains(hit); });
@@ -174,8 +176,7 @@ const tasma = p => p.evaluate(() => document.documentElement.scrollWidth - docum
   try {
     const p = await sayfa(b2, srv2, { width: 1440, height: 900 });
     await p.goto(srv2.url + '/cari_kartlari.php?id=1&sekme=hks', { waitUntil: 'load' });
-    const ad = await p.$$eval('.cari-altsekme', l => l.map(e => e.textContent.trim()).join('|')).catch(() => '');
-    ok('yetkisiz rol: HKS sekmesi YOK, sekme=hks ekstreye düşer', ad === 'Ekstre|Bilgiler' && !(await p.$('#crPanelHks')) && await p.$eval('#crSekmeEkstre', e => e.getAttribute('aria-selected') === 'true'), ad);
+    ok('yetkisiz rol: #crSekmeHks ve #crPanelHks YOK, sekme=hks Genel Bilgiler\'e düşer', !(await p.$('#crSekmeHks')) && !(await p.$('#crPanelHks')) && await p.$eval('.ck-sekme-btn[data-ck-tab="genel"]', e => e.getAttribute('aria-selected') === 'true'));
     const r = await p.evaluate(u => fetch(u, { headers: { 'X-Requested-With': 'fetch' } }).then(x => x.status), srv2.url + '/cari_kartlari.php?id=1&parca=hks');
     ok('yetkisiz rol: ?parca=hks → 403', r === 403, r);
   } finally { await b2.close(); await srv2.kapat(); }

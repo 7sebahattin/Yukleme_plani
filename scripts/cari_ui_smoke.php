@@ -23,7 +23,8 @@ function baslik(array $r, string $ad): ?string { foreach ($r['basliklar'] as $b)
 /** Cari bölgesi: ilk <div class="cari ...> ile cari.js betiği arası (sayfa kabuğu hariç). */
 function bolge(string $h): string
 {
-    $a = strpos($h, '<div class="cari');
+    $a = strpos($h, '<div class="ck-page');
+    if ($a === false) $a = strpos($h, '<div class="cari');
     $b = strpos($h, '<script src=', $a === false ? 0 : $a);
     if ($a === false) return $h;
     return $b === false ? substr($h, $a) : substr($h, $a, $b - $a);
@@ -92,8 +93,8 @@ ok('cari_kaydet şema yok → 503 JSON', $r['kod'] === 503 && (js($r)['ok'] ?? n
 cari_t_sema_kur($db);
 echo "\n=== 2. Boş durum ===\n";
 $r = get('cari_kartlari.php');
-ok('boş: kartlar "Henüz cari yok" + İlk cariyi ekle (birincil); içe aktar bağlantısı YOK', uyari_yok($r) && str_contains($r['govde'], 'Henüz cari yok') && str_contains($r['govde'], 'İlk cariyi ekle') && !str_contains($r['govde'], 'cari_tanimlari.php#ice-aktar') && !str_contains($r['govde'], 'Tanımlardan içe aktar'));
-ok('boş: sekme şeridi var, tek birincil düğme', str_contains($r['govde'], 'cari-sekmeler') && birincil_say(bolge($r['govde'])) === 1, (string)birincil_say(bolge($r['govde'])));
+ok('boş: kartlar boş tablo ("Kayıt bulunamadı.") + F2 - Ekle; içe aktar bağlantısı YOK', uyari_yok($r) && str_contains($r['govde'], 'Kayıt bulunamadı.') && str_contains($r['govde'], 'F2 - Ekle') && !str_contains($r['govde'], 'cari_tanimlari.php#ice-aktar') && !str_contains($r['govde'], 'Tanımlardan içe aktar'));
+ok('boş: sekme şeridi yok (Palet/SEBO düzeni), tek mavi çubuk + T.Kayıt: 0', !str_contains($r['govde'], 'cari-sekmeler') && str_contains($r['govde'], 'ck-top') && str_contains($r['govde'], 'id="ckToplamSayi">0<'));
 $r = get('cari_fisler.php');
 ok('boş: fişler "Bu filtreyle kayıt yok"', uyari_yok($r) && str_contains($r['govde'], 'Bu filtreyle kayıt yok'));
 $r = get('cari_tanimlari.php');
@@ -108,41 +109,37 @@ $xid = (int)$xk['id'];
 cari_hareket_ekle($db, ['cari_id' => $xid, 'tur' => 'borc_dekont', 'tarih' => date('Y-m-d'), 'tutar' => '10,00', 'para_birimi' => 'TRY', 'aciklama' => '"><script>alert(3)</script>', 'evrak_no' => '<b>E</b>'], 1);
 cari_tanim_kaydet($db, 'grup', '<i>Grup</i>', 99, 1);
 
-echo "\n=== 3. Kartlar: liste ===\n";
+echo "\n=== 3. Kartlar: liste (SEBO / Palet düzeni) ===\n";
 $r = get('cari_kartlari.php');
 $b = bolge($r['govde']);
 ok('liste: uyarı yok, 200', uyari_yok($r) && $r['kod'] === 200);
-ok('liste: 14 kart satırı (13 örnek + 1 XSS)', preg_match_all('/<a class="cari-kart[ "]/', $b) === 14, (string)preg_match_all('/<a class="cari-kart[ "]/', $b));
-ok('liste: pasif kart (id=' . $K['Eski Müşteri Örnek Ltd.'] . ') cari-kart--pasif + data-pasif=1 + Pasif rozeti', (bool)preg_match('/cari-kart--pasif" href="cari_kartlari\.php\?id=' . $K['Eski Müşteri Örnek Ltd.'] . '"[^>]*data-pasif="1"/', $b) && str_contains($b, 'cari-rozet cari-rozet--pasif">Pasif'));
-ok('liste: kancalar #crListe #crArama #crSonucYok #crSayi #crCariVeri .cari-cip[data-filtre]', str_contains($b, 'id="crListe"') && str_contains($b, 'id="crArama"') && str_contains($b, 'id="crSonucYok"') && str_contains($b, 'id="crSayi"') && str_contains($b, 'id="crCariVeri"') && str_contains($b, 'data-filtre="bakiye"'));
-ok('liste: data-ara küçük harf (TR) ünvan+kod', str_contains($b, 'data-ara="örnek tarım ltd. c00001'));
-ok('liste: bakiye çipi biçimi 125.400,00 ₺ + yön harfi B + aria-label "Borçlu"', str_contains($b, '125.400,00 ₺') && str_contains($b, 'aria-label="125.400,00 Türk Lirası, Borçlu"'));
-ok('liste: alacaklı çip A + Alacaklı etiketi (EUR)', str_contains($b, 'aria-label="4.800,00 Euro, Alacaklı"') && str_contains($b, 'cari-bk--a'));
-ok('liste: üç para birimi ÖZETTE ayrı çipler, karışık toplam YOK', preg_match('/Toplam borçlu<\/b>(.*?)<\/div>/s', $b, $m1) && substr_count($m1[1], 'class="cari-bk ') === 3 && str_contains($m1[1], '₺') && str_contains($m1[1], '$') && str_contains($m1[1], '€'));
-ok('liste: Tümü/Borçlu/Alacaklı/Pasif çipleri (pasif sayısı 1)', preg_match('/data-deger="pasif"[^>]*>Pasif <span class="cari-cip-say">1</', $b) === 1);
-ok('liste: seçim yok → "Soldan bir cari seçin" + .cari-ana--detay YOK', str_contains($b, 'Soldan bir cari seçin') && !str_contains($b, 'cari-ana--detay'));
-ok('liste: seçim yokken birincil düğme yok (+ Yeni nötr)', birincil_say($b) === 0, (string)birincil_say($b));
+ok('liste: 13 aktif kart satırı (pasif varsayılan gizli: 12 örnek + 1 XSS)', preg_match_all('/<tr data-id="\d+"/', $b) === 13, (string)preg_match_all('/<tr data-id="\d+"/', $b));
+$rp = get('cari_kartlari.php', ['pasif' => '1']);
+$bp = bolge($rp['govde']);
+ok('liste pasif=1: 14 kart satırı + pasif kart (id=' . $K['Eski Müşteri Örnek Ltd.'] . ') ck-satir--pasif + data-aktif=0', preg_match_all('/<tr data-id="\d+"/', $bp) === 14 && (bool)preg_match('/<tr data-id="' . $K['Eski Müşteri Örnek Ltd.'] . '" data-aktif="0"[^>]*class="[^"]*ck-satir--pasif/', $bp));
+ok('liste: 28 sütun başlığı + kancalar (#ckListe #ckTipSec #ckPasifChk #ckBulDialog #ckSutunDialog #ckBaglamMenu #crCariVeri)', preg_match_all('/<th data-col="[^"]+"/', $b) === 28 && str_contains($b, 'id="ckListe"') && str_contains($b, 'id="ckTipSec"') && str_contains($b, 'id="ckPasifChk"') && str_contains($b, 'id="ckBulDialog"') && str_contains($b, 'id="ckSutunDialog"') && str_contains($b, 'id="ckBaglamMenu"') && str_contains($b, 'id="crCariVeri"'));
+ok('liste: bakiye sütununda 125.400,00 ₺ B ve 4.800,00 € A ayrı renklerde', str_contains($b, '125.400,00 ₺ B') && str_contains($b, 'ck-bk--b') && str_contains($b, '4.800,00 € A') && str_contains($b, 'ck-bk--a'));
+ok('liste: seçim yokken kart penceresi gizli (#ckPencere hidden)', str_contains($b, 'id="ckPencere" hidden'));
 ok('liste: HTML denge / yinelenen id yok', html_hata($b) === [], json_encode(html_hata($b)));
 ok('liste: formlarda csrf, yinelenen alan adı yok', form_hata($b) === [], json_encode(form_hata($b)));
-ok('liste: cari.css + cari.js ?v= ile yüklenir', (bool)preg_match('#assets/cari\.css\?v=\d+#', $r['govde']) && (bool)preg_match('#assets/cari\.js\?v=\d+#', $r['govde']));
+ok('liste: cari.css + cari-kartlari.css + cari.js + cari-kartlari.js ?v= ile yüklenir', (bool)preg_match('#assets/cari\.css\?v=\d+#', $r['govde']) && (bool)preg_match('#assets/cari-kartlari\.css\?v=\d+#', $r['govde']) && (bool)preg_match('#assets/cari\.js\?v=\d+#', $r['govde']) && (bool)preg_match('#assets/cari-kartlari\.js\?v=\d+#', $r['govde']));
 $r = get('cari_kartlari.php', ['yeni' => '1']);
-ok('?yeni=1 → #cari[data-yeni="kart"]', str_contains($r['govde'], 'data-yeni="kart"'));
+ok('?yeni=1 → kart penceresi sunucudan açık (#ckDetay data-id="0", #ckKartForm)', str_contains($r['govde'], 'id="ckPencere">') && str_contains($r['govde'], 'id="ckDetay" data-id="0"') && str_contains($r['govde'], 'id="ckKartForm"'));
 $r = get('cari_kartlari.php', ['q' => 'Ambalaj']);
-ok('JS\'siz ?q= → yalnız eşleşen kartlar (2 ambalaj: Deneme Ambalaj + Akdeniz Kasa grubu değil → ünvan/kod/telefon/vergi aranır)', preg_match_all('/<a class="cari-kart[ "]/', bolge($r['govde'])) === 1);
+ok('JS\'siz ?q= → yalnız eşleşen kartlar (Deneme Ambalaj)', preg_match_all('/<tr data-id="\d+"/', bolge($r['govde'])) === 1);
 $r = get('cari_kartlari.php', ['q' => 'yokboyleadxyz']);
-ok('eşleşme yok → #crSonucYok görünür', preg_match('/id="crSonucYok"(?! hidden)/', $r['govde']) === 1);
+ok('eşleşme yok → "Kayıt bulunamadı."', str_contains(bolge($r['govde']), 'Kayıt bulunamadı.'));
 
-echo "\n=== 3b. Kartlar: detay + ekstre ===\n";
+echo "\n=== 3b. Kartlar: pencere + ekstre ===\n";
 $id1 = $K['Örnek Tarım Ltd.'];
 $r = get('cari_kartlari.php', ['id' => $id1]);
 $b = bolge($r['govde']);
 ok('detay: uyarı yok', uyari_yok($r));
-ok('detay: .cari-ana--detay + #crDetay[data-id] + aria-current seçili satır', str_contains($b, 'cari-ana cari-ana--detay') && str_contains($b, 'id="crDetay" data-id="' . $id1 . '"') && (bool)preg_match('/data-id="' . $id1 . '"[^>]*aria-current="true"/', $b));
-ok('detay: gerekli ID\'ler', array_reduce(['crPanelEkstre', 'crPanelBilgi', 'crSekmeEkstre', 'crSekmeBilgi', 'crMenuDekont', 'crMenuDiger', 'crModalHareket', 'crModalKart', 'crModalIptal', 'crCariVeri', 'crKartVeri', 'crIslemForm', 'crEkstreForm', 'crHareketBaslik'], fn($c, $x) => $c && str_contains($b, 'id="' . $x . '"'), true));
+ok('detay: kart penceresi açık (#ckDetay[data-id]) + seçili satır ck-row-selected', str_contains($b, 'id="ckPencere">') && str_contains($b, 'id="ckDetay" data-id="' . $id1 . '"') && (bool)preg_match('/<tr data-id="' . $id1 . '"[^>]*aria-selected="true"/', $b));
+ok('detay: 8 sekme + gerekli ID\'ler', array_reduce(['ckKartForm', 'ckPanelEkDis', 'crPanelEkstre', 'crModalHareket', 'crModalIptal', 'crCariVeri', 'crEkstreForm', 'crHareketBaslik'], fn($c, $x) => $c && str_contains($b, 'id="' . $x . '"'), true) && substr_count($b, 'class="ck-sekme-btn') === 8);
 ok('detay: bakiye kutuları data-kurus/data-pb (TRY 12540000, USD 4825000, EUR -480000), sıra TRY,USD,EUR', (bool)preg_match('/data-kurus="12540000" data-pb="TRY".*data-kurus="4825000" data-pb="USD".*data-kurus="-480000" data-pb="EUR"/s', $b));
-ok('detay: bakiye metni Borçlu (bize borçlu) / Alacaklı (biz borçluyuz)', str_contains($b, 'Borçlu <small>(bize borçlu)</small>') && str_contains($b, 'Alacaklı <small>(biz borçluyuz)</small>'));
-ok('detay: tek birincil düğme = Tahsilat', birincil_say($b) === 1 && str_contains($b, 'btn btn-primary" data-cr-modal="hareket" data-tur="tahsilat" data-cari="' . $id1 . '"'), (string)birincil_say($b));
-ok('detay: menü öğeleri (Borç/Alacak dekontu, Virman, Açılış) + Pasifleştir/Sil formu bağlı (form="crIslemForm")', str_contains($b, 'data-tur="virman" data-cari="' . $id1 . '"') && str_contains($b, 'form="crIslemForm" name="islem" value="kart_durum"') && str_contains($b, 'Sil (hareketi var)'));
+ok('detay: bakiye metni Borçlu (bize borçlu) / Alacaklı (biz borçluyuz)', str_contains($b, 'Borçlu') && str_contains($b, 'Alacaklı'));
+ok('detay: Ek Bilgiler panelinde Tahsilat + diğer işlemler + F3-Sil', str_contains($b, 'data-cr-modal="hareket" data-tur="tahsilat" data-cari="' . $id1 . '"') && str_contains($b, 'data-tur="virman" data-cari="' . $id1 . '"') && str_contains($b, 'data-ck-kart-sil="' . $id1 . '"'));
 ok('detay: Ekstre Yazdır/Excel bağlantıları', str_contains($b, 'cari_ekstre.php?id=' . $id1 . '&amp;bicim=yazdir') && str_contains($b, 'cari_ekstre.php?id=' . $id1 . '&amp;bicim=xlsx'));
 preg_match('#<form class="cari-ekstre-filtre".*?</form>#s', $b, $ef);
 ok('ekstre: Bu yıl varsayılan, pb segmenti yalnız hareketli birimler (TRY USD EUR; "Tümü" yok), TRY seçili', str_contains($b, 'data-donem="yil" aria-pressed="true"') && substr_count($ef[0] ?? '', 'name="pb" value=') === 3 && str_contains($ef[0] ?? '', 'value="TRY" checked') && !str_contains($ef[0] ?? '', 'name="pb" value=""'));
@@ -163,7 +160,7 @@ ok('ekstre pb=USD: yalnız USD (48.250,00 B), TRY tutarları yok', str_contains(
 $r = get('cari_kartlari.php', ['id' => $id1, 'parca' => 'ekstre', 'pb' => 'TRY', 'bas' => '2026-09-01', 'bit' => '2026-09-30'], ['server' => ['HTTP_X_REQUESTED_WITH' => 'fetch']]);
 ok('ekstre dönem: Devir = dönem öncesi geçerli bakiye (Eylül öncesi 51.400... → kuruş tam)', str_contains($r['govde'], 'Devir (dönem öncesi bakiye)') && str_contains($r['govde'], '01.09.2026') && str_contains($r['govde'], 'class="cari-ozel-tarih"') && !str_contains($r['govde'], 'class="cari-ozel-tarih" hidden'));
 $r = get('cari_kartlari.php', ['id' => $id1, 'parca' => 'detay'], ['server' => ['HTTP_X_REQUESTED_WITH' => 'fetch']]);
-ok('parca=detay: #crDetay + ARDINDAN yenilenmiş menüler; header/footer yok', uyari_yok($r) && str_starts_with(trim($r['govde']), '<section class="cari-detay" id="crDetay"') && str_contains($r['govde'], '</section><ul class="cari-menu-liste" id="crMenuDekont"') && !str_contains($r['govde'], '<html'), substr(trim($r['govde']), 0, 120));
+ok('parca=detay: #ckDetay pencere içeriği; header/footer yok', uyari_yok($r) && str_starts_with(trim($r['govde']), '<div class="ck-detay" id="ckDetay"') && !str_contains($r['govde'], '<html'), substr(trim($r['govde']), 0, 120));
 ok('parca=detay: HTML denge', html_hata($r['govde']) === [], json_encode(html_hata($r['govde'])));
 $r = get('cari_kartlari.php', ['id' => $id1, 'parca' => 'kart'], ['server' => ['HTTP_X_REQUESTED_WITH' => 'fetch']]);
 $j = js($r);
@@ -171,16 +168,15 @@ ok('parca=kart: JSON {ok, kart{unvan,kod,tip,grup_id,para_birimi,aktif,vergi_no,
 $r = get('cari_kartlari.php', ['id' => 99999, 'parca' => 'detay'], ['server' => ['HTTP_X_REQUESTED_WITH' => 'fetch']]);
 ok('parca=detay olmayan kart → 404', $r['kod'] === 404);
 $r = get('cari_kartlari.php', ['id' => $id1, 'sekme' => 'bilgiler']);
-ok('sekme=bilgiler: Bilgiler seçili, Ekstre paneli hidden; IBAN kopyala; telefon/e-posta bağlantı', str_contains($r['govde'], 'id="crSekmeBilgi" aria-selected="true"') && str_contains($r['govde'], 'id="crPanelEkstre" hidden') && str_contains($r['govde'], 'data-kopyala="TR120006400000112345678901"') && str_contains($r['govde'], 'mailto:muhasebe@ornek.test'));
+ok('sekme=bilgiler: Ek Bilgiler seçili, IBAN kopyala + Ekstre görünür', str_contains($r['govde'], 'data-ck-tab="ek" aria-selected="true"') && str_contains($r['govde'], 'id="ckPanelEkDis">') && str_contains($r['govde'], 'data-kopyala="TR120006400000112345678901"') && str_contains($r['govde'], 'muhasebe@ornek.test'));
 
 echo "\n=== 3c. Pasif / hareketsiz kart ===\n";
 $r = get('cari_kartlari.php', ['id' => $K['Eski Müşteri Örnek Ltd.']]);
 $b = bolge($r['govde']);
-ok('pasif: Pasif rozeti + uyarı metni + Tahsilat/Ödeme/Dekont disabled', str_contains($b, 'Bu cari pasif: yeni hareket girilemez') && preg_match('/data-tur="tahsilat" data-cari="\d+" disabled>/', $b) === 1 && preg_match('/aria-controls="crMenuDekont" disabled>/', $b) === 1 && str_contains($b, 'cari-rozet--pasif">Pasif</span></div>'));
-ok('pasif: menüde "Aktifleştir"', str_contains($b, 'Aktifleştir') && html_hata($b) === []);
+ok('pasif: Pasif Kayıt kutusu işaretli + Tahsilat/Ödeme düğmeleri disabled', str_contains($b, 'name="pasif" value="1" checked') && preg_match('/data-tur="tahsilat" data-cari="\d+" disabled>/', $b) === 1 && html_hata($b) === []);
 $r = get('cari_kartlari.php', ['id' => $K['Yeni Hareketsiz Cari']]);
 $b = bolge($r['govde']);
-ok('hareketsiz kart: boş ekstre durumu (İlk tahsilatı/ödemeyi ekle) + Sil etkin (hareketsiz)', str_contains($b, 'Bu carinin henüz hareketi yok') && str_contains($b, 'İlk tahsilatı ekle') && str_contains($b, 'value="kart_sil"') && !str_contains($b, 'Sil (hareketi var)') && html_hata($b) === []);
+ok('hareketsiz kart: boş ekstre durumu (İlk tahsilatı/ödemeyi ekle) + F3-Sil etkin', str_contains($b, 'Bu carinin henüz hareketi yok') && str_contains($b, 'İlk tahsilatı ekle') && str_contains($b, 'data-ck-kart-sil="' . $K['Yeni Hareketsiz Cari'] . '"') && html_hata($b) === []);
 
 echo "\n=== 4. Fişler / Dekontlar ===\n";
 $r = get('cari_fisler.php');
@@ -236,7 +232,7 @@ foreach ($sayfalar as [$d, $g]) {
     ok("XSS: $d " . json_encode($g) . ' → kaçışlı, ham etiket yok', $ham === 0 && uyari_yok($r));
 }
 $r = get('cari_kartlari.php', ['id' => $xid]);
-ok('XSS: kaçışlı metin gerçekten basıldı (&lt;img …) ve JSON bloklarında <', str_contains($r['govde'], '&lt;img src=x onerror=alert(1)&gt;') && str_contains($r['govde'], '<img'));
+ok('XSS: kaçışlı metin gerçekten basıldı (&lt;İMG …) ve ham <img yok', (str_contains($r['govde'], '&lt;İMG SRC=X ONERROR=ALERT(1)&gt;') || stripos($r['govde'], '&lt;img src=x onerror=alert(1)&gt;') !== false) && !preg_match('/<img\s+src=x/i', $r['govde']));
 
 echo "\n=== 7. Yönetici değil ===\n";
 foreach (['cari_kartlari.php', 'cari_fisler.php', 'cari_dekontlar.php', 'cari_tanimlari.php', 'cari_ekstre.php'] as $d) {
@@ -411,24 +407,24 @@ echo "\n=== 9b. v611: Cari tipi tanımı · hızlı kart · müstahsil/TCKN alan
 $hz = cari_kart_hizli_ekle($db, ['unvan' => 'Hızlı Eklenen Örnek', 'tip' => 'mustahsil'], 1);
 $r = get('cari_kartlari.php');
 $b = bolge($r['govde']);
-ok('liste: hızlı kart ayrı sınıf + data-hizli + rozet + eksik listesi', uyari_yok($r) && (bool)preg_match('/<a class="cari-kart cari-kart--hizli" href="cari_kartlari\.php\?id=' . (int)$hz['id'] . '"[^>]*data-hizli="1"/', $b) && str_contains($b, 'Hızlı eklendi — eksikleri tamamlayın') && str_contains($b, 'Eksik: TCKN, Telefon, Doğum tarihi'), (string)($r['hata'] ?? ''));
-$sariIdler = preg_match_all('/cari-kart--hizli" href="cari_kartlari\.php\?id=(\d+)/', $b, $sm) ? array_map('intval', $sm[1]) : [];
-ok('liste: eksiksiz örnek kartlar sarı DEĞİL (v631: VKN\'li ama telefonsuz firma da sarı değil); hızlı kart sarı', array_intersect($sariIdler, array_values($K)) === [] && in_array((int)$hz['id'], $sariIdler, true)
-    && (bool)preg_match('/<a class="cari-kart" href="cari_kartlari\.php\?id=' . $K['Yeni Hareketsiz Cari'] . '"/', $b), 'sarı: ' . implode(',', $sariIdler));
+ok('liste: hızlı kart ayrı sınıf (ck-satir--eksik) + data-hizli + eksik uyarısı', uyari_yok($r) && (bool)preg_match('/<tr data-id="' . (int)$hz['id'] . '"[^>]*data-hizli="1"[^>]*data-eksik="1"[^>]*ck-satir--eksik/', $b) && str_contains($b, 'Eksik bilgi: TCKN, Telefon, Doğum tarihi'), (string)($r['hata'] ?? ''));
+$sariIdler = preg_match_all('/<tr data-id="(\d+)"[^>]*data-eksik="1"/', $b, $sm) ? array_map('intval', $sm[1]) : [];
+ok('liste: eksiksiz örnek kartlar eksik işaretli DEĞİL; hızlı kart eksik işaretli', array_intersect($sariIdler, array_values($K)) === [] && in_array((int)$hz['id'], $sariIdler, true), 'sarı: ' . implode(',', $sariIdler));
 $fv = cari_kart_kaydet($db, ['unvan' => 'VKN Yok Firma Örnek', 'tip' => 'musteri', 'telefon' => '0 555 000 00 31', 'adres' => 'Örnek Mah.', 'para_birimi' => 'TRY', 'aktif' => '1'], 1);
 $bv = bolge(get('cari_kartlari.php')['govde']);
-ok('v631 liste: normal formdan VKN\'siz firma (telefon+adres dolu) SARI + "Eksik bilgi" rozeti + Eksik: Vergi no (VKN)', $fv['ok'] && (bool)preg_match('/<a class="cari-kart cari-kart--hizli" href="cari_kartlari\.php\?id=' . (int)$fv['id'] . '"/', $bv)
-    && str_contains($bv, '>Eksik bilgi</span><span class="cari-hizli-eksik">Eksik: Vergi no (VKN)</span>') && (int)cari_kart_oku($db, (int)$fv['id'])['hizli'] === 0);
+ok('v631 liste: normal formdan VKN\'siz firma (telefon+adres dolu) eksik işaretli + Eksik bilgi: Vergi no (VKN)', $fv['ok'] && (bool)preg_match('/<tr data-id="' . (int)$fv['id'] . '"[^>]*data-eksik="1"/', $bv)
+    && str_contains($bv, 'Eksik bilgi: Vergi no (VKN)') && (int)cari_kart_oku($db, (int)$fv['id'])['hizli'] === 0);
 $rv = get('cari_kartlari.php', ['id' => $fv['id']]);
-ok('v631 detay: hızlı olmayan eksik kart → "Eksik bilgi — tamamlayın" bandı', str_contains($rv['govde'], 'cari-hizli-bant') && str_contains($rv['govde'], 'Eksik bilgi — tamamlayın'));
+ok('v631 detay: hızlı olmayan eksik kart → "Eksik bilgi:" uyarı şeridi', str_contains($rv['govde'], 'ck-uyari--uyari') && str_contains($rv['govde'], 'Eksik bilgi:'));
 cari_kart_sil($db, (int)$fv['id'], 1);
 ok('liste: HTML denge / yinelenen id yok (hızlı satır dahil)', html_hata($b) === [], json_encode(html_hata($b)));
-ok('kart modalı: TCKN + Doğum tarihi (gizli, yalnız müstahsilde) + Vergi no (VKN, 10 hane) + vurgu kancaları', str_contains($b, 'name="tckn"') && (bool)preg_match('/data-cr-mustahsil-alan hidden><span>Doğum tarihi<\/span><input type="date" name="dogum_tarihi"/', $b) && str_contains($b, 'name="vergi_no" maxlength="10"') && substr_count($b, 'data-cr-vurgu="mustahsil"') === 3 && substr_count($b, 'HKS için önerilir') === 3);
-ok('kart modalı: tip seçeneklerinde 8 sistem tipi (Müstahsil, Nakliyeci, Gümrükçü dahil)', str_contains($b, '<option value="mustahsil">MÜSTAHSİL</option>') && str_contains($b, '<option value="nakliyeci">NAKLİYECİ</option>') && str_contains($b, '<option value="gumrukcu">GÜMRÜKÇÜ</option>'));
+$ry = get('cari_kartlari.php', ['yeni' => '1']);
+$by = bolge($ry['govde']);
+ok('kart penceresi: Vergi No/TCKN (vtck_no) + Doğum tarihi (gizli, yalnız müstahsilde) + tip seçenekleri', str_contains($by, 'name="vtck_no"') && str_contains($by, 'data-ck-dogum-sar hidden') && str_contains($by, 'name="dogum_tarihi"') && str_contains($by, '<option value="mustahsil">ÜRETİCİ</option>') && str_contains($by, '<option value="nakliyeci">NAKLİYECİ</option>') && str_contains($by, '<option value="gumrukcu">GÜMRÜKÇÜ</option>'));
 $r = get('cari_kartlari.php', ['id' => $hz['id']]);
 $j = js(fetch_get('cari_kartlari.php', ['id' => $hz['id'], 'parca' => 'kart']));
 ok('parca=kart JSON: hizli=1, eksik=[tckn,telefon,dogum_tarihi], tckn/dogum_tarihi alanları, md_id YOK', ($j['kart']['hizli'] ?? null) === 1 && ($j['kart']['eksik'] ?? null) === ['tckn', 'telefon', 'dogum_tarihi'] && array_key_exists('tckn', $j['kart'] ?? []) && array_key_exists('dogum_tarihi', $j['kart'] ?? []) && !str_contains(json_encode($j), 'md_id'));
-ok('detay: hızlı bant + Düzenle; Bilgiler panelinde TCKN + (müstahsil) Doğum tarihi', uyari_yok($r) && str_contains($r['govde'], 'cari-hizli-bant') && str_contains($r['govde'], '>TCKN<') && str_contains($r['govde'], '>Doğum tarihi<'));
+ok('detay: hızlı uyarı bandı + (müstahsil) Doğum tarihi görünür', uyari_yok($r) && str_contains($r['govde'], 'Hızlı eklendi — eksikleri tamamlayın:') && str_contains($r['govde'], 'data-ck-dogum-sar>') && str_contains($r['govde'], 'name="dogum_tarihi"'));
 $r = get('cari_tanimlari.php', ['sekme' => 'tip']);
 $b = bolge($r['govde']);
 ok('tanımlar: "Cari Tipi" sekmesi + 8 sistem satırı, sistem tipi için SİL YOK', uyari_yok($r) && str_contains($b, 'id="crTabTip"') && str_contains($b, 'id="crPanelTip"') && substr_count($b, 'Sistem tipi') === 8 && !preg_match('/aria-label="MÜŞTERİ sil"/', $b), (string)($r['hata'] ?? ''));

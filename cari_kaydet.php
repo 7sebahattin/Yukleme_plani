@@ -42,9 +42,35 @@ try {
     switch ($islem) {
         case 'kart_kaydet':
             cari_kapi($id > 0 ? 'edit' : 'create');
-            $P['aktif'] = isset($P['aktif']) && (string)$P['aktif'] !== '0' ? '1' : '0';   // onay kutusu: gelmediyse pasif
+            if (isset($P['pasif_form'])) {
+                $P['aktif'] = (!empty($P['pasif']) && (string)$P['pasif'] !== '0') ? '0' : '1';
+            } else {
+                $P['aktif'] = isset($P['aktif']) && (string)$P['aktif'] !== '0' ? '1' : '0';   // onay kutusu: gelmediyse pasif
+            }
+            if (array_key_exists('vtck_no', $P) && !array_key_exists('vergi_no', $P)) {
+                $vtm = preg_replace('/\s+/', '', (string)$P['vtck_no']) ?? '';
+                $mevcutKart = $id > 0 ? cari_kart_oku($pdo, $id) : null;
+                if ($vtm === '') {
+                    $P['vergi_no'] = '';
+                    $P['tckn'] = '';
+                } elseif (strlen($vtm) === 11 && cari_ek_hazir($pdo) && ($mevcutKart === null || (string)($mevcutKart['vergi_no'] ?? '') !== $vtm)) {
+                    $P['tckn'] = $vtm;
+                    $P['vergi_no'] = '';
+                } else {
+                    $P['vergi_no'] = $vtm;
+                    $P['tckn'] = '';
+                }
+            }
             $once = sebo_kart_once($pdo, 'cari', $id);
-            $s = sebo_kart_sonra($pdo, 'cari', cari_kart_kaydet($pdo, $P, $uid, $id > 0 ? $id : null), $once, $uid);
+            $s = cari_kart_kaydet($pdo, $P, $uid, $id > 0 ? $id : null);
+            if (!empty($s['ok']) && (int)($s['id'] ?? 0) > 0 && !empty($P['sebo_ek_form'])) {
+                $ekS = cari_sebo_ek_kaydet($pdo, (int)$s['id'], $P, $uid);
+                if (empty($ekS['ok'])) {
+                    $ekMsg = 'Cari kaydedildi, ek bilgiler kaydedilemedi: ' . (string)($ekS['hata'] ?? '');
+                    $s['uyari'] = trim((string)($s['uyari'] ?? '')) !== '' ? $s['uyari'] . ' · ' . $ekMsg : $ekMsg;
+                }
+            }
+            $s = sebo_kart_sonra($pdo, 'cari', $s, $once, $uid);
             if (!empty($s['ok']) && $id <= 0 && !str_contains($geri, 'id=')) $geri = 'cari_kartlari.php?id=' . (int)$s['id'];
             cari_cevap($s, $geri, $id > 0 ? 'Cari güncellendi' : 'Cari kaydedildi', $json);
 
