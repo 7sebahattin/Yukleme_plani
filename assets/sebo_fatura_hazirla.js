@@ -39,7 +39,13 @@
     var opt = dovSelect.value ? dovSelect.options[dovSelect.selectedIndex] : null;
     dovKodu = opt ? (opt.getAttribute('data-kod') || opt.textContent || '').trim() : '';
     form.querySelectorAll('[data-sfh-doviz-etiket]').forEach(function (el) { el.textContent = dovKodu; });
-    if (kurAyarla && dovKodu === 'TL' && kurInput) kurInput.value = '1';
+    if (kurAyarla && kurInput) {
+      if (dovKodu === 'TL') kurInput.value = '1';
+      else if (dovKodu !== '') {
+        var kv = sayi(kurInput.value);
+        if (kv != null && !isNaN(kv) && Math.abs(kv - 1) < 1e-9) kurInput.value = '';
+      }
+    }
     toplamlar();
   }
 

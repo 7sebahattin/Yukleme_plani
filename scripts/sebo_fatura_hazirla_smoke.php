@@ -503,7 +503,9 @@ $auditSon = (string)$tek('SELECT new_values FROM audit_log ORDER BY id DESC LIMI
 ok('T5: "Bu maliyetle kes" onayı ile SEBO\'ya yazılır ve denetim kaydına geçer', $isler() === $n5 + 1 && (int)$tek('SELECT COUNT(*) FROM audit_log') > $auditOnce && str_contains($auditSon, 'maliyet_fark_onay'), $mesaj($r) . ' ' . $auditSon);
 $sil620($t631);
 
-// Test 2: İkisinde de döviz boş → seçme kutusu gelir, geçersiz REF reddedilir, seçilen kaydolur, yenilenince durur, yenile silmez
+// Test 2 + İnceleme #1 ve #2: İkisinde de döviz boş → seçme kutusu gelir, geçersiz REF reddedilir, elle seçilen döviz SEBO'ya gidene dek değiştirilebilir
+$f->execute([630, $dun, 'IF-630', 1000, 500, $simdi, $simdi, $simdi]);
+$sql("UPDATE sebo_ihracat_faturalari SET dov_ref = 1, dov_kodu = 'TL', dov_kuru = 1, cari_ref = 91 WHERE sebo_ref = 630");
 $sql("UPDATE sebo_ihracat_faturalari SET dov_ref = NULL, dov_kodu = '', dov_kuru = NULL, maliyet_tutar = 0 WHERE sebo_ref = 631");
 $r = $uc(['islem' => 'geri_al', 'fatura_ref' => '631', 'onay' => '1']);
 $t632 = (int)$tek('SELECT id FROM sebo_fatura_taslaklari WHERE yukleme_ref = 531');
@@ -511,10 +513,31 @@ $g632 = $t632 > 0 ? $sayfa(['get' => ['taslak' => (string)$t632]])['govde'] : ''
 ok('T2: ikisinde de döviz boş → seçme kutusu açılır (bilinen SEBO dövizleri)', $t632 > 0 && str_contains($g632, 'name="dov_ref"') && str_contains($g632, 'data-kod="USD"') && str_contains($g632, 'Fiyat (<span data-sfh-doviz-etiket></span>)'), $mesaj($r));
 $r = $kaydet($t632, ['dov_ref' => '999', 'dov_kuru' => '1']);
 ok('T2: listede olmayan geçersiz döviz REF reddedilir', str_contains($mesaj($r), 'geçersiz') && (int)$tek('SELECT COALESCE(dov_ref,0) FROM sebo_fatura_taslaklari WHERE id = ?', [$t632]) === 0, $mesaj($r));
-$r = $kaydet($t632, ['dov_ref' => '2', 'dov_kuru' => '38']);
-$x632 = sfh_taslak_getir($db, $t632);
-$g632Son = $sayfa(['get' => ['taslak' => (string)$t632]])['govde'];
-ok('T2: geçerli döviz seçilince dov_ref + dov_kodu birlikte kaydolur, sayfa yenilenince kilitli durur', (int)$x632['taslak']['dov_ref'] === 2 && $x632['taslak']['dov_kodu'] === 'USD' && !str_contains($g632Son, 'name="dov_ref"') && str_contains($g632Son, 'Fiyat (<span data-sfh-doviz-etiket>USD</span>)'), $mesaj($r));
+
+// İnceleme #1: Açık taslakta kur 1 iken USD seçilip kaydedilince kur boş kalır, SEBO kuyruğuna girmez
+$nR1 = $isler();
+$r = $kaydet($t632, ['dov_ref' => '2', 'dov_kuru' => '1']);
+$x632Kur = sfh_taslak_getir($db, $t632);
+ok('R1: kur 1 iken USD seçilince kur temizlenir ve SEBO kuyruğuna girmez', $isler() === $nR1 && (int)$x632Kur['taslak']['dov_ref'] === 2 && $x632Kur['taslak']['dov_kuru'] === null, $mesaj($r));
+// Sunucuda dövizli (USD) taslakta kur 1 doğrudan yazılsa bile sfy_yuk() SEBO'ya yazmaz
+$sql('UPDATE sebo_fatura_taslaklari SET dov_kuru = 1 WHERE id = ?', [$t632]);
+$r = $kaydet($t632, ['dov_kuru' => '1']);
+$g632Kur1 = $sayfa(['get' => ['taslak' => (string)$t632]])['govde'];
+ok('R1: TL dışı dövizde kur 1 ise sunucu SEBO\'ya yazmaz ve nedenini söyler', $isler() === $nR1 && str_contains($g632Kur1, 'kur 1 olamaz'), $mesaj($r));
+
+// İnceleme #2: Elle seçilen döviz ilk kayıttan sonra kilitlenmez; USD → TL değiştirilebilir; satış önerileri yeni dövize göre tazelenir, elle fiyat korunur
+ok('R2: elle seçilen USD ilk kayıttan sonra kilitlenmez (seçme kutusu açık kalır)', str_contains($g632Kur1, 'name="dov_ref"') && str_contains($g632Kur1, 'Fiyat (<span data-sfh-doviz-etiket>USD</span>)'));
+$sat632Id = (int)$x632Kur['satirlar'][0]['id'];
+$sql("UPDATE sebo_fatura_taslak_satirlari SET fiyat = 9.5, tutar = 4750, fiyat_kaynak = 'son' WHERE id = ?", [$sat632Id]);
+$r = $kaydet($t632, ['dov_ref' => '1', 'dov_kuru' => '1']);
+$x632Tl = sfh_taslak_getir($db, $t632);
+ok('R2: elle seçilen USD kayıttan sonra TL\'ye değiştirilebilir ve eski dövizin "son" önerisi silinir', (int)$x632Tl['taslak']['dov_ref'] === 1 && $x632Tl['taslak']['dov_kodu'] === 'TL' && $x632Tl['satirlar'][0]['fiyat'] === null && $x632Tl['satirlar'][0]['fiyat_kaynak'] === 'yok', $mesaj($r) . json_encode($x632Tl['satirlar'][0]));
+// Elle yazılan fiyat döviz değişince silinmez
+$sql("UPDATE sebo_fatura_taslaklari SET durum = 'taslak' WHERE id = ?", [$t632]);
+$sql('DELETE FROM sebo_duzeltmeler WHERE hedef_ref = ?', [-$t632]);
+$r = $kaydet($t632, ['dov_ref' => '2', 'dov_kuru' => '38', 'fiyat' => [$sat632Id => '4,25']]);
+$x632Elle = sfh_taslak_getir($db, $t632);
+ok('R2: döviz değişirken elle yazılan fiyat korunur ve dov_ref + dov_kodu birlikte kaydolur', (int)$x632Elle['taslak']['dov_ref'] === 2 && $x632Elle['taslak']['dov_kodu'] === 'USD' && abs((float)$x632Elle['satirlar'][0]['fiyat'] - 4.25) < 0.001 && $x632Elle['satirlar'][0]['fiyat_kaynak'] === 'elle', $mesaj($r));
 $sql("UPDATE sebo_fatura_taslaklari SET durum = 'taslak' WHERE id = ?", [$t632]);
 $sql('DELETE FROM sebo_duzeltmeler WHERE hedef_ref = ?', [-$t632]);
 sfh_taslak_yenile($db, $t632, 1);
@@ -522,13 +545,15 @@ $x632Y = sfh_taslak_getir($db, $t632);
 ok('T2: "Yüklemeden yeniden hesapla" seçilen dövizi silmez', (int)$x632Y['taslak']['dov_ref'] === 2 && $x632Y['taslak']['dov_kodu'] === 'USD');
 $sil620($t632);
 
-// Normal yeni faturada cari SEBO dövizi varsa onu alır (yoksa boş kalır)
+// İnceleme #1b + #2: Yüklemede döviz boş, kur 1, cari SEBO dövizi USD → USD + kur BOŞ açılır ve döviz kutusu açık kalır
+$sql('UPDATE sebo_yukleme_fisleri SET dov_kuru = 1 WHERE sebo_ref = 531');
 $sql("UPDATE sebo_kartlar SET ek = '{\"dov_ref\":2}' WHERE tur = 'cari' AND sebo_anahtar = '90'");
 $tCari = sfh_taslak_olustur($db, 531, 1);
 $xCari = sfh_taslak_getir($db, $tCari);
-ok('T2b: normal yeni faturada yükleme dövizi boşsa cari kartının SEBO dövizi gelir', (int)$xCari['taslak']['dov_ref'] === 2 && $xCari['taslak']['dov_kodu'] === 'USD');
+ok('T2b + R1: yükleme dövizi boş + kur 1 + cari USD → USD ve kur BOŞ açılır, kilitli değil', (int)$xCari['taslak']['dov_ref'] === 2 && $xCari['taslak']['dov_kodu'] === 'USD' && $xCari['taslak']['dov_kuru'] === null && !sfh_taslak_doviz_kilitli($db, $xCari), json_encode($xCari['taslak']));
 $sil620($tCari);
 $sql("UPDATE sebo_kartlar SET ek = NULL WHERE tur = 'cari' AND sebo_anahtar = '90'");
+$sql('UPDATE sebo_yukleme_fisleri SET dov_kuru = NULL WHERE sebo_ref = 531');
 
 // Test 4: Kopya varken Geri al sonrası maliyet ve K/Z iptal edilenle kuruşu kuruşuna aynı
 $f->execute([634, $dun, 'IF-634', 10000, 7250.40, $simdi, $simdi, $simdi]);
@@ -542,11 +567,32 @@ $oz634 = sfh_ozet($x634['taslak'], $x634['satirlar'], $x634['maliyet']);
 $top634 = im_taslak_toplam($x634['taslak'], $oz634, im_taslak_kdv($db, $x634['taslak'])['oran']);
 ok('T4: kopya varken Geri al sonrası maliyet ve K/Z iptal edilenle kuruşu kuruşuna aynı', abs((float)$top634['maliyet'] - 7250.40) < 0.001 && $top634['kz'] === im_kz($b634) && sfy_taslak_iptal_maliyet_farki($db, $x634) === null, json_encode([$top634['maliyet'], $top634['kz'], im_kz($b634)]));
 $sil620($t634);
+
+// İnceleme #3: Başka aracın iptal faturası (saklı satırı 531'e bağlı 634) aynı cari/miktarlı 533'te uyarı ÜRETMEZ
+$yk->execute([533, $dun, 'AY-533', 1, 50, 520, 20, 500, '34 TST 533', null, null, 0, 'h533', $simdi, $simdi, $simdi]);
+$ykd->execute([5331, 533, 1, 5, 7, 50, 520, 20, 500]);
+$sql('UPDATE sebo_yukleme_fisleri SET dov_ref = NULL, sube_ref = 1 WHERE sebo_ref = 533');
+$t533 = sfh_taslak_olustur($db, 533, 1);
+ok('R3: saklı satırı başka yüklemeye (531) bağlı iptal fatura 533\'te maliyet farkı uyarısı üretmez', sfy_taslak_iptal_maliyet_farki($db, sfh_taslak_getir($db, $t533)) === null);
+// Satırsız eski iptalde iki aday yükleme (531 ve 533) varsa da uyarı üretmez; tek aday kalınca üretir
 $db->exec('DELETE FROM sebo_ihracat_fatura_detaylari WHERE belge_ref = 634');
 $db->exec('DELETE FROM sebo_ihracat_fatura_maliyetleri WHERE belge_ref = 634');
+ok('R3: satırsız iptal faturada iki aday yükleme (531, 533) varsa uyarı üretmez', sfy_taslak_iptal_maliyet_farki($db, sfh_taslak_getir($db, $t533)) === null);
+$sil620($t533);
+$db->exec('DELETE FROM sebo_yukleme_detaylari WHERE belge_ref = 533');
+$db->exec('DELETE FROM sebo_yukleme_fisleri WHERE sebo_ref = 533');
+$t531Tek = sfh_taslak_olustur($db, 531, 1);
+ok('R3: iki satırsız iptal fatura (631, 634) adayken belirsiz sayılır ve uyarı üretmez', sfy_taslak_iptal_maliyet_farki($db, sfh_taslak_getir($db, $t531Tek)) === null);
+$db->exec('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref = 631');
+ok('R3: satırsız iptal faturada tek aday fatura ve tek aday yükleme varsa uyarı çıkar', sfy_taslak_iptal_maliyet_farki($db, sfh_taslak_getir($db, $t531Tek)) !== null);
+$sil620($t531Tek);
 $db->exec('DELETE FROM sebo_ihracat_faturalari WHERE sebo_ref = 634');
 
-// Test 6: Dövizli (EUR) fatura Geri al + iki yüklemeli faturada yükleme ekle/çıkar seçilen dövizi silmez
+// İnceleme #4: sfh_doviz_secenekleri aynı REF'te en yeni kodu alır
+$dovSec = sfh_doviz_secenekleri($db);
+ok('R4: sfh_doviz_secenekleri farklı dov_ref\'leri veritabanından döndürür', isset($dovSec[2]) && $dovSec[2] === 'USD', json_encode($dovSec));
+
+// Test 6 + İnceleme #1c + #5: Dövizli (EUR) fatura Geri al + iki yükleme kur/döviz kuralları
 $f->execute([636, $dun, 'IF-636', 2000, 45000, $simdi, $simdi, $simdi]);
 $sql("UPDATE sebo_ihracat_faturalari SET dov_ref = 3, dov_kodu = 'EUR', dov_kuru = 39.5, iptal = 1, palet = 1, adet = 50, safi = 500, fire = 0, net = 500, kdv_orani = 0, kdv_tutari = 0 WHERE sebo_ref = 636");
 $db->exec("INSERT INTO sebo_ihracat_fatura_detaylari (sebo_ref, belge_ref, satir_no, stok_ref, ambalaj_ref, palet, adet, darali, dara, safi, fire, net, fiyat, tutar, yukleme_ref) VALUES (6361, 636, 1, 5, 7, 1, 50, 520, 20, 500, 0, 500, 4, 2000, 531)");
@@ -559,10 +605,32 @@ ok('T6: dövizli (EUR) fatura Geri al sorunsuz çalışır', $isler() === $n6 + 
 $sil620(-(int)$q6['hedef_ref']);
 $db->exec('DELETE FROM sebo_ihracat_fatura_detaylari WHERE belge_ref = 636');
 $db->exec('DELETE FROM sebo_ihracat_fatura_maliyetleri WHERE belge_ref = 636');
-// İki yüklemeli fatura: yükleme ekle / çıkar seçilen dövizi silmez
-$yk->execute([532, $dun, 'AY-532', 1, 40, 420, 20, 400, '34 TST 532', null, null, 0, 'h532', $simdi, $simdi, $simdi]);
+
+// İki yükleme: ilki dövizsiz (kur 1), ikincisi USD (kur 38) → taslak USD + kur 38
+$yk->execute([532, $dun, 'AY-532', 1, 40, 420, 20, 400, '34 TST 532', 38.0, null, 0, 'h532', $simdi, $simdi, $simdi]);
 $ykd->execute([5321, 532, 1, 5, 7, 40, 420, 20, 400]);
-$sql('UPDATE sebo_yukleme_fisleri SET dov_ref = NULL, sube_ref = 1 WHERE sebo_ref = 532');
+$sql('UPDATE sebo_yukleme_fisleri SET dov_ref = NULL, dov_kuru = 1, sube_ref = 1 WHERE sebo_ref = 531');
+$sql('UPDATE sebo_yukleme_fisleri SET dov_ref = 2, dov_kuru = 38, sube_ref = 1 WHERE sebo_ref = 532');
+$tIki = sfh_taslak_olustur($db, [531, 532], 1);
+$xIki = sfh_taslak_getir($db, $tIki);
+ok('R1: iki yüklemede ilki dövizsiz (kur 1), ikincisi USD (kur 38) → taslak USD + kur 38', (int)$xIki['taslak']['dov_ref'] === 2 && (float)$xIki['taslak']['dov_kuru'] === 38.0, json_encode($xIki['taslak']));
+$sil620($tIki);
+
+// İnceleme #5: Dövizi elle seçilmiş (EUR) taslağa farklı dövizli (USD) yükleme eklenemez; boş taslağa USD yükleme eklenince döviz+kur ondan gelir
+$tBos = sfh_taslak_olustur($db, 531, 1);
+sfh_taslak_kaydet($db, $tBos, ['tarih' => $dun, 'dov_ref' => '3', 'dov_kuru' => '39.5', 'aciklama' => ''], 1);
+$farkliRed = false;
+try { sfh_taslak_yukleme_ekle($db, $tBos, [532], 1); } catch (InvalidArgumentException $e) { $farkliRed = str_contains($e->getMessage(), 'döviz'); }
+ok('R5: dövizi elle EUR seçilmiş taslağa USD yükleme eklenmesi reddedilir', $farkliRed);
+$sil620($tBos);
+$tBos2 = sfh_taslak_olustur($db, 531, 1);
+sfh_taslak_yukleme_ekle($db, $tBos2, [532], 1);
+$xBos2 = sfh_taslak_getir($db, $tBos2);
+ok('R5: dövizi boş taslağa USD (kur 38) yükleme eklenince döviz ve kur ondan gelir', (int)$xBos2['taslak']['dov_ref'] === 2 && $xBos2['taslak']['dov_kodu'] === 'USD' && (float)$xBos2['taslak']['dov_kuru'] === 38.0 && sfh_taslak_doviz_kilitli($db, $xBos2), json_encode($xBos2['taslak']));
+$sil620($tBos2);
+
+// İki yüklemeli fatura: yükleme ekle / çıkar seçilen dövizi silmez
+$sql('UPDATE sebo_yukleme_fisleri SET dov_ref = NULL, dov_kuru = NULL, sube_ref = 1 WHERE sebo_ref IN (531, 532)');
 $tCok = sfh_taslak_olustur($db, 531, 1);
 sfh_taslak_kaydet($db, $tCok, ['tarih' => $dun, 'dov_ref' => '3', 'dov_kuru' => '39.5', 'aciklama' => ''], 1);
 sfh_taslak_yukleme_ekle($db, $tCok, [532], 1);
@@ -571,7 +639,7 @@ sfh_taslak_yukleme_cikar($db, $tCok, 532, 1);
 $xCok2 = sfh_taslak_getir($db, $tCok);
 ok('T6: iki yüklemeli faturada yükleme ekleme ve çıkarma seçilen dövizi silmez', count($xCok1['yuklemeler']) === 2 && (int)$xCok1['taslak']['dov_ref'] === 3 && $xCok1['taslak']['dov_kodu'] === 'EUR' && count($xCok2['yuklemeler']) === 1 && (int)$xCok2['taslak']['dov_ref'] === 3 && $xCok2['taslak']['dov_kodu'] === 'EUR');
 $sil620($tCok);
-foreach (['sebo_yukleme_fisleri' => 'sebo_ref IN (531, 532)', 'sebo_yukleme_detaylari' => 'belge_ref IN (531, 532)', 'sebo_ihracat_faturalari' => 'sebo_ref IN (631, 636)'] as $tb => $k) $db->exec("DELETE FROM $tb WHERE $k");
+foreach (['sebo_yukleme_fisleri' => 'sebo_ref IN (531, 532)', 'sebo_yukleme_detaylari' => 'belge_ref IN (531, 532)', 'sebo_ihracat_faturalari' => 'sebo_ref IN (630, 631, 636)'] as $tb => $k) $db->exec("DELETE FROM $tb WHERE $k");
 
 $sql('UPDATE sebo_ihracat_faturalari SET ' . implode(', ', array_map(static fn(string $k): string => "$k = ?", array_keys($f600))) . ' WHERE sebo_ref = 600', array_values($f600));
 $sql('UPDATE sebo_ihracat_faturalari SET iptal = 0 WHERE sebo_ref = 600');

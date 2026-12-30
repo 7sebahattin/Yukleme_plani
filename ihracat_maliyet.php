@@ -469,17 +469,20 @@ if ($taslakId > 0) {
         foreach (im_gonderim_secenekleri($pdo, (int)$gsDb) as $gsK => $gsAd) $gonderimKutu .= '<option value="' . $gsK . '"' . ((string)$gsK === $gsVal ? ' selected' : '') . '>' . h($gsAd) . '</option>';
         $gonderimKutu .= '</select>' . $kayitliNot('gonderim_sekli', null, $gsDb) . '</label>';
     }
-    if ((int)($b['dov_ref'] ?? 0) > 0 || !$duzenlenir) {
+    $dovKilitli = !$duzenlenir || sfh_taslak_doviz_kilitli($pdo, $t);
+    if ($dovKilitli) {
         $dovizKutu = '<div class="im-alan im-salt im-a-doviz" title="Döviz araç yüklemesinden gelir"><span>Döviz</span><b data-sfh-doviz>' . h($dv !== '' ? $dv : '—') . '</b></div>';
     } else {
         $dovSecenek = sfh_doviz_secenekleri($pdo);
-        $dovVal = $gv('dov_ref', null, '');
+        $dovDb = (int)($b['dov_ref'] ?? 0) > 0 ? (string)(int)$b['dov_ref'] : '';
+        if ($dovDb !== '' && !isset($dovSecenek[(int)$dovDb]) && $dv !== '') $dovSecenek[(int)$dovDb] = $dv;
+        $dovVal = $gv('dov_ref', null, $dovDb);
         $dovizKutu = '<label class="im-alan im-a-doviz"><span>Döviz</span><select name="dov_ref" data-sfh="doviz" data-sfh-doviz' . $dis . '>'
             . '<option value="">—</option>';
         foreach ($dovSecenek as $dRef => $dKod) {
             $dovizKutu .= '<option value="' . $dRef . '" data-kod="' . h($dKod) . '"' . ((string)$dRef === $dovVal ? ' selected' : '') . '>' . h($dKod) . '</option>';
         }
-        $dovizKutu .= '</select>' . $kayitliNot('dov_ref', null, '') . '</label>';
+        $dovizKutu .= '</select>' . $kayitliNot('dov_ref', null, $dovDb) . '</label>';
     }
     echo im_ekran_belge(
         im_ekran_alan('Cari', h($cariAd), 'im-genis im-a-cari') . im_ekran_alan('Şehir / Ülke', h(im_cari_sehir_ulke($pdo, $b['cari_ref'])), 'im-a-sehir') . $kutu('Tarih', 'tarih', (string)$b['tarih'], 'type="date" required')

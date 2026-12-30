@@ -440,16 +440,21 @@ function sunucuBaslat() {
       gcbKirli && kzOnce === kzSonra && avansDialog.includes('Avans'),
       JSON.stringify({ gcbKirli, kzOnce, kzSonra }));
 
-    // 12. Boş döviz seçme kutusu: TL seçilince Fiyat (TL) / Tutar (TL) dolar ve kur 1 olur
+    // 12. Boş döviz seçme kutusu: TL seçilince Fiyat (TL) / Tutar (TL) dolar ve kur 1 olur; TL dışı (EUR) seçilince kutudaki 1 silinir
     await page.goto(url + '/taslak?doviz_bos=1', { waitUntil: 'networkidle' });
     const baslikOnce = await page.locator('th:has([data-sfh-doviz-etiket])').allTextContents();
     await page.selectOption('select[name="dov_ref"]', '1');
     const baslikSonra = await page.locator('th:has([data-sfh-doviz-etiket])').allTextContents();
     const kurSonra = await page.locator('input[data-sfh="kur"]').inputValue();
     const tutarMetin = (await page.locator('[data-oz="tutar"]').textContent()).trim();
-    ok('boş döviz seçme kutusu: TL seçilince Fiyat (TL) / Tutar (TL) dolar ve kur 1 olur',
-      baslikOnce.join('|') === 'Fiyat ()|Tutar ()' && baslikSonra.join('|') === 'Fiyat (TL)|Tutar (TL)' && kurSonra === '1' && tutarMetin.endsWith('TL'),
-      JSON.stringify({ baslikOnce, baslikSonra, kurSonra, tutarMetin }));
+    await page.selectOption('select[name="dov_ref"]', '3');
+    const baslikEur = await page.locator('th:has([data-sfh-doviz-etiket])').allTextContents();
+    const kurEur = await page.locator('input[data-sfh="kur"]').inputValue();
+    const tlEur = (await page.locator('#imTaslakBar [data-oz="satis_tl"]').textContent()).trim();
+    ok('boş döviz seçme kutusu: TL kur 1 yapar, EUR seçilince kur 1 silinir ve başlıklar güncellenir',
+      baslikOnce.join('|') === 'Fiyat ()|Tutar ()' && baslikSonra.join('|') === 'Fiyat (TL)|Tutar (TL)' && kurSonra === '1' && tutarMetin.endsWith('TL')
+      && baslikEur.join('|') === 'Fiyat (EUR)|Tutar (EUR)' && kurEur === '' && tlEur === 'kur yok',
+      JSON.stringify({ baslikOnce, baslikSonra, kurSonra, tutarMetin, baslikEur, kurEur, tlEur }));
 
     await mobCtx.close();
   } finally {
