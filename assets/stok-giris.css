@@ -124,6 +124,7 @@ main.container:has(> .sg-page) { max-width: none; padding-left: 10px; padding-ri
 /* ── Fiş Penceresi (Ortak pencere-tasarim.css renkleri + SEBO İkizi kutulu yerleşim) ── */
 body.sg-kilit { overflow: hidden; }
 .sg-ortu { z-index: 620; }
+#sgModalIptal, #stModalKantar { z-index: 650; }
 .sg-ortu.sg-yuzer { pointer-events: none; background: transparent; backdrop-filter: none; }
 .sg-ortu.sg-yuzer > .sg-pencere { pointer-events: auto; position: fixed; margin: 0; box-shadow: 0 18px 48px rgba(8, 30, 56, .35); }
 .sg-pencere.pt, html[data-theme="dark"] .sg-pencere.pt {

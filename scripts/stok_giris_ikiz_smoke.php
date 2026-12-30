@@ -454,6 +454,8 @@ $jsTest = <<<'JS'
 const fs = require('fs');
 const vm = require('vm');
 const kod = fs.readFileSync(process.argv[2], 'utf8');
+let focusedName = '';
+let requestSubmitCount = 0;
 function mkEl(tag, attrs = {}) {
   const listeners = {};
   const el = {
@@ -462,6 +464,7 @@ function mkEl(tag, attrs = {}) {
     value: attrs.value ?? '',
     name: attrs.name ?? '',
     id: attrs.id ?? '',
+    type: attrs.type ?? (tag.toLowerCase() === 'input' ? 'text' : ''),
     hidden: false,
     disabled: false,
     textContent: '',
@@ -477,14 +480,22 @@ function mkEl(tag, attrs = {}) {
     dispatch(ev, target, extra = {}) {
       const e = { type: ev, target: target || this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...extra };
       (listeners[ev] || []).forEach(fn => fn(e));
+      return e;
     },
-    focus() {},
+    focus() { focusedName = this.name || this.id; },
+    select() {},
+    requestSubmit() { requestSubmitCount++; },
+    matches(sel) {
+      if (sel.includes('select') && this.tagName === 'SELECT') return true;
+      if (sel.includes('input') && this.tagName === 'INPUT' && this.type !== 'hidden' && this.type !== 'submit' && this.type !== 'button' && this.type !== 'checkbox' && this.type !== 'radio') return true;
+      return false;
+    },
     getBoundingClientRect() { return { top: 0 }; },
     contains() { return false; },
     closest(sel) {
       let cur = this;
       while (cur) {
-        if (sel === 'tr' && cur.tagName === 'TR') return cur;
+        if ((sel === 'tr' || sel === '#sgSatirGovde tr') && cur.tagName === 'TR') return cur;
         if (sel === '#sgSatirGovde' && cur.id === 'sgSatirGovde') return cur;
         if (sel.startsWith('[') && sel.endsWith(']') && cur.hasAttribute(sel.slice(1, -1))) return cur;
         cur = cur.parentNode;
@@ -501,6 +512,7 @@ function mkEl(tag, attrs = {}) {
           else if (sel === 'form.sg-form-kok') m = c.tagName === 'FORM' && c.attrs.class && c.attrs.class.includes('sg-form-kok');
           else if (sel === '#sgFormVeri') m = c.id === 'sgFormVeri';
           else if (sel === '#sgSatirGovde') m = c.id === 'sgSatirGovde';
+          else if (sel.includes('input:not([type=hidden])')) m = (c.tagName === 'INPUT' && c.type !== 'hidden' && c.type !== 'radio' && c.type !== 'checkbox') || c.tagName === 'SELECT';
           else if (sel === 'input[name="kart_ara[]"]') m = c.tagName === 'INPUT' && c.name === 'kart_ara[]';
           else if (sel === 'input[name="kart_id[]"]') m = c.tagName === 'INPUT' && c.name === 'kart_id[]';
           else if (sel === 'input[name="birim[]"]') m = c.tagName === 'INPUT' && c.name === 'birim[]';
@@ -543,7 +555,7 @@ veriEl.textContent = JSON.stringify({
 });
 const tbody = mkEl('tbody', { id: 'sgSatirGovde' });
 const tr = mkEl('tr', { 'aria-selected': 'true' });
-const hid = mkEl('input', { name: 'kart_id[]', value: '1' });
+const hid = mkEl('input', { name: 'kart_id[]', value: '1', type: 'hidden' });
 const ara = mkEl('input', { name: 'kart_ara[]', value: 'STK-0001 — DOMATES' });
 const mik = mkEl('input', { name: 'miktar[]', value: '100' });
 const bir = mkEl('input', { name: 'birim[]', value: 'kg' });
@@ -598,7 +610,17 @@ kdv.value = '0';
 form.dispatch('submit', form);
 const kdvElleSonra = kdv.value;
 
-console.log(JSON.stringify({ fetchCalled, kdvSubmitSonra, birimSubmitSonra, birimDegisSonra, kdvDegisSonra, idDegisSonra, kdvElleSonra }));
+// 4) Miktar kutusunda Enter → form gönderilmez (defaultPrevented=true, fetchCalled artmaz), odak sonraki kutuya (birim[]) geçer!
+const evEnter = form.dispatch('keydown', mik, { key: 'Enter' });
+const enterEngellendi = evEnter.defaultPrevented;
+const enterSonrakiOdak = focusedName;
+const enterSonraFetch = fetchCalled;
+
+// 5) Ctrl+S → requestSubmit çağrılır!
+const evCtrlS = form.dispatch('keydown', mik, { key: 's', ctrlKey: true });
+const ctrlSSubmit = evCtrlS.defaultPrevented && requestSubmitCount === 1;
+
+console.log(JSON.stringify({ fetchCalled, kdvSubmitSonra, birimSubmitSonra, birimDegisSonra, kdvDegisSonra, idDegisSonra, kdvElleSonra, enterEngellendi, enterSonrakiOdak, enterSonraFetch, ctrlSSubmit }));
 JS;
 $tmpJs = tempnam(sys_get_temp_dir(), 'sg_kartcoz_') . '.js';
 file_put_contents($tmpJs, $jsTest);
@@ -610,6 +632,10 @@ ok('Madde 1 (JS kartCoz): submitte kayıtlı KDV (%0) kart oranı (%20) ile ezil
     && ($jr['kdvSubmitSonra'] ?? '') === '0' && ($jr['birimSubmitSonra'] ?? '') === 'kg'
     && ($jr['idDegisSonra'] ?? '') === '2' && ($jr['birimDegisSonra'] ?? '') === 'adet' && ($jr['kdvDegisSonra'] ?? '') === '1'
     && ($jr['kdvElleSonra'] ?? '') === '0',
+    (string)$jsOut);
+ok('Enter / Ctrl+S (JS): Miktar kutusunda Enter formu göndermez ve odağı Birimi kutusuna taşır; Ctrl+S kaydeder',
+    is_array($jr) && !empty($jr['enterEngellendi']) && ($jr['enterSonrakiOdak'] ?? '') === 'birim[]'
+    && ($jr['enterSonraFetch'] ?? -1) === 2 && !empty($jr['ctrlSSubmit']),
     (string)$jsOut);
 
 siparis_test_bitir();

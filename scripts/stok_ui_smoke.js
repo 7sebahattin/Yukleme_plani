@@ -338,22 +338,32 @@ const kucukYazi = (p, kapsam) => p.evaluate(k => [...document.querySelectorAll(k
       && (await fp.inputValue('#sgSatirGovde tr:nth-child(1) [name="birim[]"]')) === 'kg'
       && (await fp.inputValue('#sgSatirGovde tr:nth-child(1) [name="kdv_orani[]"]')) === '1');
     await fp.fill('#sgSatirGovde tr:nth-child(1) [name="miktar[]"]', '100');
+    n0 = fpost();
+    await fp.press('#sgSatirGovde tr:nth-child(1) [name="miktar[]"]', 'Enter');
+    await bekle(250);
+    ok('Enter (Miktar): kayıt isteği gitmez, odak sonraki kutuya (Birimi) geçer', fpost() === n0
+      && await fp.evaluate(() => !document.getElementById('sgPencere').hidden && document.activeElement && document.activeElement.name === 'birim[]'),
+      'post=' + (fpost() - n0) + ' active=' + await fp.evaluate(() => document.activeElement && document.activeElement.name));
     await fp.fill('#sgSatirGovde tr:nth-child(1) [name="birim_fiyat[]"]', '20');
     await fp.fill('#sgSatirGovde tr:nth-child(1) [name="indirim_orani[]"]', '10');
     ok('indirim %10: matrah 1.800,00 ₺', (await metin(fp, '[data-sg-top="matrah"]')) === '1.800,00 ₺', await metin(fp, '[data-sg-top="matrah"]'));
     await fp.fill('#sgSatirGovde tr:nth-child(1) [name="indirim_orani[]"]', '');
     ok('indirim silinince matrah 2.000,00 ₺', (await metin(fp, '[data-sg-top="matrah"]')) === '2.000,00 ₺', await metin(fp, '[data-sg-top="matrah"]'));
-    await fp.click('#sgFisForm [data-sg-satir-ekle]');
-    ok('F2 - Ekle → YENİ SATIR + odak yeni satırın ürün alanında', (await gorunurSay(fp, '#sgSatirGovde tr')) === 2 && await fp.evaluate(() => document.activeElement && document.activeElement.name === 'kart_ara[]'));
-    await fp.fill('#sgSatirGovde tr:nth-child(2) [name="kart_ara[]"]', 'STK-0004 — KASA');
-    await fp.dispatchEvent('#sgSatirGovde tr:nth-child(2) [name="kart_ara[]"]', 'change');
+    n0 = fpost();
+    await fp.focus('#sgSatirGovde tr:nth-child(1) [name="lot[]"]');
+    await fp.press('#sgSatirGovde tr:nth-child(1) [name="lot[]"]', 'Enter');
+    ok('son kutuda Enter → kayıt isteği gitmez, YENİ SATIR açılır ve odak yeni satırın ürün alanında', fpost() === n0
+      && (await gorunurSay(fp, '#sgSatirGovde tr')) === 2
+      && await fp.evaluate(() => document.activeElement && document.activeElement.name === 'kart_ara[]' && document.activeElement.closest('tr') === document.querySelectorAll('#sgSatirGovde tr')[1]));
+    await fp.fill('#sgSatirGovde tr:nth-child(2) [name="kart_ara[]"]', 'STK-0004');
+    await fp.press('#sgSatirGovde tr:nth-child(2) [name="kart_ara[]"]', 'Enter');
     await fp.fill('#sgSatirGovde tr:nth-child(2) [name="miktar[]"]', '50');
     await fp.fill('#sgSatirGovde tr:nth-child(2) [name="birim_fiyat[]"]', '1,5');
     ok('toplamlar: matrah 2.075,00 ₺ · KDV 35,00 ₺ (kart KDV\'leri %1 / %20)', (await metin(fp, '[data-sg-top="matrah"]')) === '2.075,00 ₺' && (await metin(fp, '[data-sg-top="kdv"]')) === '35,00 ₺',
       [await metin(fp, '[data-sg-top="matrah"]'), await metin(fp, '[data-sg-top="kdv"]')].join(' | '));
     await shot(fp, 'B_form_pc');
     n0 = fpost();
-    await fp.click('#sgFisForm [data-sg-kaydet]');
+    await fp.keyboard.press('Control+s');
     await kisaBekle(fp, () => document.getElementById('sgPencere').hidden, null, 8000);
     await bekle(350);
     let E = S7.say(); let son = E.fisler[E.fisler.length - 1];

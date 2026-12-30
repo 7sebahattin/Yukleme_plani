@@ -374,20 +374,21 @@
         }
         if (pbEl) { kurDurum(); pbEl.addEventListener('change', function () { kurDurum(); hesapla(); }); }
 
-        function kartCoz(tr, kullaniciDegistirdi) {
+        function kartCoz(tr, kullaniciDegistirdi, metinYaz) {
             var inp = tr.querySelector('input[name="kart_ara[]"]'), hid = tr.querySelector('input[name="kart_id[]"]');
             var br = tr.querySelector('input[name="birim[]"]'), kdv = tr.querySelector('select[name="kdv_orani[]"]');
             if (!inp || !hid) return;
             var eskiId = hid.value;
-            var ar = katla(inp.value), bul = null;
+            var ar = katla(inp.value), kodAday = katla(String(inp.value || '').split(' — ')[0]), bul = null;
             if (ar !== '') {
                 for (var i = 0; i < veri.kartlar.length; i++) {
                     var k = veri.kartlar[i];
-                    if (katla(k.etiket) === ar || katla(k.kod) === ar || katla(k.ad) === ar) { bul = k; break; }
+                    if (katla(k.etiket) === ar || katla(k.kod) === ar || katla(k.ad) === ar || (kodAday !== '' && katla(k.kod) === kodAday)) { bul = k; break; }
                 }
             }
             var yeniId = bul ? String(bul.id) : '';
             hid.value = yeniId;
+            if (bul && metinYaz) inp.value = bul.etiket;
             if (kullaniciDegistirdi && bul && yeniId !== eskiId) {
                 if (br) br.value = bul.birim;
                 if (kdv) kdv.value = String(bul.kdv);
@@ -459,21 +460,66 @@
         }
         fm._satirEkle = satirEkle;
 
+        function odaklanabilir(kok) {
+            if (!kok) return [];
+            return Array.prototype.filter.call(kok.querySelectorAll('input:not([type=hidden]):not([type=radio]):not([type=checkbox]), select'), function (x) {
+                return !x.disabled && (!x.getClientRects || x.getClientRects().length > 0) && (!x.closest || !x.closest('[hidden]'));
+            });
+        }
+        function satirDolu(tr) {
+            var h = tr.querySelector('input[name="kart_id[]"]'), a = tr.querySelector('input[name="kart_ara[]"]'), m = tr.querySelector('input[name="miktar[]"]');
+            return !!((h && h.value) || (a && a.value.trim()) || (m && m.value.trim()));
+        }
+        function odakVer(el) {
+            if (!el) return;
+            el.focus();
+            if (el.select && el.tagName === 'INPUT') { try { el.select(); } catch (x) {} }
+        }
+        function sonraki(t) {
+            var tr = t.closest && t.closest('#sgSatirGovde tr');
+            if (tr) {
+                var h = odaklanabilir(tr), i = h.indexOf(t);
+                if (i >= 0 && i < h.length - 1) { odakVer(h[i + 1]); return; }
+                if (tr === tbody.rows[tbody.rows.length - 1]) { if (satirDolu(tr)) satirEkle(true); return; }
+                var n = odaklanabilir(tr.nextElementSibling)[0];
+                if (n) odakVer(n);
+                return;
+            }
+            var kap = (t.closest && (t.closest('.sg-form') || t.closest('.sg-sekme'))) || fm;
+            var tum = odaklanabilir(kap), j = tum.indexOf(t);
+            if (j >= 0 && j < tum.length - 1) { odakVer(tum[j + 1]); return; }
+            if (t.closest && t.closest('.sg-form') && tbody.rows.length) {
+                odakVer(odaklanabilir(tbody.rows[0])[0]);
+            }
+        }
+
         // Plaka senkronu (üst kutu ↔ Nakliye sekmesi)
         fm.addEventListener('input', function (e) {
             degisti = true;
             var es = e.target.getAttribute && e.target.getAttribute('data-sg-es');
             if (es) fm.querySelectorAll('[data-sg-es="' + es + '"]').forEach(function (x) { if (x !== e.target) x.value = e.target.value; });
             if (e.target.closest && e.target.closest('#sgSatirGovde')) {
-                if (e.target.name === 'kart_ara[]') kartCoz(e.target.closest('tr'), true);
+                if (e.target.name === 'kart_ara[]') kartCoz(e.target.closest('tr'), true, false);
                 hesapla();
             }
         });
         fm.addEventListener('change', function (e) {
             degisti = true;
             if (e.target.closest && e.target.closest('#sgSatirGovde')) {
-                if (e.target.name === 'kart_ara[]') kartCoz(e.target.closest('tr'), true);
+                if (e.target.name === 'kart_ara[]') kartCoz(e.target.closest('tr'), true, true);
                 hesapla();
+            }
+        });
+        fm.addEventListener('keydown', function (e) {
+            var t = e.target;
+            if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+                e.preventDefault(); fm.requestSubmit(); return;
+            }
+            if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && t && t.matches && t.matches('input:not([type=submit]):not([type=button]):not([type=checkbox]):not([type=radio]), select')) {
+                e.preventDefault();
+                if (t.name === 'kart_ara[]') { kartCoz(t.closest('tr'), true, true); hesapla(); }
+                else if (t.id === 'sgCariAra') cariCoz();
+                sonraki(t);
             }
         });
         tbody.addEventListener('click', function (e) {
@@ -496,7 +542,7 @@
         fm.addEventListener('submit', function (e) {
             e.preventDefault();
             cariCoz();
-            Array.prototype.forEach.call(tbody.rows, function (tr) { kartCoz(tr, false); });
+            Array.prototype.forEach.call(tbody.rows, function (tr) { kartCoz(tr, false, false); });
             var hataEl = fm.querySelector('.sg-form-hata'), eksikEl = fm.querySelector('#stEksik');
             if (hataEl) { hataEl.hidden = true; hataEl.textContent = ''; }
             if (eksikEl) eksikEl.hidden = true;
@@ -598,7 +644,7 @@
             if (izinEkle) pencereGit('stok_giris_fisleri.php?yeni=1');
             return;
         }
-        if (e.key === 'F9' && !e.repeat && penceredeMi()) {
+        if (((e.key === 'F9' && !e.repeat) || ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S'))) && penceredeMi()) {
             var fm = govde.querySelector('#sgDetay form.sg-form-kok, form#sgDetay');
             if (fm) { e.preventDefault(); fm.requestSubmit(); }
             return;
