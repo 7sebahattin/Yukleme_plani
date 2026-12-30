@@ -714,8 +714,8 @@ function ckp_pencere_html(PDO $pdo, ?array $kart, ?array $kopya = null, string $
             <tbody id="ckBahceGovde">
               <?php foreach ($bahceler as $bs): ?>
               <tr>
-                <td><input type="hidden" name="bs_sebo_ref[]" value="<?= h((string)($bs['sebo_ref'] ?? '')) ?>"><input type="text" name="bs_adi[]" class="ck-girdi" value="<?= h((string)$bs['adi']) ?>"<?= $disAttr ?>></td>
-                <td><input type="text" name="bs_aciklama[]" class="ck-girdi" value="<?= h((string)($bs['aciklama'] ?? '')) ?>"<?= $disAttr ?>></td>
+                <td><input type="hidden" name="bs_sebo_ref[]" value="<?= h((string)($bs['sebo_ref'] ?? '')) ?>"><input type="text" name="bs_adi[]" class="ck-girdi" value="<?= h((string)$bs['adi']) ?>" title="<?= h((string)$bs['adi']) ?>"<?= $disAttr ?>></td>
+                <td><input type="text" name="bs_aciklama[]" class="ck-girdi" value="<?= h((string)($bs['aciklama'] ?? '')) ?>" title="<?= h((string)($bs['aciklama'] ?? '')) ?>"<?= $disAttr ?>></td>
                 <td><input type="text" name="bs_adet[]" class="ck-girdi ck-sayi" value="<?= h($bs['adet'] !== null ? (string)(int)$bs['adet'] : '') ?>" inputmode="numeric"<?= $disAttr ?>></td>
                 <td><input type="text" name="bs_kilo[]" class="ck-girdi ck-sayi" value="<?= h(ckp_dec_tr($bs['kilo'] ?? null, 2)) ?>" inputmode="decimal"<?= $disAttr ?>></td>
                 <td><input type="text" name="bs_fiyat[]" class="ck-girdi ck-sayi" value="<?= h(ckp_dec_tr_esnek($bs['fiyat'] ?? null, 2, 4)) ?>" inputmode="decimal"<?= $disAttr ?>></td>

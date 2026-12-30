@@ -420,7 +420,7 @@ function cari_tarih_gecerli(string $t): bool
     return $t >= '2000-01-01' && $t <= date('Y-m-d', strtotime('+366 days'));
 }
 
-function cari_kod_normalize(string $k): string { return mb_strtoupper(strtr(trim($k), ['i' => 'İ', 'ı' => 'I']), 'UTF-8'); }
+function cari_kod_normalize(string $k): string { return mb_strtoupper(trim($k), 'UTF-8'); }
 
 /** C + 5 hane, en büyük C\d+ + 1. */
 function cari_kod_oner(PDO $pdo): string

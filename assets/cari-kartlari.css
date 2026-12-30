@@ -250,7 +250,7 @@ html[data-theme="dark"] .ck-table tbody tr.ck-row-selected td.ck-cell-selected {
 .ck-ortu[hidden] { display: none; }
 .ck-pencere {
   position: relative;
-  width: min(760px, calc(100vw - 24px));
+  width: min(840px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
   display: flex;
   flex-direction: column;
@@ -498,19 +498,19 @@ html[data-theme="dark"] .ck-girdi.ck-hatali { background: #451212 !important; }
 .ck-bahce-panel { margin-top: 2px; }
 .ck-bahce-bas { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ck-bahce-sar { overflow-x: auto; }
-.ck-bahce-tablo { width: 100%; min-width: 660px; border-collapse: collapse; font-size: .78rem; table-layout: fixed; }
-.ck-bs-col-adi  { width: 105px; }
-.ck-bs-col-ack  { width: 145px; }
-.ck-bs-col-adet { width: 62px; }
-.ck-bs-col-kilo { width: 88px; }
-.ck-bs-col-fiy  { width: 72px; }
-.ck-bs-col-tut  { width: 100px; }
-.ck-bs-col-tar  { width: 118px; }
-.ck-bs-col-sil  { width: 26px; }
-.ck-bahce-tablo th { background: var(--ck-head); color: #fff; padding: 4px 5px; white-space: nowrap; }
+.ck-bahce-tablo { width: 100%; border-collapse: collapse; font-size: .78rem; table-layout: fixed; }
+.ck-bs-col-adi  { width: 22%; }
+.ck-bs-col-ack  { width: auto; }
+.ck-bs-col-adet { width: 48px; }
+.ck-bs-col-kilo { width: 76px; }
+.ck-bs-col-fiy  { width: 58px; }
+.ck-bs-col-tut  { width: 88px; }
+.ck-bs-col-tar  { width: 108px; }
+.ck-bs-col-sil  { width: 24px; }
+.ck-bahce-tablo th { background: var(--ck-head); color: #fff; padding: 4px 4px; white-space: nowrap; }
 .ck-bahce-tablo td { padding: 2px; border: 1px solid var(--ck-border); }
-.ck-bahce-tablo .ck-girdi { padding: 1px 4px; font-size: .77rem; }
-.ck-satir-sil { border: 0; background: transparent; color: #d92626; font-weight: 800; cursor: pointer; padding: 2px 4px; }
+.ck-bahce-tablo .ck-girdi { padding: 1px 4px; font-size: .76rem; }
+.ck-satir-sil { border: 0; background: transparent; color: #d92626; font-weight: 800; cursor: pointer; padding: 2px 3px; width: 100%; text-align: center; }
 
 /* Uyarı ve Notlar */
 .ck-notlar-sar { display: flex; flex-direction: column; gap: 4px; flex: 1; }
