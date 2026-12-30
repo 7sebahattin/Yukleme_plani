@@ -101,6 +101,9 @@
 .im-kaynak-alt { display: block; font-size: .72rem; color: var(--muted); margin-top: 2px; white-space: nowrap; }
 .im-kayitli-not { display: block; font-size: .74rem; color: var(--warn); font-weight: 600; margin-top: 2px; }
 .im-cakisma-uyari .im-cakisma-dugmeler { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.im-maliyet-fark-uyari .im-maliyet-fark-not { display: block; margin-top: 4px; color: var(--muted); font-size: .92em; }
+.im-maliyet-fark-uyari .im-maliyet-onay { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-weight: 600; cursor: pointer; min-height: 32px; }
+.im-maliyet-fark-uyari .im-maliyet-onay input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
 .im-aciklama-ust { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .im-sayac-metin { font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 500; }
 .im-sayac-metin.im-sayac-asim { color: var(--danger, #c0392b); font-weight: 700; }

@@ -102,7 +102,10 @@ function im_yukleme_sec_yanit(PDO $pdo, bool $yetki, callable $gun, callable $kg
         $y = ['ok' => false, 'mesaj' => 'Maliyet tanımları henüz gelmedi. Gelene kadar fatura açılamaz.'];
     } else {
         $suz = ['bas' => im_tarih_param($al('bas', 10)), 'belge' => $al('belge', 20), 'ara' => $al('ara', 80)];
-        if ($t !== null) $suz += ['cari_ref' => (int)$t['taslak']['cari_ref'], 'dov_ref' => (int)$t['taslak']['dov_ref'], 'taslaksiz' => true];
+        if ($t !== null) {
+            $suz += ['cari_ref' => (int)$t['taslak']['cari_ref'], 'taslaksiz' => true];
+            if ((int)$t['taslak']['dov_ref'] > 0) $suz['dov_ref'] = (int)$t['taslak']['dov_ref'];
+        }
         $liste = array_reverse(sfh_yukleme_adaylari($pdo, $suz));
         $c = sebo_palet_kart_cozum($pdo, $liste, im_yukleme_kart_alanlari());
         $y = ['ok' => true, 'say' => count($liste), 'sinir' => count($liste) >= SFH_YUKLEME_LIMIT ? SFH_YUKLEME_LIMIT : 0,

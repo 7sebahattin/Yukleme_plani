@@ -47,9 +47,14 @@ function maliyetHtml(id, grup, kalem, tanim, miktar, hes, fiyat, tutar, son) {
   </tr>`;
 }
 
-function sayfaHtml(kirli = false) {
+function sayfaHtml(kirli = false, dovizBos = false) {
   const tutarVal = kirli ? '2500,00' : '1500,00';
   const fiyatVal = kirli ? '2,5' : '1,5';
+  const dovHtml = dovizBos
+    ? '<label class="im-alan im-a-doviz"><span>Döviz</span><select name="dov_ref" data-sfh="doviz" data-sfh-doviz><option value="">Seçin…</option><option value="1" data-kod="TL">TL</option><option value="3" data-kod="EUR">EUR</option></select></label>'
+    : '<div class="im-alan im-salt im-a-doviz"><span>Döviz</span><b>USD</b></div>';
+  const dv = dovizBos ? '' : 'USD';
+  const kurVal = dovizBos ? '' : '40';
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="stylesheet" href="/assets/sebo_esleme.css">
@@ -60,7 +65,7 @@ function sayfaHtml(kirli = false) {
 <main class="container"><div class="sebo-sayfa im-sayfa pt pt-sayfa">
 <div class="card im-ust"><div class="im-ust-sol"><h1>Fatura 700 <span class="sebo-rozet sfh-elle">Taslak</span></h1></div>
 <div class="im-dugmeler"><button type="button" class="btn btn-sm im-not-ac" data-im-not-ac aria-haspopup="dialog">Notlar</button><details class="im-yazdir-menu"><summary class="btn btn-sm">Yazdır ▾</summary><div class="im-yazdir-liste" role="menu"><a href="ihracat_maliyet_yazdir.php?taslak=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura</a><a href="ihracat_maliyet_yazdir.php?taslak=1&amp;maliyet=1" target="_blank" rel="noopener" data-im-yazdir-link>Fatura + maliyet dökümü</a><p class="im-yazdir-not" data-im-yazdir-kirli-not hidden>Kaydedilmiş hâli yazdırılır.</p></div></details><details class="im-yazdir-menu" id="digerMenu"><summary class="btn btn-sm">Diğer ▾</summary><div class="im-yazdir-liste im-diger-liste"><button type="button" class="btn btn-sm">Taslağı sil</button></div></details><a class="btn btn-sm" href="ihracat_maliyet.php?sekme=taslaklar" data-im-geri="taslaklar">Listeye dön</a></div></div>
-<form method="post" action="/kaydet" id="sfhForm" class="im-taslak-form" data-kur="40" data-kdv="0"${kirli ? ' data-sfh-kirli="1"' : ''}>
+<form method="post" action="/kaydet" id="sfhForm" class="im-taslak-form" data-kur="${kurVal}" data-kdv="0"${kirli ? ' data-sfh-kirli="1"' : ''}>
 <input type="hidden" name="islem" value="kaydet">
 <input type="hidden" name="id" value="1">
 <input type="hidden" name="damga" value="0123456789abcdef0123456789abcdef">
@@ -68,8 +73,8 @@ function sayfaHtml(kirli = false) {
   <div class="im-alan im-salt im-genis im-a-cari"><span>Cari</span><b>ALPHA MEYVE</b></div>
   <label class="im-alan im-a-tarih"><span>Tarih</span><input type="date" name="tarih" required value="2026-12-26"></label>
   <label class="im-alan im-a-fatura_no"><span>Fatura No (Logo)</span><input type="text" name="fatura_no" inputmode="numeric" maxlength="18" value=""></label>
-  <div class="im-alan im-salt im-a-doviz"><span>Döviz</span><b>USD</b></div>
-  <label class="im-alan im-a-dov_kuru"><span>Kur</span><input type="text" name="dov_kuru" inputmode="decimal" data-sfh="kur" value="40"></label>
+  ${dovHtml}
+  <label class="im-alan im-a-dov_kuru"><span>Kur</span><input type="text" name="dov_kuru" inputmode="decimal" data-sfh="kur" value="${kurVal}"></label>
   <label class="im-alan im-a-avans im-seyrek"><span>Avans (Cash)</span><input type="text" name="avans" inputmode="decimal" data-sfh="avans" value=""></label>
   <label class="im-alan im-a-gcb_no im-seyrek"><span>GÇB No</span><input type="text" name="gcb_no" maxlength="20" value=""></label>
   <label class="im-alan im-genis im-a-aciklama im-seyrek"><span class="im-aciklama-ust">Açıklama <span class="im-sayac-metin" data-sfh-aciklama-sayac>4 / 100</span></span>
@@ -78,7 +83,7 @@ function sayfaHtml(kirli = false) {
 </div><button type="button" class="pt-diger" data-im-belge-ac aria-expanded="true" aria-controls="imAlanlar">Diğer alanlar (3)</button></section>
 <div class="card im-satir-kart"><h3>Satırlar</h3><div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sfh-satirlar im-satirlar" data-im-dagilim-tablo><thead><tr>
   <th>Ürün</th><th>Ambalaj</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Net KG</th><th class="sayi">Fire</th><th class="sayi">Fatura KG</th>
-  <th class="sayi">Fiyat (USD)</th><th class="sayi">Tutar (USD)</th><th class="sayi">Maliyet fiyatı</th><th class="sayi">Satır K/Z</th><th class="im-h-dagilim"></th>
+  <th class="sayi">Fiyat (<span data-sfh-doviz-etiket>${dv}</span>)</th><th class="sayi">Tutar (<span data-sfh-doviz-etiket>${dv}</span>)</th><th class="sayi">Maliyet fiyatı</th><th class="sayi">Satır K/Z</th><th class="im-h-dagilim"></th>
 </tr></thead><tbody>
 ${satirHtml(10, 1, 5, 'DOMATES', 1000, fiyatVal, tutarVal, ' im-secili')}
 ${satirHtml(11, 2, 6, 'BİBER', 500, '0', '0,00', '')}
@@ -154,7 +159,7 @@ function sunucuBaslat() {
         return resp.end('<!doctype html><body>baska</body>');
       }
       resp.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      resp.end(sayfaHtml(u.searchParams.get('kirli') === '1'));
+      resp.end(sayfaHtml(u.searchParams.get('kirli') === '1', u.searchParams.get('doviz_bos') === '1'));
     });
     srv.listen(0, '127.0.0.1', () => res({ srv, url: 'http://127.0.0.1:' + srv.address().port }));
   });
@@ -434,6 +439,22 @@ function sunucuBaslat() {
     ok('v738: GÇB No değişince Kaydedilmedi görünür, Avans "1.250" dialog açar ve K/Z değişmez',
       gcbKirli && kzOnce === kzSonra && avansDialog.includes('Avans'),
       JSON.stringify({ gcbKirli, kzOnce, kzSonra }));
+
+    // 12. Boş döviz seçme kutusu: TL seçilince Fiyat (TL) / Tutar (TL) dolar ve kur 1 olur; TL dışı (EUR) seçilince kutudaki 1 silinir
+    await page.goto(url + '/taslak?doviz_bos=1', { waitUntil: 'networkidle' });
+    const baslikOnce = await page.locator('th:has([data-sfh-doviz-etiket])').allTextContents();
+    await page.selectOption('select[name="dov_ref"]', '1');
+    const baslikSonra = await page.locator('th:has([data-sfh-doviz-etiket])').allTextContents();
+    const kurSonra = await page.locator('input[data-sfh="kur"]').inputValue();
+    const tutarMetin = (await page.locator('[data-oz="tutar"]').textContent()).trim();
+    await page.selectOption('select[name="dov_ref"]', '3');
+    const baslikEur = await page.locator('th:has([data-sfh-doviz-etiket])').allTextContents();
+    const kurEur = await page.locator('input[data-sfh="kur"]').inputValue();
+    const tlEur = (await page.locator('#imTaslakBar [data-oz="satis_tl"]').textContent()).trim();
+    ok('boş döviz seçme kutusu: TL kur 1 yapar, EUR seçilince kur 1 silinir ve başlıklar güncellenir',
+      baslikOnce.join('|') === 'Fiyat ()|Tutar ()' && baslikSonra.join('|') === 'Fiyat (TL)|Tutar (TL)' && kurSonra === '1' && tutarMetin.endsWith('TL')
+      && baslikEur.join('|') === 'Fiyat (EUR)|Tutar (EUR)' && kurEur === '' && tlEur === 'kur yok',
+      JSON.stringify({ baslikOnce, baslikSonra, kurSonra, tutarMetin, baslikEur, kurEur, tlEur }));
 
     await mobCtx.close();
   } finally {
