@@ -481,13 +481,96 @@ function sfh_son_satis_fiyatlari(PDO $pdo, ?int $cari, ?int $dov, array $stoklar
     return $o;
 }
 
-/** Döviz kodu: SEBO faturalarında aynı döviz REF'iyle görülen son kod. */
+/** SEBO döviz REF'i bilinen dövizler (ref => kod). Farklı dov_ref'leri veritabanı seçer, aynı REF'te en yeni kod kalır. @return array<int,string> */
+function sfh_doviz_secenekleri(PDO $pdo): array
+{
+    $o = [];
+    foreach (['sebo_ihracat_faturalari', 'sebo_cari_hareketleri', 'sebo_dovizli_fisler'] as $tb) {
+        try {
+            $st = $pdo->query("SELECT t.dov_ref, t.dov_kodu FROM $tb t
+                JOIN (SELECT dov_ref, MAX(sebo_ref) AS son_ref FROM $tb WHERE dov_ref > 0 AND dov_kodu <> '' GROUP BY dov_ref) s
+                  ON s.dov_ref = t.dov_ref AND s.son_ref = t.sebo_ref");
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $ref = (int)$r['dov_ref'];
+                $kod = trim((string)$r['dov_kodu']);
+                if ($ref > 0 && $kod !== '' && !isset($o[$ref])) $o[$ref] = $kod;
+            }
+        } catch (Throwable $e) { /* isteğe bağlı ayna tablosu kurulu değilse atla */ }
+    }
+    ksort($o);
+    return $o;
+}
+
+/** Döviz kodu: SEBO faturalarında (yoksa bilinen dövizlerde) aynı döviz REF'iyle görülen kod. */
 function sfh_doviz_kodu(PDO $pdo, ?int $dovRef): string
 {
     if ($dovRef === null || $dovRef <= 0) return '';
     $st = $pdo->prepare("SELECT dov_kodu FROM sebo_ihracat_faturalari WHERE dov_ref = ? AND dov_kodu <> '' ORDER BY tarih DESC, sebo_ref DESC LIMIT 1");
     $st->execute([$dovRef]);
-    return (string)($st->fetchColumn() ?: '');
+    $kod = (string)($st->fetchColumn() ?: '');
+    if ($kod !== '') return $kod;
+    return sfh_doviz_secenekleri($pdo)[$dovRef] ?? '';
+}
+
+/** Carinin SEBO döviz REF'i (kart ek bilgisinden ya da SEBO cari dekont aynasındaki CARIKART.DOVIZ_REF'ten). Bilinmiyorsa null (tahmin edilmez). */
+function sfh_cari_doviz(PDO $pdo, ?int $cariRef): ?int
+{
+    if ($cariRef === null || $cariRef <= 0) return null;
+    try {
+        $st = $pdo->prepare("SELECT ek FROM sebo_kartlar WHERE tur = 'cari' AND sebo_anahtar = ? LIMIT 1");
+        $st->execute([(string)$cariRef]);
+        $ek = json_decode((string)$st->fetchColumn(), true);
+        if (is_array($ek)) {
+            $r = (int)($ek['dov_ref'] ?? $ek['doviz_ref'] ?? 0);
+            if ($r > 0) return $r;
+        }
+    } catch (Throwable $e) { /* sebo_kartlar yoksa geç */ }
+    try {
+        $st = $pdo->prepare('SELECT cari_dov_ref FROM sebo_cari_dekont_detaylari WHERE cari_ref = ? AND cari_dov_ref > 0 ORDER BY sebo_ref DESC LIMIT 1');
+        $st->execute([$cariRef]);
+        $r = (int)$st->fetchColumn();
+        if ($r > 0) return $r;
+    } catch (Throwable $e) { /* ek ayna tablosu yoksa geç */ }
+    return null;
+}
+
+/**
+ * Başlangıç kuru: TL'de boş/0 ise 1; TL dışı dövizde kur dövizle aynı kaynaktan gelmediyse ya da 1 ise (SEBO'nun boş kur yerine yazdığı 1) boş (null) kalır.
+ */
+function sfh_doviz_kuru_duzelt(?float $kur, string $dovKodu, bool $ayniKaynak): ?float
+{
+    if ($dovKodu === 'TL') return $kur !== null && $kur > 0 ? $kur : 1.0;
+    if ($dovKodu !== '') {
+        if (!$ayniKaynak) return null;
+        if ($kur === null || $kur <= 0 || abs($kur - 1.0) < 1e-9) return null;
+        return $kur;
+    }
+    return $kur !== null && $kur > 0 ? $kur : null;
+}
+
+/**
+ * Taslağın döviz kutusu kilitli mi? (Kilidi taslaktaki dov_ref değil, KAYNAK belirler.)
+ * Kilitli: taslak gönderilmiş, düzeltme taslağı, döviz yüklemelerden birinden geldi, ya da iptal edilen faturanın başlığından geldi.
+ * Açık: bunların hiçbirinde döviz yoksa (elle seçilen ya da cariden gelen) taslak SEBO'ya gidene dek değiştirilebilir.
+ */
+function sfh_taslak_doviz_kilitli(PDO $pdo, array $t): bool
+{
+    $b = $t['taslak'] ?? [];
+    if ((string)($b['durum'] ?? '') !== 'taslak' || (int)($b['sebo_ref'] ?? 0) > 0) return true;
+    $taslakDov = (int)($b['dov_ref'] ?? 0);
+    if ($taslakDov <= 0) return false;
+    $ykRefler = array_values(array_unique(array_filter(array_map('intval', array_column($t['yuklemeler'] ?? [], 'yukleme_ref')), static fn(int $r): bool => $r > 0)));
+    if (!$ykRefler && (int)($b['yukleme_ref'] ?? 0) > 0) $ykRefler = [(int)$b['yukleme_ref']];
+    if ($ykRefler) {
+        $st = $pdo->prepare('SELECT COUNT(*) FROM sebo_yukleme_fisleri WHERE sebo_ref IN (' . implode(',', array_fill(0, count($ykRefler), '?')) . ') AND COALESCE(dov_ref, 0) > 0');
+        $st->execute($ykRefler);
+        if ((int)$st->fetchColumn() > 0) return true;
+    }
+    if (function_exists('sfy_taslak_iptal_fatura')) {
+        $iptalF = sfy_taslak_iptal_fatura($pdo, $t);
+        if ($iptalF !== null && (int)($iptalF['dov_ref'] ?? 0) === $taslakDov) return true;
+    }
+    return false;
 }
 
 /** SEBO faturası kesilmiş mi? (yükleme aynasında ftr_ref ya da fatura aynası satırında yukleme_ref.) */
@@ -551,7 +634,11 @@ function sfh_yukleme_kosul(array $f): array
         'NOT EXISTS (SELECT 1 FROM sebo_ihracat_fatura_detaylari d JOIN sebo_ihracat_faturalari f ON f.sebo_ref = d.belge_ref WHERE d.yukleme_ref = y.sebo_ref AND f.silindi = 0 AND f.iptal = 0)',
     ];
     $p = [];
-    foreach (['cari_ref', 'dov_ref'] as $k) if (isset($f[$k])) $w[] = "COALESCE(y.$k, 0) = " . (int)$f[$k];
+    if (isset($f['cari_ref'])) $w[] = 'COALESCE(y.cari_ref, 0) = ' . (int)$f['cari_ref'];
+    if (isset($f['dov_ref'])) {
+        $dr = (int)$f['dov_ref'];
+        $w[] = $dr > 0 ? "(COALESCE(y.dov_ref, 0) = $dr OR COALESCE(y.dov_ref, 0) = 0)" : 'COALESCE(y.dov_ref, 0) = 0';
+    }
     if (!empty($f['taslaksiz'])) {   // faturaya eklenebilecekler: hiçbir taslakta olmayan
         $w[] = 'NOT EXISTS (SELECT 1 FROM sebo_fatura_taslaklari t WHERE t.yukleme_ref = y.sebo_ref)';
         $w[] = 'NOT EXISTS (SELECT 1 FROM sebo_fatura_taslak_yuklemeleri x JOIN sebo_fatura_taslaklari t2 ON t2.id = x.taslak_id WHERE x.yukleme_ref = y.sebo_ref)';
@@ -806,7 +893,7 @@ function sfh_taslak_getir(PDO $pdo, int $id): ?array
  * $yk: sfh_yukleme_oku() çıktısı ya da çok yüklemeli faturada bunların listesi. Satırlar yükleme yükleme sıralanır, maliyet faturanın tamamına bir kez kurulur.
  * @return array{satirlar:list<array<string,mixed>>,maliyet:list<array<string,mixed>>}
  */
-function sfh_kur(PDO $pdo, array $yk, ?array $eskiSatir = null, ?array $eskiMaliyet = null, bool $maliyetFiyatSifirla = false): array
+function sfh_kur(PDO $pdo, array $yk, ?array $eskiSatir = null, ?array $eskiMaliyet = null, bool $maliyetFiyatSifirla = false, ?int $dovRef = null): array
 {
     if (!sebo_maliyet_durum($pdo)['var']) throw new InvalidArgumentException('Maliyet tanımları (reçeteler, ortak maliyetler, fiyatlar) henüz SEBO\'dan gelmedi: köprü programı 1.7.0 ve üstü gerekir.');
     $yukler = isset($yk['baslik']) ? [$yk] : array_values($yk);
@@ -824,7 +911,7 @@ function sfh_kur(PDO $pdo, array $yk, ?array $eskiSatir = null, ?array $eskiMali
     $toplamSafi = array_sum(array_column($satirlar, 'safi'));
     $sebo = sfh_sebo_fiyatlari($pdo, array_column($maliyet, 'stok_ref'));
     $cari = $b['cari_ref'] === null ? null : (int)$b['cari_ref'];
-    $dov = $b['dov_ref'] === null ? null : (int)$b['dov_ref'];
+    $dov = $dovRef !== null && $dovRef > 0 ? $dovRef : ($b['dov_ref'] !== null && (int)$b['dov_ref'] > 0 ? (int)$b['dov_ref'] : sfh_cari_doviz($pdo, $cari));
     $satis = sfh_son_satis_fiyatlari($pdo, $cari, $dov, array_column($satirlar, 'stok_ref'));
     $eskiS = [];
     foreach ($eskiSatir ?? [] as $r) $eskiS[(int)($r['yukleme_ref'] ?? $b['sebo_ref']) . '|' . (int)$r['stok_ref'] . '|' . (int)$r['ambalaj_ref']] = $r;
@@ -924,12 +1011,14 @@ function sfh_yukleme_al(PDO $pdo, int $yuklemeRef, ?int $taslakId = null, bool $
 }
 
 /** Bir faturada tek müşteri ve tek döviz olur (SEBO fatura başlığındaki CARI_REF / DOV_REF). @param list<array{baslik:array<string,mixed>}> $yukler */
-function sfh_yuklemeler_uyumlu(array $yukler): void
+function sfh_yuklemeler_uyumlu(array $yukler, ?int $taslakDovRef = null): void
 {
-    foreach (['cari_ref' => 'müşterisi', 'dov_ref' => 'döviz türü'] as $k => $ad) {
-        $v = array_unique(array_map(static fn(array $y): int => (int)($y['baslik'][$k] ?? 0), $yukler));
-        if (count($v) > 1) throw new InvalidArgumentException("Seçilen yüklemelerin $ad farklı; bir faturada tek " . ($k === 'cari_ref' ? 'müşteri' : 'döviz') . ' olur.');
-    }
+    $c = array_unique(array_map(static fn(array $y): int => (int)($y['baslik']['cari_ref'] ?? 0), $yukler));
+    if (count($c) > 1) throw new InvalidArgumentException('Seçilen yüklemelerin müşterisi farklı; bir faturada tek müşteri olur.');
+    $d = array_map(static fn(array $y): int => (int)($y['baslik']['dov_ref'] ?? 0), $yukler);
+    if ($taslakDovRef !== null && $taslakDovRef > 0) $d[] = $taslakDovRef;
+    $d = array_unique(array_filter($d, static fn(int $x): bool => $x > 0));
+    if (count($d) > 1) throw new InvalidArgumentException('Seçilen yüklemelerin döviz türü farklı; bir faturada tek döviz olur.');
 }
 
 /** Aynı yükleme iki taslağa girerse veritabanı reddeder (anahtar çakışması). */
@@ -948,13 +1037,28 @@ function sfh_taslak_olustur(PDO $pdo, int|array $yuklemeRef, int $uid): int
     $yukler = array_map(static fn(int $r): array => sfh_yukleme_al($pdo, $r, null, $cok), $refler);
     sfh_yuklemeler_uyumlu($yukler);
     $b = $yukler[0]['baslik'];
-    $icerik = sfh_kur($pdo, $yukler);
-    $dov = $b['dov_ref'] === null ? null : (int)$b['dov_ref'];
-    $kur = $b['dov_kuru'] === null ? null : (float)$b['dov_kuru'];
+    $dov = null;
+    $kurHam = null;
+    $dovYuklemeden = false;
+    foreach ($yukler as $y) {
+        if ((int)($y['baslik']['dov_ref'] ?? 0) > 0) {
+            $dov = (int)$y['baslik']['dov_ref'];
+            $kurHam = $y['baslik']['dov_kuru'] === null ? null : (float)$y['baslik']['dov_kuru'];
+            $dovYuklemeden = true;
+            break;
+        }
+    }
+    if ($dov === null) {
+        $dov = sfh_cari_doviz($pdo, $b['cari_ref'] === null ? null : (int)$b['cari_ref']);
+        if ($dov === null) $kurHam = $b['dov_kuru'] === null ? null : (float)$b['dov_kuru'];
+    }
+    $dovKodu = sfh_doviz_kodu($pdo, $dov);
+    $kur = sfh_doviz_kuru_duzelt($kurHam, $dovKodu, $dovYuklemeden);
+    $icerik = sfh_kur($pdo, $yukler, null, null, false, $dov);
     $pdo->beginTransaction();
     try {
         $pdo->prepare('INSERT INTO sebo_fatura_taslaklari (yukleme_ref, yukleme_hash, tarih, cari_ref, dov_ref, dov_kodu, dov_kuru, aciklama, durum, created_at, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$refler[0], (string)$b['ozet_hash'], date('Y-m-d'), $b['cari_ref'], $dov, sfh_doviz_kodu($pdo, $dov),
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$refler[0], (string)$b['ozet_hash'], date('Y-m-d'), $b['cari_ref'], $dov, $dovKodu,
             $kur, '', 'taslak', date('Y-m-d H:i:s'), $uid ?: null]);
         $id = (int)$pdo->lastInsertId();
         sfh_yaz_icerik($pdo, $id, $icerik['satirlar'], $icerik['maliyet']);
@@ -1014,9 +1118,26 @@ function sfh_taslak_yukleme_degistir(PDO $pdo, int $id, callable $yeniListe, int
             $yeni = $yeniListe($eski);
             if ($yeni === $eski) return [$eski, $yeni];
             $yukler = array_map(static fn(int $r): array => sfh_yukleme_al($pdo, $r, $id, true), $yeni);
-            sfh_yuklemeler_uyumlu($yukler);
+            $taslakDov = (int)($t['taslak']['dov_ref'] ?? 0);
+            sfh_yuklemeler_uyumlu($yukler, $taslakDov > 0 ? $taslakDov : null);
+            $dovGuncelle = false;
+            $yeniDov = $taslakDov > 0 ? $taslakDov : null;
+            $yeniDovKodu = (string)($t['taslak']['dov_kodu'] ?? '');
+            $yeniKur = $t['taslak']['dov_kuru'] === null ? null : (float)$t['taslak']['dov_kuru'];
+            if ($taslakDov <= 0) {
+                foreach ($yukler as $y) {
+                    if ((int)($y['baslik']['dov_ref'] ?? 0) > 0) {
+                        $yeniDov = (int)$y['baslik']['dov_ref'];
+                        $yeniDovKodu = sfh_doviz_kodu($pdo, $yeniDov);
+                        $yKur = $y['baslik']['dov_kuru'] === null ? null : (float)$y['baslik']['dov_kuru'];
+                        $yeniKur = sfh_doviz_kuru_duzelt($yKur, $yeniDovKodu, true);
+                        $dovGuncelle = true;
+                        break;
+                    }
+                }
+            }
             $eskiM = $t['maliyet'];
-            $icerik = sfh_kur($pdo, $yukler, $t['satirlar'], $eskiM);
+            $icerik = sfh_kur($pdo, $yukler, $t['satirlar'], $eskiM, false, $yeniDov);
             $elleD = [];   // ortak maliyette toplam kg'ye bağlı olmayan miktar (1 yerine yazılan) yüklemeden gelmez, durur
             foreach ($eskiM as $m) if ($m['grubu'] === 'D' && (int)($m['miktar_yeri'] ?? 0) !== 3) $elleD[(int)$m['stok_ref'] . '|' . (int)($m['ortak_ref'] ?? 0)] = (float)$m['miktar'];
             foreach ($icerik['maliyet'] as &$m) {
@@ -1027,8 +1148,13 @@ function sfh_taslak_yukleme_degistir(PDO $pdo, int $id, callable $yeniListe, int
             }
             unset($m);
             $b = $yukler[0]['baslik'];
-            $pdo->prepare('UPDATE sebo_fatura_taslaklari SET yukleme_ref = ?, yukleme_hash = ?, cari_ref = ?, updated_at = ?, updated_by = ? WHERE id = ?')
-                ->execute([$yeni[0], (string)$b['ozet_hash'], $b['cari_ref'], date('Y-m-d H:i:s'), $uid ?: null, $id]);
+            if ($dovGuncelle) {
+                $pdo->prepare('UPDATE sebo_fatura_taslaklari SET yukleme_ref = ?, yukleme_hash = ?, cari_ref = ?, dov_ref = ?, dov_kodu = ?, dov_kuru = ?, updated_at = ?, updated_by = ? WHERE id = ?')
+                    ->execute([$yeni[0], (string)$b['ozet_hash'], $b['cari_ref'], $yeniDov, $yeniDovKodu, $yeniKur, date('Y-m-d H:i:s'), $uid ?: null, $id]);
+            } else {
+                $pdo->prepare('UPDATE sebo_fatura_taslaklari SET yukleme_ref = ?, yukleme_hash = ?, cari_ref = ?, updated_at = ?, updated_by = ? WHERE id = ?')
+                    ->execute([$yeni[0], (string)$b['ozet_hash'], $b['cari_ref'], date('Y-m-d H:i:s'), $uid ?: null, $id]);
+            }
             sfh_yaz_icerik($pdo, $id, $icerik['satirlar'], $icerik['maliyet']);
             sfh_taslak_yuklemeleri_yaz($pdo, $id, sfh_yukleme_hashleri($yukler), $icerik['satirlar']);
             return [$eski, $yeni];
@@ -1065,6 +1191,7 @@ function sfh_taslak_damga(array $t): string
 
     $ozet = [
         'tarih'        => (string)($b['tarih'] ?? ''),
+        'dov_ref'      => (int)($b['dov_ref'] ?? 0),
         'dov_kuru'     => $f4($b['dov_kuru'] ?? null),
         'aciklama'     => (string)($b['aciklama'] ?? ''),
         'durum'        => (string)($b['durum'] ?? ''),
@@ -1093,15 +1220,37 @@ function sfh_taslak_damga(array $t): string
  * Maliyette fiyat (ya da esas alınan tutar) BOŞ bırakılabilir: fiyat ve tutar 0 yazılır, `bos` = true → kalem "fiyat girilmemiş" sayılır.
  * Yazılan 0 bilerek girilmiş sıfırdır (`bos` = false). Kutu hiç gelmediyse `bos` = null: kayıtlı değer ve kaynak durur.
  * A3.6: Açıklama en fazla 100 karakter; kayıtlı açıklama 100'den uzunsa değiştirilmeden kaydedilmesine izin verilir, değiştirilirse hata verir.
+ * @param array<int,string>|null $dovizler SEBO döviz REF'i bilinen dövizler (ref => kod); yalnız kilitli olmayan taslakta seçime izin verilir
+ * @param bool $dovKilitli true ise döviz değiştirilemez (yükleme / iptal faturadan gelmiştir)
  * @return array{baslik:array<string,mixed>,satir:array<int,array{fire:float,fiyat:?float,tutar:?float}>,maliyet:array<int,array{miktar:?float,fiyat:float,tutar:float,bos:?bool}>}
  */
-function sfh_girdi(array $taslak, array $p): array
+function sfh_girdi(array $taslak, array $p, ?array $dovizler = null, bool $dovKilitli = true): array
 {
     $tarih = sebo_palet_tarih($p['tarih'] ?? null, 'Tarih', false);
     if ($tarih === null) throw new InvalidArgumentException('Tarih boş olamaz.');
     if (array_key_exists('dov_kuru', $p)) sfh_belirsiz_denetle($p['dov_kuru'], 'Kur');
     $kur = sfh_sayi($p['dov_kuru'] ?? null, 'Kur');
     if ($kur !== null && $kur <= 0) throw new InvalidArgumentException('Kur sıfırdan büyük olmalı.');
+    $eskiDovRef = (int)($taslak['taslak']['dov_ref'] ?? 0);
+    $eskiDovKodu = (string)($taslak['taslak']['dov_kodu'] ?? '');
+    if ($dovKilitli || !array_key_exists('dov_ref', $p)) {
+        $dovRef = $eskiDovRef > 0 ? $eskiDovRef : null;
+        $dovKodu = $eskiDovRef > 0 ? $eskiDovKodu : '';
+    } else {
+        $hamDov = trim((string)($p['dov_ref'] ?? ''));
+        if ($hamDov === '') {
+            $dovRef = null;
+            $dovKodu = '';
+        } else {
+            if (!preg_match('/^\d+$/', $hamDov) || (int)$hamDov <= 0 || !isset($dovizler[(int)$hamDov])) {
+                throw new InvalidArgumentException('Seçilen döviz geçersiz.');
+            }
+            $dovRef = (int)$hamDov;
+            $dovKodu = (string)$dovizler[$dovRef];
+            if ($dovKodu === 'TL' && $kur === null) $kur = 1.0;
+            elseif ($dovKodu !== 'TL' && $dovRef !== $eskiDovRef && $kur !== null && abs($kur - 1.0) < 1e-9) $kur = null;
+        }
+    }
     $hamAciklama = trim((string)($p['aciklama'] ?? ''));
     $mevcutAciklama = (string)($taslak['taslak']['aciklama'] ?? '');
     $aciklamaBuyuk = tr_buyuk($hamAciklama);
@@ -1213,7 +1362,7 @@ function sfh_girdi(array $taslak, array $p): array
             $ek[$k] = $buyuk;
         }
     }
-    return ['baslik' => ['tarih' => $tarih, 'dov_kuru' => $kur, 'aciklama' => $aciklama], 'ek' => $ek, 'satir' => $sat, 'maliyet' => $mal];
+    return ['baslik' => ['tarih' => $tarih, 'dov_ref' => $dovRef, 'dov_kodu' => $dovKodu, 'dov_kuru' => $kur, 'aciklama' => $aciklama], 'ek' => $ek, 'satir' => $sat, 'maliyet' => $mal];
 }
 
 /**
@@ -1277,7 +1426,9 @@ function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $da
             }
         }
 
-        $g = sfh_girdi($t, $post);
+        $dovKilitli = sfh_taslak_doviz_kilitli($pdo, $t);
+        $g = sfh_girdi($t, $post, $dovKilitli ? null : sfh_doviz_secenekleri($pdo), $dovKilitli);
+        $dovDegisti = (int)($t['taslak']['dov_ref'] ?? 0) !== (int)($g['baslik']['dov_ref'] ?? 0);
         $degisen = 0;
         $satirlar = [];
         foreach ($t['satirlar'] as $s) {
@@ -1288,6 +1439,18 @@ function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $da
                 'adet' => (float)$s['adet'], 'darali' => (float)$s['darali'], 'dara' => (float)$s['dara'], 'safi' => (float)$s['safi'],
                 'fire' => $y['fire'], 'net' => $y['net'], 'fiyat' => $y['fiyat'], 'tutar' => $y['tutar'],
                 'fiyat_kaynak' => $fiyatDegisti ? ($y['fiyat'] === null ? 'yok' : 'elle') : (string)$s['fiyat_kaynak']];
+        }
+        // Döviz değişince son satış fiyatı önerileri eski dövizden kalmasın; elle yazılan (ya da SEBO'dan gelen) fiyat silinmesin.
+        if ($dovDegisti) {
+            $yeniSatis = sfh_son_satis_fiyatlari($pdo, $b['cari_ref'] === null ? null : (int)$b['cari_ref'], $g['baslik']['dov_ref'], array_column($satirlar, 'stok_ref'));
+            foreach ($satirlar as &$s) {
+                if ($s['fiyat_kaynak'] !== 'son' && $s['fiyat_kaynak'] !== 'yok') continue;
+                $f = $yeniSatis[$s['stok_ref'] . '|' . $s['ambalaj_ref']] ?? $yeniSatis[$s['stok_ref'] . '|*'] ?? null;
+                $s['fiyat'] = $f === null ? null : round($f, 4);
+                $s['tutar'] = $s['fiyat'] === null ? null : sfh_tutar((float)$s['net'], $s['fiyat']);
+                $s['fiyat_kaynak'] = $f === null ? 'yok' : 'son';
+            }
+            unset($s);
         }
         $maliyet = [];
         foreach ($t['maliyet'] as $m) {
@@ -1303,8 +1466,8 @@ function sfh_taslak_kaydet(PDO $pdo, int $id, array $post, int $uid, ?string $da
         }
         $eskiB = array_intersect_key($t['taslak'], $g['baslik']);
         $yeniB = $g['baslik'];
-        $st = $pdo->prepare("UPDATE sebo_fatura_taslaklari SET tarih = ?, dov_kuru = ?, aciklama = ?, updated_at = ?, updated_by = ? WHERE id = ? AND durum = 'taslak'");
-        $st->execute([$g['baslik']['tarih'], $g['baslik']['dov_kuru'], $g['baslik']['aciklama'], date('Y-m-d H:i:s'), $uid ?: null, $id]);
+        $st = $pdo->prepare("UPDATE sebo_fatura_taslaklari SET tarih = ?, dov_ref = ?, dov_kodu = ?, dov_kuru = ?, aciklama = ?, updated_at = ?, updated_by = ? WHERE id = ? AND durum = 'taslak'");
+        $st->execute([$g['baslik']['tarih'], $g['baslik']['dov_ref'], $g['baslik']['dov_kodu'], $g['baslik']['dov_kuru'], $g['baslik']['aciklama'], date('Y-m-d H:i:s'), $uid ?: null, $id]);
         if ($st->rowCount() !== 1) throw new InvalidArgumentException('Taslak bu arada değişti; sayfayı yenileyin.');
         sfh_guncelle_icerik($pdo, $id, $satirlar, $maliyet);
         if ($ekVar || $ek2Var) {
@@ -1342,9 +1505,10 @@ function sfh_taslak_yenile(PDO $pdo, int $id, int $uid, bool $fiyatSifirla = fal
         }
         $yukler[] = $yk;
     }
-    if (count($yukler) > 1) sfh_yuklemeler_uyumlu($yukler);
+    $taslakDov = (int)($t['taslak']['dov_ref'] ?? 0);
+    if (count($yukler) > 1) sfh_yuklemeler_uyumlu($yukler, $taslakDov > 0 ? $taslakDov : null);
     $yk = $yukler[0];
-    $icerik = sfh_kur($pdo, $yukler, $t['satirlar'], $t['maliyet'], $fiyatSifirla);
+    $icerik = sfh_kur($pdo, $yukler, $t['satirlar'], $t['maliyet'], $fiyatSifirla, $taslakDov > 0 ? $taslakDov : null);
     $pdo->beginTransaction();
     try {
         $pdo->prepare('UPDATE sebo_fatura_taslaklari SET yukleme_hash = ?, cari_ref = ?, updated_at = ?, updated_by = ? WHERE id = ?')

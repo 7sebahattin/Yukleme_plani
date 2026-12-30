@@ -269,9 +269,14 @@ function sebo_kopru_fatura(PDO $pdo, array $veri): array
         $b = $n['baslik'];
         $deg = array_map(static fn(string $k) => $b[$k], $kol);
         $m = $mevcut[$ref] ?? null;
+        $iptal = (int)$b['iptal'] === 1;
         if ($ekVar && $n['ek']) {   // özet aynı olsa da yazılır: ek alanlar özete girmez
             $eski = $ekMevcut[$ref] ?? ['net_tutar' => null, 'masraf_tutar' => null, 'notlar' => '', 'palet_refleri' => ''];
-            $son = array_replace($eski, $n['ek']);
+            $ekGelen = $n['ek'];
+            if ($m !== null && $iptal && !$n['detay'] && array_key_exists('palet_refleri', $ekGelen) && $ekGelen['palet_refleri'] === '' && $eski['palet_refleri'] !== '') {
+                unset($ekGelen['palet_refleri']);
+            }
+            $son = array_replace($eski, $ekGelen);
             $damga = static fn(array $x): array => [$x['net_tutar'] === null ? null : round((float)$x['net_tutar'], 4), $x['masraf_tutar'] === null ? null : round((float)$x['masraf_tutar'], 4), (string)$x['notlar'], (string)$x['palet_refleri']];
             if (!isset($ekMevcut[$ref]) || $damga($son) !== $damga($eski)) {
                 $eksil->execute([$ref]);
@@ -285,17 +290,20 @@ function sebo_kopru_fatura(PDO $pdo, array $veri): array
         }
         if ($m === null) { $ins->execute(array_merge([$ref], $deg, [$tamKimlik, $simdi, $simdi, $simdi])); $yeni++; }
         else { $upd->execute(array_merge($deg, [$tamKimlik, $tamKimlik, $simdi, $simdi, (int)$m['id']])); $degisen++; }
-        // İptalde SEBO satırları ve maliyeti siler; aynada son hâlleri kalır ki fatura geri alınabilsin (sfy_geri_al, v779).
-        if ($m !== null && (int)$b['iptal'] === 1 && !$n['detay'] && !$n['maliyet']) continue;
-        $dsil->execute([$ref]);
-        foreach ($n['detay'] as $d) {
-            $dsilRef->execute([$d['sebo_ref']]);   // satır başka faturaya taşınmışsa eski aynası kalkar
-            $dins->execute(array_map(static fn(string $k) => $d[$k], $dkol));
+        // İptalde SEBO satırları ve maliyeti siler; satırsız ya da maliyetsiz gelirse aynadaki son dolu kopya kalır (Geri al + iptal faturanın kendi görünümü).
+        if (!($m !== null && $iptal && !$n['detay'])) {
+            $dsil->execute([$ref]);
+            foreach ($n['detay'] as $d) {
+                $dsilRef->execute([$d['sebo_ref']]);   // satır başka faturaya taşınmışsa eski aynası kalkar
+                $dins->execute(array_map(static fn(string $k) => $d[$k], $dkol));
+            }
         }
-        $msil->execute([$ref]);
-        foreach ($n['maliyet'] as $x) {
-            $msilRef->execute([$x['sebo_ref']]);
-            $mins->execute(array_map(static fn(string $k) => $x[$k], $mkol));
+        if (!($m !== null && $iptal && !$n['maliyet'])) {
+            $msil->execute([$ref]);
+            foreach ($n['maliyet'] as $x) {
+                $msilRef->execute([$x['sebo_ref']]);
+                $mins->execute(array_map(static fn(string $k) => $x[$k], $mkol));
+            }
         }
     }
     if ($gunce !== null) sebo_fatura_gunce_yaz($pdo, $gunce, false, "artımlı: yeni $yeni · değişen $degisen · aynı $ayni");

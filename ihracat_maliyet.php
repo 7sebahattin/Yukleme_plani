@@ -399,8 +399,17 @@ if ($taslakId > 0) {
             . '<div class="im-cakisma-dugmeler"><a class="btn btn-sm" href="' . h(im_url(['taslak' => $taslakId])) . '">Son hâli yükle</a>'
             . '<span class="muted">Üzerine yazmak isterseniz yeniden Kaydet’e basın.</span></div></div>';
     }
+    $maliyetFark = $duzenlenir && !$duzeltme ? sfy_taslak_iptal_maliyet_farki($pdo, $t) : null;
     if ($sdurum !== null) echo '<div class="card sebo-uyari" role="status">' . h($sdurum['metin']) . '</div>';
-    if ($yazmaz !== null && !$yd['yok'] && ($b['updated_at'] || $ykCok)) echo '<div class="card sebo-uyari" role="status"><b>SEBO\'ya yazılmadı.</b> ' . h($yazmaz) . '</div>';
+    if ($maliyetFark !== null) {
+        echo '<div class="card sebo-uyari im-maliyet-fark-uyari" role="alert">'
+            . '<b>Maliyet silinen faturadakiyle aynı değil: ' . h($para($maliyetFark['eski'])) . ' yerine ' . h($para($maliyetFark['yeni'])) . '</b>'
+            . '<span class="im-maliyet-fark-not">Fark varken SEBO\'ya yazılmaz. Maliyeti düzeltip farkı kapatın ya da onaylayıp kaydedin.</span>'
+            . ($yazabilir ? '<label class="im-maliyet-onay"><input type="checkbox" name="maliyet_fark_onay" value="1" form="sfhForm"><span>Bu maliyetle kes</span></label>' : '')
+            . '</div>';
+    }
+    $maliyetFarkYazmaz = $maliyetFark !== null && $yazmaz !== null && str_starts_with($yazmaz, 'Maliyet silinen faturadakiyle');
+    if ($yazmaz !== null && !$maliyetFarkYazmaz && !$yd['yok'] && ($b['updated_at'] || $ykCok)) echo '<div class="card sebo-uyari" role="status"><b>SEBO\'ya yazılmadı.</b> ' . h($yazmaz) . '</div>';
     if ($ykCok) {
         echo '<div class="card im-yuklemeler"><b>Araç yüklemeleri</b><ul>';
         foreach ($ykRefler as $r) {
@@ -460,10 +469,25 @@ if ($taslakId > 0) {
         foreach (im_gonderim_secenekleri($pdo, (int)$gsDb) as $gsK => $gsAd) $gonderimKutu .= '<option value="' . $gsK . '"' . ((string)$gsK === $gsVal ? ' selected' : '') . '>' . h($gsAd) . '</option>';
         $gonderimKutu .= '</select>' . $kayitliNot('gonderim_sekli', null, $gsDb) . '</label>';
     }
+    $dovKilitli = !$duzenlenir || sfh_taslak_doviz_kilitli($pdo, $t);
+    if ($dovKilitli) {
+        $dovizKutu = '<div class="im-alan im-salt im-a-doviz" title="Döviz araç yüklemesinden gelir"><span>Döviz</span><b data-sfh-doviz>' . h($dv !== '' ? $dv : '—') . '</b></div>';
+    } else {
+        $dovSecenek = sfh_doviz_secenekleri($pdo);
+        $dovDb = (int)($b['dov_ref'] ?? 0) > 0 ? (string)(int)$b['dov_ref'] : '';
+        if ($dovDb !== '' && !isset($dovSecenek[(int)$dovDb]) && $dv !== '') $dovSecenek[(int)$dovDb] = $dv;
+        $dovVal = $gv('dov_ref', null, $dovDb);
+        $dovizKutu = '<label class="im-alan im-a-doviz"><span>Döviz</span><select name="dov_ref" data-sfh="doviz" data-sfh-doviz' . $dis . '>'
+            . '<option value="">—</option>';
+        foreach ($dovSecenek as $dRef => $dKod) {
+            $dovizKutu .= '<option value="' . $dRef . '" data-kod="' . h($dKod) . '"' . ((string)$dRef === $dovVal ? ' selected' : '') . '>' . h($dKod) . '</option>';
+        }
+        $dovizKutu .= '</select>' . $kayitliNot('dov_ref', null, $dovDb) . '</label>';
+    }
     echo im_ekran_belge(
         im_ekran_alan('Cari', h($cariAd), 'im-genis im-a-cari') . im_ekran_alan('Şehir / Ülke', h(im_cari_sehir_ulke($pdo, $b['cari_ref'])), 'im-a-sehir') . $kutu('Tarih', 'tarih', (string)$b['tarih'], 'type="date" required')
         . ($ekHazir ? $kutu('Fatura No (Logo)', 'fatura_no', $faturaNoDb, 'type="text" inputmode="numeric" maxlength="18" data-buyuk-harf="hayir"') : '')
-        . '<div class="im-alan im-salt im-a-doviz" title="Döviz araç yüklemesinden gelir"><span>Döviz</span><b data-sfh-doviz>' . h($dv !== '' ? $dv : '—') . '</b></div>'
+        . $dovizKutu
         . $kutu('Kur', 'dov_kuru', $giris($b['dov_kuru']), 'type="text" inputmode="decimal" data-sfh="kur"')
         . $ekKutu('Gönderici', 'gonderici', 80) . $ekKutu('Teslim kodu', 'teslim_kodu', 10) . $gonderimKutu . $ekKutu('Çıkış yeri', 'cikis_yeri', 60) . $ekKutu('Teslim yeri', 'teslim_yeri', 60)
         . ($ekHazir ? $kutu('Avans (Cash)', 'avans', $avansDb, 'type="text" inputmode="decimal" data-sfh="avans"') : '')
@@ -481,7 +505,7 @@ if ($taslakId > 0) {
     echo '<div class="card im-satir-kart"><h3>Satırlar <span class="muted">· ' . count($t['satirlar']) . '</span></h3>'
         . '<div class="table-wrap"><table class="data-table sebo-tablo tablo-kart sfh-satirlar im-satirlar" data-im-dagilim-tablo><thead><tr>'
         . '<th>Ürün</th><th>Ambalaj</th><th class="sayi">Palet</th><th class="sayi">Adet</th><th class="sayi">Net KG</th><th class="sayi">Fire</th><th class="sayi">Fatura KG</th>'
-        . '<th class="sayi">Fiyat (' . h($dv) . ')</th><th class="sayi">Tutar (' . h($dv) . ')</th><th class="sayi">Maliyet fiyatı</th><th class="sayi">Satır K/Z</th><th class="im-h-dagilim"></th></tr></thead><tbody>';
+        . '<th class="sayi">Fiyat (<span data-sfh-doviz-etiket>' . h($dv) . '</span>)</th><th class="sayi">Tutar (<span data-sfh-doviz-etiket>' . h($dv) . '</span>)</th><th class="sayi">Maliyet fiyatı</th><th class="sayi">Satır K/Z</th><th class="im-h-dagilim"></th></tr></thead><tbody>';
     foreach ($t['satirlar'] as $sIx => $s) {
         $ilkSatirMi = $sIx === 0;
         $sid = (int)$s['id'];
