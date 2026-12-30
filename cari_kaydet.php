@@ -42,9 +42,80 @@ try {
     switch ($islem) {
         case 'kart_kaydet':
             cari_kapi($id > 0 ? 'edit' : 'create');
-            $P['aktif'] = isset($P['aktif']) && (string)$P['aktif'] !== '0' ? '1' : '0';   // onay kutusu: gelmediyse pasif
+            if (isset($P['pasif_form'])) {
+                $P['aktif'] = (!empty($P['pasif']) && (string)$P['pasif'] !== '0') ? '0' : '1';
+            } else {
+                $P['aktif'] = isset($P['aktif']) && (string)$P['aktif'] !== '0' ? '1' : '0';   // onay kutusu: gelmediyse pasif
+            }
+            if (array_key_exists('vtck_no', $P) && !array_key_exists('vergi_no', $P)) {
+                $vtm = preg_replace('/\s+/', '', (string)$P['vtck_no']) ?? '';
+                $mevcutKart = $id > 0 ? cari_kart_oku($pdo, $id) : null;
+                $kaynak = (string)($P['vtck_kaynak'] ?? '');
+                $tcknEkVar = array_key_exists('tckn_ek', $P);
+                $tcknEk = $tcknEkVar ? (preg_replace('/\s+/', '', (string)$P['tckn_ek']) ?? '') : null;
+
+                if ($tcknEkVar && $tcknEk !== '') {
+                    // Hem VKN hem TCKN birlikte: üst kutu VKN, Ek Bilgiler kutusu TCKN
+                    $P['vergi_no'] = $vtm;
+                    $P['tckn'] = $tcknEk;
+                } elseif ($kaynak === 'vkn') {
+                    // Üst kutuda VKN gösteriliyordu: tckn_ek gönderildiyse ondan al (boşaltıldıysa temizlenir), gönderilmediyse mevcut TCKN'yi koru
+                    $koruTc = $tcknEkVar ? '' : (string)($mevcutKart['tckn'] ?? '');
+                    if ($vtm === '') {
+                        $P['vergi_no'] = '';
+                        $P['tckn'] = $koruTc;
+                    } elseif (strlen($vtm) === 11 && cari_ek_hazir($pdo) && $koruTc === '' && ($mevcutKart === null || (string)($mevcutKart['vergi_no'] ?? '') !== $vtm)) {
+                        $P['tckn'] = $vtm;
+                        $P['vergi_no'] = '';
+                    } else {
+                        $P['vergi_no'] = $vtm;
+                        $P['tckn'] = $koruTc;
+                    }
+                } else {
+                    // Üst kutuda TCKN gösteriliyordu ya da yeni kart:
+                    if ($vtm === '') {
+                        $P['vergi_no'] = '';
+                        $P['tckn'] = '';
+                    } elseif (strlen($vtm) === 11 && cari_ek_hazir($pdo) && ($mevcutKart === null || (string)($mevcutKart['vergi_no'] ?? '') !== $vtm)) {
+                        $P['tckn'] = $vtm;
+                        $P['vergi_no'] = '';
+                    } else {
+                        $P['vergi_no'] = $vtm;
+                        $P['tckn'] = ($mevcutKart !== null && !$tcknEkVar) ? (string)($mevcutKart['tckn'] ?? '') : '';
+                    }
+                }
+            }
+            // SEBO ek alanlarını ve Bahçe/Sera satırlarını ana kayıttan ÖNCE doğrula (hatalı sayı/tarih kaydetmez)
+            if (!empty($P['sebo_ek_form']) && function_exists('cari_sebo_ek_dogrula')) {
+                $ekDog = cari_sebo_ek_dogrula($pdo, $id, $P);
+                if (empty($ekDog['ok'])) {
+                    cari_cevap(['ok' => false, 'hata' => (string)$ekDog['hata'], 'alanlar' => $ekDog['alanlar'] ?? []], $geri, '', $json);
+                }
+            }
             $once = sebo_kart_once($pdo, 'cari', $id);
-            $s = sebo_kart_sonra($pdo, 'cari', cari_kart_kaydet($pdo, $P, $uid, $id > 0 ? $id : null), $once, $uid);
+            $istenenKod = cari_kod_normalize((string)($P['kod'] ?? ''));
+            $kodOto = ($id <= 0 && !empty($P['kod_oto']) && function_exists('cari_sebo_kod_oner'));
+            $s = cari_kart_kaydet($pdo, $P, $uid, $id > 0 ? $id : null);
+            if ($kodOto && empty($s['ok']) && (isset($s['alanlar']['kod']) || str_contains((string)($s['hata'] ?? ''), 'çakış'))) {
+                for ($deneme = 0; $deneme < 5; $deneme++) {
+                    $P['kod'] = cari_sebo_kod_oner($pdo, (string)($P['tip'] ?? 'musteri'));
+                    $s = cari_kart_kaydet($pdo, $P, $uid, null);
+                    if (!empty($s['ok']) || (!isset($s['alanlar']['kod']) && !str_contains((string)($s['hata'] ?? ''), 'çakış'))) break;
+                }
+                if (!empty($s['ok']) && $istenenKod !== '' && (string)$P['kod'] !== $istenenKod) {
+                    $s['atanan_kod'] = (string)$P['kod'];
+                    $kodNot = 'Önerilen kod (' . $istenenKod . ') başka bir kayıtta kullanıldığı için yeni kod verildi: ' . $P['kod'];
+                    $s['uyari'] = trim((string)($s['uyari'] ?? '')) !== '' ? $s['uyari'] . ' · ' . $kodNot : $kodNot;
+                }
+            }
+            if (!empty($s['ok']) && (int)($s['id'] ?? 0) > 0 && !empty($P['sebo_ek_form'])) {
+                $ekS = cari_sebo_ek_kaydet($pdo, (int)$s['id'], $P, $uid);
+                if (empty($ekS['ok'])) {
+                    $ekMsg = 'Cari kaydedildi, ek bilgiler kaydedilemedi: ' . (string)($ekS['hata'] ?? '');
+                    $s['uyari'] = trim((string)($s['uyari'] ?? '')) !== '' ? $s['uyari'] . ' · ' . $ekMsg : $ekMsg;
+                }
+            }
+            $s = sebo_kart_sonra($pdo, 'cari', $s, $once, $uid);
             if (!empty($s['ok']) && $id <= 0 && !str_contains($geri, 'id=')) $geri = 'cari_kartlari.php?id=' . (int)$s['id'];
             cari_cevap($s, $geri, $id > 0 ? 'Cari güncellendi' : 'Cari kaydedildi', $json);
 

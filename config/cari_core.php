@@ -342,7 +342,7 @@ function cari_hareket_turleri(): array
 function cari_tur_bilgi(string $tur): ?array { return cari_hareket_turleri()[$tur] ?? null; }
 
 /** @return array<string,string> */
-function cari_tanim_turleri(): array { return ['grup' => 'Cari Grubu', 'odeme_sekli' => 'Ödeme Şekli', 'tip' => 'Cari Tipi']; }
+function cari_tanim_turleri(): array { return ['grup' => 'Cari Grubu', 'odeme_sekli' => 'Ödeme Şekli', 'tip' => 'Cari Tipi', 'ozel_grup' => 'Özel Grup']; }
 
 /** DECIMAL/string/float → kuruş (yuvarlanmış tam sayı). */
 function cari_kurus(string|int|float|null $v): int
@@ -452,7 +452,7 @@ function cari_kart_dogrula(PDO $pdo, array $g, ?int $id): array
     $kod = cari_kod_normalize((string)($g['kod'] ?? ''));
     if ($kod === '') {
         $kod = cari_kod_oner($pdo);
-    } elseif (!preg_match('/^[A-Z0-9._-]{1,30}$/', $kod)) {
+    } elseif (!preg_match('/^[A-ZÇĞİÖŞÜ0-9._-]{1,30}$/u', $kod)) {
         $h['kod'] = 'Kod 1-30 karakter; yalnız harf, rakam, . _ -';
     }
     if (!isset($h['kod'])) {
@@ -501,9 +501,10 @@ function cari_kart_dogrula(PDO $pdo, array $g, ?int $id): array
 
     if ($ek) {
         $tc = preg_replace('/\s+/', '', (string)($g['tckn'] ?? '')) ?? '';
+        $tcDegismedi = $eski !== null && (string)($eski['tckn'] ?? '') === $tc;
         if ($tc === '') {
             $v['tckn'] = null;
-        } elseif (!preg_match('/^\d{11}$/', $tc) || !cari_tckn_gecerli($tc)) {
+        } elseif (!$tcDegismedi && (!preg_match('/^\d{11}$/', $tc) || !cari_tckn_gecerli($tc))) {
             $h['tckn'] = 'Geçerli bir 11 haneli T.C. kimlik numarası girin.';
         } elseif (($c = cari_kimlik_cakisma($pdo, 'tckn', $tc, $id)) !== null) {
             $h['tckn'] = 'Bu TCKN (' . cari_tckn_maske($tc) . ') başka bir cari kartta kayıtlı: ' . $c['kod'] . ' · ' . $c['unvan'] . '.';
@@ -709,6 +710,7 @@ function cari_kart_sil(PDO $pdo, int $id, int $uid): array
         }
 
         $pdo->prepare('DELETE FROM cari_kartlar WHERE id = ?')->execute([$id]);
+        if (function_exists('cari_sebo_ek_sil')) cari_sebo_ek_sil($pdo, $id);
         unset($kart['grup_adi']);
         return ['ok' => true, 'hata' => null, 'id' => $id, '_kart' => $kart];
     });
@@ -1290,3 +1292,5 @@ function cari_csv_ac(string $ad): mixed
 require_once __DIR__ . '/cari_ek_sema.php';
 // v626: Logo Aktarım şeması + hafif okuyucular (Logo kodu cari kodunun yanında; tablo yoksa boş döner); yalnız fonksiyon bildirir
 require_once __DIR__ . '/logo_aktarim_sema.php';
+// v781: Cari Kayıt Kartları SEBO ek şeması (cari_kart_sebo_ek, cari_bahce_sera, 3 SEBO tipi); yalnız fonksiyon bildirir
+require_once __DIR__ . '/cari_sebo_sema.php';

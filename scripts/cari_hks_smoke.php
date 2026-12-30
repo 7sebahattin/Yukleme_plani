@@ -95,7 +95,7 @@ $r = cari_t_istek(['dosya' => 'cari_kartlari.php', 'get' => ['id' => 999, 'parca
 ok('olmayan kart ?parca=hks → 404', $r['kod'] === 404);
 $ilgisiz = ['admin' => false, 'perms' => ['muhasebe.cari_kartlari.read', 'hks.read', 'hks.create', 'reports.export']];
 $r = cari_t_istek(['dosya' => 'cari_kartlari.php', 'get' => ['id' => $id1, 'sekme' => 'hks']] + $ilgisiz);
-ok('ilgisiz izinli rol (Cari + Hal Bildirimi açık): sekme YOK, sekme=hks ekstreye düşer', $r['kod'] === 200 && !str_contains($r['govde'], 'crSekmeHks') && !str_contains($r['govde'], 'crPanelHks') && str_contains($r['govde'], 'id="crSekmeEkstre" aria-selected="true"'));
+ok('ilgisiz izinli rol (Cari + Hal Bildirimi açık): sekme YOK, sekme=hks Genel Bilgiler\'e düşer', $r['kod'] === 200 && !str_contains($r['govde'], 'crSekmeHks') && !str_contains($r['govde'], 'crPanelHks') && str_contains($r['govde'], 'data-ck-tab="genel" aria-selected="true"'));
 $r = cari_t_istek(['dosya' => 'cari_kartlari.php', 'get' => ['id' => $id1, 'parca' => 'hks'], 'server' => ['HTTP_X_REQUESTED_WITH' => 'fetch']] + $ilgisiz);
 ok('ilgisiz izinli rol ?parca=hks → 403, veri yok', $r['kod'] === 403 && !str_contains($r['govde'], 'cari-hks-satir'));
 $r = cari_t_istek(['dosya' => 'cari_kartlari.php', 'get' => ['id' => $id1, 'sekme' => 'hks'], 'admin' => false, 'perms' => ['muhasebe.cari_kartlari.read', 'ui.cari.hks_bildirim']]);

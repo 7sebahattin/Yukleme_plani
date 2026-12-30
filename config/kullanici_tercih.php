@@ -97,6 +97,9 @@ function kt_dogrula(string $anahtar, mixed $deger): ?array
         return kt_tablo_temizle($deger, ['tarih', 'seri', 'belge_no', 'fatura_durum', 'cari_kod', 'cari_unvan', 'sevk_adresi', 'plaka', 'sofor', 'miktar', 'faturalanan', 'kalan_miktar', 'brut_kg', 'net_kg', 'kap_adedi',
             'net', 'brut', 'indirim', 'matrah', 'kdv', 'navlun', 'sigorta', 'cari_sube', 'plasiyer', 'aciklama', 'sube', 'islem', 'kullanici', 'zaman']);
     }
+    if ($anahtar === 'cari_kartlari.tablo') {   // v781: config/cari_kart_liste.php ckl_kolonlar (27 SEBO + 1 bakiye)
+        return kt_tablo_temizle($deger, ['kod', 'unvan', 'tip', 'ftr_tipi', 'grup', 'ozel_kod1', 'ozel_kod2', 'gsm', 'tel1', 'tel2', 'whatsapp', 'faks', 'vtck', 'il', 'ilce', 'ref', 'sinif', 'sube', 'p', 'kisa_kod', 'doviz', 'eposta', 'm', 'x', 'islem', 'kullanici', 'zaman', 'bakiye']);
+    }
     if ($anahtar === 'ana_sayfa.favori') {   // v746: 6 favori yuvası ('' = boş); sayfanın menüde olması çizimde/uçta denetlenir
         if (!is_array($deger)) return null;
         $out = [];
